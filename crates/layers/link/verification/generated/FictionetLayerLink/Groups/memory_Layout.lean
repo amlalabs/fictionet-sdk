@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.memory_Arenas
-public import FictionetLayerLink.Groups.memory_owed_up_places
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -101,13 +100,19 @@ def memory.Arenas.fit
               if i5 < layout.owed
               then ok false
               else
-                let s8 ←
-                  MemoryInst.coreconvertAsRefSelf_OwedUpSliceOwedUpInst.as_ref
-                    self.owed_up
-                let places := Slice.len s8
-                let i6 ←
-                  memory.owed_up_places layout.upward_notices neighbours
-                    neighbours6
-                ok ((places >= layout.owed_up) && (places >= i6))
+                let o ← lift (Usize.checked_add neighbours neighbours6)
+                match o with
+                | none => ok false
+                | some failures =>
+                  let o1 ←
+                    lift (Usize.checked_add failures layout.upward_notices)
+                  match o1 with
+                  | none => ok false
+                  | some needed =>
+                    let s8 ←
+                      MemoryInst.coreconvertAsRefSelf_OwedUpSliceOwedUpInst.as_ref
+                        self.owed_up
+                    let places := Slice.len s8
+                    ok ((places >= layout.owed_up) && (places >= needed))
 
 end fictionet_layer_link

@@ -49,9 +49,7 @@ use fictionet_layer_ip::{
     Limits as IpLimits, NO_CIDR4, NO_CIDR6, NO_MESSAGE, NO_PMTU4, NO_PMTU6, NO_ROUTE4, NO_ROUTE6,
     PMTU4_SLOTS, PMTU6_SLOTS, QUEUE, ROUTES as IP_ROUTES, SLOTS,
 };
-use fictionet_layer_link::{
-    Arenas as LinkArenas, Arrays as LinkArrays, Config as LinkConfig, Link, Medium as LinkMedium,
-};
+use fictionet_layer_link::{Config as LinkConfig, Link, Medium as LinkMedium, OwnedLink};
 use fictionet_layer_tcp::{
     Arenas as TcpArenas, Config as TcpConfig, Conn, EARLY_RUNS, Memory as TcpMemory, NO_RESET,
     Owed as TcpOwed, RESETS, Run, Tcp, runs_for,
@@ -63,9 +61,10 @@ use fictionet_layer_udp::{
 use fictionet_stack::sockets::{SocketSet, TcpEntry, UdpEntry};
 use fictionet_stack::time::Duration;
 use fictionet_stack::{
-    IFACE_MAX_ADDR_COUNT, IpArena, Routing, STANDARD_MESSAGES, STANDARD_REASSEMBLY, Stack,
+    HostStack, IFACE_MAX_ADDR_COUNT, IpArena, Routing, STANDARD_MESSAGES, STANDARD_REASSEMBLY,
     TcpEthStep, TcpIpStep, UdpEthStep, UdpIpStep,
 };
+use std::alloc::Global;
 use std::boxed::Box;
 use std::format;
 use std::println;
@@ -229,14 +228,14 @@ fn routing() -> Routing {
 // The layers called one at a time.
 
 type IpLayer = Ip<IpArena<STANDARD_REASSEMBLY, STANDARD_MESSAGES>>;
-type Lower = Chain<Link<LinkArrays>, IpLayer>;
+type Lower = Chain<Link<OwnedLink<Global>>, IpLayer>;
 type Join = Chain<Lower, Pair<Tcp<Streams>, Udp<Datagrams>>>;
 
 /// `Stack::configure`'s calls on the join's link and IP: IP's `add4`, the
 /// link's `address4`, `set_ipv4_broadcasts` and `request`, IP's routes,
 /// `configured` and `configure6`.
 fn configure_layers(
-    link: &mut Link<LinkArrays>,
+    link: &mut Link<OwnedLink<Global>>,
     ip: &mut IpLayer,
     now: u64,
     addrs4: &[Cidr4],
@@ -305,10 +304,10 @@ fn join_lower(
     mtu: usize,
     sources: fictionet_layer_link::Sources,
     now: u64,
-) -> (Link<LinkArrays>, IpLayer) {
+) -> (Link<OwnedLink<Global>>, IpLayer) {
     let mut link = Link::new(
         &LinkConfig::DEFAULT,
-        LinkArenas::arrays(),
+        crate::host_arenas(),
         medium,
         address,
         sources,
@@ -354,7 +353,7 @@ fn frame_of(len: usize, fill: u8, write: impl FnOnce(&mut [u8])) -> Vec<u8> {
 }
 
 /// The link's own output, else IP's own (`Stack::prepare_lower`).
-fn glue_lower(s: &mut Stack, fill: u8) -> Option<Vec<u8>> {
+fn glue_lower(s: &mut HostStack, fill: u8) -> Option<Vec<u8>> {
     let step = s.prepare_lower()?;
     Some(frame_of(step.frame_len(), fill, |f| s.emit_lower(&step, f)))
 }
@@ -366,7 +365,7 @@ enum Went {
     Frame(Vec<u8>),
 }
 
-fn tcp_step(s: &mut Stack, tcp: &mut Tcp<Streams>, ethernet: bool, fill: u8) -> Went {
+fn tcp_step(s: &mut HostStack, tcp: &mut Tcp<Streams>, ethernet: bool, fill: u8) -> Went {
     if ethernet {
         match s.prepare_tcp_eth(tcp) {
             TcpEthStep::Emit(plan) => Went::Frame(frame_of(plan.frame_len, fill, |f| {
@@ -386,7 +385,7 @@ fn tcp_step(s: &mut Stack, tcp: &mut Tcp<Streams>, ethernet: bool, fill: u8) -> 
     }
 }
 
-fn udp_step(s: &mut Stack, udp: &mut Udp<Datagrams>, ethernet: bool, fill: u8) -> Went {
+fn udp_step(s: &mut HostStack, udp: &mut Udp<Datagrams>, ethernet: bool, fill: u8) -> Went {
     if ethernet {
         match s.prepare_udp_eth(udp) {
             UdpEthStep::Emit(plan) => Went::Frame(frame_of(plan.frame_len, fill, |f| {
@@ -409,7 +408,7 @@ fn udp_step(s: &mut Stack, udp: &mut Udp<Datagrams>, ethernet: bool, fill: u8) -
 /// The glue's egress: the link's and IP's own output first, then the
 /// transport whose turn it is, the other when it has nothing; after a
 /// transport's `Retry` only the link's and IP's own, then the end.
-fn glue_egress(s: &mut Stack, up: &mut Up, ethernet: bool, fill: u8) -> Vec<Vec<u8>> {
+fn glue_egress(s: &mut HostStack, up: &mut Up, ethernet: bool, fill: u8) -> Vec<Vec<u8>> {
     let mut out = Vec::new();
     for _ in 0..512 {
         if let Some(f) = glue_lower(s, fill) {
@@ -558,7 +557,7 @@ fn layer_only(mut r: Reads) -> Reads {
     r
 }
 
-fn glue_reads(s: &Stack, up: &Up, raw: u64) -> Reads {
+fn glue_reads(s: &HostStack, up: &Up, raw: u64) -> Reads {
     let mut r = Reads {
         last_now: 0,
         config_gen: 0,
@@ -607,7 +606,7 @@ fn join_path_mtu(ip: &IpLayer, now: u64, destination: &Address) -> u32 {
     }
 }
 
-fn join_lower_wake(link: &Link<LinkArrays>, ip: &IpLayer) -> u64 {
+fn join_lower_wake(link: &Link<OwnedLink<Global>>, ip: &IpLayer) -> u64 {
     Layer::wake(link).min(Layer::wake(ip))
 }
 
@@ -696,7 +695,7 @@ struct Counts {
 }
 
 struct Twin {
-    glue: Stack,
+    glue: HostStack,
     glue_up: Up,
     join: Join,
     jnow: u64,
@@ -708,7 +707,8 @@ struct Twin {
 
 impl Twin {
     fn new(medium: LinkMedium, last: u8, mtu: usize, ipv6: bool, start: u64) -> Self {
-        let mut glue = <Stack>::new(
+        let mut glue = HostStack::new(
+            crate::host_arenas(),
             medium,
             mac(last),
             mtu,
@@ -988,14 +988,15 @@ fn frame_kind(f: &[u8], ethernet: bool) -> String {
 
 /// A plain stack with its transports.
 struct Peer {
-    stack: Stack,
+    stack: HostStack,
     up: Up,
     ethernet: bool,
 }
 
 impl Peer {
     fn new(medium: LinkMedium, last: u8, mtu: usize, ipv6: bool, start: u64) -> Self {
-        let mut stack = <Stack>::new(
+        let mut stack = HostStack::new(
+            crate::host_arenas(),
             medium,
             mac(last),
             mtu,

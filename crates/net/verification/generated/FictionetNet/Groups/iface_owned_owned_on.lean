@@ -2,6 +2,15 @@
 module
 public import Aeneas
 public import FictionetBlock.Groups.block_Block
+public import FictionetLayerLink.Groups.ArpOut
+public import FictionetLayerLink.Groups.Kept
+public import FictionetLayerLink.Groups.OwedUp
+public import FictionetLayerLink.Groups.memory_Arenas
+public import FictionetLayerLink.Groups.memory_OwnedLink
+public import FictionetLayerLink.Groups.nd_Dad
+public import FictionetLayerLink.Groups.nd_Dest6
+public import FictionetLayerLink.Groups.nd_Reach
+public import FictionetLayerLink.Groups.nd_Router6
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.assemble_Runs
@@ -11,15 +20,13 @@ public import FictionetLayerUdp.Groups.memory_Addresses
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_layout_SocketConfig
-public import FictionetStack.Groups.sockets_layout_socket_layout
-public import FictionetStack.Groups.sockets_udp_UdpSockets
-public import FictionetNet.Groups.iface_arenas_InitError
-public import FictionetNet.Groups.iface_build_SetKeys
+public import FictionetNet.Groups.net_limits_Layout
+public import FictionetNet.Groups.iface_build_SetMemory
 public import FictionetNet.Groups.iface_heap_Heap
 public import FictionetNet.Groups.iface_owned_OwnedTcp
 public import FictionetNet.Groups.iface_owned_OwnedUdp
-public import FictionetNet.Groups.iface_owned_OwnedUdp_Insts_Fictionet_stackSocketsUdpMemoryBlockUdpEntryABlockMetaABlockU8ABlockSocketBlockMetaABlockU8AAAddressesArrayU324Ar_d83f031679a45338
 public import FictionetNet.Groups.iface_owned_set_memory
+public import FictionetNet.Groups.iface_owned_link_memory
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -43,10 +50,17 @@ namespace fictionet_net
 def iface.owned.owned_on
   {A : Type _} {H : Type _} (ACQUIRE : Bool) (heapHeapInst : iface.heap.Heap H
   A) (heap : H) (cfg : fictionet_stack.sockets.layout.SocketConfig)
-  (keys : iface.build.SetKeys) :
-  Result ((core.result.Result (fictionet_stack.sockets.SocketSet
-    (iface.owned.OwnedTcp A) (iface.owned.OwnedUdp A ACQUIRE)
-    (fictionet_block.block.Block fictionet_stack.sockets.TcpEntry A)
+  (need : net.limits.Layout) :
+  Result ((Option ((fictionet_layer_link.memory.Arenas
+    (fictionet_layer_link.memory.OwnedLink A) (Array Std.U32 4#usize)
+    (fictionet_block.block.Block fictionet_layer_link.Neighbour A) (Array
+    fictionet_layer_link.nd.Own 4#usize) (fictionet_block.block.Block
+    fictionet_layer_link.nd.Neighbour6 A) (Array
+    fictionet_layer_link.nd.Router6 2#usize) (Array
+    fictionet_layer_link.nd.Dest6 8#usize) (Array fictionet_layer_link.Owed
+    8#usize) (fictionet_block.block.Block fictionet_layer_link.OwedUp A)) ×
+    (iface.build.SetMemory (iface.owned.OwnedTcp A) (iface.owned.OwnedUdp A
+    ACQUIRE) (fictionet_block.block.Block fictionet_stack.sockets.TcpEntry A)
     (fictionet_block.block.Block Std.U8 A) (fictionet_block.block.Block
     fictionet_layer_tcp.assemble.Run A) (fictionet_block.block.Block
     (fictionet_layer_tcp.conn.Conn (fictionet_block.block.Block Std.U8 A)
@@ -58,28 +72,14 @@ def iface.owned.owned_on
     (fictionet_layer_udp.Socket (fictionet_block.block.Block
     fictionet_layer_udp.Meta A) (fictionet_block.block.Block Std.U8 A)) A)
     (fictionet_layer_udp.memory.Addresses (Array Std.U32 4#usize) (Array
-    Std.U128 4#usize))) iface.arenas.InitError) × H)
+    Std.U128 4#usize))))) × H)
   := do
-  let r ← fictionet_stack.sockets.layout.socket_layout cfg
-  match r with
-  | core.result.Result.Ok need =>
-    let (o, heap1) ←
-      iface.owned.set_memory ACQUIRE heapHeapInst heap cfg need
-    match o with
-    | none =>
-      ok (core.result.Result.Err iface.arenas.InitError.Allocation, heap1)
-    | some memory =>
-      let o1 ←
-        iface.build.set_of
-          (iface.owned.OwnedTcp.Insts.Fictionet_stackSocketsTcpMemoryBlockTcpEntryABlockU8ABlockRunABlockConnBlockU8ABlockRunAABlockOwedA
-          A)
-          (iface.owned.OwnedUdp.Insts.Fictionet_stackSocketsUdpMemoryBlockUdpEntryABlockMetaABlockU8ABlockSocketBlockMetaABlockU8AAAddressesArrayU324ArrayU1284
-          A ACQUIRE) cfg memory keys
-      match o1 with
-      | none =>
-        ok (core.result.Result.Err iface.arenas.InitError.Refused, heap1)
-      | some set => ok (core.result.Result.Ok set, heap1)
-  | core.result.Result.Err e =>
-    ok (core.result.Result.Err (iface.arenas.InitError.Layout e), heap)
+  let (o, heap1) ← iface.owned.link_memory heapHeapInst heap need
+  match o with
+  | none => ok (none, heap1)
+  | some link =>
+    let (sockets, heap2) ←
+      iface.owned.set_memory ACQUIRE heapHeapInst heap1 cfg need.sockets
+    iface.heap.with heapHeapInst heap2 link sockets
 
 end fictionet_net

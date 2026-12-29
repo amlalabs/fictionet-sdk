@@ -18,9 +18,10 @@ namespace fictionet_router.Counted
 def interface.Used.unanswered_loop
   {D : Type _} (now : Std.U64) (self : interface.Used D) :
   C ((Option fictionet_core.addresses.Address) × D ×
-    (fictionet_layer_link.Link places.Places (Array Std.U32 4#usize) (Array
-    fictionet_layer_link.Neighbour 8#usize) (Array fictionet_layer_link.nd.Own
-    8#usize) (Array fictionet_layer_link.nd.Neighbour6 8#usize) (Array
+    (fictionet_layer_link.Link fictionet_layer_link.memory.RouterLink (Array
+    Std.U32 4#usize) (Array fictionet_layer_link.Neighbour 8#usize) (Array
+    fictionet_layer_link.nd.Own 8#usize) (Array
+    fictionet_layer_link.nd.Neighbour6 8#usize) (Array
     fictionet_layer_link.nd.Router6 2#usize) (Array
     fictionet_layer_link.nd.Dest6 8#usize) (Array fictionet_layer_link.Owed
     8#usize) (Array fictionet_layer_link.OwedUp 32#usize)) × Std.Usize ×
@@ -29,7 +30,7 @@ def interface.Used.unanswered_loop
   := counted_do
   let (p, l) ←
     fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
-      places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+      fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
       self.link now
   match p with
   | fictionet_core.layer.Pulled.Up report =>

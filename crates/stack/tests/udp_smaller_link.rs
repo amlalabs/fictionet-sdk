@@ -4,6 +4,8 @@
 //! none for IPv6 on a link under 1280 octets (RFC 8200 section 5). A set
 //! that was never polled takes no datagram that is too long for the link.
 
+use fictionet_block::Block;
+use std::alloc::Global;
 use std::collections::VecDeque;
 
 use fictionet_core::{Address, Cidr, DadSource, Endpoint, Ipv4IdKey, NdSource, PortSource};
@@ -21,7 +23,18 @@ use fictionet_stack::sockets::{
 use fictionet_stack::time::Instant;
 use fictionet_stack::{STANDARD_MESSAGES, STANDARD_REASSEMBLY};
 
-type Interface = InterfaceOf<STANDARD_REASSEMBLY, STANDARD_MESSAGES>;
+/// The arenas of a host's link with places for eight IPv4 and eight IPv6
+/// neighbours and 32 notices.
+fn host_arenas() -> fictionet_layer_link::Arenas<fictionet_layer_link::OwnedLink<Global>> {
+    fictionet_layer_link::Arenas::on(
+        Block::repeat(fictionet_layer_link::NO_NEIGHBOUR, 8, Global).unwrap(),
+        Block::repeat(fictionet_layer_link::nd::NO_NEIGHBOUR6, 8, Global).unwrap(),
+        Block::repeat(fictionet_layer_link::NOTHING_UP, 32, Global).unwrap(),
+    )
+}
+
+type Interface =
+    InterfaceOf<fictionet_layer_link::OwnedLink<Global>, STANDARD_REASSEMBLY, STANDARD_MESSAGES>;
 
 struct HeapTcp;
 
@@ -173,6 +186,7 @@ fn on_link(mtu: usize) -> (Interface, Wire) {
         dad: DadSource::new([4; 32]),
     };
     let iface = Interface::new(
+        host_arenas(),
         None,
         sources,
         PortSource::new([5; 32]),

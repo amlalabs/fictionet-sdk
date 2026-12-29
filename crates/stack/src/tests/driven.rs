@@ -30,6 +30,7 @@
 extern crate std;
 
 use crate::tests::egress;
+use std::alloc::Global;
 use std::format;
 use std::println;
 use std::string::String;
@@ -47,9 +48,7 @@ use fictionet_layer_ip::{
     Limits as IpLimits, NO_CIDR4, NO_CIDR6, NO_MESSAGE, NO_PMTU4, NO_PMTU6, NO_ROUTE4, NO_ROUTE6,
     PMTU4_SLOTS, PMTU6_SLOTS, QUEUE, ROUTES as IP_ROUTES, SLOTS,
 };
-use fictionet_layer_link::{
-    Arenas as LinkArenas, Arrays as LinkArrays, Config as LinkConfig, Link, Medium as LinkMedium,
-};
+use fictionet_layer_link::{Config as LinkConfig, Link, Medium as LinkMedium, OwnedLink};
 use fictionet_layer_tcp::{
     Arenas as TcpArenas, Config as TcpConfig, Conn, EARLY_RUNS, Memory as TcpMemory, NO_RESET,
     Owed as TcpOwed, RESETS, Run, Tcp, runs_for,
@@ -61,8 +60,8 @@ use fictionet_layer_udp::{
 use fictionet_stack::sockets::{SocketSet, TcpEntry, UdpEntry};
 use fictionet_stack::time::Duration;
 use fictionet_stack::{
-    IFACE_MAX_ADDR_COUNT, IpArena, LowerStep, Routing, STANDARD_MESSAGES, STANDARD_REASSEMBLY,
-    Stack, TcpEthStep, TcpIpStep, UdpEthStep, UdpIpStep, Upper,
+    HostStack, IFACE_MAX_ADDR_COUNT, IpArena, LowerStep, Routing, STANDARD_MESSAGES,
+    STANDARD_REASSEMBLY, TcpEthStep, TcpIpStep, UdpEthStep, UdpIpStep, Upper,
 };
 
 // ---------------------------------------------------------------------
@@ -270,7 +269,7 @@ struct Layers {
     sources: (u32, u128),
     addresses: Addresses,
     sizes: (usize, usize),
-    link: Link<LinkArrays>,
+    link: Link<OwnedLink<Global>>,
     ip: Ip<IpArena<STANDARD_REASSEMBLY, STANDARD_MESSAGES>>,
     tcp_first: bool,
 }
@@ -287,7 +286,7 @@ impl Layers {
     ) -> Self {
         let link = Link::new(
             &LinkConfig::DEFAULT,
-            LinkArenas::arrays(),
+            crate::host_arenas(),
             medium,
             address,
             sources,
@@ -886,7 +885,7 @@ fn transport_reads(up: &Up, r: &mut Reads) {
     r.udp_deferred_at = up.udp.udp.deferred_at;
 }
 
-fn fused_reads(s: &Stack, up: &Up, raw: u64) -> Reads {
+fn fused_reads(s: &HostStack, up: &Up, raw: u64) -> Reads {
     let wake = Layer::wake(&up.tcp.host).min(Layer::wake(&up.udp.udp));
     let mut r = Reads {
         last_now: s.last_now(),
@@ -1001,7 +1000,7 @@ struct Counts {
 }
 
 struct Twin {
-    fused: Stack,
+    fused: HostStack,
     fused_up: Up,
     layers: Layers,
     layers_up: Up,
@@ -1013,7 +1012,8 @@ struct Twin {
 
 impl Twin {
     fn new(medium: LinkMedium, last: u8, mtu: usize, ipv6: bool, start: u64) -> Self {
-        let mut fused = <Stack>::new(
+        let mut fused = HostStack::new(
+            crate::host_arenas(),
             medium,
             mac(last),
             mtu,
@@ -1354,13 +1354,14 @@ fn frame_kind(f: &[u8], ethernet: bool) -> String {
 
 /// A plain stack with its transports.
 struct Peer {
-    stack: Stack,
+    stack: HostStack,
     up: Up,
 }
 
 impl Peer {
     fn new(medium: LinkMedium, last: u8, mtu: usize, ipv6: bool, start: u64) -> Self {
-        let mut stack = <Stack>::new(
+        let mut stack = HostStack::new(
+            crate::host_arenas(),
             medium,
             mac(last),
             mtu,

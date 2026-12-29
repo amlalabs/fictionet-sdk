@@ -89,6 +89,7 @@ pub mod ours {
     type HostNet = net::Net<
         net::memory::OwnedTcp,
         net::memory::OwnedUdp<true>,
+        net::memory::OwnedLink,
         { net::memory::reassembly_arena(9000) },
         { net::memory::message_arena(9000) },
     >;

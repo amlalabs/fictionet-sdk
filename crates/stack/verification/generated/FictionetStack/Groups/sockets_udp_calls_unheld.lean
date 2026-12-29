@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
+public import FictionetLayerLink.Groups.Kept
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.Stack_holds_source
 public import FictionetStack.Groups.sockets_udp_calls_unspecified
@@ -25,14 +26,24 @@ namespace fictionet_stack
 /-- [fictionet_stack::sockets::udp_calls::unheld]:
     Source: 'crates/stack/src/sockets/udp_calls.rs' -/
 def sockets.udp_calls.unheld
-  {R : Std.Usize} {MB : Std.Usize} (stack : Stack R MB)
-  («local» : fictionet_core.addresses.Address) :
+  {LM : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (stack : Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp R MB) («local» : fictionet_core.addresses.Address) :
   Result Bool
   := do
   let b ← sockets.udp_calls.unspecified «local»
   if b
   then ok true
-  else let b1 ← Stack.holds_source stack «local»
-       ok (¬ b1)
+  else
+    let b1 ←
+      Stack.holds_source fictionet_layer_linkmemoryMemoryInst stack «local»
+    ok (¬ b1)
 
 end fictionet_stack

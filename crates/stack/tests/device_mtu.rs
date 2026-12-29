@@ -1,6 +1,8 @@
 //! A socket set moved, with a connection open, to an interface whose device
 //! carries smaller packets.
 
+use fictionet_block::Block;
+use std::alloc::Global;
 use std::collections::VecDeque;
 
 use fictionet_core::{Address, Cidr, DadSource, Endpoint, Ipv4IdKey, NdSource, PortSource};
@@ -15,13 +17,27 @@ use fictionet_stack::sockets::{
 };
 use fictionet_stack::time::Instant;
 
+/// The arenas of a host's link with places for eight IPv4 and eight IPv6
+/// neighbours and 32 notices.
+fn host_arenas() -> fictionet_layer_link::Arenas<fictionet_layer_link::OwnedLink<Global>> {
+    fictionet_layer_link::Arenas::on(
+        Block::repeat(fictionet_layer_link::NO_NEIGHBOUR, 8, Global).unwrap(),
+        Block::repeat(fictionet_layer_link::nd::NO_NEIGHBOUR6, 8, Global).unwrap(),
+        Block::repeat(fictionet_layer_link::NOTHING_UP, 32, Global).unwrap(),
+    )
+}
+
 /// The device MTU the connection opens at.
 const LARGE: usize = 9000;
 const BUFFER: usize = 32768;
 /// The octets of text sent after the move.
 const TEXT: usize = 20000;
 
-type Interface = InterfaceOf<{ reassembly_arena(LARGE) }, { LARGE * fictionet_layer_ip::QUEUE }>;
+type Interface = InterfaceOf<
+    fictionet_layer_link::OwnedLink<Global>,
+    { reassembly_arena(LARGE) },
+    { LARGE * fictionet_layer_ip::QUEUE },
+>;
 type Sockets = SocketSet<Streams, Datagrams>;
 
 struct Streams;
@@ -113,8 +129,16 @@ fn interface(last: u8, device: &mut Packets, sockets: &mut Sockets) -> Interface
     };
     let ports = PortSource::new([last; 32]);
     let ids = Ipv4IdKey::new([last; 32]);
-    let mut made = Interface::new(None, sources, ports, ids, device, Instant::from_millis(0))
-        .expect("the device is one the stack takes");
+    let mut made = Interface::new(
+        host_arenas(),
+        None,
+        sources,
+        ports,
+        ids,
+        device,
+        Instant::from_millis(0),
+    )
+    .expect("the device is one the stack takes");
     let given = [Cidr::new(address(last), 24).unwrap()];
     assert!(made.set_ip_addrs(&given, sockets));
     made

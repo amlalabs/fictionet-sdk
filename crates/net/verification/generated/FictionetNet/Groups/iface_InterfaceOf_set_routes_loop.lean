@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.given_GivenRoute
 public import FictionetLayerIp.Groups.given_NO_GIVEN_ROUTE
+public import FictionetLayerLink.Groups.Kept
 public import FictionetStack.Groups.iface_InterfaceOf_set_routes
 public import FictionetNet.Groups.iface_types_Route
 public import FictionetNet.Groups.iface_types_RouteTableFull
@@ -25,7 +26,7 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_net
-/-- [fictionet_net::iface::{fictionet_net::iface::InterfaceOf<R, MB>}::set_routes]: loop 0:
+/-- [fictionet_net::iface::{fictionet_net::iface::InterfaceOf<LM, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp, R, MB>}::set_routes]: loop 0:
     Source: 'crates/net/src/iface.rs'
     Visibility: public -/
 @[rust_loop]
@@ -45,14 +46,24 @@ def iface.InterfaceOf.set_routes_loop
   else ok list
 partial_fixpoint
 
-/-- [fictionet_net::iface::{fictionet_net::iface::InterfaceOf<R, MB>}::set_routes]:
+/-- [fictionet_net::iface::{fictionet_net::iface::InterfaceOf<LM, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp, R, MB>}::set_routes]:
     Source: 'crates/net/src/iface.rs'
     Visibility: public -/
 def iface.InterfaceOf.set_routes
-  {R : Std.Usize} {MB : Std.Usize} (self : iface.InterfaceOf R MB)
-  (routes : Slice iface.types.Route) :
+  {LM : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : iface.InterfaceOf LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp R MB) (routes : Slice iface.types.Route) :
   Result ((core.result.Result Unit iface.types.RouteTableFull) ×
-    (iface.InterfaceOf R MB))
+    (iface.InterfaceOf LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp R MB))
   := do
   let list := Array.repeat 9#usize fictionet_layer_ip.given.NO_GIVEN_ROUTE
   let i := Slice.len routes
@@ -67,7 +78,9 @@ def iface.InterfaceOf.set_routes
   let s2 ←
     lift (Array.to_slice (Std.Array.empty fictionet_layer_ip.given.GivenRoute))
   let s3 ← lift (core.option.Option.unwrap_or o s2)
-  let (b, io) ← fictionet_stack.iface.InterfaceOf.set_routes self.core s3
+  let (b, io) ←
+    fictionet_stack.iface.InterfaceOf.set_routes
+      fictionet_layer_linkmemoryMemoryInst self.core s3
   if b
   then ok (core.result.Result.Ok (), { core := io })
   else ok (core.result.Result.Err (), { core := io })

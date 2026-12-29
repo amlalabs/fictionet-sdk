@@ -15,11 +15,14 @@ use fictionet_router::{Hop, LinkSecrets, Origin, Packet, Port, Refusal, Router, 
 const TAP: usize = 0;
 const TUNNEL: usize = 1;
 
+/// The network has the router for its device, which carries IP packets: it looks
+/// up no neighbours, and 3 places are the fewest there can be.
 const SOCKETS: Limits = Limits::new()
     .tcp_sockets(2)
     .tcp_receive_bytes(1024)
     .tcp_send_bytes(1024)
-    .tcp_early_runs(8);
+    .tcp_early_runs(8)
+    .neighbours(3);
 
 enum Side<T, U> {
     Tap(T),

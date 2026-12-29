@@ -6,6 +6,7 @@
 
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::error::{AddressRefused, ConnectError};
+use fictionet_net::memory::LinkMemory;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::State;
@@ -60,8 +61,8 @@ const SECRETS: Secrets = Secrets {
 
 /// Connects on a link of IP MTU `mtu`, with the IPv6 address given to the
 /// interface (`held`) or not, and with it named as the source or not.
-fn connects<TM: TcpMemory, UM: UdpMemory>(
-    net: &mut Net<TM, UM>,
+fn connects<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+    net: &mut Net<TM, UM, LM>,
     medium: Medium,
     mtu: usize,
     held: bool,
@@ -123,7 +124,7 @@ fn connects<TM: TcpMemory, UM: UdpMemory>(
 /// Joins an IPv6 and an IPv4 group on a link of IP MTU `mtu`. Linux makes no
 /// IPv6 device under an MTU of 1280 (`ipv6_add_dev`) and answers the IPv6
 /// join `EINVAL` (`__ipv6_dev_mc_inc`).
-fn joins<TM: TcpMemory, UM: UdpMemory>(net: &mut Net<TM, UM>, mtu: usize) {
+fn joins<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(net: &mut Net<TM, UM, LM>, mtu: usize) {
     let six = Address::from(Ipv6Address::new(0xff05, 0, 0, 0, 0, 0, 0, 0x77));
     let carried = mtu >= 1280;
     assert_eq!(

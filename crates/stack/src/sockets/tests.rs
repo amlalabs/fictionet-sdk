@@ -4,10 +4,12 @@
 
 use fictionet_core::{Address, Cidr, DadSource, Endpoint, NdSource, PortSource};
 use fictionet_interface_streams::tcp::{TcpHostAnswer, TcpHostCall};
+use fictionet_layer_link::OwnedLink;
 use fictionet_layer_tcp::{Arenas, Config, Conn, NO_RESET, Owed, Run, Tcp};
 use fictionet_layer_udp::{
     Addresses, Bootstrap, HostConfig, MIN_RECEIVE_BUFFER, Meta, Queue, Socket, SourceCheck, Udp,
 };
+use std::alloc::Global;
 
 use super::tcp::SendError;
 use super::{
@@ -202,12 +204,16 @@ const REASSEMBLY: usize = crate::reassembly_arena(1500);
 const MESSAGES: usize = crate::message_arena(1500);
 
 /// An interface on that device, with the address `address`.
-fn interface(address: Address, prefix_len: u8) -> InterfaceOf<REASSEMBLY, MESSAGES> {
+fn interface(
+    address: Address,
+    prefix_len: u8,
+) -> InterfaceOf<OwnedLink<Global>, REASSEMBLY, MESSAGES> {
     let sources = fictionet_layer_link::Sources {
         nd: NdSource::new([1; 32]),
         dad: DadSource::new([2; 32]),
     };
     let mut iface = InterfaceOf::new(
+        crate::host_arenas(),
         None,
         sources,
         PortSource::new([3; 32]),

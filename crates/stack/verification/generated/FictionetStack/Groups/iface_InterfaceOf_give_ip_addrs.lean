@@ -6,8 +6,8 @@ public import FictionetLayerIp.Groups.ADDRESSES
 public import FictionetLayerIp.Groups.given_GivenAddrs_of_loop
 public import FictionetLayerIp.Groups.given_GivenAddrs_split_loop
 public import FictionetLayerIp.Groups.given_GivenRoutes_routing_loop
+public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.memory_Arrays
 public import FictionetStack.Groups.iface_InterfaceOf
 public import FictionetStack.Groups.iface_Addressing_Insts_CoreCmpPartialEqAddressing_eq
 public import FictionetStack.Groups.iface_InterfaceOf_configure
@@ -28,12 +28,22 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::iface::{fictionet_stack::iface::InterfaceOf<R, MB>}::give_ip_addrs]:
+/-- [fictionet_stack::iface::{fictionet_stack::iface::InterfaceOf<LM, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp, R, MB>}::give_ip_addrs]:
     Source: 'crates/stack/src/iface.rs' -/
 def iface.InterfaceOf.give_ip_addrs
-  {R : Std.Usize} {MB : Std.Usize} (self : iface.InterfaceOf R MB)
-  (cidrs : Slice fictionet_core.addresses.Cidr) :
-  Result (Bool × (iface.InterfaceOf R MB))
+  {LM : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : iface.InterfaceOf LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp R MB) (cidrs : Slice fictionet_core.addresses.Cidr) :
+  Result (Bool × (iface.InterfaceOf LM Clause0_Addresses Clause0_Neighbours
+    Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
+    Clause0_Owed Clause0_OwedUp R MB))
   := do
   let o ← fictionet_layer_ip.given.GivenAddrs.of cidrs
   match o with
@@ -42,8 +52,7 @@ def iface.InterfaceOf.give_ip_addrs
     let (v4, n4, v6, n6) ← fictionet_layer_ip.given.GivenAddrs.split addrs
     let b ←
       fictionet_layer_link.Link.ipv6_disabled
-        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-        self.stack.link
+        fictionet_layer_linkmemoryMemoryInst self.stack.link
     if ((n4 > fictionet_layer_ip.ADDRESSES) || (n6 >
       fictionet_layer_ip.ADDRESSES)) || ((n6 > 0#usize) && b)
     then ok (false, self)
@@ -57,7 +66,8 @@ def iface.InterfaceOf.give_ip_addrs
       then ok (true, { self with cx := { self.cx with given_addrs := addrs } })
       else
         let (b2, self1) ←
-          iface.InterfaceOf.configure self { v4, n4, v6, n6, routing := r }
+          iface.InterfaceOf.configure fictionet_layer_linkmemoryMemoryInst self
+            { v4, n4, v6, n6, routing := r }
         if b2
         then
           ok (true,

@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Arrival
+public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple_arrive
-public import FictionetLayerLink.Groups.memory_Arrays
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.Stack_sync_link_due
 public import FictionetStack.Groups.Upper
@@ -27,22 +27,34 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::deliver_frame]:
+/-- [fictionet_stack::{fictionet_stack::Stack<LM, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp, R, MB>}::deliver_frame]:
     Source: 'crates/stack/src/lib.rs'
     Visibility: public -/
 def Stack.deliver_frame
-  {U : Type _} {R : Std.Usize} {MB : Std.Usize} (UpperInst : Upper U)
-  (self : Stack R MB) (upper : U) (frame : Slice Std.U8) :
-  Result ((Stack R MB) × U)
+  {LM : Type _} {U : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours :
+  Type _} {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _}
+  {Clause0_Routers6 : Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed :
+  Type _} {Clause0_OwedUp : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (UpperInst : Upper U)
+  (self : Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp R MB) (upper : U) (frame : Slice Std.U8) :
+  Result ((Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp R MB) × U)
   := do
   let (a, l) ←
     fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
-      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-      self.link self.last_now { bytes := frame }
+      fictionet_layer_linkmemoryMemoryInst self.link self.last_now
+      { bytes := frame }
   let (self1, upper1) ←
     match a with
     | fictionet_core.layer.Arrival.Done =>
-      Stack.link_took UpperInst { self with link := l } upper
+      Stack.link_took fictionet_layer_linkmemoryMemoryInst UpperInst
+        { self with link := l } upper
     | fictionet_core.layer.Arrival.Up packet =>
       do
       let (o, i, upper2) ←
@@ -50,15 +62,15 @@ def Stack.deliver_frame
       match o with
       | none => ok ({ self with link := l, ip := i }, upper2)
       | some why =>
-        Stack.ip_refused UpperInst { self with link := l, ip := i } upper2
-          self.last_now why
+        Stack.ip_refused fictionet_layer_linkmemoryMemoryInst UpperInst
+          { self with link := l, ip := i } upper2 self.last_now why
     | fictionet_core.layer.Arrival.Held =>
       do
       let upper2 ← UpperInst.unblocked upper
       ok ({ self with link := l }, upper2)
     | fictionet_core.layer.Arrival.Refused _ =>
       ok ({ self with link := l }, upper)
-  let self2 ← Stack.sync_link_due self1
+  let self2 ← Stack.sync_link_due fictionet_layer_linkmemoryMemoryInst self1
   ok (self2, upper1)
 
 end fictionet_stack

@@ -4,6 +4,7 @@
 //! earlier reservation and its octets as they were. Each rule runs on owned
 //! and on borrowed memory, over IPv4 and over IPv6.
 
+use crate::memory::LinkMemory;
 use std::vec::Vec;
 
 use crate::{UdpMetadata, UdpSocket};
@@ -15,7 +16,10 @@ use fictionet_stack::sockets::{
 use super::udp_close::{Family, ONE, PEER_PORT, PORT, TWO, World, address, on_each};
 
 /// The socket on `PORT`, with the peer's `data` waiting to be read.
-fn with_waiting<TM: TcpMemory, UM: UdpMemory>(w: &mut World<TM, UM>, data: &[&[u8]]) -> UdpSocket {
+fn with_waiting<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+    w: &mut World<TM, UM, LM>,
+    data: &[&[u8]],
+) -> UdpSocket {
     w.meet();
     let s = w.bind(PORT);
     let to = Endpoint::new(address(w.family, 1), PORT);
@@ -28,7 +32,9 @@ fn with_waiting<TM: TcpMemory, UM: UdpMemory>(w: &mut World<TM, UM>, data: &[&[u
 
 /// A buffer too small gets nothing, every time; the length is learned by
 /// `peek`, and a buffer that holds the datagram gets it whole.
-fn a_short_buffer_leaves_the_datagram<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
+fn a_short_buffer_leaves_the_datagram<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+    mut w: World<TM, UM, LM>,
+) {
     let s = with_waiting(&mut w, &[b"abcdef", b"", b"next"]);
     let before = w.net.udp(&s).status().unwrap();
     assert_eq!(before.recv_queue, 10);
@@ -61,7 +67,9 @@ fn a_short_buffer_leaves_the_datagram<TM: TcpMemory, UM: UdpMemory>(mut w: World
 
 /// Read in place, or dropped without a look at it, the datagram goes and
 /// the next one comes.
-fn in_place_takes_what_a_buffer_did_not<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
+fn in_place_takes_what_a_buffer_did_not<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+    mut w: World<TM, UM, LM>,
+) {
     let s = with_waiting(&mut w, &[b"abcdef", b"dropped", b"next"]);
     let mut u = w.net.udp_mut(&s);
     assert_eq!(u.recv_from(&mut [0; 2]), Err(UdpRecvError::Truncated));
@@ -78,7 +86,9 @@ fn in_place_takes_what_a_buffer_did_not<TM: TcpMemory, UM: UdpMemory>(mut w: Wor
 }
 
 /// The same on the socket set's own calls.
-fn the_sets_calls_leave_it_too<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
+fn the_sets_calls_leave_it_too<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+    mut w: World<TM, UM, LM>,
+) {
     let _s = with_waiting(&mut w, &[b"abcdef", b"next"]);
     let h = w.handle(0);
     let mut udp = w.net.split().1.udp_mut();
@@ -126,7 +136,9 @@ fn bad_ends(family: Family, good: Endpoint) -> [UdpMetadata; 3] {
 
 /// A closed socket's handle has no place to give, and leaves the place of
 /// the socket now in its row to `send_written`.
-fn a_stale_handle_keeps_the_one_before<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
+fn a_stale_handle_keeps_the_one_before<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+    mut w: World<TM, UM, LM>,
+) {
     w.meet();
     let gone = w.bind(PORT);
     let stale = w.handle(0);
@@ -160,7 +172,7 @@ fn a_stale_handle_keeps_the_one_before<TM: TcpMemory, UM: UdpMemory>(mut w: Worl
 
 /// A queue with no entry free refuses the second place, and the first is
 /// still there when the queue has room again.
-fn a_full_queue_keeps_it<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
+fn a_full_queue_keeps_it<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(mut w: World<TM, UM, LM>) {
     w.meet();
     let s = w.bind(PORT);
     let to = w.to_peer();
@@ -193,7 +205,9 @@ fn a_full_queue_keeps_it<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
 /// Every refusal of a second place leaves the first one's, with what was
 /// written there, to `commit`; a place that is given again replaces the one
 /// before.
-fn a_refused_reserve_keeps_the_one_before<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
+fn a_refused_reserve_keeps_the_one_before<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+    mut w: World<TM, UM, LM>,
+) {
     w.meet();
     let s = w.bind(PORT);
     // 1500 of the queue's 2048 octets, so a place of 1000 is refused.
@@ -231,7 +245,9 @@ fn a_refused_reserve_keeps_the_one_before<TM: TcpMemory, UM: UdpMemory>(mut w: W
 }
 
 /// A socket not bound has no place to give; once bound it has.
-fn an_unbound_socket_has_no_room<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
+fn an_unbound_socket_has_no_room<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+    mut w: World<TM, UM, LM>,
+) {
     w.meet();
     let to = UdpTo {
         remote: w.to_peer(),

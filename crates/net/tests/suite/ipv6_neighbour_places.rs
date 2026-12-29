@@ -1,6 +1,7 @@
 //! Datagrams to as many IPv6 neighbours as the Neighbor Cache has places.
 
 use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_layer_link::nd::ROUTERS6;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::{Limits, Net, OwnedNet, UdpMetadata, UdpSocket};
@@ -63,12 +64,18 @@ struct Link {
 impl Link {
     /// Our host, its address tested, at 5 s.
     fn new() -> Self {
+        Self::with_places(8)
+    }
+
+    /// The same with `places` places for neighbours.
+    fn with_places(places: usize) -> Self {
         let (mut port, wire) = FixedPipe::pair();
         let hardware = HardwareAddress::Ethernet(EthernetAddress(OUR_MAC));
         let mut net = Net::builder(
             hardware,
             super::secrets_of(1, 1),
             Limits::new()
+                .neighbours(places)
                 .udp_sockets(16)
                 .udp_datagrams(4)
                 .udp_queue_bytes(2048),
@@ -727,4 +734,24 @@ fn a_lookup_ends_when_the_last_address_is_gone() {
         assert_eq!(link.poll(at), []);
     }
     assert_eq!(woken[0], 6720, "the second solicitation is due");
+}
+
+/// Two routers advertise themselves and keep their places (RFC 4861 section
+/// 6.3.4). The one place left finds each host on the link in turn.
+#[test]
+fn the_fewest_places_find_a_host_beside_two_routers() {
+    let mut link = Link::with_places(ROUTERS6 + 1);
+    for router in [0xfd, 0xfe] {
+        let from = (0xfe80 << 112) | u128::from(router);
+        // Router Lifetime 1800 s and a Source Link-Layer Address option.
+        let mut advertisement = vec![134, 0, 0, 0, 64, 0, 7, 8, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1];
+        advertisement.extend(mac(router));
+        let group = [0x33, 0x33, 0, 0, 0, 1];
+        let all_nodes = (0xff02 << 112) | 1;
+        let frame = eth_icmpv6(group, mac(router), from, all_nodes, advertisement);
+        put(&mut link.wire, &frame);
+        link.poll(5000);
+    }
+    link.meet(5100, 11);
+    link.meet(7000, 12);
 }

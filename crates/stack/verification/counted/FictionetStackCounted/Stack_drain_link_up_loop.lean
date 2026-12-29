@@ -19,14 +19,17 @@ set_option linter.unreachableTactic false
 namespace fictionet_stack.Counted
 
 def Stack.drain_link_up_loop
-  {U : Type _} {R : Std.Usize} {MB : Std.Usize} (UpperInst : Upper U)
-  (l : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array
-  Std.U32 4#usize) (Array fictionet_layer_link.Neighbour 8#usize) (Array
-  fictionet_layer_link.nd.Own 4#usize) (Array
-  fictionet_layer_link.nd.Neighbour6 8#usize) (Array
-  fictionet_layer_link.nd.Router6 2#usize) (Array fictionet_layer_link.nd.Dest6
-  8#usize) (Array fictionet_layer_link.Owed 8#usize) (Array
-  fictionet_layer_link.OwedUp 32#usize))
+  {LM : Type _} {U : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours :
+  Type _} {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _}
+  {Clause0_Routers6 : Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed :
+  Type _} {Clause0_OwedUp : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (UpperInst : Upper U)
+  (l : fictionet_layer_link.Link LM Clause0_Addresses Clause0_Neighbours
+  Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
+  Clause0_Owed Clause0_OwedUp)
   (i : fictionet_layer_ip.Ip (IpArena R MB) (Array fictionet_layer_ip.Cidr4
   4#usize) (Array fictionet_layer_ip.Cidr6 4#usize) (Array
   fictionet_layer_ip.routes.Route4 8#usize) (Array
@@ -35,16 +38,11 @@ def Stack.drain_link_up_loop
   fictionet_layer_ip.icmp.Message 4#usize) (Array Std.U8 MB) (Array
   fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
   61#usize)) (upper : U) (now : Std.U64) (done1 : Bool) :
-  C ((fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array
-    Std.U32 4#usize) (Array fictionet_layer_link.Neighbour 8#usize) (Array
-    fictionet_layer_link.nd.Own 4#usize) (Array
-    fictionet_layer_link.nd.Neighbour6 8#usize) (Array
-    fictionet_layer_link.nd.Router6 2#usize) (Array
-    fictionet_layer_link.nd.Dest6 8#usize) (Array fictionet_layer_link.Owed
-    8#usize) (Array fictionet_layer_link.OwedUp 32#usize)) ×
-    (fictionet_layer_ip.Ip (IpArena R MB) (Array fictionet_layer_ip.Cidr4
-    4#usize) (Array fictionet_layer_ip.Cidr6 4#usize) (Array
-    fictionet_layer_ip.routes.Route4 8#usize) (Array
+  C ((fictionet_layer_link.Link LM Clause0_Addresses Clause0_Neighbours
+    Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
+    Clause0_Owed Clause0_OwedUp) × (fictionet_layer_ip.Ip (IpArena R MB)
+    (Array fictionet_layer_ip.Cidr4 4#usize) (Array fictionet_layer_ip.Cidr6
+    4#usize) (Array fictionet_layer_ip.routes.Route4 8#usize) (Array
     fictionet_layer_ip.routes.Route6 8#usize) (Array
     fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
     fictionet_layer_ip.icmp.Message 4#usize) (Array Std.U8 MB) (Array
@@ -57,8 +55,7 @@ def Stack.drain_link_up_loop
     _root_.Counted.tick.{0}
     let (p, l1) ←
       fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
-        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-        l now
+        fictionet_layer_linkmemoryMemoryInst l now
     match p with
     | fictionet_core.layer.Pulled.Up record =>
       let (taken, i1) ← deliver_link_up_notice i now record
@@ -72,35 +69,54 @@ def Stack.drain_link_up_loop
         | none => _root_.Counted.C.pure upper
         | some hop => _root_.Counted.storage (UpperInst.failed_v6 upper now hop)
       let upper2 ← _root_.Counted.storage (UpperInst.unblocked upper1)
-      Stack.drain_link_up_loop UpperInst l1 i2 upper2 now done1
+      Stack.drain_link_up_loop fictionet_layer_linkmemoryMemoryInst UpperInst
+        l1 i2 upper2 now done1
     | fictionet_core.layer.Pulled.Taken =>
       let upper1 ← _root_.Counted.storage (UpperInst.unblocked upper)
-      Stack.drain_link_up_loop UpperInst l1 i upper1 now done1
+      Stack.drain_link_up_loop fictionet_layer_linkmemoryMemoryInst UpperInst
+        l1 i upper1 now done1
     | fictionet_core.layer.Pulled.Nothing =>
-      Stack.drain_link_up_loop UpperInst l1 i upper now true
+      Stack.drain_link_up_loop fictionet_layer_linkmemoryMemoryInst UpperInst
+        l1 i upper now true
 partial_fixpoint
 
 def Stack.drain_link_up
-  {U : Type _} {R : Std.Usize} {MB : Std.Usize} (UpperInst : Upper U)
-  (self : Stack R MB) (upper : U) :
-  C ((Stack R MB) × U)
+  {LM : Type _} {U : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours :
+  Type _} {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _}
+  {Clause0_Routers6 : Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed :
+  Type _} {Clause0_OwedUp : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (UpperInst : Upper U)
+  (self : Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp R MB) (upper : U) :
+  C ((Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp R MB) × U)
   := counted_do
   _root_.Counted.tick.{0}
   let (l, i, upper1) ←
-    Stack.drain_link_up_loop UpperInst self.link self.ip upper self.last_now
-      false
-  let self1 ← Stack.sync_link_due { self with link := l, ip := i }
+    Stack.drain_link_up_loop fictionet_layer_linkmemoryMemoryInst UpperInst
+      self.link self.ip upper self.last_now false
+  let self1 ←
+    Stack.sync_link_due fictionet_layer_linkmemoryMemoryInst
+      { self with link := l, ip := i }
   _root_.Counted.C.pure (self1, upper1)
 
 theorem Stack.drain_link_up_loop.up
-  {U : Type _} {R : Std.Usize} {MB : Std.Usize} (UpperInst : Upper U)
-  (l : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array
-  Std.U32 4#usize) (Array fictionet_layer_link.Neighbour 8#usize) (Array
-  fictionet_layer_link.nd.Own 4#usize) (Array
-  fictionet_layer_link.nd.Neighbour6 8#usize) (Array
-  fictionet_layer_link.nd.Router6 2#usize) (Array fictionet_layer_link.nd.Dest6
-  8#usize) (Array fictionet_layer_link.Owed 8#usize) (Array
-  fictionet_layer_link.OwedUp 32#usize))
+  {LM : Type _} {U : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours :
+  Type _} {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _}
+  {Clause0_Routers6 : Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed :
+  Type _} {Clause0_OwedUp : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (UpperInst : Upper U)
+  (l : fictionet_layer_link.Link LM Clause0_Addresses Clause0_Neighbours
+  Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
+  Clause0_Owed Clause0_OwedUp)
   (i : fictionet_layer_ip.Ip (IpArena R MB) (Array fictionet_layer_ip.Cidr4
   4#usize) (Array fictionet_layer_ip.Cidr6 4#usize) (Array
   fictionet_layer_ip.routes.Route4 8#usize) (Array
@@ -109,14 +125,14 @@ theorem Stack.drain_link_up_loop.up
   fictionet_layer_ip.icmp.Message 4#usize) (Array Std.U8 MB) (Array
   fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
   61#usize)) (upper : U) (now : Std.U64) (done1 : Bool)  :
-    Up (fictionet_stack.Stack.drain_link_up_loop UpperInst l i upper now done1) (Stack.drain_link_up_loop UpperInst l i upper now done1) := by
+    Up (fictionet_stack.Stack.drain_link_up_loop fictionet_layer_linkmemoryMemoryInst UpperInst l i upper now done1) (Stack.drain_link_up_loop fictionet_layer_linkmemoryMemoryInst UpperInst l i upper now done1) := by
   have := @fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull.up
   have := @fictionet_stack.Counted.deliver_link_up_notice.up
   have := @fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.take_failed_v6.up
   apply (up_iff_okThen _ _).mpr
   revert l i upper done1
   apply fictionet_stack.Stack.drain_link_up_loop.fixpoint_induct (motive := fun countedF => ∀ l i upper done1,
-    OkThen (countedF l i upper done1) (fun countedR => ∃ countedC, (Stack.drain_link_up_loop UpperInst l i upper now done1).run = ok (countedR, countedC)))
+    OkThen (countedF l i upper done1) (fun countedR => ∃ countedC, (Stack.drain_link_up_loop fictionet_layer_linkmemoryMemoryInst UpperInst l i upper now done1).run = ok (countedR, countedC)))
   · (iterate 3 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
@@ -128,14 +144,17 @@ theorem Stack.drain_link_up_loop.up
     count_walk
 
 theorem Stack.drain_link_up_loop.down
-  {U : Type _} {R : Std.Usize} {MB : Std.Usize} (UpperInst : Upper U)
-  (l : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array
-  Std.U32 4#usize) (Array fictionet_layer_link.Neighbour 8#usize) (Array
-  fictionet_layer_link.nd.Own 4#usize) (Array
-  fictionet_layer_link.nd.Neighbour6 8#usize) (Array
-  fictionet_layer_link.nd.Router6 2#usize) (Array fictionet_layer_link.nd.Dest6
-  8#usize) (Array fictionet_layer_link.Owed 8#usize) (Array
-  fictionet_layer_link.OwedUp 32#usize))
+  {LM : Type _} {U : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours :
+  Type _} {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _}
+  {Clause0_Routers6 : Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed :
+  Type _} {Clause0_OwedUp : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (UpperInst : Upper U)
+  (l : fictionet_layer_link.Link LM Clause0_Addresses Clause0_Neighbours
+  Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
+  Clause0_Owed Clause0_OwedUp)
   (i : fictionet_layer_ip.Ip (IpArena R MB) (Array fictionet_layer_ip.Cidr4
   4#usize) (Array fictionet_layer_ip.Cidr6 4#usize) (Array
   fictionet_layer_ip.routes.Route4 8#usize) (Array
@@ -144,14 +163,14 @@ theorem Stack.drain_link_up_loop.down
   fictionet_layer_ip.icmp.Message 4#usize) (Array Std.U8 MB) (Array
   fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
   61#usize)) (upper : U) (now : Std.U64) (done1 : Bool)  :
-    Down (fictionet_stack.Stack.drain_link_up_loop UpperInst l i upper now done1) (Stack.drain_link_up_loop UpperInst l i upper now done1) := by
+    Down (fictionet_stack.Stack.drain_link_up_loop fictionet_layer_linkmemoryMemoryInst UpperInst l i upper now done1) (Stack.drain_link_up_loop fictionet_layer_linkmemoryMemoryInst UpperInst l i upper now done1) := by
   have := @fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull.down
   have := @fictionet_stack.Counted.deliver_link_up_notice.down
   have := @fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.take_failed_v6.down
   apply (down_iff_okThen _ _).mpr
   revert l i upper done1
   apply Stack.drain_link_up_loop.fixpoint_induct (motive := fun countedG => ∀ l i upper done1,
-    OkThen (countedG l i upper done1).run (fun countedP => fictionet_stack.Stack.drain_link_up_loop UpperInst l i upper now done1 = ok countedP.1))
+    OkThen (countedG l i upper done1).run (fun countedP => fictionet_stack.Stack.drain_link_up_loop fictionet_layer_linkmemoryMemoryInst UpperInst l i upper now done1 = ok countedP.1))
   · (iterate 3 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
@@ -163,14 +182,17 @@ theorem Stack.drain_link_up_loop.down
     count_walk
 
 theorem Stack.drain_link_up_loop.erase
-  {U : Type _} {R : Std.Usize} {MB : Std.Usize} (UpperInst : Upper U)
-  (l : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array
-  Std.U32 4#usize) (Array fictionet_layer_link.Neighbour 8#usize) (Array
-  fictionet_layer_link.nd.Own 4#usize) (Array
-  fictionet_layer_link.nd.Neighbour6 8#usize) (Array
-  fictionet_layer_link.nd.Router6 2#usize) (Array fictionet_layer_link.nd.Dest6
-  8#usize) (Array fictionet_layer_link.Owed 8#usize) (Array
-  fictionet_layer_link.OwedUp 32#usize))
+  {LM : Type _} {U : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours :
+  Type _} {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _}
+  {Clause0_Routers6 : Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed :
+  Type _} {Clause0_OwedUp : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (UpperInst : Upper U)
+  (l : fictionet_layer_link.Link LM Clause0_Addresses Clause0_Neighbours
+  Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
+  Clause0_Owed Clause0_OwedUp)
   (i : fictionet_layer_ip.Ip (IpArena R MB) (Array fictionet_layer_ip.Cidr4
   4#usize) (Array fictionet_layer_ip.Cidr6 4#usize) (Array
   fictionet_layer_ip.routes.Route4 8#usize) (Array
@@ -179,31 +201,58 @@ theorem Stack.drain_link_up_loop.erase
   fictionet_layer_ip.icmp.Message 4#usize) (Array Std.U8 MB) (Array
   fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
   61#usize)) (upper : U) (now : Std.U64) (done1 : Bool)  :
-    Erases (fictionet_stack.Stack.drain_link_up_loop UpperInst l i upper now done1) (Stack.drain_link_up_loop UpperInst l i upper now done1) :=
-  Erases.of (Stack.drain_link_up_loop.up UpperInst l i upper now done1) (Stack.drain_link_up_loop.down UpperInst l i upper now done1)
+    Erases (fictionet_stack.Stack.drain_link_up_loop fictionet_layer_linkmemoryMemoryInst UpperInst l i upper now done1) (Stack.drain_link_up_loop fictionet_layer_linkmemoryMemoryInst UpperInst l i upper now done1) :=
+  Erases.of (Stack.drain_link_up_loop.up fictionet_layer_linkmemoryMemoryInst UpperInst l i upper now done1) (Stack.drain_link_up_loop.down fictionet_layer_linkmemoryMemoryInst UpperInst l i upper now done1)
 
 theorem Stack.drain_link_up.up
-  {U : Type _} {R : Std.Usize} {MB : Std.Usize} (UpperInst : Upper U)
-  (self : Stack R MB) (upper : U)  :
-    Up (fictionet_stack.Stack.drain_link_up UpperInst self upper) (Stack.drain_link_up UpperInst self upper) := by
+  {LM : Type _} {U : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours :
+  Type _} {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _}
+  {Clause0_Routers6 : Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed :
+  Type _} {Clause0_OwedUp : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (UpperInst : Upper U)
+  (self : Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp R MB) (upper : U)  :
+    Up (fictionet_stack.Stack.drain_link_up fictionet_layer_linkmemoryMemoryInst UpperInst self upper) (Stack.drain_link_up fictionet_layer_linkmemoryMemoryInst UpperInst self upper) := by
   have := @fictionet_stack.Counted.Stack.drain_link_up_loop.up
   have := @fictionet_stack.Counted.Stack.sync_link_due.up
   unfold fictionet_stack.Stack.drain_link_up Stack.drain_link_up
   count_walk
 
 theorem Stack.drain_link_up.down
-  {U : Type _} {R : Std.Usize} {MB : Std.Usize} (UpperInst : Upper U)
-  (self : Stack R MB) (upper : U)  :
-    Down (fictionet_stack.Stack.drain_link_up UpperInst self upper) (Stack.drain_link_up UpperInst self upper) := by
+  {LM : Type _} {U : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours :
+  Type _} {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _}
+  {Clause0_Routers6 : Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed :
+  Type _} {Clause0_OwedUp : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (UpperInst : Upper U)
+  (self : Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp R MB) (upper : U)  :
+    Down (fictionet_stack.Stack.drain_link_up fictionet_layer_linkmemoryMemoryInst UpperInst self upper) (Stack.drain_link_up fictionet_layer_linkmemoryMemoryInst UpperInst self upper) := by
   have := @fictionet_stack.Counted.Stack.drain_link_up_loop.down
   have := @fictionet_stack.Counted.Stack.sync_link_due.down
   unfold fictionet_stack.Stack.drain_link_up Stack.drain_link_up
   count_walk
 
 theorem Stack.drain_link_up.erase
-  {U : Type _} {R : Std.Usize} {MB : Std.Usize} (UpperInst : Upper U)
-  (self : Stack R MB) (upper : U)  :
-    Erases (fictionet_stack.Stack.drain_link_up UpperInst self upper) (Stack.drain_link_up UpperInst self upper) :=
-  Erases.of (Stack.drain_link_up.up UpperInst self upper) (Stack.drain_link_up.down UpperInst self upper)
+  {LM : Type _} {U : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours :
+  Type _} {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _}
+  {Clause0_Routers6 : Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed :
+  Type _} {Clause0_OwedUp : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (UpperInst : Upper U)
+  (self : Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp R MB) (upper : U)  :
+    Erases (fictionet_stack.Stack.drain_link_up fictionet_layer_linkmemoryMemoryInst UpperInst self upper) (Stack.drain_link_up fictionet_layer_linkmemoryMemoryInst UpperInst self upper) :=
+  Erases.of (Stack.drain_link_up.up fictionet_layer_linkmemoryMemoryInst UpperInst self upper) (Stack.drain_link_up.down fictionet_layer_linkmemoryMemoryInst UpperInst self upper)
 
 end fictionet_stack.Counted

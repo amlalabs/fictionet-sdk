@@ -122,6 +122,7 @@ fn network(wire: &mut Wire) -> OwnedNet {
         address,
         super::secrets_of(1, 1),
         Limits::new()
+            .neighbours(8)
             .tcp_sockets(4)
             .tcp_receive_bytes(4096)
             .tcp_send_bytes(4096)

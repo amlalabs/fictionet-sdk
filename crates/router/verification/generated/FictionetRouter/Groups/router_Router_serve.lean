@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_unblocked
+public import FictionetLayerLink.Groups.memory_RouterLink_Insts_Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8A_fce26bd62f36ffe7
 public import FictionetNet.Groups.iface_types_Route
 public import FictionetStack.Groups.time_Instant
 public import FictionetRouter.Groups.rules_Hop
@@ -10,7 +11,6 @@ public import FictionetRouter.Groups.room_sealed_Sealed
 public import FictionetRouter.Groups.memory_Held
 public import FictionetRouter.Groups.interface_Port
 public import FictionetRouter.Groups.table_Table_port_mut
-public import FictionetRouter.Groups.places_Places_Insts_Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32_IS_ROUTER
 public import FictionetRouter.Groups.router_Router_send_waiting_loop
 public import FictionetRouter.Groups.router_Router_send_own_loop
 public section
@@ -51,7 +51,7 @@ def router.Router.serve
   | some used =>
     let l ←
       fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unblocked
-        places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+        fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
         used.link
     let t := port_mut_back (some { used with link := l })
     let self1 ←

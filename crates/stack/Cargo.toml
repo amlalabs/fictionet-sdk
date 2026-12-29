@@ -44,6 +44,7 @@ fictionet-layer-udp = { version = "0.1.0", path = "../layers/udp" }
 # The separability tests (tests/swap.rs, and the compile_fail examples in src/compose.rs)
 # and the direct benchmark against smoltcp (benches/direct.rs).
 [dev-dependencies]
+fictionet-block = { path = "../base/block" }
 divan = "0.1"
 fictionet-bench-support = { path = "../../tools/bench/support" }
 fictionet-core-examples = { path = "../base/core-examples" }

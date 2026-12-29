@@ -25,7 +25,7 @@ use fictionet_layer_udp::{
 };
 use std::{vec, vec::Vec};
 
-use crate::{IFACE_MAX_ADDR_COUNT, Routing, Stack, TcpIpStep, UdpIpStep};
+use crate::{HostStack, IFACE_MAX_ADDR_COUNT, Routing, TcpIpStep, UdpIpStep};
 
 struct Streams;
 impl TcpMemory for Streams {
@@ -61,8 +61,9 @@ fn sources() -> fictionet_layer_link::Sources {
 
 /// A stack on `medium` holding `10.0.0.1/24` and, when `v6`, `fd00::1/64`,
 /// with no route besides the prefixes, on a device of IP MTU `mtu`.
-fn stack_mtu(medium: LinkMedium, v6: bool, mtu: usize) -> Stack {
-    let mut stack = <Stack>::new(
+fn stack_mtu(medium: LinkMedium, v6: bool, mtu: usize) -> HostStack {
+    let mut stack = HostStack::new(
+        crate::host_arenas(),
         medium,
         MAC,
         mtu,
@@ -131,7 +132,7 @@ fn tcp_opening(now: u64, local: Address, remote: Address) -> Tcp<Streams> {
 
 /// A UDP layer with one socket bound to `PORT`, sending from `10.0.0.1` or
 /// `fd00::1`.
-fn udp(stack: &Stack) -> Udp<Datagrams> {
+fn udp(stack: &HostStack) -> Udp<Datagrams> {
     let config = UdpConfig {
         sockets: 1,
         entries: 4,
@@ -211,7 +212,7 @@ enum Class {
 
 /// The layers' answer for the unit the transport prepares: IP's header,
 /// then, for `Now`, the link's.
-fn joined(stack: &mut Stack, requested: &fictionet_layer_ip::Send) -> Class {
+fn joined(stack: &mut HostStack, requested: &fictionet_layer_ip::Send) -> Class {
     match Layer::header(&mut stack.ip, requested) {
         Sending::Now(h) => match Layer::header(&mut stack.link, &h.requested) {
             Sending::Now(_) => Class::Now,
@@ -225,7 +226,7 @@ fn joined(stack: &mut Stack, requested: &fictionet_layer_ip::Send) -> Class {
 
 /// A bare IP link whose MTU (1000) is below IPv6's 1280 carries no IPv6
 /// (RFC 8200 5): the link refuses the family, IP holds no IPv6 address.
-fn bare_without_ipv6() -> Stack {
+fn bare_without_ipv6() -> HostStack {
     let stack = stack_mtu(LinkMedium::Ip, true, 1000);
     assert!(stack.link.ipv6_disabled());
     assert!(!stack.ip.host.holds6(ME6));

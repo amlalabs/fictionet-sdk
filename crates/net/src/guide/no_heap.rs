@@ -86,8 +86,9 @@
 //! | Each TCP socket of the program above | about 10,500 |
 //! | One UDP socket with the defaults | about 136,000 |
 //! | One UDP socket with 2 datagrams and 1500 bytes | about 4,300 |
+//! | 64 [`neighbours`](crate::Limits::neighbours), the default when there are few sockets | about 16,600 |
 //!
-//! The network value itself takes about 30,000 bytes more, wherever you keep it. These
+//! The network value itself takes about 28,000 bytes more, wherever you keep it. These
 //! numbers are for a 64-bit computer; on a 32-bit chip they are a little smaller.
 //!
 //! # In a `static`
@@ -143,7 +144,7 @@
 //! # fn main() -> Result<(), fictionet_net::Error> {
 //! # let mut device = FixedLoopback::<4, 1500>::new(Medium::Ip);
 //! let small = Limits::new().tcp_receive_bytes(2048).tcp_send_bytes(2048).tcp_early_runs(8);
-//! let mut memory = [MaybeUninit::uninit(); 50_000];
+//! let mut memory = [MaybeUninit::uninit(); 60_000];
 //!
 //! for sockets in [4, 8] {
 //!     let made = Net::builder(HardwareAddress::Ip, secrets()?, small.tcp_sockets(sockets))
@@ -154,8 +155,8 @@
 //!         Err(e) => return Err(e.into()),
 //!     }
 //! }
-//! # assert!(small.tcp_sockets(4).try_memory_bytes()? <= 50_000);
-//! # assert!(small.tcp_sockets(8).try_memory_bytes()? > 50_000);
+//! # assert!(small.tcp_sockets(4).try_memory_bytes()? <= 60_000);
+//! # assert!(small.tcp_sockets(8).try_memory_bytes()? > 60_000);
 //! # Ok(())
 //! # }
 //! ```

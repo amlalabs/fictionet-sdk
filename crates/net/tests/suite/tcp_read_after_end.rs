@@ -4,6 +4,7 @@
 //! borrowed memory; the peer is a second network on one in-memory IP link.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use fictionet_net::memory::LinkMemory;
 use std::collections::VecDeque;
 
 use fictionet_core::{Address, Cidr, Endpoint};
@@ -64,8 +65,8 @@ pub(super) const fn secrets(last: u8) -> Secrets {
 }
 
 /// The network under test, 10.0.0.1, and its peer, 10.0.0.2.
-pub(super) struct World<TM: TcpMemory, UM: UdpMemory> {
-    pub(super) net: Net<TM, UM>,
+pub(super) struct World<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory> {
+    pub(super) net: Net<TM, UM, LM>,
     pub(super) port: Port,
     pub(super) peer: OwnedNet,
     pub(super) peer_port: Port,
@@ -74,8 +75,8 @@ pub(super) struct World<TM: TcpMemory, UM: UdpMemory> {
     up: bool,
 }
 
-impl<TM: TcpMemory, UM: UdpMemory> World<TM, UM> {
-    pub(super) fn new(mut net: Net<TM, UM>, port: Port) -> Self {
+impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory> World<TM, UM, LM> {
+    pub(super) fn new(mut net: Net<TM, UM, LM>, port: Port) -> Self {
         let mut peer_port = Port::default();
         let mut peer = Net::builder(HardwareAddress::Ip, secrets(2), LIMITS)
             .build(&mut peer_port, Instant::ZERO)
@@ -268,7 +269,9 @@ mod rules {
 
     const DATA: &[u8] = b"the body of a request";
 
-    pub fn octets_left_in_closing<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
+    pub fn octets_left_in_closing<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+        mut w: World<TM, UM, LM>,
+    ) {
         let (ours, theirs) = w.connected();
         w.deliver(&theirs, DATA);
         // Our FIN is lost, so the peer's FIN does not acknowledge it.
@@ -281,7 +284,9 @@ mod rules {
         w.reads_while_closing(&ours, State::Closing, DATA);
     }
 
-    pub fn octets_left_in_last_ack<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
+    pub fn octets_left_in_last_ack<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+        mut w: World<TM, UM, LM>,
+    ) {
         let (ours, theirs) = w.connected();
         w.deliver(&theirs, DATA);
         w.peer.tcp_mut(&theirs).shutdown().unwrap();
@@ -293,7 +298,9 @@ mod rules {
         w.reads_while_closing(&ours, State::LastAck, DATA);
     }
 
-    pub fn octets_left_in_time_wait<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
+    pub fn octets_left_in_time_wait<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+        mut w: World<TM, UM, LM>,
+    ) {
         let (ours, theirs) = w.connected();
         w.net.tcp_mut(&ours).shutdown().unwrap();
         w.settle();
@@ -303,8 +310,12 @@ mod rules {
         w.reads_while_closing(&ours, State::TimeWait, DATA);
     }
 
-    pub fn after_both_sides_closed_and_our_fin_was_acknowledged<TM: TcpMemory, UM: UdpMemory>(
-        mut w: World<TM, UM>,
+    pub fn after_both_sides_closed_and_our_fin_was_acknowledged<
+        TM: TcpMemory,
+        UM: UdpMemory,
+        LM: LinkMemory,
+    >(
+        mut w: World<TM, UM, LM>,
     ) {
         let (ours, theirs) = w.connected();
         w.deliver(&theirs, DATA);
@@ -315,7 +326,7 @@ mod rules {
         w.reads(&ours, DATA, RecvError::Finished);
     }
 
-    pub fn after_time_wait<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
+    pub fn after_time_wait<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(mut w: World<TM, UM, LM>) {
         let (ours, theirs) = w.connected();
         w.net.tcp_mut(&ours).shutdown().unwrap();
         w.settle();
@@ -330,7 +341,9 @@ mod rules {
         w.reads(&ours, DATA, RecvError::Finished);
     }
 
-    pub fn across_the_end_of_the_buffer<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
+    pub fn across_the_end_of_the_buffer<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+        mut w: World<TM, UM, LM>,
+    ) {
         let (ours, theirs) = w.connected();
         let mut out = vec![0; BUFFER];
         // All but one octet read, so the buffer does not start again.
@@ -349,7 +362,7 @@ mod rules {
         w.ended(&ours, RecvError::Reset);
     }
 
-    pub fn after_a_reset<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
+    pub fn after_a_reset<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(mut w: World<TM, UM, LM>) {
         let (ours, theirs) = w.connected();
         w.deliver(&theirs, DATA);
         w.peer.abort(theirs).unwrap();
@@ -357,8 +370,8 @@ mod rules {
         w.reads(&ours, DATA, RecvError::Reset);
     }
 
-    pub fn after_a_reset_that_follows_our_close<TM: TcpMemory, UM: UdpMemory>(
-        mut w: World<TM, UM>,
+    pub fn after_a_reset_that_follows_our_close<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+        mut w: World<TM, UM, LM>,
     ) {
         let (ours, theirs) = w.connected();
         w.deliver(&theirs, DATA);
@@ -373,7 +386,9 @@ mod rules {
         w.reads(&ours, DATA, RecvError::Reset);
     }
 
-    pub fn after_a_fin_and_then_a_reset<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
+    pub fn after_a_fin_and_then_a_reset<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+        mut w: World<TM, UM, LM>,
+    ) {
         let (ours, theirs) = w.connected();
         w.deliver(&theirs, DATA);
         w.peer.tcp_mut(&theirs).shutdown().unwrap();
@@ -383,7 +398,9 @@ mod rules {
         w.reads(&ours, DATA, RecvError::Finished);
     }
 
-    pub fn after_the_user_timeout<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
+    pub fn after_the_user_timeout<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+        mut w: World<TM, UM, LM>,
+    ) {
         let (ours, theirs) = w.connected();
         w.deliver(&theirs, DATA);
         let options = w
@@ -399,7 +416,9 @@ mod rules {
         w.reads(&ours, DATA, RecvError::TimedOut);
     }
 
-    pub fn after_unanswered_keep_alives<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
+    pub fn after_unanswered_keep_alives<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+        mut w: World<TM, UM, LM>,
+    ) {
         let (ours, theirs) = w.connected();
         w.deliver(&theirs, DATA);
         let options = w
@@ -414,8 +433,12 @@ mod rules {
         w.reads(&ours, DATA, RecvError::TimedOut);
     }
 
-    pub fn a_reset_or_a_timeout_with_nothing_unread<TM: TcpMemory, UM: UdpMemory>(
-        mut w: World<TM, UM>,
+    pub fn a_reset_or_a_timeout_with_nothing_unread<
+        TM: TcpMemory,
+        UM: UdpMemory,
+        LM: LinkMemory,
+    >(
+        mut w: World<TM, UM, LM>,
     ) {
         let (ours, theirs) = w.connected();
         w.peer.abort(theirs).unwrap();
@@ -437,7 +460,9 @@ mod rules {
         w.ended(&ours, RecvError::TimedOut);
     }
 
-    pub fn a_refused_connect<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
+    pub fn a_refused_connect<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+        mut w: World<TM, UM, LM>,
+    ) {
         let to = Endpoint::new(Address::V4([10, 0, 0, 2]), 81);
         let ours = w.net.connect(to, LocalPort::Any).unwrap();
         // RFC 9293 section 3.10.3, SYN-SENT: "Queue for processing after
@@ -449,8 +474,12 @@ mod rules {
 
     /// RFC 9293 section 3.10.4, CLOSE in CLOSED: "error: connection does not
     /// exist". A reset, a timeout and a refused connect each leave none.
-    pub fn a_shutdown_with_no_connection_left_is_refused<TM: TcpMemory, UM: UdpMemory>(
-        mut w: World<TM, UM>,
+    pub fn a_shutdown_with_no_connection_left_is_refused<
+        TM: TcpMemory,
+        UM: UdpMemory,
+        LM: LinkMemory,
+    >(
+        mut w: World<TM, UM, LM>,
     ) {
         let (ours, theirs) = w.connected();
         w.peer.abort(theirs).unwrap();
@@ -488,8 +517,8 @@ mod rules {
         );
     }
 
-    pub fn the_end_stays_once_everything_was_read<TM: TcpMemory, UM: UdpMemory>(
-        mut w: World<TM, UM>,
+    pub fn the_end_stays_once_everything_was_read<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+        mut w: World<TM, UM, LM>,
     ) {
         let (ours, theirs) = w.connected();
         w.peer.tcp_mut(&theirs).shutdown().unwrap();
@@ -503,8 +532,12 @@ mod rules {
         w.ended(&ours, RecvError::Finished);
     }
 
-    pub fn giving_the_handle_up_frees_the_row_at_once<TM: TcpMemory, UM: UdpMemory>(
-        mut w: World<TM, UM>,
+    pub fn giving_the_handle_up_frees_the_row_at_once<
+        TM: TcpMemory,
+        UM: UdpMemory,
+        LM: LinkMemory,
+    >(
+        mut w: World<TM, UM, LM>,
     ) {
         for close in [true, false] {
             let (ours, theirs) = w.connected();
@@ -528,7 +561,9 @@ mod rules {
         }
     }
 
-    pub fn a_new_open_starts_empty<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
+    pub fn a_new_open_starts_empty<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+        mut w: World<TM, UM, LM>,
+    ) {
         let (ours, theirs) = w.connected();
         w.deliver(&theirs, DATA);
         w.peer.abort(theirs).unwrap();
@@ -544,8 +579,12 @@ mod rules {
         assert_eq!(w.net.tcp_mut(&second).peek(8), Ok(&b"new"[..]));
     }
 
-    pub fn a_connection_reset_before_accept_is_handed_over<TM: TcpMemory, UM: UdpMemory>(
-        mut w: World<TM, UM>,
+    pub fn a_connection_reset_before_accept_is_handed_over<
+        TM: TcpMemory,
+        UM: UdpMemory,
+        LM: LinkMemory,
+    >(
+        mut w: World<TM, UM, LM>,
     ) {
         let (mut listener, theirs) = w.waiting();
         w.deliver(&theirs, DATA);
@@ -569,8 +608,9 @@ mod rules {
     pub fn a_connection_that_timed_out_before_accept_is_handed_over<
         TM: TcpMemory,
         UM: UdpMemory,
+        LM: LinkMemory,
     >(
-        mut w: World<TM, UM>,
+        mut w: World<TM, UM, LM>,
     ) {
         let mut listener = w
             .net

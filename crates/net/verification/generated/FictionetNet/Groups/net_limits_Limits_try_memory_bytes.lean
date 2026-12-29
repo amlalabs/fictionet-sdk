@@ -3,9 +3,10 @@ module
 public import Aeneas
 public import FictionetBlock.Groups.region_Borrowed
 public import FictionetStack.Groups.sockets_layout_LayoutError
-public import FictionetNet.Groups.iface_borrowed_octets
-public import FictionetNet.Groups.net_limits_Limits
+public import FictionetNet.Groups.net_limits_Layout
+public import FictionetNet.Groups.net_limits_Neighbours
 public import FictionetNet.Groups.net_limits_Limits_config
+public import FictionetNet.Groups.net_limits_Limits_layout
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -31,7 +32,11 @@ def net.limits.Limits.try_memory_bytes
   Result (core.result.Result Std.Usize
     fictionet_stack.sockets.layout.LayoutError)
   := do
-  let sc ← net.limits.Limits.config self
-  iface.borrowed.octets fictionet_block.region.Borrowed sc
+  let r ← net.limits.Limits.layout self
+  match r with
+  | core.result.Result.Ok need =>
+    let sc ← net.limits.Limits.config self
+    iface.borrowed.octets fictionet_block.region.Borrowed sc need
+  | core.result.Result.Err e => ok (core.result.Result.Err e)
 
 end fictionet_net

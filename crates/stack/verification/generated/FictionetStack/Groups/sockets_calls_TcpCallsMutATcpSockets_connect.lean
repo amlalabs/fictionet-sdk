@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Endpoint
+public import FictionetLayerLink.Groups.Kept
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.iface_InterfaceOf
@@ -30,25 +31,36 @@ namespace fictionet_stack
     Source: 'crates/stack/src/sockets/calls.rs'
     Visibility: public -/
 def sockets.calls.TcpCallsMutATcpSockets.connect
-  {TM : Type _} {Clause0_Entries : Type _} {Clause0_Clause0_Buffer : Type _}
-  {Clause0_Clause0_Runs : Type _} {Clause0_Clause0_Rows : Type _}
-  {Clause0_Clause0_Owed : Type _} {R : Std.Usize} {MB : Std.Usize}
-  (TcpMemoryInst : sockets.TcpMemory TM Clause0_Entries Clause0_Clause0_Buffer
-  Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed)
+  {TM : Type _} {LM : Type _} {Clause0_Entries : Type _}
+  {Clause0_Clause0_Buffer : Type _} {Clause0_Clause0_Runs : Type _}
+  {Clause0_Clause0_Rows : Type _} {Clause0_Clause0_Owed : Type _}
+  {Clause1_Addresses : Type _} {Clause1_Neighbours : Type _} {Clause1_Own :
+  Type _} {Clause1_Neighbours6 : Type _} {Clause1_Routers6 : Type _}
+  {Clause1_Destinations6 : Type _} {Clause1_Owed : Type _} {Clause1_OwedUp :
+  Type _} {R : Std.Usize} {MB : Std.Usize} (TcpMemoryInst : sockets.TcpMemory
+  TM Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
+  Clause0_Clause0_Rows Clause0_Clause0_Owed)
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
+  Clause1_Addresses Clause1_Neighbours Clause1_Own Clause1_Neighbours6
+  Clause1_Routers6 Clause1_Destinations6 Clause1_Owed Clause1_OwedUp)
   (self : sockets.calls.TcpCalls (sockets.tcp.TcpSockets TM Clause0_Entries
   Clause0_Clause0_Buffer Clause0_Clause0_Runs Clause0_Clause0_Rows
   Clause0_Clause0_Owed)) (h : sockets.TcpHandle)
-  (interface : iface.InterfaceOf R MB)
+  (interface : iface.InterfaceOf LM Clause1_Addresses Clause1_Neighbours
+  Clause1_Own Clause1_Neighbours6 Clause1_Routers6 Clause1_Destinations6
+  Clause1_Owed Clause1_OwedUp R MB)
   (remote : fictionet_core.addresses.Endpoint)
   («local» : sockets.ListenEndpoint) :
   Result ((core.result.Result Unit sockets.tcp.ConnectError) ×
     (sockets.calls.TcpCalls (sockets.tcp.TcpSockets TM Clause0_Entries
     Clause0_Clause0_Buffer Clause0_Clause0_Runs Clause0_Clause0_Rows
-    Clause0_Clause0_Owed)) × (iface.InterfaceOf R MB))
+    Clause0_Clause0_Owed)) × (iface.InterfaceOf LM Clause1_Addresses
+    Clause1_Neighbours Clause1_Own Clause1_Neighbours6 Clause1_Routers6
+    Clause1_Destinations6 Clause1_Owed Clause1_OwedUp R MB))
   := do
   let (r, ts, interface1) ←
-    sockets.tcp_calls.TcpSockets.connect TcpMemoryInst self h interface remote
-      «local»
+    sockets.tcp_calls.TcpSockets.connect TcpMemoryInst
+      fictionet_layer_linkmemoryMemoryInst self h interface remote «local»
   ok (r, ts, interface1)
 
 end fictionet_stack

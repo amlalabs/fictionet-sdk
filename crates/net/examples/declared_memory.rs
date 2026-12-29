@@ -17,11 +17,13 @@ use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{Error, Limits, Net, Secrets};
 
 /// The most this program ever uses: two UDP sockets, each queuing 2
-/// datagrams in 1500 bytes. A queue holds at least 1452 bytes.
+/// datagrams in 1500 bytes. A queue holds at least 1452 bytes. The network
+/// talks to at most 8 hosts on its link at a time.
 const MAX: Limits = Limits::new()
     .udp_sockets(2)
     .udp_datagrams(2)
-    .udp_queue_bytes(1500);
+    .udp_queue_bytes(1500)
+    .neighbours(8);
 
 fn main() -> Result<(), Error> {
     // 4 frames of 1500 bytes.
@@ -65,6 +67,9 @@ fn main() -> Result<(), Error> {
         println!("got {:?} from {from}", core::str::from_utf8(data));
         assert_eq!(data, message);
     })?;
-    println!("the sockets take {} bytes", MAX.memory_bytes());
+    println!(
+        "the network keeps its sockets and neighbours in {} bytes",
+        MAX.memory_bytes()
+    );
     Ok(())
 }

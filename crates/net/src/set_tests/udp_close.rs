@@ -4,6 +4,7 @@
 //! and on borrowed memory, over IPv4 and over IPv6, on an Ethernet link
 //! whose peer is a second network.
 
+use crate::memory::LinkMemory;
 use std::collections::VecDeque;
 use std::vec;
 use std::vec::Vec;
@@ -108,8 +109,8 @@ fn datagram(frame: &[u8]) -> Option<(u16, Vec<u8>)> {
 }
 
 /// A network under test and its peer, on one link.
-pub(super) struct World<TM: TcpMemory, UM: UdpMemory> {
-    pub(super) net: Net<TM, UM>,
+pub(super) struct World<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory> {
+    pub(super) net: Net<TM, UM, LM>,
     pub(super) port: Port,
     pub(super) peer: OwnedNet,
     peer_port: Port,
@@ -120,10 +121,10 @@ pub(super) struct World<TM: TcpMemory, UM: UdpMemory> {
     pub(super) sent: Vec<(u16, Vec<u8>)>,
 }
 
-impl<TM: TcpMemory, UM: UdpMemory> World<TM, UM> {
+impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory> World<TM, UM, LM> {
     /// Both hosts with their addresses checked for duplicates, neither
     /// knowing the other's hardware address.
-    pub(super) fn new(mut net: Net<TM, UM>, port: Port, family: Family) -> Self {
+    pub(super) fn new(mut net: Net<TM, UM, LM>, port: Port, family: Family) -> Self {
         let mut peer_port = Port::default();
         let mut peer = Net::builder(station(2), secrets(2), ONE)
             .build(&mut peer_port, Instant::ZERO)
@@ -262,7 +263,9 @@ fn named(port: u16, data: &[&[u8]]) -> Vec<(u16, Vec<u8>)> {
 
 /// `net.close` sends nothing itself; the next poll sends what was queued,
 /// in order, and `poll_at` asks for it.
-fn closed_datagrams_go_at_the_next_poll<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
+fn closed_datagrams_go_at_the_next_poll<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+    mut w: World<TM, UM, LM>,
+) {
     w.meet();
     let s = w.bind(PORT);
     for data in [&b"one"[..], b"two", b"three"] {
@@ -287,7 +290,7 @@ fn net_close_leaves_accepted_datagrams_to_the_next_poll() {
 
 /// Closes the socket of `h` by one of the set's own calls, sends by the
 /// next poll.
-fn set_calls_keep_them_too<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
+fn set_calls_keep_them_too<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(mut w: World<TM, UM, LM>) {
     w.meet();
     for remove in [false, true] {
         let s = w.bind(PORT);
@@ -315,7 +318,9 @@ fn the_sets_calls_leave_accepted_datagrams_to_the_next_poll() {
 
 /// The datagrams of a closed socket wait for the neighbor's hardware
 /// address as an open one's do.
-fn closed_datagrams_wait_for_the_neighbor<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
+fn closed_datagrams_wait_for_the_neighbor<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+    mut w: World<TM, UM, LM>,
+) {
     let s = w.bind(PORT);
     w.send(&s, b"one");
     w.send(&s, b"two");
@@ -335,7 +340,9 @@ fn a_datagram_waiting_for_its_neighbor_at_close_goes_when_it_answers() {
 
 /// With no answer from the neighbor the datagrams are dropped, and the row,
 /// kept until then, takes a new socket, which hears nothing of it.
-fn a_failed_lookup_frees_the_row<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
+fn a_failed_lookup_frees_the_row<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+    mut w: World<TM, UM, LM>,
+) {
     let s = w.bind(PORT);
     w.send(&s, b"one");
     w.send(&s, b"two");
@@ -362,7 +369,9 @@ fn a_closed_sockets_row_is_free_after_a_failed_lookup() {
 
 /// A datagram refused after the close, its source no longer an address of
 /// the host, is dropped with no report kept: the row is free.
-fn a_later_refusal_frees_the_row<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
+fn a_later_refusal_frees_the_row<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+    mut w: World<TM, UM, LM>,
+) {
     let from = address(w.family, 1);
     let s = w.net.bind_udp((from, PORT)).unwrap();
     w.send(&s, b"one");
@@ -386,7 +395,9 @@ fn a_closed_sockets_row_is_free_after_its_datagrams_are_refused() {
 
 /// An ICMP error about a closed socket's datagram is dropped: it does not
 /// keep the row, and the row's next socket does not read it.
-fn a_later_icmp_error_is_dropped<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
+fn a_later_icmp_error_is_dropped<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+    mut w: World<TM, UM, LM>,
+) {
     w.meet();
     let s = w.bind(PORT);
     let closed = Endpoint::new(address(w.family, 2), 7);
@@ -409,7 +420,9 @@ fn an_icmp_error_about_a_closed_sockets_datagram_is_dropped() {
 
 /// The handle is refused by every call from the close on, while the row
 /// still has datagrams to send and after another socket has it.
-fn the_old_handle_is_refused<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
+fn the_old_handle_is_refused<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+    mut w: World<TM, UM, LM>,
+) {
     w.meet();
     let to = UdpTo {
         remote: w.to_peer(),
@@ -419,7 +432,7 @@ fn the_old_handle_is_refused<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>)
     w.send(&s, b"one");
     let h = w.handle(0);
     w.net.close(s).unwrap();
-    let refused = |w: &mut World<TM, UM>| {
+    let refused = |w: &mut World<TM, UM, LM>| {
         let (iface, set) = w.net.split();
         assert_eq!(set.remove_udp(h), Err(InvalidHandle));
         assert_eq!(
@@ -455,7 +468,9 @@ fn a_closed_sockets_handle_is_refused_at_once_and_after_reuse() {
 /// The port is free at close: a new socket takes it and its arrivals while
 /// the closed one's datagram waits for its neighbor; what the closed one
 /// had received is gone.
-fn the_port_is_free_at_close<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
+fn the_port_is_free_at_close<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+    mut w: World<TM, UM, LM>,
+) {
     let arrival = Endpoint::new(address(w.family, 1), PORT);
     let old = w.bind(PORT);
     w.peer
@@ -494,7 +509,9 @@ fn a_port_closed_with_datagrams_waiting_can_be_bound_again_at_once() {
 }
 
 /// The closed socket's datagram and the new one's on the same port both go.
-fn both_sockets_datagrams_go<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
+fn both_sockets_datagrams_go<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+    mut w: World<TM, UM, LM>,
+) {
     let old = w.bind(PORT);
     w.send(&old, b"old");
     w.poll();
@@ -513,7 +530,9 @@ fn a_closed_sockets_datagram_goes_beside_the_ports_new_socket() {
 }
 
 /// With nothing queued to send, the row is free at close, with no poll.
-fn an_empty_queue_frees_the_row_at_once<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
+fn an_empty_queue_frees_the_row_at_once<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+    mut w: World<TM, UM, LM>,
+) {
     w.meet();
     for _ in 0..3 {
         let s = w.bind(PORT);

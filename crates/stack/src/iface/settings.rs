@@ -1,13 +1,13 @@
 //! What a program sets and reads of the interface's link and IP.
 
 use fictionet_core::Address;
-use fictionet_layer_link::Medium;
+use fictionet_layer_link::{Medium, Memory as LinkMemory};
 
 use super::InterfaceOf;
 use crate::sockets::{SocketSet, TcpMemory, UdpMemory};
 use crate::time::Duration;
 
-impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
+impl<LM: LinkMemory, const R: usize, const MB: usize> InterfaceOf<LM, R, MB> {
     /// The link's medium, that of the device the interface was made on.
     #[must_use]
     pub const fn medium(&self) -> Medium {

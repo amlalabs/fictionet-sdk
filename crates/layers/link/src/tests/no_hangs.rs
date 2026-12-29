@@ -36,8 +36,7 @@
 
 #![allow(clippy::pedantic, clippy::nursery)]
 
-extern crate std;
-
+use std::alloc::Global;
 use std::collections::BTreeMap;
 use std::format;
 use std::string::String;
@@ -50,15 +49,15 @@ use fictionet_interface_packets::{Address4Request, AddressRequest};
 
 use crate::nd::{OwnState, Reach};
 use crate::tests::instant::{ME4, ME6, OURS, Rng, copy, frame, hop, sources};
-use crate::{Arenas, Arrays, Config, Link, Medium, When};
+use crate::{Config, Link, Medium, OwnedLink, When};
 
-fn at_clock(l: &Link<Arrays>, now: u64) -> Link<Arrays> {
+fn at_clock(l: &Link<OwnedLink<Global>>, now: u64) -> Link<OwnedLink<Global>> {
     let mut a = copy(l);
     a.advance(now);
     a
 }
 
-fn potential(l: &Link<Arrays>) -> u64 {
+fn potential(l: &Link<OwnedLink<Global>>) -> u64 {
     let mut p = 0u64;
     for n in l.nd.cache.iter().filter(|n| n.address != 0) {
         let sent = u64::from(n.sent.min(3));
@@ -93,7 +92,7 @@ fn potential(l: &Link<Arrays>) -> u64 {
     p
 }
 
-fn ready_dad(l: &Link<Arrays>) -> u64 {
+fn ready_dad(l: &Link<OwnedLink<Global>>) -> u64 {
     let transmits = u32::from(l.nd.dad_transmits);
     l.nd.own[..l.nd.own_len]
         .iter()
@@ -107,7 +106,7 @@ fn ready_dad(l: &Link<Arrays>) -> u64 {
         .count() as u64
 }
 
-fn work(l: &Link<Arrays>, now: u64) -> u64 {
+fn work(l: &Link<OwnedLink<Global>>, now: u64) -> u64 {
     let a = at_clock(l, now);
     let deferred_now = matches!(a.deferred, When::At(t) if t == a.now);
     1000 * potential(&a)
@@ -117,7 +116,7 @@ fn work(l: &Link<Arrays>, now: u64) -> u64 {
         + u64::from(!deferred_now)
 }
 
-fn rank(l: &Link<Arrays>) -> u64 {
+fn rank(l: &Link<OwnedLink<Global>>) -> u64 {
     // `request_header` stores `u64::MAX - 1` for "never" when every place is
     // held at the clock's end, so a waiting datagram still has a poll due:
     // that one deadline is not stale. Nothing hangs on it: it is after every
@@ -125,7 +124,7 @@ fn rank(l: &Link<Arrays>) -> u64 {
     let kept_at_the_end = l.now >= u64::MAX - 1
         && l.arp_due == u64::MAX - 1
         && l.next_arp() == u64::MAX
-        && l.free_place(l.now) == l.neighbours.as_ref().len();
+        && l.free_place(l.now) == l.neighbours.len();
     4 * potential(l)
         + 2 * u64::from(l.arp_due != l.next_arp() && !kept_at_the_end)
         + u64::from(l.due != l.next_due())
@@ -134,7 +133,7 @@ fn rank(l: &Link<Arrays>) -> u64 {
 /// `LinkLayerWakeProgress.coreWakeRank`: 10 while a Router Solicitation
 /// is timed, 10 per live router, 10 per tentative address, each Neighbor
 /// Cache row's `cacheSlotWeight`, 100 per Neighbor Discovery message owed.
-fn core_wake_rank(l: &Link<Arrays>) -> u128 {
+fn core_wake_rank(l: &Link<OwnedLink<Global>>) -> u128 {
     let mut r = 0u128;
     if l.nd.solicit_at != u64::MAX {
         r += 10;
@@ -178,14 +177,14 @@ fn core_wake_rank(l: &Link<Arrays>) -> u128 {
 /// next_due]`. The ARP flag reads `next_arp` short of the never-deadline,
 /// as `request_header` stores it at the clock's end with every place held
 /// (`witness_rest_at_the_clocks_end_called_early`).
-fn proof_rank(l: &Link<Arrays>) -> u128 {
+fn proof_rank(l: &Link<OwnedLink<Global>>) -> u128 {
     4 * (core_wake_rank(l) + asks_left(l))
         + 2 * u128::from(l.arp_due < l.next_arp().min(u64::MAX - 1))
         + u128::from(l.due < l.next_due())
 }
 
 /// The requests left to each lookup, and one more until it fails.
-fn asks_left(l: &Link<Arrays>) -> u128 {
+fn asks_left(l: &Link<OwnedLink<Global>>) -> u128 {
     l.neighbours
         .iter()
         .filter(|n| crate::pending(n.kept))
@@ -199,7 +198,7 @@ fn asks_left(l: &Link<Arrays>) -> u128 {
 /// left + ARP requests left`; `dadRetryRank` the tentative addresses with
 /// none sent, `2^64` if none refused, else `2^64 - 1 - t` for the last
 /// refusal at `t`.
-fn burst(l: &Link<Arrays>) -> u128 {
+fn burst(l: &Link<OwnedLink<Global>>) -> u128 {
     let own = &l.nd.own[..l.nd.own_len];
     let tentative = |o: &&crate::nd::Own| matches!(o.state, OwnState::Tentative);
     let retry: u128 = own
@@ -215,7 +214,7 @@ fn burst(l: &Link<Arrays>) -> u128 {
 }
 
 /// `LinkLayerWakeProgress.linkBurst`.
-fn link_burst(l: &Link<Arrays>) -> u128 {
+fn link_burst(l: &Link<OwnedLink<Global>>) -> u128 {
     let own = &l.nd.own[..l.nd.own_len];
     let tentative = |o: &&crate::nd::Own| matches!(o.state, OwnState::Tentative);
     let unsent = own
@@ -239,7 +238,7 @@ fn link_burst(l: &Link<Arrays>) -> u128 {
 
 /// Whether the layer below deferred a frame at the clock a call at `now`
 /// moves the link to.
-fn deferred_at_clock(l: &Link<Arrays>, now: u64) -> bool {
+fn deferred_at_clock(l: &Link<OwnedLink<Global>>, now: u64) -> bool {
     let a = at_clock(l, now);
     matches!(a.deferred, When::At(t) if t == a.now)
 }
@@ -258,7 +257,7 @@ struct RestFacts {
 }
 
 impl RestFacts {
-    fn of(l: &Link<Arrays>) -> Self {
+    fn of(l: &Link<OwnedLink<Global>>) -> Self {
         RestFacts {
             now: l.now,
             owed_len: l.owed_len,
@@ -273,7 +272,7 @@ impl RestFacts {
 }
 
 /// The ARP replies in the ring of frames owed (`owedArps`).
-fn owed_arps(l: &Link<Arrays>) -> usize {
+fn owed_arps(l: &Link<OwnedLink<Global>>) -> usize {
     let size = l.owed.len();
     (0..l.owed_len)
         .filter(|&k| {
@@ -291,7 +290,13 @@ fn owed_arps(l: &Link<Arrays>) -> usize {
 /// clock means the clock was before `now`; the rest keeps the ARP replies
 /// owed and leaves no frame owed; an ARP deadline by `now` was stale
 /// (`arp_due < min(next_arp, u64::MAX - 1)`).
-fn rank_wake_helpers(pre: &RestFacts, l: &Link<Arrays>, now: u64, seen: &mut Seen, checked: bool) {
+fn rank_wake_helpers(
+    pre: &RestFacts,
+    l: &Link<OwnedLink<Global>>,
+    now: u64,
+    seen: &mut Seen,
+    checked: bool,
+) {
     let checked = checked && now < u64::MAX / 2;
     if pre.owed_up_len != 0 {
         note(
@@ -381,7 +386,13 @@ fn note(seen: &mut Seen, checked: bool, what: String) {
 /// random.
 /// With `takes_all` the layer below takes every frame offered (no
 /// `unsent`, no `deferred`), so every run is quiet.
-fn settle(l: &mut Link<Arrays>, now: u64, rng: &mut Rng, seen: &mut Seen, takes_all: bool) {
+fn settle(
+    l: &mut Link<OwnedLink<Global>>,
+    now: u64,
+    rng: &mut Rng,
+    seen: &mut Seen,
+    takes_all: bool,
+) {
     // `NoHangs` counts the calls before `u64::MAX / 2`; later ones only
     // move the history on.
     let checked = now < u64::MAX / 2;
@@ -389,7 +400,7 @@ fn settle(l: &mut Link<Arrays>, now: u64, rng: &mut Rng, seen: &mut Seen, takes_
     // (the starts of a `Quiet` run to the rest): their least rank and
     // potential, and how many.
     let mut starts: Option<(u64, u64, u64, u64)> = None;
-    let mark = |l: &Link<Arrays>, starts: &mut Option<(u64, u64, u64, u64)>| {
+    let mark = |l: &Link<OwnedLink<Global>>, starts: &mut Option<(u64, u64, u64, u64)>| {
         if l.wake() <= now {
             let (r, p) = (rank(l), potential(l));
             // The start of least rank, its potential and stale flags.
@@ -402,7 +413,7 @@ fn settle(l: &mut Link<Arrays>, now: u64, rng: &mut Rng, seen: &mut Seen, takes_
     };
     mark(l, &mut starts);
     let mut proof_starts: Option<u128> = None;
-    let proof_mark = |l: &Link<Arrays>, ps: &mut Option<u128>| {
+    let proof_mark = |l: &Link<OwnedLink<Global>>, ps: &mut Option<u128>| {
         if l.wake() <= now {
             let r = proof_rank(l);
             *ps = Some(ps.map_or(r, |p| p.min(r)));
@@ -608,7 +619,7 @@ fn every_move_at_one_time_lowers_the_link_measures() {
             };
             let mut l = Link::new(
                 &config,
-                Arenas::arrays(),
+                super::suite::arenas(),
                 Medium::Ethernet,
                 OURS,
                 sources(seed),
@@ -698,7 +709,7 @@ fn quiet_due_rests_lower_the_link_rank() {
             };
             let mut l = Link::new(
                 &config,
-                Arenas::arrays(),
+                super::suite::arenas(),
                 Medium::Ethernet,
                 OURS,
                 sources(seed),
@@ -759,9 +770,9 @@ fn quiet_due_rests_lower_the_link_rank() {
 }
 
 /// An ARP reply to `ME4` from the peer `10.0.0.k`.
-fn arp_reply(k: u8) -> vec::Vec<u8> {
+fn arp_reply(k: u8) -> Vec<u8> {
     let peer = [2, 0, 0, 0, 1, k];
-    let mut f = vec::Vec::new();
+    let mut f = Vec::new();
     f.extend_from_slice(&OURS);
     f.extend_from_slice(&peer);
     f.extend_from_slice(&0x0806u16.to_be_bytes());
@@ -775,10 +786,10 @@ fn arp_reply(k: u8) -> vec::Vec<u8> {
     f
 }
 
-fn link_with_recent_arp_replies(peers: core::ops::Range<u8>) -> Link<Arrays> {
+fn link_with_recent_arp_replies(peers: core::ops::Range<u8>) -> Link<OwnedLink<Global>> {
     let mut link = Link::new(
         &Config::DEFAULT,
-        Arenas::arrays(),
+        super::suite::arenas(),
         Medium::Ethernet,
         OURS,
         sources(1),
@@ -864,7 +875,7 @@ fn sending_an_arp_request_keeps_the_wake_for_another_arp_place() {
 
 /// The rank with the ARP flag read against `next_arp` itself, as
 /// `proof_rank` read it first.
-fn uncapped_rank(l: &Link<Arrays>) -> u128 {
+fn uncapped_rank(l: &Link<OwnedLink<Global>>) -> u128 {
     4 * (core_wake_rank(l) + asks_left(l))
         + 2 * u128::from(l.arp_due < l.next_arp())
         + u128::from(l.due < l.next_due())
@@ -881,7 +892,7 @@ fn uncapped_rank(l: &Link<Arrays>) -> u128 {
 fn a_quiet_due_rest_at_the_clocks_end_lowers_the_proof_rank() {
     let mut l = Link::new(
         &Config::DEFAULT,
-        Arenas::arrays(),
+        super::suite::arenas(),
         Medium::Ethernet,
         OURS,
         sources(1),
@@ -915,9 +926,9 @@ fn a_quiet_due_rest_at_the_clocks_end_lowers_the_proof_rank() {
 }
 
 /// An ARP request for `ME4` from the peer `10.0.0.k` (owes a reply).
-fn arp_request(k: u8) -> vec::Vec<u8> {
+fn arp_request(k: u8) -> Vec<u8> {
     let peer = [2, 0, 0, 0, 1, k];
-    let mut f = vec::Vec::new();
+    let mut f = Vec::new();
     f.extend_from_slice(&[0xff; 6]);
     f.extend_from_slice(&peer);
     f.extend_from_slice(&0x0806u16.to_be_bytes());
@@ -935,7 +946,7 @@ fn arp_request(k: u8) -> vec::Vec<u8> {
 /// addresses (DAD), sixteen IPv4 and sixteen IPv6 hops wanted (ARP and
 /// Neighbor Cache solicitations, more than the eight places of each), and
 /// ARP requests and frames from the wire (frames owed).
-fn fill(l: &mut Link<Arrays>, now: u64, rng: &mut Rng) {
+fn fill(l: &mut Link<OwnedLink<Global>>, now: u64, rng: &mut Rng) {
     for k in 0..4u128 {
         l.request(
             now,
@@ -977,7 +988,7 @@ fn fill(l: &mut Link<Arrays>, now: u64, rng: &mut Rng) {
 /// below answering by `policy` (0: always "never", 1: always "later",
 /// 2: at random, 3: "never" with one "later" at random). The link is
 /// moved on to its rest either way.
-fn silent_run(l: &mut Link<Arrays>, now: u64, rng: &mut Rng, policy: u64) -> u64 {
+fn silent_run(l: &mut Link<OwnedLink<Global>>, now: u64, rng: &mut Rng, policy: u64) -> u64 {
     let mut silent = 0u64;
     let mut worst = 0u64;
     for _ in 0..100_000 {
@@ -1043,7 +1054,7 @@ fn worst_silent_run_with_full_tables() {
             let mut rng = Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
             let mut l = Link::new(
                 &Config::DEFAULT,
-                Arenas::arrays(),
+                super::suite::arenas(),
                 Medium::Ethernet,
                 OURS,
                 sources(seed),
@@ -1109,14 +1120,14 @@ fn ns_left(n: &crate::nd::Neighbour6) -> u64 {
 /// a call at `now` moves the link to: frames owed, tentative addresses
 /// whose solicitation was not refused at that clock, ARP requests left,
 /// Router Solicitations left, Neighbor Solicitations left.
-fn tight_measure(l: &Link<Arrays>, now: u64) -> u64 {
+fn tight_measure(l: &Link<OwnedLink<Global>>, now: u64) -> u64 {
     tight_parts(l, now).iter().sum()
 }
 
 /// The parts of `tight_measure`: frames owed, unrefused tentative
 /// addresses, ARP requests left, Router Solicitations left, Neighbor
 /// Solicitations left.
-fn tight_parts(l: &Link<Arrays>, now: u64) -> [u64; 5] {
+fn tight_parts(l: &Link<OwnedLink<Global>>, now: u64) -> [u64; 5] {
     let t = at_clock(l, now).now;
     let unrefused = l.nd.own[..l.nd.own_len]
         .iter()
@@ -1152,7 +1163,7 @@ fn the_tight_silent_measure_falls() {
             let mut rng = Rng(seed.wrapping_mul(0xd134_2543_de82_ef95) | 1);
             let mut l = Link::new(
                 &Config::DEFAULT,
-                Arenas::arrays(),
+                super::suite::arenas(),
                 Medium::Ethernet,
                 OURS,
                 sources(seed),

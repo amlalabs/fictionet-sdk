@@ -9,11 +9,11 @@ public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.OwedUp
+public import FictionetLayerLink.Groups.memory_RouterLink
 public import FictionetLayerLink.Groups.nd_Dad
 public import FictionetLayerLink.Groups.nd_Dest6
 public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.nd_Router6
-public import FictionetRouter.Groups.places_Places
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -51,9 +51,10 @@ structure Counts where
     Visibility: public -/
 structure interface.Used (D : Type _) where
   device : D
-  link : fictionet_layer_link.Link places.Places (Array Std.U32 4#usize) (Array
-    fictionet_layer_link.Neighbour 8#usize) (Array fictionet_layer_link.nd.Own
-    8#usize) (Array fictionet_layer_link.nd.Neighbour6 8#usize) (Array
+  link : fictionet_layer_link.Link fictionet_layer_link.memory.RouterLink
+    (Array Std.U32 4#usize) (Array fictionet_layer_link.Neighbour 8#usize)
+    (Array fictionet_layer_link.nd.Own 8#usize) (Array
+    fictionet_layer_link.nd.Neighbour6 8#usize) (Array
     fictionet_layer_link.nd.Router6 2#usize) (Array
     fictionet_layer_link.nd.Dest6 8#usize) (Array fictionet_layer_link.Owed
     8#usize) (Array fictionet_layer_link.OwedUp 32#usize)

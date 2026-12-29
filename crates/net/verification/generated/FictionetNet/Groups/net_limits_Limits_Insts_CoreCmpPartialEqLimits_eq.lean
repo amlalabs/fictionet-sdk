@@ -3,7 +3,8 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.memory_Config_Insts_CoreCmpPartialEqConfig_eq
 public import FictionetLayerUdp.Groups.memory_Config_Insts_CoreCmpPartialEqConfig_eq
-public import FictionetNet.Groups.net_limits_Limits
+public import FictionetNet.Groups.net_limits_Neighbours
+public import FictionetNet.Groups.net_limits_Neighbours_Insts_CoreCmpPartialEqNeighbours_eq
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -31,8 +32,14 @@ def net.limits.Limits.Insts.CoreCmpPartialEqLimits.eq
       self.tcp other.tcp
   if b
   then
-    fictionet_layer_udp.memory.Config.Insts.CoreCmpPartialEqConfig.eq 
-      self.udp other.udp
+    let b1 ←
+      fictionet_layer_udp.memory.Config.Insts.CoreCmpPartialEqConfig.eq
+        self.udp other.udp
+    if b1
+    then
+      net.limits.Neighbours.Insts.CoreCmpPartialEqNeighbours.eq self.neighbours
+        other.neighbours
+    else ok false
   else ok false
 
 /-- Trait implementation: [fictionet_net::net::limits::{impl core::cmp::PartialEq<fictionet_net::net::limits::Limits> for fictionet_net::net::limits::Limits}]

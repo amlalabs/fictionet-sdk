@@ -20,7 +20,7 @@ use fictionet_interface_packets::{IpInput, LinkCast, ToIp};
 use fictionet_layer_ip::{Cidr4, NO_CIDR4, NO_CIDR6, NO_ROUTE4, Route4};
 use fictionet_layer_link::Medium as LinkMedium;
 
-use crate::{IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, Routing, Stack};
+use crate::{HostStack, IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, Routing};
 
 const ME: u32 = 0x0a00_0001; // 10.0.0.1
 const SECOND: u32 = 0x0a00_0201; // 10.0.2.1
@@ -108,7 +108,7 @@ fn redirect(by: u32, to_host: u32, from: u32, to: u32, tos: u8, named: u32) -> V
     v4(1, by, to_host, 0, &m)
 }
 
-fn configure(stack: &mut Stack, addrs: &[Cidr4], gateway4: u32, routes: &[Route4]) -> bool {
+fn configure(stack: &mut HostStack, addrs: &[Cidr4], gateway4: u32, routes: &[Route4]) -> bool {
     let mut a4 = [NO_CIDR4; IFACE_MAX_ADDR_COUNT];
     a4[..addrs.len()].copy_from_slice(addrs);
     let mut routing = Routing::NONE;
@@ -300,7 +300,7 @@ const CONJUNCTS: [&str; 7] = [
     "after hop = router",
 ];
 
-fn reading(stack: &Stack) -> Reading {
+fn reading(stack: &HostStack) -> Reading {
     let h = &stack.ip.host;
     Reading {
         any_ip: h.config.any_ip,
@@ -442,7 +442,7 @@ struct Path {
 
 /// Draws the path and the configuration it is learned under, and
 /// configures `stack` with that configuration.
-fn draw_path(d: &mut Draw, stack: &mut Stack) -> Path {
+fn draw_path(d: &mut Draw, stack: &mut HostStack) -> Path {
     let src_held_second = d.below(4) == 0;
     let before_addrs: Vec<Cidr4> = if src_held_second {
         vec![cidr(ME, 24), cidr(SECOND, 24)]
@@ -568,7 +568,7 @@ fn draw_change(d: &mut Draw, path: &Path, t0: u64) -> Change {
 }
 
 /// Whether the host of `stack` holds the Redirect `learned`.
-fn holds_redirect(stack: &Stack, learned: (u32, u32, u8, u32)) -> bool {
+fn holds_redirect(stack: &HostStack, learned: (u32, u32, u8, u32)) -> bool {
     let h = &stack.ip.host;
     h.redirect4_set
         && (
@@ -581,7 +581,8 @@ fn holds_redirect(stack: &Stack, learned: (u32, u32, u8, u32)) -> bool {
 
 fn one(seed: u64) -> Outcome {
     let mut d = Draw(seed);
-    let mut stack = <Stack>::new(
+    let mut stack = HostStack::new(
+        crate::host_arenas(),
         LinkMedium::Ip,
         [0; 6],
         1500,

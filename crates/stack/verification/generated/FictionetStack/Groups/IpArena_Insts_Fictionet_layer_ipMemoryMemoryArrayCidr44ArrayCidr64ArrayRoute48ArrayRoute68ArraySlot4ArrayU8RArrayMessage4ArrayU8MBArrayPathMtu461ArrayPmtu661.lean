@@ -13,9 +13,9 @@ public import FictionetLayerIp.Groups.icmp_Message
 public import FictionetLayerIp.Groups.reasm_Phase
 public import FictionetLayerIp.Groups.routes_Route4
 public import FictionetLayerIp.Groups.routes_Route6
+public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_header
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_want_retry
-public import FictionetLayerLink.Groups.memory_Arrays
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.tx_IpOnlyPlan
 public import FictionetStack.Groups.Stack_sync_link_due
@@ -91,11 +91,22 @@ def
     Array.Insts.CoreConvertAsMutSlice fictionet_layer_ip.Pmtu6 61#usize
 }
 
-/-- [fictionet_stack::tx::{fictionet_stack::Stack<R, MB>}::prepare_ip]:
+/-- [fictionet_stack::tx::{fictionet_stack::Stack<LM, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp, R, MB>}::prepare_ip]:
     Source: 'crates/stack/src/tx.rs' -/
 def tx.Stack.prepare_ip
-  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) :
-  Result ((Option tx.IpStep) × (Stack R MB))
+  {LM : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp R MB) :
+  Result ((Option tx.IpStep) × (Stack LM Clause0_Addresses Clause0_Neighbours
+    Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
+    Clause0_Owed Clause0_OwedUp R MB))
   := do
   let (o, i) ←
     fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
@@ -106,8 +117,7 @@ def tx.Stack.prepare_ip
   | some unit =>
     let (s, l) ←
       fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
-        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-        self.link unit.requested
+        fictionet_layer_linkmemoryMemoryInst self.link unit.requested
     let (self1, result) ←
       match s with
       | fictionet_core.layer.Sending.Now link_hdr =>
@@ -127,7 +137,8 @@ def tx.Stack.prepare_ip
       | fictionet_core.layer.Sending.Later =>
         do
         let (b, self2) ←
-          tx.Stack.puts_off { self with link := l, ip := i } unit.requested
+          tx.Stack.puts_off fictionet_layer_linkmemoryMemoryInst
+            { self with link := l, ip := i } unit.requested
         let (s1, o1) ←
           if b
           then ok (self2, some fictionet_core.layer.Retry.OnLowerProgress)
@@ -135,8 +146,8 @@ def tx.Stack.prepare_ip
             do
             let (o2, l1) ←
               fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want_retry
-                fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-                self2.link self.last_now unit.requested
+                fictionet_layer_linkmemoryMemoryInst self2.link self.last_now
+                unit.requested
             ok ({ self2 with link := l1 }, o2)
         ok (s1, tx.IpStep.DrainLink o1)
       | fictionet_core.layer.Sending.Never why =>
@@ -146,7 +157,8 @@ def tx.Stack.prepare_ip
             (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
             R MB) i self.last_now why
         ok ({ self with link := l, ip := i1 }, tx.IpStep.DrainLink none)
-    let self2 ← Stack.sync_link_due self1
+    let self2 ←
+      Stack.sync_link_due fictionet_layer_linkmemoryMemoryInst self1
     ok (some result, self2)
 
 end fictionet_stack

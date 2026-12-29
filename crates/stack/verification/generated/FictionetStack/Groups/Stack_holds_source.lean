@@ -5,6 +5,7 @@ public import FictionetCore.Groups.addresses_Address
 public import FictionetLayerIp.Groups.Host_holds4_loop
 public import FictionetLayerIp.Groups.Host_holds6_loop
 public import FictionetLayerIp.Groups.Ip_any_ip
+public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerUdp.Groups.holds
 public import FictionetLayerUdp.Groups.memory_Addresses_Insts_Fictionet_layer_udpMemoryAddressList_ipv4
 public import FictionetStack.Groups.IpArena
@@ -26,12 +27,20 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::holds_source]:
+/-- [fictionet_stack::{fictionet_stack::Stack<LM, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp, R, MB>}::holds_source]:
     Source: 'crates/stack/src/lib.rs'
     Visibility: public -/
 def Stack.holds_source
-  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB)
-  («local» : fictionet_core.addresses.Address) :
+  {LM : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp R MB) («local» : fictionet_core.addresses.Address) :
   Result Bool
   := do
   let held ←

@@ -23,7 +23,7 @@ use super::memory::net_sized;
 /// One TCP connection of 128-octet buffers and one UDP socket of queues of
 /// 4 datagrams and the least octets a UDP queue may hold.
 const LIMITS: fictionet_net::Limits =
-    net_sized(1, 128, 1, 4, fictionet_layer_udp::MIN_RECEIVE_BUFFER);
+    net_sized(1, 128, 1, 4, fictionet_layer_udp::MIN_RECEIVE_BUFFER).neighbours(8);
 
 /// A network at 10.0.0.`last` with hardware address `mac` on `device`, its
 /// sources seeded from `seed` and its UDP ports from `[udp; 32]`.

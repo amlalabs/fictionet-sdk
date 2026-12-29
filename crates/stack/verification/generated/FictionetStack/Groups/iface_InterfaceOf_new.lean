@@ -6,15 +6,17 @@ public import FictionetCore.Groups.entropy_PortSource
 public import FictionetCore.Groups.entropy_PortSource_into_stream
 public import FictionetLayerIp.Groups.given_GivenAddrs_NONE
 public import FictionetLayerIp.Groups.given_GivenRoutes_NONE
+public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Sources
+public import FictionetLayerLink.Groups.memory_Arenas
 public import FictionetStack.Groups.time_Instant
 public import FictionetStack.Groups.iface_InterfaceOf
 public import FictionetStack.Groups.iface_Addressing_NONE
 public import FictionetStack.Groups.iface_instant_to_ms
 public import FictionetStack.Groups.iface_link_of
+public import FictionetStack.Groups.iface_held_mtu
 public import FictionetStack.Groups.Stack_set_loopback
 public import FictionetStack.Groups.Stack_new
-public import FictionetStack.Groups.arena_mtu
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -32,17 +34,29 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::iface::{fictionet_stack::iface::InterfaceOf<R, MB>}::new]:
+/-- [fictionet_stack::iface::{fictionet_stack::iface::InterfaceOf<LM, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp, R, MB>}::new]:
     Source: 'crates/stack/src/iface.rs'
     Visibility: public -/
 def iface.InterfaceOf.new
-  {D : Type _} (R : Std.Usize) (MB : Std.Usize) (deviceDeviceInst :
-  device.Device D) (address : Option (Array Std.U8 6#usize))
+  {LM : Type _} {D : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours :
+  Type _} {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _}
+  {Clause0_Routers6 : Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed :
+  Type _} {Clause0_OwedUp : Type _} (R : Std.Usize) (MB : Std.Usize)
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (deviceDeviceInst : device.Device D)
+  (link_arenas : fictionet_layer_link.memory.Arenas LM Clause0_Addresses
+  Clause0_Neighbours Clause0_Own Clause0_Neighbours6 Clause0_Routers6
+  Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (address : Option (Array Std.U8 6#usize))
   (link_sources : fictionet_layer_link.Sources)
   (ports : fictionet_core.entropy.PortSource)
   (ipv4_ids : fictionet_core.entropy.Ipv4IdKey) (device : D)
   (now : time.Instant) :
-  Result ((Option (iface.InterfaceOf R MB)) × D)
+  Result ((Option (iface.InterfaceOf LM Clause0_Addresses Clause0_Neighbours
+    Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
+    Clause0_Owed Clause0_OwedUp R MB)) × D)
   := do
   let caps ← deviceDeviceInst.capabilities device
   let o ← iface.link_of caps address
@@ -50,17 +64,18 @@ def iface.InterfaceOf.new
   | none => ok (none, device)
   | some t =>
     let (medium, address1, mtu) := t
-    let i ← arena_mtu R MB
-    let mtu1 ← if mtu < i
-                 then ok mtu
-                 else ok i
-    let i1 ← iface.instant_to_ms now
-    let o1 ← Stack.new R MB medium address1 mtu1 link_sources ipv4_ids i1
+    let mtu1 ← iface.held_mtu mtu R MB
+    let i ← iface.instant_to_ms now
+    let o1 ←
+      Stack.new R MB fictionet_layer_linkmemoryMemoryInst link_arenas medium
+        address1 mtu1 link_sources ipv4_ids i
     match o1 with
     | none => ok (none, device)
     | some stack =>
-      let stack1 ← Stack.set_loopback stack caps.loopback
-      let i2 ← lift (UScalar.cast .U32 mtu1)
+      let stack1 ←
+        Stack.set_loopback fictionet_layer_linkmemoryMemoryInst stack
+          caps.loopback
+      let i1 ← lift (UScalar.cast .U32 mtu1)
       let s ← fictionet_core.entropy.PortSource.into_stream ports
       ok (some
         {
@@ -68,7 +83,7 @@ def iface.InterfaceOf.new
           cx :=
             {
               addressing := iface.Addressing.NONE,
-              device_ip_mtu := i2,
+              device_ip_mtu := i1,
               ports := s,
               given_addrs := fictionet_layer_ip.given.GivenAddrs.NONE,
               given_routes := fictionet_layer_ip.given.GivenRoutes.NONE

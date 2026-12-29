@@ -5,6 +5,7 @@
 //! own IP addresses"), and the others go by the new routes.
 
 use fictionet_core::Address;
+use fictionet_net::memory::LinkMemory;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::Ipv6Address;
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
@@ -57,7 +58,9 @@ enum Kind {
 }
 
 /// The echo replies and port unreachables that left: kind, source, station.
-fn left<TM: TcpMemory, UM: UdpMemory>(h: &Host<TM, UM>) -> Vec<(Kind, Address, u8)> {
+fn left<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+    h: &Host<TM, UM, LM>,
+) -> Vec<(Kind, Address, u8)> {
     let kind = |s: &super::Sent| {
         if s.is_echo_reply() {
             Some(Kind::Reply)
@@ -71,8 +74,8 @@ fn left<TM: TcpMemory, UM: UdpMemory>(h: &Host<TM, UM>) -> Vec<(Kind, Address, u
         .collect()
 }
 
-fn owed_across<TM: TcpMemory, UM: UdpMemory>(
-    mut h: Host<TM, UM>,
+fn owed_across<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+    mut h: Host<TM, UM, LM>,
     family: Family,
     held: Held,
     case: Case,
@@ -89,7 +92,7 @@ fn owed_across<TM: TcpMemory, UM: UdpMemory>(
     }
     h.routes(&[first]);
     h.run(3000);
-    let ask = |h: &Host<TM, UM>, seq| {
+    let ask = |h: &Host<TM, UM, LM>, seq| {
         h.arrives(echo(family, (R1, far(family)), a, seq));
         h.arrives(datagram((R1, far(family)), a, 9, seq));
         h.arrives(datagram((R1, far(family)), b, 9, seq));
@@ -173,7 +176,10 @@ fn group(family: Family) -> Address {
 
 /// A membership report from the unspecified address, as a host sends before
 /// it holds an address (RFC 3810 section 5.2.13), stays across a change.
-fn unspecified_report_stays<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>, family: Family) {
+fn unspecified_report_stays<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+    mut h: Host<TM, UM, LM>,
+    family: Family,
+) {
     h.wire.full.set(true);
     assert!(h.net.join_multicast_group(group(family)).is_ok());
     h.run(5);
@@ -195,8 +201,10 @@ fn unspecified_report_stays<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>, f
 }
 
 /// A report from an address of the host's follows the same rule as the rest.
-fn report_goes_with_its_address<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>) {
-    let reports = |h: &Host<TM, UM>| h.sent.iter().filter(|s| s.protocol == 2).count();
+fn report_goes_with_its_address<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+    mut h: Host<TM, UM, LM>,
+) {
+    let reports = |h: &Host<TM, UM, LM>| h.sent.iter().filter(|s| s.protocol == 2).count();
     h.addresses(&[cidr(V4, A), cidr(V4, B)]);
     h.run(5);
     for (kept, count) in [(A, 1), (B, 0)] {
@@ -230,7 +238,11 @@ fn a_report_from_an_address_goes_with_it() {
 /// Under `any_ip` the host answers from an address it does not hold; the
 /// answer stays while it takes datagrams for that address, and goes when it
 /// does not.
-fn any_ip_reply<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>, family: Family, kept: bool) {
+fn any_ip_reply<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+    mut h: Host<TM, UM, LM>,
+    family: Family,
+    kept: bool,
+) {
     let (site, prefix) = match family {
         V4 => (Address::V4([198, 51, 100, 5]), 24),
         V6 => (
@@ -296,8 +308,8 @@ fn unnumbered(family: Family, packet: &[u8]) -> Vec<u8> {
 /// An Echo Request that comes in the first poll after a route expired is
 /// answered only from an address the host sends from at that poll, and only
 /// over a route that lives then.
-fn reply_after_expiry<TM: TcpMemory, UM: UdpMemory>(
-    mut h: Host<TM, UM>,
+fn reply_after_expiry<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+    mut h: Host<TM, UM, LM>,
     family: Family,
     to_site: bool,
     expired: Expired,

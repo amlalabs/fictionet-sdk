@@ -98,6 +98,7 @@ fn learn_a_ninth(port: &mut Port, room: usize, lookups: u8) -> (OwnedNet, Vec<u8
         hardware,
         super::secrets_of(1346, 1),
         Limits::new()
+            .neighbours(8)
             .udp_sockets(10)
             .udp_datagrams(4)
             .udp_queue_bytes(2048),
@@ -219,6 +220,7 @@ fn waiting(port: &mut Port, n: u8) -> OwnedNet {
         hardware,
         super::secrets_of(1346, 1),
         Limits::new()
+            .neighbours(8)
             .udp_sockets(12)
             .udp_datagrams(4)
             .udp_queue_bytes(2048),
@@ -332,6 +334,7 @@ fn teach_after_failed_lookup(port: &mut Port, trace: bool) -> (OwnedNet, UdpSock
         hardware,
         super::secrets_of(1346, 1),
         Limits::new()
+            .neighbours(8)
             .udp_sockets(1)
             .udp_datagrams(4)
             .udp_queue_bytes(2048),

@@ -111,6 +111,7 @@ fn stamp_v4_id(pkt: &mut [u8], id: u16) {
 mod direct {
     use std::collections::VecDeque;
 
+    use fictionet_block::Block;
     use fictionet_core::Address;
     use fictionet_core::layer::{Chain, Layer, Pair, Places, Pulled, Rows, Takes};
     use fictionet_interface_datagrams::DfMode;
@@ -123,8 +124,7 @@ mod direct {
         NO_ROUTE6, QUEUE, ROUTES as IP_ROUTES, Route4, Route6, SLOTS, Slot,
     };
     use fictionet_layer_link::{
-        Arenas as LinkArenas, Arrays as LinkArrays, Config as LinkConfig, Link,
-        Medium as LinkMedium,
+        Arenas as LinkArenas, Config as LinkConfig, Link, Medium as LinkMedium, OwnedLink,
     };
     use fictionet_layer_tcp::{
         Arenas as TcpArenas, Config as TcpConfig, Conn, Memory as TcpMemory, NO_RESET,
@@ -134,6 +134,7 @@ mod direct {
         Arenas as UdpArenas, Config as UdpConfig, Entry, HostConfig as UdpHostConfig,
         Memory as UdpMemory, Meta, Queue as UdpQueue, Socket as UdpRow, Udp,
     };
+    use std::alloc::Global;
 
     use crate::{make_v4_udp_fragments, pattern, stamp_v4_id};
 
@@ -250,7 +251,8 @@ mod direct {
         const BOOTSTRAP: fictionet_layer_udp::Bootstrap = fictionet_layer_udp::Bootstrap::Acquiring;
     }
 
-    type Stack = Chain<Chain<Link<LinkArrays>, Ip<IpArena>>, Pair<Tcp<DirectTcp>, Udp<DirectUdp>>>;
+    type Stack =
+        Chain<Chain<Link<OwnedLink<Global>>, Ip<IpArena>>, Pair<Tcp<DirectTcp>, Udp<DirectUdp>>>;
 
     const fn v4_bits(last: u8) -> u32 {
         u32::from_be_bytes([10, 0, 0, last])
@@ -270,7 +272,11 @@ mod direct {
         };
         let mut link = Link::new(
             &LinkConfig::DEFAULT,
-            LinkArenas::arrays(),
+            LinkArenas::on(
+                Block::repeat(fictionet_layer_link::NO_NEIGHBOUR, 8, Global).unwrap(),
+                Block::repeat(fictionet_layer_link::nd::NO_NEIGHBOUR6, 8, Global).unwrap(),
+                Block::repeat(fictionet_layer_link::NOTHING_UP, 32, Global).unwrap(),
+            ),
             medium,
             mac,
             fictionet_layer_link::Sources {

@@ -7,14 +7,14 @@ public import FictionetLayerLink.Groups.Link_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.Neighbour_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.OwedUp_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.Owed_Insts_CoreCloneClone_clone
+public import FictionetLayerLink.Groups.memory_RouterLink
+public import FictionetLayerLink.Groups.memory_RouterLink_Insts_Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8A_fce26bd62f36ffe7
 public import FictionetLayerLink.Groups.nd_Dest6_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.nd_Nd_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.nd_Neighbour6_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.nd_Own_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.nd_Router6_Insts_CoreCloneClone_clone
 public import FictionetRouter.Groups.Counts
-public import FictionetRouter.Groups.places_Places_Insts_Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32_IS_ROUTER
-public import FictionetRouter.Groups.places_Places_Insts_CoreCloneClone_clone
 public import FictionetRouter.Groups.Counts_Insts_CoreCloneClone_clone
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -44,10 +44,10 @@ def interface.Used.Insts.CoreCloneClone.clone
   let t ← corecloneCloneInst.clone self.device
   let l ←
     fictionet_layer_link.Link.Insts.CoreCloneClone.clone
-      places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+      fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
       (fictionet_layer_link.nd.Nd.Insts.CoreCloneClone
-      places.Places.Insts.CoreCloneClone
-      places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+      fictionet_layer_link.memory.RouterLink.Insts.CoreCloneClone
+      fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
       (core.clone.CloneArray 8#usize
       fictionet_layer_link.nd.Own.Insts.CoreCloneClone) (core.clone.CloneArray
       8#usize fictionet_layer_link.nd.Neighbour6.Insts.CoreCloneClone)

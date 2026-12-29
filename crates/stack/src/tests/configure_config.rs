@@ -32,7 +32,7 @@ use fictionet_layer_ip::{Cidr4, Cidr6, Config as IpConfig, NO_CIDR4, NO_CIDR6, R
 use fictionet_layer_link::Medium as LinkMedium;
 
 use crate::time::Duration;
-use crate::{IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, Routing, Stack, address_count};
+use crate::{HostStack, IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, Routing, address_count};
 
 /// A small seeded generator (splitmix64), local to each run.
 pub struct Draw(pub u64);
@@ -96,12 +96,13 @@ pub fn draw_making(draw: &mut Draw) -> Making {
     }
 }
 
-pub fn make(m: Making) -> Stack {
+pub fn make(m: Making) -> HostStack {
     let address = match m.medium {
         LinkMedium::Ip => [0; 6],
         LinkMedium::Ethernet => [2, 0, 0, 0, 0, 1],
     };
-    <Stack>::new(
+    HostStack::new(
+        crate::host_arenas(),
         m.medium,
         address,
         m.mtu,
@@ -115,7 +116,7 @@ pub fn make(m: Making) -> Stack {
     .expect("a stack")
 }
 
-pub fn take(stack: &mut Stack, step: &Step) {
+pub fn take(stack: &mut HostStack, step: &Step) {
     match step {
         Step::Clock(t) => {
             let _ = stack.advance_clock(*t);
@@ -142,7 +143,7 @@ pub fn take(stack: &mut Stack, step: &Step) {
 }
 
 /// A second stack made as `making` says that has taken `steps`.
-pub fn replayed(making: Making, steps: &[Step]) -> Stack {
+pub fn replayed(making: Making, steps: &[Step]) -> HostStack {
     let mut replay = make(making);
     for step in steps {
         take(&mut replay, step);
@@ -163,7 +164,7 @@ pub type HostView = (
 
 /// What two stacks' IP hosts hold that the steps before a call can change
 /// and the steps of `configure` up to the gateway read.
-pub fn host_view(stack: &Stack) -> HostView {
+pub fn host_view(stack: &HostStack) -> HostView {
     let h = &stack.ip.host;
     (
         h.config,
@@ -183,7 +184,7 @@ pub fn host_view(stack: &Stack) -> HostView {
 /// The steps `configure` runs on IP before `set_gateway4`, on `stack`,
 /// calling the functions `configure` calls; returns IP's configuration
 /// right after `install_routes` and `Ip::configured`.
-fn config_before_gateway(stack: &mut Stack, c: &Call) -> IpConfig {
+fn config_before_gateway(stack: &mut HostStack, c: &Call) -> IpConfig {
     let now = stack.last_now;
     let len4 = address_count(c.addrs4_len);
     let host = &mut stack.ip.host;
@@ -421,7 +422,7 @@ struct Counts {
 
 /// A step drawn on `stack`, or none when the step drawn is a Redirect the
 /// host has no path for. `now` is the clock the steps have moved to.
-fn draw_step(draw: &mut Draw, stack: &Stack, now: &mut u64) -> Option<Step> {
+fn draw_step(draw: &mut Draw, stack: &HostStack, now: &mut u64) -> Option<Step> {
     let step = match draw.below(10) {
         0 => {
             *now += draw.pick(&[1u64, 100, 1000, 10_000]);
@@ -500,7 +501,7 @@ fn count_config(counts: &mut Counts, after_configured: &IpConfig, before: &IpCon
 /// Runs `call` on `stack` and on a replay of `steps`, and counts.
 fn check_call(
     counts: &mut Counts,
-    stack: &mut Stack,
+    stack: &mut HostStack,
     making: Making,
     steps: &[Step],
     call: &Call,

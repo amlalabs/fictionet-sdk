@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.Announced
 public import FictionetLayerLink.Groups.Insert
+public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Link_learn
-public import FictionetLayerLink.Groups.memory_Arrays
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.Stack_sync_link_due
 public import FictionetStack.Groups.Upper
@@ -26,21 +26,33 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::learn_neighbour4]:
+/-- [fictionet_stack::{fictionet_stack::Stack<LM, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp, R, MB>}::learn_neighbour4]:
     Source: 'crates/stack/src/lib.rs'
     Visibility: public -/
 def Stack.learn_neighbour4
-  {U : Type _} {R : Std.Usize} {MB : Std.Usize} (UpperInst : Upper U)
-  (self : Stack R MB) (upper : U) (address : Std.U32)
+  {LM : Type _} {U : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours :
+  Type _} {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _}
+  {Clause0_Routers6 : Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed :
+  Type _} {Clause0_OwedUp : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (UpperInst : Upper U)
+  (self : Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp R MB) (upper : U) (address : Std.U32)
   (link : Array Std.U8 6#usize) :
-  Result ((Stack R MB) × U)
+  Result ((Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp R MB) × U)
   := do
   let (_, l) ←
-    fictionet_layer_link.Link.learn
-      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+    fictionet_layer_link.Link.learn fictionet_layer_linkmemoryMemoryInst
       self.link address link self.last_now fictionet_layer_link.Insert.Yes
       fictionet_layer_link.Announced.No
-  let self1 ← Stack.sync_link_due { self with link := l }
-  Stack.link_took UpperInst self1 upper
+  let self1 ←
+    Stack.sync_link_due fictionet_layer_linkmemoryMemoryInst
+      { self with link := l }
+  Stack.link_took fictionet_layer_linkmemoryMemoryInst UpperInst self1 upper
 
 end fictionet_stack

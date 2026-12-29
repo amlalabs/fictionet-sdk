@@ -91,10 +91,11 @@
 //!   [`connect`](Net::connect) and [`bind_udp`](Net::bind_udp) give you a small
 //!   handle, and you name a socket by it: `net.tcp_mut(&stream).send(..)`.
 //!   Dropping the handle does not close the socket. [`Net::close`] does.
-//! - **Memory is set at the start.** [`Limits`] says how many sockets there are
-//!   and how large their buffers. Nothing grows later. It comes from the global
-//!   allocator, or from [one of yours](Builder::allocator), and running out is an
-//!   error, not a panic.
+//! - **Memory is set at the start.** [`Limits`] says how many sockets there are,
+//!   how large their buffers are and how many neighbours the network knows.
+//!   Nothing grows later. It comes from the global allocator, or from
+//!   [one of yours](Builder::allocator), and running out is an error, not a
+//!   panic.
 //!
 //! # Guides
 //!

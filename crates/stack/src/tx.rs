@@ -22,7 +22,7 @@ use fictionet_layer_link::SendTo;
 use fictionet_layer_tcp::{Memory as TcpMemory, Tcp, ToIp};
 use fictionet_layer_udp::{Memory as UdpMemory, Udp};
 
-use crate::{Lookups, Stack};
+use crate::{LinkMemory, Lookups, Stack};
 
 /// Converts the link's packet capacity to the transport capacity of this packet.
 const fn transport_refusal(why: SendRefusal, ip_header_len: usize) -> SendRefusal {
@@ -172,7 +172,7 @@ pub enum UdpEthStep {
     Emit(EthPlan),
 }
 
-impl<const R: usize, const MB: usize> Stack<R, MB> {
+impl<LM: LinkMemory, const R: usize, const MB: usize> Stack<LM, R, MB> {
     /// Whether the link's `prepare` at `self.last_now` has anything to do:
     /// frames it owes or a timer due. Otherwise it offers nothing and
     /// changes nothing but its clock.

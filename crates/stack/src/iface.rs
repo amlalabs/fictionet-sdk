@@ -8,8 +8,13 @@
 //! `Chain<Chain<Link, Ip>, Pair<Tcp, Udp>>` prepares its frames.
 
 use fictionet_core::Cidr;
-use fictionet_layer_ip::{ADDRESSES, Cidr4, Cidr6, NO_CIDR4, NO_CIDR6};
-use fictionet_layer_link::{Medium as LinkMedium, Sources as LinkSources};
+use fictionet_layer_ip::{
+    ADDRESSES, Cidr4, Cidr6, Limits as IpLimits, NO_CIDR4, NO_CIDR6, limits_valid,
+};
+use fictionet_layer_link::{
+    Arenas as LinkArenas, Link, MIN_DEVICE_MTU, Medium as LinkMedium, Memory as LinkMemory,
+    Sources as LinkSources, station_allowed,
+};
 use fictionet_layer_udp::Addresses;
 
 use crate::device::{Device, Medium};
@@ -21,7 +26,10 @@ use crate::sockets::{
     BindError, ListenEndpoint, SocketSet, TcpMemory, UdpHandle, UdpMemory, UdpSockets,
 };
 use crate::time::{Duration, Instant};
-use crate::{GivenAddrs, GivenRoute, GivenRoutes, IFACE_MAX_ADDR_COUNT, Routing, Stack, arena_mtu};
+use crate::{
+    GivenAddrs, GivenRoute, GivenRoutes, IFACE_MAX_ADDR_COUNT, Routing, Stack, arena_data,
+    arena_mtu,
+};
 
 mod context;
 mod egress;
@@ -85,15 +93,28 @@ impl Addressing {
 /// no other interface: the proofs speak of one interface with one set. A set
 /// moved to a second interface may keep the addresses of the first, and its
 /// datagrams are then refused. `fictionet_net::Net` owns the two together.
-#[derive(Clone)]
-pub struct InterfaceOf<const R: usize, const MB: usize> {
+pub struct InterfaceOf<LM: LinkMemory, const R: usize, const MB: usize> {
     /// The moment of the last poll.
     pub(crate) now: Instant,
     /// The addresses, the device's IP MTU and the ephemeral ports.
     pub(crate) cx: Context,
     /// The addresses changed since the stack last took them.
     pub(crate) changed: bool,
-    pub(crate) stack: Stack<R, MB>,
+    pub(crate) stack: Stack<LM, R, MB>,
+}
+
+impl<LM: LinkMemory, const R: usize, const MB: usize> Clone for InterfaceOf<LM, R, MB>
+where
+    Link<LM>: Clone,
+{
+    fn clone(&self) -> Self {
+        Self {
+            now: self.now,
+            cx: self.cx.clone(),
+            changed: self.changed,
+            stack: self.stack.clone(),
+        }
+    }
 }
 
 /// What one egress step did.
@@ -143,13 +164,38 @@ const fn link_of(
     }
 }
 
-impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
-    /// An interface on `device`, with no addresses: on Ethernet at the
+/// The IP MTU an interface with `reassembly` and `messages` octets of arena
+/// uses on a device of `mtu`.
+const fn held_mtu(mtu: usize, reassembly: usize, messages: usize) -> usize {
+    let most = arena_mtu(reassembly, messages);
+    if mtu < most { mtu } else { most }
+}
+
+/// Whether [`InterfaceOf::new`] takes a device that can do `caps` at the
+/// hardware address `address`, with `R` and `MB` octets of arena: asked
+/// before there is memory for the link.
+#[must_use]
+pub const fn takes_device<const R: usize, const MB: usize>(
+    caps: crate::device::DeviceCapabilities,
+    address: Option<[u8; 6]>,
+) -> bool {
+    let Some((medium, address, mtu)) = link_of(caps, address) else {
+        return false;
+    };
+    let mtu = held_mtu(mtu, R, MB);
+    station_allowed(medium, address)
+        & (mtu >= MIN_DEVICE_MTU as usize)
+        & limits_valid(&IpLimits::new(arena_data(R, MB)), mtu)
+}
+
+impl<LM: LinkMemory, const R: usize, const MB: usize> InterfaceOf<LM, R, MB> {
+    /// An interface on `device` and `link_arenas`, with no addresses: on Ethernet at the
     /// hardware address `address`. `None` when the stack refuses the device:
     /// an IP MTU below 68 octets, or on Ethernet no address, an all-zero or
     /// a multicast one. The interface uses the device IP MTU up to the MTU its
     /// arenas take, [`arena_mtu(R, MB)`][arena_mtu].
     pub fn new<D: Device + ?Sized>(
+        link_arenas: LinkArenas<LM>,
         address: Option<[u8; 6]>,
         link_sources: LinkSources,
         ports: fictionet_core::PortSource,
@@ -161,12 +207,9 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         let Some((medium, address, mtu)) = link_of(caps, address) else {
             return None;
         };
-        let mtu = if mtu < arena_mtu(R, MB) {
-            mtu
-        } else {
-            arena_mtu(R, MB)
-        };
-        let Some(mut stack) = Stack::<R, MB>::new(
+        let mtu = held_mtu(mtu, R, MB);
+        let Some(mut stack) = Stack::<LM, R, MB>::new(
+            link_arenas,
             medium,
             address,
             mtu,

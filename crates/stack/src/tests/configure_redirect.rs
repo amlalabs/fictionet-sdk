@@ -42,7 +42,7 @@ use crate::tests::configure_config::{
     Call, Draw, FAR, Making, Step, draw_call, draw_making, host_view, make, neighbour, redirect,
     replayed, take,
 };
-use crate::{IFACE_MAX_ADDR_COUNT, Routing, Stack};
+use crate::{HostStack, IFACE_MAX_ADDR_COUNT, Routing};
 
 /// 169.254.1.1/16: a source from which every path is direct
 /// (`Host::is_direct4`), whatever its first hop.
@@ -56,7 +56,7 @@ const LINK_LOCAL_GATEWAY: u32 = 0xa9fe_00fe;
 /// IPv4 gateway as they are, and one change drawn: none, the held
 /// Redirect's gateway made an address of the host, every prefix one bit
 /// longer, or a network around the Redirect's destination added.
-fn near_call(d: &mut Draw, stack: &Stack) -> Call {
+fn near_call(d: &mut Draw, stack: &HostStack) -> Call {
     let h = &stack.ip.host;
     let mut held: Vec<Cidr4> = h.v4.as_ref()[..h.v4_len].to_vec();
     match d.below(4) {
@@ -240,7 +240,7 @@ struct Counts {
 
 /// A step drawn on `stack`, or none when the step drawn is a Redirect the
 /// host has no path for. `now` is the clock the steps have moved to.
-fn draw_step(draw: &mut Draw, stack: &Stack, now: &mut u64) -> Option<Step> {
+fn draw_step(draw: &mut Draw, stack: &HostStack, now: &mut u64) -> Option<Step> {
     let step = match draw.below(10) {
         0 => {
             *now += draw.pick(&[1u64, 100, 1000, 10_000]);
@@ -297,7 +297,7 @@ struct Verdict {
 
 /// Runs `configure`'s IP steps before the gateway for `call` on `twin`,
 /// which holds `redirect_held`, and reads OLD, NEW and IP's own decision.
-fn judge(twin: &mut Stack, call: &Call, redirect_held: Held) -> Verdict {
+fn judge(twin: &mut HostStack, call: &Call, redirect_held: Held) -> Verdict {
     let at = twin.last_now;
     let host = &mut twin.ip.host;
     host.set_now(at);
@@ -440,7 +440,13 @@ fn tally(counts: &mut Counts, verdict: &Verdict, kept: bool) {
 }
 
 /// Runs `call` on `stack` and on a replay of `steps`, and counts.
-fn check_call(counts: &mut Counts, stack: &mut Stack, making: Making, steps: &[Step], call: &Call) {
+fn check_call(
+    counts: &mut Counts,
+    stack: &mut HostStack,
+    making: Making,
+    steps: &[Step],
+    call: &Call,
+) {
     // The replayed stack: the same making, the same steps.
     let mut twin = replayed(making, steps);
     if host_view(&twin) != host_view(stack) {

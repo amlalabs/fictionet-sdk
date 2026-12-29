@@ -65,7 +65,7 @@ def table.Table.better_hop
                 then
                   let o1 ←
                     fictionet_layer_link.Counted.Link.hardware_addr
-                      places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+                      fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
                       used.link
                   let b3 := core.option.Option.is_some o1
                   if b3
@@ -89,7 +89,7 @@ def table.Table.better_hop
                   then
                     let o3 ←
                       fictionet_layer_link.Counted.Link.hardware_addr
-                        places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+                        fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
                         used.link
                     let b4 := core.option.Option.is_some o3
                     if b4
@@ -103,7 +103,7 @@ def table.Table.better_hop
                     then
                       let o3 ←
                         fictionet_layer_link.Counted.Link.hardware_addr
-                          places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+                          fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
                           used.link
                       let b4 := core.option.Option.is_some o3
                       if b4

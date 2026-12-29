@@ -35,7 +35,7 @@ def interface.Used.withdraw
         (fictionet_interface_packets.AddressRequest.Withdraw i))
   let (_, l) ←
     fictionet_layer_link.Counted.Link.call
-      places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+      fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
       self.link now call
   _root_.Counted.C.pure { self with link := l }
 

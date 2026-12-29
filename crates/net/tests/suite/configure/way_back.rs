@@ -5,7 +5,7 @@
 use super::*;
 use fictionet_core::Endpoint;
 use fictionet_net::TcpStream;
-use fictionet_net::memory::{OwnedTcp, OwnedUdp};
+use fictionet_net::memory::{OwnedLink, OwnedTcp, OwnedUdp};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::State;
 use fictionet_net::time::Duration;
@@ -38,7 +38,7 @@ const SYN: u8 = 2;
 const ACK: u8 = 16;
 
 struct Case {
-    h: Host<OwnedTcp, OwnedUdp<false>>,
+    h: Host<OwnedTcp, OwnedUdp<false>, OwnedLink>,
     family: Family,
     way: Way,
     peer: Address,

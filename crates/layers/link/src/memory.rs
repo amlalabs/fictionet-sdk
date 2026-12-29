@@ -7,8 +7,16 @@
 //! notices it owes the layer above live in
 //! the caller's memory for the link's whole life. No packet waits here for
 //! an address to be resolved: the layer above keeps its unit until the link
-//! can frame it, so the link has no arena of waiting packets. [`Arrays`] is
-//! a memory of arrays of [`Config::DEFAULT`]'s sizes.
+//! can frame it, so the link has no arena of waiting packets.
+//!
+//! A host's link takes its places for neighbours from the program
+//! ([`OwnedLink`]); a router's port has [`RouterLink`]. There are no other
+//! memories.
+
+use core::alloc::Allocator;
+use core::marker::PhantomData;
+
+use fictionet_block::Block;
 
 use crate::nd::{
     ADDRESSES6, DESTS6, Dest6, NEIGHBOURS6, NO_DEST6, NO_NEIGHBOUR6, NO_OWN, NO_ROUTER6,
@@ -19,8 +27,14 @@ use crate::{
     OwedUp,
 };
 
+/// Keeps [`Memory`] to the memories of this module, which are the ones the
+/// proofs know.
+pub mod closed {
+    pub trait Closed {}
+}
+
 /// Every arena of one link, named by one type.
-pub trait Memory: Sized {
+pub trait Memory: closed::Closed + Sized {
     /// The IPv4 addresses the link answers ARP for: a table arena.
     type Addresses: AsRef<[u32]> + AsMut<[u32]>;
     /// The ARP cache: a table arena of IPv4 neighbours.
@@ -129,6 +143,17 @@ const fn at_least_two(n: usize) -> usize {
     if n < 2 { 2 } else { n }
 }
 
+/// `neighbours6`, or one more than the places of `routers6` routers when it is
+/// less.
+const fn at_least_one_beside(neighbours6: usize, routers6: usize) -> usize {
+    let fewest = routers6.saturating_add(1);
+    if neighbours6 < fewest {
+        fewest
+    } else {
+        neighbours6
+    }
+}
+
 /// Places for `upward_notices` ordinary notices owed up and one failed
 /// resolution notice for each of `neighbours` ARP and `neighbours6`
 /// Neighbor Cache entries.
@@ -144,23 +169,24 @@ pub const fn owed_up_places(upward_notices: usize, neighbours: usize, neighbours
 /// A cache and the owed ring have at least one place: the neighbour being
 /// resolved, the frame that resolves it. The Default Router List has at
 /// least two ("A host MUST retain at least two router addresses",
-/// RFC 4861 section 6.3.4).
+/// RFC 4861 section 6.3.4). The entry of a router on that list keeps its
+/// place in the Neighbor Cache, so the cache has one place more than the list:
+/// without it no other neighbour could be resolved.
 #[must_use]
 pub const fn layout(config: &Config) -> Layout {
+    let neighbours = at_least_one(config.neighbours);
+    let routers6 = at_least_two(config.routers6);
+    let neighbours6 = at_least_one_beside(config.neighbours6, routers6);
     Layout {
         addresses: config.addresses,
-        neighbours: at_least_one(config.neighbours),
+        neighbours,
         addresses6: config.addresses6,
-        neighbours6: at_least_one(config.neighbours6),
-        routers6: at_least_two(config.routers6),
+        neighbours6,
+        routers6,
         destinations6: config.destinations6,
         owed: at_least_one(config.owed),
         upward_notices: config.upward_notices,
-        owed_up: owed_up_places(
-            config.upward_notices,
-            at_least_one(config.neighbours),
-            at_least_one(config.neighbours6),
-        ),
+        owed_up: owed_up_places(config.upward_notices, neighbours, neighbours6),
     }
 }
 
@@ -216,36 +242,102 @@ impl<M: Memory> Arenas<M> {
         if self.owed.as_ref().len() < layout.owed {
             return false;
         }
+        let Some(failures) = neighbours.checked_add(neighbours6) else {
+            return false;
+        };
+        let Some(needed) = failures.checked_add(layout.upward_notices) else {
+            return false;
+        };
         let places = self.owed_up.as_ref().len();
-        (places >= layout.owed_up)
-            & (places >= owed_up_places(layout.upward_notices, neighbours, neighbours6))
+        (places >= layout.owed_up) & (places >= needed)
     }
 }
 
-/// A memory of arrays, each of [`Config::DEFAULT`]'s size.
-#[derive(Clone)]
-pub struct Arrays;
+/// The memory of a host's link that owns its places for neighbours, blocks from
+/// the allocator `A`.
+pub struct OwnedLink<A>(PhantomData<A>);
 
-impl Memory for Arrays {
+impl<A> Clone for OwnedLink<A> {
+    fn clone(&self) -> Self {
+        Self(PhantomData)
+    }
+}
+
+impl<A: Allocator> closed::Closed for OwnedLink<A> {}
+
+impl<A: Allocator> Memory for OwnedLink<A> {
+    type Addresses = [u32; ADDRESSES];
+    type Neighbours = Block<Neighbour, A>;
+    type Own = [Own; ADDRESSES6];
+    type Neighbours6 = Block<Neighbour6, A>;
+    type Routers6 = [Router6; ROUTERS6];
+    type Destinations6 = [Dest6; DESTS6];
+    type Owed = [Owed; OWED];
+    type OwedUp = Block<OwedUp, A>;
+}
+
+/// The memory of the link of a router's port, with room for the anycast
+/// address of each of its IPv6 networks.
+///
+/// The statements that a link meets the RFCs are about [`OwnedLink`], a
+/// host's. There is none about a router's link yet.
+#[derive(Clone)]
+pub struct RouterLink;
+
+impl closed::Closed for RouterLink {}
+
+impl Memory for RouterLink {
     type Addresses = [u32; ADDRESSES];
     type Neighbours = [Neighbour; NEIGHBOURS];
-    type Own = [Own; ADDRESSES6];
+    type Own = [Own; 2 * ADDRESSES6];
     type Neighbours6 = [Neighbour6; NEIGHBOURS6];
     type Routers6 = [Router6; ROUTERS6];
     type Destinations6 = [Dest6; DESTS6];
     type Owed = [Owed; OWED];
     type OwedUp = [OwedUp; layout(&Config::DEFAULT).owed_up];
+    const IS_ROUTER: bool = true;
 }
 
-impl Arenas<Arrays> {
-    /// The arrays of [`Arrays`], empty.
+impl<M> Arenas<M>
+where
+    M: Memory<
+            Addresses = [u32; ADDRESSES],
+            Own = [Own; ADDRESSES6],
+            Routers6 = [Router6; ROUTERS6],
+            Destinations6 = [Dest6; DESTS6],
+            Owed = [Owed; OWED],
+        >,
+{
+    /// The arenas of a host's link on these places for neighbours and
+    /// notices.
+    pub const fn on(
+        neighbours: M::Neighbours,
+        neighbours6: M::Neighbours6,
+        owed_up: M::OwedUp,
+    ) -> Self {
+        Self {
+            addresses: [0; ADDRESSES],
+            broadcasts: [0; ADDRESSES],
+            neighbours,
+            own: [NO_OWN; ADDRESSES6],
+            neighbours6,
+            routers6: [NO_ROUTER6; ROUTERS6],
+            destinations6: [NO_DEST6; DESTS6],
+            owed: [NOTHING_OWED; OWED],
+            owed_up,
+        }
+    }
+}
+
+impl Arenas<RouterLink> {
+    /// The arenas of a router's link.
     #[must_use]
-    pub const fn arrays() -> Self {
+    pub const fn router() -> Self {
         Self {
             addresses: [0; ADDRESSES],
             broadcasts: [0; ADDRESSES],
             neighbours: [NO_NEIGHBOUR; NEIGHBOURS],
-            own: [NO_OWN; ADDRESSES6],
+            own: [NO_OWN; 2 * ADDRESSES6],
             neighbours6: [NO_NEIGHBOUR6; NEIGHBOURS6],
             routers6: [NO_ROUTER6; ROUTERS6],
             destinations6: [NO_DEST6; DESTS6],

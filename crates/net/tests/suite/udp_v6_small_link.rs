@@ -10,6 +10,7 @@
 
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::error::{AddressRefused, UdpSendError};
+use fictionet_net::memory::LinkMemory;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::udp::{DfMode, UdpOptions};
 use fictionet_net::time::Instant;
@@ -58,8 +59,8 @@ impl Device for Link {
     }
 }
 
-fn check_small_link<TM: TcpMemory, UM: UdpMemory>(
-    net: &mut Net<TM, UM>,
+fn check_small_link<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+    net: &mut Net<TM, UM, LM>,
     link: &mut Link,
     held: bool,
     polled: bool,

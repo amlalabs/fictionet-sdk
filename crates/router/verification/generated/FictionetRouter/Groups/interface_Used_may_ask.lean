@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
+public import FictionetLayerLink.Groups.memory_RouterLink_Insts_Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8A_fce26bd62f36ffe7
 public import FictionetLayerLink.Groups.nd_Nd_assigned_source_loop
 public import FictionetRouter.Groups.Counts
-public import FictionetRouter.Groups.places_Places_Insts_Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32_IS_ROUTER
 public import FictionetRouter.Groups.interface_Used_source_for
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -38,7 +38,7 @@ def interface.Used.may_ask
   | fictionet_core.addresses.Address.V6 _ =>
     let i ←
       fictionet_layer_link.nd.Nd.assigned_source
-        places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+        fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
         self.link.nd
     ok (i != 0#u128)
 

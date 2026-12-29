@@ -95,8 +95,9 @@
 //! The stack, to read (`stack`):
 //!
 //! ```compile_fail,E0599
+//! # use fictionet_layer_link::Memory;
 //! # use fictionet_stack::iface::InterfaceOf;
-//! fn reach<const R: usize, const MB: usize>(iface: &mut InterfaceOf<R, MB>) {
+//! fn reach<LM: Memory, const R: usize, const MB: usize>(iface: &mut InterfaceOf<LM, R, MB>) {
 //!     let _ = iface.stack();
 //! }
 //! ```
@@ -104,8 +105,9 @@
 //! The stack, to change (`stack_mut`):
 //!
 //! ```compile_fail,E0599
+//! # use fictionet_layer_link::Memory;
 //! # use fictionet_stack::iface::InterfaceOf;
-//! fn reach<const R: usize, const MB: usize>(iface: &mut InterfaceOf<R, MB>) {
+//! fn reach<LM: Memory, const R: usize, const MB: usize>(iface: &mut InterfaceOf<LM, R, MB>) {
 //!     let _ = iface.stack_mut();
 //! }
 //! ```
@@ -113,8 +115,9 @@
 //! The context, to change (`context`):
 //!
 //! ```compile_fail,E0599
+//! # use fictionet_layer_link::Memory;
 //! # use fictionet_stack::iface::InterfaceOf;
-//! fn reach<const R: usize, const MB: usize>(iface: &mut InterfaceOf<R, MB>) {
+//! fn reach<LM: Memory, const R: usize, const MB: usize>(iface: &mut InterfaceOf<LM, R, MB>) {
 //!     let _ = iface.context();
 //! }
 //! ```
@@ -122,8 +125,9 @@
 //! The context, to read (`context_ref`):
 //!
 //! ```compile_fail,E0599
+//! # use fictionet_layer_link::Memory;
 //! # use fictionet_stack::iface::InterfaceOf;
-//! fn reach<const R: usize, const MB: usize>(iface: &mut InterfaceOf<R, MB>) {
+//! fn reach<LM: Memory, const R: usize, const MB: usize>(iface: &mut InterfaceOf<LM, R, MB>) {
 //!     let _ = iface.context_ref();
 //! }
 //! ```
@@ -131,8 +135,9 @@
 //! Both (`context_and_stack`):
 //!
 //! ```compile_fail,E0599
+//! # use fictionet_layer_link::Memory;
 //! # use fictionet_stack::iface::InterfaceOf;
-//! fn reach<const R: usize, const MB: usize>(iface: &mut InterfaceOf<R, MB>) {
+//! fn reach<LM: Memory, const R: usize, const MB: usize>(iface: &mut InterfaceOf<LM, R, MB>) {
 //!     let _ = iface.context_and_stack();
 //! }
 //! ```
@@ -140,8 +145,9 @@
 //! A part of a poll's work (`poll_maintenance`):
 //!
 //! ```compile_fail,E0599
+//! # use fictionet_layer_link::Memory;
 //! # use fictionet_stack::iface::InterfaceOf;
-//! fn reach<const R: usize, const MB: usize>(iface: &mut InterfaceOf<R, MB>) {
+//! fn reach<LM: Memory, const R: usize, const MB: usize>(iface: &mut InterfaceOf<LM, R, MB>) {
 //!     let _ = iface.poll_maintenance();
 //! }
 //! ```
@@ -149,10 +155,11 @@
 //! Another part (`sync_sockets`):
 //!
 //! ```compile_fail,E0624
+//! # use fictionet_layer_link::Memory;
 //! # use fictionet_stack::iface::InterfaceOf;
 //! # use fictionet_stack::sockets::{SocketSet, TcpMemory, UdpMemory};
-//! fn reach<const R: usize, const MB: usize, TM: TcpMemory, UM: UdpMemory>(
-//!     iface: &InterfaceOf<R, MB>,
+//! fn reach<LM: Memory, const R: usize, const MB: usize, TM: TcpMemory, UM: UdpMemory>(
+//!     iface: &InterfaceOf<LM, R, MB>,
 //!     sockets: &mut SocketSet<TM, UM>,
 //! ) {
 //!     iface.sync_sockets(sockets);

@@ -48,25 +48,27 @@ def Link.learn
     let b1 ← Link.held memoryMemoryInst self «at» now
     if b1
     then
-      let (s, as_mut_back) ←
-        _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut
+      let s ←
+        _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref
           self.neighbours)
-      let (n, index_mut_back) ← _root_.Counted.lift (Slice.index_mut_usize s «at»)
+      let held ← _root_.Counted.lift (Slice.index_usize s «at»)
       let b2 ←
         match announced with
         | Announced.No => _root_.Counted.C.pure true
         | Announced.Yes => _root_.Counted.C.pure false
       let b3 ←
-        _root_.Counted.lift (core.array.equality.PartialEqArray.ne core.cmp.PartialEqU8 n.link link)
-      let i ← _root_.Counted.lift (lift (core.num.U64.saturating_add n.updated LOCK_MS))
+        _root_.Counted.lift (core.array.equality.PartialEqArray.ne core.cmp.PartialEqU8 held.link
+          link)
+      let i ← _root_.Counted.lift (lift (core.num.U64.saturating_add held.updated LOCK_MS))
       if (b2 && b3) && (now < i)
-      then
-        let s1 := index_mut_back n
-        let t := as_mut_back s1
-        _root_.Counted.C.pure (true, { self with neighbours := t })
+      then _root_.Counted.C.pure (true, self)
       else
-        let s1 := index_mut_back { n with link, «until», updated := now }
-        let t := as_mut_back s1
+        let (s1, as_mut_back) ←
+          _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut
+            self.neighbours)
+        let (n, index_mut_back) ← _root_.Counted.lift (Slice.index_mut_usize s1 «at»)
+        let s2 := index_mut_back { n with link, «until», updated := now }
+        let t := as_mut_back s2
         let self1 ←
           Link.remember_neighbour memoryMemoryInst
             { self with neighbours := t } «at»

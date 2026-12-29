@@ -33,7 +33,7 @@ def interface.Used.set_ip_addrs
     let (v4, n4, v6, n6) ← fictionet_layer_ip.Counted.given.GivenAddrs.split own
     let b ←
       fictionet_layer_link.Counted.Link.ipv6_disabled
-        places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+        fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
         self.link
     if ((n4 > fictionet_layer_link.memory.Config.DEFAULT.addresses) || (n6 >
       fictionet_layer_link.memory.Config.DEFAULT.addresses6)) || ((n6 >

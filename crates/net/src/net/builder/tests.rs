@@ -1,0 +1,44 @@
+//! What becomes of all the memory of a network when a layer refuses the
+//! sockets' part.
+//!
+//! No program can show it: `build` comes there only with more rows than a
+//! computer holds. So this test hands the network memory for fewer sockets
+//! than its limits ask for.
+#![allow(clippy::expect_used)]
+
+use std::alloc::Global;
+use std::rc::Rc;
+
+use super::{HeapOf, owned_on};
+use crate::error::BuildError;
+use crate::phy::{Loopback, Medium};
+use crate::time::Instant;
+use crate::wire::HardwareAddress;
+use crate::{Limits, Net, Secrets};
+
+/// Each block holds a clone of its allocator.
+#[test]
+fn memory_of_the_link_and_the_sockets_goes_back() {
+    let allocator = Rc::new(Global);
+    let fewer = Limits::new().tcp_sockets(1).udp_sockets(1);
+    let need = fewer.layout().expect("a layout");
+    let mut heap = HeapOf(allocator.clone());
+    let (link, sockets) =
+        owned_on::<false, _, _>(&mut heap, &fewer.config(), &need).expect("memory");
+    drop(heap);
+    assert!(Rc::strong_count(&allocator) > 1);
+
+    let secrets = Secrets {
+        tcp_sequence_numbers: [1; 32],
+        tcp_ports: [2; 32],
+        udp_ports: [3; 32],
+        ipv4_identifications: [4; 32],
+        neighbor_times: [5; 32],
+        duplicate_address_nonces: [6; 32],
+    };
+    let builder = Net::builder(HardwareAddress::Ip, secrets, fewer.udp_sockets(2));
+    let mut device = Loopback::new(Medium::Ip);
+    let made = builder.on(link, sockets, &mut device, Instant::ZERO);
+    assert!(matches!(made, Err(BuildError::ArenasRefused)));
+    assert_eq!(Rc::strong_count(&allocator), 1);
+}

@@ -19,10 +19,10 @@ def ring_at
   C Std.Usize
   := counted_do
   _root_.Counted.tick.{0}
-  let «at» ← _root_.Counted.lift (start + offset)
-  if «at» >= size
-  then «at» - size
-  else _root_.Counted.C.pure «at»
+  let to_end ← _root_.Counted.lift (size - start)
+  if offset >= to_end
+  then offset - to_end
+  else start + offset
 
 theorem ring_at.up
   (start : Std.Usize) (offset : Std.Usize) (size : Std.Usize)  :

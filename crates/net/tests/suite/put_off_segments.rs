@@ -29,6 +29,7 @@ fn host(v6: bool, last: u8, rows: usize, device: &mut FixedPipe) -> OwnedNet {
         hardware,
         super::secrets_of(u64::from(last), last),
         Limits::new()
+            .neighbours(8)
             .tcp_sockets(rows)
             .tcp_receive_bytes(4096)
             .tcp_send_bytes(4096)

@@ -44,7 +44,7 @@ use std::{vec, vec::Vec};
 
 use crate::sockets::{SocketSet, TcpEntry, UdpEntry};
 use crate::tx::IpStep;
-use crate::{IFACE_MAX_ADDR_COUNT, Routing, Stack, UdpEthStep, Upper};
+use crate::{HostStack, IFACE_MAX_ADDR_COUNT, Routing, UdpEthStep, Upper};
 
 struct Streams;
 impl crate::sockets::TcpMemory for Streams {
@@ -148,8 +148,9 @@ fn udp() -> Udp<Datagrams> {
 
 /// A stack on `medium` at `10.0.0.1/24` and `fd00::1/64`, alone on its
 /// wire, with its transports.
-fn node(medium: LinkMedium) -> (Stack, SocketSet<Streams, Datagrams>) {
-    let mut stack = <Stack>::new(
+fn node(medium: LinkMedium) -> (HostStack, SocketSet<Streams, Datagrams>) {
+    let mut stack = HostStack::new(
+        crate::host_arenas(),
         medium,
         [2, 0, 0, 0, 0, 1],
         MTU,
@@ -263,7 +264,7 @@ fn maintenance_runs_configure6_when_nd_moved() {
 /// `prepare` and `emit` with nothing between, then the rest of
 /// `prepare_link`. Returns whether the link had notices to pull between
 /// a planned frame and its emit.
-fn link_twins(a: &mut Stack, b: &mut Stack) -> Option<bool> {
+fn link_twins(a: &mut HostStack, b: &mut HostStack) -> Option<bool> {
     let now = b.last_now;
     let next = b.link.prepare(now);
     let pulls_between = next.is_some() && b.link.owed_up_len > 0;
@@ -285,7 +286,7 @@ fn link_twins(a: &mut Stack, b: &mut Stack) -> Option<bool> {
 
 /// Every link notice `drain_link_up` would hand IP, given to IP: each
 /// answers `Done`. Leaves `s` as `drain_link_up` does.
-fn notices_done(s: &mut Stack, upper: &mut impl Upper) -> usize {
+fn notices_done(s: &mut HostStack, upper: &mut impl Upper) -> usize {
     let now = s.last_now;
     let mut n = 0;
     while let Pulled::Up(record) = s.link.pull(now) {
@@ -424,7 +425,7 @@ fn a_failed_neighbour_is_pulled_between_a_plan_and_its_emit() {
 }
 
 /// Every frame the link and IP own owe, written (the egress's lower steps).
-fn lower_frames(stack: &mut Stack) {
+fn lower_frames(stack: &mut HostStack) {
     while let Some(step) = stack.prepare_lower() {
         let mut frame = vec![0; step.frame_len()];
         stack.emit_lower(&step, &mut frame);

@@ -7,24 +7,27 @@ use fictionet_block::{Borrowed, Region};
 use fictionet_core::{
     CookieKey, DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource, UdpPortSource,
 };
-use fictionet_layer_link::Sources;
+use fictionet_layer_link::{Arenas as LinkArenas, Sources};
 
-use super::{Limits, Net, Secrets};
+use super::{Layout, Limits, Net, Secrets};
 use crate::error::BuildError;
 use crate::phy::Device;
 use crate::time::Instant;
 use crate::wire::HardwareAddress;
 use crate::{
-    iface::{Config, Heap, HeapOf, InterfaceOf, SetKeys, borrowed, owned_on},
+    iface::{
+        Config, DeviceRefused, Heap, HeapOf, InterfaceOf, SetKeys, SetMemory, borrowed,
+        check_device, owned_on, set_of,
+    },
     memory::{
-        DEFAULT_ALLOCATOR, DefaultAllocator, OwnedTcp, OwnedUdp, STANDARD_MESSAGES,
-        STANDARD_REASSEMBLY,
+        DEFAULT_ALLOCATOR, DefaultAllocator, LinkMemory, OwnedLink, OwnedTcp, OwnedUdp,
+        STANDARD_MESSAGES, STANDARD_REASSEMBLY,
     },
 };
 
 /// The network [`Builder::build`] makes.
 type Owned<const ACQUIRE: bool, const R: usize, const MB: usize, A> =
-    Net<OwnedTcp<A>, OwnedUdp<ACQUIRE, A>, R, MB>;
+    Net<OwnedTcp<A>, OwnedUdp<ACQUIRE, A>, OwnedLink<A>, R, MB>;
 
 /// A network to make, from [`Net::builder`].
 ///
@@ -212,11 +215,12 @@ impl<const ACQUIRE: bool, const R: usize, const MB: usize, A> Builder<ACQUIRE, R
     }
 
     /// The interface on `device`, and the sockets' secrets.
-    fn interface<D: Device + ?Sized>(
+    fn interface<LM: LinkMemory, D: Device + ?Sized>(
         self,
+        link: LinkArenas<LM>,
         device: &mut D,
         now: Instant,
-    ) -> Result<(InterfaceOf<R, MB>, SetKeys), BuildError> {
+    ) -> Result<(InterfaceOf<LM, R, MB>, SetKeys), BuildError> {
         let keys = SetKeys {
             isn: IsnKey::new(self.secrets.tcp_sequence_numbers),
             cookie: self.cookie_key,
@@ -232,9 +236,39 @@ impl<const ACQUIRE: bool, const R: usize, const MB: usize, A> Builder<ACQUIRE, R
             },
             ipv4_ids: Ipv4IdKey::new(self.secrets.ipv4_identifications),
         };
-        match InterfaceOf::new(config, device, now) {
+        match InterfaceOf::new(link, config, device, now) {
             Ok(on) => Ok((on, keys)),
             Err(_) => Err(BuildError::Device),
+        }
+    }
+
+    /// The lengths of the arenas; a device the stack refuses is refused first.
+    fn layout<D: Device + ?Sized>(&self, device: &D) -> Result<Layout, BuildError> {
+        if let Err(DeviceRefused) = check_device::<R, MB, D>(self.hardware, device) {
+            return Err(BuildError::Device);
+        }
+        match self.limits.layout() {
+            Ok(layout) => Ok(layout),
+            Err(e) => Err(BuildError::Layout(e)),
+        }
+    }
+
+    /// The network on `link` and `sockets`.
+    fn on<B: Allocator, D: Device + ?Sized>(
+        self,
+        link: LinkArenas<OwnedLink<B>>,
+        sockets: SetMemory<OwnedTcp<B>, OwnedUdp<ACQUIRE, B>>,
+        device: &mut D,
+        now: Instant,
+    ) -> Result<Owned<ACQUIRE, R, MB, B>, BuildError> {
+        let limits = self.limits.config();
+        let (interface, keys) = self.interface(link, device, now)?;
+        match set_of(&limits, sockets, keys) {
+            Some(sockets) => Ok(Net {
+                iface: interface,
+                sockets,
+            }),
+            None => Err(BuildError::ArenasRefused),
         }
     }
 
@@ -273,16 +307,18 @@ impl<const ACQUIRE: bool, const R: usize, const MB: usize, A> Builder<ACQUIRE, R
         device: &mut D,
         now: Instant,
     ) -> Result<Owned<ACQUIRE, R, MB, B>, BuildError> {
+        let need = self.layout(device)?;
         let limits = self.limits.config();
-        let (on, keys) = self.interface(device, now)?;
         if let Some(octets) = octets {
-            let needed = borrowed::octets::<B>(&limits)?;
+            let needed = borrowed::octets::<B>(&limits, &need)?;
             if octets < needed {
                 return Err(BuildError::TooSmall { needed });
             }
         }
-        let sockets = owned_on(heap, &limits, keys)?;
-        Ok(Net { iface: on, sockets })
+        let Some((link, sockets)) = owned_on(heap, &limits, &need) else {
+            return Err(BuildError::Allocation);
+        };
+        self.on(link, sockets, device, now)
     }
 
     /// Makes the network in `memory`, of which it uses
@@ -303,3 +339,6 @@ impl<const ACQUIRE: bool, const R: usize, const MB: usize, A> Builder<ACQUIRE, R
         self.build_on(octets, &mut Region::new(memory), device, now)
     }
 }
+
+#[cfg(all(test, feature = "std"))]
+mod tests;

@@ -24,9 +24,9 @@ def ring_at
   (start : Std.Usize) (offset : Std.Usize) (size : Std.Usize) :
   Result Std.Usize
   := do
-  let «at» ← start + offset
-  if «at» >= size
-  then «at» - size
-  else ok «at»
+  let to_end ← size - start
+  if offset >= to_end
+  then offset - to_end
+  else start + offset
 
 end fictionet_layer_link

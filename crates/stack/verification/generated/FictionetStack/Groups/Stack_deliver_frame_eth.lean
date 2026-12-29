@@ -6,10 +6,10 @@ public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetInterfacePackets.Groups.ToIp
 public import FictionetLayerLink.Groups.ENVELOPE
 public import FictionetLayerLink.Groups.HEADER
+public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Link_advance
 public import FictionetLayerLink.Groups.Link_impl_receive_limit
 public import FictionetLayerLink.Groups.MIN_FRAME
-public import FictionetLayerLink.Groups.memory_Arrays
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.Stack_sync_link_due
 public import FictionetStack.Groups.Upper
@@ -33,13 +33,24 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::deliver_frame_eth]:
+/-- [fictionet_stack::{fictionet_stack::Stack<LM, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp, R, MB>}::deliver_frame_eth]:
     Source: 'crates/stack/src/lib.rs'
     Visibility: public -/
 def Stack.deliver_frame_eth
-  {U : Type _} {R : Std.Usize} {MB : Std.Usize} (UpperInst : Upper U)
-  (self : Stack R MB) (upper : U) (frame : Slice Std.U8) :
-  Result ((Stack R MB) × U)
+  {LM : Type _} {U : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours :
+  Type _} {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _}
+  {Clause0_Routers6 : Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed :
+  Type _} {Clause0_OwedUp : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (UpperInst : Upper U)
+  (self : Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp R MB) (upper : U) (frame : Slice Std.U8) :
+  Result ((Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp R MB) × U)
   := do
   let i := Slice.len frame
   if i >= fictionet_layer_link.MIN_FRAME
@@ -50,8 +61,7 @@ def Stack.deliver_frame_eth
       let i2 := Slice.len frame
       let i3 ←
         fictionet_layer_link.Link.impl.receive_limit
-          fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-          self.link
+          fictionet_layer_linkmemoryMemoryInst self.link
       if i2 <= i3
       then
         let i4 ← Slice.index_usize frame 12#usize
@@ -85,8 +95,7 @@ def Stack.deliver_frame_eth
         then
           let l ←
             fictionet_layer_link.Link.advance
-              fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-              self.link self.last_now
+              fictionet_layer_linkmemoryMemoryInst self.link self.last_now
           let s ←
             core.slice.index.Slice.index
               (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) frame
@@ -100,13 +109,22 @@ def Stack.deliver_frame_eth
             match o with
             | none => ok ({ self with link := l, ip := i24 }, upper1)
             | some why =>
-              Stack.ip_refused UpperInst { self with link := l, ip := i24 }
-                upper1 self.last_now why
-          let self2 ← Stack.sync_link_due self1
+              Stack.ip_refused fictionet_layer_linkmemoryMemoryInst UpperInst
+                { self with link := l, ip := i24 } upper1 self.last_now why
+          let self2 ←
+            Stack.sync_link_due fictionet_layer_linkmemoryMemoryInst self1
           ok (self2, upper2)
-        else Stack.deliver_frame_slow UpperInst self upper frame
-      else Stack.deliver_frame_slow UpperInst self upper frame
-    else Stack.deliver_frame_slow UpperInst self upper frame
-  else Stack.deliver_frame_slow UpperInst self upper frame
+        else
+          Stack.deliver_frame_slow fictionet_layer_linkmemoryMemoryInst
+            UpperInst self upper frame
+      else
+        Stack.deliver_frame_slow fictionet_layer_linkmemoryMemoryInst UpperInst
+          self upper frame
+    else
+      Stack.deliver_frame_slow fictionet_layer_linkmemoryMemoryInst UpperInst
+        self upper frame
+  else
+    Stack.deliver_frame_slow fictionet_layer_linkmemoryMemoryInst UpperInst
+      self upper frame
 
 end fictionet_stack

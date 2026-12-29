@@ -7,6 +7,7 @@ use fictionet_core::Endpoint;
 
 use fictionet_interface_datagrams::IcmpMessage;
 
+use crate::LinkMemory;
 use crate::iface::InterfaceOf;
 
 use super::{
@@ -99,10 +100,10 @@ impl<'a, TM: TcpMemory> TcpCalls<&'a mut TcpSockets<TM>> {
     /// leads to, or an IPv6 remote on a link whose MTU is under 1280 (RFC
     /// 8200 section 5).
     #[inline]
-    pub fn connect<const R: usize, const MB: usize>(
+    pub fn connect<LM: LinkMemory, const R: usize, const MB: usize>(
         self,
         h: TcpHandle,
-        interface: &mut InterfaceOf<R, MB>,
+        interface: &mut InterfaceOf<LM, R, MB>,
         remote: Endpoint,
         local: ListenEndpoint,
     ) -> Result<(), ConnectError> {
@@ -318,9 +319,9 @@ impl<'a, UM: UdpMemory> UdpCalls<&'a mut UdpSockets<UM>> {
         reason = "keeps the call fused in the caller's loop"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
-    pub fn send_slice<const R: usize, const MB: usize>(
+    pub fn send_slice<LM: LinkMemory, const R: usize, const MB: usize>(
         self,
-        interface: &InterfaceOf<R, MB>,
+        interface: &InterfaceOf<LM, R, MB>,
         h: UdpHandle,
         data: &[u8],
         to: &UdpTo,
@@ -339,9 +340,9 @@ impl<'a, UM: UdpMemory> UdpCalls<&'a mut UdpSockets<UM>> {
     /// As [`Self::send_slice`]. An earlier place not yet said written stays,
     /// with what was written there.
     #[inline]
-    pub fn send_room<const R: usize, const MB: usize>(
+    pub fn send_room<LM: LinkMemory, const R: usize, const MB: usize>(
         self,
-        interface: &InterfaceOf<R, MB>,
+        interface: &InterfaceOf<LM, R, MB>,
         h: UdpHandle,
         len: usize,
         to: &UdpTo,
@@ -363,9 +364,9 @@ impl<'a, UM: UdpMemory> UdpCalls<&'a mut UdpSockets<UM>> {
     /// close of the socket, or the queue moved the place since; else as
     /// [`Self::send_slice`]. The place is given up on any error.
     #[inline]
-    pub fn send_written<const R: usize, const MB: usize>(
+    pub fn send_written<LM: LinkMemory, const R: usize, const MB: usize>(
         self,
-        interface: &InterfaceOf<R, MB>,
+        interface: &InterfaceOf<LM, R, MB>,
         h: UdpHandle,
     ) -> Result<(), UdpSendError> {
         self.0.send_written(interface, h)

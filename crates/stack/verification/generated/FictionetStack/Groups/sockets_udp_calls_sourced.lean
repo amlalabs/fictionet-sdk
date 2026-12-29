@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
+public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerUdp.Groups.Bootstrap
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.sockets_udp_UdpTo
@@ -28,8 +29,16 @@ namespace fictionet_stack
 /-- [fictionet_stack::sockets::udp_calls::sourced]:
     Source: 'crates/stack/src/sockets/udp_calls.rs' -/
 def sockets.udp_calls.sourced
-  {R : Std.Usize} {MB : Std.Usize} (stack : Stack R MB)
-  (bound : Option fictionet_core.addresses.Address)
+  {LM : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (stack : Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp R MB) (bound : Option fictionet_core.addresses.Address)
   (permission : fictionet_layer_udp.Bootstrap) («to» : sockets.udp.UdpTo) :
   Result (Option fictionet_core.addresses.Address)
   := do
@@ -38,7 +47,9 @@ def sockets.udp_calls.sourced
     sockets.udp_calls.left_to_host bound permission named «to».remote.address
   if b
   then
-    let o ← Stack.source_for stack «to».remote.address
+    let o ←
+      Stack.source_for fictionet_layer_linkmemoryMemoryInst stack
+        «to».remote.address
     match o with
     | none => ok named
     | some _ => ok o

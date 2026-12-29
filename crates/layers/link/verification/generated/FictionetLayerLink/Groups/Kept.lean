@@ -7,6 +7,7 @@ public import FictionetLayerLink.Groups.nd_Dest6
 public import FictionetLayerLink.Groups.nd_Router6
 public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.nd_Enabled
+public import FictionetLayerLink.Groups.memory_closed_Closed
 public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.Failure
@@ -62,6 +63,7 @@ structure memory.Memory (Self : Type _) (Self_Addresses : Type _)
   (Self_Routers6 : Type _) (Self_Destinations6 : Type _) (Self_Owed : Type _)
   (Self_OwedUp : Type _) where
   IS_ROUTER : Result Bool
+  closedClosedInst : memory.closed.Closed Self
   coreconvertAsRefSelf_AddressesSliceU32Inst : core.convert.AsRef
     Self_Addresses (Slice Std.U32)
   coreconvertAsMutSelf_AddressesSliceU32Inst : core.convert.AsMut

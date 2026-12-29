@@ -1,12 +1,24 @@
-//! How many sockets a [`Net`](super::Net) has, and their buffers.
+//! How many sockets a [`Net`](super::Net) has, their buffers, and how many
+//! neighbours its link knows.
 
 use fictionet_block::Borrowed;
-use fictionet_stack::sockets::{LayoutError, SocketConfig};
+use fictionet_layer_link::OWED_UP;
+use fictionet_layer_link::nd::ROUTERS6;
+use fictionet_stack::sockets::layout::{add, mul};
+use fictionet_stack::sockets::{LayoutError, SocketConfig, SocketLayout, socket_layout};
 
 use crate::iface::borrowed::octets;
 
-/// How many sockets a network has, and how large their buffers are. It sets
-/// the memory the network takes.
+/// The fewest neighbours of each family a network has places for, unless
+/// [`Limits::neighbours`] says otherwise.
+const NEIGHBOURS: usize = 64;
+
+/// The fewest places [`Limits::neighbours`] can set: the default routers keep
+/// theirs, and one more is needed to find any other host.
+const FEWEST_NEIGHBOURS: usize = ROUTERS6 + 1;
+
+/// How many sockets a network has, how large their buffers are, and how many
+/// neighbours it knows. It sets the memory the network takes.
 ///
 /// Say how many sockets you need: without that there are none. The buffers have
 /// a size by default, with which a TCP socket takes 256 KiB and a UDP socket
@@ -32,6 +44,28 @@ use crate::iface::borrowed::octets;
 pub struct Limits {
     tcp: fictionet_layer_tcp::Config,
     udp: fictionet_layer_udp::Config,
+    neighbours: Neighbours,
+}
+
+/// How many neighbours of each family a network knows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Neighbours {
+    /// The largest of [`NEIGHBOURS`], a place for each socket, and a place for
+    /// each datagram in one socket's queue.
+    ForSockets,
+    /// What [`Limits::neighbours`] set.
+    Set(usize),
+}
+
+/// The length of each arena a network needs: [`Limits::layout`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Layout {
+    /// The sockets' arenas.
+    pub sockets: SocketLayout,
+    /// Places for IPv4 neighbours, and as many for IPv6 ones.
+    pub neighbours: usize,
+    /// Places for what the link has to tell IP.
+    pub link_notices: usize,
 }
 
 impl Limits {
@@ -52,6 +86,7 @@ impl Limits {
                 entries: 16,
                 payload_bytes: 65_536,
             },
+            neighbours: Neighbours::ForSockets,
         }
     }
 
@@ -141,13 +176,58 @@ impl Limits {
         self
     }
 
+    /// How many neighbours on the link the network knows at once, `count` of
+    /// IPv4 and `count` of IPv6, together 240 octets of memory for each. The
+    /// default is the largest of 64, `tcp_sockets + udp_sockets` and
+    /// `udp_datagrams`. Set it when the sockets together talk to more hosts on
+    /// the link than that. A `count` set here is taken as it is.
+    ///
+    /// The least `count` is 3; a smaller one has no layout. The network keeps
+    /// the places of its two IPv6 default routers, and without one more it
+    /// could reach no other IPv6 host on the link.
+    ///
+    /// A network that talks to more hosts than it has places for still
+    /// reaches all of them, but slowly: a new host takes the place of
+    /// another, which is looked up again before the next packet to it, and a
+    /// place changes hands at most once a second.
+    #[must_use]
+    pub const fn neighbours(mut self, count: usize) -> Self {
+        self.neighbours = Neighbours::Set(count);
+        self
+    }
+
+    /// Whether [`Self::neighbours`] set fewer than [`FEWEST_NEIGHBOURS`].
+    const fn too_few_neighbours(&self) -> bool {
+        if let Neighbours::Set(count) = self.neighbours {
+            return count < FEWEST_NEIGHBOURS;
+        }
+        false
+    }
+
+    /// The places for neighbours of each family, `None` when the count does
+    /// not fit a `usize`.
+    const fn neighbour_places(&self) -> Option<usize> {
+        if let Neighbours::Set(count) = self.neighbours {
+            return Some(count);
+        }
+        let Some(mut places) = add(self.tcp.connections, self.udp.sockets) else {
+            return None;
+        };
+        if places < self.udp.entries {
+            places = self.udp.entries;
+        }
+        if places < NEIGHBOURS {
+            places = NEIGHBOURS;
+        }
+        Some(places)
+    }
+
     /// How many bytes of memory [`Builder::build_in`](crate::Builder::build_in) needs for
     /// these limits, wherever they lie.
     ///
-    /// They are for the sockets. The tables of the link (its neighbors, and the
-    /// messages it owes) and the memory for IP packets are not counted: they are
-    /// part of the [`Net`](crate::Net) that `build_in` returns, and stand where you
-    /// keep it.
+    /// They are for the sockets and for the link: its neighbours, and what it has
+    /// to tell IP. The memory for IP packets is not counted: it is part of the
+    /// [`Net`](crate::Net) that `build_in` returns, and stands where you keep it.
     ///
     /// # Panics
     ///
@@ -172,7 +252,36 @@ impl Limits {
     ///   limits count even with no UDP socket.
     /// - [`LayoutError::Overflow`]: the size does not fit a `usize`.
     pub const fn try_memory_bytes(&self) -> Result<usize, LayoutError> {
-        octets::<Borrowed<'_>>(&self.config())
+        match self.layout() {
+            Ok(need) => octets::<Borrowed<'_>>(&self.config(), &need),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// The length of each part of the memory.
+    pub(crate) const fn layout(&self) -> Result<Layout, LayoutError> {
+        if self.too_few_neighbours() {
+            return Err(LayoutError::InvalidConfig);
+        }
+        let sockets = match socket_layout(&self.config()) {
+            Ok(sockets) => sockets,
+            Err(e) => return Err(e),
+        };
+        let Some(neighbours) = self.neighbour_places() else {
+            return Err(LayoutError::Overflow);
+        };
+        // One notice for each neighbour that does not answer, beside the rest.
+        let Some(failures) = mul(neighbours, 2) else {
+            return Err(LayoutError::Overflow);
+        };
+        let Some(link_notices) = add(OWED_UP, failures) else {
+            return Err(LayoutError::Overflow);
+        };
+        Ok(Layout {
+            sockets,
+            neighbours,
+            link_notices,
+        })
     }
 
     /// These limits as the socket set's. The stack still gives each set a
@@ -192,3 +301,6 @@ impl Default for Limits {
         Self::new()
     }
 }
+
+#[cfg(test)]
+mod tests;

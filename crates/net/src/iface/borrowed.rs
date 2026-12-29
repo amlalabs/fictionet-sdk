@@ -4,12 +4,14 @@
 use core::alloc::Allocator;
 
 use fictionet_block::{Block, Borrowed, Filling, Region};
+use fictionet_layer_link::{Neighbour, OwedUp, nd::Neighbour6};
 use fictionet_layer_tcp::{Owed, Run, flight_runs_for};
 use fictionet_layer_udp::Meta;
-use fictionet_stack::sockets::{LayoutError, SocketConfig, TcpEntry, UdpEntry, socket_layout};
+use fictionet_stack::sockets::{LayoutError, SocketConfig, TcpEntry, UdpEntry};
 
 use super::heap::Heap;
 use super::owned::{OwnedTcpRow, OwnedUdpRow};
+use crate::net::Layout;
 
 impl<'a> Heap<Borrowed<'a>> for Region<'a> {
     fn places<T: Clone>(&mut self, n: usize, value: T) -> Option<Block<T, Borrowed<'a>>> {
@@ -39,13 +41,13 @@ const fn and<T, A: Allocator>(sum: Option<usize>, times: usize, places: usize) -
 }
 
 /// How many octets are enough for the blocks [`owned_on`](super::owned_on)
-/// asks a [`Heap<A>`](Heap) for with `cfg`, wherever they lie.
-pub const fn octets<A: Allocator>(cfg: &SocketConfig) -> Result<usize, LayoutError> {
-    if let Err(e) = socket_layout(cfg) {
-        return Err(e);
-    }
+/// asks a [`Heap<A>`](Heap) for with `cfg` and `need`, wherever they lie.
+pub const fn octets<A: Allocator>(cfg: &SocketConfig, need: &Layout) -> Result<usize, LayoutError> {
     let (t, u) = (&cfg.tcp, &cfg.udp);
-    let sum = and::<OwnedTcpRow<A>, A>(Some(0), 1, t.connections);
+    let sum = and::<Neighbour, A>(Some(0), 1, need.neighbours);
+    let sum = and::<Neighbour6, A>(sum, 1, need.neighbours);
+    let sum = and::<OwedUp, A>(sum, 1, need.link_notices);
+    let sum = and::<OwnedTcpRow<A>, A>(sum, 1, t.connections);
     let sum = and::<u8, A>(sum, t.connections, t.receive_bytes);
     let sum = and::<u8, A>(sum, t.connections, t.send_bytes);
     let sum = and::<Run, A>(sum, t.connections, t.early_runs);

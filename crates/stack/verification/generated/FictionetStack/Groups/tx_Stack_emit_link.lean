@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_lower_progress
+public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_emit
-public import FictionetLayerLink.Groups.memory_Arrays
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.Stack_sync_link_due
 public import FictionetStack.Groups.IpArena_Insts_Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
@@ -25,12 +25,22 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::tx::{fictionet_stack::Stack<R, MB>}::emit_link]:
+/-- [fictionet_stack::tx::{fictionet_stack::Stack<LM, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp, R, MB>}::emit_link]:
     Source: 'crates/stack/src/tx.rs' -/
 def tx.Stack.emit_link
-  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) (plan : tx.LinkPlan)
-  (out : Slice Std.U8) :
-  Result ((Stack R MB) × (Slice Std.U8))
+  {LM : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp R MB) (plan : tx.LinkPlan) (out : Slice Std.U8) :
+  Result ((Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp R MB) × (Slice Std.U8))
   := do
   let i := Slice.len out
   if (plan.len <= plan.frame_len) && (plan.frame_len <= i)
@@ -41,8 +51,7 @@ def tx.Stack.emit_link
         { «end» := plan.len }
     let (l, s1) ←
       fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
-        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-        self.link self.last_now s
+        fictionet_layer_linkmemoryMemoryInst self.link self.last_now s
     let i1 ←
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress
         (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
@@ -59,7 +68,9 @@ def tx.Stack.emit_link
         let s3 ← core.slice.Slice.fill core.clone.CloneU8 s2 0#u8
         ok (index_mut_back1 s3)
       else ok (index_mut_back s1)
-    let self1 ← Stack.sync_link_due { self with link := l, ip := i1 }
+    let self1 ←
+      Stack.sync_link_due fictionet_layer_linkmemoryMemoryInst
+        { self with link := l, ip := i1 }
     ok (self1, out1)
   else ok (self, out)
 

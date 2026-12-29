@@ -24,7 +24,7 @@ use fictionet_layer_udp::{
 use std::{vec, vec::Vec};
 
 use crate::{
-    IFACE_MAX_ADDR_COUNT, IpAbove, IpRefusal, Routing, Stack, TcpEthStep, UdpEthStep, Upper,
+    HostStack, IFACE_MAX_ADDR_COUNT, IpAbove, IpRefusal, Routing, TcpEthStep, UdpEthStep, Upper,
 };
 
 struct Streams;
@@ -62,8 +62,9 @@ fn sources() -> fictionet_layer_link::Sources {
 
 /// A stack on `medium` holding `10.0.0.1/24` and, when `v6`, `fd00::1/64`,
 /// with no route besides the prefixes.
-fn stack(medium: LinkMedium, v6: bool) -> Stack {
-    let mut stack = <Stack>::new(
+fn stack(medium: LinkMedium, v6: bool) -> HostStack {
+    let mut stack = HostStack::new(
+        crate::host_arenas(),
         medium,
         MAC,
         1500,
@@ -90,7 +91,7 @@ fn stack(medium: LinkMedium, v6: bool) -> Stack {
 /// Runs the stack's link alone from `from` to `to` milliseconds, every
 /// 100 ms: gives IP what the link reports (the pull), then writes every
 /// frame the link and IP owe.
-fn run_link(stack: &mut Stack, from: u64, to: u64) {
+fn run_link(stack: &mut HostStack, from: u64, to: u64) {
     let mut t = from;
     while t <= to {
         stack.advance_clock(t);
@@ -105,7 +106,7 @@ fn run_link(stack: &mut Stack, from: u64, to: u64) {
 
 /// An Ethernet stack whose IPv6 address `fd00::1` passed Duplicate Address
 /// Detection, at 3 s.
-fn ethernet_v6() -> Stack {
+fn ethernet_v6() -> HostStack {
     let mut stack = stack(LinkMedium::Ethernet, true);
     run_link(&mut stack, 0, 3000);
     assert!(stack.ip.host.holds6(ME6), "DAD ends with fd00::1 assigned");
@@ -157,7 +158,7 @@ fn tcp_opening(now: u64, local: Address, remote: Address) -> Tcp<Streams> {
 
 /// A UDP layer with one socket bound to `PORT`, sending from `10.0.0.1` or
 /// `fd00::1`.
-fn udp(stack: &Stack) -> Udp<Datagrams> {
+fn udp(stack: &HostStack) -> Udp<Datagrams> {
     let config = UdpConfig {
         sockets: 1,
         entries: 4,
@@ -230,9 +231,9 @@ fn udp_send(udp: &mut Udp<Datagrams>, now: u64, source: Address, destination: Ad
 /// Fills the stack's Neighbor Cache with `hop` Stale at the link address
 /// `link` and every other place active (Delay): one more active entry
 /// fills the cache.
-fn stale_with_cache_one_short(stack: &mut Stack, hop: u128, link: [u8; 6]) {
+fn stale_with_cache_one_short(stack: &mut HostStack, hop: u128, link: [u8; 6]) {
     let now = stack.last_now();
-    let cache = stack.link.nd.cache.as_mut();
+    let cache = &mut stack.link.nd.cache;
     let len = cache.len();
     assert!(len >= 2);
     let mut at = 0;

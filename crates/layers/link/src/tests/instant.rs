@@ -19,8 +19,7 @@
 
 #![allow(clippy::pedantic, clippy::nursery)]
 
-extern crate std;
-
+use std::alloc::Global;
 use std::format;
 use std::string::String;
 use std::vec;
@@ -32,7 +31,7 @@ use fictionet_interface_frames::Wire;
 use fictionet_interface_packets::{Address4Request, AddressRequest, Frame};
 
 use crate::nd::Nd;
-use crate::{Arenas, Arrays, Config, Link, Medium, NeighbourHint, Sources};
+use crate::{Config, Link, Medium, NeighbourHint, OwnedLink, Sources};
 
 pub(crate) const OURS: [u8; 6] = [2, 0, 0, 0, 0, 1];
 pub(crate) const ME4: u32 = 0x0a00_0001;
@@ -51,7 +50,7 @@ pub(crate) fn sources(seed: u64) -> Sources {
 }
 
 /// The link, field by field.
-pub(crate) fn copy(l: &Link<Arrays>) -> Link<Arrays> {
+pub(crate) fn copy(l: &Link<OwnedLink<Global>>) -> Link<OwnedLink<Global>> {
     Link {
         medium: l.medium,
         receive_limit: l.receive_limit,
@@ -62,7 +61,7 @@ pub(crate) fn copy(l: &Link<Arrays>) -> Link<Arrays> {
         ipv4_broadcasts: l.ipv4_broadcasts,
         broadcasts_capacity: l.broadcasts_capacity,
         broadcasts_len: l.broadcasts_len,
-        neighbours: l.neighbours,
+        neighbours: l.neighbours.clone(),
         neighbours_used: l.neighbours_used,
         neighbour_hint: NeighbourHint {
             at: l.neighbour_hint.at,
@@ -75,7 +74,7 @@ pub(crate) fn copy(l: &Link<Arrays>) -> Link<Arrays> {
         nd: Nd {
             own: l.nd.own,
             own_len: l.nd.own_len,
-            cache: l.nd.cache,
+            cache: l.nd.cache.clone(),
             routers: l.nd.routers,
             base_reachable_ms: l.nd.base_reachable_ms,
             reachable_ms: l.nd.reachable_ms,
@@ -101,7 +100,7 @@ pub(crate) fn copy(l: &Link<Arrays>) -> Link<Arrays> {
         owed: l.owed,
         owed_start: l.owed_start,
         owed_len: l.owed_len,
-        owed_up: l.owed_up,
+        owed_up: l.owed_up.clone(),
         owed_up_start: l.owed_up_start,
         owed_up_len: l.owed_up_len,
         upward_notices: l.upward_notices,
@@ -116,7 +115,7 @@ pub(crate) fn copy(l: &Link<Arrays>) -> Link<Arrays> {
 
 /// Every field but the owed-up ring, named, and the next octets of the
 /// two random streams.
-pub(crate) fn fields(l: &Link<Arrays>) -> Vec<(&'static str, String)> {
+pub(crate) fn fields(l: &Link<OwnedLink<Global>>) -> Vec<(&'static str, String)> {
     let mut random = l.nd.random.clone();
     let mut nonces = l.nd.nonces.clone();
     let mut r = [0u8; 8];
@@ -364,7 +363,7 @@ struct Seen {
 }
 
 /// One planned frame: a copy pulled dry at `now`, compared with the link.
-fn check(l: &mut Link<Arrays>, now: u64, seen: &mut Seen, drain: bool) -> bool {
+fn check(l: &mut Link<OwnedLink<Global>>, now: u64, seen: &mut Seen, drain: bool) -> bool {
     let Some(hd) = l.prepare(now) else {
         return false;
     };
@@ -381,7 +380,7 @@ fn check(l: &mut Link<Arrays>, now: u64, seen: &mut Seen, drain: bool) -> bool {
     }
     let l_owed = l.owed_len;
     let before = fields(l);
-    let full = |x: &Link<Arrays>| {
+    let full = |x: &Link<OwnedLink<Global>>| {
         let mut f = fields(x);
         f.push((
             "owed_up",
@@ -458,7 +457,7 @@ fn a_second_pass_at_the_plans_instant_changes_nothing_emit_reads() {
         };
         let mut l = Link::new(
             &config,
-            Arenas::arrays(),
+            super::suite::arenas(),
             Medium::Ethernet,
             OURS,
             sources(seed),
@@ -537,7 +536,7 @@ fn a_second_pass_at_the_plans_instant_changes_nothing_emit_reads() {
 /// of the fact that fails: the timers settled (`TimersAlmost`), and calm
 /// too (`TimersCalm`) when `calm`; no queued anycast advertisement late;
 /// no spent resolution when `arp`; a ready ND frame has its timer due.
-pub(crate) fn plan_facts(l: &Link<Arrays>, calm: bool, arp: bool) -> Vec<&'static str> {
+pub(crate) fn plan_facts(l: &Link<OwnedLink<Global>>, calm: bool, arp: bool) -> Vec<&'static str> {
     use crate::nd::{OwnState, Reach, Solicit};
     let mut bad = Vec::new();
     let now = u128::from(l.now);
@@ -634,7 +633,7 @@ fn the_plan_is_settled_from_the_first_pull_up_to_the_clocks_end() {
             };
             let mut l = Link::new(
                 &config,
-                Arenas::arrays(),
+                super::suite::arenas(),
                 Medium::Ethernet,
                 OURS,
                 sources(seed),
@@ -699,7 +698,7 @@ fn the_plan_is_settled_from_the_first_pull_up_to_the_clocks_end() {
                         note("pulled", plan_facts(&pulled, true, arp));
                         let mut again = copy(&pulled);
                         let h = again.prepare(now);
-                        let up = |x: &Link<Arrays>| (x.owed_up_start, x.owed_up_len);
+                        let up = |x: &Link<OwnedLink<Global>>| (x.owed_up_start, x.owed_up_len);
                         if h.map(|h| h.len) != Some(hd.len)
                             || !differ(&fields(&pulled), &fields(&again)).is_empty()
                             || up(&pulled) != up(&again)
@@ -737,7 +736,7 @@ fn resolved_ethernet_prepare_matches_layer_header_state() {
     let second_mac = [2, 0, 0, 0, 0, 3];
     let mut fast = Link::new(
         &Config::DEFAULT,
-        Arenas::arrays(),
+        super::suite::arenas(),
         Medium::Ethernet,
         OURS,
         sources(1),

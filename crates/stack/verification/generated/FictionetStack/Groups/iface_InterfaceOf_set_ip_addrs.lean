@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Cidr
+public import FictionetLayerLink.Groups.Kept
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_ListenEndpoint
@@ -25,38 +26,50 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::iface::{fictionet_stack::iface::InterfaceOf<R, MB>}::set_ip_addrs]:
+/-- [fictionet_stack::iface::{fictionet_stack::iface::InterfaceOf<LM, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp, R, MB>}::set_ip_addrs]:
     Source: 'crates/stack/src/iface.rs'
     Visibility: public -/
 def iface.InterfaceOf.set_ip_addrs
-  {TM : Type _} {UM : Type _} {Clause0_Entries : Type _}
-  {Clause0_Clause0_Buffer : Type _} {Clause0_Clause0_Runs : Type _}
-  {Clause0_Clause0_Rows : Type _} {Clause0_Clause0_Owed : Type _}
-  {Clause1_Entries : Type _} {Clause1_Clause0_Meta : Type _}
-  {Clause1_Clause0_Payload : Type _} {Clause1_Clause0_Rows : Type _}
-  {Clause1_Clause0_Addresses : Type _} {R : Std.Usize} {MB : Std.Usize}
-  (socketsTcpMemoryInst : sockets.TcpMemory TM Clause0_Entries
-  Clause0_Clause0_Buffer Clause0_Clause0_Runs Clause0_Clause0_Rows
-  Clause0_Clause0_Owed) (socketsUdpMemoryInst : sockets.UdpMemory UM
-  Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
-  Clause1_Clause0_Rows Clause1_Clause0_Addresses)
-  (self : iface.InterfaceOf R MB) (cidrs : Slice fictionet_core.addresses.Cidr)
-  (socket_set : sockets.SocketSet TM UM Clause0_Entries Clause0_Clause0_Buffer
-  Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed
-  Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
-  Clause1_Clause0_Rows Clause1_Clause0_Addresses) :
-  Result (Bool × (iface.InterfaceOf R MB) × (sockets.SocketSet TM UM
-    Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
-    Clause0_Clause0_Rows Clause0_Clause0_Owed Clause1_Entries
-    Clause1_Clause0_Meta Clause1_Clause0_Payload Clause1_Clause0_Rows
-    Clause1_Clause0_Addresses))
+  {LM : Type _} {TM : Type _} {UM : Type _} {Clause0_Addresses : Type _}
+  {Clause0_Neighbours : Type _} {Clause0_Own : Type _} {Clause0_Neighbours6 :
+  Type _} {Clause0_Routers6 : Type _} {Clause0_Destinations6 : Type _}
+  {Clause0_Owed : Type _} {Clause0_OwedUp : Type _} {Clause1_Entries : Type _}
+  {Clause1_Clause0_Buffer : Type _} {Clause1_Clause0_Runs : Type _}
+  {Clause1_Clause0_Rows : Type _} {Clause1_Clause0_Owed : Type _}
+  {Clause2_Entries : Type _} {Clause2_Clause0_Meta : Type _}
+  {Clause2_Clause0_Payload : Type _} {Clause2_Clause0_Rows : Type _}
+  {Clause2_Clause0_Addresses : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (socketsTcpMemoryInst : sockets.TcpMemory TM Clause1_Entries
+  Clause1_Clause0_Buffer Clause1_Clause0_Runs Clause1_Clause0_Rows
+  Clause1_Clause0_Owed) (socketsUdpMemoryInst : sockets.UdpMemory UM
+  Clause2_Entries Clause2_Clause0_Meta Clause2_Clause0_Payload
+  Clause2_Clause0_Rows Clause2_Clause0_Addresses)
+  (self : iface.InterfaceOf LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp R MB) (cidrs : Slice fictionet_core.addresses.Cidr)
+  (socket_set : sockets.SocketSet TM UM Clause1_Entries Clause1_Clause0_Buffer
+  Clause1_Clause0_Runs Clause1_Clause0_Rows Clause1_Clause0_Owed
+  Clause2_Entries Clause2_Clause0_Meta Clause2_Clause0_Payload
+  Clause2_Clause0_Rows Clause2_Clause0_Addresses) :
+  Result (Bool × (iface.InterfaceOf LM Clause0_Addresses Clause0_Neighbours
+    Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
+    Clause0_Owed Clause0_OwedUp R MB) × (sockets.SocketSet TM UM
+    Clause1_Entries Clause1_Clause0_Buffer Clause1_Clause0_Runs
+    Clause1_Clause0_Rows Clause1_Clause0_Owed Clause2_Entries
+    Clause2_Clause0_Meta Clause2_Clause0_Payload Clause2_Clause0_Rows
+    Clause2_Clause0_Addresses))
   := do
-  let (b, self1) ← iface.InterfaceOf.give_ip_addrs self cidrs
+  let (b, self1) ←
+    iface.InterfaceOf.give_ip_addrs fictionet_layer_linkmemoryMemoryInst self
+      cidrs
   if b
   then
     let (self2, socket_set1) ←
-      iface.InterfaceOf.tell_ip_addrs socketsTcpMemoryInst socketsUdpMemoryInst
-        self1 socket_set
+      iface.InterfaceOf.tell_ip_addrs fictionet_layer_linkmemoryMemoryInst
+        socketsTcpMemoryInst socketsUdpMemoryInst self1 socket_set
     ok (true, self2, socket_set1)
   else ok (false, self1, socket_set)
 

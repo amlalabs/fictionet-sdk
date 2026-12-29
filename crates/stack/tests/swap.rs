@@ -3,6 +3,8 @@
 //! asserts on what the swapped layer did, so a swap that type-checks but
 //! never carries a frame fails.
 
+use fictionet_block::Block;
+use std::alloc::Global;
 use std::collections::VecDeque;
 
 use fictionet_core::Address;
@@ -24,9 +26,7 @@ use fictionet_layer_ip::{
     Limits as IpLimits, Memory as IpMemory, Message, NO_CIDR4, NO_CIDR6, NO_MESSAGE, NO_ROUTE4,
     NO_ROUTE6, QUEUE, ROUTES as IP_ROUTES, Route4, Route6, SLOTS, Slot,
 };
-use fictionet_layer_link::{
-    Arenas as LinkArenas, Arrays as LinkArrays, Config as LinkConfig, Link, Medium,
-};
+use fictionet_layer_link::{Config as LinkConfig, Link, Medium, OwnedLink};
 use fictionet_layer_tcp::{
     Arenas as TcpArenas, Config as TcpConfig, Conn, Memory as TcpMemory, NO_RESET, Owed as TcpOwed,
     RESETS, Run, Tcp, runs_for,
@@ -36,6 +36,16 @@ use fictionet_layer_udp::{
     Memory as UdpMemory, Meta, Queue as UdpQueue, Socket as UdpRow, Udp,
 };
 use smoltcp::wire::{IpProtocol, Ipv4Address, Ipv4Packet, UdpPacket};
+
+/// The arenas of a host's link with places for eight IPv4 and eight IPv6
+/// neighbours and 32 notices.
+fn host_arenas() -> fictionet_layer_link::Arenas<OwnedLink<Global>> {
+    fictionet_layer_link::Arenas::on(
+        Block::repeat(fictionet_layer_link::NO_NEIGHBOUR, 8, Global).unwrap(),
+        Block::repeat(fictionet_layer_link::nd::NO_NEIGHBOUR6, 8, Global).unwrap(),
+        Block::repeat(fictionet_layer_link::NOTHING_UP, 32, Global).unwrap(),
+    )
+}
 
 // ---------------------------------------------------------------- the parts
 
@@ -88,10 +98,10 @@ const fn v4_bits(last: u8) -> u32 {
     u32::from_be_bytes(v4(last))
 }
 
-fn ethernet_link(last: u8) -> Link<LinkArrays> {
+fn ethernet_link(last: u8) -> Link<OwnedLink<Global>> {
     let mut link = Link::new(
         &LinkConfig::DEFAULT,
-        LinkArenas::arrays(),
+        host_arenas(),
         Medium::Ethernet,
         [2, 0, 0, 0, 0, last],
         fictionet_layer_link::Sources {
@@ -427,7 +437,7 @@ const fn ether_type(frame: &[u8]) -> u16 {
 
 // --------------------------------------------- 1. the real stack, generically
 
-type Real = Chain<Chain<Link<LinkArrays>, Ip<IpArena>>, Pair<Tcp<Streams>, Udp<Datagrams>>>;
+type Real = Chain<Chain<Link<OwnedLink<Global>>, Ip<IpArena>>, Pair<Tcp<Streams>, Udp<Datagrams>>>;
 
 fn real(last: u8) -> Real {
     Chain::new(Chain::new(ethernet_link(last), ip(last)), transports(last))
@@ -437,7 +447,7 @@ fn real(last: u8) -> Real {
 fn out_of_order_ipv4_fragments_deliver_udp_larger_than_the_link_mtu() {
     let link = Link::new(
         &LinkConfig::DEFAULT,
-        LinkArenas::arrays(),
+        host_arenas(),
         Medium::Ip,
         [0; 6],
         fictionet_layer_link::Sources {
@@ -633,7 +643,8 @@ impl<'a> Takes<'a> for DiscardOverIp {
     }
 }
 
-type WithDiscard = Chain<Chain<Link<LinkArrays>, Ip<IpArena>>, Pair<Tcp<Streams>, DiscardOverIp>>;
+type WithDiscard =
+    Chain<Chain<Link<OwnedLink<Global>>, Ip<IpArena>>, Pair<Tcp<Streams>, DiscardOverIp>>;
 
 fn with_discard(last: u8) -> WithDiscard {
     Chain::new(

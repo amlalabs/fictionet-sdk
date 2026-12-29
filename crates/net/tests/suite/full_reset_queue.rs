@@ -16,6 +16,7 @@ use super::support::fixed_pipe::FixedPipe;
 fn host(last: u8, port: &mut FixedPipe) -> OwnedNet {
     let hardware = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last]));
     let limits = Limits::new()
+        .neighbours(fictionet_layer_link::NEIGHBOURS)
         .tcp_sockets(3)
         .tcp_receive_bytes(4096)
         .tcp_send_bytes(4096)

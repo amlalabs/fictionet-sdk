@@ -1,20 +1,22 @@
-//! The socket set on memory it owns: one block for each row's buffer, table
-//! and queue, made at construction.
+//! A network on memory it owns: one block for each row's buffer, table and
+//! queue and for each of the link's tables, made at construction.
 
 use core::alloc::Allocator;
 use core::marker::PhantomData;
 
 use fictionet_block::{Block, Filling};
+use fictionet_layer_link::nd::NO_NEIGHBOUR6;
+use fictionet_layer_link::{Arenas as LinkArenas, NO_NEIGHBOUR, NOTHING_UP};
 use fictionet_layer_tcp::{Conn, NO_RESET, Owed, Run, flight_runs_for};
 use fictionet_layer_udp::{Addresses as UdpAddresses, Bootstrap, Meta, Queue};
 use fictionet_stack::sockets::{
-    SocketConfig, SocketLayout, SocketSet, TcpEntry, TcpMemory, UdpEntry, UdpMemory, socket_layout,
+    SocketConfig, SocketLayout, TcpEntry, TcpMemory, UdpEntry, UdpMemory,
 };
 
-use super::arenas::InitError;
-use super::build::{SetKeys, SetMemory, set_of, unbound};
+use super::build::{SetMemory, unbound};
 use super::heap::{Heap, with};
-use crate::memory::DefaultAllocator;
+use crate::memory::{DefaultAllocator, OwnedLink};
+use crate::net::Layout;
 
 /// A TCP row on owned buffers and tables.
 pub type OwnedTcpRow<A> = Conn<Block<u8, A>, Block<Run, A>>;
@@ -57,6 +59,12 @@ impl<const ACQUIRE: bool, A: Allocator> UdpMemory for OwnedUdp<ACQUIRE, A> {
         *held = addresses;
     }
 }
+
+/// The memory of a network that owns it: the link's and the sockets'.
+type OwnedMemory<const ACQUIRE: bool, A> = (
+    LinkArenas<OwnedLink<A>>,
+    SetMemory<OwnedTcp<A>, OwnedUdp<ACQUIRE, A>>,
+);
 
 /// A closed row on its own buffers and run tables, or `None` when one is
 /// refused.
@@ -216,29 +224,38 @@ fn set_memory<const ACQUIRE: bool, A: Allocator, H: Heap<A>>(
     })
 }
 
-/// A socket set for `cfg` on memory from `heap`; its UDP sockets may acquire
-/// the interface's IPv4 address when `ACQUIRE`.
-///
-/// # Errors
-///
-/// `Layout` for a configuration with none, `Allocation` when memory is
-/// refused, and `Refused` when a layer refuses its arenas.
+/// The link's memory for `need`, or `None` when it is refused.
+fn link_memory<A: Allocator, H: Heap<A>>(
+    heap: &mut H,
+    need: &Layout,
+) -> Option<LinkArenas<OwnedLink<A>>> {
+    let Some(neighbours) = heap.places(need.neighbours, NO_NEIGHBOUR) else {
+        return None;
+    };
+    let neighbours6 = heap.places(need.neighbours, NO_NEIGHBOUR6);
+    let Some(both) = with(heap, neighbours, neighbours6) else {
+        return None;
+    };
+    let notices = heap.places(need.link_notices, NOTHING_UP);
+    let Some(((neighbours, neighbours6), notices)) = with(heap, both, notices) else {
+        return None;
+    };
+    Some(LinkArenas::on(neighbours, neighbours6, notices))
+}
+
+/// The link's and the sockets' memory for `cfg` from `heap`, `need` its
+/// layout, or `None` when it is refused; the UDP sockets may acquire the
+/// interface's IPv4 address when `ACQUIRE`.
 pub fn owned_on<const ACQUIRE: bool, A: Allocator, H: Heap<A>>(
     heap: &mut H,
     cfg: &SocketConfig,
-    keys: SetKeys,
-) -> Result<SocketSet<OwnedTcp<A>, OwnedUdp<ACQUIRE, A>>, InitError> {
-    let need = match socket_layout(cfg) {
-        Ok(need) => need,
-        Err(e) => return Err(InitError::Layout(e)),
+    need: &Layout,
+) -> Option<OwnedMemory<ACQUIRE, A>> {
+    let Some(link) = link_memory(heap, need) else {
+        return None;
     };
-    match set_memory(heap, cfg, &need) {
-        Some(memory) => match set_of(cfg, memory, keys) {
-            Some(set) => Ok(set),
-            None => Err(InitError::Refused),
-        },
-        None => Err(InitError::Allocation),
-    }
+    let sockets = set_memory(heap, cfg, &need.sockets);
+    with(heap, link, sockets)
 }
 
 #[cfg(all(test, feature = "std"))]

@@ -25,7 +25,7 @@ use fictionet_layer_udp::{
     Memory as UdpMemory, Meta, Queue, Socket, SourceCheck, Udp, layout,
 };
 use fictionet_stack::sockets::{SocketSet, TcpEntry, UdpEntry};
-use fictionet_stack::{IFACE_MAX_ADDR_COUNT, Routing, Stack};
+use fictionet_stack::{HostStack, IFACE_MAX_ADDR_COUNT, Routing};
 use flow::{Flow, open_active, open_passive, state};
 
 struct Streams;
@@ -64,7 +64,7 @@ const fn v4(last: u8) -> u32 {
 
 /// A stack with its transports, at `10.0.0.<last>/24`.
 struct Node {
-    stack: Stack,
+    stack: HostStack,
     up: SocketSet<Streams, Datagrams>,
 }
 
@@ -133,7 +133,8 @@ fn udp(last: u8) -> Udp<Datagrams> {
 
 impl Node {
     fn new(medium: LinkMedium, last: u8, udp_port: u16) -> Self {
-        let mut stack = <Stack>::new(
+        let mut stack = HostStack::new(
+            crate::host_arenas(),
             medium,
             [2, 0, 0, 0, 0, last],
             MTU as usize,

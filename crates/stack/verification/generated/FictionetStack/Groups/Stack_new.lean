@@ -7,11 +7,12 @@ public import FictionetCore.Groups.layer_Turn
 public import FictionetLayerIp.Groups.NO_CIDR4
 public import FictionetLayerIp.Groups.NO_CIDR6
 public import FictionetLayerIp.Groups.given_Routing_NONE
+public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Link_advance
 public import FictionetLayerLink.Groups.MAX_DEVICE_MTU
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.Sources
-public import FictionetLayerLink.Groups.memory_Arrays
+public import FictionetLayerLink.Groups.memory_Arenas
 public import FictionetLayerUdp.Groups.memory_AddressesArrayU324ArrayU1284_NONE
 public import FictionetStack.Groups.Lookups
 public import FictionetStack.Groups.IpArena
@@ -35,15 +36,26 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::new]:
+/-- [fictionet_stack::{fictionet_stack::Stack<LM, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp, R, MB>}::new]:
     Source: 'crates/stack/src/lib.rs'
     Visibility: public -/
 def Stack.new
-  (R : Std.Usize) (MB : Std.Usize) (medium : fictionet_layer_link.Medium)
-  (address : Array Std.U8 6#usize) (mtu : Std.Usize)
-  (sources : fictionet_layer_link.Sources)
+  {LM : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (R : Std.Usize) (MB : Std.Usize)
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (link_arenas : fictionet_layer_link.memory.Arenas LM Clause0_Addresses
+  Clause0_Neighbours Clause0_Own Clause0_Neighbours6 Clause0_Routers6
+  Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (medium : fictionet_layer_link.Medium) (address : Array Std.U8 6#usize)
+  (mtu : Std.Usize) (sources : fictionet_layer_link.Sources)
   (ipv4_ids : fictionet_core.entropy.Ipv4IdKey) (initial_now_ms : Std.U64) :
-  Result (Option (Stack R MB))
+  Result (Option (Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp R MB))
   := do
   let i ← fictionet_layer_link.MAX_DEVICE_MTU
   let i1 ← lift (UScalar.cast .Usize i)
@@ -51,7 +63,9 @@ def Stack.new
   then ok none
   else
     let i2 ← lift (UScalar.cast .U32 mtu)
-    let o ← link_layer medium address i2 sources
+    let o ←
+      link_layer fictionet_layer_linkmemoryMemoryInst link_arenas medium
+        address i2 sources
     match o with
     | none => ok none
     | some link =>
@@ -63,7 +77,7 @@ def Stack.new
         let a1 := Array.repeat 8#usize fictionet_layer_ip.NO_CIDR4
         let a2 := Array.repeat 8#usize fictionet_layer_ip.NO_CIDR6
         let (_, stack) ←
-          Stack.configure
+          Stack.configure fictionet_layer_linkmemoryMemoryInst
             {
               last_now := 0#u64,
               link_due := core.num.U64.MAX,
@@ -80,8 +94,7 @@ def Stack.new
             } a1 0#usize a2 0#usize fictionet_layer_ip.given.Routing.NONE
         let l ←
           fictionet_layer_link.Link.advance
-            fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-            stack.link initial_now_ms
+            fictionet_layer_linkmemoryMemoryInst stack.link initial_now_ms
         ok (some { stack with last_now := initial_now_ms, link := l })
 
 end fictionet_stack

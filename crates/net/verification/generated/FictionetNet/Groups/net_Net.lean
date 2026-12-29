@@ -23,13 +23,19 @@ namespace fictionet_net
 /-- [fictionet_net::net::Net]
     Source: 'crates/net/src/net.rs'
     Visibility: public -/
-structure net.Net (TM : Type _) (UM : Type _) (Clause0_Entries : Type _)
-  (Clause0_Clause0_Buffer : Type _) (Clause0_Clause0_Runs : Type _)
+structure net.Net (TM : Type _) (UM : Type _) (LM : Type _) (Clause0_Entries :
+  Type _) (Clause0_Clause0_Buffer : Type _) (Clause0_Clause0_Runs : Type _)
   (Clause0_Clause0_Rows : Type _) (Clause0_Clause0_Owed : Type _)
   (Clause1_Entries : Type _) (Clause1_Clause0_Meta : Type _)
   (Clause1_Clause0_Payload : Type _) (Clause1_Clause0_Rows : Type _)
-  (Clause1_Clause0_Addresses : Type _) (R : Std.Usize) (MB : Std.Usize) where
-  iface : iface.InterfaceOf R MB
+  (Clause1_Clause0_Addresses : Type _) (Clause2_Addresses : Type _)
+  (Clause2_Neighbours : Type _) (Clause2_Own : Type _) (Clause2_Neighbours6 :
+  Type _) (Clause2_Routers6 : Type _) (Clause2_Destinations6 : Type _)
+  (Clause2_Owed : Type _) (Clause2_OwedUp : Type _) (R : Std.Usize) (MB :
+  Std.Usize) where
+  iface : iface.InterfaceOf LM Clause2_Addresses Clause2_Neighbours Clause2_Own
+    Clause2_Neighbours6 Clause2_Routers6 Clause2_Destinations6 Clause2_Owed
+    Clause2_OwedUp R MB
   sockets : fictionet_stack.sockets.SocketSet TM UM Clause0_Entries
     Clause0_Clause0_Buffer Clause0_Clause0_Runs Clause0_Clause0_Rows
     Clause0_Clause0_Owed Clause1_Entries Clause1_Clause0_Meta

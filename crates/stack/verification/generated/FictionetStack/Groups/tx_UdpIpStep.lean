@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.layer_Header
 public import FictionetCore.Groups.layer_Turn
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_want
+public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_deferred
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_prepare
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_unsent
@@ -39,19 +40,30 @@ inductive tx.UdpIpStep where
 | Retry : tx.UdpIpStep
 | Emit : tx.IpPlan → tx.UdpIpStep
 
-/-- [fictionet_stack::tx::{fictionet_stack::Stack<R, MB>}::prepare_udp_ip]:
+/-- [fictionet_stack::tx::{fictionet_stack::Stack<LM, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp, R, MB>}::prepare_udp_ip]:
     Source: 'crates/stack/src/tx.rs'
     Visibility: public -/
 def tx.Stack.prepare_udp_ip
-  {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
-  : Type _} {Clause0_Addresses : Type _} {R : Std.Usize} {MB : Std.Usize}
-  (fictionet_layer_udpmemoryMemoryInst : fictionet_layer_udp.memory.Memory M
-  Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
-  (self : Stack R MB)
-  (udp : fictionet_layer_udp.Udp M Clause0_Meta Clause0_Payload Clause0_Rows
-  Clause0_Addresses) :
-  Result (tx.UdpIpStep × (Stack R MB) × (fictionet_layer_udp.Udp M
-    Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses))
+  {LM : Type _} {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours :
+  Type _} {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _}
+  {Clause0_Routers6 : Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed :
+  Type _} {Clause0_OwedUp : Type _} {Clause1_Meta : Type _} {Clause1_Payload :
+  Type _} {Clause1_Rows : Type _} {Clause1_Addresses : Type _} {R : Std.Usize}
+  {MB : Std.Usize} (fictionet_layer_linkmemoryMemoryInst :
+  fictionet_layer_link.memory.Memory LM Clause0_Addresses Clause0_Neighbours
+  Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
+  Clause0_Owed Clause0_OwedUp) (fictionet_layer_udpmemoryMemoryInst :
+  fictionet_layer_udp.memory.Memory M Clause1_Meta Clause1_Payload Clause1_Rows
+  Clause1_Addresses)
+  (self : Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp R MB)
+  (udp : fictionet_layer_udp.Udp M Clause1_Meta Clause1_Payload Clause1_Rows
+  Clause1_Addresses) :
+  Result (tx.UdpIpStep × (Stack LM Clause0_Addresses Clause0_Neighbours
+    Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
+    Clause0_Owed Clause0_OwedUp R MB) × (fictionet_layer_udp.Udp M
+    Clause1_Meta Clause1_Payload Clause1_Rows Clause1_Addresses))
   := do
   let (o, udp1) ←
     fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
@@ -60,7 +72,7 @@ def tx.Stack.prepare_udp_ip
   | none => ok (tx.UdpIpStep.None, self, udp1)
   | some unit =>
     let s ←
-      tx.Stack.tx_ip_header
+      tx.Stack.tx_ip_header fictionet_layer_linkmemoryMemoryInst
         { self with turn := fictionet_core.layer.Turn.Second } unit.requested
     match s with
     | fictionet_core.layer.Sending.Now ip_hdr =>

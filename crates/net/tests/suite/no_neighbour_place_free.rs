@@ -34,6 +34,7 @@ fn host_on(v6: bool, host: u8, port: &mut FixedPipe) -> OwnedNet {
         hardware,
         super::secrets_of(u64::from(host), host),
         Limits::new()
+            .neighbours(8)
             .udp_sockets(1 + usize::from(PLACES))
             .udp_datagrams(4)
             .udp_queue_bytes(2048),

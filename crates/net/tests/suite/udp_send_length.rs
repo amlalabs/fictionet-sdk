@@ -6,6 +6,7 @@
 
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::error::UdpSendError;
+use fictionet_net::memory::LinkMemory;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, Ipv6Address};
@@ -51,8 +52,8 @@ impl Device for Port {
 /// One datagram of 3 octets waits, so the queue's tail is 3. `len` is then
 /// refused with `refusal` by each call that takes a length, and leaves the
 /// queue, its room and the place reserved before as they were.
-fn refused<TM: TcpMemory, UM: UdpMemory>(
-    net: &mut Net<TM, UM>,
+fn refused<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+    net: &mut Net<TM, UM, LM>,
     port: &mut Port,
     len: usize,
     refusal: UdpSendError,

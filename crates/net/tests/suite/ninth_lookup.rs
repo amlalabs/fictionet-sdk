@@ -172,6 +172,7 @@ fn world(n: u8) -> World {
         hardware,
         super::secrets_of(1351, 1),
         Limits::new()
+            .neighbours(8)
             .tcp_sockets(1)
             .tcp_receive_bytes(1024)
             .tcp_send_bytes(1024)

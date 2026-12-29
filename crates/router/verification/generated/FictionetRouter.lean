@@ -62,7 +62,6 @@ public import FictionetRouter.Groups.host_everything_by
 public import FictionetRouter.Groups.host_ROUTES
 public import FictionetRouter.Groups.host_List
 public import FictionetRouter.Groups.Error
-public import FictionetRouter.Groups.places_Places
 public import FictionetRouter.Groups.Counts
 public import FictionetRouter.Groups.host_List_add_loop
 public import FictionetRouter.Groups.host_List_add_all_loop
@@ -93,7 +92,6 @@ public import FictionetRouter.Groups.table_End
 public import FictionetRouter.Groups.message_Neighbor
 public import FictionetRouter.Groups.table_Table_now_ms
 public import FictionetRouter.Groups.table_Table_may_tell
-public import FictionetRouter.Groups.places_Places_Insts_Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32_IS_ROUTER
 public import FictionetRouter.Groups.interface_Used_mtu
 public import FictionetRouter.Groups.table_Table_mtu_by
 public import FictionetRouter.Groups.interface_Used_source_for
@@ -219,14 +217,12 @@ public import FictionetRouter.Groups.router_Router_Insts_Fictionet_stackDeviceDe
 public import FictionetRouter.Groups.router_Router_Insts_Fictionet_stackDeviceDevice_receive
 public import FictionetRouter.Groups.router_Router_Insts_Fictionet_stackDeviceDevice_capabilities
 public import FictionetRouter.Groups.interface_LinkSecrets
-public import FictionetRouter.Groups.places_Places_Insts_CoreCloneClone_clone
 public import FictionetRouter.Groups.Counts_Insts_CoreCloneClone_clone
 public import FictionetRouter.Groups.interface_Used_Insts_CoreCloneClone_clone
 public import FictionetRouter.Groups.interface_Port_Insts_CoreCloneClone_clone
 public import FictionetRouter.Groups.interface_Used_Insts_CoreCloneClone
 public import FictionetRouter.Groups.interface_listed_loop
 public import FictionetRouter.Groups.interface_Port_UNUSED
-public import FictionetRouter.Groups.places_empty
 public import FictionetRouter.Groups.Counts_NONE
 public import FictionetRouter.Groups.interface_Used_answer_broadcasts_loop
 public import FictionetRouter.Groups.interface_Used_install

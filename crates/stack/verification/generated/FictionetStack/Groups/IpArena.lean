@@ -12,16 +12,9 @@ public import FictionetLayerIp.Groups.reasm_Phase
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.routes_Route4
 public import FictionetLayerIp.Groups.routes_Route6
-public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Link_takes_known
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.OwedUp
-public import FictionetLayerLink.Groups.memory_Arrays
-public import FictionetLayerLink.Groups.nd_Dad
-public import FictionetLayerLink.Groups.nd_Dest6
-public import FictionetLayerLink.Groups.nd_Reach
-public import FictionetLayerLink.Groups.nd_Router6
 public import FictionetLayerUdp.Groups.memory_Addresses
 public import FictionetStack.Groups.Lookups
 public section
@@ -49,7 +42,10 @@ def IpArena (R : Std.Usize) (MB : Std.Usize) := Unit
 
 /-- [fictionet_stack::Stack]
     Source: 'crates/stack/src/lib.rs' -/
-structure Stack (R : Std.Usize) (MB : Std.Usize) where
+structure Stack (LM : Type _) (Clause0_Addresses : Type _) (Clause0_Neighbours
+  : Type _) (Clause0_Own : Type _) (Clause0_Neighbours6 : Type _)
+  (Clause0_Routers6 : Type _) (Clause0_Destinations6 : Type _) (Clause0_Owed :
+  Type _) (Clause0_OwedUp : Type _) (R : Std.Usize) (MB : Std.Usize) where
   last_now : Std.U64
   link_due : Std.U64
   config_gen : Std.U64
@@ -58,13 +54,9 @@ structure Stack (R : Std.Usize) (MB : Std.Usize) where
   addresses : fictionet_layer_udp.memory.Addresses (Array Std.U32 4#usize)
     (Array Std.U128 4#usize)
   sizes : (Std.Usize × Std.Usize)
-  link : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array
-    Std.U32 4#usize) (Array fictionet_layer_link.Neighbour 8#usize) (Array
-    fictionet_layer_link.nd.Own 4#usize) (Array
-    fictionet_layer_link.nd.Neighbour6 8#usize) (Array
-    fictionet_layer_link.nd.Router6 2#usize) (Array
-    fictionet_layer_link.nd.Dest6 8#usize) (Array fictionet_layer_link.Owed
-    8#usize) (Array fictionet_layer_link.OwedUp 32#usize)
+  link : fictionet_layer_link.Link LM Clause0_Addresses Clause0_Neighbours
+    Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
+    Clause0_Owed Clause0_OwedUp
   ip : fictionet_layer_ip.Ip (IpArena R MB) (Array fictionet_layer_ip.Cidr4
     4#usize) (Array fictionet_layer_ip.Cidr6 4#usize) (Array
     fictionet_layer_ip.routes.Route4 8#usize) (Array
@@ -76,12 +68,22 @@ structure Stack (R : Std.Usize) (MB : Std.Usize) where
   turn : fictionet_core.layer.Turn
   lookups : Lookups
 
-/-- [fictionet_stack::tx::{fictionet_stack::Stack<R, MB>}::puts_off]:
+/-- [fictionet_stack::tx::{fictionet_stack::Stack<LM, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp, R, MB>}::puts_off]:
     Source: 'crates/stack/src/tx.rs' -/
 def tx.Stack.puts_off
-  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB)
-  (request : fictionet_interface_packets.Frame Std.U32) :
-  Result (Bool × (Stack R MB))
+  {LM : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp R MB) (request : fictionet_interface_packets.Frame Std.U32) :
+  Result (Bool × (Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp R MB))
   := do
   let (l, b) ←
     match self.lookups with
@@ -93,8 +95,7 @@ def tx.Stack.puts_off
   else
     let b1 ←
       fictionet_layer_link.Link.takes_known
-        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-        self.link request.next_hop
+        fictionet_layer_linkmemoryMemoryInst self.link request.next_hop
     if b1
     then ok (true, { self with lookups := Lookups.PutOff })
     else ok (false, { self with lookups := l })

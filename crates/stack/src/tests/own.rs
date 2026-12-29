@@ -35,7 +35,7 @@ use std::{vec, vec::Vec};
 use crate::sockets::{SocketSet, TcpEntry, UdpEntry};
 use crate::tests::egress;
 use crate::{
-    IFACE_MAX_ADDR_COUNT, Routing, Stack, TcpEthStep, TcpIpStep, UdpEthStep, UdpIpStep,
+    HostStack, IFACE_MAX_ADDR_COUNT, Routing, TcpEthStep, TcpIpStep, UdpEthStep, UdpIpStep,
     time::Duration,
 };
 
@@ -77,7 +77,7 @@ const fn v6(last: u8) -> u128 {
 }
 
 /// Every clause of `StackDriven.Own` on `stack` and `up`.
-fn own(stack: &Stack, up: &SocketSet<Streams, Datagrams>) {
+fn own(stack: &HostStack, up: &SocketSet<Streams, Datagrams>) {
     assert_eq!(
         stack.link_due,
         stack.link.due.min(stack.link.arp_due),
@@ -172,13 +172,14 @@ fn udp(last: u8, mtu: usize) -> Udp<Datagrams> {
 
 /// A stack and its transports, at `10.0.0.<last>/24` and `fd00::<last>/64`.
 struct Node {
-    stack: Stack,
+    stack: HostStack,
     up: SocketSet<Streams, Datagrams>,
 }
 
 impl Node {
     fn new(medium: LinkMedium, last: u8, mtu: usize) -> Self {
-        let mut stack = <Stack>::new(
+        let mut stack = HostStack::new(
+            crate::host_arenas(),
             medium,
             [2, 0, 0, 0, 0, last],
             mtu,

@@ -46,8 +46,8 @@ ports one program from each.
   `net.listener_mut` borrow it mutably and make every call, as smoltcp's
   `get` and `get_mut`.
 - **Memory is sized once.** `Net::builder` sets
-  how many TCP and UDP rows a network has and their buffer sizes
-  (`Limits`); every
+  how many TCP and UDP rows a network has, their buffer sizes and how
+  many neighbours it knows (`Limits`); every
   socket of a protocol has the same buffers. `.build(..)` allocates once;
   `.build_in(..)` takes an array of `limits.memory_bytes()` octets. Nothing
   grows after.

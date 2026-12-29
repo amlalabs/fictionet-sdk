@@ -15,8 +15,19 @@ set_option linter.unreachableTactic false
 namespace fictionet_stack.Counted
 
 def Stack.sync_link_due
-  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) :
-  C (Stack R MB)
+  {LM : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp R MB) :
+  C (Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp R MB)
   := counted_do
   _root_.Counted.tick.{0}
   if self.link.due < self.link.arp_due
@@ -24,21 +35,48 @@ def Stack.sync_link_due
   else _root_.Counted.C.pure { self with link_due := self.link.arp_due }
 
 theorem Stack.sync_link_due.up
-  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB)  :
-    Up (fictionet_stack.Stack.sync_link_due self) (Stack.sync_link_due self) := by
+  {LM : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp R MB)  :
+    Up (fictionet_stack.Stack.sync_link_due fictionet_layer_linkmemoryMemoryInst self) (Stack.sync_link_due fictionet_layer_linkmemoryMemoryInst self) := by
   unfold fictionet_stack.Stack.sync_link_due Stack.sync_link_due
   count_walk
 
 theorem Stack.sync_link_due.down
-  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB)  :
-    Down (fictionet_stack.Stack.sync_link_due self) (Stack.sync_link_due self) := by
+  {LM : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp R MB)  :
+    Down (fictionet_stack.Stack.sync_link_due fictionet_layer_linkmemoryMemoryInst self) (Stack.sync_link_due fictionet_layer_linkmemoryMemoryInst self) := by
   unfold fictionet_stack.Stack.sync_link_due Stack.sync_link_due
   count_walk
 
 theorem Stack.sync_link_due.erase
-  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB)  :
-    Erases (fictionet_stack.Stack.sync_link_due self) (Stack.sync_link_due self) :=
-  Erases.of (Stack.sync_link_due.up self) (Stack.sync_link_due.down self)
+  {LM : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp R MB)  :
+    Erases (fictionet_stack.Stack.sync_link_due fictionet_layer_linkmemoryMemoryInst self) (Stack.sync_link_due fictionet_layer_linkmemoryMemoryInst self) :=
+  Erases.of (Stack.sync_link_due.up fictionet_layer_linkmemoryMemoryInst self) (Stack.sync_link_due.down fictionet_layer_linkmemoryMemoryInst self)
 
 end fictionet_stack.Counted
 

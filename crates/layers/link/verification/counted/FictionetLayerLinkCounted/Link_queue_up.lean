@@ -3,6 +3,7 @@ module
 public import FictionetLayerLink.Groups.Link_queue_up
 import all FictionetLayerLink.Groups.Link_queue_up
 public import FictionetLayerLinkCounted.Link_up_capacity
+public import FictionetLayerLinkCounted.ring_at
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -32,18 +33,15 @@ def Link.queue_up
   _root_.Counted.tick.{0}
   if self.owed_up_len < limit
   then
-    let capacity ← Link.up_capacity memoryMemoryInst self
-    let «at» ← _root_.Counted.lift (self.owed_up_start + self.owed_up_len)
-    let at1 ← if «at» >= capacity
-                then «at» - capacity
-                else _root_.Counted.C.pure «at»
+    let i ← Link.up_capacity memoryMemoryInst self
+    let «at» ← ring_at self.owed_up_start self.owed_up_len i
     let (s, as_mut_back) ←
       _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_OwedUpSliceOwedUpInst.as_mut
         self.owed_up)
-    let s1 ← _root_.Counted.lift (Slice.update s at1 item)
-    let i ← _root_.Counted.lift (self.owed_up_len + 1#usize)
+    let s1 ← _root_.Counted.lift (Slice.update s «at» item)
+    let i1 ← _root_.Counted.lift (self.owed_up_len + 1#usize)
     let t := as_mut_back s1
-    _root_.Counted.C.pure (true, { self with owed_up := t, owed_up_len := i })
+    _root_.Counted.C.pure (true, { self with owed_up := t, owed_up_len := i1 })
   else _root_.Counted.C.pure (false, self)
 
 theorem Link.queue_up.up
@@ -58,6 +56,7 @@ theorem Link.queue_up.up
   Clause0_OwedUp) (item : OwedUp) (limit : Std.Usize)  :
     Up (fictionet_layer_link.Link.queue_up memoryMemoryInst self item limit) (Link.queue_up memoryMemoryInst self item limit) := by
   have := @fictionet_layer_link.Counted.Link.up_capacity.up
+  have := @fictionet_layer_link.Counted.ring_at.up
   unfold fictionet_layer_link.Link.queue_up Link.queue_up
   count_walk
 
@@ -73,6 +72,7 @@ theorem Link.queue_up.down
   Clause0_OwedUp) (item : OwedUp) (limit : Std.Usize)  :
     Down (fictionet_layer_link.Link.queue_up memoryMemoryInst self item limit) (Link.queue_up memoryMemoryInst self item limit) := by
   have := @fictionet_layer_link.Counted.Link.up_capacity.down
+  have := @fictionet_layer_link.Counted.ring_at.down
   unfold fictionet_layer_link.Link.queue_up Link.queue_up
   count_walk
 

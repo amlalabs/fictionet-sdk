@@ -7,6 +7,7 @@
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::Route;
 use fictionet_net::UdpSocket;
+use fictionet_net::memory::LinkMemory;
 use fictionet_net::time::Instant;
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
@@ -18,8 +19,8 @@ use super::{
 
 /// Sends a datagram of `len` octets past the routers; the station the one
 /// that left went to, and the packet.
-fn send<TM: TcpMemory, UM: UdpMemory>(
-    h: &mut Host<TM, UM>,
+fn send<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+    h: &mut Host<TM, UM, LM>,
     u: &UdpSocket,
     family: Family,
     len: usize,
@@ -36,7 +37,11 @@ fn send<TM: TcpMemory, UM: UdpMemory>(
     Some((sent.station, sent.packet.clone()))
 }
 
-fn limit<TM: TcpMemory, UM: UdpMemory>(h: &Host<TM, UM>, family: Family, own: u8) -> usize {
+fn limit<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+    h: &Host<TM, UM, LM>,
+    family: Family,
+    own: u8,
+) -> usize {
     h.net.udp_max_sizes(near(family, own), far(family), 0).1
 }
 
@@ -59,8 +64,8 @@ fn redirect(gateway: Address, packet: &[u8]) -> Vec<u8> {
     frame(R1, (near(V4, R1), near(V4, OWN)), ICMP, 64, m)
 }
 
-fn path_mtu_stays<TM: TcpMemory, UM: UdpMemory>(
-    mut h: Host<TM, UM>,
+fn path_mtu_stays<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+    mut h: Host<TM, UM, LM>,
     family: Family,
     change: Change,
 ) {
@@ -88,7 +93,10 @@ fn path_mtu_stays<TM: TcpMemory, UM: UdpMemory>(
 }
 
 /// The host follows a Redirect from `R1` to `gateway`.
-fn redirected<TM: TcpMemory, UM: UdpMemory>(h: &mut Host<TM, UM>, gateway: Address) -> UdpSocket {
+fn redirected<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+    h: &mut Host<TM, UM, LM>,
+    gateway: Address,
+) -> UdpSocket {
     let u = h.net.bind_udp(4000).unwrap();
     let (first, packet) = send(h, &u, V4, 100).expect("sent");
     assert_eq!(first, R1);
@@ -97,7 +105,10 @@ fn redirected<TM: TcpMemory, UM: UdpMemory>(h: &mut Host<TM, UM>, gateway: Addre
     u
 }
 
-fn redirect_stays<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>, change: Change) {
+fn redirect_stays<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+    mut h: Host<TM, UM, LM>,
+    change: Change,
+) {
     start(&mut h);
     let u = redirected(&mut h, near(V4, R2));
     assert_eq!(send(&mut h, &u, V4, 100).unwrap().0, R2, "followed");
@@ -128,7 +139,9 @@ fn the_redirect_stays_across_a_change() {
     }
 }
 
-fn redirect_goes_with_its_route<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>) {
+fn redirect_goes_with_its_route<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+    mut h: Host<TM, UM, LM>,
+) {
     const OTHER_ROUTER: u8 = 0xfc;
     start(&mut h);
     let u = redirected(&mut h, near(V4, R2));
@@ -144,14 +157,18 @@ fn redirect_goes_with_its_route<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM
     assert_eq!(send(&mut h, &u, V4, 100).unwrap().0, R1);
 }
 
-fn redirect_goes_with_its_route_out<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>) {
+fn redirect_goes_with_its_route_out<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+    mut h: Host<TM, UM, LM>,
+) {
     start(&mut h);
     let u = redirected(&mut h, near(V4, R2));
     h.routes(&[default_route(V6, R1)]);
     assert_eq!(send(&mut h, &u, V4, 100), None, "no route is left");
 }
 
-fn redirect_goes_with_its_network<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>) {
+fn redirect_goes_with_its_network<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+    mut h: Host<TM, UM, LM>,
+) {
     let other = |last| Address::V4([10, 1, 0, last]);
     start(&mut h);
     let second = Cidr::new(other(OWN), 24).unwrap();
@@ -173,7 +190,9 @@ fn a_redirect_goes_when_its_gateway_is_on_no_connected_network() {
     both!(redirect_goes_with_its_network());
 }
 
-fn redirect_stays_while_others_are_sent<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>) {
+fn redirect_stays_while_others_are_sent<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+    mut h: Host<TM, UM, LM>,
+) {
     start(&mut h);
     let u = redirected(&mut h, near(V4, R2));
     assert_eq!(send(&mut h, &u, V4, 100).unwrap().0, R2, "followed");
@@ -200,8 +219,8 @@ const SILENT: u8 = 0xfc;
 const LOOKUP: i64 = 5000;
 
 /// With `elsewhere`, another socket sends past `R1` while the lookup runs.
-fn redirect_ends_with_a_silent_router<TM: TcpMemory, UM: UdpMemory>(
-    mut h: Host<TM, UM>,
+fn redirect_ends_with_a_silent_router<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+    mut h: Host<TM, UM, LM>,
     elsewhere: bool,
 ) {
     start(&mut h);
@@ -231,7 +250,9 @@ fn a_redirect_ends_when_its_router_never_answers() {
     }
 }
 
-fn a_later_redirect_is_followed<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>) {
+fn a_later_redirect_is_followed<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+    mut h: Host<TM, UM, LM>,
+) {
     start(&mut h);
     let u = redirected(&mut h, near(V4, R2));
     h.answer = false;
@@ -251,8 +272,8 @@ fn a_redirect_to_a_router_that_answers_again_is_followed() {
     both!(a_later_redirect_is_followed());
 }
 
-fn redirect_stays_when_another_station_is_silent<TM: TcpMemory, UM: UdpMemory>(
-    mut h: Host<TM, UM>,
+fn redirect_stays_when_another_station_is_silent<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+    mut h: Host<TM, UM, LM>,
 ) {
     start(&mut h);
     let u = redirected(&mut h, near(V4, R2));
@@ -270,7 +291,9 @@ fn a_redirect_stays_when_a_station_other_than_its_router_never_answers() {
 
 /// A SYN waits for the gateway a Redirect named, which answers no ARP. With
 /// another TOS it is on a path the Redirect says nothing of, and goes by R1.
-fn new_tos_frees_a_waiting_syn<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>) {
+fn new_tos_frees_a_waiting_syn<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+    mut h: Host<TM, UM, LM>,
+) {
     const SILENT: u8 = 0xfc;
     start(&mut h);
     let _ = redirected(&mut h, near(V4, SILENT));
@@ -297,8 +320,8 @@ fn poll_at_says_now_when_another_tos_gives_a_waiting_syn_another_hop() {
 /// `R1` to `R2` was followed. `left` are the routes that stay, and `next`
 /// the router the path then goes through. With `set_again` the program sets
 /// the same routes once more after the end.
-fn redirect_ends_with_its_route<TM: TcpMemory, UM: UdpMemory>(
-    mut h: Host<TM, UM>,
+fn redirect_ends_with_its_route<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+    mut h: Host<TM, UM, LM>,
     left: &[Route],
     next: Option<u8>,
     set_again: bool,

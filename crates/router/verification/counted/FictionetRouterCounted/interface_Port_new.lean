@@ -4,11 +4,11 @@ public import FictionetRouter.Groups.interface_Port_new
 import all FictionetRouter.Groups.interface_Port_new
 public import FictionetLayerIpCounted.icmp_Limit_new
 public import FictionetLayerLinkCounted.Link_new
+public import FictionetLayerLinkCounted.memory_ArenasRouterLinkArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32_router
 public import FictionetLayerLinkCounted.station_allowed
 public import FictionetRouterCounted.interface_LinkSecrets
 public import FictionetRouterCounted.interface_Used_set_ip_addrs
 public import FictionetRouterCounted.places_CONFIG
-public import FictionetRouterCounted.places_empty
 public import FictionetStackCounted.device_DeviceCapabilities_ip_mtu
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -46,11 +46,12 @@ def interface.Port.new
         let i ← fictionet_stack.Counted.device.DeviceCapabilities.ip_mtu of_device
         let mtu ← _root_.Counted.lift (lift (UScalar.cast .U32 i))
         let c ← places.CONFIG
-        let a1 ← places.empty
+        let a1 ←
+          fictionet_layer_link.Counted.memory.ArenasRouterLinkArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.router
         let s ← interface.LinkSecrets.into_sources secrets
         let link ←
           fictionet_layer_link.Counted.Link.new
-            places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+            fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
             c a1 fictionet_layer_link.Medium.Ethernet a s mtu
         match link with
         | none => _root_.Counted.C.pure (core.result.Result.Err Error.Device)
@@ -86,11 +87,12 @@ def interface.Port.new
         let i ← fictionet_stack.Counted.device.DeviceCapabilities.ip_mtu of_device
         let mtu ← _root_.Counted.lift (lift (UScalar.cast .U32 i))
         let c ← places.CONFIG
-        let a ← places.empty
+        let a ←
+          fictionet_layer_link.Counted.memory.ArenasRouterLinkArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.router
         let s ← interface.LinkSecrets.into_sources secrets
         let link ←
           fictionet_layer_link.Counted.Link.new
-            places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+            fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
             c a fictionet_layer_link.Medium.Ip station s mtu
         match link with
         | none => _root_.Counted.C.pure (core.result.Result.Err Error.Device)
@@ -126,7 +128,7 @@ theorem interface.Port.new.up
   have := @fictionet_layer_link.Counted.station_allowed.up
   have := @fictionet_stack.Counted.device.DeviceCapabilities.ip_mtu.up
   have := @fictionet_router.Counted.places.CONFIG.up
-  have := @fictionet_router.Counted.places.empty.up
+  have := @fictionet_layer_link.Counted.memory.ArenasRouterLinkArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.router.up
   have := @fictionet_router.Counted.interface.LinkSecrets.into_sources.up
   have := @fictionet_layer_link.Counted.Link.new.up
   have := @fictionet_layer_ip.Counted.icmp.Limit.new.up
@@ -143,7 +145,7 @@ theorem interface.Port.new.down
   have := @fictionet_layer_link.Counted.station_allowed.down
   have := @fictionet_stack.Counted.device.DeviceCapabilities.ip_mtu.down
   have := @fictionet_router.Counted.places.CONFIG.down
-  have := @fictionet_router.Counted.places.empty.down
+  have := @fictionet_layer_link.Counted.memory.ArenasRouterLinkArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.router.down
   have := @fictionet_router.Counted.interface.LinkSecrets.into_sources.down
   have := @fictionet_layer_link.Counted.Link.new.down
   have := @fictionet_layer_ip.Counted.icmp.Limit.new.down

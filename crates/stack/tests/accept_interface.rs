@@ -2,6 +2,7 @@
 //! what each of them leaves of the receive limit, of `any_ip` and of the clock, read back by public
 //! calls alone.
 
+use fictionet_block::Block;
 use fictionet_core::{Address, Cidr, DadSource, Endpoint, Ipv4IdKey, NdSource, PortSource};
 use fictionet_layer_ip::given::GivenRoute;
 use fictionet_layer_tcp::{
@@ -19,6 +20,17 @@ use fictionet_stack::sockets::{
     UdpEntry, UdpMemory, UdpTo,
 };
 use fictionet_stack::time::{Duration, Instant};
+use std::alloc::Global;
+
+/// The arenas of a host's link with places for eight IPv4 and eight IPv6
+/// neighbours and 32 notices.
+fn host_arenas() -> fictionet_layer_link::Arenas<fictionet_layer_link::OwnedLink<Global>> {
+    fictionet_layer_link::Arenas::on(
+        Block::repeat(fictionet_layer_link::NO_NEIGHBOUR, 8, Global).unwrap(),
+        Block::repeat(fictionet_layer_link::nd::NO_NEIGHBOUR6, 8, Global).unwrap(),
+        Block::repeat(fictionet_layer_link::NOTHING_UP, 32, Global).unwrap(),
+    )
+}
 
 /// A device that brings nothing and takes what it is given.
 struct Wire {
@@ -46,6 +58,7 @@ impl Device for Wire {
 }
 
 type Iface = InterfaceOf<
+    fictionet_layer_link::OwnedLink<Global>,
     { fictionet_stack::reassembly_arena(1500) },
     { fictionet_stack::message_arena(1500) },
 >;
@@ -60,6 +73,7 @@ fn iface_from(medium: Medium, address: Option<[u8; 6]>, now: Instant) -> Iface {
         frame: Vec::new(),
     };
     Iface::new(
+        host_arenas(),
         address,
         fictionet_layer_link::Sources {
             nd: NdSource::new([1; 32]),

@@ -16,9 +16,19 @@ set_option linter.unreachableTactic false
 namespace fictionet_stack.Counted
 
 def tx.Stack.puts_off
-  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB)
-  (request : fictionet_interface_packets.Frame Std.U32) :
-  C (Bool × (Stack R MB))
+  {LM : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp R MB) (request : fictionet_interface_packets.Frame Std.U32) :
+  C (Bool × (Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp R MB))
   := counted_do
   _root_.Counted.tick.{0}
   let (l, b) ←
@@ -31,32 +41,55 @@ def tx.Stack.puts_off
   else
     let b1 ←
       fictionet_layer_link.Counted.Link.takes_known
-        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-        self.link request.next_hop
+        fictionet_layer_linkmemoryMemoryInst self.link request.next_hop
     if b1
     then _root_.Counted.C.pure (true, { self with lookups := Lookups.PutOff })
     else _root_.Counted.C.pure (false, { self with lookups := l })
 
 theorem tx.Stack.puts_off.up
-  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB)
-  (request : fictionet_interface_packets.Frame Std.U32)  :
-    Up (fictionet_stack.tx.Stack.puts_off self request) (tx.Stack.puts_off self request) := by
+  {LM : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp R MB) (request : fictionet_interface_packets.Frame Std.U32)  :
+    Up (fictionet_stack.tx.Stack.puts_off fictionet_layer_linkmemoryMemoryInst self request) (tx.Stack.puts_off fictionet_layer_linkmemoryMemoryInst self request) := by
   have := @fictionet_layer_link.Counted.Link.takes_known.up
   unfold fictionet_stack.tx.Stack.puts_off tx.Stack.puts_off
   count_walk
 
 theorem tx.Stack.puts_off.down
-  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB)
-  (request : fictionet_interface_packets.Frame Std.U32)  :
-    Down (fictionet_stack.tx.Stack.puts_off self request) (tx.Stack.puts_off self request) := by
+  {LM : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp R MB) (request : fictionet_interface_packets.Frame Std.U32)  :
+    Down (fictionet_stack.tx.Stack.puts_off fictionet_layer_linkmemoryMemoryInst self request) (tx.Stack.puts_off fictionet_layer_linkmemoryMemoryInst self request) := by
   have := @fictionet_layer_link.Counted.Link.takes_known.down
   unfold fictionet_stack.tx.Stack.puts_off tx.Stack.puts_off
   count_walk
 
 theorem tx.Stack.puts_off.erase
-  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB)
-  (request : fictionet_interface_packets.Frame Std.U32)  :
-    Erases (fictionet_stack.tx.Stack.puts_off self request) (tx.Stack.puts_off self request) :=
-  Erases.of (tx.Stack.puts_off.up self request) (tx.Stack.puts_off.down self request)
+  {LM : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp R MB) (request : fictionet_interface_packets.Frame Std.U32)  :
+    Erases (fictionet_stack.tx.Stack.puts_off fictionet_layer_linkmemoryMemoryInst self request) (tx.Stack.puts_off fictionet_layer_linkmemoryMemoryInst self request) :=
+  Erases.of (tx.Stack.puts_off.up fictionet_layer_linkmemoryMemoryInst self request) (tx.Stack.puts_off.down fictionet_layer_linkmemoryMemoryInst self request)
 
 end fictionet_stack.Counted

@@ -21,7 +21,6 @@
     clippy::string_slice
 )]
 
-pub mod arenas;
 pub mod borrowed;
 mod build;
 pub mod heap;
@@ -29,10 +28,10 @@ pub mod owned;
 pub mod types;
 
 use fictionet_core::{Address, Cidr};
+use fictionet_layer_link::{Arenas as LinkArenas, Link, Memory as LinkMemory};
 use fictionet_stack::sockets::{SocketSet, TcpMemory, UdpMemory};
 
-pub use arenas::InitError;
-pub use build::SetKeys;
+pub use build::{SetKeys, SetMemory, set_of};
 pub use heap::{Heap, HeapOf};
 pub use owned::owned_on;
 pub use types::{Config, RouteTableFull};
@@ -64,16 +63,26 @@ pub struct AddressRefused;
 /// A network interface on the stack.
 ///
 /// Its IP reassembly arena holds `R` octets and its ICMP message arena
-/// `MB`: the largest link MTU it uses is
+/// `MB`, and its link's neighbours live in the memory `LM` names: the largest link MTU it uses is
 /// [`arena_mtu(R, MB)`][fictionet_stack::arena_mtu]. For a link of `mtu`, `R` is
 /// [`reassembly_arena(mtu)`][reassembly_arena] and `MB` is
 /// [`message_arena(mtu)`][message_arena].
-#[derive(Clone)]
-pub struct InterfaceOf<const R: usize, const MB: usize> {
-    core: fictionet_stack::iface::InterfaceOf<R, MB>,
+pub struct InterfaceOf<LM: LinkMemory, const R: usize, const MB: usize> {
+    core: fictionet_stack::iface::InterfaceOf<LM, R, MB>,
 }
 
-impl<const R: usize, const MB: usize> core::fmt::Debug for InterfaceOf<R, MB> {
+impl<LM: LinkMemory, const R: usize, const MB: usize> Clone for InterfaceOf<LM, R, MB>
+where
+    Link<LM>: Clone,
+{
+    fn clone(&self) -> Self {
+        Self {
+            core: self.core.clone(),
+        }
+    }
+}
+
+impl<LM: LinkMemory, const R: usize, const MB: usize> core::fmt::Debug for InterfaceOf<LM, R, MB> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("Interface")
             .field("hardware", &self.hardware_addr())
@@ -118,8 +127,33 @@ const fn route_of(route: GivenRoute) -> Route {
     }
 }
 
-impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
-    /// An interface on `device`, with no addresses.
+/// The octets of an Ethernet interface's address.
+const fn station(address: HardwareAddress) -> Option<[u8; 6]> {
+    match address {
+        HardwareAddress::Ethernet(a) => Some(a.0),
+        HardwareAddress::Ip => None,
+    }
+}
+
+/// Refuses the device [`InterfaceOf::new`] would refuse, before there is
+/// memory for the interface.
+///
+/// # Errors
+///
+/// As [`InterfaceOf::new`].
+pub fn check_device<const R: usize, const MB: usize, D: Device + ?Sized>(
+    address: HardwareAddress,
+    device: &D,
+) -> Result<(), DeviceRefused> {
+    if fictionet_stack::iface::takes_device::<R, MB>(device.capabilities(), station(address)) {
+        Ok(())
+    } else {
+        Err(DeviceRefused)
+    }
+}
+
+impl<LM: LinkMemory, const R: usize, const MB: usize> InterfaceOf<LM, R, MB> {
+    /// An interface on `device` and `link_arenas`, with no addresses.
     ///
     /// # Errors
     ///
@@ -127,16 +161,14 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     /// what the link takes, or on Ethernet the hardware address is
     /// all-zero or multicast.
     pub fn new<D: Device + ?Sized>(
+        link_arenas: LinkArenas<LM>,
         config: Config,
         device: &mut D,
         now: Instant,
     ) -> Result<Self, DeviceRefused> {
-        let address = match config.hardware_addr {
-            HardwareAddress::Ethernet(a) => Some(a.0),
-            HardwareAddress::Ip => None,
-        };
         let Some(mut below) = fictionet_stack::iface::InterfaceOf::new(
-            address,
+            link_arenas,
+            station(config.hardware_addr),
             config.link_sources,
             config.ports,
             config.ipv4_ids,
@@ -203,12 +235,12 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
 
     /// The stack's interface.
     #[must_use]
-    pub const fn core(&self) -> &fictionet_stack::iface::InterfaceOf<R, MB> {
+    pub const fn core(&self) -> &fictionet_stack::iface::InterfaceOf<LM, R, MB> {
         &self.core
     }
 
     /// The stack's interface, to change.
-    pub const fn core_mut(&mut self) -> &mut fictionet_stack::iface::InterfaceOf<R, MB> {
+    pub const fn core_mut(&mut self) -> &mut fictionet_stack::iface::InterfaceOf<LM, R, MB> {
         &mut self.core
     }
 

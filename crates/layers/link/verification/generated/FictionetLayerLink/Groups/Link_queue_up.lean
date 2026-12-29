@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
+public import FictionetLayerLink.Groups.ring_at
 public import FictionetLayerLink.Groups.Link_up_capacity
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -40,18 +41,15 @@ def Link.queue_up
   := do
   if self.owed_up_len < limit
   then
-    let capacity ← Link.up_capacity memoryMemoryInst self
-    let «at» ← self.owed_up_start + self.owed_up_len
-    let at1 ← if «at» >= capacity
-                then «at» - capacity
-                else ok «at»
+    let i ← Link.up_capacity memoryMemoryInst self
+    let «at» ← ring_at self.owed_up_start self.owed_up_len i
     let (s, as_mut_back) ←
       memoryMemoryInst.coreconvertAsMutSelf_OwedUpSliceOwedUpInst.as_mut
         self.owed_up
-    let s1 ← Slice.update s at1 item
-    let i ← self.owed_up_len + 1#usize
+    let s1 ← Slice.update s «at» item
+    let i1 ← self.owed_up_len + 1#usize
     let t := as_mut_back s1
-    ok (true, { self with owed_up := t, owed_up_len := i })
+    ok (true, { self with owed_up := t, owed_up_len := i1 })
   else ok (false, self)
 
 end fictionet_layer_link

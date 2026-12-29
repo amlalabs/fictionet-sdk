@@ -7,7 +7,9 @@ use super::{InterfaceOf, PollResult, Went, poll_result_of};
 use crate::device::Device;
 use crate::sockets::{SocketSet, TcpMemory, UdpMemory};
 use crate::time::Instant;
-use crate::{EthPlan, IpPlan, LowerStep, Stack, TcpEthStep, TcpIpStep, UdpEthStep, UdpIpStep};
+use crate::{
+    EthPlan, IpPlan, LinkMemory, LowerStep, Stack, TcpEthStep, TcpIpStep, UdpEthStep, UdpIpStep,
+};
 
 /// The `len` octets the device lends for a frame, or `None` when it lends
 /// none or fewer: a frame not sent.
@@ -19,7 +21,7 @@ fn lent<D: Device + ?Sized>(device: &mut D, timestamp: Instant, len: usize) -> O
     }
 }
 
-impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
+impl<LM: LinkMemory, const R: usize, const MB: usize> InterfaceOf<LM, R, MB> {
     /// The link's own output, else IP's own (`Stack::prepare_lower`), sent.
     #[allow(
         clippy::inline_always,
@@ -27,7 +29,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     pub(crate) fn lower_step<D: Device + ?Sized>(
-        stack: &mut Stack<R, MB>,
+        stack: &mut Stack<LM, R, MB>,
         timestamp: Instant,
         device: &mut D,
     ) -> Went {
@@ -41,7 +43,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     #[cold]
     #[inline(never)]
     fn lower_send<D: Device + ?Sized>(
-        stack: &mut Stack<R, MB>,
+        stack: &mut Stack<LM, R, MB>,
         timestamp: Instant,
         device: &mut D,
         step: &LowerStep,
@@ -62,7 +64,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     fn send_tcp_ip<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory>(
-        stack: &mut Stack<R, MB>,
+        stack: &mut Stack<LM, R, MB>,
         socket_set: &mut SocketSet<TM, UM>,
         plan: &IpPlan,
         timestamp: Instant,
@@ -84,7 +86,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     fn send_tcp_eth<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory>(
-        stack: &mut Stack<R, MB>,
+        stack: &mut Stack<LM, R, MB>,
         socket_set: &mut SocketSet<TM, UM>,
         plan: &EthPlan,
         timestamp: Instant,
@@ -103,7 +105,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     #[allow(clippy::inline_always, reason = "keeps the send fused in UDP's turn")]
     #[cfg_attr(not(feature = "small"), inline(always))]
     fn send_udp_ip<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory>(
-        stack: &mut Stack<R, MB>,
+        stack: &mut Stack<LM, R, MB>,
         socket_set: &mut SocketSet<TM, UM>,
         plan: &IpPlan,
         timestamp: Instant,
@@ -122,7 +124,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     #[allow(clippy::inline_always, reason = "keeps the send fused in UDP's turn")]
     #[cfg_attr(not(feature = "small"), inline(always))]
     fn send_udp_eth<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory>(
-        stack: &mut Stack<R, MB>,
+        stack: &mut Stack<LM, R, MB>,
         socket_set: &mut SocketSet<TM, UM>,
         plan: &EthPlan,
         timestamp: Instant,

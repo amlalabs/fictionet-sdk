@@ -3,9 +3,9 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Turn
 public import FictionetInterfacePackets.Groups.Frame
+public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_resolving_v6
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_want
-public import FictionetLayerLink.Groups.memory_Arrays
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_deferred
@@ -29,20 +29,33 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::tx::{fictionet_stack::Stack<R, MB>}::defer_tcp_eth]:
+/-- [fictionet_stack::tx::{fictionet_stack::Stack<LM, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp, R, MB>}::defer_tcp_eth]:
     Source: 'crates/stack/src/tx.rs' -/
 def tx.Stack.defer_tcp_eth
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
-  : Type _} {Clause0_Owed : Type _} {R : Std.Usize} {MB : Std.Usize}
-  (fictionet_layer_tcpmemoryMemoryInst : fictionet_layer_tcp.memory.Memory M
-  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (self : Stack R MB)
-  (tcp : fictionet_layer_tcp.Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
-  Clause0_Owed) (now : Std.U64)
+  {LM : Type _} {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours :
+  Type _} {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _}
+  {Clause0_Routers6 : Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed :
+  Type _} {Clause0_OwedUp : Type _} {Clause1_Buffer : Type _} {Clause1_Runs :
+  Type _} {Clause1_Rows : Type _} {Clause1_Owed : Type _} {R : Std.Usize} {MB :
+  Std.Usize} (fictionet_layer_linkmemoryMemoryInst :
+  fictionet_layer_link.memory.Memory LM Clause0_Addresses Clause0_Neighbours
+  Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
+  Clause0_Owed Clause0_OwedUp) (fictionet_layer_tcpmemoryMemoryInst :
+  fictionet_layer_tcp.memory.Memory M Clause1_Buffer Clause1_Runs Clause1_Rows
+  Clause1_Owed)
+  (self : Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp R MB)
+  (tcp : fictionet_layer_tcp.Tcp M Clause1_Buffer Clause1_Runs Clause1_Rows
+  Clause1_Owed) (now : Std.U64)
   (request : fictionet_interface_packets.Frame Std.U32) :
-  Result ((Stack R MB) × (fictionet_layer_tcp.Tcp M Clause0_Buffer
-    Clause0_Runs Clause0_Rows Clause0_Owed))
+  Result ((Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp R MB) × (fictionet_layer_tcp.Tcp M Clause1_Buffer
+    Clause1_Runs Clause1_Rows Clause1_Owed))
   := do
-  let (b, self1) ← tx.Stack.puts_off self request
+  let (b, self1) ←
+    tx.Stack.puts_off fictionet_layer_linkmemoryMemoryInst self request
   let self2 ←
     if b
     then ok self1
@@ -50,20 +63,20 @@ def tx.Stack.defer_tcp_eth
       do
       let l ←
         fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
-          fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-          self1.link now request
+          fictionet_layer_linkmemoryMemoryInst self1.link now request
       ok { self1 with link := l }
   let (o, l) ←
     fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6
-      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-      self2.link request
+      fictionet_layer_linkmemoryMemoryInst self2.link request
   let tcp1 ←
     match o with
     | none => ok tcp
     | some hop =>
       fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6
         fictionet_layer_tcpmemoryMemoryInst tcp hop
-  let self3 ← Stack.sync_link_due { self2 with link := l }
+  let self3 ←
+    Stack.sync_link_due fictionet_layer_linkmemoryMemoryInst
+      { self2 with link := l }
   let tcp2 ←
     fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
       fictionet_layer_tcpmemoryMemoryInst tcp1 now

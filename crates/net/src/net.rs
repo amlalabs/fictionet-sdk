@@ -32,7 +32,7 @@ use handles::private::Here;
 pub use handles::{
     BootstrapSocket, BoundUdp, Socket, TcpListener, TcpSocket, TcpStream, UdpSocket,
 };
-pub use limits::Limits;
+pub use limits::{Layout, Limits};
 pub use secrets::Secrets;
 pub use view::{Listener, Tcp, Udp, UdpMetadata, UdpTable};
 
@@ -49,7 +49,10 @@ use crate::wire::{EthernetAddress, HardwareAddress, Ipv4Address};
 use crate::{
     PollIngressSingleResult, PollResult, Route,
     iface::InterfaceOf,
-    memory::{DefaultAllocator, OwnedTcp, OwnedUdp, STANDARD_MESSAGES, STANDARD_REASSEMBLY},
+    memory::{
+        DefaultAllocator, LinkMemory, OwnedLink, OwnedTcp, OwnedUdp, STANDARD_MESSAGES,
+        STANDARD_REASSEMBLY,
+    },
 };
 
 /// A network of your own: its addresses, its routes and all its sockets.
@@ -63,16 +66,19 @@ use crate::{
 pub struct Net<
     TM: TcpMemory,
     UM: UdpMemory,
+    LM: LinkMemory,
     const R: usize = STANDARD_REASSEMBLY,
     const MB: usize = STANDARD_MESSAGES,
 > {
-    iface: InterfaceOf<R, MB>,
+    iface: InterfaceOf<LM, R, MB>,
     sockets: SocketSet<TM, UM>,
 }
 
-impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Clone for Net<TM, UM, R, MB>
+impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, const R: usize, const MB: usize> Clone
+    for Net<TM, UM, LM, R, MB>
 where
     SocketSet<TM, UM>: Clone,
+    InterfaceOf<LM, R, MB>: Clone,
 {
     fn clone(&self) -> Self {
         Self {
@@ -83,8 +89,8 @@ where
 }
 
 /// Shows the interface's own addresses, and nothing of the sockets.
-impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> core::fmt::Debug
-    for Net<TM, UM, R, MB>
+impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, const R: usize, const MB: usize> core::fmt::Debug
+    for Net<TM, UM, LM, R, MB>
 {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("Net")
@@ -94,13 +100,14 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> core::fmt::D
 }
 
 /// A network on memory it owns, from the allocator `A`: [`Builder::build`].
-pub type OwnedNet<A = DefaultAllocator> = Net<OwnedTcp<A>, OwnedUdp<false, A>>;
+pub type OwnedNet<A = DefaultAllocator> = Net<OwnedTcp<A>, OwnedUdp<false, A>, OwnedLink<A>>;
 /// A network on memory borrowed for `'a`: [`Builder::build_in`]. The guide
 /// [Without a heap](crate::guide::no_heap) shows how to make one.
 pub type BorrowedNet<'a> = OwnedNet<Borrowed<'a>>;
 /// An [`OwnedNet`] that can ask for its own IPv4 address, with
 /// [`Net::start_bootstrap`]: [`Builder::acquiring`], then [`Builder::build`].
-pub type AcquiringOwnedNet<A = DefaultAllocator> = Net<OwnedTcp<A>, OwnedUdp<true, A>>;
+pub type AcquiringOwnedNet<A = DefaultAllocator> =
+    Net<OwnedTcp<A>, OwnedUdp<true, A>, OwnedLink<A>>;
 /// A [`BorrowedNet`] that can ask for its own IPv4 address, with
 /// [`Net::start_bootstrap`]: [`Builder::acquiring`], then [`Builder::build_in`].
 pub type AcquiringBorrowedNet<'a> = AcquiringOwnedNet<Borrowed<'a>>;
@@ -128,7 +135,9 @@ const fn broadcast(port: u16) -> UdpTo {
     }
 }
 
-impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, R, MB> {
+impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, const R: usize, const MB: usize>
+    Net<TM, UM, LM, R, MB>
+{
     /// Takes the packets that have arrived at `device`, and sends those that are due.
     ///
     /// Nothing moves without it. Call it in a loop, work on your sockets after each
@@ -524,7 +533,7 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
 
     /// The interface and the socket set, for this crate's tests of the set.
     #[cfg(test)]
-    pub(crate) const fn split(&mut self) -> (&mut InterfaceOf<R, MB>, &mut SocketSet<TM, UM>) {
+    pub(crate) const fn split(&mut self) -> (&mut InterfaceOf<LM, R, MB>, &mut SocketSet<TM, UM>) {
         (&mut self.iface, &mut self.sockets)
     }
 
@@ -911,7 +920,7 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     /// # }
     /// ```
     #[inline]
-    pub fn udp_mut(&mut self, socket: &impl BoundUdp) -> Udp<UdpTable<'_, UM, R, MB>> {
+    pub fn udp_mut(&mut self, socket: &impl BoundUdp) -> Udp<UdpTable<'_, UM, LM, R, MB>> {
         let table = UdpTable {
             sockets: self.sockets.udp_mut(),
             iface: self.iface.core(),

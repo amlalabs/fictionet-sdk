@@ -1,4 +1,5 @@
-#![no_std]
+#![cfg_attr(not(test), no_std)]
+#![cfg_attr(fictionet_model, feature(allocator_api))]
 //! The link as one layer of Fictionet's combined stack: Ethernet (RFC 894 for
 //! IPv4, RFC 2464 for IPv6) with ARP (RFC 826, RFC 1122 section 2.3.2) and
 //! a host's IPv6 Neighbor Discovery (RFC 4861) with duplicate address
@@ -33,7 +34,7 @@ use fictionet_interface_packets::{
     LinkCast, LinkParameters, Taken, ToIp,
 };
 
-pub use memory::{Arenas, Arrays, Config, Layout, Memory, layout, owed_up_places};
+pub use memory::{Arenas, Config, Layout, Memory, OwnedLink, RouterLink, layout, owed_up_places};
 pub use nd::{Nd, OwnState};
 pub use ndwire::{LinkOption, NdOut};
 
@@ -510,10 +511,14 @@ const fn after(at: usize, size: usize) -> usize {
 }
 
 /// The place `offset` steps past `start` in a ring of `size` places
-/// (`start < size`, `offset < size`).
+/// (`start < size`, `offset < size`). No sum in it passes `size`.
 pub(crate) const fn ring_at(start: usize, offset: usize, size: usize) -> usize {
-    let at = start + offset;
-    if at >= size { at - size } else { at }
+    let to_end = size - start;
+    if offset >= to_end {
+        offset - to_end
+    } else {
+        start + offset
+    }
 }
 
 /// Whether `address` may be the hardware address of a link of `medium`: on
@@ -1249,16 +1254,17 @@ impl<M: Memory> Link<M> {
         let count = self.neighbours_len();
         let mut at = self.place_of(address);
         if self.held(at, now) {
-            let n = &mut self.neighbours.as_mut()[at];
+            let held = self.neighbours.as_ref()[at];
             // Within a second of its last update a held link address is not
             // replaced by another, except by an announcement (Linux
             // `arp_process`: locktime and `is_garp`).
             if matches!(announced, Announced::No)
-                & (n.link != link)
-                & (now < n.updated.saturating_add(LOCK_MS))
+                & (held.link != link)
+                & (now < held.updated.saturating_add(LOCK_MS))
             {
                 return true;
             }
+            let n = &mut self.neighbours.as_mut()[at];
             n.link = link;
             n.until = until;
             n.updated = now;
@@ -1996,7 +2002,7 @@ impl<M: Memory> Link<M> {
             reason = "usize::from(bool) does not translate (Aeneas gives a Prop)"
         )]
         let reserve = if !ipv6 & (ipv6_pending == 0) { 1 } else { 0 };
-        self.owed_up_len + pending + reserve < self.up_capacity()
+        pending + reserve < self.up_capacity() - self.owed_up_len
     }
 
     /// The places of the ring of records owed up.
@@ -2011,11 +2017,7 @@ impl<M: Memory> Link<M> {
 
     fn queue_up(&mut self, item: OwedUp, limit: usize) -> bool {
         if self.owed_up_len < limit {
-            let capacity = self.up_capacity();
-            let mut at = self.owed_up_start + self.owed_up_len;
-            if at >= capacity {
-                at -= capacity;
-            }
+            let at = ring_at(self.owed_up_start, self.owed_up_len, self.up_capacity());
             self.owed_up.as_mut()[at] = item;
             self.owed_up_len += 1;
             return true;
@@ -2810,8 +2812,13 @@ const fn arrive_ip(octets: &[u8], ipv6_disabled: bool) -> Arrival<ToIp<&[u8]>, D
 }
 
 #[cfg(test)]
+extern crate self as fictionet_layer_link;
+
+#[cfg(test)]
 mod tests {
     mod instant;
     mod no_hangs;
     mod pulls_end;
+    mod suite;
+    mod work_counts;
 }

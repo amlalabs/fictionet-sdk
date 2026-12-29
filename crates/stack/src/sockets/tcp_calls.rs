@@ -11,8 +11,8 @@ use super::tcp::{
     CloseError, ConnectError, EPHEMERAL_COUNT, ListenError, SendError, State, bound_of,
     next_ephemeral,
 };
-use crate::Stack;
 use crate::iface::{Context, InterfaceOf};
+use crate::{LinkMemory, Stack};
 use fictionet_core::{Address, Endpoint};
 use fictionet_layer_link::nd::MIN_LINK_MTU;
 
@@ -170,10 +170,10 @@ impl<TM: TcpMemory> TcpSockets<TM> {
     }
 
     /// [`TcpCalls::connect`](super::TcpCalls::connect).
-    pub(super) fn connect<const R: usize, const MB: usize>(
+    pub(super) fn connect<LM: LinkMemory, const R: usize, const MB: usize>(
         &mut self,
         h: TcpHandle,
-        interface: &mut InterfaceOf<R, MB>,
+        interface: &mut InterfaceOf<LM, R, MB>,
         remote: Endpoint,
         local: ListenEndpoint,
     ) -> Result<(), ConnectError> {
@@ -308,9 +308,9 @@ const fn bad_remote(remote: Address) -> bool {
 
 /// The source address of an active OPEN from `local` to `remote`, and
 /// whether its local port is to be drawn.
-fn active_ends<const R: usize, const MB: usize>(
+fn active_ends<LM: LinkMemory, const R: usize, const MB: usize>(
     cx: &Context,
-    stack: &Stack<R, MB>,
+    stack: &Stack<LM, R, MB>,
     remote: Endpoint,
     local: ListenEndpoint,
 ) -> Result<(Address, bool), ConnectError> {

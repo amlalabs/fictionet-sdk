@@ -88,10 +88,10 @@ def Link.has_resolution_credit
     if (¬ ipv6) && (ipv6_pending = 0#usize)
     then _root_.Counted.C.pure 1#usize
     else _root_.Counted.C.pure 0#usize
-  let i ← _root_.Counted.lift (self.owed_up_len + pending1)
-  let i1 ← _root_.Counted.lift (i + reserve)
-  let i2 ← Link.up_capacity memoryMemoryInst self
-  _root_.Counted.C.pure (decide (i1 < i2))
+  let i ← _root_.Counted.lift (pending1 + reserve)
+  let i1 ← Link.up_capacity memoryMemoryInst self
+  let i2 ← _root_.Counted.lift (i1 - self.owed_up_len)
+  _root_.Counted.C.pure (decide (i < i2))
 
 theorem Link.has_resolution_credit_loop0.up
   (neighbours : Slice Neighbour) (ipv4_pending : Std.Usize)

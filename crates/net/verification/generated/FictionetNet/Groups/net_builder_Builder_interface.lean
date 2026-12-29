@@ -7,12 +7,14 @@ public import FictionetCore.Groups.entropy_IsnKey
 public import FictionetCore.Groups.entropy_NdSource
 public import FictionetCore.Groups.entropy_PortSource
 public import FictionetCore.Groups.entropy_UdpPortSource
+public import FictionetLayerLink.Groups.Kept
+public import FictionetLayerLink.Groups.memory_Arenas
 public import FictionetStack.Groups.time_Instant
 public import FictionetNet.Groups.error_BuildError
 public import FictionetNet.Groups.iface_build_SetKeys
 public import FictionetNet.Groups.iface_InterfaceOf
 public import FictionetNet.Groups.iface_InterfaceOf_new
-public import FictionetNet.Groups.net_limits_Limits
+public import FictionetNet.Groups.net_limits_Neighbours
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -33,12 +35,23 @@ namespace fictionet_net
 /-- [fictionet_net::net::builder::{fictionet_net::net::builder::Builder<A, ACQUIRE, R, MB>}::interface]:
     Source: 'crates/net/src/net/builder.rs' -/
 def net.builder.Builder.interface
-  {A : Type _} {D : Type _} {ACQUIRE : Bool} {R : Std.Usize} {MB : Std.Usize}
-  (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device D)
-  (self : net.builder.Builder A ACQUIRE R MB) (device : D)
+  {A : Type _} {LM : Type _} {D : Type _} {Clause0_Addresses : Type _}
+  {Clause0_Neighbours : Type _} {Clause0_Own : Type _} {Clause0_Neighbours6 :
+  Type _} {Clause0_Routers6 : Type _} {Clause0_Destinations6 : Type _}
+  {Clause0_Owed : Type _} {Clause0_OwedUp : Type _} {ACQUIRE : Bool} {R :
+  Std.Usize} {MB : Std.Usize} (fictionet_layer_linkmemoryMemoryInst :
+  fictionet_layer_link.memory.Memory LM Clause0_Addresses Clause0_Neighbours
+  Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
+  Clause0_Owed Clause0_OwedUp) (fictionet_stackdeviceDeviceInst :
+  fictionet_stack.device.Device D) (self : net.builder.Builder A ACQUIRE R MB)
+  (link : fictionet_layer_link.memory.Arenas LM Clause0_Addresses
+  Clause0_Neighbours Clause0_Own Clause0_Neighbours6 Clause0_Routers6
+  Clause0_Destinations6 Clause0_Owed Clause0_OwedUp) (device : D)
   (now : fictionet_stack.time.Instant) :
-  Result ((core.result.Result ((iface.InterfaceOf R MB) × iface.build.SetKeys)
-    error.BuildError) × D)
+  Result ((core.result.Result ((iface.InterfaceOf LM Clause0_Addresses
+    Clause0_Neighbours Clause0_Own Clause0_Neighbours6 Clause0_Routers6
+    Clause0_Destinations6 Clause0_Owed Clause0_OwedUp R MB) ×
+    iface.build.SetKeys) error.BuildError) × D)
   := do
   let ik ←
     fictionet_core.entropy.IsnKey.new self.secrets.tcp_sequence_numbers
@@ -50,7 +63,8 @@ def net.builder.Builder.interface
   let iik ←
     fictionet_core.entropy.Ipv4IdKey.new self.secrets.ipv4_identifications
   let (r, device1) ←
-    iface.InterfaceOf.new R MB fictionet_stackdeviceDeviceInst
+    iface.InterfaceOf.new R MB fictionet_layer_linkmemoryMemoryInst
+      fictionet_stackdeviceDeviceInst link
       {
         hardware_addr := self.hardware,
         receive_limit := self.receive_limit,

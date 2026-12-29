@@ -21,8 +21,19 @@ set_option linter.unreachableTactic false
 namespace fictionet_stack.Counted
 
 def tx.Stack.prepare_ip
-  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) :
-  C ((Option tx.IpStep) × (Stack R MB))
+  {LM : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp R MB) :
+  C ((Option tx.IpStep) × (Stack LM Clause0_Addresses Clause0_Neighbours
+    Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
+    Clause0_Owed Clause0_OwedUp R MB))
   := counted_do
   _root_.Counted.tick.{0}
   let (o, i) ←
@@ -34,8 +45,7 @@ def tx.Stack.prepare_ip
   | some unit =>
     let (s, l) ←
       fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
-        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-        self.link unit.requested
+        fictionet_layer_linkmemoryMemoryInst self.link unit.requested
     let (self1, result) ←
       match s with
       | fictionet_core.layer.Sending.Now link_hdr =>
@@ -55,7 +65,8 @@ def tx.Stack.prepare_ip
       | fictionet_core.layer.Sending.Later =>
         counted_do
         let (b, self2) ←
-          tx.Stack.puts_off { self with link := l, ip := i } unit.requested
+          tx.Stack.puts_off fictionet_layer_linkmemoryMemoryInst
+            { self with link := l, ip := i } unit.requested
         let (s1, o1) ←
           if b
           then _root_.Counted.C.pure (self2, some fictionet_core.layer.Retry.OnLowerProgress)
@@ -63,8 +74,8 @@ def tx.Stack.prepare_ip
             counted_do
             let (o2, l1) ←
               fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want_retry
-                fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-                self2.link self.last_now unit.requested
+                fictionet_layer_linkmemoryMemoryInst self2.link self.last_now
+                unit.requested
             _root_.Counted.C.pure ({ self2 with link := l1 }, o2)
         _root_.Counted.C.pure (s1, tx.IpStep.DrainLink o1)
       | fictionet_core.layer.Sending.Never why =>
@@ -74,12 +85,22 @@ def tx.Stack.prepare_ip
             (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
             R MB) i self.last_now why
         _root_.Counted.C.pure ({ self with link := l, ip := i1 }, tx.IpStep.DrainLink none)
-    let self2 ← Stack.sync_link_due self1
+    let self2 ←
+      Stack.sync_link_due fictionet_layer_linkmemoryMemoryInst self1
     _root_.Counted.C.pure (some result, self2)
 
 theorem tx.Stack.prepare_ip.up
-  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB)  :
-    Up (fictionet_stack.tx.Stack.prepare_ip self) (tx.Stack.prepare_ip self) := by
+  {LM : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp R MB)  :
+    Up (fictionet_stack.tx.Stack.prepare_ip fictionet_layer_linkmemoryMemoryInst self) (tx.Stack.prepare_ip fictionet_layer_linkmemoryMemoryInst self) := by
   have := @fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare.up
   have := @fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header.up
   have := @fictionet_stack.Counted.tx.Stack.puts_off.up
@@ -90,8 +111,17 @@ theorem tx.Stack.prepare_ip.up
   count_walk
 
 theorem tx.Stack.prepare_ip.down
-  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB)  :
-    Down (fictionet_stack.tx.Stack.prepare_ip self) (tx.Stack.prepare_ip self) := by
+  {LM : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp R MB)  :
+    Down (fictionet_stack.tx.Stack.prepare_ip fictionet_layer_linkmemoryMemoryInst self) (tx.Stack.prepare_ip fictionet_layer_linkmemoryMemoryInst self) := by
   have := @fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare.down
   have := @fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header.down
   have := @fictionet_stack.Counted.tx.Stack.puts_off.down
@@ -102,8 +132,17 @@ theorem tx.Stack.prepare_ip.down
   count_walk
 
 theorem tx.Stack.prepare_ip.erase
-  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB)  :
-    Erases (fictionet_stack.tx.Stack.prepare_ip self) (tx.Stack.prepare_ip self) :=
-  Erases.of (tx.Stack.prepare_ip.up self) (tx.Stack.prepare_ip.down self)
+  {LM : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp R MB)  :
+    Erases (fictionet_stack.tx.Stack.prepare_ip fictionet_layer_linkmemoryMemoryInst self) (tx.Stack.prepare_ip fictionet_layer_linkmemoryMemoryInst self) :=
+  Erases.of (tx.Stack.prepare_ip.up fictionet_layer_linkmemoryMemoryInst self) (tx.Stack.prepare_ip.down fictionet_layer_linkmemoryMemoryInst self)
 
 end fictionet_stack.Counted

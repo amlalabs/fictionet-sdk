@@ -8,13 +8,14 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 
 use fictionet_net::memory::{
-    OwnedTcp, OwnedUdp, STANDARD_MESSAGES, STANDARD_REASSEMBLY, message_arena, reassembly_arena,
+    OwnedLink, OwnedTcp, OwnedUdp, STANDARD_MESSAGES, STANDARD_REASSEMBLY, message_arena,
+    reassembly_arena,
 };
 use fictionet_net::socket::tcp::TcpOptions;
 use fictionet_net::{Net, TcpListener, TcpStream};
 
 /// A network whose interface's arenas are `R` and `MB` octets.
-type NetOf<const R: usize, const MB: usize> = Net<OwnedTcp, OwnedUdp<false>, R, MB>;
+type NetOf<const R: usize, const MB: usize> = Net<OwnedTcp, OwnedUdp<false>, OwnedLink, R, MB>;
 
 /// The arenas of an interface configured for a 9000-octet link.
 const JR: usize = reassembly_arena(9000);

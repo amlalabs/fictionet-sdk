@@ -23,6 +23,7 @@ pub mod flow;
 )]
 pub mod flow_ends;
 
+use fictionet_block::Block;
 use fictionet_core::layer::{Layer, Pulled, Rows, Takes};
 use fictionet_core::{Address, Cidr, CookieKey, DadSource, Endpoint, NdSource, PortSource};
 use fictionet_interface_datagrams::{
@@ -47,6 +48,17 @@ use fictionet_stack::sockets::{
 };
 use fictionet_stack::time::Instant;
 use flow::{Flow, open_active, open_passive, state};
+use std::alloc::Global;
+
+/// The arenas of a host's link with places for eight IPv4 and eight IPv6
+/// neighbours and 32 notices.
+fn host_arenas() -> fictionet_layer_link::Arenas<fictionet_layer_link::OwnedLink<Global>> {
+    fictionet_layer_link::Arenas::on(
+        Block::repeat(fictionet_layer_link::NO_NEIGHBOUR, 8, Global).unwrap(),
+        Block::repeat(fictionet_layer_link::nd::NO_NEIGHBOUR6, 8, Global).unwrap(),
+        Block::repeat(fictionet_layer_link::NOTHING_UP, 32, Global).unwrap(),
+    )
+}
 
 const BUF: usize = 512;
 const RUNS: usize = 8;
@@ -280,12 +292,14 @@ impl Device for Wire {
 }
 
 type Iface = InterfaceOf<
+    fictionet_layer_link::OwnedLink<Global>,
     { fictionet_stack::reassembly_arena(1500) },
     { fictionet_stack::message_arena(1500) },
 >;
 
 fn iface(wire: &mut Wire) -> Iface {
     let mut iface = Iface::new(
+        host_arenas(),
         None,
         fictionet_layer_link::Sources {
             nd: NdSource::new([1; 32]),

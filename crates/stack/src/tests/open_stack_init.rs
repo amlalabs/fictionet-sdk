@@ -29,7 +29,7 @@ use fictionet_layer_udp::{
     Addresses, Arenas as UdpArenas, Bootstrap, Config as UdpConfig, HostConfig, MIN_RECEIVE_BUFFER,
     Memory as UdpMemory, Meta, Queue, Socket, SourceCheck, Udp, layout as udp_layout,
 };
-use fictionet_stack::{IFACE_MAX_ADDR_COUNT, Routing, Stack, TcpEthStep, UdpEthStep, Upper};
+use fictionet_stack::{HostStack, IFACE_MAX_ADDR_COUNT, Routing, TcpEthStep, UdpEthStep, Upper};
 
 /// `FictionetSpec.Ip.ipv4MinReassembly` (rfc/ip/Ip/Spec/WireSpec.lean): the datagram
 /// size every IPv4 host must reassemble (RFC 791 section 3.1).
@@ -87,7 +87,7 @@ impl Upper for Transports {
 }
 
 struct Node {
-    stack: Stack,
+    stack: HostStack,
     up: Transports,
     ip: u32,
 }
@@ -115,7 +115,8 @@ fn node(last: u8, seed: u64) -> Node {
     nd[..8].copy_from_slice(&seed.to_le_bytes());
     let mut dad = [6; 32];
     dad[..8].copy_from_slice(&seed.to_le_bytes());
-    let mut stack = <Stack>::new(
+    let mut stack = HostStack::new(
+        crate::host_arenas(),
         Medium::Ethernet,
         address,
         MTU,
@@ -126,7 +127,7 @@ fn node(last: u8, seed: u64) -> Node {
         fictionet_core::Ipv4IdKey::new([7; 32]),
         0,
     )
-    .expect("Stack::new succeeds");
+    .expect("HostStack::new succeeds");
     let mut addrs4 = [NO_CIDR4; IFACE_MAX_ADDR_COUNT];
     addrs4[0] = Cidr4 {
         address: ip,

@@ -29,7 +29,7 @@ def interface.Used.may_ask
   | fictionet_core.addresses.Address.V6 _ =>
     let i ←
       fictionet_layer_link.Counted.nd.Nd.assigned_source
-        places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+        fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
         self.link.nd
     _root_.Counted.C.pure (i != 0#u128)
 

@@ -106,10 +106,11 @@ fn lent(t: &TcpLimits, u: &UdpLimits, mtu: usize, at: usize, off: isize) -> Resu
 }
 
 /// Takes every socket of `t` and `u`, and finds each empty and of its size.
-fn fill<TM, UM>(net: &mut Net<TM, UM>, t: &TcpLimits, u: &UdpLimits)
+fn fill<TM, UM, LM>(net: &mut Net<TM, UM, LM>, t: &TcpLimits, u: &UdpLimits)
 where
     TM: fictionet_stack::sockets::TcpMemory,
     UM: fictionet_stack::sockets::UdpMemory,
+    LM: fictionet_net::memory::LinkMemory,
 {
     let peer = Address::from(core::net::Ipv4Addr::from(PEER));
     let host = Address::from(core::net::Ipv4Addr::from(HOST));

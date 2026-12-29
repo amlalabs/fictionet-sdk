@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple_arrive
+public import FictionetLayerLink.Groups.memory_RouterLink_Insts_Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8A_fce26bd62f36ffe7
 public import FictionetNet.Groups.iface_types_Route
 public import FictionetStack.Groups.time_Instant
 public import FictionetRouter.Groups.rules_Origin
@@ -12,7 +13,6 @@ public import FictionetRouter.Groups.memory_Held
 public import FictionetRouter.Groups.interface_Port
 public import FictionetRouter.Groups.table_Table_port_mut
 public import FictionetRouter.Groups.table_Table_now_ms
-public import FictionetRouter.Groups.places_Places_Insts_Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32_IS_ROUTER
 public import FictionetRouter.Groups.queue_Queue_at_hand_mut
 public import FictionetRouter.Groups.memory_Slot_begin
 public import FictionetRouter.Groups.router_Came
@@ -68,7 +68,7 @@ def router.Router.receive_frame
         queue.Queue.at_hand_mut roomRoomSlotsSlotInst self.queue
       let (a, l) ←
         fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
-          places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+          fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
           used.link ms { bytes }
       let (came, slot1) ← router.keep slot a
       let t1 ← fictionet_stackdeviceDeviceInst.release t

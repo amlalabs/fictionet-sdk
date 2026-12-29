@@ -7,8 +7,8 @@ public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetInterfacePackets.Groups.Frame
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_wrap
 public import FictionetLayerLink.Groups.HEADER
+public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Link_wrap_resolved
-public import FictionetLayerLink.Groups.memory_Arrays
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_emit
@@ -43,18 +43,30 @@ structure tx.EthPlan where
   ip_request : fictionet_interface_datagrams.IpSend Std.U32 Unit
   link_request : fictionet_interface_packets.Frame Std.U32
 
-/-- [fictionet_stack::tx::{fictionet_stack::Stack<R, MB>}::emit_tcp_eth]:
+/-- [fictionet_stack::tx::{fictionet_stack::Stack<LM, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp, R, MB>}::emit_tcp_eth]:
     Source: 'crates/stack/src/tx.rs'
     Visibility: public -/
 def tx.Stack.emit_tcp_eth
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
-  : Type _} {Clause0_Owed : Type _} {R : Std.Usize} {MB : Std.Usize}
-  (fictionet_layer_tcpmemoryMemoryInst : fictionet_layer_tcp.memory.Memory M
-  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (self : Stack R MB)
-  (tcp : fictionet_layer_tcp.Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
-  Clause0_Owed) (plan : tx.EthPlan) (out : Slice Std.U8) :
-  Result ((Stack R MB) × (fictionet_layer_tcp.Tcp M Clause0_Buffer
-    Clause0_Runs Clause0_Rows Clause0_Owed) × (Slice Std.U8))
+  {LM : Type _} {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours :
+  Type _} {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _}
+  {Clause0_Routers6 : Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed :
+  Type _} {Clause0_OwedUp : Type _} {Clause1_Buffer : Type _} {Clause1_Runs :
+  Type _} {Clause1_Rows : Type _} {Clause1_Owed : Type _} {R : Std.Usize} {MB :
+  Std.Usize} (fictionet_layer_linkmemoryMemoryInst :
+  fictionet_layer_link.memory.Memory LM Clause0_Addresses Clause0_Neighbours
+  Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
+  Clause0_Owed Clause0_OwedUp) (fictionet_layer_tcpmemoryMemoryInst :
+  fictionet_layer_tcp.memory.Memory M Clause1_Buffer Clause1_Runs Clause1_Rows
+  Clause1_Owed)
+  (self : Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp R MB)
+  (tcp : fictionet_layer_tcp.Tcp M Clause1_Buffer Clause1_Runs Clause1_Rows
+  Clause1_Owed) (plan : tx.EthPlan) (out : Slice Std.U8) :
+  Result ((Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp R MB) × (fictionet_layer_tcp.Tcp M Clause1_Buffer
+    Clause1_Runs Clause1_Rows Clause1_Owed) × (Slice Std.U8))
   := do
   let i := Slice.len out
   if (((fictionet_layer_link.HEADER <= plan.hdr_len) && (plan.hdr_len <=
@@ -116,9 +128,11 @@ def tx.Stack.emit_tcp_eth
             { «end» := plan.total }
         let (l, s5) ←
           fictionet_layer_link.Link.wrap_resolved
-            fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-            self.link self.last_now plan.link_request plan.mac s4
-        let self2 ← Stack.sync_link_due { self with link := l, ip := i1 }
+            fictionet_layer_linkmemoryMemoryInst self.link self.last_now
+            plan.link_request plan.mac s4
+        let self2 ←
+          Stack.sync_link_due fictionet_layer_linkmemoryMemoryInst
+            { self with link := l, ip := i1 }
         let out5 := index_mut_back3 s5
         ok (self2, out5)
     let i2 := Slice.len out3

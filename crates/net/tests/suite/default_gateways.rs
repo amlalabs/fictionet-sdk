@@ -65,6 +65,7 @@ impl Host {
             hardware,
             super::secrets_of(1, 1),
             Limits::new()
+                .neighbours(8)
                 .udp_sockets(2)
                 .udp_datagrams(64)
                 .udp_queue_bytes(2048),

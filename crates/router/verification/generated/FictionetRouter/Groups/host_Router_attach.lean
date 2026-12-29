@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Cidr
+public import FictionetLayerLink.Groups.Kept
 public import FictionetNet.Groups.iface_types_Route
 public import FictionetNet.Groups.net_Net
 public import FictionetNet.Groups.net_Net_set_ip_addrs
@@ -39,16 +40,19 @@ namespace fictionet_router
     Visibility: public -/
 def host.Router.attach
   {Ports : Type _} {Routes : Type _} {Slots : Type _} {R : Type _} {D : Type _}
-  {TM : Type _} {UM : Type _} {Clause5_Entries : Type _}
+  {TM : Type _} {UM : Type _} {LM : Type _} {Clause5_Entries : Type _}
   {Clause5_Clause0_Buffer : Type _} {Clause5_Clause0_Runs : Type _}
   {Clause5_Clause0_Rows : Type _} {Clause5_Clause0_Owed : Type _}
   {Clause6_Entries : Type _} {Clause6_Clause0_Meta : Type _}
   {Clause6_Clause0_Payload : Type _} {Clause6_Clause0_Rows : Type _}
-  {Clause6_Clause0_Addresses : Type _} {MTU : Std.Usize} {RB : Std.Usize} {MB :
-  Std.Usize} (roomRoomPortsPortInst : room.Room Ports (interface.Port D))
-  (roomRoomRoutesPairUsizeRouteInst : room.Room Routes (Std.Usize ×
-  fictionet_net.iface.types.Route)) (roomRoomSlotsSlotInst : room.Room Slots
-  (memory.Slot MTU)) (rulesRuleInst : rules.Rule R)
+  {Clause6_Clause0_Addresses : Type _} {Clause7_Addresses : Type _}
+  {Clause7_Neighbours : Type _} {Clause7_Own : Type _} {Clause7_Neighbours6 :
+  Type _} {Clause7_Routers6 : Type _} {Clause7_Destinations6 : Type _}
+  {Clause7_Owed : Type _} {Clause7_OwedUp : Type _} {MTU : Std.Usize} {RB :
+  Std.Usize} {MB : Std.Usize} (roomRoomPortsPortInst : room.Room Ports
+  (interface.Port D)) (roomRoomRoutesPairUsizeRouteInst : room.Room Routes
+  (Std.Usize × fictionet_net.iface.types.Route)) (roomRoomSlotsSlotInst :
+  room.Room Slots (memory.Slot MTU)) (rulesRuleInst : rules.Rule R)
   (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device D)
   (fictionet_stacksocketsTcpMemoryInst : fictionet_stack.sockets.TcpMemory TM
   Clause5_Entries Clause5_Clause0_Buffer Clause5_Clause0_Runs
@@ -56,16 +60,23 @@ def host.Router.attach
   (fictionet_stacksocketsUdpMemoryInst : fictionet_stack.sockets.UdpMemory UM
   Clause6_Entries Clause6_Clause0_Meta Clause6_Clause0_Payload
   Clause6_Clause0_Rows Clause6_Clause0_Addresses)
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
+  Clause7_Addresses Clause7_Neighbours Clause7_Own Clause7_Neighbours6
+  Clause7_Routers6 Clause7_Destinations6 Clause7_Owed Clause7_OwedUp)
   (self : router.Router Ports Routes Slots R)
-  (net : fictionet_net.net.Net TM UM Clause5_Entries Clause5_Clause0_Buffer
+  (net : fictionet_net.net.Net TM UM LM Clause5_Entries Clause5_Clause0_Buffer
   Clause5_Clause0_Runs Clause5_Clause0_Rows Clause5_Clause0_Owed
   Clause6_Entries Clause6_Clause0_Meta Clause6_Clause0_Payload
-  Clause6_Clause0_Rows Clause6_Clause0_Addresses RB MB) :
-  Result ((core.result.Result Unit Error) × (fictionet_net.net.Net TM UM
+  Clause6_Clause0_Rows Clause6_Clause0_Addresses Clause7_Addresses
+  Clause7_Neighbours Clause7_Own Clause7_Neighbours6 Clause7_Routers6
+  Clause7_Destinations6 Clause7_Owed Clause7_OwedUp RB MB) :
+  Result ((core.result.Result Unit Error) × (fictionet_net.net.Net TM UM LM
     Clause5_Entries Clause5_Clause0_Buffer Clause5_Clause0_Runs
     Clause5_Clause0_Rows Clause5_Clause0_Owed Clause6_Entries
     Clause6_Clause0_Meta Clause6_Clause0_Payload Clause6_Clause0_Rows
-    Clause6_Clause0_Addresses RB MB))
+    Clause6_Clause0_Addresses Clause7_Addresses Clause7_Neighbours Clause7_Own
+    Clause7_Neighbours6 Clause7_Routers6 Clause7_Destinations6 Clause7_Owed
+    Clause7_OwedUp RB MB))
   := do
   let r ←
     host.Router.addresses roomRoomPortsPortInst
@@ -80,14 +91,16 @@ def host.Router.attach
         fictionet_core.addresses.Cidr)) val.cidrs { «end» := val.len }
     let (r1, net1) ←
       fictionet_net.net.Net.set_ip_addrs fictionet_stacksocketsTcpMemoryInst
-        fictionet_stacksocketsUdpMemoryInst net s
+        fictionet_stacksocketsUdpMemoryInst
+        fictionet_layer_linkmemoryMemoryInst net s
     match r1 with
     | core.result.Result.Ok _ =>
       let a ← host.ROUTES
       let s1 ← lift (Array.to_slice a)
       let (r2, net2) ←
         fictionet_net.net.Net.set_routes fictionet_stacksocketsTcpMemoryInst
-          fictionet_stacksocketsUdpMemoryInst net1 s1
+          fictionet_stacksocketsUdpMemoryInst
+          fictionet_layer_linkmemoryMemoryInst net1 s1
       match r2 with
       | core.result.Result.Ok _ => ok (core.result.Result.Ok (), net2)
       | core.result.Result.Err _ =>

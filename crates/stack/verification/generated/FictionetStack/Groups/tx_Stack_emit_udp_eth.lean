@@ -5,8 +5,8 @@ public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.layer_Turn
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_wrap
 public import FictionetLayerLink.Groups.HEADER
+public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Link_wrap_resolved
-public import FictionetLayerLink.Groups.memory_Arrays
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_emit
 public import FictionetLayerUdp.Groups.memory_Config
 public import FictionetLayerUdp.Groups.memory_Memory
@@ -31,19 +31,30 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::tx::{fictionet_stack::Stack<R, MB>}::emit_udp_eth]:
+/-- [fictionet_stack::tx::{fictionet_stack::Stack<LM, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp, R, MB>}::emit_udp_eth]:
     Source: 'crates/stack/src/tx.rs'
     Visibility: public -/
 def tx.Stack.emit_udp_eth
-  {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
-  : Type _} {Clause0_Addresses : Type _} {R : Std.Usize} {MB : Std.Usize}
-  (fictionet_layer_udpmemoryMemoryInst : fictionet_layer_udp.memory.Memory M
-  Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
-  (self : Stack R MB)
-  (udp : fictionet_layer_udp.Udp M Clause0_Meta Clause0_Payload Clause0_Rows
-  Clause0_Addresses) (plan : tx.EthPlan) (out : Slice Std.U8) :
-  Result ((Stack R MB) × (fictionet_layer_udp.Udp M Clause0_Meta
-    Clause0_Payload Clause0_Rows Clause0_Addresses) × (Slice Std.U8))
+  {LM : Type _} {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours :
+  Type _} {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _}
+  {Clause0_Routers6 : Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed :
+  Type _} {Clause0_OwedUp : Type _} {Clause1_Meta : Type _} {Clause1_Payload :
+  Type _} {Clause1_Rows : Type _} {Clause1_Addresses : Type _} {R : Std.Usize}
+  {MB : Std.Usize} (fictionet_layer_linkmemoryMemoryInst :
+  fictionet_layer_link.memory.Memory LM Clause0_Addresses Clause0_Neighbours
+  Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
+  Clause0_Owed Clause0_OwedUp) (fictionet_layer_udpmemoryMemoryInst :
+  fictionet_layer_udp.memory.Memory M Clause1_Meta Clause1_Payload Clause1_Rows
+  Clause1_Addresses)
+  (self : Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp R MB)
+  (udp : fictionet_layer_udp.Udp M Clause1_Meta Clause1_Payload Clause1_Rows
+  Clause1_Addresses) (plan : tx.EthPlan) (out : Slice Std.U8) :
+  Result ((Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp R MB) × (fictionet_layer_udp.Udp M Clause1_Meta
+    Clause1_Payload Clause1_Rows Clause1_Addresses) × (Slice Std.U8))
   := do
   let i := Slice.len out
   if (((fictionet_layer_link.HEADER <= plan.hdr_len) && (plan.hdr_len <=
@@ -72,8 +83,8 @@ def tx.Stack.emit_udp_eth
         { «end» := plan.total }
     let (l, s5) ←
       fictionet_layer_link.Link.wrap_resolved
-        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-        self.link self.last_now plan.link_request plan.mac s4
+        fictionet_layer_linkmemoryMemoryInst self.link self.last_now
+        plan.link_request plan.mac s4
     let (out3, b) ←
       match plan.link_request.next_hop with
       | fictionet_core.addresses.Address.V4 _ =>
@@ -84,7 +95,9 @@ def tx.Stack.emit_udp_eth
         ok (out4, true)
     let self1 ←
       if b
-      then Stack.sync_link_due { self with link := l, ip := i1 }
+      then
+        Stack.sync_link_due fictionet_layer_linkmemoryMemoryInst
+          { self with link := l, ip := i1 }
       else ok { self with link := l, ip := i1 }
     if plan.total < plan.frame_len
     then

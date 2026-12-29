@@ -7,10 +7,10 @@ public import FictionetLayerIp.Groups.Cidr6
 public import FictionetLayerIp.Groups.given_GivenAddrs_of_loop
 public import FictionetLayerIp.Groups.given_GivenAddrs_split_loop
 public import FictionetLayerLink.Groups.Medium
+public import FictionetLayerLink.Groups.memory_RouterLink_Insts_Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8A_fce26bd62f36ffe7
 public import FictionetLayerLink.Groups.nd_NEIGHBOURS6
 public import FictionetRouter.Groups.kinds_may_hold
 public import FictionetRouter.Groups.Counts
-public import FictionetRouter.Groups.places_Places_Insts_Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32_IS_ROUTER
 public import FictionetRouter.Groups.interface_Used_answer_broadcasts_loop
 public import FictionetRouter.Groups.interface_Used_replace_loop0
 public section
@@ -45,7 +45,7 @@ def interface.Used.set_ip_addrs
     let (v4, n4, v6, n6) ← fictionet_layer_ip.given.GivenAddrs.split own
     let b ←
       fictionet_layer_link.Link.ipv6_disabled
-        places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+        fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
         self.link
     if ((n4 > fictionet_layer_link.memory.Config.DEFAULT.addresses) || (n6 >
       fictionet_layer_link.memory.Config.DEFAULT.addresses6)) || ((n6 >

@@ -3,6 +3,7 @@ module
 public import FictionetLayerLink.Groups.memory_Config
 import all FictionetLayerLink.Groups.memory_Config
 public import FictionetLayerLinkCounted.memory_at_least_one
+public import FictionetLayerLinkCounted.memory_at_least_one_beside
 public import FictionetLayerLinkCounted.memory_at_least_two
 public import FictionetLayerLinkCounted.memory_owed_up_places
 public import CoreProofs.Lemmas.CountedBound
@@ -21,28 +22,29 @@ def memory.layout (config : memory.Config) :
   C memory.Layout
   := counted_do
   _root_.Counted.tick.{0}
-  let i ← memory.at_least_one config.neighbours
-  let i1 ← memory.at_least_one config.neighbours6
-  let i2 ← memory.at_least_two config.routers6
-  let i3 ← memory.at_least_one config.owed
-  let i4 ← memory.owed_up_places config.upward_notices i i1
+  let neighbours ← memory.at_least_one config.neighbours
+  let routers6 ← memory.at_least_two config.routers6
+  let neighbours6 ← memory.at_least_one_beside config.neighbours6 routers6
+  let i ← memory.at_least_one config.owed
+  let i1 ← memory.owed_up_places config.upward_notices neighbours neighbours6
   _root_.Counted.C.pure
     {
       addresses := config.addresses,
-      neighbours := i,
+      neighbours,
       addresses6 := config.addresses6,
-      neighbours6 := i1,
-      routers6 := i2,
+      neighbours6,
+      routers6,
       destinations6 := config.destinations6,
-      owed := i3,
+      owed := i,
       upward_notices := config.upward_notices,
-      owed_up := i4
+      owed_up := i1
     }
 
 theorem memory.layout.up (config : memory.Config)  :
     Up (fictionet_layer_link.memory.layout config) (memory.layout config) := by
   have := @fictionet_layer_link.Counted.memory.at_least_one.up
   have := @fictionet_layer_link.Counted.memory.at_least_two.up
+  have := @fictionet_layer_link.Counted.memory.at_least_one_beside.up
   have := @fictionet_layer_link.Counted.memory.owed_up_places.up
   unfold fictionet_layer_link.memory.layout memory.layout
   count_walk
@@ -51,6 +53,7 @@ theorem memory.layout.down (config : memory.Config)  :
     Down (fictionet_layer_link.memory.layout config) (memory.layout config) := by
   have := @fictionet_layer_link.Counted.memory.at_least_one.down
   have := @fictionet_layer_link.Counted.memory.at_least_two.down
+  have := @fictionet_layer_link.Counted.memory.at_least_one_beside.down
   have := @fictionet_layer_link.Counted.memory.owed_up_places.down
   unfold fictionet_layer_link.memory.layout memory.layout
   count_walk

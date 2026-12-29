@@ -6,6 +6,8 @@ public import FictionetLayerIp.Groups.given_GivenAddrs_NONE
 public import FictionetLayerIp.Groups.icmp_Limit_new
 public import FictionetLayerLink.Groups.Link_new
 public import FictionetLayerLink.Groups.Medium
+public import FictionetLayerLink.Groups.memory_ArenasRouterLinkArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32_router
+public import FictionetLayerLink.Groups.memory_RouterLink_Insts_Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8A_fce26bd62f36ffe7
 public import FictionetLayerLink.Groups.station_allowed
 public import FictionetNet.Groups.wire_EthernetAddress
 public import FictionetStack.Groups.device_DeviceCapabilities_ip_mtu
@@ -13,9 +15,7 @@ public import FictionetStack.Groups.device_Medium
 public import FictionetStack.Groups.time_Instant
 public import FictionetRouter.Groups.Error
 public import FictionetRouter.Groups.interface_Port
-public import FictionetRouter.Groups.places_Places_Insts_Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32_IS_ROUTER
 public import FictionetRouter.Groups.interface_LinkSecrets
-public import FictionetRouter.Groups.places_empty
 public import FictionetRouter.Groups.Counts_NONE
 public import FictionetRouter.Groups.interface_Used_set_ip_addrs
 public import FictionetRouter.Groups.places_CONFIG
@@ -61,11 +61,12 @@ def interface.Port.new
         let i ← fictionet_stack.device.DeviceCapabilities.ip_mtu of_device
         let mtu ← lift (UScalar.cast .U32 i)
         let c ← places.CONFIG
-        let a1 ← places.empty
+        let a1 ←
+          fictionet_layer_link.memory.ArenasRouterLinkArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.router
         let s ← interface.LinkSecrets.into_sources secrets
         let link ←
           fictionet_layer_link.Link.new
-            places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+            fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
             c a1 fictionet_layer_link.Medium.Ethernet a s mtu
         match link with
         | none => ok (core.result.Result.Err Error.Device)
@@ -101,11 +102,12 @@ def interface.Port.new
         let i ← fictionet_stack.device.DeviceCapabilities.ip_mtu of_device
         let mtu ← lift (UScalar.cast .U32 i)
         let c ← places.CONFIG
-        let a ← places.empty
+        let a ←
+          fictionet_layer_link.memory.ArenasRouterLinkArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.router
         let s ← interface.LinkSecrets.into_sources secrets
         let link ←
           fictionet_layer_link.Link.new
-            places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+            fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
             c a fictionet_layer_link.Medium.Ip station s mtu
         match link with
         | none => ok (core.result.Result.Err Error.Device)

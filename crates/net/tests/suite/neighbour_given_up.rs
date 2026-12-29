@@ -60,6 +60,7 @@ pub fn host(port: &mut FixedPipe, wire: &mut FixedPipe) -> OwnedNet {
         hardware,
         super::secrets_of(1, 1),
         Limits::new()
+            .neighbours(8)
             .tcp_sockets(8)
             .tcp_receive_bytes(2048)
             .tcp_send_bytes(2048)

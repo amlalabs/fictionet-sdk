@@ -8,13 +8,13 @@ use fictionet_interface_packets::{Address4Request, AddressRequest, LinkCall, ToI
 use fictionet_layer_ip::{
     Cidr4, Cidr6, GivenAddrs, IFACE_MAX_ADDR_COUNT, Limit, mask4, select_source4, select_source6,
 };
-use fictionet_layer_link::{Config, Link, Medium, Sources};
+use fictionet_layer_link::{Arenas, Config, Link, Medium, RouterLink, Sources};
 use fictionet_net::phy::{Device, Medium as DeviceMedium};
 use fictionet_net::wire::HardwareAddress;
 
 use crate::kinds::{anycast_of, is_broadcast_of, is_link_local, is_v4, may_hold, same};
 use crate::message::Neighbor;
-use crate::places::{self, Places};
+use crate::places;
 use crate::{Counts, Error, Origin};
 
 /// Two random values that a [`Port`] needs, so that others can't guess when it sends and
@@ -97,7 +97,7 @@ impl<D: fmt::Debug> fmt::Debug for Port<D> {
 #[derive(Clone)]
 pub struct Used<D> {
     pub device: D,
-    pub link: Link<Places>,
+    pub link: Link<RouterLink>,
     device_mtu: usize,
     own: GivenAddrs,
     /// The rate of the router's errors about what comes in here.
@@ -296,7 +296,7 @@ impl<D: Device> Port<D> {
         let mtu = of_device.ip_mtu() as u32;
         let link = Link::new(
             &places::CONFIG,
-            places::empty(),
+            Arenas::router(),
             medium,
             station,
             secrets.into_sources(),

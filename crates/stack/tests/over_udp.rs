@@ -5,6 +5,8 @@
 //! outer UDP carrying the inner layer, so a case that type-checks but
 //! carries nothing fails.
 
+use fictionet_block::Block;
+use std::alloc::Global;
 use std::collections::VecDeque;
 
 use fictionet_core::Address;
@@ -17,9 +19,7 @@ use fictionet_layer_ip::{
     Ip, Limits as IpLimits, Memory as IpMemory, Message, NO_CIDR4, NO_CIDR6, NO_MESSAGE, NO_ROUTE4,
     NO_ROUTE6, QUEUE, ROUTES as IP_ROUTES, Route4, Route6, SLOTS, Slot,
 };
-use fictionet_layer_link::{
-    Arenas as LinkArenas, Arrays as LinkArrays, Config as LinkConfig, Link, Medium,
-};
+use fictionet_layer_link::{Config as LinkConfig, Link, Medium, OwnedLink};
 use fictionet_layer_tcp::{
     Arenas as TcpArenas, Config as TcpConfig, Conn, Memory as TcpMemory, NO_RESET, Owed as TcpOwed,
     RESETS, Run, Tcp, runs_for,
@@ -29,6 +29,16 @@ use fictionet_layer_udp::{
     Memory as UdpMemory, Meta, Peer, Queue as UdpQueue, Socket as UdpRow, ToUser, Udp,
 };
 use smoltcp::wire::{Icmpv4Packet, Ipv4Packet};
+
+/// The arenas of a host's link with places for eight IPv4 and eight IPv6
+/// neighbours and 32 notices.
+fn host_arenas() -> fictionet_layer_link::Arenas<OwnedLink<Global>> {
+    fictionet_layer_link::Arenas::on(
+        Block::repeat(fictionet_layer_link::NO_NEIGHBOUR, 8, Global).unwrap(),
+        Block::repeat(fictionet_layer_link::nd::NO_NEIGHBOUR6, 8, Global).unwrap(),
+        Block::repeat(fictionet_layer_link::NOTHING_UP, 32, Global).unwrap(),
+    )
+}
 
 // ---------------------------------------------------------------- the parts
 
@@ -95,10 +105,10 @@ impl UdpMemory for Datagrams {
     const BOOTSTRAP: fictionet_layer_udp::Bootstrap = fictionet_layer_udp::Bootstrap::Acquiring;
 }
 
-fn ethernet_link(address: [u8; 4], mac_last: u8, mtu: usize) -> Link<LinkArrays> {
+fn ethernet_link(address: [u8; 4], mac_last: u8, mtu: usize) -> Link<OwnedLink<Global>> {
     let mut link = Link::new(
         &LinkConfig::DEFAULT,
-        LinkArenas::arrays(),
+        host_arenas(),
         Medium::Ethernet,
         [2, 0, 0, 0, 0, mac_last],
         fictionet_layer_link::Sources {
@@ -215,7 +225,7 @@ fn udp(address: [u8; 4], port: u16, size_max: usize) -> Udp<Datagrams> {
 }
 
 /// The real lower stack of a host on the outer Ethernet.
-fn lower(last: u8) -> Chain<Link<LinkArrays>, Ip<IpArena>> {
+fn lower(last: u8) -> Chain<Link<OwnedLink<Global>>, Ip<IpArena>> {
     Chain::new(ethernet_link(outer(last), last, MTU), ip(outer(last), MTU))
 }
 
@@ -480,7 +490,8 @@ fn contains(hay: &[u8], needle: &[u8]) -> bool {
 
 /// Link, IP, then the connected UDP binding, then TCP: TCP's segments are
 /// the binding's UDP payloads.
-type TcpOverUdp = Chain<Chain<Chain<Link<LinkArrays>, Ip<IpArena>>, ConnectedUdp>, Tcp<Streams>>;
+type TcpOverUdp =
+    Chain<Chain<Chain<Link<OwnedLink<Global>>, Ip<IpArena>>, ConnectedUdp>, Tcp<Streams>>;
 
 fn tcp_over_udp(last: u8) -> TcpOverUdp {
     Chain::new(
@@ -528,7 +539,8 @@ fn tcp_runs_over_a_udp_carrier() {
 
 /// Link, IP, then the connected UDP binding, then a second UDP layer: the
 /// inner UDP datagrams are the binding's UDP payloads.
-type UdpOverUdp = Chain<Chain<Chain<Link<LinkArrays>, Ip<IpArena>>, ConnectedUdp>, Udp<Datagrams>>;
+type UdpOverUdp =
+    Chain<Chain<Chain<Link<OwnedLink<Global>>, Ip<IpArena>>, ConnectedUdp>, Udp<Datagrams>>;
 
 fn udp_over_udp(last: u8, port: u16) -> UdpOverUdp {
     Chain::new(
@@ -741,12 +753,12 @@ fn a_carried_connection_to_a_port_unreachable_is_refused() {
 // ------------------------------------------- 3. Ethernet over a UDP carrier
 
 /// The whole inner stack: Ethernet, IP, TCP and UDP, at an inner address.
-type Inner = Chain<Chain<Link<LinkArrays>, Ip<IpArena>>, Pair<Tcp<Streams>, Udp<Datagrams>>>;
+type Inner = Chain<Chain<Link<OwnedLink<Global>>, Ip<IpArena>>, Pair<Tcp<Streams>, Udp<Datagrams>>>;
 
 /// The outer stack: Ethernet, IP, TCP and UDP, the UDP socket on the
 /// VXLAN port. IP hands up to a pair of transports (its refusal is the
 /// pair's), so the outer UDP sits beside a TCP that this test leaves idle.
-type Outer = Chain<Chain<Link<LinkArrays>, Ip<IpArena>>, Pair<Tcp<Streams>, Udp<Datagrams>>>;
+type Outer = Chain<Chain<Link<OwnedLink<Global>>, Ip<IpArena>>, Pair<Tcp<Streams>, Udp<Datagrams>>>;
 
 fn inner_stack(last: u8) -> Inner {
     Chain::new(

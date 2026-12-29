@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
+public import FictionetLayerLink.Groups.Kept
 public import FictionetStack.Groups.iface_settings_InterfaceOf_leave_group4
 public import FictionetStack.Groups.iface_settings_InterfaceOf_leave_group6
 public import FictionetNet.Groups.iface_InterfaceOf
@@ -22,26 +23,39 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_net
-/-- [fictionet_net::iface::{fictionet_net::iface::InterfaceOf<R, MB>}::leave_multicast_group]:
+/-- [fictionet_net::iface::{fictionet_net::iface::InterfaceOf<LM, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp, R, MB>}::leave_multicast_group]:
     Source: 'crates/net/src/iface.rs'
     Visibility: public -/
 def iface.InterfaceOf.leave_multicast_group
-  {T2 : Type _} {R : Std.Usize} {MB : Std.Usize} (coreconvertIntoT2AddressInst
-  : core.convert.Into T2 fictionet_core.addresses.Address)
-  (self : iface.InterfaceOf R MB) (addr : T2) :
-  Result (Bool × (iface.InterfaceOf R MB))
+  {LM : Type _} {T3 : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours
+  : Type _} {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _}
+  {Clause0_Routers6 : Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed :
+  Type _} {Clause0_OwedUp : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (coreconvertIntoT3AddressInst : core.convert.Into T3
+  fictionet_core.addresses.Address)
+  (self : iface.InterfaceOf LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp R MB) (addr : T3) :
+  Result (Bool × (iface.InterfaceOf LM Clause0_Addresses Clause0_Neighbours
+    Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
+    Clause0_Owed Clause0_OwedUp R MB))
   := do
-  let a ← coreconvertIntoT2AddressInst.into addr
+  let a ← coreconvertIntoT3AddressInst.into addr
   match a with
   | fictionet_core.addresses.Address.V4 a1 =>
     let i ← lift (core.num.U32.from_be_bytes a1)
     let (b, io) ←
-      fictionet_stack.iface.settings.InterfaceOf.leave_group4 self.core i
+      fictionet_stack.iface.settings.InterfaceOf.leave_group4
+        fictionet_layer_linkmemoryMemoryInst self.core i
     ok (b, { core := io })
   | fictionet_core.addresses.Address.V6 a1 =>
     let i ← lift (core.num.U128.from_be_bytes a1)
     let (b, io) ←
-      fictionet_stack.iface.settings.InterfaceOf.leave_group6 self.core i
+      fictionet_stack.iface.settings.InterfaceOf.leave_group6
+        fictionet_layer_linkmemoryMemoryInst self.core i
     ok (b, { core := io })
 
 end fictionet_net

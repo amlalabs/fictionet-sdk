@@ -111,7 +111,6 @@ public import FictionetRouterCounted.options_once_bit
 public import FictionetRouterCounted.options_quad
 public import FictionetRouterCounted.options_stamp
 public import FictionetRouterCounted.places_CONFIG
-public import FictionetRouterCounted.places_empty
 public import FictionetRouterCounted.queue_END
 public import FictionetRouterCounted.queue_Place
 public import FictionetRouterCounted.queue_Queue_after

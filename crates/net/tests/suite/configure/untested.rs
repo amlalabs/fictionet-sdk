@@ -6,6 +6,7 @@
 
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::error::BindError;
+use fictionet_net::memory::LinkMemory;
 use fictionet_net::wire::Ipv6Address;
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
@@ -43,7 +44,11 @@ fn own(net: u16) -> Cidr {
 
 /// The host with its address on network 1 tested, and the one on network 2
 /// as `second` says; with a default router if `router`.
-fn start<TM: TcpMemory, UM: UdpMemory>(h: &mut Host<TM, UM>, second: Second, router: bool) {
+fn start<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+    h: &mut Host<TM, UM, LM>,
+    second: Second,
+    router: bool,
+) {
     h.addresses(&[own(1)]);
     if router {
         h.routes(&[default_route(V6, R1)]);
@@ -66,7 +71,10 @@ fn start<TM: TcpMemory, UM: UdpMemory>(h: &mut Host<TM, UM>, second: Second, rou
 
 /// The host starts a connection and sends a datagram from its tested
 /// address to `to`; the stations its SYN and its datagram went to.
-fn sends_to<TM: TcpMemory, UM: UdpMemory>(h: &mut Host<TM, UM>, to: Address) -> [Option<u8>; 2] {
+fn sends_to<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+    h: &mut Host<TM, UM, LM>,
+    to: Address,
+) -> [Option<u8>; 2] {
     h.sent.clear();
     let from = |port: u16| Endpoint::new(on(1, OWN), port);
     let _connection = h.net.connect(Endpoint::new(to, 80), from(50000));
@@ -85,14 +93,17 @@ fn sends_to<TM: TcpMemory, UM: UdpMemory>(h: &mut Host<TM, UM>, to: Address) -> 
 }
 
 /// Whether the host asked for the link address of `target`.
-fn asked<TM: TcpMemory, UM: UdpMemory>(h: &Host<TM, UM>, target: Address) -> bool {
+fn asked<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+    h: &Host<TM, UM, LM>,
+    target: Address,
+) -> bool {
     h.sent.iter().any(|s| {
         s.is_icmp(255, 135) && s.tested().is_none() && (s.payload[8..24] == octets(target))
     })
 }
 
-fn a_neighbour_is_reached<TM: TcpMemory, UM: UdpMemory>(
-    mut h: Host<TM, UM>,
+fn a_neighbour_is_reached<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+    mut h: Host<TM, UM, LM>,
     second: Second,
     router: bool,
 ) {
@@ -119,7 +130,10 @@ fn a_neighbour_on_the_network_of_a_duplicate_is_reached() {
     reached(Second::Duplicate);
 }
 
-fn not_an_address<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>, second: Second) {
+fn not_an_address<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+    mut h: Host<TM, UM, LM>,
+    second: Second,
+) {
     start(&mut h, second, false);
     let untested = on(2, OWN);
     // RFC 6724 section 4: the candidate sources are the assigned addresses.
@@ -160,7 +174,11 @@ fn an_untested_address_is_no_source_and_is_not_answered_for() {
     }
 }
 
-fn other_networks<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>, second: Second, router: bool) {
+fn other_networks<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory>(
+    mut h: Host<TM, UM, LM>,
+    second: Second,
+    router: bool,
+) {
     let next = router.then_some(R1);
     start(&mut h, second, router);
     let elsewhere = on(3, PEER);

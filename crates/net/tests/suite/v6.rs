@@ -16,13 +16,14 @@ use fictionet_net::socket::tcp::TcpOptions;
 use fictionet_net::{Limits, Net, Route, TcpListener, TcpStream, UdpMetadata};
 use fictionet_net::{
     PollIngressSingleResult, PollResult,
-    memory::{OwnedTcp, OwnedUdp, message_arena, reassembly_arena},
+    memory::{OwnedLink, OwnedTcp, OwnedUdp, message_arena, reassembly_arena},
 };
 
 /// A network whose interface is configured for a 9000-octet link: it uses
 /// each device's MTU here, up to 9000.
-type V6Net = Net<OwnedTcp, OwnedUdp<false>, { reassembly_arena(9000) }, { message_arena(9000) }>;
 use fictionet_core::{Address, Cidr, Endpoint};
+type V6Net =
+    Net<OwnedTcp, OwnedUdp<false>, OwnedLink, { reassembly_arena(9000) }, { message_arena(9000) }>;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;
 use fictionet_net::socket::udp::{SendRefusal, UdpError};

@@ -13,7 +13,7 @@ use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRequest};
 use fictionet_layer_tcp::{Memory as TcpRows, Tcp};
 use fictionet_layer_udp::{Memory as UdpRows, Udp};
 use fictionet_stack::sockets::{Capacities, SocketSet, TcpEntry, TcpMemory, UdpEntry, UdpMemory};
-use fictionet_stack::{Stack, TcpEthStep, TcpIpStep, UdpEthStep, UdpIpStep};
+use fictionet_stack::{HostStack, TcpEthStep, TcpIpStep, UdpEthStep, UdpIpStep};
 
 /// Binds `udp`'s first row to `port` of every address.
 pub fn bind<M: UdpRows>(udp: &mut Udp<M>, port: u16) {
@@ -70,13 +70,13 @@ pub fn frame_of(len: usize, fill: u8, write: impl FnOnce(&mut [u8])) -> Vec<u8> 
 }
 
 /// The link's own output, else IP's own (`Stack::prepare_lower`).
-pub fn lower(s: &mut Stack, fill: u8) -> Option<Vec<u8>> {
+pub fn lower(s: &mut HostStack, fill: u8) -> Option<Vec<u8>> {
     let step = s.prepare_lower()?;
     Some(frame_of(step.frame_len(), fill, |f| s.emit_lower(&step, f)))
 }
 
 /// TCP's next segment.
-pub fn tcp_step<M: TcpRows>(s: &mut Stack, tcp: &mut Tcp<M>, fill: u8) -> Went {
+pub fn tcp_step<M: TcpRows>(s: &mut HostStack, tcp: &mut Tcp<M>, fill: u8) -> Went {
     if s.is_ip_medium() {
         match s.prepare_tcp_ip(tcp) {
             TcpIpStep::Emit(plan) => {
@@ -97,7 +97,7 @@ pub fn tcp_step<M: TcpRows>(s: &mut Stack, tcp: &mut Tcp<M>, fill: u8) -> Went {
 }
 
 /// UDP's next datagram.
-pub fn udp_step<M: UdpRows>(s: &mut Stack, udp: &mut Udp<M>, fill: u8) -> Went {
+pub fn udp_step<M: UdpRows>(s: &mut HostStack, udp: &mut Udp<M>, fill: u8) -> Went {
     if s.is_ip_medium() {
         match s.prepare_udp_ip(udp) {
             UdpIpStep::Emit(plan) => {
@@ -119,7 +119,7 @@ pub fn udp_step<M: UdpRows>(s: &mut Stack, udp: &mut Udp<M>, fill: u8) -> Went {
 
 /// The egress of one poll.
 pub fn egress<TM: TcpMemory, UM: UdpMemory>(
-    s: &mut Stack,
+    s: &mut HostStack,
     up: &mut SocketSet<TM, UM>,
     fill: u8,
 ) -> Vec<Vec<u8>> {
@@ -154,7 +154,7 @@ pub fn egress<TM: TcpMemory, UM: UdpMemory>(
 
 /// One poll at `now`: the clock, the pull, the egress.
 pub fn poll<TM: TcpMemory, UM: UdpMemory>(
-    s: &mut Stack,
+    s: &mut HostStack,
     up: &mut SocketSet<TM, UM>,
     now: u64,
     fill: u8,

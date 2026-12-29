@@ -17,9 +17,11 @@
 //! The link under IP, and TCP beside UDP, are stacks:
 //!
 //! ```
+//! use std::alloc::Global;
+//!
 //! use fictionet_core::layer::{Chain, Pair};
 //! use fictionet_layer_ip::{Cidr4, Cidr6, Ip, Message, Route4, Route6, Slot};
-//! use fictionet_layer_link::{Arrays, Link};
+//! use fictionet_layer_link::{Link, OwnedLink};
 //! use fictionet_layer_tcp::{Conn, Memory, Owed, Run, Tcp};
 //! use fictionet_layer_udp::{Meta, Socket, Udp};
 //!
@@ -52,7 +54,7 @@
 //!     const BOOTSTRAP: fictionet_layer_udp::Bootstrap = fictionet_layer_udp::Bootstrap::Acquiring;
 //! }
 //!
-//! fn lower(_: Chain<Link<Arrays>, Ip<Packets>>) {}
+//! fn lower(_: Chain<Link<OwnedLink<Global>>, Ip<Packets>>) {}
 //! fn transports(_: Pair<Tcp<Streams>, Udp<Datagrams>>) {}
 //! ```
 //!
@@ -61,8 +63,10 @@
 //! (`crates/interfaces/packets`' `IpInput`).
 //!
 //! ```compile_fail,E0271
+//! use std::alloc::Global;
+//!
 //! use fictionet_core::layer::Chain;
-//! use fictionet_layer_link::{Arrays, Link};
+//! use fictionet_layer_link::{Link, OwnedLink};
 //! use fictionet_layer_tcp::{Conn, Memory, Owed, Run, Tcp};
 //!
 //! struct Streams;
@@ -73,7 +77,7 @@
 //!     type Owed = Vec<Owed>;
 //! }
 //!
-//! fn stack(link: Link<Arrays>, tcp: Tcp<Streams>) {
+//! fn stack(link: Link<OwnedLink<Global>>, tcp: Tcp<Streams>) {
 //!     let _ = Chain::new(link, tcp);
 //! }
 //! ```

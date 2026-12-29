@@ -4,6 +4,7 @@
 //! first typed.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use fictionet_block::Block;
 use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Header, Layer, Sending, Takes};
 use fictionet_interface_datagrams::SendRefusal;
@@ -11,7 +12,18 @@ use fictionet_interface_frames::{Device, Wire};
 use fictionet_interface_packets::{
     Address4Request, AddressRequest, Frame, IpInput, LinkAnswer, LinkCall, LinkCast, ToIp,
 };
-use fictionet_layer_link::{Announced, Arenas, Arrays, BROADCAST, Config, Insert, Link, Medium};
+use fictionet_layer_link::{Announced, BROADCAST, Config, Insert, Link, Medium, OwnedLink};
+use std::alloc::Global;
+
+/// The arenas of a host's link with places for eight IPv4 and eight IPv6
+/// neighbours and 32 notices.
+fn arenas() -> fictionet_layer_link::Arenas<OwnedLink<Global>> {
+    fictionet_layer_link::Arenas::on(
+        Block::repeat(fictionet_layer_link::NO_NEIGHBOUR, 8, Global).unwrap(),
+        Block::repeat(fictionet_layer_link::nd::NO_NEIGHBOUR6, 8, Global).unwrap(),
+        Block::repeat(fictionet_layer_link::NOTHING_UP, 32, Global).unwrap(),
+    )
+}
 
 fn sources(seed: u64) -> fictionet_layer_link::Sources {
     let mut nd = [3; 32];
@@ -24,16 +36,9 @@ fn sources(seed: u64) -> fictionet_layer_link::Sources {
     }
 }
 
-fn made(medium: Medium, mtu: u32) -> Link<Arrays> {
-    Link::new(
-        &Config::DEFAULT,
-        Arenas::arrays(),
-        medium,
-        OURS,
-        sources(1),
-        mtu,
-    )
-    .expect("the default layout")
+fn made(medium: Medium, mtu: u32) -> Link<OwnedLink<Global>> {
+    Link::new(&Config::DEFAULT, arenas(), medium, OURS, sources(1), mtu)
+        .expect("the default layout")
 }
 
 const OURS: [u8; 6] = [2, 0, 0, 0, 0, 1];
@@ -60,7 +65,7 @@ fn hop6(to: u128, bytes: u32) -> Frame<u32> {
 }
 
 /// Everything a caller of the link can see of it.
-fn seen(l: &mut Link<Arrays>) -> String {
+fn seen(l: &mut Link<OwnedLink<Global>>) -> String {
     let headers: Vec<String> = [
         hop4(YOU, 40),
         hop4(DIRECTED, 40),
@@ -105,7 +110,7 @@ fn seen(l: &mut Link<Arrays>) -> String {
     )
 }
 
-fn configured(medium: Medium, mtu: u32, at: u64) -> Link<Arrays> {
+fn configured(medium: Medium, mtu: u32, at: u64) -> Link<OwnedLink<Global>> {
     let mut l = made(medium, mtu);
     l.advance(at);
     l.address4(Address4Request::Install(ME));
@@ -355,13 +360,13 @@ fn set_ipv4_broadcasts_on_a_configured_link_is_its_configuration() {
 }
 
 /// What a caller can see of the link, its IPv4 neighbour table included.
-fn seen_all(l: &mut Link<Arrays>) -> String {
+fn seen_all(l: &mut Link<OwnedLink<Global>>) -> String {
     format!("{} neighbours={:?}", seen(l), l.neighbours())
 }
 
 /// One of the link states the send bridges are checked in, built the same
 /// way each time it is asked for.
-fn state(k: u8) -> Link<Arrays> {
+fn state(k: u8) -> Link<OwnedLink<Global>> {
     let install = AddressRequest::Install {
         address: V6,
         anycast: false,

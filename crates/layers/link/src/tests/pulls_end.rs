@@ -11,8 +11,7 @@
 
 #![allow(clippy::pedantic, clippy::nursery)]
 
-extern crate std;
-
+use std::alloc::Global;
 use std::collections::BTreeMap;
 use std::format;
 use std::string::String;
@@ -27,11 +26,9 @@ use fictionet_interface_packets::{Address4Request, AddressRequest, Frame};
 
 use crate::nd::{DELAY_FIRST_PROBE_TIME_MS, Neighbour6, OwnState, Reach, Solicit};
 use crate::tests::instant::{ME4, ME6, OURS, Rng, copy, frame, icmp6, peer_mac, peer6, sources};
-use crate::{
-    ARP_ATTEMPTS, Announced, Arenas, Arrays, Config, Insert, Kept, Link, Medium, RETRY_MS,
-};
+use crate::{ARP_ATTEMPTS, Announced, Config, Insert, Kept, Link, Medium, OwnedLink, RETRY_MS};
 
-pub(super) fn notices_left(l: &Link<Arrays>) -> usize {
+pub(super) fn notices_left(l: &Link<OwnedLink<Global>>) -> usize {
     let pending_router = l.upward_notices != 0
         && l.owed_up_len >= l.upward_notices
         && l.nd.default_router() != l.nd.router_told;
@@ -42,7 +39,7 @@ pub(super) fn notices_left(l: &Link<Arrays>) -> usize {
 /// its lookup failed. Else 4 when its timer ran out or it wants a solicitation
 /// that no address is there to send from, 1 when the link address
 /// is known, and 1 when `n` is no listed router.
-fn place_left(l: &Link<Arrays>, n: &Neighbour6) -> usize {
+fn place_left(l: &Link<OwnedLink<Global>>, n: &Neighbour6) -> usize {
     if (n.address == 0) | n.failed {
         return 2;
     }
@@ -59,7 +56,7 @@ fn place_left(l: &Link<Arrays>, n: &Neighbour6) -> usize {
 }
 
 /// The notices the link may still queue at its clock and those it holds.
-fn notices_due(l: &Link<Arrays>) -> usize {
+fn notices_due(l: &Link<OwnedLink<Global>>) -> usize {
     let tests = l.nd.own[..l.nd.own_len]
         .iter()
         .filter(|o| matches!(o.state, OwnState::Tentative))
@@ -101,7 +98,7 @@ struct Seen {
 }
 
 /// `notices_due` at the clock a call at `now` moves the link to.
-fn notices_due_at(l: &Link<Arrays>, now: u64) -> usize {
+fn notices_due_at(l: &Link<OwnedLink<Global>>, now: u64) -> usize {
     let mut at = copy(l);
     at.advance(now);
     notices_due(&at)
@@ -110,11 +107,11 @@ fn notices_due_at(l: &Link<Arrays>, now: u64) -> usize {
 /// Makes one call and compares the count at `now` before and after it.
 /// Answers how much it fell.
 fn counted<R>(
-    l: &mut Link<Arrays>,
+    l: &mut Link<OwnedLink<Global>>,
     now: u64,
     what: &'static str,
     seen: &mut Seen,
-    call: impl FnOnce(&mut Link<Arrays>) -> R,
+    call: impl FnOnce(&mut Link<OwnedLink<Global>>) -> R,
 ) -> (usize, R) {
     let (before, queued) = (notices_due_at(l, now), l.owed_up_len);
     let answer = call(l);
@@ -130,7 +127,7 @@ fn counted<R>(
 }
 
 /// Pulls `l` dry at `now`; each pull that hands a notice up lowers the count.
-fn pull_dry(l: &mut Link<Arrays>, now: u64, seen: &mut Seen) {
+fn pull_dry(l: &mut Link<OwnedLink<Global>>, now: u64, seen: &mut Seen) {
     let mut pulls = 0;
     loop {
         let (fell, up) = counted(l, now, "pull", seen, |l| {
@@ -179,7 +176,7 @@ fn request(rng: &mut Rng) -> Frame<u32> {
 }
 
 /// One of the calls that set the link up, made between two sending loops.
-fn configure(l: &mut Link<Arrays>, now: u64, rng: &mut Rng, seen: &mut Seen) {
+fn configure(l: &mut Link<OwnedLink<Global>>, now: u64, rng: &mut Rng, seen: &mut Seen) {
     *seen.calls.entry("set up").or_default() += 1;
     let k = 2 + rng.below(4) as u8;
     let address4 = 0x0a00_0000 | u32::from(k);
@@ -209,7 +206,7 @@ fn configure(l: &mut Link<Arrays>, now: u64, rng: &mut Rng, seen: &mut Seen) {
 }
 
 /// With nothing owed, the wake is after each time both timers are after.
-fn wake_waits(l: &Link<Arrays>, seen: &mut Seen) {
+fn wake_waits(l: &Link<OwnedLink<Global>>, seen: &mut Seen) {
     let first = l.due.min(l.arp_due).min(u64::MAX - 1);
     if (l.owed_len > 0) | (l.owed_up_len > 0) | (first == 0) {
         return;
@@ -222,7 +219,7 @@ fn wake_waits(l: &Link<Arrays>, seen: &mut Seen) {
 }
 
 /// The calls a sending loop makes at one time, in a random order.
-fn send(l: &mut Link<Arrays>, now: u64, rng: &mut Rng, seen: &mut Seen) {
+fn send(l: &mut Link<OwnedLink<Global>>, now: u64, rng: &mut Rng, seen: &mut Seen) {
     for _ in 0..24 {
         wake_waits(l, seen);
         match rng.below(6) {
@@ -297,8 +294,15 @@ fn the_notices_of_one_time_come_to_an_end_while_frames_go() {
                 },
                 ..Config::DEFAULT
             };
-            let mut l =
-                Link::new(&config, Arenas::arrays(), medium, OURS, sources(seed), mtu).unwrap();
+            let mut l = Link::new(
+                &config,
+                super::suite::arenas(),
+                medium,
+                OURS,
+                sources(seed),
+                mtu,
+            )
+            .unwrap();
             l.address4(Address4Request::Install(ME4));
             if rng.below(4) != 0 {
                 l.request(

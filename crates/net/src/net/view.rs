@@ -8,6 +8,7 @@ use core::ops::{Deref, DerefMut};
 use fictionet_core::{Address, Endpoint};
 use fictionet_interface_byte_stream::socket::{RecvOutcome, SendOutcome, TcpSocketFacade};
 use fictionet_interface_datagrams::IcmpMessage;
+use fictionet_layer_link::Memory as LinkMemory;
 use fictionet_stack::iface::InterfaceOf;
 use fictionet_stack::sockets::{
     TcpCalls, TcpHandle, TcpMemory, TcpSockets, UdpCalls, UdpHandle, UdpMemory, UdpSockets, UdpTo,
@@ -695,8 +696,8 @@ impl<T> core::fmt::Debug for Udp<T> {
 
 /// The part of a network that sends and receives datagrams: the `T` of the [`Udp`] that
 /// [`Net::udp_mut`](super::Net::udp_mut) gives. You never need to write it.
-pub type UdpTable<'a, UM, const R: usize, const MB: usize> =
-    SocketsOn<UdpCalls<&'a mut UdpSockets<UM>>, &'a InterfaceOf<R, MB>>;
+pub type UdpTable<'a, UM, LM, const R: usize, const MB: usize> =
+    SocketsOn<UdpCalls<&'a mut UdpSockets<UM>>, &'a InterfaceOf<LM, R, MB>>;
 
 /// The sockets a call works on, and the interface it sends through. Its parts
 /// are type parameters because Aeneas returns no borrow through a field
@@ -940,9 +941,9 @@ impl<UM: UdpMemory, S: DerefMut<Target = UdpSockets<UM>>, K> Udp<SocketsOn<UdpCa
 
 /// Room for a datagram of `len` octets to `to`, which `fill` fills: sent
 /// when `fill` answers `Some`, else given up.
-pub(super) fn udp_send_with<UM, S, const R: usize, const MB: usize, T>(
+pub(super) fn udp_send_with<LM: LinkMemory, UM, S, const R: usize, const MB: usize, T>(
     sockets: &mut UdpCalls<S>,
-    iface: &InterfaceOf<R, MB>,
+    iface: &InterfaceOf<LM, R, MB>,
     h: UdpHandle,
     len: usize,
     to: &UdpTo,
@@ -962,7 +963,8 @@ where
     Ok(filled)
 }
 
-impl<UM, S, const R: usize, const MB: usize> Udp<SocketsOn<UdpCalls<S>, &InterfaceOf<R, MB>>>
+impl<LM: LinkMemory, UM, S, const R: usize, const MB: usize>
+    Udp<SocketsOn<UdpCalls<S>, &InterfaceOf<LM, R, MB>>>
 where
     UM: UdpMemory,
     S: DerefMut<Target = UdpSockets<UM>>,

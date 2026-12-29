@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.Host_path_mtu_clock
+public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Link_advance
-public import FictionetLayerLink.Groups.memory_Arrays
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.IpArena_Insts_Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
 public import FictionetStack.Groups.tx_LinkPlan
@@ -28,24 +28,38 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::tx::{fictionet_stack::Stack<R, MB>}::prepare_lower]:
+/-- [fictionet_stack::tx::{fictionet_stack::Stack<LM, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp, R, MB>}::prepare_lower]:
     Source: 'crates/stack/src/tx.rs'
     Visibility: public -/
 def tx.Stack.prepare_lower
-  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) :
-  Result ((Option tx.LowerStep) × (Stack R MB))
+  {LM : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp R MB) :
+  Result ((Option tx.LowerStep) × (Stack LM Clause0_Addresses
+    Clause0_Neighbours Clause0_Own Clause0_Neighbours6 Clause0_Routers6
+    Clause0_Destinations6 Clause0_Owed Clause0_OwedUp R MB))
   := do
-  let b ← tx.Stack.needs_link_drain self
+  let b ← tx.Stack.needs_link_drain fictionet_layer_linkmemoryMemoryInst self
   if b
-  then tx.Stack.prepare_lower_link self
+  then tx.Stack.prepare_lower_link fictionet_layer_linkmemoryMemoryInst self
   else
     let l ←
-      fictionet_layer_link.Link.advance
-        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+      fictionet_layer_link.Link.advance fictionet_layer_linkmemoryMemoryInst
         self.link self.last_now
-    let b1 ← tx.Stack.needs_ip_drain { self with link := l }
+    let b1 ←
+      tx.Stack.needs_ip_drain fictionet_layer_linkmemoryMemoryInst
+        { self with link := l }
     if b1
-    then tx.Stack.prepare_lower_ip { self with link := l }
+    then
+      tx.Stack.prepare_lower_ip fictionet_layer_linkmemoryMemoryInst
+        { self with link := l }
     else
       let h ←
         fictionet_layer_ip.Host.path_mtu_clock

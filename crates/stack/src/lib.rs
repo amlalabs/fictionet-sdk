@@ -38,7 +38,7 @@ use fictionet_layer_ip::{
     SLOTS, Slot, data_answered, data_in, mask4, reassembly_bytes, reassembly_data, reply_bytes,
 };
 use fictionet_layer_link::{
-    Arenas as LinkArenas, Arrays as LinkArrays, Config as LinkConfig, Link, Medium as LinkMedium,
+    Arenas as LinkArenas, Config as LinkConfig, Link, Medium as LinkMedium, Memory as LinkMemory,
 };
 use fictionet_layer_udp::{ADDRESSES as UDP_ADDRESSES, Addresses as UdpAddresses};
 use time::Duration;
@@ -173,21 +173,21 @@ const fn next_config_gen(count: u64) -> u64 {
     if next == 0 { 1 } else { next }
 }
 
-/// Builds the stack's link layer on arrays of the default sizes.
-fn link_layer(
+/// Builds the stack's link layer on `arenas`: it holds as many neighbours of
+/// each family as they have places.
+fn link_layer<LM: LinkMemory>(
+    arenas: LinkArenas<LM>,
     medium: LinkMedium,
     address: [u8; 6],
     mtu: u32,
     sources: fictionet_layer_link::Sources,
-) -> Option<Link<LinkArrays>> {
-    Link::new(
-        &LinkConfig::DEFAULT,
-        LinkArenas::arrays(),
-        medium,
-        address,
-        sources,
-        mtu,
-    )
+) -> Option<Link<LM>> {
+    let config = LinkConfig {
+        neighbours: arenas.neighbours.as_ref().len(),
+        neighbours6: arenas.neighbours6.as_ref().len(),
+        ..LinkConfig::DEFAULT
+    };
+    Link::new(&config, arenas, medium, address, sources, mtu)
 }
 
 /// Builds the stack's IP layer on fixed-size arrays with zero heap
@@ -242,8 +242,8 @@ const fn contains_addr4(addrs4: &[Cidr4; IFACE_MAX_ADDR_COUNT], len: usize, addr
 
 /// How many of the IPv4 addresses `link` holds, from the first on, are those
 /// of `addrs4[..len]` in the same order. The link holds one given twice once.
-fn kept_addrs4(
-    link: &Link<LinkArrays>,
+fn kept_addrs4<LM: LinkMemory>(
+    link: &Link<LM>,
     addrs4: &[Cidr4; IFACE_MAX_ADDR_COUNT],
     len: usize,
 ) -> usize {
@@ -283,8 +283,11 @@ const fn contains_addr6(addrs6: &[Cidr6; IFACE_MAX_ADDR_COUNT], len: usize, addr
 /// The Aeneas-translatable core of a Fictionet network interface: link, IP,
 /// address/route configuration, fused RX/TX operations, and the single
 /// monotonic millisecond clock watermark.
-#[derive(Clone)]
-pub(crate) struct Stack<const R: usize = STANDARD_REASSEMBLY, const MB: usize = STANDARD_MESSAGES> {
+pub(crate) struct Stack<
+    LM: LinkMemory,
+    const R: usize = STANDARD_REASSEMBLY,
+    const MB: usize = STANDARD_MESSAGES,
+> {
     /// Single monotonic millisecond clock watermark: every time entry clamps
     /// incoming timestamps to `max(raw_now_ms, last_now)`.
     last_now: u64,
@@ -305,7 +308,7 @@ pub(crate) struct Stack<const R: usize = STANDARD_REASSEMBLY, const MB: usize = 
     addresses: UdpAddresses,
     /// IP's `MMS_S` to an IPv4 and an IPv6 destination (RFC 1122 section 3.3.3).
     sizes: (usize, usize),
-    link: Link<LinkArrays>,
+    link: Link<LM>,
     ip: Ip<IpArena<R, MB>>,
     /// Which transport goes first at the next egress step: TCP's turn
     /// (`Turn::First`) or UDP's, as core's `Pair` takes them in turn.
@@ -313,6 +316,47 @@ pub(crate) struct Stack<const R: usize = STANDARD_REASSEMBLY, const MB: usize = 
     /// How far the egress is with the lookups that would take a known
     /// neighbour's place.
     lookups: Lookups,
+}
+
+impl<LM: LinkMemory, const R: usize, const MB: usize> Clone for Stack<LM, R, MB>
+where
+    Link<LM>: Clone,
+{
+    fn clone(&self) -> Self {
+        Self {
+            last_now: self.last_now,
+            link_due: self.link_due,
+            config_gen: self.config_gen,
+            generation: self.generation,
+            sources: self.sources,
+            addresses: self.addresses,
+            sizes: self.sizes,
+            link: self.link.clone(),
+            ip: self.ip.clone(),
+            turn: self.turn,
+            lookups: self.lookups,
+        }
+    }
+}
+
+#[cfg(test)]
+extern crate std;
+#[cfg(test)]
+use std::alloc::Global;
+
+/// The stack of a host, as the tests make it.
+#[cfg(test)]
+type HostStack = Stack<fictionet_layer_link::OwnedLink<Global>>;
+
+/// The arenas of a host's link with places for eight IPv4 and eight IPv6
+/// neighbours and 32 notices.
+#[cfg(test)]
+fn host_arenas() -> fictionet_layer_link::Arenas<fictionet_layer_link::OwnedLink<Global>> {
+    fictionet_layer_link::Arenas::on(
+        fictionet_block::Block::repeat(fictionet_layer_link::NO_NEIGHBOUR, 8, Global).unwrap(),
+        fictionet_block::Block::repeat(fictionet_layer_link::nd::NO_NEIGHBOUR6, 8, Global).unwrap(),
+        fictionet_block::Block::repeat(fictionet_layer_link::NOTHING_UP, 32, Global).unwrap(),
+    )
 }
 
 /// The lookups that would take the place of a neighbour whose link address is
@@ -342,8 +386,8 @@ fn deliver_link_up_notice<const R: usize, const MB: usize>(
     }
 }
 
-impl<const R: usize, const MB: usize> Stack<R, MB> {
-    /// Creates a new stack for `medium`, hardware `address`, IP `mtu`, the
+impl<LM: LinkMemory, const R: usize, const MB: usize> Stack<LM, R, MB> {
+    /// Creates a new stack on `link_arenas`, for `medium`, hardware `address`, IP `mtu`, the
     /// link's entropy sources `sources`, and initial millisecond clock
     /// `initial_now_ms`.
     ///
@@ -354,6 +398,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
     /// no stack is made (RFC 791 section 3.2).
     #[must_use]
     pub fn new(
+        link_arenas: LinkArenas<LM>,
         medium: LinkMedium,
         address: [u8; 6],
         mtu: usize,
@@ -368,7 +413,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
             clippy::cast_possible_truncation,
             reason = "checked above against MAX_DEVICE_MTU (65535)"
         )]
-        let Some(link) = link_layer(medium, address, mtu as u32, sources) else {
+        let Some(link) = link_layer(link_arenas, medium, address, mtu as u32, sources) else {
             return None;
         };
         let Some(ip) = ip_layer(mtu, ipv4_ids.into_key()) else {
@@ -679,7 +724,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
         // the order given are installed again, which puts each last.
         let mut at = 0;
         while at < link.addresses_len {
-            let held = link.addresses[at];
+            let held = link.addresses.as_ref()[at];
             if contains_addr4(addrs4, len4, held) {
                 at += 1;
             } else {
@@ -713,7 +758,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
         // started over.
         let mut at = 0;
         while at < link.nd.own_len {
-            let held = link.nd.own[at].address;
+            let held = link.nd.own.as_ref()[at].address;
             if contains_addr6(addrs6, len6, held) {
                 at += 1;
             } else {
@@ -1182,7 +1227,7 @@ fn deliver_ip_packet<U: Upper, const R: usize, const MB: usize>(
     }
 }
 
-impl<const R: usize, const MB: usize> Stack<R, MB> {
+impl<LM: LinkMemory, const R: usize, const MB: usize> Stack<LM, R, MB> {
     /// The link took a frame itself (ARP, Neighbor Discovery, one dropped):
     /// IP, and then the transports, may send what they were told to wait
     /// for, as core's chain tells its upper layers.
@@ -1341,13 +1386,15 @@ mod tests {
     extern crate std;
 
     use super::*;
+    use fictionet_layer_link::OwnedLink;
 
     /// A stack with `R` and `MB` octets of arena on a device of `mtu`.
     fn configured<const R: usize, const MB: usize>(
         medium: LinkMedium,
         mtu: usize,
-    ) -> Option<Stack<R, MB>> {
-        Stack::<R, MB>::new(
+    ) -> Option<Stack<OwnedLink<Global>, R, MB>> {
+        Stack::new(
+            host_arenas(),
             medium,
             [2, 0, 0, 0, 0, 1],
             mtu,
@@ -1362,9 +1409,9 @@ mod tests {
 
     #[test]
     fn stack_footprint_tracks_its_configured_arenas() {
-        type Standard = Stack<STANDARD_REASSEMBLY, STANDARD_MESSAGES>;
-        type Jumbo = Stack<{ reassembly_arena(9000) }, { message_arena(9000) }>;
-        assert_eq!(size_of::<Stack>(), size_of::<Standard>());
+        type Standard = Stack<OwnedLink<Global>, STANDARD_REASSEMBLY, STANDARD_MESSAGES>;
+        type Jumbo = Stack<OwnedLink<Global>, { reassembly_arena(9000) }, { message_arena(9000) }>;
+        assert_eq!(size_of::<HostStack>(), size_of::<Standard>());
 
         let arena_growth =
             reassembly_arena(9000) - STANDARD_REASSEMBLY + message_arena(9000) - STANDARD_MESSAGES;
@@ -1469,7 +1516,8 @@ mod tests {
 
     #[test]
     fn ipv6_sync_preserves_ipv4_redirect() {
-        let mut stack = <Stack>::new(
+        let mut stack = HostStack::new(
+            host_arenas(),
             LinkMedium::Ip,
             [0; 6],
             1500,
@@ -1510,7 +1558,8 @@ mod tests {
     fn ipv6_sync_removes_an_owed_packet_from_a_withdrawn_source() {
         let source = 0xfe80_0000_0000_0000_0000_0000_0000_0001;
         let ipv4_group = 0xef00_0001;
-        let mut stack = <Stack>::new(
+        let mut stack = HostStack::new(
+            host_arenas(),
             LinkMedium::Ip,
             [0; 6],
             1500,
@@ -1581,8 +1630,9 @@ mod tests {
         assert!(configured::<R, MB>(LinkMedium::Ethernet, 65_536).is_none());
     }
 
-    fn ip_stack() -> Stack {
-        <Stack>::new(
+    fn ip_stack() -> HostStack {
+        HostStack::new(
+            host_arenas(),
             LinkMedium::Ip,
             [0; 6],
             1500,
@@ -1597,7 +1647,7 @@ mod tests {
     }
 
     /// Calls `configure` with `a4` and `a6` and no routes.
-    fn apply(stack: &mut Stack, a4: &[Cidr4], a6: &[Cidr6]) -> bool {
+    fn apply(stack: &mut HostStack, a4: &[Cidr4], a6: &[Cidr6]) -> bool {
         let mut v4 = [NO_CIDR4; IFACE_MAX_ADDR_COUNT];
         v4[..a4.len()].copy_from_slice(a4);
         let mut v6 = [NO_CIDR6; IFACE_MAX_ADDR_COUNT];
@@ -1672,7 +1722,7 @@ mod tests {
         reason = "the arenas of the stack's IP, as the stack makes them"
     )]
     fn built(
-        stack: &Stack,
+        stack: &HostStack,
         gateway4: u32,
         gateway6: u128,
     ) -> Option<Ip<IpArena<STANDARD_REASSEMBLY, STANDARD_MESSAGES>>> {
@@ -1721,7 +1771,8 @@ mod tests {
             bool,
         ),
     ) -> Option<usize> {
-        let mut stack = <Stack>::new(
+        let mut stack = HostStack::new(
+            host_arenas(),
             medium,
             [2, 0, 0, 0, 0, 1],
             mtu,
@@ -1934,7 +1985,8 @@ mod tests {
         };
         let (mut taken, mut refused) = (0, 0);
         for medium in [LinkMedium::Ip, LinkMedium::Ethernet] {
-            let mut stack = <Stack>::new(
+            let mut stack = HostStack::new(
+                host_arenas(),
                 medium,
                 [2, 0, 0, 0, 0, 1],
                 1500,

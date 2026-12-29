@@ -51,7 +51,16 @@ def Stack.all_addresses_loop
 partial_fixpoint
 
 def Stack.all_addresses
-  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) :
+  {LM : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp R MB) :
   C (fictionet_layer_udp.memory.Addresses (Array Std.U32 4#usize) (Array
     Std.U128 4#usize))
   := counted_do
@@ -133,24 +142,51 @@ theorem Stack.all_addresses_loop.erase
   Erases.of (Stack.all_addresses_loop.up host v4 v6 «at») (Stack.all_addresses_loop.down host v4 v6 «at»)
 
 theorem Stack.all_addresses.up
-  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB)  :
-    Up (fictionet_stack.Stack.all_addresses self) (Stack.all_addresses self) := by
+  {LM : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp R MB)  :
+    Up (fictionet_stack.Stack.all_addresses fictionet_layer_linkmemoryMemoryInst self) (Stack.all_addresses fictionet_layer_linkmemoryMemoryInst self) := by
   have := @fictionet_stack.Counted.Stack.all_addresses_loop.up
   have := @fictionet_layer_ip.Counted.Ip.any_ip.up
   unfold fictionet_stack.Stack.all_addresses Stack.all_addresses
   count_walk
 
 theorem Stack.all_addresses.down
-  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB)  :
-    Down (fictionet_stack.Stack.all_addresses self) (Stack.all_addresses self) := by
+  {LM : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp R MB)  :
+    Down (fictionet_stack.Stack.all_addresses fictionet_layer_linkmemoryMemoryInst self) (Stack.all_addresses fictionet_layer_linkmemoryMemoryInst self) := by
   have := @fictionet_stack.Counted.Stack.all_addresses_loop.down
   have := @fictionet_layer_ip.Counted.Ip.any_ip.down
   unfold fictionet_stack.Stack.all_addresses Stack.all_addresses
   count_walk
 
 theorem Stack.all_addresses.erase
-  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB)  :
-    Erases (fictionet_stack.Stack.all_addresses self) (Stack.all_addresses self) :=
-  Erases.of (Stack.all_addresses.up self) (Stack.all_addresses.down self)
+  {LM : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Stack LM Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp R MB)  :
+    Erases (fictionet_stack.Stack.all_addresses fictionet_layer_linkmemoryMemoryInst self) (Stack.all_addresses fictionet_layer_linkmemoryMemoryInst self) :=
+  Erases.of (Stack.all_addresses.up fictionet_layer_linkmemoryMemoryInst self) (Stack.all_addresses.down fictionet_layer_linkmemoryMemoryInst self)
 
 end fictionet_stack.Counted

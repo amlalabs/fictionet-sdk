@@ -53,7 +53,7 @@ def router.Router.receive_frame
         queue.Queue.at_hand_mut roomRoomSlotsSlotInst self.queue
       let (a, l) ←
         fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
-          places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+          fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
           used.link ms { bytes }
       let (came, slot1) ← router.keep slot a
       let t1 ← _root_.Counted.storage (fictionet_stackdeviceDeviceInst.release t)

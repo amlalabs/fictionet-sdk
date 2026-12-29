@@ -18,7 +18,7 @@ impl From<LayoutError> for BuildError {
     }
 }
 
-use crate::{Error, iface::InitError};
+use crate::Error;
 
 /// Why no network was made.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,17 +46,6 @@ pub enum BuildError {
     /// - The Ethernet address is all zeros, or a multicast one, whose first byte is odd. Give it
     ///   the address of the network card.
     Device,
-}
-
-impl From<InitError> for BuildError {
-    #[cold]
-    fn from(e: InitError) -> Self {
-        match e {
-            InitError::Layout(e) => Self::Layout(e),
-            InitError::Allocation => Self::Allocation,
-            InitError::Refused => Self::ArenasRefused,
-        }
-    }
 }
 
 /// Why [`Net::listen`](crate::Net::listen) opened no port.

@@ -2,16 +2,9 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.Cidr4
-public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Link_place4_loop
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.OwedUp
-public import FictionetLayerLink.Groups.memory_Arrays
-public import FictionetLayerLink.Groups.nd_Dad
-public import FictionetLayerLink.Groups.nd_Dest6
-public import FictionetLayerLink.Groups.nd_Reach
-public import FictionetLayerLink.Groups.nd_Router6
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -33,13 +26,16 @@ namespace fictionet_stack
     Source: 'crates/stack/src/lib.rs' -/
 @[rust_loop]
 def kept_addrs4_loop
-  (link : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array
-  Std.U32 4#usize) (Array fictionet_layer_link.Neighbour 8#usize) (Array
-  fictionet_layer_link.nd.Own 4#usize) (Array
-  fictionet_layer_link.nd.Neighbour6 8#usize) (Array
-  fictionet_layer_link.nd.Router6 2#usize) (Array fictionet_layer_link.nd.Dest6
-  8#usize) (Array fictionet_layer_link.Owed 8#usize) (Array
-  fictionet_layer_link.OwedUp 32#usize))
+  {LM : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (fictionet_layer_linkmemoryMemoryInst :
+  fictionet_layer_link.memory.Memory LM Clause0_Addresses Clause0_Neighbours
+  Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
+  Clause0_Owed Clause0_OwedUp)
+  (link : fictionet_layer_link.Link LM Clause0_Addresses Clause0_Neighbours
+  Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
+  Clause0_Owed Clause0_OwedUp)
   (addrs4 : Array fictionet_layer_ip.Cidr4 8#usize) (len : Std.Usize)
   (kept : Std.Usize) («at» : Std.Usize) :
   Result Std.Usize
@@ -48,8 +44,7 @@ def kept_addrs4_loop
   then
     let c ← Array.index_usize addrs4 «at»
     let place ←
-      fictionet_layer_link.Link.place4
-        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+      fictionet_layer_link.Link.place4 fictionet_layer_linkmemoryMemoryInst
         link c.address
     if place > kept
     then ok kept
@@ -58,7 +53,8 @@ def kept_addrs4_loop
                     then kept + 1#usize
                     else ok kept
       let at1 ← «at» + 1#usize
-      kept_addrs4_loop link addrs4 len kept1 at1
+      kept_addrs4_loop fictionet_layer_linkmemoryMemoryInst link addrs4 len
+        kept1 at1
   else ok kept
 partial_fixpoint
 
@@ -66,16 +62,20 @@ partial_fixpoint
     Source: 'crates/stack/src/lib.rs' -/
 @[expose, reducible]
 def kept_addrs4
-  (link : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array
-  Std.U32 4#usize) (Array fictionet_layer_link.Neighbour 8#usize) (Array
-  fictionet_layer_link.nd.Own 4#usize) (Array
-  fictionet_layer_link.nd.Neighbour6 8#usize) (Array
-  fictionet_layer_link.nd.Router6 2#usize) (Array fictionet_layer_link.nd.Dest6
-  8#usize) (Array fictionet_layer_link.Owed 8#usize) (Array
-  fictionet_layer_link.OwedUp 32#usize))
+  {LM : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (fictionet_layer_linkmemoryMemoryInst :
+  fictionet_layer_link.memory.Memory LM Clause0_Addresses Clause0_Neighbours
+  Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
+  Clause0_Owed Clause0_OwedUp)
+  (link : fictionet_layer_link.Link LM Clause0_Addresses Clause0_Neighbours
+  Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
+  Clause0_Owed Clause0_OwedUp)
   (addrs4 : Array fictionet_layer_ip.Cidr4 8#usize) (len : Std.Usize) :
   Result Std.Usize
   := do
-  kept_addrs4_loop link addrs4 len 0#usize 0#usize
+  kept_addrs4_loop fictionet_layer_linkmemoryMemoryInst link addrs4 len 0#usize
+    0#usize
 
 end fictionet_stack

@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
+public import FictionetLayerLink.Groups.Kept
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_Use
 public import FictionetNet.Groups.iface_InterfaceOf_has_multicast_group
@@ -23,30 +24,39 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_net
-/-- [fictionet_net::net::{fictionet_net::net::Net<TM, UM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed, Clause1_Entries, Clause1_Clause0_Meta, Clause1_Clause0_Payload, Clause1_Clause0_Rows, Clause1_Clause0_Addresses, R, MB>}::has_multicast_group]:
+/-- [fictionet_net::net::{fictionet_net::net::Net<TM, UM, LM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed, Clause1_Entries, Clause1_Clause0_Meta, Clause1_Clause0_Payload, Clause1_Clause0_Rows, Clause1_Clause0_Addresses, Clause2_Addresses, Clause2_Neighbours, Clause2_Own, Clause2_Neighbours6, Clause2_Routers6, Clause2_Destinations6, Clause2_Owed, Clause2_OwedUp, R, MB>}::has_multicast_group]:
     Source: 'crates/net/src/net.rs'
     Visibility: public -/
 def net.Net.has_multicast_group
-  {TM : Type _} {UM : Type _} {T4 : Type _} {Clause0_Entries : Type _}
-  {Clause0_Clause0_Buffer : Type _} {Clause0_Clause0_Runs : Type _}
+  {TM : Type _} {UM : Type _} {LM : Type _} {T5 : Type _} {Clause0_Entries :
+  Type _} {Clause0_Clause0_Buffer : Type _} {Clause0_Clause0_Runs : Type _}
   {Clause0_Clause0_Rows : Type _} {Clause0_Clause0_Owed : Type _}
   {Clause1_Entries : Type _} {Clause1_Clause0_Meta : Type _}
   {Clause1_Clause0_Payload : Type _} {Clause1_Clause0_Rows : Type _}
-  {Clause1_Clause0_Addresses : Type _} {R : Std.Usize} {MB : Std.Usize}
-  (fictionet_stacksocketsTcpMemoryInst : fictionet_stack.sockets.TcpMemory TM
-  Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
-  Clause0_Clause0_Rows Clause0_Clause0_Owed)
+  {Clause1_Clause0_Addresses : Type _} {Clause2_Addresses : Type _}
+  {Clause2_Neighbours : Type _} {Clause2_Own : Type _} {Clause2_Neighbours6 :
+  Type _} {Clause2_Routers6 : Type _} {Clause2_Destinations6 : Type _}
+  {Clause2_Owed : Type _} {Clause2_OwedUp : Type _} {R : Std.Usize} {MB :
+  Std.Usize} (fictionet_stacksocketsTcpMemoryInst :
+  fictionet_stack.sockets.TcpMemory TM Clause0_Entries Clause0_Clause0_Buffer
+  Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed)
   (fictionet_stacksocketsUdpMemoryInst : fictionet_stack.sockets.UdpMemory UM
   Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
-  Clause1_Clause0_Rows Clause1_Clause0_Addresses) (coreconvertIntoT4AddressInst
-  : core.convert.Into T4 fictionet_core.addresses.Address)
-  (self : net.Net TM UM Clause0_Entries Clause0_Clause0_Buffer
+  Clause1_Clause0_Rows Clause1_Clause0_Addresses)
+  (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
+  Clause2_Addresses Clause2_Neighbours Clause2_Own Clause2_Neighbours6
+  Clause2_Routers6 Clause2_Destinations6 Clause2_Owed Clause2_OwedUp)
+  (coreconvertIntoT5AddressInst : core.convert.Into T5
+  fictionet_core.addresses.Address)
+  (self : net.Net TM UM LM Clause0_Entries Clause0_Clause0_Buffer
   Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed
   Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
-  Clause1_Clause0_Rows Clause1_Clause0_Addresses R MB) (addr : T4) :
+  Clause1_Clause0_Rows Clause1_Clause0_Addresses Clause2_Addresses
+  Clause2_Neighbours Clause2_Own Clause2_Neighbours6 Clause2_Routers6
+  Clause2_Destinations6 Clause2_Owed Clause2_OwedUp R MB) (addr : T5) :
   Result Bool
   := do
-  iface.InterfaceOf.has_multicast_group coreconvertIntoT4AddressInst 
-    self.iface addr
+  iface.InterfaceOf.has_multicast_group fictionet_layer_linkmemoryMemoryInst
+    coreconvertIntoT5AddressInst self.iface addr
 
 end fictionet_net

@@ -2,7 +2,6 @@
 module
 public import FictionetLayerLink.Groups.memory_Layout
 import all FictionetLayerLink.Groups.memory_Layout
-public import FictionetLayerLinkCounted.memory_owed_up_places
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -79,14 +78,20 @@ def memory.Arenas.fit
               if i5 < layout.owed
               then _root_.Counted.C.pure false
               else
-                let s8 ←
-                  _root_.Counted.storage (MemoryInst.coreconvertAsRefSelf_OwedUpSliceOwedUpInst.as_ref
-                    self.owed_up)
-                let places := Slice.len s8
-                let i6 ←
-                  memory.owed_up_places layout.upward_notices neighbours
-                    neighbours6
-                _root_.Counted.C.pure ((places >= layout.owed_up) && (places >= i6))
+                let o ← _root_.Counted.lift (lift (Usize.checked_add neighbours neighbours6))
+                match o with
+                | none => _root_.Counted.C.pure false
+                | some failures =>
+                  let o1 ←
+                    _root_.Counted.lift (lift (Usize.checked_add failures layout.upward_notices))
+                  match o1 with
+                  | none => _root_.Counted.C.pure false
+                  | some needed =>
+                    let s8 ←
+                      _root_.Counted.storage (MemoryInst.coreconvertAsRefSelf_OwedUpSliceOwedUpInst.as_ref
+                        self.owed_up)
+                    let places := Slice.len s8
+                    _root_.Counted.C.pure ((places >= layout.owed_up) && (places >= needed))
 
 theorem memory.Arenas.fit.up
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
@@ -99,7 +104,6 @@ theorem memory.Arenas.fit.up
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
   Clause0_OwedUp) (layout : memory.Layout)  :
     Up (fictionet_layer_link.memory.Arenas.fit MemoryInst self layout) (memory.Arenas.fit MemoryInst self layout) := by
-  have := @fictionet_layer_link.Counted.memory.owed_up_places.up
   unfold fictionet_layer_link.memory.Arenas.fit memory.Arenas.fit
   count_walk
 
@@ -114,7 +118,6 @@ theorem memory.Arenas.fit.down
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
   Clause0_OwedUp) (layout : memory.Layout)  :
     Down (fictionet_layer_link.memory.Arenas.fit MemoryInst self layout) (memory.Arenas.fit MemoryInst self layout) := by
-  have := @fictionet_layer_link.Counted.memory.owed_up_places.down
   unfold fictionet_layer_link.memory.Arenas.fit memory.Arenas.fit
   count_walk
 

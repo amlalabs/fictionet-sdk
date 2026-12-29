@@ -14,7 +14,7 @@ use std::mem::MaybeUninit;
 use std::rc::Rc;
 
 use fictionet_core::{Address, Cidr};
-use fictionet_net::memory::{Borrowed, OwnedTcp, OwnedUdp};
+use fictionet_net::memory::{Borrowed, LinkMemory, OwnedLink, OwnedTcp, OwnedUdp};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv6Address};
@@ -348,8 +348,8 @@ fn read(f: &[u8]) -> Option<Sent> {
 
 /// The host under test, on a link with a peer and two routers the test
 /// plays.
-struct Host<TM: TcpMemory, UM: UdpMemory> {
-    net: Net<TM, UM>,
+struct Host<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory> {
+    net: Net<TM, UM, LM>,
     wire: Wire,
     now: i64,
     /// Whether the stations answer ARP and Neighbor Solicitations.
@@ -375,7 +375,7 @@ const fn secrets(last: u8) -> Secrets {
     }
 }
 
-impl Host<OwnedTcp, OwnedUdp<false>> {
+impl Host<OwnedTcp, OwnedUdp<false>, OwnedLink> {
     fn owned() -> Self {
         Self::owned_on(false)
     }
@@ -389,7 +389,7 @@ impl Host<OwnedTcp, OwnedUdp<false>> {
     }
 }
 
-impl<'a> Host<OwnedTcp<Borrowed<'a>>, OwnedUdp<false, Borrowed<'a>>> {
+impl<'a> Host<OwnedTcp<Borrowed<'a>>, OwnedUdp<false, Borrowed<'a>>, OwnedLink<Borrowed<'a>>> {
     fn borrowed(memory: &'a mut [MaybeUninit<u8>]) -> Self {
         Self::borrowed_on(memory, false)
     }
@@ -403,8 +403,8 @@ impl<'a> Host<OwnedTcp<Borrowed<'a>>, OwnedUdp<false, Borrowed<'a>>> {
     }
 }
 
-impl<TM: TcpMemory, UM: UdpMemory> Host<TM, UM> {
-    fn on(net: Net<TM, UM>, wire: Wire) -> Self {
+impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory> Host<TM, UM, LM> {
+    fn on(net: Net<TM, UM, LM>, wire: Wire) -> Self {
         Self {
             net,
             wire,

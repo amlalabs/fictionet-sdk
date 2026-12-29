@@ -2,11 +2,12 @@
 //! the sockets.
 
 use super::{InterfaceOf, PollIngressSingleResult};
+use crate::LinkMemory;
 use crate::device::Device;
 use crate::sockets::{SocketSet, TcpMemory, UdpMemory};
 use crate::time::Instant;
 
-impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
+impl<LM: LinkMemory, const R: usize, const MB: usize> InterfaceOf<LM, R, MB> {
     /// Drains the device's received frames; whether there was one.
     #[allow(
         clippy::inline_always,

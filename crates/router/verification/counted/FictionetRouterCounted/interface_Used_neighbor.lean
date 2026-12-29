@@ -27,7 +27,7 @@ def interface.Used.neighbor
     let i ← _root_.Counted.lift (lift (core.num.U128.from_be_bytes a))
     let hardware ←
       fictionet_layer_link.Counted.nd.Nd.resolved
-        places.Places.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+        fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
         self.link.nd i
     _root_.Counted.C.pure { address, hardware }
 
