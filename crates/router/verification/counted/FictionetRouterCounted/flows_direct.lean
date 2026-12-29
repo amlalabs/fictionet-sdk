@@ -2,11 +2,11 @@
 module
 public import FictionetRouter.Groups.flows_direct
 import all FictionetRouter.Groups.flows_direct
+public import FictionetCoreCounted.addresses_Endpoint_new
 public import FictionetRouterCounted.flows_addresses
 public import FictionetRouterCounted.flows_port_at
 public import FictionetRouterCounted.flows_ports_of
 public import FictionetRouterCounted.rules_Refusal
-public import FictionetStackCounted.sockets_Endpoint_new
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -52,8 +52,8 @@ def flows.direct
       let cf1 ← _root_.Counted.lift (core.result.Result.Insts.CoreOpsTry.branch r1)
       match cf1 with
       | core.ops.control_flow.ControlFlow.Continue val1 =>
-        let e ← fictionet_stack.Counted.sockets.Endpoint.new «from» source
-        let e1 ← fictionet_stack.Counted.sockets.Endpoint.new «to» destination
+        let e ← fictionet_core.Counted.addresses.Endpoint.new «from» source
+        let e1 ← fictionet_core.Counted.addresses.Endpoint.new «to» destination
         _root_.Counted.C.pure (core.result.Result.Ok (some
           { protocol := val1, source := e, destination := e1 }))
       | core.ops.control_flow.ControlFlow.Break residual =>
@@ -70,7 +70,7 @@ theorem flows.direct.up
   have := @fictionet_router.Counted.flows.port_at.up
   have := @fictionet_router.Counted.flows.addresses.up
   have := @fictionet_router.Counted.flows.protocol.up
-  have := @fictionet_stack.Counted.sockets.Endpoint.new.up
+  have := @fictionet_core.Counted.addresses.Endpoint.new.up
   unfold fictionet_router.flows.direct flows.direct
   count_walk
 
@@ -81,7 +81,7 @@ theorem flows.direct.down
   have := @fictionet_router.Counted.flows.port_at.down
   have := @fictionet_router.Counted.flows.addresses.down
   have := @fictionet_router.Counted.flows.protocol.down
-  have := @fictionet_stack.Counted.sockets.Endpoint.new.down
+  have := @fictionet_core.Counted.addresses.Endpoint.new.down
   unfold fictionet_router.flows.direct flows.direct
   count_walk
 

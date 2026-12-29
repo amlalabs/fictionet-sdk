@@ -17,8 +17,8 @@ namespace fictionet_router.Counted
 
 def flows.follow
   (address : fictionet_core.addresses.Address)
-  (old : fictionet_stack.sockets.Endpoint)
-  (new : fictionet_stack.sockets.Endpoint) :
+  (old : fictionet_core.addresses.Endpoint)
+  (new : fictionet_core.addresses.Endpoint) :
   C fictionet_core.addresses.Address
   := counted_do
   _root_.Counted.tick.{0}
@@ -29,8 +29,8 @@ def flows.follow
 
 theorem flows.follow.up
   (address : fictionet_core.addresses.Address)
-  (old : fictionet_stack.sockets.Endpoint)
-  (new : fictionet_stack.sockets.Endpoint)  :
+  (old : fictionet_core.addresses.Endpoint)
+  (new : fictionet_core.addresses.Endpoint)  :
     Up (fictionet_router.flows.follow address old new) (flows.follow address old new) := by
   have := @fictionet_router.Counted.kinds.same.up
   unfold fictionet_router.flows.follow flows.follow
@@ -38,8 +38,8 @@ theorem flows.follow.up
 
 theorem flows.follow.down
   (address : fictionet_core.addresses.Address)
-  (old : fictionet_stack.sockets.Endpoint)
-  (new : fictionet_stack.sockets.Endpoint)  :
+  (old : fictionet_core.addresses.Endpoint)
+  (new : fictionet_core.addresses.Endpoint)  :
     Down (fictionet_router.flows.follow address old new) (flows.follow address old new) := by
   have := @fictionet_router.Counted.kinds.same.down
   unfold fictionet_router.flows.follow flows.follow
@@ -47,8 +47,8 @@ theorem flows.follow.down
 
 theorem flows.follow.erase
   (address : fictionet_core.addresses.Address)
-  (old : fictionet_stack.sockets.Endpoint)
-  (new : fictionet_stack.sockets.Endpoint)  :
+  (old : fictionet_core.addresses.Endpoint)
+  (new : fictionet_core.addresses.Endpoint)  :
     Erases (fictionet_router.flows.follow address old new) (flows.follow address old new) :=
   Erases.of (flows.follow.up address old new) (flows.follow.down address old new)
 

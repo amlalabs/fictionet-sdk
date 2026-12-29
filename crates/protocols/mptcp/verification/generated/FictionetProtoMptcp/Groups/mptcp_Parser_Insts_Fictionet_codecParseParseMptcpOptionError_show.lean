@@ -6,10 +6,10 @@ public import FictionetCodec.Groups.view_Name
 public import FictionetCodec.Groups.view_Place_bytes
 public import FictionetCodec.Groups.view_Place_span
 public import FictionetCodec.Groups.view_Value
+public import FictionetCore.Groups.addresses_Address
 public import FictionetProtoMptcp.Groups.mptcp_Keys
 public import FictionetProtoMptcp.Groups.mptcp_Join
 public import FictionetProtoMptcp.Groups.mptcp_Sequence
-public import FictionetProtoMptcp.Groups.mptcp_Address
 public import FictionetProtoMptcp.Groups.mptcp_MptcpOption
 public import FictionetProtoMptcp.Groups.mptcp_Parser
 public section
@@ -219,12 +219,12 @@ def mptcp.Parser.Insts.Fictionet_codecParseParseMptcpOptionError.show
         (toStr "address_id")) place.at (fictionet_codec.view.Value.Number i)
     let view3 ←
       match address.address with
-      | mptcp.Address.V4 bytes =>
+      | fictionet_core.addresses.Address.V4 bytes =>
         do
         let s ← lift (Array.to_slice bytes)
         fictionet_codecviewViewInst.field view2 (fictionet_codec.view.Name.Is
           (toStr "ipv4")) place.at (fictionet_codec.view.Value.Bytes s)
-      | mptcp.Address.V6 bytes =>
+      | fictionet_core.addresses.Address.V6 bytes =>
         do
         let s ← lift (Array.to_slice bytes)
         fictionet_codecviewViewInst.field view2 (fictionet_codec.view.Name.Is

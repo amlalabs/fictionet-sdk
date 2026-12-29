@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetStack.Groups.sockets_Endpoint
+public import FictionetCore.Groups.addresses_Endpoint
 public import FictionetRouter.Groups.kinds_same
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -25,8 +25,8 @@ namespace fictionet_router
     Source: 'crates/router/src/flows.rs' -/
 def flows.follow
   (address : fictionet_core.addresses.Address)
-  (old : fictionet_stack.sockets.Endpoint)
-  (new : fictionet_stack.sockets.Endpoint) :
+  (old : fictionet_core.addresses.Endpoint)
+  (new : fictionet_core.addresses.Endpoint) :
   Result fictionet_core.addresses.Address
   := do
   let b ← kinds.same old.address new.address

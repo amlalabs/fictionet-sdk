@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerUdp.Groups.WaitV6
-public import FictionetStack.Groups.sockets_Endpoint
+public import FictionetStack.Groups.sockets_udp_UdpTo
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span_of
+public import FictionetCore.Groups.addresses_Address
 public import FictionetProtoMptcp.Groups.mptcp_KIND
 public import FictionetProtoMptcp.Groups.mptcp_MAX_LEN
 public import FictionetProtoMptcp.Groups.mptcp_DSS_DATA_FIN
@@ -17,7 +18,6 @@ public import FictionetProtoMptcp.Groups.mptcp_Join
 public import FictionetProtoMptcp.Groups.mptcp_Sequence_width
 public import FictionetProtoMptcp.Groups.mptcp_Capable_sendable
 public import FictionetProtoMptcp.Groups.mptcp_Dss_valid_fin
-public import FictionetProtoMptcp.Groups.mptcp_Address
 public import FictionetProtoMptcp.Groups.mptcp_MptcpOption
 public import FictionetProtoMptcp.Groups.mptcp_Encoder
 public import FictionetProtoMptcp.Groups.mptcp_Encoder_sequence
@@ -387,7 +387,7 @@ def mptcp.MptcpOption.emitter
       match cf1 with
       | core.ops.control_flow.ControlFlow.Continue _ =>
         match a1.address with
-        | mptcp.Address.V4 v =>
+        | fictionet_core.addresses.Address.V4 v =>
           let s2 ← lift (Array.to_slice v)
           let (r2, out2) ← mptcp.Encoder.put out1 s2
           let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
@@ -433,7 +433,7 @@ def mptcp.MptcpOption.emitter
           | core.ops.control_flow.ControlFlow.Break residual =>
             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
               mptcp.Encoder (core.convert.FromSame mptcp.Error) residual
-        | mptcp.Address.V6 v =>
+        | fictionet_core.addresses.Address.V6 v =>
           let s2 ← lift (Array.to_slice v)
           let (r2, out2) ← mptcp.Encoder.put out1 s2
           let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2

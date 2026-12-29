@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetStack.Groups.sockets_Endpoint_Insts_CoreConvertFromPairTU16_from
+public import FictionetCore.Groups.addresses_Endpoint_Insts_CoreConvertFromPairTU16_from
 public import FictionetNet.Groups.net_view_UdpMetadata
 public import FictionetNet.Groups.net_view_UdpMetadata_Insts_CoreConvertFromEndpoint_from
 public section
@@ -31,7 +31,7 @@ def net.view.UdpMetadata.Insts.CoreConvertFromPairTU16.from
   Result net.view.UdpMetadata
   := do
   let e ←
-    fictionet_stack.sockets.Endpoint.Insts.CoreConvertFromPairTU16.from
+    fictionet_core.addresses.Endpoint.Insts.CoreConvertFromPairTU16.from
       coreconvertIntoTAddressInst p
   core.convert.IntoFrom.into net.view.UdpMetadata.Insts.CoreConvertFromEndpoint
     e

@@ -5,6 +5,7 @@ public import FictionetCoreCounted.addresses_Address_v6
 public import FictionetCoreCounted.addresses_Cidr_contains
 public import FictionetCoreCounted.addresses_Cidr_impl_address
 public import FictionetCoreCounted.addresses_Cidr_impl_length
+public import FictionetCoreCounted.addresses_Endpoint_new
 public import FictionetCoreCounted.clock_micros_to_ms
 public import FictionetCoreCounted.endpoints_Address_is_group
 public import FictionetCoreCounted.endpoints_endpoint_4tuple_hash

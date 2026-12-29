@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetStack.Groups.sockets_Endpoint
+public import FictionetCore.Groups.addresses_Endpoint
 public import FictionetNet.Groups.net_view_UdpMetadata
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -25,7 +25,7 @@ namespace fictionet_net
     Source: 'crates/net/src/net/view.rs'
     Visibility: public -/
 def net.view.UdpMetadata.new
-  (endpoint : fictionet_stack.sockets.Endpoint)
+  (endpoint : fictionet_core.addresses.Endpoint)
   («local» : Option fictionet_core.addresses.Address) :
   Result net.view.UdpMetadata
   := do

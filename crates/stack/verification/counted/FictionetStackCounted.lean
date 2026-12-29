@@ -17,7 +17,6 @@ public import FictionetStackCounted.device_DeviceCapabilities_ip_mtu
 public import FictionetStackCounted.install_routes_loop0
 public import FictionetStackCounted.kept_addrs4_loop
 public import FictionetStackCounted.next_config_gen
-public import FictionetStackCounted.sockets_Endpoint_new
 public import FictionetStackCounted.time_Instant_from_micros
 public import FictionetStackCounted.time_Instant_from_millis
 public import FictionetStackCounted.time_Instant_total_micros

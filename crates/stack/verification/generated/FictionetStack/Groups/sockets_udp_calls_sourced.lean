@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetLayerUdp.Groups.Bootstrap
 public import FictionetStack.Groups.IpArena
-public import FictionetStack.Groups.sockets_Endpoint
+public import FictionetStack.Groups.sockets_udp_UdpTo
 public import FictionetStack.Groups.Stack_source_for
 public import FictionetStack.Groups.sockets_udp_calls_left_to_host
 public import FictionetStack.Groups.sockets_udp_calls_named

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetStack.Groups.sockets_Endpoint
+public import FictionetCore.Groups.addresses_Endpoint
 public import FictionetNet.Groups.socket_LocalPort
 public import FictionetNet.Groups.socket_LocalEndpoint_Insts_CoreConvertFromPairTU16_from
 public section
@@ -22,11 +22,11 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_net
-/-- [fictionet_net::socket::{impl core::convert::From<fictionet_stack::sockets::Endpoint> for fictionet_net::socket::LocalEndpoint}::from]:
+/-- [fictionet_net::socket::{impl core::convert::From<fictionet_core::addresses::Endpoint> for fictionet_net::socket::LocalEndpoint}::from]:
     Source: 'crates/net/src/socket.rs'
     Visibility: public -/
 def socket.LocalEndpoint.Insts.CoreConvertFromEndpoint.from
-  (endpoint : fictionet_stack.sockets.Endpoint) :
+  (endpoint : fictionet_core.addresses.Endpoint) :
   Result socket.LocalEndpoint
   := do
   core.convert.IntoFrom.into
@@ -34,11 +34,11 @@ def socket.LocalEndpoint.Insts.CoreConvertFromEndpoint.from
     (core.convert.FromSame fictionet_core.addresses.Address)))
     (endpoint.address, endpoint.port)
 
-/-- Trait implementation: [fictionet_net::socket::{impl core::convert::From<fictionet_stack::sockets::Endpoint> for fictionet_net::socket::LocalEndpoint}]
+/-- Trait implementation: [fictionet_net::socket::{impl core::convert::From<fictionet_core::addresses::Endpoint> for fictionet_net::socket::LocalEndpoint}]
     Source: 'crates/net/src/socket.rs' -/
 @[expose, reducible]
 def socket.LocalEndpoint.Insts.CoreConvertFromEndpoint : core.convert.From
-  socket.LocalEndpoint fictionet_stack.sockets.Endpoint := {
+  socket.LocalEndpoint fictionet_core.addresses.Endpoint := {
   «from» := socket.LocalEndpoint.Insts.CoreConvertFromEndpoint.from
 }
 
