@@ -2787,6 +2787,47 @@ fn written_at(c: &super::plan::Conn, side: &SubjectSide, n: u32) -> Option<i64> 
     })
 }
 
+/// The retransmission timer of the octet at SND.UNA, as the wire shows it.
+#[derive(Default)]
+struct UnaTimer {
+    /// When it last started: at an ACK of new data (RFC 6298 5.3), or when
+    /// the octet went.
+    started: Option<i64>,
+    /// How long it ran before each of the octet's last two resends.
+    ran: [Option<i64>; 2],
+}
+
+impl UnaTimer {
+    /// It starts anew at `at`.
+    const fn start(&mut self, at: i64) {
+        self.started = Some(at);
+        self.ran = [None; 2];
+    }
+
+    /// The octet goes again at `at`.
+    fn resend(&mut self, at: i64) {
+        self.ran = [self.ran[1], self.started.map(|s| at - s)];
+        self.started = Some(at);
+    }
+
+    /// When it runs out at the latest, once the octet went again: after twice
+    /// the time it ran before (RFC 6298 5.5), or the same time when that is
+    /// its maximum (2.5: "at least 60 seconds"; Linux `TCP_RTO_MAX`, 120 s).
+    /// Timers count in ms, and each may be rounded up.
+    fn due(&self) -> Option<i64> {
+        const ROUNDING_US: i64 = 10_000;
+        let ran = self.ran[1]?;
+        let at_maximum = ran + ROUNDING_US >= 60_000_000
+            && self.ran[0].is_some_and(|before| ran + ROUNDING_US < 2 * before);
+        let runs = if at_maximum {
+            ran
+        } else {
+            (2 * ran).min(120_000_000)
+        };
+        Some(self.started? + runs + ROUNDING_US)
+    }
+}
+
 /// What `sender` does after the peer refused its window probe (one octet at
 /// SND.UNA, answered by an ACK of SND.UNA): the octet is not in the window.
 /// An empty probe at SND.UNA - 1 (Linux `tcp_xmit_probe_skb`), answered by
@@ -2812,6 +2853,11 @@ fn written_at(c: &super::plan::Conn, side: &SubjectSide, n: u32) -> Option<i64> 
 /// counted from the time the program wrote it when that is later (`written`,
 /// from the octet's sequence number): an empty segment at SND.UNA - 1 is a
 /// keep-alive as well, and with nothing to send no text is late.
+///
+/// An octet that went before the window closed waits for its retransmission
+/// timer, window or not (RFC 6298 5: "a segment is never retransmitted too
+/// early, i.e., less than one RTO after the previous transmission of that
+/// segment"), and no longer than that ([`UnaTimer::due`]).
 #[allow(clippy::too_many_lines, reason = "three findings of one walk")]
 fn refused_probe(
     segs: &[Segment],
@@ -2830,6 +2876,11 @@ fn refused_probe(
     // SND.UNA at the probe (the ACK that refuses it), whether it was
     // refused, and since when the window is open again.
     let mut probe: Option<(u32, bool, Option<i64>)> = None;
+    // SND.MAX when the window closed, the timer of the octet at SND.UNA, and
+    // when it lets the probed octet go again, if that went before.
+    let mut closed: Option<u32> = None;
+    let mut timer = UnaTimer::default();
+    let mut due: Option<i64> = None;
     // The sender's RCV.NXT and TS.Recent.
     let mut rcv_nxt: Option<u32> = None;
     let mut ts_recent: Option<u32> = None;
@@ -2889,6 +2940,12 @@ fn refused_probe(
                 Some((a, _)) if (t.ack.wrapping_sub(a) as i32) < 0 => a,
                 _ => t.ack,
             };
+            if window == 0 && last.is_none_or(|(_, w)| w > 0) {
+                closed = snd_max;
+            }
+            if last.is_none_or(|(a, _)| a != ack) {
+                timer.start(*at);
+            }
             last = Some((ack, window));
             if let Some((seq, refused, open)) = &mut probe {
                 if ack == *seq {
@@ -2902,6 +2959,15 @@ fn refused_probe(
             }
         } else if *d == sender && *sent && (t.sport, t.dport) == (sport, dport) {
             let end = t.seq.wrapping_add(t.len());
+            if let Some((una, _)) = last
+                && una.wrapping_sub(t.seq) < t.payload.len() as u32
+            {
+                if snd_max.is_some_and(|m| (m.wrapping_sub(una) as i32) > 0) {
+                    timer.resend(*at);
+                } else {
+                    timer.start(*at);
+                }
+            }
             if snd_max.is_none_or(|m| (end.wrapping_sub(m) as i32) > 0) {
                 snd_max = Some(end);
             }
@@ -2913,6 +2979,8 @@ fn refused_probe(
             let una = t.seq.wrapping_add(u32::from(t.is_empty()));
             if t.payload.len() <= 1 && last == Some((una, 0)) {
                 probe = Some((una, false, None));
+                let went_before = closed.is_some_and(|m| (m.wrapping_sub(una) as i32) > 0);
+                due = timer.due().filter(|_| went_before);
                 came = None;
                 for (_, refuses) in &mut under_way {
                     *refuses = false;
@@ -2938,6 +3006,7 @@ fn refused_probe(
                     ));
                 } else if let Some(open) = open.map(|o| written(t.seq).map_or(o, |w| o.max(w)))
                     && *at - open > OVERRIDE_US
+                    && due.is_none_or(|due| *at > due)
                     && !unused
                 {
                     unused = true;
@@ -4607,6 +4676,57 @@ mod tests {
             late(1_200_000, 14_000_010),
             "control: the text waited when the window opened"
         );
+    }
+
+    #[test]
+    fn an_octet_sent_before_the_window_closed_waits_for_its_timer_and_no_longer() {
+        // 300019378998 (ours>smol): the last octet sent lies past the edge
+        // when the window closes. The timer sends it again, the peer refuses
+        // it, and it waits for the doubled timer though the window opens.
+        let s = plain();
+        let (out, back, a) = (Direction::Out, Direction::In, flag::ACK);
+        let shut = |mut e: crate::monitor::Event| {
+            let t = super::super::frames::ETH + 20;
+            super::super::edge::patch(&mut e.frame, t, t + 16, t + 14, &[0, 0]);
+            e
+        };
+        // Octets 6 to `end` go, all below 105 are acknowledged by a window
+        // of zero at 1 s, the octet at 105 goes at `probes`, the window
+        // opens at `opens`, and text from 105 goes at `text`.
+        let late = |end: u32, probes: &[i64], opens: i64, text: i64| {
+            let answer = |at, sent| ev(&s, at, back, sent, 901, 105, a, 0, &[]);
+            let mut events = vec![
+                ev(&s, 0, out, true, 5, 0, flag::SYN, 0, &[]),
+                ev(&s, 1, back, false, 900, 6, flag::SYN | a, 0, &[]),
+                ev(&s, 20, out, true, 6, 901, a, end as usize - 6, &[]),
+                shut(answer(1_000_000, false)),
+            ];
+            for at in probes {
+                events.push(ev(&s, *at, out, true, 105, 901, a, 1, &[]));
+                events.push(ev(&s, at + 1, out, false, 105, 901, a, 1, &[]));
+                events.push(shut(answer(at + 2, true)));
+                events.push(shut(answer(at + 3, false)));
+            }
+            events.push(answer(opens, false));
+            events.push(ev(&s, text, out, true, 105, 901, a, 200, &[]));
+            rules(&s, &outcome(&s, events, EdgeLog::default()))
+                .contains(&"window-unused-after-probe")
+        };
+        let sec = |n: i64| n * 1_000_000;
+        // Sent at 2 s by a timer of 1 s: due again at 4 s.
+        let once = [sec(2)];
+        assert!(!late(106, &once, 2_500_000, sec(4)), "at its timer");
+        assert!(late(106, &once, 2_500_000, 4_020_000), "past its timer");
+        assert!(late(105, &once, 2_500_000, sec(4)), "never sent before");
+        // The same after a second refusal: the timer is 2 s, then 4 s.
+        let twice = [sec(2), sec(4)];
+        assert!(!late(106, &twice, 4_500_000, sec(8)));
+        assert!(late(106, &twice, 4_500_000, 8_020_000));
+        assert!(late(105, &twice, 4_500_000, sec(8)));
+        // A timer that no longer doubles is at its largest, 60 s here.
+        let long = [2, 4, 8, 16, 32, 64, 124].map(sec);
+        assert!(!late(106, &long, sec(130), sec(184)));
+        assert!(late(106, &long, sec(130), sec(185)));
     }
 
     /// A TCP frame going `d` (sent, or delivered) on conn 0's 4-tuple
