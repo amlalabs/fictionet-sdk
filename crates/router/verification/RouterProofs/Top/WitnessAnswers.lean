@@ -325,14 +325,10 @@ theorem witness_makes_some :
     router_new_ok_of pRoom rRoom sRoom Tuple.Insts.Fictionet_routerRulesRule
       (recording (wire facts)) held listed () slots
       hsRoutes hsPorts hsound hsSlots hslots_nlt hfit hfind hqnew
-  obtain ⟨more, hmore⟩ := (Counted.router.Router.new.erase pRoom rRoom sRoom
-    Tuple.Insts.Fictionet_routerRulesRule (recording (wire facts)) held listed () slots (.Ok r0)).mp hrnew
-  have hmade : witnessRouter.Made ports routes () (some r0) (steps_p + 0 + more) :=
-    MadeSo.new (driver := wire facts) (portRoom := pRoom) (routeRoom := rRoom) (slotRoom := sRoom)
-      (portsIn := (·.val)) (routesIn := (·.val)) (slots := slots)
-      (rule := Tuple.Insts.Fictionet_routerRulesRule) hpms hlisted_val hmore
-  exact ⟨rfl, rfl, slots.property, r0, steps_p + 0 + more, hmade,
-    (witness_answers.makes witness_fits ()).2 (some r0) (steps_p + 0 + more) ⟨1, 1, 1⟩ hmade witness_small⟩
+  obtain ⟨taken, hmade⟩ := made_of_new (routesIn := (·.val)) (portsIn := (·.val)) hpms hrnew
+  rw [hlisted_val] at hmade
+  exact ⟨rfl, rfl, slots.property, r0, taken, hmade,
+    (witness_answers.makes witness_fits ()).2 (some r0) taken ⟨1, 1, 1⟩ hmade witness_small⟩
 
 /-- Concrete execution witness on the constructed router: runs a query call
 (`.counts 0`), a mutating call (`.setRoutes routes`), and a poll (`.poll 0`),

@@ -59,7 +59,7 @@ private theorem stepsOfWith_ge_slots_plus_const {pCoeff oCoeff cConst S mtu : Na
 private theorem made_steps_le_with {pCoeff oCoeff cConst P R S mtu KportNew : Nat} {n : Sizes}
     (hp : 4096 ≤ pCoeff) (hc : 131072 ≤ cConst) (hK : KportNew ≤ cConst)
     (hP : P ≤ n.ports) (hR : R ≤ n.routes) :
-    P * KportNew + routerNewBound P R S ≤ stepsOfWith pCoeff oCoeff cConst S mtu n := by
+    P * KportNew + (1 + (1 + routerNewBound P R S)) ≤ stepsOfWith pCoeff oCoeff cConst S mtu n := by
   have hpk : P * KportNew ≤ n.ports * innerBudgetOf pCoeff oCoeff cConst S mtu n :=
     Nat.mul_le_mul hP (by unfold innerBudgetOf; omega)
   have hsound : R * Work.areSoundRoundCost Work.Kinds.isUnicastCost ≤ n.routes * 64 :=
@@ -69,7 +69,7 @@ private theorem made_steps_le_with {pCoeff oCoeff cConst P R S mtu KportNew : Na
   have hfix : 4 + 1 + 1 + fictionet_stack.Counted.time.Instant.from_micros.cost +
       fictionet_layer_ip.Counted.icmp.Limit.new.cost + 2 + 2 ≤ 64 := by cost_norm; omega
   have hp128 : 4096 * n.ports ≤ pCoeff * n.ports := Nat.mul_le_mul_right _ hp
-  have hrn : routerNewBound P R S ≤ innerBudgetOf pCoeff oCoeff cConst S mtu n := by
+  have hrn : 1 + (1 + routerNewBound P R S) ≤ innerBudgetOf pCoeff oCoeff cConst S mtu n := by
     unfold routerNewBound innerBudgetOf; omega
   have hpi := stepsOfWith_ge_ports_inner pCoeff oCoeff cConst S mtu n
   rw [Nat.add_mul, Nat.one_mul] at hpi
@@ -462,7 +462,8 @@ theorem remainingStepBounds_of_poll_send
     | noPort href =>
       exact Nat.le_trans (Nat.le_trans (hpm_le href) (Nat.le_add_right _ _))
         (made_steps_le_with hp hc (by omega) hsmall.1 hsmall.2.1)
-    | @new held listed result steps more hpm hsame hcalled =>
+    | @new held listed _ result steps asked more hpm hsame hset hcalled =>
+      obtain ⟨rfl, hasked⟩ := put_eq hset
       have h1 := hpm_le hpm
       have hPlen : (portsIn held).length = _ := portsMade_length hpm
       obtain ⟨sR, hR, _, hRlen, _⟩ := Room.all_spec hRoutes listed
@@ -497,9 +498,10 @@ theorem remainingStepBounds_of_poll_send
                 (fun _ _ _ => ?_) (by dsimp only; omega)
               exact Bounded.bind_sub (Work.queue_new_bounded hSlots slots)
                 (fun _ _ _ => Bounded.pure_le _ _) (by dsimp only; omega)
-      have h2 := hnewB.run_le hcalled
+      have h2 := (Bounded.bind_tick hnewB).run_le hcalled
       rw [hPlen, hsame] at h2
-      exact Nat.le_trans (Nat.add_le_add h1 h2) (made_steps_le_with hp hc (by omega) hsmall.1 hsmall.2.1)
+      rw [Nat.add_assoc]
+      exact Nat.le_trans (Nat.add_le_add h1 (Nat.add_le_add hasked h2)) (made_steps_le_with hp hc (by omega) hsmall.1 hsmall.2.1)
   setPort := fun {s p new port res after steps more n} hs hsz _ hpm halone => by
     have h1 : steps ≤ KportNew := by
       generalize hpOpt : (some port : Option (Port (Recorded D))) = opt at hpm

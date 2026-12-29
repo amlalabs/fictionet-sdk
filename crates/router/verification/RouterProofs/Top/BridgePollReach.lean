@@ -42,15 +42,12 @@ theorem reachableInv_pollReachInv
     generalize ho : (some made : Option (router.Router Ports Routes Slots R)) = o at hmade
     cases hmade with
     | noPort _ => cases ho
-    | @new held listed result _ _ hportsMade _ hcalled =>
+    | @new held listed _ result _ _ _ hportsMade _ hset hcalled =>
       cases result with
       | Err _ => cases ho
       | Ok made' =>
         obtain rfl := Option.some.inj ho
-        have hnat : router.Router.new portRoom routeRoom slotRoom rule (recording driver) held listed program slots =
-            ok (.Ok made) :=
-          (Counted.router.Router.new.erase portRoom routeRoom slotRoom rule (recording driver)
-            held listed program slots (.Ok made)).mpr ⟨_, hcalled⟩
+        have hnat := new_of_built hset hcalled
         obtain ⟨_, _, _, _, _, _, q, _, _, _, hSlotsAll, hlen2, _, _, _, _, hqnew, hqeq⟩ :=
           Effect.Router.new_post portRoom routeRoom slotRoom rule (recording driver) held listed program slots hnat
         have hnowLim : made.table.ports = held ∧ made.table.limit.tokens.val ≤ 10 := by

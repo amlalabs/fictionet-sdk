@@ -1,4 +1,4 @@
-import RouterAcceptance.Native
+import RouterProofs.Top.Made
 import CoreProofs.Lemmas.CountedBound
 import FictionetRouterCounted.interface_Port_new
 import FictionetRouterCounted.router_Router_new
@@ -376,13 +376,7 @@ theorem router_answers_of_contracts_budget
       obtain ⟨held, hheld⟩ := hportsFit madeList (portsMade_length hpm)
       rw [← hheld] at hpm
       obtain ⟨res, hres⟩ := htot.routerNew held listed program ports steps hpm
-      obtain ⟨more, hrun⟩ := counted_of_ok
-        (fictionet_router.Counted.router.Router.new.erase portRoom routeRoom slotRoom rule (recording driver)
-          held listed program slots)
-        hres
-      cases res with
-      | Ok r => exact ⟨some r, steps + more, .new hpm hlisted hrun⟩
-      | Err _ => exact ⟨none, steps + more, .new hpm hlisted hrun⟩
+      exact hlisted ▸ ⟨_, made_of_new hpm hres⟩
   returns := by
     intro ports routes program made taken run s hmade hrun call hcan
     have hsInv : Inv s :=
