@@ -13,28 +13,28 @@ use fictionet_interface_byte_stream::{Command, Control, Event, Failure, ReceiveE
 pub use rustls;
 
 mod alerts;
+mod builder;
 use alerts::OutboundAlertTracker;
+pub use builder::{BuildError, Builder};
 
-/// Bounds for one [`TlsStream`] instance.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Config {
-    /// Maximum decrypted plaintext octets buffered for the upper consumer.
-    pub plaintext_octets: usize,
-    /// Maximum ciphertext record octets buffered for the lower transport.
-    pub record_octets: usize,
-    /// Largest owned span emitted on either side.
-    pub segment: usize,
-    /// Largest backing buffer retained by any emitted or accepted span.
-    pub backing: usize,
+/// The sizes of a stream, in bytes.
+#[derive(Clone, Copy)]
+struct Sizes {
+    /// The decrypted bytes that wait for the upper consumer, at most.
+    plaintext: usize,
+    /// The encrypted bytes that wait for the lower transport, at most.
+    record: usize,
+    /// The bytes of one span, on both sides, at most.
+    segment: usize,
+    /// The buffer behind a span, at most.
+    backing: usize,
 }
 
-impl Config {
-    const fn is_valid(self) -> bool {
-        self.plaintext_octets > 0
-            && self.record_octets > 0
-            && self.segment > 0
-            && self.segment <= self.plaintext_octets
-            && self.segment <= self.record_octets
+impl Sizes {
+    const fn fit(self) -> bool {
+        self.segment > 0
+            && self.segment <= self.plaintext
+            && self.segment <= self.record
             && self.segment <= self.backing
     }
 }
@@ -142,7 +142,6 @@ struct Reports {
     failure: bool,
 }
 
-/// One server-side TLS byte-stream provider backed by `rustls::ServerConnection`.
 /// A TLS stream in the server role.
 pub type TlsServer<B, M> = TlsStream<B, M, true>;
 
@@ -154,7 +153,7 @@ pub struct TlsStream<B, M, const SERVER: bool> {
     conn: rustls::Connection,
     alerts: OutboundAlertTracker,
     pending_tls_error: Option<rustls::Error>,
-    config: Config,
+    sizes: Sizes,
     make: M,
     stall: StallState,
     pending_cipher: Option<Octets<B>>,
@@ -171,74 +170,17 @@ pub struct TlsStream<B, M, const SERVER: bool> {
     reports: Reports,
 }
 
-impl<B, M> TlsStream<B, M, true>
-where
-    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
-    M: MakeBuffer<B>,
-{
-    /// Creates a new TLS server byte stream from `tls_config`.
-    ///
-    /// Returns `None` if `config` has zero bounds, `segment` exceeds
-    /// `plaintext_octets`, `record_octets`, or `backing`, or `rustls` rejects
-    /// `tls_config`.
-    #[must_use]
-    pub fn new(tls_config: &rustls::ServerConfig, config: Config, make: M) -> Option<Self> {
-        Self::open(config, make, || {
-            let mut tls = tls_config.clone();
-            let alerts = OutboundAlertTracker::install(&mut tls.key_log, true);
-            let conn = rustls::ServerConnection::new(tls.into()).ok()?;
-            Some((rustls::Connection::Server(conn), alerts))
-        })
-    }
-}
-
-impl<B, M> TlsStream<B, M, false>
-where
-    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
-    M: MakeBuffer<B>,
-{
-    /// Creates a new TLS client byte stream from `tls_config`.
-    ///
-    /// Rustls uses `name` to verify the server's identity and, for a DNS
-    /// name, to send SNI when enabled in `tls_config`.
-    ///
-    /// Returns `None` if the stream bounds are invalid or rustls rejects
-    /// `tls_config`.
-    #[must_use]
-    pub fn new(
-        tls_config: &rustls::ClientConfig,
-        name: rustls::pki_types::ServerName<'static>,
-        config: Config,
-        make: M,
-    ) -> Option<Self> {
-        Self::open(config, make, || {
-            let mut tls = tls_config.clone();
-            let alerts = OutboundAlertTracker::install(&mut tls.key_log, false);
-            let conn = rustls::ClientConnection::new(tls.into(), name).ok()?;
-            Some((rustls::Connection::Client(conn), alerts))
-        })
-    }
-}
-
 impl<B, M, const SERVER: bool> TlsStream<B, M, SERVER>
 where
     B: AsRef<[u8]> + AsMut<[u8]> + Clone,
     M: MakeBuffer<B>,
 {
-    fn open(
-        config: Config,
-        make: M,
-        connection: impl FnOnce() -> Option<(rustls::Connection, OutboundAlertTracker)>,
-    ) -> Option<Self> {
-        if !config.is_valid() {
-            return None;
-        }
-        let (conn, alerts) = connection()?;
-        Some(Self {
+    fn new(conn: rustls::Connection, alerts: OutboundAlertTracker, sizes: Sizes, make: M) -> Self {
+        Self {
             conn,
             alerts,
             pending_tls_error: None,
-            config,
+            sizes,
             make,
             stall: StallState::default(),
             pending_cipher: None,
@@ -253,7 +195,7 @@ where
             lower: LowerState::default(),
             lifecycle: Lifecycle::default(),
             reports: Reports::default(),
-        })
+        }
     }
 
     /// Negotiated session facts once the handshake has completed, or `None`
@@ -328,11 +270,11 @@ where
     }
 
     const fn has_record_room(&self) -> bool {
-        self.down_record_bytes + self.config.segment <= self.config.record_octets
+        self.down_record_bytes + self.sizes.segment <= self.sizes.record
     }
 
     const fn has_plaintext_room(&self) -> bool {
-        self.up_plaintext_bytes + self.config.segment <= self.config.plaintext_octets
+        self.up_plaintext_bytes + self.sizes.segment <= self.sizes.plaintext
     }
 
     const fn has_upper_write_room(&self) -> bool {
@@ -391,8 +333,8 @@ where
             return Err(Command::Write { span });
         }
         if span.is_empty()
-            || span.len() > self.config.segment
-            || span.backing_len() > self.config.backing
+            || span.len() > self.sizes.segment
+            || span.backing_len() > self.sizes.backing
         {
             return Err(Command::Write { span });
         }
@@ -670,13 +612,13 @@ where
         }
         let mut moved = false;
         while self.conn.wants_write() && self.has_record_room() {
-            let Some(mut buf) = self.make.alloc(self.config.segment) else {
+            let Some(mut buf) = self.make.alloc(self.sizes.segment) else {
                 self.stall.alloc_stalled = true;
                 break;
             };
             let backing_len = buf.as_ref().len();
-            let cap = buf.as_mut().len().min(self.config.segment);
-            if cap == 0 || backing_len > self.config.backing {
+            let cap = buf.as_mut().len().min(self.sizes.segment);
+            if cap == 0 || backing_len > self.sizes.backing {
                 self.stall.alloc_stalled = true;
                 break;
             }
@@ -749,13 +691,13 @@ where
         let mut reader_drained = self.conn.is_handshaking();
         if !self.conn.is_handshaking() && !self.stall.alloc_stalled {
             while self.has_plaintext_room() {
-                let Some(mut buf) = self.make.alloc(self.config.segment) else {
+                let Some(mut buf) = self.make.alloc(self.sizes.segment) else {
                     self.stall.alloc_stalled = true;
                     break;
                 };
                 let backing_len = buf.as_ref().len();
-                let cap = buf.as_mut().len().min(self.config.segment);
-                if cap == 0 || backing_len > self.config.backing {
+                let cap = buf.as_mut().len().min(self.sizes.segment);
+                if cap == 0 || backing_len > self.sizes.backing {
                     self.stall.alloc_stalled = true;
                     break;
                 }
