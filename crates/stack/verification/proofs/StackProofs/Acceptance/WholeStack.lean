@@ -461,13 +461,13 @@ def Given6 (log : List LinkEvent) (a : List UInt8) : Prop :=
     | _ => none).getLast? = some true
 
 /-- What the calls asked is in force: `any_ip` and the reassembly timeout at once, addresses and
-routes from the next poll on, at IP and at Link. -/
+routes from the next poll on, at IP and at Link, or at IP from the call that applies the routes. -/
 structure InForce (s : Settings) (r : Records) (step : Step) : Prop where
   settings : IpNow s r fun st =>
     match step.call with
     | .anyIp on => st.anyIp = on
     | .reassemblyTimeout asked true => st.timeout4.val = asked.micros.val / 1000
-    | .poll .. | .pollEgress .. | .pollOne .. =>
+    | .poll .. | .pollEgress .. | .pollOne .. | .routesApplied =>
       st.addrs4 = step.addressing.v4.val.take step.addressing.n4.val ∧
       st.q.six.configured.map (·.cidr) =
         (step.addressing.v6.val.take step.addressing.n6.val).map IpLayerSend.cidr6Of ∧

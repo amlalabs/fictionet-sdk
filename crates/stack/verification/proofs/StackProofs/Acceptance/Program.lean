@@ -447,7 +447,7 @@ def Program.after (o : Offsets) (s : Settings) (g : Program) (step : Step) (r mo
       | _ => g.named
     routesSet := match step.call with
       | .routes _ true => true
-      | .addresses _ true => false
+      | .addresses _ true | .routesApplied => false
       | _ => if polled then false else g.routesSet
     settledAt := match step.call with
       | .poll .. | .pollEgress .. => if step.refused = [] then some step.now else none

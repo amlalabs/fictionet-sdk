@@ -81,6 +81,8 @@ inductive ProgramCall where
   | wakeIn (asked : time.Instant) (wait : Option time.Duration)
   | addresses (asked : List fictionet_core.addresses.Cidr) (answer : Bool)
   | routes (asked : List fictionet_layer_ip.given.GivenRoute) (answer : Bool)
+  /-- The routes given since the last poll are in force from here on. -/
+  | routesApplied
   | anyIp (on : Bool)
   | group (change : MulticastCall) (answer : Bool)
   | reassemblyTimeout (asked : time.Duration) (answer : Bool)
@@ -155,6 +157,7 @@ def shownBy {p : PublicProfile} {before after : p.State} : PublicCall p before a
   | .pollDelay asked wait _ _ => .wakeIn asked wait
   | .setIpAddrs asked answer _ _ _ => .addresses asked.val answer
   | .setRoutes asked answer _ _ => .routes asked.val answer
+  | .applyRoutes .. => .routesApplied
   | .setAnyIp on _ _ _ => .anyIp on
   | .joinGroup4 g answer _ _ => .group (.join4 g) answer
   | .leaveGroup4 g answer _ _ => .group (.leave4 g) answer

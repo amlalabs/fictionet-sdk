@@ -18,8 +18,8 @@ are private, and the sockets give out none with tag zero. `minted` says so. The 
 
 Addresses, routes and the hardware address are kept below `net`: `setIpAddrs` and
 `setRoutes` are the interface's calls (IP keeps the lists and chooses the routing), and
-`setHardwareAddr` the stack's, which is the link's. `setIpAddrs` and `setAnyIp` tell the
-sockets: what waited may go now. `setIpAddrs` also gives them the interface's clock, and IP
+`setHardwareAddr` the stack's, which is the link's. `setIpAddrs`, `setAnyIp` and `applyRoutes` tell
+the sockets: what waited may go now. `setIpAddrs` also gives them the interface's clock, and IP
 what the link has for it. `learnNeighbour4` is the stack's too: the link learns the
 pair, and IP and the sockets are told that they may send. -/
 
@@ -66,6 +66,11 @@ inductive PublicCall (p : PublicProfile) (before : p.State) : p.State → Type w
   | setRoutes (routes : Slice fictionet_layer_ip.given.GivenRoute) (answer : Bool) (next : p.Iface)
       (ran : iface.InterfaceOf.set_routes before.ifaceState routes = ok (answer, next)) :
       PublicCall p before (before.withIface next)
+  /-- The routes set since the last poll, put in force before the next one. No program makes this call alone: `connect` of
+  `net` makes it first, when routes wait. A trace may have it anywhere, so what holds of every trace holds wherever it stands. -/
+  | applyRoutes (next : p.Iface) (told : p.Sockets) (waits : before.ifaceState.changed = true)
+      (ran : iface.InterfaceOf.apply_routes p.tcp p.udp before.ifaceState before.sockets = ok (next, told)) :
+      PublicCall p before ((before.withIface next).withSockets told)
   | setAnyIp (on : Bool) (next : p.Iface) (told : p.Sockets)
       (ran : iface.InterfaceOf.set_any_ip p.tcp p.udp before.ifaceState on before.sockets = ok (next, told)) :
       PublicCall p before ((before.withIface next).withSockets told)

@@ -1,4 +1,5 @@
 import NetProofs.Acceptance.Options
+import NetProofs.Acceptance.RefusedConnect
 import NetProofs.Acceptance.SocketCalls
 import StackProofs.Top.Glue.PollNetTracePortDraws
 import StackProofs.Top.Glue.PollNetTraceStart
@@ -20,7 +21,8 @@ import StackProofs.Top.Glue.PollReturnsSyncSockets
   the endpoint named; its handle named no socket before. A program that leaves the port to the network says so with
   `LocalPort::Any`, and a port given as 0 is refused by all three calls. `listen_with` is refused only for port 0, a
   hop limit of 0, want of a row or want of a name for the connection, and `connect` never answers Ok for a remote no
-  connection can have or an IPv4 one the network has no way to.
+  connection can have or an IPv4 one the network has no way to. A refused `connect` leaves all sockets, all that waits to
+  be sent and the clock as they were (`RefusedConnect.lean`).
 * `RefusalsMeet`: after a refusal other than `Full` one row was used and is free again, every
   other row has the state, tag and generation it had, and no call answers `Full` while a row is free. The TCP layer's row under the
   free one is CLOSED and unnamed and holds no reset and no report, and no reset waits in the layer that did
@@ -346,6 +348,12 @@ structure OpensMeet (calls : OpenCalls) : Prop where
     {toLocal : core.convert.Into S LocalEnd} {n left : NetOf p} {to_ : T} {from_ : S} {options : TcpOptions}
     {e : ConnectError}, Reached n → calls.connectWith p toRemote toLocal n to_ from_ options = ok (.Err e, left) →
       (e = .InvalidOption → NoHops options) ∧ (NoHops options → e = .Full ∨ e = .InvalidOption)
+  /-- A refused `connect` leaves the network with what was set since the last poll in force, and nothing else: no socket is
+  ended, no datagram dropped, and no frame or time taken. -/
+  connectLeaves : ∀ {p : PublicProfile} {T S : Type} {toRemote : core.convert.Into T RemoteEnd}
+    {toLocal : core.convert.Into S LocalEnd} {n left : NetOf p} {to_ : T} {from_ : S} {options : TcpOptions}
+    {e : ConnectError}, Reached n → calls.connectWith p toRemote toLocal n to_ from_ options = ok (.Err e, left) →
+      ∃ asked, routed n = ok asked ∧ RoutesPut n asked ∧ RowTried asked left
   /-- A bind to 0.0.0.0 or `::`, if it is taken, may be shown as one to every address: whether it must be
   taken is open. -/
   binds : ∀ {p : PublicProfile} {T : Type} {into : core.convert.Into T LocalEnd} {n left : NetOf p} {at_ : T}
@@ -373,7 +381,9 @@ structure OpensMeet (calls : OpenCalls) : Prop where
     {options : UdpOptions} {named : LocalEnd}, Reached n → into.into at_ = ok named → named.port = .Number 0#u16 →
     ∃ e left, calls.bindUdpWith p into n at_ options = ok (.Err e, left) ∧
       (e = .Full ∨ e = .InvalidOption ∨ e = .Unaddressable)
-  /-- The calls return. `AddressesSet`: the program's memory takes the list of the interface's addresses. -/
+  /-- The calls return. `AddressesSet` is of memory that a program gives the sockets itself: its own
+  `UdpMemory::set_addresses` returns, for `connect` and `bind_udp` write the interface's addresses there. The memories of
+  this crate, on the heap and borrowed, meet it: `addressesSet_owned` and `addressesSet_borrowed`. -/
   listenReturns : ∀ {p : PublicProfile} {T : Type} {into : core.convert.Into T ListenEnd} {n : NetOf p} {at_ : T}
     {options : TcpOptions} {named : ListenEnd}, Reached n → into.into at_ = ok named →
     ∃ answer, calls.listenWith p into n at_ options = ok answer

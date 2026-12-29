@@ -291,7 +291,7 @@ def TellsUdp (s : Settings) (r : Records) (addressing : iface.Addressing) (sends
 /-- A call on no socket: it changes nothing the program knows of its sockets. -/
 def onInterface : ProgramCall → Bool
   | .poll .. | .pollEgress .. | .pollOne .. | .wakeAt .. | .wakeIn .. | .addresses ..
-  | .routes .. | .anyIp .. | .group .. | .reassemblyTimeout .. | .receiveLimit .. | .hardware .. | .learn4 .. | .reads _ | .other =>
+  | .routes .. | .routesApplied | .anyIp .. | .group .. | .reassemblyTimeout .. | .receiveLimit .. | .hardware .. | .learn4 .. | .reads _ | .other =>
     true
   | _ => false
 

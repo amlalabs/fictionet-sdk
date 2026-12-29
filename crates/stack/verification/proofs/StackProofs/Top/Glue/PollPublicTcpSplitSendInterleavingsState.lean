@@ -20,7 +20,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 /-- What SEND reads of a connection: its buffer, its name, its state and the first
-octet not acknowledged. The calls that leave a room alone leave all of it alone, and the
+octet not acknowledged; and its two ends. The calls that leave a room alone leave all of it alone, and the
 reset the connection owes, but for an active OPEN of another row that is taken (`dialed`):
 before its SYN leave the resets between the same two sockets. -/
 structure TcpConnSendKept {B G : Type} (before after : conn.Conn B G) (dialed : Bool := false) : Prop where
@@ -30,6 +30,7 @@ structure TcpConnSendKept {B G : Type} (before after : conn.Conn B G) (dialed : 
   state : after.incarnation.state = before.incarnation.state
   fin : after.incarnation.send.fin = before.incarnation.send.fin
   una : after.incarnation.send.una = before.incarnation.send.una
+  ends : after.incarnation.ends = before.incarnation.ends
   reset : dialed = false → after.reset = before.reset
 
 /-- One room given by `send_room`: the handle, the row, the connection, the poll count,
