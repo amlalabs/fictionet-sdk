@@ -971,7 +971,8 @@ where
     /// Sends `data` as one datagram to `to`, at the next [`poll`](super::Net::poll).
     ///
     /// `to` is an address and a port, or the [`UdpMetadata`] of a datagram that you answer.
-    /// `Ok` means that the datagram is on its way, not that it arrives.
+    /// `Ok` means that the datagram waits to be sent, not that it arrives. If no route leads
+    /// there, the poll drops it, and [`take_error`](Self::take_error) tells.
     ///
     /// ```
     /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));

@@ -48,8 +48,8 @@
 //! ```
 //!
 //! Without a route, `connect` to an address outside your own networks answers
-//! `Unaddressable`. `send_to` to such an IPv4 address still answers `Ok`: the datagram
-//! is dropped, which [`Udp::take_error`](crate::Udp::take_error) tells.
+//! `Unaddressable`. `send_to` still answers `Ok`: the next poll drops the datagram, which
+//! [`Udp::take_error`](crate::Udp::take_error) tells.
 //!
 //! A network drops packets for addresses that it does not have, and says nothing. So
 //! an address on your own cable that no machine has gives no such answer: the connection

@@ -78,6 +78,7 @@ that a network gets all its memory when it is made.
 | `tcp_new` + `tcp_bind` + `tcp_listen` | `fnet_listen(net, &local, options_or_NULL, &listener)` |
 | `tcp_accept` callback | after a poll, `fnet_accept(net, listener, &stream)`: `FNET_OK`, or `FNET_ERR_WOULD_BLOCK` for none yet |
 | `tcp_new` + `tcp_connect` | `fnet_connect(net, &remote, &local_or_NULL, options_or_NULL, &stream)` |
+| `ERR_RTE` from `tcp_connect` | `FNET_ERR_UNADDRESSABLE` from `fnet_connect` |
 | `connected` callback | after a poll, `fnet_tcp_status`: `may_send` is 1 |
 | `tcp_write` + `tcp_output` | `fnet_tcp_send` (queues what fits; the next poll sends), or `fnet_tcp_reserve` and `fnet_tcp_commit` to write in place |
 | `tcp_sndbuf` | `fnet_tcp_status`: `send_capacity - send_queue` |
@@ -188,8 +189,10 @@ crate's tests build both with the system's C compiler and run them.
 - **The count acknowledged since the last call** (`tcp_sent`'s `len`):
   the status gives `send_queue`, the octets still unacknowledged, and the
   program takes the difference.
-- **The ICMP error of a connection** (the Rust API's `take_error`): no C
-  call yet. How a connection ended comes from `fnet_tcp_recv`.
+- **Why packets were lost** (the Rust API's `take_error`): no C call yet.
+  How a connection ended comes from `fnet_tcp_recv`. A datagram to an
+  address without a route is dropped at the next poll, where `udp_sendto`
+  gives `ERR_RTE`.
 - **Routes other than the default** (`set_routes`), reading back addresses
   and routes, `source_address`, `has_multicast_group`, `learn_neighbour4`,
   `udp_max_sizes`, and a listener's status, settings and abort: in the Rust

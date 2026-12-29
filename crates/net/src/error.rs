@@ -88,7 +88,8 @@ pub enum ConnectError {
     /// One of:
     ///
     /// - A port is 0.
-    /// - The other address is not one of a single machine.
+    /// - The other address is not one of a single machine, or is a loopback address such as
+    ///   127.0.0.1.
     /// - This network has no address of that family.
     /// - No route leads there.
     Unaddressable,

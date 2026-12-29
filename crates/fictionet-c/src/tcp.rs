@@ -157,7 +157,7 @@ pub unsafe extern "C" fn fnet_listener_close(net: *mut Net, listener: *mut TcpLi
 /// It goes from `*local` (null, or port 0: an ephemeral port), with the
 /// settings `*options` (null: the defaults). Only the SYN is queued: it
 /// goes at the next poll, and the status's `may_send` turns 1 when the
-/// handshake is done.
+/// handshake is done. `FNET_ERR_UNADDRESSABLE` when no route leads there.
 ///
 /// # Safety
 ///

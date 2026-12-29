@@ -647,7 +647,8 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     /// - [`ConnectError::Full`]: all TCP sockets are in use. Allow more with
     ///   [`Limits::tcp_sockets`].
     /// - [`ConnectError::Unaddressable`]: a port is 0, `remote` is not the address of a
-    ///   single machine, or this network has no address or route to send to it from.
+    ///   single machine or is a loopback address such as 127.0.0.1, this network has no
+    ///   address of its family, or no route leads there.
     /// - [`ConnectError::InvalidState`]: there already is a connection between the same two
     ///   addresses and ports.
     #[must_use = "a socket stays open until net.close(it)"]

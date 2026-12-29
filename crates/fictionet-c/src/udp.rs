@@ -71,8 +71,8 @@ pub unsafe extern "C" fn fnet_bind_udp(
 }
 
 /// Queues the `len` octets at `data` as one datagram to `*to`.
-/// `FNET_ERR_WOULD_BLOCK` when the send queue has no room. lwIP's
-/// `udp_sendto`.
+/// `FNET_ERR_WOULD_BLOCK` when the send queue has no room. Without a route to
+/// `*to` the next poll drops it, and no call tells. lwIP's `udp_sendto`.
 ///
 /// # Safety
 ///

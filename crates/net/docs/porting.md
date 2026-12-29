@@ -77,9 +77,10 @@ ports one program from each.
   handshake is done, as in smoltcp; `can_send` adds that the send buffer has
   room. Unlike smoltcp's, `send` takes data before that, and sends it once the
   connection is open.
-- **A refused or failed connect.** `connect` only queues the SYN. A reset from
-  the peer leaves `status()?.state` at `State::Closed` with `may_send` never
-  set, and a read gives `Err(Refused)`; an ICMP error is in `take_error()`, and
+- **A refused or failed connect.** `connect` only queues the SYN. Without a route
+  to the address it answers `Unaddressable` at once. A reset from the peer
+  leaves `status()?.state` at `State::Closed` with `may_send` never set, and a
+  read gives `Err(Refused)`; an ICMP error is in `take_error()`, and
   with a user timeout set (`TcpOptions::timeout`) the connection closes when it
   runs out (`Err(TimedOut)`). The handle stays valid: close it.
 - **A local port of the network's choice.** `connect(remote, LocalPort::Any)` and

@@ -310,7 +310,10 @@ fnet_err_t fnet_is_listening(fnet_net_t *net, fnet_tcp_listener_t listener, uint
 fnet_err_t fnet_listener_close(fnet_net_t *net, fnet_tcp_listener_t *listener);
 
 /* tcp_connect. local may be NULL (an ephemeral port); options may be
- * NULL. Only the SYN is queued; status may_send turns 1 when open. */
+ * NULL. Only the SYN is queued; status may_send turns 1 when open.
+ * FNET_ERR_UNADDRESSABLE: the remote port is 0, the address is not one of
+ * a single host or is a loopback address, the network has no address of its
+ * family, or no route leads there. */
 fnet_err_t fnet_connect(fnet_net_t *net, const fnet_endpoint_t *remote,
                         const fnet_endpoint_t *local, const fnet_tcp_options_t *options,
                         fnet_tcp_stream_t *stream);
@@ -361,7 +364,8 @@ typedef struct {
  * Port 0 takes an ephemeral one. FNET_ERR_IN_USE: another socket holds the
  * port; FNET_ERR_NOT_LOCAL: the interface does not hold the address. */
 fnet_err_t fnet_bind_udp(fnet_net_t *net, const fnet_endpoint_t *local, fnet_udp_t *socket);
-/* udp_sendto: one datagram. */
+/* udp_sendto: one datagram, sent at the next poll. Without a route to *to
+ * the poll drops it, and no call tells. */
 fnet_err_t fnet_udp_send_to(fnet_net_t *net, fnet_udp_t socket, const uint8_t *data, size_t len,
                             const fnet_endpoint_t *to);
 /* udp_recv: copies and takes the oldest datagram; from may be NULL.
