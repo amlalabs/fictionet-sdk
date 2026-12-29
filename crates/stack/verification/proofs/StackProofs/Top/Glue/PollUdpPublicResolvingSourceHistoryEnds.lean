@@ -178,6 +178,7 @@ private theorem ends_of_true
     split at ends
     · cases Library.ok_inj ends
     rename_i nonzero
+    have nonzero : core.num.U32.from_be_bytes r ≠ 0#u32 := fun zero => nonzero (by simp [zero])
     change (if size > limit4 then _ else _) = _ at ends
     split at ends
     · cases Library.ok_inj ends
@@ -217,7 +218,7 @@ private theorem ends_of_true
     split at ends
     · cases Library.ok_inj ends
     rename_i nonzero
-    have nonzero : core.num.U128.from_be_bytes r ≠ 0#u128 := (by simpa using nonzero : _ ∧ _).1
+    have nonzero : core.num.U128.from_be_bytes r ≠ 0#u128 := fun zero => nonzero (by simp [zero])
     change (if size > limit6 then _ else _) = _ at ends
     split at ends
     · cases Library.ok_inj ends

@@ -179,9 +179,9 @@ private theorem toldGave_tcp {calls : List UserCall} (known : AcceptKnown g step
     cases call <;> first | rfl | (casesm* core.result.Result _ _, Option _, Closing <;> grind)
 
 /-- A call on a UDP socket. -/
-private theorem same_udp {sends : List Datagram} {calls : List UdpCall} {addressing : iface.Addressing}
+private theorem same_udp {sends : List Datagram} {calls : List UdpCall} {addressing : iface.Addressing} {clock : Nat}
     (call : ProgramCall) (udp : onTcp call = false) (own : onInterface call = false)
-    (tells : TellsUdp s r addressing sends calls g told call) :
+    (tells : TellsUdp s r addressing clock sends calls g told call) :
     told.nm = g.nm ∧ told.gave = g.gave ∧ told.tcps = g.tcps ∧ told.got = g.got := by
   unfold TellsUdp at tells
   split at tells

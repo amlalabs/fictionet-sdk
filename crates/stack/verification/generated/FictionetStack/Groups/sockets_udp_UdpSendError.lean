@@ -54,12 +54,13 @@ def sockets.udp_calls.ends_of
   else
     match «to».remote.address with
     | fictionet_core.addresses.Address.V4 r =>
-      let i ← lift (core.num.U32.from_be_bytes r)
-      if i = 0#u32
+      let r1 ← lift (core.num.U32.from_be_bytes r)
+      if (r1 < 16777216#u32) || ((2130706432#u32 <= r1) && (r1 <
+        2147483648#u32))
       then ok (core.result.Result.Err sockets.udp.UdpSendError.Unaddressable)
       else
-        let (i1, _) := limits
-        if size > i1
+        let (i, _) := limits
+        if size > i
         then ok (core.result.Result.Err sockets.udp.UdpSendError.TooLarge)
         else
           match «to».local with
@@ -79,12 +80,12 @@ def sockets.udp_calls.ends_of
           | some a =>
             match a with
             | fictionet_core.addresses.Address.V4 _ =>
-              let (i2, i3) := sources
+              let (i1, i2) := sources
               let sc ←
                 fictionet_layer_udp.Socket.source_of
                   coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
                   coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst row
-                  a i2 i3
+                  a i1 i2
               ok (core.result.Result.Ok (a, sc))
             | fictionet_core.addresses.Address.V6 _ =>
               ok (core.result.Result.Err
@@ -92,7 +93,7 @@ def sockets.udp_calls.ends_of
     | fictionet_core.addresses.Address.V6 r =>
       let i ← lift (core.num.U128.from_be_bytes r)
       let (_, i1) := limits
-      if (i = 0#u128) || (i1 = 0#usize)
+      if (i <= 1#u128) || (i1 = 0#usize)
       then ok (core.result.Result.Err sockets.udp.UdpSendError.Unaddressable)
       else
         if size > i1

@@ -24,11 +24,13 @@ def familyEnabled (remote : addresses.Address) (limits : Usize × Usize) : Prop 
   | .V4 _ => True
   | .V6 _ => limits.2 ≠ 0#usize
 
-/-- `remote` is not the unspecified address of its family: the check `ends_of` makes before the size. -/
+/-- A datagram may go to `remote`, which is neither the unspecified address of its family nor one that is only for the host itself:
+the check `ends_of` makes before the size. -/
 def remoteGiven (remote : addresses.Address) : Prop :=
   match remote with
-  | .V4 r => core.num.U32.from_be_bytes r ≠ 0#u32
-  | .V6 r => core.num.U128.from_be_bytes r ≠ 0#u128
+  | .V4 r => ¬ (core.num.U32.from_be_bytes r < 0x01000000#u32 ∨
+      0x7F000000#u32 ≤ core.num.U32.from_be_bytes r ∧ core.num.U32.from_be_bytes r < 0x80000000#u32)
+  | .V6 r => ¬ core.num.U128.from_be_bytes r ≤ 1#u128
 
 variable {M P : Type} {refM : core.convert.AsRef M (Slice Meta)} {mutM : core.convert.AsMut M (Slice Meta)}
   {refP : core.convert.AsRef P (Slice U8)} {mutP : core.convert.AsMut P (Slice U8)}
@@ -65,7 +67,7 @@ theorem ends_of_refused {row : Socket M P} {to_ : sockets.udp.UdpTo} {size : Usi
     · rename_i none_
       cases Library.ok_inj run
       first
-      | exact .remote (.inl (by rw [remote]; exact fun given => given none_))
+      | exact .remote (.inl (by rw [remote]; exact fun given => given (by simpa using none_)))
       | (simp only [Bool.or_eq_true, decide_eq_true_eq] at none_
          exact none_.elim (fun zero => .remote (.inl (by rw [remote]; exact fun given => given zero)))
           fun off => .disabled (by rw [remote]; exact fun on => on off))
@@ -90,6 +92,23 @@ theorem ends_of_refused {row : Socket M P} {to_ : sockets.udp.UdpTo} {size : Usi
         cases a <;> cases Library.ok_inj run
         exact .source (.inr ⟨loc, bound⟩) (by rw [remote]; exact id)
 
+/-- What `ends_of` takes goes to a remote that a datagram may go to. -/
+theorem ends_of_remote {row : Socket M P} {to_ : sockets.udp.UdpTo} {size : Usize} {limits : Usize × Usize}
+    {sources : U32 × U128} {ends : addresses.Address × SourceCheck}
+    (run : sockets.udp_calls.ends_of refM mutM refP mutP row to_ size limits sources = ok (.Ok ends)) :
+    remoteGiven to_.remote.address := by
+  obtain ⟨_, _⟩ := limits
+  obtain ⟨_, _⟩ := sources
+  unfold sockets.udp_calls.ends_of at run
+  split at run
+  · cases Library.ok_inj run
+  cases remote : to_.remote.address <;> simp only [remote, lift, Std.bind_ok, uncurry_apply_pair] at run <;> split at run
+  · cases Library.ok_inj run
+  · rename_i given; simpa [remoteGiven] using given
+  · cases Library.ok_inj run
+  · rename_i given; simp only [Bool.or_eq_true, not_or, decide_eq_true_eq] at given; exact given.1
+
 #print axioms ends_of_refused
+#print axioms ends_of_remote
 
 end StackGlue.Poll

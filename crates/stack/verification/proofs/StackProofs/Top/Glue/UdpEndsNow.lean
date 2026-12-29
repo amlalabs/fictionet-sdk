@@ -1,12 +1,13 @@
 import StackProofs.Acceptance.OnMemory
 import FictionetStack.Groups.sockets_udp_calls_UdpSockets_ends_now
 import StackProofs.Top.Glue.PollUdpSendLimits
-import StackProofs.Top.Glue.UdpSourceRefused
+import StackProofs.Top.Glue.UdpMayGo
 
 /-! # How a send of a datagram is judged now
 
 `ends_now` finds the addresses and the source check of a datagram from a row, under the limits of
-this moment, and refuses a source that may not go (`udpSourceRefused`). `send_slice`, `send_room` and `send_written` all ask it. -/
+this moment, and refuses a datagram that may not go by its source or has no way (`udpMayGo`). `send_slice`,
+`send_room` and `send_written` all ask it. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerRfc (toAddress)
@@ -36,17 +37,17 @@ inductive UdpEndsNow (udp : sockets.UdpMemory UM UE U P Rows Addr) (table : UdpS
       (read : (rowsOf udp).row table.udp.rows slot = ok (some row))
       (refused : udpSendEnds udp table st mode row to_ len = ok (.Err why)) :
       UdpEndsNow udp table st slot mode to_ len (.Err why)
-  /-- The source may not go. -/
+  /-- The source may not go, or there is no way from it to the remote. -/
   | source {row : Socket U P} {ends : addresses.Address × SourceCheck}
       (read : (rowsOf udp).row table.udp.rows slot = ok (some row))
       (found : udpSendEnds udp table st mode row to_ len = ok (.Ok ends))
-      (refused : udpSourceRefused st row.bootstrap to_.remote.address ends = ok true) :
+      (refused : udpMayGo st row.bootstrap to_.remote.address ends = ok false) :
       UdpEndsNow udp table st slot mode to_ len (.Err .Unaddressable)
   /-- The datagram may go. -/
   | taken {row : Socket U P} {ends : addresses.Address × SourceCheck}
       (read : (rowsOf udp).row table.udp.rows slot = ok (some row))
       (found : udpSendEnds udp table st mode row to_ len = ok (.Ok ends))
-      (goes : udpSourceRefused st row.bootstrap to_.remote.address ends = ok false) :
+      (goes : udpMayGo st row.bootstrap to_.remote.address ends = ok true) :
       UdpEndsNow udp table st slot mode to_ len (.Ok ends)
 
 variable {udp : sockets.UdpMemory UM UE U P Rows Addr} {table : sockets.udp.UdpSockets UM UE U P Rows Addr}
@@ -63,10 +64,11 @@ theorem UdpEndsNow.of_not_do {row : Socket U P} {ends : addresses.Address × Sou
       udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst st row to_ len (udpLimits st)
         (table.udp.source4, table.udp.source6) =
         ok (.Ok ends))
-    (named : ends.2 ≠ .Unspecified) (holds : udpStackHolds st ends.1 = true) :
+    (named : ends.2 ≠ .Unspecified) (holds : udpStackHolds st ends.1 = true)
+    (reaches : Stack.reaches lm.mem st ends.1 to_.remote.address = ok true) :
     UdpEndsNow udp table st slot mode to_ len (.Ok ends) :=
   .taken read (by rw [udpSendEnds, limits_to_of_not_do st other, Std.bind_ok]; exact found)
-    (udpSource_goes named holds)
+    (udpMayGo_of_reaches named holds reaches)
 
 /-- The entries are not read. -/
 theorem ends_now_entries (entries : UE) :
@@ -86,13 +88,16 @@ private theorem judged_eq {α : Type} (bootstrap : Bootstrap) (loc rem : address
         | .Unspecified => ok true
         | .Revoked => ok false
         | .Withdrawn => ok false
-      let refused ←
-        if b then do
-          let boots ← bootstrap_send bootstrap loc rem
-          ok (¬ boots)
-        else sockets.udp_calls.unheld lm.mem st loc
-      next refused) = Std.bind (udpSourceRefused st bootstrap rem (loc, check)) next := by
-  cases check <;> simp [udpSourceRefused]
+      let goes ←
+        if b then bootstrap_send bootstrap loc rem
+        else do
+          let unheld ← sockets.udp_calls.unheld lm.mem st loc
+          if unheld then ok false
+          else do
+            let went ← Stack.went lm.mem st rem
+            if went then ok true else Stack.reaches lm.mem st loc rem
+      next goes) = Std.bind (udpMayGo st bootstrap rem (loc, check)) next := by
+  cases check <;> simp [udpMayGo, udpWay]
 
 /-- `ends_now`, exactly. -/
 theorem ends_now_iff : sockets.udp_calls.UdpSockets.ends_now udp lm.mem table st slot mode to_ len = ok answer ↔
@@ -125,10 +130,10 @@ theorem ends_now_iff : sockets.udp_calls.UdpSockets.ends_now udp lm.mem table st
       | Ok ends =>
         obtain ⟨loc, check⟩ := ends
         simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok, uncurry_apply_pair] at ran
-        obtain ⟨refused, judged, ran⟩ := Library.bind_ok_inv ((judged_eq ..).symm.trans ran)
-        cases refused <;> obtain rfl := Library.ok_inj ran
-        · exact .taken read found judged
+        obtain ⟨goes, judged, ran⟩ := Library.bind_ok_inv ((judged_eq ..).symm.trans ran)
+        cases goes <;> obtain rfl := Library.ok_inj ran
         · exact .source read found judged
+        · exact .taken read found judged
   · intro call
     unfold sockets.udp_calls.UdpSockets.ends_now
     cases call with

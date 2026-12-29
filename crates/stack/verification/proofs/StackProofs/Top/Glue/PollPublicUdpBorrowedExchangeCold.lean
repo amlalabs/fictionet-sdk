@@ -171,10 +171,12 @@ theorem standard_borrowed_cold_udp_bare_ip_loopback_exchange (room : StackEffect
       -- The word of the address.
       TellsFirst borrowTcpSocketsMemory borrowUdpSockMem iface1 s₄ told ∧
       (∀ (RS MS : Std.Usize) (i : ifaceOn! lm RS MS), i.stack.ip.host.v4_len.val ≤ 4 →
-        UdpSourceFor i.stack (.V4 borrowedBareIpLoopbackOctets) (some (.V4 borrowedBareIpLoopbackOctets)) → data.length ≤ (udpLimits i.stack).1.val →
+        UdpSourceFor i.stack (.V4 borrowedBareIpLoopbackOctets) (some (.V4 borrowedBareIpLoopbackOctets)) →
+        Stack.reaches lm.mem i.stack (.V4 borrowedBareIpLoopbackOctets) (.V4 borrowedBareIpLoopbackOctets) = ok true → data.length ≤ (udpLimits i.stack).1.val →
         borrowedUdpSend told i hA data ⟨⟨.V4 borrowedBareIpLoopbackOctets, portB⟩, none⟩ = ok (.Ok (), queued)) ∧
       iface1.stack.ip.host.v4_len.val ≤ 4 ∧
       UdpSourceFor iface1.stack (.V4 borrowedBareIpLoopbackOctets) (some (.V4 borrowedBareIpLoopbackOctets)) ∧
+      Stack.reaches lm.mem iface1.stack (.V4 borrowedBareIpLoopbackOctets) (.V4 borrowedBareIpLoopbackOctets) = ok true ∧
       -- Before a poll neither socket has anything to read.
       borrowedUdpRecv queued hA out = ok (.Err .WouldBlock, queued, out) ∧
       borrowedUdpRecv queued hB out = ok (.Err .WouldBlock, queued, out) ∧
@@ -227,7 +229,7 @@ theorem standard_borrowed_cold_udp_bare_ip_loopback_exchange (room : StackEffect
   obtain ⟨qTx, m, met, pay, send, view, loc, remote, port, len, entry, octets⟩ :=
     borrowed_first_send (s := loopbackAddressed iface1 s₄ _ iface1.stack.config_gen) (a := hA) (portA := portA) (check4 := .Held)
       pair.entries pair.lookupA rfl nonzeroA borrowedBareIpLoopbackOctets borrowedBareIpLoopbackOctets
-      (by rw [borrowedBareIpLoopbackOctets_from_be_bytes]; decide) portB nonzeroB data nonempty fits
+      (by simp only [remoteGiven, borrowedBareIpLoopbackOctets_from_be_bytes]; decide) portB nonzeroB data nonempty fits
       (ite_eq_left borrowedBareIpLoopbackOctets_from_be_bytes) (by simp)
   obtain ⟨iface2, s₆, pkt, udpOut, d, mtu, p1⟩ :=
     borrowed_udp_told_poll1_egress cfg start pair view loc remote port len entry octets fits
@@ -260,6 +262,7 @@ theorem standard_borrowed_cold_udp_bare_ip_loopback_exchange (room : StackEffect
   exact ⟨iface0, iface1, iface2, iface3, tcpHost, udpState, ss, s₁, s₂, s₃, s₄, _, _, s₆, s₇, s₈, hA, hB, pkt, udpOut, buf,
     count, d, cfg, start, pair, ⟨_, _, sync, pull⟩, send, by rw [cfg.ipV4Len]; decide,
     borrowedBareIpLoopbackOctets_to_be_bytes ▸ bare_ip_loopback_picks_own cfg.ipV4Len cfg.ipV4Head _,
+    borrowedBareIpLoopbackOctets_to_be_bytes ▸ bare_ip_loopback_reaches_own cfg.ipV4Len cfg.ipV4Head (by rw [cfg.ipConfig]; rfl),
     borrowed_udp_recv_empty _ hA 0#usize _ out pair.lookupA (by simp [mkSlice_val]; rfl) rfl,
     borrowed_udp_recv_empty _ hB 1#usize _ out pair.lookupB (by simp [mkSlice_val]; rfl) rfl,
     p1.poll1, mtu, p1.ipEnc, p1.ipSrc, p1.ipDst, p1.ipProto, p1.ipPay, p1.pktDrop20, hUdpDrop8, p1.udpEnc, hPoll2,

@@ -117,21 +117,9 @@ theorem udpSplitEnds_made {table : UdpSocks} {RS MS : Std.Usize} {st : stackOn! 
         obtain rfl := Option.some.inj (own.symm.trans at_)
         exact family
       | wildcard _ at_ => cases own.symm.trans at_
-  · obtain ⟨given, sourced, found⟩ := udpEndsFrom_inv found
+  · have given := udpSplitEnds_remote found
     change udpNonzero to_.remote.address
-    rw [← sourced.remote]
-    generalize udpLimits st = limits at found
-    obtain ⟨_, _⟩ := limits
-    unfold sockets.udp_calls.ends_of at found
-    split at found
-    · cases Library.ok_inj found
-    cases remote : given.remote.address <;> simp only [remote, lift, Std.bind_ok, uncurry_apply_pair] at found <;> split at found
-    · cases Library.ok_inj found
-    · rename_i nonzero; simpa [udpNonzero] using nonzero
-    · cases Library.ok_inj found
-    · rename_i nonzero
-      have nz : core.num.U128.from_be_bytes _ ≠ 0#u128 := (by simpa using nonzero : _ ∧ _).1
-      simpa [udpNonzero] using nz
+    cases remote : to_.remote.address <;> rw [remote] at given <;> exact fun zero => given (by simp [zero])
 
 /-- `send_room`, whatever it answers. -/
 theorem UdpSendRoomCall.rooms_made {before after : UdpSocks} {handle : sockets.UdpHandle} {len : Usize}

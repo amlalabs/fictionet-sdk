@@ -1,5 +1,4 @@
 import NetProofs.Acceptance.OpenCalls
-import NetProofs.Lemmas.Calls.Routed
 import NetProofs.Top.Calls.Connect
 import NetProofs.Top.Calls.Listen
 import StackProofs.Top.Glue.PollNetTraceTcpRowWidth
@@ -48,14 +47,12 @@ theorem listen_with_full {T : Type} {into : core.convert.Into T ListenEnd} {at_ 
 
 /-- "`Full` when no row is free." -/
 theorem connect_with_full {T S : Type} {toRemote : core.convert.Into T RemoteEnd} {toLocal : core.convert.Into S LocalEnd}
-    {to_ : T} {from_ : S} {e : ConnectError} {options : TcpOptions} {asked : NetOf p} (reached : Reached n)
-    (routes : routed n = ok asked) (ran : nativeOpens.connectWith p toRemote toLocal n to_ from_ options
-      = ok (.Err e, left)) : e = .Full → ¬ TcpRoom asked := by
+    {to_ : T} {from_ : S} {e : ConnectError} {options : TcpOptions} (reached : Reached n)
+    (ran : nativeOpens.connectWith p toRemote toLocal n to_ from_ options = ok (.Err e, left)) :
+    e = .Full → ¬ TcpRoom n := by
   intro full
-  have reached := reached.after_routed routes
   obtain ⟨dev, _⟩ := id reached
-  obtain ⟨_, _, _, _, _, again, calls, made⟩ := connect_with (dev := dev) ran
-  cases Library.ok_inj (again.symm.trans routes)
+  obtain ⟨_, _, _, _, calls, made⟩ := connect_with (dev := dev) ran
   generalize stateOf left dev = last at calls made
   generalize took : (.Err e : SocketAnswer TcpStream ConnectError) = answer at made
   cases made with

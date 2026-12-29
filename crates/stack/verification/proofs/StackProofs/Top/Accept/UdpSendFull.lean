@@ -23,8 +23,8 @@ variable {p : PublicProfile} {before : p.State} {o : Offsets} {s : Settings} {g 
 theorem full_of_place (stands : StandsWith o s n before m g r) (sizes : SizesHeld s before) (minted : handle.tag ≠ 0#u64)
     (selected : UdpSplitEntryAt p.udp before.sockets.udp handle slot entry)
     (read : (udpRowsOf p.udp).row before.sockets.udp.udp.rows slot = ok (some row)) (bound : row.port ≠ 0#u16)
-    (none_ : udpSplitPlace p.udp row len = ok none) (addressing : iface.Addressing) :
-    DatagramRefused s r g addressing handle len.val to_ .WouldBlock := by
+    (none_ : udpSplitPlace p.udp row len = ok none) (addressing : iface.Addressing) (clock : Nat) :
+    DatagramRefused s r g addressing clock handle len.val to_ .WouldBlock := by
   obtain ⟨q, _, state, _⟩ := stands.reached.udp.aligned
   obtain ⟨_, _, octets, queue⟩ := (state.body.fifo slot row
     (udp_row_inside p.storage.udpLayer.rows state.body.count read) read).tx

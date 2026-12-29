@@ -12,8 +12,8 @@ public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.initialization4
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_holds4_loop
-public import FictionetLayerIp.Groups.v4_Host_any_ip_ours4
 public import FictionetLayerIp.Groups.Host_next_hop4_for_at
+public import FictionetLayerIp.Groups.v4_Host_any_ip_ours4
 public import FictionetLayerIp.Groups.Host_hop6_for
 public import FictionetLayerIp.Groups.header_to
 public import FictionetLayerIp.Groups.Host_header4

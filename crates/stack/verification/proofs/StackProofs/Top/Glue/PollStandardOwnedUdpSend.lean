@@ -145,13 +145,14 @@ theorem owned_udp_first_send {ss : AppVecSockets} {a : sockets.UdpHandle} {rowA 
     (wild : rowA.address = none) (bound : rowA.port ≠ 0#u16)
     (empty : rowA.tx.len = 0#usize) (first : rowA.tx.start = 0#usize) (tail : rowA.tx.tail = 0#usize)
     (metaSize : rowA.tx.meta.slice.length = 2) (paySize : rowA.tx.payload.slice.length = 1452)
-    (ip src : Array U8 4#usize) (remoteValid : core.num.U32.from_be_bytes ip ≠ 0#u32)
+    (ip src : Array U8 4#usize) (remoteValid : remoteGiven (.V4 ip))
     (toPort : U16) (nonzero : toPort ≠ 0#u16) (data : Slice U8) (fits : data.length ≤ 1452)
     (given : (if core.num.U32.from_be_bytes src = ss.udp.udp.source4 then rowA.checked4 else .Unchecked) = check)
     (judged : check ≠ .Unspecified) :
     ∃ (next : AppVecSockets) (q : TxQueue) (m : Meta) (met : Slice Meta) (pay payloadRun : Slice U8),
       (∀ (RS MS : Std.Usize) (i : ifaceOn! lm RS MS), i.stack.ip.host.v4_len.val ≤ 4 →
-        UdpSourceFor i.stack (.V4 ip) (some (.V4 src)) → data.length ≤ (udpLimits i.stack).1.val →
+        UdpSourceFor i.stack (.V4 ip) (some (.V4 src)) → Stack.reaches lm.mem i.stack (.V4 src) (.V4 ip) = ok true →
+        data.length ≤ (udpLimits i.stack).1.val →
         ownedUdpSend ss i a data ⟨⟨.V4 ip, toPort⟩, none⟩ = ok (.Ok (), next)) ∧
       next = { ss with udp := { ss.udp with udp := { ss.udp.udp with rows := next.udp.udp.rows } } } ∧
       next.udp.udp.rows.slice.val = [{ rowA with tx := q }, rowB] ∧
@@ -183,9 +184,9 @@ theorem owned_udp_first_send {ss : AppVecSockets} {a : sockets.UdpHandle} {rowA 
   obtain ⟨payloadRun, reads, octets⟩ :=
     UdpQueue.front_run_view metaRead metaWrite payloadRead payloadWrite queued.view
   refine ⟨{ ss with udp := afterSend ss.udp rowA e q }, q, _, meta', pay', payloadRun,
-    fun _ _ i addresses picked short => send_owned ss a data _ _
+    fun _ _ i addresses picked reaches short => send_owned ss a data _ _
       (send_slice_first ss.udp a rowA e data ip src toPort q lookup named firstRow i
-        (.of_chosen4 notDo readRow wild bound nonzero remoteValid short addresses picked given judged) push),
+        (.of_chosen4 notDo readRow wild bound nonzero remoteValid short addresses picked given judged reaches) push),
     ?_, ?_, queued.view, rfl, rfl, rfl, rfl, ?_, reads, octets.trans queued.newest⟩
   · exact congrArg (fun entries => { ss with udp := { afterSend ss.udp rowA e q with entries } }) keptEntries
   · change (ss.udp.udp.rows.slice.set_opt 0#usize (some { rowA with tx := q })).val = _

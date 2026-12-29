@@ -32,10 +32,10 @@ theorem DatagramSources.head {r : Records} (sources : DatagramSources r.udpLog) 
   exact sources _ (List.mem_of_getElem? (List.mem_zipIdx_iff_getElem?.mp indexed))
 
 private theorem limited_of_unspecified {loc dst : addresses.Address} {check : SourceCheck} {bootstrap : Bootstrap}
-    (goes : udpSourceRefused before.ifaceState.stack bootstrap dst (loc, check) = ok false)
+    (goes : udpMayGo before.ifaceState.stack bootstrap dst (loc, check) = ok true)
     (zero : Unspecified loc) : dst = .V4 (core.num.U32.to_be_bytes core.num.U32.MAX) := by
-  rcases udpSource_held goes with plain | held
-  · have boots := udpSource_boots goes plain
+  rcases udpMayGo_held goes with plain | held
+  · have boots := udpMayGo_boots goes plain
     cases bootstrap <;> cases loc <;> cases dst <;>
       simp only [bootSendOf, Bool.and_eq_true, decide_eq_true_eq, Bool.false_eq_true] at boots
     exact congrArg _ (AddressOctets.u32_from_be_bytes_inj _ _ (boots.2.trans (AddressOctets.u32_from_to _).symm))

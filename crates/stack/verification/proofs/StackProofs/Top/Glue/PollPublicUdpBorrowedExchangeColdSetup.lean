@@ -236,13 +236,14 @@ theorem borrowed_first_send {s : AppBorrowSockets} {a : sockets.UdpHandle} {othe
     (entries : s.udp.entries = mkSlice [borrowedEntry a.tag, other] (by simp))
     (lookup : sockets.udp.UdpSockets.row_of borrowUdpSockMem s.udp a = ok (.Ok 0#usize))
     (rows : s.udp.udp.rows = mkSlice [borrowedBoundRow portA check4, rowB] (by simp)) (nonzeroA : portA ≠ 0#u16)
-    (ip src : Array U8 4#usize) (remoteValid : core.num.U32.from_be_bytes ip ≠ 0#u32) (portB : U16)
+    (ip src : Array U8 4#usize) (remoteValid : remoteGiven (.V4 ip)) (portB : U16)
     (nonzeroB : portB ≠ 0#u16) (data : Slice U8) (nonempty : 0 < data.length) (fits : data.length ≤ 1452)
     (given : (if core.num.U32.from_be_bytes src = s.udp.udp.source4 then check4 else .Unchecked) = check)
     (judged : check ≠ .Unspecified) :
     ∃ (qTx : Queue (Slice Meta) (Slice U8)) (m : Meta) (met : Slice Meta) (pay : Slice U8),
       (∀ (RS MS : Std.Usize) (i : ifaceOn! lm RS MS), i.stack.ip.host.v4_len.val ≤ 4 →
-        UdpSourceFor i.stack (.V4 ip) (some (.V4 src)) → data.length ≤ (udpLimits i.stack).1.val →
+        UdpSourceFor i.stack (.V4 ip) (some (.V4 src)) → Stack.reaches lm.mem i.stack (.V4 src) (.V4 ip) = ok true →
+        data.length ≤ (udpLimits i.stack).1.val →
         borrowedUdpSend s i a data ⟨⟨.V4 ip, portB⟩, none⟩ =
           ok (.Ok (), { s with udp := { s.udp with udp := { s.udp.udp with
             rows := mkSlice [{ borrowedBoundRow portA check4 with tx := qTx }, rowB] (by simp) } } })) ∧
@@ -266,13 +267,13 @@ theorem borrowed_first_send {s : AppBorrowSockets} {a : sockets.UdpHandle} {othe
   have hPushEq : Queue.push bMetaRead bMetaWrite bPayRead bPayWrite concreteEmptyQueue
       (.V4 src) (.V4 ip) portB outbound data = ok (true, qTx) := hPushTrue ▸ hPushRunRan
   have hNotDo : (borrowedEntry a.tag).df_mode ≠ .Do := by simp [sockets.UdpEntry.EMPTY]
-  refine ⟨qTx, _, met, pay, fun RS MS i addresses picked short => ?_, hQueued.view, rfl, rfl, rfl, rfl, rfl, hQueued.newest⟩
+  refine ⟨qTx, _, met, pay, fun RS MS i addresses picked reaches short => ?_, hQueued.view, rfl, rfl, rfl, rfl, rfl, hQueued.newest⟩
   have row : borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.udp.udp.rows 0#usize =
       ok (some (borrowedBoundRow portA check4)) := by rw [rows]; exact borrow_rows_get0 _ _
   have edit := borrow_mutable_row s.udp 0#usize (borrowedBoundRow portA check4) (by rw [rows]; simp [mkSlice_val])
   have run := udpSockets_send_slice_of_push (udp := borrowUdpSockMem) (before := s.udp) (i := i) (es := s.udp.entries)
     (entriesBack := _root_.id) (entry := borrowedEntry a.tag) lookup rfl (by rw [entries]; simp [mkSlice_val])
-    (.of_chosen4 hNotDo row rfl nonzeroA nonzeroB remoteValid short addresses picked given judged) edit
+    (.of_chosen4 hNotDo row rfl nonzeroA nonzeroB remoteValid short addresses picked given judged reaches) edit
     (by simp only [udpSlicePush, sockets.UdpEntry.EMPTY]; exact hPushEq)
   have hNoPend : udpEntryGivenUp (borrowedEntry a.tag) = borrowedEntry a.tag := by
     simp [udpEntryReserved, sockets.UdpEntry.EMPTY, sockets.udp.Pending.NONE]

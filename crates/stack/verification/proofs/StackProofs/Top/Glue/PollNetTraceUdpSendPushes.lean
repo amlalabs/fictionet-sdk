@@ -98,8 +98,8 @@ inductive UdpPushReceipt.Sends {p : PublicProfile} (before : p.State) :
       (placed : udpSplitPlace p.udp row entry.pending.len = ok (some entry.pending.place))
       (found : udpSendEnds p.udp before.sockets.udp before.ifaceState.stack entry.df_mode row
         entry.pending.to entry.pending.len = ok (.Ok (loc, check)))
-      (goes : udpSourceRefused before.ifaceState.stack row.bootstrap
-        entry.pending.to.remote.address (loc, check) = ok false) :
+      (goes : udpMayGo before.ifaceState.stack row.bootstrap
+        entry.pending.to.remote.address (loc, check) = ok true) :
       Sends before (.written handle ran) (udpWrittenSend slot row entry loc check (octetsOf pay.val (udpSplitMeta row entry loc check)))
 
 /-- The datagram `s` is last on its row in `next`, and nothing else of the rows changed. -/

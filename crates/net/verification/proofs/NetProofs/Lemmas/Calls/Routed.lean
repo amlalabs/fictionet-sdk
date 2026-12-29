@@ -1,17 +1,17 @@
-import NetProofs.Acceptance.OpenCalls
-import NetProofs.Lemmas.Calls.Joined
 import NetProofs.Lemmas.Calls.Live
-import NetProofs.Lemmas.Calls.TcpNames
-import StackProofs.Top.Glue.PollReturnsConfigure
+import NetProofs.Lemmas.Calls.SocketsTold
 import StackProofs.Top.Accept.RoutesApplied
+import StackProofs.Top.Glue.PollEntryRoutesFactor
+import StackProofs.Top.Glue.PollPublicRoutesInstalled
+import StackProofs.Top.Glue.PollReturnsConfigure
 
-/-! # The network once the routes set since the last poll are in force
+/-! # The network once the routes given last are in force
 
-`connect_with` puts them in force before it opens. The network is then one the program could have by its own calls, with
-the same sockets, addresses and routes. -/
+`set_routes` puts them in force. The network is then one the program could have by its own calls, with the same sockets,
+addresses and routes. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
-open StackGlue.Poll StackAccept NetCalls
+open StackGlue.Poll StackAccept StackEffect NetCalls
 
 set_option autoImplicit false
 
@@ -25,36 +25,36 @@ theorem routed_applied (ran : routed n = ok asked) :
   cases Library.ok_inj ran
   exact routes_applied applied
 
-theorem Reached.after_routed (reached : Reached n) (ran : routed n = ok asked) : Reached asked := by
-  obtain ⟨dev, initial, ⟨start⟩, ⟨calls⟩⟩ := reached
-  obtain ⟨more, -⟩ := (routed_applied ran).calls
-  exact ⟨dev, initial, ⟨start⟩, ⟨joined calls more⟩⟩
+/-- With no routes that wait nothing changes. -/
+theorem routed_still (still : n.iface.core.changed = false) : routed n = ok n := by
+  rw [routed, iface.InterfaceOf.apply_routes, ite_eq_right (still ▸ Bool.false_ne_true), Std.bind_ok]
+  rfl
 
-theorem ReachedInConnects.after_routed {limit : Nat} (reached : ReachedInConnects n limit) (ran : routed n = ok asked) :
-    ReachedInConnects asked limit := by
-  obtain ⟨dev, initial, ⟨start⟩, calls, few⟩ := reached
-  obtain ⟨more, none_⟩ := (routed_applied ran).calls
-  exact ⟨dev, initial, ⟨start⟩, joined calls more, by rwa [joined_portDraws, none_, Nat.add_zero]⟩
-
-theorem Reached.routed_returns (reached : Reached n) (set : AddressesSet p) : ∃ asked, routed n = ok asked := by
-  obtain ⟨_, _, live, _⟩ := reached.live
+theorem Live.routed_returns (live : Live (stateOf n dev)) (set : AddressesSet p) : ∃ asked, routed n = ok asked := by
+  obtain ⟨_, live, _⟩ := live
   obtain ⟨_, _, applied⟩ := live.applyRoutes_returns set
   have applied : iface.InterfaceOf.apply_routes p.link.mem p.tcp p.udp n.iface.core n.sockets = _ := applied
   exact ⟨_, by rw [routed, applied, Std.bind_ok, Std.uncurry_apply_pair]⟩
 
-/-- The rows are in use as they were, so a row free then was free before. -/
-theorem _root_.NetCalls.TcpOpened.before_routed {left : p.TcpTable} {h : sockets.TcpHandle}
-    (applied : RoutesApplied (stateOf n dev) (stateOf asked dev)) {held : Slice sockets.TcpEntry}
-    (read : p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref n.sockets.tcp.entries = ok held)
-    (opened : TcpOpened asked.sockets.tcp left h) : TcpOpened n.sockets.tcp left h where
-  free := by
-    obtain ⟨_, _, readAfter, now, free⟩ := opened.free
-    obtain ⟨_, again, length, same⟩ := applied.entries held read
-    cases Library.ok_inj (again.symm.trans readAfter)
-    have inside := Nat.lt_of_lt_of_eq (List.getElem?_eq_some_iff.mp ((slice_getElem?_eq_val _ _).symm.trans now)).1 length
-    have was := (slice_getElem?_eq_val held _).trans (List.getElem?_eq_getElem inside)
-    exact ⟨held, _, read, was, (same _ _ _ was now).1.symm.trans free⟩
-  names := opened.names
-  others _ names := opened.others _ (names.kept (.of_meta applied.entries))
+theorem routes_put {dev : p.D} {m : PublicModel p} (reached : PublicReached p (stateOf n dev) m)
+    (ran : routed n = ok asked) : RoutesPut n asked := by
+  obtain ⟨⟨core, told⟩, applied, ran⟩ := Library.bind_ok_inv ran
+  cases Library.ok_inj ran
+  by_cases waits : n.iface.core.changed = true
+  · obtain ⟨due, syncs⟩ := apply_routes_ran waits applied
+    have configures := reached.routes_due_configures due
+    obtain ⟨⟨accepted, stack⟩, taken, configures⟩ := Library.bind_ok_inv configures
+    cases accepted with
+    | false => cases Library.ok_inj configures
+    | true =>
+      cases Library.ok_inj configures
+      obtain ⟨-, -, ip, -, clock⟩ := stack_configure_factor taken
+      exact ⟨fun still => (nomatch still.symm.trans waits), fun _ => taken, rfl, clock, ip.reasm, sockets_told syncs⟩
+  · have still := Bool.eq_false_iff.mpr waits
+    rw [iface.InterfaceOf.apply_routes, ite_eq_right waits] at applied
+    cases Library.ok_inj applied
+    exact ⟨fun _ => rfl, fun is => (waits is).elim, by rw [← still], rfl, rfl, .refl _⟩
+
+#print axioms routes_put
 
 end NetAccept

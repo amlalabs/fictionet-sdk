@@ -3,7 +3,7 @@ module
 public import FictionetLayerIp.Groups.Host_next_hop4_for_at
 import all FictionetLayerIp.Groups.Host_next_hop4_for_at
 public import FictionetLayerIpCounted.Host_gateway4_hop
-public import FictionetLayerIpCounted.Host_is_direct4_loop
+public import FictionetLayerIpCounted.Host_is_direct4
 public import FictionetLayerIpCounted.Host_route4_at
 public import FictionetLayerIpCounted.Host_routes4_by
 public import CoreProofs.Lemmas.CountedBound

@@ -3,9 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Acquiring
-public import FictionetLayerIp.Groups.routes_lookup4_loop
-public import FictionetLayerIp.Groups.routes_is_unicast4
-public import FictionetLayerIp.Groups.Host_holds4_loop
+public import FictionetLayerIp.Groups.v4_Host_any_ip_ours4_at
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -40,20 +38,6 @@ def v4.Host.any_ip_ours4
   (destination : Std.U32) :
   Result Bool
   := do
-  if self.config.any_ip
-  then
-    let b ← routes.is_unicast4 destination
-    if b
-    then
-      let s ←
-        memoryMemoryInst.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref
-          self.routes4
-      let o ←
-        routes.lookup4 s self.routes4_len self.default4 destination self.now
-      match o with
-      | none => ok false
-      | some gw => Host.holds4 memoryMemoryInst self gw
-    else ok false
-  else ok false
+  v4.Host.any_ip_ours4_at memoryMemoryInst self destination self.now
 
 end fictionet_layer_ip

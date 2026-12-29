@@ -12,6 +12,7 @@ open Aeneas Aeneas.Std Result Counted
 counted_work fictionet_layer_ip.Counted.Host.next_hop4_v4_at
 counted_work fictionet_layer_ip.Counted.Configured6.on_link
 counted_work fictionet_layer_ip.Counted.Host.next_hop6_at
+counted_work fictionet_layer_ip.Counted.Host.is_direct4_at
 counted_work fictionet_layer_ip.Counted.Host.is_direct4
 counted_work fictionet_layer_ip.Counted.Host.routes4_by
 
@@ -22,7 +23,7 @@ theorem Host.next_hop4_for_at.work {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type _}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (self : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (source destination : U32) (tos : U8) (now : U64) :
     Bounded (Host.next_hop4_for_at mem self source destination tos now)
-      (30 + routes.is_unicast4.cost + 14 * self.v4_len.val + 9 * self.routes4_len.val) := by
+      (32 + routes.is_unicast4.cost + 14 * self.v4_len.val + 9 * self.routes4_len.val) := by
   unfold Host.next_hop4_for_at
   bound_done_split
 

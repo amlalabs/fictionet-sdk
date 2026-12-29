@@ -1,6 +1,5 @@
 import NetProofs.Lemmas.Calls.ForStack
 import NetProofs.Lemmas.Calls.Live
-import NetProofs.Lemmas.Calls.Routed
 import NetProofs.Top.Calls.BindUdpRow
 import NetProofs.Top.OpenCalls
 import StackProofs.Effect.SocketViewCalls
@@ -35,11 +34,11 @@ theorem listen_with_returns {p : PublicProfile} {T : Type} {into : core.convert.
 private theorem connect_answers {p : PublicProfile} {T S : Type} {toRemote : core.convert.Into T RemoteEnd}
     {toLocal : core.convert.Into S LocalEnd} {n : NetOf p} {to_ : T} {from_ : S} {remote : RemoteEnd} {named : LocalEnd}
     {options : TcpOptions}
-    {asked : NetOf p} (reached : Reached asked) (routes : routed n = ok asked) (converted : toRemote.into to_ = ok remote)
-    (convertedLocal : toLocal.into from_ = ok named) (ports : named.port = .Any → PortsLeft asked.iface.core.cx) :
+    (reached : Reached n) (converted : toRemote.into to_ = ok remote)
+    (convertedLocal : toLocal.into from_ = ok named) (ports : named.port = .Any → PortsLeft n.iface.core.cx) :
     ∃ answer, nativeOpens.connectWith p toRemote toLocal n to_ from_ options = ok answer := by
   obtain ⟨dev, live⟩ := reached.live
-  rw [native_runs_meet.connectWith, converted, Std.bind_ok, convertedLocal, Std.bind_ok, routes, Std.bind_ok]
+  rw [native_runs_meet.connectWith, converted, Std.bind_ok, convertedLocal, Std.bind_ok]
   refine on_new_tcp_returns live fun made h minted same live => ?_
   cases asks : forStack named with
   | none => exact ⟨_, _, rfl, live⟩
@@ -58,22 +57,20 @@ private theorem connect_answers {p : PublicProfile} {T S : Type} {toRemote : cor
 theorem connect_with_returns {p : PublicProfile} {T S : Type} {toRemote : core.convert.Into T RemoteEnd}
     {toLocal : core.convert.Into S LocalEnd} {n : NetOf p} {to_ : T} {from_ : S} {remote : RemoteEnd} {named : LocalEnd}
     {options : TcpOptions}
-    (addresses : AddressesSet p) (reached : Reached n) (converted : toRemote.into to_ = ok remote)
+    (reached : Reached n) (converted : toRemote.into to_ = ok remote)
     (convertedLocal : toLocal.into from_ = ok named) (ported : named.port ≠ .Any) :
-    ∃ answer, nativeOpens.connectWith p toRemote toLocal n to_ from_ options = ok answer := by
-  obtain ⟨asked, routes⟩ := reached.routed_returns addresses
-  exact connect_answers (reached.after_routed routes) routes converted convertedLocal fun any => absurd any ported
+    ∃ answer, nativeOpens.connectWith p toRemote toLocal n to_ from_ options = ok answer :=
+  connect_answers reached converted convertedLocal fun any => absurd any ported
 
 /-- `connect` returns when the program leaves the port to the stack. -/
 theorem connect_with_draws_returns {p : PublicProfile} {T S : Type} {toRemote : core.convert.Into T RemoteEnd}
     {toLocal : core.convert.Into S LocalEnd} {n : NetOf p} {to_ : T} {from_ : S} {remote : RemoteEnd} {named : LocalEnd}
     {options : TcpOptions}
-    (addresses : AddressesSet p) (reached : ReachedInConnects n (2 ^ 68)) (converted : toRemote.into to_ = ok remote)
+    (reached : ReachedInConnects n (2 ^ 68)) (converted : toRemote.into to_ = ok remote)
     (convertedLocal : toLocal.into from_ = ok named) :
     ∃ answer, nativeOpens.connectWith p toRemote toLocal n to_ from_ options = ok answer := by
-  obtain ⟨asked, routes⟩ := Reached.routed_returns (let ⟨dev, initial, start, calls, _⟩ := reached; ⟨dev, initial, start, ⟨calls⟩⟩) addresses
-  obtain ⟨dev, initial, ⟨start⟩, calls, few⟩ := reached.after_routed routes
-  exact connect_answers ⟨dev, initial, ⟨start⟩, ⟨calls⟩⟩ routes converted convertedLocal
+  obtain ⟨dev, initial, ⟨start⟩, calls, few⟩ := reached
+  exact connect_answers ⟨dev, initial, ⟨start⟩, ⟨calls⟩⟩ converted convertedLocal
     fun _ => public_net_ports_left start calls few
 
 theorem bind_udp_with_returns {p : PublicProfile} {T : Type} {into : core.convert.Into T LocalEnd} {n : NetOf p} {at_ : T}
@@ -97,14 +94,14 @@ theorem bind_udp_with_returns {p : PublicProfile} {T : Type} {into : core.conver
 /-- A port given as 0 is refused before the stack is asked. -/
 theorem connect_with_no_port {p : PublicProfile} {T S : Type} {toRemote : core.convert.Into T RemoteEnd}
     {toLocal : core.convert.Into S LocalEnd} {n : NetOf p} {to_ : T} {from_ : S} {remote : RemoteEnd} {named : LocalEnd}
-    {options : TcpOptions} (addresses : AddressesSet p) (reached : Reached n) (converted : toRemote.into to_ = ok remote)
+    {options : TcpOptions} (reached : Reached n) (converted : toRemote.into to_ = ok remote)
     (convertedLocal : toLocal.into from_ = ok named) (zero : named.port = .Number 0#u16) :
     ∃ e left, nativeOpens.connectWith p toRemote toLocal n to_ from_ options = ok (.Err e, left) ∧
       (e = .Full ∨ e = .InvalidOption ∨ e = .Unaddressable) := by
-  obtain ⟨⟨answer, left⟩, ran⟩ := connect_with_returns (options := options) addresses reached converted convertedLocal
+  obtain ⟨⟨answer, left⟩, ran⟩ := connect_with_returns (options := options) reached converted convertedLocal
     (by rw [zero]; nofun)
   obtain ⟨dev, _⟩ := reached
-  obtain ⟨_, _, _, _, again, _, calls, made⟩ := connect_with (dev := dev) ran
+  obtain ⟨_, _, _, again, calls, made⟩ := connect_with (dev := dev) ran
   cases Library.ok_inj (again.symm.trans convertedLocal)
   have nothing := forStack_none.mpr zero
   rw [ran]

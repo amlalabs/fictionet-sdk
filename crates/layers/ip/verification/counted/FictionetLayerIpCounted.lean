@@ -27,7 +27,8 @@ public import FictionetLayerIpCounted.Host_holds4_loop
 public import FictionetLayerIpCounted.Host_holds6_loop
 public import FictionetLayerIpCounted.Host_hop6_for
 public import FictionetLayerIpCounted.Host_identification_lifetime
-public import FictionetLayerIpCounted.Host_is_direct4_loop
+public import FictionetLayerIpCounted.Host_is_direct4
+public import FictionetLayerIpCounted.Host_is_direct4_at_loop
 public import FictionetLayerIpCounted.Host_join_group4
 public import FictionetLayerIpCounted.Host_join_group6
 public import FictionetLayerIpCounted.Host_keep_redirect4
@@ -233,6 +234,7 @@ public import FictionetLayerIpCounted.v4_Cast4
 public import FictionetLayerIpCounted.v4_Host_acquired4_loop
 public import FictionetLayerIpCounted.v4_Host_addressed4_loop
 public import FictionetLayerIpCounted.v4_Host_any_ip_ours4
+public import FictionetLayerIpCounted.v4_Host_any_ip_ours4_at
 public import FictionetLayerIpCounted.v4_ICMP
 public import FictionetLayerIpCounted.v4_acquired
 public import FictionetLayerIpCounted.v4_arrive

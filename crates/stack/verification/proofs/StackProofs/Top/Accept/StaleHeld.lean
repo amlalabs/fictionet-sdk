@@ -52,8 +52,8 @@ theorem StaleHeld.not_sent (held : StaleHeld before m g.stale) (reached : Public
   | _ => cases is_
 
 /-- Only a taken send accepts a datagram. -/
-private theorem TellsUdp.none_sent {s : Settings} {addressing : iface.Addressing} {sends : List Datagram}
-    {calls : List UdpCall} {call : ProgramCall} (tells : TellsUdp s r addressing sends calls g told call)
+private theorem TellsUdp.none_sent {s : Settings} {addressing : iface.Addressing} {clock : Nat} {sends : List Datagram}
+    {calls : List UdpCall} {call : ProgramCall} (tells : TellsUdp s r addressing clock sends calls g told call)
     (noSend : ∀ h data to_, call ≠ .udpSend h data to_ (.Ok ())) (noWritten : ∀ h, call ≠ .udpWritten h (.Ok ())) :
     sends = [] := by
   unfold TellsUdp at tells
@@ -64,7 +64,7 @@ private theorem TellsUdp.none_sent {s : Settings} {addressing : iface.Addressing
     | exact (noWritten _ rfl).elim
 
 private theorem none_accepted {s : Settings} {calls : List UdpCall}
-    (tells : TellsUdp s r at_.addressing (acceptedIn items) calls g told (shownBy call))
+    (tells : TellsUdp s r at_.addressing (msOf at_.now) (acceptedIn items) calls g told (shownBy call))
     (read : UdpItemsOf (PublicObservation.udps seen) items) (no : call.queuesDatagram = false) :
     (PublicObservation.udps seen).sends = [] := by
   have none_ : acceptedIn items = [] := by

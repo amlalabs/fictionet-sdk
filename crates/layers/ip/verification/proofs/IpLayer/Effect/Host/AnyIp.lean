@@ -24,7 +24,7 @@ theorem any_ip_ours4_answers (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P
     (lookedUp : routes.lookup4 table h.routes4_len h.default4 a h.now = ok gateway)
     (holds : ∀ g, gateway = some g → Host.holds4 mem h g = ok (own g)) :
     v4.Host.any_ip_ours4 mem h a = ok (h.config.any_ip && unicast && gateway.any own) := by
-  unfold v4.Host.any_ip_ours4
+  unfold v4.Host.any_ip_ours4 v4.Host.any_ip_ours4_at
   cases h.config.any_ip <;> cases unicast <;> cases gateway <;> simp_all
 
 /-- What `any_ip_ours6` answers, from what the calls it makes answer: `any_ip` is on, the address
@@ -48,7 +48,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} (mem : memory.Memory M A4 A6 R
 /-- `any_ip` off takes nothing in. -/
 theorem any_ip_ours4_off (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (a : U32)
     (off : h.config.any_ip = false) : v4.Host.any_ip_ours4 mem h a = ok false := by
-  unfold v4.Host.any_ip_ours4
+  unfold v4.Host.any_ip_ours4 v4.Host.any_ip_ours4_at
   simp [off]
 
 /-- `any_ip` off takes nothing in. -/
@@ -72,7 +72,7 @@ theorem any_ip_ours4_taken (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       ∃ table gateway, mem.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref h.routes4 = ok table ∧
         routes.lookup4 table h.routes4_len h.default4 a h.now = ok (some gateway) ∧
         Host.holds4 mem h gateway = ok true := by
-  unfold v4.Host.any_ip_ours4 at taken
+  unfold v4.Host.any_ip_ours4 v4.Host.any_ip_ours4_at at taken
   split at taken
   · rename_i anyIp
     obtain ⟨_, unicast, taken⟩ := Library.bind_ok_inv taken
@@ -122,7 +122,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 theorem any_ip_ours4_reads (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     {a b : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (same : SameRouting a b) (x : U32) :
     v4.Host.any_ip_ours4 mem a x = v4.Host.any_ip_ours4 mem b x := by
-  unfold v4.Host.any_ip_ours4
+  unfold v4.Host.any_ip_ours4 v4.Host.any_ip_ours4_at
   simp only [same.config, same.routes4, same.routes4_len, same.default4, same.now, holds4_reads mem same]
 
 theorem any_ip_ours6_reads (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)

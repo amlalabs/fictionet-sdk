@@ -65,19 +65,14 @@ theorem connect_with_connects {T S : Type} {toRemote : core.convert.Into T Remot
     (ran : nativeOpens.connectWith p toRemote toLocal n to_ from_ options = ok (.Ok stream, left)) :
     remote.port ≠ 0#u16 ∧ ¬ NoHops options ∧ ¬ NoPeer remote.address ∧ NoTcp n stream.h ∧
       TcpIs left stream.h fun s => s.state = .SynSent ∧ s.remote = some remote ∧
-        ∃ here, s.local = some here ∧ ¬ NoWay n here.address remote.address ∧ here.port ≠ 0#u16 ∧
+        ∃ here, s.local = some here ∧ (routed n = ok n → ¬ NoWay n here.address remote.address) ∧ here.port ≠ 0#u16 ∧
           (∀ port, named.port = .Number port → here.port = port) ∧ ∀ a, named.address = some a → here.address = a := by
   obtain ⟨dev, m, first, kept⟩ := reached.live
-  obtain ⟨asked, routes, opened⟩ := connect_with_names dev ran
-  have applied := routed_applied (dev := dev) routes
-  obtain ⟨_, read, _⟩ := kept.tcp.ready.entries.read
-  have fresh : NoTcp n stream.h := no_tcp kept.tcp.ready.entries (opened.before_routed applied read)
-  obtain ⟨more, -⟩ := applied.calls
-  obtain ⟨_, _, _, r0⟩ := public_trace_replays public_call_steps more first
-  obtain ⟨_, _, _, is, isLocal, again, calls, made⟩ := connect_with (dev := dev) ran
+  have opened := connect_with_names dev ran
+  have fresh : NoTcp n stream.h := no_tcp kept.tcp.ready.entries opened
+  obtain ⟨_, _, is, isLocal, calls, made⟩ := connect_with (dev := dev) ran
   cases Library.ok_inj (is.symm.trans converted)
   cases Library.ok_inj (isLocal.symm.trans convertedLocal)
-  cases Library.ok_inj (again.symm.trans routes)
   have found := opened.names.found
   generalize after : stateOf left dev = last at calls made
   generalize took : (core.result.Result.Ok stream : core.result.Result _ _) = answer at made
@@ -87,7 +82,7 @@ theorem connect_with_connects {T S : Type} {toRemote : core.convert.Into T Remot
   cases made with
   | taken h minted next added set changed own asks last nextIface connect =>
     cases took
-    obtain ⟨_, _, _, r1⟩ := public_call_steps (.addTcp _ next added) r0
+    obtain ⟨_, _, _, r1⟩ := public_call_steps (.addTcp _ next added) first
     obtain ⟨_, _, _, r2⟩ := public_call_steps (.setTcpOptions h minted options _ set changed) r1
     obtain ⟨_, _, _, r3⟩ := public_call_steps (.connect h minted remote own _ last nextIface connect) r2
     obtain ⟨source, drawn, port, ends, nonzero, fixed, status, told, state, here, there⟩ := tcp_connect_status r3.tcpLive
@@ -97,7 +92,7 @@ theorem connect_with_connects {T S : Type} {toRemote : core.convert.Into T Remot
     obtain ⟨address, any, number⟩ := forStack_port asks
     refine ⟨remotePort, StackEffect.tcp_set_options_hops (StackEffect.tcp_view_set_options _ ▸ changed),
       peer_of_good good, fresh, status, told, state, there, _, here,
-      way_of_reaches r2 applied.clear applied.given good way, nonzero, fun asked same => ?_, fun a same => ?_⟩
+      fun still => way_of_reaches r2 (routed_applied (dev := dev) still).clear rfl good way, nonzero, fun asked same => ?_, fun a same => ?_⟩
     · refine (fixed ?_).trans (number asked same)
       rw [isDrawn, decide_eq_false_iff_not, any, same]
       nofun

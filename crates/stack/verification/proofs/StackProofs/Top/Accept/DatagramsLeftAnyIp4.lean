@@ -1,6 +1,7 @@
 import StackProofs.Top.Accept.DatagramAtRest
 import StackProofs.Top.Accept.LinkOctets
 import StackProofs.Top.Accept.PutOffByRecords
+import StackProofs.Top.Accept.RecordHop
 import StackProofs.Top.Control.PublicRecord
 
 /-! # The oldest IPv4 datagram from a source taken by any-IP -/
@@ -42,17 +43,11 @@ theorem datagrams_left4_any_ip (stood : Stood codeOffsets s n state m g r) (rest
     rw [stood.with_.holds.ip, stood.with_.records.ipLog]
     exact (recorded.control reached.covered).control.any_start
   let atClock := { view.toIpAdmissionView with stored := t }
-  have fields := recorded.inv.routed.reads4 reads
-  have addresses : atClock.addresses4 = st.addrs4 := fields.2.1.trans recorded.addrs4Eq.symm
-  have routes4 : atClock.tried4 = st.tried4 := fields.2.2.trans recorded.routes4Eq.symm
-  have anyIp : atClock.config.any_ip = st.anyIp :=
-    congrArg (·.any_ip) (fields.1.trans recorded.cfgBase)
+  obtain ⟨anyIp, addresses, routes4⟩ := recorded.reads_state reads
   have taken : st.takes4 t source = true :=
-    (IpEvolvedState.takes4_view anyIp addresses routes4 source).trans (same.1.trans takes)
-  have sourceRead : st.takenFrom4 t source destination = atClock.takenFrom4 source destination := by
-    unfold IpEvolvedState.takenFrom4 IpAdmissionView.takenFrom4
-    have missing : (atClock.addresses4.any fun cidr => decide (cidr.address = source)) = false := unheld
-    rw [taken, ← addresses, missing, show atClock.holds4 source = false from unheld, same.1, takes]
+    (IpEvolvedState.takes4_view (view := atClock) anyIp addresses routes4 source).trans (same.1.trans takes)
+  have sourceRead : st.takenFrom4 t source destination = atClock.takenFrom4 source destination :=
+    IpEvolvedState.takenFrom4_view (view := atClock) anyIp addresses routes4 source destination
   have first := (recorded.inv.routed.record_taken_hop4 recorded.noStale4 reads (now := t)
     (source := source) (destination := destination) (tos := 0#u8)).mpr ⟨hop, same.2.trans goes, rfl⟩
   rw [← recorded.hostConfig_eq, ← recorded.routes4Eq, ← recorded.routes6Eq, ← sourceRead] at first

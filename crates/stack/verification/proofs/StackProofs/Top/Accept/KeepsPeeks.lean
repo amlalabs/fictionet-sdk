@@ -150,8 +150,8 @@ private theorem keeps_udpRead {call : PublicCall p before before} (free : call.l
     {h : sockets.UdpHandle} (minted : h.tag ≠ 0#u64)
     (quiet : ∀ step : Step, step.call = shownBy call → step.noPoll ∧ (∀ asked, step.call ≠ .receiveLimit asked) ∧
       (∀ on, step.call ≠ .anyIp on) ∧ step.givesNothing ∧ setsTcpClock step.call = false)
-    (tells_ : ∀ {n m g told r addressing}, StandsWith o s n before m g r →
-      TellsUdp s r addressing [] [] g told (shownBy call) → told = g ∨ ∃ d options more,
+    (tells_ : ∀ {n m g told r addressing clock}, StandsWith o s n before m g r →
+      TellsUdp s r addressing clock [] [] g told (shownBy call) → told = g ∨ ∃ d options more,
         UdpHeadIs before.sockets.udp h d options ∧ NextDatagram.Of more d.1 options d.2 ∧
           told = { g with next := put g.next h more })
     (quietDevice : ∀ step, StepOf call step → step.read = []) : KeepsProgram o s call := by
@@ -181,7 +181,7 @@ private theorem keeps_udpShown {call : PublicCall p before before} (free : call.
     (head : ∀ m, PublicReached p before m → ∀ d, answer = .Ok d → ∃ options, UdpHeadIs before.sockets.udp h d options)
     (quietDevice : ∀ step, StepOf call step → step.read = []) : KeepsProgram o s call := by
   refine keeps_udpRead free minted (fun step is => by simp [Step.noPoll, Step.givesNothing, setsTcpClock, polls, is.trans names])
-    (@fun _ _ g _ _ _ stands told_ => ?_) quietDevice
+    (@fun _ _ g _ _ _ _ stands told_ => ?_) quietDevice
   rw [names] at told_
   cases answer with
   | Err e => exact .inl told_.2.2.1
@@ -247,7 +247,7 @@ theorem keepsProgram_udpPeekOptions (handle : sockets.UdpHandle) (minted : handl
     (ran : sockets.udp_calls.UdpSockets.peek_options p.udp before.sockets.udp handle = ok answer) :
     KeepsProgram o s (PublicCall.udpPeekOptions (p := p) (before := before) handle minted answer ran) := by
   refine keeps_udpRead rfl minted (fun step is => by simp [Step.noPoll, Step.givesNothing, setsTcpClock, polls, is, shownBy])
-    (@fun _ _ g _ _ _ stands told_ => ?_) fun _ shown => ?_
+    (@fun _ _ g _ _ _ _ stands told_ => ?_) fun _ shown => ?_
   · cases answer with
     | Err _ => exact .inl told_.2.2.1
     | Ok lent =>

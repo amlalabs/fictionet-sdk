@@ -129,7 +129,8 @@ theorem is_direct4_taken_spec
     cases e4.any (fun e => decide (e.«prefix».val < 31) && decide (directed e = dst.bv)) <;>
     simp only [Bool.false_or, Bool.or_false, Bool.true_or, Bool.or_true]
   rw [hdirect_eq]
-  unfold Host.is_direct4
+  unfold v4.Host.any_ip_ours4 at ours
+  unfold Host.is_direct4 Host.is_direct4_at
   step as ⟨shs, hshs⟩
   step as ⟨shd, hshd⟩
   step as ⟨shm, hshm⟩
@@ -168,7 +169,7 @@ theorem is_direct4_taken_spec
       hcond_eq ▸ hfast_f
     simp only [hfast, hfast_rhs, Bool.false_or, href, bind_ok]
     obtain ⟨own, loopRun, meaning⟩ := ok_of_spec
-      (is_direct4_loop_spec h.v4_len src dst s4 hle h.v4_len.val 0#usize false (by simp))
+      (is_direct4_at_loop_spec h.v4_len src dst s4 hle h.v4_len.val 0#usize false (by simp))
     have same : own = e4.any (isDirect4Hit src dst) := by simpa [e4] using meaning
     obtain ⟨held, holds, heldIs⟩ := ok_of_spec (holds4_spec mem h s4 href hle src)
     obtain ⟨near, net, nearIs⟩ := ok_of_spec (on_arrival_net_eq mem h s4 href hle dst)
@@ -185,8 +186,10 @@ theorem is_direct4_taken_spec
 theorem is_direct4_reads (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     {a b : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (same : SameRouting a b) (s d : U32) :
     Host.is_direct4 mem a s d = Host.is_direct4 mem b s d := by
-  unfold Host.is_direct4
-  simp only [same.v4, same.v4_len, any_ip_ours4_reads mem same, holds4_reads mem same, on_arrival_net_reads mem same]
+  have ours := any_ip_ours4_reads mem same s
+  unfold v4.Host.any_ip_ours4 at ours
+  unfold Host.is_direct4 Host.is_direct4_at
+  simp only [same.v4, same.v4_len, ours, holds4_reads mem same, on_arrival_net_reads mem same]
 
 /-- From an address the host holds, or with `any_ip` not taking it in, on-link
 is RFC 1122's rule. -/

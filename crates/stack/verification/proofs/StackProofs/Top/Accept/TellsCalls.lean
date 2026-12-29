@@ -55,7 +55,7 @@ theorem tellsCall_quiet {call : PublicCall p before after}
     (placed : ∀ told, DraftAsPlaced after.sockets told (shownBy call))
     (tells : ∀ {n : Nat} {m : PublicModel p} {g : Program} {r : Records} (step : Step),
       StandsWith o s n before m g r → ∃ told, TellsTcp o s (r.and {}) step [] g told (shownBy call) ∧
-        TellsUdp s (r.and {}) step.addressing [] [] g told (shownBy call) ∧
+        TellsUdp s (r.and {}) step.addressing (msOf step.now) [] [] g told (shownBy call) ∧
         (onInterface (shownBy call) = true → told = g)) : TellsCall o s call := by
   intro n m next seen g r step items stands saw _ _ shown read
   obtain rfl := quiet saw
@@ -140,8 +140,8 @@ theorem tellsCall_takeAbandoned (handle : sockets.TcpHandle) (minted : handle.ta
 /-- A call on the TCP table is on no socket of UDP and on no interface. -/
 private theorem tcpCall_elsewhere {call : PublicCall p before after} {calls : List (TcpSettleCall × TcpSettleAnswer)}
     (has : call.TcpCallsOf calls) :
-    (∀ (r : Records) (addressing : iface.Addressing) (g told : Program),
-      TellsUdp s r addressing [] [] g told (shownBy call)) ∧ onInterface (shownBy call) = false ∧
+    (∀ {clock : Nat} (r : Records) (addressing : iface.Addressing) (g told : Program),
+      TellsUdp s r addressing clock [] [] g told (shownBy call)) ∧ onInterface (shownBy call) = false ∧
       ∀ told, DraftAsPlaced after.sockets told (shownBy call) := by
   cases call <;> first | exact has.elim | exact ⟨fun _ _ _ _ => ⟨rfl, rfl⟩, rfl, fun _ => trivial⟩
 

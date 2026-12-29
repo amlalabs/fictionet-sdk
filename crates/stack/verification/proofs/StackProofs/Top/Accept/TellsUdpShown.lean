@@ -22,8 +22,8 @@ variable {p : PublicProfile} {before : p.State} {o : Offsets} {s : Settings} {g 
 
 private theorem tellsUdp_head (stands : StandsWith o s n before m g r) (minted : handle.tag ≠ 0#u64)
     {d : List U8 × sockets.udp.UdpTo} (head : ∃ options, UdpHeadIs before.sockets.udp handle d options) {most : Nat}
-    (fits : d.1.length ≤ most) (addressing : iface.Addressing) :
-    TellsUdp s r addressing [] [] g { g with next := put g.next handle { g.next handle with datagram := some d } }
+    (fits : d.1.length ≤ most) (addressing : iface.Addressing) {clock : Nat} :
+    TellsUdp s r addressing clock [] [] g { g with next := put g.next handle { g.next handle with datagram := some d } }
       (.udpShown handle most (.Ok d)) := by
   obtain ⟨options, head⟩ := head
   have ⟨slot, port, bound, may⟩ := receivable_shown stands minted head

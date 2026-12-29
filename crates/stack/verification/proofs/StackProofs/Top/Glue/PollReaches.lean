@@ -15,7 +15,8 @@ variable {p : PublicProfile} {state : p.State} {m : PublicModel p}
 
 /-- Whether IP has a next hop for the path, at the clock of the last poll. -/
 def reachesOf (state : p.State) : addresses.Address → addresses.Address → Bool
-  | .V4 source, .V4 remote => (ipHostView state.ifaceState.stack.ip.host).reaches4 state.ifaceState.stack.last_now
+  | .V4 source, .V4 remote =>
+    { (ipHostView state.ifaceState.stack.ip.host).toIpAdmissionView with stored := state.ifaceState.stack.last_now }.reaches4
       (core.num.U32.from_be_bytes source) (core.num.U32.from_be_bytes remote)
   | .V6 _, .V6 remote => ((ipHostView state.ifaceState.stack.ip.host).nextHop6 state.ifaceState.stack.last_now
       (core.num.U128.from_be_bytes remote)).isSome

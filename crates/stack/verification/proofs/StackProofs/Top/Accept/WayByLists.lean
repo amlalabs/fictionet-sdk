@@ -65,6 +65,10 @@ theorem way_by_lists (reached : PublicReached p state m) (clear : state.ifaceSta
   replace gateway : (ipHostView state.ifaceState.stack.ip.host).config.gateway4 = (routingOf state.ifaceState.cx).gateway4 :=
     gateway
   have found := Library.ok_inj ((reached.reaches_eq _ _).symm.trans way)
+  have soon : state.ifaceState.stack.last_now.val < U64.max := by
+    have most : state.ifaceState.stack.last_now.val ≤ facade.MAX_INSTANT_MS.val := lower.maxTime
+    rw [max_instant_ms_val] at most
+    scalar_tac
   have table (now : U64) (address : U32) :=
     selectRoute4_longest_of_mem (order := (ipHostView state.ifaceState.stack.ip.host).tried4) (rows := rowsOf (routingOf state.ifaceState.cx))
       (fun _ => mem_triedOrder.trans (by rw [rows])) address now
@@ -77,13 +81,8 @@ theorem way_by_lists (reached : PublicReached p state m) (clear : state.ifaceSta
   · simp only [takenDirect4, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, onNet4, List.any_eq_true] at taken
     rcases taken.2 with same | ⟨c, inside, net⟩
     · obtain ⟨hop, selected, -⟩ := (Option.any_eq_true ..).mp (Bool.and_eq_true_iff.mp takes).2
-      have row := table (ipHostView state.ifaceState.stack.ip.host).stored (core.num.U32.from_be_bytes remote)
+      have row := table state.ifaceState.stack.last_now (core.num.U32.from_be_bytes remote)
       rw [same] at selected
-      have soon : (ipHostView state.ifaceState.stack.ip.host).stored.val < U64.max := by
-        rw [selected] at row
-        obtain ⟨_, listed, ⟨now, -⟩, -⟩ := row
-        obtain ⟨route, -, rfl⟩ := List.mem_map.mp listed
-        exact Nat.lt_of_lt_of_le now (by change route.expires_at.val ≤ _; scalar_tac)
       exact .inr (.inr (.inr (route_of_router soon row (.inl selected))))
     · exact .inr (.inr (.inl (network inside ((same_network4_iff _ _ _ (sizes c inside)).mp net).symm)))
   · rcases (direct_iff sizes _ _).mp direct with (near | near | ⟨_, there, -, shares⟩) | none_ |
@@ -98,11 +97,7 @@ theorem way_by_lists (reached : PublicReached p state m) (clear : state.ifaceSta
     · obtain ⟨c, inside, rfl⟩ := List.mem_map.mp there
       exact .inr (.inr (.inl (network inside shares)))
     · exact .inr (.inl (.inr (.inr group)))
-  · have most : state.ifaceState.stack.last_now.val ≤ facade.MAX_INSTANT_MS.val := lower.maxTime
-    have soon : state.ifaceState.stack.last_now.val < U64.max := by
-      rw [max_instant_ms_val] at most
-      scalar_tac
-    have row := table state.ifaceState.stack.last_now (core.num.U32.from_be_bytes remote)
+  · have row := table state.ifaceState.stack.last_now (core.num.U32.from_be_bytes remote)
     refine .inr (.inr (.inr ?_))
     cases selected : selectRoute4 (ipHostView state.ifaceState.stack.ip.host).tried4 (core.num.U32.from_be_bytes remote)
         state.ifaceState.stack.last_now with

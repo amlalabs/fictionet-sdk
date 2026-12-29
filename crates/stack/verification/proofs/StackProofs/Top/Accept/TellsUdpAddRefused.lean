@@ -50,10 +50,10 @@ theorem noUdpPlace_of_refused (stands : StandsWith o s n before m g r) {e : sock
 theorem tellsCall_addUdp_refused (e : sockets.Full) (now : p.Sockets)
     (ran : sockets.SocketSet.add_udp p.tcp p.udp before.sockets = ok (.Err e, now)) :
     TellsCall o s (PublicCall.addUdp (p := p) (before := before) (.Err e) now ran) := by
-  refine tellsCall_udp rfl fun {n m next seen g r items} addressing _ stands saw _ _ read => ?_
+  refine tellsCall_udp rfl fun {n m next seen g r items _} addressing _ stands saw _ _ read => ?_
   obtain ⟨_, rfl, rfl⟩ := (saw.udp_record rfl rfl).resolve_right id
   obtain rfl := no_items read rfl
-  change ∃ told, TellsUdp s (r.and {}) addressing [] [] g told _
+  change ∃ told, TellsUdp s (r.and {}) addressing _ [] [] g told _
   rw [Records.and_nothing]
   exact ⟨g, rfl, rfl, rfl, noUdpPlace_of_refused stands ran⟩
 

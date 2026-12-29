@@ -44,7 +44,7 @@ noncomputable def revalidateHopCost6 (n r : Nat) : Nat :=
 messages of at most `N` octets. -/
 noncomputable def revalidateHopCost4 (n r N : Nat) : Nat :=
   icmp.Icmp.message_bytes.cost + 2 * routes.is_unicast4.cost +
-    fictionet_core.Counted.addresses.Address.v4.cost + 2251 + 20 * N + 20 * n + 12 * r
+    fictionet_core.Counted.addresses.Address.v4.cost + 2254 + 20 * N + 20 * n + 12 * r
 
 section
 variable {M : Type _} {A4 : Type _} {A6 : Type _} {R4 : Type _} {R6 : Type _}
@@ -87,16 +87,16 @@ theorem Host.owed_hop4_work
   have sends := Host.sends_from4.work mem self
   have hopsLe := fun src dst tos => Host.next_hop4_for_at.work mem self src dst tos now
   have sendsLe : ∀ a, Bounded (Host.sends_from4 mem self a)
-      (11 + routes.is_unicast4.cost + 6 * self.v4_len.val + 3 * self.routes4_len.val) := fun a =>
+      (12 + routes.is_unicast4.cost + 6 * self.v4_len.val + 3 * self.routes4_len.val) := fun a =>
     (sends a).mono (by
       simp only [show (0#usize : Usize).val = 0 from rfl, Nat.sub_zero]; omega)
   clear sends
   unfold Host.owed_hop4 revalidateHopCost4
   generalize routes.is_unicast4.cost = u at hopsLe sendsLe ⊢
   rw [show icmp.Icmp.message_bytes.cost + 2 * u +
-      fictionet_core.Counted.addresses.Address.v4.cost + 2251 + 20 * N + 20 * self.v4_len.val +
+      fictionet_core.Counted.addresses.Address.v4.cost + 2254 + 20 * N + 20 * self.v4_len.val +
         12 * self.routes4_len.val =
-    1 + (icmp.Icmp.message_bytes.cost + ((2201 + 20 * N) + (49 + 2 * u +
+    1 + (icmp.Icmp.message_bytes.cost + ((2201 + 20 * N) + (52 + 2 * u +
       fictionet_core.Counted.addresses.Address.v4.cost + 20 * self.v4_len.val +
         12 * self.routes4_len.val))) by omega]
   apply Bounded.bind_tick

@@ -122,7 +122,7 @@ inductive UdpSendRoomCall (udp : sockets.UdpMemory UM UE U P Rows Addr) (before 
       (selected : UdpSplitEntryAt udp before handle slot entry)
       (read : (rowsOf udp).row before.udp.rows slot = ok (some row))
       (found : udpSendEnds udp before st entry.df_mode row to_ len = ok (.Ok ends))
-      (refused : udpSourceRefused st row.bootstrap to_.remote.address ends = ok true)
+      (refused : udpMayGo st row.bootstrap to_.remote.address ends = ok false)
       (kept : UdpRoomRefused udp before after) :
       UdpSendRoomCall udp before st handle len to_ written (.Err .Unaddressable) after
   /-- The send queue has no run of `len` octets, or no entry, free. -/
@@ -148,7 +148,7 @@ inductive UdpSendRoomCall (udp : sockets.UdpMemory UM UE U P Rows Addr) (before 
       (entries : UdpSplitEntryWritten udp before.entries after.entries slot entry
         (udpEntryReserved entry ⟨to_, place, len⟩))
       (frame : after = { before with udp := { before.udp with rows := after.udp.rows }, entries := after.entries })
-      (goes : udpSourceRefused st row.bootstrap to_.remote.address (loc, check) = ok false) :
+      (goes : udpMayGo st row.bootstrap to_.remote.address (loc, check) = ok true) :
       UdpSendRoomCall udp before st handle len to_ written (.Ok first) after
 
 /-- The entry `send_written` queues from `row` for the reservation in `entry`, once it
@@ -232,7 +232,7 @@ inductive UdpSendWrittenCall (udp : sockets.UdpMemory UM UE U P Rows Addr) (befo
       (frame : after = { before with udp := { before.udp with rows := after.udp.rows }, entries := after.entries })
       (found : udpSendEnds udp before st entry.df_mode row entry.pending.to entry.pending.len =
         ok (.Ok (loc, check)))
-      (goes : udpSourceRefused st row.bootstrap entry.pending.to.remote.address (loc, check) = ok false) :
+      (goes : udpMayGo st row.bootstrap entry.pending.to.remote.address (loc, check) = ok true) :
       UdpSendWrittenCall udp before st handle (.Ok ()) after
 
 end StackGlue.Poll

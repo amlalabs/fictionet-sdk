@@ -85,8 +85,8 @@ theorem UdpTableOf.and_send {set : p.Sockets} {more : Records} (table : UdpTable
     exact ⟨rfl, rfl⟩) (by simp [Records.and])
 
 /-- What a SEND tells the program changes no more of the ledger than its placed datagram. -/
-theorem TellsUdp.send_told {addressing : iface.Addressing} {sends : List Datagram} {calls : List UdpCall}
-    {said : ProgramCall} (tells : TellsUdp s r addressing sends calls g told said) (send : onUdpSend said = true) :
+theorem TellsUdp.send_told {addressing : iface.Addressing} {clock : Nat} {sends : List Datagram} {calls : List UdpCall}
+    {said : ProgramCall} (tells : TellsUdp s r addressing clock sends calls g told said) (send : onUdpSend said = true) :
     ∃ draft drafted, told = { g with draft, drafted } := by
   cases said with
   | udpSend _ _ _ answer | udpWritten _ answer | udpRoom _ _ _ answer | udpRoomGivenUp _ answer =>

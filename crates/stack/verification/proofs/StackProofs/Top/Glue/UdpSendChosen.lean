@@ -1,6 +1,7 @@
 import StackProofs.Acceptance.OnMemory
 import IpLayer.Top.Routes.HeldAddress4
 import StackProofs.Top.Glue.UdpEndsNow
+import StackProofs.Top.Glue.UdpEndsRefused
 
 /-! # An IPv4 send on a socket bound to every address
 
@@ -51,18 +52,19 @@ theorem UdpEndsNow.of_chosen4 {slot len : Usize} {mode : fictionet_interface_dat
     (read : udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row
       table.udp.rows slot = ok (some row))
     (free : row.address = none) (bound : row.port ≠ 0#u16) (to_ : port ≠ 0#u16)
-    (remote : core.num.U32.from_be_bytes ip ≠ 0#u32) (small : len.val ≤ (udpLimits st).1.val)
+    (remote : remoteGiven (.V4 ip)) (small : len.val ≤ (udpLimits st).1.val)
     (fits : st.ip.host.v4_len.val ≤ 4) (picked : UdpSourceFor st (.V4 ip) (some (.V4 src)))
     (given : (if core.num.U32.from_be_bytes src = table.udp.source4 then row.checked4 else .Unchecked) = check)
-    (judged : check ≠ .Unspecified) :
+    (judged : check ≠ .Unspecified) (reaches : Stack.reaches lm.mem st (.V4 src) (.V4 ip) = ok true) :
     UdpEndsNow udp table st slot mode ⟨⟨.V4 ip, port⟩, none⟩ len (.Ok (.V4 src, check)) := by
   refine .of_not_do other read ((udpEndsFrom_chosen (by simp [udpSourceLeft, udpNamed, free]) picked).trans ?_)
-    judged (picked.held4 fits)
+    judged (picked.held4 fits) reaches
   have nonzero := explicit_address_nonzero picked.nonzero
+  simp only [remoteGiven, UScalar.lt_equiv, UScalar.le_equiv] at remote
   unfold sockets.udp_calls.ends_of
   unfold Socket.source_of
   subst given
-  cases row.bootstrap <;> simp [interface_source, lift, bound, to_, remote, free, nonzero] <;>
-    refine (ite_eq_right (Nat.not_lt.mpr small)).trans ?_ <;> split <;> simp only [Std.bind_ok]
+  cases row.bootstrap <;> simp [interface_source, lift, bound, to_, free, nonzero] <;>
+    refine (ite_eq_right remote).trans ((ite_eq_right (Nat.not_lt.mpr small)).trans ?_) <;> split <;> simp only [Std.bind_ok]
 
 end StackGlue.Poll

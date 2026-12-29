@@ -301,6 +301,7 @@ public import FictionetStack.Groups.Stack_Insts_CoreCloneClone
 public import FictionetStack.Groups.Lookups_Insts_CoreCloneClone_clone
 public import FictionetStack.Groups.Lookups_Insts_CoreMarkerStructuralPartialEq
 public import FictionetStack.Groups.Lookups_Insts_CoreCmpPartialEqLookups_eq
+public import FictionetStack.Groups.Stack_went
 public import FictionetStack.Groups.Stack_reaches
 public import FictionetStack.Groups.Stack_holds_source
 public import FictionetStack.Groups.Stack_path_mtu

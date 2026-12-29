@@ -2,7 +2,7 @@ import IpLayer.Effect.HeaderTo
 import IpLayer.Effect.Host.HeaderFor
 import IpLayer.Effect.Host.Hop6For
 import IpLayer.Top.Admission.Takes
-import IpLayer.Top.RecordHop6
+import IpLayer.Top.LastHop
 
 /-! # Where IP sends an IPv6 packet of a transport, or why it does not
 
@@ -32,15 +32,9 @@ def AnswersHop6 (hop : Option U128) : fictionet_core.layer.Sending (fictionet_in
 /-- The last route IP chose is the one its reading gives, until it expires. -/
 private theorem RoutedInv.cached_hop6 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (reads : IpReads mem ip view)
     {source destination hop : U128} (cached : IpEffect.cachedHop6 ip.host source destination = some hop) :
-    view.nextHop6 ip.host.now destination = some hop := by
-  obtain ⟨last, fresh⟩ := IpEffect.cachedHop6_hit cached
-  obtain ⟨-, _, early, goes, lasts⟩ := inv.routeCache.last6_valid _ _ _ last
-  obtain ⟨rfl, rfl, rfl⟩ := inv.reads6 reads
-  rw [IpAdmissionView.nextHop6]
-  by_cases none_ : view.tried6 = []
-  · rw [none_] at goes ⊢
-    exact goes
-  · rwa [selectRoute6_before_deadline _ destination early fresh (lasts none_).2]
+    view.nextHop6 ip.host.now destination = some hop :=
+  let ⟨last, fresh⟩ := IpEffect.cachedHop6_hit cached
+  inv.last_hop6 reads last (Nat.le_refl _) fresh
 
 /-- The route of a packet from an address the host holds. -/
 private theorem RoutedInv.route_hop6 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (reads : IpReads mem ip view)

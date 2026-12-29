@@ -20,7 +20,7 @@ noncomputable def takeRedirectCost (n r : Nat) : Nat :=
 
 /-- Putting the Redirect back, with `n` IPv4 addresses and `r` IPv4 routes. -/
 noncomputable def keepRedirectCost (n r : Nat) : Nat :=
-  76 + 4 * routes.is_unicast4.cost + 36 * n + 18 * r
+  80 + 4 * routes.is_unicast4.cost + 36 * n + 18 * r
 
 section
 variable {M : Type _} {A4 : Type _} {A6 : Type _} {R4 : Type _} {R6 : Type _}
@@ -51,7 +51,7 @@ theorem Host.keep_redirect4_work (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb 
       (keepRedirectCost self.v4_len.val self.routes4_len.val) := by
   have routed := fun r d => routes4_by_le mem self r d now
   have sends : ∀ a, Bounded (Host.sends_from4 mem self a)
-      (11 + routes.is_unicast4.cost + 6 * self.v4_len.val + 3 * self.routes4_len.val) := fun a =>
+      (12 + routes.is_unicast4.cost + 6 * self.v4_len.val + 3 * self.routes4_len.val) := fun a =>
     (Host.sends_from4.work mem self a).mono (by
       simp only [show (0#usize : Usize).val = 0 from rfl, Nat.sub_zero]; omega)
   unfold keepRedirectCost Host.keep_redirect4

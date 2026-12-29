@@ -49,11 +49,12 @@ theorem set_routes_loop_returns (routes : Slice fictionet_net.iface.types.Route)
   rw [fictionet_net.iface.InterfaceOf.set_routes_loop]
   simp only [given_route_of_eq, Std.bind_ok]
 
-/-- `Net::set_routes` runs the stack's `set_routes` on that list and nothing else. -/
+/-- `Net::set_routes` runs the stack's `set_routes` on that list, and puts the routes of a list that is taken in force. -/
 theorem set_routes_eq {p : PublicProfile} (n : NetOf p) (routes : Slice fictionet_net.iface.types.Route) :
     fictionet_net.net.Net.set_routes p.tcp p.udp p.link.mem n routes = (do
-      let r ← iface.InterfaceOf.set_routes p.link.mem n.iface.core (givenRoutes routes)
-      ok (accepted r.1, { n with iface := { core := r.2 } })) := by
+      let (taken, core) ← iface.InterfaceOf.set_routes p.link.mem n.iface.core (givenRoutes routes)
+      let next ← if taken then routed (withInterface n core) else ok (withInterface n core)
+      ok (accepted taken, next)) := by
   obtain ⟨filled, loop, holds⟩ := set_routes_loop_returns routes
     (Array.repeat 9#usize fictionet_layer_ip.given.NO_GIVEN_ROUTE)
     (core.cmp.impls.OrdUsize.min (Slice.len routes)
@@ -64,27 +65,35 @@ theorem set_routes_eq {p : PublicProfile} (n : NetOf p) (routes : Slice fictione
     core.option.Option.unwrap_or_some, Std.bind_assoc]
   congr 1
   funext ⟨took, next⟩
-  cases took <;> simp [accepted]
+  cases took with
+  | false => simp [accepted, withInterface]
+  | true =>
+    simp only [accepted, routed, withInterface, Std.uncurry_apply_pair, Std.bind_assoc, ↓reduceIte]
+    exact congrArg (Std.bind _) (funext fun ⟨_, _⟩ => by simp)
 
-/-- So it is one public `set_routes` with that list, whose answer the user gets. -/
+/-- So it is one public `set_routes` with that list, whose answer the user gets, and for a list that is taken the call that
+puts the routes in force. -/
 theorem set_routes {p : PublicProfile} {n n' : NetOf p} {dev : p.D} {routes : Slice fictionet_net.iface.types.Route} {answer}
     (ran : fictionet_net.net.Net.set_routes p.tcp p.udp p.link.mem n routes = ok (answer, n')) :
     ∃ took next below, answer = accepted took ∧
-      Leaves (before := stateOf n dev) (one (.setRoutes (givenRoutes routes) took next below)) (stateOf n' dev) := by
+      Leaves (before := stateOf n dev) (one (.setRoutes (givenRoutes routes) took next below))
+        (stateOf (withInterface n next) dev) ∧
+      (if took then routed (withInterface n next) else ok (withInterface n next)) = ok n' := by
   rw [set_routes_eq] at ran
-  obtain ⟨r, run, rest⟩ := Counted.bind_ok_inv ran
-  simp only [ok.injEq, Prod.mk.injEq] at rest
-  obtain ⟨rfl, rfl⟩ := rest
-  exact ⟨r.1, r.2, run, rfl, rfl⟩
+  obtain ⟨⟨took, next⟩, below, ran⟩ := Counted.bind_ok_inv ran
+  obtain ⟨_, put, ran⟩ := Counted.bind_ok_inv ran
+  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
+  exact ⟨took, next, below, rfl, rfl, put⟩
 
 /-- A refused route setting was too long or included a gateway the text excludes. -/
 theorem set_routes_refused {p : PublicProfile} {n n' : NetOf p} {routes : Slice fictionet_net.iface.types.Route}
     (ran : fictionet_net.net.Net.set_routes p.tcp p.udp p.link.mem n routes = ok (.Err (), n')) :
     8 < routes.length ∨ ∃ route ∈ routes.val, StackAccept.NotForRouters route.via_router := by
   rw [set_routes_eq] at ran
-  obtain ⟨⟨took, _⟩, below, answered⟩ := Counted.bind_ok_inv ran
+  obtain ⟨⟨took, _⟩, below, ran⟩ := Counted.bind_ok_inv ran
+  obtain ⟨_, -, ran⟩ := Counted.bind_ok_inv ran
   cases took with
-  | true => simp [accepted, ok.injEq, Prod.mk.injEq] at answered
+  | true => cases (Library.ok_pair_inj ran).1
   | false =>
     rcases given_routes_of_refused.mp (StackGlue.Poll.set_routes_refused below) with long | ⟨route, inside, invalid⟩
     · exact .inl ((givenRoutes_too_long routes).mp long)

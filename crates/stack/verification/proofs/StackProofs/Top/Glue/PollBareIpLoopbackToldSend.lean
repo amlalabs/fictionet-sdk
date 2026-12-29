@@ -34,7 +34,8 @@ structure LoopbackSent {R MB : Usize} (s : ifaceOn! lm R MB) (bound told queued 
   idle : OwnedSocketIdle bound
   tells : TellsFirst vecTcpSocketsMemory udpMemory s bound told
   send : ∀ (RS MS : Std.Usize) (i : ifaceOn! lm RS MS), i.stack.ip.host.v4_len.val ≤ 4 →
-    UdpSourceFor i.stack (.V4 bareIpLoopbackOctets) (some (.V4 bareIpLoopbackOctets)) → data.length ≤ (udpLimits i.stack).1.val →
+    UdpSourceFor i.stack (.V4 bareIpLoopbackOctets) (some (.V4 bareIpLoopbackOctets)) →
+    Stack.reaches lm.mem i.stack (.V4 bareIpLoopbackOctets) (.V4 bareIpLoopbackOctets) = ok true → data.length ≤ (udpLimits i.stack).1.val →
     ownedUdpSend told i a data ⟨⟨.V4 bareIpLoopbackOctets, portB⟩, none⟩ = ok (.Ok (), queued)
   tcp : queued.tcp = { bound.tcp with
     now := s.stack.last_now, host := { bound.tcp.host with device_mtu := s.cx.device_ip_mtu, micros := s.clockMicros }
@@ -82,9 +83,8 @@ theorem bare_ip_loopback_told_send {R MB : Usize} {s : ifaceOn! lm R MB}
   obtain ⟨s₃, s₄, rowA, rowB, bindA, bindB, rows, atA, atB, _, emptyA, emptyB, idleA, idleB, wildA, _, txStart, txTail,
     metaSize, paySize, entries, lookupA, wildB, idle, count, remoteA, spaceB, _, free, _⟩ :=
     standard_owned_udp_pair_bind start pair portA portB nonzeroA nonzeroB differentPorts
-  have destination : core.num.U32.from_be_bytes bareIpLoopbackOctets ≠ 0#u32 := by
-    unfold bareIpLoopbackOctets
-    rw [AddressOctets.u32_from_to]
+  have destination : remoteGiven (.V4 bareIpLoopbackOctets) := by
+    simp only [remoteGiven, bareIpLoopbackOctets, AddressOctets.u32_from_to]
     decide
   obtain ⟨checked, generation, sync, checkedRows, -⟩ := bare_ip_loopback_sync_pair s
     (clockedSockets s₄ s.stack.last_now s.clockMicros) rowA rowB _ _ sources sizes rows idle.tcpDeferred idle.udpDeferred

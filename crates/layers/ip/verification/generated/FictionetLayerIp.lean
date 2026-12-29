@@ -201,9 +201,11 @@ public import FictionetLayerIp.Groups.Host_routes4_by
 public import FictionetLayerIp.Groups.v4_on_arrival_net_loop
 public import FictionetLayerIp.Groups.routes_is_unicast4
 public import FictionetLayerIp.Groups.Host_holds4_loop
-public import FictionetLayerIp.Groups.v4_Host_any_ip_ours4
-public import FictionetLayerIp.Groups.Host_is_direct4_loop
+public import FictionetLayerIp.Groups.v4_Host_any_ip_ours4_at
+public import FictionetLayerIp.Groups.Host_is_direct4_at_loop
+public import FictionetLayerIp.Groups.Host_is_direct4
 public import FictionetLayerIp.Groups.Host_next_hop4_for_at
+public import FictionetLayerIp.Groups.v4_Host_any_ip_ours4
 public import FictionetLayerIp.Groups.Host_sends_from4
 public import FictionetLayerIp.Groups.Host_owed_hop4
 public import FictionetLayerIp.Groups.Host_revalidated_owed_hop
@@ -271,6 +273,8 @@ public import FictionetLayerIp.Groups.Host_cache_hop4
 public import FictionetLayerIp.Groups.Host_next_hop4
 public import FictionetLayerIp.Groups.Host_next_hop6
 public import FictionetLayerIp.Groups.Host_reaches4
+public import FictionetLayerIp.Groups.Host_went4
+public import FictionetLayerIp.Groups.Host_went6
 public import FictionetLayerIp.Groups.Host_testing6_loop
 public import FictionetLayerIp.Groups.Host_next_hop6_v6
 public import FictionetLayerIp.Groups.Host_hop6

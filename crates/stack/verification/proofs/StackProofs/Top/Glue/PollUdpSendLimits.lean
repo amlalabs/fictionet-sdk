@@ -177,8 +177,8 @@ theorem ends_of_mono {row : Socket M P} {to_ : sockets.udp.UdpTo} {size : Usize}
     split at run
     · cases Library.ok_inj run
     rename_i nonzero
-    have ⟨nzAddr, nzLim⟩ : core.num.U128.from_be_bytes r ≠ 0#u128 ∧ s6 ≠ 0#usize := by simpa using nonzero
-    have nonzero' : ¬ ((decide (core.num.U128.from_be_bytes r = 0#u128) || decide (l6 = 0#usize)) = true) := by
+    have ⟨nzAddr, nzLim⟩ : ¬ core.num.U128.from_be_bytes r ≤ 1#u128 ∧ s6 ≠ 0#usize := by simpa using nonzero
+    have nonzero' : ¬ ((decide (core.num.U128.from_be_bytes r ≤ 1#u128) || decide (l6 = 0#usize)) = true) := by
       simp [nzAddr, show l6 ≠ 0#usize by scalar_tac]
     rw [ite_eq_right nonzero']
     split at run

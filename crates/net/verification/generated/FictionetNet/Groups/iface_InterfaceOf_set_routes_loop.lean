@@ -4,7 +4,11 @@ public import Aeneas
 public import FictionetLayerIp.Groups.given_GivenRoute
 public import FictionetLayerIp.Groups.given_NO_GIVEN_ROUTE
 public import FictionetLayerLink.Groups.Kept
+public import FictionetStack.Groups.iface_InterfaceOf_apply_routes
 public import FictionetStack.Groups.iface_InterfaceOf_set_routes
+public import FictionetStack.Groups.sockets_ListenEndpoint
+public import FictionetStack.Groups.sockets_Use
+public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetNet.Groups.iface_types_Route
 public import FictionetNet.Groups.iface_types_RouteTableFull
 public import FictionetNet.Groups.iface_InterfaceOf
@@ -50,20 +54,39 @@ partial_fixpoint
     Source: 'crates/net/src/iface.rs'
     Visibility: public -/
 def iface.InterfaceOf.set_routes
-  {LM : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
-  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
-  {Clause0_OwedUp : Type _} {R : Std.Usize} {MB : Std.Usize}
+  {LM : Type _} {TM : Type _} {UM : Type _} {Clause0_Addresses : Type _}
+  {Clause0_Neighbours : Type _} {Clause0_Own : Type _} {Clause0_Neighbours6 :
+  Type _} {Clause0_Routers6 : Type _} {Clause0_Destinations6 : Type _}
+  {Clause0_Owed : Type _} {Clause0_OwedUp : Type _} {Clause1_Entries : Type _}
+  {Clause1_Clause0_Buffer : Type _} {Clause1_Clause0_Runs : Type _}
+  {Clause1_Clause0_Rows : Type _} {Clause1_Clause0_Owed : Type _}
+  {Clause2_Entries : Type _} {Clause2_Clause0_Meta : Type _}
+  {Clause2_Clause0_Payload : Type _} {Clause2_Clause0_Rows : Type _}
+  {Clause2_Clause0_Addresses : Type _} {R : Std.Usize} {MB : Std.Usize}
   (fictionet_layer_linkmemoryMemoryInst : fictionet_layer_link.memory.Memory LM
   Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
   Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (fictionet_stacksocketsTcpMemoryInst : fictionet_stack.sockets.TcpMemory TM
+  Clause1_Entries Clause1_Clause0_Buffer Clause1_Clause0_Runs
+  Clause1_Clause0_Rows Clause1_Clause0_Owed)
+  (fictionet_stacksocketsUdpMemoryInst : fictionet_stack.sockets.UdpMemory UM
+  Clause2_Entries Clause2_Clause0_Meta Clause2_Clause0_Payload
+  Clause2_Clause0_Rows Clause2_Clause0_Addresses)
   (self : iface.InterfaceOf LM Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-  Clause0_OwedUp R MB) (routes : Slice iface.types.Route) :
+  Clause0_OwedUp R MB) (routes : Slice iface.types.Route)
+  (socket_set : fictionet_stack.sockets.SocketSet TM UM Clause1_Entries
+  Clause1_Clause0_Buffer Clause1_Clause0_Runs Clause1_Clause0_Rows
+  Clause1_Clause0_Owed Clause2_Entries Clause2_Clause0_Meta
+  Clause2_Clause0_Payload Clause2_Clause0_Rows Clause2_Clause0_Addresses) :
   Result ((core.result.Result Unit iface.types.RouteTableFull) ×
     (iface.InterfaceOf LM Clause0_Addresses Clause0_Neighbours Clause0_Own
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-    Clause0_OwedUp R MB))
+    Clause0_OwedUp R MB) × (fictionet_stack.sockets.SocketSet TM UM
+    Clause1_Entries Clause1_Clause0_Buffer Clause1_Clause0_Runs
+    Clause1_Clause0_Rows Clause1_Clause0_Owed Clause2_Entries
+    Clause2_Clause0_Meta Clause2_Clause0_Payload Clause2_Clause0_Rows
+    Clause2_Clause0_Addresses))
   := do
   let list := Array.repeat 9#usize fictionet_layer_ip.given.NO_GIVEN_ROUTE
   let i := Slice.len routes
@@ -82,7 +105,13 @@ def iface.InterfaceOf.set_routes
     fictionet_stack.iface.InterfaceOf.set_routes
       fictionet_layer_linkmemoryMemoryInst self.core s3
   if b
-  then ok (core.result.Result.Ok (), { core := io })
-  else ok (core.result.Result.Err (), { core := io })
+  then
+    let (io1, socket_set1) ←
+      fictionet_stack.iface.InterfaceOf.apply_routes
+        fictionet_layer_linkmemoryMemoryInst
+        fictionet_stacksocketsTcpMemoryInst fictionet_stacksocketsUdpMemoryInst
+        io socket_set
+    ok (core.result.Result.Ok (), { core := io1 }, socket_set1)
+  else ok (core.result.Result.Err (), { core := io }, socket_set)
 
 end fictionet_net

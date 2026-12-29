@@ -4,6 +4,7 @@ import StackProofs.Acceptance.Refused
 import StackProofs.Top.Accept.IpRecord
 import StackProofs.Top.Accept.ReadsStored
 import StackProofs.Top.Glue.PollAppliedHeld
+import StackProofs.Top.Glue.UdpStackHolds
 import UdpLayer.Top.HoldsNone
 
 /-! # The addresses the host may send from
@@ -28,6 +29,11 @@ open StackGlue.Poll
 def IpHas {R MB : Usize} (ip : StackDriven.IpState R MB) : addresses.Address → Prop
   | .V4 a => Host.holds4 (ipMem R MB) ip.host (core.num.U32.from_be_bytes a) = ok true
   | .V6 a => Host.holds6 (ipMem R MB) ip.host (core.num.U128.from_be_bytes a) = ok true
+
+theorem source_held {R MB : Usize} {st : stackOn! lm R MB} {loc : addresses.Address}
+    (holds : udpStackHolds st loc = true) : (UdpLayerRfc.toAddress loc).zero = false ∧ Stack.holds_source lm.mem st loc = ok true := by
+  unfold udpStackHolds at holds
+  cases run : Stack.holds_source lm.mem st loc using Result.cases <;> simp_all
 
 /-- What `Stack::holds_source` answers. -/
 theorem holdsSource_reads {R MB : Usize} {st : stackOn! lm R MB} {a : addresses.Address} {held : Bool}

@@ -1,16 +1,12 @@
-import NetProofs.Lemmas.Calls.SocketsTold
 import NetProofs.Top.Calls.Connect
 import StackProofs.Effect.AddTcpUsed
 import StackProofs.Effect.Sockets.SocketSetKept
 import StackProofs.Effect.Sockets.TcpConnect
 import StackProofs.Effect.Sockets.TcpGiveUp
-import StackProofs.Top.Glue.PollEntryRoutesFactor
 import StackProofs.Top.Glue.PollNetTraceStepAddTcp
-import StackProofs.Top.Glue.PollPublicRoutesInstalled
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsData
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsOther
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsSockets
-import NetProofs.Lemmas.Calls.Live
 
 /-! # What a refused `connect` leaves of the network
 
@@ -23,26 +19,7 @@ set_option autoImplicit false
 
 namespace NetAccept
 
-variable {p : PublicProfile} {n asked left : NetOf p}
-
-theorem routes_put {dev : p.D} {m : PublicModel p} (reached : PublicReached p (stateOf n dev) m)
-    (ran : routed n = ok asked) : RoutesPut n asked := by
-  obtain ⟨⟨core, told⟩, applied, ran⟩ := Library.bind_ok_inv ran
-  cases Library.ok_inj ran
-  by_cases waits : n.iface.core.changed = true
-  · obtain ⟨due, syncs⟩ := apply_routes_ran waits applied
-    have configures := reached.routes_due_configures due
-    obtain ⟨⟨accepted, stack⟩, taken, configures⟩ := Library.bind_ok_inv configures
-    cases accepted with
-    | false => cases Library.ok_inj configures
-    | true =>
-      cases Library.ok_inj configures
-      obtain ⟨-, -, ip, -, clock⟩ := stack_configure_factor taken
-      exact ⟨fun still => (nomatch still.symm.trans waits), fun _ => taken, rfl, clock, ip.reasm, sockets_told syncs⟩
-  · have still := Bool.eq_false_iff.mpr waits
-    rw [iface.InterfaceOf.apply_routes, ite_eq_right waits] at applied
-    cases Library.ok_inj applied
-    exact ⟨fun _ => rfl, fun is => (waits is).elim, by rw [← still], rfl, rfl, .refl _⟩
+variable {p : PublicProfile} {n left : NetOf p}
 
 /-- A row was added, only calls that leave the other rows alone followed (`others`), and the row was given back. -/
 private theorem given_back {ss added last : p.Sockets} {h : sockets.TcpHandle} {tried : p.TcpTable} {removed}
@@ -71,8 +48,8 @@ private theorem given_back {ss added last : p.Sockets} {h : sockets.TcpHandle} {
   exact ⟨⟨_, _, read, here, tag, opened⟩, by rw [← host]; exact kept.row⟩
 
 private theorem row_tried {dev : p.D} {to_ : addresses.Endpoint} {named : LocalEnd} {options : TcpOptions} {e : ConnectError}
-    {calls : PublicTrace p (stateOf asked dev) (stateOf left dev)}
-    (made : ConnectCalls to_ named options (stateOf asked dev) calls (.Err e)) : RowTried asked left := by
+    {calls : PublicTrace p (stateOf n dev) (stateOf left dev)}
+    (made : ConnectCalls to_ named options (stateOf n dev) calls (.Err e)) : RowTried n left := by
   have core : left.iface.core = (stateOf left dev).ifaceState := rfl
   have sockets_ : left.sockets = (stateOf left dev).sockets := rfl
   have optioned {ts after : p.TcpTable} {h : sockets.TcpHandle} {answer}
@@ -81,11 +58,11 @@ private theorem row_tried {dev : p.D} {to_ : addresses.Endpoint} {named : LocalE
     rw [tcp_view_set_options] at ran
     exact ⟨(Kept.set_options_leaves (.refl _)).of_run ran,
       fun i => tcpSockets_set_options_frame p.storage.tcpLayer p.storage.tcpEntries i ran⟩
-  suffices (stateOf left dev).ifaceState = { asked.iface.core with
-      cx := { asked.iface.core.cx with ports := (stateOf left dev).ifaceState.cx.ports } } ∧
-      (stateOf left dev).sockets = { asked.sockets with tcp := (stateOf left dev).sockets.tcp } ∧
-      (stateOf left dev).sockets.tcp.now = asked.sockets.tcp.now ∧
-      InUseKept asked.sockets.tcp (stateOf left dev).sockets.tcp from ⟨this.1, this.2.1, this.2.2.1, this.2.2.2⟩
+  suffices (stateOf left dev).ifaceState = { n.iface.core with
+      cx := { n.iface.core.cx with ports := (stateOf left dev).ifaceState.cx.ports } } ∧
+      (stateOf left dev).sockets = { n.sockets with tcp := (stateOf left dev).sockets.tcp } ∧
+      (stateOf left dev).sockets.tcp.now = n.sockets.tcp.now ∧
+      InUseKept n.sockets.tcp (stateOf left dev).sockets.tcp from ⟨this.1, this.2.1, this.2.2.1, this.2.2.2⟩
   clear core sockets_
   generalize stateOf left dev = last at calls made ⊢
   cases made with
@@ -109,10 +86,10 @@ private theorem row_tried {dev : p.D} {to_ : addresses.Endpoint} {named : LocalE
 theorem connect_with_leaves {T S : Type} {toRemote : core.convert.Into T RemoteEnd} {toLocal : core.convert.Into S LocalEnd}
     {to_ : T} {from_ : S} {options : TcpOptions} {e : ConnectError} (reached : Reached n)
     (ran : nativeOpens.connectWith p toRemote toLocal n to_ from_ options = ok (.Err e, left)) :
-    ∃ asked, routed n = ok asked ∧ RoutesPut n asked ∧ RowTried asked left := by
-  obtain ⟨dev, _, first, -⟩ := reached.live
-  obtain ⟨_, _, asked, -, -, routes, _, made⟩ := connect_with (dev := dev) ran
-  exact ⟨asked, routes, routes_put first routes, row_tried made⟩
+    RowTried n left := by
+  obtain ⟨dev, _⟩ := reached
+  obtain ⟨_, _, -, -, _, made⟩ := connect_with (dev := dev) ran
+  exact row_tried made
 
 #print axioms connect_with_leaves
 

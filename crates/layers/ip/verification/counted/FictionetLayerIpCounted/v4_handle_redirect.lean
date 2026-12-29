@@ -2,7 +2,7 @@
 module
 public import FictionetLayerIp.Groups.v4_handle_redirect
 import all FictionetLayerIp.Groups.v4_handle_redirect
-public import FictionetLayerIpCounted.Host_is_direct4_loop
+public import FictionetLayerIpCounted.Host_is_direct4
 public import FictionetLayerIpCounted.Host_next_hop4_for_at
 public import FictionetLayerIpCounted.Host_route4_at
 public import FictionetLayerIpCounted.Host_sends_from4

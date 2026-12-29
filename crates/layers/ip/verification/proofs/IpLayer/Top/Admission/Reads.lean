@@ -103,7 +103,7 @@ theorem IpAdmissionReads.takes4_run {mem : Mem}
     (reads : IpAdmissionReads mem host view) (address : U32) :
     v4.Host.any_ip_ours4 mem host address = ok (view.takes4 address) := by
   obtain ⟨table, readTable, sameTable⟩ := reads.routes4
-  unfold v4.Host.any_ip_ours4 IpAdmissionView.takes4
+  unfold v4.Host.any_ip_ours4 v4.Host.any_ip_ours4_at IpAdmissionView.takes4
   rw [← reads.config]
   cases view.config.any_ip with
   | false => simp
@@ -193,6 +193,17 @@ theorem IpAdmissionReads.direct4_run {mem : Mem} {host : HostState} {view : IpAd
   obtain ⟨_, run, meaning⟩ := ok_of_spec (is_direct4_taken_spec mem host ⟨[], []⟩ [] [] _ readAddresses fits
     source destination (reads.takes4_run source))
   rw [run, meaning, Bool.or_comm, sameAddresses, reads.config]
+
+/-- `Host::is_direct4_at` reads the routes at `clock`, and so answers what the reading says with its clock there. -/
+theorem IpAdmissionReads.direct4_at_run {mem : Mem} {host : HostState} {view : IpAdmissionView}
+    (reads : IpAdmissionReads mem host view) (source destination : U32) (clock : U64) :
+    let at_ := { view with stored := clock }
+    Host.is_direct4_at mem host source destination clock =
+      ok (at_.takes4 source && takenDirect4 at_.addresses4 source destination ||
+        direct4 (hostOf at_.config at_.addresses4 ⟨[], []⟩ [] []) (natBytes 4 source.val) (natBytes 4 destination.val)) := by
+  intro at_
+  have there : IpAdmissionReads mem { host with now := clock } at_ := { reads with stored := rfl }
+  exact there.direct4_run source destination
 
 /-- From an address the host holds, or to one off its networks, the next hop has no special case. -/
 theorem IpAdmissionView.nextHop4_far {view : IpAdmissionView} {source destination : U32} {tos : U8} {clock : U64}

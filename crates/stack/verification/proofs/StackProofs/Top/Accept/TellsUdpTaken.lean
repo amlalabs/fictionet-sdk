@@ -26,8 +26,8 @@ private theorem tellsUdp_taken (stands : StandsWith o s n before m g r) (minted 
     {d : List U8 × sockets.udp.UdpTo} {options : List U8} (head : UdpHeadIs before.sockets.udp handle d options)
     (fits : d.1.length ≤ most)
     (record : ∃ record, UdpRecvTaken p.udp before.sockets.udp handle record ∧ seen = record.seen)
-    (read : UdpItemsOf (PublicObservation.udps seen) items) (r' : Records) (addressing : iface.Addressing) :
-    ∃ told, TellsUdp s r' addressing [] (udpCalls (ordinaryIn items)) g told (.udpTaken handle most (.Ok d)) := by
+    (read : UdpItemsOf (PublicObservation.udps seen) items) (r' : Records) (addressing : iface.Addressing) {clock : Nat} :
+    ∃ told, TellsUdp s r' addressing clock [] (udpCalls (ordinaryIn items)) g told (.udpTaken handle most (.Ok d)) := by
   have of_ := stands.program.udp_shown_of head
   obtain ⟨_, ⟨slot, _, _, _, _, _, _, _, _, _, copied, found, record, rfl⟩, rfl⟩ := record
   obtain ⟨rfl, rfl⟩ := head.unique ⟨_, _, _, _, _, _, _, found, rfl, rfl⟩
@@ -41,12 +41,12 @@ private theorem tellsUdp_taken (stands : StandsWith o s n before m g r) (minted 
 private theorem tellsUdp_untaken {e : sockets.udp.UdpRecvError}
     (record : ∃ record, record = UdpRecord.ran [] [] ∧ seen = record.seen)
     (read : UdpItemsOf (PublicObservation.udps seen) items) (refused : TellsReadRefused s r g handle most e)
-    (addressing : iface.Addressing) :
-    ∃ told, TellsUdp s (r.and (recordsSeen seen items)) addressing [] (udpCalls (ordinaryIn items)) g told
+    (addressing : iface.Addressing) {clock : Nat} :
+    ∃ told, TellsUdp s (r.and (recordsSeen seen items)) addressing clock [] (udpCalls (ordinaryIn items)) g told
       (.udpTaken handle most (.Err e)) := by
   obtain ⟨_, rfl, rfl⟩ := record
   obtain rfl := no_items read rfl
-  change ∃ told, TellsUdp s (r.and {}) addressing [] [] g told _
+  change ∃ told, TellsUdp s (r.and {}) addressing clock [] [] g told _
   rw [Records.and_nothing]
   exact ⟨g, rfl, rfl, rfl, refused⟩
 

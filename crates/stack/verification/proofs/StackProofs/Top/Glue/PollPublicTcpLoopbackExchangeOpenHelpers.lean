@@ -300,7 +300,7 @@ theorem loopback_is_direct4 (s : stackOn! lm R MB) (len : s.ip.host.v4_len = 1#u
     (head : s.ip.host.v4.val[0]? = some bareIpLoopbackCidr) :
     fictionet_layer_ip.Host.is_direct4 (StackEffect.Tx.ipMem R MB) s.ip.host bareIpLoopbackCidr.address
       bareIpLoopbackCidr.address = ok true := by
-  unfold fictionet_layer_ip.Host.is_direct4
+  unfold fictionet_layer_ip.Host.is_direct4 fictionet_layer_ip.Host.is_direct4_at
   obtain ⟨s16, hs16, hs16v, _⟩ := Library.ok_of_spec
     (U32.ShiftRight_IScalar_spec (x := bareIpLoopbackCidr.address) (y := 16#i32) (by decide) (by decide))
   obtain ⟨s28, hs28, hs28v, _⟩ := Library.ok_of_spec
@@ -317,7 +317,7 @@ theorem loopback_is_direct4 (s : stackOn! lm R MB) (len : s.ip.host.v4_len = 1#u
   rw [hNotSpecial]
   simp only [Bool.false_eq_true, ↓reduceIte]
   refine thenOk (a := s.ip.host.v4.to_slice) rfl ?_
-  rw [fictionet_layer_ip.Host.is_direct4_loop, len]
+  rw [fictionet_layer_ip.Host.is_direct4_at_loop, len]
   rw [show (decide ((0#usize : Usize) < 1#usize) && decide (¬false = true)) = true by decide]
   simp only [↓reduceIte]
   have hIdx : Slice.index_usize s.ip.host.v4.to_slice 0#usize = ok bareIpLoopbackCidr := by
@@ -337,9 +337,9 @@ theorem loopback_is_direct4 (s : stackOn! lm R MB) (len : s.ip.host.v4_len = 1#u
   have hNotLt31 : ¬ (bareIpLoopbackCidr.prefix < 31#u8) := by unfold bareIpLoopbackCidr; decide
   simp only [hNotLt31, Std.bind_ok, lift, StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl,
     decide_false, decide_true, Bool.false_and, Bool.and_self, Bool.false_or, ↓reduceIte]
-  have hEnd : fictionet_layer_ip.Host.is_direct4_loop 1#usize bareIpLoopbackCidr.address bareIpLoopbackCidr.address
+  have hEnd : fictionet_layer_ip.Host.is_direct4_at_loop 1#usize bareIpLoopbackCidr.address bareIpLoopbackCidr.address
       s.ip.host.v4.to_slice 1#usize true = ok true := by
-    rw [fictionet_layer_ip.Host.is_direct4_loop]; simp
+    rw [fictionet_layer_ip.Host.is_direct4_at_loop]; simp
   refine thenOk hEnd ?_
   simp only [↓reduceIte]
 
@@ -385,7 +385,7 @@ theorem loopback_active_ends (cx : iface.context.Context)
   rw [hUnspec, Std.bind_ok, ite_eq_right (by decide), hBad, Std.bind_ok]
   have way : Stack.reaches lm.mem stack (.V4 loopbackIpv4Octets) (.V4 loopbackIpv4Octets) = ok true := by
     simp only [Stack.reaches, lift, Std.bind_ok, loopback_ipv4_u32, fictionet_layer_ip.Host.reaches4]
-    exact thenOk (loopback_is_direct4 stack len head) rfl
+    exact thenOk (loopback_is_direct4 { stack with ip.host.now := stack.last_now } len head) rfl
   simp [hS, hC, way]
 
 #print axioms loopback_native_tcp_new_start

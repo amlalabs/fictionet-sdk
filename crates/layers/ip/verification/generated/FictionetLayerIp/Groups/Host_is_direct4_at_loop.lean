@@ -7,7 +7,7 @@ public import FictionetLayerIp.Groups.mask4
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.v4_on_arrival_net_loop
 public import FictionetLayerIp.Groups.Host_holds4_loop
-public import FictionetLayerIp.Groups.v4_Host_any_ip_ours4
+public import FictionetLayerIp.Groups.v4_Host_any_ip_ours4_at
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,11 +25,10 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_ip
-/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::is_direct4]: loop 0:
-    Source: 'crates/layers/ip/src/lib.rs'
-    Visibility: public -/
+/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::is_direct4_at]: loop 0:
+    Source: 'crates/layers/ip/src/lib.rs' -/
 @[rust_loop]
-def Host.is_direct4_loop
+def Host.is_direct4_at_loop
   (i : Std.Usize) (source : Std.U32) (destination : Std.U32)
   (addresses : Slice Cidr4) («at» : Std.Usize) (direct : Bool) :
   Result Bool
@@ -49,14 +48,13 @@ def Host.is_direct4_loop
       then ok true
       else ok direct
     let at1 ← «at» + 1#usize
-    Host.is_direct4_loop i source destination addresses at1 direct1
+    Host.is_direct4_at_loop i source destination addresses at1 direct1
   else ok direct
 partial_fixpoint
 
-/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::is_direct4]:
-    Source: 'crates/layers/ip/src/lib.rs'
-    Visibility: public -/
-def Host.is_direct4
+/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::is_direct4_at]:
+    Source: 'crates/layers/ip/src/lib.rs' -/
+def Host.is_direct4_at
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
@@ -68,7 +66,7 @@ def Host.is_direct4
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (source : Std.U32)
-  (destination : Std.U32) :
+  (destination : Std.U32) (now : Std.U64) :
   Result Bool
   := do
   let i ← source >>> 16#i32
@@ -82,12 +80,12 @@ def Host.is_direct4
       memoryMemoryInst.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref
         self.v4
     let direct ←
-      Host.is_direct4_loop self.v4_len source destination addresses 0#usize
+      Host.is_direct4_at_loop self.v4_len source destination addresses 0#usize
         false
     if direct
     then ok true
     else
-      let b ← v4.Host.any_ip_ours4 memoryMemoryInst self source
+      let b ← v4.Host.any_ip_ours4_at memoryMemoryInst self source now
       if b
       then
         let b1 ← Host.holds4 memoryMemoryInst self source

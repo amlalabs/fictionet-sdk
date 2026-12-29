@@ -35,7 +35,7 @@ theorem own_source4_of_zero {source : U32} (zero : source.val / 2 ^ 24 = 0) :
   refine ⟨false, ?_, fun no => Bool.noConfusion no⟩
   obtain ⟨unicast, run, meaning⟩ := ok_of_spec (IpLayerRoutes.is_unicast4_spec source)
   have no : unicast = false := Bool.eq_false_iff.mpr fun yes => (meaning.mp yes).1 zero
-  unfold v4.Host.any_ip_ours4
+  unfold v4.Host.any_ip_ours4 v4.Host.any_ip_ours4_at
   rw [run, no]
   split <;> simp
 

@@ -2,7 +2,7 @@ import IpLayer.Effect.HeaderTo
 import IpLayer.Effect.Initialization4
 import IpLayer.Effect.Host.HeaderFor
 import IpLayer.Top.Admission.Reads
-import IpLayer.Top.RecordHop4
+import IpLayer.Top.LastHop
 
 /-! # Where IP sends an IPv4 packet of a transport, or why it does not
 
@@ -55,20 +55,8 @@ private theorem top_octet {address top : U32} (read : address >>> 24#i32 = ok to
 private theorem RoutedInv.cached_hop4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (reads : IpReads mem ip view)
     {source destination hop : U32} (cached : IpEffect.cachedHop4 ip.host.last4 destination = some hop)
     (held : view.holds4 source = true) (clock : U64) (tos : U8) :
-    view.nextHop4 clock source destination tos = some hop := by
-  have last : ip.host.last4 = (destination, some hop) := by
-    unfold IpEffect.cachedHop4 at cached
-    grind
-  have unrouted : r4 = [] := by
-    by_contra some_
-    cases (congrArg Prod.snd last).symm.trans (inv.routeCache.last4_empty some_)
-  obtain ⟨rfl, rfl, plain⟩ := inv.reads4 reads
-  obtain ⟨free, hop4⟩ := inv.last4 _ _ last
-  obtain ⟨_, inside, is⟩ := List.any_eq_true.mp held
-  have goes := hop4 source tos ((of_decide_eq_true is) ▸ (inv.cfgOk.addrs4_ok _ inside).net_ne_zero) held
-  rw [IpAdmissionView.nextHop4, view.not_taken held, Bool.and_false, ite_eq_right Bool.false_ne_true, reads.redirect4,
-    plain, unrouted, redirOf, free]
-  exact (ite_self _).trans goes
+    view.nextHop4 clock source destination tos = some hop :=
+  inv.last_hop4 reads (by unfold IpEffect.cachedHop4 at cached; grind) held clock tos
 
 /-- IP refuses the arguments of an IPv4 packet without time to live. -/
 theorem header_lives {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {request : fictionet_interface_datagrams.IpSend U32 Unit}

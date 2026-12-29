@@ -6,7 +6,7 @@ public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_gateway4_hop
 public import FictionetLayerIp.Groups.Host_route4_at
 public import FictionetLayerIp.Groups.Host_routes4_by
-public import FictionetLayerIp.Groups.Host_is_direct4_loop
+public import FictionetLayerIp.Groups.Host_is_direct4
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

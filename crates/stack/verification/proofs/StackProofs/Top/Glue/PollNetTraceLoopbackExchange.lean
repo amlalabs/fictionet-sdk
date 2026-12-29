@@ -176,7 +176,7 @@ theorem loopback_exchange_runs (sources : fictionet_layer_link.Sources) (ports :
             (by decide) (by decide) }
         ⟨portA.val, portB.val, wire data.val⟩ (wire udpOut.val) := by
   obtain ⟨iface0, iface1, iface2, iface3, tcpHost, udpState, ss, s₁, s₂, s₃, s₄, told, queued, s₆, s₇, s₈, hA, hB, pkt,
-    udpOut, buf, count, d, cfg, start, pair, tells, send, addresses, picked, earlyA, earlyB, poll1, _, encodes, src, dst,
+    udpOut, buf, count, d, cfg, start, pair, tells, send, addresses, picked, reaches, earlyA, earlyB, poll1, _, encodes, src, dst,
     proto, payload, _, _, udpEncodes, poll2, lateA, _, got, total, octets, _, againB⟩ :=
     standard_borrowed_cold_udp_bare_ip_loopback_exchange StackEffect.sampleOwned_room sources ports ipv4Ids stamp id tcpKey udpKey portA portB nonzeroA
       nonzeroB distinctPorts data out nonempty fits outFits
@@ -197,7 +197,7 @@ theorem loopback_exchange_runs (sources : fictionet_layer_link.Sources) (ports :
   have unaddressed := bare_ip_loopback_unaddressed cfg.ifaceNew
   obtain ⟨u₃, bindA, rfl⟩ := bind_run pair.bindA
   obtain ⟨u₄, bindB, rfl⟩ := bind_run pair.bindB
-  obtain ⟨u₅, sent, rfl⟩ := send_run (send _ _ iface1 addresses picked (loopback_send_fits cfg.sizesEq fits))
+  obtain ⟨u₅, sent, rfl⟩ := send_run (send _ _ iface1 addresses picked reaches (loopback_send_fits cfg.sizesEq fits))
   obtain ⟨u₈, recvB, rfl⟩ := recv_run got
   refine ⟨iface0, ss,
     { address := none, linkSources := sources, ports, ipv4Ids, device := ⟨[], none⟩, now := stamp

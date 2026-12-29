@@ -1,7 +1,8 @@
 import IpLayer.Effect.V4.DeliverIcmp
+import IpLayer.Top.RecordHop4
 import IpLayer.Top.Routed.Ticks4
-import StackProofs.Top.Glue.PollAnyIpRedirect4
 import IpLayer.Top.Routes.Select4
+import StackProofs.Top.Glue.PollAnyIpRedirect4
 
 /-! # Delivery of a whole IPv4 Redirect, with `any_ip` on or off
 
@@ -21,16 +22,6 @@ namespace StackGlue.Poll
 variable {R MB : Usize} {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
   {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
   {s : StackDriven.IpState R MB} {q : Whole.State} {st : IpEvolvedState}
-
-open IpLayerTop.IpEvolvedState in
-/-- The host's own reading of its source addresses is the state's. -/
-theorem _root_.IpLayerTop.IpEvolvedState.takenFrom4_view {st : IpEvolvedState} {view : IpAdmissionView}
-    (anyIp : view.config.any_ip = st.anyIp) (addresses : view.addresses4 = st.addrs4)
-    (routes : view.tried4 = st.tried4) (source destination : U32) :
-    st.takenFrom4 view.stored source destination = view.takenFrom4 source destination := by
-  unfold takenFrom4 IpAdmissionView.takenFrom4
-  rw [takes4_view anyIp addresses routes, ← addresses]
-  rfl
 
 /-- What `v4.handle_redirect` did is the answer and the rerouting of the Redirect's event at
 the host's stored clock, in every state with the host's addresses and routes. -/

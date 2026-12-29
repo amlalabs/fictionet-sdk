@@ -200,7 +200,7 @@ theorem owned_loopback_exchange_runs (sources : fictionet_layer_link.Sources) (p
       d.header.protocol.toNat = 17 ∧ d.payload = octs (e.pkt.val.drop 20) ∧
       Udp.Encodes { addrs := bareIpLoopbackUdpAddresses } ⟨portA.val, portB.val, octs data.val⟩ d.payload := by
   obtain ⟨fresh, s, next, ss, s₁, s₂, s₃, s₄, told, queued, emitted, delivered, a, b, _, _, sender, receiver, _, m, _, met,
-    _, pay, frame, packet, make, gives, addresses, picked, short, ready, ready', start, pair, bindA, bindB, sent, first,
+    _, pay, frame, packet, make, gives, addresses, picked, reaches, short, ready, ready', start, pair, bindA, bindB, sent, first,
     wire, _, second, got⟩ := bare_ip_loopback_owned_exchange StackEffect.sampleOwned_room sources ports ipv4Ids stamp id tcpKey udpKey portA portB
       nonzeroA nonzeroB distinctPorts data fits 0#u32
   obtain ⟨total, _, filled, read, counted, octets, again⟩ := read_once delivered b 1#usize receiver m met pay out
@@ -213,7 +213,7 @@ theorem owned_loopback_exchange_runs (sources : fictionet_layer_link.Sources) (p
     (bare_ip_loopback_unaddressed make) bindA bindB
   obtain ⟨_, _, rfl⟩ := ownedUdpBind_run bindA
   obtain ⟨_, _, rfl⟩ := ownedUdpBind_run bindB
-  obtain ⟨table, send, rfl⟩ := ownedUdpSend_run (sent.send _ _ s addresses picked short)
+  obtain ⟨table, send, rfl⟩ := ownedUdpSend_run (sent.send _ _ s addresses picked reaches short)
   obtain ⟨taken, recvB, rfl⟩ := recv_run read
   exact ⟨fresh, ss,
     { address := none, linkSources := sources, ports, ipv4Ids, device := ⟨[], none⟩, now := stamp

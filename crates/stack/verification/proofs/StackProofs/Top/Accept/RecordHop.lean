@@ -21,6 +21,16 @@ theorem firstHop_set6 {st : IpEvolvedState} {cfg : HostConfig} {r4 : List routes
     {path : PathKey} {hop : List UInt8} : OrderedFirstHopWithStatic cfg r4 st.routes6 paths now path hop ↔
       OrderedFirstHopWithStatic cfg r4 st.tried6 paths now path hop := orderedFirstHop_tried6.symm
 
+/-- The state of IP's record has the any-IP setting, the IPv4 addresses and the IPv4 routes that IP reads. -/
+theorem _root_.StackGlue.Poll.IpNativeUnifiedAt.reads_state {R MB : Usize} {c₀ c : Config} {e4₀ e4 : List Cidr4}
+    {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {ctor : Whole.State → Prop} {e6 : IpLayerHost.Addresses6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {ip : StackDriven.IpState R MB} {l : List IpNativeRoutedEv}
+    {h : List IpEv} {st : IpEvolvedState} {view : IpHostView}
+    (at_ : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 ip l h st) (reads : IpReads (ipMem R MB) ip view) :
+    view.config.any_ip = st.anyIp ∧ view.addresses4 = st.addrs4 ∧ view.tried4 = st.tried4 := by
+  obtain ⟨config, addresses, routes⟩ := at_.inv.routed.reads4 reads
+  exact ⟨congrArg (·.any_ip) (config.trans at_.cfgBase), addresses.trans at_.addrs4Eq.symm, routes.trans at_.routes4Eq.symm⟩
+
 /-- At a state that public calls reach, one run of IP's rules explains its record. It holds the IPv4 addresses IP reads,
 and gives every path from one of them the next hop IP reads, at every clock. -/
 theorem _root_.StackGlue.Poll.PublicReached.record_hop4 {p : PublicProfile} {state : p.State} {m : PublicModel p}

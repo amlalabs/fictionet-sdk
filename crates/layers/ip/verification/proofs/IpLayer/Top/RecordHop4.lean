@@ -74,6 +74,16 @@ theorem RoutedInv.record_hop4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (fr
   exact routed_orderedFirstHopWithStatic_iff_orderedHop4 inv.paths (redirUnicast_of_host inv.redirGateway) fresh
     (selectRoute4_ordered _ _ _)
 
+open IpEvolvedState in
+/-- The host's own reading of its source addresses is the state's. -/
+theorem IpEvolvedState.takenFrom4_view {st : IpEvolvedState} {view : IpAdmissionView}
+    (anyIp : view.config.any_ip = st.anyIp) (addresses : view.addresses4 = st.addrs4)
+    (routes : view.tried4 = st.tried4) (source destination : U32) :
+    st.takenFrom4 view.stored source destination = view.takenFrom4 source destination := by
+  unfold takenFrom4 IpAdmissionView.takenFrom4
+  rw [takes4_view anyIp addresses routes, ← addresses]
+  rfl
+
 /-- The IPv4 next hop also agrees with the record when it counts the source taken by any-IP. -/
 theorem RoutedInv.record_taken_hop4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q)
     (fresh : r4 = [] ∨ NoStaleRoute4 (redirOf ip.host) q.paths) (reads : IpReads mem ip view)

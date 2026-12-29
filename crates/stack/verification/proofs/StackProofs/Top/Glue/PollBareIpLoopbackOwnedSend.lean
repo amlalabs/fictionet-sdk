@@ -34,6 +34,7 @@ theorem bare_ip_loopback_owned_exchange (room : StackEffect.LinkRoom arenas)
       iface.InterfaceOf.give_ip_addrs lm.mem fresh bareIpLoopbackCidrs = ok (true, s) ∧
       s.stack.ip.host.v4_len.val ≤ 4 ∧
       UdpSourceFor s.stack (.V4 bareIpLoopbackOctets) (some (.V4 bareIpLoopbackOctets)) ∧
+      Stack.reaches lm.mem s.stack (.V4 bareIpLoopbackOctets) (.V4 bareIpLoopbackOctets) = ok true ∧
       data.length ≤ (udpLimits s.stack).1.val ∧ LoopbackReady s stamp ∧ LoopbackReady next stamp ∧
       StandardOwnedSocketStart id tcpKey udpKey mtu ss ∧ StandardOwnedUdpPair ss s₁ s₂ a b ∧
       ownedUdpBind s₂ a portA = ok (.Ok (), s₃) ∧ ownedUdpBind s₃ b portB = ok (.Ok (), s₄) ∧
@@ -57,7 +58,8 @@ theorem bare_ip_loopback_owned_exchange (room : StackEffect.LinkRoom arenas)
         wire went
   exact ⟨fresh, s, next, ss, s₁, s₂, s₃, s₄, told, queued, emitted, delivered, a, b, rowA, rowB, sender, receiver, m, m',
     met, met', pay, pay', frame, packet, make, gives, by rw [ready.one]; decide,
-    bare_ip_loopback_picks_own ready.one ready.head _, loopback_send_fits sizes fits, ready, ready', start, pair, bindA,
+    bare_ip_loopback_picks_own ready.one ready.head _,
+    bare_ip_loopback_reaches_own ready.one ready.head (by rw [ip.config]; rfl), loopback_send_fits sizes fits, ready, ready', start, pair, bindA,
     bindB, sent, first, wire, went, second, got⟩
 
 /-- Before the polls neither socket has anything to read. -/
@@ -103,10 +105,12 @@ theorem bare_ip_loopback_owned_udp_exchange (room : StackEffect.LinkRoom arenas)
       iface.InterfaceOf.set_ip_addrs lm.mem vecTcpSocketsMemory udpMemory fresh bareIpLoopbackCidrs bothBound =
         ok (true, configured, told) ∧
       (∀ (RS MS : Std.Usize) (i : ifaceOn! lm RS MS), i.stack.ip.host.v4_len.val ≤ 4 →
-        UdpSourceFor i.stack (.V4 bareIpLoopbackOctets) (some (.V4 bareIpLoopbackOctets)) → data.length ≤ (udpLimits i.stack).1.val →
+        UdpSourceFor i.stack (.V4 bareIpLoopbackOctets) (some (.V4 bareIpLoopbackOctets)) →
+        Stack.reaches lm.mem i.stack (.V4 bareIpLoopbackOctets) (.V4 bareIpLoopbackOctets) = ok true → data.length ≤ (udpLimits i.stack).1.val →
         ownedUdpSend told i a data ⟨⟨.V4 bareIpLoopbackOctets, portB⟩, none⟩ = ok (.Ok (), queued)) ∧
       configured.stack.ip.host.v4_len.val ≤ 4 ∧
       UdpSourceFor configured.stack (.V4 bareIpLoopbackOctets) (some (.V4 bareIpLoopbackOctets)) ∧
+      Stack.reaches lm.mem configured.stack (.V4 bareIpLoopbackOctets) (.V4 bareIpLoopbackOctets) = ok true ∧
       iface.InterfaceOf.poll lm.mem bareIpLoopbackDevice vecTcpSocketsMemory udpMemory configured stamp ⟨[], none⟩ queued =
         ok (.SocketStateChanged, polled, ⟨[frame], none⟩, sent) ∧
       sent.tcp.host.device_mtu = configured.cx.device_ip_mtu ∧
@@ -119,12 +123,12 @@ theorem bare_ip_loopback_owned_udp_exchange (room : StackEffect.LinkRoom arenas)
           ⟨⟨.V4 bareIpLoopbackOctets, portA⟩, some (.V4 bareIpLoopbackOctets)⟩ data.val ∧
         ownedUdpRecv received a output = ok (.Err .WouldBlock, received, output) := by
   obtain ⟨fresh, s, next, ss, s₁, s₂, s₃, s₄, told, queued, emitted, delivered, a, b, _, _, sender, receiver, _, m, _, met,
-    _, pay, frame, _, make, gives, addresses, picked, _, ready, _, start, pair, bindA, bindB, sent, first, _, went, second,
+    _, pay, frame, _, make, gives, addresses, picked, reaches, _, ready, _, start, pair, bindA, bindB, sent, first, _, went, second,
     got⟩ := bare_ip_loopback_owned_exchange room sources ports ipv4Ids stamp id tcpKey udpKey portA portB nonzeroA nonzeroB
       differentPorts data fits initialTcpMtu
   refine ⟨fresh, s, next, ss, s₁, s₂, s₃, s₄, told, queued, emitted, delivered, a, b, frame, make, start,
     fun mtu => (mtu ▸ start).before_sync, pair.first, pair.second, pair.distinct, bindA, bindB,
-    set_ip_addrs_first gives sent.idle.generation ready.generation sent.tells, sent.send, addresses, picked, first,
+    set_ip_addrs_first gives sent.idle.generation ready.generation sent.tells, sent.send, addresses, picked, reaches, first,
     by rw [went.tcp, sent.tcp], second, sent.early, fun output room => ⟨?_, ?_⟩⟩
   · have read := owned_udp_recv_observed delivered b 1#usize receiver m [] met pay output
       ((got.lookup b).trans sent.lookupB) (by rw [got.rows]; rfl) got.view got.entry

@@ -110,4 +110,12 @@ theorem udpSplitEnds_source {udp : sockets.UdpMemory UM UE U P Rows Addr} {table
   rw [sourced.remote] at remotePort family size
   exact ⟨port, remotePort, family, size, given, sourced, source⟩
 
+/-- And it goes to a remote that a datagram may go to. -/
+theorem udpSplitEnds_remote {udp : sockets.UdpMemory UM UE U P Rows Addr} {table : UdpSocks} {RS MS : Usize}
+    {st : stackOn! lm RS MS} {row : Socket U P} {to_ : sockets.udp.UdpTo} {len : Usize}
+    {ends : addresses.Address × SourceCheck} (found : udpSplitEnds udp table st row to_ len = ok (.Ok ends)) :
+    remoteGiven to_.remote.address := by
+  obtain ⟨_, sourced, ends⟩ := udpEndsFrom_inv found
+  exact sourced.remote ▸ ends_of_remote ends
+
 end StackGlue.Poll

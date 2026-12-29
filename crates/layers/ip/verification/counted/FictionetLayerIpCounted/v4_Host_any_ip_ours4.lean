@@ -2,9 +2,7 @@
 module
 public import FictionetLayerIp.Groups.v4_Host_any_ip_ours4
 import all FictionetLayerIp.Groups.v4_Host_any_ip_ours4
-public import FictionetLayerIpCounted.Host_holds4_loop
-public import FictionetLayerIpCounted.routes_is_unicast4
-public import FictionetLayerIpCounted.routes_lookup4_loop
+public import FictionetLayerIpCounted.v4_Host_any_ip_ours4_at
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -33,21 +31,7 @@ def v4.Host.any_ip_ours4
   C Bool
   := counted_do
   _root_.Counted.tick.{0}
-  if self.config.any_ip
-  then
-    let b ← routes.is_unicast4 destination
-    if b
-    then
-      let s ←
-        _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref
-          self.routes4)
-      let o ←
-        routes.lookup4 s self.routes4_len self.default4 destination self.now
-      match o with
-      | none => _root_.Counted.C.pure false
-      | some gw => Host.holds4 memoryMemoryInst self gw
-    else _root_.Counted.C.pure false
-  else _root_.Counted.C.pure false
+  v4.Host.any_ip_ours4_at memoryMemoryInst self destination self.now
 
 theorem v4.Host.any_ip_ours4.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -63,9 +47,7 @@ theorem v4.Host.any_ip_ours4.up
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   (destination : Std.U32)  :
     Up (fictionet_layer_ip.v4.Host.any_ip_ours4 memoryMemoryInst self destination) (v4.Host.any_ip_ours4 memoryMemoryInst self destination) := by
-  have := @fictionet_layer_ip.Counted.routes.is_unicast4.up
-  have := @fictionet_layer_ip.Counted.routes.lookup4.up
-  have := @fictionet_layer_ip.Counted.Host.holds4.up
+  have := @fictionet_layer_ip.Counted.v4.Host.any_ip_ours4_at.up
   unfold fictionet_layer_ip.v4.Host.any_ip_ours4 v4.Host.any_ip_ours4
   count_walk
 
@@ -83,9 +65,7 @@ theorem v4.Host.any_ip_ours4.down
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   (destination : Std.U32)  :
     Down (fictionet_layer_ip.v4.Host.any_ip_ours4 memoryMemoryInst self destination) (v4.Host.any_ip_ours4 memoryMemoryInst self destination) := by
-  have := @fictionet_layer_ip.Counted.routes.is_unicast4.down
-  have := @fictionet_layer_ip.Counted.routes.lookup4.down
-  have := @fictionet_layer_ip.Counted.Host.holds4.down
+  have := @fictionet_layer_ip.Counted.v4.Host.any_ip_ours4_at.down
   unfold fictionet_layer_ip.v4.Host.any_ip_ours4 v4.Host.any_ip_ours4
   count_walk
 

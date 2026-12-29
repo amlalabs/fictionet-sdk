@@ -55,7 +55,7 @@ private inductive UdpSendRoomRun (udp : sockets.UdpMemory UM UE U P Rows Addr) (
       {octetsBack : Slice U8 → P} {put : Slice U8 → Slice U8} {entries : UE}
       (selected : UdpSplitEntryAt udp before handle slot entry)
       (found : udpSendEnds udp before st entry.df_mode row to_ len = ok (.Ok (loc, check)))
-      (goes : udpSourceRefused st row.bootstrap to_.remote.address (loc, check) = ok false)
+      (goes : udpMayGo st row.bootstrap to_.remote.address (loc, check) = ok true)
       (mutRow : (rowsOf udp).row_mut before.udp.rows slot = ok (some row, rowBack))
       (placed : udpSplitPlace udp row len = ok (some place)) (ends : place + len = ok last)
       (mutOld : (memOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst.as_mut row.tx.payload = ok (old, octetsBack))
@@ -229,7 +229,7 @@ theorem udpSockets_send_room_of_fits {udp : sockets.UdpMemory UM UE U P Rows Add
       (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst row.tx es met octets) {RS MS : Std.Usize}
     {i : ifaceOn! lm RS MS} {entry : sockets.UdpEntry} (selected : UdpSplitEntryAt udp before handle slot entry)
     (found : udpSendEnds udp before i.stack entry.df_mode row to_ len = ok (.Ok ends))
-    (goes : udpSourceRefused i.stack row.bootstrap to_.remote.address ends = ok false)
+    (goes : udpMayGo i.stack row.bootstrap to_.remote.address ends = ok true)
     (placed : udpSplitPlace udp row len = ok (some place)) :
     ∃ first back, sockets.udp_calls.UdpSockets.send_room udp lm.mem before i handle len to_ = ok (.Ok first, back) := by
   obtain ⟨es', entriesBack, readEs, mutEs, _⟩ := entriesLaw before.entries

@@ -26,7 +26,7 @@ theorem connect_with_refuses {T S : Type} {toRemote : core.convert.Into T Remote
     (ran : nativeOpens.connectWith p toRemote toLocal n to_ from_ options = ok (.Err e, left)) :
     (e = .InvalidOption → NoHops options) ∧ (NoHops options → e = .Full ∨ e = .InvalidOption) := by
   obtain ⟨dev, _⟩ := reached
-  obtain ⟨_, _, _, _, _, _, calls, made⟩ := connect_with (dev := dev) ran
+  obtain ⟨_, _, _, _, calls, made⟩ := connect_with (dev := dev) ran
   generalize stateOf left dev = last at calls made
   generalize took : (.Err e : SocketAnswer TcpStream ConnectError) = answer at made
   cases made with

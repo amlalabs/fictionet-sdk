@@ -1,6 +1,7 @@
 import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollUdpSendLimits
 import StackProofs.Top.Glue.PollReturnsConfigure
+import StackProofs.Top.Glue.PollReaches
 import StackProofs.Top.Glue.PollReturnsPathMtu
 import StackProofs.Top.Glue.PollReturnsUdpReceive
 import StackProofs.Top.Glue.PollPublicUdpSplitSendBytes
@@ -92,11 +93,12 @@ end Queue
 variable {UM UE U P Rows Addr : Type} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
 
-/-- `ends_now` returns where the path's size and the source check do. -/
+/-- `ends_now` returns where the path's size, the source check and the search for a way do. -/
 private theorem ends_now_returns (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst) (table : UdpSocks)
     (slot : Usize) (mode : fictionet_interface_datagrams.DfMode) (to_ : sockets.udp.UdpTo) (len : Usize)
     {RS MS : Std.Usize} {st : stackOn! lm RS MS} (path : ∃ mtu, Stack.path_mtu lm.mem st to_.remote.address = ok mtu)
     (source : ∀ loc, ∃ u, sockets.udp_calls.unheld lm.mem st loc = ok u)
+    (way : ∀ loc remote, ∃ reaches, Stack.reaches lm.mem st loc remote = ok reaches)
     (configured : st.ip.host.six.len.val ≤ 8) :
     ∃ answer, UdpEndsNow udp table st slot mode to_ len answer := by
   obtain ⟨limits, limitsAt⟩ := limits_to_returns mode path
@@ -118,10 +120,10 @@ private theorem ends_now_returns (storage : UdpStorageLaws udp.fictionet_layer_u
     cases ends with
     | Err _ => exact ⟨_, .ends read found⟩
     | Ok ends =>
-      obtain ⟨refused, judged⟩ := udpSourceRefused_returns (bootstrap := row.bootstrap) (source ends.1)
-      cases refused with
-      | true => exact ⟨_, .source read found judged⟩
-      | false => exact ⟨_, .taken read found judged⟩
+      obtain ⟨goes, judged⟩ := udpMayGo_returns (bootstrap := row.bootstrap) (source ends.1) (way ends.1 _)
+      cases goes with
+      | false => exact ⟨_, .source read found judged⟩
+      | true => exact ⟨_, .taken read found judged⟩
 
 theorem udpSockets_send_slice_returns (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
     (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
@@ -130,6 +132,7 @@ theorem udpSockets_send_slice_returns (storage : UdpStorageLaws udp.fictionet_la
     (to_ : sockets.udp.UdpTo) {RS MS : Std.Usize} (i : ifaceOn! lm RS MS)
     (path : ∃ mtu, Stack.path_mtu lm.mem i.stack to_.remote.address = ok mtu)
     (source : ∀ loc, ∃ u, sockets.udp_calls.unheld lm.mem i.stack loc = ok u)
+    (way : ∀ loc remote, ∃ reaches, Stack.reaches lm.mem i.stack loc remote = ok reaches)
     (configured : i.stack.ip.host.six.len.val ≤ 8) :
     ∃ answer, sockets.udp_calls.UdpSockets.send_slice udp lm.mem table i handle data to_ = ok answer := by
   obtain ⟨_, _, ⟨refused, _⟩ | ⟨slot, _, named, _⟩⟩ := udpSockets_lookup entriesLaw table handle
@@ -138,7 +141,7 @@ theorem udpSockets_send_slice_returns (storage : UdpStorageLaws udp.fictionet_la
   obtain ⟨entry, selected⟩ := udpSplitEntryAt_of_row_of readEs named
   obtain ⟨_, readEs', here⟩ := selected.read
   obtain rfl := Library.ok_inj (readEs.symm.trans readEs')
-  obtain ⟨judged, now⟩ := ends_now_returns storage table slot entry.df_mode to_ (Slice.len data) path source configured
+  obtain ⟨judged, now⟩ := ends_now_returns storage table slot entry.df_mode to_ (Slice.len data) path source way configured
   cases judged with
   | Err _ => exact ⟨_, udpSockets_send_slice_of_refused named mutEs here now⟩
   | Ok ends =>
@@ -160,6 +163,7 @@ theorem udpSockets_send_room_returns (storage : UdpStorageLaws udp.fictionet_lay
     (to_ : sockets.udp.UdpTo) {RS MS : Std.Usize} (i : ifaceOn! lm RS MS)
     (path : ∃ mtu, Stack.path_mtu lm.mem i.stack to_.remote.address = ok mtu)
     (source : ∀ loc, ∃ u, sockets.udp_calls.unheld lm.mem i.stack loc = ok u)
+    (way : ∀ loc remote, ∃ reaches, Stack.reaches lm.mem i.stack loc remote = ok reaches)
     (configured : i.stack.ip.host.six.len.val ≤ 8) :
     ∃ answer, sockets.udp_calls.UdpSockets.send_room udp lm.mem table i handle len to_ = ok answer := by
   obtain ⟨_, _, ⟨refused, _⟩ | ⟨slot, _, named, _⟩⟩ := udpSockets_lookup entriesLaw table handle
@@ -167,7 +171,7 @@ theorem udpSockets_send_room_returns (storage : UdpStorageLaws udp.fictionet_lay
     exact ⟨_, run⟩
   obtain ⟨entries, _, readEs, _, _⟩ := entriesLaw table.entries
   obtain ⟨entry, selected⟩ := udpSplitEntryAt_of_row_of readEs named
-  obtain ⟨judged, now⟩ := ends_now_returns storage table slot entry.df_mode to_ len path source configured
+  obtain ⟨judged, now⟩ := ends_now_returns storage table slot entry.df_mode to_ len path source way configured
   cases judged with
   | Err _ =>
     obtain ⟨_, run⟩ := udpSockets_send_room_of_refused entriesLaw selected now
@@ -194,6 +198,7 @@ theorem udpSockets_send_written_returns (storage : UdpStorageLaws udp.fictionet_
     {RS MS : Std.Usize} (i : ifaceOn! lm RS MS)
     (path : ∀ remote, ∃ mtu, Stack.path_mtu lm.mem i.stack remote = ok mtu)
     (source : ∀ loc, ∃ u, sockets.udp_calls.unheld lm.mem i.stack loc = ok u)
+    (way : ∀ loc remote, ∃ reaches, Stack.reaches lm.mem i.stack loc remote = ok reaches)
     (configured : i.stack.ip.host.six.len.val ≤ 8) :
     ∃ answer, sockets.udp_calls.UdpSockets.send_written udp lm.mem table i handle = ok answer := by
   obtain ⟨_, _, ⟨refused, _⟩ | ⟨slot, _, named, _⟩⟩ := udpSockets_lookup entriesLaw table handle
@@ -216,7 +221,7 @@ theorem udpSockets_send_written_returns (storage : UdpStorageLaws udp.fictionet_
     by_cases stands : room = some entry.pending.place
     · subst stands
       obtain ⟨judged, now⟩ := ends_now_returns storage table slot entry.df_mode entry.pending.to entry.pending.len
-        (path _) source configured
+        (path _) source way configured
       cases judged with
       | Err _ =>
         obtain ⟨_, run⟩ := udpSockets_send_written_of_refused entriesLaw selected reserved read placed now
@@ -239,6 +244,7 @@ theorem PublicReached.udpSendSlice_returns (reached : PublicReached p before mod
   obtain ⟨⟨answer, next⟩, run⟩ :=
     udpSockets_send_slice_returns p.storage.udpLayer p.storage.udpEntries reached.udpQueuesRead handle data to_
       before.ifaceState (path_mtu_returns reached.ipRead _) (unheld_returns reached.ipRead)
+      (fun _ _ => ⟨_, reached.reaches_eq ..⟩)
       reached.ipRead.bounds.sixLen
   exact ⟨answer, next, run⟩
 
@@ -250,6 +256,7 @@ theorem PublicReached.udpSendRoom_returns (reached : PublicReached p before mode
   obtain ⟨⟨answer, back⟩, run⟩ :=
     udpSockets_send_room_returns p.storage.udpLayer p.storage.udpEntries reached.udpQueuesRead handle len to_
       before.ifaceState (path_mtu_returns reached.ipRead _) (unheld_returns reached.ipRead)
+      (fun _ _ => ⟨_, reached.reaches_eq ..⟩)
       reached.ipRead.bounds.sixLen
   exact ⟨answer, back, run⟩
 
@@ -259,6 +266,7 @@ theorem PublicReached.udpSendWritten_returns (reached : PublicReached p before m
   obtain ⟨⟨answer, next⟩, run⟩ :=
     udpSockets_send_written_returns p.storage.udpLayer p.storage.udpEntries reached.udpQueuesRead handle
       before.ifaceState (fun _ => path_mtu_returns reached.ipRead _) (unheld_returns reached.ipRead)
+      (fun _ _ => ⟨_, reached.reaches_eq ..⟩)
       reached.ipRead.bounds.sixLen
   exact ⟨answer, next, run⟩
 

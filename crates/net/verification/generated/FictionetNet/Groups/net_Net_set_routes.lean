@@ -62,9 +62,10 @@ def net.Net.set_routes
     Clause2_Neighbours6 Clause2_Routers6 Clause2_Destinations6 Clause2_Owed
     Clause2_OwedUp R MB))
   := do
-  let (r, io) ←
+  let (r, io, ss) ←
     iface.InterfaceOf.set_routes fictionet_layer_linkmemoryMemoryInst
-      self.iface routes
-  ok (r, { self with iface := io })
+      fictionet_stacksocketsTcpMemoryInst fictionet_stacksocketsUdpMemoryInst
+      self.iface routes self.sockets
+  ok (r, { iface := io, sockets := ss })
 
 end fictionet_net

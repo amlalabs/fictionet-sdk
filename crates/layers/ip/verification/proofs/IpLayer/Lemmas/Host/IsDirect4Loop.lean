@@ -655,7 +655,7 @@ theorem host_has_group6_spec
 
 /-! ## Exact `Host.is_direct4` and `Host.next_hop4_for_at` against `rfc/ip`'s `direct4` & `FirstHop` -/
 
-/-- What `is_direct4_loop` asks of one address entry `e`: the destination is its
+/-- What `is_direct4_at_loop` asks of one address entry `e`: the destination is its
 directed broadcast, or `e` is an entry of the source and the destination is on its
 network by its mask. -/
 def isDirect4Hit (src dst : U32) (e : Cidr4) : Bool :=
@@ -663,23 +663,23 @@ def isDirect4Hit (src dst : U32) (e : Cidr4) : Bool :=
     (decide (e.address = src) &&
       decide ((e.address.bv &&& maskOf e.«prefix».val) = (dst.bv &&& maskOf e.«prefix».val)))
 
-theorem is_direct4_loop_spec (len : Usize) (src dst : U32) (s : Slice Cidr4)
+theorem is_direct4_at_loop_spec (len : Usize) (src dst : U32) (s : Slice Cidr4)
     (hle : len.val ≤ s.length) :
     ∀ (n : Nat) (k : Usize) (direct : Bool), len.val - k.val ≤ n →
-      Host.is_direct4_loop len src dst s k direct ⦃ b =>
+      Host.is_direct4_at_loop len src dst s k direct ⦃ b =>
         b = (direct || ((s.val.take len.val).drop k.val).any (isDirect4Hit src dst)) ⦄ := by
   intro n
   induction n with
   | zero =>
     intro k direct hk
-    rw [Host.is_direct4_loop]
+    rw [Host.is_direct4_at_loop]
     have hge : ¬ k < len := by scalar_tac
     have hnil : (s.val.take len.val).drop k.val = [] := by
       rw [List.drop_eq_nil_iff, List.length_take]; simp only [Slice.length] at hle; omega
     simp [hge, hnil, WP.spec_ok]
   | succ n ih =>
     intro k direct hk
-    rw [Host.is_direct4_loop]
+    rw [Host.is_direct4_at_loop]
     by_cases hcond : k < len ∧ ¬ direct
     · obtain ⟨hlt, hnd⟩ := hcond
       have hdf : direct = false := Bool.eq_false_iff.mpr hnd

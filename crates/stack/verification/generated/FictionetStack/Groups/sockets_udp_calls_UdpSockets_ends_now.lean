@@ -10,6 +10,8 @@ public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_udp_UdpTo
 public import FictionetStack.Groups.sockets_Use
+public import FictionetStack.Groups.Stack_went
+public import FictionetStack.Groups.Stack_reaches
 public import FictionetStack.Groups.sockets_udp_UdpSendError
 public import FictionetStack.Groups.sockets_udp_calls_limits_to
 public import FictionetStack.Groups.sockets_udp_calls_sourced
@@ -87,20 +89,30 @@ def sockets.udp_calls.UdpSockets.ends_now
         | fictionet_layer_udp.SourceCheck.Unspecified => ok true
         | fictionet_layer_udp.SourceCheck.Revoked => ok false
         | fictionet_layer_udp.SourceCheck.Withdrawn => ok false
-      let refused ←
+      let goes ←
         if b
         then
+          fictionet_layer_udp.bootstrap_send row.bootstrap «local»
+            «to».remote.address
+        else
           do
           let b1 ←
-            fictionet_layer_udp.bootstrap_send row.bootstrap «local»
-              «to».remote.address
-          ok (¬ b1)
-        else
-          sockets.udp_calls.unheld fictionet_layer_linkmemoryMemoryInst stack
-            «local»
-      if refused
-      then ok (core.result.Result.Err sockets.udp.UdpSendError.Unaddressable)
-      else ok (core.result.Result.Ok val)
+            sockets.udp_calls.unheld fictionet_layer_linkmemoryMemoryInst stack
+              «local»
+          if b1
+          then ok false
+          else
+            let b2 ←
+              Stack.went fictionet_layer_linkmemoryMemoryInst stack
+                «to».remote.address
+            if b2
+            then ok true
+            else
+              Stack.reaches fictionet_layer_linkmemoryMemoryInst stack
+                «local» «to».remote.address
+      if goes
+      then ok (core.result.Result.Ok val)
+      else ok (core.result.Result.Err sockets.udp.UdpSendError.Unaddressable)
     | core.ops.control_flow.ControlFlow.Break residual =>
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         (fictionet_core.addresses.Address × fictionet_layer_udp.SourceCheck)

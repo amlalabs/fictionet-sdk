@@ -197,10 +197,10 @@ theorem borrow_host_is_direct4_loopback {R MB : Usize} (h : StackHost R MB)
   have hIdx := loopback_v4_idx h hHead
   have hMask : fictionet_layer_ip.mask4 32#u8 = ok core.num.U32.MAX := by
     unfold fictionet_layer_ip.mask4; simp
-  have hLoop1 : fictionet_layer_ip.Host.is_direct4_loop 1#usize bareIpLoopbackCidr.address
+  have hLoop1 : fictionet_layer_ip.Host.is_direct4_at_loop 1#usize bareIpLoopbackCidr.address
       bareIpLoopbackCidr.address h.v4.to_slice 1#usize true = ok true := by
-    rw [fictionet_layer_ip.Host.is_direct4_loop]; simp
-  unfold fictionet_layer_ip.Host.is_direct4
+    rw [fictionet_layer_ip.Host.is_direct4_at_loop]; simp
+  unfold fictionet_layer_ip.Host.is_direct4 fictionet_layer_ip.Host.is_direct4_at
   apply thenOk loopback_sr16
   apply thenOk loopback_sr16
   apply thenOk loopback_sr28
@@ -209,7 +209,7 @@ theorem borrow_host_is_direct4_loopback {R MB : Usize} (h : StackHost R MB)
       bareIpLoopbackCidr.address = 0#u32) || (12#u32 : U32) = 14#u32) = false := by decide
   rw [hCond]; simp only [Bool.false_eq_true, ↓reduceIte]
   apply thenOk (a := h.v4.to_slice) rfl
-  rw [hLen, fictionet_layer_ip.Host.is_direct4_loop]
+  rw [hLen, fictionet_layer_ip.Host.is_direct4_at_loop]
   simp only [show (0#usize : Usize) < 1#usize by decide, ↓reduceIte, hIdx, Std.bind_ok,
     show bareIpLoopbackCidr.prefix = 32#u8 from rfl, hMask,
     show ¬ (32#u8 : U8) < 31#u8 by decide, lift,

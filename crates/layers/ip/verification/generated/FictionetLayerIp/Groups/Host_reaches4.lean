@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_route4_at
-public import FictionetLayerIp.Groups.Host_is_direct4_loop
+public import FictionetLayerIp.Groups.Host_is_direct4_at_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -40,7 +40,7 @@ def Host.reaches4
   (destination : Std.U32) (now : Std.U64) :
   Result Bool
   := do
-  let b ← Host.is_direct4 memoryMemoryInst self source destination
+  let b ← Host.is_direct4_at memoryMemoryInst self source destination now
   if b
   then ok true
   else

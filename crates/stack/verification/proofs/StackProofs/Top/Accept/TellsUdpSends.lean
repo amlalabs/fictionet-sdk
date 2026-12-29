@@ -30,17 +30,20 @@ theorem tellsCall_send {call : PublicCall p before after} (send : onUdpSend (sho
       ∃ sent, sends sent ∧ UdpSendMade m sent next seen)
     (refused : ∀ {n : Nat} {m : PublicModel p} {g : Program} {r : Records}, StandsWith o s n before m g r →
       call.UdpCallsOf m (.ran [] []) →
-      ∃ told, TellsUdp s r before.ifaceState.cx.addressing [] [] g told (shownBy call) ∧
+      ∃ told, TellsUdp s r before.ifaceState.cx.addressing before.ifaceState.stack.last_now.val [] [] g told (shownBy call) ∧
         DraftAsPlaced after.sockets told (shownBy call))
     (queued : ∀ {n : Nat} {m : PublicModel p} {g : Program} {r r' : Records} {sent : PublicUdpSend},
       StandsWith o s n before m g r → sends sent → r'.ipLog = m.ipLog →
-      ∃ told, TellsUdp s r' before.ifaceState.cx.addressing [datagramOf sent] [] g told (shownBy call) ∧
+      ∃ told, TellsUdp s r' before.ifaceState.cx.addressing before.ifaceState.stack.last_now.val [datagramOf sent] [] g told (shownBy call) ∧
         DraftAsPlaced after.sockets told (shownBy call)) : TellsCall o s call := by
   intro n m next seen g r step items stands saw _ _ shown read
   have addressing : step.addressing = before.ifaceState.cx.addressing :=
     Library.ok_inj ((same ▸ shown.addressing).symm.trans (public_context_reads _).addressing)
+  have clock : before.ifaceState.stack.last_now.val = msOf step.now := by
+    rw [shown.clock_after, same]
+    exact StackAcceptJoin.last_now_eq_msOf stands.reached.lower.maxTime stands.reached.lower.timeRead
   obtain ⟨noTcp, told, udp, placed⟩ : PublicObservation.tcps seen = [] ∧
-      ∃ told, TellsUdp s (r.and (recordsSeen seen items)) before.ifaceState.cx.addressing (acceptedIn items)
+      ∃ told, TellsUdp s (r.and (recordsSeen seen items)) before.ifaceState.cx.addressing before.ifaceState.stack.last_now.val (acceptedIn items)
         (udpCalls (ordinaryIn items)) g told (shownBy call) ∧ DraftAsPlaced after.sockets told (shownBy call) := by
     rcases saw.send_seen send with ⟨rfl, none_⟩ | made
     · obtain rfl := no_items read rfl
@@ -57,7 +60,7 @@ theorem tellsCall_send {call : PublicCall p before after} (send : onUdpSend (sho
   · simp only [recordsSeen, noTcp]
     generalize shownBy call = c at send ⊢
     cases c <;> first | exact rfl | cases send
-  · rw [addressing]; exact udp
+  · rw [addressing, ← clock]; exact udp
   · generalize shownBy call = c at send ⊢
     cases c <;> first | (cases send; done) | exact nofun
 
@@ -138,7 +141,7 @@ theorem tellsCall_udpSendSlice (addresses : AddressesHeld before.ifaceState.cx) 
         exact datagramRefused_of_ends_now stands addresses minted stands.records.ipLog selected now
       | full selected read found _ push =>
         exact full_of_place stands sizes minted selected read (udpSplitEnds_source (udpSendEnds_taken found)).1
-          (UdpLayerTop.push_none push) _
+          (UdpLayerTop.push_none push) _ _
     · cases done with
       | invalidHandle refused => exact (not_named_of_refused refused named).elim
       | refused selected _ entries | full selected _ _ _ _ _ entries =>
@@ -160,7 +163,7 @@ theorem tellsCall_udpSendRoom (addresses : AddressesHeld before.ifaceState.cx) (
     fun _ none_ => none_.elim
   have done := udpSockets_send_room_call p.storage.udpLayer p.storage.udpEntries ran written length
   rw [show udpRoomReturned answer written = loanReturned answer written by cases answer <;> rfl] at done
-  change ∃ told, TellsUdp s _ _ [] [] g told (.udpRoom handle len to_ (octetsLent (loanReturned answer written))) ∧
+  change ∃ told, TellsUdp s _ _ _ [] [] g told (.udpRoom handle len to_ (octetsLent (loanReturned answer written))) ∧
     DraftAsPlaced (before.withUdp (back (loanReturned answer written))).sockets told
       (.udpRoom handle len to_ (octetsLent (loanReturned answer written)))
   generalize back (loanReturned answer written) = now at done ⊢
@@ -177,7 +180,7 @@ theorem tellsCall_udpSendRoom (addresses : AddressesHeld before.ifaceState.cx) (
       (.source read found refused)⟩, draft_kept stands minted selected (by rw [show now = _ from kept.frame])⟩
   | full selected read found none_ kept =>
     exact ⟨g, ⟨rfl, rfl, .inl rfl, full_of_place stands sizes minted selected read
-      (udpSplitEnds_source (udpSendEnds_taken found)).1 none_ _⟩,
+      (udpSplitEnds_source (udpSendEnds_taken found)).1 none_ _ _⟩,
       draft_kept stands minted selected (by rw [show now = _ from kept.frame])⟩
   | room selected found _ _ shown_ _ rows =>
     exact ⟨_, ⟨rfl, rfl, (length _ rfl).trans shown_.2, by
