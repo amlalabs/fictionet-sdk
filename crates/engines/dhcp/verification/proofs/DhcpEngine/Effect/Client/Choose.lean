@@ -19,9 +19,9 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S E : Type _} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- A copy of a row of the offer table (`Offer::clone` of a held offer). -/
 inductive OfferCopy : Option (Offer B) → Option (Offer B) → Prop
@@ -30,7 +30,7 @@ inductive OfferCopy : Option (Offer B) → Option (Offer B) → Prop
       OfferCopy (some o) (some o')
 
 /-- The 'xid' a choice requests with: the offer's, or the client's with none. -/
-def chooseXid (c : Client B M V D W S OFFERS OUT) (offer : Option (Offer B)) : U32 :=
+def chooseXid (c : Client B M O Q V W S) (offer : Option (Offer B)) : U32 :=
   match offer with
   | none => c.xid
   | some o => o.message.reading.header.xid
@@ -48,10 +48,12 @@ def chooseAddress (offer : Option (Offer B)) : U32 :=
   | some o => o.message.reading.header.yiaddr
 
 /-- A run of `Client::choose`. -/
-inductive ChooseRun (c : Client B M V D W S OFFERS OUT) (entropy : E) :
-    Client B M V D W S OFFERS OUT → Prop
-  | run {o offer : Option (Offer B)} {c₁ c₂ : Client B M V D W S OFFERS OUT}
-      (index : Array.index_usize c.offers 0#usize = ok o)
+inductive ChooseRun (c : Client B M O Q V W S) (entropy : E) :
+    Client B M O Q V W S → Prop
+  | run {rows : Slice (Option (Offer B))} {o offer : Option (Offer B)}
+      {c₁ c₂ : Client B M O Q V W S}
+      (view : inst.coreconvertAsRefSelf_OffersSliceOptionOfferInst.as_ref c.offers = ok rows)
+      (index : Slice.index_usize rows 0#usize = ok o)
       (copy : OfferCopy cl o offer)
       (emit : Client.emit asRef cl inst
         { c with choose_at := none, phase := Phase.Requesting, xid := chooseXid c offer,
@@ -61,13 +63,14 @@ inductive ChooseRun (c : Client B M V D W S OFFERS OUT) (entropy : E) :
       ChooseRun c entropy c₂
 
 /-- The effect lemma of `Client::choose`. -/
-theorem choose_effect (c : Client B M V D W S OFFERS OUT) (entropy : E)
-    (c' : Client B M V D W S OFFERS OUT) :
+theorem choose_effect (c : Client B M O Q V W S) (entropy : E)
+    (c' : Client B M O Q V W S) :
     Client.choose asRef cl inst EInst c entropy = ok c' ↔
       ChooseRun asRef cl inst EInst c entropy c' := by
   unfold Client.choose
   constructor
   · intro h
+    obtain ⟨rows, view, h⟩ := bind_eq_ok.mp h
     obtain ⟨o, ho, h⟩ := bind_eq_ok.mp h
     obtain ⟨offer, hoff, h⟩ := bind_eq_ok.mp h
     have hc : OfferCopy cl o offer := by
@@ -82,13 +85,13 @@ theorem choose_effect (c : Client B M V D W S OFFERS OUT) (entropy : E)
       cases offer <;> exact (ok_inj hp).symm
     subst hp'
     obtain ⟨c₁, he, h⟩ := bind_eq_ok.mp h
-    exact .run ho hc he h
+    exact .run view ho hc he h
   · intro run
     cases run with
-    | @run o offer c₁ c₂ ho hc he h =>
-      refine bind_eq_ok.mpr ⟨o, ho, bind_eq_ok.mpr ⟨offer, ?_, bind_eq_ok.mpr
+    | @run rows o offer c₁ c₂ view ho hc he h =>
+      refine bind_eq_ok.mpr ⟨rows, view, bind_eq_ok.mpr ⟨o, ho, bind_eq_ok.mpr ⟨offer, ?_, bind_eq_ok.mpr
         ⟨(offer, chooseXid c offer, chooseServer offer, chooseAddress offer), ?_,
-          bind_eq_ok.mpr ⟨c₁, he, h⟩⟩⟩⟩
+          bind_eq_ok.mpr ⟨c₁, he, h⟩⟩⟩⟩⟩
       · cases hc with
         | none => rfl
         | some h2 => exact bind_eq_ok.mpr ⟨_, h2, rfl⟩

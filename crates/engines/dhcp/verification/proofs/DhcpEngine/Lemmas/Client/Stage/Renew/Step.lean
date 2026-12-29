@@ -1,4 +1,3 @@
-import DhcpEngine.Effect.Client.Sound
 import DhcpEngine.Lemmas.Client.Stage.Renew.Code
 import DhcpEngine.Effect.Client.FireTimer
 
@@ -22,20 +21,20 @@ open DhcpClientView
 
 section Step
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- A stage that is one step meets its contract when the step keeps `Inv`
 and meets `StepOk`. -/
 theorem stageConcl_one (config : ClientConfig) (vals : Slice U8) (entropy : E) (g : Ghost)
-    (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT)))
-    (c c₁ : Client B M V D W S OFFERS OUT) (e : Dhcp.ClientEvent)
-    (hinv : Inv asRef inst EInst config vals entropy c₁ (stepsOf asRef inst g [⟨c, some e, c₁⟩]).2
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S)))
+    (c c₁ : Client B M O Q V W S) (e : Dhcp.ClientEvent)
+    (hinv : Inv asRef inst OUT EInst config vals entropy c₁ (stepsOf asRef inst g [⟨c, some e, c₁⟩]).2
       (T ++ (stepsOf asRef inst g [⟨c, some e, c₁⟩]).1))
     (hstep : ∀ hi : T.length < (T ++ (stepsOf asRef inst g [⟨c, some e, c₁⟩]).1).length,
       StepOk EInst config vals entropy (T ++ (stepsOf asRef inst g [⟨c, some e, c₁⟩]).1) T.length hi) :
-    StageConcl asRef inst EInst config vals entropy g T ⟨c, some e, c₁⟩ := by
+    StageConcl asRef inst OUT EInst config vals entropy g T ⟨c, some e, c₁⟩ := by
   refine ⟨hinv, fun i hi hle => ?_⟩
   have hlen : (stepsOf asRef inst g [⟨c, some e, c₁⟩]).1.length = 1 := by
     rw [stepsOf_one]; rfl
@@ -47,8 +46,8 @@ theorem stageConcl_one (config : ClientConfig) (vals : Slice U8) (entropy : E) (
 /-- `StepOk` of the last step of a run, from the step and the run before
 it. -/
 theorem stepOk_last (config : ClientConfig) (vals : Slice U8) (entropy : E)
-    (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT)))
-    (r : Dhcp.ClientRunStep) (st : Stage (Client B M V D W S OFFERS OUT))
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S)))
+    (r : Dhcp.ClientRunStep) (st : Stage (Client B M O Q V W S))
     (hstep : Dhcp.ClientStepOk (ofU8 config.htype) (ofBytes (DhcpEngineSend.hwOf config))
       (config.known_server.map ofU32) r.s r.e r.s' r.out)
     (hsess : ∀ x ∈ r.out, SessionFacts (sessionCid config vals) (sessionPrl config vals) x.2.1)
@@ -86,7 +85,7 @@ theorem stepOk_last (config : ClientConfig) (vals : Slice U8) (entropy : E)
     exact hlink _ hlast
 
 /-- `Client.fire` on a due T1 or T2 is `Client.begin_renewal`. -/
-theorem fire_begin (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (t : Timer) (rb : Bool)
+theorem fire_begin (entropy : E) (c c₁ : Client B M O Q V W S) (t : Timer) (rb : Bool)
     (ht0 : t = .Renew ∧ rb = false ∨ t = .Rebind ∧ rb = true)
     (ht : Client.timer asRef cl inst c = ok (some t))
     (h : Client.fire asRef cl inst EInst c entropy = ok (true, c₁)) :
@@ -95,22 +94,13 @@ theorem fire_begin (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (t : T
 
 /-- `Client.fire` on a due retransmission, with room for its output, is
 `Client.retry`. -/
-theorem fire_retry (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
+theorem fire_retry (entropy : E) (c c₁ : Client B M O Q V W S)
     (ht : Client.timer asRef cl inst c = ok (some .Retry))
     (h : Client.fire asRef cl inst EInst c entropy = ok (true, c₁)) :
     Client.output_room asRef cl inst c = ok true ∧
       Client.retry asRef cl inst EInst c entropy = ok c₁ := by
   rw [DhcpClientStart.fire_retry_ordinary asRef cl inst EInst entropy c ht] at h
   exact DhcpClientStart.fire_ordinary_true asRef cl inst EInst entropy c c₁ .Retry h
-
-/-- A configuration `sound` accepts names only a host address as its known
-server. -/
-theorem known_host (config : ClientConfig) (out : Usize) (h : sound config out = ok true) :
-    ∀ a, config.known_server = some a → Dhcp.hostAddress (ofU32 a) = true := by
-  intro a ha
-  have hk := ((DhcpEffect.sound_true_iff config out).mp h).known a ha
-  rw [DhcpEngineValues.host_address_spec] at hk
-  exact DhcpEffect.ok_inj hk
 
 /-- A host address is not the limited broadcast address. -/
 theorem host_ne_broadcast (a : U32) (h : Dhcp.hostAddress (ofU32 a) = true) : a ≠ BROADCAST := by

@@ -13,19 +13,18 @@ set_option autoImplicit false
 
 namespace DhcpEngineSend
 
-variable {B M V D W S : Type _}
+variable {B M O Q V W S : Type _}
 
-/-- `Client.retransmission_draws` returns `1` for `Random` and `0` otherwise. -/
+/-- `Client.retransmission_draws` answers `1` when a retransmission takes a new
+random 'xid', and `0` otherwise. -/
 theorem retransmission_draws_eq
-     {OFFERS OUT : Usize}
     (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
-    (corecloneCloneInst : core.clone.Clone B) (inst : Memory M V D W S)
-    (self : Client B M V D W S OFFERS OUT) :
+    (corecloneCloneInst : core.clone.Clone B) (inst : Memory M B O Q V W S)
+    (self : Client B M O Q V W S) :
     Client.retransmission_draws coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self =
-      ok (match self.config.retransmission_identifiers with
-          | .Random => 1#u64
-          | .Sequential | .Reuse => 0#u64) := by
+      ok (if self.config.new_identifier_on_retry && !self.config.sequential_identifiers then 1#u64
+        else 0#u64) := by
   unfold Client.retransmission_draws
-  cases self.config.retransmission_identifiers <;> rfl
+  cases self.config.new_identifier_on_retry <;> cases self.config.sequential_identifiers <;> rfl
 
 end DhcpEngineSend

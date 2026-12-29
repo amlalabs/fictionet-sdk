@@ -18,41 +18,41 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- A run of `Client::fire_ordinary`, one constructor per outcome. -/
-inductive FireOrdinaryRun (entropy : E) (c : Client B M V D W S OFFERS OUT) (t : Timer) :
-    Bool → Client B M V D W S OFFERS OUT → Prop
+inductive FireOrdinaryRun (entropy : E) (c : Client B M O Q V W S) (t : Timer) :
+    Bool → Client B M O Q V W S → Prop
   /-- No room for an output: nothing fires. -/
   | full (room : Client.output_room asRef cl inst c = ok false) :
       FireOrdinaryRun entropy c t false c
   /-- The choice. -/
-  | choose {c₁ : Client B M V D W S OFFERS OUT}
+  | choose {c₁ : Client B M O Q V W S}
       (room : Client.output_room asRef cl inst c = ok true) (timer : t = .Choose)
       (choose_eq : Client.choose asRef cl inst EInst c entropy = ok c₁) :
       FireOrdinaryRun entropy c t true c₁
   /-- The start. -/
-  | start {c₁ : Client B M V D W S OFFERS OUT}
+  | start {c₁ : Client B M O Q V W S}
       (room : Client.output_room asRef cl inst c = ok true) (timer : t = .Start)
       (start_eq : Client.start asRef cl inst EInst c entropy = ok c₁) :
       FireOrdinaryRun entropy c t true c₁
   /-- The retransmission. -/
-  | retry {c₁ : Client B M V D W S OFFERS OUT}
+  | retry {c₁ : Client B M O Q V W S}
       (room : Client.output_room asRef cl inst c = ok true) (timer : t = .Retry)
       (retry_eq : Client.retry asRef cl inst EInst c entropy = ok c₁) :
       FireOrdinaryRun entropy c t true c₁
   /-- Every other timer: the client gives up. -/
-  | giveUp {c₁ : Client B M V D W S OFFERS OUT}
+  | giveUp {c₁ : Client B M O Q V W S}
       (room : Client.output_room asRef cl inst c = ok true)
       (not_choose : t ≠ .Choose) (not_start : t ≠ .Start) (not_retry : t ≠ .Retry)
       (give_up_eq : Client.give_up asRef cl inst EInst c entropy = ok c₁) :
       FireOrdinaryRun entropy c t true c₁
 
 /-- The effect lemma of `Client::fire_ordinary`. -/
-theorem fire_ordinary_effect (entropy : E) (c : Client B M V D W S OFFERS OUT) (t : Timer)
-    (b : Bool) (c' : Client B M V D W S OFFERS OUT) :
+theorem fire_ordinary_effect (entropy : E) (c : Client B M O Q V W S) (t : Timer)
+    (b : Bool) (c' : Client B M O Q V W S) :
     Client.fire_ordinary asRef cl inst EInst c entropy t = ok (b, c') ↔
       FireOrdinaryRun asRef cl inst EInst entropy c t b c' := by
   unfold Client.fire_ordinary
@@ -108,12 +108,12 @@ namespace DhcpClientTimers
 
 section Moved_2808
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- `Client.fire_ordinary` with no room for an output fires nothing. -/
-theorem fire_ordinary_full (entropy : E) (c : Client B M V D W S OFFERS OUT) (t : Timer)
+theorem fire_ordinary_full (entropy : E) (c : Client B M O Q V W S) (t : Timer)
     (h : Client.output_room asRef cl inst c = ok false) :
     Client.fire_ordinary asRef cl inst EInst c entropy t = ok (false, c) :=
   (DhcpEffect.fire_ordinary_effect asRef cl inst EInst entropy c t false c).mpr (.full h)
@@ -126,12 +126,12 @@ namespace DhcpClientStart
 
 section Moved_8223
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- `Client.fire_ordinary` answering true found output room. -/
-theorem fire_ordinary_true (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (t : Timer)
+theorem fire_ordinary_true (entropy : E) (c c₁ : Client B M O Q V W S) (t : Timer)
     (h : Client.fire_ordinary asRef cl inst EInst c entropy t = ok (true, c₁)) :
     Client.output_room asRef cl inst c = ok true ∧
       (match t with
@@ -153,14 +153,14 @@ theorem fire_ordinary_true (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT
 
 /-- `Client.fire_ordinary` answering false found no output room and left
 the client as it was. -/
-theorem fire_ordinary_false_room (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (t : Timer)
+theorem fire_ordinary_false_room (entropy : E) (c c₁ : Client B M O Q V W S) (t : Timer)
     (h : Client.fire_ordinary asRef cl inst EInst c entropy t = ok (false, c₁)) :
     c₁ = c ∧ Client.output_room asRef cl inst c = ok false := by
   cases (DhcpEffect.fire_ordinary_effect asRef cl inst EInst entropy c t false c₁).mp h with
   | full hb => exact ⟨rfl, hb⟩
 
 /-- `Client.fire_ordinary` answering false left the client as it was. -/
-theorem fire_ordinary_false (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (t : Timer)
+theorem fire_ordinary_false (entropy : E) (c c₁ : Client B M O Q V W S) (t : Timer)
     (h : Client.fire_ordinary asRef cl inst EInst c entropy t = ok (false, c₁)) : c₁ = c :=
   (fire_ordinary_false_room asRef cl inst EInst entropy c c₁ t h).1
 

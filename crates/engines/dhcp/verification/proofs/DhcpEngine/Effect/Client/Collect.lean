@@ -18,81 +18,80 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S : Type _} {OFFERS OUT : Usize}
+variable {B M O Q V W S : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S)
+  (inst : Memory M B O Q V W S)
 
-/-- The offer rows and their count after `collect` writes the offer. -/
-inductive CollectRow (c : Client B M V D W S OFFERS OUT) (m : Received B) (server : U32) : Usize × Array (Option (Offer B)) OFFERS → Prop
-  | written {o : Option (Offer B)} {back : Option (Offer B) → Array (Option (Offer B)) OFFERS}
-      {a : Array (Option (Offer B)) OFFERS} {k : Usize}
-      (room : c.offer_count < OFFERS)
-      (slot : Array.index_mut_usize c.offers c.offer_count = ok (o, back))
-      (write : Array.update (back o) c.offer_count
-        (some (DhcpBuild.offer m server)) = ok a)
-      (count : c.offer_count + 1#usize = ok k) :
-      CollectRow c m server (k, a)
-  | full (full : ¬ c.offer_count < OFFERS) : CollectRow c m server (c.offer_count, c.offers)
+/-- The offer count and the rows after `collect` writes the offer to `rows`. -/
+inductive CollectRow (count : Usize) (rows : Slice (Option (Offer B))) (m : Received B)
+    (server : U32) : Usize × Slice (Option (Offer B)) → Prop
+  | written {k : Usize} (room : count.val < rows.val.length) (next : count + 1#usize = ok k) :
+      CollectRow count rows m server (k, rows.set count (some (DhcpBuild.offer m server)))
+  | full (full : ¬ count.val < rows.val.length) : CollectRow count rows m server (count, rows)
 
 /-- A run of `Client::collect`: one constructor per outcome. -/
-inductive CollectRun (c : Client B M V D W S OFFERS OUT) (m : Received B) (server : U32) : Client B M V D W S OFFERS OUT → Prop
-  | opened {k : Usize} {a : Array (Option (Offer B)) OFFERS} {t : U64}
-      (row : CollectRow c m server (k, a)) (idle : c.choose_at = none)
+inductive CollectRun (c : Client B M O Q V W S) (m : Received B) (server : U32) :
+    Client B M O Q V W S → Prop
+  | opened {rows a : Slice (Option (Offer B))} {back : Slice (Option (Offer B)) → O} {k : Usize}
+      {t : U64}
+      (view : inst.coreconvertAsMutSelf_OffersSliceOptionOfferInst.as_mut c.offers = ok (rows, back))
+      (row : CollectRow c.offer_count rows m server (k, a)) (idle : c.choose_at = none)
       (window : c.now + c.config.collect_milliseconds = ok t) :
-      CollectRun c m server { c with choose_at := some t, offer_count := k, offers := a }
-  | running {k : Usize} {a : Array (Option (Offer B)) OFFERS} {x : U64}
-      (row : CollectRow c m server (k, a)) (open_ : c.choose_at = some x) :
-      CollectRun c m server { c with choose_at := some x, offer_count := k, offers := a }
+      CollectRun c m server { c with choose_at := some t, offer_count := k, offers := back a }
+  | running {rows a : Slice (Option (Offer B))} {back : Slice (Option (Offer B)) → O} {k : Usize}
+      {x : U64}
+      (view : inst.coreconvertAsMutSelf_OffersSliceOptionOfferInst.as_mut c.offers = ok (rows, back))
+      (row : CollectRow c.offer_count rows m server (k, a)) (open_ : c.choose_at = some x) :
+      CollectRun c m server { c with choose_at := some x, offer_count := k, offers := back a }
+
+/-- Writing to a free row, as `collect` does it. -/
+private theorem write_ok {count : Usize} {rows : Slice (Option (Offer B))}
+    (offer : Option (Offer B)) (room : count.val < rows.val.length) :
+    ∃ old back, Slice.index_mut_usize rows count = ok (old, back) ∧
+      Slice.update (back old) count offer = ok (rows.set count offer) := by
+  refine ⟨rows.val[count.val], fun x => rows.set count x, ?_, ?_⟩
+  · simp [Slice.index_mut_usize, Slice.index_usize, List.getElem?_eq_getElem room]
+  · simp [Slice.update, room, Slice.eq_iff]
 
 /-- The effect lemma of `Client::collect`. -/
-theorem collect_effect (c c' : Client B M V D W S OFFERS OUT) (m : Received B) (server : U32) :
-    Client.collect asRef cl inst c m server = ok c' ↔ CollectRun c m server c' := by
+theorem collect_effect (c c' : Client B M O Q V W S) (m : Received B) (server : U32) :
+    Client.collect asRef cl inst c m server = ok c' ↔ CollectRun inst c m server c' := by
   unfold Client.collect
   constructor
   · intro h
-    obtain ⟨u, -, h⟩ := bind_eq_ok.mp h
+    obtain ⟨⟨rows, back⟩, view, h⟩ := bind_eq_ok.mp h
+    rw [uncurry_apply_pair] at h
     obtain ⟨⟨k, a⟩, hr, h⟩ := bind_eq_ok.mp h
-    have row : CollectRow c m server (k, a) := by
-      by_cases hlt : c.offer_count < OFFERS
-      · rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)] at hr
-        obtain ⟨⟨o, back⟩, hs, hr⟩ := bind_eq_ok.mp hr
-        obtain ⟨a', hw, hr⟩ := bind_eq_ok.mp hr
+    have row : CollectRow c.offer_count rows m server (k, a) := by
+      by_cases hlt : c.offer_count < Slice.len rows
+      · have room : c.offer_count.val < rows.val.length := by simpa using hlt
+        rw [ite_eq_left hlt] at hr
+        obtain ⟨_, _, index, update⟩ := write_ok (some { message := m, server }) room
+        simp only [index, bind_ok, uncurry_apply_pair, update] at hr
         obtain ⟨k', hk, hr⟩ := bind_eq_ok.mp hr
         rw [← ok_inj hr]
-        exact .written hlt hs hw hk
-      · rw [ite_eq_right_of_eq_false _ _ (eq_false hlt)] at hr
+        exact .written room hk
+      · rw [ite_eq_right hlt] at hr
         rw [← ok_inj hr]
-        exact .full hlt
+        exact .full (by simpa using hlt)
     cases hch : c.choose_at with
     | none =>
       rw [hch] at h
       obtain ⟨t, ht, h⟩ := bind_eq_ok.mp h
       rw [← ok_inj h]
-      exact .opened row hch ht
+      exact .opened view row hch ht
     | some x =>
       rw [hch] at h
       rw [← ok_inj h]
-      exact .running row hch
-  · have hassert : massert ((¬ (c.offer_count < OFFERS)) || (c.offer_count < OFFERS)) = ok () := by
-      by_cases hlt : c.offer_count < OFFERS <;> simp [massert, hlt]
-    intro run
-    cases run with
-    | @opened k a t row hch ht =>
-      refine bind_eq_ok.mpr ⟨_, hassert, bind_eq_ok.mpr ⟨(k, a), ?_, ?_⟩⟩
-      · cases row with
-        | written hlt hs hw hk =>
-          rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)]
-          exact bind_eq_ok.mpr ⟨_, hs, bind_eq_ok.mpr ⟨_, hw, bind_eq_ok.mpr ⟨_, hk, rfl⟩⟩⟩
-        | full hlt => rw [ite_eq_right_of_eq_false _ _ (eq_false hlt)]
-      · rw [hch]
-        exact bind_eq_ok.mpr ⟨_, ht, rfl⟩
-    | @running k a x row hch =>
-      refine bind_eq_ok.mpr ⟨_, hassert, bind_eq_ok.mpr ⟨(k, a), ?_, ?_⟩⟩
-      · cases row with
-        | written hlt hs hw hk =>
-          rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)]
-          exact bind_eq_ok.mpr ⟨_, hs, bind_eq_ok.mpr ⟨_, hw, bind_eq_ok.mpr ⟨_, hk, rfl⟩⟩⟩
-        | full hlt => rw [ite_eq_right_of_eq_false _ _ (eq_false hlt)]
-      · simp only [hch, uncurry_apply_pair]
+      exact .running view row hch
+  · rintro (⟨view, row, hch, ht⟩ | ⟨view, row, hch⟩) <;>
+      refine bind_eq_ok.mpr ⟨_, view, ?_⟩ <;>
+      rcases row with ⟨room, next⟩ | ⟨full⟩
+    · obtain ⟨_, _, index, update⟩ := write_ok (some { message := m, server }) room
+      simp [room, index, update, next, hch, ht]
+    · simp [full, hch, ht]
+    · obtain ⟨_, _, index, update⟩ := write_ok (some { message := m, server }) room
+      simp [room, index, update, next, hch]
+    · simp [full, hch]
 
 end DhcpEffect

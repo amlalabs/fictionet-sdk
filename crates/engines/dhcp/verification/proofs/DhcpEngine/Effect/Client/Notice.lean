@@ -14,12 +14,12 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S)
+  (inst : Memory M B O Q V W S)
 
 /-- The effect lemma of `Client::notice`. -/
-theorem notice_eq (c : Client B M V D W S OFFERS OUT) (n : Notice B) :
+theorem notice_eq (c : Client B M O Q V W S) (n : Notice B) :
     Client.notice asRef cl inst c n = Client.push asRef cl inst c (Output.Notice n) := by
   unfold Client.notice
   rfl

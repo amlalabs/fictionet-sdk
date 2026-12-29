@@ -6,9 +6,6 @@ import FictionetEngineDhcp.Groups.Client_transaction_sequence
 import FictionetEngineDhcp.Groups.Client_retransmission_xid
 import FictionetEngineDhcp.Groups.Client_retransmission_draws
 import FictionetEngineDhcp.Groups.Client_known_or_broadcast
-import FictionetEngineDhcp.Groups.identity_sound
-import FictionetEngineDhcp.Groups.fresh_identifiers
-import FictionetEngineDhcp.Groups.lease_request_sound
 import DhcpBehavior
 import DhcpEngine.Record.Build
 import DhcpEngine.Effect.Client.Broadcast
@@ -20,7 +17,7 @@ open fictionet_engine_dhcp fictionet_proto_dhcp
 
 namespace DhcpEngineSend
 
-variable {B M V D W S : Type _}
+variable {B M O Q V W S : Type _}
 
 /-! ## Scalar and byte conversions -/
 
@@ -69,7 +66,7 @@ def chaddrOf (hw : List U8) : Dhcp.Bytes :=
   (specBytes hw).take 16 ++ List.replicate (16 - hw.length) 0
 
 /-- The octets of `span` in the values arena `vals` (the Rust `octets`):
-none when the span does not lie there, which `Client::new` refuses. -/
+none when the span does not lie there, which no span of a built client does. -/
 def spanOctets (vals : List U8) (span : server.config.Span) : List U8 :=
   if span.start.val + span.length.val ≤ vals.length then
     (vals.drop span.start.val).take span.length.val
@@ -152,8 +149,8 @@ def selectDest (tries : U64) (known_tried : Bool) (discover_destination : U32) :
 
 /-- Map an engine `Kind` (plus the client state and, for `Select`, the chosen
 DHCPOFFER message) to the spec's `Dhcp.ClientSend`. -/
-def kindToClientSend {OFFERS OUT : Usize}
-    (self : Client B M V D W S OFFERS OUT) (offer : Dhcp.Message) : Kind → Dhcp.ClientSend
+def kindToClientSend
+    (self : Client B M O Q V W S) (offer : Dhcp.Message) : Kind → Dhcp.ClientSend
   | .Discover => .discover (u32Of (knownDest self.known_tried self.config.known_server))
   | .Select _ _ _ =>
     .requestSelecting offer (u16Of self.discover_secs)
@@ -177,8 +174,8 @@ def needsBroadcastFor (cfg : ClientConfig) : Kind → Bool
 
 /-- The send `Client.message` builds for `kind`, given the elapsed `secs`
 (`DhcpEngineSend.messageOf` fills them in). -/
-def expectedSend {OFFERS OUT : Usize}
-    (self : Client B M V D W S OFFERS OUT) (secs : U16) : Kind → Send
+def expectedSend
+    (self : Client B M O Q V W S) (secs : U16) : Kind → Send
   | .Discover =>
     let dst := knownDest self.known_tried self.config.known_server
     { DhcpBuild.send with

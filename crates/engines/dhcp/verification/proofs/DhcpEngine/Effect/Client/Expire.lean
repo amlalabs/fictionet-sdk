@@ -16,13 +16,13 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- The effect lemma of `Client::expire`. -/
-theorem expire_effect (c : Client B M V D W S OFFERS OUT) (entropy : E) (a : U32)
-    (c' : Client B M V D W S OFFERS OUT) :
+theorem expire_effect (c : Client B M O Q V W S) (entropy : E) (a : U32)
+    (c' : Client B M O Q V W S) :
     Client.expire asRef cl inst EInst c entropy a = ok c' ↔
       ∃ c1, Client.notice asRef cl inst { c with previous_address := some a }
           (Notice.StopAddress a) = ok c1 ∧

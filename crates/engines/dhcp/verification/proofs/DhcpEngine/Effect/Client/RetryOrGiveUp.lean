@@ -18,11 +18,11 @@ set_option autoImplicit false
 
 namespace DhcpClientTimers
 
-variable {B M V D W S : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S)
+  (inst : Memory M B O Q V W S)
 
-theorem retry_or_give_up_eq (c : Client B M V D W S OFFERS OUT) :
+theorem retry_or_give_up_eq (c : Client B M O Q V W S) :
     Client.retry_or_give_up asRef cl inst c =
       ok (if decide (c.config.request_attempts ≤ c.tries) && triedOf c then some .GiveUp
         else some .Retry) := by
@@ -35,13 +35,13 @@ namespace DhcpClientStart
 
 section Moved_8749
 
-variable {B M V D W S : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S)
+  (inst : Memory M B O Q V W S)
 
 /-- `Client.retry_or_give_up` names a give-up once the configured attempts
 are made and the exchange has broadcast, else a retransmission. -/
-theorem retry_or_give_up_spec (c : Client B M V D W S OFFERS OUT) (o : Option Timer)
+theorem retry_or_give_up_spec (c : Client B M O Q V W S) (o : Option Timer)
     (h : Client.retry_or_give_up asRef cl inst c = ok o) :
     o = some .Retry ∨
       (o = some .GiveUp ∧ c.config.request_attempts.val ≤ c.tries.val ∧
@@ -65,12 +65,12 @@ namespace DhcpClientStageRenew
 
 section Moved_x
 
-variable {B M V D W S : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S)
+  (inst : Memory M B O Q V W S)
 
 /-- `Client.retry_or_give_up` answers a retransmission or a give-up. -/
-theorem retry_or_give_up_cases (c : Client B M V D W S OFFERS OUT) (o : Option Timer)
+theorem retry_or_give_up_cases (c : Client B M O Q V W S) (o : Option Timer)
     (h : Client.retry_or_give_up asRef cl inst c = ok o) :
     o = some .GiveUp ∨ o = some .Retry := by
   unfold Client.retry_or_give_up at h

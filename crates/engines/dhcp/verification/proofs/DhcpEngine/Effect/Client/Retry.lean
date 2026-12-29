@@ -20,14 +20,14 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S E : Type _} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- A run of `Client::retry`. -/
-inductive RetryRun (c : Client B M V D W S OFFERS OUT) (entropy : E) :
-    Client B M V D W S OFFERS OUT → Prop
-  | run {x : U32} {used i request index : U64} {c' : Client B M V D W S OFFERS OUT}
+inductive RetryRun (c : Client B M O Q V W S) (entropy : E) :
+    Client B M O Q V W S → Prop
+  | run {x : U32} {used i request index : U64} {c' : Client B M O Q V W S}
       (xid : Client.retransmission_xid asRef cl inst EInst c entropy = ok x)
       (draws : Client.retransmission_draws asRef cl inst c = ok used)
       (tries : i.val = c.tries.val + 1)
@@ -41,8 +41,8 @@ inductive RetryRun (c : Client B M V D W S OFFERS OUT) (entropy : E) :
       RetryRun c entropy c'
 
 /-- The effect lemma of `Client::retry`. -/
-theorem retry_effect (c : Client B M V D W S OFFERS OUT) (entropy : E)
-    (c' : Client B M V D W S OFFERS OUT) :
+theorem retry_effect (c : Client B M O Q V W S) (entropy : E)
+    (c' : Client B M O Q V W S) :
     Client.retry asRef cl inst EInst c entropy = ok c' ↔
       RetryRun asRef cl inst EInst c entropy c' := by
   unfold Client.retry

@@ -14,18 +14,18 @@ set_option autoImplicit false
 
 namespace DhcpClientTimers
 
-variable {B M V D W S : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S)
+  (inst : Memory M B O Q V W S)
 
 /-- `Client.broadcast_tried`: whether this exchange has broadcast. -/
-def triedOf (c : Client B M V D W S OFFERS OUT) : Bool :=
+def triedOf (c : Client B M O Q V W S) : Bool :=
   c.known_tried ||
     (match c.phase with
      | .Requesting => decide (c.discover_destination = BROADCAST)
      | _ => c.config.known_server.isNone)
 
-theorem broadcast_tried_eq (c : Client B M V D W S OFFERS OUT) :
+theorem broadcast_tried_eq (c : Client B M O Q V W S) :
     Client.broadcast_tried asRef cl inst c = ok (triedOf c) := by
   unfold Client.broadcast_tried triedOf
   cases hp : c.phase <;> cases hk : c.config.known_server <;> simp_all

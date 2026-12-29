@@ -23,13 +23,13 @@ open DhcpClientView DhcpClientTimers
 
 section Quiet
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- With room for an output, a client with no timer to fire has no timer
 due. -/
-theorem quiet_timer_none (entropy : E) (c : Client B M V D W S OFFERS OUT) (hcalm : Calm c)
+theorem quiet_timer_none (entropy : E) (c : Client B M O Q V W S) (hcalm : Calm c)
     (hroom : Client.output_room asRef cl inst c = ok true)
     (hq : Quiet asRef cl inst EInst entropy c) : timerOf c = none := by
   cases ht : timerOf c with
@@ -53,7 +53,7 @@ theorem quiet_timer_none (entropy : E) (c : Client B M V D W S OFFERS OUT) (hcal
 /-- What no due timer says: no lease deadline has come, none of the lease
 under check, and, with no lease under check, no retransmission moment in a
 phase that has one. -/
-theorem none_facts (c : Client B M V D W S OFFERS OUT) (h : timerOf c = none) :
+theorem none_facts (c : Client B M O Q V W S) (h : timerOf c = none) :
     (∀ l, c.lease = some l → rch c.now l.expires = false ∧
       (c.phase = .Bound → rch c.now l.t1 = false) ∧ (c.phase = .Renewing → rch c.now l.t2 = false)) ∧
     (∀ l, c.candidate = some l → rch c.now l.expires = false) ∧
@@ -126,7 +126,7 @@ theorem lt_of_rch_false (now x : U64) (h : rch now (some x) = false) : now.val <
 
 /-- A message at the client's clock with no lease deadline come is not one
 the expiry rule forbids. -/
-theorem quiet_expiry (c : Client B M V D W S OFFERS OUT) (g : Ghost) (e : Dhcp.ClientEvent)
+theorem quiet_expiry (c : Client B M O Q V W S) (g : Ghost) (e : Dhcp.ClientEvent)
     (he : e.time = c.now.val)
     (hl : ∀ l, c.lease = some l → rch c.now l.expires = false) :
     Dhcp.ClientExpiryMust (stateOf asRef inst c g) e := by
@@ -138,7 +138,7 @@ theorem quiet_expiry (c : Client B M V D W S OFFERS OUT) (g : Ghost) (e : Dhcp.C
   omega
 
 /-- Nor one the T1 and T2 rule forbids, whatever state it leads to. -/
-theorem quiet_timers (c : Client B M V D W S OFFERS OUT) (g : Ghost) (e : Dhcp.ClientEvent)
+theorem quiet_timers (c : Client B M O Q V W S) (g : Ghost) (e : Dhcp.ClientEvent)
     (s' : Dhcp.ClientState) (he : e.time = c.now.val)
     (hl : ∀ l, c.lease = some l →
       (c.phase = .Bound → rch c.now l.t1 = false) ∧ (c.phase = .Renewing → rch c.now l.t2 = false)) :
@@ -158,9 +158,9 @@ theorem quiet_timers (c : Client B M V D W S OFFERS OUT) (g : Ghost) (e : Dhcp.C
 /-- A waiting client whose retransmission moment has not come is before
 the deadline of its outstanding exchange. -/
 theorem quiet_deadline {config : ClientConfig} {vals : Slice U8} {entropy : E}
-    (c : Client B M V D W S OFFERS OUT) (g : Ghost)
-    (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT)))
-    (hinv : Inv asRef inst EInst config vals entropy c g T)
+    (c : Client B M O Q V W S) (g : Ghost)
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S)))
+    (hinv : Inv asRef inst OUT EInst config vals entropy c g T)
     (hn : c.candidate = none → retryOf c ≠ none → rch c.now c.next_at = false) :
     (stateOf asRef inst c g).retryWaiting = true → ∀ start count sent,
       Dhcp.clientRetryContext (T.map (·.1)) = some (start, count, sent) →

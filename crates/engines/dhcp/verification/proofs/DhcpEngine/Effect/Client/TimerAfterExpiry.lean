@@ -19,18 +19,18 @@ set_option autoImplicit false
 
 namespace DhcpClientTimers
 
-variable {B M V D W S : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S)
+  (inst : Memory M B O Q V W S)
 
 /-- The timers of a state with no expiry due and no lease under check
 (`cand` false) or one (`cand` true): no retransmission while a lease is
 checked. -/
-def idleOf (c : Client B M V D W S OFFERS OUT) (cand : Bool) : Option Timer :=
+def idleOf (c : Client B M O Q V W S) (cand : Bool) : Option Timer :=
   if cand then none else if rch c.now c.next_at then retryOf c else none
 
 /-- `Client.timer_after_expiry`. -/
-def afterOf (c : Client B M V D W S OFFERS OUT) (cand t2 t1 : Bool) : Option Timer :=
+def afterOf (c : Client B M O Q V W S) (cand t2 t1 : Bool) : Option Timer :=
   match c.phase with
   | .Bound => if t1 then some .Renew else idleOf c cand
   | .Renewing => if t2 then some .Rebind else idleOf c cand
@@ -43,12 +43,12 @@ def afterOf (c : Client B M V D W S OFFERS OUT) (cand t2 t1 : Bool) : Option Tim
 /-- The timers of a state with no expiry due, stated with `retry_timer`'s
 call: none while a lease is checked, else the retransmission timer once its
 moment has come. -/
-def idleR (c : Client B M V D W S OFFERS OUT) (cand : Bool) : Result (Option Timer) :=
+def idleR (c : Client B M O Q V W S) (cand : Bool) : Result (Option Timer) :=
   if cand then ok none
   else if rch c.now c.next_at then Client.retry_timer asRef cl inst c else ok none
 
 /-- `Client.timer_after_expiry`, stated with `retry_timer`'s call. -/
-def afterR (c : Client B M V D W S OFFERS OUT) (cand t2 t1 : Bool) : Result (Option Timer) :=
+def afterR (c : Client B M O Q V W S) (cand t2 t1 : Bool) : Result (Option Timer) :=
   match c.phase with
   | .Bound => if t1 then ok (some .Renew) else idleR asRef cl inst c cand
   | .Renewing => if t2 then ok (some .Rebind) else idleR asRef cl inst c cand
@@ -59,12 +59,12 @@ def afterR (c : Client B M V D W S OFFERS OUT) (cand t2 t1 : Bool) : Result (Opt
   | _ => idleR asRef cl inst c cand
 
 /-- The effect lemma of `Client::timer_after_expiry`, over the whole result. -/
-theorem timer_after_expiry_step (c : Client B M V D W S OFFERS OUT) (cand t2 t1 : Bool) :
+theorem timer_after_expiry_step (c : Client B M O Q V W S) (cand t2 t1 : Bool) :
     Client.timer_after_expiry asRef cl inst c cand t2 t1 = afterR asRef cl inst c cand t2 t1 := by
   unfold Client.timer_after_expiry afterR idleR
   cases hp : c.phase <;> cases cand <;> cases t1 <;> cases t2 <;> simp [reached_eq]
 
-theorem timer_after_expiry_eq (c : Client B M V D W S OFFERS OUT) (cand t2 t1 : Bool)
+theorem timer_after_expiry_eq (c : Client B M O Q V W S) (cand t2 t1 : Bool)
     (hs : c.started_at.val + 60000 < 2 ^ 64) :
     Client.timer_after_expiry asRef cl inst c cand t2 t1 = ok (afterOf c cand t2 t1) := by
   have hr := retry_timer_eq asRef cl inst c hs
@@ -78,15 +78,15 @@ namespace DhcpClientStart
 
 section Moved_1432
 
-variable {B M V D W S : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S)
+  (inst : Memory M B O Q V W S)
 
 /-- The timer `Client.timer_after_expiry` names: a start, a choice or a
 give-up only with no lease under check; a choice only in SELECTING with an
 offer once the collection window has closed; a start or a give-up only once
 the retransmission moment has come, as `Client.retry_timer` names it. -/
-theorem timer_after_expiry_spec (c : Client B M V D W S OFFERS OUT) (cand b2 b1 : Bool)
+theorem timer_after_expiry_spec (c : Client B M O Q V W S) (cand b2 b1 : Bool)
     (t : Timer) (h : Client.timer_after_expiry asRef cl inst c cand b2 b1 = ok (some t))
     (ht : t = .Start ∨ t = .Choose ∨ t = .GiveUp) :
     cand = false ∧
@@ -154,13 +154,13 @@ namespace DhcpClientStageRenew
 
 section Moved_7742
 
-variable {B M V D W S : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S)
+  (inst : Memory M B O Q V W S)
 
 /-- A phase whose timer is only the retransmission moment, once no lease is
 under check and the moment has come, answers `Client.retry_timer`. -/
-theorem plain_branch (c : Client B M V D W S OFFERS OUT) (cand : Bool) (o : Option Timer)
+theorem plain_branch (c : Client B M O Q V W S) (cand : Bool) (o : Option Timer)
     (ho : o ≠ none)
     (h : (if cand = true then ok none else do
           let b ← reached c.now c.next_at
@@ -179,7 +179,7 @@ theorem plain_branch (c : Client B M V D W S OFFERS OUT) (cand : Bool) (o : Opti
 
 /-- SELECTING's timers: the choice once an offer is held and the collection
 time has come, else the retransmission moment. -/
-theorem selecting_branch (c : Client B M V D W S OFFERS OUT) (cand : Bool) (o : Option Timer)
+theorem selecting_branch (c : Client B M O Q V W S) (cand : Bool) (o : Option Timer)
     (ho : o ≠ none) (hch : o ≠ some .Choose)
     (h : (if cand = true then ok none else do
           let b ← reached c.now c.choose_at
@@ -204,7 +204,7 @@ theorem selecting_branch (c : Client B M V D W S OFFERS OUT) (cand : Bool) (o : 
 /-- What `Client.timer_after_expiry` answering `t` (not a choice) says: T1 in
 BOUND, T2 in RENEWING, else no lease under check, the retransmission moment
 come, and `Client.retry_timer`'s answer. -/
-theorem tae_cases (c : Client B M V D W S OFFERS OUT) (cand t2 t1 : Bool) (t : Timer)
+theorem tae_cases (c : Client B M O Q V W S) (cand t2 t1 : Bool) (t : Timer)
     (hch : t ≠ .Choose)
     (h : Client.timer_after_expiry asRef cl inst c cand t2 t1 = ok (some t)) :
     (c.phase = .Bound ∧ t1 = true ∧ t = .Renew) ∨

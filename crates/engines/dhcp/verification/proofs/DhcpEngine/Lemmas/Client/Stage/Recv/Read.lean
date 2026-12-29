@@ -78,38 +78,38 @@ theorem durationOpt_wordOf (m : Dhcp.Message) (c : UInt8)
 
 section Read
 
-variable {B M V D W S : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S)
+  (inst : Memory M B O Q V W S)
 
 /-- The client with only its scratch arena replaced. -/
-abbrev withScratch (c : Client B M V D W S OFFERS OUT) (scr : S) : Client B M V D W S OFFERS OUT :=
-  { c with arenas := { c.arenas with scratch := scr } }
+abbrev withScratch (c : Client B M O Q V W S) (scr : S) : Client B M O Q V W S :=
+  { c with scratch := scr }
 
-theorem withScratch_twice (c : Client B M V D W S OFFERS OUT) (a b : S) :
+theorem withScratch_twice (c : Client B M O Q V W S) (a b : S) :
     withScratch (withScratch c a) b = withScratch c b := rfl
 
 /-- The client's index was built from the message `m`, whose payload reads
 as `sl`, and the scratch arena holds a whole message (`dhcp::MAX_MESSAGE`
 octets, `Inv.scratch_room`), so it can hold any option of it
 (`Indexed.room`). -/
-structure Indexed (c : Client B M V D W S OFFERS OUT) (m : Received B) (sl : Slice U8) : Prop where
+structure Indexed (c : Client B M O Q V W S) (m : Received B) (sl : Slice U8) : Prop where
   as_ref : asRef.as_ref m.payload = ok sl
   decode : dhcp.decode sl = ok (.Ok m.reading)
   build : ∃ idx0, dhcp.Index.build idx0 sl m.reading.overload = ok c.index
-  scratch : ∀ sc, inst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref c.arenas.scratch = ok sc →
+  scratch : ∀ sc, inst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref c.scratch = ok sc →
     65507 ≤ sc.val.length
 
 /-- The scratch arena of an indexed message can hold the whole payload. -/
-theorem Indexed.room {c : Client B M V D W S OFFERS OUT} {m : Received B} {sl : Slice U8}
+theorem Indexed.room {c : Client B M O Q V W S} {m : Received B} {sl : Slice U8}
     (h : Indexed asRef inst c m sl) (sc : Slice U8)
-    (hsc : inst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref c.arenas.scratch = ok sc) :
+    (hsc : inst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref c.scratch = ok sc) :
     sl.val.length ≤ sc.val.length := by
   obtain ⟨-, -, -, ⟨-, hmax⟩⟩ := DhcpRfc.accepted sl m.reading h.decode
   have := h.scratch sc hsc
   omega
 
-theorem Indexed.msgOf_eq {c : Client B M V D W S OFFERS OUT} {m : Received B} {sl : Slice U8}
+theorem Indexed.msgOf_eq {c : Client B M O Q V W S} {m : Received B} {sl : Slice U8}
     (h : Indexed asRef inst c m sl) :
     ∃ rd, Dhcp.decode (ofBytes sl.val) = .ok rd ∧ msgOf asRef m = rd.msg := by
   obtain ⟨rd, hrd, -, ⟨-, -⟩⟩ := DhcpRfc.accepted sl m.reading h.decode
@@ -119,7 +119,7 @@ theorem Indexed.msgOf_eq {c : Client B M V D W S OFFERS OUT} {m : Received B} {s
   rw [h.as_ref]
   simp only [Result.match.ok, hrd']
 
-theorem Indexed.with_scratch {c : Client B M V D W S OFFERS OUT} {m : Received B} {sl : Slice U8}
+theorem Indexed.with_scratch {c : Client B M O Q V W S} {m : Received B} {sl : Slice U8}
     (h : Indexed asRef inst c m sl) (scr : S) (sc : Slice U8)
     (hsc : inst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref scr = ok sc)
     (hlen : 65507 ≤ sc.val.length) :
@@ -133,9 +133,9 @@ theorem Indexed.with_scratch {c : Client B M V D W S OFFERS OUT} {m : Received B
     subst h2
     exact hlen
 
-theorem Indexed.congr {c c' : Client B M V D W S OFFERS OUT} {m : Received B} {sl : Slice U8}
+theorem Indexed.congr {c c' : Client B M O Q V W S} {m : Received B} {sl : Slice U8}
     (h : Indexed asRef inst c m sl) (hi : c'.index = c.index)
-    (hs : c'.arenas.scratch = c.arenas.scratch) : Indexed asRef inst c' m sl where
+    (hs : c'.scratch = c.scratch) : Indexed asRef inst c' m sl where
   as_ref := h.as_ref
   decode := h.decode
   build := by rw [hi]; exact h.build
@@ -143,7 +143,7 @@ theorem Indexed.congr {c c' : Client B M V D W S OFFERS OUT} {m : Received B} {s
 
 /-- `Client.locate` on an indexed message: the spec's option, the scratch
 arena alone replaced. -/
-theorem locate_spec' (hlaw : ScratchLawful inst) {c : Client B M V D W S OFFERS OUT}
+theorem locate_spec' (hlaw : ScratchLawful inst) {c : Client B M O Q V W S}
     {m : Received B} {sl : Slice U8} (h : Indexed asRef inst c m sl) (code : U8) :
     ∃ l scr sc, Client.locate asRef cl inst c m code = ok (l, withScratch c scr) ∧
       inst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref scr = ok sc ∧
@@ -159,7 +159,7 @@ theorem locate_spec' (hlaw : ScratchLawful inst) {c : Client B M V D W S OFFERS 
   obtain ⟨rl⟩ :=
     DhcpEngineClient.locate_spec asRef cl inst c m sl code h.as_ref h.decode idx0 hidx hlaw
       (h.room asRef inst)
-  obtain ⟨sc0, -, hr0, ⟨-, -⟩⟩ := hlaw c.arenas.scratch
+  obtain ⟨sc0, -, hr0, ⟨-, -⟩⟩ := hlaw c.scratch
   have hlen : 65507 ≤ rl.scratch_slice.val.length := by
     rw [rl.scratch_len sc0 hr0]; exact h.scratch sc0 hr0
   obtain ⟨rd', hrd', hmsg⟩ := h.msgOf_eq asRef inst
@@ -172,7 +172,7 @@ theorem locate_spec' (hlaw : ScratchLawful inst) {c : Client B M V D W S OFFERS 
 
 /-- `Client.word`: the option's four octets as a word (`wordOf`), the
 scratch arena alone replaced. -/
-theorem word_spec (hlaw : ScratchLawful inst) {c : Client B M V D W S OFFERS OUT}
+theorem word_spec (hlaw : ScratchLawful inst) {c : Client B M O Q V W S}
     {m : Received B} {sl : Slice U8} (h : Indexed asRef inst c m sl) (code : U8) :
     ∃ r scr, Client.word asRef cl inst c m code = ok (r, withScratch c scr) ∧
       Indexed asRef inst (withScratch c scr) m sl ∧
@@ -221,7 +221,7 @@ theorem word_spec (hlaw : ScratchLawful inst) {c : Client B M V D W S OFFERS OUT
   | NoRoom => exact absurd hmatch id
 
 /-- `Client.duration_option`: the option as a duration. -/
-theorem duration_option_spec (hlaw : ScratchLawful inst) {c : Client B M V D W S OFFERS OUT}
+theorem duration_option_spec (hlaw : ScratchLawful inst) {c : Client B M O Q V W S}
     {m : Received B} {sl : Slice U8} (h : Indexed asRef inst c m sl) (code : U8) :
     ∃ r scr, Client.duration_option asRef cl inst c m code = ok (r, withScratch c scr) ∧
       Indexed asRef inst (withScratch c scr) m sl ∧
@@ -275,13 +275,13 @@ def validOf (code : U8) (v : Dhcp.Bytes) : Bool :=
 
 /-- `Client.parameter`: whether the message carries a valid configuration
 parameter `code`. -/
-theorem parameter_spec (hlaw : ScratchLawful inst) {c : Client B M V D W S OFFERS OUT}
+theorem parameter_spec (hlaw : ScratchLawful inst) {c : Client B M O Q V W S}
     {m : Received B} {sl : Slice U8} (h : Indexed asRef inst c m sl) (code : U8) :
     ∃ b scr, Client.parameter asRef cl inst c m code = ok (b, withScratch c scr) ∧
       Indexed asRef inst (withScratch c scr) m sl ∧
       b = ((msgOf asRef m).opts (ofU8 code)).any (validOf code) := by
   obtain ⟨idx0, hidx⟩ := h.build
-  obtain ⟨sc, back, hr, ⟨hm, hback⟩⟩ := hlaw c.arenas.scratch
+  obtain ⟨sc, back, hr, ⟨hm, hback⟩⟩ := hlaw c.scratch
   have hroom : sl.val.length ≤ sc.val.length := h.room asRef inst sc hr
   have hfloor : 65507 ≤ sc.val.length := h.scratch sc hr
   obtain ⟨rd, idx', r, ⟨out', hrd, hb, ⟨hhas, hlo, hmatch⟩⟩⟩ :=
@@ -390,7 +390,7 @@ theorem addrOpt1_wordOf (m : Dhcp.Message) :
     · simp [h4]
 
 /-- `Client.received_mask`: the message's subnet mask (`Dhcp.Message.addrOpt 1`). -/
-theorem received_mask_spec (hlaw : ScratchLawful inst) {c : Client B M V D W S OFFERS OUT}
+theorem received_mask_spec (hlaw : ScratchLawful inst) {c : Client B M O Q V W S}
     {m : Received B} {sl : Slice U8} (h : Indexed asRef inst c m sl) :
     ∃ r scr, Client.received_mask asRef cl inst c m = ok (r, withScratch c scr) ∧
       Indexed asRef inst (withScratch c scr) m sl ∧
@@ -424,7 +424,7 @@ theorem received_mask_spec (hlaw : ScratchLawful inst) {c : Client B M V D W S O
 
 /-- `Client.facts`: the option values of the decoded message
 (`DhcpEngineValues.FactsMatch`), the scratch arena alone replaced. -/
-theorem facts_spec (hlaw : ScratchLawful inst) {c : Client B M V D W S OFFERS OUT}
+theorem facts_spec (hlaw : ScratchLawful inst) {c : Client B M O Q V W S}
     {m : Received B} {sl : Slice U8} (h : Indexed asRef inst c m sl) :
     ∃ f scr, Client.facts asRef cl inst c m = ok (f, withScratch c scr) ∧
       Indexed asRef inst (withScratch c scr) m sl ∧

@@ -18,15 +18,15 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S E : Type _} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- A run of `Client::schedule_renewal`: one constructor per outcome. -/
-inductive ScheduleRenewalRun (c : Client B M V D W S OFFERS OUT) (entropy : E) :
-    Option U64 → Client B M V D W S OFFERS OUT → Prop
+inductive ScheduleRenewalRun (c : Client B M O Q V W S) (entropy : E) :
+    Option U64 → Client B M O Q V W S → Prop
   /-- No target: the backoff. -/
-  | backoff {c' : Client B M V D W S OFFERS OUT} (retry : ScheduleRetryRun EInst c entropy c') :
+  | backoff {c' : Client B M O Q V W S} (retry : ScheduleRetryRun EInst c entropy c') :
       ScheduleRenewalRun c entropy none c'
   /-- Half the time left to the target, when that is at least 60 s. -/
   | half {t left half i : U64} (ahead : t ≥ c.now) (diff : t - c.now = ok left)
@@ -42,8 +42,8 @@ inductive ScheduleRenewalRun (c : Client B M V D W S OFFERS OUT) (entropy : E) :
       ScheduleRenewalRun c entropy (some t) { c with next_at := some i }
 
 /-- The effect lemma of `Client::schedule_renewal`. -/
-theorem schedule_renewal_effect (c : Client B M V D W S OFFERS OUT) (entropy : E) (tg : Option U64)
-    (c' : Client B M V D W S OFFERS OUT) :
+theorem schedule_renewal_effect (c : Client B M O Q V W S) (entropy : E) (tg : Option U64)
+    (c' : Client B M O Q V W S) :
     Client.schedule_renewal asRef cl inst EInst c entropy tg = ok c' ↔
       ScheduleRenewalRun EInst c entropy tg c' := by
   have h0 : ¬ ((0#u64 : U64) ≥ 60000#u64) := by decide
@@ -80,7 +80,7 @@ theorem schedule_renewal_effect (c : Client B M V D W S OFFERS OUT) (entropy : E
 
 /-- A `schedule_renewal` that answered `ok`, read back: it set a
 retransmission moment after now and took at most one entropy word. -/
-theorem schedule_renewal_reads {c c' : Client B M V D W S OFFERS OUT} {entropy : E}
+theorem schedule_renewal_reads {c c' : Client B M O Q V W S} {entropy : E}
     {tg : Option U64} (h : Client.schedule_renewal asRef cl inst EInst c entropy tg = ok c') :
     ∃ t ei, c' = { c with next_at := some t, entropy_index := ei } ∧ c.now.val < t.val ∧
       ei.val ≤ c.entropy_index.val + 1 := by
@@ -102,7 +102,7 @@ theorem schedule_renewal_reads {c c' : Client B M V D W S OFFERS OUT} {entropy :
 
 /-- `schedule_renewal` toward a target within reach sets the moment half
 the time left from now, at least 60 s. -/
-theorem schedule_renewal_some_ok (c : Client B M V D W S OFFERS OUT) (entropy : E) (tg : U64)
+theorem schedule_renewal_some_ok (c : Client B M O Q V W S) (entropy : E) (tg : U64)
     (hn : c.now.val ≤ 2 ^ 62) :
     ∃ t, Client.schedule_renewal asRef cl inst EInst c entropy (some tg) =
         ok { c with next_at := some t } ∧

@@ -17,19 +17,19 @@ set_option autoImplicit false
 
 namespace DhcpClientTimers
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S)
+  (inst : Memory M B O Q V W S)
 
 /-- `Client.idle_wake`. -/
-def idleWakeOf (c : Client B M V D W S OFFERS OUT) : Option U64 :=
+def idleWakeOf (c : Client B M O Q V W S) : Option U64 :=
   match c.phase with
   | .Selecting =>
     if c.offer_count > 0#usize then Machines.earliest c.choose_at c.next_at else c.next_at
   | .Bound | .Informed | .Stopped => none
   | _ => c.next_at
 
-theorem idle_wake_eq (c : Client B M V D W S OFFERS OUT) :
+theorem idle_wake_eq (c : Client B M O Q V W S) :
     Client.idle_wake asRef cl inst c = ok (idleWakeOf c) := by
   have he := Machines.earliest_spec
   unfold Client.idle_wake idleWakeOf

@@ -1,3 +1,4 @@
+import DhcpEngine.Lemmas.Client.Stage.Sent
 import DhcpEngine.Effect.Client.Resend
 import DhcpEngine.Lemmas.Client.Stage.Retry.Ctx
 import DhcpEngine.Lemmas.Client.Steps.Fire
@@ -22,20 +23,20 @@ open DhcpClientView
 
 section RetrySelect
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type} {OUT : Nat}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- Result of a `Selecting` retransmission: prepares the discover state, queues
 `DHCPDISCOVER`, and schedules the next backoff moment. -/
-structure RetryDiscoverInv (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (x : U32)
+structure RetryDiscoverInv (entropy : E) (c c₁ : Client B M O Q V W S) (x : U32)
     (i ei2 : U64) where
   discover_secs : U16
   offer_count : Usize
-  offers : Array (Option (Offer B)) OFFERS
+  offers : O
   choose_at : Option U64
   send : Send
-  outputs : fictionet_core.queue.Queue (Output B) OUT
+  outputs : fictionet_core.queue.Ring (Output B) Q
   next_at : U64
   ei' : U64
   draw : U64
@@ -52,7 +53,7 @@ structure RetryDiscoverInv (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT
   same_xid : x = c.xid → discover_secs = c.discover_secs ∧ offer_count = c.offer_count ∧
     offers = c.offers
   new_xid : x ≠ c.xid → discover_secs = send.secs ∧ offer_count = 0#usize
-  queue_holds : QueueProofs.Holds outputs (itemsOf c.outputs ++ [.Send send])
+  queue_holds : Queued inst OUT outputs (itemsOf inst c.outputs ++ [.Send send])
   ei'_val : ei'.val = ei2.val + 1
   bounded_ok : EInst.bounded entropy ei2 2000#u64 = ok draw
   next_at_val : next_at.val = c.now.val + retryCenter c.tries.val - 1000 + min draw.val 2000
@@ -62,21 +63,21 @@ structure RetryDiscoverInv (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT
 when the 'xid' is the same, dropped and taken anew when it is new; the
 destination the limited broadcast address), its DHCPDISCOVER queued and the
 next backoff moment drawn. -/
-theorem retry_discover_inv (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (x : U32)
+theorem retry_discover_inv (entropy : E) (c c₁ : Client B M O Q V W S) (x : U32)
     (i ei2 : U64)
-    (hq : QueueProofs.Holds c.outputs (itemsOf c.outputs))
-    (hroom : (itemsOf c.outputs).length < OUT.val)
+    (hq : Queued inst OUT c.outputs (itemsOf inst c.outputs))
+    (hroom : (itemsOf inst c.outputs).length < OUT)
     (hn : c.now.val ≤ 2 ^ 62) (he : ei2.val < 2 ^ 63) (hi : i.val = c.tries.val + 1)
     (hsend : Client.retry_send asRef cl inst EInst (retryClient c x i ei2) entropy c.xid = ok c₁)
     (hp : c.phase = .Selecting) :
-    Nonempty (RetryDiscoverInv asRef cl inst EInst entropy c c₁ x i ei2) := by
+    Nonempty (RetryDiscoverInv (OUT := OUT) asRef cl inst EInst entropy c c₁ x i ei2) := by
   obtain ⟨rsp⟩ := retry_send_split asRef cl inst EInst entropy
     (retryClient c x i ei2) c₁ c.xid hsend
   have hpd := rsp.selecting_prep hp
   obtain ⟨hsame, hnew⟩ := prepare_discover_inv asRef cl inst _ rsp.prepared c.xid hpd
   -- the client `Client.prepare_discover` leaves, uniformly
   obtain ⟨ds, oc, oa, ⟨ca, hc₃, hcase, hcase'⟩⟩ : ∃ (ds : U16) (oc : Usize)
-      (oa : Array (Option (Offer B)) OFFERS) (ca : Option U64),
+      (oa : O) (ca : Option U64),
       rsp.prepared = { retryClient c x i ei2 with
         discover_secs := ds, offer_count := oc, offers := oa, choose_at := ca,
         discover_destination := BROADCAST } ∧
@@ -93,7 +94,7 @@ theorem retry_discover_inv (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT
       exact ⟨secs, 0#usize, a, ⟨none, h, fun h => absurd h hxe, fun _ => ⟨hs, rfl⟩⟩⟩
   have hp3 : ({ retryClient c x i ei2 with
       discover_secs := ds, offer_count := oc, offers := oa, choose_at := ca,
-      discover_destination := BROADCAST } : Client B M V D W S OFFERS OUT).phase = .Selecting := hp
+      discover_destination := BROADCAST } : Client B M O Q V W S).phase = .Selecting := hp
   have hr := rsp.resend_ok
   rw [hc₃, resend_selecting asRef cl inst _ hp3] at hr
   obtain ⟨c₄, he4, hsr⟩ := rsp.backoff_branch _ (ok_inj hr).symm
@@ -101,7 +102,7 @@ theorem retry_discover_inv (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT
   obtain ⟨send, q', hm, ⟨hem, hq'⟩⟩ := DhcpEngineClient.emit_spec asRef cl inst
     { retryClient c x i ei2 with
       discover_secs := ds, offer_count := oc, offers := oa, choose_at := ca,
-      discover_destination := BROADCAST } .Discover (itemsOf c.outputs) hq hroom
+      discover_destination := BROADCAST } .Discover (itemsOf inst c.outputs) hq hroom
   rw [hem] at he4
   obtain rfl := ok_inj he4
   obtain ⟨t, ei', xb, ⟨hc₁, hei', hb, ht⟩⟩ := schedule_retry_inv asRef cl inst EInst entropy
@@ -139,17 +140,17 @@ theorem retry_discover_inv (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT
 contract. -/
 theorem retry_selecting_ok
     (config : ClientConfig) (vals : Slice U8) (entropy : E)
-    (c c₁ : Client B M V D W S OFFERS OUT) (g : Ghost)
-    (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT)))
-    (hinv : Inv asRef inst EInst config vals entropy c g T) (hfresh : Fresh c)
-    (x : U32) (i ei2 : U64) (hst : RetryStart asRef cl inst EInst entropy c c₁ x i ei2)
+    (c c₁ : Client B M O Q V W S) (g : Ghost)
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S)))
+    (hinv : Inv asRef inst OUT EInst config vals entropy c g T) (hfresh : Fresh c)
+    (x : U32) (i ei2 : U64) (hst : RetryStart (OUT := OUT) asRef cl inst EInst entropy c c₁ x i ei2)
     (hp : c.phase = .Selecting) :
-    StageConcl asRef inst EInst config vals entropy g T ⟨c, some (.retransmit c.now.val), c₁⟩ ∧
+    StageConcl asRef inst OUT EInst config vals entropy g T ⟨c, some (.retransmit c.now.val), c₁⟩ ∧
       Grow c c₁ := by
   have hcfg := hinv.config_eq
   subst hcfg
   have hwait := waiting_of asRef inst c g hst.cand (Or.inl hp)
-  have hroom : (itemsOf c.outputs).length < OUT.val := by have := hst.room; omega
+  have hroom : (itemsOf inst c.outputs).length < OUT := by have := hst.room; omega
   have he2 : ei2.val < 2 ^ 63 := by
     have := hfresh.2.1; rw [hst.draws]; unfold retryDraws; split <;> omega
   obtain ⟨rd⟩ :=
@@ -172,11 +173,11 @@ theorem retry_selecting_ok
   set t := rd.next_at
   set ei' := rd.ei'
   set xb := rd.draw
-  have hq₁ : QueueProofs.Holds c₁.outputs (itemsOf c.outputs ++ [.Send send]) := by
+  have hq₁ : Queued inst OUT c₁.outputs (itemsOf inst c.outputs ++ [.Send send]) := by
     rw [hc₁]; exact hq'
   have hvals := valsOf_eq inst c vals hinv.values
   obtain ⟨secs, hsend, hsecs⟩ := message_eq asRef cl inst _ _ _ hm
-  have hsends := sendsIn_one c c₁ (itemsOf c.outputs) send hinv.queue hq₁
+  have hsends := sendsIn_one inst c c₁ (itemsOf inst c.outputs) send hinv.queue hq₁
   have hbc : ofU32 BROADCAST = Dhcp.limitedBroadcast := DhcpEngineSend.u32Of_broadcast
   have hdst : send.destination = BROADCAST := by
     rw [hsend]; simp [DhcpEngineSend.expectedSend, DhcpEngineSend.knownDest, retryClient]
@@ -196,7 +197,7 @@ theorem retry_selecting_ok
     lastDst := Dhcp.limitedBroadcast, broadcastTried := true,
     offers := if ofU32 x = ofU32 c.xid then g.offers else [] }
   have hg : ghostNext g (stateOf asRef inst c g) (.retransmit c.now.val) c₁
-      (outsOf c.config vals (stateOf asRef inst c g) (.retransmit c.now.val) [send]) =
+      (outsOf inst c vals (stateOf asRef inst c g) (.retransmit c.now.val) [send]) =
       g' := by
     have hx1 : c₁.xid = x := by rw [hc₁]
     have hx0 : (stateOf asRef inst c g).xid = ofU32 c.xid := rfl
@@ -234,9 +235,10 @@ theorem retry_selecting_ok
       g').retryWaiting = true := by
     rw [hstate]; simpa [Dhcp.ClientState.retryWaiting] using hwait
   have hkts : DhcpEngineSend.kindToClientSend
-      { retryClient c x i ei2 with
+      ({ retryClient c x i ei2 with
         discover_secs := ds, offer_count := oc, offers := oa, choose_at := ca,
-        discover_destination := BROADCAST } Dhcp.Examples.discoverMessage .Discover =
+        discover_destination := BROADCAST } : Client B M O Q V W S)
+      Dhcp.Examples.discoverMessage .Discover =
       .discover Dhcp.limitedBroadcast := by
     simp [DhcpEngineSend.kindToClientSend, DhcpEngineSend.knownDest, retryClient,
       DhcpEngineSend.u32Of_broadcast]
@@ -262,7 +264,7 @@ theorem retry_selecting_ok
       hwait hst.next
       ⟨stateOf asRef inst c g, .retransmit c.now.val,
         stateOf asRef inst c₁ g',
-        outsOf c.config vals (stateOf asRef inst c g) (.retransmit c.now.val) [send]⟩
+        outsOf inst c vals (stateOf asRef inst c g) (.retransmit c.now.val) [send]⟩
       rfl rfl hwait' ⟨c, some (.retransmit c.now.val), c₁⟩ ei2 xb t
       (by show c₁.entropy_index.val = _; rw [hc₁]; exact hei') hb
       (by rw [hc₁]; exact hst.tries) (by rw [hc₁]; exact hst.cand) (by rw [hc₁]) ht
@@ -275,12 +277,6 @@ theorem retry_selecting_ok
         intro sf hsf
         cases sf with
           | candidatePhase => exact fun h => by rw [hc₁] at h; simp [hst.cand] at h
-          | offerCountLe =>
-            dsimp only [DhcpClientInvFrame.ShapeFld.holds]
-            rw [hc₁]
-            by_cases hxe : x = c.xid
-            · rw [(hsame hxe).2.1]; exact hinv.shape.offer_count_le
-            · rw [(hnew hxe).2]; exact Nat.zero_le _
           | requestLe =>
             dsimp only [DhcpClientInvFrame.ShapeFld.holds]
             rw [hc₁]; exact retryOrigin_le c x hinv.shape.request_le
@@ -315,11 +311,11 @@ theorem retry_selecting_ok
         cases f with
           | queue =>
             dsimp only [DhcpClientInvFrame.Fld.holds]
-            rw [itemsOf_of_holds _ _ hq₁]; exact hq₁
+            rw [itemsOf_of_queued hq₁]; exact hq₁
           | queueRoom =>
             dsimp only [DhcpClientInvFrame.Fld.holds]
             have h := hst.room
-            rw [itemsOf_of_holds _ _ hq₁]
+            rw [itemsOf_of_queued hq₁]
             have hu : unchecked c₁ = 0 := by rw [hc₁]; simp [unchecked, hl]
             rw [hu]
             simp only [List.length_append, List.length_singleton]
@@ -387,7 +383,8 @@ theorem retry_selecting_ok
       · intro y hy
         simp only [outsOf, List.map_cons, List.map_nil, List.mem_singleton] at hy
         subst hy
-        refine ⟨?_, (sendsOk_of_accepted asRef cl inst c.config vals hinv.accepted _ _ send hm (by generalize BROADCAST = _b; rfl)).1, ?_, ⟨(sendsOk_of_accepted asRef cl inst c.config vals hinv.accepted _ _ send hm (by generalize BROADCAST = _b; rfl)).2,
+        have hsent := hinv.sent cl (by generalize BROADCAST = _b; rfl) hm none
+        refine ⟨?_, hsent.1, ?_, ⟨hsent.2,
           ?_, ?_, ?_⟩⟩
         · show Dhcp.ClientSendMust _ _ (labelOf (stateOf asRef inst c g) (.retransmit c.now.val) send) _
           rw [hlbl, ← hkts]
@@ -397,7 +394,7 @@ theorem retry_selecting_ok
           rw [hlbl, ← hkts]
           refine DhcpEngineSend.message_client_dest_ok asRef cl inst _ _ Dhcp.Examples.discoverMessage
             send ?_ ?_ hm
-          · exact fun a ha => known_host c.config OUT hinv.sound a ha
+          · exact fun a ha => hinv.known a ha
           · intro a s h
             rcases h with h | h <;> cases h
         · exact (session_of_request c.config vals send hprl).1.trans hcid.symm

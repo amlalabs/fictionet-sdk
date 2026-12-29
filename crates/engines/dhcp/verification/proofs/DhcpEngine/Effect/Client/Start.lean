@@ -24,14 +24,14 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S E : Type _} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- A run of `Client::start`: one constructor per message it sends. -/
-inductive StartRun (c : Client B M V D W S OFFERS OUT) (entropy : E) :
-    Client B M V D W S OFFERS OUT → Prop
-  | discover {c₁ c₂ c₃ c₄ : Client B M V D W S OFFERS OUT} {dest : U32}
+inductive StartRun (c : Client B M O Q V W S) (entropy : E) :
+    Client B M O Q V W S → Prop
+  | discover {c₁ c₂ c₃ c₄ : Client B M O Q V W S} {dest : U32}
       (clear : Client.clear_offers asRef cl inst { c with started_at := c.now } = ok c₁)
       (transaction : Client.new_transaction asRef cl inst EInst
         { c₁ with choose_at := none, last_xid := none } entropy = ok c₂)
@@ -44,7 +44,7 @@ inductive StartRun (c : Client B M V D W S OFFERS OUT) (entropy : E) :
                   discover_destination := dest, remembered := none } Kind.Discover = ok c₃)
       (retry : Client.schedule_retry asRef cl inst EInst c₃ entropy = ok c₄) :
       StartRun c entropy c₄
-  | reboot {c₁ c₂ c₃ c₄ : Client B M V D W S OFFERS OUT} {address : U32}
+  | reboot {c₁ c₂ c₃ c₄ : Client B M O Q V W S} {address : U32}
       (clear : Client.clear_offers asRef cl inst { c with started_at := c.now } = ok c₁)
       (transaction : Client.new_transaction asRef cl inst EInst
         { c₁ with choose_at := none, last_xid := none } entropy = ok c₂)
@@ -55,8 +55,8 @@ inductive StartRun (c : Client B M V D W S OFFERS OUT) (entropy : E) :
       StartRun c entropy c₄
 
 /-- The effect lemma of `Client::start`. -/
-theorem start_effect (c : Client B M V D W S OFFERS OUT) (entropy : E)
-    (c' : Client B M V D W S OFFERS OUT) :
+theorem start_effect (c : Client B M O Q V W S) (entropy : E)
+    (c' : Client B M O Q V W S) :
     Client.start asRef cl inst EInst c entropy = ok c' ↔
       StartRun asRef cl inst EInst c entropy c' := by
   unfold Client.start

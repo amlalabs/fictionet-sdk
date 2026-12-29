@@ -14,12 +14,12 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S : Type _} {OFFERS OUT : Usize}
+variable {B M O Q V W S : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S)
+  (inst : Memory M B O Q V W S)
 
 /-- The effect lemma of `Client::hold_candidate`. -/
-theorem hold_candidate_eq (c : Client B M V D W S OFFERS OUT) (l : Lease B) :
+theorem hold_candidate_eq (c : Client B M O Q V W S) (l : Lease B) :
     Client.hold_candidate asRef cl inst c l =
       Client.push asRef cl inst { c with next_at := none, candidate := some l }
         (.CheckAddress l.configuration.address) := by

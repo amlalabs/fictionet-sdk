@@ -108,13 +108,13 @@ theorem timesOk_of_live {minLease sentAt now : Nat} {ack : Dhcp.Message} {l : Dh
 
 section Recv
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type} {OUT : Nat}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- Result of the common prefix of `Client.input`: payload slice, option index,
 scratch arena with preserved room, and client identity match. -/
-structure InputPrefix (c : Client B M V D W S OFFERS OUT) (g : Ghost) (m : Received B) where
+structure InputPrefix (c : Client B M O Q V W S) (g : Ghost) (m : Received B) where
   payload_slice : Slice U8
   index : dhcp.Index
   scratch : S
@@ -136,9 +136,9 @@ the payload, the option index, and the identity test, which passes exactly
 when the message names this client (the identity part of
 `Dhcp.ClientState.matches`). The scratch arena keeps its room. -/
 theorem input_prefix (hlaw : Lawful inst) {config : ClientConfig} {vals : Slice U8} {entropy : E}
-    (c : Client B M V D W S OFFERS OUT) (g : Ghost)
-    (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT))) (m : Received B)
-    (hinv : Inv asRef inst EInst config vals entropy c g T) (hb : Built asRef m) :
+    (c : Client B M O Q V W S) (g : Ghost)
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S))) (m : Received B)
+    (hinv : Inv asRef inst OUT EInst config vals entropy c g T) (hb : Built asRef m) :
     Nonempty (InputPrefix asRef cl inst c g m) := by
   obtain ⟨rb⟩ := built_facts asRef hb
   have hsl := rb.as_ref
@@ -147,7 +147,7 @@ theorem input_prefix (hlaw : Lawful inst) {config : ClientConfig} {vals : Slice 
   obtain ⟨-, -, -, ⟨h240, hmax⟩⟩ := DhcpRfc.accepted sl m.reading hdec
   obtain ⟨idx, hbuild, -⟩ := DhcpIndex.build_spec c.index sl m.reading.overload h240 hmax
   have hscr : ∀ sc, inst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref
-      ({ c with index := idx } : Client B M V D W S OFFERS OUT).arenas.scratch = ok sc →
+      ({ c with index := idx } : Client B M O Q V W S).scratch = ok sc →
       sl.val.length ≤ sc.val.length := by
     intro sc hsc
     have h1 := hinv.scratch_room sc hsc
@@ -156,10 +156,10 @@ theorem input_prefix (hlaw : Lawful inst) {config : ClientConfig} {vals : Slice 
     omega
   obtain ⟨rd, b, scr, ⟨hrd, hid, hkeep, hbid⟩⟩ :=
     DhcpEngineClient.identified_spec asRef cl inst { c with index := idx } m sl hsl hdec c.index
-      hbuild hlaw.1 hscr vals hinv.values
+      hbuild hlaw.2.1 hscr vals hinv.values
   have hfl : Floor inst scr := by
     intro sc1 h1
-    obtain ⟨sc0, -, h0, ⟨-, -⟩⟩ := hlaw.1 c.arenas.scratch
+    obtain ⟨sc0, -, h0, ⟨-, -⟩⟩ := hlaw.2.1 c.scratch
     have := hkeep sc0 sc1 h0 h1
     have := hinv.scratch_room sc0 h0
     omega
@@ -187,9 +187,9 @@ theorem input_prefix (hlaw : Lawful inst) {config : ClientConfig} {vals : Slice 
   }⟩
 
 /-- The prefix a run of `Client.input` read is `InputPrefix`'s. -/
-theorem prefix_eq {c : Client B M V D W S OFFERS OUT} {g : Ghost} {m : Received B}
+theorem prefix_eq {c : Client B M O Q V W S} {g : Ghost} {m : Received B}
     (rp : InputPrefix asRef cl inst c g m) {s : Slice U8} {i : dhcp.Index} {b : Bool}
-    {c2 : Client B M V D W S OFFERS OUT} (hs : asRef.as_ref m.payload = ok s)
+    {c2 : Client B M O Q V W S} (hs : asRef.as_ref m.payload = ok s)
     (hi : dhcp.Index.build c.index s m.reading.overload = ok i)
     (hid : Client.identified asRef cl inst { c with index := i } m = ok (b, c2)) :
     s = rp.payload_slice ∧ i = rp.index ∧ b = rp.matched ∧ c2 = reread c rp.index rp.scratch := by
@@ -203,7 +203,7 @@ theorem prefix_eq {c : Client B M V D W S OFFERS OUT} {g : Ghost} {m : Received 
 
 /-- A message of a server type (DHCPOFFER, DHCPACK, DHCPNAK) of the
 outstanding transaction that names this client matches the client's state. -/
-theorem matches_of (c : Client B M V D W S OFFERS OUT) (g : Ghost) (m : Received B)
+theorem matches_of (c : Client B M O Q V W S) (g : Ghost) (m : Received B)
     (hb : Built asRef m) (hx : m.reading.header.xid = c.xid)
     (hsrv : fromServer m.reading.kind = true)
     (hid : match (msgOf asRef m).opts 61 with
@@ -215,7 +215,7 @@ theorem matches_of (c : Client B M V D W S OFFERS OUT) (g : Ghost) (m : Received
   exact ⟨rb.server_op hsrv, by rw [rb.xid, hx]; rfl, hid⟩
 
 /-- A message of another transaction does not match. -/
-theorem unmatched_xid (c : Client B M V D W S OFFERS OUT) (g : Ghost) (m : Received B)
+theorem unmatched_xid (c : Client B M O Q V W S) (g : Ghost) (m : Received B)
     (hb : Built asRef m) (hx : m.reading.header.xid ≠ c.xid) :
     ¬ (stateOf asRef inst c g).matches (msgOf asRef m) := by
   obtain ⟨rb⟩ := built_facts asRef hb
@@ -225,8 +225,8 @@ theorem unmatched_xid (c : Client B M V D W S OFFERS OUT) (g : Ghost) (m : Recei
 
 /-- `Client.ack_for` in the phases with an outstanding request: whether the
 DHCPACK's address is the one `Dhcp.ClientState.requested` names. -/
-theorem ack_for_iff (c X : Client B M V D W S OFFERS OUT) (g : Ghost) (yiaddr : U32) (b : Bool)
-    (hsh : Shape asRef c)
+theorem ack_for_iff (c X : Client B M O Q V W S) (g : Ghost) (yiaddr : U32) (b : Bool)
+    (hsh : Shape asRef inst c)
     (hp : c.phase = .Requesting ∨ c.phase = .Rebooting ∨ c.phase = .Renewing ∨
       c.phase = .Rebinding)
     (hph : X.phase = c.phase) (hch : X.chosen = c.chosen) (hre : X.remembered = c.remembered)
@@ -280,10 +280,10 @@ with a lease: an ended lease sends the client back to INIT; a live one is
 held for its check (REQUESTING, REBOOTING) or renews the lease (RENEWING,
 REBINDING). -/
 theorem accept_ok (hlaw : Lawful inst) {config : ClientConfig} {vals : Slice U8} {entropy : E}
-    (c c₁ : Client B M V D W S OFFERS OUT) (g : Ghost)
-    (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT))) (m : Received B)
+    (c c₁ : Client B M O Q V W S) (g : Ghost)
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S))) (m : Received B)
     (idx : dhcp.Index) (scr : S) (sl : Slice U8) (f : Facts) (t : Times)
-    (hpre : Pre asRef inst EInst config vals entropy c g T m)
+    (hpre : Pre (OUT := OUT) asRef inst EInst config vals entropy c g T m)
     (hfl : Floor inst scr) (hix : Indexed asRef inst (reread c idx scr) m sl)
     (hp : c.phase = .Requesting ∨ c.phase = .Rebooting ∨ c.phase = .Renewing ∨
       c.phase = .Rebinding)
@@ -295,11 +295,11 @@ theorem accept_ok (hlaw : Lawful inst) {config : ClientConfig} {vals : Slice U8}
       (DhcpEngineValues.leaseOf m.reading.header.yiaddr t))
     (hreq : (stateOf asRef inst c g).requested = some (ofU32 m.reading.header.yiaddr))
     (h : Client.accept_ack asRef cl inst EInst (reread c idx scr) entropy m f t = ok c₁) :
-    StageConcl asRef inst EInst config vals entropy g T
+    StageConcl asRef inst OUT EInst config vals entropy g T
         ⟨c, some (.recv (msgOf asRef m) false c.now.val), c₁⟩ ∧
       Grow c c₁ ∧ Settles asRef cl inst EInst entropy 3 c₁ := by
   have hinv := hpre.inv
-  have hroom1 : (itemsOf c.outputs).length < OUT.val := by have := hpre.room; omega
+  have hroom1 : (itemsOf inst c.outputs).length < OUT := by have := hpre.room; omega
   have hlo : (stateOf asRef inst c g).LeaseOf (msgOf asRef m)
       (DhcpEngineValues.leaseOf m.reading.header.yiaddr t) := ⟨hfrom, hreq⟩
   have hrun := (DhcpEffect.accept_ack_effect asRef cl inst EInst _ entropy m f t c₁).mp h
@@ -343,8 +343,8 @@ theorem accept_ok (hlaw : Lawful inst) {config : ClientConfig} {vals : Slice U8}
     have hfok := hff.times_ok
     have hfrom' := fuzz_from asRef cl inst EInst hfacts hfrom hok hfz
     obtain ⟨haddr, scr3, rfl, hix3⟩ :=
-      configure_frame asRef cl inst hlaw.1 hcf (hix.congr asRef inst rfl rfl)
-    obtain ⟨rv⟩ := vendor_notices_frame asRef cl inst hlaw.1 hvn
+      configure_frame asRef cl inst hlaw.2.1 hcf (hix.congr asRef inst rfl rfl)
+    obtain ⟨rv⟩ := vendor_notices_frame asRef cl inst hlaw.2.1 hvn
       (Indexed.congr asRef inst hix3 rfl rfl) hinv.queue hroom1
     have hc4 := rv.client_eq
     have hq1 := rv.queue_holds
@@ -383,9 +383,10 @@ theorem accept_ok (hlaw : Lawful inst) {config : ClientConfig} {vals : Slice U8}
       · subst ho; trivial
     rw [DhcpEffect.awaits_check_eq, Result.ok.injEq] at haw
     unfold DhcpEffect.awaitsOf at haw
-    have hph : (({ withScratch { withScratch { reread c idx scr with nak_backoff_ms := 0#u64 } scr3
-        with entropy_index := i1 } scr4 with outputs := q1 } :
-        Client B M V D W S OFFERS OUT)).phase = c.phase := rfl
+    have hph : (({ withScratch (M := M) { withScratch (M := M)
+          { reread c idx scr with nak_backoff_ms := 0#u64 } scr3 with entropy_index := i1 } scr4
+          with outputs := q1 } :
+        Client B M O Q V W S)).phase = c.phase := rfl
     rw [hph] at haw
     rcases hp with hp | hp | hp | hp <;> rw [hp] at haw <;> simp only [] at haw <;> subst haw
     · match take with
@@ -432,10 +433,10 @@ theorem accept_ok (hlaw : Lawful inst) {config : ClientConfig} {vals : Slice U8}
 /-- `Client.answer` in REQUESTING, REBOOTING, RENEWING or REBINDING, on a
 message of the outstanding transaction that names this client. -/
 theorem answer_ok (hlaw : Lawful inst) {config : ClientConfig} {vals : Slice U8} {entropy : E}
-    (c c₁ : Client B M V D W S OFFERS OUT) (g : Ghost)
-    (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT))) (m : Received B)
+    (c c₁ : Client B M O Q V W S) (g : Ghost)
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S))) (m : Received B)
     (idx : dhcp.Index) (scr : S) (sl : Slice U8)
-    (hpre : Pre asRef inst EInst config vals entropy c g T m)
+    (hpre : Pre (OUT := OUT) asRef inst EInst config vals entropy c g T m)
     (hfl : Floor inst scr) (hix : Indexed asRef inst (reread c idx scr) m sl)
     (hp : c.phase = .Requesting ∨ c.phase = .Rebooting ∨ c.phase = .Renewing ∨
       c.phase = .Rebinding)
@@ -445,7 +446,7 @@ theorem answer_ok (hlaw : Lawful inst) {config : ClientConfig} {vals : Slice U8}
         | none => (msgOf asRef m).htype = (stateOf asRef inst c g).htype ∧
             (msgOf asRef m).hwAddr = (stateOf asRef inst c g).hw)
     (h : Client.answer asRef cl inst EInst (reread c idx scr) entropy m = ok c₁) :
-    StageConcl asRef inst EInst config vals entropy g T
+    StageConcl asRef inst OUT EInst config vals entropy g T
         ⟨c, some (.recv (msgOf asRef m) false c.now.val), c₁⟩ ∧
       Grow c c₁ ∧ Settles asRef cl inst EInst entropy 3 c₁ := by
   have hinv := hpre.inv
@@ -459,7 +460,7 @@ theorem answer_ok (hlaw : Lawful inst) {config : ClientConfig} {vals : Slice U8}
   have noop : ∀ scr', Floor inst scr' →
       Dhcp.ClientStep (stateOf asRef inst c g) (.recv (msgOf asRef m) false c.now.val)
         (stateOf asRef inst c g) [] → c₁ = reread c idx scr' →
-      StageConcl asRef inst EInst config vals entropy g T
+      StageConcl asRef inst OUT EInst config vals entropy g T
           ⟨c, some (.recv (msgOf asRef m) false c.now.val), c₁⟩ ∧
         Grow c c₁ ∧ Settles asRef cl inst EInst entropy 3 c₁ := by
     intro scr' hfl' hstep hc
@@ -478,7 +479,7 @@ theorem answer_ok (hlaw : Lawful inst) {config : ClientConfig} {vals : Slice U8}
   cases (DhcpEffect.answer_effect asRef cl inst EInst _ entropy m c₁).mp h with
   | other hA hN => exact noop scr hfl (other hA hN) rfl
   | nak hk hn =>
-    have hroom1 : (itemsOf c.outputs).length < OUT.val := by have := hpre.room; omega
+    have hroom1 : (itemsOf inst c.outputs).length < OUT := by have := hpre.room; omega
     obtain ⟨q, ns, c₂, nb, hq, ⟨hns, hnot, hres, rfl⟩⟩ :=
       nak_frame asRef cl inst EInst hn hinv.queue hroom1
     obtain ⟨tt, e, a, ⟨rfl, he⟩⟩ := restart_frame asRef cl inst EInst hres
@@ -501,7 +502,7 @@ theorem answer_ok (hlaw : Lawful inst) {config : ClientConfig} {vals : Slice U8}
     have hc : c.candidate = none := hc'
     have hack : (msgOf asRef m).msgType = some .ack := by rw [hmt, hk]; rfl
     have hmm := hm _ hk rfl
-    obtain ⟨f', scr2, hf', ⟨hix2, hfm⟩⟩ := facts_spec asRef cl inst hlaw.1 hix
+    obtain ⟨f', scr2, hf', ⟨hix2, hfm⟩⟩ := facts_spec asRef cl inst hlaw.2.1 hix
     rw [hf', Result.ok.injEq, Prod.mk.injEq] at hf
     obtain ⟨rfl, rfl⟩ := hf
     have hbiff := ack_for_iff asRef cl inst c _ g _ b hinv.shape hp rfl rfl rfl rfl hb
@@ -545,19 +546,19 @@ theorem answer_ok (hlaw : Lawful inst) {config : ClientConfig} {vals : Slice U8}
 /-- SELECTING on a message of the outstanding DHCPDISCOVER that names this
 client: a selectable DHCPOFFER is kept, any other message discarded. -/
 theorem selecting_ok (hlaw : Lawful inst) {config : ClientConfig} {vals : Slice U8} {entropy : E}
-    (c c₁ : Client B M V D W S OFFERS OUT) (g : Ghost)
-    (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT))) (m : Received B)
+    (c c₁ : Client B M O Q V W S) (g : Ghost)
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S))) (m : Received B)
     (idx : dhcp.Index) (scr : S) (sl : Slice U8)
-    (hpre : Pre asRef inst EInst config vals entropy c g T m)
+    (hpre : Pre (OUT := OUT) asRef inst EInst config vals entropy c g T m)
     (hfl : Floor inst scr) (hix : Indexed asRef inst (reread c idx scr) m sl)
-    (hp : c.phase = .Selecting) (hcount : c.offer_count.val < OFFERS.val)
+    (hp : c.phase = .Selecting) (hcount : c.offer_count.val < (rowsOf inst c.offers).length)
     (hx : m.reading.header.xid = c.xid)
     (hid : match (msgOf asRef m).opts 61 with
         | some id => (stateOf asRef inst c g).clientId = some id
         | none => (msgOf asRef m).htype = (stateOf asRef inst c g).htype ∧
             (msgOf asRef m).hwAddr = (stateOf asRef inst c g).hw)
     (h : DhcpEffect.SelectingRun asRef cl inst (reread c idx scr) m c₁) :
-    StageConcl asRef inst EInst config vals entropy g T
+    StageConcl asRef inst OUT EInst config vals entropy g T
         ⟨c, some (.recv (msgOf asRef m) false c.now.val), c₁⟩ ∧
       Grow c c₁ ∧ Settles asRef cl inst EInst entropy 3 c₁ := by
   have hinv := hpre.inv
@@ -567,7 +568,7 @@ theorem selecting_ok (hlaw : Lawful inst) {config : ClientConfig} {vals : Slice 
   have hmy := rb.yiaddr
   have hsp : (stateOf asRef inst c g).phase = .selecting := by simp [stateOf, hp, phaseOf]
   have noop : ∀ scr', Floor inst scr' → c₁ = reread c idx scr' →
-      StageConcl asRef inst EInst config vals entropy g T
+      StageConcl asRef inst OUT EInst config vals entropy g T
           ⟨c, some (.recv (msgOf asRef m) false c.now.val), c₁⟩ ∧
         Grow c c₁ ∧ Settles asRef cl inst EInst entropy 3 c₁ := by
     intro scr' hfl' hc
@@ -575,26 +576,26 @@ theorem selecting_ok (hlaw : Lawful inst) {config : ClientConfig} {vals : Slice 
     exact recv_noop asRef cl inst EInst c g T idx scr' _ hinv hfl' hpre.stop hpre.lease hpre.next
       (fun h => .selectingDiscard _ _ _ _ hsp (fun h' => h ⟨hsp, h'⟩))
   -- the scratch arena after the option scans of a DHCPOFFER
-  have scans : ∀ {s1 : U32} {c2 c3 c4 : Client B M V D W S OFFERS OUT} {ls : Option Duration}
+  have scans : ∀ {s1 : U32} {c2 c3 c4 : Client B M O Q V W S} {ls : Option Duration}
       {acc : Bool}, Client.word asRef cl inst (reread c idx scr) m 54#u8 = ok (some s1, c2) →
       Client.duration_option asRef cl inst c2 m 51#u8 = ok (ls, c3) →
       Client.acceptable asRef cl inst c3 m s1 ls = ok (acc, c4) →
       (msgOf asRef m).serverId = some (ofU32 s1) ∧
         ∃ scr', c4 = reread c idx scr' ∧ Floor inst scr' := by
     intro s1 c2 c3 c4 ls acc hw hd ha
-    obtain ⟨r, scr2, hw', ⟨hix2, hr⟩⟩ := word_spec asRef cl inst hlaw.1 hix 54#u8
+    obtain ⟨r, scr2, hw', ⟨hix2, hr⟩⟩ := word_spec asRef cl inst hlaw.2.1 hix 54#u8
     rw [hw', Result.ok.injEq, Prod.mk.injEq] at hw
     obtain ⟨rfl, rfl⟩ := hw
-    obtain ⟨r3, scr3, hd', ⟨hix3, -⟩⟩ := duration_option_spec asRef cl inst hlaw.1 hix2 51#u8
+    obtain ⟨r3, scr3, hd', ⟨hix3, -⟩⟩ := duration_option_spec asRef cl inst hlaw.2.1 hix2 51#u8
     rw [hd', Result.ok.injEq, Prod.mk.injEq] at hd
     obtain ⟨rfl, rfl⟩ := hd
-    obtain ⟨scr4, rfl, hix4⟩ := acceptable_frame asRef cl inst hlaw.1 hix3 ha
+    obtain ⟨scr4, rfl, hix4⟩ := acceptable_frame asRef cl inst hlaw.2.1 hix3 ha
     exact ⟨(serverId_wordOf _).trans hr.symm, scr4, rfl, hix4.scratch⟩
   cases h with
   | other _ => exact noop scr hfl rfl
   | notHost _ _ => exact noop scr hfl rfl
   | noServer _ _ hw =>
-    obtain ⟨r, scr2, hw', ⟨hix2, -⟩⟩ := word_spec asRef cl inst hlaw.1 hix 54#u8
+    obtain ⟨r, scr2, hw', ⟨hix2, -⟩⟩ := word_spec asRef cl inst hlaw.2.1 hix 54#u8
     rw [hw', Result.ok.injEq, Prod.mk.injEq] at hw
     exact noop scr2 hix2.scratch hw.2.symm
   | refused _ _ _ _ hw _ _ hd ha =>
@@ -603,23 +604,23 @@ theorem selecting_ok (hlaw : Lawful inst) {config : ClientConfig} {vals : Slice 
   | offered hk hh s1 _ hw _ _ hd _ ha hc =>
     obtain ⟨hsid, scr', rfl, hfl'⟩ := scans hw hd ha
     rw [DhcpEngineValues.host_address_spec, Result.ok.injEq] at hh
-    obtain ⟨rc⟩ := collect_frame asRef cl inst (c := reread c idx scr') hcount hc
+    obtain ⟨rc⟩ := collect_frame asRef cl inst hlaw.1 (c := reread c idx scr') hcount hc
     rw [rc.client_eq]
     have hsel : Dhcp.selectableOffer (msgOf asRef m) :=
       ⟨by rw [hmt, hk]; rfl, by rw [hsid]; rfl, by rw [hmy]; exact hh⟩
     exact recv_collect asRef cl inst EInst c g T m idx scr' s1 rc.offer_count rc.offers
-      rc.choose_at rc.offer hpre hfl' hp hcount
+      rc.choose_at (DhcpBuild.offer m s1) hpre hfl' hp hcount
       (matches_of asRef inst c g m hpre.built hx (by rw [hk]; rfl) hid) hsel hx hsid hmx
-      hmy rc.count_val rc.offer_message rc.offer_server rc.offers_val
+      hmy rc.count_val rfl rfl rc.offers_val
 
 /-- The receive stage meets its contract. -/
-theorem receive_ok : ReceiveOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EInst := by
+theorem receive_ok : ReceiveOk (OUT := OUT) asRef cl inst EInst := by
   intro hlaw config vals entropy c c₁ g T m hinv hF hwithin hroom hquiet hbuilt hin
-  obtain ⟨hroom6, hor, hselc⟩ := room_facts asRef cl inst c hinv.queue hroom
+  obtain ⟨hroom6, hor, hselc⟩ := room_facts asRef cl inst hlaw.1 c hinv.queue hroom
   have htn := quiet_timer_none asRef cl inst EInst entropy c
     ⟨hinv.shape.started_le, hinv.now_le⟩ hor hquiet
   obtain ⟨hlease, hcand, hnext⟩ := none_facts c htn
-  have hfl0 : Floor inst c.arenas.scratch := hinv.scratch_room
+  have hfl0 : Floor inst c.scratch := hinv.scratch_room
   obtain ⟨rb⟩ := built_facts asRef hbuilt
   have hmt := rb.msg_type
   have run := (DhcpEffect.input_effect asRef cl inst EInst c entropy m c₁).mp hin
@@ -628,7 +629,7 @@ theorem receive_ok : ReceiveOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EIn
     have hst2 : ∀ x y, (reread c x y).phase = .Stopped := fun _ _ => hstop
     cases run with
     | otherXid _ =>
-      exact recv_stopped asRef cl inst EInst c g T c.index c.arenas.scratch hinv hfl0
+      exact recv_stopped asRef cl inst EInst c g T c.index c.scratch hinv hfl0
     | unnamed _ _ hs _ hi _ hid =>
       obtain ⟨rp⟩ := input_prefix asRef cl inst EInst hlaw c g T m hinv hbuilt
       obtain ⟨rfl, rfl, -, rfl⟩ := prefix_eq asRef cl inst rp hs hi hid
@@ -642,7 +643,7 @@ theorem receive_ok : ReceiveOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EIn
       | answered hp _ => rw [hst2] at hp; rcases hp with hp | hp | hp | hp <;> cases hp
       | informed hp _ _ => rw [hst2] at hp; cases hp
       | informingOther hp _ => rw [hst2] at hp; cases hp
-  · have hpre : Pre asRef inst EInst config vals entropy c g T m := {
+  · have hpre : Pre (OUT := OUT) asRef inst EInst config vals entropy c g T m := {
       inv := hinv, stop := hstop, lease := hlease, cand := hcand,
       next := hnext, room := hroom6, built := hbuilt }
     split
@@ -650,7 +651,7 @@ theorem receive_ok : ReceiveOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EIn
     next =>
       cases run with
       | otherXid hx =>
-        exact recv_noop asRef cl inst EInst c g T c.index c.arenas.scratch _ hinv hfl0 hstop hlease
+        exact recv_noop asRef cl inst EInst c g T c.index c.scratch _ hinv hfl0 hstop hlease
           hnext (fun _ => step_unmatched _ _ _ (unmatched_xid asRef inst c g m hbuilt hx))
       | unnamed _ _ hs _ hi _ hid =>
         obtain ⟨rp⟩ := input_prefix asRef cl inst EInst hlaw c g T m hinv hbuilt
@@ -689,7 +690,7 @@ theorem receive_ok : ReceiveOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EIn
         | informed hp hk hia =>
           rw [hph] at hp
           obtain ⟨ria⟩ :=
-            inform_ack_frame asRef cl inst hlaw.1 hia rp.indexed hinv.queue (by omega)
+            inform_ack_frame asRef cl inst hlaw.2.1 hia rp.indexed hinv.queue (by omega)
           rw [ria.client_eq]
           exact recv_inform asRef cl inst EInst c g T m rp.index ria.scratch ria.outputs
             ria.added hpre ria.indexed.scratch hp

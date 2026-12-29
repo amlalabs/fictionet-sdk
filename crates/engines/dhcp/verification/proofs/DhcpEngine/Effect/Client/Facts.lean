@@ -20,15 +20,15 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S : Type _} {OFFERS OUT : Usize}
+variable {B M O Q V W S : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S)
+  (inst : Memory M B O Q V W S)
 
 /-- A run of `Client::facts`. -/
-inductive FactsRun (c : Client B M V D W S OFFERS OUT) (m : Received B) :
-    Facts × Client B M V D W S OFFERS OUT → Prop
+inductive FactsRun (c : Client B M O Q V W S) (m : Received B) :
+    Facts × Client B M O Q V W S → Prop
   | run {o : Option U32} {o1 o2 o3 : Option Duration} {o4 : Option U32}
-      {c₁ c₂ c₃ c₄ c₅ : Client B M V D W S OFFERS OUT}
+      {c₁ c₂ c₃ c₄ c₅ : Client B M O Q V W S}
       (server : Client.word asRef cl inst c m 54#u8 = ok (o, c₁))
       (lease : Client.duration_option asRef cl inst c₁ m 51#u8 = ok (o1, c₂))
       (renewal : Client.duration_option asRef cl inst c₂ m 58#u8 = ok (o2, c₃))
@@ -38,8 +38,8 @@ inductive FactsRun (c : Client B M V D W S OFFERS OUT) (m : Received B) :
         (DhcpBuild.facts o o1 o2 o3 o4, c₅)
 
 /-- The effect lemma of `Client::facts`. -/
-theorem facts_effect (c : Client B M V D W S OFFERS OUT) (m : Received B)
-    (r : Facts × Client B M V D W S OFFERS OUT) :
+theorem facts_effect (c : Client B M O Q V W S) (m : Received B)
+    (r : Facts × Client B M O Q V W S) :
     Client.facts asRef cl inst c m = ok r ↔ FactsRun asRef cl inst c m r := by
   unfold Client.facts
   constructor

@@ -21,26 +21,26 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S E : Type _} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- The client a DHCPNAK leaves before its restart: the reboot refusal
 raised by `b`, and the address of the lease it held, if any, remembered. -/
-def nakCleared (c : Client B M V D W S OFFERS OUT) (b : Bool) : Client B M V D W S OFFERS OUT :=
+def nakCleared (c : Client B M O Q V W S) (b : Bool) : Client B M O Q V W S :=
   { c with reboot_rejected := c.reboot_rejected || b,
            previous_address := (c.lease.map (·.configuration.address)).or c.previous_address }
 
 /-- A run of `Client::nak`: one constructor per outcome. -/
-inductive NakRun (c : Client B M V D W S OFFERS OUT) (entropy : E) :
-    Client B M V D W S OFFERS OUT → Prop
-  | quiet {b : Bool} {c₂ : Client B M V D W S OFFERS OUT}
+inductive NakRun (c : Client B M O Q V W S) (entropy : E) :
+    Client B M O Q V W S → Prop
+  | quiet {b : Bool} {c₂ : Client B M O Q V W S}
       (rebooting : Client.rebooting asRef cl inst c = ok b) (lease : c.lease = none)
       (restart : Client.restart asRef cl inst EInst (nakCleared c b) entropy c.nak_backoff_ms =
         ok c₂) :
       NakRun c entropy
         { c₂ with nak_backoff_ms := nakBackoffNext c.nak_backoff_ms c₂.config.nak_backoff_milliseconds_max }
-  | stopped {b : Bool} {l : Lease B} {c₁ c₂ : Client B M V D W S OFFERS OUT}
+  | stopped {b : Bool} {l : Lease B} {c₁ c₂ : Client B M O Q V W S}
       (rebooting : Client.rebooting asRef cl inst c = ok b) (lease : c.lease = some l)
       (notice : Client.notice asRef cl inst (nakCleared c b)
         (.StopAddress l.configuration.address) = ok c₁)
@@ -49,7 +49,7 @@ inductive NakRun (c : Client B M V D W S OFFERS OUT) (entropy : E) :
         { c₂ with nak_backoff_ms := nakBackoffNext c₁.nak_backoff_ms c₂.config.nak_backoff_milliseconds_max }
 
 /-- The client a DHCPNAK leaves when no lease was held. -/
-theorem nakCleared_none {c : Client B M V D W S OFFERS OUT} {b : Bool} (h : c.lease = none) :
+theorem nakCleared_none {c : Client B M O Q V W S} {b : Bool} (h : c.lease = none) :
     nakCleared c b =
       { c with reboot_rejected := c.reboot_rejected || b, lease := none } := by
   unfold nakCleared
@@ -57,7 +57,7 @@ theorem nakCleared_none {c : Client B M V D W S OFFERS OUT} {b : Bool} (h : c.le
   rfl
 
 /-- The client a DHCPNAK leaves when the lease `l` was held. -/
-theorem nakCleared_some {c : Client B M V D W S OFFERS OUT} {b : Bool} {l : Lease B}
+theorem nakCleared_some {c : Client B M O Q V W S} {b : Bool} {l : Lease B}
     (h : c.lease = some l) :
     nakCleared c b =
       { c with reboot_rejected := c.reboot_rejected || b,
@@ -67,7 +67,7 @@ theorem nakCleared_some {c : Client B M V D W S OFFERS OUT} {b : Bool} {l : Leas
   rfl
 
 /-- The effect lemma of `Client::nak`. -/
-theorem nak_effect (c c' : Client B M V D W S OFFERS OUT) (entropy : E) :
+theorem nak_effect (c c' : Client B M O Q V W S) (entropy : E) :
     Client.nak asRef cl inst EInst c entropy = ok c' ↔ NakRun asRef cl inst EInst c entropy c' := by
   unfold Client.nak
   constructor

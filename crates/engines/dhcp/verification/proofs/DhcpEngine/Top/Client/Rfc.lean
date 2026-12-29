@@ -16,68 +16,159 @@ namespace ClientViews
 
 section Views
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {A B M O Q V W S E : Type} {OUT : Nat}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- The ghost fields as a tuple. -/
 def gT (g : Ghost) : Dhcp.IPv4 × Bool × List Dhcp.IPv4 × List Dhcp.Message :=
   (g.lastDst, g.broadcastTried, g.noReuse, g.offers)
 
 /-- A stage as a triple. -/
-def sT (st : Stage (Client B M V D W S OFFERS OUT)) :
-    Client B M V D W S OFFERS OUT × Option Dhcp.ClientEvent × Client B M V D W S OFFERS OUT :=
+def sT (st : Stage (Client B M O Q V W S)) :
+    Client B M O Q V W S × Option Dhcp.ClientEvent × Client B M O Q V W S :=
   (st.before, st.event, st.after)
 
 /-- A step of the trace with its stage as a triple. -/
-def pT (p : Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT)) :
+def pT (p : Dhcp.ClientRunStep × Stage (Client B M O Q V W S)) :
     Dhcp.ClientRunStep ×
-      (Client B M V D W S OFFERS OUT × Option Dhcp.ClientEvent × Client B M V D W S OFFERS OUT) :=
+      (Client B M O Q V W S × Option Dhcp.ClientEvent × Client B M O Q V W S) :=
   (p.1, sT p.2)
 
-theorem state_eq (c : Client B M V D W S OFFERS OUT) (g : Ghost) :
-    stateOf asRef inst c g = clState asRef inst c (gT g) := rfl
+/-- What the RFC reads of a client's settings, in its configuration and in the
+builder. -/
+structure Same (b : builder.Builder A) (config : ClientConfig) (vals : Slice U8) : Prop where
+  htype : DhcpEngineClient.ofU8 config.htype = clHtype b
+  hw : DhcpEngineClient.ofBytes (DhcpEngineSend.hwOf config) = clHw b
+  client_id : (DhcpEngineSend.clientIdOf config vals.val).map DhcpEngineClient.ofBytes = clCid b
+  request_list : ∀ {X : Type} (f : List U8 → X),
+    config.prl.map (fun span => f (DhcpEngineSend.spanOctets vals.val span)) =
+      b.settings.request_list.map fun x => f x.val
+  vendor_class : ∀ {X : Type} (f : List U8 → X),
+    config.vendor_class.map (fun span => f (DhcpEngineSend.spanOctets vals.val span)) =
+      b.settings.vendor_class.map fun x => f x.val
+  known_server : config.known_server = b.settings.known_server
+  message_bytes : config.maximum_size = b.settings.message_bytes
+  bound_lease_least : config.lease_seconds_min.val = clSeconds b.settings.bound_lease_least
 
-theorem outs_eq (c c' : Client B M V D W S OFFERS OUT) (s : Dhcp.ClientState) (e : Dhcp.ClientEvent) :
-    outsOf c.config (valsOf inst c) s e (sendsIn c c') =
-      clOuts c.config (clVals inst c) s e (clSends c c' OUT) := rfl
+/-- A list the builder copied is the program's. -/
+theorem held_eq {vals : List U8} {x : Option (Slice U8)} {span : Option server.config.Span}
+    (held : DhcpEffect.HeldMaybe vals x span) {X : Type} (f : List U8 → X) :
+    span.map (fun span => f (DhcpEngineSend.spanOctets vals span)) = x.map fun x => f x.val := by
+  cases x with
+  | none => simp only [DhcpEffect.HeldMaybe] at held; rw [held]; rfl
+  | some x =>
+    simp only [DhcpEffect.HeldMaybe] at held
+    obtain ⟨_, rfl, held⟩ := held
+    exact congrArg (some ∘ f) held.octets
+
+theorem same_of_made {b : builder.Builder A} {vals : Slice U8} {c : Client B M O Q V W S}
+    (made : DhcpEffect.Made inst b.settings OUT vals c) : Same b c.config vals := by
+  obtain ⟨waits, copied, checked⟩ := made.settings
+  have htype : DhcpEngineClient.ofU8 c.config.htype = clHtype b := by
+    rw [copied.htype]
+    cases b.settings.hardware <;> rfl
+  have hw : DhcpEngineClient.ofBytes (DhcpEngineSend.hwOf c.config) = clHw b := by
+    rw [copied.hardware]
+    cases b.settings.hardware <;> rfl
+  refine { htype, hw, client_id := ?_, request_list := held_eq copied.request_list,
+           vendor_class := held_eq copied.vendor_class, known_server := copied.known_server,
+           message_bytes := copied.message_bytes,
+           bound_lease_least := copied.bound_lease_least ▸ checked.bound_lease_least }
+  have held := copied.client_id
+  unfold DhcpEngineSend.clientIdOf
+  cases id : b.settings.client_id with
+  | Absent => simp only [id, DhcpEffect.HeldId] at held; rw [held]; rfl
+  | Hardware =>
+    simp only [id, DhcpEffect.HeldId] at held
+    rw [held, ← htype, ← hw]
+    rfl
+  | Octets x =>
+    simp only [id, DhcpEffect.HeldId] at held
+    obtain ⟨_, is, held⟩ := held
+    rw [is]
+    exact congrArg (some ∘ DhcpEngineClient.ofBytes) held.octets
+
+variable {b : builder.Builder A} {config : ClientConfig} {vals : Slice U8}
+
+theorem state_eq (same : Same b config vals) {c : Client B M O Q V W S}
+    (reads : Reads inst config vals c) (g : Ghost) :
+    stateOf asRef inst c g = clState asRef b c (gT g) := by
+  have arena : valsOf inst c = vals := by simp only [valsOf, reads.2, Result.match.ok]
+  unfold stateOf
+  rw [arena, reads.1, same.client_id, same.htype, same.hw, same.bound_lease_least]
+  rfl
+
+theorem message_eq (same : Same b config vals) (s : Send) :
+    DhcpEngineSend.sendToMessage config vals.val s = clMsgOf b s := by
+  have size : (DhcpEngineSend.hwOf config).length = (clHw b).length := by
+    rw [← same.hw, DhcpEngineClient.ofBytes, List.length_map]
+  have hw : DhcpEngineSend.specBytes (DhcpEngineSend.hwOf config) = clHw b := same.hw
+  have htype : DhcpEngineSend.specOctet config.htype = clHtype b := same.htype
+  have id : (DhcpEngineSend.clientIdOf config vals.val).map DhcpEngineSend.specBytes = clCid b :=
+    same.client_id
+  unfold DhcpEngineSend.sendToMessage DhcpEngineSend.chaddrOf
+  rw [size, hw, htype, id, same.message_bytes, same.request_list DhcpEngineSend.specBytes,
+    same.request_list fun x => DhcpEngineSend.specBytes (x.filter DhcpEngineSend.keptBeforeDiscover),
+    same.vendor_class DhcpEngineSend.specBytes]
+  rfl
+
+theorem outs_eq (same : Same b config vals) {c : Client B M O Q V W S}
+    (reads : Reads inst config vals c) (c' : Client B M O Q V W S) (s : Dhcp.ClientState)
+    (e : Dhcp.ClientEvent) :
+    outsOf inst c (valsOf inst c) s e (sendsIn inst c c') =
+      clOuts inst b c s e (clSends B inst c c') := by
+  have arena : valsOf inst c = vals := by simp only [valsOf, reads.2, Result.match.ok]
+  unfold outsOf
+  rw [arena, reads.1]
+  simp only [message_eq same]
+  rfl
 
 theorem ghost_eq (g : Ghost) (s : Dhcp.ClientState) (e : Dhcp.ClientEvent)
-    (c' : Client B M V D W S OFFERS OUT)
+    (c' : Client B M O Q V W S)
     (out : List (Dhcp.ClientSend × Dhcp.Message × Dhcp.Bytes × Dhcp.Dest)) :
     gT (ghostNext g s e c' out) = clGhostNext (gT g) s e c' out := rfl
 
-theorem steps_eq (ss : List (Stage (Client B M V D W S OFFERS OUT))) (g : Ghost) :
+theorem steps_eq (same : Same b config vals) (ss : List (Stage (Client B M O Q V W S))) (g : Ghost)
+    (reads : ∀ p ∈ (stepsOf asRef inst g ss).1,
+      Reads inst config vals p.2.before ∧ Reads inst config vals p.2.after) :
     ((stepsOf asRef inst g ss).1.map pT, gT (stepsOf asRef inst g ss).2) =
-      clSteps (Client B M V D W S OFFERS OUT) asRef inst OUT (gT g) (ss.map sT) := by
+      clSteps B (Client B M O Q V W S) asRef inst b (gT g) (ss.map sT) := by
   induction ss generalizing g with
   | nil => rfl
   | cons st rest ih =>
-    obtain ⟨b, ev, a⟩ := st
-    cases ev with
-    | none => exact ih g
+    obtain ⟨before, event, after⟩ := st
+    cases event with
+    | none => exact ih g reads
     | some e =>
-      have ih' := ih (ghostNext g (stateOf asRef inst b g) e a
-        (outsOf b.config (valsOf inst b) (stateOf asRef inst b g) e (sendsIn b a)))
-      exact congrArg (fun p => (pT (_, ⟨b, some e, a⟩) :: p.1, p.2)) ih'
+      obtain ⟨old, new⟩ : Reads inst config vals before ∧ Reads inst config vals after :=
+        reads _ List.mem_cons_self
+      let s := stateOf asRef inst before g
+      let out := outsOf inst before (valsOf inst before) s e (sendsIn inst before after)
+      let g' := ghostNext g s e after out
+      refine (congrArg
+        (fun p => (pT (⟨s, e, stateOf asRef inst after g', out⟩, ⟨before, some e, after⟩) :: p.1, p.2))
+        (ih g' fun p hp => reads p (List.mem_cons_of_mem _ hp))).trans ?_
+      simp only [out, s, g', state_eq asRef inst same old, state_eq asRef inst same new,
+        outs_eq inst same old]
+      rfl
 
-theorem trace_eq (stages : Nat → List (Stage (Client B M V D W S OFFERS OUT))) (k : Nat) :
+theorem trace_eq (same : Same b config vals) (stages : Nat → List (Stage (Client B M O Q V W S)))
+    (k : Nat) (reads : ∀ p ∈ (traceOf asRef inst stages k).1,
+      Reads inst config vals p.2.before ∧ Reads inst config vals p.2.after) :
     ((traceOf asRef inst stages k).1.map pT, gT (traceOf asRef inst stages k).2) =
-      clTrace (Client B M V D W S OFFERS OUT) asRef inst OUT (fun i => (stages i).map sT) k := by
+      clTrace B (Client B M O Q V W S) asRef inst b (fun i => (stages i).map sT) k := by
   induction k with
   | zero => rfl
   | succ k ih =>
-    rw [List.range_succ, List.foldl_append, ← ih]
+    have reads : ∀ p ∈ (traceOf asRef inst stages k).1 ++
+        (stepsOf asRef inst (traceOf asRef inst stages k).2 (stages k)).1, _ := reads
+    rw [List.range_succ, List.foldl_append, ← ih fun p hp => reads p (List.mem_append_left _ hp)]
     simp only [List.foldl_cons, List.foldl_nil]
-    rw [← steps_eq]
+    rw [← steps_eq asRef inst same _ _ fun p hp => reads p (List.mem_append_right _ hp)]
     simp [traceOf]
 
-theorem trace_fst (stages : Nat → List (Stage (Client B M V D W S OFFERS OUT))) (k : Nat) :
-    (clTrace (Client B M V D W S OFFERS OUT) asRef inst OUT (fun i => (stages i).map sT) k).1 =
-      (traceOf asRef inst stages k).1.map pT := by
-  rw [← trace_eq]
-
-theorem src_eq (entropy : E) (tr : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT))) :
+theorem src_eq (entropy : E) (tr : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S))) :
     srcOf EInst entropy tr = clSrc EInst entropy (tr.map pT) := by
   unfold srcOf
   congr 1
@@ -96,15 +187,24 @@ theorem src_eq (entropy : E) (tr : List (Dhcp.ClientRunStep × Stage (Client B M
       rw [List.getElem?_map]
       cases tr[j]? <;> rfl
 
-theorem pumped_eq (entropy : E) {fuel : Nat} {c c' : Client B M V D W S OFFERS OUT}
-    {rest : List (Stage (Client B M V D W S OFFERS OUT))}
+theorem event_eq (c : Client B M O Q V W S) (t : Timer) :
+    eventOf asRef inst c t = clEventOf asRef inst c t := by
+  cases t with
+  | Choose =>
+    unfold eventOf rowsOf
+    generalize (inst.coreconvertAsRefSelf_OffersSliceOptionOfferInst.as_ref c.offers).match = r
+    cases r <;> rfl
+  | _ => rfl
+
+theorem pumped_eq (entropy : E) {fuel : Nat} {c c' : Client B M O Q V W S}
+    {rest : List (Stage (Client B M O Q V W S))}
     (h : Pumped asRef cl inst EInst entropy fuel c c' rest) :
-    clPumped (Client B M V D W S OFFERS OUT) asRef cl inst EInst entropy fuel c c' (rest.map sT) := by
+    clPumped (Client B M O Q V W S) asRef cl inst EInst entropy fuel c c' (rest.map sT) := by
   induction h with
   | spent c => exact ⟨rfl, rfl⟩
   | idle fuel c hf => exact Or.inl ⟨hf, rfl, rfl⟩
   | fired fuel c c₁ c' rest t ht hf _ ih =>
-    exact Or.inr ⟨t, c₁, rest.map sT, ⟨ht, hf, ih, rfl⟩⟩
+    exact Or.inr ⟨t, c₁, rest.map sT, ⟨ht, hf, ih, by rw [← event_eq]; rfl⟩⟩
 
 end Views
 
@@ -112,20 +212,22 @@ end ClientViews
 
 open ClientViews
 
-/-- `MeetsRfc` for every memory, entropy and payload type is the
-written-out statement. -/
-theorem client_rfc_of_meets
-    (h : ∀ {B M V D W S E : Type} {OFFERS OUT : Usize}
-      (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-      (inst : Memory M V D W S) (EInst : Entropy E),
-      MeetsRfc (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EInst) :
-    clRunsRfc Client.step := by
-  intro B M V D W S E OFFERS OUT asRef cl inst EInst hs hv hcl
-  obtain ⟨hrand, hrun⟩ := h (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EInst hs hv hcl
-  intro config arenas c0 hnew entropy n st act obs h0 hstep htime hbuilt
-  obtain ⟨stages, hst, hok, hdue⟩ := hrun config arenas c0 hnew entropy n st act obs h0 hstep
-    htime hbuilt
-  refine ⟨hrand, fun i => (stages i).map sT, fun i hi => ?_, ?_⟩
+/-- The client's top theorem, stated against the RFC spec alone: every run
+of the translated client from `Builder::build_in`, for every builder it
+accepts, every lawful memory and every entropy source, is cut into stages
+whose trace `Dhcp.ClientRunOk` allows, and after every call no deadline of
+the spec is overdue. -/
+theorem client_meets_rfc_rfc : clRunsRfc Client.step := by
+  intro A B M O Q V W S E asRef cl inst EInst offers outputs values _ scratch hcl b arenas c0 hnew
+    entropy n st act obs h0 hstep htime hbuilt
+  subst h0
+  obtain ⟨N, vals, made⟩ := DhcpEffect.build_in_ok outputs values hnew
+  obtain ⟨hinv, hquiet⟩ := made_ok asRef cl inst EInst made entropy
+  obtain ⟨stages, hst, hok, hdue, reads⟩ := run_meets asRef cl inst EInst
+    (DhcpClientTop.stage_contracts asRef cl inst EInst) hcl ⟨offers, scratch, values⟩
+    (st 0).config vals entropy n st act obs hinv hquiet hstep htime hbuilt
+  have same := same_of_made inst made
+  refine ⟨pol_random_must, fun i => (stages i).map sT, fun i hi => ?_, ?_⟩
   · have h := hst i hi
     dsimp only
     generalize act i = a at h ⊢
@@ -158,20 +260,15 @@ theorem client_rfc_of_meets
   · dsimp only
     have hmap : ∀ k, ((traceOf asRef inst stages k).1.map pT).map (·.1) =
         (traceOf asRef inst stages k).1.map (·.1) := fun k => by rw [List.map_map]; rfl
-    have hok' := hok
-    have hdue' := hdue
-    rw [src_eq] at hok' hdue'
-    simp only [hmap] at hok' hdue'
-    simp only [trace_fst, hmap]
-    exact ⟨hok', hdue'⟩
-
-/-- The client's top theorem, stated against the RFC spec alone: every run
-of the translated client from `Builder::build_in`, for every builder it
-accepts, every lawful memory and every entropy source, is cut into stages
-whose trace `Dhcp.ClientRunOk` allows, and after every call no deadline of
-the spec is overdue. -/
-theorem client_meets_rfc_rfc : clRunsRfc Client.step :=
-  client_rfc_of_meets (fun asRef cl inst EInst => DhcpClientTop.client_meets_rfc asRef cl inst EInst)
+    have trace : ∀ k ≤ n, (clTrace B (Client B M O Q V W S) asRef inst b
+        (fun i => (stages i).map sT) k).1 = (traceOf asRef inst stages k).1.map pT := fun k hk => by
+      obtain ⟨U, longer⟩ := traceOf_prefix asRef inst stages k n hk
+      rw [← trace_eq asRef inst same stages k fun p hp =>
+        reads p (longer ▸ List.mem_append_left _ hp)]
+    rw [src_eq, same.htype, same.hw, same.known_server, ← hmap] at hok
+    rw [src_eq] at hdue
+    rw [trace n le_rfl]
+    exact ⟨hok, fun k hk => by rw [trace k hk]; exact hmap k ▸ hdue k hk⟩
 
 #print axioms client_meets_rfc_rfc
 

@@ -4,7 +4,7 @@ import DhcpEngine.Lemmas.Client.Run.Top
 
 The stages of the lease timers and of a retransmission each add one step to
 the run. This module reads the run-level quantities of a run grown by one
-step from the run before and the step: the queue's items (`itemsOf_of_holds`),
+step from the run before and the step: the queue's items (`itemsOf_of_queued`),
 the last picked 'xid' (`lastXid_concat`), the outstanding exchange
 (`clientRetryContext_concat`), and the draw that times a retransmission whose
 context the new step creates (`jitter_last`). -/
@@ -16,24 +16,6 @@ open DhcpEngineClient (phaseOf leaseOf ofU32 ofU8 ofU16 ofBytes)
 namespace DhcpClientStageRenew
 
 open DhcpClientView
-
-/-- A queue that holds `xs` has `xs` as its items. -/
-theorem itemsOf_of_holds {T : Type} {N : Usize} (q : fictionet_core.queue.Queue T N)
-    (xs : List T) (h : QueueProofs.Holds q xs) : itemsOf q = xs := by
-  obtain ⟨hlen, _, _, hslot⟩ := h
-  have hall : ∀ m, m ≤ xs.length →
-      (List.range m).filterMap (fun k => (q.slots.val[QueueProofs.pos N.val q.head.val k]?).join) =
-        xs.take m := by
-    intro m
-    induction m with
-    | zero => intro _; rfl
-    | succ m ih =>
-      intro hm
-      rw [List.range_succ, List.filterMap_append, ih (by omega), List.take_add_one]
-      have hk := hslot m (by omega)
-      simp [hk, List.getElem?_eq_getElem (show m < xs.length by omega)]
-  unfold itemsOf
-  rw [hlen, hall xs.length (Nat.le_refl _), List.take_length]
 
 /-- The last picked 'xid' after one more step. -/
 theorem lastXid_concat (L : List Dhcp.ClientRunStep) (r : Dhcp.ClientRunStep) :
@@ -129,15 +111,15 @@ theorem ctx_count_le (L : List Dhcp.ClientRunStep) (j start k count sent sent' :
 
 section Src
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- The draw of an exchange context that the last step of the run first
 reaches is the last draw that step takes. -/
 theorem jitter_last (entropy : E)
-    (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT)))
-    (r : Dhcp.ClientRunStep) (st : Stage (Client B M V D W S OFFERS OUT))
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S)))
+    (r : Dhcp.ClientRunStep) (st : Stage (Client B M O Q V W S))
     (start count sent : Nat)
     (hctx : Dhcp.clientRetryContext ((T ++ [(r, st)]).map (·.1)) = some (start, count, sent))
     (hnew : ∀ j < T.length, contextAt (T.map (·.1)) j ≠ some (start, count)) :
@@ -167,7 +149,7 @@ theorem jitter_last (entropy : E)
 
 /-- A context the last step creates afresh (its start is that step) was
 reached by no earlier step. -/
-theorem fresh_ctx (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT)))
+theorem fresh_ctx (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S)))
     (count : Nat) : ∀ j < T.length, contextAt (T.map (·.1)) j ≠ some (T.length, count) := by
   intro j hj h
   unfold contextAt at h
@@ -184,7 +166,7 @@ theorem fresh_ctx (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFF
 
 /-- A context one retransmission past the one outstanding at the end of the
 run was reached by no earlier step. -/
-theorem next_ctx (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT)))
+theorem next_ctx (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S)))
     (start count sent : Nat)
     (h : Dhcp.clientRetryContext (T.map (·.1)) = some (start, count, sent)) :
     ∀ j < T.length, contextAt (T.map (·.1)) j ≠ some (start, count + 1) := by
@@ -202,25 +184,25 @@ theorem next_ctx (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFE
 
 /-- A stage that queued one send after the outputs held before sent that
 send. -/
-theorem sendsIn_one (c c₁ : Client B M V D W S OFFERS OUT) (xs : List (Output B)) (send : Send)
-    (h0 : QueueProofs.Holds c.outputs xs) (h1 : QueueProofs.Holds c₁.outputs (xs ++ [.Send send])) :
-    sendsIn c c₁ = [send] := by
+theorem sendsIn_one (c c₁ : Client B M O Q V W S) (xs : List (Output B)) (send : Send)
+    (h0 : Queued inst OUT c.outputs xs) (h1 : Queued inst OUT c₁.outputs (xs ++ [.Send send])) :
+    sendsIn inst c c₁ = [send] := by
   unfold sendsIn
-  rw [itemsOf_of_holds _ _ h0, itemsOf_of_holds _ _ h1, List.drop_left]
+  rw [itemsOf_of_queued h0, itemsOf_of_queued h1, List.drop_left]
   rfl
 
 /-- The values arena read through `valsOf`. -/
-theorem valsOf_eq (c : Client B M V D W S OFFERS OUT) (vals : Slice U8)
-    (h : inst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref c.arenas.values = ok vals) :
+theorem valsOf_eq (c : Client B M O Q V W S) (vals : Slice U8)
+    (h : inst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref c.values = ok vals) :
     valsOf inst c = vals := by
   unfold valsOf
   rw [h, Result.match.ok]
 
 /-- The steps of one stage that is an RFC event. -/
-theorem stepsOf_one (g : Ghost) (c c₁ : Client B M V D W S OFFERS OUT) (e : Dhcp.ClientEvent) :
+theorem stepsOf_one (g : Ghost) (c c₁ : Client B M O Q V W S) (e : Dhcp.ClientEvent) :
     stepsOf asRef inst g [⟨c, some e, c₁⟩] =
       let s := stateOf asRef inst c g
-      let out := outsOf c.config (valsOf inst c) s e (sendsIn c c₁)
+      let out := outsOf inst c (valsOf inst c) s e (sendsIn inst c c₁)
       let g' := ghostNext g s e c₁ out
       ([(⟨s, e, stateOf asRef inst c₁ g', out⟩, ⟨c, some e, c₁⟩)], g') := by
   simp [stepsOf]

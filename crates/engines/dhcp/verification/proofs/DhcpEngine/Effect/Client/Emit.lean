@@ -18,19 +18,19 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S : Type _} {OFFERS OUT : Usize}
+variable {B M O Q V W S : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S)
+  (inst : Memory M B O Q V W S)
 
 /-- The client `emit` queues on: a DHCPDISCOVER marks one sent. -/
-def emitted (c : Client B M V D W S OFFERS OUT) (kind : Kind) : Client B M V D W S OFFERS OUT :=
+def emitted (c : Client B M O Q V W S) (kind : Kind) : Client B M O Q V W S :=
   match kind with
   | .Discover => { c with discover_sent := true }
   | _ => c
 
 /-- The effect lemma of `Client::emit`. -/
-theorem emit_effect (c : Client B M V D W S OFFERS OUT) (kind : Kind)
-    (c' : Client B M V D W S OFFERS OUT) :
+theorem emit_effect (c : Client B M O Q V W S) (kind : Kind)
+    (c' : Client B M O Q V W S) :
     Client.emit asRef cl inst c kind = ok c' ↔
       ∃ send, Client.message asRef cl inst c kind = ok send ∧
         Client.push asRef cl inst (emitted c kind) (.Send send) = ok c' := by

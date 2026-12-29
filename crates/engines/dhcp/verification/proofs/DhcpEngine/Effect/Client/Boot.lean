@@ -20,20 +20,20 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S E : Type _} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- A run of `Client::boot`: one constructor per outcome. -/
-inductive BootRun (c : Client B M V D W S OFFERS OUT) (entropy : E) :
-    Option (Lease B) → Client B M V D W S OFFERS OUT → Prop
+inductive BootRun (c : Client B M O Q V W S) (entropy : E) :
+    Option (Lease B) → Client B M O Q V W S → Prop
   /-- No saved lease: the restart. -/
-  | fresh {c₁ : Client B M V D W S OFFERS OUT}
+  | fresh {c₁ : Client B M O Q V W S}
       (restart : Client.restart asRef cl inst EInst
         { c with last_xid := none, nak_backoff_ms := 0#u64 } entropy 0#u64 = ok c₁) :
       BootRun c entropy none c₁
   /-- A saved lease to reboot with. -/
-  | reboot {l : Lease B} {c₁ : Client B M V D W S OFFERS OUT}
+  | reboot {l : Lease B} {c₁ : Client B M O Q V W S}
       (restart : Client.restart asRef cl inst EInst
         { c with last_xid := none, nak_backoff_ms := 0#u64 } entropy 0#u64 = ok c₁)
       (times : times_ok l.t1 l.t2 l.expires = ok true)
@@ -42,7 +42,7 @@ inductive BootRun (c : Client B M V D W S OFFERS OUT) (entropy : E) :
       BootRun c entropy (some l)
         { c₁ with next_at := some c₁.now, phase := Phase.InitReboot, remembered := some l }
   /-- A saved lease the client does not reboot with: the restart. -/
-  | kept_init {l : Lease B} {c₁ : Client B M V D W S OFFERS OUT} {b b1 : Bool}
+  | kept_init {l : Lease B} {c₁ : Client B M O Q V W S} {b b1 : Bool}
       (restart : Client.restart asRef cl inst EInst
         { c with last_xid := none, nak_backoff_ms := 0#u64 } entropy 0#u64 = ok c₁)
       (times : times_ok l.t1 l.t2 l.expires = ok b)
@@ -51,8 +51,8 @@ inductive BootRun (c : Client B M V D W S OFFERS OUT) (entropy : E) :
       BootRun c entropy (some l) c₁
 
 /-- The effect lemma of `Client::boot`. -/
-theorem boot_effect (c : Client B M V D W S OFFERS OUT) (entropy : E)
-    (saved : Option (Lease B)) (c' : Client B M V D W S OFFERS OUT) :
+theorem boot_effect (c : Client B M O Q V W S) (entropy : E)
+    (saved : Option (Lease B)) (c' : Client B M O Q V W S) :
     Client.boot asRef cl inst EInst c entropy saved = ok c' ↔
       BootRun asRef cl inst EInst c entropy saved c' := by
   constructor

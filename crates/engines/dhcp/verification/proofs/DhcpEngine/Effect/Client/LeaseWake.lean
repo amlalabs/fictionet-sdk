@@ -17,12 +17,12 @@ set_option autoImplicit false
 
 namespace DhcpClientTimers
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S)
+  (inst : Memory M B O Q V W S)
 
 /-- `Client.lease_wake`. -/
-def leaseWakeOf (c : Client B M V D W S OFFERS OUT) : Option U64 :=
+def leaseWakeOf (c : Client B M O Q V W S) : Option U64 :=
   match c.lease with
   | none => none
   | some l =>
@@ -31,7 +31,7 @@ def leaseWakeOf (c : Client B M V D W S OFFERS OUT) : Option U64 :=
     | .Renewing => Machines.earliest l.expires l.t2
     | _ => l.expires
 
-theorem lease_wake_eq (c : Client B M V D W S OFFERS OUT) :
+theorem lease_wake_eq (c : Client B M O Q V W S) :
     Client.lease_wake asRef cl inst c = ok (leaseWakeOf c) := by
   have he := Machines.earliest_spec
   unfold Client.lease_wake leaseWakeOf

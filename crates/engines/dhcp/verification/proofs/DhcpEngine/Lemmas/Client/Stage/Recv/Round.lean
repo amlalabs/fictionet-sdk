@@ -29,17 +29,17 @@ theorem retry_context_snoc_keep (tr : List Dhcp.ClientRunStep) (r : Dhcp.ClientR
 
 section Round
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type} {OUT : Nat}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- See the module comment. -/
 theorem recv_round (config : ClientConfig) (vals : Slice U8) (entropy : E) (g : Ghost)
-    (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT)))
-    (c c₁ : Client B M V D W S OFFERS OUT) (msg : Dhcp.Message)
-    (hinv : Inv asRef inst EInst config vals entropy c g T)
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S)))
+    (c c₁ : Client B M O Q V W S) (msg : Dhcp.Message)
+    (hinv : Inv asRef inst OUT EInst config vals entropy c g T)
     (hnt : T ≠ [])
-    (hsend : sendsIn c c₁ = [])
+    (hsend : sendsIn inst c c₁ = [])
     (hnow : c₁.now = c.now)
     (hstep : Dhcp.ClientStep (stateOf asRef inst c g) (.recv msg false c.now.val)
       (stateOf asRef inst c₁ (ghostNext g (stateOf asRef inst c g) (.recv msg false c.now.val) c₁ []))
@@ -56,11 +56,11 @@ theorem recv_round (config : ClientConfig) (vals : Slice U8) (entropy : E) (g : 
         c₁.next_at = c.next_at)
     (hlx : c₁.last_xid = c.last_xid)
     (hcfg : c₁.config = config)
-    (hval : inst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref c₁.arenas.values = ok vals)
-    (hq : QueueProofs.Holds c₁.outputs (itemsOf c₁.outputs))
-    (hroom : (itemsOf c₁.outputs).length + unchecked c₁ ≤ OUT.val)
-    (hshape : Shape asRef c₁)
-    (hscr : ∀ sc, inst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref c₁.arenas.scratch = ok sc →
+    (hval : inst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref c₁.values = ok vals)
+    (hq : Queued inst OUT c₁.outputs (itemsOf inst c₁.outputs))
+    (hroom : (itemsOf inst c₁.outputs).length + unchecked c₁ ≤ OUT)
+    (hshape : Shape asRef inst c₁)
+    (hscr : ∀ sc, inst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref c₁.scratch = ok sc →
       65507 ≤ sc.val.length)
     (hno : c₁.reboot_rejected = false →
       (ghostNext g (stateOf asRef inst c g) (.recv msg false c.now.val) c₁ []).noReuse = [])
@@ -69,9 +69,9 @@ theorem recv_round (config : ClientConfig) (vals : Slice U8) (entropy : E) (g : 
       (ghostNext g (stateOf asRef inst c g) (.recv msg false c.now.val) c₁ []).broadcastTried =
         triedOf c₁)
     (hcol : c₁.phase = .Selecting → ∀ k < c₁.offer_count.val, ∀ o,
-      c₁.offers.val[k]? = some (some o) → msgOf asRef o.message ∈
+      (rowsOf inst c₁.offers)[k]? = some (some o) → msgOf asRef o.message ∈
         (ghostNext g (stateOf asRef inst c g) (.recv msg false c.now.val) c₁ []).offers) :
-    StageConcl asRef inst EInst config vals entropy g T ⟨c, some (.recv msg false c.now.val), c₁⟩ := by
+    StageConcl asRef inst OUT EInst config vals entropy g T ⟨c, some (.recv msg false c.now.val), c₁⟩ := by
   set e : Dhcp.ClientEvent := .recv msg false c.now.val with he
   set g' := ghostNext g (stateOf asRef inst c g) e c₁ [] with hg'
   let r : Dhcp.ClientRunStep := ⟨stateOf asRef inst c g, e, stateOf asRef inst c₁ g', []⟩
@@ -106,8 +106,8 @@ theorem recv_round (config : ClientConfig) (vals : Slice U8) (entropy : E) (g : 
        .discoverSecs, .discoverDestination, .knownTried, .discoverSent, .rebootRejected,
        .nakBackoffMs, .informAddress, .previousAddress, .offerCount, .lease, .candidate, .chosen,
        .remembered, .releasing, .releaseAhead, .offers, .outputs, .config, .hostRows,
-       .fallbackBroadcast, .fallbackMask, .index, .arenasValues, .arenasDefaults,
-       .arenasVendors, .arenasScratch]
+       .fallbackBroadcast, .fallbackMask, .index, .values,
+       .vendors, .scratch]
       (by
         intro p hp
         cases p with

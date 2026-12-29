@@ -19,34 +19,36 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S E : Type _} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type _} {OUT : Nat}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- The release count ahead of the queue after one output is taken. -/
-def aheadAfter (c : Client B M V D W S OFFERS OUT) : Result Usize :=
+def aheadAfter (c : Client B M O Q V W S) : Result Usize :=
   if c.release_ahead > 0#usize then c.release_ahead - 1#usize else ok c.release_ahead
 
 /-- A run of `Client::drain`: one constructor per outcome. -/
-inductive DrainRun (c : Client B M V D W S OFFERS OUT) (entropy : E) :
-    Option (Output B) × Client B M V D W S OFFERS OUT → Prop
+inductive DrainRun (c : Client B M O Q V W S) (entropy : E) :
+    Option (Output B) × Client B M O Q V W S → Prop
   | outside (within : Client.within asRef cl inst c = ok false) : DrainRun c entropy (none, c)
-  | empty {q : fictionet_core.queue.Queue (Output B) OUT}
+  | empty {q : fictionet_core.queue.Ring (Output B) Q}
       (within : Client.within asRef cl inst c = ok true)
-      (pop : fictionet_core.queue.Queue.pop c.outputs = ok (none, q)) :
+      (pop : fictionet_core.queue.Ring.pop inst.coreconvertAsRefSelf_OutputsSliceOptionOutputInst
+        inst.coreconvertAsMutSelf_OutputsSliceOptionOutputInst c.outputs = ok (none, q)) :
       DrainRun c entropy (none, { c with outputs := q })
-  | taken {q : fictionet_core.queue.Queue (Output B) OUT} {x : Output B} {ra : Usize}
-      {c₁ : Client B M V D W S OFFERS OUT}
+  | taken {q : fictionet_core.queue.Ring (Output B) Q} {x : Output B} {ra : Usize}
+      {c₁ : Client B M O Q V W S}
       (within : Client.within asRef cl inst c = ok true)
-      (pop : fictionet_core.queue.Queue.pop c.outputs = ok (some x, q))
+      (pop : fictionet_core.queue.Ring.pop inst.coreconvertAsRefSelf_OutputsSliceOptionOutputInst
+        inst.coreconvertAsMutSelf_OutputsSliceOptionOutputInst c.outputs = ok (some x, q))
       (ahead : aheadAfter c = ok ra)
       (pump : Client.pump asRef cl inst EInst { c with outputs := q, release_ahead := ra } entropy
         = ok c₁) :
       DrainRun c entropy (some x, c₁)
 
 /-- The effect lemma of `Client::drain`. -/
-theorem drain_effect (c : Client B M V D W S OFFERS OUT) (entropy : E)
-    (r : Option (Output B) × Client B M V D W S OFFERS OUT) :
+theorem drain_effect (c : Client B M O Q V W S) (entropy : E)
+    (r : Option (Output B) × Client B M O Q V W S) :
     Client.drain asRef cl inst EInst c entropy = ok r ↔ DrainRun asRef cl inst EInst c entropy r := by
   unfold Client.drain
   constructor

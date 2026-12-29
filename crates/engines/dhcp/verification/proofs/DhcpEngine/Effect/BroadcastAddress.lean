@@ -1,4 +1,4 @@
-import FictionetEngineDhcp.Groups.BROADCAST
+import FictionetEngineDhcp.Groups.broadcast_address
 
 /-! # `broadcast_address`, the one place proofs read it
 

@@ -12,11 +12,12 @@ open fictionet_engine_dhcp
 
 namespace DhcpEngineClient
 
-variable {B M V D W S : Type}
+variable {B M O Q V W S : Type}
 
-theorem within_eq {OFFERS OUT : Usize}
-    (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
-    (self : Client B M V D W S OFFERS OUT) :
+theorem within_eq
+    (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
+    (inst : Memory M B O Q V W S)
+    (self : Client B M O Q V W S) :
     Client.within asRef cl inst self =
       ok ((self.now ≤ 4611686018427387904#u64) &&
           (self.entropy_index ≤ 4611686018427387904#u64) &&
@@ -24,9 +25,10 @@ theorem within_eq {OFFERS OUT : Usize}
   unfold Client.within
   rw [limit_eq, bind_ok]
 
-theorem within_true {OFFERS OUT : Usize}
-    (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
-    (self : Client B M V D W S OFFERS OUT)
+theorem within_true
+    (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
+    (inst : Memory M B O Q V W S)
+    (self : Client B M O Q V W S)
     (hn : self.now.val ≤ 2 ^ 62) (he : self.entropy_index.val ≤ 2 ^ 62)
     (ht : self.tries.val ≤ 2 ^ 62) :
     Client.within asRef cl inst self = ok true := by

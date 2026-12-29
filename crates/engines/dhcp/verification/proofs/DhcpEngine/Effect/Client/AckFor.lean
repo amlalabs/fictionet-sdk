@@ -17,12 +17,12 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S : Type _} {OFFERS OUT : Usize}
+variable {B M O Q V W S : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S)
+  (inst : Memory M B O Q V W S)
 
 /-- Whether `yiaddr` is the address the outstanding request asked for. -/
-def ackForOf (c : Client B M V D W S OFFERS OUT) (yiaddr : U32) : Bool :=
+def ackForOf (c : Client B M O Q V W S) (yiaddr : U32) : Bool :=
   match c.phase with
   | .Requesting =>
     match c.chosen with
@@ -43,7 +43,7 @@ def ackForOf (c : Client B M V D W S OFFERS OUT) (yiaddr : U32) : Bool :=
   | _ => false
 
 /-- The effect lemma of `Client::ack_for`. -/
-theorem ack_for_eq (c : Client B M V D W S OFFERS OUT) (yiaddr : U32) :
+theorem ack_for_eq (c : Client B M O Q V W S) (yiaddr : U32) :
     Client.ack_for asRef cl inst c yiaddr = ok (ackForOf c yiaddr) := by
   unfold Client.ack_for ackForOf
   cases c.phase <;> (try rfl) <;>

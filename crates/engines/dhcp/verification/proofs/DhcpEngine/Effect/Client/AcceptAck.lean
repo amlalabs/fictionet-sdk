@@ -24,9 +24,9 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- The lease an accepted DHCPACK makes: its configuration, the fuzzed
 times, and the moment the request went out. -/
@@ -34,44 +34,44 @@ def ackLease (conf : Configuration B) (fuzzed : Times) (origin : U64) : Lease B 
   DhcpBuild.lease conf fuzzed.server origin fuzzed.t1 fuzzed.t2 fuzzed.expires
 
 /-- What the client does with the lease once its vendor notices are queued. -/
-inductive AcceptTake (c : Client B M V D W S OFFERS OUT) (l : Lease B) :
-    Bool → Client B M V D W S OFFERS OUT → Prop
-  | hold {c' : Client B M V D W S OFFERS OUT}
+inductive AcceptTake (c : Client B M O Q V W S) (l : Lease B) :
+    Bool → Client B M O Q V W S → Prop
+  | hold {c' : Client B M O Q V W S}
       (hold : Client.hold_candidate asRef cl inst c l = ok c') : AcceptTake c l true c'
-  | bind {c' : Client B M V D W S OFFERS OUT}
+  | bind {c' : Client B M O Q V W S}
       (bind : Client.bind_ack asRef cl inst c l = ok c') : AcceptTake c l false c'
 
 /-- A run of `Client::accept_ack`: one constructor per outcome. -/
-inductive AcceptAckRun (c : Client B M V D W S OFFERS OUT) (entropy : E) (m : Received B)
-    (facts : Facts) (times : Times) : Client B M V D W S OFFERS OUT → Prop
-  | restarted {c' : Client B M V D W S OFFERS OUT}
+inductive AcceptAckRun (c : Client B M O Q V W S) (entropy : E) (m : Received B)
+    (facts : Facts) (times : Times) : Client B M O Q V W S → Prop
+  | restarted {c' : Client B M O Q V W S}
       (ended : reached c.now times.expires = ok true) (held : c.lease = none)
       (restart : Client.restart asRef cl inst EInst { c with nak_backoff_ms := 0#u64 } entropy
         0#u64 = ok c') :
       AcceptAckRun c entropy m facts times c'
-  | expired {c' : Client B M V D W S OFFERS OUT}
+  | expired {c' : Client B M O Q V W S}
       (ended : reached c.now times.expires = ok true) (l : Lease B) (held : c.lease = some l)
       (expire : Client.expire asRef cl inst EInst { c with nak_backoff_ms := 0#u64 } entropy
         l.configuration.address = ok c') :
       AcceptAckRun c entropy m facts times c'
-  | live {c' : Client B M V D W S OFFERS OUT}
+  | live {c' : Client B M O Q V W S}
       (live : reached c.now times.expires = ok false)
       (fuzzed : Times)
       (fuzz : Client.fuzz asRef cl inst EInst { c with nak_backoff_ms := 0#u64 } entropy facts
         times = ok fuzzed)
-      (conf : Configuration B) (c1 : Client B M V D W S OFFERS OUT)
+      (conf : Configuration B) (c1 : Client B M O Q V W S)
       (configure : Client.configure asRef cl inst { c with nak_backoff_ms := 0#u64 } m
         m.reading.header.yiaddr = ok (conf, c1))
       (i : U64) (spent : i.val = c1.entropy_index.val + 1)
-      (c2 : Client B M V D W S OFFERS OUT)
+      (c2 : Client B M O Q V W S)
       (notices : Client.vendor_notices asRef cl inst { c1 with entropy_index := i } m = ok c2)
       (aw : Bool) (awaits : Client.awaits_check asRef cl inst c2 = ok aw)
       (take : AcceptTake asRef cl inst c2 (ackLease conf fuzzed c1.request_at) aw c') :
       AcceptAckRun c entropy m facts times c'
 
 /-- The effect lemma of `Client::accept_ack`. -/
-theorem accept_ack_effect (c : Client B M V D W S OFFERS OUT) (entropy : E) (m : Received B)
-    (facts : Facts) (times : Times) (r : Client B M V D W S OFFERS OUT) :
+theorem accept_ack_effect (c : Client B M O Q V W S) (entropy : E) (m : Received B)
+    (facts : Facts) (times : Times) (r : Client B M O Q V W S) :
     Client.accept_ack asRef cl inst EInst c entropy m facts times = ok r ↔
       AcceptAckRun asRef cl inst EInst c entropy m facts times r := by
   unfold Client.accept_ack
@@ -98,14 +98,14 @@ theorem accept_ack_effect (c : Client B M V D W S OFFERS OUT) (entropy : E) (m :
       | none =>
         rw [hc] at hp
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hp)
-        have hself : { c with nak_backoff_ms := 0#u64, lease := none } =
+        have hself : ({ c with nak_backoff_ms := 0#u64, lease := none } : Client B M O Q V W S) =
             { c with nak_backoff_ms := 0#u64 } := by rw [← hc]
         rw [hself] at h
         exact .restarted hb hc h
       | some l =>
         rw [hc] at hp
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hp)
-        have hself : { c with nak_backoff_ms := 0#u64, lease := some l } =
+        have hself : ({ c with nak_backoff_ms := 0#u64, lease := some l } : Client B M O Q V W S) =
             { c with nak_backoff_ms := 0#u64 } := by rw [← hc]
         rw [hself] at h
         exact .expired hb l hc h

@@ -23,16 +23,16 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S E : Type _} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- A run of `Client::restart`: the jitter drawn, the next start at `at_`,
 the entropy index moved to `index`, and the offer table emptied from the
 client set back to INIT. -/
-inductive RestartRun (c : Client B M V D W S OFFERS OUT) (entropy : E) (delay : U64) :
-    Client B M V D W S OFFERS OUT → Prop
-  | run {jitter at_ index : U64} {cleared : Client B M V D W S OFFERS OUT}
+inductive RestartRun (c : Client B M O Q V W S) (entropy : E) (delay : U64) :
+    Client B M O Q V W S → Prop
+  | run {jitter at_ index : U64} {cleared : Client B M O Q V W S}
       (draw : draw EInst entropy c.entropy_index 9000#u64 = ok jitter)
       (fits : c.now.val + delay.val + 1000 ≤ U64.max)
       (at_val : at_.val = c.now.val + delay.val + 1000 + jitter.val)
@@ -46,8 +46,8 @@ inductive RestartRun (c : Client B M V D W S OFFERS OUT) (entropy : E) (delay : 
           choose_at := none, tries := 0#u64, known_tried := false, inform_address := none }
 
 /-- The effect lemma of `Client::restart`. -/
-theorem restart_effect (c : Client B M V D W S OFFERS OUT) (entropy : E) (delay : U64)
-    (c' : Client B M V D W S OFFERS OUT) :
+theorem restart_effect (c : Client B M O Q V W S) (entropy : E) (delay : U64)
+    (c' : Client B M O Q V W S) :
     Client.restart asRef cl inst EInst c entropy delay = ok c' ↔
       RestartRun asRef cl inst EInst c entropy delay c' := by
   have h1000 : (1000#u64).val = 1000 := rfl

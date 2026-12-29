@@ -23,30 +23,30 @@ theorem lastXid_quiet (pre : List Dhcp.ClientRunStep) (r : Dhcp.ClientRunStep)
 
 section Quiet
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- A stage that queued a notice queued no message. -/
-theorem sendsIn_notice (c c₁ : Client B M V D W S OFFERS OUT) (q) (n : Notice B)
-    (hq : QueueProofs.Holds q (itemsOf c.outputs ++ [.Notice n])) (ho : c₁.outputs = q) :
-    sendsIn c c₁ = [] := by
+theorem sendsIn_notice (c c₁ : Client B M O Q V W S) (q) (n : Notice B)
+    (hq : Queued inst OUT q (itemsOf inst c.outputs ++ [.Notice n])) (ho : c₁.outputs = q) :
+    sendsIn inst c c₁ = [] := by
   unfold sendsIn
-  rw [ho, itemsOf_of_holds q _ hq]
+  rw [ho, itemsOf_of_queued hq]
   simp
 
 /-- A started client has a run. -/
 theorem run_nonempty {config : ClientConfig} {vals : Slice U8} {entropy : E}
-    {c : Client B M V D W S OFFERS OUT} {g : Ghost}
-    {T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT))}
-    (hI : Inv asRef inst EInst config vals entropy c g T) (hp : c.phase ≠ .Stopped) : T ≠ [] :=
+    {c : Client B M O Q V W S} {g : Ghost}
+    {T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S))}
+    (hI : Inv asRef inst OUT EInst config vals entropy c g T) (hp : c.phase ≠ .Stopped) : T ≠ [] :=
   fun h => hp (hI.start h).1
 
 /-- The last step of the run so far ends where the client is. -/
 theorem last_step {config : ClientConfig} {vals : Slice U8} {entropy : E}
-    {c : Client B M V D W S OFFERS OUT} {g : Ghost}
-    {T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT))}
-    (hI : Inv asRef inst EInst config vals entropy c g T) (hT : T ≠ []) :
+    {c : Client B M O Q V W S} {g : Ghost}
+    {T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S))}
+    (hI : Inv asRef inst OUT EInst config vals entropy c g T) (hT : T ≠ []) :
     ∃ r0, (T.map (·.1)).getLast? = some r0 ∧ r0.s' = stateOf asRef inst c g ∧
       r0.e.time ≤ c.now.val := by
   cases hl : (T.map (·.1)).getLast? with
@@ -61,9 +61,9 @@ theorem last_step {config : ClientConfig} {vals : Slice U8} {entropy : E}
 /-- The link of a step from the client's state with no lease, at the
 client's clock, to the step before. -/
 theorem link_no_lease {config : ClientConfig} {vals : Slice U8} {entropy : E}
-    {c : Client B M V D W S OFFERS OUT} {g : Ghost}
-    {T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT))}
-    (hI : Inv asRef inst EInst config vals entropy c g T) (r : Dhcp.ClientRunStep)
+    {c : Client B M O Q V W S} {g : Ghost}
+    {T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S))}
+    (hI : Inv asRef inst OUT EInst config vals entropy c g T) (r : Dhcp.ClientRunStep)
     (hrs : r.s = stateOf asRef inst c g) (hrl : r.s.lease = none) (hrt : r.e.time = c.now.val) :
     ∀ j (hj : j < T.length), j + 1 = T.length →
       T[j].1.s' = r.s ∧ Dhcp.ClientDeadlineMust T[j].1.e.time r ∧ T[j].1.e.time ≤ r.e.time := by
@@ -79,11 +79,11 @@ theorem link_no_lease {config : ClientConfig} {vals : Slice U8} {entropy : E}
 `Dhcp.ClientRetryDeadlineMust`: it comes at the deadline the invariant
 keeps, and the client no longer waits. -/
 theorem retry_at_moment {config : ClientConfig} {vals : Slice U8} (entropy : E)
-    {c : Client B M V D W S OFFERS OUT} {g : Ghost}
-    {T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT))}
-    (hI : Inv asRef inst EInst config vals entropy c g T) (hT : T ≠ [])
+    {c : Client B M O Q V W S} {g : Ghost}
+    {T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S))}
+    (hI : Inv asRef inst OUT EInst config vals entropy c g T) (hT : T ≠ [])
     (hnext : ∃ x, c.next_at = some x ∧ x.val ≤ c.now.val)
-    (r : Dhcp.ClientRunStep) (st : Stage (Client B M V D W S OFFERS OUT))
+    (r : Dhcp.ClientRunStep) (st : Stage (Client B M O Q V W S))
     (hrs : r.s = stateOf asRef inst c g) (hre : r.e = .giveUp c.now.val)
     (hrs' : r.s'.retryWaiting = false) :
     Dhcp.ClientRetryDeadlineMust (srcOf EInst entropy (T ++ [(r, st)])) pol (T.map (·.1)) r := by

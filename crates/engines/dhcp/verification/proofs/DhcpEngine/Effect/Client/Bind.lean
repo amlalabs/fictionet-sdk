@@ -23,30 +23,30 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S : Type _} {OFFERS OUT : Usize}
+variable {B M O Q V W S : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S)
+  (inst : Memory M B O Q V W S)
 
 /-- The last part of a bind: a notice when the address held before differs
 from the lease's. -/
-inductive BindAnnounce (address : U32) (c : Client B M V D W S OFFERS OUT) :
-    Client B M V D W S OFFERS OUT → Prop
+inductive BindAnnounce (address : U32) (c : Client B M O Q V W S) :
+    Client B M O Q V W S → Prop
   | first (previous : c.previous_address = none) :
       BindAnnounce address c { c with previous_address := none }
   | same {old : U32} (previous : c.previous_address = some old) (eq : old = address) :
       BindAnnounce address c { c with previous_address := none }
-  | changed {old : U32} {c₁ : Client B M V D W S OFFERS OUT}
+  | changed {old : U32} {c₁ : Client B M O Q V W S}
       (previous : c.previous_address = some old) (ne : old ≠ address)
       (notice : Client.notice asRef cl inst { c with previous_address := none }
         (Notice.AddressChanged old address) = ok c₁) :
       BindAnnounce address c c₁
 
 /-- A run of `Client::bind`: one constructor per outcome. -/
-inductive BindRun (c : Client B M V D W S OFFERS OUT) : Client B M V D W S OFFERS OUT → Prop
+inductive BindRun (c : Client B M O Q V W S) : Client B M O Q V W S → Prop
   /-- No candidate: nothing to bind. -/
   | none (candidate : c.candidate = none) : BindRun c { c with candidate := none }
   /-- The candidate bound. -/
-  | some {l : Lease B} {conf : Configuration B} {c₁ c₂ c₃ c₄ : Client B M V D W S OFFERS OUT}
+  | some {l : Lease B} {conf : Configuration B} {c₁ c₂ c₃ c₄ : Client B M O Q V W S}
       (candidate : c.candidate = some l)
       (clone : Configuration.Insts.CoreCloneClone.clone cl l.configuration = ok conf)
       (clear : Client.clear_offers asRef cl inst
@@ -60,7 +60,7 @@ inductive BindRun (c : Client B M V D W S OFFERS OUT) : Client B M V D W S OFFER
       BindRun c c₄
 
 /-- The effect lemma of `Client::bind`. -/
-theorem bind_effect (c c' : Client B M V D W S OFFERS OUT) :
+theorem bind_effect (c c' : Client B M O Q V W S) :
     Client.bind asRef cl inst c = ok c' ↔ BindRun asRef cl inst c c' := by
   constructor
   · intro h

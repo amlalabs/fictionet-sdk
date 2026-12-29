@@ -19,15 +19,15 @@ open DhcpClientView
 
 section Settle
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- The process start is at or before the clock, which is far below `2^64`. -/
-def Calm (c : Client B M V D W S OFFERS OUT) : Prop :=
+def Calm (c : Client B M O Q V W S) : Prop :=
   c.started_at.val ≤ c.now.val ∧ c.now.val ≤ 2 ^ 62
 
-theorem calm_start (c : Client B M V D W S OFFERS OUT) (h : Calm c) :
+theorem calm_start (c : Client B M O Q V W S) (h : Calm c) :
     c.started_at.val + 60000 < 2 ^ 64 := by
   unfold Calm at h; omega
 
@@ -36,7 +36,7 @@ theorem calm_start (c : Client B M V D W S OFFERS OUT) (h : Calm c) :
 /-- No timer is due: no expiry has come, T1 has not in BOUND nor T2 in
 RENEWING, and with no lease under check neither the retransmission moment
 nor, in SELECTING with offers, the end of the collection. -/
-theorem timerOf_none (c : Client B M V D W S OFFERS OUT)
+theorem timerOf_none (c : Client B M O Q V W S)
     (hl : ∀ l, c.lease = some l → rch c.now l.expires = false ∧
       (c.phase = .Bound → rch c.now l.t1 = false) ∧ (c.phase = .Renewing → rch c.now l.t2 = false))
     (hc : ∀ l, c.candidate = some l → rch c.now l.expires = false)
@@ -69,7 +69,7 @@ theorem timerOf_none (c : Client B M V D W S OFFERS OUT)
       cases hp : c.phase <;> simp_all
 
 /-- What a due timer says about the state it fires from. -/
-theorem after_facts (c : Client B M V D W S OFFERS OUT) (cand t2 t1 : Bool) (t : Timer)
+theorem after_facts (c : Client B M O Q V W S) (cand t2 t1 : Bool) (t : Timer)
     (h : afterOf c cand t2 t1 = some t) :
     (t = .Renew ∧ c.phase = .Bound ∧ t1 = true) ∨ (t = .Rebind ∧ c.phase = .Renewing ∧ t2 = true) ∨
     (cand = false ∧ (c.phase = .Bound → t1 = false) ∧ (c.phase = .Renewing → t2 = false) ∧
@@ -80,7 +80,7 @@ theorem after_facts (c : Client B M V D W S OFFERS OUT) (cand t2 t1 : Bool) (t :
   split at h <;> split_ifs at h <;> simp_all
   all_goals (rcases Nat.eq_zero_or_pos c.offer_count.val with hz | hz <;> simp_all)
 
-theorem timer_facts (c : Client B M V D W S OFFERS OUT) (t : Timer) (h : timerOf c = some t) :
+theorem timer_facts (c : Client B M O Q V W S) (t : Timer) (h : timerOf c = some t) :
     (t ≠ .Expire → ∀ l, c.lease = some l → rch c.now l.expires = false) ∧
     (t ≠ .Expire → t ≠ .CandidateExpire → ∀ l, c.candidate = some l → rch c.now l.expires = false) ∧
     (t = .Expire ∨ t = .CandidateExpire ∨
@@ -124,7 +124,7 @@ theorem timer_facts (c : Client B M V D W S OFFERS OUT) (t : Timer) (h : timerOf
 
 /-- `retryOf` names only the start, a retransmission or a give-up, and no
 timer of BOUND. -/
-theorem retryOf_kind (c : Client B M V D W S OFFERS OUT) (t : Timer) (h : retryOf c = some t) :
+theorem retryOf_kind (c : Client B M O Q V W S) (t : Timer) (h : retryOf c = some t) :
     (t = .Start ∨ t = .Retry ∨ t = .GiveUp) ∧ c.phase ≠ .Bound := by
   unfold retryOf at h
   cases hp : c.phase <;> simp only [hp] at h <;>
@@ -132,23 +132,23 @@ theorem retryOf_kind (c : Client B M V D W S OFFERS OUT) (t : Timer) (h : retryO
     | (split_ifs at h <;> simp_all)
     | simp_all
 
-theorem timer_of_timer (c : Client B M V D W S OFFERS OUT) (t : Timer) (hcalm : Calm c)
+theorem timer_of_timer (c : Client B M O Q V W S) (t : Timer) (hcalm : Calm c)
     (ht : Client.timer asRef cl inst c = ok (some t)) : timerOf c = some t := by
   rw [timer_eq asRef cl inst c (calm_start c hcalm)] at ht
   simpa using ht
 
-theorem quiet_of_none (entropy : E) (c : Client B M V D W S OFFERS OUT) (hcalm : Calm c)
+theorem quiet_of_none (entropy : E) (c : Client B M O Q V W S) (hcalm : Calm c)
     (h : timerOf c = none) : Quiet asRef cl inst EInst entropy c :=
   fire_eq_none asRef cl inst EInst entropy c (calm_start c hcalm) h
 
-theorem settles_of_quiet (entropy : E) (k : Nat) (c : Client B M V D W S OFFERS OUT)
+theorem settles_of_quiet (entropy : E) (k : Nat) (c : Client B M O Q V W S)
     (h : Quiet asRef cl inst EInst entropy c) : Settles asRef cl inst EInst entropy k c := by
   cases k with
   | zero => exact h
   | succ k => exact Or.inl h
 
 theorem settles_mono (entropy : E) :
-    ∀ (k : Nat) (c : Client B M V D W S OFFERS OUT),
+    ∀ (k : Nat) (c : Client B M O Q V W S),
       Settles asRef cl inst EInst entropy k c → Settles asRef cl inst EInst entropy (k + 1) c
   | 0, c, h => Or.inl h
   | k + 1, c, h => by
@@ -157,7 +157,7 @@ theorem settles_mono (entropy : E) :
     · exact Or.inr fun t c₁ ht hf => settles_mono entropy k c₁ (h t c₁ ht hf)
 
 /-- After T2 in RENEWING nothing is due. -/
-theorem rebind_quiet (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (l : Lease B)
+theorem rebind_quiet (entropy : E) (c c₁ : Client B M O Q V W S) (l : Lease B)
     (hcalm : Calm c) (hlc : c.lease = some l) (hx : rch c.now l.expires = false)
     (hc : ∀ l', c.candidate = some l' → rch c.now l'.expires = false)
     (h : Client.begin_renewal asRef cl inst EInst c entropy true = ok c₁) :
@@ -176,7 +176,7 @@ theorem rebind_quiet (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (l :
   · intro _ hph; rw [e1] at hph; cases hph
 
 /-- After T1 in BOUND, T2 may be due, and then nothing. -/
-theorem renew_settles (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (l : Lease B)
+theorem renew_settles (entropy : E) (c c₁ : Client B M O Q V W S) (l : Lease B)
     (hcalm : Calm c) (hlc : c.lease = some l) (hx : rch c.now l.expires = false)
     (hc : ∀ l', c.candidate = some l' → rch c.now l'.expires = false)
     (h : Client.begin_renewal asRef cl inst EInst c entropy false = ok c₁) :
@@ -224,7 +224,7 @@ theorem renew_settles (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (l 
 
 /-- BOUND with a lease not expired and nothing to retransmit settles within
 two rounds: T1, then T2. -/
-theorem bound_settles (entropy : E) (c : Client B M V D W S OFFERS OUT) (l : Lease B)
+theorem bound_settles (entropy : E) (c : Client B M O Q V W S) (l : Lease B)
     (hcalm : Calm c) (hp : c.phase = .Bound) (hlc : c.lease = some l)
     (hx : rch c.now l.expires = false) (hcc : c.candidate = none) (hn : c.next_at = none) :
     Settles asRef cl inst EInst entropy 2 c := by
@@ -254,7 +254,7 @@ theorem bound_settles (entropy : E) (c : Client B M V D W S OFFERS OUT) (l : Lea
       (fun l' hl' => by rw [hcc] at hl'; cases hl') hc₂).2
 
 /-- What a due timer that waits for room says about its state. -/
-theorem ordinary_facts (c : Client B M V D W S OFFERS OUT) (t : Timer) (h : timerOf c = some t)
+theorem ordinary_facts (c : Client B M O Q V W S) (t : Timer) (h : timerOf c = some t)
     (hk : t = .Choose ∨ t = .Start ∨ t = .Retry ∨ t = .GiveUp) :
     c.candidate = none ∧
     (∀ l, c.lease = some l → rch c.now l.expires = false ∧
@@ -279,7 +279,7 @@ theorem ordinary_facts (c : Client B M V D W S OFFERS OUT) (t : Timer) (h : time
     exact ⟨fl hne l hl, fun hp => by rw [← e1]; exact hb hp, fun hp => by rw [← e2]; exact hr hp⟩
 
 /-- A state after a stage with nothing due settles at once. -/
-theorem post_quiet (entropy : E) (k : Nat) (c c₁ : Client B M V D W S OFFERS OUT) (hcalm : Calm c)
+theorem post_quiet (entropy : E) (k : Nat) (c c₁ : Client B M O Q V W S) (hcalm : Calm c)
     (hnow : c₁.now = c.now) (hst : c₁.started_at = c.started_at ∨ c₁.started_at = c.now)
     (hl : ∀ l, c₁.lease = some l → rch c.now l.expires = false ∧
       (c₁.phase = .Bound → rch c.now l.t1 = false) ∧ (c₁.phase = .Renewing → rch c.now l.t2 = false))
@@ -297,7 +297,7 @@ theorem post_quiet (entropy : E) (k : Nat) (c c₁ : Client B M V D W S OFFERS O
   · intro _; rw [hnow]; exact hsel
 
 /-- A retransmission leaves nothing due. -/
-theorem retry_settles (entropy : E) (k : Nat) (c c₁ : Client B M V D W S OFFERS OUT)
+theorem retry_settles (entropy : E) (k : Nat) (c c₁ : Client B M O Q V W S)
     (hcalm : Calm c) (hcn : c.candidate = none)
     (hlf : ∀ l, c.lease = some l → rch c.now l.expires = false ∧
       (c.phase = .Bound → rch c.now l.t1 = false) ∧ (c.phase = .Renewing → rch c.now l.t2 = false))
@@ -316,7 +316,7 @@ theorem retry_settles (entropy : E) (k : Nat) (c c₁ : Client B M V D W S OFFER
     · left; rw [ez]; rfl
 
 /-- From any calm client the pump settles within its three rounds. -/
-theorem settles3 (entropy : E) (c : Client B M V D W S OFFERS OUT) (hcalm : Calm c) :
+theorem settles3 (entropy : E) (c : Client B M O Q V W S) (hcalm : Calm c) :
     Settles asRef cl inst EInst entropy 3 c := by
   cases h0 : timerOf c with
   | none => exact Or.inl (quiet_of_none asRef cl inst EInst entropy c hcalm h0)

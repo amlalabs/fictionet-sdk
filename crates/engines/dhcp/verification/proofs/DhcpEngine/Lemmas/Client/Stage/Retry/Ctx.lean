@@ -24,16 +24,16 @@ theorem u64_of_val (v : U64) : (⟨BitVec.ofNat 64 v.val⟩ : U64) = v := by
 
 section RetryCtx
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type} {OUT : Nat}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- The exchange outstanding before a retransmission in a waiting phase, and
 its moment: the clock. -/
 theorem retry_due (config : ClientConfig) (vals : Slice U8) (entropy : E)
-    (c : Client B M V D W S OFFERS OUT) (g : Ghost)
-    (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT)))
-    (hinv : Inv asRef inst EInst config vals entropy c g T)
+    (c : Client B M O Q V W S) (g : Ghost)
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S)))
+    (hinv : Inv asRef inst OUT EInst config vals entropy c g T)
     (hwait : (stateOf asRef inst c g).retryWaiting = true)
     (hnext : reachedB c.now c.next_at = true) :
     ∃ start count sent, Dhcp.clientRetryContext (T.map (·.1)) = some (start, count, sent) ∧
@@ -62,12 +62,12 @@ theorem retry_due (config : ClientConfig) (vals : Slice U8) (entropy : E)
 `Dhcp.ClientRetryDeadlineMust`: it comes at the deadline of the outstanding
 exchange. -/
 theorem retry_deadline (config : ClientConfig) (vals : Slice U8) (entropy : E)
-    (c : Client B M V D W S OFFERS OUT) (g : Ghost)
-    (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT)))
-    (hinv : Inv asRef inst EInst config vals entropy c g T)
+    (c : Client B M O Q V W S) (g : Ghost)
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S)))
+    (hinv : Inv asRef inst OUT EInst config vals entropy c g T)
     (hwait : (stateOf asRef inst c g).retryWaiting = true)
     (hnext : reachedB c.now c.next_at = true)
-    (r : Dhcp.ClientRunStep) (st : Stage (Client B M V D W S OFFERS OUT))
+    (r : Dhcp.ClientRunStep) (st : Stage (Client B M O Q V W S))
     (hre : r.e = .retransmit c.now.val) :
     Dhcp.ClientRetryDeadlineMust (srcOf EInst entropy (T ++ [(r, st)])) pol (T.map (·.1)) r := by
   obtain ⟨start, count, sent, ⟨hctx, -, hdl⟩⟩ :=
@@ -84,14 +84,14 @@ theorem retry_deadline (config : ClientConfig) (vals : Slice U8) (entropy : E)
 exchange counts one more retransmission, from the clock, and the next one
 comes at the moment the draw the step took sets (`Inv.retry`). -/
 theorem retry_next (config : ClientConfig) (vals : Slice U8) (entropy : E)
-    (c c₁ : Client B M V D W S OFFERS OUT) (g : Ghost)
-    (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT)))
-    (hinv : Inv asRef inst EInst config vals entropy c g T)
+    (c c₁ : Client B M O Q V W S) (g : Ghost)
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S)))
+    (hinv : Inv asRef inst OUT EInst config vals entropy c g T)
     (hwait : (stateOf asRef inst c g).retryWaiting = true)
     (hnext : reachedB c.now c.next_at = true)
     (r : Dhcp.ClientRunStep) (hre : r.e = .retransmit c.now.val)
     (hout : r.out.isEmpty = false) (hwait' : r.s'.retryWaiting = true)
-    (st : Stage (Client B M V D W S OFFERS OUT)) (eiS : U64) (x : U64) (t : U64)
+    (st : Stage (Client B M O Q V W S)) (eiS : U64) (x : U64) (t : U64)
     (hei : st.after.entropy_index.val = eiS.val + 1)
     (hb : EInst.bounded entropy eiS 2000#u64 = ok x)
     (htries : c₁.tries.val = c.tries.val + 1) (hcand : c₁.candidate = none)
@@ -142,10 +142,10 @@ theorem retry_next (config : ClientConfig) (vals : Slice U8) (entropy : E)
 
 /-- Result of a backoff retransmission outside `Selecting`: queues the send and
 schedules the next retry from the backoff draw. -/
-structure RetryBackoffInv (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (x : U32)
+structure RetryBackoffInv (entropy : E) (c c₁ : Client B M O Q V W S) (x : U32)
     (i ei2 : U64) (kind : Kind) where
   send : Send
-  outputs : fictionet_core.queue.Queue (Output B) OUT
+  outputs : fictionet_core.queue.Ring (Output B) Q
   next_at : U64
   ei' : U64
   draw : U64
@@ -153,20 +153,20 @@ structure RetryBackoffInv (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
     xid := x, last_xid := some x, entropy_index := ei', tries := i,
     request_at := retryOrigin c x, known_tried := true, outputs := outputs, next_at := some next_at }
   message : Client.message asRef cl inst (retryClient c x i ei2) kind = ok send
-  queue_holds : QueueProofs.Holds outputs (itemsOf c.outputs ++ [.Send send])
+  queue_holds : Queued inst OUT outputs (itemsOf inst c.outputs ++ [.Send send])
   ei'_val : ei'.val = ei2.val + 1
   bounded_ok : EInst.bounded entropy ei2 2000#u64 = ok draw
   next_at_val : next_at.val = c.now.val + retryCenter c.tries.val - 1000 + min draw.val 2000
 
-theorem retry_backoff_inv (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (x : U32)
+theorem retry_backoff_inv (entropy : E) (c c₁ : Client B M O Q V W S) (x : U32)
     (i ei2 : U64) (kind : Kind) (hk : kind ≠ .Discover)
-    (hq : QueueProofs.Holds c.outputs (itemsOf c.outputs))
-    (hroom : (itemsOf c.outputs).length < OUT.val)
+    (hq : Queued inst OUT c.outputs (itemsOf inst c.outputs))
+    (hroom : (itemsOf inst c.outputs).length < OUT)
     (hn : c.now.val ≤ 2 ^ 62) (he : ei2.val < 2 ^ 63) (hi : i.val = c.tries.val + 1)
     (hsend : Client.retry_send asRef cl inst EInst (retryClient c x i ei2) entropy c.xid = ok c₁)
     (hph : c.phase ≠ .Selecting)
     (hres : Client.resend asRef cl inst (retryClient c x i ei2) = ok (.Backoff kind)) :
-    Nonempty (RetryBackoffInv asRef cl inst EInst entropy c c₁ x i ei2 kind) := by
+    Nonempty (RetryBackoffInv (OUT := OUT) asRef cl inst EInst entropy c c₁ x i ei2 kind) := by
   obtain ⟨rsp⟩ := retry_send_split asRef cl inst EInst entropy
     (retryClient c x i ei2) c₁ c.xid hsend
   have hc₃ : rsp.prepared = retryClient c x i ei2 := rsp.non_selecting hph
@@ -175,7 +175,7 @@ theorem retry_backoff_inv (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
   obtain ⟨c₄, he4, hsr⟩ := rsp.backoff_branch _ (ok_inj hr).symm
   rw [hc₃] at he4
   obtain ⟨send, q', hm, ⟨rfl, hq'⟩⟩ := emit_inv asRef cl inst (retryClient c x i ei2) c₄ kind
-    (itemsOf c.outputs) hq hroom hk he4
+    (itemsOf inst c.outputs) hq hroom hk he4
   obtain ⟨t, ei', xb, ⟨hc₁, hei', hb, ht⟩⟩ := schedule_retry_inv asRef cl inst EInst entropy
     { retryClient c x i ei2 with outputs := q' } c₁ hn he hsr
   exact ⟨{
@@ -189,7 +189,7 @@ theorem retry_backoff_inv (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
   }⟩
 
 /-- A waiting phase's state with no lease under check waits for an answer. -/
-theorem waiting_of (c : Client B M V D W S OFFERS OUT) (g : Ghost) (hc : c.candidate = none)
+theorem waiting_of (c : Client B M O Q V W S) (g : Ghost) (hc : c.candidate = none)
     (hp : c.phase = .Selecting ∨ c.phase = .Requesting ∨ c.phase = .Rebooting ∨
       c.phase = .Informing) : (stateOf asRef inst c g).retryWaiting = true := by
   rcases hp with hp | hp | hp | hp <;>

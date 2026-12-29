@@ -112,21 +112,21 @@ theorem retryContext_start_lt (pre : List Dhcp.ClientRunStep) (start count sent 
 
 section One
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- The step a stage with event `e` is, and the ghost after it
 (`stepsOf` on that stage alone). -/
-noncomputable def oneStep (g : Ghost) (st : Stage (Client B M V D W S OFFERS OUT)) (e : Dhcp.ClientEvent) :
+noncomputable def oneStep (g : Ghost) (st : Stage (Client B M O Q V W S)) (e : Dhcp.ClientEvent) :
     Dhcp.ClientRunStep × Ghost :=
   let s := stateOf asRef inst st.before g
-  let out := outsOf st.before.config (valsOf inst st.before) s e (sendsIn st.before st.after)
+  let out := outsOf inst st.before (valsOf inst st.before) s e (sendsIn inst st.before st.after)
   let g' := ghostNext g s e st.after out
   (⟨s, e, stateOf asRef inst st.after g', out⟩, g')
 
 /-- The steps of a stage with event `e` are its one step. -/
-theorem stepsOf_one (g : Ghost) (st : Stage (Client B M V D W S OFFERS OUT))
+theorem stepsOf_one (g : Ghost) (st : Stage (Client B M O Q V W S))
     (e : Dhcp.ClientEvent) (h : st.event = some e) :
     stepsOf asRef inst g [st] =
       ([((oneStep asRef inst g st e).1, st)], (oneStep asRef inst g st e).2) := by
@@ -135,8 +135,8 @@ theorem stepsOf_one (g : Ghost) (st : Stage (Client B M V D W S OFFERS OUT))
 /-- The 'xid' word of the step just added is the entropy word at the index
 the stage started from. -/
 theorem srcOf_xid_last (entropy : E)
-    (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT)))
-    (r : Dhcp.ClientRunStep) (st : Stage (Client B M V D W S OFFERS OUT)) :
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S)))
+    (r : Dhcp.ClientRunStep) (st : Stage (Client B M O Q V W S)) :
     (srcOf EInst entropy (T ++ [(r, st)])).xid T.length =
       wordAt EInst entropy st.before.entropy_index := by
   simp [srcOf]
@@ -156,10 +156,10 @@ the stage started from (with `Inv`): the step starts in `c`'s state at
 (`ClientRetryDeadlineMust` up to the event's own part, the first step, the
 link to the step before with its deadlines) follows from `Inv`. -/
 theorem stepOk_one (config : ClientConfig) (vals : Slice U8) (entropy : E)
-    (c : Client B M V D W S OFFERS OUT) (g : Ghost)
-    (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT)))
-    (hinv : Inv asRef inst EInst config vals entropy c g T)
-    (r : Dhcp.ClientRunStep) (st : Stage (Client B M V D W S OFFERS OUT))
+    (c : Client B M O Q V W S) (g : Ghost)
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S)))
+    (hinv : Inv asRef inst OUT EInst config vals entropy c g T)
+    (r : Dhcp.ClientRunStep) (st : Stage (Client B M O Q V W S))
     (hs : r.s = stateOf asRef inst c g) (ht : r.e.time = c.now.val)
     (hbefore : st.before = c)
     (hstep : Dhcp.ClientStepOk (ofU8 config.htype) (ofBytes (DhcpEngineSend.hwOf config))
@@ -238,13 +238,13 @@ theorem stepOk_one (config : ClientConfig) (vals : Slice U8) (entropy : E)
 /-- `StageConcl` of a stage that is one step, from `Inv` after the step and
 `StepOk` of the step. -/
 theorem stageConcl_one (config : ClientConfig) (vals : Slice U8) (entropy : E) (g : Ghost)
-    (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT)))
-    (st : Stage (Client B M V D W S OFFERS OUT)) (e : Dhcp.ClientEvent) (h : st.event = some e)
-    (hinv : Inv asRef inst EInst config vals entropy st.after (oneStep asRef inst g st e).2
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S)))
+    (st : Stage (Client B M O Q V W S)) (e : Dhcp.ClientEvent) (h : st.event = some e)
+    (hinv : Inv asRef inst OUT EInst config vals entropy st.after (oneStep asRef inst g st e).2
       (T ++ [((oneStep asRef inst g st e).1, st)]))
     (hok : StepOk EInst config vals entropy (T ++ [((oneStep asRef inst g st e).1, st)])
       T.length (by simp)) :
-    StageConcl asRef inst EInst config vals entropy g T st := by
+    StageConcl asRef inst OUT EInst config vals entropy g T st := by
   unfold StageConcl
   rw [stepsOf_one asRef inst g st e h]
   refine ⟨hinv, fun i hi hle => ?_⟩
@@ -252,36 +252,15 @@ theorem stageConcl_one (config : ClientConfig) (vals : Slice U8) (entropy : E) (
   subst this
   exact hok
 
-/-- The queue holds the items `itemsOf` reads. -/
-theorem itemsOf_of_holds {T : Type} {N : Usize} (q : fictionet_core.queue.Queue T N)
-    (xs : List T) (h : QueueProofs.Holds q xs) : itemsOf q = xs := by
-  obtain ⟨hlen, -, -, hslot⟩ := h
-  unfold itemsOf
-  rw [hlen]
-  have hk : ∀ k ∈ List.range xs.length,
-      (q.slots.val[QueueProofs.pos N.val q.head.val k]?).join = xs[k]? := by
-    intro k hk
-    have hk' := List.mem_range.1 hk
-    rw [hslot k hk', List.getElem?_eq_getElem hk']
-    rfl
-  rw [List.filterMap_congr hk]
-  clear hk hlen hslot
-  induction xs with
-  | nil => rfl
-  | cons a xs ih =>
-    rw [List.length_cons, List.range_succ_eq_map, List.filterMap_cons, List.filterMap_map]
-    simp only [List.getElem?_cons_zero, List.getElem?_cons_succ, Function.comp_def]
-    rw [ih]
-
 /-- The sends of a stage that queued `new` after the items `xs` already
 queued. -/
-theorem sendsIn_of (c c₁ : Client B M V D W S OFFERS OUT) (xs new : List (Output B))
-    (h : QueueProofs.Holds c.outputs xs) (h₁ : QueueProofs.Holds c₁.outputs (xs ++ new)) :
-    sendsIn c c₁ = new.filterMap fun o => match o with
+theorem sendsIn_of (c c₁ : Client B M O Q V W S) (xs new : List (Output B))
+    (h : Queued inst OUT c.outputs xs) (h₁ : Queued inst OUT c₁.outputs (xs ++ new)) :
+    sendsIn inst c c₁ = new.filterMap fun o => match o with
       | .Send s => some s
       | _ => none := by
   unfold sendsIn
-  rw [itemsOf_of_holds _ _ h, itemsOf_of_holds _ _ h₁, List.drop_left]
+  rw [itemsOf_of_queued h, itemsOf_of_queued h₁, List.drop_left]
   congr 1
 
 end One

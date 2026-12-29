@@ -21,27 +21,27 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S E : Type _} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- The address a DHCPDECLINE names: the candidate's (`0` with none). -/
-def declineAddress (c : Client B M V D W S OFFERS OUT) : U32 :=
+def declineAddress (c : Client B M O Q V W S) : U32 :=
   match c.candidate with
   | none => 0#u32
   | some l => l.configuration.address
 
 /-- The server a DHCPDECLINE goes to: the candidate's (`0` with none). -/
-def declineServer (c : Client B M V D W S OFFERS OUT) : U32 :=
+def declineServer (c : Client B M O Q V W S) : U32 :=
   match c.candidate with
   | none => 0#u32
   | some l => l.server
 
 /-- A run of `Client::decline`: the three calls it makes and what they
 answered. -/
-inductive DeclineRun (c : Client B M V D W S OFFERS OUT) (entropy : E) :
-    Client B M V D W S OFFERS OUT → Prop
-  | run {xid : U32} {c₁ c₂ c₃ : Client B M V D W S OFFERS OUT}
+inductive DeclineRun (c : Client B M O Q V W S) (entropy : E) :
+    Client B M O Q V W S → Prop
+  | run {xid : U32} {c₁ c₂ c₃ : Client B M O Q V W S}
       (select : Client.select_xid asRef cl inst EInst c entropy = ok (xid, c₁))
       (emit : Client.emit_selected asRef cl inst c₁
         (Kind.Decline (declineAddress c) (declineServer c)) xid = ok c₂)
@@ -49,8 +49,8 @@ inductive DeclineRun (c : Client B M V D W S OFFERS OUT) (entropy : E) :
       DeclineRun c entropy c₃
 
 /-- The effect lemma of `Client::decline`. -/
-theorem decline_effect (c : Client B M V D W S OFFERS OUT) (entropy : E)
-    (c' : Client B M V D W S OFFERS OUT) :
+theorem decline_effect (c : Client B M O Q V W S) (entropy : E)
+    (c' : Client B M O Q V W S) :
     Client.decline asRef cl inst EInst c entropy = ok c' ↔
       DeclineRun asRef cl inst EInst c entropy c' := by
   constructor

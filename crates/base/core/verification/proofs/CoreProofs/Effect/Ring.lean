@@ -138,16 +138,20 @@ theorem push_spec (law : SliceLawful r m) {N : Nat} {q : queue.Ring T S} {xs : L
           rw [place]; unfold pos; split <;> split <;> omega
         rw [List.getElem?_set_ne other, items k (by omega), List.getElem_append_left]
 
+/-- `pop` leaves an empty ring as it was. -/
+theorem pop_nil {N : Nat} {q : queue.Ring T S} (h : Holds r N q []) :
+    queue.Ring.pop r m q = ok (none, q) := by
+  have empty : q.len = 0#usize := by
+    obtain ⟨_, _, _, count, _⟩ := h
+    scalar_tac
+  simp [queue.Ring.pop, empty]
+
 /-- `pop` takes out the oldest item, or nothing from an empty ring. -/
 theorem pop_spec (law : SliceLawful r m) {N : Nat} {q : queue.Ring T S} {xs : List T}
     (h : Holds r N q xs) :
     ∃ q', queue.Ring.pop r m q = ok (xs.head?, q') ∧ Holds r N q' xs.tail := by
   cases xs with
-  | nil =>
-    have empty : q.len = 0#usize := by
-      obtain ⟨_, _, _, count, _⟩ := h
-      scalar_tac
-    exact ⟨q, by simp [queue.Ring.pop, empty], h⟩
+  | nil => exact ⟨q, pop_nil h, h⟩
   | cons x rest =>
     obtain ⟨rows, view, size, count, fits, head, items⟩ := h
     obtain ⟨s, back, read, write, kept⟩ := law q.slots

@@ -1,4 +1,4 @@
-import FictionetEngineDhcp.Groups.Offer
+import FictionetEngineDhcp.Groups.Offer_Insts_CoreCloneClone_clone
 import DhcpEngine.Effect.Result
 
 /-! # `Offer::clone`, the one place proofs read it

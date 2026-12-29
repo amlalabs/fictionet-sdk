@@ -2,9 +2,8 @@ import FictionetEngineDhcp
 
 /-! # Parts of the translated DHCP client record
 
-`Part` names each field of `fictionet_engine_dhcp.Client`, splitting its
-`arenas` record into its four arenas (`values`, `defaults`, `vendors`,
-`scratch`). `Part.Same p c c'` says `c'` keeps part `p` of `c`.
+`Part` names each field of `fictionet_engine_dhcp.Client`. `Part.Same p c c'`
+says `c'` keeps part `p` of `c`.
 
 Effect lemmas and invariant frames name only the `Part`s a step changes;
 every untouched part is carried automatically. -/
@@ -14,8 +13,7 @@ open fictionet_engine_dhcp
 
 namespace DhcpClientRecord
 
-/-- One field of `fictionet_engine_dhcp.Client` (with `arenas` split into its
-four fields). -/
+/-- One field of `fictionet_engine_dhcp.Client`. -/
 inductive Part where
   | now | nextAt | chooseAt | phase | xid | lastXid | entropyIndex | tries
   | startedAt | requestAt | discoverSecs | discoverDestination | knownTried
@@ -23,16 +21,16 @@ inductive Part where
   | offerCount | lease | candidate | chosen | remembered | releasing
   | releaseAhead | offers | outputs | config | hostRows | fallbackBroadcast
   | fallbackMask | index
-  | arenasValues | arenasDefaults | arenasVendors | arenasScratch
+  | values | vendors | scratch
   deriving DecidableEq, Repr
 
 section Same
 
-variable {B M V D W S : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S : Type}
 
 /-- `c'` keeps part `p` of `c`. -/
-def Part.Same : Part → Client B M V D W S OFFERS OUT →
-    Client B M V D W S OFFERS OUT → Prop
+def Part.Same : Part → Client B M O Q V W S →
+    Client B M O Q V W S → Prop
   | .now, c, c' => c'.now = c.now
   | .nextAt, c, c' => c'.next_at = c.next_at
   | .chooseAt, c, c' => c'.choose_at = c.choose_at
@@ -65,36 +63,35 @@ def Part.Same : Part → Client B M V D W S OFFERS OUT →
   | .fallbackBroadcast, c, c' => c'.fallback_broadcast = c.fallback_broadcast
   | .fallbackMask, c, c' => c'.fallback_mask = c.fallback_mask
   | .index, c, c' => c'.index = c.index
-  | .arenasValues, c, c' => c'.arenas.values = c.arenas.values
-  | .arenasDefaults, c, c' => c'.arenas.defaults = c.arenas.defaults
-  | .arenasVendors, c, c' => c'.arenas.vendors = c.arenas.vendors
-  | .arenasScratch, c, c' => c'.arenas.scratch = c.arenas.scratch
+  | .values, c, c' => c'.values = c.values
+  | .vendors, c, c' => c'.vendors = c.vendors
+  | .scratch, c, c' => c'.scratch = c.scratch
 
 /-- Every part in `ps` is kept from `c` to `c'`. -/
-def ClientAgree (ps : List Part) (c c' : Client B M V D W S OFFERS OUT) : Prop :=
+def ClientAgree (ps : List Part) (c c' : Client B M O Q V W S) : Prop :=
   ∀ p ∈ ps, p.Same c c'
 
-theorem Part.Same.refl (p : Part) (c : Client B M V D W S OFFERS OUT) : p.Same c c := by
+theorem Part.Same.refl (p : Part) (c : Client B M O Q V W S) : p.Same c c := by
   cases p <;> rfl
 
-theorem Part.Same.symm {p : Part} {c c' : Client B M V D W S OFFERS OUT}
+theorem Part.Same.symm {p : Part} {c c' : Client B M O Q V W S}
     (h : p.Same c c') : p.Same c' c := by
   cases p <;> exact Eq.symm h
 
-theorem Part.Same.trans {p : Part} {c c₁ c₂ : Client B M V D W S OFFERS OUT}
+theorem Part.Same.trans {p : Part} {c c₁ c₂ : Client B M O Q V W S}
     (h1 : p.Same c c₁) (h2 : p.Same c₁ c₂) : p.Same c c₂ := by
   cases p <;> exact Eq.trans h2 h1
 
-theorem same_of_eq {c c' : Client B M V D W S OFFERS OUT} (h : c' = c) (p : Part) :
+theorem same_of_eq {c c' : Client B M O Q V W S} (h : c' = c) (p : Part) :
     p.Same c c' := by
   subst h; exact Part.Same.refl p _
 
-theorem same_mono {cs₁ cs₂ : List Part} {c c' : Client B M V D W S OFFERS OUT}
+theorem same_mono {cs₁ cs₂ : List Part} {c c' : Client B M O Q V W S}
     (hsub : ∀ p ∈ cs₁, p ∈ cs₂) (h : ∀ p, p ∉ cs₁ → p.Same c c') :
     ∀ p, p ∉ cs₂ → p.Same c c' :=
   fun p hp => h p (fun h1 => hp (hsub p h1))
 
-theorem same_trans {cs₁ cs₂ : List Part} {c c₁ c₂ : Client B M V D W S OFFERS OUT}
+theorem same_trans {cs₁ cs₂ : List Part} {c c₁ c₂ : Client B M O Q V W S}
     (h1 : ∀ p, p ∉ cs₁ → p.Same c c₁) (h2 : ∀ p, p ∉ cs₂ → p.Same c₁ c₂) :
     ∀ p, p ∉ cs₁ ++ cs₂ → p.Same c c₂ := by
   intro p hp

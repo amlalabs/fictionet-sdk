@@ -12,14 +12,13 @@ open fictionet_engine_dhcp fictionet_proto_dhcp
 
 namespace DhcpEngineSend
 
-variable {B M V D W S : Type _}
+variable {B M O Q V W S : Type _}
 
 /-- `Client.known_or_broadcast` returns the configured server or `BROADCAST`. -/
 theorem known_or_broadcast_eq
-     {OFFERS OUT : Usize}
     (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
-    (corecloneCloneInst : core.clone.Clone B) (inst : Memory M V D W S)
-    (self : Client B M V D W S OFFERS OUT) :
+    (corecloneCloneInst : core.clone.Clone B) (inst : Memory M B O Q V W S)
+    (self : Client B M O Q V W S) :
     Client.known_or_broadcast coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self =
       ok (knownDest false self.config.known_server) := by
   unfold Client.known_or_broadcast knownDest

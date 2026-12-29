@@ -17,26 +17,26 @@ namespace DhcpClientStart
 
 section GiveUpKeep
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type} {OUT : Nat}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- `Client.fall_back`'s stage is the spec's `giveUpKeep` step, which meets
 `StepOk`, and the invariant holds after it. -/
 theorem give_up_keep_step (vals : Slice U8) (entropy : E)
-    (c c₁ : Client B M V D W S OFFERS OUT) (g : Ghost)
-    (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT)))
-    (hI : Inv asRef inst EInst c.config vals entropy c g T)
+    (c c₁ : Client B M O Q V W S) (g : Ghost)
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S)))
+    (hI : Inv asRef inst OUT EInst c.config vals entropy c g T)
     (hp : c.phase = .Rebooting) (hcand : c.candidate = none)
     (hnext : ∃ x, c.next_at = some x ∧ x.val ≤ c.now.val) (htried : triedOf c = true)
-    (hroom : (itemsOf c.outputs).length + 6 ≤ OUT.val)
+    (hroom : (itemsOf inst c.outputs).length + 6 ≤ OUT)
     (l : Lease B) (hrem : c.remembered = some l)
     (hlive : Dhcp.ltT (some c.now.val) (l.expires.map (·.val)) = true)
     (h : Client.fall_back asRef cl inst c = ok c₁) :
-    StageConcl asRef inst EInst c.config vals entropy g T ⟨c, some (.giveUp c.now.val), c₁⟩ ∧
+    StageConcl asRef inst OUT EInst c.config vals entropy g T ⟨c, some (.giveUp c.now.val), c₁⟩ ∧
       Grow c c₁ := by
   obtain ⟨rfb⟩ := fall_back_ok asRef cl inst c c₁ l h hrem
-    (itemsOf c.outputs) hI.queue (room_lt _ _ hroom)
+    (itemsOf inst c.outputs) hI.queue (room_lt _ _ hroom)
   have hq := rfb.queue_holds
   have hle := rfb.lease_of
   have hsrv := rfb.server
@@ -60,9 +60,9 @@ theorem give_up_keep_step (vals : Slice U8) (entropy : E)
   have f_out : c₁.outputs = q := by rw [hc₁]
   have f_lease : c₁.lease = some l1 := by rw [hc₁]
   have hT := run_nonempty asRef inst EInst hI (by rw [hp]; exact fun h => by cases h)
-  have hsends := sendsIn_notice c c₁ q n hq f_out
-  have hout : outsOf c.config (valsOf inst c) (stateOf asRef inst c g) (.giveUp c.now.val)
-      (sendsIn c c₁) = [] := by rw [hsends]; rfl
+  have hsends := sendsIn_notice inst c c₁ q n hq f_out
+  have hout : outsOf inst c (valsOf inst c) (stateOf asRef inst c g) (.giveUp c.now.val)
+      (sendsIn inst c c₁) = [] := by rw [hsends]; rfl
   have hg' : ghostNext g (stateOf asRef inst c g) (.giveUp c.now.val) c₁ [] = g := rfl
   have hstate : stateOf asRef inst c₁ g =
       { stateOf asRef inst c g with phase := .bound, lease := some (leaseOf l) } := by
@@ -70,7 +70,7 @@ theorem give_up_keep_step (vals : Slice U8) (entropy : E)
     simp [stateOf, hp, hrem, hle, phaseOf, usesLease, holdsOffers, valsOf]
   let r : Dhcp.ClientRunStep := ⟨stateOf asRef inst c g, .giveUp c.now.val,
     stateOf asRef inst c₁ g, []⟩
-  let st : Stage (Client B M V D W S OFFERS OUT) := ⟨c, some (.giveUp c.now.val), c₁⟩
+  let st : Stage (Client B M O Q V W S) := ⟨c, some (.giveUp c.now.val), c₁⟩
   have hrw : r.s'.retryWaiting = false := by
     show (stateOf asRef inst c₁ g).retryWaiting = false
     rw [hstate]; simp [Dhcp.ClientState.retryWaiting]
@@ -99,7 +99,7 @@ theorem give_up_keep_step (vals : Slice U8) (entropy : E)
     by rw [hc₁]; exact Nat.le_add_right _ _⟩⟩
   unfold StageConcl
   rw [stepsOf_mk, hout, hg']
-  show Inv asRef inst EInst c.config vals entropy c₁ g (T ++ [(r, st)]) ∧
+  show Inv asRef inst OUT EInst c.config vals entropy c₁ g (T ++ [(r, st)]) ∧
     ∀ i (hi : i < (T ++ [(r, st)]).length), T.length ≤ i →
       StepOk EInst c.config vals entropy (T ++ [(r, st)]) i hi
   refine ⟨?_, ?_⟩
@@ -147,11 +147,11 @@ theorem give_up_keep_step (vals : Slice U8) (entropy : E)
           cases f with
             | queue =>
               dsimp only [DhcpClientInvFrame.Fld.holds]
-              rw [f_out, itemsOf_of_holds q _ hq]; exact hq
+              rw [f_out, itemsOf_of_queued hq]; exact hq
             | queueRoom =>
               dsimp only [DhcpClientInvFrame.Fld.holds]
               have hu : unchecked c₁ = 3 := by unfold unchecked; rw [f_lease, f_phase]
-              rw [f_out, itemsOf_of_holds q _ hq, List.length_append, List.length_singleton, hu]
+              rw [f_out, itemsOf_of_queued hq, List.length_append, List.length_singleton, hu]
               exact room_four _ _ hroom
             | start => exact fun h => by simp at h
             | lastState =>

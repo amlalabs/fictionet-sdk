@@ -25,18 +25,18 @@ open DhcpClientView DhcpClientTimers
 
 section Accept
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type} {OUT : Nat}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- REQUESTING or REBOOTING holds a usable DHCPACK's lease while the client
 checks its address. -/
 theorem recv_check {config : ClientConfig} {vals : Slice U8} {entropy : E}
-    (c : Client B M V D W S OFFERS OUT) (g : Ghost)
-    (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT))) (m : Received B)
+    (c : Client B M O Q V W S) (g : Ghost)
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S))) (m : Received B)
     (i : dhcp.Index) (scr : S) (e : U64) (l : Lease B)
-    (q : fictionet_core.queue.Queue (Output B) OUT) (ns : List (Output B))
-    (hpre : Pre asRef inst EInst config vals entropy c g T m) (hfl : Floor inst scr)
+    (q : fictionet_core.queue.Ring (Output B) Q) (ns : List (Output B))
+    (hpre : Pre (OUT := OUT) asRef inst EInst config vals entropy c g T m) (hfl : Floor inst scr)
     (hp : c.phase = .Requesting ∨ c.phase = .Rebooting) (hcn : c.candidate = none)
     (hm : (stateOf asRef inst c g).matches (msgOf asRef m))
     (hack : (msgOf asRef m).msgType = some .ack)
@@ -44,9 +44,9 @@ theorem recv_check {config : ClientConfig} {vals : Slice U8} {entropy : E}
     (hx : Dhcp.ltT (some c.now.val) (leaseOf l).expiry = true)
     (htimes : TimesOk l) (hhost : Dhcp.hostAddress (ofU32 l.server) = true)
     (he : e.val = c.entropy_index.val + 1)
-    (hq : QueueProofs.Holds q (itemsOf c.outputs ++ ns)) (hns : ns.length ≤ 2)
+    (hq : Queued inst OUT q (itemsOf inst c.outputs ++ ns)) (hns : ns.length ≤ 2)
     (hnot : ∀ o ∈ ns, NotSend o) :
-    StageConcl asRef inst EInst config vals entropy g T
+    StageConcl asRef inst OUT EInst config vals entropy g T
         ⟨c, some (.recv (msgOf asRef m) false c.now.val),
           { reread c i scr with
             nak_backoff_ms := 0#u64, entropy_index := e, outputs := q, next_at := none,
@@ -58,7 +58,7 @@ theorem recv_check {config : ClientConfig} {vals : Slice U8} {entropy : E}
         { reread c i scr with
           nak_backoff_ms := 0#u64, entropy_index := e, outputs := q, next_at := none,
           candidate := some l } := by
-  set c₁ : Client B M V D W S OFFERS OUT :=
+  set c₁ : Client B M O Q V W S :=
     { reread c i scr with
       nak_backoff_ms := 0#u64, entropy_index := e, outputs := q, next_at := none,
       candidate := some l } with hc₁
@@ -82,10 +82,10 @@ theorem recv_check {config : ClientConfig} {vals : Slice U8} {entropy : E}
     rw [hs]
     unfold stateOf
     rfl
-  obtain ⟨hsend, hitems⟩ := queue_after c c₁ ns hq hnot
-  have hshape : Shape asRef c₁ :=
-    DhcpClientInvFrame.shape_frame asRef hinv.shape
-      [.index, .arenasScratch, .nakBackoffMs, .entropyIndex, .outputs, .nextAt, .candidate]
+  obtain ⟨hsend, hitems⟩ := queue_after inst c c₁ ns hq hnot
+  have hshape : Shape asRef inst c₁ :=
+    DhcpClientInvFrame.shape_frame asRef inst hinv.shape
+      [.index, .scratch, .nakBackoffMs, .entropyIndex, .outputs, .nextAt, .candidate]
       (by intro p hp; cases p <;> first | exact absurd (by decide) hp | rfl)
       (by
         intro sf hsf
@@ -150,11 +150,11 @@ theorem recv_check {config : ClientConfig} {vals : Slice U8} {entropy : E}
 /-- RENEWING or REBINDING takes a usable DHCPACK: the lease is renewed and
 the client is BOUND again. -/
 theorem recv_reacquire {config : ClientConfig} {vals : Slice U8} {entropy : E}
-    (c : Client B M V D W S OFFERS OUT) (g : Ghost)
-    (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT))) (m : Received B)
+    (c : Client B M O Q V W S) (g : Ghost)
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S))) (m : Received B)
     (i : dhcp.Index) (scr : S) (e : U64) (l : Lease B)
-    (q : fictionet_core.queue.Queue (Output B) OUT) (ns : List (Output B))
-    (hpre : Pre asRef inst EInst config vals entropy c g T m) (hfl : Floor inst scr)
+    (q : fictionet_core.queue.Ring (Output B) Q) (ns : List (Output B))
+    (hpre : Pre (OUT := OUT) asRef inst EInst config vals entropy c g T m) (hfl : Floor inst scr)
     (hp : c.phase = .Renewing ∨ c.phase = .Rebinding) (hcn : c.candidate = none)
     (hm : (stateOf asRef inst c g).matches (msgOf asRef m))
     (hack : (msgOf asRef m).msgType = some .ack)
@@ -162,9 +162,9 @@ theorem recv_reacquire {config : ClientConfig} {vals : Slice U8} {entropy : E}
     (hx : Dhcp.ltT (some c.now.val) (leaseOf l).expiry = true)
     (htimes : TimesOk l) (hhost : Dhcp.hostAddress (ofU32 l.server) = true)
     (he : e.val = c.entropy_index.val + 1)
-    (hq : QueueProofs.Holds q (itemsOf c.outputs ++ ns)) (hns : ns.length ≤ 2)
+    (hq : Queued inst OUT q (itemsOf inst c.outputs ++ ns)) (hns : ns.length ≤ 2)
     (hnot : ∀ o ∈ ns, NotSend o) :
-    StageConcl asRef inst EInst config vals entropy g T
+    StageConcl asRef inst OUT EInst config vals entropy g T
         ⟨c, some (.recv (msgOf asRef m) false c.now.val),
           { reread c i scr with
             nak_backoff_ms := 0#u64, entropy_index := e, outputs := q, next_at := none,
@@ -176,7 +176,7 @@ theorem recv_reacquire {config : ClientConfig} {vals : Slice U8} {entropy : E}
         { reread c i scr with
           nak_backoff_ms := 0#u64, entropy_index := e, outputs := q, next_at := none,
           phase := .Bound, lease := some l, candidate := none } := by
-  set c₁ : Client B M V D W S OFFERS OUT :=
+  set c₁ : Client B M O Q V W S :=
     { reread c i scr with
       nak_backoff_ms := 0#u64, entropy_index := e, outputs := q, next_at := none,
       phase := .Bound, lease := some l, candidate := none } with hc₁
@@ -202,10 +202,10 @@ theorem recv_reacquire {config : ClientConfig} {vals : Slice U8} {entropy : E}
     simp only [c₁, phaseOf, usesLease, hno, show holdsOffers Phase.Bound = false from rfl, hcn,
       Option.map_some, Option.map_none, ↓reduceIte, Bool.false_eq_true]
     rfl
-  obtain ⟨hsend, hitems⟩ := queue_after c c₁ ns hq hnot
-  have hshape : Shape asRef c₁ :=
-    DhcpClientInvFrame.shape_frame asRef hinv.shape
-      [.index, .arenasScratch, .nakBackoffMs, .entropyIndex, .outputs, .nextAt, .phase, .lease,
+  obtain ⟨hsend, hitems⟩ := queue_after inst c c₁ ns hq hnot
+  have hshape : Shape asRef inst c₁ :=
+    DhcpClientInvFrame.shape_frame asRef inst hinv.shape
+      [.index, .scratch, .nakBackoffMs, .entropyIndex, .outputs, .nextAt, .phase, .lease,
        .candidate]
       (by intro p hp; cases p <;> first | exact absurd (by decide) hp | rfl)
       (by

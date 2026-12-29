@@ -20,13 +20,13 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S E : Type _} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- A run of `Client::select_xid`: the 'xid' picked and the client after. -/
-inductive SelectXidRun (c : Client B M V D W S OFFERS OUT) (entropy : E) :
-    U32 → Client B M V D W S OFFERS OUT → Prop
+inductive SelectXidRun (c : Client B M O Q V W S) (entropy : E) :
+    U32 → Client B M O Q V W S → Prop
   /-- No identifier to follow: the entropy word at the index. -/
   | word {xid : U32} {index : U64}
       (seq : Client.transaction_sequence asRef cl inst c = ok none)
@@ -41,8 +41,8 @@ inductive SelectXidRun (c : Client B M V D W S OFFERS OUT) (entropy : E) :
         { c with last_xid := some (U32.wrapping_add prev 1#u32), entropy_index := index }
 
 /-- The effect lemma of `Client::select_xid`. -/
-theorem select_xid_effect (c : Client B M V D W S OFFERS OUT) (entropy : E) (xid : U32)
-    (c' : Client B M V D W S OFFERS OUT) :
+theorem select_xid_effect (c : Client B M O Q V W S) (entropy : E) (xid : U32)
+    (c' : Client B M O Q V W S) :
     Client.select_xid asRef cl inst EInst c entropy = ok (xid, c') ↔
       SelectXidRun asRef cl inst EInst c entropy xid c' := by
   have h1 : (1#u64).val = 1 := rfl
@@ -90,28 +90,26 @@ theorem select_xid_effect (c : Client B M V D W S OFFERS OUT) (entropy : E) (xid
 pick and moves one word on; the pick is the entropy word when no
 identifier is followed, else the one after the last picked with sequential
 identifiers. -/
-theorem select_xid_reads {c c' : Client B M V D W S OFFERS OUT} {entropy : E} {xid : U32}
+theorem select_xid_reads {c c' : Client B M O Q V W S} {entropy : E} {xid : U32}
     (h : Client.select_xid asRef cl inst EInst c entropy = ok (xid, c')) :
     ∃ ei, c' = { c with last_xid := some xid, entropy_index := ei } ∧
       ei.val = c.entropy_index.val + 1 ∧
-      ((c.config.transaction_identifiers ≠ .Sequential ∨ c.last_xid = none) ∧
+      ((c.config.sequential_identifiers = false ∨ c.last_xid = none) ∧
           EInst.word entropy c.entropy_index = ok xid ∨
-        (c.config.transaction_identifiers = .Sequential ∧
+        (c.config.sequential_identifiers = true ∧
           ∃ prev, c.last_xid = some prev ∧ xid = U32.wrapping_add prev 1#u32)) := by
   cases (select_xid_effect asRef cl inst EInst c entropy xid c').mp h with
   | @word x index seq hw hidx =>
     rw [DhcpEngineSend.transaction_sequence_eq] at seq
     refine ⟨index, rfl, hidx, Or.inl ⟨?_, hw⟩⟩
-    cases hp : c.config.transaction_identifiers
-    · exact Or.inl (by simp)
+    cases hp : c.config.sequential_identifiers
+    · exact Or.inl rfl
     · rw [hp] at seq; exact Or.inr (ok_inj seq)
-    · exact Or.inl (by simp)
   | @next prev index seq hidx =>
     rw [DhcpEngineSend.transaction_sequence_eq] at seq
     refine ⟨index, rfl, hidx, Or.inr ?_⟩
-    cases hp : c.config.transaction_identifiers
+    cases hp : c.config.sequential_identifiers
     · rw [hp] at seq; exact absurd (ok_inj seq) (by simp)
     · rw [hp] at seq; exact ⟨rfl, prev, ok_inj seq, rfl⟩
-    · rw [hp] at seq; exact absurd (ok_inj seq) (by simp)
 
 end DhcpEffect

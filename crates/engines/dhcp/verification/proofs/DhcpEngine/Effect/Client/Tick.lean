@@ -17,18 +17,18 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S E : Type _} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- A run of `Client::tick`: one constructor per outcome. -/
-inductive TickRun (c : Client B M V D W S OFFERS OUT) (entropy : E) (ms : U64) :
-    Bool × Client B M V D W S OFFERS OUT → Prop
+inductive TickRun (c : Client B M O Q V W S) (entropy : E) (ms : U64) :
+    Bool × Client B M O Q V W S → Prop
   | outside (within : Client.within asRef cl inst c = ok false) : TickRun c entropy ms (false, c)
   | too_far {i left : U64} (within : Client.within asRef cl inst c = ok true)
       (limit : LIMIT = ok i) (room : i.val = left.val + c.now.val) (far : ms > left) :
       TickRun c entropy ms (false, c)
-  | ticked {i left now : U64} {c₁ : Client B M V D W S OFFERS OUT}
+  | ticked {i left now : U64} {c₁ : Client B M O Q V W S}
       (within : Client.within asRef cl inst c = ok true)
       (limit : LIMIT = ok i) (room : i.val = left.val + c.now.val) (near : ¬ ms > left)
       (now_val : now.val = c.now.val + ms.val)
@@ -36,8 +36,8 @@ inductive TickRun (c : Client B M V D W S OFFERS OUT) (entropy : E) (ms : U64) :
       TickRun c entropy ms (true, c₁)
 
 /-- The effect lemma of `Client::tick`. -/
-theorem tick_effect (c : Client B M V D W S OFFERS OUT) (entropy : E) (ms : U64)
-    (r : Bool × Client B M V D W S OFFERS OUT) :
+theorem tick_effect (c : Client B M O Q V W S) (entropy : E) (ms : U64)
+    (r : Bool × Client B M O Q V W S) :
     Client.tick asRef cl inst EInst c entropy ms = ok r ↔
       TickRun asRef cl inst EInst c entropy ms r := by
   unfold Client.tick

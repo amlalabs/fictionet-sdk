@@ -19,38 +19,38 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S : Type _} {OFFERS OUT : Usize}
+variable {B M O Q V W S : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S)
+  (inst : Memory M B O Q V W S)
 
 /-- A run of `Client::word`: one constructor per outcome. -/
-inductive WordRun (c : Client B M V D W S OFFERS OUT) (m : Received B) (code : U8) :
-    Option U32 × Client B M V D W S OFFERS OUT → Prop
-  | absent {c₁ : Client B M V D W S OFFERS OUT}
+inductive WordRun (c : Client B M O Q V W S) (m : Received B) (code : U8) :
+    Option U32 × Client B M O Q V W S → Prop
+  | absent {c₁ : Client B M O Q V W S}
       (locate : Client.locate asRef cl inst c m code = ok (.Absent, c₁)) :
       WordRun c m code (none, c₁)
-  | no_room {c₁ : Client B M V D W S OFFERS OUT}
+  | no_room {c₁ : Client B M O Q V W S}
       (locate : Client.locate asRef cl inst c m code = ok (.NoRoom, c₁)) :
       WordRun c m code (none, c₁)
-  | at_word {pos n : Usize} {s : Slice U8} {w : U32} {c₁ : Client B M V D W S OFFERS OUT}
+  | at_word {pos n : Usize} {s : Slice U8} {w : U32} {c₁ : Client B M O Q V W S}
       (locate : Client.locate asRef cl inst c m code = ok (.At pos n, c₁)) (four : n.val = 4)
       (bytes : asRef.as_ref m.payload = ok s) (be : values.be32 s pos = ok w) :
       WordRun c m code (some w, c₁)
-  | at_other {pos n : Usize} {c₁ : Client B M V D W S OFFERS OUT}
+  | at_other {pos n : Usize} {c₁ : Client B M O Q V W S}
       (locate : Client.locate asRef cl inst c m code = ok (.At pos n, c₁)) (other : n.val ≠ 4) :
       WordRun c m code (none, c₁)
-  | held_word {n : Usize} {s : Slice U8} {w : U32} {c₁ : Client B M V D W S OFFERS OUT}
+  | held_word {n : Usize} {s : Slice U8} {w : U32} {c₁ : Client B M O Q V W S}
       (locate : Client.locate asRef cl inst c m code = ok (.Held n, c₁)) (four : n.val = 4)
-      (scratch : inst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref c₁.arenas.scratch = ok s)
+      (scratch : inst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref c₁.scratch = ok s)
       (be : values.be32 s 0#usize = ok w) :
       WordRun c m code (some w, c₁)
-  | held_other {n : Usize} {c₁ : Client B M V D W S OFFERS OUT}
+  | held_other {n : Usize} {c₁ : Client B M O Q V W S}
       (locate : Client.locate asRef cl inst c m code = ok (.Held n, c₁)) (other : n.val ≠ 4) :
       WordRun c m code (none, c₁)
 
 /-- The effect lemma of `Client::word`. -/
-theorem word_effect (c : Client B M V D W S OFFERS OUT) (m : Received B) (code : U8)
-    (r : Option U32 × Client B M V D W S OFFERS OUT) :
+theorem word_effect (c : Client B M O Q V W S) (m : Received B) (code : U8)
+    (r : Option U32 × Client B M O Q V W S) :
     Client.word asRef cl inst c m code = ok r ↔ WordRun asRef cl inst c m code r := by
   unfold Client.word
   constructor

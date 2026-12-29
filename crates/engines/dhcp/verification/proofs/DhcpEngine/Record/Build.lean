@@ -33,38 +33,53 @@ def hostContext (ethernet : Bool := false) (tcp_keepalive : Bool := false)
 
 /-- A client configuration for the hardware address `chaddr`. -/
 @[simp] def clientConfig (chaddr : Std.Array U8 16#usize) (htype : U8 := 1#u8) (hlen : U8 := 6#u8)
-    (client_id : ClientId := ClientId.Absent) (prl : Option server.config.Span := none)
+    (client_id : Identifier := Identifier.Absent) (prl : Option server.config.Span := none)
     (vendor_class : Option server.config.Span := none) (requested_ip : Option U32 := none)
     (requested_lease : Option Duration := none) (known_server : Option U32 := none)
     (maximum_size : U16 := 576#u16) (can_receive_unconfigured_unicast : Bool := false)
     (host : HostContext := HostContext.STANDARD)
     (acceptable_servers : Option server.config.Span := none)
     (required_offer_parameters : server.config.Span := span)
+    (defaults : server.config.Span := span)
     (minimum_offer_lease : Duration := Duration.Seconds 0#u32)
     (collect_milliseconds : U64 := 0#u64) (request_attempts : U64 := 4#u64)
-    (reboot_fallback : Bool := false) (transaction_identifiers : XidPolicy := XidPolicy.Random)
-    (retransmission_identifiers : XidPolicy := XidPolicy.Reuse)
+    (reboot_fallback : Bool := false) (sequential_identifiers : Bool := false)
+    (new_identifier_on_retry : Bool := false)
     (lease_seconds_min : U32 := 0#u32) (nak_backoff_milliseconds_max : U64 := 0#u64) :
     ClientConfig :=
   { htype, hlen, chaddr, client_id, prl, vendor_class, requested_ip, requested_lease,
     known_server, maximum_size, can_receive_unconfigured_unicast, host, acceptable_servers,
-    required_offer_parameters, minimum_offer_lease, collect_milliseconds, request_attempts,
-    reboot_fallback, transaction_identifiers, retransmission_identifiers, lease_seconds_min,
+    required_offer_parameters, defaults, minimum_offer_lease, collect_milliseconds, request_attempts,
+    reboot_fallback, sequential_identifiers, new_identifier_on_retry, lease_seconds_min,
     nak_backoff_milliseconds_max }
 
-/-- An empty queue of `N` slots. -/
-def emptyQueue (T : Type) (N : Usize) : fictionet_core.queue.Queue T N :=
-  { slots := Array.repeat N none, head := 0#usize, len := 0#usize }
+/-- The settings of a client whose hardware address is `hardware`, with the
+defaults of `Client::builder`. -/
+@[simp] def settings (hardware : Hardware) : setup.Settings :=
+  { hardware, client_id := .Absent, request_list := none, vendor_class := none
+    recognized_vendors := Slice.from [] (by simp), requested_address := none
+    requested_lease := none, known_server := none, message_bytes := 576#u16
+    hears_unicast_unconfigured := false, host := HostContext.STANDARD
+    defaults := Slice.from [] (by simp), accept_servers := none
+    require_options := Slice.from [] (by simp), lease_least := .Seconds 0#u32
+    collect_offers := { seconds := 0#u64, nanoseconds := 0#u32 }, request_attempts := 4#u64
+    reboot_fallback := true, sequential_identifiers := false, new_identifier_on_retry := false
+    bound_lease_least := { seconds := 20#u64, nanoseconds := 0#u32 }
+    nak_backoff_most := { seconds := 60#u64, nanoseconds := 0#u32 } }
 
-/-- The four arenas of a client. -/
-@[simp] def arenas {M V D W S : Type} (values : V) (defaults : D) (vendors : W) (scratch : S) :
-    Arenas M V D W S :=
-  { values, defaults, vendors, scratch }
+/-- An empty queue in the memory `slots`. -/
+def emptyQueue {T S : Type} (slots : S) : fictionet_core.queue.Ring T S :=
+  { slots, head := 0#usize, len := 0#usize, marker := () }
+
+/-- The memory of a client. -/
+@[simp] def arenas {B M O Q V W S : Type} (offers : O) (outputs : Q) (values : V) (vendors : W)
+    (scratch : S) : Arenas B M O Q V W S :=
+  { offers, outputs, values, vendors, scratch }
 
 /-- A client in phase `phase` on `config`, `index` and `arenas`: no offers,
 outputs, lease or timers, every counter zero. -/
-@[simp] def client {B M V D W S : Type} {OFFERS OUT : Usize} (config : ClientConfig)
-    (index : dhcp.Index) (arenas : Arenas M V D W S)
+@[simp] def client {B M O Q V W S : Type} (config : ClientConfig)
+    (index : dhcp.Index) (arenas : Arenas B M O Q V W S)
     (phase : Phase := Phase.Init) (now : U64 := 0#u64) (next_at : Option U64 := none)
     (choose_at : Option U64 := none) (xid : U32 := 0#u32) (last_xid : Option U32 := none)
     (entropy_index : U64 := 0#u64) (tries : U64 := 0#u64) (started_at : U64 := 0#u64)
@@ -77,15 +92,15 @@ outputs, lease or timers, every counter zero. -/
     (candidate : Option (Lease B) := none) (chosen : Option (Offer B) := none)
     (remembered : Option (Lease B) := none) (releasing : Option (Lease B) := none)
     (release_ahead : Usize := 0#usize)
-    (offers : Std.Array (Option (Offer B)) OFFERS := Array.repeat OFFERS none)
-    (outputs : fictionet_core.queue.Queue (Output B) OUT := emptyQueue (Output B) OUT)
     (host_rows : Codes := Codes.NONE) (fallback_broadcast : Bool := false)
-    (fallback_mask : Option U32 := none) : Client B M V D W S OFFERS OUT :=
+    (fallback_mask : Option U32 := none) : Client B M O Q V W S :=
   { now, next_at, choose_at, phase, xid, last_xid, entropy_index, tries, started_at,
     request_at, discover_secs, discover_destination, known_tried, discover_sent,
     reboot_rejected, nak_backoff_ms, inform_address, previous_address, offer_count, lease,
-    candidate, chosen, remembered, releasing, release_ahead, offers, outputs, config, host_rows,
-    fallback_broadcast, fallback_mask, index, arenas }
+    candidate, chosen, remembered, releasing, release_ahead, config, host_rows,
+    fallback_broadcast, fallback_mask, index, offers := arenas.offers,
+    outputs := emptyQueue arenas.outputs, values := arenas.values, vendors := arenas.vendors,
+    scratch := arenas.scratch }
 
 /-- The configuration a lease gives: the address `address`, nothing else. -/
 def configuration {B : Type} (address : U32) (source : Option (Received B) := none)
@@ -128,10 +143,6 @@ def send (kind : SendType := .Discover) (xid : U32 := 0#u32) (secs : U16 := 0#u1
     Send :=
   { kind, xid, secs, broadcast, ciaddr, server_id, requested_ip, lease_time, prl, extras,
     diagnostic, source, destination, link_broadcast }
-
-/-- A client layout of `scratch_bytes` scratch octets. -/
-def layout (scratch_bytes : Usize) : Layout :=
-  { scratch_bytes }
 
 /-- A stored parameter entry (empty by default). -/
 @[simp] def stored (code : U8 := 0#u8) (start : U16 := 0#u16) (length : U8 := 0#u8) : server.Stored :=

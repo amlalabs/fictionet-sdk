@@ -20,24 +20,24 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S E : Type _} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- A run of the pump's loop from `c` with `r` rounds left. -/
 inductive PumpLoopRun (entropy : E) :
-    Client B M V D W S OFFERS OUT → U8 → Client B M V D W S OFFERS OUT → Prop
-  | spent {c : Client B M V D W S OFFERS OUT} {r : U8} (rounds : ¬ r > 0#u8) :
+    Client B M O Q V W S → U8 → Client B M O Q V W S → Prop
+  | spent {c : Client B M O Q V W S} {r : U8} (rounds : ¬ r > 0#u8) :
       PumpLoopRun entropy c r c
-  | idle {c c₁ c₂ : Client B M V D W S OFFERS OUT} {r : U8} (rounds : r > 0#u8)
+  | idle {c c₁ c₂ : Client B M O Q V W S} {r : U8} (rounds : r > 0#u8)
       (fire : Client.fire asRef cl inst EInst c entropy = ok (false, c₁))
       (rest : PumpLoopRun entropy c₁ 0#u8 c₂) : PumpLoopRun entropy c r c₂
-  | fired {c c₁ c₂ : Client B M V D W S OFFERS OUT} {r r₁ : U8} (rounds : r > 0#u8)
+  | fired {c c₁ c₂ : Client B M O Q V W S} {r r₁ : U8} (rounds : r > 0#u8)
       (fire : Client.fire asRef cl inst EInst c entropy = ok (true, c₁))
       (left : r.val = r₁.val + 1)
       (rest : PumpLoopRun entropy c₁ r₁ c₂) : PumpLoopRun entropy c r c₂
 
-private theorem to_run (entropy : E) : ∀ (k : Nat) (r : U8) (c c' : Client B M V D W S OFFERS OUT),
+private theorem to_run (entropy : E) : ∀ (k : Nat) (r : U8) (c c' : Client B M O Q V W S),
     r.val ≤ k → Client.pump_loop asRef cl inst EInst c entropy r = ok c' →
       PumpLoopRun asRef cl inst EInst entropy c r c'
   | 0, r, c, c', hr, h => by
@@ -67,7 +67,7 @@ private theorem to_run (entropy : E) : ∀ (k : Nat) (r : U8) (c c' : Client B M
       rw [← ok_inj h]
       exact .spent hg
 
-private theorem of_run (entropy : E) {c c' : Client B M V D W S OFFERS OUT} {r : U8}
+private theorem of_run (entropy : E) {c c' : Client B M O Q V W S} {r : U8}
     (run : PumpLoopRun asRef cl inst EInst entropy c r c') :
     Client.pump_loop asRef cl inst EInst c entropy r = ok c' := by
   induction run with
@@ -88,22 +88,22 @@ private theorem of_run (entropy : E) {c c' : Client B M V D W S OFFERS OUT} {r :
     exact bind_eq_ok.mpr ⟨_, hf, bind_eq_ok.mpr ⟨_, hz, ih⟩⟩
 
 /-- The effect lemma of the pump's loop. -/
-theorem pump_loop_effect (c : Client B M V D W S OFFERS OUT) (entropy : E) (r : U8)
-    (c' : Client B M V D W S OFFERS OUT) :
+theorem pump_loop_effect (c : Client B M O Q V W S) (entropy : E) (r : U8)
+    (c' : Client B M O Q V W S) :
     Client.pump_loop asRef cl inst EInst c entropy r = ok c' ↔
       PumpLoopRun asRef cl inst EInst entropy c r c' :=
   ⟨to_run asRef cl inst EInst entropy r.val r c c' le_rfl, of_run asRef cl inst EInst entropy⟩
 
 /-- `Client::pump` is three rounds of its loop. -/
-theorem pump_eq (c : Client B M V D W S OFFERS OUT) (entropy : E) :
+theorem pump_eq (c : Client B M O Q V W S) (entropy : E) :
     Client.pump asRef cl inst EInst c entropy =
       Client.pump_loop asRef cl inst EInst c entropy 3#u8 := by
   unfold Client.pump
   rfl
 
 /-- `Client::pump` runs its loop from three rounds. -/
-theorem pump_effect (c : Client B M V D W S OFFERS OUT) (entropy : E)
-    (c' : Client B M V D W S OFFERS OUT) :
+theorem pump_effect (c : Client B M O Q V W S) (entropy : E)
+    (c' : Client B M O Q V W S) :
     Client.pump asRef cl inst EInst c entropy = ok c' ↔
       PumpLoopRun asRef cl inst EInst entropy c 3#u8 c' := by
   rw [pump_eq]

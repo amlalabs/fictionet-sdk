@@ -13,18 +13,17 @@ open fictionet_engine_dhcp fictionet_proto_dhcp
 
 namespace DhcpEngineSend
 
-variable {B M V D W S : Type _}
+variable {B M O Q V W S : Type _}
 
 /-- The send `Client::message` builds for `kind`. -/
-def messageOf {OFFERS OUT : Usize} (self : Client B M V D W S OFFERS OUT) (kind : Kind) : Send :=
+def messageOf (self : Client B M O Q V W S) (kind : Kind) : Send :=
   expectedSend self (DhcpEffect.elapsedOf self.now self.started_at) kind
 
 /-- The effect lemma of `Client::message`. -/
 theorem message_eq
-     {OFFERS OUT : Usize}
     (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
-    (corecloneCloneInst : core.clone.Clone B) (inst : Memory M V D W S)
-    (self : Client B M V D W S OFFERS OUT) (kind : Kind) :
+    (corecloneCloneInst : core.clone.Clone B) (inst : Memory M B O Q V W S)
+    (self : Client B M O Q V W S) (kind : Kind) :
     Client.message coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self kind =
       ok (messageOf self kind) := by
   unfold Client.message

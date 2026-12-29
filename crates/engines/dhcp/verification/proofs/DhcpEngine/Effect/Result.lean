@@ -74,4 +74,12 @@ theorem u64_add_ok (x y : U64) (h : x.val + y.val ≤ U64.max) :
     ∃ z : U64, x + y = ok z ∧ z.val = x.val + y.val :=
   ok_of_spec (U64.add_spec (x := x) (y := y) h)
 
+/-- A place in a slice that `Slice.index_usize` reads. -/
+theorem index_ok {T : Type} {s : Slice T} {i : Usize} {x : T} (run : Slice.index_usize s i = ok x) :
+    s.val[i.val]? = some x := by
+  unfold Slice.index_usize at run
+  split at run
+  · simp at run
+  · next at_ => rw [← ok_inj run]; exact at_
+
 end DhcpEffect

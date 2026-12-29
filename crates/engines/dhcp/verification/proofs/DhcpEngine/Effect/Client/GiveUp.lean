@@ -21,28 +21,28 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S E : Type _} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- A run of `Client::give_up`: one constructor per outcome. -/
-inductive GiveUpRun (c : Client B M V D W S OFFERS OUT) (entropy : E) :
-    Client B M V D W S OFFERS OUT → Prop
-  | inform {c₁ : Client B M V D W S OFFERS OUT} (phase : c.phase = Phase.Informing)
+inductive GiveUpRun (c : Client B M O Q V W S) (entropy : E) :
+    Client B M O Q V W S → Prop
+  | inform {c₁ : Client B M O Q V W S} (phase : c.phase = Phase.Informing)
       (give_up : Client.give_up_inform asRef cl inst c = ok c₁) : GiveUpRun c entropy c₁
-  | fall_back {c₁ : Client B M V D W S OFFERS OUT} (phase : c.phase = Phase.Rebooting)
+  | fall_back {c₁ : Client B M O Q V W S} (phase : c.phase = Phase.Rebooting)
       (may : Client.may_fall_back asRef cl inst c = ok true)
       (fall_back : Client.fall_back asRef cl inst c = ok c₁) : GiveUpRun c entropy c₁
-  | reboot_fail {c₁ : Client B M V D W S OFFERS OUT} (phase : c.phase = Phase.Rebooting)
+  | reboot_fail {c₁ : Client B M O Q V W S} (phase : c.phase = Phase.Rebooting)
       (may : Client.may_fall_back asRef cl inst c = ok false)
       (fail : Client.fail asRef cl inst EInst c entropy = ok c₁) : GiveUpRun c entropy c₁
-  | fail {c₁ : Client B M V D W S OFFERS OUT} (rebooting : c.phase ≠ Phase.Rebooting)
+  | fail {c₁ : Client B M O Q V W S} (rebooting : c.phase ≠ Phase.Rebooting)
       (informing : c.phase ≠ Phase.Informing)
       (fail : Client.fail asRef cl inst EInst c entropy = ok c₁) : GiveUpRun c entropy c₁
 
 /-- The effect lemma of `Client::give_up`. -/
-theorem give_up_effect (c : Client B M V D W S OFFERS OUT) (entropy : E)
-    (c' : Client B M V D W S OFFERS OUT) :
+theorem give_up_effect (c : Client B M O Q V W S) (entropy : E)
+    (c' : Client B M O Q V W S) :
     Client.give_up asRef cl inst EInst c entropy = ok c' ↔
       GiveUpRun asRef cl inst EInst c entropy c' := by
   unfold Client.give_up

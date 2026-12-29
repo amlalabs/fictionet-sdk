@@ -1,14 +1,14 @@
 import FictionetEngineDhcp.Groups.Client_clear_offers_loop
 import DhcpEngine.Effect.Result
+import StorageLaws
 
 /-! # `Client::clear_offers`, the one place proofs read it
 
-Form: one outcome, `clear_offers_eq`, since the call always answers.
+Form: the one outcome (`clear_offers_ok`), and that a lawful memory has it
+(`clear_offers_spec`).
 
-`clear_offers` empties every slot of the offer table (`clear_offers_loop`)
-and sets the offer count to zero; every other field stays. The private
-lemmas below are the only proofs that unfold `Client.clear_offers` or name
-its loop; `clear_offers_eq` is read from them. -/
+`clear_offers` empties every row of the offer table and sets `offer_count` to
+0. The lemmas below are the only proofs that unfold it or its loop. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
@@ -17,95 +17,51 @@ set_option autoImplicit false
 
 namespace DhcpEngineSend
 
-variable {B M V D W S : Type _}
+variable {B M O Q V W S : Type}
+  (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
+  (inst : Memory M B O Q V W S)
 
-open DhcpEffect (ok_of_spec)
+/-- `Client::clear_offers`: another offer table with no offer counted. -/
+theorem clear_offers_ok {c c₁ : Client B M O Q V W S}
+    (h : Client.clear_offers asRef cl inst c = ok c₁) :
+    ∃ a, c₁ = { c with offers := a, offer_count := 0#usize } := by
+  unfold Client.clear_offers at h
+  obtain ⟨⟨rows, back⟩, -, h⟩ := DhcpEffect.bind_eq_ok.mp h
+  obtain ⟨rows₁, -, h⟩ := DhcpEffect.bind_eq_ok.mp h
+  exact ⟨back rows₁, (DhcpEffect.ok_inj h).symm⟩
 
-private theorem clear_offers_loop_spec_aux
-     {OFFERS OUT : Usize} :
-    ∀ (n : Nat) (self : Client B M V D W S OFFERS OUT) (i : Usize)
-      (hi : i.val ≤ OFFERS.val),
-      OFFERS.val - i.val = n →
-      (∀ j (hj : j < i.val), self.offers.val[j]'(by rw [self.offers.property]; omega) = none) →
-      ∃ offers',
-        Client.clear_offers_loop self i = ok { self with offers := offers' } ∧
-        ∀ j (hj : j < offers'.val.length), offers'.val[j] = none := by
-  intro n
+/-- The memory of the offers gives back what is written to it. -/
+def OffersLawful (inst : Memory M B O Q V W S) : Prop :=
+  Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_OffersSliceOptionOfferInst
+    inst.coreconvertAsMutSelf_OffersSliceOptionOfferInst
+
+private theorem clear_offers_loop_answers (n : Nat) : ∀ (rows : Slice (Option (Offer B)))
+    (i : Usize), rows.val.length - i.val = n → ∃ out, Client.clear_offers_loop rows i = ok out := by
   induction n with
   | zero =>
-    intro self i hi hdiff hprev
-    have heq : i.val = OFFERS.val := by omega
+    intro rows i left
+    refine ⟨rows, ?_⟩
     rw [Client.clear_offers_loop]
-    have hnotlt : ¬ (i < OFFERS) := by
-      simp only [UScalar.lt_equiv]
-      omega
-    simp only [hnotlt, ↓reduceIte]
-    refine ⟨self.offers, rfl, ?_⟩
-    intro j hj
-    have hj_lt : j < i.val := by rw [self.offers.property] at hj; omega
-    exact hprev j hj_lt
-  | succ k ih =>
-    intro self i hi hdiff hprev
-    have hlt_nat : i.val < OFFERS.val := by omega
-    have hlt : i < OFFERS := by simpa [UScalar.lt_equiv] using hlt_nat
-    have hlt_arr : i.val < self.offers.val.length := by rw [self.offers.property]; exact hlt_nat
-    have hidx : Array.index_usize self.offers i = ok (self.offers.val[i.val]'hlt_arr) := by
-      simp [Array.index_usize, List.getElem?_eq_getElem hlt_arr]
-    have h1 : (1#usize).val = 1 := rfl
-    obtain ⟨i1, hi1_eq, hi1_val⟩ :=
-      ok_of_spec (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
-    have hi1_nat : i1.val = i.val + 1 := by omega
-    let offers1 : Array (Option (Offer B)) OFFERS := self.offers.set i none
+    simp [show ¬ i < Slice.len rows by scalar_tac]
+  | succ n ih =>
+    intro rows i left
+    have inside : i.val < rows.val.length := by omega
+    obtain ⟨j, add, next⟩ :=
+      DhcpEffect.ok_of_spec (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
+    obtain ⟨out, run⟩ := ih (rows.set i none) j (by simp; scalar_tac)
+    refine ⟨out, ?_⟩
     rw [Client.clear_offers_loop]
-    simp only [hlt, ↓reduceIte, Array.index_mut_usize, hidx, bind_tc_ok, bind_ok,
-      core.option.Option.take, hi1_eq]
-    have hprev1 :
-        ∀ j (hj : j < i1.val),
-          offers1.val[j]'(by rw [offers1.property]; omega) = none := by
-      intro j hj
-      by_cases hji : j = i.val
-      · subst hji
-        simp [offers1]
-      · have hjlt : j < i.val := by omega
-        simp [offers1, List.getElem_set_ne (Ne.symm hji), hprev j hjlt]
-    exact ih { self with offers := offers1 } i1 (by omega) (by omega) hprev1
+    simpa [show i < Slice.len rows by scalar_tac, Slice.index_mut_usize, Slice.index_usize,
+      List.getElem?_eq_getElem inside, core.option.Option.take, add] using run
 
-/-- `Client.clear_offers` always succeeds, zeroes all offer slots and
-`offer_count`, and leaves every other field of `self` unchanged. -/
-private theorem clear_offers_spec
-     {OFFERS OUT : Usize}
-    (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
-    (corecloneCloneInst : core.clone.Clone B) (inst : Memory M V D W S)
-    (self : Client B M V D W S OFFERS OUT) :
-    ∃ offers',
-      Client.clear_offers coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self =
-        ok { self with offers := offers', offer_count := 0#usize } ∧
-      ∀ j (hj : j < offers'.val.length), offers'.val[j] = none := by
+/-- On a lawful memory `Client::clear_offers` answers. -/
+theorem clear_offers_spec (law : OffersLawful inst) (c : Client B M O Q V W S) :
+    ∃ a, Client.clear_offers asRef cl inst c =
+      ok { c with offers := a, offer_count := 0#usize } := by
+  obtain ⟨rows, back, -, write, -⟩ := law c.offers
+  obtain ⟨out, run⟩ := clear_offers_loop_answers _ rows 0#usize rfl
+  refine ⟨back out, ?_⟩
   unfold Client.clear_offers
-  obtain ⟨offers', hloop, hnone⟩ :=
-    clear_offers_loop_spec_aux OFFERS.val self 0#usize (Nat.zero_le _) (Nat.sub_zero _)
-      (fun j hj => absurd hj (Nat.not_lt_zero j))
-  refine ⟨offers', ?_, hnone⟩
-  rw [hloop, bind_ok]
-
-/-- The effect lemma of `Client::clear_offers`: every offer slot empty, the
-count zero. -/
-theorem clear_offers_eq
-     {OFFERS OUT : Usize}
-    (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
-    (corecloneCloneInst : core.clone.Clone B) (inst : Memory M V D W S)
-    (self : Client B M V D W S OFFERS OUT) :
-    Client.clear_offers coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self =
-      ok { self with offers := Array.repeat OFFERS none, offer_count := 0#usize } := by
-  obtain ⟨offers', h, hnone⟩ :=
-    clear_offers_spec coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self
-  have he : offers' = Array.repeat OFFERS none := by
-    apply Aeneas.Std.Array.ext
-    rw [Aeneas.Std.Array.repeat_val]
-    apply List.ext_getElem
-    · rw [offers'.property, List.length_replicate]
-    · intro j h1 _
-      rw [hnone j h1, List.getElem_replicate]
-  rw [h, he]
+  simp only [write, bind_ok, uncurry_apply_pair, run]
 
 end DhcpEngineSend

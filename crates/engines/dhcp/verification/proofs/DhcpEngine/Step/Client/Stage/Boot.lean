@@ -19,19 +19,19 @@ namespace DhcpClientView
 
 section Boot
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type} {OUT : Nat}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- Result of a boot stage: produces one `begin` step, grows the client within
 bounds, and settles within three pump rounds. -/
 structure BootStageResult (config : ClientConfig) (vals : Slice U8) (entropy : E)
-    (c c₁ : Client B M V D W S OFFERS OUT) (g : Ghost)
-    (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT))) where
+    (c c₁ : Client B M O Q V W S) (g : Ghost)
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S))) where
   remembered : Option Dhcp.Lease
   init_reboot : c₁.phase = .InitReboot → remembered = c₁.remembered.map leaseOf
   not_init_reboot : c₁.phase ≠ .InitReboot → remembered = none
-  stage_concl : StageConcl asRef inst EInst config vals entropy g T
+  stage_concl : StageConcl asRef inst OUT EInst config vals entropy g T
     ⟨c, some (.begin remembered c.now.val), c₁⟩
   grow : Grow c c₁
   settles : Settles asRef cl inst EInst entropy 3 c₁
@@ -39,19 +39,19 @@ structure BootStageResult (config : ClientConfig) (vals : Slice U8) (entropy : E
 /-- A boot from `c`, after the lease is dropped and `new` (no send) queued:
 one `begin` step. -/
 theorem boot_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
-    (c c₁ : Client B M V D W S OFFERS OUT) (g : Ghost)
-    (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT)))
-    (saved : Option (Lease B)) (q' : fictionet_core.queue.Queue (Output B) OUT)
+    (c c₁ : Client B M O Q V W S) (g : Ghost)
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S)))
+    (saved : Option (Lease B)) (q' : fictionet_core.queue.Ring (Output B) Q)
     (new : List (Output B))
-    (hinv : Inv asRef inst EInst config vals entropy c g T)
+    (hinv : Inv asRef inst OUT EInst config vals entropy c g T)
     (hw : Client.within asRef cl inst c = ok true)
     (hroom : Client.output_room asRef cl inst c = ok true)
     (hquiet : Quiet asRef cl inst EInst entropy c)
-    (hq' : QueueProofs.Holds q' (itemsOf c.outputs ++ new)) (hnew : new.length ≤ 1)
+    (hq' : Queued inst OUT q' (itemsOf inst c.outputs ++ new)) (hnew : new.length ≤ 1)
     (hnews : ∀ o ∈ new, ∀ s, o ≠ .Send s)
     (h : Client.boot asRef cl inst EInst { c with lease := none, outputs := q' } entropy saved =
       ok c₁) :
-    Nonempty (BootStageResult asRef cl inst EInst config vals entropy c c₁ g T) := by
+    Nonempty (BootStageResult (OUT := OUT) asRef cl inst EInst config vals entropy c c₁ g T) := by
   obtain ⟨hn, he, -⟩ := within_fresh asRef cl inst c hw
   have hq := hinv.queue
   have hlen := room_of_ok asRef cl inst c _ hq hroom
@@ -62,8 +62,8 @@ theorem boot_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
     boot_of_ok asRef cl inst EInst entropy _ c₁ saved (by exact hn) (by exact he) h
   subst hc₁
   let rs : Option Dhcp.Lease := if rb then saved.map leaseOf else none
-  let R : Client B M V D W S OFFERS OUT := { ({ c with lease := none, outputs := q' } :
-      Client B M V D W S OFFERS OUT) with
+  let R : Client B M O Q V W S := { ({ c with lease := none, outputs := q' } :
+      Client B M O Q V W S) with
     last_xid := none,
     nak_backoff_ms := 0#u64,
     next_at := if rb then some c.now else some t,
@@ -80,12 +80,12 @@ theorem boot_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
     remembered := if rb then saved else none,
     offers := a }
   let e : Dhcp.ClientEvent := .begin rs c.now.val
-  let st : Stage (Client B M V D W S OFFERS OUT) := ⟨c, some e, R⟩
-  have hsendsIn : sendsIn c R = [] := by
-    rw [sendsIn_of c R _ _ hq (by exact hq')]
+  let st : Stage (Client B M O Q V W S) := ⟨c, some e, R⟩
+  have hsendsIn : sendsIn inst c R = [] := by
+    rw [sendsIn_of inst c R _ _ hq (by exact hq')]
     exact sends_none new hnews
   have hout : (oneStep asRef inst g st e).1.out = [] := by
-    show outsOf c.config (valsOf inst c) (stateOf asRef inst c g) e (sendsIn c R) = []
+    show outsOf inst c (valsOf inst c) (stateOf asRef inst c g) e (sendsIn inst c R) = []
     rw [hsendsIn]
     rfl
   have hg' : (oneStep asRef inst g st e).2 = g := by
@@ -154,7 +154,7 @@ theorem boot_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
     rw [hout] at hx; cases hx
   have hok := stepOk_one asRef inst EInst c.config vals entropy c g T hinv r st rfl rfl rfl
     hstepok hsess hxidm (fun _ => rfl) rfl (fun _ h => by cases h) (Or.inl rfl)
-  have hitems : itemsOf R.outputs = itemsOf c.outputs ++ new := itemsOf_of_holds _ _ hq'
+  have hitems : itemsOf inst R.outputs = itemsOf inst c.outputs ++ new := itemsOf_of_queued hq'
   have hwait : r.s'.retryWaiting = false := by
     change (oneStep asRef inst g st e).1.s'.retryWaiting = false
     rw [hs']
@@ -163,7 +163,7 @@ theorem boot_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
   have hrej : rb = true → c.reboot_rejected = false := fun h' => by
     obtain ⟨l, -, -, ⟨-, h0⟩⟩ := hrb h'
     exact h0
-  have hinv' : Inv asRef inst EInst c.config vals entropy R (oneStep asRef inst g st e).2
+  have hinv' : Inv asRef inst OUT EInst c.config vals entropy R (oneStep asRef inst g st e).2
       (T ++ [(r, st)]) := DhcpClientInvFrame.inv_frame_with_shape asRef inst EInst hinv
         [.lease, .outputs, .lastXid, .nakBackoffMs, .nextAt, .chooseAt, .phase, .entropyIndex, .tries, .knownTried, .informAddress, .offerCount, .candidate, .chosen, .remembered, .offers]
         (by intro p hp; cases p <;> first | exact absurd (by decide) hp | rfl)
@@ -175,9 +175,6 @@ theorem boot_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
               dsimp only [DhcpClientInvFrame.ShapeFld.holds]
               simp [R]
             | candidatePhase =>
-              dsimp only [DhcpClientInvFrame.ShapeFld.holds]
-              simp [R]
-            | offerCountLe =>
               dsimp only [DhcpClientInvFrame.ShapeFld.holds]
               simp [R]
             | leaseTimes =>

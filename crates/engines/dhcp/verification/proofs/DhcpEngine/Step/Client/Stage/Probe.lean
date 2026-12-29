@@ -1,3 +1,4 @@
+import DhcpEngine.Lemmas.Client.Stage.Sent
 import DhcpEngine.Lemmas.Client.Steps.Fire
 import DhcpEngine.Lemmas.Client.Cmd.Facts
 import DhcpEngine.Lemmas.Client.Settle
@@ -19,22 +20,21 @@ namespace DhcpClientView
 
 section Probe
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type} {OUT : Nat}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- The address under check is in use: the DHCPDECLINE and the restart are
 one `checkInUse` step. -/
 theorem decline_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
-    (c c₁ : Client B M V D W S OFFERS OUT) (g : Ghost)
-    (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT))) (l : Lease B)
-    (hinv : Inv asRef inst EInst config vals entropy c g T)
-    (hsends : SendsOk asRef cl inst (OFFERS := OFFERS) (OUT := OUT) config vals)
+    (c c₁ : Client B M O Q V W S) (g : Ghost)
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S))) (l : Lease B)
+    (hinv : Inv asRef inst OUT EInst config vals entropy c g T)
     (hw : Client.within asRef cl inst c = ok true)
     (hroom : Client.output_room asRef cl inst c = ok true)
     (hc : c.candidate = some l)
     (h : Client.decline asRef cl inst EInst c entropy = ok c₁) :
-    StageConcl asRef inst EInst config vals entropy g T ⟨c, some (.checked true c.now.val), c₁⟩ ∧
+    StageConcl asRef inst OUT EInst config vals entropy g T ⟨c, some (.checked true c.now.val), c₁⟩ ∧
       Grow c c₁ ∧ Settles asRef cl inst EInst entropy 3 c₁ := by
   obtain ⟨hn, he, -⟩ := within_fresh asRef cl inst c hw
   have hq := hinv.queue
@@ -68,22 +68,22 @@ theorem decline_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
   rw [hc₁]
   -- The stage and its one step.
   let e : Dhcp.ClientEvent := .checked true c.now.val
-  let R0 : Client B M V D W S OFFERS OUT := { c with last_xid := some xid, entropy_index := ei1 }
-  let R1 : Client B M V D W S OFFERS OUT := { R0 with outputs := q' }
-  let R : Client B M V D W S OFFERS OUT := { R1 with
+  let R0 : Client B M O Q V W S := { c with last_xid := some xid, entropy_index := ei1 }
+  let R1 : Client B M O Q V W S := { R0 with outputs := q' }
+  let R : Client B M O Q V W S := { R1 with
     next_at := some t, choose_at := none, phase := Phase.Init, entropy_index := ei',
     tries := 0#u64, known_tried := false, inform_address := none, offer_count := 0#usize,
     lease := none, candidate := none, chosen := none, remembered := none, offers := a }
-  let st : Stage (Client B M V D W S OFFERS OUT) := ⟨c, some e, R⟩
+  let st : Stage (Client B M O Q V W S) := ⟨c, some e, R⟩
   let send' : Send := { send with xid := xid }
   let msg := DhcpEngineSend.sendToMessage c.config vals.val send'
   let lab : Dhcp.ClientSend := .decline (leaseOf l).addr (leaseOf l).server
-  have hsendsIn : sendsIn c R = [send'] := by
-    rw [sendsIn_of c R _ _ hq (by exact hq')]
+  have hsendsIn : sendsIn inst c R = [send'] := by
+    rw [sendsIn_of inst c R _ _ hq (by exact hq')]
     rfl
   have hout : (oneStep asRef inst g st e).1.out =
-      [(lab, msg, bytesOf c.config vals send', DhcpEngineSend.sendToDest send')] := by
-    show outsOf c.config (valsOf inst c) (stateOf asRef inst c g) e (sendsIn c R) = _
+      [(lab, msg, bytesOf inst c send', DhcpEngineSend.sendToDest send')] := by
+    show outsOf inst c (valsOf inst c) (stateOf asRef inst c g) e (sendsIn inst c R) = _
     rw [hsendsIn, hvals]
     simp [outsOf, labelOf, stateOf, hc, e, lab, msg]
   have hg' : (oneStep asRef inst g st e).2 = g := by
@@ -116,16 +116,16 @@ theorem decline_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
     DhcpEngineClient.client_send_must_xid (s := .decline (leaseOf l).addr (leaseOf l).server)
       (m := DhcpEngineSend.sendToMessage c.config vals.val send) (ofU32 xid)
       (fun _ _ _ _ h => by cases h) hmust0
-  have hknown := sound_known c.config OUT hinv.sound
+  have hknown := hinv.known
   have hdest : Dhcp.ClientDestOk lab (c.config.known_server.map ofU32)
       (DhcpEngineSend.sendToDest send') :=
     DhcpEngineSend.message_client_dest_ok asRef cl inst R0
       (.Decline l.configuration.address l.server) noMessage send hknown
       (fun _ _ h => by rcases h with h | h <;> cases h) hmsg
   obtain ⟨-, -, -, ⟨-, -, -, ⟨-, -, -, ⟨-, hmt, -, ⟨-, -, hsecs, -⟩⟩⟩⟩⟩ := id hmust
-  have hconf : Dhcp.Conforms (bytesOf c.config vals send') msg ∧
-      Dhcp.DatagramSizeOk (bytesOf c.config vals send') (DhcpEngineSend.sendToDest send') :=
-    hsends R0 (.Decline l.configuration.address l.server) send (some xid) rfl hmsg
+  have hconf : Dhcp.Conforms (bytesOf inst c send') msg ∧
+      Dhcp.DatagramSizeOk (bytesOf inst c send') (DhcpEngineSend.sendToDest send') :=
+    hinv.sent cl (by rfl) hmsg (some xid)
   have hstepok : Dhcp.ClientStepOk (ofU8 c.config.htype) (ofBytes (DhcpEngineSend.hwOf c.config))
       (c.config.known_server.map ofU32) r.s r.e r.s' r.out := by
     refine ⟨hspec, ⟨rfl, rfl⟩, ?_, ⟨?_, ?_⟩⟩
@@ -136,7 +136,7 @@ theorem decline_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
         change (stateOf asRef inst c g).phase = _ at hb <;>
         rcases hphs with h1 | h1 <;> rw [h1] at hb <;> cases hb
     · intro x hx
-      have hx' : x = (lab, msg, bytesOf c.config vals send', DhcpEngineSend.sendToDest send') := by
+      have hx' : x = (lab, msg, bytesOf inst c send', DhcpEngineSend.sendToDest send') := by
         rw [hout] at hx; exact List.mem_singleton.1 hx
       subst hx'
       refine ⟨hmust, hconf.1, hdest, ⟨hconf.2, ?_, ?_, Or.inl hsecs⟩⟩
@@ -149,7 +149,7 @@ theorem decline_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
   have hsess : ∀ x ∈ r.out,
       SessionFacts (sessionCid c.config vals) (sessionPrl c.config vals) x.2.1 := by
     intro x hx
-    have hx' : x = (lab, msg, bytesOf c.config vals send', DhcpEngineSend.sendToDest send') := by
+    have hx' : x = (lab, msg, bytesOf inst c send', DhcpEngineSend.sendToDest send') := by
       rw [hout] at hx; exact List.mem_singleton.1 hx
     subst hx'
     refine ⟨rfl, fun hd => ?_⟩
@@ -158,7 +158,7 @@ theorem decline_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
   have hxidm : Dhcp.XidMust id (wordAt EInst entropy c.entropy_index)
       (Dhcp.lastXid (T.map (·.1))) r := by
     intro x hx _
-    have hx' : x = (lab, msg, bytesOf c.config vals send', DhcpEngineSend.sendToDest send') := by
+    have hx' : x = (lab, msg, bytesOf inst c send', DhcpEngineSend.sendToDest send') := by
       rw [hout] at hx; exact List.mem_singleton.1 hx
     subst hx'
     rcases hxid with hw | ⟨-, prev, hl, hxp⟩
@@ -178,11 +178,11 @@ theorem decline_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
       change (stateOf asRef inst c g).retryWaiting = false
       simp [Dhcp.ClientState.retryWaiting, hck])))
   -- `Inv` after the step.
-  have hitems : itemsOf R.outputs = itemsOf c.outputs ++ [.Send send'] :=
-    itemsOf_of_holds _ _ hq'
+  have hitems : itemsOf inst R.outputs = itemsOf inst c.outputs ++ [.Send send'] :=
+    itemsOf_of_queued hq'
   have hwait : r.s'.retryWaiting = false := by
     rw [hs']; simp [Dhcp.ClientState.retryWaiting]
-  have hinv' : Inv asRef inst EInst c.config vals entropy R (oneStep asRef inst g st e).2
+  have hinv' : Inv asRef inst OUT EInst c.config vals entropy R (oneStep asRef inst g st e).2
       (T ++ [(r, st)]) := DhcpClientInvFrame.inv_frame_with_shape asRef inst EInst hinv
         [.lastXid, .entropyIndex, .outputs, .nextAt, .chooseAt, .phase, .tries, .knownTried, .informAddress, .offerCount, .lease, .candidate, .chosen, .remembered, .offers]
         (by intro p hp; cases p <;> first | exact absurd (by decide) hp | rfl)
@@ -194,9 +194,6 @@ theorem decline_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
               dsimp only [DhcpClientInvFrame.ShapeFld.holds]
               simp [R]
             | candidatePhase =>
-              dsimp only [DhcpClientInvFrame.ShapeFld.holds]
-              simp [R]
-            | offerCountLe =>
               dsimp only [DhcpClientInvFrame.ShapeFld.holds]
               simp [R]
             | leaseTimes =>
@@ -288,7 +285,7 @@ theorem decline_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
     omega
 
 /-- A quiet client's lease under check has not expired. -/
-theorem quiet_candidate (entropy : E) (c : Client B M V D W S OFFERS OUT) (l : Lease B)
+theorem quiet_candidate (entropy : E) (c : Client B M O Q V W S) (l : Lease B)
     (hs : c.started_at.val + 60000 < 2 ^ 64) (hq : Quiet asRef cl inst EInst entropy c)
     (hl : c.lease = none) (hc : c.candidate = some l) :
     Dhcp.ltT (some c.now.val) (leaseOf l).expiry = true := by
@@ -311,15 +308,15 @@ theorem quiet_candidate (entropy : E) (c : Client B M V D W S OFFERS OUT) (l : L
 
 /-- The address under check is clear: the bind is one `checkClear` step. -/
 theorem bind_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
-    (c c₁ : Client B M V D W S OFFERS OUT) (g : Ghost)
-    (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT))) (l : Lease B)
-    (hinv : Inv asRef inst EInst config vals entropy c g T)
+    (c c₁ : Client B M O Q V W S) (g : Ghost)
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S))) (l : Lease B)
+    (hinv : Inv asRef inst OUT EInst config vals entropy c g T)
     (hw : Client.within asRef cl inst c = ok true)
     (hroom : Client.output_room asRef cl inst c = ok true)
     (hquiet : Quiet asRef cl inst EInst entropy c)
     (hc : c.candidate = some l)
     (h : Client.bind asRef cl inst c = ok c₁) :
-    StageConcl asRef inst EInst config vals entropy g T ⟨c, some (.checked false c.now.val), c₁⟩ ∧
+    StageConcl asRef inst OUT EInst config vals entropy g T ⟨c, some (.checked false c.now.val), c₁⟩ ∧
       Grow c c₁ ∧ Settles asRef cl inst EInst entropy 3 c₁ := by
   obtain ⟨hn, he, -⟩ := within_fresh asRef cl inst c hw
   have hq := hinv.queue
@@ -345,19 +342,19 @@ theorem bind_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
     bind_of_ok asRef cl inst c c₁ l hc _ hq (by omega) h
   subst hc₁
   let e : Dhcp.ClientEvent := .checked false c.now.val
-  let R : Client B M V D W S OFFERS OUT := { c with
+  let R : Client B M O Q V W S := { c with
     next_at := none, phase := Phase.Bound, lease := some l, candidate := none,
     chosen := none, remembered := none, choose_at := none, offer_count := 0#usize,
     previous_address := none, offers := a, outputs := q' }
-  let st : Stage (Client B M V D W S OFFERS OUT) := ⟨c, some e, R⟩
+  let st : Stage (Client B M O Q V W S) := ⟨c, some e, R⟩
   let nr : List Dhcp.IPv4 :=
     if (stateOf asRef inst c g).phase = .requesting then g.noReuse.filter (· ≠ (leaseOf l).addr)
     else g.noReuse
-  have hsendsIn : sendsIn c R = [] := by
-    rw [sendsIn_of c R _ _ hq (by exact hq')]
+  have hsendsIn : sendsIn inst c R = [] := by
+    rw [sendsIn_of inst c R _ _ hq (by exact hq')]
     exact sends_none new hnews
   have hout : (oneStep asRef inst g st e).1.out = [] := by
-    show outsOf c.config (valsOf inst c) (stateOf asRef inst c g) e (sendsIn c R) = []
+    show outsOf inst c (valsOf inst c) (stateOf asRef inst c g) e (sendsIn inst c R) = []
     rw [hsendsIn]
     rfl
   have hck : (stateOf asRef inst c g).checking = some (leaseOf l) := by simp [stateOf, hc]
@@ -410,12 +407,12 @@ theorem bind_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
     (Or.inr (Or.inl (by
       change (stateOf asRef inst c g).retryWaiting = false
       simp [Dhcp.ClientState.retryWaiting, hck])))
-  have hitems : itemsOf R.outputs = itemsOf c.outputs ++ new := itemsOf_of_holds _ _ hq'
+  have hitems : itemsOf inst R.outputs = itemsOf inst c.outputs ++ new := itemsOf_of_queued hq'
   have hwait : r.s'.retryWaiting = false := by
     change (oneStep asRef inst g st e).1.s'.retryWaiting = false
     rw [hs']; simp [Dhcp.ClientState.retryWaiting]
   have hlast : ((T ++ [(r, st)]).map (·.1)).getLast? = some r := by simp
-  have hinv' : Inv asRef inst EInst c.config vals entropy R (oneStep asRef inst g st e).2
+  have hinv' : Inv asRef inst OUT EInst c.config vals entropy R (oneStep asRef inst g st e).2
       (T ++ [(r, st)]) := DhcpClientInvFrame.inv_frame_with_shape asRef inst EInst hinv
         [.nextAt, .phase, .lease, .candidate, .chosen, .remembered, .chooseAt, .offerCount,
           .previousAddress, .offers, .outputs]
@@ -428,9 +425,6 @@ theorem bind_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
               dsimp only [DhcpClientInvFrame.ShapeFld.holds]
               simp [R, usesLease]
             | candidatePhase =>
-              dsimp only [DhcpClientInvFrame.ShapeFld.holds]
-              simp [R]
-            | offerCountLe =>
               dsimp only [DhcpClientInvFrame.ShapeFld.holds]
               simp [R]
             | leaseTimes =>

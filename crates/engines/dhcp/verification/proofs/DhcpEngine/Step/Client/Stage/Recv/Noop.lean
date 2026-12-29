@@ -19,16 +19,16 @@ open DhcpClientView DhcpClientTimers
 
 section Noop
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- A stopped client takes no step: the receive keeps the invariant. -/
 theorem recv_stopped {config : ClientConfig} {vals : Slice U8} {entropy : E}
-    (c : Client B M V D W S OFFERS OUT) (g : Ghost)
-    (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT))) (i : dhcp.Index) (scr : S)
-    (hinv : Inv asRef inst EInst config vals entropy c g T) (hfl : Floor inst scr) :
-    StageConcl asRef inst EInst config vals entropy g T ⟨c, none, reread c i scr⟩ ∧
+    (c : Client B M O Q V W S) (g : Ghost)
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S))) (i : dhcp.Index) (scr : S)
+    (hinv : Inv asRef inst OUT EInst config vals entropy c g T) (hfl : Floor inst scr) :
+    StageConcl asRef inst OUT EInst config vals entropy g T ⟨c, none, reread c i scr⟩ ∧
       Grow c (reread c i scr) ∧ Settles asRef cl inst EInst entropy 3 (reread c i scr) := by
   refine ⟨⟨?_, fun j hj hle => ?_⟩, ⟨rfl, Nat.le_add_right _ _, Nat.le_add_right _ _⟩,
     settles3 asRef cl inst EInst entropy _ ⟨hinv.shape.started_le, hinv.now_le⟩⟩
@@ -41,10 +41,10 @@ theorem recv_stopped {config : ClientConfig} {vals : Slice U8} {entropy : E}
 stopped, is the spec step that collects the message, for a selectable
 DHCPOFFER its preferences refuse, else the one that discards it. -/
 theorem recv_noop {config : ClientConfig} {vals : Slice U8} {entropy : E}
-    (c : Client B M V D W S OFFERS OUT) (g : Ghost)
-    (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT))) (i : dhcp.Index) (scr : S)
+    (c : Client B M O Q V W S) (g : Ghost)
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S))) (i : dhcp.Index) (scr : S)
     (msg : Dhcp.Message)
-    (hinv : Inv asRef inst EInst config vals entropy c g T) (hfl : Floor inst scr)
+    (hinv : Inv asRef inst OUT EInst config vals entropy c g T) (hfl : Floor inst scr)
     (hp : c.phase ≠ .Stopped)
     (hlease : ∀ l, c.lease = some l → rch c.now l.expires = false ∧
       (c.phase = .Bound → rch c.now l.t1 = false) ∧ (c.phase = .Renewing → rch c.now l.t2 = false))
@@ -53,7 +53,7 @@ theorem recv_noop {config : ClientConfig} {vals : Slice U8} {entropy : E}
         (stateOf asRef inst c g).matches msg ∧ Dhcp.selectableOffer msg) →
       Dhcp.ClientStep (stateOf asRef inst c g) (.recv msg false c.now.val)
         (stateOf asRef inst c g) []) :
-    StageConcl asRef inst EInst config vals entropy g T
+    StageConcl asRef inst OUT EInst config vals entropy g T
         ⟨c, some (.recv msg false c.now.val), reread c i scr⟩ ∧
       Grow c (reread c i scr) ∧ Settles asRef cl inst EInst entropy 3 (reread c i scr) := by
   have hnt : T ≠ [] := fun h => hp (hinv.start h).1

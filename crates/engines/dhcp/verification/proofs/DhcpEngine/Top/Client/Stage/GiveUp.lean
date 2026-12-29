@@ -19,12 +19,12 @@ namespace DhcpClientStart
 
 section GiveUp
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type} {OUT : Nat}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- `GiveUpOk`: the give-up step of every run. -/
-theorem give_up_ok : GiveUpOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EInst := by
+theorem give_up_ok : GiveUpOk (OUT := OUT) asRef cl inst EInst := by
   intro _ config vals entropy c c₁ g T hI hF ht hf
   obtain ⟨hcand, hnext, hbt, hph⟩ := timer_give_up asRef cl inst c ht
   rw [fire_ordinary_of asRef cl inst EInst entropy c .GiveUp ht (Or.inr (Or.inr rfl))] at hf
@@ -35,7 +35,7 @@ theorem give_up_ok : GiveUpOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EIns
     rw [broadcast_tried_eq] at hbt; exact ok_inj hbt
   have hcfg := hI.config_eq
   subst hcfg
-  have hev : eventOf asRef c .GiveUp = some (.giveUp c.now.val) := rfl
+  have hev : eventOf asRef inst c .GiveUp = some (.giveUp c.now.val) := rfl
   rw [hev]
   cases (DhcpEffect.give_up_effect asRef cl inst EInst c entropy c₁).mp hgu' with
   | inform hp h =>

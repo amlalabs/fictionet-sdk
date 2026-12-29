@@ -7,7 +7,7 @@ import DhcpEngine.Effect.Client.Encode.Accept
 `encBytes_eq`: the options' octets are the pairs' instances.
 `pairs_opts`: a code's value among the pairs is the value
 `DhcpEngineSend.sendToMessage` gives it. `pairs_kind_ok`: under the checks
-`Client::new` makes (`Accepted`), every value is one its option may hold
+the builder makes (`Accepted`), every value is one its option may hold
 (RFC 2132). -/
 
 open Aeneas Aeneas.Std Result
@@ -253,7 +253,7 @@ theorem id_value_length {cfg : ClientConfig} {vals : List U8} (hacc : Accepted c
     exact h2
 
 /-- Every value of a send's options is one its option may hold (RFC 2132),
-under the checks `Client::new` makes. -/
+under the checks the builder makes. -/
 theorem pairs_kind_ok (s : Send) (cfg : ClientConfig) (vals : List U8) (hacc : Accepted cfg vals) :
     ∀ p ∈ pairsOf s cfg vals, ValueOk p.1 p.2 := by
   intro p hp

@@ -1,18 +1,17 @@
-import DhcpEngine.Effect.Client.New
 import DhcpEngine.Effect.Client.Encode.Conform
 import DhcpEngine.Lemmas.Client.View
 
 /-! # Every message the client sends conforms
 
-`Client::new` accepts a configuration only after its checks (`new_accepted`
+`Builder::build_in` accepts a configuration only after its checks (`Accepted`
 gives `Accepted` of the configuration and its values arena). A send the
 client builds (`Client::message`, and `emit_selected`, which only replaces
 the 'xid') has the shape `Shaped` describes: its lease option is the
 configured one, and a DHCPDECLINE or DHCPRELEASE carries its diagnostic
 without the request list, the extras and the lease. `send_room`: such a
-send's options fit `MAX_SEND` octets, by the bound `sends_fit` checks.
+send's options fit `MAX_SEND` octets, by the bound `builder.sends_fit` checks.
 
-`send_conforms`: `Send::encode` into any buffer of at least
+`send_conforms`: `Client::encode` into any buffer of at least
 `MAX_SEND` (548) octets succeeds, and the octets it returns are a
 `Dhcp.Conforms` encoding of the send's spec message (`DhcpEngineSend.sendToMessage`) that fits its
 IPv4 datagram (`Dhcp.DatagramSizeOk`), RFC 2131 sections 2 and 4.1, RFC
@@ -25,7 +24,7 @@ open DhcpRead DhcpDecode DhcpEncode DhcpWriter
 
 namespace DhcpClientEncode
 
-variable {B M V D W S : Type}
+variable {B M O Q V W S : Type}
 
 /-- The shape of a send the client builds: its lease option, when present,
 is the configured one, and a send with a diagnostic (DHCPDECLINE,
@@ -35,8 +34,8 @@ structure Shaped (cfg : ClientConfig) (s : Send) : Prop where
   diagnostic : s.diagnostic ≠ .None → s.prl = .Omitted ∧ s.extras = false ∧ s.lease_time = none
 
 /-- `Client::message` builds sends of this shape. -/
-theorem expectedSend_shaped {OFFERS OUT : Usize}
-    (self : Client B M V D W S OFFERS OUT) (secs : U16) (kind : Kind) :
+theorem expectedSend_shaped
+    (self : Client B M O Q V W S) (secs : U16) (kind : Kind) :
     Shaped self.config (DhcpEngineSend.expectedSend self secs kind) := by
   cases kind <;> exact ⟨by simp [DhcpEngineSend.expectedSend],
     by simp [DhcpEngineSend.expectedSend]⟩
@@ -47,9 +46,9 @@ theorem shaped_xid {cfg : ClientConfig} {s : Send} (h : Shaped cfg s) (x : U32) 
   ⟨h.lease, h.diagnostic⟩
 
 /-- `Client::message`: a send of the shape `Shaped`. -/
-theorem message_shaped {OFFERS OUT : Usize}
+theorem message_shaped
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-    (inst : Memory M V D W S) (self : Client B M V D W S OFFERS OUT) (kind : Kind) (send : Send)
+    (inst : Memory M B O Q V W S) (self : Client B M O Q V W S) (kind : Kind) (send : Send)
     (hmsg : Client.message asRef cl inst self kind = ok send) : Shaped self.config send := by
   rw [DhcpEngineSend.message_eq asRef cl inst self kind, Result.ok.injEq] at hmsg
   rw [← hmsg]
@@ -186,7 +185,7 @@ theorem diagnostic_len_le (d : Diagnostic) :
   cases d <;> simp [DhcpEngineSend.diagnosticBytes, optBytes, chunksBytes_length, minTlvCost]
 
 /-- A send of the client's shape fits a datagram with its options and
-'end' (`sends_fit`). -/
+'end' (`builder.sends_fit`). -/
 theorem send_room {cfg : ClientConfig} {vals : List U8} (hacc : Accepted cfg vals) (s : Send)
     (hsh : Shaped cfg s) : 241 + (encBytes s cfg vals).length ≤ 548 := by
   have hfit := hacc.fits
@@ -218,20 +217,6 @@ theorem send_room {cfg : ClientConfig} {vals : List U8} (hacc : Accepted cfg val
       simp [hl, optBytes]
     omega
 
-/-! ## From `Client::new` and `Client::message` -/
-
-/-- `Client::new` accepts a configuration only when `Accepted` holds of it
-and its values arena, which the client keeps. -/
-theorem new_accepted {OFFERS OUT : Usize}
-    (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-    (inst : Memory M V D W S) (config : ClientConfig) (arenas : Arenas M V D W S)
-    (c0 : Client B M V D W S OFFERS OUT)
-    (h : Client.new OFFERS OUT asRef cl inst config arenas = ok (some c0)) :
-    ∃ vals, inst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref arenas.values = ok vals ∧
-      Accepted config vals.val ∧ c0.config = config ∧ c0.arenas = arenas := by
-  cases (DhcpEffect.new_effect asRef cl inst config arenas (some c0)).mp h with
-  | made h0 hb hd hb1 hs hs1 hb2 hb3 hneed hs2 hlt hrows hi1 hfm ha hq hi3 =>
-    exact ⟨_, hs, accepted_of_checks config OUT _ _ _ hb hb2 hb3, ⟨rfl, rfl⟩⟩
 /-- Option 61 of a send's spec message is the configured client identifier
 (RFC 2132 section 9.14), as the spec state reads it. -/
 theorem sendToMessage_clientId (cfg : ClientConfig) (vals : List U8) (s : Send) :
@@ -242,49 +227,28 @@ theorem sendToMessage_clientId (cfg : ClientConfig) (vals : List U8) (s : Send) 
 
 /-! ## The octets of a send -/
 
-/-- Every send of the client's shape, from a configuration and values arena
-`Client::new` accepts, encoded into any buffer of at least
-`MAX_SEND` (548) octets: `Send::encode` succeeds, and its octets are a
+/-- Every send of the client's shape, from a configuration and values
+the builder accepts, encoded into any buffer of at least
+`MAX_SEND` (548) octets: `Client::encode` succeeds, and its octets are a
 `Conforms` encoding of the send's spec message that fits its IPv4
 datagram. -/
-theorem send_conforms (cfg : ClientConfig) (values out : Slice U8)
-    (hacc : Accepted cfg values.val) (hout : 548 ≤ out.val.length) (s : Send)
-    (hsh : Shaped cfg s) :
-    ∃ n out', Send.encode s cfg values out = ok (some n, out') ∧
+theorem send_conforms (inst : Memory M B O Q V W S) (c : Client B M O Q V W S)
+    (values out : Slice U8)
+    (view : inst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref c.values = ok values)
+    (hacc : Accepted c.config values.val) (hout : 548 ≤ out.val.length) (s : Send)
+    (hsh : Shaped c.config s) :
+    ∃ n out', Client.encode inst c s out = ok (some n, out') ∧
       Dhcp.Conforms ((out'.val.take n.val).map ofW)
-        (DhcpEngineSend.sendToMessage cfg values.val s) ∧
+        (DhcpEngineSend.sendToMessage c.config values.val s) ∧
       Dhcp.DatagramSizeOk ((out'.val.take n.val).map ofW) (DhcpEngineSend.sendToDest s) := by
   have hroom := send_room hacc s hsh
   obtain ⟨n, out', henc, ⟨hn, hconf⟩⟩ :=
-    encoded_conforms s cfg values out hacc (by omega) (by omega)
+    encoded_conforms inst c s values out view hacc (by omega) (by omega)
   refine ⟨n, out', henc, ⟨hconf, ?_⟩⟩
   refine ⟨le_refl 20, show 20 ≤ 60 by decide, show 20 % 4 = 0 by decide, ?_⟩
   show ((out'.val.take n.val).map ofW).length + 20 + 8 ≤ 65535
   simp only [List.length_map, List.length_take]
   omega
-
-/-- `Client::message`, and the same send with the 'xid' `emit_selected`
-gives it: every message the client sends, from a configuration and values
-arena `Client::new` accepted, encoded into any buffer of at least
-`MAX_SEND` (548) octets, is a `Conforms` encoding of its spec message
-that fits its IPv4 datagram. -/
-theorem message_conforms {OFFERS OUT : Usize}
-    (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-    (inst : Memory M V D W S) (self : Client B M V D W S OFFERS OUT) (kind : Kind) (send : Send)
-    (values out : Slice U8) (hacc : Accepted self.config values.val)
-    (hout : 548 ≤ out.val.length)
-    (hmsg : Client.message asRef cl inst self kind = ok send) (xid : Option U32) :
-    let s := match xid with
-      | none => send
-      | some x => { send with xid := x }
-    ∃ n out', Send.encode s self.config values out = ok (some n, out') ∧
-      Dhcp.Conforms ((out'.val.take n.val).map ofW)
-        (DhcpEngineSend.sendToMessage self.config values.val s) ∧
-      Dhcp.DatagramSizeOk ((out'.val.take n.val).map ofW) (DhcpEngineSend.sendToDest s) := by
-  have hsh := message_shaped asRef cl inst self kind send hmsg
-  cases xid with
-  | none => exact send_conforms self.config values out hacc hout send hsh
-  | some x => exact send_conforms self.config values out hacc hout _ (shaped_xid hsh x)
 
 /-- The run view's buffer (`DhcpClientView.sendBuffer`, 1500 octets) holds
 every send `MAX_SEND` bounds. -/
@@ -294,18 +258,20 @@ theorem sendBuffer_length : 548 ≤ DhcpClientView.sendBuffer.val.length := by
   decide
 
 /-- `send_conforms` for the octets the run view reads (`DhcpClientView.bytesOf`,
-`Send::encode` into `DhcpClientView.sendBuffer`): every send of the client's
-shape, from a configuration and values arena `Client::new` accepts, is a
+`Client::encode` into `DhcpClientView.sendBuffer`): every send of the client's
+shape, from a configuration and values the builder accepts, is a
 `Conforms` encoding of its spec message that fits its IPv4 datagram. -/
-theorem send_conforms_view (cfg : ClientConfig) (values : Slice U8)
-    (hacc : Accepted cfg values.val) (s : Send) (hsh : Shaped cfg s) :
-    Dhcp.Conforms (DhcpClientView.bytesOf cfg values s)
-        (DhcpEngineSend.sendToMessage cfg values.val s) ∧
-      Dhcp.DatagramSizeOk (DhcpClientView.bytesOf cfg values s)
+theorem send_conforms_view (inst : Memory M B O Q V W S) (c : Client B M O Q V W S)
+    (values : Slice U8)
+    (view : inst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref c.values = ok values)
+    (hacc : Accepted c.config values.val) (s : Send) (hsh : Shaped c.config s) :
+    Dhcp.Conforms (DhcpClientView.bytesOf inst c s)
+        (DhcpEngineSend.sendToMessage c.config values.val s) ∧
+      Dhcp.DatagramSizeOk (DhcpClientView.bytesOf inst c s)
         (DhcpEngineSend.sendToDest s) := by
   obtain ⟨n, out', henc, ⟨hconf, hsize⟩⟩ :=
-    send_conforms cfg values DhcpClientView.sendBuffer hacc sendBuffer_length s hsh
-  have hb : DhcpClientView.bytesOf cfg values s = (out'.val.take n.val).map ofW := by
+    send_conforms inst c values DhcpClientView.sendBuffer view hacc sendBuffer_length s hsh
+  have hb : DhcpClientView.bytesOf inst c s = (out'.val.take n.val).map ofW := by
     simp only [DhcpClientView.bytesOf, henc, Result.match.ok]
     rfl
   rw [hb]

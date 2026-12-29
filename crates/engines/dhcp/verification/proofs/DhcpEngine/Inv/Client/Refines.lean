@@ -13,7 +13,7 @@ open fictionet_engine_dhcp fictionet_proto_dhcp
 
 namespace DhcpEngineClient
 
-variable {B E M V D W S : Type}
+variable {B E M O Q V W S : Type}
 
 /-! ## Spec conversions -/
 
@@ -53,12 +53,12 @@ def leaseOf {B : Type} (l : Lease B) : Dhcp.Lease where
 
 /-- State refinement relation tying an engine `Client` to a spec `Dhcp.ClientState`.
 The client identifier is read from the configuration's values arena. -/
-structure ClientRefines {OFFERS OUT : Usize} (inst : Memory M V D W S)
-    (c : Client B M V D W S OFFERS OUT) (s : Dhcp.ClientState) : Prop where
+structure ClientRefines (inst : Memory M B O Q V W S)
+    (c : Client B M O Q V W S) (s : Dhcp.ClientState) : Prop where
   phase : s.phase = phaseOf c.phase
   htype : s.htype = ofU8 c.config.htype
   hw : s.hw = ofBytes (DhcpEngineSend.hwOf c.config)
-  client_id : ∀ vals, inst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref c.arenas.values = ok vals →
+  client_id : ∀ vals, inst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref c.values = ok vals →
     s.clientId = (DhcpEngineSend.clientIdOf c.config vals.val).map ofBytes
   xid : s.xid = ofU32 c.xid
   lease : s.lease = c.lease.map leaseOf

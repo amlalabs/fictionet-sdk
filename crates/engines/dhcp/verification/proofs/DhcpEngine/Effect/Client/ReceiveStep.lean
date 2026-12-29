@@ -19,27 +19,27 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S E : Type _} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- A run of `Client::receive_step`: one constructor per outcome. -/
-inductive ReceiveStepRun (c : Client B M V D W S OFFERS OUT) (entropy : E) (m : Received B) :
-    Observation B × Client B M V D W S OFFERS OUT → Prop
+inductive ReceiveStepRun (c : Client B M O Q V W S) (entropy : E) (m : Received B) :
+    Observation B × Client B M O Q V W S → Prop
   | refused (within : Client.within asRef cl inst c = ok false) :
       ReceiveStepRun c entropy m (.Refused, c)
-  | consumed {c₁ : Client B M V D W S OFFERS OUT}
+  | consumed {c₁ : Client B M O Q V W S}
       (within : Client.within asRef cl inst c = ok true)
       (receive : Client.receive asRef cl inst EInst c entropy m = ok (none, c₁)) :
       ReceiveStepRun c entropy m (.Consumed, c₁)
-  | blocked {back : Received B} {c₁ : Client B M V D W S OFFERS OUT}
+  | blocked {back : Received B} {c₁ : Client B M O Q V W S}
       (within : Client.within asRef cl inst c = ok true)
       (receive : Client.receive asRef cl inst EInst c entropy m = ok (some back, c₁)) :
       ReceiveStepRun c entropy m (.Blocked (some back), c₁)
 
 /-- The effect lemma of `Client::receive_step`. -/
-theorem receive_step_effect (c : Client B M V D W S OFFERS OUT) (entropy : E) (m : Received B)
-    (r : Observation B × Client B M V D W S OFFERS OUT) :
+theorem receive_step_effect (c : Client B M O Q V W S) (entropy : E) (m : Received B)
+    (r : Observation B × Client B M O Q V W S) :
     Client.receive_step asRef cl inst EInst c entropy m = ok r ↔
       ReceiveStepRun asRef cl inst EInst c entropy m r := by
   unfold Client.receive_step

@@ -26,20 +26,20 @@ namespace DhcpClientStart
 
 section Code
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type} {OUT : Nat}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- `Client.broadcast_tried` is `triedOf`. -/
-theorem broadcast_tried_eq (c : Client B M V D W S OFFERS OUT) :
+theorem broadcast_tried_eq (c : Client B M O Q V W S) :
     Client.broadcast_tried asRef cl inst c = ok (triedOf c) :=
   DhcpClientTimers.broadcast_tried_eq asRef cl inst c
 
 /-- `Client.notice` answering `ok`: the notice is queued after `xs`. -/
-theorem notice_ok (d c' : Client B M V D W S OFFERS OUT) (n : Notice B)
+theorem notice_ok (d c' : Client B M O Q V W S) (n : Notice B)
     (h : Client.notice asRef cl inst d n = ok c') (xs : List (Output B))
-    (hq : QueueProofs.Holds d.outputs xs) (hroom : xs.length < OUT.val) :
-    ∃ q, QueueProofs.Holds q (xs ++ [.Notice n]) ∧ c' = { d with outputs := q } := by
+    (hq : Queued inst OUT d.outputs xs) (hroom : xs.length < OUT) :
+    ∃ q, Queued inst OUT q (xs ++ [.Notice n]) ∧ c' = { d with outputs := q } := by
   obtain ⟨q, hn, hq'⟩ := DhcpEngineClient.notice_spec asRef cl inst d xs hq n hroom
   rw [hn] at h
   exact ⟨q, hq', (ok_inj h).symm⟩
@@ -47,10 +47,10 @@ theorem notice_ok (d c' : Client B M V D W S OFFERS OUT) (n : Notice B)
 /-- `Client.restart` answering `ok`: INIT, the start delayed by `delay`
 plus one to ten seconds from the draw at the client's index, nothing of
 the exchange or the lease kept. -/
-theorem restart_ok (entropy : E) (d c' : Client B M V D W S OFFERS OUT) (delay : U64)
+theorem restart_ok (entropy : E) (d c' : Client B M O Q V W S) (delay : U64)
     (h : Client.restart asRef cl inst EInst d entropy delay = ok c')
     (_hn : d.now.val ≤ 2 ^ 62) (_he : d.entropy_index.val < 2 ^ 63) (_hd : delay.val ≤ 10000) :
-    ∃ (x t ei : U64) (a : Array (Option (Offer B)) OFFERS),
+    ∃ (x t ei : U64) (a : O),
       EInst.bounded entropy d.entropy_index 9000#u64 = ok x ∧
       t.val = d.now.val + delay.val + 1000 + min x.val 9000 ∧
       ei.val = d.entropy_index.val + 1 ∧
@@ -61,22 +61,17 @@ theorem restart_ok (entropy : E) (d c' : Client B M V D W S OFFERS OUT) (delay :
         inform_address := none } := by
   cases (DhcpEffect.restart_effect asRef cl inst EInst d entropy delay c').mp h with
   | @run j at_ index cleared hj fits hat hidx hc =>
-    have ha := DhcpEngineSend.clear_offers_eq asRef cl inst { d with
-      next_at := some at_, phase := Phase.Init, entropy_index := index,
-      lease := none, candidate := none, chosen := none, remembered := none }
-    generalize Array.repeat OFFERS none = a at ha
-    rw [ha] at hc
-    obtain rfl := DhcpEffect.ok_inj hc
+    obtain ⟨a, rfl⟩ := DhcpEngineSend.clear_offers_ok asRef cl inst hc
     obtain ⟨x, hx, hjv⟩ := DhcpEffect.draw_ok hj
     have h9000 : (9000#u64).val = 9000 := rfl
     exact ⟨x, at_, index, ⟨a, hx, by omega, ⟨hidx, rfl⟩⟩⟩
 
 /-- `Client.fail`: a notice that the client restarts, then `Client.restart`
 with no extra delay. -/
-theorem fail_ok (entropy : E) (d c' : Client B M V D W S OFFERS OUT)
+theorem fail_ok (entropy : E) (d c' : Client B M O Q V W S)
     (h : Client.fail asRef cl inst EInst d entropy = ok c') (xs : List (Output B))
-    (hq : QueueProofs.Holds d.outputs xs) (hroom : xs.length < OUT.val) :
-    ∃ q, QueueProofs.Holds q (xs ++ [.Notice .FailedAndRestarting]) ∧
+    (hq : Queued inst OUT d.outputs xs) (hroom : xs.length < OUT) :
+    ∃ q, Queued inst OUT q (xs ++ [.Notice .FailedAndRestarting]) ∧
       Client.restart asRef cl inst EInst { d with outputs := q } entropy 0#u64 = ok c' := by
   obtain ⟨d1, hd1, h⟩ := (DhcpEffect.fail_effect asRef cl inst EInst d entropy c').mp h
   obtain ⟨q, hq', rfl⟩ := notice_ok asRef cl inst d d1 _ hd1 xs hq hroom
@@ -84,10 +79,10 @@ theorem fail_ok (entropy : E) (d c' : Client B M V D W S OFFERS OUT)
 
 /-- `Client.give_up_inform`: INFORMED with the defaults noticed, nothing to
 retransmit. -/
-theorem give_up_inform_ok (d c' : Client B M V D W S OFFERS OUT)
+theorem give_up_inform_ok (d c' : Client B M O Q V W S)
     (h : Client.give_up_inform asRef cl inst d = ok c') (xs : List (Output B))
-    (hq : QueueProofs.Holds d.outputs xs) (hroom : xs.length < OUT.val) :
-    ∃ q n, QueueProofs.Holds q (xs ++ [.Notice n]) ∧
+    (hq : Queued inst OUT d.outputs xs) (hroom : xs.length < OUT) :
+    ∃ q n, Queued inst OUT q (xs ++ [.Notice n]) ∧
       c' = { d with next_at := none, phase := .Informed, outputs := q } := by
   cases (DhcpEffect.give_up_inform_effect asRef cl inst d c').mp h with
   | run _ _ notice =>
@@ -96,7 +91,7 @@ theorem give_up_inform_ok (d c' : Client B M V D W S OFFERS OUT)
 
 /-- `Client.may_fall_back` answering true: a remembered lease whose expiry
 has not come. -/
-theorem may_fall_back_true (d : Client B M V D W S OFFERS OUT)
+theorem may_fall_back_true (d : Client B M O Q V W S)
     (h : Client.may_fall_back asRef cl inst d = ok true) :
     ∃ l, d.remembered = some l ∧ Dhcp.ltT (some d.now.val) (l.expires.map (·.val)) = true := by
   obtain ⟨l, hl⟩ := DhcpEffect.may_fall_back_true asRef cl inst d h
@@ -132,12 +127,12 @@ theorem lease_clone_ok (l l1 : Lease B)
 
 /-- Result of `Client.fall_back`: restores `Bound` with a clone of the
 remembered lease and queues its notice. -/
-structure FallBackResult (d c' : Client B M V D W S OFFERS OUT) (l : Lease B)
+structure FallBackResult (d c' : Client B M O Q V W S) (l : Lease B)
     (xs : List (Output B)) where
-  outputs : fictionet_core.queue.Queue (Output B) OUT
+  outputs : fictionet_core.queue.Ring (Output B) Q
   notice : Notice B
   lease' : Lease B
-  queue_holds : QueueProofs.Holds outputs (xs ++ [.Notice notice])
+  queue_holds : Queued inst OUT outputs (xs ++ [.Notice notice])
   lease_of : leaseOf lease' = leaseOf l
   server : lease'.server = l.server
   t1 : lease'.t1 = l.t1
@@ -147,10 +142,10 @@ structure FallBackResult (d c' : Client B M V D W S OFFERS OUT) (l : Lease B)
 
 /-- `Client.fall_back` from a remembered lease `l`: BOUND with a copy of
 `l` as the lease, nothing to retransmit, the configuration noticed. -/
-theorem fall_back_ok (d c' : Client B M V D W S OFFERS OUT) (l : Lease B)
+theorem fall_back_ok (d c' : Client B M O Q V W S) (l : Lease B)
     (h : Client.fall_back asRef cl inst d = ok c') (hl : d.remembered = some l)
-    (xs : List (Output B)) (hq : QueueProofs.Holds d.outputs xs) (hroom : xs.length < OUT.val) :
-    Nonempty (FallBackResult d c' l xs) := by
+    (xs : List (Output B)) (hq : Queued inst OUT d.outputs xs) (hroom : xs.length < OUT) :
+    Nonempty (FallBackResult (OUT := OUT) inst d c' l xs) := by
   cases (DhcpEffect.fall_back_effect asRef cl inst d c').mp h with
   | none ho =>
     cases (DhcpEffect.remembered_copy_effect asRef cl inst d none).mp ho with

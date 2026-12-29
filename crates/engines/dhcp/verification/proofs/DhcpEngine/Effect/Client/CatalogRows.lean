@@ -28,7 +28,7 @@ theorem catalog_slice_len : (Slice.len (Array.to_slice CATALOG)).val = 8 := by s
 
 /-- A run of the loop of `catalog_rows` from catalog entry `i` with the
 codes `rows` so far, answering `r`. -/
-inductive CatalogRowsRun (defaults : Slice Parameter) (host : HostContext) :
+inductive CatalogRowsRun (defaults : Slice U8) (host : HostContext) :
     Codes → Usize → Codes → Prop
   /-- Past the last catalog entry: the codes so far. -/
   | done {rows : Codes} {i : Usize} (stop : ¬ i < Slice.len (Array.to_slice CATALOG)) :
@@ -57,7 +57,7 @@ inductive CatalogRowsRun (defaults : Slice Parameter) (host : HostContext) :
 /-- The catalog as a slice. -/
 theorem catalog_lift : lift (Array.to_slice CATALOG) = ok (Array.to_slice CATALOG) := rfl
 
-private theorem loop_to_run (defaults : Slice Parameter) (host : HostContext) :
+private theorem loop_to_run (defaults : Slice U8) (host : HostContext) :
     ∀ (n : Nat) (rows : Codes) (i : Usize) (r : Codes), 8 - i.val = n →
     catalog_rows_loop defaults host rows i = ok r → CatalogRowsRun defaults host rows i r := by
   intro n
@@ -91,7 +91,7 @@ private theorem loop_to_run (defaults : Slice Parameter) (host : HostContext) :
       rw [← ok_inj h]
       exact .done hlt
 
-private theorem loop_of_run {defaults : Slice Parameter} {host : HostContext} {rows : Codes}
+private theorem loop_of_run {defaults : Slice U8} {host : HostContext} {rows : Codes}
     {i : Usize} {r : Codes} (run : CatalogRowsRun defaults host rows i r) :
     catalog_rows_loop defaults host rows i = ok r := by
   induction run with
@@ -112,13 +112,13 @@ private theorem loop_of_run {defaults : Slice Parameter} {host : HostContext} {r
     simp only [ha, bind_ok, hi, ih]
 
 /-- The effect lemma of the loop of `catalog_rows`. -/
-theorem catalog_rows_loop_effect (defaults : Slice Parameter) (host : HostContext)
+theorem catalog_rows_loop_effect (defaults : Slice U8) (host : HostContext)
     (rows : Codes) (i : Usize) (r : Codes) :
     catalog_rows_loop defaults host rows i = ok r ↔ CatalogRowsRun defaults host rows i r :=
   ⟨loop_to_run defaults host _ rows i r rfl, loop_of_run⟩
 
 /-- With no default rows, the loop of `catalog_rows` answers. -/
-theorem catalog_rows_loop_ok (defaults : Slice Parameter) (hlen : Slice.len defaults = 0#usize)
+theorem catalog_rows_loop_ok (defaults : Slice U8) (hlen : Slice.len defaults = 0#usize)
     (h : HostContext) :
     ∀ k (rows : Codes) (i : Usize), 8 - i.val = k →
       ∃ r, catalog_rows_loop defaults h rows i = ok r := by

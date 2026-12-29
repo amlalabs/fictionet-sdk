@@ -19,9 +19,9 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S E : Type _} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- The phases whose retransmissions move the request time. -/
 def retryRenews : Phase → Bool
@@ -29,7 +29,7 @@ def retryRenews : Phase → Bool
   | _ => false
 
 /-- The effect lemma of `Client::retry_request_at`. -/
-theorem retry_request_at_eq (c : Client B M V D W S OFFERS OUT) (old : U32) :
+theorem retry_request_at_eq (c : Client B M O Q V W S) (old : U32) :
     Client.retry_request_at asRef cl inst c old =
       if retryRenews c.phase then Client.renewal_origin asRef cl inst c old
       else ok c.request_at := by

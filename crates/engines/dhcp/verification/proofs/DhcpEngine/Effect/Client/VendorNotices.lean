@@ -19,33 +19,33 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S : Type _} {OFFERS OUT : Usize}
+variable {B M O Q V W S : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S)
+  (inst : Memory M B O Q V W S)
 
 /-- A run of `Client::vendor_notices`: one constructor per outcome. -/
-inductive VendorNoticesRun (c : Client B M V D W S OFFERS OUT) (m : Received B) :
-    Client B M V D W S OFFERS OUT → Prop
+inductive VendorNoticesRun (c : Client B M O Q V W S) (m : Received B) :
+    Client B M O Q V W S → Prop
   | no_class (vendor : c.config.vendor_class = none) : VendorNoticesRun c m c
-  | recognized {v : server.config.Span} {c₁ c₂ : Client B M V D W S OFFERS OUT}
+  | recognized {v : server.config.Span} {c₁ c₂ : Client B M O Q V W S}
       (vendor : c.config.vendor_class = some v)
       (param : Client.parameter asRef cl inst c m 43#u8 = ok (true, c₁))
       (check : Client.vendor_recognized asRef cl inst c₁ m = ok (true, c₂)) :
       VendorNoticesRun c m c₂
-  | unrecognized {v : server.config.Span} {c₁ c₂ c₃ : Client B M V D W S OFFERS OUT}
+  | unrecognized {v : server.config.Span} {c₁ c₂ c₃ : Client B M O Q V W S}
       (vendor : c.config.vendor_class = some v)
       (param : Client.parameter asRef cl inst c m 43#u8 = ok (true, c₁))
       (check : Client.vendor_recognized asRef cl inst c₁ m = ok (false, c₂))
       (notice : Client.notice asRef cl inst c₂ .VendorUnavailable = ok c₃) :
       VendorNoticesRun c m c₃
-  | absent {v : server.config.Span} {c₁ c₃ : Client B M V D W S OFFERS OUT}
+  | absent {v : server.config.Span} {c₁ c₃ : Client B M O Q V W S}
       (vendor : c.config.vendor_class = some v)
       (param : Client.parameter asRef cl inst c m 43#u8 = ok (false, c₁))
       (notice : Client.notice asRef cl inst c₁ .VendorUnavailable = ok c₃) :
       VendorNoticesRun c m c₃
 
 /-- The effect lemma of `Client::vendor_notices`. -/
-theorem vendor_notices_effect (c c' : Client B M V D W S OFFERS OUT) (m : Received B) :
+theorem vendor_notices_effect (c c' : Client B M O Q V W S) (m : Received B) :
     Client.vendor_notices asRef cl inst c m = ok c' ↔
       VendorNoticesRun asRef cl inst c m c' := by
   unfold Client.vendor_notices

@@ -21,13 +21,13 @@ namespace DhcpClientStart
 
 section Timer
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- A start is named only in INIT or INIT-REBOOT, with no lease under check,
 once the retransmission moment has come. -/
-theorem timer_start (c : Client B M V D W S OFFERS OUT)
+theorem timer_start (c : Client B M O Q V W S)
     (h : Client.timer asRef cl inst c = ok (some .Start)) :
     (c.phase = .Init ∨ c.phase = .InitReboot) ∧ c.candidate = none ∧
       ∃ x, c.next_at = some x ∧ x.val ≤ c.now.val := by
@@ -39,7 +39,7 @@ theorem timer_start (c : Client B M V D W S OFFERS OUT)
 
 /-- A choice is named only in SELECTING with an offer, with no lease under
 check, once the collection window has closed. -/
-theorem timer_choose (c : Client B M V D W S OFFERS OUT)
+theorem timer_choose (c : Client B M O Q V W S)
     (h : Client.timer asRef cl inst c = ok (some .Choose)) :
     c.phase = .Selecting ∧ c.candidate = none ∧ 0 < c.offer_count.val ∧
       ∃ x, c.choose_at = some x ∧ x.val ≤ c.now.val := by
@@ -52,7 +52,7 @@ theorem timer_choose (c : Client B M V D W S OFFERS OUT)
 /-- A give-up is named only in REQUESTING or REBOOTING once the configured
 attempts are made, or in INFORMING, with no lease under check, at the
 retransmission moment, once the exchange has broadcast. -/
-theorem timer_give_up (c : Client B M V D W S OFFERS OUT)
+theorem timer_give_up (c : Client B M O Q V W S)
     (h : Client.timer asRef cl inst c = ok (some .GiveUp)) :
     c.candidate = none ∧ (∃ x, c.next_at = some x ∧ x.val ≤ c.now.val) ∧
       Client.broadcast_tried asRef cl inst c = ok true ∧

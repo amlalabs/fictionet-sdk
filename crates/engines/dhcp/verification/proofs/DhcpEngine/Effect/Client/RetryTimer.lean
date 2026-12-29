@@ -18,12 +18,12 @@ set_option autoImplicit false
 
 namespace DhcpClientTimers
 
-variable {B M V D W S : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S)
+  (inst : Memory M B O Q V W S)
 
 /-- `Client.retry_timer`: the timer of a retransmission moment. -/
-def retryOf (c : Client B M V D W S OFFERS OUT) : Option Timer :=
+def retryOf (c : Client B M O Q V W S) : Option Timer :=
   match c.phase with
   | .Init | .InitReboot => some .Start
   | .Selecting | .Renewing | .Rebinding => some .Retry
@@ -37,11 +37,11 @@ def retryOf (c : Client B M V D W S OFFERS OUT) : Option Timer :=
 
 /-- The give-up deadline INFORMING computes, `started_at + 60 s`, fits a
 `U64`; `retry_timer` fails only when it does not. -/
-def retryFits (c : Client B M V D W S OFFERS OUT) : Prop :=
+def retryFits (c : Client B M O Q V W S) : Prop :=
   c.phase = .Informing → c.started_at.val + 60000 ≤ U64.max
 
 /-- The effect lemma of `Client::retry_timer`. -/
-theorem retry_timer_effect (c : Client B M V D W S OFFERS OUT) (o : Option Timer) :
+theorem retry_timer_effect (c : Client B M O Q V W S) (o : Option Timer) :
     Client.retry_timer asRef cl inst c = ok o ↔ retryFits c ∧ o = retryOf c := by
   have h6 : (60000#u64).val = 60000 := rfl
   unfold Client.retry_timer retryFits retryOf
@@ -71,14 +71,14 @@ theorem retry_timer_effect (c : Client B M V D W S OFFERS OUT) (o : Option Timer
     · intro h; exact ⟨(fun e => nomatch e), (DhcpEffect.ok_inj h).symm⟩
     · rintro ⟨-, rfl⟩; rfl
 
-theorem retry_timer_eq (c : Client B M V D W S OFFERS OUT)
+theorem retry_timer_eq (c : Client B M O Q V W S)
     (hs : c.started_at.val + 60000 < 2 ^ 64) :
     Client.retry_timer asRef cl inst c = ok (retryOf c) :=
   (retry_timer_effect asRef cl inst c _).mpr
     ⟨fun _ => by rw [U64.max_eq]; have : (2 : Nat) ^ 64 = 18446744073709551616 := rfl; omega, rfl⟩
 
 /-- A `retry_timer` that answered `o` answered `retryOf`. -/
-theorem retry_timer_ok {c : Client B M V D W S OFFERS OUT} {o : Option Timer}
+theorem retry_timer_ok {c : Client B M O Q V W S} {o : Option Timer}
     (h : Client.retry_timer asRef cl inst c = ok o) : o = retryOf c :=
   ((retry_timer_effect asRef cl inst c o).mp h).2
 
@@ -88,13 +88,13 @@ namespace DhcpClientStart
 
 section Moved_5002
 
-variable {B M V D W S : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S)
+  (inst : Memory M B O Q V W S)
 
 /-- The timer `Client.retry_timer` names in each phase: a start in INIT and
 INIT-REBOOT, a give-up only in REQUESTING, REBOOTING and INFORMING. -/
-theorem retry_timer_spec (c : Client B M V D W S OFFERS OUT) (o : Option Timer)
+theorem retry_timer_spec (c : Client B M O Q V W S) (o : Option Timer)
     (h : Client.retry_timer asRef cl inst c = ok o) :
     (o = some .Start → c.phase = .Init ∨ c.phase = .InitReboot) ∧
       (o = some .GiveUp →
@@ -134,13 +134,13 @@ namespace DhcpClientStageRenew
 
 section Moved_x
 
-variable {B M V D W S : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S)
+  (inst : Memory M B O Q V W S)
 
 /-- `Client.retry_timer` answers no timer, a start, a retransmission or a
 give-up; a retransmission only in a phase with an exchange. -/
-theorem retry_timer_cases (c : Client B M V D W S OFFERS OUT) (o : Option Timer)
+theorem retry_timer_cases (c : Client B M O Q V W S) (o : Option Timer)
     (h : Client.retry_timer asRef cl inst c = ok o) :
     (o = none ∨ o = some .Start ∨ o = some .Retry ∨ o = some .GiveUp) ∧
     (o = some .Retry → c.phase = .Selecting ∨ c.phase = .Requesting ∨ c.phase = .Rebooting ∨

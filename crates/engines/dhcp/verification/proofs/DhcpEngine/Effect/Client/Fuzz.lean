@@ -19,9 +19,9 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S E : Type _} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- A quarter of the smaller gap around T2 (`b`), between T1 (`a`) and the
 expiry (`e`). -/
@@ -35,13 +35,13 @@ def fuzzedBy {α : Type _} (o : Option α) (f : U64) : Nat :=
   | some _ => 0
 
 /-- The amount `fuzz` moves default timers by, for radius `r`. -/
-inductive FuzzAmount (c : Client B M V D W S OFFERS OUT) (entropy : E) (r : Nat) : U64 → Prop
+inductive FuzzAmount (c : Client B M O Q V W S) (entropy : E) (r : Nat) : U64 → Prop
   | still (h : r = 0) : FuzzAmount c entropy r 0#u64
   | drawn (i f : U64) (hr : r ≠ 0) (hi : i.val = r - 1)
       (draw : draw EInst entropy c.entropy_index i = ok f) : FuzzAmount c entropy r f
 
 /-- A run of `Client::fuzz`: one constructor per outcome. -/
-inductive FuzzRun (c : Client B M V D W S OFFERS OUT) (entropy : E) (facts : Facts)
+inductive FuzzRun (c : Client B M O Q V W S) (entropy : E) (facts : Facts)
     (times : Times) : Times → Prop
   | unset (h : times.t1 = none ∨ times.t2 = none ∨ times.expires = none) :
       FuzzRun c entropy facts times times
@@ -77,7 +77,7 @@ theorem fuzz_quarter_ok (x : U64) :
   obtain ⟨d, hd, hdv⟩ := ok_of_spec (U64.div_spec (x := x) (y := 4#u64) (by scalar_tac))
   exact ⟨d, hd, by simpa using hdv⟩
 
-theorem fuzz_amount_iff (c : Client B M V D W S OFFERS OUT) (entropy : E) (radius f : U64) :
+theorem fuzz_amount_iff (c : Client B M O Q V W S) (entropy : E) (radius f : U64) :
     (if radius = 0#u64 then ok 0#u64
       else do
         let i ← radius - 1#u64
@@ -107,7 +107,7 @@ theorem fuzz_amount_iff (c : Client B M V D W S OFFERS OUT) (entropy : E) (radiu
       | still h => exact absurd h hv
       | drawn i _ _ hi hd => exact bind_eq_ok.mpr ⟨i, (u64_sub_iff _ _ _).mpr (by omega), hd⟩
 
-theorem fuzz_to_run {c : Client B M V D W S OFFERS OUT} {entropy : E} {facts : Facts}
+theorem fuzz_to_run {c : Client B M O Q V W S} {entropy : E} {facts : Facts}
     {times r : Times} (h : Client.fuzz asRef cl inst EInst c entropy facts times = ok r) :
     FuzzRun EInst c entropy facts times r := by
   obtain ⟨srv, t1o, t2o, exo⟩ := times
@@ -165,7 +165,7 @@ theorem fuzz_to_run {c : Client B M V D W S OFFERS OUT} {entropy : E} {facts : F
           exact .fuzzed a b e f t1 b rfl rfl rfl amount ht1v
             (by unfold fuzzedBy; rw [hreb]; rfl)
 
-theorem fuzz_of_run {c : Client B M V D W S OFFERS OUT} {entropy : E} {facts : Facts}
+theorem fuzz_of_run {c : Client B M O Q V W S} {entropy : E} {facts : Facts}
     {times r : Times} (run : FuzzRun EInst c entropy facts times r) :
     Client.fuzz asRef cl inst EInst c entropy facts times = ok r := by
   cases run with
@@ -225,7 +225,7 @@ theorem fuzz_of_run {c : Client B M V D W S OFFERS OUT} {entropy : E} {facts : F
         rw [ht2'' (by rw [hreb]; exact Option.some_ne_none _)]
 
 /-- The effect lemma of `Client::fuzz`. -/
-theorem fuzz_effect (c : Client B M V D W S OFFERS OUT) (entropy : E) (facts : Facts)
+theorem fuzz_effect (c : Client B M O Q V W S) (entropy : E) (facts : Facts)
     (times r : Times) :
     Client.fuzz asRef cl inst EInst c entropy facts times = ok r ↔
       FuzzRun EInst c entropy facts times r :=

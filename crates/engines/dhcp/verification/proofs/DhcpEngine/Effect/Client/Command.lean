@@ -20,28 +20,28 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S E : Type _} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- A run of `Client::command`: one constructor per outcome. -/
-inductive CommandRun (c : Client B M V D W S OFFERS OUT) (entropy : E) (cmd : Command B) :
-    Answer × Client B M V D W S OFFERS OUT → Prop
+inductive CommandRun (c : Client B M O Q V W S) (entropy : E) (cmd : Command B) :
+    Answer × Client B M O Q V W S → Prop
   | outside (within : Client.within asRef cl inst c = ok false) :
       CommandRun c entropy cmd (.Refused, c)
   | full (within : Client.within asRef cl inst c = ok true)
       (room : Client.output_room asRef cl inst c = ok false) :
       CommandRun c entropy cmd (.Busy, c)
-  | busy {c₁ : Client B M V D W S OFFERS OUT} (within : Client.within asRef cl inst c = ok true)
+  | busy {c₁ : Client B M O Q V W S} (within : Client.within asRef cl inst c = ok true)
       (room : Client.output_room asRef cl inst c = ok true)
       (apply : Client.apply asRef cl inst EInst c entropy cmd = ok (.Busy, c₁)) :
       CommandRun c entropy cmd (.Busy, c₁)
-  | refused {c₁ : Client B M V D W S OFFERS OUT}
+  | refused {c₁ : Client B M O Q V W S}
       (within : Client.within asRef cl inst c = ok true)
       (room : Client.output_room asRef cl inst c = ok true)
       (apply : Client.apply asRef cl inst EInst c entropy cmd = ok (.Refused, c₁)) :
       CommandRun c entropy cmd (.Refused, c₁)
-  | consumed {c₁ c₂ : Client B M V D W S OFFERS OUT}
+  | consumed {c₁ c₂ : Client B M O Q V W S}
       (within : Client.within asRef cl inst c = ok true)
       (room : Client.output_room asRef cl inst c = ok true)
       (apply : Client.apply asRef cl inst EInst c entropy cmd = ok (.Consumed, c₁))
@@ -49,8 +49,8 @@ inductive CommandRun (c : Client B M V D W S OFFERS OUT) (entropy : E) (cmd : Co
       CommandRun c entropy cmd (.Consumed, c₂)
 
 /-- The effect lemma of `Client::command`. -/
-theorem command_effect (c : Client B M V D W S OFFERS OUT) (entropy : E) (cmd : Command B)
-    (r : Answer × Client B M V D W S OFFERS OUT) :
+theorem command_effect (c : Client B M O Q V W S) (entropy : E) (cmd : Command B)
+    (r : Answer × Client B M O Q V W S) :
     Client.command asRef cl inst EInst c entropy cmd = ok r ↔
       CommandRun asRef cl inst EInst c entropy cmd r := by
   unfold Client.command

@@ -16,19 +16,19 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S : Type _} {OFFERS OUT : Usize}
+variable {B M O Q V W S : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S)
+  (inst : Memory M B O Q V W S)
 
 /-- REQUESTING and REBOOTING hold an acknowledged lease for its check. -/
-def awaitsOf (c : Client B M V D W S OFFERS OUT) : Bool :=
+def awaitsOf (c : Client B M O Q V W S) : Bool :=
   match c.phase with
   | .Requesting => true
   | .Rebooting => true
   | _ => false
 
 /-- The effect lemma of `Client::awaits_check`. -/
-theorem awaits_check_eq (c : Client B M V D W S OFFERS OUT) :
+theorem awaits_check_eq (c : Client B M O Q V W S) :
     Client.awaits_check asRef cl inst c = ok (awaitsOf c) := by
   unfold Client.awaits_check awaitsOf
   cases c.phase <;> rfl

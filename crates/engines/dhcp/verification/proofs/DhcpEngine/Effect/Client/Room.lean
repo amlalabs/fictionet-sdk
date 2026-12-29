@@ -7,7 +7,7 @@ import FictionetEngineDhcp.Groups.Client_room
 Form: Run + iff (`RoomRun`, `room_effect`).
 
 `room` asks for room to queue outputs (`Client.output_room`) and, in
-SELECTING, for a free offer row (`offerRoom`). `room_effect` states a run as
+SELECTING, for a free offer row. `room_effect` states a run as
 `RoomRun`. It is the only proof that unfolds `Client.room`. -/
 
 open Aeneas Aeneas.Std Result
@@ -17,24 +17,24 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S : Type _} {OFFERS OUT : Usize}
+variable {B M O Q V W S : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S)
-
-/-- Whether the client has a free offer row where it needs one: in
-SELECTING only. -/
-def offerRoom (c : Client B M V D W S OFFERS OUT) : Bool :=
-  match c.phase with
-  | .Selecting => decide (c.offer_count < OFFERS)
-  | _ => true
+  (inst : Memory M B O Q V W S)
 
 /-- A run of `Client::room`: one constructor per outcome. -/
-inductive RoomRun (c : Client B M V D W S OFFERS OUT) : Bool → Prop
+inductive RoomRun (c : Client B M O Q V W S) : Bool → Prop
   | full (output : Client.output_room asRef cl inst c = ok false) : RoomRun c false
-  | room (output : Client.output_room asRef cl inst c = ok true) : RoomRun c (offerRoom c)
+  /-- Outside SELECTING no offer row is needed. -/
+  | room (output : Client.output_room asRef cl inst c = ok true) (phase : c.phase ≠ .Selecting) :
+      RoomRun c true
+  /-- In SELECTING a row has to be free. -/
+  | offer {rows : Slice (Option (Offer B))}
+      (output : Client.output_room asRef cl inst c = ok true) (phase : c.phase = .Selecting)
+      (view : inst.coreconvertAsRefSelf_OffersSliceOptionOfferInst.as_ref c.offers = ok rows) :
+      RoomRun c (decide (c.offer_count < Slice.len rows))
 
 /-- The effect lemma of `Client::room`. -/
-theorem room_effect (c : Client B M V D W S OFFERS OUT) (b : Bool) :
+theorem room_effect (c : Client B M O Q V W S) (b : Bool) :
     Client.room asRef cl inst c = ok b ↔ RoomRun asRef cl inst c b := by
   unfold Client.room
   constructor
@@ -43,29 +43,42 @@ theorem room_effect (c : Client B M V D W S OFFERS OUT) (b : Bool) :
     cases o with
     | false => rw [← ok_inj h]; exact .full ho
     | true =>
-      have e : offerRoom c = b := by
-        unfold offerRoom
-        cases hp : c.phase <;> rw [hp] at h <;> exact ok_inj h
-      rw [← e]
-      exact .room ho
+      cases hp : c.phase <;> simp only [hp, ↓reduceIte] at h
+      case Selecting =>
+        obtain ⟨rows, view, h⟩ := bind_eq_ok.mp h
+        rw [← ok_inj h]
+        exact .offer ho hp view
+      all_goals rw [← ok_inj h]; exact .room ho (by simp [hp])
   · intro run
     cases run with
     | full ho => exact bind_eq_ok.mpr ⟨_, ho, rfl⟩
-    | room ho =>
+    | room ho hp =>
       refine bind_eq_ok.mpr ⟨_, ho, ?_⟩
-      unfold offerRoom
-      cases c.phase <;> rfl
+      cases h : c.phase <;> first | rfl | exact absurd h hp
+    | offer ho hp view => simp [ho, hp, view]
 
-/-- `Client::room` answers true only with room to queue and an offer row
-where one is needed. -/
-theorem room_true {c : Client B M V D W S OFFERS OUT} (h : Client.room asRef cl inst c = ok true) :
-    Client.output_room asRef cl inst c = ok true ∧ offerRoom c = true := by
-  have key : ∀ b, RoomRun asRef cl inst c b → b = true →
-      Client.output_room asRef cl inst c = ok true ∧ offerRoom c = true := by
-    intro b run hb
-    cases run with
-    | full _ => cases hb
-    | room ho => exact ⟨ho, hb⟩
-  exact key true ((room_effect asRef cl inst c true).mp h) rfl
+/-- `Client::room` answers true only with room to queue. -/
+theorem room_true {c : Client B M O Q V W S} (h : Client.room asRef cl inst c = ok true) :
+    Client.output_room asRef cl inst c = ok true := by
+  obtain ⟨b, hb⟩ : ∃ b, b = true := ⟨_, rfl⟩
+  rw [← hb] at h
+  cases (room_effect asRef cl inst c b).mp h with
+  | full _ => cases hb
+  | room output _ => exact output
+  | offer output _ _ => exact output
+
+/-- In SELECTING `Client::room` answers true only with a free offer row. -/
+theorem room_offer {c : Client B M O Q V W S} (h : Client.room asRef cl inst c = ok true)
+    (hp : c.phase = .Selecting) {rows : Slice (Option (Offer B))}
+    (view : inst.coreconvertAsRefSelf_OffersSliceOptionOfferInst.as_ref c.offers = ok rows) :
+    c.offer_count.val < rows.val.length := by
+  obtain ⟨b, hb⟩ : ∃ b, b = true := ⟨_, rfl⟩
+  rw [← hb] at h
+  cases (room_effect asRef cl inst c b).mp h with
+  | full _ => cases hb
+  | room _ other => exact absurd hp other
+  | offer _ _ view' =>
+    cases ok_inj (view'.symm.trans view)
+    simpa using hb
 
 end DhcpEffect

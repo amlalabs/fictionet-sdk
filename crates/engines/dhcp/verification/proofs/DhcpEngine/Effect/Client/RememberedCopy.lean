@@ -16,18 +16,18 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S : Type _} {OFFERS OUT : Usize}
+variable {B M O Q V W S : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S)
+  (inst : Memory M B O Q V W S)
 
 /-- A run of `Client::remembered_copy`. -/
-inductive RememberedCopyRun (c : Client B M V D W S OFFERS OUT) : Option (Lease B) → Prop
+inductive RememberedCopyRun (c : Client B M O Q V W S) : Option (Lease B) → Prop
   | none (remembered : c.remembered = none) : RememberedCopyRun c none
   | some {l l' : Lease B} (remembered : c.remembered = some l)
       (clone : Lease.Insts.CoreCloneClone.clone cl l = ok l') : RememberedCopyRun c (some l')
 
 /-- The effect lemma of `Client::remembered_copy`. -/
-theorem remembered_copy_effect (c : Client B M V D W S OFFERS OUT) (o : Option (Lease B)) :
+theorem remembered_copy_effect (c : Client B M O Q V W S) (o : Option (Lease B)) :
     Client.remembered_copy asRef cl inst c = ok o ↔ RememberedCopyRun cl c o := by
   unfold Client.remembered_copy
   constructor

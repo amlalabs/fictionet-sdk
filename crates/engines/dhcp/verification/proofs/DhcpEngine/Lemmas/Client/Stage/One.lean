@@ -25,20 +25,6 @@ theorem filterMap_range_take {T : Type} (ys : List T) :
       List.take_add_one]
     simp [List.getElem?_eq_getElem (by omega : n < ys.length)]
 
-/-- The items of a queue holding `ys` are `ys`. -/
-theorem itemsOf_of_holds {T : Type} {N : Usize} (q : fictionet_core.queue.Queue T N)
-    (ys : List T) (h : QueueProofs.Holds q ys) : itemsOf q = ys := by
-  obtain ⟨hlen, _, _, hslot⟩ := h
-  unfold itemsOf
-  rw [hlen]
-  have hc : ∀ k ∈ List.range ys.length,
-      (q.slots.val[QueueProofs.pos N.val q.head.val k]?).join = ys[k]? := by
-    intro k hk
-    have hk' := List.mem_range.1 hk
-    rw [hslot k hk', List.getElem?_eq_getElem hk']
-    rfl
-  rw [List.filterMap_congr hc, filterMap_range_take ys ys.length le_rfl, List.take_length]
-
 /-! ## The outstanding exchange and the last 'xid' after one more step -/
 
 /-- The step `Dhcp.clientRetryContext` takes on the step `r` at index `i`. -/
@@ -117,9 +103,9 @@ theorem lastXid_append (pre : List Dhcp.ClientRunStep) (r : Dhcp.ClientRunStep) 
 
 section Src
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- The context after the first `j + 1` steps names a start at most `j`. -/
 theorem contextAt_start_le {X : Type} (T : List (Dhcp.ClientRunStep × X)) (j s k : Nat)
@@ -139,8 +125,8 @@ theorem contextAt_start_le {X : Type} (T : List (Dhcp.ClientRunStep × X)) (j s 
 /-- The exchange the last step of `T ++ [x]` starts is timed by that step's
 last draw. -/
 theorem jitter_new (entropy : E)
-    (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT)))
-    (x : Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT)) (t : Nat)
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S)))
+    (x : Dhcp.ClientRunStep × Stage (Client B M O Q V W S)) (t : Nat)
     (hctx : Dhcp.clientRetryContext ((T ++ [x]).map (·.1)) = some (T.length, 0, t)) :
     (srcOf EInst entropy (T ++ [x])).jitter T.length 0 =
       drawAt EInst entropy (x.2.after.entropy_index.val - 1) := by
@@ -175,8 +161,8 @@ theorem take_map_snoc {X : Type} (T U : List (Dhcp.ClientRunStep × X)) :
 /-- `StepOk` of the last step `r` of `T ++ [(r, st)]`, from the step's own
 facts. -/
 theorem stepOk_snoc (config : ClientConfig) (vals : Slice U8) (entropy : E)
-    (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT)))
-    (r : Dhcp.ClientRunStep) (st : Stage (Client B M V D W S OFFERS OUT))
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S)))
+    (r : Dhcp.ClientRunStep) (st : Stage (Client B M O Q V W S))
     (hi : T.length < (T ++ [(r, st)]).length)
     (hstep : Dhcp.ClientStepOk (ofU8 config.htype) (ofBytes (DhcpEngineSend.hwOf config))
       (config.known_server.map ofU32) r.s r.e r.s' r.out)
@@ -208,39 +194,39 @@ end Src
 
 section Steps
 
-variable {B M V D W S : Type} {OFFERS OUT : Usize}
-  (asRef : core.convert.AsRef B (Slice U8)) (inst : Memory M V D W S)
+variable {B M O Q V W S : Type}
+  (asRef : core.convert.AsRef B (Slice U8)) (inst : Memory M B O Q V W S)
 
 /-- A stage with an RFC event is one step. -/
-theorem stepsOf_some (g : Ghost) (st : Stage (Client B M V D W S OFFERS OUT))
+theorem stepsOf_some (g : Ghost) (st : Stage (Client B M O Q V W S))
     (e : Dhcp.ClientEvent) (he : st.event = some e) :
     stepsOf asRef inst g [st] =
       ([(⟨stateOf asRef inst st.before g, e,
           stateOf asRef inst st.after
             (ghostNext g (stateOf asRef inst st.before g) e st.after
-              (outsOf st.before.config (valsOf inst st.before) (stateOf asRef inst st.before g) e
-                (sendsIn st.before st.after))),
-          outsOf st.before.config (valsOf inst st.before) (stateOf asRef inst st.before g) e
-            (sendsIn st.before st.after)⟩, st)],
+              (outsOf inst st.before (valsOf inst st.before) (stateOf asRef inst st.before g) e
+                (sendsIn inst st.before st.after))),
+          outsOf inst st.before (valsOf inst st.before) (stateOf asRef inst st.before g) e
+            (sendsIn inst st.before st.after)⟩, st)],
         ghostNext g (stateOf asRef inst st.before g) e st.after
-          (outsOf st.before.config (valsOf inst st.before) (stateOf asRef inst st.before g) e
-            (sendsIn st.before st.after))) := by
+          (outsOf inst st.before (valsOf inst st.before) (stateOf asRef inst st.before g) e
+            (sendsIn inst st.before st.after))) := by
   simp only [stepsOf, he]
 
 /-- A stage from `c` to `c₁` with the RFC event `e` is one step. -/
-theorem stepsOf_mk (g : Ghost) (c c₁ : Client B M V D W S OFFERS OUT) (e : Dhcp.ClientEvent) :
+theorem stepsOf_mk (g : Ghost) (c c₁ : Client B M O Q V W S) (e : Dhcp.ClientEvent) :
     stepsOf asRef inst g [⟨c, some e, c₁⟩] =
       ([(⟨stateOf asRef inst c g, e,
           stateOf asRef inst c₁
             (ghostNext g (stateOf asRef inst c g) e c₁
-              (outsOf c.config (valsOf inst c) (stateOf asRef inst c g) e (sendsIn c c₁))),
-          outsOf c.config (valsOf inst c) (stateOf asRef inst c g) e (sendsIn c c₁)⟩,
+              (outsOf inst c (valsOf inst c) (stateOf asRef inst c g) e (sendsIn inst c c₁))),
+          outsOf inst c (valsOf inst c) (stateOf asRef inst c g) e (sendsIn inst c c₁)⟩,
           ⟨c, some e, c₁⟩)],
         ghostNext g (stateOf asRef inst c g) e c₁
-          (outsOf c.config (valsOf inst c) (stateOf asRef inst c g) e (sendsIn c c₁))) := rfl
+          (outsOf inst c (valsOf inst c) (stateOf asRef inst c g) e (sendsIn inst c c₁))) := rfl
 
 /-- A stage with no RFC event is no step. -/
-theorem stepsOf_none (g : Ghost) (st : Stage (Client B M V D W S OFFERS OUT))
+theorem stepsOf_none (g : Ghost) (st : Stage (Client B M O Q V W S))
     (he : st.event = none) : stepsOf asRef inst g [st] = ([], g) := by
   simp only [stepsOf, he]
 

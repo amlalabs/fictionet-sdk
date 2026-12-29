@@ -33,9 +33,9 @@ def NotSend {B : Type} (o : Output B) : Prop :=
 
 section Ack
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type} {OUT : Nat}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- A sum that did not overflow. -/
 theorem add_val {ty : UScalarTy} {x y z : UScalar ty} (h : x + y = ok z) :
@@ -45,45 +45,45 @@ theorem add_val {ty : UScalarTy} {x y z : UScalar ty} (h : x + y = ok z) :
   exact this.2.1
 
 /-- `Client.push` with room: the output queued. -/
-theorem push_frame {c c' : Client B M V D W S OFFERS OUT} {o : Output B}
+theorem push_frame {c c' : Client B M O Q V W S} {o : Output B}
     (hp : Client.push asRef cl inst c o = ok c') {xs : List (Output B)}
-    (hq : QueueProofs.Holds c.outputs xs) (hroom : xs.length < OUT.val) :
-    ∃ q, c' = { c with outputs := q } ∧ QueueProofs.Holds q (xs ++ [o]) := by
+    (hq : Queued inst OUT c.outputs xs) (hroom : xs.length < OUT) :
+    ∃ q, c' = { c with outputs := q } ∧ Queued inst OUT q (xs ++ [o]) := by
   obtain ⟨q, hp', hq'⟩ := DhcpEngineClient.push_spec asRef cl inst c xs hq o hroom
   exact ⟨q, ok_unique hp hp', hq'⟩
 
 /-- `Client.notice` with room: the notice queued. -/
-theorem notice_frame {c c' : Client B M V D W S OFFERS OUT} {n : Notice B}
+theorem notice_frame {c c' : Client B M O Q V W S} {n : Notice B}
     (hp : Client.notice asRef cl inst c n = ok c') {xs : List (Output B)}
-    (hq : QueueProofs.Holds c.outputs xs) (hroom : xs.length < OUT.val) :
-    ∃ q, c' = { c with outputs := q } ∧ QueueProofs.Holds q (xs ++ [.Notice n]) := by
+    (hq : Queued inst OUT c.outputs xs) (hroom : xs.length < OUT) :
+    ∃ q, c' = { c with outputs := q } ∧ Queued inst OUT q (xs ++ [.Notice n]) := by
   rw [DhcpEffect.notice_eq] at hp
   exact push_frame asRef cl inst hp hq hroom
 
 /-- Frame result for `Client.vendor_notices`: updates only scratch and queues at
 most one non-send notice while preserving message indexing. -/
-structure VendorNoticesFrame (c c' : Client B M V D W S OFFERS OUT) (m : Received B)
+structure VendorNoticesFrame (c c' : Client B M O Q V W S) (m : Received B)
     (sl : Slice U8) (xs : List (Output B)) where
   scratch : S
-  outputs : fictionet_core.queue.Queue (Output B) OUT
+  outputs : fictionet_core.queue.Ring (Output B) Q
   added : List (Output B)
   client_eq : c' = { withScratch c scratch with outputs := outputs }
-  queue_holds : QueueProofs.Holds outputs (xs ++ added)
+  queue_holds : Queued inst OUT outputs (xs ++ added)
   added_len : added.length ≤ 1
   not_send : ∀ o ∈ added, NotSend o
   indexed : Indexed asRef inst (withScratch c scratch) m sl
 
 /-- `Client.vendor_notices`: at most one notice queued, only the scratch
 arena changed besides. -/
-theorem vendor_notices_frame (hlaw : ScratchLawful inst) {c c' : Client B M V D W S OFFERS OUT}
+theorem vendor_notices_frame (hlaw : ScratchLawful inst) {c c' : Client B M O Q V W S}
     {m : Received B} (hv : Client.vendor_notices asRef cl inst c m = ok c') {sl : Slice U8}
     (h : Indexed asRef inst c m sl) {xs : List (Output B)}
-    (hq : QueueProofs.Holds c.outputs xs) (hroom : xs.length < OUT.val) :
-    Nonempty (VendorNoticesFrame asRef inst c c' m sl xs) := by
+    (hq : Queued inst OUT c.outputs xs) (hroom : xs.length < OUT) :
+    Nonempty (VendorNoticesFrame (OUT := OUT) asRef inst c c' m sl xs) := by
   cases (DhcpEffect.vendor_notices_effect asRef cl inst c c' m).mp hv with
   | no_class _ =>
     exact ⟨{
-      scratch := c.arenas.scratch, outputs := c.outputs, added := []
+      scratch := c.scratch, outputs := c.outputs, added := []
       client_eq := rfl, queue_holds := by simpa using hq, added_len := by simp
       not_send := by simp, indexed := h
     }⟩
@@ -115,20 +115,22 @@ theorem vendor_notices_frame (hlaw : ScratchLawful inst) {c c' : Client B M V D 
 
 /-- `Client.hold_candidate`: the lease held for its address check, and the
 check queued. -/
-theorem hold_candidate_frame {c c' : Client B M V D W S OFFERS OUT} {l : Lease B}
+theorem hold_candidate_frame {c c' : Client B M O Q V W S} {l : Lease B}
     (hh : Client.hold_candidate asRef cl inst c l = ok c') {xs : List (Output B)}
-    (hq : QueueProofs.Holds c.outputs xs) (hroom : xs.length < OUT.val) :
+    (hq : Queued inst OUT c.outputs xs) (hroom : xs.length < OUT) :
     ∃ q, c' = { c with next_at := none, candidate := some l, outputs := q } ∧
-      QueueProofs.Holds q (xs ++ [.CheckAddress l.configuration.address]) := by
+      Queued inst OUT q (xs ++ [.CheckAddress l.configuration.address]) := by
   rw [DhcpEffect.hold_candidate_eq] at hh
   obtain ⟨q, rfl, hq'⟩ := push_frame asRef cl inst hh hq hroom
   exact ⟨q, rfl, hq'⟩
 
 /-- `Client.bind_ack`: BOUND with the lease, and a notice queued. -/
-theorem bind_ack_frame {c c' : Client B M V D W S OFFERS OUT} {l : Lease B}
+theorem bind_ack_frame {c c' : Client B M O Q V W S} {l : Lease B}
     (hb : Client.bind_ack asRef cl inst c l = ok c') {xs : List (Output B)}
-    (hq : QueueProofs.Holds c.outputs xs) (hroom : xs.length < OUT.val) :
-    ∃ q n, c' = { c with next_at := none, phase := .Bound, lease := some l, candidate := none, outputs := q } ∧ QueueProofs.Holds q (xs ++ [.Notice n]) := by
+    (hq : Queued inst OUT c.outputs xs) (hroom : xs.length < OUT) :
+    ∃ q n,
+      c' = { c with next_at := none, phase := .Bound, lease := some l, candidate := none, outputs := q } ∧
+        Queued inst OUT q (xs ++ [.Notice n]) := by
   cases (DhcpEffect.bind_ack_effect asRef cl inst c c' l).mp hb with
   | run _ hn =>
     obtain ⟨q, rfl, hq'⟩ := notice_frame asRef cl inst hn hq hroom
@@ -136,25 +138,20 @@ theorem bind_ack_frame {c c' : Client B M V D W S OFFERS OUT} {l : Lease B}
 
 /-- `Client.restart`: INIT with no lease, offer, choice or check, waiting
 to start again; one more draw. -/
-theorem restart_frame {c c' : Client B M V D W S OFFERS OUT} {entropy : E} {delay : U64}
+theorem restart_frame {c c' : Client B M O Q V W S} {entropy : E} {delay : U64}
     (hr : Client.restart asRef cl inst EInst c entropy delay = ok c') :
     ∃ t e a, c' = { c with next_at := some t, choose_at := none, phase := .Init, entropy_index := e, tries := 0#u64, known_tried := false, inform_address := none, offer_count := 0#usize, lease := none, candidate := none, chosen := none, remembered := none, offers := a } ∧
       e.val = c.entropy_index.val + 1 := by
   cases (DhcpEffect.restart_effect asRef cl inst EInst c entropy delay c').mp hr with
   | @run j at_ index cleared hj fits hat hidx hc =>
-    have ha := DhcpEngineSend.clear_offers_eq asRef cl inst { c with
-      next_at := some at_, phase := Phase.Init, entropy_index := index,
-      lease := none, candidate := none, chosen := none, remembered := none }
-    generalize Array.repeat OFFERS none = a at ha
-    rw [ha] at hc
-    obtain rfl := DhcpEffect.ok_inj hc
+    obtain ⟨a, rfl⟩ := DhcpEngineSend.clear_offers_ok asRef cl inst hc
     exact ⟨at_, index, a, ⟨rfl, hidx⟩⟩
 
 /-- `Client.expire`: the address's stop notice queued, then a restart. -/
-theorem expire_frame {c c' : Client B M V D W S OFFERS OUT} {entropy : E} {address : U32}
+theorem expire_frame {c c' : Client B M O Q V W S} {entropy : E} {address : U32}
     (he : Client.expire asRef cl inst EInst c entropy address = ok c')
-    {xs : List (Output B)} (hq : QueueProofs.Holds c.outputs xs) (hroom : xs.length < OUT.val) :
-    ∃ q, QueueProofs.Holds q (xs ++ [.Notice (.StopAddress address)]) ∧
+    {xs : List (Output B)} (hq : Queued inst OUT c.outputs xs) (hroom : xs.length < OUT) :
+    ∃ q, Queued inst OUT q (xs ++ [.Notice (.StopAddress address)]) ∧
       Client.restart asRef cl inst EInst { c with previous_address := some address, outputs := q }
         entropy 0#u64 = ok c' := by
   obtain ⟨c1, hn, he⟩ :=
@@ -165,10 +162,10 @@ theorem expire_frame {c c' : Client B M V D W S OFFERS OUT} {entropy : E} {addre
 /-- `Client.nak`: in REBOOTING the remembered address is refused for good,
 the address in use is stopped (a notice), then a restart with `nak_backoff_ms`
 and updated `nak_backoff_ms`. -/
-theorem nak_frame {c c' : Client B M V D W S OFFERS OUT} {entropy : E}
+theorem nak_frame {c c' : Client B M O Q V W S} {entropy : E}
     (hn : Client.nak asRef cl inst EInst c entropy = ok c') {xs : List (Output B)}
-    (hq : QueueProofs.Holds c.outputs xs) (hroom : xs.length < OUT.val) :
-    ∃ q ns c₂ nb, QueueProofs.Holds q (xs ++ ns) ∧ ns.length ≤ 1 ∧ (∀ o ∈ ns, NotSend o) ∧
+    (hq : Queued inst OUT c.outputs xs) (hroom : xs.length < OUT) :
+    ∃ q ns c₂ nb, Queued inst OUT q (xs ++ ns) ∧ ns.length ≤ 1 ∧ (∀ o ∈ ns, NotSend o) ∧
       Client.restart asRef cl inst EInst
         { c with reboot_rejected := (c.reboot_rejected || isRebooting c.phase),
                  previous_address := (c.lease.map (·.configuration.address)).or c.previous_address,
@@ -192,25 +189,25 @@ theorem nak_frame {c c' : Client B M V D W S OFFERS OUT} {entropy : E}
 /-- Frame result for `Client.inform_ack`: moves to `Informed`, resets
 `nak_backoff_ms`, queues at most two non-send notices, and preserves message
 indexing. -/
-structure InformAckFrame (c c' : Client B M V D W S OFFERS OUT) (m : Received B)
+structure InformAckFrame (c c' : Client B M O Q V W S) (m : Received B)
     (sl : Slice U8) (xs : List (Output B)) where
   scratch : S
-  outputs : fictionet_core.queue.Queue (Output B) OUT
+  outputs : fictionet_core.queue.Ring (Output B) Q
   added : List (Output B)
   client_eq : c' = { withScratch c scratch with
     next_at := none, phase := .Informed, nak_backoff_ms := 0#u64, outputs := outputs }
-  queue_holds : QueueProofs.Holds outputs (xs ++ added)
+  queue_holds : Queued inst OUT outputs (xs ++ added)
   added_len : added.length ≤ 2
   not_send : ∀ o ∈ added, NotSend o
   indexed : Indexed asRef inst (withScratch c scratch) m sl
 
 /-- `Client.inform_ack`: INFORMED, with at most one vendor notice and the
 configuration notice queued. -/
-theorem inform_ack_frame (hlaw : ScratchLawful inst) {c c' : Client B M V D W S OFFERS OUT}
+theorem inform_ack_frame (hlaw : ScratchLawful inst) {c c' : Client B M O Q V W S}
     {m : Received B} (hi : Client.inform_ack asRef cl inst c m = ok c') {sl : Slice U8}
     (h : Indexed asRef inst c m sl) {xs : List (Output B)}
-    (hq : QueueProofs.Holds c.outputs xs) (hroom : xs.length + 2 ≤ OUT.val) :
-    Nonempty (InformAckFrame asRef inst c c' m sl xs) := by
+    (hq : Queued inst OUT c.outputs xs) (hroom : xs.length + 2 ≤ OUT) :
+    Nonempty (InformAckFrame (OUT := OUT) asRef inst c c' m sl xs) := by
   have hrun := (DhcpEffect.inform_ack_effect asRef cl inst c c' m).mp hi
   clear hi
   match hrun with

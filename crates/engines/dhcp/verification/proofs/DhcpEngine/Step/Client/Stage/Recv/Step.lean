@@ -10,18 +10,18 @@ open DhcpClientView DhcpClientTimers
 
 section Step
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- SELECTING keeps a selectable DHCPOFFER of the outstanding DHCPDISCOVER. -/
 theorem recv_collect {config : ClientConfig} {vals : Slice U8} {entropy : E}
-    (c : Client B M V D W S OFFERS OUT) (g : Ghost)
-    (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT))) (m : Received B)
+    (c : Client B M O Q V W S) (g : Ghost)
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S))) (m : Received B)
     (i : dhcp.Index) (scr : S) (server : U32) (k : Usize)
-    (a : Std.Array (Option (Offer B)) OFFERS) (ch : Option U64) (o : Offer B)
-    (hpre : Pre asRef inst EInst config vals entropy c g T m) (hfl : Floor inst scr)
-    (hp : c.phase = .Selecting) (hcount : c.offer_count.val < OFFERS.val)
+    (a : O) (ch : Option U64) (o : Offer B)
+    (hpre : Pre (OUT := OUT) asRef inst EInst config vals entropy c g T m) (hfl : Floor inst scr)
+    (hp : c.phase = .Selecting) (hcount : c.offer_count.val < (rowsOf inst c.offers).length)
     (hm : (stateOf asRef inst c g).matches (msgOf asRef m))
     (hsel : Dhcp.selectableOffer (msgOf asRef m))
     (hxid : m.reading.header.xid = c.xid)
@@ -29,19 +29,17 @@ theorem recv_collect {config : ClientConfig} {vals : Slice U8} {entropy : E}
     (hmx : (msgOf asRef m).xid = ofU32 m.reading.header.xid)
     (hmy : (msgOf asRef m).yiaddr = ofU32 m.reading.header.yiaddr)
     (hk : k.val = c.offer_count.val + 1) (hom : o.message = m) (hos : o.server = server)
-    (ha : a.val = c.offers.val.set c.offer_count.val (some o)) :
-    StageConcl asRef inst EInst config vals entropy g T
+    (ha : rowsOf inst a = (rowsOf inst c.offers).set c.offer_count.val (some o)) :
+    StageConcl asRef inst OUT EInst config vals entropy g T
         ⟨c, some (.recv (msgOf asRef m) false c.now.val),
           { reread c i scr with choose_at := ch, offer_count := k, offers := a }⟩ ∧
       Grow c { reread c i scr with choose_at := ch, offer_count := k, offers := a } ∧
       Settles asRef cl inst EInst entropy 3 { reread c i scr with choose_at := ch, offer_count := k, offers := a } := by
-  set c₁ : Client B M V D W S OFFERS OUT :=
+  set c₁ : Client B M O Q V W S :=
     { reread c i scr with choose_at := ch, offer_count := k, offers := a } with hc₁
   have hinv := hpre.inv
   set s := stateOf asRef inst c g with hs
   set msg := msgOf asRef m with hmsg
-  have hlen : c.offer_count.val < c.offers.val.length := by
-    rw [c.offers.property]; exact hcount
   have hsp : s.phase = .selecting := by simp [hs, stateOf, hp, phaseOf]
   have hg : ghostNext g s (.recv msg false c.now.val) c₁ [] =
       { g with offers := g.offers ++ [msg] } := by
@@ -53,25 +51,24 @@ theorem recv_collect {config : ClientConfig} {vals : Slice U8} {entropy : E}
     rfl
   have hwait : (stateOf asRef inst c₁ { g with offers := g.offers ++ [msg] }).retryWaiting = s.retryWaiting := by
     rw [hst]; rfl
-  have hshape : Shape asRef c₁ :=
-    DhcpClientInvFrame.shape_frame asRef hinv.shape
-      [.index, .arenasScratch, .chooseAt, .offerCount, .offers]
+  have hshape : Shape asRef inst c₁ :=
+    DhcpClientInvFrame.shape_frame asRef inst hinv.shape
+      [.index, .scratch, .chooseAt, .offerCount, .offers]
       (by intro p hp; cases p <;> first | exact absurd (by decide) hp | rfl)
       (by
         intro sf hsf
         cases sf with
-        | offerCountLe => show k.val ≤ OFFERS.val; omega
         | rebootOffers => intro h; rw [show c₁.phase = c.phase from rfl, hp] at h; cases h
         | leaseClean => intro h; rw [show c₁.phase = c.phase from rfl, hp] at h; cases h
         | stoppedClean => intro h; rw [show c₁.phase = c.phase from rfl, hp] at h; cases h
         | offerRows =>
           intro _ j hj
-          show ∃ o, a.val[j]? = some (some o) ∧ _
+          show ∃ o, (rowsOf inst a)[j]? = some (some o) ∧ _
           rw [ha]
           by_cases hjc : j = c.offer_count.val
           · subst hjc
             refine ⟨o, ?_, ⟨?_, ?_, ?_, ?_⟩, ⟨?_, ?_⟩⟩
-            · simp [List.getElem?_set_self hlen]
+            · simp [List.getElem?_set_self hcount]
             · rw [hom]; exact hpre.built
             · rw [hom]; exact hmx
             · rw [hom]; exact hmy
@@ -108,9 +105,9 @@ theorem recv_collect {config : ClientConfig} {vals : Slice U8} {entropy : E}
   · rw [hg]; exact hinv.tried
   · rw [hg]
     intro _ j hj x hx
-    replace hx : (c.offers.val.set c.offer_count.val (some o))[j]? = some (some x) := ha ▸ hx
+    replace hx : ((rowsOf inst c.offers).set c.offer_count.val (some o))[j]? = some (some x) := ha ▸ hx
     by_cases hjc : j = c.offer_count.val
-    · rw [hjc, List.getElem?_set_self hlen] at hx
+    · rw [hjc, List.getElem?_set_self hcount] at hx
       obtain rfl := Option.some.inj (Option.some.inj hx)
       exact List.mem_append_right _ (by rw [hom]; exact List.mem_singleton.2 rfl)
     · rw [List.getElem?_set_ne (Ne.symm hjc)] at hx

@@ -19,9 +19,9 @@ open DhcpClientView
 
 section Fuzz
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- `draw` gives at most its bound. -/
 theorem draw_le {entropy : E} {index upper f : U64} (h : draw EInst entropy index upper = ok f) :
@@ -42,7 +42,7 @@ structure FuzzFrame (facts : Facts) (times fuzzed : Times) : Prop where
   none_same : times.t1 = none ∨ times.t2 = none → fuzzed = times
 
 /-- `Client.fuzz` from an `ok` result (see the module comment). -/
-theorem fuzz_frame {c : Client B M V D W S OFFERS OUT} {entropy : E} {facts : Facts}
+theorem fuzz_frame {c : Client B M O Q V W S} {entropy : E} {facts : Facts}
     {times fuzzed : Times}
     (hok : Dhcp.LeaseTimesOk (times.t1.map UScalar.val) (times.t2.map UScalar.val)
       (times.expires.map UScalar.val))
@@ -104,7 +104,7 @@ theorem fuzz_frame {c : Client B M V D W S OFFERS OUT} {entropy : E} {facts : Fa
     }
 
 /-- The fuzzed times of a lease that meets `Dhcp.LeaseFromWithMin` still do. -/
-theorem fuzz_from {c : Client B M V D W S OFFERS OUT} {entropy : E} {facts : Facts}
+theorem fuzz_from {c : Client B M O Q V W S} {entropy : E} {facts : Facts}
     {times fuzzed : Times} {yiaddr : U32} {minLease sentAt : Nat} {ack : Dhcp.Message}
     (hfacts : DhcpEngineValues.FactsMatch facts ack)
     (hfrom : Dhcp.LeaseFromWithMin minLease sentAt ack (DhcpEngineValues.leaseOf yiaddr times))

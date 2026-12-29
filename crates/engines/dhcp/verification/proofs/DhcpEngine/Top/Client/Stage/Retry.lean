@@ -22,16 +22,16 @@ open DhcpClientView
 
 section Retry
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type} {OUT : Nat}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- `RetryOk`: the retransmission step of every run. -/
-theorem retry_ok : RetryOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EInst := by
+theorem retry_ok : RetryOk (OUT := OUT) asRef cl inst EInst := by
   intro _ config vals entropy c c₁ g T hinv hfresh ht hf
   obtain ⟨x, i, ei2, hst⟩ :=
     retry_start asRef cl inst EInst config vals entropy c c₁ g T hinv hfresh ht hf
-  show StageConcl asRef inst EInst config vals entropy g T
+  show StageConcl asRef inst OUT EInst config vals entropy g T
     ⟨c, some (.retransmit c.now.val), c₁⟩ ∧ Grow c c₁
   rcases hst.phase with hp | hp | hp | hp | hp | hp
   · exact retry_selecting_ok asRef cl inst EInst config vals entropy c c₁ g T hinv hfresh

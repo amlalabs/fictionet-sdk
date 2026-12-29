@@ -21,47 +21,47 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S E : Type _} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- A run of `Client::step`: one constructor per action and answer. -/
-inductive StepRun (c : Client B M V D W S OFFERS OUT) (entropy : E) :
-    Action B → Observation B × Client B M V D W S OFFERS OUT → Prop
-  | ticked {ms : U64} {c₁ : Client B M V D W S OFFERS OUT}
+inductive StepRun (c : Client B M O Q V W S) (entropy : E) :
+    Action B → Observation B × Client B M O Q V W S → Prop
+  | ticked {ms : U64} {c₁ : Client B M O Q V W S}
       (tick : Client.tick asRef cl inst EInst c entropy ms = ok (true, c₁)) :
       StepRun c entropy (.Tick ms) (.Consumed, c₁)
-  | tick_refused {ms : U64} {c₁ : Client B M V D W S OFFERS OUT}
+  | tick_refused {ms : U64} {c₁ : Client B M O Q V W S}
       (tick : Client.tick asRef cl inst EInst c entropy ms = ok (false, c₁)) :
       StepRun c entropy (.Tick ms) (.Refused, c₁)
-  | received {m : Received B} {r : Observation B × Client B M V D W S OFFERS OUT}
+  | received {m : Received B} {r : Observation B × Client B M O Q V W S}
       (receive : Client.receive_step asRef cl inst EInst c entropy m = ok r) :
       StepRun c entropy (.Receive m) r
-  | probed {addr : U32} {pr : ProbeResult} {c₁ : Client B M V D W S OFFERS OUT}
+  | probed {addr : U32} {pr : ProbeResult} {c₁ : Client B M O Q V W S}
       (probe : Client.probe asRef cl inst EInst c entropy addr pr = ok (.Consumed, c₁)) :
       StepRun c entropy (.Probe addr pr) (.Consumed, c₁)
-  | probe_busy {addr : U32} {pr : ProbeResult} {c₁ : Client B M V D W S OFFERS OUT}
+  | probe_busy {addr : U32} {pr : ProbeResult} {c₁ : Client B M O Q V W S}
       (probe : Client.probe asRef cl inst EInst c entropy addr pr = ok (.Busy, c₁)) :
       StepRun c entropy (.Probe addr pr) (.Blocked none, c₁)
-  | probe_refused {addr : U32} {pr : ProbeResult} {c₁ : Client B M V D W S OFFERS OUT}
+  | probe_refused {addr : U32} {pr : ProbeResult} {c₁ : Client B M O Q V W S}
       (probe : Client.probe asRef cl inst EInst c entropy addr pr = ok (.Refused, c₁)) :
       StepRun c entropy (.Probe addr pr) (.Refused, c₁)
-  | commanded {cmd : Command B} {c₁ : Client B M V D W S OFFERS OUT}
+  | commanded {cmd : Command B} {c₁ : Client B M O Q V W S}
       (command : Client.command asRef cl inst EInst c entropy cmd = ok (.Consumed, c₁)) :
       StepRun c entropy (.Command cmd) (.Consumed, c₁)
-  | command_busy {cmd : Command B} {c₁ : Client B M V D W S OFFERS OUT}
+  | command_busy {cmd : Command B} {c₁ : Client B M O Q V W S}
       (command : Client.command asRef cl inst EInst c entropy cmd = ok (.Busy, c₁)) :
       StepRun c entropy (.Command cmd) (.Busy, c₁)
-  | command_refused {cmd : Command B} {c₁ : Client B M V D W S OFFERS OUT}
+  | command_refused {cmd : Command B} {c₁ : Client B M O Q V W S}
       (command : Client.command asRef cl inst EInst c entropy cmd = ok (.Refused, c₁)) :
       StepRun c entropy (.Command cmd) (.Refused, c₁)
-  | drained {r : Observation B × Client B M V D W S OFFERS OUT}
+  | drained {r : Observation B × Client B M O Q V W S}
       (drain : Client.drain_step asRef cl inst EInst c entropy = ok r) :
       StepRun c entropy .Drain r
 
 /-- The effect lemma of `Client::step`. -/
-theorem step_effect (c : Client B M V D W S OFFERS OUT) (entropy : E) (a : Action B)
-    (r : Observation B × Client B M V D W S OFFERS OUT) :
+theorem step_effect (c : Client B M O Q V W S) (entropy : E) (a : Action B)
+    (r : Observation B × Client B M O Q V W S) :
     Client.step asRef cl inst EInst c entropy a = ok r ↔
       StepRun asRef cl inst EInst c entropy a r := by
   unfold Client.step

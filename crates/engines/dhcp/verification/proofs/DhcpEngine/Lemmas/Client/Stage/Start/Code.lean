@@ -26,14 +26,14 @@ theorem ok_inj {α : Type} {a b : α} (h : (ok a : Result α) = ok b) : a = b :=
 
 section Code
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type} {OUT : Nat}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- `Client.select_xid` from a client that has picked no 'xid' since it
 started: the entropy source's word at the client's index, and one word
 drawn. -/
-theorem select_xid_fresh_spec (entropy : E) (c c' : Client B M V D W S OFFERS OUT) (x : U32)
+theorem select_xid_fresh_spec (entropy : E) (c c' : Client B M O Q V W S) (x : U32)
     (h : Client.select_xid asRef cl inst EInst c entropy = ok (x, c'))
     (hl : c.last_xid = none) (_he : c.entropy_index.val < 2 ^ 63) :
     ∃ ei : U64, EInst.word entropy c.entropy_index = ok x ∧
@@ -47,7 +47,7 @@ theorem select_xid_fresh_spec (entropy : E) (c c' : Client B M V D W S OFFERS OU
 /-- `Client.new_transaction` from a client that has picked no 'xid' since
 it started: the word at the client's index is the new 'xid', the request
 counts from now, one try. -/
-theorem new_transaction_fresh_spec (entropy : E) (c c' : Client B M V D W S OFFERS OUT)
+theorem new_transaction_fresh_spec (entropy : E) (c c' : Client B M O Q V W S)
     (h : Client.new_transaction asRef cl inst EInst c entropy = ok c')
     (hl : c.last_xid = none) (he : c.entropy_index.val < 2 ^ 63) :
     ∃ (w : U32) (ei : U64), EInst.word entropy c.entropy_index = ok w ∧
@@ -69,7 +69,7 @@ theorem draw_ok_spec (entropy : E) (index upper j : U64)
 /-- `Client.schedule_retry` before the first retransmission (one try): the
 retransmission moment is 4 s less 1 s plus the draw at the client's index
 from now (RFC 2131 §4.1), and one more word is drawn. -/
-theorem schedule_retry_first_spec (entropy : E) (c c' : Client B M V D W S OFFERS OUT)
+theorem schedule_retry_first_spec (entropy : E) (c c' : Client B M O Q V W S)
     (h : Client.schedule_retry asRef cl inst EInst c entropy = ok c')
     (hn : c.now.val ≤ 2 ^ 62) (_he : c.entropy_index.val < 2 ^ 63) (htries : c.tries = 1#u64) :
     ∃ (x t ei : U64), EInst.bounded entropy c.entropy_index 2000#u64 = ok x ∧
@@ -83,8 +83,8 @@ theorem schedule_retry_first_spec (entropy : E) (c c' : Client B M V D W S OFFER
 and `Client.emit` read it): the start recorded, offers emptied, a fresh
 'xid', SELECTING, no remembered lease, the destination the known server or
 the limited broadcast address. -/
-def discoverFrom (c : Client B M V D W S OFFERS OUT) (a : Array (Option (Offer B)) OFFERS)
-    (w : U32) (ei : U64) : Client B M V D W S OFFERS OUT :=
+def discoverFrom (c : Client B M O Q V W S) (a : O)
+    (w : U32) (ei : U64) : Client B M O Q V W S :=
   { c with
     started_at := c.now, offer_count := 0#usize, offers := a, choose_at := none,
     xid := w, last_xid := some w, entropy_index := ei, tries := 1#u64, request_at := c.now,
@@ -94,8 +94,8 @@ def discoverFrom (c : Client B M V D W S OFFERS OUT) (a : Array (Option (Offer B
 
 /-- The client `Client.start` sends a DHCPREQUEST for the remembered address
 from: the start recorded, offers emptied, a fresh 'xid', REBOOTING. -/
-def rebootFrom (c : Client B M V D W S OFFERS OUT) (a : Array (Option (Offer B)) OFFERS)
-    (w : U32) (ei : U64) : Client B M V D W S OFFERS OUT :=
+def rebootFrom (c : Client B M O Q V W S) (a : O)
+    (w : U32) (ei : U64) : Client B M O Q V W S :=
   { c with
     started_at := c.now, offer_count := 0#usize, offers := a, choose_at := none,
     xid := w, last_xid := some w, entropy_index := ei, tries := 1#u64, request_at := c.now,
@@ -105,27 +105,29 @@ def rebootFrom (c : Client B M V D W S OFFERS OUT) (a : Array (Option (Offer B))
 words it drew (the 'xid' at the client's index, then the draw that times
 the first retransmission), the message queued after `xs`, and the
 retransmission moment. -/
-structure StartDone (entropy : E) (c c₁ cm : Client B M V D W S OFFERS OUT)
+structure StartDone (entropy : E) (c c₁ cm : Client B M O Q V W S)
     (xs : List (Output B)) (kind : Kind) (send : Send) (w : U32) : Prop where
   word : EInst.word entropy c.entropy_index = ok w
   ei1 : cm.entropy_index.val = c.entropy_index.val + 1
   message : Client.message asRef cl inst cm kind = ok send
   draw : ∃ x t ei, EInst.bounded entropy cm.entropy_index 2000#u64 = ok x ∧
     t.val = c.now.val + 3000 + min x.val 2000 ∧ ei.val = c.entropy_index.val + 2 ∧
-    ∃ q, QueueProofs.Holds q (xs ++ [.Send send]) ∧
+    ∃ q, Queued inst OUT q (xs ++ [.Send send]) ∧
       c₁ = { cm with
         discover_sent := (match kind with | .Discover => true | _ => cm.discover_sent),
         outputs := q, next_at := some t, entropy_index := ei }
 
 /-- `Client.emit` answering `ok`: the message `Client.message` builds is
 queued. -/
-theorem emit_ok_spec (d c3 : Client B M V D W S OFFERS OUT) (k : Kind)
+theorem emit_ok_spec (d c3 : Client B M O Q V W S) (k : Kind)
     (h : Client.emit asRef cl inst d k = ok c3) (xs : List (Output B))
-    (hq : QueueProofs.Holds d.outputs xs) (hroom : xs.length < OUT.val) :
+    (hq : Queued inst OUT d.outputs xs) (hroom : xs.length < OUT) :
     ∃ send q, Client.message asRef cl inst d k = ok send ∧
-      QueueProofs.Holds q (xs ++ [.Send send]) ∧
+      Queued inst OUT q (xs ++ [.Send send]) ∧
       c3 = { d with
-        discover_sent := (match k with | .Discover => true | _ => d.discover_sent),
+        discover_sent := (match (generalizing := false) k with
+          | .Discover => true
+          | _ => d.discover_sent),
         outputs := q } := by
   obtain ⟨send, q, hmsg, ⟨hem, hq'⟩⟩ := DhcpEngineClient.emit_spec asRef cl inst d k xs hq hroom
   rw [hem, Result.ok.injEq] at h
@@ -133,7 +135,7 @@ theorem emit_ok_spec (d c3 : Client B M V D W S OFFERS OUT) (k : Kind)
 
 /-- `Client.reboot_address` outside INIT-REBOOT, or with no remembered
 lease. -/
-theorem reboot_address_none (d : Client B M V D W S OFFERS OUT) (o : Option U32)
+theorem reboot_address_none (d : Client B M O Q V W S) (o : Option U32)
     (ho : Client.reboot_address asRef cl inst d = ok o)
     (h : d.phase = .InitReboot → d.remembered = none) : o = none := by
   rw [DhcpEffect.reboot_address_eq, Result.ok.injEq] at ho
@@ -143,7 +145,7 @@ theorem reboot_address_none (d : Client B M V D W S OFFERS OUT) (o : Option U32)
   rw [h hp]; rfl
 
 /-- `Client.reboot_address` in INIT-REBOOT with a remembered lease. -/
-theorem reboot_address_some (d : Client B M V D W S OFFERS OUT) (o : Option U32) (l : Lease B)
+theorem reboot_address_some (d : Client B M O Q V W S) (o : Option U32) (l : Lease B)
     (ho : Client.reboot_address asRef cl inst d = ok o)
     (hp : d.phase = .InitReboot) (hl : d.remembered = some l) :
     o = some l.configuration.address := by
@@ -153,23 +155,21 @@ theorem reboot_address_some (d : Client B M V D W S OFFERS OUT) (o : Option U32)
   rw [hp, hl]; rfl
 
 /-- `Client.start` with no remembered lease to reboot sends a DHCPDISCOVER. -/
-theorem start_discover_spec (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
+theorem start_discover_spec (entropy : E) (c c₁ : Client B M O Q V W S)
     (h : Client.start asRef cl inst EInst c entropy = ok c₁)
-    (xs : List (Output B)) (hq : QueueProofs.Holds c.outputs xs) (hroom : xs.length < OUT.val)
+    (xs : List (Output B)) (hq : Queued inst OUT c.outputs xs) (hroom : xs.length < OUT)
     (hn : c.now.val ≤ 2 ^ 62) (he : c.entropy_index.val ≤ 2 ^ 62 + 12)
     (hr : c.phase = .InitReboot → c.remembered = none) :
-    ∃ a w ei send, StartDone asRef cl inst EInst entropy c c₁ (discoverFrom c a w ei) xs
+    ∃ a w ei send, StartDone (OUT := OUT) asRef cl inst EInst entropy c c₁ (discoverFrom c a w ei) xs
       .Discover send w := by
-  have ha := DhcpEngineSend.clear_offers_eq asRef cl inst { c with started_at := c.now }
-  generalize Array.repeat OFFERS none = a at ha
   cases (DhcpEffect.start_effect asRef cl inst EInst c entropy c₁).mp h with
   | reboot h1 hnt ho hem h =>
-    cases DhcpEffect.ok_inj (ha.symm.trans h1)
+    obtain ⟨a, rfl⟩ := DhcpEngineSend.clear_offers_ok asRef cl inst h1
     obtain ⟨w, ei, hw, ⟨hei, rfl⟩⟩ := new_transaction_fresh_spec asRef cl inst EInst entropy _ _
       hnt rfl (show c.entropy_index.val < 2 ^ 63 by omega)
     cases reboot_address_none asRef cl inst _ _ ho hr
   | discover h1 hnt ho hi hem h =>
-  cases DhcpEffect.ok_inj (ha.symm.trans h1)
+  obtain ⟨a, rfl⟩ := DhcpEngineSend.clear_offers_ok asRef cl inst h1
   obtain ⟨w, ei, hw, ⟨hei, rfl⟩⟩ := new_transaction_fresh_spec asRef cl inst EInst entropy _ _
     hnt rfl (show c.entropy_index.val < 2 ^ 63 by omega)
   have hei' : ei.val = c.entropy_index.val + 1 := hei
@@ -184,23 +184,21 @@ theorem start_discover_spec (entropy : E) (c c₁ : Client B M V D W S OFFERS OU
 
 /-- `Client.start` from INIT-REBOOT with a remembered lease `l` sends a
 DHCPREQUEST for its address. -/
-theorem start_reboot_spec (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (l : Lease B)
+theorem start_reboot_spec (entropy : E) (c c₁ : Client B M O Q V W S) (l : Lease B)
     (h : Client.start asRef cl inst EInst c entropy = ok c₁)
-    (xs : List (Output B)) (hq : QueueProofs.Holds c.outputs xs) (hroom : xs.length < OUT.val)
+    (xs : List (Output B)) (hq : Queued inst OUT c.outputs xs) (hroom : xs.length < OUT)
     (hn : c.now.val ≤ 2 ^ 62) (he : c.entropy_index.val ≤ 2 ^ 62 + 12)
     (hp : c.phase = .InitReboot) (hl : c.remembered = some l) :
-    ∃ a w ei send, StartDone asRef cl inst EInst entropy c c₁ (rebootFrom c a w ei) xs
+    ∃ a w ei send, StartDone (OUT := OUT) asRef cl inst EInst entropy c c₁ (rebootFrom c a w ei) xs
       (.Reboot l.configuration.address) send w := by
-  have ha := DhcpEngineSend.clear_offers_eq asRef cl inst { c with started_at := c.now }
-  generalize Array.repeat OFFERS none = a at ha
   cases (DhcpEffect.start_effect asRef cl inst EInst c entropy c₁).mp h with
   | discover h1 hnt ho hi hem h =>
-    cases DhcpEffect.ok_inj (ha.symm.trans h1)
+    obtain ⟨a, rfl⟩ := DhcpEngineSend.clear_offers_ok asRef cl inst h1
     obtain ⟨w, ei, hw, ⟨hei, rfl⟩⟩ := new_transaction_fresh_spec asRef cl inst EInst entropy _ _
       hnt rfl (show c.entropy_index.val < 2 ^ 63 by omega)
     cases reboot_address_some asRef cl inst _ _ l ho hp hl
   | reboot h1 hnt ho hem h =>
-  cases DhcpEffect.ok_inj (ha.symm.trans h1)
+  obtain ⟨a, rfl⟩ := DhcpEngineSend.clear_offers_ok asRef cl inst h1
   obtain ⟨w, ei, hw, ⟨hei, rfl⟩⟩ := new_transaction_fresh_spec asRef cl inst EInst entropy _ _
     hnt rfl (show c.entropy_index.val < 2 ^ 63 by omega)
   have hei' : ei.val = c.entropy_index.val + 1 := hei

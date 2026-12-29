@@ -1,3 +1,4 @@
+import DhcpEngine.Lemmas.Client.Stage.Sent
 import DhcpEngine.Lemmas.Client.Stage.Renew.Facts
 import DhcpEngine.Inv.Client.Frame
 
@@ -7,7 +8,7 @@ At T1 in BOUND the client moves to RENEWING and unicasts a DHCPREQUEST to
 the leasing server (`Dhcp.ClientStep.renew`); at T2 in RENEWING it moves to
 REBINDING and broadcasts one (`Dhcp.ClientStep.rebind`), RFC 2131 §4.4.5.
 `renew_ok` and `rebind_ok` prove `RenewOk` and `RebindOk`, with the octets of
-every send from the encoder (`sendsOk_of_accepted`). -/
+every send from the encoder (`Inv.sent`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
@@ -19,19 +20,19 @@ open DhcpClientView
 
 section Lease
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type} {OUT : Nat}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- T1 in BOUND (`Timer.Renew`) meets its contract. -/
 theorem renew_ok :
-    RenewOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EInst := by
+    RenewOk (OUT := OUT) asRef cl inst EInst := by
   intro _ config vals entropy c c₁ g T hinv hfresh ht hf
   have hcfg := hinv.config_eq
   subst hcfg
   obtain ⟨hp, l, hl, ⟨hexp, -⟩⟩ := timer_renew_inv asRef cl inst c ht
   have hbeg := fire_begin asRef cl inst EInst entropy c c₁ .Renew false (Or.inl ⟨rfl, rfl⟩) ht hf
-  have hroom : (itemsOf c.outputs).length < OUT.val := by
+  have hroom : (itemsOf inst c.outputs).length < OUT := by
     have h := hinv.queue_room
     simp only [unchecked, hl, hp] at h
     omega
@@ -48,7 +49,7 @@ theorem renew_ok :
   set send := rb.send
   set q' := rb.outputs
   set n := rb.next_at
-  have hq₁ : QueueProofs.Holds c₁.outputs (itemsOf c.outputs ++ [.Send send]) := by
+  have hq₁ : Queued inst OUT c₁.outputs (itemsOf inst c.outputs ++ [.Send send]) := by
     rw [hc₁]; exact hq'
   have hcand : c.candidate = none := by
     cases hc : c.candidate with
@@ -60,8 +61,8 @@ theorem renew_ok :
   have hvals := valsOf_eq inst c vals hinv.values
   obtain ⟨secs, hsend, hsecs⟩ := message_eq asRef cl inst _ _ _ hm
   have hsecs0 : secs.val = 0 := by clear hsend; rcases hsecs with h | h <;> simp_all
-  have hsends := sendsIn_one c c₁ (itemsOf c.outputs) send hinv.queue hq₁
-  have hev : eventOf asRef c .Renew = some (.timeT1 c.now.val) := rfl
+  have hsends := sendsIn_one inst c c₁ (itemsOf inst c.outputs) send hinv.queue hq₁
+  have hev : eventOf asRef inst c .Renew = some (.timeT1 c.now.val) := rfl
   rw [hev]
   -- the step
   have hsl : (stateOf asRef inst c g).lease = some (leaseOf l) := by simp [stateOf, hl]
@@ -70,7 +71,7 @@ theorem renew_ok :
       .requestRenewing (leaseOf l).addr (leaseOf l).server := by
     simp [labelOf, hsl]
   have hg : ghostNext g (stateOf asRef inst c g) (.timeT1 c.now.val) c₁
-      (outsOf c.config vals (stateOf asRef inst c g) (.timeT1 c.now.val) [send]) = g := by
+      (outsOf inst c vals (stateOf asRef inst c g) (.timeT1 c.now.val) [send]) = g := by
     simp [ghostNext, outsOf, hlbl, initSend]
   have hstate : stateOf asRef inst c₁ g =
       { stateOf asRef inst c g with
@@ -161,11 +162,11 @@ theorem renew_ok :
         cases f with
           | queue =>
             dsimp only [DhcpClientInvFrame.Fld.holds]
-            rw [itemsOf_of_holds _ _ hq₁]; exact hq₁
+            rw [itemsOf_of_queued hq₁]; exact hq₁
           | queueRoom =>
             dsimp only [DhcpClientInvFrame.Fld.holds]
             have h := hinv.queue_room
-            rw [itemsOf_of_holds _ _ hq₁, hc₁]
+            rw [itemsOf_of_queued hq₁, hc₁]
             simp only [unchecked, hl, hp, List.length_append, List.length_singleton] at h ⊢
             omega
           | start => exact fun h => by simp at h
@@ -220,7 +221,7 @@ theorem renew_ok :
       · intro y hy
         simp only [outsOf, List.map_cons, List.map_nil, List.mem_singleton] at hy
         subst hy
-        refine ⟨?_, (sendsOk_of_accepted asRef cl inst c.config vals hinv.accepted _ _ send hm rfl).1, ?_, ⟨(sendsOk_of_accepted asRef cl inst c.config vals hinv.accepted _ _ send hm rfl).2,
+        refine ⟨?_, (hinv.sent cl (by rfl) hm none).1, ?_, ⟨(hinv.sent cl (by rfl) hm none).2,
           ?_, ?_, ?_⟩⟩
         · show Dhcp.ClientSendMust _ _ (labelOf (stateOf asRef inst c g) (.timeT1 c.now.val) send) _
           rw [hlbl]
@@ -230,7 +231,7 @@ theorem renew_ok :
           rw [hlbl]
           refine DhcpEngineSend.message_client_dest_ok asRef cl inst _ _ Dhcp.Examples.discoverMessage
             send ?_ ?_ hm
-          · exact fun a ha => known_host c.config OUT hinv.sound a ha
+          · exact fun a ha => hinv.known a ha
           · intro a s h
             rcases h with h | h <;> cases h
             exact server_ne c l hl hinv.shape.server_host
@@ -260,13 +261,13 @@ theorem renew_ok :
 
 /-- T2 in RENEWING (`Timer.Rebind`) meets its contract. -/
 theorem rebind_ok :
-    RebindOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EInst := by
+    RebindOk (OUT := OUT) asRef cl inst EInst := by
   intro _ config vals entropy c c₁ g T hinv hfresh ht hf
   have hcfg := hinv.config_eq
   subst hcfg
   obtain ⟨hp, l, hl, ⟨hexp, ht2⟩⟩ := timer_rebind_inv asRef cl inst c ht
   have hbeg := fire_begin asRef cl inst EInst entropy c c₁ .Rebind true (Or.inr ⟨rfl, rfl⟩) ht hf
-  have hroom : (itemsOf c.outputs).length < OUT.val := by
+  have hroom : (itemsOf inst c.outputs).length < OUT := by
     have h := hinv.queue_room
     simp only [unchecked, hl, hp] at h
     omega
@@ -283,7 +284,7 @@ theorem rebind_ok :
   set send := rb.send
   set q' := rb.outputs
   set n := rb.next_at
-  have hq₁ : QueueProofs.Holds c₁.outputs (itemsOf c.outputs ++ [.Send send]) := by
+  have hq₁ : Queued inst OUT c₁.outputs (itemsOf inst c.outputs ++ [.Send send]) := by
     rw [hc₁]; exact hq'
   have hcand : c.candidate = none := by
     cases hc : c.candidate with
@@ -294,8 +295,8 @@ theorem rebind_ok :
       rcases this with h | h <;> cases h
   have hvals := valsOf_eq inst c vals hinv.values
   obtain ⟨secs, hsend, hsecs⟩ := message_eq asRef cl inst _ _ _ hm
-  have hsends := sendsIn_one c c₁ (itemsOf c.outputs) send hinv.queue hq₁
-  have hev : eventOf asRef c .Rebind = some (.timeT2 c.now.val) := rfl
+  have hsends := sendsIn_one inst c c₁ (itemsOf inst c.outputs) send hinv.queue hq₁
+  have hev : eventOf asRef inst c .Rebind = some (.timeT2 c.now.val) := rfl
   rw [hev]
   have hsl : (stateOf asRef inst c g).lease = some (leaseOf l) := by simp [stateOf, hl]
   have hsph : (stateOf asRef inst c g).phase = .renewing := by simp [stateOf, hp, phaseOf]
@@ -303,7 +304,7 @@ theorem rebind_ok :
       .requestRebinding (leaseOf l).addr := by
     simp [labelOf, hsl]
   have hg : ghostNext g (stateOf asRef inst c g) (.timeT2 c.now.val) c₁
-      (outsOf c.config vals (stateOf asRef inst c g) (.timeT2 c.now.val) [send]) = g := by
+      (outsOf inst c vals (stateOf asRef inst c g) (.timeT2 c.now.val) [send]) = g := by
     simp [ghostNext, outsOf, hlbl, initSend]
   have hstate : stateOf asRef inst c₁ g =
       { stateOf asRef inst c g with
@@ -394,11 +395,11 @@ theorem rebind_ok :
         cases f with
           | queue =>
             dsimp only [DhcpClientInvFrame.Fld.holds]
-            rw [itemsOf_of_holds _ _ hq₁]; exact hq₁
+            rw [itemsOf_of_queued hq₁]; exact hq₁
           | queueRoom =>
             dsimp only [DhcpClientInvFrame.Fld.holds]
             have h := hinv.queue_room
-            rw [itemsOf_of_holds _ _ hq₁, hc₁]
+            rw [itemsOf_of_queued hq₁, hc₁]
             simp only [unchecked, hl, hp, List.length_append, List.length_singleton] at h ⊢
             omega
           | start => exact fun h => by simp at h
@@ -453,7 +454,7 @@ theorem rebind_ok :
       · intro y hy
         simp only [outsOf, List.map_cons, List.map_nil, List.mem_singleton] at hy
         subst hy
-        refine ⟨?_, (sendsOk_of_accepted asRef cl inst c.config vals hinv.accepted _ _ send hm rfl).1, ?_, ⟨(sendsOk_of_accepted asRef cl inst c.config vals hinv.accepted _ _ send hm rfl).2,
+        refine ⟨?_, (hinv.sent cl (by rfl) hm none).1, ?_, ⟨(hinv.sent cl (by rfl) hm none).2,
           ?_, ?_, ?_⟩⟩
         · show Dhcp.ClientSendMust _ _ (labelOf (stateOf asRef inst c g) (.timeT2 c.now.val) send) _
           rw [hlbl]
@@ -463,7 +464,7 @@ theorem rebind_ok :
           rw [hlbl]
           refine DhcpEngineSend.message_client_dest_ok asRef cl inst _ _ Dhcp.Examples.discoverMessage
             send ?_ ?_ hm
-          · exact fun a ha => known_host c.config OUT hinv.sound a ha
+          · exact fun a ha => hinv.known a ha
           · intro a s h
             rcases h with h | h <;> cases h
         · exact (session_of_request c.config vals send hprl).1.trans hcid.symm

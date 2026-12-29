@@ -30,14 +30,14 @@ theorem timesOk_of_ordered {B : Type} (l : Lease B)
 
 section Apply
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- `Client.schedule_retry` that returned `ok`: the retransmission moment
 is the backoff center for the try less one second plus the bounded draw
 at the client's index, and the index moves past it. -/
-theorem schedule_retry_of_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
+theorem schedule_retry_of_ok (entropy : E) (c c₁ : Client B M O Q V W S)
     (h : Client.schedule_retry asRef cl inst EInst c entropy = ok c₁) :
     ∃ t ei x, c₁ = { c with next_at := some t, entropy_index := ei } ∧
       ei.val = c.entropy_index.val + 1 ∧
@@ -49,7 +49,7 @@ theorem schedule_retry_of_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS O
 when the saved lease's times are in order, its server a host address and no
 DHCPNAK refused a remembered address, INIT-REBOOT with it at once
 (`rb`). -/
-theorem boot_of_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
+theorem boot_of_ok (entropy : E) (c c₁ : Client B M O Q V W S)
     (saved : Option (Lease B))
     (hn : c.now.val ≤ 2 ^ 62) (he : c.entropy_index.val ≤ 2 ^ 62)
     (h : Client.boot asRef cl inst EInst c entropy saved = ok c₁) :
@@ -99,7 +99,7 @@ theorem boot_of_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
     exact ⟨false, t, ei', ⟨a, rfl, hei, ⟨by simpa [h0] using ht1, fun h => by cases h⟩⟩⟩
 
 /-- `Client.apply` with `Boot` answered `Consumed`: a stopped client booted. -/
-theorem apply_boot_of_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
+theorem apply_boot_of_ok (entropy : E) (c c₁ : Client B M O Q V W S)
     (saved : Option (Lease B))
     (h : Client.apply asRef cl inst EInst c entropy (.Boot saved) = ok (.Consumed, c₁)) :
     c.phase = .Stopped ∧ Client.boot asRef cl inst EInst c entropy saved = ok c₁ := by
@@ -109,7 +109,7 @@ theorem apply_boot_of_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
 /-- `Client.apply` with `NetworkChanged` answered `Consumed`: the lease (if
 any) is dropped with a notice that its address is no longer used, then the
 client boots with it. -/
-theorem apply_network_of_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
+theorem apply_network_of_ok (entropy : E) (c c₁ : Client B M O Q V W S)
     (h : Client.apply asRef cl inst EInst c entropy .NetworkChanged = ok (.Consumed, c₁)) :
     (c.lease = none ∧ Client.boot asRef cl inst EInst c entropy none = ok c₁) ∨
       (∃ l c', c.lease = some l ∧
@@ -124,7 +124,7 @@ theorem apply_network_of_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS OU
 
 /-- `Client.apply` with `Inform` answered `Consumed`: a stopped client
 starts an INFORM exchange for a host address. -/
-theorem apply_inform_of_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (addr : U32)
+theorem apply_inform_of_ok (entropy : E) (c c₁ : Client B M O Q V W S) (addr : U32)
     (h : Client.apply asRef cl inst EInst c entropy (.Inform addr) = ok (.Consumed, c₁)) :
     c.phase = .Stopped ∧ Dhcp.hostAddress (ofU32 addr) = true ∧
       Client.start_inform asRef cl inst EInst c entropy addr = ok c₁ := by
@@ -135,7 +135,7 @@ theorem apply_inform_of_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT
 
 /-- `Client.apply` with `RenewEarly` answered `Consumed`: a BOUND client
 with a lease begins renewing. -/
-theorem apply_renew_of_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
+theorem apply_renew_of_ok (entropy : E) (c c₁ : Client B M O Q V W S)
     (h : Client.apply asRef cl inst EInst c entropy .RenewEarly = ok (.Consumed, c₁)) :
     c.phase = .Bound ∧ c.lease.isSome = true ∧
       Client.begin_renewal asRef cl inst EInst c entropy false = ok c₁ := by
@@ -146,14 +146,14 @@ theorem apply_renew_of_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
 
 /-- `Client.apply` with `Release` answered `Consumed`: a client with a lease
 releases it. -/
-theorem apply_release_of_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
+theorem apply_release_of_ok (entropy : E) (c c₁ : Client B M O Q V W S)
     (h : Client.apply asRef cl inst EInst c entropy .Release = ok (.Consumed, c₁)) :
     (∃ l, c.lease = some l) ∧ Client.release asRef cl inst EInst c entropy = ok c₁ := by
   cases (DhcpEffect.apply_effect asRef cl inst EInst c entropy _ _).mp h with
   | release hl hc => exact ⟨⟨_, hl⟩, hc⟩
 
 /-- A quiet client's lease has not expired. -/
-theorem quiet_lease (entropy : E) (c : Client B M V D W S OFFERS OUT) (l : Lease B)
+theorem quiet_lease (entropy : E) (c : Client B M O Q V W S) (l : Lease B)
     (hs : c.started_at.val + 60000 < 2 ^ 64) (hq : Quiet asRef cl inst EInst entropy c)
     (hl : c.lease = some l) :
     Dhcp.ltT (some c.now.val) (leaseOf l).expiry = true := by

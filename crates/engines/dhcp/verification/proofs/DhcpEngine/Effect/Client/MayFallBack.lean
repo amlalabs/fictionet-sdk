@@ -16,12 +16,12 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S : Type _} {OFFERS OUT : Usize}
+variable {B M O Q V W S : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S)
+  (inst : Memory M B O Q V W S)
 
 /-- A run of `Client::may_fall_back`. -/
-inductive MayFallBackRun (c : Client B M V D W S OFFERS OUT) : Bool → Prop
+inductive MayFallBackRun (c : Client B M O Q V W S) : Bool → Prop
   | none (remembered : c.remembered = none) : MayFallBackRun c false
   | some {l : Lease B} {expired : Bool} (remembered : c.remembered = some l)
       (reached : reached c.now l.expires = ok expired) :
@@ -30,7 +30,7 @@ inductive MayFallBackRun (c : Client B M V D W S OFFERS OUT) : Bool → Prop
 private theorem decide_not (b : Bool) : decide (¬ b = true) = !b := by cases b <;> rfl
 
 /-- The effect lemma of `Client::may_fall_back`. -/
-theorem may_fall_back_effect (c : Client B M V D W S OFFERS OUT) (b : Bool) :
+theorem may_fall_back_effect (c : Client B M O Q V W S) (b : Bool) :
     Client.may_fall_back asRef cl inst c = ok b ↔ MayFallBackRun c b := by
   unfold Client.may_fall_back
   constructor
@@ -57,14 +57,14 @@ theorem may_fall_back_effect (c : Client B M V D W S OFFERS OUT) (b : Bool) :
 /-- What a fall-back to the remembered lease `l` needs: the lease
 remembered and not expired, a configuration that allows it, and no refused
 reboot. -/
-structure FallBackAllowed (c : Client B M V D W S OFFERS OUT) (l : Lease B) : Prop where
+structure FallBackAllowed (c : Client B M O Q V W S) (l : Lease B) : Prop where
   remembered : c.remembered = some l
   unexpired : reached c.now l.expires = ok false
   allowed : c.config.reboot_fallback = true
   accepted : c.reboot_rejected = false
 
 /-- `Client::may_fall_back` answering `true`, read back from its run. -/
-theorem may_fall_back_true (c : Client B M V D W S OFFERS OUT)
+theorem may_fall_back_true (c : Client B M O Q V W S)
     (h : Client.may_fall_back asRef cl inst c = ok true) : ∃ l, FallBackAllowed c l := by
   have key : ∀ b, MayFallBackRun c b → b = true → ∃ l, FallBackAllowed c l := by
     intro b r hb

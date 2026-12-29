@@ -26,18 +26,18 @@ theorem beq_broadcast (x : U32) :
 
 section Facts
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- A step that leaves the waiting phase, sending a request or not, meets
 `Dhcp.ClientRetryDeadlineMust`: it comes no later than the deadline the
 invariant keeps. -/
 theorem retry_leaves {config : ClientConfig} {vals : Slice U8} (entropy : E)
-    {c : Client B M V D W S OFFERS OUT} {g : Ghost}
-    {T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT))}
-    (hI : Inv asRef inst EInst config vals entropy c g T) (hT : T ≠ [])
-    (r : Dhcp.ClientRunStep) (st : Stage (Client B M V D W S OFFERS OUT))
+    {c : Client B M O Q V W S} {g : Ghost}
+    {T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S))}
+    (hI : Inv asRef inst OUT EInst config vals entropy c g T) (hT : T ≠ [])
+    (r : Dhcp.ClientRunStep) (st : Stage (Client B M O Q V W S))
     (hrs : r.s = stateOf asRef inst c g) (hrt : r.e.time = c.now.val)
     (hre : r.e.isRetransmit = false) (hgu : ∀ t, r.e ≠ .giveUp t)
     (hph : r.s'.phase ≠ r.s.phase) :

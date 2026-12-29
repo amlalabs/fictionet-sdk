@@ -1,3 +1,4 @@
+import DhcpEngine.Lemmas.Client.Stage.Sent
 import DhcpEngine.Lemmas.Client.Cmd.Facts
 import DhcpEngine.Lemmas.Client.Settle
 import DhcpEngine.Lemmas.Client.Cmd.Send
@@ -18,9 +19,9 @@ namespace DhcpClientView
 
 section Inform
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type} {OUT : Nat}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- The draw at an index read through `drawAt`. -/
 theorem drawAt_of (entropy : E) (i : U64) (x : U64)
@@ -33,8 +34,8 @@ theorem drawAt_of (entropy : E) (i : U64) (x : U64)
 /-- The draw timing the first retransmission of an exchange that the last
 step started is that step's last draw. -/
 theorem srcOf_jitter_fresh (entropy : E)
-    (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT)))
-    (r : Dhcp.ClientRunStep) (st : Stage (Client B M V D W S OFFERS OUT)) (sent : Nat)
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S)))
+    (r : Dhcp.ClientRunStep) (st : Stage (Client B M O Q V W S)) (sent : Nat)
     (hctx : Dhcp.clientRetryContext ((T ++ [(r, st)]).map (·.1)) = some (T.length, 0, sent)) :
     (srcOf EInst entropy (T ++ [(r, st)])).jitter T.length 0 =
       drawAt EInst entropy (st.after.entropy_index.val - 1) := by
@@ -69,15 +70,14 @@ theorem srcOf_jitter_fresh (entropy : E)
 
 /-- `Inform a` from STOPPED is one `inform` step. -/
 theorem inform_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
-    (c c₁ : Client B M V D W S OFFERS OUT) (g : Ghost)
-    (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT))) (addr : U32)
-    (hinv : Inv asRef inst EInst config vals entropy c g T)
-    (hsends : SendsOk asRef cl inst (OFFERS := OFFERS) (OUT := OUT) config vals)
+    (c c₁ : Client B M O Q V W S) (g : Ghost)
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S))) (addr : U32)
+    (hinv : Inv asRef inst OUT EInst config vals entropy c g T)
     (hw : Client.within asRef cl inst c = ok true)
     (hroom : Client.output_room asRef cl inst c = ok true)
     (hp : c.phase = .Stopped) (hhost : Dhcp.hostAddress (ofU32 addr) = true)
     (h : Client.start_inform asRef cl inst EInst c entropy addr = ok c₁) :
-    StageConcl asRef inst EInst config vals entropy g T
+    StageConcl asRef inst OUT EInst config vals entropy g T
         ⟨c, some (.startInform (ofU32 addr) c.now.val), c₁⟩ ∧
       Grow c c₁ ∧ Settles asRef cl inst EInst entropy 3 c₁ := by
   obtain ⟨hn, he, -⟩ := within_fresh asRef cl inst c hw
@@ -91,7 +91,7 @@ theorem inform_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
   have hcand0 := hsc.candidate
   have hcho0 := hsc.chosen
   have hvals := valsOf_of inst c vals hinv.values
-  have hknown := sound_known c.config OUT hinv.sound
+  have hknown := hinv.known
   obtain ⟨ri⟩ :=
     start_inform_of_ok asRef cl inst EInst entropy c c₁ addr _ hq (by omega) he h
   have hmsg := ri.message
@@ -110,14 +110,14 @@ theorem inform_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
   set ei2 := ri.ei2
   set j := ri.draw
   rw [hc₁]
-  let cM : Client B M V D W S OFFERS OUT := { c with
+  let cM : Client B M O Q V W S := { c with
     phase := Phase.Informing, last_xid := some x, started_at := c.now, known_tried := false,
     inform_address := some addr, xid := x, entropy_index := ei, tries := 1#u64,
     request_at := c.now }
-  let R : Client B M V D W S OFFERS OUT := { cM with
+  let R : Client B M O Q V W S := { cM with
     outputs := q, next_at := some t, entropy_index := ei2 }
   let e : Dhcp.ClientEvent := .startInform (ofU32 addr) c.now.val
-  let st : Stage (Client B M V D W S OFFERS OUT) := ⟨c, some e, R⟩
+  let st : Stage (Client B M O Q V W S) := ⟨c, some e, R⟩
   let msg := DhcpEngineSend.sendToMessage c.config vals.val send
   let dst := DhcpEngineSend.sendToDest send
   -- The send.
@@ -143,12 +143,12 @@ theorem inform_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
       subst this
       rw [broadcast_not_host] at hs
       cases hs
-  have hsendsIn : sendsIn c R = [send] := by
-    rw [sendsIn_of c R _ _ hq (by exact hq')]
+  have hsendsIn : sendsIn inst c R = [send] := by
+    rw [sendsIn_of inst c R _ _ hq (by exact hq')]
     rfl
   have hout : (oneStep asRef inst g st e).1.out =
-      [(.inform (ofU32 addr), msg, bytesOf c.config vals send, dst)] := by
-    show outsOf c.config (valsOf inst c) (stateOf asRef inst c g) e (sendsIn c R) = _
+      [(.inform (ofU32 addr), msg, bytesOf inst c send, dst)] := by
+    show outsOf inst c (valsOf inst c) (stateOf asRef inst c g) e (sendsIn inst c R) = _
     rw [hsendsIn, hvals]
     rfl
   let g' : Ghost := ⟨dst.dstIp, dst.dstIp == Dhcp.limitedBroadcast, g.noReuse, g.offers⟩
@@ -183,9 +183,9 @@ theorem inform_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
     DhcpEngineSend.message_client_dest_ok asRef cl inst cM (.Inform addr) noMessage send hknown
       (fun _ _ h => by rcases h with h | h <;> cases h) hmsg
   obtain ⟨-, -, -, ⟨-, -, -, ⟨-, -, -, ⟨-, hmt, -, -⟩⟩⟩⟩ := id hmust
-  have hconf : Dhcp.Conforms (bytesOf c.config vals send) msg ∧
-      Dhcp.DatagramSizeOk (bytesOf c.config vals send) dst :=
-    hsends cM (.Inform addr) send none rfl hmsg
+  have hconf : Dhcp.Conforms (bytesOf inst c send) msg ∧
+      Dhcp.DatagramSizeOk (bytesOf inst c send) dst :=
+    hinv.sent cl (by rfl) hmsg none
   have hmsecs : msg.secs = 0 := by
     show DhcpEngineSend.u16Of send.secs = 0
     rw [hsend]
@@ -236,7 +236,7 @@ theorem inform_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
     hstepok hsess hxidm (fun _ => rfl) rfl (fun _ h => by cases h)
     (Or.inl rfl)
   -- `Inv` after the step.
-  have hitems : itemsOf R.outputs = itemsOf c.outputs ++ [.Send send] := itemsOf_of_holds _ _ hq'
+  have hitems : itemsOf inst R.outputs = itemsOf inst c.outputs ++ [.Send send] := itemsOf_of_queued hq'
   have hwait : r.s'.retryWaiting = true := by
     change (oneStep asRef inst g st e).1.s'.retryWaiting = true
     rw [hs']
@@ -262,7 +262,7 @@ theorem inform_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
     have hm2 : min j.val 2000 % 2001 = min j.val 2000 := Nat.mod_eq_of_lt (by omega)
     rw [hm1, hm2]
     simp
-  have hinv' : Inv asRef inst EInst c.config vals entropy R (oneStep asRef inst g st e).2
+  have hinv' : Inv asRef inst OUT EInst c.config vals entropy R (oneStep asRef inst g st e).2
       (T ++ [(r, st)]) := DhcpClientInvFrame.inv_frame_with_shape asRef inst EInst hinv
         [.phase, .lastXid, .startedAt, .knownTried, .informAddress, .xid, .entropyIndex, .tries, .requestAt, .outputs, .nextAt]
         (by intro p hp; cases p <;> first | exact absurd (by decide) hp | rfl)

@@ -18,23 +18,23 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S E : Type _} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- A run of `Client::prepare_discover`. -/
-inductive PrepareDiscoverRun (c : Client B M V D W S OFFERS OUT) (old : U32) :
-    Client B M V D W S OFFERS OUT → Prop
+inductive PrepareDiscoverRun (c : Client B M O Q V W S) (old : U32) :
+    Client B M O Q V W S → Prop
   | same (xid : c.xid = old) :
       PrepareDiscoverRun c old { c with discover_destination := BROADCAST }
-  | fresh {secs : U16} {c₁ : Client B M V D W S OFFERS OUT} (xid : c.xid ≠ old)
+  | fresh {secs : U16} {c₁ : Client B M O Q V W S} (xid : c.xid ≠ old)
       (elapsed : Client.elapsed asRef cl inst c = ok secs)
       (clear : Client.clear_offers asRef cl inst { c with discover_secs := secs } = ok c₁) :
       PrepareDiscoverRun c old { c₁ with choose_at := none, discover_destination := BROADCAST }
 
 /-- The effect lemma of `Client::prepare_discover`. -/
-theorem prepare_discover_effect (c : Client B M V D W S OFFERS OUT) (old : U32)
-    (c' : Client B M V D W S OFFERS OUT) :
+theorem prepare_discover_effect (c : Client B M O Q V W S) (old : U32)
+    (c' : Client B M O Q V W S) :
     Client.prepare_discover asRef cl inst c old = ok c' ↔
       PrepareDiscoverRun asRef cl inst c old c' := by
   unfold Client.prepare_discover

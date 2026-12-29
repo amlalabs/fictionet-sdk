@@ -18,18 +18,18 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S E : Type _} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- A run of `Client::receive`: one constructor per outcome. -/
-inductive ReceiveRun (c : Client B M V D W S OFFERS OUT) (entropy : E) (m : Received B) :
-    Option (Received B) × Client B M V D W S OFFERS OUT → Prop
+inductive ReceiveRun (c : Client B M O Q V W S) (entropy : E) (m : Received B) :
+    Option (Received B) × Client B M O Q V W S → Prop
   | outside (within : Client.within asRef cl inst c = ok false) :
       ReceiveRun c entropy m (some m, c)
   | full (within : Client.within asRef cl inst c = ok true)
       (room : Client.room asRef cl inst c = ok false) : ReceiveRun c entropy m (some m, c)
-  | taken {c₁ c₂ : Client B M V D W S OFFERS OUT}
+  | taken {c₁ c₂ : Client B M O Q V W S}
       (within : Client.within asRef cl inst c = ok true)
       (room : Client.room asRef cl inst c = ok true)
       (input : Client.input asRef cl inst EInst c entropy m = ok c₁)
@@ -37,8 +37,8 @@ inductive ReceiveRun (c : Client B M V D W S OFFERS OUT) (entropy : E) (m : Rece
       ReceiveRun c entropy m (none, c₂)
 
 /-- The effect lemma of `Client::receive`. -/
-theorem receive_effect (c : Client B M V D W S OFFERS OUT) (entropy : E) (m : Received B)
-    (r : Option (Received B) × Client B M V D W S OFFERS OUT) :
+theorem receive_effect (c : Client B M O Q V W S) (entropy : E) (m : Received B)
+    (r : Option (Received B) × Client B M O Q V W S) :
     Client.receive asRef cl inst EInst c entropy m = ok r ↔
       ReceiveRun asRef cl inst EInst c entropy m r := by
   unfold Client.receive

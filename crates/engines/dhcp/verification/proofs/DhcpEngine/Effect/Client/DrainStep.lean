@@ -18,23 +18,23 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S E : Type _} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- A run of `Client::drain_step`: one constructor per outcome. -/
-inductive DrainStepRun (c : Client B M V D W S OFFERS OUT) (entropy : E) :
-    Observation B × Client B M V D W S OFFERS OUT → Prop
+inductive DrainStepRun (c : Client B M O Q V W S) (entropy : E) :
+    Observation B × Client B M O Q V W S → Prop
   | refused (within : Client.within asRef cl inst c = ok false) :
       DrainStepRun c entropy (.Refused, c)
-  | drained {o : Option (Output B)} {c₁ : Client B M V D W S OFFERS OUT}
+  | drained {o : Option (Output B)} {c₁ : Client B M O Q V W S}
       (within : Client.within asRef cl inst c = ok true)
       (drain : Client.drain asRef cl inst EInst c entropy = ok (o, c₁)) :
       DrainStepRun c entropy (.Output o, c₁)
 
 /-- The effect lemma of `Client::drain_step`. -/
-theorem drain_step_effect (c : Client B M V D W S OFFERS OUT) (entropy : E)
-    (r : Observation B × Client B M V D W S OFFERS OUT) :
+theorem drain_step_effect (c : Client B M O Q V W S) (entropy : E)
+    (r : Observation B × Client B M O Q V W S) :
     Client.drain_step asRef cl inst EInst c entropy = ok r ↔
       DrainStepRun asRef cl inst EInst c entropy r := by
   unfold Client.drain_step

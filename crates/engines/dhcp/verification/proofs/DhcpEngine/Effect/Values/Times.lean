@@ -9,7 +9,7 @@ open fictionet_engine_dhcp fictionet_proto_dhcp
 
 namespace DhcpEngineValues
 
-variable {B E M V D W S : Type _}
+variable {B E M O Q V W S : Type _}
 
 /-! ## 6. Lease timing computation (`Client.times`) -/
 
@@ -248,9 +248,10 @@ floor is `0` or the granted lease is at least the floor, RFC 2131 §4.4.5) and
 `Dhcp.LeaseTimesShouldWithMin 0`, and all timestamps stay below
 `self.request_at + 1000 * 4294967295`. When it returns `none`, the ACK lacks a
 lease time or a server identifier, or its `yiaddr` is not usable. -/
-theorem times_spec {OFFERS OUT : Usize}
-    (asRef : core.convert.AsRef B (Slice U8)) (cloneB : core.clone.Clone B) (inst : Memory M V D W S)
-    (self : Client B M V D W S OFFERS OUT) (yiaddr : U32) (facts : Facts) (ack : Dhcp.Message)
+theorem times_spec
+    (asRef : core.convert.AsRef B (Slice U8)) (cloneB : core.clone.Clone B)
+    (inst : Memory M B O Q V W S)
+    (self : Client B M O Q V W S) (yiaddr : U32) (facts : Facts) (ack : Dhcp.Message)
     (hreq : self.request_at.val ≤ 2 ^ 62)
     (hyi : UInt32.ofNat yiaddr.val = ack.yiaddr)
     (hfacts : FactsMatch facts ack) :
@@ -549,9 +550,10 @@ theorem times_spec {OFFERS OUT : Usize}
 /-- Completeness companion to `times_spec`: when `Client.times` returns `none`, no
 `Dhcp.Lease` satisfies `Dhcp.LeaseFromWithMin`: the ACK lacks a lease time or a
 server identifier, or its `yiaddr` is not usable. -/
-theorem times_none_no_lease {OFFERS OUT : Usize}
-    (asRef : core.convert.AsRef B (Slice U8)) (cloneB : core.clone.Clone B) (inst : Memory M V D W S)
-    (self : Client B M V D W S OFFERS OUT) (yiaddr : U32) (facts : Facts) (ack : Dhcp.Message)
+theorem times_none_no_lease
+    (asRef : core.convert.AsRef B (Slice U8)) (cloneB : core.clone.Clone B)
+    (inst : Memory M B O Q V W S)
+    (self : Client B M O Q V W S) (yiaddr : U32) (facts : Facts) (ack : Dhcp.Message)
     (hreq : self.request_at.val ≤ 2 ^ 62)
     (hyi : UInt32.ofNat yiaddr.val = ack.yiaddr)
     (hfacts : FactsMatch facts ack)
@@ -582,10 +584,10 @@ structure FuzzShift (fuzzed : Times) (a b c : U64) where
 
 /-- Result of `Client.fuzz`: preserves `server`, `expires`, `Dhcp.LeaseTimesOk`,
 and explicit T1/T2 timers while shifting default T1/T2 by at most `radius`. -/
-structure FuzzResult {OFFERS OUT : Usize}
+structure FuzzResult
     (asRef : core.convert.AsRef B (Slice U8)) (cloneB : core.clone.Clone B)
-    (inst : Memory M V D W S) (entInst : Entropy E)
-    (cl : Client B M V D W S OFFERS OUT) (entropy : E)
+    (inst : Memory M B O Q V W S) (entInst : Entropy E)
+    (cl : Client B M O Q V W S) (entropy : E)
     (facts : Facts) (times : Times) where
   fuzzed : Times
   result : Client.fuzz asRef cloneB inst entInst cl entropy facts times = ok fuzzed
@@ -602,9 +604,10 @@ structure FuzzResult {OFFERS OUT : Usize}
 `Dhcp.LeaseTimesOk`. It preserves `server`, `expires`, `Dhcp.LeaseTimesOk`, and any
 explicitly supplied T1/T2 timers, while shifting default T1/T2 forward by at most
 `min (t2 - t1) (expires - t2) / 4`. -/
-theorem fuzz_spec {OFFERS OUT : Usize}
-    (asRef : core.convert.AsRef B (Slice U8)) (cloneB : core.clone.Clone B) (inst : Memory M V D W S)
-    (entInst : Entropy E) (self : Client B M V D W S OFFERS OUT) (entropy : E)
+theorem fuzz_spec
+    (asRef : core.convert.AsRef B (Slice U8)) (cloneB : core.clone.Clone B)
+    (inst : Memory M B O Q V W S)
+    (entInst : Entropy E) (self : Client B M O Q V W S) (entropy : E)
     (facts : Facts) (times : Times)
     (hbounded : ∀ u, ∃ x, entInst.bounded entropy self.entropy_index u = ok x)
     (hok : Dhcp.LeaseTimesOk (times.t1.map UScalar.val) (times.t2.map UScalar.val)
@@ -739,9 +742,10 @@ theorem fuzz_spec {OFFERS OUT : Usize}
 that satisfies `Dhcp.LeaseFrom` and `Dhcp.LeaseTimesShould 0`, with its timers in order,
 `Client.fuzz` preserves `Dhcp.LeaseFrom` and `Dhcp.LeaseTimesOk`, and achieves
 `Dhcp.LeaseTimesShould` within `radius := min (t2 - t1) (expires - t2) / 4`. -/
-theorem fuzz_lease_spec {OFFERS OUT : Usize}
-    (asRef : core.convert.AsRef B (Slice U8)) (cloneB : core.clone.Clone B) (inst : Memory M V D W S)
-    (entInst : Entropy E) (self : Client B M V D W S OFFERS OUT) (entropy : E)
+theorem fuzz_lease_spec
+    (asRef : core.convert.AsRef B (Slice U8)) (cloneB : core.clone.Clone B)
+    (inst : Memory M B O Q V W S)
+    (entInst : Entropy E) (self : Client B M O Q V W S) (entropy : E)
     (yiaddr : U32) (facts : Facts) (times : Times) (sentAt : Nat) (ack : Dhcp.Message)
     (hbounded : ∀ u, ∃ x, entInst.bounded entropy self.entropy_index u = ok x)
     (hfacts : FactsMatch facts ack)

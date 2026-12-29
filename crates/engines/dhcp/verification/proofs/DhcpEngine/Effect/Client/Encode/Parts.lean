@@ -287,8 +287,8 @@ end DhcpClientEncode
 
 /-! # A client send, start to finish
 
-`Send::start_encode` writes the fixed fields (`Send::fixed`), then options
-53, 61, 50, 54 and 51 and the tail (`write_send_tail`); `Send::encode`
+`Client::start_encode` writes the fixed fields (`Send::fixed`), then options
+53, 61, 50, 54 and 51 and the tail (`write_send_tail`); `Client::encode`
 then finishes the message with 'end' and pads it to 300 octets.
 `encode_spec`: when the options fit before the octet kept for 'end', the
 encoding succeeds, and its octets after the header are the options
@@ -413,30 +413,35 @@ theorem fixed_inputs_ok (s : Send) (cfg : ClientConfig) (fx : dhcp.Fixed) (out :
     file := fun _ => ⟨by rw [hn]; simp, by simp [wire, hn]⟩
   }
 
-/-- Result of `Send::start_encode`: the writer state and emitted option bytes. -/
-structure StartEncodeResult (s : Send) (cfg : ClientConfig) (values out : Slice U8) where
+variable {B M O Q V W S : Type}
+
+/-- Result of `Client::start_encode`: the writer state and emitted option bytes. -/
+structure StartEncodeResult (inst : Memory M B O Q V W S) (c : Client B M O Q V W S) (s : Send)
+    (values out : Slice U8) where
   fixed : dhcp.Fixed
   writer : dhcp.Writer
   out' : Slice U8
-  fixed_ok : Send.fixed s cfg = ok fixed
-  result : Send.start_encode s cfg values out = ok (some writer, out')
+  fixed_ok : Send.fixed s c.config = ok fixed
+  result : Client.start_encode inst c s out = ok (some writer, out')
   limit : writer.limit.val = min out.val.length 65507
   out_len : out'.val.length = out.val.length
-  emitted : Emitted fixed noSlice noSlice writer out' (encBytes s cfg values.val)
+  emitted : Emitted fixed noSlice noSlice writer out' (encBytes s c.config values.val)
 
-/-- `Send::start_encode`: the fixed fields and every option of the send,
+/-- `Client::start_encode`: the fixed fields and every option of the send,
 when they fit before the octet kept for 'end'. -/
-theorem start_encode_spec (s : Send) (cfg : ClientConfig) (values out : Slice U8)
+theorem start_encode_spec (inst : Memory M B O Q V W S) (c : Client B M O Q V W S) (s : Send)
+    (values out : Slice U8)
+    (view : inst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref c.values = ok values)
     (hout : 240 < out.val.length)
-    (hfilt : s.prl = .Filtered → ∀ sp, cfg.prl = some sp →
+    (hfilt : s.prl = .Filtered → ∀ sp, c.config.prl = some sp →
       (DhcpEngineSend.spanOctets values.val sp).filter DhcpEngineSend.keptBeforeDiscover ≠ [])
-    (hroom : 240 + (encBytes s cfg values.val).length < min out.val.length 65507) :
-    Nonempty (StartEncodeResult s cfg values out) := by
-  obtain ⟨rfx⟩ := fixed_spec s cfg
+    (hroom : 240 + (encBytes s c.config values.val).length < min out.val.length 65507) :
+    Nonempty (StartEncodeResult inst c s values out) := by
+  obtain ⟨rfx⟩ := fixed_spec s c.config
   have hfx := rfx.result
   have hov := rfx.overload
   obtain ⟨w0, out1, hst, ⟨hlim0, hl1, he0⟩⟩ :=
-    start_spec rfx.fixed noSlice noSlice out (fixed_inputs_ok s cfg rfx.fixed out hfx (by omega)) hov hout
+    start_spec rfx.fixed noSlice noSlice out (fixed_inputs_ok s c.config rfx.fixed out hfx (by omega)) hov hout
   obtain ⟨t, ht, htv⟩ := message_type_spec s.kind
   simp only [encBytes, List.length_append, optBytes_length, List.length_singleton] at hroom
   rw [← hlim0] at hroom
@@ -445,7 +450,7 @@ theorem start_encode_spec (s : Send) (cfg : ClientConfig) (values out : Slice U8
       [(DhcpEngineSend.sendTypeToMessageType s.kind).code]
       (Std.Array.to_slice (Std.Array.make 1#usize [t])) (by simp [to_slice_wire, htv])
       (by simp only [List.length_nil, List.length_singleton]; omega)
-  obtain ⟨w2, out3, hr2, ⟨hlw2, hn2, he2⟩⟩ := write_client_id_spec he1 cfg values (by
+  obtain ⟨w2, out3, hr2, ⟨hlw2, hn2, he2⟩⟩ := write_client_id_spec he1 c.config values (by
     rw [hlw1]; simp only [List.length_append, List.length_nil, optBytes_length, List.length_singleton]; omega)
   obtain ⟨w3, out4, hr3, ⟨hlw3, hn3, he3⟩⟩ := write_address_spec he2 50#u8 (by decide) (by decide)
     (by decide) s.requested_ip (by
@@ -455,7 +460,7 @@ theorem start_encode_spec (s : Send) (cfg : ClientConfig) (values out : Slice U8
       rw [hlw3, hlw2, hlw1]; simp only [List.length_append, List.length_nil, optBytes_length, List.length_singleton]; omega)
   obtain ⟨w5, out6, hr5, ⟨hlw5, hn5, he5⟩⟩ := write_lease_spec he4 s.lease_time (by
       rw [hlw4, hlw3, hlw2, hlw1]; simp only [List.length_append, List.length_nil, optBytes_length, List.length_singleton]; omega)
-  obtain ⟨w6, out7, hr6, ⟨hlw6, hn6, he6⟩⟩ := write_send_tail_spec he5 s cfg values hfilt (by
+  obtain ⟨w6, out7, hr6, ⟨hlw6, hn6, he6⟩⟩ := write_send_tail_spec he5 s c.config values hfilt (by
       rw [hlw5, hlw4, hlw3, hlw2, hlw1]
       simp only [List.length_append, List.length_nil, optBytes_length, List.length_singleton]; omega)
   refine ⟨{
@@ -470,8 +475,8 @@ theorem start_encode_spec (s : Send) (cfg : ClientConfig) (values out : Slice U8
   }⟩
   · have hst' : dhcp.Writer.start rfx.fixed (Std.Array.to_slice (Std.Array.empty U8))
         (Std.Array.to_slice (Std.Array.empty U8)) out = ok (.Ok w0, out1) := hst
-    unfold Send.start_encode
-    simp only [hfx, lift, bind_ok]
+    unfold Client.start_encode
+    simp only [view, hfx, lift, bind_ok]
     rw [hst', bind_ok₂]
     simp only [ht, bind_ok]
     rw [hr1, bind_ok₃]
@@ -487,43 +492,46 @@ theorem start_encode_spec (s : Send) (cfg : ClientConfig) (values out : Slice U8
     rw [hr6, bind_ok₃]
     simp only [↓reduceIte]
   · have hE : [] ++ optBytes (ofW 53#u8) (some [(DhcpEngineSend.sendTypeToMessageType s.kind).code]) ++
-        optBytes 61 ((DhcpEngineSend.clientIdOf cfg values.val).map DhcpEngineSend.specBytes) ++
+        optBytes 61 ((DhcpEngineSend.clientIdOf c.config values.val).map DhcpEngineSend.specBytes) ++
         optBytes (ofW 50#u8) (s.requested_ip.map DhcpEngineSend.be32Bytes) ++
         optBytes (ofW 54#u8) (s.server_id.map DhcpEngineSend.be32Bytes) ++
         optBytes 51 (s.lease_time.map (fun d =>
           DhcpEngineSend.be32Bytes (DhcpEngineSend.durationToWord d))) ++
-        (optBytes 55 (prlValue s cfg values.val) ++ (extrasBytes s cfg values.val ++
+        (optBytes 55 (prlValue s c.config values.val) ++ (extrasBytes s c.config values.val ++
           optBytes 56 (DhcpEngineSend.diagnosticBytes s.diagnostic))) =
-        encBytes s cfg values.val := by
+        encBytes s c.config values.val := by
       simp only [encBytes, List.nil_append, List.append_assoc]
       rfl
     rw [← hE]
     exact he6
 
-/-- Result of `Send::encode`: the encoded buffer, its length, and its header
+/-- Result of `Client::encode`: the encoded buffer, its length, and its header
 and option-area contents. -/
-structure EncodeResult (s : Send) (cfg : ClientConfig) (values out : Slice U8) where
+structure EncodeResult (inst : Memory M B O Q V W S) (c : Client B M O Q V W S) (s : Send)
+    (values out : Slice U8) where
   fixed : dhcp.Fixed
   len : Usize
   out' : Slice U8
-  fixed_ok : Send.fixed s cfg = ok fixed
-  result : Send.encode s cfg values out = ok (some len, out')
-  len_eq : len.val = max (241 + (encBytes s cfg values.val).length) 300
+  fixed_ok : Send.fixed s c.config = ok fixed
+  result : Client.encode inst c s out = ok (some len, out')
+  len_eq : len.val = max (241 + (encBytes s c.config values.val).length) 300
   len_le_out : len.val ≤ out'.val.length
   len_le_max : len.val ≤ 65507
   header : HeaderWritten fixed noSlice noSlice out'.val
-  area : (out'.val.slice 240 len.val).map ofW = encBytes s cfg values.val ++
-    (255 :: List.replicate (len.val - 241 - (encBytes s cfg values.val).length) 0)
+  area : (out'.val.slice 240 len.val).map ofW = encBytes s c.config values.val ++
+    (255 :: List.replicate (len.val - 241 - (encBytes s c.config values.val).length) 0)
 
-/-- `Send::encode`: the message, 'end' and pad octets to 300, when the
+/-- `Client::encode`: the message, 'end' and pad octets to 300, when the
 options fit before the octet kept for 'end'. -/
-theorem encode_spec (s : Send) (cfg : ClientConfig) (values out : Slice U8)
+theorem encode_spec (inst : Memory M B O Q V W S) (c : Client B M O Q V W S) (s : Send)
+    (values out : Slice U8)
+    (view : inst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref c.values = ok values)
     (hout : 300 ≤ out.val.length)
-    (hfilt : s.prl = .Filtered → ∀ sp, cfg.prl = some sp →
+    (hfilt : s.prl = .Filtered → ∀ sp, c.config.prl = some sp →
       (DhcpEngineSend.spanOctets values.val sp).filter DhcpEngineSend.keptBeforeDiscover ≠ [])
-    (hroom : 241 + (encBytes s cfg values.val).length ≤ min out.val.length 65507) :
-    Nonempty (EncodeResult s cfg values out) := by
-  obtain ⟨rs⟩ := start_encode_spec s cfg values out (by omega) hfilt (by omega)
+    (hroom : 241 + (encBytes s c.config values.val).length ≤ min out.val.length 65507) :
+    Nonempty (EncodeResult inst c s values out) := by
+  obtain ⟨rs⟩ := start_encode_spec inst c s values out view (by omega) hfilt (by omega)
   have he := rs.emitted
   have hlim := rs.limit
   obtain ⟨n, out2, hfin, ⟨hn, hnl, hl2, ⟨hh2, harea⟩⟩⟩ :=
@@ -543,13 +551,13 @@ theorem encode_spec (s : Send) (cfg : ClientConfig) (values out : Slice U8)
     header := hh2
     area := ?_
   }⟩
-  · unfold Send.encode
+  · unfold Client.encode
     rw [rs.result, bind_ok₂]
     simp only []
     rw [hfin, bind_ok₂]
   · rw [harea, hpos]
-    have hk : n.val - (240 + (encBytes s cfg values.val).length) - 1 =
-        n.val - 241 - (encBytes s cfg values.val).length := by omega
+    have hk : n.val - (240 + (encBytes s c.config values.val).length) - 1 =
+        n.val - 241 - (encBytes s c.config values.val).length := by omega
     rw [hk]
 
 end DhcpClientEncode

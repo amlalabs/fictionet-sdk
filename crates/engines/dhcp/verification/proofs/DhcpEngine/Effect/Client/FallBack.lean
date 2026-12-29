@@ -18,14 +18,14 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S : Type _} {OFFERS OUT : Usize}
+variable {B M O Q V W S : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S)
+  (inst : Memory M B O Q V W S)
 
 /-- A run of `Client::fall_back`. -/
-inductive FallBackRun (c : Client B M V D W S OFFERS OUT) : Client B M V D W S OFFERS OUT → Prop
+inductive FallBackRun (c : Client B M O Q V W S) : Client B M O Q V W S → Prop
   | none (copy : Client.remembered_copy asRef cl inst c = ok none) : FallBackRun c c
-  | some {l : Lease B} {conf : Configuration B} {c₁ : Client B M V D W S OFFERS OUT}
+  | some {l : Lease B} {conf : Configuration B} {c₁ : Client B M O Q V W S}
       (copy : Client.remembered_copy asRef cl inst c = ok (some l))
       (clone : Configuration.Insts.CoreCloneClone.clone cl l.configuration = ok conf)
       (notice : Client.notice asRef cl inst { c with next_at := none, phase := Phase.Bound }
@@ -33,7 +33,7 @@ inductive FallBackRun (c : Client B M V D W S OFFERS OUT) : Client B M V D W S O
       FallBackRun c { c₁ with lease := some l }
 
 /-- The effect lemma of `Client::fall_back`. -/
-theorem fall_back_effect (c c' : Client B M V D W S OFFERS OUT) :
+theorem fall_back_effect (c c' : Client B M O Q V W S) :
     Client.fall_back asRef cl inst c = ok c' ↔ FallBackRun asRef cl inst c c' := by
   unfold Client.fall_back
   constructor

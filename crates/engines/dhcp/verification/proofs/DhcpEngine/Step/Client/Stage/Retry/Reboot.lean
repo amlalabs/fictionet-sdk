@@ -1,3 +1,4 @@
+import DhcpEngine.Lemmas.Client.Stage.Sent
 import DhcpEngine.Effect.Client.Resend
 import DhcpEngine.Lemmas.Client.Stage.Retry.Ctx
 import DhcpEngine.Inv.Client.Frame
@@ -18,20 +19,20 @@ open DhcpClientView
 
 section RetryReboot
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type} {OUT : Nat}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- A retransmission in REBOOTING (`Timer.Retry`) meets its round's
 contract. -/
 theorem retry_rebooting_ok
     (config : ClientConfig) (vals : Slice U8) (entropy : E)
-    (c c₁ : Client B M V D W S OFFERS OUT) (g : Ghost)
-    (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT)))
-    (hinv : Inv asRef inst EInst config vals entropy c g T) (hfresh : Fresh c)
-    (x : U32) (i ei2 : U64) (hst : RetryStart asRef cl inst EInst entropy c c₁ x i ei2)
+    (c c₁ : Client B M O Q V W S) (g : Ghost)
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S)))
+    (hinv : Inv asRef inst OUT EInst config vals entropy c g T) (hfresh : Fresh c)
+    (x : U32) (i ei2 : U64) (hst : RetryStart (OUT := OUT) asRef cl inst EInst entropy c c₁ x i ei2)
     (hp : c.phase = .Rebooting) :
-    StageConcl asRef inst EInst config vals entropy g T ⟨c, some (.retransmit c.now.val), c₁⟩ ∧
+    StageConcl asRef inst OUT EInst config vals entropy g T ⟨c, some (.retransmit c.now.val), c₁⟩ ∧
       Grow c c₁ := by
   have hcfg := hinv.config_eq
   subst hcfg
@@ -42,7 +43,7 @@ theorem retry_rebooting_ok
   have hwait := waiting_of asRef inst c g hst.cand (Or.inr (Or.inr (Or.inl hp)))
   obtain ⟨start, count, sent, ⟨hctx, htc, -⟩⟩ :=
     retry_due asRef inst EInst c.config vals entropy c g T hinv hwait hst.next
-  have hroom : (itemsOf c.outputs).length < OUT.val := by have := hst.room; omega
+  have hroom : (itemsOf inst c.outputs).length < OUT := by have := hst.room; omega
   have he2 : ei2.val < 2 ^ 63 := by
     have := hfresh.2.1; rw [hst.draws]; unfold retryDraws; split <;> omega
   obtain ⟨rb⟩ :=
@@ -61,11 +62,11 @@ theorem retry_rebooting_ok
   set t := rb.next_at
   set ei' := rb.ei'
   set xb := rb.draw
-  have hq₁ : QueueProofs.Holds c₁.outputs (itemsOf c.outputs ++ [.Send send]) := by
+  have hq₁ : Queued inst OUT c₁.outputs (itemsOf inst c.outputs ++ [.Send send]) := by
     rw [hc₁]; exact hq'
   have hvals := valsOf_eq inst c vals hinv.values
   obtain ⟨secs, hsend, hsecs⟩ := message_eq asRef cl inst _ _ _ hm
-  have hsends := sendsIn_one c c₁ (itemsOf c.outputs) send hinv.queue hq₁
+  have hsends := sendsIn_one inst c c₁ (itemsOf inst c.outputs) send hinv.queue hq₁
   have hbc : ofU32 BROADCAST = Dhcp.limitedBroadcast := DhcpEngineSend.u32Of_broadcast
   have hdst : send.destination = BROADCAST := by
     rw [hsend]; simp [DhcpEngineSend.expectedSend, DhcpEngineSend.knownDest, retryClient]
@@ -83,7 +84,7 @@ theorem retry_rebooting_ok
       .requestInitReboot (leaseOf l).addr := by
     simp [labelOf, hsph, hsrem]
   have hg : ghostNext g (stateOf asRef inst c g) (.retransmit c.now.val) c₁
-      (outsOf c.config vals (stateOf asRef inst c g) (.retransmit c.now.val) [send]) =
+      (outsOf inst c vals (stateOf asRef inst c g) (.retransmit c.now.val) [send]) =
       { g with lastDst := Dhcp.limitedBroadcast, broadcastTried := true } := by
     simp [ghostNext, outsOf, hlbl, initSend, Dhcp.ClientEvent.isRetransmit, hmdst, hsph]
   have hstate : stateOf asRef inst c₁ { g with lastDst := Dhcp.limitedBroadcast, broadcastTried := true } =
@@ -123,7 +124,7 @@ theorem retry_rebooting_ok
       hwait hst.next
       ⟨stateOf asRef inst c g, .retransmit c.now.val,
         stateOf asRef inst c₁ { g with lastDst := Dhcp.limitedBroadcast, broadcastTried := true },
-        outsOf c.config vals (stateOf asRef inst c g) (.retransmit c.now.val) [send]⟩
+        outsOf inst c vals (stateOf asRef inst c g) (.retransmit c.now.val) [send]⟩
       rfl rfl hwait' ⟨c, some (.retransmit c.now.val), c₁⟩ ei2 xb t
       (by show c₁.entropy_index.val = _; rw [hc₁]; exact hei') hb
       (by rw [hc₁]; exact hst.tries) (by rw [hc₁]; exact hst.cand) (by rw [hc₁]) ht
@@ -155,11 +156,11 @@ theorem retry_rebooting_ok
         cases f with
           | queue =>
             dsimp only [DhcpClientInvFrame.Fld.holds]
-            rw [itemsOf_of_holds _ _ hq₁]; exact hq₁
+            rw [itemsOf_of_queued hq₁]; exact hq₁
           | queueRoom =>
             dsimp only [DhcpClientInvFrame.Fld.holds]
             have h := hst.room
-            rw [itemsOf_of_holds _ _ hq₁]
+            rw [itemsOf_of_queued hq₁]
             have hu : unchecked c₁ = 0 := by
               have hl : c.lease = none := by
                 cases h' : c.lease with
@@ -224,7 +225,7 @@ theorem retry_rebooting_ok
       · intro y hy
         simp only [outsOf, List.map_cons, List.map_nil, List.mem_singleton] at hy
         subst hy
-        refine ⟨?_, (sendsOk_of_accepted asRef cl inst c.config vals hinv.accepted _ _ send hm rfl).1, ?_, ⟨(sendsOk_of_accepted asRef cl inst c.config vals hinv.accepted _ _ send hm rfl).2,
+        refine ⟨?_, (hinv.sent cl (by rfl) hm none).1, ?_, ⟨(hinv.sent cl (by rfl) hm none).2,
           ?_, ?_, ?_⟩⟩
         · show Dhcp.ClientSendMust _ _ (labelOf (stateOf asRef inst c g) (.retransmit c.now.val) send) _
           rw [hlbl]
@@ -234,7 +235,7 @@ theorem retry_rebooting_ok
           rw [hlbl]
           refine DhcpEngineSend.message_client_dest_ok asRef cl inst _ _ Dhcp.Examples.discoverMessage
             send ?_ ?_ hm
-          · exact fun a ha => known_host c.config OUT hinv.sound a ha
+          · exact fun a ha => hinv.known a ha
           · intro a s h
             rcases h with h | h <;> cases h
         · exact (session_of_request c.config vals send hprl).1.trans hcid.symm

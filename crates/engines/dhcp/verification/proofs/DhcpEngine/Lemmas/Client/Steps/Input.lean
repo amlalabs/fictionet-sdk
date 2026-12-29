@@ -20,22 +20,24 @@ open fictionet_engine_dhcp fictionet_proto_dhcp
 
 namespace DhcpEngineClient
 
-variable {B E M V D W S : Type}
+variable {B E M O Q V W S : Type}
 
 /-! ## Receive state-machine steps (`Client.input`, `Client.receive`) -/
 
 /-- `Client.input` on a matching `DHCPNAK` in `Requesting`, `Rebooting`, `Renewing`, or `Rebinding`
 transitions to `Init`, clears `lease`/`chosen`/`remembered`/`offers`, sets `reboot_rejected`
 in `Rebooting`, emits `StopAddress` if bound, and witnesses `Dhcp.ClientStep.nak` (RFC 2131 §3.1, §3.2, Figure 5). -/
-theorem input_nak_spec {OFFERS OUT : Usize}
-    (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
-    (EInst : Entropy E) (self : Client B M V D W S OFFERS OUT) (entropy : E)
+theorem input_nak_spec {OUT : Nat}
+    (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
+    (inst : Memory M B O Q V W S)
+    (hoffers : DhcpEngineSend.OffersLawful inst)
+    (EInst : Entropy E) (self : Client B M O Q V W S) (entropy : E)
     (message : Received B) (sl : Slice U8) (xs : List (Output B))
-    (hq : QueueProofs.Holds self.outputs xs) (hroom : xs.length < OUT.val)
+    (hq : Queued inst OUT self.outputs xs) (hroom : xs.length < OUT)
     (hasRef : asRef.as_ref message.payload = ok sl)
     (hdec : dhcp.decode sl = ok (.Ok message.reading))
     (hlaw : ScratchLawful inst)
-    (hscr : ∀ sc, inst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref self.arenas.scratch = ok sc →
+    (hscr : ∀ sc, inst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref self.scratch = ok sc →
       sl.val.length ≤ sc.val.length)
     (hvlaw : ValuesLawful inst)
     (hp : self.phase = Phase.Requesting ∨ self.phase = Phase.Rebooting ∨
@@ -52,7 +54,7 @@ theorem input_nak_spec {OFFERS OUT : Usize}
   have hsp : s.phase = phaseOf self.phase := href.phase
   have hsht : s.htype = ofU8 self.config.htype := href.htype
   have hshw : s.hw = ofBytes (DhcpEngineSend.hwOf self.config) := href.hw
-  obtain ⟨vals, -, hvals, -⟩ := hvlaw self.arenas.values
+  obtain ⟨vals, -, hvals, -⟩ := hvlaw self.values
   have hscid : s.clientId = (DhcpEngineSend.clientIdOf self.config vals.val).map ofBytes :=
     href.client_id vals hvals
   obtain ⟨-, -, -, ⟨h240, hmax⟩⟩ := DhcpRfc.accepted sl message.reading hdec
@@ -83,13 +85,13 @@ theorem input_nak_spec {OFFERS OUT : Usize}
   have hstep : Dhcp.ClientStep s (.recv rd.msg false self.now.val) s' [] :=
     Dhcp.ClientStep.nak s rd.msg false self.now.val hsp4 hsm hnakType
   have hbranch : ∀ c', Client.nak asRef cl inst EInst
-      { self with index := idx', arenas := { self.arenas with scratch := scratch' } } entropy = ok c' →
+      { self with index := idx', scratch := scratch' } entropy = ok c' →
       Client.input asRef cl inst EInst self entropy message = ok c' := fun c' hn =>
     (DhcpEffect.input_effect asRef cl inst EInst _ _ _ _).mpr
       (.named hxid sl hasRef idx' hbuild _ (by rw [hbtrue] at hid; exact hid)
         (.answered (by rcases hp with h | h | h | h <;> simp [h])
           ((DhcpEffect.answer_effect asRef cl inst EInst _ _ _ _).mpr (.nak hkind hn))))
-  have hreb : Client.rebooting asRef cl inst { self with index := idx', arenas := { self.arenas with scratch := scratch' } } =
+  have hreb : Client.rebooting asRef cl inst { self with index := idx', scratch := scratch' } =
       ok (match self.phase with | Phase.Rebooting => true | _ => false) := by
     rw [DhcpEffect.rebooting_eq]
     cases self.phase <;> rfl
@@ -99,16 +101,16 @@ theorem input_nak_spec {OFFERS OUT : Usize}
     rw [U64.max_eq]; omega
   cases hls : self.lease with
   | none =>
-    let self1 : Client B M V D W S OFFERS OUT := {
+    let self1 : Client B M O Q V W S := {
       self with
-        index := idx', arenas := { self.arenas with scratch := scratch' },
+        index := idx', scratch := scratch',
         reboot_rejected := self.reboot_rejected || isReb,
         lease := none }
-    obtain ⟨t, ei', a, ⟨hres, -, hlo, -⟩⟩ := DhcpEngineSend.restart_spec asRef cl inst EInst
+    obtain ⟨t, ei', a, ⟨hres, -, hlo, -⟩⟩ := DhcpEngineSend.restart_spec asRef cl inst hoffers EInst
       self1 entropy self.nak_backoff_ms hfits
       (DhcpEngineSend.index_fits he) x hb
     dsimp only [self1] at hlo
-    let self' : Client B M V D W S OFFERS OUT := {
+    let self' : Client B M O Q V W S := {
       self1 with
         next_at := some t, choose_at := none, phase := Phase.Init, entropy_index := ei',
         tries := 0#u64, known_tried := false, inform_address := none, offer_count := 0#usize,
@@ -123,7 +125,7 @@ theorem input_nak_spec {OFFERS OUT : Usize}
       decode_ok := hrd
       result := by
         exact hbranch _ ((DhcpEffect.nak_effect asRef cl inst EInst _ _ entropy).mpr (.quiet hreb hls
-          (by rw [DhcpEffect.nakCleared_none (c := { self with index := idx', arenas := { self.arenas with scratch := scratch' } }) hls]; exact hres)))
+          (by rw [DhcpEffect.nakCleared_none (c := { self with index := idx', scratch := scratch' }) hls]; exact hres)))
       refines := {
         phase := rfl
         htype := hsht
@@ -143,19 +145,19 @@ theorem input_nak_spec {OFFERS OUT : Usize}
       step := hstep
     }⟩
   | some l =>
-    let self1 : Client B M V D W S OFFERS OUT := {
+    let self1 : Client B M O Q V W S := {
       self with
-        index := idx', arenas := { self.arenas with scratch := scratch' },
+        index := idx', scratch := scratch',
         reboot_rejected := self.reboot_rejected || isReb,
         previous_address := some l.configuration.address, lease := some l }
     obtain ⟨q', hnot, -⟩ := notice_spec asRef cl inst
       self1 xs hq (.StopAddress l.configuration.address) hroom
-    let self2 : Client B M V D W S OFFERS OUT := { self1 with outputs := q' }
-    obtain ⟨t, ei', a, ⟨hres, -, hlo, -⟩⟩ := DhcpEngineSend.restart_spec asRef cl inst EInst
+    let self2 : Client B M O Q V W S := { self1 with outputs := q' }
+    obtain ⟨t, ei', a, ⟨hres, -, hlo, -⟩⟩ := DhcpEngineSend.restart_spec asRef cl inst hoffers EInst
       self2 entropy self.nak_backoff_ms hfits
       (DhcpEngineSend.index_fits he) x hb
     dsimp only [self2, self1] at hlo
-    let self' : Client B M V D W S OFFERS OUT := {
+    let self' : Client B M O Q V W S := {
       self2 with
         next_at := some t, choose_at := none, phase := Phase.Init, entropy_index := ei',
         tries := 0#u64, known_tried := false, inform_address := none, offer_count := 0#usize,
@@ -170,7 +172,9 @@ theorem input_nak_spec {OFFERS OUT : Usize}
       decode_ok := hrd
       result := by
         exact hbranch _ ((DhcpEffect.nak_effect asRef cl inst EInst _ _ entropy).mpr (.stopped hreb hls
-          (by rw [DhcpEffect.nakCleared_some (c := { self with index := idx', arenas := { self.arenas with scratch := scratch' } }) hls]; exact hnot) hres))
+          (by
+            rw [DhcpEffect.nakCleared_some (c := { self with index := idx', scratch := scratch' }) hls]
+            exact hnot) hres))
       refines := {
         phase := rfl
         htype := hsht
@@ -196,13 +200,15 @@ theorem input_nak_spec {OFFERS OUT : Usize}
 transitions to `Phase.Bound`, queues `Notice.Initialized` and `Output.AnnounceAddress`
 (`ClientAnnounceShould`), preserves `ClientRefines`, and witnesses `Dhcp.ClientStep.ackBound`
 (RFC 2131 §3.1, §4.4.1). -/
-theorem probe_clear_spec {OFFERS OUT : Usize}
-    (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
-    (EInst : Entropy E) (self : Client B M V D W S OFFERS OUT) (entropy : E)
+theorem probe_clear_spec {OUT : Nat}
+    (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
+    (inst : Memory M B O Q V W S)
+    (hoffers : DhcpEngineSend.OffersLawful inst)
+    (EInst : Entropy E) (self : Client B M O Q V W S) (entropy : E)
     (cand : Lease B) (xs : List (Output B))
     (hcl : ∀ b : B, cl.clone b = ok b)
-    (hq : QueueProofs.Holds self.outputs xs)
-    (hOUT : 6 ≤ OUT.val) (hlen : xs.length + 6 ≤ OUT.val)
+    (hq : Queued inst OUT self.outputs xs)
+    (hOUT : 6 ≤ OUT) (hlen : xs.length + 6 ≤ OUT)
     (hn : self.now.val ≤ 2 ^ 62) (he : self.entropy_index.val ≤ 2 ^ 62)
     (htries : self.tries.val ≤ 2 ^ 62)
     (hcand : self.candidate = some cand)
@@ -215,7 +221,7 @@ theorem probe_clear_spec {OFFERS OUT : Usize}
     (hsm : s.matches ack) (hmt : ack.msgType = some .ack)
     (hlo : s.LeaseOf ack (leaseOf cand))
     (hnoReuse : s.phase = .rebooting → (leaseOf cand).addr ∉ s.noReuse) :
-    Nonempty (ProbeClearResult asRef cl inst EInst self entropy cand xs s ack) := by
+    Nonempty (ProbeClearResult (OUT := OUT) asRef cl inst EInst self entropy cand xs s ack) := by
   have hcfgClone : Configuration.Insts.CoreCloneClone.clone cl cand.configuration = ok cand.configuration := by
     cases hs : cand.configuration.source with
     | none => exact (DhcpEffect.configuration_clone_effect cl _ _).mpr (.none hs)
@@ -230,19 +236,18 @@ theorem probe_clear_spec {OFFERS OUT : Usize}
   have hchk : DhcpEffect.probeChecks self cand.configuration.address = true := by
     simp [DhcpEffect.probeChecks, hcand]
   have hroom := output_room_spec asRef cl inst self xs hq hOUT hlen
-  let selfB : Client B M V D W S OFFERS OUT := {
+  let selfB : Client B M O Q V W S := {
     self with
       next_at := none, phase := Phase.Bound, lease := some cand,
       candidate := none, chosen := none, remembered := none }
-  have hclr := DhcpEngineSend.clear_offers_eq asRef cl inst selfB
-  generalize Array.repeat OFFERS none = a at hclr
-  let selfB1 : Client B M V D W S OFFERS OUT := {
+  obtain ⟨a, hclr⟩ := DhcpEngineSend.clear_offers_spec asRef cl inst hoffers selfB
+  let selfB1 : Client B M O Q V W S := {
     selfB with choose_at := none, offer_count := 0#usize, offers := a }
   obtain ⟨q1, hn1, hq1⟩ := notice_spec asRef cl inst selfB1 xs hq (.Initialized cand.configuration) (by omega)
-  let selfB2 : Client B M V D W S OFFERS OUT := { selfB1 with outputs := q1 }
+  let selfB2 : Client B M O Q V W S := { selfB1 with outputs := q1 }
   obtain ⟨q2, hp2, hq2⟩ := push_spec asRef cl inst selfB2 (xs ++ [.Notice (.Initialized cand.configuration)])
     hq1 (.AnnounceAddress cand.configuration.address) (by simp; omega)
-  have htimer : ∀ (q : fictionet_core.queue.Queue (Output B) OUT),
+  have htimer : ∀ (q : fictionet_core.queue.Ring (Output B) Q),
       Client.timer asRef cl inst { selfB2 with previous_address := none, outputs := q } = ok none := by
     intro q
     rw [DhcpClientTimers.timer_step]
@@ -252,13 +257,13 @@ theorem probe_clear_spec {OFFERS OUT : Usize}
       Bool.false_eq_true, ↓reduceIte]
     rw [DhcpClientTimers.timer_after_expiry_step]
     simp [DhcpClientTimers.afterR, DhcpClientTimers.idleR, DhcpClientTimers.rch]
-  have hbind : ∀ c₄ : Client B M V D W S OFFERS OUT,
+  have hbind : ∀ c₄ : Client B M O Q V W S,
       DhcpEffect.BindAnnounce asRef cl inst cand.configuration.address
         { selfB2 with outputs := q2 } c₄ →
       Client.bind asRef cl inst self = ok c₄ := fun c₄ hann =>
     (DhcpEffect.bind_effect asRef cl inst self c₄).mpr
       (.some hcand hcfgClone hclr hn1 hp2 hann)
-  have hprobe : ∀ q : fictionet_core.queue.Queue (Output B) OUT,
+  have hprobe : ∀ q : fictionet_core.queue.Ring (Output B) Q,
       Client.bind asRef cl inst self = ok { selfB2 with previous_address := none, outputs := q } →
       Client.probe asRef cl inst EInst self entropy cand.configuration.address ProbeResult.Clear =
         ok (Answer.Consumed, { selfB2 with previous_address := none, outputs := q }) := fun q hb =>
@@ -279,7 +284,7 @@ theorem probe_clear_spec {OFFERS OUT : Usize}
     simp only [s', Option.some.injEq] at hl'
     rw [← hl']
     rfl
-  have hrefB : ∀ (q : fictionet_core.queue.Queue (Output B) OUT), ClientRefines inst
+  have hrefB : ∀ (q : fictionet_core.queue.Ring (Output B) Q), ClientRefines inst
       { selfB2 with previous_address := none, outputs := q } s' := fun q =>
     { phase := rfl, htype := href.htype, hw := href.hw, client_id := href.client_id, xid := href.xid, lease := rfl, inform_addr := fun h => by cases h }
   cases hprev : self.previous_address with
@@ -337,12 +342,14 @@ theorem probe_clear_spec {OFFERS OUT : Usize}
 restarts in `Phase.Init` after at least 10 seconds (`DeclineRestartShould`), preserves
 `ClientRefines`, and satisfies `Dhcp.ClientStep.ackDecline`, `Dhcp.ClientSendMust`, and
 `Dhcp.ClientDestOk` on the engine's actual emitted `send` (RFC 2131 §3.1 step 5, §3.2 step 3, §4.4.1). -/
-theorem probe_in_use_spec {OFFERS OUT : Usize}
-    (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
-    (EInst : Entropy E) (self : Client B M V D W S OFFERS OUT) (entropy : E)
+theorem probe_in_use_spec {OUT : Nat}
+    (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
+    (inst : Memory M B O Q V W S)
+    (hoffers : DhcpEngineSend.OffersLawful inst)
+    (EInst : Entropy E) (self : Client B M O Q V W S) (entropy : E)
     (cand : Lease B) (xs : List (Output B))
-    (hq : QueueProofs.Holds self.outputs xs)
-    (hOUT : 6 ≤ OUT.val) (hlen : xs.length + 6 ≤ OUT.val)
+    (hq : Queued inst OUT self.outputs xs)
+    (hOUT : 6 ≤ OUT) (hlen : xs.length + 6 ≤ OUT)
     (vals : Slice U8)
     (hknown : ∀ a, self.config.known_server = some a → Dhcp.hostAddress (ofU32 a) = true)
     (hn : self.now.val ≤ 2 ^ 62) (he : self.entropy_index.val + 1 ≤ 2 ^ 62)
@@ -357,7 +364,7 @@ theorem probe_in_use_spec {OFFERS OUT : Usize}
     (hsm : s.matches ack) (hmt : ack.msgType = some .ack)
     (hleaseOf : s.LeaseOf ack (leaseOf cand))
     (hsrv : ack.serverId = some (ofU32 cand.server)) :
-    Nonempty (ProbeInUseResult asRef cl inst EInst self entropy cand xs vals w s ack) := by
+    Nonempty (ProbeInUseResult (OUT := OUT) asRef cl inst EInst self entropy cand xs vals w s ack) := by
   have he0 : self.entropy_index.val ≤ 2 ^ 62 := by omega
   obtain ⟨xid, ei1, hsel, ⟨hei1, hxid⟩⟩ := select_xid_spec asRef cl inst EInst self entropy he0 w hw
   obtain ⟨send, q', hmsg, ⟨hemit, hq'⟩⟩ := emit_selected_spec asRef cl inst
@@ -372,7 +379,7 @@ theorem probe_in_use_spec {OFFERS OUT : Usize}
     rw [hmsg] at hm'
     obtain rfl := DhcpEffect.ok_inj hm'
     exact ⟨rfl, rfl, rfl⟩
-  obtain ⟨t, ei', a, ⟨hres, -, hlo, -⟩⟩ := DhcpEngineSend.restart_spec asRef cl inst EInst
+  obtain ⟨t, ei', a, ⟨hres, -, hlo, -⟩⟩ := DhcpEngineSend.restart_spec asRef cl inst hoffers EInst
     { self with last_xid := some xid, entropy_index := ei1, outputs := q' }
     entropy 10000#u64 (DhcpEngineSend.restart_fits hn (by decide))
       (DhcpEngineSend.index_fits (by dsimp only; omega)) x (hb ei1 hei1)
@@ -396,7 +403,7 @@ theorem probe_in_use_spec {OFFERS OUT : Usize}
     (fun _ _ _ _ h => by cases h) hmust
   let s' : Dhcp.ClientState :=
     { s with phase := .init, lease := none, remembered := none, chosen := none, offers := [] }
-  let self' : Client B M V D W S OFFERS OUT := {
+  let self' : Client B M O Q V W S := {
     self with
       last_xid := some xid, entropy_index := ei', outputs := q',
       next_at := some t, choose_at := none, phase := Phase.Init,
@@ -452,12 +459,13 @@ theorem probe_in_use_spec {OFFERS OUT : Usize}
 drops `lease`, moves to `Stopped`, emits `StopAddress`, preserves `ClientRefines`, and satisfies
 `Dhcp.ClientStep.release`, `Dhcp.ClientSendMust`, and `Dhcp.ClientDestOk` on the engine's actual
 emitted `send` (RFC 2131 §3.1 step 6, §4.4.6). -/
-theorem command_release_spec {OFFERS OUT : Usize}
-    (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
-    (EInst : Entropy E) (self : Client B M V D W S OFFERS OUT) (entropy : E)
+theorem command_release_spec {OUT : Nat}
+    (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
+    (inst : Memory M B O Q V W S)
+    (EInst : Entropy E) (self : Client B M O Q V W S) (entropy : E)
     (l : Lease B) (xs : List (Output B))
-    (hq : QueueProofs.Holds self.outputs xs)
-    (hOUT : 6 ≤ OUT.val) (hlen : xs.length + 6 ≤ OUT.val)
+    (hq : Queued inst OUT self.outputs xs)
+    (hOUT : 6 ≤ OUT) (hlen : xs.length + 6 ≤ OUT)
     (vals : Slice U8)
     (hknown : ∀ a, self.config.known_server = some a → Dhcp.hostAddress (ofU32 a) = true)
     (hsrv : l.server ≠ BROADCAST)
@@ -467,14 +475,15 @@ theorem command_release_spec {OFFERS OUT : Usize}
     (w : U32) (hw : EInst.word entropy self.entropy_index = ok w)
     (s : Dhcp.ClientState) (href : ClientRefines inst self s)
     (hsp : s.phase = .bound ∨ s.phase = .renewing ∨ s.phase = .rebinding) :
-    Nonempty (CommandReleaseResult asRef cl inst EInst self entropy l xs vals w s) := by
+    Nonempty (CommandReleaseResult (OUT := OUT) asRef cl inst EInst self entropy l xs vals w s) := by
   obtain ⟨xid, ei1, hsel, ⟨hei1, hxid⟩⟩ := select_xid_spec asRef cl inst EInst
     { self with lease := none } entropy he w hw
   obtain ⟨msg, q1, hmsg, ⟨hemit, hq1⟩⟩ := emit_selected_spec asRef cl inst
     { self with lease := none, last_xid := some xid, entropy_index := ei1 }
     (.Release l.configuration.address l.server) xid xs hq (by omega)
-  obtain ⟨qlen, hqlen, -⟩ := QueueProofs.len_spec q1 (xs ++ [.Send { msg with xid := xid }]) hq1
-  let selfRel : Client B M V D W S OFFERS OUT := {
+  obtain ⟨qlen, hqlen, -⟩ := RingProofs.len_spec
+    (m := inst.coreconvertAsMutSelf_OutputsSliceOptionOutputInst) hq1.2
+  let selfRel : Client B M O Q V W S := {
     self with
       next_at := none, phase := Phase.Stopped, lease := none, candidate := none,
       remembered := none, releasing := some l, release_ahead := qlen, outputs := q1,
@@ -545,12 +554,13 @@ theorem command_release_spec {OFFERS OUT : Usize}
 transitions to `Informing`, sends `DHCPINFORM`, schedules retry, preserves `ClientRefines`, and
 satisfies `Dhcp.ClientStep.inform`, `Dhcp.ClientSendMust`, and `Dhcp.ClientDestOk` on the engine's
 actual emitted `send` (RFC 2131 §4.4.3). -/
-theorem command_inform_spec {OFFERS OUT : Usize}
-    (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
-    (EInst : Entropy E) (self : Client B M V D W S OFFERS OUT) (entropy : E)
+theorem command_inform_spec {OUT : Nat}
+    (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
+    (inst : Memory M B O Q V W S)
+    (EInst : Entropy E) (self : Client B M O Q V W S) (entropy : E)
     (addr : U32) (xs : List (Output B))
-    (hq : QueueProofs.Holds self.outputs xs)
-    (hOUT : 6 ≤ OUT.val) (hlen : xs.length + 6 ≤ OUT.val)
+    (hq : Queued inst OUT self.outputs xs)
+    (hOUT : 6 ≤ OUT) (hlen : xs.length + 6 ≤ OUT)
     (vals : Slice U8)
     (hknown : ∀ a, self.config.known_server = some a → Dhcp.hostAddress (ofU32 a) = true)
     (hn : self.now.val ≤ 2 ^ 62) (he : self.entropy_index.val ≤ 2 ^ 62)
@@ -561,17 +571,17 @@ theorem command_inform_spec {OFFERS OUT : Usize}
     (hbj : ∀ ei : U64, ei.val = self.entropy_index.val + 1 →
       ∃ xj, EInst.bounded entropy ei 2000#u64 = ok xj)
     (s : Dhcp.ClientState) (href : ClientRefines inst self s) :
-    Nonempty (CommandInformResult asRef cl inst EInst self entropy addr xs vals s) := by
+    Nonempty (CommandInformResult (OUT := OUT) asRef cl inst EInst self entropy addr xs vals s) := by
   have hha : host_address addr = ok true := by
     rw [DhcpEngineValues.host_address_spec addr]
     exact congrArg ok hhost
-  let selfInf : Client B M V D W S OFFERS OUT := {
+  let selfInf : Client B M O Q V W S := {
     self with
       phase := Phase.Informing, last_xid := none, started_at := self.now,
       known_tried := false, inform_address := some addr }
   obtain ⟨xid, ei1, hnt, ⟨hei1, -⟩⟩ := new_transaction_spec asRef cl inst EInst
     selfInf entropy he w hw
-  let selfInf1 : Client B M V D W S OFFERS OUT := {
+  let selfInf1 : Client B M O Q V W S := {
     selfInf with
       xid := xid, last_xid := some xid, entropy_index := ei1,
       tries := 1#u64, request_at := self.now }
@@ -588,7 +598,7 @@ theorem command_inform_spec {OFFERS OUT : Usize}
   obtain ⟨i2, hi2, hi2v⟩ := Library.ok_of_spec (U64.sub_spec (x := i1) (y := 1000#u64) (by omega))
   obtain ⟨i3, hi3, hi3v⟩ := Library.ok_of_spec (U64.add_spec (x := i2) (y := j) (by scalar_tac))
   obtain ⟨i4, hi4, hi4v⟩ := Library.ok_of_spec (U64.add_spec (x := ei1) (y := 1#u64) (by scalar_tac))
-  let selfInf2 : Client B M V D W S OFFERS OUT := {
+  let selfInf2 : Client B M O Q V W S := {
     selfInf1 with next_at := some i3, entropy_index := i4, outputs := q1 }
   have htimer : Client.timer asRef cl inst selfInf2 = ok none :=
     DhcpClientView.timer_none_of asRef cl inst selfInf2 hl hc (by simp [selfInf2, selfInf1, selfInf])

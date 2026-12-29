@@ -17,17 +17,17 @@ namespace DhcpClientRecv
 
 open DhcpClientView DhcpClientTimers
 
-variable {B M V D W S : Type}
+variable {B M O Q V W S : Type}
 
-theorem ghost_recv_dst {OFFERS OUT : Usize} (g : Ghost) (s : Dhcp.ClientState)
-    (msg : Dhcp.Message) (now : Nat) (c₁ : Client B M V D W S OFFERS OUT) :
+theorem ghost_recv_dst (g : Ghost) (s : Dhcp.ClientState)
+    (msg : Dhcp.Message) (now : Nat) (c₁ : Client B M O Q V W S) :
     (ghostNext g s (.recv msg false now) c₁ []).lastDst = g.lastDst ∧
       (ghostNext g s (.recv msg false now) c₁ []).broadcastTried = g.broadcastTried := by
   unfold ghostNext
   simp
 
-theorem ghost_recv_reuse {OFFERS OUT : Usize} (g : Ghost) (s : Dhcp.ClientState)
-    (msg : Dhcp.Message) (now : Nat) (c₁ : Client B M V D W S OFFERS OUT) :
+theorem ghost_recv_reuse (g : Ghost) (s : Dhcp.ClientState)
+    (msg : Dhcp.Message) (now : Nat) (c₁ : Client B M O Q V W S) :
     (ghostNext g s (.recv msg false now) c₁ []).noReuse =
       if s.phase = .rebooting ∧ phaseOf c₁.phase = .init ∧ msg.msgType = some .nak then
         (s.remembered.map (·.addr)).toList ++ g.noReuse
@@ -37,24 +37,24 @@ theorem ghost_recv_reuse {OFFERS OUT : Usize} (g : Ghost) (s : Dhcp.ClientState)
 
 section Restart
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- See the module comment. -/
 theorem recv_back {config : ClientConfig} {vals : Slice U8} {entropy : E}
-    (c : Client B M V D W S OFFERS OUT) (g : Ghost)
-    (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT))) (m : Received B)
-    (X : Client B M V D W S OFFERS OUT) (t e : U64) (a : Std.Array (Option (Offer B)) OFFERS)
+    (c : Client B M O Q V W S) (g : Ghost)
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S))) (m : Received B)
+    (X : Client B M O Q V W S) (t e : U64) (a : O)
     (ns : List (Output B))
-    (hpre : Pre asRef inst EInst config vals entropy c g T m)
+    (hpre : Pre (OUT := OUT) asRef inst EInst config vals entropy c g T m)
     (hp : c.phase = .Requesting ∨ c.phase = .Rebooting ∨ c.phase = .Renewing ∨ c.phase = .Rebinding)
     (hxid : X.xid = c.xid) (hreq : X.request_at = c.request_at) (hst : X.started_at = c.started_at)
     (hds : X.discover_secs = c.discover_secs) (hdd : X.discover_destination = c.discover_destination)
-    (hcfg : X.config = c.config) (hval : X.arenas.values = c.arenas.values) (hnow : X.now = c.now)
+    (hcfg : X.config = c.config) (hval : X.values = c.values) (hnow : X.now = c.now)
     (hlx : X.last_xid = c.last_xid) (hei : X.entropy_index = c.entropy_index)
-    (he : e.val = X.entropy_index.val + 1) (hfl : Floor inst X.arenas.scratch)
-    (hq : QueueProofs.Holds X.outputs (itemsOf c.outputs ++ ns)) (hns : ns.length ≤ 2)
+    (he : e.val = X.entropy_index.val + 1) (hfl : Floor inst X.scratch)
+    (hq : Queued inst OUT X.outputs (itemsOf inst c.outputs ++ ns)) (hns : ns.length ≤ 2)
     (hnot : ∀ o ∈ ns, NotSend o)
     (hno : X.reboot_rejected = false →
       (ghostNext g (stateOf asRef inst c g) (.recv (msgOf asRef m) false c.now.val)
@@ -69,7 +69,7 @@ theorem recv_back {config : ClientConfig} {vals : Slice U8} {entropy : E}
           remembered := none
           noReuse := (ghostNext g (stateOf asRef inst c g) (.recv (msgOf asRef m) false c.now.val)
             (restarted X t e a) []).noReuse } []) :
-    StageConcl asRef inst EInst config vals entropy g T
+    StageConcl asRef inst OUT EInst config vals entropy g T
         ⟨c, some (.recv (msgOf asRef m) false c.now.val), restarted X t e a⟩ ∧
       Grow c (restarted X t e a) ∧ Settles asRef cl inst EInst entropy 3 (restarted X t e a) := by
   set c₁ := restarted X t e a with hc₁
@@ -94,7 +94,7 @@ theorem recv_back {config : ClientConfig} {vals : Slice U8} {entropy : E}
           remembered := none
           noReuse := g'.noReuse } :=
     restart_state asRef inst c X t e a g g' hxid hreq hst hds hdd hcfg hval hia hld hbt
-  obtain ⟨hsend, hitems⟩ := queue_after c c₁ ns hq hnot
+  obtain ⟨hsend, hitems⟩ := queue_after inst c c₁ ns hq hnot
   have hc0 : (restarted X t e a).config = config := by
     show X.config = config; rw [hcfg]; exact hinv.config_eq
   refine ⟨?_, ⟨hnow, ?_, by show (0#u64).val ≤ _; simp⟩, ?_⟩
@@ -109,14 +109,14 @@ theorem recv_back {config : ClientConfig} {vals : Slice U8} {entropy : E}
       cases hw
     · show X.last_xid = c.last_xid; exact hlx
     · exact hc0
-    · show inst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref X.arenas.values = ok vals
+    · show inst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref X.values = ok vals
       rw [hval]; exact hinv.values
     · rw [hitems]; exact hq
     · have h1 := unchecked_le c₁
       have h2 := hpre.room
       rw [hitems, List.length_append]
       omega
-    · exact restart_shape asRef c X t e a hinv.shape hst hreq hnow
+    · exact restart_shape asRef inst c X t e a hinv.shape hst hreq hnow
     · exact hfl
     · exact hno
     · intro h
@@ -132,23 +132,23 @@ theorem recv_back {config : ClientConfig} {vals : Slice U8} {entropy : E}
 /-- A matching DHCPNAK: back to INIT (`Dhcp.ClientStep.nak`); in REBOOTING
 the remembered address may not be reused. -/
 theorem recv_nak {config : ClientConfig} {vals : Slice U8} {entropy : E}
-    (c : Client B M V D W S OFFERS OUT) (g : Ghost)
-    (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT))) (m : Received B)
-    (X : Client B M V D W S OFFERS OUT) (t e : U64) (a : Std.Array (Option (Offer B)) OFFERS)
+    (c : Client B M O Q V W S) (g : Ghost)
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S))) (m : Received B)
+    (X : Client B M O Q V W S) (t e : U64) (a : O)
     (ns : List (Output B))
-    (hpre : Pre asRef inst EInst config vals entropy c g T m)
+    (hpre : Pre (OUT := OUT) asRef inst EInst config vals entropy c g T m)
     (hp : c.phase = .Requesting ∨ c.phase = .Rebooting ∨ c.phase = .Renewing ∨ c.phase = .Rebinding)
     (hm : (stateOf asRef inst c g).matches (msgOf asRef m))
     (hnak : (msgOf asRef m).msgType = some .nak)
     (hxid : X.xid = c.xid) (hreq : X.request_at = c.request_at) (hst : X.started_at = c.started_at)
     (hds : X.discover_secs = c.discover_secs) (hdd : X.discover_destination = c.discover_destination)
-    (hcfg : X.config = c.config) (hval : X.arenas.values = c.arenas.values) (hnow : X.now = c.now)
+    (hcfg : X.config = c.config) (hval : X.values = c.values) (hnow : X.now = c.now)
     (hlx : X.last_xid = c.last_xid) (hei : X.entropy_index = c.entropy_index)
     (hrr : X.reboot_rejected = (c.reboot_rejected || isRebooting c.phase))
-    (he : e.val = X.entropy_index.val + 1) (hfl : Floor inst X.arenas.scratch)
-    (hq : QueueProofs.Holds X.outputs (itemsOf c.outputs ++ ns)) (hns : ns.length ≤ 2)
+    (he : e.val = X.entropy_index.val + 1) (hfl : Floor inst X.scratch)
+    (hq : Queued inst OUT X.outputs (itemsOf inst c.outputs ++ ns)) (hns : ns.length ≤ 2)
     (hnot : ∀ o ∈ ns, NotSend o) :
-    StageConcl asRef inst EInst config vals entropy g T
+    StageConcl asRef inst OUT EInst config vals entropy g T
         ⟨c, some (.recv (msgOf asRef m) false c.now.val), restarted X t e a⟩ ∧
       Grow c (restarted X t e a) ∧ Settles asRef cl inst EInst entropy 3 (restarted X t e a) := by
   have hinv := hpre.inv
@@ -182,11 +182,11 @@ theorem recv_nak {config : ClientConfig} {vals : Slice U8} {entropy : E}
 /-- A matching DHCPACK whose lease has already ended: back to INIT
 (`Dhcp.ClientStep.expiredAck`). -/
 theorem recv_expired {config : ClientConfig} {vals : Slice U8} {entropy : E}
-    (c : Client B M V D W S OFFERS OUT) (g : Ghost)
-    (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT))) (m : Received B)
-    (X : Client B M V D W S OFFERS OUT) (t e : U64) (a : Std.Array (Option (Offer B)) OFFERS)
+    (c : Client B M O Q V W S) (g : Ghost)
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S))) (m : Received B)
+    (X : Client B M O Q V W S) (t e : U64) (a : O)
     (ns : List (Output B)) (l : Dhcp.Lease)
-    (hpre : Pre asRef inst EInst config vals entropy c g T m)
+    (hpre : Pre (OUT := OUT) asRef inst EInst config vals entropy c g T m)
     (hp : c.phase = .Requesting ∨ c.phase = .Rebooting ∨ c.phase = .Renewing ∨ c.phase = .Rebinding)
     (hcn : c.candidate = none)
     (hm : (stateOf asRef inst c g).matches (msgOf asRef m))
@@ -195,13 +195,13 @@ theorem recv_expired {config : ClientConfig} {vals : Slice U8} {entropy : E}
     (hx : Dhcp.ltT (some c.now.val) l.expiry = false)
     (hxid : X.xid = c.xid) (hreq : X.request_at = c.request_at) (hst : X.started_at = c.started_at)
     (hds : X.discover_secs = c.discover_secs) (hdd : X.discover_destination = c.discover_destination)
-    (hcfg : X.config = c.config) (hval : X.arenas.values = c.arenas.values) (hnow : X.now = c.now)
+    (hcfg : X.config = c.config) (hval : X.values = c.values) (hnow : X.now = c.now)
     (hlx : X.last_xid = c.last_xid) (hei : X.entropy_index = c.entropy_index)
     (hrr : X.reboot_rejected = c.reboot_rejected)
-    (he : e.val = X.entropy_index.val + 1) (hfl : Floor inst X.arenas.scratch)
-    (hq : QueueProofs.Holds X.outputs (itemsOf c.outputs ++ ns)) (hns : ns.length ≤ 2)
+    (he : e.val = X.entropy_index.val + 1) (hfl : Floor inst X.scratch)
+    (hq : Queued inst OUT X.outputs (itemsOf inst c.outputs ++ ns)) (hns : ns.length ≤ 2)
     (hnot : ∀ o ∈ ns, NotSend o) :
-    StageConcl asRef inst EInst config vals entropy g T
+    StageConcl asRef inst OUT EInst config vals entropy g T
         ⟨c, some (.recv (msgOf asRef m) false c.now.val), restarted X t e a⟩ ∧
       Grow c (restarted X t e a) ∧ Settles asRef cl inst EInst entropy 3 (restarted X t e a) := by
   have hinv := hpre.inv

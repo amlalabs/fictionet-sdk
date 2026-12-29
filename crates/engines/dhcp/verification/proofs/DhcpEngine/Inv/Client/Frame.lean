@@ -23,7 +23,7 @@ namespace DhcpClientInvFrame
 
 /-- One field of `DhcpClientView.Shape`. -/
 inductive ShapeFld where
-  | leasePhase | candidatePhase | offerCountLe | leaseTimes | candidateTimes
+  | leasePhase | candidatePhase | leaseTimes | candidateTimes
   | rememberedTimes | startedLe | requestLe | initClean | rebootOffers
   | leaseClean | stoppedClean | requestingChosen | rebootingRemembered
   | renewingLease | informingAddress | informPhase | rebootOk | knownDst
@@ -34,7 +34,6 @@ inductive ShapeFld where
 def ShapeFld.reads : ShapeFld → List Part
   | .leasePhase => [.lease, .phase]
   | .candidatePhase => [.candidate, .phase, .nextAt]
-  | .offerCountLe => [.offerCount]
   | .leaseTimes => [.lease]
   | .candidateTimes => [.candidate]
   | .rememberedTimes => [.remembered]
@@ -68,16 +67,15 @@ theorem ShapeFld.untouched {f : ShapeFld} {changed : List Part}
 
 section ShapeFrame
 
-variable {B M V D W S : Type} {OFFERS OUT : Usize}
-  (asRef : core.convert.AsRef B (Slice U8))
+variable {B M O Q V W S : Type}
+  (asRef : core.convert.AsRef B (Slice U8)) (inst : Memory M B O Q V W S)
 
 /-- Each field's exact statement in `DhcpClientView.Shape`. -/
-def ShapeFld.holds (f : ShapeFld) (c : Client B M V D W S OFFERS OUT) : Prop :=
+def ShapeFld.holds (f : ShapeFld) (c : Client B M O Q V W S) : Prop :=
   match f with
   | .leasePhase => c.lease.isSome = true → usesLease c.phase = true
   | .candidatePhase => c.candidate.isSome = true →
       (c.phase = .Requesting ∨ c.phase = .Rebooting) ∧ c.next_at = none
-  | .offerCountLe => c.offer_count.val ≤ OFFERS.val
   | .leaseTimes => ∀ l, c.lease = some l → TimesOk l
   | .candidateTimes => ∀ l, c.candidate = some l → TimesOk l
   | .rememberedTimes => ∀ l, c.remembered = some l → TimesOk l
@@ -102,19 +100,18 @@ def ShapeFld.holds (f : ShapeFld) (c : Client B M V D W S OFFERS OUT) : Prop :=
       c.phase = .Renewing ∨ c.phase = .Rebinding ∨ c.phase = .Informing →
       c.last_xid = some c.xid
   | .offerRows => c.phase = .Selecting → ∀ k < c.offer_count.val, ∃ o,
-      c.offers.val[k]? = some (some o) ∧ OfferMsgOk asRef o ∧
+      (rowsOf inst c.offers)[k]? = some (some o) ∧ OfferMsgOk asRef o ∧
         Dhcp.selectableOffer (msgOf asRef o.message) ∧ o.message.reading.header.xid = c.xid
   | .chosenOk => ∀ o, c.chosen = some o →
       OfferMsgOk asRef o ∧ Dhcp.selectableOffer (msgOf asRef o.message)
 
-theorem shape_iff (c : Client B M V D W S OFFERS OUT) :
-    Shape asRef c ↔ ∀ f : ShapeFld, f.holds asRef c := by
+theorem shape_iff (c : Client B M O Q V W S) :
+    Shape asRef inst c ↔ ∀ f : ShapeFld, f.holds asRef inst c := by
   constructor
   · intro h f
     cases f with
     | leasePhase => exact h.lease_phase
     | candidatePhase => exact h.candidate_phase
-    | offerCountLe => exact h.offer_count_le
     | leaseTimes => exact h.lease_times
     | candidateTimes => exact h.candidate_times
     | rememberedTimes => exact h.remembered_times
@@ -139,7 +136,6 @@ theorem shape_iff (c : Client B M V D W S OFFERS OUT) :
     exact
       { lease_phase := h .leasePhase
         candidate_phase := h .candidatePhase
-        offer_count_le := h .offerCountLe
         lease_times := h .leaseTimes
         candidate_times := h .candidateTimes
         remembered_times := h .rememberedTimes
@@ -161,8 +157,8 @@ theorem shape_iff (c : Client B M V D W S OFFERS OUT) :
         offer_rows := h .offerRows
         chosen_ok := h .chosenOk }
 
-theorem ShapeFld.frame (f : ShapeFld) {c c' : Client B M V D W S OFFERS OUT}
-    (ha : ClientAgree f.reads c c') (h : f.holds asRef c) : f.holds asRef c' := by
+theorem ShapeFld.frame (f : ShapeFld) {c c' : Client B M O Q V W S}
+    (ha : ClientAgree f.reads c c') (h : f.holds asRef inst c) : f.holds asRef inst c' := by
   cases f with
   | stoppedClean =>
     have hph : c'.phase = c.phase := ha .phase (by decide)
@@ -184,17 +180,17 @@ theorem ShapeFld.frame (f : ShapeFld) {c c' : Client B M V D W S OFFERS OUT}
 
 /-- Frame theorem for `DhcpClientView.Shape`: a step that changes only `changed`
 keeps every field of `Shape` that reads no changed part. -/
-theorem shape_frame {c c' : Client B M V D W S OFFERS OUT}
-    (h : Shape asRef c) (changed : List Part)
+theorem shape_frame {c c' : Client B M O Q V W S}
+    (h : Shape asRef inst c) (changed : List Part)
     (same : ∀ p, p ∉ changed → p.Same c c')
-    (rest : ∀ f : ShapeFld, f.Touched changed = true → f.holds asRef c') :
-    Shape asRef c' := by
-  refine (shape_iff asRef c').2 fun f => ?_
+    (rest : ∀ f : ShapeFld, f.Touched changed = true → f.holds asRef inst c') :
+    Shape asRef inst c' := by
+  refine (shape_iff asRef inst c').2 fun f => ?_
   cases ht : f.Touched changed with
   | true => exact rest f ht
   | false =>
-    exact f.frame asRef (fun p hp => same p (ShapeFld.untouched ht p hp))
-      ((shape_iff asRef c).1 h f)
+    exact f.frame asRef inst (fun p hp => same p (ShapeFld.untouched ht p hp))
+      ((shape_iff asRef inst c).1 h f)
 
 end ShapeFrame
 
@@ -202,7 +198,7 @@ end ShapeFrame
 
 /-- One field of `DhcpClientView.Inv`. -/
 inductive Fld where
-  | configEq | values | sound | offersPos | queue | queueRoom | shape
+  | configEq | values | known | queue | queueRoom | shape
   | accepted | start | lastState | lastXid | retry | due | scratchRoom
   | noReuse | tried | collected | ctxSome | nowLe
   deriving DecidableEq, Repr
@@ -216,14 +212,13 @@ def shapeParts : List Part :=
 /-- The `Part`s of `Client` that `stateOf` reads. -/
 def stateParts : List Part :=
   [.phase, .xid, .requestAt, .startedAt, .discoverSecs, .discoverDestination,
-   .chosen, .lease, .remembered, .informAddress, .config, .arenasValues, .candidate]
+   .chosen, .lease, .remembered, .informAddress, .config, .values, .candidate]
 
 /-- The `Part`s of `Client` that each field of `Inv` reads. -/
 def Fld.reads : Fld → List Part
   | .configEq => [.config]
-  | .values => [.arenasValues]
-  | .sound => []
-  | .offersPos => []
+  | .values => [.values]
+  | .known => []
   | .queue => [.outputs]
   | .queueRoom => [.outputs, .lease, .phase]
   | .shape => shapeParts
@@ -233,7 +228,7 @@ def Fld.reads : Fld → List Part
   | .lastXid => [.lastXid]
   | .retry => [.tries, .candidate, .nextAt]
   | .due => [.now]
-  | .scratchRoom => [.arenasScratch]
+  | .scratchRoom => [.scratch]
   | .noReuse => [.rebootRejected]
   | .tried => [.phase, .knownTried, .discoverDestination, .config]
   | .collected => [.phase, .offerCount, .offers]
@@ -281,22 +276,22 @@ theorem Fld.untouchedStep_trace {f : Fld} {changed : List Part} {gKept tKept : B
 
 section InvFrame
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type}
   (asRef : core.convert.AsRef B (Slice U8))
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (OUT : Nat) (EInst : Entropy E)
 
 /-- Each field's exact statement in `DhcpClientView.Inv`. -/
 def Fld.holds (f : Fld) (config : ClientConfig) (vals : Slice U8) (entropy : E)
-    (c : Client B M V D W S OFFERS OUT) (g : Ghost)
-    (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT))) : Prop :=
+    (c : Client B M O Q V W S) (g : Ghost)
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S))) : Prop :=
   match f with
   | .configEq => c.config = config
-  | .values => inst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref c.arenas.values = ok vals
-  | .sound => fictionet_engine_dhcp.sound config OUT = ok true
-  | .offersPos => 0 < OFFERS.val
-  | .queue => QueueProofs.Holds c.outputs (itemsOf c.outputs)
-  | .queueRoom => (itemsOf c.outputs).length + unchecked c ≤ OUT.val
-  | .shape => Shape asRef c
+  | .values => inst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref c.values = ok vals
+  | .known => ∀ a, config.known_server = some a →
+      Dhcp.hostAddress (DhcpEngineClient.ofU32 a) = true
+  | .queue => Queued inst OUT c.outputs (itemsOf inst c.outputs)
+  | .queueRoom => (itemsOf inst c.outputs).length + unchecked c ≤ OUT
+  | .shape => Shape asRef inst c
   | .accepted => DhcpClientEncode.Accepted config vals.val
   | .start => T = [] → c.phase = .Stopped ∧ c.lease = none ∧ c.candidate = none ∧ g = ghost0
   | .lastState => ∀ r ∈ (T.map (·.1)).getLast?,
@@ -309,29 +304,28 @@ def Fld.holds (f : Fld) (config : ClientConfig) (vals : Slice U8) (entropy : E)
         t.val = sent + pol count ((srcOf EInst entropy T).jitter start count)
   | .due => DueLe (srcOf EInst entropy T) (T.map (·.1)) c.now.val
   | .scratchRoom => ∀ sc,
-      inst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref c.arenas.scratch = ok sc →
+      inst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref c.scratch = ok sc →
       65507 ≤ sc.val.length
   | .noReuse => c.reboot_rejected = false → g.noReuse = []
   | .tried => c.phase = .Selecting ∨ c.phase = .Requesting ∨ c.phase = .Rebooting ∨
       c.phase = .Informing → g.broadcastTried = triedOf c
   | .collected => c.phase = .Selecting → ∀ k < c.offer_count.val, ∀ o,
-      c.offers.val[k]? = some (some o) → msgOf asRef o.message ∈ g.offers
+      (rowsOf inst c.offers)[k]? = some (some o) → msgOf asRef o.message ∈ g.offers
   | .ctxSome => (stateOf asRef inst c g).retryWaiting = true →
       (Dhcp.clientRetryContext (T.map (·.1))).isSome = true
   | .nowLe => c.now.val ≤ 2 ^ 62
 
 theorem inv_iff (config : ClientConfig) (vals : Slice U8) (entropy : E)
-    (c : Client B M V D W S OFFERS OUT) (g : Ghost)
-    (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT))) :
-    Inv asRef inst EInst config vals entropy c g T ↔
-      ∀ f : Fld, f.holds asRef inst EInst config vals entropy c g T := by
+    (c : Client B M O Q V W S) (g : Ghost)
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S))) :
+    Inv asRef inst OUT EInst config vals entropy c g T ↔
+      ∀ f : Fld, f.holds asRef inst OUT EInst config vals entropy c g T := by
   constructor
   · intro h f
     cases f with
     | configEq => exact h.config_eq
     | values => exact h.values
-    | sound => exact h.sound
-    | offersPos => exact h.offers_pos
+    | known => exact h.known
     | queue => exact h.queue
     | queueRoom => exact h.queue_room
     | shape => exact h.shape
@@ -351,8 +345,7 @@ theorem inv_iff (config : ClientConfig) (vals : Slice U8) (entropy : E)
     exact
       { config_eq := h .configEq
         values := h .values
-        sound := h .sound
-        offers_pos := h .offersPos
+        known := h .known
         queue := h .queue
         queue_room := h .queueRoom
         shape := h .shape
@@ -369,7 +362,7 @@ theorem inv_iff (config : ClientConfig) (vals : Slice U8) (entropy : E)
         ctx_some := h .ctxSome
         now_le := h .nowLe }
 
-theorem stateOf_agree {c c' : Client B M V D W S OFFERS OUT} {g : Ghost}
+theorem stateOf_agree {c c' : Client B M O Q V W S} {g : Ghost}
     (ha : ClientAgree stateParts c c') :
     stateOf asRef inst c' g = stateOf asRef inst c g := by
   have hph : c'.phase = c.phase := ha .phase (by decide)
@@ -383,21 +376,21 @@ theorem stateOf_agree {c c' : Client B M V D W S OFFERS OUT} {g : Ghost}
   have hre : c'.remembered = c.remembered := ha .remembered (by decide)
   have hia : c'.inform_address = c.inform_address := ha .informAddress (by decide)
   have hcf : c'.config = c.config := ha .config (by decide)
-  have hvl : c'.arenas.values = c.arenas.values := ha .arenasValues (by decide)
+  have hvl : c'.values = c.values := ha .values (by decide)
   have hca : c'.candidate = c.candidate := ha .candidate (by decide)
   simp only [stateOf, valsOf, hph, hx, hrq, hst, hds, hdd, hch, hle, hre, hia, hcf, hvl, hca]
 
 theorem Fld.frame (f : Fld) {config : ClientConfig} {vals : Slice U8} {entropy : E}
-    {c c' : Client B M V D W S OFFERS OUT} {g g' : Ghost}
-    {T T' : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT))}
+    {c c' : Client B M O Q V W S} {g g' : Ghost}
+    {T T' : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S))}
     (ha : ClientAgree f.reads c c')
     (hg : f.readsGhost = true → g' = g)
     (ht : f.readsTrace = true → T' = T)
-    (h : f.holds asRef inst EInst config vals entropy c g T) :
-    f.holds asRef inst EInst config vals entropy c' g' T' := by
+    (h : f.holds asRef inst OUT EInst config vals entropy c g T) :
+    f.holds asRef inst OUT EInst config vals entropy c' g' T' := by
   cases f with
   | shape =>
-    refine (shape_iff asRef c').2 fun sf => sf.frame asRef ?_ ((shape_iff asRef c).1 h sf)
+    refine (shape_iff asRef inst c').2 fun sf => sf.frame asRef inst ?_ ((shape_iff asRef inst c).1 h sf)
     intro p hp
     apply ha p
     cases sf <;> simp only [ShapeFld.reads, List.mem_cons, List.not_mem_nil, or_false] at hp <;>
@@ -473,40 +466,42 @@ theorem Fld.frame (f : Fld) {config : ClientConfig} {vals : Slice U8} {entropy :
     simp only [Fld.holds] at h ⊢
     simp_all
 
+variable {OUT}
+
 /-- Frame theorem for `DhcpClientView.Inv` across a step that may also update
 the ghost state `g` and trace `T`. -/
 theorem inv_frame_step {config : ClientConfig} {vals : Slice U8} {entropy : E}
-    {c c' : Client B M V D W S OFFERS OUT} {g g' : Ghost}
-    {T T' : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT))}
-    (h : Inv asRef inst EInst config vals entropy c g T)
+    {c c' : Client B M O Q V W S} {g g' : Ghost}
+    {T T' : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S))}
+    (h : Inv asRef inst OUT EInst config vals entropy c g T)
     (changed : List Part)
     (same : ∀ p, p ∉ changed → p.Same c c')
     (gKept : Bool) (hg : gKept = true → g' = g)
     (tKept : Bool) (ht : tKept = true → T' = T)
     (rest : ∀ f : Fld, f.TouchedStep changed gKept tKept = true →
-      f.holds asRef inst EInst config vals entropy c' g' T') :
-    Inv asRef inst EInst config vals entropy c' g' T' := by
-  refine (inv_iff asRef inst EInst config vals entropy c' g' T').2 fun f => ?_
+      f.holds asRef inst OUT EInst config vals entropy c' g' T') :
+    Inv asRef inst OUT EInst config vals entropy c' g' T' := by
+  refine (inv_iff asRef inst OUT EInst config vals entropy c' g' T').2 fun f => ?_
   cases hts : f.TouchedStep changed gKept tKept with
   | true => exact rest f hts
   | false =>
-    exact f.frame asRef inst EInst
+    exact f.frame asRef inst OUT EInst
       (fun p hp => same p (Fld.untouchedStep_parts hts p hp))
       (fun hr => hg (Fld.untouchedStep_ghost hts hr))
       (fun hr => ht (Fld.untouchedStep_trace hts hr))
-      ((inv_iff asRef inst EInst config vals entropy c g T).1 h f)
+      ((inv_iff asRef inst OUT EInst config vals entropy c g T).1 h f)
 
 /-- Frame theorem for `DhcpClientView.Inv` when only client fields in `changed`
 change (`g` and `T` are unchanged). -/
 theorem inv_frame {config : ClientConfig} {vals : Slice U8} {entropy : E}
-    {c c' : Client B M V D W S OFFERS OUT} {g : Ghost}
-    {T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT))}
-    (h : Inv asRef inst EInst config vals entropy c g T)
+    {c c' : Client B M O Q V W S} {g : Ghost}
+    {T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S))}
+    (h : Inv asRef inst OUT EInst config vals entropy c g T)
     (changed : List Part)
     (same : ∀ p, p ∉ changed → p.Same c c')
     (rest : ∀ f : Fld, f.Touched changed = true →
-      f.holds asRef inst EInst config vals entropy c' g T) :
-    Inv asRef inst EInst config vals entropy c' g T := by
+      f.holds asRef inst OUT EInst config vals entropy c' g T) :
+    Inv asRef inst OUT EInst config vals entropy c' g T := by
   refine inv_frame_step asRef inst EInst h changed same true (fun _ => rfl) true (fun _ => rfl) ?_
   intro f hf
   simp only [Fld.TouchedStep, Bool.not_true, Bool.false_and, Bool.or_false] at hf
@@ -519,21 +514,21 @@ def Fld.TouchedNonShape (f : Fld) (changed : List Part) (gKept tKept : Bool) : B
 /-- Frame theorem for `DhcpClientView.Inv` that also frames `Shape` by
 `changed`, leaving only touched `ShapeFld`s and touched non-`shape` `Fld`s. -/
 theorem inv_frame_with_shape {config : ClientConfig} {vals : Slice U8} {entropy : E}
-    {c c' : Client B M V D W S OFFERS OUT} {g g' : Ghost}
-    {T T' : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT))}
-    (h : Inv asRef inst EInst config vals entropy c g T)
+    {c c' : Client B M O Q V W S} {g g' : Ghost}
+    {T T' : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S))}
+    (h : Inv asRef inst OUT EInst config vals entropy c g T)
     (changed : List Part)
     (same : ∀ p, p ∉ changed → p.Same c c')
     (gKept : Bool) (hg : gKept = true → g' = g)
     (tKept : Bool) (ht : tKept = true → T' = T)
-    (hshape : ∀ sf : ShapeFld, sf.Touched changed = true → sf.holds asRef c')
+    (hshape : ∀ sf : ShapeFld, sf.Touched changed = true → sf.holds asRef inst c')
     (rest : ∀ f : Fld, f.TouchedNonShape changed gKept tKept = true →
-      f.holds asRef inst EInst config vals entropy c' g' T') :
-    Inv asRef inst EInst config vals entropy c' g' T' := by
+      f.holds asRef inst OUT EInst config vals entropy c' g' T') :
+    Inv asRef inst OUT EInst config vals entropy c' g' T' := by
   refine inv_frame_step asRef inst EInst h changed same gKept hg tKept ht fun f hf => ?_
   by_cases hs : f = .shape
   · subst hs
-    exact shape_frame asRef h.shape changed same hshape
+    exact shape_frame asRef inst h.shape changed same hshape
   · exact rest f (by simp [Fld.TouchedNonShape, hs, hf])
 
 end InvFrame

@@ -18,9 +18,9 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S : Type _} {OFFERS OUT : Usize}
+variable {B M O Q V W S : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S)
+  (inst : Memory M B O Q V W S)
 
 /-- The seconds `Client::elapsed` answers for the clock `now` and the start
 `started`. -/
@@ -62,7 +62,7 @@ private inductive ElapsedRun (now started : U64) : U16 → Prop
       ElapsedRun now started (UScalar.cast .U16 seconds)
 
 /-- The runs of `Client::elapsed`. -/
-private theorem elapsed_effect (c : Client B M V D W S OFFERS OUT) (s : U16) :
+private theorem elapsed_effect (c : Client B M O Q V W S) (s : U16) :
     Client.elapsed asRef cl inst c = ok s ↔ ElapsedRun c.now c.started_at s := by
   unfold Client.elapsed
   constructor
@@ -104,7 +104,7 @@ private theorem elapsed_effect (c : Client B M V D W S OFFERS OUT) (s : U16) :
 
 /-- `Client::elapsed` always answers: `0`, or the whole seconds since the
 start when the clock has not gone back and they fit in 16 bits. -/
-private theorem elapsed_ok (c : Client B M V D W S OFFERS OUT) :
+private theorem elapsed_ok (c : Client B M O Q V W S) :
     ∃ s, Client.elapsed asRef cl inst c = ok s ∧
       (s.val = 0 ∨ s.val = (c.now.val - c.started_at.val) / 1000) ∧
       s.val =
@@ -152,7 +152,7 @@ private theorem elapsed_ok (c : Client B M V D W S OFFERS OUT) :
     simp [hlt_nat]
 
 /-- The effect lemma of `Client::elapsed`. -/
-theorem elapsed_eq (c : Client B M V D W S OFFERS OUT) :
+theorem elapsed_eq (c : Client B M O Q V W S) :
     Client.elapsed asRef cl inst c = ok (elapsedOf c.now c.started_at) := by
   obtain ⟨s, h, -, hv⟩ := elapsed_ok asRef cl inst c
   rw [h]
@@ -160,7 +160,7 @@ theorem elapsed_eq (c : Client B M V D W S OFFERS OUT) :
   exact UScalar.eq_of_val_eq (by rw [hv, elapsedOf_val])
 
 /-- `Client::elapsed` reads only the clock and the start of the exchange. -/
-theorem elapsed_congr (c c' : Client B M V D W S OFFERS OUT) (hn : c'.now = c.now)
+theorem elapsed_congr (c c' : Client B M O Q V W S) (hn : c'.now = c.now)
     (hs : c'.started_at = c.started_at) :
     Client.elapsed asRef cl inst c' = Client.elapsed asRef cl inst c := by
   rw [elapsed_eq, elapsed_eq, hn, hs]

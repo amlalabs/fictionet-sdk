@@ -211,38 +211,40 @@ theorem target_eq (s : Send) (cfg : ClientConfig) (vals : List U8) (fx : dhcp.Fi
   · funext c
     exact hopts c
 
-/-- `Send::encode` of a send whose options fit before the octet kept for
+/-- `Client::encode` of a send whose options fit before the octet kept for
 'end': its octets are a `Conforms` encoding of the send's spec message
-(RFC 2131 section 2, RFC 2132, RFC 3396), under the checks `Client::new`
-makes. -/
-theorem encoded_conforms (s : Send) (cfg : ClientConfig) (values out : Slice U8)
-    (hacc : Accepted cfg values.val) (hout : 300 ≤ out.val.length)
-    (hroom : 241 + (encBytes s cfg values.val).length ≤ min out.val.length 65507) :
-    ∃ n out', Send.encode s cfg values out = ok (some n, out') ∧ n.val ≤ 65507 ∧
+(RFC 2131 section 2, RFC 2132, RFC 3396), under the checks the
+builder makes. -/
+theorem encoded_conforms {B M O Q V W S : Type} (inst : Memory M B O Q V W S)
+    (c : Client B M O Q V W S) (s : Send) (values out : Slice U8)
+    (view : inst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref c.values = ok values)
+    (hacc : Accepted c.config values.val) (hout : 300 ≤ out.val.length)
+    (hroom : 241 + (encBytes s c.config values.val).length ≤ min out.val.length 65507) :
+    ∃ n out', Client.encode inst c s out = ok (some n, out') ∧ n.val ≤ 65507 ∧
       Dhcp.Conforms ((out'.val.take n.val).map ofW)
-        (DhcpEngineSend.sendToMessage cfg values.val s) := by
-  have hfilt : s.prl = .Filtered → ∀ sp, cfg.prl = some sp →
+        (DhcpEngineSend.sendToMessage c.config values.val s) := by
+  have hfilt : s.prl = .Filtered → ∀ sp, c.config.prl = some sp →
       (DhcpEngineSend.spanOctets values.val sp).filter DhcpEngineSend.keptBeforeDiscover ≠ [] :=
     fun _ sp hsp => (hacc.prl sp hsp).2.2
-  obtain ⟨re⟩ := encode_spec s cfg values out hout hfilt hroom
+  obtain ⟨re⟩ := encode_spec inst c s values out view hout hfilt hroom
   let fx := re.fixed
   let n := re.len
   let out' := re.out'
   have hfx := re.fixed_ok
   have henc := re.result
-  have hn : n.val = max (241 + (encBytes s cfg values.val).length) 300 := re.len_eq
+  have hn : n.val = max (241 + (encBytes s c.config values.val).length) 300 := re.len_eq
   have hnl : n.val ≤ out'.val.length := re.len_le_out
   have hn65 : n.val ≤ 65507 := re.len_le_max
   have hhdr := re.header
   have harea := re.area
-  obtain ⟨rfx⟩ := fixed_spec s cfg
+  obtain ⟨rfx⟩ := fixed_spec s c.config
   have hfx' := rfx.result
   rw [hfx] at hfx'
   have hEq : fx = rfx.fixed := by simpa using hfx'
   have hov : fx.overload = .None := hEq ▸ rfx.overload
   have hop : fx.header.op = 1#u8 := hEq ▸ rfx.op
-  set P := pairsOf s cfg values.val with hPdef
-  have hE := encBytes_eq s cfg values.val
+  set P := pairsOf s c.config values.val with hPdef
+  have hE := encBytes_eq s c.config values.val
   have hcost : (P.map (fun p => minTlvCost p.2.length)).sum ≤ 65507 := by
     have h1 := flatMap_chunksBytes_length P
     rw [← hE] at h1
@@ -258,7 +260,7 @@ theorem encoded_conforms (s : Send) (cfg : ClientConfig) (values out : Slice U8)
   have hd0 : d.entries.val.length = 160 := d.entries.property
   let e0 := d.entries.val[0]'(by omega)
   have hOl : (entriesFrom e0 0 P).length ≤ 9 := by
-    rw [entriesFrom_length]; exact pairsOf_length s cfg values.val
+    rw [entriesFrom_length]; exact pairsOf_length s c.config values.val
   obtain ⟨O, hO⟩ : ∃ O : Slice dhcp.OptionEntry, O.val = entriesFrom e0 0 P :=
     ⟨Slice.from (entriesFrom e0 0 P) (by have := hOl; scalar_tac), Slice.from_val _ _⟩
   have hef := entriesFrom_facts e0 V P 0 (by rw [List.drop_zero, hV]) (Nat.zero_le _) (by omega)
@@ -274,7 +276,7 @@ theorem encoded_conforms (s : Send) (cfg : ClientConfig) (values out : Slice U8)
       simp [List.map_map, Function.comp_def]
     rw [hm]
     exact List.Nodup.map (fun a b h => by simpa using congrArg ofW h)
-      (pairsOf_nodup s cfg values.val)
+      (pairsOf_nodup s c.config values.val)
   have hcode : ∀ i (hi : i < O.val.length), ∃ p ∈ P, O.val[i].code = toW p.1 ∧
       entryBytes O.val[i] V = p.2 := fun i hi => (f1 _ (List.getElem_mem hi)).2
   have hnot : ∀ i (hi : i < O.val.length) (n : Nat), n < 256 → UInt8.ofNat n ∉ clientCodes →
@@ -302,7 +304,7 @@ theorem encoded_conforms (s : Send) (cfg : ClientConfig) (values out : Slice U8)
     kind_ok := by
       intro i hi k hk
       obtain ⟨p, hp, hc, hb⟩ := hcode i hi
-      obtain ⟨k', hk', hd⟩ := pairs_kind_ok s cfg values.val hacc p hp
+      obtain ⟨k', hk', hd⟩ := pairs_kind_ok s c.config values.val hacc p hp
       rw [hc, ofW_toW, hk'] at hk
       obtain rfl := Option.some.inj hk
       rw [hb]
@@ -321,7 +323,7 @@ theorem encoded_conforms (s : Send) (cfg : ClientConfig) (values out : Slice U8)
   have hpos : 240 ≤ n.val := by omega
   have harea' : (out'.val.slice 240 n.val).map ofW =
       (P.flatMap (fun p => chunksInsts p.1 p.2)).flatMap (fun p => tlvBytes p.1 p.2) ++
-        (255 :: List.replicate (n.val - 241 - (encBytes s cfg values.val).length) 0) := by
+        (255 :: List.replicate (n.val - 241 - (encBytes s c.config values.val).length) 0) := by
     rw [harea, flatMap_chunks, ← hE]
   have hopt_ok : ∀ p ∈ P.flatMap (fun p => chunksInsts p.1 p.2),
       p.1 ≠ 0 ∧ p.1 ≠ 255 ∧ p.2.length ≤ 255 := by
@@ -356,11 +358,11 @@ theorem encoded_conforms (s : Send) (cfg : ClientConfig) (values out : Slice U8)
   have hnofile : Dhcp.usesFile (ovOf fx.overload) = false := by rw [hov]; rfl
   have hnosname : Dhcp.usesSname (ovOf fx.overload) = false := by rw [hov]; rfl
   obtain ⟨rd, hdec, hmsg, ⟨-, hdev, -, -⟩⟩ := conforms_of_encoded_areas fx noSlice noSlice O V out'
-    n.val hnl hpos hn65 (fixed_inputs_ok s cfg fx out' hfx (by omega)) hhdr hval
+    n.val hnl hpos hn65 (fixed_inputs_ok s c.config fx out' hfx (by omega)) hhdr hval
     (P.flatMap (fun p => chunksInsts p.1 p.2)) [] [] _ harea' hopt_ok
     (fun h => absurd h (by rw [hnofile]; simp)) (fun _ => rfl)
     (fun h => absurd h (by rw [hnosname]; simp)) (fun _ => rfl) h52 hcollect
-  have htarget := target_eq s cfg values.val fx O V hfx (fun c => by rw [f6, pairs_opts])
+  have htarget := target_eq s c.config values.val fx O V hfx (fun c => by rw [f6, pairs_opts])
   exact ⟨n, out', henc, ⟨hn65, rd, hdec, ⟨hmsg.trans htarget, hdev⟩⟩⟩
 
 end DhcpClientEncode

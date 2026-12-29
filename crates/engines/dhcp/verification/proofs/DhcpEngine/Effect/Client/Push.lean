@@ -15,15 +15,16 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S)
+  (inst : Memory M B O Q V W S)
 
 /-- The effect lemma of `Client::push`. -/
-theorem push_effect (c : Client B M V D W S OFFERS OUT) (item : Output B)
-    (c' : Client B M V D W S OFFERS OUT) :
+theorem push_effect (c : Client B M O Q V W S) (item : Output B)
+    (c' : Client B M O Q V W S) :
     Client.push asRef cl inst c item = ok c' ↔
-      ∃ r q, fictionet_core.queue.Queue.push c.outputs item = ok (r, q) ∧
+      ∃ r q, fictionet_core.queue.Ring.push inst.coreconvertAsRefSelf_OutputsSliceOptionOutputInst
+        inst.coreconvertAsMutSelf_OutputsSliceOptionOutputInst c.outputs item = ok (r, q) ∧
         c' = { c with outputs := q } := by
   unfold Client.push
   constructor

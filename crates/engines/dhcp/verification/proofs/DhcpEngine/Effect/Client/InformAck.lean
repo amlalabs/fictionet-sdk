@@ -19,14 +19,14 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S : Type _} {OFFERS OUT : Usize}
+variable {B M O Q V W S : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S)
+  (inst : Memory M B O Q V W S)
 
 /-- A run of `Client::inform_ack`. -/
-inductive InformAckRun (c : Client B M V D W S OFFERS OUT) (m : Received B) :
-    Client B M V D W S OFFERS OUT → Prop
-  | run {c₁ c₂ c₃ : Client B M V D W S OFFERS OUT} {conf : Configuration B}
+inductive InformAckRun (c : Client B M O Q V W S) (m : Received B) :
+    Client B M O Q V W S → Prop
+  | run {c₁ c₂ c₃ : Client B M O Q V W S} {conf : Configuration B}
       (vendor : Client.vendor_notices asRef cl inst
         { c with next_at := none, phase := .Informed, nak_backoff_ms := 0#u64 } m = ok c₁)
       (configure : Client.configure asRef cl inst c₁ m (c₁.inform_address.getD 0#u32) =
@@ -35,7 +35,7 @@ inductive InformAckRun (c : Client B M V D W S OFFERS OUT) (m : Received B) :
       InformAckRun c m c₃
 
 /-- The effect lemma of `Client::inform_ack`. -/
-theorem inform_ack_effect (c c' : Client B M V D W S OFFERS OUT) (m : Received B) :
+theorem inform_ack_effect (c c' : Client B M O Q V W S) (m : Received B) :
     Client.inform_ack asRef cl inst c m = ok c' ↔ InformAckRun asRef cl inst c m c' := by
   unfold Client.inform_ack
   constructor

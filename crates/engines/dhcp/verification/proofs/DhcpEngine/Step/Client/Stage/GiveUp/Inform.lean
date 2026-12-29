@@ -17,23 +17,23 @@ namespace DhcpClientStart
 
 section GiveUpInform
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type} {OUT : Nat}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- `Client.give_up_inform`'s stage is the spec's `informGiveUp` step, which
 meets `StepOk`, and the invariant holds after it. -/
 theorem give_up_inform_step (vals : Slice U8) (entropy : E)
-    (c c₁ : Client B M V D W S OFFERS OUT) (g : Ghost)
-    (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT)))
-    (hI : Inv asRef inst EInst c.config vals entropy c g T)
+    (c c₁ : Client B M O Q V W S) (g : Ghost)
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S)))
+    (hI : Inv asRef inst OUT EInst c.config vals entropy c g T)
     (hp : c.phase = .Informing) (hcand : c.candidate = none)
     (hnext : ∃ x, c.next_at = some x ∧ x.val ≤ c.now.val) (htried : triedOf c = true)
-    (hroom : (itemsOf c.outputs).length + 6 ≤ OUT.val)
+    (hroom : (itemsOf inst c.outputs).length + 6 ≤ OUT)
     (h : Client.give_up_inform asRef cl inst c = ok c₁) :
-    StageConcl asRef inst EInst c.config vals entropy g T ⟨c, some (.giveUp c.now.val), c₁⟩ ∧
+    StageConcl asRef inst OUT EInst c.config vals entropy g T ⟨c, some (.giveUp c.now.val), c₁⟩ ∧
       Grow c c₁ := by
-  obtain ⟨q, n, hq, hc₁⟩ := give_up_inform_ok asRef cl inst c c₁ h (itemsOf c.outputs) hI.queue
+  obtain ⟨q, n, hq, hc₁⟩ := give_up_inform_ok asRef cl inst c c₁ h (itemsOf inst c.outputs) hI.queue
     (room_lt _ _ hroom)
   have hl : c.lease = none := by
     cases hl : c.lease with
@@ -45,17 +45,17 @@ theorem give_up_inform_step (vals : Slice U8) (entropy : E)
   have f_out : c₁.outputs = q := by subst hc₁; rfl
   have f_next : c₁.next_at = none := by subst hc₁; rfl
   have hT := run_nonempty asRef inst EInst hI (by rw [hp]; exact fun h => by cases h)
-  have hsends := sendsIn_notice c c₁ q n hq f_out
+  have hsends := sendsIn_notice inst c c₁ q n hq f_out
   have hvals := valsOf_eq inst c vals hI.values
-  have hout : outsOf c.config (valsOf inst c) (stateOf asRef inst c g) (.giveUp c.now.val)
-      (sendsIn c c₁) = [] := by rw [hsends]; rfl
+  have hout : outsOf inst c (valsOf inst c) (stateOf asRef inst c g) (.giveUp c.now.val)
+      (sendsIn inst c c₁) = [] := by rw [hsends]; rfl
   have hg' : ghostNext g (stateOf asRef inst c g) (.giveUp c.now.val) c₁ [] = g := rfl
   have hstate : stateOf asRef inst c₁ g = { stateOf asRef inst c g with phase := .informed } := by
     subst hc₁
     simp [stateOf, hp, phaseOf, usesLease, holdsOffers, valsOf]
   let r : Dhcp.ClientRunStep := ⟨stateOf asRef inst c g, .giveUp c.now.val,
     stateOf asRef inst c₁ g, []⟩
-  let st : Stage (Client B M V D W S OFFERS OUT) := ⟨c, some (.giveUp c.now.val), c₁⟩
+  let st : Stage (Client B M O Q V W S) := ⟨c, some (.giveUp c.now.val), c₁⟩
   have hrw : r.s'.retryWaiting = false := by
     show (stateOf asRef inst c₁ g).retryWaiting = false
     rw [hstate]; simp [Dhcp.ClientState.retryWaiting]
@@ -75,7 +75,7 @@ theorem give_up_inform_step (vals : Slice U8) (entropy : E)
     by subst hc₁; exact Nat.le_add_right _ _⟩⟩
   unfold StageConcl
   rw [stepsOf_mk, hout, hg']
-  show Inv asRef inst EInst c.config vals entropy c₁ g (T ++ [(r, st)]) ∧
+  show Inv asRef inst OUT EInst c.config vals entropy c₁ g (T ++ [(r, st)]) ∧
     ∀ i (hi : i < (T ++ [(r, st)]).length), T.length ≤ i →
       StepOk EInst c.config vals entropy (T ++ [(r, st)]) i hi
   refine ⟨?_, ?_⟩
@@ -111,11 +111,11 @@ theorem give_up_inform_step (vals : Slice U8) (entropy : E)
           cases f with
             | queue =>
               dsimp only [DhcpClientInvFrame.Fld.holds]
-              rw [f_out, itemsOf_of_holds q _ hq]; exact hq
+              rw [f_out, itemsOf_of_queued hq]; exact hq
             | queueRoom =>
               dsimp only [DhcpClientInvFrame.Fld.holds]
               have hu : unchecked c₁ = 0 := by unfold unchecked; subst hc₁; simp [hl]
-              rw [f_out, itemsOf_of_holds q _ hq, List.length_append, List.length_singleton, hu]
+              rw [f_out, itemsOf_of_queued hq, List.length_append, List.length_singleton, hu]
               exact room_one _ _ hroom
             | start => exact fun h => by simp at h
             | lastState =>

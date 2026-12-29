@@ -17,14 +17,14 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S : Type _} {OFFERS OUT : Usize}
+variable {B M O Q V W S : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S)
+  (inst : Memory M B O Q V W S)
 
 /-- A run of `Client::give_up_inform`: the address informed about, the
 defaults for it, and the notice of them from the client now INFORMED. -/
-inductive GiveUpInformRun (c : Client B M V D W S OFFERS OUT) : Client B M V D W S OFFERS OUT → Prop
-  | run {address : U32} {defaults : Configuration B} {c' : Client B M V D W S OFFERS OUT}
+inductive GiveUpInformRun (c : Client B M O Q V W S) : Client B M O Q V W S → Prop
+  | run {address : U32} {defaults : Configuration B} {c' : Client B M O Q V W S}
       (address_eq : Client.inform_or_zero asRef cl inst c = ok address)
       (defaults_eq : Client.defaults_configuration asRef cl inst
         { c with next_at := none, phase := Phase.Informed } address = ok defaults)
@@ -33,7 +33,7 @@ inductive GiveUpInformRun (c : Client B M V D W S OFFERS OUT) : Client B M V D W
       GiveUpInformRun c c'
 
 /-- The effect lemma of `Client::give_up_inform`. -/
-theorem give_up_inform_effect (c c' : Client B M V D W S OFFERS OUT) :
+theorem give_up_inform_effect (c c' : Client B M O Q V W S) :
     Client.give_up_inform asRef cl inst c = ok c' ↔ GiveUpInformRun asRef cl inst c c' := by
   unfold Client.give_up_inform
   constructor

@@ -4,7 +4,7 @@ import DhcpEngine.Inv.Client.Frame
 
 /-! # Pieces of the clock, drain and expiry stages
 
-The queue's items read from its slots (`items_of_holds`), the run-level
+The queue's items read from its slots (`itemsOf_of_queued`), the run-level
 functions on a trace extended by one step (`retry_context_snoc`,
 `lastXid_snoc`), the exact client a restart and an expiry leave
 (`restart_eq`, `expire_eq`), and what an expiry timer says about the lease
@@ -17,36 +17,6 @@ open DhcpEngineClient (phaseOf leaseOf ofU32 ofU8 ofU16 ofBytes)
 namespace DhcpClientTimers
 
 open DhcpClientView
-
-/-! ## The queue's items -/
-
-theorem filterMap_range_getElem? {T : Type} (xs : List T) :
-    (List.range xs.length).filterMap (fun k => xs[k]?) = xs := by
-  induction xs using List.reverseRecOn with
-  | nil => rfl
-  | append_singleton ys a ih =>
-    rw [List.length_append, List.length_singleton, List.range_succ, List.filterMap_append]
-    have h1 : (List.range ys.length).filterMap (fun k => (ys ++ [a])[k]?) =
-        (List.range ys.length).filterMap (fun k => ys[k]?) := by
-      apply List.filterMap_congr
-      intro k hk
-      rw [List.mem_range] at hk
-      rw [List.getElem?_append_left hk]
-    rw [h1, ih]
-    simp
-
-/-- The items a queue holds are the ones `Holds` names. -/
-theorem items_of_holds {T : Type} {N : Usize} (q : fictionet_core.queue.Queue T N) (xs : List T)
-    (h : QueueProofs.Holds q xs) : itemsOf q = xs := by
-  obtain ⟨hlen, _, _, hslot⟩ := h
-  unfold itemsOf
-  rw [hlen]
-  conv_rhs => rw [← filterMap_range_getElem? xs]
-  apply List.filterMap_congr
-  intro k hk
-  rw [List.mem_range] at hk
-  rw [hslot k hk]
-  simp [hk]
 
 /-! ## A trace extended by one step -/
 
@@ -77,12 +47,12 @@ theorem getLast_map_index {X : Type} (T : List (Dhcp.ClientRunStep × X)) (j : N
 
 section Restart
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type} {OUT : Nat}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- The client a restart leaves. -/
-theorem restart_eq (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E) (d : U64)
+theorem restart_eq (c c₁ : Client B M O Q V W S) (entropy : E) (d : U64)
     (h : Client.restart asRef cl inst EInst c entropy d = ok c₁) :
     ∃ t ei a, c₁ = { c with
         next_at := some t, choose_at := none, phase := Phase.Init, entropy_index := ei,
@@ -91,16 +61,11 @@ theorem restart_eq (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E) (d : U
       c.now.val < t.val ∧ ei.val = c.entropy_index.val + 1 := by
   cases (DhcpEffect.restart_effect asRef cl inst EInst c entropy d c₁).mp h with
   | @run j at_ index cleared hj fits hat hidx hc =>
-    have ha := DhcpEngineSend.clear_offers_eq asRef cl inst { c with
-      next_at := some at_, phase := Phase.Init, entropy_index := index,
-      lease := none, candidate := none, chosen := none, remembered := none }
-    generalize Array.repeat OFFERS none = a at ha
-    rw [ha] at hc
-    obtain rfl := DhcpEffect.ok_inj hc
+    obtain ⟨a, rfl⟩ := DhcpEngineSend.clear_offers_ok asRef cl inst hc
     exact ⟨at_, index, a, ⟨rfl, by omega, hidx⟩⟩
 
 /-- An expiry is the notice that the address stops, then a restart. -/
-theorem expire_parts (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E) (a : U32)
+theorem expire_parts (c c₁ : Client B M O Q V W S) (entropy : E) (a : U32)
     (h : Client.expire asRef cl inst EInst c entropy a = ok c₁) :
     ∃ c₂, Client.notice asRef cl inst { c with previous_address := some a } (Notice.StopAddress a) =
         ok c₂ ∧ Client.restart asRef cl inst EInst c₂ entropy 0#u64 = ok c₁ := by
@@ -109,7 +74,7 @@ theorem expire_parts (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E) (a :
   exact ⟨c₂, hc₂, h⟩
 
 /-- A due expiry: the lease's expiry has come. -/
-theorem expire_due (c : Client B M V D W S OFFERS OUT) (h : timerOf c = some .Expire) :
+theorem expire_due (c : Client B M O Q V W S) (h : timerOf c = some .Expire) :
     ∃ L, c.lease = some L ∧ rch c.now L.expires = true := by
   have hna : ∀ cand t2 t1, afterOf c cand t2 t1 ≠ some .Expire := by
     intro cand t2 t1 ha
@@ -143,7 +108,7 @@ theorem expire_due (c : Client B M V D W S OFFERS OUT) (h : timerOf c = some .Ex
         · exact absurd h (hna _ _ _)
 
 /-- A due expiry of the lease under check: its expiry has come. -/
-theorem candidate_expire_due (c : Client B M V D W S OFFERS OUT)
+theorem candidate_expire_due (c : Client B M O Q V W S)
     (h : timerOf c = some .CandidateExpire) :
     ∃ L, c.candidate = some L ∧ rch c.now L.expires = true := by
   have hna : ∀ cand t2 t1, afterOf c cand t2 t1 ≠ some .CandidateExpire := by
@@ -207,16 +172,16 @@ theorem phaseOf_renewing (p : Phase) (h : phaseOf p = .renewing) : p = .Renewing
 
 section Clock
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type} {OUT : Nat}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- The fields `Shape` reads include the clock only through the process
 start and the lease origin, which stay at or before it. -/
-theorem shape_now (c : Client B M V D W S OFFERS OUT) (n : U64) (h : Shape asRef c)
+theorem shape_now (c : Client B M O Q V W S) (n : U64) (h : Shape asRef inst c)
     (hle : c.started_at.val ≤ n.val) (hreq : c.request_at.val ≤ n.val) :
-    Shape asRef { c with now := n } :=
-  DhcpClientInvFrame.shape_frame asRef h [.now]
+    Shape asRef inst { c with now := n } :=
+  DhcpClientInvFrame.shape_frame asRef inst h [.now]
     (by intro p hp; cases p <;> first | exact absurd (by decide) hp | rfl)
     (by
       intro sf hsf
@@ -226,14 +191,14 @@ theorem shape_now (c : Client B M V D W S OFFERS OUT) (n : U64) (h : Shape asRef
       | _ => exact absurd hsf (by decide))
 
 /-- The fields `Shape` reads do not include the output queue. -/
-theorem shape_outputs (c : Client B M V D W S OFFERS OUT) (q : fictionet_core.queue.Queue (Output B) OUT)
-    (ra : Usize) (h : Shape asRef c) : Shape asRef { c with outputs := q, release_ahead := ra } :=
-  DhcpClientInvFrame.shape_frame asRef h [.outputs, .releaseAhead]
+theorem shape_outputs (c : Client B M O Q V W S) (q : fictionet_core.queue.Ring (Output B) Q)
+    (ra : Usize) (h : Shape asRef inst c) : Shape asRef inst { c with outputs := q, release_ahead := ra } :=
+  DhcpClientInvFrame.shape_frame asRef inst h [.outputs, .releaseAhead]
     (by intro p hp; cases p <;> first | exact absurd (by decide) hp | rfl)
     (by intro sf hsf; cases sf <;> exact absurd hsf (by decide))
 
 /-- The lease read through `stateOf`. -/
-theorem state_lease (c : Client B M V D W S OFFERS OUT) (g : Ghost) (l : Dhcp.Lease)
+theorem state_lease (c : Client B M O Q V W S) (g : Ghost) (l : Dhcp.Lease)
     (h : (stateOf asRef inst c g).lease = some l) : ∃ L, c.lease = some L ∧ leaseOf L = l := by
   simp only [stateOf] at h
   cases hc : c.lease with
@@ -241,7 +206,7 @@ theorem state_lease (c : Client B M V D W S OFFERS OUT) (g : Ghost) (l : Dhcp.Le
   | some L => rw [hc] at h; simp only [Option.map_some, Option.some.injEq] at h; exact ⟨L, rfl, h⟩
 
 /-- The lease under check read through `stateOf`. -/
-theorem state_checking (c : Client B M V D W S OFFERS OUT) (g : Ghost) (l : Dhcp.Lease)
+theorem state_checking (c : Client B M O Q V W S) (g : Ghost) (l : Dhcp.Lease)
     (h : (stateOf asRef inst c g).checking = some l) : ∃ L, c.candidate = some L ∧ leaseOf L = l := by
   simp only [stateOf] at h
   cases hc : c.candidate with
@@ -250,7 +215,7 @@ theorem state_checking (c : Client B M V D W S OFFERS OUT) (g : Ghost) (l : Dhcp
 
 /-- A waiting exchange: no lease under check, in a phase with a
 retransmission moment. -/
-theorem state_waiting (c : Client B M V D W S OFFERS OUT) (g : Ghost)
+theorem state_waiting (c : Client B M O Q V W S) (g : Ghost)
     (h : (stateOf asRef inst c g).retryWaiting = true) :
     c.candidate = none ∧ c.phase ≠ .Bound ∧ c.phase ≠ .Informed ∧ c.phase ≠ .Stopped := by
   simp only [Dhcp.ClientState.retryWaiting, stateOf, Bool.and_eq_true, Bool.or_eq_true,
@@ -263,7 +228,7 @@ theorem state_waiting (c : Client B M V D W S OFFERS OUT) (g : Ghost)
   · cases hph : c.phase <;> rw [hph] at hp <;> simp [phaseOf] at hp ⊢
 
 /-- A due lease deadline is a lease timer. -/
-theorem lease_due_timer (c : Client B M V D W S OFFERS OUT)
+theorem lease_due_timer (c : Client B M O Q V W S)
     (h : (∃ L, c.lease = some L ∧ (rch c.now L.expires = true ∨
         (c.phase = .Bound ∧ rch c.now L.t1 = true) ∨ (c.phase = .Renewing ∧ rch c.now L.t2 = true))) ∨
       (∃ L, c.candidate = some L ∧ rch c.now L.expires = true)) :

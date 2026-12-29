@@ -17,12 +17,12 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S E : Type _} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- The effect lemma of `Client::renewal_origin`. -/
-theorem renewal_origin_eq (c : Client B M V D W S OFFERS OUT) (old : U32) :
+theorem renewal_origin_eq (c : Client B M O Q V W S) (old : U32) :
     Client.renewal_origin asRef cl inst c old =
       ok (if c.xid = old then c.request_at else c.now) := by
   unfold Client.renewal_origin

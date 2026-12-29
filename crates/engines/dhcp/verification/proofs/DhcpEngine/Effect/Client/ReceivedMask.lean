@@ -17,24 +17,24 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S : Type _} {OFFERS OUT : Usize}
+variable {B M O Q V W S : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S)
+  (inst : Memory M B O Q V W S)
 
 /-- A run of `Client::received_mask`: one constructor per outcome. -/
-inductive ReceivedMaskRun (c : Client B M V D W S OFFERS OUT) (m : Received B) :
-    Option U32 × Client B M V D W S OFFERS OUT → Prop
-  | invalid {c₁ : Client B M V D W S OFFERS OUT}
+inductive ReceivedMaskRun (c : Client B M O Q V W S) (m : Received B) :
+    Option U32 × Client B M O Q V W S → Prop
+  | invalid {c₁ : Client B M O Q V W S}
       (param : Client.parameter asRef cl inst c m 1#u8 = ok (false, c₁)) :
       ReceivedMaskRun c m (none, c₁)
-  | read {c₁ : Client B M V D W S OFFERS OUT} {r : Option U32 × Client B M V D W S OFFERS OUT}
+  | read {c₁ : Client B M O Q V W S} {r : Option U32 × Client B M O Q V W S}
       (param : Client.parameter asRef cl inst c m 1#u8 = ok (true, c₁))
       (word : Client.word asRef cl inst c₁ m 1#u8 = ok r) :
       ReceivedMaskRun c m r
 
 /-- The effect lemma of `Client::received_mask`. -/
-theorem received_mask_effect (c : Client B M V D W S OFFERS OUT) (m : Received B)
-    (r : Option U32 × Client B M V D W S OFFERS OUT) :
+theorem received_mask_effect (c : Client B M O Q V W S) (m : Received B)
+    (r : Option U32 × Client B M O Q V W S) :
     Client.received_mask asRef cl inst c m = ok r ↔ ReceivedMaskRun asRef cl inst c m r := by
   unfold Client.received_mask
   constructor

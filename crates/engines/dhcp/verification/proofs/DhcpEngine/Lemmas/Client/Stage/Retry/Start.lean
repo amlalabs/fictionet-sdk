@@ -12,20 +12,20 @@ open DhcpClientView
 
 section RetryStart
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type} {OUT : Nat}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- `Client.output_room` answering true: room for six more outputs. -/
-theorem output_room_inv (c : Client B M V D W S OFFERS OUT) (xs : List (Output B))
-    (hq : QueueProofs.Holds c.outputs xs) (h : Client.output_room asRef cl inst c = ok true) :
-    xs.length + 6 ≤ OUT.val := by
+theorem output_room_inv (c : Client B M O Q V W S) (xs : List (Output B))
+    (hq : Queued inst OUT c.outputs xs) (h : Client.output_room asRef cl inst c = ok true) :
+    xs.length + 6 ≤ OUT := by
   exact DhcpEffect.output_room_room asRef cl inst hq h
 
 /-- The 'xid' of a retransmission meets `Dhcp.XidMust`: the outstanding one,
 the entropy word, or the next sequential one after the outstanding one, the
 last the client picked. -/
-theorem xidMust_of_retry (entropy : E) (c : Client B M V D W S OFFERS OUT) (x : U32)
+theorem xidMust_of_retry (entropy : E) (c : Client B M O Q V W S) (x : U32)
     (hx : RetryPick EInst entropy c x) (hlast : c.last_xid = some c.xid)
     (r : Dhcp.ClientRunStep) (hre : r.e.isRetransmit = true) (hstart : r.e.isStart = false)
     (hs : r.s.xid = ofU32 c.xid)
@@ -48,7 +48,7 @@ theorem xidMust_of_retry (entropy : E) (c : Client B M V D W S OFFERS OUT) (x : 
 
 /-- What a due retransmission's round starts from: the timer's facts, the
 room `Client.fire_ordinary` checked, and `Client.retry` up to its send. -/
-structure RetryStart (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (x : U32) (i ei2 : U64) :
+structure RetryStart (entropy : E) (c c₁ : Client B M O Q V W S) (x : U32) (i ei2 : U64) :
     Prop where
   cand : c.candidate = none
   next : reachedB c.now c.next_at = true
@@ -56,7 +56,7 @@ structure RetryStart (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (x :
     (c.phase = .Renewing → reachedB c.now l.t2 = false)
   phase : c.phase = .Selecting ∨ c.phase = .Requesting ∨ c.phase = .Rebooting ∨
     c.phase = .Renewing ∨ c.phase = .Rebinding ∨ c.phase = .Informing
-  room : (itemsOf c.outputs).length + 6 ≤ OUT.val
+  room : (itemsOf inst c.outputs).length + 6 ≤ OUT
   pick : RetryPick EInst entropy c x
   tries : i.val = c.tries.val + 1
   draws : ei2.val = c.entropy_index.val + retryDraws c
@@ -64,12 +64,12 @@ structure RetryStart (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (x :
     (retryClient c x i ei2) entropy c.xid = ok c₁
 
 theorem retry_start (config : ClientConfig) (vals : Slice U8) (entropy : E)
-    (c c₁ : Client B M V D W S OFFERS OUT) (g : Ghost)
-    (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT)))
-    (hinv : Inv asRef inst EInst config vals entropy c g T) (hfresh : Fresh c)
+    (c c₁ : Client B M O Q V W S) (g : Ghost)
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S)))
+    (hinv : Inv asRef inst OUT EInst config vals entropy c g T) (hfresh : Fresh c)
     (ht : Client.timer asRef cl inst c = ok (some .Retry))
     (hf : Client.fire asRef cl inst EInst c entropy = ok (true, c₁)) :
-    ∃ x i ei2, RetryStart asRef cl inst EInst entropy c c₁ x i ei2 := by
+    ∃ x i ei2, RetryStart (OUT := OUT) asRef cl inst EInst entropy c c₁ x i ei2 := by
   obtain ⟨hcand, hnext, hlease, hph⟩ := timer_retry_inv asRef cl inst c ht
   obtain ⟨hroom, hretry⟩ := fire_retry asRef cl inst EInst entropy c c₁ ht hf
   have he : c.entropy_index.val < 2 ^ 63 := by have := hfresh.2.1; omega

@@ -21,12 +21,12 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S)
+  (inst : Memory M B O Q V W S)
 
 /-- The client states in which `resend` names nothing. -/
-inductive ResendQuiet (c : Client B M V D W S OFFERS OUT) : Prop
+inductive ResendQuiet (c : Client B M O Q V W S) : Prop
   | init (phase : c.phase = .Init)
   | initReboot (phase : c.phase = .InitReboot)
   | bound (phase : c.phase = .Bound)
@@ -39,7 +39,7 @@ inductive ResendQuiet (c : Client B M V D W S OFFERS OUT) : Prop
   | noAddress (phase : c.phase = .Informing) (inform : c.inform_address = none)
 
 /-- A run of `Client::resend`, one constructor per outcome. -/
-inductive ResendRun (c : Client B M V D W S OFFERS OUT) : Resend → Prop
+inductive ResendRun (c : Client B M O Q V W S) : Resend → Prop
   | selecting (phase : c.phase = .Selecting) : ResendRun c (.Backoff .Discover)
   | requesting {o : Offer B} (phase : c.phase = .Requesting) (chosen : c.chosen = some o) :
       ResendRun c (.Backoff (.Select o.message.reading.header.xid o.server
@@ -55,7 +55,7 @@ inductive ResendRun (c : Client B M V D W S OFFERS OUT) : Resend → Prop
   | nothing (quiet : ResendQuiet c) : ResendRun c .Nothing
 
 /-- The effect lemma of `Client::resend`. -/
-theorem resend_effect (c : Client B M V D W S OFFERS OUT) (r : Resend) :
+theorem resend_effect (c : Client B M O Q V W S) (r : Resend) :
     Client.resend asRef cl inst c = ok r ↔ ResendRun c r := by
   unfold Client.resend
   constructor
@@ -114,36 +114,36 @@ namespace DhcpClientStageRenew
 
 section Resend
 
-variable {B M V D W S : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S)
+  (inst : Memory M B O Q V W S)
 
-theorem resend_selecting (c : Client B M V D W S OFFERS OUT) (hp : c.phase = .Selecting) :
+theorem resend_selecting (c : Client B M O Q V W S) (hp : c.phase = .Selecting) :
     Client.resend asRef cl inst c = ok (.Backoff .Discover) :=
   (DhcpEffect.resend_effect asRef cl inst c _).mpr (.selecting hp)
 
-theorem resend_requesting (c : Client B M V D W S OFFERS OUT) (o : Offer B)
+theorem resend_requesting (c : Client B M O Q V W S) (o : Offer B)
     (hp : c.phase = .Requesting) (ho : c.chosen = some o) :
     Client.resend asRef cl inst c = ok (.Backoff (.Select o.message.reading.header.xid o.server
       o.message.reading.header.yiaddr)) :=
   (DhcpEffect.resend_effect asRef cl inst c _).mpr (.requesting hp ho)
 
-theorem resend_rebooting (c : Client B M V D W S OFFERS OUT) (l : Lease B)
+theorem resend_rebooting (c : Client B M O Q V W S) (l : Lease B)
     (hp : c.phase = .Rebooting) (hr : c.remembered = some l) :
     Client.resend asRef cl inst c = ok (.Backoff (.Reboot l.configuration.address)) :=
   (DhcpEffect.resend_effect asRef cl inst c _).mpr (.rebooting hp hr)
 
-theorem resend_informing (c : Client B M V D W S OFFERS OUT) (a : U32)
+theorem resend_informing (c : Client B M O Q V W S) (a : U32)
     (hp : c.phase = .Informing) (ha : c.inform_address = some a) :
     Client.resend asRef cl inst c = ok (.Backoff (.Inform a)) :=
   (DhcpEffect.resend_effect asRef cl inst c _).mpr (.informing hp ha)
 
-theorem resend_renewing (c : Client B M V D W S OFFERS OUT) (l : Lease B)
+theorem resend_renewing (c : Client B M O Q V W S) (l : Lease B)
     (hp : c.phase = .Renewing) (hl : c.lease = some l) :
     Client.resend asRef cl inst c = ok (.Renewal (.Renew l.configuration.address l.server) l.t2) :=
   (DhcpEffect.resend_effect asRef cl inst c _).mpr (.renewing hp hl)
 
-theorem resend_rebinding (c : Client B M V D W S OFFERS OUT) (l : Lease B)
+theorem resend_rebinding (c : Client B M O Q V W S) (l : Lease B)
     (hp : c.phase = .Rebinding) (hl : c.lease = some l) :
     Client.resend asRef cl inst c = ok (.Renewal (.Rebind l.configuration.address) l.expires) :=
   (DhcpEffect.resend_effect asRef cl inst c _).mpr (.rebinding hp hl)

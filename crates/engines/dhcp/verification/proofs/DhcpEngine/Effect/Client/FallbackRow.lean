@@ -22,21 +22,21 @@ namespace DhcpEffect
 
 /-- A run of the loop of `fallback_row` over the first `count` rows, from
 row `i`, with `found` so far, answering `r`. -/
-inductive FallbackRowRun (fb : Slice Parameter) (code : U8) (count : Usize) :
+inductive FallbackRowRun (fb : Slice U8) (code : U8) (count : Usize) :
     Usize → Usize → Usize → Prop
   /-- Past the last row: the row found so far. -/
   | done {found i : Usize} (stop : ¬ i < count) : FallbackRowRun fb code count found i found
   /-- Row `i` holds the code: it is found, and the loop stops. -/
-  | hit {found i r : Usize} {p : Parameter} (more : i < count)
-      (row : Slice.index_usize fb i = ok p) (holds : p.code = code)
+  | hit {found i r : Usize} {own : U8} (more : i < count)
+      (row : Slice.index_usize fb i = ok own) (holds : own = code)
       (rest : FallbackRowRun fb code count i count r) : FallbackRowRun fb code count found i r
   /-- Row `i` holds another code: the next row. -/
-  | miss {found i i₁ r : Usize} {p : Parameter} (more : i < count)
-      (row : Slice.index_usize fb i = ok p) (other : ¬ p.code = code)
+  | miss {found i i₁ r : Usize} {own : U8} (more : i < count)
+      (row : Slice.index_usize fb i = ok own) (other : ¬ own = code)
       (next : i + 1#usize = ok i₁) (rest : FallbackRowRun fb code count found i₁ r) :
       FallbackRowRun fb code count found i r
 
-private theorem loop_to_run (fb : Slice Parameter) (code : U8) (count : Usize) :
+private theorem loop_to_run (fb : Slice U8) (code : U8) (count : Usize) :
     ∀ (n : Nat) (found i r : Usize), count.val - i.val = n →
     fallback_row_loop fb code count found i = ok r → FallbackRowRun fb code count found i r := by
   intro n
@@ -48,7 +48,7 @@ private theorem loop_to_run (fb : Slice Parameter) (code : U8) (count : Usize) :
     · have hilt : i.val < count.val := (UScalar.lt_equiv _ _).1 hlt
       simp only [hlt, ↓reduceIte] at h
       obtain ⟨p, hp, h⟩ := bind_eq_ok.mp h
-      by_cases hc : p.code = code
+      by_cases hc : p = code
       · rw [ite_eq_left hc] at h
         exact .hit hlt hp hc (ih _ (by omega) _ _ _ rfl h)
       · rw [ite_eq_right hc] at h
@@ -60,7 +60,7 @@ private theorem loop_to_run (fb : Slice Parameter) (code : U8) (count : Usize) :
       rw [← ok_inj h]
       exact .done hlt
 
-private theorem loop_of_run {fb : Slice Parameter} {code : U8} {count found i r : Usize}
+private theorem loop_of_run {fb : Slice U8} {code : U8} {count found i r : Usize}
     (run : FallbackRowRun fb code count found i r) :
     fallback_row_loop fb code count found i = ok r := by
   induction run with
@@ -78,19 +78,19 @@ private theorem loop_of_run {fb : Slice Parameter} {code : U8} {count found i r 
       rw [ite_eq_right hc]; exact bind_eq_ok.mpr ⟨_, hi, ih⟩⟩
 
 /-- The effect lemma of the loop of `fallback_row`. -/
-theorem fallback_row_loop_effect (fb : Slice Parameter) (code : U8) (count found i r : Usize) :
+theorem fallback_row_loop_effect (fb : Slice U8) (code : U8) (count found i r : Usize) :
     fallback_row_loop fb code count found i = ok r ↔ FallbackRowRun fb code count found i r :=
   ⟨loop_to_run fb code count _ found i r rfl, loop_of_run⟩
 
 /-- The effect lemma of `fallback_row`. -/
-theorem fallback_row_effect (fb : Slice Parameter) (code : U8) (r : Usize) :
+theorem fallback_row_effect (fb : Slice U8) (code : U8) (r : Usize) :
     fallback_row fb code = ok r ↔
       FallbackRowRun fb code (Slice.len fb) (Slice.len fb) 0#usize r := by
   unfold fallback_row
   exact fallback_row_loop_effect fb code _ _ _ r
 
 /-- With no default rows, `fallback_row` answers 0, the row count. -/
-theorem fallback_row_of_empty (fb : Slice Parameter) (hlen : Slice.len fb = 0#usize) (code : U8) :
+theorem fallback_row_of_empty (fb : Slice U8) (hlen : Slice.len fb = 0#usize) (code : U8) :
     fallback_row fb code = ok 0#usize := by
   rw [fallback_row_effect, hlen]
   exact .done (by simp)

@@ -24,22 +24,22 @@ open DhcpClientView DhcpClientTimers
 
 section Back
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type} {OUT : Nat}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- INFORMING takes a matching DHCPACK and is configured. -/
 theorem recv_inform {config : ClientConfig} {vals : Slice U8} {entropy : E}
-    (c : Client B M V D W S OFFERS OUT) (g : Ghost)
-    (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT))) (m : Received B)
-    (i : dhcp.Index) (scr : S) (q : fictionet_core.queue.Queue (Output B) OUT) (ns : List (Output B))
-    (hpre : Pre asRef inst EInst config vals entropy c g T m) (hfl : Floor inst scr)
+    (c : Client B M O Q V W S) (g : Ghost)
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S))) (m : Received B)
+    (i : dhcp.Index) (scr : S) (q : fictionet_core.queue.Ring (Output B) Q) (ns : List (Output B))
+    (hpre : Pre (OUT := OUT) asRef inst EInst config vals entropy c g T m) (hfl : Floor inst scr)
     (hp : c.phase = .Informing)
     (hm : (stateOf asRef inst c g).matches (msgOf asRef m))
     (hack : (msgOf asRef m).msgType = some .ack)
-    (hq : QueueProofs.Holds q (itemsOf c.outputs ++ ns)) (hns : ns.length ≤ 2)
+    (hq : Queued inst OUT q (itemsOf inst c.outputs ++ ns)) (hns : ns.length ≤ 2)
     (hnot : ∀ o ∈ ns, NotSend o) :
-    StageConcl asRef inst EInst config vals entropy g T
+    StageConcl asRef inst OUT EInst config vals entropy g T
         ⟨c, some (.recv (msgOf asRef m) false c.now.val),
           { reread c i scr with
             next_at := none, phase := .Informed, nak_backoff_ms := 0#u64, outputs := q }⟩ ∧
@@ -48,7 +48,7 @@ theorem recv_inform {config : ClientConfig} {vals : Slice U8} {entropy : E}
       Settles asRef cl inst EInst entropy 3
         { reread c i scr with
           next_at := none, phase := .Informed, nak_backoff_ms := 0#u64, outputs := q } := by
-  set c₁ : Client B M V D W S OFFERS OUT :=
+  set c₁ : Client B M O Q V W S :=
     { reread c i scr with
       next_at := none, phase := .Informed, nak_backoff_ms := 0#u64, outputs := q } with hc₁
   have hinv := hpre.inv
@@ -77,10 +77,10 @@ theorem recv_inform {config : ClientConfig} {vals : Slice U8} {entropy : E}
     unfold stateOf
     rw [hp]
     rfl
-  obtain ⟨hsend, hitems⟩ := queue_after c c₁ ns hq hnot
-  have hshape : Shape asRef c₁ :=
-    DhcpClientInvFrame.shape_frame asRef hinv.shape
-      [.index, .arenasScratch, .nextAt, .phase, .nakBackoffMs, .outputs]
+  obtain ⟨hsend, hitems⟩ := queue_after inst c c₁ ns hq hnot
+  have hshape : Shape asRef inst c₁ :=
+    DhcpClientInvFrame.shape_frame asRef inst hinv.shape
+      [.index, .scratch, .nextAt, .phase, .nakBackoffMs, .outputs]
       (by intro p hp; cases p <;> first | exact absurd (by decide) hp | rfl)
       (by
         intro sf hsf

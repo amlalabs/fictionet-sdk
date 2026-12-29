@@ -1,12 +1,12 @@
 import DhcpEngine.Effect.Client.Base
 import DhcpEngine.Effect.Send.Message
-import Queue
+import DhcpEngine.Effect.Queue.Queued
 import DhcpEngine.Record.Client.Pol
 
 /-! # The DHCP client's runs, as the RFC spec reads them
 
 A run of the translated client (`crates/engines/dhcp/src/lib.rs`) is a sequence of
-`Client.step` calls from `Client.new`. Each call is cut into stages the way
+`Client.step` calls from `Builder::build_in`. Each call is cut into stages the way
 the code is written: the call's own work (a received message, a probe
 result, a command, the clock moving, an output taken), then the timers the
 pump runs (`Client.pump`, at most three rounds). A stage the RFC sees is one
@@ -21,7 +21,7 @@ pump runs (`Client.pump`, at most three rounds). A stage the RFC sees is one
   choice of an offer, a start, a retransmission, a give-up.
 
 Every message a stage queues is a datagram of that step: its RFC message
-(`DhcpEngineSend.sendToMessage`), its octets (`Send.encode`, `bytesOf`) and
+(`DhcpEngineSend.sendToMessage`), its octets (`Client.encode`, `bytesOf`) and
 its addressing (`DhcpEngineSend.sendToDest`). The spec state of a step is
 the client's state read through `stateOf`, with four fields the client
 keeps no copy of (`Ghost`): the destination of the last initialization
@@ -34,14 +34,7 @@ The random words of the run (`srcOf`) are the entropy source's: the word at
 the index a step draws its 'xid' from, and the bounded draw each
 retransmission delay is timed by. The strategy is `pol`: 4 s doubled up to
 64 s, less 1 s, plus the draw (RFC 2131 §4.1); 'xid's are the words
-themselves.
-
-`MeetsRfc` is the top theorem's statement: for every lawful memory, every
-configuration `Client.new` accepts and every entropy source, a run whose
-clock never passes the moment the client asked to be woken at (`Timely`)
-cuts into stages whose trace `Dhcp.ClientRunOk` allows; the strategy meets
-`Dhcp.ClientRandomMust`; and after every call no deadline of the spec is
-overdue (`DueBy`). -/
+themselves. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
@@ -49,13 +42,40 @@ open DhcpEngineClient (phaseOf leaseOf ofU32 ofU8 ofU16 ofBytes)
 
 namespace DhcpClientView
 
-variable {B M V D W S E : Type}
+variable {B M O Q V W S E : Type}
 
-/-- The items a queue holds, oldest first: under `QueueProofs.Holds q xs`,
+/-- The items a queue holds, oldest first: under `Queued inst OUT q xs`,
 `xs`. -/
-def itemsOf {T : Type} {N : Usize} (q : fictionet_core.queue.Queue T N) : List T :=
-  (List.range q.len.val).filterMap fun k =>
-    (q.slots.val[QueueProofs.pos N.val q.head.val k]?).join
+def itemsOf (inst : Memory M B O Q V W S) (q : fictionet_core.queue.Ring (Output B) Q) :
+    List (Output B) :=
+  match (inst.coreconvertAsRefSelf_OutputsSliceOptionOutputInst.as_ref q.slots).match with
+  | .ok slots => (List.range q.len.val).filterMap fun k =>
+      (slots.val[QueueProofs.pos slots.val.length q.head.val k]?).join
+  | _ => []
+
+/-- The items a queue holds are the ones `Queued` names. -/
+theorem itemsOf_of_queued {inst : Memory M B O Q V W S} {N : Nat}
+    {q : fictionet_core.queue.Ring (Output B) Q} {xs : List (Output B)}
+    (h : Queued inst N q xs) : itemsOf inst q = xs := by
+  obtain ⟨-, rows, view, size, count, -, -, items⟩ := h
+  simp only [itemsOf, view, Result.match.ok, count, size]
+  rw [List.filterMap_congr (g := fun k => xs[k]?) fun k hk => by
+    have inside := List.mem_range.mp hk
+    simp [items k inside, List.getElem?_eq_getElem inside]]
+  clear size count items
+  induction xs using List.reverseRecOn with
+  | nil => rfl
+  | append_singleton ys y ih =>
+    rw [List.length_append, List.length_singleton, List.range_succ, List.filterMap_append,
+      List.filterMap_congr (g := fun k => ys[k]?) fun k hk => by
+        rw [List.getElem?_append_left (List.mem_range.mp hk)], ih]
+    simp
+
+/-- The rows of an offer table. -/
+def rowsOf (inst : Memory M B O Q V W S) (offers : O) : List (Option (Offer B)) :=
+  match (inst.coreconvertAsRefSelf_OffersSliceOptionOfferInst.as_ref offers).match with
+  | .ok rows => rows.val
+  | _ => []
 
 /-- The size of the buffer a send is encoded into. -/
 def sendBufferBytes : Nat := 1500
@@ -65,10 +85,11 @@ def sendBuffer : Slice U8 :=
   Slice.from (List.replicate sendBufferBytes 0#u8)
     (by rw [List.length_replicate, sendBufferBytes]; scalar_tac)
 
-/-- The octets of `send` (`Send.encode` into `sendBuffer`); none when the
+/-- The octets of `send` (`Client.encode` into `sendBuffer`); none when the
 encoder refuses. -/
-def bytesOf (cfg : ClientConfig) (vals : Slice U8) (send : Send) : Dhcp.Bytes :=
-  match (Send.encode send cfg vals sendBuffer).match with
+def bytesOf (inst : Memory M B O Q V W S) (c : Client B M O Q V W S) (send : Send) :
+    Dhcp.Bytes :=
+  match (Client.encode inst c send sendBuffer).match with
   | .ok (some n, out) => ofBytes (out.val.take n.val)
   | _ => []
 
@@ -85,7 +106,7 @@ structure Ghost where
   (`offers`). -/
   offers : List Dhcp.Message
 
-/-- The ghost fields of the client `Client.new` makes. -/
+/-- The ghost fields of the client `Builder::build_in` makes. -/
 def ghost0 : Ghost := ⟨Dhcp.limitedBroadcast, false, [], []⟩
 
 /-- One stage of a call: the state before, the RFC event it is if any, the
@@ -101,13 +122,13 @@ def noMessage : Dhcp.Message := Dhcp.Examples.discoverMessage
 
 section Client
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type} {OUT : Nat}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- The values arena. -/
-def valsOf (c : Client B M V D W S OFFERS OUT) : Slice U8 :=
-  match (inst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref c.arenas.values).match with
+def valsOf (c : Client B M O Q V W S) : Slice U8 :=
+  match (inst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref c.values).match with
   | .ok v => v
   | _ => Slice.from [] (by scalar_tac)
 
@@ -132,7 +153,7 @@ def holdsOffers : Phase → Bool
 
 /-- The client's state as the RFC spec reads it. In the phases that use the
 lease the remembered lease is the lease (every step into them sets both). -/
-def stateOf (c : Client B M V D W S OFFERS OUT) (g : Ghost) : Dhcp.ClientState where
+def stateOf (c : Client B M O Q V W S) (g : Ghost) : Dhcp.ClientState where
   phase := phaseOf c.phase
   xid := ofU32 c.xid
   sentAt := c.request_at.val
@@ -156,8 +177,8 @@ def stateOf (c : Client B M V D W S OFFERS OUT) (g : Ghost) : Dhcp.ClientState w
 
 /-- The sends a stage queued: the `Send` outputs after the ones the queue
 held before. -/
-def sendsIn (c c' : Client B M V D W S OFFERS OUT) : List Send :=
-  ((itemsOf c'.outputs).drop (itemsOf c.outputs).length).filterMap fun o =>
+def sendsIn (c c' : Client B M O Q V W S) : List Send :=
+  ((itemsOf inst c'.outputs).drop (itemsOf inst c.outputs).length).filterMap fun o =>
     match o with
     | .Send s => some s
     | _ => none
@@ -203,11 +224,12 @@ def labelOf (s : Dhcp.ClientState) (e : Dhcp.ClientEvent) (send : Send) : Dhcp.C
     | none => .discover dst
   | _ => .discover dst
 
-/-- The datagrams of a step from `s` on `e` that queued `sends`. -/
-def outsOf (cfg : ClientConfig) (vals : Slice U8) (s : Dhcp.ClientState) (e : Dhcp.ClientEvent)
+/-- The datagrams of a step of `c`, read as `s`, on `e` that queued `sends`;
+`vals` are the octets of its lists. -/
+def outsOf (c : Client B M O Q V W S) (vals : Slice U8) (s : Dhcp.ClientState) (e : Dhcp.ClientEvent)
     (sends : List Send) : List (Dhcp.ClientSend × Dhcp.Message × Dhcp.Bytes × Dhcp.Dest) :=
   sends.map fun send =>
-    (labelOf s e send, DhcpEngineSend.sendToMessage cfg vals.val send, bytesOf cfg vals send,
+    (labelOf s e send, DhcpEngineSend.sendToMessage c.config vals.val send, bytesOf inst c send,
       DhcpEngineSend.sendToDest send)
 
 /-- Whether a send starts or retransmits an initialization exchange. -/
@@ -219,7 +241,7 @@ def initSend : Dhcp.ClientSend → Bool
 client state `c'`, sending `out`: as the spec's steps set `lastDst`,
 `broadcastTried`, `noReuse` and `offers`. -/
 noncomputable def ghostNext (g : Ghost) (s : Dhcp.ClientState) (e : Dhcp.ClientEvent)
-    (c' : Client B M V D W S OFFERS OUT)
+    (c' : Client B M O Q V W S)
     (out : List (Dhcp.ClientSend × Dhcp.Message × Dhcp.Bytes × Dhcp.Dest)) : Ghost :=
   let sent := (out.filter fun x => initSend x.1).getLast?
   let lastDst := match sent with
@@ -253,14 +275,14 @@ noncomputable def ghostNext (g : Ghost) (s : Dhcp.ClientState) (e : Dhcp.ClientE
 
 /-- The RFC event a due timer is, at the client's clock: a choice takes the
 first offer kept. -/
-def eventOf (c : Client B M V D W S OFFERS OUT) (t : Timer) : Option Dhcp.ClientEvent :=
+def eventOf (c : Client B M O Q V W S) (t : Timer) : Option Dhcp.ClientEvent :=
   let now := c.now.val
   match t with
   | .Expire | .CandidateExpire => some (.expire now)
   | .Rebind => some (.timeT2 now)
   | .Renew => some (.timeT1 now)
   | .Choose =>
-    match c.offers.val[0]? with
+    match (rowsOf inst c.offers)[0]? with
     | some (some o) => some (.select (msgOf asRef o.message) now)
     | _ => none
   | .Start =>
@@ -274,18 +296,18 @@ def eventOf (c : Client B M V D W S OFFERS OUT) (t : Timer) : Option Dhcp.Client
 stages `ss` (`Client.pump`: a round fires the due timer; the pump stops when
 none is due or the due one waits for room, or after three rounds). -/
 inductive Pumped (entropy : E) :
-    Nat → Client B M V D W S OFFERS OUT → Client B M V D W S OFFERS OUT →
-      List (Stage (Client B M V D W S OFFERS OUT)) → Prop
+    Nat → Client B M O Q V W S → Client B M O Q V W S →
+      List (Stage (Client B M O Q V W S)) → Prop
   | spent (c) : Pumped entropy 0 c c []
   | idle (fuel c) : Client.fire asRef cl inst EInst c entropy = ok (false, c) →
       Pumped entropy (fuel + 1) c c []
   | fired (fuel c c₁ c' rest t) : Client.timer asRef cl inst c = ok (some t) →
       Client.fire asRef cl inst EInst c entropy = ok (true, c₁) →
       Pumped entropy fuel c₁ c' rest →
-      Pumped entropy (fuel + 1) c c' (⟨c, eventOf asRef c t, c₁⟩ :: rest)
+      Pumped entropy (fuel + 1) c c' (⟨c, eventOf asRef inst c t, c₁⟩ :: rest)
 
 /-- The event of a consumed command, `c₁` the state the command left. -/
-def commandEvent (cmd : Command B) (c c₁ : Client B M V D W S OFFERS OUT) : Dhcp.ClientEvent :=
+def commandEvent (cmd : Command B) (c c₁ : Client B M O Q V W S) : Dhcp.ClientEvent :=
   let now := c.now.val
   match cmd with
   | .Boot _ | .NetworkChanged =>
@@ -297,7 +319,7 @@ def commandEvent (cmd : Command B) (c c₁ : Client B M V D W S OFFERS OUT) : Dh
   | .Release => .release now
 
 /-- Whether `a` is a probe result for the address under check. -/
-def ChecksAddress (c : Client B M V D W S OFFERS OUT) (a : Action B) : Prop :=
+def ChecksAddress (c : Client B M O Q V W S) (a : Action B) : Prop :=
   match a with
   | .Probe addr _ => ∃ l, c.candidate = some l ∧ l.configuration.address = addr
   | _ => True
@@ -305,7 +327,7 @@ def ChecksAddress (c : Client B M V D W S OFFERS OUT) (a : Action B) : Prop :=
 /-- The call did nothing: a refused tick, a message refused or handed back,
 a probe that was busy, refused or not for the address under check, a busy
 or refused command, an empty or refused drain. -/
-def Untaken (c : Client B M V D W S OFFERS OUT) (a : Action B) (o : Observation B) : Prop :=
+def Untaken (c : Client B M O Q V W S) (a : Action B) (o : Observation B) : Prop :=
   match a with
   | .Tick _ => o = .Refused
   | .Receive _ => o ≠ .Consumed
@@ -315,9 +337,9 @@ def Untaken (c : Client B M V D W S OFFERS OUT) (a : Action B) (o : Observation 
 
 /-- The stages of the call `a` from `c`, observed `o`, ending at `c'`: the
 call's own stage, then the pump's; none for a call that did nothing. -/
-def StagesOf (entropy : E) (c : Client B M V D W S OFFERS OUT) (a : Action B)
-    (o : Observation B) (c' : Client B M V D W S OFFERS OUT)
-    (ss : List (Stage (Client B M V D W S OFFERS OUT))) : Prop :=
+def StagesOf (entropy : E) (c : Client B M O Q V W S) (a : Action B)
+    (o : Observation B) (c' : Client B M O Q V W S)
+    (ss : List (Stage (Client B M O Q V W S))) : Prop :=
   (Untaken c a o ∧ ss = [] ∧ c' = c) ∨
   match a with
   | .Tick ms =>
@@ -345,23 +367,24 @@ def StagesOf (entropy : E) (c : Client B M V D W S OFFERS OUT) (a : Action B)
       ss = ⟨c, some (commandEvent cmd c c₁), c₁⟩ :: rest
   | .Drain =>
     (∃ x, o = .Output (some x)) ∧ ∃ q x ra rest,
-      fictionet_core.queue.Queue.pop c.outputs = ok (some x, q) ∧
+      fictionet_core.queue.Ring.pop inst.coreconvertAsRefSelf_OutputsSliceOptionOutputInst
+        inst.coreconvertAsMutSelf_OutputsSliceOptionOutputInst c.outputs = ok (some x, q) ∧
       Pumped asRef cl inst EInst entropy 3 { c with outputs := q, release_ahead := ra } c' rest ∧
       ss = ⟨c, none, { c with outputs := q, release_ahead := ra }⟩ :: rest
 
 /-- The steps of `ss` from ghost `g`, each with the stage it came from, and
 the ghost after. -/
 noncomputable def stepsOf (g : Ghost) :
-    List (Stage (Client B M V D W S OFFERS OUT)) →
-      List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT)) × Ghost
+    List (Stage (Client B M O Q V W S)) →
+      List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S)) × Ghost
   | [] => ([], g)
   | st :: rest =>
     match st.event with
     | none => stepsOf g rest
     | some e =>
       let s := stateOf asRef inst st.before g
-      let out := outsOf st.before.config (valsOf inst st.before) s e
-        (sendsIn st.before st.after)
+      let out := outsOf inst st.before (valsOf inst st.before) s e
+        (sendsIn inst st.before st.after)
       let g' := ghostNext g s e st.after out
       let r : Dhcp.ClientRunStep := ⟨s, e, stateOf asRef inst st.after g', out⟩
       let next := stepsOf g' rest
@@ -369,8 +392,8 @@ noncomputable def stepsOf (g : Ghost) :
 
 /-- The trace of the first `n` calls, each step with its stage, and the
 ghost after them. -/
-noncomputable def traceOf (stages : Nat → List (Stage (Client B M V D W S OFFERS OUT))) :
-    Nat → List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT)) × Ghost
+noncomputable def traceOf (stages : Nat → List (Stage (Client B M O Q V W S))) :
+    Nat → List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S)) × Ghost
   | 0 => ([], ghost0)
   | n + 1 =>
     let pre := traceOf stages n
@@ -400,7 +423,7 @@ def contextAt (tr : List Dhcp.ClientRunStep) (j : Nat) : Option (Nat × Nat) :=
 step that made that the outstanding retransmission (the first step after
 which the exchange's context is `(start, count)`), which the step takes at
 the last entropy index it uses (`Client.schedule_retry` is its last draw). -/
-def srcOf (entropy : E) (tr : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT))) :
+def srcOf (entropy : E) (tr : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S))) :
     Dhcp.RandomSource where
   xid i := match tr[i]? with
     | some (_, st) => wordAt EInst entropy st.before.entropy_index
@@ -415,7 +438,7 @@ def srcOf (entropy : E) (tr : List (Dhcp.ClientRunStep × Stage (Client B M V D 
 
 /-- The run's clock never passes the moment the client asked to be woken
 at: a tick moves it at most to `Client.wake`. -/
-def Timely (c : Client B M V D W S OFFERS OUT) (a : Action B) : Prop :=
+def Timely (c : Client B M O Q V W S) (a : Action B) : Prop :=
   match a with
   | .Tick ms => ∀ w, Client.wake asRef cl inst c = ok (some w) → c.now.val + ms.val ≤ w.val
   | _ => True
@@ -450,41 +473,5 @@ the DHCPOFFER it selects (`Client::choose`), and the RFC reads that copy. -/
 def CloneLaw {B : Type} (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) :
     Prop :=
   ∀ b b', cl.clone b = ok b' → asRef.as_ref b' = asRef.as_ref b
-
-/-- The top theorem's statement: every run of the translated client from
-`Client.new`, on every configuration it accepts, every lawful memory, every
-payload type whose clones hold the same octets (`CloneLaw`) and every
-entropy source, whose received messages are built by `Received::new` (the
-only way the crate makes one) and whose clock never passes the client's
-wake moment,
-cuts into stages (`StagesOf`, the way the code runs) whose trace
-`Dhcp.ClientRunOk` allows with the random words of the run and the strategy
-`pol`, which meets `Dhcp.ClientRandomMust`; after every call no deadline of
-the spec is overdue. -/
-def MeetsRfc {OFFERS OUT : Usize}
-    (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-    (inst : Memory M V D W S) (EInst : Entropy E) : Prop :=
-  Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_ScratchSliceU8Inst
-      inst.coreconvertAsMutSelf_ScratchSliceU8Inst →
-  Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_ValuesSliceU8Inst
-      inst.coreconvertAsMutSelf_ValuesSliceU8Inst →
-  CloneLaw asRef cl →
-  Dhcp.ClientRandomMust pol id ∧
-  ∀ (config : ClientConfig) (arenas : Arenas M V D W S) (c0 : Client B M V D W S OFFERS OUT),
-    Client.new OFFERS OUT asRef cl inst config arenas = ok (some c0) →
-    ∀ (entropy : E) (n : Nat) (st : Nat → Client B M V D W S OFFERS OUT)
-      (act : Nat → Action B) (obs : Nat → Observation B),
-      st 0 = c0 →
-      (∀ i < n, Client.step asRef cl inst EInst (st i) entropy (act i) = ok (obs i, st (i + 1))) →
-      (∀ i < n, Timely asRef cl inst (st i) (act i)) →
-      (∀ i < n, ∀ m, act i = .Receive m → Built asRef m) →
-      ∃ stages : Nat → List (Stage (Client B M V D W S OFFERS OUT)),
-        (∀ i < n, StagesOf asRef cl inst EInst entropy (st i) (act i) (obs i) (st (i + 1))
-          (stages i)) ∧
-        let tr := (traceOf asRef inst stages n).1
-        Dhcp.ClientRunOk (ofU8 config.htype) (ofBytes (DhcpEngineSend.hwOf config))
-          (config.known_server.map ofU32) (srcOf EInst entropy tr) pol id (tr.map (·.1)) ∧
-        ∀ k ≤ n, DueBy (srcOf EInst entropy tr) ((traceOf asRef inst stages k).1.map (·.1))
-          (st k).now.val
 
 end DhcpClientView

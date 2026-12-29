@@ -24,15 +24,15 @@ open DhcpClientView
 
 section Expire
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type} {OUT : Nat}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- The client state the spec reads after a restart: the lease, the
 remembered lease, the chosen offer, the offers, the lease under check and the
 INFORM address are gone; the rest stays. -/
-theorem restart_state (c : Client B M V D W S OFFERS OUT) (g : Ghost) (t ei : U64)
-    (a : Std.Array (Option (Offer B)) OFFERS) (q : fictionet_core.queue.Queue (Output B) OUT)
+theorem restart_state (c : Client B M O Q V W S) (g : Ghost) (t ei : U64)
+    (a : O) (q : fictionet_core.queue.Ring (Output B) Q)
     (pa : Option U32) :
     stateOf asRef inst { c with
         previous_address := pa, outputs := q,
@@ -46,10 +46,10 @@ theorem restart_state (c : Client B M V D W S OFFERS OUT) (g : Ghost) (t ei : U6
 
 /-- An expiry, a lease under check's expiry or a restart adds no
 retransmission context and keeps the last 'xid'. -/
-theorem init_state_facts (c : Client B M V D W S OFFERS OUT) (g : Ghost) (t ei : U64)
-    (a : Std.Array (Option (Offer B)) OFFERS) (q : fictionet_core.queue.Queue (Output B) OUT)
+theorem init_state_facts (c : Client B M O Q V W S) (g : Ghost) (t ei : U64)
+    (a : O) (q : fictionet_core.queue.Ring (Output B) Q)
     (pa : Option U32) :
-    let c₂ : Client B M V D W S OFFERS OUT := { c with
+    let c₂ : Client B M O Q V W S := { c with
         previous_address := pa, outputs := q,
         next_at := some t, choose_at := none, phase := Phase.Init, entropy_index := ei,
         tries := 0#u64, known_tried := false, inform_address := none, offer_count := 0#usize,
@@ -62,11 +62,11 @@ theorem init_state_facts (c : Client B M V D W S OFFERS OUT) (g : Ghost) (t ei :
 the items `pushed` (none of them a send), as a spec step `r` from the
 client's own state. -/
 theorem restart_round (config : ClientConfig) (vals : Slice U8) (entropy : E) (g : Ghost)
-    (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT)))
-    (c : Client B M V D W S OFFERS OUT) (t ei : U64) (a : Std.Array (Option (Offer B)) OFFERS)
-    (q : fictionet_core.queue.Queue (Output B) OUT) (pa : Option U32) (pushed : List (Output B))
-    (hinv : Inv asRef inst EInst config vals entropy c g T)
-    (hq : QueueProofs.Holds q (itemsOf c.outputs ++ pushed))
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S)))
+    (c : Client B M O Q V W S) (t ei : U64) (a : O)
+    (q : fictionet_core.queue.Ring (Output B) Q) (pa : Option U32) (pushed : List (Output B))
+    (hinv : Inv asRef inst OUT EInst config vals entropy c g T)
+    (hq : Queued inst OUT q (itemsOf inst c.outputs ++ pushed))
     (hroom : pushed.length ≤ unchecked c)
     (hnosend : ∀ x ∈ pushed, ∀ s, x ≠ .Send s)
     (ev : Dhcp.ClientEvent) (hev : ev = .expire c.now.val)
@@ -77,18 +77,18 @@ theorem restart_round (config : ClientConfig) (vals : Slice U8) (entropy : E) (g
     (hexp : Dhcp.ClientExpiryMust (stateOf asRef inst c g) ev)
     (hwait : (stateOf asRef inst c g).retryWaiting = false)
     (hhead : T = [] → False) :
-    let c₂ : Client B M V D W S OFFERS OUT := { c with
+    let c₂ : Client B M O Q V W S := { c with
         previous_address := pa, outputs := q,
         next_at := some t, choose_at := none, phase := Phase.Init, entropy_index := ei,
         tries := 0#u64, known_tried := false, inform_address := none, offer_count := 0#usize,
         lease := none, candidate := none, chosen := none, remembered := none, offers := a }
-    StageConcl asRef inst EInst config vals entropy g T ⟨c, some ev, c₂⟩ := by
+    StageConcl asRef inst OUT EInst config vals entropy g T ⟨c, some ev, c₂⟩ := by
   intro c₂
   subst hev
-  have hit : itemsOf q = itemsOf c.outputs ++ pushed := items_of_holds q _ hq
-  have hsend : sendsIn c c₂ = [] := by
+  have hit : itemsOf inst q = itemsOf inst c.outputs ++ pushed := itemsOf_of_queued hq
+  have hsend : sendsIn inst c c₂ = [] := by
     unfold sendsIn
-    show ((itemsOf q).drop (itemsOf c.outputs).length).filterMap _ = []
+    show ((itemsOf inst q).drop (itemsOf inst c.outputs).length).filterMap _ = []
     rw [hit, List.drop_left]
     rw [List.filterMap_eq_nil_iff]
     intro x hx
@@ -119,9 +119,6 @@ theorem restart_round (config : ClientConfig) (vals : Slice U8) (entropy : E) (g
               cases sf with
                 | leasePhase => exact fun h => by simp [c₂] at h
                 | candidatePhase => exact fun h => by simp [c₂] at h
-                | offerCountLe =>
-                  dsimp only [DhcpClientInvFrame.ShapeFld.holds]
-                  show (0#usize).val ≤ OFFERS.val; simp
                 | leaseTimes => exact fun l h => by simp [c₂] at h
                 | candidateTimes => exact fun l h => by simp [c₂] at h
                 | rememberedTimes => exact fun l h => by simp [c₂] at h
@@ -146,13 +143,13 @@ theorem restart_round (config : ClientConfig) (vals : Slice U8) (entropy : E) (g
               cases f with
                 | queue =>
                   dsimp only [DhcpClientInvFrame.Fld.holds]
-                  show QueueProofs.Holds q (itemsOf q); rw [hit]; exact hq
+                  show Queued inst OUT q (itemsOf inst q); rw [hit]; exact hq
                 | queueRoom =>
                   dsimp only [DhcpClientInvFrame.Fld.holds]
                   have := hinv.queue_room
-                  show (itemsOf q).length + unchecked c₂ ≤ OUT.val
+                  show (itemsOf inst q).length + unchecked c₂ ≤ OUT
                   rw [hit, List.length_append]
-                  show (itemsOf c.outputs).length + pushed.length + 0 ≤ OUT.val
+                  show (itemsOf inst c.outputs).length + pushed.length + 0 ≤ OUT
                   omega
                 | start => exact fun h => by simp at h
                 | lastState =>
@@ -233,9 +230,9 @@ theorem restart_round (config : ClientConfig) (vals : Slice U8) (entropy : E) (g
 /-- A lease in use: BOUND, RENEWING or REBINDING, with no INFORM address and
 no lease under check. -/
 theorem lease_in_use (config : ClientConfig) (vals : Slice U8) (entropy : E) (g : Ghost)
-    (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT)))
-    (c : Client B M V D W S OFFERS OUT) (L : Lease B)
-    (hinv : Inv asRef inst EInst config vals entropy c g T) (hL : c.lease = some L) :
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S)))
+    (c : Client B M O Q V W S) (L : Lease B)
+    (hinv : Inv asRef inst OUT EInst config vals entropy c g T) (hL : c.lease = some L) :
     (c.phase = .Bound ∨ c.phase = .Renewing ∨ c.phase = .Rebinding) ∧
       c.inform_address = none ∧ c.candidate = none := by
   have hu : usesLease c.phase = true := hinv.shape.lease_phase (by rw [hL]; rfl)
@@ -254,7 +251,7 @@ theorem lease_in_use (config : ClientConfig) (vals : Slice U8) (entropy : E) (g 
       rcases hph with h | h | h <;> rcases this with h' | h' <;> rw [h] at h' <;> cases h'
 
 /-- The lease expires: `Dhcp.ClientStep.expire`. -/
-theorem expire_ok : ExpireOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EInst := by
+theorem expire_ok : ExpireOk (OUT := OUT) asRef cl inst EInst := by
   intro _ config vals entropy c c₁ g T hinv hfresh ht hf
   have hcalm : Calm c := ⟨hinv.shape.started_le, hinv.now_le⟩
   have htm := timer_of_timer asRef cl inst c _ hcalm ht
@@ -271,13 +268,13 @@ theorem expire_ok : ExpireOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EInst
     rcases hph with h | h | h <;> simp [h]
   have hroom := hinv.queue_room
   obtain ⟨q', hq'eq, hq'h⟩ := DhcpEngineClient.notice_spec asRef cl inst
-    { c with previous_address := some (addrOf c) } (itemsOf c.outputs) hinv.queue
+    { c with previous_address := some (addrOf c) } (itemsOf inst c.outputs) hinv.queue
     (Notice.StopAddress (addrOf c)) (by omega)
   rw [hq'eq] at hn3
   simp only [Result.ok.injEq] at hn3
   subst hn3
   obtain ⟨t, ei, a, ⟨rfl, htlt, hei⟩⟩ := restart_eq asRef cl inst EInst _ c₂ entropy 0#u64 hr3
-  have hev : eventOf asRef c .Expire = some (.expire c.now.val) := rfl
+  have hev : eventOf asRef inst c .Expire = some (.expire c.now.val) := rfl
   rw [hev]
   have hswait : (stateOf asRef inst c g).retryWaiting = false := by
     rcases hph with h | h | h <;> simp [stateOf, Dhcp.ClientState.retryWaiting, phaseOf, h]
@@ -304,7 +301,7 @@ theorem expire_ok : ExpireOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EInst
   exact ⟨rfl, by show ei.val ≤ c.entropy_index.val + 4; omega, by show (0#u64).val ≤ _; simp⟩
 
 /-- The lease under check expires: `Dhcp.ClientStep.checkExpire`. -/
-theorem candidate_expire_ok : CandidateExpireOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EInst := by
+theorem candidate_expire_ok : CandidateExpireOk (OUT := OUT) asRef cl inst EInst := by
   intro _ config vals entropy c c₁ g T hinv hfresh ht hf
   have hcalm : Calm c := ⟨hinv.shape.started_le, hinv.now_le⟩
   have htm := timer_of_timer asRef cl inst c _ hcalm ht
@@ -328,7 +325,7 @@ theorem candidate_expire_ok : CandidateExpireOk (OFFERS := OFFERS) (OUT := OUT) 
   simp only [Result.ok.injEq, Prod.mk.injEq, true_and] at hf
   subst hf
   obtain ⟨t, ei, a, ⟨rfl, htlt, hei⟩⟩ := restart_eq asRef cl inst EInst c c₂ entropy 0#u64 hc₂
-  have hev : eventOf asRef c .CandidateExpire = some (.expire c.now.val) := rfl
+  have hev : eventOf asRef inst c .CandidateExpire = some (.expire c.now.val) := rfl
   rw [hev]
   have hswait : (stateOf asRef inst c g).retryWaiting = false := by
     simp [stateOf, Dhcp.ClientState.retryWaiting, hL]
@@ -355,7 +352,7 @@ theorem candidate_expire_ok : CandidateExpireOk (OFFERS := OFFERS) (OUT := OUT) 
         next_at := some t, choose_at := none, phase := Phase.Init, entropy_index := ei,
         tries := 0#u64, known_tried := false, inform_address := none, offer_count := 0#usize,
         lease := none, candidate := none, chosen := none, remembered := none, offers := a } :
-          Client B M V D W S OFFERS OUT) =
+          Client B M O Q V W S) =
       { c with
         next_at := some t, choose_at := none, phase := Phase.Init, entropy_index := ei,
         tries := 0#u64, known_tried := false, inform_address := none, offer_count := 0#usize,

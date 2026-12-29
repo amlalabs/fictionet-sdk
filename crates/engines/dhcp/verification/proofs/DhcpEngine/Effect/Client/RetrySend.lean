@@ -21,41 +21,41 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S E : Type _} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- The first part of a `retry_send`: SELECTING prepares the DHCPDISCOVER;
 the other phases keep the client. -/
-inductive RetryPrepared (c : Client B M V D W S OFFERS OUT) (old : U32) :
-    Client B M V D W S OFFERS OUT → Prop
-  | selecting {c₁ : Client B M V D W S OFFERS OUT} (phase : c.phase = Phase.Selecting)
+inductive RetryPrepared (c : Client B M O Q V W S) (old : U32) :
+    Client B M O Q V W S → Prop
+  | selecting {c₁ : Client B M O Q V W S} (phase : c.phase = Phase.Selecting)
       (prepare : Client.prepare_discover asRef cl inst c old = ok c₁) : RetryPrepared c old c₁
   | other (phase : c.phase ≠ Phase.Selecting) : RetryPrepared c old c
 
 /-- A run of `Client::retry_send`: one constructor per resend outcome. -/
-inductive RetrySendRun (c : Client B M V D W S OFFERS OUT) (entropy : E) (old : U32) :
-    Client B M V D W S OFFERS OUT → Prop
-  | backoff {c₁ c₂ c₃ : Client B M V D W S OFFERS OUT} {kind : Kind}
+inductive RetrySendRun (c : Client B M O Q V W S) (entropy : E) (old : U32) :
+    Client B M O Q V W S → Prop
+  | backoff {c₁ c₂ c₃ : Client B M O Q V W S} {kind : Kind}
       (prepared : RetryPrepared asRef cl inst c old c₁)
       (resend : Client.resend asRef cl inst c₁ = ok (.Backoff kind))
       (emit : Client.emit asRef cl inst c₁ kind = ok c₂)
       (retry : Client.schedule_retry asRef cl inst EInst c₂ entropy = ok c₃) :
       RetrySendRun c entropy old c₃
-  | renewal {c₁ c₂ c₃ : Client B M V D W S OFFERS OUT} {kind : Kind} {target : Option U64}
+  | renewal {c₁ c₂ c₃ : Client B M O Q V W S} {kind : Kind} {target : Option U64}
       (prepared : RetryPrepared asRef cl inst c old c₁)
       (resend : Client.resend asRef cl inst c₁ = ok (.Renewal kind target))
       (emit : Client.emit asRef cl inst c₁ kind = ok c₂)
       (renewal : Client.schedule_renewal asRef cl inst EInst c₂ entropy target = ok c₃) :
       RetrySendRun c entropy old c₃
-  | nothing {c₁ : Client B M V D W S OFFERS OUT}
+  | nothing {c₁ : Client B M O Q V W S}
       (prepared : RetryPrepared asRef cl inst c old c₁)
       (resend : Client.resend asRef cl inst c₁ = ok .Nothing) :
       RetrySendRun c entropy old { c₁ with next_at := none }
 
 /-- The effect lemma of `Client::retry_send`. -/
-theorem retry_send_effect (c : Client B M V D W S OFFERS OUT) (entropy : E) (old : U32)
-    (c' : Client B M V D W S OFFERS OUT) :
+theorem retry_send_effect (c : Client B M O Q V W S) (entropy : E) (old : U32)
+    (c' : Client B M O Q V W S) :
     Client.retry_send asRef cl inst EInst c entropy old = ok c' ↔
       RetrySendRun asRef cl inst EInst c entropy old c' := by
   unfold Client.retry_send

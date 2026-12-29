@@ -21,12 +21,12 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S : Type _} {OFFERS OUT : Usize}
+variable {B M O Q V W S : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S)
+  (inst : Memory M B O Q V W S)
 
 /-- The client's own vendor class, for a message without option 60. -/
-inductive OwnVendor (c : Client B M V D W S OFFERS OUT) (vals : Slice U8)
+inductive OwnVendor (c : Client B M O Q V W S) (vals : Slice U8)
     (vendors : Slice server.config.Span) : Bool → Prop
   | none (cls : c.config.vendor_class = none) : OwnVendor c vals vendors false
   | some {v : server.config.Span} {s : Slice U8} {b : Bool}
@@ -35,50 +35,50 @@ inductive OwnVendor (c : Client B M V D W S OFFERS OUT) (vals : Slice U8)
 
 /-- A run of `Client::vendor_recognized`: one constructor per place the
 vendor class is read from. -/
-inductive VendorRecognizedRun (c : Client B M V D W S OFFERS OUT) (m : Received B) :
-    Bool × Client B M V D W S OFFERS OUT → Prop
-  | absent {c₁ : Client B M V D W S OFFERS OUT} {vals : Slice U8}
+inductive VendorRecognizedRun (c : Client B M O Q V W S) (m : Received B) :
+    Bool × Client B M O Q V W S → Prop
+  | absent {c₁ : Client B M O Q V W S} {vals : Slice U8}
       {vendors : Slice server.config.Span} {b : Bool}
       (locate : Client.locate asRef cl inst c m 60#u8 = ok (.Absent, c₁))
-      (values : inst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref c₁.arenas.values = ok vals)
-      (vendorList : inst.coreconvertAsRefSelf_VendorsSliceSpanInst.as_ref c₁.arenas.vendors =
+      (values : inst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref c₁.values = ok vals)
+      (vendorList : inst.coreconvertAsRefSelf_VendorsSliceSpanInst.as_ref c₁.vendors =
         ok vendors)
       (own : OwnVendor c₁ vals vendors b) :
       VendorRecognizedRun c m (b, c₁)
-  | no_room {c₁ : Client B M V D W S OFFERS OUT} {vals : Slice U8}
+  | no_room {c₁ : Client B M O Q V W S} {vals : Slice U8}
       {vendors : Slice server.config.Span} {b : Bool}
       (locate : Client.locate asRef cl inst c m 60#u8 = ok (.NoRoom, c₁))
-      (values : inst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref c₁.arenas.values = ok vals)
-      (vendorList : inst.coreconvertAsRefSelf_VendorsSliceSpanInst.as_ref c₁.arenas.vendors =
+      (values : inst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref c₁.values = ok vals)
+      (vendorList : inst.coreconvertAsRefSelf_VendorsSliceSpanInst.as_ref c₁.vendors =
         ok vendors)
       (own : OwnVendor c₁ vals vendors b) :
       VendorRecognizedRun c m (b, c₁)
-  | at_ {c₁ : Client B M V D W S OFFERS OUT} {vals sl s : Slice U8}
+  | at_ {c₁ : Client B M O Q V W S} {vals sl s : Slice U8}
       {vendors : Slice server.config.Span} {pos n e : Usize} {b : Bool}
       (locate : Client.locate asRef cl inst c m 60#u8 = ok (.At pos n, c₁))
-      (values : inst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref c₁.arenas.values = ok vals)
-      (vendorList : inst.coreconvertAsRefSelf_VendorsSliceSpanInst.as_ref c₁.arenas.vendors =
+      (values : inst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref c₁.values = ok vals)
+      (vendorList : inst.coreconvertAsRefSelf_VendorsSliceSpanInst.as_ref c₁.vendors =
         ok vendors)
       (bytes : asRef.as_ref m.payload = ok sl) (stop : pos + n = ok e)
       (value : core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8) sl
         { start := pos, «end» := e } = ok s)
       (listed : listed vals vendors s = ok b) :
       VendorRecognizedRun c m (b, c₁)
-  | held {c₁ : Client B M V D W S OFFERS OUT} {vals sc s : Slice U8}
+  | held {c₁ : Client B M O Q V W S} {vals sc s : Slice U8}
       {vendors : Slice server.config.Span} {n : Usize} {b : Bool}
       (locate : Client.locate asRef cl inst c m 60#u8 = ok (.Held n, c₁))
-      (values : inst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref c₁.arenas.values = ok vals)
-      (vendorList : inst.coreconvertAsRefSelf_VendorsSliceSpanInst.as_ref c₁.arenas.vendors =
+      (values : inst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref c₁.values = ok vals)
+      (vendorList : inst.coreconvertAsRefSelf_VendorsSliceSpanInst.as_ref c₁.vendors =
         ok vendors)
-      (scratch : inst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref c₁.arenas.scratch = ok sc)
+      (scratch : inst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref c₁.scratch = ok sc)
       (value : core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice U8) sc
         { «end» := n } = ok s)
       (listed : listed vals vendors s = ok b) :
       VendorRecognizedRun c m (b, c₁)
 
 /-- The effect lemma of `Client::vendor_recognized`. -/
-theorem vendor_recognized_effect (c : Client B M V D W S OFFERS OUT) (m : Received B)
-    (r : Bool × Client B M V D W S OFFERS OUT) :
+theorem vendor_recognized_effect (c : Client B M O Q V W S) (m : Received B)
+    (r : Bool × Client B M O Q V W S) :
     Client.vendor_recognized asRef cl inst c m = ok r ↔
       VendorRecognizedRun asRef cl inst c m r := by
   unfold Client.vendor_recognized

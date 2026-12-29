@@ -5,7 +5,7 @@ open fictionet_engine_dhcp fictionet_proto_dhcp
 
 namespace DhcpEngineSend
 
-variable {B M V D W S : Type _}
+variable {B M O Q V W S : Type _}
 
 /-! ## RFC 2131 / 2132 conformance of `Client.message` -/
 
@@ -63,10 +63,9 @@ private theorem sendToMessage_requestedIp (cfg : ClientConfig)
 /-- Every message built by `Client.message` satisfies `Dhcp.ClientSendMust`
 (RFC 2131 §2, §3, §4.3.2 Table 4, §4.4 Table 5). -/
 theorem message_client_send_must
-     {OFFERS OUT : Usize}
     (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
-    (corecloneCloneInst : core.clone.Clone B) (inst : Memory M V D W S)
-    (self : Client B M V D W S OFFERS OUT) (kind : Kind) (offer : Dhcp.Message) (send : Send)
+    (corecloneCloneInst : core.clone.Clone B) (inst : Memory M B O Q V W S)
+    (self : Client B M O Q V W S) (kind : Kind) (offer : Dhcp.Message) (send : Send)
     (vals : List U8)
     (hoffer : ∀ xid server address, kind = .Select xid server address →
       offer.serverId = some (u32Of server) ∧
@@ -207,10 +206,9 @@ theorem selectDest_known_or_broadcast (tries : U64) (known_tried : Bool)
 /-- Every message built by `Client.message` satisfies `Dhcp.ClientDestOk`
 (RFC 2131 §3.1 step 3, §4.1, §4.3.2, §4.4.1–§4.4.4). -/
 theorem message_client_dest_ok
-     {OFFERS OUT : Usize}
     (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
-    (corecloneCloneInst : core.clone.Clone B) (inst : Memory M V D W S)
-    (self : Client B M V D W S OFFERS OUT) (kind : Kind) (offer : Dhcp.Message) (send : Send)
+    (corecloneCloneInst : core.clone.Clone B) (inst : Memory M B O Q V W S)
+    (self : Client B M O Q V W S) (kind : Kind) (offer : Dhcp.Message) (send : Send)
     (hknown : ∀ a, self.config.known_server = some a → Dhcp.hostAddress (u32Of a) = true)
     (hsrv : ∀ a s, (kind = .Renew a s ∨ kind = .Release a s) → s ≠ BROADCAST)
     (hmsg : Client.message coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self kind = ok send) :
@@ -249,10 +247,9 @@ BROADCAST bit per §4.1, option 56 ('message') per Table 5, option 57 ('maximum
 DHCP message size') on DISCOVER/REQUEST per §3.5, and no lease-time codes
 (51, 58, 59) in INFORM's PRL when `!self.discover_sent` per §4.4.3. -/
 theorem message_client_send_should
-     {OFFERS OUT : Usize}
     (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
-    (corecloneCloneInst : core.clone.Clone B) (inst : Memory M V D W S)
-    (self : Client B M V D W S OFFERS OUT) (kind : Kind) (offer : Dhcp.Message) (send : Send)
+    (corecloneCloneInst : core.clone.Clone B) (inst : Memory M B O Q V W S)
+    (self : Client B M O Q V W S) (kind : Kind) (offer : Dhcp.Message) (send : Send)
     (vals : List U8)
     (hinform : ∀ a, kind = .Inform a → self.discover_sent = false)
     (hmsg : Client.message coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self kind = ok send) :
@@ -354,10 +351,9 @@ theorem message_client_send_should
 option 60 on non-Decline/Release messages equals `config.vendor_class`
 (RFC 2131 §4.2, Table 5). -/
 theorem message_vendor_class_should
-     {OFFERS OUT : Usize}
     (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
-    (corecloneCloneInst : core.clone.Clone B) (inst : Memory M V D W S)
-    (self : Client B M V D W S OFFERS OUT) (kind : Kind) (offer : Dhcp.Message) (send : Send)
+    (corecloneCloneInst : core.clone.Clone B) (inst : Memory M B O Q V W S)
+    (self : Client B M O Q V W S) (kind : Kind) (offer : Dhcp.Message) (send : Send)
     (vals : List U8)
     (hmsg : Client.message coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self kind = ok send) :
     Dhcp.VendorClassShould (self.config.vendor_class.map (fun sp => specBytes (spanOctets vals sp)))

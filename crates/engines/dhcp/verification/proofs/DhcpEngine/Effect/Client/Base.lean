@@ -23,7 +23,7 @@ open fictionet_engine_dhcp fictionet_proto_dhcp
 
 namespace DhcpEngineClient
 
-variable {B E M V D W S : Type}
+variable {B E M O Q V W S : Type}
 
 /-! ## Common helper lemmas on translated primitives -/
 
@@ -48,44 +48,47 @@ theorem reached_iff_ltT (now : U64) (target : Option U64) :
       have hlt : now.val < t.val := by omega
       simp [ht, hlt]
 
-theorem output_room_spec {OFFERS OUT : Usize}
-    (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
-    (self : Client B M V D W S OFFERS OUT) (xs : List (Output B))
-    (hq : QueueProofs.Holds self.outputs xs)
-    (_hOUT : 6 ≤ OUT.val) (hlen : xs.length + 6 ≤ OUT.val) :
+theorem output_room_spec {OUT : Nat}
+    (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
+    (inst : Memory M B O Q V W S)
+    (self : Client B M O Q V W S) (xs : List (Output B))
+    (hq : Queued inst OUT self.outputs xs)
+    (_hOUT : 6 ≤ OUT) (hlen : xs.length + 6 ≤ OUT) :
     Client.output_room asRef cl inst self = ok true := by
   exact DhcpEffect.output_room_of_room asRef cl inst hq hlen
 
-theorem push_spec {OFFERS OUT : Usize}
-    (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
-    (self : Client B M V D W S OFFERS OUT) (xs : List (Output B))
-    (hq : QueueProofs.Holds self.outputs xs) (item : Output B)
-    (hroom : xs.length < OUT.val) :
+theorem push_spec {OUT : Nat}
+    (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
+    (inst : Memory M B O Q V W S)
+    (self : Client B M O Q V W S) (xs : List (Output B))
+    (hq : Queued inst OUT self.outputs xs) (item : Output B)
+    (hroom : xs.length < OUT) :
     ∃ q', Client.push asRef cl inst self item = ok { self with outputs := q' } ∧
-      QueueProofs.Holds q' (xs ++ [item]) := by
-  obtain ⟨r, q', hp, hres⟩ := QueueProofs.push_spec self.outputs xs hq item
+      Queued inst OUT q' (xs ++ [item]) := by
+  obtain ⟨r, q', hp, hres⟩ := RingProofs.push_spec hq.1 hq.2 item
   rcases hres with ⟨-, -, hq'⟩ | ⟨hfull, -⟩
-  · exact ⟨q', (DhcpEffect.push_effect asRef cl inst self item _).mpr ⟨r, q', hp, rfl⟩, hq'⟩
+  · exact ⟨q', (DhcpEffect.push_effect asRef cl inst self item _).mpr ⟨r, q', hp, rfl⟩, hq.1, hq'⟩
   · omega
 
-theorem notice_spec {OFFERS OUT : Usize}
-    (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
-    (self : Client B M V D W S OFFERS OUT) (xs : List (Output B))
-    (hq : QueueProofs.Holds self.outputs xs) (n : Notice B)
-    (hroom : xs.length < OUT.val) :
+theorem notice_spec {OUT : Nat}
+    (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
+    (inst : Memory M B O Q V W S)
+    (self : Client B M O Q V W S) (xs : List (Output B))
+    (hq : Queued inst OUT self.outputs xs) (n : Notice B)
+    (hroom : xs.length < OUT) :
     ∃ q', Client.notice asRef cl inst self n = ok { self with outputs := q' } ∧
-      QueueProofs.Holds q' (xs ++ [.Notice n]) :=
+      Queued inst OUT q' (xs ++ [.Notice n]) :=
   push_spec asRef cl inst self xs hq (.Notice n) hroom
 
 /-! ## Option lookup and `Client.identified` ↔ `Dhcp.ClientState.matches` -/
 
 /-- The scratch arena's laws. -/
-abbrev ScratchLawful (inst : Memory M V D W S) : Prop :=
+abbrev ScratchLawful (inst : Memory M B O Q V W S) : Prop :=
   Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_ScratchSliceU8Inst
     inst.coreconvertAsMutSelf_ScratchSliceU8Inst
 
 /-- The values arena's laws. -/
-abbrev ValuesLawful (inst : Memory M V D W S) : Prop :=
+abbrev ValuesLawful (inst : Memory M B O Q V W S) : Prop :=
   Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_ValuesSliceU8Inst
     inst.coreconvertAsMutSelf_ValuesSliceU8Inst
 
@@ -103,9 +106,9 @@ def LocateMatch (decoded : Dhcp.Reading) (sl sc' : Slice U8) (code : U8) : dhcp.
 
 /-- Result of `Client.locate`: locates option `code` in a received message,
 updating only the scratch arena while preserving its length. -/
-structure LocateResult {OFFERS OUT : Usize}
+structure LocateResult
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-    (inst : Memory M V D W S) (c : Client B M V D W S OFFERS OUT)
+    (inst : Memory M B O Q V W S) (c : Client B M O Q V W S)
     (message : Received B) (sl : Slice U8) (code : U8) where
   decoded : Dhcp.Reading
   located : dhcp.Located
@@ -113,25 +116,26 @@ structure LocateResult {OFFERS OUT : Usize}
   scratch_slice : Slice U8
   decode_ok : Dhcp.decode (ofBytes sl.val) = .ok decoded
   result : Client.locate asRef cl inst c message code =
-    ok (located, { c with arenas := { c.arenas with scratch := scratch' } })
+    ok (located, { c with scratch := scratch' })
   scratch_ref : inst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref scratch' = ok scratch_slice
   scratch_ge : sl.val.length ≤ scratch_slice.val.length
-  scratch_len : ∀ sc0, inst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref c.arenas.scratch = ok sc0 →
+  scratch_len : ∀ sc0, inst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref c.scratch = ok sc0 →
     scratch_slice.val.length = sc0.val.length
   matches_opt : LocateMatch decoded sl scratch_slice code located
 
-theorem locate_spec {OFFERS OUT : Usize}
-    (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
-    (self : Client B M V D W S OFFERS OUT) (message : Received B) (sl : Slice U8) (code : U8)
+theorem locate_spec
+    (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
+    (inst : Memory M B O Q V W S)
+    (self : Client B M O Q V W S) (message : Received B) (sl : Slice U8) (code : U8)
     (hasRef : asRef.as_ref message.payload = ok sl)
     (hdec : dhcp.decode sl = ok (.Ok message.reading))
     (idx0 : dhcp.Index)
     (hidx : dhcp.Index.build idx0 sl message.reading.overload = ok self.index)
     (hlaw : ScratchLawful inst)
-    (hscr : ∀ sc, inst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref self.arenas.scratch = ok sc →
+    (hscr : ∀ sc, inst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref self.scratch = ok sc →
       sl.val.length ≤ sc.val.length) :
     Nonempty (LocateResult asRef cl inst self message sl code) := by
-  obtain ⟨sc, back, hr, ⟨hm, hback⟩⟩ := hlaw self.arenas.scratch
+  obtain ⟨sc, back, hr, ⟨hm, hback⟩⟩ := hlaw self.scratch
   have hscr' : sl.val.length ≤ sc.val.length := hscr sc hr
   obtain ⟨rd, idx', r, ⟨out', hrd, hb, ⟨hhas, hlo, hmatch⟩⟩⟩ :=
     DhcpRfc.locate_rfc sl sc message.reading idx0 code hdec hscr'
@@ -142,7 +146,7 @@ theorem locate_spec {OFFERS OUT : Usize}
     exact ⟨{
       decoded := rd
       located := .Absent
-      scratch' := self.arenas.scratch
+      scratch' := self.scratch
       scratch_slice := sc
       decode_ok := hrd
       result := by
@@ -189,23 +193,24 @@ theorem locate_spec {OFFERS OUT : Usize}
         | NoRoom => exact hmatch
     }⟩
 
-theorem identified_spec {OFFERS OUT : Usize}
-    (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
-    (self : Client B M V D W S OFFERS OUT) (message : Received B) (sl : Slice U8)
+theorem identified_spec
+    (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
+    (inst : Memory M B O Q V W S)
+    (self : Client B M O Q V W S) (message : Received B) (sl : Slice U8)
     (hasRef : asRef.as_ref message.payload = ok sl)
     (hdec : dhcp.decode sl = ok (.Ok message.reading))
     (idx0 : dhcp.Index)
     (hidx : dhcp.Index.build idx0 sl message.reading.overload = ok self.index)
     (hlaw : ScratchLawful inst)
-    (hscr : ∀ sc, inst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref self.arenas.scratch = ok sc →
+    (hscr : ∀ sc, inst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref self.scratch = ok sc →
       sl.val.length ≤ sc.val.length)
     (vals : Slice U8)
-    (hvals : inst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref self.arenas.values = ok vals) :
+    (hvals : inst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref self.values = ok vals) :
     ∃ rd b scratch',
       Dhcp.decode (ofBytes sl.val) = .ok rd ∧
       Client.identified asRef cl inst self message =
-        ok (b, { self with arenas := { self.arenas with scratch := scratch' } }) ∧
-      (∀ sc0 sc1, inst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref self.arenas.scratch = ok sc0 →
+        ok (b, { self with scratch := scratch' }) ∧
+      (∀ sc0 sc1, inst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref self.scratch = ok sc0 →
         inst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref scratch' = ok sc1 →
         sc1.val.length = sc0.val.length) ∧
       (b = true ↔
@@ -220,7 +225,7 @@ theorem identified_spec {OFFERS OUT : Usize}
   have hkeep0 := rl.scratch_len
   have hmatch := rl.matches_opt
   have hkeep : ∀ sc0 sc1,
-      inst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref self.arenas.scratch = ok sc0 →
+      inst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref self.scratch = ok sc0 →
       inst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref rl.scratch' = ok sc1 →
       sc1.val.length = sc0.val.length := by
     intro sc0 sc1 h0 h1
@@ -240,8 +245,8 @@ theorem identified_spec {OFFERS OUT : Usize}
   unfold Client.identified
   simp only [hloc, bind_ok, uncurry]
   have hvals' : inst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref
-      ({ self with arenas := { self.arenas with scratch := rl.scratch' } } :
-        Client B M V D W S OFFERS OUT).arenas.values = ok vals := hvals
+      ({ self with scratch := rl.scratch' } :
+        Client B M O Q V W S).values = ok vals := hvals
   rw [hvals', bind_ok]
   cases hrl : rl.located with
   | NoRoom =>
@@ -360,8 +365,8 @@ theorem identified_spec {OFFERS OUT : Usize}
     obtain ⟨hbound, h61⟩ := hmatch
     have h61' : rl.decoded.msg.opts 61 = some (ofBytes (rl.scratch_slice.val.take n.val)) := h61
     have hsc'' : inst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref
-        ({ self with arenas := { self.arenas with scratch := rl.scratch' } } :
-          Client B M V D W S OFFERS OUT).arenas.scratch = ok rl.scratch_slice := hsc'
+        ({ self with scratch := rl.scratch' } :
+          Client B M O Q V W S).scratch = ok rl.scratch_slice := hsc'
     simp only [hsc'', bind_ok]
     obtain ⟨sub, hsub, hsubv⟩ := DhcpEffect.ok_of_spec
       (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec
@@ -381,9 +386,10 @@ theorem identified_spec {OFFERS OUT : Usize}
       exact (ofBytes_eq_iff id (rl.scratch_slice.val.take n.val)).symm
 
 /-- `Client.ack_for` matches `Dhcp.ClientState.requested`. -/
-theorem ack_for_spec {OFFERS OUT : Usize}
-    (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
-    (self : Client B M V D W S OFFERS OUT) (yiaddr : U32)
+theorem ack_for_spec
+    (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
+    (inst : Memory M B O Q V W S)
+    (self : Client B M O Q V W S) (yiaddr : U32)
     (s : Dhcp.ClientState)
     (hphase : s.phase = phaseOf self.phase)
     (hnotStop : self.phase ≠ .Stopped)

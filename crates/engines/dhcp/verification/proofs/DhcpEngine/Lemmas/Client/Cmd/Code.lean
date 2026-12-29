@@ -20,9 +20,9 @@ namespace DhcpClientView
 
 section Code
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type} {OUT : Nat}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- `x + 1` on a counter at most `2^62`. -/
 theorem add_one_of_ok (x i : U64) (hx : x.val ≤ 2 ^ 62) (h : x + 1#u64 = ok i) :
@@ -36,13 +36,13 @@ theorem add_one_of_ok (x i : U64) (hx : x.val ≤ 2 ^ 62) (h : x + 1#u64 = ok i)
 /-- `Client.select_xid` that returned `ok`: the identifier is the entropy
 word at the client's index, or, with sequential identifiers, the one after
 the last it picked; the client records it and moves past one word. -/
-theorem select_xid_of_ok (entropy : E) (c c' : Client B M V D W S OFFERS OUT) (xid : U32)
+theorem select_xid_of_ok (entropy : E) (c c' : Client B M O Q V W S) (xid : U32)
     (_he : c.entropy_index.val ≤ 2 ^ 62)
     (h : Client.select_xid asRef cl inst EInst c entropy = ok (xid, c')) :
     ∃ ei', c' = { c with last_xid := some xid, entropy_index := ei' } ∧
       ei'.val = c.entropy_index.val + 1 ∧
       (EInst.word entropy c.entropy_index = ok xid ∨
-        (c.config.transaction_identifiers = .Sequential ∧
+        (c.config.sequential_identifiers = true ∧
           ∃ prev, c.last_xid = some prev ∧ xid = U32.wrapping_add prev 1#u32)) := by
   obtain ⟨ei, e, hei, hx⟩ := DhcpEffect.select_xid_reads asRef cl inst EInst h
   exact ⟨ei, e, hei, hx.imp (fun h => h.2) id⟩
@@ -50,7 +50,7 @@ theorem select_xid_of_ok (entropy : E) (c c' : Client B M V D W S OFFERS OUT) (x
 /-- `Client.restart` that returned `ok`: INIT, everything of the exchange
 dropped, the next start after the delay plus one to ten seconds. The index
 may be a few words past `2^62` (a restart after the draws of its stage). -/
-theorem restart_of_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (delay : U64)
+theorem restart_of_ok (entropy : E) (c c₁ : Client B M O Q V W S) (delay : U64)
     (_hn : c.now.val ≤ 2 ^ 62) (_he : c.entropy_index.val ≤ 2 ^ 62 + 16) (_hd : delay.val ≤ 10000)
     (h : Client.restart asRef cl inst EInst c entropy delay = ok c₁) :
     ∃ t ei' a, c₁ = { c with
@@ -72,47 +72,42 @@ theorem restart_of_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (de
       t.val ≤ c.now.val + delay.val + 10000 := by
   cases (DhcpEffect.restart_effect asRef cl inst EInst c entropy delay c₁).mp h with
   | @run j at_ index cleared hj fits hat hidx hc =>
-    have ha := DhcpEngineSend.clear_offers_eq asRef cl inst { c with
-      next_at := some at_, phase := Phase.Init, entropy_index := index,
-      lease := none, candidate := none, chosen := none, remembered := none }
-    generalize Array.repeat OFFERS none = a at ha
-    rw [ha] at hc
-    obtain rfl := DhcpEffect.ok_inj hc
+    obtain ⟨a, rfl⟩ := DhcpEngineSend.clear_offers_ok asRef cl inst hc
     obtain ⟨x, -, hjv⟩ := DhcpEffect.draw_ok hj
     have h9000 : (9000#u64).val = 9000 := rfl
     exact ⟨at_, index, a, ⟨rfl, hidx, by omega, by omega⟩⟩
 
 /-- `Client.notice` that returned `ok`, with room in the queue. -/
-theorem notice_of_ok (c c₁ : Client B M V D W S OFFERS OUT) (n : Notice B) (xs : List (Output B))
-    (hq : QueueProofs.Holds c.outputs xs) (hr : xs.length < OUT.val)
+theorem notice_of_ok (c c₁ : Client B M O Q V W S) (n : Notice B) (xs : List (Output B))
+    (hq : Queued inst OUT c.outputs xs) (hr : xs.length < OUT)
     (h : Client.notice asRef cl inst c n = ok c₁) :
-    ∃ q, c₁ = { c with outputs := q } ∧ QueueProofs.Holds q (xs ++ [.Notice n]) := by
+    ∃ q, c₁ = { c with outputs := q } ∧ Queued inst OUT q (xs ++ [.Notice n]) := by
   obtain ⟨q, hn, hq'⟩ := DhcpEngineClient.notice_spec asRef cl inst c xs hq n hr
   rw [hn, Result.ok.injEq] at h
   exact ⟨q, h.symm, hq'⟩
 
 /-- A client with its own candidate field set again is itself. -/
-theorem with_candidate_self (c : Client B M V D W S OFFERS OUT) (o : Option (Lease B))
+theorem with_candidate_self (c : Client B M O Q V W S) (o : Option (Lease B))
     (h : o = c.candidate) : { c with candidate := o } = c := by
   subst h; rfl
 
 /-- Result of `Client.decline` on a candidate lease: queues `DHCPDECLINE` with
 a selected `xid` and restarts after at least ten seconds. -/
-structure DeclineResult (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
+structure DeclineResult (entropy : E) (c c₁ : Client B M O Q V W S)
     (l : Lease B) (xs : List (Output B)) where
   xid : U32
   ei1 : U64
   send : Send
-  outputs : fictionet_core.queue.Queue (Output B) OUT
+  outputs : fictionet_core.queue.Ring (Output B) Q
   next_at : U64
   ei' : U64
-  offers : Array (Option (Offer B)) OFFERS
+  offers : O
   ei1_val : ei1.val = c.entropy_index.val + 1
   message : Client.message asRef cl inst { c with last_xid := some xid, entropy_index := ei1 }
     (.Decline l.configuration.address l.server) = ok send
-  queue_holds : QueueProofs.Holds outputs (xs ++ [.Send { send with xid := xid }])
+  queue_holds : Queued inst OUT outputs (xs ++ [.Send { send with xid := xid }])
   client_eq : c₁ = { ({ ({ c with last_xid := some xid, entropy_index := ei1 } :
-          Client B M V D W S OFFERS OUT) with outputs := outputs } : Client B M V D W S OFFERS OUT) with
+          Client B M O Q V W S) with outputs := outputs } : Client B M O Q V W S) with
     next_at := some next_at,
     choose_at := none,
     phase := Phase.Init,
@@ -130,18 +125,18 @@ structure DeclineResult (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
   delay_lo : c.now.val + 11000 ≤ next_at.val
   delay_hi : next_at.val ≤ c.now.val + 20000
   xid_rule : EInst.word entropy c.entropy_index = ok xid ∨
-    (c.config.transaction_identifiers = .Sequential ∧
+    (c.config.sequential_identifiers = true ∧
       ∃ prev, c.last_xid = some prev ∧ xid = U32.wrapping_add prev 1#u32)
 
 /-- `Client.decline` on the lease under check: the DHCPDECLINE of its
 address to its server, with an identifier the client selects, queued after
 `xs`, then a restart after ten seconds. -/
-theorem decline_of_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (l : Lease B)
+theorem decline_of_ok (entropy : E) (c c₁ : Client B M O Q V W S) (l : Lease B)
     (hc : c.candidate = some l) (xs : List (Output B))
-    (hq : QueueProofs.Holds c.outputs xs) (hroom : xs.length < OUT.val)
+    (hq : Queued inst OUT c.outputs xs) (hroom : xs.length < OUT)
     (hn : c.now.val ≤ 2 ^ 62) (he : c.entropy_index.val ≤ 2 ^ 62)
     (h : Client.decline asRef cl inst EInst c entropy = ok c₁) :
-    Nonempty (DeclineResult asRef cl inst EInst entropy c c₁ l xs) := by
+    Nonempty (DeclineResult (OUT := OUT) asRef cl inst EInst entropy c c₁ l xs) := by
   cases (DhcpEffect.decline_effect asRef cl inst EInst c entropy c₁).mp h with
   | @run xid c' c₂ c₃ hsel he h =>
   have ha : DhcpEffect.declineAddress c = l.configuration.address := by
@@ -186,31 +181,29 @@ theorem decline_of_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (l 
 /-- `Client.bind` on the lease under check: BOUND with that lease, nothing
 retransmitted, the exchange's offers dropped; it queues after `xs` at most
 three outputs, none a send. -/
-theorem bind_of_ok (c c₁ : Client B M V D W S OFFERS OUT) (l : Lease B)
+theorem bind_of_ok (c c₁ : Client B M O Q V W S) (l : Lease B)
     (hc : c.candidate = some l) (xs : List (Output B))
-    (hq : QueueProofs.Holds c.outputs xs) (hroom : xs.length + 3 ≤ OUT.val)
+    (hq : Queued inst OUT c.outputs xs) (hroom : xs.length + 3 ≤ OUT)
     (h : Client.bind asRef cl inst c = ok c₁) :
     ∃ a q' new, c₁ = { c with
         next_at := none, phase := Phase.Bound, lease := some l, candidate := none,
         chosen := none, remembered := none, choose_at := none, offer_count := 0#usize,
         previous_address := none, offers := a, outputs := q' } ∧
-      QueueProofs.Holds q' (xs ++ new) ∧ new.length ≤ 3 ∧ ∀ o ∈ new, ∀ s, o ≠ .Send s := by
+      Queued inst OUT q' (xs ++ new) ∧ new.length ≤ 3 ∧ ∀ o ∈ new, ∀ s, o ≠ .Send s := by
   cases (DhcpEffect.bind_effect asRef cl inst c c₁).mp h with
   | none hc' => rw [hc] at hc'; cases hc'
   | @some l' conf c1' c2' c3' c4' hc' hconf h1 h2 h3 ha =>
   rw [hc] at hc'; cases hc'
-  let c1 : Client B M V D W S OFFERS OUT := { c with
+  let c1 : Client B M O Q V W S := { c with
     next_at := none, phase := Phase.Bound, lease := some l, candidate := none,
     chosen := none, remembered := none }
-  have hclr := DhcpEngineSend.clear_offers_eq asRef cl inst c1
-  generalize Array.repeat OFFERS none = a at hclr
-  cases DhcpEffect.ok_inj (hclr.symm.trans h1)
-  let c2 : Client B M V D W S OFFERS OUT := { c1 with
+  obtain ⟨a, rfl⟩ := DhcpEngineSend.clear_offers_ok asRef cl inst h1
+  let c2 : Client B M O Q V W S := { c1 with
     choose_at := none, offer_count := 0#usize, offers := a }
   obtain ⟨q1, hn1, hq1⟩ :=
     DhcpEngineClient.notice_spec asRef cl inst c2 xs hq (.Initialized conf) (by omega)
   cases DhcpEffect.ok_inj (hn1.symm.trans h2)
-  let c3 : Client B M V D W S OFFERS OUT := { c2 with outputs := q1 }
+  let c3 : Client B M O Q V W S := { c2 with outputs := q1 }
   obtain ⟨q2, hp2, hq2⟩ := DhcpEngineClient.push_spec asRef cl inst c3
     (xs ++ [.Notice (.Initialized conf)]) hq1 (.AnnounceAddress l.configuration.address)
     (by simp; omega)

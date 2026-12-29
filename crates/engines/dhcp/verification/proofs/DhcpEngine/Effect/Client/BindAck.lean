@@ -18,14 +18,14 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S : Type _} {OFFERS OUT : Usize}
+variable {B M O Q V W S : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S)
+  (inst : Memory M B O Q V W S)
 
 /-- A run of `Client::bind_ack`. -/
-inductive BindAckRun (c : Client B M V D W S OFFERS OUT) (l : Lease B) :
-    Client B M V D W S OFFERS OUT → Prop
-  | run {conf : Configuration B} {c' : Client B M V D W S OFFERS OUT}
+inductive BindAckRun (c : Client B M O Q V W S) (l : Lease B) :
+    Client B M O Q V W S → Prop
+  | run {conf : Configuration B} {c' : Client B M O Q V W S}
       (clone : Configuration.Insts.CoreCloneClone.clone cl l.configuration = ok conf)
       (notice : Client.notice asRef cl inst
         { c with next_at := none, phase := .Bound, lease := some l, candidate := none }
@@ -33,7 +33,7 @@ inductive BindAckRun (c : Client B M V D W S OFFERS OUT) (l : Lease B) :
       BindAckRun c l c'
 
 /-- The effect lemma of `Client::bind_ack`. -/
-theorem bind_ack_effect (c c' : Client B M V D W S OFFERS OUT) (l : Lease B) :
+theorem bind_ack_effect (c c' : Client B M O Q V W S) (l : Lease B) :
     Client.bind_ack asRef cl inst c l = ok c' ↔ BindAckRun asRef cl inst c l c' := by
   unfold Client.bind_ack
   constructor

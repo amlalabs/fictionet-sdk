@@ -1,6 +1,7 @@
 import DhcpEngine.Top.Rfc
 import DhcpRfcCheck
 import DhcpEngine.Record.Build
+import BlockProofs.Storage
 
 /-! # Concrete witnesses and inputs for `crates/engines/dhcp/verification/acceptance/EngineDhcpAcceptance.lean`
 
@@ -49,62 +50,52 @@ def sampleConfig : ClientConfig :=
     (required_offer_parameters := emptySpan) (minimum_offer_lease := Duration.Seconds 60#u32)
     (reboot_fallback := true)
 
-/-- An empty `Queue T 8#usize` backed by `Array.repeat`. -/
-def emptyQueue (T : Type) : fictionet_core.queue.Queue T 8#usize := DhcpBuild.emptyQueue T 8#usize
+/-- `n` places holding `x`, in the memory `Builder::build` takes from an allocator. -/
+def block {T : Type} (n : Nat) (x : T) (h : n ≤ 4294967295 := by decide) :
+    fictionet_block.block.Block T Unit :=
+  alloc.vec.Vec.mk (Slice.from (List.replicate n x) (by rw [List.length_replicate]; scalar_tac))
 
-theorem emptyQueue_holds (T : Type) : QueueProofs.Holds (emptyQueue T) [] := by
-  have h8 : (8#usize).val = 8 := rfl
-  have h0 : (0#usize).val = 0 := rfl
-  refine ⟨rfl, by simp [h8], ⟨fun _ => by simp [emptyQueue, DhcpBuild.emptyQueue, h0, h8], ?_⟩,
-    fun k hk => absurd hk (Nat.not_lt_zero _)⟩
-  intro k _ hk
-  rw [h8] at hk
-  have hpos : QueueProofs.pos 8 0 k = k := by
-    unfold QueueProofs.pos
-    simp [hk]
-  change (emptyQueue T).slots.val[QueueProofs.pos (8#usize).val (0#usize).val k]? = some none
-  rw [h8, h0, hpos]
-  simp only [emptyQueue, DhcpBuild.emptyQueue, Array.repeat, h8]
-  rcases k with _ | _ | _ | _ | _ | _ | _ | _ | k <;> first | rfl | omega
+theorem block_length {T : Type} (n : Nat) (x : T) (h : n ≤ 4294967295) :
+    (block n x h).slice.val.length = n :=
+  (congrArg List.length (Slice.from_val _ _)).trans List.length_replicate
 
-/-- Empty scratch arena of 512 bytes. -/
-def sampleScratch : Slice U8 :=
-  Slice.from (List.replicate 512 0#u8) (by rw [List.length_replicate]; scalar_tac)
+/-- The memory of a client `Builder::build` makes. -/
+abbrev Own : Type := owned.Owned Unit
+abbrev Offers : Type := fictionet_block.block.Block (Option (Offer (Slice U8))) Unit
+abbrev Outputs : Type := fictionet_block.block.Block (Option (Output (Slice U8))) Unit
+abbrev Values : Type := fictionet_block.block.Block U8 Unit
+abbrev Vendors : Type := fictionet_block.block.Block server.config.Span Unit
 
-/-- Arenas that are slices, read and written in place. -/
-def sampleMemory :
-    Memory Unit (Slice U8) (Slice Parameter) (Slice server.config.Span) (Slice U8) where
-  coreconvertAsRefSelf_ValuesSliceU8Inst := ⟨fun s => ok s⟩
-  coreconvertAsMutSelf_ValuesSliceU8Inst := ⟨fun s => ok (s, fun s' => s')⟩
-  coreconvertAsRefSelf_DefaultsSliceParameterInst := ⟨fun s => ok s⟩
-  coreconvertAsMutSelf_DefaultsSliceParameterInst := ⟨fun s => ok (s, fun s' => s')⟩
-  coreconvertAsRefSelf_VendorsSliceSpanInst := ⟨fun s => ok s⟩
-  coreconvertAsMutSelf_VendorsSliceSpanInst := ⟨fun s => ok (s, fun s' => s')⟩
-  coreconvertAsRefSelf_ScratchSliceU8Inst := ⟨fun s => ok s⟩
-  coreconvertAsMutSelf_ScratchSliceU8Inst := ⟨fun s => ok (s, fun s' => s')⟩
+abbrev sampleMemory : Memory Own (Slice U8) Offers Outputs Values Vendors Values :=
+  owned.Owned.Insts.Fictionet_engine_dhcpMemoryBBlockOptionOfferABlockOptionOutputABlockU8ABlockSpanABlockU8A
+    (Slice U8) Unit
 
-/-- Slices read and written in place are lawful arenas. -/
-theorem slice_lawful (T : Type) :
-    Machines.Storage.SliceLawful (⟨fun s => ok s⟩ : core.convert.AsRef (Slice T) (Slice T))
-      ⟨fun s => ok (s, fun s' => s')⟩ :=
-  fun x => ⟨x, fun s' => s', rfl, ⟨rfl, fun _ _ => rfl⟩⟩
+/-- Each of its five parts is lawful. -/
+theorem block_lawful (T : Type) :
+    Machines.Storage.SliceLawful (fictionet_block.block.Block.Insts.CoreConvertAsRefSlice T Unit)
+      (fictionet_block.block.Block.Insts.CoreConvertAsMutSlice T Unit) := by
+  rw [BlockProofs.block_as_mut]
+  exact fun x => ⟨x.slice, alloc.vec.Vec.mk, rfl, ⟨rfl, fun _ _ => rfl⟩⟩
 
 /-- An empty slice. -/
 def emptySlice (T : Type) : Slice T := Slice.from [] (by simp)
 
-/-- The arenas of `sampleClient`: no configuration octets, defaults or
-vendor classes, and `sampleScratch`. -/
-def sampleArenas : Arenas Unit (Slice U8) (Slice Parameter) (Slice server.config.Span) (Slice U8) :=
-  DhcpBuild.arenas (emptySlice U8) (emptySlice Parameter) (emptySlice server.config.Span)
-    sampleScratch
+/-- Room for 4 offers, 8 outputs and a message of 512 octets, and none for lists. -/
+def sampleArenas : Arenas (Slice U8) Own Offers Outputs Values Vendors Values :=
+  DhcpBuild.arenas (block 4 none) (block 8 none) (block 0 0#u8) (block 0 DhcpBuild.span)
+    (block 512 0#u8)
+
+theorem emptyQueue_holds :
+    RingProofs.Holds sampleMemory.coreconvertAsRefSelf_OutputsSliceOptionOutputInst 8
+      (DhcpBuild.emptyQueue sampleArenas.outputs) [] :=
+  ⟨sampleArenas.outputs.slice, rfl, block_length 8 none (by decide), rfl, by simp, fun h => h,
+    fun k hk => absurd hk (Nat.not_lt_zero _)⟩
 
 /-- A clean client in the given phase. -/
 def sampleClient (ph : Phase := Phase.Init) :
-    Client (Slice U8) Unit (Slice U8) (Slice Parameter) (Slice server.config.Span) (Slice U8)
-      4#usize 8#usize :=
+    Client (Slice U8) Own Offers Outputs Values Vendors Values :=
   DhcpBuild.client sampleConfig DhcpRfcCheck.emptyIndex sampleArenas (phase := ph)
     (now := 1000#u64) (xid := 0x12345678#u32) (tries := 1#u64) (request_at := 1000#u64)
-    (outputs := emptyQueue (Output (Slice U8)))
 
 /-- Host IP `192.0.2.10` (`0xC000020A`) and server IP `192.0.2.1` (`0xC0000201`). -/
 def clientIp : U32 := 3221225994#u32
@@ -269,21 +260,16 @@ theorem nakWire_bytes :
   intro x _
   rfl
 
-theorem nakWire_len : nakWire.val.length ≤ sampleScratch.val.length := by
-  have h1 : nakWire.val.length = 250 := by simp [nakWire]; decide +kernel
-  have h2 : sampleScratch.val.length = 512 := by
-    simp only [sampleScratch, Slice.from_val, List.length_replicate]
-  omega
-
-/-- The scratch arena of every `sampleClient` holds `nakWire`. -/
+/-- The scratch buffer of every `sampleClient` holds `nakWire`. -/
 theorem nakWire_fits (ph : Phase) :
     ∀ sc, sampleMemory.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref
-      (sampleClient ph).arenas.scratch = ok sc → nakWire.val.length ≤ sc.val.length := by
+      (sampleClient ph).scratch = ok sc → nakWire.val.length ≤ sc.val.length := by
   intro sc h
-  simp only [sampleMemory, sampleClient, DhcpBuild.client, sampleArenas, DhcpBuild.arenas,
-    Result.ok.injEq] at h
-  subst h
-  exact nakWire_len
+  change ok (block 512 0#u8).slice = ok sc at h
+  obtain rfl := DhcpEffect.ok_inj h
+  have : nakWire.val.length = 250 := by simp [nakWire]; decide +kernel
+  rw [this, block_length]
+  decide
 
 theorem nak_reading :
     (match Dhcp.decode nakSpecBytes with

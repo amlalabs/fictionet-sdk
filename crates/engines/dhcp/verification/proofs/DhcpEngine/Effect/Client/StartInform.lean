@@ -20,15 +20,15 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S E : Type _} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- A run of `Client::start_inform`: the three calls it makes and what
 they answered. -/
-inductive StartInformRun (c : Client B M V D W S OFFERS OUT) (entropy : E) (address : U32) :
-    Client B M V D W S OFFERS OUT → Prop
-  | run {c₁ c₂ c₃ : Client B M V D W S OFFERS OUT}
+inductive StartInformRun (c : Client B M O Q V W S) (entropy : E) (address : U32) :
+    Client B M O Q V W S → Prop
+  | run {c₁ c₂ c₃ : Client B M O Q V W S}
       (transaction : Client.new_transaction asRef cl inst EInst
         { c with phase := Phase.Informing, last_xid := none, started_at := c.now,
                  known_tried := false, inform_address := some address } entropy = ok c₁)
@@ -37,8 +37,8 @@ inductive StartInformRun (c : Client B M V D W S OFFERS OUT) (entropy : E) (addr
       StartInformRun c entropy address c₃
 
 /-- The effect lemma of `Client::start_inform`. -/
-theorem start_inform_effect (c : Client B M V D W S OFFERS OUT) (entropy : E) (address : U32)
-    (c' : Client B M V D W S OFFERS OUT) :
+theorem start_inform_effect (c : Client B M O Q V W S) (entropy : E) (address : U32)
+    (c' : Client B M O Q V W S) :
     Client.start_inform asRef cl inst EInst c entropy address = ok c' ↔
       StartInformRun asRef cl inst EInst c entropy address c' := by
   constructor

@@ -22,12 +22,12 @@ end DhcpClientRecv
 
 namespace DhcpEffect
 
-variable {B M V D W S : Type _} {OFFERS OUT : Usize}
+variable {B M O Q V W S : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S)
+  (inst : Memory M B O Q V W S)
 
 /-- The effect lemma of `Client::rebooting`. -/
-theorem rebooting_eq (c : Client B M V D W S OFFERS OUT) :
+theorem rebooting_eq (c : Client B M O Q V W S) :
     Client.rebooting asRef cl inst c = ok (DhcpClientRecv.isRebooting c.phase) := by
   unfold Client.rebooting
   cases c.phase <;> rfl

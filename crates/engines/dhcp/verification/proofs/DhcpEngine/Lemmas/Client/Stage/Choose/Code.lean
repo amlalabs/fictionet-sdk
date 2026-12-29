@@ -21,19 +21,9 @@ namespace DhcpClientStart
 
 section Code
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type} {OUT : Nat}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
-
-/-- `Array.index_usize` answering `ok` read the element at the index. -/
-theorem index_ok {T : Type} {N : Usize} (a : Std.Array T N) (i : Usize) (o : T)
-    (h : Std.Array.index_usize a i = ok o) : a.val[i.val]? = some o := by
-  unfold Std.Array.index_usize at h
-  split at h
-  · simp at h
-  · rename_i x hx
-    rw [ok_inj h] at hx
-    exact hx
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- A message built from a payload is built from any payload holding the
 same octets. -/
@@ -77,19 +67,19 @@ theorem offer_clone_ok (hlaw : CloneLaw asRef cl) (o o' : Offer B)
 /-- The client `Client.choose` sends its DHCPREQUEST from: REQUESTING with the
 chosen offer `o'` and its 'xid', one try, the lease timed from now (the
 DHCPREQUEST), the collection window closed. -/
-def chooseFrom (c : Client B M V D W S OFFERS OUT) (o' : Offer B) :
-    Client B M V D W S OFFERS OUT :=
+def chooseFrom (c : Client B M O Q V W S) (o' : Offer B) :
+    Client B M O Q V W S :=
   { c with
     choose_at := none, phase := .Requesting, xid := o'.message.reading.header.xid,
     tries := 1#u64, request_at := c.now, chosen := some o' }
 
 /-- Result of `Client.choose` on a held offer: clones the offer, queues the
 selecting `DHCPREQUEST`, and schedules the first retry. -/
-structure ChooseResult (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
+structure ChooseResult (entropy : E) (c c₁ : Client B M O Q V W S)
     (o : Offer B) (xs : List (Output B)) where
   offer' : Offer B
   send : Send
-  outputs : fictionet_core.queue.Queue (Output B) OUT
+  outputs : fictionet_core.queue.Ring (Output B) Q
   draw : U64
   next_at : U64
   entropy_index : U64
@@ -97,7 +87,7 @@ structure ChooseResult (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
   message : Client.message asRef cl inst (chooseFrom c offer')
     (.Select offer'.message.reading.header.xid offer'.server
       offer'.message.reading.header.yiaddr) = ok send
-  queue_holds : QueueProofs.Holds outputs (xs ++ [.Send send])
+  queue_holds : Queued inst OUT outputs (xs ++ [.Send send])
   bounded_ok : EInst.bounded entropy c.entropy_index 2000#u64 = ok draw
   next_at_val : next_at.val = c.now.val + 3000 + min draw.val 2000
   entropy_index_val : entropy_index.val = c.entropy_index.val + 1
@@ -107,15 +97,16 @@ structure ChooseResult (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
 /-- `Client.choose` on the held offer `o` in row 0: a clone `o'` of it is
 chosen, the DHCPREQUEST selecting it is queued after `xs`, and the first
 retransmission is timed by the draw at the client's index. -/
-theorem choose_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (o : Offer B)
+theorem choose_ok (entropy : E) (c c₁ : Client B M O Q V W S) (o : Offer B)
     (h : Client.choose asRef cl inst EInst c entropy = ok c₁)
-    (hrow : c.offers.val[0]? = some (some o))
-    (xs : List (Output B)) (hq : QueueProofs.Holds c.outputs xs) (hroom : xs.length < OUT.val)
+    (hrow : (rowsOf inst c.offers)[0]? = some (some o))
+    (xs : List (Output B)) (hq : Queued inst OUT c.outputs xs) (hroom : xs.length < OUT)
     (hn : c.now.val ≤ 2 ^ 62) (he : c.entropy_index.val ≤ 2 ^ 62 + 12) :
-    Nonempty (ChooseResult asRef cl inst EInst entropy c c₁ o xs) := by
+    Nonempty (ChooseResult (OUT := OUT) asRef cl inst EInst entropy c c₁ o xs) := by
   cases (DhcpEffect.choose_effect asRef cl inst EInst c entropy c₁).mp h with
-  | @run o0 offer c3 c4 ho0 hc hem h =>
-  obtain rfl := Option.some.inj ((index_ok c.offers 0#usize o0 ho0).symm.trans hrow)
+  | @run rows o0 offer c3 c4 view ho0 hc hem h =>
+  simp only [rowsOf, view, Result.match.ok] at hrow
+  obtain rfl := Option.some.inj ((DhcpEffect.index_ok ho0).symm.trans hrow)
   cases hc with
   | @some _ o' hcl =>
   obtain ⟨send, q, hmsg, ⟨hq', rfl⟩⟩ := emit_ok_spec asRef cl inst _ _ _ hem xs hq hroom

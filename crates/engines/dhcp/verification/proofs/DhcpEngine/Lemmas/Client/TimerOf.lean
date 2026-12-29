@@ -22,9 +22,9 @@ open DhcpClientView
 
 section TimerOf
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- A `bind` that answers `ok` ran its first part to `ok`. -/
 theorem bind_ok_inv {α β : Type} (x : Result α) (f : α → Result β) (y : β)
@@ -40,7 +40,7 @@ def leaseKind : Timer → Bool
   | _ => false
 
 /-- A lease timer, once due, fires: `Client.fire` answers true or fails. -/
-theorem fire_lease_true (entropy : E) (c c' : Client B M V D W S OFFERS OUT) (t : Timer)
+theorem fire_lease_true (entropy : E) (c c' : Client B M O Q V W S) (t : Timer)
     (hs : c.started_at.val + 60000 < 2 ^ 64) (ht : timerOf c = some t) (hk : leaseKind t = true)
     (b : Bool) (h : Client.fire asRef cl inst EInst c entropy = ok (b, c')) : b = true := by
   rw [fire_eq_some asRef cl inst EInst entropy c t hs ht] at h
@@ -81,7 +81,7 @@ theorem below_some (w : U64) : Below (some w) w.val := ⟨w, rfl, le_refl _⟩
 BOUND or RENEWING, the lease's expiry, the expiry of a lease under check,
 and the retransmission moment in a phase with one, with no lease under
 check. -/
-theorem wake_le_t1 (c : Client B M V D W S OFFERS OUT) (l : Lease B) (t : U64)
+theorem wake_le_t1 (c : Client B M O Q V W S) (l : Lease B) (t : U64)
     (hl : c.lease = some l) (hp : c.phase = .Bound) (ht : l.t1 = some t) :
     Below (wakeOf c) t.val := by
   have : Below (leaseWakeOf c) t.val := by
@@ -89,7 +89,7 @@ theorem wake_le_t1 (c : Client B M V D W S OFFERS OUT) (l : Lease B) (t : U64)
   unfold wakeOf
   cases c.candidate <;> exact below_left _ _ _ this
 
-theorem wake_le_t2 (c : Client B M V D W S OFFERS OUT) (l : Lease B) (t : U64)
+theorem wake_le_t2 (c : Client B M O Q V W S) (l : Lease B) (t : U64)
     (hl : c.lease = some l) (hp : c.phase = .Renewing) (ht : l.t2 = some t) :
     Below (wakeOf c) t.val := by
   have : Below (leaseWakeOf c) t.val := by
@@ -97,7 +97,7 @@ theorem wake_le_t2 (c : Client B M V D W S OFFERS OUT) (l : Lease B) (t : U64)
   unfold wakeOf
   cases c.candidate <;> exact below_left _ _ _ this
 
-theorem wake_le_expiry (c : Client B M V D W S OFFERS OUT) (l : Lease B) (t : U64)
+theorem wake_le_expiry (c : Client B M O Q V W S) (l : Lease B) (t : U64)
     (hl : c.lease = some l) (ht : l.expires = some t) :
     Below (wakeOf c) t.val := by
   have : Below (leaseWakeOf c) t.val := by
@@ -108,12 +108,12 @@ theorem wake_le_expiry (c : Client B M V D W S OFFERS OUT) (l : Lease B) (t : U6
   unfold wakeOf
   cases c.candidate <;> exact below_left _ _ _ this
 
-theorem wake_le_candidate (c : Client B M V D W S OFFERS OUT) (l : Lease B) (t : U64)
+theorem wake_le_candidate (c : Client B M O Q V W S) (l : Lease B) (t : U64)
     (hc : c.candidate = some l) (ht : l.expires = some t) :
     Below (wakeOf c) t.val := by
   simp only [wakeOf, hc, ht]; exact below_right _ _ _ (below_some t)
 
-theorem wake_le_next (c : Client B M V D W S OFFERS OUT) (t : U64)
+theorem wake_le_next (c : Client B M O Q V W S) (t : U64)
     (hc : c.candidate = none) (hn : c.next_at = some t)
     (hp : c.phase ≠ .Bound ∧ c.phase ≠ .Informed ∧ c.phase ≠ .Stopped) :
     Below (wakeOf c) t.val := by

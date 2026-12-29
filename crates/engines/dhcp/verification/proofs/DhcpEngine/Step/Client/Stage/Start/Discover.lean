@@ -1,3 +1,4 @@
+import DhcpEngine.Lemmas.Client.Stage.Sent
 import DhcpEngine.Lemmas.Client.Stage.Start.Facts
 import DhcpEngine.Inv.Client.Frame
 
@@ -18,13 +19,13 @@ namespace DhcpClientStart
 
 section Discover
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type} {OUT : Nat}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- The state after a start's DHCPDISCOVER, as the spec's `discover` step
 sets it. -/
-theorem discover_state (c c₁ : Client B M V D W S OFFERS OUT) (g : Ghost) (w : U32)
+theorem discover_state (c c₁ : Client B M O Q V W S) (g : Ghost) (w : U32)
     (dst : Dhcp.IPv4) (m : Dhcp.Message)
     (hl : c.lease = none) (hch : c.chosen = none) (hinf : c.inform_address = none)
     (f_phase : c₁.phase = .Selecting) (f_xid : c₁.xid = w) (f_req : c₁.request_at = c.now)
@@ -33,7 +34,7 @@ theorem discover_state (c c₁ : Client B M V D W S OFFERS OUT) (g : Ghost) (w :
     (f_chosen : c₁.chosen = c.chosen) (f_lease : c₁.lease = c.lease)
     (f_rem : c₁.remembered = none) (f_inf : c₁.inform_address = c.inform_address)
     (f_cand : c₁.candidate = c.candidate) (f_cfg : c₁.config = c.config)
-    (f_arenas : c₁.arenas = c.arenas)
+    (f_values : c₁.values = c.values)
     (hmx : m.xid = ofU32 w) (hms : m.secs = 0) :
     stateOf asRef inst c₁ ⟨dst, dst == Dhcp.limitedBroadcast, g.noReuse, []⟩ =
       { stateOf asRef inst c g with
@@ -41,7 +42,7 @@ theorem discover_state (c c₁ : Client B M V D W S OFFERS OUT) (g : Ghost) (w :
         processStartedAt := c.now.val, discoverSecs := m.secs, discoverDst := dst,
         offers := [], chosen := none, lease := none, remembered := none, informAddr := none,
         unicastLeft := 0, lastDst := dst, broadcastTried := dst == Dhcp.limitedBroadcast } := by
-  have hvals : valsOf inst c₁ = valsOf inst c := by unfold valsOf; rw [f_arenas]
+  have hvals : valsOf inst c₁ = valsOf inst c := by unfold valsOf; rw [f_values]
   simp only [stateOf, f_phase, f_xid, f_req, f_started, f_secs, f_dd, f_chosen, f_lease, f_rem,
     f_inf, f_cand, f_cfg, hvals, hch, hl, hinf, hmx, hms, phaseOf, usesLease, holdsOffers,
     Option.map_none, Bool.false_eq_true, ↓reduceIte]
@@ -51,21 +52,21 @@ theorem discover_state (c c₁ : Client B M V D W S OFFERS OUT) (g : Ghost) (w :
 reboot): the stage is the spec's `discover` step, which meets `StepOk`, and
 the invariant holds after it. -/
 theorem start_discover_ok (vals : Slice U8) (entropy : E)
-    (c c₁ : Client B M V D W S OFFERS OUT) (g : Ghost)
-    (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT)))
-    (hI : Inv asRef inst EInst c.config vals entropy c g T)
+    (c c₁ : Client B M O Q V W S) (g : Ghost)
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S)))
+    (hI : Inv asRef inst OUT EInst c.config vals entropy c g T)
     (hph : c.phase = .Init ∨ c.phase = .InitReboot) (hcand : c.candidate = none)
-    (hroom : (itemsOf c.outputs).length + 6 ≤ OUT.val)
-    (a : Array (Option (Offer B)) OFFERS) (w : U32) (ei : U64) (send : Send)
-    (hd : StartDone asRef cl inst EInst entropy c c₁ (discoverFrom c a w ei) (itemsOf c.outputs)
+    (hroom : (itemsOf inst c.outputs).length + 6 ≤ OUT)
+    (a : O) (w : U32) (ei : U64) (send : Send)
+    (hd : StartDone (OUT := OUT) asRef cl inst EInst entropy c c₁ (discoverFrom c a w ei) (itemsOf inst c.outputs)
       .Discover send w) :
-    StageConcl asRef inst EInst c.config vals entropy g T ⟨c, some (.boot none c.now.val), c₁⟩ ∧
+    StageConcl asRef inst OUT EInst c.config vals entropy g T ⟨c, some (.boot none c.now.val), c₁⟩ ∧
       Grow c c₁ := by
   obtain ⟨hw, hei, hmsg, ⟨x, t, ei2, ⟨hx, ht, hei2, ⟨q, hq, hc₁⟩⟩⟩⟩ := hd
-  have hl := lease_none_init asRef c hI.shape hph
+  have hl := lease_none_init asRef inst c hI.shape hph
   obtain ⟨hch, hinf, hkt, -⟩ := hI.shape.init_clean hph
   have hvals := valsOf_eq inst c vals hI.values
-  have hknown := known_host c.config OUT hI.sound
+  have hknown := hI.known
   -- the message
   have hsend : send = DhcpEngineSend.messageOf (discoverFrom c a w ei) .Discover :=
     ok_inj (hmsg.symm.trans (DhcpEngineSend.message_eq asRef cl inst _ _))
@@ -96,24 +97,24 @@ theorem start_discover_ok (vals : Slice U8) (entropy : E)
   have f_inf : c₁.inform_address = c.inform_address := by subst hc₁; rfl
   have f_cand : c₁.candidate = c.candidate := by subst hc₁; rfl
   have f_cfg : c₁.config = c.config := by subst hc₁; rfl
-  have f_arenas : c₁.arenas = c.arenas := by subst hc₁; rfl
+  have f_values : c₁.values = c.values := by subst hc₁; rfl
   have f_now : c₁.now = c.now := by subst hc₁; rfl
   have f_kt : c₁.known_tried = c.known_tried := by subst hc₁; rfl
   have f_rr : c₁.reboot_rejected = c.reboot_rejected := by subst hc₁; rfl
   have f_out : c₁.outputs = q := by subst hc₁; rfl
   have f_next : c₁.next_at = some t := by subst hc₁; rfl
   -- the step
-  have hsends : sendsIn c c₁ = [send] := by
+  have hsends : sendsIn inst c c₁ = [send] := by
     unfold sendsIn
-    rw [f_out, itemsOf_of_holds q _ hq]
+    rw [f_out, itemsOf_of_queued hq]
     simp
   let dst : Dhcp.IPv4 := ofU32 send.destination
   let m := DhcpEngineSend.sendToMessage c.config vals.val send
   let out : List (Dhcp.ClientSend × Dhcp.Message × Dhcp.Bytes × Dhcp.Dest) :=
-    [(.discover dst, m, bytesOf c.config vals send, DhcpEngineSend.sendToDest send)]
+    [(.discover dst, m, bytesOf inst c send, DhcpEngineSend.sendToDest send)]
   let g' : Ghost := ⟨dst, dst == Dhcp.limitedBroadcast, g.noReuse, []⟩
-  have hout : outsOf c.config (valsOf inst c) (stateOf asRef inst c g) (.boot none c.now.val)
-      (sendsIn c c₁) = out := by
+  have hout : outsOf inst c (valsOf inst c) (stateOf asRef inst c g) (.boot none c.now.val)
+      (sendsIn inst c c₁) = out := by
     rw [hsends, hvals]; rfl
   have hg' : ghostNext g (stateOf asRef inst c g) (.boot none c.now.val) c₁ out = g' := rfl
   have hmx : m.xid = ofU32 w := by
@@ -124,10 +125,10 @@ theorem start_discover_ok (vals : Slice U8) (entropy : E)
     rw [hs0]; rfl
   have hstate := discover_state asRef inst c c₁ g w dst m hl hch hinf f_phase f_xid f_req
     f_started f_secs (by rw [f_dd, ← hdest]) f_chosen f_lease f_rem f_inf f_cand f_cfg
-    f_arenas hmx hms
+    f_values hmx hms
   let r : Dhcp.ClientRunStep := ⟨stateOf asRef inst c g, .boot none c.now.val,
     stateOf asRef inst c₁ g', out⟩
-  let st : Stage (Client B M V D W S OFFERS OUT) := ⟨c, some (.boot none c.now.val), c₁⟩
+  let st : Stage (Client B M O Q V W S) := ⟨c, some (.boot none c.now.val), c₁⟩
   have hrw : r.s'.retryWaiting = true := by
     show (stateOf asRef inst c₁ g').retryWaiting = true
     rw [hstate]
@@ -174,11 +175,11 @@ theorem start_discover_ok (vals : Slice U8) (entropy : E)
     Dhcp.Examples.discoverMessage send (fun a ha => hknown a ha)
     (fun _ _ h => by rcases h with h | h <;> cases h) hmsg
   rw [hlab] at hdo
-  have hwire := wire_ok asRef cl inst (discoverFrom c a w ei) .Discover send vals hI.accepted hmsg
+  have hwire := hI.sent cl (by rfl) hmsg none
   refine ⟨?_, ⟨f_now, by rw [f_ei]; exact grow_two _ _ hei2, by rw [f_tries]; exact Nat.le_add_left _ _⟩⟩
   unfold StageConcl
   rw [stepsOf_mk, hout, hg']
-  show Inv asRef inst EInst c.config vals entropy c₁ g' (T ++ [(r, st)]) ∧
+  show Inv asRef inst OUT EInst c.config vals entropy c₁ g' (T ++ [(r, st)]) ∧
     ∀ i (hi : i < (T ++ [(r, st)]).length), T.length ≤ i →
       StepOk EInst c.config vals entropy (T ++ [(r, st)]) i hi
   refine ⟨?_, ?_⟩
@@ -192,9 +193,6 @@ theorem start_discover_ok (vals : Slice U8) (entropy : E)
           cases sf with
             | leasePhase => exact fun h => by rw [f_lease, hl] at h; cases h
             | candidatePhase => exact fun h => by rw [f_cand, hcand] at h; cases h
-            | offerCountLe =>
-              dsimp only [DhcpClientInvFrame.ShapeFld.holds]
-              rw [f_count]; exact Nat.zero_le _
             | rememberedTimes => exact fun _ h => by rw [f_rem] at h; cases h
             | startedLe =>
               dsimp only [DhcpClientInvFrame.ShapeFld.holds]
@@ -225,11 +223,11 @@ theorem start_discover_ok (vals : Slice U8) (entropy : E)
           cases f with
             | queue =>
               dsimp only [DhcpClientInvFrame.Fld.holds]
-              rw [f_out, itemsOf_of_holds q _ hq]; exact hq
+              rw [f_out, itemsOf_of_queued hq]; exact hq
             | queueRoom =>
               dsimp only [DhcpClientInvFrame.Fld.holds]
               have hu : unchecked c₁ = 0 := by unfold unchecked; rw [f_lease, hl]
-              rw [f_out, itemsOf_of_holds q _ hq, List.length_append, List.length_singleton, hu]
+              rw [f_out, itemsOf_of_queued hq, List.length_append, List.length_singleton, hu]
               exact room_one _ _ hroom
             | start => exact fun h => by simp at h
             | lastState =>

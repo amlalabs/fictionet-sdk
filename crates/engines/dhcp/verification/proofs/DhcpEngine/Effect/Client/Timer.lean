@@ -18,35 +18,35 @@ set_option autoImplicit false
 
 namespace DhcpClientTimers
 
-variable {B M V D W S : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S)
+  (inst : Memory M B O Q V W S)
 
 /-- The timers once the lease has not expired, `t2` and `t1` whether the
 lease's T2 and T1 have come. -/
-def candOf (c : Client B M V D W S OFFERS OUT) (t2 t1 : Bool) : Option Timer :=
+def candOf (c : Client B M O Q V W S) (t2 t1 : Bool) : Option Timer :=
   match c.candidate with
   | none => afterOf c false t2 t1
   | some l => if rch c.now l.expires then some .CandidateExpire else afterOf c true t2 t1
 
 /-- `Client.timer` (`timerKind`): the due timer, expiry first. -/
-def timerOf (c : Client B M V D W S OFFERS OUT) : Option Timer :=
+def timerOf (c : Client B M O Q V W S) : Option Timer :=
   match c.lease with
   | none => candOf c false false
   | some l =>
     if rch c.now l.expires then some .Expire else candOf c (rch c.now l.t2) (rch c.now l.t1)
 
-theorem with_candidate_self (c : Client B M V D W S OFFERS OUT) (o : Option (Lease B))
+theorem with_candidate_self (c : Client B M O Q V W S) (o : Option (Lease B))
     (h : c.candidate = o) : { c with candidate := o } = c := by
   subst h; rfl
 
-theorem with_lease_self' (c : Client B M V D W S OFFERS OUT) (o : Option (Lease B))
+theorem with_lease_self' (c : Client B M O Q V W S) (o : Option (Lease B))
     (h : c.lease = o) : { c with lease := o } = c := by
   subst h; rfl
 
 /-- The timers once the lease has not expired, stated with
 `timer_after_expiry`'s call. -/
-def candR (c : Client B M V D W S OFFERS OUT) (t2 t1 : Bool) : Result (Option Timer) :=
+def candR (c : Client B M O Q V W S) (t2 t1 : Bool) : Result (Option Timer) :=
   match c.candidate with
   | none => Client.timer_after_expiry asRef cl inst c false t2 t1
   | some l =>
@@ -54,7 +54,7 @@ def candR (c : Client B M V D W S OFFERS OUT) (t2 t1 : Bool) : Result (Option Ti
     else Client.timer_after_expiry asRef cl inst c true t2 t1
 
 /-- `Client.timer`, stated with `timer_after_expiry`'s call: expiry first. -/
-def timerR (c : Client B M V D W S OFFERS OUT) : Result (Option Timer) :=
+def timerR (c : Client B M O Q V W S) : Result (Option Timer) :=
   match c.lease with
   | none => candR asRef cl inst c false false
   | some l =>
@@ -62,7 +62,7 @@ def timerR (c : Client B M V D W S OFFERS OUT) : Result (Option Timer) :=
     else candR asRef cl inst c (rch c.now l.t2) (rch c.now l.t1)
 
 /-- The effect lemma of `Client::timer`, over the whole result. -/
-theorem timer_step (c : Client B M V D W S OFFERS OUT) :
+theorem timer_step (c : Client B M O Q V W S) :
     Client.timer asRef cl inst c = timerR asRef cl inst c := by
   have hlc : ∀ l ca, c.lease = l → c.candidate = ca → { c with lease := l, candidate := ca } = c := by
     rintro l ca rfl rfl; rfl
@@ -80,7 +80,7 @@ theorem timer_step (c : Client B M V D W S OFFERS OUT) :
         cases hy : rch c.now l'.expires <;> simp [hlc _ _ hle hca, reached_eq, hx, hy]
     · simp [reached_eq, hx]
 
-theorem timer_eq (c : Client B M V D W S OFFERS OUT)
+theorem timer_eq (c : Client B M O Q V W S)
     (hs : c.started_at.val + 60000 < 2 ^ 64) :
     Client.timer asRef cl inst c = ok (timerOf c) := by
   have ha : ∀ cand t2 t1,
@@ -106,13 +106,13 @@ namespace DhcpClientStart
 
 section Moved_9289
 
-variable {B M V D W S : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S)
+  (inst : Memory M B O Q V W S)
 
 /-- A start, a choice or a give-up that `Client.timer` names is the one
 `Client.timer_after_expiry` names, with no lease under check. -/
-theorem timer_ordinary (c : Client B M V D W S OFFERS OUT) (t : Timer)
+theorem timer_ordinary (c : Client B M O Q V W S) (t : Timer)
     (h : Client.timer asRef cl inst c = ok (some t)) (ht : t = .Start ∨ t = .Choose ∨ t = .GiveUp) :
     c.candidate = none ∧ ∃ b2 b1, Client.timer_after_expiry asRef cl inst c false b2 b1 =
       ok (some t) := by
@@ -155,19 +155,19 @@ namespace DhcpClientStageRenew
 
 section Moved_4556
 
-variable {B M V D W S : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S)
+  (inst : Memory M B O Q V W S)
 
 /-- The lease facts `Client.timer` reads. -/
-structure LeaseRead (c : Client B M V D W S OFFERS OUT) (expired t2 t1 : Bool) : Prop where
+structure LeaseRead (c : Client B M O Q V W S) (expired t2 t1 : Bool) : Prop where
   none_case : c.lease = none → expired = false ∧ t2 = false ∧ t1 = false
   some_case : ∀ l, c.lease = some l →
     expired = reachedB c.now l.expires ∧ t2 = reachedB c.now l.t2 ∧ t1 = reachedB c.now l.t1
 
 /-- `Client.timer` reads the lease, then (unless it expired) the lease under
 check, then hands the rest to `Client.timer_after_expiry`. -/
-theorem timer_split (c : Client B M V D W S OFFERS OUT) (r : Option Timer)
+theorem timer_split (c : Client B M O Q V W S) (r : Option Timer)
     (h : Client.timer asRef cl inst c = ok r) :
     ∃ expired t2 t1, LeaseRead c expired t2 t1 ∧
       (expired = true → r = some .Expire) ∧
@@ -211,7 +211,7 @@ theorem timer_split (c : Client B M V D W S OFFERS OUT) (r : Option Timer)
       simp only [reached_eq, bind_ok, Result.ok.injEq, Prod.mk.injEq] at hct
       obtain ⟨rfl, rfl, rfl⟩ := hct
       simp only [hx, Bool.false_eq_true, ↓reduceIte] at h
-      rw [show ({ c with candidate := some l } : Client B M V D W S OFFERS OUT) = c by
+      rw [show ({ c with candidate := some l } : Client B M O Q V W S) = c by
         rw [← hc]] at h
       exact h
     · intro hc
@@ -219,7 +219,7 @@ theorem timer_split (c : Client B M V D W S OFFERS OUT) (r : Option Timer)
       simp only [Result.ok.injEq, Prod.mk.injEq] at hct
       obtain ⟨rfl, rfl, rfl⟩ := hct
       simp only [Bool.false_eq_true, ↓reduceIte] at h
-      rw [show ({ c with candidate := none } : Client B M V D W S OFFERS OUT) = c by
+      rw [show ({ c with candidate := none } : Client B M O Q V W S) = c by
         rw [← hc]] at h
       exact h
 
@@ -231,13 +231,13 @@ namespace DhcpClientView
 
 section Moved_410
 
-variable {B M V D W S : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S)
+  (inst : Memory M B O Q V W S)
 
 /-- No timer is due for a client with no lease, no lease under check, not
 collecting offers, whose retransmission moment (if any) is ahead. -/
-theorem timer_none_of (c : Client B M V D W S OFFERS OUT)
+theorem timer_none_of (c : Client B M O Q V W S)
     (hl : c.lease = none) (hc : c.candidate = none) (hp : c.phase ≠ .Selecting)
     (hn : ∀ t, c.next_at = some t → c.now.val < t.val) :
     Client.timer asRef cl inst c = ok none := by
@@ -263,13 +263,13 @@ namespace DhcpClientView
 
 section Moved_7599
 
-variable {B M V D W S : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S)
+  (inst : Memory M B O Q V W S)
 
 /-- A stopped client with no lease, no lease under check and nothing to
 retransmit has no timer due. -/
-theorem stopped_timer_none (c : Client B M V D W S OFFERS OUT) (hp : c.phase = .Stopped)
+theorem stopped_timer_none (c : Client B M O Q V W S) (hp : c.phase = .Stopped)
     (hl : c.lease = none) (hc : c.candidate = none) (hn : c.next_at = none) :
     Client.timer asRef cl inst c = ok none := by
   rw [DhcpClientTimers.timer_step]

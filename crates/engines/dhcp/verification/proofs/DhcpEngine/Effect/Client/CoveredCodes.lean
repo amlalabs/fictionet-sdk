@@ -23,14 +23,14 @@ namespace DhcpEffect
 variable {B : Type _} (asRef : core.convert.AsRef B (Slice U8))
 
 /-- A run of the loop over the explicit parameters, from index `i`. -/
-inductive Loop0Run (explicit : Slice Parameter) (idx : dhcp.Index) (m : Received B)
+inductive Loop0Run (explicit : Slice U8) (idx : dhcp.Index) (m : Received B)
     (vendor : Bool) : Slice U8 → Codes → Usize → Slice U8 × Codes → Prop
   | done {sc : Slice U8} {covered : Codes} {i : Usize} (stop : ¬ i < Slice.len explicit) :
       Loop0Run explicit idx m vendor sc covered i (sc, covered)
-  | step {sc sc₁ : Slice U8} {covered covered₁ : Codes} {i i₁ : Usize} {p : Parameter}
+  | step {sc sc₁ : Slice U8} {covered covered₁ : Codes} {i i₁ : Usize} {code : U8}
       {r : Slice U8 × Codes}
-      (more : i < Slice.len explicit) (param : Slice.index_usize explicit i = ok p)
-      (covers : cover asRef covered idx sc m vendor p.code = ok (covered₁, sc₁))
+      (more : i < Slice.len explicit) (param : Slice.index_usize explicit i = ok code)
+      (covers : cover asRef covered idx sc m vendor code = ok (covered₁, sc₁))
       (next : i + 1#usize = ok i₁) (rest : Loop0Run explicit idx m vendor sc₁ covered₁ i₁ r) :
       Loop0Run explicit idx m vendor sc covered i r
 
@@ -55,7 +55,7 @@ inductive Loop1Run (host : Codes) (idx : dhcp.Index) (m : Received B) (vendor : 
       Loop1Run host idx m vendor sc covered j r
 
 /-- A run of `covered_codes`. -/
-inductive CoveredCodesRun (explicit : Slice Parameter) (host : Codes) (idx : dhcp.Index)
+inductive CoveredCodesRun (explicit : Slice U8) (host : Codes) (idx : dhcp.Index)
     (sc : Slice U8) (m : Received B) (vendor : Bool) : Codes × Slice U8 → Prop
   | run {sc₁ : Slice U8} {covered : Codes} {r : Codes × Slice U8}
       (first : Loop0Run asRef explicit idx m vendor sc Codes.NONE 0#usize (sc₁, covered))
@@ -63,7 +63,7 @@ inductive CoveredCodesRun (explicit : Slice Parameter) (host : Codes) (idx : dhc
       CoveredCodesRun explicit host idx sc m vendor r
 
 section
-variable (explicit : Slice Parameter) (host : Codes) (idx : dhcp.Index) (m : Received B)
+variable (explicit : Slice U8) (host : Codes) (idx : dhcp.Index) (m : Received B)
   (vendor : Bool)
 
 private theorem loop0_to_run : ∀ (n : Nat) (sc : Slice U8) (covered : Codes) (i : Usize)
@@ -178,7 +178,7 @@ theorem loop1_effect (sc : Slice U8) (covered : Codes) (j : Usize) (r : Codes ×
 end
 
 /-- The effect lemma of `covered_codes`. -/
-theorem covered_codes_effect (explicit : Slice Parameter) (host : Codes) (idx : dhcp.Index)
+theorem covered_codes_effect (explicit : Slice U8) (host : Codes) (idx : dhcp.Index)
     (sc : Slice U8) (m : Received B) (vendor : Bool) (r : Codes × Slice U8) :
     covered_codes asRef explicit host idx sc m vendor = ok r ↔
       CoveredCodesRun asRef explicit host idx sc m vendor r := by

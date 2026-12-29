@@ -25,9 +25,9 @@ open DhcpClientView
 
 section Conf
 
-variable {B M V D W S : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S)
+  (inst : Memory M B O Q V W S)
 
 /-- A scratch slice that can hold any option of the payload `sl` that the
 index `idx` was built from. -/
@@ -99,7 +99,7 @@ theorem cover_len {m : Received B} {sl : Slice U8} {idx : dhcp.Index} {sc : Slic
 /-- A run of the loop over the explicit parameters keeps the scratch
 slice's length. -/
 theorem loop0Run_len {m : Received B} {sl : Slice U8} {idx : dhcp.Index}
-    (explicit : Slice Parameter) (vendor : Bool) {sc : Slice U8} {covered : Codes} {i : Usize}
+    (explicit : Slice U8) (vendor : Bool) {sc : Slice U8} {covered : Codes} {i : Usize}
     {r : Slice U8 × Codes} (run : DhcpEffect.Loop0Run asRef explicit idx m vendor sc covered i r)
     (h : RoomFor asRef m sl idx sc) : r.1.val.length = sc.val.length := by
   revert h
@@ -127,7 +127,7 @@ theorem loop1Run_len {m : Received B} {sl : Slice U8} {idx : dhcp.Index}
 
 /-- `covered_codes` keeps the scratch slice's length. -/
 theorem covered_codes_len {m : Received B} {sl : Slice U8} {idx : dhcp.Index} {sc : Slice U8}
-    (h : RoomFor asRef m sl idx sc) (explicit : Slice Parameter) (host : Codes) (vendor : Bool)
+    (h : RoomFor asRef m sl idx sc) (explicit : Slice U8) (host : Codes) (vendor : Bool)
     {covered : Codes} {sc' : Slice U8}
     (hc : covered_codes asRef explicit host idx sc m vendor = ok (covered, sc')) :
     sc'.val.length = sc.val.length := by
@@ -139,7 +139,7 @@ theorem covered_codes_len {m : Received B} {sl : Slice U8} {idx : dhcp.Index} {s
     exact l1
 
 /-- `Client.locate` changes only the scratch arena, which stays indexed. -/
-theorem locate_frame (hlaw : ScratchLawful inst) {c c' : Client B M V D W S OFFERS OUT}
+theorem locate_frame (hlaw : ScratchLawful inst) {c c' : Client B M O Q V W S}
     {m : Received B} {sl : Slice U8} (h : Indexed asRef inst c m sl) {code : U8}
     {l : dhcp.Located} (hl : Client.locate asRef cl inst c m code = ok (l, c')) :
     ∃ scr, c' = withScratch c scr ∧ Indexed asRef inst (withScratch c scr) m sl := by
@@ -149,7 +149,7 @@ theorem locate_frame (hlaw : ScratchLawful inst) {c c' : Client B M V D W S OFFE
   exact ⟨scr, hu.2, hix⟩
 
 /-- `Client.word` changes only the scratch arena, which stays indexed. -/
-theorem word_frame (hlaw : ScratchLawful inst) {c c' : Client B M V D W S OFFERS OUT}
+theorem word_frame (hlaw : ScratchLawful inst) {c c' : Client B M O Q V W S}
     {m : Received B} {sl : Slice U8} (h : Indexed asRef inst c m sl) {code : U8}
     {r : Option U32} (hw : Client.word asRef cl inst c m code = ok (r, c')) :
     ∃ scr, c' = withScratch c scr ∧ Indexed asRef inst (withScratch c scr) m sl := by
@@ -159,7 +159,7 @@ theorem word_frame (hlaw : ScratchLawful inst) {c c' : Client B M V D W S OFFERS
   exact ⟨scr, hu.2, hix⟩
 
 /-- `Client.vendor_recognized` changes only the scratch arena. -/
-theorem vendor_recognized_frame (hlaw : ScratchLawful inst) {c c' : Client B M V D W S OFFERS OUT}
+theorem vendor_recognized_frame (hlaw : ScratchLawful inst) {c c' : Client B M O Q V W S}
     {m : Received B} {sl : Slice U8} (h : Indexed asRef inst c m sl) {b : Bool}
     (hv : Client.vendor_recognized asRef cl inst c m = ok (b, c')) :
     ∃ scr, c' = withScratch c scr ∧ Indexed asRef inst (withScratch c scr) m sl := by
@@ -170,7 +170,7 @@ theorem vendor_recognized_frame (hlaw : ScratchLawful inst) {c c' : Client B M V
   | held hl _ _ _ _ _ => exact locate_frame asRef cl inst hlaw h hl
 
 /-- `Client.mask` changes only the scratch arena. -/
-theorem mask_frame (hlaw : ScratchLawful inst) {c c' : Client B M V D W S OFFERS OUT}
+theorem mask_frame (hlaw : ScratchLawful inst) {c c' : Client B M O Q V W S}
     {m : Received B} {sl : Slice U8} (h : Indexed asRef inst c m sl) {r : Option U32}
     (hm : Client.mask asRef cl inst c m = ok (r, c')) :
     ∃ scr, c' = withScratch c scr ∧ Indexed asRef inst (withScratch c scr) m sl := by
@@ -182,16 +182,16 @@ theorem mask_frame (hlaw : ScratchLawful inst) {c c' : Client B M V D W S OFFERS
     exact ⟨scr2, rfl, hix2⟩
 
 /-- `Client.configure` changes only the scratch arena, which stays indexed. -/
-theorem configure_frame (hlaw : ScratchLawful inst) {c c' : Client B M V D W S OFFERS OUT}
+theorem configure_frame (hlaw : ScratchLawful inst) {c c' : Client B M O Q V W S}
     {m : Received B} {address : U32} {conf : Configuration B}
     (hc : Client.configure asRef cl inst c m address = ok (conf, c')) {sl : Slice U8}
     (h : Indexed asRef inst c m sl) :
     conf.address = address ∧
       ∃ scr, c' = withScratch c scr ∧ Indexed asRef inst (withScratch c scr) m sl := by
   cases (DhcpEffect.configure_effect asRef cl inst c m address _).mp hc with
-  | @run vendor b c1 c2 c3 defs s1 s2 back covered bc r hv _ hmut hcov hp hbr _ =>
+  | @run vendor b c1 c2 c3 _ defs s1 s2 back covered bc r hv _ _ hmut hcov hp hbr _ =>
     obtain ⟨scr1, rfl, hix1⟩ := vendor_recognized_frame asRef cl inst hlaw h hv
-    obtain ⟨sc, back', href, ⟨hmut', hback⟩⟩ := hlaw (withScratch c scr1).arenas.scratch
+    obtain ⟨sc, back', href, ⟨hmut', hback⟩⟩ := hlaw (withScratch c scr1).scratch
     have hu := ok_unique hmut hmut'
     rw [Prod.mk.injEq] at hu
     obtain ⟨rfl, rfl⟩ := hu

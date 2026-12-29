@@ -1,3 +1,4 @@
+import DhcpEngine.Lemmas.Client.Stage.Sent
 import DhcpEngine.Lemmas.Client.Cmd.Facts
 import DhcpEngine.Lemmas.Client.Cmd.Send
 import DhcpEngine.Lemmas.Client.Settle
@@ -19,9 +20,9 @@ namespace DhcpClientView
 
 section Renew
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type} {OUT : Nat}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- The server of a lease the client holds is no broadcast address. -/
 theorem server_not_broadcast (l : Lease B) (h : Dhcp.hostAddress (ofU32 l.server) = true) :
@@ -32,10 +33,10 @@ theorem server_not_broadcast (l : Lease B) (h : Dhcp.hostAddress (ofU32 l.server
 
 /-- The 'xid' a client picks meets `Dhcp.XidMust` for a step that is no
 start: the entropy word, or the next sequential one after the last. -/
-theorem picked_xid (entropy : E) (c : Client B M V D W S OFFERS OUT) (x : U32)
+theorem picked_xid (entropy : E) (c : Client B M O Q V W S) (x : U32)
     (pre : List Dhcp.ClientRunStep) (hlast : Dhcp.lastXid pre = c.last_xid.map ofU32)
     (hx : EInst.word entropy c.entropy_index = ok x ∨
-      (c.config.transaction_identifiers = .Sequential ∧
+      (c.config.sequential_identifiers = true ∧
         ∃ prev, c.last_xid = some prev ∧ x = U32.wrapping_add prev 1#u32))
     (e : Dhcp.ClientEvent) (hs : e.isStart = false) :
     ofU32 x = id (wordAt EInst entropy c.entropy_index) ∨
@@ -50,15 +51,14 @@ theorem picked_xid (entropy : E) (c : Client B M V D W S OFFERS OUT) (x : U32)
 
 /-- `RenewEarly` from BOUND is one `renew` step. -/
 theorem renew_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
-    (c c₁ : Client B M V D W S OFFERS OUT) (g : Ghost)
-    (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT))) (l : Lease B)
-    (hinv : Inv asRef inst EInst config vals entropy c g T)
-    (hsends : SendsOk asRef cl inst (OFFERS := OFFERS) (OUT := OUT) config vals)
+    (c c₁ : Client B M O Q V W S) (g : Ghost)
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S))) (l : Lease B)
+    (hinv : Inv asRef inst OUT EInst config vals entropy c g T)
     (hw : Client.within asRef cl inst c = ok true)
     (hquiet : Quiet asRef cl inst EInst entropy c)
     (hp : c.phase = .Bound) (hl : c.lease = some l)
     (h : Client.begin_renewal asRef cl inst EInst c entropy false = ok c₁) :
-    StageConcl asRef inst EInst config vals entropy g T ⟨c, some (.timeT1 c.now.val), c₁⟩ ∧
+    StageConcl asRef inst OUT EInst config vals entropy g T ⟨c, some (.timeT1 c.now.val), c₁⟩ ∧
       Grow c c₁ ∧ Settles asRef cl inst EInst entropy 3 c₁ := by
   obtain ⟨hn, he, -⟩ := within_fresh asRef cl inst c hw
   have hq := hinv.queue
@@ -68,7 +68,7 @@ theorem renew_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
   have hunc : unchecked c = 3 := by simp [unchecked, hl, hp]
   rw [hunc] at hroom0
   have hvals := valsOf_of inst c vals hinv.values
-  have hknown := sound_known c.config OUT hinv.sound
+  have hknown := hinv.known
   have hsrvh := hinv.shape.server_host l (Or.inl hl)
   have hlive := quiet_lease asRef cl inst EInst entropy c l
     (by have := hinv.shape.started_le; omega) hquiet hl
@@ -93,13 +93,13 @@ theorem renew_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
   set nt := rr.next_at
   set ei2 := rr.ei_next
   rw [hc₁]
-  let cM : Client B M V D W S OFFERS OUT := { c with
+  let cM : Client B M O Q V W S := { c with
     phase := Phase.Renewing, started_at := c.now, lease := some l, xid := x, last_xid := some x,
     entropy_index := ei, tries := 1#u64, request_at := c.now }
-  let R : Client B M V D W S OFFERS OUT := { cM with
+  let R : Client B M O Q V W S := { cM with
     outputs := q, next_at := some nt, entropy_index := ei2 }
   let e : Dhcp.ClientEvent := .timeT1 c.now.val
-  let st : Stage (Client B M V D W S OFFERS OUT) := ⟨c, some e, R⟩
+  let st : Stage (Client B M O Q V W S) := ⟨c, some e, R⟩
   let msg := DhcpEngineSend.sendToMessage c.config vals.val send
   let dst := DhcpEngineSend.sendToDest send
   let lab : Dhcp.ClientSend := .requestRenewing (leaseOf l).addr (leaseOf l).server
@@ -107,11 +107,11 @@ theorem renew_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
     DhcpEffect.ok_inj (hmsg.symm.trans (DhcpEngineSend.message_eq asRef cl inst cM (.Renew l.configuration.address l.server)))
   have hsecs0 : (DhcpEffect.elapsedOf cM.now cM.started_at).val = 0 := by
     rw [DhcpEffect.elapsedOf_val]; simp [cM]
-  have hsendsIn : sendsIn c R = [send] := by
-    rw [sendsIn_of c R _ _ hq (by exact hq')]
+  have hsendsIn : sendsIn inst c R = [send] := by
+    rw [sendsIn_of inst c R _ _ hq (by exact hq')]
     rfl
-  have hout : (oneStep asRef inst g st e).1.out = [(lab, msg, bytesOf c.config vals send, dst)] := by
-    show outsOf c.config (valsOf inst c) (stateOf asRef inst c g) e (sendsIn c R) = _
+  have hout : (oneStep asRef inst g st e).1.out = [(lab, msg, bytesOf inst c send, dst)] := by
+    show outsOf inst c (valsOf inst c) (stateOf asRef inst c g) e (sendsIn inst c R) = _
     rw [hsendsIn, hvals]
     simp [outsOf, labelOf, stateOf, hl, e, lab, msg, dst]
   have hg' : (oneStep asRef inst g st e).2 = g := by
@@ -148,9 +148,9 @@ theorem renew_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
         rcases h with h | h <;> cases h
         exact server_not_broadcast l hsrvh) hmsg
   obtain ⟨-, -, -, ⟨-, -, -, ⟨-, -, -, ⟨-, hmt, -, -⟩⟩⟩⟩ := id hmust
-  have hconf : Dhcp.Conforms (bytesOf c.config vals send) msg ∧
-      Dhcp.DatagramSizeOk (bytesOf c.config vals send) dst :=
-    hsends cM (.Renew l.configuration.address l.server) send none rfl hmsg
+  have hconf : Dhcp.Conforms (bytesOf inst c send) msg ∧
+      Dhcp.DatagramSizeOk (bytesOf inst c send) dst :=
+    hinv.sent cl (by rfl) hmsg none
   have hmsecs : msg.secs = 0 := by
     show DhcpEngineSend.u16Of send.secs = 0
     rw [hsend]
@@ -214,12 +214,12 @@ theorem renew_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
     (Or.inr (Or.inl (by
       change (stateOf asRef inst c g).retryWaiting = false
       simp [Dhcp.ClientState.retryWaiting, hsph])))
-  have hitems : itemsOf R.outputs = itemsOf c.outputs ++ [.Send send] := itemsOf_of_holds _ _ hq'
+  have hitems : itemsOf inst R.outputs = itemsOf inst c.outputs ++ [.Send send] := itemsOf_of_queued hq'
   have hwait : r.s'.retryWaiting = false := by
     change (oneStep asRef inst g st e).1.s'.retryWaiting = false
     rw [hs']; simp [Dhcp.ClientState.retryWaiting]
   have hlast : ((T ++ [(r, st)]).map (·.1)).getLast? = some r := by simp
-  have hinv' : Inv asRef inst EInst c.config vals entropy R (oneStep asRef inst g st e).2
+  have hinv' : Inv asRef inst OUT EInst c.config vals entropy R (oneStep asRef inst g st e).2
       (T ++ [(r, st)]) := DhcpClientInvFrame.inv_frame_with_shape asRef inst EInst hinv
         [.phase, .startedAt, .lease, .xid, .lastXid, .entropyIndex, .tries, .requestAt, .outputs, .nextAt]
         (by intro p hp; cases p <;> first | exact absurd (by decide) hp | rfl)

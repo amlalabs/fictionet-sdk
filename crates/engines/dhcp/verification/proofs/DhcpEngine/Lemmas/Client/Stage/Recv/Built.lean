@@ -40,9 +40,9 @@ def fromServer : dhcp.MessageType → Bool
 
 section Built
 
-variable {B M V D W S : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S)
+  (inst : Memory M B O Q V W S)
 
 /-- Facts about a message accepted by `Received.new`. -/
 structure BuiltFacts (m : Received B) where

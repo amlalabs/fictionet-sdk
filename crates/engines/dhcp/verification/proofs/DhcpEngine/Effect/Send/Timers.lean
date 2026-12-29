@@ -12,7 +12,7 @@ open fictionet_engine_dhcp fictionet_proto_dhcp
 
 namespace DhcpEngineSend
 
-variable {B E M V D W S : Type _}
+variable {B E M O Q V W S : Type _}
 
 /-! ## Retransmission backoff (`retry_center`, `draw`, `Client.schedule_retry`) -/
 
@@ -30,12 +30,12 @@ private theorem u64_div_ok (a b : U64) (hb : b.val ≠ 0) :
   ok_of_spec (U64.div_spec (x := a) (y := b) hb)
 
 /-- Result of `Client.schedule_retry` obeying RFC 2131 §4.1 `Dhcp.BackoffShould`. -/
-structure ScheduleRetryBackoffResult {OFFERS OUT : Usize}
+structure ScheduleRetryBackoffResult
     (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
-    (corecloneCloneInst : core.clone.Clone B) (inst : Memory M V D W S)
+    (corecloneCloneInst : core.clone.Clone B) (inst : Memory M B O Q V W S)
     (EntropyInst : Entropy E)
-    (cl : Client B M V D W S OFFERS OUT) (entropy : E) where
-  client' : Client B M V D W S OFFERS OUT
+    (cl : Client B M O Q V W S) (entropy : E) where
+  client' : Client B M O Q V W S
   next_at : U64
   result : Client.schedule_retry coreconvertAsRefBSliceU8Inst corecloneCloneInst inst EntropyInst
     cl entropy = ok client'
@@ -48,11 +48,10 @@ structure ScheduleRetryBackoffResult {OFFERS OUT : Usize}
 /-- `Client.schedule_retry` sets `next_at` to a timestamp obeying RFC 2131 §4.1
 `Dhcp.BackoffShould` (4 s doubled up to 64 s, randomized by ±1 s). -/
 theorem schedule_retry_backoff
-     {OFFERS OUT : Usize}
     (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
-    (corecloneCloneInst : core.clone.Clone B) (inst : Memory M V D W S)
+    (corecloneCloneInst : core.clone.Clone B) (inst : Memory M B O Q V W S)
     (EntropyInst : Entropy E)
-    (self : Client B M V D W S OFFERS OUT) (entropy : E)
+    (self : Client B M O Q V W S) (entropy : E)
     (hnow : self.now.val ≤ 2 ^ 62)
     (hent : self.entropy_index.val < 2 ^ 63)
     (hdraw : ∃ x, EntropyInst.bounded entropy self.entropy_index 2000#u64 = ok x) :
@@ -102,11 +101,10 @@ theorem schedule_retry_backoff
 
 /-- Exact delay computed by `Client.schedule_retry`: `min (4000 * 2^attempt) 64000 - 1000 + min x 2000`. -/
 theorem schedule_retry_exact
-     {OFFERS OUT : Usize}
     (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
-    (corecloneCloneInst : core.clone.Clone B) (inst : Memory M V D W S)
+    (corecloneCloneInst : core.clone.Clone B) (inst : Memory M B O Q V W S)
     (EntropyInst : Entropy E)
-    (self : Client B M V D W S OFFERS OUT) (entropy : E) (x : U64)
+    (self : Client B M O Q V W S) (entropy : E) (x : U64)
     (hnow : self.now.val ≤ 2 ^ 62)
     (hent : self.entropy_index.val ≤ 2 ^ 62)
     (hdraw : EntropyInst.bounded entropy self.entropy_index 2000#u64 = ok x) :
@@ -191,18 +189,17 @@ private theorem target_min_eq (k : Nat) :
     have h : 2 ^ 4 ≤ 2 ^ k := Nat.pow_le_pow_right (by decide) hk
     exact Nat.min_eq_right (by omega)
 
-/-- `Client.schedule_retry` and `Client.new_transaction` (under `XidPolicy.Random`)
+/-- `Client.schedule_retry` and `Client.new_transaction` (under `false`)
 jointly satisfy RFC 2131 §4.1 `Dhcp.ClientRandomMust` (`Dhcp.BackoffMust` and
 `Dhcp.XidMapMust`) when driven by a uniform 32-bit entropy source `ent`: its
 `word` is the drawn word, its `bounded` 1000 or 2000 by the word's parity. -/
 theorem client_random_must_spec
-     {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8))
-    (cl : core.clone.Clone B) (inst : Memory M V D W S)
-    (self : Client B M V D W S OFFERS OUT)
+    (cl : core.clone.Clone B) (inst : Memory M B O Q V W S)
+    (self : Client B M O Q V W S)
     (hnow : self.now.val ≤ 2 ^ 62)
     (hent : self.entropy_index.val ≤ 2 ^ 62)
-    (hpol : self.config.transaction_identifiers = XidPolicy.Random)
+    (hpol : self.config.sequential_identifiers = false)
     (ent : Entropy UInt32) (hword : ∀ w i, ent.word w i = ok (⟨w.toBitVec⟩ : U32))
     (hbounded : ∀ w i b, ent.bounded w i b = ok (if w.toNat % 2 = 0 then 1000#u64 else 2000#u64)) :
     ∃ (pol : Dhcp.Backoff) (xidOf : UInt32 → UInt32),
@@ -263,7 +260,7 @@ theorem client_random_must_spec
       Client.new_transaction asRef cl inst ent self w = ok s' ∧ u32Of s'.xid = xidOf w := by
     intro w
     have hseq : Client.transaction_sequence asRef cl inst self = ok none := by
-      rw [transaction_sequence_eq, hpol]
+      rw [transaction_sequence_eq, hpol]; rfl
     obtain ⟨i1, hi1, hi1v⟩ := u64_add_ok self.entropy_index 1#u64 (by scalar_tac)
     have hword : ent.word w self.entropy_index = ok (⟨w.toBitVec⟩ : U32) := hword _ _
     refine ⟨_, (DhcpEffect.new_transaction_effect asRef cl inst ent self w _).mpr
@@ -320,10 +317,9 @@ theorem client_random_must_spec
 retransmission at `now + max ((tg - now) / 2) 60000`, satisfying RFC 2131 §4.4.5
 `Dhcp.RenewWaitShould`. -/
 theorem schedule_renewal_wait
-     {OFFERS OUT : Usize}
     (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
-    (corecloneCloneInst : core.clone.Clone B) (inst : Memory M V D W S)
-    (EInst : Entropy E) (self : Client B M V D W S OFFERS OUT) (entropy : E) (tg : U64)
+    (corecloneCloneInst : core.clone.Clone B) (inst : Memory M B O Q V W S)
+    (EInst : Entropy E) (self : Client B M O Q V W S) (entropy : E) (tg : U64)
     (hbound : self.now.val + max ((tg.val - self.now.val) / 2) 60000 ≤ U64.max) :
     ∃ self' t,
       Client.schedule_renewal coreconvertAsRefBSliceU8Inst corecloneCloneInst inst EInst self
@@ -370,9 +366,11 @@ theorem schedule_renewal_wait
 /-- `Client.restart` from a client whose clock and entropy index leave room:
 the client set back to INIT, the next start between `delay` plus one and
 `delay` plus ten seconds from now, one entropy word taken. -/
-theorem restart_spec {OFFERS OUT : Usize}
-    (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
-    (EInst : Entropy E) (self : Client B M V D W S OFFERS OUT) (entropy : E) (delay : U64)
+theorem restart_spec
+    (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
+    (inst : Memory M B O Q V W S)
+    (law : OffersLawful inst)
+    (EInst : Entropy E) (self : Client B M O Q V W S) (entropy : E) (delay : U64)
     (hnow : self.now.val + delay.val + 10000 ≤ U64.max)
     (hent : self.entropy_index.val < U64.max)
     (x : U64) (hb : EInst.bounded entropy self.entropy_index 9000#u64 = ok x) :
@@ -403,10 +401,9 @@ theorem restart_spec {OFFERS OUT : Usize}
   obtain ⟨i1, -, hi1v⟩ := DhcpEffect.u64_add_ok i 1000#u64 (by omega)
   obtain ⟨t, -, htv⟩ := DhcpEffect.u64_add_ok i1 (DhcpEffect.drawn x 9000#u64) (by omega)
   obtain ⟨ei, -, heiv⟩ := DhcpEffect.u64_add_ok self.entropy_index 1#u64 (by omega)
-  have ha := DhcpEngineSend.clear_offers_eq asRef cl inst { self with
+  obtain ⟨a, ha⟩ := clear_offers_spec asRef cl inst law { self with
     next_at := some t, phase := Phase.Init, entropy_index := ei,
     lease := none, candidate := none, chosen := none, remembered := none }
-  generalize Array.repeat OFFERS none = a at ha
   have r := DhcpEffect.RestartRun.run (asRef := asRef) (cl := cl) (inst := inst) (EInst := EInst)
     (c := self) (entropy := entropy) (delay := delay) hj (by omega) (by omega) (by omega) ha
   exact ⟨t, ei, a, (DhcpEffect.restart_effect asRef cl inst EInst self entropy delay _).mpr r,
@@ -428,11 +425,11 @@ theorem index_fits {ei : U64} (he : ei.val ≤ 2 ^ 62) : ei.val < U64.max := by
 `Client.decline`) meets `Dhcp.DeclineRestartShould` (RFC 2131 §3.1 step 5:
 at least 10 s after DHCPDECLINE). -/
 theorem restart_delay_should
-     {OFFERS OUT : Usize}
     (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
-    (corecloneCloneInst : core.clone.Clone B) (inst : Memory M V D W S)
+    (corecloneCloneInst : core.clone.Clone B) (inst : Memory M B O Q V W S)
+    (law : OffersLawful inst)
     (EntropyInst : Entropy E)
-    (self : Client B M V D W S OFFERS OUT) (entropy : E)
+    (self : Client B M O Q V W S) (entropy : E)
     (hnow : self.now.val + 20000 ≤ U64.max)
     (hent : self.entropy_index.val < U64.max)
     (hdraw : ∃ x, EntropyInst.bounded entropy self.entropy_index 9000#u64 = ok x) :
@@ -451,61 +448,17 @@ theorem restart_delay_should
   obtain ⟨x, hx⟩ := hdraw
   constructor
   · obtain ⟨t, _, _, hres, -, hlo, hhi⟩ :=
-      restart_spec coreconvertAsRefBSliceU8Inst corecloneCloneInst inst EntropyInst
+      restart_spec coreconvertAsRefBSliceU8Inst corecloneCloneInst inst law EntropyInst
         self entropy 0#u64 (by omega) hent x hx
     refine ⟨_, t, hres, ⟨rfl, ?_⟩⟩
     unfold Dhcp.StartDelayShould
     omega
   · obtain ⟨t, _, _, hres, -, hlo, -⟩ :=
-      restart_spec coreconvertAsRefBSliceU8Inst corecloneCloneInst inst EntropyInst
+      restart_spec coreconvertAsRefBSliceU8Inst corecloneCloneInst inst law EntropyInst
         self entropy 10000#u64 (by omega) hent x hx
     refine ⟨_, t, hres, ⟨rfl, ?_⟩⟩
     unfold Dhcp.DeclineRestartShould
     omega
-
-/-- `Client.restart` with `delay = 0` meets `Dhcp.StartDelayShould`. -/
-theorem restart_start_delay_should
-     {OFFERS OUT : Usize}
-    (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
-    (corecloneCloneInst : core.clone.Clone B) (inst : Memory M V D W S)
-    (EntropyInst : Entropy E)
-    (self : Client B M V D W S OFFERS OUT) (entropy : E)
-    (hnow : self.now.val + 10000 ≤ U64.max)
-    (hent : self.entropy_index.val < U64.max)
-    (hdraw : ∃ x, EntropyInst.bounded entropy self.entropy_index 9000#u64 = ok x) :
-    ∃ self' t,
-      Client.restart coreconvertAsRefBSliceU8Inst corecloneCloneInst inst EntropyInst
-        self entropy 0#u64 = ok self' ∧
-      self'.next_at = some t ∧
-      Dhcp.StartDelayShould self.now.val t.val := by
-  have h0 : (0#u64).val = 0 := rfl
-  obtain ⟨x, hx⟩ := hdraw
-  obtain ⟨t, _, _, hres, -, hlo, hhi⟩ :=
-    restart_spec coreconvertAsRefBSliceU8Inst corecloneCloneInst inst EntropyInst
-      self entropy 0#u64 (by omega) hent x hx
-  exact ⟨_, t, hres, ⟨rfl, by unfold Dhcp.StartDelayShould; omega⟩⟩
-
-/-- `Client.restart` with `delay = 10000` meets `Dhcp.DeclineRestartShould`. -/
-theorem restart_decline_delay_should
-     {OFFERS OUT : Usize}
-    (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
-    (corecloneCloneInst : core.clone.Clone B) (inst : Memory M V D W S)
-    (EntropyInst : Entropy E)
-    (self : Client B M V D W S OFFERS OUT) (entropy : E)
-    (hnow : self.now.val + 20000 ≤ U64.max)
-    (hent : self.entropy_index.val < U64.max)
-    (hdraw : ∃ x, EntropyInst.bounded entropy self.entropy_index 9000#u64 = ok x) :
-    ∃ self' t,
-      Client.restart coreconvertAsRefBSliceU8Inst corecloneCloneInst inst EntropyInst
-        self entropy 10000#u64 = ok self' ∧
-      self'.next_at = some t ∧
-      Dhcp.DeclineRestartShould self.now.val t.val := by
-  have h10000 : (10000#u64).val = 10000 := rfl
-  obtain ⟨x, hx⟩ := hdraw
-  obtain ⟨t, _, _, hres, -, hlo, -⟩ :=
-    restart_spec coreconvertAsRefBSliceU8Inst corecloneCloneInst inst EntropyInst
-      self entropy 10000#u64 (by omega) hent x hx
-  exact ⟨_, t, hres, ⟨rfl, by unfold Dhcp.DeclineRestartShould; omega⟩⟩
 
 /-! ## Transaction identifier generation (`Client.new_transaction`, `Client.retransmission_xid`) -/
 
@@ -514,12 +467,12 @@ theorem xidMap_id_must : Dhcp.XidMapMust id := fun _ _ h => h
 
 /-- Result of `Client.new_transaction`: selects a fresh or sequential `xid` and
 resets the retry state. -/
-structure NewTransactionResult {OFFERS OUT : Usize}
+structure NewTransactionResult
     (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
-    (corecloneCloneInst : core.clone.Clone B) (inst : Memory M V D W S)
+    (corecloneCloneInst : core.clone.Clone B) (inst : Memory M B O Q V W S)
     (EntropyInst : Entropy E)
-    (cl : Client B M V D W S OFFERS OUT) (entropy : E) (w : U32) where
-  client' : Client B M V D W S OFFERS OUT
+    (cl : Client B M O Q V W S) (entropy : E) (w : U32) where
+  client' : Client B M O Q V W S
   result : Client.new_transaction coreconvertAsRefBSliceU8Inst corecloneCloneInst inst EntropyInst
     cl entropy = ok client'
   last_xid : client'.last_xid = some client'.xid
@@ -531,15 +484,14 @@ structure NewTransactionResult {OFFERS OUT : Usize}
     ∃ p, cl.last_xid.map u32Of = some p ∧ u32Of client'.xid = p + 1
 
 /-- `Client.new_transaction` either uses the entropy word directly (always on
-the first transaction when `last_xid = none`, or under `Random`/`Reuse`) or
-increments `last_xid` modulo 2^32 (under `Sequential` after the first), matching
+the first transaction when `last_xid = none`, or with random identifiers) or
+increments `last_xid` modulo 2^32 (sequential identifiers after the first), matching
 RFC 2131 §4.1 `Dhcp.XidMust id`. -/
 theorem new_transaction_spec
-     {OFFERS OUT : Usize}
     (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
-    (corecloneCloneInst : core.clone.Clone B) (inst : Memory M V D W S)
+    (corecloneCloneInst : core.clone.Clone B) (inst : Memory M B O Q V W S)
     (EntropyInst : Entropy E)
-    (self : Client B M V D W S OFFERS OUT) (entropy : E) (w : U32)
+    (self : Client B M O Q V W S) (entropy : E) (w : U32)
     (hent : self.entropy_index.val < U64.max)
     (hword : EntropyInst.word entropy self.entropy_index = ok w) :
     Nonempty (NewTransactionResult coreconvertAsRefBSliceU8Inst corecloneCloneInst inst EntropyInst
@@ -547,20 +499,14 @@ theorem new_transaction_spec
   have h1 : (1#u64).val = 1 := rfl
   obtain ⟨i, hi_eq, hi_val⟩ := u64_add_ok self.entropy_index 1#u64 (by omega)
   have hi_nat : i.val = self.entropy_index.val + 1 := by omega
-  cases hp : self.config.transaction_identifiers with
-  | Random =>
-    let s' : Client B M V D W S OFFERS OUT :=
-      { self with
-        xid := w
-        last_xid := some w
-        entropy_index := i
-        tries := 1#u64
-        request_at := self.now }
+  cases follows : if self.config.sequential_identifiers then self.last_xid else none with
+  | none =>
     exact ⟨{
-      client' := s'
+      client' := { self with
+        xid := w, last_xid := some w, entropy_index := i, tries := 1#u64, request_at := self.now }
       result := (DhcpEffect.new_transaction_effect _ _ _ _ self entropy _).mpr
         (.run ((DhcpEffect.select_xid_effect _ _ _ _ self entropy _ _).mpr
-          (.word (by rw [transaction_sequence_eq, hp]) hword hi_nat)))
+          (.word (by rw [transaction_sequence_eq, follows]) hword hi_nat)))
       last_xid := rfl
       tries := rfl
       request_at := rfl
@@ -568,68 +514,22 @@ theorem new_transaction_spec
       first_uses_entropy := fun _ => rfl
       xid_rule := Or.inl rfl
     }⟩
-  | Reuse =>
-    let s' : Client B M V D W S OFFERS OUT :=
-      { self with
-        xid := w
-        last_xid := some w
-        entropy_index := i
-        tries := 1#u64
-        request_at := self.now }
+  | some prev =>
+    have last : self.last_xid = some prev := by split at follows <;> simp_all
+    let next := core.num.U32.wrapping_add prev 1#u32
     exact ⟨{
-      client' := s'
+      client' := { self with
+        xid := next, last_xid := some next, entropy_index := i, tries := 1#u64,
+        request_at := self.now }
       result := (DhcpEffect.new_transaction_effect _ _ _ _ self entropy _).mpr
         (.run ((DhcpEffect.select_xid_effect _ _ _ _ self entropy _ _).mpr
-          (.word (by rw [transaction_sequence_eq, hp]) hword hi_nat)))
+          (.next (by rw [transaction_sequence_eq, follows]) hi_nat)))
       last_xid := rfl
       tries := rfl
       request_at := rfl
       entropy_index := hi_nat
-      first_uses_entropy := fun _ => rfl
-      xid_rule := Or.inl rfl
+      first_uses_entropy := fun h => by simp [last] at h
+      xid_rule := Or.inr ⟨u32Of prev, by simp [last], u32Of_wrapping_add_one prev⟩
     }⟩
-  | Sequential =>
-    cases hl : self.last_xid with
-    | none =>
-      let s' : Client B M V D W S OFFERS OUT :=
-        { self with
-          xid := w
-          last_xid := some w
-          entropy_index := i
-          tries := 1#u64
-          request_at := self.now }
-      exact ⟨{
-        client' := s'
-        result := (DhcpEffect.new_transaction_effect _ _ _ _ self entropy _).mpr
-          (.run ((DhcpEffect.select_xid_effect _ _ _ _ self entropy _ _).mpr
-            (.word (by rw [transaction_sequence_eq, hp, hl]) hword hi_nat)))
-        last_xid := rfl
-        tries := rfl
-        request_at := rfl
-        entropy_index := hi_nat
-        first_uses_entropy := fun _ => rfl
-        xid_rule := Or.inl rfl
-      }⟩
-    | some prev =>
-      let next := core.num.U32.wrapping_add prev 1#u32
-      let s' : Client B M V D W S OFFERS OUT :=
-        { self with
-          xid := next
-          last_xid := some next
-          entropy_index := i
-          tries := 1#u64
-          request_at := self.now }
-      exact ⟨{
-        client' := s'
-        result := (DhcpEffect.new_transaction_effect _ _ _ _ self entropy _).mpr
-          (.run ((DhcpEffect.select_xid_effect _ _ _ _ self entropy _ _).mpr
-            (.next (by rw [transaction_sequence_eq, hp, hl]) hi_nat)))
-        last_xid := rfl
-        tries := rfl
-        request_at := rfl
-        entropy_index := hi_nat
-        first_uses_entropy := fun h => by rw [hl] at h; cases h
-        xid_rule := Or.inr ⟨u32Of prev, by simp [hl], u32Of_wrapping_add_one prev⟩
-      }⟩
 
 end DhcpEngineSend

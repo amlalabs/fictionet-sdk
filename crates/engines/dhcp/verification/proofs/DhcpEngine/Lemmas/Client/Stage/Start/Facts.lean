@@ -1,4 +1,3 @@
-import DhcpEngine.Effect.Client.Sound
 import DhcpEngine.Lemmas.Client.Stage.One
 import DhcpEngine.Effect.Client.OutputRoom
 import DhcpEngine.Lemmas.Client.Encode.Send
@@ -50,15 +49,6 @@ theorem drawAt_eq {E : Type} (EInst : Entropy E) (entropy : E) (i : U64) (x : U6
   rw [u64_of_val, h]
   rfl
 
-/-- A configuration `sound` accepts names a known server only by a host
-address (RFC 2131 §4.4.4). -/
-theorem known_host (cfg : ClientConfig) (out : Usize) (h : sound cfg out = ok true) :
-    ∀ a, cfg.known_server = some a → Dhcp.hostAddress (ofU32 a) = true := by
-  intro a ha
-  have hk := ((DhcpEffect.sound_true_iff cfg out).mp h).known a ha
-  rw [DhcpEngineValues.host_address_spec] at hk
-  exact DhcpEffect.ok_inj hk
-
 /-- The limited broadcast address is no host address. -/
 theorem broadcast_not_host : Dhcp.hostAddress Dhcp.limitedBroadcast = false := by decide
 
@@ -84,32 +74,18 @@ theorem knownDest_broadcast (cfg : ClientConfig)
 
 section Facts
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type} {OUT : Nat}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- `Client.output_room` answering true: room for six more outputs. -/
-theorem output_room_true (c : Client B M V D W S OFFERS OUT)
+theorem output_room_true (c : Client B M O Q V W S)
     (h : Client.output_room asRef cl inst c = ok true) (xs : List (Output B))
-    (hq : QueueProofs.Holds c.outputs xs) : xs.length + 6 ≤ OUT.val := by
+    (hq : Queued inst OUT c.outputs xs) : xs.length + 6 ≤ OUT := by
   exact DhcpEffect.output_room_room asRef cl inst hq h
 
-/-- The octets of a message the client builds conform to its spec message
-and fit its datagram (`DhcpClientEncode.message_conforms`). -/
-theorem wire_ok (c : Client B M V D W S OFFERS OUT) (kind : Kind) (send : Send) (vals : Slice U8)
-    (hacc : DhcpClientEncode.Accepted c.config vals.val)
-    (hmsg : Client.message asRef cl inst c kind = ok send) :
-    Dhcp.Conforms (bytesOf c.config vals send) (DhcpEngineSend.sendToMessage c.config vals.val send) ∧
-      Dhcp.DatagramSizeOk (bytesOf c.config vals send) (DhcpEngineSend.sendToDest send) := by
-  obtain ⟨n, out', henc, ⟨hconf, hsize⟩⟩ := DhcpClientEncode.message_conforms asRef cl inst c kind
-    send vals sendBuffer hacc
-    DhcpClientEncode.sendBuffer_length hmsg none
-  unfold bytesOf
-  rw [henc]
-  exact ⟨hconf, hsize⟩
-
 /-- INIT and INIT-REBOOT hold no lease. -/
-theorem lease_none_init (c : Client B M V D W S OFFERS OUT) (hs : Shape asRef c)
+theorem lease_none_init (c : Client B M O Q V W S) (hs : Shape asRef inst c)
     (hp : c.phase = .Init ∨ c.phase = .InitReboot) : c.lease = none := by
   cases hl : c.lease with
   | none => rfl
@@ -118,8 +94,8 @@ theorem lease_none_init (c : Client B M V D W S OFFERS OUT) (hs : Shape asRef c)
     rcases hp with h | h <;> simp [h, usesLease] at this
 
 /-- The values arena reads as `vals`. -/
-theorem valsOf_eq (c : Client B M V D W S OFFERS OUT) (vals : Slice U8)
-    (h : inst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref c.arenas.values = ok vals) :
+theorem valsOf_eq (c : Client B M O Q V W S) (vals : Slice U8)
+    (h : inst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref c.values = ok vals) :
     valsOf inst c = vals := by
   unfold valsOf; rw [h]; rfl
 

@@ -27,41 +27,39 @@ open DhcpClientView
 
 section RetryCode
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- The 'xid' of a retransmission (`Client.retransmission_xid`): the
 outstanding one, the entropy word at the index, or the next sequential one. -/
-def RetryPick (entropy : E) (c : Client B M V D W S OFFERS OUT) (x : U32) : Prop :=
-  match c.config.retransmission_identifiers with
-  | .Reuse => x = c.xid
-  | .Random => EInst.word entropy c.entropy_index = ok x
-  | .Sequential => x = U32.wrapping_add c.xid 1#u32
+def RetryPick (entropy : E) (c : Client B M O Q V W S) (x : U32) : Prop :=
+  match c.config.new_identifier_on_retry, c.config.sequential_identifiers with
+  | false, _ => x = c.xid
+  | true, false => EInst.word entropy c.entropy_index = ok x
+  | true, true => x = U32.wrapping_add c.xid 1#u32
 
 /-- The words a retransmission's 'xid' draws. -/
-def retryDraws (c : Client B M V D W S OFFERS OUT) : Nat :=
-  match c.config.retransmission_identifiers with
-  | .Random => 1
-  | .Sequential | .Reuse => 0
+def retryDraws (c : Client B M O Q V W S) : Nat :=
+  if c.config.new_identifier_on_retry && !c.config.sequential_identifiers then 1 else 0
 
 /-- When a retransmission's request counts from (`Client.retry_request_at`):
 the clock when the 'xid' is new, in every phase but INFORMING. -/
-def retryOrigin (c : Client B M V D W S OFFERS OUT) (x : U32) : U64 :=
+def retryOrigin (c : Client B M O Q V W S) (x : U32) : U64 :=
   match c.phase with
   | .Selecting | .Requesting | .Rebooting | .Renewing | .Rebinding =>
     if x = c.xid then c.request_at else c.now
   | _ => c.request_at
 
 /-- The client `Client.retry` hands to `Client.retry_send`. -/
-def retryClient (c : Client B M V D W S OFFERS OUT) (x : U32) (i ei2 : U64) :
-    Client B M V D W S OFFERS OUT :=
+def retryClient (c : Client B M O Q V W S) (x : U32) (i ei2 : U64) :
+    Client B M O Q V W S :=
   { c with
     xid := x, last_xid := some x, entropy_index := ei2, tries := i,
     request_at := retryOrigin c x, known_tried := true }
 
 /-- A retransmission's origin is not after the clock. -/
-theorem retryOrigin_le (c : Client B M V D W S OFFERS OUT) (x : U32)
+theorem retryOrigin_le (c : Client B M O Q V W S) (x : U32)
     (h : c.request_at.val ≤ c.now.val) : (retryOrigin c x).val ≤ c.now.val := by
   unfold retryOrigin
   split
@@ -71,17 +69,17 @@ theorem retryOrigin_le (c : Client B M V D W S OFFERS OUT) (x : U32)
        · exact h
        · exact le_refl _)
 
-theorem retransmission_xid_inv (entropy : E) (c : Client B M V D W S OFFERS OUT) (x : U32)
+theorem retransmission_xid_inv (entropy : E) (c : Client B M O Q V W S) (x : U32)
     (h : Client.retransmission_xid asRef cl inst EInst c entropy = ok x) :
     RetryPick EInst entropy c x := by
   unfold RetryPick
   cases (DhcpEffect.retransmission_xid_effect asRef cl inst EInst c entropy x).mp h with
   | reuse hp => rw [hp]
-  | random hp hw => rw [hp]; exact hw
-  | sequential hp => rw [hp]; try rfl
+  | random hp hs hw => rw [hp, hs]; exact hw
+  | sequential hp hs => rw [hp, hs]; exact rfl
 
 /-- `Client.retry` up to its send, read back from its answer. -/
-theorem retry_inv (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
+theorem retry_inv (entropy : E) (c c₁ : Client B M O Q V W S)
     (_he : c.entropy_index.val < 2 ^ 63) (_ht : c.tries.val < 2 ^ 63)
     (h : Client.retry asRef cl inst EInst c entropy = ok c₁) :
     ∃ x i ei2, RetryPick EInst entropy c x ∧ i.val = c.tries.val + 1 ∧
@@ -93,8 +91,8 @@ theorem retry_inv (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
   have hd : used.val = retryDraws c := by
     rw [DhcpEngineSend.retransmission_draws_eq] at hu
     unfold retryDraws
-    cases hp : c.config.retransmission_identifiers <;> simp only [hp] at hu <;>
-      rw [← ok_inj hu] <;> rfl
+    rw [← ok_inj hu]
+    cases c.config.new_identifier_on_retry <;> cases c.config.sequential_identifiers <;> rfl
   have horig : i1 = retryOrigin c x := by
     rw [DhcpEffect.retry_request_at_eq] at hi1
     unfold retryOrigin
@@ -113,8 +111,8 @@ theorem retry_inv (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
 
 /-- Decomposition of `Client.retry_send`: optional `prepare_discover` in
 `Selecting`, followed by `Client.resend` and its scheduling branch. -/
-structure RetrySendSplit (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (old : U32) where
-  prepared : Client B M V D W S OFFERS OUT
+structure RetrySendSplit (entropy : E) (c c₁ : Client B M O Q V W S) (old : U32) where
+  prepared : Client B M O Q V W S
   resend : Resend
   non_selecting : c.phase ≠ .Selecting → prepared = c
   selecting_prep : c.phase = .Selecting → Client.prepare_discover asRef cl inst c old = ok prepared
@@ -129,10 +127,10 @@ structure RetrySendSplit (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) 
 
 /-- What `Client.retry_send` does: SELECTING first runs
 `Client.prepare_discover`, then the phase's resend. -/
-theorem retry_send_split (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (old : U32)
+theorem retry_send_split (entropy : E) (c c₁ : Client B M O Q V W S) (old : U32)
     (h : Client.retry_send asRef cl inst EInst c entropy old = ok c₁) :
     Nonempty (RetrySendSplit asRef cl inst EInst entropy c c₁ old) := by
-  have prep : ∀ {c₃ : Client B M V D W S OFFERS OUT},
+  have prep : ∀ {c₃ : Client B M O Q V W S},
       DhcpEffect.RetryPrepared asRef cl inst c old c₃ →
       (c.phase ≠ .Selecting → c₃ = c) ∧
         (c.phase = .Selecting → Client.prepare_discover asRef cl inst c old = ok c₃) := by
@@ -167,7 +165,7 @@ theorem retry_send_split (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) 
     }⟩
 
 /-- `Client.prepare_discover` read back from its answer. -/
-theorem prepare_discover_inv (c c' : Client B M V D W S OFFERS OUT) (old : U32)
+theorem prepare_discover_inv (c c' : Client B M O Q V W S) (old : U32)
     (h : Client.prepare_discover asRef cl inst c old = ok c') :
     (c.xid = old → c' = { c with discover_destination := BROADCAST }) ∧
     (c.xid ≠ old → ∃ secs a, Client.elapsed asRef cl inst c = ok secs ∧
@@ -178,16 +176,14 @@ theorem prepare_discover_inv (c c' : Client B M V D W S OFFERS OUT) (old : U32)
   | same hx => generalize BROADCAST = _b; exact ⟨fun _ => rfl, fun h' => absurd hx h'⟩
   | @fresh secs c'' hx hs hc =>
     refine ⟨fun h' => absurd h' hx, fun _ => ?_⟩
-    have ha := DhcpEngineSend.clear_offers_eq asRef cl inst { c with discover_secs := secs }
-    generalize Array.repeat OFFERS none = a at ha
-    cases DhcpEffect.ok_inj (ha.symm.trans hc)
+    obtain ⟨a, rfl⟩ := DhcpEngineSend.clear_offers_ok asRef cl inst hc
     generalize BROADCAST = _b
     exact ⟨secs, a, hs, rfl⟩
 
 /-- `Client.schedule_retry` read back from its answer: the next moment is
 the backoff's center for the try, less one second, plus the draw at the
 entropy index (RFC 2131 §4.1). -/
-theorem schedule_retry_inv (entropy : E) (c c' : Client B M V D W S OFFERS OUT)
+theorem schedule_retry_inv (entropy : E) (c c' : Client B M O Q V W S)
     (_hn : c.now.val ≤ 2 ^ 62) (_he : c.entropy_index.val < 2 ^ 63)
     (h : Client.schedule_retry asRef cl inst EInst c entropy = ok c') :
     ∃ t ei' x, c' = { c with next_at := some t, entropy_index := ei' } ∧

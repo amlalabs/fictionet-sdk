@@ -1,14 +1,10 @@
-import DhcpEngine.Effect.Client.Sound
 import DhcpEngine.Lemmas.Client.Cmd.Code
 import DhcpEngine.Effect.Client.OutputRoom
 
 /-! # Facts the probe and command stages share
 
-* `SendsOk`: the octets of every send the client builds conform
-  (`DhcpClientEncode.message_conforms`, read for `bytesOf`).
-* small specs: `sound_known` (a configured known server is a host
-  address), `room_of_ok` (`Client.output_room`), `timer_none_of` (no timer
-  is due), `quiet_settles`, `valsOf_of`, `wordAt_of`, `ofU32_succ`. -/
+`room_of_ok` (`Client.output_room`), `quiet_of_timer_none` (no timer is
+due), `settles_of_quiet`, `valsOf_of`, `wordAt_of`, `ofU32_succ`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
@@ -18,49 +14,30 @@ namespace DhcpClientView
 
 section Facts
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type} {OUT : Nat}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
-
-/-- The octets of every send the client builds conform, as the encoder's
-`message_conforms` says (with the 'xid' `emit_selected` may give it). -/
-def SendsOk (config : ClientConfig) (vals : Slice U8) : Prop :=
-  ∀ (c : Client B M V D W S OFFERS OUT) (kind : Kind) (send : Send) (x : Option U32),
-    c.config = config → Client.message asRef cl inst c kind = ok send →
-    let s := match x with
-      | none => send
-      | some x => { send with xid := x }
-    Dhcp.Conforms (bytesOf config vals s) (DhcpEngineSend.sendToMessage config vals.val s) ∧
-      Dhcp.DatagramSizeOk (bytesOf config vals s) (DhcpEngineSend.sendToDest s)
-
-/-- A configured known server is a host address (`sound`, RFC 2131 §4.4.4). -/
-theorem sound_known (config : ClientConfig) (out : Usize) (h : sound config out = ok true) :
-    ∀ a, config.known_server = some a → Dhcp.hostAddress (ofU32 a) = true := by
-  intro a ha
-  have hk := ((DhcpEffect.sound_true_iff config out).mp h).known a ha
-  rw [DhcpEngineValues.host_address_spec] at hk
-  exact DhcpEffect.ok_inj hk
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- `Client.output_room` answered true: the queue has room for six more. -/
-theorem room_of_ok (c : Client B M V D W S OFFERS OUT) (xs : List (Output B))
-    (hq : QueueProofs.Holds c.outputs xs) (h : Client.output_room asRef cl inst c = ok true) :
-    xs.length + 6 ≤ OUT.val := by
+theorem room_of_ok (c : Client B M O Q V W S) (xs : List (Output B))
+    (hq : Queued inst OUT c.outputs xs) (h : Client.output_room asRef cl inst c = ok true) :
+    xs.length + 6 ≤ OUT := by
   exact DhcpEffect.output_room_room asRef cl inst hq h
 
 /-- A client with no timer due is quiet, and so settles. -/
-theorem quiet_of_timer_none (entropy : E) (c : Client B M V D W S OFFERS OUT)
+theorem quiet_of_timer_none (entropy : E) (c : Client B M O Q V W S)
     (h : Client.timer asRef cl inst c = ok none) : Quiet asRef cl inst EInst entropy c :=
   DhcpEngineClient.fire_none asRef cl inst EInst c entropy h
 
 /-- A quiet client settles within any number of rounds. -/
-theorem settles_of_quiet (entropy : E) (c : Client B M V D W S OFFERS OUT)
+theorem settles_of_quiet (entropy : E) (c : Client B M O Q V W S)
     (h : Quiet asRef cl inst EInst entropy c) : ∀ k, Settles asRef cl inst EInst entropy k c
   | 0 => h
   | _ + 1 => Or.inl h
 
 /-- The values arena read through `valsOf`. -/
-theorem valsOf_of (c : Client B M V D W S OFFERS OUT) (vals : Slice U8)
-    (h : inst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref c.arenas.values = ok vals) :
+theorem valsOf_of (c : Client B M O Q V W S) (vals : Slice U8)
+    (h : inst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref c.values = ok vals) :
     valsOf inst c = vals := by
   unfold valsOf
   rw [h]

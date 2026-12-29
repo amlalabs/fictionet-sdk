@@ -21,14 +21,14 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S E : Type _} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- A run of `Client::schedule_retry`: the jitter drawn, the next moment
 `at_` and the entropy index moved to `index`. -/
-inductive ScheduleRetryRun (c : Client B M V D W S OFFERS OUT) (entropy : E) :
-    Client B M V D W S OFFERS OUT → Prop
+inductive ScheduleRetryRun (c : Client B M O Q V W S) (entropy : E) :
+    Client B M O Q V W S → Prop
   | run {jitter at_ index : U64}
       (draw : draw EInst entropy c.entropy_index 2000#u64 = ok jitter)
       (fits : c.now.val + DhcpClientView.retryCenter (c.tries.val - 1) ≤ U64.max)
@@ -49,8 +49,8 @@ private theorem attempt_eq (tries : U64) :
     exact ⟨a, ha, by rw [hav.1]; rfl⟩
 
 /-- The effect lemma of `Client::schedule_retry`. -/
-theorem schedule_retry_effect (c : Client B M V D W S OFFERS OUT) (entropy : E)
-    (c' : Client B M V D W S OFFERS OUT) :
+theorem schedule_retry_effect (c : Client B M O Q V W S) (entropy : E)
+    (c' : Client B M O Q V W S) :
     Client.schedule_retry asRef cl inst EInst c entropy = ok c' ↔
       ScheduleRetryRun EInst c entropy c' := by
   have h1000 : (1000#u64).val = 1000 := rfl
@@ -87,7 +87,7 @@ theorem schedule_retry_effect (c : Client B M V D W S OFFERS OUT) (entropy : E)
         (u64_add_iff c.entropy_index 1#u64 index).mpr (by omega), bind_ok]
 
 /-- The next moment a retransmission is scheduled for comes after now. -/
-theorem ScheduleRetryRun.later {c c' : Client B M V D W S OFFERS OUT} {entropy : E}
+theorem ScheduleRetryRun.later {c c' : Client B M O Q V W S} {entropy : E}
     (r : ScheduleRetryRun EInst c entropy c') :
     ∃ t ei, c' = { c with next_at := some t, entropy_index := ei } ∧ c.now.val < t.val ∧
       ei.val = c.entropy_index.val + 1 := by
@@ -99,7 +99,7 @@ theorem ScheduleRetryRun.later {c c' : Client B M V D W S OFFERS OUT} {entropy :
 /-- A `schedule_retry` that answered `ok`, read back: the next moment is the
 backoff center for the try less one second plus the bounded draw at the
 client's index, and the index moves past it. -/
-theorem schedule_retry_reads {c c' : Client B M V D W S OFFERS OUT} {entropy : E}
+theorem schedule_retry_reads {c c' : Client B M O Q V W S} {entropy : E}
     (h : Client.schedule_retry asRef cl inst EInst c entropy = ok c') :
     ∃ t ei x, c' = { c with next_at := some t, entropy_index := ei } ∧
       ei.val = c.entropy_index.val + 1 ∧

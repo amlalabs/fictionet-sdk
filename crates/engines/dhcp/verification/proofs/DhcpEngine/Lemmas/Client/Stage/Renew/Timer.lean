@@ -19,9 +19,9 @@ open DhcpClientView
 
 section Timer
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 theorem ok_inj {α : Type} {a b : α} (h : (ok a : Result α) = ok b) : a = b := by
   simpa using h
@@ -29,7 +29,7 @@ theorem ok_inj {α : Type} {a b : α} (h : (ok a : Result α) = ok b) : a = b :=
 /-- `Client.timer` answering `t` (not an expiry or a choice): no lease or
 an unexpired one, no lease under check (a lease under check answers no
 timer but its expiry, T1 and T2), and `Client.timer_after_expiry`'s answer. -/
-theorem timer_after_cases (c : Client B M V D W S OFFERS OUT) (t : Timer)
+theorem timer_after_cases (c : Client B M O Q V W S) (t : Timer)
     (hx : t ≠ .Expire) (hcx : t ≠ .CandidateExpire)
     (h : Client.timer asRef cl inst c = ok (some t)) :
     (∀ l, c.lease = some l → reachedB c.now l.expires = false) ∧
@@ -58,7 +58,7 @@ theorem timer_after_cases (c : Client B M V D W S OFFERS OUT) (t : Timer)
           nofun, hcs l hc hr⟩⟩
 
 /-- A due T1: BOUND, a lease at T1, unexpired. -/
-theorem timer_renew_inv (c : Client B M V D W S OFFERS OUT)
+theorem timer_renew_inv (c : Client B M O Q V W S)
     (h : Client.timer asRef cl inst c = ok (some .Renew)) :
     c.phase = .Bound ∧ ∃ l, c.lease = some l ∧ reachedB c.now l.expires = false ∧
       reachedB c.now l.t1 = true := by
@@ -74,7 +74,7 @@ theorem timer_renew_inv (c : Client B M V D W S OFFERS OUT)
   · rcases (retry_timer_cases asRef cl inst c _ hr).1 with h' | h' | h' | h' <;> cases h'
 
 /-- A due T2: RENEWING, a lease at T2, unexpired. -/
-theorem timer_rebind_inv (c : Client B M V D W S OFFERS OUT)
+theorem timer_rebind_inv (c : Client B M O Q V W S)
     (h : Client.timer asRef cl inst c = ok (some .Rebind)) :
     c.phase = .Renewing ∧ ∃ l, c.lease = some l ∧ reachedB c.now l.expires = false ∧
       reachedB c.now l.t2 = true := by
@@ -92,7 +92,7 @@ theorem timer_rebind_inv (c : Client B M V D W S OFFERS OUT)
 /-- A due retransmission: no lease under check, the moment come, no lease
 or an unexpired one (in BOUND not at T1, in RENEWING not at T2), in a phase
 with an exchange. -/
-theorem timer_retry_inv (c : Client B M V D W S OFFERS OUT)
+theorem timer_retry_inv (c : Client B M O Q V W S)
     (h : Client.timer asRef cl inst c = ok (some .Retry)) :
     c.candidate = none ∧ reachedB c.now c.next_at = true ∧
     (∀ l, c.lease = some l → reachedB c.now l.expires = false ∧

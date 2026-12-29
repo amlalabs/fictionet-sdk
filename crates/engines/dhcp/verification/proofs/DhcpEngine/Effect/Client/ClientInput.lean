@@ -22,76 +22,76 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- What SELECTING does with a message that names the client. -/
-inductive SelectingRun (c : Client B M V D W S OFFERS OUT) (m : Received B) :
-    Client B M V D W S OFFERS OUT → Prop
+inductive SelectingRun (c : Client B M O Q V W S) (m : Received B) :
+    Client B M O Q V W S → Prop
   | other (kind : m.reading.kind ≠ .Offer) : SelectingRun c m c
   | notHost (kind : m.reading.kind = .Offer)
       (host : host_address m.reading.header.yiaddr = ok false) : SelectingRun c m c
-  | noServer {c2 : Client B M V D W S OFFERS OUT} (kind : m.reading.kind = .Offer)
+  | noServer {c2 : Client B M O Q V W S} (kind : m.reading.kind = .Offer)
       (host : host_address m.reading.header.yiaddr = ok true)
       (word : Client.word asRef cl inst c m 54#u8 = ok (none, c2)) : SelectingRun c m c2
-  | refused {c4 : Client B M V D W S OFFERS OUT} (kind : m.reading.kind = .Offer)
+  | refused {c4 : Client B M O Q V W S} (kind : m.reading.kind = .Offer)
       (host : host_address m.reading.header.yiaddr = ok true) (server : U32)
-      (c2 : Client B M V D W S OFFERS OUT)
+      (c2 : Client B M O Q V W S)
       (word : Client.word asRef cl inst c m 54#u8 = ok (some server, c2))
-      (lease : Option Duration) (c3 : Client B M V D W S OFFERS OUT)
+      (lease : Option Duration) (c3 : Client B M O Q V W S)
       (duration : Client.duration_option asRef cl inst c2 m 51#u8 = ok (lease, c3))
       (accept : Client.acceptable asRef cl inst c3 m server lease = ok (false, c4)) :
       SelectingRun c m c4
-  | offered {c' : Client B M V D W S OFFERS OUT} (kind : m.reading.kind = .Offer)
+  | offered {c' : Client B M O Q V W S} (kind : m.reading.kind = .Offer)
       (host : host_address m.reading.header.yiaddr = ok true) (server : U32)
-      (c2 : Client B M V D W S OFFERS OUT)
+      (c2 : Client B M O Q V W S)
       (word : Client.word asRef cl inst c m 54#u8 = ok (some server, c2))
-      (lease : Option Duration) (c3 : Client B M V D W S OFFERS OUT)
+      (lease : Option Duration) (c3 : Client B M O Q V W S)
       (duration : Client.duration_option asRef cl inst c2 m 51#u8 = ok (lease, c3))
-      (c4 : Client B M V D W S OFFERS OUT)
+      (c4 : Client B M O Q V W S)
       (accept : Client.acceptable asRef cl inst c3 m server lease = ok (true, c4))
       (collect : Client.collect asRef cl inst c4 m server = ok c') :
       SelectingRun c m c'
 
 /-- What the phase does with a message that names the client. -/
-inductive InputAfter (c : Client B M V D W S OFFERS OUT) (entropy : E) (m : Received B) :
-    Client B M V D W S OFFERS OUT → Prop
+inductive InputAfter (c : Client B M O Q V W S) (entropy : E) (m : Received B) :
+    Client B M O Q V W S → Prop
   | idle (phase : c.phase = .Init ∨ c.phase = .InitReboot ∨ c.phase = .Bound ∨
       c.phase = .Informed ∨ c.phase = .Stopped) : InputAfter c entropy m c
-  | selecting {c' : Client B M V D W S OFFERS OUT} (phase : c.phase = .Selecting)
+  | selecting {c' : Client B M O Q V W S} (phase : c.phase = .Selecting)
       (select : SelectingRun asRef cl inst c m c') : InputAfter c entropy m c'
-  | answered {c' : Client B M V D W S OFFERS OUT}
+  | answered {c' : Client B M O Q V W S}
       (phase : c.phase = .Requesting ∨ c.phase = .Renewing ∨ c.phase = .Rebinding ∨
         c.phase = .Rebooting)
       (answer : Client.answer asRef cl inst EInst c entropy m = ok c') :
       InputAfter c entropy m c'
-  | informed {c' : Client B M V D W S OFFERS OUT} (phase : c.phase = .Informing)
+  | informed {c' : Client B M O Q V W S} (phase : c.phase = .Informing)
       (kind : m.reading.kind = .Ack) (informAck : Client.inform_ack asRef cl inst c m = ok c') :
       InputAfter c entropy m c'
   | informingOther (phase : c.phase = .Informing) (kind : m.reading.kind ≠ .Ack) :
       InputAfter c entropy m c
 
 /-- A run of `Client::input`: one constructor per outcome. -/
-inductive InputRun (c : Client B M V D W S OFFERS OUT) (entropy : E) (m : Received B) :
-    Client B M V D W S OFFERS OUT → Prop
+inductive InputRun (c : Client B M O Q V W S) (entropy : E) (m : Received B) :
+    Client B M O Q V W S → Prop
   | otherXid (xid : m.reading.header.xid ≠ c.xid) : InputRun c entropy m c
   | unnamed (xid : m.reading.header.xid = c.xid) (payload : Slice U8)
       (asRef_ok : asRef.as_ref m.payload = ok payload) (index : dhcp.Index)
       (build : dhcp.Index.build c.index payload m.reading.overload = ok index)
-      (c1 : Client B M V D W S OFFERS OUT)
+      (c1 : Client B M O Q V W S)
       (identified : Client.identified asRef cl inst { c with index := index } m = ok (false, c1)) :
       InputRun c entropy m c1
-  | named {c' : Client B M V D W S OFFERS OUT} (xid : m.reading.header.xid = c.xid)
+  | named {c' : Client B M O Q V W S} (xid : m.reading.header.xid = c.xid)
       (payload : Slice U8) (asRef_ok : asRef.as_ref m.payload = ok payload) (index : dhcp.Index)
       (build : dhcp.Index.build c.index payload m.reading.overload = ok index)
-      (c1 : Client B M V D W S OFFERS OUT)
+      (c1 : Client B M O Q V W S)
       (identified : Client.identified asRef cl inst { c with index := index } m = ok (true, c1))
       (after : InputAfter asRef cl inst EInst c1 entropy m c') :
       InputRun c entropy m c'
 
-theorem input_to_run {c : Client B M V D W S OFFERS OUT} {entropy : E} {m : Received B}
-    {r : Client B M V D W S OFFERS OUT}
+theorem input_to_run {c : Client B M O Q V W S} {entropy : E} {m : Received B}
+    {r : Client B M O Q V W S}
     (h : Client.input asRef cl inst EInst c entropy m = ok r) :
     InputRun asRef cl inst EInst c entropy m r := by
   unfold Client.input at h
@@ -162,8 +162,8 @@ theorem input_to_run {c : Client B M V D W S OFFERS OUT} {entropy : E} {m : Rece
     rw [← ok_inj h]
     exact .otherXid hx
 
-theorem input_of_run {c : Client B M V D W S OFFERS OUT} {entropy : E} {m : Received B}
-    {r : Client B M V D W S OFFERS OUT} (run : InputRun asRef cl inst EInst c entropy m r) :
+theorem input_of_run {c : Client B M O Q V W S} {entropy : E} {m : Received B}
+    {r : Client B M O Q V W S} (run : InputRun asRef cl inst EInst c entropy m r) :
     Client.input asRef cl inst EInst c entropy m = ok r := by
   unfold Client.input
   cases run with
@@ -199,8 +199,8 @@ theorem input_of_run {c : Client B M V D W S OFFERS OUT} {entropy : E} {m : Rece
       cases hk' : m.reading.kind <;> first | rfl | exact absurd hk' hk
 
 /-- The effect lemma of `Client::input`. -/
-theorem input_effect (c : Client B M V D W S OFFERS OUT) (entropy : E) (m : Received B)
-    (r : Client B M V D W S OFFERS OUT) :
+theorem input_effect (c : Client B M O Q V W S) (entropy : E) (m : Received B)
+    (r : Client B M O Q V W S) :
     Client.input asRef cl inst EInst c entropy m = ok r ↔
       InputRun asRef cl inst EInst c entropy m r :=
   ⟨input_to_run asRef cl inst EInst, input_of_run asRef cl inst EInst⟩

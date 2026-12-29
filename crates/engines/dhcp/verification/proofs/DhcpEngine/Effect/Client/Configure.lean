@@ -24,9 +24,9 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S : Type _} {OFFERS OUT : Usize}
+variable {B M O Q V W S : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S)
+  (inst : Memory M B O Q V W S)
 
 /-- The broadcast address for `address` under the mask `o`. -/
 def broadcastOf (address : U32) (o : Option U32) : Option U32 :=
@@ -34,38 +34,38 @@ def broadcastOf (address : U32) (o : Option U32) : Option U32 :=
 
 /-- How `configure` picks the broadcast address, after option 28 was looked
 for (`b`). -/
-inductive ConfigureBroadcast (c : Client B M V D W S OFFERS OUT) (m : Received B)
-    (address : U32) : Bool → Client B M V D W S OFFERS OUT × Option U32 → Prop
+inductive ConfigureBroadcast (c : Client B M O Q V W S) (m : Received B)
+    (address : U32) : Bool → Client B M O Q V W S × Option U32 → Prop
   | given : ConfigureBroadcast c m address true (c, none)
   | fallback (fallback : c.fallback_broadcast = true) :
       ConfigureBroadcast c m address false (c, none)
-  | from_mask {o : Option U32} {c₁ : Client B M V D W S OFFERS OUT}
+  | from_mask {o : Option U32} {c₁ : Client B M O Q V W S}
       (fallback : c.fallback_broadcast = false)
       (mask : Client.mask asRef cl inst c m = ok (o, c₁)) :
       ConfigureBroadcast c m address false (c₁, broadcastOf address o)
 
 /-- A run of `Client::configure`. -/
-inductive ConfigureRun (c : Client B M V D W S OFFERS OUT) (m : Received B) (address : U32) :
-    Configuration B × Client B M V D W S OFFERS OUT → Prop
-  | run {vendor b : Bool} {c₁ c₂ c₃ : Client B M V D W S OFFERS OUT} {defs : Slice Parameter}
+inductive ConfigureRun (c : Client B M O Q V W S) (m : Received B) (address : U32) :
+    Configuration B × Client B M O Q V W S → Prop
+  | run {vendor b : Bool} {c₁ c₂ c₃ : Client B M O Q V W S} {vals defs : Slice U8}
       {sc sc₁ : Slice U8} {back : Slice U8 → S} {covered : Codes} {bc : Option U32}
       {r : Received B}
       (recognized : Client.vendor_recognized asRef cl inst c m = ok (vendor, c₁))
-      (defaults : inst.coreconvertAsRefSelf_DefaultsSliceParameterInst.as_ref c₁.arenas.defaults =
-        ok defs)
-      (scratch : inst.coreconvertAsMutSelf_ScratchSliceU8Inst.as_mut c₁.arenas.scratch =
+      (values : inst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref c₁.values = ok vals)
+      (defaults : span_octets vals c₁.config.defaults = ok defs)
+      (scratch : inst.coreconvertAsMutSelf_ScratchSliceU8Inst.as_mut c₁.scratch =
         ok (sc, back))
       (codes : covered_codes asRef defs c₁.host_rows c₁.index sc m vendor = ok (covered, sc₁))
       (param : Client.parameter asRef cl inst
-        { c₁ with arenas := { c₁.arenas with scratch := back sc₁ } } m 28#u8 = ok (b, c₂))
+        { c₁ with scratch := back sc₁ } m 28#u8 = ok (b, c₂))
       (broadcast : ConfigureBroadcast asRef cl inst c₂ m address b (c₃, bc))
       (copy : Received.Insts.CoreCloneClone.clone cl m = ok r) :
       ConfigureRun c m address
         (DhcpBuild.configuration address (some r) vendor covered bc, c₃)
 
 /-- The effect lemma of `Client::configure`. -/
-theorem configure_effect (c : Client B M V D W S OFFERS OUT) (m : Received B) (address : U32)
-    (r : Configuration B × Client B M V D W S OFFERS OUT) :
+theorem configure_effect (c : Client B M O Q V W S) (m : Received B) (address : U32)
+    (r : Configuration B × Client B M O Q V W S) :
     Client.configure asRef cl inst c m address = ok r ↔
       ConfigureRun asRef cl inst c m address r := by
   unfold Client.configure
@@ -73,6 +73,7 @@ theorem configure_effect (c : Client B M V D W S OFFERS OUT) (m : Received B) (a
   · intro h
     obtain ⟨⟨vendor, c₁⟩, hv, h⟩ := bind_eq_ok.mp h
     rw [uncurry_apply_pair] at h
+    obtain ⟨vals, hv', h⟩ := bind_eq_ok.mp h
     obtain ⟨defs, hd, h⟩ := bind_eq_ok.mp h
     obtain ⟨⟨sc, back⟩, hs, h⟩ := bind_eq_ok.mp h
     rw [uncurry_apply_pair] at h
@@ -109,13 +110,13 @@ theorem configure_effect (c : Client B M V D W S OFFERS OUT) (m : Received B) (a
               exact (ok_inj ho).symm
           subst e
           exact .from_mask hf hm
-    exact .run hv hd hs hc hp hbr hr
+    exact .run hv hv' hd hs hc hp hbr hr
   · intro run
     cases run with
-    | @run vendor b c₁ c₂ c₃ defs sc sc₁ back covered bc r hv hd hs hc hp hbr hr =>
-      refine bind_eq_ok.mpr ⟨_, hv, bind_eq_ok.mpr ⟨_, hd, bind_eq_ok.mpr ⟨_, hs,
+    | @run vendor b c₁ c₂ c₃ vals defs sc sc₁ back covered bc r hv hv' hd hs hc hp hbr hr =>
+      refine bind_eq_ok.mpr ⟨_, hv, bind_eq_ok.mpr ⟨_, hv', bind_eq_ok.mpr ⟨_, hd, bind_eq_ok.mpr ⟨_, hs,
         bind_eq_ok.mpr ⟨_, hc, bind_eq_ok.mpr ⟨_, hp, bind_eq_ok.mpr ⟨(c₃, bc), ?_,
-          bind_eq_ok.mpr ⟨_, hr, rfl⟩⟩⟩⟩⟩⟩⟩
+          bind_eq_ok.mpr ⟨_, hr, rfl⟩⟩⟩⟩⟩⟩⟩⟩
       cases hbr with
       | given => rfl
       | fallback hf => simp only [hf, Bool.false_eq_true, ↓reduceIte]

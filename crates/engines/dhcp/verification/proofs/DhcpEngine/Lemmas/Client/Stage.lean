@@ -9,9 +9,9 @@ of, and the steps `T` the run has made so far, each with the stage it came
 from (`DhcpClientView.stepsOf`). It holds at every stage boundary: after a
 call's own stage and after every round of the pump.
 
-* The configuration is the one `Client.new` accepted (`sound`), its values
-  arena reads as `vals`, and there is room for an offer.
-* The output queue holds `itemsOf c.outputs`, with room for every output the
+* The configuration is the one the builder stored: a known server is a host
+  address, its lists read as `vals`, and its messages fit (`Accepted`).
+* The output queue holds `itemsOf inst c.outputs`, with room for every output the
   code pushes without checking for room first (`unchecked`: the lease
   timers' sends and the expiry notice).
 * `Shape`: the fields each phase sets.
@@ -74,14 +74,14 @@ def DueLe (src : Dhcp.RandomSource) (tr : List Dhcp.ClientRunStep) (now : Nat) :
 
 section Inv
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (OUT : Nat) (EInst : Entropy E)
 
 /-- The outputs the code can push without checking for room first, from
 this state on: the sends of T1 and T2 and the notice of the expiry, which
 the pump runs whatever the queue holds (`Client.fire`). -/
-def unchecked (c : Client B M V D W S OFFERS OUT) : Nat :=
+def unchecked (c : Client B M O Q V W S) : Nat :=
   match c.lease with
   | none => 0
   | some _ =>
@@ -107,7 +107,7 @@ def OfferMsgOk (o : Offer B) : Prop :=
 
 /-- Whether the exchange has sent to the limited broadcast address, as
 `Client.broadcast_tried` computes it. -/
-def triedOf (c : Client B M V D W S OFFERS OUT) : Bool :=
+def triedOf (c : Client B M O Q V W S) : Bool :=
   c.known_tried ||
     match c.phase with
     | .Requesting => decide (c.discover_destination = BROADCAST)
@@ -115,7 +115,7 @@ def triedOf (c : Client B M V D W S OFFERS OUT) : Bool :=
 
 /-- A stopped client holds no lease, remembered lease, candidate, offers, or
 chosen offer. -/
-structure StoppedClean (c : Client B M V D W S OFFERS OUT) : Prop where
+structure StoppedClean (c : Client B M O Q V W S) : Prop where
   lease : c.lease = none
   remembered : c.remembered = none
   candidate : c.candidate = none
@@ -123,15 +123,13 @@ structure StoppedClean (c : Client B M V D W S OFFERS OUT) : Prop where
   chosen : c.chosen = none
 
 /-- The fields each phase sets. -/
-structure Shape (c : Client B M V D W S OFFERS OUT) : Prop where
+structure Shape (c : Client B M O Q V W S) : Prop where
   /-- Only BOUND, RENEWING and REBINDING hold a lease. -/
   lease_phase : c.lease.isSome = true → usesLease c.phase = true
   /-- A lease under check is held only in REQUESTING or REBOOTING, with
   nothing to retransmit. -/
   candidate_phase : c.candidate.isSome = true →
     (c.phase = .Requesting ∨ c.phase = .Rebooting) ∧ c.next_at = none
-  /-- No offer past the count. -/
-  offer_count_le : c.offer_count.val ≤ OFFERS.val
   lease_times : ∀ l, c.lease = some l → TimesOk l
   candidate_times : ∀ l, c.candidate = some l → TimesOk l
   remembered_times : ∀ l, c.remembered = some l → TimesOk l
@@ -173,7 +171,7 @@ structure Shape (c : Client B M V D W S OFFERS OUT) : Prop where
   /-- Every offer held in SELECTING is a selectable DHCPOFFER of the
   outstanding DHCPDISCOVER. -/
   offer_rows : c.phase = .Selecting → ∀ k < c.offer_count.val, ∃ o,
-    c.offers.val[k]? = some (some o) ∧ OfferMsgOk asRef o ∧
+    (rowsOf inst c.offers)[k]? = some (some o) ∧ OfferMsgOk asRef o ∧
       Dhcp.selectableOffer (msgOf asRef o.message) ∧ o.message.reading.header.xid = c.xid
   /-- The chosen offer is a selectable DHCPOFFER. -/
   chosen_ok : ∀ o, c.chosen = some o →
@@ -182,16 +180,16 @@ structure Shape (c : Client B M V D W S OFFERS OUT) : Prop where
 /-- The invariant of a run (see the module comment). `T` is the run so far,
 each step with its stage; `vals` the values arena's octets. -/
 structure Inv (config : ClientConfig) (vals : Slice U8) (entropy : E)
-    (c : Client B M V D W S OFFERS OUT) (g : Ghost)
-    (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT))) : Prop where
+    (c : Client B M O Q V W S) (g : Ghost)
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S))) : Prop where
   config_eq : c.config = config
-  values : inst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref c.arenas.values = ok vals
-  sound : sound config OUT = ok true
-  offers_pos : 0 < OFFERS.val
-  queue : QueueProofs.Holds c.outputs (itemsOf c.outputs)
-  queue_room : (itemsOf c.outputs).length + unchecked c ≤ OUT.val
-  shape : Shape asRef c
-  /-- The configuration's messages fit and encode (`Client.new`). -/
+  values : inst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref c.values = ok vals
+  /-- A known server is a host address (RFC 2131 §4.4.4). -/
+  known : ∀ a, config.known_server = some a → Dhcp.hostAddress (ofU32 a) = true
+  queue : Queued inst OUT c.outputs (itemsOf inst c.outputs)
+  queue_room : (itemsOf inst c.outputs).length + unchecked c ≤ OUT
+  shape : Shape asRef inst c
+  /-- The configuration's messages fit and encode. -/
   accepted : DhcpClientEncode.Accepted config vals.val
   /-- Before the first step the client has not started. -/
   start : T = [] → c.phase = .Stopped ∧ c.lease = none ∧ c.candidate = none ∧ g = ghost0
@@ -207,9 +205,9 @@ structure Inv (config : ClientConfig) (vals : Slice U8) (entropy : E)
     c.tries.val = count + 1 ∧ c.candidate = none ∧
     ∃ t, c.next_at = some t ∧ t.val = sent + pol count ((srcOf EInst entropy T).jitter start count)
   due : DueLe (srcOf EInst entropy T) (T.map (·.1)) c.now.val
-  /-- The scratch arena holds a whole message (`Client.new` checks
+  /-- The scratch arena holds a whole message (`Builder.build_in` checks
   `layout`'s `dhcp::MAX_MESSAGE` octets; the receive path keeps its length). -/
-  scratch_room : ∀ sc, inst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref c.arenas.scratch = ok sc →
+  scratch_room : ∀ sc, inst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref c.scratch = ok sc →
     65507 ≤ sc.val.length
   /-- No address is barred from INIT-REBOOT while no DHCPNAK refused one. -/
   no_reuse : c.reboot_rejected = false → g.noReuse = []
@@ -218,18 +216,20 @@ structure Inv (config : ClientConfig) (vals : Slice U8) (entropy : E)
     c.phase = .Informing → g.broadcastTried = triedOf c
   /-- In SELECTING every offer kept is one of the offers received. -/
   collected : c.phase = .Selecting → ∀ k < c.offer_count.val, ∀ o,
-    c.offers.val[k]? = some (some o) → msgOf asRef o.message ∈ g.offers
+    (rowsOf inst c.offers)[k]? = some (some o) → msgOf asRef o.message ∈ g.offers
   /-- A waiting client has an outstanding exchange. -/
   ctx_some : (stateOf asRef inst c g).retryWaiting = true →
     (Dhcp.clientRetryContext (T.map (·.1))).isSome = true
   /-- The clock never passes `LIMIT` (`Client.tick` refuses to). -/
   now_le : c.now.val ≤ 2 ^ 62
 
+variable {OUT}
+
 /-- In INIT-REBOOT and REBOOTING no address is barred from reuse. -/
 theorem Inv.reboot_addr {config : ClientConfig} {vals : Slice U8} {entropy : E}
-    {c : Client B M V D W S OFFERS OUT} {g : Ghost}
-    {T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT))}
-    (h : Inv asRef inst EInst config vals entropy c g T)
+    {c : Client B M O Q V W S} {g : Ghost}
+    {T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S))}
+    (h : Inv asRef inst OUT EInst config vals entropy c g T)
     (hp : c.phase = .InitReboot ∨ c.phase = .Rebooting) (a : Dhcp.IPv4) : a ∉ g.noReuse := by
   rw [h.no_reuse (h.shape.reboot_ok hp)]
   simp
@@ -266,12 +266,13 @@ stage but a tick keeps the clock and draws at most four words
 
 section Stage
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (OUT : Nat) (EInst : Entropy E)
 
-/-- The laws of the memory the top theorem assumes (`MeetsRfc`). -/
-def Lawful (inst : Memory M V D W S) : Prop :=
+/-- The laws of the memory the top theorem assumes. -/
+def Lawful (inst : Memory M B O Q V W S) : Prop :=
+  DhcpEngineSend.OffersLawful inst ∧
   Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_ScratchSliceU8Inst
       inst.coreconvertAsMutSelf_ScratchSliceU8Inst ∧
   Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_ValuesSliceU8Inst
@@ -280,18 +281,18 @@ def Lawful (inst : Memory M V D W S) : Prop :=
 /-- The counters at a stage boundary of a call that `Client.within` let
 run: at most four stages have each drawn at most four words and counted at
 most four tries since. -/
-def Fresh (c : Client B M V D W S OFFERS OUT) : Prop :=
+def Fresh (c : Client B M O Q V W S) : Prop :=
   c.now.val ≤ 2 ^ 62 ∧ c.entropy_index.val ≤ 2 ^ 62 + 12 ∧ c.tries.val ≤ 2 ^ 62 + 12
 
 /-- A stage other than a tick keeps the clock, draws at most four words and
 counts at most four tries. -/
-def Grow (c c₁ : Client B M V D W S OFFERS OUT) : Prop :=
+def Grow (c c₁ : Client B M O Q V W S) : Prop :=
   c₁.now = c.now ∧ c₁.entropy_index.val ≤ c.entropy_index.val + 4 ∧
     c₁.tries.val ≤ c.tries.val + 4
 
 /-- What the step at index `i` of the run `T` must meet. -/
 structure StepOk (config : ClientConfig) (vals : Slice U8) (entropy : E)
-    (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT))) (i : Nat)
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S))) (i : Nat)
     (hi : i < T.length) : Prop where
   step : Dhcp.ClientStepOk (ofU8 config.htype) (ofBytes (DhcpEngineSend.hwOf config))
     (config.known_server.map ofU32) T[i].1.s T[i].1.e T[i].1.s' T[i].1.out
@@ -306,11 +307,11 @@ structure StepOk (config : ClientConfig) (vals : Slice U8) (entropy : E)
       T[j].1.e.time ≤ T[i].1.e.time
 
 /-- No timer to fire: none is due, or the due one waits for output room. -/
-def Quiet (entropy : E) (c : Client B M V D W S OFFERS OUT) : Prop :=
+def Quiet (entropy : E) (c : Client B M O Q V W S) : Prop :=
   Client.fire asRef cl inst EInst c entropy = ok (false, c)
 
 /-- The pump from `c` ends within `k` rounds with no timer to fire. -/
-def Settles (entropy : E) : Nat → Client B M V D W S OFFERS OUT → Prop
+def Settles (entropy : E) : Nat → Client B M O Q V W S → Prop
   | 0, c => Quiet asRef cl inst EInst entropy c
   | k + 1, c => Quiet asRef cl inst EInst entropy c ∨
     ∀ t c₁, Client.timer asRef cl inst c = ok (some t) →
@@ -319,9 +320,9 @@ def Settles (entropy : E) : Nat → Client B M V D W S OFFERS OUT → Prop
 /-- After the stage `st`, from ghost `g` and run `T`: `Inv` for the run
 extended by the stage's step, if any, and `StepOk` for that step. -/
 def StageConcl (config : ClientConfig) (vals : Slice U8) (entropy : E) (g : Ghost)
-    (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT)))
-    (st : Stage (Client B M V D W S OFFERS OUT)) : Prop :=
-  Inv asRef inst EInst config vals entropy st.after (stepsOf asRef inst g [st]).2
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S)))
+    (st : Stage (Client B M O Q V W S)) : Prop :=
+  Inv asRef inst OUT EInst config vals entropy st.after (stepsOf asRef inst g [st]).2
       (T ++ (stepsOf asRef inst g [st]).1) ∧
     ∀ i (hi : i < (T ++ (stepsOf asRef inst g [st]).1).length), T.length ≤ i →
       StepOk EInst config vals entropy (T ++ (stepsOf asRef inst g [st]).1) i hi
@@ -330,27 +331,27 @@ def StageConcl (config : ClientConfig) (vals : Slice U8) (entropy : E) (g : Ghos
 the run is timely, so the pump that follows settles. -/
 def TickOk : Prop :=
   Lawful inst →
-  ∀ (config : ClientConfig) (vals : Slice U8) (entropy : E) (c : Client B M V D W S OFFERS OUT)
-    (g : Ghost) (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT)))
+  ∀ (config : ClientConfig) (vals : Slice U8) (entropy : E) (c : Client B M O Q V W S)
+    (g : Ghost) (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S)))
     (ms n : U64),
-    Inv asRef inst EInst config vals entropy c g T → Fresh c →
+    Inv asRef inst OUT EInst config vals entropy c g T → Fresh c →
     n.val = c.now.val + ms.val → n.val ≤ 2 ^ 62 →
     Timely asRef cl inst c (.Tick ms) →
-    Inv asRef inst EInst config vals entropy { c with now := n } g T ∧
+    Inv asRef inst OUT EInst config vals entropy { c with now := n } g T ∧
       Settles asRef cl inst EInst entropy 3 { c with now := n }
 
 /-- A received message (`Client.input`, after `Client.within` and
 `Client.room`). -/
 def ReceiveOk : Prop :=
   Lawful inst →
-  ∀ (config : ClientConfig) (vals : Slice U8) (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
-    (g : Ghost) (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT)))
+  ∀ (config : ClientConfig) (vals : Slice U8) (entropy : E) (c c₁ : Client B M O Q V W S)
+    (g : Ghost) (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S)))
     (m : Received B),
-    Inv asRef inst EInst config vals entropy c g T → Fresh c →
+    Inv asRef inst OUT EInst config vals entropy c g T → Fresh c →
     Client.within asRef cl inst c = ok true → Client.room asRef cl inst c = ok true →
     Quiet asRef cl inst EInst entropy c → Built asRef m →
     Client.input asRef cl inst EInst c entropy m = ok c₁ →
-    StageConcl asRef inst EInst config vals entropy g T
+    StageConcl asRef inst OUT EInst config vals entropy g T
       ⟨c, (match c.phase with
         | .Stopped => none
         | _ => some (.recv (msgOf asRef m) false c.now.val)), c₁⟩ ∧
@@ -361,17 +362,17 @@ it is clear, `Client.decline` when it is in use, after `Client.within` and
 `Client.output_room`). -/
 def ProbeOk : Prop :=
   Lawful inst →
-  ∀ (config : ClientConfig) (vals : Slice U8) (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
-    (g : Ghost) (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT)))
+  ∀ (config : ClientConfig) (vals : Slice U8) (entropy : E) (c c₁ : Client B M O Q V W S)
+    (g : Ghost) (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S)))
     (l : Lease B) (r : ProbeResult),
-    Inv asRef inst EInst config vals entropy c g T → Fresh c →
+    Inv asRef inst OUT EInst config vals entropy c g T → Fresh c →
     Client.within asRef cl inst c = ok true → Client.output_room asRef cl inst c = ok true →
     Quiet asRef cl inst EInst entropy c →
     c.candidate = some l →
     (match r with
       | .Clear => Client.bind asRef cl inst c = ok c₁
       | .InUse => Client.decline asRef cl inst EInst c entropy = ok c₁) →
-    StageConcl asRef inst EInst config vals entropy g T
+    StageConcl asRef inst OUT EInst config vals entropy g T
       ⟨c, some (.checked (match r with | .Clear => false | .InUse => true) c.now.val), c₁⟩ ∧
       Grow c c₁ ∧ Settles asRef cl inst EInst entropy 3 c₁
 
@@ -379,85 +380,86 @@ def ProbeOk : Prop :=
 `Client.within` and `Client.output_room`). -/
 def CommandOk : Prop :=
   Lawful inst →
-  ∀ (config : ClientConfig) (vals : Slice U8) (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
-    (g : Ghost) (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT)))
+  ∀ (config : ClientConfig) (vals : Slice U8) (entropy : E) (c c₁ : Client B M O Q V W S)
+    (g : Ghost) (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S)))
     (cmd : Command B),
-    Inv asRef inst EInst config vals entropy c g T → Fresh c →
+    Inv asRef inst OUT EInst config vals entropy c g T → Fresh c →
     Client.within asRef cl inst c = ok true → Client.output_room asRef cl inst c = ok true →
     Quiet asRef cl inst EInst entropy c →
     Client.apply asRef cl inst EInst c entropy cmd = ok (.Consumed, c₁) →
-    StageConcl asRef inst EInst config vals entropy g T
+    StageConcl asRef inst OUT EInst config vals entropy g T
       ⟨c, some (commandEvent cmd c c₁), c₁⟩ ∧
       Grow c c₁ ∧ Settles asRef cl inst EInst entropy 3 c₁
 
 /-- An output taken (`Client.drain` after `Client.within`): no step. -/
 def DrainOk : Prop :=
   Lawful inst →
-  ∀ (config : ClientConfig) (vals : Slice U8) (entropy : E) (c : Client B M V D W S OFFERS OUT)
-    (g : Ghost) (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT)))
-    (x : Output B) (q : fictionet_core.queue.Queue (Output B) OUT) (ra : Usize),
-    Inv asRef inst EInst config vals entropy c g T → Fresh c →
+  ∀ (config : ClientConfig) (vals : Slice U8) (entropy : E) (c : Client B M O Q V W S)
+    (g : Ghost) (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S)))
+    (x : Output B) (q : fictionet_core.queue.Ring (Output B) Q) (ra : Usize),
+    Inv asRef inst OUT EInst config vals entropy c g T → Fresh c →
     Client.within asRef cl inst c = ok true →
-    fictionet_core.queue.Queue.pop c.outputs = ok (some x, q) →
+    fictionet_core.queue.Ring.pop inst.coreconvertAsRefSelf_OutputsSliceOptionOutputInst
+        inst.coreconvertAsMutSelf_OutputsSliceOptionOutputInst c.outputs = ok (some x, q) →
     (if c.release_ahead > 0#usize then c.release_ahead - 1#usize else ok c.release_ahead) = ok ra →
-    Inv asRef inst EInst config vals entropy { c with outputs := q, release_ahead := ra } g T ∧
+    Inv asRef inst OUT EInst config vals entropy { c with outputs := q, release_ahead := ra } g T ∧
       Settles asRef cl inst EInst entropy 3 { c with outputs := q, release_ahead := ra }
 
 /-- One round of the pump firing the timer `t` (`Client.fire` answering
 true). -/
 def RoundOk (t : Timer) : Prop :=
   Lawful inst →
-  ∀ (config : ClientConfig) (vals : Slice U8) (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
-    (g : Ghost) (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT))),
-    Inv asRef inst EInst config vals entropy c g T → Fresh c →
+  ∀ (config : ClientConfig) (vals : Slice U8) (entropy : E) (c c₁ : Client B M O Q V W S)
+    (g : Ghost) (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S))),
+    Inv asRef inst OUT EInst config vals entropy c g T → Fresh c →
     Client.timer asRef cl inst c = ok (some t) →
     Client.fire asRef cl inst EInst c entropy = ok (true, c₁) →
-    StageConcl asRef inst EInst config vals entropy g T ⟨c, eventOf asRef c t, c₁⟩ ∧
+    StageConcl asRef inst OUT EInst config vals entropy g T ⟨c, eventOf asRef inst c t, c₁⟩ ∧
       Grow c c₁
 
 /-- The lease expires (`Timer.Expire`). -/
-def ExpireOk : Prop := RoundOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EInst .Expire
+def ExpireOk : Prop := RoundOk (OUT := OUT) asRef cl inst EInst .Expire
 /-- The lease under check expires (`Timer.CandidateExpire`). -/
-def CandidateExpireOk : Prop := RoundOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EInst .CandidateExpire
+def CandidateExpireOk : Prop := RoundOk (OUT := OUT) asRef cl inst EInst .CandidateExpire
 /-- T2 in RENEWING (`Timer.Rebind`). -/
-def RebindOk : Prop := RoundOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EInst .Rebind
+def RebindOk : Prop := RoundOk (OUT := OUT) asRef cl inst EInst .Rebind
 /-- T1 in BOUND (`Timer.Renew`). -/
-def RenewOk : Prop := RoundOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EInst .Renew
+def RenewOk : Prop := RoundOk (OUT := OUT) asRef cl inst EInst .Renew
 /-- The collection of offers ends (`Timer.Choose`). -/
 def ChooseOk : Prop :=
-  CloneLaw asRef cl → RoundOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EInst .Choose
+  CloneLaw asRef cl → RoundOk (OUT := OUT) asRef cl inst EInst .Choose
 /-- The start from INIT or INIT-REBOOT (`Timer.Start`). -/
-def StartOk : Prop := RoundOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EInst .Start
+def StartOk : Prop := RoundOk (OUT := OUT) asRef cl inst EInst .Start
 /-- A retransmission (`Timer.Retry`). -/
-def RetryOk : Prop := RoundOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EInst .Retry
+def RetryOk : Prop := RoundOk (OUT := OUT) asRef cl inst EInst .Retry
 /-- An exchange given up (`Timer.GiveUp`). -/
-def GiveUpOk : Prop := RoundOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EInst .GiveUp
+def GiveUpOk : Prop := RoundOk (OUT := OUT) asRef cl inst EInst .GiveUp
 
 /-- A client with no timer to fire has no deadline of the spec overdue. -/
 def IdleOk : Prop :=
   Lawful inst →
-  ∀ (config : ClientConfig) (vals : Slice U8) (entropy : E) (c : Client B M V D W S OFFERS OUT)
-    (g : Ghost) (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT))),
-    Inv asRef inst EInst config vals entropy c g T →
+  ∀ (config : ClientConfig) (vals : Slice U8) (entropy : E) (c : Client B M O Q V W S)
+    (g : Ghost) (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S))),
+    Inv asRef inst OUT EInst config vals entropy c g T →
     Quiet asRef cl inst EInst entropy c →
     DueBy (srcOf EInst entropy T) (T.map (·.1)) c.now.val
 
 /-- Every stage contract. -/
 structure StageContracts : Prop where
-  tick : TickOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EInst
-  receive : ReceiveOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EInst
-  probe : ProbeOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EInst
-  command : CommandOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EInst
-  drain : DrainOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EInst
-  expire : ExpireOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EInst
-  candidateExpire : CandidateExpireOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EInst
-  rebind : RebindOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EInst
-  renew : RenewOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EInst
-  choose : ChooseOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EInst
-  start : StartOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EInst
-  retry : RetryOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EInst
-  giveUp : GiveUpOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EInst
-  idle : IdleOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EInst
+  tick : TickOk (OUT := OUT) asRef cl inst EInst
+  receive : ReceiveOk (OUT := OUT) asRef cl inst EInst
+  probe : ProbeOk (OUT := OUT) asRef cl inst EInst
+  command : CommandOk (OUT := OUT) asRef cl inst EInst
+  drain : DrainOk (OUT := OUT) asRef cl inst EInst
+  expire : ExpireOk (OUT := OUT) asRef cl inst EInst
+  candidateExpire : CandidateExpireOk (OUT := OUT) asRef cl inst EInst
+  rebind : RebindOk (OUT := OUT) asRef cl inst EInst
+  renew : RenewOk (OUT := OUT) asRef cl inst EInst
+  choose : ChooseOk (OUT := OUT) asRef cl inst EInst
+  start : StartOk (OUT := OUT) asRef cl inst EInst
+  retry : RetryOk (OUT := OUT) asRef cl inst EInst
+  giveUp : GiveUpOk (OUT := OUT) asRef cl inst EInst
+  idle : IdleOk (OUT := OUT) asRef cl inst EInst
 
 end Stage
 

@@ -15,13 +15,13 @@ namespace DhcpClientStart
 
 section Choose
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type} {OUT : Nat}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- `ChooseOk`: the choice step of every run whose payload clones hold the
 same octets. -/
-theorem choose_ok_stage : ChooseOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EInst := by
+theorem choose_ok_stage : ChooseOk (OUT := OUT) asRef cl inst EInst := by
   intro hlaw _ config vals entropy c c₁ g T hI hF ht hf
   obtain ⟨hp, hcand, hlt, -⟩ := timer_choose asRef cl inst c ht
   obtain ⟨o, ho, -⟩ := hI.shape.offer_rows hp 0 hlt
@@ -30,7 +30,7 @@ theorem choose_ok_stage : ChooseOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst
   have hroom := output_room_true asRef cl inst c hroomb _ hI.queue
   have hcfg := hI.config_eq
   subst hcfg
-  have hev : eventOf asRef c .Choose = some (.select (msgOf asRef o.message) c.now.val) := by
+  have hev : eventOf asRef inst c .Choose = some (.select (msgOf asRef o.message) c.now.val) := by
     simp only [eventOf, ho]
   rw [hev]
   exact choose_select_step asRef cl inst EInst hlaw vals entropy c c₁ g T hI hF hp hcand hroom

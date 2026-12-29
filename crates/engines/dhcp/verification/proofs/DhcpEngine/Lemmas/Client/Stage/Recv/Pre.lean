@@ -23,57 +23,57 @@ theorem filterMap_notSend {B : Type} (ns : List (Output B)) (h : ∀ o ∈ ns, N
 
 section Step
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type} {OUT : Nat}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- Outputs that are not messages to send leave no send in the stage. -/
-theorem queue_after (c c₁ : Client B M V D W S OFFERS OUT) (ns : List (Output B))
-    (hq : QueueProofs.Holds c₁.outputs (itemsOf c.outputs ++ ns)) (hns : ∀ o ∈ ns, NotSend o) :
-    sendsIn c c₁ = [] ∧ itemsOf c₁.outputs = itemsOf c.outputs ++ ns := by
-  have hi := items_of_holds c₁.outputs _ hq
+theorem queue_after (c c₁ : Client B M O Q V W S) (ns : List (Output B))
+    (hq : Queued inst OUT c₁.outputs (itemsOf inst c.outputs ++ ns)) (hns : ∀ o ∈ ns, NotSend o) :
+    sendsIn inst c c₁ = [] ∧ itemsOf inst c₁.outputs = itemsOf inst c.outputs ++ ns := by
+  have hi := itemsOf_of_queued hq
   refine ⟨?_, hi⟩
   unfold sendsIn
   rw [hi, List.drop_left]
   exact filterMap_notSend ns hns
 
-theorem unchecked_le (c : Client B M V D W S OFFERS OUT) : unchecked c ≤ 3 := by
+theorem unchecked_le (c : Client B M O Q V W S) : unchecked c ≤ 3 := by
   unfold unchecked
   split
   · omega
   · split <;> omega
 
 /-- `Client.room`: room for six outputs, and in SELECTING for an offer. -/
-theorem room_facts (c : Client B M V D W S OFFERS OUT) (hq : QueueProofs.Holds c.outputs (itemsOf c.outputs))
+theorem room_facts (law : DhcpEngineSend.OffersLawful inst) (c : Client B M O Q V W S)
+    (hq : Queued inst OUT c.outputs (itemsOf inst c.outputs))
     (h : Client.room asRef cl inst c = ok true) :
-    (itemsOf c.outputs).length + 6 ≤ OUT.val ∧ Client.output_room asRef cl inst c = ok true ∧
-      (c.phase = .Selecting → c.offer_count.val < OFFERS.val) := by
-  obtain ⟨hb, hr⟩ := DhcpEffect.room_true asRef cl inst h
+    (itemsOf inst c.outputs).length + 6 ≤ OUT ∧ Client.output_room asRef cl inst c = ok true ∧
+      (c.phase = .Selecting → c.offer_count.val < (rowsOf inst c.offers).length) := by
+  have hb := DhcpEffect.room_true asRef cl inst h
   have hroom := DhcpEffect.output_room_room asRef cl inst hq hb
   refine ⟨hroom, hb, fun hp => ?_⟩
-  unfold DhcpEffect.offerRoom at hr
-  rw [hp] at hr
-  exact (UScalar.lt_equiv _ _).1 (by simpa using hr)
+  obtain ⟨rows, -, view, -⟩ := law c.offers
+  simpa [rowsOf, view] using DhcpEffect.room_offer asRef cl inst h hp view
 
 /-- What every receive stage starts from: the invariant, a client that is
 not stopped and whose pump settled with room for six outputs (so no timer
 is due), and a message `Received::new` built. -/
 structure Pre (config : ClientConfig) (vals : Slice U8) (entropy : E)
-    (c : Client B M V D W S OFFERS OUT) (g : Ghost)
-    (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT))) (m : Received B) : Prop where
-  inv : Inv asRef inst EInst config vals entropy c g T
+    (c : Client B M O Q V W S) (g : Ghost)
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S))) (m : Received B) : Prop where
+  inv : Inv asRef inst OUT EInst config vals entropy c g T
   stop : c.phase ≠ .Stopped
   lease : ∀ l, c.lease = some l → rch c.now l.expires = false ∧
     (c.phase = .Bound → rch c.now l.t1 = false) ∧ (c.phase = .Renewing → rch c.now l.t2 = false)
   cand : ∀ l, c.candidate = some l → rch c.now l.expires = false
   next : c.candidate = none → retryOf c ≠ none → rch c.now c.next_at = false
-  room : (itemsOf c.outputs).length + 6 ≤ OUT.val
+  room : (itemsOf inst c.outputs).length + 6 ≤ OUT
   built : Built asRef m
 
 theorem Pre.nonempty {config : ClientConfig} {vals : Slice U8} {entropy : E}
-    {c : Client B M V D W S OFFERS OUT} {g : Ghost}
-    {T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT))} {m : Received B}
-    (h : Pre asRef inst EInst config vals entropy c g T m) : T ≠ [] :=
+    {c : Client B M O Q V W S} {g : Ghost}
+    {T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S))} {m : Received B}
+    (h : Pre (OUT := OUT) asRef inst EInst config vals entropy c g T m) : T ≠ [] :=
   fun hT => h.stop (h.inv.start hT).1
 
 

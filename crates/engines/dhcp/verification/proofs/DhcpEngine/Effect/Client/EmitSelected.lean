@@ -18,21 +18,21 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S : Type _} {OFFERS OUT : Usize}
+variable {B M O Q V W S : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S)
+  (inst : Memory M B O Q V W S)
 
 /-- A run of `Client::emit_selected`. -/
-inductive EmitSelectedRun (c : Client B M V D W S OFFERS OUT) (kind : Kind) (xid : U32) :
-    Client B M V D W S OFFERS OUT → Prop
-  | run {send : Send} {c₁ : Client B M V D W S OFFERS OUT}
+inductive EmitSelectedRun (c : Client B M O Q V W S) (kind : Kind) (xid : U32) :
+    Client B M O Q V W S → Prop
+  | run {send : Send} {c₁ : Client B M O Q V W S}
       (message : Client.message asRef cl inst c kind = ok send)
       (push : Client.push asRef cl inst c (.Send { send with xid := xid }) = ok c₁) :
       EmitSelectedRun c kind xid c₁
 
 /-- The effect lemma of `Client::emit_selected`. -/
-theorem emit_selected_effect (c : Client B M V D W S OFFERS OUT) (kind : Kind) (xid : U32)
-    (c' : Client B M V D W S OFFERS OUT) :
+theorem emit_selected_effect (c : Client B M O Q V W S) (kind : Kind) (xid : U32)
+    (c' : Client B M O Q V W S) :
     Client.emit_selected asRef cl inst c kind xid = ok c' ↔
       EmitSelectedRun asRef cl inst c kind xid c' := by
   unfold Client.emit_selected

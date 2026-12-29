@@ -1,0 +1,351 @@
+import FictionetEngineDhcp.Groups.builder_Builder_checked
+import DhcpEngine.Effect.Builder.Store
+import DhcpEngine.Effect.Client.Encode.Accept
+import DhcpEngine.Effect.Values.Address
+
+/-! # What the builder's checks say
+
+`Checked` collects what `builder.Builder.checked` found of the settings before
+it answered with the waits. With the copy of them (`Copied`), a configuration's
+messages fit and encode (`Copied.accepted`). -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_engine_dhcp fictionet_proto_dhcp
+open DhcpClientEncode (octs Accepted framingCode)
+open DhcpEngineSend (keptBeforeDiscover)
+open DhcpEngineValues (host_address_spec)
+
+set_option autoImplicit false
+
+namespace DhcpEffect
+
+/-- The octets of an optional list's option. -/
+def listOcts : Option (Slice U8) → Nat
+  | none => 0
+  | some x => octs x.val.length
+
+/-- The octets of the client identifier's option. -/
+def clientIdOcts (s : setup.Settings) : Nat :=
+  match s.client_id with
+  | .Absent => 0
+  | .Hardware => octs (1 + (octetsOf s.hardware).length)
+  | .Octets x => octs x.val.length
+
+/-- The settings `builder.Builder.checked` lets through, and the waits it
+answers with. -/
+structure Checked (s : setup.Settings) (waits : setup.Waits) : Prop where
+  hardware : (octetsOf s.hardware).length ≤ 16
+  client_id : match s.client_id with
+    | .Octets x => 2 ≤ x.val.length
+    | _ => (octetsOf s.hardware).length ≠ 0
+  request_list : ∀ x, s.request_list = some x →
+    (∀ c ∈ x.val, c ≠ 0#u8 ∧ c ≠ 255#u8) ∧ x.val.filter keptBeforeDiscover ≠ []
+  vendor_class : ∀ x, s.vendor_class = some x → x.val.length ≠ 0
+  known_server : ∀ a, s.known_server = some a → Dhcp.hostAddress (UInt32.ofNat a.val) = true
+  message_bytes : 576 ≤ s.message_bytes.val
+  fits : 244 + clientIdOcts s +
+    max (16 + (if s.requested_lease.isSome then 6 else 0) + listOcts s.request_list +
+      listOcts s.vendor_class) 28 ≤ 548
+  bound_lease_least : waits.lease_s.val = s.bound_lease_least.seconds.val +
+    if s.bound_lease_least.nanoseconds.val = 0 then 0 else 1
+
+theorem hardware_octets_ok (s : setup.Settings) :
+    ∃ n, s.hardware_octets = ok n ∧ n.val = (octetsOf s.hardware).length := by
+  unfold setup.Settings.hardware_octets
+  cases s.hardware with
+  | Ethernet address => exact ⟨address.to_slice.len, by simp [lift], by simp [octetsOf]⟩
+  | Other kind address => exact ⟨_, rfl, rfl⟩
+
+theorem identity_ok {s : setup.Settings} (run : builder.identity s = ok (.Ok ())) :
+    (octetsOf s.hardware).length ≤ 16 ∧ match s.client_id with
+      | .Octets x => 2 ≤ x.val.length
+      | _ => (octetsOf s.hardware).length ≠ 0 := by
+  obtain ⟨n, size, len⟩ := hardware_octets_ok s
+  unfold builder.identity at run
+  rw [size, bind_ok] at run
+  split at run
+  · simp at run
+  next small =>
+  have small : n.val ≤ 16 := by
+    have : ¬ builder.HARDWARE_MOST.val < n.val := small
+    simp [builder.HARDWARE_MOST] at this
+    omega
+  refine ⟨by omega, ?_⟩
+  cases id : s.client_id with
+  | Absent | Hardware =>
+    simp only [id] at run ⊢
+    split at run
+    · simp at run
+    next some_ => exact fun none_ => some_ (UScalar.eq_of_val_eq (len.trans none_))
+  | Octets x =>
+    simp only [id] at run ⊢
+    split at run
+    · simp at run
+    next long =>
+    have : ¬ x.val.length < builder.CLIENT_ID_LEAST.val := long
+    simp [builder.CLIENT_ID_LEAST] at this
+    omega
+
+theorem request_list_sound_eq (x : Slice U8) :
+    builder.request_list_sound x =
+      ok (x.val.any keptBeforeDiscover && !x.val.any framingCode) := by
+  unfold builder.request_list_sound
+  rw [DhcpClientEncode.request_list_sound_loop_spec x _ false false 0#usize rfl (Nat.zero_le _)]
+  simp
+
+theorem requests_ok {s : setup.Settings} (run : builder.requests s = ok (.Ok ())) :
+    (∀ x, s.request_list = some x →
+      (x.val.any keptBeforeDiscover && !x.val.any framingCode) = true) ∧
+      (∀ x, s.vendor_class = some x → x.len ≠ 0#usize) ∧
+      (∀ a, s.known_server = some a → Dhcp.hostAddress (UInt32.ofNat a.val) = true) ∧
+      ¬ s.message_bytes < builder.MESSAGE_LEAST := by
+  unfold builder.requests at run
+  obtain ⟨m, most⟩ : ∃ m, core.num.U32.MAX - 1#u32 = ok m := ⟨_, rfl⟩
+  simp only [request_list_sound_eq, host_address_spec, most, bind_ok] at run
+  repeat' split at run
+  all_goals simp_all
+
+theorem option_octets_ok {n m : Usize} (run : builder.option_octets n = ok m) :
+    m.val = octs n.val := by
+  obtain ⟨r, call, value⟩ := DhcpClientEncode.option_octets_spec n
+  exact ok_inj (call.symm.trans run) ▸ value
+
+theorem list_octets_ok {x : Option (Slice U8)} {n : Usize} (run : builder.list_octets x = ok n) :
+    n.val = listOcts x := by
+  cases x with
+  | none => exact congrArg UScalar.val (ok_inj run).symm
+  | some x => exact option_octets_ok run
+
+theorem sends_fit_ok {s : setup.Settings} (run : builder.sends_fit s = ok (.Ok ())) :
+    244 + clientIdOcts s +
+      max (16 + (if s.requested_lease.isSome then 6 else 0) + listOcts s.request_list +
+        listOcts s.vendor_class) 28 ≤ 548 := by
+  unfold builder.sends_fit at run
+  obtain ⟨n, size, len⟩ := hardware_octets_ok s
+  rw [size, bind_ok] at run
+  obtain ⟨id, id_, run⟩ := bind_eq_ok.mp run
+  obtain ⟨lease, lease_, run⟩ := bind_eq_ok.mp run
+  obtain ⟨list, list_, run⟩ := bind_eq_ok.mp run
+  obtain ⟨«class», class_, run⟩ := bind_eq_ok.mp run
+  obtain ⟨lists, lists_, run⟩ := bind_eq_ok.mp run
+  obtain ⟨a, a_, run⟩ := bind_eq_ok.mp run
+  obtain ⟨select, select_, run⟩ := bind_eq_ok.mp run
+  have id_ : id.val = clientIdOcts s := by
+    unfold builder.id_octets at id_
+    unfold clientIdOcts
+    cases kind : s.client_id with
+    | Absent => simp only [kind] at id_ ⊢; rw [← ok_inj id_]; rfl
+    | Hardware =>
+      simp only [kind] at id_ ⊢
+      obtain ⟨all, sum, id_⟩ := bind_eq_ok.mp id_
+      have sum : all.val = 1 + n.val := add_ok sum
+      rw [option_octets_ok id_, sum, len]
+    | Octets x => simp only [kind] at id_ ⊢; exact option_octets_ok id_
+  have lease_ : lease.val = if s.requested_lease.isSome then 6 else 0 := by
+    unfold builder.lease_octets at lease_
+    cases kind : s.requested_lease <;> simp only [kind] at lease_ ⊢ <;> rw [← ok_inj lease_] <;> rfl
+  rw [← id_, ← lease_, ← list_octets_ok list_, ← list_octets_ok class_]
+  have := add_ok lists_
+  have : a.val = 16 + lease.val := add_ok a_
+  have := add_ok select_
+  have most {bytes : Usize} (fits : ¬ bytes > MAX_SEND) : bytes.val ≤ 548 := by
+    have : ¬ MAX_SEND.val < bytes.val := fits
+    rw [DhcpClientEncode.max_send_val] at this
+    omega
+  have start {b c d e : Usize} (b_ : dhcp.MIN_MESSAGE + 4#usize = ok b) (c_ : b + id = ok c)
+      (d_ : c + d = ok e) : e.val = 244 + id.val + d.val := by
+    have : b.val = dhcp.MIN_MESSAGE.val + 4 := add_ok b_
+    simp [dhcp.MIN_MESSAGE] at this
+    have := add_ok c_
+    have := add_ok d_
+    omega
+  split at run
+  all_goals
+    next more =>
+    obtain ⟨b, b_, run⟩ := bind_eq_ok.mp run
+    obtain ⟨c, c_, run⟩ := bind_eq_ok.mp run
+    obtain ⟨d, d_, run⟩ := bind_eq_ok.mp run
+    split at run
+    · simp at run
+    next fits =>
+    have := most fits
+    have sum := start b_ c_ d_
+    simp at more sum
+    omega
+
+theorem whole_seconds_ok {t : setup.TimeSpan} {n : U32} (run : t.whole_seconds = ok (some n)) :
+    n.val = t.seconds.val + if t.nanoseconds.val = 0 then 0 else 1 := by
+  unfold setup.TimeSpan.whole_seconds at run
+  simp only [lift, bind_ok] at run
+  split at run
+  · simp at run
+  obtain ⟨all, sum, run⟩ := bind_eq_ok.mp run
+  split at run
+  · simp at run
+  next few =>
+  simp at run few
+  have value : n.val = all.val := by
+    rw [← run, UScalar.cast_val_eq]
+    exact Nat.mod_eq_of_lt (by simp [U32.rMax] at few ⊢; omega)
+  rw [value]
+  by_cases whole : t.nanoseconds = 0#u32
+  · rw [ite_eq_left whole] at sum
+    simp [whole, ok_inj sum]
+  · rw [ite_eq_right whole] at sum
+    have := UScalar.add_equiv t.seconds 1#u64
+    rw [sum] at this
+    have part : t.nanoseconds.val ≠ 0 := fun none_ => whole (UScalar.eq_of_val_eq none_)
+    simpa [part] using this.2.1
+
+theorem waits_ok {s : setup.Settings} {waits : setup.Waits}
+    (run : builder.waits s = ok (.Ok waits)) :
+    s.bound_lease_least.whole_seconds = ok (some waits.lease_s) := by
+  unfold builder.waits at run
+  obtain ⟨o, -, run⟩ := bind_eq_ok.mp run
+  cases o with
+  | none =>
+    obtain ⟨a, -, run⟩ := bind_eq_ok.mp run
+    obtain ⟨b, -, run⟩ := bind_eq_ok.mp run
+    simp at run
+  | some collect =>
+    obtain ⟨o, -, run⟩ := bind_eq_ok.mp run
+    cases o with
+    | none =>
+      obtain ⟨a, -, run⟩ := bind_eq_ok.mp run
+      obtain ⟨b, -, run⟩ := bind_eq_ok.mp run
+      simp at run
+    | some nak =>
+      obtain ⟨o, least, run⟩ := bind_eq_ok.mp run
+      cases o with
+      | none => simp at run
+      | some lease =>
+        simp only [ok.injEq, core.result.Result.Ok.injEq] at run
+        exact run ▸ least
+
+/-- A call with `?` that let the program go on: `next` is all after it. -/
+theorem try_ok {T U E : Type} {r : Result (core.result.Result T E)}
+    {next : core.ops.control_flow.ControlFlow (core.result.Result Never E) T →
+      Result (core.result.Result U E)} {u : U}
+    (run : (do
+      let x ← r
+      let flow ← core.result.Result.Insts.CoreOpsTry.branch x
+      next flow) = ok (.Ok u))
+    (stop : ∀ e, next (.Break (.Err e)) ≠ ok (.Ok u) := by
+      intro e; simp [Library.result_residual_same]) :
+    ∃ v, r = ok (.Ok v) ∧ next (.Continue v) = ok (.Ok u) := by
+  obtain ⟨x, call, run⟩ := bind_eq_ok.mp run
+  cases x with
+  | Ok v =>
+    rw [Library.result_branch_ok, bind_ok] at run
+    exact ⟨v, call, run⟩
+  | Err e =>
+    rw [Library.result_branch_err, bind_ok] at run
+    exact absurd run (stop e)
+
+/-- `builder.Builder.checked`. -/
+theorem checked_ok {A : Type} {b : builder.Builder A} {waits : setup.Waits}
+    (run : builder.Builder.checked b = ok (.Ok waits)) : Checked b.settings waits := by
+  unfold builder.Builder.checked at run
+  split at run
+  · simp at run
+  split at run
+  · simp at run
+  obtain ⟨_, identity, run⟩ := try_ok run
+  obtain ⟨_, requests, run⟩ := try_ok run
+  obtain ⟨_, -, run⟩ := try_ok run
+  obtain ⟨_, fit, run⟩ := try_ok run
+  obtain ⟨hardware, client_id⟩ := identity_ok identity
+  obtain ⟨request_list, vendor_class, known_server, message_bytes⟩ := requests_ok requests
+  exact {
+    hardware, client_id, known_server
+    request_list := fun x set => by
+      have sound := request_list x set
+      simp [framingCode] at sound
+      refine ⟨fun c inside => ?_, ?_⟩
+      · simpa using sound.2 c inside
+      · simpa [List.filter_eq_nil_iff] using sound.1
+    vendor_class := fun x set none_ => vendor_class x set (UScalar.eq_of_val_eq none_)
+    message_bytes := by
+      have : ¬ b.settings.message_bytes.val < builder.MESSAGE_LEAST.val := message_bytes
+      simpa [builder.MESSAGE_LEAST] using this
+    fits := sends_fit_ok fit
+    bound_lease_least := whole_seconds_ok (waits_ok run) }
+
+theorem HeldMaybe.octs {vals : List U8} {x : Option (Slice U8)}
+    {span : Option server.config.Span} (held : HeldMaybe vals x span) :
+    DhcpClientEncode.spanOcts span = listOcts x := by
+  cases x with
+  | none => simp only [HeldMaybe] at held; rw [held]; rfl
+  | some x =>
+    simp only [HeldMaybe] at held
+    obtain ⟨_, rfl, held⟩ := held
+    exact congrArg DhcpClientEncode.octs held.length
+
+/-- A checked configuration's messages fit and encode. -/
+theorem Copied.accepted {s : setup.Settings} {waits : setup.Waits} {cfg : ClientConfig}
+    {vals : List U8} (copied : Copied s waits cfg vals) (checked : Checked s waits) :
+    Accepted cfg vals where
+  hlen := by rw [copied.hlen]; exact checked.hardware
+  id_octets := fun span is => by
+    have held := copied.client_id
+    have least := checked.client_id
+    cases id : s.client_id with
+    | Absent | Hardware => simp only [id, HeldId] at held; rw [held] at is; cases is
+    | Octets x =>
+      simp only [id, HeldId] at held least
+      obtain ⟨_, same, held⟩ := held
+      obtain rfl := Identifier.Octets.inj (same.symm.trans is)
+      have := held.length
+      exact ⟨by omega, held.inside (List.ne_nil_of_length_pos (by omega))⟩
+  id_hardware := fun is => by
+    have held := copied.client_id
+    have some_ := checked.client_id
+    rw [copied.hlen]
+    cases id : s.client_id with
+    | Absent | Hardware => simpa only [id] using some_
+    | Octets x =>
+      simp only [id, HeldId] at held
+      obtain ⟨_, same, -⟩ := held
+      rw [same] at is
+      cases is
+  prl := fun span is => by
+    have held := copied.request_list
+    cases list : s.request_list with
+    | none => simp only [list, HeldMaybe] at held; rw [held] at is; cases is
+    | some x =>
+      simp only [list, HeldMaybe] at held
+      obtain ⟨_, same, held⟩ := held
+      obtain rfl := Option.some.inj (same.symm.trans is)
+      obtain ⟨codes, kept⟩ := checked.request_list x list
+      rw [held.octets]
+      exact ⟨held.inside fun none_ => kept (by simp [none_]), codes, kept⟩
+  vendor := fun span is => by
+    have held := copied.vendor_class
+    cases list : s.vendor_class with
+    | none => simp only [list, HeldMaybe] at held; rw [held] at is; cases is
+    | some x =>
+      simp only [list, HeldMaybe] at held
+      obtain ⟨_, same, held⟩ := held
+      obtain rfl := Option.some.inj (same.symm.trans is)
+      have some_ := checked.vendor_class x list
+      exact ⟨held.inside (List.ne_nil_of_length_pos (by omega)), held.length ▸ some_⟩
+  maximum_size := by rw [copied.message_bytes]; exact checked.message_bytes
+  fits := by
+    have fits := checked.fits
+    have id : DhcpClientEncode.idOcts cfg = clientIdOcts s := by
+      have held := copied.client_id
+      unfold DhcpClientEncode.idOcts clientIdOcts
+      cases id : s.client_id with
+      | Absent | Hardware => simp only [id, HeldId] at held ⊢; simp only [held, copied.hardware]
+      | Octets x =>
+        simp only [id, HeldId] at held ⊢
+        obtain ⟨_, same, held⟩ := held
+        simp only [same, held.length]
+    have lease : DhcpClientEncode.leaseOcts cfg = if s.requested_lease.isSome then 6 else 0 := by
+      unfold DhcpClientEncode.leaseOcts
+      rw [copied.requested_lease]
+      cases s.requested_lease <;> rfl
+    rw [id, lease, copied.request_list.octs, copied.vendor_class.octs]
+    exact fits
+
+end DhcpEffect

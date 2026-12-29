@@ -20,40 +20,40 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- What a DHCPACK whose facts were read does, by whether it answers the
 request (`asked`). -/
-inductive AnswerTake (c : Client B M V D W S OFFERS OUT) (entropy : E) (m : Received B)
-    (f : Facts) : Bool → Client B M V D W S OFFERS OUT → Prop
+inductive AnswerTake (c : Client B M O Q V W S) (entropy : E) (m : Received B)
+    (f : Facts) : Bool → Client B M O Q V W S → Prop
   | unasked : AnswerTake c entropy m f false c
   | untimed (times : Client.times asRef cl inst c m.reading.header.yiaddr f = ok none) :
       AnswerTake c entropy m f true c
-  | accepted {c' : Client B M V D W S OFFERS OUT} (t : Times)
+  | accepted {c' : Client B M O Q V W S} (t : Times)
       (times : Client.times asRef cl inst c m.reading.header.yiaddr f = ok (some t))
       (accept : Client.accept_ack asRef cl inst EInst c entropy m f t = ok c') :
       AnswerTake c entropy m f true c'
 
 /-- A run of `Client::answer`: one constructor per outcome. -/
-inductive AnswerRun (c : Client B M V D W S OFFERS OUT) (entropy : E) (m : Received B) :
-    Client B M V D W S OFFERS OUT → Prop
+inductive AnswerRun (c : Client B M O Q V W S) (entropy : E) (m : Received B) :
+    Client B M O Q V W S → Prop
   | other (ack : m.reading.kind ≠ .Ack) (nak : m.reading.kind ≠ .Nak) : AnswerRun c entropy m c
-  | nak {c' : Client B M V D W S OFFERS OUT} (kind : m.reading.kind = .Nak)
+  | nak {c' : Client B M O Q V W S} (kind : m.reading.kind = .Nak)
       (nak : Client.nak asRef cl inst EInst c entropy = ok c') : AnswerRun c entropy m c'
   | waiting (kind : m.reading.kind = .Ack) (l : Lease B) (held : c.candidate = some l) :
       AnswerRun c entropy m c
-  | read {c' : Client B M V D W S OFFERS OUT} (kind : m.reading.kind = .Ack)
-      (held : c.candidate = none) (f : Facts) (c1 : Client B M V D W S OFFERS OUT)
+  | read {c' : Client B M O Q V W S} (kind : m.reading.kind = .Ack)
+      (held : c.candidate = none) (f : Facts) (c1 : Client B M O Q V W S)
       (facts : Client.facts asRef cl inst c m = ok (f, c1)) (asked : Bool)
       (ackFor : Client.ack_for asRef cl inst c1 m.reading.header.yiaddr = ok asked)
       (take : AnswerTake asRef cl inst EInst c1 entropy m f asked c') :
       AnswerRun c entropy m c'
 
 /-- The effect lemma of `Client::answer`. -/
-theorem answer_effect (c : Client B M V D W S OFFERS OUT) (entropy : E) (m : Received B)
-    (r : Client B M V D W S OFFERS OUT) :
+theorem answer_effect (c : Client B M O Q V W S) (entropy : E) (m : Received B)
+    (r : Client B M O Q V W S) :
     Client.answer asRef cl inst EInst c entropy m = ok r ↔
       AnswerRun asRef cl inst EInst c entropy m r := by
   unfold Client.answer

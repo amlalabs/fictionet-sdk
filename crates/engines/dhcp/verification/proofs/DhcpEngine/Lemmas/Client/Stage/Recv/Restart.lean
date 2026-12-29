@@ -16,27 +16,27 @@ theorem waiting_false (s : Dhcp.ClientState)
 
 section RestartHelpers
 
-variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
-abbrev restarted (X : Client B M V D W S OFFERS OUT) (t e : U64) (a : Std.Array (Option (Offer B)) OFFERS) :
-    Client B M V D W S OFFERS OUT :=
+abbrev restarted (X : Client B M O Q V W S) (t e : U64) (a : O) :
+    Client B M O Q V W S :=
   { X with next_at := some t, choose_at := none, phase := .Init, entropy_index := e, tries := 0#u64,
            known_tried := false, inform_address := none, offer_count := 0#usize, lease := none,
            candidate := none, chosen := none, remembered := none, offers := a }
 
 /-- A restarted client holds what INIT holds. -/
-theorem restart_shape (c X : Client B M V D W S OFFERS OUT) (t e : U64)
-    (a : Std.Array (Option (Offer B)) OFFERS) (h : Shape asRef c)
+theorem restart_shape (c X : Client B M O Q V W S) (t e : U64)
+    (a : O) (h : Shape asRef inst c)
     (hst : X.started_at = c.started_at) (hreq : X.request_at = c.request_at) (hnow : X.now = c.now) :
-    Shape asRef (restarted X t e a) :=
-  DhcpClientInvFrame.shape_frame asRef h
+    Shape asRef inst (restarted X t e a) :=
+  DhcpClientInvFrame.shape_frame asRef inst h
     [.nextAt, .chooseAt, .phase, .xid, .lastXid, .entropyIndex, .tries, .discoverSecs,
      .discoverDestination, .knownTried, .discoverSent, .rebootRejected, .nakBackoffMs, .informAddress,
      .previousAddress, .offerCount, .lease, .candidate, .chosen, .remembered, .releasing,
      .releaseAhead, .offers, .outputs, .config, .hostRows, .fallbackBroadcast, .fallbackMask,
-     .index, .arenasValues, .arenasDefaults, .arenasVendors, .arenasScratch]
+     .index, .values, .vendors, .scratch]
     (by
       intro p hp
       cases p with
@@ -47,7 +47,6 @@ theorem restart_shape (c X : Client B M V D W S OFFERS OUT) (t e : U64)
     (by
       intro sf hsf
       cases sf with
-      | offerCountLe => simp [DhcpClientInvFrame.ShapeFld.holds]
       | initClean => intro _; exact ⟨rfl, rfl, rfl, rfl⟩
       | startedLe | requestLe => exact absurd hsf (by decide)
       | leaseClean => intro hp; simp [usesLease] at hp
@@ -57,11 +56,11 @@ theorem restart_shape (c X : Client B M V D W S OFFERS OUT) (t e : U64)
 
 /-- The state a restart leaves, read through `stateOf`: INIT with no lease,
 remembered lease, choice, offer or check, the rest as before. -/
-theorem restart_state (c X : Client B M V D W S OFFERS OUT) (t e : U64)
-    (a : Std.Array (Option (Offer B)) OFFERS) (g g' : Ghost)
+theorem restart_state (c X : Client B M O Q V W S) (t e : U64)
+    (a : O) (g g' : Ghost)
     (hxid : X.xid = c.xid) (hreq : X.request_at = c.request_at) (hst : X.started_at = c.started_at)
     (hds : X.discover_secs = c.discover_secs) (hdd : X.discover_destination = c.discover_destination)
-    (hcfg : X.config = c.config) (hval : X.arenas.values = c.arenas.values)
+    (hcfg : X.config = c.config) (hval : X.values = c.values)
     (hia : c.inform_address = none) (hld : g'.lastDst = g.lastDst)
     (hbt : g'.broadcastTried = g.broadcastTried) :
     stateOf asRef inst (restarted X t e a) g' =

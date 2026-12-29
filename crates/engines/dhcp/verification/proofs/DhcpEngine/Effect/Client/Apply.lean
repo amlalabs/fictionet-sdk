@@ -24,23 +24,23 @@ set_option autoImplicit false
 
 namespace DhcpEffect
 
-variable {B M V D W S E : Type _} {OFFERS OUT : Usize}
+variable {B M O Q V W S E : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-  (inst : Memory M V D W S) (EInst : Entropy E)
+  (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- A run of `Client::apply`: one constructor per outcome. -/
-inductive ApplyRun (c : Client B M V D W S OFFERS OUT) (entropy : E) :
-    Command B → Answer × Client B M V D W S OFFERS OUT → Prop
+inductive ApplyRun (c : Client B M O Q V W S) (entropy : E) :
+    Command B → Answer × Client B M O Q V W S → Prop
   | boot_refused {saved : Option (Lease B)} (phase : c.phase ≠ Phase.Stopped) :
       ApplyRun c entropy (.Boot saved) (.Refused, c)
-  | boot {saved : Option (Lease B)} {c₁ : Client B M V D W S OFFERS OUT}
+  | boot {saved : Option (Lease B)} {c₁ : Client B M O Q V W S}
       (phase : c.phase = Phase.Stopped)
       (boot : Client.boot asRef cl inst EInst c entropy saved = ok c₁) :
       ApplyRun c entropy (.Boot saved) (.Consumed, c₁)
-  | network_none {c₁ : Client B M V D W S OFFERS OUT} (lease : c.lease = none)
+  | network_none {c₁ : Client B M O Q V W S} (lease : c.lease = none)
       (boot : Client.boot asRef cl inst EInst { c with lease := none } entropy none = ok c₁) :
       ApplyRun c entropy .NetworkChanged (.Consumed, c₁)
-  | network_some {l : Lease B} {c₁ c₂ : Client B M V D W S OFFERS OUT} (lease : c.lease = some l)
+  | network_some {l : Lease B} {c₁ c₂ : Client B M O Q V W S} (lease : c.lease = some l)
       (notice : Client.notice asRef cl inst { c with lease := none }
         (.StopAddress l.configuration.address) = ok c₁)
       (boot : Client.boot asRef cl inst EInst c₁ entropy (some l) = ok c₂) :
@@ -50,24 +50,24 @@ inductive ApplyRun (c : Client B M V D W S OFFERS OUT) (entropy : E) :
   | inform_not_host {address : U32} (phase : c.phase = Phase.Stopped)
       (host : host_address address = ok false) :
       ApplyRun c entropy (.Inform address) (.Refused, c)
-  | inform {address : U32} {c₁ : Client B M V D W S OFFERS OUT}
+  | inform {address : U32} {c₁ : Client B M O Q V W S}
       (phase : c.phase = Phase.Stopped) (host : host_address address = ok true)
       (start : Client.start_inform asRef cl inst EInst c entropy address = ok c₁) :
       ApplyRun c entropy (.Inform address) (.Consumed, c₁)
   | renew_refused (renewable : Client.renewable asRef cl inst c = ok false) :
       ApplyRun c entropy .RenewEarly (.Refused, c)
-  | renew {c₁ : Client B M V D W S OFFERS OUT}
+  | renew {c₁ : Client B M O Q V W S}
       (renewable : Client.renewable asRef cl inst c = ok true)
       (begin : Client.begin_renewal asRef cl inst EInst c entropy false = ok c₁) :
       ApplyRun c entropy .RenewEarly (.Consumed, c₁)
   | release_refused (lease : c.lease = none) : ApplyRun c entropy .Release (.Refused, c)
-  | release {l : Lease B} {c₁ : Client B M V D W S OFFERS OUT} (lease : c.lease = some l)
+  | release {l : Lease B} {c₁ : Client B M O Q V W S} (lease : c.lease = some l)
       (release : Client.release asRef cl inst EInst c entropy = ok c₁) :
       ApplyRun c entropy .Release (.Consumed, c₁)
 
 /-- The effect lemma of `Client::apply`. -/
-theorem apply_effect (c : Client B M V D W S OFFERS OUT) (entropy : E) (command : Command B)
-    (r : Answer × Client B M V D W S OFFERS OUT) :
+theorem apply_effect (c : Client B M O Q V W S) (entropy : E) (command : Command B)
+    (r : Answer × Client B M O Q V W S) :
     Client.apply asRef cl inst EInst c entropy command = ok r ↔
       ApplyRun asRef cl inst EInst c entropy command r := by
   constructor
