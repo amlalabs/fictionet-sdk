@@ -222,6 +222,11 @@ fn names(frames: &[Vec<u8>]) -> Vec<String> {
 }
 
 fn host(seed: u64) -> (Wire, OwnedNet) {
+    host_with(seed, 16)
+}
+
+/// As `host`, with places for `messages` ICMP messages.
+fn host_with(seed: u64, messages: usize) -> (Wire, OwnedNet) {
     let mut wire = Wire {
         rx: VecDeque::new(),
         wrote: Vec::new(),
@@ -235,6 +240,7 @@ fn host(seed: u64) -> (Wire, OwnedNet) {
     )
     .tcp_capacity(1)
     .udp_capacity(1)
+    .icmp_messages(messages)
     .build(&mut wire, Instant::ZERO)
     .unwrap();
     net.set_ip_addrs(&[
@@ -462,14 +468,51 @@ fn a_reassembly_ends_at_its_deadline_when_the_device_refuses_the_links_frame() {
     );
 }
 
+/// The fewest ICMP messages a network keeps, and what it keeps by default.
+const PLACES: [usize; 2] = [4, 16];
+
+/// The frame with which the peer asks for the host's link address.
+fn lookup(family: Family) -> Vec<u8> {
+    match family {
+        Family::V4 => arp_request(),
+        Family::V6 => solicitation(),
+    }
+}
+
+/// How many Time Exceeded and how many Echo Replies are among `frames`.
+fn errors_and_replies(family: Family, frames: &[Vec<u8>]) -> (usize, usize) {
+    let sent = names(frames);
+    let count = |what| sent.iter().filter(|f| *f == what).count();
+    (count(time_exceeded(family)), count(echo_reply(family)))
+}
+
+/// The multicast group `last` of `family`.
+fn group(family: Family, last: u8) -> Address {
+    match family {
+        Family::V4 => Address::V4([239, 1, 1, last]),
+        Family::V6 => {
+            let last = 0x100 + u16::from(last);
+            Address::from(Ipv6Address::new(0xff02, 0, 0, 0, 0, 0, 0, last))
+        }
+    }
+}
+
+/// Whether `frame` is a report of groups: an IGMP message, or an MLDv2 Report.
+fn reports_groups(frame: &[u8]) -> bool {
+    match frame[12..14] {
+        [8, 0] => frame[23] == 2,
+        [0x86, 0xdd] => frame[20] == 0 && frame[54] == 58 && frame[62] == 143,
+        _ => false,
+    }
+}
+
 /// An Echo Request that comes in the poll in which four reassemblies time out
 /// is answered, and each of the four senders gets its Time Exceeded (RFC 1122
 /// section 3.3.2, RFC 8200 section 4.5): no message takes the place of another.
 #[test]
 fn an_echo_and_four_reassembly_timeouts_all_get_replies() {
-    let mut seen = Vec::new();
-    for family in [Family::V4, Family::V6] {
-        let (mut wire, mut net) = host(1);
+    for (family, places) in cases() {
+        let (mut wire, mut net) = host_with(1, places);
         let whole = udp(family, &[1; 40]);
         for id in 1..=4 {
             wire.rx.push_back(first_fragment(family, id, &whole[..24]));
@@ -478,74 +521,115 @@ fn an_echo_and_four_reassembly_timeouts_all_get_replies() {
         assert!(wire.wrote.is_empty());
 
         let deadline = FIRST + net.reassembly_timeout().total_millis() as i64;
-        wire.rx.push_back(match family {
-            Family::V4 => arp_request(),
-            Family::V6 => solicitation(),
-        });
+        wire.rx.push_back(lookup(family));
         net.poll(Instant::from_millis(deadline - 1), &mut wire);
         wire.wrote.clear();
         wire.rx.push_back(echo_request(family));
         net.poll(Instant::from_millis(deadline), &mut wire);
 
         assert!(wire.refused.is_empty());
-        let sent = names(&wire.wrote);
-        seen.push((
-            sent.iter().filter(|f| *f == time_exceeded(family)).count(),
-            sent.iter().filter(|f| *f == echo_reply(family)).count(),
-        ));
+        let sent = errors_and_replies(family, &wire.wrote);
+        assert_eq!(sent, (4, 1), "{family:?}, {places} places");
     }
-    assert_eq!(seen, [(4, 1), (4, 1)], "IPv4 and IPv6 (errors, replies)");
 }
 
-/// An Echo Request that comes right after the program joined four groups is
-/// answered, and the four membership reports go out.
+/// Four reassemblies time out while every place for an ICMP message is taken
+/// by a reply to a host whose link address is not known yet. Once it is, all
+/// of them go: no Time Exceeded is lost (RFC 1122 section 3.3.2: "an ICMP
+/// Time Exceeded message sent to the source host (if fragment zero has been
+/// received)").
 #[test]
-fn an_echo_and_four_membership_reports_all_go_out() {
-    let mut seen = Vec::new();
-    for family in [Family::V4, Family::V6] {
-        let (mut wire, mut net) = host(1);
-        wire.rx.push_back(match family {
-            Family::V4 => arp_request(),
-            Family::V6 => solicitation(),
-        });
+fn reassembly_timeouts_with_every_place_taken_wait_for_room() {
+    for (family, places) in cases() {
+        let (mut wire, mut net) = host_with(1, places);
+        let whole = udp(family, &[1; 40]);
+        for id in 1..=4 {
+            wire.rx.push_back(first_fragment(family, id, &whole[..24]));
+        }
+        net.poll(Instant::from_millis(FIRST), &mut wire);
+
+        let deadline = FIRST + net.reassembly_timeout().total_millis() as i64;
+        for _ in 0..places {
+            wire.rx.push_back(echo_request(family));
+        }
+        for ms in [deadline - 1, deadline] {
+            net.poll(Instant::from_millis(ms), &mut wire);
+            let sent = errors_and_replies(family, &wire.wrote);
+            assert_eq!(sent, (0, 0), "control: the replies wait");
+        }
+        wire.rx.push_back(lookup(family));
+        net.poll(Instant::from_millis(deadline + 1), &mut wire);
+
+        assert!(wire.refused.is_empty());
+        let sent = errors_and_replies(family, &wire.wrote);
+        assert_eq!(sent, (4, places), "{family:?}, {places} places");
+    }
+}
+
+/// An Echo Request that comes right after the program joined every group it
+/// may be in, of both families, is answered, and the reports of all go out
+/// (RFC 2236 section 3, RFC 3810 section 6.1). So do the reports when it then
+/// leaves them all and joins as many others.
+#[test]
+fn an_echo_and_the_reports_of_every_group_all_go_out() {
+    for (family, places) in cases() {
+        let (mut wire, mut net) = host_with(1, places);
+        wire.rx.push_back(lookup(family));
         net.poll(Instant::from_millis(FIRST), &mut wire);
         wire.wrote.clear();
 
-        for last in 1..=4u8 {
-            let group = match family {
-                Family::V4 => Address::V4([239, 1, 1, last]),
-                Family::V6 => Address::from(Ipv6Address::new(
-                    0xff02,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0x100 + u16::from(last),
-                )),
-            };
-            net.join_multicast_group(group).unwrap();
+        let groups = |from: u8| {
+            let both = [Family::V4, Family::V6].into_iter();
+            both.flat_map(move |family| (from..from + 8).map(move |last| group(family, last)))
+        };
+        for addr in groups(1) {
+            net.join_multicast_group(addr).unwrap();
         }
         wire.rx.push_back(echo_request(family));
         net.poll(Instant::from_millis(FIRST + 1), &mut wire);
+        assert!(wire.refused.is_empty());
+        let reports = wire.wrote.iter().filter(|f| reports_groups(f)).count();
+        let (_, replies) = errors_and_replies(family, &wire.wrote);
+        assert_eq!((reports, replies), (16, 1), "{family:?}, {places} places");
+        wire.wrote.clear();
+
+        for addr in groups(1) {
+            net.leave_multicast_group(addr).unwrap();
+        }
+        for addr in groups(9) {
+            net.join_multicast_group(addr).unwrap();
+        }
+        wire.rx.push_back(echo_request(family));
+        net.poll(Instant::from_millis(FIRST + 2), &mut wire);
+        assert!(wire.refused.is_empty());
+        let reports = wire.wrote.iter().filter(|f| reports_groups(f)).count();
+        let (_, replies) = errors_and_replies(family, &wire.wrote);
+        assert_eq!((reports, replies), (32, 1), "{family:?}, {places} places");
+    }
+}
+
+/// A report goes out while every place for an ICMP message is taken by a
+/// reply to a host that does not answer the lookup.
+#[test]
+fn a_report_does_not_wait_for_a_silent_host() {
+    for (family, places) in cases() {
+        let (mut wire, mut net) = host_with(1, places);
+        for _ in 0..places {
+            wire.rx.push_back(echo_request(family));
+        }
+        net.poll(Instant::from_millis(FIRST), &mut wire);
+        net.join_multicast_group(group(family, 1)).unwrap();
+        net.poll(Instant::from_millis(FIRST + 1), &mut wire);
 
         assert!(wire.refused.is_empty());
-        let reports = wire
-            .wrote
-            .iter()
-            .filter(|f| match family {
-                Family::V4 => f[12..14] == [8, 0] && f[23] == 2,
-                Family::V6 => {
-                    f[12..14] == [0x86, 0xdd] && f[20] == 0 && f[54] == 58 && f[62] == 143
-                }
-            })
-            .count();
-        let replies = names(&wire.wrote)
-            .iter()
-            .filter(|f| *f == echo_reply(family))
-            .count();
-        seen.push((reports, replies));
+        let (_, replies) = errors_and_replies(family, &wire.wrote);
+        assert_eq!(replies, 0, "control: the replies wait");
+        let reports = wire.wrote.iter().filter(|f| reports_groups(f)).count();
+        assert_eq!(reports, 1, "{family:?}, {places} places");
     }
-    assert_eq!(seen, [(4, 1), (4, 1)], "IPv4 and IPv6 (reports, replies)");
+}
+
+fn cases() -> impl Iterator<Item = (Family, usize)> {
+    let families = [Family::V4, Family::V6].into_iter();
+    families.flat_map(|family| PLACES.map(|places| (family, places)))
 }
