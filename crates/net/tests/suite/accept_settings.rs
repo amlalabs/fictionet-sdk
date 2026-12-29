@@ -420,6 +420,8 @@ fn accept_settings_calls_with_nothing_to_give() {
     // The connection is not open yet: the read finds nothing (RFC 9293 3.10.3, "Queue for processing").
     assert_eq!(net.tcp_mut(&stream).recv(&mut out), Ok(0));
     // Nothing goes from an address the interface does not hold, or gave up.
+    net.set_routes(&[Route::new_ipv4_gateway(Ipv4Address::new(10, 0, 0, 9))])
+        .unwrap();
     let _other = net.connect(Endpoint::new(v4(9), 80), (v4(77), 5)).unwrap();
     let sent = poll(&mut net, &mut wire, 0);
     assert_eq!(sent.len(), 1);

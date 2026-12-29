@@ -486,6 +486,29 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
         }
     }
 
+    /// Whether IP has a next hop for a datagram from `source` to `remote`, by
+    /// the routes it has at the stack's clock. None between two families.
+    #[must_use]
+    #[cold]
+    #[inline(never)]
+    pub fn reaches(
+        &self,
+        source: fictionet_core::Address,
+        remote: fictionet_core::Address,
+    ) -> bool {
+        use fictionet_core::Address;
+        let host = &self.ip.host;
+        match (source, remote) {
+            (Address::V4(s), Address::V4(d)) => {
+                host.reaches4(u32::from_be_bytes(s), u32::from_be_bytes(d), self.last_now)
+            }
+            (Address::V6(_), Address::V6(d)) => host
+                .next_hop6_at(u128::from_be_bytes(d), self.last_now)
+                .is_some(),
+            _ => false,
+        }
+    }
+
     /// Whether a datagram may go from `local` now: IP holds it, or under
     /// `any_ip` UDP's rule takes it (any nonzero unicast address, IP then
     /// deciding; `fictionet_layer_udp::holds` over no address). RFC 1122

@@ -1759,6 +1759,16 @@ impl<M: Memory> Host<M> {
         Some(Address::v6(self.config.gateway6))
     }
 
+    /// Whether a datagram from `source` to `destination` has an IPv4 next hop
+    /// at `now`: it is direct, or a route leads there. A Redirect changes the
+    /// router of a route and makes no way of its own.
+    #[must_use]
+    #[cold]
+    #[inline(never)]
+    pub fn reaches4(&self, source: u32, destination: u32, now: u64) -> bool {
+        self.is_direct4(source, destination) || self.route4_at(destination, now).is_some()
+    }
+
     /// Whether `address` is one of the interface's IPv4 addresses.
     #[cfg_attr(not(feature = "small"), inline(always))]
     #[must_use]

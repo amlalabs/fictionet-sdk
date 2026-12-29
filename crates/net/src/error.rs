@@ -90,8 +90,7 @@ pub enum ConnectError {
     /// - A port is 0.
     /// - The other address is not one of a single machine.
     /// - This network has no address of that family.
-    /// - It is an IPv6 address, and no route leads there. For IPv4 the connection times out
-    ///   instead.
+    /// - No route leads there.
     Unaddressable,
 }
 

@@ -310,9 +310,9 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     /// Says which routers lead to addresses outside this network's own cable, in place of
     /// the routes it had.
     ///
-    /// [`Route`] has an example. The change counts from the next [`poll`](Self::poll).
-    /// When there are several routes to everything, the first is used, and the next one if
-    /// its router does not answer.
+    /// [`Route`] has an example. The change counts from the next [`poll`](Self::poll)
+    /// or [`connect`](Self::connect). When there are several routes to everything, the first
+    /// is used, and the next one if its router does not answer.
     ///
     /// ```
     /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
@@ -647,9 +647,7 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     /// - [`ConnectError::Full`]: all TCP sockets are in use. Allow more with
     ///   [`Limits::tcp_sockets`].
     /// - [`ConnectError::Unaddressable`]: a port is 0, `remote` is not the address of a
-    ///   single machine, or this network has no address or route to send to it from. An
-    ///   IPv4 address without a route is the exception: the call answers `Ok`, and the
-    ///   connection times out.
+    ///   single machine, or this network has no address or route to send to it from.
     /// - [`ConnectError::InvalidState`]: there already is a connection between the same two
     ///   addresses and ports.
     #[must_use = "a socket stays open until net.close(it)"]
@@ -691,6 +689,7 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     ) -> Result<TcpStream, ConnectError> {
         let remote = remote.into();
         let local = local.into();
+        self.iface.core_mut().apply_routes(&mut self.sockets);
         let Ok(h) = self.sockets.add_tcp() else {
             return Err(ConnectError::Full);
         };

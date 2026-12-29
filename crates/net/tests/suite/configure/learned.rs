@@ -321,7 +321,8 @@ fn redirect_ends_with_its_route<TM: TcpMemory, UM: UdpMemory>(
     let station = send(&mut h, &u, V4, 100).map(|sent| sent.0);
     assert_eq!(station, next, "a datagram, routes set again: {set_again}");
     h.sent.clear();
-    let _waiting = h.net.connect(Endpoint::new(far(V4), 80), 49152).unwrap();
+    let dialed = h.net.connect(Endpoint::new(far(V4), 80), 49152);
+    assert_eq!(dialed.is_ok(), next.is_some(), "a connect");
     h.run(20);
     let syn = h.sent.iter().find(|s| s.protocol == TCP);
     assert_eq!(syn.map(|s| s.station), next, "a SYN");

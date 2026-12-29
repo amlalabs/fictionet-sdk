@@ -11,7 +11,7 @@ use fictionet_net::socket::tcp::State;
 use fictionet_net::socket::{Endpoint, LocalPort};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv6Address};
-use fictionet_net::{Limits, Net, Secrets};
+use fictionet_net::{Limits, Net, Route, Secrets};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
 const LIMITS: Limits = Limits::new()
@@ -74,6 +74,11 @@ fn connects<TM: TcpMemory, UM: UdpMemory>(
     let v4 = Cidr::new(Address::V4([10, 0, 0, 1]), 24).unwrap();
     let small = mtu < 1280;
     net.set_ip_addrs(&[v4]).unwrap();
+    // A way to the peer from an address that is not held too.
+    net.set_routes(&[Route::new_ipv6_gateway(Ipv6Address::new(
+        0xfe80, 0, 0, 0, 0, 0, 0, 2,
+    ))])
+    .unwrap();
     if held {
         // The host could never use the address on a small link: the list is
         // refused, all of it, and the addresses held stay. Linux makes no

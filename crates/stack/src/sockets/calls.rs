@@ -94,8 +94,9 @@ impl<'a, TM: TcpMemory> TcpCalls<&'a mut TcpSockets<TM>> {
     /// `InvalidState` when the socket has a connection or no row is free
     /// for the OPEN; `Unaddressable` for an unspecified remote address or
     /// port, a broadcast or multicast remote, an unspecified local address,
-    /// a remote no local address reaches, or an IPv6 remote on a link whose
-    /// MTU is under 1280 (RFC 8200 section 5).
+    /// a remote no local address reaches, one off the link that no route
+    /// leads to, or an IPv6 remote on a link whose MTU is under 1280 (RFC
+    /// 8200 section 5).
     #[inline]
     pub fn connect<const R: usize, const MB: usize>(
         self,

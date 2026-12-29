@@ -335,11 +335,7 @@ fn active_ends<const R: usize, const MB: usize>(
             None => return Err(ConnectError::Unaddressable),
         },
     };
-    let same = matches!(
-        (source, remote.address),
-        (Address::V4(_), Address::V4(_)) | (Address::V6(_), Address::V6(_))
-    );
-    if !same | (remote.port == 0) | bad_remote(remote.address) {
+    if (remote.port == 0) | bad_remote(remote.address) || !stack.reaches(source, remote.address) {
         return Err(ConnectError::Unaddressable);
     }
     Ok((source, local.port == 0))

@@ -47,12 +47,12 @@
 //! # }
 //! ```
 //!
-//! Without a route, `connect` and `send_to` to an IPv4 address outside your own
-//! networks still answer `Ok`. The connection then waits until it times out. The
-//! datagram is dropped, which [`Udp::take_error`](crate::Udp::take_error) tells.
+//! Without a route, `connect` to an address outside your own networks answers
+//! `Unaddressable`. `send_to` to such an IPv4 address still answers `Ok`: the datagram
+//! is dropped, which [`Udp::take_error`](crate::Udp::take_error) tells.
 //!
 //! A network drops packets for addresses that it does not have, and says nothing. So
-//! an address on your own cable that no machine has gives the same: the connection
+//! an address on your own cable that no machine has gives no such answer: the connection
 //! times out, and on Ethernet `Udp::take_error` tells of the datagram after about
 //! three seconds.
 //!

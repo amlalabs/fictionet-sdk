@@ -304,6 +304,18 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         true
     }
 
+    /// Puts the routes set since the last poll in force now, and tells the
+    /// sockets: what waited may go now.
+    pub fn apply_routes<TM: TcpMemory, UM: UdpMemory>(
+        &mut self,
+        socket_set: &mut SocketSet<TM, UM>,
+    ) {
+        if self.changed {
+            self.routes_due();
+            self.sync_sockets(socket_set);
+        }
+    }
+
     /// Turns `any_ip` on or off, and tells the sockets: what waited may go
     /// now. With it on, IP takes a unicast datagram for an address it does
     /// not hold when that address's longest-prefix static route points at
