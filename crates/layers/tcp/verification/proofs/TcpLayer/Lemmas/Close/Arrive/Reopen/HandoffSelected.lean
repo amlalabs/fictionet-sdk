@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.FirstValues
+import TcpLayer.Top.Join.WaitersHeld
 import TcpLayer.Lemmas.Handshake.Listen.MappedPeer
 import TcpLayer.Lemmas.Close.Arrive.Reopen.HandoffPublic
 import TcpLayer.Lemmas.Close.Arrive.Common.TimeWaitPublicTake
@@ -8,7 +9,6 @@ import TcpLayer.Lemmas.Cookie.NoKeyTactic
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Effect.Tcp.TransportNetwork
 import TcpLayer.Effect.Conn.V6Arrival
-
 import TcpLayer.Effect.Arrive.HandshakeWaiter
 import TcpLayer.Effect.Tcp.PlanRowWaiter
 

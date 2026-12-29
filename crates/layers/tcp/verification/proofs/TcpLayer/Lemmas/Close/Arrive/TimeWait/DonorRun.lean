@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.OpenWithWaiter
 import TcpLayer.Lemmas.Close.Arrive.Reopen.HandoffSelected
 import TcpLayer.Lemmas.Close.Arrive.TimeWait.NotWaits
 import TcpLayer.Lemmas.Close.Arrive.Tw.Classify.LiveStep.TakeGeneralTwNoReopenSpec
@@ -13,8 +14,6 @@ check and `arrive_open_with` under the offer the host read) and states the whole
 arrival against the host `s` before it: the clock moves to `effNow s now`, slot `i`
 holds the received row, every other slot is unchanged.
 -/
-
-import TcpLayer.Effect.Arrive.OpenWithWaiter
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls

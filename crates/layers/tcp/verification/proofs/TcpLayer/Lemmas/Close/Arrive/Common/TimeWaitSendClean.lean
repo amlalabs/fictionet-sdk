@@ -26,7 +26,6 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Lemmas.Cookie.Tag
-
 import TcpLayer.Top.Join.WaitersHeld
 
 open Aeneas Aeneas.Std Result
