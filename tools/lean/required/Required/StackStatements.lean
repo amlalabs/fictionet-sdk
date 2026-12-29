@@ -190,8 +190,9 @@ StackProofs.Acceptance.Late 329595242727837495
 StackProofs.Acceptance.LeftOnly 13028534710664566964
 StackProofs.Acceptance.LinkRules 3433470788799138741
 StackProofs.Acceptance.Messages 1620399059046270412
+StackProofs.Acceptance.NewOptions 58353210869481643
 StackProofs.Acceptance.NextHop 9512324553109984643
-StackProofs.Acceptance.Program 17389662657215206585
+StackProofs.Acceptance.Program 6764875566757527572
 StackProofs.Acceptance.ProgramCall 14053003564415738707
 StackProofs.Acceptance.ProgramTrace 14086953616608603504
 StackProofs.Acceptance.PublicCall 7680799970905960582

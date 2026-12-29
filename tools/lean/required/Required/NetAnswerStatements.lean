@@ -201,12 +201,13 @@ UdpLayer.Top.AddressList 16667402201526275333
 #statement_pin NetAccept.listen_with_returns
 
 /--
-info: NetProofs.Acceptance.OpenCalls 2122390683225829321
-NetProofs.Acceptance.Options 15853970259380204447
+info: NetProofs.Acceptance.OpenCalls 17680996600056299085
+NetProofs.Acceptance.Options 17794283469858854461
 NetProofs.Acceptance.SocketCalls 11425177383287749586
 NetProofs.Lemmas.Calls.Base 1430621346861614119
 NetProofs.Top.OpenCalls 17121671070700040111
 RfcFormLinkCalls.Memory 15924725978413161108
+StackProofs.Acceptance.NewOptions 58353210869481643
 StackProofs.Acceptance.PublicProfile 738609146473864374
 StorageLaws 3095842273577075836
 TcpLayer.Top.StorageLaws 17267563014620136784
@@ -343,8 +344,9 @@ UdpLayer.Top.AddressList 16667402201526275333
 #statement_pin NetAccept.bind_udp_with_refuses
 
 /--
-info: NetProofs.Acceptance.Options 13498362505864914763
+info: NetProofs.Acceptance.Options 17785588832441939735
 NetProofs.Top.Options 404424728605545742
+StackProofs.Acceptance.NewOptions 58353210869481643
 -/
 #guard_msgs in
 #statement_pin NetAccept.native_options_meet
