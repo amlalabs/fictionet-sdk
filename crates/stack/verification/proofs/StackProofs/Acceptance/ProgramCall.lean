@@ -256,9 +256,9 @@ def OnTheDevice {p : PublicProfile} {before after : p.State} (call : PublicCall 
 has for them. -/
 structure StepOf {p : PublicProfile} {before after : p.State} (call : PublicCall p before after) (step : Step) : Prop where
   said : step.call = shownBy call
-  device : ∃ clock, iface.InterfaceOf.impl.now after.ifaceState = ok clock ∧ step.now = clock.micros.val ∧
+  device : ∃ clock, iface.InterfaceOf.impl.now p.link.mem after.ifaceState = ok clock ∧ step.now = clock.micros.val ∧
     OnTheDevice call clock step.read step.refused step.wrote
-  addressing : iface.InterfaceOf.addressing after.ifaceState = ok step.addressing
+  addressing : iface.InterfaceOf.addressing p.link.mem after.ifaceState = ok step.addressing
 
 /-- One call of TCP's user, as TCP's record has it with its answer. -/
 inductive UserCall where

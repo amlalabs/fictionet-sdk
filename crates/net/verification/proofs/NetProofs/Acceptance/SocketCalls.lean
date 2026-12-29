@@ -75,60 +75,60 @@ structure SocketCalls where
 /-- The ones that run. -/
 def nativeSockets : SocketCalls where
   tcpStatus p n stream := do
-    let view ← fictionet_net.net.Net.tcp p.tcp p.udp n stream
+    let view ← fictionet_net.net.Net.tcp p.tcp p.udp p.link.mem n stream
     fictionet_net.net.view.Tcp.status p.tcp (sharedRef _) view
   tcpOptions p n stream := do
-    let view ← fictionet_net.net.Net.tcp p.tcp p.udp n stream
+    let view ← fictionet_net.net.Net.tcp p.tcp p.udp p.link.mem n stream
     fictionet_net.net.view.Tcp.options p.tcp (sharedRef _) view
   udpStatus p _ bound n socket := do
-    let view ← fictionet_net.net.Net.udp p.tcp p.udp bound n socket
+    let view ← fictionet_net.net.Net.udp p.tcp p.udp p.link.mem bound n socket
     fictionet_net.net.view.Udp.status p.udp (sharedRef _) view
   udpOptions p _ bound n socket := do
-    let view ← fictionet_net.net.Net.udp p.tcp p.udp bound n socket
+    let view ← fictionet_net.net.Net.udp p.tcp p.udp p.link.mem bound n socket
     fictionet_net.net.view.Udp.options p.udp (sharedRef _) view
   listenerStatus p n listener := do
-    let view ← fictionet_net.net.Net.listener p.tcp p.udp n listener
+    let view ← fictionet_net.net.Net.listener p.tcp p.udp p.link.mem n listener
     fictionet_net.net.view.Listener.status p.tcp (sharedRef _) (sharedRef _) view
   isListening p n listener := do
-    let view ← fictionet_net.net.Net.listener p.tcp p.udp n listener
+    let view ← fictionet_net.net.Net.listener p.tcp p.udp p.link.mem n listener
     fictionet_net.net.view.Listener.is_listening p.tcp (sharedRef _) (sharedRef _) view
   listenerOptions p n listener := do
-    let view ← fictionet_net.net.Net.listener p.tcp p.udp n listener
+    let view ← fictionet_net.net.Net.listener p.tcp p.udp p.link.mem n listener
     fictionet_net.net.view.Listener.options p.tcp (sharedRef _) (sharedRef _) view
   setTcpOptions p n stream options := do
-    let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp n stream
+    let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp p.link.mem n stream
     let (answer, view) ← fictionet_net.net.view.TcpTcpCalls.set_options p.tcp (mutRef _) view options
     ok (answer, back view)
   shutdown p n stream := do
-    let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp n stream
+    let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp p.link.mem n stream
     let (answer, view) ← fictionet_net.net.view.TcpTcpCalls.shutdown p.tcp (mutRef _) view
     ok (answer, back view)
   takeTcpError p n stream := do
-    let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp n stream
+    let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp p.link.mem n stream
     let (answer, view) ← fictionet_net.net.view.TcpTcpCalls.take_error p.tcp (mutRef _) view
     ok (answer, back view)
   takeAbandoned p n stream := do
-    let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp n stream
+    let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp p.link.mem n stream
     let (answer, view) ← fictionet_net.net.view.TcpTcpCalls.take_abandoned p.tcp (mutRef _) view
     ok (answer, back view)
   setUdpOptions p _ bound n socket options := do
-    let (view, back) ← fictionet_net.net.Net.udp_mut p.tcp p.udp bound n socket
+    let (view, back) ← fictionet_net.net.Net.udp_mut p.tcp p.udp p.link.mem bound n socket
     let (answer, view) ← fictionet_net.net.view.UdpSocketsOnUdpCallsK.set_options p.udp (mutRef _) view options
     ok (answer, back view)
   takeUdpError p _ bound n socket := do
-    let (view, back) ← fictionet_net.net.Net.udp_mut p.tcp p.udp bound n socket
+    let (view, back) ← fictionet_net.net.Net.udp_mut p.tcp p.udp p.link.mem bound n socket
     let (answer, view) ← fictionet_net.net.view.UdpSocketsOnUdpCallsK.take_error p.udp (mutRef _) view
     ok (answer, back view)
   setListenerOptions p n listener options := do
-    let (view, back) ← fictionet_net.net.Net.listener_mut p.tcp p.udp n listener
+    let (view, back) ← fictionet_net.net.Net.listener_mut p.tcp p.udp p.link.mem n listener
     let (answer, view) ← fictionet_net.net.view.ListenerLTcpCalls.set_options p.tcp (mutRef _) (mutRef _) view options
     ok (answer, back view)
-  abortStream p := fictionet_net.net.Net.abort p.tcp p.udp
+  abortStream p := fictionet_net.net.Net.abort p.tcp p.udp p.link.mem
     fictionet_net.net.handles.TcpStream.Insts.Fictionet_netNetHandlesTcpSocket
-  abortListener p := fictionet_net.net.Net.abort p.tcp p.udp
+  abortListener p := fictionet_net.net.Net.abort p.tcp p.udp p.link.mem
     fictionet_net.net.handles.TcpListener.Insts.Fictionet_netNetHandlesTcpSocket
-  startBootstrap p := fictionet_net.net.Net.start_bootstrap p.tcp p.udp
-  endBootstrap p := fictionet_net.net.Net.end_bootstrap p.tcp p.udp
+  startBootstrap p := fictionet_net.net.Net.start_bootstrap p.tcp p.udp p.link.mem
+  endBootstrap p := fictionet_net.net.Net.end_bootstrap p.tcp p.udp p.link.mem
   metadata := fictionet_net.net.view.UdpMetadata.new
   endpoint := fictionet_net.net.view.UdpMetadata.endpoint
   localAddress := fictionet_net.net.view.UdpMetadata.local_address

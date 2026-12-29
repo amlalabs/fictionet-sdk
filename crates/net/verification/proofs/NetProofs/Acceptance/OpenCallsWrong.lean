@@ -331,7 +331,7 @@ theorem open_calls_real_use : ∃ (n : NetOf Lo) (server client : sockets.TcpHan
       sockets.SocketSet.add_tcp Lo.tcp Lo.udp n.sockets = ok (.Ok server, first) ∧
       sockets.SocketSet.add_tcp Lo.tcp Lo.udp first = ok (.Ok client, both) ∧
       sockets.tcp_calls.TcpSockets.listen Lo.tcp both.tcp server (port 80#u16) = ok (.Ok (), listening) ∧
-      sockets.tcp_calls.TcpSockets.connect Lo.tcp listening client i ⟨.V4 home, 80#u16⟩ ⟨some (.V4 home), 1024#u16⟩ =
+      sockets.tcp_calls.TcpSockets.connect Lo.tcp Lo.link.mem listening client i ⟨.V4 home, 80#u16⟩ ⟨some (.V4 home), 1024#u16⟩ =
         ok (.Ok (), connecting, i) := by
   obtain ⟨i, ss, start, run, _⟩ := tcp_loopback_rearmed_runs ⟨⟨zeros⟩, ⟨zeros⟩⟩ ⟨zeros⟩ ⟨zeros⟩ 1#u32 zeros 80#u16 1024#u16
     (by decide) (by decide) (by decide) six six (by decide) (by decide)

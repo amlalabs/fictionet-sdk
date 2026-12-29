@@ -26,16 +26,16 @@ structure ReadsThrough where
 /-- The ones that run: `read` is any call of the view that takes it by `&self`. -/
 def nativeReads : ReadsThrough where
   stream p _ read n stream := do
-    let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp n stream
+    let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp p.link.mem n stream
     let got ← read (sockets.calls.TcpCalls.Insts.CoreOpsDerefDeref (mutRef _).derefInst) view
     ok (got, back view)
   datagrams p _ _ bound read n socket := do
-    let (view, back) ← fictionet_net.net.Net.udp_mut p.tcp p.udp bound n socket
+    let (view, back) ← fictionet_net.net.Net.udp_mut p.tcp p.udp p.link.mem bound n socket
     let got ← read (fictionet_net.net.view.SocketsOn.Insts.CoreOpsDerefDeref _
       (sockets.calls.UdpCalls.Insts.CoreOpsDerefDeref (mutRef _).derefInst)) view
     ok (got, back view)
   listener p _ read n listener := do
-    let (view, back) ← fictionet_net.net.Net.listener_mut p.tcp p.udp n listener
+    let (view, back) ← fictionet_net.net.Net.listener_mut p.tcp p.udp p.link.mem n listener
     let got ← read (mutRef _).derefInst (sockets.calls.TcpCalls.Insts.CoreOpsDerefDeref (mutRef _).derefInst) view
     ok (got, back view)
 

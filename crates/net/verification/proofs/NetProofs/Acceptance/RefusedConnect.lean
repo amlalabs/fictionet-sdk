@@ -87,7 +87,7 @@ structure RoutesPut (before after : NetOf p) : Prop where
   /-- The stack takes the addresses, gateways and routes the program last set. -/
   taken : before.iface.core.changed = true →
     let a := before.iface.core.cx.addressing
-    Stack.configure before.iface.core.stack a.v4 a.n4 a.v6 a.n6 a.routing = ok (true, after.iface.core.stack)
+    Stack.configure p.link.mem before.iface.core.stack a.v4 a.n4 a.v6 a.n6 a.routing = ok (true, after.iface.core.stack)
   /-- What the program set stays as it set it, and nothing waits for a poll. -/
   iface : after.iface.core = { before.iface.core with changed := false, stack := after.iface.core.stack }
   clock : after.iface.core.stack.last_now = before.iface.core.stack.last_now

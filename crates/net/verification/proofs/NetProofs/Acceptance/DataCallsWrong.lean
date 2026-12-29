@@ -237,7 +237,7 @@ is over. Each is the stack's side of a clause above. -/
 theorem data_calls_real_use :
     (∃ (iface0 : Lo.Iface) (ss : Lo.Sockets), Nonempty (PublicNetStart Lo (OwnedLoopbackExchange.initial iface0 ss)) ∧
       ∃ e : OwnedLoopbackExchange 1#u16 2#u16 TcpLoopback.hello blank iface0 ss,
-        sockets.udp_calls.UdpSockets.send_slice Lo.udp e.told.udp e.iface1 e.handleA TcpLoopback.hello
+        sockets.udp_calls.UdpSockets.send_slice Lo.udp Lo.link.mem e.told.udp e.iface1 e.handleA TcpLoopback.hello
           ⟨⟨.V4 bareIpLoopbackOctets, 2#u16⟩, none⟩ = ok (.Ok (), e.queued) ∧ e.count.val = 6) ∧
     ∃ (iface0 : Lo.Iface) (ss : Lo.Sockets), Nonempty (PublicNetStart Lo (TcpLoopback.rest iface0 ss)) ∧
       ∃ (server client : sockets.TcpHandle) (iface1 : Lo.Iface) (s₁ : Lo.Sockets)

@@ -42,8 +42,8 @@ structure Wakes where
 
 /-- The ones that run. -/
 def nativeWakes : Wakes where
-  pollAt p n now := fictionet_net.net.Net.poll_at p.tcp p.udp n now
-  pollDelay p n now := fictionet_net.net.Net.poll_delay p.tcp p.udp n now
+  pollAt p n now := fictionet_net.net.Net.poll_at p.tcp p.udp p.link.mem n now
+  pollDelay p n now := fictionet_net.net.Net.poll_delay p.tcp p.udp p.link.mem n now
 
 /-- `t` milliseconds is a deadline of the layer: its log can still meet the RFC by what the
 layer does before `t`, and no longer by what it does from `t` on. -/
