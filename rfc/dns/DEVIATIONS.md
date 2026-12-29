@@ -33,3 +33,15 @@ Kinds:
 - **Why:** prevents UDP amplification from small spoofed `ANY` queries while
   preserving full `ANY` answers over TCP.
 - **Goes away:** no.
+
+## The CD bit is copied into an authoritative response
+
+- **Does:** every response has the CD bit of its query, authoritative ones too.
+- **RFC 4035 section 3:** "a security-aware name server MUST copy the CD bit
+  from a query into the corresponding response".
+- **RFC 4035 section 3.1.6:** "A security-aware name server SHOULD clear the CD
+  bit when composing an authoritative response."
+- **Kind:** Reads (the RFC disagrees with itself; the spec's `CdCopied` and the
+  implementation follow the MUST).
+- **Why:** a MUST binds more than a SHOULD.
+- **Goes away:** no.
