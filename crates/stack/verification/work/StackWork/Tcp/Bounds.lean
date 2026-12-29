@@ -82,7 +82,7 @@ def answerBound : Nat := 1
 /-- `deferred`: the clock stepped and the chosen row or owed reset marked
 deferred, a fixed number of steps; at the last clock an owed reset is taken
 from the ring's `O` places. -/
-def deferredBound (O : Nat) : Nat := 102 + 6 * O
+def deferredBound (O : Nat) : Nat := 104 + 6 * O
 
 /-- `Tcp.single_row_idle_wake`: the count and the one row read. -/
 def singleRowIdleWakeBound : Nat := 3

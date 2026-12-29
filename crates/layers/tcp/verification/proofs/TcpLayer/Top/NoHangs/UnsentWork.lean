@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.NoHangs.Deferred.Ceiling
 import TcpLayer.Lemmas.Timers.Burst.Host.PrepareEmitBurstLt
 import TcpLayer.Step.NoHangs.Deferred
 
@@ -5,13 +6,14 @@ import TcpLayer.Step.NoHangs.Deferred
 
 A segment `prepare` answered and the layer below can never send lowers `retryBurst`
 (`prepare_unsent_burst_lt`), and so the work left (`WorkLt`). A segment put off (`PutsOff`) lowers it as
-`deferred` does. -/
+`deferred` does. A segment put off lowers it whatever the clock says (`put_off_workLt`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopRowsInvPlus (TcpTopInvPlus)
+open TcpLayerStepClock (effNow)
 
 set_option autoImplicit false
 
@@ -40,6 +42,19 @@ theorem unsent_workLt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)
   · exact .inl
       (TcpLayerTopTimersBurstHost.prepare_unsent_burst_lt now hd f rel.toRel hprep nextRel waits hunsent)
 
+/-- **A segment put off lowers the work left**, at the clock's ceiling too, where a reset is given up. -/
+theorem put_off_workLt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
+    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
+    (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s₁))
+    (nextRel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s₁ (l ++ es) h)
+    (hdef : (tcpTakes mem).LayerInst.deferred s₁ now = ok s') : WorkLt mem s' s := by
+  by_cases ceiling : s₁.prepared = .Reset ∧ ¬ (effNow s₁ now).val < seq.FAR.val - 1
+  · exact unsent_workLt now rel hprep nextRel
+      ((deferred_eq_unsent_ceiling .Arguments ceiling.1 ceiling.2).symm.trans hdef)
+  · exact deferred_workLt now rel hprep nextRel hdef fun reset => by_contra fun high => ceiling ⟨reset, high⟩
+
 #print axioms unsent_workLt
+#print axioms put_off_workLt
 
 end TcpLayerNoHangs

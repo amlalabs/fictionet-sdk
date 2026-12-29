@@ -5,7 +5,7 @@ import TcpLayer.Lemmas.Timers.Burst.Host.OfferBurstLe
 /-! # One row's part of `WorkLe`
 
 `RowWorkLe clk row row'`: at the clock, `row'` has no more to do than `row`. Written to its place it keeps
-`WorkLe` (`WorkLe.of_row`). The tick of a due row keeps it (`tick_row_work_le`). -/
+`WorkLe` (`WorkLe.of_row`). The tick of a due row keeps `coldOwesBit` or lowers the burst (`tick_row_coldOwes`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -102,16 +102,5 @@ theorem tick_row_coldOwes {iR : core.convert.AsRef Bf (Slice U8)} {iM : core.con
         exact Nat.zero_le _
     · obtain ⟨_, rfl⟩ := tick_if_not_deferred_deferred _ _ _ _ eff row row1 _ runs htk
       exact le_refl _
-
-/-- **The tick of a due row leaves it no more to do.** -/
-theorem tick_row_work_le {iR : core.convert.AsRef Bf (Slice U8)} {iM : core.convert.AsMut Bf (Slice U8)}
-    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
-    {lwE : PoolProofs.Lawful eR eM}
-    {clk : U64} {row row1 : conn.Conn Bf Rn} {reported advised : Bool}
-    (wf : BurstRowWf lwE clk row) (active : TcpLayerTier1.offerWakeActive row = true)
-    (tick : tick_if_not_deferred iR iM eR eM row clk = ok ((reported, advised), row1)) :
-    BurstRowWf lwE clk row1 ∧ RowWorkLe clk row row1 := by
-  obtain ⟨wf1, burst, mss, repair, -⟩ := tick_row_burst wf (le_refl _) active tick
-  exact ⟨wf1, burst rfl, mss, repair, (tick_row_coldOwes wf active tick).imp_right (· rfl)⟩
 
 end TcpLayerNoHangs

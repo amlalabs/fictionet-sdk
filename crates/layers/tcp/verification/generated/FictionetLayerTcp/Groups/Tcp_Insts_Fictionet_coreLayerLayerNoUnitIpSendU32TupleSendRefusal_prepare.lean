@@ -10,8 +10,8 @@ public import FictionetLayerTcp.Groups.PROTOCOL
 public import FictionetLayerTcp.Groups.Tcp_owed_at
 public import FictionetLayerTcp.Groups.Tcp_chosen_owed
 public import FictionetLayerTcp.Groups.Tcp_choose_len_loop0
-public import FictionetLayerTcp.Groups.send_of_owed
 public import FictionetLayerTcp.Groups.tx_ip_fields
+public import FictionetLayerTcp.Groups.send_of_owed
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

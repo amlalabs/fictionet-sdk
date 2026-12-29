@@ -2076,20 +2076,46 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.timers.settle();
     }
 
-    /// The link put off a first segment, or a probe of the closed window. A
-    /// callback can arrive after this offer was acknowledged or cancelled.
+    /// Nothing is in flight, and a first segment or a probe of the closed
+    /// window that is put off now starts its timer or its count.
     ///
     /// The retransmission timer starts, but not while a probe is unanswered or
     /// the next one is not yet due: the probes' timer runs then. With the
     /// timer of text put off before the window closed still running, the first
     /// probe put off starts its count only.
-    pub(crate) const fn arm_deferred_first(&mut self, plan: &Plan, now: u64) {
+    const fn first_untimed(&self) -> bool {
         if self.incarnation.send.max != self.incarnation.send.una
             || matches!(
                 self.incarnation.state,
                 State::Closed | State::Listen | State::TimeWait
             )
         {
+            return false;
+        }
+        let retrans = &self.incarnation.retrans;
+        let uncounted = retrans.probe_since == FAR;
+        match retrans.first_handoff {
+            FirstHandoff::None => {
+                let owed = matches!(retrans.probe_owed, crate::conn::Probe::Owed);
+                (self.incarnation.timers.retransmit == FAR)
+                    & ((retrans.probe_ms == 0) | (owed & uncounted))
+            }
+            FirstHandoff::Deferred => self.shut() & uncounted,
+        }
+    }
+
+    /// A SYN, text or a FIN waits to go for the first time, and no timer runs
+    /// for it yet ([`first_untimed`](Self::first_untimed)).
+    pub(crate) const fn first_waits(&self) -> bool {
+        self.first_untimed()
+            && ((self.incarnation.send.una == self.incarnation.send.iss) || self.waits())
+    }
+
+    /// The link put off a first segment, or a probe of the closed window: its
+    /// timer or its count starts ([`first_untimed`](Self::first_untimed)). A
+    /// callback can arrive after this offer was acknowledged or cancelled.
+    pub(crate) const fn arm_deferred_first(&mut self, plan: &Plan, now: u64) {
+        if !self.first_untimed() {
             return;
         }
         let waits = if plan.seq == self.incarnation.send.una {
@@ -2097,23 +2123,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         } else {
             self.probing()
         };
-        let retrans = &self.incarnation.retrans;
-        let uncounted = retrans.probe_since == FAR;
-        match retrans.first_handoff {
-            FirstHandoff::None => {
-                let owed = matches!(retrans.probe_owed, crate::conn::Probe::Owed);
-                if waits
-                    & (self.incarnation.timers.retransmit == FAR)
-                    & ((retrans.probe_ms == 0) | (owed & uncounted))
-                {
-                    self.start_put_off(now);
-                }
-            }
-            FirstHandoff::Deferred => {
-                if waits & self.shut() & uncounted {
-                    self.count_put_off(now);
-                }
-            }
+        if !waits {
+            return;
+        }
+        match self.incarnation.retrans.first_handoff {
+            FirstHandoff::None => self.start_put_off(now),
+            FirstHandoff::Deferred => self.count_put_off(now),
         }
     }
 

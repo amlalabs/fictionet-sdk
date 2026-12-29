@@ -61,9 +61,10 @@ structure WaitsKept (p : PublicProfile) (Before Waits : stackOn! p.link p.R p.MB
     extends WaitsIntake p Before Waits where
   pulled : ∀ {s : p.State} {set}, Waits s.ifaceState.stack s.sockets → udpPulled p.udp s = ok set →
     Waits s.ifaceState.stack set
-  runTimers : ∀ {a ss host}, Waits a ss →
-    fictionet_layer_tcp.Tcp.run_timers p.tcp.fictionet_layer_tcpmemoryMemoryInst ss.tcp.host a.last_now = ok host →
-    Waits a { ss with tcp := { ss.tcp with host } }
+  runTimers : ∀ {s : p.State} {isIp host}, PublicLoopState p isIp s → Waits s.ifaceState.stack s.sockets →
+    fictionet_layer_tcp.Tcp.run_timers p.tcp.fictionet_layer_tcpmemoryMemoryInst s.sockets.tcp.host
+      s.ifaceState.stack.last_now = ok host →
+    Waits s.ifaceState.stack { s.sockets with tcp := { s.sockets.tcp with host } }
   /-- At the end of a poll that sends, TCP hands up its reports. -/
   reported : ∀ {a ss after}, Waits a ss → sockets.upper.SocketSet.pull_tcp p.tcp p.udp ss a.last_now = ok after →
     Waits a after
@@ -216,7 +217,7 @@ theorem WaitsKept.polls (kept : WaitsKept p Before Waits) (medium : fictionet_la
     cases turned with
     | turn _ stays => exact ⟨held.same rfl rfl, kept.untold held.waits ⟨.refl _, .refl _, rfl, stays, rfl, id⟩⟩
     | told _ _ told => exact ⟨held.same rfl (unblocked_keeps_config_gen told), kept.told held.waits told _⟩
-  runTimers held run := ⟨held.same rfl rfl, kept.runTimers held.waits run⟩
+  runTimers here held run := ⟨held.same rfl rfl, kept.runTimers here held.waits run⟩
   reported held run := ⟨held.same rfl (by obtain ⟨_, _, _, rfl⟩ := StackEffect.socketSet_pull_tcp_iff.mp run; rfl),
     kept.reported held.waits run⟩
 

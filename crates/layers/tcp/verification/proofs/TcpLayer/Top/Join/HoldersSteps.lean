@@ -9,10 +9,10 @@ import TcpLayer.Effect.Tcp.WriteResetFrame
 import TcpLayer.Lemmas.Queue.TakeOwedRows
 import TcpLayer.Lemmas.Timers.Burst.Host.SegmentLimitFrame
 import TcpLayer.Lemmas.Timers.Burst.TakeOwedBurstLt
-import TcpLayer.Top.Join.DeferredRow
 import TcpLayer.Top.Join.InPlace.HeldTextWaits
 import TcpLayer.Top.Join.Learned
 import TcpLayer.Top.Join.ResolutionArrival
+import TcpLayer.Top.Join.ResolutionDeferred
 import TcpLayer.Top.Join.ResolutionPrepare
 import TcpLayer.Top.Join.RowsKeptResolution
 import TcpLayer.Top.Join.SentHolder
@@ -162,12 +162,7 @@ theorem RunsKept.of_emit (laws : TcpStorageLaws mem) {now : U64} {out out' : Sli
 
 theorem RunsKept.of_deferred (laws : TcpStorageLaws mem) {now : U64}
     (run : (tcpTakes mem).LayerInst.deferred before now = ok after) : RunsKept mem before after :=
-  (RowsRel.of_deferred laws run).mono fun _ old _ => by
-    rintro (rfl | ⟨_, _, armed, rfl⟩)
-    · exact .refl _
-    · obtain ⟨_, again, shape⟩ := TcpEffect.arm_deferred_first_cases _ _ _ _ old _ _
-      obtain rfl := Library.ok_inj (again.symm.trans armed)
-      rcases shape with rfl | ⟨_, rfl⟩ <;> exact ⟨.of_eq rfl, le_rfl⟩
+  ((RowsKept.refl before).of_deferred laws run).fronts
 
 theorem RunsKept.of_unsent (laws : TcpStorageLaws mem) {now : U64}
     {why : fictionet_interface_datagrams.SendRefusal}

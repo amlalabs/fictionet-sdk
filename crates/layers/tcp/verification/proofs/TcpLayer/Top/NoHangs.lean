@@ -187,21 +187,20 @@ theorem tcp_no_hangs
       now.val < U64.max / 2 → TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h →
       (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s₁') →
       (tcpTakes mem).LayerInst.deferred s₁' now = ok s' →
-      nhWork mem now s' < nhWork mem now s ∧ nhSilentMss mem now s' < nhSilentMss mem now s := by
+      nhSilentMss mem now s' < nhSilentMss mem now s := by
     intro now s s₁' s' l h hd early rel e d
     by_cases ceil : s₁'.prepared = .Reset ∧ ¬ (effNow s₁' now).val < seq.FAR.val - 1
     · have same := deferred_eq_unsent_ceiling (mem := mem) (now := now)
         fictionet_interface_datagrams.SendRefusal.Arguments ceil.1 ceil.2
       rw [same] at d
       obtain ⟨es, rel₁⟩ := next rel e
-      exact ⟨(unsent_workLt now rel e rel₁ d).nhWork_lt _, unsent_silentMss_lt now early rel e rel₁ d⟩
+      exact unsent_silentMss_lt now early rel e rel₁ d
     · have below : s₁'.prepared = .Reset → (effNow s₁' now).val < seq.FAR.val - 1 :=
         fun hr => by
           by_contra hn
           exact ceil ⟨hr, hn⟩
       obtain ⟨es, rel₁⟩ := next rel e
-      exact ⟨(deferred_workLt now rel e rel₁ d below).nhWork_lt _,
-        deferred_silentMss_lt_of_below now early rel e rel₁ d below⟩
+      exact deferred_silentMss_lt_of_below now early rel e rel₁ d below
   -- Silent moves lower `nhSilentMss now`.
   have silentLe : ∀ {now : U64} {s s' : Tcp M Bf Rn Rw Ow} {k : Nat}, now.val < U64.max / 2 →
       Silent (tcpTakes mem) now s k s' →
@@ -222,7 +221,7 @@ theorem tcp_no_hangs
         have := unsent_silentMss_lt now early rel e rel₁ u
         omega
       | deferred e d =>
-        have := (defMove early rel e d).2
+        have := defMove early rel e d
         omega
     | rest re ew le ne _ _ => intro p; exact (noRest early p re ew le ne).elim
   refine { keepsStep := keepS, keepsRest := keepR, silent := ?_, ends := ?_, wakes := ?_ }
@@ -243,7 +242,9 @@ theorem tcp_no_hangs
       | unsent e u =>
         obtain ⟨es, rel₁⟩ := next rel e
         exact (unsent_workLt now rel e rel₁ u).nhWork_lt _
-      | deferred e d => exact (defMove early rel e d).1
+      | deferred e d =>
+        obtain ⟨es, rel₁⟩ := next rel e
+        exact (put_off_workLt now rel e rel₁ d).nhWork_lt _
     · intro now s s' w early p re ew le ne
       exact (noRest early p re ew le ne).elim
   · refine ⟨nhRank mem, ?_, ?_, ?_⟩

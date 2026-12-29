@@ -188,7 +188,7 @@ theorem RowsRel.of_unsent
     (run : (tcpTakes mem).LayerInst.unsent prepared now why = ok after) :
     RowsRel mem (SegmentDone prepared.prepared) prepared after := by
   by_cases waits : TcpEffect.PutsOff prepared why
-  · exact ((RowsKept.refl prepared).of_deferred rel prep
+  · exact ((RowsKept.refl prepared).of_deferred laws
       ((TcpEffect.Tcp.layer_unsent_puts_off waits).symm.trans run)).mono fun _ _ _ => .inl
   · exact (RowsRel.of_unsent_sent waits rel prep nextRel run).mono fun _ _ _ => RefusedSent.refused
 

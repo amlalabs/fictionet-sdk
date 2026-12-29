@@ -7,7 +7,7 @@ use super::accept_wire::{ACK, FIN, ISS, SYN, Wire, sum};
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::error::{ConnectError, RecvError};
 use fictionet_net::phy::Medium;
-use fictionet_net::socket::tcp::State;
+use fictionet_net::socket::tcp::{State, TcpOptions};
 use fictionet_net::time::{Duration, Instant};
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::{Limits, Net, OwnedNet, TcpStream, UdpMetadata};
@@ -607,4 +607,139 @@ fn first_syn_can_go_after_its_timer_backs_off() {
     assert_eq!(wake(&mut host, 2002), Some(3001));
     host.poll(3001);
     assert_eq!(host.segments().len(), 1);
+}
+
+/// What a connection sends for the first time while the device takes nothing.
+#[derive(Clone, Copy, Debug)]
+enum First {
+    Syn,
+    SynIpv6,
+    SynAck,
+    Text,
+    Fin,
+}
+
+/// When the connection whose segment is not answered ends, polled every 100 ms from 100 ms on. With `room` the
+/// segment goes and is lost.
+fn unanswered(first: First, medium: Medium, timeout: Option<Duration>, room: bool) -> Option<i64> {
+    let mut host = Host::new(medium);
+    let options = TcpOptions::new().timeout(timeout);
+    let full = |host: &mut Host| host.wire.room = if room { usize::MAX } else { 0 };
+    let stream = match first {
+        First::Syn | First::SynIpv6 => {
+            full(&mut host);
+            let peer = if matches!(first, First::Syn) {
+                Address::V4(PEER)
+            } else {
+                let link = |n| Address::V6([0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, n]);
+                let own = Cidr::new(link(1), 64).unwrap();
+                host.net.set_ip_addrs(&[own]).unwrap();
+                link(9)
+            };
+            Some(
+                host.net
+                    .connect_with(Endpoint::new(peer, 80), 40_000, options)
+                    .unwrap(),
+            )
+        }
+        First::SynAck => {
+            let _listener = host.net.listen_with(40_000, options).unwrap();
+            full(&mut host);
+            host.arrives(&segment(40_000, ISS, 0, SYN));
+            None
+        }
+        First::Text | First::Fin => {
+            let (stream, _) = host.open(40_000);
+            host.net.tcp_mut(&stream).set_options(options).unwrap();
+            full(&mut host);
+            if matches!(first, First::Text) {
+                host.net.tcp_mut(&stream).send(&TEXT).unwrap();
+            } else {
+                host.net.tcp_mut(&stream).shutdown().unwrap();
+            }
+            Some(stream)
+        }
+    };
+    (100..5_000_000).step_by(100).find(|&ms| {
+        host.poll(ms);
+        match &stream {
+            Some(stream) => host.state(stream) == State::Closed,
+            // Nothing is due once the half-open connection is over.
+            None => host.net.poll_at(Instant::from_millis(ms)).is_none(),
+        }
+    })
+}
+
+/// The device has no link that asks for a neighbor's address again, so the time is the segment's own.
+#[test]
+fn a_segment_that_never_finds_room_ends_its_connection_as_a_lost_one_does() {
+    for first in [
+        First::Syn,
+        First::SynIpv6,
+        First::SynAck,
+        First::Text,
+        First::Fin,
+    ] {
+        for timeout in [None, Some(500), Some(20_000)] {
+            let limit = timeout.map(Duration::from_millis);
+            let lost = unanswered(first, Medium::Ip, limit, true);
+            println!("{first:?} {timeout:?}: {lost:?}");
+            assert!(lost.is_some());
+            let waits = unanswered(first, Medium::Ip, limit, false);
+            assert_eq!(waits, lost, "{first:?} {timeout:?}");
+            // The link owes an ARP request from some time on, which no half-open connection shows.
+            if !matches!(first, First::SynIpv6 | First::SynAck) {
+                let waits = unanswered(first, Medium::Ethernet, limit, false);
+                assert_eq!(waits, lost, "{first:?} {timeout:?} on Ethernet");
+            }
+        }
+    }
+}
+
+/// A SYN that found no room goes in the first poll with room, in the same millisecond too, and
+/// one timeout counted in a late poll does not end the dial.
+#[test]
+fn a_syn_that_found_no_room_goes_as_soon_as_there_is_some() {
+    for (full, room) in [(1, 1), (1, 2), (60_000, 60_000), (1, 3_600_000)] {
+        let mut host = Host::new(Medium::Ip);
+        host.wire.room = 0;
+        let to = Endpoint::new(Address::V4(PEER), 80);
+        let stream = host.net.connect(to, 40_000).unwrap();
+        for ms in (1..=full).step_by(100).chain([full]) {
+            host.poll(ms);
+        }
+        host.wire.room = usize::MAX;
+        host.poll(room);
+        let sent = host.segments();
+        assert_eq!(sent.len(), 1, "full at {full} ms, room at {room} ms");
+        let next = sent[0].1.wrapping_add(1);
+        host.arrives(&segment(40_000, ISS, next, SYN | ACK));
+        host.poll(room);
+        assert_eq!(host.state(&stream), State::Established);
+    }
+}
+
+/// Four connections write while the device takes nothing, and then it takes one frame in each
+/// poll: each has its turn.
+#[test]
+fn a_full_device_leaves_the_turns_as_they_were() {
+    let mut host = Host::new(Medium::Ip);
+    let streams = [40_000, 40_001, 40_002, 40_003].map(|port| host.open(port).0);
+    host.wire.room = 0;
+    for stream in &streams {
+        host.net.tcp_mut(stream).send(&TEXT).unwrap();
+    }
+    let mut turns = Vec::new();
+    for ms in 10..14 {
+        host.poll(ms);
+        host.wire.room = 1;
+        host.poll(ms);
+        assert_eq!(host.wire.room, 0);
+        turns.push(host.segments()[0].0);
+        for stream in &streams {
+            host.net.tcp_mut(stream).send(&TEXT).unwrap();
+        }
+    }
+    turns.sort_unstable();
+    assert_eq!(turns, [40_000, 40_001, 40_002, 40_003]);
 }

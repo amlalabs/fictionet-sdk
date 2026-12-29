@@ -65,8 +65,8 @@ private theorem reply_carries {isIp : Bool} {now : time.Instant} (kind : isIp = 
     LoopCarries p isIp now (fun _ s => CarriesReply p mid head s.ifaceState.stack s.sockets)
       (fun _ s => CarriesReply p mid head s.ifaceState.stack s.sockets ∧ LowerRest s.ifaceState.stack) where
   phase _ _ := (reply_phase before routes wire asks short source waits early ethernet).loop kind
-  ended kept ran := by
-    refine ⟨(Settles.carries (now := now) kind).ended (tcpIdle := false) kept.1 ran, ?_⟩
+  ended here kept ran := by
+    refine ⟨(Settles.carries (now := now) kind).ended (tcpIdle := false) here kept.1 ran, ?_⟩
     have keep : SettleKeeps p.tcp p.udp (fun (s : p.State) =>
         s.ifaceState.stack.last_now = mid.last_now ∧ ReplyHeadAt p head mid.last_now.val s.sockets.tcp.host) :=
       { lookups := fun turn held => by
@@ -74,7 +74,8 @@ private theorem reply_carries {isIp : Bool} {now : time.Instant} (kind : isIp = 
           | turn => exact held
           | told _ _ told => exact ⟨held.1, held.2.unblocked told⟩
         textWaits := fun ran held => ⟨held.1, held.2.held_text (Nat.min_le_left _ _) (held.1 ▸ ran)⟩
-        runTimers := fun ran held => ⟨held.1, held.2.timers (Nat.min_le_left _ _) (held.1 ▸ ran)⟩ }
+        runTimers := fun ran held => ⟨held.1, held.2.timers (Nat.min_le_left _ _)
+          ((max_le held.2.clock le_rfl).trans_lt early) (held.1 ▸ ran)⟩ }
     exact (EgressEnd.settle_keeps keep ran ⟨kept.1.clock, kept.2⟩).2
   again here kept ran := ⟨(Settles.carries (now := now) kind).again here kept.1 ran, kept.2.pull_phase (at_clock kept.1) ran⟩
 

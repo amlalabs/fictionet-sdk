@@ -1,8 +1,8 @@
-import TcpLayer.Effect.Tcp.Aside
-import TcpLayer.Effect.Tcp.ClearDeferred
-import TcpLayer.Effect.Tcp.MaybeClearDeferred
+import TcpLayer.Effect.Tcp.LowerLesson
+import TcpLayer.Effect.Tcp.PutOffFirsts
 import TcpLayer.Effect.Tcp.RunTimers
-import TcpLayer.Effect.Tcp.StepClock
+import TcpLayer.Effect.Tcp.TakeGeneralLesson
+import TcpLayer.Lemmas.Queue.PrepareLesson
 
 /-! # `Tcp::run_timers` leaves what TCP learned of a path, and the mark of untimed text -/
 
@@ -17,20 +17,11 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {s after : T
 
 /-- The lesson about the path that TCP holds for IP stays, and so does the mark of text that no timer runs for. -/
 theorem run_timers_keeps_aside (run : Tcp.run_timers mem s now = ok after) : aside after = aside s := by
-  obtain ⟨_, clocked, ready, _, clock, clear, _, walk⟩ := TcpEffect.run_timers_ran mem run
-  have start : aside ready = aside s := by
-    have first : aside clocked = aside s := by rw [(TcpLayerStepClock.step_clock_ok mem clock).2]
-    split at clear
-    · rw [TcpEffect.Tcp.maybe_clear_deferred_eq, TcpEffect.Tcp.clear_deferred_eq] at clear
-      simp only [lift, bind_ok] at clear
-      split at clear
-      · split at clear
-        · obtain ⟨_, _, clear⟩ := Library.bind_ok_inv clear
-          obtain ⟨_, _, clear⟩ := Library.bind_ok_inv clear
-          cases Library.ok_inj clear; exact first
-        · cases Library.ok_inj clear; exact first
-      · cases Library.ok_inj clear; exact first
-    · cases Library.ok_inj clear; exact first
+  obtain ⟨_, _, _, _, _, putOff, told, clock, _, walk⟩ := TcpEffect.run_timers_ran mem run
+  have drained := TcpEffect.put_off_firsts_ran mem (P := (aside · = aside s)) putOff rfl (fun _ same => same)
+    (fun same offered put => (deferred_keeps_aside mem put).trans ((prepare_keeps_aside mem offered).trans same))
+    fun same offered => (prepare_keeps_aside mem offered).trans same
+  have start := (step_clock_keeps_aside mem clock).trans ((unblocked_keeps_aside mem told).trans drained)
   refine walk (aside · = aside s) start fun _ _ _ _ step held => ?_
   unfold TcpEffect.timersAt at step
   obtain ⟨⟨slot, _⟩, _, step⟩ := Library.bind_ok_inv step

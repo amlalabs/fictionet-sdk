@@ -2,6 +2,7 @@ import TcpLayer.Effect.Output.ArmDeferredFirst
 import TcpLayer.Effect.Output.RefusedAfterSent
 import TcpLayer.Effect.Output.TickWaiter
 import TcpLayer.Effect.Tcp.PlanRowWaiter
+import TcpLayer.Effect.Tcp.PutOffFirsts
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Fields
 import TcpLayer.Top.Calls.QuietUnputBase
 import TcpLayer.Top.Wake.PutOffOnly
@@ -567,16 +568,6 @@ private theorem of_clear_deferred_ends (laws : TcpStorageLaws mem)
   · obtain rfl := Library.ok_inj run
     exact .refl s
 
-private theorem of_clear_if_needed_ends (laws : TcpStorageLaws mem) {now : U64}
-    (run : (if s.deferred_mask != 0#u8 then Tcp.maybe_clear_deferred mem s now else ok s) = ok next) :
-    SameRowEnds mem nm s next := by
-  split at run
-  · rw [TcpEffect.Tcp.maybe_clear_deferred_eq] at run
-    split at run
-    · exact of_clear_deferred_ends laws run
-    · obtain rfl := Library.ok_inj run; exact .refl s
-  · obtain rfl := Library.ok_inj run; exact .refl s
-
 theorem SameRowEnds.of_prepare (laws : TcpStorageLaws mem) {now : U64} {header}
     (run : (tcpTakes mem).LayerInst.prepare s now = ok (header, next)) :
     SameRowEnds mem nm s next :=
@@ -728,57 +719,6 @@ theorem SameRowEnds.of_held_text_waits (laws : TcpStorageLaws mem) {now : U64}
       obtain ⟨_, _, _, _, _, _, _, _, -, -, rfl⟩ := held.frame
       exact .of_same)
 
-theorem SameRowEnds.of_run_timers (laws : TcpStorageLaws mem) {now : U64}
-    (run : Tcp.run_timers mem s now = ok next) : SameRowEnds mem nm s next := by
-  obtain ⟨tick, _, ready, _, clockRun, clearRun, -, walk⟩ := TcpEffect.run_timers_ran mem run
-  have eqClock := rows_of_step_clock clockRun
-  have hClock : SameRowEnds mem nm s _ :=
-    sameRowEnds_of_rows (congrArg _ eqClock)
-      (congrArg (fun r => mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row r nm.row) eqClock)
-  have hReady : SameRowEnds mem nm s ready := hClock.trans (of_clear_if_needed_ends laws clearRun)
-  refine walk (SameRowEnds mem nm s) hReady fun at_ cur after _ step hCur => hCur.trans ?_
-  unfold TcpEffect.timersAt at step
-  obtain ⟨⟨slot, back⟩, hMut, step⟩ := Library.bind_ok_inv step
-  simp only [uncurry_apply_pair] at step
-  cases slot with
-  | none =>
-    obtain rfl := Library.ok_inj step
-    have hSame := laws.rows.2.2.2 _ _ _ hMut
-    exact sameRowEnds_of_rows (congrArg _ hSame)
-      (congrArg (fun r => mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row r nm.row) hSame)
-  | some row =>
-    obtain ⟨⟨⟨_, _⟩, left⟩, hRow, step⟩ := Library.bind_ok_inv step
-    obtain rfl := Library.ok_inj step
-    refine sameRowEnds_of_write_slot laws hMut rfl ?_
-    unfold TcpEffect.rowTimers at hRow
-    obtain ⟨⟨⟨_, _⟩, ticked⟩, hTickIf, hRow⟩ := Library.bind_ok_inv hRow
-    simp only [uncurry_apply_pair] at hRow
-    obtain ⟨⟨_, left'⟩, hEnd, hRow⟩ := Library.bind_ok_inv hRow
-    simp only [uncurry_apply_pair] at hRow
-    obtain ⟨-, rfl⟩ := Library.ok_pair_inj hRow
-    have hTickStep : StepEnds row ticked := by
-      split at hTickIf
-      · rw [TcpEffect.tick_if_not_deferred_eq] at hTickIf
-        split at hTickIf
-        · obtain ⟨row1, hTick, hTickIf⟩ := Library.bind_ok_inv hTickIf
-          obtain ⟨-, rfl⟩ := Library.ok_pair_inj hTickIf
-          exact tick_step_ends hTick
-        · obtain ⟨-, rfl⟩ := Library.ok_pair_inj hTickIf
-          exact .refl row
-      · obtain ⟨-, rfl⟩ := Library.ok_pair_inj hTickIf
-        exact .refl row
-    have hEndStep : StepEnds ticked left' := by
-      rw [TcpEffect.end_half_open_eq] at hEnd
-      split at hEnd
-      · obtain ⟨ended, hDel, hEnd⟩ := Library.bind_ok_inv hEnd
-        obtain ⟨-, rfl⟩ := Library.ok_pair_inj hEnd
-        obtain ⟨_, _, _, -, -, -, hClose⟩ :=
-          (TcpEffect.delete_timed_out_effect _ _ _ _ ticked .UserTimeout ended).mp hDel
-        exact close_row_step_ends hClose rfl
-      · obtain ⟨-, rfl⟩ := Library.ok_pair_inj hEnd
-        exact .refl ticked
-    exact hTickStep.trans hEndStep
-
 theorem SameRowEnds.of_waiting_for_v6 (laws : TcpStorageLaws mem) {token : U128}
     (run : (tcpTakes mem).LayerInst.waiting_for_v6 s token = ok next) : SameRowEnds mem nm s next :=
   sameRowEnds_of_rowsRel
@@ -835,6 +775,58 @@ theorem SameRowEnds.of_deferred (laws : TcpStorageLaws mem) {now : U64}
     · refine (arm_deferred_first_step_ends hArm).trans ?_
       unfold TcpLayerTopTimersChosen.deferRow
       exact .of_same)
+
+theorem SameRowEnds.of_run_timers (laws : TcpStorageLaws mem) {now : U64}
+    (run : Tcp.run_timers mem s now = ok next) : SameRowEnds mem nm s next := by
+  obtain ⟨_, _, _, _, _, putOff, told, clock, -, walk⟩ := TcpEffect.run_timers_ran mem run
+  have drained := TcpEffect.put_off_firsts_ran mem (P := SameRowEnds mem nm s) putOff (.refl s) (fun _ held => held)
+    (fun held offered put => (held.trans (.of_prepare laws offered)).trans (.of_deferred laws put))
+    fun held offered => held.trans (.of_prepare laws offered)
+  have rows := rows_of_step_clock clock
+  have ready := (drained.trans (.of_unblocked laws told)).trans (sameRowEnds_of_rows (congrArg _ rows)
+    (congrArg (fun r => mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row r nm.row) rows))
+  refine walk (SameRowEnds mem nm s) ready fun at_ cur after _ step hCur => hCur.trans ?_
+  unfold TcpEffect.timersAt at step
+  obtain ⟨⟨slot, back⟩, hMut, step⟩ := Library.bind_ok_inv step
+  simp only [uncurry_apply_pair] at step
+  cases slot with
+  | none =>
+    obtain rfl := Library.ok_inj step
+    have hSame := laws.rows.2.2.2 _ _ _ hMut
+    exact sameRowEnds_of_rows (congrArg _ hSame)
+      (congrArg (fun r => mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row r nm.row) hSame)
+  | some row =>
+    obtain ⟨⟨⟨_, _⟩, left⟩, hRow, step⟩ := Library.bind_ok_inv step
+    obtain rfl := Library.ok_inj step
+    refine sameRowEnds_of_write_slot laws hMut rfl ?_
+    unfold TcpEffect.rowTimers at hRow
+    obtain ⟨⟨⟨_, _⟩, ticked⟩, hTickIf, hRow⟩ := Library.bind_ok_inv hRow
+    simp only [uncurry_apply_pair] at hRow
+    obtain ⟨⟨_, left'⟩, hEnd, hRow⟩ := Library.bind_ok_inv hRow
+    simp only [uncurry_apply_pair] at hRow
+    obtain ⟨-, rfl⟩ := Library.ok_pair_inj hRow
+    have hTickStep : StepEnds row ticked := by
+      split at hTickIf
+      · rw [TcpEffect.tick_if_not_deferred_eq] at hTickIf
+        split at hTickIf
+        · obtain ⟨row1, hTick, hTickIf⟩ := Library.bind_ok_inv hTickIf
+          obtain ⟨-, rfl⟩ := Library.ok_pair_inj hTickIf
+          exact tick_step_ends hTick
+        · obtain ⟨-, rfl⟩ := Library.ok_pair_inj hTickIf
+          exact .refl row
+      · obtain ⟨-, rfl⟩ := Library.ok_pair_inj hTickIf
+        exact .refl row
+    have hEndStep : StepEnds ticked left' := by
+      rw [TcpEffect.end_half_open_eq] at hEnd
+      split at hEnd
+      · obtain ⟨ended, hDel, hEnd⟩ := Library.bind_ok_inv hEnd
+        obtain ⟨-, rfl⟩ := Library.ok_pair_inj hEnd
+        obtain ⟨_, _, _, -, -, -, hClose⟩ :=
+          (TcpEffect.delete_timed_out_effect _ _ _ _ ticked .UserTimeout ended).mp hDel
+        exact close_row_step_ends hClose rfl
+      · obtain ⟨-, rfl⟩ := Library.ok_pair_inj hEnd
+        exact .refl ticked
+    exact hTickStep.trans hEndStep
 
 private theorem of_unsent_chosen_ends (laws : TcpStorageLaws mem) {now : U64}
     (run : Tcp.unsent_chosen mem s now = ok next) : SameRowEnds mem nm s next := by

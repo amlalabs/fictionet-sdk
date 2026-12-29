@@ -387,7 +387,7 @@ private theorem settle_tcp {s out : p.State} {ended : EgressEnd} {marked : Bool}
 /-- What the loop carries of TCP. -/
 theorem tcp_loop_carries : LoopCarries p isIp now (TcpInLoop p) (TcpInLoop p) where
   phase := fun _ _ => tcp_loop_kept laws
-  ended := settle_tcp
+  ended := fun _ => settle_tcp
   again := fun ⟨_, at_, _⟩ carried pulled => by
     refine ⟨?_, nofun⟩
     rw [(pull_phase_keeps_ready p.tcp p.udp pulled at_.lower.ready).2.1]

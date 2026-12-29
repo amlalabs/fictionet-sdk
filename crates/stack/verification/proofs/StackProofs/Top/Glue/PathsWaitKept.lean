@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PathsWait
+import StackProofs.Top.Glue.PollEndWakeTcp
 import StackProofs.Top.Glue.PollTcpHostRan
 import StackProofs.Top.Glue.PollTcpSetsNoLimit
 import StackProofs.Top.Glue.WaitsKept
@@ -39,7 +40,8 @@ theorem PathsWait.kept (p : PublicProfile) : WaitsKept p (PathsMayWait p) (Paths
   reported waits run := fun t past => SegmentsPutOff.reported (waits t past) run
   pulled waits run := by obtain ⟨_, _, _, -, -, rfl⟩ := udpPulled_ran run; exact waits
   textWaits waits run := fun t past => .held_text_waits p.storage.tcpLayer (waits t past) run
-  runTimers waits run := fun t past => .run_timers p.storage.tcpLayer (waits t past) run
+  runTimers := fun ⟨_, at_, synced, _⟩ waits run t past =>
+    .run_timers p.storage.tcpLayer (waits t past) (at_.tcp_rel synced) run
   tcp here rest waits ran := waits.tcp_step here rest.1 rest.2 ran
   udp here _ waits ran := by
     intro t past

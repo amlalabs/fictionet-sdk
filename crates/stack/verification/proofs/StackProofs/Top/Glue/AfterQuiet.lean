@@ -56,7 +56,7 @@ theorem Settles.carries {medium : fictionet_layer_link.Medium} {isIp : Bool} {no
     LoopCarries p isIp now (fun _ s => Settles mid s.ifaceState.stack)
       (fun _ s => Settles mid s.ifaceState.stack ∧ LowerRest s.ifaceState.stack) where
   phase _ _ := (Settles.phase medium).loop kind
-  ended held run := by
+  ended _ held run := by
     obtain ⟨_, _, same, told⟩ := EgressEnd.settle_iface run
     rw [same]
     have ip : routing _ = routing _ := told.elim (congrArg (routing ·.host)) fun told => by rw [unblocked_shape told]

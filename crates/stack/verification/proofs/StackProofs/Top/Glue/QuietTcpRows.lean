@@ -145,7 +145,7 @@ theorem LoopCarries.of_tcp_host {tick : U64} {Q : fictionet_layer_tcp.Tcp p.TM p
                 egress (s := s.withSockets set) (out := after) here kept.1 (by rw [marks]; exact kept.2) ran⟩
             exact ⟨changed, fun _ => changed⟩
           expire := fun kept _ => kept }
-      ended := fun kept ran => EgressEnd.settle_keeps settlement ran kept
+      ended := fun _ kept ran => EgressEnd.settle_keeps settlement ran kept
       again := fun here kept ran => ⟨(pull_phase_keeps_due ran).2.1.trans kept.1,
         pulled here kept.1 kept.2 ran⟩ }
 

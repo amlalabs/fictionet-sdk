@@ -156,7 +156,7 @@ theorem meets_strict
         exact ⟨s'', es', run, next', atTime', time next' onTime'⟩
       · obtain ⟨s'', es', run, ⟨after', defers⟩, atTime', onTime'⟩ := deferred
         have next' := quiet next after' (by simp [tookAbove])
-          ((RowsKept.refl prepared).of_deferred (laws := laws) (toRel rel.1) read run).holders atTime'
+          ((RowsKept.refl prepared).of_deferred laws run).holders atTime'
         exact ⟨s'', es', run, ⟨next', by rw [strict_clock]; exact defers⟩, atTime', time next' onTime'⟩
     · intro none_
       obtain ⟨onTime, wake⟩ := nothing none_

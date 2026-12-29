@@ -28,7 +28,7 @@ private theorem rests {Rest : stackOn! p.link p.R p.MB → Prop} (kept : RestKep
     StackEffect.owesNow mid.ifaceState.stack = false ∧ Rest mid.ifaceState.stack :=
   have laws := public_poll_step_laws p
   have ⟨_, _, _, _, _, ended⟩ := quiet.keeps laws (Between := fun _ _ => True)
-    ⟨fun _ _ => kept.loop laws, fun _ => trivial, fun _ _ _ => trivial⟩ here trivial
+    ⟨fun _ _ => kept.loop laws, fun _ _ => trivial, fun _ _ _ => trivial⟩ here trivial
   ended.rests kept
 
 /-- The sending side does not move the clock of the stack, and Link learns no link address in it. -/

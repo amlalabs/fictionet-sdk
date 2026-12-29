@@ -10,8 +10,8 @@ public import FictionetLayerTcp.Groups.DEFERRED_ROWS
 public import FictionetLayerTcp.Groups.DEFERRED_OWED
 public import FictionetLayerTcp.Groups.Tcp_step_clock
 public import FictionetLayerTcp.Groups.Tcp_chosen_owed
-public import FictionetLayerTcp.Groups.Tcp_take_owed
 public import FictionetLayerTcp.Groups.output_Conn_arm_deferred_first
+public import FictionetLayerTcp.Groups.Tcp_take_owed
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

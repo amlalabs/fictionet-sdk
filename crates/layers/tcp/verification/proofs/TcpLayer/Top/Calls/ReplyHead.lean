@@ -8,9 +8,12 @@ import TcpLayer.Effect.Tcp.LayerUnblocked
 import TcpLayer.Effect.Tcp.CallLesson
 import TcpLayer.Effect.Tcp.LayerUnsentNotRow
 import TcpLayer.Effect.Tcp.LowerLesson
+import TcpLayer.Effect.Tcp.PutOffFirsts
 import TcpLayer.Effect.Tcp.WriteResetFrame
 import TcpLayer.Top.Calls.FailedV6
+import TcpLayer.Top.Calls.QuietUnput
 import TcpLayer.Top.Calls.Relation
+import TcpLayer.Lemmas.NoHangs.ChosenClock
 import TcpLayer.Lemmas.NoHangs.Fixed.Answer
 import TcpLayer.Lemmas.Queue.ChooseLenQueue
 import TcpLayer.Lemmas.Timers.ColdReset.ChooseLenResetFacts
@@ -323,17 +326,23 @@ theorem held_text_waits_keeps_reply_head {now : U64}
     (first : FirstOwed mem s head) : FirstOwed mem after head := by
   cases (TcpEffect.held_text_waits_effect mem).mp run <;> exact first
 
-/-- Running the TCP timers leaves the first reply in the ring. -/
+/-- Running the TCP timers leaves the first reply in the ring: below the clock's ceiling what is put off stays owed. -/
 theorem run_timers_keeps_reply_head (laws : TcpStorageLaws mem) {now : U64}
-    (run : Tcp.run_timers mem s now = ok after)
+    (early : max s.clock.val now.val < U64.max - 1) (run : Tcp.run_timers mem s now = ok after)
     (first : FirstOwed mem s head) : FirstOwed mem after head := by
-  obtain ⟨tick, clocked, ready, _, clock, clear, _, walk⟩ := TcpEffect.run_timers_ran mem run
-  have clockedFirst := TcpLayerQueue.step_clock_keeps (reply_head_keeper laws) clock first
-  have readyFirst : FirstOwed mem ready head := by
-    split at clear
-    · exact TcpLayerQueue.maybe_clear_deferred_keeps (reply_head_keeper laws) clocked ready tick clockedFirst clear
-    · exact Library.ok_inj clear ▸ clockedFirst
-  refine walk (fun host => FirstOwed mem host head) readyFirst ?_
+  obtain ⟨_, _, _, _, _, putOff, told, clock, _, walk⟩ := TcpEffect.run_timers_ran mem run
+  have called : Machines.callTime now ≤ now.val := Nat.min_le_left _ _
+  have drained := TcpEffect.put_off_firsts_ran mem (P := fun host => FirstOwed mem host head ∧
+      host.clock.val ≤ max s.clock.val now.val) putOff ⟨first, le_max_left _ _⟩ (fun _ held => held)
+    (fun ⟨first, low⟩ offered put => by
+      have := prepare_clock_le offered
+      exact ⟨deferred_keeps_reply_head (fun _ => by omega) put (prepare_keeps_reply_head laws offered first),
+        by rw [deferred_clock mem put]; omega⟩)
+    fun ⟨first, low⟩ offered => ⟨prepare_keeps_reply_head laws offered first, by
+      have := prepare_clock_le offered; omega⟩
+  have ready := TcpLayerQueue.step_clock_keeps (reply_head_keeper laws) clock
+    (unblocked_keeps_reply_head laws told drained.1)
+  refine walk (fun host => FirstOwed mem host head) ready ?_
   intro _ _ _ _ step first
   unfold TcpEffect.timersAt at step
   obtain ⟨⟨slot, _⟩, _, step⟩ := Library.bind_ok_inv step

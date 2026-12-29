@@ -6,9 +6,9 @@ public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.icmp_Limit
 public import FictionetLayerTcp.Groups.icmp_Conn_resolution_failed_v6
+public import FictionetLayerTcp.Groups.Tcp_deferred_chosen
 public import FictionetLayerTcp.Groups.Tcp_unsent_chosen
 public import FictionetLayerTcp.Groups.Tcp_too_large_chosen
-public import FictionetLayerTcp.Groups.Tcp_deferred_chosen
 public import FictionetLayerTcp.Groups.Tcp_prepared_is_row
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

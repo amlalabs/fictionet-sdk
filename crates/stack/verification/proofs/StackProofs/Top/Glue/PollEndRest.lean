@@ -155,7 +155,7 @@ theorem EgressLoopAnswered.rests {start out : p.State} {before changed noFull : 
     (none : noFull = true) (here : PublicLoopState p isIp start) :
     PublicLoopState p isIp out ∧ StackEffect.owesNow out.ifaceState.stack = false ∧ Rest out.ifaceState.stack := by
   obtain ⟨public_, _, _, _, _, ended, rfl⟩ := run.last_round laws none here (Between := fun _ _ => True)
-    ⟨fun _ _ => RestKept.loop kept laws, fun _ _ => trivial, fun _ _ _ => trivial⟩ fun _ _ => trivial
+    ⟨fun _ _ => RestKept.loop kept laws, fun _ _ _ => trivial, fun _ _ _ => trivial⟩ fun _ _ => trivial
   exact ⟨public_, (ended.rests kept).1, kept.lookups (ended.rests kept).2⟩
 
 #print axioms EgressLoopAnswered.rests

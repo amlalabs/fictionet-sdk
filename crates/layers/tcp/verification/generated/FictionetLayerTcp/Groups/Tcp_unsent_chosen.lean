@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.Tcp_step_clock
-public import FictionetLayerTcp.Groups.output_Conn_sent
 public import FictionetLayerTcp.Groups.Tcp_take_owed
+public import FictionetLayerTcp.Groups.output_Conn_sent
 public import FictionetLayerTcp.Groups.output_Conn_refused_after_sent
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

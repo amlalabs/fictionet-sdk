@@ -3,8 +3,8 @@ module
 public import FictionetLayerTcp.Groups.output_Conn_arm_deferred_first
 import all FictionetLayerTcp.Groups.output_Conn_arm_deferred_first
 public import FictionetLayerTcpCounted.output_Conn_count_put_off
+public import FictionetLayerTcpCounted.output_Conn_first_untimed
 public import FictionetLayerTcpCounted.output_Conn_probing
-public import FictionetLayerTcpCounted.output_Conn_shut
 public import FictionetLayerTcpCounted.output_Conn_start_put_off
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -27,91 +27,36 @@ def output.Conn.arm_deferred_first
   C (conn.Conn B E)
   := counted_do
   _root_.Counted.tick.{0}
-  if self.incarnation.send.max != self.incarnation.send.una
-  then _root_.Counted.C.pure self
-  else
-    let (s, b) ←
-      match self.incarnation.state with
-      | conn.State.Closed => _root_.Counted.C.pure (conn.State.Closed, true)
-      | conn.State.Listen => _root_.Counted.C.pure (conn.State.Listen, true)
-      | conn.State.SynSent => _root_.Counted.C.pure (conn.State.SynSent, false)
-      | conn.State.SynReceived => _root_.Counted.C.pure (conn.State.SynReceived, false)
-      | conn.State.Established => _root_.Counted.C.pure (conn.State.Established, false)
-      | conn.State.FinWait1 => _root_.Counted.C.pure (conn.State.FinWait1, false)
-      | conn.State.FinWait2 => _root_.Counted.C.pure (conn.State.FinWait2, false)
-      | conn.State.CloseWait => _root_.Counted.C.pure (conn.State.CloseWait, false)
-      | conn.State.Closing => _root_.Counted.C.pure (conn.State.Closing, false)
-      | conn.State.LastAck => _root_.Counted.C.pure (conn.State.LastAck, false)
-      | conn.State.TimeWait => _root_.Counted.C.pure (conn.State.TimeWait, true)
-    if b
-    then _root_.Counted.C.pure { self with incarnation := { self.incarnation with state := s } }
-    else
-      let waits ←
-        if plan.seq = self.incarnation.send.una
-        then
-          counted_do
-          let i ← _root_.Counted.lift (lift (arrive.SYN ||| arrive.FIN))
-          let i1 ← _root_.Counted.lift (lift (plan.flags &&& i))
-          _root_.Counted.C.pure ((plan.text != 0#u64) || (i1 != 0#u8))
-        else
-          output.Conn.probing coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst
-            { self with incarnation := { self.incarnation with state := s } }
+  let b ←
+    output.Conn.first_untimed coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self
+  if b
+  then
+    let waits ←
+      if plan.seq = self.incarnation.send.una
+      then
+        counted_do
+        let i ← _root_.Counted.lift (lift (arrive.SYN ||| arrive.FIN))
+        let i1 ← _root_.Counted.lift (lift (plan.flags &&& i))
+        _root_.Counted.C.pure ((plan.text != 0#u64) || (i1 != 0#u8))
+      else
+        output.Conn.probing coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self
+    if waits
+    then
       match self.incarnation.retrans.first_handoff with
       | conn.FirstHandoff.None =>
-        let (p, owed) ←
-          match self.incarnation.retrans.probe_owed with
-          | conn.Probe.No => _root_.Counted.C.pure (conn.Probe.No, false)
-          | conn.Probe.Owed => _root_.Counted.C.pure (conn.Probe.Owed, true)
-        if (waits && (self.incarnation.timers.retransmit = seq.FAR)) &&
-          ((self.incarnation.retrans.probe_ms = 0#u64) || (owed &&
-          (self.incarnation.retrans.probe_since = seq.FAR)))
-        then
-          output.Conn.start_put_off coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst
-            {
-              self
-                with
-                incarnation :=
-                  {
-                    self.incarnation
-                      with
-                      state := s,
-                      retrans :=
-                        { self.incarnation.retrans with probe_owed := p }
-                  }
-            } now
-        else
-          _root_.Counted.C.pure
-            {
-              self
-                with
-                incarnation :=
-                  {
-                    self.incarnation
-                      with
-                      state := s,
-                      retrans :=
-                        { self.incarnation.retrans with probe_owed := p }
-                  }
-            }
+        output.Conn.start_put_off coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self now
       | conn.FirstHandoff.Deferred =>
-        let b1 ←
-          output.Conn.shut coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst
-            { self with incarnation := { self.incarnation with state := s } }
-        if (waits && b1) && (self.incarnation.retrans.probe_since = seq.FAR)
-        then
-          output.Conn.count_put_off coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst
-            { self with incarnation := { self.incarnation with state := s } }
-            now
-        else
-          _root_.Counted.C.pure { self with incarnation := { self.incarnation with state := s } }
+        output.Conn.count_put_off coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self now
+    else _root_.Counted.C.pure self
+  else _root_.Counted.C.pure self
 
 theorem output.Conn.arm_deferred_first.up
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
@@ -120,9 +65,9 @@ theorem output.Conn.arm_deferred_first.up
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) (plan : output.Plan) (now : Std.U64)  :
     Up (fictionet_layer_tcp.output.Conn.arm_deferred_first coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self plan now) (output.Conn.arm_deferred_first coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self plan now) := by
+  have := @fictionet_layer_tcp.Counted.output.Conn.first_untimed.up
   have := @fictionet_layer_tcp.Counted.output.Conn.probing.up
   have := @fictionet_layer_tcp.Counted.output.Conn.start_put_off.up
-  have := @fictionet_layer_tcp.Counted.output.Conn.shut.up
   have := @fictionet_layer_tcp.Counted.output.Conn.count_put_off.up
   unfold fictionet_layer_tcp.output.Conn.arm_deferred_first output.Conn.arm_deferred_first
   count_walk
@@ -134,9 +79,9 @@ theorem output.Conn.arm_deferred_first.down
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) (plan : output.Plan) (now : Std.U64)  :
     Down (fictionet_layer_tcp.output.Conn.arm_deferred_first coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self plan now) (output.Conn.arm_deferred_first coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self plan now) := by
+  have := @fictionet_layer_tcp.Counted.output.Conn.first_untimed.down
   have := @fictionet_layer_tcp.Counted.output.Conn.probing.down
   have := @fictionet_layer_tcp.Counted.output.Conn.start_put_off.down
-  have := @fictionet_layer_tcp.Counted.output.Conn.shut.down
   have := @fictionet_layer_tcp.Counted.output.Conn.count_put_off.down
   unfold fictionet_layer_tcp.output.Conn.arm_deferred_first output.Conn.arm_deferred_first
   count_walk

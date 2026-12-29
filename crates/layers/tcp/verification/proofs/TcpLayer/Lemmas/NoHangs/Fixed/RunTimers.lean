@@ -32,16 +32,12 @@ private theorem timersAt_kept (laws : TcpStorageLaws mem) {at_ : Usize} (run : T
     · exact TcpRowKept.«fictionet_layer_tcp.tick_if_not_deferred» tick
     · cases Library.ok_inj tick; exact .same rfl rfl rfl
 
-theorem run_timers_kept (laws : TcpStorageLaws mem)
-    (count : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
-    (run : Tcp.run_timers mem s now = ok s') (kept : HostKept mem s₁ s) : HostKept mem s₁ s' := by
-  obtain ⟨_, clocked, _, _, clock, clear, -, walk⟩ := TcpEffect.run_timers_ran mem run
-  refine walk (HostKept mem s₁) ?_ fun _ _ _ _ => timersAt_kept laws
-  have stepped := step_clock_kept clock kept
-  split at clear
-  · refine maybe_clear_deferred_kept laws ?_ clear stepped
-    rw [TcpLayerStepClock.step_clock_ite] at clock
-    split at clock <;> (cases (Library.ok_pair_inj clock).2; exact count)
-  · exact Library.ok_inj clear ▸ stepped
+/-- The call puts off what TCP has to send, tells TCP to go on, and keeps the host from there. -/
+theorem run_timers_kept (laws : TcpStorageLaws mem) (run : Tcp.run_timers mem s now = ok s') :
+    ∃ drained ready, Tcp.put_off_firsts mem s now = ok drained ∧ (tcpTakes mem).LayerInst.unblocked drained = ok ready ∧
+      HostKept mem ready s' := by
+  obtain ⟨drained, ready, _, _, _, putOff, told, clock, -, walk⟩ := TcpEffect.run_timers_ran mem run
+  exact ⟨drained, ready, putOff, told, walk (HostKept mem ready) (step_clock_kept clock (.refl _))
+    fun _ _ _ _ => timersAt_kept laws⟩
 
 end TcpLayerNoHangs

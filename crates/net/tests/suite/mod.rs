@@ -76,6 +76,7 @@ mod syn_put_off;
 mod tcp_close;
 mod tcp_endpoint_boundaries;
 mod tcp_ends_device_full;
+mod tcp_full_polls;
 mod tcp_read_after_end;
 mod two_answers_in_one_millisecond;
 mod typed_set;

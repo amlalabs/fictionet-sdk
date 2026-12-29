@@ -1,5 +1,5 @@
 import FictionetLayerTcp.Groups.output_Conn_arm_deferred_first
-import TcpLayer.Effect.Conn.Probe
+import TcpLayer.Effect.Output.FirstUntimed
 import TcpLayer.Effect.Output.Probing
 import TcpLayer.Effect.Output.StartPutOff
 import Library
@@ -25,12 +25,6 @@ variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
-/-- Active states eligible for `arm_deferred_first`. -/
-def armDeferredActiveState (st : conn.State) : Bool :=
-  match st with
-  | .Closed | .Listen | .TimeWait => false
-  | _ => true
-
 /-- What the layer below puts off takes sequence space at SND.UNA, or is a probe of a closed window. -/
 def armDeferredFirstWaits (self : conn.Conn B E) (plan : output.Plan) : Bool :=
   if plan.seq = self.incarnation.send.una then
@@ -39,13 +33,7 @@ def armDeferredFirstWaits (self : conn.Conn B E) (plan : output.Plan) : Bool :=
 
 /-- Whether `arm_deferred_first` starts the timer or the count. -/
 def armDeferredEligible (self : conn.Conn B E) (plan : output.Plan) : Bool :=
-  decide (self.incarnation.send.max = self.incarnation.send.una) &&
-    armDeferredActiveState self.incarnation.state && armDeferredFirstWaits self plan &&
-    match self.incarnation.retrans.first_handoff with
-    | .None => decide (self.incarnation.timers.retransmit = seq.FAR) &&
-      (decide (self.incarnation.retrans.probe_ms = 0#u64) ||
-        decide (self.incarnation.retrans.probe_owed = .Owed) && decide (self.incarnation.retrans.probe_since = seq.FAR))
-    | .Deferred => zeroWindow self && decide (self.incarnation.retrans.probe_since = seq.FAR)
+  firstUntimed self && armDeferredFirstWaits self plan
 
 /-- Why the timer or the count starts. -/
 structure ArmsDeferred (row : conn.Conn B E) (plan : output.Plan) : Prop where
@@ -60,10 +48,10 @@ structure ArmsDeferred (row : conn.Conn B E) (plan : output.Plan) : Prop where
 
 theorem armDeferredEligible_iff {self : conn.Conn B E} {plan : output.Plan} :
     armDeferredEligible self plan = true ↔ ArmsDeferred self plan := by
-  have active : armDeferredActiveState self.incarnation.state = true ↔
+  have active : liveState self.incarnation.state = true ↔
       self.incarnation.state ≠ .Closed ∧ self.incarnation.state ≠ .Listen ∧ self.incarnation.state ≠ .TimeWait := by
-    cases self.incarnation.state <;> simp [armDeferredActiveState]
-  unfold armDeferredEligible
+    cases self.incarnation.state <;> simp [liveState]
+  unfold armDeferredEligible firstUntimed
   constructor
   · intro ready
     cases handoff : self.incarnation.retrans.first_handoff <;>
@@ -212,24 +200,20 @@ theorem arm_deferred_first_eq (self : conn.Conn B E) (plan : output.Plan) (now :
     · simp only [lift, bind_ok]
     · exact probing_eq ..
   unfold output.Conn.arm_deferred_first armDeferredEligible
-  by_cases empty : self.incarnation.send.max = self.incarnation.send.una
-  swap
-  · simp [empty]
-  cases state : self.incarnation.state <;> cases handoff : self.incarnation.retrans.first_handoff <;>
-    cases owed : self.incarnation.retrans.probe_owed <;>
-    simp only [empty, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair, decide_true,
-      armDeferredActiveState, Bool.true_and, Bool.and_false, Bool.false_and, reduceCtorEq, decide_false] <;>
-    simp only [← state, ← owed] <;>
-    (refine (congrArg (Std.bind · _) waits).trans ?_
-     simp only [bind_ok, start_put_off_eq, count_put_off_eq, shut_eq]
-     split <;> rename_i ready <;> split <;> rename_i eligible <;>
-       first
-         | rfl
-         | exact absurd ((Bool.and_assoc ..).symm.trans ready) eligible
-         | exact absurd ((Bool.and_assoc ..).trans eligible) ready
-         | exact congrArg ok (putOffCounted_started now handoff)
-         | (simp only [Bool.and_eq_true] at eligible
-            exact congrArg ok (putOffCounted_again now handoff eligible.2.1)))
+  rw [first_untimed_eq, bind_ok]
+  cases untimed : firstUntimed self
+  · rfl
+  simp only [↓reduceIte, Bool.true_and]
+  refine (congrArg (Std.bind · _) waits).trans ?_
+  rw [bind_ok]
+  cases armDeferredFirstWaits self plan
+  · rfl
+  simp only [↓reduceIte]
+  cases handoff : self.incarnation.retrans.first_handoff
+  · exact (start_put_off_eq ..).trans (congrArg ok (putOffCounted_started now handoff))
+  · unfold firstUntimed at untimed
+    simp only [handoff, Bool.and_eq_true] at untimed
+    exact (count_put_off_eq ..).trans (congrArg ok (putOffCounted_again now handoff untimed.2.1))
 
 /-- `arm_deferred_first` returns, with the row as it was or with its timer or its count started. -/
 theorem arm_deferred_first_cases (self : conn.Conn B E) (plan : output.Plan) (now : U64) :

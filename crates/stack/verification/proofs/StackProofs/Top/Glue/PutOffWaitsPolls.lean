@@ -62,7 +62,7 @@ theorem polls (p : PublicProfile) (medium : fictionet_layer_link.Medium) :
     | turn _ stays => exact held.mono stays
     | told _ heard _ => exact .unblocked heard
   textWaits held _ := held
-  runTimers held _ := held
+  runTimers _ held _ := held
   finish held _ := held
 
 /-- The clock and the routes are set. -/

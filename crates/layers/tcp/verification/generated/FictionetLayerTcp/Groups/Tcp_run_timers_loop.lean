@@ -6,7 +6,8 @@ public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.Tcp_step_clock
 public import FictionetLayerTcp.Groups.tick_if_not_deferred
-public import FictionetLayerTcp.Groups.Tcp_maybe_clear_deferred
+public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_unblocked
+public import FictionetLayerTcp.Groups.Tcp_put_off_firsts_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -83,17 +84,17 @@ def Tcp.run_timers
   (now : Std.U64) :
   Result (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   := do
-  let (now1, self1) ← Tcp.step_clock memoryMemoryInst self now
+  let self1 ← Tcp.put_off_firsts memoryMemoryInst self now
   let self2 ←
-    if self1.deferred_mask != 0#u8
-    then Tcp.maybe_clear_deferred memoryMemoryInst self1 now1
-    else ok self1
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
+      memoryMemoryInst self1
+  let (now1, self3) ← Tcp.step_clock memoryMemoryInst self2 now
   let count ←
     memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
-      self2.rows
+      self3.rows
   let (t, b, b1) ←
-    Tcp.run_timers_loop memoryMemoryInst self2.rows self2.reports_owed
-      self2.advice_owed now1 count 0#usize
-  ok { self2 with rows := t, reports_owed := b, advice_owed := b1 }
+    Tcp.run_timers_loop memoryMemoryInst self3.rows self3.reports_owed
+      self3.advice_owed now1 count 0#usize
+  ok { self3 with rows := t, reports_owed := b, advice_owed := b1 }
 
 end fictionet_layer_tcp

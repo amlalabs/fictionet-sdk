@@ -72,10 +72,11 @@ structure PollKept (p : PublicProfile) (medium : fictionet_layer_link.Medium) (R
   /-- At the end of a phase the lookups have their turn. -/
   lookups : ∀ {s next : p.State}, LookupsTurn p.tcp p.udp s next → Held s.ifaceState.stack s.sockets →
     Held next.ifaceState.stack next.sockets
-  /-- At a full device TCP's timers run. -/
-  runTimers : ∀ {a ss host}, Held a ss →
-    fictionet_layer_tcp.Tcp.run_timers p.tcp.fictionet_layer_tcpmemoryMemoryInst ss.tcp.host a.last_now = ok host →
-    Held a { ss with tcp := { ss.tcp with host } }
+  /-- At a full device TCP's timers run, at a state that public calls reach. -/
+  runTimers : ∀ {s : p.State} {isIp host}, PublicLoopState p isIp s → Held s.ifaceState.stack s.sockets →
+    fictionet_layer_tcp.Tcp.run_timers p.tcp.fictionet_layer_tcpmemoryMemoryInst s.sockets.tcp.host
+      s.ifaceState.stack.last_now = ok host →
+    Held s.ifaceState.stack { s.sockets with tcp := { s.sockets.tcp with host } }
   /-- At the end of a poll that sends, TCP hands up its reports. -/
   reported : ∀ {a ss after}, Held a ss → sockets.upper.SocketSet.pull_tcp p.tcp p.udp ss a.last_now = ok after →
     Held a after
@@ -243,11 +244,14 @@ theorem carries {isIp : Bool} {now : time.Instant} (kind : isIp = isIpMediumBool
     LoopCarries p isIp now (fun _ s => Held s.ifaceState.stack s.sockets)
       (fun _ s => Held s.ifaceState.stack s.sockets ∧ Rest s.ifaceState.stack) where
   again := fun _ held pull => kept.pull (kept.synced held) pull
-  ended := fun held run => EgressEnd.settle_keeps {
-    lookups := kept.lookups
-    textWaits := fun waits held => kept.textWaits held waits
-    runTimers := fun {s host} timers held => kept.table (ss := { s.sockets with tcp := { s.sockets.tcp with host } })
-      (kept.runTimers held timers) rfl } run held
+  ended := fun here held run =>
+    have laws := public_poll_step_laws p
+    (EgressEnd.settle_keeps (Holds := fun s => PublicLoopState p isIp s ∧ Held s.ifaceState.stack s.sockets) {
+      lookups := fun turned held => ⟨held.1.step (laws.lookups turned), kept.lookups turned held.2⟩
+      textWaits := fun waits held => ⟨held.1.step (laws.textWaits waits), kept.textWaits held.2 waits⟩
+      runTimers := fun {s host} timers held => ⟨held.1.step (laws.runTimers timers),
+        kept.table (ss := { s.sockets with tcp := { s.sockets.tcp with host } }) (kept.runTimers held.1 held.2 timers) rfl⟩ }
+      run ⟨here, held⟩).2
   phase := fun _ _ => kept.toPhaseKept.loop kind
 
 private theorem looped {isIp udpEmpty before changed swept : Bool} {now : time.Instant} {start mid : p.State}

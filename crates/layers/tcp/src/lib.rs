@@ -2240,16 +2240,16 @@ impl<M: Memory> Tcp<M> {
         None
     }
 
-    /// Runs the timers due at `now` of every connection (RFC 6298 section 5,
-    /// RFC 9293 sections 3.8.3 and 3.10.8), for a caller whose device is full
-    /// and cannot take a segment: what they owe waits for the next `prepare`.
+    /// The device is full and takes no segment at `now`. What the connections
+    /// owe waits for the next `prepare`: the timer of a first segment starts
+    /// ([`put_off_firsts`](Self::put_off_firsts)), and the timers due of every
+    /// connection run (RFC 6298 section 5, RFC 9293 sections 3.8.3 and 3.10.8).
     #[cold]
     #[inline(never)]
     pub fn run_timers(&mut self, now: u64) {
+        self.put_off_firsts(now);
+        self.unblocked();
         let now = self.step_clock(now);
-        if self.deferred_mask != 0 {
-            self.maybe_clear_deferred(now);
-        }
         let count = self.rows.count();
         let mut at = 0;
         while at < count {
@@ -2262,6 +2262,42 @@ impl<M: Memory> Tcp<M> {
                 self.reports_owed |= row.end_half_open(now);
             }
             at += 1;
+        }
+    }
+
+    /// Puts off every first segment owed at `now`, as a layer below does that
+    /// cannot send it yet: its retransmission timer runs from here, whether it
+    /// finds room or not. For the others nothing is to be done: their timer
+    /// runs. The connections send in the same turn after it as before.
+    fn put_off_firsts(&mut self, now: u64) {
+        let turn = self.turn;
+        let count = self.rows.count();
+        let mut at = 0;
+        while at < count {
+            self.put_off_first(at, now);
+            at += 1;
+        }
+        self.turn = turn;
+    }
+
+    /// Puts off the first segment of the row at `at`, and the owed replies that
+    /// go before it.
+    fn put_off_first(&mut self, at: usize, now: u64) {
+        while self.first_waits(at, now) {
+            self.turn = at;
+            if self.prepare(now).is_none() {
+                return;
+            }
+            self.deferred(now);
+        }
+    }
+
+    /// Whether the row at `at` owes a first segment with no timer, or may owe
+    /// one now that a timer of it is due.
+    fn first_waits(&self, at: usize, now: u64) -> bool {
+        match self.rows.row(at) {
+            Some(row) => (row.incarnation.timers.wake <= now) || (row.owes && row.first_waits()),
+            None => false,
         }
     }
 

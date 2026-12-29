@@ -1,13 +1,16 @@
 import CoreProofs.Lemmas.RowsAgree
 import TcpLayer.Effect.RowKept.User.Consume
 import TcpLayer.Effect.RowKept.User.SendWrittenUrgent
+import TcpLayer.Effect.Tcp.PutOffFirsts
 import TcpLayer.Lemmas.NoHangs.Fixed.HeldTextWaits
 import TcpLayer.Lemmas.NoHangs.Fixed.Resolution
 import TcpLayer.Lemmas.NoHangs.Fixed.RunTimers
 import TcpLayer.Lemmas.NoHangs.KeepsSettle
+import TcpLayer.Top.Calls.PreparedSteps
 import TcpLayer.Top.Calls.Pull
 import TcpLayer.Top.Calls.PutOffOnly
 import TcpLayer.Top.Calls.Relation
+import TcpLayer.Top.Calls.WithTurn
 import TcpLayer.Top.Join.Learned
 
 /-! # The calls that put nothing off
@@ -20,6 +23,7 @@ open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines.Storage (RowsAgree)
 open TcpLayerStepClock (effNow)
 open TcpLayerTopInv TcpLayerNoHangs TcpRowKept
+open TcpLayerTopJoin (RowsKept)
 
 set_option autoImplicit false
 
@@ -79,8 +83,28 @@ theorem failed_v6 {hop : U128} (run : (tcpTakes mem).LayerInst.failed_v6 s now h
 theorem held_text_waits (run : Tcp.held_text_waits mem s now = ok s') : PutOffOnly mem t Q s' :=
   put.kept (held_text_waits_kept laws run (.refl _))
 
-theorem run_timers (run : Tcp.run_timers mem s now = ok s') : PutOffOnly mem t Q s' :=
-  put.kept (run_timers_kept laws put.counted run (.refl _))
+/-- Whatever TCP had to send was put off, and then TCP was told to go on. So nothing is put off. -/
+theorem run_timers {config : TcpProtoSpec.HostCalls.TcpHostConfig} {key : Std.Array U8 32#usize}
+    {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {l h} (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
+    (run : Tcp.run_timers mem s now = ok s') {t' : Nat}
+    {Q' : Option Owed → fictionet_proto_tcp.segment.Network → U8 → Prop} : PutOffOnly mem t' Q' s' := by
+  obtain ⟨_, _, putOff, told, kept⟩ := run_timers_kept laws run
+  refine ((TcpEffect.put_off_firsts_ran mem (P := fun host =>
+    (∃ l h, TcpRel mem laws config key cookieKey deviceMtu host l h) ∧ RowsKept mem s host ∧
+      PutOffOnly mem t (fun _ _ _ => True) host) putOff
+    ⟨⟨_, _, rel⟩, .refl s, put.weaker fun _ _ _ _ => trivial⟩
+    (fun place ⟨⟨_, _, there⟩, rows, put⟩ =>
+      ⟨⟨_, _, rel.with_turn there rows.count place⟩, rows.of_same_rows rfl, { put with plain := { put.plain with } }⟩)
+    (fun ⟨⟨_, _, rel⟩, rows, put⟩ offered deferred => ?_)
+    fun ⟨⟨_, _, rel⟩, rows, put⟩ offered => ⟨⟨_, _, (rel.prepare_steps offered).choose_spec.1⟩,
+      rows.of_prepare (laws := laws) offered, put.prepare laws offered⟩).2.2.unblocked laws told).kept kept
+  obtain ⟨_, ready, after, _⟩ := rel.prepare_deferred_steps offered deferred
+  have chosen := put.prepare laws offered
+  obtain ⟨_, _, inv, _⟩ := rel
+  obtain ⟨_, _, readyInv, _⟩ := ready
+  obtain ⟨_, _, _, offers, -⟩ := prepare_offers inv.toRel readyInv.toRel chosen.plain offered
+  exact ⟨⟨_, _, after⟩, (rows.of_prepare (laws := laws) offered).of_deferred laws deferred,
+    chosen.deferred laws offers (fun _ => trivial) deferred⟩
 
 /-- A refused segment is given up, or is put off where it has no route. A refused reset is always given up. -/
 theorem unsent {who network tos} (offers : Offers mem now who network tos s) {why}

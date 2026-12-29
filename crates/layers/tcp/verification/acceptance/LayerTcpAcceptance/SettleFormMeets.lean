@@ -126,7 +126,7 @@ theorem tcp_meets_settle_form :
         ((RowsRel.of_unsent (laws := laws) first read second run).mono fun _ _ _ => SegmentDone.held) (quiet_none rfl), at', onTime'⟩
     · obtain ⟨next, es', run, ⟨rel', defers⟩, at', onTime'⟩ := deferred
       exact ⟨next, es', run, ⟨after.of_quiet rel'
-        ((RowsKept.refl prepared).of_deferred (laws := laws) first read run).holders (quiet_none rfl), by rw [settleForm_clock]; exact defers⟩, at', onTime'⟩
+        ((RowsKept.refl prepared).of_deferred laws run).holders (quiet_none rfl), by rw [settleForm_clock]; exact defers⟩, at', onTime'⟩
   · obtain ⟨n, counted⟩ := counted_of_rel given.1
     obtain ⟨s', run, rel⟩ := base.unblocked given.1
     have := given.of_quiet (es := []) (xs := []) (by simpa only [List.append_nil] using rel)

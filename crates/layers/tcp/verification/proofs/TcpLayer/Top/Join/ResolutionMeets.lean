@@ -160,7 +160,7 @@ theorem tcp_meets_open_resolution {settled : Nat → Nat → Prop}
         exact ⟨next, es', run, nextRel, atTime', nextRel.onTime onTime'⟩
       · obtain ⟨next, es', run, ⟨kept', defers⟩, atTime', onTime'⟩ := deferred
         have nextRel := preparedRel.of_rowsKept kept' rfl
-          ((RowsKept.refl prepared).of_deferred (laws := laws) rel.1.toRel read run)
+          ((RowsKept.refl prepared).of_deferred laws run)
           (TcpLayerNoHangs.deferred_fixed laws (.refl prepared) run).runs
         exact ⟨next, es', run, ⟨nextRel, by rw [clock]; exact defers⟩, atTime', nextRel.onTime onTime'⟩
     · intro none

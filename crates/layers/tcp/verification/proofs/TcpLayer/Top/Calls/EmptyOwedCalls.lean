@@ -2,7 +2,7 @@ import TcpLayer.Top.Calls.EmptyOwedSteps
 
 /-! # Resets owed after an empty quiet point: non-prepare host calls
 
-Every unblocking, lookup-failure, pull, settlement, learning, probe-due, held-text, timer,
+Every unblocking, lookup-failure, pull, settlement, learning, probe-due, held-text,
 wait-marking, emit, deferred and unsent call at a time up to `t` preserves `OwedFromPutOff mem t P`. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
@@ -341,106 +341,6 @@ theorem OwedFromPutOff.of_held_text_waits (laws : TcpStorageLaws mem) (kept : Ow
         obtain ⟨_, _, _, _, _, _, _, _, -, -, rfl⟩ := held.frame
         exact .inl rfl),
       ring⟩
-
-theorem OwedFromPutOff.of_run_timers (laws : TcpStorageLaws mem) (kept : OwedFromPutOff mem t P s)
-    {now : U64} (by_ : callTime now ≤ t) (run : Tcp.run_timers mem s now = ok next) :
-    OwedFromPutOff mem t P next := by
-  obtain ⟨tick, clocked, ready, count, clockRun, clearRun, -, walk⟩ := TcpEffect.run_timers_ran mem run
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (clockRun.symm.trans (TcpLayerStepClock.step_clock_eq mem s now)))
-  have hEffLe : (effNow s now).val ≤ t := by rw [effNow_val]; exact Nat.max_le.mpr ⟨by_, kept.clock⟩
-  have hReady := of_clear_if_needed_kept laws (kept_of_stepped kept by_) clearRun
-  refine walk (OwedFromPutOff mem t P) hReady fun at_ cur after _ step hCur => ?_
-  unfold TcpEffect.timersAt at step
-  obtain ⟨⟨slot, back⟩, hMut, step⟩ := Library.bind_ok_inv step
-  simp only [uncurry_apply_pair] at step
-  cases slot with
-  | none =>
-    obtain rfl := Library.ok_inj step
-    exact kept_of_none_mut laws hCur hMut rfl rfl hCur.ring
-  | some row =>
-    obtain ⟨⟨⟨rep1, adv1⟩, left⟩, hRow, step⟩ := Library.bind_ok_inv step
-    obtain rfl := Library.ok_inj step
-    unfold TcpEffect.rowTimers at hRow
-    obtain ⟨⟨⟨_, _⟩, ticked⟩, hTickIf, hRow⟩ := Library.bind_ok_inv hRow
-    simp only [uncurry_apply_pair] at hRow
-    obtain ⟨⟨_, left'⟩, hEnd, hRow⟩ := Library.bind_ok_inv hRow
-    simp only [uncurry_apply_pair] at hRow
-    obtain ⟨-, rfl⟩ := Library.ok_pair_inj hRow
-    have hNotFar : (effNow s now).val < seq.FAR.val := lt_of_le_of_lt hEffLe hCur.far
-    have hTickStep :
-        (ticked = row) ∨
-        (row.incarnation.timers.wake.val ≤ (effNow s now).val ∧
-          ((ticked.reset = row.reset ∧ (HasFourTuple ticked.incarnation.state →
-            HasFourTuple row.incarnation.state ∧ ticked.incarnation.ends = row.incarnation.ends ∧
-              rowTos ticked = rowTos row)) ∨
-          (HasFourTuple row.incarnation.state ∧ row.incarnation.state ≠ .Closed ∧
-            ticked.incarnation.state = .Closed ∧
-            ∃ seqNo hop tsP tsV tsE,
-              ticked.reset = .Owed row.incarnation.ends seqNo (rowTos row) hop tsP tsV tsE))) := by
-      split at hTickIf
-      · rename_i hDue
-        have hDue' : row.incarnation.timers.wake.val ≤ (effNow s now).val := by
-          rwa [UScalar.le_equiv] at hDue
-        rw [TcpEffect.tick_if_not_deferred_eq] at hTickIf
-        split at hTickIf
-        · obtain ⟨row1, hTick, hTickIf⟩ := Library.bind_ok_inv hTickIf
-          obtain ⟨-, rfl⟩ := Library.ok_pair_inj hTickIf
-          rcases tick_reset_step hNotFar hTick with hSame | ⟨-, hF, hO, hC, hOw⟩
-          · exact .inr ⟨hDue', .inl hSame⟩
-          · exact .inr ⟨hDue', .inr ⟨hF, hO, hC, hOw⟩⟩
-        · obtain ⟨-, rfl⟩ := Library.ok_pair_inj hTickIf; exact .inl rfl
-      · obtain ⟨-, rfl⟩ := Library.ok_pair_inj hTickIf; exact .inl rfl
-    have hEndStep : left'.reset = ticked.reset ∧ (left' = ticked ∨ left'.incarnation.state = .Closed) := by
-      rw [TcpEffect.end_half_open_eq] at hEnd
-      split at hEnd
-      · obtain ⟨ended, hDel, hEnd⟩ := Library.bind_ok_inv hEnd
-        obtain ⟨-, rfl⟩ := Library.ok_pair_inj hEnd
-        obtain ⟨_, _, _, -, -, -, hClose⟩ :=
-          (TcpEffect.delete_timed_out_effect _ _ _ _ ticked .UserTimeout ended).mp hDel
-        obtain ⟨hCR, hCC⟩ := close_row_reset hClose
-        exact ⟨hCR, .inr hCC⟩
-      · obtain ⟨-, rfl⟩ := Library.ok_pair_inj hEnd; exact ⟨rfl, .inl rfl⟩
-    obtain ⟨sameCount, reads⟩ := laws.rows.2.1 cur.rows at_ row back hMut left'
-    let sAfter : Tcp M Bf Rn Rw Ow := { cur with
-      rows := back (some left')
-      reports_owed := cur.reports_owed || rep1
-      advice_owed := cur.advice_owed || adv1 }
-    obtain ⟨others, here, -⟩ := slot_write laws hMut (after := sAfter) rfl
-    refine ⟨hCur.far, hCur.clock, counted_of_sameCount hCur sameCount,
-      fun i found slotF pairedF => ?_, fun i found ends seqNo tos hop tsP tsV tsE slotF hR => ?_,
-      hCur.ring⟩
-    · by_cases chosen : i = at_
-      · subst chosen
-        obtain ⟨rfl, hOldSlot⟩ := here found slotF
-        rcases hEndStep.2 with rfl | hClosed
-        · rcases hTickStep with rfl | ⟨hDue, ⟨-, hEnds⟩ | ⟨-, -, hC, -⟩⟩
-          · rcases hCur.openRows i found hOldSlot pairedF with hP | hQ
-            · exact .inl hP
-            · exact .inr ⟨hCur.clock, fun r sr hg ho => by obtain ⟨rfl, _⟩ := here r sr; exact hQ.2 r hOldSlot hg ho⟩
-          · obtain ⟨hF0, hEqE, hEqT⟩ := hEnds pairedF
-            rcases hCur.openRows i row hOldSlot hF0 with hP | hQ
-            · exact .inl (hEqE ▸ hEqT ▸ hP)
-            · have hOpen : row.incarnation.state ≠ .Closed := fun c => by rw [c] at hF0; exact hF0
-              have hWake := (hQ.2 row hOldSlot rfl hOpen).2.2; omega
-          · rw [hC] at pairedF; exact pairedF.elim
-        · rw [hClosed] at pairedF; exact pairedF.elim
-      · have hOldSlot := (others i found chosen).mp slotF
-        rcases hCur.openRows i found hOldSlot pairedF with hP | hQ
-        · exact .inl hP
-        · exact .inr (quiet_of_same_slot hQ hCur.clock sameCount ((reads i).trans (ite_eq_right chosen)))
-    · by_cases chosen : i = at_
-      · subst chosen
-        obtain ⟨rfl, hOldSlot⟩ := here found slotF
-        rw [hEndStep.1] at hR
-        rcases hTickStep with rfl | ⟨hDue, ⟨hSame, -⟩ | ⟨hF0, hO0, -, _, _, _, _, _, hOw⟩⟩
-        · exact hCur.rowResets i ticked ends seqNo tos hop tsP tsV tsE hOldSlot hR
-        · exact hCur.rowResets i row ends seqNo tos hop tsP tsV tsE hOldSlot (hSame.symm.trans hR)
-        · rw [hOw] at hR; cases hR
-          rw [show rowTos row &&& 252#u8 = rowTos row from tos_mask_idem row.settings.tos]
-          rcases hCur.openRows i row hOldSlot hF0 with hP | hQ
-          · exact hP
-          · have hWake := (hQ.2 row hOldSlot rfl hO0).2.2; omega
-      · exact hCur.rowResets i found ends seqNo tos hop tsP tsV tsE ((others i found chosen).mp slotF) hR
 
 theorem OwedFromPutOff.of_waiting_for_v6 (laws : TcpStorageLaws mem) (kept : OwedFromPutOff mem t P s)
     {token : U128} (run : (tcpTakes mem).LayerInst.waiting_for_v6 s token = ok next) :

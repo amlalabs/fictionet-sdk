@@ -5,7 +5,6 @@ import TcpLayer.Effect.Conn.IncarnationEmpty
 import TcpLayer.Effect.Conn.ResetClosedInPlace
 import TcpLayer.Effect.Tcp.ArriveSlow
 import TcpLayer.Effect.Tcp.LayerUnblocked
-import TcpLayer.Effect.Tcp.RunTimers
 import TcpLayer.Effect.Tcp.Settle
 import TcpLayer.Effect.Tcp.ArriveReady
 import TcpLayer.Lemmas.Timers.ColdWalk.OfferFrame
@@ -447,86 +446,6 @@ theorem QuietUnput.of_held_text_waits (laws : TcpStorageLaws mem) (quiet : Quiet
     cases held with
     | still => exact unput gen open_
     | _ owes => rw [shape] at gen open_; exact nomatch (unput gen open_).1.symm.trans owes
-
-/-- Running timers at a time up to `t` leaves a quiet row untouched or closes a timed-out half-open row. -/
-theorem QuietUnput.of_run_timers (laws : TcpStorageLaws mem) (quiet : QuietUnput mem t nm s)
-    {now : U64} (by_ : callTime now ≤ t) (run : Tcp.run_timers mem s now = ok next) :
-    QuietUnput mem t nm next := by
-  obtain ⟨tick, _, ready, _, clockRun, clearRun, -, walk⟩ := TcpEffect.run_timers_ran mem run
-  obtain ⟨quietClocked, tickLe⟩ := of_step_clock quiet by_ clockRun
-  have quietReady : QuietUnput mem t nm ready := of_clear_if_needed laws quietClocked clearRun
-  refine walk (QuietUnput mem t nm) quietReady fun at_ cur after _ step hq => ?_
-  have rest : after = { cur with
-      rows := after.rows, reports_owed := after.reports_owed, advice_owed := after.advice_owed } := by
-    unfold TcpEffect.timersAt at step
-    obtain ⟨⟨slot, _⟩, _, step⟩ := Library.bind_ok_inv step
-    simp only [uncurry_apply_pair] at step
-    cases slot with
-    | none => cases Library.ok_inj step; rfl
-    | some => obtain ⟨_, _, step⟩ := Library.bind_ok_inv step; cases Library.ok_inj step; rfl
-  have clockAfter : after.clock.val ≤ t := by rw [rest]; exact hq.1
-  by_cases here : at_ = nm.row
-  · subst here
-    have orig := step
-    unfold TcpEffect.timersAt at step
-    obtain ⟨⟨slot, back⟩, hMut, step⟩ := Library.bind_ok_inv step
-    simp only [uncurry_apply_pair] at step
-    cases slot with
-    | none =>
-      obtain rfl := Library.ok_inj step
-      exact quiet_of_same_slot hq hq.1
-        (congrArg _ (laws.rows.2.2.2 _ _ _ hMut))
-        (congrArg (fun r => mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row r nm.row)
-          (laws.rows.2.2.2 _ _ _ hMut))
-    | some row =>
-      by_cases active : row.generation = nm.generation ∧ row.incarnation.state ≠ .Closed
-      · obtain ⟨_, _, hRead, hEdit⟩ := laws.rows.1 cur.rows nm.row
-        obtain rfl := congrArg Prod.fst (Library.ok_inj (hEdit.symm.trans hMut))
-        obtain ⟨⟨⟨_, _⟩, left⟩, hRow, step⟩ := Library.bind_ok_inv step
-        obtain rfl := Library.ok_inj step
-        obtain ⟨sameCount, reads⟩ := laws.rows.2.1 cur.rows nm.row row back hMut left
-        refine ⟨hq.1, fun found ⟨n, counted, inside, hFound⟩ _ open_ => ?_⟩
-        rw [reads nm.row, ite_eq_left rfl] at hFound
-        obtain rfl := Option.some.inj (Library.ok_inj hFound)
-        have prior : SlotSome mem cur nm.row row := ⟨n, sameCount.symm.trans counted, inside, hRead⟩
-        have ⟨owes, clear, wake⟩ := hq.2 row prior active.1 active.2
-        have notDue : ¬ row.incarnation.timers.wake ≤ tick := by
-          rw [UScalar.le_equiv]; omega
-        unfold TcpEffect.rowTimers at hRow
-        simp only [notDue, ↓reduceIte, bind_ok, uncurry_apply_pair, TcpEffect.end_half_open_eq] at hRow
-        split at hRow
-        · simp only [Std.bind_assoc, bind_ok, uncurry_apply_pair] at hRow
-          obtain ⟨ended, hDel, hRow⟩ := Library.bind_ok_inv hRow
-          obtain ⟨-, rfl⟩ := Library.ok_pair_inj hRow
-          obtain ⟨_, _, _, -, -, -, hClose⟩ :=
-            (TcpEffect.delete_timed_out_effect _ _ _ _ row .UserTimeout ended).mp hDel
-          rw [TcpEffect.close_row_eq] at hClose
-          obtain rfl := Library.ok_inj hClose
-          exact absurd rfl open_
-        · simp only [bind_ok, uncurry_apply_pair] at hRow
-          obtain ⟨-, rfl⟩ := Library.ok_pair_inj hRow
-          exact ⟨owes, clear, wake⟩
-      · have kept := ((RowsKept.refl cur).of_timers_at (laws := laws) orig).holders
-        refine quiet_of_held_inactive kept clockAfter fun found ⟨_, _, _, hFound⟩ => ?_
-        obtain ⟨_, _, hRead, hEdit⟩ := laws.rows.1 cur.rows nm.row
-        obtain rfl := congrArg Prod.fst (Library.ok_inj (hEdit.symm.trans hMut))
-        obtain rfl := Option.some.inj (Library.ok_inj (hFound.symm.trans hRead))
-        exact Classical.not_and_iff_not_or_not.mp active |>.imp_right Classical.not_not.mp
-  · unfold TcpEffect.timersAt at step
-    obtain ⟨⟨slot, back⟩, hMut, step⟩ := Library.bind_ok_inv step
-    simp only [uncurry_apply_pair] at step
-    cases slot with
-    | none =>
-      obtain rfl := Library.ok_inj step
-      exact quiet_of_same_slot hq hq.1
-        (congrArg _ (laws.rows.2.2.2 _ _ _ hMut))
-        (congrArg (fun r => mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row r nm.row)
-          (laws.rows.2.2.2 _ _ _ hMut))
-    | some row =>
-      obtain ⟨⟨⟨_, _⟩, left⟩, _, step⟩ := Library.bind_ok_inv step
-      obtain rfl := Library.ok_inj step
-      obtain ⟨sameCount, reads⟩ := laws.rows.2.1 cur.rows at_ row back hMut left
-      exact quiet_of_same_slot hq hq.1 sameCount ((reads nm.row).trans (ite_eq_right (Ne.symm here)))
 
 /-- Recording an IPv6 lookup marker touches only `wait_v6`. -/
 theorem QuietUnput.of_waiting_for_v6 (laws : TcpStorageLaws mem) (quiet : QuietUnput mem t nm s)

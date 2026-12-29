@@ -65,8 +65,10 @@ theorem held_text (kept : ReplyHeadAt p head bound a) {tick : U64} (early : Mach
   ⟨TcpTop.held_text_waits_keeps_reply_head ran kept.first, ((only_clock kept.clock).of_held_text_waits p.storage.tcpLayer early ran).1⟩
 
 theorem timers (kept : ReplyHeadAt p head bound a) {tick : U64} (early : Machines.callTime tick ≤ bound)
+    (far : max a.clock.val tick.val < U64.max - 1)
     (ran : fictionet_layer_tcp.Tcp.run_timers Mem a tick = ok b) : ReplyHeadAt p head bound b :=
-  ⟨TcpTop.run_timers_keeps_reply_head p.storage.tcpLayer ran kept.first, ((only_clock kept.clock).of_run_timers p.storage.tcpLayer early ran).1⟩
+  ⟨TcpTop.run_timers_keeps_reply_head p.storage.tcpLayer far ran kept.first,
+    ((only_clock kept.clock).of_run_timers p.storage.tcpLayer early ran).1⟩
 
 theorem unblocked {before after : p.Sockets} (kept : ReplyHeadAt p head bound before.tcp.host)
     (ran : sockets.upper.SocketSet.unblocked_cold p.tcp p.udp before = ok after) :

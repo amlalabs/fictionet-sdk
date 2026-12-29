@@ -1,13 +1,13 @@
 import FictionetLayerTcp.Groups.Tcp_run_timers_loop
+import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_unblocked
 import Library
 import TcpLayer.Lemmas.Scoreboard
 
 /-! # `Tcp::run_timers`, the one place proofs read it
 
-Steps the clock, clears what was put off at an earlier time, ticks each row that is due, and ends each listener's
-half-open connection whose user timeout is over.
-`run_timers_walk` (the pass returns), `run_timers_ran` (a pass that returned) and `run_timers_beside` (two
-hosts) are the only proofs that unfold `fictionet_layer_tcp.Tcp.run_timers`. -/
+Puts off all that TCP has to send, tells TCP to go on, steps the clock, ticks each row that is due, and ends each
+listener's half-open connection whose user timeout is over. `run_timers_walk` (the call returns) and `run_timers_ran` (a
+call that returned) are the only proofs that unfold `fictionet_layer_tcp.Tcp.run_timers`. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 
@@ -114,113 +114,69 @@ private theorem loop_walk (P : Nat → Tcp M B E R O → Prop) {now : U64} {coun
     · rw [timersAt_rest mem run] at final
       exact final
 
-/-- Two hosts side by side: what relates them is kept while both go through the same places. -/
-private theorem loop_beside (Q : Tcp M B E R O → Tcp M B E R O → Prop) {now : U64} {count : Usize}
-    (step : ∀ (at_ : Usize) current other next, at_.val < count.val → timersAt mem current at_ now = ok next →
-      Q current other → ∃ otherNext, timersAt mem other at_ now = ok otherNext ∧ Q next otherNext) :
-    ∀ (left : Nat) (at_ : Usize) (s other : Tcp M B E R O) {rows : R} {reports advice : Bool},
-      count.val - at_.val = left → Q s other →
-      Tcp.run_timers_loop mem s.rows s.reports_owed s.advice_owed now count at_ = ok (rows, reports, advice) →
-      ∃ rows' reports' advice',
-        Tcp.run_timers_loop mem other.rows other.reports_owed other.advice_owed now count at_ =
-          ok (rows', reports', advice') ∧
-        Q { s with rows := rows, reports_owed := reports, advice_owed := advice }
-          { other with rows := rows', reports_owed := reports', advice_owed := advice' } := by
+private theorem loop_ran {P : Tcp M B E R O → Prop} {now : U64} {count : Usize}
+    (step : ∀ (at_ : Usize) current next, at_.val < count.val → timersAt mem current at_ now = ok next →
+      P current → P next) :
+    ∀ (left : Nat) (at_ : Usize) (s : Tcp M B E R O) {rows : R} {reports advice : Bool}, count.val - at_.val = left →
+      P s → Tcp.run_timers_loop mem s.rows s.reports_owed s.advice_owed now count at_ = ok (rows, reports, advice) →
+      P { s with rows := rows, reports_owed := reports, advice_owed := advice } := by
   intro left
   induction left with
   | zero =>
-    intro at_ s other rows reports advice done here run
+    intro at_ s rows reports advice done here run
     have over : ¬ at_ < count := by scalar_tac
     rw [Tcp.run_timers_loop.eq_1, ite_eq_right over] at run
     cases Library.ok_inj run
-    exact ⟨other.rows, other.reports_owed, other.advice_owed,
-      by rw [Tcp.run_timers_loop.eq_1, ite_eq_right over], here⟩
+    exact here
   | succ left ih =>
-    intro at_ s other rows reports advice todo here run
+    intro at_ s rows reports advice todo here run
     have inside : at_ < count := by scalar_tac
     obtain ⟨after, added, value⟩ := next_place inside
     rw [loop_step mem inside] at run
     obtain ⟨next, place, run⟩ := Library.bind_ok_inv run
     rw [added, bind_ok] at run
-    obtain ⟨otherNext, otherPlace, there⟩ := step at_ s other next inside place here
-    obtain ⟨rows', reports', advice', rest, final⟩ := ih after next otherNext (by omega) there run
-    refine ⟨rows', reports', advice', ?_, ?_⟩
-    · rw [loop_step mem inside, otherPlace, bind_ok, added, bind_ok]
-      exact rest
-    · rw [timersAt_rest mem place, timersAt_rest mem otherPlace] at final
-      exact final
+    have final := ih after next (by omega) (step at_ s next inside place here) run
+    rw [timersAt_rest mem place] at final
+    exact final
 
-/-- A pass that returned stepped the clock, cleared earlier deferrals and went over the places: what holds
-then, and is kept by each place, holds after it. -/
+/-- A call that returned put off all that TCP had to send, told it to go on, stepped the clock and went over the
+places: what holds then, and is kept by each place, holds after it. -/
 theorem run_timers_ran {s after : Tcp M B E R O} {asked : U64} (run : Tcp.run_timers mem s asked = ok after) :
-    ∃ now clocked ready count, Tcp.step_clock mem s asked = ok (now, clocked) ∧
-      (if clocked.deferred_mask != 0#u8 then Tcp.maybe_clear_deferred mem clocked now else ok clocked) = ok ready ∧
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count ready.rows = ok count ∧
-      ∀ P : Tcp M B E R O → Prop, P ready → (∀ (at_ : Usize) current next, at_.val < count.val →
+    ∃ drained ready now clocked count, Tcp.put_off_firsts mem s asked = ok drained ∧
+      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked mem drained = ok ready ∧
+      Tcp.step_clock mem ready asked = ok (now, clocked) ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count clocked.rows = ok count ∧
+      ∀ P : Tcp M B E R O → Prop, P clocked → (∀ (at_ : Usize) current next, at_.val < count.val →
         timersAt mem current at_ now = ok next → P current → P next) → P after := by
   unfold Tcp.run_timers at run
+  obtain ⟨drained, putOff, run⟩ := Library.bind_ok_inv run
+  obtain ⟨ready, told, run⟩ := Library.bind_ok_inv run
   obtain ⟨⟨now, clocked⟩, clock, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair] at run
-  obtain ⟨ready, clear, run⟩ := Library.bind_ok_inv run
   obtain ⟨count, counted, run⟩ := Library.bind_ok_inv run
   obtain ⟨⟨_, _, _⟩, walk, run⟩ := Library.bind_ok_inv run
   cases Library.ok_inj run
-  refine ⟨now, clocked, ready, count, clock, clear, counted, fun P start step => ?_⟩
-  -- The host beside itself.
-  obtain ⟨_, _, _, -, -, final⟩ := loop_beside mem (fun one other => one = other ∧ P one)
-    (fun at_ current other next inside place ⟨same, held⟩ =>
-      ⟨next, same ▸ place, rfl, step at_ current next inside place held⟩) _ 0#usize ready ready rfl ⟨rfl, start⟩ walk
-  exact final
+  exact ⟨drained, ready, now, clocked, count, putOff, told, clock, counted, fun _ start step =>
+    loop_ran mem step _ 0#usize clocked rfl start walk⟩
 
-/-- Two hosts side by side: if they stay related over the clock and the cleared deferrals, and over each place,
-the pass returns for the second as well, and they are related after it. -/
-theorem run_timers_beside (Q : Tcp M B E R O → Tcp M B E R O → Prop) {s other after : Tcp M B E R O} {asked : U64}
-    (run : Tcp.run_timers mem s asked = ok after)
-    (start : ∀ now clocked ready count, Tcp.step_clock mem s asked = ok (now, clocked) →
-      (if clocked.deferred_mask != 0#u8 then Tcp.maybe_clear_deferred mem clocked now else ok clocked) = ok ready →
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count ready.rows = ok count →
-      ∃ clocked' ready', Tcp.step_clock mem other asked = ok (now, clocked') ∧
-        (if clocked'.deferred_mask != 0#u8 then Tcp.maybe_clear_deferred mem clocked' now
-          else ok clocked') = ok ready' ∧
-        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count ready'.rows = ok count ∧ Q ready ready')
-    (step : ∀ (now : U64) (at_ : Usize) current beside next, timersAt mem current at_ now = ok next →
-      Q current beside → ∃ besideNext, timersAt mem beside at_ now = ok besideNext ∧ Q next besideNext) :
-    ∃ after', Tcp.run_timers mem other asked = ok after' ∧ Q after after' := by
-  unfold Tcp.run_timers at run
-  obtain ⟨⟨now, clocked⟩, clock, run⟩ := Library.bind_ok_inv run
-  simp only [uncurry_apply_pair] at run
-  obtain ⟨ready, clear, run⟩ := Library.bind_ok_inv run
-  obtain ⟨count, counted, run⟩ := Library.bind_ok_inv run
-  obtain ⟨⟨_, _, _⟩, walk, run⟩ := Library.bind_ok_inv run
-  cases Library.ok_inj run
-  obtain ⟨clocked', ready', clock', clear', counted', related⟩ := start now clocked ready count clock clear counted
-  obtain ⟨_, _, _, walk', final⟩ := loop_beside mem Q (fun at_ one two next _ => step now at_ one two next)
-    _ 0#usize ready ready' rfl related walk
-  refine ⟨_, ?_, final⟩
-  unfold Tcp.run_timers
-  rw [clock', bind_ok]
-  simp only [uncurry_apply_pair]
-  rw [clear', bind_ok, counted', bind_ok, walk', bind_ok]
-  rfl
-
-/-- What holds once the clock is stepped and earlier deferrals are cleared, and is kept from each place
-to the next, holds after the pass, and the pass returns. -/
-theorem run_timers_walk (P : Nat → Tcp M B E R O → Prop) {s clocked ready : Tcp M B E R O} {asked now : U64}
-    {count : Usize} (clock : Tcp.step_clock mem s asked = ok (now, clocked))
-    (clear : (if clocked.deferred_mask != 0#u8 then Tcp.maybe_clear_deferred mem clocked now
-      else ok clocked) = ok ready)
-    (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count ready.rows = ok count)
-    (start : P 0 ready)
+/-- What holds once the clock is stepped, and is kept from each place to the next, holds after the pass, and the call
+returns. -/
+theorem run_timers_walk (P : Nat → Tcp M B E R O → Prop) {s drained ready clocked : Tcp M B E R O} {asked now : U64}
+    {count : Usize} (putOff : Tcp.put_off_firsts mem s asked = ok drained)
+    (told : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked mem drained = ok ready)
+    (clock : Tcp.step_clock mem ready asked = ok (now, clocked))
+    (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count clocked.rows = ok count)
+    (start : P 0 clocked)
     (step : ∀ (at_ : Usize) current, at_.val < count.val → P at_.val current →
       ∃ next, timersAt mem current at_ now = ok next ∧ P (at_.val + 1) next) :
     ∃ after, Tcp.run_timers mem s asked = ok after ∧ P count.val after := by
   obtain ⟨rows, reports, advice, walk, final⟩ :=
-    loop_walk mem P step count.val 0#usize ready (by simp) (by simp) start
+    loop_walk mem P step count.val 0#usize clocked (by simp) (by simp) start
   refine ⟨_, ?_, final⟩
   unfold Tcp.run_timers
-  rw [clock, bind_ok]
+  rw [putOff, bind_ok, told, bind_ok, clock, bind_ok]
   simp only [uncurry_apply_pair]
-  rw [clear, bind_ok, counted, bind_ok, walk, bind_ok]
+  rw [counted, bind_ok, walk, bind_ok]
   rfl
 
 end TcpEffect

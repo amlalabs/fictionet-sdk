@@ -133,7 +133,7 @@ theorem places_carried (medium : fictionet_layer_link.Medium) {isIp : Bool} {now
     QuietCarries p isIp now (fun _ s => PlacesHeld start clock s.ifaceState.stack)
       (fun _ s => PlacesHeld start clock s.ifaceState.stack ∧ LowerRest s.ifaceState.stack) where
   phase _ _ := (places_kept medium).loop kind
-  whole := id
+  whole _ := id
   again _ held pulled := ⟨pull_phase_keeps_lookups pulled ▸ held.turn,
     pull_phase_keeps_link (Kept := fun now link => now = clock ∧ PlacesKept now start link)
       (fun kept ran => ⟨kept.1, kept.2.pull ran⟩) pulled held.link,

@@ -36,7 +36,7 @@ inductive LoopQuiet (p : PublicProfile) (isIp : Bool) (now : time.Instant) : Boo
 structure QuietCarries (p : PublicProfile) (isIp : Bool) (now : time.Instant) (Between Turn : Bool → p.State → Prop) :
     Prop where
   phase : ∀ udpEmpty tcpIdle, LoopKept p isIp udpEmpty tcpIdle now (Between tcpIdle) (Turn tcpIdle)
-  whole : ∀ {tcpIdle : Bool} {s : p.State}, Between tcpIdle s → Between false s
+  whole : ∀ {tcpIdle : Bool} {s : p.State}, PublicLoopState p isIp s → Between tcpIdle s → Between false s
   again : ∀ {quiet : Bool} {s : p.State} {face : p.Iface} {set : p.Sockets},
     PublicLoopState p isIp s → Between false s →
     iface.InterfaceOf.pull_phase p.link.mem p.tcp p.udp s.ifaceState s.sockets = ok (quiet, face, set) →
@@ -46,7 +46,7 @@ variable {p : PublicProfile} {isIp udpEmpty tcpIdle : Bool} {now : time.Instant}
 
 theorem LoopCarries.quiet (kept : LoopCarries p isIp now Between Turn) : QuietCarries p isIp now Between Turn where
   phase := kept.phase
-  whole here := kept.ended (ended := .again) (marked := false) here rfl
+  whole here held := kept.ended (ended := .again) (marked := false) here held rfl
   again := kept.again
 
 /-- **What the loop carries holds where it first has nothing more to send.** Rounds that leave UDP out belong to a loop that
@@ -65,7 +65,7 @@ theorem LoopQuiet.keeps (laws : PublicPollStepLaws p) (kept : QuietCarries p isI
   | @later udpEmpty tcpIdle _ _ _ _ _ _ _ _ _ _ _ _ _ lower turns _ pulled _ ih =>
     have once := kept.phase udpEmpty tcpIdle
     obtain ⟨there, between, -⟩ := rounds_kept laws once turns (here.drained laws lower) (once.drained here carried lower)
-    obtain ⟨there, _, _, named, last⟩ := ih (there.pull_phase laws pulled) (kept.again there (kept.whole between) pulled)
+    obtain ⟨there, _, _, named, last⟩ := ih (there.pull_phase laws pulled) (kept.again there (kept.whole there between) pulled)
     exact ⟨there, _, _, fun out => (nomatch named out), last⟩
 
 /-- The native round after it asked both transports. -/
@@ -134,8 +134,8 @@ variable {mid out : p.State}
 theorem keeps (laws : PublicPollStepLaws p) (kept : LoopCarries p isIp now Between Turn) (run : LoopAfter p isIp now mid out)
     (here : PublicLoopState p isIp mid) (carried : Between tcpIdle mid) : PublicLoopState p isIp out ∧ Between false out := by
   cases run with
-  | ends settled => exact ⟨here.settle laws settled, kept.ended carried settled⟩
-  | again settled rest => exact (rest.keeps laws kept (here.settle laws settled) (kept.ended carried settled)).imp_right And.left
+  | ends settled => exact ⟨here.settle laws settled, kept.ended here carried settled⟩
+  | again settled rest => exact (rest.keeps laws kept (here.settle laws settled) (kept.ended here carried settled)).imp_right And.left
 
 /-- It keeps what the calls of the sending side keep of Link. -/
 theorem keeps_link {Kept : U64 → p.link.State → Prop} (kept : LinkSends Kept) (run : LoopAfter p isIp now mid out)

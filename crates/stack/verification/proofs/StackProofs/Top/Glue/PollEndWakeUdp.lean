@@ -111,7 +111,7 @@ theorem udp_since_carries (us : sockets.udp.UdpSockets p.UM p.UE p.U p.P p.Rows 
     cases Library.ok_inj run
     exact since.trans (udp_pull_all_pollFrame rows entries pulled)
   exact {
-    whole := id
+    whole := fun _ => id
     again := fun _ since pulled => since.trans (pull_phase_pollFrame rows entries pulled)
     phase := fun _ _ => {
       lower := fun _ since _ => since

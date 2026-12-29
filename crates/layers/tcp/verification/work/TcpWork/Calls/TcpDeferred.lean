@@ -20,7 +20,7 @@ theorem Tcp.deferred_chosen.work {M Bf Rn Rw Ow : Type} (mem : memory.Memory M B
     (hO : ∀ places back, mem.coreconvertAsMutSelf_OwedSliceOwedInst.as_mut self.owed = ok (places, back) →
       places.length ≤ O)
     (now : Std.U64) :
-    Bounded (Tcp.deferred_chosen mem self now) (101 + 6 * O) := by
+    Bounded (Tcp.deferred_chosen mem self now) (103 + 6 * O) := by
   have places : ∀ e s1 c, (Tcp.step_clock mem self now).run = ok ((e, s1), c) →
       ∀ places back, mem.coreconvertAsMutSelf_OwedSliceOwedInst.as_mut s1.owed = ok (places, back) →
         places.length ≤ O :=
@@ -35,7 +35,7 @@ theorem Tcp.deferred.work {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw
     (hO : ∀ places back, mem.coreconvertAsMutSelf_OwedSliceOwedInst.as_mut self.owed = ok (places, back) →
       places.length ≤ O)
     (now : Std.U64) :
-    Bounded (Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred mem self now) (102 + 6 * O) :=
+    Bounded (Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred mem self now) (104 + 6 * O) :=
   (Bounded.bind_tick (Tcp.deferred_chosen.work mem self hO now)).mono (by omega)
 
 end fictionet_layer_tcp.Counted

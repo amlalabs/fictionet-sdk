@@ -41,7 +41,7 @@ theorem DatagramsWait.kept (p : PublicProfile) : WaitsKept p (DatagramsMayWait p
     obtain ⟨_, _, _, -, pulled, rfl⟩ := udpPulled_ran run
     exact fun t => ((waits t).pull_all pulled).weaker fun _ _ _ => And.right
   textWaits waits _ := waits
-  runTimers waits _ := waits
+  runTimers _ waits _ := waits
   tcp here _ waits ran := fun t => (tcp_step_keeps_udp _ _ _ _ ran).1 ▸
     waits.weaker (·.untold (.tcp_step here.choose_spec.1.lower.ready ran)) t
   udp here rest waits ran := waits.udp_step here rest.1 rest.2 ran
