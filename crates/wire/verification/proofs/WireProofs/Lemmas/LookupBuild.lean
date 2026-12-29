@@ -10,8 +10,9 @@ public import WireProofs.Lemmas.Header
 /-! # Pure route-tree build invariants and lemmas
 
 Pure tree definitions, invariants (`Inv`, `Answers`), and pure tree-growth
-lemmas for the build side of `network/src/lookup.rs`. Effect lemmas for the
-translated build functions live in `WireProofs.Effect.Lookup.Grow`.
+lemmas for the build side of `crates/wire/src/lookup.rs`. Effect lemmas for
+the translated build functions are in `WireProofs.Effect.Lookup.Grow` and
+`WireProofs.Effect.Lookup.Routing`.
 -/
 
 open Aeneas Aeneas.Std
@@ -556,52 +557,43 @@ theorem alignedOf_spec (a : fictionet_core.addresses.Address) :
     alignedOf (NetHeader.specAddress a) = NetLookup.aligned a := by
   cases a <;> rfl
 
-theorem prefix_valid (p : fictionet_core.addresses.Cidr) (port : Usize)
-    (h : p.length.val ≤ (NetHeader.specAddress p.address).width) :
-    (specRoute (p, port)).network.Valid := by
-  refine ⟨?_, h⟩
-  cases hpa : p.address with
-  | V4 v =>
-    have := (core.num.U32.from_be_bytes v).hBounds
-    simp_all [specRoute, NetHeader.specAddress, NetworkSpec.Address.Valid,
-      NetworkSpec.Address.value, NetworkSpec.Address.width]
-  | V6 v =>
-    have := (core.num.U128.from_be_bytes v).hBounds
-    simp_all [specRoute, NetHeader.specAddress, NetworkSpec.Address.Valid,
-      NetworkSpec.Address.value, NetworkSpec.Address.width]
-
-/-- The routes added, in order: the first `added` rows of the routes' memory. -/
-def addedOf (r : NetLookup.Routing) : List (fictionet_core.addresses.Cidr × Usize) :=
-  r.routes.val.take r.added.val
-
-/-- The trees, inside their memory, answer for the routes added, in order,
-and every route added is a valid prefix. -/
-structure Answers (r : NetLookup.Routing) : Prop where
-  added : r.added.val ≤ r.routes.val.length
+/-- The trees, inside their memory, answer for the routes `rs`, in order, and
+every one of them is a valid prefix. -/
+structure Answers (r : NetLookup.Routing) (rs : List (fictionet_core.addresses.Cidr × Usize)) :
+    Prop where
   v4_len : r.v4_len.val ≤ r.v4.val.length
   v6_len : r.v6_len.val ≤ r.v6.val.length
-  v4 : Inv false ((addedOf r).map specRoute) (tree r.v4.val r.v4_len.val)
-  v6 : Inv true ((addedOf r).map specRoute) (tree r.v6.val r.v6_len.val)
-  valid : ∀ e ∈ addedOf r, (specRoute e).network.Valid
+  v4 : Inv false (rs.map specRoute) (tree r.v4.val r.v4_len.val)
+  v6 : Inv true (rs.map specRoute) (tree r.v6.val r.v6_len.val)
+  valid : ∀ e ∈ rs, (specRoute e).network.Valid
+
+/-- How many routes are of the family `six` names (IPv6 when true). -/
+def routesOf (six : Bool) (rs : List Route) : Nat :=
+  (rs.filter (fun r => Fam six r.network.address)).length
+
+theorem routesOf_append (six : Bool) (rs : List Route) (r : Route) :
+    routesOf six (rs ++ [r]) = routesOf six rs + if Fam six r.network.address then 1 else 0 := by
+  unfold routesOf
+  rw [List.filter_append, List.length_append]
+  split <;> simp_all
+
+/-- One more of the routes counts for its family. -/
+theorem routesOf_take_succ (six : Bool) (rs : List (addresses.Cidr × Usize)) (i : Nat)
+    (h : i < rs.length) :
+    routesOf six ((rs.map specRoute).take (i + 1)) = routesOf six ((rs.map specRoute).take i) +
+      if Fam six (specRoute rs[i]).network.address then 1 else 0 := by
+  rw [List.take_succ_eq_append_getElem (by simpa using h), routesOf_append, List.getElem_map]
+
+/-- The first routes are no more than all of them. -/
+theorem routesOf_take (six : Bool) (rs : List Route) (n : Nat) :
+    routesOf six (rs.take n) ≤ routesOf six rs :=
+  ((List.take_sublist n rs).filter _).length_le
 
 theorem tree_leaf (nodes : List Node) (h : 0 < nodes.length) :
     tree (nodes.set 0 fictionet_wire.lookup.Node.LEAF) 1 = [fictionet_wire.lookup.Node.LEAF] := by
   cases nodes with
   | nil => simp at h
   | cons x xs => simp [tree]
-
-theorem take_set_succ {α : Type} (l : List α) (i : Nat) (x : α) (h : i < l.length) :
-    (l.set i x).take (i + 1) = l.take i ++ [x] := by
-  apply List.ext_getElem?
-  intro j
-  simp only [List.getElem?_take, List.getElem?_set, List.getElem?_append, List.length_take,
-    Nat.min_eq_left (Nat.le_of_lt h)]
-  by_cases hj : j < i
-  · simp [hj, show j < i + 1 by omega, show i ≠ j by omega]
-  · by_cases hji : j = i
-    · subst hji; simp [h]
-    · simp [hj, show ¬ j < i + 1 by omega]
-      omega
 
 /-- Postcondition of `grow_loop`. -/
 structure GrowLoopPost (six : Bool) (R : List Route) (nodes : Slice Node) (aligned : U128)
@@ -621,28 +613,31 @@ structure GrowOk (six : Bool) (R : List Route) (len : Usize) (p : fictionet_core
   fresh_le_nodes : fresh.val ≤ nodes'.val.length
   inv : Inv six (R ++ [r]) (tree nodes'.val fresh.val)
 
-/-- Postcondition of `Routing::new` when it returns `some r`. -/
-structure RoutingNewPost (routes : Slice (fictionet_core.addresses.Cidr × Usize))
-    (v4 v6 : Slice Node) (r : NetLookup.Routing) : Prop where
-  answers : Answers r
-  added_empty : addedOf r = []
-  routes_eq : r.routes = routes
-  v4_cap : r.v4.val.length = v4.val.length
-  v6_cap : r.v6.val.length = v6.val.length
-  v4_len_one : r.v4_len.val = 1
-  v6_len_one : r.v6_len.val = 1
+/-- The room a route of `p`'s family needs in each tree's memory. -/
+def RouteRoom (r : NetLookup.Routing) (p : fictionet_core.addresses.Cidr) : Prop :=
+  (Fam false (NetHeader.specAddress p.address) → r.v4_len.val + 32 ≤ r.v4.val.length) ∧
+    (Fam true (NetHeader.specAddress p.address) → r.v6_len.val + 128 ≤ r.v6.val.length)
 
-/-- Postcondition of `Routing::add` when it succeeds. -/
-structure RoutingAddPost (r : NetLookup.Routing) (p : fictionet_core.addresses.Cidr)
+/-- Postcondition of `Routing::add` with room: the route is answered for, the
+trees grow by no more than its family's width, and the memory stays. -/
+structure RoutingAddPost (r : NetLookup.Routing)
+    (rs : List (fictionet_core.addresses.Cidr × Usize)) (p : fictionet_core.addresses.Cidr)
     (port : Usize) (r' : NetLookup.Routing) : Prop where
-  answers : Answers r'
-  added_eq : addedOf r' = addedOf r ++ [(p, port)]
-  routes_cap : r'.routes.val.length = r.routes.val.length
+  answers : Answers r' (rs ++ [(p, port)])
+  routes_eq : r'.routes = r.routes
   v4_cap : r'.v4.val.length = r.v4.val.length
   v6_cap : r'.v6.val.length = r.v6.val.length
   v4_len_le : r'.v4_len.val ≤ r.v4_len.val +
-    (if Fam false (NetHeader.specAddress p.address) then 32 else 0)
+    32 * if Fam false (specRoute (p, port)).network.address then 1 else 0
   v6_len_le : r'.v6_len.val ≤ r.v6_len.val +
-    (if Fam true (NetHeader.specAddress p.address) then 128 else 0)
+    128 * if Fam true (specRoute (p, port)).network.address then 1 else 0
+
+/-- The lookup of the routes `routes` over node memory `v4` and `v6`. -/
+structure RoutingPost (routes : Slice (fictionet_core.addresses.Cidr × Usize))
+    (v4 v6 : Slice Node) (r : NetLookup.Routing) : Prop where
+  answers : Answers r routes.val
+  routes_eq : r.routes = routes
+  v4_cap : r.v4.val.length = v4.val.length
+  v6_cap : r.v6.val.length = v6.val.length
 
 end NetLookupBuild

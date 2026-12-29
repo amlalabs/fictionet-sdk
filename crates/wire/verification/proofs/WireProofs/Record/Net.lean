@@ -17,9 +17,9 @@ open NetModel
 
 /-- Each stored field of `NetModel.Net`. -/
 inductive NetPart where
-  | config
-  | lanes
-  | firsts
+  | links
+  | ranked
+  | routing
   | at_
   | now
   | held
@@ -31,9 +31,9 @@ inductive NetPart where
 /-- Two network machines agree on field `p`. -/
 def NetPart.Same (p : NetPart) (a b : Net) : Prop :=
   match p with
-  | .config => a.config = b.config
-  | .lanes => a.lanes = b.lanes
-  | .firsts => a.firsts = b.firsts
+  | .links => a.links = b.links
+  | .ranked => a.ranked = b.ranked
+  | .routing => a.routing = b.routing
   | .at_ => a.«at» = b.«at»
   | .now => a.now = b.now
   | .held => a.held = b.held
@@ -45,17 +45,17 @@ def NetPart.Same (p : NetPart) (a b : Net) : Prop :=
 def NetSameExcept (changed : List NetPart) (a b : Net) : Prop :=
   ∀ p : NetPart, p ∉ changed → p.Same a b
 
-theorem NetSameExcept.config {changed : List NetPart} {a b : Net}
-    (h : NetSameExcept changed a b) (hp : .config ∉ changed) : a.config = b.config :=
-  h .config hp
+theorem NetSameExcept.links {changed : List NetPart} {a b : Net}
+    (h : NetSameExcept changed a b) (hp : .links ∉ changed) : a.links = b.links :=
+  h .links hp
 
-theorem NetSameExcept.lanes {changed : List NetPart} {a b : Net}
-    (h : NetSameExcept changed a b) (hp : .lanes ∉ changed) : a.lanes = b.lanes :=
-  h .lanes hp
+theorem NetSameExcept.ranked {changed : List NetPart} {a b : Net}
+    (h : NetSameExcept changed a b) (hp : .ranked ∉ changed) : a.ranked = b.ranked :=
+  h .ranked hp
 
-theorem NetSameExcept.firsts {changed : List NetPart} {a b : Net}
-    (h : NetSameExcept changed a b) (hp : .firsts ∉ changed) : a.firsts = b.firsts :=
-  h .firsts hp
+theorem NetSameExcept.routing {changed : List NetPart} {a b : Net}
+    (h : NetSameExcept changed a b) (hp : .routing ∉ changed) : a.routing = b.routing :=
+  h .routing hp
 
 theorem NetSameExcept.at_ {changed : List NetPart} {a b : Net}
     (h : NetSameExcept changed a b) (hp : .at_ ∉ changed) : a.«at» = b.«at» :=

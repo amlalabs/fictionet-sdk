@@ -6,15 +6,14 @@ import all FictionetWire.Groups.heap_pop_loop_body
 import all FictionetWire.Groups.heap_push_loop_body
 import all FictionetWire.Groups.heap_smaller
 import all FictionetWire.Groups.heap_swap
-import all FictionetWire.Groups.heap_vacate_loop_body
 
 @[expose] public section
 
 /-! # Effect lemmas for `fictionet_wire.heap` plain-heap operations
 
 The only module in `wire` that unfolds `heap.swap`, `heap.earlier`,
-`heap.push_loop`, `heap.push`, `heap.smaller`, `heap.pop_loop`, `heap.pop`,
-`heap.vacate_loop`, and `heap.vacate`.
+`heap.push_loop`, `heap.push`, `heap.smaller`, `heap.pop_loop`, and
+`heap.pop`.
 -/
 
 open Aeneas Aeneas.Std Result ControlFlow WP
@@ -378,84 +377,3 @@ theorem pop_spec (inst : fictionet_wire.heap.Before T) (lt : T → T → Bool) (
     exact List.Perm.cons x h2.symm
 
 end NetHeap
-
-namespace NetRanked
-
-theorem vacate_loop_unfold {T : Type} (rows : Slice (Option T)) (count at' : Usize) :
-    fictionet_wire.heap.vacate_loop rows count at' =
-      Std.bind (fictionet_wire.heap.vacate_loop.body count rows at') (fun r =>
-        match r with
-        | cont x => fictionet_wire.heap.vacate_loop x.1 count x.2
-        | done x => ok x) := by
-  unfold fictionet_wire.heap.vacate_loop
-  conv_lhs => rw [loop]
-  congr 1
-  funext r
-  rcases r with ⟨a, b⟩ | x <;> rfl
-
-/-- The loop empties rows `at'` up to `count` and leaves the others. -/
-theorem vacate_loop_spec {T : Type} (count : Usize) :
-    ∀ (n : Nat) (rows : Slice (Option T)) (at' : Usize), count.val - at'.val = n →
-      at'.val ≤ count.val → count.val ≤ rows.val.length →
-      fictionet_wire.heap.vacate_loop rows count at' ⦃ r =>
-        r.val.length = rows.val.length ∧
-        ∀ i : Nat, r.val[i]? = if at'.val ≤ i ∧ i < count.val then some none else rows.val[i]? ⦄ := by
-  intro n
-  induction n with
-  | zero =>
-    intro rows at' hn hle hc
-    rw [vacate_loop_unfold]
-    simp only [fictionet_wire.heap.vacate_loop.body]
-    have hge : ¬ at' < count := by scalar_tac
-    simp only [hge, ↓reduceIte, bind_ok, spec_ok]
-    exact ⟨by simp, fun i => by rw [iteF (by omega)]⟩
-  | succ n ih =>
-    intro rows at' hn hle hc
-    rw [vacate_loop_unfold]
-    simp only [fictionet_wire.heap.vacate_loop.body]
-    have hlt : at' < count := by scalar_tac
-    have hb : at'.val < rows.val.length := by omega
-    simp only [hlt, ↓reduceIte]
-    step as ⟨ob, ho, hback⟩
-    obtain ⟨o, back⟩ := ob
-    simp only at ho hback ⊢
-    step as ⟨at1, hat1⟩
-    subst hback
-    apply WP.spec_mono (ih (rows.set at' none) at1 (by omega) (by omega)
-      (by simp [Slice.set_val_eq]; omega))
-    intro r ⟨hl, hr⟩
-    refine ⟨by rw [hl]; simp [Slice.set_val_eq], fun i => ?_⟩
-    rw [hr i, Slice.set_val_eq, List.getElem?_set]
-    by_cases hi : at'.val = i
-    · subst hi
-      simp [show at'.val < rows.val.length by omega, show ¬ at1.val ≤ at'.val by omega]
-      omega
-    · by_cases h1 : at1.val ≤ i ∧ i < count.val
-      · rw [iteT h1, iteT ⟨by omega, h1.2⟩]
-      · rw [iteF h1, iteF hi]
-        by_cases h2 : at'.val ≤ i ∧ i < count.val
-        · omega
-        · rw [iteF h2]
-
-/-- `vacate` empties the first `count` rows, or refuses and changes nothing
-when there are fewer. -/
-theorem vacate_spec {T : Type} (rows : Slice (Option T)) (count : Usize) :
-    fictionet_wire.heap.vacate rows count ⦃ r =>
-      (r.1 = decide (count.val ≤ rows.val.length)) ∧ r.2.val.length = rows.val.length ∧
-      ∀ i : Nat, r.2.val[i]? = if r.1 ∧ i < count.val then some none else rows.val[i]? ⦄ := by
-  unfold fictionet_wire.heap.vacate
-  dsimp only
-  split
-  · rename_i hlt
-    have : rows.val.length < count.val := by scalar_tac
-    simp only [spec_ok]
-    refine ⟨by simp; omega, by simp, fun i => ?_⟩
-    simp
-  · rename_i hge
-    have hge' : count.val ≤ rows.val.length := by scalar_tac
-    step with vacate_loop_spec count _ rows 0#usize rfl (by simp) hge' as ⟨r, hl, hr⟩
-    refine ⟨by simp; omega, hl, fun i => ?_⟩
-    rw [hr i]
-    simp
-
-end NetRanked

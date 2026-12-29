@@ -9,7 +9,7 @@ import all FictionetWire.Groups.Network_wake
 /-! # Effect lemma for `Network::wake`
 
 `wake_effect` states the machine-level effect of `Network::wake`: it reads the
-least key from `m.firsts` and clamps it to at least `m.now`.
+least key of the ranking and clamps it to at least `m.now`.
 -/
 
 open Aeneas Aeneas.Std Result ControlFlow WP
@@ -19,17 +19,16 @@ namespace WireEffectNetwork
 
 /-- Machine-level outcome of `Network::wake`. -/
 structure WakeEffect (m : Net) (w : Option U128) (least : Option (Usize × U128)) : Prop where
-  none_iff : least = none ↔ ∀ j, keyOf m.firsts j = none
+  none_iff : least = none ↔ ∀ j, keyOf (ranksOf m.links.val) j = none
   some_min : ∀ id k, least = some (id, k) →
-    keyOf m.firsts id.val = some k ∧ ∀ j k', keyOf m.firsts j = some k' → u128Lt k' k = false
+    keyOf (ranksOf m.links.val) id.val = some k ∧ ∀ j k', keyOf (ranksOf m.links.val) j = some k' → u128Lt k' k = false
   wake_eq : w.map (·.val) = least.map (fun p => max p.2.val (tval m.now))
 
-theorem wake_effect (m : Net) (n : Nat) (h : RInv u128Lt m.firsts n) :
+theorem wake_effect (m : Net) (h : RInv u128Lt (ranksOf m.links.val) m.ranked.val) :
     fictionet_wire.Network.wake mem m ⦃ w => ∃ least, WakeEffect m w least ⦄ := by
   unfold fictionet_wire.Network.wake
-  simp only [mem_order_ref, mem_order_mut, mem_places_ref, mem_places_mut, mem_times_ref,
-    mem_times_mut]
-  step with least_spec m.firsts n h as ⟨x1, n1, s1⟩
+  simp only [links_eq, bind_ok]
+  step with least_spec m.links m.ranked h as ⟨x1, n1, s1⟩
   rcases x1 with _ | ⟨id1, k1⟩
   · simp only [spec_ok]
     exact ⟨none, { none_iff := n1, some_min := s1, wake_eq := rfl }⟩

@@ -7,7 +7,10 @@ and whatever the hosts send:
 - no packet is invented, and each one taken is delivered, dropped or held, once;
 - packets leave only where the routes send them, and no packet changes a route;
 - with no route to a gateway port, nothing comes out at one;
-- no link holds more than its room, and the memory used is what `Size::of` says.
+- no link holds more than its room, and looking up the routes takes the nodes
+  that `Size::of` says;
+- what a network was made with stays: its links' delays, rooms and gateway
+  marks, and its routes.
 
 `NetworkProgress.lean` adds that every packet leaves in the end, if the network
 is polled at its deadlines.

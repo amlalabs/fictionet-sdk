@@ -307,18 +307,6 @@ theorem fate_unrouted (s : State) (p : NetworkSpec.Packet) (a : Address)
     fate s p = .drop .unrouted := by
   simp [fate, hd, hr]
 
-theorem fate_no_near (s : State) (p : NetworkSpec.Packet) (a : Address) (t : Port)
-    (hd : destination p.bytes = some a) (hr : route s.config.routes a = some t)
-    (hl : s.config.links[p.source]? = none) : fate s p = .drop .unrouted := by
-  simp [fate, hd, hr, hl]
-
-theorem fate_no_far (s : State) (p : NetworkSpec.Packet) (a : Address) (t : Port)
-    (hd : destination p.bytes = some a) (hr : route s.config.routes a = some t)
-    (hl : s.config.links[t]? = none) : fate s p = .drop .unrouted := by
-  unfold fate
-  simp only [hd, hr, hl]
-  cases s.config.links[p.source]? <;> rfl
-
 theorem fate_full (s : State) (p : NetworkSpec.Packet) (a : Address) (t : Port) (near far : Link)
     (hd : destination p.bytes = some a) (hr : route s.config.routes a = some t)
     (hn : s.config.links[p.source]? = some near) (hf : s.config.links[t]? = some far)

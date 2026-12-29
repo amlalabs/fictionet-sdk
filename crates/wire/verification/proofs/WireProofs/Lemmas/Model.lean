@@ -2,7 +2,6 @@ module
 
 public import WireProofs.Lemmas.Setup
 public import WireProofs.Lemmas.Heap
-public import WireProofs.Lemmas.Ranked
 public import WireProofs.Lemmas.Reach
 
 @[expose] public section
@@ -16,11 +15,9 @@ that stands for a model state leaves a machine that stands for the model's
 next state.
 
 The relation only reads the machine. A link's heap holds the model's rows for
-that port, as many as the port holds; `firsts` holds each link's first due
-time; the counters are the model's. The configuration is the one the setup
-calls built (`CInv`), which is what the routes are proved against. The
-memory is the configuration's: a lane per link, each with a row per packet
-its link holds, and a row per link in each part of `firsts`.
+its port, as many as the port holds; its rank holds its first due time; the
+counters are the model's. The links and routes stand for the configuration
+(`CInv`), and what they were made with (`fixed`) is what no call changes.
 -/
 
 open Aeneas Aeneas.Std Result ControlFlow WP
@@ -88,55 +85,53 @@ def dueModel (h : NetworkSpec.Held) : Nat × NetworkSpec.Bytes × Nat × Nat :=
 /-- How many packets the link at port `t` holds, by configuration. -/
 def roomOf (c : NetworkSpec.Config) (t : Nat) : Nat := ((c.links[t]?).map (·.holds)).getD 0
 
-/-- A link's heap stands for the model's rows at port `t`, its count for the
-port's occupancy, and `first` (the link's key in `firsts`) is the due time of
-its first row. -/
-structure LaneInv (s : NetworkSpec.State) (t : Nat) (l : Lane) (first : Option U128) : Prop where
+/-- What a machine was made with and no call changes: each link's delay,
+gateway mark and room, and the routes with their lookup trees. -/
+def fixed (m : Net) : List (U64 × Bool × Nat) × NetLookup.Routing :=
+  (m.links.val.map fixedLink, m.routing)
+
+/-- The machine is made with the configuration `c`: its links and routes stand
+for it, its lookup answers for its routes, and each goes to a link. -/
+structure CInv (m : Net) (c : NetworkSpec.Config) : Prop where
+  stands : Stands m.links.val m.routing.routes.val c
+  routing : Answers m.routing m.routing.routes.val
+  ports : ∀ r ∈ c.routes, r.port < c.links.length
+
+theorem CInv.of_fixed {m m' : Net} {c : NetworkSpec.Config} (h : CInv m c)
+    (e : fixed m' = fixed m) : CInv m' c := by
+  simp only [fixed, Prod.mk.injEq] at e
+  exact { stands := e.2 ▸ h.stands.of_fixed e.1, routing := e.2 ▸ h.routing, ports := h.ports }
+
+/-- The first due time of a link's rows. -/
+def firstOf (l : Link) : Option U128 := (get l.rows.val 0).map (·.deadline)
+
+/-- A link's heap stands for the model's rows at port `t`, and its count for
+the port's occupancy. -/
+structure LinkInv (s : NetworkSpec.State) (t : Nat) (l : Link) : Prop where
   heap : Heap dueLt l.rows.val l.scheduled.val
   rows : ((contents l.rows.val l.scheduled.val).map dueRow).Perm ((dueOf s t).map dueModel)
   count : l.scheduled.val = NetworkSpec.occupancy s t
-  first : first.map (·.val) = (get l.rows.val 0).map (fun d => d.deadline.val)
 
-/-- The machine `m` stands for the model state `s` of configuration `c`. The
-memory fields say the machine keeps exactly the memory the configuration
-needs, which no call changes. -/
+/-- The machine `m` stands for the model state `s` of configuration `c`. -/
 structure Inv (c : NetworkSpec.Config) (m : Net) (s : NetworkSpec.State) : Prop where
-  config : CInv m.config c
-  lanes_len : m.lanes.val.length = c.links.length
-  lane_len : ∀ t (ht : t < m.lanes.val.length), (m.lanes.val[t]).rows.val.length = roomOf c t
-  firsts : RInv u128Lt m.firsts c.links.length
+  config : CInv m c
+  ranking : RInv u128Lt (ranksOf m.links.val) m.ranked.val
   now : tval m.now = s.now
   taken : m.taken.val = s.taken
   delivered : m.delivered.val = s.delivered
   drops : countsOf m.drops = s.drops
   held : m.held.val = s.held.length
-  lanes : ∀ t (ht : t < m.lanes.val.length), LaneInv s t (m.lanes.val[t]) (keyOf m.firsts t)
+  links : ∀ t (ht : t < m.links.val.length), LinkInv s t m.links.val[t]
+  firsts : ∀ t (ht : t < m.links.val.length), m.links.val[t].rank.time = firstOf m.links.val[t]
 
-/-- Postcondition of `Network::schedule`: one lane gains `row`, its key in
-`firsts` becomes its first due time, and every other field is unchanged. -/
-structure SchedulePost (m : Net) (target : Usize) (row : fictionet_wire.Due Packet) (n : Nat)
-    (ht : target.val < m.lanes.val.length) (m' : Net) (lane : Lane) : Prop where
-  lanes_eq : m'.lanes.val = m.lanes.val.set target.val lane
-  sched_eq : lane.scheduled.val = (m.lanes.val[target.val]).scheduled.val + 1
-  rows_len : lane.rows.val.length = (m.lanes.val[target.val]).rows.val.length
-  heap : Heap dueLt lane.rows.val lane.scheduled.val
-  perm : (contents lane.rows.val lane.scheduled.val).Perm
-    (contents (m.lanes.val[target.val]).rows.val (m.lanes.val[target.val]).scheduled.val ++ [row])
-  firsts : RInv u128Lt m'.firsts n
-  keys_eq : ∀ j, keyOf m'.firsts j =
-    if j = target.val then (get lane.rows.val 0).map (fun d => d.deadline) else keyOf m.firsts j
-  config_eq : m'.config = m.config
-  at_eq : m'.«at» = m.«at»
-  now_eq : m'.now = m.now
-  held_eq : m'.held = m.held
-  taken_eq : m'.taken = m.taken
-  delivered_eq : m'.delivered = m.delivered
-  drops_eq : m'.drops = m.drops
+theorem Inv.links_len {c : NetworkSpec.Config} {m : Net} {s : NetworkSpec.State}
+    (inv : Inv c m s) : m.links.val.length = c.links.length := inv.config.stands.len
 
-/-- What a machine was made with and no call changes: each link's delay,
-gateway mark and room, and the routes with their lookup trees. -/
-def fixed (m : Net) : List (U64 × Bool × Nat) × NetLookup.Routing :=
-  (m.links.val.map fixedLink, m.routing)
+/-- A link has a row for each packet its configuration says it holds. -/
+theorem Inv.link_len {c : NetworkSpec.Config} {m : Net} {s : NetworkSpec.State}
+    (inv : Inv c m s) (t : Nat) (ht : t < m.links.val.length) :
+    m.links.val[t].rows.val.length = roomOf c t := by
+  simp [roomOf, ← inv.config.stands.links, ht, specLink]
 
 /-- The machine's fixed memory footprint, determined solely by `c`. -/
 structure MemoryBound (c : NetworkSpec.Config) (m : Net) : Prop where
@@ -145,5 +140,23 @@ structure MemoryBound (c : NetworkSpec.Config) (m : Net) : Prop where
   routes_len : m.routing.routes.val.length = c.routes.length
   v4_len : m.routing.v4.val.length = 1 + 32 * routesOf false c.routes
   v6_len : m.routing.v6.val.length = 1 + 128 * routesOf true c.routes
+
+/-- A machine made with the same values has the same footprint. -/
+theorem MemoryBound.of_fixed {c : NetworkSpec.Config} {m m' : Net} (h : MemoryBound c m)
+    (e : fixed m' = fixed m) : MemoryBound c m' := by
+  simp only [fixed, Prod.mk.injEq] at e
+  obtain ⟨links, routing⟩ := e
+  have len : m'.links.val.length = m.links.val.length := by simpa using congrArg List.length links
+  exact
+    { links_len := len.trans h.links_len
+      link_len := fun t ht => by
+        have at_ := congrArg (·[t]?) links
+        simp only [List.getElem?_map, List.getElem?_eq_getElem ht,
+          List.getElem?_eq_getElem (len ▸ ht), Option.map_some, Option.some.injEq, fixedLink,
+          Prod.mk.injEq] at at_
+        exact at_.2.2.trans (h.link_len t (len ▸ ht))
+      routes_len := routing ▸ h.routes_len
+      v4_len := routing ▸ h.v4_len
+      v6_len := routing ▸ h.v6_len }
 
 end NetModel

@@ -74,4 +74,24 @@ structure Stands (links : List Link) (routes : List (fictionet_core.addresses.Ci
   links : links.map specLink = c.links
   routes : routes.map specRoute = c.routes
 
+theorem Stands.len {links : List Link} {routes : List (fictionet_core.addresses.Cidr × Usize)}
+    {c : NetworkSpec.Config} (h : Stands links routes c) : links.length = c.links.length := by
+  rw [← h.links, List.length_map]
+
+/-- Links made with the same values stand for the same configuration. -/
+theorem Stands.of_fixed {links links' : List Link}
+    {routes : List (fictionet_core.addresses.Cidr × Usize)} {c : NetworkSpec.Config}
+    (h : Stands links routes c) (e : links'.map fixedLink = links.map fixedLink) :
+    Stands links' routes c := by
+  have spec : ∀ ls : List Link, ls.map specLink =
+      (ls.map fixedLink).map fun f => (⟨f.1.val, f.2.2⟩ : NetworkSpec.Link) := fun ls => by
+    rw [List.map_map]; rfl
+  have gate : ∀ (ls : List Link) (p : Nat), ls[p]?.map (·.gateway) =
+      (ls.map fixedLink)[p]?.map (·.2.1) := fun ls p => by
+    rw [List.getElem?_map, Option.map_map]; rfl
+  exact
+    { links := by rw [spec, e, ← spec]; exact h.links
+      routes := h.routes
+      gateways := fun p => by rw [gate, e, ← gate]; exact h.gateways p }
+
 end NetSetup

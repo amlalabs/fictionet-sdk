@@ -1,22 +1,18 @@
 module
 
 public import WireProofs.Effect.Network.Schedule
-public import WireProofs.Effect.Setup.Config
-public import WireProofs.Record.Net
 import all FictionetWire.Groups.Network_deliver
-import all FictionetWire.Groups.Network_delivery
 
 @[expose] public section
 
-/-! # Effect lemma for `Network::deliver` and `Network::delivery`
+/-! # Effect lemma for `Network::deliver`
 
-Machine-level effect specification (`DeliverRun`) for `Network::deliver` and
-the `Network::delivery` method in `network/src/lib.rs`, independent of
-`NetworkSpec` transitions.
+What `Network::deliver` of `crates/wire/src/lib.rs` does to the machine
+(`DeliverRun`), apart from the spec.
 -/
 
 open Aeneas Aeneas.Std Result ControlFlow WP
-open fictionet_core NetBasic NetSetup NetHeap NetRanked NetModel NetBasics WireRecord
+open fictionet_core NetBasic NetSetup NetHeap NetRanked NetModel NetBasics WireRecord WireInvNet
 
 namespace WireEffectNetwork
 
@@ -27,97 +23,83 @@ theorem set_same {T : Type} (v : Slice T) (i : Usize) (h : i.val < v.val.length)
 
 /-- The machine-level outcome of `Network::deliver` when a packet is popped
 and delivered from `port`. -/
-structure DeliveredStep (m : Net) (port : Usize) (n : Nat) (hp : port.val < m.lanes.val.length)
-    (popped_due : fictionet_wire.Due Packet) (lane' : Lane)
+structure DeliveredStep (m : Net) (port : Usize) (hp : port.val < m.links.val.length)
+    (popped_due : fictionet_wire.Due Packet) (link : Link)
     (d : fictionet_wire.Delivery Packet) (m' : Net) : Prop where
-  pos : 0 < (m.lanes.val[port.val]).scheduled.val
-  same_except : NetSameExcept [.lanes, .firsts, .held, .delivered] m m'
-  popped : Popped dueLt (m.lanes.val[port.val]).rows.val (m.lanes.val[port.val]).scheduled.val
-    (some popped_due) lane'.rows.val popped_due
-  sched_eq : lane'.scheduled.val = (m.lanes.val[port.val]).scheduled.val - 1
+  same_except : NetSameExcept [.links, .ranked, .held, .delivered] m m'
+  relinked : Relinked m port link m'
+  popped : Popped dueLt m.links.val[port.val].rows.val m.links.val[port.val].scheduled.val
+    (some popped_due) link.rows.val popped_due
+  sched_eq : link.scheduled.val = m.links.val[port.val].scheduled.val - 1
   due_ready : popped_due.deadline.val ≤ tval m.now
-  lanes_eq : m'.lanes.val = m.lanes.val.set port.val lane'
-  firsts : RInv u128Lt m'.firsts n
-  keys_eq : ∀ j, keyOf m'.firsts j =
-    if j = port.val then (get lane'.rows.val 0).map (fun x => x.deadline) else keyOf m.firsts j
   held_eq : m'.held.val = m.held.val - 1
   delivered_eq : m'.delivered.val = m.delivered.val + 1
   delivery_eq : d = fictionet_wire.Delivery.mk popped_due.source popped_due.ordinal popped_due.packet
 
 /-- The four machine-level branches of `Network::deliver`. -/
-inductive DeliverRun (m : Net) (port : Usize) (n : Nat) :
+inductive DeliverRun (m : Net) (port : Usize) :
     Option (fictionet_wire.Delivery Packet) → Net → Prop where
-  | out_of_range (hge : n ≤ port.val) : DeliverRun m port n none m
-  | empty (hp : port.val < m.lanes.val.length) (hz : (m.lanes.val[port.val]).scheduled.val = 0) :
-      DeliverRun m port n none m
-  | not_due (hp : port.val < m.lanes.val.length) (hpos : 0 < (m.lanes.val[port.val]).scheduled.val)
-      (first : fictionet_wire.Due Packet)
-      (hfirst : get (m.lanes.val[port.val]).rows.val 0 = some first)
+  | out_of_range (hge : m.links.val.length ≤ port.val) : DeliverRun m port none m
+  | empty (hp : port.val < m.links.val.length) (hz : m.links.val[port.val].scheduled.val = 0) :
+      DeliverRun m port none m
+  | not_due (hp : port.val < m.links.val.length) (first : fictionet_wire.Due Packet)
+      (hfirst : get m.links.val[port.val].rows.val 0 = some first)
       (hlate : tval m.now < first.deadline.val) :
-      DeliverRun m port n none m
-  | delivered (hp : port.val < m.lanes.val.length) (popped_due : fictionet_wire.Due Packet)
-      (lane' : Lane) (d : fictionet_wire.Delivery Packet) (m' : Net)
-      (step : DeliveredStep m port n hp popped_due lane' d m') :
-      DeliverRun m port n (some d) m'
+      DeliverRun m port none m
+  | delivered (hp : port.val < m.links.val.length) (popped_due : fictionet_wire.Due Packet)
+      (link : Link) (d : fictionet_wire.Delivery Packet) (m' : Net)
+      (step : DeliveredStep m port hp popped_due link d m') :
+      DeliverRun m port (some d) m'
+
+/-- What `deliver` needs of the machine: its ranking and each link's heap in
+order, and counts that a link with a row can move. -/
+structure Deliverable (m : Net) : Prop where
+  ranking : RInv u128Lt (ranksOf m.links.val) m.ranked.val
+  heaps : ∀ t (ht : t < m.links.val.length),
+    Heap dueLt m.links.val[t].rows.val m.links.val[t].scheduled.val
+  counts : ∀ t (ht : t < m.links.val.length), 0 < m.links.val[t].scheduled.val →
+    0 < m.held.val ∧ m.delivered.val < U64.max
 
 /-- Machine-level effect of `Network::deliver`. -/
-theorem deliver_effect (c : NetworkSpec.Config) (m : Net) (hcfg : CInv m.config c)
-    (hll : m.lanes.val.length = c.links.length) (hfirsts : RInv u128Lt m.firsts c.links.length)
-    (hheaps : ∀ t (ht : t < m.lanes.val.length),
-      Heap dueLt (m.lanes.val[t]).rows.val (m.lanes.val[t]).scheduled.val)
-    (hheld : ∀ t (ht : t < m.lanes.val.length), 0 < (m.lanes.val[t]).scheduled.val → 0 < m.held.val)
-    (hdel : ∀ t (ht : t < m.lanes.val.length),
-      0 < (m.lanes.val[t]).scheduled.val → m.delivered.val < U64.max)
-    (port : Usize) :
-    fictionet_wire.Network.deliver mem m port ⦃ x =>
-      DeliverRun m port c.links.length x.1 x.2 ⦄ := by
+theorem deliver_effect (m : Net) (can : Deliverable m) (port : Usize) :
+    fictionet_wire.Network.deliver mem m port ⦃ x => DeliverRun m port x.1 x.2 ⦄ := by
   unfold fictionet_wire.Network.deliver
-  step with ports_spec m.config c hcfg as ⟨ports, hports⟩
+  simp only
+  step as ⟨now, hnow⟩
+  have hnowv : now.val = tval m.now := by rw [hnow]; exact U64.cast_U128_val_eq _
+  simp only [mem_links_mut, asMut_ok, bind_ok, uncurry_apply_pair]
   split
-  · rename_i hge
-    rw [spec_ok]
+  · rw [spec_ok]
     exact DeliverRun.out_of_range (by scalar_tac)
-  · rename_i hlt
-    have hpc : port.val < c.links.length := by scalar_tac
-    have hp : port.val < m.lanes.val.length := by omega
-    step as ⟨now, hnow⟩
-    have hnowv : now.val = tval m.now := by
-      rw [hnow, UScalar.cast_val_eq]
-      apply Nat.mod_eq_of_lt
-      have := m.now.hBounds
-      simp_all
-      omega
-    simp only [mem_lanes_mut, asMut_ok, bind_ok, uncurry_apply_pair]
-    rw [index_mut_eq m.lanes port hp]
+  · have hp : port.val < m.links.val.length := by scalar_tac
+    rw [index_mut_eq m.links port hp]
     simp only [bind_ok, uncurry_apply_pair]
-    have hheap := hheaps port.val hp
-    have hsame := set_same m.lanes port hp
+    have hheap := can.heaps port.val hp
+    have hsame := set_same m.links port hp
     have hle := hheap.le
     split
     · rename_i hz
       rw [spec_ok, hsame]
       exact DeliverRun.empty hp (by scalar_tac)
     · rename_i hnz
-      have hpos : 0 < (m.lanes.val[port.val]).scheduled.val := by
-        have : (m.lanes.val[port.val]).scheduled.val ≠ 0 := fun h => hnz (by scalar_tac)
+      have hpos : 0 < m.links.val[port.val].scheduled.val := by
+        have : m.links.val[port.val].scheduled.val ≠ 0 := fun h => hnz (by scalar_tac)
         omega
       simp only [mem_rows_mut, asMut_ok, bind_ok, uncurry_apply_pair]
-      step with first_due_spec (m.lanes.val[port.val]).rows (by omega) as ⟨o, ho⟩
+      step with first_due_spec m.links.val[port.val].rows (by omega) as ⟨o, ho⟩
       obtain ⟨first, hfirst⟩ := Option.isSome_iff_exists.mp (hheap.full 0 hpos)
       rw [hfirst] at ho
       subst ho
       simp only [Option.map_some]
-      have hlane : ({ m.lanes.val[port.val] with rows := (m.lanes.val[port.val]).rows } : Lane) =
-          m.lanes.val[port.val] := rfl
       split
       · rename_i hlate
-        rw [spec_ok, hlane, hsame]
-        exact DeliverRun.not_due hp hpos first hfirst (by scalar_tac)
+        simp only [spec_ok, hsame]
+        exact DeliverRun.not_due hp first hfirst (by scalar_tac)
       · rename_i hdue
         have hdue' : first.deadline.val ≤ tval m.now := by scalar_tac
         step with pop_spec (fictionet_wire.Due.Insts.Fictionet_wireHeapBefore Packet) dueLt
-          due_order due_pure _ (m.lanes.val[port.val]).scheduled hheap
-          as ⟨o1, rows1, hzero, hsome⟩
+          due_order due_pure _ m.links.val[port.val].scheduled hheap
+          as ⟨o1, rows, hzero, hsome⟩
         obtain ⟨x, hpop⟩ := hsome hpos
         have hx := hpop.val_eq
         subst hx
@@ -126,56 +108,47 @@ theorem deliver_effect (c : NetworkSpec.Config) (m : Net) (hcfg : CInv m.config 
           have := hpop.least first ((mem_contents _ _ first).2 ⟨0, hpos, hfirst⟩)
           simp only [dueLt, decide_eq_false_iff_not] at this
           omega
-        refine WP.spec_bind (Pₘ := fun first1 =>
-          first1 = (get rows1.val 0).map (fun d => d.deadline)) ?_ ?_
+        refine WP.spec_bind (Pₘ := fun first => first = (get rows.val 0).map (·.deadline)) ?_ ?_
         · split
           · rename_i h1
             rw [spec_ok, hpop.heap.vacant 0 (by scalar_tac)]; rfl
           · rename_i h1
-            have hs1 : 0 < rows1.val.length := by
+            exact first_due_spec rows (by
               have := hpop.heap.le
-              have : (m.lanes.val[port.val]).scheduled.val ≠ 1 := fun e => h1 (by scalar_tac)
-              omega
-            exact first_due_spec rows1 hs1
+              have : m.links.val[port.val].scheduled.val ≠ 1 := fun e => h1 (by scalar_tac)
+              omega)
         · intro first1 hf1
           step as ⟨i2, hi2⟩
-          refine WP.spec_bind (Pₘ := fun r' => RInv u128Lt r' c.links.length ∧
-            ∀ j, keyOf r' j = if j = port.val then first1 else keyOf m.firsts j) ?_ ?_
-          · simp only [mem_order_ref, mem_order_mut, mem_places_ref, mem_places_mut,
-              mem_times_ref, mem_times_mut]
-            cases first1 with
-            | none => exact clear_spec m.firsts _ hfirsts port hpc
-            | some due => exact set_spec m.firsts _ hfirsts port due hpc
-          · intro r' ⟨hr, hk⟩
-            have hheld_pos := hheld port.val hp hpos
-            have hdel_lt := hdel port.val hp hpos
+          let link : Link := { m.links.val[port.val] with rows := rows, scheduled := i2 }
+          have hranks : RInv u128Lt (ranksOf (m.links.set port link).val) m.ranked.val := by
+            rw [Slice.set_val_eq, ranksOf_keep _ _ hp link rfl]; exact can.ranking
+          have hp' : port.val < (m.links.set port link).val.length := by simpa using hp
+          refine WP.spec_bind (Pₘ := fun r =>
+            Ranking (m.links.set port link) port.val first1 r.2 r.1) ?_ ?_
+          · cases first1 with
+            | none =>
+              step with clear_spec _ _ port hranks hp' as ⟨ranked, links, h⟩
+              exact h
+            | some due =>
+              step with set_spec _ _ port due hranks hp' as ⟨ranked, links, h⟩
+              exact h
+          · rintro ⟨links, ranked⟩ hr
+            obtain ⟨hheld, hdel⟩ := can.counts port.val hp hpos
             step as ⟨i3, hi3⟩
             step as ⟨i4, hi4⟩
-            let lane' : Lane := { m.lanes.val[port.val] with rows := rows1, scheduled := i2 }
-            refine DeliverRun.delivered hp x lane' _ _ ?_
+            refine DeliverRun.delivered hp x link _ _ ?_
             exact
-              { pos := hpos
-                same_except := by intro p hp'; cases p <;> simp_all [NetPart.Same]
+              { same_except := by intro p hp'; cases p <;> simp_all [NetPart.Same]
+                relinked :=
+                  { port_lt := hp
+                    rank_eq := rfl
+                    fixed_eq := by simp only [fixedLink, link, hpop.len_eq]
+                    ranking := by rw [firstOf, ← hf1]; exact hr }
                 popped := hpop
                 sched_eq := hi2
                 due_ready := hxdue
-                lanes_eq := by simp [lane', Slice.set_val_eq]
-                firsts := hr
-                keys_eq := fun j => by rw [hk j, hf1]
                 held_eq := hi3
                 delivered_eq := hi4
                 delivery_eq := rfl }
-
-/-- Machine-level effect of `Network::delivery` (pulls at `m.«at»`). -/
-theorem next_effect (c : NetworkSpec.Config) (m : Net) (hcfg : CInv m.config c)
-    (hll : m.lanes.val.length = c.links.length) (hfirsts : RInv u128Lt m.firsts c.links.length)
-    (hheaps : ∀ t (ht : t < m.lanes.val.length),
-      Heap dueLt (m.lanes.val[t]).rows.val (m.lanes.val[t]).scheduled.val)
-    (hheld : ∀ t (ht : t < m.lanes.val.length), 0 < (m.lanes.val[t]).scheduled.val → 0 < m.held.val)
-    (hdel : ∀ t (ht : t < m.lanes.val.length),
-      0 < (m.lanes.val[t]).scheduled.val → m.delivered.val < U64.max) :
-    fictionet_wire.Network.delivery mem m ⦃ x =>
-      DeliverRun m m.«at» c.links.length x.1 x.2 ⦄ :=
-  deliver_effect c m hcfg hll hfirsts hheaps hheld hdel m.«at»
 
 end WireEffectNetwork

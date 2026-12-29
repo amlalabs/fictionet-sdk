@@ -2,10 +2,9 @@ module
 
 public import CoreProofs.Lemmas.Copies
 public import FictionetWire
-import all FictionetWire.Groups.heap_Ranked
+import all FictionetWire.Groups.Network_Insts_CoreCloneClone_clone
 import all FictionetWire.Groups.lookup_Routing
-import all FictionetWire.Groups.lookup_Routing_Insts_CoreCloneClone_clone
-import all FictionetWire.Groups.setup_Config_Insts_CoreCloneClone_clone
+import all FictionetWire.Groups.lookup_Routing_Insts_CoreCloneClone
 
 public section
 
@@ -26,36 +25,14 @@ open fictionet_wire Machines.Storage
 
 namespace RouterClone
 
-theorem ranked_copies {O R S : Type} {o : core.clone.Clone O} {r : core.clone.Clone R}
-    {s : core.clone.Clone S} (ho : Copies o) (hr : Copies r) (hs : Copies s) :
-    Copies (heap.Ranked.Insts.CoreCloneClone o r s) := by
-  intro x
-  have ho := ho x.order
-  have hr := hr x.rows
-  have hs := hs x.times
-  simp [heap.Ranked.Insts.CoreCloneClone.clone, ho, hr, hs, lift]
-
-theorem routing_copies {R N : Type} {r : core.clone.Clone R} {n : core.clone.Clone N}
-    (hr : Copies r) (hn : Copies n) : Copies (lookup.Routing.Insts.CoreCloneClone r n) := by
+theorem routing_copies {R V4 V6 : Type} {r : core.clone.Clone R} {v4 : core.clone.Clone V4}
+    {v6 : core.clone.Clone V6} (hr : Copies r) (h4 : Copies v4) (h6 : Copies v6) :
+    Copies (lookup.Routing.Insts.CoreCloneClone r v4 v6) := by
   intro x
   have hr := hr x.routes
-  have h4 := hn x.v4
-  have h6 := hn x.v6
+  have h4 := h4 x.v4
+  have h6 := h6 x.v6
   simp [lookup.Routing.Insts.CoreCloneClone.clone, hr, h4, h6, lift]
-
-variable {M Packet Links Gateways Routes Nodes Rows Lanes Order Places Times : Type}
-  (memory : Memory M Packet Links Gateways Routes Nodes Rows Lanes Order Places Times)
-
-theorem config_copies {m : core.clone.Clone M} {l : core.clone.Clone Links}
-    {g : core.clone.Clone Gateways} {r : core.clone.Clone Routes} {n : core.clone.Clone Nodes}
-    (hl : Copies l) (hg : Copies g) (hr : Copies r) (hn : Copies n) :
-    Copies (setup.Config.Insts.CoreCloneClone m memory l g r n) := by
-  intro x
-  have hl := hl x.links
-  have hg := hg x.gateways
-  have hr : lookup.Routing.Insts.CoreCloneClone.clone r n x.routing = ok x.routing :=
-    routing_copies hr hn x.routing
-  simp [setup.Config.Insts.CoreCloneClone.clone, hl, hg, hr, lift]
 
 /-- A clone of the network is the network, on any memory whose own `Clone`
 copies. -/
@@ -65,11 +42,9 @@ theorem network_copies {M Packet Rows Links Routes V4 V6 : Type}
     (hl : Copies l) (hr : Copies r) (h4 : Copies v4) (h6 : Copies v6) :
     Copies (Network.Insts.CoreCloneClone memory l r v4 v6) := by
   intro x
-  have hc : setup.Config.Insts.CoreCloneClone.clone m memory l g r n x.config = ok x.config :=
-    config_copies memory (m := m) hl hg hr hn x.config
-  have hlanes := hlanes x.lanes
-  have hf : heap.Ranked.Insts.CoreCloneClone.clone o p t x.firsts = ok x.firsts :=
-    ranked_copies ho hp ht x.firsts
-  simp [Network.Insts.CoreCloneClone.clone, hc, hlanes, hf]
+  have hl := hl x.links
+  have hrouting : lookup.Routing.Insts.CoreCloneClone.clone r v4 v6 x.routing = ok x.routing :=
+    routing_copies hr h4 h6 x.routing
+  simp [Network.Insts.CoreCloneClone.clone, hl, hrouting]
 
 end RouterClone

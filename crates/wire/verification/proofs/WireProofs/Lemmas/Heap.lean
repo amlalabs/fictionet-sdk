@@ -54,6 +54,14 @@ structure Heap (lt : T → T → Bool) (rows : List (Option T)) (len : Nat) : Pr
   vacant : ∀ i, len ≤ i → get rows i = none
   order : ∀ i, i < len → 0 < i → Ge lt rows i (par i)
 
+/-- No rows make a heap. -/
+theorem heap_empty (lt : T → T → Bool) {rows : List (Option T)} (h : ∀ i, get rows i = none) :
+    Heap lt rows 0 :=
+  { le := Nat.zero_le _
+    full := fun i hi => absurd hi (Nat.not_lt_zero i)
+    vacant := fun i _ => h i
+    order := fun i hi => absurd hi (Nat.not_lt_zero i) }
+
 /-- The items of the heap. -/
 def contents (rows : List (Option T)) (len : Nat) : List T := (rows.take len).filterMap id
 

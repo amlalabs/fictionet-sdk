@@ -1,15 +1,19 @@
 module
 
 public import WireProofs.Lemmas.Model
+public import WireProofs.Effect.Lookup.Routing
 import all FictionetWire.Groups.Counts_count
 import all FictionetWire.Groups.Due_Insts_Fictionet_wireHeapBefore_before
 import all FictionetWire.Groups.Network_impl_at
-import all FictionetWire.Groups.Network_impl_config
 import all FictionetWire.Groups.Network_impl_delivered
 import all FictionetWire.Groups.Network_impl_drops
 import all FictionetWire.Groups.Network_impl_held
+import all FictionetWire.Groups.Network_impl_links
 import all FictionetWire.Groups.Network_impl_now
 import all FictionetWire.Groups.Network_impl_taken
+import all FictionetWire.Groups.Network_port_for
+import all FictionetWire.Groups.Network_routes
+import all FictionetWire.Groups.lookup_Routing_impl_routes
 import all FictionetWire.Groups.first_due
 import all FictionetWire.Groups.later
 
@@ -18,8 +22,8 @@ import all FictionetWire.Groups.later
 /-! # Effect lemmas for small network functions and accessors
 
 Effect lemmas for `later`, `Network::at`, `Counts::count`, `Due::before`,
-`first_due`, and the six `Network` accessor methods (`config`, `now`, `taken`,
-`delivered`, `drops`, `held`).
+`first_due`, `Network::port_for`, and the methods of `Network` that read a
+field (`links`, `routes`, `now`, `taken`, `delivered`, `drops`, `held`).
 -/
 
 open Aeneas Aeneas.Std Result ControlFlow WP
@@ -86,15 +90,28 @@ theorem due_pure : PureB (fictionet_wire.Due.Insts.Fictionet_wireHeapBefore Pack
 /-- `first_due` reads the due time of the first row of a link with rows. -/
 theorem first_due_spec (rows : Rows) (h : 0 < rows.val.length) :
     fictionet_wire.first_due rows ⦃ r =>
-      r = (get rows.val 0).map (fun d => d.deadline) ⦄ := by
+      r = (get rows.val 0).map (·.deadline) ⦄ := by
   unfold fictionet_wire.first_due
   step as ⟨o, ho⟩
   rw [get_eq _ _ h, ← ho]
   cases o <;> simp
 
-theorem config_eq (m : Net) :
-    fictionet_wire.Network.impl.config mem m = ok m.config := by
-  unfold fictionet_wire.Network.impl.config
+/-- `port_for` answers the spec's route over the routes the machine has. -/
+theorem port_for_spec {m : Net} {c : NetworkSpec.Config} (h : CInv m c)
+    (wanted : fictionet_core.addresses.Address) :
+    fictionet_wire.Network.port_for mem m wanted ⦃ p =>
+      p.map (·.val) = NetworkSpec.route c.routes (NetHeader.specAddress wanted) ⦄ := by
+  rw [← h.stands.routes]
+  exact NetLookupBuild.port_for_route h.routing wanted
+
+theorem links_eq (m : Net) :
+    fictionet_wire.Network.impl.links mem m = ok m.links := by
+  unfold fictionet_wire.Network.impl.links
+  rfl
+
+theorem routes_eq (m : Net) :
+    fictionet_wire.Network.routes mem m = ok m.routing.routes := by
+  unfold fictionet_wire.Network.routes fictionet_wire.lookup.Routing.impl.routes
   rfl
 
 theorem now_eq (m : Net) :

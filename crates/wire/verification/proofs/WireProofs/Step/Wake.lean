@@ -140,71 +140,57 @@ section Keys
 
 variable {c : NetworkSpec.Config} {m : Net} {s : NetworkSpec.State}
 
+/-- A port's key is the due time of the first row of its link. -/
+theorem key_eq (inv : Inv c m s) {t : Nat} (ht : t < m.links.val.length) :
+    keyOf (ranksOf m.links.val) t = firstOf m.links.val[t] := by
+  rw [← time_eq _ _ ht, inv.firsts t ht]
+
 /-- A held row: its link has a key, no later than the row's time. -/
 theorem first_le (inv : Inv c m s) (bounded : NetworkSpec.Bounded s) (cfg : s.config = c)
     (h : NetworkSpec.Held) (hm : h ∈ s.held) :
-    ∃ k, keyOf m.firsts h.target = some k ∧ k.val ≤ h.due := by
-  have ht : h.target < m.lanes.val.length := by
-    have := bounded.1 h hm
-    rw [cfg] at this
-    rw [inv.lanes_len]
-    exact this
-  have L := inv.lanes h.target ht
+    ∃ k, keyOf (ranksOf m.links.val) h.target = some k ∧ k.val ≤ h.due := by
+  have ht : h.target < m.links.val.length := by
+    rw [inv.links_len, ← cfg]
+    exact bounded.1 h hm
+  have L := inv.links h.target ht
   have hmem : dueModel h ∈ (dueOf s h.target).map dueModel :=
     List.mem_map_of_mem (by simp [dueOf, hm])
   obtain ⟨x, hx, ex⟩ := List.mem_map.mp (L.rows.mem_iff.mpr hmem)
   obtain ⟨i, hi, gi⟩ := (mem_contents _ _ x).mp hx
   obtain ⟨y, gy⟩ := Option.isSome_iff_exists.mp (L.heap.full 0 (by omega))
   have root := heap_root due_order L.heap i hi x y gi gy
-  have first := L.first
-  rw [gy] at first
-  cases hk : keyOf m.firsts h.target with
-  | none => rw [hk] at first; cases first
-  | some k =>
-    rw [hk] at first
-    simp only [Option.map_some, Option.some.injEq] at first
-    refine ⟨k, rfl, ?_⟩
-    simp only [dueRow, dueModel, Prod.mk.injEq] at ex
-    simp only [dueLt, decide_eq_false_iff_not] at root
-    omega
+  refine ⟨y.deadline, by rw [key_eq inv ht, firstOf, gy]; rfl, ?_⟩
+  simp only [dueRow, dueModel, Prod.mk.injEq] at ex
+  simp only [dueLt, decide_eq_false_iff_not] at root
+  omega
 
 /-- A link's key is the due time of one of the rows. -/
-theorem first_mem (inv : Inv c m s) (j : Nat) (k : U128) (hk : keyOf m.firsts j = some k) :
-    ∃ h ∈ s.held, h.due = k.val := by
-  have hj : j < m.lanes.val.length := by
-    rw [inv.lanes_len]
-    apply Nat.lt_of_not_le
-    intro hle
-    rw [inv.firsts.links.key_out hle] at hk
+theorem first_mem (inv : Inv c m s) (j : Nat) (k : U128)
+    (hk : keyOf (ranksOf m.links.val) j = some k) : ∃ h ∈ s.held, h.due = k.val := by
+  have hj : j < m.links.val.length := by
+    by_contra hge
+    rw [keyOf_out (by rw [length_ranksOf]; omega)] at hk
     cases hk
-  have L := inv.lanes j hj
-  have first := L.first
-  rw [hk] at first
-  cases gy : get (m.lanes.val[j]).rows.val 0 with
-  | none => rw [gy] at first; cases first
-  | some y =>
-    rw [gy] at first
-    simp only [Option.map_some, Option.some.injEq] at first
-    have h0 : 0 < (m.lanes.val[j]).scheduled.val := by
-      apply Nat.lt_of_not_le
-      intro hle
-      rw [L.heap.vacant 0 hle] at gy
-      cases gy
-    have hy : y ∈ contents (m.lanes.val[j]).rows.val (m.lanes.val[j]).scheduled.val :=
-      (mem_contents _ _ y).mpr ⟨0, h0, gy⟩
-    obtain ⟨h, hh, eh⟩ := List.mem_map.mp (L.rows.mem_iff.mp (List.mem_map_of_mem hy))
-    simp only [dueOf, List.mem_filter] at hh
-    refine ⟨h, hh.1, ?_⟩
-    simp only [dueRow, dueModel, Prod.mk.injEq] at eh
-    obtain ⟨_, _, ed, _⟩ := eh
-    rw [ed, first]
+  have L := inv.links j hj
+  rw [key_eq inv hj, firstOf, Option.map_eq_some_iff] at hk
+  obtain ⟨y, gy, rfl⟩ := hk
+  have h0 : 0 < m.links.val[j].scheduled.val := by
+    by_contra hge
+    rw [L.heap.vacant 0 (by omega)] at gy
+    cases gy
+  have hy : y ∈ contents m.links.val[j].rows.val m.links.val[j].scheduled.val :=
+    (mem_contents _ _ y).mpr ⟨0, h0, gy⟩
+  obtain ⟨h, hh, eh⟩ := List.mem_map.mp (L.rows.mem_iff.mp (List.mem_map_of_mem hy))
+  simp only [dueOf, List.mem_filter] at hh
+  simp only [dueRow, dueModel, Prod.mk.injEq] at eh
+  exact ⟨h, hh.1, eh.2.2.1⟩
 
 /-- The least link key, no earlier than the clock, is the spec's `wake`. -/
 theorem least_wake (inv : Inv c m s) (r : NetReach.Reach c s) (bounded : NetworkSpec.Bounded s)
     (x1 : Option (Usize × U128))
-    (n1 : x1 = none ↔ ∀ j, keyOf m.firsts j = none)
-    (s1 : ∀ id k, x1 = some (id, k) → keyOf m.firsts id.val = some k ∧
-      ∀ j k', keyOf m.firsts j = some k' → u128Lt k' k = false) :
+    (n1 : x1 = none ↔ ∀ j, keyOf (ranksOf m.links.val) j = none)
+    (s1 : ∀ id k, x1 = some (id, k) → keyOf (ranksOf m.links.val) id.val = some k ∧
+      ∀ j k', keyOf (ranksOf m.links.val) j = some k' → u128Lt k' k = false) :
     x1.map (fun p => max p.2.val s.now) = NetworkSpec.wake s := by
   have cfg := (NetReach.good r).config
   apply wake_eq
@@ -232,7 +218,7 @@ theorem wake_spec (c : NetworkSpec.Config) (m : Net) (s : NetworkSpec.State)
     (inv : Inv c m s) (r : NetReach.Reach c s) :
     fictionet_wire.Network.wake mem m ⦃ w => w.map (·.val) = NetworkSpec.wake s ⦄ := by
   have bounded := NetReach.bounded r
-  apply WP.spec_mono (wake_effect m c.links.length inv.firsts)
+  apply WP.spec_mono (wake_effect m inv.ranking)
   intro w ⟨least, hw⟩
   rw [hw.wake_eq, inv.now]
   exact least_wake inv r bounded least hw.none_iff hw.some_min

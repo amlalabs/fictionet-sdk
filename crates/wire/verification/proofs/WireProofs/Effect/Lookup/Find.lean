@@ -141,8 +141,8 @@ theorem aligned_spec (a : fictionet_core.addresses.Address) :
 
 theorem port_for_spec (r : Routing) (wanted : fictionet_core.addresses.Address)
     (h4 : WellFormed r.v4.val r.v4_len.val) (h6 : WellFormed r.v6.val r.v6_len.val) :
-    fictionet_wire.lookup.Routing.port_for (NetBasic.asRef _) (NetBasic.asMut _)
-      (NetBasic.asRef _) (NetBasic.asMut _) r wanted ⦃ p => p.map (·.val) =
+    fictionet_wire.lookup.Routing.port_for (NetBasic.asRef _) (NetBasic.asRef _)
+      (NetBasic.asMut _) (NetBasic.asRef _) (NetBasic.asMut _) r wanted ⦃ p => p.map (·.val) =
       best (treeOf r wanted) (aligned wanted) (widthOf wanted) ⦄ := by
   unfold fictionet_wire.lookup.Routing.port_for
   cases wanted with

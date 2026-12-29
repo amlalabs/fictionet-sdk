@@ -1,7 +1,7 @@
 module
 
 public import WireProofs.Effect.Network.Fate
-public import WireProofs.Inv.Net.Frame
+public import WireProofs.Effect.Network.Schedule
 import all FictionetWire.Groups.Network_arrive
 
 @[expose] public section
@@ -24,7 +24,7 @@ structure ArrivePost (c : NetworkSpec.Config) (m : Net) (s : NetworkSpec.State)
   inv : Inv c m' (NetworkSpec.arrive s m.«at».val (bytesOf packet)).1
   notes_eq : ∃ ds, notes' = notes ++ ds ∧
     ds.map noteOf = (NetworkSpec.arrive s m.«at».val (bytesOf packet)).2.toList.map shown
-  config_eq : m'.config = m.config
+  fixed_eq : fixed m' = fixed m
   at_eq : m'.«at» = m.«at»
 
 /-- `arrive` takes one packet from the current port: the machine stands for
@@ -32,7 +32,8 @@ the model's state after `arrive`, and the note added, if any, is the
 model's. -/
 theorem arrive_spec (c : NetworkSpec.Config) (m : Net) (s : NetworkSpec.State)
     (inv : Inv c m s) (r : NetReach.Reach c s) (packet : Packet)
-    (notes : List (fictionet_wire.Dropped Packet)) (room : s.taken + 1 < NetworkSpec.Limit) :
+    (notes : List (fictionet_wire.Dropped Packet)) (room : s.taken + 1 < NetworkSpec.Limit)
+    (attached : m.«at».val < c.links.length) :
     fictionet_wire.Network.arrive mem collect m packet notes ⦃ x =>
       ArrivePost c m s packet notes x.1 x.2 ⦄ := by
   unfold fictionet_wire.Network.arrive
@@ -42,7 +43,7 @@ theorem arrive_spec (c : NetworkSpec.Config) (m : Net) (s : NetworkSpec.State)
   have htaken := inv.taken
   have hheld := inv.held
   simp only [mem_packet_ref, asRef_ok, bind_ok]
-  step with fate_spec c m s inv r m.«at» packet as ⟨fate, hfate⟩
+  step with fate_spec c m s inv r m.«at» packet attached as ⟨fate, hfate⟩
   step as ⟨i, hi⟩
   cases fate with
   | Drop reason =>
@@ -57,54 +58,49 @@ theorem arrive_spec (c : NetworkSpec.Config) (m : Net) (s : NetworkSpec.State)
     exact
       { inv := by rw [arrive_drop s _ _ _ hf]; exact inv_drop inv i cnt _ (by rw [hi, htaken]) (by rw [hcnt, inv.drops])
         notes_eq := by rw [arrive_drop s _ _ _ hf]; exact ⟨[_], rfl, rfl⟩
-        config_eq := rfl
+        fixed_eq := rfl
         at_eq := rfl }
   | Due target due =>
     simp only
-    obtain ⟨hf, link, hlink, hocc⟩ := hfate
+    obtain ⟨hf, ht, hroom⟩ := hfate
     have hf : NetworkSpec.fate s (arriving s m.«at».val (bytesOf packet)) =
         .keep ⟨arriving s m.«at».val (bytesOf packet), target.val, due.val⟩ := hf
-    have htc : target.val < c.links.length := by
-      by_contra hge
-      rw [List.getElem?_eq_none (by omega)] at hlink
-      cases hlink
-    have htl : target.val < m.lanes.val.length := by rw [inv.lanes_len]; exact htc
-    have old := inv.lanes target.val htl
-    have hroomOf : roomOf c target.val = link.holds := by simp [roomOf, hlink]
-    have hsched : (m.lanes.val[target.val]).scheduled.val <
-        (m.lanes.val[target.val]).rows.val.length := by
-      rw [old.count, inv.lane_len target.val htl, hroomOf]; exact hocc
+    have old := inv.links target.val ht
     step as ⟨i1, hi1⟩
-    let dueEntry : fictionet_wire.Due Packet :=
-      fictionet_wire.Due.mk packet m.«at» m.taken due
-    apply WP.spec_bind (NetBasics.schedule_spec { m with held := i1, taken := i } target
-      dueEntry c.links.length htl htc old.heap hsched inv.firsts)
-    intro m' ⟨l', hsp⟩
+    let row : fictionet_wire.Due Packet := fictionet_wire.Due.mk packet m.«at» m.taken due
+    apply WP.spec_bind (NetBasics.schedule_spec { m with held := i1, taken := i } target row ht
+      old.heap hroom inv.ranking)
+    intro m' ⟨link, h⟩
     rw [spec_ok]
-    have hrow : dueRow dueEntry =
+    have hrow : dueRow row =
         dueModel ⟨arriving s m.«at».val (bytesOf packet), target.val, due.val⟩ := by
-      simp only [dueEntry, dueRow, dueModel, arriving, htaken]
-    have hperm := hsp.perm.map dueRow
-    simp only [List.map_append, List.map_cons, List.map_nil] at hperm
-    rw [hrow] at hperm
-    have hsame : NetSameExcept [.lanes, .firsts, .held, .taken] m m' := by
+      simp only [row, dueRow, dueModel, arriving, htaken]
+    have hperm := h.perm.map dueRow
+    simp only [List.map_append, List.map_cons, List.map_nil, hrow] at hperm
+    have hsame : NetSameExcept [.links, .ranked, .held, .taken, .delivered] m m' := by
       intro p hp
-      cases p with
-      | config => exact hsp.config_eq.symm
-      | at_ => exact hsp.at_eq.symm
-      | now => exact hsp.now_eq.symm
-      | delivered => exact hsp.delivered_eq.symm
-      | drops => exact hsp.drops_eq.symm
-      | lanes | firsts | held | taken => simp at hp
+      have := h.same p (by simp at hp ⊢; tauto)
+      cases p <;> first | exact this | simp at hp
+    have relinked : Relinked m target link m' := h.relinked.of_counts
     exact
       { inv := by
           rw [arrive_keep s _ _ _ hf]
-          exact frame_due inv hsame _ target.val l' htl hsp.lanes_eq hsp.sched_eq hsp.rows_len
-            hsp.heap hperm hsp.firsts hsp.keys_eq
-            (by rw [hsp.held_eq]; exact hi1) (by rw [hsp.taken_eq]; exact hi)
-            rfl rfl rfl rfl rfl rfl
+          exact frame_link inv hsame relinked
+            { heap := h.heap
+              rows := by
+                rw [dueOf_snoc rfl, iteT rfl]
+                simp only [List.map_append, List.map_cons, List.map_nil]
+                exact hperm.trans (List.Perm.append_right _ old.rows)
+              count := by rw [h.sched_eq, occupancy_snoc rfl, iteT rfl, old.count] }
+            (fun t ne => by
+              rw [dueOf_snoc rfl, iteF (Ne.symm ne), occupancy_snoc rfl, iteF (Ne.symm ne)]
+              exact ⟨List.append_nil _, rfl⟩)
+            rfl rfl
+            (by rw [← h.same.held (by decide), List.length_append, ← hheld]; exact hi1)
+            (by rw [← h.same.taken (by decide), ← htaken]; exact hi)
+            (by rw [← h.same.delivered (by decide)]; exact inv.delivered)
         notes_eq := by rw [arrive_keep s _ _ _ hf]; exact ⟨[], by simp, rfl⟩
-        config_eq := hsp.config_eq
-        at_eq := hsp.at_eq }
+        fixed_eq := relinked.fixed (h.same.routing (by decide)).symm
+        at_eq := (h.same.at_ (by decide)).symm }
 
 end NetTake

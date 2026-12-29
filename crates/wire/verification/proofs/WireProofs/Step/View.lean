@@ -67,11 +67,12 @@ theorem ViewRepresents.toRepresents {i : NetworkSpec.Implementation} {m : i.Mach
 
 /-! ## The configuration -/
 
-theorem specConfig_same (cfg : NetSetup.Config) (c : NetworkSpec.Config) (h : CInv cfg c) :
-    (specConfig cfg).Same c := by
-  refine ⟨by simp only [specConfig, h.ports]; exact h.links, h.routes, fun p => ?_⟩
+theorem specConfig_same (m : Net) (c : NetworkSpec.Config)
+    (h : Stands m.links.val m.routing.routes.val c) : (specConfig m).Same c := by
+  refine ⟨h.links, h.routes, fun p => ?_⟩
   rw [h.gateways p]
-  simp [specConfig, h.ports]
+  simp only [specConfig, List.mem_filter, List.mem_range, beq_iff_eq, and_iff_right_iff_imp]
+  exact fun e => (List.getElem?_eq_some_iff.1 (Option.map_eq_some_iff.1 e).choose_spec.1).1
 
 /-! ## Lists sorted into buckets -/
 
@@ -158,8 +159,7 @@ def shownRow (h : NetworkSpec.Held) : NetworkSpec.Bytes × Nat × Nat :=
   (h.packet.bytes, h.target, h.due)
 
 /-- A link's rows are the model's rows at its port. -/
-theorem lane_rows {s : NetworkSpec.State} {t : Nat} {l : Lane} {first : Option U128}
-    (h : LaneInv s t l first) : (laneRows t l).Perm ((dueOf s t).map shownRow) := by
+theorem link_rows {s : NetworkSpec.State} {t : Nat} {l : Link} (h : LinkInv s t l) : (linkRows t l).Perm ((dueOf s t).map shownRow) := by
   have hp := h.rows.map (fun r : Nat × NetworkSpec.Bytes × Nat × Nat => (r.2.1, t, r.2.2.1))
   rw [List.map_map, List.map_map] at hp
   refine hp.trans (List.Perm.of_eq (List.map_congr_left (fun x hx => ?_)))
@@ -167,16 +167,16 @@ theorem lane_rows {s : NetworkSpec.State} {t : Nat} {l : Lane} {first : Option U
   simp [dueModel, shownRow, hx.2]
 
 /-- The links' rows are the model's rows. -/
-theorem lanes_rows (c : NetworkSpec.Config) (m : Net) (s : NetworkSpec.State) (inv : Inv c m s)
-    (r : Reach c s) : (flatIdx laneRows 0 m.lanes.val).Perm (s.held.map shownRow) := by
+theorem links_rows (c : NetworkSpec.Config) (m : Net) (s : NetworkSpec.State) (inv : Inv c m s)
+    (r : Reach c s) : (flatIdx linkRows 0 m.links.val).Perm (s.held.map shownRow) := by
   have hcfg : s.config = c := (NetReach.good r).config
   have hb := (NetReach.bounded r).1
   rw [hcfg] at hb
-  refine (flatIdx_perm laneRows (fun t => (dueOf s t).map shownRow) m.lanes.val 0
+  refine (flatIdx_perm linkRows (fun t => (dueOf s t).map shownRow) m.links.val 0
     (fun j hj => ?_)).trans ?_
   · rw [Nat.zero_add]
-    exact lane_rows (inv.lanes j hj)
-  rw [← List.range_eq_range', inv.lanes_len]
+    exact link_rows (inv.links j hj)
+  rw [← List.range_eq_range', inv.links_len]
   have hbucket : ∀ t, dueOf s t = s.held.filter (fun h => decide (h.target = t)) := by
     intro t
     apply List.filter_congr
@@ -197,19 +197,27 @@ theorem view_represents (c : NetworkSpec.Config) (m : Net)
     ViewRepresents (view m) s :=
   { config_same := by
       rw [(NetReach.good r).config]
-      exact specConfig_same m.config c inv.config
+      exact specConfig_same m c inv.config.stands
     now_eq := inv.now
-    held_perm := lanes_rows c m s inv r
+    held_perm := links_rows c m s inv r
     taken_eq := inv.taken
     delivered_eq := inv.delivered
     drops_eq := inv.drops }
 
 /-! ## The accessors -/
 
-/-- `config` answers the machine's configuration, the one it shows. -/
-theorem config_spec (m : Net) :
-    fictionet_wire.Network.impl.config mem m ⦃ cfg => cfg = m.config ∧ specConfig cfg = (view m).config ⦄ := by
-  rw [config_eq]
+/-- `links` answers the machine's links, the ones it shows. -/
+theorem links_spec (m : Net) :
+    fictionet_wire.Network.impl.links mem m ⦃ ls =>
+      ls = m.links ∧ ls.val.map specLink = (view m).config.links ⦄ := by
+  rw [links_eq]
+  exact (spec_ok _).2 ⟨rfl, rfl⟩
+
+/-- `routes` answers the machine's routes, the ones it shows. -/
+theorem routes_spec (m : Net) :
+    fictionet_wire.Network.routes mem m ⦃ rs =>
+      rs = m.routing.routes ∧ rs.val.map specRoute = (view m).config.routes ⦄ := by
+  rw [routes_eq]
   exact (spec_ok _).2 ⟨rfl, rfl⟩
 
 /-- `now` answers the machine's clock, the one it shows. -/

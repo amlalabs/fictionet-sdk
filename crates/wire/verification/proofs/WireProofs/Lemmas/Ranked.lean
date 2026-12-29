@@ -7,13 +7,15 @@ public import WireProofs.Lemmas.Heap
 
 @[expose] public section
 
-/-! # Pure ranked-heap invariants and lemmas
+/-! # The ranking of the links
 
-Definitions and pure lemmas for `Ranked` in `network/src/heap.rs`: `Rk`,
-`Empty`, `u128Lt`, `keyOf`, `rowOf`, `ordAt`, `ks`, `Links`, `RInv`,
-`HoleInv`, `RankedNewPost`, `UpLoopPost`, `exchange_post`, `hole_step`,
-`hole_done`, `hole_of_change`, and `hole_of_push`. Translated function proofs
-live under `WireProofs.Effect.Ranked`.
+The heap in `crates/wire/src/rank.rs` lives in the links themselves: each
+link's `rank` holds its own first due time and heap row, and the port of the
+link in the heap row of its index. This file reads that heap off the list of
+ranks: `keyOf`, `rowOf`, `ordAt` and `ks`, what makes it a heap (`RInv`), and
+what a rank written by the code does to each of them. The heap steps are
+those of `WireProofs.Lemmas.Heap`, with one row whose key changed
+(`HoleInv`). The translated functions are in `WireProofs.Effect.Ranked`.
 -/
 
 open Aeneas Aeneas.Std
@@ -21,11 +23,7 @@ open fictionet_core NetBasic NetHeap
 
 namespace NetRanked
 
-/-- The `Ranked` of the network, over memory given as slices. -/
-abbrev Rk := fictionet_wire.heap.Ranked (Slice Usize) (Slice (Option Usize)) (Slice (Option U128))
-
-/-- Every row of a list is empty. -/
-def Empty {T : Type} (l : List (Option T)) : Prop := ∀ i : Nat, l[i]? = none ∨ l[i]? = some none
+abbrev Rank := fictionet_wire.rank.Rank
 
 /-- Earlier first, the order of the network's due times. -/
 def u128Lt (a b : U128) : Bool := decide (a.val < b.val)
@@ -40,27 +38,25 @@ theorem u128_order : Order u128Lt := by
         simp only [u128Lt, decide_eq_false_iff_not, Nat.not_lt] at *
         omega }
 
-/-- The key of `id`, if it has one. -/
-def keyOf (r : Rk) (id : Nat) : Option U128 := (r.times.val[id]?).getD none
+/-- The first due time of the link at port `id`, if it has one. -/
+def keyOf (rs : List Rank) (id : Nat) : Option U128 := rs[id]?.bind (·.time)
 
-/-- The row of `id` in the heap, if it has one. -/
-def rowOf (r : Rk) (id : Nat) : Option Nat := ((r.rows.val[id]?).getD none).map (·.val)
+/-- The heap row of the link at port `id`, if it has one. -/
+def rowOf (rs : List Rank) (id : Nat) : Option Nat := rs[id]?.bind (·.row.map (·.val))
 
-/-- The id in row `i`. -/
-def ordAt (r : Rk) (i : Nat) : Nat := ((r.order.val[i]?).map (·.val)).getD 0
+/-- The port in heap row `i`. -/
+def ordAt (rs : List Rank) (i : Nat) : Nat := (rs[i]?.map (·.port.val)).getD 0
 
 /-- The keys of the heap's rows, row by row. -/
-def ks (r : Rk) : List (Option U128) :=
-  (List.range r.len.val).map (fun i => keyOf r (ordAt r i))
+def ks (rs : List Rank) (len : Nat) : List (Option U128) :=
+  (List.range len).map (fun i => keyOf rs (ordAt rs i))
 
-theorem ks_length (r : Rk) : (ks r).length = r.len.val := by simp [ks]
+theorem ks_length (rs : List Rank) (len : Nat) : (ks rs len).length = len := by simp [ks]
 
-theorem get_ks (r : Rk) (i : Nat) :
-    get (ks r) i = if i < r.len.val then keyOf r (ordAt r i) else none := by
+theorem get_ks (rs : List Rank) (len i : Nat) :
+    get (ks rs len) i = if i < len then keyOf rs (ordAt rs i) else none := by
   unfold NetHeap.get ks
-  split
-  · rename_i h; simp [h]
-  · rename_i h; simp [h]
+  split <;> rename_i h <;> simp [h]
 
 theorem list_ext_get {T : Type} {u v : List (Option T)} (hl : u.length = v.length)
     (h : ∀ i, get u i = get v i) : u = v := by
@@ -69,249 +65,173 @@ theorem list_ext_get {T : Type} {u v : List (Option T)} (hl : u.length = v.lengt
   have := h i
   rwa [get_eq _ _ h1, get_eq _ _ h2] at this
 
-/-- The rows, the ids' rows and the keys agree: each row's id has that row,
-each id with a row is in it, and an id has a key exactly when it has a row.
-The memory has a row for each id `0..n` in each part, and an id outside
-`0..n` has no row. -/
-structure Links (r : Rk) (n : Nat) : Prop where
-  rows_len : r.rows.val.length = n
-  times_len : r.times.val.length = n
-  le : r.len.val ≤ r.order.val.length
-  cap : r.order.val.length = n
-  fwd : ∀ i, i < r.len.val → ordAt r i < n ∧ rowOf r (ordAt r i) = some i
-  bwd : ∀ id i, rowOf r id = some i → i < r.len.val ∧ ordAt r i = id
-  keyed : ∀ id, (keyOf r id).isSome = (rowOf r id).isSome
-  outside : ∀ id, n ≤ id → rowOf r id = none
+/-- The heap's rows, the ports' rows and the keys agree: each row's port has
+that row, each port with a row is in it, and a port has a key exactly when it
+has a row. -/
+structure Ranks (rs : List Rank) (len : Nat) : Prop where
+  fwd : ∀ i, i < len → rowOf rs (ordAt rs i) = some i
+  bwd : ∀ id i, rowOf rs id = some i → i < len ∧ ordAt rs i = id
+  keyed : ∀ id, (keyOf rs id).isSome = (rowOf rs id).isSome
 
-/-- A `Ranked` over the ids `0..n`, kept in a heap by `lt`. -/
-structure RInv (lt : U128 → U128 → Bool) (r : Rk) (n : Nat) : Prop where
-  links : Links r n
-  heap : Heap lt (ks r) r.len.val
+/-- The ranks keep the ports with a key in a heap by `lt`. -/
+structure RInv (lt : U128 → U128 → Bool) (rs : List Rank) (len : Nat) : Prop where
+  ranks : Ranks rs len
+  heap : Heap lt (ks rs len) len
 
-/-- Postcondition of `Ranked::new` on success. -/
-structure RankedNewPost (order : Slice Usize) (rows : Slice (Option Usize))
-    (times : Slice (Option U128)) (x : Rk) : Prop where
-  len_zero : x.len.val = 0
-  order_eq : x.order = order
-  rows_len : x.rows.val.length = rows.val.length
-  times_len : x.times.val.length = times.val.length
-  rows_empty : Empty x.rows.val
-  times_empty : Empty x.times.val
+theorem rowOf_lt {rs : List Rank} {id i : Nat} (h : rowOf rs id = some i) : id < rs.length := by
+  by_contra hge
+  simp [rowOf, List.getElem?_eq_none (Nat.le_of_not_lt hge)] at h
 
-theorem Links.inj {r : Rk} {n : Nat} (h : Links r n) {i j : Nat} (hi : i < r.len.val)
-    (hj : j < r.len.val) (e : ordAt r i = ordAt r j) : i = j := by
-  have a := (h.fwd i hi).2
-  have b := (h.fwd j hj).2
-  rw [e] at a
-  rw [a] at b
-  cases b; rfl
+/-- No port without a link has a key. -/
+theorem keyOf_out {rs : List Rank} {id : Nat} (h : rs.length ≤ id) : keyOf rs id = none := by
+  simp [keyOf, List.getElem?_eq_none h]
 
-theorem Links.key {r : Rk} {n : Nat} (h : Links r n) {i : Nat} (hi : i < r.len.val) :
-    ∃ k, keyOf r (ordAt r i) = some k := by
-  have := h.keyed (ordAt r i)
-  rw [(h.fwd i hi).2] at this
-  cases hk : keyOf r (ordAt r i) with
-  | none => rw [hk] at this; cases this
-  | some k => exact ⟨k, rfl⟩
+theorem Ranks.lt {rs : List Rank} {len i : Nat} (h : Ranks rs len) (hi : i < len) :
+    ordAt rs i < rs.length := rowOf_lt (h.fwd i hi)
 
-theorem Links.full {r : Rk} {n : Nat} (h : Links r n) :
-    ∀ i, i < r.len.val → (get (ks r) i).isSome := by
-  intro i hi
-  obtain ⟨k, hk⟩ := h.key hi
-  rw [get_ks, iteT hi, hk]; rfl
+theorem Ranks.inj {rs : List Rank} {len i j : Nat} (h : Ranks rs len) (hi : i < len)
+    (hj : j < len) (e : ordAt rs i = ordAt rs j) : i = j := by
+  have a := h.fwd i hi
+  rw [e, h.fwd j hj] at a
+  cases a; rfl
 
-/-- No id outside `0..n` has a key. -/
-theorem Links.key_out {r : Rk} {n : Nat} (h : Links r n) {id : Nat} (hid : n ≤ id) :
-    keyOf r id = none := by
-  have := h.keyed id
-  rw [h.outside id hid] at this
-  cases hk : keyOf r id with
-  | none => rfl
-  | some k => rw [hk] at this; cases this
+theorem Ranks.key {rs : List Rank} {len i : Nat} (h : Ranks rs len) (hi : i < len) :
+    ∃ k, keyOf rs (ordAt rs i) = some k := by
+  have := h.keyed (ordAt rs i)
+  rw [h.fwd i hi] at this
+  exact Option.isSome_iff_exists.mp this
 
-/-- The heap holds at most one row per id. -/
-theorem Links.len_le {r : Rk} {n : Nat} (h : Links r n) : r.len.val ≤ n := by
-  have hinj : ∀ i, i < r.len.val → ordAt r i < n := fun i hi => (h.fwd i hi).1
-  have : ((List.range r.len.val).map (ordAt r)).Nodup := by
-    rw [List.nodup_map_iff_inj_on (List.nodup_range)]
-    intro i hi j hj e
-    simp only [List.mem_range] at hi hj
-    exact h.inj hi hj e
-  have hsub : ((List.range r.len.val).map (ordAt r)) ⊆ List.range n := by
+/-- A port with no row leaves room in the heap for it. -/
+theorem Ranks.len_lt {rs : List Rank} {len id : Nat} (h : Ranks rs len) (hid : id < rs.length)
+    (hno : rowOf rs id = none) : len < rs.length := by
+  have hnd : ((List.range len).map (ordAt rs)).Nodup :=
+    (List.nodup_map_iff_inj_on List.nodup_range).mpr fun i hi j hj e =>
+      h.inj (List.mem_range.mp hi) (List.mem_range.mp hj) e
+  have hsub : (List.range len).map (ordAt rs) ⊆ (List.range rs.length).erase id := by
     intro x hx
-    simp only [List.mem_map, List.mem_range] at hx
-    obtain ⟨i, hi, rfl⟩ := hx
-    simp [hinj i hi]
-  have := List.Subperm.length_le (List.subperm_of_subset this hsub)
-  simpa using this
-
-/-- An id with no row leaves room in the heap for it. -/
-theorem Links.len_lt {r : Rk} {n : Nat} (h : Links r n) {id : Nat} (hid : id < n)
-    (hno : rowOf r id = none) : r.len.val < n := by
-  have hinj : ∀ i, i < r.len.val → ordAt r i < n := fun i hi => (h.fwd i hi).1
-  have hnd : ((List.range r.len.val).map (ordAt r)).Nodup := by
-    rw [List.nodup_map_iff_inj_on (List.nodup_range)]
-    intro i hi j hj e
-    simp only [List.mem_range] at hi hj
-    exact h.inj hi hj e
-  have hsub : ((List.range r.len.val).map (ordAt r)) ⊆ (List.range n).erase id := by
-    intro x hx
-    simp only [List.mem_map, List.mem_range] at hx
-    obtain ⟨i, hi, rfl⟩ := hx
-    rw [List.mem_erase_of_ne]
-    · simp [hinj i hi]
-    · intro e
-      have := (h.fwd i hi).2
-      rw [e, hno] at this
-      cases this
-  have := List.Subperm.length_le (List.subperm_of_subset hnd hsub)
+    obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hx
+    have hi := List.mem_range.mp hi
+    refine (List.mem_erase_of_ne fun e => ?_).mpr (List.mem_range.mpr (h.lt hi))
+    have := h.fwd i hi
+    rw [e, hno] at this
+    cases this
+  have := (List.subperm_of_subset hnd hsub).length_le
   rw [List.length_map, List.length_range, List.length_erase_of_mem (by simp [hid]),
     List.length_range] at this
   omega
 
-theorem keyOf_set (r : Rk) (id : Nat) (x : Option U128) (hid : id < r.times.val.length)
-    (j : Nat) : ((r.times.val.set id x)[j]?).getD none = if j = id then x else keyOf r j := by
-  unfold keyOf
-  rw [List.getElem?_set]
-  by_cases h : j = id
-  · subst h; simp [hid]
-  · simp [Ne.symm h, h]
+/-- The heap holds at most one row per port. -/
+theorem Ranks.len_le {rs : List Rank} {len : Nat} (h : Ranks rs len) : len ≤ rs.length := by
+  have hnd : ((List.range len).map (ordAt rs)).Nodup :=
+    (List.nodup_map_iff_inj_on List.nodup_range).mpr fun i hi j hj e =>
+      h.inj (List.mem_range.mp hi) (List.mem_range.mp hj) e
+  have hsub : (List.range len).map (ordAt rs) ⊆ List.range rs.length := by
+    intro x hx
+    obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hx
+    exact List.mem_range.mpr (h.lt (List.mem_range.mp hi))
+  simpa using (List.subperm_of_subset hnd hsub).length_le
 
-theorem rowOf_set (r : Rk) (id : Nat) (x : Option Usize) (hid : id < r.rows.val.length)
-    (j : Nat) : (((r.rows.val.set id x)[j]?).getD none).map (·.val) =
-      if j = id then x.map (·.val) else rowOf r j := by
-  unfold rowOf
-  rw [List.getElem?_set]
-  by_cases h : j = id
-  · subst h; simp [hid]
-  · simp [Ne.symm h, h]
+/-! ## What a written rank changes -/
 
-theorem ordAt_set (r : Rk) (i : Nat) (x : Usize) (hi : i < r.order.val.length) (j : Nat) :
-    (((r.order.val.set i x)[j]?).map (·.val)).getD 0 = if j = i then x.val else ordAt r j := by
-  unfold ordAt
-  rw [List.getElem?_set]
-  by_cases h : j = i
-  · subst h; simp [hi]
-  · simp [Ne.symm h, h]
+/-- The link at `port` put in heap row `row`, as `place` writes it. -/
+def placed (rs : List Rank) (port row : Usize) : List Rank :=
+  (rs.modify row.val ({ · with port := port })).modify port.val ({ · with row := some row })
 
-theorem ordAt_eq (r : Rk) (i : Nat) (hi : i < r.order.val.length) :
-    (r.order.val[i]).val = ordAt r i := by
-  simp [ordAt, List.getElem?_eq_getElem hi]
+/-- The link at `port` given the key `time`. -/
+def timed (rs : List Rank) (port : Nat) (time : Option U128) : List Rank :=
+  rs.modify port ({ · with time := time })
 
-theorem rowOf_eq (r : Rk) (id : Nat) (hid : id < r.rows.val.length) :
-    (r.rows.val[id]).map (·.val) = rowOf r id := by
-  simp [rowOf, List.getElem?_eq_getElem hid]
+/-- The link at `port` taken out of the heap. -/
+def cleared (rs : List Rank) (port : Nat) : List Rank :=
+  rs.modify port ({ · with row := none, time := none })
 
-theorem keyOf_eq (r : Rk) (id : Nat) (hid : id < r.times.val.length) :
-    r.times.val[id] = keyOf r id := by
-  simp [keyOf, List.getElem?_eq_getElem hid]
+theorem length_placed (rs : List Rank) (port row : Usize) :
+    (placed rs port row).length = rs.length := by simp [placed]
 
-/-- The `Ranked` with rows `a` and `b` exchanged, as `exchange` leaves it. -/
-def swapped (r : Rk) (a b first second : Usize) : Rk :=
-  { r with
-    order := (r.order.set a second).set b first
-    rows := (r.rows.set second (some a)).set first (some b) }
+theorem keyOf_placed (rs : List Rank) (port row : Usize) (j : Nat) :
+    keyOf (placed rs port row) j = keyOf rs j := by
+  simp only [keyOf, placed, List.getElem?_modify]
+  cases rs[j]? <;> grind
 
-/-- The rows after exchanging rows `a` and `b`. -/
-theorem exchange_post (r : Rk) (n : Nat) (h : Links r n) (a b : Usize)
-    (ha : a.val < r.len.val) (hb : b.val < r.len.val) (first second : Usize)
-    (hf : first.val = ordAt r a.val) (hs : second.val = ordAt r b.val) :
-    Links (swapped r a b first second) n ∧
-      (∀ j, keyOf (swapped r a b first second) j = keyOf r j) ∧
-      ks (swapped r a b first second) = sw (ks r) a.val b.val := by
-  have hla := h.le
-  have hrl := h.rows_len
-  have hfa := h.fwd a.val ha
-  have hfb := h.fwd b.val hb
-  have hfa1 := hfa.1
-  have hfb1 := hfb.1
-  have hko : ∀ j, keyOf (swapped r a b first second) j = keyOf r j := fun _ => rfl
-  have hord : ∀ j, ordAt (swapped r a b first second) j =
-      if j = b.val then ordAt r a.val else if j = a.val then ordAt r b.val else ordAt r j := by
-    intro j
-    show ((((r.order.set a second).set b first).val[j]?).map (·.val)).getD 0 = _
-    simp only [Slice.set_val_eq]
-    rw [List.getElem?_set, List.getElem?_set]
-    by_cases h1 : j = b.val
-    · subst h1; simp [hf, show b.val < r.order.val.length by omega]
-    · by_cases h2 : j = a.val
-      · subst h2; simp [Ne.symm h1, hs, show a.val < r.order.val.length by omega]
-        intro e; rw [e]
-      · simp [Ne.symm h1, Ne.symm h2, h1, h2, ordAt]
-  have hrow : ∀ id, rowOf (swapped r a b first second) id =
-      if id = ordAt r a.val then some b.val
-      else if id = ordAt r b.val then some a.val else rowOf r id := by
-    intro id
-    show ((((r.rows.set second (some a)).set first (some b)).val[id]?).getD none).map (·.val) = _
-    simp only [Slice.set_val_eq]
-    rw [List.getElem?_set, List.getElem?_set, hf, hs]
-    by_cases h1 : id = ordAt r a.val
-    · subst h1; simp [show ordAt r a.val < r.rows.val.length by omega]
-    · by_cases h2 : id = ordAt r b.val
-      · subst h2; simp [Ne.symm h1, h1, show ordAt r b.val < r.rows.val.length by omega]
-      · simp [Ne.symm h1, Ne.symm h2, h1, h2, rowOf]
-  have hab : ordAt r a.val = ordAt r b.val → a.val = b.val := fun e => h.inj ha hb e
-  have hlinks : Links (swapped r a b first second) n :=
-    { rows_len := by simp [swapped, hrl]
-      times_len := h.times_len
-      le := by simp [swapped]; omega
-      cap := by have := h.cap; simpa [swapped] using this
-      fwd := fun i hi => by
-        have hi' : i < r.len.val := hi
-        rw [hord]
-        by_cases h1 : i = b.val
-        · subst h1; rw [iteT rfl, hrow, iteT rfl]; exact ⟨hfa.1, rfl⟩
-        · rw [iteF h1]
-          by_cases h2 : i = a.val
-          · subst h2
-            rw [iteT rfl, hrow, iteF (fun e => h1 (hab (Eq.symm e))), iteT rfl]
-            exact ⟨hfb.1, rfl⟩
-          · rw [iteF h2, hrow, iteF (fun e => h2 (h.inj hi' ha e)),
-              iteF (fun e => h1 (h.inj hi' hb e))]
-            exact h.fwd i hi'
-      bwd := fun id i e => by
-        rw [hrow] at e
-        show i < r.len.val ∧ _
-        by_cases h1 : id = ordAt r a.val
-        · rw [iteT h1] at e; cases e
-          refine ⟨hb, ?_⟩
-          rw [hord, iteT rfl, h1]
-        · rw [iteF h1] at e
-          by_cases h2 : id = ordAt r b.val
-          · rw [iteT h2] at e; cases e
-            refine ⟨ha, ?_⟩
-            rw [hord]
-            by_cases hab' : a.val = b.val
-            · rw [iteT hab', h2, hab']
-            · rw [iteF hab', iteT rfl, h2]
-          · rw [iteF h2] at e
-            obtain ⟨hi, ho⟩ := h.bwd id i e
-            refine ⟨hi, ?_⟩
-            rw [hord, iteF (fun e' => h2 (by rw [← ho, e'])),
-              iteF (fun e' => h1 (by rw [← ho, e']))]
-            exact ho
-      keyed := fun id => by
-        rw [hko, hrow]
-        by_cases h1 : id = ordAt r a.val
-        · rw [iteT h1, h1, h.keyed, hfa.2]; rfl
-        · rw [iteF h1]
-          by_cases h2 : id = ordAt r b.val
-          · rw [iteT h2, h2, h.keyed, hfb.2]; rfl
-          · rw [iteF h2]; exact h.keyed id
-      outside := fun id hid => by
-        rw [hrow, iteF (fun e => by have := hfa.1; omega),
-          iteF (fun e => by have := hfb.1; omega)]
-        exact h.outside id hid }
-  refine ⟨hlinks, hko, ?_⟩
-  apply list_ext_get (by rw [ks_length, length_sw, ks_length]; rfl)
+theorem rowOf_placed (rs : List Rank) (port row : Usize) (h : port.val < rs.length) (j : Nat) :
+    rowOf (placed rs port row) j = if j = port.val then some row.val else rowOf rs j := by
+  simp only [rowOf, placed, List.getElem?_modify]
+  grind
+
+theorem ordAt_placed (rs : List Rank) (port row : Usize) (h : row.val < rs.length) (j : Nat) :
+    ordAt (placed rs port row) j = if j = row.val then port.val else ordAt rs j := by
+  simp only [ordAt, placed, List.getElem?_modify]
+  grind
+
+theorem keyOf_timed (rs : List Rank) (port : Nat) (time : Option U128) (h : port < rs.length)
+    (j : Nat) : keyOf (timed rs port time) j = if j = port then time else keyOf rs j := by
+  simp only [keyOf, timed, List.getElem?_modify]
+  grind
+
+theorem rowOf_timed (rs : List Rank) (port : Nat) (time : Option U128) (j : Nat) :
+    rowOf (timed rs port time) j = rowOf rs j := by
+  simp only [rowOf, timed, List.getElem?_modify]
+  grind
+
+theorem ordAt_timed (rs : List Rank) (port : Nat) (time : Option U128) (j : Nat) :
+    ordAt (timed rs port time) j = ordAt rs j := by
+  simp only [ordAt, timed, List.getElem?_modify]
+  grind
+
+theorem keyOf_cleared (rs : List Rank) (port j : Nat) :
+    keyOf (cleared rs port) j = if j = port then none else keyOf rs j := by
+  simp only [keyOf, cleared, List.getElem?_modify]
+  grind
+
+theorem rowOf_cleared (rs : List Rank) (port j : Nat) :
+    rowOf (cleared rs port) j = if j = port then none else rowOf rs j := by
+  simp only [rowOf, cleared, List.getElem?_modify]
+  grind
+
+theorem ordAt_cleared (rs : List Rank) (port j : Nat) :
+    ordAt (cleared rs port) j = ordAt rs j := by
+  simp only [ordAt, cleared, List.getElem?_modify]
+  grind
+
+/-- The ranks after heap rows `a` and `b` are exchanged, as `exchange`
+leaves them; `first` and `second` are the ports the rows held. -/
+def swapped (rs : List Rank) (a b first second : Usize) : List Rank :=
+  placed (placed rs second a) first b
+
+/-- Exchanging rows `a` and `b` swaps their keys and keeps every port's. -/
+theorem exchange_post (rs : List Rank) (len : Nat) (h : Ranks rs len) (a b : Usize)
+    (ha : a.val < len) (hb : b.val < len) (first second : Usize)
+    (hf : first.val = ordAt rs a.val) (hs : second.val = ordAt rs b.val) :
+    Ranks (swapped rs a b first second) len ∧
+      (∀ j, keyOf (swapped rs a b first second) j = keyOf rs j) ∧
+      ks (swapped rs a b first second) len = sw (ks rs len) a.val b.val := by
+  have hle := h.len_le
+  have hfl := h.lt ha
+  have hsl := h.lt hb
+  have hkey : ∀ j, keyOf (swapped rs a b first second) j = keyOf rs j := fun j => by
+    rw [swapped, keyOf_placed, keyOf_placed]
+  have hrow : ∀ j, rowOf (swapped rs a b first second) j =
+      if j = ordAt rs a.val then some b.val
+      else if j = ordAt rs b.val then some a.val else rowOf rs j := fun j => by
+    rw [swapped, rowOf_placed _ _ _ (by rw [length_placed]; omega), rowOf_placed _ _ _ (by omega),
+      hf, hs]
+  have hord : ∀ j, ordAt (swapped rs a b first second) j =
+      if j = b.val then ordAt rs a.val else if j = a.val then ordAt rs b.val else ordAt rs j :=
+    fun j => by
+      rw [swapped, ordAt_placed _ _ _ (by rw [length_placed]; omega), ordAt_placed _ _ _ (by omega),
+        hf, hs]
+  have inj := @h.inj
+  have fwd := h.fwd
+  have bwd := h.bwd
+  have keyed := h.keyed
+  refine ⟨{ fwd := by grind, bwd := by grind, keyed := by grind }, hkey, ?_⟩
+  apply list_ext_get (by rw [ks_length, length_sw, ks_length])
   intro i
   rw [get_sw _ _ _ _ (by rw [ks_length]; exact ha) (by rw [ks_length]; exact hb)]
-  rw [get_ks]
-  show (if i < r.len.val then keyOf r (ordAt (swapped r a b first second) i) else none) = _
-  rw [hord, get_ks, get_ks, get_ks, iteT ha, iteT hb]
-  by_cases hi : i < r.len.val
-  · rw [iteT hi, iteT hi]; split <;> (try split) <;> rfl
-  · rw [iteF hi, iteF hi, iteF (by omega), iteF (by omega)]
+  simp only [get_ks, hkey, hord]
+  grind
+
+/-! ## One row whose key changed -/
 
 /-- A heap of `len` rows but for row `a`, whose item may come out before its
 parent or after its children; its children do not come out before its
@@ -323,14 +243,6 @@ structure HoleInv {T : Type} (lt : T → T → Bool) (rows : List (Option T)) (l
   order : ∀ i, i < len → 0 < i → i ≠ a → par i ≠ a → Ge lt rows i (par i)
   grand : 0 < a → ∀ c, c < len → 0 < c → par c = a → Ge lt rows c (par a)
   alt : a < len
-
-/-- Postcondition of `Ranked::up_loop`. -/
-structure UpLoopPost (n : Nat) (r r' : Rk) (at' : Usize) : Prop where
-  links : Links r' n
-  len_eq : r'.len = r.len
-  keys_eq : ∀ j, keyOf r' j = keyOf r j
-  down_inv : DownInv u128Lt (ks r') r.len.val at'.val
-  at_lt : at'.val < r.len.val
 
 theorem hole_step {T : Type} {lt : T → T → Bool} (o : Order lt) {rows : List (Option T)}
     {len a : Nat} (inv : HoleInv lt rows len a) (ha : 0 < a) (y : T)

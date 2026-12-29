@@ -8,7 +8,7 @@ import all FictionetWire.Groups.Network_take_loop_body
 /-! # Effect lemmas for `Network::take` and `Network::take_loop`
 
 Defines the named postcondition `Taken` and proves `take_loop_spec` and
-`take_spec` for `network/src/lib.rs`.
+`take_spec` for `crates/wire/src/lib.rs`.
 -/
 
 open Aeneas Aeneas.Std Result ControlFlow WP
@@ -19,7 +19,7 @@ namespace NetTake
 /-- What `take` leaves, for a machine `m` that stood for `s`: the machine
 stands for the model's state after `take`, which a run reaches; the packets
 left with the host are the ones the model refuses; the notes gained are the
-model's; the configuration and the current port are unchanged. -/
+model's; what the machine was made with and the current port are unchanged. -/
 structure Taken (c : NetworkSpec.Config) (m : Net) (s : NetworkSpec.State)
     (inputs : List Packet) (notes : List (fictionet_wire.Dropped Packet))
     (m' : Net) (rest : List Packet) (notes' : List (fictionet_wire.Dropped Packet)) : Prop where
@@ -28,19 +28,19 @@ structure Taken (c : NetworkSpec.Config) (m : Net) (s : NetworkSpec.State)
   refused_eq : rest.map bytesOf = (NetworkSpec.take s m.«at».val (inputs.map bytesOf) []).2.2
   notes_eq : ∃ ds, notes' = notes ++ ds ∧
     ds.map noteOf = (NetworkSpec.take s m.«at».val (inputs.map bytesOf) []).2.1.map shown
-  config_eq : m'.config = m.config
+  fixed_eq : fixed m' = fixed m
   at_eq : m'.«at» = m.«at»
 
 /-- The machine, the packets left and the notes the loop of `take` answers
 with, unpacked without deep numeric projections. -/
-def built (x : NetSetup.Config × Slice Lane × NetRanked.Rk × Usize × Time × U64 × U64 × U64 ×
+def built (x : Slice Link × Usize × NetLookup.Routing × Usize × Time × U64 × U64 × U64 ×
     fictionet_wire.Counts × List Packet × List (fictionet_wire.Dropped Packet)) :
     Net × List Packet × List (fictionet_wire.Dropped Packet) :=
-  let (cfg, lanes, firsts, r1) := x
+  let (links, ranked, routing, r1) := x
   let (at_, now, held, r2) := r1
   let (taken, delivered, drops, r3) := r2
   let (rest, notes) := r3
-  (fictionet_wire.Network.mk cfg lanes firsts at_ now held taken delivered drops, rest, notes)
+  (fictionet_wire.Network.mk links ranked routing at_ now held taken delivered drops, rest, notes)
 
 theorem take_loop_unfold (m : Net) (inputs : List Packet)
     (notes : List (fictionet_wire.Dropped Packet)) :
@@ -77,7 +77,7 @@ theorem take_loop_spec (c : NetworkSpec.Config) :
           reach := r
           refused_eq := rfl
           notes_eq := ⟨[], (List.append_nil _).symm, rfl⟩
-          config_eq := rfl
+          fixed_eq := rfl
           at_eq := rfl }
     · simp only [bind_ok, spec_ok, built]
       exact
@@ -85,7 +85,7 @@ theorem take_loop_spec (c : NetworkSpec.Config) :
           reach := r
           refused_eq := rfl
           notes_eq := ⟨[], (List.append_nil _).symm, rfl⟩
-          config_eq := rfl
+          fixed_eq := rfl
           at_eq := rfl }
   | cons p ps ih =>
     intro m s inv r notes attached
@@ -100,7 +100,7 @@ theorem take_loop_spec (c : NetworkSpec.Config) :
         show s.taken + 1 < 2 ^ 64
         scalar_tac
       simp only [bind_ok, uncurry_apply_pair]
-      step with arrive_spec c m s inv r p notes room as ⟨x1, ha1⟩
+      step with arrive_spec c m s inv r p notes room attached as ⟨x1, ha1⟩
       obtain ⟨m1, notes1⟩ := x1
       dsimp only at ha1
       obtain ⟨ds, hds, hdm⟩ := ha1.notes_eq
@@ -129,7 +129,7 @@ theorem take_loop_spec (c : NetworkSpec.Config) :
           notes_eq :=
             ⟨ds ++ ds2, by rw [hds2, hds, List.append_assoc], by
               rw [hunf]; simp only [List.map_append]; rw [hdm, hdm2]⟩
-          config_eq := hx.config_eq.trans ha1.config_eq
+          fixed_eq := hx.fixed_eq.trans ha1.fixed_eq
           at_eq := hx.at_eq.trans ha1.at_eq }
     · rename_i hge
       have full : ¬ s.taken + 1 < NetworkSpec.Limit := by
@@ -144,7 +144,7 @@ theorem take_loop_spec (c : NetworkSpec.Config) :
           reach := by rw [ht]; exact r
           refused_eq := by rw [ht]
           notes_eq := ⟨[], (List.append_nil _).symm, by rw [ht]; rfl⟩
-          config_eq := rfl
+          fixed_eq := rfl
           at_eq := rfl }
 
 /-- Taking a batch from the current port refines the spec's `take`: the

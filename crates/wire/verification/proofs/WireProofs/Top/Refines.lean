@@ -2,12 +2,11 @@ module
 
 public import NetworkRefinement
 public import WireProofs.Effect.Network.Step
-public import WireProofs.Inv.Net.Frame
+public import WireProofs.Effect.Network.Take
 public import WireProofs.Step.Create
 public import WireProofs.Step.View
 public import WireProofs.Step.Deliver
 public import WireProofs.Step.Wake
-public import WireProofs.Step.Take
 
 @[expose] public section
 
@@ -47,14 +46,14 @@ structure StepPost (c : NetworkSpec.Config) (m : Net) (s : NetworkSpec.State)
     (NetworkSpec.step s (tval now) m.«at».val (inputs.map bytesOf)).2.refused
   notes_eq : ∃ ds, notes' = notes ++ ds ∧ ds.map noteOf =
     (NetworkSpec.step s (tval now) m.«at».val (inputs.map bytesOf)).2.drops.map shown
-  config_eq : m'.config = m.config
+  fixed_eq : fixed m' = fixed m
   at_eq : m'.«at» = m.«at»
 
 /-- The translated `step` refines the spec's `step` at the machine's current
 port: the machine it leaves stands for the model's next state, and it answers
 with whether the port has a link, the model's wake, the packets the model
-refuses, and the model's notes after the ones given. The configuration and
-the current port are unchanged. -/
+refuses, and the model's notes after the ones given. What the machine was
+made with and the current port are unchanged. -/
 theorem step_spec (c : NetworkSpec.Config) (m : Net) (s : NetworkSpec.State) (inv : Inv c m s)
     (r : NetReach.Reach c s) (now : Time) (inputs : List Packet)
     (notes : List (fictionet_wire.Dropped Packet)) :
@@ -76,8 +75,9 @@ theorem step_spec (c : NetworkSpec.Config) (m : Net) (s : NetworkSpec.State) (in
   rw [ht, bind_ok]
   have inv1 := inv_advance inv now t htv
   have r1 := NetReach.advance r (tval now)
-  step with attached_spec m.config c inv.config m.«at» as ⟨b, hb⟩
-  subst hb
+  have attached : m.«at» < Slice.len m.links ↔ m.«at».val < c.links.length := by
+    rw [← inv.links_len]; scalar_tac
+  simp only [attached]
   by_cases att : m.«at».val < c.links.length
   · simp only [att, decide_true, ↓reduceIte]
     apply WP.spec_bind (NetTake.take_spec c _ _ inv1 r1 inputs notes att)
@@ -93,9 +93,9 @@ theorem step_spec (c : NetworkSpec.Config) (m : Net) (s : NetworkSpec.State) (in
         wake_eq := by rw [hstep]; exact hw
         refused_eq := by rw [hstep]; exact htk.refused_eq
         notes_eq := by rw [hstep]; exact htk.notes_eq
-        config_eq := htk.config_eq
+        fixed_eq := htk.fixed_eq
         at_eq := htk.at_eq }
-  · simp only [att, decide_false, Bool.false_eq_true, ↓reduceIte, bind_ok]
+  · simp only [att, decide_false, ↓reduceIte, bind_ok]
     step with NetWake.wake_spec c _ _ inv1 r1 as ⟨w, hw⟩
     have hstep := NetworkSpec.step_invalid (s := s) (now := tval now) (packets := inputs.map bytesOf)
       (by rw [cfg]; exact att)
@@ -105,7 +105,7 @@ theorem step_spec (c : NetworkSpec.Config) (m : Net) (s : NetworkSpec.State) (in
         wake_eq := by rw [hstep]; exact hw
         refused_eq := by rw [hstep]
         notes_eq := by rw [hstep]; exact ⟨[], by simp, rfl⟩
-        config_eq := rfl
+        fixed_eq := rfl
         at_eq := rfl }
 
 /-! ## The adapter -/
@@ -176,8 +176,8 @@ theorem port_sat {c : NetworkSpec.Config} {m : Net} {s : NetworkSpec.State}
     (usizeSat port).val = port ∨
       (¬ port < c.links.length ∧ ¬ (usizeSat port).val < c.links.length) := by
   have fits : c.links.length ≤ Usize.max := by
-    rw [← inv.lanes_len]
-    exact m.lanes.property
+    rw [← inv.links_len]
+    exact m.links.property
   have h1 := Usize.max_def
   have h2 : Usize.numBits = UScalarTy.Usize.numBits := Usize.numBits_def
   rw [h2] at h1
@@ -220,7 +220,7 @@ theorem stepCall_spec (c : NetworkSpec.Config) (m : Net)
     (packets : List Packet) :
     stepCall m now port packets ⦃ x =>
       Inv c x.1 (NetworkSpec.step s (tval now) port (packets.map bytesOf)).1 ∧
-      x.1.config = m.config ∧
+      fixed x.1 = fixed m ∧
       stepResult x.2 = (NetworkSpec.step s (tval now) port (packets.map bytesOf)).2.erase ⦄ := by
   unfold stepCall
   apply WP.spec_bind (NetBasics.at_spec m (usizeSat port))
@@ -237,7 +237,7 @@ theorem stepCall_spec (c : NetworkSpec.Config) (m : Net)
   obtain ⟨ds, hn, hd⟩ := hsp.notes_eq
   rw [step_sat inv r] at hinv2 hacc hwake hrest hd
   apply (spec_ok _).2
-  refine ⟨hinv2, hsp.config_eq, ?_⟩
+  refine ⟨hinv2, hsp.fixed_eq, ?_⟩
   rw [List.nil_append] at hn
   subst hn
   simp only [stepResult, NetworkSpec.StepOutput.erase, NetworkSpec.VisibleStep.mk.injEq]
@@ -247,7 +247,7 @@ theorem stepCall_spec (c : NetworkSpec.Config) (m : Net)
 theorem nextCall_spec (c : NetworkSpec.Config) (m : Net)
     (s : NetworkSpec.State) (inv : Inv c m s) (r : NetReach.Reach c s) (port : Nat) :
     nextCall m port ⦃ x =>
-      Inv c x.1 (NetworkSpec.next s port).1 ∧ x.1.config = m.config ∧
+      Inv c x.1 (NetworkSpec.next s port).1 ∧ fixed x.1 = fixed m ∧
       x.2.map deliveryOf = (NetworkSpec.next s port).2.map NetworkSpec.Delivery.erase ⦄ := by
   unfold nextCall
   apply WP.spec_bind (NetBasics.at_spec m (usizeSat port))
@@ -255,10 +255,11 @@ theorem nextCall_spec (c : NetworkSpec.Config) (m : Net)
   dsimp only at hm1 ⊢
   subst hm1
   apply WP.spec_bind (NetDeliver.next_spec c _ s (inv_at inv (usizeSat port)) r)
-  rintro ⟨o, m2⟩ ⟨inv2, ho, hc, _⟩
-  dsimp only at inv2 ho hc ⊢
+  rintro ⟨o, m2⟩ h
+  have inv2 := h.inv
+  have ho := h.delivery_eq
   rw [next_sat inv r] at inv2 ho
-  exact (spec_ok _).2 ⟨inv2, hc, ho⟩
+  exact (spec_ok _).2 ⟨inv2, h.fixed_eq, ho⟩
 
 /-- A step at a 64-bit time answers, with the spec's step. -/
 theorem stepAt_spec (c : NetworkSpec.Config) (m : Net)
@@ -266,7 +267,7 @@ theorem stepAt_spec (c : NetworkSpec.Config) (m : Net)
     (packets : List Packet) (timely : now < NetworkSpec.Limit) :
     ∃ x, stepAt m now port packets = some x ∧
       Inv c x.1 (NetworkSpec.step s now port (packets.map bytesOf)).1 ∧
-      x.1.config = m.config ∧
+      fixed x.1 = fixed m ∧
       stepResult x.2 = (NetworkSpec.step s now port (packets.map bytesOf)).2.erase := by
   obtain ⟨t, ht, htv⟩ := NetCreate.scalarOf_fits (ty := .U64) (n := now)
     (by simpa [NetworkSpec.Limit] using timely)
@@ -287,7 +288,7 @@ theorem stepAt_late (m : Net) (now port : Nat) (packets : List Packet)
 theorem nextAt_spec (c : NetworkSpec.Config) (m : Net)
     (s : NetworkSpec.State) (inv : Inv c m s) (r : NetReach.Reach c s) (port : Nat) :
     ∃ x, nextAt m port = some x ∧
-      Inv c x.1 (NetworkSpec.next s port).1 ∧ x.1.config = m.config ∧
+      Inv c x.1 (NetworkSpec.next s port).1 ∧ fixed x.1 = fixed m ∧
       x.2.map deliveryOf = (NetworkSpec.next s port).2.map NetworkSpec.Delivery.erase :=
   NetCreate.toOption_spec (nextCall_spec c m s inv r port)
 
@@ -312,13 +313,16 @@ theorem bytes_cover (bytes : NetworkSpec.Bytes) (short : bytes.length < 2 ^ 32) 
 /-! ## The simulation -/
 
 /-- The translated network follows the model. A machine stands for a model
-state, and its configuration, lookup trees included, is the value the setup
-calls built from the spec's configuration over the memory `Size::of` names. -/
+state, and what it was made with (`fixed`: its links' delays, gateway marks
+and rooms, its routes and their lookup trees) is what `create` made. -/
 def sim : NetworkSpec.Simulation translated where
-  Inv c m s := NetModel.Inv c m s ∧ NetCreate.build c = ok m.config ∧ NetCreate.Sized m.config c
+  Inv c m s := NetModel.Inv c m s ∧ (NetCreate.create c).map fixed = some (fixed m)
   bytes_cover := bytes_cover
-  creation := fun c valid small => NetCreate.creates c valid (NetCreate.small_room c small)
-  created := fun c m valid made => NetCreate.created c valid m made
+  creation := fun c valid small =>
+    (NetCreate.create_spec c valid (NetCreate.small_room c small)).imp fun _ h => h.1
+  created := fun c m valid made =>
+    ⟨(NetCreate.created c valid m made).1,
+      congrArg (Option.map fixed) (show NetCreate.create c = some m from made)⟩
   represents := fun c m model _ reach inv => (NetView.view_represents c m model inv.1 reach).toRepresents
   step_answers := by
     intro c m model now source packets valid reach inv timely
@@ -333,7 +337,7 @@ def sim : NetworkSpec.Simulation translated where
       obtain ⟨hinv, hc, hout⟩ := hpost
       rw [stepped] at hx
       cases hx
-      exact ⟨⟨hinv, by rw [hc]; exact inv.2.1, by rw [hc]; exact inv.2.2⟩, hout⟩
+      exact ⟨⟨hinv, by rw [hc]; exact inv.2⟩, hout⟩
     · rw [stepAt_late m now source packets timely] at stepped
       cases stepped
   next_answers := by
@@ -347,7 +351,7 @@ def sim : NetworkSpec.Simulation translated where
     obtain ⟨hinv, hc, hout⟩ := hpost
     rw [pulled] at hx
     cases hx
-    exact ⟨⟨hinv, by rw [hc]; exact inv.2.1, by rw [hc]; exact inv.2.2⟩, hout⟩
+    exact ⟨⟨hinv, by rw [hc]; exact inv.2⟩, hout⟩
 
 /-! ## Named witnesses for spec-level lifts -/
 
@@ -357,20 +361,18 @@ structure SimLift (c : NetworkSpec.Config) (m : Net) (history : List NetworkSpec
   run : NetworkSpec.Run c (NetworkSpec.initial c) modelHistory model
   erased : modelHistory.map NetworkSpec.Entry.erase = history
   inv : NetModel.Inv c m model
-  built : NetCreate.build c = ok m.config
-  sized : NetCreate.Sized m.config c
+  fixed_eq : (NetCreate.create c).map fixed = some (fixed m)
 
 theorem simLift (c : NetworkSpec.Config) (m : Net) (history : List NetworkSpec.VisibleEntry)
     (valid : c.Valid) (exec : NetworkSpec.Execution translated c m history) :
     ∃ mh model, SimLift c m history mh model := by
   obtain ⟨mh, model, run, rest⟩ := sim.lift c m history valid exec
-  obtain ⟨erased, inv, built, sized⟩ := rest
+  obtain ⟨erased, inv, fixed_eq⟩ := rest
   exact ⟨mh, model,
     { run := run
       erased := erased
       inv := inv
-      built := built
-      sized := sized }⟩
+      fixed_eq := fixed_eq }⟩
 
 /-- Named bundle for `translated_refines.trace_lift`. -/
 structure TraceLift (c : NetworkSpec.Config) (m : Net) (history : List NetworkSpec.VisibleEntry)
@@ -390,8 +392,8 @@ theorem new_represents (setup : Setup) (c : NetworkSpec.Config) (valid : c.Valid
     (v6 : 1 + 128 * NetLookupBuild.routesOf true c.routes ≤ setup.v6.val.length) :
     fictionet_wire.Network.new mem setup ⦃ r => ∃ m, r = .Ok m ∧
       NetworkSpec.Represents translated m (NetworkSpec.initial c) ⦄ := by
-  apply WP.spec_mono (NetCreate.new_inv cfg c built memory hlanes hrows horder hplaces htimes)
-  rintro r ⟨m, rfl, inv, _⟩
+  apply WP.spec_mono (NetCreate.new_inv setup c valid stands v4 v6)
+  rintro r ⟨m, rfl, _, inv⟩
   exact ⟨m, rfl,
     (NetView.view_represents c m (NetworkSpec.initial c) inv ⟨[], NetworkSpec.Run.empty⟩).toRepresents⟩
 
@@ -487,7 +489,7 @@ theorem config_fixed : ∀ c m history, c.Valid → NetworkSpec.Execution transl
     (NetCreate.create c).map fixed = some (fixed m) := by
   intro c m history valid exec
   obtain ⟨_, _, sl⟩ := simLift c m history valid exec
-  exact sl.built
+  exact sl.fixed_eq
 
 /-- The machine's memory is fixed by its configuration: after any execution
 it is a link per port with a row for each packet the link holds, a row per
@@ -495,18 +497,8 @@ route, and the nodes `Size::of` names for the routes of each family. -/
 theorem memory_bound : ∀ c m history, c.Valid → NetworkSpec.Execution translated c m history →
     MemoryBound c m := by
   intro c m history valid exec
-  obtain ⟨_, _, sl⟩ := simLift c m history valid exec
-  exact
-    { lanes_len := sl.inv.lanes_len
-      lane_len := sl.inv.lane_len
-      firsts_order := sl.inv.firsts.links.cap
-      firsts_rows := sl.inv.firsts.links.rows_len
-      firsts_times := sl.inv.firsts.links.times_len
-      config_links := sl.sized.links
-      config_gateways := sl.sized.gateways
-      config_routes := sl.sized.routes
-      config_v4 := sl.sized.v4
-      config_v6 := sl.sized.v6 }
+  obtain ⟨m0, made, e⟩ := Option.map_eq_some_iff.1 (config_fixed c m history valid exec)
+  exact (NetCreate.created c valid m0 made).2.of_fixed e.symm
 
 /-- The public `held()` is the number of packets in links, and every packet
 taken is delivered, dropped or held: after any execution, taken = delivered
@@ -555,7 +547,7 @@ theorem untrusted_cannot_move_trusted : ∀ c m1 history1 m2 history2, c.Valid �
   have b1 := config_fixed c m1 history1 valid e1
   have b2 := config_fixed c m2 history2 valid e2
   rw [b1] at b2
-  exact ⟨by simpa using b2, fun same =>
+  exact ⟨Option.some.inj b2, fun same =>
     (NetworkSpec.untrusted_cannot_move_trusted translated_refines c m1 history1 m2 history2
       valid e1 e2 same).2⟩
 
