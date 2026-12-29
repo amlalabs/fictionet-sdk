@@ -958,28 +958,28 @@ theorem intake_upper_room_witness :
     rw [rules.Http1.room_above, room]
     simp only [bind_ok, ↓reduceIte, short]
 
-/-- A five-octet replacement and the caller operations used by the room retry. -/
-theorem intake_room_retry_callbacks :
-    let returns := fun {A : Type} (call : Result A) => ∃ value, call = ok value
-    ∃ bytes : Slice U8,
-      sliceRef.as_ref bytes = ok bytes ∧ 5 ≤ bytes.length ∧
-      returns (sliceMut.as_mut bytes) ∧
-      (∀ b, returns (sliceRef.as_ref b)) ∧
-      (∀ b, returns (sliceClone.clone b)) ∧
-      (∀ head, returns (hHU.octets head) ∧ returns (hHU.fields head) ∧
-        ∀ i, returns (hHU.field head i)) ∧
-      (∀ clock time, returns (NoClock.Insts.Fictionet_engine_http1Clock.date clock time)) ∧
-      (∀ knowledge,
-        (∀ fieldName, returns (kKU.list_based knowledge fieldName) ∧
-          returns (kKU.connection_specific knowledge fieldName) ∧
-          returns (kKU.end_to_end knowledge fieldName) ∧
-          returns (kKU.trailer_allowed knowledge fieldName)) ∧
-        (∀ fieldName value, returns (kKU.sensitive_field knowledge fieldName value)) ∧
-        (∀ proto, returns (kKU.other_default_port knowledge proto) ∧
-          returns (kKU.honors_request knowledge proto)) ∧
-        (∀ below above, returns (kKU.layer_below knowledge below above)) ∧
-        (∀ actual offered, returns (kKU.prefers knowledge actual offered))) := by
-  refine ⟨trailerRetryBytes, rfl, by simp [trailerRetryBytes], ⟨(trailerRetryBytes, id), rfl⟩,
+private def RetryCallbacks (bytes : Slice U8) : Prop :=
+  let returns := fun {A : Type} (call : Result A) => ∃ value, call = ok value
+  sliceRef.as_ref bytes = ok bytes ∧ 5 ≤ bytes.length ∧
+  returns (sliceMut.as_mut bytes) ∧
+  (∀ b, returns (sliceRef.as_ref b)) ∧
+  (∀ b, returns (sliceClone.clone b)) ∧
+  (∀ head, returns (hHU.octets head) ∧ returns (hHU.fields head) ∧
+    ∀ i, returns (hHU.field head i)) ∧
+  (∀ clock time, returns (NoClock.Insts.Fictionet_engine_http1Clock.date clock time)) ∧
+  (∀ knowledge,
+    (∀ fieldName, returns (kKU.list_based knowledge fieldName) ∧
+      returns (kKU.connection_specific knowledge fieldName) ∧
+      returns (kKU.end_to_end knowledge fieldName) ∧
+      returns (kKU.trailer_allowed knowledge fieldName)) ∧
+    (∀ fieldName value, returns (kKU.sensitive_field knowledge fieldName value)) ∧
+    (∀ proto, returns (kKU.other_default_port knowledge proto) ∧
+      returns (kKU.honors_request knowledge proto)) ∧
+    (∀ below above, returns (kKU.layer_below knowledge below above)) ∧
+    (∀ actual offered, returns (kKU.prefers knowledge actual offered)))
+
+private theorem retry_callbacks : RetryCallbacks trailerRetryBytes := by
+  refine ⟨rfl, by simp [trailerRetryBytes], ⟨(trailerRetryBytes, id), rfl⟩,
     (fun b => ⟨b, rfl⟩), (fun b => ⟨b, rfl⟩), ?_, ?_, ?_⟩
   · exact fun _ => ⟨⟨_, rfl⟩, ⟨_, rfl⟩, fun _ => ⟨_, rfl⟩⟩
   · exact fun _ _ => ⟨_, rfl⟩
@@ -987,6 +987,10 @@ theorem intake_room_retry_callbacks :
     exact ⟨fun _ => ⟨⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩⟩,
       fun _ _ => ⟨_, rfl⟩, fun _ => ⟨⟨_, rfl⟩, ⟨_, rfl⟩⟩,
       fun _ _ => ⟨_, rfl⟩, fun _ _ => ⟨_, rfl⟩⟩
+
+/-- A five-octet replacement and the caller operations used by the room retry. -/
+theorem intake_room_retry_callbacks : ∃ bytes, RetryCallbacks bytes :=
+  ⟨trailerRetryBytes, retry_callbacks⟩
 
 private abbrev RetryEngine :=
   Http1 (Slice U8) Unit Unit NoClock 1024#usize 270#usize 1#usize 6#usize 6#usize
@@ -1068,6 +1072,100 @@ theorem intake_room_retry_run :
   · simp only [Http1.take_above, room, bind_ok, ↓reduceIte, trailer_preflight live, enough,
       time, finish]
   · rw [same, slot]
+
+private abbrev RetryIntake :=
+  RetryEngine → fictionet_core.Time → Command (Slice U8) Unit →
+    Result (core.result.Result Unit (CommandRefused (Slice U8) Unit) × RetryEngine)
+
+private def RetryStarted (states : Nat → Option RetryEngine) : Prop :=
+  ∃ config server knowledge clock initial,
+    Http1.new 1024#usize 270#usize 1#usize 6#usize 6#usize sliceRef sliceMut sliceClone hHU kKU
+      fixtureClock config server knowledge clock = ok (some initial) ∧ states 0 = some initial
+
+private def RetryTurn (take : RetryIntake) (states : Nat → Option RetryEngine) (i : Nat) : Prop :=
+  match states i with
+  | none => states (i + 1) = none
+  | some before =>
+    let stateOf := fun {A : Type} (call : Result (A × RetryEngine)) =>
+      do
+        let (_, after) ← call
+        ok after
+    ∃ read,
+      ((∃ time event, read = stateOf (Http1.take_below sliceRef sliceMut sliceClone hHU kKU
+        fixtureClock before time event)) ∨
+        (∃ time command, read = stateOf (take before time command)) ∨
+        (∃ time, read = stateOf (Http1.step sliceRef sliceMut sliceClone hHU kKU fixtureClock
+          before time)) ∨
+        read = stateOf (Http1.give_above sliceRef sliceMut sliceClone hHU kKU fixtureClock before) ∨
+        read = stateOf (Http1.give_below sliceRef sliceMut sliceClone hHU kKU fixtureClock before)) ∧
+      states (i + 1) = match read.match with
+        | .ok after => some after
+        | _ => none
+
+private theorem retry_refusal_turn (take : RetryIntake) (s : RetryEngine)
+    (refused : take s 0#u64 trailerCommand = ok (.Err (.Room trailerCommand 5#usize), s)) :
+    ∀ i, i < 1 → RetryTurn take (fun _ => some s) i := by
+  intro _ _
+  refine ⟨ok s, Or.inr (Or.inl ⟨0#u64, trailerCommand, ?_⟩), rfl⟩
+  simp [refused]
+
+/-- The first refusal is a public step that preserves the reached engine. -/
+theorem reached_room_retry_witness :
+    ∃ (states : Nat → Option RetryEngine) (s after : RetryEngine),
+      RetryStarted states ∧
+      (∀ i, i < 1 → RetryTurn (Http1.take_above sliceRef sliceMut sliceClone hHU kKU fixtureClock)
+        states i) ∧ states 1 = some s ∧
+      Http1.take_above sliceRef sliceMut sliceClone hHU kKU fixtureClock
+        s 0#u64 trailerCommand = ok (.Err (.Room trailerCommand 5#usize), s) ∧
+      Http1EnginePorts.commandBuffer trailerCommand =
+        some (Slice.new U8, fun bytes => .FinishWith () bytes) ∧
+      RetryCallbacks trailerRetryBytes ∧
+      Http1.take_above sliceRef sliceMut sliceClone hHU kKU fixtureClock
+        s 0#u64 (.FinishWith () trailerRetryBytes) = ok (.Ok (), after) := by
+  obtain ⟨s, after, made, refused, taken, _, _, _⟩ := intake_room_retry_run
+  exact ⟨fun _ => some s, s, after, ⟨cfg, true, (), (), s, made, rfl⟩,
+    retry_refusal_turn _ s refused, rfl, refused, rfl, retry_callbacks, taken⟩
+
+/-- A mutant that changes a successful trailer command into a repeated room refusal. -/
+def mutRepeatRoom {B H K C : Type} {HEAD LINES PENDING USER WIRE : Usize}
+    (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slice U8))
+    (cB : core.clone.Clone B) (hH : fields.Head H)
+    (kK : fictionet_proto_http1.http1.send.Knowledge K) (cC : Clock C)
+    (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (now : fictionet_core.Time)
+    (command : Command B H) : Result (core.result.Result Unit (CommandRefused B H) ×
+        Http1 B H K C HEAD LINES PENDING USER WIRE) := do
+  let (answer, after) ← Http1.take_above aR aM cB hH kK cC s now command
+  match command, answer with
+  | .FinishWith _ _, .Ok () => ok (.Err (.Room command 5#usize), s)
+  | _, _ => ok (answer, after)
+
+theorem reached_room_retry_mutant_run :
+    ∃ (states : Nat → Option RetryEngine) (s : RetryEngine),
+      RetryStarted states ∧
+      (∀ i, i < 1 → RetryTurn (mutRepeatRoom sliceRef sliceMut sliceClone hHU kKU fixtureClock)
+        states i) ∧ states 1 = some s ∧
+      mutRepeatRoom sliceRef sliceMut sliceClone hHU kKU fixtureClock
+        s 0#u64 trailerCommand = ok (.Err (.Room trailerCommand 5#usize), s) ∧
+      Http1EnginePorts.commandBuffer trailerCommand =
+        some (Slice.new U8, fun bytes => .FinishWith () bytes) ∧
+      RetryCallbacks trailerRetryBytes ∧
+      ¬ ∃ answer after,
+        mutRepeatRoom sliceRef sliceMut sliceClone hHU kKU fixtureClock
+            s 0#u64 (.FinishWith () trailerRetryBytes) = ok (answer, after) ∧
+          ∀ rejected needed, answer ≠ .Err (.Room rejected needed) := by
+  obtain ⟨s, _, made, refused, taken, _, _, _⟩ := intake_room_retry_run
+  have same : mutRepeatRoom sliceRef sliceMut sliceClone hHU kKU fixtureClock
+      s 0#u64 trailerCommand = ok (.Err (.Room trailerCommand 5#usize), s) := by
+    simp [mutRepeatRoom, refused]
+  have repeated : mutRepeatRoom sliceRef sliceMut sliceClone hHU kKU fixtureClock
+      s 0#u64 (.FinishWith () trailerRetryBytes) =
+        ok (.Err (.Room (.FinishWith () trailerRetryBytes) 5#usize), s) := by
+    simp [mutRepeatRoom, taken]
+  refine ⟨fun _ => some s, s, ⟨cfg, true, (), (), s, made, rfl⟩,
+    retry_refusal_turn _ s same, rfl, same, rfl, retry_callbacks, ?_⟩
+  rintro ⟨answer, result, run, noRoom⟩
+  have answered := (Prod.mk.inj (Library.ok_inj (run.symm.trans repeated))).1
+  exact noRoom _ _ answered
 
 /-- The queued application event blocks reading, leaving a new segment in the sole receive slot. -/
 private theorem paused_receiver_data (head : fields.Head Unit) {s primed : RetryEngine}
