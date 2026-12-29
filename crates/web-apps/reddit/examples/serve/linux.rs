@@ -9,9 +9,9 @@ use std::path::Path;
 use std::time::{self, SystemTime, UNIX_EPOCH};
 
 use fictionet_core::{Address, Cidr};
+use fictionet_net::address::HardwareAddress;
 use fictionet_net::error::{RecvError, SendError};
 use fictionet_net::time::Instant;
-use fictionet_net::address::HardwareAddress;
 use fictionet_net::{Limits, Net, OwnedNet, Secrets, TcpStream};
 use fictionet_web_app_reddit::{API, HOST, Reddit, Request, Start};
 

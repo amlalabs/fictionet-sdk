@@ -5,9 +5,9 @@
 
 use super::accept_wire::{ACK, Host, ISS, SYN, Wire, peer};
 use fictionet_core::{Address, Cidr};
+use fictionet_net::address::HardwareAddress;
 use fictionet_net::phy::Medium;
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{Limits, Net, TcpStream};
 use std::collections::BTreeSet;
 
