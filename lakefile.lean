@@ -1550,6 +1550,7 @@ input_file protoX509AcceptancePins where
     `TcpProtoSpec.UserTimeoutPutOffWitnesses,
     `TcpProtoSpec.UserTimeoutProbeWitnesses,
     `TcpProtoSpec.ProbePutOffWitnesses,
+    `TcpProtoSpec.TimerExpiryWitnesses,
     `TcpProtoSpec.PassiveRetryResendWitnesses, `TcpProtoSpec.OldSynWitnesses,
     `TcpProtoSpec.EcnRefusedWitnesses,
     `TcpProtoSpec.SizeRefusalInputWitnesses, `TcpProtoSpec.SizeRefusalLostWitnesses,
