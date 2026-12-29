@@ -24,6 +24,14 @@ a rate limit, address translation, virtual machines that come and go, and one
 without a heap. `cargo test -p fictionet-router` runs them all.
 
 It is tested packet by packet against Linux as a router
-(`cargo xtask difftest --part router`). It is not proved. The rules it follows
-are in [`rfc/router`](https://github.com/amlalabs/fictionet-sdk/tree/main/rfc/router),
-with a list of where it departs from them.
+(`cargo xtask difftest --part router`). The rules it follows are in
+[`rfc/router`](https://github.com/amlalabs/fictionet-sdk/tree/main/rfc/router), with a
+list of where it departs from them.
+
+The theorem `router_answers`, in
+[`RouterAcceptance.lean`](https://github.com/amlalabs/fictionet-sdk/blob/main/crates/router/verification/RouterAcceptance.lean),
+says that every call returns after a bounded number of steps, and that the router comes
+to rest when nothing comes in. It asks that the calls of your devices and of your rule
+return. It covers a router on arrays or a `Vec`. It is not yet shown for one on borrowed
+slices, nor for a rule that is a function, like the one above. That packets go only where
+the routes and the rule send them is not proved yet.
