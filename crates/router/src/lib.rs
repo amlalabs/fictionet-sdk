@@ -31,7 +31,7 @@
 //! use fictionet_net::Route;
 //! use fictionet_net::phy::Device;
 //! use fictionet_net::time::Instant;
-//! use fictionet_net::wire::HardwareAddress;
+//! use fictionet_net::address::HardwareAddress;
 //! use fictionet_router::{LinkSecrets, Port, Router, Slot};
 //!
 //! const WAN: usize = 1;
@@ -151,7 +151,7 @@
 //! use fictionet_net::phy::{Device, DeviceCapabilities, Loopback, Medium};
 //! use fictionet_net::socket::LocalPort;
 //! use fictionet_net::time::Instant;
-//! use fictionet_net::wire::{HardwareAddress, IpProtocol};
+//! use fictionet_net::address::{HardwareAddress, IpProtocol};
 //! use fictionet_net::{Limits, Net, OwnedNet, Route, Secrets};
 //! use fictionet_router::{Hop, LinkSecrets, Packet, Port, Refusal, Router, Slot};
 //! use std::error::Error;

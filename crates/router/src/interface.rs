@@ -9,8 +9,8 @@ use fictionet_layer_ip::{
     Cidr4, Cidr6, GivenAddrs, IFACE_MAX_ADDR_COUNT, Limit, mask4, select_source4, select_source6,
 };
 use fictionet_layer_link::{Arenas, Config, Link, Medium, RouterLink, Sources};
+use fictionet_net::address::HardwareAddress;
 use fictionet_net::phy::{Device, Medium as DeviceMedium};
-use fictionet_net::wire::HardwareAddress;
 
 use crate::kinds::{anycast_of, is_broadcast_of, is_link_local, is_v4, may_hold, same};
 use crate::message::Neighbor;

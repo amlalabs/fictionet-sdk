@@ -91,9 +91,9 @@ pub struct Limits {
     pub udp_datagrams: usize,
     /// Octets each UDP queue holds.
     pub udp_queue_bytes: usize,
-    /// Neighbours of each family the network knows at once, 0 for the
+    /// Neighbors of each family the network knows at once, 0 for the
     /// default.
-    pub neighbours: usize,
+    pub neighbors: usize,
 }
 
 /// The receive callback: the oldest received frame and its length, or

@@ -407,9 +407,9 @@ mod ours {
 
     use super::support::{SECRETS, net_limits};
     use fictionet_core::{Address, Cidr, Endpoint};
+    use fictionet_net::address::{EthernetAddress, HardwareAddress};
     use fictionet_net::error::SendError;
     use fictionet_net::socket::tcp;
-    use fictionet_net::wire::{EthernetAddress, HardwareAddress};
     use fictionet_net::{Limits, Net, OwnedNet, TcpStream, UdpMetadata, UdpSocket};
 
     super::pipe::pipe!(fictionet_net, 128);

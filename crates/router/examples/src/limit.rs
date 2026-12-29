@@ -5,9 +5,9 @@ use std::io;
 
 use fictionet_core::{Address, Cidr};
 use fictionet_net::Route;
+use fictionet_net::address::{HardwareAddress, Ipv4Address};
 use fictionet_net::phy::Device;
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::wire::{HardwareAddress, Ipv4Address};
 use fictionet_router::{LinkSecrets, Origin, Packet, Port, Refusal, Router, Rule, Slot};
 
 const GUESTS: usize = 1;

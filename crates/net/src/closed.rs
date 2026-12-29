@@ -8,7 +8,7 @@
 //! # use fictionet_net::{Limits, Net, Secrets};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
-//! # use fictionet_net::wire::HardwareAddress;
+//! # use fictionet_net::address::HardwareAddress;
 //! # let mut device = Loopback::new(Medium::Ip);
 //! # let secrets = |n: u8| Secrets {
 //! #     tcp_sequence_numbers: [n; 32],
@@ -30,7 +30,7 @@
 //! # use fictionet_net::{Limits, Net, Secrets};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
-//! # use fictionet_net::wire::HardwareAddress;
+//! # use fictionet_net::address::HardwareAddress;
 //! # let mut device = Loopback::new(Medium::Ip);
 //! # let secrets = |n: u8| Secrets {
 //! #     tcp_sequence_numbers: [n; 32],
@@ -52,7 +52,7 @@
 //! # use fictionet_net::{Limits, Net, Secrets};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
-//! # use fictionet_net::wire::HardwareAddress;
+//! # use fictionet_net::address::HardwareAddress;
 //! # let mut device = Loopback::new(Medium::Ip);
 //! # let secrets = |n: u8| Secrets {
 //! #     tcp_sequence_numbers: [n; 32],
@@ -74,7 +74,7 @@
 //! # use fictionet_net::{Limits, Net, Secrets};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
-//! # use fictionet_net::wire::HardwareAddress;
+//! # use fictionet_net::address::HardwareAddress;
 //! # let mut device = Loopback::new(Medium::Ip);
 //! # let secrets = |n: u8| Secrets {
 //! #     tcp_sequence_numbers: [n; 32],
@@ -96,7 +96,7 @@
 //! # use fictionet_net::{Limits, Net, Secrets};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
-//! # use fictionet_net::wire::HardwareAddress;
+//! # use fictionet_net::address::HardwareAddress;
 //! # let mut device = Loopback::new(Medium::Ip);
 //! # let secrets = |n: u8| Secrets {
 //! #     tcp_sequence_numbers: [n; 32],
@@ -118,7 +118,7 @@
 //! # use fictionet_net::{Limits, Net, Secrets};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
-//! # use fictionet_net::wire::HardwareAddress;
+//! # use fictionet_net::address::HardwareAddress;
 //! # let mut device = Loopback::new(Medium::Ip);
 //! # let secrets = |n: u8| Secrets {
 //! #     tcp_sequence_numbers: [n; 32],
@@ -140,7 +140,7 @@
 //! # use fictionet_net::{Limits, Net, Secrets};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
-//! # use fictionet_net::wire::HardwareAddress;
+//! # use fictionet_net::address::HardwareAddress;
 //! # let mut device = Loopback::new(Medium::Ip);
 //! # let secrets = |n: u8| Secrets {
 //! #     tcp_sequence_numbers: [n; 32],
@@ -162,7 +162,7 @@
 //! # use fictionet_net::{Limits, Net, Secrets};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
-//! # use fictionet_net::wire::HardwareAddress;
+//! # use fictionet_net::address::HardwareAddress;
 //! # let mut device = Loopback::new(Medium::Ip);
 //! # let secrets = |n: u8| Secrets {
 //! #     tcp_sequence_numbers: [n; 32],
@@ -184,7 +184,7 @@
 //! # use fictionet_net::{Limits, Net, Secrets};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
-//! # use fictionet_net::wire::HardwareAddress;
+//! # use fictionet_net::address::HardwareAddress;
 //! # let mut device = Loopback::new(Medium::Ip);
 //! # let secrets = |n: u8| Secrets {
 //! #     tcp_sequence_numbers: [n; 32],

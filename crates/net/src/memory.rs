@@ -10,7 +10,7 @@
 pub use crate::iface::owned::{OwnedTcp, OwnedUdp};
 /// In place of an allocator, in the type of a network on memory you lend.
 pub use fictionet_block::Borrowed;
-/// Link memory whose places for neighbours the link owns, from the allocator
+/// Link memory whose places for neighbors the link owns, from the allocator
 /// `A`.
 pub type OwnedLink<A = DefaultAllocator> = fictionet_layer_link::OwnedLink<A>;
 /// The allocator of a network that was given none

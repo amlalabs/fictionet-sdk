@@ -11,9 +11,9 @@
 use core::mem::MaybeUninit;
 
 use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_net::address::HardwareAddress;
 use fictionet_net::phy::{FixedLoopback, Medium};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{Error, Limits, Net, Secrets};
 
 /// The most this program ever uses: two UDP sockets, each queuing 2
@@ -23,7 +23,7 @@ const MAX: Limits = Limits::new()
     .udp_sockets(2)
     .udp_datagrams(2)
     .udp_queue_bytes(1500)
-    .neighbours(8);
+    .neighbors(8);
 
 fn main() -> Result<(), Error> {
     // 4 frames of 1500 bytes.
@@ -68,7 +68,7 @@ fn main() -> Result<(), Error> {
         assert_eq!(data, message);
     })?;
     println!(
-        "the network keeps its sockets and neighbours in {} bytes",
+        "the network keeps its sockets and neighbors in {} bytes",
         MAX.memory_bytes()
     );
     Ok(())

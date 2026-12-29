@@ -144,7 +144,7 @@ impl core::fmt::Display for Error {
                 return BootstrapError::Refused(BootstrapRefusal::NotAnyIpv4).fmt(f);
             }
             Self::NotAcquiring => {
-                return BootstrapError::Refused(BootstrapRefusal::NotHere).fmt(f);
+                return BootstrapError::Refused(BootstrapRefusal::NotAcquiring).fmt(f);
             }
             Self::Layout(e) => return e.fmt(f),
             Self::PrefixTooLong => return PrefixTooLong.fmt(f),
@@ -256,7 +256,7 @@ impl From<BootstrapRefusal> for Error {
             BootstrapRefusal::NotBound => Self::NotBound,
             BootstrapRefusal::NotAnyIpv4 => Self::NotAnyIpv4,
             BootstrapRefusal::PortShared => Self::PortShared,
-            BootstrapRefusal::NotHere => Self::NotAcquiring,
+            BootstrapRefusal::NotAcquiring => Self::NotAcquiring,
         }
     }
 }

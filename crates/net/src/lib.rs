@@ -29,7 +29,7 @@
 //! use fictionet_net::phy::{Loopback, Medium};
 //! use fictionet_net::socket::LocalPort;
 //! use fictionet_net::time::Instant;
-//! use fictionet_net::wire::HardwareAddress;
+//! use fictionet_net::address::HardwareAddress;
 //! use fictionet_net::{Limits, Net, Secrets};
 //!
 //! fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -92,7 +92,7 @@
 //!   handle, and you name a socket by it: `net.tcp_mut(&stream).send(..)`.
 //!   Dropping the handle does not close the socket. [`Net::close`] does.
 //! - **Memory is set at the start.** [`Limits`] says how many sockets there are,
-//!   how large their buffers are and how many neighbours the network knows.
+//!   how large their buffers are and how many neighbors the network knows.
 //!   Nothing grows later. It comes from the global allocator, or from
 //!   [one of yours](Builder::allocator), and running out is an error, not a
 //!   panic.
@@ -127,6 +127,7 @@ extern crate alloc;
 #[cfg(all(test, feature = "std"))]
 extern crate std;
 
+pub mod address;
 #[cfg(doctest)]
 mod closed;
 pub mod error;
@@ -141,7 +142,6 @@ mod refused;
 mod set_tests;
 pub mod socket;
 pub mod time;
-pub mod wire;
 
 pub use fictionet_stack::iface::{PollIngressSingleResult, PollResult};
 pub use iface::types::{IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, Route, RouteList};

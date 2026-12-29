@@ -32,6 +32,7 @@ alloc = [
     "dep:fictionet-web-app-reddit",
 ]
 socket-tcp-cubic = ["fictionet-net/socket-tcp-cubic"]
+small = ["fictionet-net/small"]
 rustls = ["std", "dep:fictionet-tls-rustls"]
 
 [[example]]

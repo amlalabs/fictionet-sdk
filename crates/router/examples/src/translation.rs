@@ -6,9 +6,9 @@ use std::io;
 
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::Route;
+use fictionet_net::address::{HardwareAddress, IpProtocol, Ipv4Address};
 use fictionet_net::phy::Device;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpProtocol, Ipv4Address};
 use fictionet_router::{Hop, LinkSecrets, Packet, Port, Refusal, Router, Rule, Slot};
 
 const WAN: usize = 1;

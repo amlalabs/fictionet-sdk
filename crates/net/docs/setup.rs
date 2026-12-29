@@ -19,7 +19,7 @@ fn secrets() -> Result<fictionet_net::Secrets, fictionet_net::Error> {
 fn network() -> Result<(fictionet_net::OwnedNet, fictionet_net::phy::Loopback), fictionet_net::Error> {
     let mut device = fictionet_net::phy::Loopback::new(fictionet_net::phy::Medium::Ip);
     let limits = fictionet_net::Limits::new().tcp_sockets(8).udp_sockets(4);
-    let mut net = fictionet_net::Net::builder(fictionet_net::wire::HardwareAddress::Ip, secrets()?, limits)
+    let mut net = fictionet_net::Net::builder(fictionet_net::address::HardwareAddress::Ip, secrets()?, limits)
         .build(&mut device, fictionet_net::time::Instant::ZERO)?;
     net.set_ip_addrs(&[fictionet_core::Cidr::new(ADDRESS, 24)?])?;
     Ok((net, device))

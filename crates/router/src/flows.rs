@@ -2,7 +2,7 @@
 
 use fictionet_codec::checksum::{Internet, internet};
 use fictionet_core::{Address, Endpoint};
-use fictionet_net::wire::IpProtocol;
+use fictionet_net::address::IpProtocol;
 use fictionet_proto_ip::icmp::valid_v4_quote;
 use fictionet_proto_ip::ip::protocol::{ICMP, TCP, UDP};
 use fictionet_proto_ip::ipv6::{self, ICMPV6, Tail};

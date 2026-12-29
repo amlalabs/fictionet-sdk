@@ -32,8 +32,8 @@ impl Limits {
                 .udp_datagrams(self.udp_datagrams)
                 .udp_queue_bytes(self.udp_queue_bytes);
         }
-        if self.neighbours > 0 {
-            rust = rust.neighbours(self.neighbours);
+        if self.neighbors > 0 {
+            rust = rust.neighbors(self.neighbors);
         }
         rust
     }

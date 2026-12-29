@@ -7,10 +7,10 @@
 //! ```
 
 use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_net::address::{HardwareAddress, Ipv6Address};
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, Ipv6Address};
 use fictionet_net::{Error, Limits, Net, Secrets};
 
 fn main() -> Result<(), Error> {

@@ -9,9 +9,9 @@ use std::time::{Duration, Instant as Clock};
 use fictionet_core::{Address, Cidr};
 use fictionet_difftest_guest::{GUEST_MAC, GUEST_MAC1};
 use fictionet_net::Route;
+use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress};
 use fictionet_router::{LinkSecrets, OwnedRouter, Port, Slot};
 
 use crate::vm::{Vm, VmConfig};

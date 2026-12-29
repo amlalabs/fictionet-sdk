@@ -131,7 +131,7 @@ typedef struct {
  * for up to twice as many TCP sockets as rows (a listener waiting for a
  * free row keeps its handle), and for as many UDP sockets as rows; past
  * that a call that makes a socket gives FNET_ERR_FULL.
- * A network knows `neighbours` IPv4 and as many IPv6 neighbours on its
+ * A network knows `neighbors` IPv4 and as many IPv6 neighbors on its
  * link; the default is the largest of 64, tcp_sockets + udp_sockets and
  * udp_datagrams. Set it when the sockets together talk to more hosts on
  * the link than that. More hosts are still reached, but slowly: a new host
@@ -146,7 +146,7 @@ typedef struct {
     size_t udp_sockets;
     size_t udp_datagrams;      /* datagrams each UDP queue holds */
     size_t udp_queue_bytes;    /* octets each UDP queue holds */
-    size_t neighbours;         /* neighbours known at once; 0: the default */
+    size_t neighbors;         /* neighbors known at once; 0: the default */
 } fnet_limits_t;
 
 #define FNET_MEDIUM_IP 0       /* IP packets, no link header (a TUN device) */

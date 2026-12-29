@@ -10,10 +10,10 @@ use std::alloc::Global;
 use std::rc::Rc;
 
 use super::{HeapOf, owned_on};
+use crate::address::HardwareAddress;
 use crate::error::BuildError;
 use crate::phy::{Loopback, Medium};
 use crate::time::Instant;
-use crate::wire::HardwareAddress;
 use crate::{Limits, Net, Secrets};
 
 /// Each block holds a clone of its allocator.

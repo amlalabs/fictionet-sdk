@@ -36,9 +36,9 @@ pub use heap::{Heap, HeapOf};
 pub use owned::owned_on;
 pub use types::{Config, RouteTableFull};
 
+use crate::address::{EthernetAddress, HardwareAddress, Ipv4Address};
 use crate::phy::Device;
 use crate::time::{Duration, Instant};
-use crate::wire::{EthernetAddress, HardwareAddress, Ipv4Address};
 use crate::{IFACE_MAX_ROUTE_COUNT, PollIngressSingleResult, PollResult, Route, RouteList};
 use fictionet_stack::GivenRoute;
 
@@ -63,7 +63,7 @@ pub struct AddressRefused;
 /// A network interface on the stack.
 ///
 /// Its IP reassembly arena holds `R` octets and its ICMP message arena
-/// `MB`, and its link's neighbours live in the memory `LM` names: the largest link MTU it uses is
+/// `MB`, and its link's neighbors live in the memory `LM` names: the largest link MTU it uses is
 /// [`arena_mtu(R, MB)`][fictionet_stack::arena_mtu]. For a link of `mtu`, `R` is
 /// [`reassembly_arena(mtu)`][reassembly_arena] and `MB` is
 /// [`message_arena(mtu)`][message_arena].
@@ -128,8 +128,8 @@ const fn route_of(route: GivenRoute) -> Route {
 }
 
 /// The octets of an Ethernet interface's address.
-const fn station(address: HardwareAddress) -> Option<[u8; 6]> {
-    match address {
+const fn station(hardware: HardwareAddress) -> Option<[u8; 6]> {
+    match hardware {
         HardwareAddress::Ethernet(a) => Some(a.0),
         HardwareAddress::Ip => None,
     }
@@ -142,10 +142,10 @@ const fn station(address: HardwareAddress) -> Option<[u8; 6]> {
 ///
 /// As [`InterfaceOf::new`].
 pub fn check_device<const R: usize, const MB: usize, D: Device + ?Sized>(
-    address: HardwareAddress,
+    hardware: HardwareAddress,
     device: &D,
 ) -> Result<(), DeviceRefused> {
-    if fictionet_stack::iface::takes_device::<R, MB>(device.capabilities(), station(address)) {
+    if fictionet_stack::iface::takes_device::<R, MB>(device.capabilities(), station(hardware)) {
         Ok(())
     } else {
         Err(DeviceRefused)
@@ -248,7 +248,7 @@ impl<LM: LinkMemory, const R: usize, const MB: usize> InterfaceOf<LM, R, MB> {
     #[must_use]
     pub const fn hardware_addr(&self) -> HardwareAddress {
         match self.core.hardware_addr() {
-            Some(address) => HardwareAddress::Ethernet(EthernetAddress(address)),
+            Some(card) => HardwareAddress::Ethernet(EthernetAddress(card)),
             None => HardwareAddress::Ip,
         }
     }
@@ -275,19 +275,19 @@ impl<LM: LinkMemory, const R: usize, const MB: usize> InterfaceOf<LM, R, MB> {
         }
     }
 
-    /// Learns that the neighbour `address` is at `link` (RFC 826's merge,
+    /// Learns that `neighbor` is at `link` (RFC 826's merge,
     /// as for an ARP packet from it): a DHCP server's reply to the address
     /// it gives a client that cannot answer ARP for it yet (RFC 2131
     /// section 4.1). What in `sockets` waited for a link address may go
     /// again.
-    pub fn learn_neighbour4<TM: TcpMemory, UM: UdpMemory>(
+    pub fn learn_neighbor<TM: TcpMemory, UM: UdpMemory>(
         &mut self,
-        address: Ipv4Address,
+        neighbor: Ipv4Address,
         link: EthernetAddress,
         sockets: &mut SocketSet<TM, UM>,
     ) {
         self.core
-            .learn_neighbour4(sockets, address.to_bits(), link.0);
+            .learn_neighbour4(sockets, neighbor.to_bits(), link.0);
     }
 
     /// The interface's addresses.

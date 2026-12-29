@@ -1066,9 +1066,9 @@ mod ours {
     use super::support::{SECRETS, net_limits};
     use fictionet_core::{Address, Cidr, Endpoint};
     use fictionet_layer_udp::MIN_RECEIVE_BUFFER;
+    use fictionet_net::address::HardwareAddress;
     use fictionet_net::socket::tcp;
     use fictionet_net::time::Instant;
-    use fictionet_net::wire::HardwareAddress;
     use fictionet_net::{Limits, Net, OwnedNet, TcpListener, TcpStream};
 
     dev!(fictionet_net);

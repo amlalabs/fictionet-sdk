@@ -6,9 +6,9 @@ use core::mem::MaybeUninit;
 
 use fictionet_core::{Address, Cidr, PrefixTooLong};
 use fictionet_net::Route;
+use fictionet_net::address::{HardwareAddress, IpProtocol, Ipv4Address};
 use fictionet_net::phy::{Device, DeviceCapabilities};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{HardwareAddress, IpProtocol, Ipv4Address};
 use fictionet_net::{BorrowedNet, Limits, Net, Secrets, TcpListener};
 use fictionet_router::{Hop, LinkSecrets, Origin, Packet, Port, Refusal, Router, Slot};
 
@@ -22,7 +22,7 @@ const SOCKETS: Limits = Limits::new()
     .tcp_receive_bytes(1024)
     .tcp_send_bytes(1024)
     .tcp_early_runs(8)
-    .neighbours(3);
+    .neighbors(3);
 
 enum Side<T, U> {
     Tap(T),

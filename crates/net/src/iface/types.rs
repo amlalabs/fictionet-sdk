@@ -16,8 +16,8 @@
 use fictionet_core::{Address, Cidr, Ipv4IdKey, PortSource};
 use fictionet_layer_link::Sources;
 
+use crate::address::{HardwareAddress, Ipv4Address, Ipv6Address};
 use crate::time::Instant;
-use crate::wire::{HardwareAddress, Ipv4Address, Ipv6Address};
 
 /// How many addresses a network can have: half of them IPv4, half IPv6.
 pub const IFACE_MAX_ADDR_COUNT: usize = fictionet_stack::IFACE_MAX_ADDR_COUNT;

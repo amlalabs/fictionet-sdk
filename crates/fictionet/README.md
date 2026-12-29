@@ -17,7 +17,7 @@ network inside the program, so it runs anywhere:
 use fictionet::net::phy::{Loopback, Medium};
 use fictionet::net::time::Instant;
 use fictionet::net::socket::LocalPort;
-use fictionet::net::wire::HardwareAddress;
+use fictionet::net::address::HardwareAddress;
 use fictionet::net::{Error, Limits, Net, Secrets};
 use fictionet::{Address, Cidr};
 
@@ -63,6 +63,7 @@ connection and lets each copy go its own way.
 | `std` | yes | Uses the standard library. Turns on `alloc`. |
 | `alloc` | yes | Uses the global allocator for a network's memory when you give no other, and adds `net::phy::Loopback`, `router::OwnedRouter`, `crypto`, the HTTP and SSH engines, the simulated websites in `web_apps`, and the modules for HTTP/1, HPACK, QPACK and JOSE messages. |
 | `socket-tcp-cubic` | yes | Adds CUBIC, a second way for TCP to choose its speed. |
+| `small` | no | Makes the code of the network smaller. |
 | `rustls` | no | Adds `tls_rustls`. |
 
 With `default-features = false` the crate needs no standard library and no heap.

@@ -41,8 +41,8 @@ pub enum BuildError {
     /// - The device takes less than 68 bytes. On Ethernet, the 14 bytes of its header count on
     ///   top.
     /// - The device is an Ethernet one, and the address is
-    ///   [`HardwareAddress::Ip`](crate::wire::HardwareAddress::Ip). Give it
-    ///   [`HardwareAddress::Ethernet`](crate::wire::HardwareAddress::Ethernet).
+    ///   [`HardwareAddress::Ip`](crate::address::HardwareAddress::Ip). Give it
+    ///   [`HardwareAddress::Ethernet`](crate::address::HardwareAddress::Ethernet).
     /// - The Ethernet address is all zeros, or a multicast one, whose first byte is odd. Give it
     ///   the address of the network card.
     Device,

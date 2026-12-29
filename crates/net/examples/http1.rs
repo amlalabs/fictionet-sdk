@@ -8,11 +8,11 @@ use fictionet_codec::parse::Span;
 use fictionet_core::{Address, Cidr, Time};
 use fictionet_engine_http1::{Command, Config, Event, Head, Http1, NoClock, ResponseContext};
 use fictionet_interface_byte_stream::socket::{MakeBuffer, SocketStream};
+use fictionet_net::address::HardwareAddress;
 use fictionet_net::error::RecvError;
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{Error, Limits, Net, OwnedNet, Secrets, TcpStream};
 use fictionet_proto_http1::http1::{self, BodyKind, Field, Known, Version};
 

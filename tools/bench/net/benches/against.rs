@@ -215,7 +215,7 @@ mod ours {
 
     use super::support::{SECRETS, net_limits};
     use fictionet_core::{Address, Cidr, Endpoint};
-    use fictionet_net::wire::{EthernetAddress, HardwareAddress};
+    use fictionet_net::address::{EthernetAddress, HardwareAddress};
     use fictionet_net::{Limits, Net, OwnedNet, TcpStream, UdpSocket};
 
     super::pipe::pipe!(fictionet_net, 1024);

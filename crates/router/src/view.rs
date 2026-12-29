@@ -1,8 +1,8 @@
 //! A packet as a rule sees it.
 
 use fictionet_core::Address;
+use fictionet_net::address::IpProtocol;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::IpProtocol;
 
 use crate::flows::{self, Flow};
 use crate::memory::Slot;
@@ -77,7 +77,7 @@ impl<'a> Packet<'a> {
     /// ports: it is not TCP, UDP or `ping`.
     ///
     /// ```
-    /// use fictionet_net::wire::IpProtocol;
+    /// use fictionet_net::address::IpProtocol;
     /// use fictionet_router::{Hop, Packet, Refusal};
     ///
     /// fn no_mail(packet: &mut Packet<'_>, _: &mut Hop) -> Result<(), Refusal> {

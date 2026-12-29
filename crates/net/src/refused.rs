@@ -8,7 +8,7 @@
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_core::{Address, Endpoint};
 //! # use fictionet_net::socket::LocalPort;
-//! # use fictionet_net::wire::HardwareAddress;
+//! # use fictionet_net::address::HardwareAddress;
 //! # let mut device = Loopback::new(Medium::Ip);
 //! # let secrets = Secrets {
 //! #     tcp_sequence_numbers: [1; 32],
@@ -31,7 +31,7 @@
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_net::socket::LocalPort;
-//! # use fictionet_net::wire::HardwareAddress;
+//! # use fictionet_net::address::HardwareAddress;
 //! # let mut device = Loopback::new(Medium::Ip);
 //! # let secrets = Secrets {
 //! #     tcp_sequence_numbers: [1; 32],
@@ -63,7 +63,7 @@
 //! # use fictionet_net::{Limits, Net, Secrets};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
-//! # use fictionet_net::wire::HardwareAddress;
+//! # use fictionet_net::address::HardwareAddress;
 //! # let mut device = Loopback::new(Medium::Ip);
 //! # let secrets = Secrets {
 //! #     tcp_sequence_numbers: [1; 32],
@@ -84,7 +84,7 @@
 //! # use fictionet_net::{Limits, Net, Secrets};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
-//! # use fictionet_net::wire::HardwareAddress;
+//! # use fictionet_net::address::HardwareAddress;
 //! # let mut device = Loopback::new(Medium::Ip);
 //! # let secrets = Secrets {
 //! #     tcp_sequence_numbers: [1; 32],
@@ -107,7 +107,7 @@
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_core::{Address, Endpoint};
 //! # use fictionet_net::socket::LocalPort;
-//! # use fictionet_net::wire::HardwareAddress;
+//! # use fictionet_net::address::HardwareAddress;
 //! # let mut device = Loopback::new(Medium::Ip);
 //! # let secrets = Secrets {
 //! #     tcp_sequence_numbers: [1; 32],
@@ -128,7 +128,7 @@
 //! # use fictionet_net::{Limits, Net, Secrets};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
-//! # use fictionet_net::wire::HardwareAddress;
+//! # use fictionet_net::address::HardwareAddress;
 //! # let mut device = Loopback::new(Medium::Ip);
 //! # let secrets = Secrets {
 //! #     tcp_sequence_numbers: [1; 32],
@@ -153,7 +153,7 @@
 //! # use fictionet_net::time::Instant;
 //! # use fictionet_core::{Address, Endpoint};
 //! # use fictionet_net::socket::LocalPort;
-//! # use fictionet_net::wire::HardwareAddress;
+//! # use fictionet_net::address::HardwareAddress;
 //! # let mut device = Loopback::new(Medium::Ip);
 //! # let secrets = Secrets {
 //! #     tcp_sequence_numbers: [1; 32],

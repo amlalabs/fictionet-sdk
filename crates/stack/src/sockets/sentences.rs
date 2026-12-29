@@ -95,7 +95,7 @@ sentences! {
         Self::Refused(BootstrapRefusal::NotAnyIpv4) =>
             "the socket is bound to an address or a remote",
         Self::Refused(BootstrapRefusal::PortShared) => "another socket holds the port",
-        Self::Refused(BootstrapRefusal::NotHere) =>
+        Self::Refused(BootstrapRefusal::NotAcquiring) =>
             "this network's UDP sockets may not acquire an address",
     }
     LayoutError {

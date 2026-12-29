@@ -824,7 +824,7 @@ pub enum BootstrapRefusal {
     /// Another socket has the same port.
     PortShared,
     /// The network was not made for it. In `fictionet-net`, build it with `acquiring`.
-    NotHere,
+    NotAcquiring,
 }
 
 /// One socket: the port it is bound to (zero for none), the local address
@@ -2716,7 +2716,7 @@ impl<M: Memory> Udp<M> {
     /// The [`BootstrapRefusal`] that says which of those does not hold.
     pub fn permit_bootstrap(&mut self, at: usize) -> Result<(), BootstrapRefusal> {
         if !self.bootstrap.acquiring() {
-            return Err(BootstrapRefusal::NotHere);
+            return Err(BootstrapRefusal::NotAcquiring);
         }
         let Some(s) = self.rows.row(at) else {
             return Err(BootstrapRefusal::NotBound);

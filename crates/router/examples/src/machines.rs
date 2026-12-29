@@ -2,9 +2,9 @@
 //! with one router between them.
 
 use fictionet_core::Cidr;
+use fictionet_net::address::HardwareAddress;
 use fictionet_net::phy::Device;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::HardwareAddress;
 use fictionet_router::{Error, LinkSecrets, OwnedRouter, Port, Router, Slot};
 
 /// The router, with the machines' devices in its ports.

@@ -68,7 +68,7 @@
 //! to every machine on the cable, and a server's answer with an address to use.
 //! [`Net::start_bootstrap`](crate::Net::start_bootstrap) has the client's side. A
 //! server is an ordinary socket, and needs
-//! [`Net::learn_neighbour4`](crate::Net::learn_neighbour4) to answer.
+//! [`Net::learn_neighbor`](crate::Net::learn_neighbor) to answer.
 //!
 //! # Sizes
 //!

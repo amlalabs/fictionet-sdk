@@ -1,7 +1,7 @@
 // smoltcp 0.14 as a [`crate::stack::Stack`]. Included in `smol`, after
 // `host.rs`; its device is `Queue`, in `device_smol.rs`.
 
-use net::wire::{IpAddress, IpCidr, IpEndpoint};
+use net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
 use net::iface::{Config, SocketHandle, SocketSet};
 use net::socket::udp;
 

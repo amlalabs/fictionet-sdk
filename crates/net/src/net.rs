@@ -36,6 +36,7 @@ pub use limits::{Layout, Limits};
 pub use secrets::Secrets;
 pub use view::{Listener, Tcp, Udp, UdpMetadata, UdpTable};
 
+use crate::address::{EthernetAddress, HardwareAddress, Ipv4Address};
 use crate::error::{
     AcceptError, AddressRefused, BindError, BootstrapError, ConnectError, GroupError,
     HardwareAddrRefused, InvalidHandle, ListenError, RouteTableFull, UdpSendError,
@@ -45,7 +46,6 @@ use crate::socket::LocalEndpoint;
 use crate::socket::tcp::TcpOptions;
 use crate::socket::udp::UdpOptions;
 use crate::time::{Duration, Instant};
-use crate::wire::{EthernetAddress, HardwareAddress, Ipv4Address};
 use crate::{
     PollIngressSingleResult, PollResult, Route,
     iface::InterfaceOf,
@@ -483,7 +483,7 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, const R: usize, const MB: usi
         self.iface.set_reassembly_timeout(timeout);
     }
 
-    /// Tells this network that the machine at `address` has the network card `link`.
+    /// Tells this network that the machine at `neighbor` has the network card `link`.
     ///
     /// The network normally finds that out by asking on the cable. A DHCP server needs
     /// this call: it has to answer a client that has no address yet, and so can't be asked
@@ -496,18 +496,17 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, const R: usize, const MB: usi
     /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let (mut net, mut device) = network()?;
-    /// use fictionet_net::wire::EthernetAddress;
+    /// use fictionet_net::address::EthernetAddress;
     ///
     /// // From the client's request: its card, and the address you give it.
     /// let card = EthernetAddress([2, 0, 0, 0, 0, 7]);
     /// let given = [10, 0, 0, 7].into();
-    /// net.learn_neighbour4(given, card);
+    /// net.learn_neighbor(given, card);
     /// # Ok(())
     /// # }
     /// ```
-    pub fn learn_neighbour4(&mut self, address: Ipv4Address, link: EthernetAddress) {
-        self.iface
-            .learn_neighbour4(address, link, &mut self.sockets);
+    pub fn learn_neighbor(&mut self, neighbor: Ipv4Address, link: EthernetAddress) {
+        self.iface.learn_neighbor(neighbor, link, &mut self.sockets);
     }
 
     /// The longest UDP datagram this network can receive and send between two addresses, in
@@ -1084,7 +1083,7 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, const R: usize, const MB: usi
     /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
     /// # use fictionet_net::phy::{Loopback, Medium};
     /// # use fictionet_net::time::Instant;
-    /// # use fictionet_net::wire::{EthernetAddress, HardwareAddress};
+    /// # use fictionet_net::address::{EthernetAddress, HardwareAddress};
     /// # use fictionet_net::{Limits, Net};
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let mut device = Loopback::new(Medium::Ethernet);

@@ -10,7 +10,7 @@
 //! A device says which of two kinds of packets it carries, and the network is
 //! made with the hardware address that goes with it:
 //!
-//! | Your device | [`Medium`](crate::phy::Medium) | [`HardwareAddress`](crate::wire::HardwareAddress) |
+//! | Your device | [`Medium`](crate::phy::Medium) | [`HardwareAddress`](crate::address::HardwareAddress) |
 //! |---|---|---|
 //! | A network card, a TAP interface | `Ethernet` | `Ethernet(..)`, the card's address |
 //! | A TUN interface, a tunnel | `Ip` | `Ip` |
@@ -70,7 +70,7 @@
 //! use fictionet_net::memory::{message_arena, reassembly_arena};
 //! # use fictionet_net::phy::{Loopback, Medium};
 //! # use fictionet_net::time::Instant;
-//! # use fictionet_net::wire::HardwareAddress;
+//! # use fictionet_net::address::HardwareAddress;
 //! # use fictionet_net::{Limits, Net};
 //!
 //! const LARGEST: usize = 9000;

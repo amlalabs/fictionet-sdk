@@ -15,10 +15,10 @@ use std::rc::Rc;
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_engine_dhcp as dhcp;
 use fictionet_engine_dhcp::server;
+use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::error::{BuildError, UdpRecvError};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::{AcquiringOwnedNet, BootstrapSocket, Limits, Net, Secrets, UdpSocket};
 use fictionet_proto_dhcp::dhcp as wire;
 
@@ -289,7 +289,7 @@ fn drive_server(
     // The client cannot answer ARP for an address it does not have yet, so
     // the server's network is told where the address is.
     let address = Ipv4Address::from_bits(dest.destination);
-    net.learn_neighbour4(address, CLIENT_MAC);
+    net.learn_neighbor(address, CLIENT_MAC);
     let to = Endpoint::new(Address::from(address), dest.port);
     net.udp_mut(socket).send_to_with(length, to, |room| {
         room.copy_from_slice(&reply[..length]);

@@ -14,10 +14,10 @@ use std::time::{Duration, Instant};
 
 use fictionet_core::{Cidr, Endpoint};
 use fictionet_difftest_guest::{GUEST_MAC, GUEST_V4, GUEST_V6};
+use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::udp::UdpError;
 use fictionet_net::time::Instant as Moment;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress};
 use fictionet_net::{Error, Limits, Net, OwnedNet, Secrets, UdpSocket};
 
 use crate::dst::frames::{self, Checksum, Ip4};

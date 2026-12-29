@@ -10,10 +10,10 @@ use fictionet_core::{
 use fictionet_layer_link::{Arenas as LinkArenas, Sources};
 
 use super::{Layout, Limits, Net, Secrets};
+use crate::address::HardwareAddress;
 use crate::error::BuildError;
 use crate::phy::Device;
 use crate::time::Instant;
-use crate::wire::HardwareAddress;
 use crate::{
     iface::{
         Config, DeviceRefused, Heap, HeapOf, InterfaceOf, SetKeys, SetMemory, borrowed,
@@ -39,7 +39,7 @@ type Owned<const ACQUIRE: bool, const R: usize, const MB: usize, A> =
 /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
 /// use fictionet_net::phy::{Loopback, Medium};
 /// use fictionet_net::time::Instant;
-/// use fictionet_net::wire::HardwareAddress;
+/// use fictionet_net::address::HardwareAddress;
 /// use fictionet_net::{Limits, Net};
 ///
 /// # fn main() -> Result<(), fictionet_net::Error> {
@@ -103,7 +103,7 @@ impl<const ACQUIRE: bool, const R: usize, const MB: usize, A> Builder<ACQUIRE, R
     /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
     /// # use fictionet_net::phy::{Loopback, Medium};
     /// # use fictionet_net::time::Instant;
-    /// # use fictionet_net::wire::HardwareAddress;
+    /// # use fictionet_net::address::HardwareAddress;
     /// # use fictionet_net::{Limits, Net};
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let mut device = Loopback::new(Medium::Ip);
@@ -178,7 +178,7 @@ impl<const ACQUIRE: bool, const R: usize, const MB: usize, A> Builder<ACQUIRE, R
     /// use fictionet_net::{Limits, Net, OwnedNet};
     /// # use fictionet_net::phy::{Loopback, Medium};
     /// # use fictionet_net::time::Instant;
-    /// # use fictionet_net::wire::HardwareAddress;
+    /// # use fictionet_net::address::HardwareAddress;
     /// use std::alloc::System;
     ///
     /// # fn main() -> Result<(), fictionet_net::Error> {

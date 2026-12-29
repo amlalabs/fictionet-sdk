@@ -15,10 +15,10 @@ use std::io::Write;
 use std::path::PathBuf;
 
 use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_net::address::HardwareAddress;
 use fictionet_net::phy::{Device, DeviceCapabilities, Loopback, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{Limits, Net, Secrets};
 
 /// A loopback device that records each packet as the network receives it.

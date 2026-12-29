@@ -151,7 +151,7 @@ pub enum HardwareAddress {
 }
 
 impl From<EthernetAddress> for HardwareAddress {
-    fn from(address: EthernetAddress) -> Self {
-        Self::Ethernet(address)
+    fn from(card: EthernetAddress) -> Self {
+        Self::Ethernet(card)
     }
 }

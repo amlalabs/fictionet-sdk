@@ -4,7 +4,7 @@
 use fictionet_core::{Address, Cidr};
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::HardwareAddress;
+use fictionet_net::address::HardwareAddress;
 use fictionet_router::{Error, LinkSecrets, OwnedRouter, Port, Router, Slot};
 
 /// The secrets of a port, fixed, so that the examples repeat.

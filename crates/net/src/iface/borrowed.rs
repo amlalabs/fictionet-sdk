@@ -44,8 +44,8 @@ const fn and<T, A: Allocator>(sum: Option<usize>, times: usize, places: usize) -
 /// asks a [`Heap<A>`](Heap) for with `cfg` and `need`, wherever they lie.
 pub const fn octets<A: Allocator>(cfg: &SocketConfig, need: &Layout) -> Result<usize, LayoutError> {
     let (t, u) = (&cfg.tcp, &cfg.udp);
-    let sum = and::<Neighbour, A>(Some(0), 1, need.neighbours);
-    let sum = and::<Neighbour6, A>(sum, 1, need.neighbours);
+    let sum = and::<Neighbour, A>(Some(0), 1, need.neighbors);
+    let sum = and::<Neighbour6, A>(sum, 1, need.neighbors);
     let sum = and::<OwedUp, A>(sum, 1, need.link_notices);
     let sum = and::<OwnedTcpRow<A>, A>(sum, 1, t.connections);
     let sum = and::<u8, A>(sum, t.connections, t.receive_bytes);

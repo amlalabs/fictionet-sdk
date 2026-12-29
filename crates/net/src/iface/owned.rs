@@ -229,18 +229,18 @@ fn link_memory<A: Allocator, H: Heap<A>>(
     heap: &mut H,
     need: &Layout,
 ) -> Option<LinkArenas<OwnedLink<A>>> {
-    let Some(neighbours) = heap.places(need.neighbours, NO_NEIGHBOUR) else {
+    let Some(neighbors) = heap.places(need.neighbors, NO_NEIGHBOUR) else {
         return None;
     };
-    let neighbours6 = heap.places(need.neighbours, NO_NEIGHBOUR6);
-    let Some(both) = with(heap, neighbours, neighbours6) else {
+    let neighbors6 = heap.places(need.neighbors, NO_NEIGHBOUR6);
+    let Some(both) = with(heap, neighbors, neighbors6) else {
         return None;
     };
     let notices = heap.places(need.link_notices, NOTHING_UP);
-    let Some(((neighbours, neighbours6), notices)) = with(heap, both, notices) else {
+    let Some(((neighbors, neighbors6), notices)) = with(heap, both, notices) else {
         return None;
     };
-    Some(LinkArenas::on(neighbours, neighbours6, notices))
+    Some(LinkArenas::on(neighbors, neighbors6, notices))
 }
 
 /// The link's and the sockets' memory for `cfg` from `heap`, `need` its

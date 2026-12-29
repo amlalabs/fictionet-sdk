@@ -20,10 +20,10 @@ use fictionet_engine_dns::responder::{
     Server, Transport, ZoneRow, layout,
 };
 use fictionet_engine_dns::{Name, Question};
+use fictionet_net::address::HardwareAddress;
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::HardwareAddress;
 use fictionet_net::{Net, Secrets};
 use fictionet_proto_dns::dns_message::{self, Event, Message, Record, Scratch, Section};
 

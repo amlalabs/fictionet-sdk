@@ -193,7 +193,7 @@ crate's tests build both with the system's C compiler and run them.
   address without a route is dropped at the next poll, where `udp_sendto`
   gives `ERR_RTE`.
 - **Routes other than the default** (`set_routes`), reading back addresses
-  and routes, `source_address`, `has_multicast_group`, `learn_neighbour4`,
+  and routes, `source_address`, `has_multicast_group`, `learn_neighbor`,
   `udp_max_sizes`, and a listener's status, settings and abort: in the Rust
   API, no C call yet (`fnet_is_listening` gives part of the status).
 - **`udp_connect` and `udp_disconnect`**: none yet. Pass the remote to

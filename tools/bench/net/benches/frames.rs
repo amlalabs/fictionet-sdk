@@ -227,9 +227,9 @@ pub mod ours {
 
     use super::support::{SECRETS, net_limits};
     use fictionet_core::{Address, Cidr, Endpoint};
+    use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv6Address};
     use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
     use fictionet_net::time::Instant;
-    use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv6Address};
     use fictionet_net::{Net, OwnedNet};
 
     pub type Log = Rc<RefCell<Vec<(char, Vec<u8>)>>>;

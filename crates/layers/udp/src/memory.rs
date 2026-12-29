@@ -27,7 +27,7 @@ pub trait Memory: Sized {
     /// The most a socket in this memory may hold of the permission to send
     /// from the unspecified address while the host acquires its address
     /// ([`Bootstrap`]): with `Off`, none may, [`Udp::permit_bootstrap`]
-    /// refuses (`BootstrapRefusal::NotHere`), and no datagram looks at its
+    /// refuses (`BootstrapRefusal::NotAcquiring`), and no datagram looks at its
     /// socket's permission.
     ///
     /// [`Udp::permit_bootstrap`]: crate::Udp::permit_bootstrap

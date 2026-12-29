@@ -47,7 +47,7 @@ ports one program from each.
   `get` and `get_mut`.
 - **Memory is sized once.** `Net::builder` sets
   how many TCP and UDP rows a network has, their buffer sizes and how
-  many neighbours it knows (`Limits`); every
+  many neighbors it knows (`Limits`); every
   socket of a protocol has the same buffers. `.build(..)` allocates once;
   `.build_in(..)` takes an array of `limits.memory_bytes()` octets. Nothing
   grows after.
@@ -162,7 +162,7 @@ use fictionet_net::time::Instant;
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::error::RecvError;
 use fictionet_net::socket::LocalPort;
-use fictionet_net::wire::HardwareAddress;
+use fictionet_net::address::HardwareAddress;
 use fictionet_net::{Error, Limits, Net, Secrets};
 
 fn main() -> Result<(), Error> {
@@ -298,7 +298,7 @@ use fictionet_net::time::Instant;
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::error::RecvError;
 use fictionet_net::socket::LocalPort;
-use fictionet_net::wire::HardwareAddress;
+use fictionet_net::address::HardwareAddress;
 use fictionet_net::{Error, Limits, Net, Secrets, TcpStream};
 
 fn main() -> Result<(), Error> {

@@ -1,5 +1,5 @@
 //! How many sockets a [`Net`](super::Net) has, their buffers, and how many
-//! neighbours its link knows.
+//! neighbors its link knows.
 
 use fictionet_block::Borrowed;
 use fictionet_layer_link::OWED_UP;
@@ -9,16 +9,16 @@ use fictionet_stack::sockets::{LayoutError, SocketConfig, SocketLayout, socket_l
 
 use crate::iface::borrowed::octets;
 
-/// The fewest neighbours of each family a network has places for, unless
-/// [`Limits::neighbours`] says otherwise.
-const NEIGHBOURS: usize = 64;
+/// The fewest neighbors of each family a network has places for, unless
+/// [`Limits::neighbors`] says otherwise.
+const NEIGHBORS: usize = 64;
 
-/// The fewest places [`Limits::neighbours`] can set: the default routers keep
+/// The fewest places [`Limits::neighbors`] can set: the default routers keep
 /// theirs, and one more is needed to find any other host.
-const FEWEST_NEIGHBOURS: usize = ROUTERS6 + 1;
+const FEWEST_NEIGHBORS: usize = ROUTERS6 + 1;
 
 /// How many sockets a network has, how large their buffers are, and how many
-/// neighbours it knows. It sets the memory the network takes.
+/// neighbors it knows. It sets the memory the network takes.
 ///
 /// Say how many sockets you need: without that there are none. The buffers have
 /// a size by default, with which a TCP socket takes 256 KiB and a UDP socket
@@ -44,16 +44,16 @@ const FEWEST_NEIGHBOURS: usize = ROUTERS6 + 1;
 pub struct Limits {
     tcp: fictionet_layer_tcp::Config,
     udp: fictionet_layer_udp::Config,
-    neighbours: Neighbours,
+    neighbors: Neighbors,
 }
 
-/// How many neighbours of each family a network knows.
+/// How many neighbors of each family a network knows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Neighbours {
-    /// The largest of [`NEIGHBOURS`], a place for each socket, and a place for
+enum Neighbors {
+    /// The largest of [`NEIGHBORS`], a place for each socket, and a place for
     /// each datagram in one socket's queue.
     ForSockets,
-    /// What [`Limits::neighbours`] set.
+    /// What [`Limits::neighbors`] set.
     Set(usize),
 }
 
@@ -62,8 +62,8 @@ enum Neighbours {
 pub struct Layout {
     /// The sockets' arenas.
     pub sockets: SocketLayout,
-    /// Places for IPv4 neighbours, and as many for IPv6 ones.
-    pub neighbours: usize,
+    /// Places for IPv4 neighbors, and as many for IPv6 ones.
+    pub neighbors: usize,
     /// Places for what the link has to tell IP.
     pub link_notices: usize,
 }
@@ -86,7 +86,7 @@ impl Limits {
                 entries: 16,
                 payload_bytes: 65_536,
             },
-            neighbours: Neighbours::ForSockets,
+            neighbors: Neighbors::ForSockets,
         }
     }
 
@@ -176,7 +176,7 @@ impl Limits {
         self
     }
 
-    /// How many neighbours on the link the network knows at once, `count` of
+    /// How many neighbors on the link the network knows at once, `count` of
     /// IPv4 and `count` of IPv6, together 240 octets of memory for each. The
     /// default is the largest of 64, `tcp_sockets + udp_sockets` and
     /// `udp_datagrams`. Set it when the sockets together talk to more hosts on
@@ -191,23 +191,23 @@ impl Limits {
     /// another, which is looked up again before the next packet to it, and a
     /// place changes hands at most once a second.
     #[must_use]
-    pub const fn neighbours(mut self, count: usize) -> Self {
-        self.neighbours = Neighbours::Set(count);
+    pub const fn neighbors(mut self, count: usize) -> Self {
+        self.neighbors = Neighbors::Set(count);
         self
     }
 
-    /// Whether [`Self::neighbours`] set fewer than [`FEWEST_NEIGHBOURS`].
-    const fn too_few_neighbours(&self) -> bool {
-        if let Neighbours::Set(count) = self.neighbours {
-            return count < FEWEST_NEIGHBOURS;
+    /// Whether [`Self::neighbors`] set fewer than [`FEWEST_NEIGHBORS`].
+    const fn too_few_neighbors(&self) -> bool {
+        if let Neighbors::Set(count) = self.neighbors {
+            return count < FEWEST_NEIGHBORS;
         }
         false
     }
 
-    /// The places for neighbours of each family, `None` when the count does
+    /// The places for neighbors of each family, `None` when the count does
     /// not fit a `usize`.
-    const fn neighbour_places(&self) -> Option<usize> {
-        if let Neighbours::Set(count) = self.neighbours {
+    const fn neighbor_places(&self) -> Option<usize> {
+        if let Neighbors::Set(count) = self.neighbors {
             return Some(count);
         }
         let Some(mut places) = add(self.tcp.connections, self.udp.sockets) else {
@@ -216,8 +216,8 @@ impl Limits {
         if places < self.udp.entries {
             places = self.udp.entries;
         }
-        if places < NEIGHBOURS {
-            places = NEIGHBOURS;
+        if places < NEIGHBORS {
+            places = NEIGHBORS;
         }
         Some(places)
     }
@@ -225,7 +225,7 @@ impl Limits {
     /// How many bytes of memory [`Builder::build_in`](crate::Builder::build_in) needs for
     /// these limits, wherever they lie.
     ///
-    /// They are for the sockets and for the link: its neighbours, and what it has
+    /// They are for the sockets and for the link: its neighbors, and what it has
     /// to tell IP. The memory for IP packets is not counted: it is part of the
     /// [`Net`](crate::Net) that `build_in` returns, and stands where you keep it.
     ///
@@ -260,18 +260,18 @@ impl Limits {
 
     /// The length of each part of the memory.
     pub(crate) const fn layout(&self) -> Result<Layout, LayoutError> {
-        if self.too_few_neighbours() {
+        if self.too_few_neighbors() {
             return Err(LayoutError::InvalidConfig);
         }
         let sockets = match socket_layout(&self.config()) {
             Ok(sockets) => sockets,
             Err(e) => return Err(e),
         };
-        let Some(neighbours) = self.neighbour_places() else {
+        let Some(neighbors) = self.neighbor_places() else {
             return Err(LayoutError::Overflow);
         };
-        // One notice for each neighbour that does not answer, beside the rest.
-        let Some(failures) = mul(neighbours, 2) else {
+        // One notice for each neighbor that does not answer, beside the rest.
+        let Some(failures) = mul(neighbors, 2) else {
             return Err(LayoutError::Overflow);
         };
         let Some(link_notices) = add(OWED_UP, failures) else {
@@ -279,7 +279,7 @@ impl Limits {
         };
         Ok(Layout {
             sockets,
-            neighbours,
+            neighbors,
             link_notices,
         })
     }

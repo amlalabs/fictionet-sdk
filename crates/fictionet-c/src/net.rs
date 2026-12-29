@@ -5,8 +5,8 @@ use core::alloc::{Allocator, Layout};
 use core::ptr::NonNull;
 
 use fictionet_core::Address;
+use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::{
     AcquiringOwnedNet, Builder, IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, Limits as RustLimits,
     PollResult, Route, Secrets,
