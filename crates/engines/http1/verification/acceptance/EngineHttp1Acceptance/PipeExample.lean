@@ -3,27 +3,38 @@ import StreamsProofs.Top.OverExample
 /-! A one-octet pipe sends two bytes of the same public write on separate turns. -/
 open Aeneas Aeneas.Std Result fictionet_interface_streams
 open Streams.Over Streams.Over.Example
+
 namespace EngineHttp1PipeExample
+
 def initial : pipe.Pipe 1#usize := { rings := Array.make 2#usize [ring₁, ring₁], life := .Open }
-abbrev one := 1#usize
-abbrev zero := 0#usize
+private abbrev one := 1#usize
+
 theorem initial_new : pipe.Pipe.new one = ok initial := by
   simp [pipe.Pipe.new, pipe.Ring.new, initial, ring₁, Array.repeat, one]
   rfl
+
 private def staged : pipe.Pipe one := pipe₁
-private theorem full : pipe.Pipe.Insts.Fictionet_interface_streamsInPlaceEndStatus.writable_front_mut pipe₀ .A = ok (none, fun _ => pipe₀) := by
+
+private theorem full :
+    pipe.Pipe.Insts.Fictionet_interface_streamsInPlaceEndStatus.writable_front_mut pipe₀ .A =
+      ok (none, fun _ => pipe₀) := by
   simp [pipe.Pipe.Insts.Fictionet_interface_streamsInPlaceEndStatus.writable_front_mut,
     pipe.Pipe.aborted, pipe₀, pipe.outgoing, mut₀, pipe.Ring.writable_front_mut, ring₀]
+
 private theorem writable (p : pipe.Pipe one) (hp : p = initial ∨ p = pipe₁) :
-    ∃ room back, pipe.Pipe.Insts.Fictionet_interface_streamsInPlaceEndStatus.writable_front_mut p .A = ok (some room, back) ∧
-    room.len = one ∧ back (some sG) = staged := by
+    ∃ room back,
+      pipe.Pipe.Insts.Fictionet_interface_streamsInPlaceEndStatus.writable_front_mut p .A =
+        ok (some room, back) ∧ room.len = one ∧ back (some sG) = staged := by
   rcases hp with rfl | rfl <;>
-  simp [pipe.Pipe.Insts.Fictionet_interface_streamsInPlaceEndStatus.writable_front_mut,
+    simp [pipe.Pipe.Insts.Fictionet_interface_streamsInPlaceEndStatus.writable_front_mut,
     pipe.Pipe.aborted, initial, pipe₁, pipe.outgoing, mut₀, pipe.Ring.writable_front_mut, ring₀',
     ring₀, ring₁, pipe.Ring.free_front, lit_add_0_0, lit_add_0_1, lit_sub_1_0,
     core.array.Array.index_mut, core.ops.index.IndexMutSlice,
     core.slice.index.SliceIndexRangeUsizeSlice.index_mut, Array.to_slice, staged, sG, one] <;> constructor <;> rfl
-private theorem send_one : pipe.Pipe.Insts.Fictionet_interface_streamsCallsEndTupleTupleStatusError.call staged now₀ .A (Call.Send 1#u64 ()) = ok (Called.Taken, pipe₀) := by
+
+private theorem send_one :
+    pipe.Pipe.Insts.Fictionet_interface_streamsCallsEndTupleTupleStatusError.call
+      staged now₀ .A (Call.Send 1#u64 ()) = ok (Called.Taken, pipe₀) := by
   simp [pipe.Pipe.Insts.Fictionet_interface_streamsCallsEndTupleTupleStatusError.call,
     pipe.Pipe.aborted, pipe₀, staged, pipe₁, pipe.Pipe.serve, pipe.outgoing, mut₀, pipe.Ring.send,
     ring₀', ring₀, pipe.Ring.free_front, lit_add_0_0, lit_add_0_1, lit_sub_1_0,
@@ -50,7 +61,9 @@ private theorem piece_copy (room bytes : Slice U8) (cursor next : Usize)
   have leftVal : left.val = bytes.val.length - cursor.val := by
     simp only [left, sat_sub_val, Slice.len]
     rfl
-  have subtract : bytes.len - cursor = ok left := usub_eq (by change bytes.val.length = left.val + cursor.val; omega)
+  have subtract : bytes.len - cursor = ok left := usub_eq (by
+    change bytes.val.length = left.val + cursor.val
+    omega)
   have strip : bytes.val.slice cursor.val next.val = [71#u8] := by
     rcases whereAt with rfl | rfl
     · have step1 : next.val = 1 := step
@@ -85,7 +98,9 @@ private theorem piece_copy (room bytes : Slice U8) (cursor next : Usize)
   simp [overwrite, sG]
 
 abbrev Octets := fictionet_core.byte_stream.octets.Octets (Slice U8)
+
 def sender : over.Over pipe.End (Slice U8) := { over₀ with slot := .A }
+
 def heldWrite (out : Octets) (cursor : Usize) : over.Over pipe.End (Slice U8) :=
   { sender with out := some out, done := cursor }
 
@@ -131,6 +146,21 @@ private theorem write_byte (out : Octets) (bytes : Slice U8) (cursor next : Usiz
 variable {Q : Type}
     (commands : core.ops.function.FnMut Q Unit (Option (fictionet_interface_byte_stream.Command (Slice U8))))
 
+private theorem down_held (state : Q) (out : Octets) (cursor next : Usize) (source : pipe.Pipe one)
+    (send : over.Over.write_some asRefS (BuiltinClone _) inPl cls
+      (heldWrite out cursor) source now₀ = ok (true, heldWrite out next, pipe₀))
+    (stop : over.Over.write_some asRefS (BuiltinClone _) inPl cls
+      (heldWrite out next) pipe₀ now₀ = ok (false, heldWrite out next, pipe₀)) :
+    over.Over.down asRefS (BuiltinClone _) inPl cls commands (heldWrite out cursor)
+      source now₀ state = ok (heldWrite out next, pipe₀, state) := by
+  unfold over.Over.down
+  rw [over.Over.down_loop.eq_1, ite_eq_left (by rfl), send]
+  simp only [bind_ok, uncurry_apply_pair]
+  rw [over.Over.down_loop.eq_1, ite_eq_left (by rfl), stop]
+  simp only [bind_ok, uncurry_apply_pair]
+  rw [over.Over.down_loop.eq_1]
+  rfl
+
 theorem down_initial (before after : Q) (out : Octets) (bytes : Slice U8)
     (offered : commands.call_mut before () = ok (some (.Write out), after))
     (read : fictionet_core.byte_stream.octets.Octets.bytes asRefS out = ok bytes)
@@ -148,14 +178,7 @@ theorem down_initial (before after : Q) (out : Octets) (bytes : Slice U8)
   have emptyOut : core.option.Option.is_some sender.out = false := rfl
   have emptyControl : core.option.Option.is_some sender.control = false := rfl
   simp only [emptyOut, emptyControl, Bool.false_eq_true, ↓reduceIte, take, bind_ok, uncurry_apply_pair]
-  rw [over.Over.down_loop.eq_1]
-  rw [ite_eq_left (by rfl), first]
-  simp only [bind_ok, uncurry_apply_pair]
-  rw [over.Over.down_loop.eq_1]
-  rw [ite_eq_left (by rfl), stopped]
-  simp only [bind_ok, uncurry_apply_pair]
-  rw [over.Over.down_loop.eq_1]
-  rfl
+  exact down_held commands after out 0#usize 1#usize initial first stopped
 
 theorem down_resume (state : Q) (out : Octets) (bytes : Slice U8)
     (read : fictionet_core.byte_stream.octets.Octets.bytes asRefS out = ok bytes)
@@ -165,14 +188,6 @@ theorem down_resume (state : Q) (out : Octets) (bytes : Slice U8)
   have send := write_byte out bytes 1#usize 2#usize read (Or.inr rfl) (by decide) big pref pipe₁
     (Or.inr rfl)
   have stopped := write_full out bytes 2#usize read (by change 2 < bytes.length; omega)
-  unfold over.Over.down
-  rw [over.Over.down_loop.eq_1]
-  rw [ite_eq_left (by rfl), send]
-  simp only [bind_ok, uncurry_apply_pair]
-  rw [over.Over.down_loop.eq_1]
-  rw [ite_eq_left (by rfl), stopped]
-  simp only [bind_ok, uncurry_apply_pair]
-  rw [over.Over.down_loop.eq_1]
-  rfl
+  exact down_held commands state out 1#usize 2#usize pipe₁ send stopped
 
 end EngineHttp1PipeExample

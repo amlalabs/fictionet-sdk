@@ -1178,7 +1178,7 @@ private theorem paused_receiver_data (head : fields.Head Unit) {s primed : Retry
     (dataLen : fictionet_core.byte_stream.octets.Octets.len sliceRef data = ok len)
     (dataBacking : fictionet_core.byte_stream.octets.Octets.backing_len sliceRef data = ok backing)
     (segmentFits : len ≤ cfg.stream_segment) (backingFits : backing ≤ cfg.stream_backing) :
-    ∃ blocked : RetryEngine,
+    ∃ blocked : RetryEngine, blocked.segment = some ⟨data, 0#usize⟩ ∧
       Http1.take_below sliceRef sliceMut sliceClone head kKU fixtureClock primed 0#u64 (.Data data) =
         ok (.Ok (), blocked) ∧
       ∀ event, Http1.take_below sliceRef sliceMut sliceClone head kKU fixtureClock blocked 0#u64 event =
@@ -1278,7 +1278,7 @@ private theorem paused_receiver_data (head : fields.Head Unit) {s primed : Retry
         (.Data data) = ok blocked := by
       simpa [rules.Http1.receive_stream, primedSlot, configRead, dataLen, dataBacking, blocked]
         using And.intro segmentFits backingFits
-    refine ⟨blocked, ?_, ?_⟩
+    refine ⟨blocked, rfl, ?_, ?_⟩
     · simp [Http1.take_below, Http1EngineRuns.room_below_eq, primedSlot, notHanded,
         clocked, received, settle]
     · intro event
@@ -1296,8 +1296,9 @@ theorem pipe_data_intake (head : fields.Head Unit) :
       Http1.take_below sliceRef sliceMut sliceClone head kKU fixtureClock primed 0#u64
         (.Data Streams.Over.Example.o₁) = ok (.Ok (), blocked) ∧
       Http1.take_below sliceRef sliceMut sliceClone head kKU fixtureClock blocked 0#u64
-        (.Data Streams.Over.Example.o₁) = ok (.Err (.Data Streams.Over.Example.o₁), blocked) := by
-  obtain ⟨s, primed, created, room, time, live, _, finish, _, same, held⟩ :=
+        (.Data Streams.Over.Example.o₁) = ok (.Err (.Data Streams.Over.Example.o₁), blocked) ∧
+      s.segment = none ∧ blocked.segment = some ⟨Streams.Over.Example.o₁, 0#usize⟩ := by
+  obtain ⟨s, primed, created, room, time, live, slot, finish, _, same, held⟩ :=
     fresh_finish_commands head
   have priming : Http1.take_above sliceRef sliceMut sliceClone head kKU fixtureClock s 0#u64
       .Finish = ok (.Ok (), primed) := by
@@ -1311,9 +1312,9 @@ theorem pipe_data_intake (head : fields.Head Unit) :
       Streams.Over.Example.o₁ = ok 1#usize := by
     simp [fictionet_core.byte_stream.octets.Octets.backing_len, Streams.Over.Example.o₁,
       fictionet_core.piece.Piece.buffer, sliceRef, Streams.Over.Example.len_sG]
-  obtain ⟨blocked, first, refused⟩ := paused_receiver_data head created same held
+  obtain ⟨blocked, occupied, first, refused⟩ := paused_receiver_data head created same held
     Streams.Over.Example.o₁ length backing (by simp [cfg]) (by simp [cfg])
-  exact ⟨s, primed, blocked, created, priming, first, refused _⟩
+  exact ⟨s, primed, blocked, created, priming, first, refused _, slot, occupied⟩
 
 
 /-- The two refusals in the pipe run leave the receiver's logical step index fixed. -/
@@ -1328,8 +1329,10 @@ theorem pipe_retried_refusal
       ok (some (.Write out), sent))
     (read : fictionet_core.byte_stream.octets.Octets.bytes sliceRef out = ok bytes)
     (long : 3 ≤ bytes.length) (prefixBytes : bytes.val.take 2 = [71#u8, 71#u8]) :
-    ∃ ix : pipe.End → Nat → Nat, ix .B 6 = ix .B 5 ∧ ix .B 7 = ix .B 6 := by
-  obtain ⟨server, primed, blocked, serverNew, prime, intake, refused⟩ := pipe_data_intake head
+    ∃ ix : pipe.End → Nat → Nat, ix .B 0 = 0 ∧
+      0 < ix .B 5 ∧ ix .B 6 = ix .B 5 ∧ ix .B 7 = ix .B 6 := by
+  obtain ⟨server, primed, blocked, serverNew, prime, intake, refused, empty, occupied⟩ :=
+    pipe_data_intake head
   let cmd : core.ops.function.FnMut RetryEngine Unit
       (Option (fictionet_interface_byte_stream.Command (Slice U8))) :=
     Http1EngineOverPipe.streamCommands sliceRef sliceMut sliceClone head kKU fixtureClock
@@ -1381,9 +1384,17 @@ theorem pipe_retried_refusal
           rfl, Streams.Over.Example.up₀, Or.inr ⟨refused, rfl, rfl⟩⟩
       | 6, _ => exact ⟨fun other different => by cases other; exact ⟨rfl, rfl, rfl⟩; contradiction,
           ⟨event, rfl, rfl, Or.inr ⟨refused, rfl, rfl⟩⟩, rfl, rfl, rfl⟩)
-  obtain ⟨_, ix, _, _, _, _, _, _, _, _, aligned, _⟩ := joint.2
-  have keeps := (aligned .B).2.2.2.2.2.1
-  exact ⟨ix,
+  obtain ⟨_, ix, st, _, _, _, _, _, _, _, aligned, _⟩ := joint.2
+  obtain ⟨initial, start, _, _, reads, keeps, _⟩ := aligned .B
+  have progress : 0 < ix .B 5 := by
+    apply Nat.pos_of_ne_zero
+    intro stopped
+    have final : st .B 0 = blocked := stopped ▸ reads 5 (by decide)
+    have sameSegment := congrArg (·.segment) (initial.symm.trans final)
+    change server.segment = blocked.segment at sameSegment
+    rw [empty, occupied] at sameSegment
+    cases sameSegment
+  exact ⟨ix, start, progress,
     keeps 5 (by decide) rfl (Or.inl ⟨Or.inr rfl, event, rfl, refused⟩),
     keeps 6 (by decide) rfl (Or.inl ⟨Or.inl rfl, event, rfl, refused⟩)⟩
 
