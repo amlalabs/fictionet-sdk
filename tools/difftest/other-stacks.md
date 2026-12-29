@@ -20,11 +20,11 @@ DST_PEER=PEER cargo run --release -p fictionet-difftest --features FEATURE \
     --bin difftest -- --sim-only --part dst --seed SEED --seeds 1 --verbose
 ```
 
-Linux 6.8 passes the cases of `probes`, `send` and `net` in these tables, with
-three exceptions. In `ack-of-unsent` it drops the data too, but sends no ACK. It
-probes a window of zero with segments that carry no data. In `snd-sws-tiny-window` it
-avoids the small segments, but sends past a window that has shrunk. The cases of
-`tcp`, the seeds and `nd-unanswered` were not run on Linux for this list.
+Linux 6.8 passes the cases of `probes`, `send` and `net` in these tables, with two
+exceptions. In `ack-of-unsent` it drops the data too, but sends no ACK. In
+`snd-sws-tiny-window` it avoids the small segments, but sends past a window that has
+shrunk. The cases of `tcp`, the seeds and `nd-unanswered` were not run on Linux for
+this list.
 
 ## smoltcp
 

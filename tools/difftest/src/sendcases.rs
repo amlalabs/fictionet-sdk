@@ -1289,6 +1289,20 @@ fn window_shrink(r: &mut Remote<'_>) -> Result<(), String> {
     bulk(r, &RECEIVE, 30_000)
 }
 
+/// Whether `t` probes a window of zero: an octet or a FIN, as RFC 9293
+/// 3.8.6.1 has it, or an empty segment one below RCV.NXT, which the
+/// receiver answers with its window too (3.10.7.4: "If an incoming segment
+/// is not acceptable, an acknowledgment should be sent in reply"). Linux
+/// probes so (`tcp_xmit_probe_skb`), and so does Fictionet
+/// (rfc/tcp/DEVIATIONS.md, "A closed window is probed with an empty
+/// segment"). An ACK at RCV.NXT asks for nothing and is none.
+const fn is_probe(t: &Tcp, rcv_nxt: u32) -> bool {
+    !t.payload.is_empty()
+        || t.has(flag::FIN)
+        || t.flags & (flag::ACK | flag::SYN | flag::RST) == flag::ACK
+            && t.seq == rcv_nxt.wrapping_sub(1)
+}
+
 /// Fills the window, then holds it at zero for `zero_ms`, answering every
 /// probe with the window still zero; then a window update (an ACK alone,
 /// RFC 9293 3.8.6.2.1) or, when `lost_update`, the next probe's answer
@@ -1303,6 +1317,8 @@ fn window_shrink(r: &mut Remote<'_>) -> Result<(), String> {
 /// RFC 1122 4.2.2.17: "As long as the receiving TCP continues to send
 /// acknowledgments in response to the probe segments, the sending TCP
 /// MUST allow the connection to stay open."
+///
+/// A probe may also be empty, at SND.UNA - 1 ([`is_probe`]).
 fn zero_window(r: &mut Remote<'_>, zero_ms: i64, lost_update: bool) -> Result<(), String> {
     let window = r.open.window;
     shut_at_edge(r, window);
@@ -1313,13 +1329,10 @@ fn zero_window(r: &mut Remote<'_>, zero_ms: i64, lost_update: bool) -> Result<()
         if segments.iter().any(|t| t.has(flag::RST)) {
             return Err("the stack reset the connection while its probes were answered".into());
         }
-        if segments
-            .iter()
-            .any(|t| !t.payload.is_empty() || t.has(flag::FIN))
-        {
+        let rcv_nxt = r.rcv_nxt();
+        if segments.iter().any(|t| is_probe(t, rcv_nxt)) {
             probes += 1;
         }
-        let rcv_nxt = r.rcv_nxt();
         if segments
             .iter()
             .any(|t| !t.payload.is_empty() || t.has(flag::FIN) || t.seq != rcv_nxt)
@@ -1334,12 +1347,10 @@ fn zero_window(r: &mut Remote<'_>, zero_ms: i64, lost_update: bool) -> Result<()
         }
     }
     // The first probe after one RTO (1 s at the start, RFC 6298 2.1), the
-    // next after two more: one in 3 s, two in 8 s. A segment with no
-    // octet does not count: "transmit at least one octet of new data (if
-    // available), or retransmit".
+    // next after two more: one in 3 s, two in 8 s.
     let wanted = if zero_ms >= 8_000 { 2 } else { 1 };
     let few = (probes < wanted).then(|| format!(
-        "{probes} zero-window probes with an octet in {zero_ms} ms of a zero window (RFC 9293 3.8.6.1 MUST-35: probe the window)"
+        "{probes} zero-window probes in {zero_ms} ms of a zero window (RFC 9293 3.8.6.1 MUST-35: probe the window)"
     ));
     if lost_update {
         // The update is lost: only the next probe's answer opens it.
@@ -2247,10 +2258,7 @@ fn syn_window_zero(r: &mut Remote<'_>) -> Result<(), String> {
     while r.now() - start < 3_000_000 {
         let segments = r.wait_raw(STEP_US);
         let rcv_nxt = r.rcv_nxt();
-        if segments
-            .iter()
-            .any(|t| !t.payload.is_empty() || t.has(flag::FIN))
-        {
+        if segments.iter().any(|t| is_probe(t, rcv_nxt)) {
             probes += 1;
         }
         if segments
@@ -2264,7 +2272,7 @@ fn syn_window_zero(r: &mut Remote<'_>) -> Result<(), String> {
     bulk(r, &RECEIVE, 30_000)?;
     if probes == 0 {
         return Err(
-            "no zero-window probe with an octet in 3 s of a window that was zero from the SYN,ACK (RFC 9293 3.8.6.1 MUST-35)"
+            "no zero-window probe in 3 s of a window that was zero from the SYN,ACK (RFC 9293 3.8.6.1 MUST-35)"
                 .into(),
         );
     }
