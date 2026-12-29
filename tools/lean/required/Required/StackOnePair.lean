@@ -106,11 +106,11 @@ StackProofs.Acceptance.PublicCall 8670292941912030199
 StackProofs.Acceptance.PublicNetStart 8546789161105121860
 StackProofs.Acceptance.PublicProfile 55406417019020055
 StackProofs.Acceptance.Reads 463946031666700090
-StackProofs.Acceptance.Refused 11026872643284035603
+StackProofs.Acceptance.Refused 910857313646807682
 StackProofs.Acceptance.Rules 3316181347903042182
-StackProofs.Acceptance.Sent 5953917027551020056
-StackProofs.Acceptance.Tells 7931107132189114806
-StackProofs.Acceptance.WholeStack 11309888696768597241
+StackProofs.Acceptance.Sent 3482687006313026629
+StackProofs.Acceptance.Tells 11795947235380937431
+StackProofs.Acceptance.WholeStack 524615590936833682
 StackProofs.Acceptance.Wire 3890333711654619503
 StackProofs.Top.Accept.RunSteps 11417890226032083790
 StackProofs.Top.Glue.PollDeviceGrantEmit 1002974967693898679
