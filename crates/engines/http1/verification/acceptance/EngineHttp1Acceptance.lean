@@ -1159,9 +1159,9 @@ private theorem retry_refusal_turn (take : RetryIntake) (s : RetryEngine)
   refine ⟨ok s, Or.inr (Or.inl ⟨0#u64, trailerCommand, ?_⟩), rfl⟩
   simp [refused]
 
-/-- The first refusal is a public step that preserves the reached engine. -/
+/-- The public run includes a refusal, and the retry returns without asking for room. -/
 theorem reached_room_retry_witness :
-    ∃ (states : Nat → Option RetryEngine) (s after : RetryEngine),
+    ∃ (states : Nat → Option RetryEngine) (s : RetryEngine),
       RetryStarted states ∧
       (∀ i, i < 1 → RetryTurn (Http1.take_above sliceRef sliceMut sliceClone hHU kKU fixtureClock)
         states i) ∧ states 1 = some s ∧
@@ -1170,11 +1170,14 @@ theorem reached_room_retry_witness :
       Http1EnginePorts.commandBuffer trailerCommand =
         some (Slice.new U8, fun bytes => .FinishWith () bytes) ∧
       RetryCallbacks trailerRetryBytes ∧
-      Http1.take_above sliceRef sliceMut sliceClone hHU kKU fixtureClock
-        s 0#u64 (.FinishWith () trailerRetryBytes) = ok (.Ok (), after) := by
+      ∃ answer after,
+        Http1.take_above sliceRef sliceMut sliceClone hHU kKU fixtureClock
+          s 0#u64 (.FinishWith () trailerRetryBytes) = ok (answer, after) ∧
+        ∀ rejected needed, answer ≠ .Err (.Room rejected needed) := by
   obtain ⟨s, after, made, refused, taken, _, _, _⟩ := intake_room_retry_run
-  exact ⟨fun _ => some s, s, after, ⟨cfg, true, (), (), s, made, rfl⟩,
-    retry_refusal_turn _ s refused, rfl, refused, rfl, retry_callbacks, taken⟩
+  exact ⟨fun _ => some s, s, ⟨cfg, true, (), (), s, made, rfl⟩,
+    retry_refusal_turn _ s refused, rfl, refused, rfl, retry_callbacks,
+    .Ok (), after, taken, fun _ _ impossible => by cases impossible⟩
 
 /-- A mutant that changes a successful trailer command into a repeated room refusal. -/
 def mutRepeatRoom {B H K C : Type} {HEAD LINES PENDING USER WIRE : Usize}
@@ -1189,6 +1192,7 @@ def mutRepeatRoom {B H K C : Type} {HEAD LINES PENDING USER WIRE : Usize}
   | .FinishWith _ _, .Ok () => ok (.Err (.Room command 5#usize), s)
   | _, _ => ok (answer, after)
 
+/-- The wrong intake reaches the same state and asks for room again on retry. -/
 theorem reached_room_retry_mutant_run :
     ∃ (states : Nat → Option RetryEngine) (s : RetryEngine),
       RetryStarted states ∧
@@ -1199,6 +1203,9 @@ theorem reached_room_retry_mutant_run :
       Http1EnginePorts.commandBuffer trailerCommand =
         some (Slice.new U8, fun bytes => .FinishWith () bytes) ∧
       RetryCallbacks trailerRetryBytes ∧
+      mutRepeatRoom sliceRef sliceMut sliceClone hHU kKU fixtureClock
+        s 0#u64 (.FinishWith () trailerRetryBytes) =
+          ok (.Err (.Room (.FinishWith () trailerRetryBytes) 5#usize), s) ∧
       ¬ ∃ answer after,
         mutRepeatRoom sliceRef sliceMut sliceClone hHU kKU fixtureClock
             s 0#u64 (.FinishWith () trailerRetryBytes) = ok (answer, after) ∧
@@ -1212,7 +1219,7 @@ theorem reached_room_retry_mutant_run :
         ok (.Err (.Room (.FinishWith () trailerRetryBytes) 5#usize), s) := by
     simp [mutRepeatRoom, taken]
   refine ⟨fun _ => some s, s, ⟨cfg, true, (), (), s, made, rfl⟩,
-    retry_refusal_turn _ s same, (fun _ => rfl), same, rfl, retry_callbacks, ?_⟩
+    retry_refusal_turn _ s same, (fun _ => rfl), same, rfl, retry_callbacks, repeated, ?_⟩
   rintro ⟨answer, result, run, noRoom⟩
   have answered := (Prod.mk.inj (Library.ok_inj (run.symm.trans repeated))).1
   exact noRoom _ _ answered
