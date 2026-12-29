@@ -9,7 +9,9 @@ use std::io::{self, Cursor, Read, Write};
 
 use fictionet_core::byte_stream::octets::Octets;
 use fictionet_interface_byte_stream::socket::MakeBuffer;
-use fictionet_interface_byte_stream::{Command, Control, Event, Failure, ReceiveEnd, Segment};
+use fictionet_interface_byte_stream::{
+    Command, Control, Event, Failure, ReceiveEnd, Refusal, Refused, Segment,
+};
 pub use rustls;
 
 mod alerts;
@@ -209,7 +211,7 @@ where
         }
     }
 
-    fn take_upper(&mut self, command: Command<B>) -> Result<(), Command<B>> {
+    fn take_upper(&mut self, command: Command<B>) -> Result<(), Refused<B>> {
         match command {
             Command::Write { span } => self.take_upper_write(span),
             Command::FinishWrite => {
@@ -278,15 +280,40 @@ where
     }
 
     const fn has_upper_write_room(&self) -> bool {
-        !self.lifecycle.closed
-            && !self.send.failed
-            && !self.send.sealed
-            && self.pending_plain.is_none()
-            && self.has_record_room()
+        !self.write_ended() && self.pending_plain.is_none() && self.has_record_room()
+    }
+
+    const fn write_ended(&self) -> bool {
+        self.lifecycle.closed || self.send.failed || self.send.sealed
     }
 
     const fn upper_command_room(&self) -> bool {
-        self.lifecycle.closed || self.send.failed || self.send.sealed || self.has_upper_write_room()
+        self.write_ended() || self.has_upper_write_room()
+    }
+
+    /// Why a write of `span` is refused now, if it is.
+    fn refusal(&self, span: &Octets<B>) -> Option<Refusal> {
+        let bytes = span.len();
+        let backing_bytes = span.backing_len();
+        if self.write_ended() {
+            Some(Refusal::Ended)
+        } else if bytes == 0 {
+            Some(Refusal::Empty)
+        } else if bytes > self.sizes.segment {
+            Some(Refusal::Segment {
+                bytes,
+                most: self.sizes.segment,
+            })
+        } else if backing_bytes > self.sizes.backing {
+            Some(Refusal::Backing {
+                bytes: backing_bytes,
+                most: self.sizes.backing,
+            })
+        } else if !self.has_upper_write_room() {
+            Some(Refusal::Full)
+        } else {
+            None
+        }
     }
 
     const fn has_lower_data_room(&self) -> bool {
@@ -328,15 +355,10 @@ where
         cipher_ready || plain_ready || tls_write_ready || up_plain_ready
     }
 
-    fn take_upper_write(&mut self, span: Octets<B>) -> Result<(), Command<B>> {
-        if !self.has_upper_write_room() {
-            return Err(Command::Write { span });
-        }
-        if span.is_empty()
-            || span.len() > self.sizes.segment
-            || span.backing_len() > self.sizes.backing
-        {
-            return Err(Command::Write { span });
+    fn take_upper_write(&mut self, span: Octets<B>) -> Result<(), Refused<B>> {
+        if let Some(why) = self.refusal(&span) {
+            let command = Command::Write { span };
+            return Err(Refused { command, why });
         }
         self.pending_plain = Some(span);
         self.pump_internal();
@@ -847,14 +869,14 @@ where
         }
     }
 
-    /// Whether [`take_command`](Self::take_command) takes any command now.
+    /// Whether to give [`take_command`](Self::take_command) the next command now: there is room
+    /// for any segment, or the stream takes no more writes and says so.
     #[must_use]
     pub const fn command_room(&self) -> bool {
         self.upper_command_room()
     }
 
-    /// Whether [`take_command`](Self::take_command) takes `command` now:
-    /// finishing, closing and aborting always; a write while
+    /// The same for `command`: finishing, closing and aborting always; a write while
     /// [`command_room`](Self::command_room).
     #[must_use]
     pub const fn command_room_for(&self, command: &Command<B>) -> bool {
@@ -864,26 +886,16 @@ where
         }
     }
 
-    /// One command from above, then the work it enables. The command comes
-    /// back, and nothing is taken, when there is no room for it. A write
-    /// with room that the engine still refuses fails the stream (code 3).
+    /// One command from above, then the work it enables.
     ///
     /// # Errors
     ///
-    /// `command` itself when [`command_room_for`](Self::command_room_for)
-    /// is false.
-    pub fn take_command(&mut self, command: Command<B>) -> Result<(), Command<B>> {
+    /// A write that is not taken comes back in [`Refused`], with the reason, and the connection
+    /// goes on. While [`command_room`](Self::command_room) is true the reason is never
+    /// [`Refusal::Full`]. The other commands are always taken.
+    pub fn take_command(&mut self, command: Command<B>) -> Result<(), Refused<B>> {
         self.stall.alloc_stalled = false;
-        let result = if self.command_room_for(&command) {
-            if self.take_upper(command).is_err() {
-                self.send.failed = true;
-                self.recv.status = RecvStatus::Failed;
-                self.emit_failure(Failure { code: 3 });
-            }
-            Ok(())
-        } else {
-            Err(command)
-        };
+        let result = self.take_upper(command);
         self.pump_internal();
         result
     }
