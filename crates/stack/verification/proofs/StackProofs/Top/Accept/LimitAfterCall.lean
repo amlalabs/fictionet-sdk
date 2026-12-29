@@ -12,6 +12,7 @@ import StackProofs.Top.Glue.PollNetTraceLimitAfterGroups
 import StackProofs.Top.Glue.PollNetTraceLimitAfterTimeout
 import StackProofs.Top.Glue.PollNetTraceLimitAfterHardware
 import StackProofs.Top.Glue.PollNetTraceLimitAfterLearn
+import StackProofs.Top.Glue.PollPublicRoutesInstalled
 
 /-! # The receive limit Link holds after a public call
 
@@ -51,6 +52,8 @@ theorem PublicCall.limit_after {before after : p.State} {m : PublicModel p}
     · obtain ⟨_, there⟩ := reached.given gives
       exact (there.tell_ip_addrs_limit tells).trans (PublicCall.setIpAddrs_limit gives)
   case setRoutes ran => exact PublicCall.setRoutes_limit ran
+  case applyRoutes waits ran =>
+    exact congrArg ok (interface_configure_unbounded (reached.routes_due_configures (StackEffect.apply_routes_ran waits ran).1)).2
   case setAnyIp ran => exact PublicCall.setAnyIp_limit (StackEffect.set_any_ip_ran ran).1
   case joinGroup4 ran =>
     obtain ⟨_, took, rfl⟩ := StackEffect.interface_join_group4_iff.mp ran

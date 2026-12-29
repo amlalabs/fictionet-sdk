@@ -48,7 +48,7 @@ theorem setting_clock_le {before after : p.State} {call : PublicCall p before af
   have grows : _ ≤ after.ifaceState.stack.last_now.val := last_now_grows reached call
   have shown := low
   cases call <;> simp only [PublicCall.LowerShown] at low
-  case poll | pollEgress | pollIngressSingle =>
+  case poll | pollEgress | pollIngressSingle | applyRoutes =>
     obtain ⟨_, low⟩ := low
     cases e with
     | evolved e =>

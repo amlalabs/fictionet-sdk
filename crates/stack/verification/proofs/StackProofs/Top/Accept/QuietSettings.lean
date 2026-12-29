@@ -22,7 +22,7 @@ variable {p : PublicProfile} {before after : p.State} {call : PublicCall p befor
 /-- The calls that set the interface, but for a list of addresses that is taken, which the sockets and IP hear of too. -/
 def setsInterface : ProgramCall → Bool
   | .addresses _ answer => !answer
-  | .routes .. | .anyIp .. | .group .. | .reassemblyTimeout .. | .receiveLimit .. | .hardware ..
+  | .routes .. | .routesApplied | .anyIp .. | .group .. | .reassemblyTimeout .. | .receiveLimit .. | .hardware ..
   | .learn4 .. => true
   | _ => false
 

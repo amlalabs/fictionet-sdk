@@ -10,6 +10,7 @@ import StackProofs.Top.Glue.PollIpIdle
 import StackProofs.Top.Glue.PollNativeHardwareSetterFrame
 import StackProofs.Top.Glue.PollPublicLearnNeighbourStage
 import StackProofs.Top.Glue.PutOffWaitsPolls
+import StackProofs.Top.Glue.PollPublicRoutesInstalled
 
 /-! # What IP put off, Link still waits for: every public call
 
@@ -48,6 +49,13 @@ theorem PublicCall.keeps_put_off {before after : p.State} {m : PublicModel p} (c
     unfold MulticastKept at kept
     rw [kept]
     exact held.ip (.host _)
+  have configure {addressing answer} {next : p.Iface}
+      (configured : iface.InterfaceOf.configure before.ifaceState addressing = ok (answer, next)) :
+      PutOffWaits m.base.medium next.stack.link next.stack.ip := by
+    unfold iface.InterfaceOf.configure at configured
+    obtain ⟨⟨applied, _⟩, configured, made⟩ := Library.bind_ok_inv configured
+    have kept := held.configure configured
+    cases applied <;> (obtain ⟨-, rfl⟩ := Library.ok_pair_inj made; exact kept)
   have polls := PutOffWaits.polls p m.base.medium
   have over (off : after.ifaceState.stack.lookups = .PutOff) : False :=
     nomatch (call.keeps_lookups_over reached over).symm.trans off
@@ -65,14 +73,13 @@ theorem PublicCall.keeps_put_off {before after : p.State} {m : PublicModel p} (c
       · exact still (congrArg (·.stack) same)
       rcases takes with ⟨-, rfl, rfl⟩ | ⟨-, configured⟩
       · subst same; exact held
-      · unfold iface.InterfaceOf.configure at configured
-        obtain ⟨⟨applied, _⟩, configured, made⟩ := Library.bind_ok_inv configured
-        have kept := held.configure configured
+      · have kept := configure configured
         subst same
-        cases applied <;> (obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj made; exact kept)
+        split <;> exact kept
     rcases told with ⟨-, rfl, -⟩ | ⟨-, tells⟩
     · exact taken
     · exact (polls.tell_ip_addrs (taken.mono False.elim) tells).mono over
+  case applyRoutes waits ran => exact configure (reached.routes_due_configures (StackEffect.apply_routes_ran waits ran).1)
   case setAnyIp ran =>
     obtain ⟨_, set, ran⟩ := Library.bind_ok_inv (StackEffect.set_any_ip_ran ran).1
     obtain ⟨link, ip, -⟩ := copied_preserves_layers ran

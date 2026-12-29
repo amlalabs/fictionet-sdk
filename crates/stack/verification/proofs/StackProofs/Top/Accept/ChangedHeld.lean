@@ -13,7 +13,7 @@ import StackProofs.Top.Glue.PollPublicClockContextObservationsInstalled
 
 /-! # The program knows when routes wait for a poll
 
-The interface marks the routes that `set_routes` gave until a poll or `set_ip_addrs` applies them
+The interface marks the routes that `set_routes` gave until a poll, `set_ip_addrs` or `apply_routes` applies them
 (`PublicCall.changed_after`). The ledger knows of every such mark, and there is none after a poll that settled
 (`ChangedHeld`).
 
@@ -33,7 +33,7 @@ variable {p : PublicProfile}
 make another addressing. -/
 theorem PublicCall.changed_after {before after : p.State} (call : PublicCall p before after) :
     after.ifaceState.changed = match shownBy call with
-      | .poll .. | .pollEgress .. | .pollOne .. | .addresses _ true => false
+      | .poll .. | .pollEgress .. | .pollOne .. | .addresses _ true | .routesApplied => false
       | .routes _ true => after.ifaceState.changed
       | _ => before.ifaceState.changed := by
   have sets := call.sets_stack
@@ -52,6 +52,7 @@ theorem PublicCall.changed_after {before after : p.State} (call : PublicCall p b
       · exact congrArg (·.changed) (same.trans (public_configure_refused set))
     · obtain ⟨_, _, -, pull⟩ := tell_ip_addrs_ran tells
       exact (pull_phase_keeps_installed_routes p.tcp p.udp pull).2.2.trans (give_ip_addrs_applies gives)
+  case applyRoutes waits ran => exact due_routes_settle ((ite_eq_left waits).trans (StackEffect.apply_routes_ran waits ran).1)
   case setAnyIp ran => exact congrArg (·.changed) (StackEffect.set_any_ip_ran ran).2.1
   case setRoutes answer next ran =>
     change next.changed = _

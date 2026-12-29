@@ -7,10 +7,12 @@ import StackProofs.Top.Glue.PollAppliedAtReturn
 import StackProofs.Top.Accept.LinkAsked
 import StackProofs.Top.Accept.LinkGivenRecord
 import StackProofs.Top.Glue.PollPublicPollJoinSetAnyIp
+import StackProofs.Top.Glue.PollPublicClockContextObservationsInstalled
 
 /-! # What a call asked is in force after it (`InForce` of the whole-stack statement)
 
-`any_ip`, the reassembly timeout and the hardware address are in force from the call that set them.
+`any_ip`, the reassembly timeout and the hardware address are in force from the call that set them, and routes from the call
+that applies them.
 Every other call that is no poll asks nothing of `InForce`.
 
 For polls, the installed addresses and routes follow from the reached Link and IP records. The IP
@@ -101,7 +103,7 @@ theorem _root_.StackAccept.CallRan.inForce_poll_settings {o : Offsets} {s : Sett
       match step.call with
       | .anyIp on => st.anyIp = on
       | .reassemblyTimeout asked true => st.timeout4.val = asked.micros.val / 1000
-      | .poll .. | .pollEgress .. | .pollOne .. =>
+      | .poll .. | .pollEgress .. | .pollOne .. | .routesApplied =>
         st.addrs4 = step.addressing.v4.val.take step.addressing.n4.val ∧
         st.q.six.configured.map (·.cidr) =
           (step.addressing.v6.val.take step.addressing.n6.val).map IpLayerSend.cidr6Of ∧
@@ -237,6 +239,10 @@ theorem inForce_call {o : Offsets} {s : Settings} {before after : p.State} {past
     have read := settings_read reached ip run
     rw [shown.said] at quiet ⊢
     cases call
+    case applyRoutes waits ran =>
+      rw [← Library.ok_inj shown.addressing]
+      exact inForce_poll_ip reached ip run (due_routes_settle ((ite_eq_left waits).trans (StackEffect.apply_routes_ran waits ran).1))
+        (congrArg Prod.snd reached.lower.table_limits)
     case setAnyIp on next _ ran =>
       change st.anyIp = on
       have kept := (ipNativeUnifiedRel_any_ip (reached_ip was) (StackEffect.set_any_ip_ran ran).1).2.ip

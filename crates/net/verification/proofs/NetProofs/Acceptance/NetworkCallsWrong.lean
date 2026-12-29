@@ -1,9 +1,9 @@
 import NetProofs.Acceptance.NetworkCalls
+import NetProofs.Acceptance.QueuedNetwork
 import IpLayer.Top.Given.Lists
 import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Effect.InterfaceSettings
 import StackProofs.Effect.SocketViewCalls
-import StackProofs.Top.Accept.DatagramsWaitStand
 import StackProofs.Top.Glue.PollNetTraceOwnedLoopbackExchange
 import StackProofs.Top.Glue.PollNativeGivenSetters
 import StackProofs.Top.Glue.PollNetTraceUdpSendSlice
@@ -47,7 +47,7 @@ routes that fits and is taken, and what a refused `set_ip_addrs` or `set_hardwar
 file reaches each of them. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
-open StackGlue.Poll NetCalls
+open StackGlue.Poll NetCalls NetAccept.Queued
 
 set_option autoImplicit false
 
@@ -105,57 +105,17 @@ def sleeps : NetworkCalls := { never with learnNeighbour4 := fun _ n _ _ => ok (
 
 /-! ## A real network -/
 
-private abbrev Lo := OwnedLoopbackNet
-
-private def octet : Slice U8 := Slice.from [7#u8] (by scalar_tac)
-private def zeros : Std.Array U8 32#usize := Array.repeat 32#usize 0#u8
-
-private abbrev Exchange (iface0 : Lo.Iface) (ss : Lo.Sockets) :=
-  OwnedLoopbackExchange 1000#u16 2000#u16 octet octet iface0 ss
-
-/-- The network with a datagram in a socket, and what waits at its device: nothing. -/
-private def queuedNet {iface0 : Lo.Iface} {ss : Lo.Sockets} (e : Exchange iface0 ss) : NetOf Lo :=
-  { iface := { core := e.iface1 }, sockets := { e.told with udp := e.queued } }
-
 /-- The network after its first poll. Its datagram waits at the device. -/
 private def sentNet {iface0 : Lo.Iface} {ss : Lo.Sockets} (e : Exchange iface0 ss) : NetOf Lo :=
   { iface := { core := e.iface2 }, sockets := e.emitted }
-
-private theorem some_exchange : ∃ (iface0 : Lo.Iface) (ss : Lo.Sockets)
-    (_ : PublicNetStart Lo (OwnedLoopbackExchange.initial iface0 ss)), Nonempty (Exchange iface0 ss) := by
-  obtain ⟨iface0, ss, start, e, _⟩ := owned_loopback_exchange_runs ⟨⟨zeros⟩, ⟨zeros⟩⟩ ⟨zeros⟩ ⟨zeros⟩ ⟨0#i64⟩ 0#u32 zeros zeros
-    1000#u16 2000#u16 (by decide) (by decide) (by decide) octet octet (by simp [octet]) (Nat.le_refl _)
-  exact ⟨iface0, ss, start, ⟨e⟩⟩
 
 section
 
 variable {iface0 : Lo.Iface} {ss : Lo.Sockets}
 
-/-- Its send. -/
-private def sending (e : Exchange iface0 ss) : PublicCall Lo
-    ⟨e.iface1, ⟨[], none⟩, e.told⟩ (stateOf (queuedNet e) ⟨[], none⟩) :=
-  .udpSendSlice e.handleA e.mintedA octet ⟨⟨.V4 bareIpLoopbackOctets, 2000#u16⟩, none⟩ (.Ok ()) e.queued
-    (StackEffect.udp_view_send_slice _ ▸ e.send)
-
 private def polling (e : Exchange iface0 ss) :
     PublicCall Lo (stateOf (queuedNet e) ⟨[], none⟩) (stateOf (sentNet e) ⟨[e.pkt], none⟩) :=
   .poll e.iface1.now .SocketStateChanged ⟨e.iface2, ⟨[e.pkt], none⟩, e.emitted⟩ e.firstPoll
-
-/-- A taken send leaves a datagram in a row that may go. -/
-private theorem a_row_may_go (start : PublicNetStart Lo (OwnedLoopbackExchange.initial iface0 ss)) (e : Exchange iface0 ss) :
-    ∃ i sock, Lo.udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row e.queued.udp.rows i =
-      ok (some sock) ∧ sock.waiting.val < sock.tx.len.val := by
-  obtain ⟨_, _, first⟩ := public_net_constructed_reached start
-  obtain ⟨m, reached, _⟩ := (e.setUp (.nil _)).tablesKept first (start.tablesKept first)
-  have storage := Lo.storage.udpLayer
-  obtain ⟨slot, row, entry, loc, sc, tx', input, push, wrote⟩ :=
-    udpSockets_send_slice_pushed storage Lo.storage.udpEntries e.send
-  have inside := udp_row_inside storage.rows reached.udp.carrier.table.rowCount input.rowAt
-  obtain ⟨_, _, _, held⟩ := reached.udp.carrier.rows
-  obtain ⟨es, met, pay, queue⟩ := (held.body.fifo slot row inside input.rowAt).tx
-  obtain ⟨_, _, _, _, pushed, _⟩ := udpQueue_push_pushed storage queue.view push
-  have waits := (StackAccept.DatagramsWait.trace (e.setUp (.nil _)) first (StackAccept.DatagramsWait.start start)).waits 0#u64
-  exact ⟨slot, _, wrote.written, (waits.within input.rowAt).trans_lt pushed.longer⟩
 
 /-- And the socket says that it has octets to send. -/
 private theorem a_status_says_so (start : PublicNetStart Lo (OwnedLoopbackExchange.initial iface0 ss)) (e : Exchange iface0 ss) :
@@ -171,12 +131,7 @@ private theorem a_status_says_so (start : PublicNetStart Lo (OwnedLoopbackExchan
   obtain ⟨_, _, _, held⟩ := reached.udp.carrier.rows
   obtain ⟨es, met, pay, queue⟩ := (held.body.fifo slot row inside input.rowAt).tx
   obtain ⟨_, _, _, _, pushed, _⟩ := udpQueue_push_pushed storage queue.view push
-  have named : sockets.udp.UdpSockets.row_of Lo.udp e.queued e.handleA = ok (.Ok slot) := by
-    cases udpSockets_send_slice_gives_up storage Lo.storage.udpEntries e.send with
-    | invalidHandle refused => cases Library.ok_inj (refused.symm.trans input.rowOf)
-    | named selected entries _ =>
-      obtain rfl := core.result.Result.Ok.inj (Library.ok_inj (selected.selected.symm.trans input.rowOf))
-      exact (entries.selects selected rfl).selected
+  have named := still_named e input.rowOf
   obtain ⟨answer, ran, seen⟩ := udpSockets_status_returns Lo.storage.udpEntries storage
     (udpQueuesRead_of_source_history storage after.udp.carrier.rows) e.handleA
   change sockets.udp_calls.UdpSockets.status Lo.udp e.queued e.handleA = _ at ran
@@ -203,7 +158,7 @@ private theorem a_poll_is_due (start : PublicNetStart Lo (OwnedLoopbackExchange.
   obtain ⟨_, _, first⟩ := public_net_constructed_reached start
   obtain ⟨m, reached, kept⟩ := (e.setUp (one (sending e))).tablesKept first (start.tablesKept first)
   obtain ⟨wake, _, reads, inTime⟩ := reached.wake_in_time kept.tcp.ready
-  obtain ⟨i, sock, read, free⟩ := a_row_may_go start e
+  obtain ⟨i, sock, -, read, free⟩ := a_row_may_go start e
   have inside := udp_row_inside Lo.storage.udpLayer.rows reached.udp.carrier.table.rowCount read
   have zero := inTime.udp i sock ⟨inside, read, fun none_ => by simp [none_] at free⟩ free
   obtain ⟨_, _, atRun, delayRun, answer⟩ := reads now

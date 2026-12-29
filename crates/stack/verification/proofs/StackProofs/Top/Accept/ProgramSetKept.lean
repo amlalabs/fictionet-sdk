@@ -14,6 +14,7 @@ import StackProofs.Top.Glue.PollNetTraceLimitAfterWake
 import StackProofs.Top.Glue.PollNetTraceLimitAfterLists
 import StackProofs.Top.Glue.PollNetTraceLimitAfterHardware
 import StackProofs.Top.Glue.PollNetTraceLimitAfterLearn
+import StackProofs.Top.Glue.PollPublicRoutesInstalled
 
 /-! # What the program set of IP after a public call
 
@@ -70,6 +71,8 @@ theorem PublicCall.program_set_after {before after : p.State} {m : PublicModel p
     · exact taken
     · exact tell_ip_addrs_keeps_ip_property keep.toIpPullKeeper tells taken
   case setRoutes ran => exact congrArg (fun s : Stack p.R p.MB => programSet s.ip.host) (set_routes_frame ran).1
+  case applyRoutes waits ran =>
+    exact configure.interface (reached.routes_due_configures (StackEffect.apply_routes_ran waits ran).1) rfl
   case setAnyIp ran => exact (stack_set_any_ip_six_fit (StackEffect.set_any_ip_ran ran).1).settled.programSet_eq
   case joinGroup4 => exact absurd rfl (other _ _)
   case joinGroup6 => exact absurd rfl (other _ _)

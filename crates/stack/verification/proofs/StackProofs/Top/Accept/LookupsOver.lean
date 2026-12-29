@@ -185,6 +185,8 @@ theorem _root_.StackGlue.Poll.PublicCall.keeps_lookups_over {m : PublicModel p} 
     rcases told with ⟨-, rfl, -⟩ | ⟨-, tells⟩
     · exact taken
     · exact (lookups_over_intake p).tell_ip_addrs taken tells
+  case applyRoutes waits ran =>
+    exact lookups_over_entered over (advance_time_still rfl) ((ite_eq_left waits).trans (StackEffect.apply_routes_ran waits ran).1)
   case setAnyIp ran =>
     obtain ⟨sets, -, -⟩ := StackEffect.set_any_ip_ran ran
     unfold Stack.set_any_ip at sets

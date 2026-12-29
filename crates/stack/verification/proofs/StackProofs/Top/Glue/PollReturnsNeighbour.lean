@@ -11,6 +11,7 @@ import StackProofs.Top.Glue.PollNetTraceStepPollAt
 import StackProofs.Top.Glue.PollNetTraceStepPollDelay
 import StackProofs.Top.Glue.PollPublicReachedSettingsNeighbour
 import StackProofs.Top.Glue.PollNativeGivenSetters
+import StackProofs.Top.Glue.PollPublicReachedSettingsLinkConfigure
 
 /-! # `learn_neighbour4` returns
 
@@ -58,6 +59,7 @@ theorem PublicCall.keeps_linkCalled (call : PublicCall p before after) (called :
   | setRoutes _ _ _ ran =>
     refine InterfaceStep.keeps_linkCalled ?_ called
     exact .untouched (congrArg (·.link) (set_routes_frame ran).1)
+  | applyRoutes _ _ waits ran => exact routes_due_linkCalled ((ite_eq_left waits).trans (StackEffect.apply_routes_ran waits ran).1) called
   | setAnyIp _ _ _ ran =>
     refine InterfaceStep.keeps_linkCalled ?_ called
     replace ran := (StackEffect.set_any_ip_ran ran).1

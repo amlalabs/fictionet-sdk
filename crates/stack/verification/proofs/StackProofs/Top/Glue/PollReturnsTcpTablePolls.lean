@@ -129,7 +129,7 @@ theorem PublicReached.poll_ingress_single_polled (reached : PublicReached p befo
     rw [final] at finish ⊢
     exact .finished rows bound ((polled.trans arrived).trans pulled) finish
 
-private theorem sync_sockets_tcp_polled {s : p.Iface} {set next : p.Sockets} {reads : U64}
+theorem sync_sockets_tcp_polled {s : p.Iface} {set next : p.Sockets} {reads : U64}
     (ran : iface.InterfaceOf.sync_sockets p.tcp p.udp s set = ok next) : TcpSocketsPolled p.tcp reads set.tcp next.tcp := by
   unfold iface.InterfaceOf.sync_sockets at ran
   obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
@@ -143,15 +143,20 @@ theorem sync_sockets_polled {s : p.Iface} {set next : p.Sockets}
     TcpTablePolled p.tcp p.udp set.tcp.now set.tcp next :=
   .polled (sync_sockets_tcp_polled ran)
 
-theorem PublicReached.tell_ip_addrs_polled (reached : PublicReached p before m) {next : p.Iface} {nextSockets : p.Sockets}
+theorem PublicReached.tell_ip_addrs_phase (reached : PublicReached p before m) {next : p.Iface} {nextSockets : p.Sockets}
     (ran : iface.InterfaceOf.tell_ip_addrs p.tcp p.udp before.ifaceState before.sockets = ok (next, nextSockets)) :
-    TcpTablePolled p.tcp p.udp next.stack.last_now (tableClocked before.sockets next.stack.last_now).tcp nextSockets := by
+    TcpSocketsPolled p.tcp next.stack.last_now (tableClocked before.sockets next.stack.last_now).tcp nextSockets.tcp := by
   obtain ⟨_, _, told, pull⟩ := tell_ip_addrs_ran ran
   obtain ⟨pulled, clock⟩ := pull_phase_tcp_polled (reads := before.ifaceState.stack.last_now) p.storage.tcpLayer.rows
     p.storage.tcpEntries reached.lower.maxTime pull
   rw [clock]
-  exact .polled (((TcpSocketsPolled.clocked (tableClocked before.sockets before.ifaceState.stack.last_now)
-    before.ifaceState.clockMicros).trans (sync_sockets_tcp_polled told)).trans pulled)
+  exact ((TcpSocketsPolled.clocked (tableClocked before.sockets before.ifaceState.stack.last_now)
+    before.ifaceState.clockMicros).trans (sync_sockets_tcp_polled told)).trans pulled
+
+theorem PublicReached.tell_ip_addrs_polled (reached : PublicReached p before m) {next : p.Iface} {nextSockets : p.Sockets}
+    (ran : iface.InterfaceOf.tell_ip_addrs p.tcp p.udp before.ifaceState before.sockets = ok (next, nextSockets)) :
+    TcpTablePolled p.tcp p.udp next.stack.last_now (tableClocked before.sockets next.stack.last_now).tcp nextSockets :=
+  .polled (reached.tell_ip_addrs_phase ran)
 
 /-- The transports told that they may send: the neighbour call. -/
 theorem unblocked_polled {next : p.Sockets}

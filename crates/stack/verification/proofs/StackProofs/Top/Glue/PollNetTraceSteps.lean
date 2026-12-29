@@ -7,6 +7,7 @@ import StackProofs.Top.Glue.PollNetTraceStepPollAt
 import StackProofs.Top.Glue.PollNetTraceStepPollDelay
 import StackProofs.Top.Glue.PollNetTraceStepSetIpAddrs
 import StackProofs.Top.Glue.PollNetTraceStepSetRoutes
+import StackProofs.Top.Glue.PollNetTraceStepApplyRoutes
 import StackProofs.Top.Glue.PollNetTraceStepSetAnyIp
 import StackProofs.Top.Glue.PollNetTraceStepJoinGroup4
 import StackProofs.Top.Glue.PollNetTraceStepJoinGroup6
@@ -92,6 +93,7 @@ theorem public_call_stepsSaw {p : PublicProfile} {before after : p.State} (call 
   | pollAt _ _ _ ran => exact PublicCall.pollAt_steps reached ran
   | pollDelay _ _ _ ran => exact PublicCall.pollDelay_steps reached ran
   | setRoutes _ _ _ ran => exact PublicCall.setRoutes_steps reached ran
+  | applyRoutes _ _ waits ran => exact PublicCall.applyRoutes_steps reached waits ran
   | setAnyIp _ _ _ ran => exact PublicCall.setAnyIp_steps reached ran
   | joinGroup4 _ _ _ ran => exact PublicCall.joinGroup4_steps reached ran
   | joinGroup6 _ _ _ ran => exact PublicCall.joinGroup6_steps reached ran

@@ -1,4 +1,5 @@
 import StackProofs.Effect.Sockets.PullTransports
+import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeOpenHelpers
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangePollSync
 import StackProofs.Top.Glue.PollBareIpLoopbackSocketSync
 import StackProofs.Top.Glue.PollUdpSendLimits
@@ -50,51 +51,6 @@ private theorem u64_max_eq : core.num.U64.MAX = 18446744073709551615#u64 :=
 
 private theorem u32_max_eq : core.num.U32.MAX = 4294967295#u32 :=
   UScalar.eq_of_val_eq (by unfold core.num.U32.MAX U32.rMax; decide)
-
-private theorem loopback_is_direct4 (s : Stack R0 MB0) (hQuiet : BareIpLoopbackStackQuiet s) :
-    Host.is_direct4 (ipMem R0 MB0) s.ip.host bareIpLoopbackCidr.address
-      bareIpLoopbackCidr.address = ok true := by
-  unfold Host.is_direct4
-  obtain ⟨s16, hs16, hs16v, _⟩ := Library.ok_of_spec
-    (U32.ShiftRight_IScalar_spec (x := bareIpLoopbackCidr.address) (y := 16#i32) (by decide) (by decide))
-  obtain ⟨s28, hs28, hs28v, _⟩ := Library.ok_of_spec
-    (U32.ShiftRight_IScalar_spec (x := bareIpLoopbackCidr.address) (y := 28#i32) (by decide) (by decide))
-  have hS16 : s16 = 49152#u32 := UScalar.eq_of_val_eq (by simpa [bareIpLoopbackCidr] using hs16v)
-  have hS28 : s28 = 12#u32 := UScalar.eq_of_val_eq (by simpa [bareIpLoopbackCidr] using hs28v)
-  subst hS16; subst hS28
-  simp only [hs16, hs28, Std.bind_ok]
-  have hNotSpecial :
-      ((decide (49152#u32 = 43518#u32) || decide (49152#u32 = 43518#u32) ||
-        decide (bareIpLoopbackCidr.address = core.num.U32.MAX) ||
-        decide (bareIpLoopbackCidr.address = 0#u32) || decide (12#u32 = 14#u32)) = false) := by
-    unfold bareIpLoopbackCidr core.num.U32.MAX; decide
-  rw [hNotSpecial]
-  simp only [Bool.false_eq_true, ↓reduceIte]
-  refine thenOk (a := s.ip.host.v4.to_slice) rfl ?_
-  rw [Host.is_direct4_loop, hQuiet.ipV4Len]
-  rw [show (decide ((0#usize : Usize) < 1#usize) && decide (¬false = true)) = true by decide]
-  simp only [↓reduceIte]
-  have hIdx : Slice.index_usize s.ip.host.v4.to_slice 0#usize = ok bareIpLoopbackCidr := by
-    obtain ⟨c, hc, hcv⟩ := Library.ok_of_spec
-      (Slice.index_usize_spec s.ip.host.v4.to_slice 0#usize (by simp [Slice.length, Array.val_to_slice]))
-    have hC : c = bareIpLoopbackCidr := by
-      simp only [Array.val_to_slice] at hcv
-      have hGet := hQuiet.ipV4Head
-      rw [List.getElem?_eq_getElem (by simp)] at hGet
-      exact hcv.trans (Option.some.inj hGet)
-    rwa [hC] at hc
-  rw [hIdx, Std.bind_ok]
-  have hMask : mask4 bareIpLoopbackCidr.prefix = ok 4294967295#u32 := by
-    unfold bareIpLoopbackCidr mask4; simp [u32_max_eq]
-  rw [hMask, Std.bind_ok]
-  have hNotLt31 : ¬ (bareIpLoopbackCidr.prefix < 31#u8) := by unfold bareIpLoopbackCidr; decide
-  simp only [hNotLt31, Std.bind_ok, lift, StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl,
-    decide_false, decide_true, Bool.false_and, Bool.and_self, Bool.false_or, ↓reduceIte]
-  have hEnd : Host.is_direct4_loop 1#usize bareIpLoopbackCidr.address bareIpLoopbackCidr.address
-      s.ip.host.v4.to_slice 1#usize true = ok true := by
-    rw [Host.is_direct4_loop]; simp
-  refine thenOk hEnd ?_
-  simp only [↓reduceIte]
 
 /-- Empty-UDP `sync_sockets_slow` on a quiet bare-IP loopback interface. -/
 theorem bare_ip_loopback_sync_sockets_slow_empty_udp
@@ -241,7 +197,7 @@ theorem bare_ip_loopback_tx_ip_header_tcp
         exact hcv.trans (Option.some.inj hGet)
       rwa [hC] at hc
     rw [hIdx, Std.bind_ok]; simp
-  have hDirect := loopback_is_direct4 s hQuiet
+  have hDirect := loopback_is_direct4 s hQuiet.ipV4Len hQuiet.ipV4Head
   have hHop4 : IpEffect.Hop4 (ipMem R0 MB0) s.ip.host 192#u32 bareIpLoopbackCidr.address
       bareIpLoopbackCidr.address req.tos (some bareIpLoopbackCidr.address) := by
     rcases hQuiet.last4Ok with hLast0 | hLastHit
@@ -330,7 +286,7 @@ theorem bare_ip_loopback_ip_wrap_tcp
   subst hFlagTrue
   obtain ⟨-, -, hOutLen, hDrop, d, hEnc, hIhl, hTot, hTos, hId, -, hDfW, hMf, hOff, hTtl, hPr,
     hSrcW, hDstW, hOpts, hPay⟩ := hWriteSpec
-  have hDirect := loopback_is_direct4 s hQuiet
+  have hDirect := loopback_is_direct4 s hQuiet.ipV4Len hQuiet.ipV4Head
   let host' : StackHost R0 MB0 :=
     { s.ip.host with
       last4 := (bareIpLoopbackCidr.address, some bareIpLoopbackCidr.address),

@@ -75,9 +75,8 @@ stack does not use, has none.
 crate, which these pass on. That they do is proved, in
 [`NetProofs`](../crates/net/verification/proofs/NetProofs/), for the calls that open,
 use and close sockets. For the polls and the calls on addresses, routes and groups
-it is stated, and not yet proved as a whole. Nor is it proved what a refused
-`listen` or `connect` leaves behind. A `connect` to an IPv4 address with no route is
-taken and waits, where its documentation says it is refused. `phy::Loopback` and the
+it is stated, and not yet proved as a whole. Nor is it proved that the free socket
+which a refused `listen` or `connect` took is clean again. `phy::Loopback` and the
 calls that take a closure to write (`send_with`) are not translated, so nothing is
 proved of them. For the calls that make a network, see
 [heap or memory of your own](#heap-or-memory-of-your-own).

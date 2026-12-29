@@ -62,6 +62,7 @@ theorem PublicReached.name_kept (reached : PublicReached p before m) (call : Pub
   | false =>
     cases call with
     | poll | pollIngressSingle | pollEgress => cases up
+    | applyRoutes _ _ waits ran => exact moved (sync_sockets_polled (StackEffect.apply_routes_ran waits ran).2)
     | setAnyIp _ _ _ ran => exact moved (sync_sockets_polled (StackEffect.set_any_ip_ran ran).2.2)
     | setIpAddrs _ answer _ _ ran =>
       obtain rfl : answer = false := up

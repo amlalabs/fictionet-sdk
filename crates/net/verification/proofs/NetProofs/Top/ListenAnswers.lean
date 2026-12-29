@@ -1,15 +1,19 @@
 import NetProofs.Lemmas.Calls.Live
+import NetProofs.Lemmas.Calls.NoTcp
 import NetProofs.Top.Calls.OpenNames
 import NetProofs.Top.OpenCalls
+import StackProofs.Effect.AddTcp
 import StackProofs.Effect.SetTcpOptions
 import StackProofs.Effect.SocketViewCalls
+import StackProofs.Top.Glue.PollPublicNetListenerHandlesCore
 import StackProofs.Top.Glue.PollPublicTcpListenStatus
-import StackProofs.Top.Glue.PollReturnsTcpHost
+import StackProofs.Top.Glue.PollTcpFreshListens
 
 /-! # What `listen` answers on a network a program reached
 
-The clause `listens` of `OpensMeet`, with the clause's own text, for the call that runs: the socket a taken
-`listen` gives is new and in LISTEN on the endpoint the program named. -/
+The clauses `listens` and `listenRefuses` of `OpensMeet`, each with the clause's own text, for the call that runs: the
+socket a taken `listen` gives is new and in LISTEN on the endpoint the program named, and a refusal has a reason the
+clause names. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackGlue.Poll NetCalls
@@ -17,18 +21,6 @@ open StackGlue.Poll NetCalls
 set_option autoImplicit false
 
 namespace NetAccept
-
-/-- A handle whose row was free named no socket: such a row has the tag 0. -/
-private theorem no_tcp {p : PublicProfile} {n left : NetOf p} {h : sockets.TcpHandle}
-    (counted : TcpEntriesCounted p.tcp n.sockets.tcp) (opened : TcpOpened n.sockets.tcp left.sockets.tcp h) :
-    NoTcp n h := by
-  obtain ⟨entries, old, read, was, free⟩ := opened.free
-  obtain ⟨held, readHeld, _, blank⟩ := counted.read
-  cases Library.ok_inj (readHeld.symm.trans read)
-  have zero : old.tag = 0#u64 := blank _ old was (by rw [free]; exact fun h => nomatch h)
-  refine tcpSockets_status_err_of_row_of_err (tcpSockets_row_of_err_of_ne read fun e there tag => ?_)
-  cases there.symm.trans was
-  exact opened.names.tag (tag.symm.trans zero)
 
 /-- "Passive open": the handle is new, and it names a socket in LISTEN on the endpoint the program named. -/
 theorem listen_with_listens {p : PublicProfile} {T : Type} {into : core.convert.Into T ListenEnd} {n left : NetOf p} {at_ : T}
@@ -63,6 +55,37 @@ theorem listen_with_listens {p : PublicProfile} {T : Type} {into : core.convert.
       (StackEffect.tcp_view_set_options _ ▸ changed), rfl, rfl, h, rfl, fresh, status, told, state, listen⟩
   | _ => cases took
 
+/-- A listen is refused for want of a row, for a hop limit of 0, for port 0 or for want of a name. -/
+theorem listen_with_refuses {p : PublicProfile} {T : Type} {into : core.convert.Into T ListenEnd} {n left : NetOf p} {at_ : T}
+    {options : TcpOptions} {named : ListenEnd} {e : ListenError} (reached : Reached n) (converted : into.into at_ = ok named)
+    (ran : nativeOpens.listenWith p into n at_ options = ok (.Err e, left)) :
+    e = .Full ∨ (e = .InvalidOption ∧ NoHops options) ∨ (e = .Unaddressable ∧ (named.port = 0#u16 ∨ NoNames n)) := by
+  obtain ⟨dev, m, first, kept⟩ := reached.live
+  obtain ⟨_, again, calls, made⟩ := listen_with (dev := dev) ran
+  cases Library.ok_inj (again.symm.trans converted)
+  generalize stateOf left dev = last at calls made
+  generalize took : (.Err e : SocketAnswer TcpListener ListenError) = answer at made
+  cases made with
+  | full => cases took; exact .inl rfl
+  | refusedOptions h minted next added why kept' changed =>
+    obtain ⟨_, _, _, _, row⟩ := StackEffect.add_tcp_taken p.storage.tcpEntries added
+    rcases tcpSockets_set_options_err_spec (StackEffect.tcp_view_set_options _ ▸ changed) with ⟨_, missed⟩ | ⟨rfl, zero⟩
+    · cases Library.ok_inj (missed.symm.trans (tcpSockets_row_of_ok_iff.2 ⟨_, _, row.left, rfl, row.now, rfl⟩))
+    · cases took; exact .inr (.inl ⟨rfl, zero⟩)
+  | refused h minted next added kept' changed why tried asked =>
+    cases took
+    refine .inr (.inr ⟨rfl, or_iff_not_imp_left.mpr fun port => ?_⟩)
+    obtain ⟨names, counted, -⟩ :=
+      TcpTop.names_left_spec p.tcp.fictionet_layer_tcpmemoryMemoryInst n.sockets.tcp.host
+    cases names with
+    | false => exact counted
+    | true =>
+      cases (first.tcpLive.fresh_listens (listener := { row := none, «local» := named, options }) kept.tcp.toTcpRowsNumbered
+        ⟨port, StackEffect.tcp_set_options_hops (StackEffect.tcp_view_set_options _ ▸ changed)⟩ counted added
+        (StackEffect.tcp_view_set_options _ ▸ changed) (StackEffect.tcp_view_listen _ ▸ asked)).2
+  | taken => cases took
+
 #print axioms listen_with_listens
+#print axioms listen_with_refuses
 
 end NetAccept

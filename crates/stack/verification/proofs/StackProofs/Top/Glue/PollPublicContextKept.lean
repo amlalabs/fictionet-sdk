@@ -8,6 +8,7 @@ import StackProofs.Top.Glue.PollPublicIngressSingleRun
 import StackProofs.Top.Glue.PollPublicPollEquations
 import StackProofs.Top.Glue.PollPublicStandaloneEgressRun
 import StackProofs.Top.Glue.PollPublicTcpLifecycleClosedOps
+import StackProofs.Top.Glue.PollEntryAddressedConfig
 
 /-! # Which public calls move the interface's context
 
@@ -96,6 +97,7 @@ theorem PublicCall.context_kept {p : PublicProfile} {before after : p.State} (ca
   | pollDelay _ _ _ ran => exact congrArg (·.cx) (StackEffect.poll_delay_keeps_iface ran)
   | connect _ _ _ _ _ _ _ ran =>
     exact congrArg (·.cx) (StackEffect.tcpSockets_connect_frame (StackEffect.tcp_view_connect p.tcp ▸ ran))
+  | applyRoutes _ _ waits ran => exact routes_due_keeps_context (StackEffect.apply_routes_ran waits ran).1
   | setAnyIp _ _ _ ran => exact congrArg (·.cx) (StackEffect.set_any_ip_ran ran).2.1
   | joinGroup4 | joinGroup6 | leaveGroup4 | leaveGroup6 | setReceiveLimit | setReassemblyTimeout | setHardwareAddr |
     learnNeighbour4 => exact congrArg (·.cx) sets

@@ -1,8 +1,9 @@
+import FictionetStack.Groups.iface_InterfaceOf_apply_routes
 import FictionetStack.Groups.iface_InterfaceOf_set_any_ip
 import FictionetStack.Groups.iface_InterfaceOf_set_ip_addrs
 import Library
 
-/-! # `set_ip_addrs` and `set_any_ip` tell the sockets -/
+/-! # `set_ip_addrs`, `set_any_ip` and `apply_routes` tell the sockets -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -47,6 +48,16 @@ theorem set_any_ip_ran {on : Bool} (ran : iface.InterfaceOf.set_any_ip tcp udp s
   cases Library.ok_inj ran
   exact ⟨sets, rfl, syncs⟩
 
+/-- The routes that wait are applied, and then `sync_sockets` runs. -/
+theorem apply_routes_ran (waits : s.changed = true) (ran : iface.InterfaceOf.apply_routes tcp udp s ss = ok (next, told)) :
+    iface.InterfaceOf.routes_due s = ok next ∧ iface.InterfaceOf.sync_sockets tcp udp next ss = ok told := by
+  rw [iface.InterfaceOf.apply_routes, ite_eq_left waits] at ran
+  obtain ⟨_, due, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨_, syncs, ran⟩ := Library.bind_ok_inv ran
+  cases Library.ok_inj ran
+  exact ⟨due, syncs⟩
+
+#print axioms apply_routes_ran
 #print axioms set_ip_addrs_ran
 #print axioms set_ip_addrs_taken
 #print axioms set_any_ip_ran

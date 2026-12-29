@@ -20,6 +20,7 @@ theorem connect_with_eq (p : PublicProfile) {T S : Type} (toRemote : core.conver
     nativeOpens.connectWith p toRemote toLocal n remote from_ options = (do
       let remote ← toRemote.into remote
       let named ← toLocal.into from_
+      let n ← routed n
       onNewTcp .Full .InvalidOption n options fun n h => match forStack named with
         | none => ok (.Err .Unaddressable, n)
         | some named => do
@@ -27,6 +28,9 @@ theorem connect_with_eq (p : PublicProfile) {T S : Type} (toRemote : core.conver
           ok (opened connectRefused { h } answer, { withTcp n tcp with iface := { core } })) := by
   unfold nativeOpens fictionet_net.net.Net.connect_with onNewTcp
   refine congrArg (Std.bind _) (funext fun to_ => congrArg (Std.bind _) (funext fun named => ?_))
+  rw [interface_core_mut_eq, Std.bind_ok, routed, Std.bind_assoc]
+  refine congrArg (Std.bind _) (funext fun ⟨core, applied⟩ => ?_)
+  simp only [Std.uncurry_apply_pair, Std.bind_ok]
   congr 1
   funext ⟨added, next⟩
   cases added with
@@ -101,21 +105,25 @@ inductive ConnectCalls {p : PublicProfile} (to_ : sockets.Endpoint)
             (one (.connect h minted to_ own (.Ok ()) last nextIface asked))))
         (.Ok { h })
 
-/-- The endpoints are read by `intoRemote` and `into` first. Then, whatever
-`net.connect_with(remote, local, options)` answered, it made the stack calls of one of the cases and
+/-- The endpoints are read by `intoRemote` and `into` first, and the routes set since the last poll are put in force.
+Then, whatever `net.connect_with(remote, local, options)` answered, it made the stack calls of one of the cases and
 nothing else, and they leave the network it left. -/
 theorem connect_with {p : PublicProfile} {T S : Type} {intoRemote : core.convert.Into T sockets.Endpoint}
     {into : core.convert.Into S LocalEnd} {remote : T} {«local» : S}
     {n n' : NetOf p} {dev : p.D} {options : sockets.tcp.TcpOptions}
     {answer : SocketAnswer TcpStream ConnectError}
     (ran : fictionet_net.net.Net.connect_with p.tcp p.udp intoRemote into n remote «local» options = ok (answer, n')) :
-    ∃ to_ named, intoRemote.into remote = ok to_ ∧ into.into «local» = ok named ∧
-      ∃ calls : PublicTrace p (stateOf n dev) (stateOf n' dev),
-        ConnectCalls to_ named options (stateOf n dev) calls answer := by
+    ∃ to_ named asked, intoRemote.into remote = ok to_ ∧ into.into «local» = ok named ∧ routed n = ok asked ∧
+      ∃ calls : PublicTrace p (stateOf asked dev) (stateOf n' dev),
+        ConnectCalls to_ named options (stateOf asked dev) calls answer := by
   unfold fictionet_net.net.Net.connect_with at ran
   obtain ⟨to_, convertedRemote, ran⟩ := Counted.bind_ok_inv ran
   obtain ⟨named, converted, ran⟩ := Counted.bind_ok_inv ran
-  refine ⟨to_, named, convertedRemote, converted, ?_⟩
+  rw [interface_core_mut_eq, Std.bind_ok, Std.uncurry_apply_pair] at ran
+  obtain ⟨⟨core, sockets⟩, applied, ran⟩ := Counted.bind_ok_inv ran
+  let asked : NetOf p := { n with iface := { core }, sockets }
+  refine ⟨to_, named, asked, convertedRemote, converted,
+    by simp only [routed, applied, Std.bind_ok, Std.uncurry_apply_pair, asked], ?_⟩
   obtain ⟨⟨r, next⟩, added, ran⟩ := Counted.bind_ok_inv ran
   cases r with
   | Err e =>
@@ -139,11 +147,11 @@ theorem connect_with {p : PublicProfile} {T S : Type} {intoRemote : core.convert
         exact ⟨_, .noPort h row.tag next added kept changed asks removed last remove⟩
       | some own =>
         simp only [asks, interface_core_mut_eq, Std.uncurry, Std.bind_ok] at ran
-        obtain ⟨⟨r, tried, nextIface⟩, asked, ran⟩ := Counted.bind_ok_inv ran
+        obtain ⟨⟨r, tried, nextIface⟩, connected, ran⟩ := Counted.bind_ok_inv ran
         cases r with
         | Err e =>
-          have done := fun removed last remove => ConnectCalls.refused (to_ := to_) (before := stateOf n dev) h row.tag
-            next added kept changed own asks e tried nextIface asked removed last remove
+          have done := fun removed last remove => ConnectCalls.refused (to_ := to_) (before := stateOf asked dev) h row.tag
+            next added kept changed own asks e tried nextIface connected removed last remove
           cases e <;>
           · obtain ⟨_, chosen, ran⟩ := Counted.bind_ok_inv ran
             cases Library.ok_inj chosen
@@ -152,8 +160,8 @@ theorem connect_with {p : PublicProfile} {T S : Type} {intoRemote : core.convert
             exact ⟨_, done removed last remove⟩
         | Ok u =>
           obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj ran)
-          have done := ConnectCalls.taken (to_ := to_) (before := stateOf n dev) h row.tag
-            next added kept changed own asks tried nextIface asked
+          have done := ConnectCalls.taken (to_ := to_) (before := stateOf asked dev) h row.tag
+            next added kept changed own asks tried nextIface connected
           exact ⟨_, done⟩
 
 end NetCalls

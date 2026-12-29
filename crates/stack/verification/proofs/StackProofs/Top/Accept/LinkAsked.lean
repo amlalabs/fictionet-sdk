@@ -70,7 +70,7 @@ theorem address_event_given (there : PublicReached p after next) (follows : m.Fo
     cases own <;> first | exact sets | exact plain (by simp)
   have low := saw.lowerShown
   cases call <;> simp only [PublicCall.LowerShown] at low
-  case poll | pollEgress | pollIngressSingle =>
+  case poll | pollEgress | pollIngressSingle | applyRoutes =>
     obtain ⟨_, low⟩ := low
     exact (direct (low.linkNormal e here)).elim
   case setHardwareAddr =>

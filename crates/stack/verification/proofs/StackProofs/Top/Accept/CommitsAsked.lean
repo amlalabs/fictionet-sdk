@@ -9,7 +9,8 @@ import StackProofs.Top.Glue.PollSetIpAddrsShown
 
 /-! # A commit holds the addresses and routes the interface shows
 
-`commits_asked` is `commits` of `SettingsAsked`. IP commits in `set_ip_addrs`, and in the first poll after new routes.
+`commits_asked` is `commits` of `SettingsAsked`. IP commits in `set_ip_addrs`, and in the first poll after new routes
+or the call that applies them.
 Both configure the stack with what the interface shows after the call, and at a reached state IP's tables have their
 full size, so each address and route asked for has its place (`PublicLowerReached.commitAsked`). -/
 
@@ -67,7 +68,7 @@ theorem commits_asked {before after : p.State} {call : PublicCall p before after
   rw [← Library.ok_inj shown.addressing]
   have low := saw.lowerShown
   cases call <;> simp only [PublicCall.LowerShown] at low
-  case poll | pollEgress | pollIngressSingle =>
+  case poll | pollEgress | pollIngressSingle | applyRoutes =>
     obtain ⟨_, low⟩ := low
     obtain ⟨-, timed, _, _, at_, due, same, -, rfl⟩ := low.commitOfRoutes change here
     obtain ⟨accepted, run⟩ := native_interface_routes_due_of_run due

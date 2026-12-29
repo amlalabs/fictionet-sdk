@@ -7,6 +7,7 @@ import StackProofs.Top.Accept.SettingsTold
 import StackProofs.Top.Glue.PollIpIdle
 import StackProofs.Top.Glue.PollIpNoWaitKept
 import StackProofs.Top.Glue.PollNativeErrorsCounted4Start
+import StackProofs.Top.Glue.PollPublicRoutesInstalled
 
 /-! # What the frames that came tell of IP, at every public call
 
@@ -101,6 +102,9 @@ theorem PublicCall.frames_after {before after : p.State} {m : PublicModel p} (ca
     rw [shown [] writes events, List.map_nil, List.append_nil]
     exact poll_egress_keeps_ip_property (along.quiet read) (bare ▸ bare_deferral_keeps _) ran
       ((frames_tell_configure read).begun held)
+  case applyRoutes waits ran =>
+    rw [silent device, List.map_nil, List.append_nil]
+    exact (frames_tell_configure read).interface (reached.routes_due_configures (StackEffect.apply_routes_ran waits ran).1) held
   case setIpAddrs ran =>
     rw [silent device, List.map_nil, List.append_nil]
     change FramesTell read _

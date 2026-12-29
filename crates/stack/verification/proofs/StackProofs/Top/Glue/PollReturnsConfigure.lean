@@ -1,6 +1,7 @@
 import LinkLayer.Top.Address4
 import StackProofs.Effect.Stack.ConfigureLoops
 import StackProofs.Effect.Stack.KeptAddrs4
+import StackProofs.Top.Glue.PollReturnsAsk
 import StackProofs.Top.Glue.PollReturnsConfigureLink
 import StackProofs.Top.Glue.PollReturnsConfigureIp
 import StackProofs.Top.Glue.PollConfiguredEvolvingLinkLaws
@@ -12,7 +13,7 @@ import IpLayer.Top.Given.Split
 /-! # `configure` returns from every reached state
 
 For any addresses, counts and routes. The configuration an interface owes itself, `routes_due`,
-is the same call, and so is `set_ip_addrs` once the list given is split and routed. -/
+is the same call, and so is `set_ip_addrs` once the list given is split and routed. So `apply_routes` returns. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_layer_ip (Cidr4 Cidr6)
@@ -224,7 +225,18 @@ theorem PublicReached.give_ip_addrs_returns (reached : PublicReached p before m)
       · exact ⟨_, _, set_ip_addrs_of_takes listed split fits routed (.inl ⟨holds, rfl, rfl⟩)⟩
       · exact ⟨b, _, set_ip_addrs_of_takes listed split fits routed (.inr ⟨holds, configured⟩)⟩
 
+theorem PublicReached.applyRoutes_returns (reached : PublicReached p before m) (set : AddressesSet p) :
+    (PublicAsk.applyRoutes : PublicAsk p).Returns before := by
+  change ∃ next told, iface.InterfaceOf.apply_routes p.tcp p.udp before.ifaceState before.sockets = ok (next, told)
+  obtain ⟨next, due⟩ := reached.routes_due_returns
+  obtain ⟨told, syncs⟩ := reached.pollTables.sync_sockets set next
+  unfold iface.InterfaceOf.apply_routes
+  split
+  · exact ⟨next, told, by rw [due, Std.bind_ok, syncs, Std.bind_ok]⟩
+  · exact ⟨_, _, rfl⟩
+
 #print axioms PublicReached.give_ip_addrs_returns
 #print axioms PublicReached.routes_due_returns
+#print axioms PublicReached.applyRoutes_returns
 
 end StackGlue.Poll

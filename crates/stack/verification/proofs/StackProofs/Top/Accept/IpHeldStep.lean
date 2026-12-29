@@ -54,7 +54,7 @@ theorem PublicCall.commits_held {before after : p.State} (call : PublicCall p be
     rw [same, ← quiet.addressing] at held
     exact held.commit
   cases call with
-  | poll | pollEgress | pollIngressSingle => exact polled shown
+  | poll | pollEgress | pollIngressSingle | applyRoutes => exact polled shown
   | setIpAddrs =>
     obtain ⟨_, gives, context, other, rfl⟩ := PublicCall.commit_given shown here
     have held := (set_ip_addrs_held reached gives fun holds => absurd holds other).commit

@@ -294,8 +294,57 @@ theorem loopback_give_ack_delay_10 (ts : sockets.tcp.TcpSockets Unit (alloc.vec.
   rw [loopback_give_ack_delay_10_at ts _ at_ gen hNow hClk read hNonClosed hGen hOrph hRowNow, hRows]
   rcases hSlot with rfl | rfl <;> rfl
 
+/-- The address of the loopback network is on its link. -/
+theorem loopback_is_direct4 (s : Stack R MB) (len : s.ip.host.v4_len = 1#usize)
+    (head : s.ip.host.v4.val[0]? = some bareIpLoopbackCidr) :
+    fictionet_layer_ip.Host.is_direct4 (StackEffect.Tx.ipMem R MB) s.ip.host bareIpLoopbackCidr.address
+      bareIpLoopbackCidr.address = ok true := by
+  unfold fictionet_layer_ip.Host.is_direct4
+  obtain ⟨s16, hs16, hs16v, _⟩ := Library.ok_of_spec
+    (U32.ShiftRight_IScalar_spec (x := bareIpLoopbackCidr.address) (y := 16#i32) (by decide) (by decide))
+  obtain ⟨s28, hs28, hs28v, _⟩ := Library.ok_of_spec
+    (U32.ShiftRight_IScalar_spec (x := bareIpLoopbackCidr.address) (y := 28#i32) (by decide) (by decide))
+  have hS16 : s16 = 49152#u32 := UScalar.eq_of_val_eq (by simpa [bareIpLoopbackCidr] using hs16v)
+  have hS28 : s28 = 12#u32 := UScalar.eq_of_val_eq (by simpa [bareIpLoopbackCidr] using hs28v)
+  subst hS16; subst hS28
+  simp only [hs16, hs28, Std.bind_ok]
+  have hNotSpecial :
+      ((decide (49152#u32 = 43518#u32) || decide (49152#u32 = 43518#u32) ||
+        decide (bareIpLoopbackCidr.address = core.num.U32.MAX) ||
+        decide (bareIpLoopbackCidr.address = 0#u32) || decide (12#u32 = 14#u32)) = false) := by
+    unfold bareIpLoopbackCidr core.num.U32.MAX; decide
+  rw [hNotSpecial]
+  simp only [Bool.false_eq_true, ↓reduceIte]
+  refine thenOk (a := s.ip.host.v4.to_slice) rfl ?_
+  rw [fictionet_layer_ip.Host.is_direct4_loop, len]
+  rw [show (decide ((0#usize : Usize) < 1#usize) && decide (¬false = true)) = true by decide]
+  simp only [↓reduceIte]
+  have hIdx : Slice.index_usize s.ip.host.v4.to_slice 0#usize = ok bareIpLoopbackCidr := by
+    obtain ⟨c, hc, hcv⟩ := Library.ok_of_spec
+      (Slice.index_usize_spec s.ip.host.v4.to_slice 0#usize (by simp [Slice.length, Array.val_to_slice]))
+    have hC : c = bareIpLoopbackCidr := by
+      simp only [Array.val_to_slice] at hcv
+      have hGet := head
+      rw [List.getElem?_eq_getElem (by simp)] at hGet
+      exact hcv.trans (Option.some.inj hGet)
+    rwa [hC] at hc
+  rw [hIdx, Std.bind_ok]
+  have hMask : fictionet_layer_ip.mask4 bareIpLoopbackCidr.prefix = ok 4294967295#u32 := by
+    unfold bareIpLoopbackCidr fictionet_layer_ip.mask4
+    simp [show core.num.U32.MAX = 4294967295#u32 from UScalar.eq_of_val_eq (by unfold core.num.U32.MAX U32.rMax; decide)]
+  rw [hMask, Std.bind_ok]
+  have hNotLt31 : ¬ (bareIpLoopbackCidr.prefix < 31#u8) := by unfold bareIpLoopbackCidr; decide
+  simp only [hNotLt31, Std.bind_ok, lift, StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl,
+    decide_false, decide_true, Bool.false_and, Bool.and_self, Bool.false_or, ↓reduceIte]
+  have hEnd : fictionet_layer_ip.Host.is_direct4_loop 1#usize bareIpLoopbackCidr.address bareIpLoopbackCidr.address
+      s.ip.host.v4.to_slice 1#usize true = ok true := by
+    rw [fictionet_layer_ip.Host.is_direct4_loop]; simp
+  refine thenOk hEnd ?_
+  simp only [↓reduceIte]
+
 theorem loopback_active_ends (cx : iface.context.Context)
-    (hAddr : cx.addressing = bareIpLoopbackAddressing)
+    (hAddr : cx.addressing = bareIpLoopbackAddressing) (len : stack.ip.host.v4_len = 1#usize)
+    (head : stack.ip.host.v4.val[0]? = some bareIpLoopbackCidr)
     (serverPort clientPort : U16) (hS : serverPort ≠ 0#u16) (hC : clientPort ≠ 0#u16) :
     sockets.tcp_calls.active_ends cx stack ⟨loopbackIpv4Addr, serverPort⟩
       ⟨some loopbackIpv4Addr, clientPort⟩ = ok (.Ok (loopbackIpv4Addr, false)) := by
@@ -333,7 +382,10 @@ theorem loopback_active_ends (cx : iface.context.Context)
     simp only [lift, Std.bind_ok, loopback_ipv4_u32]
     unfold bareIpLoopbackCidr; rfl
   rw [hUnspec, Std.bind_ok, ite_eq_right (by decide), hBad, Std.bind_ok]
-  simp [hS, hC]
+  have way : Stack.reaches stack (.V4 loopbackIpv4Octets) (.V4 loopbackIpv4Octets) = ok true := by
+    simp only [Stack.reaches, lift, Std.bind_ok, loopback_ipv4_u32, fictionet_layer_ip.Host.reaches4]
+    exact thenOk (loopback_is_direct4 stack len head) rfl
+  simp [hS, hC, way]
 
 /-- Before the connection is open `recv_slice` refuses a listening row, and a row in SYN-SENT has nothing
 yet (RFC 9293 3.10.3). -/

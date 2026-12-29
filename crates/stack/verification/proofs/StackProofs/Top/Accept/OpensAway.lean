@@ -122,7 +122,7 @@ private theorem Tells.connects {step : Step} (tells : Tells o s r more g told st
     · obtain ⟨-, _, _, once, listens, -⟩ := tcp
       exact once.no_dial listens
     · exact fun c inside => (tcp.1 c inside).no_dial
-  case other =>
+  case other | routesApplied =>
     change userCalls more.tcpEvents = [] at tcp
     simp [tcp]
   all_goals

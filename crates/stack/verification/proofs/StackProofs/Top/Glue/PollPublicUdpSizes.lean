@@ -46,6 +46,7 @@ theorem PublicReached.udp_sizes_kept {before after : p.State} {model : PublicMod
   | poll _ _ _ ran => exact (public_poll_udp_aged storage entriesLaw ran).sizes
   | pollIngressSingle _ _ _ ran => exact (public_poll_ingress_single_udp_aged storage entriesLaw ran).sizes
   | pollEgress _ _ _ ran => exact (public_poll_egress_udp_aged storage entriesLaw ran).sizes
+  | applyRoutes _ _ waits ran => exact (public_sync_udp_aged storage (StackEffect.apply_routes_ran waits ran).2).sizes
   | setAnyIp _ _ _ ran => exact (public_sync_udp_aged storage (StackEffect.set_any_ip_ran ran).2.2).sizes
   | setIpAddrs _ _ _ _ ran =>
     obtain ⟨_, -, ⟨-, -, rfl⟩ | ⟨-, tells⟩⟩ := StackEffect.set_ip_addrs_ran ran

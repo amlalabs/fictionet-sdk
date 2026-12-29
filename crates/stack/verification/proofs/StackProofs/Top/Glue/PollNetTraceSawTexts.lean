@@ -8,12 +8,13 @@ import StackProofs.Top.Glue.PollPublicPollJoinSocketsSlowSync
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindSync
 import StackProofs.Top.Glue.PollReturnsTcpTable
 import StackProofs.Top.Glue.PublicCallSets
+import StackProofs.Top.Glue.PollEntryAddressedConfig
 
 /-! # Text that waited through a call counts its wait as before
 
 For every public call (`PublicCall.Saw.texts`). A poll, a list of addresses that is taken and a call on the TCP table say so
 themselves. Of the others,
-`set_any_ip` and `learn_neighbour4` tell TCP that it may send, and the rest leave TCP's host alone. -/
+`apply_routes`, `set_any_ip` and `learn_neighbour4` tell TCP that it may send, and the rest leave TCP's host alone. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -94,6 +95,9 @@ private theorem PublicCall.texts (reached : PublicReached p before m)
   | setAnyIp _ _ _ ran =>
     obtain ⟨-, same, syncs⟩ := StackEffect.set_any_ip_ran ran
     exact sync_texts reached ((congrArg (·.cx.device_ip_mtu) same).trans reached.lower.deviceMtu) syncs
+  | applyRoutes _ _ waits ran =>
+    obtain ⟨due, syncs⟩ := StackEffect.apply_routes_ran waits ran
+    exact sync_texts reached ((congrArg (·.device_ip_mtu) (routes_due_keeps_context due)).trans reached.lower.deviceMtu) syncs
   | setIpAddrs _ answer _ _ ran =>
     cases answer with
     | true => simp [PublicCall.layerFree, PublicCall.UdpCallsOf, PublicCall.UdpMadeOf, PublicCall.SettingOf] at other

@@ -52,6 +52,7 @@ theorem PublicCall.udp_names {before after : p.State} {m : PublicModel p} (reach
   | poll _ _ _ ran => exact (public_poll_udp_aged storage entries ran).rows.names rows
   | pollIngressSingle _ _ _ ran => exact (public_poll_ingress_single_udp_aged storage entries ran).rows.names rows
   | pollEgress _ _ _ ran => exact (public_poll_egress_udp_aged storage entries ran).rows.names rows
+  | applyRoutes _ _ waits ran => exact (public_sync_udp_aged storage (StackEffect.apply_routes_ran waits ran).2).rows.names rows
   | setAnyIp _ _ _ ran => exact (public_sync_udp_aged storage (StackEffect.set_any_ip_ran ran).2.2).rows.names rows
   | setIpAddrs _ _ _ _ ran =>
     obtain ⟨_, -, ⟨-, -, rfl⟩ | ⟨-, tells⟩⟩ := StackEffect.set_ip_addrs_ran ran

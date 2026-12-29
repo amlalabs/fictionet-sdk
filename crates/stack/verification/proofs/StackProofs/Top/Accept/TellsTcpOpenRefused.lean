@@ -1,5 +1,7 @@
 import StackProofs.Top.Accept.ActiveEndsRefused
+import StackProofs.Top.Accept.CountsFrom
 import StackProofs.Top.Accept.NamedLookup
+import StackProofs.Top.Accept.NoWay
 import StackProofs.Top.Accept.SettingsKept
 import StackProofs.Top.Glue.PollPublicNetListenerHandlesCore
 
@@ -43,14 +45,18 @@ theorem tellsTcp_connect_ends {m : PublicModel p} (reached : PublicReached p bef
     (settings : StackAcceptJoin.HoldsSettings s m) (held : AddressesHeld before.ifaceState.cx)
     {remote : sockets.Endpoint} {from_ : sockets.ListenEndpoint} {e : sockets.tcp.ConnectError}
     (none_ : sockets.tcp_calls.active_ends before.ifaceState.cx before.ifaceState.stack remote from_ = ok (.Err e))
-    {r' : Records} (log : r'.ipLog = m.ipLog) {step : Step} (addressing : iface.InterfaceOf.addressing before.ifaceState = ok step.addressing) :
+    {r' : Records} (log : r'.ipLog = m.ipLog) {step : Step} (clock : step.now = before.ifaceState.now.micros.val)
+    (addressing : iface.InterfaceOf.addressing before.ifaceState = ok step.addressing) :
     TellsTcp o s r' step [] g g (.tcpConnect handle remote from_ (.Err e)) := by
   have shown : step.addressing = before.ifaceState.cx.addressing :=
     (Library.ok_inj ((public_context_reads before.ifaceState).addressing.symm.trans addressing)).symm
   refine ⟨fun _ h => (nomatch h), rfl, ?_⟩
-  rw [shown]
-  exact connectRefused_of_active_ends (settings.mtu.trans reached.lower.deviceMtu.symm)
-    (fun none_ => noSource_of_none reached held settings.ip log (source_for_iff.mp none_)) none_
+  rw [shown, clock, ← StackAcceptJoin.last_now_eq_msOf reached.lower.maxTime reached.lower.timeRead]
+  refine connectRefused_of_active_ends (settings.mtu.trans reached.lower.deviceMtu.symm) (fun found picked => ?_)
+    (fun _ family => no_way_of_reaches reached settings.ip log family) none_
+  cases found with
+  | none => exact noSource_of_none reached held settings.ip log (source_for_iff.mp picked)
+  | some _ => exact sourceFor_of_picked reached held settings.ip log (source_for_iff.mp picked)
 
 theorem tellsTcp_accept_unknown (program : ProgramOf o s before g r) {listener : sockets.listener.Listening}
     (row : listener.row = some handle)

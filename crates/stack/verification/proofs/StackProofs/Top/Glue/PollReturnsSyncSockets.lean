@@ -11,7 +11,7 @@ poll does when the interface changed, so `PollTables` says what it needs of the 
 that they have it again after it.
 
 The address list goes through the caller's memory, `UdpMemory::set_addresses`. `AddressesSet`
-says that this returns. Both storage forms of the repository have it. -/
+says that this returns. Both storage forms of the repository have it, on the heap and borrowed. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open UdpLayerSim UdpLayerRfc
@@ -25,6 +25,9 @@ def AddressesSet (p : PublicProfile) : Prop := ∀ old new, ∃ kept, p.udp.set_
 
 theorem addressesSet_owned {D : Type} (R MB : Usize) (driver : device.Device D) (boot : fictionet_layer_udp.Bootstrap) :
     AddressesSet (.owned R MB driver boot) := fun _ new => ⟨new, rfl⟩
+
+theorem addressesSet_borrowed {D : Type} (R MB : Usize) (driver : device.Device D) (boot : fictionet_layer_udp.Bootstrap) :
+    AddressesSet (.borrowed R MB driver boot) := fun _ new => ⟨new, rfl⟩
 
 variable {p : PublicProfile} {before : p.State} {m : PublicModel p} {one : p.TcpTable}
 

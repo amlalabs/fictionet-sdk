@@ -102,6 +102,11 @@ theorem keepsProgram_setRoutes (routes : Slice fictionet_layer_ip.given.GivenRou
     KeepsProgram o s (PublicCall.setRoutes (p := p) (before := before) routes answer next ran) :=
   keeps_setting (.setRoutes routes answer next ran) rfl (.refl _)
 
+theorem keepsProgram_applyRoutes (next : p.Iface) (told : p.Sockets) (waits : before.ifaceState.changed = true)
+    (ran : iface.InterfaceOf.apply_routes p.tcp p.udp before.ifaceState before.sockets = ok (next, told)) :
+    KeepsProgram o s (PublicCall.applyRoutes (p := p) (before := before) next told waits ran) :=
+  keeps_setting (.applyRoutes next told waits ran) rfl (sameEntries_synced (StackEffect.apply_routes_ran waits ran).2)
+
 theorem keepsProgram_setAnyIp (on : Bool) (next : p.Iface) (told : p.Sockets)
     (ran : iface.InterfaceOf.set_any_ip p.tcp p.udp before.ifaceState on before.sockets = ok (next, told)) :
     KeepsProgram o s (PublicCall.setAnyIp (p := p) (before := before) on next told ran) :=

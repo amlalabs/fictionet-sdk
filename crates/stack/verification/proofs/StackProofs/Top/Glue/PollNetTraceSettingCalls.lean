@@ -21,6 +21,7 @@ the answer is no) and `setHardwareAddr` (one event of Link's log when the call i
 address that is neither zero nor a group; nothing in every other case). The model after holds the IP
 layer the call left (`owed`).
 
+`applyRoutes` (`RoutesGiven`: IP's one commit and what Link logged of it, as for a list of addresses, then `SocketsTold`),
 `learnNeighbour4` (the pair in Link's log, or nothing where the call changed no row; on Ethernet time passes in
 Link's log first), `setAnyIp` (one event of IP's log, then `SocketsTold`: nothing when the sockets hold the stack's
 generation, else what one slow sync logs, `SlowSyncRun`, with nothing past UDP's sides, `UdpSilentLog`) and `setIpAddrs` of a
@@ -74,6 +75,13 @@ def AddressesGiven (before : p.Iface) (cidrs : Slice fictionet_core.addresses.Ci
           (if answer then linkCallClock before.stack else m.linkTarget) link ip ⟨next.stack.ip⟩ ∧
         seen = configurationSeen link ip))
 
+/-- Putting the routes that wait in force, before the sockets hear of it: the configuration a poll would make first. -/
+def RoutesGiven (before : p.State) (next : p.Iface) (m n : PublicModel p) (seen : List (PublicObservation p)) : Prop :=
+  ∃ link ip, ConfigurationAdds m.base.linkCfg m.linkLog (m.linkRules.clock m.linkLog before.ifaceState.stack.last_now)
+      before.ifaceState.stack next.stack before.ifaceState.cx.addressing true link ip ∧
+    n = m.configured before.ifaceState.cx.addressing (linkCallClock before.ifaceState.stack) link ip ⟨next.stack.ip⟩ ∧
+    seen = configurationSeen link ip ∧ PublicPollQuiet before (before.withIface next) seen m.udp.log.sends
+
 /-- `sync_sockets` from the sockets of `before`, with the interface's stack at `stack`: nothing when they hold its
 generation, else one slow sync. -/
 def SocketsTold (stack : Stack p.R p.MB) (before : p.State) (m n : PublicModel p) (seen : List (PublicObservation p)) : Prop :=
@@ -83,6 +91,8 @@ def SocketsTold (stack : Stack p.R p.MB) (before : p.State) (m n : PublicModel p
 /-- The model after a settings call and what the call showed. -/
 def PublicCall.SettingOf {before after : p.State} :
     PublicCall p before after → PublicModel p → PublicModel p → List (PublicObservation p) → Prop
+  | .applyRoutes next _ _ _, m, n, seen => ∃ k given told,
+    RoutesGiven before next m k given ∧ SocketsTold next.stack before k n told ∧ seen = given ++ told
   | .setAnyIp on next _ _, m, n, seen => ∃ k given told,
     ipSettingStep m (.evolved (.setting (.anyIp on (anyIpReadingOf before.ifaceState.stack)))) next.stack.ip k given ∧
       SocketsTold next.stack before k n told ∧ seen = given ++ told
@@ -121,7 +131,7 @@ def PublicCall.SettingOf {before after : p.State} :
 
 /-- The settings calls whose step is one. -/
 def PublicCall.oneSetting {before after : p.State} : PublicCall p before after → Bool
-  | .learnNeighbour4 .. | .setIpAddrs .. | .setAnyIp .. => false
+  | .learnNeighbour4 .. | .setIpAddrs .. | .applyRoutes .. | .setAnyIp .. => false
   | _ => true
 
 variable {before after : p.State} {call : PublicCall p before after} {m a b : PublicModel p}
@@ -169,8 +179,8 @@ theorem SocketsTold.quiet {stack : Stack p.R p.MB} {before : p.State} (told : So
 
 /-- A settings call is quiet. -/
 theorem PublicCall.SettingOf.quiet (named : call.SettingOf m a seen) : SettingQuiet m a seen := by
-  have configured {owed} (link ip) :
-      SettingQuiet m (m.configured m.applied m.linkTarget link ip owed) (configurationSeen link ip) :=
+  have configured {applied target owed} (link ip) :
+      SettingQuiet m (m.configured applied target link ip owed) (configurationSeen link ip) :=
     let ⟨_, _, _, _, tcpSteps, tcps, _, udps, _⟩ := configurationSeen_reads (p := p) link ip
     .of_nothing rfl tcpSteps tcps udps
   cases call with
@@ -184,6 +194,9 @@ theorem PublicCall.SettingOf.quiet (named : call.SettingOf m a seen) : SettingQu
     refine .of_nothing rfl ?_ ?_ ?_ <;>
       simp [lowerSeen, PublicObservation.tcpSteps, PublicObservation.tcps, PublicObservation.udps, List.filterMap_map]
   | setIpAddrs => exact named.2.quiet
+  | applyRoutes =>
+    obtain ⟨_, _, _, ⟨_, _, -, rfl, rfl, -⟩, told, rfl⟩ := named
+    exact (configured _ _).trans told.quiet.1
   | setAnyIp =>
     obtain ⟨_, _, _, ⟨rfl, rfl⟩, told, rfl⟩ := named
     exact (configured _ _).trans told.quiet.1

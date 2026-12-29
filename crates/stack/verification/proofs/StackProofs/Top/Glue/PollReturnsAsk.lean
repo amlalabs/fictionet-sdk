@@ -23,6 +23,7 @@ inductive PublicAsk (p : PublicProfile) : Type where
   | pollDelay (timestamp : time.Instant)
   | setIpAddrs (cidrs : Slice fictionet_core.addresses.Cidr)
   | setRoutes (routes : Slice fictionet_layer_ip.given.GivenRoute)
+  | applyRoutes
   | setAnyIp (on : Bool)
   | joinGroup4 (group : U32)
   | joinGroup6 (group : U128)
@@ -112,6 +113,9 @@ def PublicAsk.Returns {p : PublicProfile} (before : p.State) : PublicAsk p → P
       iface.InterfaceOf.set_ip_addrs p.tcp p.udp before.ifaceState cidrs before.sockets = ok (answer, next, told)
   | .setRoutes routes =>
     ∃ (answer : Bool) (next : p.Iface), iface.InterfaceOf.set_routes before.ifaceState routes = ok (answer, next)
+  | .applyRoutes =>
+    ∃ (next : p.Iface) (told : p.Sockets),
+      iface.InterfaceOf.apply_routes p.tcp p.udp before.ifaceState before.sockets = ok (next, told)
   | .setAnyIp on =>
     ∃ (next : p.Iface) (told : p.Sockets),
       iface.InterfaceOf.set_any_ip p.tcp p.udp before.ifaceState on before.sockets = ok (next, told)

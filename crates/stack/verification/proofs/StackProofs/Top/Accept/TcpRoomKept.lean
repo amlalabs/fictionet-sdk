@@ -91,6 +91,7 @@ theorem TcpRoomStands.kept_or_over (stands : TcpRoomStands p.tcp p.storage.tcpLa
   | poll _ _ _ ran => exact .inr (stands.over_by_poll entries ran)
   | pollEgress _ _ _ ran => exact .inr (stands.over_by_poll_egress entries ran)
   | pollIngressSingle _ _ _ ran => exact .inr (stands.over_by_poll_ingress_single entries ran)
+  | applyRoutes _ _ waits ran => exact keep (sync_sockets_frame loan.slot (StackEffect.apply_routes_ran waits ran).2)
   | setAnyIp _ _ _ ran => exact keep (sync_sockets_frame loan.slot (StackEffect.set_any_ip_ran ran).2.2)
   | setIpAddrs _ _ _ _ ran =>
     obtain ⟨_, -, ⟨-, -, rfl⟩ | ⟨-, tells⟩⟩ := StackEffect.set_ip_addrs_ran ran

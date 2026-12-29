@@ -48,7 +48,7 @@ def PublicAsk.movesFrames : PublicAsk p → Bool
 /-- What a call that moves no frame asks of its caller. -/
 def PublicAsk.Needs (before : p.State) : PublicAsk p → Prop
   | .connect _ _ _ endpoint => endpoint.port = 0#u16 → PortsLeft before.ifaceState.cx
-  | .setIpAddrs _ | .setAnyIp _ | .bindUdp .. => AddressesSet p
+  | .setIpAddrs _ | .applyRoutes | .setAnyIp _ | .bindUdp .. => AddressesSet p
   | _ => True
 
 /-- What the tables hold after every call, beside what `PublicReached` says. -/
@@ -76,6 +76,7 @@ theorem PublicReached.other_calls_return (reached : PublicReached p before m) (k
   | pollDelay => exact reached.pollDelay_returns _
   | setIpAddrs => exact reached.setIpAddrs_returns needs _
   | setRoutes => exact PublicAsk.setRoutes_returns _
+  | applyRoutes => exact reached.applyRoutes_returns needs
   | setAnyIp => exact reached.setAnyIp_returns needs _
   | joinGroup4 => exact reached.joinGroup4_returns _
   | joinGroup6 => exact reached.joinGroup6_returns _

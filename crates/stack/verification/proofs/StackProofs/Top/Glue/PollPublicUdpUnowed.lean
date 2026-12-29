@@ -63,6 +63,7 @@ theorem PublicReached.udpUnowed (reached : PublicReached p before m) (unowed : b
   | poll _ _ _ ran => exact poll_told ran
   | pollIngressSingle _ _ _ ran => exact poll_ingress_single_told ran
   | pollEgress _ _ _ ran => exact poll_egress_told ran
+  | applyRoutes _ _ waits ran => exact synced_unowed unowed (StackEffect.apply_routes_ran waits ran).2
   | setAnyIp _ _ _ ran => exact synced_unowed unowed (StackEffect.set_any_ip_ran ran).2.2
   | setIpAddrs _ _ _ _ ran =>
     obtain ⟨_, -, ⟨-, -, rfl⟩ | ⟨-, tells⟩⟩ := StackEffect.set_ip_addrs_ran ran

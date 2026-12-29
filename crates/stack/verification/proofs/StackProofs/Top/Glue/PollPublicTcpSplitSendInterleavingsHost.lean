@@ -61,7 +61,7 @@ theorem TcpRowSendKept.of_taken {slot : Usize} {before after : Host}
   rcases taken.row slot with same | ⟨_, prior, now⟩
   · exact ⟨row, same.trans read, .refl row⟩
   · cases Library.ok_inj (prior.symm.trans read)
-    exact ⟨_, now, rfl, rfl, rfl, rfl, rfl, rfl, nofun⟩
+    exact ⟨_, now, rfl, rfl, rfl, rfl, rfl, rfl, rfl, nofun⟩
 
 theorem TcpRowSendKept.of_vacant (laws : TcpStorageLaws mem) {slot at_ : Usize} {before after : Host}
     {back : Option (conn.Conn B E) → C} (select : (RowsOps).row_mut before.rows at_ = ok (none, back))

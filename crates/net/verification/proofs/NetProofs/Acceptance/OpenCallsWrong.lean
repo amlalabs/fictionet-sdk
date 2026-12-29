@@ -7,6 +7,7 @@ import StackProofs.Effect.AddTcp
 import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycleRuns
 import StackProofs.Top.Glue.PollPublicNetListenerHandlesCore
 import StackProofs.Top.Glue.PollPublicNetOwnedTcpRefusal
+import TcpLayer.Top.Calls.NamesLeftNew
 
 /-! # Wrong opens, accepts and closes do not meet the statement
 
@@ -117,12 +118,16 @@ private theorem addressed {i : Lo.Iface} {ss : Lo.Sockets} (start : PublicNetSta
     (run : Opening 80#u16 1024#u16 i ss) : Reached (p := Lo) { iface := { core := run.iface1 }, sockets := run.told } :=
   ⟨_, _, ⟨start⟩, ⟨.cons (.setIpAddrs bareIpLoopbackCidrs true run.iface1 run.told run.setIpAddrs) (.nil _)⟩⟩
 
-/-- A network the constructors make, and the row its first `add_tcp` gives. -/
-private theorem some_net : ∃ (n : NetOf Lo) (h : sockets.TcpHandle) (added : Lo.Sockets), Reached n ∧
+/-- A network the constructors make, with a name left, and the row its first `add_tcp` gives. -/
+private theorem some_net : ∃ (n : NetOf Lo) (h : sockets.TcpHandle) (added : Lo.Sockets), Reached n ∧ ¬ NoNames n ∧
     sockets.SocketSet.add_tcp Lo.tcp Lo.udp n.sockets = ok (.Ok h, added) := by
   obtain ⟨i, ss, start, run, _⟩ := tcp_loopback_rearmed_runs ⟨⟨zeros⟩, ⟨zeros⟩⟩ ⟨zeros⟩ ⟨zeros⟩ 1#u32 zeros 80#u16 1024#u16
     (by decide) (by decide) (by decide) six six (by decide) (by decide)
-  exact ⟨_, run.server, run.added₁, addressed start run, run.addServer⟩
+  obtain ⟨added, add⟩ := run.adds
+  refine ⟨{ iface := { core := i }, sockets := ss }, run.server, added, ⟨_, _, ⟨start⟩, ⟨.nil _⟩⟩, fun none_ => ?_, add⟩
+  have left := TcpTop.new_names_left start.tcpNew start.installed
+  rw [← (socket_set_new_fields start.socketsNew).tcpHostEq] at left
+  cases Library.ok_inj (left.symm.trans none_)
 
 /-- A row that `add_tcp` takes was free. -/
 private theorem room {n : NetOf Lo} {h : sockets.TcpHandle} {added : Lo.Sockets}
@@ -157,15 +162,16 @@ private theorem next {α β : Type} {a : α} {f : α → Result β} {b : Result 
 
 theorem ownOptions_refuted : ¬ OpenCallsMeet ownOptions := by
   intro meets
-  obtain ⟨n, _, _, reached, add⟩ := some_net
+  obtain ⟨n, _, _, reached, names, add⟩ := some_net
   let asked : TcpOptions := { plainTcp with nagle_enabled := false }
   obtain ⟨⟨answer, left⟩, ran⟩ := meets.2.1.listenReturns (into := asIs) (at_ := port 80#u16) (options := asked) reached rfl
   cases answer with
   | Err e =>
-    rcases meets.2.1.listenRefuses reached rfl ran with full | ⟨_, hops⟩ | ⟨_, zero⟩
+    rcases meets.2.1.listenRefuses reached rfl ran with full | ⟨_, hops⟩ | ⟨_, zero | none_⟩
     · exact (meets.2.2.listen reached ran).2 full (room add)
     · cases hops
     · cases zero
+    · exact names none_
   | Ok listener =>
     obtain ⟨_, _, _, given, _⟩ := meets.2.1.listens reached rfl ran
     obtain ⟨_, _, _, own, _⟩ := listen_with_listens reached rfl ran
@@ -196,21 +202,22 @@ theorem deafAccept_refuted : ¬ OpenCallsMeet deafAccept := by
 
 theorem noRow_refuted : ¬ OpenCallsMeet noRow := by
   intro meets
-  obtain ⟨n, _, _, reached, add⟩ := some_net
+  obtain ⟨n, _, _, reached, _, add⟩ := some_net
   exact (meets.2.2.listen (into := asIs) (at_ := port 80#u16) (options := plainTcp)
     (left := n) reached (next rfl)).2 rfl (room add)
 
 theorem elsewhere_refuted : ¬ OpenCallsMeet elsewhere := by
   intro meets
-  obtain ⟨n, _, _, reached, add⟩ := some_net
+  obtain ⟨n, _, _, reached, names, add⟩ := some_net
   obtain ⟨⟨answer, left⟩, ran⟩ := meets.2.1.listenReturns (into := asIs) (at_ := port 80#u16)
     (options := plainTcp) reached rfl
   cases answer with
   | Err e =>
-    rcases meets.2.1.listenRefuses reached rfl ran with full | ⟨_, hops⟩ | ⟨_, zero⟩
+    rcases meets.2.1.listenRefuses reached rfl ran with full | ⟨_, hops⟩ | ⟨_, zero | none_⟩
     · exact (meets.2.2.listen reached ran).2 full (room add)
     · cases hops
     · cases zero
+    · exact names none_
   | Ok listener =>
     obtain ⟨_, _, same, _⟩ := meets.2.1.listens reached rfl ran
     obtain ⟨named, is, calls, made⟩ := NetCalls.listen_with (dev := (⟨[], none⟩ : Lo.D)) ran
@@ -229,7 +236,7 @@ theorem elsewhere_refuted : ¬ OpenCallsMeet elsewhere := by
 
 theorem keepsRow_refuted : ¬ OpenCallsMeet keepsRow := by
   intro meets
-  obtain ⟨n, h, added, reached, add⟩ := some_net
+  obtain ⟨n, h, added, reached, _, add⟩ := some_net
   have ran : keepsRow.listenWith Lo asIs n (port 0#u16) plainTcp = ok (.Err .Unaddressable, withSockets n added) := by
     show Std.bind (ok (port 0#u16)) _ = _
     rw [Std.bind_ok, ite_eq_left (show (port 0#u16).port = 0#u16 from rfl), add]
@@ -255,7 +262,7 @@ theorem keepsRow_refuted : ¬ OpenCallsMeet keepsRow := by
 
 theorem owesReset_refuted : ¬ OpenCallsMeet owesReset := by
   intro meets
-  obtain ⟨n, _, _, reached, add⟩ := some_net
+  obtain ⟨n, _, _, reached, _, add⟩ := some_net
   obtain ⟨⟨answer, left⟩, ran⟩ := meets.2.1.listenReturns (into := asIs) (at_ := port 0#u16)
     (options := plainTcp) reached rfl
   cases answer with
@@ -276,7 +283,7 @@ theorem owesReset_refuted : ¬ OpenCallsMeet owesReset := by
 theorem noSyn_refuted : ¬ OpenCallsMeet noSyn := by
   intro meets
   obtain ⟨n, _, _, reached, _⟩ := some_net
-  obtain ⟨_, _, _, _, unknown, _, known, _⟩ := meets.2.1.connects (toRemote := asIs) (toLocal := asIs) (left := n)
+  obtain ⟨_, _, _, unknown, _, known, _⟩ := meets.2.1.connects (toRemote := asIs) (toLocal := asIs) (left := n)
     (to_ := { address := .V4 (Array.repeat 4#usize 1#u8), port := 80#u16 }) (from_ := from_ 1024#u16)
     (options := plainTcp) reached rfl rfl (next (next rfl))
   cases Library.ok_inj (unknown.symm.trans known)
@@ -292,7 +299,8 @@ theorem zeroPort_refuted : ¬ OpenCallsMeet zeroPort := by
   intro meets
   obtain ⟨n, _, _, reached, _⟩ := some_net
   obtain ⟨_, _, run, _⟩ := meets.2.1.connectNoPort (toRemote := asIs) (toLocal := asIs) (options := plainTcp)
-    (to_ := { address := .V4 (Array.repeat 4#usize 1#u8), port := 80#u16 }) (from_ := from_ 0#u16) reached rfl rfl rfl
+    (to_ := { address := .V4 (Array.repeat 4#usize 1#u8), port := 80#u16 }) (from_ := from_ 0#u16)
+    (addressesSet_owned _ _ _ _) reached rfl rfl rfl
   simp [zeroPort, asIs, from_, forStack] at run
 
 theorem noBind_refuted : ¬ OpenCallsMeet noBind := by

@@ -32,7 +32,7 @@ theorem sets_no_anycast_of_shown {before after : p.State} {call : PublicCall p b
     ∀ e ∈ PublicObservation.linkSteps seen, SetsNoAnycast e := by
   intro e there
   cases call with
-  | poll | pollEgress | pollIngressSingle => exact (shown.choose_spec.linkNormal e there).quiet.2.2
+  | poll | pollEgress | pollIngressSingle | applyRoutes => exact (shown.choose_spec.linkNormal e there).quiet.2.2
   | setIpAddrs => exact (shown.2.1 e there).2.2
   | setHardwareAddr =>
     rcases shown.2 with none_ | ⟨_, _, -, -, one⟩

@@ -57,6 +57,7 @@ theorem PublicCall.socket_step (call : PublicCall p before after) :
   | poll _ _ _ ran => exact .poll ran
   | pollIngressSingle _ _ _ ran => exact .poll_ingress_single ran
   | pollEgress _ _ _ ran => exact .poll_egress ran
+  | applyRoutes _ _ waits ran => exact .sync_sockets (StackEffect.apply_routes_ran waits ran).2
   | setAnyIp _ _ _ ran => exact .sync_sockets (StackEffect.set_any_ip_ran ran).2.2
   | setIpAddrs _ _ _ _ ran =>
     obtain ⟨_, -, ⟨-, -, rfl⟩ | ⟨-, tells⟩⟩ := StackEffect.set_ip_addrs_ran ran
@@ -181,6 +182,7 @@ private theorem PublicReached.ready_kept (reached : PublicReached p before m)
     exact (reached.poll_ingress_single_polled ran).from_start.ready rows entries reached.tcp_host_sound ready
   | pollEgress _ _ _ ran =>
     exact (reached.poll_egress_polled ran).from_start.ready rows entries reached.tcp_host_sound ready
+  | applyRoutes _ _ waits ran => exact (sync_sockets_polled (StackEffect.apply_routes_ran waits ran).2).ready rows entries reached.tcp_host_sound ready
   | setAnyIp _ _ _ ran => exact (sync_sockets_polled (StackEffect.set_any_ip_ran ran).2.2).ready rows entries reached.tcp_host_sound ready
   | setIpAddrs _ _ _ _ ran =>
     obtain ⟨_, gives, ⟨-, -, rfl⟩ | ⟨-, tells⟩⟩ := StackEffect.set_ip_addrs_ran ran
@@ -263,6 +265,10 @@ private theorem PublicReached.numbered_kept (reached : PublicReached p before m)
   | pollEgress _ _ _ ran =>
     exact (reached.poll_egress_polled ran).from_start.rows_numbered entries p.storage.tcpLayer numbered
       (frame.polled.poll_egress ran start)
+  | applyRoutes _ _ waits ran =>
+    have told := (StackEffect.apply_routes_ran waits ran).2
+    exact (sync_sockets_polled told).rows_numbered entries p.storage.tcpLayer numbered
+      (frame.polled.phase.sync_sockets told start)
   | setAnyIp _ _ _ ran =>
     have told := (StackEffect.set_any_ip_ran ran).2.2
     exact (sync_sockets_polled told).rows_numbered entries p.storage.tcpLayer numbered

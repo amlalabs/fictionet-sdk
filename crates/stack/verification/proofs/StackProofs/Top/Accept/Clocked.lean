@@ -54,6 +54,8 @@ theorem now_after {p : PublicProfile} {before after : p.State} {m : PublicModel 
   | pollAt _ _ _ ran => obtain ⟨-, rfl⟩ := PollAtRead.of_run ran; rfl
   | pollDelay _ _ _ ran => obtain ⟨-, rfl⟩ := PollDelayRead.of_run ran; rfl
   | setIpAddrs _ _ _ _ ran => exact congrArg (·.micros.val) (set_ip_addrs_now ran)
+  | applyRoutes _ _ waits ran =>
+    exact congrArg (·.micros.val) (routes_due_keeps_ready (StackEffect.apply_routes_ran waits ran).1 ready).2.2
   | setAnyIp _ _ _ ran => exact congrArg (·.now.micros.val) (StackEffect.set_any_ip_ran ran).2.1
   | setRoutes _ _ _ ran => exact congrArg (·.micros.val) (set_routes_frame ran).2.1
   | connect _ _ _ _ _ _ _ ran =>

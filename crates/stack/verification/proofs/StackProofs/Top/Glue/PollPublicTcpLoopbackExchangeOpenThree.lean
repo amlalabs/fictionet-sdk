@@ -518,7 +518,7 @@ theorem bare_ip_loopback_tcp_open_three
       rw [hRowOfCListen, Std.bind_ok]; dsimp only
       rw [hStateAt1, Std.bind_ok]; dsimp only
       rw [Std.bind_ok, ite_eq_left rfl,
-        loopback_active_ends f.iface1.cx f.addressing serverPort clientPort hS hC, Std.bind_ok]
+        loopback_active_ends f.iface1.cx f.addressing f.v4Len f.v4Head serverPort clientPort hS hC, Std.bind_ok]
       simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok,
         Bool.false_eq_true, ↓reduceIte]
       change (do

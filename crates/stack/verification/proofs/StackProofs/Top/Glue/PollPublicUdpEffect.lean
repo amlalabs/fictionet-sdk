@@ -47,6 +47,7 @@ theorem PublicReached.udp_effect (reached : PublicReached p before m) (call : Pu
   | poll now answer _ ran => exact effect (.poll now answer ran) nofun
   | pollIngressSingle now answer _ ran => exact effect (.pollIngress now answer ran) nofun
   | pollEgress now answer _ ran => exact effect (.pollEgress now answer ran) nofun
+  | applyRoutes _ _ waits ran => exact .steady (public_sync_udp_aged storage (StackEffect.apply_routes_ran waits ran).2).steady fun _ none_ => none_.elim
   | setAnyIp _ _ _ ran => exact .steady (public_sync_udp_aged storage (StackEffect.set_any_ip_ran ran).2.2).steady fun _ none_ => none_.elim
   | setIpAddrs _ _ _ _ ran =>
     obtain ⟨_, -, ⟨-, -, rfl⟩ | ⟨-, tells⟩⟩ := StackEffect.set_ip_addrs_ran ran

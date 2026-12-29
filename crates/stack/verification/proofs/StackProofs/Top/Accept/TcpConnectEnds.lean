@@ -69,6 +69,12 @@ theorem next_ephemeral_ne_zero {port next : U16}
     have hZeroVal : (0#u16 : U16).val = 0 := rfl
     omega
 
+/-- There is a way between two addresses of one family alone. -/
+theorem family_of_reaches {source remote : addresses.Address} (way : Stack.reaches stack source remote = ok true) :
+    isV6 source = isV6 remote := by
+  unfold Stack.reaches at way
+  cases source <;> cases remote <;> first | rfl | cases Library.ok_inj way
+
 /-- The ends `active_ends` chose: the source asked for, or the one the stack chooses for the remote, in the family of
 the remote; and the port is to be drawn where none was asked for. -/
 theorem active_ends_chosen {cx : iface.context.Context} {remote : sockets.Endpoint} {from_ : sockets.ListenEndpoint}
@@ -80,7 +86,7 @@ theorem active_ends_chosen {cx : iface.context.Context} {remote : sockets.Endpoi
       isV6 source = isV6 remote.address ∧ drawn = decide (from_.port = 0#u16) := by
   simp only [sockets.tcp_calls.active_ends, lift, Std.bind_ok] at run
   repeat' first
-    | (simp only [Result.ok.injEq] at run; grind [isV6])
+    | (simp only [Result.ok.injEq] at run; grind [family_of_reaches])
     | split at run
     | obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
 

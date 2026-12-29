@@ -1,4 +1,6 @@
 import StackProofs.Effect.SocketViewCalls
+import StackProofs.Effect.Sockets.ActiveEnds
+import StackProofs.Top.Glue.PollReaches
 import StackProofs.Top.Glue.PollReturnsTcpOpen
 import StackProofs.Top.Glue.PollReturnsInterface
 import StackProofs.Top.Glue.PollReturnsIp
@@ -117,57 +119,43 @@ private theorem active_ends_returns {state : p.State} (reached : PublicReached p
     (endpoint : sockets.ListenEndpoint) :
     ∃ r, sockets.tcp_calls.active_ends state.ifaceState.cx state.ifaceState.stack remote endpoint = ok r ∧
       ∀ chosen, r = .Ok chosen → chosen.2 = decide (endpoint.port = 0#u16) := by
-  have refused : ∀ chosen, (core.result.Result.Err sockets.tcp.ConnectError.Unaddressable :
-      core.result.Result (addresses.Address × Bool) sockets.tcp.ConnectError) = .Ok chosen →
-      chosen.2 = decide (endpoint.port = 0#u16) := nofun
-  unfold sockets.tcp_calls.active_ends iface.context.Context.impl.device_ip_mtu
-  obtain ⟨source, sources⟩ : ∃ source, Stack.source_for state.ifaceState.stack remote.address = ok source :=
-    reached.sourceFor_returns remote.address
   obtain ⟨bad, bads⟩ := bad_remote_returns remote.address
-  have tail : ∀ address : addresses.Address, ∃ b, sockets.udp_calls.unspecified address = ok b := unspecified_returns
-  cases peer : remote.address with
-  | V4 octets =>
-    obtain ⟨broadcast, broadcasts⟩ : ∃ b, state.ifaceState.cx.directed_broadcast (core.num.U32.from_be_bytes octets) =
-      ok b := ⟨_, (public_context_reads state.ifaceState).broadcast _⟩
-    rw [peer] at sources bads
-    simp only [lift, broadcasts, sources, bads, Std.bind_ok]
-    cases broadcast
-    · cases named : endpoint.address with
-      | none =>
-        rcases source with _ | ⟨_ | _⟩
-        all_goals simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
-        all_goals first
-          | exact ⟨_, rfl, refused⟩
-          | (split <;> first | exact ⟨_, rfl, refused⟩ | exact ⟨_, rfl, by rintro _ ⟨⟩; rfl⟩)
-      | some address =>
-        obtain ⟨b, reads⟩ := tail address
-        simp only [reads, Std.bind_ok]
-        cases b <;> cases address
-        all_goals simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
-        all_goals first
-          | exact ⟨_, rfl, refused⟩
-          | (split <;> first | exact ⟨_, rfl, refused⟩ | exact ⟨_, rfl, by rintro _ ⟨⟩; rfl⟩)
-    · exact ⟨_, by simp only [↓reduceIte], refused⟩
-  | V6 octets =>
-    rw [peer] at sources bads
-    simp only [sources, bads, Std.bind_ok]
+  have from_ source : ∃ r, StackEffect.endsFrom state.ifaceState.stack remote endpoint source = ok r ∧
+      ∀ chosen, r = .Ok chosen → chosen.2 = decide (endpoint.port = 0#u16) := by
+    simp only [StackEffect.endsFrom, bads, reached.reaches_eq, Std.bind_ok]
     split
-    · exact ⟨_, rfl, refused⟩
-    · cases named : endpoint.address with
-      | none =>
-        rcases source with _ | ⟨_ | _⟩
-        all_goals simp only [Std.bind_ok, Bool.false_eq_true]
-        all_goals first
-          | exact ⟨_, rfl, refused⟩
-          | (split <;> first | exact ⟨_, rfl, refused⟩ | exact ⟨_, rfl, by rintro _ ⟨⟩; rfl⟩)
-      | some address =>
-        obtain ⟨b, reads⟩ := tail address
-        simp only [reads, Std.bind_ok]
-        cases b <;> cases address
-        all_goals simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
-        all_goals first
-          | exact ⟨_, rfl, refused⟩
-          | (split <;> first | exact ⟨_, rfl, refused⟩ | exact ⟨_, rfl, by rintro _ ⟨⟩; rfl⟩)
+    · exact ⟨_, rfl, nofun⟩
+    · split
+      · exact ⟨_, rfl, by rintro _ ⟨⟩; rfl⟩
+      · exact ⟨_, rfl, nofun⟩
+  have ends_ : ∃ r, StackEffect.endsOf state.ifaceState.stack remote endpoint = ok r ∧
+      ∀ chosen, r = .Ok chosen → chosen.2 = decide (endpoint.port = 0#u16) := by
+    unfold StackEffect.endsOf
+    cases endpoint.address with
+    | none =>
+      obtain ⟨source, sources⟩ := reached.sourceFor_returns remote.address
+      rw [show Stack.source_for _ _ = _ from sources, Std.bind_ok]
+      cases source with
+      | none => exact ⟨_, rfl, nofun⟩
+      | some source => exact from_ source
+    | some source =>
+      obtain ⟨zero, zeros⟩ := unspecified_returns source
+      simp only [zeros, Std.bind_ok]
+      split
+      · exact ⟨_, rfl, nofun⟩
+      · exact from_ source
+  rw [StackEffect.active_ends_eq]
+  cases remote.address with
+  | V4 octets =>
+    simp only [(public_context_reads state.ifaceState).broadcast, Std.bind_ok]
+    split
+    · exact ⟨_, rfl, nofun⟩
+    · exact ends_
+  | V6 octets =>
+    dsimp only
+    split
+    · exact ⟨_, rfl, nofun⟩
+    · exact ends_
 
 theorem PublicReached.connect_returns (reached : PublicReached p before m) (handle : sockets.TcpHandle)
     (minted : handle.tag ≠ 0#u64) (remote : sockets.Endpoint) (endpoint : sockets.ListenEndpoint)

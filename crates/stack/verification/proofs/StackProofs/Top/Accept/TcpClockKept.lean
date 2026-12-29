@@ -27,6 +27,7 @@ theorem tcpTable_kept {p : PublicProfile} {before after : p.State} (call : Publi
     (other : setsTcpClock (shownBy call) = false) : TableKept p.tcp before.sockets.tcp after.sockets.tcp := by
   cases call with
   | poll | pollIngressSingle | pollEgress => cases other
+  | applyRoutes _ _ waits ran => exact (sync_sockets_leaves (.refl _)).of_run (StackEffect.apply_routes_ran waits ran).2
   | setAnyIp _ _ _ ran => exact (sync_sockets_leaves (.refl _)).of_run (StackEffect.set_any_ip_ran ran).2.2
   | setIpAddrs _ answer _ _ ran =>
     obtain rfl : answer = false := other

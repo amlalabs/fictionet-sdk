@@ -6,6 +6,7 @@ import StackProofs.Top.Glue.PollNativeHardwareSetterFrame
 import StackProofs.Top.Glue.PollPublicLearnNeighbourStage
 import StackProofs.Top.Glue.PublicCallSets
 import StackProofs.Top.Glue.WaitsEntered
+import StackProofs.Top.Glue.PollPublicRoutesInstalled
 
 /-! # What a transport put off waits: every public call
 
@@ -21,6 +22,17 @@ namespace StackAccept
 
 variable {p : PublicProfile} {Before Waits : Stack p.R p.MB → p.Sockets → Prop}
 
+/-- `configure` leaves the stack, or the sockets are about to be told. -/
+private theorem configured_entered {s next : p.Iface} {ss : p.Sockets} {addressing answer}
+    (stands : WaitsStand Waits s.stack ss) (configured : iface.InterfaceOf.configure s addressing = ok (answer, next)) :
+    if answer then WaitsEntered Waits next.stack ss else next.stack = s.stack := by
+  unfold iface.InterfaceOf.configure at configured
+  obtain ⟨⟨applied, _⟩, takes, made⟩ := Library.bind_ok_inv configured
+  cases applied <;> cases Library.ok_inj made
+  · exact (stack_configure_native_refused takes).1
+  · exact stands.counted (stack_configure_preserves_config_gen_marked stands.marked takes)
+      (stack_configure_config_gen_changes takes)
+
 /-- `set_ip_addrs` leaves the stack, or the sockets are about to be told. -/
 private theorem given_addrs_entered {s next : p.Iface} {ss : p.Sockets} {cidrs answer}
     (stands : WaitsStand Waits s.stack ss) (ran : iface.InterfaceOf.give_ip_addrs s cidrs = ok (answer, next)) :
@@ -28,12 +40,8 @@ private theorem given_addrs_entered {s next : p.Iface} {ss : p.Sockets} {cidrs a
   rcases set_ip_addrs_made ran with ⟨-, rfl, rfl⟩ | ⟨_, _, _, _, _, _, _, -, -, -, -, ⟨-, rfl, rfl⟩ | ⟨-, configured⟩, rfl⟩
   · rfl
   · exact stands.same
-  · unfold iface.InterfaceOf.configure at configured
-    obtain ⟨⟨applied, _⟩, takes, made⟩ := Library.bind_ok_inv configured
-    cases applied <;> cases Library.ok_inj made
-    · exact (stack_configure_native_refused takes).1
-    · exact stands.counted (stack_configure_preserves_config_gen_marked stands.marked takes)
-        (stack_configure_config_gen_changes takes)
+  · have entered := configured_entered stands configured
+    cases answer <;> exact entered
 
 /-- **Every public call.** -/
 theorem _root_.StackGlue.Poll.WaitsKept.public_call (kept : WaitsKept p Before Waits) {before after : p.State} {m : PublicModel p} (call : PublicCall p before after) (reached : PublicReached p before m)
@@ -66,6 +74,9 @@ theorem _root_.StackGlue.Poll.WaitsKept.public_call (kept : WaitsKept p Before W
     · exact stands.untold carried (.copy (congrArg (·.link) given) (congrArg (·.ip) given)
         (congrArg (·.last_now) given) (congrArg (·.lookups) given)) (congrArg (·.config_gen) given)
     · exact (kept.intake.tell_ip_addrs (WaitsEntered.clocked kept.toWaitsIntake given) tells).stand
+  case applyRoutes waits ran =>
+    obtain ⟨due, syncs⟩ := StackEffect.apply_routes_ran waits ran
+    exact (carried.told_all (configured_entered stands (reached.routes_due_configures due)) syncs).stand
   case setAnyIp ran =>
     obtain ⟨sets, -, syncs⟩ := StackEffect.set_any_ip_ran ran
     unfold Stack.set_any_ip at sets

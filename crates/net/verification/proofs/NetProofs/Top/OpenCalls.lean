@@ -8,8 +8,8 @@ import NetProofs.Top.Calls.Listen
 
 /-! # `listen`, `connect`, `bind_udp`, `accept` and `close` are the stack's calls
 
-`native_runs_meet` is the first part of `OpenCallsMeet`, for the calls that run. Clauses of the other two are in
-`OpenAnswers.lean` and `OpenRefusals.lean`; the whole is not proved. -/
+`native_runs_meet` is the first part of `OpenCallsMeet`, for the calls that run. The second is in
+`OpensMeet.lean`. Of the third only the clause on `bind_udp` is proved, in `OpenRefusals.lean`, so the whole is not. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackGlue.Poll NetCalls

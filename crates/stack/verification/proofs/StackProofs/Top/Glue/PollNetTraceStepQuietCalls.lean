@@ -10,12 +10,12 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-/-- A public call that is no poll, not `setIpAddrs`, and none of the eight calls that have a law of their own
-for what they add at Link and at IP (`setAnyIp`, the four group calls, `setReassemblyTimeout`,
+/-- A public call that is no poll, not `setIpAddrs`, and none of the nine calls that have a law of their own
+for what they add at Link and at IP (`applyRoutes`, `setAnyIp`, the four group calls, `setReassemblyTimeout`,
 `setHardwareAddr`, `learnNeighbour4`). -/
 def PublicCall.IsQuietLower {p : PublicProfile} {before after : p.State} : PublicCall p before after → Prop
   | .poll .. | .pollIngressSingle .. | .pollEgress ..
-  | .setIpAddrs .. | .setAnyIp ..
+  | .setIpAddrs .. | .applyRoutes .. | .setAnyIp ..
   | .joinGroup4 .. | .joinGroup6 .. | .leaveGroup4 .. | .leaveGroup6 ..
   | .setReassemblyTimeout .. | .setHardwareAddr .. | .learnNeighbour4 .. => False
   | _ => True

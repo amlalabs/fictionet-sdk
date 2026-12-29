@@ -40,6 +40,7 @@ theorem keepsProgram {p : PublicProfile} {before after : p.State} {s : Settings}
   | pollDelay => apply keepsProgram_pollDelay
   | setIpAddrs => apply keepsProgram_setIpAddrs
   | setRoutes => apply keepsProgram_setRoutes
+  | applyRoutes => apply keepsProgram_applyRoutes
   | setAnyIp => apply keepsProgram_setAnyIp
   | joinGroup4 => apply keepsProgram_joinGroup4
   | joinGroup6 => apply keepsProgram_joinGroup6

@@ -1,4 +1,5 @@
 import StackProofs.Effect.SocketViewCalls
+import StackProofs.Top.Accept.Clocked
 import StackProofs.Top.Accept.TellsTcpConnectBusy
 import StackProofs.Top.Accept.TellsTcpConnectRefused
 import StackProofs.Top.Accept.TellsTcpOpen
@@ -38,7 +39,9 @@ theorem tellsCall_connect (addresses : AddressesHeld before.ifaceState.cx) (hand
       exact tellsCall_tcp (connect_busy_no_call row read (.inr ⟨opens, _, none_⟩) ran)
         fun _ _ stands shown _ _ _ =>
           ⟨_, tellsTcp_connect_ends stands.reached stands.holds addresses none_
-            (by simp [Records.and, stands.records.ipLog]) shown.addressing⟩
+            (by simp [Records.and, stands.records.ipLog])
+            (shown.clock_after.trans (StackAcceptJoin.now_after stands.reached
+              (PublicCall.connect handle minted remote from_ _ _ _ ran))) shown.addressing⟩
     | refused row read opens chosen => exact tellsCall_connect_refused row read opens chosen ran
 
 #print axioms tellsCall_connect

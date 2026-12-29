@@ -7,7 +7,7 @@ import StackProofs.Top.Glue.PollSetIpAddrsShown
 /-! # What each public call logs at Link and at IP, in one statement
 
 `PublicCall.LowerShown` is what each public call adds to Link's log and to IP's log: what the law of the three
-polls says (`PublicPollQuiet`), of `setIpAddrs`, of each of the nine calls that set one thing, and that every
+polls and of `applyRoutes` says (`PublicPollQuiet`), of `setIpAddrs`, of each of the nine calls that set one thing, and that every
 other call logs nothing there. `PublicCall.Saw.lowerShown`: the step the native code of a call made shows it. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -25,7 +25,7 @@ variable {p : PublicProfile}
 def PublicCall.LowerShown {before after : p.State} (call : PublicCall p before after)
     (seen : List (PublicObservation p)) : Prop :=
   match call with
-  | .poll .. | .pollEgress .. | .pollIngressSingle .. =>
+  | .poll .. | .pollEgress .. | .pollIngressSingle .. | .applyRoutes .. =>
     ∃ prior, PublicPollQuiet before after seen prior call.Tells
   | .setIpAddrs cidrs answer _ _ _ =>
     (∀ e ∈ PublicObservation.ipSteps seen, ∀ ev, e ≠ .evolved (.setting ev)) ∧
@@ -101,6 +101,35 @@ theorem AddressesGiven.ipShown {before given : p.Iface} {cidrs : Slice fictionet
   · rw [(set_ip_addrs_shown gives listed split routed).1, (configurationSeen_reads (p := p) link ip).2.1]
     exact .inr ⟨other, adds.1⟩
 
+/-- The sockets hear of the configuration after it. -/
+private theorem PublicPollQuiet.then_told {before : p.State} {next : p.Iface} {told : p.Sockets} {m a : PublicModel p}
+    {given heard : List (PublicObservation p)} {prior : List PublicUdpSend}
+    (quiet : PublicPollQuiet before (before.withIface next) given prior)
+    (still : SettingQuiet m a heard ∧ PublicObservation.linkSteps heard = [] ∧ PublicObservation.ipSteps heard = []) :
+    PublicPollQuiet before ((before.withIface next).withSockets told) (given ++ heard) prior True := by
+  obtain ⟨silent, link, ip⟩ := still
+  have link : PublicObservation.linkSteps (given ++ heard) = PublicObservation.linkSteps given := by
+    rw [PublicObservation.linkSteps_append, link, List.append_nil]
+  have ip : PublicObservation.ipSteps (given ++ heard) = PublicObservation.ipSteps given := by
+    rw [PublicObservation.ipSteps_append, ip, List.append_nil]
+  have tcps : PublicObservation.tcps (given ++ heard) = PublicObservation.tcps given := by
+    rw [PublicObservation.tcps, List.filterMap_append]
+    exact (congrArg (_ ++ ·) silent.tcps).trans (List.append_nil _)
+  obtain ⟨_, crossed⟩ := quiet.udpCrossed
+  exact {
+    changed := quiet.changed
+    addressing := quiet.addressing
+    noIpSetting := ip ▸ quiet.noIpSetting
+    linkNormal := link ▸ quiet.linkNormal
+    commitOfRoutes := ip ▸ quiet.commitOfRoutes
+    noUserCall := tcps ▸ quiet.noUserCall
+    noSend := by rw [PublicObservation.udps_append, PublicUdpLog.sends_append, quiet.noSend, silent.udpSilent.sends]; rfl
+    udpCrossed := ⟨_, by rw [PublicObservation.udps_append]; exact crossed.append (silent.udpSilent.crossed _)⟩
+    noUdpCall := by
+      rw [PublicObservation.udps_append, PublicUdpLog.model_append, silent.udpSilent.model, List.append_nil]
+      exact quiet.noUdpCall
+    heard := fun _ => trivial }
+
 /-- **The step the native code of a call made** shows what the law of the call says of Link's log and of
 IP's. -/
 theorem PublicCall.Saw.lowerShown {before after : p.State} {call : PublicCall p before after} {m next : PublicModel p}
@@ -142,6 +171,9 @@ theorem PublicCall.Saw.lowerShown {before after : p.State} {call : PublicCall p 
     have reads := configurationSeen_reads (p := p) events []
     simp only [configurationSeen, List.map_nil, List.append_nil] at reads
     exact ⟨reads.2.1, by rw [reads.1]; exact shown⟩
+  | applyRoutes =>
+    obtain ⟨_, _, _, ⟨_, _, -, -, -, quiet⟩, told, rfl⟩ := saw.of_setting rfl rfl
+    exact ⟨_, quiet.then_told told.quiet⟩
   | setAnyIp =>
     obtain ⟨_, _, _, ⟨-, rfl⟩, told, rfl⟩ := saw.of_setting rfl rfl
     obtain ⟨-, link, ip⟩ := told.quiet

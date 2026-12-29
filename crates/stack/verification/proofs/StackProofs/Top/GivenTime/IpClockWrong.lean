@@ -28,7 +28,7 @@ def allAt {R MB : Usize} (now : U64) (made : List (IpCallAt R MB)) : List (IpCal
 
 /-- Whether the call sets IP. -/
 def setsIp {p : PublicProfile} {before after : p.State} : PublicCall p before after → Bool
-  | .setIpAddrs .. | .setAnyIp .. | .setReassemblyTimeout .. | .joinGroup4 .. | .joinGroup6 .. | .leaveGroup4 ..
+  | .setIpAddrs .. | .applyRoutes .. | .setAnyIp .. | .setReassemblyTimeout .. | .joinGroup4 .. | .joinGroup6 .. | .leaveGroup4 ..
   | .leaveGroup6 .. => true
   | _ => false
 

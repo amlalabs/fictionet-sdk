@@ -99,7 +99,7 @@ variable {p : PublicProfile} {before after : p.State}
 
 /-- The calls that may change the stack, or tell the sockets of it. -/
 def PublicCall.setsStack : PublicCall p before after → Bool
-  | .poll .. | .pollIngressSingle .. | .pollEgress .. | .setIpAddrs .. | .setAnyIp ..
+  | .poll .. | .pollIngressSingle .. | .pollEgress .. | .setIpAddrs .. | .applyRoutes .. | .setAnyIp ..
   | .joinGroup4 .. | .joinGroup6 .. | .leaveGroup4 .. | .leaveGroup6 .. | .setReceiveLimit ..
   | .setReassemblyTimeout .. | .setHardwareAddr .. | .learnNeighbour4 .. => true
   | _ => false

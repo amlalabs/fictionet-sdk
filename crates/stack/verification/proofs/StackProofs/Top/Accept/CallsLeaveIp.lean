@@ -54,14 +54,14 @@ private theorem any_ip_leaves {before after : Stack p.R p.MB} {any_ip : Bool} (r
   exact ⟨congrArg₂ Prod.mk limit (congrArg₂ Prod.mk host reasm),
     fun waits => ⟨retry.trans waits.1, deferred.trans waits.2⟩⟩
 
-/-- **Every public call but the polls and `set_ip_addrs` leaves this state of IP.** -/
+/-- **Every public call but the polls, `set_ip_addrs` and `apply_routes` leaves this state of IP.** -/
 theorem PublicCall.leaves_ip {before after : p.State} {m : PublicModel p} (call : PublicCall p before after)
     (reached : PublicReached p before m) :
     match call with
-    | .poll .. | .pollIngressSingle .. | .pollEgress .. | .setIpAddrs .. => True
+    | .poll .. | .pollIngressSingle .. | .pollEgress .. | .setIpAddrs .. | .applyRoutes .. => True
     | _ => LeavesIp before.ifaceState.stack.ip after.ifaceState.stack.ip := by
   cases call
-  case poll | pollIngressSingle | pollEgress | setIpAddrs => trivial
+  case poll | pollIngressSingle | pollEgress | setIpAddrs | applyRoutes => trivial
   case pollAt ran => exact same_leaves (congrArg (·.stack) (PollAtRead.of_run ran).2)
   case pollDelay ran => exact same_leaves (congrArg (·.stack) (PollDelayRead.of_run ran).2)
   case setRoutes ran => exact same_leaves (set_routes_frame ran).1

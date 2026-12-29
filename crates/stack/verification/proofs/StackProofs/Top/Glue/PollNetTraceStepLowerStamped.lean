@@ -34,6 +34,13 @@ theorem PublicCall.Saw.lower_settings {before after : p.State} {call : PublicCal
     obtain ⟨link, ip⟩ := shown.2.2.1 still
     rw [link, ip]
     exact ⟨(fun _ no => nomatch no), (fun _ no => nomatch no), requestsPutOff_of_no_request6 (by simp)⟩
+  | applyRoutes =>
+    obtain ⟨_, _, _, ⟨link, ip, adds, -, rfl, -⟩, told, rfl⟩ := saw.of_setting rfl rfl
+    obtain ⟨-, noLink, noIp⟩ := told.quiet
+    obtain ⟨linkRead, ipRead, _⟩ := configurationSeen_reads (p := p) link ip
+    rw [PublicObservation.linkSteps_append, PublicObservation.ipSteps_append, noLink, noIp, linkRead, ipRead, List.append_nil,
+      List.append_nil]
+    exact ⟨adds.settingAt, adds.ipTime, adds.requestsPutOff⟩
   | learnNeighbour4 _ _ _ _ _ =>
     obtain ⟨ip, link⟩ := shown
     rw [ip]

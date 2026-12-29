@@ -36,16 +36,17 @@ theorem listen_with_names {p : PublicProfile} {T : Type} {into : core.convert.In
       (tcp_listen_kept p.storage.tcpEntries (StackEffect.tcp_view_listen _ ▸ asked)).kept.tags)⟩
   | _ => cases took
 
-/-- The stream `net.connect_with(remote, local, options)` answers holds the handle of a row that was free and that
-it names. -/
+/-- The stream `net.connect_with(remote, local, options)` answers holds the handle of a row that was free once the routes
+were in force, and that it names. -/
 theorem connect_with_names {p : PublicProfile} {T S : Type}
     {intoRemote : core.convert.Into T sockets.Endpoint}
     {into : core.convert.Into S NetAccept.LocalEnd} {remote : T} {«local» : S}
     {n n' : NetOf p} {options : sockets.tcp.TcpOptions}
     {stream : fictionet_net.net.handles.TcpStream} (dev : p.D)
     (ran : fictionet_net.net.Net.connect_with p.tcp p.udp intoRemote into n remote «local» options = ok (.Ok stream, n')) :
-    TcpOpened n.sockets.tcp n'.sockets.tcp stream.h := by
-  obtain ⟨_, _, _, _, calls, made⟩ := connect_with (dev := dev) ran
+    ∃ asked, NetAccept.routed n = ok asked ∧ TcpOpened asked.sockets.tcp n'.sockets.tcp stream.h := by
+  obtain ⟨_, _, asked, _, _, routes, calls, made⟩ := connect_with (dev := dev) ran
+  refine ⟨asked, routes, ?_⟩
   generalize after : stateOf n' dev = last at calls made
   generalize took : (core.result.Result.Ok stream : core.result.Result _ _) = answer at made
   have left : n'.sockets = last.sockets := by rw [← after]; rfl

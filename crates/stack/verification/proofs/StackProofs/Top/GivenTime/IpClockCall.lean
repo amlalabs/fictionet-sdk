@@ -11,6 +11,7 @@ import StackProofs.Top.Glue.PollPublicSetsStack
 import StackProofs.Top.Glue.PollSetIpAddrsClock
 import StackProofs.Top.Glue.PollPublicWakeReads
 import StackProofs.Effect.Facade.Clock
+import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpPollWhole
 
 /-! # What one public call does to the clock
 
@@ -112,6 +113,9 @@ theorem call_clock {before after : p.State} (call : PublicCall p before after) {
       · simp [IpCallsAt, ipCallsOf]
       · exact reached.give_ip_addrs_clock gives ▸ pull.clocked
     exact fun one here => congrArg (·.val) (first.steps later one here)
+  | applyRoutes _ _ waits ran =>
+    exact ⟨fun steps made => own_step made,
+      congrArg (·.val) (routes_due_clock ((ite_eq_left waits).trans (StackEffect.apply_routes_ran waits ran).1)).1⟩
   | setAnyIp _ _ _ ran =>
     have now := congrArg (·.now) (StackEffect.set_any_ip_ran ran).2.1
     exact ⟨fun steps made => own_step made, congrArg (·.val) (same_clock reached.lower reached'.lower now)⟩

@@ -35,7 +35,7 @@ theorem taught_late_of_shown {before after : p.State} {call : PublicCall p befor
     {seen : List (PublicObservation p)} (shown : call.LowerShown seen) (cfg : _root_.Link.Calls.Config) :
     TaughtLate cfg (PublicObservation.linkSteps seen) := by
   cases call with
-  | poll | pollEgress | pollIngressSingle =>
+  | poll | pollEgress | pollIngressSingle | applyRoutes =>
     exact TaughtLate.of_quiet fun e there => (shown.choose_spec.linkNormal e there).quiet
   | setIpAddrs => exact TaughtLate.of_quiet shown.2.1
   | setHardwareAddr =>

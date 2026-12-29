@@ -1,3 +1,4 @@
+import NetProofs.Lemmas.Calls.Joined
 import NetProofs.Top.SocketCalls
 import StackProofs.Effect.SocketViewCalls
 
@@ -20,10 +21,6 @@ set_option autoImplicit false
 namespace NetAccept
 
 variable {p : PublicProfile} {n n' : NetOf p} {dev : p.D}
-
-private def joined {a b c : p.State} : PublicTrace p a b → PublicTrace p b c → PublicTrace p a c
-  | .nil _, more => more
-  | .cons call rest, more => .cons call (joined rest more)
 
 /-- A network that public calls led to is one after more of them. -/
 theorem reached_after {initial last : p.State} {dev' : p.D} {steps : PublicTrace p (stateOf n dev) last}
