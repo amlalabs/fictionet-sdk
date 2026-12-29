@@ -1,6 +1,8 @@
 import Http1Engine.Effect.Http1.New
+import Http1Engine.Effect.Http1.GiveDown
 import Http1Engine.Effect.Http1.Unpark
 import FictionetEngineHttp1.Groups.Http1_give_above
+import FictionetEngineHttp1.Groups.Http1_give_below
 import Queue
 
 open Aeneas Aeneas.Std Result fictionet_engine_http1
@@ -79,5 +81,18 @@ theorem give_above_retryQueues {out : Option (Event B)} (held : RetryQueues s)
       | have same := (Prod.mk.inj (Result.ok_injective run)).2
         subst next
         exact ⟨userHeld, held.2⟩
+
+theorem give_below_retryQueues {out : Option (fictionet_interface_byte_stream.Command B)}
+    (held : RetryQueues s) (run : Http1.give_below aR aM cB hH kK cC s = ok (out, next)) :
+    RetryQueues next := by
+  have down := (Http1EngineRuns.give_down_iff aR aM cB hH kK cC s next out).mp run
+  cases down with
+  | empty _ _ same | octetsSplit _ _ _ _ _ _ _ _ _ _ _ _ _ same =>
+    subst next
+    exact held
+  | octetsWhole _ _ _ _ _ _ _ _ _ _ popped _ same
+  | finish _ _ _ popped _ same | close _ _ _ popped _ same =>
+    subst next
+    exact ⟨held.1, pop_holds held.2 popped⟩
 
 end Http1EnginePorts
