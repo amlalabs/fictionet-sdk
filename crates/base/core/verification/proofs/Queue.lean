@@ -3,7 +3,7 @@ module
 public import FictionetCore
 public import Table
 public import QueueFacts
-import all FictionetCore.Groups.queue_Queue
+import all FictionetCore.Groups.queue_Queue_new_closure
 import all FictionetCore.Groups.queue_Queue_Insts_CoreDefaultDefault_default
 import all FictionetCore.Groups.queue_Queue_back
 import all FictionetCore.Groups.queue_Queue_commit

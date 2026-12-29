@@ -2106,14 +2106,36 @@ fn queued_items_are_small() {
 
 #[test]
 fn a_fork_finishes_an_exchange_already_in_progress() {
+    fn reply(outputs: &[Out]) -> (&[u8], u64, &[u8]) {
+        outputs
+            .iter()
+            .find_map(|output| {
+                let TransportOutput::Packet(packet) = output else {
+                    return None;
+                };
+                match &packet.message {
+                    Msg::KexdhReply {
+                        host_key,
+                        f,
+                        signature,
+                    } => Some((host_key.as_ref(), *f, signature.as_ref())),
+                    _ => None,
+                }
+            })
+            .expect("the exchange sends a reply")
+    }
+
     let mut original = engine();
     keyed(&mut original);
     begin_rekey(&mut original);
     let mut fork = original.clone();
 
-    let sent = packets(&finish_rekey(&mut original));
-    assert!(sent.iter().any(|packet| packet.3 == 21));
-    assert_eq!(sent, packets(&finish_rekey(&mut fork)));
+    let sent = finish_rekey(&mut original);
+    let copied = finish_rekey(&mut fork);
+    let frames = packets(&sent);
+    assert!(frames.iter().any(|packet| packet.3 == 21));
+    assert_eq!(frames, packets(&copied));
+    assert_eq!(reply(&sent), reply(&copied));
     assert_eq!(original.send_epoch, 2);
     assert_eq!(original.send_epoch, fork.send_epoch);
     assert_eq!(original.receive_epoch, fork.receive_epoch);

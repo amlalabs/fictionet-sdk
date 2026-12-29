@@ -3,7 +3,7 @@ module
 public import FictionetCore
 public import Table
 public import Queue
-import all FictionetCore.Groups.deque_Deque
+import all FictionetCore.Groups.deque_Deque_new_closure
 import all FictionetCore.Groups.deque_Deque_clear
 import all FictionetCore.Groups.deque_Deque_get
 import all FictionetCore.Groups.deque_Deque_impl_len
