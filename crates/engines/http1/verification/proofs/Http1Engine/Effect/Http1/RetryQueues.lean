@@ -1,12 +1,16 @@
 import Http1Engine.Effect.Http1.New
 import Http1Engine.Effect.Http1.GiveDown
+import Http1Engine.Effect.Http1.SettleLoop
+import Http1Engine.Effect.Http1.TakeBelow
+import Http1Engine.Effect.Http1.Time
 import Http1Engine.Effect.Http1.Unpark
 import FictionetEngineHttp1.Groups.Http1_give_above
 import FictionetEngineHttp1.Groups.Http1_give_below
+import FictionetEngineHttp1.Groups.Http1_step
 import Queue
 
 open Aeneas Aeneas.Std Result fictionet_engine_http1
-open Http1EngineLengthBody (bind_eq_ok)
+open Http1EngineLengthBody (bind_eq_ok ok_eq_ok)
 
 namespace Http1EnginePorts
 
@@ -94,5 +98,94 @@ theorem give_below_retryQueues {out : Option (fictionet_interface_byte_stream.Co
   | finish _ _ _ popped _ same | close _ _ _ popped _ same =>
     subst next
     exact ⟨held.1, pop_holds held.2 popped⟩
+
+private theorem time_retryQueues {now : fictionet_core.Time} (held : RetryQueues s)
+    (run : rules.Http1.time aR aM cB hH kK cC s now = ok next) : RetryQueues next := by
+  rw [Http1EngineRuns.http1_time_eq, ok_eq_ok] at run
+  subst next
+  split <;> exact held
+
+private theorem receive_stream_retryQueues {event : fictionet_interface_byte_stream.Event B}
+    (held : RetryQueues s) (run : rules.Http1.receive_stream aR aM cB hH kK cC s event = ok next) :
+    RetryQueues next := by
+  cases (Http1EngineRuns.http1_take_below_iff aR aM cB hH kK cC s next event).mp run <;>
+    subst next <;> exact held
+
+section Advance
+
+variable (advanceKeeps : ∀ {before after : Http1 B H K C HEAD LINES PENDING USER WIRE} {did},
+  RetryQueues before → rules.Http1.advance aR aM cB hH kK cC before = ok (did, after) →
+    RetryQueues after)
+
+include advanceKeeps
+
+private theorem settle_retryQueues {did : Bool} (held : RetryQueues s)
+    (run : Http1.settle aR aM cB hH kK cC s = ok (did, next)) : RetryQueues next := by
+  rw [Http1EngineLengthBody.settle_eq] at run
+  let preserves (before : Http1 B H K C HEAD LINES PENDING USER WIRE) (_ : Nat) (_ : Bool)
+      (after : Http1 B H K C HEAD LINES PENDING USER WIRE) := RetryQueues before → RetryQueues after
+  obtain ⟨_, turns, kinds⟩ := Http1EngineLengthBody.settle_loop_run aR aM cB hH kK cC preserves id
+    (fun _ _ _ read good => advanceKeeps good read) s false _ run
+  change Http1EngineLengthBody.Run preserves s _ next at turns
+  clear run kinds
+  induction turns with
+  | nil => exact held
+  | cons keep _ ih => exact ih (keep held)
+
+theorem step_retryQueues_of_advance {now : fictionet_core.Time} {did : Bool} (held : RetryQueues s)
+    (run : Http1.step aR aM cB hH kK cC s now = ok (did, next)) : RetryQueues next := by
+  unfold Http1.step at run
+  obtain ⟨_, tick, settle⟩ := bind_eq_ok.mp run
+  exact settle_retryQueues aR aM cB hH kK cC advanceKeeps (time_retryQueues aR aM cB hH kK cC held tick) settle
+
+theorem take_below_retryQueues_of_advance {now : fictionet_core.Time}
+    {event : fictionet_interface_byte_stream.Event B} {answer : core.result.Result Unit _}
+    (held : RetryQueues s) (run : Http1.take_below aR aM cB hH kK cC s now event = ok (answer, next)) :
+    RetryQueues next := by
+  unfold Http1.take_below at run
+  obtain ⟨room, _, run⟩ := bind_eq_ok.mp run
+  cases room with
+  | false =>
+    have same := (Prod.mk.inj (Result.ok_injective run)).2
+    subst next
+    exact held
+  | true =>
+    obtain ⟨_, tick, run⟩ := bind_eq_ok.mp run
+    obtain ⟨_, received, run⟩ := bind_eq_ok.mp run
+    obtain ⟨⟨_, after⟩, settle, done⟩ := bind_eq_ok.mp run
+    have same := (Prod.mk.inj (Result.ok_injective done)).2
+    subst after
+    have timed := time_retryQueues aR aM cB hH kK cC held tick
+    have queued := receive_stream_retryQueues aR aM cB hH kK cC timed received
+    exact settle_retryQueues aR aM cB hH kK cC advanceKeeps queued settle
+
+end Advance
+
+theorem take_above_retryQueues_of_command {now : fictionet_core.Time} {command : Command B H}
+    {answer : core.result.Result Unit (CommandRefused B H)} (held : RetryQueues s)
+    (commandKeeps : ∀ {before after : Http1 B H K C HEAD LINES PENDING USER WIRE},
+      RetryQueues before → rules.Http1.command aR aM cB hH kK cC before command = ok after →
+        RetryQueues after)
+    (run : Http1.take_above aR aM cB hH kK cC s now command = ok (answer, next)) : RetryQueues next := by
+  unfold Http1.take_above at run
+  obtain ⟨room, _, run⟩ := bind_eq_ok.mp run
+  cases room with
+  | false =>
+    have same := (Prod.mk.inj (Result.ok_injective run)).2
+    subst next
+    exact held
+  | true =>
+    obtain ⟨short, _, run⟩ := bind_eq_ok.mp run
+    cases short with
+    | some _ =>
+      have same := (Prod.mk.inj (Result.ok_injective run)).2
+      subst next
+      exact held
+    | none =>
+      obtain ⟨_, tick, run⟩ := bind_eq_ok.mp run
+      obtain ⟨after, called, done⟩ := bind_eq_ok.mp run
+      have same := (Prod.mk.inj (Result.ok_injective done)).2
+      subst after
+      exact commandKeeps (time_retryQueues aR aM cB hH kK cC held tick) called
 
 end Http1EnginePorts
