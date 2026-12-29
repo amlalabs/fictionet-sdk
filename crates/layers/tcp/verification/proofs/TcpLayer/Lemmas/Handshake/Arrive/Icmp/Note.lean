@@ -120,7 +120,7 @@ theorem rowRecords_of_icmp_note {Bf Rn : Type}
         rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ <;> rfl)
       id rfl rfl rfl rfl rfl rfl
       (.of_quiet fun _ _ member => TcpLayerTopRowRecovery.not_received (quiet _ member) _ _ rfl)
-      (by rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> simp))
+      (by rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ <;> simp))
     (holdStart := fun o => by
       rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ <;>
         exact (o.log_append hag hlog (by simp) (by simp [Entry.ecnHoldExpiry?])
