@@ -10,8 +10,7 @@ import StackProofs.Effect.Ingress.ShortEthDelivery
 import LinkLayer.Effect.Arrive
 import StackProofs.Effect.Tx.NeedsIpDrain
 import StackProofs.Effect.Stack.IpLayer
-import StackProofs.Lemmas.IpLayerWitness
-import StackProofs.Lemmas.StandardMessages
+import StackProofs.Lemmas.SampleRoom
 
 /-! # RFC acceptance: `fictionet-stack` differential-testing fixes
 
@@ -26,23 +25,18 @@ witnesses and negative mutants covering every failure mode triaged in
 open Aeneas Aeneas.Std Result fictionet_stack
 
 open _root_.Link.Calls (LinkMemory)
+open _root_.Ip.Calls (IpMemory)
+open StackEffect (sampleIp sampleIp_room)
 
 namespace StackDifftestAcceptance
 
 abbrev LinkMem := LinkMemory.owned.mem
 
-/-- The stack of the default configuration, for a 1500-octet link: 7172
-octets of reassembly arena and `standardMessages` of ICMP messages. Its link owns its places, as in a
-program with an allocator. -/
-abbrev StdStack := stackOn! LinkMemory.owned 7172#usize standardMessages
+abbrev IpMem := IpMemory.owned.mem
 
-abbrev ArrayIp :=
-  fictionet_layer_ip.Ip (IpArena 7172#usize standardMessages) (Std.Array fictionet_layer_ip.Cidr4 4#usize)
-    (Std.Array fictionet_layer_ip.Cidr6 4#usize)
-    (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
-    (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
-    (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 7172#usize)
-    (Std.Array fictionet_layer_ip.icmp.Message 16#usize) (Std.Array U8 standardMessages) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize)
+/-- The stack of the default configuration, for a 1500-octet link: its link and its IP own their places, as in a
+program with an allocator. -/
+abbrev StdStack := stackOn! LinkMemory.owned IpMemory.owned
 
 /-- A ChaCha20 stream state for the link's Neighbor Discovery draws, which
 the examples below never read. -/
@@ -107,7 +101,7 @@ def baseLink : LinkMemory.owned.State :=
     last_deferral := .Never
     prior_deferral := .Never }
 
-def baseIp : ArrayIp :=
+def baseIp : IpMemory.owned.State :=
   { host :=
       { config :=
           { gateway4 := 0#u32
@@ -127,8 +121,8 @@ def baseIp : ArrayIp :=
         limit := { tokens := 0#u64, last := 0#u64 }
         limit4 := { tokens := 0#u64, last := 0#u64 }
         icmp :=
-          { queue := Std.Array.repeat 16#usize fictionet_layer_ip.icmp.NO_MESSAGE
-            bytes := Std.Array.repeat standardMessages 0#u8
+          { queue := sampleIp.messages
+            bytes := sampleIp.message_bytes
             count := 16#usize
             size := 1520#usize
             start := 0#usize
@@ -171,7 +165,7 @@ def baseIp : ArrayIp :=
         address_limits := (4#usize, 4#usize)
         route_limits := (8#usize, 8#usize) }
     reasm :=
-      { memory := Std.Array.repeat 7172#usize 0#u8
+      { memory := sampleIp.reassembly
         slots := Std.Array.repeat 4#usize fictionet_layer_ip.reasm.FREE
         count := 4#usize
         data_max := 1480#usize
@@ -344,12 +338,12 @@ theorem ready_owed_prepares :
 /-! ### 1. `drain_link_up_quiescent_rfc` -/
 
 #rfc_acceptance StackDifftest.drain_link_up_quiescent_rfc
-  (witness := ⟨_, _, .owned, Unit, quietUpper, (), fun u => ⟨u, rfl⟩, fun u _ _ => ⟨u, rfl⟩, stackWithOwedUp,
+  (witness := ⟨.owned, .owned, Unit, quietUpper, (), fun u => ⟨u, rfl⟩, fun u _ _ => ⟨u, rfl⟩, stackWithOwedUp,
     by decide, by decide, by decide, by decide, rfl, rfl, rfl, rfl, (by simp [stackWithOwedUp, baseStack, baseIp, fictionet_layer_ip.NO_CONFIGURED6]), by decide, by decide, trivial⟩)
-  (mutant Stack.drain_link_up := fun _ _ s upper => ok (s, upper))
+  (mutant Stack.drain_link_up := fun _ _ _ s upper => ok (s, upper))
   (refutes := fun claim => by
     obtain ⟨s', upper', hok, hup0, -, -, -⟩ :=
-      claim (m := .owned) quietUpper () (fun u => ⟨u, rfl⟩) (fun u _ _ => ⟨u, rfl⟩) stackWithOwedUp (by decide) (by decide) (by decide)
+      claim (im := .owned) (m := .owned) quietUpper () (fun u => ⟨u, rfl⟩) (fun u _ _ => ⟨u, rfl⟩) stackWithOwedUp (by decide) (by decide) (by decide)
         (by decide) rfl rfl rfl rfl
         (by simp [stackWithOwedUp, baseStack, baseIp, fictionet_layer_ip.NO_CONFIGURED6]) (by decide)
         (by decide)
@@ -362,11 +356,11 @@ theorem ready_owed_prepares :
 /-! ### 2. `needs_link_drain_complete_rfc` -/
 
 #rfc_acceptance StackDifftest.needs_link_drain_complete_rfc
-  (witness := ⟨_, _, .owned, stackWithArpDue, by decide, rfl, by simp only [stackWithArpDue, baseLink]; scalar_tac, trivial⟩)
+  (witness := ⟨.owned, .owned, stackWithArpDue, by decide, rfl, by simp only [stackWithArpDue, baseLink]; scalar_tac, trivial⟩)
   (mutant tx.Stack.needs_link_drain :=
-    fun _ s => ok ((s.link.owed_len > 0#usize) || (s.last_now >= s.link.due)))
+    fun _ _ s => ok ((s.link.owed_len > 0#usize) || (s.last_now >= s.link.due)))
   (refutes := fun claim => by
-    obtain ⟨hw, -⟩ := claim (m := .owned) stackWithArpDue (by decide) rfl
+    obtain ⟨hw, -⟩ := claim (im := .owned) (m := .owned) stackWithArpDue (by decide) rfl
       (by simp only [stackWithArpDue, baseLink]; scalar_tac)
     have h := hw 1000#u64 arp_due_wake (by decide)
     simp only [stackWithArpDue, baseStack, baseLink, Result.ok.injEq] at h
@@ -377,11 +371,11 @@ theorem ready_owed_prepares :
 /-! ### 2a. `needs_link_drain_complete_rfc_deferred` -/
 
 #rfc_acceptance StackDifftest.needs_link_drain_complete_rfc_deferred
-  (witness := ⟨_, _, .owned, stackWithArpDueDeferred, by decide, rfl, rfl, trivial⟩)
+  (witness := ⟨.owned, .owned, stackWithArpDueDeferred, by decide, rfl, rfl, trivial⟩)
   (mutant tx.Stack.needs_link_drain :=
-    fun _ s => ok ((s.link.owed_len > 0#usize) || (s.last_now >= s.link.due)))
+    fun _ _ s => ok ((s.link.owed_len > 0#usize) || (s.last_now >= s.link.due)))
   (refutes := fun claim => by
-    obtain ⟨⟨_, -, -, -, hiff⟩, -⟩ := claim (m := .owned) stackWithArpDueDeferred (by decide) rfl rfl
+    obtain ⟨⟨_, -, -, -, hiff⟩, -⟩ := claim (im := .owned) (m := .owned) stackWithArpDueDeferred (by decide) rfl rfl
     have h := hiff.mpr (Or.inr (by decide))
     simp only [stackWithArpDueDeferred, stackWithArpDue, baseStack, baseLink, Result.ok.injEq] at h
     have h2 : ¬ (1000#u64 ≥ core.num.U64.MAX) := by decide
@@ -401,7 +395,7 @@ frame contradicts `deliver_frame_eth_short` at `stackOverLimit`: there the
 offer moves the link's clock from 1000 to 2000. -/
 private theorem dropping_entrance_refuted (frame : Slice U8) (nonempty : 0 < frame.val.length)
     (same : (ok (stackOverLimit, ()) : Result (StdStack × Unit)) =
-      Stack.deliver_frame LinkMem quietUpper stackOverLimit () frame) : False := by
+      Stack.deliver_frame LinkMem IpMem quietUpper stackOverLimit () frame) : False := by
   have over : Slice.len frame > stackOverLimit.link.receive_limit := by
     show stackOverLimit.link.receive_limit.val < (Slice.len frame).val
     have hlen : (Slice.len frame).val = frame.val.length := rfl
@@ -432,20 +426,20 @@ private theorem dropping_entrance_refuted (frame : Slice U8) (nonempty : 0 < fra
 /-! ### 4A. `short_eth_accepts_complete_arp_rfc` — Mutant A (pre-fix drop of 42B ARP) -/
 
 #rfc_acceptance StackDifftest.short_eth_accepts_complete_arp_rfc
-  (witness := ⟨_, _, .owned, Unit, quietUpper, baseStack, (), arp42, by decide, by decide, by decide, trivial⟩)
-  (mutant Stack.deliver_frame_eth := fun _ _ s upper _ => ok (s, upper))
+  (witness := ⟨.owned, .owned, Unit, quietUpper, baseStack, (), arp42, by decide, by decide, by decide, trivial⟩)
+  (mutant Stack.deliver_frame_eth := fun _ _ _ s upper _ => ok (s, upper))
   (refutes := fun claim => by
-    obtain ⟨same, -⟩ := claim (m := .owned) quietUpper stackOverLimit () arp42 (by decide) (by decide) (by decide)
+    obtain ⟨same, -⟩ := claim (im := .owned) (m := .owned) quietUpper stackOverLimit () arp42 (by decide) (by decide) (by decide)
     exact dropping_entrance_refuted arp42 (by decide) same)
   (pin := 2191730485814154392)
 
 /-! ### 4B. `short_eth_pad_sound_and_runt_rejected_rfc` — Mutant B (a 41B ARP runt never offered to the link) -/
 
 #rfc_acceptance StackDifftest.short_eth_pad_sound_and_runt_rejected_rfc
-  (witness := ⟨_, _, .owned, Unit, quietUpper, baseStack, (), arp41, trivial⟩)
-  (mutant Stack.deliver_frame_eth := fun _ _ s upper _ => ok (s, upper))
+  (witness := ⟨.owned, .owned, Unit, quietUpper, baseStack, (), arp41, trivial⟩)
+  (mutant Stack.deliver_frame_eth := fun _ _ _ s upper _ => ok (s, upper))
   (refutes := fun claim => by
-    obtain ⟨same, -⟩ := claim (m := .owned) quietUpper stackOverLimit () arp41
+    obtain ⟨same, -⟩ := claim (im := .owned) (m := .owned) quietUpper stackOverLimit () arp41
     exact dropping_entrance_refuted arp41 (by decide) (same (by decide)))
   (pin := 15923706548252588136)
 
@@ -458,7 +452,7 @@ private theorem quiet_ip_wake_at (s : StdStack) (noRoutes : s.ip.host.routes4_le
     (quiet : s.ip.host.icmp.len.val = 0)
     (deadline : min s.ip.host.want_wake.val s.ip.reasm.earliest.val = 1000) :
     fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
-      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661 7172#usize standardMessages)
+      IpMem
       s.ip = ok 1000#u64 := by
   obtain ⟨time, run, effect⟩ := IpEffect.ip_wake_quiet _ s.ip noRoutes quiet
   rw [run, Result.ok.injEq]
@@ -466,7 +460,7 @@ private theorem quiet_ip_wake_at (s : StdStack) (noRoutes : s.ip.host.routes4_le
 
 private theorem want_wake_ip_wake :
     fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
-      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661 7172#usize standardMessages)
+      IpMem
       stackWithWantWake.ip = ok 1000#u64 := by
   apply quiet_ip_wake_at stackWithWantWake ⟨rfl, rfl⟩ rfl
   change min 1000 core.num.U64.MAX.val = 1000
@@ -475,21 +469,21 @@ private theorem want_wake_ip_wake :
   have bound : 1000 ≤ U64.max := by simp [U64.max, U64.numBits]
   rw [ceiling, Nat.min_eq_left bound]
 
-example : tx.Stack.needs_ip_drain LinkMem stackWithWantWake = ok true :=
+example : tx.Stack.needs_ip_drain LinkMem IpMem stackWithWantWake = ok true :=
   (StackDifftest.needs_ip_drain_complete_rfc stackWithWantWake).1 1000#u64 want_wake_ip_wake (by decide)
 
 /-! ### `needs_ip_drain_complete_rfc` -/
 
 #rfc_acceptance StackDifftest.needs_ip_drain_complete_rfc
-  (witness := ⟨_, _, .owned, stackWithWantWake, trivial⟩)
-  (mutant tx.Stack.needs_ip_drain := fun {_ _ _ _ _ _ _ _ _ R MB} _ s => do
+  (witness := ⟨.owned, .owned, stackWithWantWake, trivial⟩)
+  (mutant tx.Stack.needs_ip_drain := fun _ im s => do
     let i ←
       fictionet_layer_ip.reasm.Reassembly.wake
-        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage16ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
+        im
         s.ip.reasm
     ok ((s.ip.host.icmp.len > 0#usize) || (i <= s.last_now)))
   (refutes := fun claim => by
-    obtain ⟨hw, -⟩ := claim (m := .owned) stackWithWantWake
+    obtain ⟨hw, -⟩ := claim (im := .owned) (m := .owned) stackWithWantWake
     have h := hw 1000#u64 want_wake_ip_wake (by decide)
     unfold fictionet_layer_ip.reasm.Reassembly.wake at h
     simp only [stackWithWantWake, baseStack, baseIp, Std.bind_ok, Result.ok.injEq,
@@ -501,20 +495,17 @@ example : tx.Stack.needs_ip_drain LinkMem stackWithWantWake = ok true :=
 /-! ### 6. `tcp_mss_fits_ip_payload_max_rfc` (Item 26: `MSS_V6 = 1220` vs `payload_max.2 = mtu - 40`) -/
 
 #rfc_acceptance StackDifftest.tcp_mss_fits_ip_payload_max_rfc
-  (witness := by
-    obtain ⟨limits, hlimits, hvalid⟩ := StackDifftest.standard_limits_valid
-    exact ⟨7172#usize, standardMessages, 1500#usize, baseIp.host.config.ipv4_id_key, limits, hlimits, hvalid,
-      by unfold FictionetSpec.Ip.ipv6MinMtu; decide, trivial⟩)
-  (mutant fictionet_stack.ip_layer := fun R MB mtu ipv4_ids => do
-    let made ← fictionet_stack.ip_layer R MB mtu ipv4_ids
+  (witness := ⟨.owned, sampleIp, 1500#usize, baseIp.host.config.ipv4_id_key,
+    (StackDifftest.ip_checks_pass_iff _ _).mpr sampleIp_room, by unfold FictionetSpec.Ip.ipv6MinMtu; decide, trivial⟩)
+  (mutant fictionet_stack.ip_layer := fun im arenas mtu ipv4_ids => do
+    let made ← fictionet_stack.ip_layer im arenas mtu ipv4_ids
     ok (made.map fun ip => { ip with host := { ip.host with payload_max := (1480#u32, 1239#u32) } }))
   (refutes := fun claim => by
-    obtain ⟨limits, hlimits, hvalid⟩ := StackDifftest.standard_limits_valid
-    obtain ⟨ip, hip, hfit6, -, -⟩ := claim 7172#usize standardMessages 1500#usize
-      baseIp.host.config.ipv4_id_key limits hlimits hvalid
-      (by unfold FictionetSpec.Ip.ipv6MinMtu; decide)
-    obtain ⟨made, _, hrun, -, -⟩ := StackDifftest.ip_layer_some_of_limits_valid 7172#usize standardMessages
-      1500#usize limits hlimits hvalid (by decide) baseIp.host.config.ipv4_id_key
+    have wide : FictionetSpec.Ip.ipv6MinMtu ≤ (1500#usize).val := by unfold FictionetSpec.Ip.ipv6MinMtu; decide
+    have checked := (StackDifftest.ip_checks_pass_iff sampleIp 1500#usize).mpr sampleIp_room
+    obtain ⟨ip, hip, hfit6, -, -⟩ := claim .owned sampleIp 1500#usize baseIp.host.config.ipv4_id_key checked wide
+    obtain ⟨made, hrun, -⟩ := StackDifftest.tcp_mss_fits_ip_payload_max_rfc .owned sampleIp 1500#usize
+      baseIp.host.config.ipv4_id_key checked wide
     simp only [hrun, Std.bind_ok, Option.map_some, Result.ok.injEq, Option.some.injEq] at hip
     subst hip
     rw [fictionet_layer_tcp.conn.MSS_V6_val] at hfit6

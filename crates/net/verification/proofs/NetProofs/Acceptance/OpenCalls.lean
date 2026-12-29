@@ -90,20 +90,20 @@ structure OpenCalls where
 
 /-- The ones that run. -/
 def nativeOpens : OpenCalls where
-  listen p := fictionet_net.net.Net.listen p.tcp p.udp p.link.mem
-  listenWith p := fictionet_net.net.Net.listen_with p.tcp p.udp p.link.mem
-  connect p := fictionet_net.net.Net.connect p.tcp p.udp p.link.mem
-  connectWith p := fictionet_net.net.Net.connect_with p.tcp p.udp p.link.mem
-  bindUdp p := fictionet_net.net.Net.bind_udp p.tcp p.udp p.link.mem
-  bindUdpWith p := fictionet_net.net.Net.bind_udp_with p.tcp p.udp p.link.mem
-  accept p := fictionet_net.net.Net.accept p.tcp p.udp p.link.mem
-  closeStream p := fictionet_net.net.Net.close p.tcp p.udp p.link.mem
+  listen p := fictionet_net.net.Net.listen p.tcp p.udp p.link.mem p.ip.mem
+  listenWith p := fictionet_net.net.Net.listen_with p.tcp p.udp p.link.mem p.ip.mem
+  connect p := fictionet_net.net.Net.connect p.tcp p.udp p.link.mem p.ip.mem
+  connectWith p := fictionet_net.net.Net.connect_with p.tcp p.udp p.link.mem p.ip.mem
+  bindUdp p := fictionet_net.net.Net.bind_udp p.tcp p.udp p.link.mem p.ip.mem
+  bindUdpWith p := fictionet_net.net.Net.bind_udp_with p.tcp p.udp p.link.mem p.ip.mem
+  accept p := fictionet_net.net.Net.accept p.tcp p.udp p.link.mem p.ip.mem
+  closeStream p := fictionet_net.net.Net.close p.tcp p.udp p.link.mem p.ip.mem
     fictionet_net.net.handles.TcpStream.Insts.Fictionet_netNetHandlesSocket
-  closeListener p := fictionet_net.net.Net.close p.tcp p.udp p.link.mem
+  closeListener p := fictionet_net.net.Net.close p.tcp p.udp p.link.mem p.ip.mem
     fictionet_net.net.handles.TcpListener.Insts.Fictionet_netNetHandlesSocket
-  closeUdp p := fictionet_net.net.Net.close p.tcp p.udp p.link.mem
+  closeUdp p := fictionet_net.net.Net.close p.tcp p.udp p.link.mem p.ip.mem
     fictionet_net.net.handles.UdpSocket.Insts.Fictionet_netNetHandlesSocket
-  closeBroadcast p := fictionet_net.net.Net.close p.tcp p.udp p.link.mem
+  closeBroadcast p := fictionet_net.net.Net.close p.tcp p.udp p.link.mem p.ip.mem
     fictionet_net.net.handles.BootstrapSocket.Insts.Fictionet_netNetHandlesSocket
 
 /-! ## The stack's calls -/
@@ -216,7 +216,7 @@ structure RunsMeet (calls : OpenCalls) : Prop where
       onNewTcp .Full .InvalidOption n options fun n h => match forStack named with
         | none => ok (.Err .Unaddressable, n)
         | some named => do
-          let (answer, tcp, core) ← sockets.tcp_calls.TcpSockets.connect p.tcp p.link.mem n.sockets.tcp h n.iface.core remote named
+          let (answer, tcp, core) ← sockets.tcp_calls.TcpSockets.connect p.tcp p.link.mem p.ip.mem n.sockets.tcp h n.iface.core remote named
           ok (opened connectRefused { h } answer, { withTcp n tcp with iface := { core } })
   bindUdpWith : ∀ (p : PublicProfile) {T : Type} (into : core.convert.Into T LocalEnd) (n : NetOf p) (at_ : T)
     (options : UdpOptions), calls.bindUdpWith p into n at_ options = do
@@ -224,7 +224,7 @@ structure RunsMeet (calls : OpenCalls) : Prop where
       onNewUdp .Full .InvalidOption n options fun n h => match forStack named with
         | none => ok (.Err .Unaddressable, n)
         | some named => do
-          let (answer, ss) ← iface.InterfaceOf.bind_udp p.link.mem p.tcp p.udp n.iface.core n.sockets h named
+          let (answer, ss) ← iface.InterfaceOf.bind_udp p.link.mem p.ip.mem p.tcp p.udp n.iface.core n.sockets h named
           ok (opened bindRefused { h } answer, withSockets n ss)
   /-- A stream is given only when the stack gives its row; the listener is the one the stack left. -/
   accept : ∀ (p : PublicProfile) (n : NetOf p) (listener : TcpListener), calls.accept p n listener = do
@@ -297,8 +297,8 @@ def LinkLocal (a : Std.Array U8 4#usize) : Prop := (core.num.U32.from_be_bytes a
 and neither end is link-local. A packet with a link-local end goes "directly to its destination on the same physical
 link" (RFC 3927 2.6.2). -/
 def NoWay {p : PublicProfile} (n : NetOf p) : addresses.Address → addresses.Address → Prop
-  | .V4 source, .V4 a => ∃ held routes, iface.InterfaceOf.ip_addrs p.link.mem n.iface.core = ok held ∧
-      iface.InterfaceOf.routes p.link.mem n.iface.core = ok routes ∧ (∀ c ∈ held.val, ¬ Covers c a) ∧
+  | .V4 source, .V4 a => ∃ held routes, iface.InterfaceOf.ip_addrs p.link.mem p.ip.mem n.iface.core = ok held ∧
+      iface.InterfaceOf.routes p.link.mem p.ip.mem n.iface.core = ok routes ∧ (∀ c ∈ held.val, ¬ Covers c a) ∧
       (∀ route ∈ routes.val, ¬ Covers route.cidr a) ∧ ¬ LinkLocal source ∧ ¬ LinkLocal a
   | _, _ => False
 

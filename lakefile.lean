@@ -442,7 +442,7 @@ input_file layerIpAcceptanceReassemblyPins where
     `IpHostClassWitnesses, `IpHostUnreachableWitnesses, `IpHostOneRedirectWitnesses, `IpHostLeftWitnesses, `IpHostHeldTooBigWitnesses,
     `IpHostPmtuAgingWitnesses, `IpHostFullTableWitnesses, `IpHostSlotCountWitnesses, `IpHostFullTable6Witnesses, `IpHostExpireWitnesses,
     `IpHostEmptyFragmentWitnesses, `IpHostQuoteCutWitnesses, `RfcFormRouter,
-    `RfcFormIpAcquisitionCompletion,
+    `RfcFormIpAcquisitionCompletion, `RfcFormIpCalls.Memory,
     `RfcFormIpHostAnyIds4, `RfcFormIpHostDraws4, `RfcFormIpHostDraws4Whole, `RfcFormIpHostDraws4Refuses,
     `RfcFormIpHostDraws4Prefix, `RfcFormIpHostDraws4Owed, `RfcFormIpHostDraws4Places]
   leanOptions := #[⟨`autoImplicit, false⟩]

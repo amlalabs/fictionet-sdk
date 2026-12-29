@@ -3,8 +3,8 @@ import StackProofs.Top.Glue.PollNetTraceConcreteProfile
 
 /-! # The network on the heap
 
-`heapOf` names, for the statements of the stack, the memory `Builder::build` puts a network on: the vectors of the link
-and of the connections, and the tables of the UDP sockets, which grow from the heap `later`. Its laws of storage are proved from
+`heapOf` names, for the statements of the stack, the memory `Builder::build` puts a network on: the vectors of the link,
+of IP and of the connections, and the tables of the UDP sockets, which grow from the heap `later`. Its laws of storage are proved from
 the promise of that heap (`Grows`). -/
 
 open Aeneas Aeneas.Std fictionet_stack
@@ -16,11 +16,10 @@ set_option autoImplicit false
 namespace NetAccept
 
 /-- A network on the heap; `acquire` is whether its UDP sockets may acquire an address. -/
-abbrev heapOf {A G D : Type} (acquire : Bool) (R MB : Usize) (driver : device.Device D)
+abbrev heapOf {A G D : Type} (acquire : Bool) (driver : device.Device D)
     {later : fictionet_net.iface.heap.Heap G A} (grows : Grows later) : PublicProfile where
-  R := R
-  MB := MB
   link := .owned
+  ip := .owned
   D := D
   TM := Unit
   UM := Unit

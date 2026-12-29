@@ -1,4 +1,5 @@
 import FictionetNet
+import RfcFormIpCalls.Memory
 import RfcFormLinkCalls.Memory
 
 /-! # The heap a network is made on
@@ -18,6 +19,7 @@ what stands behind that. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open _root_.Link.Calls (LinkMemory)
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -135,6 +137,9 @@ def IsFull {T A : Type} (table : fictionet_block.table.Table T A) : Prop := tabl
 /-- The memory of a link on the heap. -/
 abbrev HeapLink := LinkMemory.owned.Arenas
 
+/-- The memory of IP on the heap. -/
+abbrev HeapIp := IpMemory.owned.Arenas
+
 /-- The types whose values own no block. -/
 inductive Plain : Type → Prop
   | octet : Plain U8
@@ -146,6 +151,7 @@ inductive Plain : Type → Prop
   | neighbour : Plain fictionet_layer_link.Neighbour
   | neighbour6 : Plain fictionet_layer_link.nd.Neighbour6
   | notice : Plain fictionet_layer_link.OwedUp
+  | message : Plain fictionet_layer_ip.icmp.Message
 
 /-- The blocks that go back when a value is dropped, each with its number of places. They follow from the value. A
 vector here stands for a block that is full, so its block has as many places as it has values, and an empty one stands
@@ -176,6 +182,9 @@ inductive Owns : {T : Type} → T → Multiset (Type × Usize) → Prop
   /-- The other tables of a link are its own, and no blocks. -/
   | link {link : HeapLink} {a b c : Multiset (Type × Usize)} :
       Owns link.neighbours a → Owns link.neighbours6 b → Owns link.owed_up c → Owns link (a + b + c)
+  /-- And so are those of IP. -/
+  | ip {ip : HeapIp} {a b c : Multiset (Type × Usize)} :
+      Owns ip.reassembly a → Owns ip.messages b → Owns ip.message_bytes c → Owns ip (a + b + c)
 
 /-! ## What came back -/
 

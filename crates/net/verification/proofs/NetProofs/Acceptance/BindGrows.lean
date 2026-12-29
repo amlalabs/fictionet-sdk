@@ -20,11 +20,11 @@ namespace NetAccept
 
 /-- "`Full` when the allocator refuses." -/
 def BindGrows (calls : OpenCalls) : Prop :=
-  ∀ {A G D T : Type} {acquire : Bool} {R MB : Usize} {driver : device.Device D}
+  ∀ {A G D T : Type} {acquire : Bool} {driver : device.Device D}
     {later : fictionet_net.iface.heap.Heap G A} {grows : Grows later} {refusals : G → Nat}
-    {into : core.convert.Into T LocalEnd} {n left : NetOf (heapOf acquire R MB driver grows)} {at_ : T}
+    {into : core.convert.Into T LocalEnd} {n left : NetOf (heapOf acquire driver grows)} {at_ : T}
     {options : UdpOptions}, CountsRefusals later refusals → Reached n →
-    calls.bindUdpWith (heapOf acquire R MB driver grows) into n at_ options = ok (.Err .Full, left) →
+    calls.bindUdpWith (heapOf acquire driver grows) into n at_ options = ok (.Err .Full, left) →
       refusals n.sockets.udp.udp.rows.heap < refusals left.sockets.udp.udp.rows.heap ∨
       U32.max ≤ n.sockets.udp.entries.written.len.val ∨
       Usize.max / 2 < n.sockets.udp.queue_entries.val ∨ Usize.max / 2 < n.sockets.udp.queue_bytes.val

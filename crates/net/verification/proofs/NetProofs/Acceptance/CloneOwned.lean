@@ -56,11 +56,34 @@ abbrev ownedLink (A : Type) : core.clone.Clone _root_.Link.Calls.LinkMemory.owne
 
 end
 
-/-- `clone` of an `OwnedNet`: its link and its connections are on vectors, its UDP sockets are in tables that grow. -/
-abbrev ownedNetClone {A G : Type} (R MB : Usize) (acquire : Bool) (later : Heap G A) (heap : core.clone.Clone G) :=
+section
+open fictionet_layer_ip
+open _root_.Ip.Calls (IpMemory)
+
+/-- `clone` of an IP layer that owns its memory. -/
+abbrev ownedIp (A : Type) : core.clone.Clone IpMemory.owned.State :=
+  Ip.Insts.CoreCloneClone IpMemory.owned.mem
+    (Host.Insts.CoreCloneClone IpMemory.owned.mem
+      (icmp.Icmp.Insts.CoreCloneClone (memory.OwnedIp.Insts.CoreCloneClone A) IpMemory.owned.mem
+        (core.clone.CloneallocvecVec icmp.Message.Insts.CoreCloneClone)
+        (core.clone.CloneallocvecVec core.clone.CloneU8))
+      (core.clone.CloneArray 4#usize Cidr4.Insts.CoreCloneClone)
+      (core.clone.CloneArray 4#usize Cidr6.Insts.CoreCloneClone)
+      (core.clone.CloneArray 8#usize routes.Route4.Insts.CoreCloneClone)
+      (core.clone.CloneArray 8#usize routes.Route6.Insts.CoreCloneClone)
+      (core.clone.CloneArray 61#usize PathMtu4.Insts.CoreCloneClone)
+      (core.clone.CloneArray 61#usize Pmtu6.Insts.CoreCloneClone))
+    (reasm.Reassembly.Insts.CoreCloneClone (memory.OwnedIp.Insts.CoreCloneClone A) IpMemory.owned.mem
+      (core.clone.CloneallocvecVec core.clone.CloneU8)
+      (core.clone.CloneArray 4#usize reasm.Slot.Insts.CoreCloneClone))
+
+end
+
+/-- `clone` of an `OwnedNet`: its link, its IP layer and its connections are on vectors, its UDP sockets are in tables that grow. -/
+abbrev ownedNetClone {A G : Type} (acquire : Bool) (later : Heap G A) (heap : core.clone.Clone G) :=
   let tcpMemory := vecTcpSocketsMemory
   let udpMemory := NetCalls.ownedUdp acquire later
-  fictionet_net.net.Net.Insts.CoreCloneClone tcpMemory udpMemory _root_.Link.Calls.LinkMemory.owned.mem
+  fictionet_net.net.Net.Insts.CoreCloneClone tcpMemory udpMemory _root_.Link.Calls.LinkMemory.owned.mem _root_.Ip.Calls.IpMemory.owned.mem
     (sockets.SocketSet.Insts.CoreCloneClone tcpMemory udpMemory
       (sockets.tcp.TcpSockets.Insts.CoreCloneClone tcpMemory
         (fictionet_layer_tcp.Tcp.Insts.CoreCloneClone tcpMemory.fictionet_layer_tcpmemoryMemoryInst
@@ -78,7 +101,10 @@ abbrev ownedNetClone {A G : Type} (R MB : Usize) (acquire : Bool) (later : Heap 
             (core.clone.CloneArray 4#usize core.clone.CloneU32)
             (core.clone.CloneArray 4#usize core.clone.CloneU128)))
         (tableClone (A := A) sockets.UdpEntry.Insts.CoreCloneClone)))
-    (fictionet_net.iface.InterfaceOf.Insts.CoreCloneClone R MB _root_.Link.Calls.LinkMemory.owned.mem (ownedLink A))
+    (fictionet_net.iface.InterfaceOf.Insts.CoreCloneClone _root_.Link.Calls.LinkMemory.owned.mem _root_.Ip.Calls.IpMemory.owned.mem
+      (iface.InterfaceOf.Insts.CoreCloneClone _root_.Link.Calls.LinkMemory.owned.mem _root_.Ip.Calls.IpMemory.owned.mem
+        (Stack.Insts.CoreCloneClone _root_.Link.Calls.LinkMemory.owned.mem _root_.Ip.Calls.IpMemory.owned.mem
+          (ownedLink A) (ownedIp A))))
 
 /-- `same` tells heaps that answer alike: what the one answers, the other answers too, and they stay the same. The
 other takes back what the one gave. -/

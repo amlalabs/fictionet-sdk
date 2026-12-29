@@ -12,7 +12,7 @@ set_option autoImplicit false
 
 namespace IpLayerAcceptance.Runs
 
-/-- How many addresses of a family the stack's IP has places for (`IpArena`). No RFC text says what
+/-- How many addresses of a family the stack's IP has places for (`memory::OwnedIp`). No RFC text says what
 a host does with more: it holds the first ones. -/
 def addressPlaces : Nat := 4
 

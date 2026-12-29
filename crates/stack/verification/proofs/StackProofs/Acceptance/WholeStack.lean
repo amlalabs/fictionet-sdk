@@ -55,9 +55,8 @@ instance of the same text. `StepOf` is the native one.
   `crates/layers/link/verification/rfc-form`. The rules of IP, TCP and UDP stand in the same folders of their
   layers, over `rfc/`, and not in `rfc/` itself.
 * Beside the calls, these functions of the code: the reads of the interface's clock and addresses; the
-  calls of the public `Device` trait and its capabilities; `arena_mtu`, the largest MTU of the
-  storage; and of a storage its number of TCP and of UDP rows, its list of addresses (`ReadsAs`) and
-  its `BOOTSTRAP`.
+  calls of the public `Device` trait and its capabilities; and of a storage its number of TCP and of
+  UDP rows, its list of addresses (`ReadsAs`) and its `BOOTSTRAP`.
 * From the proofs of the layers, beside their rules and the readings of what passes between them:
   how IP's settings read as octets (`cidr6Of`, `routerOf`), UDP's settings and what `rfc/udp` asks to
   know of them (`UdpLayerSim.Cfg`, `hostAddressesOf`, `sendFactsOf`, `hostViewOf`), an address as UDP
@@ -612,11 +611,12 @@ def Allowed (o : Offsets) (s : Settings) (steps : List Step) : Prop := ∃ g r, 
 structure MadeAsAsked {p : PublicProfile} {state : p.State} (o : Offsets) (start : PublicNetStart p state) (s : Settings) :
     Prop where
   /-- The device says what it carries. With an Ethernet device and an address the medium is
-  Ethernet, whose header has 14 octets. The MTU is the device's, or the most the arenas take. -/
-  device : ∃ caps most, p.driver.capabilities start.device = ok caps ∧
+  Ethernet, whose header has 14 octets. The MTU is the device's, up to the longest packet the program asked for and
+  the 65,535 octets of the longest datagram (RFC 791 3.1). -/
+  device : ∃ caps, p.driver.capabilities start.device = ok caps ∧
     s.medium = (match caps.medium, start.address with | .Ethernet, some _ => .Ethernet | _, _ => .Ip) ∧
-    arena_mtu p.R p.MB = ok most ∧
-    s.mtu.val = min (caps.max_transmission_unit.val - match s.medium with | .Ethernet => 14 | .Ip => 0) most.val ∧
+    s.mtu.val = min (caps.max_transmission_unit.val - match s.medium with | .Ethernet => 14 | .Ip => 0)
+      (min start.packetBytes.val 65535) ∧
     s.ip = {
       gateway4 := 0#u32, gateway6 := 0#u128, hop_limit := 64#u8, mtu := s.ip.mtu
       path_mtu_expiry_ms := s.ip.path_mtu_expiry_ms, reassembly_timeout_ms := 60000#u64

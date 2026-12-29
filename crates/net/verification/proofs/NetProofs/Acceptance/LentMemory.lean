@@ -27,18 +27,21 @@ def EnoughForAll : List (Usize × Type × Usize) → Nat → Prop
   | (count, T, places) :: rest, total =>
     ∃ one more, EnoughFor T fictionet_block.region.Borrowed places one ∧ EnoughForAll rest more ∧ total = count.val * one.val + more
 
-/-- `octets` is what the blocks of a network on `limits` need together, with nothing added: the memory `NewLinkMemory`
-and `NewMemory` speak of, block by block. The memory for IP packets is not counted: it is inside the `Net` itself, and
-stands where the program keeps that. No heap is asked for it. -/
+/-- `octets` is what the blocks of a network on `limits` need together, with nothing added: the memory `NewLinkMemory`,
+`NewIpMemory` and `NewMemory` speak of, block by block. -/
 def Needs (limits : NetLimits) (octets : Nat) : Prop :=
-  ∃ flights neighbours notices : Usize, flights.val = 2 * (limits.tcp.send_bytes.val / 17 + 2) ∧
+  ∃ flights neighbours notices reassembly messageBytes : Usize, flights.val = 2 * (limits.tcp.send_bytes.val / 17 + 2) ∧
     neighbours.val = neighboursFor limits ∧ notices.val = noticesFor limits ∧
+    reassembly.val = reassemblyFor limits ∧ messageBytes.val = messageBytesFor limits ∧
     let row := limits.tcp.connections
     let socket := limits.udp.sockets
     EnoughForAll [
       (1#usize, fictionet_layer_link.Neighbour, neighbours),
       (1#usize, fictionet_layer_link.nd.Neighbour6, neighbours),
       (1#usize, fictionet_layer_link.OwedUp, notices),
+      (1#usize, U8, reassembly),
+      (1#usize, fictionet_layer_ip.icmp.Message, limits.icmp_messages),
+      (1#usize, U8, messageBytes),
       (1#usize, HeapTcpRow, limits.tcp.connections),
       (row, U8, limits.tcp.receive_bytes),
       (row, U8, limits.tcp.send_bytes),

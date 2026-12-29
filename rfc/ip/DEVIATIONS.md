@@ -414,8 +414,8 @@
 
 ## A host with as many ICMP messages owed as it keeps owes no more
 
-- **Does** The host keeps at most 16 ICMP messages that have not left yet, or
-  the smaller number the program chose, 4 at least. Echo Replies, errors and
+- **Does** The host keeps at most as many ICMP messages that have not left yet
+  as the program chose, 16 by default and 4 at least. Echo Replies, errors and
   group reports of both families count together. A message keeps its place while
   the link looks for the address of its next hop, up to 3 seconds when that hop
   does not answer. An Echo Request that comes while every place is taken gets no
@@ -434,8 +434,8 @@
   neighbor, by default of `SK_WMEM_DEFAULT` octets with the memory each packet
   takes (`unres_qlen_bytes`; 212,992 on usual 64-bit builds), and drops the
   oldest packet of a full one (`__neigh_event_send`).
-- **Why** The memory for owed messages is fixed, for a network without a heap
-  too, and each place has room for the longest reply.
+- **Why** A network gets the memory for owed messages when it is made, without a
+  heap too, and each place has room for the longest reply.
 - **Goes away** No.
 
 ## Setting an IPv6 address on a link under 1280 octets refuses the whole list

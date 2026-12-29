@@ -22,6 +22,8 @@ Not said here: that `Stack.configure` returns (its link part is the stack's own 
 it did to IP when it does. -/
 
 open Aeneas Aeneas.Std Result
+open _root_.Ip.Calls (IpMemory)
+open _root_.Link.Calls (placesOf)
 open fictionet_core fictionet_layer_ip fictionet_stack
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 open IpLayerWire IpLayerHost IpLayerTop
@@ -52,7 +54,7 @@ inductive Answers where
   | pathTaken
 
 /-- The calls of `Asks`, by the functions of `calls`. -/
-def Calls.api {R MB : Usize} (calls : Calls R MB) : Api (IpState R MB) Asks Answers where
+def Calls.api {im : IpMemory} (calls : Calls im) : Api (IpState im) Asks Answers where
   call ip now
     | .configure addrs4 n4 addrs6 n6 routing => do
         let (did, ip) ← calls.configure ip now addrs4 n4 addrs6 n6 routing
@@ -125,7 +127,7 @@ def SixOnly (mtu : Usize) : fictionet_interface_packets.ToIp (Slice U8) → Prop
   | _ => True
 
 /-- What the stack reads of `ip` is what the host `st` has. -/
-structure Reads {R MB : Usize} (calls : Calls R MB) (c₀ : Config) (ip : IpState R MB) (st : IpHost) : Prop where
+structure Reads {im : IpMemory} (calls : Calls im) (c₀ : Config) (ip : IpState im) (st : IpHost) : Prop where
   holds4 : ∀ a, calls.holds4 ip a = ok (decide (a ∈ st.addrs4.map (·.address)))
   holds6 : ∀ a, calls.holds6 ip a = ok (decide (natBytes 16 a.val ∈ st.q.six.held.map Prod.fst))
   hasGroup4 : ∀ g, calls.hasGroup4 ip g = ok (decide (g ∈ st.groups4))
@@ -140,8 +142,8 @@ def MayBeToldLater (st : IpHost) (send : fictionet_interface_datagrams.IpSend U3
   ∃ d, send.destination = .V6 d ∧ RfcFormIpReading.ipAddrOf send.source ∉ st.q.six.held.map Prod.fst
 
 /-- What IP does beside the shared form, in every state `Rel` has. -/
-structure Beside {R MB : Usize} (calls : Calls R MB) (asked : Clauses) (c₀ : Config) (room : Room) (pick : RoutePick)
-    (Rel : IpState R MB → List Event → List (Ev (fictionet_interface_packets.ToIp (Slice U8)) Upward
+structure Beside {im : IpMemory} (calls : Calls im) (asked : Clauses) (c₀ : Config) (room : Room) (pick : RoutePick)
+    (Rel : IpState im → List Event → List (Ev (fictionet_interface_packets.ToIp (Slice U8)) Upward
       (fictionet_interface_datagrams.IpSend U32 Unit)
       (layer.PairRefusal Upward (fictionet_interface_datagrams.PortUnreachable (fictionet_interface_datagrams.Datagram (Slice U8))))
       (fictionet_interface_packets.Frame U32) fictionet_interface_packets.Taken Asks Answers
@@ -165,31 +167,47 @@ structure Beside {R MB : Usize} (calls : Calls R MB) (asked : Clauses) (c₀ : C
   progress : ∀ {ip log crossed}, Rel ip log crossed →
     ∃ after, calls.takes.LayerInst.lower_progress ip = ok after ∧ Rel after log crossed
 
-/-- Memory whose longest IPv4 datagram has `most` octets is enough on a link of `mtu`: for a datagram the link carries and
-for one of 576 octets (RFC 1122 3.3.2), and where IPv6 runs for one of 1500 (RFC 8200 5), whose header is 20 octets longer. -/
-def Enough (most mtu : Usize) : Prop :=
-  max mtu.val 576 ≤ most.val ∧ (1280 ≤ mtu.val → 1500 ≤ most.val + 20)
+/-- A reassembly slot in the memory `arenas` holds a datagram of `data` octets after its header. -/
+def Holds {im : IpMemory} (arenas : im.Arenas) (data : Usize) : Prop :=
+  ∃ octets, im.reassemblyRef.as_ref arenas.reassembly = ok octets ∧
+    memory.data_in (Slice.len octets) reasm.SLOTS = ok data
+
+/-- The places for ICMP messages in the memory `arenas`. -/
+def placesIn {im : IpMemory} (arenas : im.Arenas) : Nat := (placesOf im.messagesRef arenas.messages).length
+
+/-- Slots for `data` octets are enough on a link of `mtu`, which an IPv4 datagram can fill (RFC 791 3.1, 65,535 octets):
+for a datagram the link carries and for one of 576 octets (RFC 1122 3.3.2), whose shortest header has 20 octets, and
+where IPv6 runs for one of 1500 (RFC 8200 5), whose header has 40. -/
+def Enough (data mtu : Usize) : Prop :=
+  mtu.val ≤ 65535 ∧ max mtu.val 576 ≤ data.val + 20 ∧ (1280 ≤ mtu.val → 1460 ≤ data.val)
+
+/-- There is a place for an ICMP message at least, no more places than half of what a `usize` counts, and for each as many
+octets as the Echo Reply to the longest datagram in a slot has with the IPv6 header. -/
+def Answerable {im : IpMemory} (arenas : im.Arenas) (data : Usize) : Prop :=
+  1 ≤ placesIn arenas ∧ placesIn arenas ≤ Usize.max / 2 ∧
+    placesIn arenas * (data.val + 40) ≤ (placesOf im.messageBytesRef arenas.message_bytes).length
 
 /-- The MTU is one IP cannot take: shorter than any link's (RFC 791 3.2, 68 octets), or one for which the memory it was
 given is not enough. -/
-def NoSuchMtu (R MB mtu : Usize) : Prop :=
-  mtu.val < 68 ∨ ∃ most, arena_mtu R MB = ok most ∧ ¬ Enough most mtu
+def NoSuchMtu {im : IpMemory} (arenas : im.Arenas) (mtu : Usize) : Prop :=
+  mtu.val < 68 ∨ ∃ data, Holds arenas data ∧ ¬ (Enough data mtu ∧ Answerable arenas data)
 
-/-- Every IP the calls make, for every MTU and every key of the IPv4 Identifications, meets the rules with the clauses `asked`. -/
-def MeetsRules (asked : Clauses) {R MB : Usize} (calls : Calls R MB) : Prop :=
-  ∃ pick : RoutePick, ∀ (mtu : Usize) (ipv4Ids : Array U8 32#usize), ∃ made, calls.new mtu ipv4Ids = ok made ∧
-    (made = none → NoSuchMtu R MB mtu) ∧
-    ∀ (c₀ : Config) (most data messages : Usize) ip, made = some ip → Config.new mtu = ok c₀ → arena_mtu R MB = ok most →
-      arena_data R MB = ok data → arena_messages R MB = ok messages →
+/-- Every IP the calls make, on all memory, for every MTU and every key of the IPv4 Identifications, meets the rules with
+the clauses `asked`. It keeps as many ICMP messages as the memory has places for. -/
+def MeetsRules (asked : Clauses) {im : IpMemory} (calls : Calls im) : Prop :=
+  ∃ pick : RoutePick, ∀ (arenas : im.Arenas) (mtu : Usize) (ipv4Ids : Array U8 32#usize),
+    ∃ made, calls.new arenas mtu ipv4Ids = ok made ∧
+    (made = none → NoSuchMtu arenas mtu) ∧
+    ∀ (c₀ : Config) (data : Usize) ip, made = some ip → Config.new mtu = ok c₀ → Holds arenas data →
       -- A slot may hold more than the longest IPv4 datagram has: the longest IPv6 payload is 20 octets longer.
-      let room : Room := ⟨reasm.SLOTS.val, messages.val, data.val⟩
-      Enough most mtu ∧ ∃ Rel, Rel ip [] [] ∧ Beside calls asked c₀ room pick Rel ∧
+      let room : Room := ⟨reasm.SLOTS.val, placesIn arenas, data.val⟩
+      Enough data mtu ∧ ∃ Rel, Rel ip [] [] ∧ Beside calls asked c₀ room pick Rel ∧
         MeetsRfc calls.takes calls.api (rules asked c₀ room pick) reading RfcFormIpReading.ipMaxPacketLen
           RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp Rel (fun send n => n = send.payload.val)
           _root_.Link.Calls.linkSized true (some (SixOnly mtu))
 
 /-- **What IP must do in the running stack**, with the clauses `asked`, whatever memory the user gives it. -/
-def Meets (asked : Clauses) (calls : ∀ R MB, Calls R MB) : Prop :=
-  ∀ R MB : Usize, (∀ m : _root_.Link.Calls.LinkMemory, (calls R MB).AsStack m) ∧ MeetsRules asked (calls R MB)
+def Meets (asked : Clauses) (calls : ∀ im, Calls im) : Prop :=
+  ∀ im : IpMemory, (∀ m : _root_.Link.Calls.LinkMemory, (calls im).AsStack m) ∧ MeetsRules asked (calls im)
 
 end StackAcceptance.IpRuns

@@ -15,9 +15,11 @@ namespace StackGlue.Poll
 structure PublicNetStart (p : PublicProfile) (state : p.State) : Type where
   address : Option (Std.Array U8 6#usize)
   linkArenas : p.link.Arenas
+  ipArenas : p.ip.Arenas
   linkSources : fictionet_layer_link.Sources
   ports : fictionet_core.entropy.PortSource
   ipv4Ids : fictionet_core.entropy.Ipv4IdKey
+  packetBytes : Usize
   device : p.D
   now : time.Instant
   fresh : p.Iface
@@ -35,9 +37,12 @@ structure PublicNetStart (p : PublicProfile) (state : p.State) : Type where
   udp : fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr
   udpEntries : p.UE
   caps : sockets.Capacities
-  ifaceNew : iface.InterfaceOf.new p.R p.MB p.link.mem p.driver linkArenas address linkSources ports ipv4Ids device now =
+  ifaceNew : iface.InterfaceOf.new p.link.mem p.ip.mem p.driver linkArenas ipArenas address linkSources ports ipv4Ids packetBytes device now =
     ok (some fresh, state.dev)
-  limited : iface.settings.InterfaceOf.set_receive_limit p.link.mem fresh receiveLimit = ok state.ifaceState
+  /-- IP has as many places for ICMP messages as the program asked for, four at least: the builder refuses fewer,
+  so every network it makes has them (`NetAccept.Builds.waiting`). -/
+  waiting : 4 ≤ (_root_.Link.Calls.placesOf p.ip.messagesRef ipArenas.messages).length
+  limited : iface.settings.InterfaceOf.set_receive_limit p.link.mem p.ip.mem fresh receiveLimit = ok state.ifaceState
   tcpNew : fictionet_layer_tcp.Tcp.new p.tcp.fictionet_layer_tcpmemoryMemoryInst tcpCfg tcpArenas tcpKey =
     ok (some tcpFresh)
   installed : TcpLayerTopStart.InstallsCookieKey p.tcp.fictionet_layer_tcpmemoryMemoryInst tcpFresh tcpHost cookieKey

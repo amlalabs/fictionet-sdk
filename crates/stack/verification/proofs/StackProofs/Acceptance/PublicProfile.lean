@@ -15,6 +15,7 @@ a call does is a law of its own (`PollNetTraceStep*`). -/
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines.Storage
 open _root_.Link.Calls (LinkMemory)
+open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
 
@@ -42,18 +43,18 @@ open StackEffect.StorageSliceVec
 
 namespace StackGlue.Poll
 
-variable {m : LinkMemory} {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
+variable {m : LinkMemory} {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
 
 /-- Each step keeps the actual device state, including the writeback when
 the device lends no usable transmit buffer. -/
-structure EgressState (m : LinkMemory) (R MB : Usize) (D TM UM TE UE B G C O U P Rows Addr : Type) where
-  ifaceState : ifaceOn! m R MB
+structure EgressState (m : LinkMemory) (im : IpMemory) (D TM UM TE UE B G C O U P Rows Addr : Type) where
+  ifaceState : ifaceOn! m im
   dev : D
   sockets : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 
 /-- The generated functions return their state as a product. -/
-def EgressState.toTuple (s : EgressState m R MB D TM UM TE UE B G C O U P Rows Addr) :
-    ifaceOn! m R MB × D × sockets.SocketSet TM UM TE B G C O UE U P Rows Addr :=
+def EgressState.toTuple (s : EgressState m im D TM UM TE UE B G C O U P Rows Addr) :
+    ifaceOn! m im × D × sockets.SocketSet TM UM TE B G C O UE U P Rows Addr :=
   (s.ifaceState, s.dev, s.sockets)
 
 /-- What `UdpMemory::grow` leaves of the rows and the entries, asked for one with queues of the sizes in `config`:
@@ -93,8 +94,8 @@ structure PublicStorageLaws {TM UM TE UE B G C O U P Rows Addr : Type}
     UdpEffect.ReadsAs udp.fictionet_layer_udpmemoryMemoryInst.AddressListInst addrs ⟨next.v4.to_slice, next.v6.to_slice, next.any_ip⟩
 
 structure PublicProfile where
-  R : Usize
-  MB : Usize
+  /-- The memory of its IP: `memory::OwnedIp`. -/
+  ip : IpMemory
   /-- The memory of the link: `memory::OwnedLink` for every `Net` of a program. -/
   link : LinkMemory
   (D TM UM TE UE B G C O U P Rows Addr : Type)
@@ -108,10 +109,10 @@ namespace PublicProfile
 variable (p : PublicProfile)
 
 /-- The interface, the device and the two socket tables. -/
-abbrev State : Type := EgressState p.link p.R p.MB p.D p.TM p.UM p.TE p.UE p.B p.G p.C p.O p.U p.P p.Rows p.Addr
+abbrev State : Type := EgressState p.link p.ip p.D p.TM p.UM p.TE p.UE p.B p.G p.C p.O p.U p.P p.Rows p.Addr
 
 abbrev Sockets : Type := sockets.SocketSet p.TM p.UM p.TE p.B p.G p.C p.O p.UE p.U p.P p.Rows p.Addr
-abbrev Iface : Type := ifaceOn! p.link p.R p.MB
+abbrev Iface : Type := ifaceOn! p.link p.ip
 abbrev TcpTable : Type := sockets.tcp.TcpSockets p.TM p.TE p.B p.G p.C p.O
 abbrev UdpTable : Type := sockets.udp.UdpSockets p.UM p.UE p.U p.P p.Rows p.Addr
 
@@ -119,14 +120,14 @@ end PublicProfile
 
 namespace EgressState
 
-variable {m : LinkMemory} {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
-local notation "State" => EgressState m R MB D TM UM TE UE B G C O U P Rows Addr
+variable {m : LinkMemory} {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
+local notation "State" => EgressState m im D TM UM TE UE B G C O U P Rows Addr
 
 /-! What a call leaves. Each names the part the call returned; the rest is the
 state before it. -/
 
-abbrev withIface (s : State) (next : ifaceOn! m R MB) : State := { s with ifaceState := next }
-abbrev withStack (s : State) (next : stackOn! m R MB) : State :=
+abbrev withIface (s : State) (next : ifaceOn! m im) : State := { s with ifaceState := next }
+abbrev withStack (s : State) (next : stackOn! m im) : State :=
   { s with ifaceState := { s.ifaceState with stack := next } }
 abbrev withSockets (s : State) (next : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr) : State :=
   { s with sockets := next }
