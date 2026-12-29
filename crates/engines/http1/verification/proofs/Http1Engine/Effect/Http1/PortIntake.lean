@@ -257,7 +257,7 @@ theorem intake_room_effect {cmd returned : Command B H} {needed : Usize}
       ok (.Err (.Room returned needed), next)) :
     ∃ count : ShortRoomCount aR hH s cmd needed,
       returned = cmd ∧ next = s ∧
-        ∀ buffer bytes, aR.as_ref buffer = ok bytes → bytes.length = needed.val →
+        ∀ buffer bytes, aR.as_ref buffer = ok bytes → needed.val ≤ bytes.length →
           ∀ rejected again after, Http1.take_above aR aM cB hH kK cC s now (count.replace buffer) ≠
             ok (.Err (.Room rejected again), after) := by
   unfold Http1.take_above at refused
@@ -282,7 +282,7 @@ theorem intake_room_effect {cmd returned : Command B H} {needed : Usize}
       obtain ⟨count, fits⟩ := short_room_counts aR aM cB hH kK cC preflight
       refine ⟨count, rfl, rfl, ?_⟩
       intro buf bytes view len rejected again after impossible
-      have ready := fits buf bytes view (Nat.le_of_eq len.symm)
+      have ready := fits buf bytes view len
       simp only [Http1.take_above, roomRead, bind_ok, ↓reduceIte, ready] at impossible
       obtain ⟨_, _, impossible⟩ := bind_eq_ok.mp impossible
       obtain ⟨_, _, impossible⟩ := bind_eq_ok.mp impossible
