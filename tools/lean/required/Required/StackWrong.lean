@@ -16,6 +16,7 @@ import StackProofs.Acceptance.WrongSendRefused
 import StackProofs.Acceptance.WrongEcho
 import StackProofs.Acceptance.WrongKept
 import StackProofs.Acceptance.WrongSource
+import StackProofs.Acceptance.WrongSynLeft
 import StackProofs.Acceptance.WrongListen
 import StackProofs.Acceptance.WrongLost
 import StackProofs.Acceptance.WrongGateway
@@ -47,6 +48,7 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.replies_far
   StackAccept.first_excused
   StackAccept.room_no_reason
+  StackAccept.room_no_reason_for_syn
   StackAccept.aborted_refused_wrongly
   StackAccept.right_unreachable
   StackAccept.right_unsent
@@ -117,6 +119,7 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.neverSends_refuted
   StackAccept.stopsAt_refuted
   StackAccept.wrongSource_refuted
+  StackAccept.leavesSyn_refuted
   StackAccept.oneSyn_refuted
   StackAccept.lateForEver_refuted
   StackAccept.asksTooMuch_refuted
