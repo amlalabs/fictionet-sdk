@@ -195,7 +195,7 @@ private structure LoadedRequestHead (s : FixtureEngine) (held : Held Unit)
     aRU aMU cBU hHU kKU fixtureClock cfg true () () = ok (some s)
   fresh : FreshServer s
   room : rules.Http1.room_below aRU aMU cBU hHU kKU fixtureClock s = ok true
-  load : rules.Http1.take_below aRU aMU cBU hHU kKU fixtureClock s
+  load : rules.Http1.receive_stream aRU aMU cBU hHU kKU fixtureClock s
     (.Data Http1AcceptanceInlineHead.headOctets) = ok { s with segment := some held }
   heldBytes : held.bytes = Http1AcceptanceInlineHead.headOctets
   cursor : held.at = 0#usize
@@ -423,7 +423,7 @@ private structure FixedHeadRun (start loaded finish : FixtureEngine) : Prop wher
   newCall : Http1.new 1024#usize 270#usize 1#usize 6#usize 6#usize
     aRU aMU cBU hHU kKU fixtureClock cfg true () () = ok (some start)
   room : rules.Http1.room_below aRU aMU cBU hHU kKU fixtureClock start = ok true
-  load : rules.Http1.take_below aRU aMU cBU hHU kKU fixtureClock start
+  load : rules.Http1.receive_stream aRU aMU cBU hHU kKU fixtureClock start
     (.Data Http1AcceptanceInlineHead.headOctets) = ok loaded
   advance : rules.Http1.advance aRU aMU cBU hHU kKU fixtureClock loaded = ok (true, finish)
   queued : Event.RequestHead 0#u64 ∈ Http1EngineLengthBody.madeOf loaded.user finish.user
@@ -691,15 +691,15 @@ theorem statusE (e : pipe.End) :
     lift, infoE, cast_empty_length]
 
 theorem stream_command_fresh {s : E} (h : Fresh s) :
-    Http1.stream_command aRU aMU cBU hHU kKU NoClock.Insts.Fictionet_engine_http1Clock s =
+    Http1.give_below aRU aMU cBU hHU kKU NoClock.Insts.Fictionet_engine_http1Clock s =
       ok (none, s) := by
-  simp [Http1.stream_command, rules.Http1.give_down, h.front, core.option.Option.take]
+  simp [Http1.give_below, rules.Http1.give_down, h.front, core.option.Option.take]
   rw [← h.front]
 
 theorem pull_fresh {s : E} (h : Fresh s) :
-    Http1.event aRU aMU cBU hHU kKU NoClock.Insts.Fictionet_engine_http1Clock s =
+    Http1.give_above aRU aMU cBU hHU kKU NoClock.Insts.Fictionet_engine_http1Clock s =
       ok (none, s) := by
-  simp [Http1.event, fictionet_core.queue.Queue.pop, h.user]
+  simp [Http1.give_above, fictionet_core.queue.Queue.pop, h.user]
 
 abbrev inPl := Streams.Pipe.inPlace 4#usize
 abbrev cls := Streams.Pipe.calls 4#usize
@@ -758,15 +758,15 @@ open Http1OverPipeAcceptance
       fun _ => (), fun i => if i < 2 then .A else .B,
       fun i => if i = 4 then 4 else if i = 1 ∨ i = 3 then 1 else 0,
       fun _ => 0#u64, fun _ => none, fun _ => .Close, fun _ => false, fun _ => none,
-      pipeE_new, fun e => over_new e,
-      fun e => match e with | .A => hA | .B => hB,
+      fun _ => false, fun _ _ => none, pipeE_new, fun e => over_new e,
+      (fun e => match e with | .A => hA | .B => hB), fun _ => rfl,
       fun i hi => by
         match i, hi with
-        | 0, _ => exact ⟨fun _ _ => ⟨rfl, rfl⟩, upE .A, rfl⟩
-        | 1, _ => exact ⟨fun _ _ => ⟨rfl, rfl⟩, downE fA .A, rfl⟩
-        | 2, _ => exact ⟨fun _ _ => ⟨rfl, rfl⟩, upE .B, rfl⟩
-        | 3, _ => exact ⟨fun _ _ => ⟨rfl, rfl⟩, downE fB .B, rfl⟩
-        | 4, _ => exact ⟨fun _ _ => ⟨rfl, rfl⟩, pull_fresh fB, rfl, rfl, rfl⟩,
+        | 0, _ => exact ⟨fun _ _ => ⟨rfl, rfl, rfl⟩, rfl, upE .A, rfl, rfl⟩
+        | 1, _ => exact ⟨fun _ _ => ⟨rfl, rfl, rfl⟩, downE fA .A, rfl, rfl⟩
+        | 2, _ => exact ⟨fun _ _ => ⟨rfl, rfl, rfl⟩, rfl, upE .B, rfl, rfl⟩
+        | 3, _ => exact ⟨fun _ _ => ⟨rfl, rfl, rfl⟩, downE fB .B, rfl, rfl⟩
+        | 4, _ => exact ⟨fun _ _ => ⟨rfl, rfl, rfl⟩, pull_fresh fB, rfl, rfl, rfl, rfl⟩,
       trivial⟩)
   (mutant rules.Http1.advance := @mutAdvance)
   (refutes := fun claim => by
@@ -783,8 +783,8 @@ open Http1OverPipeAcceptance
       (fun _ => cfg) isServer (fun _ => ()) (fun _ => ()) (fun _ => 64#usize) mkU mkU_law 0
       (fun _ => pipeE) (fun _ e => overAt e) (fun _ e => match e with | .A => sA | .B => s0)
       (fun _ => ()) (fun _ => .A) (fun _ => 0) (fun _ => 0#u64) (fun _ => none)
-      (fun _ => .Close) (fun _ => false) (fun _ => none) pipeE_new (fun e => over_new e)
-      (fun e => match e with | .A => hA | .B => hnew)
+      (fun _ => .Close) (fun _ => false) (fun _ => none) (fun _ => false) (fun _ _ => none) pipeE_new (fun e => over_new e)
+      (fun e => match e with | .A => hA | .B => hnew) (fun _ => rfl)
       (fun i hi => absurd hi (Nat.not_lt_zero i))).1 .B 2
       (fun i => if i = 0 then s0 else if i = 1 then (mutStep s0).2 else (mutStep (mutStep s0).2).2)
       (fun _ => 2) (fun _ => 0#u64) (fun _ => .Closed) (fun _ => .Close) (fun _ => true)

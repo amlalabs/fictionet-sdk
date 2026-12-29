@@ -1,18 +1,21 @@
+import Http1Engine.Top.PortIntake
 import Http1Engine.Top.LengthBodyRfc
 import Http1Engine.Lemmas.OverPipe.Joint
 
 /-! # HTTP/1.1 over a stream that keeps the promise
 
 Each directed call is made at one end of the in-memory pipe. A provider
-read delivers its optional event to the engine once, and provider writes
-draw the engine's stream commands in order. Application commands, engine
-steps and application event reads can run between those calls.
+read offers its optional event to the engine. A refused event can be
+offered again and stays pending ahead of the next provider read. Provider
+writes draw stream commands in order. Application commands, engine steps
+and application event reads can run between those calls.
 
 Each engine's run satisfies the Content-Length trace rules. The engine
 runs pass through the joint states, every data event and write is readable
 as octets, and the octets taken below at either end are a prefix of the
 other engine's writes. -/
 
+open Http1EnginePorts
 open Aeneas Aeneas.Std Result fictionet_engine_http1 fictionet_interface_streams
 
 namespace Http1EngineOverPipe
@@ -37,40 +40,56 @@ theorem http1_over_pipe
     (who : Nat → pipe.End) (act : Nat → Nat) (now : Nat → fictionet_core.Time)
     (fed : Nat → Option (fictionet_interface_byte_stream.Event B))
     (command : Nat → Command B H) (did : Nat → Bool) (up : Nat → Option (Event B))
+    (retry : Nat → Bool)
+    (pending : Nat → pipe.End → Option (fictionet_interface_byte_stream.Event B))
     (hpipe : pipe.Pipe.new N = ok (pp 0))
     (hover : ∀ e, over.Over.new aR cB e (segment e) = ok (ov 0 e))
     (hnew : ∀ e, Http1.new HEAD LINES PENDING USER WIRE aR aM cB hH kK cC (config e) (server e)
       (knowledge e) (clock e) = ok (some (eng 0 e)))
+    (hstart : ∀ e, pending 0 e = none)
     (hrun : ∀ i < T,
-      (∀ e, e ≠ who i → ov (i + 1) e = ov i e ∧ eng (i + 1) e = eng i e) ∧
-      match act i with
-      | 0 => over.Over.up aR cB (pipe.Pipe.Insts.Fictionet_interface_streamsInPlaceEndStatus N)
-          (pipe.Pipe.Insts.Fictionet_interface_streamsCallsEndTupleTupleStatusError N)
-          pipe.Status.Insts.Fictionet_interface_streamsOverEnding mk
-          (ov i (who i)) (pp i) (mw i) (now i) =
-            ok (fed i, ov (i + 1) (who i), pp (i + 1), mw (i + 1)) ∧
-          (match fed i with
-          | none => eng (i + 1) (who i) = eng i (who i)
-          | some ev => rules.Http1.room_below aR aM cB hH kK cC (eng i (who i)) = ok true ∧
-              Http1.take_event aR aM cB hH kK cC (eng i (who i)) (now i) ev =
-                ok (eng (i + 1) (who i)))
-      | 1 => over.Over.down aR cB (pipe.Pipe.Insts.Fictionet_interface_streamsInPlaceEndStatus N)
-          (pipe.Pipe.Insts.Fictionet_interface_streamsCallsEndTupleTupleStatusError N)
-            { FnOnceInst := { call_once := fun s _ => do
-                let (cmd, _) ← Http1.stream_command aR aM cB hH kK cC s
-                ok cmd }
-              call_mut := fun s _ => Http1.stream_command aR aM cB hH kK cC s } (ov i (who i)) (pp i) (now i) (eng i (who i)) =
-              ok (ov (i + 1) (who i), pp (i + 1), eng (i + 1) (who i)) ∧ mw (i + 1) = mw i
-      | 2 => (Http1.take_command aR aM cB hH kK cC (eng i (who i)) (now i) (command i) =
-            ok (eng (i + 1) (who i)) ∧
-          rules.Http1.room_above aR aM cB hH kK cC (eng i (who i)) = ok true) ∧
-          ov (i + 1) (who i) = ov i (who i) ∧ pp (i + 1) = pp i ∧ mw (i + 1) = mw i
-      | 3 => Http1.step aR aM cB hH kK cC (eng i (who i)) (now i) =
-            ok (did i, eng (i + 1) (who i)) ∧
-          ov (i + 1) (who i) = ov i (who i) ∧ pp (i + 1) = pp i ∧ mw (i + 1) = mw i
-      | _ => Http1.event aR aM cB hH kK cC (eng i (who i)) =
-            ok (up i, eng (i + 1) (who i)) ∧
-          ov (i + 1) (who i) = ov i (who i) ∧ pp (i + 1) = pp i ∧ mw (i + 1) = mw i) :
+      let e := who i
+      let before := eng i e
+      let after := eng (i + 1) e
+      let delivery (ev : fictionet_interface_byte_stream.Event B) :=
+        (Http1.take_below aR aM cB hH kK cC before (now i) ev = ok (.Ok (), after) ∧
+          pending (i + 1) e = none) ∨
+        (Http1.take_below aR aM cB hH kK cC before (now i) ev = ok (.Err ev, before) ∧
+          after = before ∧ pending (i + 1) e = some ev)
+      (∀ other, other ≠ e → ov (i + 1) other = ov i other ∧
+        eng (i + 1) other = eng i other ∧ pending (i + 1) other = pending i other) ∧
+      if retry i then
+        (∃ ev, pending i e = some ev ∧ fed i = some ev ∧ delivery ev) ∧
+          ov (i + 1) e = ov i e ∧ pp (i + 1) = pp i ∧ mw (i + 1) = mw i
+      else
+        match act i with
+        | 0 => pending i e = none ∧
+            over.Over.up aR cB (pipe.Pipe.Insts.Fictionet_interface_streamsInPlaceEndStatus N)
+            (pipe.Pipe.Insts.Fictionet_interface_streamsCallsEndTupleTupleStatusError N)
+            pipe.Status.Insts.Fictionet_interface_streamsOverEnding mk
+            (ov i e) (pp i) (mw i) (now i) =
+              ok (fed i, ov (i + 1) e, pp (i + 1), mw (i + 1)) ∧
+            (match fed i with
+            | none => after = before ∧ pending (i + 1) e = none
+            | some ev => delivery ev)
+        | 1 => over.Over.down aR cB (pipe.Pipe.Insts.Fictionet_interface_streamsInPlaceEndStatus N)
+            (pipe.Pipe.Insts.Fictionet_interface_streamsCallsEndTupleTupleStatusError N)
+              { FnOnceInst := { call_once := fun s _ => do
+                  let (cmd, _) ← Http1.give_below aR aM cB hH kK cC s
+                  ok cmd }
+                call_mut := fun s _ => Http1.give_below aR aM cB hH kK cC s } (ov i e) (pp i) (now i) before =
+                ok (ov (i + 1) e, pp (i + 1), after) ∧ mw (i + 1) = mw i ∧
+                pending (i + 1) e = pending i e
+        | 2 => UpperIntake before after (command i)
+              (Http1.take_above aR aM cB hH kK cC before (now i) (command i)) ∧
+            ov (i + 1) e = ov i e ∧ pp (i + 1) = pp i ∧ mw (i + 1) = mw i ∧
+            pending (i + 1) e = pending i e
+        | 3 => Http1.step aR aM cB hH kK cC before (now i) = ok (did i, after) ∧
+            ov (i + 1) e = ov i e ∧ pp (i + 1) = pp i ∧ mw (i + 1) = mw i ∧
+            pending (i + 1) e = pending i e
+        | _ => Http1.give_above aR aM cB hH kK cC before = ok (up i, after) ∧
+            ov (i + 1) e = ov i e ∧ pp (i + 1) = pp i ∧ mw (i + 1) = mw i ∧
+            pending (i + 1) e = pending i e) :
     (∀ e : pipe.End, ∀ (N : Nat) (st : Nat → Http1 B H K C HEAD LINES PENDING USER WIRE) (kind : Nat → Nat)
          (now : Nat → fictionet_core.Time) (ev : Nat → fictionet_interface_byte_stream.Event B)
          (cmd : Nat → Command B H) (did : Nat → Bool)
@@ -79,13 +98,13 @@ theorem http1_over_pipe
          (∀ i < N, match kind i with
            | 0 => rules.Http1.time aR aM cB hH kK cC (st i) (now i) = ok (st (i + 1))
            | 1 => rules.Http1.room_below aR aM cB hH kK cC (st i) = ok true ∧
-                  rules.Http1.take_below aR aM cB hH kK cC (st i) (ev i) = ok (st (i + 1))
+                  rules.Http1.receive_stream aR aM cB hH kK cC (st i) (ev i) = ok (st (i + 1))
            | 2 => rules.Http1.advance aR aM cB hH kK cC (st i) = ok (did i, st (i + 1))
            | 3 => rules.Http1.takes_command aR aM cB hH kK cC (st i) = ok true ∧
                   rules.Http1.command aR aM cB hH kK cC (st i) (cmd i) = ok (st (i + 1))
-           | 4 => Http1.event aR aM cB hH kK cC (st i)
+           | 4 => Http1.give_above aR aM cB hH kK cC (st i)
                     = ok (up i, st (i + 1))
-           | _ => Http1.stream_command aR aM cB hH kK cC (st i)
+           | _ => Http1.give_below aR aM cB hH kK cC (st i)
                     = ok (down i, st (i + 1))) →
          ∀ (i0 : Nat) (m len : U64), i0 < N → kind i0 ≠ 4 →
            ((Event.RequestHead m ∈
@@ -193,16 +212,24 @@ theorem http1_over_pipe
       (down : pipe.End → Nat → Option (fictionet_interface_byte_stream.Command B)),
       (∀ e, st e 0 = eng 0 e ∧ ix e 0 = 0 ∧ ix e T = L e ∧ (∀ i < T, ix e i ≤ ix e (i + 1)) ∧
         (∀ i ≤ T, st e (ix e i) = eng i e) ∧
+        (∀ i < T, who i = e →
+          (((retry i = true ∨ act i = 0) ∧ ∃ ev, fed i = some ev ∧
+              Http1.take_below aR aM cB hH kK cC (eng i e) (now i) ev =
+                ok (.Err ev, eng i e)) ∨
+            (retry i = false ∧ act i = 2 ∧ ∃ refused,
+              Http1.take_above aR aM cB hH kK cC (eng i e) (now i) (command i) =
+                ok (.Err refused, eng i e))) →
+          ix e (i + 1) = ix e i) ∧
         (∀ j < L e, match kind e j with
           | 0 => rules.Http1.time aR aM cB hH kK cC (st e j) (tm e j) = ok (st e (j + 1))
           | 1 => rules.Http1.room_below aR aM cB hH kK cC (st e j) = ok true ∧
-                 rules.Http1.take_below aR aM cB hH kK cC (st e j) (ev e j) = ok (st e (j + 1))
+                 rules.Http1.receive_stream aR aM cB hH kK cC (st e j) (ev e j) = ok (st e (j + 1))
           | 2 => rules.Http1.advance aR aM cB hH kK cC (st e j) = ok (did e j, st e (j + 1))
           | 3 => rules.Http1.takes_command aR aM cB hH kK cC (st e j) = ok true ∧
                  rules.Http1.command aR aM cB hH kK cC (st e j) (cmd e j) = ok (st e (j + 1))
-          | 4 => Http1.event aR aM cB hH kK cC (st e j)
+          | 4 => Http1.give_above aR aM cB hH kK cC (st e j)
                    = ok (upi e j, st e (j + 1))
-          | _ => Http1.stream_command aR aM cB hH kK cC (st e j)
+          | _ => Http1.give_below aR aM cB hH kK cC (st e j)
                    = ok (down e j, st e (j + 1))) ∧
         (∀ j < L e, kind e j = 1 → ∀ sp, ev e j = .Data sp →
           ∃ s, fictionet_core.byte_stream.octets.Octets.bytes aR sp = ok s) ∧
