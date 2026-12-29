@@ -1,0 +1,118 @@
+import Http1Engine.Effect.Http1.RetryWriterRead
+import Http1Engine.Effect.Rules.New
+
+open Aeneas Aeneas.Std Result fictionet_engine_http1
+open Http1EngineLengthBody (bind_eq_ok)
+open Http1EngineRuns
+
+set_option autoImplicit false
+
+namespace Http1EnginePorts
+
+variable {B H K C : Type} {HEAD LINES PENDING USER WIRE : Usize}
+variable (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slice U8))
+  (cB : core.clone.Clone B) (hH : fields.Head H)
+  (kK : fictionet_proto_http1.http1.send.Knowledge K) (cC : Clock C)
+
+local notation "Engine" => Http1 B H K C HEAD LINES PENDING USER WIRE
+
+variable {s next : Http1 B H K C HEAD LINES PENDING USER WIRE}
+
+namespace WriterSafe
+
+theorem initial {config server knowledge clock}
+    (made : Http1.new HEAD LINES PENDING USER WIRE aR aM cB hH kK cC config server knowledge clock =
+      ok (some s)) : WriterSafe s := by
+  cases (http1_new_iff aR aM cB hH kK cC _ _ _ _ _).mp made with
+  | unfit _ none | noDecoder _ _ none => cases none
+  | created _ _ _ _ enc _ rules _ _ _ _ _ _ start eq fields =>
+    have same := Option.some.inj eq
+    subst start
+    rw [WriterSafe, fields.rules_eq, fields.encoder_eq]
+    have empty := Http1EngineRules.rules_new_post rules
+    refine (Http1Bridge.Encoder.new_spec (LINES := LINES) kK knowledge config.decoder.limits).elim
+      fun e spec => ?_
+    have newEnc := spec.1
+    have idle := (And.right (And.right (And.right spec))).1
+    rw [Result.ok_injective (enc.symm.trans newEnc)]
+    simp [PendingFits, empty.start, empty.pending, EncoderSafe, idle]
+
+theorem time {now} (run : rules.Http1.time aR aM cB hH kK cC s now = ok next) :
+    WriterSafe s → WriterSafe next := by
+  rw [http1_time_eq, ok.injEq] at run
+  subst next
+  split <;> exact id
+
+theorem settle {did} (run : Http1.settle aR aM cB hH kK cC s = ok (did, next)) :
+    WriterSafe s → WriterSafe next := by
+  rw [Http1EngineLengthBody.settle_eq] at run
+  let keeps (before : Engine) (_ : Nat) (_ : Bool) (after : Engine) :=
+    WriterSafe before → WriterSafe after
+  obtain ⟨_, turns, kinds⟩ := Http1EngineLengthBody.settle_loop_run aR aM cB hH kK cC keeps id
+    (fun _ _ _ step => advance aR aM cB hH kK cC step) s false _ run
+  change Http1EngineLengthBody.Run keeps s _ next at turns
+  clear run kinds
+  induction turns with
+  | nil => exact id
+  | cons keep _ ih => exact fun h => ih (keep h)
+
+theorem stream {event} (run : rules.Http1.receive_stream aR aM cB hH kK cC s event = ok next) :
+    WriterSafe s → WriterSafe next := by
+  cases (http1_take_below_iff aR aM cB hH kK cC _ _ _).mp run <;> subst next <;> exact id
+
+theorem input (call : RetryQueueInput aR aM cB hH kK cC s next) : WriterSafe s → WriterSafe next := by
+  cases call with
+  | step run =>
+    unfold Http1.step at run
+    obtain ⟨_, tick, settled⟩ := bind_eq_ok.mp run
+    exact fun h => settle aR aM cB hH kK cC settled (time aR aM cB hH kK cC tick h)
+  | below run =>
+    unfold Http1.take_below at run
+    obtain ⟨room, _, run⟩ := bind_eq_ok.mp run
+    cases room with
+    | false => cases Result.ok_injective run; exact id
+    | true =>
+      obtain ⟨_, tick, run⟩ := bind_eq_ok.mp run
+      obtain ⟨_, received, run⟩ := bind_eq_ok.mp run
+      obtain ⟨pair, result, done⟩ := bind_eq_ok.mp run
+      obtain ⟨_, after⟩ := pair
+      cases Result.ok_injective done
+      exact fun h => settle aR aM cB hH kK cC result
+        (stream aR aM cB hH kK cC received (time aR aM cB hH kK cC tick h))
+  | above run =>
+    unfold Http1.take_above at run
+    obtain ⟨room, _, run⟩ := bind_eq_ok.mp run
+    cases room with
+    | false => cases Result.ok_injective run; exact id
+    | true =>
+      obtain ⟨short, _, run⟩ := bind_eq_ok.mp run
+      cases short with
+      | some _ => cases Result.ok_injective run; exact id
+      | none =>
+        obtain ⟨_, tick, run⟩ := bind_eq_ok.mp run
+        obtain ⟨_, called, done⟩ := bind_eq_ok.mp run
+        cases Result.ok_injective done
+        exact fun h => command aR aM cB hH kK cC called (time aR aM cB hH kK cC tick h)
+
+theorem unpark (run : rules.Http1.unpark aR aM cB hH kK cC s = ok next) :
+    WriterSafe s → WriterSafe next := by
+  cases (unpark_iff aR aM cB hH kK cC _ _).mp run <;> subst next <;> exact id
+
+theorem giveAbove {out} (run : Http1.give_above aR aM cB hH kK cC s = ok (out, next)) :
+    WriterSafe s → WriterSafe next := by
+  unfold Http1.give_above at run
+  obtain ⟨pair, _, run⟩ := bind_eq_ok.mp run
+  obtain ⟨item, q⟩ := pair
+  cases item with
+  | none => ok_simp run; grind only [WriterSafe]
+  | some event =>
+    cases event <;> ok_simp run
+    case' EndMessage => split at run <;> ok_simp run
+    all_goals grind only [WriterSafe, → unpark]
+
+theorem giveBelow {out} (run : Http1.give_below aR aM cB hH kK cC s = ok (out, next)) :
+    WriterSafe s → WriterSafe next := by
+  cases (give_down_iff aR aM cB hH kK cC _ _ _).mp run <;> subst next <;> exact id
+
+end WriterSafe
+end Http1EnginePorts

@@ -1,0 +1,250 @@
+import Http1Engine.Effect.Http1.RetryQueueClose
+import Http1Engine.Effect.Http1.FinishSending
+import Http1Engine.Effect.Rules.RequestSent
+import Http1BridgeSend
+import Http1BridgeEncoder
+
+open Aeneas Aeneas.Std Result fictionet_engine_http1
+open Http1EngineRuns Http1EngineRules
+
+set_option autoImplicit false
+
+namespace Http1EnginePorts
+
+variable {B H K C : Type} {HEAD LINES PENDING USER WIRE : Usize}
+variable (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slice U8))
+  (cB : core.clone.Clone B) (hH : fields.Head H)
+  (kK : fictionet_proto_http1.http1.send.Knowledge K) (cC : Clock C)
+
+local notation "Engine" => Http1 B H K C HEAD LINES PENDING USER WIRE
+
+variable {s : Http1 B H K C HEAD LINES PENDING USER WIRE}
+
+theorem send_returns (held : RetryQueues s) (w : Wire B) :
+    ∃ next, rules.Http1.send aR aM cB hH kK cC s w = ok next := by
+  obtain ⟨items, valid⟩ := held.2
+  have empty := QueueProofs.is_empty_spec s.wire items valid
+  obtain ⟨answer, q, push, _⟩ := QueueProofs.push_spec s.wire items valid w
+  unfold rules.Http1.send
+  rw [empty, bind_ok]
+  split
+  · exact ⟨_, rfl⟩
+  · rw [push, bind_ok]
+    cases answer <;> exact ⟨_, rfl⟩
+
+private theorem emit_returns (held : RetryQueues s) (ev : Event B)
+    (empty : emitOctets aR ev = ok 0#usize) (free : emitParks ev = false) :
+    ∃ next, rules.Http1.emit aR aM cB hH kK cC s ev = ok next := by
+  obtain ⟨items, valid⟩ := held.1
+  obtain ⟨answer, q, push, _⟩ := QueueProofs.push_spec s.user items valid ev
+  cases answer with
+  | Err e => exact ⟨_, (emit_iff aR aM cB hH kK cC s _ ev).mpr (.overrun _ empty e q push rfl)⟩
+  | Ok u =>
+    cases u
+    obtain ⟨n, add, _⟩ := Http1Bridge.usize_add_ok s.user_octets 0#usize (by scalar_tac)
+    exact ⟨_, (emit_iff aR aM cB hH kK cC s _ ev).mpr (.unparked _ empty q push n add free rfl)⟩
+
+private theorem cancel_loop_returns {s : Engine} (held : RetryQueues s) (left : Usize) :
+    ∃ next, rules.Http1.cancel_requests_loop aR aM cB hH kK cC s left = ok next ∧ RetryQueues next := by
+  rw [rules.Http1.cancel_requests_loop.eq_1]
+  split
+  · rename_i more
+    obtain ⟨items, valid⟩ := held.2
+    obtain ⟨q, pop, kept⟩ := QueueProofs.pop_spec s.wire items valid
+    have middle : RetryQueues { s with wire := q } := ⟨held.1, ⟨_, kept⟩⟩
+    obtain ⟨n, sub, size⟩ := TableProofs.ok_of_spec
+      (Usize.sub_spec (x := left) (y := 1#usize) (by simp at more; scalar_tac))
+    rw [pop, bind_ok, uncurry_apply_pair]
+    have again (w : Wire B) := send_returns aR aM cB hH kK cC middle w
+    cases items.head? with
+    | none =>
+      simp only [bind_ok, sub]
+      exact cancel_loop_returns middle n
+    | some w =>
+      cases w with
+      | Octets _ _ =>
+        simp only [bind_ok, sub]
+        exact cancel_loop_returns middle n
+      | Finish =>
+        obtain ⟨_, sent⟩ := again .Finish
+        simp only [sent, bind_ok, sub]
+        exact cancel_loop_returns (send_retryQueues aR aM cB hH kK cC middle sent) n
+      | Close =>
+        obtain ⟨_, sent⟩ := again .Close
+        simp only [sent, bind_ok, sub]
+        exact cancel_loop_returns (send_retryQueues aR aM cB hH kK cC middle sent) n
+  · exact ⟨_, rfl, held⟩
+termination_by left.val
+decreasing_by all_goals simp_all only [bne_iff_ne]; scalar_tac
+
+private theorem cancel_returns (held : RetryQueues s) :
+    ∃ next, rules.Http1.cancel_requests aR aM cB hH kK cC s = ok next := by
+  obtain ⟨mid, loop, safe⟩ := cancel_loop_returns aR aM cB hH kK cC
+    (s := { s with front := cancelFront s.front }) held s.wire.len
+  by_cases front : mid.front = none
+  · obtain ⟨items, valid⟩ := And.right safe
+    obtain ⟨q, pop, _⟩ := QueueProofs.pop_spec mid.wire items valid
+    exact ⟨_, (cancel_requests_iff aR aM cB hH kK cC s _).mpr (.popped mid loop front _ q pop rfl)⟩
+  · exact ⟨_, (cancel_requests_iff aR aM cB hH kK cC s _).mpr (.kept mid loop front rfl)⟩
+
+private theorem clear_returns (s : Engine) (row : Usize) :
+    ∃ next, rules.Http1.clear_pending_loop s row = ok next := by
+  rw [rules.Http1.clear_pending_loop.eq_1]
+  split
+  · obtain ⟨t, removed, _⟩ := TableProofs.remove_spec s.exchanges row
+    obtain ⟨n, inc, size⟩ := Http1Bridge.usize_add_ok row 1#usize (by scalar_tac)
+    rw [removed, bind_ok]
+    simp only [inc, bind_ok]
+    exact clear_returns { s with exchanges := t } n
+  · exact ⟨_, rfl⟩
+termination_by PENDING.val - row.val
+decreasing_by scalar_tac
+
+private theorem close_tail_returns (held : RetryQueues s) :
+    ∃ next, Nonempty (CloseTail aR aM cB hH kK cC s next) := by
+  obtain ⟨mid, clear⟩ := clear_returns
+    { s with read := .Ended, write := .Ended, connection := { s.connection with live := false } } 0#usize
+  have kept := clear_pending_core aR aM cB hH kK cC _ mid clear
+  have safe : RetryQueues mid := ⟨kept.user.symm ▸ held.1, kept.wire.symm ▸ held.2⟩
+  obtain ⟨sent, send⟩ := send_returns aR aM cB hH kK cC
+    (s := { mid with rules := { mid.rules with stop_requests := true, stop_processing := true } })
+    safe .Close
+  obtain ⟨next, emit⟩ := emit_returns aR aM cB hH kK cC
+    (send_retryQueues aR aM cB hH kK cC (by exact safe) send) .Closed rfl rfl
+  exact ⟨next, ⟨{
+    s2 := mid, hclear := clear, r := _, hr := rules_close_eq _,
+    s3 := sent, hsend := send, hemit := emit }⟩⟩
+
+theorem close_returns (held : RetryQueues s) :
+    ∃ next, rules.Http1.close aR aM cB hH kK cC s = ok next := by
+  cases side : s.server with
+  | true =>
+    obtain ⟨_, ⟨tail⟩⟩ := close_tail_returns aR aM cB hH kK cC held
+    exact ⟨_, (close_iff aR aM cB hH kK cC _ _).mpr (.server side tail)⟩
+  | false =>
+    obtain ⟨mid, cancel⟩ := cancel_returns aR aM cB hH kK cC held
+    have safe := cancel_requests_retryQueues aR aM cB hH kK cC held cancel
+    have start : ∃ n, (if readIsBody mid.read || core.option.Option.is_some mid.abandoned then
+        if mid.rules.first != 0#u64 then mid.rules.first - 1#u64 else ok mid.rules.first
+        else ok mid.rules.first) = ok n := by
+      split
+      · split
+        · rename_i h
+          obtain ⟨n, sub, _⟩ := TableProofs.ok_of_spec
+            (U64.sub_spec (x := mid.rules.first) (y := 1#u64) (by simp at h; scalar_tac))
+          exact ⟨n, sub⟩
+        · exact ⟨_, rfl⟩
+      · exact ⟨_, rfl⟩
+    obtain ⟨n, fromEq⟩ := start
+    obtain ⟨after, emit⟩ := emit_returns aR aM cB hH kK cC safe
+      (.Recovery n (core.num.U64.wrapping_add mid.rules.first (UScalar.cast .U64 mid.rules.pending))
+        mid.history.pipelined (if mid.history.pipelined then !mid.history.last_complete_closed else false)
+        mid.history.last_complete_closed) rfl rfl
+    obtain ⟨_, ⟨tail⟩⟩ := close_tail_returns aR aM cB hH kK cC
+      (emit_retryQueues aR aM cB hH kK cC safe emit)
+    exact ⟨_, (close_iff aR aM cB hH kK cC _ _).mpr
+      (.client side mid cancel n fromEq after emit tail)⟩
+
+theorem hand_over_returns (held : RetryQueues s) (hand : Handoff) :
+    ∃ next, rules.Http1.hand_over aR aM cB hH kK cC s hand = ok next := by
+  have tail {mid : Engine} (safe : RetryQueues mid) :
+      ∃ next, Nonempty (HandOverTail aR aM cB hH kK cC mid next hand) := by
+    obtain ⟨next, emit⟩ := emit_returns aR aM cB hH kK cC
+      (s := { mid with
+        rules := { mid.rules with stop_requests := true }, handed := true,
+        connection := { mid.connection with live := false } })
+      safe (.HandedOff hand.number hand.tunnel) rfl rfl
+    exact ⟨next, ⟨{ r := _, hr := rules_end_requests_eq _, hemit := emit }⟩⟩
+  obtain ⟨_, ⟨done⟩⟩ := tail held
+  cases side : s.server with
+  | true => exact ⟨_, (hand_over_iff aR aM cB hH kK cC _ _ _).mpr (.server side done)⟩
+  | false =>
+    by_cases idle : s.rules.pending = 0#usize
+    · exact ⟨_, (hand_over_iff aR aM cB hH kK cC _ _ _).mpr (.clientIdle side idle done)⟩
+    obtain ⟨after, emit⟩ := emit_returns aR aM cB hH kK cC held
+      (.Recovery s.rules.first (core.num.U64.wrapping_add s.rules.first (UScalar.cast .U64 s.rules.pending))
+        s.history.pipelined false true) rfl rfl
+    obtain ⟨_, ⟨done⟩⟩ := tail (emit_retryQueues aR aM cB hH kK cC held emit)
+    exact ⟨_, (hand_over_iff aR aM cB hH kK cC _ _ _).mpr (.clientPending side idle after emit done)⟩
+
+theorem half_close_returns (held : RetryQueues s) :
+    ∃ next, rules.Http1.half_close aR aM cB hH kK cC s = ok next := by
+  by_cases ended : s.write = .Ended
+  · exact ⟨_, (half_close_iff aR aM cB hH kK cC _ _).mpr
+      (.alreadyEnded ended _ (rules_half_close_eq _) rfl)⟩
+  obtain ⟨_, send⟩ := send_returns aR aM cB hH kK cC
+    (s := { s with
+      read := halfCloseRead s.connection.peer_ended, write := .Ended,
+      rules := { s.rules with stop_requests := true, stop_processing := true }, last_activity := s.now })
+    held .Finish
+  exact ⟨_, (half_close_iff aR aM cB hH kK cC _ _).mpr
+    (.sendFinish ended _ (rules_half_close_eq _) send)⟩
+
+theorem finish_closure_returns (held : RetryQueues s) :
+    ∃ next, rules.Http1.finish_closure aR aM cB hH kK cC s false = ok next := by
+  by_cases endNow : (s.connection.peer_ended || false) = true ∧ s.write = .Ended
+  · obtain ⟨_, close⟩ := close_returns aR aM cB hH kK cC held
+    exact ⟨_, (finish_closure_iff aR aM cB hH kK cC _ _).mpr (.close endNow.1 endNow.2 close)⟩
+  · exact ⟨_, (finish_closure_iff aR aM cB hH kK cC _ _).mpr (.keep endNow rfl)⟩
+
+/-- The last pending offset can be added before wrapping around the ring. -/
+def PendingFits (r : connection.Rules PENDING) : Prop :=
+  r.start.val + r.pending.val ≤ Usize.max + 1
+
+private theorem request_sent_returns {r : connection.Rules PENDING} (fit : PendingFits r) (n : U64) :
+    ∃ next, connection.Rules.request_sent r n = ok next := by
+  have row : ∃ j, connection.Rules.row r n = ok j := by
+    let offset := core.num.U64.wrapping_sub n r.first
+    by_cases missed : offset ≥ UScalar.cast .U64 r.pending
+    · exact ⟨_, (row_iff _ _ _).mpr (.missed missed rfl)⟩
+    have small : offset.val < r.pending.val := by
+      have lower := (UScalar.le_equiv _ _).not.mp missed
+      simpa using lower
+    have bound : r.start.val + (UScalar.cast .Usize offset).val ≤ Usize.max := by
+      rw [UScalar.cast_val_eq]
+      unfold PendingFits at fit
+      have := Nat.mod_le offset.val (2 ^ UScalarTy.Usize.numBits)
+      omega
+    obtain ⟨pos, add, _⟩ := Http1Bridge.usize_add_ok _ _ bound
+    by_cases inside : pos < PENDING
+    · exact ⟨_, (row_iff _ _ _).mpr (.found missed ((slot_iff _ _ _).mpr (.inRange _ add inside rfl)))⟩
+    obtain ⟨_, sub, _⟩ := TableProofs.ok_of_spec
+      (Usize.sub_spec (x := pos) (y := PENDING) (by scalar_tac))
+    exact ⟨_, (row_iff _ _ _).mpr (.found missed ((slot_iff _ _ _).mpr (.wrap _ add inside sub)))⟩
+  obtain ⟨j, read⟩ := row
+  by_cases inside : j < PENDING
+  · have len : j.val < r.rows.val.length := by
+      rw [Http1Bridge.Encoder.array_length]
+      exact (UScalar.lt_equiv _ _).mp inside
+    exact ⟨_, (request_sent_iff _ _ _).mpr (.updated _ read inside _ (List.getElem?_eq_getElem len) rfl)⟩
+  exact ⟨_, (request_sent_iff _ _ _).mpr (.missed _ read inside rfl)⟩
+
+theorem finish_sending_returns (held : RetryQueues s) (fit : PendingFits s.rules) (w : Sending) :
+    ∃ next, rules.Http1.finish_sending aR aM cB hH kK cC s w = ok next := by
+  let active := { s with last_activity := s.now }
+  have mark : ∃ r, (if active.server then ok active.rules else
+      connection.Rules.request_sent active.rules w.number) = ok r := by
+    split
+    · exact ⟨_, rfl⟩
+    · exact request_sent_returns fit w.number
+  obtain ⟨r, update⟩ := mark
+  have act := active_eq aR aM cB hH kK cC s
+  cases closing : w.close.closing with
+  | true =>
+    obtain ⟨mid, half⟩ := half_close_returns aR aM cB hH kK cC (s := { active with rules := r }) held
+    obtain ⟨_, fin⟩ := finish_closure_returns aR aM cB hH kK cC
+      (half_close_retryQueues aR aM cB hH kK cC (by exact held) half)
+    exact ⟨_, (finish_sending_iff aR aM cB hH kK cC _ _ _).mpr
+      (.closing active mid r act update closing half fin)⟩
+  | false =>
+    cases pending : active.pending_handoff with
+    | none =>
+      exact ⟨_, (finish_sending_iff aR aM cB hH kK cC _ _ _).mpr
+        (.ready active r act update closing pending rfl)⟩
+    | some hand =>
+      obtain ⟨_, pass⟩ := hand_over_returns aR aM cB hH kK cC
+        (s := { active with write := .Ready, rules := r, pending_handoff := none }) held hand
+      exact ⟨_, (finish_sending_iff aR aM cB hH kK cC _ _ _).mpr
+        (.handOver active r hand act update closing pending pass)⟩
+
+end Http1EnginePorts
