@@ -7,6 +7,7 @@ no UDP route. Its value is `routeIsTcp`. `route_is_tcp_eq` is the only proof
 that unfolds `Route.is_tcp`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
+open fictionet_core.addresses
 
 set_option autoImplicit false
 

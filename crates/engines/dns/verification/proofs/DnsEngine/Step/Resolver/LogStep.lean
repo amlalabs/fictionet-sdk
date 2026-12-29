@@ -15,6 +15,7 @@ import DnsEngine.Effect.Table.QueryOf
 import DnsEngine.Lemmas.Resolver.Cancel
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
+open fictionet_core.addresses
 
 namespace DnsResolverLog
 open DnsResolverInv DnsEngineCancel

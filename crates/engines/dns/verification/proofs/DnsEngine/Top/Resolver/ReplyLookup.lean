@@ -18,6 +18,7 @@ transmission sent. The proof reads `reply_lookup_rfc` through
 `LookupMatched` and builds the statement through `UdpRowMatched`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
+open fictionet_core.addresses
 open DnsEngineNotation
 
 namespace DnsEngineReplyLookup

@@ -18,6 +18,7 @@ other function, which changes nothing `Inv2` reads or only what `SameRow`
 allows. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
+open fictionet_core.addresses
 
 namespace DnsResolverLog
 

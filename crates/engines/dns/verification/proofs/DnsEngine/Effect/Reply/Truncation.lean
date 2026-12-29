@@ -8,6 +8,7 @@ import FictionetEngineDns
 proof that unfolds `reply.truncation`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
+open fictionet_core.addresses
 
 set_option autoImplicit false
 

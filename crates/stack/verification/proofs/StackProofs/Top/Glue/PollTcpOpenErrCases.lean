@@ -91,7 +91,7 @@ theorem listen_err_cases {ts ts' : TcpSocks} {h : sockets.TcpHandle} {endpoint :
           exact .refused row port bound_ first second
 
 inductive ConnectErr (tcp : sockets.TcpMemory TM TE B G C O) (ts : TcpSocks) (h : sockets.TcpHandle)
-    (i : iface.InterfaceOf R MB) (remote : sockets.Endpoint) (endpoint : sockets.ListenEndpoint) :
+    (i : iface.InterfaceOf R MB) (remote : addresses.Endpoint) (endpoint : sockets.ListenEndpoint) :
     sockets.tcp.ConnectError → TcpSocks → iface.InterfaceOf R MB → Prop
   /-- The handle names no socket. -/
   | stale (row : sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Err ())) :
@@ -120,7 +120,7 @@ inductive ConnectErr (tcp : sockets.TcpMemory TM TE B G C O) (ts : TcpSocks) (h 
       ConnectErr tcp ts h i remote endpoint e last { i with cx := context }
 
 theorem connect_err_cases {ts ts' : TcpSocks} {h : sockets.TcpHandle} {i i' : iface.InterfaceOf R MB}
-    {remote : sockets.Endpoint} {endpoint : sockets.ListenEndpoint} {e : sockets.tcp.ConnectError}
+    {remote : addresses.Endpoint} {endpoint : sockets.ListenEndpoint} {e : sockets.tcp.ConnectError}
     (run : sockets.tcp_calls.TcpSockets.connect tcp ts h i remote endpoint = ok (.Err e, ts', i')) :
     ConnectErr tcp ts h i remote endpoint e ts' i' := by
   generalize said : core.result.Result.Err e = answer at run

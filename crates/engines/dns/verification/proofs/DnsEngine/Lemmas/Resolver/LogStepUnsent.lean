@@ -9,6 +9,7 @@ import DnsEngine.Effect.Table.Remove
 import DnsEngine.Effect.Table.DropWhere
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
+open fictionet_core.addresses
 
 namespace DnsResolverLog
 open DnsResolverInv DnsEngineCancel

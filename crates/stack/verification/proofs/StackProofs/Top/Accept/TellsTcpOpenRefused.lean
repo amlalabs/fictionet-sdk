@@ -33,7 +33,7 @@ theorem tellsTcp_listen_port {at_ : sockets.ListenEndpoint} (zero : at_.port = 0
     TellsTcp o s r' step [] g g (.tcpListen handle at_ (.Err .Unaddressable)) :=
   ⟨fun _ h => (nomatch h), .port zero, rfl⟩
 
-theorem tellsTcp_connect_unknown (program : ProgramOf o s before g r) (remote : sockets.Endpoint)
+theorem tellsTcp_connect_unknown (program : ProgramOf o s before g r) (remote : addresses.Endpoint)
     (from_ : sockets.ListenEndpoint)
     (refused : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Err ())) (r' : Records)
     (step : Step) : TellsTcp o s r' step [] g g (.tcpConnect handle remote from_ (.Err .InvalidHandle)) :=
@@ -43,7 +43,7 @@ theorem tellsTcp_connect_unknown (program : ProgramOf o s before g r) (remote : 
 is the one the settings and the device share. -/
 theorem tellsTcp_connect_ends {m : PublicModel p} (reached : PublicReached p before m)
     (settings : StackAcceptJoin.HoldsSettings s m) (held : AddressesHeld before.ifaceState.cx)
-    {remote : sockets.Endpoint} {from_ : sockets.ListenEndpoint} {e : sockets.tcp.ConnectError}
+    {remote : addresses.Endpoint} {from_ : sockets.ListenEndpoint} {e : sockets.tcp.ConnectError}
     (none_ : sockets.tcp_calls.active_ends before.ifaceState.cx before.ifaceState.stack remote from_ = ok (.Err e))
     {r' : Records} (log : r'.ipLog = m.ipLog) {step : Step} (clock : step.now = before.ifaceState.now.micros.val)
     (addressing : iface.InterfaceOf.addressing before.ifaceState = ok step.addressing) :

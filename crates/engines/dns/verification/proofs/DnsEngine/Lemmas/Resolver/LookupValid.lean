@@ -1,7 +1,6 @@
 import FictionetEngineDns
 import Dns.Facts.ProtoSpec
 import DnsEngine.Effect.Lib.Bind
-import DnsEngine.Effect.Endpoint.Same
 import DnsEngine.Effect.Lookup.Valid
 import DnsEngine.Effect.Lookup.ServerCount
 import DnsEngine.Lemmas.Names.NameValid
@@ -37,11 +36,7 @@ theorem lookup_valid_rfc (req : Lookup S)
     (∀ i (hi : i < S.val), i < min req.server_count.val S.val →
       Dns.Endpoint.Valid epOf(req.servers.val[i]'(by rw [req.servers.property]; exact hi))) := by
   obtain ⟨bn, hbn, hbn_iff⟩ := DnsEngineNames.name_valid_rfc req.question.name
-  have hv : ∀ e : Endpoint, ∃ b, Endpoint.valid e = ok b ∧
-      (b = true ↔ Dns.Endpoint.Valid epOf(e)) := fun e => DnsEngineConfig.endpoint_valid_rfc e
-  have heq := DnsEffect.Lookup.valid_eq req bn hbn (fun e => Classical.choose (hv e))
-    DnsEffect.Lib.endpointSame (fun e _ => (Classical.choose_spec (hv e)).1)
-    (fun a _ b _ => DnsEffect.Lib.endpoint_same_eq a b)
+  have heq := DnsEffect.Lookup.valid_eq req bn hbn
   rw [hok] at heq
   have hall := (DnsEffect.Lib.ok_inj heq).symm
   simp only [Bool.and_eq_true] at hall
@@ -66,9 +61,11 @@ theorem lookup_valid_rfc (req : Lookup S)
     unfold DnsEffect.Lookup.serverOk at hok_i
     have hval := ((Bool.and_eq_true _ _).mp hok_i).1
     have hl : i < req.servers.val.length := by rw [req.servers.property]; exact hi
-    have hget : req.servers.val.getD i Endpoint.ZERO = req.servers.val[i]'hl := by
+    have hget : req.servers.val.getD i NO_ENDPOINT = req.servers.val[i]'hl := by
       simp [List.getD, List.getElem?_eq_getElem hl]
     rw [hget] at hval
-    exact (Classical.choose_spec (hv _)).2.mp hval
+    obtain ⟨valid, call, iff⟩ := DnsEngineConfig.endpoint_valid_rfc (req.servers.val[i]'hl)
+    rw [DnsEffect.Lookup.server_valid_eq, hval, ok.injEq] at call
+    exact iff.mp call.symm
 
 end DnsEngineRetry

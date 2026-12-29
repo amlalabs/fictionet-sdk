@@ -18,32 +18,32 @@ import all FictionetProtoUdp.Groups.datagram_has_any_v4_loop
 @[expose] public section
 
 open Aeneas Aeneas.Std Result
-open fictionet_proto_udp
+open fictionet_core.addresses fictionet_proto_udp
 
 set_option autoImplicit false
 
 namespace ProtoUdpEffect
 
 /-- Entry `i` is an IPv4 address: the search stops with `true`. -/
-inductive HasAnyV4Hit (addresses : Slice datagram.IpAddress) (i : Usize) : Bool → Prop
-  | mk {ia : datagram.IpAddress}
+inductive HasAnyV4Hit (addresses : Slice Address) (i : Usize) : Bool → Prop
+  | mk {ia : Address}
       (at_i : Slice.index_usize addresses i = ok ia)
       (is_v4 : isV4AddrValue ia = true) :
       HasAnyV4Hit addresses i true
 
 /-- Entry `i` is not an IPv4 address: the search continues to `i + 1`. -/
-inductive HasAnyV4Skip (addresses : Slice datagram.IpAddress) (i : Usize) : Prop
-  | mk {ia : datagram.IpAddress}
+inductive HasAnyV4Skip (addresses : Slice Address) (i : Usize) : Prop
+  | mk {ia : Address}
       (at_i : Slice.index_usize addresses i = ok ia)
       (not_v4 : isV4AddrValue ia = false) :
       HasAnyV4Skip addresses i
 
 /-- What a run of `has_any_v4`'s loop answers. -/
-abbrev HasAnyV4LoopRun (addresses : Slice datagram.IpAddress) : Usize → Bool → Prop :=
+abbrev HasAnyV4LoopRun (addresses : Slice Address) : Usize → Bool → Prop :=
   Loop.LoopFirst (Slice.len addresses)
     (HasAnyV4Skip addresses) (HasAnyV4Hit addresses) false
 
-private theorem has_any_v4_hit_skip_absurd {addresses : Slice datagram.IpAddress}
+private theorem has_any_v4_hit_skip_absurd {addresses : Slice Address}
     {i : Usize} {r : Bool}
     (hh : HasAnyV4Hit addresses i r) (hs : HasAnyV4Skip addresses i) : False := by
   match hh, hs with
@@ -52,7 +52,7 @@ private theorem has_any_v4_hit_skip_absurd {addresses : Slice datagram.IpAddress
     rw [hv1] at hv2
     exact absurd hv2 (by decide)
 
-private theorem has_any_v4_loop_iff (addresses : Slice datagram.IpAddress)
+private theorem has_any_v4_loop_iff (addresses : Slice Address)
     (i : Usize) (out : Bool) :
     datagram.has_any_v4_loop addresses i = ok out ↔
       HasAnyV4LoopRun addresses i out := by
@@ -95,26 +95,26 @@ private theorem has_any_v4_loop_iff (addresses : Slice datagram.IpAddress)
           exact hrest
 
 /-- What a run of `datagram::has_any_v4` answers. -/
-inductive HasAnyV4Run (addresses : Slice datagram.IpAddress) : Bool → Prop
+inductive HasAnyV4Run (addresses : Slice Address) : Bool → Prop
   | mk {out : Bool}
       (loop : HasAnyV4LoopRun addresses 0#usize out) :
       HasAnyV4Run addresses out
 
-theorem has_any_v4_to_run {addresses : Slice datagram.IpAddress} {out : Bool}
+theorem has_any_v4_to_run {addresses : Slice Address} {out : Bool}
     (h : datagram.has_any_v4 addresses = ok out) :
     HasAnyV4Run addresses out := by
   unfold datagram.has_any_v4 at h
   have hrl := (has_any_v4_loop_iff addresses 0#usize out).mp h
   exact .mk hrl
 
-theorem has_any_v4_of_run {addresses : Slice datagram.IpAddress} {out : Bool}
+theorem has_any_v4_of_run {addresses : Slice Address} {out : Bool}
     (run : HasAnyV4Run addresses out) : datagram.has_any_v4 addresses = ok out := by
   unfold datagram.has_any_v4
   match run with
   | .mk (loop := hl) => exact (has_any_v4_loop_iff addresses 0#usize out).mpr hl
 
 /-- `datagram::has_any_v4` returns `out` if and only if a `HasAnyV4Run` yields `out`. -/
-theorem has_any_v4_effect (addresses : Slice datagram.IpAddress) (out : Bool) :
+theorem has_any_v4_effect (addresses : Slice Address) (out : Bool) :
     datagram.has_any_v4 addresses = ok out ↔
       HasAnyV4Run addresses out :=
   ⟨has_any_v4_to_run, has_any_v4_of_run⟩

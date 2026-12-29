@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollPublicSocketObservationsTcpLiveLookup
-import FictionetStack.Groups.sockets_Endpoint
+import FictionetCore.Groups.addresses_Endpoint
 import FictionetStack.Groups.sockets_ListenEndpoint_Insts_CoreDefaultDefault
 import FictionetStack.Groups.sockets_tcp_TcpSockets_status
 import TcpLayer.Top.Calls.RowReads

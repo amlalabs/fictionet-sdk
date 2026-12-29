@@ -44,7 +44,8 @@ theorem tellsCall_listen_ok (handle : sockets.TcpHandle) (minted : handle.tag �
   exact ⟨_, held, call, nm, once, listens, rfl, runs⟩
 
 theorem tellsCall_connect_ok (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
-    (remote : sockets.Endpoint) (from_ : sockets.ListenEndpoint) (next : p.TcpTable) (cx' : p.Iface)
+    (remote : addresses.Endpoint) (from_ : sockets.ListenEndpoint)
+    (next : p.TcpTable) (cx' : p.Iface)
     (ran : sockets.calls.TcpCallsMutATcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState
       remote from_ = ok (.Ok (), next, cx')) :
     TellsCall o s (PublicCall.connect (p := p) (before := before) handle minted remote from_ (.Ok ()) next cx' ran) := by

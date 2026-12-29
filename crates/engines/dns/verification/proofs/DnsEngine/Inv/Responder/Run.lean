@@ -1,4 +1,5 @@
 import FictionetEngineDns
+import DnsEngine.Record.Notation
 import DnsEngine.Record.Responder.Arena
 import Dns.Facts.ResponderData
 import Dns.Facts.Liveness
@@ -33,6 +34,8 @@ by `Server::answer` on `Transport::Udp` and sent back between the endpoints
   `TcpContract`). -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
+open fictionet_core.addresses
+open DnsEngineNotation
 
 namespace DnsResponderRun
 
@@ -47,10 +50,10 @@ def wireOf (x : List U8) : Dns.Bytes := x.map (fun b => UInt8.ofBitVec b.bv)
 /-- An endpoint as the spec sees it: the address's four or sixteen octets,
 and the port. -/
 def epOf (e : Endpoint) : Dns.Endpoint :=
-  ⟨wireOf (e.addr.val.take (if e.wide then 16 else 4)), ⟨e.port.bv.toNat, e.port.bv.isLt⟩⟩
+  ⟨addrOf(e.address), ⟨e.port.bv.toNat, e.port.bv.isLt⟩⟩
 
 /-- An address as the spec sees it. -/
-def addrOf (a : Address) : Dns.Bytes := wireOf (a.addr.val.take (if a.wide then 16 else 4))
+def addrOf (a : Address) : Dns.Bytes := addrOf(a)
 
 /-- The interface's addresses as the spec sees them. -/
 def ownOf (addresses : Slice Address) : List Dns.Bytes := addresses.val.map addrOf

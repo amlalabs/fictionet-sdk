@@ -18,35 +18,35 @@ import all FictionetProtoUdp.Groups.datagram_contains_v4_loop
 @[expose] public section
 
 open Aeneas Aeneas.Std Result
-open fictionet_proto_udp
+open fictionet_core.addresses fictionet_proto_udp
 
 set_option autoImplicit false
 
 namespace ProtoUdpEffect
 
 /-- Entry `i` matches IPv4 `target`: the search stops with `true`. -/
-inductive ContainsV4Hit (addresses : Slice datagram.IpAddress) (target : Std.Array U8 4#usize)
+inductive ContainsV4Hit (addresses : Slice Address) (target : Std.Array U8 4#usize)
     (i : Usize) : Bool → Prop
-  | mk {ia : datagram.IpAddress}
+  | mk {ia : Address}
       (at_i : Slice.index_usize addresses i = ok ia)
       (matched : isV4EqValue ia target = true) :
       ContainsV4Hit addresses target i true
 
 /-- Entry `i` does not match IPv4 `target`: the search continues to `i + 1`. -/
-inductive ContainsV4Skip (addresses : Slice datagram.IpAddress) (target : Std.Array U8 4#usize)
+inductive ContainsV4Skip (addresses : Slice Address) (target : Std.Array U8 4#usize)
     (i : Usize) : Prop
-  | mk {ia : datagram.IpAddress}
+  | mk {ia : Address}
       (at_i : Slice.index_usize addresses i = ok ia)
       (missed : isV4EqValue ia target = false) :
       ContainsV4Skip addresses target i
 
 /-- What a run of `contains_v4`'s loop answers. -/
-abbrev ContainsV4LoopRun (addresses : Slice datagram.IpAddress) (target : Std.Array U8 4#usize) :
+abbrev ContainsV4LoopRun (addresses : Slice Address) (target : Std.Array U8 4#usize) :
     Usize → Bool → Prop :=
   Loop.LoopFirst (Slice.len addresses)
     (ContainsV4Skip addresses target) (ContainsV4Hit addresses target) false
 
-private theorem contains_v4_hit_skip_absurd {addresses : Slice datagram.IpAddress}
+private theorem contains_v4_hit_skip_absurd {addresses : Slice Address}
     {target : Std.Array U8 4#usize} {i : Usize} {r : Bool}
     (hh : ContainsV4Hit addresses target i r) (hs : ContainsV4Skip addresses target i) :
     False := by
@@ -56,7 +56,7 @@ private theorem contains_v4_hit_skip_absurd {addresses : Slice datagram.IpAddres
     rw [hm] at hms
     exact absurd hms (by decide)
 
-private theorem contains_v4_loop_iff (addresses : Slice datagram.IpAddress)
+private theorem contains_v4_loop_iff (addresses : Slice Address)
     (target : Std.Array U8 4#usize) (i : Usize) (out : Bool) :
     datagram.contains_v4_loop addresses target i = ok out ↔
       ContainsV4LoopRun addresses target i out := by
@@ -99,20 +99,20 @@ private theorem contains_v4_loop_iff (addresses : Slice datagram.IpAddress)
           exact hrest
 
 /-- What a run of `datagram::contains_v4` answers. -/
-inductive ContainsV4Run (addresses : Slice datagram.IpAddress) (target : Std.Array U8 4#usize) :
+inductive ContainsV4Run (addresses : Slice Address) (target : Std.Array U8 4#usize) :
     Bool → Prop
   | mk {out : Bool}
       (loop : ContainsV4LoopRun addresses target 0#usize out) :
       ContainsV4Run addresses target out
 
-theorem contains_v4_to_run {addresses : Slice datagram.IpAddress} {target : Std.Array U8 4#usize}
+theorem contains_v4_to_run {addresses : Slice Address} {target : Std.Array U8 4#usize}
     {out : Bool} (h : datagram.contains_v4 addresses target = ok out) :
     ContainsV4Run addresses target out := by
   unfold datagram.contains_v4 at h
   have hrl := (contains_v4_loop_iff addresses target 0#usize out).mp h
   exact .mk hrl
 
-theorem contains_v4_of_run {addresses : Slice datagram.IpAddress} {target : Std.Array U8 4#usize}
+theorem contains_v4_of_run {addresses : Slice Address} {target : Std.Array U8 4#usize}
     {out : Bool} (run : ContainsV4Run addresses target out) :
     datagram.contains_v4 addresses target = ok out := by
   unfold datagram.contains_v4
@@ -120,7 +120,7 @@ theorem contains_v4_of_run {addresses : Slice datagram.IpAddress} {target : Std.
   | .mk (loop := hl) => exact (contains_v4_loop_iff addresses target 0#usize out).mpr hl
 
 /-- `datagram::contains_v4` returns `out` if and only if a `ContainsV4Run` yields `out`. -/
-theorem contains_v4_effect (addresses : Slice datagram.IpAddress) (target : Std.Array U8 4#usize)
+theorem contains_v4_effect (addresses : Slice Address) (target : Std.Array U8 4#usize)
     (out : Bool) :
     datagram.contains_v4 addresses target = ok out ↔
       ContainsV4Run addresses target out :=

@@ -84,7 +84,7 @@ theorem public_tcp_listen_err_calls {endpoint : sockets.ListenEndpoint} {error}
       ⟨fun c mem => ⟨_, row, (unopened c mem).mono (fun _ is => by rw [is]; rfl) False.elim⟩,
         fun c mem => ⟨_, row, (again c mem).mono (fun _ is => by rw [is]; rfl) (⟨_, _, _, _, first, ·⟩)⟩⟩⟩
 
-theorem public_tcp_connect_err_calls {i i' : iface.InterfaceOf R MB} {remote : sockets.Endpoint}
+theorem public_tcp_connect_err_calls {i i' : iface.InterfaceOf R MB} {remote : addresses.Endpoint}
     {endpoint : sockets.ListenEndpoint} {error}
     (run : sockets.tcp_calls.TcpSockets.connect tcp ts handle i remote endpoint = ok (.Err error, ts', i'))
     (named : tcpConnectCalls tcp ts handle i.cx i.stack remote endpoint = ok calls) :

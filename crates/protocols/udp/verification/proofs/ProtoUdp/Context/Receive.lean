@@ -9,7 +9,7 @@ import ProtoUdp.Effect.Receive
 Proves `datagram::receive` soundness against `Udp.Receive`, `Udp.ReceiveRecommended`,
 `Udp.AcceptAllowed`, and `Udp.RejectAllowed` through `ProtoUdpEffect.receive_of_run`. -/
 
-open Aeneas Aeneas.Std Result fictionet_proto_udp
+open Aeneas Aeneas.Std Result fictionet_core fictionet_proto_udp
 
 namespace UdpContext
 
@@ -18,12 +18,12 @@ set_option quotPrecheck false in
 local notation:max "octs " l:max => List.map (fun b : U8 => (⟨b.bv⟩ : UInt8)) l
 
 set_option quotPrecheck false in
-/-- Map a translated `SpecificDestination` to the spec's `Option Udp.Bytes`. -/
+/-- Map a specific destination to the spec's `Option Udp.Bytes`. -/
 local notation:max "specSd " sd:max =>
   match sd with
-  | datagram.SpecificDestination.None => (none : Option Udp.Bytes)
-  | datagram.SpecificDestination.V4 x => some (octs x.val)
-  | datagram.SpecificDestination.V6 x => some (octs x.val)
+  | none => (none : Option Udp.Bytes)
+  | some (.V4 x) => some (octs x.val)
+  | some (.V6 x) => some (octs x.val)
 
 set_option quotPrecheck false in
 /-- Map a translated `ReceiveError` to the spec's `Udp.RecvError`. -/

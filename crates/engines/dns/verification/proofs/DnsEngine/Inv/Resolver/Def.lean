@@ -3,6 +3,7 @@ import Library
 import Queue
 import DnsEngine.Inv.Resolver.Run
 import DnsEngine.Lemmas.Resolver.Select
+import DnsEngine.Record.Notation
 import DnsEngine.Record.Clause.Expire
 import DnsEngine.Effect.Retry.Restart
 import DnsEngine.Effect.Retry.RetryTcp
@@ -32,6 +33,8 @@ Partial correctness throughout: `Ok x P` says every `ok` result of `x` meets
 `P`; a call that fails or does not return is not a step of a run. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
+open fictionet_core.addresses
+open DnsEngineNotation
 
 namespace DnsResolverInv
 
@@ -76,13 +79,10 @@ def Ok {α : Type _} (x : Result α) (P : α → Prop) : Prop := ∀ a, x = ok a
 def portFin (p : U16) : Fin (2 ^ 16) := ⟨p.bv.toNat, p.bv.isLt⟩
 
 /-- An endpoint as the spec's: its four or sixteen octets and its port. -/
-def epOf (e : Endpoint) : Dns.Endpoint :=
-  ⟨(e.addr.val.take (if e.wide then 16 else 4)).map (fun b : U8 => UInt8.ofBitVec b.bv),
-    portFin e.port⟩
+def epOf (e : Endpoint) : Dns.Endpoint := ⟨addrOf(e.address), portFin e.port⟩
 
 /-- An address's octets. -/
-def addrOf (a : Address) : Dns.Bytes :=
-  (a.addr.val.take (if a.wide then 16 else 4)).map (fun b : U8 => UInt8.ofBitVec b.bv)
+def addrOf (a : Address) : Dns.Bytes := addrOf(a)
 
 /-- The ports the configuration excludes. -/
 def excludedOf (cfg : Config P X) : List (Fin (2 ^ 16)) :=

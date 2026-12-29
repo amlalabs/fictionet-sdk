@@ -14,6 +14,7 @@ iterations (`LoopFold`) with one `UdpWaitStep` per server.
 This file is the only one that unfolds `tick.udp_wait`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib Loop
+open fictionet_core.addresses
 
 set_option autoImplicit false
 

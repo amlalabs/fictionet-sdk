@@ -12,6 +12,7 @@ query ID `id`, or `none`. `tcp_connection_effect` states a run as
 This file is the only one that unfolds `tick.Dns.tcp_connection`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib Loop
+open fictionet_core.addresses
 
 set_option autoImplicit false
 

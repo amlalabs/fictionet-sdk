@@ -10,7 +10,6 @@ import DnsEngine.Effect.Rtt.Remember
 import DnsEngine.Effect.Table.Remove
 import DnsEngine.Effect.Table.Transmission
 import DnsEngine.Effect.Route.Same
-import DnsEngine.Effect.Endpoint.Same
 import DnsEngine.Effect.Reply.ClassifyHeader
 import DnsEngine.Effect.Reply.Truncation
 import DnsEngine.Effect.Reply.EdnsRefused
@@ -24,6 +23,7 @@ import DnsEngine.Effect.Reply.RouteServer
 import DnsEngine.Effect.Reply.Replied
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
+open fictionet_core.addresses
 
 namespace DnsResolverLog
 open DnsResolverInv DnsEngineCancel
@@ -469,10 +469,7 @@ theorem reply_lookup_att (inst : message.Octets B)
           cases hsame
         | Udp loc' rem' =>
           rw [har, DnsEffect.Lib.routeSame_udp, Bool.and_eq_true] at hsame
-          obtain ⟨r4, hr4, hiff⟩ := DnsEngineTakeReplyServer.endpoint_same_iff rem' rem
-          rw [DnsEffect.Lib.endpoint_same_eq, ok.injEq] at hr4
-          subst hr4
-          exact .udp loc' rem' har (hiff.mp hsame.2)
+          exact .udp loc' rem' har (congrArg epOf (of_decide_eq_true hsame.2))
 
 /-- The row `take_reply` picked is the live row at its position. -/
 theorem pick_live {inst : message.Octets B} {s : Dns L S A C Q P X} {at_ : Usize} {route : Route}

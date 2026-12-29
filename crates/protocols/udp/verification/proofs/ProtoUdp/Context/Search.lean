@@ -21,7 +21,7 @@ import ProtoUdp.Effect.SpecificDestinationValid
 Proves the byte-comparison, slice-search, zero-checksum, and specific-destination
 lemmas through `ProtoUdpEffect.*`. -/
 
-open Aeneas Aeneas.Std Result fictionet_proto_udp
+open Aeneas Aeneas.Std Result fictionet_core fictionet_proto_udp
 
 namespace UdpContext
 
@@ -30,12 +30,12 @@ set_option quotPrecheck false in
 local notation:max "octs " l:max => List.map (fun b : U8 => (⟨b.bv⟩ : UInt8)) l
 
 set_option quotPrecheck false in
-/-- Map a translated `SpecificDestination` to the spec's `Option Udp.Bytes`. -/
+/-- Map a specific destination to the spec's `Option Udp.Bytes`. -/
 local notation:max "specSd " sd:max =>
   match sd with
-  | datagram.SpecificDestination.None => (none : Option Udp.Bytes)
-  | datagram.SpecificDestination.V4 x => some (octs x.val)
-  | datagram.SpecificDestination.V6 x => some (octs x.val)
+  | none => (none : Option Udp.Bytes)
+  | some (.V4 x) => some (octs x.val)
+  | some (.V6 x) => some (octs x.val)
 
 /-! ## Basic byte and list helpers -/
 
@@ -243,7 +243,7 @@ theorem tunnel_enabled_core (entries : Slice datagram.TunnelRange)
       rw [hcond] at htr
       cases htr
 
-theorem contains_v4_run_spec (addrs : Slice datagram.IpAddress) (target : Std.Array U8 4#usize) :
+theorem contains_v4_run_spec (addrs : Slice addresses.Address) (target : Std.Array U8 4#usize) :
     ∃ b, ProtoUdpEffect.ContainsV4Run addrs target b ∧
       (b = true ↔ octs target.val ∈
         addrs.val.map (fun x => match x with | .V4 a => octs a.val | .V6 a => octs a.val)) := by
@@ -291,7 +291,7 @@ theorem contains_v4_run_spec (addrs : Slice datagram.IpAddress) (target : Std.Ar
         simp only [ProtoUdpEffect.isV4EqValue] at hm
         exact Bool.false_ne_true (hm ▸ (eq_v4_value_iff a target).2 heq)
 
-theorem contains_v6_run_spec (addrs : Slice datagram.IpAddress) (target : Std.Array U8 16#usize) :
+theorem contains_v6_run_spec (addrs : Slice addresses.Address) (target : Std.Array U8 16#usize) :
     ∃ b, ProtoUdpEffect.ContainsV6Run addrs target b ∧
       (b = true ↔ octs target.val ∈
         addrs.val.map (fun x => match x with | .V4 a => octs a.val | .V6 a => octs a.val)) := by
@@ -350,7 +350,7 @@ theorem contains_v6_run_spec (addrs : Slice datagram.IpAddress) (target : Std.Ar
           subst hdet
           exact Bool.false_ne_true (hiff0.2 heq)
 
-theorem has_any_v4_run_spec (addrs : Slice datagram.IpAddress) :
+theorem has_any_v4_run_spec (addrs : Slice addresses.Address) :
     ∃ b, ProtoUdpEffect.HasAnyV4Run addrs b ∧
       (b = false ↔ ∀ a ∈ addrs.val.map
         (fun x => match x with | .V4 v => octs v.val | .V6 v => octs v.val), a.length ≠ 4) := by
@@ -480,7 +480,7 @@ private theorem sd_some_v6_false {v : Std.Array U8 16#usize} {ifaces : List Udp.
   simp at hlen
 
 theorem specific_destination_valid_core (a : datagram.Addresses) (bk : datagram.BroadcastKind)
-    (sd : datagram.SpecificDestination) (iface : Slice datagram.IpAddress)
+    (sd : Option addresses.Address) (iface : Slice addresses.Address)
     (ctx : Udp.RecvCtx)
     (ha : match a, ctx.addrs with
       | datagram.Addresses.V4 s d, Udp.IpAddrs.v4 s' d' _ _ => octs s.val = s' ∧ octs d.val = d'
@@ -527,9 +527,8 @@ theorem specific_destination_valid_core (a : datagram.Addresses) (bk : datagram.
       | true =>
         have hg := hgrp_iff.1 hgrp
         simp only [hg, ↓reduceIte]
-        cases sd with
-        | None =>
-          obtain ⟨has4, hrun, hhas4⟩ := has_any_v4_run_spec iface
+        rcases sd with _ | v | v
+        · obtain ⟨has4, hrun, hhas4⟩ := has_any_v4_run_spec iface
           refine ⟨!has4, ProtoUdpEffect.specific_destination_valid_of_run
             (.v4_group hfirst_ok hgrp (.none hrun)), ?_⟩
           rw [← hif] at hhas4
@@ -541,8 +540,7 @@ theorem specific_destination_valid_core (a : datagram.Addresses) (bk : datagram.
             cases h with
             | inl h1 => exact (sd_none_left h1).elim
             | inr h2 => exact h2.2
-        | V4 v =>
-          obtain ⟨b, hrun, hb⟩ := contains_v4_run_spec iface v
+        · obtain ⟨b, hrun, hb⟩ := contains_v4_run_spec iface v
           refine ⟨b, ProtoUdpEffect.specific_destination_valid_of_run
             (.v4_group hfirst_ok hgrp (.v4 hrun)), ?_⟩
           rw [hb, ← hif, ← hsd]
@@ -555,8 +553,7 @@ theorem specific_destination_valid_core (a : datagram.Addresses) (bk : datagram.
             cases h with
             | inl h1 => exact sd_some_mem h1
             | inr h2 => cases h2.1
-        | V6 v =>
-          refine ⟨false, ProtoUdpEffect.specific_destination_valid_of_run
+        · refine ⟨false, ProtoUdpEffect.specific_destination_valid_of_run
             (.v4_group hfirst_ok hgrp .v6), ?_⟩
           simp only [Bool.false_eq_true, false_iff, ← hsd]
           intro h
@@ -568,16 +565,13 @@ theorem specific_destination_valid_core (a : datagram.Addresses) (bk : datagram.
             (224 ≤ ((octs dst.val).headD 0).toNat ∧ ((octs dst.val).headD 0).toNat < 240)) := by
           intro h; have := hgrp_iff.2 h; rw [hgrp] at this; cases this
         simp only [hng, ↓reduceIte]
-        cases sd with
-        | None =>
-          exact ⟨false, ProtoUdpEffect.specific_destination_valid_of_run
+        rcases sd with _ | v | v
+        · exact ⟨false, ProtoUdpEffect.specific_destination_valid_of_run
             (.v4_unicast hfirst_ok hgrp .none), by simp [← hsd]⟩
-        | V4 v =>
-          refine ⟨ProtoUdpEffect.eqV4Value v dst, ProtoUdpEffect.specific_destination_valid_of_run
+        · refine ⟨ProtoUdpEffect.eqV4Value v dst, ProtoUdpEffect.specific_destination_valid_of_run
             (.v4_unicast hfirst_ok hgrp .v4), ?_⟩
           rw [eq_v4_value_iff, ← hsd]; simp
-        | V6 v =>
-          refine ⟨false, ProtoUdpEffect.specific_destination_valid_of_run
+        · refine ⟨false, ProtoUdpEffect.specific_destination_valid_of_run
             (.v4_unicast hfirst_ok hgrp .v6), ?_⟩
           rw [← hsd]
           simp only [Bool.false_eq_true, false_iff, Option.some.injEq]
@@ -588,17 +582,14 @@ theorem specific_destination_valid_core (a : datagram.Addresses) (bk : datagram.
     · cases ha
     · rename_i src dst s' d' hs' hd'
       obtain ⟨rfl, rfl⟩ := ha
-      cases sd with
-      | None =>
-        exact ⟨false, ProtoUdpEffect.specific_destination_valid_of_run (.v6 .none), by simp [← hsd]⟩
-      | V4 v =>
-        refine ⟨false, ProtoUdpEffect.specific_destination_valid_of_run (.v6 .v4), ?_⟩
+      rcases sd with _ | v | v
+      · exact ⟨false, ProtoUdpEffect.specific_destination_valid_of_run (.v6 .none), by simp [← hsd]⟩
+      · refine ⟨false, ProtoUdpEffect.specific_destination_valid_of_run (.v6 .v4), ?_⟩
         simp only [Bool.false_eq_true, false_iff, ← hsd, Option.some.injEq]
         intro heq
         have hl := congrArg List.length heq
         simp at hl
-      | V6 v =>
-        obtain ⟨b, hrun, hb⟩ := eq_v6_run_spec v dst
+      · obtain ⟨b, hrun, hb⟩ := eq_v6_run_spec v dst
         refine ⟨b, ProtoUdpEffect.specific_destination_valid_of_run (.v6 (.v6 hrun)), ?_⟩
         rw [hb, ← hsd]; simp
   obtain ⟨b, hb, hiff⟩ := hcore

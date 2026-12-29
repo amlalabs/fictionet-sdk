@@ -3,6 +3,7 @@ import Dns.Facts.ProtoSpec
 import DnsEngine.Effect.Lib.Bind
 import DnsEngine.Effect.Tick.UdpSource
 import DnsEngine.Effect.Tick.UdpRoute
+import DnsEngine.Lemmas.Resolver.Endpoint
 import DnsEngine.Lemmas.Resolver.UsablePort
 import DnsEngine.Record.Clause.UdpRoute
 import DnsEngine.Record.Notation
@@ -49,9 +50,8 @@ theorem udp_route_rfc
     have hbt : bu = true := DnsEffect.Lib.ok_inj (hbu.symm.trans use)
     obtain ⟨hrange, hnex⟩ := hbu_iff.mp hbt
     obtain ⟨loc, rem, hs⟩ := ((DnsEffect.Tick.udp_source_effect _ _ _ _ _ _).mp src).some
-    have hfam : Dns.Endpoint.SameFamily epOf(loc) epOf(rem) := by
-      simp [Dns.Endpoint.SameFamily, hs.wide_eq, List.length_map, List.length_take,
-        loc.addr.property, rem.addr.property]
+    have hfam : Dns.Endpoint.SameFamily epOf(loc) epOf(rem) := 
+      (DnsEngineConfig.same_family_iff loc rem).mpr hs.family
     exact udp_route_facts_iff.mpr
       { range := hrange, not_excluded := hnex,
         source := ⟨loc, rem, udp_route_source_iff.mpr

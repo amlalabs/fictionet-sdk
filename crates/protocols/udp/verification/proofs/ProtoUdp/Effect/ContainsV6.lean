@@ -18,35 +18,35 @@ import all FictionetProtoUdp.Groups.datagram_contains_v6_loop
 @[expose] public section
 
 open Aeneas Aeneas.Std Result
-open fictionet_proto_udp
+open fictionet_core.addresses fictionet_proto_udp
 
 set_option autoImplicit false
 
 namespace ProtoUdpEffect
 
 /-- Entry `i` matches IPv6 `target`: the search stops with `true`. -/
-inductive ContainsV6Hit (addresses : Slice datagram.IpAddress) (target : Std.Array U8 16#usize)
+inductive ContainsV6Hit (addresses : Slice Address) (target : Std.Array U8 16#usize)
     (i : Usize) : Bool → Prop
-  | mk {ia : datagram.IpAddress}
+  | mk {ia : Address}
       (at_i : Slice.index_usize addresses i = ok ia)
       (matched : IsV6EqRun ia target true) :
       ContainsV6Hit addresses target i true
 
 /-- Entry `i` does not match IPv6 `target`: the search continues to `i + 1`. -/
-inductive ContainsV6Skip (addresses : Slice datagram.IpAddress) (target : Std.Array U8 16#usize)
+inductive ContainsV6Skip (addresses : Slice Address) (target : Std.Array U8 16#usize)
     (i : Usize) : Prop
-  | mk {ia : datagram.IpAddress}
+  | mk {ia : Address}
       (at_i : Slice.index_usize addresses i = ok ia)
       (missed : IsV6EqRun ia target false) :
       ContainsV6Skip addresses target i
 
 /-- What a run of `contains_v6`'s loop answers. -/
-abbrev ContainsV6LoopRun (addresses : Slice datagram.IpAddress) (target : Std.Array U8 16#usize) :
+abbrev ContainsV6LoopRun (addresses : Slice Address) (target : Std.Array U8 16#usize) :
     Usize → Bool → Prop :=
   Loop.LoopFirst (Slice.len addresses)
     (ContainsV6Skip addresses target) (ContainsV6Hit addresses target) false
 
-private theorem contains_v6_hit_skip_absurd {addresses : Slice datagram.IpAddress}
+private theorem contains_v6_hit_skip_absurd {addresses : Slice Address}
     {target : Std.Array U8 16#usize} {i : Usize} {r : Bool}
     (hh : ContainsV6Hit addresses target i r) (hs : ContainsV6Skip addresses target i) :
     False := by
@@ -55,7 +55,7 @@ private theorem contains_v6_hit_skip_absurd {addresses : Slice datagram.IpAddres
     rw [ha1, Result.ok.injEq] at ha2; subst ha2
     exact absurd (Library.ok_inj ((is_v6_eq_of_run hm1).symm.trans (is_v6_eq_of_run hm2))) (by decide)
 
-private theorem contains_v6_loop_iff (addresses : Slice datagram.IpAddress)
+private theorem contains_v6_loop_iff (addresses : Slice Address)
     (target : Std.Array U8 16#usize) (i : Usize) (out : Bool) :
     datagram.contains_v6_loop addresses target i = ok out ↔
       ContainsV6LoopRun addresses target i out := by
@@ -99,20 +99,20 @@ private theorem contains_v6_loop_iff (addresses : Slice datagram.IpAddress)
           exact hrest
 
 /-- What a run of `datagram::contains_v6` answers. -/
-inductive ContainsV6Run (addresses : Slice datagram.IpAddress) (target : Std.Array U8 16#usize) :
+inductive ContainsV6Run (addresses : Slice Address) (target : Std.Array U8 16#usize) :
     Bool → Prop
   | mk {out : Bool}
       (loop : ContainsV6LoopRun addresses target 0#usize out) :
       ContainsV6Run addresses target out
 
-theorem contains_v6_to_run {addresses : Slice datagram.IpAddress} {target : Std.Array U8 16#usize}
+theorem contains_v6_to_run {addresses : Slice Address} {target : Std.Array U8 16#usize}
     {out : Bool} (h : datagram.contains_v6 addresses target = ok out) :
     ContainsV6Run addresses target out := by
   unfold datagram.contains_v6 at h
   have hrl := (contains_v6_loop_iff addresses target 0#usize out).mp h
   exact .mk hrl
 
-theorem contains_v6_of_run {addresses : Slice datagram.IpAddress} {target : Std.Array U8 16#usize}
+theorem contains_v6_of_run {addresses : Slice Address} {target : Std.Array U8 16#usize}
     {out : Bool} (run : ContainsV6Run addresses target out) :
     datagram.contains_v6 addresses target = ok out := by
   unfold datagram.contains_v6
@@ -120,7 +120,7 @@ theorem contains_v6_of_run {addresses : Slice datagram.IpAddress} {target : Std.
   | .mk (loop := hl) => exact (contains_v6_loop_iff addresses target 0#usize out).mpr hl
 
 /-- `datagram::contains_v6` returns `out` if and only if a `ContainsV6Run` yields `out`. -/
-theorem contains_v6_effect (addresses : Slice datagram.IpAddress) (target : Std.Array U8 16#usize)
+theorem contains_v6_effect (addresses : Slice Address) (target : Std.Array U8 16#usize)
     (out : Bool) :
     datagram.contains_v6 addresses target = ok out ↔
       ContainsV6Run addresses target out :=

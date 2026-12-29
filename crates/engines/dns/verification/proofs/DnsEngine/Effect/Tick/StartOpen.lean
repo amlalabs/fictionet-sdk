@@ -15,6 +15,7 @@ two credits, and the connect is queued. `start_open_effect` states a run as
 `StartOpenRun`; it is the only proof that unfolds `tick.Dns.start_open`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsResolverRecord DnsEffect.Lib
+open fictionet_core.addresses
 
 set_option autoImplicit false
 

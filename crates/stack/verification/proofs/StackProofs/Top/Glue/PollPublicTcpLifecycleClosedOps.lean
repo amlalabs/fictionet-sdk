@@ -88,7 +88,7 @@ theorem socketSet_release_tcp_keeps_udp
 /-- `TcpSockets.connect` preserves both `device_ip_mtu` and `addressing`. -/
 theorem tcpSockets_connect_keeps_addressing_and_mtu
     {ts ts' : TcpSocks} {i i' : iface.InterfaceOf R MB}
-    {h : sockets.TcpHandle} {remote : sockets.Endpoint} {ep : sockets.ListenEndpoint}
+    {h : sockets.TcpHandle} {remote : addresses.Endpoint} {ep : sockets.ListenEndpoint}
     {res : core.result.Result Unit sockets.tcp.ConnectError}
     (run : sockets.tcp_calls.TcpSockets.connect tcp ts h i remote ep = ok (res, ts', i')) :
     i'.cx.device_ip_mtu = i.cx.device_ip_mtu ∧ i'.cx.addressing = i.cx.addressing :=

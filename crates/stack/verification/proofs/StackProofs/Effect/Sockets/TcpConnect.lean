@@ -145,7 +145,7 @@ def tcpConnectError : TcpError → sockets.tcp.ConnectError
 
 /-- `connect`, with one case for each place it ends. -/
 inductive ConnectRan (tcp : sockets.TcpMemory TM TE B G C O) (s : TcpSocks) (h : sockets.TcpHandle)
-    (i : iface.InterfaceOf R MB) (remote : sockets.Endpoint) (endpoint : sockets.ListenEndpoint) :
+    (i : iface.InterfaceOf R MB) (remote : addresses.Endpoint) (endpoint : sockets.ListenEndpoint) :
     core.result.Result Unit sockets.tcp.ConnectError → TcpSocks → iface.InterfaceOf R MB → Prop
   /-- The handle names no socket. -/
   | stale (row : sockets.tcp.TcpSockets.row_of tcp s h = ok (.Err ())) :
@@ -177,7 +177,7 @@ inductive ConnectRan (tcp : sockets.TcpMemory TM TE B G C O) (s : TcpSocks) (h :
         | .Err why => answer = .Err (tcpConnectError why) ∧ b = last) :
       ConnectRan tcp s h i remote endpoint answer b { i with cx := context }
 
-theorem tcpSockets_connect_ran {h : sockets.TcpHandle} {i i' : iface.InterfaceOf R MB} {remote : sockets.Endpoint}
+theorem tcpSockets_connect_ran {h : sockets.TcpHandle} {i i' : iface.InterfaceOf R MB} {remote : addresses.Endpoint}
     {endpoint : sockets.ListenEndpoint} {answer}
     (run : sockets.tcp_calls.TcpSockets.connect tcp s h i remote endpoint = ok (answer, b, i')) :
     ConnectRan tcp s h i remote endpoint answer b i' := by
@@ -223,7 +223,7 @@ theorem tcpSockets_connect_ran {h : sockets.TcpHandle} {i i' : iface.InterfaceOf
     next no => cases Library.ok_inj run; exact .busy row read (Bool.eq_false_of_not_eq_true no)
 
 /-- `connect` leaves the interface's context, or draws one port from it. -/
-theorem tcpSockets_connect_context {h : sockets.TcpHandle} {i i' : iface.InterfaceOf R MB} {remote : sockets.Endpoint}
+theorem tcpSockets_connect_context {h : sockets.TcpHandle} {i i' : iface.InterfaceOf R MB} {remote : addresses.Endpoint}
     {endpoint : sockets.ListenEndpoint} {answer}
     (run : sockets.tcp_calls.TcpSockets.connect tcp s h i remote endpoint = ok (answer, b, i')) :
     i'.cx = i.cx ∨ ∃ port, iface.context.Context.draw_port i.cx = ok (port, i'.cx) := by
@@ -232,7 +232,7 @@ theorem tcpSockets_connect_context {h : sockets.TcpHandle} {i i' : iface.Interfa
   | asked _ _ _ _ port_ => exact (tcpConnectPort_ran port_).imp (·.2.2) fun drew => ⟨_, drew.2⟩
 
 /-- A drawn port is all that `connect` changes in the interface. -/
-theorem tcpSockets_connect_frame {h : sockets.TcpHandle} {i i' : iface.InterfaceOf R MB} {remote : sockets.Endpoint}
+theorem tcpSockets_connect_frame {h : sockets.TcpHandle} {i i' : iface.InterfaceOf R MB} {remote : addresses.Endpoint}
     {endpoint : sockets.ListenEndpoint} {answer}
     (run : sockets.tcp_calls.TcpSockets.connect tcp s h i remote endpoint = ok (answer, b, i')) :
     i' = { i with cx := { i.cx with ports := i'.cx.ports } } := by

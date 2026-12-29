@@ -9,7 +9,6 @@ import DnsEngine.Lemmas.Resolver.TakeReply.Retry
 import DnsEngine.Lemmas.Resolver.TakeReply.Fault
 import DnsEngine.Effect.Lib.Bind
 import DnsEngine.Record.Resolver.WithRow
-import DnsEngine.Effect.Endpoint.Same
 import DnsEngine.Effect.Table.Any
 import DnsEngine.Effect.Lookup.ServerCount
 import DnsEngine.Effect.Reply.ServerAt
@@ -23,8 +22,6 @@ import DnsEngine.Record.Notation
 
 /-! # Which server a reply came from, and the reply step's rewrites
 
-* `endpoint_same_iff`: `Endpoint::same` is equality of the endpoints `rfc/dns`
-  reads (address octets of the family, port);
 * `server_at_spec`, `route_server_spec`: the
   server of the lookup a reply on a route came from: the first configured
   server equal to the UDP route's remote end, or to the remote end of the
@@ -36,6 +33,7 @@ import DnsEngine.Record.Notation
 Each reads its function through that function's effect lemma. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
+open fictionet_core.addresses
 open DnsEngineNotation
 
 namespace DnsEngineTakeReplyServer
@@ -43,43 +41,16 @@ namespace DnsEngineTakeReplyServer
 
 variable {B : Type} {L S A C Q P X R : Std.Usize}
 
-theorem endpoint_same_iff (x y : Endpoint) :
-    ∃ r, Endpoint.same x y = ok r ∧ (r = true ↔ epOf(x) = epOf(y)) := by
-  obtain ⟨ra, hra, hiff, -⟩ := DnsEngineConfig.endpoint_same_addr_rfc x y
-  rw [DnsEffect.Lib.endpoint_same_addr_eq] at hra
-  refine ⟨_, DnsEffect.Lib.endpoint_same_eq x y, ?_⟩
-  unfold DnsEffect.Lib.endpointSame
-  rw [DnsEffect.Lib.ok_inj hra]
-  by_cases hp : x.port = y.port
-  · rw [decide_eq_true hp, Bool.true_and, hiff]
-    constructor
-    · intro ha
-      have hfin : (Fin.mk x.port.bv.toNat x.port.bv.isLt : Fin (2 ^ 16)) =
-          Fin.mk y.port.bv.toNat y.port.bv.isLt := by
-        apply Fin.ext; exact congrArg UScalar.val hp
-      exact congrArg₂ Dns.Endpoint.mk ha hfin
-    · intro heq; exact congrArg Dns.Endpoint.addr heq
-  · rw [decide_eq_false hp, Bool.false_and]
-    constructor
-    · intro hf; cases hf
-    · intro heq
-      have hport := congrArg (fun e : Dns.Endpoint => e.port.val) heq
-      exact absurd (UScalar.eq_of_val_eq hport) hp
-
 /-- The server count a lookup uses. -/
 theorem server_count_spec (l : Lookup S) :
     lookup.server_count l = ok (if l.server_count < S then l.server_count else S) :=
   DnsEffect.Lookup.server_count_eq l
 
-/-- A server not the same as `remote`: `server_at` passes it over. -/
+/-- A server other than `remote`: `server_at` passes it over. -/
 private theorem miss_of_ne (l : Lookup S) (remote : Endpoint) (j : Std.Usize) (hj : j.val < S.val)
     (hne : epOf(l.servers.val[j.val]'(by rw [l.servers.property]; exact hj)) ≠ epOf(remote)) :
-    DnsEffect.Reply.ServerAtMiss l remote j := by
-  obtain ⟨r, hr, hiff⟩ := endpoint_same_iff (l.servers.val[j.val]'(by rw [l.servers.property]; exact hj))
-    remote
-  cases r with
-  | true => exact absurd (hiff.mp rfl) hne
-  | false => exact .miss (DnsEffect.Table.index_live l.servers j hj) hr
+    DnsEffect.Reply.ServerAtMiss l remote j :=
+  .miss (DnsEffect.Table.index_live l.servers j hj) (fun same => hne (by rw [same]))
 
 /-- What `server_at` answered, as `server_at_spec` reads it. -/
 private structure ServerAtFacts (p : Pending S A) (remote : Endpoint) (n k : Std.Usize) : Prop where
@@ -116,27 +87,25 @@ private theorem server_at_walk (p : Pending S A) (remote : Endpoint) (n : Std.Us
     intro pos hm hle hpre
     have hlt : pos.val < n.val := by omega
     have hS : pos.val < S.val := by omega
-    obtain ⟨r, hr, hiff⟩ := endpoint_same_iff
-      (p.request.servers.val[pos.val]'(by rw [p.request.servers.property]; exact hS)) remote
-    cases r with
-    | true =>
-      have hbefore : ∀ j : Std.Usize, j < pos → DnsEffect.Reply.ServerAtMiss p.request remote j :=
+    have read := DnsEffect.Table.index_live p.request.servers pos hS
+    by_cases same :
+      p.request.servers.val[pos.val]'(by rw [p.request.servers.property]; exact hS) = remote
+    · have hbefore : ∀ j : Std.Usize, j < pos → DnsEffect.Reply.ServerAtMiss p.request remote j :=
         fun j hj => miss_of_ne p.request remote j (by scalar_tac)
           (hpre j.val (by scalar_tac) (by scalar_tac))
       have hpn : pos < n := by scalar_tac
       have hpS : pos < S := by scalar_tac
       exact ⟨pos, {
-        run := .found hcount hpn hpS (DnsEffect.Table.index_live _ pos hS) hr hbefore
+        run := .found hcount hpn hpS (same ▸ read) hbefore
         bound := Or.inr hlt
         ne_before := hpre
-        eq_found := fun _ _ => hiff.mp rfl }⟩
-    | false =>
-      obtain ⟨pos1, -, hv⟩ := DnsEffect.Lib.ok_of_spec
+        eq_found := fun _ _ => by rw [same] }⟩
+    · obtain ⟨pos1, -, hv⟩ := DnsEffect.Lib.ok_of_spec
         (UScalar.add_spec (x := pos) (y := 1#usize) (by scalar_tac))
       have hv' : pos1.val = pos.val + 1 := by simpa using hv
       exact ih pos1 (by omega) (by omega) (fun j hj h => by
         by_cases hjp : j = pos.val
-        · subst hjp; intro heq; exact absurd (hiff.mpr heq) (by simp)
+        · subst hjp; exact fun heq => same ((DnsEngineConfig.endpoint_inj _ _).mp heq)
         · exact hpre j hj (by omega))
 
 /-- What `server_at` answers: `k`, the first of the lookup's servers equal to

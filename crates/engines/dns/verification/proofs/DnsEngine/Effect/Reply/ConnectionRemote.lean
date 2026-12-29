@@ -10,6 +10,7 @@ import DnsEngine.Effect.Lib.Bind
 This file is the only one that unfolds `reply.connection_remote`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
+open fictionet_core.addresses
 
 set_option autoImplicit false
 

@@ -14,6 +14,7 @@ route's key to the clock. `touch_effect` states a run as `TouchRun`; this
 file is the only one that unfolds `tick.Dns.touch` or names its loop. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsResolverRecord DnsEffect.Lib
+open fictionet_core.addresses
 
 set_option autoImplicit false
 

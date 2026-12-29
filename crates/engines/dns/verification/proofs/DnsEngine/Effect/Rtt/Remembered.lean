@@ -12,6 +12,7 @@ row of the cache. `remembered_effect` states a run as `RememberedRun`.
 This file is the only one that unfolds `rtt.Dns.remembered`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
+open fictionet_core.addresses
 
 set_option autoImplicit false
 

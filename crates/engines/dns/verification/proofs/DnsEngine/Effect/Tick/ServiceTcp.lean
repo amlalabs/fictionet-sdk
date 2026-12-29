@@ -14,6 +14,7 @@ states a run as `ServiceTcpRun`; this file is the only proof that unfolds
 `tick.Dns.service_tcp`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
+open fictionet_core.addresses
 
 set_option autoImplicit false
 

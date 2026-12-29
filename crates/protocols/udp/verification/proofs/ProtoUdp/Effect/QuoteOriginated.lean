@@ -18,14 +18,14 @@ the only file that unfolds `datagram.quote_originated`. -/
 @[expose] public section
 
 open Aeneas Aeneas.Std Result
-open fictionet_proto_udp
+open fictionet_core.addresses fictionet_proto_udp
 
 set_option autoImplicit false
 
 namespace ProtoUdpEffect
 
 /-- Checking whether the quoted source address belongs to `local_addresses`. -/
-inductive QuoteOwnedRun (local_addresses : Slice datagram.IpAddress) :
+inductive QuoteOwnedRun (local_addresses : Slice Address) :
     datagram.Addresses → Bool → Prop
   | v4 {source destination : Std.Array U8 4#usize} {owned : Bool}
       (contains_run : ContainsV4Run local_addresses source owned) :
@@ -36,7 +36,7 @@ inductive QuoteOwnedRun (local_addresses : Slice datagram.IpAddress) :
 
 /-- What a run of `datagram::quote_originated` answers. -/
 inductive QuoteOriginatedRun {T : Type} (inst : datagram.LocalPorts T)
-    (quote : datagram.IcmpQuote) (local_addresses : Slice datagram.IpAddress) (ports : T) :
+    (quote : datagram.IcmpQuote) (local_addresses : Slice Address) (ports : T) :
     Bool → Prop
   | not_owned
       (owned_run : QuoteOwnedRun local_addresses quote.addresses false) :
@@ -47,7 +47,7 @@ inductive QuoteOriginatedRun {T : Type} (inst : datagram.LocalPorts T)
       QuoteOriginatedRun inst quote local_addresses ports out
 
 theorem quote_originated_to_run {T : Type} {inst : datagram.LocalPorts T}
-    {quote : datagram.IcmpQuote} {local_addresses : Slice datagram.IpAddress} {ports : T}
+    {quote : datagram.IcmpQuote} {local_addresses : Slice Address} {ports : T}
     {out : Bool}
     (h : datagram.quote_originated inst quote local_addresses ports = ok out) :
     QuoteOriginatedRun inst quote local_addresses ports out := by
@@ -71,7 +71,7 @@ theorem quote_originated_to_run {T : Type} {inst : datagram.LocalPorts T}
     subst h1
     exact .not_owned hro
 
-private theorem quote_owned_eval {local_addresses : Slice datagram.IpAddress}
+private theorem quote_owned_eval {local_addresses : Slice Address}
     {addresses : datagram.Addresses} {owned : Bool} {α : Type}
     {f : Bool → Result α} (h : QuoteOwnedRun local_addresses addresses owned) :
     (do
@@ -84,7 +84,7 @@ private theorem quote_owned_eval {local_addresses : Slice datagram.IpAddress}
   | .v6 (contains_run := hc) => dsimp only; rw [contains_v6_of_run hc, bind_ok]
 
 theorem quote_originated_of_run {T : Type} {inst : datagram.LocalPorts T}
-    {quote : datagram.IcmpQuote} {local_addresses : Slice datagram.IpAddress} {ports : T}
+    {quote : datagram.IcmpQuote} {local_addresses : Slice Address} {ports : T}
     {out : Bool}
     (run : QuoteOriginatedRun inst quote local_addresses ports out) :
     datagram.quote_originated inst quote local_addresses ports = ok out := by
@@ -101,7 +101,7 @@ theorem quote_originated_of_run {T : Type} {inst : datagram.LocalPorts T}
 /-- `datagram::quote_originated` returns `out` if and only if a
 `QuoteOriginatedRun` yields `out`. -/
 theorem quote_originated_effect {T : Type} (inst : datagram.LocalPorts T)
-    (quote : datagram.IcmpQuote) (local_addresses : Slice datagram.IpAddress) (ports : T)
+    (quote : datagram.IcmpQuote) (local_addresses : Slice Address) (ports : T)
     (out : Bool) :
     datagram.quote_originated inst quote local_addresses ports = ok out ↔
       QuoteOriginatedRun inst quote local_addresses ports out :=

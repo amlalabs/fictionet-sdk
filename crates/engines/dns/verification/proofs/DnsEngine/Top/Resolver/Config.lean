@@ -2,7 +2,7 @@ import FictionetEngineDns
 import Dns.Spec.Resolver
 import DnsEngine.Effect.Lib.Bind
 import DnsEngine.Effect.Constants.ClockLimit
-import DnsEngine.Effect.Address.IsOf
+import DnsEngine.Lemmas.Resolver.Endpoint
 import DnsEngine.Effect.Config.UdpDelay
 import DnsEngine.Effect.Dns.New
 import DnsEngine.Effect.Config.TablesValid
@@ -96,37 +96,13 @@ theorem new_config_rfc
       have hhi := checks.no_history_hi
       exact ⟨by omega,
              by simp [TimersSpec.TickRate.s, TimersSpec.TickRate.millisecond]; omega⟩
-    have hv := DnsEffect.Config.tables_valid_eq cfg DnsEffect.Lib.addressIsOf
-      (fun e _ a _ => DnsEffect.Lib.address_is_of_eq a e)
-    have hval := DnsEffect.Lib.ok_inj (tables.symm.trans hv)
-    have hzp : (DnsEffect.Table.live cfg.sources cfg.source_count).any
-        (fun e => decide (e.port = 0#u16)) = false := by
-      cases hz : (DnsEffect.Table.live cfg.sources cfg.source_count).any
-          (fun e => decide (e.port = 0#u16)) with
-      | false => rfl
-      | true =>
-        unfold DnsEffect.Config.zeroPort at hval
-        simp [hz] at hval
     refine (new_config_iff cfg).mpr
       { min_interval := hmin_ok, no_history := hnh_ok, udp_receive := checks.udp_receive,
         work_limit := checks.work_limit_pos, retry_limit := checks.retry_pos,
         sources := fun i hiP hi => ?_ }
-    set e := cfg.sources.val[i]'(by rw [cfg.sources.property]; exact hiP)
-    have hmemi : e ∈ DnsEffect.Table.live cfg.sources cfg.source_count := by
-      unfold DnsEffect.Table.live
-      rw [List.mem_iff_getElem]
-      exact ⟨i, by simp [List.length_take, cfg.sources.property]; omega, by simp [e]⟩
-    have hne : e.port ≠ 0#u16 := fun hz => by
-      have hany : (DnsEffect.Table.live cfg.sources cfg.source_count).any
-          (fun e => decide (e.port = 0#u16)) = true :=
-        List.any_eq_true.mpr ⟨e, hmemi, decide_eq_true hz⟩
-      rw [hzp] at hany; cases hany
-    have hpos : 0 < e.port.val := by
-      have : e.port.val ≠ 0 := fun h => hne (UScalar.eq_of_val_eq h)
-      omega
-    refine ⟨?_, hpos⟩
-    cases e.wide with
-    | false => left; simp [List.length_map, List.length_take, e.addr.property]
-    | true => right; simp [List.length_map, List.length_take, e.addr.property]
+    obtain ⟨valid, call, iff⟩ := tables_valid_rfc cfg
+    rw [tables, ok.injEq] at call
+    exact (iff.mp call.symm _ (List.mem_take_iff_getElem.mpr
+      ⟨i, by rw [cfg.sources.property]; omega, rfl⟩)).1
 
 end DnsEngineConfig

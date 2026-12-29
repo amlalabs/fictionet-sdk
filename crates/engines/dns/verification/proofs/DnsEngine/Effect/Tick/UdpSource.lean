@@ -15,6 +15,7 @@ qualifies. `udp_source_effect` states a run as `UdpSourceRun`.
 This file is the only one that unfolds `tick.Dns.udp_source`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib Loop
+open fictionet_core.addresses
 
 set_option autoImplicit false
 
@@ -190,7 +191,7 @@ structure UdpSourceAt (s : Dns L S A C Q P X) (id port : U16) (route : Route) (l
     Prop where
   route_eq : route = .Udp loc rem
   port_eq : loc.port = port
-  wide_eq : loc.wide = rem.wide
+  family : EndpointsProofs.isV4 loc.address = EndpointsProofs.isV4 rem.address
   fresh : tick.Dns.fresh s route id = ok true
 
 /-- A route `udp_source` picks is a UDP route from a source with port
@@ -203,7 +204,7 @@ theorem UdpSourceRun.some {s : Dns L S A C Q P X} {slot server : Usize} {id port
     exact ⟨_, _, {
       route_eq := rfl
       port_eq := rfl
-      wide_eq := ((fits_effect _ _ _ _).mp fit).wide
+      family := fits_family fit
       fresh := fresh }⟩
 
 end DnsEffect.Tick

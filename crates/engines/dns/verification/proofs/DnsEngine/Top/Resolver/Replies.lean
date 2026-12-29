@@ -23,6 +23,7 @@ query) the reply matches as `Dns.ResolverResponseMatches` and
 `Dns.ResponseMatches` require. A reply with QR clear names no lookup. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
+open fictionet_core.addresses
 open DnsEngineNotation
 
 namespace DnsResolverInv

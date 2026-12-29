@@ -44,7 +44,7 @@ private theorem EphemeralTries.named {tries : U32} {answer} (tried : EphemeralTr
   | more _ _ _ _ _ _ rest => exact rest
 
 /-- A connect that is taken. `drawn`: the stack chose the port. -/
-theorem tcp_connect_taken {i i' : iface.InterfaceOf R MB} {handle : sockets.TcpHandle} {remote : sockets.Endpoint}
+theorem tcp_connect_taken {i i' : iface.InterfaceOf R MB} {handle : sockets.TcpHandle} {remote : addresses.Endpoint}
     {endpoint : sockets.ListenEndpoint}
     (run : sockets.tcp_calls.TcpSockets.connect tcp a handle i remote endpoint = ok (.Ok (), b, i')) :
     ∃ slot source drawn port nm mid, sockets.tcp.TcpSockets.row_of tcp a handle = ok (.Ok slot) ∧

@@ -11,6 +11,7 @@ import DnsEngine.Effect.Route.IsTcp
 import DnsEngine.Effect.Queue.Push
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
+open fictionet_core.addresses
 
 namespace DnsResolverLog
 

@@ -56,7 +56,7 @@ theorem noRoomForReset_of_held {next : p.TcpTable} {slot : Usize} {row : fiction
 
 /-- A pair with these two sockets is between the port and `remote`. -/
 theorem pairTo_of_sockets {pair : TcpProtoSpec.Lookup.Pair AddressesRoutes.Address} {source : AddressesRoutes.Address}
-    {remote : sockets.Endpoint} {port : U16} (here : pair.localSocket = ⟨source, .ofNat port.val⟩)
+    {remote : addresses.Endpoint} {port : U16} (here : pair.localSocket = ⟨source, .ofNat port.val⟩)
     (there : pair.remoteSocket = ⟨TcpProtoSpec.HostCalls.tcpToAddr remote.address, .ofNat remote.port.val⟩) :
     PairTo pair remote port := by
   unfold PairTo
@@ -65,7 +65,7 @@ theorem pairTo_of_sockets {pair : TcpProtoSpec.Lookup.Pair AddressesRoutes.Addre
   cases remote.address <;> exact ⟨rfl, rfl⟩
 
 /-- The ends of an open to `remote` are between the port and `remote`. -/
-theorem pairTo_of_ends {source : addresses.Address} {remote : sockets.Endpoint} {port : U16}
+theorem pairTo_of_ends {source : addresses.Address} {remote : addresses.Endpoint} {port : U16}
     {net : fictionet_proto_tcp.segment.Network}
     (one : fictionet_layer_tcp.network_of source remote.address = ok (some net)) :
     PairTo (TcpLayerTopInv.endsToPair ⟨net, port, remote.port⟩) remote port :=
@@ -74,7 +74,7 @@ theorem pairTo_of_ends {source : addresses.Address} {remote : sockets.Endpoint} 
 
 /-- The ring has no place for the resets that leave before a SYN from the port to `remote`. -/
 theorem noRoomForResets_of_held {next : p.TcpTable} {slot : Usize} {row : fictionet_layer_tcp.conn.Conn p.B p.G}
-    {source : addresses.Address} {remote : sockets.Endpoint} {port : U16} {net : fictionet_proto_tcp.segment.Network}
+    {source : addresses.Address} {remote : addresses.Endpoint} {port : U16} {net : fictionet_proto_tcp.segment.Network}
     (rel : TcpTop.TcpRel p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer s.tcp s.tcpKey s.cookieKey s.mtu
       (tcpAtMtu next.host s.mtu) r.tcpLog r.tcpEvents)
     (owner : g.nm handle = none ∧ TcpEffect.Unopened row ∨

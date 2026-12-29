@@ -52,7 +52,7 @@ inductive PublicAsk (p : PublicProfile) : Type where
   | releaseTcp (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
   | accept (listener : sockets.listener.Listening) (minted : ∀ h, listener.row = some h → h.tag ≠ 0#u64)
   | listen (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (endpoint : sockets.ListenEndpoint)
-  | connect (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (remote : sockets.Endpoint) (endpoint :
+  | connect (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (remote : addresses.Endpoint) (endpoint :
     sockets.ListenEndpoint)
   | setTcpOptions (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (options : sockets.tcp.TcpOptions)
   | closeTcp (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)

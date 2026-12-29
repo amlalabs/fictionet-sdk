@@ -36,6 +36,7 @@ import DnsEngine.Effect.Table.Uses
 import DnsEngine.Effect.Queue.Push
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
+open fictionet_core.addresses
 
 namespace DnsResolverLog
 
@@ -318,7 +319,7 @@ theorem udp_wait_some {life : List (LEv S)} (cfg : Config P X) (p : Pending S A)
       | other read family =>
         rw [DnsEffect.Table.index_live _ _ hk, ok.injEq] at read
         subst read
-        exact family ((DnsEffect.Tick.fits_effect _ _ _ true).mp hfit).wide
+        exact family (DnsEffect.Tick.fits_family hfit)
   | .due .. => rfl
 
 /-- RFC 7766 6.2.1: a due TCP lookup with a next server has an open to wait
@@ -471,15 +472,10 @@ theorem service_tcp_K {m : Nat} {tr : List (LEv S)}
         subst he
         rw [read, ok_eq_ok] at hp'
         subst hp'
-        obtain ⟨b, hb, hiff⟩ := DnsEngineTakeReplyServer.endpoint_same_iff
-          (s.connections.val[i.val]'(by rw [s.connections.property]; exact hi)).remote remote
-        rw [DnsEffect.Table.clientTo_test] at test
-        split at test
-        · rw [hb, ok_eq_ok] at test
-          obtain ⟨_, rfl⟩ := DnsResolverInv.arr_index _ _ _ toward
-          rw [srcOf_conn s h.inv.keysOk _ hc]
-          exact congrArg some (hiff.mp test)
-        · rw [ok_eq_ok] at test; cases test
+        rw [DnsEffect.Table.clientTo_test, ok_eq_ok, Bool.and_eq_true] at test
+        obtain ⟨_, rfl⟩ := DnsResolverInv.arr_index _ _ _ toward
+        rw [srcOf_conn s h.inv.keysOk _ hc]
+        exact congrArg (fun e => some (epOf e)) (of_decide_eq_true test.2)
 
 /-- The clause of `FailOk` for no servers, from a due lookup's row: what a
 removed server rests on, and the sends the run shows when the lookup has

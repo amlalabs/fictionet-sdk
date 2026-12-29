@@ -37,6 +37,7 @@ an immediate transmission to the next candidate server address."
 Each reads its function through that function's effect lemma. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
+open fictionet_core.addresses
 open DnsEngineNotation
 
 namespace DnsEngineTakeReplyFault

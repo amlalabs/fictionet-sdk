@@ -45,7 +45,7 @@ abbrev Polled (i : Net.Iface) (before : List (Slice U8)) (ss : Net.Sockets)
     ok (.SocketStateChanged, i', ⟨after, none⟩, ss')
 
 /-- The loopback address with a port. -/
-abbrev ended (port : U16) : sockets.Endpoint := ⟨.V4 home, port⟩
+abbrev ended (port : U16) : addresses.Endpoint := ⟨.V4 home, port⟩
 
 /-- From the constructors to the accepted connection: the two sockets, the listen and the connect,
 the SYN, its answer and the ACK, and the status the listener's `accept` reads. -/

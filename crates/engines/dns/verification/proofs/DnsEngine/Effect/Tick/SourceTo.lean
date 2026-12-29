@@ -11,6 +11,7 @@ as `SourceToRun`; this file is the only proof that unfolds
 `tick.Config.source_to` or its loop. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib Loop
+open fictionet_core.addresses
 
 set_option autoImplicit false
 

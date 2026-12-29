@@ -19,6 +19,7 @@ address space, a sections arena of at least one row, the frame keeping
 `Good`, and the zones served structured and of a class 1 to 253. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
+open fictionet_core.addresses
 open DnsResponderRun DnsResponderLift
 
 namespace DnsResponderAnswerAll

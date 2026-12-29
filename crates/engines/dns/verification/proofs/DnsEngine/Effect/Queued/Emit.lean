@@ -7,6 +7,7 @@ contents. The `queued_emit_*` equations give each kind; this is the only
 file that unfolds `Queued.emit`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
+open fictionet_core.addresses
 
 set_option autoImplicit false
 

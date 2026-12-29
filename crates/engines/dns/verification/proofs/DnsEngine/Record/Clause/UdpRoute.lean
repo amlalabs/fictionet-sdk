@@ -9,6 +9,7 @@ conclusion and `UdpRouteSource` the route it picked; `udp_route_facts_iff`
 and `udp_route_source_iff` say they are the statement's conjunctions. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
+open fictionet_core.addresses
 open DnsEngineNotation
 
 namespace DnsEngineRetry

@@ -2,8 +2,6 @@ import DnsEngine.Lemmas.Resolver.LogTickBase
 import DnsEngine.Effect.Lookup.Valid
 import DnsEngine.Effect.Lookup.Begin
 import DnsEngine.Effect.Names.NameValid
-import DnsEngine.Effect.Endpoint.Valid
-import DnsEngine.Effect.Endpoint.Same
 import DnsEngine.Effect.Dns.HandleInUse
 import DnsEngine.Effect.Dns.Begin
 import DnsEngine.Effect.Tick.Unreachable
@@ -42,21 +40,10 @@ theorem serverCount_cnt (r : Lookup S) : (DnsEffect.Lookup.serverCount r).val = 
 and each is valid and the same endpoint as none before it. -/
 theorem valid_true (req : Lookup S) (hv : lookup.valid req = ok true) :
     (DnsEffect.Lookup.serverCount req).val ≠ 0 ∧
-      DnsEffect.Lookup.serversOk req.servers (DnsEffect.Lookup.serverCount req)
-        DnsEffect.Lib.endpointValid DnsEffect.Lib.endpointSame = true := by
-  rw [DnsEffect.Lookup.valid_eq req _ (DnsEffect.Names.name_valid_eq _)
-    DnsEffect.Lib.endpointValid DnsEffect.Lib.endpointSame
-    (fun e _ => DnsEffect.Lib.endpoint_valid_eq e)
-    (fun a _ b _ => DnsEffect.Lib.endpoint_same_eq a b), ok.injEq] at hv
+      DnsEffect.Lookup.serversOk req.servers (DnsEffect.Lookup.serverCount req) = true := by
+  rw [DnsEffect.Lookup.valid_eq req _ (DnsEffect.Names.name_valid_eq _), ok.injEq] at hv
   simp only [Bool.and_eq_true, decide_eq_true_eq] at hv
   exact ⟨hv.1.2, hv.2⟩
-
-/-- `Endpoint::same` answers whether the spec's endpoints are equal. -/
-theorem endpointSame_epOf (x y : Endpoint) :
-    DnsEffect.Lib.endpointSame x y = true ↔ epOf x = epOf y := by
-  obtain ⟨r0, hr0, hiff⟩ := DnsEngineTakeReplyServer.endpoint_same_iff x y
-  rw [DnsEffect.Lib.endpoint_same_eq, ok.injEq] at hr0
-  rw [hr0]; exact hiff
 
 /-- Server `b` of a valid request is not server `a` before it. -/
 theorem valid_before (req : Lookup S) (hv : lookup.valid req = ok true) (a b : Nat)
@@ -71,14 +58,14 @@ theorem valid_before (req : Lookup S) (hv : lookup.valid req = ok true) (a b : N
   have hok := hs b (by rw [List.mem_range, hmin]; exact hbc)
   unfold DnsEffect.Lookup.serverOk at hok
   have hbl : b < req.servers.val.length := by rw [req.servers.property]; exact hb
-  have hget : req.servers.val.getD b Endpoint.ZERO = req.servers.val[b]'hbl := by
+  have hget : req.servers.val.getD b NO_ENDPOINT = req.servers.val[b]'hbl := by
     simp [List.getD, List.getElem?_eq_getElem hbl]
-  rw [hget, Bool.and_eq_true, Bool.not_eq_true', List.any_eq_false] at hok
+  rw [hget, Bool.and_eq_true, decide_eq_true_iff, decide_eq_true_iff] at hok
   have hmem : req.servers.val[a]'(by rw [req.servers.property]; exact ha) ∈
       req.servers.val.take b :=
     List.mem_iff_getElem.mpr ⟨a, by rw [List.length_take]; omega, by rw [List.getElem_take]⟩
   intro heq
-  exact hok.2 _ hmem ((endpointSame_epOf _ _).mpr heq)
+  exact hok.2 ((DnsEngineConfig.endpoint_inj _ _).mp heq ▸ hmem)
 
 /-- `lookup::valid` admits only requests with distinct servers. -/
 theorem valid_servers (req : Lookup S) (hv : lookup.valid req = ok true) :

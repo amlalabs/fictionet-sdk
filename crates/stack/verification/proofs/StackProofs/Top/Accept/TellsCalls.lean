@@ -232,7 +232,7 @@ theorem tellsCall_listen_port {handle : sockets.TcpHandle} {minted : handle.tag 
     (StackEffect.tcp_view_listen _ ▸ ran)) fun r' step _ => ⟨_, tellsTcp_listen_port zero r' step⟩
 
 theorem tellsCall_connect_unknown {handle : sockets.TcpHandle} {minted : handle.tag ≠ 0#u64} {remote :
-    sockets.Endpoint}
+    addresses.Endpoint}
     {from_ : sockets.ListenEndpoint} {next : p.TcpTable} {cx : p.Iface}
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Err ()))
     (ran : sockets.calls.TcpCallsMutATcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState remote from_ =

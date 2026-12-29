@@ -13,6 +13,7 @@ slot), `AttemptAnswered` (the transmission answered), and over UDP
 `UdpRowMatched` and `UdpSentMatched`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
+open fictionet_core.addresses
 open DnsEngineNotation
 
 namespace DnsEngineReplyLookup

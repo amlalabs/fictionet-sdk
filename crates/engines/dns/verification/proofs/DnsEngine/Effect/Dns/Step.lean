@@ -13,6 +13,7 @@ constructor per input and outcome; it is the only proof that unfolds
 `Dns.step`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
+open fictionet_core.addresses
 
 set_option autoImplicit false
 

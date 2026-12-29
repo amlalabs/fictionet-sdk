@@ -19,9 +19,9 @@ structure Blank (e : Pending S A) : Prop where
   qname : e.request.question.name = names.Name.ROOT
   qtype : e.request.question.qtype = 0#u16
   qclass : e.request.question.qclass = 0#u16
-  servers : e.request.servers = Array.repeat S Endpoint.ZERO
+  servers : e.request.servers = Array.repeat S NO_ENDPOINT
   server_count : e.request.server_count = 0#usize
-  sources : e.request.sources = Array.repeat S Address.ZERO
+  sources : e.request.sources = Array.repeat S NO_ENDPOINT.address
   deadline : e.request.deadline = 0#u64
   tcp_first : e.request.tcp_first = false
   request_edns : e.request.edns = EdnsMode.Off

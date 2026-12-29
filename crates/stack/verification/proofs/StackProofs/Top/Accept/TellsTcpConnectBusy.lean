@@ -17,7 +17,7 @@ open StackGlue.Poll
 
 variable {p : PublicProfile} {before : p.State} {s : Settings}
 
-theorem tellsCall_connect_busy {handle : sockets.TcpHandle} {minted : handle.tag ≠ 0#u64} {remote : sockets.Endpoint}
+theorem tellsCall_connect_busy {handle : sockets.TcpHandle} {minted : handle.tag ≠ 0#u64} {remote : addresses.Endpoint}
     {from_ : sockets.ListenEndpoint} {next : p.TcpTable} {cx : p.Iface} {place : Usize}
     {state : sockets.tcp.State}
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok place))

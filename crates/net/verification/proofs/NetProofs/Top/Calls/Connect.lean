@@ -57,7 +57,7 @@ theorem connect_with_eq (p : PublicProfile) {T S : Type} (toRemote : core.conver
 each path the code takes. `to_` and `named` are the ends the user named, and `own` is the local one as the stack gets
 it. `h` is the row `addTcp` gave, and its tag is not 0 (`minted`). A refused row is given to `removeTcp`, whose answer
 (`removed`) the code does not read. -/
-inductive ConnectCalls {p : PublicProfile} (to_ : sockets.Endpoint)
+inductive ConnectCalls {p : PublicProfile} (to_ : addresses.Endpoint)
     (named : LocalEnd) (options : sockets.tcp.TcpOptions)
     (before : p.State) : {after : p.State} → PublicTrace p before after →
       SocketAnswer TcpStream ConnectError → Prop
@@ -108,7 +108,7 @@ inductive ConnectCalls {p : PublicProfile} (to_ : sockets.Endpoint)
 /-- The endpoints are read by `intoRemote` and `into` first, and the routes set since the last poll are put in force.
 Then, whatever `net.connect_with(remote, local, options)` answered, it made the stack calls of one of the cases and
 nothing else, and they leave the network it left. -/
-theorem connect_with {p : PublicProfile} {T S : Type} {intoRemote : core.convert.Into T sockets.Endpoint}
+theorem connect_with {p : PublicProfile} {T S : Type} {intoRemote : core.convert.Into T addresses.Endpoint}
     {into : core.convert.Into S LocalEnd} {remote : T} {«local» : S}
     {n n' : NetOf p} {dev : p.D} {options : sockets.tcp.TcpOptions}
     {answer : SocketAnswer TcpStream ConnectError}

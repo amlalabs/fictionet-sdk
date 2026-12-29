@@ -17,6 +17,7 @@ output kind; `dns_release_unsent_effect` states a run as
 `Dns.release_unsent` or names its loop. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsResolverRecord DnsEffect.Lib
+open fictionet_core.addresses
 
 set_option autoImplicit false
 

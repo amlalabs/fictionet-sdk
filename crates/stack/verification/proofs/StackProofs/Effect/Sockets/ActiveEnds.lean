@@ -14,7 +14,7 @@ variable {R MB : Usize}
 local notation "Ends" => core.result.Result (addresses.Address × Bool) sockets.tcp.ConnectError
 
 /-- The last tests, for the source chosen: a remote a connection may go to, and a way there. -/
-def endsFrom (stack : Stack R MB) (remote : sockets.Endpoint) (from_ : sockets.ListenEndpoint)
+def endsFrom (stack : Stack R MB) (remote : addresses.Endpoint) (from_ : sockets.ListenEndpoint)
     (source : addresses.Address) : Result Ends := do
   let bad ← sockets.tcp_calls.bad_remote remote.address
   if (remote.port = 0#u16) || bad then ok (.Err .Unaddressable)
@@ -23,7 +23,7 @@ def endsFrom (stack : Stack R MB) (remote : sockets.Endpoint) (from_ : sockets.L
     if way then ok (.Ok (source, decide (from_.port = 0#u16))) else ok (.Err .Unaddressable)
 
 /-- The source: the address asked for, or one the stack chooses for the remote. -/
-def endsOf (stack : Stack R MB) (remote : sockets.Endpoint) (from_ : sockets.ListenEndpoint) : Result Ends :=
+def endsOf (stack : Stack R MB) (remote : addresses.Endpoint) (from_ : sockets.ListenEndpoint) : Result Ends :=
   match from_.address with
   | none => do
     let chosen ← Stack.source_for stack remote.address
@@ -34,7 +34,8 @@ def endsOf (stack : Stack R MB) (remote : sockets.Endpoint) (from_ : sockets.Lis
     let zero ← sockets.udp_calls.unspecified source
     if zero then ok (.Err .Unaddressable) else endsFrom stack remote from_ source
 
-theorem active_ends_eq (cx : iface.context.Context) (stack : Stack R MB) (remote : sockets.Endpoint)
+theorem active_ends_eq (cx : iface.context.Context) (stack : Stack R MB)
+    (remote : addresses.Endpoint)
     (from_ : sockets.ListenEndpoint) :
     sockets.tcp_calls.active_ends cx stack remote from_ = (match remote.address with
       | .V4 octets => do
@@ -47,7 +48,7 @@ theorem active_ends_eq (cx : iface.context.Context) (stack : Stack R MB) (remote
   cases remote.address <;> cases from_.address <;> simp only [lift, Std.bind_ok] <;> rfl
 
 /-- Ends are given only for a remote a connection may go to, with a way there. -/
-theorem active_ends_passed {cx : iface.context.Context} {stack : Stack R MB} {remote : sockets.Endpoint}
+theorem active_ends_passed {cx : iface.context.Context} {stack : Stack R MB} {remote : addresses.Endpoint}
     {from_ : sockets.ListenEndpoint} {source : addresses.Address} {drawn : Bool}
     (run : sockets.tcp_calls.active_ends cx stack remote from_ = ok (.Ok (source, drawn))) :
     remote.port ≠ 0#u16 ∧ sockets.tcp_calls.bad_remote remote.address = ok false ∧

@@ -1,3 +1,4 @@
+import FictionetCore
 import FictionetStack
 
 /-! # The endpoints a program names
@@ -17,7 +18,7 @@ theorem port_into_eq (port : U16) :
       ok { address := none, port } := rfl
 
 /-- An endpoint named as the local one keeps its address and port. -/
-theorem listen_endpoint_of_endpoint_eq (e : sockets.Endpoint) :
+theorem listen_endpoint_of_endpoint_eq (e : addresses.Endpoint) :
     sockets.ListenEndpoint.Insts.CoreConvertFromEndpoint.from e =
       ok { address := some e.address, port := e.port } := rfl
 
@@ -30,7 +31,7 @@ theorem listen_endpoint_of_pair_eq {T : Type} (into : core.convert.Into T addres
 /-- `(address, port)` named as the remote endpoint keeps both. -/
 theorem endpoint_of_pair_eq {T : Type} (into : core.convert.Into T addresses.Address) (address : T)
     (port : U16) :
-    sockets.Endpoint.Insts.CoreConvertFromPairTU16.from into (address, port) =
+    addresses.Endpoint.Insts.CoreConvertFromPairTU16.from into (address, port) =
       (do let a ← into.into address; ok { address := a, port }) := rfl
 
 end NetCalls

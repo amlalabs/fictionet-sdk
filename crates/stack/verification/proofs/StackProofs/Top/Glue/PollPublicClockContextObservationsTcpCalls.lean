@@ -405,7 +405,7 @@ private theorem retry_ephemeral_kept {slot : Usize} : ∀ (a : TcpSocks) (ends :
 
 /-- `connect` keeps the table. -/
 theorem tcp_connect_kept {ts after : TcpSocks} {handle : sockets.TcpHandle} {i i' : iface.InterfaceOf R MB}
-    {remote : sockets.Endpoint} {endpoint : sockets.ListenEndpoint} {answer}
+    {remote : addresses.Endpoint} {endpoint : sockets.ListenEndpoint} {answer}
     (run : sockets.tcp_calls.TcpSockets.connect tcp ts handle i remote endpoint = ok (answer, after, i')) :
     TcpCallKept tcp handle ts after := by
   unfold sockets.tcp_calls.TcpSockets.connect at run

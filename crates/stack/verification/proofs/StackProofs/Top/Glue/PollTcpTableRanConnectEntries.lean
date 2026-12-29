@@ -139,7 +139,7 @@ theorem public_tcp_connect_ok_entries
     (entriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
       tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
     {ts ts' : TcpSocks} {i i' : iface.InterfaceOf R MB} {h : sockets.TcpHandle}
-    {remote : sockets.Endpoint} {endpoint : sockets.ListenEndpoint}
+    {remote : addresses.Endpoint} {endpoint : sockets.ListenEndpoint}
     {calls : HostCalls} {es : Slice sockets.TcpEntry}
     (run : sockets.tcp_calls.TcpSockets.connect tcp ts h i remote endpoint = ok (.Ok (), ts', i'))
     (named : tcpConnectCalls tcp ts h i.cx i.stack remote endpoint = ok calls)

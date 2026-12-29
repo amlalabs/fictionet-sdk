@@ -5,7 +5,6 @@ import DnsEngine.Effect.Clone
 import DnsEngine.Effect.Dns.New
 import DnsEngine.Effect.Config.TablesValid
 import DnsEngine.Effect.Config.UdpDelay
-import DnsEngine.Effect.Address.IsOf
 import DnsEngine.Top.Resolver.Config
 import DnsEngine.Effect.Lookup.Empty
 import DnsEngine.Effect.Slots.New
@@ -43,25 +42,9 @@ theorem tables_valid_own (cfg : Config P X) (hv : Config.tables_valid cfg = ok t
     ∀ i (hi : i < P.val), i < cfg.source_count.val →
       (epOf (cfg.sources.val[i]'(by rw [cfg.sources.property]; exact hi))).addr ∈ unicastOf cfg := by
   intro i hi hic
-  rw [DnsEffect.Config.tables_valid_eq cfg DnsEffect.Lib.addressIsOf
-    (fun e _ a _ => DnsEffect.Lib.address_is_of_eq a e), ok_eq_ok] at hv
-  simp only [Bool.and_eq_true, Bool.not_eq_true'] at hv
-  have hf := hv.2
-  unfold DnsEffect.Config.foreignSource at hf
-  rw [List.any_eq_false] at hf
-  have hmem : cfg.sources.val[i]'(by rw [cfg.sources.property]; exact hi) ∈
-      DnsEffect.Table.live cfg.sources cfg.source_count :=
-    List.mem_iff_getElem.mpr ⟨i, by simp [DnsEffect.Table.live, cfg.sources.property]; omega,
-      by simp [DnsEffect.Table.live, List.getElem_take]⟩
-  have hany := hf _ hmem
-  simp only [Bool.not_eq_true', Bool.not_eq_false] at hany
-  obtain ⟨a, ha, hae⟩ := List.any_eq_true.mp (by simpa using hany)
-  have hoct := (DnsEffect.Lib.addressIsOf_iff a _).mp hae
-  unfold DnsEffect.Lib.addressOctets DnsEffect.Lib.addressOctetCount DnsEffect.Lib.endpointAddrOctets
-    DnsEffect.Lib.endpointOctetCount at hoct
-  unfold unicastOf
-  rw [List.mem_map]
-  exact ⟨a, ha, by simp only [addrOf, epOf, hoct]⟩
+  rw [DnsEffect.Config.tables_valid_eq, ok_eq_ok, decide_eq_true_iff] at hv
+  exact List.mem_map_of_mem (hv _ (List.mem_take_iff_getElem.mpr
+    ⟨i, by rw [cfg.sources.property]; omega, rfl⟩)).2
 
 theorem empty_row (cfg : Config P X) (p : Pending S A)
     (h : lookup.empty S A = ok p) : RowOk cfg p := by

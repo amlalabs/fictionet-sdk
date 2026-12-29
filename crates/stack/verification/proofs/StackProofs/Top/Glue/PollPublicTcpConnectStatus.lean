@@ -31,7 +31,7 @@ private theorem addresses_of_network_of {source remote here there : addresses.Ad
 
 /-- After a connect that was taken, `status` tells a socket in SYN-SENT between the ends chosen. -/
 theorem tcp_connect_status {before after : p.TcpTable} {i i' : p.Iface} {m : PublicModel p}
-    {handle : sockets.TcpHandle} {remote : sockets.Endpoint} {endpoint : sockets.ListenEndpoint} {found : Usize}
+    {handle : sockets.TcpHandle} {remote : addresses.Endpoint} {endpoint : sockets.ListenEndpoint} {found : Usize}
     (left : TcpTableLive p m after)
     (ran : sockets.tcp_calls.TcpSockets.connect p.tcp before handle i remote endpoint = ok (.Ok (), after, i'))
     (names : sockets.tcp.TcpSockets.row_of p.tcp after handle = ok (.Ok found)) :

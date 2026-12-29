@@ -193,7 +193,7 @@ private theorem flows_direct_of_speaker_v4 (p s : Slice U8) (at_ : Usize) (upper
       | Here _ _ | Elsewhere _ => exact Bounded.bind_lift fun _ _ => Bounded.pure_le _ _
       | Hidden => exact Bounded.pure_le _ _
     have hcd : 1 + Counted.flows.ports_of.cost + 2 * Counted.flows.port_at.cost + 55 + 80 +
-        2 * fictionet_stack.Counted.sockets.Endpoint.new.cost ≤ 160 := by cost_norm; omega
+        2 * fictionet_core.Counted.addresses.Endpoint.new.cost ≤ 160 := by cost_norm; omega
     unfold Counted.flows.direct
     refine Bounded.bind_tick_sub ?_ (by omega)
     refine Bounded.bind_sub (Counted.flows.ports_of.bounded s (.Here pr at2)) (fun _ _ _ => ?_) (by omega)
@@ -221,8 +221,8 @@ private theorem flows_direct_of_speaker_v4 (p s : Slice U8) (at_ : Usize) (upper
         cases cf1 with
         | Break _ => exact (Bounded.liftT _).mono (Nat.zero_le _)
         | Continue _ =>
-          refine Bounded.bind_sub (fictionet_stack.Counted.sockets.Endpoint.new.bounded fr srcp) (fun _ _ _ => ?_) (by omega)
-          exact Bounded.bind_sub (fictionet_stack.Counted.sockets.Endpoint.new.bounded to_ dstp)
+          refine Bounded.bind_sub (fictionet_core.Counted.addresses.Endpoint.new.bounded fr srcp) (fun _ _ _ => ?_) (by omega)
+          exact Bounded.bind_sub (fictionet_core.Counted.addresses.Endpoint.new.bounded to_ dstp)
             (fun _ _ _ => Bounded.pure_le _ _) (by omega)
 
 private theorem flows_addresses_with_v4_work (p : Slice U8) (changed : Option flows.Flow)

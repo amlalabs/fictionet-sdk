@@ -1,7 +1,6 @@
 import FictionetEngineDns
 import Dns.Facts.ProtoSpec
 import DnsEngine.Effect.Lib.Bind
-import DnsEngine.Effect.Endpoint.Same
 import DnsEngine.Effect.Route.Same
 import DnsEngine.Effect.Reply.Offered
 import DnsEngine.Effect.Reply.AnswersTest
@@ -17,6 +16,7 @@ import DnsEngine.Record.Notation
   offered (RFC 5452 9.1, RFC 6891 6.2.3). -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
+open fictionet_core.addresses
 open DnsEngineNotation
 
 namespace DnsEngineReply
@@ -50,83 +50,43 @@ theorem answers_udp_rfc (qLocal qRemote rLocal rRemote : Endpoint)
         match opt with
         | some s => ∀ o : Dns.Opt, o.udpPayloadSize.val = s.val → size.val ≤ Dns.Opt.payloadSize o
         | none => size.val ≤ 512) := by
-  have hep_eq : ∀ x y : Endpoint, ∃ r, Endpoint.same x y = ok r ∧ (r = true ↔ epOf(x) = epOf(y)) := by
-    intro x y
-    obtain ⟨ra, hra, hiff, -⟩ := DnsEngineConfig.endpoint_same_addr_rfc x y
-    have hra' : ra = DnsEffect.Lib.endpointSameAddr x y :=
-      DnsEffect.Lib.ok_inj (hra.symm.trans (DnsEffect.Lib.endpoint_same_addr_eq x y))
-    refine ⟨DnsEffect.Lib.endpointSame x y, DnsEffect.Lib.endpoint_same_eq x y, ?_⟩
-    by_cases hp : x.port = y.port
-    · have hs : DnsEffect.Lib.endpointSame x y = DnsEffect.Lib.endpointSameAddr x y := by
-        unfold DnsEffect.Lib.endpointSame; simp [hp]
-      rw [hs, ← hra', hiff]
-      constructor
-      · intro ha
-        have hfin : (Fin.mk x.port.bv.toNat x.port.bv.isLt : Fin (2 ^ 16)) =
-            Fin.mk y.port.bv.toNat y.port.bv.isLt := by
-          apply Fin.ext; exact congrArg UScalar.val hp
-        exact congrArg₂ Dns.Endpoint.mk ha hfin
-      · intro heq; exact congrArg Dns.Endpoint.addr heq
-    · have hs : DnsEffect.Lib.endpointSame x y = false := by
-        unfold DnsEffect.Lib.endpointSame; simp [hp]
-      rw [hs]
-      constructor
-      · intro hf; cases hf
-      · intro heq
-        have hport := congrArg (fun e : Dns.Endpoint => e.port.val) heq
-        exact absurd (UScalar.eq_of_val_eq hport) hp
   by_cases hid : qid = rid
-  · obtain ⟨bl, hbl, hbl_iff⟩ := hep_eq qLocal rLocal
-    obtain ⟨br, hbr, hbr_iff⟩ := hep_eq qRemote rRemote
-    obtain ⟨off, hoff, hoff_spec⟩ := offered_payload_rfc opt
+  · obtain ⟨off, hoff, hoff_spec⟩ := offered_payload_rfc opt
     have hoffEq : off = DnsEffect.Reply.offeredSize opt :=
       DnsEffect.Lib.ok_inj (hoff.symm.trans (DnsEffect.Reply.offered_eq opt))
     subst hoffEq
-    have hsame : Route.same (.Udp qLocal qRemote) (.Udp rLocal rRemote) = ok (bl && br) := by
-      rw [DnsEffect.Lib.route_same_eq, DnsEffect.Lib.routeSame_udp,
-        ← DnsEffect.Lib.ok_inj (hbl.symm.trans (DnsEffect.Lib.endpoint_same_eq _ _)),
-        ← DnsEffect.Lib.ok_inj (hbr.symm.trans (DnsEffect.Lib.endpoint_same_eq _ _))]
-    cases hbl_val : bl with
-    | false =>
-      rw [hbl_val] at hsame
-      refine ⟨false, (DnsEffect.Reply.answers_test_effect _ _ _).mpr (.other_route hid hsame), ?_⟩
+    have same := DnsEffect.Lib.route_same_eq (.Udp qLocal qRemote) (.Udp rLocal rRemote)
+    rw [DnsEffect.Lib.routeSame_udp] at same
+    rw [DnsEngineConfig.endpoint_inj, DnsEngineConfig.endpoint_inj]
+    by_cases ends : qLocal = rLocal ∧ qRemote = rRemote
+    · obtain ⟨rfl, rfl⟩ := ends
+      simp only [decide_true, Bool.and_self] at same
+      refine ⟨_, (DnsEffect.Reply.answers_test_effect _ _ _).mpr (.matched hid same), ?_⟩
+      show decide (size ≤ DnsEffect.Reply.offeredSize opt) = true ↔ _
       constructor
-      · intro hf; cases hf
-      · rintro ⟨-, hl, -, -⟩; rw [← hbl_iff] at hl; rw [hbl_val] at hl; cases hl
-    | true =>
-      cases hbr_val : br with
-      | false =>
-        rw [hbl_val, hbr_val] at hsame
-        refine ⟨false, (DnsEffect.Reply.answers_test_effect _ _ _).mpr (.other_route hid hsame), ?_⟩
-        constructor
-        · intro hf; cases hf
-        · rintro ⟨-, -, hr, -⟩; rw [← hbr_iff] at hr; rw [hbr_val] at hr; cases hr
-      | true =>
-        rw [hbl_val, hbr_val] at hsame
-        refine ⟨_, (DnsEffect.Reply.answers_test_effect _ _ _).mpr (.matched hid hsame), ?_⟩
-        show decide (size ≤ DnsEffect.Reply.offeredSize opt) = true ↔ _
-        have hl := hbl_iff.mp hbl_val
-        have hr := hbr_iff.mp hbr_val
-        constructor
-        · intro hdec
-          have hle : size.val ≤ (DnsEffect.Reply.offeredSize opt).val := by
-            have := of_decide_eq_true hdec; scalar_tac
-          refine ⟨hid, hl, hr, ?_⟩
+      · intro hdec
+        have hle : size.val ≤ (DnsEffect.Reply.offeredSize opt).val := by
+          have := of_decide_eq_true hdec; scalar_tac
+        refine ⟨hid, rfl, rfl, ?_⟩
+        cases opt with
+        | none => rw [DnsEffect.Reply.offeredSize_none] at hle; exact hle
+        | some s =>
+          intro o ho
+          rw [← hoff_spec o ho]; exact hle
+      · rintro ⟨-, -, -, hsz⟩
+        apply decide_eq_true
+        have hle : size.val ≤ (DnsEffect.Reply.offeredSize opt).val := by
           cases opt with
-          | none => rw [DnsEffect.Reply.offeredSize_none] at hle; exact hle
+          | none => rw [DnsEffect.Reply.offeredSize_none]; exact hsz
           | some s =>
-            intro o ho
-            rw [← hoff_spec o ho]; exact hle
-        · rintro ⟨-, -, -, hsz⟩
-          apply decide_eq_true
-          have hle : size.val ≤ (DnsEffect.Reply.offeredSize opt).val := by
-            cases opt with
-            | none => rw [DnsEffect.Reply.offeredSize_none]; exact hsz
-            | some s =>
-              rw [DnsEffect.Reply.offeredSize_some_val]
-              have h := hsz (Dns.Opt.mk ⟨s.bv.toNat, s.bv.isLt⟩ 0 0 false 0 []) rfl
-              exact h
-          scalar_tac
+            rw [DnsEffect.Reply.offeredSize_some_val]
+            have h := hsz (Dns.Opt.mk ⟨s.bv.toNat, s.bv.isLt⟩ 0 0 false 0 []) rfl
+            exact h
+        scalar_tac
+    · rw [show (decide (qLocal = rLocal) && decide (qRemote = rRemote)) = false by simpa using ends]
+        at same
+      refine ⟨false, (DnsEffect.Reply.answers_test_effect _ _ _).mpr (.other_route hid same), ?_⟩
+      exact iff_of_false (by simp) (fun h => ends ⟨h.2.1, h.2.2.1⟩)
   · refine ⟨false, (DnsEffect.Reply.answers_test_effect _ _ _).mpr (.other_id hid), ?_⟩
     constructor
     · intro hf; cases hf

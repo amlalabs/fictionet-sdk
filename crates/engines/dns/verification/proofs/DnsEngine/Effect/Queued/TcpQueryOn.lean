@@ -10,6 +10,7 @@ any other output. `queued_tcp_query_on_effect` states a run as
 `Queued.tcp_query_on`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
+open fictionet_core.addresses
 
 set_option autoImplicit false
 

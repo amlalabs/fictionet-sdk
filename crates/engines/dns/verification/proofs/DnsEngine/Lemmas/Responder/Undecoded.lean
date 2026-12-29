@@ -10,6 +10,7 @@ import DnsEngine.Lemmas.Responder.Read.Kept
 import DnsEngine.Effect.Responder.Read.Opcode
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
+open fictionet_core.addresses
 open DnsResponderRun DnsResponderLift DnsResponderError DnsResponderFinish DnsResponderEchoed
 
 namespace DnsResponderUndecoded

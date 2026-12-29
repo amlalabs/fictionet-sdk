@@ -20,7 +20,7 @@ variable {p : PublicProfile} {before : p.State} {s : Settings} {handle : sockets
 
 /-- The two sockets of ends in use have a connection between them, or a SYN,ACK with a cookie waits between them. -/
 theorem taken_of_endsInUse {r : Records} {set : p.TcpTable} {place : Usize} {source : addresses.Address}
-    {remote : sockets.Endpoint} {port : U16} {net : fictionet_proto_tcp.segment.Network}
+    {remote : addresses.Endpoint} {port : U16} {net : fictionet_proto_tcp.segment.Network}
     (rel : TcpTop.TcpRel p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer s.tcp s.tcpKey s.cookieKey s.mtu
       (tcpAtMtu set.host s.mtu) r.tcpLog r.tcpEvents)
     (one : fictionet_layer_tcp.network_of source remote.address = ok (some net))
@@ -34,7 +34,7 @@ theorem taken_of_endsInUse {r : Records} {set : p.TcpTable} {place : Usize} {sou
       TcpTop.CookieQueued.on_record (s := tcpAtMtu set.host s.mtu) queued rel
     exact .inr ⟨st, state, r, inside, syn, pair ▸ pairTo_of_ends one⟩
 
-theorem tellsCall_connect_refused {minted : handle.tag ≠ 0#u64} {remote : sockets.Endpoint}
+theorem tellsCall_connect_refused {minted : handle.tag ≠ 0#u64} {remote : addresses.Endpoint}
     {from_ : sockets.ListenEndpoint} {next : p.TcpTable} {cx : p.Iface} {place : Usize}
     {state : sockets.tcp.State} {source : addresses.Address} {drawn : Bool} {e : sockets.tcp.ConnectError}
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok place))

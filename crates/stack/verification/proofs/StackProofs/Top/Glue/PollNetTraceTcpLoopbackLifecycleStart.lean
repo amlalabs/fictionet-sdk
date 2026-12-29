@@ -38,7 +38,7 @@ theorem listen_run {ss ssListen : AppVecSockets} {server : sockets.TcpHandle} {a
   exact ⟨run, rfl⟩
 
 theorem connect_run {ss ssConnect : AppVecSockets} {client : sockets.TcpHandle} {i i' : iface.InterfaceOf R MB}
-    {remote : sockets.Endpoint} {local_ : sockets.ListenEndpoint}
+    {remote : addresses.Endpoint} {local_ : sockets.ListenEndpoint}
     (connect : ownedTcpConnect ss client i remote local_ = ok (.Ok (), ssConnect, i')) :
     sockets.tcp_calls.TcpSockets.connect Net.tcp ss.tcp client i remote local_ = ok (.Ok (), ssConnect.tcp, i') ∧
       ssConnect = { ss with tcp := ssConnect.tcp } := by

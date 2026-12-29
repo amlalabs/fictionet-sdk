@@ -1,6 +1,7 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Lib.Bind
 import CoreProofs.Lemmas.Loop.For
+import Endpoints.Core
 
 /-! # `Config::source_for`, the one place proofs read it
 
@@ -11,6 +12,8 @@ when there is none. `source_for_effect` states a run as `SourceForRun`.
 This file is the only one that unfolds `tick.Config.source_for`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib Loop
+open fictionet_core.addresses
+open EndpointsProofs (isV4)
 
 set_option autoImplicit false
 
@@ -23,13 +26,14 @@ address family. -/
 inductive SourceForSkip (c : Config P X) (remote : Endpoint) (i : Usize) : Prop
   | far (past : ¬ i.val < P.val)
   | other {e : Endpoint} (read : Array.index_usize c.sources i = ok e)
-      (family : e.wide ≠ remote.wide)
+      (family : isV4 e.address ≠ isV4 remote.address)
 
 /-- What a run of `source_for` answered: the first source of `remote`'s
 family, or `source_count` when every source is passed over. -/
 inductive SourceForRun (c : Config P X) (remote : Endpoint) : Usize → Prop
   | found {i : Usize} {e : Endpoint} (below : i.val < c.source_count.val)
-      (read : Array.index_usize c.sources i = ok e) (family : e.wide = remote.wide)
+      (read : Array.index_usize c.sources i = ok e)
+      (family : isV4 e.address = isV4 remote.address)
       (before : ∀ j : Usize, j.val < i.val → SourceForSkip c remote j) :
       SourceForRun c remote i
   | none (all : ∀ j : Usize, j.val < c.source_count.val → SourceForSkip c remote j) :
@@ -38,7 +42,7 @@ inductive SourceForRun (c : Config P X) (remote : Endpoint) : Usize → Prop
 /-- Source `i` hits: it reads and is of `remote`'s family. -/
 private inductive SourceForHit (c : Config P X) (remote : Endpoint) : Usize → Usize → Prop
   | mk {i : Usize} {e : Endpoint} (read : Array.index_usize c.sources i = ok e)
-      (family : e.wide = remote.wide) : SourceForHit c remote i i
+      (family : isV4 e.address = isV4 remote.address) : SourceForHit c remote i i
 
 private theorem source_for_loop_iff (c : Config P X) (remote : Endpoint) (start r : Usize) :
     tick.Config.source_for_loop c remote start = ok r ↔
@@ -56,8 +60,8 @@ private theorem source_for_loop_iff (c : Config P X) (remote : Endpoint) (start 
     simp only [hl, ↓reduceIte]
     by_cases hP : i < P
     · obtain ⟨e, he⟩ := loopIndex_ok c.sources i (by scalar_tac)
-      simp only [hP, ↓reduceIte, he, bind_ok]
-      by_cases hw : e.wide = remote.wide
+      simp only [hP, ↓reduceIte, he, bind_ok, EndpointsProofs.is_v4_spec]
+      by_cases hw : isV4 e.address = isV4 remote.address
       · simp only [hw, ↓reduceIte]
         constructor
         · intro h; rw [← ok_inj h]; exact Or.inl (.mk he hw)

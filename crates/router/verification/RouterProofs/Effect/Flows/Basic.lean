@@ -69,7 +69,7 @@ theorem is_error_ok (protocol kind : U8) :
   · exact ⟨_, rfl⟩
 
 theorem follow_spec (address : fictionet_core.addresses.Address)
-    (old new : fictionet_stack.sockets.Endpoint)
+    (old new : fictionet_core.addresses.Endpoint)
     (hsame : ∀ a b, ∃ r, kinds.same a b = ok r) :
     flows.follow address old new ⦃ out =>
       out = address ∨ out = new.address ⦄ := by

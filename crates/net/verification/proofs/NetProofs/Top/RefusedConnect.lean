@@ -70,7 +70,7 @@ private theorem given_back {ss added last : p.Sockets} {h : sockets.TcpHandle} {
   obtain ⟨_, _, read, here, -, -, tag, opened⟩ := kept.entry _ _ read here
   exact ⟨⟨_, _, read, here, tag, opened⟩, by rw [← host]; exact kept.row⟩
 
-private theorem row_tried {dev : p.D} {to_ : sockets.Endpoint} {named : LocalEnd} {options : TcpOptions} {e : ConnectError}
+private theorem row_tried {dev : p.D} {to_ : addresses.Endpoint} {named : LocalEnd} {options : TcpOptions} {e : ConnectError}
     {calls : PublicTrace p (stateOf asked dev) (stateOf left dev)}
     (made : ConnectCalls to_ named options (stateOf asked dev) calls (.Err e)) : RowTried asked left := by
   have core : left.iface.core = (stateOf left dev).ifaceState := rfl

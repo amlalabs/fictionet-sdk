@@ -50,9 +50,11 @@ open TableProofs (ok_of_spec)
 
 open endpoints
 
-instance : DecidableEq fictionet_core.addresses.Address := fun a b => by
-  cases a <;> cases b <;> simp only [fictionet_core.addresses.Address.V4.injEq,
-    fictionet_core.addresses.Address.V6.injEq, reduceCtorEq] <;> infer_instance
+instance : DecidableEq fictionet_core.addresses.Address
+  | .V4 a, .V4 b => decidable_of_iff (a = b) (by simp)
+  | .V6 a, .V6 b => decidable_of_iff (a = b) (by simp)
+  | .V4 _, .V6 _ => isFalse nofun
+  | .V6 _, .V4 _ => isFalse nofun
 
 instance : DecidableEq Binding := fun a b =>
   decidable_of_iff (a.address = b.address ∧ a.port = b.port) (by

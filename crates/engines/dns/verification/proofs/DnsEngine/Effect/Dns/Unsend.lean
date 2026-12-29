@@ -15,6 +15,7 @@ run as `DnsUnsendRun`.
 This file is the only one that unfolds `Dns.unsend`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsResolverRecord DnsEffect.Lib
+open fictionet_core.addresses
 
 set_option autoImplicit false
 

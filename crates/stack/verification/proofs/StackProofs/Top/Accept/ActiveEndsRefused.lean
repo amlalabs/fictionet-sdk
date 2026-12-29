@@ -79,7 +79,7 @@ theorem directed_broadcast_iff {cx : iface.context.Context} {octets : Std.Array 
     exact ⟨c, mem, (broadcastOf4_reads _ c).mpr ⟨short, (broadcast_shares (Nat.two_pow_pos _)).mpr value⟩⟩
 
 /-- A connect the ends of which `active_ends` chose goes to no broadcast address of the interface's networks. -/
-theorem notBroadcast_of_active_ends {cx : iface.context.Context} {remote : sockets.Endpoint}
+theorem notBroadcast_of_active_ends {cx : iface.context.Context} {remote : addresses.Endpoint}
     {from_ : sockets.ListenEndpoint} {chosen : addresses.Address × Bool}
     (run : sockets.tcp_calls.active_ends cx stack remote from_ = ok (.Ok chosen)) :
     ¬ DirectedBroadcast cx.addressing remote.address := by
@@ -95,7 +95,7 @@ theorem notBroadcast_of_active_ends {cx : iface.context.Context} {remote : socke
 section
 
 variable {o : Offsets} {s : Settings} {r : Records} {g : Program} {cx : iface.context.Context}
-  {handle : sockets.TcpHandle} {remote : sockets.Endpoint} {from_ : sockets.ListenEndpoint} {now : Nat}
+  {handle : sockets.TcpHandle} {remote : addresses.Endpoint} {from_ : sockets.ListenEndpoint} {now : Nat}
 
 /-- A refusal by the last tests has its reason. -/
 private theorem refused_of_tests {source : addresses.Address} {e : sockets.tcp.ConnectError}

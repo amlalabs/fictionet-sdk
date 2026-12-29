@@ -2,7 +2,7 @@ import StackProofs.Effect.CountedUserTimeout
 import StackProofs.Top.Glue.PollTcpEntriesMetaEq
 import StackProofs.Top.Glue.PollPublicUdpLifecycleHandlesCore
 import StackProofs.Top.Glue.PollPublicTcpLifecycleClosedOps
-import FictionetStack.Groups.sockets_Endpoint
+import FictionetCore.Groups.addresses_Endpoint
 import FictionetStack.Groups.sockets_tcp_TcpSockets_options
 import FictionetStack.Groups.sockets_tcp_TcpSockets_status
 

@@ -39,7 +39,7 @@ theorem listen_with_names {p : PublicProfile} {T : Type} {into : core.convert.In
 /-- The stream `net.connect_with(remote, local, options)` answers holds the handle of a row that was free once the routes
 were in force, and that it names. -/
 theorem connect_with_names {p : PublicProfile} {T S : Type}
-    {intoRemote : core.convert.Into T sockets.Endpoint}
+    {intoRemote : core.convert.Into T addresses.Endpoint}
     {into : core.convert.Into S NetAccept.LocalEnd} {remote : T} {«local» : S}
     {n n' : NetOf p} {options : sockets.tcp.TcpOptions}
     {stream : fictionet_net.net.handles.TcpStream} (dev : p.D)

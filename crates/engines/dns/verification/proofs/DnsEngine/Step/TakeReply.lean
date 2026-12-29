@@ -46,6 +46,7 @@ reply came from, the step always ends, and:
   from a lookup with one transmission on the reply's route. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
+open fictionet_core.addresses
 open DnsEngineNotation
 
 namespace DnsEngineTakeReply

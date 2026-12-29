@@ -20,8 +20,8 @@ open StackGlue.Poll
 
 variable {p : PublicProfile} {before : p.State} {s : Settings}
 
-theorem tellsCall_connect (addresses : AddressesHeld before.ifaceState.cx) (handle : sockets.TcpHandle)
-    (minted : handle.tag ≠ 0#u64) (remote : sockets.Endpoint) (from_ : sockets.ListenEndpoint)
+theorem tellsCall_connect (held : AddressesHeld before.ifaceState.cx) (handle : sockets.TcpHandle)
+    (minted : handle.tag ≠ 0#u64) (remote : addresses.Endpoint) (from_ : sockets.ListenEndpoint)
     (answer : core.result.Result Unit sockets.tcp.ConnectError) (next : p.TcpTable) (cx : p.Iface)
     (ran : sockets.calls.TcpCallsMutATcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState remote from_ =
       ok (answer, next, cx)) :
@@ -38,7 +38,7 @@ theorem tellsCall_connect (addresses : AddressesHeld before.ifaceState.cx) (hand
     | ends row read opens none_ =>
       exact tellsCall_tcp (connect_busy_no_call row read (.inr ⟨opens, _, none_⟩) ran)
         fun _ _ stands shown _ _ _ =>
-          ⟨_, tellsTcp_connect_ends stands.reached stands.holds addresses none_
+          ⟨_, tellsTcp_connect_ends stands.reached stands.holds held none_
             (by simp [Records.and, stands.records.ipLog])
             (shown.clock_after.trans (StackAcceptJoin.now_after stands.reached
               (PublicCall.connect handle minted remote from_ _ _ _ ran))) shown.addressing⟩

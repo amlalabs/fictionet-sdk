@@ -11,7 +11,7 @@ namespace StackGlue.Poll
 /-- `connect` moves a reached state to a reached state. -/
 theorem PublicCall.connect_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
-    {handle : sockets.TcpHandle} {minted : handle.tag ≠ 0#u64} {remote : sockets.Endpoint}
+    {handle : sockets.TcpHandle} {minted : handle.tag ≠ 0#u64} {remote : addresses.Endpoint}
     {endpoint : sockets.ListenEndpoint} {answer : core.result.Result Unit sockets.tcp.ConnectError}
     {next : p.TcpTable} {nextIface : p.Iface}
       (ran : sockets.calls.TcpCallsMutATcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState remote

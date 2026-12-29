@@ -14,6 +14,7 @@ remembered for the route's pair (`remember`); without one nothing changes.
 This file is the only one that unfolds `rtt.Dns.record_rtt`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsResolverRecord DnsEffect.Lib
+open fictionet_core.addresses
 
 set_option autoImplicit false
 

@@ -64,7 +64,7 @@ def addAddrEval (buf : Std.Array U8 40#usize) (length : U8) (echo : Bool) (aid :
     let ap := length.val - base
     if h16 : 16 ≤ ap then
       if hok : ap = 16 ∨ ap = 18 then
-        let addr := mptcp.Address.V6 (octetsOf 16#usize buf 4#usize (by decide))
+        let addr := fictionet_core.addresses.Address.V6 (octetsOf 16#usize buf 4#usize (by decide))
         let port := if ap = 16 then none else some (UScalar.cast .U16 (beOf buf 20#usize 2#usize))
         let hmac := if echo then none
           else some (octetsOf 8#usize buf (UScalar.ofNatCore (4 + ap) (by scalar_tac)) (by simp; omega))
@@ -72,7 +72,7 @@ def addAddrEval (buf : Std.Array U8 40#usize) (length : U8) (echo : Bool) (aid :
       else .Err .Length
     else
       if hok : ap = 4 ∨ ap = 6 then
-        let addr := mptcp.Address.V4 (octetsOf 4#usize buf 4#usize (by decide))
+        let addr := fictionet_core.addresses.Address.V4 (octetsOf 4#usize buf 4#usize (by decide))
         let port := if ap = 4 then none else some (UScalar.cast .U16 (beOf buf 8#usize 2#usize))
         let hmac := if echo then none
           else some (octetsOf 8#usize buf (UScalar.ofNatCore (4 + ap) (by scalar_tac)) (by simp; omega))

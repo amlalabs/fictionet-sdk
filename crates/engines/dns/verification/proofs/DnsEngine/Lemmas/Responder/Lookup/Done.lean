@@ -24,6 +24,7 @@ replies `finish` may send (`DnsResponderTrunc`), and the parts of
   answer. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
+open fictionet_core.addresses
 open DnsResponderRun DnsResponderLift DnsResponderLookupFrame DnsResponderFinish DnsResponderLookupBuilt
 open DnsResponderEchoed (echoReply)
 

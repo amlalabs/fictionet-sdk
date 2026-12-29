@@ -51,7 +51,7 @@ theorem not_unspecified_of_holdsNow {cx : iface.context.Context} (held : Address
     exact held.valid6 c here (.inr (.inl (by rw [cval]; exact Nat.zero_le 1)))
 
 /-- When `active_ends` accepts a named local address, that address passed `unspecified = false`. -/
-private theorem active_ends_named_not_unspecified {cx : iface.context.Context} {remote : sockets.Endpoint}
+private theorem active_ends_named_not_unspecified {cx : iface.context.Context} {remote : addresses.Endpoint}
     {from_ : sockets.ListenEndpoint} {source : addresses.Address} {drawn : Bool} {a : addresses.Address}
     (run : sockets.tcp_calls.active_ends cx stack remote from_ = ok (.Ok (source, drawn)))
     (asked : from_.address = some a) : sockets.udp_calls.unspecified a = ok false := by

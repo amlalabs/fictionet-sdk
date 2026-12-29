@@ -11,6 +11,7 @@ states a run as `DnsRemoveOpeningRun`; it is the only proof that unfolds
 `Dns.remove_opening`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsResolverRecord DnsEffect.Lib
+open fictionet_core.addresses
 
 set_option autoImplicit false
 

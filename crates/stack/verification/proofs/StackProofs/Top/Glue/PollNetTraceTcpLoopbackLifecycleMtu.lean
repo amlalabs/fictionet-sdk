@@ -339,7 +339,7 @@ private theorem abort_before_open_at_mtu {ts next : TcpSocks} {at_ : Usize}
 /-- `connect` writes the interface's device MTU over what it finds, so a connect that opens a
 connection returns the same table. -/
 theorem tcp_connect_at_mtu {ts next : TcpSocks} {handle : sockets.TcpHandle} {i i' : iface.InterfaceOf R MB}
-    {remote : sockets.Endpoint} {local_ : sockets.ListenEndpoint}
+    {remote : addresses.Endpoint} {local_ : sockets.ListenEndpoint}
     (run : sockets.tcp_calls.TcpSockets.connect tcp ts handle i remote local_ = ok (.Ok (), next, i')) (mtu : U32) :
     sockets.tcp_calls.TcpSockets.connect tcp (tableAtMtu ts mtu) handle i remote local_ = ok (.Ok (), next, i') := by
   unfold sockets.tcp_calls.TcpSockets.connect at run ⊢

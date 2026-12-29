@@ -7,6 +7,7 @@ pair `(local, remote)`; the key's test on a row is `Rtt::is_for`.
 `rttForKey loc rem` is the key the code builds, written once here. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
+open fictionet_core.addresses
 
 set_option autoImplicit false
 

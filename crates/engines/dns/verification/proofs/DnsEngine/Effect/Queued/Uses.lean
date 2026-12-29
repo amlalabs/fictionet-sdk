@@ -9,6 +9,7 @@ kind of output; the `queued_uses_*` equations give each kind. This is the
 only file that unfolds `Queued.uses`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
+open fictionet_core.addresses
 
 set_option autoImplicit false
 

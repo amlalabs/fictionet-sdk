@@ -6,6 +6,7 @@ import DnsEngine.Effect.Lookup.Record
 import DnsEngine.Effect.Queue.Push
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
+open fictionet_core.addresses
 
 namespace DnsResolverLog
 open DnsResolverInv DnsEngineCancel

@@ -31,7 +31,7 @@ private theorem keepsProgram_listen_ok (handle : sockets.TcpHandle) (minted : ha
     stands.reached.tcpLive minted ran named toldIs once runs
 
 private theorem keepsProgram_connect_ok (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
-    (remote : sockets.Endpoint) (from_ : sockets.ListenEndpoint)
+    (remote : addresses.Endpoint) (from_ : sockets.ListenEndpoint)
     (next : p.TcpTable) (cx' : p.Iface)
     (ran : sockets.calls.TcpCallsMutATcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState
       remote from_ = ok (.Ok (), next, cx')) :
@@ -76,7 +76,7 @@ private theorem keepsProgram_listen_refused (handle : sockets.TcpHandle) (minted
     (unopened c mem).imp fun _ => And.right
 
 private theorem keepsProgram_connect_refused (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
-    (remote : sockets.Endpoint) (from_ : sockets.ListenEndpoint) (e : sockets.tcp.ConnectError)
+    (remote : addresses.Endpoint) (from_ : sockets.ListenEndpoint) (e : sockets.tcp.ConnectError)
     (next : p.TcpTable) (cx' : p.Iface)
     (ran : sockets.calls.TcpCallsMutATcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState
       remote from_ = ok (.Err e, next, cx')) :
@@ -108,7 +108,7 @@ theorem keepsProgram_listen (handle : sockets.TcpHandle) (minted : handle.tag �
 
 /-- `connect`, whatever it answers. -/
 theorem keepsProgram_connect (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
-    (remote : sockets.Endpoint) (from_ : sockets.ListenEndpoint)
+    (remote : addresses.Endpoint) (from_ : sockets.ListenEndpoint)
     (answer : core.result.Result Unit sockets.tcp.ConnectError) (next : p.TcpTable) (cx' : p.Iface)
     (ran : sockets.calls.TcpCallsMutATcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState
       remote from_ = ok (answer, next, cx')) :

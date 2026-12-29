@@ -26,6 +26,7 @@ datagram and `udp::udp_reply` addresses the reply; a TCP call
 * `meets_rfc_of_answer`: `MeetsRfc` from `AnswerContracts`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
+open fictionet_core.addresses
 open DnsResponderRun
 
 namespace DnsResponderLift

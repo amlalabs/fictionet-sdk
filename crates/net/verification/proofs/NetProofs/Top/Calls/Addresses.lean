@@ -10,7 +10,7 @@ set_option autoImplicit false
 namespace NetCalls
 
 /-- A datagram's addresses named by an endpoint: it goes there, and the source is left to the network. -/
-theorem to_endpoint_eq (endpoint : sockets.Endpoint) :
+theorem to_endpoint_eq (endpoint : addresses.Endpoint) :
     fictionet_net.net.view.UdpMetadata.Insts.CoreConvertFromEndpoint.from endpoint =
       ok { remote := endpoint, «local» := none } := rfl
 
@@ -28,7 +28,7 @@ theorem to_udp_to_eq (to_ : sockets.udp.UdpTo) :
     fictionet_net.net.view.UdpMetadata.Insts.CoreConvertFromUdpTo.from to_ = ok to_ := rfl
 
 /-- `UdpMetadata::new` gives the stack the two addresses the program names. -/
-theorem metadata_new_eq (endpoint : sockets.Endpoint) («local» : Option addresses.Address) :
+theorem metadata_new_eq (endpoint : addresses.Endpoint) («local» : Option addresses.Address) :
     fictionet_net.net.view.UdpMetadata.new endpoint «local» = ok { remote := endpoint, «local» } := rfl
 
 /-- `UdpMetadata::endpoint` shows the remote endpoint the stack tells. -/

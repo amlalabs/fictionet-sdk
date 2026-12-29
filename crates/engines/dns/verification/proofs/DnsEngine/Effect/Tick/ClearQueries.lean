@@ -13,6 +13,7 @@ as it is. `clear_queries_effect` states a run as `ClearQueriesRun`. The test it 
 This file is the only one that unfolds `tick.Dns.clear_queries`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsResolverRecord DnsEffect.Lib
+open fictionet_core.addresses
 
 set_option autoImplicit false
 

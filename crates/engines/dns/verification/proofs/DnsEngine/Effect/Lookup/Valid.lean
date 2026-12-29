@@ -25,16 +25,11 @@ variable {S : Usize}
 def transferType (r : Lookup S) : Bool :=
   decide (r.question.qtype = 251#u16) || decide (r.question.qtype = 252#u16)
 
-/-- The effect of `lookup::valid`, for a name check that answers `nameOk` and
-`Endpoint::valid`, `Endpoint::same` answering `valid`, `same` on the servers. -/
+/-- The effect of `lookup::valid`, for a name check that answers `nameOk`. -/
 theorem valid_eq (r : Lookup S) (nameOk : Bool)
-    (hname : names.Name.valid r.question.name = ok nameOk) (valid : Endpoint → Bool)
-    (same : Endpoint → Endpoint → Bool)
-    (hvalid : ∀ e ∈ live r.servers (serverCount r), Endpoint.valid e = ok (valid e))
-    (hsame : ∀ a ∈ live r.servers (serverCount r), ∀ b ∈ live r.servers (serverCount r),
-      Endpoint.same a b = ok (same a b)) :
+    (hname : names.Name.valid r.question.name = ok nameOk) :
     lookup.valid r = ok (nameOk && !transferType r && decide ((serverCount r).val ≠ 0) &&
-      serversOk r.servers (serverCount r) valid same) := by
+      serversOk r.servers (serverCount r)) := by
   unfold lookup.valid transferType
   rw [hname, bind_ok]
   cases nameOk
@@ -47,6 +42,6 @@ theorem valid_eq (r : Lookup S) (nameOk : Bool)
       · have hzv : (serverCount r).val = 0 := by rw [hz]; rfl
         simp [hz]
       · have hzv : (serverCount r).val ≠ 0 := fun h => hz (UScalar.eq_of_val_eq (by rw [h]; rfl))
-        simp [hz, hzv, servers_valid_eq _ _ valid same hvalid hsame]
+        simp [hz, hzv, servers_valid_eq]
 
 end DnsEffect.Lookup

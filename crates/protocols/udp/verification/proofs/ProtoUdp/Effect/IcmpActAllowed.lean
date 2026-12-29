@@ -17,7 +17,7 @@ is the only file that unfolds `datagram.icmp_act_allowed`. -/
 @[expose] public section
 
 open Aeneas Aeneas.Std Result
-open fictionet_proto_udp
+open fictionet_core.addresses fictionet_proto_udp
 
 set_option autoImplicit false
 
@@ -26,7 +26,7 @@ namespace ProtoUdpEffect
 /-- What a run of `datagram::icmp_act_allowed` answers. -/
 inductive IcmpActAllowedRun {T : Type} (inst : datagram.LocalPorts T)
     (quote : datagram.IcmpQuote) (checksum : datagram.Checksum)
-    (local_addresses : Slice datagram.IpAddress) (ports : T) : Bool → Prop
+    (local_addresses : Slice Address) (ports : T) : Bool → Prop
   | v4 {source destination : Std.Array U8 4#usize}
       (is_v4 : quote.addresses = .V4 source destination) :
       IcmpActAllowedRun inst quote checksum local_addresses ports true
@@ -46,7 +46,7 @@ private theorem quote_with_same_addresses (quote : datagram.IcmpQuote) :
 
 theorem icmp_act_allowed_to_run {T : Type} {inst : datagram.LocalPorts T}
     {quote : datagram.IcmpQuote} {checksum : datagram.Checksum}
-    {local_addresses : Slice datagram.IpAddress} {ports : T} {out : Bool}
+    {local_addresses : Slice Address} {ports : T} {out : Bool}
     (h : datagram.icmp_act_allowed inst quote checksum local_addresses ports = ok out) :
     IcmpActAllowedRun inst quote checksum local_addresses ports out := by
   unfold datagram.icmp_act_allowed at h
@@ -74,7 +74,7 @@ theorem icmp_act_allowed_to_run {T : Type} {inst : datagram.LocalPorts T}
 
 theorem icmp_act_allowed_of_run {T : Type} {inst : datagram.LocalPorts T}
     {quote : datagram.IcmpQuote} {checksum : datagram.Checksum}
-    {local_addresses : Slice datagram.IpAddress} {ports : T} {out : Bool}
+    {local_addresses : Slice Address} {ports : T} {out : Bool}
     (run : IcmpActAllowedRun inst quote checksum local_addresses ports out) :
     datagram.icmp_act_allowed inst quote checksum local_addresses ports = ok out := by
   unfold datagram.icmp_act_allowed
@@ -97,7 +97,7 @@ theorem icmp_act_allowed_of_run {T : Type} {inst : datagram.LocalPorts T}
 `IcmpActAllowedRun` yields `out`. -/
 theorem icmp_act_allowed_effect {T : Type} (inst : datagram.LocalPorts T)
     (quote : datagram.IcmpQuote) (checksum : datagram.Checksum)
-    (local_addresses : Slice datagram.IpAddress) (ports : T) (out : Bool) :
+    (local_addresses : Slice Address) (ports : T) (out : Bool) :
     datagram.icmp_act_allowed inst quote checksum local_addresses ports = ok out ↔
       IcmpActAllowedRun inst quote checksum local_addresses ports out :=
   ⟨icmp_act_allowed_to_run, icmp_act_allowed_of_run⟩

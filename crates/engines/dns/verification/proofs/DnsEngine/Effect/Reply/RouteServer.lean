@@ -12,6 +12,7 @@ connection, the server count. `route_server_effect` states a run as
 This file is the only one that unfolds `reply.Dns.route_server`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
+open fictionet_core.addresses
 
 set_option autoImplicit false
 

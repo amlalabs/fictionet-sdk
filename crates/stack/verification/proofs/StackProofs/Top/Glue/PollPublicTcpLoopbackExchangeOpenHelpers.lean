@@ -112,7 +112,7 @@ def ownedTcpListen (ss : AppVecSockets) (h : sockets.TcpHandle)
 
 /-- Public mutable-view wrapper for `TcpSockets.connect`. -/
 def ownedTcpConnect (ss : AppVecSockets) (h : sockets.TcpHandle)
-    (i : iface.InterfaceOf R MB) (remote : sockets.Endpoint) (loc : sockets.ListenEndpoint) :
+    (i : iface.InterfaceOf R MB) (remote : addresses.Endpoint) (loc : sockets.ListenEndpoint) :
     Result (core.result.Result Unit sockets.tcp.ConnectError × AppVecSockets × iface.InterfaceOf R MB) := do
   let (tcp, put) ← sockets.SocketSet.tcp_mut vecTcpSocketsMemory (vecUdpSocketsMemory .Off) ss
   let (answer, next, left) ←

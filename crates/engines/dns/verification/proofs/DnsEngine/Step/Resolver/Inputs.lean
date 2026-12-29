@@ -28,6 +28,7 @@ the draws, and returns only an output `RunOk` allows (`OutOk`).
 (`crates/engines/dns/src/reply.rs`), which returns no output. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
+open fictionet_core.addresses
 
 namespace DnsResolverInv
 

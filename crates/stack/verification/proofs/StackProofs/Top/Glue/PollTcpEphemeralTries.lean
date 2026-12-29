@@ -57,7 +57,7 @@ variable {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O}
 local notation "TcpMem" => tcp.fictionet_layer_tcpmemoryMemoryInst
 
 /-- A connection may go from `source` to `remote`, on a device with the MTU `mtu`, and these are its addresses. -/
-structure MayConnect (mtu : U32) (source : addresses.Address) (remote : sockets.Endpoint)
+structure MayConnect (mtu : U32) (source : addresses.Address) (remote : addresses.Endpoint)
     (net : fictionet_proto_tcp.segment.Network) : Prop where
   addresses : fictionet_layer_tcp.network_of source remote.address = ok (some net)
   port : remote.port ≠ 0#u16

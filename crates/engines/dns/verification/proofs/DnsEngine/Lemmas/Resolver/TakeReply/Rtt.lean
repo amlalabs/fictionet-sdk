@@ -1,8 +1,6 @@
 import FictionetEngineDns
 import Library
 import DnsEngine.Effect.Lib.Scalar
-import DnsEngine.Effect.Endpoint.Same
-import DnsEngine.Effect.Endpoint.SameAddr
 import DnsEngine.Effect.Rtt.IsFor
 import DnsEngine.Effect.Rtt.RttForTest
 import DnsEngine.Effect.Rtt.Remember
@@ -31,6 +29,7 @@ remembered values below `2 ^ 63`. Every call is read through its effect
 lemma; the runs are built with them. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
+open fictionet_core.addresses
 
 namespace DnsEngineTakeReplyRtt
 
@@ -39,17 +38,13 @@ variable {L S A C Q P X : Std.Usize}
 /-- Whether a cache row is for the pair `loc`, `rem`: what `Rtt::is_for`
 answers. -/
 def rttHit (loc rem : Endpoint) (row : Rtt) : Bool :=
-  if endpointSameAddr row.local loc then endpointSame row.remote rem else false
+  decide (row.local.address = loc.address) && decide (row.remote = rem)
 
 /-- The cache key's test answers `rttHit`. -/
 theorem rtt_test_hit (loc rem : Endpoint) (row : Rtt) :
     rtt.RttFor.Insts.Fictionet_engine_dnsTableTestRtt.test (DnsEffect.Rtt.rttForKey loc rem) row =
-      ok (rttHit loc rem row) := by
-  rw [DnsEffect.Rtt.rtt_for_test_key, rtt_is_for_effect]
-  unfold rttHit
-  cases h : endpointSameAddr row.local loc with
-  | true => exact .sameAddr (by rw [endpoint_same_addr_eq, h]) (endpoint_same_eq _ _)
-  | false => exact .otherAddr (by rw [endpoint_same_addr_eq, h])
+      ok (rttHit loc rem row) :=
+  rtt_is_for_eq row loc rem
 
 /-- The rounds of `remove_all` from position `at_` on a table that fits run,
 and keep the order's entries among the old ones. -/

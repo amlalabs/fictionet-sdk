@@ -13,6 +13,7 @@ proof builds the conclusion by name. They live in a module of their own: a
 helper names. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
+open fictionet_core.addresses
 open DnsEngineNotation
 
 namespace DnsEngineTakeReply

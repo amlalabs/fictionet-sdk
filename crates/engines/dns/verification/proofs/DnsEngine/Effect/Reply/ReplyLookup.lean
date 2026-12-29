@@ -14,6 +14,7 @@ outcome.
 This file is the only one that unfolds `reply.Dns.reply_lookup`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
+open fictionet_core.addresses
 
 set_option autoImplicit false
 

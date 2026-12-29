@@ -5,6 +5,7 @@ import FictionetEngineDns
 `onPort_test` answers whether the row's port is the one asked for. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
+open fictionet_core.addresses
 
 set_option autoImplicit false
 

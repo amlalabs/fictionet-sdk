@@ -10,6 +10,7 @@ are written through these, so a field the Rust code adds changes the builder
 of its record, not every check value. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
+open fictionet_core.addresses
 
 set_option autoImplicit false
 
@@ -19,9 +20,9 @@ namespace DnsBuild
 @[simp] def config {P X : Usize} (work_limit : U32 := 0#u32) (max_retained : U64 := 0#u64)
     (max_lookups : U32 := 0#u32) (udp_receive : U16 := 0#u16) (udp_minimum : U32 := 0#u32)
     (no_history : U32 := 0#u32) (retry_limit : U32 := 0#u32) (tcp_wait : U64 := 0#u64)
-    (server_idle : U64 := 0#u64) (sources : Array Endpoint P := Array.repeat P Endpoint.ZERO)
+    (server_idle : U64 := 0#u64) (sources : Array Endpoint P := Array.repeat P NO_ENDPOINT)
     (source_count : Usize := 0#usize) (excluded : Array U16 X := Array.repeat X 0#u16)
-    (excluded_count : Usize := 0#usize) (unicast : Array Address P := Array.repeat P Address.ZERO)
+    (excluded_count : Usize := 0#usize) (unicast : Array Address P := Array.repeat P NO_ENDPOINT.address)
     (unicast_count : Usize := 0#usize) : Config P X :=
   { work_limit, max_retained, max_lookups, udp_receive, udp_minimum, no_history, retry_limit,
     tcp_wait, server_idle, sources, source_count, excluded, excluded_count, unicast,
@@ -35,8 +36,8 @@ namespace DnsBuild
 /-- A lookup request for `question`: handle `0`, no server, no deadline, EDNS
 off, unless given. -/
 @[simp] def lookup {S : Usize} (question : Question) (handle : U64 := 0#u64)
-    (servers : Array Endpoint S := Array.repeat S Endpoint.ZERO) (server_count : Usize := 0#usize)
-    (sources : Array Address S := Array.repeat S Address.ZERO) (deadline : U64 := 0#u64)
+    (servers : Array Endpoint S := Array.repeat S NO_ENDPOINT) (server_count : Usize := 0#usize)
+    (sources : Array Address S := Array.repeat S NO_ENDPOINT.address) (deadline : U64 := 0#u64)
     (tcp_first : Bool := false) (edns : EdnsMode := .Off) : Lookup S :=
   { handle, question, servers, server_count, sources, deadline, tcp_first, edns }
 

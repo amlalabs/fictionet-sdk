@@ -19,7 +19,7 @@ variable {R MB : Usize} {stack : Stack R MB}
 open StackGlue.Poll
 open TcpLayerTopJoin (LayerEvSettle)
 
-variable {cx : iface.context.Context} {remote : sockets.Endpoint} {from_ : sockets.ListenEndpoint}
+variable {cx : iface.context.Context} {remote : addresses.Endpoint} {from_ : sockets.ListenEndpoint}
   {source : addresses.Address} {drawn : Bool} {mtu : U32}
 
 /-- The last test of `active_ends` let these ends pass. -/

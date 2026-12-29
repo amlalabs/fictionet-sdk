@@ -3,15 +3,10 @@ import DnsEngine.Effect.DnsMessage.ScratchNew
 import DnsEngine.Record.Responder.Arena
 import DnsEngine.Effect.Config.TablesValid
 import DnsEngine.Effect.Dns.Enqueue
-import DnsEngine.Effect.Address.IsOf
-import DnsEngine.Effect.Address.Zero
-import DnsEngine.Effect.Address.Unspecified
 import DnsEngine.Effect.Constants.ClockLimit
 import DnsEngine.Effect.Constants.HighPorts
 import DnsEngine.Effect.Dns.New
 import DnsEngine.Effect.Dns.Room
-import DnsEngine.Effect.Endpoint.Same
-import DnsEngine.Effect.Endpoint.Valid
 import DnsEngine.Effect.Route.IsTcp
 import DnsEngine.Effect.Route.Same
 import DnsEngine.Effect.Lookup.AllInRound
@@ -51,6 +46,7 @@ import DnsEngine.Effect.Wake.Outstanding
 import DnsEngine.Effect.Queue.Push
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
+open fictionet_core.addresses
 
 namespace DnsEngineAcceptance
 
@@ -156,9 +152,6 @@ theorem array_make1_idx0 {T : Type} (x : T) (h : [x].length = (1#usize).val) :
     (Array.make 1#usize [x] h).index_usize 0#usize = ok x := by
   simp [Array.index_usize, Array.make_val]
 
-theorem ep_same_self (e : Endpoint) : Endpoint.same e e = ok true := by
-  rw [DnsEffect.Lib.endpoint_same_eq, DnsEffect.Lib.endpointSame_self]
-
 theorem udp_route_same_self (l r : Endpoint) :
     Route.same (.Udp l r) (.Udp l r) = ok true := by
   rw [DnsEffect.Lib.route_same_eq, DnsEffect.Lib.routeSame_self]
@@ -197,8 +190,7 @@ theorem queue_push_empty_ok {T : Type} (item : T) :
   | full hle _ _ => exfalso; simp at hle
 
 theorem sampleCfg_tables_valid : Config.tables_valid sampleCfg = ok true := by
-  rw [DnsEffect.Config.tables_valid_eq sampleCfg DnsEffect.Lib.addressIsOf
-    (fun e _ a _ => DnsEffect.Lib.address_is_of_eq a e), ok.injEq]
+  rw [DnsEffect.Config.tables_valid_eq sampleCfg, ok.injEq]
   decide
 
 theorem sampleCfg_new_exists :
@@ -232,9 +224,7 @@ theorem rootNm_valid : names.Name.valid rootNm = ok true := by
   rwa [hrt] at hr
 
 theorem sampleLookup_valid : lookup.valid sampleLookup = ok true := by
-  rw [DnsEffect.Lookup.valid_eq sampleLookup true rootNm_valid DnsEffect.Lib.endpointValid
-    DnsEffect.Lib.endpointSame (fun e _ => DnsEffect.Lib.endpoint_valid_eq e)
-    (fun a _ b _ => DnsEffect.Lib.endpoint_same_eq a b), ok.injEq]
+  rw [DnsEffect.Lookup.valid_eq sampleLookup true rootNm_valid, ok.injEq]
   decide
 
 theorem noOptMsg_hasOpt : message.Message.has_opt sliceOctets emptyQdMsg = ok false := by
@@ -293,14 +283,14 @@ theorem sampleEng_udp_route :
       exact DnsEffect.Table.transmission_pending_test t samplePending1 (fun _ => false)
         (fun a ha => by simp [DnsEffect.Table.live, samplePending1] at ha)), ok.injEq]
     decide
-  have hfit : tick.fits ep53 epSrv Address.ZERO = ok true :=
-    (DnsEffect.Tick.fits_effect ep53 epSrv Address.ZERO true).mpr
-      (.any rfl (by rw [DnsEffect.Lib.address_unspecified_eq, DnsEffect.Lib.addressUnspecified_zero]))
+  have hfit : tick.fits ep53 epSrv NO_ENDPOINT.address = ok true := by
+    rw [DnsEffect.Tick.fits_eq, ok.injEq, NO_ENDPOINT]
+    decide
   have hsrc : tick.Dns.udp_source sampleEngWithLookup 0#usize 0#usize 42#u16 5300#u16 =
       ok (some (.Udp { ep53 with port := 5300#u16 } epSrv)) :=
     (DnsEffect.Tick.udp_source_effect _ _ _ _ _ _).mpr
       (.found (i := 0#usize) (by decide) hrow0 (array_make1_idx0 epSrv (by decide))
-        (array_make1_idx0 Address.ZERO (by simp)) (by decide)
+        (array_make1_idx0 NO_ENDPOINT.address (by simp)) (by decide)
         (array_make1_idx0 ep53 (by decide)) hfit hfresh
         (fun j hj => absurd hj (Nat.not_lt_zero _)))
   have hready : lookup.ready samplePending1 0#usize sampleEngWithLookup.now = ok true := by

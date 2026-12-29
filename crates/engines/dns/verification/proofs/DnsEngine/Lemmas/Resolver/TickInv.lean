@@ -17,6 +17,7 @@ import DnsEngine.Effect.Tick.ServiceOne
 import DnsEngine.Effect.Tick.Service
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
+open fictionet_core.addresses
 
 namespace DnsResolverInv
 

@@ -58,7 +58,7 @@ theorem direct_spec (hlen : HeaderLenSpec) (p : Slice U8) (upper : flows.Upper)
           simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
             core.convert.FromSame.from, WP.spec_ok]
         | Ok proto =>
-          simp only [fictionet_stack.sockets.Endpoint.new, bind_ok, WP.spec_ok]
+          simp only [fictionet_core.addresses.Endpoint.new, bind_ok, WP.spec_ok]
           exact ⟨hv6, hv4⟩
       | Source a =>
         dsimp only
@@ -74,7 +74,7 @@ theorem direct_spec (hlen : HeaderLenSpec) (p : Slice U8) (upper : flows.Upper)
           simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
             core.convert.FromSame.from, WP.spec_ok]
         | Ok proto =>
-          simp only [fictionet_stack.sockets.Endpoint.new, bind_ok, WP.spec_ok]
+          simp only [fictionet_core.addresses.Endpoint.new, bind_ok, WP.spec_ok]
           exact ⟨hv6, hv4⟩
       | Destination a =>
         dsimp only
@@ -90,7 +90,7 @@ theorem direct_spec (hlen : HeaderLenSpec) (p : Slice U8) (upper : flows.Upper)
           simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
             core.convert.FromSame.from, WP.spec_ok]
         | Ok proto =>
-          simp only [fictionet_stack.sockets.Endpoint.new, bind_ok, WP.spec_ok]
+          simp only [fictionet_core.addresses.Endpoint.new, bind_ok, WP.spec_ok]
           exact ⟨hv6, hv4⟩
 
 theorem read_spec (hlen : HeaderLenSpec) (p : Slice U8) :

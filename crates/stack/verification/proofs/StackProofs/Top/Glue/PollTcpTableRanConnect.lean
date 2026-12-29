@@ -118,7 +118,7 @@ private theorem tcp_open_active_calls (law : RowsLawful TcpRows) {ts ts' : TcpSo
       ↓reduceIte, restNamed], ran.trans ran2⟩
 
 /-- The ends of an open to an IPv6 peer are chosen only on a device that carries IPv6. -/
-theorem tcp_active_ends_v6 {cx : iface.context.Context} {remote : sockets.Endpoint}
+theorem tcp_active_ends_v6 {cx : iface.context.Context} {remote : addresses.Endpoint}
     {endpoint : sockets.ListenEndpoint} {chosen : fictionet_core.addresses.Address × Bool}
     (run : sockets.tcp_calls.active_ends cx stack remote endpoint = ok (.Ok chosen))
     (a : Std.Array U8 16#usize) (v6 : remote.address = .V6 a) : 1280 ≤ cx.device_ip_mtu.val := by
@@ -139,7 +139,7 @@ state it does not open from, or ends it cannot choose; else the ABORT of `abort_
 and TIME-WAIT, those of `open_active` on the host with the interface's device MTU, and, when a
 connection was named, those of `finish_open`. Setting the device MTU is no host call. -/
 def tcpConnectCalls (ts : TcpSocks) (h : sockets.TcpHandle) (cx : iface.context.Context) (stack : Stack R MB)
-    (remote : sockets.Endpoint) (endpoint : sockets.ListenEndpoint) : Result HostCalls := do
+    (remote : addresses.Endpoint) (endpoint : sockets.ListenEndpoint) : Result HostCalls := do
   let found ← sockets.tcp.TcpSockets.row_of tcp ts h
   match found with
   | .Err _ => ok []
@@ -170,7 +170,7 @@ def tcpConnectCalls (ts : TcpSocks) (h : sockets.TcpHandle) (cx : iface.context.
     else ok []
 
 theorem tcp_connect_keeps_device_mtu {ts ts' : TcpSocks} {i i' : iface.InterfaceOf R MB}
-    {h : sockets.TcpHandle} {remote : sockets.Endpoint} {endpoint : sockets.ListenEndpoint}
+    {h : sockets.TcpHandle} {remote : addresses.Endpoint} {endpoint : sockets.ListenEndpoint}
     {result : core.result.Result Unit sockets.tcp.ConnectError}
     (run : sockets.tcp_calls.TcpSockets.connect tcp ts h i remote endpoint = ok (result, ts', i')) :
     i'.cx.device_ip_mtu = i.cx.device_ip_mtu := by
@@ -178,7 +178,7 @@ theorem tcp_connect_keeps_device_mtu {ts ts' : TcpSocks} {i i' : iface.Interface
 
 /-- `connect` makes the host calls `tcpConnectCalls` names. -/
 theorem public_tcp_connect_calls (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {i i' : iface.InterfaceOf R MB}
-    {h : sockets.TcpHandle} {remote : sockets.Endpoint} {endpoint : sockets.ListenEndpoint}
+    {h : sockets.TcpHandle} {remote : addresses.Endpoint} {endpoint : sockets.ListenEndpoint}
     {result : core.result.Result Unit sockets.tcp.ConnectError} (device : i.cx.device_ip_mtu = mtu)
     (asked : ∀ at_, sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Ok at_) → opens at_)
     (run : sockets.tcp_calls.TcpSockets.connect tcp ts h i remote endpoint = ok (result, ts', i')) :

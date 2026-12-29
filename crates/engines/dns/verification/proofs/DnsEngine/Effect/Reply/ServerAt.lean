@@ -1,17 +1,19 @@
 import FictionetEngineDns
+import CoreProofs.Lemmas.AddressSame
 import DnsEngine.Effect.Lib.Bind
 
 /-! # `reply::server_at`, the one place proofs read it
 
-`server_at` is the index among lookup `p`'s servers of the first server the
-same as `remote` (`Endpoint::same`), or the server count
+`server_at` is the index among lookup `p`'s servers of the first server that
+is `remote`, or the server count
 (`lookup::server_count`) when none is. `server_at_effect` states a run as
-`ServerAtRun`: the server found, every earlier one not the same
-(`ServerAtMiss`), or the count with every server not the same.
+`ServerAtRun`: the server found, every earlier one another
+(`ServerAtMiss`), or the count with every server another.
 
 This file is the only one that unfolds `reply.server_at`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
+open fictionet_core.addresses
 
 set_option autoImplicit false
 
@@ -19,17 +21,16 @@ namespace DnsEffect.Reply
 
 variable {S A : Usize}
 
-/-- Server `j` of lookup `l` is not the same as `remote`. -/
+/-- Server `j` of lookup `l` is not `remote`. -/
 inductive ServerAtMiss (l : Lookup S) (remote : Endpoint) (j : Usize) : Prop
   | miss {e : Endpoint} (read : Array.index_usize l.servers j = ok e)
-      (other : Endpoint.same e remote = ok false) :
+      (other : e ≠ remote) :
       ServerAtMiss l remote j
 
 /-- What a run of `server_at` answered. -/
 inductive ServerAtRun (p : Pending S A) (remote : Endpoint) : Usize → Prop
-  | found {n k : Usize} {e : Endpoint} (count : lookup.server_count p.request = ok n)
-      (lt : k < n) (inS : k < S) (read : Array.index_usize p.request.servers k = ok e)
-      (same : Endpoint.same e remote = ok true)
+  | found {n k : Usize} (count : lookup.server_count p.request = ok n)
+      (lt : k < n) (inS : k < S) (read : Array.index_usize p.request.servers k = ok remote)
       (before : ∀ j : Usize, j < k → ServerAtMiss p.request remote j) :
       ServerAtRun p remote k
   | none {n : Usize} (count : lookup.server_count p.request = ok n)
@@ -60,7 +61,7 @@ private theorem server_at_loop_kept (l : Lookup S) (remote : Endpoint) (count fo
     unfold reply.server_at_loop
     simp [hlt, ne, next, ih pos1 (by scalar_tac)]
 
-/-- A server not the same as `remote` (or out of the array): the loop goes
+/-- A server other than `remote` (or out of the array): the loop goes
 on at the next one. -/
 private theorem server_at_loop_skip (l : Lookup S) (remote : Endpoint) (count pos pos1 : Usize)
     (lt : pos < count) (next : pos + 1#usize = ok pos1)
@@ -71,13 +72,12 @@ private theorem server_at_loop_skip (l : Lookup S) (remote : Endpoint) (count po
   · cases miss inS with
     | miss read other =>
       unfold reply.server_at_loop
-      simp [lt, inS, read, other, next, rest]
+      simp [lt, inS, read, AddressSame.endpoint_eq, other, next, rest]
   · unfold reply.server_at_loop
     simp [lt, inS, next, rest]
 
 private theorem server_at_loop_of_found (l : Lookup S) (remote : Endpoint) (count k : Usize)
-    (e : Endpoint) (lt : k < count) (inS : k < S) (read : Array.index_usize l.servers k = ok e)
-    (same : Endpoint.same e remote = ok true) :
+    (lt : k < count) (inS : k < S) (read : Array.index_usize l.servers k = ok remote) :
     ∀ (n : Nat) (pos : Usize), k.val - pos.val = n → pos ≤ k →
       (∀ j : Usize, pos ≤ j → j < k → ServerAtMiss l remote j) →
       reply.server_at_loop l remote count count pos = ok k := by
@@ -90,7 +90,7 @@ private theorem server_at_loop_of_found (l : Lookup S) (remote : Endpoint) (coun
     obtain ⟨pos1, next, hv⟩ := server_at_next pos count lt
     have ne : pos ≠ count := fun h => by rw [h] at lt; scalar_tac
     unfold reply.server_at_loop
-    simp [lt, inS, read, same, next,
+    simp [lt, inS, read, AddressSame.endpoint_eq, next,
       server_at_loop_kept l remote count pos ne _ pos1 rfl]
   | succ n ih =>
     intro pos hn hle misses
@@ -155,18 +155,17 @@ private theorem run_of_server_at_loop (p : Pending S A) (remote : Endpoint) (cou
       simp only [hpc, inS, decide_true, Bool.true_and, ↓reduceIte] at h
       obtain ⟨⟨l1, found1⟩, hm, h⟩ := bind_ok_inv h
       obtain ⟨e, read, hm⟩ := bind_ok_inv hm
-      obtain ⟨b, same, hm⟩ := bind_ok_inv hm
-      cases b with
-      | true =>
-        simp only [↓reduceIte, bind_ok] at hm
+      rw [AddressSame.endpoint_eq, bind_ok] at hm
+      by_cases same : e = remote
+      · subst same
+        simp only [decide_true, ↓reduceIte, bind_ok] at hm
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hm)
         simp only [uncurry_apply_pair, next, bind_ok] at h
         have ne : pos ≠ count := fun he => by rw [he] at hpc; scalar_tac
-        rw [server_at_loop_kept p.request remote count pos ne _ pos1 rfl] at h
+        rw [server_at_loop_kept p.request e count pos ne _ pos1 rfl] at h
         rw [← ok_inj h]
-        exact .found cnt hpc inS read same (fun j hj => misses j hj (by scalar_tac))
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte, bind_ok] at hm
+        exact .found cnt hpc inS read (fun j hj => misses j hj (by scalar_tac))
+      · simp only [same, decide_false, Bool.false_eq_true, ↓reduceIte, bind_ok] at hm
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hm)
         simp only [uncurry_apply_pair, next, bind_ok] at h
         exact ih pos1 (by scalar_tac) (fun j hj => more j hj (fun _ => .miss read same)) h
@@ -178,10 +177,10 @@ private theorem run_of_server_at_loop (p : Pending S A) (remote : Endpoint) (cou
 private theorem server_at_of_run {p : Pending S A} {remote : Endpoint} {k : Usize}
     (run : ServerAtRun p remote k) : reply.server_at p remote = ok k := by
   cases run with
-  | found count lt inS read same before =>
+  | found count lt inS read before =>
     unfold reply.server_at
     simp only [count, bind_ok]
-    exact server_at_loop_of_found p.request remote _ _ _ lt inS read same _ 0#usize rfl
+    exact server_at_loop_of_found p.request remote _ _ lt inS read _ 0#usize rfl
       (by scalar_tac) (fun j _ h2 => before j h2)
   | none count all =>
     unfold reply.server_at

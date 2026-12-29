@@ -77,7 +77,7 @@ theorem family_of_reaches {source remote : addresses.Address} (way : Stack.reach
 
 /-- The ends `active_ends` chose: the source asked for, or the one the stack chooses for the remote, in the family of
 the remote; and the port is to be drawn where none was asked for. -/
-theorem active_ends_chosen {cx : iface.context.Context} {remote : sockets.Endpoint} {from_ : sockets.ListenEndpoint}
+theorem active_ends_chosen {cx : iface.context.Context} {remote : addresses.Endpoint} {from_ : sockets.ListenEndpoint}
     {source : addresses.Address} {drawn : Bool}
     (run : sockets.tcp_calls.active_ends cx stack remote from_ = ok (.Ok (source, drawn))) :
     (match from_.address with
@@ -92,7 +92,7 @@ theorem active_ends_chosen {cx : iface.context.Context} {remote : sockets.Endpoi
 
 /-- `active_ends` accepting `(remote, from_)` yields `ConnectsTo` for the port asked for, or for a nonzero one where
 it is to be drawn. `holds`: the interface shows the source the stack chooses. -/
-theorem connectsTo_of_active_ends {cx : iface.context.Context} {remote : sockets.Endpoint}
+theorem connectsTo_of_active_ends {cx : iface.context.Context} {remote : addresses.Endpoint}
     {from_ : sockets.ListenEndpoint} {source : addresses.Address} {drawn : Bool}
     {slot : Usize} {port : U16}
     (run : sockets.tcp_calls.active_ends cx stack remote from_ = ok (.Ok (source, drawn)))

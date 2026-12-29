@@ -61,7 +61,7 @@ theorem listen_port_no_call {at_ : sockets.ListenEndpoint} {answer : core.result
     (PublicCall.listen (p := p) handle minted at_ _ _ ran).TcpCallsOf [] := by
   simp only [PublicCall.TcpCallsOf, tcpListenCalls, row, Std.bind_ok, zero, ↓reduceIte]
 
-theorem connect_unknown_no_call {remote : sockets.Endpoint} {from_ : sockets.ListenEndpoint}
+theorem connect_unknown_no_call {remote : addresses.Endpoint} {from_ : sockets.ListenEndpoint}
     {answer : core.result.Result Unit sockets.tcp.ConnectError} {next : p.TcpTable} {cx : p.Iface}
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Err ()))
     (ran : sockets.calls.TcpCallsMutATcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState remote from_ =
@@ -70,7 +70,7 @@ theorem connect_unknown_no_call {remote : sockets.Endpoint} {from_ : sockets.Lis
   simp only [PublicCall.TcpCallsOf, tcpConnectCalls, row, Std.bind_ok]
 
 /-- A connection in the way, or no ends to open. -/
-theorem connect_busy_no_call {remote : sockets.Endpoint} {from_ : sockets.ListenEndpoint}
+theorem connect_busy_no_call {remote : addresses.Endpoint} {from_ : sockets.ListenEndpoint}
     {answer : core.result.Result Unit sockets.tcp.ConnectError} {next : p.TcpTable} {cx : p.Iface}
     {place : Usize} {state : sockets.tcp.State}
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok place))

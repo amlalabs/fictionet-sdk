@@ -12,6 +12,7 @@ averaged with the value remembered for the pair when there is one.
 This file is the only one that unfolds `rtt.Dns.rtt_mean`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
+open fictionet_core.addresses
 
 set_option autoImplicit false
 

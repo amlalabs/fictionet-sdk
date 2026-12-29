@@ -21,7 +21,7 @@ address rule for IPv4 (broadcast/multicast vs unicast) and IPv6 datagrams.
 @[expose] public section
 
 open Aeneas Aeneas.Std Result
-open fictionet_proto_udp
+open fictionet_core.addresses fictionet_proto_udp
 
 set_option autoImplicit false
 
@@ -37,115 +37,111 @@ def v4IsGroupDest (broadcast : datagram.BroadcastKind)
   (is_directed || is_limited) || ((224#u8 <= first) && (first < 240#u8))
 
 /-- Checking `specific_destination` for an IPv4 broadcast/multicast datagram. -/
-inductive V4GroupSpecificRun (interface_addresses : Slice datagram.IpAddress) :
-    datagram.SpecificDestination → Bool → Prop
+inductive V4GroupSpecificRun (interface_addresses : Slice Address) :
+    Option Address → Bool → Prop
   | none {has_v4 : Bool}
       (has_run : HasAnyV4Run interface_addresses has_v4) :
-      V4GroupSpecificRun interface_addresses .None (!has_v4)
+      V4GroupSpecificRun interface_addresses none (!has_v4)
   | v4 {sd : Std.Array U8 4#usize} {out : Bool}
       (contains_run : ContainsV4Run interface_addresses sd out) :
-      V4GroupSpecificRun interface_addresses (.V4 sd) out
+      V4GroupSpecificRun interface_addresses (some (.V4 sd)) out
   | v6 {sd : Std.Array U8 16#usize} :
-      V4GroupSpecificRun interface_addresses (.V6 sd) false
+      V4GroupSpecificRun interface_addresses (some (.V6 sd)) false
 
 /-- Checking `specific_destination` for a unicast IPv4 datagram. -/
 inductive V4UnicastSpecificRun (destination : Std.Array U8 4#usize) :
-    datagram.SpecificDestination → Bool → Prop
-  | none : V4UnicastSpecificRun destination .None false
+    Option Address → Bool → Prop
+  | none : V4UnicastSpecificRun destination none false
   | v4 {sd : Std.Array U8 4#usize} :
-      V4UnicastSpecificRun destination (.V4 sd) (eqV4Value sd destination)
+      V4UnicastSpecificRun destination (some (.V4 sd)) (eqV4Value sd destination)
   | v6 {sd : Std.Array U8 16#usize} :
-      V4UnicastSpecificRun destination (.V6 sd) false
+      V4UnicastSpecificRun destination (some (.V6 sd)) false
 
 /-- Checking `specific_destination` for an IPv6 datagram. -/
 inductive V6SpecificRun (destination : Std.Array U8 16#usize) :
-    datagram.SpecificDestination → Bool → Prop
-  | none : V6SpecificRun destination .None false
+    Option Address → Bool → Prop
+  | none : V6SpecificRun destination none false
   | v4 {sd : Std.Array U8 4#usize} :
-      V6SpecificRun destination (.V4 sd) false
+      V6SpecificRun destination (some (.V4 sd)) false
   | v6 {sd : Std.Array U8 16#usize} {out : Bool}
       (eq_run : EqV6Run sd destination out) :
-      V6SpecificRun destination (.V6 sd) out
+      V6SpecificRun destination (some (.V6 sd)) out
 
 /-- What a run of `datagram::specific_destination_valid` answers. -/
 inductive SpecificDestinationValidRun :
-    datagram.Addresses → datagram.BroadcastKind → datagram.SpecificDestination →
-      Slice datagram.IpAddress → Bool → Prop
+    datagram.Addresses → datagram.BroadcastKind → Option Address →
+      Slice Address → Bool → Prop
   | v4_group {source destination : Std.Array U8 4#usize} {broadcast : datagram.BroadcastKind}
-      {sd : datagram.SpecificDestination} {ifaces : Slice datagram.IpAddress}
+      {sd : Option Address} {ifaces : Slice Address}
       {first : U8} {out : Bool}
       (first_byte : Std.Array.index_usize destination 0#usize = ok first)
       (is_group : v4IsGroupDest broadcast destination first = true)
       (check : V4GroupSpecificRun ifaces sd out) :
       SpecificDestinationValidRun (.V4 source destination) broadcast sd ifaces out
   | v4_unicast {source destination : Std.Array U8 4#usize} {broadcast : datagram.BroadcastKind}
-      {sd : datagram.SpecificDestination} {ifaces : Slice datagram.IpAddress}
+      {sd : Option Address} {ifaces : Slice Address}
       {first : U8} {out : Bool}
       (first_byte : Std.Array.index_usize destination 0#usize = ok first)
       (not_group : v4IsGroupDest broadcast destination first = false)
       (check : V4UnicastSpecificRun destination sd out) :
       SpecificDestinationValidRun (.V4 source destination) broadcast sd ifaces out
   | v6 {source destination : Std.Array U8 16#usize} {broadcast : datagram.BroadcastKind}
-      {sd : datagram.SpecificDestination} {ifaces : Slice datagram.IpAddress}
+      {sd : Option Address} {ifaces : Slice Address}
       {out : Bool}
       (check : V6SpecificRun destination sd out) :
       SpecificDestinationValidRun (.V6 source destination) broadcast sd ifaces out
 
 private theorem v4_branch_to_run {source destination : Std.Array U8 4#usize}
-    {broadcast : datagram.BroadcastKind} {sd : datagram.SpecificDestination}
-    {ifaces : Slice datagram.IpAddress} {out : Bool}
+    {broadcast : datagram.BroadcastKind} {sd : Option Address}
+    {ifaces : Slice Address} {out : Bool}
     (h : (do
       let first ← Std.Array.index_usize destination 0#usize
       if (v4IsGroupDest broadcast destination first) = true then
         match sd with
-        | .None => do let b ← datagram.has_any_v4 ifaces; ok (decide (¬ b = true))
-        | .V4 sd4 => datagram.contains_v4 ifaces sd4
-        | .V6 _ => ok false
+        | none => do let b ← datagram.has_any_v4 ifaces; ok (decide (¬ b = true))
+        | some a => match a with
+          | .V4 sd4 => datagram.contains_v4 ifaces sd4
+          | .V6 _ => ok false
       else
         match sd with
-        | .None => ok false
-        | .V4 sd4 => ok (eqV4Value sd4 destination)
-        | .V6 _ => ok false) = ok out) :
+        | none => ok false
+        | some a => match a with
+          | .V4 sd4 => ok (eqV4Value sd4 destination)
+          | .V6 _ => ok false) = ok out) :
     SpecificDestinationValidRun (.V4 source destination) broadcast sd ifaces out := by
   obtain ⟨first, hfirst, h1⟩ := Library.bind_ok_inv h
   cases hgrp : v4IsGroupDest broadcast destination first with
   | true =>
     simp only [hgrp, ↓reduceIte] at h1
-    cases sd with
-    | None =>
-      obtain ⟨b, hb, hret⟩ := Library.bind_ok_inv h1
+    rcases sd with _ | sd4 | sd6
+    · obtain ⟨b, hb, hret⟩ := Library.bind_ok_inv h1
       have hrb := has_any_v4_to_run hb
       have hout := Result.ok.injEq.mp hret
       subst hout
       have hnot : decide (¬ b = true) = !b := by cases b <;> rfl
       rw [hnot]
       exact .v4_group hfirst hgrp (.none hrb)
-    | V4 sd4 =>
-      exact .v4_group hfirst hgrp (.v4 (contains_v4_to_run h1))
-    | V6 sd6 =>
-      have hout := Result.ok.injEq.mp h1
+    · exact .v4_group hfirst hgrp (.v4 (contains_v4_to_run h1))
+    · have hout := Result.ok.injEq.mp h1
       subst hout
       exact .v4_group hfirst hgrp .v6
   | false =>
     simp only [hgrp, Bool.false_eq_true, ↓reduceIte] at h1
-    cases sd with
-    | None =>
-      have hout := Result.ok.injEq.mp h1
+    rcases sd with _ | sd4 | sd6
+    · have hout := Result.ok.injEq.mp h1
       subst hout
       exact .v4_unicast hfirst hgrp .none
-    | V4 sd4 =>
-      dsimp only at h1
+    · dsimp only at h1
       have hout := Result.ok.injEq.mp h1
       subst hout
       exact .v4_unicast hfirst hgrp .v4
-    | V6 sd6 =>
-      have hout := Result.ok.injEq.mp h1
+    · have hout := Result.ok.injEq.mp h1
       subst hout
       exact .v4_unicast hfirst hgrp .v6
 
 theorem specific_destination_valid_to_run {addresses : datagram.Addresses}
-    {broadcast : datagram.BroadcastKind} {sd : datagram.SpecificDestination}
-    {ifaces : Slice datagram.IpAddress} {out : Bool}
+    {broadcast : datagram.BroadcastKind} {sd : Option Address}
+    {ifaces : Slice Address} {out : Bool}
     (h : datagram.specific_destination_valid addresses broadcast sd ifaces = ok out) :
     SpecificDestinationValidRun addresses broadcast sd ifaces out := by
   unfold datagram.specific_destination_valid at h
@@ -161,21 +157,18 @@ theorem specific_destination_valid_to_run {addresses : datagram.Addresses}
       exact v4_branch_to_run h
   | V6 source destination =>
     dsimp only at h
-    cases sd with
-    | None =>
-      have hout := Result.ok.injEq.mp h
+    rcases sd with _ | sd4 | sd6
+    · have hout := Result.ok.injEq.mp h
       subst hout
       exact .v6 .none
-    | V4 sd4 =>
-      have hout := Result.ok.injEq.mp h
+    · have hout := Result.ok.injEq.mp h
       subst hout
       exact .v6 .v4
-    | V6 sd6 =>
-      exact .v6 (.v6 (eq_v6_to_run h))
+    · exact .v6 (.v6 (eq_v6_to_run h))
 
 theorem specific_destination_valid_of_run {addresses : datagram.Addresses}
-    {broadcast : datagram.BroadcastKind} {sd : datagram.SpecificDestination}
-    {ifaces : Slice datagram.IpAddress} {out : Bool}
+    {broadcast : datagram.BroadcastKind} {sd : Option Address}
+    {ifaces : Slice Address} {out : Bool}
     (run : SpecificDestinationValidRun addresses broadcast sd ifaces out) :
     datagram.specific_destination_valid addresses broadcast sd ifaces = ok out := by
   unfold datagram.specific_destination_valid
@@ -209,8 +202,8 @@ theorem specific_destination_valid_of_run {addresses : datagram.Addresses}
 /-- `datagram::specific_destination_valid` returns `out` if and only if a
 `SpecificDestinationValidRun` yields `out`. -/
 theorem specific_destination_valid_effect (addresses : datagram.Addresses)
-    (broadcast : datagram.BroadcastKind) (sd : datagram.SpecificDestination)
-    (ifaces : Slice datagram.IpAddress) (out : Bool) :
+    (broadcast : datagram.BroadcastKind) (sd : Option Address)
+    (ifaces : Slice Address) (out : Bool) :
     datagram.specific_destination_valid addresses broadcast sd ifaces = ok out ↔
       SpecificDestinationValidRun addresses broadcast sd ifaces out :=
   ⟨specific_destination_valid_to_run, specific_destination_valid_of_run⟩

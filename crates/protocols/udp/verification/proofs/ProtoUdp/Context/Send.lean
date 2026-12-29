@@ -14,7 +14,7 @@ Proves `datagram::routing_addresses`, `datagram::may_omit_checksum`,
 `datagram::write_recommended`, `datagram::quote_originated`, and
 `datagram::icmp_act_allowed` through `ProtoUdpEffect.*`. -/
 
-open Aeneas Aeneas.Std Result fictionet_proto_udp
+open Aeneas Aeneas.Std Result fictionet_core fictionet_proto_udp
 
 namespace UdpContext
 
@@ -328,7 +328,7 @@ theorem write_recommended_out (T : Type) (inst : datagram.SendTunnels T) (t : T)
 /-! ## ICMPv6 zero-checksum origin verification (`IcmpQuote.Originated`, `IcmpActAllowed`) -/
 
 theorem quote_originated_core (T : Type) (inst : datagram.LocalPorts T) (t : T)
-    (q : datagram.IcmpQuote) (localAddrs : Slice datagram.IpAddress)
+    (q : datagram.IcmpQuote) (localAddrs : Slice addresses.Address)
     (sq : Udp.IcmpQuote) (loc : List Udp.Bytes) (sends : Nat → Prop)
     (ha : same q.addresses sq.addrs)
     (hs : q.source_port.val = sq.srcPort)
@@ -365,7 +365,7 @@ theorem quote_originated_core (T : Type) (inst : datagram.LocalPorts T) (t : T)
     simp [hmem]
 
 theorem icmp_act_allowed_core (T : Type) (inst : datagram.LocalPorts T) (t : T)
-    (q : datagram.IcmpQuote) (ck : datagram.Checksum) (localAddrs : Slice datagram.IpAddress)
+    (q : datagram.IcmpQuote) (ck : datagram.Checksum) (localAddrs : Slice addresses.Address)
     (sq : Udp.IcmpQuote) (loc : List Udp.Bytes) (sends : Nat → Prop)
     (ha : same q.addresses sq.addrs)
     (hs : q.source_port.val = sq.srcPort)
