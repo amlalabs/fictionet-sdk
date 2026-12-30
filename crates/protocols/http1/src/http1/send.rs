@@ -27,7 +27,9 @@ fn same(a: &[u8], b: &[u8]) -> bool {
 }
 
 /// Field and protocol knowledge supplied by the application. Known HTTP
-/// definitions are applied in addition to these extension lookups.
+/// definitions are applied in addition to these extension lookups. The
+/// answers of `connection_specific` and `end_to_end` count only for names
+/// that HTTP leaves open.
 pub trait Knowledge {
     fn list_based(&self, name: &[u8]) -> bool;
     fn connection_specific(&self, name: &[u8]) -> bool;
@@ -558,7 +560,9 @@ fn list_based<K: Knowledge>(k: &K, name: &[u8]) -> bool {
         | k.list_based(name)
 }
 
-fn end_to_end<K: Knowledge>(k: &K, name: &[u8]) -> bool {
+/// `forAllRecipients`: the fields HTTP itself defines for every recipient
+/// of a message.
+fn for_all_recipients(name: &[u8]) -> bool {
     same(name, b"Cache-Control")
         | same(name, b"Content-Type")
         | same(name, b"Content-Length")
@@ -569,7 +573,32 @@ fn end_to_end<K: Knowledge>(k: &K, name: &[u8]) -> bool {
         | same(name, b"Trailer")
         | same(name, b"Expect")
         | same(name, b"Host")
-        | k.end_to_end(name)
+}
+
+/// `forNextRecipient`: the fields an intermediary removes even when no
+/// connection option names them (RFC 9110 7.6.1).
+fn for_next_recipient(name: &[u8]) -> bool {
+    same(name, b"Proxy-Connection")
+        | same(name, b"Keep-Alive")
+        | same(name, b"TE")
+        | same(name, b"Transfer-Encoding")
+        | same(name, b"Upgrade")
+}
+
+/// `endToEndKnown`: the application decides only on fields HTTP does not.
+fn end_to_end<K: Knowledge>(k: &K, name: &[u8]) -> bool {
+    for_all_recipients(name)
+        | (k.end_to_end(name) && !(for_next_recipient(name) | same(name, b"close")))
+}
+
+/// `connectionSpecificKnown`: the application decides only on fields HTTP
+/// does not.
+fn connection_specific<K: Knowledge>(k: &K, name: &[u8]) -> bool {
+    same(name, b"TE")
+        | same(name, b"Upgrade")
+        | same(name, b"Keep-Alive")
+        | (k.connection_specific(name)
+            && !(for_all_recipients(name) | same(name, b"Transfer-Encoding")))
 }
 
 pub(super) fn trace_field<K: Knowledge>(k: &K, name: &[u8], value: &[u8]) -> bool {
@@ -731,10 +760,7 @@ fn connection_fields<K: Knowledge>(k: &K, head: Headers<'_>, fields: Headers<'_>
     let mut valid = true;
     while (i < fields.count) & valid {
         let n = fields.name(i);
-        let specific = same(n, b"TE")
-            | same(n, b"Upgrade")
-            | same(n, b"Keep-Alive")
-            | k.connection_specific(n);
+        let specific = connection_specific(k, n);
         valid = !specific || same(n, b"Connection") || head.option(n);
         i += 1;
     }

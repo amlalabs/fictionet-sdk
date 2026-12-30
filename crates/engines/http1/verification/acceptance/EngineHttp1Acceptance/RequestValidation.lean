@@ -5,6 +5,7 @@ import Http1BridgeFieldExpect
 import Http1BridgeFieldKnown
 import Http1BridgeSend
 import Http1RfcContentLength
+import Http1SendKnowledge
 
 /-! The protocol encoder accepts the concrete request's target and Host field. -/
 
@@ -320,22 +321,10 @@ private theorem sent_connection_ok {rows : Slice http1.lines.Row}
     have actualName : http1.send.Headers.name
         { bytes := writtenHeader, rows := rows, count := 1#usize, «section» := hostSection } 0#usize =
         ok nameView := host_name_field row
-    have noTE : http1.send.same nameView
-        (Array.make 2#usize [84#u8, 69#u8]).to_slice = ok false := by
-      rw [Http1Bridge.send_same_spec]
+    have ordinary : http1.send.connection_specific kKU () nameView = ok false := by
+      rw [Http1Rfc.SendKnowledge.connection_specific_spec kKU rfl]
       with_unfolding_all rfl
-    have noUpgrade : http1.send.same nameView
-        (Array.make 7#usize [85#u8, 112#u8, 103#u8, 114#u8, 97#u8, 100#u8, 101#u8]).to_slice =
-          ok false := by
-      rw [Http1Bridge.send_same_spec]
-      with_unfolding_all rfl
-    have noKeepAlive : http1.send.same nameView
-        (Array.make 10#usize [75#u8, 101#u8, 101#u8, 112#u8, 45#u8, 65#u8, 108#u8, 105#u8, 118#u8, 101#u8]).to_slice =
-          ok false := by
-      rw [Http1Bridge.send_same_spec]
-      with_unfolding_all rfl
-    simp only [hostHeaders, actualName, lift, bind_ok, noTE, noUpgrade, noKeepAlive, kKU,
-      Bool.false_or, Bool.false_eq_true, ↓reduceIte, advance]
+    simp only [hostHeaders, actualName, ordinary, bind_ok, Bool.false_eq_true, ↓reduceIte, advance]
     rw [http1.send.connection_fields_loop.eq_1]
     simp
   have options : http1.send.connection_options kKU () (hostHeaders rows) = ok true := by

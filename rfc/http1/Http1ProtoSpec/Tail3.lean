@@ -428,8 +428,8 @@ example : RequestSendOk hostRoutingContext hostRoutingRequest
       ciEq, lowerBytes, str, chr, lowerByte] using hh
   · simp [hostRoutingRequest, hostRoutingContext, NoForbiddenRepeats, valuesOf,
       countOf, combinedValue, SendBody, ConnectionOptionsOk, connectionSpecificKnown,
-      endToEndKnown, hasExpect100, hasConnectionOption, ciEq, lowerBytes, str, chr,
-      lowerByte, AbsUri.hostInfo, Authority.withoutUserinfo, Authority.render, SectionWithin,
+      endToEndKnown, forAllRecipients, forNextRecipient, hasExpect100, hasConnectionOption, ciEq,
+      lowerBytes, str, chr, lowerByte, AbsUri.hostInfo, Authority.withoutUserinfo, Authority.render, SectionWithin,
       bigLimits, joinLines, CRLF]
 
 

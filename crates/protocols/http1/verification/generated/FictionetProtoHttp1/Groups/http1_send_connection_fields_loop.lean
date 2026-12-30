@@ -6,6 +6,7 @@ public import FictionetProtoHttp1.Groups.http1_head_Section
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetProtoHttp1.Groups.http1_send_Headers
 public import FictionetProtoHttp1.Groups.http1_send_same_loop
+public import FictionetProtoHttp1.Groups.http1_send_connection_specific
 public import FictionetProtoHttp1.Groups.http1_send_Headers_option
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -39,34 +40,19 @@ def http1.send.connection_fields_loop
     let n ←
       http1.send.Headers.name
         { bytes := s3, rows := s4, count := i1, «section» := s5 } i2
-    let s6 ← lift (Array.to_slice (Array.make 2#usize [ 84#u8, 69#u8 ]))
-    let b ← http1.send.same n s6
-    let s7 ←
-      lift (Array.to_slice
-        (Array.make 7#usize [
-          85#u8, 112#u8, 103#u8, 114#u8, 97#u8, 100#u8, 101#u8
-          ]))
-    let b1 ← http1.send.same n s7
-    let s8 ←
-      lift (Array.to_slice
-        (Array.make 10#usize [
-          75#u8, 101#u8, 101#u8, 112#u8, 45#u8, 65#u8, 108#u8, 105#u8, 118#u8,
-          101#u8
-          ]))
-    let b2 ← http1.send.same n s8
-    let b3 ← KnowledgeInst.connection_specific k n
+    let specific ← http1.send.connection_specific KnowledgeInst k n
     let valid1 ←
-      if ((b || b1) || b2) || b3
+      if specific
       then
         do
-        let s9 ←
+        let s6 ←
           lift (Array.to_slice
             (Array.make 10#usize [
               67#u8, 111#u8, 110#u8, 110#u8, 101#u8, 99#u8, 116#u8, 105#u8,
               111#u8, 110#u8
               ]))
-        let b4 ← http1.send.same n s9
-        if b4
+        let b ← http1.send.same n s6
+        if b
         then ok true
         else
           http1.send.Headers.option

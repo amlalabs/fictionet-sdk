@@ -17,8 +17,7 @@ structure ConnectionQueries : Prop where
 private theorem classify (calls : ConnectionQueries api) (k : K) (nm : Slice U8) :
     ∃ b, http1.send.end_to_end api k nm = ok b := by
   obtain ⟨_, run⟩ := calls.endToEnd k nm
-  simp only [http1.send.end_to_end, lift, send_same_spec, run, bind_ok]
-  exact ⟨_, rfl⟩
+  exact ⟨_, SendKnowledge.end_to_end_spec api run⟩
 
 private abbrev options := EndToEnd.Insts.Fictionet_proto_http1Http1FieldMember api
 

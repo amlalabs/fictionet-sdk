@@ -3,6 +3,8 @@ module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetProtoHttp1.Groups.http1_send_same_loop
+public import FictionetProtoHttp1.Groups.http1_send_for_all_recipients
+public import FictionetProtoHttp1.Groups.http1_send_for_next_recipient
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -27,67 +29,19 @@ def http1.send.end_to_end
   («name» : Slice Std.U8) :
   Result Bool
   := do
-  let s ←
-    lift (Array.to_slice
-      (Array.make 13#usize [
-        67#u8, 97#u8, 99#u8, 104#u8, 101#u8, 45#u8, 67#u8, 111#u8, 110#u8,
-        116#u8, 114#u8, 111#u8, 108#u8
-        ]))
-  let b ← http1.send.same «name» s
-  let s1 ←
-    lift (Array.to_slice
-      (Array.make 12#usize [
-        67#u8, 111#u8, 110#u8, 116#u8, 101#u8, 110#u8, 116#u8, 45#u8, 84#u8,
-        121#u8, 112#u8, 101#u8
-        ]))
-  let b1 ← http1.send.same «name» s1
-  let s2 ←
-    lift (Array.to_slice
-      (Array.make 14#usize [
-        67#u8, 111#u8, 110#u8, 116#u8, 101#u8, 110#u8, 116#u8, 45#u8, 76#u8,
-        101#u8, 110#u8, 103#u8, 116#u8, 104#u8
-        ]))
-  let b2 ← http1.send.same «name» s2
-  let s3 ←
-    lift (Array.to_slice
-      (Array.make 16#usize [
-        67#u8, 111#u8, 110#u8, 116#u8, 101#u8, 110#u8, 116#u8, 45#u8, 69#u8,
-        110#u8, 99#u8, 111#u8, 100#u8, 105#u8, 110#u8, 103#u8
-        ]))
-  let b3 ← http1.send.same «name» s3
-  let s4 ←
-    lift (Array.to_slice
-      (Array.make 16#usize [
-        67#u8, 111#u8, 110#u8, 116#u8, 101#u8, 110#u8, 116#u8, 45#u8, 76#u8,
-        97#u8, 110#u8, 103#u8, 117#u8, 97#u8, 103#u8, 101#u8
-        ]))
-  let b4 ← http1.send.same «name» s4
-  let s5 ←
-    lift (Array.to_slice
-      (Array.make 16#usize [
-        67#u8, 111#u8, 110#u8, 116#u8, 101#u8, 110#u8, 116#u8, 45#u8, 76#u8,
-        111#u8, 99#u8, 97#u8, 116#u8, 105#u8, 111#u8, 110#u8
-        ]))
-  let b5 ← http1.send.same «name» s5
-  let s6 ←
-    lift (Array.to_slice (Array.make 4#usize [ 68#u8, 97#u8, 116#u8, 101#u8 ]))
-  let b6 ← http1.send.same «name» s6
-  let s7 ←
-    lift (Array.to_slice
-      (Array.make 7#usize [
-        84#u8, 114#u8, 97#u8, 105#u8, 108#u8, 101#u8, 114#u8
-        ]))
-  let b7 ← http1.send.same «name» s7
-  let s8 ←
-    lift (Array.to_slice
-      (Array.make 6#usize [ 69#u8, 120#u8, 112#u8, 101#u8, 99#u8, 116#u8 ]))
-  let b8 ← http1.send.same «name» s8
-  let s9 ←
-    lift (Array.to_slice
-      (Array.make 4#usize [ 72#u8, 111#u8, 115#u8, 116#u8 ]))
-  let b9 ← http1.send.same «name» s9
-  let b10 ← KnowledgeInst.end_to_end k «name»
-  ok ((((((((((b || b1) || b2) || b3) || b4) || b5) || b6) || b7) || b8) || b9)
-    || b10)
+  let b ← http1.send.for_all_recipients «name»
+  let b1 ← KnowledgeInst.end_to_end k «name»
+  let b2 ←
+    if b1
+    then
+      do
+      let b3 ← http1.send.for_next_recipient «name»
+      let s ←
+        lift (Array.to_slice
+          (Array.make 5#usize [ 99#u8, 108#u8, 111#u8, 115#u8, 101#u8 ]))
+      let b4 ← http1.send.same «name» s
+      ok (¬ (b3 || b4))
+    else ok false
+  ok (b || b2)
 
 end fictionet_proto_http1

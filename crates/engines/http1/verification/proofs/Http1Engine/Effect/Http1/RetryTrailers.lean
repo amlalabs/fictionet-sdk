@@ -1,4 +1,5 @@
 import Http1Engine.Effect.Http1.RetryNames
+import Http1SendKnowledge
 
 open Aeneas Aeneas.Std Result fictionet_proto_http1
 open http1.send Http1Bridge Http1Spec
@@ -76,7 +77,8 @@ theorem connections_return (specific : ∀ nm, ∃ b, api.connection_specific k 
   · rename_i test
     simp at test
     obtain ⟨nm, read⟩ := name_returns t i
-    obtain ⟨_, query⟩ := specific nm
+    obtain ⟨_, answer⟩ := specific nm
+    have query := Http1Rfc.SendKnowledge.connection_specific_spec api answer
     obtain ⟨_, option⟩ := options nm
     obtain ⟨j, inc, size⟩ := usize_add_ok i 1#usize (by scalar_tac)
     have again := connections_return specific h t options j
