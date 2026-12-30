@@ -1,3 +1,5 @@
+import EngineHttp1Acceptance.Refusals
+import Http1Engine.Effect.Refusal.Run
 import EngineHttp1Acceptance.Timeouts
 import EngineHttp1Acceptance.FirstInput
 import RestsOnFoundations
@@ -59,3 +61,7 @@ import Http1Engine.Top.Returns
   Http1EngineReturns.public_returns
   Http1InputExample.largest_input
   Http1InputExample.decoder_required
+
+#rests_on_foundations
+  Http1Reports.rejected_heads
+  Http1ReportExample.silent_refuted
