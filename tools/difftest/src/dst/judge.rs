@@ -6103,7 +6103,8 @@ mod tests {
         let found = |after: Vec<Segment>| {
             let mut segs = vec![
                 seg(0, inn, false, 7, 100, 0, 0),
-                seg(1_000_000, out, true, 100, 7, 500, 1),
+                // The window holds the peer's text up to 2000 below.
+                seg(1_000_000, out, true, 100, 7, 2_500, 1),
             ];
             segs.extend(after);
             refused_probe(&at_both_ends(&segs), (us, peer), out, "conn 0", &|_| None)
@@ -6209,6 +6210,70 @@ mod tests {
             found(ack, (7, Some((32, 60))), old, true),
             ["ack-past-closed-window"]
         );
+    }
+
+    #[test]
+    fn a_window_in_a_segment_past_the_offered_window_does_not_open_it() {
+        // 300019703240, connection 17: after the refusal comes an ACK with
+        // an open window, from past the window the sender offered. The next
+        // open window, in the window, comes 2 s later and is used at once.
+        let (us, peer) = (1000, 2000);
+        let (out, inn) = (Direction::Out, Direction::In);
+        let seg = |at: i64, d: Direction, (seq, ack), window, flags, len, wscale| -> Segment {
+            let (sport, dport) = if d == out { (us, peer) } else { (peer, us) };
+            let t = Tcp {
+                sport,
+                dport,
+                seq,
+                ack,
+                flags,
+                window,
+                options: wire::TcpOptions {
+                    wscale,
+                    ..wire::TcpOptions::default()
+                },
+                options_len: 0,
+                payload: vec![0; len],
+                checksum_ok: true,
+            };
+            (at, d, d == out, false, t)
+        };
+        // The sender offers 500 octets from 7, times two if `scales` are
+        // agreed; the peer closes the window again at `shut`, and its first
+        // open window stands at `from`.
+        let shut_at = |shut: u32, scales: [Option<u8>; 2], from: u32| {
+            let segs = [
+                seg(0, out, (99, 0), 500, flag::SYN, 0, scales[0]),
+                seg(0, inn, (6, 100), 0, flag::SYN | flag::ACK, 0, scales[1]),
+                seg(0, out, (100, 7), 500, flag::ACK, 0, None),
+                seg(0, inn, (7, 100), 0, flag::ACK, 0, None),
+                seg(1_000_000, out, (100, 7), 500, flag::ACK, 1, None),
+                seg(1_010_000, inn, (7, 100), 0, flag::ACK, 0, None),
+                seg(1_015_000, inn, (shut, 100), 0, flag::ACK, 0, None),
+                seg(1_020_000, inn, (from, 100), 1444, flag::ACK, 0, None),
+                seg(3_000_000, inn, (7, 100), 1444, flag::ACK, 0, None),
+                seg(3_000_100, out, (100, 7), 500, flag::ACK, 500, None),
+            ];
+            refused_probe(&at_both_ends(&segs), (us, peer), out, "conn 0", &|_| None)
+                .into_iter()
+                .map(|f| f.rule)
+                .collect::<Vec<_>>()
+        };
+        let found = |scales, from| shut_at(7, scales, from);
+        assert_eq!(found([None; 2], 600), Vec::<&str>::new());
+        assert_eq!(found([None; 2], 507), Vec::<&str>::new());
+        assert_eq!(found([Some(1), Some(0)], 1007), Vec::<&str>::new());
+        // Controls: an ACK in the window opens it, and 2 s is too long.
+        let late = ["window-unused-after-probe"];
+        assert_eq!(found([None; 2], 506), late);
+        assert_eq!(found([Some(1), Some(0)], 1006), late);
+        assert_eq!(found([Some(1), None], 506), late);
+        assert_eq!(found([Some(1), None], 507), Vec::<&str>::new());
+        // 300020199550, connection 8: an empty segment at the right edge.
+        // Fictionet and Linux take it (rfc/tcp/DEVIATIONS.md), so the open
+        // window that comes from below it is older than SND.WL1.
+        assert_eq!(shut_at(507, [None; 2], 7), Vec::<&str>::new());
+        assert_eq!(shut_at(508, [None; 2], 7), late);
     }
 
     #[test]
