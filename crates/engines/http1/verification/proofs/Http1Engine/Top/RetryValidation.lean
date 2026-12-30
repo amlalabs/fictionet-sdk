@@ -48,9 +48,8 @@ def RequiredChecks (s : Engine) : Command B H → Prop
           (kind := kind) (context := ctx)) room drain
   | _ => False
 
-theorem result_iff_required {now cmd returned needed next old replace buffer} {timed : Engine}
+theorem result_iff_required {now cmd old replace buffer} {timed : Engine}
     (reached : RetryReached aR aM cB hH kK cC s)
-    (refused : Http1.take_above aR aM cB hH kK cC s now cmd = ok (.Err (.Room returned needed), next))
     (time : rules.Http1.time aR aM cB hH kK cC s now = ok timed)
     (eq : commandBuffer cmd = some (old, replace))
     (refs : ∀ b, ∃ bytes, aR.as_ref b = ok bytes)
@@ -67,7 +66,6 @@ theorem result_iff_required {now cmd returned needed next old replace buffer} {t
   | Response h ctx version status reason room kind drain =>
     have same := (Prod.mk.inj (Option.some.inj eq)).2
     subst replace
-    have counted := Response.section_of_room aR aM cB hH kK cC refused
     have queues : RetryQueues timed := by
       have held := retry_queues_of_reached aR aM cB hH kK cC reached
       rw [http1_time_eq, ok.injEq] at time
@@ -77,7 +75,7 @@ theorem result_iff_required {now cmd returned needed next old replace buffer} {t
     obtain ⟨server, write, oldest, read⟩ := active
     have ready {info facts} (first : connection.Rules.oldest timed.rules = ok (some info))
         (found : fields.facts_of hH h = ok facts) : Response.Ready aR aM hH cC timed info facts h buffer :=
-      { queues, refs, writable, heads, clock, first, found, counted }
+      { queues, refs, writable, heads, clock, first, found }
     simp only [RetryHeadResult, RequiredChecks]
     constructor
     · intro run info facts first found
@@ -135,7 +133,7 @@ theorem intake_room_retry_iff_validation :
       ret buffer bytes readable enough refs writable clones heads clocks knows timed time live active
   all_goals
     have calls := RetryCalls.of_callbacks hH kK heads knows
-    have checks := result_iff_required aR aM cB hH kK cC reached refused time eq refs writable
+    have checks := result_iff_required aR aM cB hH kK cC reached time eq refs writable
       calls.heads clocks active
     have branch := given s next now cmd returned needed old replace reached refused eq
       buffer bytes readable enough refs writable clones heads clocks knows timed time live active

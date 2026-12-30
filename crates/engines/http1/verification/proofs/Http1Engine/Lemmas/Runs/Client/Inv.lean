@@ -298,8 +298,6 @@ structure ClientCtx (ch : Choices) (config : Config) (HEAD LINES : Usize) where
   strict : StrictClient ch
   honorKA : ch.honorKeepAlive = true
   empty0 : ch.emptyLinesBeforeResponse = 0
-  headHU : HEAD.val + 2 ≤ Usize.max
-  segLt : config.stream_segment.val < Usize.max
   hb : fictionet_proto_http1.http1.lines.Bounds
   scan : Http1Rfc.ScanSpec LINES (Http1Rfc.cltB (serverLim config.decoder.limits)) hb
   room : Http1Rfc.respMax (serverLim config.decoder.limits) ≤ HEAD.val
@@ -528,10 +526,9 @@ theorem ClientInvFull.stop_ok {ch : Choices} {config : Config}
 
 /-! ## Initial client state -/
 
-theorem client_new_inv {opened : fictionet_core.Time} (ch : Choices) (config : Config) (knowledge : K) (clock : C)
+theorem client_initial {opened : fictionet_core.Time} (ch : Choices) (config : Config) (knowledge : K) (clock : C)
     (hC : StrictClient ch) (hka : ch.honorKeepAlive = true)
     (h0 : ch.emptyLinesBeforeResponse = 0)
-    (hHU : HEAD.val + 2 ≤ Usize.max) (hsegMax : config.stream_segment.val < Usize.max)
     (s0 : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (hnew : Http1.new HEAD LINES PENDING USER WIRE aR aM cB hH kK cC opened config false knowledge clock =
       ok (some s0)) :
@@ -553,6 +550,7 @@ theorem client_new_inv {opened : fictionet_core.Time} (ch : Choices) (config : C
   obtain ⟨h2, h4⟩ := h24
   dsimp [Http1BridgeDecoder.respNeed, Http1BridgeDecoder.respLimit] at h2
   have hfit1 : config.decoder.limits.max_status_line.val + config.decoder.limits.max_header.val + 1 ≤ Usize.max := by
+    have := Http1BridgeLines.usize_le HEAD
     omega
   have heq := Http1Rfc.lbOf_client config.decoder.limits d0.head_bounds
     (serverLim config.decoder.limits) hhb hfit1 rfl rfl
@@ -563,7 +561,7 @@ theorem client_new_inv {opened : fictionet_core.Time} (ch : Choices) (config : C
   have hfit32 : Http1Rfc.respMax (serverLim config.decoder.limits) < 4294967296 := by
     unfold Http1Rfc.respMax serverLim; dsimp only; omega
   let ctx : ClientCtx ch config HEAD LINES :=
-    { strict := hC, honorKA := hka, empty0 := h0, headHU := hHU, segLt := hsegMax,
+    { strict := hC, honorKA := hka, empty0 := h0,
       hb := d0.head_bounds, scan := S, room := hroom, fit32 := hfit32 }
   have hri := Http1EngineRules.client_new_inv ch config.failed_pipeline hn.pending_pos r hn.rules_new
   have htr : t.rows.val = List.replicate PENDING.val none := by
@@ -602,6 +600,16 @@ theorem client_new_inv {opened : fictionet_core.Time} (ch : Choices) (config : C
     }
     body_ok := fun _ _ h => by rw [hn.read_eq] at h; cases h
   }⟩
+
+theorem client_new_inv {opened : fictionet_core.Time} (ch : Choices) (config : Config) (knowledge : K) (clock : C)
+    (hC : StrictClient ch) (hka : ch.honorKeepAlive = true)
+    (h0 : ch.emptyLinesBeforeResponse = 0)
+    (_hHU : HEAD.val + 2 ≤ Usize.max) (_hsegMax : config.stream_segment.val < Usize.max)
+    (s0 : Http1 B H K C HEAD LINES PENDING USER WIRE)
+    (hnew : Http1.new HEAD LINES PENDING USER WIRE aR aM cB hH kK cC opened config false knowledge clock =
+      ok (some s0)) :
+    ∃ ctx : ClientCtx ch config HEAD LINES, ClientInvFull ctx s0 [] :=
+  client_initial aR aM cB hH kK cC ch config knowledge clock hC hka h0 s0 hnew
 
 /-! ## Shared client transitions: close, half_close, hand_over, finish_sending -/
 

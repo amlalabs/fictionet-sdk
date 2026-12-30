@@ -1,5 +1,6 @@
+import Http1Engine.Effect.Returns.Rank
 import Http1Engine.Effect.Http1.RetryOffers
-import Http1Engine.Effect.Http1.RetryOfferInit
+import Http1Engine.Effect.Http1.DecoderPath
 import Http1Engine.Effect.Http1.RetryPending
 import Http1Engine.Effect.Http1.RetryEncoderSafe
 import Http1Engine.Effect.Http1.RetryQueuePublic
@@ -20,6 +21,13 @@ structure Origin where
   last : U64
   writer : Write
   request : Bool
+  cursor : Nat → ReadActivity → Prop := fun _ _ => True
+  carried : Option fictionet_codec.parse.Span → Prop := fun _ => True
+
+/-- A whole reader iteration may change both the input position and
+the carried span. Between reads we can track them independently. -/
+def Origin.reading (o : Origin) : Origin :=
+  { o with cursor := fun _ _ => True, carried := fun _ => True }
 
 variable {origin : Origin}
 variable {B H K C : Type} {HEAD LINES PENDING USER WIRE : Usize}
@@ -33,8 +41,12 @@ variable {s next : Http1 B H K C HEAD LINES PENDING USER WIRE}
 
 /- The last chunk can consult the saved head. On the client, finishing
    can also mark the current request as sent in the pending ring. -/
+def ReaderSafe (d : fictionet_proto_http1.http1.decoder.Decoder HEAD LINES) (live handed : Bool) : Prop :=
+  DecoderPath d ∧ (live = true → handed = false)
+
 def WriterSafe (s : Engine) : Prop :=
-  PendingFits s.rules ∧ EncoderSafe s.encoder ∧ Offers HEAD s.exchanges ∧ Offer.Ready s.decoder
+  PendingFits s.rules ∧ EncoderSafe s.encoder ∧ Offers HEAD s.exchanges ∧
+    ReaderSafe s.decoder s.connection.live s.handed
 
 def Tracks (origin : Origin) (s : Engine) : Prop :=
   s.config = origin.config ∧ s.now = origin.clock ∧
@@ -43,21 +55,22 @@ def Tracks (origin : Origin) (s : Engine) : Prop :=
     origin.request = true ∨ origin.writer = .Body body)
 
 def Observed (origin : Origin) (s : Engine) : Prop :=
-  WriterSafe s ∧ Tracks origin s
+  WriterSafe s ∧ Tracks origin s ∧
+    origin.cursor (Http1EngineReturns.segmentLeft s.segment) s.reading ∧ origin.carried s.carry
 
-theorem Observed.decoder {d : fictionet_proto_http1.http1.decoder.Decoder HEAD LINES} (h : Observed origin s) (ready : Offer.Ready d) :
+theorem Observed.decoder {d : fictionet_proto_http1.http1.decoder.Decoder HEAD LINES} (h : Observed origin s) (ready : DecoderPath d) :
     Observed origin { s with decoder := d } := by
-  grind only [Observed, WriterSafe, Tracks]
+  grind only [Observed, WriterSafe, ReaderSafe, Tracks]
 
 theorem Observed.table {table : fictionet_core.table.Table U64 (Exchange H) PENDING} (h : Observed origin s) (offers : Offers HEAD table) :
     Observed origin { s with exchanges := table } := by
-  grind only [Observed, WriterSafe, Tracks]
+  grind only [Observed, WriterSafe, ReaderSafe, Tracks]
 
-theorem Observed.ready (h : Observed origin s) : Offer.Ready s.decoder :=
-  by grind only [Observed, WriterSafe]
+theorem Observed.ready (h : Observed origin s) : DecoderPath s.decoder :=
+  by grind only [Observed, WriterSafe, ReaderSafe]
 
 theorem Observed.offers (h : Observed origin s) : Offers HEAD s.exchanges :=
-  by grind only [Observed, WriterSafe]
+  by grind only [Observed, WriterSafe, ReaderSafe]
 
 namespace WriterSafe
 
@@ -72,18 +85,18 @@ theorem emit {ev} (run : rules.Http1.emit aR aM cB hH kK cC s ev = ok next) :
 theorem abandon (run : rules.Http1.abandon_response aR aM cB hH kK cC s = ok next) :
     Observed origin s → Observed origin next := by
   cases (abandon_response_iff aR aM cB hH kK cC _ _).mp run <;>
-    grind only [Observed, WriterSafe, Tracks, → (@emit origin)]
+    grind only [Observed, WriterSafe, ReaderSafe, Tracks, → (@emit origin)]
 
 theorem half (run : rules.Http1.half_close aR aM cB hH kK cC s = ok next) :
     Observed origin s → Observed origin next := by
   cases (half_close_iff aR aM cB hH kK cC _ _).mp run <;>
-    grind only [Observed, WriterSafe, Tracks, → (@send origin), PendingFits, ok.injEq, Http1EngineRules.rules_half_close_eq]
+    grind only [Observed, WriterSafe, ReaderSafe, Tracks, → (@send origin), PendingFits, ok.injEq, Http1EngineRules.rules_half_close_eq]
 
 theorem active (run : rules.Http1.active aR aM cB hH kK cC s = ok next) :
     Observed origin s → Observed origin next := by
   rw [active_eq, ok.injEq] at run
   subst next
-  grind only [Observed, WriterSafe, Tracks]
+  grind only [Observed, WriterSafe, ReaderSafe, Tracks]
 
 private theorem cancelLoop :
     ∀ (s : Engine) (left : Usize), Ok (rules.Http1.cancel_requests_loop aR aM cB hH kK cC s left)
@@ -100,7 +113,7 @@ private theorem cancelLoop :
       obtain ⟨mid, moved, following⟩ := bind_eq_ok.mp following
       obtain ⟨remaining, _, later⟩ := bind_eq_ok.mp following
       apply ih mid remaining next later
-      rcases item with _ | (_ | _ | _) <;> grind only [ok.injEq, Observed, WriterSafe, Tracks, → (@send origin)]
+      rcases item with _ | (_ | _ | _) <;> grind only [ok.injEq, Observed, WriterSafe, ReaderSafe, Tracks, → (@send origin)]
     · obtain rfl := ok_eq_ok.mp run
       exact held
 
@@ -139,7 +152,7 @@ theorem close (run : rules.Http1.close aR aM cB hH kK cC s = ok next) :
     have closed := tail.hr
     have sent := tail.hsend
     have emitted := tail.hemit
-    grind only [Observed, WriterSafe, Tracks, → (@cancel origin), → (@emit origin), → (@send origin),
+    grind only [Observed, WriterSafe, ReaderSafe, Tracks, → (@cancel origin), → (@emit origin), → (@send origin),
       Http1EngineRules.rules_close_eq, ok.injEq, PendingFits]
 
 theorem closure {waited}
@@ -168,10 +181,10 @@ theorem finishServer (run : rules.Http1.finish_server aR aM cB hH kK cC s = ok n
 theorem stopBody (run : rules.Http1.stop_body aR aM cB hH kK cC s = ok next) :
     Observed origin s → Observed origin next := by
   cases (stop_body_iff aR aM cB hH kK cC _ _).mp run <;>
-    grind only [Observed, WriterSafe, Tracks, → (@cancel origin), → (@send origin), → (@emit origin)]
+    grind only [Observed, WriterSafe, ReaderSafe, Tracks, → (@cancel origin), → (@send origin), → (@emit origin)]
 
 theorem transport (run : rules.Http1.transport_failed aR aM cB hH kK cC s = ok next) :
-    Observed origin s → Observed origin next := by
+    Observed origin.reading s → Observed origin.reading next := by
   obtain ⟨t⟩ := (transport_failed_iff aR aM cB hH kK cC _ _).mp run
   intro h
   have := abandon aR aM cB hH kK cC t.hab h
@@ -180,29 +193,35 @@ theorem transport (run : rules.Http1.transport_failed aR aM cB hH kK cC s = ok n
 theorem handOver {hand} (run : rules.Http1.hand_over aR aM cB hH kK cC s hand = ok next) :
     Observed origin s → Observed origin next := by
   cases (hand_over_iff aR aM cB hH kK cC _ _ _).mp run <;> rename_i tail <;> cases tail <;>
-    grind only [Observed, WriterSafe, Tracks, → (@emit origin), Http1EngineRules.rules_end_requests_eq, ok.injEq, PendingFits]
+    grind only [Observed, WriterSafe, ReaderSafe, Tracks, → (@emit origin), Http1EngineRules.rules_end_requests_eq, ok.injEq, PendingFits]
 
 theorem finishSending {w} (run : rules.Http1.finish_sending aR aM cB hH kK cC s w = ok next) :
     Observed origin s → Observed origin next := by
   cases (finish_sending_iff aR aM cB hH kK cC _ _ _).mp run <;>
-    grind only [Observed, WriterSafe, Tracks, → (@active origin), → (@half origin), → (@closure origin), → (@handOver origin), → PendingFits.requestSent, ok.injEq]
+    grind only [Observed, WriterSafe, ReaderSafe, Tracks, → (@active origin), → (@half origin), → (@closure origin), → (@handOver origin), → PendingFits.requestSent, ok.injEq]
 
 theorem closeEnd {done}
     (run : rules.Http1.send_close_delimited_end aR aM cB hH kK cC s = ok (done, next)) :
     Observed origin s → Observed origin next := by
   cases (send_close_delimited_end_iff aR aM cB hH kK cC _ _).mp run <;>
-    grind only [Observed, WriterSafe, Tracks, → (@half origin), → (@closure origin)]
+    grind only [Observed, WriterSafe, ReaderSafe, Tracks, → (@half origin), → (@closure origin)]
+
+/-- A failed trailer write can leave an unfinished encoder until
+the command handler cancels the pending write. -/
+def AfterDispatch (origin : Origin) (s next : Engine) (done : Bool) : Prop :=
+  Observed origin next ∨
+    (done = false ∧ next = { s with encoder := next.encoder } ∧ EncoderSafe next.encoder true)
 
 theorem sendEnd {trailers done}
     (run : rules.Http1.send_end aR aM cB hH kK cC s trailers = ok (done, next)) :
-    Observed origin s → Observed origin next := by
+    Observed origin s → AfterDispatch origin s next done := by
   cases (send_end_iff aR aM cB hH kK cC _ _ _).mp run
   case run tail =>
-    cases tail <;> grind only [Observed, WriterSafe, Tracks, → (@send origin), → (@finishSending origin), → last_safe,
-      → fields_safe, → finish_safe]
-  all_goals grind only
+    cases tail <;> grind only [AfterDispatch, Observed, WriterSafe, ReaderSafe, Tracks, → (@send origin), → (@finishSending origin), → last_safe,
+      → fields_safe, → finish_safe, → finished_safe]
+  all_goals grind only [AfterDispatch]
 
-private theorem sent {bytes length before}
+theorem sent {bytes length before}
     (t : SendDataSent aR aM cB hH kK cC s next bytes length before)
     (h : Observed origin s) : Observed origin next := by
   have first : Observed origin t.s1 := by
@@ -233,8 +252,8 @@ theorem sendData {bytes done}
   cases (send_data_iff aR aM cB hH kK cC _ _ _).mp run
   case noneSent t _ | someKeep t _ | someFinish t _ _ _ _ _ =>
     have := sent (origin := origin) aR aM cB hH kK cC t
-    grind only [Observed, WriterSafe, Tracks, → finish_safe, → (@finishSending origin)]
-  all_goals grind only [Observed, WriterSafe, Tracks, → content_safe]
+    grind only [Observed, WriterSafe, ReaderSafe, Tracks, → finish_safe, → (@finishSending origin)]
+  all_goals grind only [Observed, WriterSafe, ReaderSafe, Tracks, → content_safe]
 
 end WriterSafe
 end Http1EnginePorts

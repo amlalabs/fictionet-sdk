@@ -1,4 +1,6 @@
-import Http1Engine.Effect.Http1.RetryRequestBoundary
+import Http1Engine.Top.RetryFinishWith
+import Http1Engine.Effect.Fields.At
+import Http1Engine.Effect.Fields.Part
 
 open Aeneas Aeneas.Std Result fictionet_engine_http1
 open Http1EngineRuns
@@ -75,8 +77,8 @@ private theorem trailing (v : Slice U8) (start stop : Usize) (le : start.val ≤
 termination_by stop.val
 decreasing_by scalar_tac
 
-theorem member (v : Slice U8) (bound : v.length < Usize.max)
-    (i : Usize) (inside : i.val ≤ v.length) :
+theorem member (v : Slice U8) (i : Usize) (room : i.val < Usize.max)
+    (inside : i.val ≤ v.length) :
     ∃ m, fields.member v i = ok m ∧ i.val < m.next.val ∧
       m.start.val ≤ m.end.val ∧ m.end.val ≤ v.length := by
   refine (scan v i .Outside true inside).elim fun j rest => rest.elim fun more result => ?_
@@ -92,10 +94,17 @@ theorem member (v : Slice U8) (bound : v.length < Usize.max)
   obtain ⟨stop, stopped, lo, hi⟩ := stops
   obtain ⟨start, left, le⟩ := leading v stop i lo
   obtain ⟨last, right, lower, upper⟩ := trailing v start stop le
-  obtain ⟨next, inc, eq⟩ := Http1Bridge.usize_add_ok stop 1#usize (by scalar_tac)
-  simp only [fields.member, read, bind_ok, uncurry_apply_pair, stopped, left, right, inc]
-  have step : i.val < next.val := by scalar_tac
-  simp [step, lower, le_trans upper hi]
+  simp only [fields.member, read, bind_ok, uncurry_apply_pair, stopped, left, right, lift]
+  have progress : i.val < (core.num.Usize.saturating_add stop 1#usize).val := by
+    rw [core.num.Usize.saturating_add_val_eq]
+    scalar_tac
+  simp [progress, lower, le_trans upper hi]
+
+theorem cursor {v : Slice U8} {i : Usize} {go : Bool}
+    (step : ((go && (i <= v.len)) && (i != core.num.Usize.MAX)) = true) :
+    i.val < Usize.max ∧ i.val ≤ v.length := by
+  simp [Slice.len] at step
+  scalar_tac
 
 private theorem lower (b : U16) : ∃ v, fields.lower b = ok v := by
   simp only [fields.lower, lift, bind_ok]
@@ -130,85 +139,80 @@ theorem same (a b : Slice U8) : ∃ result, fields.same a b = ok result := by
   · exact ⟨_, rfl⟩
   · exact compare_loop a b _ _
 
-private theorem has_member (v : Slice U8) (bound : v.length < Usize.max)
+private theorem has_member (v : Slice U8)
     (wanted : Slice U8) (found : Bool) (i : Usize) :
     ∃ b, fields.has_member_loop v wanted found i = ok b := by
   rw [fields.has_member_loop.eq_1]
   split
   · rename_i step
-    have inside : i.val ≤ v.val.length := by simpa [Slice.len] using (Bool.and_eq_true _ _ |>.mp step).2
-    refine (member v bound i inside).elim fun m spec => ?_
+    obtain ⟨room, inside⟩ := cursor (v := v) step
+    refine (member v i room inside).elim fun m spec => ?_
     obtain ⟨read, more, lo, hi⟩ := spec
     obtain ⟨view, part, _⟩ := part_spec v m.start m.end lo hi
     obtain ⟨_, eq⟩ := same view wanted
     simp only [read, part, eq, bind_ok]
-    exact has_member v bound wanted _ m.next
+    exact has_member v wanted _ m.next
   · exact ⟨_, rfl⟩
-termination_by v.val.length + 1 - i.val
+termination_by v.length + 1 - i.val
 decreasing_by omega
 
-private theorem has_any (v : Slice U8) (bound : v.length < Usize.max)
+private theorem has_any (v : Slice U8)
     (found : Bool) (i : Usize) : ∃ b, fields.has_any_loop v found i = ok b := by
   rw [fields.has_any_loop.eq_1]
   split
   · rename_i step
-    have inside : i.val ≤ v.val.length := by simpa [Slice.len] using (Bool.and_eq_true _ _ |>.mp step).2
-    refine (member v bound i inside).elim fun m spec => ?_
+    obtain ⟨room, inside⟩ := cursor (v := v) step
+    refine (member v i room inside).elim fun m spec => ?_
     obtain ⟨read, more, _⟩ := spec
     simp only [read, bind_ok]
-    exact has_any v bound _ m.next
+    exact has_any v _ m.next
   · exact ⟨_, rfl⟩
-termination_by v.val.length + 1 - i.val
+termination_by v.length + 1 - i.val
 decreasing_by omega
 
-private theorem line (facts : fields.Facts) (nm v : Slice U8) (bound : v.length < Usize.max) :
+private theorem line (facts : fields.Facts) (nm v : Slice U8) :
     ∃ next, fields.line facts nm v = ok next := by
   simp only [fields.line, lift, bind_ok, fields.has_member, fields.has_any]
   repeat' first
     | exact ⟨_, rfl⟩
     | refine CodecInputProofs.bind_total _ _ (same _ _) (fun b => ?_)
-    | refine CodecInputProofs.bind_total _ _ (has_member v bound _ _ _) (fun b => ?_)
-    | refine CodecInputProofs.bind_total _ _ (has_any v bound _ _) (fun b => ?_)
+    | refine CodecInputProofs.bind_total _ _ (has_member v _ _ _) (fun b => ?_)
+    | refine CodecInputProofs.bind_total _ _ (has_any v _ _) (fun b => ?_)
     | split
 
-variable {H : Type} {api : fields.Head H} {h : H} {n : Nat}
+variable {H : Type} {api : fields.Head H} {h : H}
 
-private theorem facts_loop (counted : FieldSectionBytes api h n) (bound : n ≤ Usize.max)
-    {bytes count} (octets : api.octets h = ok bytes) (read : api.fields h = ok count)
+private theorem facts_loop {bytes : Slice U8} {count : Usize}
+    (rows : ∀ i : Usize, i.val < count.val → ∃ row, api.field h i = ok row)
     (facts : fields.Facts) (i : Usize) :
     ∃ answer, fields.facts_of_loop api h bytes count facts i = ok answer := by
   rw [fields.facts_of_loop.eq_1]
   split
   · rename_i short
-    have inside := (UScalar.lt_equiv _ _).mp short
     obtain ⟨j, inc, eq⟩ := Http1Bridge.usize_add_ok i 1#usize (by scalar_tac)
-    refine counted.elim fun b more => more.elim fun c rest => rest.elim fun _ spec => ?_
-    obtain ⟨bRead, cRead, _, rows⟩ := spec
-    cases Result.ok_injective (octets.symm.trans bRead)
-    cases Result.ok_injective (read.symm.trans cRead)
-    refine (rows.1 i inside).elim fun field more => more.elim fun _ rest => rest.elim fun _ row => ?_
-    obtain ⟨entry, nameView, valueView, _⟩ := row
-    refine nameView.elim fun nm nameSpec => ?_
-    have nameRead := nameSpec.1
-    refine valueView.elim fun v valueSpec => ?_
-    have valueRead := valueSpec.1
-    have width := counted.value_lt octets read inside entry valueRead
-    obtain ⟨next, updated⟩ := line facts nm v (lt_of_lt_of_le width bound)
-    simp only [entry, nameRead, valueRead, updated, inc, bind_ok]
-    exact facts_loop counted bound octets read next j
+    obtain ⟨row, entry⟩ := rows i ((UScalar.lt_equiv _ _).mp short)
+    rw [entry, bind_ok]
+    cases row with
+    | none =>
+      simp only [inc, bind_ok]
+      exact facts_loop rows _ j
+    | some field =>
+      obtain ⟨nm, nameRead⟩ := part_returns bytes field.name.start field.name.end
+      obtain ⟨v, valueRead⟩ := part_returns bytes field.value.start field.value.end
+      obtain ⟨next, updated⟩ := line facts nm v
+      simp only [nameRead, valueRead, updated, inc, bind_ok]
+      exact facts_loop rows next j
   · exact ⟨_, rfl⟩
 termination_by count.val - i.val
-decreasing_by scalar_tac
+decreasing_by all_goals scalar_tac
 
-/-- The room computation supplies all the views and bounds needed to
-finish the field scan. No extra condition on the head is required. -/
-theorem facts_of (counted : FieldSectionBytes api h n) (bound : n ≤ Usize.max) :
-    ∃ facts, fields.facts_of api h = ok facts := by
-  refine counted.elim fun bytes more => more.elim fun count rest => rest.elim fun _ spec => ?_
-  have octets := spec.1
-  have read := spec.2.1
-  simp only [fields.facts_of, octets, read, bind_ok]
-  exact facts_loop counted bound octets read _ _
+/-- The application may use the whole slice as a field value. -/
+theorem facts_returns (calls : HeadCalls api) (head : H) :
+    ∃ facts, fields.facts_of api head = ok facts := by
+  obtain ⟨_, octets⟩ := calls.octets head
+  obtain ⟨_, fieldsRead⟩ := calls.count head
+  simp only [fields.facts_of, octets, fieldsRead, bind_ok]
+  exact facts_loop (fun i _ => calls.field head i) _ _
 
 end CountedFields
 end Http1EnginePorts

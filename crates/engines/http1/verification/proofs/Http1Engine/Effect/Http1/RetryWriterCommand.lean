@@ -36,8 +36,8 @@ theorem encodeRequest {head line room kind wait ctx out}
   cases (encode_request_iff aR aM cB hH kK cC _ _ _ _ _ _ _ _).mp run
   case writtenFalse =>
     rename_i fields _
-    split at fields <;> grind only [Observed, WriterSafe, Tracks, → request_line_safe, → fields_safe]
-  all_goals grind only [Observed, WriterSafe, Tracks, → request_started, → startedFields, → startedHead]
+    split at fields <;> grind only [Observed, WriterSafe, ReaderSafe, Tracks, → request_line_safe, → fields_safe]
+  all_goals grind only [Observed, WriterSafe, ReaderSafe, Tracks, → request_started, → startedFields, → startedHead]
 
 theorem insert {number head out}
     (run : rules.Http1.insert aR aM cB hH kK cC s number head = ok (out, next)) :
@@ -54,27 +54,27 @@ theorem startBody {number kind wait expects}
     (launch : origin.request = true) :
     Observed origin s → Observed origin next := by
   cases (start_request_body_iff aR aM cB hH kK cC _ _ _ _ _ _).mp run <;>
-    subst next <;> grind only [Observed, WriterSafe, Tracks]
+    subst next <;> grind only [Observed, WriterSafe, ReaderSafe, Tracks]
 
 theorem request {head line room kind wait ctx done}
     (run : rules.Http1.client_request aR aM cB hH kK cC s head line room kind wait ctx =
       ok (done, next)) (launch : s.write = .Ready → origin.request = true) :
     Observed origin s → Observed origin next := by
   cases (client_request_iff aR aM cB hH kK cC _ _ _ _ _ _ _ _).mp run <;>
-    grind only [Observed, WriterSafe, Tracks, → (@encodeRequest origin), → PendingFits.send, → (@insert origin), → (@active origin),
+    grind only [Observed, WriterSafe, ReaderSafe, Tracks, → (@encodeRequest origin), → PendingFits.send, → (@insert origin), → (@active origin),
       → (@startBody origin), → (@send origin), ok.injEq]
 
 theorem process {number done}
     (run : rules.Http1.process aR aM cB hH kK cC s number = ok (done, next)) :
     Observed origin s → Observed origin next := by
   cases (process_iff aR aM cB hH kK cC _ _ _).mp run <;>
-    grind only [Observed, WriterSafe, Tracks, → PendingFits.process]
+    grind only [Observed, WriterSafe, ReaderSafe, Tracks, → PendingFits.process]
 
 theorem processed {number done}
     (run : rules.Http1.processed aR aM cB hH kK cC s number = ok (done, next)) :
     Observed origin s → Observed origin next := by
   cases (processed_iff aR aM cB hH kK cC _ _ _).mp run <;>
-    grind only [Observed, WriterSafe, Tracks, → PendingFits.processed]
+    grind only [Observed, WriterSafe, ReaderSafe, Tracks, → PendingFits.processed]
 
 theorem drop (run : rules.Http1.drop_oldest aR aM cB hH kK cC s = ok next) :
     Observed origin s → Observed origin next := by
@@ -95,13 +95,13 @@ theorem startResponse {number cl kind ca bytes}
     (run : rules.Http1.start_response aR aM cB hH kK cC s number cl kind ca bytes = ok next) :
     Observed origin s → Observed origin next := by
   cases (start_response_iff aR aM cB hH kK cC _ _ _ _ _ _ _).mp run <;>
-    grind only [Observed, WriterSafe, Tracks, → StartResponseSendingPost.waiting_eq, → (@active origin), → (@send origin), → (@half origin), → (@closure origin)]
+    grind only [Observed, WriterSafe, ReaderSafe, Tracks, → StartResponseSendingPost.waiting_eq, → (@active origin), → (@send origin), → (@half origin), → (@closure origin)]
 
 theorem continueNow {exchange}
     (run : rules.Http1.continue_now aR aM cB hH kK cC s exchange = ok next) :
     Observed origin s → Observed origin next := by
   cases (continue_now_iff aR aM cB hH kK cC _ _ _).mp run <;>
-    grind only [Observed, WriterSafe, Tracks, → (@active origin), → (@send origin), → PendingFits.interimSent, → status_line_safe,
+    grind only [Observed, WriterSafe, ReaderSafe, Tracks, → (@active origin), → (@send origin), → PendingFits.interimSent, → status_line_safe,
       → status_started, → startedHead]
 
 theorem encodeResponse {head response room cl out}
@@ -110,38 +110,38 @@ theorem encodeResponse {head response room cl out}
   cases (encode_response_iff aR aM cB hH kK cC _ _ _ _ _ _).mp run
   case linesFalse =>
     rename_i fields _
-    split at fields <;> grind only [Observed, WriterSafe, Tracks, → status_line_safe, → fields_safe]
+    split at fields <;> grind only [Observed, WriterSafe, ReaderSafe, Tracks, → status_line_safe, → fields_safe]
   case closeFieldErr =>
-    grind only [Observed, WriterSafe, Tracks, → status_line_safe, → fields_safe, → field_safe]
+    grind only [Observed, WriterSafe, ReaderSafe, Tracks, → status_line_safe, → fields_safe, → field_safe]
   all_goals
     rename_i tail
-    cases tail <;> grind only [Observed, WriterSafe, Tracks, → status_started, → startedFields,
+    cases tail <;> grind only [Observed, WriterSafe, ReaderSafe, Tracks, → status_started, → startedFields,
       → field_started, → Started.safe, → startedHead]
 
 theorem upgrade {facts head response room done}
     (run : rules.Http1.server_upgrade aR aM cB hH kK cC s facts head response room =
       ok (done, next)) : Observed origin s → Observed origin next := by
   cases (server_upgrade_iff aR aM cB hH kK cC _ _ _ _ _ _).mp run <;>
-    grind only [Observed, WriterSafe, Tracks, → (@encodeResponse origin), → PendingFits.switched, → (@drop origin), → (@send origin), → (@handOver origin)]
+    grind only [Observed, WriterSafe, ReaderSafe, Tracks, → (@encodeResponse origin), → PendingFits.switched, → (@drop origin), → (@send origin), → (@handOver origin)]
 
 theorem tunnel {head response room done}
     (run : rules.Http1.server_tunnel aR aM cB hH kK cC s head response room =
       ok (done, next)) : Observed origin s → Observed origin next := by
   cases (server_tunnel_iff aR aM cB hH kK cC _ _ _ _ _).mp run <;>
-    grind only [Observed, WriterSafe, Tracks, → (@encodeResponse origin), → PendingFits.switched, → (@drop origin), → (@send origin), → (@handOver origin)]
+    grind only [Observed, WriterSafe, ReaderSafe, Tracks, → (@encodeResponse origin), → PendingFits.switched, → (@drop origin), → (@send origin), → (@handOver origin)]
 
 theorem interim {exchange facts head response room done}
     (run : rules.Http1.server_interim aR aM cB hH kK cC s exchange facts head response room =
       ok (done, next)) : Observed origin s → Observed origin next := by
   cases (server_interim_iff aR aM cB hH kK cC _ _ _ _ _ _ _).mp run <;>
-    grind only [Observed, WriterSafe, Tracks, → (@encodeResponse origin), → (@continueNow origin), → PendingFits.interimSent,
+    grind only [Observed, WriterSafe, ReaderSafe, Tracks, → (@encodeResponse origin), → (@continueNow origin), → PendingFits.interimSent,
       → (@active origin), → (@send origin), → (@half origin), → (@closure origin), ok.injEq]
 
 theorem finalResponse {exchange facts head response room drain done}
     (run : rules.Http1.server_final aR aM cB hH kK cC s exchange facts head response room drain =
       ok (done, next)) : Observed origin s → Observed origin next := by
   cases (server_final_iff aR aM cB hH kK cC _ _ _ _ _ _ _ _).mp run <;>
-    grind only [Observed, WriterSafe, Tracks, → (@encodeResponse origin), → PendingFits.finalSent, → (@resume origin), → (@drop origin),
+    grind only [Observed, WriterSafe, ReaderSafe, Tracks, → (@encodeResponse origin), → PendingFits.finalSent, → (@resume origin), → (@drop origin),
       → (@startResponse origin)]
 
 theorem respond {head response room drain done}
@@ -157,20 +157,20 @@ def MayStart (origin : Origin) (write : Write) (cmd : Command B H) : Prop :=
 
 theorem dispatch {cmd done}
     (run : CommandStepRun aR aM cB hH kK cC s next cmd done) (launch : MayStart origin s.write cmd) :
-    Observed origin s → Observed origin next := by
+    Observed origin s → AfterDispatch origin s next done := by
   cases run
   case request =>
     rename_i eq call
     subst cmd
-    exact request aR aM cB hH kK cC call launch
-  all_goals grind only [ → (@respond origin), → (@sendData origin), → (@closeEnd origin), → (@sendEnd origin),
+    exact fun h => .inl (request aR aM cB hH kK cC call launch h)
+  all_goals grind only [AfterDispatch, → (@respond origin), → (@sendData origin), → (@closeEnd origin), → (@sendEnd origin),
     → (@process origin), → (@processed origin), → (@application origin)]
 
 theorem command {cmd} (run : rules.Http1.command aR aM cB hH kK cC s cmd = ok next)
     (launch : MayStart origin s.write cmd) :
     Observed origin s → Observed origin next := by
   cases (command_iff aR aM cB hH kK cC _ _ _).mp run <;>
-    grind only [Observed, WriterSafe, Tracks, → (@dispatch origin), → (@emit origin), → cancel_safe]
+    grind only [AfterDispatch, Observed, WriterSafe, ReaderSafe, Tracks, → (@dispatch origin), → (@emit origin), → cancel_safe]
 
 theorem errorHead {e after : Encoder K LINES} {req date received status kind answer}
     (safe : EncoderSafe e) (fixed : kind ≠ fictionet_proto_http1.http1.head.BodyKind.Chunked)
@@ -221,8 +221,8 @@ theorem sendError {exchange} (run : rules.Http1.send_error aR aM cB hH kK cC s e
   case encodeNone heh _ | commit heh _ _ _ _ _ _ _ =>
     intro h
     have encoded := errorHead kK h.1.2.1 (by split <;> simp) heh
-    grind only [Observed, WriterSafe, Tracks, → (@send origin), → PendingFits.finalSent, → (@resume origin), → (@drop origin),
-      → (@startResponse origin), ok.injEq]
+    grind only [Observed, WriterSafe, ReaderSafe, Tracks, → (@send origin), → PendingFits.finalSent, → (@resume origin), → (@drop origin),
+      → (@startResponse origin), → (@close origin), ok.injEq]
   all_goals subst next; exact id
 
 end WriterSafe

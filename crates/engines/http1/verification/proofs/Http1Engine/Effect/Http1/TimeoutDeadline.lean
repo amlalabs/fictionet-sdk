@@ -81,6 +81,10 @@ private theorem oldest (s : Engine) : Front s := by
   exact .present _ ⟨empty, lt_of_not_ge bad, read⟩
     ((oldest_iff ..).2 (.some empty bad _ read rfl))
 
+theorem oldest_returns (s : Engine) : ∃ row, connection.Rules.oldest s.rules = ok row := by
+  cases oldest s with
+  | empty read _ _ | present _ _ read => exact ⟨_, read⟩
+
 theorem no_duty (turn : IdleTurn s) (room : Space s 4)
     (server : s.server = true) (ready : s.write = .Ready) :
     connection.Rules.owed s.rules = ok .Nothing ∨

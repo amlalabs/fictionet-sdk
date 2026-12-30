@@ -41,7 +41,7 @@ private theorem observed_command (safe : WriterSafe s)
   obtain ⟨_, commanded, same⟩ := bind_eq_ok.mp run
   cases Result.ok_injective same
   refine (WriterSafe.command aR aM cB hH kK cC commanded ?_
-    (WriterSafe.watch (request := launch s.write cmd) safe)).2
+    (WriterSafe.watch (request := launch s.write cmd) safe)).2.1
   cases cmd <;> simp [WriterSafe.MayStart, WriterSafe.originOf]
   intro ready
   simp [launch, ready]

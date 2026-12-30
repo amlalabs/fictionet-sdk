@@ -1,4 +1,5 @@
 module
+public import OctetsProofs
 public import Http1Engine.Effect.Http1.ReleaseSegment
 public import Http1Engine.Effect.Http1.Extra
 import all FictionetEngineHttp1.Groups.rules_Http1_read_message
@@ -7,7 +8,7 @@ import all FictionetEngineHttp1.Groups.rules_Http1_read_message
 /-! # Effect lemma for `rules.Http1.read_message` -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_http1
-open Http1EngineLengthBody (ok_eq_ok)
+open Http1EngineLengthBody (ok_eq_ok bind_eq_ok)
 
 namespace Http1EngineRuns
 
@@ -20,12 +21,25 @@ variable (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slic
   (cB : core.clone.Clone B) (hH : fields.Head H)
   (kK : fictionet_proto_http1.http1.send.Knowledge K) (cC : Clock C)
 
+/-- A positive unread count and a decoder that returned neither data nor
+an event cannot make progress by repeating the same call. -/
+def readStalled (held : Held B) (consumed : Usize) : Bool :=
+  decide (held.at < OctetsProofs.length held.bytes) && decide (consumed = 0#usize)
+
+private def noEvent (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
+    (cursor len consumed : Usize) : Result (Bool × Http1 B H K C HEAD LINES PENDING USER WIRE) :=
+  if decide (cursor < len) && decide (consumed = 0#usize) then
+    ok (true, { s with below := .Failed, overrun := true })
+  else ok (true, s)
+
 /-- Outcome of the post-`Decoder.step` dispatch inside `read_message`. -/
 inductive StepDispatchOutcome (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (held : Held B) (i : Usize) (d' : fictionet_proto_http1.http1.decoder.Decoder HEAD LINES)
     (step : fictionet_proto_http1.http1.decoder.Step) (b3 : Bool) : Prop where
   | noneStay (hev : step.event = none) (hnc : step.stop ≠ some .Close)
       (eq : s' = { s with decoder := d', segment := some { held with «at» := i },
+                          below := if readStalled held step.consumed then .Failed else s.below,
+                          overrun := if readStalled held step.consumed then true else s.overrun,
                           reading := { s.reading with
                             started := b3,
                             again := (core.option.Option.is_some step.event && core.option.Option.is_none step.stop) } })
@@ -158,11 +172,12 @@ private theorem parse_step_disp_iff (s_step : Http1 B H K C HEAD LINES PENDING U
                            started := b3,
                            again := (core.option.Option.is_some step.event && core.option.Option.is_none step.stop) } }
          ok (true, self1)
-       else
-         ok (true, { s_step with decoder := d', segment := some { held with «at» := i },
-                                 reading := { s_step.reading with
-                                   started := b3,
-                                   again := (core.option.Option.is_some step.event && core.option.Option.is_none step.stop) } })
+       else noEvent ({ s_step with
+           decoder := d', segment := some { held with «at» := i },
+           reading := { s_step.reading with
+             started := b3,
+             again := (core.option.Option.is_some step.event && core.option.Option.is_none step.stop) } })
+                   held.at (OctetsProofs.length held.bytes) step.consumed
      | some event => do
        let self1 ← rules.Http1.decoded aR aM cB hH kK cC
          { s_step with decoder := d', segment := some { held with «at» := i },
@@ -183,10 +198,14 @@ private theorem parse_step_disp_iff (s_step : Http1 B H K C HEAD LINES PENDING U
         obtain ⟨s1, hgu, hres⟩ := h
         exact ⟨s1, .noneGaveUp hev ((isStopClose_true_iff _).mp hcl) (by rw [hev]; exact hgu), hres.symm⟩
       | false =>
-        rw [hcl] at h; simp only [Bool.false_eq_true, ↓reduceIte, ok_eq_ok] at h
+        rw [hcl] at h; simp only [Bool.false_eq_true, ↓reduceIte] at h
         have hnc : step.stop ≠ some .Close := fun he => by
           have := (isStopClose_true_iff _).mpr he; rw [hcl] at this; cases this
-        exact ⟨_, .noneStay hev hnc rfl, by rw [← h, hev]⟩
+        refine ⟨_, .noneStay hev hnc rfl, ?_⟩
+        rw [hev]
+        unfold noEvent at h
+        unfold readStalled
+        split at h <;> rename_i guard <;> simpa only [guard, Bool.false_eq_true, ↓reduceIte] using (ok_eq_ok.mp h).symm
     | some ev =>
       rw [hev] at h; dsimp only at h; ok_simp h
       obtain ⟨s1, hdec, hres⟩ := h
@@ -199,7 +218,9 @@ private theorem parse_step_disp_iff (s_step : Http1 B H K C HEAD LINES PENDING U
         · rfl
         · exact absurd ((isStopClose_true_iff _).mp e) hnc
       simp only [hev, step_stop_close_eq, bind_ok, hcl, Bool.false_eq_true, ↓reduceIte]
-      rw [← hev, ← eq, hres]
+      rw [← hev, hres, eq]
+      unfold noEvent readStalled
+      split <;> rfl
     | noneGaveUp hev hcl hgu =>
       have hct : isStopClose step.stop = true := (isStopClose_true_iff _).mpr hcl
       simp only [hev, step_stop_close_eq, bind_ok, hct, ↓reduceIte]
@@ -220,7 +241,8 @@ private structure ReadMsgStepResult (s s_step : Http1 B H K C HEAD LINES PENDING
   hres : res = (true, s')
 
 private theorem parse_step_run_iff (s s_step : Http1 B H K C HEAD LINES PENDING USER WIRE)
-    (held : Held B) (hseg : s.segment = some held) (st0 : Bool) (hst0 : st0 = true)
+    (held : Held B) (hseg : s.segment = some held) (len : Usize)
+    (hlen : fictionet_core.byte_stream.octets.Octets.len aR held.bytes = ok len) (st0 : Bool) (hst0 : st0 = true)
     (res : Bool × Http1 B H K C HEAD LINES PENDING USER WIRE) :
     (do
       let s0 ← fictionet_core.byte_stream.octets.Octets.bytes aR held.bytes
@@ -241,10 +263,12 @@ private theorem parse_step_run_iff (s s_step : Http1 B H K C HEAD LINES PENDING 
                             started := b3,
                             again := (core.option.Option.is_some step.event && core.option.Option.is_none step.stop) } }
           ok (true, self1)
-        else ok (true, { s_step with decoder := d1, segment := some { held with «at» := i },
-                                     reading := { s_step.reading with
-                                       started := b3,
-                                       again := (core.option.Option.is_some step.event && core.option.Option.is_none step.stop) } })
+        else noEvent ({ s_step with
+            decoder := d1, segment := some { held with «at» := i },
+            reading := { s_step.reading with
+              started := b3,
+              again := (core.option.Option.is_some step.event && core.option.Option.is_none step.stop) } })
+                    held.at len step.consumed
       | some event => do
         let self1 ← rules.Http1.decoded aR aM cB hH kK cC
           { s_step with decoder := d1, segment := some { held with «at» := i },
@@ -254,6 +278,8 @@ private theorem parse_step_run_iff (s s_step : Http1 B H K C HEAD LINES PENDING 
           event held.at
         ok (true, self1)) = ok res ↔
     Nonempty (ReadMsgStepResult aR aM cB hH kK cC s s_step held res) := by
+  rw [OctetsProofs.len_spec, ok_eq_ok] at hlen
+  subst len
   subst hst0
   have hb3_eq : ∀ (st : Option fictionet_proto_http1.http1.head.After),
       (if core.option.Option.is_some st = true then ok false else ok true) =
@@ -261,13 +287,11 @@ private theorem parse_step_run_iff (s s_step : Http1 B H K C HEAD LINES PENDING 
     intro st; cases st <;> rfl
   constructor
   · intro h
-    ok_simp h
-    obtain ⟨s0, hb0, h⟩ := h
-    obtain ⟨s1, htl, h⟩ := h
-    obtain ⟨step, h⟩ := h
-    obtain ⟨d1, hstep, h⟩ := h
-    obtain ⟨i, hi, h⟩ := h
-    obtain ⟨b3, hb3, h⟩ := h
+    obtain ⟨s0, hb0, h⟩ := bind_eq_ok.mp h
+    obtain ⟨s1, htl, h⟩ := bind_eq_ok.mp h
+    obtain ⟨⟨step, d1⟩, hstep, h⟩ := bind_eq_ok.mp h
+    obtain ⟨i, hi, h⟩ := bind_eq_ok.mp h
+    obtain ⟨b3, hb3, h⟩ := bind_eq_ok.mp h
     rw [hb3_eq, ok_eq_ok] at hb3
     subst hb3
     obtain ⟨s', hd, hres⟩ := (parse_step_disp_iff aR aM cB hH kK cC s_step held i d1 step _ res).mp h
@@ -276,30 +300,12 @@ private theorem parse_step_run_iff (s s_step : Http1 B H K C HEAD LINES PENDING 
                        consumed_add := hi, b3_eq := rfl, disp := hd },
              hres := hres }⟩
   · intro ⟨r⟩
-    cases r with | mk s' s0 s1 step d' i b3 post hres =>
-    subst hres
-    have hb3' : (if core.option.Option.is_some step.stop = true then ok false else ok true) = ok b3 := by
-      rw [post.b3_eq]; cases step.stop <;> rfl
-    simp [-core.option.Option.is_some, -core.option.Option.is_none,
-      post.bytes0, post.tail, post.dec_step, post.consumed_add, hb3']
-    cases post.disp with
-    | noneStay hev hnc eq =>
-      cases hst : step.stop with
-      | none =>
-        simp [-core.option.Option.is_some, -core.option.Option.is_none, hev]
-        rw [← hev, ← hst, ← eq]
-      | some a =>
-        cases a with
-        | Close => exact absurd hst hnc
-        | Next | Tunnel | Switched =>
-          simp [-core.option.Option.is_some, -core.option.Option.is_none, hev]
-          rw [← hev, ← hst, ← eq]
-    | noneGaveUp hev hcl hgu =>
-      simp [-core.option.Option.is_some, -core.option.Option.is_none, hev, hcl]
-      rw [← hev, ← hcl, hgu]; simp
-    | someEvent ev hev hdec =>
-      simp [-core.option.Option.is_some, -core.option.Option.is_none, hev]
-      rw [← hev, hdec]; simp
+    rw [r.hres]
+    have hb3' : (if core.option.Option.is_some r.step.stop = true then ok false else ok true) = ok r.b3 := by
+      rw [r.post.b3_eq]; cases r.step.stop <;> rfl
+    simp only [r.post.bytes0, r.post.tail, r.post.dec_step, r.post.consumed_add, hb3', bind_ok, uncurry_apply_pair]
+    exact (parse_step_disp_iff aR aM cB hH kK cC s_step held r.i r.d' r.step r.b3 _).mpr
+      ⟨r.s', r.post.disp, rfl⟩
 
 private theorem read_message_guard_eq {α : Type} (ge again : Bool) (body rel : α) :
     (if ge = true then if again = true then body else rel else body) =
@@ -364,10 +370,12 @@ theorem read_message_iff (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
                              started := b3,
                              again := (core.option.Option.is_some step.event && core.option.Option.is_none step.stop) } }
                 ok (true, self1)
-              else ok (true, { s with decoder := d1, segment := some { held with «at» := i },
-                                      reading := { s.reading with
-                                        started := b3,
-                                        again := (core.option.Option.is_some step.event && core.option.Option.is_none step.stop) } })
+              else noEvent ({ s with
+                  decoder := d1, segment := some { held with «at» := i },
+                  reading := { s.reading with
+                    started := b3,
+                    again := (core.option.Option.is_some step.event && core.option.Option.is_none step.stop) } })
+                          held.at len step.consumed
             | some event => do
               let self1 ← rules.Http1.decoded aR aM cB hH kK cC
                 { s with decoder := d1, segment := some { held with «at» := i },
@@ -377,7 +385,7 @@ theorem read_message_iff (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
                 event held.at
               ok (true, self1)) = ok res := by
             exact h
-          obtain ⟨r⟩ := (parse_step_run_iff aR aM cB hH kK cC s s held hseg true rfl res).mp h'
+          obtain ⟨r⟩ := (parse_step_run_iff aR aM cB hH kK cC s s held hseg len hlen true rfl res).mp h'
           exact .stepped held len hseg hlen hguard hst r.s' r.s0 r.s1 r.step r.d' r.i r.b3 r.post r.hres
         | false =>
           rw [hst] at h; simp only [Bool.false_eq_true, ↓reduceIte] at h
@@ -386,7 +394,7 @@ theorem read_message_iff (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
             obtain ⟨d0, hd0, h⟩ := Http1EngineLengthBody.bind_eq_ok.mp h
             obtain ⟨r⟩ := (parse_step_run_iff aR aM cB hH kK cC s
               { s with decoder := d0, reading := { s.reading with started := true } }
-              held hseg true rfl res).mp h
+              held hseg len hlen true rfl res).mp h
             exact .startedServer held len hseg hlen hguard hst hsrv d0 hd0
               r.s' r.s0 r.s1 r.step r.d' r.i r.b3 r.post r.hres
           · rename_i hcl0
@@ -401,7 +409,7 @@ theorem read_message_iff (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
               obtain ⟨d_resp, hd_resp, h⟩ := Http1EngineLengthBody.bind_eq_ok.mp h
               obtain ⟨r⟩ := (parse_step_run_iff aR aM cB hH kK cC s
                 { s with decoder := d_resp, reading := { s.reading with started := true } }
-                held hseg true rfl res).mp h
+                held hseg len hlen true rfl res).mp h
               exact .startedClient held len hseg hlen hguard hst hsrv exchange ho d_resp hd_resp
                 r.s' r.s0 r.s1 r.step r.d' r.i r.b3 r.post r.hres
   · intro h
@@ -426,7 +434,7 @@ theorem read_message_iff (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
         rcases hguard with hlt | hag <;> simp [*]
       rw [hseg]; dsimp only; rw [hlen]
       simp only [bind_ok, hge_dec, read_message_guard_eq, hnc, Bool.false_eq_true, ↓reduceIte, hst]
-      exact (parse_step_run_iff aR aM cB hH kK cC s s held hseg true rfl res).mpr
+      exact (parse_step_run_iff aR aM cB hH kK cC s s held hseg len hlen true rfl res).mpr
         ⟨{ s' := s', s0 := s0, s1 := s1, step := step, d' := d', i := i, b3 := b3, post := hpost, hres := hres }⟩
     | startedServer held len hseg hlen hguard hsf hsrv d0 hd0 s' s0 s1 step d' i b3 hpost hres =>
       have hnc : (decide (held.at ≥ len) && !s.reading.again) = false := by
@@ -438,7 +446,7 @@ theorem read_message_iff (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
       rw [hd0]; simp only [bind_ok]
       exact (parse_step_run_iff aR aM cB hH kK cC s
         { s with decoder := d0, reading := { s.reading with started := true } }
-        held hseg true rfl res).mpr
+        held hseg len hlen true rfl res).mpr
         ⟨{ s' := s', s0 := s0, s1 := s1, step := step, d' := d', i := i, b3 := b3, post := hpost, hres := hres }⟩
     | startedClient held len hseg hlen hguard hsf hcl exchange ho d_resp hd_resp s' s0 s1 step d' i b3 hpost hres =>
       have hnc : (decide (held.at ≥ len) && !s.reading.again) = false := by
@@ -450,7 +458,7 @@ theorem read_message_iff (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
       rw [ho]; simp only [bind_ok]; rw [hd_resp]; simp only [bind_ok]
       exact (parse_step_run_iff aR aM cB hH kK cC s
         { s with decoder := d_resp, reading := { s.reading with started := true } }
-        held hseg true rfl res).mpr
+        held hseg len hlen true rfl res).mpr
         ⟨{ s' := s', s0 := s0, s1 := s1, step := step, d' := d', i := i, b3 := b3, post := hpost, hres := hres }⟩
 
 /-- Unified outcome of `rules.Http1.read_message`. -/

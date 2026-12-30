@@ -195,6 +195,9 @@ theorem respond_retryQueues {head response room drain done} (held : RetryQueues 
 theorem send_error_retryQueues {exchange} (held : RetryQueues s)
     (run : rules.Http1.send_error aR aM cB hH kK cC s exchange = ok next) : RetryQueues next := by
   cases (send_error_iff aR aM cB hH kK cC s next exchange).mp run
+  case encodeNone close =>
+    refine close_retryQueues aR aM cB hH kK cC ?_ close
+    exact held
   case commit =>
     rename_i first _ _ _ _ _ _ _ _ _ prefixRun _ _ resume drop start
     have queued : RetryQueues first := by

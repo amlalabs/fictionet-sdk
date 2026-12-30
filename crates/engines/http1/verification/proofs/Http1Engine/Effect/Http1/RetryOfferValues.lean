@@ -20,10 +20,10 @@ local notation "Engine" => Http1 B H K C HEAD LINES PENDING USER WIRE
 variable {s next : Http1 B H K C HEAD LINES PENDING USER WIRE}
 
 /-- Reserve one byte for the comma before the next matching field. -/
-private def used (v : alloc.vec.Vec U8) (found : Bool) : Nat :=
+def used (v : alloc.vec.Vec U8) (found : Bool) : Nat :=
   v.val.length + if found then 1 else 0
 
-private theorem comma {v w : alloc.vec.Vec U8} {found : Bool}
+theorem comma {v w : alloc.vec.Vec U8} {found : Bool}
     (run : (if found then v.push 44#u8 else ok v) = ok w) :
     w.val.length = used v found := by
   cases found

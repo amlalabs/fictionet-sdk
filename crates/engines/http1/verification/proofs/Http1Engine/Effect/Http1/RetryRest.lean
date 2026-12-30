@@ -1,3 +1,4 @@
+import Http1Engine.Effect.Core.Octets
 import FictionetEngineHttp1.Groups.Http1_rest
 import Http1Engine.Effect.Http1.RetryWriter
 
@@ -38,29 +39,51 @@ variable (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slic
 
 open fictionet_core.piece
 
-private theorem octets_part_returns (clones : ∀ b, ∃ copy, cB.clone b = ok copy)
+theorem octets_part_bound (clones : ∀ b, ∃ copy, cB.clone b = ok copy)
     (bytes : Octets B) (start stop : Usize) :
-    ∃ rest, Octets.part aR cB bytes start stop = ok rest := by
+    ∃ rest, Octets.part aR cB bytes start stop = ok rest ∧
+      Http1EngineLengthBody.olen rest ≤ stop.val - start.val := by
   cases bytes with
   | Range whole =>
     obtain ⟨_, cloned⟩ := clones whole.bytes
-    have width : ∃ n, (if start < stop then stop - start else ok 0#usize) = ok n := by
+    have width : ∃ n, (if start < stop then stop - start else ok 0#usize) = ok n ∧
+        n.val = stop.val - start.val := by
       split
       · obtain ⟨n, sub, _⟩ := Http1ChunkLine.of_spec
           (Usize.sub_spec (x := stop) (y := start) (by scalar_tac))
-        exact ⟨n, sub⟩
-      · exact ⟨_, rfl⟩
-    obtain ⟨_, size⟩ := width
+        exact ⟨n, sub, (Http1EngineLengthBody.usub_ok sub).2⟩
+      · exact ⟨_, rfl, by scalar_tac⟩
+    obtain ⟨_, size, len⟩ := width
     simp only [Octets.part, Piece.Insts.CoreCloneClone.clone, cloned, Piece.skip,
       OctetsProofs.piece_len_spec, lift, bind_ok, size, Piece.truncate]
-    split <;> simp only [bind_ok] <;> exact ⟨_, rfl⟩
+    split
+    · simp only [bind_ok]
+      refine ⟨_, rfl, ?_⟩
+      simp only [Http1EngineLengthBody.olen, core.num.Usize.saturating_add_val_eq]
+      omega
+    · rename_i bound
+      simp only [bind_ok]
+      refine ⟨_, rfl, ?_⟩
+      simp only [UScalar.lt_equiv, Http1EngineLengthBody.usize_saturating_sub_val] at bound
+      simp only [Http1EngineLengthBody.olen]
+      omega
   | Short short =>
     obtain ⟨out, fresh⟩ : ∃ out, Short.new = ok out := ⟨_, rfl⟩
-    obtain ⟨n, limit⟩ : ∃ n, (if stop < short.len then ok stop else ok short.len) = ok n := by
-      split <;> exact ⟨_, rfl⟩
+    obtain ⟨n, limit, le⟩ : ∃ n, (if stop < short.len then ok stop else ok short.len) = ok n ∧
+        n.val ≤ stop.val := by
+      split <;> exact ⟨_, rfl, by scalar_tac⟩
     obtain ⟨⟨_, _⟩, copied⟩ := copy_returns short.octets out n start 0#usize (by simp)
     simp only [Octets.part, Short.part, fresh, limit, copied, bind_ok, uncurry_apply_pair]
-    exact ⟨_, rfl⟩
+    have count := Http1EngineLengthBody.short_part_loop short.octets n (out, start, 0#usize) _ copied
+    refine ⟨_, rfl, ?_⟩
+    simp only [Http1EngineLengthBody.olen] at count ⊢
+    scalar_tac
+
+theorem octets_part_returns (clones : ∀ b, ∃ copy, cB.clone b = ok copy)
+    (bytes : Octets B) (start stop : Usize) :
+    ∃ rest, Octets.part aR cB bytes start stop = ok rest := by
+  obtain ⟨_, ran, _⟩ := octets_part_bound aR cB clones bytes start stop
+  exact ⟨_, ran⟩
 
 variable {s next : Http1 B H K C HEAD LINES PENDING USER WIRE}
 

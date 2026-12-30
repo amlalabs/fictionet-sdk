@@ -55,7 +55,7 @@ decoder step, leaving the body length from its Content-Length field. -/
 theorem step_post_length {HEAD LINES : Usize} {config : http1.head.Config}
     {d0 d : http1.decoder.Decoder HEAD LINES}
     (server : http1.decoder.Decoder.impl.server HEAD LINES config = ok (some d0))
-    (request : http1.decoder.Decoder.impl.request d0 = ok d) (headFits : HEAD.val < Usize.max)
+    (request : http1.decoder.Decoder.impl.request d0 = ok d)
     (targetLimit : config.limits.max_target.val = 256) (methodLimit : config.limits.max_method.val = 16)
     (headerLimit : config.limits.max_header.val = 512) (fieldLimit : config.limits.max_field_line.val = 256)
     (contentLimit : config.max_content.val = 1048576)
@@ -94,13 +94,12 @@ theorem step_post_length {HEAD LINES : Usize} {config : http1.head.Config}
     intro empty
     rw [empty] at len
     contradiction
-  have small : seg.val.length < Usize.max := by rw [len]; scalar_tac
   have strict := Http1Spec.Properties.serverChoices_strict
   have fit32 : limits.maxMethod + limits.maxTarget + limits.maxHeader + 15 < 4294967296 := by decide
   obtain ⟨answer, d', step⟩ := Http1Rfc.step_head_total limits serverChoices strict rfl rfl scanner
-    headRoom fit32 headFits d [] atHead serverEq hereTarget hereMethod hereContent seg nonempty small
+    headRoom fit32 d [] atHead serverEq hereTarget hereMethod hereContent seg nonempty
   have decoded := (Http1Rfc.step_head limits serverChoices strict rfl rfl scanner headRoom fit32 d []
-    atHead serverEq hereTarget hereMethod hereContent seg nonempty small headFits step).2
+    atHead serverEq hereTarget hereMethod hereContent seg nonempty step).2
   simp only [List.nil_append, bytesEq] at decoded
   have ready : (ref (srvLB limits) postHead).out ≠ .more := by
     rw [Http1Rfc.accepts_done strict postAccepted]

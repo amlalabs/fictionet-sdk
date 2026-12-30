@@ -57,8 +57,8 @@ theorem step_update {did} (record : Recorded cfg old s) (safe : WriterSafe s)
     ∃ m, Update aR cfg s next old (.step t did) m ∧ Recorded cfg m next := by
   have settled := run
   rw [Http1.step, time_max, bind_ok] at settled
-  have tracks := (WriterSafe.settle aR aM cB hH kK cC settled
-    (WriterSafe.watch (request := false) safe)).2
+  have tracks := (WriterSafe.settle (origin := WriterSafe.originOf { s with now := max s.now t }) aR aM cB hH kK cC settled
+    (WriterSafe.watch (request := false) safe)).2.1
   cases did
   · obtain ⟨config, write, last⟩ := quiet aR aM cB hH kK cC run
     exact ⟨_, rfl, {

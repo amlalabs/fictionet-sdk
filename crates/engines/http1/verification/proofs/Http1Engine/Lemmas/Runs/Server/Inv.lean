@@ -315,8 +315,6 @@ structure ServerCtx (ch : Choices) (config : Config) (HEAD LINES : Usize) where
   invTe : ch.invalidTeUntilClose = false
   honorKA : ch.honorKeepAlive = true
   maxContent : config.decoder.max_content.val = ch.maxContent
-  headLt : HEAD.val < Usize.max
-  segLt : config.stream_segment.val < Usize.max
   hb : fictionet_proto_http1.http1.lines.Bounds
   scan : Http1Rfc.ScanSpec LINES (Http1Rfc.Lines.srvLB (serverLim config.decoder.limits)) hb
   headBound : ∀ w n, n ≤ w.length →
@@ -514,10 +512,9 @@ theorem noReqHead_of_benign {e : Event B} (h : Benign e) : NoReqHead e := by
 
 /-! ## Initial state -/
 
-theorem server_new_inv {opened : fictionet_core.Time} (ch : Choices) (config : Config) (knowledge : K) (clock : C)
+theorem server_initial {opened : fictionet_core.Time} (ch : Choices) (config : Config) (knowledge : K) (clock : C)
     (hS : StrictServer ch) (hinv : ch.invalidTeUntilClose = false)
     (hka : ch.honorKeepAlive = true) (hmc : config.decoder.max_content.val = ch.maxContent)
-    (hHu : HEAD.val < Usize.max) (hsegMax : config.stream_segment.val < Usize.max)
     (s0 : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (hnew : Http1.new HEAD LINES PENDING USER WIRE aR aM cB hH kK cC opened config true knowledge clock =
       ok (some s0)) :
@@ -548,8 +545,8 @@ theorem server_new_inv {opened : fictionet_core.Time} (ch : Choices) (config : C
     dsimp [serverLim] at this
     omega
   let ctx : ServerCtx ch config HEAD LINES :=
-    { strict := hS, invTe := hinv, honorKA := hka, maxContent := hmc, headLt := hHu,
-      segLt := hsegMax, hb := d0.head_bounds, scan := S, headBound := hHEAD,
+    { strict := hS, invTe := hinv, honorKA := hka, maxContent := hmc,
+      hb := d0.head_bounds, scan := S, headBound := hHEAD,
       fit32 := by dsimp [serverLim]; omega }
   have hri := server_new_inv_any ch config.failed_pipeline hn.pending_pos r hn.rules_new
   have htr : t.rows.val = List.replicate PENDING.val none := by
@@ -582,6 +579,16 @@ theorem server_new_inv {opened : fictionet_core.Time} (ch : Choices) (config : C
     discard_ok := fun _ h => by rcases h with h | h <;> (rw [hn.read_eq] at h; cases h)
     errors_final := fun k hk => by rw [hn.rules_eq, hrp] at hk; omega
   }⟩
+
+theorem server_new_inv {opened : fictionet_core.Time} (ch : Choices) (config : Config) (knowledge : K) (clock : C)
+    (hS : StrictServer ch) (hinv : ch.invalidTeUntilClose = false)
+    (hka : ch.honorKeepAlive = true) (hmc : config.decoder.max_content.val = ch.maxContent)
+    (_hHu : HEAD.val < Usize.max) (_hsegMax : config.stream_segment.val < Usize.max)
+    (s0 : Http1 B H K C HEAD LINES PENDING USER WIRE)
+    (hnew : Http1.new HEAD LINES PENDING USER WIRE aR aM cB hH kK cC opened config true knowledge clock =
+      ok (some s0)) :
+    ∃ ctx : ServerCtx ch config HEAD LINES, ServerInv ctx s0 [] :=
+  server_initial aR aM cB hH kK cC ch config knowledge clock hS hinv hka hmc s0 hnew
 
 end ServerInvDefs
 

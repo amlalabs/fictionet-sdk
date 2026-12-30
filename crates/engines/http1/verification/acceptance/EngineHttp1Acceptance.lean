@@ -159,7 +159,7 @@ private theorem load_request_head :
     have sameBytes : Http1Bridge.sb Http1AcceptanceInlineHead.headSlice =
         Http1AcceptanceRequestHead.postHead := by decide +kernel
     obtain ⟨answer, finish, bytes, readback⟩ := Http1AcceptanceRequestHead.step_post_length
-      (by simpa using serverCall) prepare (by scalar_tac)
+      (by simpa using serverCall) prepare
       rfl rfl rfl rfl rfl Http1AcceptanceInlineHead.headSlice sameBytes
     refine ⟨s, held, ?_⟩
     refine ⟨prepared, finish, ?_⟩

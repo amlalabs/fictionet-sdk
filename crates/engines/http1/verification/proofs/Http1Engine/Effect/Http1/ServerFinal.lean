@@ -8,7 +8,7 @@ import all FictionetEngineHttp1.Groups.rules_closes_response
 /-! # Effect lemma for `rules.Http1.server_final` -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_http1
-open Http1EngineLengthBody (ok_eq_ok Ok)
+open Http1EngineLengthBody (ok_eq_ok Ok bind_eq_ok)
 
 namespace Http1EngineRuns
 
@@ -130,16 +130,15 @@ private theorem server_final_tail_iff (s : Http1 B H K C HEAD LINES PENDING USER
       cases o with
       | none => ok_simp h; exact .encodeNone s1 hkind h205ok hall henc h.symm
       | some bytes =>
-        ok_simp h
-        obtain ⟨num, hnum, h⟩ := h
-        obtain ⟨r, hfs, h⟩ := h
+        obtain ⟨num, hnum, h⟩ := bind_eq_ok.mp h
+        obtain ⟨r, hfs, h⟩ := bind_eq_ok.mp h
         cases ha : exchange.asked <;> (
-          rw [ha] at h; ok_simp h
-          obtain ⟨s2, hrc, h⟩ := h
-          obtain ⟨s3, hdrop, h⟩ := h
-          obtain ⟨s4, hsr, h⟩ := h
+          rw [ha] at h
+          obtain ⟨s2, hrc, h⟩ := bind_eq_ok.mp h
+          obtain ⟨s3, hdrop, h⟩ := bind_eq_ok.mp h
+          obtain ⟨s4, hsr, h⟩ := bind_eq_ok.mp h
           exact .sent bytes s1 s2 s3 s4 num r hkind h205ok hall henc hnum hfs
-            (by rw [ha]; exact hrc) hdrop hsr h.symm)
+            (by rw [ha]; exact hrc) hdrop hsr (ok_eq_ok.mp h).symm)
   · intro h
     cases h with
     | badKind hbk _ => rcases hbk with hbk | hbk; exact absurd hbk hkind.1; exact absurd hbk hkind.2
@@ -152,7 +151,7 @@ private theorem server_final_tail_iff (s : Http1 B H K C HEAD LINES PENDING USER
         rw [ha] at hrc
         simp [hall, henc, hnum, hfs, hrc, hdrop, hsr, hres])
 
-private theorem closes_response_body (exchange : connection.Info) (facts : fields.Facts)
+theorem closes_response_body (exchange : connection.Info) (facts : fields.Facts)
     (kind : fictionet_proto_http1.http1.head.BodyKind)
     (version : fictionet_proto_http1.http1.start.Version) (drain : Bool) :
     rules.closes_response exchange facts kind version drain =

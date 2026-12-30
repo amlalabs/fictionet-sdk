@@ -40,13 +40,12 @@ theorem response_validation (msg : rules.ResponseMessage) (closes : Bool) :
 
 /-- All four branches use the response encoder. Only a switch also
 reads the protocols offered in the saved request. -/
-theorem Response.checks {msg : rules.ResponseMessage} {drain : Bool}
-    (selection : ∃ b, rules.Http1.response_selects_offered aR aM cB hH kK cC s h = ok b) :
+theorem Response.checks {msg : rules.ResponseMessage} {drain : Bool} :
     Response.Checks aR aM cB hH kK cC s info facts h msg room drain := by
   have valid := response_validation aR aM cB hH kK cC refs writable calls clock oldest found
   unfold Response.Checks
   split
-  · exact fun _ _ _ => ⟨fun _ => selection, fun _ _ => valid _ _⟩
+  · exact fun _ _ _ _ _ => valid _ _
   split
   · exact fun _ _ => valid _ _
   split

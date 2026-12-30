@@ -19,6 +19,28 @@ local notation "Engine" => Http1 B H K C HEAD LINES PENDING USER WIRE
 
 variable {s : Http1 B H K C HEAD LINES PENDING USER WIRE}
 
+theorem insert_at_slot {r : connection.Rules PENDING} (info : connection.Info)
+    (last : r.last.val < Usize.max) (errors : info.error.isSome = true → r.errors.val < Usize.max)
+    (room : ¬ r.pending ≥ PENDING) {i} (index : r.slot r.pending = ok i) :
+    ∃ n next, r.insert info = ok (n, next) := by
+  by_cases outside : i ≥ PENDING
+  · exact ⟨_, _, (insert_iff ..).mpr (.badSlot room i index outside rfl rfl)⟩
+  have inside : i.val < r.rows.val.length := by simp; scalar_tac
+  obtain ⟨p, inc, _⟩ := Http1Bridge.usize_add_ok r.pending 1#usize (by scalar_tac)
+  have lastRead : ∃ j, (if isLast info then r.last + 1#usize else ok r.last) = ok j := by
+    split
+    · obtain ⟨_, added, _⟩ := Http1Bridge.usize_add_ok r.last 1#usize (by scalar_tac)
+      exact ⟨_, added⟩
+    · exact ⟨_, rfl⟩
+  obtain ⟨_, lastAdd⟩ := lastRead
+  cases err : info.error.isSome
+  · exact ⟨_, _, (insert_iff ..).mpr (.noError room i index outside _ (List.getElem?_eq_getElem inside)
+      p inc _ lastAdd err rfl rfl)⟩
+  have space := errors err
+  obtain ⟨_, count, _⟩ := Http1Bridge.usize_add_ok r.errors 1#usize (by scalar_tac)
+  exact ⟨_, _, (insert_iff ..).mpr (.withError room i index outside _ (List.getElem?_eq_getElem inside)
+    p inc _ lastAdd err _ count rfl rfl)⟩
+
 /-- Insertion uses the slot just past the pending requests. -/
 theorem send_request_iff_slot {r : connection.Rules PENDING}
     (allowed : connection.Rules.request_allowed r = ok true)
@@ -35,24 +57,12 @@ theorem send_request_iff_slot {r : connection.Rules PENDING}
     obtain ⟨_, slot, _⟩ := bind_eq_ok.mp ran
     exact ⟨_, slot⟩
   · rintro ⟨i, index⟩
-    by_cases outside : i ≥ PENDING
-    · have ran := (insert_iff _ _ _ _).mpr
-        (InsertRun.badSlot (r := r) (info := info) room i index outside rfl rfl)
-      exact ⟨none, r, (send_request_iff _ _ _ _).mpr (.none r ran rfl rfl)⟩
-    have inside : i.val < r.rows.val.length := by simp; scalar_tac
-    obtain ⟨p, inc, _⟩ := Http1Bridge.usize_add_ok r.pending 1#usize (by scalar_tac)
-    have lastRead : ∃ j, (if isLast info then r.last + 1#usize else ok r.last) = ok j := by
-      split
-      · obtain ⟨_, added, _⟩ := Http1Bridge.usize_add_ok r.last 1#usize (by scalar_tac)
-        exact ⟨_, added⟩
-      · exact ⟨_, rfl⟩
-    obtain ⟨_, lastAdd⟩ := lastRead
-    have ran := (insert_iff _ _ _ _).mpr
-      (InsertRun.noError room i index outside _ (List.getElem?_eq_getElem inside)
-        p inc _ lastAdd (by simp [clean]) rfl rfl)
-    refine ⟨some r.next_number, _, (send_request_iff _ _ _ _).mpr (.some _ _ ran rfl rfl)⟩
+    obtain ⟨answer, _, ran⟩ := insert_at_slot info (by scalar_tac) (by simp [clean]) room index
+    cases answer
+    · exact ⟨_, _, (send_request_iff ..).mpr (.none _ ran rfl rfl)⟩
+    · exact ⟨_, _, (send_request_iff ..).mpr (.some _ _ ran rfl rfl)⟩
 
-private theorem insert_returns (s : Engine) (number : U64) (head : Option H) :
+theorem insert_returns (s : Engine) (number : U64) (head : Option H) :
     ∃ row next, rules.Http1.insert aR aM cB hH kK cC s number head = ok (row, next) := by
   have insert (ex : Exchange H) : ∃ r t,
       fictionet_core.table.Table.insert s.exchanges number ex = ok (r, t) := by

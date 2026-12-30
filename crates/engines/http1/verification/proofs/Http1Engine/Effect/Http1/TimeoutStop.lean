@@ -29,7 +29,7 @@ theorem appended {T : Type} {N : Usize} {q q' : fictionet_core.queue.Queue T N}
   have pushed := outcome.resolve_right (fun full => (Nat.not_le_of_gt space) full.1)
   exact ⟨items, valid, pushed.2.2⟩
 
-private theorem abandon_returns (held : RetryQueues s) :
+theorem abandon_returns (held : RetryQueues s) :
     ∃ mid, rules.Http1.abandon_response aR aM cB hH kK cC s = ok mid := by
   simp only [abandon_response_iff]
   cases read : s.read with
@@ -62,7 +62,7 @@ private theorem sent_finish
   | front _ _ eq => subst next; exact .inl rfl
   | queued _ _ _ _ push eq | overrun _ _ _ _ _ push eq =>
     subst next
-    exact .inr (appended held.2 space push)
+    exact .inr (appended held.2.holds space push)
 
 private theorem finish (held : RetryQueues s) (space : s.wire.len.val < WIRE.val)
     (run : rules.Http1.half_close aR aM cB hH kK cC s = ok next) :

@@ -59,7 +59,7 @@ private theorem quiet_work (live : s.connection.live = true)
           exact ⟨write, waiting, room⟩
         simp [writeTickDue, waiting, not_le.mpr lt]
 
-private theorem advance_quiet
+theorem advance_quiet
     (disabled : rules.Http1.enabled aR aM cB hH kK cC s = ok false)
     (work : s.connection.live = true →
       rules.Http1.own_work aR aM cB hH kK cC s = ok none →

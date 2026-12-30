@@ -3,6 +3,7 @@ public import CoreProofs.Lemmas.Loop.For
 public import Http1Engine.Effect.Proto.DecoderHead
 import all FictionetEngineHttp1.Groups.rules_Http1_received_request
 import all FictionetEngineHttp1.Groups.rules_append_offer_loop
+import all FictionetEngineHttp1.Groups.rules_Http1_request_field_values_loop0_loop0
 import all FictionetProtoHttp1.Groups.http1_decoder_Decoder_request_head
 @[expose] public section
 
@@ -10,18 +11,25 @@ open Aeneas Aeneas.Std Result fictionet_engine_http1
 
 namespace Http1EngineRuns
 
-/-- Copying a method into an empty vector completes within the length of
-the method slice. -/
-theorem append_offer_empty (method : Slice U8) (fits : method.val.length < Usize.max) :
-    ∃ result, rules.append_offer (alloc.vec.Vec.new U8) method = ok result := by
+/-- The two byte-copy loops differ only in where the output starts.
+Each push has room even if the last byte fills the vector. -/
+theorem copy_value (method : Slice U8) (initial : alloc.vec.Vec U8)
+    (fits : initial.val.length + method.val.length ≤ Usize.max) (field : Bool) :
+    ∃ result, (if field then rules.Http1.request_field_values_loop0_loop0
+      else rules.append_offer_loop) initial method 0#usize = ok result := by
+  let copyLoop := if field then rules.Http1.request_field_values_loop0_loop0 else rules.append_offer_loop
   have copy (n : Nat) (out : alloc.vec.Vec U8) (i : Usize)
       (distance : method.val.length - i.val = n)
-      (budget : out.val.length + n ≤ method.val.length) :
-      ∃ result, rules.append_offer_loop out method i = ok result := by
+      (budget : out.val.length + n ≤ Usize.max) :
+      ∃ result, copyLoop out method i = ok result := by
     induction n generalizing out i with
     | zero =>
       have done : ¬ i.val < method.val.length := by omega
-      exact ⟨out, by rw [rules.append_offer_loop.eq_1]; simp [Slice.len, done]⟩
+      exact ⟨out, by
+        unfold copyLoop
+        split
+        · rw [rules.Http1.request_field_values_loop0_loop0.eq_1]; simp [Slice.len, done]
+        · rw [rules.append_offer_loop.eq_1]; simp [Slice.len, done]⟩
     | succ n ih =>
       have inside : i.val < method.val.length := by omega
       let byte := method.val[i.val]
@@ -31,17 +39,22 @@ theorem append_offer_empty (method : Slice U8) (fits : method.val.length < Usize
       have outLen : out'.val.length = out.val.length + 1 := by rw [vals]; simp
       obtain ⟨result, loop⟩ := ih out' next (by omega) (by omega)
       refine ⟨result, ?_⟩
-      rw [rules.append_offer_loop.eq_1]
-      simp [Slice.len, inside, core.slice.Slice.get, core.slice.index.Usize.get,
-        Slice.getElem?_Usize_eq, nextEq]
-      change (do
-        let out1 ← out.push byte
-        rules.append_offer_loop out1 method next) = ok result
-      rw [push, bind_ok, loop]
+      cases field <;> simp only [copyLoop, Bool.false_eq_true, ↓reduceIte] at loop ⊢
+      all_goals
+        first | rw [rules.append_offer_loop.eq_1] | rw [rules.Http1.request_field_values_loop0_loop0.eq_1]
+        simp [Slice.len, inside, core.slice.Slice.get, core.slice.index.Usize.get,
+          Slice.getElem?_Usize_eq, nextEq]
+        rw [push, bind_ok, loop]
+  exact copy method.val.length initial 0#usize (by simp) fits
+
+theorem append_offer_empty (method : Slice U8) (limit : method.val.length ≤ Usize.max) :
+    ∃ result, rules.append_offer (alloc.vec.Vec.new U8) method = ok result := by
+  have fits : (alloc.vec.Vec.new U8).val.length + method.val.length ≤ Usize.max := by
+    change 0 + method.val.length ≤ Usize.max
+    exact (Nat.zero_add _).le.trans limit
   unfold rules.append_offer
   simpa [alloc.vec.Vec.is_empty, alloc.vec.Vec.new] using
-    copy method.val.length (alloc.vec.Vec.new U8) 0#usize (by simp)
-      (by simp [alloc.vec.Vec.new])
+    copy_value method (alloc.vec.Vec.new U8) fits false
 
 def requestTeName : Slice U8 := Array.to_slice (Array.make 2#usize [116#u8, 101#u8])
 
@@ -63,7 +76,7 @@ theorem received_request_no_offers
     (te : rules.Http1.request_field_values aR aM cB hH kK cC s requestTeName = ok none)
     (upgrade : rules.Http1.request_field_values aR aM cB hH kK cC s requestUpgradeName = ok none) :
     ∃ request, rules.Http1.received_request aR aM cB hH kK cC s = ok request := by
-  obtain ⟨_, copied⟩ := append_offer_empty method methodFits
+  obtain ⟨_, copied⟩ := append_offer_empty method methodFits.le
   unfold requestTeName at te
   unfold requestUpgradeName at upgrade
   unfold rules.Http1.received_request

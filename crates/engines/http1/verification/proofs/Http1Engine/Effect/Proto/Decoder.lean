@@ -203,6 +203,7 @@ structure BodyAdvOk (d d1 : http1.decoder.Decoder HEAD LINES) (g : Bool)
   server_stop_event : d.server = true → (∀ a, d.state ≠ .Stopped a) →
     o1.stop ≠ none → o1.event ≠ none
   content_unstopped : ∀ sp, o1.event = some (.Content sp) → o1.stop = none
+  stop_state : ∀ a, o1.stop = some a → d1.state = .Stopped a
   none_stop_close : (∀ a, d.state ≠ .Stopped a) → o1.event = none → o1.stop ≠ none →
     o1.stop = some .Close
 
@@ -215,6 +216,7 @@ structure BodyStepOut (server : Bool) (d' : http1.decoder.Decoder HEAD LINES)
   unstopped_live : st.stop = none → ∀ a, d'.state ≠ .Stopped a
   server_stop_event : server = true → st.stop ≠ none → st.event ≠ none
   content_unstopped : ∀ sp, st.event = some (.Content sp) → st.stop = none
+  stop_state : ∀ a, st.stop = some a → d'.state = .Stopped a
   none_stop_close : st.event = none → st.stop ≠ none → st.stop = some .Close
 
 /-- Full body-step postcondition of `Decoder::step` outside `Head`. -/
@@ -232,6 +234,7 @@ theorem BodyStepOut.of_server_eq {s1 s2 : Bool} {d' : http1.decoder.Decoder HEAD
   unstopped_live := h.unstopped_live
   server_stop_event := fun hs => h.server_stop_event (heq.trans hs)
   content_unstopped := h.content_unstopped
+  stop_state := h.stop_state
   none_stop_close := h.none_stop_close
 
 theorem chunk_size_body (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8)
@@ -247,7 +250,7 @@ theorem chunk_size_body (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8)
     obtain ⟨rfl, rfl, rfl⟩ := h
     refine { dmeta := DecoderMeta.of_rfl, not_head := ?_, going := ?_, body_event := ?_,
              end_stops := ?_, broken_stops := ?_, unstopped_live := ?_, server_stop_event := ?_,
-             content_unstopped := ?_, none_stop_close := ?_ }
+             content_unstopped := ?_, stop_state := ?_, none_stop_close := ?_ }
     all_goals simp [Http1DecoderBody.BodyEvent, *]
 
 theorem chunk_end_body (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8)
@@ -266,7 +269,7 @@ theorem chunk_end_body (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8)
       dmeta := DecoderMeta.of_rfl, not_head := hns, going := by simp,
       body_event := Or.inl hev, end_stops := by simp [hev], broken_stops := by simp [hev],
       unstopped_live := fun hnst _ => hnst, server_stop_event := fun _ _ hs => absurd hstop hs,
-      content_unstopped := by simp [hev], none_stop_close := fun _ _ hs => absurd hstop hs
+      content_unstopped := by simp [hev], stop_state := by simp [hstop], none_stop_close := fun _ _ hs => absurd hstop hs
     }
   · ok_simp h
     obtain ⟨want, -, h⟩ := h
@@ -279,7 +282,7 @@ theorem chunk_end_body (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8)
         dmeta := DecoderMeta.of_rfl, not_head := by simp, going := by simp,
         body_event := by simp [Http1DecoderBody.BodyEvent], end_stops := by simp,
         broken_stops := by simp, unstopped_live := by simp, server_stop_event := by simp,
-        content_unstopped := by simp, none_stop_close := by simp
+        content_unstopped := by simp, stop_state := by simp, none_stop_close := by simp
       }
     · ok_simp h
       obtain ⟨i1, -, h⟩ := h
@@ -292,7 +295,7 @@ theorem chunk_end_body (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8)
           dmeta := DecoderMeta.of_rfl, not_head := by simp, going := fun _ => ⟨hev, hstop⟩,
           body_event := Or.inl hev, end_stops := by simp [hev], broken_stops := by simp [hev],
           unstopped_live := fun _ _ _ => by simp, server_stop_event := fun _ _ hs => absurd hstop hs,
-          content_unstopped := by simp [hev], none_stop_close := fun _ _ hs => absurd hstop hs
+          content_unstopped := by simp [hev], stop_state := by simp [hstop], none_stop_close := fun _ _ hs => absurd hstop hs
         }
       · rw [ok_eq_ok, Prod.mk.injEq] at h
         obtain ⟨rfl, rfl, rfl⟩ := h
@@ -300,7 +303,7 @@ theorem chunk_end_body (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8)
           dmeta := DecoderMeta.of_rfl, not_head := by simp, going := fun _ => ⟨hev, hstop⟩,
           body_event := Or.inl hev, end_stops := by simp [hev], broken_stops := by simp [hev],
           unstopped_live := fun _ _ _ => by simp, server_stop_event := fun _ _ hs => absurd hstop hs,
-          content_unstopped := by simp [hev], none_stop_close := fun _ _ hs => absurd hstop hs
+          content_unstopped := by simp [hev], stop_state := by simp [hstop], none_stop_close := fun _ _ hs => absurd hstop hs
         }
 
 theorem trailers_body (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8)
@@ -319,7 +322,7 @@ theorem trailers_body (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8)
       dmeta := DecoderMeta.of_rfl, not_head := hns, going := by simp
       body_event := Or.inl hev, end_stops := by simp [hev], broken_stops := by simp [hev]
       unstopped_live := fun hnst _ => hnst, server_stop_event := fun _ _ hs => absurd hstop hs
-      content_unstopped := by simp [hev], none_stop_close := fun _ _ hs => absurd hstop hs
+      content_unstopped := by simp [hev], stop_state := by simp [hstop], none_stop_close := fun _ _ hs => absurd hstop hs
     }
   · ok_simp h
     obtain ⟨found, h⟩ := h
@@ -355,7 +358,7 @@ theorem trailers_body (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8)
         },
         not_head := ?_, going := ?_, body_event := ?_, end_stops := ?_, broken_stops := ?_,
         unstopped_live := ?_, server_stop_event := ?_, content_unstopped := ?_,
-        none_stop_close := ?_
+        stop_state := ?_, none_stop_close := ?_
       }
       all_goals simp [Http1DecoderBody.BodyEvent]
     · cases found with
@@ -375,7 +378,7 @@ theorem trailers_body (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8)
           unstopped_live := fun hnst _ => by simpa [m3.2] using hnst
           server_stop_event := fun _ _ hs => absurd hstop hs
           content_unstopped := by simp [hev]
-          none_stop_close := fun _ _ hs => absurd hstop hs
+          stop_state := by simp [hstop], none_stop_close := fun _ _ hs => absurd hstop hs
         }
       | End _ =>
         ok_simp h
@@ -397,7 +400,7 @@ theorem trailers_body (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8)
              },
              not_head := ?_, going := ?_, body_event := ?_, end_stops := ?_,
              broken_stops := ?_, unstopped_live := ?_, server_stop_event := ?_,
-             content_unstopped := ?_, none_stop_close := ?_
+             content_unstopped := ?_, stop_state := ?_, none_stop_close := ?_
            }
            all_goals simp [Http1DecoderBody.BodyEvent])
       | _ =>
@@ -413,7 +416,7 @@ theorem trailers_body (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8)
             },
             not_head := ?_, going := ?_, body_event := ?_, end_stops := ?_,
             broken_stops := ?_, unstopped_live := ?_, server_stop_event := ?_,
-            content_unstopped := ?_, none_stop_close := ?_
+            content_unstopped := ?_, stop_state := ?_, none_stop_close := ?_
           }
           all_goals simp [Http1DecoderBody.BodyEvent]
         · rename_i hnsrv
@@ -427,7 +430,7 @@ theorem trailers_body (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8)
             },
             not_head := ?_, going := ?_, body_event := ?_, end_stops := ?_,
             broken_stops := ?_, unstopped_live := ?_, server_stop_event := ?_,
-            content_unstopped := ?_, none_stop_close := ?_
+            content_unstopped := ?_, stop_state := ?_, none_stop_close := ?_
           }
           all_goals first
             | (intro hds; exact absurd (m3.1.server.trans hds) hnsrv)
@@ -454,7 +457,7 @@ theorem advance_meta_body (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8
          dmeta := DecoderMeta.of_rfl, not_head := by simp, going := hm.1, body_event := hm.2
          end_stops := fun he => absurd he hno.1, broken_stops := fun e he => absurd he (hno.2.1 e)
          unstopped_live := fun _ _ _ => by simp, server_stop_event := fun _ _ hs => absurd hno.2.2 hs
-         content_unstopped := fun _ _ => hno.2.2, none_stop_close := fun _ _ hs => absurd hno.2.2 hs
+         content_unstopped := fun _ _ => hno.2.2, stop_state := by simp [hno.2.2], none_stop_close := fun _ _ hs => absurd hno.2.2 hs
        }⟩)
   · have hb := chunk_size_body d seg out hev hstop (by simp [‹d.state = _›]) h
     exact ⟨hb.dmeta, fun _ => hb⟩
@@ -471,7 +474,7 @@ theorem advance_meta_body (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8
          dmeta := DecoderMeta.of_rfl, not_head := by simp, going := hm.1, body_event := hm.2
          end_stops := fun he => absurd he hno.1, broken_stops := fun e he => absurd he (hno.2.1 e)
          unstopped_live := fun _ _ _ => by simp, server_stop_event := fun _ _ hs => absurd hno.2.2 hs
-         content_unstopped := fun _ _ => hno.2.2, none_stop_close := fun _ _ hs => absurd hno.2.2 hs
+         content_unstopped := fun _ _ => hno.2.2, stop_state := by simp [hno.2.2], none_stop_close := fun _ _ hs => absurd hno.2.2 hs
        }⟩)
   · have hb := chunk_end_body d seg out _ hev hstop (by simp [‹d.state = _›]) h
     exact ⟨hb.dmeta, fun _ => hb⟩
@@ -489,7 +492,7 @@ theorem advance_meta_body (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8
       dmeta := DecoderMeta.of_rfl, not_head := hns, going := hm.1, body_event := hm.2
       end_stops := fun he => absurd he hno.1, broken_stops := fun e he => absurd he (hno.2.1 e)
       unstopped_live := fun hnst _ => hnst, server_stop_event := fun _ _ hs => absurd hno.2.2 hs
-      content_unstopped := fun _ _ => hno.2.2, none_stop_close := fun _ _ hs => absurd hno.2.2 hs
+      content_unstopped := fun _ _ => hno.2.2, stop_state := by simp [hno.2.2], none_stop_close := fun _ _ hs => absurd hno.2.2 hs
     }⟩
   · simp only [decoder_finish_eq, Std.bind_ok,
       uncurry_apply_pair, ok_eq_ok, Prod.mk.injEq] at h
@@ -498,7 +501,7 @@ theorem advance_meta_body (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8
       dmeta := DecoderMeta.of_rfl, not_head := by simp, going := by simp
       body_event := by simp [Http1DecoderBody.BodyEvent], end_stops := by simp
       broken_stops := by simp, unstopped_live := by simp, server_stop_event := by simp
-      content_unstopped := by simp, none_stop_close := by simp
+      content_unstopped := by simp, stop_state := by simp, none_stop_close := by simp
     }⟩
   · rename_i after hst
     simp only [ok_eq_ok, Prod.mk.injEq] at h
@@ -509,7 +512,7 @@ theorem advance_meta_body (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8
       unstopped_live := fun hnst _ => absurd hst (hnst after)
       server_stop_event := fun _ hnst _ => absurd hst (hnst after)
       content_unstopped := by simp [hev]
-      none_stop_close := fun hnst _ _ => absurd hst (hnst after)
+      stop_state := by simp [hst], none_stop_close := fun hnst _ _ => absurd hst (hnst after)
     }⟩
 
 def StepLoopMetaOnly (loop : http1.decoder.Decoder HEAD LINES → http1.decoder.Step → Bool →
@@ -626,6 +629,7 @@ theorem step_loop_body (seg : Slice U8) :
             unstopped_live := hba.unstopped_live hnst0
             server_stop_event := fun hds1 => hba.server_stop_event (hba.dmeta.server.symm.trans hds1) hnst0
             content_unstopped := hba.content_unstopped
+            stop_state := hba.stop_state
             none_stop_close := hba.none_stop_close hnst0
           }) (by simp)
         exact { not_head := hih.not_head, out := hih.out.of_server_eq hba.dmeta.server }

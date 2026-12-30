@@ -38,13 +38,13 @@ private theorem step_resp_head_data {ch : Choices} {config : Config}
     (hq : Http1Rfc.HeadAt ctx.scan d q) (hds : d.server = false)
     (hmsb : Http1Bridge.sb m_sl = m)
     (hask : fictionet_proto_http1.http1.head.asked m_sl = ok d.asked)
-    (hne : s1.val ≠ []) (hlen_lt : s1.val.length < Usize.max)
+    (hne : s1.val ≠ [])
     (hstep : fictionet_proto_http1.http1.decoder.Decoder.step d s1 = ok (step, d'))
     (hev : step.event = some .ResponseHead) :
     Nonempty (StepRespHeadData ch m d') := by
   have hstep_hd := Http1Rfc.step_response_head (serverLim config.decoder.limits) ch
-    ctx.strict ctx.honorKA ctx.empty0 ctx.scan ctx.room ctx.fit32 ctx.headHU
-    d q hq hds m_sl hask s1 hne hlen_lt hstep
+    ctx.strict ctx.honorKA ctx.empty0 ctx.scan ctx.room ctx.fit32
+    d q hq hds m_sl hask s1 hne hstep
   have hnm : (Http1BridgeLinesFacts.ref (Http1Rfc.cltB (serverLim config.decoder.limits))
       (q ++ Http1Bridge.sb s1)).out ≠ Http1BridgeLinesFacts.Out.more := by
     intro hm0; have h0 := (hstep_hd.1 hm0).1; rw [hev] at h0; cases h0
@@ -67,13 +67,11 @@ theorem client_step_dispatch {ch : Choices} {config : Config}
     (hI : ClientInvFull ctx s log) (hlive : s.connection.live = true)
     (hread : s.read = .Head ∨ ∃ rd, s.read = .Body rd)
     (hstart : s.reading.started = true)
-    {held : Held B} {bs s1 : Slice U8}
+    {held : Held B} {s1 : Slice U8}
     {step : fictionet_proto_http1.http1.decoder.Step}
     {d' : fictionet_proto_http1.http1.decoder.Decoder HEAD LINES}
     {i : Usize} {b3 : Bool}
     (hseg : s.segment = some held)
-    (hbytes0 : fictionet_core.byte_stream.octets.Octets.bytes aR held.bytes = ok bs)
-    (htail : fields.tail bs held.at = ok s1)
     (hstep_dec : fictionet_proto_http1.http1.decoder.Decoder.step s.decoder s1 = ok (step, d'))
     (hb3_eq : b3 = core.option.Option.is_none step.stop)
     (hdisp : StepDispatchOutcome aR aM cB hH kK cC s s' held i d' step b3) :
@@ -82,12 +80,6 @@ theorem client_step_dispatch {ch : Choices} {config : Config}
   have hseg' : ∀ h0, (some { held with «at» := i } : Option (Held B)) = some h0 →
       olen h0.bytes ≤ config.stream_segment.val := by
     intro h0 heq; cases heq; exact hI.seg_bound held hseg
-  have hlen_lt : s1.val.length < Usize.max := by
-    have h1 := tail_len bs held.at s1 htail
-    have h2 := octets_bytes aR held.bytes bs hbytes0
-    have h3 := hI.seg_bound held hseg
-    have h4 := ctx.segLt
-    simp only [Slice.length] at h1 h2; omega
   rcases hread with hhd | ⟨rd, hbd⟩
   · have hhd_ok := hI.head_ok hlive hhd
     obtain ⟨hst⟩ := hhd_ok.started_head hstart
@@ -146,8 +138,8 @@ theorem client_step_dispatch {ch : Choices} {config : Config}
       | noneGaveUp _ hcl _ => rw [hemp.stop] at hcl; cases hcl
       | someEvent _ hev _ => rw [hemp.event] at hev; cases hev
     · have hstep_hd := Http1Rfc.step_response_head (serverLim config.decoder.limits) ch
-        ctx.strict ctx.honorKA ctx.empty0 ctx.scan ctx.room ctx.fit32 ctx.headHU
-        s.decoder hst.q hst.head_at hI.dec_server m_sl hask_m s1 hempty hlen_lt hstep_dec
+        ctx.strict ctx.honorKA ctx.empty0 ctx.scan ctx.room ctx.fit32
+        s.decoder hst.q hst.head_at hI.dec_server m_sl hask_m s1 hempty hstep_dec
       have hstep_ent := decoder_step_head_enter s.decoder s1 hst.head_at.state hstep_dec
       let s_mid : Http1 B H K C HEAD LINES PENDING USER WIRE :=
         { s with decoder := d', segment := some { held with «at» := i },
@@ -195,7 +187,7 @@ theorem client_step_dispatch {ch : Choices} {config : Config}
         cases hdisp with
         | noneStay _ _ eq =>
           subst eq
-          exact ⟨[], { no_send := by simp, inv := by rw [List.append_nil]; exact hmid_inv,
+          exact ⟨[], { no_send := by simp, inv := by rw [List.append_nil]; exact (hmid_inv).of_sameCore_below (by constructor <;> rfl),
                        user_push := ClientReadPush.of_noResp (Pushed.refl _) (by simp) }⟩
         | noneGaveUp _ _ hgu =>
           have hrej := gave_up_client_head_effect aR aM cB hH kK cC s_mid s' hI.is_client hhd hgu
@@ -211,7 +203,7 @@ theorem client_step_dispatch {ch : Choices} {config : Config}
         | someEvent ev hev' hdec =>
           rw [hev] at hev'; simp only [Option.some.injEq] at hev'; subst hev'
           have hrh := decoded_resp_head_effect aR aM cB hH kK cC s_mid s' held.at hdec
-          obtain ⟨hrd⟩ := step_resp_head_data hst.head_at hI.dec_server hmsb hask_m hempty hlen_lt hstep_dec hev
+          obtain ⟨hrd⟩ := step_resp_head_data hst.head_at hI.dec_server hmsb hask_m hempty hstep_dec hev
           have hhe := hstep_ent.on_resp hev
           have hpre : ClientHeadPre ctx
               { s_mid with head_at := held.at, visible_fields := none } log hst.info hst.m := {
@@ -296,15 +288,16 @@ theorem client_step_dispatch {ch : Choices} {config : Config}
           exact { not_closed := hbd_ok.not_closed, not_head := hbsp.not_head, started := hb3t,
                   not_stopped := hbsp.out.unstopped_live hsn, to_close_after := hbd_ok.to_close_after }
       }
-    rcases hbsp.out.body_event with hev | ⟨span, hev⟩ | hev | ⟨err, hev⟩
-    · cases hdisp with
+    refine hbsp.out.body_event.elim ?_ fun other => other.elim ?_ fun last => last.elim ?_ ?_
+    · intro hev
+      cases hdisp with
       | noneStay _ hnc eq =>
         have hsn : step.stop = none := by
           cases hst0 : step.stop with
           | none => rfl
           | some a => exact absurd (hbsp.out.none_stop_close hev (by rw [hst0]; simp)) hnc
         subst eq
-        exact ⟨[], { no_send := by simp, inv := by rw [List.append_nil]; exact hmid_body hsn,
+        exact ⟨[], { no_send := by simp, inv := by rw [List.append_nil]; exact (hmid_body hsn).of_sameCore_below (by constructor <;> rfl),
                      user_push := ClientReadPush.of_noResp (Pushed.refl _) (by simp) }⟩
       | noneGaveUp _ _ hgu =>
         have hfb := gave_up_client_body_effect aR aM cB hH kK cC s_mid s' hI.is_client rd hbd hgu
@@ -315,7 +308,8 @@ theorem client_step_dispatch {ch : Choices} {config : Config}
         exact ⟨evs, { no_send := noSendEv_of_close_or_nil hfp.evs_eq, inv := hfp.inv,
                       user_push := ClientReadPush.of_noResp hp hb }⟩
       | someEvent _ hev' _ => rw [hev] at hev'; cases hev'
-    · have hsn := hbsp.out.content_unstopped span hev
+    · rintro ⟨span, hev⟩
+      have hsn := hbsp.out.content_unstopped span hev
       cases hdisp with
       | noneStay hev' _ _ => rw [hev] at hev'; cases hev'
       | noneGaveUp hev' _ _ => rw [hev] at hev'; cases hev'
@@ -329,7 +323,8 @@ theorem client_step_dispatch {ch : Choices} {config : Config}
         obtain ⟨hI', es, hp, hb⟩ := client_receive_data_step aR aM cB hH kK cC hmid' rd b_rd hrd
         exact ⟨[], { no_send := by simp, inv := by simpa using hI',
                      user_push := ClientReadPush.of_noResp hp hb }⟩
-    · have hstop_ne := hbsp.out.end_stops hev
+    · intro hev
+      have hstop_ne := hbsp.out.end_stops hev
       have hst_f : b3 = false := by
         cases hst0 : step.stop with
         | none => exact absurd hst0 hstop_ne
@@ -364,7 +359,8 @@ theorem client_step_dispatch {ch : Choices} {config : Config}
         obtain ⟨es, hp, hb⟩ := hfr_p.user_push
         exact ⟨evs, { no_send := noSendEv_of_close_or_nil hfr_p.evs_eq, inv := hfr_p.inv,
                       user_push := ClientReadPush.of_noResp (hu_a ▸ hp) hb }⟩
-    · cases hdisp with
+    · rintro ⟨err, hev⟩
+      cases hdisp with
       | noneStay hev' _ _ => rw [hev] at hev'; cases hev'
       | noneGaveUp hev' _ _ => rw [hev] at hev'; cases hev'
       | someEvent ev hev' hdec =>
@@ -635,7 +631,7 @@ theorem client_read_message_step {ch : Choices} {config : Config}
     }⟩
   | stepped hst held bs s1 step d' i b3 hrp =>
     exact client_step_dispatch aR aM cB hH kK cC hI hlive hread hst
-      hrp.seg_eq hrp.bytes0 hrp.tail hrp.dec_step hrp.b3_eq hrp.disp
+      hrp.seg_eq hrp.dec_step hrp.b3_eq hrp.disp
   | startedStepped hsf held exchange ho d_resp hd_resp bs s1 step d' i b3 hrp =>
     have hhd : s.read = .Head := by
       rcases hread with h0 | ⟨rd, h0⟩
@@ -674,7 +670,7 @@ theorem client_read_message_step {ch : Choices} {config : Config}
       body_ok := fun _ _ hr => by rw [hhd] at hr; cases hr
     }
     obtain ⟨evs, hsp⟩ := client_step_dispatch aR aM cB hH kK cC hI_resp hlive hread rfl
-      hrp.seg_eq hrp.bytes0 hrp.tail hrp.dec_step hrp.b3_eq hrp.disp
+      hrp.seg_eq hrp.dec_step hrp.b3_eq hrp.disp
     obtain ⟨up⟩ := hsp.user_push
     exact ⟨evs, { no_send := hsp.no_send, inv := hsp.inv,
                   user_push := ⟨{ es := up.es, pushed := up.pushed,

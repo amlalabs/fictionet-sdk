@@ -1,3 +1,4 @@
+import Http1Engine.Effect.Http1.WireTransfer
 import Http1Engine.Effect.Http1.Command
 import Http1Engine.Effect.Http1.Emit
 import Http1Engine.Effect.Http1.New
@@ -19,9 +20,10 @@ namespace Http1EnginePorts
 
 variable {B H K C : Type} {HEAD LINES PENDING USER WIRE : Usize}
 
-/-- Both queues hold their items in order within the allocated slots. -/
+/-- Both queues hold their items in order within the allocated slots.
+The byte counter covers the content pending on the wire. -/
 def RetryQueues (s : Http1 B H K C HEAD LINES PENDING USER WIRE) : Prop :=
-  (∃ events, QueueProofs.Holds s.user events) ∧ (∃ writes, QueueProofs.Holds s.wire writes)
+  (∃ events, QueueProofs.Holds s.user events) ∧ WireBound s.front s.wire s.wire_octets
 
 variable (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slice U8))
   (cB : core.clone.Clone B) (hH : fields.Head H)
@@ -38,9 +40,10 @@ theorem new_retryQueues {opened : fictionet_core.Time} {config : Config} {server
     subst initial
     obtain ⟨_, userNew, userHeld⟩ := QueueProofs.new_spec (Event B) USER
     obtain ⟨_, wireNew, wireHeld⟩ := QueueProofs.new_spec (Wire B) WIRE
-    rw [RetryQueues, fields.user_eq, fields.wire_eq,
+    rw [RetryQueues, fields.user_eq, fields.wire_eq, fields.front_eq, fields.wire_octets_eq,
       Result.ok_injective (user.symm.trans userNew), Result.ok_injective (wire.symm.trans wireNew)]
-    exact ⟨⟨[], userHeld⟩, ⟨[], wireHeld⟩⟩
+    have bound : WireBound none _ 0#usize := ⟨[], wireHeld, Nat.le_refl 0⟩
+    exact ⟨⟨[], userHeld⟩, bound⟩
 
 theorem pop_queue_holds {T : Type} {N : Usize} {q q' : fictionet_core.queue.Queue T N}
     {item : Option T} (held : ∃ items, QueueProofs.Holds q items)
@@ -93,22 +96,16 @@ theorem give_below_retryQueues {out : Option (fictionet_interface_byte_stream.Co
     (held : RetryQueues s) (run : Http1.give_below aR aM cB hH kK cC s = ok (out, next)) :
     RetryQueues next := by
   have down := (Http1EngineRuns.give_down_iff aR aM cB hH kK cC s next out).mp run
-  cases down with
-  | empty _ _ same | octetsSplit _ _ _ _ _ _ _ _ _ _ _ _ _ same =>
-    subst next
-    exact held
-  | octetsWhole _ _ _ _ _ _ _ _ _ _ popped _ same
-  | finish _ _ _ popped _ same | close _ _ _ popped _ same =>
-    subst next
-    exact ⟨held.1, pop_queue_holds held.2 popped⟩
+  obtain ⟨user, bound⟩ := give_down_bound aR cB held.2 down
+  exact ⟨user.symm ▸ held.1, bound⟩
 
-private theorem time_retryQueues {now : fictionet_core.Time} (held : RetryQueues s)
+theorem time_retryQueues {now : fictionet_core.Time} (held : RetryQueues s)
     (run : rules.Http1.time aR aM cB hH kK cC s now = ok next) : RetryQueues next := by
   rw [Http1EngineRuns.http1_time_eq, ok_eq_ok] at run
   subst next
   split <;> exact held
 
-private theorem receive_stream_retryQueues {event : fictionet_interface_byte_stream.Event B}
+theorem receive_stream_retryQueues {event : fictionet_interface_byte_stream.Event B}
     (held : RetryQueues s) (run : rules.Http1.receive_stream aR aM cB hH kK cC s event = ok next) :
     RetryQueues next := by
   cases (Http1EngineRuns.http1_take_below_iff aR aM cB hH kK cC s next event).mp run <;>
@@ -196,20 +193,16 @@ private theorem push_holds {T : Type} {N : Usize} {q q' : fictionet_core.queue.Q
     (pushed : fictionet_core.queue.Queue.push q item = ok (answer, q')) :
     ∃ items, QueueProofs.Holds q' items := by
   obtain ⟨items, held⟩ := held
-  obtain ⟨_, after, push, outcome⟩ := QueueProofs.push_spec q items held item
-  have same := (Prod.mk.inj (Result.ok_injective (push.symm.trans pushed))).2
-  subst after
-  rcases outcome with ⟨_, _, afterHeld⟩ | ⟨_, _, rfl⟩
+  rcases push_cases held pushed with afterHeld | rfl
   · exact ⟨items ++ [item], afterHeld⟩
   · exact ⟨items, held⟩
 
 theorem send_retryQueues {wire : Wire B} (held : RetryQueues s)
-    (run : rules.Http1.send aR aM cB hH kK cC s wire = ok next) : RetryQueues next := by
-  cases (Http1EngineRuns.send_iff aR aM cB hH kK cC s next wire).mp run with
-  | front _ _ same => subst next; exact held
-  | queued _ _ _ _ pushed same | overrun _ _ _ _ _ pushed same =>
-    subst next
-    exact ⟨held.1, push_holds held.2 pushed⟩
+    (run : rules.Http1.send aR aM cB hH kK cC s wire = ok next)
+    (free : charge wire = 0 := by rfl) : RetryQueues next := by
+  obtain ⟨user, bound⟩ := send_bound aR aM cB hH kK cC (budget := next.wire_octets)
+    held.2 run (by rw [free]; exact Nat.le_refl _)
+  exact ⟨user.symm ▸ held.1, bound⟩
 
 theorem emit_retryQueues {event : Event B} (held : RetryQueues s)
     (run : rules.Http1.emit aR aM cB hH kK cC s event = ok next) : RetryQueues next := by

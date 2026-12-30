@@ -1,10 +1,6 @@
 import Http1Engine.Lemmas.Runs.Server.ReadHead
 
-/-! # Server decode dispatch, EOF, `read_message`, and `receive` step preservation
-
-Proves `ServerInv` preservation for `server_step_dispatch`, `server_end_of_stream_step`,
-`server_read_message_step`, and `server_receive_step` using the `Effect/Http1/ReadReceive`
-effect lemmas. -/
+/-! # Server invariants through decoder dispatch, stream end and reading -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_http1 Http1Spec Http1Spec.Ref
 open Http1EngineLengthBody (ok_eq_ok Ok Pushed olen Benign octets_bytes tail_len)
@@ -39,14 +35,14 @@ private theorem step_head_req_data {ch : Choices} {config : Config}
     {q : Bytes} {s1 : Slice U8} {step : fictionet_proto_http1.http1.decoder.Step}
     (hHat : Http1Rfc.HeadAt ctx.scan d q) (hds : d.server = true)
     (hdc : d.config = config.decoder)
-    (hne : s1.val ≠ []) (hs1_len : s1.val.length < Usize.max)
+    (hne : s1.val ≠ [])
     (hstep : fictionet_proto_http1.http1.decoder.Decoder.step d s1 = ok (step, d'))
     (hev : step.event = some .RequestHead) :
     Nonempty (StepHeadReqData ch d' s1) := by
   have hstep_hd := Http1Rfc.step_head (serverLim config.decoder.limits) ch ctx.strict ctx.invTe
     ctx.honorKA ctx.scan ctx.headBound ctx.fit32 d q hHat hds
     (by rw [hdc]; rfl) (by rw [hdc]; rfl) (by rw [hdc]; exact ctx.maxContent)
-    s1 hne hs1_len ctx.headLt hstep
+    s1 hne hstep
   have hnm : (Http1BridgeLinesFacts.ref (Http1Rfc.Lines.srvLB (serverLim config.decoder.limits))
       (q ++ Http1Bridge.sb s1)).out ≠ Http1BridgeLinesFacts.Out.more := by
     intro hm0
@@ -112,13 +108,6 @@ theorem server_step_dispatch {ch : Choices} {config : Config}
       exact (hI.rules_inv.opened hsp0).1 hc
     · exact (hI.rules_inv.opened (hI.body_ok rd hlive hbd).open_proc).1 hc
   have hseg_b : olen held.bytes ≤ config.stream_segment.val := hI.seg_bound held hseg_eq
-  have hs0_len : s0.val.length ≤ config.stream_segment.val := by
-    have := octets_bytes aR held.bytes s0 hbytes0
-    simp only [Slice.length] at this; omega
-  have hs1_len : s1.val.length < Usize.max := by
-    have := tail_len s0 held.at s1 htail
-    simp only [Slice.length] at this
-    have := ctx.segLt; omega
   have hseg' : ∀ held', (some { held with «at» := i } : Option (Held B)) = some held' →
       olen held'.bytes ≤ config.stream_segment.val := by
     intro held' h'; cases h'; exact hseg_b
@@ -161,7 +150,7 @@ theorem server_step_dispatch {ch : Choices} {config : Config}
     · have hstep_hd := Http1Rfc.step_head (serverLim config.decoder.limits) ch ctx.strict ctx.invTe
         ctx.honorKA ctx.scan ctx.headBound ctx.fit32 s.decoder q hHat hI.dec_server
         (by rw [hI.dec_config]; rfl) (by rw [hI.dec_config]; rfl)
-        (by rw [hI.dec_config]; exact ctx.maxContent) s1 hne hs1_len ctx.headLt hstep
+        (by rw [hI.dec_config]; exact ctx.maxContent) s1 hne hstep
       cases hstep_ent.server_event hI.dec_server with
       | none hev =>
         let s_mid : Http1 B H K C HEAD LINES PENDING USER WIRE :=
@@ -207,7 +196,7 @@ theorem server_step_dispatch {ch : Choices} {config : Config}
         cases hdisp with
         | noneStay _ _ eq =>
           subst eq
-          exact ⟨[], { inv := by rw [List.append_nil]; exact hmid_inv, user_push := ⟨[], Pushed.refl _, by simp⟩ }⟩
+          exact ⟨[], { inv := by rw [List.append_nil]; exact (hmid_inv).of_sameCore_below (by constructor <;> rfl), user_push := ⟨[], Pushed.refl _, by simp⟩ }⟩
         | noneGaveUp _ _ hgu =>
           obtain ⟨sc, hu⟩ := gave_up_server_effect aR aM cB hH kK cC s_mid s' hI.is_server hgu
           exact ⟨[], { inv := by simpa using hmid_inv.of_sameCore sc,
@@ -220,7 +209,7 @@ theorem server_step_dispatch {ch : Choices} {config : Config}
         | someEvent ev hev' hdec =>
           rw [hev] at hev'; simp only [Option.some.injEq] at hev'; subst hev'
           have hsh := decoded_req_head_effect aR aM cB hH kK cC _ s' held.at hdec
-          obtain ⟨hd_req⟩ := step_head_req_data hHat hI.dec_server hI.dec_config hne hs1_len hstep hev
+          obtain ⟨hd_req⟩ := step_head_req_data hHat hI.dec_server hI.dec_config hne hstep hev
           have hbytes' := http1_octets_of_held aR aM cB hH kK cC
             { s with decoder := d', segment := some { held with «at» := i },
                      reading := { s.reading with
@@ -331,17 +320,19 @@ theorem server_step_dispatch {ch : Choices} {config : Config}
         discard_ok := fun _ hr => by rcases hr with hr | hr <;> (rw [hbd] at hr; cases hr)
         errors_final := hI.errors_final
       }
-    rcases hbsp.out.body_event with hev | ⟨sp, hev⟩ | hev | ⟨err, hev⟩
-    · have hsn : step.stop = none := by
+    refine hbsp.out.body_event.elim ?_ fun other => other.elim ?_ fun last => last.elim ?_ ?_
+    · intro hev
+      have hsn : step.stop = none := by
         by_contra hne
         exact absurd hev (hbsp.out.server_stop_event hI.dec_server hne)
       cases hdisp with
       | noneStay _ _ eq =>
         subst eq
-        exact ⟨[], { inv := by rw [List.append_nil]; exact hmid_inv hsn, user_push := ⟨[], Pushed.refl _, by simp⟩ }⟩
+        exact ⟨[], { inv := by rw [List.append_nil]; exact (hmid_inv hsn).of_sameCore_below (by constructor <;> rfl), user_push := ⟨[], Pushed.refl _, by simp⟩ }⟩
       | noneGaveUp _ hcl _ => rw [hsn] at hcl; cases hcl
       | someEvent _ hev' _ => rw [hev] at hev'; cases hev'
-    · have hsn : step.stop = none := hbsp.out.content_unstopped sp hev
+    · rintro ⟨sp, hev⟩
+      have hsn : step.stop = none := hbsp.out.content_unstopped sp hev
       cases hdisp with
       | noneStay hev' _ _ => rw [hev] at hev'; cases hev'
       | noneGaveUp hev' _ _ => rw [hev] at hev'; cases hev'
@@ -356,7 +347,8 @@ theorem server_step_dispatch {ch : Choices} {config : Config}
         obtain ⟨es, hp, hno⟩ := hrd_p.user_push
         exact ⟨evs, { inv := hrd_p.inv,
                       user_push := ⟨es, hp, fun num hm => False.elim (hno _ hm)⟩ }⟩
-    · have hne := hbsp.out.end_stops hev
+    · intro hev
+      have hne := hbsp.out.end_stops hev
       have hb3_f : b3 = false := by
         cases hst : step.stop with
         | none => exact absurd hst hne
@@ -396,7 +388,8 @@ theorem server_step_dispatch {ch : Choices} {config : Config}
           inv := hfr_p.inv
           user_push := ⟨es, hu_act ▸ hp, fun num hm => False.elim (hno _ hm)⟩
         }⟩
-    · have hne := hbsp.out.broken_stops err hev
+    · rintro ⟨err, hev⟩
+      have hne := hbsp.out.broken_stops err hev
       have hag_f : (core.option.Option.is_some step.event && core.option.Option.is_none step.stop) = false := by
         cases hst : step.stop with
         | none => exact absurd hst hne
@@ -415,7 +408,8 @@ theorem server_step_dispatch {ch : Choices} {config : Config}
           hbd_ok.recv_pos rd.number hbd_ok.number_eq reason status r hcf
         have cm := rowAt_error_of_content_failed s.rules r rd.number reason status hst_fin
           hI.rules_inv.start hI.rules_inv.pend hcf hI.errors_final
-        obtain ⟨sc, hp⟩ := emit_core aR aM cB hH kK cC _ (Event.Error rd.number reason) s' hem
+        have emitted := emit_core aR aM cB hH kK cC _ (Event.Error rd.number reason) s' hem
+        have sc := emitted.left
         have hI1 : ServerInv ctx { s_mid with server := true, read := .Discard, rules := r } log := {
           is_server := rfl, cfg := hI.cfg
           dec_server := hm.server.trans hI.dec_server
@@ -435,7 +429,7 @@ theorem server_step_dispatch {ch : Choices} {config : Config}
           errors_final := cm.errors_final
         }
         refine ⟨[], { inv := by simpa using hI1.of_sameCore sc, user_push := ?_ }⟩
-        rcases hp with ⟨-, hp⟩ | ⟨-, hp⟩
+        rcases emitted.right with ⟨-, hp⟩ | ⟨-, hp⟩
         · exact ⟨[Event.Error rd.number reason], hp, by simp⟩
         · exact ⟨[], hp, by simp⟩
 
@@ -773,8 +767,9 @@ theorem server_end_of_stream_step {ch : Choices} {config : Config}
         rd.number hb.number_eq Error.Incomplete 400#u16 r2 hcf
       have cm := rowAt_error_of_content_failed s1.rules r2 rd.number Error.Incomplete 400#u16
         (by decide) mid.rules_inv.start mid.rules_inv.pend hcf mid.errors_final
-      obtain ⟨sc, hp2⟩ := emit_core aR aM cB hH kK cC { s1 with read := .Discard, rules := r2 }
+      have emitted := emit_core aR aM cB hH kK cC { s1 with read := .Discard, rules := r2 }
         (Event.Error rd.number Error.Incomplete) s_f hem
+      have sc := emitted.left
       have hI2 : ServerInv ctx
           { s_f with read := .Ended, connection := { s_f.connection with peer_ended := true } } (log ++ evs1) := {
         is_server := sc.server.trans mid.is_server, cfg := sc.config.trans mid.cfg
@@ -799,7 +794,7 @@ theorem server_end_of_stream_step {ch : Choices} {config : Config}
         errors_final := by rw [sc.rules]; exact cm.errors_final
       }
       refine ⟨evs1, { inv := hI2, user_push := ?_ }⟩
-      rcases hp2 with ⟨-, hp2⟩ | ⟨-, hp2⟩
+      rcases emitted.right with ⟨-, hp2⟩ | ⟨-, hp2⟩
       · refine ⟨es1 ++ [Event.Error rd.number Error.Incomplete], hp1.trans hp2, fun e he => ?_⟩
         rcases List.mem_append.mp he with h1 | h2
         · exact hno1 e h1

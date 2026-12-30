@@ -14,6 +14,23 @@ variable (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slic
 
 variable {s : Http1 B H K C HEAD LINES PENDING USER WIRE}
 
+theorem send_end_of_tail {trailers : Option (H × B)}
+    (run : ∀ w, ∃ res, SendEndTail aR aM cB hH kK cC s w trailers res) :
+    ∃ res, rules.Http1.send_end aR aM cB hH kK cC s trailers = ok res := by
+  simp only [send_end_iff]
+  cases hw : s.write with
+  | Ready => exact ⟨_, .notBody (.inl hw) rfl⟩
+  | Ended => exact ⟨_, .notBody (.inr hw) rfl⟩
+  | Body w =>
+    cases block : core.option.Option.is_some w.left || w.close.to_close with
+    | true => exact ⟨_, .blocked w hw block rfl⟩
+    | false =>
+      cases guard : s.server || !w.expects || w.sent with
+      | false => exact ⟨_, .expectsUnsent w hw block guard rfl⟩
+      | true =>
+        obtain ⟨_, tail⟩ := run w
+        exact ⟨_, .run w hw block guard tail⟩
+
 variable (trailers : H) (room : B)
   (refs : ∀ b, ∃ bytes, aR.as_ref b = ok bytes)
   (roomView : ∃ view, aM.as_mut room = ok view)
@@ -32,7 +49,7 @@ private theorem send_end_tail_returns (held : RetryQueues s) (safe : WriterSafe 
   | Ok u =>
     cases u
     refine (write_trailers_returns kK calls hH heads trailers
-      (fun chunked => safe.2.1 (.inl chunked)) last).elim fun result step => ?_
+      (fun chunked => safe.2.1.1 (.inl chunked)) last).elim fun result step => ?_
     obtain ⟨written, finish⟩ := step
     obtain ⟨good, e, buf1⟩ := result
     cases good with
@@ -67,20 +84,8 @@ private theorem send_end_tail_returns (held : RetryQueues s) (safe : WriterSafe 
           range bytes mid after writable last written finished newPiece trunc sent done rfl⟩
 
 theorem send_end_with_returns (held : RetryQueues s) (safe : WriterSafe s) :
-    ∃ res, rules.Http1.send_end aR aM cB hH kK cC s (some (trailers, room)) = ok res := by
-  simp only [send_end_iff]
-  cases hw : s.write with
-  | Ready => exact ⟨_, .notBody (.inl hw) rfl⟩
-  | Ended => exact ⟨_, .notBody (.inr hw) rfl⟩
-  | Body w =>
-    cases block : core.option.Option.is_some w.left || w.close.to_close with
-    | true => exact ⟨_, .blocked w hw block rfl⟩
-    | false =>
-      cases guard : s.server || !w.expects || w.sent with
-      | false => exact ⟨_, .expectsUnsent w hw block guard rfl⟩
-      | true =>
-        obtain ⟨_, tail⟩ := send_end_tail_returns aR aM cB hH kK cC trailers room
-          refs roomView heads calls held safe w
-        exact ⟨_, .run w hw block guard tail⟩
+    ∃ res, rules.Http1.send_end aR aM cB hH kK cC s (some (trailers, room)) = ok res :=
+  send_end_of_tail aR aM cB hH kK cC
+    (send_end_tail_returns aR aM cB hH kK cC trailers room refs roomView heads calls held safe)
 
 end Http1EnginePorts

@@ -65,13 +65,15 @@ theorem wake_idle :
   obtain ⟨_, run, _⟩ := wake_idle_origin aR aM cB hH kK cC s
   exact ⟨_, run⟩
 
+theorem wake_timed_out :
+    ∃ b, rules.Http1.timed_out aR aM cB hH kK cC s = ok b := by
+  obtain ⟨_, idle⟩ := wake_idle aR aM cB hH kK cC s
+  simp only [rules.Http1.timed_out, idle, bind_ok]
+  repeat' first | exact ⟨_, rfl⟩ | split
+
 theorem wake_own_work :
     ∃ work, rules.Http1.own_work aR aM cB hH kK cC s = ok work := by
-  obtain ⟨_, idle⟩ := wake_idle aR aM cB hH kK cC s
-  have check : ∃ b, rules.Http1.timed_out aR aM cB hH kK cC s = ok b := by
-    simp only [rules.Http1.timed_out, idle, bind_ok]
-    repeat' first | exact ⟨_, rfl⟩ | split
-  obtain ⟨_, timeout⟩ := check
+  obtain ⟨_, timeout⟩ := wake_timed_out aR aM cB hH kK cC s
   obtain ⟨room, space⟩ := wake_room aR aM cB hH kK cC s rules.RULE_EVENTS rules.RULE_WRITES
   simp only [own_work_iff]
   cases room

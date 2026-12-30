@@ -20,17 +20,17 @@ variable {s next : Http1 B H K C HEAD LINES PENDING USER WIRE}
 
 namespace WriterSafe
 
-theorem receiveData {rd done}
+theorem receiveData {rd done} (free : origin.carried = fun _ => True)
     (run : rules.Http1.receive_data aR aM cB hH kK cC s rd = ok (done, next)) :
     Observed origin s → Observed origin next := by
   cases (receive_data_iff aR aM cB hH kK cC _ _ _).mp run <;>
-    grind only [Observed, WriterSafe, Tracks, → PendingFits.content, → (@active origin), → (@emit origin), ok.injEq]
+    grind only [Observed, WriterSafe, ReaderSafe, Tracks, → PendingFits.content, → (@active origin), → (@emit origin), ok.injEq]
 
 theorem finishReceive {rd trailers}
     (run : rules.Http1.finish_receive aR aM cB hH kK cC s rd trailers = ok next) :
     Observed origin s → Observed origin next := by
   cases (finish_receive_iff aR aM cB hH kK cC _ _ _ _).mp run <;>
-    grind only [Observed, WriterSafe, Tracks, → PendingFits.contentEnd, → (@emit origin), → (@close origin), ok.injEq]
+    grind only [Observed, WriterSafe, ReaderSafe, Tracks, → PendingFits.contentEnd, → (@emit origin), → (@close origin), ok.injEq]
 
 theorem receiveEnd {rd} (run : rules.Http1.receive_end aR aM cB hH kK cC s rd = ok next) :
     Observed origin s → Observed origin next := by
@@ -41,7 +41,7 @@ theorem failBody {rd reason status}
     (run : rules.Http1.fail_body aR aM cB hH kK cC s rd reason status = ok next) :
     Observed origin s → Observed origin next := by
   cases (fail_body_iff aR aM cB hH kK cC _ _ _ _ _).mp run <;>
-    grind only [Observed, WriterSafe, Tracks, → PendingFits.contentFailed, → (@emit origin), → (@close origin)]
+    grind only [Observed, WriterSafe, ReaderSafe, Tracks, → PendingFits.contentFailed, → (@emit origin), → (@close origin)]
 
 theorem bodyFailure {rd err}
     (run : rules.Http1.body_failure aR aM cB hH kK cC s rd err = ok next) :
@@ -105,12 +105,12 @@ theorem clientTunnel {status}
     Observed origin s → Observed origin next := by
   obtain ⟨t⟩ := (client_tunnel_iff aR aM cB hH kK cC _ _ _).mp run
   cases t
-  grind only [Observed, WriterSafe, Tracks, → PendingFits.switched, → (@drop origin), → (@emit origin), → (@handOver origin)]
+  grind only [Observed, WriterSafe, ReaderSafe, Tracks, → PendingFits.switched, → (@drop origin), → (@emit origin), → (@handOver origin)]
 
 theorem clientUpgrade (run : rules.Http1.client_upgrade aR aM cB hH kK cC s = ok next) :
     Observed origin s → Observed origin next := by
   cases (client_upgrade_iff aR aM cB hH kK cC _ _).mp run <;>
-    grind only [Observed, WriterSafe, Tracks, → PendingFits.switched, → (@drop origin), → (@emit origin), → (@handOver origin)]
+    grind only [Observed, WriterSafe, ReaderSafe, Tracks, → PendingFits.switched, → (@drop origin), → (@emit origin), → (@handOver origin)]
 
 theorem invalidUpgrade (run : rules.Http1.client_invalid_upgrade aR aM cB hH kK cC s = ok next) :
     Observed origin s → Observed origin next := by
@@ -121,13 +121,13 @@ theorem proceed {status num}
     (run : clientInterimProceed aR aM cB hH kK cC s status num = ok next) :
     Observed origin s → Observed origin next := by
   unfold clientInterimProceed at run
-  repeat' first | split at run | grind only [Observed, WriterSafe, Tracks, → (@emit origin), ok.injEq]
+  repeat' first | split at run | grind only [Observed, WriterSafe, ReaderSafe, Tracks, → (@emit origin), ok.injEq]
 
 theorem clientInterim {status modern closes faulty after}
     (run : rules.Http1.client_interim aR aM cB hH kK cC s status modern closes faulty after =
       ok next) : Observed origin s → Observed origin next := by
   cases (client_interim_iff aR aM cB hH kK cC _ _ _ _ _ _ _).mp run <;>
-    grind only [Observed, WriterSafe, Tracks, → (@proceed origin), → (@active origin), → (@emit origin), → (@close origin), PendingFits,
+    grind only [Observed, WriterSafe, ReaderSafe, Tracks, → (@proceed origin), → (@active origin), → (@emit origin), → (@close origin), PendingFits,
       Http1EngineRules.rules_interim_received_eq, ok.injEq]
 
 theorem clientFinal {exchange status kind modern closes explicit}
@@ -136,7 +136,7 @@ theorem clientFinal {exchange status kind modern closes explicit}
   cases (client_final_iff aR aM cB hH kK cC _ _ _ _ _ _ _ _).mp run with
   | empty _ t _ _ _ _ | body _ t _ _ _ _ =>
     cases t
-    grind only [Observed, WriterSafe, Tracks, → PendingFits.finalReceived, → (@drop origin), → (@active origin), → (@stopBody origin), → (@emit origin),
+    grind only [Observed, WriterSafe, ReaderSafe, Tracks, → PendingFits.finalReceived, → (@drop origin), → (@active origin), → (@stopBody origin), → (@emit origin),
       → (@finishReceive origin), ok.injEq]
 
 theorem responseHead (run : rules.Http1.response_head aR aM cB hH kK cC s = ok next) :
@@ -145,7 +145,9 @@ theorem responseHead (run : rules.Http1.response_head aR aM cB hH kK cC s = ok n
     grind only [→ (@clientUpgrade origin), → (@invalidUpgrade origin), → (@clientInterim origin), → (@clientTunnel origin), → (@clientFinal origin)]
 
 theorem decoded {ev base} (run : rules.Http1.decoded aR aM cB hH kK cC s ev base = ok next)
-    (report : Offer.Report s.decoder (some ev)) : Observed origin s → Observed origin next := by
+    (report : Offer.Report s.decoder (some ev))
+    (content : ∀ sp, ev = .Content sp → origin.carried = fun _ => True) :
+    Observed origin s → Observed origin next := by
   cases (decoded_iff aR aM cB hH kK cC _ _ _ _).mp run
   case reqHead eq read =>
     subst ev
@@ -153,22 +155,28 @@ theorem decoded {ev base} (run : rules.Http1.decoded aR aM cB hH kK cC s ev base
   case rejHead err eq read =>
     subst ev
     exact fun h => serverRejected aR aM cB hH kK cC read (report (.inr ⟨err, rfl⟩)) h
-  all_goals grind only [Observed, WriterSafe, Tracks, → (@responseHead origin), → (@clientRejected origin), → (@receiveData origin),
+  case contentBody =>
+    rename_i sp eq _ _ _ _ _ _ _ _ _ _ data
+    have transfer := receiveData aR aM cB hH kK cC (content sp eq) data
+    intro h
+    apply transfer
+    exact ⟨h.1, h.2.1, h.2.2.1, by rw [content sp eq]; trivial⟩
+  all_goals grind only [Observed, WriterSafe, ReaderSafe, Tracks, → (@responseHead origin), → (@clientRejected origin),
     → (@receiveEnd origin), → (@bodyFailure origin)]
 
 theorem gaveUp (run : rules.Http1.gave_up aR aM cB hH kK cC s = ok next) :
     Observed origin s → Observed origin next := by
   cases (gave_up_iff aR aM cB hH kK cC _ _).mp run <;>
-    grind only [Observed, WriterSafe, Tracks, → (@clientRejected origin), → (@failBody origin)]
+    grind only [Observed, WriterSafe, ReaderSafe, Tracks, → (@clientRejected origin), → (@failBody origin)]
 
 theorem release {whole done}
     (run : rules.Http1.release_segment aR aM cB hH kK cC s whole = ok (done, next)) :
-    Observed origin s → Observed origin next := by
+    Observed origin.reading s → Observed origin.reading next := by
   cases http1_release_segment_effect aR aM cB hH kK cC s next whole done run <;>
     subst next <;> exact id
 
 theorem endStream {done} (run : rules.Http1.end_of_stream aR aM cB hH kK cC s = ok (done, next)) :
-    Observed origin s → Observed origin next := by
+    Observed origin.reading s → Observed origin.reading next := by
   cases (end_of_stream_iff aR aM cB hH kK cC _ _).mp run
   case ran decodedStep tail eq =>
     have same := (Prod.mk.inj eq).2
@@ -179,17 +187,19 @@ theorem endStream {done} (run : rules.Http1.end_of_stream aR aM cB hH kK cC s = 
     | notStarted _ eq => rw [eq]; exact h
     | decNone _ _ _ ended _ eq =>
       rw [eq]
-      exact h.decoder (h.ready.eof ended).1
+      exact h.decoder (h.ready.eof ended)
     | decEvent _ _ _ ended _ ev read =>
-      obtain ⟨ready, report⟩ := h.ready.eof ended
+      have report := (h.ready.offer.eof ended).2
+      have ready := h.ready.eof ended
       rw [ev] at report
-      exact decoded aR aM cB hH kK cC read report (h.decoder ready)
-  all_goals grind only [Observed, WriterSafe, Tracks]
+      exact decoded aR aM cB hH kK cC read report (fun _ _ => rfl) (h.decoder ready)
+  all_goals grind only [Observed, WriterSafe, ReaderSafe, Tracks]
 
 private theorem stepRead {start : Engine} {held bytes rest step d i b}
     (t : ReadMsgStepPost aR aM cB hH kK cC s start next held bytes rest step d i b)
-    (h : Observed origin start) : Observed origin next := by
-  obtain ⟨ready, report⟩ := h.ready.step t.dec_step
+    (h : Observed origin.reading start) : Observed origin.reading next := by
+  have report := (h.ready.offer.step t.dec_step).2
+  have ready := h.ready.step t.dec_step
   cases t.disp with
   | noneStay _ _ eq =>
     rw [eq]
@@ -198,10 +208,10 @@ private theorem stepRead {start : Engine} {held bytes rest step d i b}
     exact gaveUp aR aM cB hH kK cC call (h.decoder ready)
   | someEvent _ ev read =>
     rw [ev] at report
-    exact decoded aR aM cB hH kK cC read report (h.decoder ready)
+    exact decoded aR aM cB hH kK cC read report (fun _ _ => rfl) (h.decoder ready)
 
 theorem readMessage {done} (run : rules.Http1.read_message aR aM cB hH kK cC s = ok (done, next)) :
-    Observed origin s → Observed origin next := by
+    Observed origin.reading s → Observed origin.reading next := by
   cases (read_message_iff aR aM cB hH kK cC _ _).mp run
   case extra call eq =>
     have same := (Prod.mk.inj eq).2
@@ -221,23 +231,25 @@ theorem readMessage {done} (run : rules.Http1.read_message aR aM cB hH kK cC s =
   all_goals grind only [→ (@endStream origin), → (@release origin)]
 
 theorem receive {done} (run : rules.Http1.receive aR aM cB hH kK cC s = ok (done, next)) :
-    Observed origin s → Observed origin next := by
+    Observed origin.reading s → Observed origin.reading next := by
   cases (receive_iff aR aM cB hH kK cC _ _).mp run
   case discardUnread call _ =>
-    cases (discard_iff aR aM cB hH kK cC _ _).mp call <;> grind only [Observed, WriterSafe, Tracks, → (@active origin)]
-  all_goals grind only [Observed, WriterSafe, Tracks, → (@readMessage origin), → (@receiveData origin), → (@endStream origin), → (@release origin)]
+    cases (discard_iff aR aM cB hH kK cC _ _).mp call <;> rename_i act <;>
+      rw [active_eq, ok.injEq] at act <;> intro h <;> exact ⟨by grind only [Observed, WriterSafe, ReaderSafe], by grind only [Observed, Tracks], trivial, trivial⟩
+  case receiveData data => exact receiveData aR aM cB hH kK cC rfl data
+  all_goals grind only [→ (@readMessage origin), → (@endStream origin), → (@release origin)]
 
 theorem drive {done} (run : rules.Http1.drive aR aM cB hH kK cC s = ok (done, next)) :
     Observed origin s → Observed origin next := by
   cases (drive_iff aR aM cB hH kK cC _ _ _).mp run
   case tick tick =>
-    cases (tick_iff aR aM cB hH kK cC _ _).mp tick <;> grind only [Observed, WriterSafe, Tracks, → (@emit origin)]
-  all_goals grind only [Observed, WriterSafe, Tracks, → (@sendError origin), → (@continueNow origin), → (@finishServer origin), → (@stop origin)]
+    cases (tick_iff aR aM cB hH kK cC _ _).mp tick <;> grind only [Observed, WriterSafe, ReaderSafe, Tracks, → (@emit origin)]
+  all_goals grind only [Observed, WriterSafe, ReaderSafe, Tracks, → (@sendError origin), → (@continueNow origin), → (@finishServer origin), → (@stop origin)]
 
 theorem advance {done} (run : rules.Http1.advance aR aM cB hH kK cC s = ok (done, next)) :
-    Observed origin s → Observed origin next := by
+    Observed origin.reading s → Observed origin.reading next := by
   cases (advance_iff aR aM cB hH kK cC _ _ _).mp run <;>
-    grind only [Observed, WriterSafe, Tracks, → (@transport origin), → (@drive origin), → (@receive origin), → (@release origin)]
+    grind only [Observed, WriterSafe, ReaderSafe, Tracks, → (@transport origin), → (@drive origin.reading), → (@receive origin), → (@release origin)]
 
 end WriterSafe
 end Http1EnginePorts

@@ -404,7 +404,9 @@ theorem server_start_response_step {ch : Choices} {config : Config}
       (fun _ hsp => by
         cases hcl : cl with
         | false => rw [m.rules, pre.cl_false hcl] at hsp; cases hsp
-        | true => exact ⟨Or.inr ⟨w, rfl, hwcl.trans hcl⟩, Or.inl (m.read_close hcl)⟩)
+        | true =>
+          have sending : ∃ body, Write.Body w = .Body body ∧ body.close.closing = true := ⟨w, rfl, hwcl.trans hcl⟩
+          exact ⟨Or.inr sending, Or.inl (m.read_close hcl)⟩)
       (fun hor => by rcases hor with hl | hw; exact pre.closed_live (m.connection ▸ hl); cases hw)
     exact ⟨[], { evs_eq := Or.inl rfl, inv := by simpa using hinv3,
                  user_benign := ⟨[], m.user ▸ Pushed.refl _, by simp⟩ }⟩
@@ -465,8 +467,9 @@ theorem server_final_commit {ch : Choices} {config : Config}
     closed_live := fun hl => by rw [hs3_c, hlive] at hl; cases hl
     head_ok := fun hclf _ hr => by
       rw [dp.read] at hr
-      rcases rc.read_cases with heq | ⟨hpa, ⟨hd, -⟩ | ⟨hh, hsr0⟩⟩
-      · have h0 := hI.head_ok hlive (heq ▸ hr)
+      refine rc.read_cases.elim ?_ fun resumed => resumed.right.elim ?_ ?_
+      · intro heq
+        have h0 := hI.head_ok hlive (heq ▸ hr)
         exact {
           open_req := by rw [hs3_r, (fm.close_false hclf).2, h0.open_req]
           not_again := by rw [hs3_rg]; exact h0.not_again
@@ -475,27 +478,30 @@ theorem server_final_commit {ch : Choices} {config : Config}
             obtain ⟨hlt, hq⟩ := h0.started_head (hs3_rg ▸ hs)
             exact ⟨by rw [hs3_r, fm.pending]; omega, by rw [hs3_d]; exact hq⟩
         }
-      · rw [hd] at hr; cases hr
-      · have h0 := hI.paused_ok hlive hpa
+      · intro discarded; rw [discarded.left] at hr; cases hr
+      · intro head
+        have h0 := hI.paused_ok hlive resumed.left
         exact {
-          open_req := by rw [hs3_r]; exact hsr0
+          open_req := by rw [hs3_r]; exact head.right
           not_again := by rw [hs3_rg]; exact h0.not_again
           no_due := by rw [hs3_r, fm.pending]; exact specDue_of_noDue_snoc_final hst_fin h0.no_due
           started_head := fun hs => by rw [hs3_rg, h0.not_started] at hs; cases hs
         }
     paused_ok := fun _ _ hr => by
       rw [dp.read] at hr
-      rcases rc.read_cases with heq | ⟨_, ⟨hd, -⟩ | ⟨hh, -⟩⟩
-      · have h0 := hI.paused_ok hlive (heq ▸ hr)
+      refine rc.read_cases.elim ?_ fun resumed => resumed.right.elim ?_ ?_
+      · intro heq
+        have h0 := hI.paused_ok hlive (heq ▸ hr)
         exact { not_started := by rw [hs3_rg]; exact h0.not_started,
                 not_again := by rw [hs3_rg]; exact h0.not_again,
                 no_due := by rw [hs3_r, fm.pending]; exact specDue_of_noDue_snoc_final hst_fin h0.no_due }
-      · rw [hd] at hr; cases hr
-      · rw [hh] at hr; cases hr
+      · intro discarded; rw [discarded.left] at hr; cases hr
+      · intro head; rw [head.left] at hr; cases hr
     body_ok := fun hclf rd _ hr => by
       rw [dp.read] at hr
-      rcases rc.read_cases with heq | ⟨_, ⟨hd, -⟩ | ⟨hh, -⟩⟩
-      · have h0 := hI.body_ok rd hlive (heq ▸ hr)
+      refine rc.read_cases.elim ?_ fun resumed => resumed.right.elim ?_ ?_
+      · intro heq
+        have h0 := hI.body_ok rd hlive (heq ▸ hr)
         exact {
           open_proc := by rw [hs3_r, (fm.close_false hclf).1, hsp0]
           recv_pos := hrc1 ▸ h0.recv_pos, number_eq := hrc1 ▸ h0.number_eq
@@ -505,14 +511,15 @@ theorem server_final_commit {ch : Choices} {config : Config}
           not_head := by rw [hs3_d]; exact h0.not_head
           not_stopped := by rw [hs3_d]; exact h0.not_stopped
         }
-      · rw [hd] at hr; cases hr
-      · rw [hh] at hr; cases hr
+      · intro discarded; rw [discarded.left] at hr; cases hr
+      · intro head; rw [head.left] at hr; cases hr
     discard_ok := fun hclf _ hr => by
       rw [dp.read] at hr; rw [hs3_r]
-      rcases rc.read_cases with heq | ⟨_, ⟨_, hsr0⟩ | ⟨hh, -⟩⟩
-      · rw [(fm.close_false hclf).2, hI.discard_ok hlive (heq ▸ hr)]
-      · exact hsr0
-      · rcases hr with hr | hr <;> (rw [hh] at hr; cases hr)
+      refine rc.read_cases.elim ?_ fun resumed => resumed.right.elim ?_ ?_
+      · intro heq
+        rw [(fm.close_false hclf).2, hI.discard_ok hlive (heq ▸ hr)]
+      · exact fun discarded => discarded.right
+      · intro head; rcases hr with hr | hr <;> (rw [head.left] at hr; cases hr)
     errors_final := by rw [hs3_r]; exact fm.errors_final
     write_not_ended := by rw [dp.write, rc.write, hw_ready]; simp
   }
@@ -598,6 +605,17 @@ theorem server_send_error_step {ch : Choices} {config : Config}
   | sameCore sc hu =>
     exact ⟨[], { no_req := by simp, inv := by simpa using hI.of_sameCore sc,
                  user_benign := ⟨[], hu ▸ Pushed.refl _, by simp⟩ }⟩
+  | failed e close =>
+    have before : ServerInv ctx { s with encoder := e, overrun := true } log :=
+      hI.of_sameCore (by constructor <;> rfl)
+    obtain ⟨evs, stopped⟩ := server_close_step aR aM cB hH kK cC before close
+    exact ⟨evs, {
+      no_req := fun ev hev => by
+        rcases stopped.evs_eq with rfl | rfl <;> simp at hev
+        subst ev
+        trivial
+      inv := stopped.inv
+      user_benign := stopped.user_benign }⟩
   | commit reason status s1 s2 s3 r hc =>
     have hI1 := hI.of_sameCore hc.core1
     have hsp1 : s1.rules.stop_processing = false := by
@@ -644,9 +662,10 @@ theorem server_switch_commit {ch : Choices} {config : Config}
     ∃ es, Pushed s.user s'.user es ∧ ∀ e ∈ es, Benign e := by
   have htr' := serverTraceOk_snoc2_of hI.trace_ok hstep1 hstep2
   obtain ⟨r1, hrm, rfl⟩ := Http1EngineRules.switched_ok s.rules r hsw
-  rcases Http1EngineRules.remove_oldest_ok s.rules r1 hrm with ⟨-, h0 | h0⟩ | ⟨info1, hR⟩
-  · omega
-  · have := hI.rules_inv.start; omega
+  have removed := Http1EngineRules.remove_oldest_ok s.rules r1 hrm
+  obtain ⟨info1, hR⟩ := removed.resolve_left (fun missing => by
+    have := hI.rules_inv.start
+    rcases missing.right with h0 | h0 <;> omega)
   have herr_r : ErrorsFinal { r1 with stop_processing := true, stop_requests := true } := by
     intro k hk info reason st' hrow he
     have hrow' : Http1EngineRules.rowAt s.rules (k + 1) = some info := by
@@ -765,8 +784,9 @@ theorem server_respond_step {ch : Choices} {config : Config}
       isInformational_of_bounds hi.status_1xx
     have hs2_res : ∃ evs1 : List ServerEvent,
         InterimContPost ctx s2 log evs1 closes response.status := by
-      rcases hi.cont_step with ⟨-, -, hcn⟩ | ⟨hcond, rfl⟩
-      · have hallow0 := interim_allowed_false s1.rules closes hball1
+      refine hi.cont_step.elim ?_ ?_
+      · rintro ⟨_, _, hcn⟩
+        have hallow0 := interim_allowed_false s1.rules closes hball1
         obtain ⟨r0, hc0⟩ := server_continue_now_step aR aM cB hH kK cC hI1 exchange hallow0 hcn
         have im0 := interim_sent_100_next s1.rules r0 closes hI1.rules_inv.pend hball1 hc0.sent
         exact ⟨[.sendResponse (finalCount log) 100 false], {
@@ -775,7 +795,8 @@ theorem server_respond_step {ch : Choices} {config : Config}
           due_or_100 := fun info hinfo =>
             Or.inl (im0.due_cleared info (by rw [hc0.core.rules] at hinfo; exact hinfo))
         }⟩
-      · refine ⟨[], { evs_eq := Or.inl rfl, inv := by simpa using hI1, allowed := hball1,
+      · rintro ⟨hcond, rfl⟩
+        refine ⟨[], { evs_eq := Or.inl rfl, inv := by simpa using hI1, allowed := hball1,
                       due_or_100 := fun info hinfo => ?_ }⟩
         have hrow1 : Http1EngineRules.rowAt s2.rules 0 = some exchange := by
           rw [hi.core1.rules]; exact hrow_pn.2
@@ -791,17 +812,21 @@ theorem server_respond_step {ch : Choices} {config : Config}
     have htr' := serverTraceOk_snoc_of hI2.trace_ok hstep
     obtain ⟨info2, hold2_rest⟩ := Http1EngineRules.interim_allowed_ok s2.rules closes hallow2
     have hold2 := hold2_rest.1
+    have sent := Http1EngineRules.interim_sent_ok s2.rules response.status closes r
+      hold2.start hold2.pend hi.interim_sent
     have hr_meta : InterimSentMeta s2.rules r closes := by
-      rcases Http1EngineRules.interim_sent_ok s2.rules response.status closes r hold2.start hold2.pend hi.interim_sent with
-        ⟨-, rfl⟩ | ⟨-, hp_rest⟩
-      · exact { pending := rfl, first := rfl, stop_processing := rfl, stop_requests := rfl }
-      · obtain ⟨_, _, hp⟩ := hp_rest
+      refine sent.elim ?_ ?_
+      · rintro ⟨_, rfl⟩
+        exact { pending := rfl, first := rfl, stop_processing := rfl, stop_requests := rfl }
+      · intro updated
+        obtain ⟨_, _, hp⟩ := updated.right
         rw [hp.state]; exact { pending := rfl, first := rfl, stop_processing := rfl, stop_requests := rfl }
     have herr' : ErrorsFinal r := by
-      rcases Http1EngineRules.interim_sent_ok s2.rules response.status closes r hold2.start hold2.pend hi.interim_sent with
-        ⟨-, rfl⟩ | ⟨-, hp_rest⟩
-      · exact hI2.errors_final.of_rows rfl rfl rfl
-      · obtain ⟨info0, rows', hp⟩ := hp_rest
+      refine sent.elim ?_ ?_
+      · rintro ⟨_, rfl⟩
+        exact hI2.errors_final.of_rows rfl rfl rfl
+      · intro updated
+        obtain ⟨info0, rows', hp⟩ := updated.right
         intro k hk info reason st hrow he
         have hpP2 := hI2.rules_inv.pend
         have := hp.rows_eq k (by rw [hp.state] at hk; dsimp only at hk; omega)
@@ -820,8 +845,9 @@ theorem server_respond_step {ch : Choices} {config : Config}
     have hfc' : finalCount (log ++ evs1 ++ [.sendResponse (finalCount (log ++ evs1)) response.status.val closes]) =
         finalCount (log ++ evs1) := by
       rw [Http1EngineRules.finalCount_append, Http1EngineRules.finalCount_interim hi_info, Nat.add_zero]
-    rcases hi.after with ⟨hclt, s5, hhc, hfc⟩ | ⟨hclf, rfl⟩
-    · obtain ⟨evs2, hcs⟩ := server_half_close_finish_raw aR aM cB hH kK cC
+    refine hi.after.elim ?_ ?_
+    · rintro ⟨_, s5, hhc, hfc⟩
+      obtain ⟨evs2, hcs⟩ := server_half_close_finish_raw aR aM cB hH kK cC
         (sc24.server.trans hI2.is_server) (sc24.config.trans hI2.cfg)
         (by rw [sc24.decoder]; exact hI2.dec_server) (by rw [sc24.decoder]; exact hI2.dec_config)
         (by rw [sc24.decoder]; exact hI2.dec_hb) (by rw [sc24.rules]; exact hri') htr'
@@ -843,7 +869,8 @@ theorem server_respond_step {ch : Choices} {config : Config}
         on_false := fun hc => by cases hc
         on_true := fun _ => ⟨finalCount (log ++ evs1), closes, by simp⟩
       }⟩
-    · have hsp_eq : r.stop_processing = s2.rules.stop_processing := by
+    · rintro ⟨hclf, rfl⟩
+      have hsp_eq : r.stop_processing = s2.rules.stop_processing := by
         rw [hr_meta.stop_processing, hclf, Bool.or_false]
       have hsr_eq : r.stop_requests = s2.rules.stop_requests := by
         rw [hr_meta.stop_requests, hclf, Bool.or_false]

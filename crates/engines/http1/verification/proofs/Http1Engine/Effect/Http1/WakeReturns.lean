@@ -31,7 +31,7 @@ theorem wake_capacity {opened config server knowledge clock}
 
 variable (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
 
-private theorem wake_enabled (budget : s.rules.pending.val + 2 ≤ Usize.max) :
+theorem wake_enabled (budget : s.rules.pending.val + 2 ≤ Usize.max) :
     ∃ b, rules.Http1.enabled aR aM cB hH kK cC s = ok b := by
   obtain ⟨_, can⟩ := wake_releasable aR aM cB hH kK cC s true
   obtain ⟨_, room⟩ := wake_room aR aM cB hH kK cC s rules.RULE_EVENTS 0#usize

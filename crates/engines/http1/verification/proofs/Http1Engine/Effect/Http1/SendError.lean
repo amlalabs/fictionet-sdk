@@ -6,7 +6,7 @@ import all FictionetEngineHttp1.Groups.rules_Http1_send_error
 /-! # Effect lemma for `rules.Http1.send_error` -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_http1
-open Http1EngineLengthBody (ok_eq_ok Ok)
+open Http1EngineLengthBody (ok_eq_ok Ok bind_eq_ok)
 
 namespace Http1EngineRuns
 
@@ -39,7 +39,7 @@ inductive SendErrorRun (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
       (hdate : rules.Http1.date aR aM cB hH kK cC s = ok date)
       (heh : rules.error_head kK s.encoder req.request date exchange.received status
         (match exchange.asked with | .Head => .None | _ => .Length 0#u64) = ok (none, e))
-      (hs' : s' = { s with encoder := e, overrun := true })
+      (close : rules.Http1.close aR aM cB hH kK cC { s with encoder := e, overrun := true } = ok s')
   | commit
       (reason : fictionet_engine_http1.Error) (status : U16)
       (req : Exchange H) (date : Option (Array U8 29#usize))
@@ -85,23 +85,20 @@ theorem send_error_iff (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
         cases o with
         | none => ok_simp h; exact .noExchange reason status herr hget h.symm
         | some req =>
-          ok_simp h
-          obtain ⟨date, hdate, h⟩ := h
-          obtain ⟨o1, h⟩ := h
-          obtain ⟨e, heh, h⟩ := h
+          obtain ⟨date, hdate, h⟩ := bind_eq_ok.mp h
+          obtain ⟨⟨o1, e⟩, heh, h⟩ := bind_eq_ok.mp h
           cases o1 with
           | none =>
             ok_simp h
-            exact .encodeNone reason status req date e herr hget hdate (by rw [ha]; exact heh) h.symm
+            exact .encodeNone reason status req date e herr hget hdate (by rw [ha]; exact heh) h
           | some p1 =>
             rcases p1 with ⟨pfx, head⟩
-            dsimp only at h; ok_simp h
-            obtain ⟨b1, hemp, h⟩ := h
-            obtain ⟨s1, hs1, h⟩ := h
-            obtain ⟨number, hnum, h⟩ := h
-            obtain ⟨r, hfs, h⟩ := h
-            obtain ⟨s2, hres, h⟩ := h
-            obtain ⟨s3, hdrop, hsr⟩ := h
+            obtain ⟨b1, hemp, h⟩ := bind_eq_ok.mp h
+            obtain ⟨s1, hs1, h⟩ := bind_eq_ok.mp h
+            obtain ⟨number, hnum, h⟩ := bind_eq_ok.mp h
+            obtain ⟨r, hfs, h⟩ := bind_eq_ok.mp h
+            obtain ⟨s2, hres, h⟩ := bind_eq_ok.mp h
+            obtain ⟨s3, hdrop, hsr⟩ := bind_eq_ok.mp h
             exact .commit reason status req date pfx head e b1 s1 s2 s3 number r herr hget hdate
               (by rw [ha]; exact heh) hemp hs1 hnum hfs (by rw [ha]; exact hres) hdrop
               (by rw [ha]; exact hsr))
@@ -149,6 +146,8 @@ structure SendErrorCommit (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
 inductive SendErrorOutcome (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (exchange : connection.Info) : Prop where
   | sameCore (sc : SameCore s s') (hu : s'.user = s.user)
+  | failed (e : fictionet_proto_http1.http1.encoder.Encoder K LINES)
+      (close : rules.Http1.close aR aM cB hH kK cC { s with encoder := e, overrun := true } = ok s')
   | commit (reason : fictionet_engine_http1.Error) (status : U16)
       (s1 s2 s3 : Http1 B H K C HEAD LINES PENDING USER WIRE)
       (r : connection.Rules PENDING)
@@ -161,7 +160,7 @@ theorem send_error_effect (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
   cases (send_error_iff aR aM cB hH kK cC s s' exchange).mp h with
   | noError _ hs' => subst hs'; exact .sameCore SameCore.of_rfl rfl
   | noExchange _ _ _ _ hs' => subst hs'; exact .sameCore SameCore.of_rfl rfl
-  | encodeNone _ _ _ _ _ _ _ _ _ hs' => subst hs'; exact .sameCore SameCore.of_rfl rfl
+  | encodeNone _ _ _ _ e _ _ _ _ close => exact .failed e close
   | commit reason status _ _ _ _ e pfxEmpty s1 s2 s3 _ r herr _ _ _ _ hs1 _ hfs hres hdrop hsr =>
     have hs1c : SameCore s s1 ∧ s1.user = s.user := by
       cases pfxEmpty

@@ -95,9 +95,9 @@ theorem receive_update (record : Recorded cfg old s) (safe : WriterSafe s)
   subst timed
   have fedSafe := WriterSafe.stream aR aM cB hH kK cC turn.feed safe
   obtain ⟨cfgIn, nowIn, writeIn, stampIn⟩ := feed_frame aR aM cB hH kK cC turn.feed
-  obtain ⟨config, clock, stamp, keep⟩ := (WriterSafe.settle aR aM cB hH kK cC turn.settle
-    (WriterSafe.watch (request := false) fedSafe)).2
-  simp only [WriterSafe.originOf, cfgIn, nowIn, writeIn] at config clock stamp keep
+  obtain ⟨config, clock, stamp, keep⟩ := (WriterSafe.settle (origin := WriterSafe.originOf fed) aR aM cB hH kK cC turn.settle
+    (WriterSafe.watch (request := false) fedSafe)).2.1
+  simp only [Origin.reading, WriterSafe.originOf, cfgIn, nowIn, writeIn] at config clock stamp keep
   have tracks : Tracks (WriterSafe.originOf { s with now := max s.now t } false) next :=
     ⟨config, clock, by grind only [WriterSafe.originOf], keep⟩
   obtain ⟨m, progress, recorded⟩ := progressed record tracks

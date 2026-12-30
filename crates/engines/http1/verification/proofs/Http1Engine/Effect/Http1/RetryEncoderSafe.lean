@@ -12,13 +12,11 @@ namespace Http1EnginePorts
 variable {K H : Type} {L : Usize} (api : http1.send.Knowledge K)
   {e next : Encoder K L} {out buf : Slice U8}
 
-theorem cancel_safe (safe : EncoderSafe e) (run : Encoder.cancel_pending api e = ok next) :
-    EncoderSafe next := by
+theorem cancel_safe {writing} (safe : EncoderSafe e writing)
+    (run : Encoder.cancel_pending api e = ok next) : EncoderSafe next := by
   rw [cancel_pending_spec, ok.injEq] at run
   subst next
-  cases st : e.state <;> try exact safe
-  · simp [EncoderSafe]
-  · exact fun _ => safe (.inr (.inr st))
+  cases st : e.state <;> simp [EncoderSafe, st] at safe ⊢ <;> first | exact safe | exact safe.1
 
 theorem content_safe {n r} (safe : EncoderSafe e)
     (run : Encoder.content api e n out = ok (r, next, buf)) : EncoderSafe next := by
@@ -29,7 +27,7 @@ theorem content_safe {n r} (safe : EncoderSafe e)
   case Chunked =>
     obtain ⟨⟨opt, _⟩, _, run⟩ := bind_ok_iff.mp run; cases opt <;> cases Result.ok_injective run
     · exact safe
-    · exact fun _ => safe (.inl st)
+    · exact ⟨fun _ => safe.1 (.inl st), by simp⟩
   case Length =>
     split at run <;> cases Result.ok_injective run
     · exact safe
@@ -42,45 +40,49 @@ theorem content_end_safe {r} (safe : EncoderSafe e)
   case Chunk =>
     obtain ⟨⟨opt, _⟩, _, run⟩ := bind_ok_iff.mp run; cases opt <;> cases Result.ok_injective run
     · exact safe
-    · exact fun _ => safe (.inr (.inl st))
+    · exact ⟨fun _ => safe.1 (.inr (.inl st)), by simp⟩
   all_goals cases Result.ok_injective run; exact safe
 
 theorem last_safe {r} (safe : EncoderSafe e)
-    (run : Encoder.last_chunk api e out = ok (r, next, buf)) : EncoderSafe next := by
+    (run : Encoder.last_chunk api e out = ok (r, next, buf)) : EncoderSafe next true := by
   by_cases st : e.state = .Chunked
   · simp only [Encoder.last_chunk, st, lift, bind_ok, uncurry_apply_pair, ↓reduceIte] at run
     split at run
-    · cases Result.ok_injective run; exact fun _ => safe (.inl st)
+    · cases Result.ok_injective run; exact ⟨fun _ => safe.1 (.inl st), by simp⟩
     obtain ⟨⟨opt, _⟩, _, run⟩ := bind_ok_iff.mp run; cases opt <;>
-      cases Result.ok_injective run <;> exact fun _ => safe (.inl st)
+      cases Result.ok_injective run <;> exact ⟨fun _ => safe.1 (.inl st), by simp⟩
   · rw [last_chunk_eq_bad_state api e out st] at run
     cases Result.ok_injective run
-    exact safe
+    exact ⟨safe.1, fun _ => rfl⟩
 
-theorem finish_safe {r} (safe : EncoderSafe e)
-    (run : Encoder.finish api e out = ok (r, next, buf)) : EncoderSafe next := by
+theorem finish_safe {writing r} (safe : EncoderSafe e writing)
+    (run : Encoder.finish api e out = ok (r, next, buf)) : EncoderSafe next writing := by
   unfold Encoder.finish at run
   split at run
   · cases Result.ok_injective run; exact safe
   cases st : e.state <;> simp only [st, lift, bind_ok, uncurry_apply_pair, ↓reduceIte,
     Bool.false_eq_true, Array.to_slice_mut] at run
   case Trailers =>
-    have saved := safe (.inr (.inr st))
+    have saved := safe.1 (.inr (.inr st))
     split at run
-    · cases Result.ok_injective run; exact fun _ => saved
+    · cases Result.ok_injective run; exact ⟨fun _ => saved, fun _ => safe.2 st⟩
     obtain ⟨⟨_, _⟩, _, run⟩ := bind_ok_iff.mp run
     simp only [uncurry_apply_pair] at run
     iterate 5 obtain ⟨_, _, run⟩ := bind_ok_iff.mp run
     split at run
     · obtain ⟨⟨opt, _⟩, _, run⟩ := bind_ok_iff.mp run; cases opt <;>
-        cases Result.ok_injective run <;> exact fun _ => saved
-    · cases Result.ok_injective run; exact fun _ => saved
+        cases Result.ok_injective run <;> exact ⟨fun _ => saved, fun _ => safe.2 st⟩
+    · cases Result.ok_injective run; exact ⟨fun _ => saved, fun _ => safe.2 st⟩
   case Chunked =>
     obtain ⟨⟨opt, _⟩, _, run⟩ := bind_ok_iff.mp run; cases opt <;>
-      cases Result.ok_injective run <;> exact fun _ => safe (.inl st)
-  case Chunk => cases Result.ok_injective run; exact fun _ => safe (.inr (.inl st))
+      cases Result.ok_injective run <;> exact ⟨fun _ => safe.1 (.inl st), by simp⟩
+  case Chunk => cases Result.ok_injective run; exact ⟨fun _ => safe.1 (.inr (.inl st)), by simp⟩
   case Length => split at run <;> cases Result.ok_injective run <;> simp [EncoderSafe]
   all_goals cases Result.ok_injective run; simp [EncoderSafe]
+
+theorem finished_safe {length}
+    (run : Encoder.finish api e out = ok (.Ok length, next, buf)) : EncoderSafe next := by
+  simp [EncoderSafe, (finish_ok_inv api run).2.1]
 
 theorem field_frame {r nm v} (run : Encoder.field api e out nm v = ok (r, next, buf)) :
     next.state = e.state ∧ next.accepted = e.accepted ∧ next.head_names = e.head_names := by
@@ -114,8 +116,8 @@ theorem field_frame {r nm v} (run : Encoder.field api e out nm v = ok (r, next, 
     cases Result.ok_injective run; exact ⟨rfl, rfl, rfl⟩
   · cases Result.ok_injective run; exact ⟨rfl, rfl, rfl⟩
 
-theorem field_safe {r nm v} (safe : EncoderSafe e)
-    (run : Encoder.field api e out nm v = ok (r, next, buf)) : EncoderSafe next := by
+theorem field_safe {writing r nm v} (safe : EncoderSafe e writing)
+    (run : Encoder.field api e out nm v = ok (r, next, buf)) : EncoderSafe next writing := by
   obtain ⟨state, accepted, names⟩ := field_frame api run
   unfold EncoderSafe SavedHead
   rw [state, accepted, names]
@@ -193,9 +195,9 @@ theorem status_line_safe {v s reason r} (safe : EncoderSafe e)
 
 variable (head : fields.Head H)
 
-private theorem loop_safe {h good bytes count i} (safe : EncoderSafe e)
+private theorem loop_safe {writing h good bytes count i} (safe : EncoderSafe e writing)
     (run : rules.write_fields_loop head api e out h bytes count true i = ok (good, next, buf)) :
-    EncoderSafe next ∧ (good = true → Started e out → Started next buf) := by
+    EncoderSafe next writing ∧ (good = true → Started e out → Started next buf) := by
   generalize size : count.val - i.val = n
   induction n using Nat.strong_induction_on generalizing i e out with
   | h n ih =>
@@ -240,9 +242,9 @@ private theorem loop_safe {h good bytes count i} (safe : EncoderSafe e)
       exact ⟨safe, fun _ start => start⟩
 
 theorem fields_safe
-    {h good} (safe : EncoderSafe e)
+    {writing h good} (safe : EncoderSafe e writing)
     (run : rules.write_fields head api e out h = ok (good, next, buf)) :
-    EncoderSafe next ∧ (good = true → Started e out → Started next buf) := by
+    EncoderSafe next writing ∧ (good = true → Started e out → Started next buf) := by
   unfold rules.write_fields at run
   obtain ⟨_, _, run⟩ := bind_ok_iff.mp run
   obtain ⟨_, _, run⟩ := bind_ok_iff.mp run

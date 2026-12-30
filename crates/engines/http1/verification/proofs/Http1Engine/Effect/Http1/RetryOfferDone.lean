@@ -22,10 +22,24 @@ def Report (d : Decoder H L) (ev : Option Event) : Prop :=
   ev = some .RequestHead ∨ (∃ err, ev = some (.RejectedHead err)) →
     Packed d.rows.val d.fields.val H.val
 
-private theorem enter {kind out} (run : d.enter kind out = ok (next, st)) :
-    next.state ≠ .Head ∧ next.rows = d.rows ∧ next.fields = d.fields := by
+/-- A body outside the chunked reader. -/
+def Plain (d : Decoder H L) : Prop :=
+  match d.state with
+  | .Length _ | .UntilClose | .Finish | .Stopped _ => True
+  | _ => False
+
+def BodyStart (d : Decoder H L) : Prop :=
+  Plain d ∨ (d.state = .ChunkSize ∧ http1.chunk_line.ChunkLine.new d.budget false = ok d.line)
+
+theorem BodyStart.away (start : BodyStart d) : d.state ≠ .Head := by
+  intro head
+  simp [BodyStart, Plain, head] at start
+
+theorem enter {kind out} (run : d.enter kind out = ok (next, st)) :
+    BodyStart next ∧ next.rows = d.rows ∧ next.fields = d.fields := by
   unfold Decoder.enter Decoder.chunk_line at run
-  invert run <;> cases ok_eq_ok.mp run <;> simp
+  invert run <;> cases ok_eq_ok.mp run <;> simp [BodyStart, Plain]
+  assumption
 
 theorem done {rest f out} (lim : Limits H d.head_bounds)
     (raw : Raw d.rows.val d.scanner.count.val H.val)
@@ -53,7 +67,7 @@ theorem done {rest f out} (lim : Limits H d.head_bounds)
   cases verdict
   · obtain ⟨ne, rowsEq, fieldsEq⟩ := enter run
     rw [rowsEq, fieldsEq]
-    exact ⟨ne, packed⟩
+    exact ⟨ne.away, packed⟩
   · unfold Decoder.stop at run
     cases ok_eq_ok.mp run; exact ⟨by simp, packed⟩
   · cases ok_eq_ok.mp run; exact ⟨by simp, packed⟩

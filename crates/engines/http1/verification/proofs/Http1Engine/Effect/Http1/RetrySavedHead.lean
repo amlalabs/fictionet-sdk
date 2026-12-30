@@ -121,8 +121,9 @@ private theorem kept_options {e : Encoder K L} {out : Slice U8} {fs : List Http1
 
 /-- Only chunked messages can enter the trailer writer, including after
 cancelling a refused trailer or finishing a content chunk. -/
-def EncoderSafe (e : Encoder K L) : Prop :=
-  (e.state = .Chunked ∨ e.state = .Chunk ∨ e.state = .Trailers) → SavedHead e
+def EncoderSafe (e : Encoder K L) (writing : Bool := false) : Prop :=
+  ((e.state = .Chunked ∨ e.state = .Chunk ∨ e.state = .Trailers) → SavedHead e) ∧
+  (e.state = .Trailers → writing = true)
 
 variable {e next : Encoder K L} {out buf : Slice U8}
 
@@ -168,7 +169,7 @@ theorem head_safe {ctx kind r} (before : EncoderSafe e)
     cases kind with
     | Chunked =>
       obtain ⟨_, start⟩ := written rfl
-      exact fun _ => chunked_saved api start run
+      exact ⟨fun _ => chunked_saved api start run, by simp [state, kindState]⟩
     | Length n =>
       unfold EncoderSafe
       rw [state]

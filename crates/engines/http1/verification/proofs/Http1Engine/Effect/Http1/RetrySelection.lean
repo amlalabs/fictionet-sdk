@@ -68,109 +68,85 @@ private theorem protocol (a b : Slice U8) : ∃ result, fields.same_protocol a b
   · rw [bind_ok]; exact ⟨_, rfl⟩
   · refine CodecInputProofs.bind_total _ _ (exact_loop _ _ _ _) (fun _ => ⟨_, rfl⟩)
 
-private theorem lists (v : Slice U8) (bound : v.length < Usize.max)
+theorem lists (v : Slice U8)
     (wanted : Slice U8) (found : Bool) (i : Usize) :
     ∃ b, fields.lists_protocol_loop v wanted found i = ok b := by
   rw [fields.lists_protocol_loop.eq_1]
   split
   · rename_i step
-    have inside : i.val ≤ v.val.length := by simpa [Slice.len] using (Bool.and_eq_true _ _ |>.mp step).2
-    refine (member v bound i inside).elim fun m spec => ?_
+    obtain ⟨room, inside⟩ := cursor (v := v) step
+    refine (member v i room inside).elim fun m spec => ?_
     obtain ⟨read, more, lo, hi⟩ := spec
     obtain ⟨view, part, _⟩ := part_spec v m.start m.end lo hi
     obtain ⟨_, eq⟩ := protocol wanted view
     simp only [read, part, eq, bind_ok]
-    exact lists v bound wanted _ m.next
+    exact lists v wanted _ m.next
   · exact ⟨_, rfl⟩
-termination_by v.val.length + 1 - i.val
+termination_by v.length + 1 - i.val
 decreasing_by omega
 
-private theorem selected (offer v : Slice U8) (off : offer.length < Usize.max)
-    (bound : v.length < Usize.max) (all : Bool) (i : Usize) :
+private theorem selected (offer v : Slice U8)
+    (all : Bool) (i : Usize) :
     ∃ b, rules.selected_from_loop offer v all i = ok b := by
   rw [rules.selected_from_loop.eq_1]
   split
   · rename_i step
-    have inside : i.val ≤ v.val.length := by simpa [Slice.len] using (Bool.and_eq_true _ _ |>.mp step).2
-    refine (member v bound i inside).elim fun m spec => ?_
+    obtain ⟨room, inside⟩ := cursor (v := v) step
+    refine (member v i room inside).elim fun m spec => ?_
     obtain ⟨read, more, lo, hi⟩ := spec
     obtain ⟨view, part, _⟩ := part_spec v m.start m.end lo hi
-    obtain ⟨_, eq⟩ := lists offer off view false 0#usize
+    obtain ⟨_, eq⟩ := lists offer view false 0#usize
     simp only [read, part, fields.lists_protocol, eq, bind_ok]
-    exact selected offer v off bound _ m.next
+    exact selected offer v _ m.next
   · exact ⟨_, rfl⟩
-termination_by v.val.length + 1 - i.val
+termination_by v.length + 1 - i.val
 decreasing_by omega
 
+variable {h : H}
 
-/-- An offer copied from the request is separate from the fields counted
-for the response. The list scan adds one to the last member's end. -/
-def FullOffer (s : Engine) : Prop :=
-  ∃ req, fictionet_core.table.Table.get s.exchanges s.oldest = ok (some req) ∧
-    req.request.upgrade.map (fun offer => (alloc.vec.Vec.deref offer).length) = some Usize.max
-
-variable {h : H} {n : Nat}
-
-private theorem line_returns (counted : FieldSectionBytes hH h n) (bound : n ≤ Usize.max)
-    (small : ¬ FullOffer s) {count i} (read : hH.fields h = ok count) (inside : i.val < count.val) :
+private theorem line_returns (calls : HeadCalls hH) (i : Usize) :
     ∃ b, rules.Http1.selected_line_offered aR aM cB hH kK cC s h i = ok b := by
-  refine counted.elim fun bytes more => more.elim fun c rest => rest.elim fun _ spec => ?_
-  obtain ⟨octets, cRead, _, rows⟩ := spec
-  cases Result.ok_injective (read.symm.trans cRead)
-  refine (rows.1 i inside).elim fun field more => more.elim fun _ rest => rest.elim fun _ row => ?_
-  obtain ⟨entry, nameView, valueView, _⟩ := row
-  refine nameView.elim fun nm nameSpec => valueView.elim fun v valueSpec => ?_
-  have nameRead := nameSpec.1
-  have valueRead := valueSpec.1
-  have width := counted.value_lt octets read inside entry valueRead
-  simp only [rules.Http1.selected_line_offered, entry, octets, nameRead, valueRead, lift, bind_ok]
-  refine CodecInputProofs.bind_total _ _ (same _ _) fun b => ?_
-  split
-  · have get := TableProofs.get_spec s.exchanges s.oldest
-    generalize (s.exchanges.rows.val[s.oldest.val]?).bind TableProofs.valueOf = record at get
-    rw [get, bind_ok]
-    cases record with
-    | none => exact ⟨_, rfl⟩
-    | some req =>
-      dsimp only
-      cases offered : req.request.upgrade with
+  obtain ⟨row, entry⟩ := calls.field h i
+  cases row with
+  | none => simp [rules.Http1.selected_line_offered, entry]
+  | some field =>
+    obtain ⟨bytes, octets⟩ := calls.octets h
+    obtain ⟨nm, nameRead⟩ := part_returns bytes field.name.start field.name.end
+    obtain ⟨v, valueRead⟩ := part_returns bytes field.value.start field.value.end
+    simp only [rules.Http1.selected_line_offered, entry, octets, nameRead, valueRead, lift, bind_ok]
+    refine CodecInputProofs.bind_total _ _ (same _ _) fun b => ?_
+    split
+    · have get := TableProofs.get_spec s.exchanges s.oldest
+      generalize (s.exchanges.rows.val[s.oldest.val]?).bind TableProofs.valueOf = record at get
+      rw [get, bind_ok]
+      cases record with
       | none => exact ⟨_, rfl⟩
-      | some offer =>
-        have lt : (alloc.vec.Vec.deref offer).length < Usize.max :=
-          lt_of_le_of_ne (alloc.vec.Vec.deref offer).property
-            (fun eq => small ⟨req, get, by simp [offered, eq]⟩)
-        exact selected _ _ lt (lt_of_lt_of_le width bound) _ _
-  · exact ⟨_, rfl⟩
+      | some req =>
+        dsimp only
+        cases offered : req.request.upgrade with
+        | none => exact ⟨_, rfl⟩
+        | some offer => exact selected _ _ _ _
+    · exact ⟨_, rfl⟩
 
-private theorem selection_loop (counted : FieldSectionBytes hH h n) (bound : n ≤ Usize.max)
-    (small : ¬ FullOffer s) {count} (read : hH.fields h = ok count) (all : Bool) (i : Usize) :
+private theorem selection_loop (calls : HeadCalls hH)
+    {count} (read : hH.fields h = ok count) (all : Bool) (i : Usize) :
     ∃ b, rules.Http1.response_selects_offered_loop aR aM cB hH kK cC s h all i = ok b := by
   rw [rules.Http1.response_selects_offered_loop.eq_1, read, bind_ok]
   split
   · rename_i step
     have inside : i.val < count.val := by simpa using (Bool.and_eq_true _ _ |>.mp step).2
-    obtain ⟨_, line⟩ := line_returns aR aM cB hH kK cC counted bound small read inside
+    obtain ⟨_, line⟩ := line_returns aR aM cB hH kK cC (s := s) (h := h) calls i
     obtain ⟨j, inc, eq⟩ := Http1Bridge.usize_add_ok i 1#usize (by scalar_tac)
     simp only [line, inc, bind_ok]
-    exact selection_loop counted bound small read _ j
+    exact selection_loop calls read _ j
   · exact ⟨_, rfl⟩
 termination_by count.val - i.val
 decreasing_by scalar_tac
 
-theorem selection_returns (counted : FieldSectionBytes hH h n) (bound : n ≤ Usize.max)
-    (small : ¬ FullOffer s) :
+/-- Both scans advance even when a value takes the whole slice. -/
+theorem selection_returns (calls : HeadCalls hH) :
     ∃ b, rules.Http1.response_selects_offered aR aM cB hH kK cC s h = ok b := by
-  refine counted.elim fun _ more => more.elim fun _ rest => rest.elim fun _ spec => ?_
-  exact selection_loop aR aM cB hH kK cC counted bound small spec.2.1 _ _
-
-theorem section_of_room {now ctx version status reason room kind drain returned needed next}
-    (refused : Http1.take_above aR aM cB hH kK cC s now
-      (.Response h ctx version status reason room kind drain) = ok (.Err (.Room returned needed), next)) :
-    ∃ n, FieldSectionBytes hH h n ∧ n ≤ Usize.max := by
-  have counted := (intake_room aR aM cB hH kK cC refused).2.2.1
-  refine counted.elim fun _ rest => rest.elim fun r more => more.elim fun n spec => ?_
-  refine spec.elim fun extra widths => ?_
-  have bounds := And.right (And.right widths)
-  exact ⟨n, bounds.1, by have := bounds.2.2; scalar_tac⟩
+  obtain ⟨_, read⟩ := calls.count h
+  exact selection_loop aR aM cB hH kK cC calls read _ _
 
 end Http1EnginePorts.Response

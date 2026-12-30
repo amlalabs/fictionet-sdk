@@ -37,11 +37,11 @@ theorem serverHead (run : rules.Http1.server_head aR aM cB hH kK cC s = ok next)
     have fits := Offer.received aR aM cB hH kK cC packed read
     have save := Offers.record fits row
     have received := p.hrr
-    grind only [Observed, WriterSafe, Tracks, → PendingFits.receive, → (@insert origin), → (@exposeFields origin), → (@active origin),
+    grind only [Observed, WriterSafe, ReaderSafe, Tracks, → PendingFits.receive, → (@insert origin), → (@exposeFields origin), → (@active origin),
       → (@emit origin), ok.injEq]
   all_goals
     have received := (show ServerHeadPrefix aR aM cB hH kK cC s from by assumption).hrr
-    grind only [Observed, WriterSafe, Tracks, → PendingFits.receive, → (@insert origin)]
+    grind only [Observed, WriterSafe, ReaderSafe, Tracks, → PendingFits.receive, → (@insert origin)]
 
 theorem serverRejected {err}
     (run : rules.Http1.server_rejected aR aM cB hH kK cC s err = ok next)
@@ -52,10 +52,10 @@ theorem serverRejected {err}
     have fits := Offer.received aR aM cB hH kK cC packed p.hreq
     have save := Offers.record fits row
     have received := p.hrr
-    grind only [Observed, WriterSafe, Tracks, → PendingFits.receive, → (@insert origin), → (@emit origin)]
+    grind only [Observed, WriterSafe, ReaderSafe, Tracks, → PendingFits.receive, → (@insert origin), → (@emit origin)]
   all_goals
     have received := (show ServerRejectedPrefix aR aM cB hH kK cC s err from by assumption).hrr
-    grind only [Observed, WriterSafe, Tracks, → PendingFits.receive, → (@insert origin), → (@emit origin),
+    grind only [Observed, WriterSafe, ReaderSafe, Tracks, → PendingFits.receive, → (@insert origin), → (@emit origin),
       Http1EngineRules.rules_end_requests_eq, ok.injEq, PendingFits]
 
 end WriterSafe

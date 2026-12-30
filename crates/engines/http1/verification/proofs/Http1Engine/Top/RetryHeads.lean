@@ -1,3 +1,4 @@
+import Http1Engine.Effect.Http1.TimeoutDeadline
 import Http1Engine.Top.RetryCallbacks
 import Http1Engine.Effect.Http1.RetryRequestSend
 import Http1Engine.Effect.Http1.RetryCountedFields
@@ -43,10 +44,8 @@ def ActiveRetryHead (s : Engine) : Command B H → Prop
       (∃ facts, fields.facts_of hH h = ok facts)
   | _ => False
 
-private theorem request_cases {now h ctx method target version room kind wait returned needed next}
-    (refused : Http1.take_above aR aM cB hH kK cC s now
-      (.Request h ctx method target version room kind wait) = ok (.Err (.Room returned needed), next))
-    (timed : Engine) (buffer : B) :
+theorem request_cases (calls : HeadCalls hH) (timed : Engine)
+    (h ctx method target version buffer kind wait) :
     let cmd : Command B H := .Request h ctx method target version buffer kind wait
     ActiveRetryHead hH timed cmd ∨ CommandStepRun aR aM cB hH kK cC timed timed cmd false := by
   let line := rules.RequestLine.mk (method := method) (target := target) (version := version)
@@ -72,8 +71,7 @@ private theorem request_cases {now h ctx method target version room kind wait re
       cases bad : clientRequestBadKind kind with
       | true => exact .inr (reject (.badKind client ready read allowed bad rfl))
       | false =>
-        obtain ⟨_, counted, bound⟩ := request_section_of_room aR aM cB hH kK cC refused
-        obtain ⟨facts, found⟩ := CountedFields.facts_of counted bound
+        obtain ⟨facts, found⟩ := CountedFields.facts_returns calls h
         cases guard : clientRequestCanSend timed facts (emptyBodyVal kind) wait with
         | false => exact .inr (reject (.guardRefused client ready read allowed bad facts _
             found (empty_body_eq kind) guard rfl))
@@ -87,10 +85,8 @@ private theorem request_cases {now h ctx method target version room kind wait re
             good := bad
             send := ⟨facts, found, guard⟩ }
 
-private theorem response_cases {now h ctx version status reason room kind drain returned needed next}
-    (refused : Http1.take_above aR aM cB hH kK cC s now
-      (.Response h ctx version status reason room kind drain) = ok (.Err (.Room returned needed), next))
-    {timed : Engine} (time : rules.Http1.time aR aM cB hH kK cC s now = ok timed) (buffer : B) :
+theorem response_cases (calls : HeadCalls hH) (timed : Engine)
+    (h ctx version status reason buffer kind drain) :
     let cmd : Command B H := .Response h ctx version status reason buffer kind drain
     ActiveRetryHead hH timed cmd ∨ CommandStepRun aR aM cB hH kK cC timed timed cmd false := by
   let message := rules.ResponseMessage.mk (version := version) (status := status) (reason := reason)
@@ -105,13 +101,8 @@ private theorem response_cases {now h ctx version status reason room kind drain 
   case neg => exact .inr (reject (.notReady (.inl (by simpa using server)) rfl))
   by_cases ready : timed.write = .Ready
   case neg => exact .inr (reject (.notReady (.inr ready) rfl))
-  have same : timed.rules = s.rules := by
-    rw [http1_time_eq, ok.injEq] at time
-    subst timed
-    split <;> rfl
-  obtain ⟨reads, oldest⟩ := response_reads_of_room aR aM cB hH kK cC refused
-  obtain ⟨info, first⟩ := oldest
-  rw [← same] at first
+  have reads := CountedFields.facts_returns calls h
+  obtain ⟨info, first⟩ := Http1Timeout.oldest_returns timed
   cases info with
   | none => exact .inr (reject (.noOldest server ready first rfl))
   | some exchange =>
@@ -132,7 +123,7 @@ def RetryHeadResult (s : Engine) : Command B H → Prop
         (kind := kind) (context := ctx)) room drain = ok (done, next)
   | _ => False
 
-private theorem active_dispatch_iff {cmd : Command B H} (held : RetryQueues s)
+theorem active_dispatch_iff {cmd : Command B H} (held : RetryQueues s)
     (active : ActiveRetryHead hH s cmd) :
     (∃ next done, CommandStepRun aR aM cB hH kK cC s next cmd done) ↔
       RetryHeadResult aR aM cB hH kK cC s cmd := by
@@ -267,23 +258,25 @@ theorem intake_room_retry_iff_heads :
     have queued := timed_queues aR aM cB hH kK cC held time
     have active := dispatch s next now cmd returned needed old replace reached refused eq
       buffer bytes readable enough refs writable clones heads clocks knows timed time live
+    have calls := RetryCalls.of_callbacks hH kK heads knows
     cases cmd with
     | Request h ctx method target version room kind wait =>
       have same := (Prod.mk.inj (Option.some.inj eq)).2
       subst replace
-      rcases request_cases aR aM cB hH kK cC refused timed buffer with send | early
+      rcases request_cases aR aM cB hH kK cC calls.heads timed
+        h ctx method target version buffer kind wait with send | early
       · exact (active_dispatch_iff aR aM cB hH kK cC queued send).mpr (active send)
       · exact ⟨_, _, early⟩
     | Response h ctx version status reason room kind drain =>
       have same := (Prod.mk.inj (Option.some.inj eq)).2
       subst replace
-      rcases response_cases aR aM cB hH kK cC refused time buffer with send | early
+      rcases response_cases aR aM cB hH kK cC calls.heads timed
+        h ctx version status reason buffer kind drain with send | early
       · exact (active_dispatch_iff aR aM cB hH kK cC queued send).mpr (active send)
       · exact ⟨_, _, early⟩
     | FinishWith trailers room =>
       have same := (Prod.mk.inj (Option.some.inj eq)).2
       subst replace
-      have calls := RetryCalls.of_callbacks hH kK heads knows
       exact finish_with_dispatch aR aM cB hH kK cC trailers buffer refs writable calls.heads
         calls.trailers reached time
     | _ => cases eq

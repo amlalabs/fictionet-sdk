@@ -6,7 +6,7 @@ import all FictionetEngineHttp1.Groups.rules_Http1_clear_pending_loop
 /-! # Effect lemma for `rules.Http1.clear_pending` and `clear_pending_loop` -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_http1
-open Http1EngineLengthBody (Ok ok_eq_ok)
+open Http1EngineLengthBody (Ok ok_eq_ok bind_eq_ok)
 
 namespace Http1EngineRuns
 
@@ -36,6 +36,8 @@ structure ClearPendingPost (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE) :
   below : s'.below = s.below
   user : s'.user = s.user
   wire : s'.wire = s.wire
+  front : s'.front = s.front
+  wire_octets : s'.wire_octets = s.wire_octets
 
 theorem clear_pending_core (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
     Ok (rules.Http1.clear_pending aR aM cB hH kK cC s) fun s' => ClearPendingPost s s' := by
@@ -49,19 +51,19 @@ theorem clear_pending_core (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
     · intro f ih s row s' h
       dsimp only at h
       split at h
-      · ok_simp h
-        obtain ⟨_, h⟩ := h
-        obtain ⟨t1, -, h⟩ := h
-        obtain ⟨row1, -, h⟩ := h
+      · obtain ⟨⟨_, t1⟩, _, h⟩ := bind_eq_ok.mp h
+        obtain ⟨row1, _, h⟩ := bind_eq_ok.mp h
         have hp := ih { s with exchanges := t1 } row1 s' h
         exact { server := hp.server, config := hp.config, rules := hp.rules, read := hp.read,
                 write := hp.write, connection := hp.connection, decoder := hp.decoder,
                 reading := hp.reading, segment := hp.segment, carry := hp.carry,
-                below := hp.below, user := hp.user, wire := hp.wire }
+                below := hp.below, user := hp.user, wire := hp.wire,
+                front := hp.front, wire_octets := hp.wire_octets }
       · ok_simp h; subst h
         exact { server := rfl, config := rfl, rules := rfl, read := rfl, write := rfl,
                 connection := rfl, decoder := rfl, reading := rfl, segment := rfl,
-                carry := rfl, below := rfl, user := rfl, wire := rfl }
+                carry := rfl, below := rfl, user := rfl, wire := rfl,
+                front := rfl, wire_octets := rfl }
   rw [clear_pending_eq]
   exact hloop s 0#usize
 

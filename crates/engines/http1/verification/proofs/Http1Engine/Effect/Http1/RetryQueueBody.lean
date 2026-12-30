@@ -87,7 +87,20 @@ theorem send_end_retryQueues {trailers done} (held : RetryQueues s)
     subst next
     exact held
 
-private theorem send_data_sent_retryQueues {bytes length before} (held : RetryQueues s)
+theorem content_queued {bytes length cost} (held : RetryQueues s)
+    (size : fictionet_core.byte_stream.octets.Octets.len aR bytes = ok length)
+    (send : rules.Http1.send aR aM cB hH kK cC s (.Octets bytes true) = ok next)
+    (added : next.wire_octets + length = ok cost) :
+    RetryQueues { next with wire_octets := cost } := by
+  have sizeEq := Http1EngineLengthBody.octets_len aR bytes length size
+  obtain ⟨user, bound⟩ := send_bound aR aM cB hH kK cC (budget := cost)
+    held.2 send (by
+      rw [Http1EngineLengthBody.uadd_ok added, sizeEq]
+      exact Nat.le_refl _)
+  exact ⟨user.symm ▸ held.1, bound⟩
+
+theorem send_data_sent_retryQueues {bytes length before} (held : RetryQueues s)
+    (size : fictionet_core.byte_stream.octets.Octets.len aR bytes = ok length)
     (turn : SendDataSent aR aM cB hH kK cC s next bytes length before) :
     RetryQueues next := by
   have prefixQueued : RetryQueues turn.s1 := by
@@ -98,7 +111,7 @@ private theorem send_data_sent_retryQueues {bytes length before} (held : RetryQu
       exact held
     · rw [← ok_eq_ok.mp prefixRun]
       exact held
-  have queued := send_retryQueues aR aM cB hH kK cC prefixQueued turn.hs2
+  have queued := content_queued aR aM cB hH kK cC prefixQueued size turn.hs2 turn.hwire
   have suffixQueued : RetryQueues turn.s3 := by
     have suffixRun := turn.hs3
     unfold sendDataSuffix at suffixRun
@@ -122,11 +135,11 @@ theorem send_data_retryQueues {bytes done} (held : RetryQueues s)
     have same := (Prod.mk.inj eq).2
     subst next
   case noneSent sent | someKeep sent =>
-    have queued := send_data_sent_retryQueues aR aM cB hH kK cC held sent
+    have queued := send_data_sent_retryQueues aR aM cB hH kK cC held (by assumption) sent
     exact queued
   case someFinish =>
     rename_i sent _ _ _ finish
-    have queued := send_data_sent_retryQueues aR aM cB hH kK cC held sent
+    have queued := send_data_sent_retryQueues aR aM cB hH kK cC held (by assumption) sent
     refine finish_sending_retryQueues aR aM cB hH kK cC ?_ finish
     exact queued
   all_goals exact held

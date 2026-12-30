@@ -27,7 +27,6 @@ structure Ready (s : Engine) (info : connection.Info) (facts : fields.Facts) (h 
   clock : ∀ c t, ∃ date, cC.date c t = ok date
   first : connection.Rules.oldest s.rules = ok (some info)
   found : fields.facts_of hH h = ok facts
-  counted : ∃ n, FieldSectionBytes hH h n ∧ n ≤ Usize.max
 
 variable {info : connection.Info} {facts : fields.Facts} {h : H} {room : B}
   {msg : rules.ResponseMessage}
@@ -49,6 +48,30 @@ private theorem drop_queued (held : RetryQueues s) :
     ∃ next, rules.Http1.drop_oldest aR aM cB hH kK cC s = ok next ∧ RetryQueues next := by
   obtain ⟨next, ran⟩ := drop aR aM cB hH kK cC s
   exact ⟨_, ran, drop_oldest_retryQueues aR aM cB hH kK cC held ran⟩
+
+structure StartedFinal (s : Engine) (close connect : Bool) (kind : http1.head.BodyKind)
+    (allowed : Bool) (bytes : fictionet_core.byte_stream.octets.Octets B) where
+  r : connection.Rules PENDING
+  mid : Engine
+  last : Engine
+  next : Engine
+  sent : connection.Rules.final_sent s.rules close = ok r
+  resume : rules.Http1.resume_after_connect aR aM cB hH kK cC { s with rules := r } connect = ok mid
+  dropped : rules.Http1.drop_oldest aR aM cB hH kK cC mid = ok last
+  started : rules.Http1.start_response aR aM cB hH kK cC last s.rules.first close kind allowed bytes = ok next
+
+theorem start_final (queues : RetryQueues s) {updated}
+    (removed : connection.Rules.remove_oldest s.rules = ok updated)
+    (close connect kind allowed bytes) :
+    Nonempty (StartedFinal aR aM cB hH kK cC s close connect kind allowed bytes) := by
+  have done : ∃ r, connection.Rules.final_sent s.rules close = ok r :=
+    ⟨_, (final_sent_iff _ close _).mpr ⟨_, removed, rfl⟩⟩
+  obtain ⟨r, sent⟩ := done
+  have resume := resume_after_connect_eq aR aM cB hH kK cC { s with rules := r } connect
+  have current := resume_after_connect_retryQueues aR aM cB hH kK cC (by exact queues) resume
+  obtain ⟨_, dropped, remaining⟩ := drop_queued aR aM cB hH kK cC current
+  obtain ⟨_, started⟩ := start aR aM cB hH kK cC remaining s.rules.first close kind allowed bytes
+  exact ⟨{ r, mid := _, last := _, next := _, sent, resume, dropped, started }⟩
 
 def FinalChecks (s : Engine) (info : connection.Info) (facts : fields.Facts)
     (h : H) (msg : rules.ResponseMessage) (room : B) (drain : Bool) : Prop :=
@@ -94,17 +117,11 @@ theorem final_iff (ready : Ready aR aM hH cC s info facts h room) (drain : Bool)
       | none => exact ⟨_, .encodeNone written good reset rule encoded rfl⟩
       | some bytes =>
         obtain ⟨queues, _, removed⟩ := after_encode aR aM cB hH kK cC ready encoded
-        have done : ∃ r, connection.Rules.final_sent written.rules close = ok r :=
-          ⟨_, (final_sent_iff _ close _).mpr ⟨_, removed, rfl⟩⟩
-        obtain ⟨r, sent⟩ := done
-        have resume := resume_after_connect_eq aR aM cB hH kK cC
-          { written with rules := r } (match info.asked with | .Connect => true | _ => false)
-        have current := resume_after_connect_retryQueues aR aM cB hH kK cC (by exact queues) resume
-        obtain ⟨_, dropped, remaining⟩ := drop_queued aR aM cB hH kK cC current
-        obtain ⟨_, started⟩ := start aR aM cB hH kK cC remaining written.rules.first close msg.kind
+        obtain ⟨f⟩ := start_final aR aM cB hH kK cC queues removed close
+          (match info.asked with | .Connect => true | _ => false) msg.kind
           (msg.status != 205#u16) bytes
-        exact ⟨_, .sent bytes written _ _ _ written.rules.first _ good reset rule encoded rfl sent
-          resume dropped started rfl⟩
+        exact ⟨_, .sent bytes written _ _ _ written.rules.first _ good reset rule encoded rfl f.sent
+          f.resume f.dropped f.started rfl⟩
 
 private theorem handoff {bytes next} (ready : Ready aR aM hH cC s info facts h room)
     (encoded : rules.Http1.encode_response aR aM cB hH kK cC s h msg room false = ok (some bytes, next))
@@ -172,7 +189,6 @@ theorem tunnel_iff (ready : Ready aR aM hH cC s info facts h room) :
 def UpgradeChecks (s : Engine) (facts : fields.Facts) (h : H) (msg : rules.ResponseMessage)
     (room : B) : Prop :=
   facts.connection.upgrade = true → facts.protocols = true → msg.kind = .Switched →
-    (FullOffer s → ∃ selected, rules.Http1.response_selects_offered aR aM cB hH kK cC s h = ok selected) ∧
     (rules.Http1.response_selects_offered aR aM cB hH kK cC s h = ok true →
       connection.Rules.upgrade_allowed s.rules = ok true →
       ResponseValidation aR aM cB hH kK cC s h { msg with kind := .Switched } room false)
@@ -186,27 +202,22 @@ theorem upgrade_iff (ready : Ready aR aM hH cC s info facts h room) :
   · rintro ⟨_, run⟩ upgrade protocols kind
     cases run with
     | badPrecond bad _ => simp [upgrade, protocols, kind] at bad
-    | notSelected _ _ _ sel _ => exact ⟨fun _ => ⟨_, sel⟩, by simp [sel]⟩
-    | notAllowed _ _ _ sel no _ => exact ⟨fun _ => ⟨_, sel⟩, by simp [no]⟩
+    | notSelected _ _ _ sel _ => simp [sel]
+    | notAllowed _ _ _ _ no _ => simp [no]
     | encodeNone =>
       rename_i sel _ call _
-      exact ⟨fun _ => ⟨_, sel⟩, fun _ _ => encode.mp ⟨_, call⟩⟩
+      exact fun _ _ => encode.mp ⟨_, call⟩
     | sent =>
       rename_i sel _ call _ _ _ _ _ _ _ _ _
-      exact ⟨fun _ => ⟨_, sel⟩, fun _ _ => encode.mp ⟨_, call⟩⟩
+      exact fun _ _ => encode.mp ⟨_, call⟩
   · intro checks
     by_cases pre : facts.connection.upgrade = true ∧ facts.protocols = true ∧ msg.kind = .Switched
     case neg =>
       refine ⟨_, .badPrecond ?_ rfl⟩
       cases k : msg.kind <;> simp_all; grind
     obtain ⟨upgrade, protocols, kind⟩ := pre
-    obtain ⟨boundary, check⟩ := checks upgrade protocols kind
-    have returns : ∃ b, rules.Http1.response_selects_offered aR aM cB hH kK cC s h = ok b := by
-      by_cases full : FullOffer s
-      · exact boundary full
-      obtain ⟨_, counted, bound⟩ := ready.counted
-      exact selection_returns aR aM cB hH kK cC counted bound full
-    obtain ⟨selected, sel⟩ := returns
+    have check := checks upgrade protocols kind
+    obtain ⟨selected, sel⟩ := selection_returns aR aM cB hH kK cC (s := s) (h := h) ready.heads
     cases selected with
     | false => exact ⟨_, .notSelected upgrade protocols kind sel rfl⟩
     | true =>

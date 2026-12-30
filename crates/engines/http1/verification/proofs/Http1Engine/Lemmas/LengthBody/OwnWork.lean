@@ -40,6 +40,9 @@ theorem send_error_quiet (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (x : c
     Ok (rules.Http1.send_error aR aM cB hH kK cC s x) (Quiet s) := fun s' h => by
   cases send_error_effect aR aM cB hH kK cC s s' x h with
   | sameCore sc hu => exact (Still.of_sameCore sc hu).1
+  | failed e close =>
+    have result := (close_quiet aR aM cB hH kK cC _ _ close).1
+    exact Quiet.trans (by quiet_rfl) result
   | commit _ _ s1 s2 s3 _ hc =>
     have q1 := (Still.of_sameCore hc.core1 hc.user1).1
     obtain ⟨_, hres⟩ := hc.resume
@@ -64,31 +67,38 @@ theorem drive_spec (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
       (r.1 = true ∧ ∃ w, rules.Http1.own_work aR aM cB hH kK cC s = ok (some w) ∧
         ((w ≠ rules.Own.Timeout ∧ Quiet s r.2) ∨
          (w = rules.Own.Timeout ∧ ∃ es0 es1, DriveTimeoutPost s r.2 es0 es1))) := fun r h => by
+  let post (w : rules.Own) := (w ≠ rules.Own.Timeout ∧ Quiet s r.2) ∨
+    (w = rules.Own.Timeout ∧ ∃ e f, DriveTimeoutPost s r.2 e f)
+  have action {w} (selected : rules.Http1.own_work aR aM cB hH kK cC s = ok (some w))
+      (effect : post w) :
+      ∃ task, rules.Http1.own_work aR aM cB hH kK cC s = ok (some task) ∧ post task :=
+    ⟨w, selected, effect⟩
   cases drive_effect aR aM cB hH kK cC s r.2 r.1 h with
   | none hb eq how => exact Or.inl ⟨hb, eq, how⟩
   | tick hb how htick =>
-    exact Or.inr ⟨hb, _, how, Or.inl ⟨by simp, tick_quiet aR aM cB hH kK cC s r.2 htick⟩⟩
+    exact Or.inr ⟨hb, action how (.inl ⟨by simp, tick_quiet aR aM cB hH kK cC s r.2 htick⟩)⟩
   | sendErrorNone hb eq how _ =>
-    subst eq; exact Or.inr ⟨hb, _, how, Or.inl ⟨by simp, Quiet.refl _⟩⟩
+    subst eq; exact Or.inr ⟨hb, action how (.inl ⟨by simp, Quiet.refl _⟩)⟩
   | sendError hb exchange how _ hse =>
-    exact Or.inr ⟨hb, _, how, Or.inl ⟨by simp, send_error_quiet aR aM cB hH kK cC s exchange r.2 hse⟩⟩
+    exact Or.inr ⟨hb, action how (.inl ⟨by simp, send_error_quiet aR aM cB hH kK cC s exchange r.2 hse⟩)⟩
   | continueNowNone hb eq how _ =>
-    subst eq; exact Or.inr ⟨hb, _, how, Or.inl ⟨by simp, Quiet.refl _⟩⟩
+    subst eq; exact Or.inr ⟨hb, action how (.inl ⟨by simp, Quiet.refl _⟩)⟩
   | continueNow hb exchange how _ hcn =>
-    exact Or.inr ⟨hb, _, how, Or.inl ⟨by simp, continue_now_quiet aR aM cB hH kK cC s exchange r.2 hcn⟩⟩
+    exact Or.inr ⟨hb, action how (.inl ⟨by simp, continue_now_quiet aR aM cB hH kK cC s exchange r.2 hcn⟩)⟩
   | finishServer hb how hfs =>
-    exact Or.inr ⟨hb, _, how, Or.inl ⟨by simp, finish_server_quiet aR aM cB hH kK cC s r.2 hfs⟩⟩
+    exact Or.inr ⟨hb, action how (.inl ⟨by simp, finish_server_quiet aR aM cB hH kK cC s r.2 hfs⟩)⟩
   | timeout hb how hto =>
     have hroom := own_work_room aR aM cB hH kK cC s .Timeout how
     obtain ⟨es0, es1, ht⟩ := stop_spec aR aM cB hH kK cC s r.2 hto
-    refine Or.inr ⟨hb, _, how, Or.inr ⟨rfl, es0, es1, {
+    have stop : DriveTimeoutPost s r.2 es0 es1 := {
       stopped := ht.stopped, calm := ht.calm, benign := ht.benign
       when_body := fun rd hrd hn => ht.when_body rd hrd hn (by omega)
-      not_body := fun hn => ?_
-    }⟩⟩
-    rcases ht.events with e | ⟨rd, hrd, -⟩
-    · exact e
-    · exact absurd hrd (hn rd)
+      not_body := fun hn => ht.events.resolve_right (by
+        rintro ⟨rd, hrd, _⟩
+        exact hn rd hrd)
+    }
+    have events : ∃ e f, DriveTimeoutPost s r.2 e f := ⟨es0, es1, stop⟩
+    exact Or.inr ⟨hb, action how (.inr ⟨rfl, events⟩)⟩
 
 /-- `drive` under a timeout is `stop`. -/
 theorem drive_timeout (s s1 : Http1 B H K C HEAD LINES PENDING USER WIRE) (b : Bool)
@@ -124,7 +134,8 @@ theorem transport_failed_spec (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
       ∃ es0 es1, TransportFailedPost s s' es0 es1 := fun s' h => by
   obtain ⟨s2, q, hab_call, hcl_call⟩ := http1_transport_failed_effect aR aM cB hH kK cC s s' h
   obtain ⟨es0, hab⟩ := abandon_response_spec aR aM cB hH kK cC s s2 hab_call
-  obtain ⟨⟨es1, c2, hb1⟩, hr2, hl2⟩ := close_quiet aR aM cB hH kK cC _ s' hcl_call
+  have closed := close_quiet aR aM cB hH kK cC _ s' hcl_call
+  obtain ⟨es1, c2, hb1⟩ := closed.left
   exact ⟨es0, es1, {
     config := c2.config.trans hab.calm.config
     server := c2.server.trans hab.calm.server
@@ -133,8 +144,8 @@ theorem transport_failed_spec (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
     decoder := c2.decoder.trans hab.calm.decoder
     below := c2.below.trans hab.calm.below
     reading := by rw [c2.reading, hab.calm.reading]
-    read := hr2
-    live := hl2
+    read := closed.right.left
+    live := closed.right.right
     user := hab.calm.user.trans c2.user
     benign := hb1
     events := hab.events
