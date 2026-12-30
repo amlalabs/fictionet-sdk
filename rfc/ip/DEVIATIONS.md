@@ -66,10 +66,12 @@
 - **RFC 1122 section 3.2.1.3** "A host MUST silently discard an incoming
   datagram containing an IP source address that is invalid by the rules of this
   section." **RFC 3927 section 2.6.2** calls 169.254.255.255 "the broadcast
-  address for the Link-Local prefix".
+  address for the Link-Local prefix" where it says how to send to that prefix,
+  and goes on: "This MUST be done whether the interface is configured with a
+  Link-Local or a routable IPv4 address."
 - **Kind** Follows the RFCs.
-- **Why** The prefix is the same on every link, so its broadcast address is
-  never that of a single host.
+- **Why** The prefix is the same on every link, for a host with a routable
+  address too, so its broadcast address is never that of a single host.
 - **Goes away** No.
 
 ## A program does not reach its own host at a loopback address
