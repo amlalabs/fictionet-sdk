@@ -106,6 +106,11 @@ theorem restart_after_idle_total_local
         row2.owes = row.owes ∧ row2.reset = row.reset ∧ row2.now = row.now) ∧
       (row.incarnation.congestion.cwnd.val ≤ initialWindow row.incarnation.congestion.mss.val →
         reduced = false) := by
+  cases first : row.incarnation.retrans.first_handoff with
+  | Deferred =>
+    exact ⟨false, row, (TcpEffect.restart_after_idle_effect ..).mpr (.put_off first),
+      fun _ => ⟨row.cc, rfl, fun _ => rfl⟩, nofun, fun _ => rfl⟩
+  | None =>
   obtain ⟨initial, hinitial, _⟩ :=
     TcpLayerTopTimersEmitSent.initial_window_spec row.incarnation.congestion.mss hmss
   by_cases small : row.incarnation.congestion.cwnd ≤ initial
@@ -114,7 +119,7 @@ theorem restart_after_idle_total_local
     exact (TcpEffect.restart_after_idle_effect
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      row now _).mpr (.unchanged hinitial small)
+      row now _).mpr (.unchanged first hinitial small)
   obtain ⟨idle, hidle, _⟩ := TcpLayerTopTimersPlan.sub0_exists now row.incarnation.last_send
   obtain ⟨rto, hrto, _⟩ := TcpEffect.rto_ms_exists
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -126,7 +131,7 @@ theorem restart_after_idle_total_local
     have hrun := (TcpEffect.restart_after_idle_effect
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      row now _).mpr (.reno hinitial small hidle hrto halg hc2)
+      row now _).mpr (.reno first hinitial small hidle hrto halg hc2)
     refine ⟨decide (c2.cwnd < row.incarnation.congestion.cwnd),
       { row with incarnation.congestion := c2, incarnation.cc := row.incarnation.cc }, hrun, ?_, ?_, ?_⟩
     · intro hfalse
@@ -161,7 +166,7 @@ theorem restart_after_idle_total_local
     have hrun := (TcpEffect.restart_after_idle_effect
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      row now _).mpr (.cubic hinitial small hidle hrto halg hc2)
+      row now _).mpr (.cubic first hinitial small hidle hrto halg hc2)
     refine ⟨decide (c2.cwnd < row.incarnation.congestion.cwnd),
       { row with incarnation.congestion := c2, incarnation.cc := { cubic := cb2 } }, hrun, ?_, ?_, ?_⟩
     · intro hfalse

@@ -1502,12 +1502,20 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// `now`, before a segment with text is built: when no text went for
     /// longer than the RTO, cwnd is set to no more than the initial window
     /// "before beginning transmission". Whether cwnd fell, so the segment
-    /// is planned again under it. The restart answers no ECN-Echo, so it
+    /// is planned again under it. Text the layer below put off is not asked
+    /// again: its transmission began when that layer was given it, as one in
+    /// Linux begins with the write. The restart answers no ECN-Echo, so it
     /// owes no CWR (RFC 3168 section 6.1.2).
     #[cold]
     #[inline(never)]
     #[must_use]
     pub(crate) const fn restart_after_idle(&mut self, now: u64) -> bool {
+        if matches!(
+            self.incarnation.retrans.first_handoff,
+            FirstHandoff::Deferred
+        ) {
+            return false;
+        }
         let congestion = self.incarnation.congestion;
         let prev_cwnd = congestion.cwnd;
         if prev_cwnd <= congestion::initial_window(congestion.mss) {

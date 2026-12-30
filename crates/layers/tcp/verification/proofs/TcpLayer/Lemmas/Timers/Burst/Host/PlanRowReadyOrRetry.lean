@@ -351,7 +351,7 @@ theorem plan_row_ready_or_retry {B E : Type}
             cwnd.val ≤ waited.incarnation.congestion.cwnd.val := by
           match (TcpEffect.restart_after_idle_effect iR iM eR eM waited now (again, planned)).mp
               restartRun with
-          | .unchanged .. => exact ⟨_, _, rfl, Nat.le_refl _⟩
+          | .put_off _ | .unchanged .. => exact ⟨_, _, rfl, Nat.le_refl _⟩
           | .reno (restart_ok := run) .. =>
             cases (TcpEffect.Congestion.idle_restart_effect _ _ _ _).mp run with
             | @restarted _ cwnd _ _ minRun =>

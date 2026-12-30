@@ -62,13 +62,13 @@ private theorem of_restart {again : Bool} (run : output.Conn.restart_after_idle 
       have frame : RestFrame row { row with incarnation := { row.incarnation with congestion, cc } } := { mss, recovery, cwnd }
       frame.counts counts rests.window (counts.waits.of_frame id)⟩
   cases (restart_after_idle_effect iR iM eR eM row now _).mp run with
-  | unchanged _ _ => exact RestKept.refl row
-  | reno _ _ _ _ _ restart =>
+  | put_off | unchanged => exact RestKept.refl row
+  | reno _ _ _ _ _ _ restart =>
     refine kept _ _ fun mss => ?_
     obtain ⟨_, answers, cwnd, -, same, recovery, -⟩ := TcpLayerTopTimersEmitSent.idle_restart_spec _ _ _ mss
     obtain rfl := Library.ok_inj (restart.symm.trans answers)
     exact ⟨same, recovery, restarted cwnd⟩
-  | cubic _ _ _ _ _ restart =>
+  | cubic _ _ _ _ _ _ restart =>
     refine kept _ _ fun mss => ?_
     obtain ⟨_, _, answers, cwnd, -, same, recovery, -⟩ := TcpLayerTopTimersEmitSent.cubic_idle_restart_spec _ _ _ _ mss
     obtain ⟨rfl, -⟩ := Library.ok_pair_inj (restart.symm.trans answers)

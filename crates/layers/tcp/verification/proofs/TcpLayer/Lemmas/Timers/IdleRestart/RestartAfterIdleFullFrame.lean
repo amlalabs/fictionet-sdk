@@ -356,7 +356,7 @@ theorem restart_after_idle_full_frame {B E : Type}
     IdleRestartFullFrame row restarted := by
   generalize hres : (true, restarted) = res at run
   match (TcpEffect.restart_after_idle_effect bR bM eR eM row now res).mp run with
-  | .unchanged .. => cases (Prod.mk.inj hres).1
+  | .put_off _ | .unchanged .. => cases (Prod.mk.inj hres).1
   | .reno (idle := idle) (rto := rto) (alg := halg) (restart_ok := hrc) .. =>
     obtain ⟨hred, hnxt⟩ := Prod.mk.inj hres
     subst hnxt
@@ -414,7 +414,7 @@ theorem restart_after_idle_gap {B E : Type}
   have hgap : rto'.val < idle'.val := by
     generalize hres : (true, restarted) = res at run
     match (TcpEffect.restart_after_idle_effect bR bM eR eM row now res).mp run with
-    | .unchanged .. => cases (Prod.mk.inj hres).1
+    | .put_off _ | .unchanged .. => cases (Prod.mk.inj hres).1
     | .reno (idle_ok := hidle) (rto_ok := hrto) (alg := _) (restart_ok := hrc) .. =>
       obtain ⟨hred, _⟩ := Prod.mk.inj hres
       rw [hidle'] at hidle; obtain rfl := ok_inj hidle

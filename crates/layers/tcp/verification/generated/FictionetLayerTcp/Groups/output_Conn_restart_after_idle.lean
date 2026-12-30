@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.congestion_Cubic
+public import FictionetLayerTcp.Groups.conn_FirstHandoff
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.congestion_Algorithm
 public import FictionetLayerTcp.Groups.assemble_Runs
@@ -37,32 +38,83 @@ def output.Conn.restart_after_idle
   assemble.Run)) (self : conn.Conn B E) (now : Std.U64) :
   Result (Bool × (conn.Conn B E))
   := do
-  let i ← congestion.initial_window self.incarnation.congestion.mss
-  if self.incarnation.congestion.cwnd <= i
-  then ok (false, self)
-  else
-    let idle ← seq.sub0 now self.incarnation.last_send
-    let rto ←
-      conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst self
-    let (c, c1) ←
-      match self.settings.algorithm with
-      | congestion.Algorithm.Reno =>
-        do
-        let c2 ← congestion.idle_restart self.incarnation.congestion idle rto
-        ok (c2, self.incarnation.cc)
-      | congestion.Algorithm.Cubic =>
-        do
-        let (c2, cb) ←
-          congestion.cubic_idle_restart self.incarnation.congestion
-            self.incarnation.cc.cubic idle rto
-        ok (c2, ({ cubic := cb } : conn.Cc))
-    ok (c.cwnd < self.incarnation.congestion.cwnd,
+  let (fh, b) ←
+    match self.incarnation.retrans.first_handoff with
+    | conn.FirstHandoff.None => ok (conn.FirstHandoff.None, false)
+    | conn.FirstHandoff.Deferred => ok (conn.FirstHandoff.Deferred, true)
+  if b
+  then
+    ok (false,
       {
         self
           with
-          incarnation := { self.incarnation with congestion := c, cc := c1 }
+          incarnation :=
+            {
+              self.incarnation
+                with
+                retrans :=
+                  { self.incarnation.retrans with first_handoff := fh }
+            }
       })
+  else
+    let i ← congestion.initial_window self.incarnation.congestion.mss
+    if self.incarnation.congestion.cwnd <= i
+    then
+      ok (false,
+        {
+          self
+            with
+            incarnation :=
+              {
+                self.incarnation
+                  with
+                  retrans :=
+                    { self.incarnation.retrans with first_handoff := fh }
+              }
+        })
+    else
+      let idle ← seq.sub0 now self.incarnation.last_send
+      let rto ←
+        conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
+          {
+            self
+              with
+              incarnation :=
+                {
+                  self.incarnation
+                    with
+                    retrans :=
+                      { self.incarnation.retrans with first_handoff := fh }
+                }
+          }
+      let (c, c1) ←
+        match self.settings.algorithm with
+        | congestion.Algorithm.Reno =>
+          do
+          let c2 ←
+            congestion.idle_restart self.incarnation.congestion idle rto
+          ok (c2, self.incarnation.cc)
+        | congestion.Algorithm.Cubic =>
+          do
+          let (c2, cb) ←
+            congestion.cubic_idle_restart self.incarnation.congestion
+              self.incarnation.cc.cubic idle rto
+          ok (c2, ({ cubic := cb } : conn.Cc))
+      ok (c.cwnd < self.incarnation.congestion.cwnd,
+        {
+          self
+            with
+            incarnation :=
+              {
+                self.incarnation
+                  with
+                  congestion := c,
+                  retrans :=
+                    { self.incarnation.retrans with first_handoff := fh },
+                  cc := c1
+              }
+        })
 
 end fictionet_layer_tcp

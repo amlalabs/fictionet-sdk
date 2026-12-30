@@ -28,33 +28,84 @@ def output.Conn.restart_after_idle
   C (Bool × (conn.Conn B E))
   := counted_do
   _root_.Counted.tick.{0}
-  let i ← congestion.initial_window self.incarnation.congestion.mss
-  if self.incarnation.congestion.cwnd <= i
-  then _root_.Counted.C.pure (false, self)
-  else
-    let idle ← seq.sub0 now self.incarnation.last_send
-    let rto ←
-      conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst self
-    let (c, c1) ←
-      match self.settings.algorithm with
-      | congestion.Algorithm.Reno =>
-        counted_do
-        let c2 ← congestion.idle_restart self.incarnation.congestion idle rto
-        _root_.Counted.C.pure (c2, self.incarnation.cc)
-      | congestion.Algorithm.Cubic =>
-        counted_do
-        let (c2, cb) ←
-          congestion.cubic_idle_restart self.incarnation.congestion
-            self.incarnation.cc.cubic idle rto
-        _root_.Counted.C.pure (c2, ({ cubic := cb } : conn.Cc))
-    _root_.Counted.C.pure (c.cwnd < self.incarnation.congestion.cwnd,
+  let (fh, b) ←
+    match self.incarnation.retrans.first_handoff with
+    | conn.FirstHandoff.None => _root_.Counted.C.pure (conn.FirstHandoff.None, false)
+    | conn.FirstHandoff.Deferred => _root_.Counted.C.pure (conn.FirstHandoff.Deferred, true)
+  if b
+  then
+    _root_.Counted.C.pure (false,
       {
         self
           with
-          incarnation := { self.incarnation with congestion := c, cc := c1 }
+          incarnation :=
+            {
+              self.incarnation
+                with
+                retrans :=
+                  { self.incarnation.retrans with first_handoff := fh }
+            }
       })
+  else
+    let i ← congestion.initial_window self.incarnation.congestion.mss
+    if self.incarnation.congestion.cwnd <= i
+    then
+      _root_.Counted.C.pure (false,
+        {
+          self
+            with
+            incarnation :=
+              {
+                self.incarnation
+                  with
+                  retrans :=
+                    { self.incarnation.retrans with first_handoff := fh }
+              }
+        })
+    else
+      let idle ← seq.sub0 now self.incarnation.last_send
+      let rto ←
+        conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
+          {
+            self
+              with
+              incarnation :=
+                {
+                  self.incarnation
+                    with
+                    retrans :=
+                      { self.incarnation.retrans with first_handoff := fh }
+                }
+          }
+      let (c, c1) ←
+        match self.settings.algorithm with
+        | congestion.Algorithm.Reno =>
+          counted_do
+          let c2 ←
+            congestion.idle_restart self.incarnation.congestion idle rto
+          _root_.Counted.C.pure (c2, self.incarnation.cc)
+        | congestion.Algorithm.Cubic =>
+          counted_do
+          let (c2, cb) ←
+            congestion.cubic_idle_restart self.incarnation.congestion
+              self.incarnation.cc.cubic idle rto
+          _root_.Counted.C.pure (c2, ({ cubic := cb } : conn.Cc))
+      _root_.Counted.C.pure (c.cwnd < self.incarnation.congestion.cwnd,
+        {
+          self
+            with
+            incarnation :=
+              {
+                self.incarnation
+                  with
+                  congestion := c,
+                  retrans :=
+                    { self.incarnation.retrans with first_handoff := fh },
+                  cc := c1
+              }
+        })
 
 theorem output.Conn.restart_after_idle.up
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
