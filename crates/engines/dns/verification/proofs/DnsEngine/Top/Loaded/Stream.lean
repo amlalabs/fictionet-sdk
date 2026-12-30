@@ -2,16 +2,16 @@ import DnsEngine.Top.Loaded.Calls
 
 /-! # A query on a TCP connection is answered or kept
 
-`serve` answers the queries at the front of the octets that a connection has delivered. The program takes from the stream what `serve` says
-it consumed and calls again with the rest. So a query is lost if it is consumed and no reply is written, whatever the reason, and it waits
-for ever if `serve` leaves it without need (`KeepsEveryQuery`).
+`serve` returns, and answers the queries at the front of the octets that a connection has delivered. The program takes from the stream what
+`serve` says it consumed and calls again with the rest. So a query is lost if it is consumed and no reply is written, whatever the reason,
+and it waits for ever if `serve` leaves it without need (`KeepsEveryQuery`).
 
 Here the two buffers may have any length, none too. That is what the statement is about: a buffer that is too short leaves the query in the
 stream, and `serve` says how long it must be. A server failure needs 282 octets at most. So with 282 octets of `buffer` and 65,537 of `out`
 no whole message is left, unless the program asked to be told of missing names.
 
 Not said, and so open:
-* that `serve` returns;
+* that the calls which load the zone return;
 * what the replies say, beyond that they are replies and have the ID of their query, and when a server failure stands in the place of an
   answer;
 * that no wildcard stands for a name reported missing;
@@ -70,14 +70,14 @@ def Left (zone : responder.store.Zone) (records : List records.Record) (rest : D
   | .BufferFull length => (Dns.deframe rest).1 ≠ [] ∧ buffer < length.val ∧ length.val ≤ longestFailure
   | .Missing «name» => ask = .Missing ∧ ∃ message ∈ (Dns.deframe rest).1.head?, Lacks zone records message (nameOf «name»)
 
-/-- What was consumed of `stream` are whole messages. Those that are queries have their replies in `out`, one after the other, and nothing
-else was written. What was left is there for one of the reasons in `Left`. -/
+/-- The call returns. What was consumed of `stream` are whole messages. Those that are queries have their replies in `out`, one after the
+other, and nothing else was written. What was left is there for one of the reasons in `Left`. -/
 def KeepsEveryQuery {S : Type} (server : Calls S) : Prop :=
   ∀ {most : Nat} {zone : responder.store.Zone} {handle : responder.ZoneId} {records : List records.Record} {s : S},
     Loaded server most zone handle records s →
   ∀ {stream out buffer : Slice U8} {ask : responder.Ask}, RustSlice stream → RustSlice out → RustSlice buffer →
-  ∀ {served : responder.stream.Served} {s' : S} {out' buffer' : Slice U8},
-    server.serve s stream out buffer ask = ok (served, s', out', buffer') →
+  ∃ (served : responder.stream.Served) (s' : S) (out' buffer' : Slice U8),
+    server.serve s stream out buffer ask = ok (served, s', out', buffer') ∧
     let taken := Dns.deframe (wireOf (stream.val.take served.consumed.val))
     taken.2 = [] ∧
     (∃ replies, List.Forall₂ Settled taken.1 replies ∧

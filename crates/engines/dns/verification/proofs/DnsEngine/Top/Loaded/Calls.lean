@@ -21,6 +21,7 @@ structure Calls (S : Type) where
   New (most : Nat) (s : S) : Prop
   addZone : S → responder.store.Zone → Result (core.result.Result responder.ZoneId responder.Refusal × S)
   addRecord : S → responder.ZoneId → records.Record → Result (core.result.Result Unit responder.Refusal × S)
+  block : S → names.Name → Result (core.result.Result Unit responder.Refusal × S)
   answer : S → responder.Transport → Slice U8 → Slice U8 → responder.Ask → Result (responder.Outcome × S × Slice U8)
   serve : S → Slice U8 → Slice U8 → Slice U8 → responder.Ask → Result (responder.stream.Served × S × Slice U8 × Slice U8)
 
@@ -30,6 +31,7 @@ def engine {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X) : Calls 
     responder.builder.Builder.build_in MI builder arenas = ok (.Ok s) ∧ builder.limits.reply_records.val = most
   addZone := responder.store.Server.add_zone MI
   addRecord := responder.store.Server.add_record MI
+  block := responder.store.Server.block MI
   answer := responder.resolve.Server.answer MI
   serve := responder.stream.serve MI
 

@@ -12,7 +12,7 @@ What RFC 1034 leaves open and the statement fixes: the records are in the order 
 loaded with, and no name is compressed.
 
 Not said, and so open:
-* that a call which loads a zone or a record returns, and `answer` for any other query;
+* that a call which loads a zone or a record returns;
 * a server that accepts no zone or record, and a program that goes on after a zone or a record was refused;
 * a query with an OPT record, for another TYPE, over TCP, or of a class other than IN;
 * a reply of more than 512 octets, or of more records than the server was made for;
