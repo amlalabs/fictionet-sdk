@@ -351,8 +351,8 @@ const fn station(last: u8) -> HardwareAddress {
     HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last]))
 }
 
-/// A network on `medium` with no address, and its device.
-fn blank<D: Device + Default>(medium: HardwareAddress) -> (OwnedNet, D) {
+/// A network on `medium` with no address, made at `now`, and its device.
+fn blank<D: Device + Default>(medium: HardwareAddress, now: Instant) -> (OwnedNet, D) {
     let mut wire = D::default();
     let net = Net::builder(
         medium,
@@ -365,7 +365,7 @@ fn blank<D: Device + Default>(medium: HardwareAddress) -> (OwnedNet, D) {
             .udp_datagrams(4)
             .udp_queue_bytes(2048),
     )
-    .build(&mut wire, ms(0))
+    .build(&mut wire, now)
     .unwrap();
     (net, wire)
 }
@@ -408,7 +408,7 @@ fn at_once<D: Device + Default>(medium: HardwareAddress) -> (u32, u32, u32) {
     let (mut held, mut gone, mut tested) = (0, 0, 0);
     for seed in 1..=60u64 {
         let mut draw = seed * 0x9e37_79b9;
-        let (mut net, mut wire) = blank::<D>(medium);
+        let (mut net, mut wire) = blank::<D>(medium, ms(0));
         let mut now = 0;
         let mut old: Vec<Cidr> = Vec::new();
         for _ in 0..60 {
@@ -475,7 +475,7 @@ fn accept_network_calls_addresses_are_the_hosts_at_once() {
 #[test]
 fn accept_network_calls_a_taught_neighbour_is_asked_nothing() {
     for waits in [1u8, 2] {
-        let (mut net, mut wire) = blank::<Link>(station(1));
+        let (mut net, mut wire) = blank::<Link>(station(1), ms(0));
         net.set_ip_addrs(&[cidr(10, 0, 0, 1, 24)]).unwrap();
         let sockets: Vec<_> = (0..waits)
             .map(|n| net.bind_udp(700 + u16::from(n)).unwrap())
@@ -508,7 +508,7 @@ fn accept_network_calls_a_taught_neighbour_is_asked_nothing() {
 /// The same of a SYN that waits: `poll_at` says now, and the next poll sends it to the neighbour named.
 #[test]
 fn accept_network_calls_a_taught_neighbour_gets_the_waiting_syn() {
-    let (mut net, mut wire) = blank::<Link>(station(1));
+    let (mut net, mut wire) = blank::<Link>(station(1), ms(0));
     net.set_ip_addrs(&[cidr(10, 0, 0, 1, 24)]).unwrap();
     let stream = net.connect(Endpoint::new(v4(9), 80), 4000).unwrap();
     net.poll(ms(5), &mut wire);
@@ -528,4 +528,40 @@ fn accept_network_calls_a_taught_neighbour_gets_the_waiting_syn() {
     assert_eq!(wire.0.tx[0][..6], [2, 0, 0, 0, 0, 9]);
     assert_eq!(wire.0.tx[0][12..14], [8, 0]);
     net.close(stream).unwrap();
+}
+
+/// The stack counts a time below zero as zero, so `poll_at` answers no later than the time asked, or 0 for one
+/// below it: with a datagram that waits, and with a SYN.
+#[test]
+fn accept_network_calls_a_taught_neighbour_below_zero() {
+    let start = [-2_000_000, -5000, -1000, -999, -5, -1, 0, 1, 999, 1000];
+    for made in start {
+        for later in [0, 1, 4, 999, 1000, 6000] {
+            for syn in [false, true] {
+                let made = Instant::from_micros(made);
+                let asked = Instant::from_micros(made.total_micros() + later);
+                let (mut net, mut wire) = blank::<Link>(station(1), made);
+                net.set_ip_addrs(&[cidr(10, 0, 0, 1, 24)]).unwrap();
+                let socket = net.bind_udp(700).unwrap();
+                if syn {
+                    let _ = net.connect(Endpoint::new(v4(9), 80), 4000).unwrap();
+                } else {
+                    let to = Endpoint::new(v4(9), 9);
+                    net.udp_mut(&socket).send_to(b"x", to).unwrap();
+                }
+                net.poll(made, &mut wire);
+                assert!(
+                    wire.0.tx.iter().all(|f| f[12..14] == [8, 6]),
+                    "it asks, and the packet waits"
+                );
+                net.learn_neighbor(
+                    Ipv4Address::new(10, 0, 0, 9),
+                    EthernetAddress([2, 0, 0, 0, 0, 9]),
+                );
+                let due = net.poll_at(asked).unwrap();
+                println!("made {made:?}, asked {asked:?}, SYN {syn}: {due:?}");
+                assert!(due <= asked.max(ms(0)), "{due:?} for {asked:?}");
+            }
+        }
+    }
 }
