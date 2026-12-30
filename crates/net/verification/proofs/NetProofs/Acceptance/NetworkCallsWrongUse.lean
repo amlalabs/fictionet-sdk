@@ -91,7 +91,8 @@ theorem refusesAll_refuted : ¬ AddressesMeetTheirUse refusesAll := by
     simp only [nothing, Slice.from_val, IpGiven.fours, IpGiven.sixes, List.filterMap_nil]
     simp only [Slice.from_val] at none_
     exact none_
-  obtain ⟨_, ran⟩ := meets.taken Lo { iface := { core := iface0 }, sockets := ss } nothing ⟨_, _, ⟨start⟩, ⟨.nil _⟩⟩
+  obtain ⟨_, ran⟩ := meets.taken Lo { iface := { core := iface0 }, sockets := ss } nothing (addressesSet_owned _ _ _)
+    ⟨_, _, ⟨start⟩, ⟨.nil _⟩⟩
     ⟨by simp [nothing], by simp [nothing], by simp [nothing], by rintro ⟨_, none_, _⟩; cases none_⟩ may
   cases Library.ok_inj ran
 

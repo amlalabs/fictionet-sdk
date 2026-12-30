@@ -280,9 +280,9 @@ structure AddressesMeetTheirUse (calls : NetworkCalls) : Prop where
   IPv6 address on a link whose IP MTU is under 1280". -/
   fits : ∀ (p : PublicProfile) (n : NetOf p) (cidrs : Slice Cidr), Reached n → ¬ ListFits n cidrs →
     calls.setIpAddrs p n cidrs = ok (.Err (), n)
-  /-- A list that fits, of addresses a host may have, is taken. -/
-  taken : ∀ (p : PublicProfile) (n : NetOf p) (cidrs : Slice Cidr), Reached n → ListFits n cidrs → HostMayHold cidrs →
-    ∃ next, calls.setIpAddrs p n cidrs = ok (.Ok (), next)
+  /-- A list that fits, of addresses a host may have, is taken, on memory whose own `UdpMemory::set_addresses` returns. -/
+  taken : ∀ (p : PublicProfile) (n : NetOf p) (cidrs : Slice Cidr), AddressesSet p → Reached n → ListFits n cidrs →
+    HostMayHold cidrs → ∃ next, calls.setIpAddrs p n cidrs = ok (.Ok (), next)
   /-- The program reads the list it gave, in its order. -/
   shown : ∀ (p : PublicProfile) (n next : NetOf p) (cidrs : Slice Cidr), calls.setIpAddrs p n cidrs = ok (.Ok (), next) →
     ∃ shown, calls.ipAddrs p next = ok shown ∧ shown.val = cidrs.val
