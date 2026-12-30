@@ -1,5 +1,5 @@
 import DnsEngine.Lemmas.Responder.Store.Shared
-import DnsEngine.Lemmas.Responder.Store.SameDataTrue
+import DnsEngine.Lemmas.Responder.Store.SameDataReads
 import DnsEngine.Effect.Responder.Store.Held
 
 /-! # The RRs of a zone after a record is accepted
@@ -21,21 +21,20 @@ structure RecordRR (cls : Fin (2 ^ 16)) (n : Dns.Name) (kind : U16) (ttl : U32) 
   fits : Dns.Wire.RData.Fits (Dns.rdataFormat kind.val cls.val) x.rdata
   flat : data = Dns.flatRData x.rdata
 
-/-- A zone took a record: its RRs were `before` and are `after`. If it held the record already, the RDATA of a TYPE that is compared octet
-for octet is known to be good; the names in the others are compared alone. -/
+/-- A zone took a record: its RRs were `before` and are `after`. The record's RR `x` is new and the last of them, or the zone held a copy
+`y` of it already. -/
 inductive Accepted (cls : Fin (2 ^ 16)) (n : Dns.Name) (kind : U16) (ttl : U32) (data : Dns.Bytes) (before after : List Dns.RR) : Prop
   | added {x : Dns.RR} (record : RecordRR cls n kind ttl data x) (new : ∀ y ∈ before, ¬ Dns.SameRR y x) (rows : after = before ++ [x])
-  | held {y : Dns.RR} (mem : y ∈ before) (type : y.type = fin16 kind) (owner : Dns.Name.Equiv y.name n)
-      (same : ∀ x, RecordRR cls n kind ttl data x → Dns.SameRR y x)
-      (readable : ¬ ((2 ≤ kind.val ∧ kind.val ≤ 9) ∨ kind.val = 12 ∨ kind.val = 14 ∨ kind.val = 15) → ∃ x, RecordRR cls n kind ttl data x)
-      (rows : after = before)
+  | held {x y : Dns.RR} (record : RecordRR cls n kind ttl data x) (mem : y ∈ before) (same : Dns.SameRR y x) (rows : after = before)
 
 /-- After it, the zone has an RR of that owner and TYPE. -/
 theorem Accepted.holds {cls : Fin (2 ^ 16)} {n : Dns.Name} {kind : U16} {ttl : U32} {data : Dns.Bytes} {before after : List Dns.RR}
     (accepted : Accepted cls n kind ttl data before after) : ∃ y ∈ after, y.type = fin16 kind ∧ Dns.Name.Equiv y.name n := by
   cases accepted with
   | @added x record _ rows => exact ⟨x, by simp [rows], record.type, by rw [record.owner]; exact eqv_refl _⟩
-  | @held y mem type owner _ _ rows => exact ⟨y, rows ▸ mem, type, owner⟩
+  | held record mem same rows =>
+    have set_ := sameRRSet_iff.mp same.1
+    exact ⟨_, rows ▸ mem, set_.type.trans record.type, record.owner ▸ set_.owner⟩
 
 variable {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
 
@@ -57,7 +56,7 @@ theorem rowOk_fits {o : Dns.Bytes} {lim : Nat} {zs : List responder.ZoneRow}
 theorem held_accepted (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
     {s : responder.Server M Z R B O S X} {w : Option Nat} (hg : StoreGoodW MI w config s) (zone : Usize)
     (owner : Slice U8) (kind : U16) (ttl : U32) (data : Slice U8) (n : Dns.Name) (hv : Dns.Name.Valid n)
-    (hx : wireOf owner.val = n.flat)
+    (hx : wireOf owner.val = n.flat) (notSoa : kind ≠ responder.store.SOA)
     (h : responder.store.Server.held MI s zone owner kind data = ok true) :
     Accepted (clOf MI s zone.val) n kind ttl (wireOf data.val) (zoneRRs MI s zone.val) (zoneRRs MI s zone.val) := by
   have hy0 : (owner.val.drop (0#usize).val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) =
@@ -95,17 +94,15 @@ theorem held_accepted (hlaw : DnsResponderArena.MemoryLawful MI) {config : respo
     simp only [Dns.slice, List.length_take, List.length_drop] at long
     have at_ : Dns.Wire.At (wireOf oc.val) _ (Dns.flatRData y.rdata) := hov ▸ at_of_slice hy.flat
     rw [isKind] at same
-    refine .held ((mem_zoneRRs MI s _ y).mpr ⟨k.val, hil, by rw [inZone], hy.rr⟩) (type.trans (by rw [isKind])) (ho.equiv.mp rfl)
-      (fun x record => ?_) (fun octetwise => ⟨{ y with «name» := n, ttlRaw := fin32 ttl }, ?_⟩) rfl
-    · have dataLength := congrArg List.length record.flat
-      simp only [wireOf, List.length_map] at dataLength
-      refine DnsResponderLookupExact.sameRR_of_data (by rw [record.owner]; exact ho.equiv.mp rfl) (cls.trans record.rclass.symm)
-        (type.trans (by rw [isKind, record.type])) ?_
-      rw [type, fin16_val, isKind]
-      exact DnsResponderLookupExact.same_data_true kind (clOf MI s zone.val).val oc data _ _ 0#usize (Slice.len data) y.rdata x.rdata
-        fits record.fits at_ (by omega) ⟨[], by simp [record.flat]⟩ (by simpa [Slice.length] using dataLength) (by omega) (by scalar_tac)
-        same
-    · exact { owner := rfl, type := type.trans (by rw [isKind]), rclass := cls, ttlRaw := rfl, fits,
-              flat := (DnsResponderLookupExact.same_data_octets octetwise at_ (by omega) (Dns.Wire.at_whole _) (by simp [wireOf]) same).symm }
+    have whole : Dns.Wire.At (wireOf data.val) (0#usize : Usize).val (wireOf data.val) := Dns.Wire.at_whole _
+    have octets : (Slice.len data).val = (wireOf data.val).length := by simp [wireOf]
+    obtain ⟨rdata, fitsX, flat⟩ := DnsResponderLookupExact.same_data_reads notSoa _ fits at_ (by omega) whole octets same
+    refine .held (x := { y with «name» := n, ttlRaw := fin32 ttl, rdata })
+      { owner := rfl, type := type.trans (by rw [isKind]), rclass := cls, ttlRaw := rfl, fits := fitsX, flat }
+      ((mem_zoneRRs MI s _ y).mpr ⟨k.val, hil, by rw [inZone], hy.rr⟩)
+      (DnsResponderLookupExact.sameRR_of_data (ho.equiv.mp rfl) rfl rfl ?_) rfl
+    rw [type, fin16_val, isKind]
+    exact DnsResponderLookupExact.same_data_true kind _ oc data _ _ 0#usize (Slice.len data) y.rdata rdata fits fitsX at_ (by omega)
+      (by rw [← flat]; exact whole) (octets.trans (congrArg _ flat)) (by omega) (by scalar_tac) same
 
 end DnsResponderStore

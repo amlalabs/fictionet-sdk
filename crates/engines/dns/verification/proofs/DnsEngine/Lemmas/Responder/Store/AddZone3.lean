@@ -301,7 +301,7 @@ theorem add_zone_after (hlaw : DnsResponderArena.MemoryLawful MI)
       rw [← none] at hr
       have soa := rrs2 ▸ hsoa1
       cases took3 with
-      | held _ _ _ _ _ rows => exact .inl (soa r (rows ▸ hr))
+      | held _ _ _ rows => exact .inl (soa r (rows ▸ hr))
       | added record _ rows =>
         rcases List.mem_append.mp (rows ▸ hr) with old | new
         · exact .inl (soa r old)

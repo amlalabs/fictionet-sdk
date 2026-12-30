@@ -65,6 +65,25 @@ theorem same_octets_true (x y : Slice U8) (a alen b blen : Usize)
       by_contra hne; exact same (bne_iff_ne.mpr hne)
     exact ⟨by rw [hl], fun j hj => sameOctets_agree walk rfl j (by simp) hj⟩
 
+/-- The two octets of the preferences that `same_mx` finds the same. -/
+theorem pref_agree {x y : Slice U8} {a b : Usize} {p q p2 q2 : U8} (pref : DnsEffect.Responder.Store.SameMx.Pref x a y b p q p2 q2)
+    (agree : ((p != q) || (p2 != q2)) ≠ true) :
+    ∀ j < 2, Dns.octet (wireOf x.val) (a.val + j) = Dns.octet (wireOf y.val) (b.val + j) := by
+  cases pref with
+  | mk firstA firstB posA secondA posB secondB =>
+    simp only [Bool.or_eq_true, bne_iff_ne, ne_eq, not_or, not_not] at agree
+    obtain ⟨rfl, rfl⟩ := agree
+    have read : ∀ {z : Slice U8} {i : Usize} {o : U8}, responder.names.octet z i = ok o → o.val = Dns.octet (wireOf z.val) i.val := by
+      intro z i o h
+      obtain ⟨o', h', val⟩ := octet_spec z i
+      rw [h, ok.injEq] at h'
+      exact h' ▸ val
+    intro j hj
+    obtain rfl | rfl : j = 0 ∨ j = 1 := by omega
+    · exact (read firstA).symm.trans (read firstB)
+    · have second := (read secondA).symm.trans (read secondB)
+      rwa [add_val posA, add_val posB] at second
+
 /-- `same_data` saying yes: the two RDATAs are the same as `RData.canon`
 compares them, and the same RDATA outright for a TYPE whose RDATA is not
 compared without case (RFC 1035 3.3, RFC 3597 6). -/
@@ -78,16 +97,11 @@ theorem same_data_true (kind : U16) (c : Nat) (x y : Slice U8) (a alen b blen : 
     rx.canon = ry.canon ∧
       (¬ ((2 ≤ kind.val ∧ kind.val ≤ 9) ∨ kind.val = 12 ∨ kind.val = 14 ∨ kind.val = 15) → rx = ry) := by
   cases (DnsEffect.Responder.Store.same_data_effect kind x a alen y b blen true).mp h with
+  | compare _ compared =>
+  cases compared with
   | oneName oneName same =>
-    rw [DnsEffect.Responder.Store.one_name_eq, ok.injEq] at oneName
-    have hk : (2 ≤ kind.val ∧ kind.val ≤ 5) ∨ (7 ≤ kind.val ∧ kind.val ≤ 9) ∨ kind.val = 12 := by
-      simp only [DnsEffect.Responder.Store.oneNameB, Bool.or_eq_true, Bool.and_eq_true,
-        decide_eq_true_eq] at oneName
-      rcases oneName with (⟨h1, h2⟩ | ⟨h1, h2⟩) | h3
-      · left; constructor <;> scalar_tac
-      · right; left; constructor <;> scalar_tac
-      · right; right; rw [h3]; rfl
-    obtain ⟨C, hC, hCf, hCr⟩ := name_format kind.val c hk
+    have hk := one_name_kind oneName
+    obtain ⟨C, hC, hCf, hCr, -⟩ := name_format kind.val c hk
     obtain ⟨n1, rfl, hn1⟩ := hCr rx hfx
     obtain ⟨n2, rfl, hn2⟩ := hCr ry hfy
     rw [hCf] at hax hay
@@ -218,20 +232,6 @@ theorem same_data_true (kind : U16) (c : Nat) (x y : Slice U8) (a alen b blen : 
       simp only [Bool.or_eq_true, decide_eq_true_eq] at short
       rcases short with h1 | h1 <;> scalar_tac
     | @names o1 o2 o3 o4 a6 b6 v long pref agree nameA nameB same =>
-      cases pref with
-      | @mk a1 b1' firstA firstB posA secondA posB secondB =>
-      have ha1v := add_val posA
-      have hb1v := add_val posB
-      obtain ⟨o1', ho1', ho1v⟩ := octet_spec x a
-      obtain ⟨o2', ho2', ho2v⟩ := octet_spec y b
-      obtain ⟨o3', ho3', ho3v⟩ := octet_spec x a1
-      obtain ⟨o4', ho4', ho4v⟩ := octet_spec y b1'
-      rw [firstA, ok.injEq] at ho1'; subst ho1'
-      rw [firstB, ok.injEq] at ho2'; subst ho2'
-      rw [secondA, ok.injEq] at ho3'; subst ho3'
-      rw [secondB, ok.injEq] at ho4'; subst ho4'
-      simp only [Bool.or_eq_true, bne_iff_ne, ne_eq, not_or, not_not] at agree
-      obtain ⟨he0, he1⟩ := agree
       have ha6v := add_val nameA
       have hb6v := add_val nameB
       obtain ⟨hax1, hax2⟩ := Dns.Wire.at_append.mp hax
@@ -247,13 +247,7 @@ theorem same_data_true (kind : U16) (c : Nat) (x y : Slice U8) (a alen b blen : 
       have hpp : Dns.beBytes 2 p.val = Dns.beBytes 2 p'.val := by
         refine eq_of_octets hax1 hay1 (by rw [hbl, hbl]) ?_
         intro j hj
-        rw [hbl] at hj
-        have hj' : j = 0 ∨ j = 1 := by omega
-        rcases hj' with rfl | rfl
-        · simp only [Nat.add_zero]; rw [← ho1v, ← ho2v, he0]
-        · have e1 : a1.val = a.val + 1 := by rw [ha1v]; rfl
-          have e2 : b1'.val = b.val + 1 := by rw [hb1v]; rfl
-          rw [← e1, ← e2, ← ho3v, ← ho4v, he1]
+        exact pref_agree pref agree j (by rwa [hbl] at hj)
       have hz : Dns.RData.mx p' n = Dns.RData.mx p n := by
         refine flat_inj (fmt := .mx) (show Dns.Wire.RData.Fits .mx (.mx p' n) from hn)
           (show Dns.Wire.RData.Fits .mx (.mx p n) from hn) ?_
@@ -268,25 +262,6 @@ theorem same_data_true (kind : U16) (c : Nat) (x y : Slice U8) (a alen b blen : 
     have hr := flat_inj hfx hfy (eq_of_octets hax hay (by omega) (fun j hj => hoct j (by omega)))
     subst hr
     exact ⟨rfl, fun _ => rfl⟩
-
-/-- For a TYPE whose RDATA is compared octet for octet, `same_data` saying yes: the octets are the same. -/
-theorem same_data_octets {kind : U16} (octetwise : ¬ ((2 ≤ kind.val ∧ kind.val ≤ 9) ∨ kind.val = 12 ∨ kind.val = 14 ∨ kind.val = 15))
-    {x y : Slice U8} {a alen b blen : Usize} {p q : Dns.Bytes} (hax : Dns.Wire.At (wireOf x.val) a.val p) (hlx : alen.val = p.length)
-    (hay : Dns.Wire.At (wireOf y.val) b.val q) (hly : blen.val = q.length)
-    (h : responder.store.same_data kind x a alen y b blen = ok true) : p = q := by
-  cases (DnsEffect.Responder.Store.same_data_effect kind x a alen y b blen true).mp h with
-  | octets oneName notSoa notMx same =>
-    obtain ⟨hl, hoct⟩ := same_octets_true x y a alen b blen same
-    exact eq_of_octets hax hay (by omega) (fun j hj => hoct j (by omega))
-  | oneName oneName same =>
-    rw [DnsEffect.Responder.Store.one_name_eq, ok.injEq] at oneName
-    simp only [DnsEffect.Responder.Store.oneNameB, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at oneName
-    exact absurd oneName (by scalar_tac)
-  | twoNames oneName soa same =>
-    simp only [Bool.or_eq_true, decide_eq_true_eq] at soa
-    have := SOA_val
-    exact absurd octetwise (by rcases soa with rfl | rfl <;> simp [*])
-  | mx oneName notSoa isMx same => subst isMx; exact absurd octetwise (by simp [DnsResponderLookupSets.MX_val])
 
 /-- Two RRs with one owner, CLASS and TYPE whose data `same_data` finds the same are one RR (RFC 2181 5). -/
 theorem sameRR_of_data {x y : Dns.RR} (owner : Dns.Name.Equiv x.name y.name) (rclass : x.rclass = y.rclass)

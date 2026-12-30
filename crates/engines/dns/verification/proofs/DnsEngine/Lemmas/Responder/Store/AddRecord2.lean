@@ -550,8 +550,8 @@ theorem add_staged_goodW (hlaw : DnsResponderArena.MemoryLawful MI)
   | .noRoom .. => exact hkeep _
   | .already (checked := checked) (held := hb) .. =>
     match checked with
-    | .mk .. =>
-    exact ⟨hg, { added := fun _ => held_accepted MI hlaw hg zone rec.owner rec.kind rec.ttl rec.data n hv hx hb,
+    | .mk (checks := checks) .. =>
+    exact ⟨hg, { added := fun _ => held_accepted MI hlaw hg zone rec.owner rec.kind rec.ttl rec.data n hv hx (record_ok_not_soa MI checks) hb,
                  kept := fun e he => (by cases he), grows := (Kept.refl MI hmark).grows }, id⟩
   | .ownerFails (owner_ := ha1) .. =>
     obtain ⟨t1, n1, rfl, hao⟩ := append_spec MI hlaw.octets s _ rec.owner _ ha1

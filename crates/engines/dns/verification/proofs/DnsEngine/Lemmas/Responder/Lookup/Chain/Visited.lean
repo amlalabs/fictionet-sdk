@@ -74,17 +74,9 @@ theorem answerName_cases {qn : Dns.Question} {ans : List Dns.RR} {cls : Fin (2 ^
 
 /-! ## DNAME substitution -/
 
-theorem wireLength_canon (n : Dns.Name) : Dns.Name.wireLength (Dns.Name.canon n) = Dns.Name.wireLength n := by
-  induction n with
-  | nil => rfl
-  | cons l ls ih =>
-    show (Dns.Label.canon l).length + 1 + Dns.Name.wireLength (Dns.Name.canon ls) =
-      l.length + 1 + Dns.Name.wireLength ls
-    rw [ih]; simp [Dns.Label.canon]
-
 theorem wireLength_congr {a b : Dns.Name} (h : Dns.Name.Equiv a b) :
     Dns.Name.wireLength a = Dns.Name.wireLength b := by
-  rw [← wireLength_canon a, ← wireLength_canon b, show Dns.Name.canon a = Dns.Name.canon b from h]
+  rw [← DnsNameWire.wireLength_canon a, ← DnsNameWire.wireLength_canon b, show Dns.Name.canon a = Dns.Name.canon b from h]
 
 theorem lt_of_below {n o : Dns.Name} (hb : Dns.Name.AtOrBelow n o) (hne : ¬ Dns.Name.Equiv n o) :
     o.length < n.length := by

@@ -102,12 +102,11 @@ theorem addressesAt_accepted {before after : List Dns.RR} {record : records.Reco
             ((inet y here).trans read.rclass.symm) (Fin.ext (yA.trans typeA.symm)) ⟨by rw [same], fun _ => same⟩)
         simp [typeA, asked, addOnce, fresh]
       · simp [asked]
-    | @held y mem type owner same readable rows =>
-      obtain ⟨x, read⟩ := readable (by rw [isA]; decide)
+    | @held x y read mem one rows =>
+      have typeA : y.type.val = Dns.RRType.a := by rw [one.1.2.2.1, read.type, fin16_val, isA]
       rw [rows, addressRecord_eq named isKind isA read]
       by_cases asked : Dns.Name.Equiv x.name m
-      · have one := same x read
-        have fits := read.fits
+      · have fits := read.fits
         rw [isA, show Dns.rdataFormat Dns.RRType.a (Dns.bits 16 Dns.RRClass.inet).val = .a from rfl] at fits
         have data : y.rdata = x.rdata := by
           have := one.2
@@ -117,13 +116,13 @@ theorem addressesAt_accepted {before after : List Dns.RR} {record : records.Reco
           rfl
         have old : x.rdata ∈ (addressRRs m before).map (·.rdata) :=
           List.mem_map.mpr ⟨y, List.mem_filter.mpr ⟨mem, decide_eq_true
-            ⟨by rw [type, fin16_val, isA], eqv_trans one.1.1 asked⟩⟩, data⟩
+            ⟨typeA, eqv_trans one.1.1 asked⟩⟩, data⟩
         simp [asked, addOnce, old]
       · simp [asked]
   · have none : addressRecord record = none := by simp [addressRecord, addressOf_eq isKind, isA]
     rw [none]
     cases accepted with
     | added read _ rows => simp [rows, addressRRs_append, read.type, fin16_val, isA]
-    | held _ _ _ _ _ rows => rw [rows]
+    | held _ _ _ rows => rw [rows]
 
 end DnsLoaded

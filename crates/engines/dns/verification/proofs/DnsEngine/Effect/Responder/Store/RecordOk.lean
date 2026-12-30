@@ -1,5 +1,6 @@
 import DnsEngine.Effect.Responder.Store.Scan
 import DnsEngine.Effect.Responder.Store.Try
+import DnsEngine.Effect.Responder.Store.Storable
 
 /-! # `Server::record_ok`, the one place proofs read it
 
@@ -132,5 +133,15 @@ theorem record_ok_effect (s : responder.Server M Z R B O S X) (zone : Usize) (ow
         | mk hz ho hb2 =>
           simp only [hb1, bind_ok, ↓reduceIte, ite_no hd, hz, ho, hb2, hb3, Bool.false_eq_true,
             hr1, branch_ok, hv]
+
+/-- A record that `record_ok` lets in is no SOA: an SOA comes only with its zone. -/
+theorem record_ok_not_soa {s : responder.Server M Z R B O S X} {zone : Usize} {owner : Slice U8} {kind : U16} {ttl : U32}
+    {data : Slice U8} (accepted : responder.store.Server.record_ok MI s zone owner kind ttl data = ok (.Ok ())) :
+    kind ≠ responder.store.SOA := by
+  rintro rfl
+  cases (record_ok_effect MI s zone owner _ ttl data _).mp accepted with
+  | ttl shape =>
+    cases shape with
+    | mk storable good => simp_all [storable_eq, storableB]
 
 end DnsEffect.Responder.Store

@@ -166,6 +166,59 @@ theorem same_name_walk (x y : Slice Std.U8) :
           simp [Dns.Label.canon] at this
           exact absurd this hlen
 
+/-- Octets that the same-name walk finds the same as a valid name are a valid
+name of the same length. -/
+theorem same_name_reads (x y : Slice Std.U8) :
+    ∀ (n : Dns.Name) (here there : Std.Usize) (rest : Dns.Bytes), (∀ l ∈ n, Dns.Label.Valid l) →
+      (x.val.drop here.val).map u8ToByte = Dns.Name.flat n ++ rest →
+      DnsEffect.Zones.SameName x y here there true →
+      ∃ (m : Dns.Name) (rest' : Dns.Bytes), (∀ l ∈ m, Dns.Label.Valid l) ∧ m.wireLength = n.wireLength ∧
+        (y.val.drop there.val).map u8ToByte = Dns.Name.flat m ++ rest' := by
+  intro n
+  induction n with
+  | nil =>
+    intro here there rest _ hx walk
+    cases walk with
+    | root _ readY =>
+      obtain ⟨inside, read⟩ := List.getElem?_eq_some_iff.mp readY
+      exact ⟨[], _, by simp, rfl, by rw [List.drop_eq_getElem_cons inside, read]; rfl⟩
+    | label read _ nonzero => exact absurd (Option.some.inj (read.symm.trans (at_root hx))) nonzero
+  | cons l ls ih =>
+    intro here there rest valid hx walk
+    have hl := valid l (List.mem_cons_self ..)
+    obtain ⟨tag, at_⟩ := at_label hl hx
+    cases walk with
+    | root read => exact absurd (Option.some.inj (at_.read.symm.trans read)) at_.nonzero
+    | label read readY _ label skipX skipY walk =>
+      obtain rfl := Option.some.inj (at_.read.symm.trans read)
+      cases (DnsEffect.Zones.same_label_effect ..).mp label with
+      | compare read' _ fitsY _ labelY =>
+        obtain rfl := Option.some.inj (at_.read.symm.trans read')
+        obtain ⟨m, rest', validM, length, after⟩ := ih _ _ rest (fun l hl => valid l (List.mem_cons_of_mem _ hl))
+          (by rw [skipX, show here.val + tag.val + 1 = here.val + 1 + l.length by have := at_.tag_val; omega]; exact at_.after)
+          walk
+        obtain ⟨inside, readTag⟩ := List.getElem?_eq_some_iff.mp readY
+        have one : ((y.val.drop (there.val + 1)).take tag.val).length = l.length := by
+          have := at_.tag_val
+          simp only [List.length_take, List.length_drop]
+          have : y.val.length = y.length := rfl
+          omega
+        have tagByte : u8ToByte tag = tag.val.toUInt8 :=
+          UInt8.toNat_inj.mp (by rw [u8ToByte_toNat, Dns.Wire.toUInt8_toNat (by scalar_tac)])
+        have split : y.val.drop there.val =
+            tag :: ((y.val.drop (there.val + 1)).take tag.val ++ y.val.drop (there.val + tag.val + 1)) := by
+          rw [List.drop_eq_getElem_cons inside, readTag, show there.val + tag.val + 1 = there.val + 1 + tag.val by omega,
+            ← List.drop_drop (i := tag.val), List.take_append_drop]
+        rw [skipY] at after
+        refine ⟨((y.val.drop (there.val + 1)).take tag.val).map u8ToByte :: m, rest', ?_, ?_, ?_⟩
+        · rintro l' (_ | ⟨_, mem⟩)
+          · unfold Dns.Label.Valid at hl ⊢; rwa [List.length_map, one]
+          · exact validM l' mem
+        · show _ + 1 + Dns.Name.wireLength m = _ + 1 + Dns.Name.wireLength ls
+          rw [List.length_map, one, length]
+        · rw [name_flat_cons, List.length_map, one, ← at_.tag_val, ← tagByte, split, List.map_cons, List.map_append, after]
+          simp
+
 /-- `zones::labels` reads the labels of a valid name in place: its label
 count (RFC 1035 3.1). -/
 theorem zones_labels_rfc (x : Slice Std.U8) (a : Std.Usize) (n : Dns.Name) (r : Dns.Bytes)

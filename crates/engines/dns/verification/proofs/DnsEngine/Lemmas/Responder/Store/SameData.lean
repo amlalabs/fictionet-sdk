@@ -28,14 +28,17 @@ MB, MG, MR, PTR. -/
 theorem name_format (k c : Nat) (hk : (2 ≤ k ∧ k ≤ 5) ∨ (7 ≤ k ∧ k ≤ 9) ∨ k = 12) :
     ∃ C : Dns.Name → Dns.RData, (∀ n, (C n).canon = C (Dns.Name.canon n)) ∧
       (∀ n, Dns.flatRData (C n) = n.flat) ∧
-      ∀ r, Dns.Wire.RData.Fits (Dns.rdataFormat k c) r → ∃ n, r = C n ∧ n.Valid := by
+      (∀ r, Dns.Wire.RData.Fits (Dns.rdataFormat k c) r → ∃ n, r = C n ∧ n.Valid) ∧
+        ∀ n, n.Valid → Dns.Wire.RData.Fits (Dns.rdataFormat k c) (C n) := by
   have key : ∀ (fmt : Dns.RDataFormat) (C : Dns.Name → Dns.RData),
       (∀ n, (C n).canon = C (Dns.Name.canon n)) → (∀ n, Dns.flatRData (C n) = n.flat) →
-      (∀ r, Dns.Wire.RData.Fits fmt r → ∃ n, r = C n ∧ n.Valid) → Dns.rdataFormat k c = fmt →
+      (∀ r, Dns.Wire.RData.Fits fmt r → ∃ n, r = C n ∧ n.Valid) → (∀ n, n.Valid → Dns.Wire.RData.Fits fmt (C n)) →
+      Dns.rdataFormat k c = fmt →
       ∃ C : Dns.Name → Dns.RData, (∀ n, (C n).canon = C (Dns.Name.canon n)) ∧
         (∀ n, Dns.flatRData (C n) = n.flat) ∧
-        ∀ r, Dns.Wire.RData.Fits (Dns.rdataFormat k c) r → ∃ n, r = C n ∧ n.Valid := by
-    intro fmt C h1 h2 h3 hf; rw [hf]; exact ⟨C, h1, h2, h3⟩
+        (∀ r, Dns.Wire.RData.Fits (Dns.rdataFormat k c) r → ∃ n, r = C n ∧ n.Valid) ∧
+        ∀ n, n.Valid → Dns.Wire.RData.Fits (Dns.rdataFormat k c) (C n) := by
+    intro fmt C h1 h2 h3 h4 hf; rw [hf]; exact ⟨C, h1, h2, h3, h4⟩
   have ext : ∀ fmt f ns t, (fmt = .ns ∨ fmt = .md ∨ fmt = .mf ∨ fmt = .cname ∨ fmt = .mb ∨ fmt = .mg ∨
       fmt = .mr ∨ fmt = .ptr) → ¬ Dns.Wire.RData.Fits fmt (.fields f ns t) := by
     intro fmt f ns t hfm hf
@@ -53,37 +56,47 @@ theorem name_format (k c : Nat) (hk : (2 ≤ k ∧ k ≤ 5) ∨ (7 ≤ k ∧ k �
   rcases hk' with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact key .ns .ns (fun _ => rfl) (fun _ => rfl) (one .ns .ns (by simp) (fun r hr => by
       cases r <;> simp only [Dns.Wire.RData.Fits] at hr
-      all_goals first | exact Or.inl ⟨_, rfl, hr⟩ | exact Or.inr (fields_exists _ _ _))) (by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns])
+      all_goals first | exact Or.inl ⟨_, rfl, hr⟩ | exact Or.inr (fields_exists _ _ _))) (fun _ h => h) (by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns])
   · exact key .md .md (fun _ => rfl) (fun _ => rfl) (one .md .md (by simp) (fun r hr => by
       cases r <;> simp only [Dns.Wire.RData.Fits] at hr
-      all_goals first | exact Or.inl ⟨_, rfl, hr⟩ | exact Or.inr (fields_exists _ _ _))) (by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns,
+      all_goals first | exact Or.inl ⟨_, rfl, hr⟩ | exact Or.inr (fields_exists _ _ _))) (fun _ h => h) (by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns,
         Dns.RRType.md])
   · exact key .mf .mf (fun _ => rfl) (fun _ => rfl) (one .mf .mf (by simp) (fun r hr => by
       cases r <;> simp only [Dns.Wire.RData.Fits] at hr
-      all_goals first | exact Or.inl ⟨_, rfl, hr⟩ | exact Or.inr (fields_exists _ _ _))) (by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns,
+      all_goals first | exact Or.inl ⟨_, rfl, hr⟩ | exact Or.inr (fields_exists _ _ _))) (fun _ h => h) (by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns,
         Dns.RRType.md, Dns.RRType.mf])
   · exact key .cname .cname (fun _ => rfl) (fun _ => rfl) (one .cname .cname (by simp) (fun r hr => by
       cases r <;> simp only [Dns.Wire.RData.Fits] at hr
-      all_goals first | exact Or.inl ⟨_, rfl, hr⟩ | exact Or.inr (fields_exists _ _ _))) (by unfold Dns.rdataFormat; simp [Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname])
+      all_goals first | exact Or.inl ⟨_, rfl, hr⟩ | exact Or.inr (fields_exists _ _ _))) (fun _ h => h) (by unfold Dns.rdataFormat; simp [Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname])
   · exact key .mb .mb (fun _ => rfl) (fun _ => rfl) (one .mb .mb (by simp) (fun r hr => by
       cases r <;> simp only [Dns.Wire.RData.Fits] at hr
-      all_goals first | exact Or.inl ⟨_, rfl, hr⟩ | exact Or.inr (fields_exists _ _ _))) (by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns,
+      all_goals first | exact Or.inl ⟨_, rfl, hr⟩ | exact Or.inr (fields_exists _ _ _))) (fun _ h => h) (by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns,
         Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname, Dns.RRType.soa, Dns.RRType.mb])
   · exact key .mg .mg (fun _ => rfl) (fun _ => rfl) (one .mg .mg (by simp) (fun r hr => by
       cases r <;> simp only [Dns.Wire.RData.Fits] at hr
-      all_goals first | exact Or.inl ⟨_, rfl, hr⟩ | exact Or.inr (fields_exists _ _ _))) (by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns,
+      all_goals first | exact Or.inl ⟨_, rfl, hr⟩ | exact Or.inr (fields_exists _ _ _))) (fun _ h => h) (by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns,
         Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname, Dns.RRType.soa, Dns.RRType.mb, Dns.RRType.mg])
   · exact key .mr .mr (fun _ => rfl) (fun _ => rfl) (one .mr .mr (by simp) (fun r hr => by
       cases r <;> simp only [Dns.Wire.RData.Fits] at hr
-      all_goals first | exact Or.inl ⟨_, rfl, hr⟩ | exact Or.inr (fields_exists _ _ _))) (by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns,
+      all_goals first | exact Or.inl ⟨_, rfl, hr⟩ | exact Or.inr (fields_exists _ _ _))) (fun _ h => h) (by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns,
         Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname, Dns.RRType.soa, Dns.RRType.mb, Dns.RRType.mg,
         Dns.RRType.mr])
   · exact key .ptr .ptr (fun _ => rfl) (fun _ => rfl) (one .ptr .ptr (by simp) (fun r hr => by
       cases r <;> simp only [Dns.Wire.RData.Fits] at hr
-      all_goals first | exact Or.inl ⟨_, rfl, hr⟩ | exact Or.inr (fields_exists _ _ _))) (by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns,
+      all_goals first | exact Or.inl ⟨_, rfl, hr⟩ | exact Or.inr (fields_exists _ _ _))) (fun _ h => h) (by simp [Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns,
         Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname, Dns.RRType.soa, Dns.RRType.mb, Dns.RRType.mg,
         Dns.RRType.mr, Dns.RRType.null, Dns.RRType.wks, Dns.RRType.ptr])
 
+/-- The TYPEs that `one_name` answers yes for. -/
+theorem one_name_kind {kind : U16} (oneName : responder.store.one_name kind = ok true) :
+    (2 ≤ kind.val ∧ kind.val ≤ 5) ∨ (7 ≤ kind.val ∧ kind.val ≤ 9) ∨ kind.val = 12 := by
+  rw [DnsEffect.Responder.Store.one_name_eq, ok.injEq] at oneName
+  simp only [DnsEffect.Responder.Store.oneNameB, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at oneName
+  scalar_tac
+
+/-- Folding the case of the names of an RDATA keeps its length. -/
+theorem canon_length (r : Dns.RData) : (Dns.flatRData r.canon).length = (Dns.flatRData r).length := by
+  cases r <;> simp [Dns.RData.canon, Dns.flatRData, Dns.Wire.length_flat, DnsNameWire.wireLength_canon]
 
 /-- A name at `a` of `x`, read as `zones_same_name_rfc` asks. -/
 theorem drop_of_at' {x : Slice U8} {a : Nat} {b : Dns.Bytes} (h : Dns.Wire.At (wireOf x.val) a b) :
@@ -316,17 +329,12 @@ theorem same_data_false (kind : U16) (c : Nat) (x y : Slice U8) (a alen b blen :
     · exact h1 (by scalar_tac) (by scalar_tac)
     · exact h2 (by scalar_tac) (by scalar_tac)
     · exact h3 (by scalar_tac)
-  match (DnsEffect.Responder.Store.same_data_effect kind x a alen y b blen false).mp h with
+  cases (DnsEffect.Responder.Store.same_data_effect kind x a alen y b blen false).mp h with
+  | lengths differ => exact differ (UScalar.eq_of_val_eq (by rw [hlx, hly, ← canon_length rx, hcan, canon_length]))
+  | compare _ compared =>
+  match compared with
   | .oneName (oneName := hon) (same := hsame) =>
-    rw [DnsEffect.Responder.Store.one_name_eq, ok.injEq] at hon
-    have hk : (2 ≤ kind.val ∧ kind.val ≤ 5) ∨ (7 ≤ kind.val ∧ kind.val ≤ 9) ∨ kind.val = 12 := by
-      unfold DnsEffect.Responder.Store.oneNameB at hon
-      simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at hon
-      rcases hon with (⟨h1, h2⟩ | ⟨h1, h2⟩) | h3
-      · left; constructor <;> scalar_tac
-      · right; left; constructor <;> scalar_tac
-      · right; right; rw [h3]; rfl
-    obtain ⟨C, hC, hCf, hCr⟩ := name_format kind.val c hk
+    obtain ⟨C, hC, hCf, hCr, -⟩ := name_format kind.val c (one_name_kind hon)
     obtain ⟨n1, rfl, hn1⟩ := hCr rx hfx
     obtain ⟨n2, rfl, hn2⟩ := hCr ry hfy
     rw [hCf] at hax hay

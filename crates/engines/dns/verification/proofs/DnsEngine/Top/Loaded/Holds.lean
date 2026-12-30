@@ -128,7 +128,7 @@ theorem Holds.add_record (hlaw : DnsResponderArena.MemoryLawful MI) {record : re
       have old : r ∈ zoneRRs MI s 0 → _ := fun mem => (held.servers r mem ns).imp_right fun ⟨other, isGiven, nameServer⟩ =>
         (⟨other, List.mem_append_left _ isGiven, nameServer⟩ : ∃ record' ∈ given ++ [record], IsNs record'.data ∧ r.name = nameOf record'.owner)
       cases accepted with
-      | held _ _ _ _ _ same => exact old (same ▸ mem)
+      | held _ _ _ same => exact old (same ▸ mem)
       | added read _ more =>
         rcases List.mem_append.mp (more ▸ mem) with mem | new
         · exact old mem
@@ -139,7 +139,7 @@ theorem Holds.add_record (hlaw : DnsResponderArena.MemoryLawful MI) {record : re
       rcases List.mem_append.mp isGiven with old | new
       · obtain ⟨r, mem, same⟩ := held.owners other old
         cases accepted with
-        | held _ _ _ _ _ rows => exact ⟨r, rows ▸ mem, same⟩
+        | held _ _ _ rows => exact ⟨r, rows ▸ mem, same⟩
         | added _ _ rows => exact ⟨r, rows ▸ List.mem_append_left _ mem, same⟩
       · obtain rfl := List.mem_singleton.mp new
         obtain ⟨r, mem, -, same⟩ := accepted.holds
@@ -149,7 +149,7 @@ theorem Holds.add_record (hlaw : DnsResponderArena.MemoryLawful MI) {record : re
         obtain ⟨other, isGiven, same⟩ := held.aliases r mem target isAlias
         exact ⟨other, List.mem_append_left _ isGiven, same⟩
       cases accepted with
-      | held _ _ _ _ _ rows => exact old (rows ▸ mem)
+      | held _ _ _ rows => exact old (rows ▸ mem)
       | added read _ rows =>
         rcases List.mem_append.mp (rows ▸ mem) with mem | new
         · exact old mem

@@ -83,7 +83,8 @@ fn one_name(kind: u16) -> bool {
 
 /// Whether two RDATAs of TYPE `kind` are the same data (`RData.canon`):
 /// the names of the RFC 1035 formats without case, any other RDATA octet
-/// for octet (RFC 3597 section 6).
+/// for octet (RFC 3597 section 6). The same data has one length, so octets
+/// after the names of one of them make a difference.
 pub(crate) fn same_data(
     kind: u16,
     x: &[u8],
@@ -93,6 +94,9 @@ pub(crate) fn same_data(
     b: usize,
     blen: usize,
 ) -> bool {
+    if alen != blen {
+        return false;
+    }
     if one_name(kind) {
         return zones::same_name(x, a, y, b);
     }

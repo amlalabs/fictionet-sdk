@@ -35,15 +35,18 @@ def responder.store.same_data
   (y : Slice Std.U8) (b : Std.Usize) (blen : Std.Usize) :
   Result Bool
   := do
-  let b1 ← responder.store.one_name kind
-  if b1
-  then zones.same_name x a y b
+  if alen != blen
+  then ok false
   else
-    if (kind = responder.store.SOA) || (kind = 14#u16)
-    then responder.store.same_two_names kind x a alen y b blen
+    let b1 ← responder.store.one_name kind
+    if b1
+    then zones.same_name x a y b
     else
-      if kind = responder.store.MX
-      then responder.store.same_mx x a alen y b blen
-      else responder.store.same_octets x a alen y b blen
+      if (kind = responder.store.SOA) || (kind = 14#u16)
+      then responder.store.same_two_names kind x a alen y b blen
+      else
+        if kind = responder.store.MX
+        then responder.store.same_mx x a alen y b blen
+        else responder.store.same_octets x a alen y b blen
 
 end fictionet_engine_dns

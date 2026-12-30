@@ -81,6 +81,15 @@ theorem wireLength_pos (n : Dns.Name) : 1 ≤ Dns.Name.wireLength n := by
   | nil => simp [Dns.Name.flat]
   | cons l ls => rw [name_flat_cons]; simp
 
+/-- Folding the case of a name keeps its length. -/
+theorem wireLength_canon (n : Dns.Name) : Dns.Name.wireLength (Dns.Name.canon n) = Dns.Name.wireLength n := by
+  induction n with
+  | nil => rfl
+  | cons l ls ih =>
+    show (Dns.Label.canon l).length + 1 + Dns.Name.wireLength (Dns.Name.canon ls) =
+      l.length + 1 + Dns.Name.wireLength ls
+    rw [ih]; simp [Dns.Label.canon]
+
 /-- A valid name has at most 255 labels. -/
 theorem name_length_le {n : Dns.Name} (hv : Dns.Name.Valid n) : n.length ≤ 255 :=
   le_trans (Dns.Work.name_length_le_wireLength n) hv.2
