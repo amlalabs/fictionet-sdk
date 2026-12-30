@@ -527,6 +527,7 @@ within the limits and meets the rules, is refused. -/
   Dns.AdResponseRule => not covered
     -- no code sets AD.
   Dns.AdditionalAddresses => not covered
+  Dns.AdditionalLocal => not covered
     -- crates/engines/dns/src/responder/resolve.rs:additional adds A and AAAA of NS, MX and SRV targets;
     -- no theorem yet.
   Dns.AnswerRRSetsComplete => not covered
@@ -642,6 +643,7 @@ within the limits and meets the rules, is refused. -/
   Dns.ZoneAvailableOnTwoServers => not covered
     -- no per-zone availability model.
   Dns.ZoneCutDataIgnored => not covered
+  Dns.ZoneDataUsable => not covered
     -- no zone-cut handling.
   Dns.ZoneNxtUnique => not covered
     -- no NXT uniqueness check.
@@ -672,6 +674,7 @@ within the limits and meets the rules, is refused. -/
   Dns.CnameSynthesizable => not covered
     -- used by AdResponseRule, WildcardSource, ZoneWildcardRules; no DNAME synthesis.
   Dns.CutDataUsable => not covered
+  Dns.UsableData => not covered
     -- used by ZoneCutDataIgnored.
   Dns.DeadServerCache => not covered
     -- used by DeadServerCacheUpdate.

@@ -688,6 +688,7 @@ private theorem tcDnsMsg_rows :
   Dns.AdCdDisregarded => not covered
   Dns.AdResponseRule => not covered
   Dns.AdditionalAddresses => not covered
+  Dns.AdditionalLocal => not covered
   Dns.AnswerRRSetsComplete => not covered
   Dns.AuthenticByPolicy => not covered
   Dns.AuthoritativeSource => not covered
@@ -803,11 +804,13 @@ private theorem tcDnsMsg_rows :
   Dns.UdpTruncation => not covered
   Dns.UnpredictableQueryIdentity => not covered
   Dns.UnsupportedQuestionError => not covered
+  Dns.UsableData => not covered
   Dns.Valid => not covered
   Dns.WildcardSource => not covered
   Dns.ZoneAnswerComplete => not covered
   Dns.ZoneAvailableOnTwoServers => not covered
   Dns.ZoneCutDataIgnored => not covered
+  Dns.ZoneDataUsable => not covered
   Dns.ZoneNxtUnique => not covered
   Dns.ZoneResponseTtl => not covered
   Dns.ZoneStructure => not covered
