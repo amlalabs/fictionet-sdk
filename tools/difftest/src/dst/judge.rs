@@ -6252,6 +6252,66 @@ mod tests {
         assert_eq!(found(open, vec![opened(), skip]), Vec::<&str>::new());
     }
 
+    /// A window probe refused at 1 s, then `after`, each segment (when,
+    /// direction, SEG.SEQ, SEG.ACK, window, octets), and text at 3 s.
+    fn window_probed(
+        s: &Scenario,
+        after: &[(i64, Direction, u32, u32, u16, usize)],
+    ) -> Vec<crate::monitor::Event> {
+        let (out, inn) = (Direction::Out, Direction::In);
+        let mut segs = vec![(0, inn, 7, 100, 0, 0), (1_000_000, out, 99, 7, 500, 0)];
+        segs.extend(after);
+        segs.push((3_000_000, out, 100, 7, 500, 50));
+        let event = |(at, d, seq, ack, window, len): (i64, _, _, _, u16, _), sent| {
+            let mut e = ev(s, at, d, sent, seq, ack, flag::ACK, len, &[]);
+            let (t, _) = super::super::edge::tcp_at(&e.frame).unwrap();
+            super::super::edge::patch(&mut e.frame, t, t + 16, t + 14, &window.to_be_bytes());
+            e
+        };
+        segs.into_iter()
+            .flat_map(|x| [event(x, true), event(x, false)])
+            .collect()
+    }
+
+    #[test]
+    fn an_old_copy_after_the_hole_was_filled_opens_no_window() {
+        // 300019853270 (ours>smol): the peer sends all its text again, and
+        // the copies after the one that fills the hole are below RCV.NXT.
+        let s = plain();
+        let found = |fill: Option<(i64, Direction, u32, u32, u16, usize)>| {
+            let mut after = vec![(1_001_000, Direction::In, 107, 100, 0, 100)];
+            after.extend(fill);
+            after.push((1_002_000, Direction::In, 107, 100, 500, 100));
+            let out = outcome(&s, window_probed(&s, &after), EdgeLog::default());
+            rules(&s, &out).contains(&"window-unused-after-probe")
+        };
+        assert!(!found(Some((1_002_000, Direction::In, 7, 100, 500, 100))));
+        // One octet of the hole is still missing: the copy is read.
+        assert!(found(Some((1_002_000, Direction::In, 7, 100, 500, 99))));
+        assert!(found(None));
+    }
+
+    #[test]
+    fn a_segment_in_overlapping_fragments_opens_no_window() {
+        // 300019784050 (ours>ours): our stack discards the datagram whole
+        // (RFC 5722 4; for IPv4 rfc/ip/DEVIATIONS.md).
+        let s = plain();
+        let open = (1_002_000, Direction::In, 7, 100, 500, 100);
+        let found = |after: &[_], overlap4| {
+            let log = EdgeLog {
+                overlap4,
+                ..EdgeLog::default()
+            };
+            let out = outcome(&s, window_probed(&s, after), log);
+            rules(&s, &out).contains(&"window-unused-after-probe")
+        };
+        let carried = vec![(1_002_000, 7, 107)];
+        assert!(!found(&[open], carried.clone()));
+        assert!(found(&[open], Vec::new()));
+        // A second copy, whole, is read.
+        assert!(found(&[open, open], carried));
+    }
+
     #[test]
     fn segments_lost_once_each_to_overlaps_keep_the_timeout_long() {
         // 1100300001747 (ours>ours): every second fragmented segment is

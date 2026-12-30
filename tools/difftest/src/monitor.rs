@@ -3586,6 +3586,8 @@ mod tests {
         // 300018247613: the first ACK came on a segment sent again, wholly
         // below RCV.NXT, which is dropped before its ACK is read.
         assert_eq!(sends(false, 400), Vec::new());
+        // 300019720891: or on one past the window, which ends at 4596.
+        assert_eq!(sends(false, 5_000), Vec::new());
     }
 
     /// DST seed 15002295 (ours>gvisor): zero-window
