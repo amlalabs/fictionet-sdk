@@ -20,6 +20,9 @@ set_option autoImplicit false
 
 namespace LinkTaught
 
+/-- The pair of `address` at `neighbourMac`, updated at `t`. -/
+def pair (address : U32) (t : Nat) : Link.Arp.Entry × Nat := (entryOf address neighbourMac, t)
+
 /-- The row of `address` at `neighbourMac`, updated at `t`. -/
 def held (address : U32) (t : U64) (origin : Origin) : Neighbour :=
   { kept := .Resolved, address, link := neighbourMac, «until» := core.num.U64.saturating_add t KEEP_MS, updated := t
@@ -69,10 +72,11 @@ private theorem unused : NO_NEIGHBOUR.kept = .Empty ∧ NO_NEIGHBOUR.until.val =
 
 /-- A pair for a new address, taught to a link with a place never used and every other in use. -/
 theorem Filled.teach {s : LinkMemory.owned.State} {used : List Neighbour} {free : Nat} (filled : Filled s used (free + 1))
-    (address : U32) (t : U64) (one : ¬ LinkLearn.Group s address)
+    (address : U32) (t : U64) (early : t.val < U64.max) (one : ¬ LinkLearn.Group s address)
     (busy : ∀ n ∈ used, n.kept = .Resolved ∧ t.val < n.until.val ∧ n.address ≠ address) :
     ∃ s', Filled s' (held address t .Peer :: used) free := by
   obtain ⟨merged, s', ran, learned⟩ := filled.reached.called.choose_spec.learned t address neighbourMac
+  rw [Machines.callNow_of_lt early] at learned
   have member {n : Neighbour} (mem : n ∈ LinkLearn.rows s) : n ∈ used ∨ n = NO_NEIGHBOUR := by
     rcases List.mem_append.mp (filled.rows.mem_iff.mp mem) with old | blank
     · exact .inl old
@@ -235,6 +239,7 @@ theorem resolves : ∃ s, Filled s [resolving] 7 := by
 theorem resolved : ∃ s, Filled s [held neighbour 0#u64 .Ours] 7 := by
   obtain ⟨s, filled⟩ := resolves
   obtain ⟨merged, s', ran, learned⟩ := filled.reached.called.choose_spec.learned 0#u64 neighbour neighbourMac
+  rw [Machines.callNow_of_lt (by scalar_tac)] at learned
   have mine : resolving ∈ LinkLearn.rows s := filled.rows.mem_iff.mpr (by simp)
   have member {n : Neighbour} (mem : n ∈ LinkLearn.rows s) : n = resolving ∨ n = NO_NEIGHBOUR := by
     have := filled.rows.mem_iff.mp mem
@@ -264,12 +269,12 @@ theorem resolved : ∃ s, Filled s [held neighbour 0#u64 .Ours] 7 := by
 /-- Seven more pairs fill the table. -/
 theorem full : ∃ s, Filled s fullRows 0 := by
   obtain ⟨s0, f0⟩ := resolved
-  obtain ⟨s1, f1⟩ := f0.teach 0x0a000004#u32 1#u64 (one _ (by decide)) (by simp [held_until]; simp [held, neighbour])
-  obtain ⟨s2, f2⟩ := f1.teach 0x0a000005#u32 2#u64 (one _ (by decide)) (by simp [held_until]; simp [held, neighbour])
-  obtain ⟨s3, f3⟩ := f2.teach 0x0a000006#u32 3#u64 (one _ (by decide)) (by simp [held_until]; simp [held, neighbour])
-  obtain ⟨s4, f4⟩ := f3.teach 0x0a000008#u32 4#u64 (one _ (by decide)) (by simp [held_until]; simp [held, neighbour])
-  obtain ⟨s5, f5⟩ := f4.teach 0x0a000009#u32 5#u64 (one _ (by decide)) (by simp [held_until]; simp [held, neighbour])
-  obtain ⟨s6, f6⟩ := f5.teach 0x0a00000a#u32 6#u64 (one _ (by decide)) (by simp [held_until]; simp [held, neighbour])
-  exact f6.teach 0x0a00000c#u32 7#u64 (one _ (by decide)) (by simp [held_until]; simp [held, neighbour])
+  obtain ⟨s1, f1⟩ := f0.teach 0x0a000004#u32 1#u64 (by scalar_tac) (one _ (by decide)) (by simp [held_until]; simp [held, neighbour])
+  obtain ⟨s2, f2⟩ := f1.teach 0x0a000005#u32 2#u64 (by scalar_tac) (one _ (by decide)) (by simp [held_until]; simp [held, neighbour])
+  obtain ⟨s3, f3⟩ := f2.teach 0x0a000006#u32 3#u64 (by scalar_tac) (one _ (by decide)) (by simp [held_until]; simp [held, neighbour])
+  obtain ⟨s4, f4⟩ := f3.teach 0x0a000008#u32 4#u64 (by scalar_tac) (one _ (by decide)) (by simp [held_until]; simp [held, neighbour])
+  obtain ⟨s5, f5⟩ := f4.teach 0x0a000009#u32 5#u64 (by scalar_tac) (one _ (by decide)) (by simp [held_until]; simp [held, neighbour])
+  obtain ⟨s6, f6⟩ := f5.teach 0x0a00000a#u32 6#u64 (by scalar_tac) (one _ (by decide)) (by simp [held_until]; simp [held, neighbour])
+  exact f6.teach 0x0a00000c#u32 7#u64 (by scalar_tac) (one _ (by decide)) (by simp [held_until]; simp [held, neighbour])
 
 end LinkTaught

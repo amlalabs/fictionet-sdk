@@ -59,7 +59,7 @@ theorem small_mtu_kind {c₀ : _root_.Link.Calls.Config} {mtu : U32} (same : c�
   station mac individual _ rel :=
     ⟨rel.clock_le, rel.at_target.set_address_step mac individual⟩
   learn := by
-    intro s s' t l h address mac merged rel ran
+    intro s s' t l h address mac merged rel _ ran
     obtain ⟨_, other, again, _, _, after⟩ := rel.learn_step address mac
     obtain rfl := (Library.ok_pair_inj (again.symm.trans ran)).2
     exact after.symm

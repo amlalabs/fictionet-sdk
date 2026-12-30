@@ -22,10 +22,11 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 def related (Base : lm.State → List LinkConfigEv → LinkCrossed → Prop) (mtu : U32) (config : memory.Config) : Relation lm :=
   fun limit s l h => (Base (unboundedReceive s) l h ∧ s.receive_limit = limit) ∧ Settled mtu config s
 
-/-- The same for a caller ahead of the link's clock. -/
+/-- The same for a caller ahead of the link's clock, and before the last number of it. -/
 def ahead (Behind : lm.State → U64 → List LinkConfigEv → LinkCrossed → Prop) (mtu : U32) (config : memory.Config) :
     AheadRelation lm :=
-  fun limit s t l h => Behind (unboundedReceive s) t l h ∧ s.receive_limit = limit ∧ Settled mtu config s
+  fun limit s t l h =>
+    Behind (unboundedReceive s) t l h ∧ s.receive_limit = limit ∧ Settled mtu config s ∧ t.val < U64.max
 
 variable {medium : Medium} {mtu : U32} {config : memory.Config} {c₀ : _root_.Link.Calls.Config}
   {Base : lm.State → List LinkConfigEv → LinkCrossed → Prop}
@@ -51,11 +52,11 @@ theorem Kind.tell (kind : Kind medium mtu c₀ Base Behind) {limit : Usize} {s :
   obtain ⟨ticks, one_time, after⟩ := kind.advance now rel.1 le
   have early : (Machines.callNow now).val ≤ now.val := by rw [Machines.callNow_val]; omega
   exact ⟨ran, _, justTime_of_only one_time early, ⟨after, rel.2.1⟩,
-    rel.2.2.after (.advance · ran) fun K old => K.advanced old ran⟩
+    rel.2.2.1.after (.advance · ran) fun K old => K.advanced old ran⟩
 
 theorem Kind.at_clock (kind : Kind medium mtu c₀ Base Behind) {limit : Usize} {s : lm.State}
     {l : List LinkConfigEv} {h : LinkCrossed} (rel : related Base mtu config limit s l h) :
-    ahead Behind mtu config limit s s.now l h := ⟨kind.here rel.1.1, rel.1.2, rel.2⟩
+    ahead Behind mtu config limit s s.now l h := ⟨kind.here rel.1.1, rel.1.2, rel.2, rel.2.called.ready.2.2.2.1⟩
 
 theorem Kind.limited (kind : Kind medium mtu c₀ Base Behind) : Limited (shipped lm) (related Base mtu config) := by
   intro limit s l h now frame rel over

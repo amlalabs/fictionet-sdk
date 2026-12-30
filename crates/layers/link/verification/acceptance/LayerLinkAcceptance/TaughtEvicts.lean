@@ -32,9 +32,6 @@ def evicts (gone : U32) : Learn := fun s address mac t insert announced =>
       rw [List.length_map]; exact s.neighbours.property) })
   else Link.learn LinkMemory.owned.mem s address mac t insert announced
 
-/-- The pair of `address` at `neighbourMac`, updated at `t`. -/
-def pair (address : U32) (t : Nat) : Link.Arp.Entry × Nat := (entryOf address neighbourMac, t)
-
 theorem held_pair (address : U32) (t : U64) (origin : Origin) (early : t.val ≤ 8) :
     pairAt 8 (held address t origin) = some (pair address t.val) := by
   have late : 8 < (held address t origin).until.val := by rw [held_until _ _ _ early]; omega
@@ -58,7 +55,8 @@ theorem on_full_table (gone : U32) (rule : TaughtRule (evicts gone)) :
   obtain ⟨s, filled⟩ := full
   have rows : (LinkMemory.rows s).Perm fullRows := by simpa using filled.rows
   obtain ⟨merged, s', ran, taught⟩ := rule s 8#u64 newcomer neighbourMac filled.reached
-    (by rw [filled.now]; decide) (by scalar_tac)
+    (by rw [filled.now]; decide)
+  rw [Machines.callNow_of_lt (by scalar_tac)] at taught
   have isFull : fullWithout (LinkMemory.rows s) newcomer = true := by
     rw [fullWithout, rows.all_eq]
     decide

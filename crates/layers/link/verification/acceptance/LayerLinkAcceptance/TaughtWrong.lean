@@ -36,7 +36,7 @@ def pairRow (address : U32) (mac : Std.Array U8 6#usize) (until_ : U64) : Neighb
 def keeping (s : LinkMemory.owned.State) (address : U32) (mac : Std.Array U8 6#usize) (until_ : U64) : LinkMemory.owned.State :=
   { s with neighbours := s.neighbours.set 0#usize (pairRow address mac until_) }
 
-private theorem unused_rows (t k : Nat) : (List.replicate k NO_NEIGHBOUR).filterMap (pairAt t) = [] := by
+theorem unused_rows (t k : Nat) : (List.replicate k NO_NEIGHBOUR).filterMap (pairAt t) = [] := by
   rw [List.filterMap_eq_nil_iff]
   intro n mem
   obtain ⟨_, rfl⟩ := List.mem_replicate.mp mem
@@ -61,7 +61,8 @@ theorem on_new_link {learn : Learn} (rule : TaughtRule learn) (address : U32) :
       Taught s 0#u64 address neighbourMac merged s' := by
   obtain ⟨s, made, start⟩ := LinkLayerAcceptance.started
   obtain ⟨merged, s', ran, taught⟩ :=
-    rule s 0#u64 address neighbourMac (.new made) (by rw [start.now]) (by scalar_tac)
+    rule s 0#u64 address neighbourMac (.new made) (by rw [start.now])
+  rw [Machines.callNow_of_lt (by scalar_tac)] at taught
   exact ⟨s, merged, s', start, ran, taught⟩
 
 theorem not_group {s : LinkMemory.owned.State} (start : LinkLayerAcceptance.Started s) : ¬ OfGroup s neighbour := by

@@ -65,7 +65,7 @@ theorem bare_kind {c₀ : _root_.Link.Calls.Config} {mtu : U32} (same : c₀.sta
       clock ▸ rel.1, by simpa using after⟩
   station := nofun
   learn := by
-    intro s s' t l h address mac merged rel ran
+    intro s s' t l h address mac merged rel _ ran
     obtain ⟨same, _, _, after⟩ := rel.2.learn_step ran
     exact ⟨by rw [same]; exact rel.1, after⟩
 
