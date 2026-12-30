@@ -1,3 +1,4 @@
+import Dns.Spec.Referral
 import Dns.Spec.Resolver
 import Dns.Spec.ZoneCutData
 
@@ -327,8 +328,9 @@ def DsAtCutRules (z : Zone) (cls : Fin (2 ^ 16)) (configured : List RR) (q full 
 /-- The rules each served zone `z` of the responder's `zones` sets for the
 response `full` to `q`: `ZoneAnswerComplete`, `ZoneWildcardRules` and
 `NegativeSoaTtl`, skipping `z`'s origin for a DS query whose RRset a served
-zone above the cut holds (`ParentDsAt`); and a DS query reaching one of `z`'s
-cuts is answered from `z` (`DsAtCutRules`). The child keeps its authority for
+zone above the cut holds (`ParentDsAt`); a DS query reaching one of `z`'s
+cuts is answered from `z` (`DsAtCutRules`); and a name below one of them gets
+the NS records of the cut (`ReferralRules`). The child keeps its authority for
 every other QTYPE, for every other name, and for a DS query at its origin when
 no served zone of its class has that cut (RFC 4035 3.1.4.1: an authoritative
 "no data" response). -/
@@ -337,7 +339,8 @@ def ServedZoneRules (zones : List (Zone × Fin (2 ^ 16) × List RR)) (q full : M
   ZoneAnswerComplete z.1 z.2.1 z.2.2 q full (ParentDsAt zones q z) minimalAny ∧
   ZoneWildcardRules z.1 z.2.1 z.2.2 q full (ParentDsAt zones q z) minimalAny ∧
   NegativeSoaTtl z.1 z.2.2 q full (ParentDsAt zones q z) ∧
-  DsAtCutRules z.1 z.2.1 z.2.2 q full
+  DsAtCutRules z.1 z.2.1 z.2.2 q full ∧
+  ReferralRules zones q full z
 
 /-- Per-message answer obligations for a decoded query `q` answered with full
 response `full` by responder `p` (RFC 1034, 1035, 2181, 2308, 3596, 4035, 6672):
@@ -353,8 +356,8 @@ response `full` by responder `p` (RFC 1034, 1035, 2181, 2308, 3596, 4035, 6672):
 * for normal standard queries (OPCODE 0, no QDCOUNT overflow, EDNS v0 or none),
   every served zone obeys `ServedZoneRules` (`ZoneAnswerComplete`,
   `ZoneWildcardRules` and `NegativeSoaTtl`, but at its origin for a DS query
-  that a served zone above the cut answers, and `DsAtCutRules`, RFC 4035
-  3.1.4.1), unless the response refuses a zone transfer (`TransferRefusal`,
+  that a served zone above the cut answers, `DsAtCutRules`, RFC 4035
+  3.1.4.1, and `ReferralRules`, RFC 1034 4.3.2 step 3b), unless the response refuses a zone transfer (`TransferRefusal`,
   RFC 1034 4.3.5) or reports a server failure (`ServerFailure`, RFC 1035
   4.1.1);
 * a CNAME loop the answer follows is signalled as an error, not NOERROR
