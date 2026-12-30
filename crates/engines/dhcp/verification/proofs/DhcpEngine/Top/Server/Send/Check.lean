@@ -64,9 +64,15 @@ theorem run_head (self : Dhcp.IPv4 → Prop) (cfg : Dhcp.ServerConfig) (r : Dhcp
            | .ackInform _ => none
            | _ => r.db.binding (cfg.key req rxIface))
           (Dhcp.netOf req rxIface) req want →
-        Dhcp.ServerSendShould self want x.1
-          (if req.has 54 = true then Dhcp.offerTo cfg [] (cfg.key req rxIface) req.xid
-           else none) x.2.1
+        ∃ prior, Dhcp.ServerSendShould self want x.1 prior x.2.1 ∧
+          match x.1 with
+          | .ackRequest _ => req.has 54 = true →
+            req.requestedIp = some x.2.1.yiaddr ∧
+            match prior with
+            | some o => Dhcp.offerTo cfg [] (cfg.key req rxIface) = some o ∧
+                o.yiaddr = x.2.1.yiaddr
+            | none => Dhcp.BindingRetry r.db r.now (cfg.key req rxIface) x.2.1
+          | _ => True
     | _ => True :=
   h 0 (by simp)
 
@@ -85,7 +91,7 @@ theorem refutes_nomsg : ¬ (srvSendRfc @mutReceive) := by
     (fun _ => offerWire) rfl
     (by intro i _; simp [mutReceive])
   have h0 := run_head _ _ _ _ hrun
-  have h1 := h0 (DhcpServerChoice.wantOf cfg _ _ _)
+  obtain ⟨_, h1, -⟩ := h0 (DhcpServerChoice.wantOf cfg _ _ _)
     (fun c => DhcpServerChoice.wantOf_choices cfg _ _ _ c)
   have h3 := message_should _ _ (h1.1 56)
   rw [offer_octets] at h3

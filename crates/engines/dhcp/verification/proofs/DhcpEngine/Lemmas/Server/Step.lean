@@ -121,6 +121,17 @@ def ReadContract : Prop :=
     | none => (∃ e, Dhcp.decode (octs payload.val) = .error e) ∨
         ∃ rd, Dhcp.decode (octs payload.val) = .ok rd ∧ Dhcp.Deviation.opMismatch ∈ rd.deviations
 
+/-- A selecting ACK agrees with an offer still on the books or with
+the live lease after the offer has gone. -/
+def Selection (inst : server.Memory M B O D Pl J) (config : server.config.Config)
+    (s : server.Server M B O D Pl J) (k : Dhcp.ClientKey) (ack : Dhcp.Message) : Prop :=
+  (∃ h ∈ offersOf inst s, scopedOf config.pools.val h.pool h.key = k ∧
+    ip h.address = ack.yiaddr ∧
+    ∀ c v w, Dhcp.isConfigParam c = true →
+      (c = 58 ∨ c = 59 → ack.durationOpt 51 = some (durOf h.lease)) →
+      ack.opts c = some v → paramsOf h.params c = some w → v = w) ∨
+  Dhcp.BindingRetry (dbOf inst s) (nowOf s) k ack
+
 /-- What a method of `receive` owes, given its result: from an invariant
 state, on a request `r` that is the spec's message `m` (received on the
 interface with address `iface`, with a reply buffer `out` of at least
@@ -147,10 +158,8 @@ def bindingFor (cfg : Dhcp.ServerConfig) (db : Dhcp.ServerDb) (m : Dhcp.Message)
 /-- What a method of `receive` owes for RFC 2131's SHOULDs on its reply and
 for the offers it holds. Its reply meets `ServerSendShould` with no earlier
 offer, under the section 4.3.1 selection; a DHCPACK to a DHCPREQUEST that
-carries a 'server identifier' answers an offer held for the client with the
-request's 'xid', no configuration parameter of the two conflicting (RFC
-2131 section 3.1 step 4), T1 and T2 of two lease times apart (section
-4.4.5). A DHCPOFFER is held, for the client and the 'xid' it carries, with
+carries a 'server identifier' meets `Selection` (RFC 2131 sections 3.1
+and 4.1). A DHCPOFFER is held, for the client and the address it gives, with
 its lease and every configuration parameter it carries, every other row
 held one held before and of another client. With no DHCPOFFER, every row
 held was held before. -/
@@ -161,17 +170,13 @@ def Holds (inst : server.Memory M B O D Pl J) (config : server.config.Config)
     (∀ want, (specCfg config).SelectOk
         (bindingFor (specCfg config) (dbOf inst s) m (ip iface) x.1)
         (Dhcp.netOf m (ip iface)) m want → Dhcp.ServerSendShould (selfOf config) want x.1 none x.2.1) ∧
-    (x.1 = .ackRequest m → m.has 54 = true → ∃ h ∈ offersOf inst s,
-      scopedOf config.pools.val h.pool h.key = (specCfg config).key m (ip iface) ∧
-      UInt32.ofNat h.xid.val = m.xid ∧
-      ∀ c v w, Dhcp.isConfigParam c = true →
-        (c = 58 ∨ c = 59 → x.2.1.durationOpt 51 = some (durOf h.lease)) →
-        x.2.1.opts c = some v →
-        paramsOf h.params c = some w → v = w)) ∧
+    (x.1 = .ackRequest m → m.has 54 = true →
+      m.requestedIp = some x.2.1.yiaddr ∧
+      Selection inst config s ((specCfg config).key m (ip iface)) x.2.1)) ∧
   (∀ x, replyOf m o out' = some x → x.1 = .offer m →
     ∃ nw ∈ offersOf inst s',
       scopedOf config.pools.val nw.pool nw.key = (specCfg config).key m (ip iface) ∧
-      UInt32.ofNat nw.xid.val = x.2.1.xid ∧
+      ip nw.address = x.2.1.yiaddr ∧
       x.2.1.durationOpt 51 = some (durOf nw.lease) ∧
       (∀ c v, Dhcp.isConfigParam c = true → x.2.1.opts c = some v →
         paramsOf nw.params c = some v) ∧

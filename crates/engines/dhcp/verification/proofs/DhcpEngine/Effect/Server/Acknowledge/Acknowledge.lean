@@ -10,6 +10,7 @@ step 4). Nothing when the address may not be given (`binding_of`,
 `grantable`), the hardware address quota is full (`hardware`,
 `lease_within_quota`), no lease can be given (`answered`, `ack_lease`), no
 row is free (`slot`) or the DHCPACK is not encoded (`params_of`, `acked`).
+A selecting retry without an offer checks its binding (`retry_ok`).
 Else the binding is written (`commit`), and the client's held offers let go
 (`forget_offer`) unless the request answers one; a DHCPACK whose parameters
 conflict with the offer it answers (`table::conflicts`) is a DHCPNAK instead
@@ -44,7 +45,7 @@ structure AckGrant (inst : server.Memory M B O D Pl J) (s : server.Server M B O 
   granted : server.receive.Server.grantable inst s pool key row a = ok true
   hardware : server.request.Request.hardware r = ok hw
   quota : server.acknowledge.Server.lease_within_quota inst s pool key row hw = ok true
-  answered : server.acknowledge.Server.answered inst s pool key kind r.header.xid = ok offer
+  answered : server.acknowledge.Server.answered inst s pool key kind = ok offer
   leased : server.acknowledge.Server.ack_lease inst s r row offer a = ok (some (lease, exp))
   slotted : server.acknowledge.Server.slot inst s row = ok (some sl)
   params : server.receive.Server.params_of inst s row = ok prm
@@ -54,25 +55,31 @@ structure AckGrant (inst : server.Memory M B O D Pl J) (s : server.Server M B O 
 buffer `out1`. -/
 inductive AckAfter (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (r : server.request.Request) (pool : Usize) (key : server.Key) (hw : server.Hardware)
+    (kind : server.receive.RequestKind) (row : Option Usize)
     (a : U32) (lease : Duration) (exp : Option U64) (sl : Usize) (out1 : Slice U8) :
     Option server.Offer → Option (Usize × server.Dest × server.Params) →
     Option server.Outcome × server.Server M B O D Pl J × Slice U8 → Prop
   | unencoded {offer : Option server.Offer} :
-      AckAfter inst s r pool key hw a lease exp sl out1 offer none (none, s, out1)
+      AckAfter inst s r pool key hw kind row a lease exp sl out1 offer none (none, s, out1)
+  | refused {len : Usize} {dest : server.Dest} {recorded : server.Params}
+      (retry : server.acknowledge.Server.retry_ok inst s kind row recorded = ok false) :
+      AckAfter inst s r pool key hw kind row a lease exp sl out1 none (some (len, dest, recorded))
+        (none, s, out1)
   | fresh {len : Usize} {dest : server.Dest} {recorded : server.Params}
       {s1 s2 : server.Server M B O D Pl J}
+      (retry : server.acknowledge.Server.retry_ok inst s kind row recorded = ok true)
       (commit : server.acknowledge.Server.commit inst s sl
         { pool, key, hardware := hw, address := a, expires_s := exp,
           state := .Live, params := recorded } = ok s1)
       (forget : server.acknowledge.Server.forget_offer inst s1 key = ok s2) :
-      AckAfter inst s r pool key hw a lease exp sl out1 none (some (len, dest, recorded))
+      AckAfter inst s r pool key hw kind row a lease exp sl out1 none (some (len, dest, recorded))
         (some (.Commit sl len dest), s2, out1)
   | conflict {o : server.Offer} {len : Usize} {dest : server.Dest} {recorded : server.Params}
       {oc : server.Outcome} {out2 : Slice U8}
       (conflicts : server.table.conflicts o.params recorded
         (DhcpEffect.durLe o.lease lease && DhcpEffect.durLe lease o.lease) = ok true)
       (nak : server.acknowledge.Server.nak inst s r pool out1 = ok (oc, out2)) :
-      AckAfter inst s r pool key hw a lease exp sl out1 (some o) (some (len, dest, recorded))
+      AckAfter inst s r pool key hw kind row a lease exp sl out1 (some o) (some (len, dest, recorded))
         (some oc, s, out2)
   | answers {o : server.Offer} {len : Usize} {dest : server.Dest} {recorded : server.Params}
       {s1 : server.Server M B O D Pl J}
@@ -81,7 +88,7 @@ inductive AckAfter (inst : server.Memory M B O D Pl J) (s : server.Server M B O 
       (commit : server.acknowledge.Server.commit inst s sl
         { pool, key, hardware := hw, address := a, expires_s := exp,
           state := .Live, params := recorded } = ok s1) :
-      AckAfter inst s r pool key hw a lease exp sl out1 (some o) (some (len, dest, recorded))
+      AckAfter inst s r pool key hw kind row a lease exp sl out1 (some o) (some (len, dest, recorded))
         (some (.Commit sl len dest), s1, out1)
 
 /-- A run of `acknowledge`, one constructor per outcome. -/
@@ -109,7 +116,7 @@ inductive AckRun (inst : server.Memory M B O D Pl J) (s : server.Server M B O D 
       (granted : server.receive.Server.grantable inst s pool key row a = ok true)
       (hardware : server.request.Request.hardware r = ok hw)
       (quota : server.acknowledge.Server.lease_within_quota inst s pool key row hw = ok true)
-      (answered : server.acknowledge.Server.answered inst s pool key kind r.header.xid =
+      (answered : server.acknowledge.Server.answered inst s pool key kind =
         ok offer)
       (leased : server.acknowledge.Server.ack_lease inst s r row offer a = ok none) :
       AckRun inst s r pool key kind out (none, s, out)
@@ -120,7 +127,7 @@ inductive AckRun (inst : server.Memory M B O D Pl J) (s : server.Server M B O D 
       (granted : server.receive.Server.grantable inst s pool key row a = ok true)
       (hardware : server.request.Request.hardware r = ok hw)
       (quota : server.acknowledge.Server.lease_within_quota inst s pool key row hw = ok true)
-      (answered : server.acknowledge.Server.answered inst s pool key kind r.header.xid =
+      (answered : server.acknowledge.Server.answered inst s pool key kind =
         ok offer)
       (leased : server.acknowledge.Server.ack_lease inst s r row offer a =
         ok (some (lease, exp)))
@@ -134,7 +141,7 @@ inductive AckRun (inst : server.Memory M B O D Pl J) (s : server.Server M B O D 
       (acked : server.acknowledge.acked
         { config := s.config, pool, key, request := r, joined := j, binding := prm }
         a lease out = ok (o3, out1))
-      (after : AckAfter inst s r pool key hw a lease exp sl out1 offer o3 res) :
+      (after : AckAfter inst s r pool key hw kind row a lease exp sl out1 offer o3 res) :
       AckRun inst s r pool key kind out res
 
 theorem acknowledge_to_run (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
@@ -182,10 +189,16 @@ theorem acknowledge_to_run (inst : server.Memory M B O D Pl J) (s : server.Serve
   obtain ⟨len, dest, recorded⟩ := x
   cases offer with
   | none =>
+    obtain ⟨retry, hr, h⟩ := bind_ok_iff.1 h
+    cases retry
+    · simp only [Bool.false_eq_true, ↓reduceIte] at h
+      cases ok_inj h
+      exact .refused hr
+    simp only [↓reduceIte] at h
     obtain ⟨s1, hs1, h⟩ := bind_ok_iff.1 h
     obtain ⟨s2, hs2, h⟩ := bind_ok_iff.1 h
     cases ok_inj h
-    exact .fresh hs1 hs2
+    exact .fresh hr hs1 hs2
   | some o =>
     simp only [DhcpEffect.dur_le_eq, bind_ok] at h
     obtain ⟨cf, hcf, h⟩ := bind_ok_iff.1 h
@@ -201,18 +214,22 @@ theorem acknowledge_to_run (inst : server.Memory M B O D Pl J) (s : server.Serve
 
 private theorem ack_some_tail (inst : server.Memory M B O D Pl J)
     (s : server.Server M B O D Pl J) (r : server.request.Request) (pool : Usize)
-    (key : server.Key) (hw : server.Hardware) (a : U32) (offer : Option server.Offer)
+    (key : server.Key) (hw : server.Hardware) (kind : server.receive.RequestKind) (row : Option Usize)
+    (a : U32) (offer : Option server.Offer)
     (lease : Duration) (exp : Option U64) (sl : Usize) (out1 : Slice U8)
     (length : Usize) (dest : server.Dest) (recorded : server.Params)
     (res : Option server.Outcome × server.Server M B O D Pl J × Slice U8)
-    (ht : AckAfter inst s r pool key hw a lease exp sl out1 offer (some (length, dest, recorded)) res) :
+    (ht : AckAfter inst s r pool key hw kind row a lease exp sl out1 offer (some (length, dest, recorded)) res) :
     (match (generalizing := false) offer with
       | none => do
-        let self1 ← server.acknowledge.Server.commit inst s sl
-          { pool := pool, key := key, hardware := hw, address := a, expires_s := exp,
-            state := server.LeaseState.Live, params := recorded }
-        let self2 ← server.acknowledge.Server.forget_offer inst self1 key
-        ok (some (server.Outcome.Commit sl length dest), self2, out1)
+        let retry ← server.acknowledge.Server.retry_ok inst s kind row recorded
+        if retry then do
+          let self1 ← server.acknowledge.Server.commit inst s sl
+            { pool := pool, key := key, hardware := hw, address := a, expires_s := exp,
+              state := server.LeaseState.Live, params := recorded }
+          let self2 ← server.acknowledge.Server.forget_offer inst self1 key
+          ok (some (server.Outcome.Commit sl length dest), self2, out1)
+        else ok (none, s, out1)
       | some o4 => do
         let b2 ← dur_le o4.lease lease
         let b3 ← dur_le lease o4.lease
@@ -226,7 +243,8 @@ private theorem ack_some_tail (inst : server.Memory M B O D Pl J)
               state := server.LeaseState.Live, params := recorded }
           ok (some (server.Outcome.Commit sl length dest), self1, out1)) = ok res := by
   cases ht with
-  | fresh hs1 hs2 => simp only [hs1, bind_ok, hs2]
+  | refused hr => simp only [hr, bind_ok, Bool.false_eq_true, ↓reduceIte]
+  | fresh hr hs1 hs2 => simp only [hr, bind_ok, ↓reduceIte, hs1, hs2]
   | conflict hcf hn =>
     simp only [DhcpEffect.dur_le_eq, hcf, bind_ok, ↓reduceIte]
     rw [hn, DhcpServerDraft.bind_ok₂]
@@ -235,14 +253,15 @@ private theorem ack_some_tail (inst : server.Memory M B O D Pl J)
 
 private theorem ack_granted_tail (inst : server.Memory M B O D Pl J)
     (s : server.Server M B O D Pl J) (r : server.request.Request) (pool : Usize)
-    (key : server.Key) (hw : server.Hardware) (a : U32) (offer : Option server.Offer)
+    (key : server.Key) (hw : server.Hardware) (kind : server.receive.RequestKind) (row : Option Usize)
+    (a : U32) (offer : Option server.Offer)
     (lease : Duration) (exp : Option U64) (sl : Usize) (prm : server.Params)
     (j out out1 : Slice U8) (o3 : Option (Usize × server.Dest × server.Params))
     (res : Option server.Outcome × server.Server M B O D Pl J × Slice U8)
     (hk : server.acknowledge.acked
       { config := s.config, pool := pool, key := key, request := r, joined := j, binding := prm }
       a lease out = ok (o3, out1))
-    (ht : AckAfter inst s r pool key hw a lease exp sl out1 offer o3 res) :
+    (ht : AckAfter inst s r pool key hw kind row a lease exp sl out1 offer o3 res) :
     (do
       let (o3', out1') ←
         server.acknowledge.acked
@@ -254,11 +273,14 @@ private theorem ack_granted_tail (inst : server.Memory M B O D Pl J)
         let (length, dest, recorded) := r_1
         match (generalizing := false) offer with
         | none => do
-          let self1 ← server.acknowledge.Server.commit inst s sl
-            { pool := pool, key := key, hardware := hw, address := a, expires_s := exp,
-              state := server.LeaseState.Live, params := recorded }
-          let self2 ← server.acknowledge.Server.forget_offer inst self1 key
-          ok (some (server.Outcome.Commit sl length dest), self2, out1')
+          let retry ← server.acknowledge.Server.retry_ok inst s kind row recorded
+          if retry then do
+            let self1 ← server.acknowledge.Server.commit inst s sl
+              { pool := pool, key := key, hardware := hw, address := a, expires_s := exp,
+                state := server.LeaseState.Live, params := recorded }
+            let self2 ← server.acknowledge.Server.forget_offer inst self1 key
+            ok (some (server.Outcome.Commit sl length dest), self2, out1')
+          else ok (none, s, out1')
         | some o4 => do
           let b2 ← dur_le o4.lease lease
           let b3 ← dur_le lease o4.lease
@@ -276,7 +298,7 @@ private theorem ack_granted_tail (inst : server.Memory M B O D Pl J)
   | none => cases ht; rfl
   | some r_1 =>
     rcases r_1 with ⟨length, dest, recorded⟩
-    exact ack_some_tail inst s r pool key hw a offer lease exp sl out1 length dest recorded res ht
+    exact ack_some_tail inst s r pool key hw kind row a offer lease exp sl out1 length dest recorded res ht
 
 theorem acknowledge_of_run (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (r : server.request.Request) (pool : Usize) (key : server.Key)
@@ -299,7 +321,7 @@ theorem acknowledge_of_run (inst : server.Memory M B O D Pl J) (s : server.Serve
   | granted g hk ht =>
     simp only [g.address, bind_ok, g.binding, g.granted, ↓reduceIte, g.hardware, g.quota,
       g.answered, g.leased, g.slotted, g.params, g.joined]
-    exact ack_granted_tail _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hk ht
+    exact ack_granted_tail _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hk ht
 
 /-- The effect lemma of `acknowledge::Server::acknowledge`. -/
 theorem acknowledge_effect (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)

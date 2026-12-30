@@ -1,6 +1,6 @@
 import DhcpEngine.Lemmas.Server.CommitR
 import DhcpEngine.Lemmas.Server.Vendor
-import DhcpEngine.Lemmas.Server.Answered
+import DhcpEngine.Lemmas.Server.Retry
 import DhcpEngine.Lemmas.Server.OutLen
 import DhcpEngine.Effect.Server.Top.ParamsEmpty
 import DhcpEngine.Effect.Server.Request.RequestAddress
@@ -17,7 +17,7 @@ spec's `AckCommits` allows, keeping the invariant, or, to a SELECTING
 request whose DHCPACK would carry a configuration parameter in conflict
 with the offer the client answers, changes nothing and answers with a
 DHCPNAK (through `NakContract`). A DHCPACK to a SELECTING request answers
-an offer held for the client with the request's 'xid', no configuration
+the client's offer or live lease of the requested address, no configuration
 parameter of the two in conflict (RFC 2131 section 3.1 step 4); it holds no
 offer it did not hold before. -/
 
@@ -127,14 +127,9 @@ structure AckCommit (s : server.Server M B O D Pl J) (m : Dhcp.Message) (rx : Dh
       (Dhcp.netOf m rx) m want →
     Dhcp.TimersReturned (selfOf s.config) want (.ackRequest m)
       (msgOf (octs (out'.val.take len.val)))
-  held_offer : m.has 54 = true → ∃ h ∈ offersOf inst s,
-    scopedOf s.config.pools.val h.pool h.key = (specCfg s.config).key m rx ∧
-    UInt32.ofNat h.xid.val = m.xid ∧
-    ∀ c v w, Dhcp.isConfigParam c = true →
-      (c = 58 ∨ c = 59 →
-        (msgOf (octs (out'.val.take len.val))).durationOpt 51 = some (durOf h.lease)) →
-      (msgOf (octs (out'.val.take len.val))).opts c = some v →
-      paramsOf h.params c = some w → v = w
+  selection : m.has 54 = true →
+    m.requestedIp = some (msgOf (octs (out'.val.take len.val))).yiaddr ∧
+    Selection inst s.config s ((specCfg s.config).key m rx) (msgOf (octs (out'.val.take len.val)))
 
 /-- What `acknowledge` does. -/
 structure AckDone (s : server.Server M B O D Pl J) (m : Dhcp.Message) (rx : Dhcp.IPv4)
@@ -174,8 +169,6 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
     (kind : server.receive.RequestKind)
     (hkind : server.receive.request_kind r = ok (some kind))
     (hk54 : m.has 54 = true → ∃ q a, kind = .Selecting q a)
-    (hans : ∀ q a, kind = .Selecting q a →
-      ∃ o, server.acknowledge.Server.answered inst s pool key kind r.header.xid = ok (some o))
     (o : Option server.Outcome) (s' : server.Server M B O D Pl J) (out' : Slice U8)
     (h : server.acknowledge.Server.acknowledge inst s r pool key kind out = ok (o, s', out')) :
     (o = none ∧ s' = s ∧ out'.val.length = out.val.length) ∨ (∃ oc, o = some oc ∧ AckDone inst s m rx oc s' out') ∨
@@ -226,13 +219,13 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
             hrowv g.granted
           have hoffer := g.answered
           obtain ⟨offer', hoffer', hofferv⟩ := DhcpServerAnswered.answered_spec inst s.config laws
-            s hI pool key hklen kind r.header.xid
+            s hI pool key hklen kind
           rw [hoffer] at hoffer'
           cases DhcpServerEffect.ok_inj hoffer'
           have hks := request_kind_spec r kind hkind
           have hoffok : ∀ o, offer = some o → OfferOk s.config o ∧ r.header.ciaddr = 0#u32 := by
             intro o ho
-            obtain ⟨hmem, -, -, ⟨-, q, a', ⟨hq, -⟩⟩⟩ := hofferv o ho
+            obtain ⟨hmem, -, -, ⟨q, a', ⟨hq, -⟩⟩⟩ := hofferv o ho
             subst hq
             exact ⟨hI.offers o hmem, hks.2.2⟩
           have hlf := ack_lease_spec inst laws s hI r m hr row hrowlen offer
@@ -321,7 +314,7 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
             have hglen := hgf.out_len
             have hoff54 : ∀ o, offer = some o → m.has 54 = true := by
               intro o ho
-              obtain ⟨-, -, -, ⟨-, q, a', ⟨hq, -⟩⟩⟩ := hofferv o ho
+              obtain ⟨-, -, -, ⟨q, a', ⟨hq, -⟩⟩⟩ := hofferv o ho
               have hsv := hr.serverId
               subst hq
               rw [hks.1] at hsv
@@ -362,15 +355,9 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
                 s2.offers_len.val ≤ (viewO inst s2).length →
                 offersOf inst s2 = (offersOf inst s1).filter q →
                 PlacesGeom inst s2 → PlacesCounts inst s2 →
-                (m.has 54 = true → ∃ h ∈ offersOf inst s,
-                  scopedOf s.config.pools.val h.pool h.key = (specCfg s.config).key m rx ∧
-                  UInt32.ofNat h.xid.val = m.xid ∧
-                  ∀ c v w, Dhcp.isConfigParam c = true →
-                    (c = 58 ∨ c = 59 →
-                      (msgOf (octs (out1.val.take len.val))).durationOpt 51 =
-                        some (durOf h.lease)) →
-                    (msgOf (octs (out1.val.take len.val))).opts c = some v →
-                    paramsOf h.params c = some w → v = w) →
+                (m.has 54 = true →
+                  Selection inst s.config s ((specCfg s.config).key m rx)
+                    (msgOf (octs (out1.val.take len.val)))) →
                 AckDone inst s m rx (.Commit sl len dest) s2 out1 := by
               intro q s1 s2 nb hcommit hnb f2now f2cfg f2blen f2dlen f2b f2decl f2j f2m f2heads
                 f2olen f2off f2pg f2pc hheld54
@@ -472,7 +459,12 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
                 commit := ⟨{
                   slot := sl, len := len, dest := dest, outcome := rfl, facts := hfacts,
                   commits := ?_, has_56 := h56, timers := fun want hw => htimes want hw,
-                  held_offer := hheld54
+                  selection := fun h54 => ⟨by
+                    obtain ⟨q, a', hq⟩ := hk54 h54
+                    subst hq
+                    have hc : m.ciaddr = 0 := by rw [hr.ciaddr, hks.2.2]; rfl
+                    rw [hy]
+                    simpa [Dhcp.Message.requestAddr, hc] using hra, hheld54 h54⟩
                 }⟩
                 inv := ?_
                 now := f2now.trans c1now
@@ -551,8 +543,11 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
               · rw [hoffers2] at hx
                 exact List.mem_of_mem_filter hx
             cases ht with
-            | @fresh len dest recorded s1 s2 hcommit hforget =>
-              -- not a SELECTING request: the client's held offers go
+            | refused =>
+              cases hres
+              exact Or.inl ⟨rfl, rfl, hglen⟩
+            | @fresh len dest recorded s1 s2 hretry hcommit hforget =>
+              -- No offer remains. A selecting ACK requires a live binding.
               have h := hres.symm
               simp only [Prod.mk.injEq] at h
               obtain ⟨ho, hs2, hout⟩ := h
@@ -581,9 +576,27 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
                 hf2.heads hf2.offers_len_le hf2.offers_eq hf2.places_geom hf2.places_counts
                 (fun h54 => ?_)
               obtain ⟨q, a', hq⟩ := hk54 h54
-              obtain ⟨o', ho'⟩ := hans q a' hq
-              rw [hoffer] at ho'
-              simp at ho'
+              right
+              subst hq
+              have ha := request_addr_requested r m hr a a' hra hks.2.2 hks.2.1
+              subst a'
+              obtain ⟨v, hv, hs⟩ := DhcpServerRetry.retry_spec inst laws s hI
+                (.Selecting q a) row hrowlen recorded hrc hre
+              rw [hretry] at hv
+              obtain ⟨retry⟩ := hs q a rfl (DhcpServerEffect.ok_inj hv).symm
+              obtain ⟨_, b1, hb1, ⟨_, hdb⟩⟩ := hfsome retry.index retry.found
+              rw [retry.read] at hb1
+              cases hb1
+              rw [hkey]
+              refine ⟨?_, bindingOf retry.binding, ?_, ?_, ?_⟩
+              · rw [hy]
+                exact DhcpServerRetry.no_offer inst s hI pool hp key hklen q a hoffer
+              · rw [active_of _ _ retry.binding _ hdb, retry.holds.1]
+                rfl
+              · rw [hy]
+                exact congrArg ip retry.holds.2
+              · intro c x y hc hx hy'
+                exact retry.agrees c x y (hparams c x hc hx) hy'
             | @conflict ofr len dest recorded o5 out2 _ hnak =>
               -- a configuration parameter in conflict with the offer: a DHCPNAK
               have h2 := hres.symm
@@ -593,7 +606,7 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
               right; right
               have hRP1 : ReplyPremises s.config pool key r j m rx out1 :=
                 { hRP with room := by rw [hglen]; exact hRP.room }
-              obtain ⟨-, -, -, ⟨-, q, a', ⟨hq, -⟩⟩⟩ := hofferv ofr rfl
+              obtain ⟨-, -, -, ⟨q, a', ⟨hq, -⟩⟩⟩ := hofferv ofr rfl
               have hsv := hr.serverId
               subst hq
               rw [hks.1] at hsv
@@ -602,7 +615,7 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
               exact ⟨o5, rfl, rfl, ⟨h54,
                 hn s pool key r j m rx (dbOf inst s) out1 o5 out2 hj hRP1 htype hnak⟩⟩
             | @answers ofr len dest recorded s1 hcf' hcommit =>
-              obtain ⟨hmem, hopool, hokey, ⟨hoxid, -⟩⟩ := hofferv ofr rfl
+              obtain ⟨hmem, hopool, hokey, ⟨q, a', ⟨hq, ha⟩⟩⟩ := hofferv ofr rfl
               have hok := hI.offers ofr hmem
               obtain ⟨cf, hcf, hcfv⟩ := DhcpServerAnswered.conflicts_spec ofr.params recorded
                 (DhcpEffect.durLe ofr.lease lease && DhcpEffect.durLe lease ofr.lease)
@@ -627,10 +640,11 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
                 rfl rfl rfl rfl rfl rfl rfl rfl rfl
                 (by simp only [viewO, hc1.offers, hc1.offers_len]; exact hI.olen) (by rw [List.filter_true])
                 hc1.places_geom hc1.places_counts
-                (fun _ => ⟨ofr, hmem, ?_, ⟨?_, ?_⟩⟩)
+                (fun _ => Or.inl ⟨ofr, hmem, ?_, ?_, ?_⟩)
               · rw [hkey]
                 simp [scopedOf, hopool, hokey]
-              · rw [hoxid, hr.xid]
+              · subst hq
+                rw [ha, hy, request_addr_requested r m hr a a' hra hks.2.2 hks.2.1]
               · intro c v w hc hlease hv hw
                 exact (hcfv rfl c w v (fun ht => DhcpServerAnswered.same_lease
                   (Option.some.inj ((hlease ht).symm.trans hdur))) hw (hparams c v hc hv)).symm

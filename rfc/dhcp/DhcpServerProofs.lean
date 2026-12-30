@@ -309,6 +309,28 @@ theorem initReboot_unknown_silent {self : IPv4 → Prop} {cfg : ServerConfig} {n
   simp only [h54, Bool.false_eq_true, ↓reduceIte] at h
   exact h.1 hi hb hn
 
+/-- A run that meets `ServerRunSendShould` returns both timers wherever a
+reply can carry them. -/
+theorem run_send_should_timers_both {self : IPv4 → Prop} {cfg : ServerConfig}
+    {run : List ServerRunStep} (h : ServerRunSendShould self cfg run) :
+    ServerRunTimersBoth self cfg run := by
+  intro i hi
+  have hs := h i hi
+  revert hs
+  split
+  next rxIface req x _ =>
+    intro hs want hsel hp
+    obtain ⟨_, h', -⟩ := hs want hsel
+    rcases x with ⟨s, m, rest⟩
+    cases s with
+    | offer _ => exact send_should_timers_both h' (Or.inl rfl) hp
+    | ackRequest _ => exact send_should_timers_both h' (Or.inr rfl) hp
+    | ackInform _ => trivial
+    | nak _ => trivial
+  · intro _
+    trivial
+
+#print axioms run_send_should_timers_both
 #print axioms server_step_total
 #print axioms decline_marks
 #print axioms idle_fails_decline

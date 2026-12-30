@@ -47,13 +47,13 @@ inductive TailRest (inst : server.Memory M B O D Pl J) (s : server.Server M B O 
     server.Outcome × server.Server M B O D Pl J × Slice U8 → Prop
   /-- The form allows a DHCPACK and `acknowledge` answers. -/
   | acked {oc : server.Outcome} {s1 : server.Server M B O D Pl J} {out1 : Slice U8}
-      (may : server.acknowledge.Server.may_acknowledge inst s p key k r.header.xid = ok true)
+      (may : server.acknowledge.Server.may_acknowledge inst s p key k = ok true)
       (ack : server.acknowledge.Server.acknowledge inst s r p key k out = ok (some oc, s1, out1)) :
       TailRest inst s r key p k out (oc, s1, out1)
   /-- The form allows a DHCPACK, none is given, and the client's notion is
   wrong: the DHCPNAK `nak` gives. -/
   | unacked_nak {oc : server.Outcome} {s1 : server.Server M B O D Pl J} {out1 out2 : Slice U8}
-      (may : server.acknowledge.Server.may_acknowledge inst s p key k r.header.xid = ok true)
+      (may : server.acknowledge.Server.may_acknowledge inst s p key k = ok true)
       (ack : server.acknowledge.Server.acknowledge inst s r p key k out = ok (none, s1, out1))
       (wrong : server.acknowledge.Server.should_nak inst s1 p key k = ok true)
       (nak : server.acknowledge.Server.nak inst s1 r p out1 = ok (oc, out2)) :
@@ -61,21 +61,21 @@ inductive TailRest (inst : server.Memory M B O D Pl J) (s : server.Server M B O 
   /-- The form allows a DHCPACK, none is given, the client's notion is not
   wrong: silent. -/
   | unacked_silent {s1 : server.Server M B O D Pl J} {out1 : Slice U8}
-      (may : server.acknowledge.Server.may_acknowledge inst s p key k r.header.xid = ok true)
+      (may : server.acknowledge.Server.may_acknowledge inst s p key k = ok true)
       (ack : server.acknowledge.Server.acknowledge inst s r p key k out = ok (none, s1, out1))
       (wrong : server.acknowledge.Server.should_nak inst s1 p key k = ok false) :
       TailRest inst s r key p k out (.Silent, s1, out1)
   /-- The form allows no DHCPACK, the client's notion is wrong: the DHCPNAK
   `nak` gives. -/
   | nak {oc : server.Outcome} {out1 : Slice U8}
-      (may : server.acknowledge.Server.may_acknowledge inst s p key k r.header.xid = ok false)
+      (may : server.acknowledge.Server.may_acknowledge inst s p key k = ok false)
       (wrong : server.acknowledge.Server.should_nak inst s p key k = ok true)
       (nak : server.acknowledge.Server.nak inst s r p out = ok (oc, out1)) :
       TailRest inst s r key p k out (oc, s, out1)
   /-- The form allows no DHCPACK, the client's notion is not wrong:
   silent. -/
   | silent
-      (may : server.acknowledge.Server.may_acknowledge inst s p key k r.header.xid = ok false)
+      (may : server.acknowledge.Server.may_acknowledge inst s p key k = ok false)
       (wrong : server.acknowledge.Server.should_nak inst s p key k = ok false) :
       TailRest inst s r key p k out (.Silent, s, out)
 

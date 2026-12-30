@@ -13,9 +13,8 @@ the run's trace (the trace of `srvRunsRfc`) meets
 under the RFC 2131 section 4.3.1 selection (the 'message' option, no
 'yiaddr' in a DHCPACK to a DHCPINFORM, T1 and T2 as `Dhcp.TimersReturned`
 asks under the MUSTs), and a DHCPACK to a DHCPREQUEST carrying a 'server
-identifier' has no configuration parameter in conflict with the DHCPOFFER
-the run sent earlier to that client with the request's 'xid'
-(`Dhcp.offerTo`, RFC 2131 section 3.1 step 4).
+identifier' gives the requested address and agrees with the latest offer
+or, after the hold, the live binding (RFC 2131 sections 3.1 and 4.1).
 
 The statement takes `receive` as a parameter (`srvSendRfc`), so that
 `DhcpEngineServerSendCheck`'s refutation states it over a mutant
@@ -109,7 +108,7 @@ theorem send_rfc_of : srvSendRfc server.Server.receive := by
 alone: in every run of the translated server from `Server::new`, on every
 configuration it accepts and every lawful memory, every reply meets
 `Dhcp.ServerSendShould`, a DHCPACK to a SELECTING request measured against
-the DHCPOFFER the run sent the client with the request's 'xid'. -/
+the latest offer or the live binding for the requested address. -/
 theorem server_send_should_rfc : srvSendRfc server.Server.receive := send_rfc_of
 
 /-- RFC 2131 section 4.4.5 "The server SHOULD return T1 and T2" as first

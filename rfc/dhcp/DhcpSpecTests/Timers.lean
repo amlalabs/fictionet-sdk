@@ -341,10 +341,9 @@ private theorem want_none (b : Option Binding) (hb : b = none) (req : Message)
   exact hc
 
 private theorem dora2_offerTo (a : Message) :
-    offerTo cfg ((dora2 a).take 1) (cfg.key request iface) request.xid = some fullOffer := by
+    offerTo cfg ((dora2 a).take 1) (cfg.key request iface) = some fullOffer := by
   have hk : cfg.key discoverMessage iface = cfg.key request iface := by decide +kernel
-  have hx : fullOffer.xid = request.xid := by decide +kernel
-  simp [dora2, offerTo, hk, hx]
+  simp [dora2, offerTo, hk]
 
 /-- The DHCPACK with T1 and T2 as the offer gave them. -/
 private def goodAck : Message := timedAck [0, 0, 14, 16] [(58, [0, 0, 7, 8]), (59, [0, 0, 12, 78])]
@@ -355,9 +354,10 @@ private def laterAck : Message := timedAck [0, 0, 14, 6] [(58, [0, 0, 7, 3]), (5
 /-- The ACK step of `dora2 a`, as `ServerRunSendShould` reads it. -/
 private def ackShould (a : Message) : Prop :=
   ∀ want, cfg.SelectOk (db0.binding (cfg.key request iface)) (netOf request iface) request want →
-    ServerSendShould self want (.ackRequest request)
-      (if request.has 54 = true then offerTo cfg ((dora2 a).take 1) (cfg.key request iface)
-        request.xid else none) a
+    ∃ prior, ServerSendShould self want (.ackRequest request) prior a ∧
+      (request.has 54 = true → request.requestedIp = some a.yiaddr ∧ match prior with
+        | some o => offerTo cfg ((dora2 a).take 1) (cfg.key request iface) = some o ∧ o.yiaddr = a.yiaddr
+        | none => BindingRetry db0 0 (cfg.key request iface) a)
 
 /-- Positive witness: a DHCPACK whose parameters are the offer's, or whose timers differ with the lease time, meets
 `ServerRunSendShould` on the run. -/
@@ -367,13 +367,13 @@ theorem run_send_should_pos (a : Message) (is : a = goodAck ∨ a = laterAck) : 
   | 0, _ =>
     intro want hw
     rw [want_none _ rfl _ discover_opts.1 discover_opts.2.1 want hw]
-    exact send_should_offer
+    exact ⟨none, send_should_offer, trivial⟩
   | 1, _ =>
     show ackShould a
     intro want hw
     rw [want_none _ rfl _ request_opts.1 request_opts.2.1 want hw]
-    have h54 : request.has 54 = true := by decide +kernel
-    rw [if_pos_eq h54, dora2_offerTo]
+    refine ⟨some fullOffer, ?_, fun _ => ⟨?_, dora2_offerTo a, ?_⟩⟩
+    all_goals try (rcases is with rfl | rfl <;> decide +kernel)
     refine ⟨rules_should _ (Or.inr rfl) _ ?_, trivial, ?_, ?_⟩ <;> rcases is with rfl | rfl
     iterate 2
       · intro k h1 h2
@@ -406,8 +406,18 @@ theorem run_send_should_conflict :
   intro h
   have h1 : ackShould (timedAck [0, 0, 14, 16] [(58, [0, 0, 3, 232]), (59, [0, 0, 12, 78])]) := h 1 (by decide)
   have h54 : request.has 54 = true := by decide +kernel
-  have := (h1 (fun _ => none) (select_none none rfl request request_opts.1 request_opts.2.1)).2.2.1
-  rw [if_pos_eq h54, dora2_offerTo] at this
+  obtain ⟨prior, hs, hp⟩ := h1 (fun _ => none)
+    (select_none none rfl request request_opts.1 request_opts.2.1)
+  have hp := (hp h54).2
+  cases prior with
+  | none =>
+    obtain ⟨-, b, hb, -⟩ := hp
+    cases hb
+  | some o =>
+  have hp := hp.1
+  rw [dora2_offerTo] at hp
+  cases hp
+  have := hs.2.2.1
   have h58 := this 58 (by decide) (by decide +kernel) (by decide +kernel) (by decide +kernel)
   revert h58
   decide +kernel

@@ -439,12 +439,11 @@ theorem request_kind_spec (r : server.request.Request) (k : server.receive.Reque
 
 theorem may_ack_reboot (s : server.Server M B O D Pl J) (pool : Usize) (key : server.Key)
     (a : U32) (_hp : pool.val < s.config.pools.val.length)
-    (xid : U32)
-    (h : server.acknowledge.Server.may_acknowledge inst s pool key (.Rebooting a) xid = ok true) :
+    (h : server.acknowledge.Server.may_acknowledge inst s pool key (.Rebooting a) = ok true) :
     ∃ j, server.receive.Server.binding_of inst s pool key = ok (some j) := by
-  suffices ∀ res, DhcpServerAck.MayAckRun inst s pool key xid (.Rebooting a) res → res = true →
+  suffices ∀ res, DhcpServerAck.MayAckRun inst s pool key (.Rebooting a) res → res = true →
       ∃ j, server.receive.Server.binding_of inst s pool key = ok (some j) from
-    this _ ((DhcpServerAck.may_acknowledge_effect inst s pool key _ xid _).1 h) rfl
+    this _ ((DhcpServerAck.may_acknowledge_effect inst s pool key _ _).1 h) rfl
   intro res hr hres
   cases hr with
   | reboot_off => cases hres

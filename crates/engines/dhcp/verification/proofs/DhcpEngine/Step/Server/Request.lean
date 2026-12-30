@@ -15,8 +15,8 @@ gets no reply; a DHCPNAK changes no lease, and follows a DHCPACK that could not 
 built when the client's notion is wrong; a DHCPACK commits the binding
 (`AckCommits`). Its replies meet `ServerReplyOk` through `GrantContract`
 and `NakContract`, and RFC 2131's SHOULDs on a reply (`Holds`): a DHCPACK to
-a SELECTING request answers the offer held for the client with the
-request's 'xid', no configuration parameter of the two in conflict, and
+a SELECTING request answers the client's current offer or live binding,
+with no conflict between configuration parameters, and
 the request holds no offer the server did not hold before. -/
 
 open Aeneas Aeneas.Std Result
@@ -67,25 +67,6 @@ theorem init_reboot_of (r : server.request.Request) (m : Dhcp.Message) {j : List
       cases h54
   · rw [hr.ciaddr] at hc
     exact (ip_eq_zero _).1 hc
-
-/-- `may_acknowledge` passes a SELECTING request only when `answered` finds
-the offer it answers. -/
-theorem may_ack_selecting (s : server.Server M B O D Pl J) (pool : Usize) (key : server.Key)
-    (q a xid : U32) (_hp : pool.val < s.config.pools.val.length)
-    (h : server.acknowledge.Server.may_acknowledge inst s pool key (.Selecting q a) xid = ok true) :
-    ∃ o, server.acknowledge.Server.answered inst s pool key (.Selecting q a) xid = ok (some o) := by
-  suffices ∀ res, DhcpServerAck.MayAckRun inst s pool key xid (.Selecting q a) res → res = true →
-      ∃ o, server.acknowledge.Server.answered inst s pool key (.Selecting q a) xid =
-        ok (some o) from
-    this _ ((DhcpServerAck.may_acknowledge_effect inst s pool key _ xid _).1 h) rfl
-  intro res hr hres
-  cases hr with
-  | sel_unavailable => cases hres
-  | sel_outside => cases hres
-  | @sel _ _ _ _ _ _ o _ _ _ _ _ _ ho =>
-    cases o with
-    | none => simp at hres
-    | some o => exact ⟨o, ho⟩
 
 theorem tail_spec (hg : GrantContract) (hn : NakContract inst) (laws : Laws inst)
     (s : server.Server M B O D Pl J) (hI : Inv inst s.config s) (r : server.request.Request)
@@ -199,12 +180,6 @@ theorem tail_spec (hg : GrantContract) (hn : NakContract inst) (laws : Laws inst
         rw [hks.1] at hsv
         unfold AddrRel at hsv
         simp [Dhcp.Message.has, hsv.1] at h54
-    have hans : server.acknowledge.Server.may_acknowledge inst s pool key k r.header.xid =
-        ok true → ∀ q a, k = .Selecting q a →
-        ∃ o, server.acknowledge.Server.answered inst s pool key k r.header.xid = ok (some o) := by
-      intro hb q a hq
-      subst hq
-      exact may_ack_selecting inst s pool key q a r.header.xid hp hb
     cases hrest with
     | @acked oc s1 out1 hb hack =>
       have h' := hres.symm
@@ -212,7 +187,7 @@ theorem tail_spec (hg : GrantContract) (hn : NakContract inst) (laws : Laws inst
       obtain ⟨h1, h2, h3⟩ := h'
       subst h1 h2 h3
       rcases acknowledge_spec inst hg hn laws s hI r m (ip iface) pool p hpp hnet key out jsl hjsl
-        hRP htype k hko hk54 (hans hb) _ s1 out1 hack with ⟨ho2, -, -⟩ | ⟨oc', hoc, hdone⟩ |
+        hRP htype k hko hk54 _ s1 out1 hack with ⟨ho2, -, -⟩ | ⟨oc', hoc, hdone⟩ |
           ⟨oc', hoc, hs1, ⟨h54, hnak⟩⟩
       · cases ho2
       · cases hoc
@@ -220,7 +195,7 @@ theorem tail_spec (hg : GrantContract) (hn : NakContract inst) (laws : Laws inst
         intro hir
         obtain ⟨a, hka, _⟩ := hreboot hir
         subst hka
-        obtain ⟨j, hj⟩ := may_ack_reboot inst s pool key a hp r.header.xid hb
+        obtain ⟨j, hj⟩ := may_ack_reboot inst s pool key a hp hb
         exact hbound j hj
       · cases hoc
         subst hs1
@@ -236,7 +211,7 @@ theorem tail_spec (hg : GrantContract) (hn : NakContract inst) (laws : Laws inst
       obtain ⟨h1, h2, h3⟩ := h'
       subst h1 h2 h3
       rcases acknowledge_spec inst hg hn laws s hI r m (ip iface) pool p hpp hnet key out jsl hjsl
-        hRP htype k hko hk54 (hans hb) _ s1 out1 hack with ⟨-, hs1, hlen1⟩ | ⟨oc', hoc, -⟩ |
+        hRP htype k hko hk54 _ s1 out1 hack with ⟨-, hs1, hlen1⟩ | ⟨oc', hoc, -⟩ |
           ⟨oc', hoc, -⟩
       · subst hs1
         exact nakcase out1 _ _ (by rw [hlen1]; exact hroom) hw hnak
@@ -248,7 +223,7 @@ theorem tail_spec (hg : GrantContract) (hn : NakContract inst) (laws : Laws inst
       obtain ⟨h1, h2, h3⟩ := h'
       subst h1 h2 h3
       rcases acknowledge_spec inst hg hn laws s hI r m (ip iface) pool p hpp hnet key out jsl hjsl
-        hRP htype k hko hk54 (hans hb) _ s1 out1 hack with ⟨-, hs1, -⟩ | ⟨oc', hoc, -⟩ |
+        hRP htype k hko hk54 _ s1 out1 hack with ⟨-, hs1, -⟩ | ⟨oc', hoc, -⟩ |
           ⟨oc', hoc, -⟩
       · exact Or.inl ⟨rfl, hs1⟩
       · cases hoc
@@ -431,7 +406,7 @@ theorem holds_of_tail (s : server.Server M B O D Pl J) (m : Dhcp.Message) (iface
     · rw [hr] at hx
       cases hx
       exact ⟨fun want hw => DhcpServerShouldR.send_should _ want _ _ hmust hc.has_56
-        (fun q hq => by cases hq) (fun q _ => hc.timers want hw), fun _ h54 => hc.held_offer h54⟩
+        (fun q hq => by cases hq) (fun q _ => hc.timers want hw), fun _ h54 => hc.selection h54⟩
     · rw [hr] at hx
       cases hx
       cases hx1
