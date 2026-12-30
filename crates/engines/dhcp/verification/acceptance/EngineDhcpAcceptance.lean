@@ -1,4 +1,7 @@
 import RfcAcceptance
+import StatementPin
+import RestsOnFoundations
+import DhcpEngine.Top.Client.Returns
 import DhcpEngine.Top.Rfc
 import DhcpEngine.Top.Check
 import DhcpEngine.Top.Server.Check
@@ -632,6 +635,19 @@ DHCPINFORM. `DhcpClientCheck.refutes_drain` rules out a client that answers
         (b' := DhcpClientCheck.sampleBuilder 1#u8) (st := fun i => Nat.casesOn i c fun _ => c') made run
         given allowed))
   (pin := 3206814924176619728)
+
+/-! ## Client construction and public calls
+
+Return includes refused calls, an empty output and work still pending.
+The only premises on caller operations are that they return. -/
+
+#rests_on_foundations
+  DhcpReturns.client_builder_returns
+  DhcpReturns.layout_returns
+  DhcpReturns.construction_returns
+  DhcpReturns.received_returns
+  DhcpReturns.received_queries
+  DhcpReturns.public_returns
 
 /-! ## RFC coverage across `DhcpProtoSpec` and `DhcpBehavior`
 
