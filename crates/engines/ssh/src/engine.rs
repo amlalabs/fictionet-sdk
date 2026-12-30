@@ -76,6 +76,12 @@ pub enum ExtInfo {
 pub struct Settings {
     /// Milliseconds allowed for authentication from the opening time.
     pub auth_timeout: u64,
+    /// How many login requests may fail. The last of them ends the
+    /// connection, and so does the first when this is 0.
+    ///
+    /// Every request that USERAUTH_FAILURE answers counts, the method "none"
+    /// too. One that completes a method while the plan asks for more does
+    /// not count, nor does a query for a key that is accepted.
     pub max_failures: u64,
     pub receive_window: u32,
     pub receive_max_packet: u32,
@@ -1494,9 +1500,9 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
                 self.auth.continuation = false;
                 if !partial_success {
                     self.auth.failures += 1;
-                }
-                if self.auth.failures > self.settings.max_failures {
-                    self.disconnect(NO_MORE_AUTH_METHODS);
+                    if self.auth.failures >= self.settings.max_failures {
+                        self.disconnect(NO_MORE_AUTH_METHODS);
+                    }
                 }
             }
             Sent::UserauthPause => self.auth.busy = false,

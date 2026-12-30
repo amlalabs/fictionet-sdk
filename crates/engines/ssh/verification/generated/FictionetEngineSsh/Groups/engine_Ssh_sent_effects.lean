@@ -86,35 +86,41 @@ def engine.Ssh.sent_effects
             }
       }
   | engine.Sent.UserauthFailure partial_success =>
-    let i ←
-      if partial_success
-      then ok self.auth.failures
-      else self.auth.failures + 1#u64
-    if i > self.settings.max_failures
+    if partial_success
     then
-      engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst
-        {
-          self
-            with
-            auth :=
-              {
-                self.auth
-                  with
-                  busy := false, continuation := false, failures := i
-              }
-        } engine.NO_MORE_AUTH_METHODS
-    else
       ok
         {
           self
             with
-            auth :=
-              {
-                self.auth
-                  with
-                  busy := false, continuation := false, failures := i
-              }
+            auth := { self.auth with busy := false, continuation := false }
         }
+    else
+      let i ← self.auth.failures + 1#u64
+      if i >= self.settings.max_failures
+      then
+        engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst
+          {
+            self
+              with
+              auth :=
+                {
+                  self.auth
+                    with
+                    busy := false, continuation := false, failures := i
+                }
+          } engine.NO_MORE_AUTH_METHODS
+      else
+        ok
+          {
+            self
+              with
+              auth :=
+                {
+                  self.auth
+                    with
+                    busy := false, continuation := false, failures := i
+                }
+          }
   | engine.Sent.UserauthPause =>
     ok { self with auth := { self.auth with busy := false } }
   | engine.Sent.Disconnect reason =>

@@ -95,13 +95,12 @@ theorem after_send (out : Output s outs sent) (safe : Free read peer own sent)
     local_frame call
     all_goals exact (frame_channel_at back _).keep before
   case UserauthFailure =>
-    obtain ⟨_, -, act⟩ := bind_ok_inv run
-    split at act
-    · apply Seen.disconnect (first := first) _ _ act
+    local_frame run
+    case isFalse.isTrue =>
+      apply Seen.disconnect (first := first) _ _ run
       · exact before.frame rfl rfl rfl
       · exact live
-    · cases Result.ok.injEq.mp act
-      exact .extend (out.frame rfl rfl) safe
+    all_goals exact .extend (out.frame rfl rfl) safe
   all_goals
     local_frame run
     all_goals exact .extend (out.frame rfl rfl) safe
