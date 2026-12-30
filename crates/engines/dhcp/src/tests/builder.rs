@@ -306,3 +306,251 @@ fn the_lists_are_copied_whole() {
     let vendors: Vec<&[u8]> = c.vendors.iter().map(|&span| octets(span)).collect();
     assert_eq!(vendors, [&b"first"[..], b"", b"third"]);
 }
+
+/// The readable view fits the layout, but the last slot cannot be written.
+struct ShortWrite<T>(Vec<T>, bool);
+
+impl<T> AsRef<[T]> for ShortWrite<T> {
+    fn as_ref(&self) -> &[T] {
+        &self.0
+    }
+}
+
+impl<T> AsMut<[T]> for ShortWrite<T> {
+    fn as_mut(&mut self) -> &mut [T] {
+        let length = self.0.len().saturating_sub(usize::from(self.1));
+        &mut self.0[..length]
+    }
+}
+
+struct SplitViews;
+
+impl Memory<Buf> for SplitViews {
+    type Offers = Vec<Option<Offer<Buf>>>;
+    type Outputs = Vec<Option<Output<Buf>>>;
+    type Values = ShortWrite<u8>;
+    type Vendors = ShortWrite<Span>;
+    type Scratch = Vec<u8>;
+}
+
+#[test]
+fn construction_checks_the_slices_it_writes() {
+    let builder = with_lists();
+    let size = builder.layout();
+    for (table, needed) in [(Table::Values, size.values), (Table::Vendors, size.vendors)] {
+        let full = memory(size);
+        let arenas = Arenas::<Buf, SplitViews> {
+            offers: full.offers,
+            outputs: full.outputs,
+            values: ShortWrite(full.values, table == Table::Values),
+            vendors: ShortWrite(full.vendors, table == Table::Vendors),
+            scratch: full.scratch,
+        };
+        assert_eq!(
+            builder.clone().build_in(Time(0), arenas).err(),
+            Some(BuildError::TableLength {
+                table,
+                length: needed - 1,
+                needed,
+            })
+        );
+    }
+}
+
+/// The client may have written more than the next read can see.
+struct ReadBack<T> {
+    rows: Vec<T>,
+    hidden: fn(&[T]) -> bool,
+}
+
+impl<T> AsRef<[T]> for ReadBack<T> {
+    fn as_ref(&self) -> &[T] {
+        if (self.hidden)(&self.rows) {
+            &[]
+        } else {
+            &self.rows
+        }
+    }
+}
+
+impl<T> AsMut<[T]> for ReadBack<T> {
+    fn as_mut(&mut self) -> &mut [T] {
+        &mut self.rows
+    }
+}
+
+struct ShortRead;
+
+impl Memory<Buf> for ShortRead {
+    type Offers = ReadBack<Option<Offer<Buf>>>;
+    type Outputs = Vec<Option<Output<Buf>>>;
+    type Values = Vec<u8>;
+    type Vendors = Vec<Span>;
+    type Scratch = ReadBack<u8>;
+}
+
+fn selecting() -> (Client<Buf, ShortRead>, u32) {
+    let builder = config();
+    let full = memory(builder.layout());
+    let arenas = Arenas::<Buf, ShortRead> {
+        offers: ReadBack {
+            rows: full.offers,
+            hidden: |rows| rows.iter().any(Option::is_some),
+        },
+        outputs: full.outputs,
+        values: full.values,
+        vendors: full.vendors,
+        scratch: ReadBack {
+            rows: full.scratch,
+            hidden: |rows| rows.first().is_some_and(|&x| x != 0),
+        },
+    };
+    let mut c = builder.build_in(Time(0), arenas).unwrap();
+    let e = Mix(0);
+    assert_eq!(
+        c.take_above(&e, Application::Command(Command::Boot(None))),
+        Answer::Consumed
+    );
+    assert!(c.step(c.wake().unwrap(), &e));
+    let Some(Output::Send(discover)) = c.give(&e) else {
+        panic!("no DHCPDISCOVER")
+    };
+    (c, discover.xid)
+}
+
+#[test]
+fn choosing_with_no_readable_offer_returns() {
+    let (mut c, xid) = selecting();
+    c.take_below(c.now(), &Mix(0), message(2, xid, &lease_options(600)))
+        .unwrap();
+    assert_eq!(c.phase(), Phase::Selecting);
+    assert_eq!(c.queued(), 0);
+}
+
+#[test]
+fn an_unreadable_joined_server_identifier_cannot_supply_a_server() {
+    let (mut c, xid) = selecting();
+    let server = SERVER.to_be_bytes();
+    let offer = server_message(
+        2,
+        xid,
+        ADDRESS,
+        &[
+            (54, &server[..2]),
+            (54, &server[2..]),
+            (51, &600u32.to_be_bytes()),
+        ],
+    );
+    c.take_below(c.now(), &Mix(0), offer).unwrap();
+    assert_eq!(c.phase(), Phase::Selecting);
+    assert_eq!(c.queued(), 0);
+}
+
+struct SixReadable(Vec<Option<Output<Buf>>>);
+
+impl AsRef<[Option<Output<Buf>>]> for SixReadable {
+    fn as_ref(&self) -> &[Option<Output<Buf>>] {
+        &self.0[..6]
+    }
+}
+
+impl AsMut<[Option<Output<Buf>>]> for SixReadable {
+    fn as_mut(&mut self) -> &mut [Option<Output<Buf>>] {
+        &mut self.0
+    }
+}
+
+impl Memory<Buf> for SixReadable {
+    type Offers = Vec<Option<Offer<Buf>>>;
+    type Outputs = SixReadable;
+    type Values = Vec<u8>;
+    type Vendors = Vec<Span>;
+    type Scratch = Vec<u8>;
+}
+
+#[test]
+fn discovery_retries_with_more_writable_than_readable_outputs() {
+    let builder = Client::builder(
+        Hardware::Ethernet(HW),
+        Limits {
+            offers: 1,
+            outputs: 6,
+        },
+    );
+    let full = memory(builder.layout());
+    let arenas = Arenas::<Buf, SixReadable> {
+        offers: full.offers,
+        outputs: SixReadable(std::iter::repeat_with(|| None).take(8).collect()),
+        values: full.values,
+        vendors: full.vendors,
+        scratch: full.scratch,
+    };
+    let mut c = builder.build_in(Time(0), arenas).unwrap();
+    let e = Mix(0);
+    assert_eq!(
+        c.take_above(&e, Application::Command(Command::Boot(None))),
+        Answer::Consumed
+    );
+    for _ in 0..9 {
+        assert!(c.step(c.wake().unwrap(), &e));
+        let _ = c.give(&e);
+    }
+}
+
+#[test]
+fn required_options_can_disappear_between_reads() {
+    use std::cell::Cell;
+
+    struct Lists(Vec<u8>, Rc<Cell<usize>>);
+
+    impl AsRef<[u8]> for Lists {
+        fn as_ref(&self) -> &[u8] {
+            let left = self.1.get();
+            if left == 0 {
+                return &[];
+            }
+            self.1.set(left - 1);
+            &self.0
+        }
+    }
+
+    impl AsMut<[u8]> for Lists {
+        fn as_mut(&mut self) -> &mut [u8] {
+            &mut self.0
+        }
+    }
+
+    struct Changing;
+    impl Memory<Buf> for Changing {
+        type Offers = Vec<Option<Offer<Buf>>>;
+        type Outputs = Vec<Option<Output<Buf>>>;
+        type Values = Lists;
+        type Vendors = Vec<Span>;
+        type Scratch = Vec<u8>;
+    }
+
+    let builder = config().require_options(&[1, 3]);
+    let full = memory(builder.layout());
+    let left = Rc::new(Cell::new(usize::MAX));
+    let arenas = Arenas::<Buf, Changing> {
+        offers: full.offers,
+        outputs: full.outputs,
+        values: Lists(full.values, left.clone()),
+        vendors: full.vendors,
+        scratch: full.scratch,
+    };
+    let mut c = builder.build_in(Time(0), arenas).unwrap();
+    let e = Mix(0);
+    assert_eq!(
+        c.take_above(&e, Application::Command(Command::Boot(None))),
+        Answer::Consumed
+    );
+    assert!(c.step(c.wake().unwrap(), &e));
+    let Some(Output::Send(discover)) = c.give(&e) else {
+        panic!("no DHCPDISCOVER")
+    };
+    left.set(2);
+    c.take_below(c.now(), &e, message(2, discover.xid, &lease_options(600)))
+        .unwrap();
+    assert_eq!(c.phase(), Phase::Selecting);
+}

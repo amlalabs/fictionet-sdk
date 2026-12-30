@@ -147,3 +147,72 @@ fn the_last_instant_is_distinct_from_an_unrepresentable_wake() {
     assert!(!stopped.step(Time(LIMIT + 11), &draws));
     assert_eq!(stopped.now(), Time(LIMIT + 10));
 }
+
+#[test]
+fn a_buffer_can_shorten_after_decoding() {
+    #[derive(Clone, Debug)]
+    struct Payload(Vec<u8>, Cell<bool>);
+    impl AsRef<[u8]> for Payload {
+        fn as_ref(&self) -> &[u8] {
+            if self.1.get() { &[] } else { &self.0 }
+        }
+    }
+    let e = Mix(0);
+    let mut c: Client<Payload, Owned> = config().build(OPENED).unwrap();
+    assert_eq!(
+        c.take_above(&e, Application::Command(Command::Boot(None))),
+        Answer::Consumed
+    );
+    assert!(c.step(c.wake().unwrap(), &e));
+    let Some(Output::Send(discover)) = c.give(&e) else {
+        panic!("no DHCPDISCOVER")
+    };
+    let bytes = message_bytes(2, 2, discover.xid, ADDRESS, &[]);
+    let offer = Received::new(Payload(bytes, Cell::new(false))).unwrap();
+    offer.payload().1.set(true);
+    c.take_below(c.now(), &e, offer).unwrap();
+    assert_eq!(c.phase(), Phase::Selecting);
+    assert_eq!(c.queued(), 0);
+}
+
+#[test]
+fn packet_storage_can_shorten_after_the_option_index_is_built() {
+    #[derive(Clone, Debug)]
+    struct Packet(Vec<u8>, Cell<usize>);
+
+    impl AsRef<[u8]> for Packet {
+        fn as_ref(&self) -> &[u8] {
+            let left = self.1.get();
+            if left == 0 {
+                return &[];
+            }
+            self.1.set(left - 1);
+            &self.0
+        }
+    }
+
+    for reads in 1..=9 {
+        let e = Mix(0);
+        let mut c: Client<Packet, Owned> = config().require_options(&[1]).build(OPENED).unwrap();
+        assert_eq!(
+            c.take_above(&e, Application::Command(Command::Boot(None))),
+            Answer::Consumed
+        );
+        assert!(c.step(c.wake().unwrap(), &e));
+        let Some(Output::Send(discover)) = c.give(&e) else {
+            panic!("no DHCPDISCOVER")
+        };
+        let options = lease_options(600);
+        let fields: Vec<_> = options
+            .iter()
+            .map(|(code, value)| (*code, value.as_slice()))
+            .collect();
+        let bytes = message_bytes(2, 2, discover.xid, ADDRESS, &fields);
+        let offer = Received::new(Packet(bytes, Cell::new(reads))).unwrap();
+        c.take_below(c.now(), &e, offer).unwrap();
+        if reads <= 3 {
+            assert_eq!(c.phase(), Phase::Selecting);
+            assert_eq!(c.queued(), 0);
+        }
+    }
+}
