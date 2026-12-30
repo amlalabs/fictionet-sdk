@@ -518,6 +518,16 @@ private theorem paused_receiver_data (head : fields.Head Unit) {s primed : Retry
 
 open fictionet_interface_streams
 
+theorem first_fragment_sizes :
+    fictionet_core.byte_stream.octets.Octets.len sliceRef Streams.Over.Example.o₁ = ok 1#usize ∧
+    fictionet_core.byte_stream.octets.Octets.backing_len sliceRef Streams.Over.Example.o₁ = ok 1#usize := by
+  constructor
+  · simp only [fictionet_core.byte_stream.octets.Octets.len, Streams.Over.Example.o₁,
+      fictionet_core.piece.Piece.len, Result.ok.injEq]
+    exact UScalar.eq_of_val_eq (by simp [Streams.Over.sat_sub_val])
+  · simp [fictionet_core.byte_stream.octets.Octets.backing_len, Streams.Over.Example.o₁,
+      fictionet_core.piece.Piece.buffer, sliceRef, Streams.Over.Example.len_sG]
+
 /-- After a public application command fills the event budget, the first pipe fragment is held. -/
 theorem pipe_data_intake (head : fields.Head Unit) :
     ∃ s primed blocked : RetryEngine,
@@ -535,15 +545,7 @@ theorem pipe_data_intake (head : fields.Head Unit) :
   have priming : Http1.take_above sliceRef sliceMut sliceClone head kKU fixtureClock s 0#u64
       .Finish = ok (.Ok (), primed) := by
     simp only [Http1.take_above, room, bind_ok, ↓reduceIte, rules.Http1.short_room, live, time, finish]
-  have length : fictionet_core.byte_stream.octets.Octets.len sliceRef Streams.Over.Example.o₁ =
-      ok 1#usize := by
-    simp only [fictionet_core.byte_stream.octets.Octets.len, Streams.Over.Example.o₁,
-      fictionet_core.piece.Piece.len, Result.ok.injEq]
-    exact UScalar.eq_of_val_eq (by simp [Streams.Over.sat_sub_val])
-  have backing : fictionet_core.byte_stream.octets.Octets.backing_len sliceRef
-      Streams.Over.Example.o₁ = ok 1#usize := by
-    simp [fictionet_core.byte_stream.octets.Octets.backing_len, Streams.Over.Example.o₁,
-      fictionet_core.piece.Piece.buffer, sliceRef, Streams.Over.Example.len_sG]
+  obtain ⟨length, backing⟩ := first_fragment_sizes
   obtain ⟨blocked, occupied, first, refused⟩ := paused_receiver_data head created same held
     Streams.Over.Example.o₁ length backing (by simp [cfg]) (by simp [cfg])
   exact ⟨s, primed, blocked, created, priming, first, refused _, slot, occupied⟩

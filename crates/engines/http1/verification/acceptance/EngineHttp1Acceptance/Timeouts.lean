@@ -1,9 +1,10 @@
-import EngineHttp1Acceptance.Fixture
+import Http1Engine.Top.Timeouts
+import EngineHttp1Acceptance.IntakeRetry
 import Http1Engine.Effect.Http1.TimeoutOpen
 import Http1Engine.Effect.Http1.TimeoutClient
 import Http1BridgeEncoderState
 
-/-! Nonzero opening time, distinct waits, and three wrong clocks. -/
+/-! Nonzero opening time, distinct waits, and four wrong clocks. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_http1
 open Http1EngineRuns Http1EngineAcceptance Http1OverPipeAcceptance Http1Timeout
@@ -29,14 +30,23 @@ private def neverStops : Driver := { real with
 /-- This one also leaves idle time out of the next wake. -/
 private def noIdle : Driver := { neverStops with wake := fun s => real.wake (disabled s) }
 
-/-- Starting a body forgets the requested wait. -/
-private def forgetWait : Driver := { real with
-  beginBody := fun s n kind _ expects => real.beginBody s n kind false expects
+/-- The fixture accepts a prevalidated request head. Both variants run
+the native body transition, one with the wait bit cleared. -/
+private def intake (keep : Bool) : Driver := { real with
   above := fun s now cmd => do
-    let (reply, after) ← real.above s now cmd
-    match s.write, after.write with
-    | .Ready, .Body w => ok (reply, { after with write := .Body { w with waiting := none } })
-    | _, _ => ok (reply, after) }
+    match cmd with
+    | .Request _ _ _ _ _ _ kind wait =>
+      let timed := { s with now := max s.now now, last_activity := max s.now now }
+      let started ← rules.Http1.start_request_body aRU aMU cBU hHU kKU fixtureClock timed
+        0#u64 kind (keep && wait) true
+      ok (.Ok (), started)
+    | _ => real.above s now cmd }
+
+private def request : Command Unit Unit :=
+  .Request () Http1RequestFixture.requestContext Http1RequestFixture.requestLine.method
+    Http1RequestFixture.requestLine.target Http1RequestFixture.requestLine.version () (.Length 4#u64) true
+
+private def forgetWait := intake false
 
 private structure Fresh (s : E) : Prop extends Opened settings 10000#u64 s where
   made : real.new 10000#u64 settings false () () = ok (some s)
@@ -81,35 +91,35 @@ private theorem wake_test {s : E} (h : Fresh s) :
   rw [noWait] at atOpen noAlarm
   exact ⟨atOpen, noAlarm⟩
 
-private theorem mark {s : E} (h : Fresh s) : real.activity s = ok s := by
-  change rules.Http1.active aRU aMU cBU hHU kKU fixtureClock s = ok s
-  rw [active_eq]
-  have same := h.now.trans h.last.symm
-  cases s
-  simp only at same ⊢
-  rw [same]
+private theorem take {s : E} (h : Fresh s) (keep : Bool) :
+    ∃ w, (intake keep).above s 10000#u64 request = ok (.Ok (), { s with write := .Body w }) ∧
+      w.waiting = if keep then some 11000#u64 else none := by
+  obtain ⟨w, run, wait⟩ := start_length aRU aMU cBU hHU kKU fixtureClock s 0#u64 4#u64 keep
+  have same : { s with now := max s.now 10000#u64, last_activity := max s.now 10000#u64 } = s := by
+    have now := h.now
+    have last := h.last
+    cases s
+    simp only at now last ⊢
+    rw [now, last, max_self]
+  refine ⟨w, ?_, ?_⟩
+  · simp only [intake, request, same, Bool.and_true, run, bind_ok]
+  · rw [h.now, h.config] at wait
+    exact wait.trans (by cases keep <;> decide +kernel)
 
 structure TwoWakes (s next : E) : Prop where
-  first : Since real settings 10000#u64 none s
+  first : real.new 10000#u64 settings false () () = ok (some s)
   idle : real.wake s = ok (some 12000#u64)
-  sent : Since real settings 10000#u64 (some (0#u64, 10000#u64)) next
+  sent : (intake true).above s 10000#u64 request = ok (.Ok (), next)
   release : real.wake next = ok (some 11000#u64)
 
-/-- The native clock gives both settings their own wake, starting at tick 10000. -/
+/-- Both native wake calculations on the same clock as the prevalidated head. -/
 theorem native_wakes : ∃ s next, TwoWakes s next := by
   obtain ⟨s, h⟩ := opened
-  obtain ⟨w, run, wait⟩ := start_length aRU aMU cBU hHU kKU fixtureClock s 0#u64 4#u64 true
-  have trace := Since.waiting (calls := real) (mark h) run
-  have sent : Since real settings 10000#u64 (some (0#u64, 10000#u64)) { s with write := .Body w } := by
-    rw [← h.now, ← h.config]
-    exact trace
-  have time : w.waiting = some 11000#u64 := by
-    rw [h.now, h.config] at wait
-    exact wait.trans (by decide +kernel)
+  obtain ⟨w, sent, time⟩ := take h true
   have tick : writeTickDue 10000#u64 (.Body w) = false := by simp [writeTickDue, time]
   have alarmAt := alarm h (.Body w) tick
   rw [writeAlarm, time] at alarmAt
-  exact ⟨s, _, { first := .opened h.made, idle := (wake_test h).1, sent := sent, release := alarmAt }⟩
+  exact ⟨s, _, { first := h.made, idle := (wake_test h).1, sent, release := alarmAt }⟩
 
 private theorem missed {s : E} (h : Fresh s) :
     let timed := { s with now := max s.now 12000#u64 }
@@ -129,9 +139,9 @@ private theorem missed {s : E} (h : Fresh s) :
 private theorem idle_check {calls : Driver} {s : E} (h : Fresh s)
     (made : calls.new 10000#u64 settings false () () = ok (some s)) (claim : Timeouts calls) :
     WakesBy calls s 12000#u64 ∧ Expire calls s 12000#u64 := by
-  obtain ⟨users, writes⟩ := Http1EnginePorts.new_retryQueues aRU aMU cBU hHU kKU fixtureClock h.made
-  have check := (claim _ _ _ _ (.opened made) h.live
-    (by rw [h.pending]; scalar_tac) users writes).1 12000#u64 ⟨2000, rfl, rfl⟩
+  obtain ⟨m, history, deadlines⟩ := claim _ _ _ _ (.start made)
+  cases history
+  have check := (deadlines h.live).1 12000#u64 ⟨2000, rfl, rfl⟩
     ⟨by simp [Space, h.peer, h.wire, h.user], by simp [h.client]⟩
   exact ⟨check.1, check.2 _ le_rfl (by simp [h.below]) (by simp [IdleTurn, h.client])⟩
 
@@ -153,20 +163,81 @@ theorem missed_step_refuted : ¬ Timeouts neverStops := by
 theorem forgotten_wait_refuted : ¬ Timeouts forgetWait := by
   intro claim
   obtain ⟨s, h⟩ := opened
-  obtain ⟨users, writes⟩ := Http1EnginePorts.new_retryQueues aRU aMU cBU hHU kKU fixtureClock h.made
-  obtain ⟨w, run, wait⟩ := start_length aRU aMU cBU hHU kKU fixtureClock s 0#u64 4#u64 false
-  have trace : Since forgetWait s.config s.now (some (0#u64, s.now)) { s with write := .Body w } :=
-    .waiting (active := s) (kind := .Length 4#u64) (mark h) run
-  have check := (claim _ _ _ _ trace h.live (by simp only [h.pending]; scalar_tac) users writes).2
-    0#u64 s.now 11000#u64 rfl (by rw [h.now, h.config]; rfl)
-    (by simp [Space, h.user, h.wire])
-  obtain ⟨t, hit, bound⟩ := check.1
-  have forgot : w.waiting = none := wait
-  have tick : writeTickDue 10000#u64 (.Body w) = false := by simp [writeTickDue, forgot]
-  have late := alarm h (.Body w) tick
-  rw [writeAlarm, forgot] at late
-  have eq : some 12000#u64 = some t := Result.ok_injective (late.symm.trans hit)
-  obtain rfl := Option.some.inj eq
-  exact (by decide : ¬ (12000#u64 : U64) ≤ 11000#u64) bound
+  obtain ⟨w, sent, forgot⟩ := take h false
+  have run : Run forgetWait settings 10000#u64 [(s, .above 10000#u64 request)]
+      { s with write := .Body w } := .more (.start h.made) sent
+  refine (claim _ _ _ _ run).elim fun _ checked => ?_
+  have deadlines := checked.2
+  cases checked.1 with
+  | more prior changed _ =>
+    cases prior
+    simp only [Update, Committed, h.write, request, initial, max_self, ↓reduceIte] at changed
+    subst_vars
+    have check := (deadlines h.live).2 w.number 10000#u64 11000#u64 rfl rfl
+      (by simp [Space, h.user, h.wire])
+    obtain ⟨t, hit, bound⟩ := check.1
+    have tick : writeTickDue 10000#u64 (.Body w) = false := by simp [writeTickDue, forgot]
+    have late := alarm h (.Body w) tick
+    rw [writeAlarm, forgot] at late
+    have eq : some 12000#u64 = some t := Result.ok_injective (late.symm.trans hit)
+    obtain rfl := Option.some.inj eq
+    exact (by decide : ¬ (12000#u64 : U64) ≤ 11000#u64) bound
+
+open fictionet_interface_streams
+open Http1EngineRunsAcceptance
+
+private abbrev Pipe := Http1 (Slice U8) Unit Unit NoClock 1024#usize 270#usize 1#usize 6#usize 6#usize
+private def server : Calls Pipe (Slice U8) Unit Unit NoClock :=
+  native sliceRef sliceMut sliceClone hHU kKU fixtureClock
+
+/-- The port accepts the fragment on the previous tick. It advances
+the clock, but leaves the last activity at the old instant. -/
+private def ignoreReceipt := { server with
+  below := fun s now ev => do
+    let (reply, after) ← server.below s s.now ev
+    ok (reply, { after with now := max s.now now, last_activity := s.last_activity }) }
+
+private theorem primed_clock {s primed : Pipe}
+    (made : server.new 0#u64 cfg true () () = ok (some s))
+    (ran : server.above s 0#u64 .Finish = ok (.Ok (), primed)) :
+    primed.now = 0#u64 ∧ primed.last_activity = 0#u64 := by
+  have run : Run server cfg 0#u64 [(s, .above 0#u64 .Finish)] primed := .more (.start made) ran
+  obtain ⟨_, history⟩ := http1_timeout_history sliceRef sliceMut sliceClone hHU kKU fixtureClock run
+  cases history with
+  | more prior changed record =>
+    cases prior
+    simp only [Update, Committed, Progress, initial, max_self] at changed
+    grind only [cases Recorded]
+
+theorem ignored_receipt_refuted : ¬ Timeouts ignoreReceipt := by
+  intro claim
+  refine (pipe_data_intake hHU).elim fun s states => ?_
+  refine states.elim fun primed after => ?_
+  refine after.elim fun blocked pipe => ?_
+  have made := pipe.1
+  have ran := pipe.2.1
+  have loaded := pipe.2.2.1
+  obtain ⟨now, last⟩ := primed_clock made ran
+  let event := fictionet_interface_byte_stream.Event.Data Streams.Over.Example.o₁
+  let next := { blocked with now := max primed.now 1#u64, last_activity := primed.last_activity }
+  have taken : ignoreReceipt.below primed 1#u64 event = ok (.Ok (), next) := by
+    simp only [ignoreReceipt, server, native, event, now, loaded, bind_ok, uncurry_apply_pair, next]
+  have run : Run ignoreReceipt cfg 0#u64
+      [(primed, .below 1#u64 event), (s, .above 0#u64 .Finish)] next :=
+    .more (.more (.start made) ran) taken
+  refine (claim _ _ _ _ run).elim fun _ checked => ?_
+  cases checked.1 with
+  | more prior changed record =>
+    cases prior with
+    | more _ _ old =>
+      have arrived (prev : Times) : ArrivalDue sliceRef cfg prev 1#u64 event := by
+        use Streams.Over.Example.o₁, 1#usize, 1#usize
+        simp [event, first_fragment_sizes.1, first_fragment_sizes.2, cfg]
+      simp only [Update] at changed
+      have fresh := changed.2 (arrived _)
+      rw [← old.clock, now, ← record.stamp] at fresh
+      change primed.last_activity = max 0#u64 1#u64 at fresh
+      rw [last] at fresh
+      exact (by decide : ¬ (0#u64 : U64) = max 0#u64 1#u64) fresh
 
 end Http1ClockExample
