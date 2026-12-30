@@ -2,10 +2,12 @@ import DnsEngine.Top.Resolver.Answered
 import DnsEngine.Top.Resolver.BuildReturns
 import DnsEngine.Top.Resolver.Calls
 import DnsEngine.Top.Resolver.Choice
+import DnsEngine.Top.Resolver.DataRfc
 import DnsEngine.Top.Resolver.Found
 import DnsEngine.Top.Resolver.Idle
 import DnsEngine.Top.Resolver.Lookup
 import DnsEngine.Top.Resolver.Over
+import DnsEngine.Top.Resolver.PlaceRfc
 import DnsEngine.Top.Resolver.QueryWire
 import DnsEngine.Top.Resolver.ReadMessage
 import DnsEngine.Top.Resolver.Reply
@@ -29,7 +31,7 @@ DnsEngine.Record.Resolver.Memory 15133688867640934719
 DnsEngine.Record.Resolver.Tables 8714075830278717047
 DnsEngine.Record.Responder.Arena 5291432709762058162
 DnsEngine.Top.Resolver.Calls 12193165519251775992
-DnsEngine.Top.Resolver.Closing 9434561527114367384
+DnsEngine.Top.Resolver.Closing 7994832096934356444
 DnsEngine.Top.Resolver.LookupShows 1920497550450536800
 DnsEngine.Top.Resolver.Over 4098928474625913059
 DnsEngine.Top.Resolver.Program 17357614595482837911
@@ -40,6 +42,48 @@ TimersSpec.TickRate 7261729120127640339
 -/
 #guard_msgs in
 #statement_pin DnsResolver.resolver_rfc
+
+/--
+info: Dns.Spec.ProtoSpec 12035206651235554843
+Dns.Spec.Resolver 504495672299121217
+DnsEngine.Effect.Names.NameBytes 8861951970449376592
+DnsEngine.Inv.Responder.Run 17355645823649211344
+DnsEngine.Record.Resolver.Blocked 8529985575010034027
+DnsEngine.Record.Resolver.Held 6396302581050905187
+DnsEngine.Record.Resolver.Memory 15133688867640934719
+DnsEngine.Record.Resolver.Tables 9583012728748238523
+DnsEngine.Record.Responder.Arena 5291432709762058162
+DnsEngine.Top.Resolver.Choice 5822482265971697405
+DnsEngine.Top.Resolver.PlaceRfc 17630420897785882979
+DnsEngine.Top.Resolver.Places 2102577912801776863
+DnsEngine.Top.Resolver.Program 415423547432560163
+DnsEngine.Top.Resolver.Settings 770446134786340125
+TimersSpec.TickRate 7261729120127640339
+-/
+#guard_msgs in
+#statement_pin DnsResolver.place_rfc
+
+/--
+info: Dns.Spec.ProtoSpec 16353448947242674609
+Dns.Spec.Resolver 10269388988905904602
+DnsEngine.Effect.Names.NameBytes 8861951970449376592
+DnsEngine.Inv.Responder.Run 17355645823649211344
+DnsEngine.Lemmas.Resolver.QueryMessage 11020428216700589722
+DnsEngine.Record.Resolver.Memory 15133688867640934719
+DnsEngine.Record.Resolver.Tables 8714075830278717047
+DnsEngine.Record.Responder.Arena 5291432709762058162
+DnsEngine.Top.Resolver.Data 2497989173526044762
+DnsEngine.Top.Resolver.DataRfc 18388766397895387819
+DnsEngine.Top.Resolver.LookupShows 1920497550450536800
+DnsEngine.Top.Resolver.Over 4098928474625913059
+DnsEngine.Top.Resolver.Program 11509739141008980324
+DnsEngine.Top.Resolver.ReadMessage 6286976743569803287
+DnsEngine.Top.Resolver.Run 13896153656211785896
+DnsEngine.Top.Resolver.Settings 770446134786340125
+TimersSpec.TickRate 7261729120127640339
+-/
+#guard_msgs in
+#statement_pin DnsResolver.data_rfc
 
 /--
 info: Dns.Spec.ProtoSpec 15485278635637778200
