@@ -1295,6 +1295,40 @@ fn a_delayed_discovery_can_use_the_identifier_of_a_live_leases_retry() {
 }
 
 #[test]
+fn an_expired_offer_cannot_restore_the_previous_vendor_parameters() {
+    let pools = pools();
+    let (values, classes) = vendor_classes();
+    let mut cfg = config(&pools);
+    cfg.values = &values;
+    cfg.classes = &classes;
+    cfg.offer_hold_ms = 2000;
+    let mut wire = Wire::new(&cfg);
+    let settings = config_for(HW).request_list(&[1, 3, 6, 43]);
+    let mut old = Run::new(settings.clone().vendor_class(b"v1"), Draw::Middle);
+    let (address, original) = dora(&mut wire, &mut old);
+    assert_eq!(reply_option(&original, 43), Some(vec![1]));
+
+    let mut current = Run::new(settings.clone().vendor_class(b"v2"), Draw::Middle);
+    let (latest, select) = offered(&mut wire, &mut current);
+    assert_eq!(header(&latest).yiaddr, address);
+    assert_eq!(reply_option(&latest, 43), Some(vec![2]));
+    assert_eq!(select.xid, header(&latest).xid);
+    assert_eq!(select.requested_ip, Some(address));
+    assert!(wire.server.tick(4000));
+    assert!(wire.server.offers().is_empty());
+
+    // The same client selects the offer it received. Option 60 is
+    // optional in DHCPREQUEST. The parameter request list stays the same.
+    let encoder = Run::new(settings, Draw::Middle);
+    let reply = wire.exchange(&encoder, &select, SERVER, 0);
+    if kind(&reply) == dhcp::MessageType::Ack {
+        assert_eq!(reply_option(&reply, 43), reply_option(&latest, 43));
+    } else {
+        assert_eq!(kind(&reply), dhcp::MessageType::Nak);
+    }
+}
+
+#[test]
 fn an_ack_that_would_conflict_with_the_offer_is_a_nak() {
     let pools = pools();
     let (values, classes) = vendor_classes();
