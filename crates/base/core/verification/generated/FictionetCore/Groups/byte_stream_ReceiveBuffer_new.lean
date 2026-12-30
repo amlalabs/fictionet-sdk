@@ -33,7 +33,7 @@ def byte_stream.ReceiveBuffer.new
   let a := Array.repeat N 0#u8
   let a1 := Array.repeat WORDS 0#u64
   let i1 ← lift (UScalar.cast .U64 N)
-  let i2 ← base + i1
+  let i2 ← lift (core.num.U64.saturating_add base i1)
   ok
     {
       bytes := a,

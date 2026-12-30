@@ -35,7 +35,7 @@ def byte_stream.ReceiveBuffer.skip
     then ok (UScalar.cast .Usize n)
     else ok self.readable_len
   let i1 ← lift (UScalar.cast .U64 count)
-  let i2 ← self.right_edge + i1
+  let i2 ← lift (core.num.U64.saturating_add self.right_edge i1)
   let room ← N - self.head
   let self1 ←
     if count <= room

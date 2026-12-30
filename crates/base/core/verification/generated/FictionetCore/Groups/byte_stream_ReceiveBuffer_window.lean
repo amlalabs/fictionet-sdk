@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.byte_stream_ReceiveBuffer
+public import FictionetCore.Groups.byte_stream_ReceiveBuffer_frontier
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -27,7 +28,7 @@ def byte_stream.ReceiveBuffer.window
   (self : byte_stream.ReceiveBuffer N WORDS) :
   Result Std.U64
   := do
-  let i ← N - self.readable_len
-  ok (UScalar.cast .U64 i)
+  let i ← byte_stream.ReceiveBuffer.frontier self
+  self.right_edge - i
 
 end fictionet_core

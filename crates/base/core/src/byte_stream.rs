@@ -62,7 +62,11 @@ pub enum Refusal {
 /// Slots per word of the held bitmap.
 const WORD_BITS: usize = 64;
 
-/// `N` slots for the stream offsets `[base, base + N)`.
+/// Up to `N` slots for the stream offsets `[base, right_edge)`.
+///
+/// The right edge is `base + N` capped at `u64::MAX`. At the end of the
+/// offset range the window shrinks to zero. The last byte the reader can
+/// take is at `u64::MAX - 1`.
 ///
 /// A segment's bytes go to their slots; the reader takes the bytes from `base` up to the first
 /// gap, in order. Taking frees slots at the far end, so the right edge never
@@ -76,7 +80,7 @@ pub struct ReceiveBuffer<const N: usize, const WORDS: usize> {
     head: usize,
     /// The offset of the first byte the reader has not taken.
     base: u64,
-    /// `base + N`: the first offset with no slot.
+    /// The first offset with no slot.
     right_edge: u64,
     /// How many bytes from `base` on are held with no gap.
     readable_len: usize,
@@ -169,7 +173,7 @@ impl<const N: usize, const WORDS: usize> ReceiveBuffer<N, WORDS> {
             held: [0; WORDS],
             head: 0,
             base,
-            right_edge: base + N as u64,
+            right_edge: base.saturating_add(N as u64),
             readable_len: 0,
         }
     }
@@ -181,7 +185,7 @@ impl<const N: usize, const WORDS: usize> ReceiveBuffer<N, WORDS> {
         self.held.fill(0);
         self.head = 0;
         self.base = base;
-        self.right_edge = base + N as u64;
+        self.right_edge = base.saturating_add(N as u64);
         self.readable_len = 0;
     }
 
@@ -200,7 +204,7 @@ impl<const N: usize, const WORDS: usize> ReceiveBuffer<N, WORDS> {
     /// The free space past the frontier.
     #[must_use]
     pub const fn window(&self) -> u64 {
-        (N - self.readable_len) as u64
+        self.right_edge - self.frontier()
     }
 
     /// The slot `j` places after the head, wrapping at the end.
@@ -249,9 +253,10 @@ impl<const N: usize, const WORDS: usize> ReceiveBuffer<N, WORDS> {
         if offset >= self.right_edge {
             return (0, 0, 0);
         }
+        let capacity = (self.right_edge - self.base) as usize;
         if offset >= self.base {
             let first = (offset - self.base) as usize;
-            let room = N - first;
+            let room = capacity - first;
             if length < room as u64 {
                 return (0, first, length as usize);
             }
@@ -262,10 +267,10 @@ impl<const N: usize, const WORDS: usize> ReceiveBuffer<N, WORDS> {
             return (0, 0, 0);
         }
         let rest = length - gap;
-        if rest < N as u64 {
+        if rest < capacity as u64 {
             return (gap as usize, 0, rest as usize);
         }
-        (gap as usize, 0, N)
+        (gap as usize, 0, capacity)
     }
 
     /// Whether one of the `n` held slots from `at` on, those whose bit in
@@ -539,7 +544,7 @@ impl<const N: usize, const WORDS: usize> ReceiveBuffer<N, WORDS> {
         } else {
             self.readable_len
         };
-        self.right_edge += count as u64;
+        self.right_edge = self.right_edge.saturating_add(count as u64);
         let room = N - self.head;
         if count <= room {
             self.release_run(self.head, count);

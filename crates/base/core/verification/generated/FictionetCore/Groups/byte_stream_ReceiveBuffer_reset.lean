@@ -30,7 +30,7 @@ def byte_stream.ReceiveBuffer.reset
   let (s, to_slice_mut_back) ← lift (Array.to_slice_mut self.held)
   let s1 ← core.slice.Slice.fill core.clone.CloneU64 s 0#u64
   let i ← lift (UScalar.cast .U64 N)
-  let i1 ← base + i
+  let i1 ← lift (core.num.U64.saturating_add base i)
   let a := to_slice_mut_back s1
   ok
     {

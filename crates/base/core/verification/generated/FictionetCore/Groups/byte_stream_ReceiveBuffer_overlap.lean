@@ -30,15 +30,17 @@ def byte_stream.ReceiveBuffer.overlap
   if offset >= self.right_edge
   then ok (0#usize, 0#usize, 0#usize)
   else
+    let i ← self.right_edge - self.base
+    let capacity ← lift (UScalar.cast .Usize i)
     if offset >= self.base
     then
-      let i ← offset - self.base
-      let first ← lift (UScalar.cast .Usize i)
-      let room ← N - first
-      let i1 ← lift (UScalar.cast .U64 room)
-      if length < i1
-      then let i2 ← lift (UScalar.cast .Usize length)
-           ok (0#usize, first, i2)
+      let i1 ← offset - self.base
+      let first ← lift (UScalar.cast .Usize i1)
+      let room ← capacity - first
+      let i2 ← lift (UScalar.cast .U64 room)
+      if length < i2
+      then let i3 ← lift (UScalar.cast .Usize length)
+           ok (0#usize, first, i3)
       else ok (0#usize, first, room)
     else
       let gap ← self.base - offset
@@ -46,13 +48,14 @@ def byte_stream.ReceiveBuffer.overlap
       then ok (0#usize, 0#usize, 0#usize)
       else
         let rest ← length - gap
-        let i ← lift (UScalar.cast .U64 N)
-        if rest < i
+        let i1 ← lift (UScalar.cast .U64 capacity)
+        if rest < i1
         then
-          let i1 ← lift (UScalar.cast .Usize gap)
-          let i2 ← lift (UScalar.cast .Usize rest)
-          ok (i1, 0#usize, i2)
-        else let i1 ← lift (UScalar.cast .Usize gap)
-             ok (i1, 0#usize, N)
+          let i2 ← lift (UScalar.cast .Usize gap)
+          let i3 ← lift (UScalar.cast .Usize rest)
+          ok (i2, 0#usize, i3)
+        else
+          let i2 ← lift (UScalar.cast .Usize gap)
+          ok (i2, 0#usize, capacity)
 
 end fictionet_core
