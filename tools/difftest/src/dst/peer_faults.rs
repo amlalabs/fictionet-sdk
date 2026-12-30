@@ -141,7 +141,13 @@ pub fn acks_below_its_sequence(seen: &[Seen]) -> Option<String> {
                 rcv_nxt = Some(t.ack);
             }
         } else if x.way == Direction::In && !x.sent && t.has(flag::ACK) && !t.has(flag::RST) {
-            let Some(rcv) = rcv_nxt else { continue };
+            let Some(rcv) = rcv_nxt else {
+                // SYN-SENT takes the ACK of the SYN,ACK that answers its SYN.
+                if t.has(flag::SYN) {
+                    taken = Some(t.ack);
+                }
+                continue;
+            };
             if lt(t.seq, rcv) && !lt(rcv, t.seq.wrapping_add(t.len())) {
                 if dropped.is_none_or(|(_, a, _)| lt(a, t.ack)) {
                     dropped = Some((t.seq, t.ack, x.at));

@@ -1626,10 +1626,11 @@ impl Monitor {
             side.syn_reply_ack = None;
             side.syn_replies_owed = 0;
         }
-        // A second SYN,ACK on one ISN that answers a SYN the other end did
-        // not send (a forged one, or an old one again), after the one that
-        // answers its own: the other end takes only the first (RFC 9293
-        // 3.10.7.3 first check), and what that one says is agreed.
+        // A SYN,ACK that answers a SYN the other end did not send (a forged
+        // one, or an old one again), after the SYN or the SYN,ACK on the same
+        // ISN that the other end takes: it discards this one for its ACK (RFC
+        // 9293 3.10.7.3 first check, 3.10.7.4), and what the first says is
+        // agreed.
         let own = |ack: u32| {
             answers
                 .as_ref()
@@ -1637,7 +1638,7 @@ impl Monitor {
         };
         if t.has(flag::ACK)
             && side.isn == Some(t.seq)
-            && side.syn_ack.is_some_and(own)
+            && side.syn_ack.is_none_or(own)
             && !own(t.ack)
         {
             side.strange_acks.push(t.ack);
