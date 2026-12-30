@@ -151,12 +151,9 @@ is, why, and whether it is meant to go away. Kinds are as in
   pair is merged as one from an ARP reply is (`Arp.learned`), the lock time
   included, so within `LOCK_MS` of the entry's last update another hardware
   address is not taken. "Bounded ARP table" (above) says which place it takes
-  and when it has none. At the last number of the clock, which stands for no
-  time, the lock time does not hold: the pair replaces one updated less than a
-  second ago. That is a defect.
-  A pair for a multicast address, the limited broadcast address or a directed
-  broadcast address of the interface is not taken. The sender filter below is
-  not applied to it.
+  and when it has none. A pair for a multicast address, the limited broadcast
+  address or a directed broadcast address of the interface is not taken. The
+  sender filter below is not applied to it.
 - **RFC 826:** the table gets its pairs from ARP packets; it names no other
   source and no group addresses.
 - **Kind:** Chooses.

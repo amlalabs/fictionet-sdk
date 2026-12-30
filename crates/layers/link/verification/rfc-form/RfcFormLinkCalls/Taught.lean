@@ -1,3 +1,4 @@
+import CallTime
 import RfcFormLinkCalls.Reached
 import Link.Spec.ArpTable
 
@@ -90,13 +91,13 @@ structure Taught (s : m.State) (t : U64) (address : U32) (mac : Std.Array U8 6#u
       Arp.Resolves station ((tableAt s' t.val).map (·.1)) Eth.etherTypeIPv4 (linkBytes4 other) (.inl (link.val.map ofWire))
 
 /-- **What teaching the link an ARP pair does**, in every state public calls lead to. `t` is no earlier than the link's
-own clock. It is not the last number either, which stands for no time: the link's other calls take that as the number
-before it (`Machines.callNow`), and `Link::learn` does not, so there it replaces a pair updated less than a second ago.
-That is a defect, open and named in `rfc/link/DEVIATIONS.md`, "Taught ARP pairs". -/
+own clock. The last number of the clock stands for no time, and the link takes it as the number before it, in this call
+as in its others (`Machines.callNow`). -/
 def TaughtRule (learn : m.State → U32 → Std.Array U8 6#usize → U64 → Insert → Announced → Result (Bool × m.State)) :
     Prop :=
   ∀ (s : m.State) (t : U64) (address : U32) (mac : Std.Array U8 6#usize), Reached s → s.now.val ≤ t.val →
-    t.val < U64.max → ∃ merged s', learn s address mac t .Yes .No = ok (merged, s') ∧ Taught s t address mac merged s'
+    ∃ merged s', learn s address mac t .Yes .No = ok (merged, s') ∧
+      Taught s (Machines.callNow t) address mac merged s'
 
 end Calls
 end Link

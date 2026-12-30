@@ -5,8 +5,8 @@ import LinkLayer.Top.Learned
 
 /-! # When the link takes an ARP pair its user teaches
 
-`LearnRule calls`: in every state the stack's calls reach, `learn` returns and does what `Learned` says.
-The theorem to prove is `LearnRule (shipped m)` for every memory `m`.
+`LearnRule calls`: in every state the stack's calls reach, `learn` returns and does what `Learned` says
+at the time the call runs at (`Machines.callNow`). The theorem to prove is `LearnRule (shipped m)` for every memory `m`.
 `Learned`, with the RFC text it follows, is in `LinkLayer/Top/Learned.lean`. -/
 
 open Aeneas Aeneas.Std Result
@@ -23,7 +23,8 @@ variable {m : LinkMemory}
 /-- **When the link takes a pair it is taught**. -/
 def LearnRule (calls : Calls m) : Prop :=
   ∀ (s : m.State) (t : U64) (address : U32) (mac : Std.Array U8 6#usize), Reached calls s t →
-    ∃ merged s', calls.learn s address mac t .Yes .No = ok (merged, s') ∧ Learned s t address mac s'
+    ∃ merged s', calls.learn s address mac t .Yes .No = ok (merged, s') ∧
+      Learned s (Machines.callNow t) address mac s'
 
 /-- A link that lets every taught pair go by. -/
 def deaf : Calls .owned := { shipped .owned with learn := fun s _ _ _ _ _ => ok (false, s) }
@@ -40,6 +41,7 @@ theorem deaf_refused : ¬ LearnRule deaf := by
   obtain ⟨s₀, made, start⟩ := LinkLayerAcceptance.started
   obtain ⟨merged, s', ran, learned⟩ := rule s₀ 0#u64 neighbour neighbourMac (.new made)
   cases Result.ok_injective ran
+  rw [Machines.callNow_of_lt (by scalar_tac)] at learned
   have table := learned.table
   have empty : ∀ n ∈ rows s₀, n = NO_NEIGHBOUR := by
     intro n held
