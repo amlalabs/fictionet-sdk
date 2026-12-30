@@ -1097,21 +1097,68 @@ fn offered(wire: &mut Wire<'_>, run: &mut Run) -> (Vec<u8>, Send) {
     (offer, request)
 }
 
+/// Drop the request or the reply, then let the client's retry timer fire.
+fn retry_selection(lost_ack: bool, hold_ms: u64, new_xid: bool) {
+    let pools = pools();
+    let mut cfg = config(&pools);
+    cfg.offer_hold_ms = hold_ms;
+    let mut wire = Wire::new(&cfg);
+    let settings = config_for(HW)
+        .sequential_identifiers(true)
+        .new_identifier_on_retry(new_xid);
+    let mut run = Run::new(settings, Draw::Middle);
+    let (offer, first) = offered(&mut wire, &mut run);
+    let address = header(&offer).yiaddr;
+    if lost_ack {
+        let lost = wire.exchange(&run, &first, SERVER, 0);
+        assert_eq!(kind(&lost), dhcp::MessageType::Ack);
+        assert_eq!(wire.server.bindings()[0].expires_s, Some(3600));
+    }
+    let retry = only(&run.at(run.now() + 4000), SendType::Request);
+    assert_eq!(retry.xid != first.xid, new_xid);
+    assert!(wire.server.tick(4000));
+    let ack = wire.exchange(&run, &retry, SERVER, 0);
+    assert_eq!(kind(&ack), dhcp::MessageType::Ack);
+    assert_eq!(header(&ack).xid, retry.xid);
+    assert_eq!(header(&ack).yiaddr, address);
+    assert_eq!(wire.server.bindings().len(), 1);
+    let end: u32 = if lost_ack { 3600 } else { 3604 };
+    assert_eq!(wire.server.bindings()[0].expires_s, Some(u64::from(end)));
+    assert_eq!(
+        reply_option(&ack, 51),
+        Some((end - 4).to_be_bytes().to_vec())
+    );
+    run.receive(ack);
+    run.clear(address);
+}
+
 #[test]
-fn a_selecting_request_is_acknowledged_only_with_its_offer() {
-    // RFC 2131 section 3.1 step 4: the DHCPACK answers the DHCPOFFER the
-    // client responds to, by its 'xid' and address, with that offer's
-    // lease; a request the server holds no such offer for gets a DHCPNAK.
+fn selecting_retry_after_losing_the_ack() {
+    retry_selection(true, 60_000, true);
+}
+
+#[test]
+fn selecting_retry_after_losing_the_request() {
+    retry_selection(false, 60_000, true);
+}
+
+#[test]
+fn selecting_retry_after_the_hold_ends() {
+    retry_selection(true, 2000, false);
+    retry_selection(true, 2000, true);
+}
+
+#[test]
+fn selecting_requires_the_clients_offer_or_live_lease() {
     let pools = pools();
     let cfg = config(&pools);
     let mut wire = Wire::new(&cfg);
     let mut run = Run::new(config_for(HW), Draw::Middle);
     let (offer, request) = offered(&mut wire, &mut run);
     let address = header(&offer).yiaddr;
-    let mut stray = request;
-    stray.xid ^= 1;
+    let other = Run::new(config_for(HW2), Draw::Middle);
     assert_eq!(
-        kind(&wire.exchange(&run, &stray, SERVER, 0)),
+        kind(&wire.exchange(&other, &request, SERVER, 0)),
         dhcp::MessageType::Nak
     );
     let mut elsewhere = request;
@@ -1131,21 +1178,27 @@ fn a_selecting_request_is_acknowledged_only_with_its_offer() {
     let again = wire.exchange(&run, &request, SERVER, 0);
     assert_eq!(kind(&again), dhcp::MessageType::Ack);
     assert!(wire.server.tick(60_000));
+    assert!(wire.server.offers().is_empty());
+    assert_eq!(
+        kind(&wire.exchange(&run, &request, SERVER, 0)),
+        dhcp::MessageType::Ack
+    );
+    assert_eq!(
+        kind(&wire.exchange(&other, &request, SERVER, 0)),
+        dhcp::MessageType::Nak
+    );
+    assert_eq!(
+        kind(&wire.exchange(&run, &elsewhere, SERVER, 0)),
+        dhcp::MessageType::Nak
+    );
+    assert!(wire.server.tick(3_540_000));
     assert_eq!(
         kind(&wire.exchange(&run, &request, SERVER, 0)),
         dhcp::MessageType::Nak
     );
 }
 
-#[test]
-fn an_ack_that_would_conflict_with_the_offer_is_a_nak() {
-    // RFC 2131 section 3.1 step 4: "Any configuration parameters in the
-    // DHCPACK message SHOULD NOT conflict with those in the earlier
-    // DHCPOFFER message to which the client is responding." The offer to
-    // vendor class v1 carried option 43 = 1; the request comes with class
-    // v2, whose option 43 is 2.
-    let pools = pools();
-    let mut cfg = config(&pools);
+fn vendor_classes() -> (Vec<u8>, [ClassParam; 2]) {
     let mut values = VALUES.to_vec();
     let v2 = values.len();
     values.extend_from_slice(b"v2");
@@ -1158,6 +1211,94 @@ fn an_ack_that_would_conflict_with_the_offer_is_a_nak() {
             value: span(v2 + 2, 1),
         },
     ];
+    (values, classes)
+}
+
+#[test]
+fn selecting_retry_answers_the_latest_offer_even_when_an_older_xid_matches() {
+    let pools = pools();
+    let (values, classes) = vendor_classes();
+    let mut cfg = config(&pools);
+    cfg.values = &values;
+    cfg.classes = &classes;
+    let mut wire = Wire::new(&cfg);
+    // An older offer can have the identifier that a later retry uses.
+    let mut old = Run::new(config_for(HW).vendor_class(b"v1"), Draw::Middle);
+    let mut discover = old.discover();
+    discover.xid = discover.xid.wrapping_add(1);
+    let earlier = wire.exchange(&old, &discover, SERVER, 0);
+    assert_eq!(reply_option(&earlier, 43), Some(vec![1]));
+    let mut current = Run::new(
+        config_for(HW)
+            .vendor_class(b"v2")
+            .sequential_identifiers(true)
+            .new_identifier_on_retry(true),
+        Draw::Middle,
+    );
+    let (latest, first) = offered(&mut wire, &mut current);
+    assert_eq!(reply_option(&latest, 43), Some(vec![2]));
+    assert_ne!(first.xid, discover.xid);
+    let retry = only(&current.at(current.now() + 4000), SendType::Request);
+    assert!(wire.server.tick(4000));
+    assert_eq!(retry.xid, discover.xid);
+    let ack = wire.exchange(&current, &retry, SERVER, 0);
+    assert_eq!(kind(&ack), dhcp::MessageType::Ack);
+    assert_eq!(reply_option(&ack, 43), Some(vec![2]));
+}
+
+#[test]
+fn a_delayed_discovery_can_use_the_identifier_of_a_live_leases_retry() {
+    let pools = pools();
+    let (values, classes) = vendor_classes();
+    let mut cfg = config(&pools);
+    cfg.values = &values;
+    cfg.classes = &classes;
+    cfg.offer_hold_ms = 2000;
+    for change in [false, true] {
+        let mut wire = Wire::new(&cfg);
+        let settings = config_for(HW).request_list(&[1, 3, 6, 43]);
+        // A discovery from an earlier boot is still in flight.
+        let mut old = Run::new(settings.clone().vendor_class(b"v2"), Draw::Middle);
+        let mut delayed = old.discover();
+        if change {
+            delayed.xid = delayed.xid.wrapping_add(1);
+        }
+        let mut run = Run::new(
+            settings
+                .vendor_class(b"v1")
+                .sequential_identifiers(true)
+                .new_identifier_on_retry(change),
+            Draw::Middle,
+        );
+        let (chosen, first) = offered(&mut wire, &mut run);
+        let address = header(&chosen).yiaddr;
+        assert_eq!(reply_option(&chosen, 43), Some(vec![1]));
+        let lost = wire.exchange(&run, &first, SERVER, 0);
+        assert_eq!(kind(&lost), dhcp::MessageType::Ack);
+        assert_eq!(reply_option(&lost, 43), Some(vec![1]));
+        let latest = wire.exchange(&old, &delayed, SERVER, 0);
+        assert_eq!(kind(&latest), dhcp::MessageType::Offer);
+        assert_eq!(header(&latest).yiaddr, address);
+        assert_eq!(reply_option(&latest, 43), Some(vec![2]));
+        assert!(wire.server.tick(4000));
+        assert!(wire.server.offers().is_empty());
+        let retry = only(&run.at(run.now() + 4000), SendType::Request);
+        assert_eq!(retry.xid, header(&latest).xid);
+        assert_eq!(retry.requested_ip, Some(address));
+        let ack = wire.exchange(&run, &retry, SERVER, 0);
+        assert_eq!(kind(&ack), dhcp::MessageType::Ack);
+        assert_eq!(header(&ack).yiaddr, address);
+        assert_eq!(reply_option(&ack, 43), Some(vec![1]));
+        run.receive(ack);
+        run.clear(address);
+    }
+}
+
+#[test]
+fn an_ack_that_would_conflict_with_the_offer_is_a_nak() {
+    let pools = pools();
+    let (values, classes) = vendor_classes();
+    let mut cfg = config(&pools);
     cfg.values = &values;
     cfg.classes = &classes;
     let mut wire = Wire::new(&cfg);
@@ -1170,6 +1311,20 @@ fn an_ack_that_would_conflict_with_the_offer_is_a_nak() {
     let nak = wire.exchange(&other, &request, SERVER, 0);
     assert_eq!(kind(&nak), dhcp::MessageType::Nak);
     assert!(wire.server.bindings().is_empty());
+    let ack = wire.exchange(&run, &request, SERVER, 0);
+    assert_eq!(kind(&ack), dhcp::MessageType::Ack);
+    assert_eq!(reply_option(&ack, 43), Some(vec![1]));
+    // After the offer has gone, explicitly asking for the other class's
+    // value still conflicts with the configuration of the live lease.
+    assert!(wire.server.tick(60_000));
+    let changed = Run::new(
+        config_for(HW)
+            .vendor_class(b"v2")
+            .request_list(&[1, 3, 6, 43]),
+        Draw::Middle,
+    );
+    let nak = wire.exchange(&changed, &request, SERVER, 0);
+    assert_eq!(kind(&nak), dhcp::MessageType::Nak);
     let ack = wire.exchange(&run, &request, SERVER, 0);
     assert_eq!(kind(&ack), dhcp::MessageType::Ack);
     assert_eq!(reply_option(&ack, 43), Some(vec![1]));
