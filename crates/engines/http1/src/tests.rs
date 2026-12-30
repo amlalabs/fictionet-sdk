@@ -2915,3 +2915,69 @@ fn a_fork_finishes_a_request_head_split_across_segments() {
     );
     assert_eq!(seen, finish(&mut fork));
 }
+
+fn send_bad_request(server: &mut Engine, number: u64) {
+    assert!(
+        server
+            .take_below(
+                Time(1),
+                StreamEvent::Data {
+                    span: Octets::new(Buf::of(b"GET / HTTP/1.1\r\n\r\n")),
+                },
+            )
+            .is_ok()
+    );
+    assert!(matches!(
+        server.give_above(),
+        Some(Event::RequestRejected { status: 400, number: n, .. }) if n == number
+    ));
+}
+
+#[test]
+fn an_unread_error_response_times_out() {
+    let mut settings = config();
+    settings.idle_timeout = Some(30);
+    let mut server = engine(settings, true);
+    send_bad_request(&mut server, 0);
+    assert!(server.holds_down());
+    assert_eq!(server.wake(), Some(Time(31)));
+    assert!(!server.step(Time(30)));
+    assert!(server.step(Time(31)));
+    assert!(matches!(server.give_above(), Some(Event::Closed)));
+    assert!(!server.live());
+}
+
+#[test]
+fn an_error_behind_an_unread_chunk_cannot_hold_the_connection_open() {
+    let mut server = server_with_a_delivered_request_and_idle_timeout();
+    let body = Body::Chunked(vec![b"abc".to_vec()], Vec::new());
+    assert!(
+        server
+            .take_above(Time(0), response(200, &Vec::new(), &body, body.kind()))
+            .is_ok()
+    );
+    assert!(
+        server
+            .take_above(Time(0), Command::Content(Octets::new(Buf::of(b"abc"))))
+            .is_ok()
+    );
+    assert!(server.holds_down());
+    assert!(!server.room_above());
+    send_bad_request(&mut server, 1);
+    assert!(matches!(
+        server.take_above(Time(1), Command::Finish),
+        Err(crate::CommandRefused::Busy(Command::Finish))
+    ));
+    let wake = server.wake();
+    let first = server.step(Time(31));
+    let second = server.step(Time(61));
+    let still_live = server.live();
+    let last = server.step(Time(u64::MAX));
+    assert!(
+        !still_live,
+        "wake {wake:?}, steps {first}, {second}, {last}, live at the last instant {}",
+        server.live()
+    );
+    assert!(wake.is_some_and(|due| due <= Time(31)));
+    assert!(matches!(server.give_above(), Some(Event::Closed)));
+}
