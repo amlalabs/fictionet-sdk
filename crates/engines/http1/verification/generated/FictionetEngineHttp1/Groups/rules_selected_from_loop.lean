@@ -30,7 +30,7 @@ def rules.selected_from_loop
   Result Bool
   := do
   let i := Slice.len selected
-  if all && («from» <= i)
+  if (all && («from» <= i)) && («from» != core.num.Usize.MAX)
   then
     let m ← fields.member selected «from»
     let s ← fields.part selected m.start m.end

@@ -136,7 +136,7 @@ pub fn member(value: &[u8], from: usize) -> Member {
     Member {
         start,
         end,
-        next: stop + 1,
+        next: stop.saturating_add(1),
     }
 }
 
@@ -145,7 +145,7 @@ pub fn member(value: &[u8], from: usize) -> Member {
 pub fn has_member(value: &[u8], wanted: &[u8]) -> bool {
     let mut found = false;
     let mut from = 0usize;
-    while !found & (from <= value.len()) {
+    while !found & (from <= value.len()) & (from != usize::MAX) {
         let m = member(value, from);
         found = same(part(value, m.start, m.end), wanted);
         from = m.next;
@@ -157,7 +157,7 @@ pub fn has_member(value: &[u8], wanted: &[u8]) -> bool {
 pub fn has_any(value: &[u8]) -> bool {
     let mut found = false;
     let mut from = 0usize;
-    while !found & (from <= value.len()) {
+    while !found & (from <= value.len()) & (from != usize::MAX) {
         let m = member(value, from);
         found = m.start < m.end;
         from = m.next;
@@ -187,7 +187,7 @@ pub fn same_protocol(a: &[u8], b: &[u8]) -> bool {
 pub fn lists_protocol(value: &[u8], protocol: &[u8]) -> bool {
     let mut found = false;
     let mut from = 0usize;
-    while !found & (from <= value.len()) {
+    while !found & (from <= value.len()) & (from != usize::MAX) {
         let m = member(value, from);
         found = (m.start < m.end) & same_protocol(protocol, part(value, m.start, m.end));
         from = m.next;
@@ -293,7 +293,7 @@ pub fn offers<H: Head>(head: &H, protocol: &[u8]) -> bool {
 pub fn offers_all<H: Head>(head: &H, value: &[u8]) -> bool {
     let mut all = true;
     let mut from = 0usize;
-    while all & (from <= value.len()) {
+    while all & (from <= value.len()) & (from != usize::MAX) {
         let m = member(value, from);
         all = (m.start >= m.end) | offers(head, part(value, m.start, m.end));
         from = m.next;

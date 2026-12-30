@@ -108,7 +108,7 @@ def fields.member
                else i - 1#usize
   let start ← fields.member_loop1 value stop «from»
   let «end» ← fields.member_loop2 value start stop
-  let i1 ← stop + 1#usize
+  let i1 ← lift (core.num.Usize.saturating_add stop 1#usize)
   ok { start, «end», next := i1 }
 
 end fictionet_engine_http1

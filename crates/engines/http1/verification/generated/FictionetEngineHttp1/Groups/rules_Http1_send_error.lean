@@ -15,6 +15,7 @@ public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.Wire
 public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_Http1_send
+public import FictionetEngineHttp1.Groups.rules_Http1_close
 public import FictionetEngineHttp1.Groups.rules_Http1_date
 public import FictionetEngineHttp1.Groups.rules_Http1_resume_after_connect
 public import FictionetEngineHttp1.Groups.rules_Http1_start_response
@@ -79,7 +80,11 @@ def rules.Http1.send_error
         rules.error_head fictionet_proto_http1http1sendKnowledgeInst
           self.encoder request.request date exchange.received status kind
       match o1 with
-      | none => ok { self with encoder := e, overrun := true }
+      | none =>
+        rules.Http1.close coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+          fictionet_proto_http1http1sendKnowledgeInst ClockInst
+          { self with encoder := e, overrun := true }
       | some p1 =>
         let («prefix», head) := p1
         let b1 ← fictionet_core.byte_stream.octets.Short.is_empty «prefix»

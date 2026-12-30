@@ -32,7 +32,7 @@ def fields.offers_all_loop
   Result Bool
   := do
   let i := Slice.len value
-  if all && («from» <= i)
+  if (all && («from» <= i)) && («from» != core.num.Usize.MAX)
   then
     let m ← fields.member value «from»
     let s ← fields.part value m.start m.end

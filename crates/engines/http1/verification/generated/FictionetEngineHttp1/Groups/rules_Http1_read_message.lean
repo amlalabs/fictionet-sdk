@@ -12,6 +12,7 @@ public import FictionetEngineHttp1.Groups.connection_Rules_oldest
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.fields_tail
 public import FictionetEngineHttp1.Groups.Clock
+public import FictionetEngineHttp1.Groups.Below
 public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_Http1_decoded
 public import FictionetEngineHttp1.Groups.rules_Http1_end_of_stream
@@ -104,15 +105,29 @@ def rules.Http1.read_message
                   }
               ok (true, self1)
             else
-              ok (true,
-                {
-                  self
-                    with
-                    decoder := d,
-                    segment := (some { held with «at» := i }),
-                    reading :=
-                      { self.reading with started := b3, again := (b && b1) }
-                })
+              if (held.at < length) && (step.consumed = 0#usize)
+              then
+                ok (true,
+                  {
+                    self
+                      with
+                      decoder := d,
+                      segment := (some { held with «at» := i }),
+                      below := Below.Failed,
+                      overrun := true,
+                      reading :=
+                        { self.reading with started := b3, again := (b && b1) }
+                  })
+              else
+                ok (true,
+                  {
+                    self
+                      with
+                      decoder := d,
+                      segment := (some { held with «at» := i }),
+                      reading :=
+                        { self.reading with started := b3, again := (b && b1) }
+                  })
           | some event =>
             let self1 ←
               rules.Http1.decoded coreconvertAsRefBSliceU8Inst
@@ -175,15 +190,31 @@ def rules.Http1.read_message
                     }
                 ok (true, self1)
               else
-                ok (true,
-                  {
-                    self
-                      with
-                      decoder := d1,
-                      segment := (some { held with «at» := i }),
-                      reading :=
-                        { self.reading with started := b3, again := (b && b1) }
-                  })
+                if (held.at < length) && (step.consumed = 0#usize)
+                then
+                  ok (true,
+                    {
+                      self
+                        with
+                        decoder := d1,
+                        segment := (some { held with «at» := i }),
+                        below := Below.Failed,
+                        overrun := true,
+                        reading :=
+                          { self.reading with started := b3, again := (b && b1)
+                          }
+                    })
+                else
+                  ok (true,
+                    {
+                      self
+                        with
+                        decoder := d1,
+                        segment := (some { held with «at» := i }),
+                        reading :=
+                          { self.reading with started := b3, again := (b && b1)
+                          }
+                    })
             | some event =>
               let self1 ←
                 rules.Http1.decoded coreconvertAsRefBSliceU8Inst
@@ -259,16 +290,37 @@ def rules.Http1.read_message
                       }
                   ok (true, self1)
                 else
-                  ok (true,
-                    {
-                      self
-                        with
-                        decoder := d1,
-                        segment := (some { held with «at» := i }),
-                        reading :=
-                          { self.reading with started := b3, again := (b && b1)
-                          }
-                    })
+                  if (held.at < length) && (step.consumed = 0#usize)
+                  then
+                    ok (true,
+                      {
+                        self
+                          with
+                          decoder := d1,
+                          segment := (some { held with «at» := i }),
+                          below := Below.Failed,
+                          overrun := true,
+                          reading :=
+                            {
+                              self.reading
+                                with
+                                started := b3, again := (b && b1)
+                            }
+                      })
+                  else
+                    ok (true,
+                      {
+                        self
+                          with
+                          decoder := d1,
+                          segment := (some { held with «at» := i }),
+                          reading :=
+                            {
+                              self.reading
+                                with
+                                started := b3, again := (b && b1)
+                            }
+                      })
               | some event =>
                 let self1 ←
                   rules.Http1.decoded coreconvertAsRefBSliceU8Inst
@@ -332,15 +384,29 @@ def rules.Http1.read_message
                 }
             ok (true, self1)
           else
-            ok (true,
-              {
-                self
-                  with
-                  decoder := d,
-                  segment := (some { held with «at» := i }),
-                  reading :=
-                    { self.reading with started := b3, again := (b && b1) }
-              })
+            if (held.at < length) && (step.consumed = 0#usize)
+            then
+              ok (true,
+                {
+                  self
+                    with
+                    decoder := d,
+                    segment := (some { held with «at» := i }),
+                    below := Below.Failed,
+                    overrun := true,
+                    reading :=
+                      { self.reading with started := b3, again := (b && b1) }
+                })
+            else
+              ok (true,
+                {
+                  self
+                    with
+                    decoder := d,
+                    segment := (some { held with «at» := i }),
+                    reading :=
+                      { self.reading with started := b3, again := (b && b1) }
+                })
         | some event =>
           let self1 ←
             rules.Http1.decoded coreconvertAsRefBSliceU8Inst
@@ -402,15 +468,29 @@ def rules.Http1.read_message
                   }
               ok (true, self1)
             else
-              ok (true,
-                {
-                  self
-                    with
-                    decoder := d1,
-                    segment := (some { held with «at» := i }),
-                    reading :=
-                      { self.reading with started := b3, again := (b && b1) }
-                })
+              if (held.at < length) && (step.consumed = 0#usize)
+              then
+                ok (true,
+                  {
+                    self
+                      with
+                      decoder := d1,
+                      segment := (some { held with «at» := i }),
+                      below := Below.Failed,
+                      overrun := true,
+                      reading :=
+                        { self.reading with started := b3, again := (b && b1) }
+                  })
+              else
+                ok (true,
+                  {
+                    self
+                      with
+                      decoder := d1,
+                      segment := (some { held with «at» := i }),
+                      reading :=
+                        { self.reading with started := b3, again := (b && b1) }
+                  })
           | some event =>
             let self1 ←
               rules.Http1.decoded coreconvertAsRefBSliceU8Inst
@@ -480,15 +560,31 @@ def rules.Http1.read_message
                     }
                 ok (true, self1)
               else
-                ok (true,
-                  {
-                    self
-                      with
-                      decoder := d1,
-                      segment := (some { held with «at» := i }),
-                      reading :=
-                        { self.reading with started := b3, again := (b && b1) }
-                  })
+                if (held.at < length) && (step.consumed = 0#usize)
+                then
+                  ok (true,
+                    {
+                      self
+                        with
+                        decoder := d1,
+                        segment := (some { held with «at» := i }),
+                        below := Below.Failed,
+                        overrun := true,
+                        reading :=
+                          { self.reading with started := b3, again := (b && b1)
+                          }
+                    })
+                else
+                  ok (true,
+                    {
+                      self
+                        with
+                        decoder := d1,
+                        segment := (some { held with «at» := i }),
+                        reading :=
+                          { self.reading with started := b3, again := (b && b1)
+                          }
+                    })
             | some event =>
               let self1 ←
                 rules.Http1.decoded coreconvertAsRefBSliceU8Inst

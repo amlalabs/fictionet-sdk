@@ -363,7 +363,7 @@ fn short_copy(bytes: &[u8]) -> Short {
 fn selected_from(offered: &[u8], selected: &[u8]) -> bool {
     let mut all = true;
     let mut from = 0usize;
-    while all & (from <= selected.len()) {
+    while all & (from <= selected.len()) & (from != usize::MAX) {
         let m = member(selected, from);
         all = (m.start >= m.end) | lists_protocol(offered, part(selected, m.start, m.end));
         from = m.next;
@@ -1051,6 +1051,11 @@ impl<
             None => {
                 if matches!(step.stop, Some(After::Close)) {
                     self.gave_up();
+                } else if (at < length) & (step.consumed == 0) {
+                    // The range still claims unread bytes but the decoder
+                    // saw none. Retrying the same range cannot advance it.
+                    self.overrun = true;
+                    self.below = Below::Failed;
                 }
             }
         }
@@ -2561,7 +2566,10 @@ impl<
             status,
             kind,
         ) else {
+            // Retrying the same mandatory fields cannot repair the
+            // response. Close behind any replies already queued.
             self.overrun = true;
+            self.close();
             return;
         };
         if !prefix.is_empty() {

@@ -28,7 +28,7 @@ def fields.has_any_loop
   Result Bool
   := do
   let i := Slice.len value
-  if (¬ found) && («from» <= i)
+  if ((¬ found) && («from» <= i)) && («from» != core.num.Usize.MAX)
   then
     let m ← fields.member value «from»
     fields.has_any_loop value (m.start < m.end) m.next

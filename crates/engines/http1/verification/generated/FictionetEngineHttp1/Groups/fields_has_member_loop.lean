@@ -31,7 +31,7 @@ def fields.has_member_loop
   Result Bool
   := do
   let i := Slice.len value
-  if (¬ found) && («from» <= i)
+  if ((¬ found) && («from» <= i)) && («from» != core.num.Usize.MAX)
   then
     let m ← fields.member value «from»
     let s ← fields.part value m.start m.end
