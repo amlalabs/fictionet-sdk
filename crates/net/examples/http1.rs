@@ -1,8 +1,13 @@
 //! Serve one HTTP request over a loopback Net.
 //!
+//! The stream and HTTP engine share each buffer. Cutting a segment
+//! clones the handle and leaves the octets in place.
+//!
 //! ```sh
 //! cargo run -p fictionet-net --example http1
 //! ```
+
+use std::rc::Rc;
 
 use fictionet_codec::parse::Span;
 use fictionet_core::{Address, Cidr, Time};
@@ -17,8 +22,8 @@ use fictionet_net::time::Instant;
 use fictionet_net::{Limits, Net, OwnedNet, Secrets, TcpStream};
 use fictionet_proto_http1::http1::{self, BodyKind, Field, Known, Version};
 
-type Engine = Http1<Vec<u8>, NoContent, 1024, 64, 1, 8, 6, Known, NoClock>;
-type Transport = SocketStream<Vec<u8>, 8>;
+type Engine = Http1<Buffer, NoContent, 1024, 64, 1, 8, 6, Known, NoClock>;
+type Transport = SocketStream<Buffer, 8>;
 /// The largest segment between the engine and the stream.
 const SEGMENT: Segment = Segment {
     bytes: 512,
@@ -26,11 +31,32 @@ const SEGMENT: Segment = Segment {
 };
 const REQUEST: &[u8] = b"GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n";
 
+#[derive(Clone)]
+struct Buffer(Rc<[u8]>);
+
+impl Buffer {
+    fn new(len: usize) -> Self {
+        Self(vec![0; len].into())
+    }
+}
+
+impl AsRef<[u8]> for Buffer {
+    fn as_ref(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+impl AsMut<[u8]> for Buffer {
+    fn as_mut(&mut self) -> &mut [u8] {
+        Rc::make_mut(&mut self.0)
+    }
+}
+
 struct Buffers;
 
-impl MakeBuffer<Vec<u8>> for Buffers {
-    fn alloc(&mut self, len: usize) -> Option<Vec<u8>> {
-        Some(vec![0; len])
+impl MakeBuffer<Buffer> for Buffers {
+    fn alloc(&mut self, len: usize) -> Option<Buffer> {
+        Some(Buffer::new(len))
     }
 }
 
@@ -83,7 +109,7 @@ fn serve(
     transport: &mut Transport,
     http: &mut Engine,
     now: Time,
-) -> Result<(), Refused<Vec<u8>>> {
+) -> Result<(), Refused<Buffer>> {
     let _ = transport.drive(&mut net.tcp_mut(tcp), &mut Buffers);
     while http.room_below() {
         let Some(event) = transport.give() else { break };
@@ -106,7 +132,7 @@ fn serve(
                         version: Version::HTTP_11,
                         status: 204,
                         reason: Span { start: 0, end: 10 },
-                        room: vec![0; 512],
+                        room: Buffer::new(512),
                         kind: BodyKind::None,
                         drain: true,
                     },
@@ -180,4 +206,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     panic!("client did not receive the response");
+}
+
+#[test]
+fn cutting_a_segment_shares_its_octets() {
+    use fictionet_core::byte_stream::octets::Octets;
+
+    let segment = Octets::new(Buffers.alloc(SEGMENT.bytes).unwrap());
+    for cut in 1..segment.len() {
+        let left = segment.part(0, cut);
+        let right = segment.part(cut, segment.len());
+        assert!(std::ptr::eq(left.bytes(), &segment.bytes()[..cut]));
+        assert!(std::ptr::eq(right.bytes(), &segment.bytes()[cut..]));
+    }
 }
