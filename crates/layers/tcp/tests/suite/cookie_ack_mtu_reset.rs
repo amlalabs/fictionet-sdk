@@ -68,6 +68,7 @@ fn full_port(keyed: bool) -> Host {
             &A_TO_B,
             &to_listener(10000, 100, 0, F_SYN, &[]),
             Syns::Taken,
+            0,
             0
         ),
         Arrived::Row(0)
@@ -78,7 +79,14 @@ fn full_port(keyed: bool) -> Host {
 
 /// One take at `mtu`, then the check.
 fn take(host: &mut Host, bytes: &[u8], ce: bool, now: u64, mtu: u32) -> Arrived {
-    let arrived = host.take_with_mtu(&A_TO_B, bytes, Syns::Taken, ce, now, mtu);
+    let arrived = host.take_with_mtu(
+        &A_TO_B,
+        bytes,
+        Syns::Taken,
+        if ce { 3 } else { 0 },
+        now,
+        mtu,
+    );
     assert_eq!(
         host.cookie_ack_mtu,
         0,

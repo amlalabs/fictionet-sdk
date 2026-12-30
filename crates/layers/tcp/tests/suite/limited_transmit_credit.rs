@@ -34,7 +34,7 @@ fn b_ack(a: &mut Host, seq: u64, ack: u64, sack: &[(u64, u64)], now: u64) {
     let n = segment::header_len(&B_TO_A, &out, 0, 0).expect("header");
     let mut buf = vec![0u8; n];
     assert!(segment::write(&B_TO_A, &out, &[], n, &mut buf));
-    let _ = a.take(&B_TO_A, &buf, fictionet_layer_tcp::Syns::Taken, now);
+    let _ = a.take(&B_TO_A, &buf, fictionet_layer_tcp::Syns::Taken, 0, now);
 }
 
 fn show(at: &str, a: &Host) {
@@ -197,7 +197,7 @@ fn b_ack_w(a: &mut Host, seq: u64, ack: u64, sack: &[(u64, u64)], window: u16, n
     let n = segment::header_len(&B_TO_A, &out, 0, 0).expect("header");
     let mut buf = vec![0u8; n];
     assert!(segment::write(&B_TO_A, &out, &[], n, &mut buf));
-    let _ = a.take(&B_TO_A, &buf, fictionet_layer_tcp::Syns::Taken, now);
+    let _ = a.take(&B_TO_A, &buf, fictionet_layer_tcp::Syns::Taken, 0, now);
 }
 
 /// The full-scoreboard case: a valid block

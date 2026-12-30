@@ -136,7 +136,10 @@ fn syn_sent() -> (Host, u32) {
 fn syn_sent_reply_reset_deferred_then_crossing_syn_ack_goes_first() {
     let (mut a, iss) = syn_sent();
     let ack_iss = from_b(IRS, iss, F_ACK);
-    assert_eq!(a.take(&B_TO_A, &ack_iss, Syns::Taken, 1), Arrived::Row(0));
+    assert_eq!(
+        a.take(&B_TO_A, &ack_iss, Syns::Taken, 0, 1),
+        Arrived::Row(0)
+    );
     let row = &a.rows[0].incarnation;
     assert_eq!(row.state, State::SynSent);
     assert_eq!(a.owed_len, 1, "the reply reset is in the host's queue");
@@ -147,7 +150,7 @@ fn syn_sent_reply_reset_deferred_then_crossing_syn_ack_goes_first() {
     assert_eq!(a.owed_len, 1);
     // The peer's SYN crosses at the same clock.
     let syn = from_b(IRS, 0, F_SYN);
-    assert_eq!(a.take(&B_TO_A, &syn, Syns::Taken, 1), Arrived::Row(0));
+    assert_eq!(a.take(&B_TO_A, &syn, Syns::Taken, 0, 1), Arrived::Row(0));
     let row = &a.rows[0].incarnation;
     assert_eq!(row.state, State::SynReceived);
     assert!(row.ack_owed);
@@ -182,9 +185,9 @@ fn syn_sent_reply_reset_deferred_then_crossing_syn_ack_goes_first() {
 fn crossing_then_resent_syn_sends_the_syn_ack_alone() {
     let (mut a, iss) = syn_sent();
     let syn = from_b(IRS, 0, F_SYN);
-    assert_eq!(a.take(&B_TO_A, &syn, Syns::Taken, 1), Arrived::Row(0));
+    assert_eq!(a.take(&B_TO_A, &syn, Syns::Taken, 0, 1), Arrived::Row(0));
     assert_eq!(a.rows[0].incarnation.state, State::SynReceived);
-    assert_eq!(a.take(&B_TO_A, &syn, Syns::Taken, 1), Arrived::Row(0));
+    assert_eq!(a.take(&B_TO_A, &syn, Syns::Taken, 0, 1), Arrived::Row(0));
     let row = &a.rows[0].incarnation;
     assert_eq!(row.state, State::SynReceived);
     assert!(row.ack_owed);
@@ -196,7 +199,7 @@ fn crossing_then_resent_syn_sends_the_syn_ack_alone() {
     assert_eq!(row.state, State::SynReceived);
     // The peer acknowledges the SYN,ACK: ESTABLISHED, nothing more sent.
     let ack = from_b(IRS.wrapping_add(1), iss.wrapping_add(1), F_ACK);
-    assert_eq!(a.take(&B_TO_A, &ack, Syns::Taken, 2), Arrived::Row(0));
+    assert_eq!(a.take(&B_TO_A, &ack, Syns::Taken, 0, 2), Arrived::Row(0));
     assert_eq!(a.rows[0].incarnation.state, State::Established);
     assert_eq!(drain(&mut a, 2), vec![]);
 }

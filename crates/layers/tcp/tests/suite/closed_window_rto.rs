@@ -36,7 +36,7 @@ fn b_ack_on(net: &Network, a: &mut Host, seq: u64, ack: u64, window: u16, now: u
     let n = segment::header_len(net, &out, 0, 0).expect("header");
     let mut buf = vec![0u8; n];
     assert!(segment::write(net, &out, &[], n, &mut buf));
-    let _ = a.take(net, &buf, Syns::Taken, now);
+    let _ = a.take(net, &buf, Syns::Taken, 0, now);
 }
 
 /// Runs A's timers until one counts a timeout. Returns the

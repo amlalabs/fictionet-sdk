@@ -308,7 +308,7 @@ fn from_b(a: &mut Tcp<Counting>, seq: u64, ack: u64, flags: u8, text: &[u8], now
     let mut out = vec![0u8; n + text.len()];
     out[n..].copy_from_slice(text);
     assert!(segment::write(&BA, &seg, &[], n, &mut out));
-    a.take(&BA, &out, Syns::Taken, now);
+    a.take(&BA, &out, Syns::Taken, 0, now);
 }
 
 fn drain(a: &mut Tcp<Counting>, now: u64) {

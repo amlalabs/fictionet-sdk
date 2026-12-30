@@ -132,7 +132,7 @@ fn open(ecn: bool, bytes: usize) -> (Host, u32) {
     let iss = syn.seq;
     let flags = SYN | ACK | if ecn { ECE } else { 0 };
     let syn_ack = seg(IRS, iss.wrapping_add(1), flags, 65535, &[]);
-    a.take(&FROM_B, &syn_ack, Syns::Taken, 10);
+    a.take(&FROM_B, &syn_ack, Syns::Taken, 0, 10);
     assert_eq!(a.rows[0].incarnation.state, State::Established);
     let _ = pull_all(&mut a, 10);
     (a, iss)
@@ -147,7 +147,7 @@ fn ack(a: &mut Host, iss: u32, ack: u64, flags: u8, now: u64) {
         65535,
         &[],
     );
-    a.take(&FROM_B, &s, Syns::Taken, now);
+    a.take(&FROM_B, &s, Syns::Taken, 0, now);
 }
 
 #[cfg(feature = "cubic")]

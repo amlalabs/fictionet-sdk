@@ -33,7 +33,7 @@ fn b_text(a: &mut Host, seq: u64, ack: u64, window: u16, text: &[u8], now: u64) 
     let mut buf = vec![0u8; n + text.len()];
     buf[n..].copy_from_slice(text);
     assert!(segment::write(&B_TO_A, &out, &[], n, &mut buf));
-    let _ = a.take(&B_TO_A, &buf, Syns::Taken, now);
+    let _ = a.take(&B_TO_A, &buf, Syns::Taken, 0, now);
 }
 
 /// A with 100 octets out, or a FIN when `fin`, and the window then closed at

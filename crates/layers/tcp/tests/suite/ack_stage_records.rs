@@ -203,7 +203,7 @@ fn at_iss(o: Opts) -> Case {
         if !o.sack {
             s = strip_sack_permitted(&A_TO_B, &s);
         }
-        let _ = b.take(&A_TO_B, &s, Syns::Taken, 1);
+        let _ = b.take(&A_TO_B, &s, Syns::Taken, 0, 1);
     }
     assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
     let _ = drain(&mut b, 1);
@@ -257,7 +257,7 @@ fn at_state(o: Opts, st: St) -> Case {
             let _ = drain(&mut a, t);
             b.rows[0].close().unwrap();
             for s in drain(&mut b, t) {
-                let _ = a.take(&B_TO_A, &s, Syns::Taken, t);
+                let _ = a.take(&B_TO_A, &s, Syns::Taken, 0, t);
             }
         }
         St::Deferred => deferred(&mut a, t),
@@ -274,7 +274,7 @@ fn at_state(o: Opts, st: St) -> Case {
         St::DeferredZero => {
             let una = a.rows[0].incarnation.send.una;
             let s = to_row(&a, &B_TO_A, una, F_ACK, &[], 0);
-            let _ = a.take(&B_TO_A, &s, Syns::Taken, t);
+            let _ = a.take(&B_TO_A, &s, Syns::Taken, 0, t);
             assert_eq!(a.rows[0].incarnation.send.window, 0);
             t += 1;
             row_send(&mut a, 0, &[7u8; 300]).unwrap();
@@ -335,7 +335,7 @@ fn pre_dup(o: &Opts, c: &mut Case, k: u64) {
         vec![]
     };
     let s = to_row(&c.h, &c.net, una, F_ACK, &sack, w);
-    let _ = c.h.take(&c.net, &s, Syns::Taken, c.t);
+    let _ = c.h.take(&c.net, &s, Syns::Taken, 0, c.t);
     let _ = drain(&mut c.h, c.t);
 }
 
@@ -432,7 +432,7 @@ fn every(check: &mut Check<'_>, seen: &mut Seen) {
                             continue;
                         };
                         let before = snap(&c.h);
-                        let _ = c.h.take(&c.net, &seg, Syns::Taken, c.t);
+                        let _ = c.h.take(&c.net, &seg, Syns::Taken, 0, c.t);
                         let after = snap(&c.h);
                         if !four(after.inc.state) {
                             continue;
@@ -713,7 +713,7 @@ fn ack_origin_probe_at_far() {
             }
             let w = if reopen { 4000 } else { 0 };
             let seg = to_row(&a, &B_TO_A, una, flags, &[], w);
-            let _ = a.take(&B_TO_A, &seg, Syns::Taken, FAR);
+            let _ = a.take(&B_TO_A, &seg, Syns::Taken, 0, FAR);
             let c2 = a.rows[0].incarnation;
             if c2.ecn.timer_hold && !r0.ecn.timer_hold {
                 held += 1;

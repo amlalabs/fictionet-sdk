@@ -28,11 +28,11 @@ fn settle(a: &mut Host, b: &mut Host, now: u64) {
     for _ in 0..1000 {
         let mut moved = false;
         while let Some(w) = crate::common::pull(a, &mut out, now) {
-            let _ = b.take(&A_TO_B, &out[..w.0], Syns::Taken, now);
+            let _ = b.take(&A_TO_B, &out[..w.0], Syns::Taken, 0, now);
             moved = true;
         }
         while let Some(w) = crate::common::pull(b, &mut out, now) {
-            let _ = a.take(&B_TO_A, &out[..w.0], Syns::Taken, now);
+            let _ = a.take(&B_TO_A, &out[..w.0], Syns::Taken, 0, now);
             moved = true;
         }
         if !moved {
@@ -106,7 +106,7 @@ fn a_syn_to_a_due_last_ack_row_is_seated_at_the_device_mss() {
             "the row's timer is due"
         );
         assert_eq!(
-            b.take_with_mtu(&A_TO_B, &syn(isn), Syns::Taken, false, at, mtu),
+            b.take_with_mtu(&A_TO_B, &syn(isn), Syns::Taken, 0, at, mtu),
             Arrived::Row(1),
             "the SYN reaches the listener at MTU {mtu}"
         );
@@ -121,7 +121,7 @@ fn a_syn_to_a_due_last_ack_row_is_seated_at_the_device_mss() {
         // The same arrival at MTU 0 seats it at the MSS of MTU 0.
         let (mut z, isn0) = last_ack_with_listener();
         assert_eq!(
-            z.take_with_mtu(&A_TO_B, &syn(isn0), Syns::Taken, false, at, 0),
+            z.take_with_mtu(&A_TO_B, &syn(isn0), Syns::Taken, 0, at, 0),
             Arrived::Row(1)
         );
         let zero = fictionet_layer_tcp::device_mss(&A_TO_B, 0);

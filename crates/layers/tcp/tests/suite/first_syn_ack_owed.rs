@@ -76,11 +76,11 @@ fn crossed(seed: u32) -> (Host, Host, Log) {
         sent_syn_ack: false,
     };
     log.check(&a, "SYN-SENT");
-    let _ = a.take(&B_TO_A, &syn_b[0], Syns::Taken, 2);
+    let _ = a.take(&B_TO_A, &syn_b[0], Syns::Taken, 0, 2);
     assert_eq!(a.rows[0].incarnation.state, State::SynReceived);
     log.owed = true;
     log.check(&a, "crossing SYN taken");
-    let _ = b.take(&A_TO_B, &syn_a[0], Syns::Taken, 2);
+    let _ = b.take(&A_TO_B, &syn_a[0], Syns::Taken, 0, 2);
     (a, b, log)
 }
 
@@ -111,7 +111,7 @@ fn a_crossed_syn_ack_first_leaves_it_owed_past_syn_received() {
             .any(|s| flags_of(s) & (F_SYN | F_ACK) == F_SYN | F_ACK)
     );
     for s in &syn_ack_b {
-        let _ = a.take(&B_TO_A, s, Syns::Taken, 4);
+        let _ = a.take(&B_TO_A, s, Syns::Taken, 0, 4);
         log.check(&a, "crossed SYN,ACK taken");
     }
     let out = drain(&mut a, 4);
@@ -159,7 +159,7 @@ fn past_r2_the_first_syn_ack_goes_and_clears_it() {
         owed: false,
         sent_syn_ack: false,
     };
-    let _ = a.take(&B_TO_A, &syn_b[0], Syns::Taken, at);
+    let _ = a.take(&B_TO_A, &syn_b[0], Syns::Taken, 0, at);
     log.owed = true;
     log.check(&a, "crossing SYN past R2");
     let out = drain(&mut a, at);

@@ -4,6 +4,7 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use crate::common::{Host, Opens, bytes_of, made_rows as made, with_flags};
+use fictionet_core::layer::Layer;
 use fictionet_interface_streams::tcp::TcpError;
 use fictionet_layer_tcp::{Arrived, Bound, Ends, RESETS, State, Syns};
 use fictionet_proto_tcp::segment::{self, Decoded, Network, Outgoing, Summary};
@@ -125,7 +126,7 @@ fn exhausted_listener_lookup_follows_live_listener_order() {
     };
 
     assert!(matches!(
-        host.take(&A_TO_B, &syn(10000), Syns::Taken, 0),
+        host.take(&A_TO_B, &syn(10000), Syns::Taken, 0, 0),
         Arrived::Row(0)
     ));
     assert_eq!(host.find_for(&A_TO_B, 10000, 80), Some(0));
@@ -133,7 +134,7 @@ fn exhausted_listener_lookup_follows_live_listener_order() {
     assert_eq!(host.exhausted_listener_slot(&A_TO_B, 10001, 80), None);
 
     assert!(matches!(
-        host.take(&A_TO_B, &syn(10001), Syns::Taken, 0),
+        host.take(&A_TO_B, &syn(10001), Syns::Taken, 0, 0),
         Arrived::Row(1)
     ));
     assert_eq!(host.find_for(&A_TO_B, 10002, 80), None);
@@ -189,7 +190,13 @@ fn cookie_waits_for_live_listener_without_evicting_connections() {
 
     for (slot, port) in [(0, 10000), (1, 10001)] {
         assert_eq!(
-            host.take(&A_TO_B, &to_listener(port, 100, 0, F_SYN), Syns::Taken, 0),
+            host.take(
+                &A_TO_B,
+                &to_listener(port, 100, 0, F_SYN),
+                Syns::Taken,
+                0,
+                0
+            ),
             Arrived::Row(slot)
         );
         assert_eq!(drain(&mut host, 0).len(), 1);
@@ -198,12 +205,18 @@ fn cookie_waits_for_live_listener_without_evicting_connections() {
     let syn = to_listener(10002, 200, 0, F_SYN);
     for port in 11000..11000 + RESETS as u16 {
         assert_eq!(
-            host.take(&A_TO_B, &to_listener(port, 100, 1, F_ACK), Syns::Taken, 1),
+            host.take(
+                &A_TO_B,
+                &to_listener(port, 100, 1, F_ACK),
+                Syns::Taken,
+                0,
+                1
+            ),
             Arrived::Closed
         );
     }
     assert_eq!(
-        host.take_with_mtu(&A_TO_B, &syn, Syns::Taken, false, 1, 1280),
+        host.take_with_mtu(&A_TO_B, &syn, Syns::Taken, 0, 1, 1280),
         Arrived::Untaken
     );
     let queued = drain(&mut host, 1);
@@ -214,7 +227,7 @@ fn cookie_waits_for_live_listener_without_evicting_connections() {
             .all(|(reset, _)| reset.fields.flags == fictionet_layer_tcp::RST)
     );
     assert_eq!(
-        host.take_with_mtu(&A_TO_B, &syn, Syns::Taken, false, 1, 1280),
+        host.take_with_mtu(&A_TO_B, &syn, Syns::Taken, 0, 1, 1280),
         Arrived::Cookie
     );
     let [(cookie, 0)] = drain(&mut host, 1)[..] else {
@@ -227,7 +240,10 @@ fn cookie_waits_for_live_listener_without_evicting_connections() {
 
     let confirmation = cookie.fields.sequence.wrapping_add(1);
     let ack = to_listener(10002, 201, confirmation, F_ACK);
-    assert_eq!(host.take(&A_TO_B, &ack, Syns::Taken, 2), Arrived::Dropped);
+    assert_eq!(
+        host.take(&A_TO_B, &ack, Syns::Taken, 0, 2),
+        Arrived::Dropped
+    );
     assert!(drain(&mut host, 2).is_empty());
     assert_eq!(host.find_for(&A_TO_B, 10000, 80), Some(0));
     assert_eq!(host.find_for(&A_TO_B, 10001, 80), Some(1));
@@ -236,7 +252,7 @@ fn cookie_waits_for_live_listener_without_evicting_connections() {
     host.listen(2, 80, Bound::Any).unwrap();
     let invalid = to_listener(10002, 201, confirmation.wrapping_add(1), F_ACK);
     assert_eq!(
-        host.take(&A_TO_B, &invalid, Syns::Taken, 3),
+        host.take(&A_TO_B, &invalid, Syns::Taken, 0, 3),
         Arrived::Row(2)
     );
     let [(reset, 0)] = drain(&mut host, 3)[..] else {
@@ -246,7 +262,7 @@ fn cookie_waits_for_live_listener_without_evicting_connections() {
     assert_eq!(host.rows[2].incarnation.state, State::Listen);
 
     assert_eq!(
-        host.take_with_mtu(&A_TO_B, &ack, Syns::Taken, false, 4, 600),
+        host.take_with_mtu(&A_TO_B, &ack, Syns::Taken, 0, 4, 600),
         Arrived::Row(2)
     );
     assert_eq!(host.rows[2].incarnation.agreed.receive_mss, 560);
@@ -261,7 +277,7 @@ fn cookie_waits_for_live_listener_without_evicting_connections() {
     assert_eq!(host.rows[2].incarnation.state, State::Established);
     assert_eq!(host.rows[3].incarnation.state, State::Listen);
     assert_eq!(host.find_for(&A_TO_B, 10002, 80), Some(2));
-    assert_eq!(host.take(&A_TO_B, &ack, Syns::Taken, 5), Arrived::Row(2));
+    assert_eq!(host.take(&A_TO_B, &ack, Syns::Taken, 0, 5), Arrived::Row(2));
     assert_eq!(host.rows[3].incarnation.state, State::Listen);
 }
 
@@ -280,12 +296,24 @@ fn cookie_confirmation_opens_previously_unadvertised_room() {
     host.set_cookie_key(fictionet_core::CookieKey::new([11; 32]));
     host.listen(0, 80, Bound::Any).unwrap();
     assert_eq!(
-        host.take(&A_TO_B, &to_listener(10000, 100, 0, F_SYN), Syns::Taken, 0),
+        host.take(
+            &A_TO_B,
+            &to_listener(10000, 100, 0, F_SYN),
+            Syns::Taken,
+            0,
+            0
+        ),
         Arrived::Row(0)
     );
     assert_eq!(drain(&mut host, 0).len(), 1);
     assert_eq!(
-        host.take(&A_TO_B, &to_listener(10001, 200, 0, F_SYN), Syns::Taken, 1),
+        host.take(
+            &A_TO_B,
+            &to_listener(10001, 200, 0, F_SYN),
+            Syns::Taken,
+            0,
+            1
+        ),
         Arrived::Cookie
     );
     let [(cookie, 0)] = drain(&mut host, 1)[..] else {
@@ -295,7 +323,7 @@ fn cookie_confirmation_opens_previously_unadvertised_room() {
     host.listen(1, 80, Bound::Any).unwrap();
     let confirmation = to_listener(10001, 201, cookie.fields.sequence.wrapping_add(1), F_ACK);
     assert_eq!(
-        host.take(&A_TO_B, &confirmation, Syns::Taken, 2),
+        host.take(&A_TO_B, &confirmation, Syns::Taken, 0, 2),
         Arrived::Row(1)
     );
     assert_eq!(host.rows[1].incarnation.state, State::Established);
@@ -323,12 +351,24 @@ fn cookie_then_listen() -> (Host, u32) {
     host.set_cookie_key(fictionet_core::CookieKey::new([11; 32]));
     host.listen(0, 80, Bound::Any).unwrap();
     assert_eq!(
-        host.take(&A_TO_B, &to_listener(10000, 100, 0, F_SYN), Syns::Taken, 0),
+        host.take(
+            &A_TO_B,
+            &to_listener(10000, 100, 0, F_SYN),
+            Syns::Taken,
+            0,
+            0
+        ),
         Arrived::Row(0)
     );
     assert_eq!(drain(&mut host, 0).len(), 1);
     assert_eq!(
-        host.take(&A_TO_B, &to_listener(10001, 200, 0, F_SYN), Syns::Taken, 1),
+        host.take(
+            &A_TO_B,
+            &to_listener(10001, 200, 0, F_SYN),
+            Syns::Taken,
+            0,
+            1
+        ),
         Arrived::Cookie
     );
     let [(cookie, 0)] = drain(&mut host, 1)[..] else {
@@ -351,7 +391,10 @@ fn flags_of_all(sent: &[(Decoded, usize)]) -> Vec<u8> {
 fn a_zero_window_probe_confirms_a_cookie() {
     let (mut host, confirmation) = cookie_then_listen();
     let probe = to_listener_with(10001, 201, confirmation, F_ACK, b"x");
-    assert_eq!(host.take(&A_TO_B, &probe, Syns::Taken, 2), Arrived::Row(1));
+    assert_eq!(
+        host.take(&A_TO_B, &probe, Syns::Taken, 0, 2),
+        Arrived::Row(1)
+    );
     let sent = drain(&mut host, 2);
     let flags = flags_of_all(&sent);
     assert!(
@@ -376,7 +419,7 @@ fn a_zero_window_probe_confirms_a_cookie() {
 fn a_fin_confirms_a_cookie() {
     let (mut host, confirmation) = cookie_then_listen();
     let fin = to_listener(10001, 201, confirmation, F_FIN | F_ACK);
-    assert_eq!(host.take(&A_TO_B, &fin, Syns::Taken, 2), Arrived::Row(1));
+    assert_eq!(host.take(&A_TO_B, &fin, Syns::Taken, 0, 2), Arrived::Row(1));
     let sent = drain(&mut host, 2);
     let flags = flags_of_all(&sent);
     assert!(
@@ -390,7 +433,7 @@ fn a_fin_confirms_a_cookie() {
     };
     assert_eq!(ack.fields.flags, F_ACK);
     assert_eq!(ack.fields.acknowledgment, 201);
-    assert_eq!(host.take(&A_TO_B, &fin, Syns::Taken, 3), Arrived::Row(1));
+    assert_eq!(host.take(&A_TO_B, &fin, Syns::Taken, 0, 3), Arrived::Row(1));
     assert_eq!(host.rows[1].incarnation.state, State::CloseWait);
 }
 
@@ -403,7 +446,7 @@ fn a_fin_confirms_a_cookie() {
 fn a_cookie_confirmation_from_an_invalid_source_opens_nothing() {
     let (mut host, confirmation) = cookie_then_listen();
     let ack = to_listener(10001, 201, confirmation, F_ACK);
-    host.take(&A_TO_B, &ack, Syns::Ignored, 2);
+    host.take(&A_TO_B, &ack, Syns::Ignored, 0, 2);
     assert_eq!(host.rows[1].incarnation.state, State::Listen);
     let sent = drain(&mut host, 2);
     assert!(
@@ -421,12 +464,24 @@ fn a_cookie_syn_ack_offers_no_window() {
     host.set_cookie_key(fictionet_core::CookieKey::new([11; 32]));
     host.listen(0, 80, Bound::Any).unwrap();
     assert_eq!(
-        host.take(&A_TO_B, &to_listener(10000, 100, 0, F_SYN), Syns::Taken, 0),
+        host.take(
+            &A_TO_B,
+            &to_listener(10000, 100, 0, F_SYN),
+            Syns::Taken,
+            0,
+            0
+        ),
         Arrived::Row(0)
     );
     assert_eq!(drain(&mut host, 0).len(), 1);
     assert_eq!(
-        host.take(&A_TO_B, &to_listener(10001, 200, 0, F_SYN), Syns::Taken, 1),
+        host.take(
+            &A_TO_B,
+            &to_listener(10001, 200, 0, F_SYN),
+            Syns::Taken,
+            0,
+            1
+        ),
         Arrived::Cookie
     );
     let [(cookie, 0)] = drain(&mut host, 1)[..] else {
@@ -439,7 +494,7 @@ fn a_cookie_syn_ack_offers_no_window() {
     );
     host.listen(1, 80, Bound::Any).unwrap();
     let ack = to_listener(10001, 201, cookie.fields.sequence.wrapping_add(1), F_ACK);
-    assert_eq!(host.take(&A_TO_B, &ack, Syns::Taken, 2), Arrived::Row(1));
+    assert_eq!(host.take(&A_TO_B, &ack, Syns::Taken, 0, 2), Arrived::Row(1));
     assert_eq!(host.rows[1].incarnation.state, State::Established);
     let [(update, 0)] = drain(&mut host, 2)[..] else {
         panic!("the seated row owes the peer one window update");
@@ -468,7 +523,7 @@ fn a_row_in_time_wait_keeps_its_port_for_other_peers() {
 
     let syn = to_listener(10001, 200, 0, F_SYN);
     assert_eq!(
-        b.take(&A_TO_B, &syn, Syns::Taken, 1_000),
+        b.take(&A_TO_B, &syn, Syns::Taken, 0, 1_000),
         Arrived::Cookie,
         "a SYN from another peer while the port's only row is in TIME-WAIT"
     );
@@ -480,11 +535,17 @@ fn a_row_in_time_wait_keeps_its_port_for_other_peers() {
     assert_eq!(cookie.fields.window, 0);
 
     let ack = to_listener(10001, 201, cookie.fields.sequence.wrapping_add(1), F_ACK);
-    assert_eq!(b.take(&A_TO_B, &ack, Syns::Taken, 1_001), Arrived::Dropped);
+    assert_eq!(
+        b.take(&A_TO_B, &ack, Syns::Taken, 0, 1_001),
+        Arrived::Dropped
+    );
     assert!(drain(&mut b, 1_001).is_empty());
 
     b.listen(1, 80, Bound::Any).unwrap();
-    assert_eq!(b.take(&A_TO_B, &ack, Syns::Taken, 1_002), Arrived::Row(1));
+    assert_eq!(
+        b.take(&A_TO_B, &ack, Syns::Taken, 0, 1_002),
+        Arrived::Row(1)
+    );
     assert_eq!(b.rows[1].incarnation.state, State::Established);
     assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
 }
@@ -493,7 +554,13 @@ fn a_row_in_time_wait_keeps_its_port_for_other_peers() {
 /// row `slot`, which listens on 80, at `now`: SYN, the row's SYN,ACK, ACK.
 fn accept(host: &mut Host, slot: usize, port: u16, isn: u32, now: u64) {
     assert_eq!(
-        host.take(&A_TO_B, &to_listener(port, isn, 0, F_SYN), Syns::Taken, now),
+        host.take(
+            &A_TO_B,
+            &to_listener(port, isn, 0, F_SYN),
+            Syns::Taken,
+            0,
+            now
+        ),
         Arrived::Row(slot)
     );
     let [(syn_ack, 0)] = drain(host, now)[..] else {
@@ -506,7 +573,7 @@ fn accept(host: &mut Host, slot: usize, port: u16, isn: u32, now: u64) {
         F_ACK,
     );
     assert_eq!(
-        host.take(&A_TO_B, &ack, Syns::Taken, now),
+        host.take(&A_TO_B, &ack, Syns::Taken, 0, now),
         Arrived::Row(slot)
     );
     assert_eq!(host.rows[slot].incarnation.state, State::Established);
@@ -554,7 +621,10 @@ fn a_syn_for_a_pair_in_time_wait_gets_no_cookie() {
 
     let next = fictionet_layer_tcp::wire(b.rows[0].incarnation.recv.next);
     let syn = to_listener(10000, next.wrapping_add(100_000), 0, F_SYN);
-    assert_eq!(b.take(&A_TO_B, &syn, Syns::Taken, 1_000), Arrived::Row(0));
+    assert_eq!(
+        b.take(&A_TO_B, &syn, Syns::Taken, 0, 1_000),
+        Arrived::Row(0)
+    );
     let [(answer, 0)] = drain(&mut b, 1_000)[..] else {
         panic!("the TIME-WAIT row owes one segment");
     };
@@ -563,7 +633,10 @@ fn a_syn_for_a_pair_in_time_wait_gets_no_cookie() {
     assert_eq!(b.rows[1].incarnation.state, State::Established);
 
     let after = 20 + 2 * fictionet_layer_tcp::MSL_MS + 1_000;
-    assert_eq!(b.take(&A_TO_B, &syn, Syns::Taken, after), Arrived::Cookie);
+    assert_eq!(
+        b.take(&A_TO_B, &syn, Syns::Taken, 0, after),
+        Arrived::Cookie
+    );
     assert_eq!(b.rows[0].incarnation.state, State::Closed);
     let [(cookie, 0)] = drain(&mut b, after)[..] else {
         panic!("the port owes one cookie SYN,ACK");
@@ -579,7 +652,13 @@ fn a_syn_for_a_pair_in_time_wait_gets_no_cookie() {
 fn the_port_stops_answering_when_its_last_connection_ends() {
     let mut host = busy_port();
     assert_eq!(
-        host.take(&A_TO_B, &to_listener(10001, 200, 0, F_SYN), Syns::Taken, 1),
+        host.take(
+            &A_TO_B,
+            &to_listener(10001, 200, 0, F_SYN),
+            Syns::Taken,
+            0,
+            1
+        ),
         Arrived::Cookie
     );
     assert_eq!(drain(&mut host, 1).len(), 1);
@@ -588,7 +667,13 @@ fn the_port_stops_answering_when_its_last_connection_ends() {
     assert_eq!(host.rows[0].incarnation.state, State::Closed);
     let _ = drain(&mut host, 2);
     assert_eq!(
-        host.take(&A_TO_B, &to_listener(10002, 300, 0, F_SYN), Syns::Taken, 3),
+        host.take(
+            &A_TO_B,
+            &to_listener(10002, 300, 0, F_SYN),
+            Syns::Taken,
+            0,
+            3
+        ),
         Arrived::Closed
     );
     let [(reset, 0)] = drain(&mut host, 3)[..] else {
@@ -605,7 +690,13 @@ fn the_port_stops_answering_when_its_last_connection_ends() {
 fn a_confirmation_after_the_cookie_expired_is_reset() {
     let mut host = busy_port();
     assert_eq!(
-        host.take(&A_TO_B, &to_listener(10001, 200, 0, F_SYN), Syns::Taken, 1),
+        host.take(
+            &A_TO_B,
+            &to_listener(10001, 200, 0, F_SYN),
+            Syns::Taken,
+            0,
+            1
+        ),
         Arrived::Cookie
     );
     let [(cookie, 0)] = drain(&mut host, 1)[..] else {
@@ -614,7 +705,10 @@ fn a_confirmation_after_the_cookie_expired_is_reset() {
     host.listen(1, 80, Bound::Any).unwrap();
     let late = 1 + 120_000;
     let ack = to_listener(10001, 201, cookie.fields.sequence.wrapping_add(1), F_ACK);
-    assert_eq!(host.take(&A_TO_B, &ack, Syns::Taken, late), Arrived::Row(1));
+    assert_eq!(
+        host.take(&A_TO_B, &ack, Syns::Taken, 0, late),
+        Arrived::Row(1)
+    );
     assert_eq!(host.rows[1].incarnation.state, State::Listen);
     let [reset] = to_port(&drain(&mut host, late), 10001)[..] else {
         panic!("the late confirmation owes one reset");
@@ -647,7 +741,7 @@ fn a_syn_below_the_mss_floor_gets_the_closed_reset() {
         )
     };
     assert_eq!(
-        host.take(&A_TO_B, &syn_with_mss(10001, 500), Syns::Taken, 1),
+        host.take(&A_TO_B, &syn_with_mss(10001, 500), Syns::Taken, 0, 1),
         Arrived::Closed
     );
     let [(reset, 0)] = drain(&mut host, 1)[..] else {
@@ -655,7 +749,7 @@ fn a_syn_below_the_mss_floor_gets_the_closed_reset() {
     };
     assert_eq!(reset.fields.flags & (F_RST | F_SYN), F_RST);
     assert_eq!(
-        host.take(&A_TO_B, &syn_with_mss(10002, 536), Syns::Taken, 2),
+        host.take(&A_TO_B, &syn_with_mss(10002, 536), Syns::Taken, 0, 2),
         Arrived::Cookie
     );
     let [(cookie, 0)] = drain(&mut host, 2)[..] else {
@@ -840,7 +934,7 @@ fn rto_three_seconds_after_lost_syn_active() {
         &from_b(5000, iss.wrapping_add(1), F_SYN | F_ACK, Summary::absent()),
         &[],
     );
-    let _ = a.take(&B_TO_A, &syn_ack, Syns::Taken, 1_100);
+    let _ = a.take(&B_TO_A, &syn_ack, Syns::Taken, 0, 1_100);
     assert_eq!(a.rows[0].incarnation.state, State::Established);
     let _ = drain(&mut a, 1_100);
     let _ = crate::common::row_send(&mut a, 0, b"hello");
@@ -868,7 +962,7 @@ fn rto_three_seconds_after_lost_syn_ack_passive() {
         urgent: 0,
         options: Summary::absent(),
     };
-    let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 0);
+    let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 0, 0);
     let got = drain(&mut b, 0);
     assert_eq!(got.len(), 1);
     let iss = got[0].0.fields.sequence;
@@ -880,7 +974,13 @@ fn rto_three_seconds_after_lost_syn_ack_passive() {
         acknowledgment: iss.wrapping_add(1),
         ..syn
     };
-    let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &ack, &[]), Syns::Taken, 1_100);
+    let _ = b.take(
+        &A_TO_B,
+        &bytes_of(&A_TO_B, &ack, &[]),
+        Syns::Taken,
+        0,
+        1_100,
+    );
     assert_eq!(b.rows[0].incarnation.state, State::Established);
     let _ = crate::common::row_send(&mut b, 0, b"hello");
     let first: usize = drain(&mut b, 1_100).iter().map(|x| x.1).sum();
@@ -910,7 +1010,7 @@ fn passive_duplicate_syn_resends_the_original_syn_ack_at_the_paced_interval() {
         },
         &[],
     );
-    let _ = listener.take(&A_TO_B, &syn, Syns::Taken, 0);
+    let _ = listener.take(&A_TO_B, &syn, Syns::Taken, 0, 0);
     let original = drain(&mut listener, 0);
     assert_eq!(original.len(), 1);
     assert_eq!(original[0].0.fields.flags & (F_SYN | F_ACK), F_SYN | F_ACK);
@@ -918,7 +1018,7 @@ fn passive_duplicate_syn_resends_the_original_syn_ack_at_the_paced_interval() {
     assert!(listener.rows[0].incarnation.karn.active);
 
     for now in [100, 599, 600] {
-        let _ = listener.take(&A_TO_B, &syn, Syns::Taken, now);
+        let _ = listener.take(&A_TO_B, &syn, Syns::Taken, 0, now);
         let replies = drain(&mut listener, now);
         assert_eq!(listener.rows[0].incarnation.state, State::SynReceived);
         assert!(!listener.rows[0].incarnation.karn.active);
@@ -940,7 +1040,7 @@ fn passive_duplicate_syn_resends_the_original_syn_ack_at_the_paced_interval() {
         timed_retry[0].0.fields.flags & (F_SYN | F_ACK),
         F_SYN | F_ACK
     );
-    let _ = listener.take(&A_TO_B, &syn, Syns::Taken, 2_200);
+    let _ = listener.take(&A_TO_B, &syn, Syns::Taken, 0, 2_200);
     let pending = listener.rows[0].incarnation;
     assert_eq!(pending.send.next, pending.send.iss);
     assert!(!pending.ack_owed);
@@ -950,7 +1050,7 @@ fn passive_duplicate_syn_resends_the_original_syn_ack_at_the_paced_interval() {
         F_ACK,
         Summary::absent(),
     );
-    let _ = listener.take(&A_TO_B, &completion, Syns::Taken, 2_200);
+    let _ = listener.take(&A_TO_B, &completion, Syns::Taken, 0, 2_200);
     let established = listener.rows[0].incarnation;
     assert_eq!(established.state, State::Established);
     assert_eq!(established.send.una, established.send.max);
@@ -964,14 +1064,14 @@ fn passive_retry_caps_the_initial_window_when_the_second_syn_ack_is_sent() {
     let syn = from_a(7000, 0, F_SYN, Summary::absent());
     for send_retry in [false, true] {
         let mut listener = passive_b();
-        let _ = listener.take(&A_TO_B, &syn, Syns::Taken, 0);
+        let _ = listener.take(&A_TO_B, &syn, Syns::Taken, 0, 0);
         let first = drain(&mut listener, 0);
         assert_eq!(first.len(), 1);
         let fields = first[0].0.fields;
         let initial = listener.rows[0].incarnation.congestion;
         assert!(initial.cwnd > initial.mss);
 
-        let _ = listener.take(&A_TO_B, &syn, Syns::Taken, 100);
+        let _ = listener.take(&A_TO_B, &syn, Syns::Taken, 0, 100);
         let pending = listener.rows[0].incarnation;
         assert_eq!(pending.send.next, pending.send.iss);
         assert_eq!(pending.congestion, initial);
@@ -988,7 +1088,7 @@ fn passive_retry_caps_the_initial_window_when_the_second_syn_ack_is_sent() {
             F_ACK,
             Summary::absent(),
         );
-        let _ = listener.take(&A_TO_B, &ack, Syns::Taken, 101);
+        let _ = listener.take(&A_TO_B, &ack, Syns::Taken, 0, 101);
         let established = listener.rows[0].incarnation;
         assert_eq!(established.state, State::Established);
         assert_eq!(
@@ -1007,7 +1107,7 @@ fn passive_retry_caps_the_initial_window_when_the_second_syn_ack_is_sent() {
 fn blocked_passive_retry_sends_only_the_owed_ack_until_the_next_timeout() {
     let mut listener = passive_b();
     let syn = from_a(7000, 0, F_SYN, Summary::absent());
-    let _ = listener.take(&A_TO_B, &syn, Syns::Taken, 1);
+    let _ = listener.take(&A_TO_B, &syn, Syns::Taken, 0, 1);
     let first = drain(&mut listener, 1);
     assert_eq!(first.len(), 1);
     let first = first[0].0.fields;
@@ -1026,7 +1126,7 @@ fn blocked_passive_retry_sends_only_the_owed_ack_until_the_next_timeout() {
         assert_eq!(resent[0].0.fields.flags, F_SYN | F_ACK);
     };
     assert!(cutoff + 500 < deadline);
-    let _ = listener.take(&A_TO_B, &syn, Syns::Taken, cutoff);
+    let _ = listener.take(&A_TO_B, &syn, Syns::Taken, 0, cutoff);
     let pending = listener.rows[0].incarnation;
     assert_eq!(pending.send.next, pending.send.iss);
     assert!(pending.send.next < pending.send.max);
@@ -1034,7 +1134,7 @@ fn blocked_passive_retry_sends_only_the_owed_ack_until_the_next_timeout() {
     assert!(drain(&mut listener, cutoff).is_empty());
 
     let ordinary = from_a(6999, first.sequence, F_ACK, Summary::absent());
-    let _ = listener.take(&A_TO_B, &ordinary, Syns::Taken, cutoff + 500);
+    let _ = listener.take(&A_TO_B, &ordinary, Syns::Taken, 0, cutoff + 500);
     assert!(listener.rows[0].incarnation.ack_owed);
     let out = drain(&mut listener, cutoff + 500);
     assert_eq!(out.len(), 1);
@@ -1062,7 +1162,7 @@ fn blocked_passive_retry_sends_only_the_owed_ack_until_the_next_timeout() {
 fn held_passive_retry_sends_nothing_and_is_not_ready() {
     let mut listener = passive_b();
     let syn = from_a(7000, 0, F_SYN, Summary::absent());
-    let _ = listener.take(&A_TO_B, &syn, Syns::Taken, 1);
+    let _ = listener.take(&A_TO_B, &syn, Syns::Taken, 0, 1);
     let first = drain(&mut listener, 1);
     assert_eq!(first.len(), 1);
     assert_eq!(first[0].0.fields.flags, F_SYN | F_ACK);
@@ -1076,7 +1176,7 @@ fn held_passive_retry_sends_nothing_and_is_not_ready() {
         assert_eq!(drain(&mut listener, due).len(), 1);
     };
     assert!(cutoff < deadline);
-    let _ = listener.take(&A_TO_B, &syn, Syns::Taken, cutoff);
+    let _ = listener.take(&A_TO_B, &syn, Syns::Taken, 0, cutoff);
     let asked = &listener.rows[0];
     assert!(asked.owes, "the duplicate SYN asks for the SYN,ACK again");
     assert_eq!(asked.incarnation.send.next, asked.incarnation.send.iss);
@@ -1113,7 +1213,7 @@ fn held_passive_retry_sends_nothing_and_is_not_ready() {
 fn repeated_syn_ack_send_caps_the_window_and_moves_the_ecn_boundary() {
     let syn = from_a(7000, 0, F_SYN, Summary::absent());
     let mut listener = passive_b();
-    let _ = listener.take(&A_TO_B, &syn, Syns::Taken, 0);
+    let _ = listener.take(&A_TO_B, &syn, Syns::Taken, 0, 0);
     let before_first = listener.rows[0].incarnation;
     assert_eq!(drain(&mut listener, 0).len(), 1);
     let initial = listener.rows[0].incarnation;
@@ -1121,7 +1221,7 @@ fn repeated_syn_ack_send_caps_the_window_and_moves_the_ecn_boundary() {
     assert_eq!(initial.ecn.reduced_until, before_first.ecn.reduced_until);
     assert!(initial.congestion.cwnd > initial.congestion.mss);
 
-    let _ = listener.take(&A_TO_B, &syn, Syns::Taken, 100);
+    let _ = listener.take(&A_TO_B, &syn, Syns::Taken, 0, 100);
     let pending = listener.rows[0].incarnation;
     assert_eq!(pending.congestion, initial.congestion);
     assert_eq!(pending.ecn.reduced_until, initial.ecn.reduced_until);
@@ -1141,11 +1241,11 @@ fn settle(a: &mut Host, b: &mut Host, now: u64) {
     for _ in 0..1000 {
         let mut moved = false;
         while let Some(w) = crate::common::pull(a, &mut out, now) {
-            let _ = b.take(&A_TO_B, &out[..w.0], Syns::Taken, now);
+            let _ = b.take(&A_TO_B, &out[..w.0], Syns::Taken, 0, now);
             moved = true;
         }
         while let Some(w) = crate::common::pull(b, &mut out, now) {
-            let _ = a.take(&B_TO_A, &out[..w.0], Syns::Taken, now);
+            let _ = a.take(&B_TO_A, &out[..w.0], Syns::Taken, 0, now);
             moved = true;
         }
         if !moved {
@@ -1198,7 +1298,13 @@ fn time_wait_reopen_by_syn_without_timestamps() {
         options: Summary::absent(),
     };
     let donor_advice = b.rows[0].incarnation.retrans.negative_advice_owed;
-    let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 1_000);
+    let _ = b.take(
+        &A_TO_B,
+        &bytes_of(&A_TO_B, &syn, &[]),
+        Syns::Taken,
+        0,
+        1_000,
+    );
     assert!(handed(&b));
     assert_eq!(
         b.rows[0].incarnation.retrans.negative_advice_owed, donor_advice,
@@ -1325,6 +1431,7 @@ fn timestamp_setting_after_active_syn_keeps_its_retry_and_negotiation() {
             &B_TO_A,
             &bytes_of(&B_TO_A, &syn_ack, &[]),
             Syns::Taken,
+            0,
             retry_at + 1,
         );
         assert_eq!(a.rows[0].incarnation.state, State::Established);
@@ -1353,13 +1460,13 @@ fn timestamp_setting_between_time_wait_arrivals_changes_reuse() {
     );
 
     set_timestamp_offer_at(&mut b, 1, 1000, false);
-    let _ = b.take(&A_TO_B, &syn, Syns::Taken, 1001);
+    let _ = b.take(&A_TO_B, &syn, Syns::Taken, 0, 1001);
     assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
     assert_eq!(b.rows[0].incarnation.timers.time_wait, deadline);
     assert!(drain(&mut b, 1001).is_empty());
 
     set_timestamp_offer_at(&mut b, 1, 1002, true);
-    let _ = b.take(&A_TO_B, &syn, Syns::Taken, 1003);
+    let _ = b.take(&A_TO_B, &syn, Syns::Taken, 0, 1003);
     assert!(handed(&b));
     let replies = drain(&mut b, 1003);
     assert!(replies.iter().any(|(d, _)| {
@@ -1415,7 +1522,13 @@ fn releasing_a_time_wait_connection_invalidates_its_name_and_prevents_reopen() {
         );
     }
 
-    let _ = host.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 1_000);
+    let _ = host.take(
+        &A_TO_B,
+        &bytes_of(&A_TO_B, &syn, &[]),
+        Syns::Taken,
+        0,
+        1_000,
+    );
     assert_eq!(host.rows[0].incarnation.state, State::TimeWait);
     assert_eq!(host.rows[0].incarnation.timers.time_wait, deadline);
     assert_eq!(host.rows[1].incarnation.state, State::Listen);
@@ -1449,7 +1562,13 @@ fn time_wait_reopen_keeps_the_listener_settings() {
         urgent: 0,
         options,
     };
-    let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 1_000);
+    let _ = b.take(
+        &A_TO_B,
+        &bytes_of(&A_TO_B, &syn, &[]),
+        Syns::Taken,
+        0,
+        1_000,
+    );
     assert!(handed(&b));
     assert_eq!(
         b.rows[1].incarnation.agreed.stamps,
@@ -1497,7 +1616,13 @@ fn time_wait_reopen_uses_timestamp_before_sequence() {
             urgent: 0,
             options,
         };
-        let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 1_000);
+        let _ = b.take(
+            &A_TO_B,
+            &bytes_of(&A_TO_B, &syn, &[]),
+            Syns::Taken,
+            0,
+            1_000,
+        );
         assert_eq!(
             handed(&b),
             reopens,
@@ -1544,7 +1669,13 @@ fn time_wait_active_row_with_offer_refuses_older_tsval() {
         urgent: 0,
         options,
     };
-    let _ = a.take(&B_TO_A, &bytes_of(&B_TO_A, &syn, &[]), Syns::Taken, 1_000);
+    let _ = a.take(
+        &B_TO_A,
+        &bytes_of(&B_TO_A, &syn, &[]),
+        Syns::Taken,
+        0,
+        1_000,
+    );
     assert_eq!(a.rows[0].incarnation.state, State::TimeWait);
     assert_eq!(a.rows[0].incarnation.timers.time_wait, deadline);
     assert!(drain(&mut a, 1_000).is_empty());
@@ -1572,7 +1703,13 @@ fn time_wait_reopen_listener_with_timestamps_refuses_older_tsval() {
         urgent: 0,
         options,
     };
-    let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 1_000);
+    let _ = b.take(
+        &A_TO_B,
+        &bytes_of(&A_TO_B, &syn, &[]),
+        Syns::Taken,
+        0,
+        1_000,
+    );
     assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
     assert!(drain(&mut b, 1_000).is_empty());
 }
@@ -1600,7 +1737,7 @@ fn time_wait_reopen_can_begin_timestamp_negotiation_without_sequence_advance() {
     listen_beside(&mut b, 80);
     assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
     let syn = time_wait_syn(&b, -2, Some(100));
-    let _ = b.take(&A_TO_B, &syn, Syns::Taken, 1_000);
+    let _ = b.take(&A_TO_B, &syn, Syns::Taken, 0, 1_000);
 
     assert!(handed(&b));
     assert_eq!(
@@ -1620,7 +1757,7 @@ fn time_wait_reopen_without_new_timestamps_uses_sequence() {
         listen_beside(&mut b, 80);
         assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
         let syn = time_wait_syn(&b, 0, None);
-        let _ = b.take(&A_TO_B, &syn, Syns::Taken, 1_000);
+        let _ = b.take(&A_TO_B, &syn, Syns::Taken, 0, 1_000);
 
         assert!(handed(&b));
         assert_eq!(
@@ -1641,7 +1778,7 @@ fn time_wait_stale_syn_without_new_timestamps_is_silent() {
         assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
         let deadline = b.rows[0].incarnation.timers.time_wait;
         let syn = time_wait_syn(&b, -1, None);
-        let _ = b.take(&A_TO_B, &syn, Syns::Taken, 1_000);
+        let _ = b.take(&A_TO_B, &syn, Syns::Taken, 0, 1_000);
 
         assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
         assert_eq!(b.rows[0].incarnation.timers.time_wait, deadline);
@@ -1661,7 +1798,7 @@ fn time_wait_older_tsval_and_old_sequence_is_silent() {
     let deadline = b.rows[0].incarnation.timers.time_wait;
     let older = b.rows[0].incarnation.ts_recent.wrapping_sub(1_000);
     let syn = time_wait_syn(&b, -1, Some(older));
-    let _ = b.take(&A_TO_B, &syn, Syns::Taken, 1_000);
+    let _ = b.take(&A_TO_B, &syn, Syns::Taken, 0, 1_000);
     assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
     assert_eq!(b.rows[0].incarnation.timers.time_wait, deadline);
     assert!(drain(&mut b, 1_000).is_empty());
@@ -1692,7 +1829,13 @@ fn time_wait_active_row_with_offer_honors_newer_tsval() {
         urgent: 0,
         options,
     };
-    let _ = a.take(&B_TO_A, &bytes_of(&B_TO_A, &syn, &[]), Syns::Taken, 1_000);
+    let _ = a.take(
+        &B_TO_A,
+        &bytes_of(&B_TO_A, &syn, &[]),
+        Syns::Taken,
+        0,
+        1_000,
+    );
     assert!(handed(&a));
     let replies = drain(&mut a, 1_000);
     assert!(replies.iter().any(|(d, _)| {
@@ -1723,7 +1866,7 @@ fn listener_syn_ack_timestamps_follow_the_offer_and_the_syn() {
                 urgent: 0,
                 options,
             };
-            let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 10);
+            let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 0, 10);
             assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
             let replies = drain(&mut b, 10);
             let syn_ack = replies
@@ -1748,7 +1891,7 @@ fn listener_syn_ack_timestamps_follow_the_offer_and_the_syn() {
 fn reset_in_active_syn_received_reports_refused() {
     let (mut a, _) = active(0);
     let syn = bytes_of(&B_TO_A, &from_b(5000, 0, F_SYN, Summary::absent()), &[]);
-    let _ = a.take(&B_TO_A, &syn, Syns::Taken, 10);
+    let _ = a.take(&B_TO_A, &syn, Syns::Taken, 0, 10);
     assert_eq!(a.rows[0].incarnation.state, State::SynReceived);
     let _ = drain(&mut a, 10);
     let rst = bytes_of(
@@ -1756,7 +1899,7 @@ fn reset_in_active_syn_received_reports_refused() {
         &from_b(5001, 0, fictionet_layer_tcp::RST, Summary::absent()),
         &[],
     );
-    let _ = a.take(&B_TO_A, &rst, Syns::Taken, 20);
+    let _ = a.take(&B_TO_A, &rst, Syns::Taken, 0, 20);
     assert_eq!(a.rows[0].incarnation.state, State::Closed);
     assert_eq!(format!("{:?}", a.rows[0].take_report()), "Some(Refused)");
 }
@@ -1783,7 +1926,7 @@ fn syn_ack_leaving_no_send_room_is_reset_and_reported() {
     let iss = syn.fields.sequence;
     let mut options = Summary::absent();
     options.mss = Some(0);
-    let _ = a.take(&B_TO_A, &syn_ack_for(iss, options), Syns::Taken, 10);
+    let _ = a.take(&B_TO_A, &syn_ack_for(iss, options), Syns::Taken, 0, 10);
     assert_eq!(a.rows[0].incarnation.state, State::Closed);
     assert_eq!(
         a.rows[0].take_report(),
@@ -1809,7 +1952,7 @@ fn syn_ack_with_local_mss_twelve_and_timestamps_is_reset_and_reported() {
         value: 1,
         echo: tsval,
     });
-    let _ = a.take(&B_TO_A, &syn_ack_for(iss, options), Syns::Taken, 10);
+    let _ = a.take(&B_TO_A, &syn_ack_for(iss, options), Syns::Taken, 0, 10);
     assert_eq!(a.rows[0].incarnation.state, State::Closed);
     assert_eq!(
         a.rows[0].take_report(),
@@ -1818,6 +1961,21 @@ fn syn_ack_with_local_mss_twelve_and_timestamps_is_reset_and_reported() {
     let got = drain(&mut a, 10);
     assert_eq!(got.len(), 1);
     assert_eq!(got[0].0.fields.flags & (F_RST | F_SYN), F_RST);
+}
+
+/// That reset is a segment of the connection the row had, and leaves with the
+/// type of service of the connection (RFC 9293 section 3.9.1.9, SHLD-22).
+#[test]
+fn a_reset_that_closes_syn_sent_has_the_connections_type_of_service() {
+    let (mut a, syn) = active_syn_on_device(52, true);
+    a.rows[0].settings.tos = 0x10;
+    let mut options = Summary::absent();
+    options.timestamps = Some(segment::Timestamps { value: 1, echo: 0 });
+    let syn_ack = syn_ack_for(syn.fields.sequence, options);
+    let _ = a.take(&B_TO_A, &syn_ack, Syns::Taken, 0xb8, 10);
+    assert_eq!(a.rows[0].incarnation.state, State::Closed);
+    let reset = a.prepare(10).expect("the reset is owed");
+    assert_eq!(reset.requested.tos, 0x10);
 }
 
 /// A SYN without ACK in SYN-SENT (simultaneous open) making the send MSS 0
@@ -1834,7 +1992,7 @@ fn simultaneous_syn_leaving_no_send_room_is_reset_and_row_stays_syn_sent() {
     options.mss = Some(0);
     options.timestamps = Some(segment::Timestamps { value: 1, echo: 0 });
     let syn = bytes_of(&B_TO_A, &from_b(5000, 0, F_SYN, options), &[]);
-    let _ = a.take(&B_TO_A, &syn, Syns::Taken, 10);
+    let _ = a.take(&B_TO_A, &syn, Syns::Taken, 0, 10);
     assert_eq!(a.rows[0].incarnation.state, State::SynSent);
     assert_eq!(a.rows[0].take_report(), None);
     let got = drain(&mut a, 10);
@@ -1846,7 +2004,7 @@ fn simultaneous_syn_leaving_no_send_room_is_reset_and_row_stays_syn_sent() {
     assert_eq!(got[0].0.fields.acknowledgment, 5001);
     let mut options = Summary::absent();
     options.mss = Some(1460);
-    let _ = a.take(&B_TO_A, &syn_ack_for(iss, options), Syns::Taken, 20);
+    let _ = a.take(&B_TO_A, &syn_ack_for(iss, options), Syns::Taken, 0, 20);
     assert_eq!(a.rows[0].incarnation.state, State::Established);
     assert_eq!(a.rows[0].incarnation.agreed.send_mss, 12);
 }
@@ -1864,7 +2022,7 @@ fn syn_ack_with_mss_zero_and_bad_ack_is_reset_and_row_stays_syn_sent() {
         &from_b(5000, iss.wrapping_add(2), F_SYN | F_ACK, options),
         &[],
     );
-    let _ = a.take(&B_TO_A, &bad, Syns::Taken, 10);
+    let _ = a.take(&B_TO_A, &bad, Syns::Taken, 0, 10);
     assert_eq!(a.rows[0].incarnation.state, State::SynSent);
     assert_eq!(a.rows[0].take_report(), None);
     let got = drain(&mut a, 10);
@@ -1895,7 +2053,7 @@ fn listen_syn_on_a_device_leaving_no_send_room_is_reset() {
         &A_TO_B,
         &bytes_of(&A_TO_B, &syn, &[]),
         Syns::Taken,
-        false,
+        0,
         0,
         40,
     );
@@ -1947,12 +2105,15 @@ fn listen_defers_syn_only_if_the_reset_queue_is_full_and_send_room_is_zero() {
             &[],
         );
         for _ in 0..RESETS {
-            assert_eq!(b.take(&A_TO_B, &to_closed, Syns::Taken, 0), Arrived::Closed);
+            assert_eq!(
+                b.take(&A_TO_B, &to_closed, Syns::Taken, 0, 0),
+                Arrived::Closed
+            );
         }
         assert_eq!(b.owed_len, RESETS);
 
         let packet = bytes_of(&A_TO_B, &syn, &[]);
-        let arrived = b.take_with_mtu(&A_TO_B, &packet, Syns::Taken, false, 0, mtu);
+        let arrived = b.take_with_mtu(&A_TO_B, &packet, Syns::Taken, 0, 0, mtu);
         if needs_reset {
             assert_eq!(arrived, Arrived::Untaken);
             assert_eq!(b.rows[0].incarnation.state, State::Listen);
@@ -1960,7 +2121,7 @@ fn listen_defers_syn_only_if_the_reset_queue_is_full_and_send_room_is_zero() {
             let mut out = [0; 60];
             assert!(crate::common::pull(&mut b, &mut out, 0).is_some());
             assert_eq!(
-                b.take_with_mtu(&A_TO_B, &packet, Syns::Taken, false, 0, mtu),
+                b.take_with_mtu(&A_TO_B, &packet, Syns::Taken, 0, 0, mtu),
                 Arrived::Row(0)
             );
             assert_eq!(b.rows[0].incarnation.state, State::Listen);
@@ -2003,7 +2164,7 @@ fn time_wait_syn_without_listener_send_room_is_not_handed_off() {
         &A_TO_B,
         &bytes_of(&A_TO_B, &syn, &[]),
         Syns::Taken,
-        false,
+        0,
         1_000,
         40,
     );
@@ -2034,7 +2195,7 @@ fn time_wait_syn_without_listener_send_room_is_answered_by_the_donor() {
                 &A_TO_B,
                 &bytes_of(&A_TO_B, &syn, &[]),
                 Syns::Taken,
-                false,
+                0,
                 1_000,
                 mtu
             ),
@@ -2070,7 +2231,7 @@ fn rst_for_a_due_time_wait_row_is_taken_with_the_reset_ring_full() {
             urgent: 0,
             options: Summary::absent(),
         };
-        let got = a.take(&B_TO_A, &bytes_of(&B_TO_A, &stray, &[]), Syns::Taken, 30);
+        let got = a.take(&B_TO_A, &bytes_of(&B_TO_A, &stray, &[]), Syns::Taken, 0, 30);
         if got == Arrived::Untaken {
             break;
         }
@@ -2088,7 +2249,7 @@ fn rst_for_a_due_time_wait_row_is_taken_with_the_reset_ring_full() {
         options: Summary::absent(),
     };
     let due = 20 + 2 * fictionet_layer_tcp::MSL_MS + 1_000;
-    let got = a.take(&B_TO_A, &bytes_of(&B_TO_A, &rst, &[]), Syns::Taken, due);
+    let got = a.take(&B_TO_A, &bytes_of(&B_TO_A, &rst, &[]), Syns::Taken, 0, due);
     assert_eq!(a.rows[0].incarnation.state, State::Closed);
     assert_eq!(got, Arrived::Closed, "the RST needs no reset slot");
 }
@@ -2136,7 +2297,7 @@ fn deferred() -> Host {
 fn unsent_syn_sent_drops_a_reset() {
     for mut a in [unsent(), deferred()] {
         let rst = bytes_of(&B_TO_A, &from_b(5000, 0, F_RST, Summary::absent()), &[]);
-        assert_eq!(a.take(&B_TO_A, &rst, Syns::Taken, 0), Arrived::Row(0));
+        assert_eq!(a.take(&B_TO_A, &rst, Syns::Taken, 0, 0), Arrived::Row(0));
         assert_eq!(a.rows[0].incarnation.state, State::SynSent);
         assert_eq!(a.owed_len, 0, "a reset is never answered");
         let rst_ack = bytes_of(
@@ -2144,7 +2305,10 @@ fn unsent_syn_sent_drops_a_reset() {
             &from_b(5000, 1, F_RST | F_ACK, Summary::absent()),
             &[],
         );
-        assert_eq!(a.take(&B_TO_A, &rst_ack, Syns::Taken, 0), Arrived::Row(0));
+        assert_eq!(
+            a.take(&B_TO_A, &rst_ack, Syns::Taken, 0, 0),
+            Arrived::Row(0)
+        );
         assert_eq!(a.rows[0].incarnation.state, State::SynSent);
         assert_eq!(a.owed_len, 0, "a reset is never answered");
         a.clear_deferred();
@@ -2164,7 +2328,7 @@ fn unsent_syn_sent_resets_any_ack() {
     for flags in [F_ACK, F_SYN | F_ACK] {
         for mut a in [unsent(), deferred()] {
             let ack = bytes_of(&B_TO_A, &from_b(5000, 777, flags, Summary::absent()), &[]);
-            assert_eq!(a.take(&B_TO_A, &ack, Syns::Taken, 0), Arrived::Row(0));
+            assert_eq!(a.take(&B_TO_A, &ack, Syns::Taken, 0, 0), Arrived::Row(0));
             assert_eq!(a.rows[0].incarnation.state, State::SynSent);
             assert_eq!(a.owed_len, 1, "the reset is owed");
             a.clear_deferred();
@@ -2185,7 +2349,7 @@ fn unsent_syn_sent_resets_any_ack() {
 fn unsent_syn_sent_takes_a_bare_syn_into_syn_received() {
     for mut a in [unsent(), deferred()] {
         let syn = bytes_of(&B_TO_A, &from_b(5000, 0, F_SYN, Summary::absent()), &[]);
-        assert_eq!(a.take(&B_TO_A, &syn, Syns::Taken, 0), Arrived::Row(0));
+        assert_eq!(a.take(&B_TO_A, &syn, Syns::Taken, 0, 0), Arrived::Row(0));
         assert_eq!(a.rows[0].incarnation.state, State::SynReceived);
         assert_eq!(a.owed_len, 0);
         let iss = a.rows[0].incarnation.send.iss;
@@ -2208,7 +2372,7 @@ fn unsent_syn_sent_takes_a_bare_syn_into_syn_received() {
 fn unsent_syn_sent_drops_a_plain_segment() {
     for mut a in [unsent(), deferred()] {
         let plain = bytes_of(&B_TO_A, &from_b(5000, 0, 0, Summary::absent()), b"hi");
-        assert_eq!(a.take(&B_TO_A, &plain, Syns::Taken, 0), Arrived::Row(0));
+        assert_eq!(a.take(&B_TO_A, &plain, Syns::Taken, 0, 0), Arrived::Row(0));
         assert_eq!(a.rows[0].incarnation.state, State::SynSent);
         assert_eq!(a.owed_len, 0);
         a.clear_deferred();
@@ -2232,7 +2396,13 @@ fn fill_resets(h: &mut Host, now: u64) {
             urgent: 0,
             options: Summary::absent(),
         };
-        let got = h.take(&B_TO_A, &bytes_of(&B_TO_A, &stray, &[]), Syns::Taken, now);
+        let got = h.take(
+            &B_TO_A,
+            &bytes_of(&B_TO_A, &stray, &[]),
+            Syns::Taken,
+            0,
+            now,
+        );
         if got == Arrived::Untaken {
             return;
         }
@@ -2267,7 +2437,7 @@ fn a_syn_ack_echoing_an_unsent_timestamp_does_not_open_the_connection() {
     let (mut a, iss, tsval) = active_with_stamps(now);
     let echo = tsval.wrapping_sub(1 << 30);
     let syn_ack = syn_ack_echo(iss, echo);
-    let _ = a.take(&B_TO_A, &syn_ack, Syns::Taken, now + 20);
+    let _ = a.take(&B_TO_A, &syn_ack, Syns::Taken, 0, now + 20);
     let state = a.rows[0].incarnation.state;
     let rto = a.rows[0].rto_ms();
     assert_eq!(
@@ -2290,7 +2460,7 @@ fn a_rst_ack_echoing_an_unsent_timestamp_in_syn_sent_is_ignored() {
     let (mut a, iss, tsval) = active_with_stamps(now);
     let echo = tsval.wrapping_sub(1 << 30);
     let rst_ack = with_flags(&B_TO_A, &syn_ack_echo(iss, echo), F_RST, F_SYN);
-    let _ = a.take(&B_TO_A, &rst_ack, Syns::Taken, now + 20);
+    let _ = a.take(&B_TO_A, &rst_ack, Syns::Taken, 0, now + 20);
     assert_eq!(a.rows[0].incarnation.state, State::SynSent);
     assert!(drain(&mut a, now + 20).is_empty());
 }
@@ -2304,7 +2474,7 @@ fn a_syn_ack_echoing_zero_or_sent_timestamp_opens_the_connection() {
         let (mut a, iss, tsval) = active_with_stamps(now);
         let echo = if zero_echo { 0 } else { tsval };
         let syn_ack = syn_ack_echo(iss, echo);
-        let _ = a.take(&B_TO_A, &syn_ack, Syns::Taken, now + 20);
+        let _ = a.take(&B_TO_A, &syn_ack, Syns::Taken, 0, now + 20);
         assert_eq!(a.rows[0].incarnation.state, State::Established);
     }
 }
@@ -2328,13 +2498,13 @@ fn a_syn_ack_timestamp_echo_must_be_inside_the_opening_interval() {
 
     for echo in [first.wrapping_sub(1), latest.wrapping_add(1)] {
         assert_ne!(echo, 0);
-        let _ = a.take(&B_TO_A, &syn_ack_echo(iss, echo), Syns::Taken, arrival);
+        let _ = a.take(&B_TO_A, &syn_ack_echo(iss, echo), Syns::Taken, 0, arrival);
         assert_eq!(a.rows[0].incarnation.state, State::SynSent);
         let replies = drain(&mut a, arrival);
         assert_eq!(replies.len(), 1);
         assert_eq!(replies[0].0.fields.flags & F_RST, F_RST);
     }
-    let _ = a.take(&B_TO_A, &at_right_edge, Syns::Taken, arrival);
+    let _ = a.take(&B_TO_A, &at_right_edge, Syns::Taken, 0, arrival);
     assert_eq!(a.rows[0].incarnation.state, State::Established);
 }
 
@@ -2361,6 +2531,7 @@ fn a_syn_ack_can_echo_a_retransmitted_syn_after_the_timestamp_wraps() {
         &B_TO_A,
         &syn_ack_echo(iss, echo),
         Syns::Taken,
+        0,
         retry_at + 20,
     );
     assert_eq!(a.rows[0].incarnation.state, State::Established);
@@ -2377,7 +2548,7 @@ fn a_syn_ack_echoing_an_unsent_timestamp_is_untaken_when_reset_ring_is_full() {
     let echo = tsval.wrapping_sub(1 << 30);
     let syn_ack = syn_ack_echo(iss, echo);
     assert_eq!(
-        a.take(&B_TO_A, &syn_ack, Syns::Taken, now + 20),
+        a.take(&B_TO_A, &syn_ack, Syns::Taken, 0, now + 20),
         Arrived::Untaken
     );
     assert_eq!(a.rows[0].incarnation.state, State::SynSent);
@@ -2404,7 +2575,7 @@ fn syn_sent_zero_mss_syn_is_untaken_with_the_reset_ring_full() {
             0
         };
         let syn = bytes_of(&B_TO_A, &from_b(5000, ack, flags, options), &[]);
-        assert_eq!(a.take(&B_TO_A, &syn, Syns::Taken, 0), Arrived::Untaken);
+        assert_eq!(a.take(&B_TO_A, &syn, Syns::Taken, 0, 0), Arrived::Untaken);
         assert_eq!(a.rows[0].incarnation.state, State::SynSent);
         assert_eq!(a.owed_len, owed);
     }
@@ -2440,7 +2611,7 @@ fn crossed_with_mss(bytes: usize, mss: Option<u16>) -> (Host, u32, u32) {
         ),
         &[],
     );
-    assert_eq!(a.take(&B_TO_A, &syn, Syns::Taken, 1), Arrived::Row(0));
+    assert_eq!(a.take(&B_TO_A, &syn, Syns::Taken, 0, 1), Arrived::Row(0));
     let row = &a.rows[0].incarnation;
     assert_eq!(row.state, State::SynReceived);
     assert_eq!(row.agreed.scaling, fictionet_layer_tcp::Scaling::Off);
@@ -2475,7 +2646,7 @@ fn crossing_syn_ack_with_timestamps_keeps_smss_positive() {
                 text,
             );
             assert_eq!(
-                host.take(&B_TO_A, &incoming, Syns::Taken, 2),
+                host.take(&B_TO_A, &incoming, Syns::Taken, 0, 2),
                 Arrived::Row(0)
             );
             let row = &host.rows[0].incarnation;
@@ -2510,7 +2681,10 @@ fn crossed_syn_ack_does_not_take_window_scale() {
             &from_b(irs, iss.wrapping_add(1), F_SYN | F_ACK, options),
             text,
         );
-        assert_eq!(a.take(&B_TO_A, &syn_ack, Syns::Taken, 2), Arrived::Row(0));
+        assert_eq!(
+            a.take(&B_TO_A, &syn_ack, Syns::Taken, 0, 2),
+            Arrived::Row(0)
+        );
         let row = &a.rows[0].incarnation;
         assert_eq!(row.state, State::SynReceived);
         assert_eq!(
@@ -2552,7 +2726,7 @@ fn crossed_syn_ack_with_an_ack_owed_and_the_challenge_limit_spent() {
         &from_b(irs.wrapping_add(1), 0, F_SYN, Summary::absent()),
         &[],
     );
-    assert_eq!(a.take(&B_TO_A, &syn, Syns::Taken, 2), Arrived::Row(0));
+    assert_eq!(a.take(&B_TO_A, &syn, Syns::Taken, 0, 2), Arrived::Row(0));
     let row = &a.rows[0].incarnation;
     assert_eq!(row.state, State::SynReceived);
     assert!(row.ack_owed, "the SYN's challenge ACK is owed");
@@ -2567,7 +2741,10 @@ fn crossed_syn_ack_with_an_ack_owed_and_the_challenge_limit_spent() {
         &from_b(irs, iss.wrapping_add(1), F_SYN | F_ACK, options),
         b"hello",
     );
-    assert_eq!(a.take(&B_TO_A, &syn_ack, Syns::Taken, 3), Arrived::Row(0));
+    assert_eq!(
+        a.take(&B_TO_A, &syn_ack, Syns::Taken, 0, 3),
+        Arrived::Row(0)
+    );
     let row = &a.rows[0].incarnation;
     assert_eq!(row.state, State::SynReceived);
     assert_eq!(row.challenge.count, 1);
@@ -2594,7 +2771,7 @@ fn only_the_first_crossed_syn_ack_negotiates() {
         &from_b(irs, iss.wrapping_add(1), F_SYN | F_ACK, Summary::absent()),
         &[],
     );
-    assert_eq!(a.take(&B_TO_A, &bare, Syns::Taken, 2), Arrived::Row(0));
+    assert_eq!(a.take(&B_TO_A, &bare, Syns::Taken, 0, 2), Arrived::Row(0));
     let options = Summary {
         window_scale: Some(3),
         timestamps: Some(segment::Timestamps { value: 77, echo: 0 }),
@@ -2605,7 +2782,7 @@ fn only_the_first_crossed_syn_ack_negotiates() {
         &from_b(irs, iss.wrapping_add(1), F_SYN | F_ACK, options),
         &[],
     );
-    assert_eq!(a.take(&B_TO_A, &late, Syns::Taken, 3), Arrived::Row(0));
+    assert_eq!(a.take(&B_TO_A, &late, Syns::Taken, 0, 3), Arrived::Row(0));
     let row = &a.rows[0].incarnation;
     assert_eq!(row.agreed.scaling, fictionet_layer_tcp::Scaling::Off);
     assert_eq!(row.agreed.stamps, fictionet_layer_tcp::Stamps::Off);
@@ -2633,7 +2810,7 @@ fn non_ecn_setup_crossed_syn_ack_turns_ecn_off() {
             &from_b(irs, 0, F_SYN | ece | cwr, Summary::absent()),
             &[],
         );
-        assert_eq!(a.take(&B_TO_A, &syn, Syns::Taken, 1), Arrived::Row(0));
+        assert_eq!(a.take(&B_TO_A, &syn, Syns::Taken, 0, 1), Arrived::Row(0));
         assert_eq!(a.rows[0].incarnation.state, State::SynReceived);
         assert_eq!(
             a.rows[0].incarnation.agreed.ecn,
@@ -2649,7 +2826,10 @@ fn non_ecn_setup_crossed_syn_ack_turns_ecn_off() {
             ),
             &[],
         );
-        assert_eq!(a.take(&B_TO_A, &syn_ack, Syns::Taken, 2), Arrived::Row(0));
+        assert_eq!(
+            a.take(&B_TO_A, &syn_ack, Syns::Taken, 0, 2),
+            Arrived::Row(0)
+        );
         let row = &a.rows[0].incarnation;
         assert_eq!(row.state, State::SynReceived);
         assert_eq!(
@@ -2689,7 +2869,7 @@ fn non_ecn_setup_crossed_syn_ack_turns_ecn_off_with_the_challenge_limit_spent() 
             &from_b(irs, 0, F_SYN | ece | cwr, Summary::absent()),
             &[],
         );
-        assert_eq!(a.take(&B_TO_A, &syn, Syns::Taken, 1), Arrived::Row(0));
+        assert_eq!(a.take(&B_TO_A, &syn, Syns::Taken, 0, 1), Arrived::Row(0));
         assert_eq!(
             a.rows[0].incarnation.agreed.ecn,
             fictionet_layer_tcp::Ecn::On
@@ -2705,7 +2885,7 @@ fn non_ecn_setup_crossed_syn_ack_turns_ecn_off_with_the_challenge_limit_spent() 
             &from_b(irs.wrapping_add(1), 0, F_SYN, Summary::absent()),
             &[],
         );
-        assert_eq!(a.take(&B_TO_A, &again, Syns::Taken, 2), Arrived::Row(0));
+        assert_eq!(a.take(&B_TO_A, &again, Syns::Taken, 0, 2), Arrived::Row(0));
         let row = &a.rows[0].incarnation;
         assert!(row.ack_owed, "the SYN's challenge ACK is owed");
         assert_eq!(row.challenge.count, 1, "the limit is spent");
@@ -2719,7 +2899,10 @@ fn non_ecn_setup_crossed_syn_ack_turns_ecn_off_with_the_challenge_limit_spent() 
             ),
             b"hello",
         );
-        assert_eq!(a.take(&B_TO_A, &syn_ack, Syns::Taken, 3), Arrived::Row(0));
+        assert_eq!(
+            a.take(&B_TO_A, &syn_ack, Syns::Taken, 0, 3),
+            Arrived::Row(0)
+        );
         let row = &a.rows[0].incarnation;
         assert_eq!(row.state, State::SynReceived);
         assert_eq!(row.challenge.count, 1);
@@ -2763,7 +2946,7 @@ fn timestamp_setting_in_crossing_syn_received_keeps_the_sent_offer() {
                 ..Summary::absent()
             };
             let syn = bytes_of(&B_TO_A, &from_b(irs, 0, F_SYN, peer_offer), &[]);
-            assert_eq!(a.take(&B_TO_A, &syn, Syns::Taken, 1), Arrived::Row(0));
+            assert_eq!(a.take(&B_TO_A, &syn, Syns::Taken, 0, 1), Arrived::Row(0));
             assert_eq!(a.rows[0].incarnation.state, State::SynReceived);
             set_timestamp_offer(&mut a, 1, !offered);
             if syn_ack_sent {
@@ -2781,7 +2964,10 @@ fn timestamp_setting_in_crossing_syn_received_keeps_the_sent_offer() {
                 &from_b(irs, iss.wrapping_add(1), F_SYN | F_ACK, options),
                 &[],
             );
-            assert_eq!(a.take(&B_TO_A, &syn_ack, Syns::Taken, 2), Arrived::Row(0));
+            assert_eq!(
+                a.take(&B_TO_A, &syn_ack, Syns::Taken, 0, 2),
+                Arrived::Row(0)
+            );
             let row = &a.rows[0];
             assert_eq!(
                 row.incarnation.agreed.stamps,
@@ -2825,7 +3011,7 @@ fn unsent_syn_ack() -> (Host, u32, u32) {
         options,
     };
     assert_eq!(
-        b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 0),
+        b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 0, 0),
         Arrived::Row(0)
     );
     assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
@@ -2884,7 +3070,7 @@ fn syn_received_answers_as_if_no_syn_of_ours_exists_before_its_syn_ack_goes() {
         let (mut b, _, irs) = unsent_syn_ack();
         let owed = b.owed_len;
         let seg = from_a(irs.wrapping_add(1), ack, F_ACK, options);
-        assert_eq!(b.take(&A_TO_B, &seg, Syns::Taken, 1), Arrived::Row(0));
+        assert_eq!(b.take(&A_TO_B, &seg, Syns::Taken, 0, 1), Arrived::Row(0));
         assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
         if reset {
             assert_eq!(b.owed_len, owed + 1, "ack {ack} {options:?}");
@@ -2898,7 +3084,7 @@ fn syn_received_answers_as_if_no_syn_of_ours_exists_before_its_syn_ack_goes() {
     let (mut b, iss, irs) = unsent_syn_ack();
     let owed = b.owed_len;
     let seg = from_a(irs.wrapping_add(1), iss, F_ACK, fresh);
-    assert_eq!(b.take(&A_TO_B, &seg, Syns::Taken, 1), Arrived::Row(0));
+    assert_eq!(b.take(&A_TO_B, &seg, Syns::Taken, 0, 1), Arrived::Row(0));
     if iss != 0 {
         assert_eq!(b.owed_len, owed, "the seated ISS is not ours yet");
     }
@@ -2914,7 +3100,7 @@ fn passive_syn_received_opens_on_an_old_syn_with_text_and_our_ack() {
     let mut b = passive_b();
     let irs = 7000;
     let syn = from_a(irs, 0, F_SYN, Summary::absent());
-    assert_eq!(b.take(&A_TO_B, &syn, Syns::Taken, 0), Arrived::Row(0));
+    assert_eq!(b.take(&A_TO_B, &syn, Syns::Taken, 0, 0), Arrived::Row(0));
     let got = drain(&mut b, 0);
     assert_eq!(got.len(), 1);
     assert_eq!(got[0].0.fields.flags & (F_SYN | F_ACK), F_SYN | F_ACK);
@@ -2930,7 +3116,7 @@ fn passive_syn_received_opens_on_an_old_syn_with_text_and_our_ack() {
         options: Summary::absent(),
     };
     let seg = bytes_of(&A_TO_B, &again, b"x");
-    assert_eq!(b.take(&A_TO_B, &seg, Syns::Taken, 1), Arrived::Row(0));
+    assert_eq!(b.take(&A_TO_B, &seg, Syns::Taken, 0, 1), Arrived::Row(0));
     assert_eq!(b.rows[0].incarnation.state, State::Established);
     assert_eq!(crate::common::received(&b), b"x");
 }
@@ -2944,7 +3130,7 @@ fn a_repeated_passive_syn_with_octets_keeps_the_handshake() {
     for flags in [F_SYN, F_SYN | F_FIN] {
         let mut b = passive_b();
         let syn = from_a(7000, 0, F_SYN, Summary::absent());
-        assert_eq!(b.take(&A_TO_B, &syn, Syns::Taken, 0), Arrived::Row(0));
+        assert_eq!(b.take(&A_TO_B, &syn, Syns::Taken, 0, 0), Arrived::Row(0));
         let iss = drain(&mut b, 0)[0].0.fields.sequence;
         let segment = |sequence, acknowledgment, flags| Outgoing {
             source_port: 10000,
@@ -2958,7 +3144,7 @@ fn a_repeated_passive_syn_with_octets_keeps_the_handshake() {
         };
 
         let again = bytes_of(&A_TO_B, &segment(7000, 0, flags), b"hello");
-        let _ = b.take(&A_TO_B, &again, Syns::Taken, 900);
+        let _ = b.take(&A_TO_B, &again, Syns::Taken, 0, 900);
         assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
         let out = drain(&mut b, 900);
         assert_eq!(out.len(), 1);
@@ -2970,7 +3156,7 @@ fn a_repeated_passive_syn_with_octets_keeps_the_handshake() {
             &segment(7001, iss.wrapping_add(1), F_ACK),
             b"hello",
         );
-        let _ = b.take(&A_TO_B, &ack, Syns::Taken, 950);
+        let _ = b.take(&A_TO_B, &ack, Syns::Taken, 0, 950);
         assert_eq!(b.rows[0].incarnation.state, State::Established);
         assert_eq!(crate::common::received(&b), b"hello");
     }
@@ -3002,7 +3188,7 @@ fn a_repeated_passive_syn_with_more_flags_and_no_text_is_answered_again() {
                     options: Summary::absent(),
                 };
                 let bytes = bytes_of(&network, &segment, text);
-                let _ = b.take(&network, &bytes, Syns::Taken, now);
+                let _ = b.take(&network, &bytes, Syns::Taken, 0, now);
                 let sent = drain(&mut b, now);
                 let sent = sent
                     .iter()
@@ -3056,7 +3242,7 @@ fn passive_syn_ack_seats_recover_at_iss() {
         urgent: 0,
         options: Summary::absent(),
     };
-    let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 1);
+    let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 0, 1);
     let got = drain(&mut b, 1);
     assert_eq!(got.len(), 1);
     assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
@@ -3097,7 +3283,13 @@ fn time_wait_reopen_seats_recover_at_iss() {
         urgent: 0,
         options: Summary::absent(),
     };
-    let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 1_000);
+    let _ = b.take(
+        &A_TO_B,
+        &bytes_of(&A_TO_B, &syn, &[]),
+        Syns::Taken,
+        0,
+        1_000,
+    );
     assert!(handed(&b));
     let got = drain(&mut b, 1_000);
     let syn_ack = got
@@ -3124,13 +3316,13 @@ fn passive_syn_received_in_window_syn_returns_to_listen_without_reply() {
     let mut b = passive_b();
     let irs = 7000;
     let syn = from_a(irs, 0, F_SYN, Summary::absent());
-    assert_eq!(b.take(&A_TO_B, &syn, Syns::Taken, 0), Arrived::Row(0));
+    assert_eq!(b.take(&A_TO_B, &syn, Syns::Taken, 0, 0), Arrived::Row(0));
     let got = drain(&mut b, 0);
     assert_eq!(got.len(), 1);
     assert_eq!(got[0].0.fields.flags & (F_SYN | F_ACK), F_SYN | F_ACK);
     let iss = got[0].0.fields.sequence;
     let forged = from_a(irs.wrapping_add(1000), 0, F_SYN, Summary::absent());
-    let _ = b.take(&A_TO_B, &forged, Syns::Taken, 1);
+    let _ = b.take(&A_TO_B, &forged, Syns::Taken, 0, 1);
     assert_eq!(b.rows[0].incarnation.state, State::Listen);
     let after = drain(&mut b, 1);
     assert!(
@@ -3147,7 +3339,7 @@ fn passive_syn_received_in_window_syn_returns_to_listen_without_reply() {
         F_ACK,
         Summary::absent(),
     );
-    let _ = b.take(&A_TO_B, &ack, Syns::Taken, 2);
+    let _ = b.take(&A_TO_B, &ack, Syns::Taken, 0, 2);
     assert_eq!(b.rows[0].incarnation.state, State::Listen);
 }
 
@@ -3167,17 +3359,17 @@ fn passive_syn_received_reset_reports_queued_send() {
     let mut b = passive_b();
     let irs: u32 = 1_419_372_320;
     let syn = from_a(irs, 0, F_SYN, Summary::absent());
-    assert_eq!(b.take(&A_TO_B, &syn, Syns::Taken, 0), Arrived::Row(0));
+    assert_eq!(b.take(&A_TO_B, &syn, Syns::Taken, 0, 0), Arrived::Row(0));
     let lost = drain(&mut b, 0);
     assert_eq!(lost.len(), 1);
     assert_eq!(lost[0].0.fields.flags & (F_SYN | F_ACK), F_SYN | F_ACK);
     assert_eq!(crate::common::row_send(&mut b, 0, &[7u8; 4096]), Ok(4096));
     let again = from_a(irs, 0, F_SYN, Summary::absent());
-    let _ = b.take(&A_TO_B, &again, Syns::Taken, 2_750_000);
+    let _ = b.take(&A_TO_B, &again, Syns::Taken, 0, 2_750_000);
     let _ = drain(&mut b, 2_750_000);
     assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
     let rst = from_a(irs.wrapping_add(1), 0, F_RST, Summary::absent());
-    let _ = b.take(&A_TO_B, &rst, Syns::Taken, 2_750_262);
+    let _ = b.take(&A_TO_B, &rst, Syns::Taken, 0, 2_750_262);
     assert_eq!(b.rows[0].incarnation.state, State::Listen);
     assert_eq!(
         b.rows[0].send_buffer.len, 0,
@@ -3190,21 +3382,21 @@ fn passive_syn_received_reset_reports_queued_send() {
     let irs2 = irs.wrapping_add(5000);
     let next = from_a(irs2, 0, F_SYN, Summary::absent());
     assert_eq!(
-        b.take(&A_TO_B, &next, Syns::Taken, 2_750_300),
+        b.take(&A_TO_B, &next, Syns::Taken, 0, 2_750_300),
         Arrived::Row(0)
     );
     assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
     let _ = drain(&mut b, 2_750_300);
     assert_eq!(crate::common::row_send(&mut b, 0, &[8u8; 100]), Ok(100));
     let rst2 = from_a(irs2.wrapping_add(1), 0, F_RST, Summary::absent());
-    let _ = b.take(&A_TO_B, &rst2, Syns::Taken, 2_750_400);
+    let _ = b.take(&A_TO_B, &rst2, Syns::Taken, 0, 2_750_400);
     assert_eq!(b.rows[0].incarnation.state, State::Listen);
     assert_eq!(b.rows[0].reports.abandoned, 4196);
     // A third connection is established and reset by its peer: its own
     // abort report does not erase the notice.
     let irs3 = irs.wrapping_add(9000);
     let third = from_a(irs3, 0, F_SYN, Summary::absent());
-    let _ = b.take(&A_TO_B, &third, Syns::Taken, 2_750_500);
+    let _ = b.take(&A_TO_B, &third, Syns::Taken, 0, 2_750_500);
     let got = drain(&mut b, 2_750_500);
     let iss = got[0].0.fields.sequence;
     let ack = from_a(
@@ -3213,10 +3405,10 @@ fn passive_syn_received_reset_reports_queued_send() {
         F_ACK,
         Summary::absent(),
     );
-    let _ = b.take(&A_TO_B, &ack, Syns::Taken, 2_750_600);
+    let _ = b.take(&A_TO_B, &ack, Syns::Taken, 0, 2_750_600);
     assert_eq!(b.rows[0].incarnation.state, State::Established);
     let rst3 = from_a(irs3.wrapping_add(1), 0, F_RST, Summary::absent());
-    let _ = b.take(&A_TO_B, &rst3, Syns::Taken, 2_750_700);
+    let _ = b.take(&A_TO_B, &rst3, Syns::Taken, 0, 2_750_700);
     assert_eq!(b.rows[0].incarnation.state, State::Closed);
     assert_eq!(
         b.rows[0].take_report(),
@@ -3238,10 +3430,10 @@ fn passive_syn_received_reset_without_queued_send_reports_nothing() {
     let mut b = passive_b();
     let irs: u32 = 7000;
     let syn = from_a(irs, 0, F_SYN, Summary::absent());
-    assert_eq!(b.take(&A_TO_B, &syn, Syns::Taken, 0), Arrived::Row(0));
+    assert_eq!(b.take(&A_TO_B, &syn, Syns::Taken, 0, 0), Arrived::Row(0));
     let _ = drain(&mut b, 0);
     let rst = from_a(irs.wrapping_add(1), 0, F_RST, Summary::absent());
-    let _ = b.take(&A_TO_B, &rst, Syns::Taken, 10);
+    let _ = b.take(&A_TO_B, &rst, Syns::Taken, 0, 10);
     assert_eq!(b.rows[0].incarnation.state, State::Listen);
     assert!(!b.rows[0].reports.pending);
     assert_eq!(b.rows[0].take_report(), None);
@@ -3260,11 +3452,11 @@ fn passive_syn_received_in_window_syn_reports_queued_send() {
     let mut b = passive_b();
     let irs: u32 = 7000;
     let syn = from_a(irs, 0, F_SYN, Summary::absent());
-    assert_eq!(b.take(&A_TO_B, &syn, Syns::Taken, 0), Arrived::Row(0));
+    assert_eq!(b.take(&A_TO_B, &syn, Syns::Taken, 0, 0), Arrived::Row(0));
     let _ = drain(&mut b, 0);
     assert_eq!(crate::common::row_send(&mut b, 0, &[7u8; 932]), Ok(932));
     let forged = from_a(irs.wrapping_add(1000), 0, F_SYN, Summary::absent());
-    let _ = b.take(&A_TO_B, &forged, Syns::Taken, 1);
+    let _ = b.take(&A_TO_B, &forged, Syns::Taken, 0, 1);
     assert_eq!(b.rows[0].incarnation.state, State::Listen);
     assert_eq!(b.rows[0].send_buffer.len, 0);
     assert_eq!(
@@ -3281,7 +3473,7 @@ fn passive_syn_received_in_window_syn_reports_queued_send() {
 fn passive_syn_received_r2_reports_queued_send() {
     let mut b = passive_b();
     let syn = from_a(7000, 0, F_SYN, Summary::absent());
-    assert_eq!(b.take(&A_TO_B, &syn, Syns::Taken, 0), Arrived::Row(0));
+    assert_eq!(b.take(&A_TO_B, &syn, Syns::Taken, 0, 0), Arrived::Row(0));
     let _ = drain(&mut b, 0);
     assert_eq!(crate::common::row_send(&mut b, 0, &[7u8; 100]), Ok(100));
     let mut now = 0;
@@ -3312,7 +3504,7 @@ fn passive_syn_received_user_timeout_waits_for_syn_ack_resend() {
     b.rows[0].set_user_timeout(1_500);
     let irs: u32 = 7000;
     let syn = from_a(irs, 0, F_SYN, Summary::absent());
-    assert_eq!(b.take(&A_TO_B, &syn, Syns::Taken, 0), Arrived::Row(0));
+    assert_eq!(b.take(&A_TO_B, &syn, Syns::Taken, 0, 0), Arrived::Row(0));
     let first = drain(&mut b, 0);
     let syn_ack = first
         .iter()
@@ -3347,7 +3539,7 @@ fn passive_syn_received_user_timeout_waits_for_syn_ack_resend() {
         F_ACK,
         Summary::absent(),
     );
-    let _ = b.take(&A_TO_B, &ack, Syns::Taken, now);
+    let _ = b.take(&A_TO_B, &ack, Syns::Taken, 0, now);
     let _ = drain(&mut b, now);
     assert_eq!(b.rows[0].incarnation.state, State::Established);
 }
@@ -3361,7 +3553,7 @@ fn passive_syn_received_user_timeout_closes_after_syn_ack_resend() {
     b.rows[0].set_user_timeout(697);
     let irs: u32 = 7000;
     let syn = from_a(irs, 0, F_SYN, Summary::absent());
-    assert_eq!(b.take(&A_TO_B, &syn, Syns::Taken, 0), Arrived::Row(0));
+    assert_eq!(b.take(&A_TO_B, &syn, Syns::Taken, 0, 0), Arrived::Row(0));
     let _ = drain(&mut b, 0);
     let mut now = 0;
     let mut resends = 0;
@@ -3396,7 +3588,7 @@ fn passive_syn_received_close_arms_user_timeout() {
     b.rows[0].set_user_timeout(697);
     let irs: u32 = 7000;
     let syn = from_a(irs, 0, F_SYN, Summary::absent());
-    assert_eq!(b.take(&A_TO_B, &syn, Syns::Taken, 0), Arrived::Row(0));
+    assert_eq!(b.take(&A_TO_B, &syn, Syns::Taken, 0, 0), Arrived::Row(0));
     let _ = drain(&mut b, 0);
     assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
     assert_eq!(b.rows[0].close(), Ok(()));
@@ -3412,7 +3604,7 @@ fn passive_syn_received_closed() -> (Host, u32) {
     let mut b = passive_b();
     let irs: u32 = 7000;
     let syn = from_a(irs, 0, F_SYN, Summary::absent());
-    assert_eq!(b.take(&A_TO_B, &syn, Syns::Taken, 0), Arrived::Row(0));
+    assert_eq!(b.take(&A_TO_B, &syn, Syns::Taken, 0, 0), Arrived::Row(0));
     let got = drain(&mut b, 0);
     assert_eq!(got.len(), 1);
     assert_eq!(got[0].0.fields.flags & (F_SYN | F_ACK), F_SYN | F_ACK);
@@ -3435,7 +3627,7 @@ fn passive_syn_received_closed() -> (Host, u32) {
 fn passive_syn_received_reset_after_close_closes() {
     let (mut b, irs) = passive_syn_received_closed();
     let rst = from_a(irs.wrapping_add(1), 0, F_RST, Summary::absent());
-    let _ = b.take(&A_TO_B, &rst, Syns::Taken, 1_000);
+    let _ = b.take(&A_TO_B, &rst, Syns::Taken, 0, 1_000);
     assert_eq!(b.rows[0].incarnation.state, State::Closed);
     assert_eq!(
         b.rows[0].send_buffer.len, 0,
@@ -3447,7 +3639,7 @@ fn passive_syn_received_reset_after_close_closes() {
     );
     // A new SYN to port 80 finds no listener: no connection is made.
     let next = from_a(irs.wrapping_add(5000), 0, F_SYN, Summary::absent());
-    let _ = b.take(&A_TO_B, &next, Syns::Taken, 1_002);
+    let _ = b.take(&A_TO_B, &next, Syns::Taken, 0, 1_002);
     assert_eq!(b.rows[0].incarnation.state, State::Closed);
 }
 
@@ -3460,7 +3652,7 @@ fn passive_syn_received_reset_after_close_closes() {
 fn passive_syn_received_syn_after_close_is_challenged() {
     let (mut b, irs) = passive_syn_received_closed();
     let forged = from_a(irs.wrapping_add(1000), 0, F_SYN, Summary::absent());
-    let _ = b.take(&A_TO_B, &forged, Syns::Taken, 1_000);
+    let _ = b.take(&A_TO_B, &forged, Syns::Taken, 0, 1_000);
     assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
     assert_eq!(b.rows[0].send_buffer.len, 4096);
     // SYN-RECEIVED's acknowledgment repeats its SYN,ACK (section 3.10.7.2):
@@ -3518,7 +3710,10 @@ fn crossed_syn_ack_window_scale_is_not_taken() {
         &from_b(irs, iss.wrapping_add(1), F_SYN | F_ACK, options),
         &[],
     );
-    assert_eq!(a.take(&B_TO_A, &syn_ack, Syns::Taken, 2), Arrived::Row(0));
+    assert_eq!(
+        a.take(&B_TO_A, &syn_ack, Syns::Taken, 0, 2),
+        Arrived::Row(0)
+    );
     let row = &a.rows[0].incarnation;
     assert_eq!(row.agreed.scaling, fictionet_layer_tcp::Scaling::Off);
     assert_eq!(row.agreed.send_shift, 0);
@@ -3546,7 +3741,10 @@ fn crossed_syn_ack_window_scale_is_not_taken() {
     );
     ack.window = 1000;
     let ack = bytes_of(&B_TO_A, &ack, &[]);
-    assert_eq!(a.take(&B_TO_A, &ack, Syns::Taken, 20_001), Arrived::Row(0));
+    assert_eq!(
+        a.take(&B_TO_A, &ack, Syns::Taken, 0, 20_001),
+        Arrived::Row(0)
+    );
     let row = &a.rows[0].incarnation;
     assert_eq!(row.state, State::Established);
     assert_eq!(row.send.window, 1000, "the window is read unscaled");
@@ -3568,7 +3766,13 @@ fn a_syn_with_fin_to_a_listener_is_dropped() {
         urgent: 0,
         options: Summary::absent(),
     };
-    let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &probe, &[]), Syns::Taken, 100);
+    let _ = b.take(
+        &A_TO_B,
+        &bytes_of(&A_TO_B, &probe, &[]),
+        Syns::Taken,
+        0,
+        100,
+    );
     let sent = drain(&mut b, 100);
     let state = b.rows[0].incarnation.state;
     assert!(
@@ -3597,7 +3801,7 @@ fn a_syn_with_fin_and_mss_zero_to_a_listener_is_dropped_even_when_reset_queue_is
     let closed_bytes = bytes_of(&A_TO_B, &to_closed, &[]);
     for _ in 0..RESETS {
         assert_eq!(
-            b.take(&A_TO_B, &closed_bytes, Syns::Taken, 0),
+            b.take(&A_TO_B, &closed_bytes, Syns::Taken, 0, 0),
             Arrived::Closed
         );
     }
@@ -3612,7 +3816,7 @@ fn a_syn_with_fin_and_mss_zero_to_a_listener_is_dropped_even_when_reset_queue_is
         ..to_closed
     };
     assert_eq!(
-        b.take(&A_TO_B, &bytes_of(&A_TO_B, &probe, &[]), Syns::Taken, 0),
+        b.take(&A_TO_B, &bytes_of(&A_TO_B, &probe, &[]), Syns::Taken, 0, 0),
         Arrived::Row(0)
     );
     assert_eq!(b.rows[0].incarnation.state, State::Listen);
@@ -3640,7 +3844,7 @@ fn active_and_passive_open_use_the_configured_initial_retransmission_timeout() {
     let mut syn = [0; 60];
     let (len, network) = crate::common::pull(&mut a, &mut syn, 100).unwrap();
     assert_eq!(a.rows[0].incarnation.timers.retransmit, 2600);
-    let _ = b.take(&network, &syn[..len], Syns::Taken, 100);
+    let _ = b.take(&network, &syn[..len], Syns::Taken, 0, 100);
     assert_eq!(drain(&mut b, 100).len(), 1);
     assert_eq!(b.rows[0].incarnation.timers.retransmit, 2600);
 
@@ -3710,6 +3914,7 @@ fn time_wait_syn_is_handed_to_the_listener() {
         &A_TO_B,
         &bytes_of(&A_TO_B, &fresh_syn(isn), &[]),
         Syns::Taken,
+        0,
         1_000,
     );
     assert_eq!(b.rows[0].incarnation.state, State::Closed);
@@ -3753,7 +3958,13 @@ fn time_wait_syn_is_handed_to_the_listener() {
         window: 0,
         ..fresh_syn(isn)
     };
-    let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &rst, &[]), Syns::Taken, 1_001);
+    let _ = b.take(
+        &A_TO_B,
+        &bytes_of(&A_TO_B, &rst, &[]),
+        Syns::Taken,
+        0,
+        1_001,
+    );
     assert_eq!(b.rows[1].incarnation.state, State::Listen);
     assert_eq!(b.rows[1].settings.challenge_limit, 11);
     assert_eq!(b.rows[1].settings.challenge_interval_ms, 1800);
@@ -3773,6 +3984,7 @@ fn time_wait_syn_with_no_listener_is_answered_with_an_ack() {
         &A_TO_B,
         &bytes_of(&A_TO_B, &fresh_syn(isn), &[]),
         Syns::Taken,
+        0,
         1_000,
     );
     assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
@@ -3788,7 +4000,7 @@ fn time_wait_syn_with_no_listener_is_answered_with_an_ack() {
 fn passive_retry_after_r1_owes_negative_advice() {
     let mut b = passive_b();
     let syn = from_a(7000, 0, F_SYN, Summary::absent());
-    let _ = b.take(&A_TO_B, &syn, Syns::Taken, 0);
+    let _ = b.take(&A_TO_B, &syn, Syns::Taken, 0, 0);
     assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
     assert!(
         !b.rows[0].incarnation.retrans.negative_advice_owed,
@@ -3807,7 +4019,7 @@ fn passive_retry_after_r1_owes_negative_advice() {
         );
     }
     let now = b.rows[0].now + 1;
-    let _ = b.take(&A_TO_B, &syn, Syns::Taken, now);
+    let _ = b.take(&A_TO_B, &syn, Syns::Taken, 0, now);
     let pending = b.rows[0].incarnation;
     assert_eq!(pending.state, State::SynReceived);
     assert_eq!(

@@ -33,6 +33,7 @@ fn first_lost(o: Opts) -> (Host, Host, u64, Vec<Vec<u8>>) {
         &B_TO_A,
         &pure_ack(&B_TO_A, &b, u, window as u16, F_ACK),
         Syns::Taken,
+        0,
         5,
     );
     let mut sent = Vec::new();
@@ -47,7 +48,7 @@ fn first_lost(o: Opts) -> (Host, Host, u64, Vec<Vec<u8>>) {
     );
     let mut acks = Vec::new();
     for s in &sent[1..] {
-        let _ = b.take(&A_TO_B, s, Syns::Taken, 20);
+        let _ = b.take(&A_TO_B, s, Syns::Taken, 0, 20);
         acks.extend(drain(&mut b, 20));
     }
     (a, b, u, acks)
@@ -65,7 +66,7 @@ fn each_of_the_first_two_duplicate_acks_sends_a_segment_past_the_count() {
             let (mut a, _, u, acks) = first_lost(o);
             assert_eq!(acks.len(), 2);
             let cwnd = a.rows[0].incarnation.congestion.cwnd;
-            let _ = a.take(&B_TO_A, &acks[0], Syns::Taken, 30);
+            let _ = a.take(&B_TO_A, &acks[0], Syns::Taken, 0, 30);
             assert_eq!(
                 texts(&drain(&mut a, 30)),
                 [(wire(u + 300), 400)],
@@ -73,7 +74,7 @@ fn each_of_the_first_two_duplicate_acks_sends_a_segment_past_the_count() {
             );
             row_send(&mut a, 0, &[3; 100]).unwrap();
             assert_eq!(texts(&drain(&mut a, 30)), [], "{o:?}: no more than one");
-            let _ = a.take(&B_TO_A, &acks[1], Syns::Taken, 30);
+            let _ = a.take(&B_TO_A, &acks[1], Syns::Taken, 0, 30);
             assert_eq!(texts(&drain(&mut a, 30)), [(wire(u + 700), 100)], "{o:?}");
             row_send(&mut a, 0, &[3; 100]).unwrap();
             assert_eq!(texts(&drain(&mut a, 30)), [], "{o:?}: no third");
@@ -92,10 +93,10 @@ fn each_of_the_first_two_duplicate_acks_sends_a_segment_past_the_count() {
 #[test]
 fn a_duplicate_ack_that_reports_nothing_new_sends_nothing() {
     let (mut a, _, u, acks) = first_lost(Opts::PLAIN);
-    let _ = a.take(&B_TO_A, &acks[0], Syns::Taken, 30);
+    let _ = a.take(&B_TO_A, &acks[0], Syns::Taken, 0, 30);
     assert_eq!(texts(&drain(&mut a, 30)), [(wire(u + 300), 400)]);
     row_send(&mut a, 0, &[3; 100]).unwrap();
-    let _ = a.take(&B_TO_A, &acks[0], Syns::Taken, 30);
+    let _ = a.take(&B_TO_A, &acks[0], Syns::Taken, 0, 30);
     assert_eq!(texts(&drain(&mut a, 30)), []);
 }
 
@@ -111,7 +112,7 @@ fn the_count_holds_without_duplicate_acks() {
     }
     assert_eq!(texts(&sent).len(), 3);
     for s in &sent {
-        let _ = b.take(&A_TO_B, s, Syns::Taken, 20);
+        let _ = b.take(&A_TO_B, s, Syns::Taken, 0, 20);
     }
     settle(&mut a, &mut b, 20);
     assert_eq!(a.rows[0].incarnation.send.una, u + 700);

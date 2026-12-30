@@ -90,7 +90,7 @@ fn from_b(a: &mut Host, seq: u64, ack: u64, flags: u8, text: &[u8], now: u64) {
         n,
         &mut out[..n + text.len()]
     ));
-    a.take(&BA, &out[..n + text.len()], Syns::Taken, now);
+    a.take(&BA, &out[..n + text.len()], Syns::Taken, 0, now);
 }
 
 fn drain(a: &mut Host, now: u64) {

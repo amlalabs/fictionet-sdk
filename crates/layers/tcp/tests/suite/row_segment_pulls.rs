@@ -622,7 +622,7 @@ fn run(a: &mut Host, b: &mut Host, now: u64, w: &mut Wire) {
                         let o = d.options;
                         w.peer_syns[1 - k].push((o.window_scale, o.timestamps.is_some()));
                     }
-                    let _ = y.take(&net, &s, Syns::Taken, now);
+                    let _ = y.take(&net, &s, Syns::Taken, 0, now);
                     let y_row = active_row(y);
                     check_agreed(y, y_row, &w.peer_syns[1 - k], &w.tag);
                 }
@@ -799,8 +799,8 @@ fn simultaneous_close_and_simultaneous_open() {
                 strip_sack_permitted(&B_TO_A, &sb),
             )
         };
-        let _ = b2.take(&A_TO_B, &sa, Syns::Taken, 1);
-        let _ = a.take(&B_TO_A, &sb, Syns::Taken, 1);
+        let _ = b2.take(&A_TO_B, &sa, Syns::Taken, 0, 1);
+        let _ = a.take(&B_TO_A, &sb, Syns::Taken, 0, 1);
         run(a, &mut b2, 1, w);
         ticks(a, &mut b2, w, &[1_200, 4_000, 10_000]);
         row_send(a, 0, &[3u8; 500]).unwrap();

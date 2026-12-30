@@ -168,7 +168,7 @@ impl Rig {
         let n = segment::header_len(&BA, &seg, 0, 0).expect("header");
         assert!(segment::write(&BA, &seg, &[], n, &mut self.out[..n]));
         let rto = self.row().rto_ms();
-        self.a.take(&BA, &self.out[..n], Syns::Taken, now);
+        self.a.take(&BA, &self.out[..n], Syns::Taken, 0, now);
         // A fresh RTT sample (or the RFC 6298 5.7 reset) governs every
         // later retransmission (the spec's `lastSend` takes the new RTO).
         let rto_now = self.row().rto_ms();

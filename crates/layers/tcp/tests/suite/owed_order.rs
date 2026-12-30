@@ -43,7 +43,7 @@ fn a_reset_waits_only_for_those_to_its_own_host() {
                         urgent: 0,
                         options: Summary::absent(),
                     };
-                    let _ = a.take(&from, &bytes_of(&from, &stray, &[]), Syns::Taken, now);
+                    let _ = a.take(&from, &bytes_of(&from, &stray, &[]), Syns::Taken, 0, now);
                     if owed.len() < RESETS {
                         owed.push((step, id, false));
                     }

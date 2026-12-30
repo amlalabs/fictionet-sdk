@@ -120,7 +120,7 @@ fn a_fin_without_the_ack_of_our_syn_is_refused_then_rto_then_all_acked() {
     };
 
     // LISTEN takes <SEQ=IRS><CTL=SYN>; the SYN,ACK goes.
-    let _ = b.take(&A_TO_B, &from_a(IRS, 0, F_SYN), Syns::Taken, 0);
+    let _ = b.take(&A_TO_B, &from_a(IRS, 0, F_SYN), Syns::Taken, 0, 0);
     let got = drain(&mut b, 0);
     assert_eq!(got.len(), 1);
     assert_eq!(flags(&got[0]), F_SYN | F_ACK);
@@ -150,6 +150,7 @@ fn a_fin_without_the_ack_of_our_syn_is_refused_then_rto_then_all_acked() {
         &A_TO_B,
         &from_a(IRS + 1, iss, F_FIN | F_ACK),
         Syns::Taken,
+        0,
         20,
     );
     assert_eq!(b.rows[0].incarnation.state, State::FinWait1);
@@ -186,6 +187,7 @@ fn a_fin_without_the_ack_of_our_syn_is_refused_then_rto_then_all_acked() {
         &A_TO_B,
         &from_a(IRS + 1, iss.wrapping_add(2), F_FIN | F_ACK),
         Syns::Taken,
+        0,
         rto_at + 10,
     );
     assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
@@ -214,7 +216,7 @@ fn fin_sent_before_our_syn_was_acknowledged_goes_again_into_a_closed_window() {
         TcpHostAnswer::Named(n) => n,
         other => panic!("passive OPEN answered {other:?}"),
     };
-    let _ = b.take(&A_TO_B, &from_a(IRS, 0, F_SYN), Syns::Taken, 0);
+    let _ = b.take(&A_TO_B, &from_a(IRS, 0, F_SYN), Syns::Taken, 0, 0);
     let iss = drain(&mut b, 0)[0].fields.sequence;
     let answer = b.host_call(
         10,
@@ -233,6 +235,7 @@ fn fin_sent_before_our_syn_was_acknowledged_goes_again_into_a_closed_window() {
         &A_TO_B,
         &from_a_window(IRS + 1, fin, F_ACK, 0),
         Syns::Taken,
+        0,
         20,
     );
     assert!(drain(&mut b, 20).is_empty());
@@ -266,7 +269,7 @@ fn closing_ack_of_our_syn_after_short_syn_timeouts() {
         TcpHostAnswer::Named(n) => n,
         other => panic!("passive OPEN answered {other:?}"),
     };
-    let _ = b.take(&A_TO_B, &from_a(IRS, 0, F_SYN), Syns::Taken, 0);
+    let _ = b.take(&A_TO_B, &from_a(IRS, 0, F_SYN), Syns::Taken, 0, 0);
     let got = drain(&mut b, 0);
     assert_eq!(flags(&got[0]), F_SYN | F_ACK);
     let iss = got[0].fields.sequence;
@@ -296,6 +299,7 @@ fn closing_ack_of_our_syn_after_short_syn_timeouts() {
         &A_TO_B,
         &from_a(IRS + 1, iss, F_FIN | F_ACK),
         Syns::Taken,
+        0,
         3_600,
     );
     assert_eq!(b.rows[0].incarnation.state, State::FinWait1);
@@ -304,6 +308,7 @@ fn closing_ack_of_our_syn_after_short_syn_timeouts() {
         &A_TO_B,
         &from_a(IRS + 1, iss.wrapping_add(1), F_FIN | F_ACK),
         Syns::Taken,
+        0,
         3_700,
     );
     assert_eq!(b.rows[0].incarnation.state, State::Closing);
@@ -341,7 +346,7 @@ fn crossed_closed() -> (Host, u32) {
     assert_eq!(b.rows[0].incarnation.state, State::SynSent);
 
     // The peer's bare SYN crosses ours.
-    let _ = b.take(&A_TO_B, &from_a(IRS, 0, F_SYN), Syns::Taken, 10);
+    let _ = b.take(&A_TO_B, &from_a(IRS, 0, F_SYN), Syns::Taken, 0, 10);
     assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
     let got = drain(&mut b, 10);
     assert!(
@@ -370,6 +375,7 @@ fn crossed_closed() -> (Host, u32) {
         &A_TO_B,
         &from_a(IRS + 1, iss, F_FIN | F_ACK),
         Syns::Taken,
+        0,
         30,
     );
     assert_eq!(b.rows[0].incarnation.state, State::FinWait1);
@@ -386,7 +392,7 @@ fn crossed_closed() -> (Host, u32) {
 #[test]
 fn closing_after_crossed_syns_with_the_ack_of_our_syn() {
     let (mut b, iss) = crossed_closed();
-    let _ = b.take(&A_TO_B, &from_a(IRS + 1, iss, F_ACK), Syns::Taken, 40);
+    let _ = b.take(&A_TO_B, &from_a(IRS + 1, iss, F_ACK), Syns::Taken, 0, 40);
     assert_eq!(b.rows[0].incarnation.state, State::FinWait1);
     assert_eq!(
         b.rows[0].incarnation.send.una,
@@ -397,6 +403,7 @@ fn closing_after_crossed_syns_with_the_ack_of_our_syn() {
         &A_TO_B,
         &from_a(IRS + 1, iss.wrapping_add(1), F_FIN | F_ACK),
         Syns::Taken,
+        0,
         50,
     );
     assert_eq!(b.rows[0].incarnation.state, State::Closing);
@@ -416,6 +423,7 @@ fn time_wait_after_crossed_syns_with_the_ack_of_syn_and_fin() {
         &A_TO_B,
         &from_a(IRS + 1, iss.wrapping_add(2), F_FIN | F_ACK),
         Syns::Taken,
+        0,
         40,
     );
     assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
@@ -455,6 +463,7 @@ fn check_same_ack_at_iss_with_zero_window(initial_window: u16) {
         &from_a_window(IRS, 0, F_SYN, initial_window),
         Syns::Taken,
         0,
+        0,
     );
     let got = drain(&mut b, 0);
     assert_eq!(flags(&got[0]), F_SYN | F_ACK);
@@ -483,6 +492,7 @@ fn check_same_ack_at_iss_with_zero_window(initial_window: u16) {
         &A_TO_B,
         &from_a_window(IRS + 1, iss, F_FIN | F_ACK, 0),
         Syns::Taken,
+        0,
         20,
     );
     assert_eq!(b.rows[0].incarnation.state, State::FinWait1);
@@ -500,6 +510,7 @@ fn check_same_ack_at_iss_with_zero_window(initial_window: u16) {
         &A_TO_B,
         &from_a_window(IRS + 1, iss, F_ACK, 0),
         Syns::Taken,
+        0,
         30,
     );
     assert_eq!(b.rows[0].incarnation.state, State::FinWait1);
@@ -530,7 +541,7 @@ fn same_ack_at_iss_is_not_a_duplicate() {
         TcpHostAnswer::Named(n) => n,
         other => panic!("passive OPEN answered {other:?}"),
     };
-    let _ = b.take(&A_TO_B, &from_a(IRS, 0, F_SYN), Syns::Taken, 0);
+    let _ = b.take(&A_TO_B, &from_a(IRS, 0, F_SYN), Syns::Taken, 0, 0);
     let got = drain(&mut b, 0);
     assert_eq!(flags(&got[0]), F_SYN | F_ACK);
     let iss = got[0].fields.sequence;
@@ -548,7 +559,7 @@ fn same_ack_at_iss_is_not_a_duplicate() {
     assert_eq!(b.rows[0].incarnation.state, State::FinWait1);
     let cwnd = b.rows[0].incarnation.congestion.cwnd;
     for t in [20u64, 21, 22, 23] {
-        let _ = b.take(&A_TO_B, &from_a(IRS + 1, iss, F_ACK), Syns::Taken, t);
+        let _ = b.take(&A_TO_B, &from_a(IRS + 1, iss, F_ACK), Syns::Taken, 0, t);
         assert_eq!(b.rows[0].incarnation.state, State::FinWait1);
         assert_eq!(
             b.rows[0].incarnation.send.una,
@@ -604,6 +615,7 @@ fn packet_too_big_at_iss_lowers_the_initial_window() {
         &from_a_options(IRS, 0, F_SYN, 65535, options),
         Syns::Taken,
         0,
+        0,
     );
     let got = drain(&mut b, 0);
     assert_eq!(flags(&got[0]), F_SYN | F_ACK);
@@ -635,6 +647,7 @@ fn packet_too_big_at_iss_lowers_the_initial_window() {
         &A_TO_B,
         &from_a(IRS + 1, iss.wrapping_add(1), F_ACK),
         Syns::Taken,
+        0,
         20,
     );
     assert_eq!(
@@ -670,7 +683,7 @@ fn syn_ack_resent_after_our_fin_in_fin_wait_1() {
         TcpHostAnswer::Named(n) => n,
         other => panic!("passive OPEN answered {other:?}"),
     };
-    let _ = b.take(&A_TO_B, &from_a(IRS, 0, F_SYN), Syns::Taken, 0);
+    let _ = b.take(&A_TO_B, &from_a(IRS, 0, F_SYN), Syns::Taken, 0, 0);
     let got = drain(&mut b, 0);
     assert_eq!(got.len(), 1);
     assert_eq!(flags(&got[0]), F_SYN | F_ACK);
@@ -746,7 +759,7 @@ fn check_fin_at_timeout_with_our_syn_unacked(refused_ack: bool) {
         TcpHostAnswer::Named(n) => n,
         other => panic!("passive OPEN answered {other:?}"),
     };
-    let _ = b.take(&A_TO_B, &from_a_window(IRS, 0, F_SYN, 2), Syns::Taken, 0);
+    let _ = b.take(&A_TO_B, &from_a_window(IRS, 0, F_SYN, 2), Syns::Taken, 0, 0);
     let got = drain(&mut b, 0);
     assert_eq!(got.len(), 1);
     assert_eq!(flags(&got[0]), F_SYN | F_ACK);
@@ -776,6 +789,7 @@ fn check_fin_at_timeout_with_our_syn_unacked(refused_ack: bool) {
             &A_TO_B,
             &from_a_window(IRS + 1, iss as u32, F_ACK, 0),
             Syns::Taken,
+            0,
             20,
         );
         assert_eq!(b.rows[0].incarnation.send.window, 2);

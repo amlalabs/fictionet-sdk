@@ -103,7 +103,7 @@ fn arrival(host: &mut Host, m: &mut Model, like: &[u8], now: u64, draw: &mut u64
     let old = older(value, m.recent);
     let refused = old && now - m.recorded <= IDLE;
     let outside = matches!(kind, Kind::EmptyBefore | Kind::Outside);
-    let _ = host.take(&B_TO_A, &seg, Syns::Taken, now);
+    let _ = host.take(&B_TO_A, &seg, Syns::Taken, 0, now);
     let sent = drain(host, now);
     let unread = host.row_unread(0);
     let took = !refused && kind == Kind::Octet;
@@ -154,7 +154,7 @@ fn octet(host: &mut Host, model: &Model, like: &[u8], value: u32, now: u64) -> b
     let at = stamp_at(&seg);
     seg[at..at + 4].copy_from_slice(&value.to_be_bytes());
     fix(&B_TO_A, &mut seg);
-    let _ = host.take(&B_TO_A, &seg, Syns::Taken, now);
+    let _ = host.take(&B_TO_A, &seg, Syns::Taken, 0, now);
     host.row_unread(0) == 1
 }
 
@@ -188,7 +188,7 @@ fn an_old_timestamp_is_refused_and_answered() {
         let mut now = 1;
         assert_eq!(row_send(&mut b, 0, &[1]), Ok(1));
         let like = drain(&mut b, now).remove(0);
-        let _ = a.take(&B_TO_A, &like, Syns::Taken, now);
+        let _ = a.take(&B_TO_A, &like, Syns::Taken, 0, now);
         row_receive(&mut a, 0, 1).expect("the first octet");
         now += 300;
         let acked = drain(&mut a, now);
@@ -232,7 +232,7 @@ fn an_old_timestamp_is_refused_and_answered() {
         reset[13] = F_RST | F_ACK;
         reset[at..at + 4].copy_from_slice(&model.recent.wrapping_sub(1).to_be_bytes());
         fix(&B_TO_A, &mut reset);
-        let _ = a.take(&B_TO_A, &reset, Syns::Taken, now);
+        let _ = a.take(&B_TO_A, &reset, Syns::Taken, 0, now);
         assert_eq!(a.row_state(0), None, "a reset with an old timestamp");
         assert_eq!(drain(&mut a, now + 3).len(), 0, "an answer after the end");
         *tally.entry("ended first".to_owned()).or_default() += 1;
@@ -272,7 +272,7 @@ fn a_refused_segment_is_answered_without_the_delay() {
     let old = recent.wrapping_sub(1);
     // An octet taken.
     let mut now = 1_000;
-    let _ = a.take(&B_TO_A, &segment(0, recent, &[1]), Syns::Taken, now);
+    let _ = a.take(&B_TO_A, &segment(0, recent, &[1]), Syns::Taken, 0, now);
     assert_eq!(a.row_unread(0), 1);
     for ms in [0, 1, 199] {
         assert_eq!(drain(&mut a, now + ms).len(), 0, "the ACK waits, {ms} ms");
@@ -284,7 +284,7 @@ fn a_refused_segment_is_answered_without_the_delay() {
     // An old segment, with an octet and without one.
     for text in [&[2][..], &[]] {
         now += 1_000;
-        let _ = a.take(&B_TO_A, &segment(1, old, text), Syns::Taken, now);
+        let _ = a.take(&B_TO_A, &segment(1, old, text), Syns::Taken, 0, now);
         let acks = drain(&mut a, now);
         assert_eq!(acks.len(), 1, "the answer goes at once");
         assert_eq!(ack_of(&acks[0]), first.wrapping_add(1));
@@ -292,9 +292,9 @@ fn a_refused_segment_is_answered_without_the_delay() {
     }
     // An old segment while the ACK of an octet taken waits.
     now += 1_000;
-    let _ = a.take(&B_TO_A, &segment(1, recent, &[2]), Syns::Taken, now);
+    let _ = a.take(&B_TO_A, &segment(1, recent, &[2]), Syns::Taken, 0, now);
     assert_eq!(drain(&mut a, now).len(), 0, "the ACK waits");
-    let _ = a.take(&B_TO_A, &segment(2, old, &[3]), Syns::Taken, now);
+    let _ = a.take(&B_TO_A, &segment(2, old, &[3]), Syns::Taken, 0, now);
     let acks = drain(&mut a, now);
     assert_eq!(acks.len(), 1, "one ACK for both, at once");
     assert_eq!(ack_of(&acks[0]), first.wrapping_add(2));
@@ -351,7 +351,7 @@ fn path_cut(flight: usize, window: u16, n: &mut Tally) {
         // The peer acknowledges nothing and lets less in than is on the way.
         let less = pure_ack(&B_TO_A, &b, 0, window, F_ACK);
         let less = with_ack(&B_TO_A, &less, from);
-        let _ = a.take(&B_TO_A, &less, Syns::Taken, now);
+        let _ = a.take(&B_TO_A, &less, Syns::Taken, 0, now);
         assert_eq!(drain(&mut a, now), Vec::<Vec<u8>>::new());
     }
     let mut message = IcmpMessage {
@@ -397,7 +397,7 @@ fn path_cut(flight: usize, window: u16, n: &mut Tally) {
         round += 1;
         let like = bare(&B_TO_A, &pure_ack(&B_TO_A, &b, 0, 65_535, F_ACK));
         let ack = with_ack(&B_TO_A, &like, from.wrapping_add(end as u32));
-        let _ = a.take(&B_TO_A, &ack, Syns::Taken, now);
+        let _ = a.take(&B_TO_A, &ack, Syns::Taken, 0, now);
     }
     assert!(again.iter().all(|k| *k == 1), "an octet was not sent again");
     println!("{flight} segments, window {window}: {at_once} sent again before any ACK");

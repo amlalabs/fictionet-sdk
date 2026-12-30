@@ -58,11 +58,11 @@ fn settle(a: &mut Host, b: &mut Host, now: u64) {
     loop {
         let mut moved = false;
         while let Some(w) = crate::common::pull(a, &mut out, now) {
-            let _ = b.take(&w.1, &out[..w.0], Syns::Taken, now);
+            let _ = b.take(&w.1, &out[..w.0], Syns::Taken, 0, now);
             moved = true;
         }
         while let Some(w) = crate::common::pull(b, &mut out, now) {
-            let _ = a.take(&w.1, &out[..w.0], Syns::Taken, now);
+            let _ = a.take(&w.1, &out[..w.0], Syns::Taken, 0, now);
             moved = true;
         }
         if !moved {
@@ -119,7 +119,7 @@ fn peer_says(a: &mut Host, ahead: u64, upto: u64, window: u16, text: &[u8], now:
     let mut seg = vec![0u8; len];
     seg.extend(text);
     assert!(segment::write(&net, &out, &[], len, &mut seg));
-    let _ = a.take(&net, &seg, Syns::Taken, now);
+    let _ = a.take(&net, &seg, Syns::Taken, 0, now);
 }
 
 /// Data outstanding, a zero-window ACK of part of it, then a send at `FAR`.

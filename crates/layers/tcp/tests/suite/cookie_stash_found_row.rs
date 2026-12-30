@@ -88,7 +88,13 @@ fn host(mtu: u32) -> (Host, u32, u32, u32) {
     host.set_cookie_key(fictionet_core::CookieKey::new([11; 32]));
     host.listen(0, 80, Bound::Any).unwrap();
     assert_eq!(
-        host.take(&A_TO_B, &to_port(10000, 100, 0, F_SYN, &[]), Syns::Taken, 0),
+        host.take(
+            &A_TO_B,
+            &to_port(10000, 100, 0, F_SYN, &[]),
+            Syns::Taken,
+            0,
+            0
+        ),
         Arrived::Row(0)
     );
     let iss0 = drain(&mut host, 0)[0].0;
@@ -97,6 +103,7 @@ fn host(mtu: u32) -> (Host, u32, u32, u32) {
             &A_TO_B,
             &to_port(10000, 101, iss0.wrapping_add(1), F_ACK, &[]),
             Syns::Taken,
+            0,
             0
         ),
         Arrived::Row(0)
@@ -107,7 +114,7 @@ fn host(mtu: u32) -> (Host, u32, u32, u32) {
             &A_TO_B,
             &to_port(10001, 200, 0, F_SYN, &[]),
             Syns::Taken,
-            false,
+            0,
             1,
             mtu
         ),
@@ -154,14 +161,14 @@ fn a_segment_to_an_open_row_reads_no_stash() {
                     break;
                 }
                 // `take` with the stash at 0, and with `mtu` in it.
-                let a = plain.take(&A_TO_B, &bytes, Syns::Taken, now);
+                let a = plain.take(&A_TO_B, &bytes, Syns::Taken, 0, now);
                 stashed.cookie_ack_mtu = mtu;
-                let b = stashed.take(&A_TO_B, &bytes, Syns::Taken, now);
+                let b = stashed.take(&A_TO_B, &bytes, Syns::Taken, 0, now);
                 assert_eq!(a, b, "the same answer with {mtu} in the stash");
                 assert_eq!(stashed.cookie_ack_mtu, mtu, "the stash left as it was");
                 stashed.cookie_ack_mtu = 0;
                 // The arrival at the device MTU answers as `take_with_ce`.
-                let c = routed.take_with_mtu(&A_TO_B, &bytes, Syns::Taken, false, now, mtu);
+                let c = routed.take_with_mtu(&A_TO_B, &bytes, Syns::Taken, 0, now, mtu);
                 assert_eq!(a, c, "take_with_mtu at {mtu} answers as take_with_ce");
                 assert_eq!(probe(&plain), probe(&stashed), "the same rows");
                 assert_eq!(
@@ -194,12 +201,12 @@ fn a_confirmation_on_the_listener_reads_the_stash() {
     let (mut stashed, _, _, _) = host(576);
     let confirm = to_port(10001, 201, cookie_iss.wrapping_add(1), F_ACK, &[]);
     assert_eq!(
-        plain.take(&A_TO_B, &confirm, Syns::Taken, 2),
+        plain.take(&A_TO_B, &confirm, Syns::Taken, 0, 2),
         Arrived::Row(1)
     );
     stashed.cookie_ack_mtu = 576;
     assert_eq!(
-        stashed.take(&A_TO_B, &confirm, Syns::Taken, 2),
+        stashed.take(&A_TO_B, &confirm, Syns::Taken, 0, 2),
         Arrived::Row(1)
     );
     assert_ne!(

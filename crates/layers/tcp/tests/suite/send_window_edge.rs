@@ -111,7 +111,7 @@ fn una_advanced_by_an_old_segment_keeps_the_offered_edge() {
     let peer_isn: u32 = 1000;
     // SYN,ACK with no options: send MSS 536, no window scaling.
     let syn_ack = from_peer(peer_isn, iss.wrapping_add(1), 0x12, 1072, &[]);
-    let _ = a.take(&DOWN, &syn_ack, Syns::Taken, 1);
+    let _ = a.take(&DOWN, &syn_ack, Syns::Taken, 0, 1);
     assert_eq!(a.rows[0].incarnation.state, State::Established);
     let _ = drain(&mut a, 1);
 
@@ -133,7 +133,7 @@ fn una_advanced_by_an_old_segment_keeps_the_offered_edge() {
     // offers 536: the edge stays ISS + 1 + 1072. It updates the window:
     // SND.WL1 = 1011.
     let pure = from_peer(peer_isn + 11, iss.wrapping_add(1 + 536), ACK, 536, &[]);
-    let _ = a.take(&DOWN, &pure, Syns::Taken, 3);
+    let _ = a.take(&DOWN, &pure, Syns::Taken, 0, 3);
     let sent = drain(&mut a, 3);
     assert!(
         sent.iter().all(|(_, l)| *l == 0),
@@ -144,7 +144,7 @@ fn una_advanced_by_an_old_segment_keeps_the_offered_edge() {
     // octets, with a window of zero: it offers the same edge. SEG.SEQ 1001
     // is below SND.WL1 1011, so the window is not taken from it.
     let again = from_peer(peer_isn + 1, edge, ACK, 0, &[5; 10]);
-    let _ = a.take(&DOWN, &again, Syns::Taken, 4);
+    let _ = a.take(&DOWN, &again, Syns::Taken, 0, 4);
     assert_eq!(a.rows[0].incarnation.send.una as u32, edge);
     let sent = drain(&mut a, 4);
     for (seq, len) in &sent {
@@ -174,7 +174,7 @@ fn una_advanced_by_a_predicted_old_ack_keeps_the_offered_edge() {
     let iss = segment::decode(&UP, &out[..n]).unwrap().fields.sequence;
     let peer_isn: u32 = 1000;
     let syn_ack = from_peer(peer_isn, iss.wrapping_add(1), 0x12, 1072, &[]);
-    let _ = a.take(&DOWN, &syn_ack, Syns::Taken, 1);
+    let _ = a.take(&DOWN, &syn_ack, Syns::Taken, 0, 1);
     let _ = drain(&mut a, 1);
     crate::common::row_send(&mut a, 0, &[9; 4000]).unwrap();
     let _ = drain(&mut a, 2);
@@ -182,14 +182,14 @@ fn una_advanced_by_a_predicted_old_ack_keeps_the_offered_edge() {
 
     // Text 1001..1021 is lost; a pure ACK at 1021 sets SND.WL1 = 1021.
     let ahead = from_peer(peer_isn + 21, iss.wrapping_add(1 + 536), ACK, 536, &[]);
-    let _ = a.take(&DOWN, &ahead, Syns::Taken, 3);
+    let _ = a.take(&DOWN, &ahead, Syns::Taken, 0, 3);
     let _ = drain(&mut a, 3);
 
     // A pure ACK at RCV.NXT = 1001 acknowledges everything and offers 10
     // octets past it.
     let offered = edge.wrapping_add(10);
     let old = from_peer(peer_isn + 1, edge, ACK, 10, &[]);
-    let _ = a.take(&DOWN, &old, Syns::Taken, 4);
+    let _ = a.take(&DOWN, &old, Syns::Taken, 0, 4);
     assert_eq!(a.rows[0].incarnation.send.una as u32, edge);
     let sent = drain(&mut a, 4);
     for (seq, len) in &sent {

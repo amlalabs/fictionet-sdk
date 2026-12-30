@@ -27,7 +27,7 @@ fn partial_ack_at_a_resent_fin_sends_the_fin_again() {
     let una = a.rows[0].incarnation.send.una + 10;
     for now in 3..5 {
         let s = pure_ack(&B_TO_A, &b, una, 1000, F_ACK);
-        let _ = a.take(&B_TO_A, &s, Syns::Taken, now);
+        let _ = a.take(&B_TO_A, &s, Syns::Taken, 0, now);
     }
     assert_eq!(a.rows[0].incarnation.send.una, una);
     assert_eq!(row_send(&mut a, 0, &[0x5a; 100]).unwrap(), 100);
@@ -40,7 +40,7 @@ fn partial_ack_at_a_resent_fin_sends_the_fin_again() {
     // Duplicate ACKs at SND.UNA: fast retransmit of the data with the FIN.
     for i in 0..4 {
         let s = pure_ack(&B_TO_A, &b, una, 1000, F_ACK);
-        let _ = a.take(&B_TO_A, &s, Syns::Taken, 11 + i);
+        let _ = a.take(&B_TO_A, &s, Syns::Taken, 0, 11 + i);
     }
     assert_eq!(
         a.rows[0].incarnation.congestion.recovery,
@@ -58,7 +58,7 @@ fn partial_ack_at_a_resent_fin_sends_the_fin_again() {
     // The peer acknowledges the data and not the FIN: a partial ACK
     // (recover is the FIN's position).
     let s = pure_ack(&B_TO_A, &b, una + 100, 1000, F_ACK);
-    let _ = a.take(&B_TO_A, &s, Syns::Taken, 16);
+    let _ = a.take(&B_TO_A, &s, Syns::Taken, 0, 16);
     let row = a.rows[0].incarnation;
     assert_eq!(row.send.una, una + 100);
     assert_eq!(row.congestion.recovery, Recovery::Fast, "a partial ACK");

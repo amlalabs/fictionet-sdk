@@ -77,11 +77,11 @@ fn settle(a: &mut Host, b: &mut Host, now: u64) {
     loop {
         let mut moved = false;
         while let Some(w) = crate::common::pull(a, &mut out, now) {
-            let _ = b.take(&w.1, &out[..w.0], Syns::Taken, now);
+            let _ = b.take(&w.1, &out[..w.0], Syns::Taken, 0, now);
             moved = true;
         }
         while let Some(w) = crate::common::pull(b, &mut out, now) {
-            let _ = a.take(&w.1, &out[..w.0], Syns::Taken, now);
+            let _ = a.take(&w.1, &out[..w.0], Syns::Taken, 0, now);
             moved = true;
         }
         if !moved {

@@ -129,10 +129,10 @@ fn established(a: Sizes, seed: u32, tally: &Tally) -> (Host, Host, u64) {
         || row_ref(&hb).incarnation.state != State::Established
     {
         while let Some((n, _)) = crate::common::pull(&mut ha, &mut out, now) {
-            hb.take(&AB, &out[..n], Syns::Taken, now);
+            hb.take(&AB, &out[..n], Syns::Taken, 0, now);
         }
         while let Some((n, _)) = crate::common::pull(&mut hb, &mut out, now) {
-            ha.take(&BA, &out[..n], Syns::Taken, now);
+            ha.take(&BA, &out[..n], Syns::Taken, 0, now);
         }
         now += 1;
         assert!(now < 100, "handshake");
@@ -204,7 +204,7 @@ fn holding(early: usize, tally: &Tally) -> (Host, u64, u64, Sizes) {
     let ack = row_ref(&a).incarnation.send.next;
     for k in 0..early as u64 {
         let seg = from_b(next + 1 + 2 * k, ack, ACK, &[9], Summary::absent());
-        a.take(&BA, &seg, Syns::Taken, now);
+        a.take(&BA, &seg, Syns::Taken, 0, now);
         drain(&mut a, now);
     }
     assert_eq!(row_ref(&a).early.len, early);
@@ -326,7 +326,7 @@ fn full_board(runs: usize, tally: &Tally) -> (Host, u64, Sizes) {
         }
         options.sack_len = k as u8;
         let seg = from_b(peer, una, ACK, &[], options);
-        a.take(&BA, &seg, Syns::Taken, now);
+        a.take(&BA, &seg, Syns::Taken, 0, now);
     }
     assert_eq!(row_ref(&a).sacked.len, runs, "the board is full");
     (a, una, sizes)

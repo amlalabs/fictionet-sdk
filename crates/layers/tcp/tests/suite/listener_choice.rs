@@ -21,7 +21,7 @@ fn chosen(first: Bound, second: Bound) -> (State, State) {
     };
     a.connect(0, ends, 1).unwrap();
     let syn = drain(&mut a, 1);
-    let _ = b.take(&A_TO_B, &syn[0], Syns::Taken, 1);
+    let _ = b.take(&A_TO_B, &syn[0], Syns::Taken, 0, 1);
     (b.rows[0].incarnation.state, b.rows[1].incarnation.state)
 }
 

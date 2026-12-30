@@ -56,7 +56,7 @@ fn drain(h: &mut Host, now: u64) -> Vec<u32> {
 fn established(h: &mut Host, row: usize, port: u16) {
     h.listen(row, 80, Bound::Any).unwrap();
     assert_eq!(
-        h.take(&A_TO_B, &to_port(port, 100, 0, F_SYN), Syns::Taken, 0),
+        h.take(&A_TO_B, &to_port(port, 100, 0, F_SYN), Syns::Taken, 0, 0),
         Arrived::Row(row)
     );
     let iss = drain(h, 0)[0];
@@ -65,6 +65,7 @@ fn established(h: &mut Host, row: usize, port: u16) {
             &A_TO_B,
             &to_port(port, 101, iss.wrapping_add(1), F_ACK),
             Syns::Taken,
+            0,
             0
         ),
         Arrived::Row(row)
@@ -85,7 +86,7 @@ fn setup(k: usize) -> Option<(Host, u32, u64)> {
     established(&mut h, 1, 10003);
     h.listen(2, 80, Bound::Any).unwrap();
     assert_eq!(
-        h.take(&A_TO_B, &to_port(10002, 900, 0, F_SYN), Syns::Taken, 0),
+        h.take(&A_TO_B, &to_port(10002, 900, 0, F_SYN), Syns::Taken, 0, 0),
         Arrived::Row(2)
     );
     drain(&mut h, 0);
@@ -103,7 +104,13 @@ fn setup(k: usize) -> Option<(Host, u32, u64)> {
         return None;
     }
     assert_eq!(
-        h.take(&A_TO_B, &to_port(10001, 200, 0, F_SYN), Syns::Taken, before),
+        h.take(
+            &A_TO_B,
+            &to_port(10001, 200, 0, F_SYN),
+            Syns::Taken,
+            0,
+            before
+        ),
         Arrived::Cookie
     );
     let cookie_iss = *drain(&mut h, before).first()?;
@@ -127,9 +134,9 @@ fn a_filed_row_that_returns_to_listen_reads_the_stash() {
         assert_eq!(plain.rows[1].incarnation.state, State::Established);
         assert!(plain.rows[1].incarnation.timers.wake > wake);
         let confirm = to_port(10001, 201, cookie_iss.wrapping_add(1), F_ACK);
-        let a = plain.take(&A_TO_B, &confirm, Syns::Taken, wake);
+        let a = plain.take(&A_TO_B, &confirm, Syns::Taken, 0, wake);
         stashed.cookie_ack_mtu = 576;
-        let b = stashed.take(&A_TO_B, &confirm, Syns::Taken, wake);
+        let b = stashed.take(&A_TO_B, &confirm, Syns::Taken, 0, wake);
         let (ma, mb) = (
             plain.rows[2].incarnation.agreed.receive_mss,
             stashed.rows[2].incarnation.agreed.receive_mss,

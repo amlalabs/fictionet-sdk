@@ -68,11 +68,11 @@ fn settle(a: &mut Host, b: &mut Host, now: u64) {
     loop {
         let mut moved = false;
         while let Some(w) = crate::common::pull(a, &mut out, now) {
-            let _ = b.take(&w.1, &out[..w.0], Syns::Taken, now);
+            let _ = b.take(&w.1, &out[..w.0], Syns::Taken, 0, now);
             moved = true;
         }
         while let Some(w) = crate::common::pull(b, &mut out, now) {
-            let _ = a.take(&w.1, &out[..w.0], Syns::Taken, now);
+            let _ = a.take(&w.1, &out[..w.0], Syns::Taken, 0, now);
             moved = true;
         }
         if !moved {
@@ -187,7 +187,7 @@ fn r1_reached_while_held_then_duplicate_acks() {
         &[],
     );
     for d in 1..=3 {
-        let _ = a.take(&peer_net, &dup_ack, Syns::Taken, t + d);
+        let _ = a.take(&peer_net, &dup_ack, Syns::Taken, 0, t + d);
     }
     assert!(
         t + 3 < expiry,
@@ -254,10 +254,10 @@ fn r1_reached_while_held_then_sack_loss() {
     let mut queue: Vec<(Vec<u8>, Network)> = sent.into_iter().skip(1).collect();
     while !queue.is_empty() {
         for (seg, net) in std::mem::take(&mut queue) {
-            let _ = b.take(&net, &seg, Syns::Taken, t + 1);
+            let _ = b.take(&net, &seg, Syns::Taken, 0, t + 1);
             while let Some((n, back)) = crate::common::pull(&mut b, &mut out, t + 1) {
                 let ack = out[..n].to_vec();
-                let _ = a.take(&back, &ack, Syns::Taken, t + 1);
+                let _ = a.take(&back, &ack, Syns::Taken, 0, t + 1);
                 while let Some((m, fwd)) = crate::common::pull(&mut a, &mut out, t + 1) {
                     assert_ne!(
                         seq_of(&out[..m]),
@@ -414,7 +414,7 @@ fn r1_reached_for_the_syn_then_a_crossing_syn() {
         &[],
     );
     assert!(now + 1 < a.rows[0].incarnation.timers.retransmit);
-    let _ = a.take(&peer_net, &syn, Syns::Taken, now + 1);
+    let _ = a.take(&peer_net, &syn, Syns::Taken, 0, now + 1);
     assert_eq!(a.rows[0].incarnation.state, State::SynReceived);
     assert_eq!(
         a.rows[0].incarnation.retrans.retransmissions,
@@ -500,7 +500,7 @@ fn r1_held_syn_report_kept_across_a_zero_window_ack_before_syn_acked() {
         1000,
         &[],
     );
-    let _ = a.take(&peer_net, &syn, Syns::Taken, t + 1);
+    let _ = a.take(&peer_net, &syn, Syns::Taken, 0, t + 1);
     assert_eq!(a.rows[0].incarnation.state, State::SynReceived);
     while crate::common::pull(&mut a, &mut buf, t + 1).is_some() {}
     a.rows[0].close().expect("close");
@@ -512,7 +512,7 @@ fn r1_held_syn_report_kept_across_a_zero_window_ack_before_syn_acked() {
     );
     let count = a.rows[0].incarnation.retrans.retransmissions;
     let zero = build_seg(&peer_net, 80, 19035, 7001, wire(iss), ACK, 0, &[]);
-    let _ = a.take(&peer_net, &zero, Syns::Taken, t + 2);
+    let _ = a.take(&peer_net, &zero, Syns::Taken, 0, t + 2);
     assert_eq!(a.rows[0].incarnation.state, State::FinWait1);
     assert_eq!(a.rows[0].incarnation.send.una, iss);
     assert_eq!(
@@ -576,7 +576,7 @@ fn general_arrival_keeps_the_advice_bit() {
         )
     };
     assert!(!a.rows[0].incarnation.retrans.negative_advice_owed);
-    let _ = a.take(&peer_net, &dup(&a), Syns::Taken, 106);
+    let _ = a.take(&peer_net, &dup(&a), Syns::Taken, 0, 106);
     assert_eq!(a.rows[0].incarnation.state, State::Established);
     assert!(
         !a.rows[0].incarnation.retrans.negative_advice_owed,
@@ -592,7 +592,7 @@ fn general_arrival_keeps_the_advice_bit() {
         "advice owed at R1"
     );
     let t = a.rows[0].now;
-    let _ = a.take(&peer_net, &dup(&a), Syns::Taken, t);
+    let _ = a.take(&peer_net, &dup(&a), Syns::Taken, 0, t);
     assert_eq!(a.rows[0].incarnation.state, State::Established);
     assert!(
         a.rows[0].incarnation.retrans.negative_advice_owed,

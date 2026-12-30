@@ -116,7 +116,7 @@ fn closed(o: Opts, which: Phase, segs: usize) -> (Host, Host, Vec<Vec<u8>>, u64)
             let from_a = drain(&mut a, t);
             b.rows[0].close().unwrap();
             for s in drain(&mut b, t) {
-                let _ = a.take(&B_TO_A, &s, Syns::Taken, t);
+                let _ = a.take(&B_TO_A, &s, Syns::Taken, 0, t);
             }
             from_a
         }
@@ -200,7 +200,7 @@ fn ack_a(a: &mut Host, ack: u64, flags: u8, sack: &[(u64, u64)], t: u64) {
 }
 
 fn give(a: &mut Host, seg: &[u8], t: u64) {
-    let _ = a.take(&B_TO_A, seg, Syns::Taken, t);
+    let _ = a.take(&B_TO_A, seg, Syns::Taken, 0, t);
 }
 
 fn state_ok(which: Phase, before: &Snap, after: &Snap, l: &str) {
@@ -875,7 +875,7 @@ fn closed_at_iss(ecn: bool, after_rto: bool) -> (Host, u64, u32, u64) {
     };
     b.rows[0].set_ecn(ecn);
     let syn = if ecn { F_SYN | F_ECE | F_CWR } else { F_SYN };
-    let _ = b.take(&A_TO_B, &peer(IRS, 0, syn), Syns::Taken, 0);
+    let _ = b.take(&A_TO_B, &peer(IRS, 0, syn), Syns::Taken, 0, 0);
     let _ = drain(&mut b, 0);
     let iss = b.rows[0].incarnation.send.iss;
     let _ = b.host_call(
@@ -892,6 +892,7 @@ fn closed_at_iss(ecn: bool, after_rto: bool) -> (Host, u64, u32, u64) {
         &A_TO_B,
         &peer(IRS + 1, wire(iss), F_FIN | F_ACK),
         Syns::Taken,
+        0,
         20,
     );
     let _ = drain(&mut b, 20);
@@ -955,6 +956,7 @@ fn class_s_fin_with_the_ack_of_our_syn() {
                 &A_TO_B,
                 &peer(seq, wire(iss + k), F_FIN | F_ACK),
                 Syns::Taken,
+                0,
                 now,
             );
             let after = snap(&b);
@@ -1087,6 +1089,7 @@ fn class_s_ece_at_iss_never_cuts() {
                 &A_TO_B,
                 &peer(seq, wire(iss + k), F_FIN | F_ACK | F_ECE),
                 Syns::Taken,
+                0,
                 now,
             );
             let after = snap(&b);
@@ -1200,7 +1203,13 @@ fn closing_retransmit_armed_with_data_outstanding() {
             for k in 0..2u64 {
                 let (mut b, iss, seq, now) = closed_at_iss(ecn, after_rto);
                 let flags = F_FIN | F_ACK | if ecn { F_ECE } else { 0 };
-                let _ = b.take(&A_TO_B, &peer(seq, wire(iss + k), flags), Syns::Taken, now);
+                let _ = b.take(
+                    &A_TO_B,
+                    &peer(seq, wire(iss + k), flags),
+                    Syns::Taken,
+                    0,
+                    now,
+                );
                 let after = snap(&b);
                 let l = format!("ISS row ecn {ecn} after_rto {after_rto} ack ISS+{k}");
                 assert!(armed(&after, &l), "{l}");

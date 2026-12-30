@@ -110,7 +110,7 @@ fn passive(network: Network, mtu: u32, v6_rows: &mut usize) {
         &peer,
         &bytes(peer, seg(10000, 80, 100, 0, F_SYN)),
         Syns::Taken,
-        false,
+        0,
         0,
         mtu,
     );
@@ -122,6 +122,7 @@ fn passive(network: Network, mtu: u32, v6_rows: &mut usize) {
         &peer,
         &bytes(peer, seg(10000, 80, 101, ours, F_ACK)),
         Syns::Taken,
+        0,
         1,
     );
     check(&host, mtu, &what, v6_rows);
@@ -129,6 +130,7 @@ fn passive(network: Network, mtu: u32, v6_rows: &mut usize) {
         &peer,
         &bytes(peer, seg(10000, 80, 101, ours, F_ACK | F_FIN)),
         Syns::Taken,
+        0,
         2,
     );
     check(&host, mtu, &what, v6_rows);
@@ -171,6 +173,7 @@ fn active(network: Network, mtu: u32, crossing: bool, v6_rows: &mut usize) {
         &peer,
         &bytes(peer, seg(80, 10000, 5000, ack, flags)),
         Syns::Taken,
+        0,
         1,
     );
     check(&host, mtu, &what, v6_rows);
@@ -209,7 +212,7 @@ fn an_ipv6_syn_below_1280_seats_an_ipv6_row() {
         &peer,
         &bytes(peer, seg(10000, 80, 100, 0, F_SYN)),
         Syns::Taken,
-        false,
+        0,
         0,
         mtu,
     );

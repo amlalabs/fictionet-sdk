@@ -67,7 +67,7 @@ fn closed_reset_deferred_at_the_clock_ceiling_goes_or_rests() {
     };
     let header = segment::encode(&B_TO_A, &out, &[]).expect("fits");
     let ack = header.bytes[..header.len as usize].to_vec();
-    let _ = a.take(&B_TO_A, &ack, Syns::Taken, 0);
+    let _ = a.take(&B_TO_A, &ack, Syns::Taken, 0, 0);
     assert_eq!(a.owed_len, 1, "an ACK for a closed port owes <RST>");
     // Chosen at now = u64::MAX (clock FAR - 1); the layer below answers Later.
     assert!(Layer::prepare(&mut a, u64::MAX).is_some());
@@ -114,7 +114,7 @@ fn reset_deferred_at_the_clock_ceiling_ends() {
     };
     let header = segment::encode(&B_TO_A, &out, &[]).expect("fits");
     let ack = header.bytes[..header.len as usize].to_vec();
-    let _ = a.take(&B_TO_A, &ack, Syns::Taken, u64::MAX - 1);
+    let _ = a.take(&B_TO_A, &ack, Syns::Taken, 0, u64::MAX - 1);
     assert_eq!(a.owed_len, 1, "an ACK for a closed port owes <RST>");
     let mut deferrals = 0;
     while Layer::prepare(&mut a, 5).is_some() {

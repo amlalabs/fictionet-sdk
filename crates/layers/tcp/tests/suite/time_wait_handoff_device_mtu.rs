@@ -29,11 +29,11 @@ fn settle(a: &mut Host, b: &mut Host, now: u64) {
     for _ in 0..1000 {
         let mut moved = false;
         while let Some(w) = crate::common::pull(a, &mut out, now) {
-            let _ = b.take(&A_TO_B, &out[..w.0], Syns::Taken, now);
+            let _ = b.take(&A_TO_B, &out[..w.0], Syns::Taken, 0, now);
             moved = true;
         }
         while let Some(w) = crate::common::pull(b, &mut out, now) {
-            let _ = a.take(&B_TO_A, &out[..w.0], Syns::Taken, now);
+            let _ = a.take(&B_TO_A, &out[..w.0], Syns::Taken, 0, now);
             moved = true;
         }
         if !moved {
@@ -89,7 +89,7 @@ fn a_time_wait_syn_is_seated_at_the_device_mss() {
         let header = segment::encode(&A_TO_B, &syn, &[]).expect("fits");
         let bytes = header.bytes[..header.len as usize].to_vec();
         assert_eq!(
-            b.take_with_mtu(&A_TO_B, &bytes, Syns::Taken, false, 1_000, mtu),
+            b.take_with_mtu(&A_TO_B, &bytes, Syns::Taken, 0, 1_000, mtu),
             Arrived::Row(1),
             "handed to the listener at MTU {mtu}"
         );

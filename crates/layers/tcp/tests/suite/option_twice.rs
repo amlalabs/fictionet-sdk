@@ -55,7 +55,7 @@ enum Open {
 }
 
 fn take(a: &mut Host, seg: &[u8], now: u64) {
-    let _ = a.take(&B_TO_A, seg, Syns::Taken, now);
+    let _ = a.take(&B_TO_A, seg, Syns::Taken, 0, now);
 }
 
 /// A, open to a peer whose SYN has `first` (its second one `second`), after

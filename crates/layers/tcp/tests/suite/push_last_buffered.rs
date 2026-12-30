@@ -39,7 +39,7 @@ fn each_emptying_of_the_queue_pushes_its_segment() {
     let first = drain(&mut a, 10);
     assert_eq!(pushed(&first), [false, true]);
     for seg in &first {
-        let _ = b.take(&A_TO_B, seg, Syns::Taken, 10);
+        let _ = b.take(&A_TO_B, seg, Syns::Taken, 0, 10);
     }
     settle(&mut a, &mut b, 20);
     row_send(&mut a, 0, &vec![2u8; mss as usize + half]).unwrap();

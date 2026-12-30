@@ -40,7 +40,7 @@ fn to_syn_received() -> (Host, Vec<u8>, u32, u32) {
     let _syn_a = drain(&mut a, 1);
     let syn_b = drain(&mut b, 1);
     assert_eq!(syn_b.len(), 1);
-    let _ = a.take(&B_TO_A, &syn_b[0], Syns::Taken, 2);
+    let _ = a.take(&B_TO_A, &syn_b[0], Syns::Taken, 0, 2);
     assert_eq!(a.rows[0].incarnation.state, State::SynReceived);
     let first = drain(&mut a, 2);
     assert_eq!(first.len(), 1);
@@ -56,7 +56,7 @@ fn syn_received_answers_an_owed_ack_with_a_syn_ack_once_its_timer_is_due() {
     // B's SYN again, after A's <SYN,ACK> retransmission timer is due
     // (initial RTO 1 s from the send at 2).
     let r = a.rows[0].incarnation;
-    let _ = a.take(&B_TO_A, &syn_b, Syns::Taken, 1002);
+    let _ = a.take(&B_TO_A, &syn_b, Syns::Taken, 0, 1002);
     let r2 = a.rows[0].incarnation;
     assert_eq!(r2.state, State::SynReceived);
     assert_eq!(r2.recv.next, r.recv.next, "not acceptable: below RCV.NXT");
@@ -76,7 +76,7 @@ fn syn_received_answers_an_owed_ack_with_a_syn_ack_once_its_timer_is_due() {
 #[test]
 fn syn_received_answers_an_owed_ack_with_a_bare_ack_before_its_timer_is_due() {
     let (mut a, syn_b, iss, rcv_nxt) = to_syn_received();
-    let _ = a.take(&B_TO_A, &syn_b, Syns::Taken, 1001);
+    let _ = a.take(&B_TO_A, &syn_b, Syns::Taken, 0, 1001);
     assert!(a.rows[0].incarnation.ack_owed);
     let out = drain(&mut a, 1001);
     assert_eq!(out.len(), 1);

@@ -19,7 +19,7 @@ const SMALL: Opts = Opts {
 fn tell(a: &mut Host, b: &Host, ack: u64, window: u16, now: u64) {
     assert_eq!(a.rows[0].incarnation.agreed.send_shift, 0);
     let seg = pure_ack(&B_TO_A, b, ack, window, F_ACK);
-    let _ = a.take(&B_TO_A, &seg, Syns::Taken, now);
+    let _ = a.take(&B_TO_A, &seg, Syns::Taken, 0, now);
 }
 
 /// What A sends at `now`: sequence number, octets, whether with a FIN.
@@ -136,7 +136,7 @@ fn a_fin_in_syn_received_waits_for_a_window_of_two() {
         let mut syn = drain(&mut a, 1).remove(0);
         syn[14..16].copy_from_slice(&window.to_be_bytes());
         fix(&A_TO_B, &mut syn);
-        let _ = b.take(&A_TO_B, &syn, Syns::Taken, 1);
+        let _ = b.take(&A_TO_B, &syn, Syns::Taken, 0, 1);
         assert_eq!(drain(&mut b, 1).len(), 1, "the SYN,ACK");
         b.rows[0].close().unwrap();
         let out = sends(&mut b, 2);

@@ -145,7 +145,7 @@ fn at_state(o: Opts, st: St, rto: bool) -> (Host, Host, u64) {
             let _ = drain(&mut a, t);
             b.rows[0].close().unwrap();
             for s in drain(&mut b, t) {
-                let _ = a.take(&B_TO_A, &s, Syns::Taken, t);
+                let _ = a.take(&B_TO_A, &s, Syns::Taken, 0, t);
             }
         }
     }
@@ -230,7 +230,7 @@ fn arrival(o: &Opts, st: St, kind: Kind, a: &mut Host, t: u64) -> Option<(Vec<u8
         Kind::Dup3 if flight > 0 => {
             for _ in 0..2 {
                 let s = to_a(a, una, F_ACK, &[], w, &[]);
-                let _ = a.take(&B_TO_A, &s, Syns::Taken, t);
+                let _ = a.take(&B_TO_A, &s, Syns::Taken, 0, t);
             }
             pure(a, una, F_ACK, &[], w)
         }
@@ -293,8 +293,8 @@ fn one(o: Opts, st: St, rto: bool, kind: Kind, seen: &mut Seen) {
     };
     let (_, twin_seg) = arrival(&o, st, kind, &mut ta, now).unwrap();
     let before = snap(&a);
-    let _ = a.take(&B_TO_A, &seg, Syns::Taken, now);
-    let _ = ta.take(&B_TO_A, &twin_seg, Syns::Taken, now);
+    let _ = a.take(&B_TO_A, &seg, Syns::Taken, 0, now);
+    let _ = ta.take(&B_TO_A, &twin_seg, Syns::Taken, 0, now);
     let after = snap(&a);
     let twin = snap(&ta);
     if after.inc.state == State::Closed {
@@ -666,7 +666,7 @@ fn ae_arm_after_rto_clears_the_old_point() {
             }
             let w = a.rows[0].incarnation.last_rx_ack_window;
             let s = to_a(&a, ack, F_ACK, &[], w, &[]);
-            let _ = a.take(&B_TO_A, &s, Syns::Taken, now);
+            let _ = a.take(&B_TO_A, &s, Syns::Taken, 0, now);
             now += 1;
         }
         let _ = drain(&mut a, now);
@@ -678,7 +678,7 @@ fn ae_arm_after_rto_clears_the_old_point() {
         let ack = old_recover + 1 + mss;
         let w = r0.last_rx_ack_window;
         let s = to_a(&a, ack, F_ACK, &[(ack + mss, r0.send.max)], w, &[]);
-        let _ = a.take(&B_TO_A, &s, Syns::Taken, now);
+        let _ = a.take(&B_TO_A, &s, Syns::Taken, 0, now);
         let r = a.rows[0].incarnation;
         let l = format!("{o:?}");
         assert_eq!(r.send.una, ack, "{l}");
@@ -777,7 +777,7 @@ fn open_tail_kept_fin() {
                             r.last_rx_ack_window,
                             &[6u8; 30],
                         );
-                        let _ = h.take(&B_TO_A, &s, Syns::Taken, now);
+                        let _ = h.take(&B_TO_A, &s, Syns::Taken, 0, now);
                     }
                     let l = format!("{o:?} {st:?} off {off} fill {fill} fin {fin} all {all}");
                     let r = a.rows[0].incarnation;
@@ -803,8 +803,8 @@ fn open_tail_kept_fin() {
                     let tr = ta.rows[0].incarnation;
                     // the twin at the same sequence number: the ACK stage records SND.WL1 = SEG.SEQ
                     let twin_seg = to_a_at(&ta, tr.recv.next + off, ack, F_ACK, w, &[]);
-                    let _ = a.take(&B_TO_A, &seg, Syns::Taken, now);
-                    let _ = ta.take(&B_TO_A, &twin_seg, Syns::Taken, now);
+                    let _ = a.take(&B_TO_A, &seg, Syns::Taken, 0, now);
+                    let _ = ta.take(&B_TO_A, &twin_seg, Syns::Taken, 0, now);
                     let after = snap(&a);
                     let twin = snap(&ta);
                     let (r, c2) = (&after.inc, &twin.inc);

@@ -48,7 +48,7 @@ fn zero_octet_receive_owes_no_window_update() {
         sent_total += n;
         settle(&mut a, &mut b, 2);
         for s in &drain(&mut b, 2000) {
-            let _ = a.take(&B_TO_A, s, fictionet_layer_tcp::Syns::Taken, 2000);
+            let _ = a.take(&B_TO_A, s, fictionet_layer_tcp::Syns::Taken, 0, 2000);
         }
         settle(&mut a, &mut b, 2000);
     }

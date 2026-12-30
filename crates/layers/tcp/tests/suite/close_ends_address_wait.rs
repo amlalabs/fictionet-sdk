@@ -176,7 +176,7 @@ fn half_open_listener() -> (Host, Network, Vec<u8>) {
     let mut packet = vec![0; 1600];
     let (len, net) = pull(&mut client, &mut packet, 1).expect("the first SYN");
     packet.truncate(len);
-    let _ = server.take(&net, &packet, fictionet_layer_tcp::Syns::Taken, 1);
+    let _ = server.take(&net, &packet, fictionet_layer_tcp::Syns::Taken, 0, 1);
     (server, net, packet)
 }
 
@@ -202,6 +202,7 @@ fn listener_after_a_reset() -> Host {
         &net,
         &bytes_of(&net, &reset, &[]),
         fictionet_layer_tcp::Syns::Taken,
+        0,
         2,
     );
     assert_eq!(server.row_state(0), Some(TcpState::Listen));
@@ -249,7 +250,7 @@ fn next_peer_is_not_told(network: Network) {
         .expect("the next peer opens");
     let mut packet = [0; 1600];
     let (len, net) = pull(&mut guest, &mut packet, 3).expect("the next SYN");
-    let _ = server.take(&net, &packet[..len], fictionet_layer_tcp::Syns::Taken, 3);
+    let _ = server.take(&net, &packet[..len], fictionet_layer_tcp::Syns::Taken, 0, 3);
     assert_eq!(server.row_state(0), Some(TcpState::SynReceived));
     failed_lookup_is_silent(&mut server, 4);
 }
@@ -288,7 +289,7 @@ fn a_failed_lookup_after_a_half_open_connection_times_out_reports_nothing() {
         if server.row_state(0) != Some(TcpState::Listen) {
             continue;
         }
-        let _ = arriving.take(&net, &syn, fictionet_layer_tcp::Syns::Taken, now);
+        let _ = arriving.take(&net, &syn, fictionet_layer_tcp::Syns::Taken, 0, now);
         assert_eq!(arriving.row_state(0), Some(TcpState::SynReceived));
         for host in [&mut server, &mut arriving] {
             match Takes::pull(host, now) {

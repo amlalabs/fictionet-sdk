@@ -59,7 +59,7 @@ fn a_read_in_syn_sent_waits() {
 fn a_read_in_syn_received_waits_for_the_text() {
     let (mut a, client, mut b, server) = opening();
     for syn in drain(&mut a, 1) {
-        let _ = b.take(&A_TO_B, &syn, Syns::Taken, 1);
+        let _ = b.take(&A_TO_B, &syn, Syns::Taken, 0, 1);
     }
     waits(&mut b, server, TcpState::SynReceived);
     settle(&mut a, &mut b, 1);
@@ -79,10 +79,10 @@ fn a_listener_back_in_listen_had_nothing_unread() {
     let (mut a, _, mut b, server) = opening();
     let syn = drain(&mut a, 1).remove(0);
     let with_text = text_at(&A_TO_B, &syn, seq_of(&syn), b"text");
-    let _ = b.take(&A_TO_B, &with_text, Syns::Taken, 1);
+    let _ = b.take(&A_TO_B, &with_text, Syns::Taken, 0, 1);
     waits(&mut b, server, TcpState::SynReceived);
     let reset = with_flags(&A_TO_B, &syn, F_RST, F_SYN);
     let reset = text_at(&A_TO_B, &reset, seq_of(&syn).wrapping_add(1), &[]);
-    let _ = b.take(&A_TO_B, &reset, Syns::Taken, 2);
+    let _ = b.take(&A_TO_B, &reset, Syns::Taken, 0, 2);
     waits(&mut b, server, TcpState::Listen);
 }

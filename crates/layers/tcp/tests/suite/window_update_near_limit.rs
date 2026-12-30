@@ -33,7 +33,7 @@ fn run(near_limit: bool) -> (u16, bool, Vec<Vec<u8>>) {
     // Let B's delayed ACK go: every arrival is acknowledged before the read.
     let acks = drain(&mut b, 2000);
     for s in &acks {
-        let _ = a.take(&B_TO_A, s, fictionet_layer_tcp::Syns::Taken, 2000);
+        let _ = a.take(&B_TO_A, s, fictionet_layer_tcp::Syns::Taken, 0, 2000);
     }
     settle(&mut a, &mut b, 2000);
     assert_eq!(b.rows[0].incarnation.recv.unacknowledged, 0);

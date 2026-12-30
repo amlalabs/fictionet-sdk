@@ -64,12 +64,12 @@ fn settle(a: &mut Host, b: &mut Host, now: u64) -> usize {
     loop {
         let mut moved = false;
         while let Some(w) = crate::common::pull(a, &mut out, now) {
-            let _ = b.take(&A_TO_B, &out[..w.0], Syns::Taken, now);
+            let _ = b.take(&A_TO_B, &out[..w.0], Syns::Taken, 0, now);
             moved = true;
             count += 1;
         }
         while let Some(w) = crate::common::pull(b, &mut out, now) {
-            let _ = a.take(&B_TO_A, &out[..w.0], Syns::Taken, now);
+            let _ = a.take(&B_TO_A, &out[..w.0], Syns::Taken, 0, now);
             moved = true;
             count += 1;
         }
@@ -259,7 +259,7 @@ fn hostile_segments_never_panic() {
                 1..=3 => rng.below(4000),
                 _ => 0,
             };
-            let _ = b.take(&A_TO_B, &bytes, Syns::Taken, now);
+            let _ = b.take(&A_TO_B, &bytes, Syns::Taken, 0, now);
             match rng.below(8) {
                 0 => {
                     let _ = crate::common::row_send(&mut b, 0, &data[..rng.below(3000) as usize]);
@@ -312,7 +312,7 @@ fn forged_timestamp_then_text(flags: u8) -> (u32, u32, usize) {
     );
     let payload = vec![0xee; 200];
     let bytes = seg_bytes(&A_TO_B, &forged, &payload);
-    let _ = b.take(&A_TO_B, &bytes, Syns::Taken, 20);
+    let _ = b.take(&A_TO_B, &bytes, Syns::Taken, 0, 20);
     let after_forged = b.rows[0].incarnation.ts_recent;
     let _ = drain(&mut b, 20);
     let _ = crate::common::row_send(&mut a, 0, b"hello");
@@ -407,7 +407,7 @@ fn unacceptable_segments_do_not_reset_duplicate_ack_counting() {
     let first_seq = u32::from_be_bytes([segs[0][4], segs[0][5], segs[0][6], segs[0][7]]);
     let mut dupacks = Vec::new();
     for s in &segs[1..] {
-        let _ = b.take(&A_TO_B, s, Syns::Taken, 1010);
+        let _ = b.take(&A_TO_B, s, Syns::Taken, 0, 1010);
         while let Some((n, _)) = crate::common::pull(&mut b, &mut out, 1010) {
             dupacks.push(out[..n].to_vec());
         }
@@ -430,8 +430,8 @@ fn unacceptable_segments_do_not_reset_duplicate_ack_counting() {
             options: Summary::absent(),
         };
         let bytes = seg_bytes(&B_TO_A, &forged, &[]);
-        let _ = a.take(&B_TO_A, &bytes, Syns::Taken, 1020);
-        let _ = a.take(&B_TO_A, d, Syns::Taken, 1020);
+        let _ = a.take(&B_TO_A, &bytes, Syns::Taken, 0, 1020);
+        let _ = a.take(&B_TO_A, d, Syns::Taken, 0, 1020);
     }
     let mut resent_at_once = false;
     while let Some((n, _)) = crate::common::pull(&mut a, &mut out, 1020) {
@@ -461,13 +461,13 @@ fn duplicate_acks_alone_trigger_a_fast_retransmit() {
     let first_seq = u32::from_be_bytes([segs[0][4], segs[0][5], segs[0][6], segs[0][7]]);
     let mut dupacks = Vec::new();
     for s in &segs[1..] {
-        let _ = b.take(&A_TO_B, s, Syns::Taken, 1010);
+        let _ = b.take(&A_TO_B, s, Syns::Taken, 0, 1010);
         while let Some((n, _)) = crate::common::pull(&mut b, &mut out, 1010) {
             dupacks.push(out[..n].to_vec());
         }
     }
     for d in &dupacks {
-        let _ = a.take(&B_TO_A, d, Syns::Taken, 1020);
+        let _ = a.take(&B_TO_A, d, Syns::Taken, 0, 1020);
     }
     let mut resent_at_once = false;
     while let Some((n, _)) = crate::common::pull(&mut a, &mut out, 1020) {
@@ -499,7 +499,7 @@ fn unacceptable_segments_do_not_reset_keep_alive_heard() {
         options: Summary::absent(),
     };
     let bytes = seg_bytes(&B_TO_A, &forged, &[]);
-    let _ = a.take(&B_TO_A, &bytes, Syns::Taken, 900);
+    let _ = a.take(&B_TO_A, &bytes, Syns::Taken, 0, 900);
     assert_eq!(
         a.rows[0].incarnation.last_heard, heard_before,
         "forged out-of-window segment moved last_heard"
@@ -527,7 +527,7 @@ fn a_reset_for_no_connection_echoes_the_segments_tsval() {
     let mut b = made(1, 4096, 7);
     let o = outgoing(1000, 2000, F_ACK, 100, stamps(0x1234_5678, 9));
     let bytes = seg_bytes(&A_TO_B, &o, &[]);
-    assert_eq!(b.take(&A_TO_B, &bytes, Syns::Taken, 1), Arrived::Closed);
+    assert_eq!(b.take(&A_TO_B, &bytes, Syns::Taken, 0, 1), Arrived::Closed);
     let mut out = vec![0u8; 100];
     let (n, net) = crate::common::pull(&mut b, &mut out, 1).expect("the reset");
     let rst = segment::decode(&net, &out[..n]).unwrap();
@@ -585,7 +585,7 @@ fn a_full_reset_queue_does_not_drop_an_ack_that_owes_no_reset() {
     crate::common::row_send(&mut a, 0, &[3u8; 100]).unwrap();
     let mut out = vec![0u8; 2000];
     let (n, _) = crate::common::pull(&mut a, &mut out, 10).unwrap();
-    let _ = b.take(&A_TO_B, &out[..n], Syns::Taken, 10);
+    let _ = b.take(&A_TO_B, &out[..n], Syns::Taken, 0, 10);
     let (m, _) = crate::common::pull(&mut b, &mut out, 10).expect("B's ACK");
     let ack = out[..m].to_vec();
     let due = a.rows[0].incarnation.timers.retransmit;
@@ -597,9 +597,12 @@ fn a_full_reset_queue_does_not_drop_an_ack_that_owes_no_reset() {
             ..outgoing(1, 1, F_ACK, 0, Summary::absent())
         };
         let bytes = seg_bytes(&B_TO_A, &o, &[]);
-        assert_eq!(a.take(&B_TO_A, &bytes, Syns::Taken, due), Arrived::Closed);
+        assert_eq!(
+            a.take(&B_TO_A, &bytes, Syns::Taken, 0, due),
+            Arrived::Closed
+        );
     }
-    let got = a.take(&B_TO_A, &ack, Syns::Taken, due);
+    let got = a.take(&B_TO_A, &ack, Syns::Taken, 0, due);
     assert_eq!(got, Arrived::Row(0), "the ACK was not taken");
 }
 
@@ -621,13 +624,13 @@ fn challenge_ack_interval_is_tunable() {
         options: Summary::absent(),
     };
     let bytes = seg_bytes(&B_TO_A, &syn, &[]);
-    let _ = a.take(&B_TO_A, &bytes, Syns::Taken, 100);
+    let _ = a.take(&B_TO_A, &bytes, Syns::Taken, 0, 100);
     assert_eq!(drain(&mut a, 100).len(), 1);
     // At t = 2000 (< 100 + 5000), still throttled even though > 1000 ms elapsed.
-    let _ = a.take(&B_TO_A, &bytes, Syns::Taken, 2_000);
+    let _ = a.take(&B_TO_A, &bytes, Syns::Taken, 0, 2_000);
     assert_eq!(drain(&mut a, 2_000).len(), 0);
     // At t = 5100 (>= 100 + 5000), new window opens.
-    let _ = a.take(&B_TO_A, &bytes, Syns::Taken, 5_100);
+    let _ = a.take(&B_TO_A, &bytes, Syns::Taken, 0, 5_100);
     assert_eq!(drain(&mut a, 5_100).len(), 1);
 }
 
@@ -663,7 +666,7 @@ fn tolerant_option_decode_accepts_nonzero_eol_padding_and_skips_wrong_length() {
     // Strict decode rejects; tolerant decode_received accepts and delivers "hi".
     assert!(segment::decode(&A_TO_B, &raw).is_err());
     assert!(segment::decode_received(&A_TO_B, &raw).is_ok());
-    assert_eq!(b.take(&A_TO_B, &raw, Syns::Taken, 20), Arrived::Row(0));
+    assert_eq!(b.take(&A_TO_B, &raw, Syns::Taken, 0, 20), Arrived::Row(0));
     assert_eq!(b.rows[0].recv_buffer.len, 2);
 }
 
@@ -694,7 +697,7 @@ fn paws_wraps_and_invalidates_after_24_days() {
             stamps(tsval, wire(now)),
         );
         let bytes = seg_bytes(&A_TO_B, &o, b"abc");
-        let _ = b.take(&A_TO_B, &bytes, Syns::Taken, now);
+        let _ = b.take(&A_TO_B, &bytes, Syns::Taken, 0, now);
         assert_eq!(
             b.rows[0].recv_buffer.len == 3,
             taken,
@@ -745,9 +748,9 @@ fn small_segment_lost_after(sent: usize) -> bool {
         segments.push(out[..n].to_vec());
     }
     for segment in &segments[1..] {
-        let _ = b.take(&A_TO_B, segment, Syns::Taken, 1010);
+        let _ = b.take(&A_TO_B, segment, Syns::Taken, 0, 1010);
         let (n, _) = crate::common::pull(&mut b, &mut out, 1010).expect("a duplicate ACK");
-        let _ = a.take(&B_TO_A, &out[..n], Syns::Taken, 1020);
+        let _ = a.take(&B_TO_A, &out[..n], Syns::Taken, 0, 1020);
     }
     let congestion = a.rows[0].incarnation.congestion;
     assert_eq!(congestion.duplicate_acks, 3, "after {sent}");

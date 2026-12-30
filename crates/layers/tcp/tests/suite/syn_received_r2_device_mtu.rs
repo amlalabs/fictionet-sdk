@@ -101,7 +101,7 @@ fn due_r2(mtu: u32, cookie: bool) -> (Host, u64, u32) {
             &A_TO_B,
             &to_listener(10000, 100, 0, F_SYN),
             Syns::Taken,
-            false,
+            0,
             1,
             mtu
         ),
@@ -115,7 +115,7 @@ fn due_r2(mtu: u32, cookie: bool) -> (Host, u64, u32) {
                 &A_TO_B,
                 &to_listener(10001, 200, 0, F_SYN),
                 Syns::Taken,
-                false,
+                0,
                 2,
                 mtu
             ),
@@ -152,7 +152,7 @@ fn a_syn_to_a_due_r2_syn_received_row_is_seated_at_the_device_mss() {
                 &A_TO_B,
                 &to_listener(10000, 5000, 0, F_SYN),
                 Syns::Taken,
-                false,
+                0,
                 at0,
                 0
             ),
@@ -167,7 +167,7 @@ fn a_syn_to_a_due_r2_syn_received_row_is_seated_at_the_device_mss() {
                     &A_TO_B,
                     &to_listener(10000, 5000, 0, F_SYN),
                     Syns::Taken,
-                    false,
+                    0,
                     at,
                     mtu
                 ),
@@ -194,7 +194,7 @@ fn an_ack_to_a_due_r2_syn_received_row_is_reset_alike_at_every_mtu() {
         for ce in [false, true] {
             let (mut z, at0, iss0) = due_r2(0, cookie);
             let ack0 = to_listener(10000, 101, iss0.wrapping_add(1), F_ACK);
-            let a0 = z.take_with_mtu(&A_TO_B, &ack0, Syns::Taken, ce, at0, 0);
+            let a0 = z.take_with_mtu(&A_TO_B, &ack0, Syns::Taken, if ce { 3 } else { 0 }, at0, 0);
             assert_eq!(
                 z.rows[0].incarnation.state,
                 State::Listen,
@@ -208,8 +208,9 @@ fn an_ack_to_a_due_r2_syn_received_row_is_reset_alike_at_every_mtu() {
                 let (mut w, at, iss) = due_r2(mtu, cookie);
                 let (mut b, _, _) = due_r2(mtu, cookie);
                 let ack = to_listener(10000, 101, iss.wrapping_add(1), F_ACK);
-                let aw = w.take_with_mtu(&A_TO_B, &ack, Syns::Taken, ce, at, 0);
-                let a = b.take_with_mtu(&A_TO_B, &ack, Syns::Taken, ce, at, mtu);
+                let aw = w.take_with_mtu(&A_TO_B, &ack, Syns::Taken, if ce { 3 } else { 0 }, at, 0);
+                let a =
+                    b.take_with_mtu(&A_TO_B, &ack, Syns::Taken, if ce { 3 } else { 0 }, at, mtu);
                 assert_eq!(
                     a, aw,
                     "the same answer at MTU {mtu} (cookie {cookie}, CE {ce})"

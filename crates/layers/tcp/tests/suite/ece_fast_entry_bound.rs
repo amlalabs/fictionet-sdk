@@ -121,6 +121,7 @@ fn check(algorithm: Algorithm, sack: bool, cwnd0: u64, ssthresh0: u64) {
         &PEER,
         &from_peer(iss, 1, SYN | ACK, &[], o),
         Syns::Taken,
+        0,
         10,
     );
     assert_eq!(a.rows[0].incarnation.state, State::Established);
@@ -138,6 +139,7 @@ fn check(algorithm: Algorithm, sack: bool, cwnd0: u64, ssthresh0: u64) {
         &PEER,
         &from_peer(iss, base, ACK, &[], Summary::absent()),
         Syns::Taken,
+        0,
         now,
     );
     a.rows[0].incarnation.congestion.cwnd = cwnd0;
@@ -162,6 +164,7 @@ fn check(algorithm: Algorithm, sack: bool, cwnd0: u64, ssthresh0: u64) {
             &PEER,
             &from_peer(iss, base, ACK, &blocks(k), Summary::absent()),
             Syns::Taken,
+            0,
             now,
         );
     }
@@ -177,6 +180,7 @@ fn check(algorithm: Algorithm, sack: bool, cwnd0: u64, ssthresh0: u64) {
         &PEER,
         &from_peer(iss, base, ACK | ECE, &blocks(3), Summary::absent()),
         Syns::Taken,
+        0,
         now,
     );
     let c = a.rows[0].incarnation.congestion;
@@ -257,6 +261,7 @@ fn quiet_fast(algorithm: Algorithm) {
         &PEER,
         &from_peer(iss, 1, SYN | ACK, &[], o),
         Syns::Taken,
+        0,
         10,
     );
     assert_eq!(a.rows[0].incarnation.state, State::Established);
@@ -274,6 +279,7 @@ fn quiet_fast(algorithm: Algorithm) {
         &PEER,
         &from_peer(iss, base, ACK, &[], Summary::absent()),
         Syns::Taken,
+        0,
         now,
     );
     a.rows[0].incarnation.congestion.cwnd = 10 * SMSS;
@@ -285,6 +291,7 @@ fn quiet_fast(algorithm: Algorithm) {
             &PEER,
             &from_peer(iss, base, ACK, &[], Summary::absent()),
             Syns::Taken,
+            0,
             now,
         );
     }
@@ -312,7 +319,7 @@ fn quiet_fast(algorithm: Algorithm) {
         )
         .expect("fits");
         let seg = sum.bytes[..sum.len as usize].to_vec();
-        a.take(&PEER, &seg, Syns::Taken, now);
+        a.take(&PEER, &seg, Syns::Taken, 0, now);
         while pull(&mut a, iss, now).is_some() {}
         let after = a.rows[0].incarnation.congestion;
         println!(

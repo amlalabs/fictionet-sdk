@@ -1317,7 +1317,7 @@ impl Episode {
         };
         let net = net_into(p.to);
         self.call(p.to, call, rep, |h, now| {
-            let _ = h.take_with_ce(&net, &p.bytes, Syns::Taken, p.ce, now);
+            let _ = h.take_with_ce(&net, &p.bytes, Syns::Taken, if p.ce { 3 } else { 0 }, now);
         });
     }
 
@@ -1814,7 +1814,7 @@ fn syn_received(rtos: usize, waiting: bool, seed: u32) -> (Host, Host, u64) {
     a.connect(0, ends, now).unwrap();
     a.rows[0].set_ecn(true);
     for s in drain(&mut a, now) {
-        let _ = b.take(&A_TO_B, &s, Syns::Taken, now);
+        let _ = b.take(&A_TO_B, &s, Syns::Taken, 0, now);
     }
     assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
     if waiting {
@@ -1835,7 +1835,7 @@ fn syn_received(rtos: usize, waiting: bool, seed: u32) -> (Host, Host, u64) {
         b.fire_timers(now);
     }
     for s in drain(&mut b, now) {
-        let _ = a.take(&B_TO_A, &s, Syns::Taken, now);
+        let _ = a.take(&B_TO_A, &s, Syns::Taken, 0, now);
     }
     assert_eq!(a.rows[0].incarnation.state, State::Established);
     (b, a, now)
@@ -1861,7 +1861,7 @@ fn syn_received_ece_cut_only_without_a_reduction() {
             }
             let p = b.rows[0].incarnation;
             assert_eq!(p.state, State::SynReceived);
-            let _ = b.take(&A_TO_B, &seg, Syns::Taken, now + 1);
+            let _ = b.take(&A_TO_B, &seg, Syns::Taken, 0, now + 1);
             let q = b.rows[0].incarnation;
             let cut = q.ecn.cwr_owed && !p.ecn.cwr_owed;
             eprintln!(
@@ -1906,7 +1906,7 @@ fn syn_sent_before_its_syn_left_takes_the_peer_syn() {
         // B's SYN reaches A before A sends anything.
         let from_b = drain(&mut b, 2);
         assert_eq!(from_b.len(), 1);
-        let _ = a.take(&B_TO_A, &from_b[0], Syns::Taken, 3);
+        let _ = a.take(&B_TO_A, &from_b[0], Syns::Taken, 0, 3);
         assert_eq!(a.rows[0].incarnation.state, State::SynReceived);
         // A's SYN,ACK goes; B's answer is lost.
         let from_a = drain(&mut a, 4);
@@ -1949,13 +1949,13 @@ fn reno_inflation_past_largest_then_cubic_drop() -> (Option<String>, Option<Stri
     let window = a.rows[0].incarnation.last_rx_ack_window;
     let dup = to_a(&a, b.rows[0].incarnation.send.next, una, F_ACK, window, &[]);
     for _ in 0..3 {
-        let _ = a.take(&B_TO_A, &dup, Syns::Taken, 3);
+        let _ = a.take(&B_TO_A, &dup, Syns::Taken, 0, 3);
     }
     let _ = drain(&mut a, 3);
     assert_eq!(a.rows[0].incarnation.congestion.recovery, Recovery::Fast);
     let mut n = 0u64;
     while a.rows[0].incarnation.congestion.cwnd <= LARGEST && n < 3_000_000 {
-        let _ = a.take(&B_TO_A, &dup, Syns::Taken, 3);
+        let _ = a.take(&B_TO_A, &dup, Syns::Taken, 0, 3);
         n += 1;
     }
     let _ = &mut b;
@@ -1967,7 +1967,7 @@ fn reno_inflation_past_largest_then_cubic_drop() -> (Option<String>, Option<Stri
     let past = r.congestion.cwnd > LARGEST;
     a.rows[0].set_congestion_control(Algorithm::Cubic);
     let p = a.rows[0].incarnation;
-    let _ = a.take(&B_TO_A, &dup, Syns::Taken, 3);
+    let _ = a.take(&B_TO_A, &dup, Syns::Taken, 0, 3);
     let q = a.rows[0].incarnation;
     eprintln!(
         "CUBIC duplicate: cwnd {} -> {}, recovery {:?} -> {:?}, state {:?}",
@@ -2025,7 +2025,7 @@ fn unsent_syn_max_window_is_the_peer_syn_window() {
     a.connect(0, ends, 1).unwrap();
     let syn = drain(&mut a, 1).remove(0);
     let w = u64::from(u16::from_be_bytes([syn[14], syn[15]]));
-    let _ = b.take(&A_TO_B, &syn, Syns::Taken, 2);
+    let _ = b.take(&A_TO_B, &syn, Syns::Taken, 0, 2);
     let r = b.rows[0].incarnation;
     assert_eq!(r.state, State::SynReceived);
     assert_eq!(r.send.max, r.send.iss, "SYN,ACK not sent yet");
@@ -2042,7 +2042,7 @@ fn unsent_syn_max_window_is_the_peer_syn_window() {
     b.connect(0, back, 1).unwrap();
     let syn = drain(&mut b, 2).remove(0);
     let w = u64::from(u16::from_be_bytes([syn[14], syn[15]]));
-    let _ = a.take(&B_TO_A, &syn, Syns::Taken, 3);
+    let _ = a.take(&B_TO_A, &syn, Syns::Taken, 0, 3);
     let r = a.rows[0].incarnation;
     assert_eq!(r.state, State::SynReceived);
     assert_eq!(r.send.max, r.send.iss, "SYN,ACK not sent yet");
@@ -2070,7 +2070,7 @@ fn ecn_hold_never_at_iss_after_syn_ack_timeouts() {
         a.rows[0].set_ecn(true);
         let (n, _) = pull(&mut a, &mut out, 1).expect("SYN");
         let syn = out[..n].to_vec();
-        b.take(&A_TO_B, &syn, Syns::Taken, 1);
+        b.take(&A_TO_B, &syn, Syns::Taken, 0, 1);
         let mut now = 1;
         drain(&mut b, now);
         assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
@@ -2122,7 +2122,7 @@ fn ecn_hold_never_at_iss_after_syn_ack_timeouts() {
                 };
                 for (ack, flags) in steps {
                     let seg = pure_ack(&A_TO_B, &a, ack, 60000, flags);
-                    b.take(&A_TO_B, &seg, Syns::Taken, now);
+                    b.take(&A_TO_B, &seg, Syns::Taken, 0, now);
                     let q = b.rows[0].incarnation;
                     checked += 1;
                     if four_tuple(q.state) && q.ecn.timer_hold {
@@ -2304,7 +2304,7 @@ fn syn_unsent_rows_cwnd_above_smss_targeted() {
                 };
                 let header = segment::encode(&A_TO_B, &out, &[]).expect("fits");
                 let syn = header.bytes[..header.len as usize].to_vec();
-                let _ = b.take(&A_TO_B, &syn, Syns::Taken, 2);
+                let _ = b.take(&A_TO_B, &syn, Syns::Taken, 0, 2);
                 let what = format!("accept opts {opts:#x} peer {peer:?} mtu {mtu}");
                 check(&b.rows[0].incarnation, &what);
                 checked += 1;
@@ -2366,7 +2366,7 @@ fn crossing_syn_ack_with_timestamps_keeps_smss_positive() {
             let header = segment::encode(&B_TO_A, &out, &[]).expect("fits");
             header.bytes[..header.len as usize].to_vec()
         };
-        let _ = a.take(&B_TO_A, &seg(F_SYN, 0, false), Syns::Taken, 3);
+        let _ = a.take(&B_TO_A, &seg(F_SYN, 0, false), Syns::Taken, 0, 3);
         let r = a.rows[0].incarnation;
         eprintln!(
             "peer {peer}: after crossing SYN {:?} send_mss {} SMSS {} cwnd {}",
@@ -2380,6 +2380,7 @@ fn crossing_syn_ack_with_timestamps_keeps_smss_positive() {
             &B_TO_A,
             &seg(F_SYN | F_ACK, wire(iss + 1), true),
             Syns::Taken,
+            0,
             5,
         );
         let r = a.rows[0].incarnation;
@@ -2458,6 +2459,7 @@ fn crossing_smss_zero_then_ece_at_iss() {
             &B_TO_A,
             &seg(irs, F_SYN | F_ECE | F_CWR, 0, false, true),
             Syns::Taken,
+            0,
             3,
         );
         let _ = drain(&mut a, 4);
@@ -2465,6 +2467,7 @@ fn crossing_smss_zero_then_ece_at_iss() {
             &B_TO_A,
             &seg(irs, F_SYN | F_ACK | F_ECE, wire(iss + 1), true, true),
             Syns::Taken,
+            0,
             5,
         );
         let r = a.rows[0].incarnation;
@@ -2487,7 +2490,7 @@ fn crossing_smss_zero_then_ece_at_iss() {
         }
         let r = a.rows[0].incarnation;
         let ack = seg(irs.wrapping_add(1), F_ACK | F_ECE, wire(iss), true, false);
-        let _ = a.take(&B_TO_A, &ack, Syns::Taken, 7);
+        let _ = a.take(&B_TO_A, &ack, Syns::Taken, 0, 7);
         let q = a.rows[0].incarnation;
         eprintln!(
             "close {close}: {:?} -> {:?} una-iss {} hold {} data end-iss {} reduced_until {} SMSS {} cwnd {}",

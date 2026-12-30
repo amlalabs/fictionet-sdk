@@ -107,11 +107,11 @@ fn connected(case: Case, tally: &Tally) -> (Host, crate::common::Host) {
     for _ in 0..100 {
         let mut moved = false;
         while let Some((n, _)) = pull(&mut a, &mut out, 1) {
-            let _ = b.take(&A_TO_B, &out[..n], Syns::Taken, 1);
+            let _ = b.take(&A_TO_B, &out[..n], Syns::Taken, 0, 1);
             moved = true;
         }
         while let Some((n, _)) = pull(&mut b, &mut out, 1) {
-            let _ = a.take(&B_TO_A, &out[..n], Syns::Taken, 1);
+            let _ = a.take(&B_TO_A, &out[..n], Syns::Taken, 0, 1);
             moved = true;
         }
         if !moved {
@@ -166,7 +166,7 @@ fn emit_writes_a_retransmission_and_a_reset() {
         let mut out = vec![0u8; len];
         let (c, ()) = counted(&tally, || Layer::emit(&mut a, 5_000, &mut out[..]));
         // A segment for a port no row has: the host owes a reset and writes it.
-        let _ = a.take(&B_TO_A, &stray(), Syns::Taken, 5_000);
+        let _ = a.take(&B_TO_A, &stray(), Syns::Taken, 0, 5_000);
         let (reset_len, _) = prepare(&mut a, 5_000).expect("a reset");
         let mut reset = vec![0u8; reset_len];
         let (c1, ()) = counted(&tally, || Layer::emit(&mut a, 5_000, &mut reset[..]));

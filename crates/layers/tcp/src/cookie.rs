@@ -7,7 +7,7 @@ use fictionet_proto_tcp::segment::{Decoded, Network, Outgoing, Permitted, Summar
 use crate::arrive::{ACK, FIN, RST, SYN, Seg};
 use crate::conn::{DEFAULT_MSS_V4, DEFAULT_MSS_V6, State, device_mss};
 use crate::{
-    Arrived, Ends, Memory, NO_RESET, Owed, Syns, Tcp, ends_of, mapped_source, syn_ignored_at,
+    Arrived, Ends, Memory, NO_RESET, Owed, Syns, Tcp, be32, ends_of, mapped_source, syn_ignored_at,
 };
 use fictionet_core::layer::Rows;
 
@@ -152,12 +152,9 @@ impl<M: Memory> Tcp<M> {
         };
         let source_port = decoded.fields.source_port;
         let destination_port = decoded.fields.destination_port;
-        if self
-            .persistent_listener_slot(network, destination_port)
-            .is_none()
-        {
+        let Some(at) = self.persistent_listener_slot(network, destination_port) else {
             return None;
-        }
+        };
         let ends = ends_of(network, source_port, destination_port);
         if seg.flags & (SYN | ACK | RST | FIN) != SYN {
             return if self.cookie_of(&ends, seg, now).is_some() {
@@ -189,12 +186,16 @@ impl<M: Memory> Tcp<M> {
         let Some(syn_mss) = reply.options.mss else {
             return None;
         };
+        let Some(listener) = self.rows.row(at) else {
+            return None;
+        };
         let owed = Owed {
             ends,
             seq: reply.sequence,
             ack: reply.acknowledgment,
             flags: reply.flags,
             syn_mss,
+            tos: listener.settings.listener_tos,
             ..NO_RESET
         };
         Some(if self.queue_owed(owed) {
@@ -226,6 +227,37 @@ impl<M: Memory> Tcp<M> {
             Some(mss) => Some((mss, seg.seq)),
             None => None,
         }
+    }
+
+    /// Whether the row `found` for the ACK in `segment` listens and the ACK
+    /// confirms a cookie: it then opens a connection (`open_cookie_listener`).
+    pub(crate) fn confirms_cookie(
+        &self,
+        found: Option<usize>,
+        ends: &Ends,
+        segment: &[u8],
+        now: u64,
+    ) -> bool {
+        let Some(at) = found else {
+            return false;
+        };
+        let Some(row) = self.rows.row(at) else {
+            return false;
+        };
+        if !matches!(row.incarnation.state, State::Listen) {
+            return false;
+        }
+        let seg = Seg {
+            seq: be32(segment, 4),
+            ack: be32(segment, 8),
+            flags: segment[13],
+            window: 0,
+            urgent: 0,
+            at: 0,
+            text: 0,
+            stamps: None,
+        };
+        self.cookie_of(ends, &seg, now).is_some()
     }
 
     /// The cookie step of the general path on the row at `at`, before the

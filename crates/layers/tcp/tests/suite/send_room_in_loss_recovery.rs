@@ -32,7 +32,7 @@ fn b_ack(a: &mut Host, seq: u64, ack: u64, sack: &[(u64, u64)], now: u64) {
     let n = segment::header_len(&B_TO_A, &out, 0, 0).expect("header");
     let mut buf = vec![0u8; n];
     assert!(segment::write(&B_TO_A, &out, &[], n, &mut buf));
-    let _ = a.take(&B_TO_A, &buf, fictionet_layer_tcp::Syns::Taken, now);
+    let _ = a.take(&B_TO_A, &buf, fictionet_layer_tcp::Syns::Taken, 0, now);
 }
 
 /// With SACK agreed, a first duplicate ACK with new SACK information gives
@@ -215,7 +215,7 @@ fn b_ack_flags(a: &mut Host, seq: u64, ack: u64, sack: &[(u64, u64)], flags: u8,
     let n = segment::header_len(&B_TO_A, &out, 0, 0).expect("header");
     let mut buf = vec![0u8; n];
     assert!(segment::write(&B_TO_A, &out, &[], n, &mut buf));
-    let _ = a.take(&B_TO_A, &buf, fictionet_layer_tcp::Syns::Taken, now);
+    let _ = a.take(&B_TO_A, &buf, fictionet_layer_tcp::Syns::Taken, 0, now);
 }
 
 /// With SACK, an ACK that lands inside a SACKed run trims the run to start

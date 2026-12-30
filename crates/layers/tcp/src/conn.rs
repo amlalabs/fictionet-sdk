@@ -935,6 +935,10 @@ pub struct Settings {
     pub(crate) reports: ReportSwitch,
     /// Per-connection Diffserv / TOS octet.
     pub(crate) tos: u8,
+    /// The octet of the listener that took this connection: `tos` as it was
+    /// when the connection was synchronized. What the program sets later is
+    /// for the connection alone.
+    pub(crate) listener_tos: u8,
     /// Per-connection IP TTL / Hop Limit.
     pub(crate) hop_limit: Option<u8>,
     /// Whether to offer RFC 7323 Timestamps on the next handshake.
@@ -963,6 +967,7 @@ impl Settings {
         fin_timeout_ms: TCP_FIN_TIMEOUT_MS,
         reports: ReportSwitch::On,
         tos: 0,
+        listener_tos: 0,
         hop_limit: None,
         offer_timestamps: false,
         offer_ecn: Ecn::Off,
@@ -1663,6 +1668,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// deferred may go.
     pub(crate) const fn set_tos(&mut self, tos: u8) {
         self.settings.tos = tos & 0xfc;
+        if matches!(
+            self.incarnation.state,
+            State::Closed | State::Listen | State::SynSent | State::SynReceived
+        ) {
+            self.settings.listener_tos = tos & 0xfc;
+        }
         self.refresh_cold_mask();
         self.unblocked();
     }

@@ -143,7 +143,7 @@ fn opened() -> (Host, Vec<u8>) {
     let syn = segment::decode(&UP, &out[..n]).unwrap();
     let iss = syn.fields.sequence;
     let syn_ack = from_peer(1000, iss.wrapping_add(1), 0x12, 65535);
-    let _ = a.take(&DOWN, &syn_ack, Syns::Taken, 1);
+    let _ = a.take(&DOWN, &syn_ack, Syns::Taken, 0, 1);
     assert_eq!(a.rows[0].incarnation.state, State::Established);
     // The ACK of the SYN,ACK goes now.
     let _ = pulled(&mut a, 1, &mut out);
@@ -196,7 +196,7 @@ fn keep_alive_answered_while_off_waits_only_the_interval() {
     let iss = a.rows[0].incarnation.send.iss as u32;
     let ack = from_peer(1001, iss.wrapping_add(1), 0x10, 65535);
     a.fire_timers(60);
-    let _ = a.take(&DOWN, &ack, Syns::Taken, 60);
+    let _ = a.take(&DOWN, &ack, Syns::Taken, 0, 60);
     assert_eq!(
         a.rows[0].incarnation.last_keep_alive, FAR,
         "the answer is heard"
@@ -227,7 +227,7 @@ fn keep_alive_answered_by_text_while_off_waits_only_the_interval() {
     let iss = a.rows[0].incarnation.send.iss as u32;
     let text = from_peer_text(1001, iss.wrapping_add(1), 0x10, 65535, b"ping");
     a.fire_timers(60);
-    let _ = a.take(&DOWN, &text, Syns::Taken, 60);
+    let _ = a.take(&DOWN, &text, Syns::Taken, 0, 60);
     assert_eq!(
         a.rows[0].incarnation.recv.next as u32, 1005,
         "the text is taken"

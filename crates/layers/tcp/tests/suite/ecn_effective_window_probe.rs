@@ -95,7 +95,7 @@ fn from_b(
         n,
         &mut out[..n + text.len()]
     ));
-    a.take(&BA, &out[..n + text.len()], Syns::Taken, now);
+    a.take(&BA, &out[..n + text.len()], Syns::Taken, 0, now);
 }
 
 /// The octets of the first window: three segments of the default 536-octet MSS (no MSS option).

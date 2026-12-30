@@ -28,11 +28,11 @@ fn settle(a: &mut Host, b: &mut Host, now: u64) {
     for _ in 0..1000 {
         let mut moved = false;
         while let Some(w) = crate::common::pull(a, &mut out, now) {
-            let _ = b.take(&A_TO_B, &out[..w.0], Syns::Taken, now);
+            let _ = b.take(&A_TO_B, &out[..w.0], Syns::Taken, 0, now);
             moved = true;
         }
         while let Some(w) = crate::common::pull(b, &mut out, now) {
-            let _ = a.take(&B_TO_A, &out[..w.0], Syns::Taken, now);
+            let _ = a.take(&B_TO_A, &out[..w.0], Syns::Taken, 0, now);
             moved = true;
         }
         if !moved {
@@ -115,8 +115,8 @@ fn a_retained_time_wait_arrival_reads_no_mtu() {
             let (mut zero, next) = time_wait(listener);
             let (mut device, _) = time_wait(listener);
             let bytes = segment_bytes(next.wrapping_add(offset), ack, flags);
-            let at_zero = zero.take_with_mtu(&A_TO_B, &bytes, Syns::Taken, false, 1_000, 0);
-            let at_mtu = device.take_with_mtu(&A_TO_B, &bytes, Syns::Taken, false, 1_000, mtu);
+            let at_zero = zero.take_with_mtu(&A_TO_B, &bytes, Syns::Taken, 0, 1_000, 0);
+            let at_mtu = device.take_with_mtu(&A_TO_B, &bytes, Syns::Taken, 0, 1_000, mtu);
             assert_eq!(
                 at_zero, at_mtu,
                 "answer, case {flags:#x}+{offset} at MTU {mtu}"

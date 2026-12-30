@@ -26,7 +26,7 @@ fn half_open(stamps: bool, answered: bool) -> (Host, Vec<u8>, Option<Vec<u8>>) {
     let _ = a.connect(0, ends, 1).expect("a free place");
     row_set(&mut a, 0, TcpSetting::Timestamps(stamps));
     let syn = drain(&mut a, 1).remove(0);
-    let _ = b.take(&A_TO_B, &syn, Syns::Taken, 1);
+    let _ = b.take(&A_TO_B, &syn, Syns::Taken, 0, 1);
     let reply = answered.then(|| drain(&mut b, 1).remove(0));
     assert_eq!(state(&b), TcpState::SynReceived);
     (b, syn, reply)
@@ -37,7 +37,7 @@ fn half_open(stamps: bool, answered: bool) -> (Host, Vec<u8>, Option<Vec<u8>>) {
 fn again(stamps: bool, answered: bool, text: &[u8]) -> (TcpState, TcpState) {
     let (mut b, syn, reply) = half_open(stamps, answered);
     let more = text_at(&A_TO_B, &syn, seq_of(&syn), text);
-    let _ = b.take(&A_TO_B, &more, Syns::Taken, 1_000);
+    let _ = b.take(&A_TO_B, &more, Syns::Taken, 0, 1_000);
     let after = state(&b);
     let sent = drain(&mut b, 1_000);
     let Some(reply) = reply.or_else(|| sent.first().cloned()) else {
@@ -51,7 +51,7 @@ fn again(stamps: bool, answered: bool, text: &[u8]) -> (TcpState, TcpState) {
     let mut ack = text_at(&A_TO_B, &ack, seq_of(&syn).wrapping_add(1), &[]);
     ack = with_ack(&A_TO_B, &ack, seq_of(&reply).wrapping_add(1));
     fix(&A_TO_B, &mut ack);
-    let _ = b.take(&A_TO_B, &ack, Syns::Taken, 1_001);
+    let _ = b.take(&A_TO_B, &ack, Syns::Taken, 0, 1_001);
     (after, state(&b))
 }
 
@@ -81,7 +81,7 @@ fn an_old_syn_ack_with_text_counts_as_its_text() {
         let seg = with_flags(&A_TO_B, &syn, F_ACK, 0);
         let seg = with_ack(&A_TO_B, &seg, iss.wrapping_add(u32::from(right)));
         let seg = text_at(&A_TO_B, &seg, seq_of(&syn), &[7]);
-        let _ = b.take(&A_TO_B, &seg, Syns::Taken, 2);
+        let _ = b.take(&A_TO_B, &seg, Syns::Taken, 0, 2);
         if right {
             assert_eq!(state(&b), TcpState::Established);
             assert_eq!(b.row_unread(0), 1);
@@ -108,7 +108,7 @@ fn an_old_syn_at_another_number_opens_only_with_the_ack_of_ours() {
         let seg = with_ack(&A_TO_B, &seg, ack);
         let older = seq_of(&syn).wrapping_sub(3);
         let seg = text_at(&A_TO_B, &seg, older, &[1, 2, 3, 4, 5]);
-        let _ = b.take(&A_TO_B, &seg, Syns::Taken, 2);
+        let _ = b.take(&A_TO_B, &seg, Syns::Taken, 0, 2);
         if let Some(flags) = answer {
             assert_eq!(state(&b), TcpState::SynReceived);
             assert_eq!(b.row_unread(0), 0);

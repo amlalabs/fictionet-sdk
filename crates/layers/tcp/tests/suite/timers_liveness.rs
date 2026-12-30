@@ -288,10 +288,22 @@ impl World {
                     }
                     match dir {
                         Dir::AtoB => {
-                            let _ = self.b.take_with_ce(&AB, &bytes, Syns::Taken, ce, now);
+                            let _ = self.b.take_with_ce(
+                                &AB,
+                                &bytes,
+                                Syns::Taken,
+                                if ce { 3 } else { 0 },
+                                now,
+                            );
                         }
                         Dir::BtoA => {
-                            let _ = self.a.take_with_ce(&BA, &bytes, Syns::Taken, ce, now);
+                            let _ = self.a.take_with_ce(
+                                &BA,
+                                &bytes,
+                                Syns::Taken,
+                                if ce { 3 } else { 0 },
+                                now,
+                            );
                         }
                     }
                     any = true;
@@ -1689,7 +1701,7 @@ fn empty_ack_keeps_the_timeout_retransmission_cursor() {
         bytes.extend_from_slice(payload);
         bytes
     };
-    let _ = w.a.take(&BA, &peer(1, 0, &[1]), Syns::Taken, due);
+    let _ = w.a.take(&BA, &peer(1, 0, &[1]), Syns::Taken, 0, due);
     assert_eq!(w.a.rows[0].incarnation.send.window, 0);
     let (length, _) =
         crate::common::pull(&mut w.a, &mut sent, due).expect("the first octet goes again");
@@ -1699,14 +1711,14 @@ fn empty_ack_keeps_the_timeout_retransmission_cursor() {
 
     // The rest waits for the window. An ACK that goes meanwhile, at SND.UNA into
     // the closed window, keeps its place.
-    let _ = w.a.take(&BA, &peer(3, 0, &[1]), Syns::Taken, due);
+    let _ = w.a.take(&BA, &peer(3, 0, &[1]), Syns::Taken, 0, due);
     let (length, _) =
         crate::common::pull(&mut w.a, &mut sent, due).expect("out-of-order data owes an ACK");
     let ack = Seen::of(due, Dir::AtoB, &sent[..length]);
     assert_eq!(ack.len, 0);
     assert_eq!(ack.seq, original.seq);
 
-    let _ = w.a.take(&BA, &peer(3, 4096, &[]), Syns::Taken, due);
+    let _ = w.a.take(&BA, &peer(3, 4096, &[]), Syns::Taken, 0, due);
     assert_eq!(w.a.rows[0].incarnation.send.una, una);
     assert!(w.a.rows[0].incarnation.send.window > 0);
     let (length, _) =
@@ -1871,6 +1883,7 @@ fn deferred_first_send_timeout_covers_the_previous_data_window() {
         &BA,
         &header.bytes[..usize::from(header.len)],
         Syns::Taken,
+        0,
         expiry + 1,
     );
     let row = &w.a.rows[0].incarnation;
@@ -1963,6 +1976,7 @@ fn same_ack_ece_keeps_the_deferred_first_data_retry() {
         &BA,
         &header.bytes[..usize::from(header.len)],
         Syns::Taken,
+        0,
         handoff + 1,
     );
     let row = &w.a.rows[0];
@@ -2080,14 +2094,14 @@ fn zero_window_ack_moves_the_held_deferred_deadline_past_the_hold() {
     };
     // ACK + ECE at cwnd = 1 SMSS in a new window: the hold.
     let echo = ack(&w.a.rows[0], 0x50, 4096);
-    w.a.take(&BA, &echo, Syns::Taken, handoff + 1);
+    w.a.take(&BA, &echo, Syns::Taken, 0, handoff + 1);
     let row = &w.a.rows[0];
     assert!(row.incarnation.ecn.timer_hold);
     let release = row.incarnation.timers.retransmit;
     assert!(release != FAR);
     // A zero-window ACK: zwp_acked restarts the stall at handoff + 2.
     let shut = ack(&w.a.rows[0], 0x10, 0);
-    w.a.take(&BA, &shut, Syns::Taken, handoff + 2);
+    w.a.take(&BA, &shut, Syns::Taken, 0, handoff + 2);
     let row = &w.a.rows[0];
     assert!(row.incarnation.ecn.timer_hold);
     assert_eq!(row.incarnation.retrans.retry_since, handoff + 2);
@@ -2159,11 +2173,11 @@ fn window_opening_at_the_last_clock_leaves_no_timer_on_a_far_stall() {
         header.bytes[..usize::from(header.len)].to_vec()
     };
     let shut = ack(&w.a.rows[0], 0);
-    w.a.take(&BA, &shut, Syns::Taken, handoff + 1);
+    w.a.take(&BA, &shut, Syns::Taken, 0, handoff + 1);
     assert_eq!(w.a.rows[0].incarnation.send.window, 0);
     assert_ne!(w.a.rows[0].incarnation.timers.retransmit, FAR);
     let open = ack(&w.a.rows[0], 4096);
-    w.a.take(&BA, &open, Syns::Taken, FAR);
+    w.a.take(&BA, &open, Syns::Taken, 0, FAR);
     let row = &w.a.rows[0];
     assert_ne!(row.incarnation.send.window, 0);
     assert_eq!(row.now, FAR - 1, "the call at FAR ran at FAR - 1");
@@ -2257,7 +2271,7 @@ fn ece_hold_deadline_saturates_at_far() {
         w.a.rows[0].incarnation.timers.retransmit > edge,
         "no timer is due"
     );
-    w.a.take(&BA, &echo, Syns::Taken, edge);
+    w.a.take(&BA, &echo, Syns::Taken, 0, edge);
     let row = &w.a.rows[0];
     assert_eq!(row.incarnation.retrans.retransmissions, 0, "no timeout ran");
     assert!(row.incarnation.ecn.timer_hold, "the ECE hold is set");
@@ -2358,7 +2372,7 @@ fn ece_hold_saturated_deadline_is_not_lowered() {
         let header = encode(&BA, &segment, &[]).unwrap();
         header.bytes[..usize::from(header.len)].to_vec()
     };
-    w.a.take(&BA, &echo, Syns::Taken, echo_at);
+    w.a.take(&BA, &echo, Syns::Taken, 0, echo_at);
     let row = &w.a.rows[0];
     assert!(row.incarnation.ecn.timer_hold, "the ECE hold is set");
     assert_eq!(row.rto_ms(), held_rto, "no sample on a duplicate ACK");
@@ -2424,7 +2438,7 @@ fn owed_ack_rcv_nxt_stops_at_the_offered_edge() {
     let edge = w.a.rows[0].incarnation.recv.edge;
     assert!(!w.a.rows[0].incarnation.ack_owed);
     let outside = segment(&w.a.rows[0], (n as u32).wrapping_add(1 << 30), &[7]);
-    w.a.take(&BA, &outside, Syns::Taken, now);
+    w.a.take(&BA, &outside, Syns::Taken, 0, now);
     assert!(w.a.rows[0].incarnation.ack_owed, "the ACK of n is owed");
     assert_eq!(w.a.rows[0].incarnation.recv.next, n);
     // In-order data, read by the application, with no output pulled.
@@ -2432,7 +2446,7 @@ fn owed_ack_rcv_nxt_stops_at_the_offered_edge() {
     for _ in 0..1000 {
         let at = w.a.rows[0].incarnation.recv.next;
         let data = segment(&w.a.rows[0], at as u32, &chunk);
-        w.a.take(&BA, &data, Syns::Taken, now);
+        w.a.take(&BA, &data, Syns::Taken, 0, now);
         let queued = w.a.rows[0].recv_buffer.len;
         row_receive(&mut w.a, 0, queued).unwrap();
     }
@@ -2540,7 +2554,7 @@ fn time_wait_at_far_sends_its_owed_ack() {
     let mut out = vec![0u8; 70000];
     let (n, _) = crate::common::pull(&mut w.b, &mut out, t - 10).expect("B sends its FIN");
     let fin = out[..n].to_vec();
-    let _ = w.a.take_with_ce(&BA, &fin, Syns::Taken, false, t);
+    let _ = w.a.take_with_ce(&BA, &fin, Syns::Taken, 0, t);
     let r = &w.a.rows[0];
     assert_eq!(r.incarnation.state, State::TimeWait);
     assert!(r.incarnation.tw_at_far);
@@ -2583,7 +2597,7 @@ fn deferred_time_wait_ack_then_fin_again_at_the_same_clock() {
     let mut out = vec![0u8; 70000];
     let (n, _) = crate::common::pull(&mut w.b, &mut out, 9_990).expect("B sends its FIN");
     let fin = out[..n].to_vec();
-    let _ = w.a.take_with_ce(&BA, &fin, Syns::Taken, false, 10_000);
+    let _ = w.a.take_with_ce(&BA, &fin, Syns::Taken, 0, 10_000);
     let r = &w.a.rows[0];
     assert_eq!(r.incarnation.state, State::TimeWait);
     assert!(r.owes);
@@ -2601,7 +2615,7 @@ fn deferred_time_wait_ack_then_fin_again_at_the_same_clock() {
     assert_eq!(w.a.deferred_at, t);
     assert!(w.a.deferred_at < r.incarnation.timers.time_wait);
     // The peer's FIN again, at the same T.
-    let _ = w.a.take_with_ce(&BA, &fin, Syns::Taken, false, t);
+    let _ = w.a.take_with_ce(&BA, &fin, Syns::Taken, 0, t);
     let r = &w.a.rows[0];
     assert_eq!(r.incarnation.state, State::TimeWait);
     assert_eq!(w.a.deferred_at, t);
@@ -2732,7 +2746,7 @@ fn ece_hold_saturated_deadline_pure_ack_with_data_outstanding() {
 
     // An ECN-Echo on a duplicate ACK: the hold's deadline saturates.
     let echo = segment(&w.a.rows[0], una, 0, &[]);
-    w.a.take(&BA, &echo, Syns::Taken, echo_at);
+    w.a.take(&BA, &echo, Syns::Taken, 0, echo_at);
     let row = &w.a.rows[0];
     assert!(row.incarnation.ecn.timer_hold, "the ECE hold is set");
     assert_eq!(row.rto_ms(), held_rto, "no sample on a duplicate ACK");
@@ -2770,7 +2784,7 @@ fn ece_hold_saturated_deadline_pure_ack_with_data_outstanding() {
         v.extend_from_slice(&[9; 10]);
         v
     };
-    w.a.take(&BA, &partial, Syns::Taken, at);
+    w.a.take(&BA, &partial, Syns::Taken, 0, at);
     let row = &w.a.rows[0];
     assert_eq!(row.incarnation.send.una, una + 50, "half was acknowledged");
     assert!(row.incarnation.send.una < row.incarnation.send.max);

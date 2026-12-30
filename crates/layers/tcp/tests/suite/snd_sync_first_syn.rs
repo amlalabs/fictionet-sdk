@@ -94,7 +94,7 @@ fn peer_syn_before_our_first_syn_leaves() {
         hlen,
         &mut peer_syn
     ));
-    let _ = a.take(&peer_net, &peer_syn, Syns::Taken, 110);
+    let _ = a.take(&peer_net, &peer_syn, Syns::Taken, 0, 110);
     let row = &a.rows[0].incarnation;
     eprintln!(
         "after take: state {:?} iss {} max {} max_window {} recv.irs {}",

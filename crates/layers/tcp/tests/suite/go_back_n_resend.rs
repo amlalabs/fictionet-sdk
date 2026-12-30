@@ -88,6 +88,7 @@ fn settle(a: &mut Host, b: &mut Host, now: u64) -> usize {
                 },
                 &out[..w.0],
                 Syns::Taken,
+                0,
                 now,
             );
             moved = true;
@@ -108,6 +109,7 @@ fn settle(a: &mut Host, b: &mut Host, now: u64) -> usize {
                 },
                 &out[..w.0],
                 Syns::Taken,
+                0,
                 now,
             );
             moved = true;
@@ -156,7 +158,7 @@ fn deliver(to: &mut Host, from_a: bool, seg: &[u8], now: u64) {
             destination: A,
         }
     };
-    let _ = to.take(&net, seg, Syns::Taken, now);
+    let _ = to.take(&net, seg, Syns::Taken, 0, now);
 }
 
 /// RetransmitTimingOk (hstream_obl.retxTim_new) against go-back-N after a

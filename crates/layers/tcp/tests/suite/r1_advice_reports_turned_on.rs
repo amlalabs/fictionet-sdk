@@ -93,6 +93,7 @@ fn settle(a: &mut Host, b: &mut Host, now: u64) -> usize {
                 },
                 &out[..w.0],
                 Syns::Taken,
+                0,
                 now,
             );
             moved = true;
@@ -113,6 +114,7 @@ fn settle(a: &mut Host, b: &mut Host, now: u64) -> usize {
                 },
                 &out[..w.0],
                 Syns::Taken,
+                0,
                 now,
             );
             moved = true;

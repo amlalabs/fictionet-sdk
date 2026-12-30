@@ -108,7 +108,7 @@ fn send_ack(
     let mut buf = vec![0u8; hlen + text.len()];
     buf[hlen..].copy_from_slice(text);
     assert!(segment::write(&B_TO_A, &seg, &[], hlen, &mut buf));
-    let _ = a.take(&B_TO_A, &buf, Syns::Taken, now);
+    let _ = a.take(&B_TO_A, &buf, Syns::Taken, 0, now);
 }
 
 fn pull_small_segments(a: &mut Host, count: usize, size: usize, now: u64) -> Vec<Vec<u8>> {
@@ -371,9 +371,9 @@ fn without_sack_first_segment_loss_waits_for_timer() {
     let segs = pull_small_segments(&mut a, 4, 100, 1000);
     let mut out = vec![0u8; 2000];
     for segment in &segs[1..] {
-        let _ = b.take(&A_TO_B, segment, Syns::Taken, 1010);
+        let _ = b.take(&A_TO_B, segment, Syns::Taken, 0, 1010);
         let (n, _) = pull(&mut b, &mut out, 1010).expect("dup ACK");
-        let _ = a.take(&B_TO_A, &out[..n], Syns::Taken, 1020);
+        let _ = a.take(&B_TO_A, &out[..n], Syns::Taken, 0, 1020);
     }
     assert_eq!(a.rows[0].incarnation.congestion.duplicate_acks, 3);
     assert_eq!(a.rows[0].incarnation.congestion.recovery, Recovery::None);

@@ -92,7 +92,7 @@ fn established(options: Summary) -> (Host, u32, u32) {
     let mut b = made(1, 65536, 9);
     b.listen(0, 80, Bound::Any).unwrap();
     let syn = bytes_of(&to_b(X), &seg(4000, 80, 1000, 0, F_SYN, options), &[]);
-    let _ = b.take(&to_b(X), &syn, Syns::Taken, 0);
+    let _ = b.take(&to_b(X), &syn, Syns::Taken, 0, 0);
     let got = drain(&mut b, 0);
     assert_eq!(got.len(), 1);
     let iss = got[0].0.fields.sequence;
@@ -108,7 +108,7 @@ fn established(options: Summary) -> (Host, u32, u32) {
         ),
         &[],
     );
-    let _ = b.take(&to_b(X), &ack, Syns::Taken, 1);
+    let _ = b.take(&to_b(X), &ack, Syns::Taken, 0, 1);
     assert_eq!(b.rows[0].incarnation.state, State::Established);
     let _ = drain(&mut b, 1);
     (b, 1001, iss.wrapping_add(1))
@@ -146,7 +146,7 @@ fn unacceptable_and_challenge_acks_share_pacing() {
         (1509, &out_of_window, 0),
         (1510, &challenge, 1),
     ] {
-        let _ = b.take(&to_b(X), bytes, Syns::Taken, now);
+        let _ = b.take(&to_b(X), bytes, Syns::Taken, 0, now);
         assert_eq!(drain(&mut b, now).len(), expected, "at {now} ms");
     }
     assert_eq!(b.rows[0].incarnation.state, State::Established);
@@ -167,7 +167,7 @@ fn an_old_syn_again_in_established_is_answered_at_most_once_per_pace() {
     for (from, copies) in [(1000, 5), (1500, 5)] {
         let mut answers = 0;
         for ms in from..from + copies {
-            let _ = b.take(&to_b(X), &syn, Syns::Taken, ms);
+            let _ = b.take(&to_b(X), &syn, Syns::Taken, 0, ms);
             answers += drain(&mut b, ms).len();
         }
         assert_eq!(answers, 1, "{copies} copies from {from} ms");
@@ -178,7 +178,7 @@ fn an_old_syn_again_in_established_is_answered_at_most_once_per_pace() {
         &seg(4000, 80, xnext, bnext, F_ACK, Summary::absent()),
         b"next",
     );
-    let _ = b.take(&to_b(X), &data, Syns::Taken, 3000);
+    let _ = b.take(&to_b(X), &data, Syns::Taken, 0, 3000);
     let sent = drain(&mut b, 4000);
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0].0.fields.acknowledgment, xnext.wrapping_add(4));
@@ -204,7 +204,7 @@ fn ack_of_octets_never_sent_is_dropped() {
         ),
         b"injected",
     );
-    let _ = b.take(&to_b(X), &s, Syns::Taken, 5);
+    let _ = b.take(&to_b(X), &s, Syns::Taken, 0, 5);
     assert_eq!(b.rows[0].recv_buffer.len, 0, "the text was taken");
     // An ACK of what was acknowledged is still taken, with its text.
     let s = bytes_of(
@@ -212,7 +212,7 @@ fn ack_of_octets_never_sent_is_dropped() {
         &seg(4000, 80, xnext, bnext, F_ACK, Summary::absent()),
         b"taken",
     );
-    let _ = b.take(&to_b(X), &s, Syns::Taken, 6);
+    let _ = b.take(&to_b(X), &s, Syns::Taken, 0, 6);
     assert_eq!(b.rows[0].recv_buffer.len, 5);
 }
 
@@ -237,7 +237,7 @@ fn ack_window_low_edge_is_the_first_octet_sent() {
         ),
         &[],
     );
-    let _ = b.take(&to_b(X), &a, Syns::Taken, 3);
+    let _ = b.take(&to_b(X), &a, Syns::Taken, 0, 3);
     let below = bytes_of(
         &to_b(X),
         &seg(
@@ -250,13 +250,13 @@ fn ack_window_low_edge_is_the_first_octet_sent() {
         ),
         b"no",
     );
-    let _ = b.take(&to_b(X), &below, Syns::Taken, 4);
+    let _ = b.take(&to_b(X), &below, Syns::Taken, 0, 4);
     assert_eq!(b.rows[0].recv_buffer.len, 0);
     let edge = bytes_of(
         &to_b(X),
         &seg(4000, 80, xnext, bnext, F_ACK, Summary::absent()),
         b"yes",
     );
-    let _ = b.take(&to_b(X), &edge, Syns::Taken, 5);
+    let _ = b.take(&to_b(X), &edge, Syns::Taken, 0, 5);
     assert_eq!(b.rows[0].recv_buffer.len, 3);
 }

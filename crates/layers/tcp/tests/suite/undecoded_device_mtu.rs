@@ -100,7 +100,7 @@ fn host(mtu: u32, cookie: bool) -> (Host, u32) {
             &A_TO_B,
             &to_port(10000, 100, 0, F_SYN, &[]),
             Syns::Taken,
-            false,
+            0,
             0,
             mtu
         ),
@@ -114,7 +114,7 @@ fn host(mtu: u32, cookie: bool) -> (Host, u32) {
                 &A_TO_B,
                 &to_port(10001, 200, 0, F_SYN, &[]),
                 Syns::Taken,
-                false,
+                0,
                 1,
                 mtu
             ),
@@ -178,9 +178,21 @@ fn an_undecoded_segment_arrives_at_the_device_mtu_as_take_with_ce_answers() {
                             let (mut plain, _) = host(mtu, cookie);
                             let (mut routed, _) = host(mtu, cookie);
                             let now = 5;
-                            let a = plain.take_with_ce(&A_TO_B, &bytes, Syns::Taken, ce, now);
-                            let b =
-                                routed.take_with_mtu(&A_TO_B, &bytes, Syns::Taken, ce, now, mtu);
+                            let a = plain.take_with_ce(
+                                &A_TO_B,
+                                &bytes,
+                                Syns::Taken,
+                                if ce { 3 } else { 0 },
+                                now,
+                            );
+                            let b = routed.take_with_mtu(
+                                &A_TO_B,
+                                &bytes,
+                                Syns::Taken,
+                                if ce { 3 } else { 0 },
+                                now,
+                                mtu,
+                            );
                             assert_eq!(a, Arrived::Dropped, "dropped at the decode");
                             assert_eq!(a, b, "the same answer at MTU {mtu}");
                             assert_eq!(probe(&plain), probe(&routed), "the same rows at MTU {mtu}");

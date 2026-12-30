@@ -111,10 +111,10 @@ impl Link {
             a.fire_timers(now);
             b.fire_timers(now);
             while let Some((n, _)) = crate::common::pull(&mut a, &mut out, now) {
-                b.take(&AB, &out[..n], Syns::Taken, now);
+                b.take(&AB, &out[..n], Syns::Taken, 0, now);
             }
             while let Some((n, _)) = crate::common::pull(&mut b, &mut out, now) {
-                a.take(&BA, &out[..n], Syns::Taken, now);
+                a.take(&BA, &out[..n], Syns::Taken, 0, now);
             }
             now += 1;
             assert!(now < 100, "handshake");
@@ -215,7 +215,7 @@ impl Link {
         let n = segment::header_len(&BA, &seg, 0, 0).expect("header");
         assert!(segment::write(&BA, &seg, &[], n, &mut self.out[..n]));
         self.now += self.step;
-        self.a.take(&BA, &self.out[..n], Syns::Taken, self.now);
+        self.a.take(&BA, &self.out[..n], Syns::Taken, 0, self.now);
     }
 }
 

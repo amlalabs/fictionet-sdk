@@ -55,7 +55,7 @@ fn full_text_with_sack_blocks_fits_the_largest_ipv4_segment() {
         &V4,
         &from_peer(irs, 0, F_SYN, syn, &[]),
         Syns::Taken,
-        false,
+        0,
         0,
         mtu,
     );
@@ -66,7 +66,7 @@ fn full_text_with_sack_blocks_fits_the_largest_ipv4_segment() {
     let iss = d.fields.sequence;
     let our_ts = d.options.timestamps.expect("Timestamps agreed").value;
     let ack = from_peer(irs + 1, iss.wrapping_add(1), F_ACK, stamps(8, our_ts), &[]);
-    let _ = host.take_with_mtu(&V4, &ack, Syns::Taken, false, 1, mtu);
+    let _ = host.take_with_mtu(&V4, &ack, Syns::Taken, 0, 1, mtu);
     assert_eq!(host.rows[0].incarnation.state, State::Established);
     let send_mss = host.rows[0].incarnation.agreed.send_mss;
     assert_eq!(
@@ -84,7 +84,7 @@ fn full_text_with_sack_blocks_fits_the_largest_ipv4_segment() {
             stamps(9 + k, our_ts),
             &[0x55; 100],
         );
-        let _ = host.take_with_mtu(&V4, &seg, Syns::Taken, false, 2, mtu);
+        let _ = host.take_with_mtu(&V4, &seg, Syns::Taken, 0, 2, mtu);
     }
     let text = vec![0xaa; 3 * 65536];
     let sent = row_send(&mut host, 0, &text).expect("SEND");

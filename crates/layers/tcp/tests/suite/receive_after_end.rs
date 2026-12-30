@@ -124,7 +124,7 @@ fn reset_in_each_synchronized_state() {
         // An ACK of A's at RCV.NXT, made a reset.
         let reset = crate::common::pure_ack(&A_TO_B, &a, a.rows[0].incarnation.recv.next, 0, F_ACK);
         let reset = with_flags(&A_TO_B, &reset, F_RST, 0);
-        let _ = b.take(&A_TO_B, &reset, Syns::Taken, 5);
+        let _ = b.take(&A_TO_B, &reset, Syns::Taken, 0, 5);
         let end = if fin {
             TcpError::ConnectionClosing
         } else {
@@ -287,7 +287,7 @@ fn time_wait_with_text_unread_is_not_handed_to_a_listener() {
         let syn = with_flags(&A_TO_B, &last, F_SYN, F_ACK);
         let syn = text_at(&A_TO_B, &syn, seq_of(&last).wrapping_add(100_000), &[]);
 
-        let _ = b.take(&A_TO_B, &syn, Syns::Taken, 5);
+        let _ = b.take(&A_TO_B, &syn, Syns::Taken, 0, 5);
         assert_eq!(b.row_state(0), Some(TcpState::TimeWait));
         assert_eq!(b.readable(ended).0, TEXT);
         if waiting.is_some() {
@@ -304,7 +304,7 @@ fn time_wait_with_text_unread_is_not_handed_to_a_listener() {
             "listener: {listener}"
         );
 
-        let _ = b.take(&A_TO_B, &syn, Syns::Taken, 7);
+        let _ = b.take(&A_TO_B, &syn, Syns::Taken, 0, 7);
         let (old, new) = if listener {
             (None, Some(TcpState::SynReceived))
         } else {

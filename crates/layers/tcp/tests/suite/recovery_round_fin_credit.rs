@@ -28,7 +28,7 @@ fn fin_credit_leaves_the_round_to_the_partial_ack_repair() {
     let first = a.rows[0].incarnation.send.max;
     let window = a.rows[0].incarnation.last_rx_ack_window;
     let ack = pure_ack(&B_TO_A, &b, first, window, F_ACK);
-    let _ = a.take(&B_TO_A, &ack, fictionet_layer_tcp::Syns::Taken, 6);
+    let _ = a.take(&B_TO_A, &ack, fictionet_layer_tcp::Syns::Taken, 0, 6);
     let una0 = a.rows[0].incarnation.send.una;
     assert_eq!(una0, first);
     let mut t = 10;
@@ -42,7 +42,7 @@ fn fin_credit_leaves_the_round_to_the_partial_ack_repair() {
     t = 20;
     for _ in 0..3 {
         let d = pure_ack(&B_TO_A, &b, una0, window, F_ACK);
-        let _ = a.take(&B_TO_A, &d, fictionet_layer_tcp::Syns::Taken, t);
+        let _ = a.take(&B_TO_A, &d, fictionet_layer_tcp::Syns::Taken, 0, t);
     }
     let fr = drain(&mut a, t);
     assert_eq!(fr.len(), 1, "fast retransmit");
@@ -56,7 +56,7 @@ fn fin_credit_leaves_the_round_to_the_partial_ack_repair() {
     // Partial ACK inside the fast retransmit: nothing owed again.
     t = 30;
     let x1 = pure_ack(&B_TO_A, &b, una0 + 250, window, F_ACK);
-    let _ = a.take(&B_TO_A, &x1, fictionet_layer_tcp::Syns::Taken, t);
+    let _ = a.take(&B_TO_A, &x1, fictionet_layer_tcp::Syns::Taken, 0, t);
     let after_x1 = drain(&mut a, t);
     assert!(
         after_x1.is_empty(),
@@ -75,7 +75,7 @@ fn fin_credit_leaves_the_round_to_the_partial_ack_repair() {
     let rxt = a.rows[0].incarnation.send_cold.rxt;
     assert!(rxt < a.rows[0].incarnation.send.max - 1);
     let x2 = pure_ack(&B_TO_A, &b, rxt, window, F_ACK);
-    let _ = a.take(&B_TO_A, &x2, fictionet_layer_tcp::Syns::Taken, t);
+    let _ = a.take(&B_TO_A, &x2, fictionet_layer_tcp::Syns::Taken, 0, t);
     round.extend(drain(&mut a, t));
     let occupying: Vec<(u32, usize, bool)> = round
         .iter()

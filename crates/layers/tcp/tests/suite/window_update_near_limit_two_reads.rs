@@ -33,7 +33,7 @@ fn second_read_near_limit_still_sends_a_window_update() {
     settle(&mut a, &mut b, 2);
     let acks = drain(&mut b, 2000);
     for s in &acks {
-        let _ = a.take(&B_TO_A, s, fictionet_layer_tcp::Syns::Taken, 2000);
+        let _ = a.take(&B_TO_A, s, fictionet_layer_tcp::Syns::Taken, 0, 2000);
     }
     settle(&mut a, &mut b, 2000);
     assert_eq!(b.rows[0].incarnation.recv.unacknowledged, 0);

@@ -41,7 +41,7 @@ fn established_send_mss_exceeds_1460_at_mtu_9000() {
         &V4,
         &from_peer(irs, 0, F_SYN, options),
         Syns::Taken,
-        false,
+        0,
         0,
         mtu,
     );
@@ -56,7 +56,7 @@ fn established_send_mss_exceeds_1460_at_mtu_9000() {
         F_ACK,
         Summary::absent(),
     );
-    let _ = host.take_with_mtu(&V4, &ack, Syns::Taken, false, 1, mtu);
+    let _ = host.take_with_mtu(&V4, &ack, Syns::Taken, 0, 1, mtu);
     assert_eq!(host.rows[0].incarnation.state, State::Established);
     assert_eq!(host.rows[0].incarnation.agreed.send_mss, 8960);
 }

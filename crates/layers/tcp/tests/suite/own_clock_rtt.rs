@@ -60,7 +60,7 @@ fn an_ack_with_a_stale_echo_does_not_inflate_the_rto() {
             stamps(b_tsval, tsval.wrapping_sub(1 << 30)),
         ),
     );
-    let _ = a.take(&B_TO_A, &ack, Syns::Taken, 1_030);
+    let _ = a.take(&B_TO_A, &ack, Syns::Taken, 0, 1_030);
     let after = a.rows[0].rto_ms();
     assert!(
         after < 60_000,
@@ -93,13 +93,13 @@ fn resend_clears_karn_with_timestamps_and_falls_back_to_echo() {
     a.rows[0].set_timestamps(true);
     b.rows[0].set_timestamps(true);
     for pkt in drain(&mut a, start) {
-        let _ = b.take(&A_TO_B, &pkt, Syns::Taken, start + 20);
+        let _ = b.take(&A_TO_B, &pkt, Syns::Taken, 0, start + 20);
     }
     for pkt in drain(&mut b, start + 20) {
-        let _ = a.take(&B_TO_A, &pkt, Syns::Taken, start + 40);
+        let _ = a.take(&B_TO_A, &pkt, Syns::Taken, 0, start + 40);
     }
     for pkt in drain(&mut a, start + 40) {
-        let _ = b.take(&A_TO_B, &pkt, Syns::Taken, start + 60);
+        let _ = b.take(&A_TO_B, &pkt, Syns::Taken, 0, start + 60);
     }
     a.rows[0].set_nagle(false);
     assert_eq!(a.rows[0].incarnation.state, State::Established);
@@ -144,7 +144,7 @@ fn resend_clears_karn_with_timestamps_and_falls_back_to_echo() {
             stamps(999, 10u32.wrapping_sub(0x8000_0000)),
         ),
     );
-    let _ = a.take(&B_TO_A, &ack_old, Syns::Taken, wrap_t + 10);
+    let _ = a.take(&B_TO_A, &ack_old, Syns::Taken, 0, wrap_t + 10);
     assert_eq!(a.rows[0].incarnation.min_rtt_sample, Some(40));
     assert_eq!(a.rows[0].incarnation.rtt.smoothed_rtt(), srtt_before);
     assert_eq!(a.rows[0].incarnation.rtt.rto(), rto_before);
@@ -159,7 +159,7 @@ fn resend_clears_karn_with_timestamps_and_falls_back_to_echo() {
             stamps(1_000, re_tsval),
         ),
     );
-    let _ = a.take(&B_TO_A, &ack_zero, Syns::Taken, wrap_t + 15);
+    let _ = a.take(&B_TO_A, &ack_zero, Syns::Taken, 0, wrap_t + 15);
     assert_eq!(
         a.rows[0].incarnation.min_rtt_sample,
         Some(15),
@@ -177,7 +177,7 @@ fn resend_clears_karn_with_timestamps_and_falls_back_to_echo() {
             stamps(1_001, 15u32),
         ),
     );
-    let _ = a.take(&B_TO_A, &ack_nonzero, Syns::Taken, wrap_t + 20);
+    let _ = a.take(&B_TO_A, &ack_nonzero, Syns::Taken, 0, wrap_t + 20);
     assert_eq!(a.rows[0].incarnation.min_rtt_sample, Some(5));
 }
 
@@ -212,7 +212,7 @@ fn syn_ack_resend_after_crossing_clears_karn_and_once_sent_syn_uses_clock() {
         )
     };
     let stale = syn_ack(syn_ts.wrapping_sub(1 << 30));
-    let _ = a.take(&B_TO_A, &stale, Syns::Taken, now + 10);
+    let _ = a.take(&B_TO_A, &stale, Syns::Taken, 0, now + 10);
     assert_eq!(a.rows[0].incarnation.state, State::SynSent);
     assert_eq!(a.rows[0].incarnation.min_rtt_sample, None);
     assert_eq!(drain(&mut a, now + 10).len(), 1);
@@ -220,7 +220,7 @@ fn syn_ack_resend_after_crossing_clears_karn_and_once_sent_syn_uses_clock() {
     // A timestamp inside the opening interval gives an echo sample of 24 ms.
     // The once-sent SYN must instead use its first send time.
     let within_range = syn_ack(syn_ts.wrapping_add(1));
-    let _ = a.take(&B_TO_A, &within_range, Syns::Taken, now + 25);
+    let _ = a.take(&B_TO_A, &within_range, Syns::Taken, 0, now + 25);
     assert_eq!(a.rows[0].incarnation.state, State::Established);
     assert_eq!(a.rows[0].incarnation.min_rtt_sample, Some(25));
     assert!(a.rows[0].rto_ms() < 60_000);
@@ -232,7 +232,7 @@ fn syn_ack_resend_after_crossing_clears_karn_and_once_sent_syn_uses_clock() {
     let _ = drain(&mut c, now);
     assert!(c.rows[0].incarnation.karn.active);
     let peer_syn = seg_bytes(&B_TO_A, &from_b(88_000, 0, F_SYN, stamps(1234, 0)));
-    let _ = c.take(&B_TO_A, &peer_syn, Syns::Taken, now + 5);
+    let _ = c.take(&B_TO_A, &peer_syn, Syns::Taken, 0, now + 5);
     assert_eq!(c.rows[0].incarnation.state, State::SynReceived);
     assert_eq!(c.rows[0].incarnation.agreed.stamps, Stamps::On);
     let _ = drain(&mut c, now + 5);

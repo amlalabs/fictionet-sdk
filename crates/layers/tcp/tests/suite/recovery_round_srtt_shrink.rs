@@ -73,7 +73,7 @@ fn b_ack_ts(
     let n = segment::header_len(&B_TO_A, &out, 0, 0).expect("header");
     let mut buf = vec![0u8; n];
     assert!(segment::write(&B_TO_A, &out, &[], n, &mut buf));
-    let _ = a.take(&B_TO_A, &buf, Syns::Taken, now);
+    let _ = a.take(&B_TO_A, &buf, Syns::Taken, 0, now);
 }
 
 /// SACK and Timestamps agreed, every handshake segment `delay` ms: A's SYN
@@ -93,14 +93,14 @@ fn pair_ts(delay: u64) -> (Host, u64, u32, u64) {
     a.rows[0].set_timestamps(true);
     let syn = drain(&mut a, 1);
     assert_eq!(syn.len(), 1);
-    let _ = b.take(&A_TO_B, &syn[0], Syns::Taken, 1 + delay);
+    let _ = b.take(&A_TO_B, &syn[0], Syns::Taken, 0, 1 + delay);
     let syn_ack = drain(&mut b, 1 + delay);
     assert_eq!(syn_ack.len(), 1);
     let (b_ts, _) = ts_of(&syn_ack[0]);
-    let _ = a.take(&B_TO_A, &syn_ack[0], Syns::Taken, 1 + 2 * delay);
+    let _ = a.take(&B_TO_A, &syn_ack[0], Syns::Taken, 0, 1 + 2 * delay);
     let ack = drain(&mut a, 1 + 2 * delay);
     assert_eq!(ack.len(), 1);
-    let _ = b.take(&A_TO_B, &ack[0], Syns::Taken, 1 + 3 * delay);
+    let _ = b.take(&A_TO_B, &ack[0], Syns::Taken, 0, 1 + 3 * delay);
     assert_eq!(a.rows[0].incarnation.state, State::Established);
     assert_eq!(b.rows[0].incarnation.state, State::Established);
     a.rows[0].set_nagle(false);

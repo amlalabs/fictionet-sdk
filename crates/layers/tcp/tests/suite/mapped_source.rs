@@ -57,11 +57,11 @@ fn sent(h: &mut Host, now: u64) -> usize {
 fn a_listener_drops_a_syn_from_a_mapped_source() {
     let mut host = made(1, 2048, 1);
     host.listen(0, 80, Bound::Any).unwrap();
-    let _ = host.take(&MAPPED, &syn(&MAPPED, 10000, 100), Syns::Taken, 1);
+    let _ = host.take(&MAPPED, &syn(&MAPPED, 10000, 100), Syns::Taken, 0, 1);
     assert_eq!(host.rows[0].incarnation.state, State::Listen);
     assert_eq!(sent(&mut host, 1), 0, "a reply to a mapped source");
     // The same SYN from an IPv6 source opens the connection.
-    let got = host.take(&PEER, &syn(&PEER, 10000, 100), Syns::Taken, 2);
+    let got = host.take(&PEER, &syn(&PEER, 10000, 100), Syns::Taken, 0, 2);
     assert!(matches!(got, Arrived::Row(0)), "{got:?}");
     assert_eq!(host.rows[0].incarnation.state, State::SynReceived);
     assert_eq!(sent(&mut host, 2), 1, "no SYN,ACK");
@@ -72,12 +72,12 @@ fn no_cookie_answers_a_syn_from_a_mapped_source() {
     let mut host = made(2, 2048, 9);
     host.set_cookie_key(CookieKey::new([11; 32]));
     host.listen(0, 80, Bound::Any).unwrap();
-    let _ = host.take(&PEER, &syn(&PEER, 10000, 100), Syns::Taken, 0);
+    let _ = host.take(&PEER, &syn(&PEER, 10000, 100), Syns::Taken, 0, 0);
     sent(&mut host, 0);
-    let got = host.take(&MAPPED, &syn(&MAPPED, 10001, 200), Syns::Taken, 1);
+    let got = host.take(&MAPPED, &syn(&MAPPED, 10001, 200), Syns::Taken, 0, 1);
     assert_ne!(got, Arrived::Cookie);
     assert_eq!(sent(&mut host, 1), 0, "a reply to a mapped source");
-    let got = host.take(&PEER, &syn(&PEER, 10002, 300), Syns::Taken, 2);
+    let got = host.take(&PEER, &syn(&PEER, 10002, 300), Syns::Taken, 0, 2);
     assert_eq!(got, Arrived::Cookie);
 }
 
@@ -87,8 +87,8 @@ fn confirm_a_cookie(network: &Network) -> Host {
     let mut host = made(2, 2048, 9);
     host.set_cookie_key(CookieKey::new([11; 32]));
     host.listen(0, 80, Bound::Any).unwrap();
-    let _ = host.take(&PEER, &syn(&PEER, 10000, 100), Syns::Taken, 0);
-    let got = host.take(&PEER, &syn(&PEER, 10002, 300), Syns::Taken, 0);
+    let _ = host.take(&PEER, &syn(&PEER, 10000, 100), Syns::Taken, 0, 0);
+    let got = host.take(&PEER, &syn(&PEER, 10002, 300), Syns::Taken, 0, 0);
     assert_eq!(got, Arrived::Cookie);
     sent(&mut host, 0);
     host.listen(1, 80, Bound::Any).unwrap();
@@ -96,7 +96,7 @@ fn confirm_a_cookie(network: &Network) -> Host {
         .issue(&crate::ends_of(network, 10001, 80), 200, 1440, 0)
         .unwrap();
     let ack = control(network, 10001, 201, cookie.wrapping_add(1), F_ACK);
-    let got = host.take(network, &ack, Syns::Taken, 1);
+    let got = host.take(network, &ack, Syns::Taken, 0, 1);
     assert_eq!(got, Arrived::Row(1));
     host
 }
@@ -123,7 +123,7 @@ fn deliver(from: &mut Host, to: &mut Host, now: u64) {
     let mut packet = [0; 128];
     let (n, network) = crate::common::pull(from, &mut packet, now).expect("a control segment");
     assert_eq!(
-        to.take(&network, &packet[..n], Syns::Taken, now),
+        to.take(&network, &packet[..n], Syns::Taken, 0, now),
         Arrived::Row(0)
     );
 }
@@ -158,7 +158,7 @@ fn waiting_for_mapped_peer() -> (Host, u64) {
     let seq = wire(host.rows[0].incarnation.recv.next);
     crate::common::drain_reports(&mut host);
     host.listen(1, 80, Bound::Any).unwrap();
-    let _ = host.take(&MAPPED, &syn(&MAPPED, 10000, seq), Syns::Taken, 21);
+    let _ = host.take(&MAPPED, &syn(&MAPPED, 10000, seq), Syns::Taken, 0, 21);
     assert_eq!(host.rows[1].incarnation.state, State::Listen);
     (host, until)
 }
@@ -209,6 +209,7 @@ fn a_mapped_syn_after_time_wait_expires_is_dropped_by_the_listener() {
         &MAPPED,
         &syn(&MAPPED, 10000, seq.wrapping_add(100_000)),
         Syns::Taken,
+        0,
         later,
     );
     assert_eq!(

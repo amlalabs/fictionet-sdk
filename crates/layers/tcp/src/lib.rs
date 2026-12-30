@@ -491,7 +491,12 @@ pub(crate) const fn same_ends(a: &Ends, b: &Ends) -> bool {
     if (a.local_port != b.local_port) | (a.remote_port != b.remote_port) {
         return false;
     }
-    match (a.network, b.network) {
+    same_addresses(&a.network, &b.network)
+}
+
+/// Whether two networks have the same local and the same remote address.
+const fn same_addresses(a: &Network, b: &Network) -> bool {
+    match (*a, *b) {
         (
             Network::V4 {
                 source: s1,
@@ -525,15 +530,6 @@ const fn bring_to_front(places: &mut [Owed], start: usize, nth: usize) {
         let from = place_after(start, left, size);
         left -= 1;
         places.swap(from, place_after(start, left, size));
-    }
-}
-
-/// Whether two ends have the same remote address.
-const fn same_remote_address(a: &Ends, b: &Ends) -> bool {
-    match (a.network, b.network) {
-        (Network::V4 { destination: a, .. }, Network::V4 { destination: b, .. }) => a == b,
-        (Network::V6 { destination: a, .. }, Network::V6 { destination: b, .. }) => a == b,
-        _ => false,
     }
 }
 
@@ -987,8 +983,9 @@ impl<M: Memory> Tcp<M> {
         }
     }
 
-    /// The lowest slot whose passive OPEN still holds this binding when
-    /// ordinary lookup finds neither this peer nor a row in LISTEN.
+    /// The slot whose passive OPEN still holds this binding when ordinary
+    /// lookup finds neither this peer nor a row in LISTEN: the lowest one
+    /// bound to the segment's address, else the lowest bound to none.
     #[must_use]
     pub fn exhausted_listener_slot(
         &self,
@@ -1005,12 +1002,16 @@ impl<M: Memory> Tcp<M> {
         self.persistent_listener_slot(network, destination_port)
     }
 
-    /// The lowest occupied slot that still owns this passive binding. A
-    /// row in TIME-WAIT still owns it, so a server that closes first keeps
-    /// its port for other peers.
+    /// The occupied slot that still owns this passive binding: the lowest one
+    /// bound to the segment's address, else the lowest bound to none, as for a
+    /// row in LISTEN (`find_for_with`). A row in TIME-WAIT still owns it, so a
+    /// server that closes first keeps its port for other peers.
     fn persistent_listener_slot(&self, network: &Network, destination_port: u16) -> Option<usize> {
+        let count = self.rows.count();
+        // The first bound to none; `count` is none.
+        let mut unbound = count;
         let mut at = 0;
-        while at < self.rows.count() {
+        while at < count {
             if let Some(row) = self.rows.row(at)
                 && let Some(port) = row.listener_port
                 && port == destination_port
@@ -1018,11 +1019,16 @@ impl<M: Memory> Tcp<M> {
                 && !matches!(row.incarnation.state, State::Closed)
                 && bound_to_peer(row.bound, network)
             {
-                return Some(at);
+                if !matches!(row.bound, Bound::Any) {
+                    return Some(at);
+                }
+                if unbound == count {
+                    unbound = at;
+                }
             }
             at += 1;
         }
-        None
+        if unbound < count { Some(unbound) } else { None }
     }
 
     /// The row holding the connection with `ends`, synchronizing or
@@ -1180,8 +1186,10 @@ impl<M: Memory> Tcp<M> {
 
     /// A segment's octets `bytes` from IP, over `network` (the peer's
     /// address the source), at `now`, a SYN among them taken or ignored as
-    /// `syns` says. While the host holds as many resets as it can it takes
-    /// no segment: one taken might owe another reset, which would be lost.
+    /// `syns` says. A reset that belongs to no connection leaves with the
+    /// datagram's `traffic_class`, its ECN bits zero, as in Linux. While the host
+    /// holds as many resets as it can it takes no segment: one taken might owe
+    /// another reset, which would be lost.
     ///
     /// Established, in-order ACK/data segments with standard 20-byte or
     /// 32-byte Timestamps headers, on a row with keep-alives off and none
@@ -1209,6 +1217,7 @@ impl<M: Memory> Tcp<M> {
         network: &Network,
         bytes: &[u8],
         syns: Syns,
+        traffic_class: u8,
         now: u64,
     ) -> Arrived {
         #[cfg(test)]
@@ -1251,19 +1260,27 @@ impl<M: Memory> Tcp<M> {
                             network,
                             bytes,
                             syns,
-                            false,
+                            traffic_class,
                             now,
                             0,
                             Lookup::Found(at),
                         );
                     }
                     None => {
-                        return self.take_unfiled(network, bytes, syns, now);
+                        return self.take_unfiled(network, bytes, syns, traffic_class, now);
                     }
                 }
             }
         }
-        self.take_general_looked(network, bytes, syns, false, now, 0, Lookup::Unlooked)
+        self.take_general_looked(
+            network,
+            bytes,
+            syns,
+            traffic_class,
+            now,
+            0,
+            Lookup::Unlooked,
+        )
     }
 
     /// Handles a predicted segment (header prediction) on the row at `at`,
@@ -1598,7 +1615,14 @@ impl<M: Memory> Tcp<M> {
     /// It reads the header words again from `bytes`, which `take` checked
     /// (at least 20 octets): passing them would keep them live in `take`.
     #[inline(never)]
-    fn take_unfiled(&mut self, network: &Network, bytes: &[u8], syns: Syns, now: u64) -> Arrived {
+    fn take_unfiled(
+        &mut self,
+        network: &Network,
+        bytes: &[u8],
+        syns: Syns,
+        traffic_class: u8,
+        now: u64,
+    ) -> Arrived {
         let w0 = be32(bytes, 0);
         let source_port = (w0 >> 16) as u16;
         let destination_port = (w0 & 0xffff) as u16;
@@ -1611,7 +1635,15 @@ impl<M: Memory> Tcp<M> {
         let w4 = be32(bytes, 16);
         let header_len = data_offset * 4;
         let Some(at) = self.find_for(network, source_port, destination_port) else {
-            return self.take_general_looked(network, bytes, syns, false, now, 0, Lookup::Missing);
+            return self.take_general_looked(
+                network,
+                bytes,
+                syns,
+                traffic_class,
+                now,
+                0,
+                Lookup::Missing,
+            );
         };
         if let Some(taken) = self.take_predicted(
             at,
@@ -1631,11 +1663,19 @@ impl<M: Memory> Tcp<M> {
             }
             return taken;
         }
-        self.take_general_looked(network, bytes, syns, false, now, 0, Lookup::Found(at))
+        self.take_general_looked(
+            network,
+            bytes,
+            syns,
+            traffic_class,
+            now,
+            0,
+            Lookup::Found(at),
+        )
     }
 
-    /// As [`Tcp::take`], carrying IP's ECN Congestion Experienced (`ce`) bit
-    /// (RFC 3168 section 6.1).
+    /// As [`Tcp::take`], for a datagram that may carry ECN's Congestion
+    /// Experienced in its `traffic_class` (RFC 3168 section 6.1).
     #[allow(
         clippy::inline_always,
         reason = "a branch in the caller to the path the segment takes"
@@ -1646,18 +1686,18 @@ impl<M: Memory> Tcp<M> {
         network: &Network,
         bytes: &[u8],
         syns: Syns,
-        ce: bool,
+        traffic_class: u8,
         now: u64,
     ) -> Arrived {
-        if !ce {
-            return self.take(network, bytes, syns, now);
+        if traffic_class & 3 != 3 {
+            return self.take(network, bytes, syns, traffic_class, now);
         }
-        self.take_general(network, bytes, syns, true, now)
+        self.take_general(network, bytes, syns, traffic_class, now)
     }
 
-    /// As [`Tcp::take`], carrying IP's ECN bit and using the device IP MTU
-    /// for the local MSS in passive opens, TIME-WAIT handoffs and cookie
-    /// handshakes. Zero selects the standalone defaults.
+    /// As [`Tcp::take_with_ce`], using the device IP MTU for the local MSS in
+    /// passive opens, TIME-WAIT handoffs and cookie handshakes. Zero selects
+    /// the standalone defaults.
     #[allow(
         clippy::inline_always,
         reason = "a branch in the caller to the path the segment takes"
@@ -1668,20 +1708,20 @@ impl<M: Memory> Tcp<M> {
         network: &Network,
         bytes: &[u8],
         syns: Syns,
-        ce: bool,
+        traffic_class: u8,
         now: u64,
         mtu: u32,
     ) -> Arrived {
         if mtu == 0 {
-            return self.take_with_ce(network, bytes, syns, ce, now);
+            return self.take_with_ce(network, bytes, syns, traffic_class, now);
         }
         if bytes.len() >= segment::FIXED_LEN && (bytes[13] & SYN) == 0 {
             if self.cookie_sent_at.is_none() {
-                return self.take_with_ce(network, bytes, syns, ce, now);
+                return self.take_with_ce(network, bytes, syns, traffic_class, now);
             }
-            return self.take_cookie_ack(network, bytes, syns, ce, now, mtu);
+            return self.take_cookie_ack(network, bytes, syns, traffic_class, now, mtu);
         }
-        self.take_general_with_mtu(network, bytes, syns, ce, now, mtu)
+        self.take_general_with_mtu(network, bytes, syns, traffic_class, now, mtu)
     }
 
     /// A segment without SYN once a cookie SYN,ACK has been sent. With ACK
@@ -1699,18 +1739,18 @@ impl<M: Memory> Tcp<M> {
         network: &Network,
         bytes: &[u8],
         syns: Syns,
-        ce: bool,
+        traffic_class: u8,
         now: u64,
         mtu: u32,
     ) -> Arrived {
         if mtu == 0 || bytes[13] & (ACK | RST) != ACK {
-            return self.take_with_ce(network, bytes, syns, ce, now);
+            return self.take_with_ce(network, bytes, syns, traffic_class, now);
         }
-        if ce {
-            return self.take_general_with_mtu(network, bytes, syns, ce, now, mtu);
+        if traffic_class & 3 == 3 {
+            return self.take_general_with_mtu(network, bytes, syns, traffic_class, now, mtu);
         }
         self.cookie_ack_mtu = mtu;
-        let arrived = self.take(network, bytes, syns, now);
+        let arrived = self.take(network, bytes, syns, traffic_class, now);
         self.cookie_ack_mtu = 0;
         arrived
     }
@@ -1724,10 +1764,10 @@ impl<M: Memory> Tcp<M> {
         network: &Network,
         bytes: &[u8],
         syns: Syns,
-        ce: bool,
+        traffic_class: u8,
         now: u64,
     ) -> Arrived {
-        self.take_general_with_mtu(network, bytes, syns, ce, now, 0)
+        self.take_general_with_mtu(network, bytes, syns, traffic_class, now, 0)
     }
 
     /// General RFC 9293 segment reception path using `mtu` as the device's IP
@@ -1739,12 +1779,20 @@ impl<M: Memory> Tcp<M> {
         network: &Network,
         bytes: &[u8],
         syns: Syns,
-        ce: bool,
+        traffic_class: u8,
         now: u64,
         mtu: u32,
     ) -> Arrived {
         let now = self.step_clock(now);
-        self.take_general_looked(network, bytes, syns, ce, now, mtu, Lookup::Unlooked)
+        self.take_general_looked(
+            network,
+            bytes,
+            syns,
+            traffic_class,
+            now,
+            mtu,
+            Lookup::Unlooked,
+        )
     }
 
     /// The general path on the host clock `now`, already stepped, with
@@ -1757,7 +1805,7 @@ impl<M: Memory> Tcp<M> {
         network: &Network,
         bytes: &[u8],
         syns: Syns,
-        ce: bool,
+        traffic_class: u8,
         now: u64,
         mtu: u32,
         looked: Lookup,
@@ -1794,7 +1842,7 @@ impl<M: Memory> Tcp<M> {
             self.owe_with_ts(
                 ends,
                 arrive::reset_for(seg),
-                0,
+                traffic_class & 0xfc,
                 None,
                 seg_ts_present,
                 0,
@@ -1816,7 +1864,7 @@ impl<M: Memory> Tcp<M> {
                 self.owe_with_ts(
                     ends,
                     arrive::reset_for(seg),
-                    0,
+                    traffic_class & 0xfc,
                     None,
                     seg_ts_present,
                     0,
@@ -1883,7 +1931,7 @@ impl<M: Memory> Tcp<M> {
                         network,
                         source_port,
                         destination_port,
-                        ce,
+                        traffic_class & 3 == 3,
                         tw_offers,
                         now,
                     )
@@ -1898,18 +1946,18 @@ impl<M: Memory> Tcp<M> {
                         network,
                         source_port,
                         destination_port,
-                        ce,
+                        traffic_class & 3 == 3,
                         tw_offers,
                         now,
                         mtu,
                     )
                 };
                 settle_taken_syn(row, before, prev_max, &self.key, self.micros, now);
-                let st = row.incarnation.state;
-                // A connection using Timestamps puts its clock in the reset.
+                // The reset is of the connection the segment came to, if there
+                // was one. One using Timestamps puts its clock in it.
                 let (tos, hop, ts_val) =
-                    if matches!(r, Reply::None) | matches!(st, State::Closed | State::Listen) {
-                        (0, None, 0)
+                    if matches!(r, Reply::None) | matches!(before, State::Closed | State::Listen) {
+                        (traffic_class & 0xfc, None, 0)
                     } else {
                         (
                             row.tx_tos(0, 0, RST),
@@ -2141,15 +2189,15 @@ impl<M: Memory> Tcp<M> {
         None
     }
 
-    /// Chooses the first owed reply that does not wait: its length. A reply
-    /// to the remote address of an earlier one waits with that one, so those
-    /// to one host leave in the order they were owed.
+    /// Chooses the first owed reply that does not wait: its length. A reply on
+    /// the path of an earlier one waits with that one, so those on one path
+    /// leave in the order they were owed.
     #[cold]
     #[inline(never)]
     fn next_owed(&mut self) -> Option<usize> {
         while self.chosen_owed() < self.owed_len {
             let nth = self.chosen_owed();
-            if !self.follows_same_host(nth) {
+            if !self.follows_same_path(nth) {
                 self.prepared = Prepared::Reset;
                 return Some(self.owed_at(nth).wire_len());
             }
@@ -2175,13 +2223,16 @@ impl<M: Memory> Tcp<M> {
         &places[place_after(self.owed_start, nth, places.len())]
     }
 
-    /// Whether one of the owed replies before the `nth` goes to its remote
-    /// address.
-    fn follows_same_host(&self, nth: usize) -> bool {
-        let ends = &self.owed_at(nth).ends;
+    /// Whether one of the owed replies before the `nth` takes its path: goes
+    /// from its local address to its remote one with its type of service. IP
+    /// may have a next hop for each path (RFC 792), and a local address that
+    /// is still tested sends nothing yet (RFC 4862 section 5.4).
+    fn follows_same_path(&self, nth: usize) -> bool {
+        let owed = self.owed_at(nth);
         let mut earlier = 0;
         while earlier < nth {
-            if same_remote_address(&self.owed_at(earlier).ends, ends) {
+            let before = self.owed_at(earlier);
+            if same_addresses(&before.ends.network, &owed.ends.network) && before.tos == owed.tos {
                 return true;
             }
             earlier += 1;
@@ -2868,7 +2919,8 @@ impl<M: Memory> Tcp<M> {
     }
 
     /// Whether row `i` owes a reset that leaves before a SYN for `ends` is
-    /// sent from row `at`, or answered: that row's own, or one for `ends`.
+    /// sent from row `at`, or a segment that opens is answered: that row's own,
+    /// or one for `ends`.
     #[inline]
     fn reset_first(rows: &M::Rows, i: usize, at: usize, ends: &Ends) -> bool {
         let Some(row) = rows.row(i) else {
@@ -2907,11 +2959,26 @@ impl<M: Memory> Tcp<M> {
         }
     }
 
-    /// Before a SYN from the peer is answered: runs the timers due at `now` of
-    /// the connection it is for, and moves the resets owed for its pair to
-    /// `self.owed`, so that they leave before the answer. ABORT sends its reset
-    /// in the call (RFC 9293 section 3.10.5). Without room for them all, moves
-    /// none and answers false.
+    /// Whether the segment may open a connection: a SYN, or an ACK that may
+    /// confirm a cookie.
+    #[allow(
+        clippy::inline_always,
+        reason = "a few instructions before every segment"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    const fn may_open(&self, segment: &[u8]) -> bool {
+        asks_to_open(segment)
+            || self.cookie_sent_at.is_some()
+                && segment.len() >= segment::FIXED_LEN
+                && segment[13] & (SYN | RST | ACK) == ACK
+    }
+
+    /// Before a segment that may open a connection is answered: runs the timers
+    /// due at `now` of the connection it is for, and moves the resets owed for
+    /// its pair to `self.owed`, so that they leave before the answer. ABORT
+    /// sends its reset in the call (RFC 9293 section 3.10.5). Without room for
+    /// them all, moves none and answers false. An ACK moves them only if a
+    /// listener takes it for the cookie that it confirms.
     #[cold]
     #[inline(never)]
     fn resets_before_answer(
@@ -2925,8 +2992,22 @@ impl<M: Memory> Tcp<M> {
         let network = transport_network(endpoints);
         let ends = ends_of(&network, source_port, destination_port);
         let now = self.step_clock(now);
-        if let Some(at) = self.find_for(&network, source_port, destination_port) {
-            let _ = self.tick_row_for_take(at, now);
+        let filed = self.find_filed(&network, source_port, destination_port);
+        let found = match filed {
+            Some(at) => Some(at),
+            None => self.find_for(&network, source_port, destination_port),
+        };
+        let ended = match found {
+            Some(at) => self.tick_row_for_take(at, now),
+            None => false,
+        };
+        let found = if ended {
+            self.find_for(&network, source_port, destination_port)
+        } else {
+            found
+        };
+        if !asks_to_open(segment) && !self.confirms_cookie(found, &ends, segment, now) {
+            return true;
         }
         let no_row = self.rows.count();
         if self.resets_first(no_row, &ends) > self.owed.as_ref().len() - self.owed_len {
@@ -4206,7 +4287,8 @@ impl<M: Memory> Tcp<M> {
                         destination,
                     };
                     let syns = source_syns(d.source_class);
-                    let _ = self.take_with_mtu(&network, d.datagram(), syns, false, now, mtu);
+                    let _ =
+                        self.take_with_mtu(&network, d.datagram(), syns, d.traffic_class, now, mtu);
                     return Arrival::Done;
                 }
                 self.arrive_slow(now, Up::Upward(Upward::Transport { protocol, d }), mtu)
@@ -4237,8 +4319,8 @@ impl<M: Memory> Tcp<M> {
                 {
                     let network = transport_network(d.endpoints);
                     let syns = source_syns(d.source_class);
-                    let ce = d.traffic_class & 3 == 3;
-                    let _ = self.take_with_mtu(&network, d.datagram(), syns, ce, now, mtu);
+                    let _ =
+                        self.take_with_mtu(&network, d.datagram(), syns, d.traffic_class, now, mtu);
                 } else {
                     let _ = self.step_clock(now);
                 }
@@ -4261,8 +4343,9 @@ impl<'a, M: Memory> Takes<'a> for Tcp<M> {
     type Refusal = PortUnreachable<Datagram<&'a [u8]>>;
     type UpperRefusal = TcpError;
 
-    /// A datagram from IP (`Tcp::arrive_ready`). A SYN waits for the resets
-    /// owed for its pair: without room for them it is not taken, as if lost.
+    /// A datagram from IP (`Tcp::arrive_ready`). A segment that opens a
+    /// connection waits for the resets owed for its pair: without room for them
+    /// it is not taken, as if lost.
     #[allow(
         clippy::inline_always,
         reason = "a transport's arrival is one body with IP's: out of line it costs a call and spills every poll"
@@ -4275,7 +4358,7 @@ impl<'a, M: Memory> Takes<'a> for Tcp<M> {
     ) -> Arrival<ToUser, PortUnreachable<Datagram<&'a [u8]>>> {
         if let Up::Upward(Upward::Transport { d, .. }) = &below {
             let segment = d.datagram();
-            if asks_to_open(segment) && !self.resets_before_answer(now, d.endpoints, segment) {
+            if self.may_open(segment) && !self.resets_before_answer(now, d.endpoints, segment) {
                 return Arrival::Done;
             }
         }

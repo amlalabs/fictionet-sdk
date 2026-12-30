@@ -58,7 +58,7 @@ fn fw1_iss(o: Opts, rto: bool) -> (Host, u64) {
         if !o.sack {
             s = strip_sack_permitted(&A_TO_B, &s);
         }
-        let _ = b.take(&A_TO_B, &s, fictionet_layer_tcp::Syns::Taken, 1);
+        let _ = b.take(&A_TO_B, &s, fictionet_layer_tcp::Syns::Taken, 0, 1);
     }
     assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
     // The SYN,ACK is lost.
@@ -163,12 +163,14 @@ fn fw1_iss_non_advancing_ack() {
                                         &A_TO_B,
                                         &seg,
                                         fictionet_layer_tcp::Syns::Taken,
+                                        0,
                                         now,
                                     );
                                     let _ = tb.take(
                                         &A_TO_B,
                                         &twin,
                                         fictionet_layer_tcp::Syns::Taken,
+                                        0,
                                         now,
                                     );
                                 }
