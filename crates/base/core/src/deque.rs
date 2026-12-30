@@ -138,6 +138,26 @@ impl<T, const N: usize> Deque<T, N> {
 mod tests {
     use super::Deque;
     use alloc::collections::VecDeque;
+    use core::cell::Cell;
+
+    #[test]
+    fn clear_drops_items_on_both_sides_of_the_wrap() {
+        struct Item<'a>(&'a Cell<usize>);
+
+        impl Drop for Item<'_> {
+            fn drop(&mut self) {
+                self.0.set(self.0.get() + 1);
+            }
+        }
+
+        let drops = Cell::new(0);
+        let mut deque = Deque::<_, 3>::new();
+        assert!(deque.push_front(Item(&drops)).is_ok());
+        assert!(deque.push_back(Item(&drops)).is_ok());
+        assert_eq!(drops.get(), 0);
+        deque.clear();
+        assert_eq!(drops.get(), 2);
+    }
 
     /// Every operation agrees with the standard double-ended queue, for
     /// every capacity up to four and every sequence of operations of length
