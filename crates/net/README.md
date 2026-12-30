@@ -78,8 +78,9 @@ builds for targets such as `thumbv7em-none-eabihf`. It has no `unsafe` code.
 
 ## Size and speed
 
-Measured on 2026-12-29 beside smoltcp 0.14.0 and lwIP 2.1.3, with the
-network code of commit `72d5cbb1bee` and Rust 1.101.0.
+Measured on 2026-12-29 and 2026-12-30 beside smoltcp 0.14.0 and lwIP 2.1.3, with
+Rust 1.101.0 and the network code of commit `2f493bedf5a` for the size and
+`72d5cbb1bee` for the speed.
 
 **Size.** One small program: a TCP echo and a UDP echo on Ethernet, IPv4 and
 IPv6, 2 KiB TCP buffers, no heap, and tables of about the same size. Bytes on a
@@ -87,20 +88,20 @@ Cortex-M4 at `opt-level = "z"`, unless the row says otherwise.
 
 | | Fictionet | with `small` | smoltcp | lwIP |
 |---|---|---|---|---|
-| Flash | 240,033 | 203,333 | 51,625 | 38,230 |
-| Flash, `opt-level = 3` | 396,585 | 341,557 | 81,636 | 60,178 |
-| Flash, Cortex-M33 | 239,987 | 203,287 | 51,647 | 38,352 |
-| Code and constants, x86-64, `opt-level = 3` | 483,674 | 362,954 | 90,078 | 76,848 |
-| RAM the stack keeps | 43,000 | 43,000 | 18,312 | 13,764 |
-| Call stack of a poll | 4,532 | 3,036 | 4,724 | 532 |
-| Call stack of a poll, `opt-level = 3` | 4,684 | 3,044 | 2,452 | 588 |
+| Flash | 237,289 | 200,813 | 51,625 | 38,230 |
+| Flash, `opt-level = 3` | 395,593 | 340,737 | 81,636 | 60,178 |
+| Flash, Cortex-M33 | 237,315 | 200,763 | 51,647 | 38,352 |
+| Code and constants, x86-64, `opt-level = 3` | 487,546 | 367,162 | 90,078 | 76,848 |
+| RAM the stack keeps | 61,712 | 61,712 | 18,312 | 13,764 |
+| Call stack of a poll | 4,516 | 3,028 | 4,724 | 532 |
+| Call stack of a poll, `opt-level = 3` | 4,676 | 3,044 | 2,452 | 588 |
 | Call stack of a poll, x86-64, `opt-level = 3` | 5,676 | 3,132 | 2,840 | 764 |
-| Call stack to make the network, once | 143,936 | 143,936 | 13,012 | 284 |
+| Call stack to make the network, once | 59,064 | 59,064 | 13,012 | 284 |
 
-Fictionet takes about four to seven times the flash of the other two, two to three
+Fictionet takes about four to seven times the flash of the other two, three to five
 times the RAM, and far more call stack to make the network. The call stack is the
 deepest seen in one test run, not a bound. Only Fictionet has CUBIC in this program
-(`small` without it takes 192,965 bytes of flash) and SYN cookies. smoltcp and lwIP
+(`small` without it takes 193,629 bytes of flash) and SYN cookies. smoltcp and lwIP
 send selective acknowledgments, but their senders do not use the ones they get.
 smoltcp does no path MTU discovery, lwIP only for IPv6. How much of the difference
 each of these takes was not measured.
