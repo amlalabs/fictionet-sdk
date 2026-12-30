@@ -40,8 +40,7 @@ private theorem sent_frame {w} (run : rules.Http1.send aR aM cB hH kK cC s w = o
   case queued =>
     rename_i q pushed
     have more := Http1EngineLengthBody.push_ok s.wire w _ pushed
-    rcases more with ⟨_, eq, _⟩ | ⟨_, _, added⟩
-    · cases eq
+    have added := (more.resolve_left (by simp)).2.2
     have changed : q.len ≠ s.wire.len := by
       intro eq
       have grows := added.len

@@ -62,8 +62,11 @@ private theorem update {a : Call B H} (record : Recorded cfg old s) (safe : Writ
   | giveAbove =>
     obtain ⟨frame, clock⟩ := drain aR aM cB hH kK cC ran
     refine ⟨old, rfl, ?_⟩
-    exact ⟨frame.1.trans record.settings, clock.trans record.clock, frame.2.2.trans record.stamp,
-      frame.2.1.symm ▸ record.alarm⟩
+    exact {
+      settings := frame.1.trans record.settings
+      clock := clock.trans record.clock
+      stamp := frame.2.2.trans record.stamp
+      alarm := frame.2.1.symm ▸ record.alarm }
   | giveBelow item =>
     obtain ⟨clock, config, write, stamp⟩ := drained aR aM cB hH kK cC ran
     rw [record.clock, record.stamp] at stamp
@@ -104,13 +107,19 @@ private theorem safe_next {a : Call B H} (held : RetryQueues s ∧ WriterSafe s)
       WriterSafe.giveBelow aR aM cB hH kK cC ran held.2⟩
   | rest => exact rest_keeps aR aM cB hH kK cC ran held
 
+structure Covered (cfg : Config) (opened : Time) (turns : List (Engine × Call B H)) (s : Engine) : Prop where
+  safe : RetryQueues s ∧ WriterSafe s
+  capacity : PENDING.val + 5 ≤ USER.val
+  trace : ∃ m, History aR cfg opened turns s m ∧ Recorded cfg m s
+
 theorem history_of_run {opened turns} (run : Run driver cfg opened turns s) :
-    (RetryQueues s ∧ WriterSafe s) ∧ PENDING.val + 5 ≤ USER.val ∧
-      ∃ m, History aR cfg opened turns s m ∧ Recorded cfg m s := by
+    Covered aR cfg opened turns s := by
   induction run with
   | start made =>
-    refine ⟨⟨new_retryQueues aR aM cB hH kK cC made, WriterSafe.initial aR aM cB hH kK cC made⟩,
-      wake_capacity aR aM cB hH kK cC made, initial opened, ?_⟩
+    refine {
+      safe := ⟨new_retryQueues aR aM cB hH kK cC made, WriterSafe.initial aR aM cB hH kK cC made⟩
+      capacity := wake_capacity aR aM cB hH kK cC made
+      trace := ⟨initial opened, ?_⟩ }
     suffices record : Recorded cfg (initial opened) _ by exact ⟨.start record, record⟩
     cases (http1_new_iff aR aM cB hH kK cC _ _ _ _ _ _).mp made with
     | unfit _ eq | noDecoder _ _ eq => cases eq
@@ -120,10 +129,11 @@ theorem history_of_run {opened turns} (run : Run driver cfg opened turns s) :
       exact ⟨fields.config_eq, fields.now_eq, fields.last_activity_eq, by
         simp [initial, fields.write_eq, Alarm]⟩
   | more _ ran ih =>
-    obtain ⟨held, bound, rest⟩ := ih
-    obtain ⟨_, history, record⟩ := rest
-    obtain ⟨m, turn, saved⟩ := update aR aM cB hH kK cC record held.2 ran
-    refine ⟨safe_next aR aM cB hH kK cC held ran, bound, ?_⟩
-    exact ⟨m, .more history turn saved, saved⟩
+    obtain ⟨_, history, record⟩ := ih.trace
+    obtain ⟨m, turn, saved⟩ := update aR aM cB hH kK cC record ih.safe.2 ran
+    exact {
+      safe := safe_next aR aM cB hH kK cC ih.safe ran
+      capacity := ih.capacity
+      trace := ⟨m, .more history turn saved, saved⟩ }
 
 end Http1Timeout

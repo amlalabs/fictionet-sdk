@@ -26,7 +26,7 @@ theorem http1_timeout_bounds {s : Http1 B H K C HEAD LINES PENDING USER WIRE}
 /-- Every sequence of returned public calls has clock origins at every prefix. -/
 theorem http1_timeout_history {cfg opened turns s} (run : Run driver cfg opened turns s) :
     ∃ m, History aR cfg opened turns s m := by
-  obtain ⟨m, history, _⟩ := (history_of_run aR aM cB hH kK cC run).2.2
+  obtain ⟨m, history, _⟩ := (history_of_run aR aM cB hH kK cC run).trace
   exact ⟨m, history⟩
 
 /-- Wake covers each configured interval. A step at or past its end
@@ -34,14 +34,15 @@ runs the corresponding timeout rule, releasing a waiting body first
 if both times have passed. -/
 theorem http1_timeouts : Timeouts driver := by
   intro cfg opened turns s run
-  obtain ⟨safe, capacity, trace⟩ := history_of_run aR aM cB hH kK cC run
-  obtain ⟨m, history, record⟩ := trace
+  have covered := history_of_run aR aM cB hH kK cC run
+  obtain ⟨m, history, record⟩ := covered.trace
   refine ⟨m, history, ?_⟩
   intro live
-  have held := safe.1
-  have pending : s.rules.pending.val ≤ PENDING.val := safe.2.1.2
+  have held := covered.safe.1
+  have capacity := covered.capacity
+  have pending : s.rules.pending.val ≤ PENDING.val := covered.safe.2.1.2
   have budget : s.rules.pending.val + 2 ≤ Usize.max := by scalar_tac
-  obtain ⟨settings, _, stamp, waiting⟩ := record
+  have waiting := record.alarm
   obtain ⟨wake, ran⟩ := wake_returns aR aM cB hH kK cC s budget
   have covers {due} (deadline : Deadline aR aM cB hH kK cC s due) : WakesBy driver s due := by
     obtain ⟨t, eq, early⟩ := wake_covers aR aM cB hH kK cC ran deadline
@@ -49,8 +50,8 @@ theorem http1_timeouts : Timeouts driver := by
   constructor
   · rintro due ⟨_, configured, sum⟩ enabled
     obtain ⟨duration, set, rfl⟩ := Option.map_eq_some_iff.mp configured
-    rw [← settings] at set
-    rw [← stamp] at sum
+    rw [← record.settings] at set
+    rw [← record.stamp] at sum
     have deadline := idle_deadline aR aM cB hH kK cC set sum enabled
     refine ⟨covers ⟨live, .inl deadline⟩, ?_⟩
     intro now late below turn

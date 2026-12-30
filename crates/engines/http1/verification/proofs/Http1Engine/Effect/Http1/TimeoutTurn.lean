@@ -38,9 +38,12 @@ theorem progressed (record : Recorded cfg old s)
   obtain ⟨config, clock, stamp, keep⟩ := tracking
   simp only [WriterSafe.originOf, record.clock, record.stamp, record.settings] at config clock stamp keep
   by_cases same : next.write = s.write
-  · exact ⟨⟨_, _, old.head⟩, ⟨rfl, stamp, .inl ⟨same, rfl⟩⟩,
-      {settings := config, clock, stamp := rfl, alarm := same.symm ▸ record.alarm}⟩
-  refine ⟨⟨_, _, none⟩, ⟨rfl, stamp, .inr ⟨same, rfl⟩⟩, {settings := config, clock, stamp := rfl, alarm := ?_}⟩
+  · let m : Times := { now := max old.now t, last := next.last_activity, head := old.head }
+    have move : Progress s next old t m := by simp [Progress, m, same, stamp]
+    exact ⟨m, move, { settings := config, clock, stamp := rfl, alarm := same.symm ▸ record.alarm }⟩
+  let m : Times := { now := max old.now t, last := next.last_activity, head := none }
+  have move : Progress s next old t m := by simp [Progress, m, same, stamp]
+  refine ⟨m, move, { settings := config, clock, stamp := rfl, alarm := ?_ }⟩
   intro body written
   cases alarm : body.waiting with
   | none => rfl

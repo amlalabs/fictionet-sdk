@@ -47,8 +47,7 @@ theorem insert {number head out}
     subst next
     intro h
     have fits : OfferFits HEAD ex.request := by simp [OfferFits, fresh.upgrade_eq]
-    have safe := h.1
-    exact ⟨⟨safe.1, safe.2.1, Offers.insert fits added safe.2.2.1, safe.2.2.2⟩, h.2⟩
+    exact h.table (Offers.insert fits added h.offers)
 
 theorem startBody {number kind wait expects}
     (run : rules.Http1.start_request_body aR aM cB hH kK cC s number kind wait expects = ok next)
@@ -83,8 +82,7 @@ theorem drop (run : rules.Http1.drop_oldest aR aM cB hH kK cC s = ok next) :
   | empty _ _ removed _ _ | nonEmpty _ _ removed _ _ _ _ =>
     subst next
     intro h
-    have safe := h.1
-    exact ⟨⟨safe.1, safe.2.1, Offers.remove removed safe.2.2.1, safe.2.2.2⟩, h.2⟩
+    exact h.table (Offers.remove removed h.offers)
 
 theorem resume {connect}
     (run : rules.Http1.resume_after_connect aR aM cB hH kK cC s connect = ok next) :

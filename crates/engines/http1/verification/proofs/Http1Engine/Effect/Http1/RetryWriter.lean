@@ -45,8 +45,21 @@ def Tracks (origin : Origin) (s : Engine) : Prop :=
 def Observed (origin : Origin) (s : Engine) : Prop :=
   WriterSafe s ∧ Tracks origin s
 
-namespace WriterSafe
+theorem Observed.decoder {d : fictionet_proto_http1.http1.decoder.Decoder HEAD LINES} (h : Observed origin s) (ready : Offer.Ready d) :
+    Observed origin { s with decoder := d } := by
+  grind only [Observed, WriterSafe, Tracks]
 
+theorem Observed.table {table : fictionet_core.table.Table U64 (Exchange H) PENDING} (h : Observed origin s) (offers : Offers HEAD table) :
+    Observed origin { s with exchanges := table } := by
+  grind only [Observed, WriterSafe, Tracks]
+
+theorem Observed.ready (h : Observed origin s) : Offer.Ready s.decoder :=
+  by grind only [Observed, WriterSafe]
+
+theorem Observed.offers (h : Observed origin s) : Offers HEAD s.exchanges :=
+  by grind only [Observed, WriterSafe]
+
+namespace WriterSafe
 
 theorem send {w} (run : rules.Http1.send aR aM cB hH kK cC s w = ok next) :
     Observed origin s → Observed origin next := by
@@ -111,9 +124,8 @@ private theorem clearPending (run : rules.Http1.clear_pending aR aM cB hH kK cC 
       split at step
       · obtain ⟨p, removed, step⟩ := bind_eq_ok.mp step
         obtain ⟨_, _, step⟩ := bind_eq_ok.mp step
-        have safe := held.1
-        exact ih _ _ _ step ⟨⟨safe.1, safe.2.1,
-          Offers.remove (result := p.1) (t' := p.2) removed safe.2.2.1, safe.2.2.2⟩, held.2⟩
+        exact ih _ _ _ step (held.table
+          (Offers.remove (result := p.1) (t' := p.2) removed held.offers))
       · obtain rfl := ok_eq_ok.mp step
         exact held
   rw [clear_pending_eq] at run

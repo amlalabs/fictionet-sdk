@@ -50,9 +50,13 @@ theorem wake_idle_origin :
   obtain ⟨_, oldest⟩ := (wake_row s.rules).1
   simp only [rules.Http1.idle_deadline, count, space, rules_may_close_eq,
     bind_ok, oldest, rules.later]
+  have due {duration} (set : s.config.idle_timeout = some duration) :
+      ∃ d, s.config.idle_timeout = some d ∧
+        U64.checked_add s.last_activity duration = U64.checked_add s.last_activity d :=
+    ⟨duration, set, rfl⟩
   repeat' first
     | exact ⟨_, rfl, .inl rfl⟩
-    | exact ⟨_, rfl, .inr ⟨_, by assumption, rfl⟩⟩
+    | exact ⟨_, rfl, .inr (due (by assumption))⟩
     | simp only [bind_ok]
     | split
 

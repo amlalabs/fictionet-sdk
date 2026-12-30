@@ -56,16 +56,17 @@ private theorem received {len stamp}
 theorem feed_frame (run : rules.Http1.receive_stream aR aM cB hH kK cC s event = ok next) :
     next.config = s.config ∧ next.now = s.now ∧ next.write = s.write ∧
       (next.last_activity = s.last_activity ∨ next.last_activity = s.now) := by
-  cases (http1_take_below_iff aR aM cB hH kK cC _ _ _).mp run <;> subst next <;>
-    first | exact ⟨rfl, rfl, rfl, .inl rfl⟩ | exact ⟨rfl, rfl, rfl, received aR aM cB hH kK cC (by assumption)⟩
+  cases (http1_take_below_iff aR aM cB hH kK cC _ _ _).mp run <;>
+    grind only [→ received]
 
 private theorem activity (empty : s.segment = none)
     (run : rules.Http1.receive_stream aR aM cB hH kK cC s event = ok next)
     (arrival : ArrivalDue aR s.config ⟨s.now, s.last_activity, none⟩ s.now event) :
     next.last_activity = s.now := by
-  obtain ⟨span, len, backing, info⟩ := arrival
-  obtain ⟨rfl, length, size, info⟩ := info
-  obtain ⟨positive, fits, small, before⟩ := info
+  revert arrival
+  simp only [ArrivalDue, forall_exists_index, and_imp]
+  intro span len backing eq length size positive fits small before
+  subst event
   simp only [max_self] at before
   have fresh := early aR aM cB hH kK cC s before
   cases (http1_take_below_iff aR aM cB hH kK cC _ _ _).mp run

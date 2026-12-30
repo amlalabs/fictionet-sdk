@@ -174,33 +174,31 @@ theorem endStream {done} (run : rules.Http1.end_of_stream aR aM cB hH kK cC s = 
     have same := (Prod.mk.inj eq).2
     subst next
     intro h
-    have safe := h.1
     apply eofTail aR aM cB hH kK cC tail
     cases decodedStep with
     | notStarted _ eq => rw [eq]; exact h
     | decNone _ _ _ ended _ eq =>
       rw [eq]
-      exact ⟨⟨safe.1, safe.2.1, safe.2.2.1, (safe.2.2.2.eof ended).1⟩, h.2⟩
+      exact h.decoder (h.ready.eof ended).1
     | decEvent _ _ _ ended _ ev read =>
-      obtain ⟨ready, report⟩ := safe.2.2.2.eof ended
+      obtain ⟨ready, report⟩ := h.ready.eof ended
       rw [ev] at report
-      exact decoded aR aM cB hH kK cC read report ⟨⟨safe.1, safe.2.1, safe.2.2.1, ready⟩, h.2⟩
+      exact decoded aR aM cB hH kK cC read report (h.decoder ready)
   all_goals grind only [Observed, WriterSafe, Tracks]
 
 private theorem stepRead {start : Engine} {held bytes rest step d i b}
     (t : ReadMsgStepPost aR aM cB hH kK cC s start next held bytes rest step d i b)
     (h : Observed origin start) : Observed origin next := by
-  have safe := h.1
-  obtain ⟨ready, report⟩ := safe.2.2.2.step t.dec_step
+  obtain ⟨ready, report⟩ := h.ready.step t.dec_step
   cases t.disp with
   | noneStay _ _ eq =>
     rw [eq]
-    exact ⟨⟨safe.1, safe.2.1, safe.2.2.1, ready⟩, h.2⟩
+    exact h.decoder ready
   | noneGaveUp _ _ call =>
-    exact gaveUp aR aM cB hH kK cC call ⟨⟨safe.1, safe.2.1, safe.2.2.1, ready⟩, h.2⟩
+    exact gaveUp aR aM cB hH kK cC call (h.decoder ready)
   | someEvent _ ev read =>
     rw [ev] at report
-    exact decoded aR aM cB hH kK cC read report ⟨⟨safe.1, safe.2.1, safe.2.2.1, ready⟩, h.2⟩
+    exact decoded aR aM cB hH kK cC read report (h.decoder ready)
 
 theorem readMessage {done} (run : rules.Http1.read_message aR aM cB hH kK cC s = ok (done, next)) :
     Observed origin s → Observed origin next := by
@@ -215,13 +213,11 @@ theorem readMessage {done} (run : rules.Http1.read_message aR aM cB hH kK cC s =
   case startedServer beginRead _ _ _ _ _ _ _ t eq =>
     rw [(Prod.mk.inj eq).2]
     intro h
-    have safe := h.1
-    exact stepRead aR aM cB hH kK cC t ⟨⟨safe.1, safe.2.1, safe.2.2.1, safe.2.2.2.begin beginRead⟩, h.2⟩
+    exact stepRead aR aM cB hH kK cC t (h.decoder (h.ready.begin beginRead))
   case startedClient beginRead _ _ _ _ _ _ _ t eq =>
     rw [(Prod.mk.inj eq).2]
     intro h
-    have safe := h.1
-    exact stepRead aR aM cB hH kK cC t ⟨⟨safe.1, safe.2.1, safe.2.2.1, safe.2.2.2.response beginRead⟩, h.2⟩
+    exact stepRead aR aM cB hH kK cC t (h.decoder (h.ready.response beginRead))
   all_goals grind only [→ (@endStream origin), → (@release origin)]
 
 theorem receive {done} (run : rules.Http1.receive aR aM cB hH kK cC s = ok (done, next)) :
