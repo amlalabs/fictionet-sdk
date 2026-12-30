@@ -301,7 +301,7 @@ section, and the additional section has no other RR (RFC 2181 6.1, RFC 1034
 4.3.2 step 6). -/
 theorem done_addrs (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI) :
     ∀ {config s on query ask m q Q asked t len1 s1 self1 rp1 L},
-      DnsResponderLookupContent.DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L →
+      DnsResponderLookupDone.DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L →
       Dns.AdditionalAddresses (UsableNow MI s) (DnsResponderLookupDone.fullOf config.udp_payload Q rp1 q L) ∧
         Dns.AdditionalLocal (UsableNow MI s) (DnsResponderLookupDone.fullOf config.udp_payload Q rp1 q L) := by
   intro config s on query ask m q Q asked t len1 s1 self1 rp1 L hc
@@ -354,7 +354,7 @@ theorem done_noDup_of (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponder
     {query : Slice U8} {ask : responder.Ask}
     {m : Dns.Message} {q : Dns.Question} {Q : responder.read.Query} {asked : responder.read.Asked} {t : S}
     {len1 : Usize} {s1 : Slice U8} {self1 : responder.Server M Z R B O S X} {rp1 : responder.write.Reply}
-    {L : Secs} (hc : DnsResponderLookupContent.DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L)
+    {L : Secs} (hc : DnsResponderLookupDone.DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L)
     (han : L.an.Pairwise (fun a b => ¬ Dns.SameRR a b)) (hns : L.ns.Pairwise (fun a b => ¬ Dns.SameRR a b))
     (hgl : L.gl.Pairwise (fun a b => ¬ Dns.SameRR a b)) (hex : L.ex.Pairwise (fun a b => ¬ Dns.SameRR a b))
     (hans : ∀ a ∈ L.an, ∀ b ∈ L.ns, ¬ Dns.SameRRSet a b) :

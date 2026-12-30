@@ -18,7 +18,7 @@ variable {M Z R B O S X : Type} {MI : responder.Memory M Z R B O S X} {config : 
 theorem answer_returns (hlaw : DnsResponderArena.MemoryLawful MI) (good : StoreGood MI config s) (on : responder.Transport) (ask : responder.Ask)
     (isQuery : query.length + 65600 ≤ Usize.max) (isOut : out.length + 65600 ≤ Usize.max) :
     ∃ outcome s' out', responder.resolve.Server.answer MI s on query out ask = ok (outcome, s', out') := by
-  obtain ⟨long, -, enough, isLong⟩ := longer_buffer isOut
+  obtain ⟨long, -, enough, isLong⟩ := DnsResponderFinish.longer_buffer isOut
   obtain ⟨outcome, _, _, run, -, -, -, serves⟩ :=
     (DnsResponderLookupMeets.contracts MI hlaw).answer hlaw config s on query long ask good enough isLong isQuery
   obtain ⟨_, _, _, run, -⟩ := answer_elsewhere (other := out) (fun _ noRoom => by subst noRoom; exact serves (Slice.new _) 0) run
@@ -32,7 +32,7 @@ theorem answer_or_fail_returns (hlaw : DnsResponderArena.MemoryLawful MI) (good 
   · obtain ⟨_, rfl⟩ := noRoom
     have writes := answer_writes hlaw (DnsResponderLookup.storeGood_rowsShort MI hlaw good) answer
     obtain ⟨q, _, reads⟩ := DnsResponderRead.read_events query isQuery (by simpa [wireOf] using (answered_query answer nofun).1)
-    obtain ⟨_, _, _, _, error, -⟩ := error_short hlaw (DnsResponderUndecoded.store_ready MI _ _ (writes.frame.good good)) q .Tcp
+    obtain ⟨_, _, _, _, error, -⟩ := error_short hlaw (writes.frame.good good) q .Tcp
       (query := query) (by omega) (rcode := responder.write.SERVFAIL) (by rw [DnsEffect.Responder.Write.SERVFAIL_val]; decide) (writes.length ▸ isOut)
     exact ⟨_, _, _, (answer_or_fail_effect ..).mpr (.failed answer reads.ok_eq error)⟩
   · exact ⟨_, _, _, (answer_or_fail_effect ..).mpr (.answered answer fun length is => noRoom ⟨length, is⟩)⟩

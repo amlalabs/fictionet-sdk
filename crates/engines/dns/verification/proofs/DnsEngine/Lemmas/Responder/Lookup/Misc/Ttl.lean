@@ -441,7 +441,7 @@ theorem done_ttls (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
       fst := (fun _ => rfl),
       one := (fun a ha => by cases ha),
       kind := (fun a ha => by cases ha) } L hb
-  have hHT : DnsResponderStore.HeldTtls (dataOf MI s).held := hc.1.ttls
+  have hHT : DnsResponderStore.HeldTtls (dataOf MI s).held := hc.good.ttls
   have hrec : (fullOf config.udp_payload Q rp1 q L).records =
       (fullOf config.udp_payload Q rp1 q L).answer ++
         ((fullOf config.udp_payload Q rp1 q L).authority ++ (fullOf config.udp_payload Q rp1 q L).additionalRRs) := by

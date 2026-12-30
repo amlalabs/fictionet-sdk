@@ -753,7 +753,7 @@ every authority RR of a complete answer is required authority
 (`Dns.AuthorityRequired`). -/
 theorem done_auth (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI) :
     ∀ {config s on query ask m q Q asked t len1 s1 self1 rp1 L},
-      DnsResponderLookupContent.DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L →
+      DnsResponderLookupDone.DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L →
         ∀ r ∈ L.ns, Dns.AuthorityRequired m (DnsResponderLookupDone.fullOf config.udp_payload Q rp1 q L) r := by
   intro config s on query ask m q Q asked t len1 s1 self1 rp1 L hc r hr
   have hne : L.ns ≠ [] := List.ne_nil_of_mem hr

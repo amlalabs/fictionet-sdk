@@ -18,6 +18,36 @@ namespace DnsResponderLookupDone
 
 variable {M Z R B O S X : Type}
 
+/-- The message `m` that came as `query` is a query with one question `q`, with no OPT record or one of version 0. The server read it as `Q`, whose
+question is `asked`, and put its name as `len1` octets at the front of the stage `s1`. -/
+structure QuestionTaken (MI : responder.Memory M Z R B O S X) (config : responder.Config) (s : responder.Server M Z R B O S X) (query : Slice U8)
+    (m : Dns.Message) (q : Dns.Question) (Q : responder.read.Query) (asked : responder.read.Asked) (t : S) (len1 : Usize) (s1 : Slice U8) :
+    Prop where
+  good : DnsResponderStore.StoreGood MI config s
+  decode : Dns.decodeLenient (wireOf query.val) = .ok m
+  qr_false : m.header.qr = false
+  opcode_zero : m.header.opcode.val = 0
+  question_eq : m.question = [q]
+  opt_version_zero : ∀ o, m.opt? = some o → o.version.val = 0
+  read_ok : responder.read.read query = ok Q
+  id_eq : Q.id.val = Dns.be16 (wireOf query.val) 0
+  flags_eq : Q.flags.val = Dns.be16 (wireOf query.val) 2
+  kind_eq : asked.kind.val = q.qtype.val
+  class_eq : asked.class.val = q.qclass.val
+  opt_none : m.opt? = none → Q.opt_present = false ∧ Q.opt = none
+  opt_some : ∀ o, m.opt? = some o → Q.opt_present = true ∧ ∃ op, Q.opt = some op ∧
+    op.payload.val = o.udpPayloadSize.val ∧
+    op.ttl.val / 2 ^ 16 % 256 = o.version.val ∧ (op.ttl.val / 2 ^ 15 % 2 == 1) = o.dnssecOk
+  stage_ref : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref t = ok s1
+  qname_len : len1.val = q.qname.flat.length
+  stage_len_eq : ∀ st0, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st0 → s1.length = st0.length
+  qname_at : Dns.Wire.At (wireOf (s1.val.take len1.val)) 0 q.qname.flat
+
+theorem QuestionTaken.name_valid {MI : responder.Memory M Z R B O S X} {config : responder.Config} {s : responder.Server M Z R B O S X}
+    {query : Slice U8} {m : Dns.Message} {q : Dns.Question} {Q : responder.read.Query} {asked : responder.read.Asked} {t : S} {len1 : Usize}
+    {s1 : Slice U8} (taken : QuestionTaken MI config s query m q Q asked t len1 s1) : q.qname.Valid :=
+  Dns.Wire.decode_question_names taken.decode q (by rw [taken.question_eq]; exact List.mem_singleton_self q)
+
 /-- Where the lookup starts: the store invariant, no record yet, and the
 question's name staged at the front. -/
 theorem lookup_start (MI : responder.Memory M Z R B O S X) {config : responder.Config}

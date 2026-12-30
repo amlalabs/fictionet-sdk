@@ -11,7 +11,7 @@ import DnsEngine.Effect.Responder.Write.Limit
 * `limit_rfc`: `responder::write::limit`, the largest reply the channel
   carries, is `responderLimit` (RFC 1035 4.1.1, 4.2.1 and 4.2.2, RFC 6891
   6.2.3 to 6.2.5) bounded by the server's no-cookie cap.
-* `DnsResponderError.limit_ge`: the limit is at least 512 on every channel.
+* `DnsResponderError.limit_range`: the limit is 512 to 65,535 octets on every channel.
 
 Each reads its call through the call's effect lemma. -/
 
@@ -77,9 +77,9 @@ end DnsResponderNames
 
 namespace DnsResponderError
 
-/-- `limit` is at least 512 on every channel. -/
-theorem limit_ge (on : responder.Transport) (Q : responder.read.Query) (own nocookie : Std.U16) :
-    ∃ l, responder.write.limit on Q own nocookie = ok l ∧ 512 ≤ l.val := by
+/-- `limit` is 512 to 65,535 octets on every channel. -/
+theorem limit_range (on : responder.Transport) (Q : responder.read.Query) (own nocookie : Std.U16) :
+    ∃ l, responder.write.limit on Q own nocookie = ok l ∧ 512 ≤ l.val ∧ l.val ≤ 65535 := by
   obtain ⟨l, hl, hv⟩ := DnsResponderNames.limit_rfc on Q own nocookie
   refine ⟨l, hl, ?_⟩
   rw [hv]

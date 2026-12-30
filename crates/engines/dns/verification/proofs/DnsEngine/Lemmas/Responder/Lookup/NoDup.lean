@@ -361,7 +361,7 @@ theorem done_tail (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
     {query : Slice U8} {ask : responder.Ask}
     {m : Dns.Message} {q : Dns.Question} {Q : responder.read.Query} {asked : responder.read.Asked} {t : S}
     {len1 : Usize} {s1 : Slice U8} {self1 : responder.Server M Z R B O S X} {rp1 : responder.write.Reply}
-    {L : Secs} (hc : DnsResponderLookupContent.DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L) :
+    {L : Secs} (hc : DnsResponderLookupDone.DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L) :
     L.ns.Pairwise (fun a b => ¬ Dns.SameRR a b) ∧ L.gl.Pairwise (fun a b => ¬ Dns.SameRR a b) ∧
       L.ex.Pairwise (fun a b => ¬ Dns.SameRR a b) := by
   obtain ⟨I0, hrc0, hn0, hF⟩ := DnsResponderLookupMisc.done_start MI hc

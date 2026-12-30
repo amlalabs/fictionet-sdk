@@ -41,7 +41,7 @@ variable {M Z R B O S X : Type}
 (RFC 2181 5), the premise of `done_noDup`. -/
 def AnswerNoDup (MI : responder.Memory M Z R B O S X) : Prop :=
   ∀ {config s on query ask m q Q asked t len1 s1 self1 rp1 L},
-    DnsResponderLookupContent.DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L →
+    DnsResponderLookupDone.DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L →
       L.an.Pairwise (fun a b => ¬ Dns.SameRR a b)
 
 end DnsResponderLookupMeets

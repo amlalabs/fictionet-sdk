@@ -156,9 +156,13 @@ theorem doneGroups (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
   glue := fun hc => done_glue_of_auth MI hlaw hc (DnsResponderLookupAuthWalk.done_auth MI hlaw hc)
   loop := done_loopSignalled MI hlaw
 
+/-- Every complete answer of the zone lookup says what it must. -/
+theorem doneContent (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI) : DoneContent MI :=
+  doneContent_of_groups MI (doneGroups MI hlaw)
+
 /-- The contracts of the responder's calls. -/
 def contracts (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI) : AnswerContracts MI :=
-  DnsResponderLookupDone.contracts_of_content MI hlaw (DnsResponderLookupReturns.follows hlaw) (doneContent_of_groups MI (doneGroups MI hlaw))
+  DnsResponderLookupDone.contracts_of_content MI hlaw (DnsResponderLookupReturns.follows hlaw) (doneContent MI hlaw)
 
 /-- The DNS responder meets the RFCs (`MeetsRfc`). -/
 theorem responder_meets_rfc (MI : responder.Memory M Z R B O S X) : MeetsRfc MI := fun hlaw =>

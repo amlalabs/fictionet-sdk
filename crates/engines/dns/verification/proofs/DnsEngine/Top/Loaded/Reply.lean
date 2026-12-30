@@ -1,7 +1,5 @@
 import DnsEngine.Top.Loaded.Lookup
-import DnsEngine.Lemmas.Responder.Lookup.Done
-import DnsEngine.Lemmas.Responder.Lookup.Misc.Sections
-import DnsEngine.Lemmas.Responder.Lookup.Send
+import DnsEngine.Top.Responder.LookupMeets
 
 /-! # The server that runs answers what was loaded
 
@@ -66,23 +64,6 @@ theorem fullOf_eq {query : Slice U8} {q : Dns.Message} {n : Dns.Name} {Q : respo
   simp only [fullOf, written, optFor, noOpt, DnsResponderTrunc.reply, replyTo, asks.question, header]
   rfl
 
-/-- `finish` writes a complete answer to a query that has no OPT record, if it has 512 octets at most and `out` has room for it. -/
-theorem finish_writes {s : responder.Server M Z R B O S X} {Q : responder.read.Query} {rp : responder.write.Reply} {q : Dns.Question}
-    {L : Secs} {config : responder.Config} {s0 : responder.Server M Z R B O S X} {out : Slice U8}
-    (after : Followed MI config s0 q false s rp) (built : Built MI s rp L) (noOpt : Q.opt = none)
-    (fits : Dns.Wire.MessageFits (fullOf config.udp_payload Q rp q L)) (rules : Dns.SenderRules (fullOf config.udp_payload Q rp q L))
-    (inUdp : (Dns.Encode.message (fullOf config.udp_payload Q rp q L)).length ≤ 512)
-    (inOut : (Dns.Encode.message (fullOf config.udp_payload Q rp q L)).length ≤ out.length) (outMax : out.length + 65600 ≤ Usize.max) :
-    ∃ length s' out', responder.write.Server.finish MI s Q rp .Udp .AsNeeded out = ok (.Reply length, s', out') ∧
-      Wrote length out' (fullOf config.udp_payload Q rp q L) := by
-  obtain ⟨room, isLimit, isRoom⟩ := DnsResponderNames.limit_rfc .Udp Q s.config.udp_payload s.config.udp_reply_bytes
-  obtain ⟨_, _, rows⟩ := id built
-  obtain ⟨length, scratch, out', sized, -, wrote⟩ := sized_whole MI (by simp only [fullOf, hdrOf, optFor, after.opt_eq]; rfl)
-    (staged_of_built built after.question after.opt_eq after.stage_max) rows.glue_len rows.extra_len
-    fits rules (by rw [isRoom, noOpt]; dsimp only; omega) inOut outMax
-  exact ⟨length, _, out', (DnsEffect.Responder.Write.finish_effect MI _ _ _ _ _ _ _ _ _).mpr
-    ⟨_, _, (DnsEffect.Responder.Write.room_effect ..).mpr (.asNeeded isLimit), .plain after.opt_eq sized⟩, wrote⟩
-
 /-- The server that runs answers what was loaded. -/
 theorem engine_answers (hlaw : DnsResponderArena.MemoryLawful MI) : AnswersWhatWasLoaded (engine MI) := by
   intro most zone handle loads s loaded inet query out ask q n isQuery isOut decoded asks known few undelegated reply inUdp inOut
@@ -125,7 +106,7 @@ theorem engine_answers (hlaw : DnsResponderArena.MemoryLawful MI) : AnswersWhatW
   have noError : rp1.rcode.val = 0 := (congrArg UScalar.val rcode).trans DnsEffect.Responder.Write.NOERROR_val
   have fromZones : AllFrom (dataOf MI s).held (onlyAnswer (addressesAt n loads)) :=
     ⟨fun x mem => .inl ⟨x, held.from_zones inet n x (by simpa [onlyAnswer, Secs.all, Secs.empty] using mem), rfl⟩, by simp [onlyAnswer, Secs.empty]⟩
-  have fits := DnsResponderLookupMisc.done_fits MI hlaw (on := .Udp) {
+  obtain ⟨few', isContent⟩ := DnsResponderLookupMeets.doneContent MI hlaw (on := .Udp) {
     good, decode := decoded, qr_false := asks.query, opcode_zero := asks.opcode, question_eq := asks.question
     opt_version_zero := by simp [noOpt]
     not_xfr := notTransfer
@@ -133,13 +114,18 @@ theorem engine_answers (hlaw : DnsResponderArena.MemoryLawful MI) : AnswersWhatW
     read_ok := route.read_ok, id_eq := route.id_val, flags_eq := route.flags_val, kind_eq := route.kind_eq, class_eq := route.class_eq
     opt_none := route.opt_none, opt_some := route.opt_some, stage_ref := viewed, qname_len := isLength, stage_len_eq := sameStage
     qname_at := atFront, follow_ok := follow, built := answered.built, all_from := fromZones }
-  have whole : 12 ≤ query.val.length := by simpa [wireOf] using (DnsResponderQuery.decoded_header _ _ _ decoded).1
-  have rules := DnsResponderLookupSend.senderRules_built MI good query whole Q route.id_val route.flags_val config.udp_payload rp1
-    (by omega) (addressQuestion n) _ fromZones
+  have is := isContent (Slice.new _)
   have isReply : fullOf config.udp_payload Q rp1 (addressQuestion n) (onlyAnswer (addressesAt n loads)) = replyTo q (addressesAt n loads) :=
     fullOf_eq decoded asks route.id_val route.flags_val noError aa after.opt_eq
-  obtain ⟨length, _, _, finish, wrote⟩ := finish_writes after answered.built noOptQ fits rules (isReply ▸ inUdp) (isReply ▸ inOut) isOut.short
-  exact ⟨length, _, _, routed.trans (standard_done hlaw isInet after.opt_eq follow finish),
-    (wrote_eq wrote).trans (congrArg Dns.Encode.message isReply)⟩
+  rw [← after.config_eq] at is isReply
+  obtain ⟨_, _, -, enough, chosen, -, sends⟩ := (sendable_of_built hlaw answered.built after.question (by simp [after.opt_eq]) after.stage_max
+    after.rows_pos few' is.referral is.fits is.send is.rules).as_needed hlaw .Udp
+  have sameLength := congrArg (fun reply => (Dns.Encode.message reply).length) isReply
+  obtain rfl := chosen.eq_whole ((sameLength.trans_le inUdp).trans enough)
+  obtain ⟨_, _, _, finish, sent, -⟩ := sends isOut.short
+  have finish := routed.trans (standard_done hlaw isInet after.opt_eq follow finish)
+  cases sent with
+  | whole wrote => exact ⟨_, _, _, finish, wrote.octets.trans (congrArg Dns.Encode.message isReply)⟩
+  | noRoom isLength over => exact absurd inOut (not_le.mpr (isLength.trans sameLength ▸ over))
 
 end DnsLoaded

@@ -440,7 +440,7 @@ there whole, and for a SIG or ANY query every held SIG at the owner of a
 SIG there. -/
 theorem done_rrsets (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI) :
     ∀ {config s on query ask m q Q asked t len1 s1 self1 rp1 L},
-      DnsResponderLookupContent.DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L →
+      DnsResponderLookupDone.DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L →
       ∀ addresses, Dns.AnswerRRSetsComplete ((respOf config addresses).withData (dataOf MI s)).held m
         (DnsResponderLookupDone.fullOf config.udp_payload Q rp1 q L) := by
   intro config s on query ask m q Q asked t len1 s1 self1 rp1 L hc addresses

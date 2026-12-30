@@ -353,12 +353,10 @@ theorem formerr_echo (MI : responder.Memory M Z R B O S X)
     first_asked_received query [q0] hrq Q evs hk h evsQ rest hevs hqm hhead q0 [] rfl
   have hfirst := _hfa.first_eq; have hstart := _hfa.start_12; have hkind := _hfa.kind_eq; have hclass := _hfa.class_eq
   have hat := _hfa.name_at; have hle := _hfa.name_fits; have hv := _hfa.name_valid
-  obtain ⟨s, back, hm, _hr5⟩ := echo_finish_b MI self Q Q.opt_present on query out asked q0 responder.write.FORMERR hlaw st0 hst0 hstl
+  obtain ⟨s, back, hm, _hr5⟩ := echo_finish MI self Q on query out (opt := Q.opt_present) (any := .All) asked q0 responder.write.FORMERR hlaw st0 hst0 hstl
       hmax0 hrows1 hsec hmax hat hle hv hstart hkind.symm hclass.symm
       (Or.inl (by simp [DnsEffect.Responder.Write.FORMERR_val, Dns.Rcode.yxDomain])) hout hout'
-  obtain ⟨len1, s1, hexp, _hr6⟩ := _hr5; obtain ⟨len, self', out', _hr7⟩ := _hr6
-  obtain ⟨hfin, hfr, hol, _hr8⟩ := _hr7; obtain ⟨hw, hfits, hsend, _hr9⟩ := _hr8
-  obtain ⟨hrcv, hlenE⟩ := _hr9
+  obtain ⟨len1, s1, hexp, len, self', out', ⟨hfin, -, hol, hw, hfits, hsend, (hrcv : _ = responder.write.FORMERR.val), hlenE⟩, hfr⟩ := _hr5
   have hmal := malformed_echo MI self Q query on out (by rw [hopv]; exact hop) hqd1 hqs1 asked hfirst
     s back hm len1 s1 hexp
   refine ⟨{
@@ -366,14 +364,14 @@ theorem formerr_echo (MI : responder.Memory M Z R B O S X)
     frame := hfr, out_len := hol, serves := fun p t hopq hsup => ?_ }⟩
   have formErrVal : responder.write.FORMERR.val = Dns.Rcode.formErr := by
     rw [DnsEffect.Responder.Write.FORMERR_val]; rfl
-  have hH : (echoMsgB self.config.udp_payload Q responder.write.FORMERR q0 Q.opt_present).header =
+  have hH : (echoMsg self.config.udp_payload Q responder.write.FORMERR q0 Q.opt_present).header =
       Dns.decodeHeader (Dns.beBytes 2 Q.id.val ++
         Dns.beBytes 2 (flagWord Q.flags.val responder.write.FORMERR.val)) := by
-    simp [echoMsgB, hdrOf, DnsResponderTrunc.reply, flagsAT_ff]
-  have hopt : (echoMsgB self.config.udp_payload Q responder.write.FORMERR q0 Q.opt_present).opt? =
+    simp [echoMsg, hdrOf, DnsResponderTrunc.reply, flagsAT_ff]
+  have hopt : (echoMsg self.config.udp_payload Q responder.write.FORMERR q0 Q.opt_present).opt? =
       (if Q.opt_present then some (optOf self.config.udp_payload responder.write.FORMERR.val (doOf Q) false)
         else none) := by
-    unfold echoMsgB; rw [DnsResponderTrunc.reply_opt]
+    unfold echoMsg; rw [DnsResponderTrunc.reply_opt]
   have _hho := header_octets query.val h12 Q.id.val Q.flags.val
     responder.write.FORMERR.val hid hfl
   have eqr := _hho.qr; have eid := _hho.id_val; have eop := _hho.opcode_val; have erd := _hho.rd
@@ -389,8 +387,8 @@ theorem formerr_echo (MI : responder.Memory M Z R B O S X)
   have hsupB : p.supportedOpcode (Dns.Run.receivedOpcode (wireOf query.val)) = true := by
     rw [hsup]; simp [Dns.Run.receivedOpcode, hop]
   refine served_undecoded p hopq t query err hd _ len out' hw hfits hsend ?_
-    (DnsResponderServed.rules_no_records _ (by simp [echoMsgB, DnsResponderTrunc.reply])
-      (by simp [echoMsgB, DnsResponderTrunc.reply]) (by unfold echoMsgB; rw [DnsResponderTrunc.reply_additionalRRs]))
+    (DnsResponderServed.rules_no_records _ (by simp [echoMsg, DnsResponderTrunc.reply])
+      (by simp [echoMsg, DnsResponderTrunc.reply]) (by unfold echoMsg; rw [DnsResponderTrunc.reply_additionalRRs]))
     (by rw [hH]; exact ead) (le_trans hlenE (by norm_num))
   refine undecoded_reply_of p (wireOf query.val) _ (by simpa [wireOf] using h12) (by omega) err
     (by rw [hopq]; exact hd) (by rw [hH]; exact eqr) (by rw [hH]; exact eid) (by rw [hH]; exact eop)
@@ -400,7 +398,7 @@ theorem formerr_echo (MI : responder.Memory M Z R B O S X)
   intro qs hqs
   rw [hrq, Option.some.injEq] at hqs
   subst hqs
-  exact Or.inl (by simp [echoMsgB, DnsResponderTrunc.reply])
+  exact Or.inl (by simp [echoMsg, DnsResponderTrunc.reply])
 
 /-- RFC 1035 4.1.1, RFC 1034 6.2.1, RFC 9619 4, RFC 6891 6.1.1 and 7, RFC 3225
 3: to octets of a header with QR clear that do not decode, with OPCODE QUERY,

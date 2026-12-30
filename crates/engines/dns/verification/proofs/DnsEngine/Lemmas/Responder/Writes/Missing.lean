@@ -1,6 +1,5 @@
 import DnsEngine.Lemmas.Responder.Lookup.Missing
-import DnsEngine.Lemmas.Responder.Lookup.Start
-import DnsEngine.Lemmas.Responder.Writes.Answer
+import DnsEngine.Lemmas.Responder.Writes.Taken
 
 /-! # The query whose name is reported as missing
 
@@ -37,22 +36,6 @@ theorem finish_never_missing {query : responder.read.Query} {reply : responder.w
   cases run with
   | plain _ run | placed _ _ _ _ run => exact sized run
 
-/-- `answer` looks up no query but one that decodes. -/
-theorem whole_decodes {query : Slice U8} (short : query.val.length + 65600 ≤ Usize.max) {flags : U8} {q : responder.read.Query} {op : U16}
-    {opt : Option responder.read.Opt} {versionOk : Bool} (whole : ReplyTo.Whole query flags q op opt versionOk) :
-    ∃ message, Dns.decodeLenient (wireOf query.val) = .ok message ∧ message.header.qr = false := by
-  obtain ⟨long, isQuery⟩ := DnsResponderAnswer.query_of_head whole.head
-  obtain ⟨_, _, reads⟩ := DnsResponderRead.read_events query short (by simpa [wireOf] using long)
-  have same := reads.ok_eq
-  rw [whole.head.read, ok.injEq] at same
-  subst same
-  obtain ⟨message, decoded⟩ := reads.whole_iff.mp whole.whole
-  refine ⟨message, decoded, ?_⟩
-  rw [(DnsResponderQuery.decoded_header _ _ _ decoded).2]
-  show (Dns.octet (wireOf query.val) 2 / 128 % 2 == 1) = false
-  rw [Nat.div_eq_of_lt isQuery]
-  rfl
-
 /-- A name that `answer` reports is the one that the lookup of the query's question found missing. -/
 theorem answer_missed (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config} (good : DnsResponderStore.StoreGood MI config s)
     {query : Slice U8} (short : query.val.length + 65600 ≤ Usize.max)
@@ -68,44 +51,21 @@ theorem answer_missed (hlaw : DnsResponderArena.MemoryLawful MI) {config : respo
     | plain _ _ _ finish | noQuestion _ _ _ _ finish | unread _ _ _ _ _ _ finish | echoed _ _ _ _ _ _ finish =>
       exact absurd finish finish_never_missing
   | count _ _ _ finish | badVersion _ _ _ finish | transfer _ _ _ _ finish => exact absurd finish finish_never_missing
-  | standard whole _ expanded _ standard =>
+  | standard whole version expanded _ standard =>
     cases (standard_effect MI _ _ _ on truncate out ask _).mp standard with
     | refused _ finish | ended _ _ _ _ _ finish | noRoom _ _ _ _ _ finish | full _ _ finish => exact absurd finish finish_never_missing
     | missing _ follow view' copied =>
-      obtain ⟨message, decoded, isQuery⟩ := whole_decodes short whole
-      obtain ⟨_, _, reads⟩ := DnsResponderBare.decoded_reads query short message decoded isQuery
-      have same := reads.ok_eq
-      rw [whole.head.read, ok.injEq] at same
-      subst same
-      obtain ⟨question, one⟩ := List.length_eq_one_iff.mp (reads.qdcount_val.symm.trans (congrArg UScalar.val expanded.one))
-      obtain ⟨asked, first⟩ := DnsResponderEcho.first_asked query message decoded _ _ reads.kept reads.events question [] one
-      have same := first.first_eq
-      rw [expanded.first, Option.some.injEq] at same
-      subst same
-      -- The name of the question is staged.
-      obtain ⟨stage, view, long, few⟩ := (DnsResponderUndecoded.store_ready MI config s good).stage
-      obtain ⟨_, _, lawful⟩ := hlaw.stage s.arenas.stage
-      have same := lawful.as_ref
-      rw [view, ok.injEq] at same
-      subst same
-      have same := lawful.as_mut
-      rw [expanded.view, ok.injEq, Prod.mk.injEq] at same
-      obtain ⟨rfl, rfl⟩ := same
-      obtain ⟨_, _, expand, length, sameLength, atFront⟩ := DnsResponderLookup.asked_staged first long few short
-      rw [expanded.expand, ok.injEq, Prod.mk.injEq, Option.some.injEq] at expand
-      obtain ⟨rfl, rfl⟩ := expand
-      have written := lawful.write_back _ sameLength
-      have frame := DnsResponderLookup.frame_staged MI s _ _ _ view written sameLength
-      -- The lookup starts there.
+      obtain ⟨message, question, taken⟩ := question_taken hlaw good short whole version expanded
       rw [DnsResponderEchoed.echoReply_noerror_of_empty expanded.empty] at follow
-      obtain ⟨good, empty, -⟩ := DnsResponderLookupDone.lookup_start MI good first.name_valid written length
-        (fun _ isView => by rw [view, ok.injEq] at isView; exact isView ▸ sameLength) atFront _ _ _
-      obtain ⟨answer, n, ⟨valid, isLength, staged⟩, missed⟩ := DnsResponderLookupMissing.follow_missed hlaw one
-        (.start (.start good empty) rfl ⟨first.name_valid, length, fun _ isView => by rw [written, ok.injEq] at isView; exact isView ▸ atFront⟩
-          first.kind_eq first.class_eq) follow
+      obtain ⟨good, empty, -⟩ := DnsResponderLookupDone.lookup_start MI good taken.name_valid taken.stage_ref taken.qname_len
+        taken.stage_len_eq taken.qname_at _ _ _
+      obtain ⟨answer, n, ⟨valid, isLength, staged⟩, missed⟩ := DnsResponderLookupMissing.follow_missed hlaw taken.question_eq
+        (.start (.start good empty) rfl ⟨taken.name_valid, taken.qname_len, fun _ isView => by
+          rw [taken.stage_ref, ok.injEq] at isView; exact isView ▸ taken.qname_at⟩ taken.kind_eq taken.class_eq) follow
+      have frame := (expanded_frame hlaw expanded.view expanded.expand).1
       rw [frame.data] at missed
       obtain ⟨_, same, isName⟩ := DnsResponderLookupDone.copied_isName valid isLength (staged _ view')
       rw [copied, ok.injEq] at same
-      exact ⟨message, question, answer, n, decoded, one, same ▸ isName, missed⟩
+      exact ⟨message, question, answer, n, taken.decode, taken.question_eq, same ▸ isName, missed⟩
 
 end DnsResponderWrites

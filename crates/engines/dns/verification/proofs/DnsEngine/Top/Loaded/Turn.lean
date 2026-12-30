@@ -83,7 +83,7 @@ theorem turn (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Conf
   have rowsShort := DnsResponderLookup.storeGood_rowsShort MI hlaw good
   cases (answer_or_fail_effect MI s query out ask _).mp run with
   | answered answer room =>
-    obtain ⟨long, longer, enough, isLong⟩ := DnsResponderWrites.longer_buffer isOut
+    obtain ⟨long, longer, enough, isLong⟩ := DnsResponderFinish.longer_buffer isOut
     obtain ⟨outcome, _, long', again, same⟩ := DnsResponderWrites.answer_elsewhere (other := long) room answer
     obtain ⟨rfl, rfl, sent⟩ := same longer
     obtain ⟨-, -, -, serves⟩ :=
@@ -109,7 +109,7 @@ theorem turn (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Conf
     | Missing => exact .missing (reported answer)
   | @failed _ _ _ q _ answer read error =>
     have writes := DnsResponderWrites.answer_writes hlaw rowsShort answer
-    obtain ⟨_, _, _, full, again, failure⟩ := DnsResponderWrites.error_short hlaw (DnsResponderUndecoded.store_ready MI _ _ (writes.frame.good good)) q .Tcp
+    obtain ⟨_, _, _, full, again, failure⟩ := DnsResponderWrites.error_short hlaw (writes.frame.good good) q .Tcp
       (query := query) (by omega) (rcode := responder.write.SERVFAIL) (by rw [DnsEffect.Responder.Write.SERVFAIL_val]; decide) (writes.length ▸ isOut)
     rw [error, ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at again
     obtain ⟨rfl, rfl, rfl⟩ := again
@@ -120,7 +120,7 @@ theorem turn (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Conf
     subst same
     cases failure.sent with
     | whole wrote =>
-      have octets := DnsResponderLookupDone.wrote_eq wrote
+      have octets := wrote.octets
       have few := failure.few
       have sizes := congrArg List.length octets
       simp only [wireOf_length, List.length_take, ← wrote.1] at sizes few

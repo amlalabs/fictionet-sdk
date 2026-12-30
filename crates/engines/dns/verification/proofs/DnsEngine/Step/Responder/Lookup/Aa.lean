@@ -530,7 +530,7 @@ end CWalk
 for the zones served here. -/
 theorem done_aa (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI) :
     ∀ {config s on query ask m q Q asked t len1 s1 self1 rp1 L},
-      DnsResponderLookupContent.DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L → ∀ addresses,
+      DnsResponderLookupDone.DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L → ∀ addresses,
         Dns.AaOnlyForServedZones
           (((respOf config addresses).withData (dataOf MI s)).zones.map fun z => (z.1, z.2.1))
           (DnsResponderLookupDone.fullOf config.udp_payload Q rp1 q L) := by
