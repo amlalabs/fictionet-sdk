@@ -116,6 +116,8 @@ enum Sent {
     Ended(End),
     /// Its next hop's hardware address is not known yet.
     Waits,
+    /// A fresh neighbor lookup is needed before it waits.
+    Ask,
     /// The device takes no frame now.
     Blocked,
 }
@@ -628,16 +630,27 @@ where
             return;
         };
         match self.turn(port, at_once) {
-            Turn::Now => {
-                if let Sent::Ended(end) = self.send_from(self.queue.at_hand, held) {
+            Turn::Now => match self.send_from(self.queue.at_hand, held, false) {
+                Sent::Ended(end) => {
                     if !held.is_made {
                         let from = self.queue.at_hand().origin;
                         self.table.count(from, end);
                     }
-                    return;
                 }
-                self.enter();
-            }
+                Sent::Ask => {
+                    if self.send_waiting_for(port, true)
+                        && let Sent::Ended(end) = self.send_from(self.queue.at_hand, held, true)
+                    {
+                        if !held.is_made {
+                            let from = self.queue.at_hand().origin;
+                            self.table.count(from, end);
+                        }
+                        return;
+                    }
+                    self.enter();
+                }
+                Sent::Waits | Sent::Blocked => self.enter(),
+            },
             Turn::AfterOthers => {
                 self.enter();
                 self.send_waiting(port);
@@ -852,12 +865,21 @@ where
     }
 
     /// Sends what waits for `port`, oldest first, until its device takes no
-    /// more.
+    /// more. Packets already waiting on a lookup go first so any stale wait
+    /// is dropped before an unasked packet starts a fresh lookup.
     fn send_waiting(&mut self, port: usize) {
         if let Some(used) = self.table.port_mut(port) {
             used.wake = u64::MAX;
             used.is_blocked = false;
         }
+        if self.send_waiting_for(port, true) {
+            let _ = self.send_waiting_for(port, false);
+        }
+    }
+
+    /// Sends what waits for `port` whose `is_asked` equals `asked`, returning
+    /// `false` when its device takes no more.
+    fn send_waiting_for(&mut self, port: usize, asked: bool) -> bool {
         let mut next = self.queue.first();
         let mut steps = 0;
         while let Some(place) = next
@@ -865,21 +887,23 @@ where
         {
             steps += 1;
             let held = self.queue.slot(place.at).held;
-            if !leaves_by(held.hop, port) {
+            if held.is_asked != asked || !leaves_by(held.hop, port) {
                 next = self.queue.after(place);
                 continue;
             }
-            next = match self.send_from(place.at, held) {
+            next = match self.send_from(place.at, held, !asked) {
                 Sent::Ended(end) => self.drop_for(place, end),
-                Sent::Waits => self.queue.after(place),
-                Sent::Blocked => return,
+                Sent::Waits | Sent::Ask => self.queue.after(place),
+                Sent::Blocked => return false,
             };
         }
+        true
     }
 
     /// Sends the packet in the slot `at`, or the fragments of it that are
-    /// left.
-    fn send_from(&mut self, at: usize, held: Held) -> Sent {
+    /// left. When `allow_fresh` is `false`, returns [`Sent::Ask`] instead of
+    /// starting a new lookup.
+    fn send_from(&mut self, at: usize, held: Held, allow_fresh: bool) -> Sent {
         let now = self.table.now;
         let ms = self.table.now_ms();
         let Hop::Port { port, address } = held.hop else {
@@ -905,6 +929,9 @@ where
                 Sending::Now(link) => link,
                 Sending::Later => {
                     if !held.is_asked {
+                        if !allow_fresh && sent == 0 && !used.link.resolving(next_hop) {
+                            return Sent::Ask;
+                        }
                         used.link.want(ms, &frame);
                     }
                     if !used.link.resolving(next_hop) {
@@ -915,7 +942,9 @@ where
                 }
                 Sending::Never(_) => {
                     if !held.is_asked
-                        && ms < fictionet_core::micros_to_ms(came.total_micros()).saturating_add(1_000)
+                        && ms
+                            < fictionet_core::micros_to_ms(came.total_micros())
+                                .saturating_add(1_000)
                         && used.link.resolution_failed(next_hop)
                     {
                         // The next lookup starts a millisecond after the last.
