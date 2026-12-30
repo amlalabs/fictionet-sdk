@@ -2,13 +2,28 @@ import EngineHttp1Acceptance.Timeouts
 import EngineHttp1Acceptance.FirstInput
 import RestsOnFoundations
 import Http1Engine.Top.Timeouts
+import Http1Engine.Effect.Timeout.Stop
+import Http1Engine.Effect.Timeout.Origins
+import Http1Engine.Effect.Timeout.Limit
 import Http1Engine.Top.Returns
 
 #rests_on_foundations
   Http1EngineRuns.http1_timeout_bounds
   Http1EngineRuns.http1_timeout_history
+  Http1Timeout.http1_step_activity
+  Http1Timeout.http1_step_wait
+  Http1Timeout.http1_step_effects
+  Http1EngineRuns.http1_timeout_space
+  Http1Timeout.http1_clock_limit
+  Http1Timeout.http1_command_wait
+  Http1Timeout.http1_idle_origin
+  Http1Timeout.http1_idle_stop
+  Http1Timeout.http1_delivery_space
+  Http1Timeout.http1_idle_without_pull
   Http1EngineRuns.http1_timeouts
   Http1ClockExample.native_wakes
+  Http1ClockExample.working_restart_refuted
+  Http1ClockExample.silent_release_refuted
   Http1ClockExample.missing_idle_refuted
   Http1ClockExample.missed_step_refuted
   Http1ClockExample.forgotten_wait_refuted

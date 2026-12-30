@@ -34,7 +34,7 @@ private theorem server_new_with_buffers {B : Type}
   simp only [bind_ok, ↓reduceIte, hd, he, ht, hq, hu, connection.Rules.new]
   refine ⟨_, rfl, ?_, by simp⟩
   unfold rules.Http1.takes_command rules.Http1.command_room rules.Http1.room
-  simp [cfg, rules.RULE_WRITES, rules.READ_WRITES, rules.RULE_EVENTS,
+  simp [cfg, rules.RULE_WRITES, rules.READ_WRITES, rules.HEAD_EVENTS,
     fictionet_core.queue.Queue.impl.len, connection.Rules.full,
     usize_add_eq 4#usize 2#usize 6#usize (by simp),
     usize_sub_eq 6#usize 0#usize 6#usize (by simp) (by simp),
@@ -233,7 +233,7 @@ theorem malformed_queue_retry_counterexample :
   have allowed : rules.Http1.room_above sliceRef sliceMut sliceClone hHU kKU fixtureClock s =
       ok true := by
     simp [rules.Http1.room_above, rules.Http1.takes_command, rules.Http1.command_room,
-      rules.Http1.room, s, cfg, rules.RULE_WRITES, rules.READ_WRITES, rules.RULE_EVENTS,
+      rules.Http1.room, s, cfg, rules.RULE_WRITES, rules.READ_WRITES, rules.HEAD_EVENTS,
       fictionet_core.queue.Queue.impl.len, connection.Rules.full,
       usize_add_eq 4#usize 2#usize 6#usize (by simp),
       usize_sub_eq 6#usize 0#usize 6#usize (by simp) (by simp),

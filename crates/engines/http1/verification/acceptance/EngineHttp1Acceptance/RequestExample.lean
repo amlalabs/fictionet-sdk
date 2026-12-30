@@ -73,7 +73,7 @@ theorem client_command_after_encode {client : E} {piece : fictionet_core.piece.P
       simp [rules.Http1.room_above, rules.Http1.takes_command, rules.Http1.command_room, rules.Http1.room,
         fields.live_eq, fields.wire_octets_eq,
         fields.config_eq, fields.server_eq, fields.rules_eq, initial.pending, connection.Rules.full,
-        userLen, wireLen, cfg, rules.RULE_WRITES, rules.READ_WRITES, rules.RULE_EVENTS,
+        userLen, wireLen, cfg, rules.RULE_WRITES, rules.READ_WRITES, rules.HEAD_EVENTS,
         fictionet_core.queue.Queue.impl.len, usize_add_eq 4#usize 2#usize 6#usize (by simp),
         usize_sub_eq 6#usize 0#usize 6#usize (by simp) (by simp),
         usize_sub_eq 128#usize 0#usize 128#usize (by simp) (by simp)]

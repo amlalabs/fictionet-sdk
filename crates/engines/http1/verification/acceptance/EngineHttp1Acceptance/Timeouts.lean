@@ -1,3 +1,5 @@
+import Http1Engine.Effect.Timeout.Effects
+import Http1Engine.Effect.Timeout.Space
 import Http1Engine.Top.Timeouts
 import EngineHttp1Acceptance.IntakeRetry
 import Http1Engine.Effect.Http1.TimeoutOpen
@@ -239,5 +241,105 @@ theorem ignored_receipt_refuted : ¬ Timeouts ignoreReceipt := by
       change primed.last_activity = max 0#u64 1#u64 at fresh
       rw [last] at fresh
       exact (by decide : ¬ (0#u64 : U64) = max 0#u64 1#u64) fresh
+
+/-- The only work in this step is the native Continue release. -/
+private theorem release {s : E} (h : Fresh s) {w : Sending} (time : w.waiting = some 11000#u64) :
+    let pending := { s with write := Write.Body w }
+    let timed := { pending with now := max pending.now 11000#u64 }
+    ∃ after, real.advance timed = ok (true, after) ∧ TickEffect timed after w ∧
+      real.step pending 11000#u64 = ok (true, after) := by
+  intro pending timed
+  have held : Http1EnginePorts.RetryQueues timed :=
+    Http1EnginePorts.new_retryQueues aRU aMU cBU hHU kKU fixtureClock (s := s) h.made
+  have now : timed.now = 11000#u64 := by simp [timed, pending, h.now]
+  obtain ⟨after, move, post⟩ := tick_action aRU aMU cBU hHU kKU fixtureClock (s := timed)
+    h.live (by simp [timed, pending, h.below]) held (by simp [Space, timed, pending, h.user, h.wire])
+    (w := w) rfl (by simp [writeTickDue, timed, pending, h.now, time])
+  have live : after.connection.live = true := by rw [post.live]; exact h.live
+  have client : after.server = false := post.client.trans h.client
+  have room : Space after 4 := by
+    have size := post.sent.len
+    simp [timed, pending, h.user] at size
+    simp [Space, size, post.wire, timed, pending, h.wire]
+  have ready : QuietClient after :=
+    { live, client, read := post.read.trans h.read, below := post.below.trans h.below
+      segment := post.segment.trans h.segment, room
+      budget := by rw [post.pending]; change s.rules.pending.val + 2 ≤ _; rw [h.pending]; scalar_tac
+      tick := by simp [post.body, writeTickDue] }
+  have enabled : IdleEnabled after := by
+    refine ⟨⟨room.1, ?_⟩, by simp [client]⟩
+    simp [post.wire, post.live, timed, pending, h.peer, h.wire]
+  have deadline := idle_deadline aRU aMU cBU hHU kKU fixtureClock
+    (duration := 2000#u64) (due := 12000#u64) (by simp [post.config, timed, pending, h.config, settings])
+    (by simp [post.last, timed, pending, h.last]) enabled
+  have wake := wake_client aRU aMU cBU hHU kKU fixtureClock ready deadline (by simp [post.now, now])
+  rw [post.body, writeAlarm] at wake
+  have rest := (step_before_wake aRU aMU cBU hHU kKU fixtureClock
+    (now := 0#u64) wake (by simp [earliest])).1
+  rw [ite_eq_right (by scalar_tac)] at rest
+  refine ⟨after, move, post, ?_⟩
+  obtain ⟨_, eq, _, step⟩ := first_rule aRU aMU cBU hHU kKU fixtureClock
+    (s := pending) (now := 11000#u64) (effect := fun _ => True) move trivial
+  cases (Prod.mk.inj (Result.ok_injective (move.symm.trans eq))).2
+  exact (step true after).mpr ⟨rfl, false, rest⟩
+
+/-- Restarting the idle clock on every working step also restarts it
+when a local wait expires without any traffic. -/
+private def restart : Driver := { intake true with
+  advance := fun s => do
+    let (did, after) ← real.advance s
+    ok (did, if did then { after with last_activity := after.now } else after)
+  step := fun s now => do
+    let (did, after) ← real.step s now
+    ok (did, if did then { after with last_activity := after.now } else after) }
+
+/-- A working step clears a wait but fails to deliver its notice. -/
+private def silent : Driver := { intake true with
+  step := fun s now => do
+    let (did, after) ← real.step s now
+    if did then
+      match after.write with
+      | .Body w => ok (true, { after with write := .Body { w with waiting := none }, user := s.user })
+      | _ => ok (true, after)
+    else ok (false, after) }
+
+theorem working_restart_refuted : ¬ StepActivity restart := by
+  intro claim
+  obtain ⟨s, h⟩ := opened
+  obtain ⟨w, sent, time⟩ := take h true
+  obtain ⟨after, move, post, step⟩ := release h time
+  let pending := { s with write := Write.Body w }
+  have run : Run restart settings 10000#u64 [(s, .above 10000#u64 request)] pending :=
+    .more (.start h.made) sent
+  have call : restart.step pending 11000#u64 = ok (true, { after with last_activity := after.now }) := by
+    simp only [restart, pending, step, bind_ok, uncurry_apply_pair, ↓reduceIte]
+  cases claim _ _ _ _ run _ _ _ call with
+  | more ran law _ =>
+    simp only [restart, pending, move, bind_ok, uncurry_apply_pair, ↓reduceIte] at ran
+    cases (Prod.mk.inj (Result.ok_injective ran)).2
+    have live : after.connection.live = true := by rw [post.live]; exact h.live
+    obtain ⟨es, push, _, still⟩ := (law.2 live).2
+    cases push.unique post.sent
+    have eq := still (by simp [Traffic, post.wire, post.front, Message, pending, h.read])
+    change after.now = s.last_activity at eq
+    simp [post.now, h.now, h.last] at eq
+
+theorem silent_release_refuted : ¬ StepWait silent := by
+  intro claim
+  obtain ⟨s, h⟩ := opened
+  obtain ⟨w, sent, time⟩ := take h true
+  obtain ⟨after, _, post, step⟩ := release h time
+  let pending := { s with write := Write.Body w }
+  have run : Run silent settings 10000#u64 [(s, .above 10000#u64 request)] pending :=
+    .more (.start h.made) sent
+  have call : silent.step pending 11000#u64 =
+      ok (true, { after with write := .Body { w with waiting := none }, user := s.user }) := by
+    simp only [silent, pending, step, bind_ok, uncurry_apply_pair, ↓reduceIte, post.body]
+  rcases (claim _ _ _ _ run).1 _ _ _ call w 11000#u64 rfl time with same | ended | ⟨_, es, pushed, mem⟩
+  · have eq := congrArg Sending.waiting (Write.Body.inj same)
+    simp [time] at eq
+  · contradiction
+  · cases pushed.unique (Http1EngineLengthBody.Pushed.refl s.user)
+    contradiction
 
 end Http1ClockExample
