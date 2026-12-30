@@ -3826,6 +3826,70 @@ mod tests {
     }
 
     #[test]
+    fn an_answer_to_a_forged_syn_leaves_the_window_scale_of_the_side_s_own_syn() {
+        // 300019677711 (ours>rattle), a simultaneous open: a forged SYN
+        // without Window Scale reaches the peer before ours does, and its
+        // SYN,ACK for that one has no Window Scale either.
+        let past_the_edge = |scale: Option<u8>, len: usize| {
+            let (mut ours, ip) = syn_packet();
+            ours.options.wscale = Some(8);
+            let back = wire::Ip {
+                src: ip.dst,
+                dst: ip.src,
+                ..ip.clone()
+            };
+            let mut theirs = Tcp {
+                sport: ours.dport,
+                dport: ours.sport,
+                seq: 500,
+                ..ours.clone()
+            };
+            theirs.options.wscale = scale;
+            let forged = Tcp {
+                seq: 40_000,
+                options: wire::TcpOptions::default(),
+                ..ours.clone()
+            };
+            let to_forged = Tcp {
+                ack: 40_001,
+                flags: flag::SYN | flag::ACK,
+                options: wire::TcpOptions::default(),
+                ..theirs.clone()
+            };
+            let ack = Tcp {
+                seq: 501,
+                ack: ours.seq + 1,
+                flags: flag::ACK,
+                window: 100,
+                options: wire::TcpOptions::default(),
+                ..theirs.clone()
+            };
+            let text = Tcp {
+                seq: ours.seq + 1,
+                ack: 501,
+                flags: flag::ACK,
+                options: wire::TcpOptions::default(),
+                payload: vec![0; len],
+                ..ours
+            };
+            let mut monitor = Monitor::default();
+            monitor.sent_tcp(0, Direction::In, &back, &theirs);
+            monitor.sent_tcp(1, Direction::Out, &ip, &ours);
+            monitor.delivered(2, &back, &theirs);
+            monitor.delivered(3, &ip, &forged);
+            monitor.sent_tcp(3, Direction::In, &back, &to_forged);
+            monitor.delivered(4, &back, &to_forged);
+            monitor.delivered(5, &ip, &ours);
+            monitor.sent_tcp(6, Direction::In, &back, &ack);
+            monitor.delivered(7, &back, &ack);
+            monitor.sent_tcp(8, Direction::Out, &ip, &text);
+            monitor.violations.iter().any(|v| v.rule == "window")
+        };
+        assert!(!past_the_edge(Some(7), 1_000), "100 << 7 is 12,800 octets");
+        assert!(past_the_edge(None, 1_000), "control: a SYN without scaling");
+    }
+
+    #[test]
     fn a_second_syn_ack_leaves_the_first_ones_window_scale() {
         // DST 1435500001759 (gvisor>ours): the SYN,ACK with Window Scale 7
         // and a window of 2944, then its ACK with 2944 (376832 octets); a

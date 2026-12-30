@@ -1809,6 +1809,30 @@ mod tests {
     }
 
     #[test]
+    fn a_syn_ack_sent_twice_acknowledged_the_syn_the_first_time() {
+        // 300019693977 (smol>ours): two copies of the SYN,ACK arrive, and the
+        // path refuses all the text, so the peer has nothing more to say.
+        let run = |first: u8| {
+            let syn_ack = flag::SYN | flag::ACK;
+            vec![
+                seen(1, Out, true, (500, 0, flag::SYN, 0)),
+                seen(2, In, false, (100, 501, first, 0)),
+                seen(3, Out, true, (501, 101, flag::ACK, 0)),
+                seen(4, In, false, (100, 501, syn_ack, 0)),
+            ]
+        };
+        assert!(acks_below_its_sequence(&run(flag::SYN | flag::ACK)).is_none());
+        // Without a SYN, SYN-SENT drops a segment, its ACK unread.
+        assert!(acks_below_its_sequence(&run(flag::ACK)).is_some());
+        // 1447500000296: each SYN,ACK of ours is answered with <SEQ=ISS>.
+        let answered = [
+            seen(1, Out, true, (500, 101, flag::SYN | flag::ACK, 0)),
+            seen(2, In, false, (100, 501, flag::ACK, 0)),
+        ];
+        assert!(acks_below_its_sequence(&answered).is_some());
+    }
+
+    #[test]
     fn a_hold_reads_to_the_end_after_its_wait() {
         use crate::app::Mode;
         // DST 1448800009288: the guest's `hold` sleeps, then reads to the end.
