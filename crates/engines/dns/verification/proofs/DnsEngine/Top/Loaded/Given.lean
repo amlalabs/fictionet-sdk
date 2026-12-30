@@ -19,7 +19,7 @@ later reply. `RefusedForAReason` says when a load is refused, and that a handle 
 twice is one record (`Serves.once`), and names that differ in the case of their letters are one name (RFC 4343, section 3).
 
 Not said, and so open:
-* which queries get a reply, and which of them SERVFAIL or REFUSED;
+* which queries get SERVFAIL or REFUSED;
 * the replies of `serve` and `answer_truncated`, but for what other statements say of them. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
