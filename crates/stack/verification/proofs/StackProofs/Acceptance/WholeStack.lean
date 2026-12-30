@@ -109,7 +109,8 @@ instance of the same text. `StepOf` is the native one.
 * When an ARP request goes again and when it is given up, beyond Link's rules: RFC 826 sets no time.
 * The clauses that read octets are the plain cases. `StreamGone` is for the first octets of a connection
   over IPv4 after an answer without options; `ResetCame` and `OctetsCame` are for bare IPv4, a
-  header without options, and the first segments of a connection; `SynAgain` is for bare IP; the
+  header without options, and the first segments of a connection of which nothing came inside the host (no SYN, for a reset);
+  `SynAgain` is for bare IP; the
   retransmission of a SYN on Ethernet is judged by TCP's record (`TcpLate`).
 * Data that waits while the octet of a zero window probe is not acknowledged: when the window then
   opens by a few octets, no clause says how soon they go (`Waits` in `Late.lean`), so the stack's delay

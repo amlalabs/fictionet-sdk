@@ -54,8 +54,8 @@ theorem oneSyn_refuted_by_a_second_dial (sources : fictionet_layer_link.Sources)
   obtain ⟨g₂, r₂, more₃, told₃, n₃, before₂, _, rfl, _, shownC, tellsC, _⟩ := Replay.last before₃
   obtain ⟨g₁, r₁, more₂, told₂, n₂, before₁, _, rfl, _, shownA, tellsA, _⟩ := Replay.last before₂
   obtain ⟨g₀, r₀, before₀, first⟩ := one_poll bare before₁ callP quietP
-  obtain ⟨d, k⟩ := known early before₀
-  have one := first d k.waiting (by rw [k.fresh.now]; decide)
+  obtain ⟨outward, d, k⟩ := known early before₀
+  obtain ⟨one, outward⟩ := first d outward k.waiting (by rw [k.fresh.now]; decide)
   have w := one.waits
   have tcpA := tellsA.1
   rw [callA] at tcpA
@@ -103,7 +103,9 @@ theorem oneSyn_refuted_by_a_second_dial (sources : fictionet_layer_link.Sources)
       · show told₃.dials = _; rw [is₃]; simp [Program.opened, dials₂]
       · show told₃.timeout h = _; rw [is₃]; simp [Program.opened, put, options₂, newTcpOptions]
       · show (told₃.got ++ (oneSyn c).read.map _).length = _; rw [is₃, stillC.1, List.map_nil, List.append_nil]; rfl
-    have two := last _ waits (by show (oneSyn c).now ≤ _; rw [now₃]; decide)
+    obtain ⟨two, -⟩ := last _ (List.forall_mem_append.mpr ⟨List.forall_mem_append.mpr ⟨outward,
+      List.forall_mem_singleton.mpr (.quiet callA stillA.1)⟩, List.forall_mem_singleton.mpr
+        (.quiet callC stillC.1 ⟨rfl, by rw [value_there]; decide⟩)⟩) waits (by show (oneSyn c).now ≤ _; rw [now₃]; decide)
     obtain ⟨⟨_, _, _, _, went, _⟩, _⟩ := two.gone (by show _ < (oneSyn c).now + _; rw [now₃]; decide)
     have late : ¬ q.now = 0 := by rw [two.at_]; decide
     rw [two.sent, show (if q.now = 0 then q.wrote.take 1 else []) = [] from ite_eq_right late] at went

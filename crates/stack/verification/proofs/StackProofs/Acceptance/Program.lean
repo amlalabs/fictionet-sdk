@@ -349,18 +349,41 @@ containing an IP source address that is invalid by the rules of this section", R
 def TakesFrom (addressing : iface.Addressing) (d : Dial) : Prop :=
   HoldsNow addressing d.source ∧ ¬ HoldsNow addressing d.remote.address ∧ ¬ DirectedBroadcast addressing d.remote.address
 
-/-- The first frame since the dial, on bare IPv4, resets it, and came in this call. -/
-def ResetCame (s : Settings) (g : Program) (step : Step) (d : Dial) : Prop :=
+/-- The clock in whole milliseconds. -/
+def msOf (now : Int) : Nat := min (now.toNat / 1000) (U64.max - 1)
+
+/-- By the event `e` a packet that is as `carries` says went inside the host, at the time of the dial `d` or later. No frame carries
+it. -/
+def SendsInside (s : Settings) (d : Dial) (carries : List U8 → Prop) (e : IpLayerTop.IpNativeRoutedEv) : Prop :=
+  ∃ now ev taken f packet, e = .inHost now ev taken ∧ msOf d.now ≤ now ∧ IpLayerTop.ipEvolvedDown s.ip (.normal ev) = [.frame f] ∧
+    f.bytes = RfcFormIpReading.ipWire packet ∧ carries packet
+
+/-- A packet that is as `carries` says went inside the host, at the time of the dial `d` or later. -/
+def WentInside (s : Settings) (r : Records) (d : Dial) (carries : List U8 → Prop) : Prop := ∃ e ∈ r.ipLog, SendsInside s d carries e
+
+/-- The first frame since the dial, on bare IPv4, resets it, and came in this call. No SYN of the other end came inside the host
+before IP took the frame: the remote address may have been the host's own for a time, and a socket there may have answered the SYN.
+The handshake is over then, and the reset is judged by its sequence number: "If the RST bit is set and the sequence number is
+outside the current receive window, silently drop the segment" (RFC 9293 3.10.7.4). Another segment inside does not matter: "if
+neither of the SYN or RST bits is set, then drop the segment and return" (3.10.7.3), and after a reset the connection is over as
+well. "Before" is the order of IP's record. That has no place for the dial, so a SYN inside in the millisecond of the dial counts
+though it may have come before it. -/
+def ResetCame (s : Settings) (g : Program) (step : Step) (r : Records) (d : Dial) : Prop :=
   s.medium = .Ip ∧ TakesFrom step.addressing d ∧ g.got.drop d.got = [] ∧
   ∃ at_ seq window frame more, SynOf s.medium g d at_ seq window ∧ step.read = frame :: more ∧
-    frame.length ≤ min g.limit.val s.mtu.val ∧ ResetsSyn d.toFlow seq frame
+    frame.length ≤ min g.limit.val s.mtu.val ∧ ResetsSyn d.toFlow seq frame ∧
+    ¬ ∃ before e after link, r.ipLog = before ++ e :: after ∧
+      SendsInside s d (fun packet =>
+        ComesBack packet d.toFlow ∧ octet (segmentIn (isV6 d.remote.address) packet) 13 / 2 % 2 = 1) e ∧
+      .input (.ipv4 (RfcFormIpReading.ipWire frame) link) ∈ after.flatMap (IpLayerTop.ipNativeRoutedBelow s.ip)
 
 /-- The frames since the dial, on bare IPv4, are the answer to its SYN and the first octets of the
 stream, and the last came in this call. The SYN went out before the call in which its answer came: one that
 comes sooner is refused ("If SEG.ACK =< ISS or SEG.ACK > SND.NXT, send a reset", RFC 9293 3.10.7.3). The octets
-are what follows the 40 of the two headers. -/
-def OctetsCame (s : Settings) (g : Program) (step : Step) (d : Dial) : Prop :=
-  s.medium = .Ip ∧ step.read ≠ [] ∧
+are what follows the 40 of the two headers. No packet of the other end came inside the host since the dial: else the
+octets may be of a stream that this connection does not have. -/
+def OctetsCame (s : Settings) (g : Program) (step : Step) (r : Records) (d : Dial) : Prop :=
+  s.medium = .Ip ∧ step.read ≠ [] ∧ ¬ WentInside s r d (ComesBack · d.toFlow) ∧
   ∃ at_ seq window theirs answer data, (g.got.drop d.got).map Prod.snd ++ step.read = [answer, data] ∧
     let under := g.under.drop d.got ++ step.read.map fun _ => (g.limit, step.addressing, g.sent.length)
     (∃ first ∈ under.head?, SynOf s.medium { g with sent := g.sent.take first.2.2 } d at_ seq window) ∧
@@ -397,8 +420,8 @@ def Program.after (o : Offsets) (s : Settings) (g : Program) (step : Step) (r mo
   { g with
     sent := g.sent ++ step.wrote.map (step.now, ·), got := g.got ++ step.read.map (step.now, ·)
     under := g.under ++ step.read.map fun _ => (g.limit, step.addressing, g.sent.length)
-    over := fun h => if ∃ d ∈ g.dials, d.handle = h ∧ ResetCame s g step d then some .reset else g.over h
-    shown := fun h => if ∃ d ∈ g.dials, d.handle = h ∧ OctetsCame s g step d then (step.read.getLast?.getD []).drop 40
+    over := fun h => if ∃ d ∈ g.dials, d.handle = h ∧ ResetCame s g step r d then some .reset else g.over h
+    shown := fun h => if ∃ d ∈ g.dials, d.handle = h ∧ OctetsCame s g step r d then (step.read.getLast?.getD []).drop 40
       else g.shown h
     answered := fun h => if ∃ d ∈ g.dials, d.handle = h ∧ AnswerCame s g step d then
         some (word (segmentIn false (packetIn s.medium (step.read.headD []))) 14)

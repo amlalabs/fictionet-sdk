@@ -187,7 +187,7 @@ theorem keepsData_refuted (sources : fictionet_layer_link.Sources) (ports : entr
   obtain ⟨_, _, rfl, upTo₁, all₂⟩ := steps_join one _ upTo₂
   obtain ⟨_, _, rfl, ⟨q, isQ, rfl⟩, none₂⟩ := steps_cons all₂
   obtain rfl := steps_nil none₂
-  obtain ⟨_, _, rfl, early, all₁⟩ := steps_join dial _ upTo₁
+  obtain ⟨dialled, _, rfl, early, all₁⟩ := steps_join dial _ upTo₁
   obtain ⟨_, _, rfl, ⟨p, isP, rfl⟩, none₁⟩ := steps_cons all₁
   obtain rfl := steps_nil none₁
   obtain ⟨medium, mtu⟩ := made_ethernet made (by rw [address]; rfl) long
@@ -203,7 +203,7 @@ theorem keepsData_refuted (sources : fictionet_layer_link.Sources) (ports : entr
     (by simp only [keepsData]; rw [callQ]; rfl)
   obtain ⟨g₀, _, moreP, tcpP, before₀, rfl, now₁, held₁, _, _⟩ := polled (t := ⟨0#i64⟩) (answer := said₁) before₁
     (by simp only [keepsData]; rw [callP]; rfl)
-  obtain ⟨d, k⟩ := known early before₀
+  obtain ⟨outward, d, k⟩ := known early before₀
   have flows : d.toFlow = flow := by
     rw [show d.toFlow = ⟨d.source, d.port, d.remote⟩ from rfl, k.asked here rfl, k.port (by decide), k.remote]
   have now₁ : p.now = 0 := by rw [show p.now = _ from now₁, k.fresh.now]; rfl
@@ -219,6 +219,14 @@ theorem keepsData_refuted (sources : fictionet_layer_link.Sources) (ports : entr
     (congrArg (tookEverything ∘ obliging) isA.said).trans (by
       show tookEverything (.tcpSend h hello.val sent) = _
       simp only [tookEverything, hello_fits, ↓reduceDIte])
+  have outward : ∀ step ∈ dialled ++ [keepsData p] ++ [keepsData q] ++ [keepsData a] ++ [keepsData z], Outward s.medium step := by
+    simp only [List.forall_mem_append, List.forall_mem_singleton]
+    refine ⟨⟨⟨⟨outward, .quiet (call := .poll ⟨0#i64⟩ said₁) (by simp only [keepsData]; rw [callP]; rfl) readP.1⟩, ?_⟩,
+      .quiet callA quietA⟩, .quiet (call := .poll ⟨2000#i64⟩ said₄) (by simp only [keepsData]; rw [callZ]; rfl) quietZ⟩
+    refine ⟨by simp only [keepsData]; rw [callQ]; trivial, fun frame inside => ?_⟩
+    rw [show (keepsData q).read = [answerFrame] from readQ.1, List.mem_singleton] at inside
+    rw [inside, medium]
+    simp [answerFrame, typeIs, packetIn, linkHeader, accepts, fromPeer, ipHead, bothEnds, two, octet, word]
   have tcp := tells.1
   rw [callA] at tcp
   obtain ⟨_, _, rfl, _, _⟩ := tcp
@@ -270,6 +278,10 @@ theorem keepsData_refuted (sources : fictionet_layer_link.Sources) (ports : entr
       ⟨d, k.dials ▸ List.mem_singleton.mpr rfl, rfl, came⟩)).trans ?_
     rw [show (keepsData q).read = [answerFrame] from readQ.1, medium]
     exact congrArg some answerFrame_window
+  -- All goes to the other host, and what is read comes from there.
+  have nothing := replay.none_sent_inside (made_plain made) outward
+  obtain ⟨back, -⟩ := replay.none_went_inside (d := d) (made_plain made) outward (by rw [k.remote]; rfl)
+  have few := not_full (joined ▸ nothing)
   have here_ := does.left.stream d (by exact k.dials ▸ List.mem_singleton.mpr rfl) 8192
     ((congrFun (after_answered (step := keepsData z) quietZ) d.handle).trans
       ((congrFun (after_answered (step := keepsData a) quietA) d.handle).trans window)) (by decide) (by
@@ -278,7 +290,7 @@ theorem keepsData_refuted (sources : fictionet_layer_link.Sources) (ports : entr
       simp only [put, ↓reduceIte]
       exact List.append_ne_nil_of_right_ne_nil _ (by decide)) (by
       show (List.drop d.got ((((g₀.got ++ p.read.map _) ++ q.read.map _) ++ a.read.map _) ++ z.read.map _)).length = 1
-      rw [k.fresh.got, readP.1, readQ.1, quietA, quietZ, k.got]; rfl)
+      rw [k.fresh.got, readP.1, readQ.1, quietA, quietZ, k.got]; rfl) (joined ▸ back)
   have went : ∀ x, x ∈ (((g₀.sent ++ (keepsData p).wrote.map (p.now, ·)) ++ (keepsData q).wrote.map (q.now, ·)) ++
       (keepsData a).wrote.map (a.now, ·)) ++ (keepsData z).wrote.map (z.now, ·) → x = (0, dialFrame) := by
     rw [wentP, wroteQ, wroteA, wroteZ]; intro x mem; simpa using mem
@@ -289,9 +301,18 @@ theorem keepsData_refuted (sources : fictionet_layer_link.Sources) (ports : entr
     exact (show a.now = q.now from clock).trans now₂
   have nowZ : z.now = 2000 := by rw [show z.now = max a.now _ from now₄, nowA]; rfl
   have soon : ¬ d.now + 180000000 ≤ z.now := by rw [k.now, nowZ]; decide
-  rcases here_ with ⟨_, _, data, mem, seq, _, first_⟩ | ⟨_, alone⟩ | ⟨long, _⟩ | why
+  rcases here_ with ⟨_, _, _, _, ⟨data, mem, first_⟩ | inside⟩ | ⟨_, alone⟩ | ⟨long, _⟩ | why
   · rw [went data (List.mem_of_mem_drop mem), medium, flows] at first_
     exact (dialFrame_only _ _ []).1 first_
+  · obtain ⟨e, among, sent⟩ := replay.tcp_sent_inside (made_plain made).off outward (carries := (CarriesFirst .Ip · _ _ _))
+      (fun packet first => by
+        have six := first.2.2.1
+        unfold octet at six ⊢
+        rw [List.getElem?_take] at six
+        split at six
+        · exact six
+        · cases six) (joined.symm ▸ inside)
+    exact nothing e among sent
   · rcases alone with ⟨hop, _, _, goes, -, -, unanswered⟩ | passed | ⟨_, set, _⟩
     · refine early_answered replay (by simp) ?_ goes ?_ ?_ (joined ▸ unanswered)
       · show msOf z.now < 1000
@@ -306,7 +327,7 @@ theorem keepsData_refuted (sources : fictionet_layer_link.Sources) (ports : entr
   · exact soon long
   · refine no_unsent ?_ (fun hop goes => joined ▸ replay.never_spaced made.has_places (by simp)
         (changed_all (P := fun step => step.refused = []) (fun _ => rfl) all)
-        (fun x mem => by rw [went x mem]; decide) (goes_to_four goes ?six ?four)) (absurd rfl)
+        (fun x mem => by rw [went x mem]; decide) (goes_to_four goes ?six ?four)) (not_or.mpr ⟨absurd rfl, few⟩)
       (held₄.trans (shown₃.settings.addresses false |>.trans ?addresses)) k.remote k.source4 k.source why
     case six =>
       show decide ((RfcFormIpReading.ipAddrOf d.remote.address).length = 16) = false

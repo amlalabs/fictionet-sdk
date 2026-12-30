@@ -1,6 +1,8 @@
 import RestsOnFoundations
 import StackProofs.Acceptance.LateWrong
 import StackProofs.Acceptance.EchoWrong
+import StackProofs.Acceptance.BegunBroadcast
+import StackProofs.Acceptance.WrongAckInside
 import StackProofs.Acceptance.WrongAfterR2
 import StackProofs.Acceptance.ProbeWrongAfterR2
 import StackProofs.Acceptance.LinkHandsNoFailure
@@ -20,6 +22,9 @@ import StackProofs.Acceptance.WrongSynLeft
 import StackProofs.Acceptance.WrongListen
 import StackProofs.Acceptance.WrongLost
 import StackProofs.Acceptance.WrongGateway
+import StackProofs.Acceptance.WrongHiddenOpen
+import StackProofs.Acceptance.WrongInside
+import StackProofs.Top.Accept.RestOnLink
 import StackProofs.Acceptance.WrongJumboFragment
 import StackProofs.Acceptance.WrongOldRoute
 import StackProofs.Acceptance.WrongOption
@@ -68,9 +73,14 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.swappedUdp_taken
   StackAccept.right_segments
   StackAccept.right_answered
+  StackAccept.now_every
+  StackAccept.now_one
+  StackAccept.rest_goes_on
+  StackAccept.ack_came_inside
 
 #rests_on_foundations
   StackAccept.refusesEvery_refuted
+  StackAccept.refused_opens_nothing
   StackAccept.refused_router_refuted
   StackAccept.readsZeros_refuted
   StackAccept.readsNone_refuted
@@ -156,6 +166,21 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.waits_for_hop
   StackAccept.far_source_refuted
   StackAccept.zero_source_refuted
+  StackAccept.WrongInside.comes_back
+  StackAccept.WrongInside.lost_refused
+  StackAccept.WrongInside.changed_refused
+  StackAccept.WrongInside.unsent_refused
+  StackAccept.WrongInside.twice_refused
+  StackAccept.WrongInside.other_reassembly_refused
+  StackAccept.WrongInside.on_link_refused
+  StackAccept.WrongInside.rest_follows_on_link
+  StackGlue.Poll.PublicReached.rest_follows_on_link
+  StackAccept.router_wrong
+  StackAccept.every_wrong
+  StackAccept.rest_wrong
+  StackAccept.none_before
+  StackAccept.first_wrong
+  StackAccept.hidden_behind_ack_refuted
   StackAccept.swappedRoute_refuted
   StackAccept.swappedPath_refuted
   StackAccept.swappedUdp_refuted

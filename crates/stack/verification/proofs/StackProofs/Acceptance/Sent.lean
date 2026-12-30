@@ -10,7 +10,8 @@ after a poll that sends:
 
 * the SYN of each connection the program dialled is among the frames that went out after the dial,
   with the sequence number of that connection (`SynGone`, read from the octets of the frames; RFC
-  9293 3.10.1: "a SYN segment of the form <SEQ=ISS><CTL=SYN> is sent"), and it went again each time
+  9293 3.10.1: "a SYN segment of the form <SEQ=ISS><CTL=SYN> is sent"), or went inside the host if the
+  remote address is its own (`SynInside`), and it went again each time
   RFC 6298 asks while nothing comes back (`SynAgain`);
 * a connection that has nothing in flight has no data that RFC 9293 3.8.6.2.1 lets go, no FIN to
   send and no SYN+ACK to send (3.10.4; 3.10.7.2). The data rules are "Send data: (1) if a
@@ -267,33 +268,43 @@ def Stopped (clock : Int) (d : Dial) : Prop :=
   d.now + 180000000 ≤ clock ∧ ConnectionNow o s r d.nm fun c log =>
     ∃ y, earliestRtoPosition c.agreed (entries log) = some y ∧ StoppedByR2 c.agreed (entries log) y (msOf clock)
 
+/-- Something may have come for `d` since the dial: a frame, or a packet of the other end inside the host. The remote address may
+have become the host's own, and then a socket of this host may be the other end. -/
+def MayHaveCome (d : Dial) : Prop := g.got.length ≠ d.got ∨ WentInside s r d (ComesBack · d.toFlow)
+
 /-- Why the SYN of `d` is not among the frames that went out, or did not go again. -/
 inductive NoSyn (addressing : iface.Addressing) (clock : Int) (d : Dial) : Prop where
-  /-- TCP's record ends the connection, and there is a cause: a frame came since the dial, nobody
-  answered for a hop since, three minutes passed (RFC 9293 3.8.3: "R2 for a SYN segment MUST be set
+  /-- TCP's record ends the connection, and there is a cause: a frame, or a packet of the other end inside the host, came since the
+  dial, nobody answered for a hop since, three minutes passed (RFC 9293 3.8.3: "R2 for a SYN segment MUST be set
   large enough to provide retransmission of the segment for at least 3 minutes"), or the time the
   program itself had set for the connection when it ended. -/
-  | over (over : Over o s r d.nm) (cause : g.got.length ≠ d.got ∨ (∃ hop, Unanswered s r d.link hop) ∨
+  | over (over : Over o s r d.nm) (cause : MayHaveCome s r g d ∨ (∃ hop, Unanswered s r d.link hop) ∨
       d.now + 180000000 ≤ clock ∨ ∃ wait, g.timeout d.handle = some wait ∧ d.now + wait.micros.val ≤ clock) :
       NoSyn addressing clock d
   | stopped (no : Stopped o s r clock d) : NoSyn addressing clock d
   /-- The SYN was lost for a hop that did not answer, and an answer came that acknowledges it: "If SND.UNA > ISS (our SYN has
-  been ACKed), change the connection state to ESTABLISHED" (RFC 9293 3.10.7.3). It does not go again. -/
+  been ACKed), change the connection state to ESTABLISHED" (RFC 9293 3.10.7.3). The number alone decides, so an answer that the
+  other end sent for another SYN will do. It does not go again. -/
   | acknowledged (hop : List UInt8) (went : ∃ sent ∈ g.sent, AsksFor s.medium sent.2 hop) (no : Unanswered s r 0 hop) (syn : Tx)
-      (is : syn.seg.header.flags.syn = true) (lost : RefusedFor s r d hop syn) (came : g.got.length ≠ d.got)
+      (is : syn.seg.header.flags.syn = true) (lost : RefusedFor s r d hop syn) (came : MayHaveCome s r g d)
       (acked : ConnectionNow o s r d.nm fun c log => established c.agreed (proj (entries log)) = true) :
       NoSyn addressing clock d
   | unsent (why : Unsent o s r g noRoom addressing clock d) : NoSyn addressing clock d
 
+/-- A SYN of `d` with this sequence number went inside the host. -/
+def SynInside (d : Dial) (seq : Nat) : Prop := WentInside s r d fun packet => CarriesSyn .Ip packet d.toFlow seq
+
 /-- The SYN of this very connection went, after the dial: it has the connection's own ISS. -/
 def SynGone (addressing : iface.Addressing) (clock : Int) (d : Dial) : Prop :=
-  (∃ at_ seq window, SynOf s.medium g d at_ seq window ∧ ConnectionNow o s r d.nm fun _ log =>
+  (∃ seq, ((∃ at_ window, SynOf s.medium g d at_ seq window) ∨ SynInside s r d seq) ∧ ConnectionNow o s r d.nm fun _ log =>
     ∃ syn ∈ ourSyns (proj (entries log)), syn.header.seq.toNat = seq) ∨ NoSyn o s r g noRoom addressing clock d
 
 open Classical in
-/-- When the SYNs of `d` went out. -/
-def synTimes (medium : fictionet_layer_link.Medium) (d : Dial) : List Int :=
-  ((g.sent.drop d.sent).filter fun sent => ∃ seq, CarriesSyn medium sent.2 d.toFlow seq).map Prod.fst
+/-- When the SYNs of `d` went, in frames and inside the host. -/
+def synTimes (d : Dial) : List Int :=
+  ((g.sent.drop d.sent).filter fun sent => ∃ seq, CarriesSyn s.medium sent.2 d.toFlow seq).map Prod.fst ++
+    ((r.ipLog.filter (SendsInside s d fun packet => ∃ seq, CarriesSyn .Ip packet d.toFlow seq)).filterMap
+      (ipNativeRoutedTime s.ip)).map fun ms => 1000 * (ms : Int)
 
 /-- The timer of the SYN that went at `last` runs longer, since it expired while a SYN could not go: "The host MUST set RTO <-
 RTO * 2" at each expiry (RFC 6298 5.5). A timeout is a second longer than all before it together, so this one is no longer than
@@ -306,20 +317,26 @@ def BackedOff (clock last : Int) (d : Dial) : Prop :=
 /-- The SYN goes again while nothing comes back: a second after the first, then after twice the time
 each round ("Until a round-trip time (RTT) measurement has been made ... the sender SHOULD set RTO <-
 1 second", "The host MUST set RTO <- RTO * 2 ("back off the timer")", RFC 6298 2.1, 5.5). On bare IP,
-where no hop is asked for. A time before 0 is 0 in TCP's record (`msOf`), so the second counts from there. -/
+where no hop is asked for. A time before 0 is 0 in TCP's record (`msOf`), so the second counts from there.
+
+The remote address may be the host's own, or become so. Then the SYN goes inside the host, and what comes back comes there. -/
 def SynAgain (addressing : iface.Addressing) (clock : Int) (d : Dial) : Prop :=
-  s.medium = .Ip → g.got.length = d.got → ∀ last, (synTimes g s.medium d).getLast? = some last →
-    clock < max last 0 + 1000 * (1000 * 2 ^ ((synTimes g s.medium d).length - 1) + 1) ∨ BackedOff o s r clock (max last 0) d ∨
+  s.medium = .Ip → g.got.length = d.got → ¬ WentInside s r d (ComesBack · d.toFlow) → ∀ last, (synTimes s r g d).max? = some last →
+    clock < max last 0 + 1000 * (1000 * 2 ^ ((synTimes s r g d).length - 1) + 1) ∨ BackedOff o s r clock (max last 0) d ∨
       NoSyn o s r g noRoom addressing clock d
 
-/-- Once the answer to the SYN of `d` came with an open window, and no frame after it, the first octets that
-the program sent on the connection are among the frames that went out after the dial. With nothing in flight
+/-- Once the answer to the SYN of `d` came with an open window, and nothing else came from the other end, the first octets that
+the program sent on the connection are among the frames that went out after the dial, or went inside the host: the
+remote address may have become its own since the answer. Then a socket of this host may be the other end, and a packet of it that
+comes inside counts as a frame does: it may be a reset. With nothing in flight
 the rules below always let some go: all of them, or as many as the window or a segment takes. The answer
 had no MSS option, so "TCP implementations MUST assume a default send MSS of 536 for IPv4" (RFC 9293 3.7.1). -/
 def StreamGone (addressing : iface.Addressing) (clock : Int) (d : Dial) : Prop :=
   ∀ window, g.answered d.handle = some window → 0 < window → g.gave d.handle ≠ [] → (g.got.drop d.got).length = 1 →
-    (∃ syn ∈ g.sent.drop d.sent, ∃ data ∈ g.sent.drop d.sent, ∃ seq, CarriesSyn s.medium syn.2 d.toFlow seq ∧
-      CarriesFirst s.medium data.2 d.toFlow ((seq + 1) % 2 ^ 32) (g.gave d.handle)) ∨
+    ¬ WentInside s r d (ComesBack · d.toFlow) →
+    (∃ syn ∈ g.sent.drop d.sent, ∃ seq, CarriesSyn s.medium syn.2 d.toFlow seq ∧
+      let first medium frame := CarriesFirst medium frame d.toFlow ((seq + 1) % 2 ^ 32) (g.gave d.handle)
+      (∃ data ∈ g.sent.drop d.sent, first s.medium data.2) ∨ WentInside s r d (first .Ip)) ∨
     (Over o s r d.nm ∧ EndedAlone s r g clock d) ∨ Stopped o s r clock d ∨ Unsent o s r g noRoom addressing clock d
 
 /-- The user closed the connection. -/
