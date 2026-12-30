@@ -3,10 +3,14 @@
 //! Linux's `tcp_v6_conn_request` does ("if
 //! (ipv6_addr_v4mapped(&ipv6_hdr(skb)->saddr)) ... return 0;"), and no
 //! cookie answers it either, since Linux makes cookies past that check.
+//! An ACK from one opens nothing from a cookie: it gets the reset of any
+//! ACK in LISTEN (RFC 9293 section 3.10.7.2).
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use crate::common::{Host, Opens, made_rows as made};
+use crate::common::{F_ACK, Host, Opens, made_rows as made};
 use crate::{Arrived, Bound, Ends, State, Syns, wire};
+use fictionet_core::CookieKey;
+use fictionet_layer_tcp::{RST, cookie::CookieCodec};
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary};
 
 const HOST: u128 = 0x2001_0db8_0000_0000_0000_0000_0000_0002;
@@ -22,12 +26,16 @@ const MAPPED: Network = Network::V6 {
 const F_SYN: u8 = 0x02;
 
 fn syn(network: &Network, port: u16, seq: u32) -> Vec<u8> {
+    control(network, port, seq, 0, F_SYN)
+}
+
+fn control(network: &Network, port: u16, seq: u32, ack: u32, flags: u8) -> Vec<u8> {
     let out = Outgoing {
         source_port: port,
         destination_port: 80,
         sequence: seq,
-        acknowledgment: 0,
-        flags: F_SYN,
+        acknowledgment: ack,
+        flags,
         window: 4096,
         urgent: 0,
         options: Summary::absent(),
@@ -62,7 +70,7 @@ fn a_listener_drops_a_syn_from_a_mapped_source() {
 #[test]
 fn no_cookie_answers_a_syn_from_a_mapped_source() {
     let mut host = made(2, 2048, 9);
-    host.set_cookie_key(fictionet_core::CookieKey::new([11; 32]));
+    host.set_cookie_key(CookieKey::new([11; 32]));
     host.listen(0, 80, Bound::Any).unwrap();
     let _ = host.take(&PEER, &syn(&PEER, 10000, 100), Syns::Taken, 0);
     sent(&mut host, 0);
@@ -71,6 +79,44 @@ fn no_cookie_answers_a_syn_from_a_mapped_source() {
     assert_eq!(sent(&mut host, 1), 0, "a reply to a mapped source");
     let got = host.take(&PEER, &syn(&PEER, 10002, 300), Syns::Taken, 2);
     assert_eq!(got, Arrived::Cookie);
+}
+
+/// The cookie the host would give a SYN from port 10001 of `network` with
+/// sequence number 200, confirmed at a listener with room.
+fn confirm_a_cookie(network: &Network) -> Host {
+    let mut host = made(2, 2048, 9);
+    host.set_cookie_key(CookieKey::new([11; 32]));
+    host.listen(0, 80, Bound::Any).unwrap();
+    let _ = host.take(&PEER, &syn(&PEER, 10000, 100), Syns::Taken, 0);
+    let got = host.take(&PEER, &syn(&PEER, 10002, 300), Syns::Taken, 0);
+    assert_eq!(got, Arrived::Cookie);
+    sent(&mut host, 0);
+    host.listen(1, 80, Bound::Any).unwrap();
+    let cookie = CookieCodec::new(CookieKey::new([11; 32]))
+        .issue(&crate::ends_of(network, 10001, 80), 200, 1440, 0)
+        .unwrap();
+    let ack = control(network, 10001, 201, cookie.wrapping_add(1), F_ACK);
+    let got = host.take(network, &ack, Syns::Taken, 1);
+    assert_eq!(got, Arrived::Row(1));
+    host
+}
+
+#[test]
+fn no_cookie_opens_a_connection_from_a_mapped_source() {
+    let mut host = confirm_a_cookie(&MAPPED);
+    assert_eq!(host.rows[1].incarnation.state, State::Listen);
+    let mut packet = [0; 128];
+    let (n, to) = crate::common::pull(&mut host, &mut packet, 1).expect("the reset");
+    assert_eq!(crate::common::flags_of(&packet[..n]), RST);
+    let peer = Network::V6 {
+        source: HOST,
+        destination: MAPPED_ADDRESS,
+    };
+    assert_eq!(to, peer);
+    assert_eq!(sent(&mut host, 1), 0);
+    // The same ACK from an IPv6 source opens the connection.
+    let host = confirm_a_cookie(&PEER);
+    assert_eq!(host.rows[1].incarnation.state, State::Established);
 }
 
 fn deliver(from: &mut Host, to: &mut Host, now: u64) {
@@ -120,7 +166,7 @@ fn waiting_for_mapped_peer() -> (Host, u64) {
 fn only_the_time_wait_ack(host: &mut Host) {
     let mut packet = [0; 128];
     let (n, _) = crate::common::pull(host, &mut packet, 21).expect("the old connection's ACK");
-    assert_eq!(crate::common::flags_of(&packet[..n]), crate::common::F_ACK);
+    assert_eq!(crate::common::flags_of(&packet[..n]), F_ACK);
     assert_eq!(sent(host, 21), 0);
 }
 
