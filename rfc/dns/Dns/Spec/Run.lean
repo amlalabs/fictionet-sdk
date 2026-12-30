@@ -1,3 +1,4 @@
+import Dns.Spec.LastName
 import Dns.Spec.Referral
 import Dns.Spec.Resolver
 import Dns.Spec.ZoneCutData
@@ -61,7 +62,7 @@ authoritative zones it serves `(zone, class, configured RRs)`, all RRs it
 holds (`held`), whether recursion is available (`recursionAvailable`), and
 which OPCODEs it supports (`supportedOpcode`, default only QUERY = 0), and
 the largest UDP payload it sends (`udpPayload`, `responderLimit`; by default
-what one datagram carries). -/
+what one datagram carries), and the names it blocks (`blocked`). -/
 structure Responder where
   opq : Bool
   authentic : RR → Prop
@@ -76,6 +77,8 @@ structure Responder where
   rather than every RRset at the owner name (RFC 8482 section 4.1). Over TCP
   the responder still returns every RRset (RFC 8482 section 4.4). -/
   minimalAnyOnUdp : Bool := false
+  /-- The names that the operator told the server to block, each with every name below it. -/
+  blocked : List Name := []
 
 /- RFC text (verbatim):
 RFC 1035 4.1.1:
@@ -362,7 +365,8 @@ response `full` by responder `p` (RFC 1034, 1035, 2181, 2308, 3596, 4035, 6672):
   4.1.1);
 * a CNAME loop the answer follows is signalled as an error, not NOERROR
   (`CnameLoopSignalledRecommended`, RFC 1034 3.6.2: "CNAME chains should be
-  followed and CNAME loops signalled as an error"). -/
+  followed and CNAME loops signalled as an error");
+* NXDOMAIN and YXDOMAIN speak of the last name (`RcodeOfLastName`, RFC 6604 3). -/
 def ResponderFullOk (p : Responder) (q full : Message) (on : Transport := .tcp 0) : Prop :=
   CdCopied q full ∧
   (∃ pursued, RecursionResponseRules p.recursionAvailable pursued q full) ∧
@@ -376,7 +380,7 @@ def ResponderFullOk (p : Responder) (q full : Message) (on : Transport := .tcp 0
     (∀ o, q.opt? = some o → o.version.val = 0) →
     ¬ TransferRefusal q full → ¬ ServerFailure full →
     ∀ z ∈ p.zones, ServedZoneRules p.zones q full z ((on == .udp) && p.minimalAnyOnUdp)) ∧
-  CnameLoopSignalledRecommended q full
+  CnameLoopSignalledRecommended q full ∧ RcodeOfLastName p.zones p.blocked q full
 
 /-- Whether an IPv4 (4 octets) or IPv6 (16 octets) address is a group address:
 IPv4 multicast (`224.0.0.0/4`, RFC 5771), IPv4 limited broadcast

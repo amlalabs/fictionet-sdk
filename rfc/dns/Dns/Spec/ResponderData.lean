@@ -9,8 +9,8 @@ section
 `p`, with one set of zones and held RRs. The data an authoritative server
 serves changes while it runs (RFC 1034 4.3.5), so a server's run answers each
 query from the data it held when the query came. `ResponderRunOkOver` judges
-each query by `ServedOk` for the responder as it stood then: only its zones
-and held RRs may differ from query to query.
+each query by `ServedOk` for the responder as it stood then: only its zones,
+held RRs and blocked names may differ from query to query.
 
 * `responderRunOkOver_const`: with data that never changes it is
   `ResponderRunOk`.
@@ -29,14 +29,16 @@ RFC 1034 4.3.5:
   servers.
 -/
 /-- The data a responder serves at one point of its run: its authoritative
-zones `(zone, class, configured RRs)` and all RRs it holds. -/
+zones `(zone, class, configured RRs)`, all RRs it holds and the names it
+blocks. -/
 structure ServedData where
   zones : List (Zone × Fin (2 ^ 16) × List RR)
   held : List RR
+  blocked : List Name := []
 
 /-- The responder `p` serving the data `d`. -/
 def Responder.withData (p : Responder) (d : ServedData) : Responder :=
-  { p with zones := d.zones, held := d.held }
+  { p with zones := d.zones, held := d.held, blocked := d.blocked }
 
 /-- A responder's run in which the data it serves changes (RFC 1034 4.3.5:
 "When the inevitable changes are made, they must be distributed to all of the

@@ -43,6 +43,22 @@ Kinds:
   preserving full `ANY` answers over TCP.
 - **Goes away:** no.
 
+## NXDOMAIN for a blocked name
+
+- **Does:** a query for a name at or below one that the program blocked, and in
+  no zone that the server has, gets NXDOMAIN with AA clear, and with the
+  Extended DNS Error 15, "Blocked" (RFC 8914), when the query has an OPT
+  record. Every other name outside the zones gets REFUSED. A blocked name in a
+  served zone is answered as the zone answers it: a wildcard, a DNAME or a cut
+  above it wins over the block.
+- **RFC 1035 section 4.1.1:** "Name Error - Meaningful only for responses from
+  an authoritative name server, this code signifies that the domain name
+  referenced in the query does not exist."
+- **Kind:** Departs (the server is no authority for the name; the spec's
+  `NameMissing` allows it only for the names in `Responder.blocked`).
+- **Why:** the client stops asking. REFUSED would send it to the next server.
+- **Goes away:** no.
+
 ## NOTIMP comes before what an unknown OPCODE's message holds
 
 - **Does:** a message with an OPCODE other than QUERY gets NOTIMP, also when

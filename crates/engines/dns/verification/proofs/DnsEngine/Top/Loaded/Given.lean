@@ -109,7 +109,8 @@ def IsIn (zones : List Apex) (z : Apex) (r : Dns.RR) : Prop :=
     (r.type.val ≠ 43 ∧ Lowest Dns.Name.AtOrBelow zones z r.name ∨
       (r.type.val = Dns.RRType.ns ∨ r.type.val = 43) ∧ Lowest Below zones z r.name)
 
-/-- The zones of `data` are the ones that were loaded, in this order, and each has the RRs that were given for it, and no others. -/
+/-- The zones of `data` are the ones that were loaded, in this order, and each has the RRs that were given for it, and no others. Its blocked names
+are the ones that were given. -/
 structure Serves (loads : Loads) (data : Dns.Run.ServedData) : Prop where
   apexes : data.zones.map (fun z => (z.1.origin, z.2.1)) = loads.zones.map fun z => (nameOf z.2.origin, fin16 z.2.class)
   /-- A zone is cut at the owners of its NS records below its origin. -/
@@ -123,6 +124,7 @@ structure Serves (loads : Loads) (data : Dns.Run.ServedData) : Prop where
   /-- RFC 2181, section 5: "It is meaningless for two records to ever have label, class, type and data all equal". -/
   once : ∀ z ∈ data.zones, z.2.2.Pairwise fun a b => ¬ Dns.SameRR a b
   held : ∀ r, r ∈ data.held ↔ ∃ z ∈ data.zones, r ∈ z.2.2
+  blocked : data.blocked = loads.blocked.map nameOf
 
 /-! ## The replies -/
 
@@ -135,6 +137,7 @@ def authority (data : Dns.Run.ServedData) (udp : Nat) : Dns.Run.Responder where
   addresses := []
   zones := data.zones
   held := data.held
+  blocked := data.blocked
   udpPayload := udp
   minimalAnyOnUdp := true
 
