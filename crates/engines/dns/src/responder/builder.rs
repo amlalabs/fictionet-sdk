@@ -65,13 +65,17 @@ impl<A> Builder<A> {
     ///
     /// Clients learn it from the OPT record of a reply (RFC 6891 section
     /// 6.2.3). Give the server your sockets' longest datagram.
+    ///
+    /// It bounds the replies too: one over UDP is no longer than the smaller
+    /// of this and [`Builder::udp_reply_bytes`].
     pub const fn udp_payload_bytes(mut self, bytes: u16) -> Self {
         self.config.udp_payload = bytes;
         self
     }
 
     /// The longest reply over UDP, in octets: at least 512. By default 1,232,
-    /// which crosses the Internet without fragments.
+    /// which crosses the Internet without fragments. To send longer ones, set
+    /// [`Builder::udp_payload_bytes`] as well: the smaller of the two counts.
     ///
     /// A longer reply is cut, and the client asks again over TCP. So this is
     /// also the most that a small query with a forged source address can draw

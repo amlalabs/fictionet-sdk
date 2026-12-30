@@ -45,12 +45,12 @@ inductive At (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B
   | none {r : fictionet_proto_dns.dns_message.Record} {st : Slice U8} (lt : n.val < stop.val)
       (read : responder.write.Server.row MI s n = ok r)
       (view : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st)
-      (target : responder.resolve.target r.kind st r.data.start = ok none) :
+      (target : responder.resolve.target r.kind r.class st r.data.start = ok none) :
       At MI s stop n r none
   | some {r : fictionet_proto_dns.dns_message.Record} {st : Slice U8} {t : Usize} {six inside : Bool}
       (lt : n.val < stop.val) (read : responder.write.Server.row MI s n = ok r)
       (view : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st)
-      (target : responder.resolve.target r.kind st r.data.start = ok (some (t, six)))
+      (target : responder.resolve.target r.kind r.class st r.data.start = ok (some (t, six)))
       (below : r.kind = responder.store.NS → zones.below st t st r.name.wire.start = ok inside) :
       At MI s stop n r (some (t, six, inside))
 
@@ -110,7 +110,7 @@ theorem At.target {s : responder.Server M Z R B O S X} {stop n : Usize}
     {r : fictionet_proto_dns.dns_message.Record} {x : Option (Usize × Bool × Bool)}
     (h : At MI s stop n r x) {st : Slice U8}
     (hst : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st) :
-    responder.resolve.target r.kind st r.data.start = ok (x.map fun p => (p.1, p.2.1)) := by
+    responder.resolve.target r.kind r.class st r.data.start = ok (x.map fun p => (p.1, p.2.1)) := by
   cases h <;> simp_all
 
 /-- Whether the target `At` found is at or below the owner of the row, an NS record. -/

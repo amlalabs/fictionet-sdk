@@ -388,6 +388,8 @@ public import FictionetEngineDns.Groups.responder_read_take
 public import FictionetEngineDns.Groups.responder_read_Turn
 public import FictionetEngineDns.Groups.responder_read_expand_loop
 public import FictionetEngineDns.Groups.responder_resolve_ANY
+public import FictionetEngineDns.Groups.responder_resolve_IN
+public import FictionetEngineDns.Groups.responder_resolve_selects
 public import FictionetEngineDns.Groups.responder_resolve_Part
 public import FictionetEngineDns.Groups.responder_resolve_Owner
 public import FictionetEngineDns.Groups.responder_resolve_Pick

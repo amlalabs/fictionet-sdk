@@ -23,6 +23,8 @@ use fictionet_proto_dns::dns_message::{Name as ProtoName, Record};
 
 /// QTYPE ANY (RFC 1035 section 3.2.3).
 const ANY: u16 = 255;
+/// CLASS IN (RFC 1035 section 3.2.4).
+const IN: u16 = 1;
 
 /// `QuestionSelectsType` (RFC 1035 section 3.2.3): the TYPEs a QTYPE asks
 /// for: itself, every TYPE for `*`, MB, MG and MR for MAILB, MD and MF for
@@ -97,8 +99,10 @@ fn be32(x: &[u8], at: usize) -> u32 {
 /// Where the name an RDATA names for additional processing starts, and
 /// whether AAAA is added as well as A (`additionalTarget`, RFC 3596
 /// section 3): NS, MD, MF and MB at the start, MX after its preference,
-/// SRV after its three numbers unless it is the root (RFC 2782).
-fn target(kind: u16, x: &[u8], data: usize) -> Option<(usize, bool)> {
+/// SRV after its three numbers unless it is the root (RFC 2782). "SRV
+/// records occur in the IN Class", so in another class the type 33 has no
+/// meaning and its data is only octets (RFC 3597 section 3).
+fn target(kind: u16, class: u16, x: &[u8], data: usize) -> Option<(usize, bool)> {
     if kind == NS {
         return Some((data, true));
     }
@@ -108,7 +112,7 @@ fn target(kind: u16, x: &[u8], data: usize) -> Option<(usize, bool)> {
     if kind == MX {
         return Some((data + 2, true));
     }
-    if (kind == SRV) & (octet(x, data + 6) != 0) {
+    if (kind == SRV) & (class == IN) & (octet(x, data + 6) != 0) {
         return Some((data + 6, true));
     }
     None
@@ -829,7 +833,7 @@ impl<M: Memory> Server<M> {
     /// records are wanted too, when `pick` takes it.
     fn wanted(&self, r: &Record, pick: Pick) -> Option<(usize, bool)> {
         let stage = self.arenas.stage.as_ref();
-        let Some((t, six)) = target(r.kind, stage, r.data.start) else {
+        let Some((t, six)) = target(r.kind, r.class, stage, r.data.start) else {
             return None;
         };
         let inside = r.kind == NS && zones::below(stage, t, stage, r.name.wire.start);

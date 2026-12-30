@@ -22,18 +22,4 @@ namespace fictionet_engine_dns
     Source: 'crates/engines/dns/src/responder/resolve.rs' -/
 @[global_simps, irreducible] def responder.resolve.ANY : Std.U16 := 255#u16
 
-/-- [fictionet_engine_dns::responder::resolve::selects]:
-    Source: 'crates/engines/dns/src/responder/resolve.rs' -/
-def responder.resolve.selects
-  (qtype : Std.U16) (kind : Std.U16) : Result Bool := do
-  if (qtype = kind) || (qtype = responder.resolve.ANY)
-  then ok true
-  else
-    if qtype = 253#u16
-    then ok (((kind = 7#u16) || (kind = 8#u16)) || (kind = 9#u16))
-    else
-      if qtype = 254#u16
-      then ok ((kind = 3#u16) || (kind = 4#u16))
-      else ok false
-
 end fictionet_engine_dns

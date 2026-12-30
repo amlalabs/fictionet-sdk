@@ -40,7 +40,7 @@ def responder.resolve.Server.wanted
   := do
   let stage ←
     MemoryInst.coreconvertAsRefSelf_StageSliceU8Inst.as_ref self.arenas.stage
-  let o ← responder.resolve.target r.kind stage r.data.start
+  let o ← responder.resolve.target r.kind r.class stage r.data.start
   match o with
   | none => ok none
   | some p =>

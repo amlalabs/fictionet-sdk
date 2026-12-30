@@ -428,7 +428,7 @@ theorem node_adone (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
 
 /-- The walk of `referral` over the zone rows and its tail: every NS RR of
 the authority section has its target's addresses in the reply after it, and
-the server may use every address there. -/
+no other RR is there (`OnlyAddresses`). -/
 theorem referral_walk_addrs (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
     {config : responder.Config} {held : List Dns.RR} {A : List Dns.RR} {sig : Prop} (hRC : RC held sig A)
     {z owner : Usize} {ph : responder.resolve.Part} {s : responder.Server M Z R B O S X}
@@ -436,7 +436,7 @@ theorem referral_walk_addrs (MI : responder.Memory M Z R B O S X) (hlaw : DnsRes
     (w : DnsEffect.Responder.Resolve.Referral.Walk MI z owner s rp i r s' rp') :
     DnsResponderLookupNegative.AInv MI config held ph A s rp → rank ph ≤ rank .Authority →
       r = .Ok () → ∀ L, Built MI s' rp' L → (∀ x ∈ L.ns, ∀ nm six, Dns.additionalTarget x = some (nm, six) →
-        AddrAt (UsableNow MI s') L x nm six) ∧ ∀ y ∈ L.gl ++ L.ex, UsableNow MI s' y := by
+        AddrAt (UsableNow MI s') L x nm six) ∧ OnlyAddresses (UsableNow MI s') held L := by
   induction w generalizing ph with
   | pass cut step rest ih => exact ih
   | @added s s1 s' rp rp1 rp' i i1 d row res cut add step rest ih =>
@@ -453,7 +453,8 @@ theorem referral_walk_addrs (MI : responder.Memory M Z R B O S X) (hlaw : DnsRes
     exact referral_glue_addrs MI hlaw hI hRC hph _ _ rfl stop_ glue others
 
 /-- `referral`: every NS RR of the authority section has its target's
-addresses in the reply after it, and the server may use every address there. -/
+addresses in the reply after it, and no other RR
+is there (`OnlyAddresses`). -/
 theorem referral_addrs (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
     {config : responder.Config} {held : List Dns.RR} {A : List Dns.RR} {sig : Prop} {ph : responder.resolve.Part}
     {s : responder.Server M Z R B O S X} {rp : responder.write.Reply}
@@ -461,7 +462,7 @@ theorem referral_addrs (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponde
     (hph : rank ph ≤ rank .Authority) (z cut : Usize) {r s' rp'}
     (h : responder.resolve.Server.referral MI s rp z cut = ok (r, s', rp')) :
     r = .Ok () → ∀ L, Built MI s' rp' L → (∀ x ∈ L.ns, ∀ nm six, Dns.additionalTarget x = some (nm, six) →
-      AddrAt (UsableNow MI s') L x nm six) ∧ ∀ y ∈ L.gl ++ L.ex, UsableNow MI s' y := by
+      AddrAt (UsableNow MI s') L x nm six) ∧ OnlyAddresses (UsableNow MI s') held L := by
   cases (DnsEffect.Responder.Resolve.referral_effect MI s rp z cut r s' rp').mp h with
   | mk read walk =>
     exact referral_walk_addrs MI hlaw hRC walk (hI.head responder.write.NOERROR rp.aa rp.blocked) hph

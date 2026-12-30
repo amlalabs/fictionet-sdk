@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.responder_names_octet
+public import FictionetEngineDns.Groups.responder_resolve_IN
 public import FictionetEngineDns.Groups.responder_store_SRV
 public import FictionetEngineDns.Groups.responder_store_MX
 public section
@@ -28,7 +29,8 @@ namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::resolve::target]:
     Source: 'crates/engines/dns/src/responder/resolve.rs' -/
 def responder.resolve.target
-  (kind : Std.U16) (x : Slice Std.U8) (data : Std.Usize) :
+  (kind : Std.U16) («class» : Std.U16) (x : Slice Std.U8) (data : Std.Usize)
+  :
   Result (Option (Std.Usize × Bool))
   := do
   if kind = responder.store.NS
@@ -43,7 +45,8 @@ def responder.resolve.target
       else
         let i ← data + 6#usize
         let i1 ← responder.names.octet x i
-        if (kind = responder.store.SRV) && (i1 != 0#u8)
+        if ((kind = responder.store.SRV) && («class» = responder.resolve.IN))
+          && (i1 != 0#u8)
         then ok (some (i, true))
         else ok none
 

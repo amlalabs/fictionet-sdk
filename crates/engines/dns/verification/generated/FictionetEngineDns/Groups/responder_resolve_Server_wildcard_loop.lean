@@ -5,6 +5,7 @@ public import FictionetEngineDns.Groups.zones_same_name_loop
 public import FictionetEngineDns.Groups.responder_Arenas
 public import FictionetEngineDns.Groups.responder_ZoneRow
 public import FictionetEngineDns.Groups.responder_resolve_ANY
+public import FictionetEngineDns.Groups.responder_resolve_selects
 public import FictionetEngineDns.Groups.responder_resolve_Part
 public import FictionetEngineDns.Groups.responder_resolve_Owner
 public import FictionetEngineDns.Groups.responder_resolve_Full
