@@ -1,4 +1,5 @@
 import DnsEngine.Top.Loaded.BuildReturns
+import DnsEngine.Top.Loaded.EngineReplies
 import DnsEngine.Top.Loaded.EngineReturns
 import DnsEngine.Top.Loaded.Explains
 import DnsEngine.Top.Loaded.FromLoads
@@ -11,6 +12,7 @@ import DnsEngine.Top.Loaded.WrongCut
 import DnsEngine.Top.Loaded.WrongGiven
 import DnsEngine.Top.Loaded.WrongLoads
 import DnsEngine.Top.Loaded.WrongRefused
+import DnsEngine.Top.Loaded.WrongReplies
 import DnsEngine.Top.Loaded.WrongReturns
 import DnsEngine.Top.Loaded.WrongStream
 import DnsEngine.Top.Loaded.WrongTruncated
@@ -27,6 +29,7 @@ is one that Rust can hold (`engineInRust`). -/
   DnsLoaded.engine_answers_from_loaded
   DnsLoaded.engine_keeps
   DnsLoaded.engine_refuses_for_a_reason
+  DnsLoaded.engine_replies
   DnsLoaded.engine_returns
   DnsLoaded.engine_loads
   DnsLoaded.engine_truncates
@@ -54,6 +57,10 @@ is one that Rust can hold (`engineInRust`). -/
   DnsLoaded.WrongRefused.full_refuted
   DnsLoaded.WrongRefused.conflict_refuted
   DnsLoaded.WrongRefused.lax_refuted
+  DnsLoaded.WrongReplies.silent_refuted
+  DnsLoaded.WrongReplies.echo_refuted
+  DnsLoaded.WrongReplies.never_enough_refuted
+  DnsLoaded.WrongReplies.unasked_refuted
   DnsLoaded.WrongReturns.dropping_returns
   DnsLoaded.WrongReturns.endless_answer_refuted
   DnsLoaded.WrongReturns.panic_in_answer_refuted
