@@ -357,7 +357,7 @@ private def ackShould (a : Message) : Prop :=
     ∃ prior, ServerSendShould self want (.ackRequest request) prior a ∧
       (request.has 54 = true → request.requestedIp = some a.yiaddr ∧ match prior with
         | some o => offerTo cfg ((dora2 a).take 1) (cfg.key request iface) = some o ∧ o.yiaddr = a.yiaddr
-        | none => BindingRetry db0 0 (cfg.key request iface) a)
+        | none => BindingRetry db0 0 (cfg.key request iface) a ∧ ClassRetry cfg request iface a)
 
 /-- Positive witness: a DHCPACK whose parameters are the offer's, or whose timers differ with the lease time, meets
 `ServerRunSendShould` on the run. -/
@@ -411,7 +411,7 @@ theorem run_send_should_conflict :
   have hp := (hp h54).2
   cases prior with
   | none =>
-    obtain ⟨-, b, hb, -⟩ := hp
+    obtain ⟨-, b, hb, -⟩ := hp.1
     cases hb
   | some o =>
   have hp := hp.1

@@ -97,7 +97,8 @@ theorem run_snoc (self : Dhcp.IPv4 → Prop) (cfg : Dhcp.ServerConfig)
               match prior with
               | some o => Dhcp.offerTo cfg tr (cfg.key req rxIface) = some o ∧
                   o.yiaddr = x.2.1.yiaddr
-              | none => Dhcp.BindingRetry r.db r.now (cfg.key req rxIface) x.2.1
+              | none => Dhcp.BindingRetry r.db r.now (cfg.key req rxIface) x.2.1 ∧
+                Dhcp.ClassRetry cfg req rxIface x.2.1
             | _ => True
       | _ => True) :
     Dhcp.ServerRunSendShould self cfg (tr ++ [r]) := by

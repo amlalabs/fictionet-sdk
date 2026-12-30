@@ -124,13 +124,14 @@ def ReadContract : Prop :=
 /-- A selecting ACK agrees with an offer still on the books or with
 the live lease after the offer has gone. -/
 def Selection (inst : server.Memory M B O D Pl J) (config : server.config.Config)
-    (s : server.Server M B O D Pl J) (k : Dhcp.ClientKey) (ack : Dhcp.Message) : Prop :=
+    (s : server.Server M B O D Pl J) (m : Dhcp.Message) (rx : Dhcp.IPv4) (ack : Dhcp.Message) : Prop :=
+  let k := (specCfg config).key m rx
   (∃ h ∈ offersOf inst s, scopedOf config.pools.val h.pool h.key = k ∧
     ip h.address = ack.yiaddr ∧
     ∀ c v w, Dhcp.isConfigParam c = true →
       (c = 58 ∨ c = 59 → ack.durationOpt 51 = some (durOf h.lease)) →
       ack.opts c = some v → paramsOf h.params c = some w → v = w) ∨
-  Dhcp.BindingRetry (dbOf inst s) (nowOf s) k ack
+  Dhcp.BindingRetry (dbOf inst s) (nowOf s) k ack ∧ Dhcp.ClassRetry (specCfg config) m rx ack
 
 /-- What a method of `receive` owes, given its result: from an invariant
 state, on a request `r` that is the spec's message `m` (received on the
@@ -172,7 +173,7 @@ def Holds (inst : server.Memory M B O D Pl J) (config : server.config.Config)
         (Dhcp.netOf m (ip iface)) m want → Dhcp.ServerSendShould (selfOf config) want x.1 none x.2.1) ∧
     (x.1 = .ackRequest m → m.has 54 = true →
       m.requestedIp = some x.2.1.yiaddr ∧
-      Selection inst config s ((specCfg config).key m (ip iface)) x.2.1)) ∧
+      Selection inst config s m (ip iface) x.2.1)) ∧
   (∀ x, replyOf m o out' = some x → x.1 = .offer m →
     ∃ nw ∈ offersOf inst s',
       scopedOf config.pools.val nw.pool nw.key = (specCfg config).key m (ip iface) ∧

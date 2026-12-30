@@ -302,16 +302,14 @@ theorem acknowledge_total (laws : Laws inst) (s : server.Server M B O D Pl J)
     ⟨hra, hrow, hv, hhw, hq, hoffer, hal, hsl, rprm.result, hj⟩
   -- the selection context the code builds
   obtain ⟨ctx, hctx, hcx⟩ : ∃ ctx : server.select.Context,
-      ctx = { config := s.config, pool := p, key := key, request := r, joined := j,
-              binding := rprm.params } ∧
+      ctx = (DhcpServerAck.ackContext s.config p key r j rprm.params) ∧
         DhcpServerChoice.CtxIs ctx s.config p key r j rprm.params :=
     ⟨_, rfl, DhcpServerChoice.CtxIs.self _⟩
   obtain ⟨⟨o3, out1⟩, hgr⟩ := grant_total (h.of_ctx hcx)
     (by rw [hcx.binding]; exact rprm.count_le) (by rw [hcx.binding]; exact rprm.entries_ok)
     .Ack a lease (DhcpServerConfigR.LeaseOk.ne_zero hlf.fine)
   have hk : server.acknowledge.acked
-      { config := s.config, pool := p, key := key, request := r, joined := j,
-        binding := rprm.params } a lease out = ok (o3, out1) := by
+      (DhcpServerAck.ackContext s.config p key r j rprm.params) a lease out = ok (o3, out1) := by
     rw [DhcpServerAck.acked_eq, ← hctx]
     exact hgr
   cases o3 with
@@ -365,7 +363,8 @@ theorem acknowledge_total (laws : Laws inst) (s : server.Server M B O D Pl J)
   have hglen := hgf.out_len
   cases offer with
   | none =>
-    obtain ⟨retry, hr, -⟩ := DhcpServerRetry.retry_spec inst laws s inv kind row hrowl recorded hrc hre
+    obtain ⟨retry, hr, -⟩ := DhcpServerRetry.retry_spec inst laws s inv kind row hrowl
+      rprm.params hRP recorded hrc hre
     cases retry with
     | false => exact ⟨_, (eff _).2 (.granted grant hk (.refused hr)), fun _ => ⟨rfl, hglen⟩⟩
     | true =>

@@ -129,7 +129,7 @@ structure AckCommit (s : server.Server M B O D Pl J) (m : Dhcp.Message) (rx : Dh
       (msgOf (octs (out'.val.take len.val)))
   selection : m.has 54 = true →
     m.requestedIp = some (msgOf (octs (out'.val.take len.val))).yiaddr ∧
-    Selection inst s.config s ((specCfg s.config).key m rx) (msgOf (octs (out'.val.take len.val)))
+    Selection inst s.config s m rx (msgOf (octs (out'.val.take len.val)))
 
 /-- What `acknowledge` does. -/
 structure AckDone (s : server.Server M B O D Pl J) (m : Dhcp.Message) (rx : Dhcp.IPv4)
@@ -356,7 +356,7 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
                 offersOf inst s2 = (offersOf inst s1).filter q →
                 PlacesGeom inst s2 → PlacesCounts inst s2 →
                 (m.has 54 = true →
-                  Selection inst s.config s ((specCfg s.config).key m rx)
+                  Selection inst s.config s m rx
                     (msgOf (octs (out1.val.take len.val)))) →
                 AckDone inst s m rx (.Commit sl len dest) s2 out1 := by
               intro q s1 s2 nb hcommit hnb f2now f2cfg f2blen f2dlen f2b f2decl f2j f2m f2heads
@@ -581,13 +581,14 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
               have ha := request_addr_requested r m hr a a' hra hks.2.2 hks.2.1
               subst a'
               obtain ⟨v, hv, hs⟩ := DhcpServerRetry.retry_spec inst laws s hI
-                (.Selecting q a) row hrowlen recorded hrc hre
+                (.Selecting q a) row hrowlen prm hRP recorded hrc hre
               rw [hretry] at hv
-              obtain ⟨retry⟩ := hs q a rfl (DhcpServerEffect.ok_inj hv).symm
+              obtain ⟨⟨retry⟩, independent⟩ := hs q a rfl (DhcpServerEffect.ok_inj hv).symm
               obtain ⟨_, b1, hb1, ⟨_, hdb⟩⟩ := hfsome retry.index retry.found
               rw [retry.read] at hb1
               cases hb1
               rw [hkey]
+              refine ⟨?_, DhcpServerRetry.class_retry independent hparams⟩
               refine ⟨?_, bindingOf retry.binding, ?_, ?_, ?_⟩
               · rw [hy]
                 exact DhcpServerRetry.no_offer inst s hI pool hp key hklen q a hoffer

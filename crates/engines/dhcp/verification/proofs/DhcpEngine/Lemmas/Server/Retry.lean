@@ -1,4 +1,7 @@
+import DhcpEngine.Effect.Server.Acknowledge.Acknowledge
 import DhcpEngine.Effect.Server.Acknowledge.RetryOk
+import DhcpEngine.Effect.Server.Select.RetryParameters
+import DhcpEngine.Lemmas.Server.Inform.Reply
 import DhcpEngine.Lemmas.Server.Answered
 import DhcpEngine.Lemmas.Server.Owns
 import DhcpEngine.Lemmas.Server.Request.B
@@ -63,11 +66,16 @@ retry has the live row for the address and no configuration conflict. -/
 theorem retry_spec (laws : Laws inst) (s : server.Server M B O D Pl J) (inv : Inv inst s.config s)
     (kind : server.receive.RequestKind) (row : Option Usize)
     (hlen : ∀ j, row = some j → j.val < s.bindings_len.val)
+    (prm : server.Params) {p k r j m rx out}
+    (hp : DhcpServerStep.ReplyPremises s.config p k r j m rx out)
     (params : server.Params) (hc : params.count.val ≤ 154)
     (he : ∀ e ∈ params.entries.val.take params.count.val, e.start.val + e.length.val ≤ 308) :
-    ∃ v, server.acknowledge.Server.retry_ok inst s kind row params = ok v ∧
+    ∃ v, server.acknowledge.Server.retry_ok inst s kind row
+        (DhcpServerAck.ackContext s.config p k r j prm) params = ok v ∧
       ∀ q a, kind = .Selecting q a → v = true →
-        Nonempty (Retry inst s row a params) := by
+        Nonempty (Retry inst s row a params) ∧
+        ∀ e ∈ params.entries.val.take params.count.val,
+          DhcpServerSelect.independent s.config m (Dhcp.netOf m rx) params e = true := by
   rw [DhcpServerAck.retry_ok_eq]
   cases kind with
   | Selecting q a =>
@@ -81,16 +89,57 @@ theorem retry_spec (laws : Laws inst) (s : server.Server M B O D Pl J) (inv : In
       obtain ⟨cf, hcf, hsame⟩ := DhcpServerAnswered.conflicts_spec b.params params false
         valid.count valid.entries hc he
       simp only [hcf, bind_ok]
-      refine ⟨_, rfl, ?_⟩
-      rintro _ _ h ht
-      cases h
-      refine ⟨{ index := j, binding := b, found := hj, read := hb, holds := hba, agrees := ?_ }⟩
-      intro c x y hx hy
-      unfold Dhcp.Binding.param at hy
-      split at hy
-      · cases hy
-      next hn =>
-        exact (hsame (by simpa using ht) c y x (fun h => (hn h).elim) hy hx).symm
+      cases cf with
+      | true => exact ⟨false, rfl, fun _ _ _ h => by cases h⟩
+      | false =>
+        rw [ite_eq_right Bool.false_ne_true, DhcpServerSelect.retry_parameters_eq _
+          (DhcpServerInformReply.sel_of_premises hp) params hc he]
+        refine ⟨_, rfl, ?_⟩
+        rintro _ _ h ht
+        cases h
+        refine ⟨?_, List.all_eq_true.mp ht⟩
+        refine ⟨{ index := j, binding := b, found := hj, read := hb, holds := hba, agrees := ?_ }⟩
+        intro c x y hx hy
+        unfold Dhcp.Binding.param at hy
+        split at hy
+        · cases hy
+        next hn =>
+          exact (hsame rfl c y x (fun h => (hn h).elim) hy hx).symm
   | Rebooting _ | Extending _ => exact ⟨true, rfl, fun _ _ h => by cases h⟩
+
+/-- Read the check on the recorded parameters back on the actual reply. -/
+theorem class_retry {c : server.config.Config} {params : server.Params}
+    {m ack : Dhcp.Message} {rx : Dhcp.IPv4}
+    (checked : ∀ e ∈ params.entries.val.take params.count.val,
+      DhcpServerSelect.independent c m (Dhcp.netOf m rx) params e = true)
+    (sent : ∀ code v, Dhcp.isConfigParam code = true →
+      ack.opts code = some v → paramsOf params code = some v) :
+    Dhcp.ClassRetry (specCfg c) m rx ack := by
+  rintro code v hc h58 h59 hv ⟨cls, value, hclass⟩
+  obtain ⟨e, he, hval⟩ := Option.map_eq_some_iff.mp (sent code v hc hv)
+  have hcode : oct e.code = code := by simpa using List.find?_some he
+  subst code
+  subst v
+  obtain ⟨row, hr, -⟩ := Option.map_eq_some_iff.mp hclass
+  have same : row.code = e.code := by
+    apply DhcpServerTable.oct_inj.mp
+    have test := List.find?_some hr
+    simp only [Bool.and_eq_true, beq_iff_eq] at test
+    exact test.2
+  have found : (c.classes.val.any fun r => decide (r.code = e.code)) = true :=
+    List.any_eq_true.mpr ⟨row, List.mem_of_find?_eq_some hr, decide_eq_true same⟩
+  have nt : ¬ (e.code = 58#u8 ∨ e.code = 59#u8) := by
+    rintro (h | h)
+    · apply h58
+      rw [h]
+      rfl
+    · apply h59
+      rw [h]
+      rfl
+  have ok := checked e (List.mem_of_find?_eq_some he)
+  simp only [DhcpServerSelect.independent, nt, found, ↓reduceIte, decide_eq_true_eq] at ok
+  have choice := DhcpServerChoice.wantOf_choices c none (Dhcp.netOf m rx) m (oct e.code)
+  rw [ok] at choice
+  exact choice
 
 end DhcpServerRetry
