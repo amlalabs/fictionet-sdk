@@ -314,6 +314,24 @@ fn cname_loop_is_a_server_failure() {
     }
 }
 
+/// A loop of two aliases, where a reply has room for one record: SERVFAIL
+/// too, with no record that shows the loop.
+#[test]
+fn a_loop_longer_than_the_reply_is_a_server_failure() {
+    let mut s = Server::builder(Limits {
+        reply_records: 1,
+        ..LIMITS
+    })
+    .build()
+    .unwrap();
+    example(&mut s);
+    for on in [Transport::Udp, Transport::Tcp] {
+        let r = ask(&mut s, on, &query(7, "loop1.example.", A, None));
+        assert_eq!(r.rcode(), 2, "SERVFAIL");
+        assert!(r.answer.is_empty() && r.authority.is_empty());
+    }
+}
+
 /// A DNAME loop (difftest dns-server: dloop1.example. DNAME dloop2.example.,
 /// dloop2.example. DNAME dloop1.example.) makes a CNAME loop of synthesized
 /// CNAMEs (RFC 6672 section 3.2): SERVFAIL, as for any CNAME loop (RFC 1034
