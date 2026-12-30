@@ -76,19 +76,85 @@ def decision (s : Engine) : Result (Option RequestError) := do
         else ok none
   else ok none
 
+/-- The diagnosis and status for every request fault. The field and
+chunk cases also cover decoder faults that normally arise later. -/
+def reply : RequestError → fictionet_engine_http1.Error × U16
+  -- RFC 9112 §5.1 requires 400 for whitespace before the colon.
+  | .WsBeforeColon => (.Malformed, 400#u16)
+  -- RFC 9112 §5.2. Reject folding instead of replacing it with spaces.
+  | .ObsFold => (.Malformed, 400#u16)
+  -- RFC 9112 §3.2 requires 400 for a missing, repeated or invalid Host.
+  | .Host => (.BadHost, 400#u16)
+  -- RFC 9110 §§4.2.1–4.2.2, 4.2.4. Reject an empty host and treat
+  -- userinfo as an error, choosing 400 under §15.5.1.
+  | .HttpEmptyHost | .Userinfo => (.BadHost, 400#u16)
+  -- RFC 9110 §9.3.6. Reject the CONNECT port with the suggested 400.
+  | .ConnectPort => (.BadTargetPort, 400#u16)
+  -- RFC 9112 §3. Use the recommended 501 and the required 414.
+  | .MethodTooLong => (.MethodTooLong, 501#u16)
+  | .TargetTooLong => (.TargetTooLong, 414#u16)
+  -- RFC 9110 §§5.4, 6.5. Choose 431 (RFC 6585 §5) for excess fields.
+  | .HeaderTooLarge | .TrailerTooLarge => (.FieldsTooLarge, 431#u16)
+  -- RFC 9112 §6.3, steps 4 and 5, require 400 for these framing errors.
+  | .Framing .TeNotChunkedFinal => (.NonfinalChunked, 400#u16)
+  | .Framing .InvalidContentLength => (.InvalidLength, 400#u16)
+  -- RFC 9112 §§2.2, 6.1. Treat invalid transfer syntax as bad framing.
+  | .Framing .InvalidTransferEncoding => (.NonfinalChunked, 400#u16)
+  -- RFC 9112 §§6.1, 6.3. Choose 400 for a request with both fields.
+  | .Framing .BothClTe => (.BothFraming, 400#u16)
+  -- RFC 9110 §8.6. Choose 400 even for equal repeated lengths.
+  | .Framing .RepeatedCl => (.RepeatedLength, 400#u16)
+  -- RFC 9112 §6.1 recommends 501 for an unknown transfer coding.
+  | .UnknownCoding => (.UnknownCoding, 501#u16)
+  -- RFC 9112 §§7.1, 7.2. Reject parameters on these codings with 400.
+  | .ChunkedParams | .CompressionParams => (.CodingParameters, 400#u16)
+  -- RFC 9112 §§2.2, 7.1, 8. Choose 400 for broken chunk syntax.
+  | .BadChunked => (.BrokenChunked, 400#u16)
+  -- RFC 9112 §§2.2, 3. Choose 400, including for an invalid request line.
+  | .BadRequestLine | .Malformed => (.Malformed, 400#u16)
+  -- RFC 9110 §15.6.6. Choose 505 for an unsupported major version.
+  | .VersionNotSupported => (.UnsupportedVersion, 505#u16)
+  -- RFC 9110 §15.5.14. Choose 413 for content beyond the configured limit.
+  | .ContentTooLarge => (.ContentTooLarge, 413#u16)
+
 /-- Exactly one report, with the exchange number and the reason and
 status of the automatic response, or no report at all. -/
 def Reports (s next : Engine) (answer : Result (Option RequestError)) : Prop :=
   ∃ es, Pushed s.user next.user es ∧
     ((answer = ok none ∧ refusals es = []) ∨
-      ∃ err reason status, answer = ok (some err) ∧ rules.error_for err = ok reason ∧
-        rules.error_status reason = ok status ∧
-        refusals es = [(s.rules.next_number, status, reason)])
+      ∃ err, answer = ok (some err) ∧
+        refusals es = [(s.rules.next_number, (reply err).2, (reply err).1)])
 
-def Rule (s next : Engine) : Prop :=
-  s.server = true → Reports s next (decision aR aM cB hH kK cC s)
+/-- At each move, including the first one after the program makes room,
+the head has its turn if no transport failure or autonomous action takes
+priority. A parked head must first be pulled. A new request needs a
+free exchange. A head already started can finish at stream end. -/
+structure HeadDue (s : Engine) : Prop where
+  live : s.connection.live = true
+  transport : s.below ≠ .Failed
+  priority : rules.Http1.own_work aR aM cB hH kK cC s = ok none
+  head : s.read = .Head
+  pulled : s.parked = 0#usize
+  events : s.user.len.val + max 6 (s.rules.pending.val + 2) ≤ USER.val
+  writes : s.wire.len.val + 2 ≤ WIRE.val
+  input :
+    (∃ held n, s.segment = some held ∧
+      fictionet_core.byte_stream.octets.Octets.len aR held.bytes = ok n ∧
+      (held.at < n ∨ s.reading.again = true) ∧
+      (s.reading.started = true ∨ s.rules.pending < PENDING)) ∨
+    (s.segment = none ∧ (∃ ending, s.below = .Ended ending) ∧
+      s.reading.settled = false ∧ s.reading.started = true)
 
 variable (calls : Calls (Http1 B H K C HEAD LINES PENDING USER WIRE) B H K C)
+
+/-- Whenever a head is due the move makes progress and runs the reader.
+Check the report directly against the input, without a readability test. -/
+def Rule (s next : Engine) : Prop :=
+  s.server = true → Reports s next (decision aR aM cB hH kK cC s) ∧
+    (HeadDue aR aM cB hH kK cC s →
+      calls.advance s = ok (true, next) ∧
+      rules.Http1.read_message aR aM cB hH kK cC s = ok (true, next) ∧
+      Reports s next (inspect aR s))
 
 /-- Each returned call accounts for its complete addition to the FIFO.
 Every elementary move of a step or a transport delivery is checked,
@@ -96,11 +162,11 @@ including the quiet last move. The event port removes the oldest item. -/
 def Accounted (s : Engine) (action : Call B H) (next : Engine) : Prop :=
   match action with
   | .step t did =>
-    Turn calls (Rule aR aM cB hH kK cC) {s with now := max s.now t} did next
+    Turn calls (Rule aR aM cB hH kK cC calls) {s with now := max s.now t} did next
   | .below t ev =>
     ∃ fed did, rules.Http1.receive_stream aR aM cB hH kK cC
         {s with now := max s.now t} ev = ok fed ∧ fed.user = s.user ∧
-      Turn calls (Rule aR aM cB hH kK cC) fed did next
+      Turn calls (Rule aR aM cB hH kK cC calls) fed did next
   | .above .. => Reports s next (ok none)
   | .giveAbove out => fictionet_core.queue.Queue.pop s.user = ok (out, next.user)
   | _ => next.user = s.user
@@ -108,7 +174,9 @@ def Accounted (s : Engine) (action : Call B H) (next : Engine) : Prop :=
 /-- Start empty. Every prefix reached by the public calls accounts for
 the reports, whether the program drains immediately or lets them wait.
 The pull law applies also to an isolated queue with a report at its front. -/
-def RejectedHeads : Prop :=
+def RejectedHeads (diagnose : RequestError → Result fictionet_engine_http1.Error)
+    (statusFor : fictionet_engine_http1.Error → Result U16) : Prop :=
+  (∀ err, diagnose err = ok (reply err).1 ∧ statusFor (reply err).1 = ok (reply err).2) ∧
   (∀ opened cfg server knowledge clock s,
     calls.new opened cfg server knowledge clock = ok (some s) → s.user.len.val = 0) ∧
   (∀ cfg opened turns s, Run calls cfg opened turns s →
