@@ -480,8 +480,8 @@ theorem receive_go (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (g : Good s)
   intro r h
   have g0 : Go s.user s := ⟨g, [], Pushed.refl _, opensAll_nohead (by simp [NoHead])⟩
   cases Http1EngineRuns.receive_effect aR aM cB hH kK cC s r.2 r.1 h with
-  | noop eq => rw [eq]; exact g0
-  | readHead hr _ _ hrm =>
+  | noop _ eq => rw [eq]; exact g0
+  | readHead hr _ _ _ hrm =>
     exact read_message_go aR aM cB hH kK cC s (g.carry_body (Or.inl hr)) r hrm
   | readBody _ _ hca _ hrm =>
     exact read_message_go aR aM cB hH kK cC s hca r hrm
@@ -565,7 +565,7 @@ theorem receive_reads (s : Http1 B H K C HEAD LINES PENDING USER WIRE) {m : U64}
   have hrd := hrb.read
   intro r h
   match Http1EngineRuns.receive_effect aR aM cB hH kK cC s r.2 r.1 h with
-  | .noop eq => rw [eq]; exact ⟨[], Pushed.refl _, stay_out hR⟩
+  | .noop _ eq => rw [eq]; exact ⟨[], Pushed.refl _, stay_out hR⟩
   | .readBody rd' hr' hca hroom hrm =>
     exact read_message_reads aR aM cB hH kK cC s hR hca hlive (by omega) r hrm
   | .receiveData rd' hr' _ hroom hdata =>

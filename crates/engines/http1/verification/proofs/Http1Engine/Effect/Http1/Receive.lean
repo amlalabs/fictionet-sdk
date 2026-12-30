@@ -129,8 +129,8 @@ theorem receive_iff (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
 /-- Unified outcome of `rules.Http1.receive`. -/
 inductive ReceiveOutcome (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (b : Bool) : Prop where
-  | noop (eq : s' = s)
-  | readHead (hr : s.read = .Head) (hroom : s.user.len.val + 6 ≤ USER.val)
+  | noop (ready : rules.Http1.readable aR aM cB hH kK cC s = ok false) (eq : s' = s)
+  | readHead (hr : s.read = .Head) (ready : rules.Http1.readable aR aM cB hH kK cC s = ok true) (hroom : s.user.len.val + 6 ≤ USER.val)
       (hmr : rules.Http1.message_ready aR aM cB hH kK cC s = ok true)
       (hrm : rules.Http1.read_message aR aM cB hH kK cC s = ok (b, s'))
   | readBody (rd : Receiving) (hr : s.read = .Body rd) (hca : s.carry = none)
@@ -155,9 +155,9 @@ theorem receive_effect (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE) (b : 
     (h : rules.Http1.receive aR aM cB hH kK cC s = ok (b, s')) :
     ReceiveOutcome aR aM cB hH kK cC s s' b := by
   cases (receive_iff aR aM cB hH kK cC s (b, s')).mp h with
-  | notReadable _ hres => simp only [Prod.mk.injEq] at hres; exact .noop hres.2
+  | notReadable off hres => simp only [Prod.mk.injEq] at hres; exact .noop off hres.2
   | readHead hbr hr hrm =>
-    exact .readHead hr (readable_room aR aM cB hH kK cC s hbr)
+    exact .readHead hr hbr (readable_room aR aM cB hH kK cC s hbr)
       (readable_head_message_ready aR aM cB hH kK cC s hr hbr) hrm
   | readBody hbr rd hr hca hrm =>
     exact .readBody rd hr hca (readable_room aR aM cB hH kK cC s hbr) hrm
@@ -179,8 +179,9 @@ theorem receive_effect (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE) (b : 
 /-- Outcome of `rules.Http1.receive` on a server state. -/
 inductive ReceiveServerOutcome (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (b : Bool) : Prop where
-  | noop (eq : s' = s)
-  | readHead (hr : s.read = .Head)
+  | noop (ready : rules.Http1.readable aR aM cB hH kK cC s = ok false) (eq : s' = s)
+  | readHead (hr : s.read = .Head) (ready : rules.Http1.readable aR aM cB hH kK cC s = ok true)
+      (free : s.user.len.val + 6 ≤ USER.val)
       (hfull : ∀ held len, s.segment = some held →
         fictionet_core.byte_stream.octets.Octets.len aR held.bytes = ok len →
         ¬ (held.at ≥ len) → s.reading.started = false → connection.Rules.full s.rules = ok false)
@@ -197,23 +198,23 @@ inductive ReceiveServerOutcome (s s' : Http1 B H K C HEAD LINES PENDING USER WIR
       (hseg_b : ∀ held', seg' = some held' → ∃ held, s.segment = some held ∧ held'.bytes = held.bytes)
       (core : SameCore { s with segment := seg', carry := none, reading := { s.reading with again := false } } s')
       (user : s'.user = s.user)
-  | released (hrel : ReleaseSegmentOutcome s s')
+  | released (hr : s.read = .Discard ∨ s.read = .Ended) (hrel : ReleaseSegmentOutcome s s')
 
 theorem receive_server_effect (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (hsrv : s.server = true) (b : Bool)
     (h : rules.Http1.receive aR aM cB hH kK cC s = ok (b, s')) :
     ReceiveServerOutcome aR aM cB hH kK cC s s' b := by
   cases receive_effect aR aM cB hH kK cC s s' b h with
-  | noop eq => exact .noop eq
-  | readHead hr _ hmr hrm =>
-    exact .readHead hr (fun held len hsg hlen hlt hsf =>
+  | noop off eq => exact .noop off eq
+  | readHead hr ready free hmr hrm =>
+    exact .readHead hr ready free (fun held len hsg hlen hlt hsf =>
       message_ready_server_full aR aM cB hH kK cC s hsrv held len hsg hlen hlt hsf hmr) hrm
   | readBody rd hr _ _ hrm => exact .readBody rd hr hrm
   | receiveData rd hr _ _ hrd => exact .receiveData rd hr hrd
   | pausedEos hr _ heos => exact .pausedEos hr heos
   | discardEos hr hseg _ heos => exact .discardEos hr hseg heos
   | discardDrop hr seg' hseg_b sc hu => exact .discardDrop hr seg' hseg_b sc hu
-  | released _ hrel => exact .released hrel
+  | released hr hrel => exact .released hr hrel
 
 /-- Outcome of `rules.Http1.receive` on a client state. -/
 inductive ReceiveClientOutcome (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
@@ -239,8 +240,8 @@ theorem receive_client_effect (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE
     (h : rules.Http1.receive aR aM cB hH kK cC s = ok (b, s')) :
     ReceiveClientOutcome aR aM cB hH kK cC s s' b := by
   cases receive_effect aR aM cB hH kK cC s s' b h with
-  | noop eq => exact .noop eq
-  | readHead hr _ _ hrm => exact .readHead hr hrm
+  | noop _ eq => exact .noop eq
+  | readHead hr _ _ _ hrm => exact .readHead hr hrm
   | readBody rd hr _ _ hrm => exact .readBody rd hr hrm
   | receiveData rd hr _ _ hrd => exact .receiveData rd hr hrd
   | pausedEos hr _ heos => exact .pausedEos hr heos

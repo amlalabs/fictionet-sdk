@@ -248,8 +248,9 @@ inductive EosTailOutcome (s1 s' : Http1 B H K C HEAD LINES PENDING USER WIRE) : 
 
 /-- Full outcome of `rules.Http1.end_of_stream` on a server state. -/
 inductive EndOfStreamServerOutcome (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE) : Prop where
-  | noop (eq : s' = s)
+  | noop (skip : s.below = .Open ∨ s.below = .Failed ∨ s.reading.settled = true) (eq : s' = s)
   | ran (ending : fictionet_interface_byte_stream.ReceiveEnd)
+      (ended : s.below = .Ended ending) (fresh : s.reading.settled = false)
       (s1 : Http1 B H K C HEAD LINES PENDING USER WIRE)
       (hdec : EosDecOutcome aR aM cB hH kK cC s s1)
       (htail : s1.server = true → (∀ rd, s1.read = .Body rd → rd.to_close = false) →
@@ -258,10 +259,12 @@ inductive EndOfStreamServerOutcome (s s' : Http1 B H K C HEAD LINES PENDING USER
 theorem end_of_stream_server_effect (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE) (b : Bool)
     (h : rules.Http1.end_of_stream aR aM cB hH kK cC s = ok (b, s')) :
     EndOfStreamServerOutcome aR aM cB hH kK cC s s' := by
-  cases end_of_stream_effect aR aM cB hH kK cC s s' b h with
-  | noop eq => exact .noop eq
-  | ran ending _ _ s1 hdec htail =>
-    refine .ran ending s1 hdec (fun hs1_srv hs1_tc => ?_)
+  cases (end_of_stream_iff ..).mp h with
+  | notEnded below eq => exact .noop (below.imp_right Or.inl) (Prod.mk.inj eq).2
+  | alreadySettled _ _ settled eq => exact .noop (.inr (.inr settled)) (Prod.mk.inj eq).2
+  | ran ending ended fresh s1 last hdec htail eq =>
+    have same := (Prod.mk.inj eq).2; subst last
+    refine .ran ending ended fresh s1 hdec (fun hs1_srv hs1_tc => ?_)
     cases htail with
     | serverHead _ hr hse =>
       obtain ⟨r2, her, eq⟩ := server_eof_effect aR aM cB hH kK cC s1 s' hse

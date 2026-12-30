@@ -518,8 +518,12 @@ inductive ReadMessageServerOutcome (s s' : Http1 B H K C HEAD LINES PENDING USER
     (b : Bool) : Prop where
   | eos (hseg : s.segment = none)
       (heos : rules.Http1.end_of_stream aR aM cB hH kK cC s = ok (b, s'))
-  | released (hrel : ReleaseSegmentOutcome s s')
-  | stepped (hst : s.reading.started = true) (held : Held B) (s0 s1 : Slice U8)
+  | released (held : Held B) (len : Usize) (hseg : s.segment = some held)
+      (hlen : fictionet_core.byte_stream.octets.Octets.len aR held.bytes = ok len)
+      (hge : held.at ≥ len) (hnag : s.reading.again = false) (hrel : ReleaseSegmentOutcome s s')
+  | stepped (hst : s.reading.started = true) (held : Held B) (len : Usize)
+      (hlen : fictionet_core.byte_stream.octets.Octets.len aR held.bytes = ok len)
+      (guard : ¬ (held.at ≥ len) ∨ s.reading.again = true) (s0 s1 : Slice U8)
       (step : fictionet_proto_http1.http1.decoder.Step)
       (d' : fictionet_proto_http1.http1.decoder.Decoder HEAD LINES) (i : Usize) (b3 : Bool)
       (h : ReadMsgStepPost aR aM cB hH kK cC s s s' held s0 s1 step d' i b3)
@@ -538,18 +542,22 @@ theorem read_message_server_effect (s s' : Http1 B H K C HEAD LINES PENDING USER
     (hsrv : s.server = true) (hags : s.reading.again = true → s.reading.started = true) (b : Bool)
     (h : rules.Http1.read_message aR aM cB hH kK cC s = ok (b, s')) :
     ReadMessageServerOutcome aR aM cB hH kK cC s s' b := by
-  match read_message_effect aR aM cB hH kK cC s s' b h with
-  | .eos hseg heos => exact .eos hseg heos
-  | .released hrel => exact .released hrel
-  | .extra hcl _ _ => rw [hsrv] at hcl; cases hcl
-  | .stepped hst held s0 s1 step d' i b3 hp => exact .stepped hst held s0 s1 step d' i b3 hp
-  | .startedServer _ hsf held len hlen hguard d0 hd0 s0 s1 step d' i b3 hp =>
+  cases (read_message_iff ..).mp h with
+  | eos hseg heos => exact .eos hseg heos
+  | release held len seg size ge off rel =>
+    exact .released held len seg size ge off (http1_release_segment_effect aR aM cB hH kK cC s s' false b rel)
+  | extra _ _ _ _ _ _ _ hcl => rw [hsrv] at hcl; cases hcl
+  | stepped held len _ hlen guard hst last s0 s1 step d' i b3 hp eq =>
+    have same := (Prod.mk.inj eq).2; subst last
+    exact .stepped hst held len hlen guard s0 s1 step d' i b3 hp
+  | startedServer held len _ hlen hguard hsf _ d0 hd0 last s0 s1 step d' i b3 hp eq =>
+    have same := (Prod.mk.inj eq).2; subst last
     have hlt : ¬ (held.at ≥ len) := by
       rcases hguard with hlt | hag
       · exact hlt
       · have := hags hag; rw [hsf] at this; cases this
     exact .startedStepped hsf held len hlen hlt d0 hd0 s0 s1 step d' i b3 hp
-  | .startedClient hcl .. => rw [hsrv] at hcl; cases hcl
+  | startedClient _ _ _ _ _ _ hcl => rw [hsrv] at hcl; cases hcl
 
 /-- Outcome of `rules.Http1.read_message` on a client state. -/
 inductive ReadMessageClientOutcome (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)

@@ -1,4 +1,5 @@
 import Http1Engine.Lemmas.Runs.Server.Write
+import Http1Engine.Effect.Refusal.Reports
 
 /-! # Server head- and body-read step preservation
 
@@ -8,6 +9,7 @@ Proves `ServerInv` preservation for `fail_body`, `finish_receive`,
 open Aeneas Aeneas.Std Result fictionet_engine_http1 Http1Spec Http1Spec.Ref
 open Http1EngineLengthBody (ok_eq_ok Ok Pushed olen Benign)
 open Http1EngineRules (finalCount recvCount)
+open Http1Reports
 
 namespace Http1EngineRuns
 
@@ -29,7 +31,7 @@ theorem server_fail_body_step {ch : Choices} {config : Config}
     (hst : isInformational status.val = false)
     (h : rules.Http1.fail_body aR aM cB hH kK cC s rd reason status = ok s') :
     ServerInv ctx s' log ∧
-    ∃ es, Pushed s.user s'.user es ∧ ∀ e ∈ es, NoReqHead e := by
+    ∃ es, Pushed s.user s'.user es ∧ ∀ e ∈ es, Ordinary e := by
   obtain ⟨r, hcf, hem⟩ := fail_body_server_effect aR aM cB hH kK cC s s' hI.is_server rd reason status h
   have hbd := hI.body_ok rd hlive hrd
   have hri' := Http1EngineRules.content_failed_spec ch hI.rules_inv hbd.open_proc hbd.recv_pos
@@ -55,7 +57,7 @@ theorem server_fail_body_step {ch : Choices} {config : Config}
   }
   refine ⟨hI1.of_sameCore sc, ?_⟩
   rcases hp with ⟨-, hp⟩ | ⟨-, hp⟩
-  · exact ⟨[Event.Error rd.number reason], hp, by simp [NoReqHead]⟩
+  · exact ⟨[Event.Error rd.number reason], hp, by simp [Ordinary]⟩
   · exact ⟨[], hp, by simp⟩
 
 /-- Preconditions for `server_finish_receive_step` (right after `EndBody` + `active`). -/
@@ -89,7 +91,7 @@ structure FinishReceiveStepPost {ch : Choices} {config : Config}
   inv : ServerInv ctx s' (log ++ [.recvContent (Http1EngineRules.recvCount log - 1)])
   connection : s'.connection = s.connection
   reading : s'.reading = s.reading
-  user_push : ∃ es, Pushed s.user s'.user es ∧ ∀ e ∈ es, NoReqHead e
+  user_push : ∃ es, Pushed s.user s'.user es ∧ ∀ e ∈ es, Ordinary e
 
 theorem server_finish_receive_step {ch : Choices} {config : Config}
     {ctx : ServerCtx ch config HEAD LINES}
@@ -142,7 +144,7 @@ theorem server_finish_receive_step {ch : Choices} {config : Config}
     inv := hI0.of_sameCore hfr.core
     connection := hfr.core.connection
     reading := hfr.core.reading
-    user_push := ⟨es, hp, fun e he => by rcases hes with rfl | rfl <;> simp [NoReqHead] at he ⊢; subst he; trivial⟩
+    user_push := ⟨es, hp, fun e he => by rcases hes with rfl | rfl <;> simp [Ordinary] at he ⊢; subst he; trivial⟩
   }
 
 /-- Shared preconditions for `server_head_step` and `server_rejected_step`. -/
@@ -194,6 +196,7 @@ structure ServerHeadStepPost {ch : Choices} {config : Config}
     (log evs : List ServerEvent) (rl : RequestLine) (fs : List Field) : Prop where
   evs_eq : evs = [] ∨ evs = [.recvRequest (Http1EngineRules.recvCount log) rl.method rl.version fs]
   inv : ServerInv ctx s' (log ++ evs)
+  report : Reports s s' (ok none)
   user_push : ∃ es, Pushed s.user s'.user es ∧
     ∀ num, Event.RequestHead num ∈ es → ReqHeadLogged evs num
 
@@ -369,6 +372,11 @@ theorem server_head_step {ch : Choices} {config : Config}
             simp [body.read_eq]
           errors_final := by rw [ha.rules]; exact herr'
         }
+        report := Reports.quiet hp_es (by
+          rw [refusals_append]
+          rcases ha.es1_cases with ⟨-, h1⟩ | ⟨-, h1⟩ <;>
+            rcases ha.es2_cases with ⟨-, ⟨-, h2⟩ | ⟨-, h2⟩⟩ | ⟨-, h2⟩ <;>
+            rw [h1, h2] <;> rfl)
         user_push := ⟨ha.es1 ++ ha.es2, hp_es, fun num hm =>
           ⟨{ k := Http1EngineRules.recvCount log, m := rl.method, v := rl.version, fs := fs,
              mem := by simp, num_eq := (hnum_es num hm) ▸ hnum_val.symm }⟩⟩
@@ -378,11 +386,12 @@ theorem server_head_step {ch : Choices} {config : Config}
 structure ServerRejectedStepPost {ch : Choices} {config : Config}
     (ctx : ServerCtx ch config HEAD LINES)
     (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
-    (log evs : List ServerEvent) : Prop where
+    (log evs : List ServerEvent) (err : fictionet_proto_http1.http1.head.RequestError) : Prop where
   evs_eq : evs = [] ∨ evs = [.recvRequest (Http1EngineRules.recvCount log) [] http11 []]
   inv : ServerInv ctx s' (log ++ evs)
   connection : s'.connection = s.connection
   reading : s'.reading = s.reading
+  report : s.user.len.val + 6 ≤ USER.val → Reports s s' (ok (some err))
   user_push : ∃ es, Pushed s.user s'.user es ∧ ∀ e ∈ es, NoReqHead e
 
 theorem server_rejected_step {ch : Choices} {config : Config}
@@ -391,7 +400,7 @@ theorem server_rejected_step {ch : Choices} {config : Config}
     (pre : ServerHeadPre ctx s log)
     (err : fictionet_proto_http1.http1.head.RequestError)
     (h : rules.Http1.server_rejected aR aM cB hH kK cC s err = ok s') :
-    ∃ evs, ServerRejectedStepPost ctx s s' log evs := by
+    ∃ evs, ServerRejectedStepPost ctx s s' log evs err := by
   have hsp0 := pre.open_proc
   obtain ⟨d, hd⟩ := server_rejected_full_effect aR aM cB hH kK cC s s' err h
   have hst_fin := error_status_not_info d.reason d.status hd.err_status
@@ -484,6 +493,15 @@ theorem server_rejected_step {ch : Choices} {config : Config}
         inv := hmid.of_sameCore sc
         connection := sc.connection.trans (by rw [hgm.eq]; exact hip.connection)
         reading := sc.reading.trans (by rw [hgm.eq]; exact hip.reading)
+        report := by
+          intro free
+          have room : ht.s_before.user.len.val < USER.val := by rw [hu]; omega
+          have push := ((emit_core aR aM cB hH kK cC _ _ _ ht.emit_call).2.resolve_right
+            (fun full => Nat.not_le_of_gt room full.1)).2
+          rw [hu] at push
+          rw [ht.eq]
+          exact ⟨_, push, Or.inr (Exists.intro err (Exists.intro d.reason (Exists.intro d.status
+            ⟨rfl, hd.reason, hd.err_status, rfl⟩)))⟩
         user_push := ⟨es, hu ▸ hp, by rcases hes with rfl | rfl <;> simp [NoReqHead]⟩
       }⟩
 
@@ -494,7 +512,7 @@ structure ReceiveDataStepPost {ch : Choices} {config : Config}
     (log evs : List ServerEvent) : Prop where
   evs_eq : evs = [] ∨ evs = [.recvContent (Http1EngineRules.recvCount log - 1)]
   inv : ServerInv ctx s' (log ++ evs)
-  user_push : ∃ es, Pushed s.user s'.user es ∧ ∀ e ∈ es, NoReqHead e
+  user_push : ∃ es, Pushed s.user s'.user es ∧ ∀ e ∈ es, Ordinary e
 
 theorem server_receive_data_step {ch : Choices} {config : Config}
     {ctx : ServerCtx ch config HEAD LINES}
@@ -545,7 +563,7 @@ theorem server_receive_data_step {ch : Choices} {config : Config}
       evs_eq := Or.inr rfl
       inv := hI_r1.of_sameCore sc
       user_push := ⟨es, hp, fun e he => by
-        rcases hes with rfl | ⟨bytes, rfl⟩ <;> simp [NoReqHead] at he ⊢; subst he; trivial⟩
+        rcases hes with rfl | ⟨bytes, rfl⟩ <;> simp [Ordinary] at he ⊢; subst he; trivial⟩
     }⟩
 
 end ServerReadHead

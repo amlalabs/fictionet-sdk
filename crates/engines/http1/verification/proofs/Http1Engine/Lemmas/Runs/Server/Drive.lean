@@ -5,6 +5,7 @@ import Http1Engine.Lemmas.Runs.Server.Receive
 Proves `ServerInv` preservation for `drive`, `time`, `take_below`, `give_down`,
 `pull`, `advance`, and `command` using the `Effect/Http1/ServerLifecycle` and
 `Effect/Http1/ServerWrite` effect lemmas. -/
+open Http1Reports
 
 open Aeneas Aeneas.Std Result fictionet_engine_http1 Http1Spec Http1Spec.Ref
 open Http1EngineLengthBody (ok_eq_ok Ok Pushed olen Benign)
@@ -49,7 +50,7 @@ structure ServerDriveStepPost {ch : Choices} {config : Config}
     (log evs : List ServerEvent) : Prop where
   no_req : ∀ e ∈ evs, match e with | .recvRequest .. => False | _ => True
   inv : ServerInv ctx s' (log ++ evs)
-  user_push : ∃ es, Pushed s.user s'.user es ∧ ∀ e ∈ es, NoReqHead e
+  user_push : ∃ es, Pushed s.user s'.user es ∧ ∀ e ∈ es, Ordinary e
 
 theorem server_drive_step {ch : Choices} {config : Config}
     {ctx : ServerCtx ch config HEAD LINES}
@@ -95,7 +96,7 @@ theorem server_drive_step {ch : Choices} {config : Config}
     }
     refine ⟨[], { no_req := by simp, inv := by simpa using hI0.of_sameCore sc, user_push := ?_ }⟩
     rcases hp with ⟨-, hp⟩ | ⟨-, hp⟩
-    · exact ⟨[Event.BodyMayProceed w.number], hp, by simp [NoReqHead]⟩
+    · exact ⟨[Event.BodyMayProceed w.number], hp, by simp [Ordinary]⟩
     · exact ⟨[], hp, by simp⟩
   | sendError hw exchange ho hse =>
     have hrow_pn : 0 < s.rules.pending.val ∧ Http1EngineRules.rowAt s.rules 0 = some exchange := by
@@ -107,7 +108,7 @@ theorem server_drive_step {ch : Choices} {config : Config}
       server_send_error_step aR aM cB hH kK cC hI hlive hw exchange hrow_pn.2 hrow_pn.1 hse
     obtain ⟨es, hp, hb⟩ := hse_p.user_benign
     exact ⟨evs, { no_req := hse_p.no_req, inv := hse_p.inv,
-                  user_push := ⟨es, hp, fun e he => noReqHead_of_benign (hb e he)⟩ }⟩
+                  user_push := ⟨es, hp, fun e he => ordinary_of_benign (hb e he)⟩ }⟩
   | continueNow hw exchange ho how hcn =>
     have hsp0 : s.rules.stop_processing = false := by
       cases e : s.rules.stop_processing
@@ -125,7 +126,7 @@ theorem server_drive_step {ch : Choices} {config : Config}
     obtain ⟨es, hp, hb⟩ := hcp.user_benign
     exact ⟨evs, {
       no_req := fun e he => by rcases hcp.evs_eq with rfl | rfl <;> simp at he; subst he; trivial
-      inv := hcp.inv, user_push := ⟨es, hp, fun e he => noReqHead_of_benign (hb e he)⟩
+      inv := hcp.inv, user_push := ⟨es, hp, fun e he => ordinary_of_benign (hb e he)⟩
     }⟩
   | timeout hstop =>
     obtain ⟨run⟩ := stop_effect aR aM cB hH kK cC s s' hstop
@@ -141,7 +142,7 @@ theorem server_drive_step {ch : Choices} {config : Config}
     · rcases hb1 with rfl | ⟨rd, -, rfl⟩
       · cases h1
       · simp at h1; subst h1; trivial
-    · exact noReqHead_of_benign (hb2 e h2)
+    · exact ordinary_of_benign (hb2 e h2)
 
 theorem server_time_step {ch : Choices} {config : Config}
     {ctx : ServerCtx ch config HEAD LINES}
@@ -206,31 +207,33 @@ theorem server_pull_step {ch : Choices} {config : Config}
 /-- Postcondition of `rules.Http1.advance` on a server engine. -/
 structure ServerAdvanceData {ch : Choices} {config : Config}
     (ctx : ServerCtx ch config HEAD LINES)
-    (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE) (log : List ServerEvent) where
+    (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE) (log : List ServerEvent)
+    (answer : Result (Option fictionet_proto_http1.http1.head.RequestError)) where
+  report : Reports s s' answer
   evs : List ServerEvent
   inv : ServerInv ctx s' (log ++ evs)
   es : List (Event B)
   pushed : Pushed s.user s'.user es
   on_req : ∀ num, Event.RequestHead num ∈ es → ReqHeadLogged evs num
 
-abbrev ServerAdvancePost {ch : Choices} {config : Config}
-    (ctx : ServerCtx ch config HEAD LINES)
-    (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE) (log : List ServerEvent) : Prop :=
-  Nonempty (ServerAdvanceData ctx s s' log)
-
 theorem server_advance_step {ch : Choices} {config : Config}
     {ctx : ServerCtx ch config HEAD LINES}
     {s s' : Http1 B H K C HEAD LINES PENDING USER WIRE} {log : List ServerEvent}
     (hI : ServerInv ctx s log) (b : Bool)
     (h : rules.Http1.advance aR aM cB hH kK cC s = ok (b, s')) :
-    ServerAdvancePost ctx s s' log := by
+    Nonempty (ServerAdvanceData ctx s s' log (decision aR aM cB hH kK cC s)) := by
   cases http1_advance_effect aR aM cB hH kK cC s s' b h with
-  | noop eq _ =>
-    subst eq
+  | noop eq reason =>
+    subst s'
+    have off : decision aR aM cB hH kK cC s = ok none := by
+      rcases reason with dead | failed
+      · simp [decision, dead]
+      · cases live : s.connection.live <;> simp [decision, live, failed]
+    rw [off]
     exact ⟨{
-      evs := [], inv := by simpa using hI, es := [], pushed := Pushed.refl _, on_req := by simp
+      report := .same rfl, evs := [], inv := by simpa using hI, es := [], pushed := Pushed.refl _, on_req := by simp
     }⟩
-  | transportFailed _ _ _ htf =>
+  | transportFailed live failed _ htf =>
     obtain ⟨s2, q, hab, hcl⟩ := http1_transport_failed_effect aR aM cB hH kK cC s s' htf
     obtain ⟨sc, es1, hp1, hb1⟩ := abandon_response_core aR aM cB hH kK cC s s2 hab
     obtain ⟨evs, hcp⟩ := server_close_raw aR aM cB hH kK cC
@@ -242,6 +245,10 @@ theorem server_advance_step {ch : Choices} {config : Config}
       (by rw [sc.segment]; exact hI.seg_bound) (by rw [sc.rules]; exact hI.errors_final) hcl
     obtain ⟨es2, hp2, hb2⟩ := hcp.user_benign
     exact ⟨{
+      report := by
+        simp only [decision, live, ite_true, failed]
+        apply Reports.after (mid := s2) _ (.benign hp2 hb2)
+        rcases hb1 with rfl | ⟨rd, -, rfl⟩ <;> exact .quiet hp1 rfl
       evs := evs, inv := hcp.inv, es := es1 ++ es2, pushed := hp1.trans hp2
       on_req := fun num hmem => by
         rcases List.mem_append.mp hmem with h1 | h2
@@ -250,22 +257,41 @@ theorem server_advance_step {ch : Choices} {config : Config}
           · simp at h1
         · exact absurd (hb2 _ h2) (by simp [Benign])
     }⟩
-  | drove hlive _ hdr =>
+  | drove hlive valid hdr =>
     obtain ⟨evs, hdr_p⟩ := server_drive_step aR aM cB hH kK cC hI hlive true hdr
     obtain ⟨es, hp, hno⟩ := hdr_p.user_push
     exact ⟨{
+      report := by
+        have ran : decision aR aM cB hH kK cC s = ok none := by
+          cases below : s.below <;> try exact (valid below).elim
+          all_goals simp [decision, hlive, below, hdr, bind_ok, uncurry_apply_pair]
+        rw [ran]
+        exact .quiet hp (ordinary hno)
       evs := evs, inv := hdr_p.inv, es := es, pushed := hp
       on_req := fun num hmem => False.elim (hno _ hmem)
     }⟩
-  | received hlive _ _ hrec =>
+  | received hlive valid hdr hrec =>
     obtain ⟨evs, hrec_p⟩ := server_receive_step aR aM cB hH kK cC hI hlive b hrec
     obtain ⟨es, hp, hreq⟩ := hrec_p.user_push
     exact ⟨{
+      report := by
+        have ready : ∃ r, rules.Http1.readable aR aM cB hH kK cC s = ok r := by
+          cases (receive_iff aR aM cB hH kK cC s _).mp hrec <;> exact ⟨_, by assumption⟩
+        obtain ⟨r, read⟩ := ready
+        have same : decision aR aM cB hH kK cC s = whenReady aR aM cB hH kK cC s := by
+          cases below : s.below <;> try exact (valid below).elim
+          all_goals
+            simp only [decision, hlive, ite_true, below, hdr, bind_ok, uncurry_apply_pair,
+              Bool.false_eq_true, ite_false, read, whenReady]
+            cases r <;> cases s.read <;> rfl
+        rw [same]
+        exact hrec_p.report
       evs := evs, inv := hrec_p.inv, es := es, pushed := hp, on_req := hreq
     }⟩
-  | deadReleased _ hrel =>
+  | deadReleased dead hrel =>
     obtain ⟨hI', hu'⟩ := hI.of_release_segment hrel
     exact ⟨{
+      report := by simp only [decision, dead, Bool.false_eq_true, ite_false]; exact .same hu'
       evs := [], inv := by simpa using hI', es := [], pushed := hu' ▸ Pushed.refl _, on_req := by simp
     }⟩
 

@@ -222,6 +222,7 @@ or an `Incomplete` error. -/
 def Benign {B : Type} (e : Event B) : Prop :=
   match e with
   | Event.RequestHead _ => False
+  | Event.RequestRejected .. => False
   | Event.ResponseHead _ _ _ => False
   | Event.Content _ _ => False
   | Event.EndMessage _ _ => False

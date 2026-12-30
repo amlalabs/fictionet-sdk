@@ -246,7 +246,9 @@ theorem ServerRejectedSomeTail.emitted
 
 /-- Full pure effect postcondition of `rules.Http1.server_rejected`. -/
 structure ServerRejectedFullPost (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
+    (err : fictionet_proto_http1.http1.head.RequestError)
     (d : ServerRejectedData PENDING) : Prop where
+  reason : rules.error_for err = ok d.reason
   err_status : rules.error_status d.reason = ok d.status
   received_eq : d.info.received = true
   info_error : d.info.error = some (d.reason, d.status)
@@ -270,12 +272,12 @@ theorem server_rejected_full_effect (s s' : Http1 B H K C HEAD LINES PENDING USE
     (err : fictionet_proto_http1.http1.head.RequestError)
     (h : rules.Http1.server_rejected aR aM cB hH kK cC s err = ok s') :
     ∃ d : ServerRejectedData PENDING,
-      ServerRejectedFullPost aR aM cB hH kK cC s s' d := by
+      ServerRejectedFullPost aR aM cB hH kK cC s s' err d := by
   cases (server_rejected_iff aR aM cB hH kK cC s s' err).mp h with
   | overrun p r1 ho hend hs' =>
     refine ⟨rejDataOfPrefix aR aM cB hH kK cC s err p, {
       received_eq := p.hinfo.received_eq
-      err_status := p.hst, info_error := p.hinfo.error_eq, info_work := p.hinfo.work_eq
+      reason := p.hreason, err_status := p.hst, info_error := p.hinfo.error_eq, info_work := p.hinfo.work_eq
       info_sent100 := p.hinfo.sent100_eq, info_close := p.hinfo.close_eq
       info_due := p.hinfo.continue_due_eq, receive_req := p.hrr
       on_none := fun _ => ⟨r1, hend, hs'⟩
@@ -284,7 +286,7 @@ theorem server_rejected_full_effect (s s' : Http1 B H K C HEAD LINES PENDING USE
   | insertNone p number s1 s2 ho hins hemit hs' =>
     refine ⟨rejDataOfPrefix aR aM cB hH kK cC s err p, {
       received_eq := p.hinfo.received_eq
-      err_status := p.hst, info_error := p.hinfo.error_eq, info_work := p.hinfo.work_eq
+      reason := p.hreason, err_status := p.hst, info_error := p.hinfo.error_eq, info_work := p.hinfo.work_eq
       info_sent100 := p.hinfo.sent100_eq, info_close := p.hinfo.close_eq
       info_due := p.hinfo.continue_due_eq, receive_req := p.hrr
       on_none := fun h' => by dsimp only [rejDataOfPrefix] at h'; rw [ho] at h'; cases h'
@@ -298,7 +300,7 @@ theorem server_rejected_full_effect (s s' : Http1 B H K C HEAD LINES PENDING USE
   | inserted p number row s1 s2 o2 gmb ho hins hgm hemit hs' =>
     refine ⟨rejDataOfPrefix aR aM cB hH kK cC s err p, {
       received_eq := p.hinfo.received_eq
-      err_status := p.hst, info_error := p.hinfo.error_eq, info_work := p.hinfo.work_eq
+      reason := p.hreason, err_status := p.hst, info_error := p.hinfo.error_eq, info_work := p.hinfo.work_eq
       info_sent100 := p.hinfo.sent100_eq, info_close := p.hinfo.close_eq
       info_due := p.hinfo.continue_due_eq, receive_req := p.hrr
       on_none := fun h' => by dsimp only [rejDataOfPrefix] at h'; rw [ho] at h'; cases h'
