@@ -16,6 +16,7 @@ open DhcpEngineClient (phaseOf leaseOf ofU32 ofU8 ofU16 ofBytes)
 namespace DhcpClientStageRenew
 
 open DhcpClientView
+open DhcpAddress (num)
 
 section RetryReboot
 
@@ -67,14 +68,15 @@ theorem retry_rebooting_ok
   have hvals := valsOf_eq inst c vals hinv.values
   obtain ⟨secs, hsend, hsecs⟩ := message_eq asRef cl inst _ _ _ hm
   have hsends := sendsIn_one inst c c₁ (itemsOf inst c.outputs) send hinv.queue hq₁
-  have hbc : ofU32 BROADCAST = Dhcp.limitedBroadcast := DhcpEngineSend.u32Of_broadcast
-  have hdst : send.destination = BROADCAST := by
+  have hbc : ofU32 (num DhcpAddress.broadcast) = Dhcp.limitedBroadcast :=
+    DhcpEngineSend.ipOf_broadcast
+  have hdst : send.destination = DhcpAddress.broadcast := by
     rw [hsend]; simp [DhcpEngineSend.expectedSend, DhcpEngineSend.knownDest, retryClient]
   have hxs : send.xid = x := by rw [hsend]; rfl
   have hmx : (DhcpEngineSend.sendToMessage c.config vals.val send).xid = ofU32 x := by
     show DhcpEngineSend.u32Of send.xid = _; rw [hxs]; rfl
   have hmdst : (DhcpEngineSend.sendToDest send).dstIp = Dhcp.limitedBroadcast := by
-    show DhcpEngineSend.u32Of send.destination = _; rw [hdst]; exact hbc
+    show DhcpEngineSend.u32Of (num send.destination) = _; rw [hdst]; exact hbc
   have hprl : send.prl = .Configured := by rw [hsend]; rfl
   have hsph : (stateOf asRef inst c g).phase = .rebooting := by simp [stateOf, hp, phaseOf]
   have hsrem : (stateOf asRef inst c g).remembered = some (leaseOf l) := by

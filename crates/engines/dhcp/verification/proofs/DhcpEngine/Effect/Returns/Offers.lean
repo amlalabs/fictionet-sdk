@@ -76,7 +76,7 @@ theorem acceptable_returns (ops : Supplied read cl inst) (h : Bounds c n) (m : R
   · exact ⟨_, rfl, h⟩
 
 theorem collect_returns (ops : Supplied read cl inst) (h : Bounds c n) (m : Received B)
-    (server : U32) : Finishes n (Client.collect read cl inst c m server) := by
+    (server : core.net.ip_addr.Ipv4Addr) : Finishes n (Client.collect read cl inst c m server) := by
   obtain ⟨⟨places, back⟩, borrow⟩ := ops.writeOffers c.offers
   have time := h.time
   have wait := h.collect

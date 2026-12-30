@@ -86,7 +86,7 @@ structure ChooseResult (entropy : E) (c c₁ : Client B M O Q V W S)
   clone_ok : Offer.Insts.CoreCloneClone.clone cl o = ok offer'
   message : Client.message asRef cl inst (chooseFrom c offer')
     (.Select offer'.message.reading.header.xid offer'.server
-      offer'.message.reading.header.yiaddr) = ok send
+      (DhcpAddress.addr offer'.message.reading.header.yiaddr)) = ok send
   queue_holds : Queued inst OUT outputs (xs ++ [.Send send])
   bounded_ok : EInst.bounded entropy c.entropy_index 2000#u64 = ok draw
   next_at_val : next_at.val = c.now.val + 3000 + min draw.val 2000

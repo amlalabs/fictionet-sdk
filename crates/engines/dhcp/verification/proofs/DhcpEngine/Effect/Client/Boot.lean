@@ -1,3 +1,4 @@
+import DhcpEngine.Record.Address
 import FictionetEngineDhcp.Groups.Client_boot
 import DhcpEngine.Effect.Result
 
@@ -15,6 +16,7 @@ refused, it then goes to INIT-REBOOT at once, remembering the lease.
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
+open DhcpAddress (num)
 
 set_option autoImplicit false
 
@@ -37,7 +39,7 @@ inductive BootRun (c : Client B M O Q V W S) (entropy : E) :
       (restart : Client.restart asRef cl inst EInst
         { c with last_xid := none, nak_backoff_ms := 0#u64 } entropy 0#u64 = ok c₁)
       (times : times_ok l.t1 l.t2 l.expires = ok true)
-      (host : host_address l.server = ok true)
+      (host : host_address (num l.server) = ok true)
       (accepted : c₁.reboot_rejected = false) :
       BootRun c entropy (some l)
         { c₁ with next_at := some c₁.now, phase := Phase.InitReboot, remembered := some l }
@@ -46,7 +48,7 @@ inductive BootRun (c : Client B M O Q V W S) (entropy : E) :
       (restart : Client.restart asRef cl inst EInst
         { c with last_xid := none, nak_backoff_ms := 0#u64 } entropy 0#u64 = ok c₁)
       (times : times_ok l.t1 l.t2 l.expires = ok b)
-      (host : host_address l.server = ok b1)
+      (host : host_address (num l.server) = ok b1)
       (refused : (b && b1 && !c₁.reboot_rejected) = false) :
       BootRun c entropy (some l) c₁
 
@@ -58,6 +60,7 @@ theorem boot_effect (c : Client B M O Q V W S) (entropy : E)
   constructor
   · intro h
     unfold Client.boot at h
+    simp only [DhcpAddress.to_bits_eq, bind_ok] at h
     obtain ⟨c₁, hc₁, h⟩ := bind_eq_ok.mp h
     cases saved with
     | none =>
@@ -78,6 +81,7 @@ theorem boot_effect (c : Client B M O Q V W S) (entropy : E)
         cases b <;> cases b1 <;> cases hr : c₁.reboot_rejected <;> simp_all
   · intro run
     unfold Client.boot
+    simp only [DhcpAddress.to_bits_eq, bind_ok]
     match run with
     | .fresh (restart := hc₁) => rw [hc₁, bind_ok]
     | .reboot (restart := hc₁) (times := hb) (host := hb1) (accepted := hrej) =>

@@ -1,3 +1,4 @@
+import DhcpEngine.Record.Address
 import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `acknowledge::Server::should_nak`, the one place proofs read it
@@ -72,7 +73,7 @@ inductive ShouldNakRun (inst : server.Memory M B O D Pl J) (s : server.Server M 
       (onPool : server.config.on_pool p a = ok true)
       (binding : server.receive.Server.binding_of inst s pool key = ok (some j))
       (read : server.receive.Server.row inst s j = ok b) :
-      ShouldNakRun inst s pool key (.Extending a) (b.address != a)
+      ShouldNakRun inst s pool key (.Extending a) (DhcpAddress.num b.address != a)
 
 /-- The effect lemma of `acknowledge::Server::should_nak`. -/
 theorem should_nak_effect (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
@@ -80,6 +81,7 @@ theorem should_nak_effect (inst : server.Memory M B O D Pl J) (s : server.Server
     server.acknowledge.Server.should_nak inst s pool key kind = ok res ↔
       ShouldNakRun inst s pool key kind res := by
   unfold server.acknowledge.Server.should_nak
+  simp only [DhcpAddress.to_bits_eq, bind_ok]
   constructor
   · intro h
     obtain ⟨p, hp, h⟩ := bind_ok_iff.1 h

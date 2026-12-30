@@ -105,7 +105,7 @@ theorem restart_post (c c₁ : Client B M O Q V W S) (entropy : E) (d : U64)
       next_at_unreached := rch_some_false _ _ (by omega)
     }
 
-theorem expire_post (c c₁ : Client B M O Q V W S) (entropy : E) (a : U32)
+theorem expire_post (c c₁ : Client B M O Q V W S) (entropy : E) (a : core.net.ip_addr.Ipv4Addr)
     (h : Client.expire asRef cl inst EInst c entropy a = ok c₁) :
     RestartPost c c₁ := by
   obtain ⟨c₂, hc₂, h⟩ :=
@@ -291,13 +291,13 @@ theorem prepare_discover_post (c c₁ : Client B M O Q V W S) (old : U32)
   cases (DhcpEffect.prepare_discover_effect asRef cl inst c old c₁).mp h with
   | fresh hx hs hc₂ =>
     obtain ⟨a, rfl⟩ := DhcpEngineSend.clear_offers_ok asRef cl inst hc₂
-    generalize BROADCAST = _b
+    generalize DhcpAddress.broadcast = _b
     exact {
       phase := rfl, lease := rfl, candidate := rfl, now := rfl,
       started_at := rfl, next_at := rfl, offers_kept := Or.inr rfl
     }
   | same hx =>
-    generalize BROADCAST = _b
+    generalize DhcpAddress.broadcast = _b
     exact {
       phase := rfl, lease := rfl, candidate := rfl, now := rfl,
       started_at := rfl, next_at := rfl, offers_kept := Or.inl ⟨rfl, rfl⟩

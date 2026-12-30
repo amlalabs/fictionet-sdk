@@ -22,6 +22,7 @@ local notation "State" => Client B M O Q V W S
 variable {c : Client B M O Q V W S} {n : Nat}
 
 open DhcpEngineClient
+open DhcpAddress (num)
 
 theorem checked_counters (clock : Clock c) :
     Client.within read cl inst c = ok false ∨
@@ -34,7 +35,7 @@ theorem checked_counters (clock : Clock c) :
   · exact .inl (congrArg ok (Bool.eq_false_iff.mpr h))
 
 private theorem probe_returns (ops : Supplied read cl inst) (draws : Draws source)
-    (h : Clock c) (e : E) (addr : U32) (r : ProbeResult) :
+    (h : Clock c) (e : E) (addr : core.net.ip_addr.Ipv4Addr) (r : ProbeResult) :
     Port (Client.checked_address read cl inst source c e addr r) := by
   have effect := probe_effect read cl inst source c e addr
   rcases checked_counters (read := read) (cl := cl) (inst := inst) h with refused | ⟨valid, b⟩
@@ -80,8 +81,8 @@ private theorem apply_returns (ops : Supplied read cl inst) (draws : Draws sourc
       exact ⟨_, (effect _ _).mpr (.network_some lease notice run), Bounds.more b (by decide)⟩
   | Inform addr =>
     by_cases hp : c.phase = .Stopped
-    · have host := DhcpEngineValues.host_address_spec addr
-      cases heq : Dhcp.hostAddress (UInt32.ofNat addr.val) with
+    · have host := DhcpEngineValues.host_address_spec (num addr)
+      cases heq : Dhcp.hostAddress (UInt32.ofNat (num addr).val) with
       | false => exact ⟨_, (effect _ _).mpr (.inform_not_host hp (host.trans (congrArg ok heq))), skip⟩
       | true =>
         obtain ⟨s, run, b⟩ := start_inform_returns ops draws h (by decide) e addr

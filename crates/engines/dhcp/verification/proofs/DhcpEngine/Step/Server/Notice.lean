@@ -29,6 +29,7 @@ DHCPDECLINE naming this server finds a row to mark (`room_inside`,
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerStep DhcpServerTable
+open DhcpAddress (num)
 
 namespace DhcpServerNotice
 
@@ -211,7 +212,7 @@ theorem release_contract (inst : server.Memory M B O D Pl J) :
       have hjs : j.val < sb.val.length := by rw [hrows] at hj; simp at hj; omega
       have hget : (rowsOf inst s)[j.val] = sb.val[j.val] := by simp [hrows]
       have hrd := row_eq s hsb j hjs
-      by_cases ha : sb.val[j.val].address = r.header.ciaddr
+      by_cases ha : num sb.val[j.val].address = r.header.ciaddr
       swap
       · obtain ⟨rfl, rfl⟩ : server.Outcome.Silent = o ∧ s = s' := by
           cases hrun with
@@ -241,7 +242,8 @@ theorem release_contract (inst : server.Memory M B O D Pl J) :
       obtain ⟨s1, hf, rfl, rfl⟩ : ∃ s1, server.acknowledge.Server.forget_offer inst
           { s with arenas := { s.arenas with
               bindings := back (ib { d with state := .Released }), places := p' } }
-          sb.val[j.val].key = ok s1 ∧ server.Outcome.Released r.header.ciaddr = o ∧ s1 = s' := by
+          sb.val[j.val].key = ok s1 ∧ server.Outcome.Released (DhcpAddress.addr r.header.ciaddr) =
+            o ∧ s1 = s' := by
         cases hrun with
         | unnamed hn' => cases DhcpServerEffect.ok_inj (hn.symm.trans hn')
         | no_row _ hrow' => cases DhcpServerEffect.ok_inj (hrow.symm.trans hrow')
@@ -333,18 +335,18 @@ theorem declinedOf_write {inst : server.Memory M B O D Pl J}
 inside them, already had a row, or fewer than `max` were. -/
 theorem marked_count {old new : List server.Declined} {a : U32} {t : U64}
     (pools : List server.config.Pool) (max : Nat) (hm : Marked old new a t)
-    (h : old.countP (fun d => outside pools (ip d.address)) ≤ max)
-    (hroom : outside pools (ip a) = false ∨ (∃ d ∈ old, d.address = a) ∨
-      old.countP (fun d => outside pools (ip d.address)) < max) :
-    new.countP (fun d => outside pools (ip d.address)) ≤ max := by
+    (h : old.countP (fun d => outside pools (ip (num d.address))) ≤ max)
+    (hroom : outside pools (ip a) = false ∨ (∃ d ∈ old, num d.address = a) ∨
+      old.countP (fun d => outside pools (ip (num d.address))) < max) :
+    new.countP (fun d => outside pools (ip (num d.address))) ≤ max := by
   rcases hm with ⟨i, hi, -, ⟨-, hn⟩⟩ | ⟨hnone, e, he, hn⟩
   · have hmap : new.map (fun d => d.address) = old.map (fun d => d.address) := by
       rw [hn, List.map_set]
       have : ({ old[i] with at_s := t } : server.Declined).address =
           (old.map (fun d => d.address))[i]'(by simpa using hi) := by simp
       rw [this, List.set_getElem_self]
-    have e : ∀ l : List server.Declined, l.countP (fun d => outside pools (ip d.address)) =
-        (l.map (fun d => d.address)).countP (fun x => outside pools (ip x)) := by
+    have e : ∀ l : List server.Declined, l.countP (fun d => outside pools (ip (num d.address))) =
+        (l.map (fun d => d.address)).countP (fun x => outside pools (ip (num x))) := by
       intro l; rw [List.countP_map]; rfl
     rw [e, hmap, ← e]
     exact h
@@ -352,7 +354,7 @@ theorem marked_count {old new : List server.Declined} {a : U32} {t : U64}
     rcases hroom with hr | ⟨d, hd, hda⟩ | hr
     · simp [hr, he.address]; exact h
     · exact absurd hda (hnone d hd)
-    · have : List.countP (fun d => outside pools (ip d.address))
+    · have : List.countP (fun d => outside pools (ip (num d.address)))
           [e] ≤ 1 := by
         simp only [List.countP_singleton]; split <;> omega
       omega
@@ -453,7 +455,8 @@ theorem decline_contract (inst : server.Memory M B O D Pl J) :
       have harena : s.declined_outside_max.val + poolCount config.pools.val = sd.val.length := by
         have := hinv.outsideMax; rwa [hviewd] at this
       have hout : (sd.val.take s.declined_len.val).countP
-          (fun d => outside config.pools.val (ip d.address)) ≤ s.declined_outside_max.val := by
+          (fun d => outside config.pools.val (ip (num d.address))) ≤
+            s.declined_outside_max.val := by
         have := hinv.outsideRows; rwa [hdecl] at this
       cases room
       case false =>
@@ -556,7 +559,7 @@ theorem decline_contract (inst : server.Memory M B O D Pl J) :
           have hjs : j.val < sb.val.length := by rw [hrows] at hj; simp at hj; omega
           have hget : (rowsOf inst s)[j.val] = sb.val[j.val] := by simp [hrows]
           have hread := row_eq (sb := sb) st1 hsb j hjs
-          by_cases ha : sb.val[j.val].address = a
+          by_cases ha : num sb.val[j.val].address = a
           swap
           · -- the client's binding is of another address: it stays
             obtain ⟨rfl, rfl⟩ := Prod.mk.inj (DhcpServerEffect.ok_inj (h.symm.trans

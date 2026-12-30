@@ -23,6 +23,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerStep DhcpServerPoolsD DhcpServerTableD
   DhcpServerDiscover DhcpServerTotalGrant DhcpServerTotalDiscover
+open DhcpAddress (num)
 
 namespace DhcpServerTotalRequest
 
@@ -120,7 +121,7 @@ theorem may_acknowledge_total (laws : Laws inst) (config : server.config.Config)
 
 theorem owned_elsewhere_total (c : server.config.Config) (b : server.Binding) (n : U64) :
     ∃ x, server.acknowledge.owned_elsewhere c b n = ok x := by
-  obtain ⟨a, ha⟩ := authority_total c b.address
+  obtain ⟨a, ha⟩ := authority_total c (num b.address)
   exact ⟨_, DhcpServerAck.owned_elsewhere_eq c b n (active_spec b n) ha⟩
 
 theorem notion_wrong_total (laws : Laws inst) (config : server.config.Config)
@@ -135,7 +136,7 @@ theorem notion_wrong_total (laws : Laws inst) (config : server.config.Config)
   cases o with
   | true => exact ⟨_, (eff _).2 (.owned hbj htt ho)⟩
   | false =>
-    by_cases hd : bj.address = a
+    by_cases hd : num bj.address = a
     · obtain ⟨v, hv⟩ := available_total inst laws config s inv p key hk a
       exact ⟨_, (eff _).2 (.same hbj htt ho hd (DhcpEncode.slice_idx _ _ hp) (active_spec _ _)
         (DhcpServerRecv.in_range_eq _ _) hv)⟩
@@ -339,7 +340,8 @@ theorem acknowledge_total (laws : Laws inst) (s : server.Server M B O D Pl J)
       · omega
   -- the binding the code commits
   obtain ⟨s1, hs1⟩ := commit_total inst laws s inv sl hle hslv
-    { pool := p, key := key, hardware := hw, address := a, expires_s := exp, state := .Live,
+    { pool := p, key := key, hardware := hw, address := DhcpAddress.addr a, expires_s := exp,
+      state := .Live,
       params := recorded }
   -- the parameters `grant` returns, through its contract
   let db : Dhcp.ServerDb :=

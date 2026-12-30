@@ -134,7 +134,7 @@ theorem emit_ok_spec (d c3 : Client B M O Q V W S) (k : Kind)
 
 /-- `Client.reboot_address` outside INIT-REBOOT, or with no remembered
 lease. -/
-theorem reboot_address_none (d : Client B M O Q V W S) (o : Option U32)
+theorem reboot_address_none (d : Client B M O Q V W S) (o : Option core.net.ip_addr.Ipv4Addr)
     (ho : Client.reboot_address asRef cl inst d = ok o)
     (h : d.phase = .InitReboot → d.remembered = none) : o = none := by
   rw [DhcpEffect.reboot_address_eq, Result.ok.injEq] at ho
@@ -144,7 +144,8 @@ theorem reboot_address_none (d : Client B M O Q V W S) (o : Option U32)
   rw [h hp]; rfl
 
 /-- `Client.reboot_address` in INIT-REBOOT with a remembered lease. -/
-theorem reboot_address_some (d : Client B M O Q V W S) (o : Option U32) (l : Lease B)
+theorem reboot_address_some (d : Client B M O Q V W S) (o : Option core.net.ip_addr.Ipv4Addr)
+    (l : Lease B)
     (ho : Client.reboot_address asRef cl inst d = ok o)
     (hp : d.phase = .InitReboot) (hl : d.remembered = some l) :
     o = some l.configuration.address := by

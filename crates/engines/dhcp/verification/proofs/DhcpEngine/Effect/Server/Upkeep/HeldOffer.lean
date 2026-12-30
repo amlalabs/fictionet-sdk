@@ -1,3 +1,4 @@
+import DhcpEngine.Record.Address
 import FictionetEngineDhcp.Groups.server_upkeep_held_offer_loop
 import CoreProofs.Lemmas.Loop.For
 
@@ -12,6 +13,7 @@ or `server.upkeep.held_offer_loop`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
+open DhcpAddress (num)
 
 set_option autoImplicit false
 
@@ -25,7 +27,7 @@ inductive HeldOfferHit (rows : Slice server.Offer) (now_ms : U64) (pool : Usize)
       (on_pool : o.pool = pool)
       (live : now_ms < o.held_until_ms)
       (same_key : server.table.same_key o.key key = ok true) :
-      HeldOfferHit rows now_ms pool key i (some o.address)
+      HeldOfferHit rows now_ms pool key i (some (num o.address))
 
 /-- Row `i` is not a live offer for `key` on `pool`. -/
 inductive HeldOfferSkip (rows : Slice server.Offer) (now_ms : U64) (pool : Usize)
@@ -57,7 +59,7 @@ private theorem held_offer_loop_effect (rows : Slice server.Offer) (len : Usize)
   · intro i i1 r hlt hi1
     have hlt' : i < len := (UScalar.lt_equiv _ _).2 hlt
     rw [server.upkeep.held_offer_loop]
-    simp only [hlt', ↓reduceIte]
+    simp only [hlt', ↓reduceIte, DhcpAddress.to_bits_eq, bind_ok]
     constructor
     · intro h
       obtain ⟨o, ho, h⟩ := Library.bind_eq_ok.1 h

@@ -1,3 +1,4 @@
+import DhcpEngine.Record.Address
 import FictionetEngineDhcp.Groups.Client_choose
 import DhcpEngine.Effect.Result
 
@@ -36,17 +37,17 @@ def chooseXid (c : Client B M O Q V W S) (offer : Option (Offer B)) : U32 :=
   | none => c.xid
   | some o => o.message.reading.header.xid
 
-/-- The server a choice selects: the offer's, `0` with none. -/
-def chooseServer (offer : Option (Offer B)) : U32 :=
+/-- The server a choice selects: the offer's, `0.0.0.0` with none. -/
+def chooseServer (offer : Option (Offer B)) : core.net.ip_addr.Ipv4Addr :=
   match offer with
-  | none => 0#u32
+  | none => DhcpAddress.unspecified
   | some o => o.server
 
-/-- The address a choice requests: the offer's 'yiaddr', `0` with none. -/
-def chooseAddress (offer : Option (Offer B)) : U32 :=
+/-- The address a choice requests: the offer's 'yiaddr', `0.0.0.0` with none. -/
+def chooseAddress (offer : Option (Offer B)) : core.net.ip_addr.Ipv4Addr :=
   match offer with
-  | none => 0#u32
-  | some o => o.message.reading.header.yiaddr
+  | none => DhcpAddress.unspecified
+  | some o => DhcpAddress.addr o.message.reading.header.yiaddr
 
 /-- A run of `Client::choose`. -/
 inductive ChooseRun (c : Client B M O Q V W S) (entropy : E) :
@@ -75,6 +76,7 @@ theorem choose_effect (c : Client B M O Q V W S) (entropy : E)
     Client.choose asRef cl inst EInst c entropy = ok c' ↔
       ChooseRun asRef cl inst EInst c entropy c' := by
   unfold Client.choose
+  simp only [DhcpAddress.unspecified_eq, DhcpAddress.from_bits_eq, bind_ok]
   constructor
   · intro h
     obtain ⟨rows, view, h⟩ := bind_eq_ok.mp h

@@ -15,6 +15,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpEngineClient (phaseOf leaseOf ofU32 ofU8 ofU16 ofBytes)
 open DhcpClientView
+open DhcpAddress (num)
 
 namespace DhcpClientStart
 
@@ -110,7 +111,7 @@ theorem start_reboot_ok (vals : Slice U8) (entropy : E)
     unfold sendsIn
     rw [f_out, itemsOf_of_queued hq]
     simp
-  let dst : Dhcp.IPv4 := ofU32 send.destination
+  let dst : Dhcp.IPv4 := ofU32 (num send.destination)
   let m := DhcpEngineSend.sendToMessage c.config vals.val send
   let out : List (Dhcp.ClientSend × Dhcp.Message × Dhcp.Bytes × Dhcp.Dest) :=
     [(.requestInitReboot (leaseOf L).addr, m, bytesOf inst c send,
@@ -258,10 +259,10 @@ theorem start_reboot_ok (vals : Slice U8) (entropy : E)
               rw [f_rr]; exact hI.no_reuse
             | tried =>
               exact (fun _ => by
-                show (ofU32 send.destination == Dhcp.limitedBroadcast) = triedOf c₁
+                show (ofU32 (num send.destination) == Dhcp.limitedBroadcast) = triedOf c₁
                 unfold triedOf
                 rw [f_kt, hkt, f_phase, f_cfg, hdest, knownDest_broadcast c.config hknown]
-                generalize BROADCAST = _b
+                generalize DhcpAddress.broadcast = _b
                 rfl)
             | collected => exact fun h => by rw [f_phase] at h; cases h
             | ctxSome => exact fun _ => by rw [hctx]; rfl

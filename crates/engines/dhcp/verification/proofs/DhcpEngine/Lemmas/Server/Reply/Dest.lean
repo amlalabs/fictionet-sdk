@@ -13,7 +13,7 @@ set_option autoImplicit false
 namespace DhcpServerRoute
 
 /-- The fields of a destination. -/
-structure DestIs (d : server.Dest) (source destination : U32) (port : U16)
+structure DestIs (d : server.Dest) (source destination : core.net.ip_addr.Ipv4Addr) (port : U16)
     (link : server.Link) : Prop where
   source : d.source = source
   destination : d.destination = destination

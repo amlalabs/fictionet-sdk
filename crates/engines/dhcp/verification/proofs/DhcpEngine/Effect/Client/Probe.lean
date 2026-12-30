@@ -1,3 +1,4 @@
+import DhcpEngine.Record.Address
 import FictionetEngineDhcp.Groups.Client_checked_address
 import DhcpEngine.Effect.Result
 
@@ -24,19 +25,19 @@ variable {B M O Q V W S E : Type _}
   (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- Whether a check of `address` is the check of the candidate lease. -/
-def probeChecks (c : Client B M O Q V W S) (address : U32) : Bool :=
+def probeChecks (c : Client B M O Q V W S) (address : core.net.ip_addr.Ipv4Addr) : Bool :=
   match c.candidate with
   | none => false
   | some l => decide (l.configuration.address = address)
 
-theorem probeChecks_iff (c : Client B M O Q V W S) (address : U32) :
+theorem probeChecks_iff (c : Client B M O Q V W S) (address : core.net.ip_addr.Ipv4Addr) :
     probeChecks c address = true ↔
       ∃ l, c.candidate = some l ∧ l.configuration.address = address := by
   unfold probeChecks
   cases c.candidate <;> simp
 
 /-- A run of `Client::checked_address`: one constructor per outcome. -/
-inductive ProbeRun (c : Client B M O Q V W S) (entropy : E) (address : U32) :
+inductive ProbeRun (c : Client B M O Q V W S) (entropy : E) (address : core.net.ip_addr.Ipv4Addr) :
     ProbeResult → Answer × Client B M O Q V W S → Prop
   | refused {result : ProbeResult} (within : Client.within asRef cl inst c = ok false) :
       ProbeRun c entropy address result (.Refused, c)
@@ -63,11 +64,12 @@ inductive ProbeRun (c : Client B M O Q V W S) (entropy : E) (address : U32) :
       ProbeRun c entropy address .InUse (.Consumed, c₂)
 
 /-- The effect lemma of `Client::checked_address`. -/
-theorem probe_effect (c : Client B M O Q V W S) (entropy : E) (address : U32)
+theorem probe_effect (c : Client B M O Q V W S) (entropy : E) (address : core.net.ip_addr.Ipv4Addr)
     (result : ProbeResult) (r : Answer × Client B M O Q V W S) :
     Client.checked_address asRef cl inst EInst c entropy address result = ok r ↔
       ProbeRun asRef cl inst EInst c entropy address result r := by
   unfold Client.checked_address
+  simp only [DhcpAddress.to_bits_eq, bind_ok]
   constructor
   · intro h
     obtain ⟨w, hw, h⟩ := bind_eq_ok.mp h
@@ -79,7 +81,7 @@ theorem probe_effect (c : Client B M O Q V W S) (entropy : E) (address : U32)
       obtain ⟨p, hp, h⟩ := bind_eq_ok.mp h
       have hp' : p = (c.candidate, probeChecks c address) := by
         unfold probeChecks
-        cases hc : c.candidate <;> simp only [hc] at hp <;> exact (ok_inj hp).symm
+        cases hc : c.candidate <;> simp_all
       subst hp'
       cases hk : probeChecks c address
       · simp only [hk] at h

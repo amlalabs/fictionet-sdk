@@ -123,7 +123,7 @@ theorem boot_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
     rw [hs', hout]
     exact Dhcp.ClientStep.begin _ rs c.now.val hpre
   have hstepok : Dhcp.ClientStepOk (ofU8 c.config.htype) (ofBytes (DhcpEngineSend.hwOf c.config))
-      (c.config.known_server.map ofU32) r.s r.e r.s' r.out := by
+      (c.config.known_server.map DhcpEngineSend.ipOf) r.s r.e r.s' r.out := by
     refine ⟨hspec, ⟨rfl, rfl⟩, ?_, ⟨?_, ?_⟩⟩
     · intro l' x hu hl' hx hle
       change (stateOf asRef inst c g).lease = some l' at hl'

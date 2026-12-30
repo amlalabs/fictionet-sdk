@@ -12,14 +12,13 @@ namespace DhcpReturns
 
 variable {w : dhcp.Writer}
 
-theorem address_write (code : U8) (a : Option U32) (out : Slice U8) :
+theorem address_write (code : U8) (a : Option core.net.ip_addr.Ipv4Addr) (out : Slice U8) :
     Cursor w → Writes (write_address w code a out) := by
   intro hw
   cases a with
   | none => exact skip_write hw out true
   | some v =>
-    obtain ⟨bytes, arr, -⟩ := u32_bytes_spec v
-    simp only [write_address, arr, lift, bind_ok]
+    simp only [write_address, DhcpAddress.octets_eq, lift, bind_ok]
     exact put_returns hw _ _ _
 
 theorem lease_write (lease : Option Duration) (out : Slice U8) :

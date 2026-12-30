@@ -1,3 +1,4 @@
+import DhcpEngine.Record.Address
 import FictionetEngineDhcp.Groups.Client_broadcast_tried
 import DhcpEngine.Effect.Result
 
@@ -22,7 +23,7 @@ variable {B M O Q V W S : Type}
 def triedOf (c : Client B M O Q V W S) : Bool :=
   c.known_tried ||
     (match c.phase with
-     | .Requesting => decide (c.discover_destination = BROADCAST)
+     | .Requesting => decide (c.discover_destination = DhcpAddress.broadcast)
      | _ => c.config.known_server.isNone)
 
 theorem broadcast_tried_eq (c : Client B M O Q V W S) :

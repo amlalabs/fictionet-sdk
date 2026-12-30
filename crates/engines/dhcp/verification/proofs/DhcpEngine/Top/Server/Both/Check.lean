@@ -221,7 +221,7 @@ theorem mut_octets :
 /-- The mutant: a `receive` that answers every datagram with the offer
 without timers, changing nothing. -/
 def mutReceive (_inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
-    (_payload : Slice U8) (_iface : U32) (_out : Slice U8) :
+    (_payload : Slice U8) (_iface : core.net.ip_addr.Ipv4Addr) (_out : Slice U8) :
     Result (server.Outcome × server.Server M B O D Pl J × Slice U8) :=
   ok (.Reply 260#usize DhcpServerSendCheck.dest0, s, mutWire)
 
@@ -249,11 +249,13 @@ theorem refutes_timers : ¬ (srvBothRfc @mutReceive) := by
   intro h
   have hrun := h mem (lawful _) (lawful _) (lawful _) (lawful _) (lawful _) cfg arenas0 1000#u64 restored0 s0
     new_ok 1 (fun _ => s0) (fun _ => false) (fun _ => 0#u64) (fun _ => false)
-    (fun _ => Slice.new U8) (fun _ => 0#u32) (fun _ => Slice.new U8)
+    (fun _ => Slice.new U8) (fun _ => DhcpAddress.unspecified) (fun _ => Slice.new U8)
     (fun _ => .Reply 260#usize DhcpServerSendCheck.dest0) (fun _ => mutWire) rfl
     (by intro i _; simp [mutReceive])
   have h0 := run_head _ _ _ _ hrun
-  simp only [mut_octets, mut_decode, Slice.new_val, List.map_nil, decode_nil] at h0
+  have iface : core.num.U32.from_be_bytes DhcpAddress.unspecified.octets = 0#u32 :=
+    DhcpAddress.num_addr 0#u32
+  simp only [iface, mut_octets, mut_decode, Slice.new_val, List.map_nil, decode_nil] at h0
   have h1 := h0 (DhcpServerChoice.wantOf cfg _ _ _)
     (fun c => DhcpServerChoice.wantOf_choices cfg _ _ _ c)
   have h2 := h1 (both_possible _ (want_none _ (by

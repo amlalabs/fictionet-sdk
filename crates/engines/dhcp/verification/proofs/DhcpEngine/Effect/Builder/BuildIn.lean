@@ -101,6 +101,7 @@ theorem build_in_ok {opened : U64} {inst : Memory M B O Q V W S}
   obtain ⟨q', new', holds⟩ := RingProofs.new_spec outputs slots_
   obtain rfl := ok_inj (new.symm.trans new')
   obtain ⟨_, -, client⟩ := bind_eq_ok.mp client
+  obtain ⟨_, -, client⟩ := bind_eq_ok.mp client
   obtain rfl := core.result.Result.Ok.inj (ok_inj client)
   exact ⟨slots.val.length, vals, {
     settings := ⟨waits, copied, checked_ok checked⟩

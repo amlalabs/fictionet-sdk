@@ -165,7 +165,8 @@ theorem runOk_of_stepOk (config : ClientConfig) (vals : Slice U8) (entropy : E)
     (F : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S)))
     (h : ∀ i (hi : i < F.length), StepOk EInst config vals entropy F i hi) :
     Dhcp.ClientRunOk (ofU8 config.htype) (ofBytes (DhcpEngineSend.hwOf config))
-      (config.known_server.map ofU32) (srcOf EInst entropy F) pol id (F.map (·.1)) := by
+      (config.known_server.map DhcpEngineSend.ipOf) (srcOf EInst entropy F) pol id
+        (F.map (·.1)) := by
   have hstep : ∀ r ∈ F.map (·.1), ∃ i, ∃ hi : i < F.length, F[i].1 = r := by
     intro r hr
     obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hr
@@ -644,7 +645,8 @@ structure RunTrace (config : ClientConfig) (vals : Slice U8) (entropy : E) (n : 
   cuts : ∀ i < n, (st i).config = config ∧
     PortSpec asRef cl inst EInst entropy (st i) (act i) (obs i) (st (i + 1)) (stages i)
   allowed : Dhcp.ClientRunOk (ofU8 config.htype) (ofBytes (DhcpEngineSend.hwOf config))
-    (config.known_server.map ofU32) (srcOf EInst entropy (traceOf asRef inst stages n).1) pol id
+    (config.known_server.map DhcpEngineSend.ipOf)
+      (srcOf EInst entropy (traceOf asRef inst stages n).1) pol id
     ((traceOf asRef inst stages n).1.map (·.1))
   due : ∀ k ≤ n, DueBy (srcOf EInst entropy (traceOf asRef inst stages n).1)
     ((traceOf asRef inst stages k).1.map (·.1)) (st k).now.val

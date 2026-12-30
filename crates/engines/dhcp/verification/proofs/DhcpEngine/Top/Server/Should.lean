@@ -32,6 +32,7 @@ only one `SelectOk` allows. -/
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpServerView DhcpServerInv DhcpServerRun
+open DhcpAddress (num)
 
 namespace DhcpServerShould
 
@@ -168,7 +169,7 @@ theorem order_of_reply {self : Dhcp.IPv4 → Prop} {cfg : Dhcp.ServerConfig} {rx
 held for it in `s` is held until a moment at or before the clock of `s'`. -/
 def TimedOut (inst : server.Memory M B O D Pl J) (s s' : server.Server M B O D Pl J)
     (a : Dhcp.IPv4) : Prop :=
-  ∀ o ∈ offersOf inst s, ip o.address = a → o.held_until_ms.val ≤ s'.now_ms.val
+  ∀ o ∈ offersOf inst s, ip (num o.address) = a → o.held_until_ms.val ≤ s'.now_ms.val
 
 /-- A `tick` that reports `true` keeps exactly the offers still held at the
 new clock. -/
@@ -237,7 +238,7 @@ theorem reclaim_of_tick {inst : server.Memory M B O D Pl J}
   intro a ha
   rw [DhcpServerTick.dbOf_offered, tick_offers laws hinv h]
   have : ((offersOf inst s).filter (DhcpServerDrop.offerHeld s'.now_ms)).find?
-      (fun o => ip o.address == a) = none := by
+      (fun o => ip (num o.address) == a) = none := by
     rw [List.find?_eq_none]
     intro o ho hpa
     obtain ⟨hmem, hheld⟩ := List.mem_filter.1 ho
@@ -261,7 +262,7 @@ def ShouldsOk (inst : server.Memory M B O D Pl J) (config : server.config.Config
       Dhcp.OfferReclaimShould (TimedOut inst (st i) (st (i + 1))) (dbOf inst (st (i + 1)))) ∧
     (∀ payload iface out o out', call i = .recv payload iface out → ans i = .received o out' →
       ∀ x, replyOf (msgOf (octs payload.val)) o out' = some x →
-        OrderOk (specCfg config) (ip iface) (dbOf inst (st i)) (msgOf (octs payload.val)) x)
+        OrderOk (specCfg config) (ip (num iface)) (dbOf inst (st i)) (msgOf (octs payload.val)) x)
 
 /-- The statement: every run of the translated server from its constructor,
 every configuration, meets the SHOULDs of `ShouldsOk`. -/

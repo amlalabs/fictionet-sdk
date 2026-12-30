@@ -12,6 +12,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
 open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerTable DhcpServerTableR
   DhcpServerRequestA DhcpServerRequestB
+open DhcpAddress (num)
 
 set_option autoImplicit false
 
@@ -40,11 +41,11 @@ theorem no_offer (s : server.Server M B O D Pl J) (inv : Inv inst s.config s)
       rw [hv, ← hf.find]
       rfl
     intro hit
-    change ((offersOf inst s).find? (fun o => ip o.address == ip a)).map
+    change ((offersOf inst s).find? (fun o => ip (num o.address) == ip a)).map
       (fun o => scopedOf s.config.pools.val o.pool o.key) = some _ at hit
     obtain ⟨o, ho, hscope⟩ := Option.map_eq_some_iff.mp hit
     have hm := List.mem_of_find?_eq_some ho
-    have ha : o.address = a := (ip_inj _ _).mp (by simpa using List.find?_some ho)
+    have ha : num o.address = a := (ip_inj _ _).mp (by simpa using List.find?_some ho)
     rw [scopedOf_row key hp] at hscope
     obtain ⟨hpool, hkey⟩ :=
       (DhcpServerOwns.scopedOf_offer_iff inv.sound (inv.offers o hm).pool hp key).mp hscope
@@ -58,7 +59,7 @@ structure Retry (s : server.Server M B O D Pl J) (row : Option Usize) (a : U32)
   binding : server.Binding
   found : row = some index
   read : (viewB inst s)[index.val]? = some binding
-  holds : live binding (nowOf s) = true ∧ binding.address = a
+  holds : live binding (nowOf s) = true ∧ num binding.address = a
   agrees : ∀ c x y, paramsOf params c = some x → (bindingOf binding).param c = some y → x = y
 
 /-- The check returns in every request form. A successful selecting

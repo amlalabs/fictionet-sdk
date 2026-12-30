@@ -7,6 +7,7 @@ open DhcpEngineClient (phaseOf leaseOf ofU32 ofU8 ofU16 ofBytes)
 namespace DhcpClientRecv
 
 open DhcpClientView DhcpClientTimers
+open DhcpAddress (num)
 
 section Step
 
@@ -18,14 +19,15 @@ variable {B M O Q V W S E : Type}
 theorem recv_collect {config : ClientConfig} {vals : Slice U8} {entropy : E}
     (c : Client B M O Q V W S) (g : Ghost)
     (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S))) (m : Received B)
-    (i : dhcp.Index) (scr : S) (server : U32) (k : Usize)
+    (i : dhcp.Index) (scr : S)
+    (server : core.net.ip_addr.Ipv4Addr) (k : Usize)
     (a : O) (ch : Option U64) (o : Offer B)
     (hpre : Pre (OUT := OUT) asRef inst EInst config vals entropy c g T m) (hfl : Floor inst scr)
     (hp : c.phase = .Selecting) (hcount : c.offer_count.val < (rowsOf inst c.offers).length)
     (hm : (stateOf asRef inst c g).matches (msgOf asRef m))
     (hsel : Dhcp.selectableOffer (msgOf asRef m))
     (hxid : m.reading.header.xid = c.xid)
-    (hsrv : (msgOf asRef m).serverId = some (ofU32 server))
+    (hsrv : (msgOf asRef m).serverId = some (ofU32 (num server)))
     (hmx : (msgOf asRef m).xid = ofU32 m.reading.header.xid)
     (hmy : (msgOf asRef m).yiaddr = ofU32 m.reading.header.yiaddr)
     (hk : k.val = c.offer_count.val + 1) (hom : o.message = m) (hos : o.server = server)

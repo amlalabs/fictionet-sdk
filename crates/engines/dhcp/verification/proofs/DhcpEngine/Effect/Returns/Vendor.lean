@@ -90,7 +90,8 @@ theorem vendor_returns (ops : Supplied read cl inst) (h : Bounds c n) (m : Recei
     all_goals first | exact notice_returns ops hs _ | exact notice_returns ops ht _ | exact ⟨_, rfl, ht⟩
 
 theorem configure_returns (ops : Supplied read cl inst) (h : Bounds c n) (m : Received B)
-    (a : U32) : ReadResult n (Client.configure read cl inst c m a) := by
+    (a : core.net.ip_addr.Ipv4Addr) :
+    ReadResult n (Client.configure read cl inst c m a) := by
   obtain ⟨⟨v, s⟩, run, hs⟩ := recognized_returns ops h m
   obtain ⟨vals, view⟩ := ops.values s.values
   obtain ⟨xs, sub, -⟩ := span_octets_spec vals s.config.defaults
@@ -106,7 +107,7 @@ theorem configure_returns (ops : Supplied read cl inst) (h : Bounds c n) (m : Re
   · simp only [bind_ok, uncurry_apply_pair]; exact ⟨_, rfl, ht⟩
   · split
     · simp only [bind_ok, uncurry_apply_pair]; exact ⟨_, rfl, ht⟩
-    · cases o <;> simp only [broadcast_address_eq, bind_ok, uncurry_apply_pair] <;>
+    · cases o <;> simp only [broadcast_of_eq, bind_ok, uncurry_apply_pair] <;>
         exact ⟨_, rfl, hu⟩
 
 theorem inform_returns (ops : Supplied read cl inst) (h : Bounds c n) (m : Received B) :
@@ -115,11 +116,12 @@ theorem inform_returns (ops : Supplied read cl inst) (h : Bounds c n) (m : Recei
   refine Finishes.bind (vendor_returns ops (n := n) ?_ _) ?_
   · exact { h with delay := by change (0#u64).val ≤ _; scalar_tac }
   intro s hs
-  cases addr : s.inform_address <;> simp only [bind_ok, uncurry_apply_pair]
+  cases addr : s.inform_address <;> simp only
+    [DhcpAddress.unspecified_eq, bind_ok, uncurry_apply_pair]
   all_goals
     obtain ⟨⟨cfg, t⟩, ran, ht⟩ := configure_returns ops
       (c := { s with inform_address := s.inform_address }) (n := n) (by exact hs) m
-      (s.inform_address.getD 0#u32)
+      (s.inform_address.getD DhcpAddress.unspecified)
     simp only [addr, Option.getD] at ran
     simp only [ran, bind_ok, uncurry_apply_pair]
     exact notice_returns ops ht _

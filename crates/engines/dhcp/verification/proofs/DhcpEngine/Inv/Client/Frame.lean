@@ -16,6 +16,7 @@ carried automatically. -/
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpClientRecord DhcpClientView
+open DhcpAddress (num)
 
 namespace DhcpClientInvFrame
 
@@ -93,9 +94,9 @@ def ShapeFld.holds (f : ShapeFld) (c : Client B M O Q V W S) : Prop :=
   | .informPhase => c.inform_address.isSome = true → c.phase = .Informing ∨ c.phase = .Informed
   | .rebootOk => c.phase = .InitReboot ∨ c.phase = .Rebooting → c.reboot_rejected = false
   | .knownDst => c.phase = .Selecting → c.known_tried = true →
-      c.discover_destination = BROADCAST
+      c.discover_destination = DhcpAddress.broadcast
   | .serverHost => ∀ l, c.lease = some l ∨ c.remembered = some l ∨ c.candidate = some l →
-      Dhcp.hostAddress (DhcpEngineClient.ofU32 l.server) = true
+      Dhcp.hostAddress (DhcpEngineClient.ofU32 (num l.server)) = true
   | .xidLast => c.phase = .Selecting ∨ c.phase = .Requesting ∨ c.phase = .Rebooting ∨
       c.phase = .Renewing ∨ c.phase = .Rebinding ∨ c.phase = .Informing →
       c.last_xid = some c.xid
@@ -288,7 +289,7 @@ def Fld.holds (f : Fld) (config : ClientConfig) (vals : Slice U8) (entropy : E)
   | .configEq => c.config = config
   | .values => inst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref c.values = ok vals
   | .known => ∀ a, config.known_server = some a →
-      Dhcp.hostAddress (DhcpEngineClient.ofU32 a) = true
+      Dhcp.hostAddress (DhcpEngineClient.ofU32 (num a)) = true
   | .queue => Queued inst OUT c.outputs (itemsOf inst c.outputs)
   | .queueRoom => (itemsOf inst c.outputs).length + unchecked c ≤ OUT
   | .shape => Shape asRef inst c

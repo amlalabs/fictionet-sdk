@@ -1,3 +1,4 @@
+import DhcpEngine.Record.Address
 import FictionetEngineDhcp.Groups.Client_decline
 import DhcpEngine.Effect.Result
 
@@ -25,16 +26,16 @@ variable {B M O Q V W S E : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
   (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
-/-- The address a DHCPDECLINE names: the candidate's (`0` with none). -/
-def declineAddress (c : Client B M O Q V W S) : U32 :=
+/-- The address a DHCPDECLINE names: the candidate's (`0.0.0.0` with none). -/
+def declineAddress (c : Client B M O Q V W S) : core.net.ip_addr.Ipv4Addr :=
   match c.candidate with
-  | none => 0#u32
+  | none => DhcpAddress.unspecified
   | some l => l.configuration.address
 
-/-- The server a DHCPDECLINE goes to: the candidate's (`0` with none). -/
-def declineServer (c : Client B M O Q V W S) : U32 :=
+/-- The server a DHCPDECLINE goes to: the candidate's (`0.0.0.0` with none). -/
+def declineServer (c : Client B M O Q V W S) : core.net.ip_addr.Ipv4Addr :=
   match c.candidate with
-  | none => 0#u32
+  | none => DhcpAddress.unspecified
   | some l => l.server
 
 /-- A run of `Client::decline`: the three calls it makes and what they
@@ -56,6 +57,7 @@ theorem decline_effect (c : Client B M O Q V W S) (entropy : E)
   constructor
   · intro h
     unfold Client.decline at h
+    simp only [DhcpAddress.unspecified_eq, bind_ok] at h
     obtain ⟨p, hp, h⟩ := bind_eq_ok.mp h
     have hp' : p = (c.candidate, declineAddress c, declineServer c) := by
       unfold declineAddress declineServer
@@ -69,6 +71,7 @@ theorem decline_effect (c : Client B M O Q V W S) (entropy : E)
     cases run with
     | run hs he hr =>
       unfold Client.decline
+      simp only [DhcpAddress.unspecified_eq, bind_ok]
       refine bind_eq_ok.mpr ⟨(c.candidate, declineAddress c, declineServer c), ?_,
         bind_eq_ok.mpr ⟨_, hs, bind_eq_ok.mpr ⟨_, he, hr⟩⟩⟩
       unfold declineAddress declineServer

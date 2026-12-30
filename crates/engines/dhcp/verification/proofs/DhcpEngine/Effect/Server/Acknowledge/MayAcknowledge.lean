@@ -1,3 +1,4 @@
+import DhcpEngine.Record.Address
 import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `acknowledge::Server::may_acknowledge`, the one place proofs read it
@@ -15,6 +16,7 @@ outcome and `may_acknowledge_effect` is the iff. -/
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
 open DhcpServerEffect
+open DhcpAddress (num)
 
 set_option autoImplicit false
 
@@ -48,7 +50,7 @@ inductive MayAckRun (inst : server.Memory M B O D Pl J) (s : server.Server M B O
       (binding : server.receive.Server.binding_of inst s pool key = ok (some j))
       (read : server.receive.Server.row inst s j = ok b)
       (available : server.receive.Server.available inst s pool key a = ok v) :
-      MayAckRun inst s pool key (.Rebooting a) (decide (b.address = a) && v)
+      MayAckRun inst s pool key (.Rebooting a) (decide (num b.address = a) && v)
   /-- RENEWING or REBINDING, `a` off the pool: no. -/
   | extend_off {a : U32} {p : server.config.Pool}
       (pool_ : Slice.index_usize s.config.pools pool = ok p)
@@ -75,6 +77,7 @@ theorem may_acknowledge_effect (inst : server.Memory M B O D Pl J) (s : server.S
     server.acknowledge.Server.may_acknowledge inst s pool key kind = ok res ↔
       MayAckRun inst s pool key kind res := by
   unfold server.acknowledge.Server.may_acknowledge
+  simp only [DhcpAddress.to_bits_eq, bind_ok]
   constructor
   · intro h
     obtain ⟨p, hp, h⟩ := bind_ok_iff.1 h

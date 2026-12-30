@@ -1,3 +1,4 @@
+import DhcpEngine.Record.Address
 import FictionetEngineDhcp.Groups.Client_inform_or_zero
 import DhcpEngine.Effect.Result
 import FictionetEngineDhcp.Groups.Client_give_up_inform
@@ -24,7 +25,8 @@ variable {B M O Q V W S : Type _}
 /-- A run of `Client::give_up_inform`: the address informed about, the
 defaults for it, and the notice of them from the client now INFORMED. -/
 inductive GiveUpInformRun (c : Client B M O Q V W S) : Client B M O Q V W S → Prop
-  | run {address : U32} {defaults : Configuration B} {c' : Client B M O Q V W S}
+  | run {address : core.net.ip_addr.Ipv4Addr} {defaults : Configuration B}
+      {c' : Client B M O Q V W S}
       (address_eq : Client.inform_or_zero asRef cl inst c = ok address)
       (defaults_eq : Client.defaults_configuration asRef cl inst
         { c with next_at := none, phase := Phase.Informed } address = ok defaults)

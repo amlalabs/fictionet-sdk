@@ -1,3 +1,4 @@
+import DhcpEngine.Record.Address
 import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `receive::Server::hold`, the one place proofs read it
@@ -18,6 +19,7 @@ is the only proof that unfolds `receive::Server::hold`. -/
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
 open DhcpServerEffect
+open DhcpAddress (num)
 
 set_option autoImplicit false
 
@@ -55,7 +57,7 @@ inductive HoldRun (inst : server.Memory M B O D Pl J) (s : server.Server M B O D
       (table : server.table.hold so s1.offers_len offer = ok (some n, rows))
       (future : s1.now_ms < offer.held_until_ms)
       (marked : server.upkeep.Server.mark inst (withHeld s1 (back rows) n)
-        offer.address .Held = ok s2) :
+        (num offer.address) .Held = ok s2) :
       HoldRun inst s offer (true, s2)
   /-- The table holds the offer and its hold is not in the future: not marked. -/
   | held_unmarked {s1 : server.Server M B O D Pl J}
@@ -73,6 +75,7 @@ theorem hold_effect (inst : server.Memory M B O D Pl J) (s : server.Server M B O
     (offer : server.Offer) (r : Bool × server.Server M B O D Pl J) :
     server.receive.Server.hold inst s offer = ok r ↔ HoldRun inst s offer r := by
   unfold server.receive.Server.hold
+  simp only [DhcpAddress.to_bits_eq, bind_ok]
   constructor
   · intro h
     obtain ⟨s1, hu, h⟩ := bind_ok_iff.1 h

@@ -2,6 +2,7 @@ import FictionetEngineDhcp
 import DhcpRfc
 import DhcpBehavior
 import StorageLaws
+import DhcpEngine.Record.Address
 
 /-! # The DHCP server as the RFC spec sees it
 
@@ -41,6 +42,8 @@ open fictionet_engine_dhcp fictionet_proto_dhcp
 
 namespace DhcpServerView
 
+open DhcpAddress (num)
+
 variable {M B O D Pl J : Type}
 
 /-! ## Octets and addresses -/
@@ -53,6 +56,10 @@ def octs (l : List U8) : Dhcp.Bytes := l.map oct
 
 /-- A translated address as the spec's. -/
 def ip (x : U32) : Dhcp.IPv4 := UInt32.ofNat x.val
+
+theorem ip_limited : ip (num DhcpAddress.broadcast) = Dhcp.limitedBroadcast := by
+  rw [DhcpAddress.num_addr]
+  rfl
 
 /-- The `length` octets of `values` from `start`. -/
 def spanOf (values : List U8) (sp : server.config.Span) : Dhcp.Bytes :=
@@ -175,7 +182,7 @@ seconds (`none` infinite), its parameters, and whether it was released.
 The server keeps no absolute T1 and T2 (`t1`, `t2`): the timers it gave
 are among the parameters (options 58 and 59). -/
 def bindingOf (b : server.Binding) : Dhcp.Binding where
-  addr := ip b.address
+  addr := ip (num b.address)
   expiry := b.expires_s.map (·.val)
   t1 := none
   t2 := none
@@ -193,14 +200,14 @@ def dbOf (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J) :
       bindingOf
   unavailable := fun a =>
     ∃ d ∈ (viewOf inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst s.arenas.declined).take
-        s.declined_len.val, ip d.address = a
+        s.declined_len.val, ip (num d.address) = a
   offered := fun a =>
     (((viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst s.arenas.offers).take
-        s.offers_len.val).find? (fun o => ip o.address == a)).map
+        s.offers_len.val).find? (fun o => ip (num o.address) == a)).map
       (fun o => scopedOf s.config.pools.val o.pool o.key)
   declinedAt := fun a =>
     (((viewOf inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst s.arenas.declined).take
-        s.declined_len.val).find? (fun d => ip d.address == a)).map (fun d => d.at_s.val)
+        s.declined_len.val).find? (fun d => ip (num d.address) == a)).map (fun d => d.at_s.val)
 
 /-- The clock in whole seconds. -/
 def nowOf (s : server.Server M B O D Pl J) : Nat := s.now_ms.val / 1000
@@ -226,8 +233,8 @@ def sendOf (req m : Dhcp.Message) : Dhcp.ServerSend :=
 
 /-- A translated destination as the spec's (a 20-octet IP header). -/
 def destOf (d : server.Dest) : Dhcp.Dest where
-  srcIp := some (ip d.source)
-  dstIp := ip d.destination
+  srcIp := some (ip (num d.source))
+  dstIp := ip (num d.destination)
   dstPort := d.port.val
   linkBroadcast := match d.link with
     | .Broadcast => true
@@ -286,7 +293,7 @@ def MsgRefusal (inst : server.Memory M B O D Pl J) (config : server.config.Confi
       (viewOf inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst s.arenas.declined).length ≤
         poolCount config.pools.val +
           ((viewOf inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst s.arenas.declined).take
-            s.declined_len.val).countP (fun d => outside config.pools.val (ip d.address)))
+            s.declined_len.val).countP (fun d => outside config.pools.val (ip (num d.address))))
 
 /-- Why `receive` may refuse `payload` with reply buffer `out` in state `s`
 of a server on `config`: the buffer is under 548 octets; the spec reads no
@@ -305,7 +312,7 @@ def Refusal (inst : server.Memory M B O D Pl J) (config : server.config.Config)
 `receive` of a payload on an interface with a reply buffer. -/
 inductive Call where
   | tick (ms : U64)
-  | recv (payload : Slice U8) (iface : U32) (out : Slice U8)
+  | recv (payload : Slice U8) (iface : core.net.ip_addr.Ipv4Addr) (out : Slice U8)
 
 /-- What a call returned: `tick`'s answer, or `receive`'s outcome and reply
 buffer. -/
@@ -333,7 +340,7 @@ def stepOf (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     | .Refused => none
     | _ =>
       let req := msgOf (octs payload.val)
-      some ⟨nowOf s, dbOf inst s, .recv (ip iface) req (replyOf req o out'), dbOf inst s'⟩
+      some ⟨nowOf s, dbOf inst s, .recv (ip (num iface)) req (replyOf req o out'), dbOf inst s'⟩
   | _, _ => none
 
 /-- The spec trace of the first `n` calls of a run. -/

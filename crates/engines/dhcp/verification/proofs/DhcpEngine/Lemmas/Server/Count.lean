@@ -19,6 +19,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpServerView DhcpServerInv
 open DhcpServerEffect (leasedIn leased_eq)
+open DhcpAddress (num)
 
 namespace DhcpServerCount
 
@@ -89,13 +90,13 @@ theorem outside_false_iff (pools : List server.config.Pool) (a : U32) :
 
 /-- The rows inside the pools, numbered by address. -/
 def insideAddrs (pools : List server.config.Pool) (rows : List server.Declined) : List Nat :=
-  ((rows.filter (fun d => !outside pools (ip d.address))).map (fun d => d.address.val))
+  ((rows.filter (fun d => !outside pools (ip (num d.address)))).map (fun d => (num d.address).val))
 
 theorem insideAddrs_nodup (pools : List server.config.Pool) (rows : List server.Declined)
     (h : rows.Pairwise (fun a b => a.address ≠ b.address)) : (insideAddrs pools rows).Nodup := by
   unfold insideAddrs List.Nodup
   rw [List.pairwise_map]
-  exact (h.filter _).imp (fun hne he => hne (UScalar.eq_of_val_eq he))
+  exact (h.filter _).imp (fun hne he => hne (DhcpAddress.num_inj.mp (UScalar.eq_of_val_eq he)))
 
 theorem insideAddrs_mem (pools : List server.config.Pool) (rows : List server.Declined) :
     ∀ x ∈ insideAddrs pools rows, (∃ p ∈ pools, p.first.val ≤ x ∧ x ≤ p.last.val) ∧
@@ -104,15 +105,15 @@ theorem insideAddrs_mem (pools : List server.config.Pool) (rows : List server.De
   unfold insideAddrs at hx
   obtain ⟨d, hd, rfl⟩ := List.mem_map.mp hx
   rw [List.mem_filter] at hd
-  have hd2 : outside pools (ip d.address) = false := by simpa using hd.2
-  refine ⟨(outside_false_iff pools d.address).mp hd2, ?_⟩
-  have := d.address.hBounds
+  have hd2 : outside pools (ip (num d.address)) = false := by simpa using hd.2
+  refine ⟨(outside_false_iff pools (num d.address)).mp hd2, ?_⟩
+  have := (num d.address).hBounds
   simpa using this
 
 /-- The rows in use split into those inside the pools and those outside. -/
 theorem length_split (pools : List server.config.Pool) (rows : List server.Declined) :
     rows.length = (insideAddrs pools rows).length +
-      rows.countP (fun d => outside pools (ip d.address)) := by
+      rows.countP (fun d => outside pools (ip (num d.address))) := by
   unfold insideAddrs
   rw [List.length_map, List.countP_eq_length_filter, Nat.add_comm]
   exact List.length_eq_length_filter_add _
@@ -123,8 +124,8 @@ is a row free: the rows in use inside the pools are fewer than
 theorem room_inside (pools : List server.config.Pool) (rows : List server.Declined)
     (max arena : Nat) (h : rows.Pairwise (fun a b => a.address ≠ b.address))
     (harena : max + poolCount pools = arena)
-    (hout : rows.countP (fun d => outside pools (ip d.address)) ≤ max) (a : U32)
-    (ha : outside pools (ip a) = false) (hnone : ∀ x ∈ rows, x.address ≠ a) :
+    (hout : rows.countP (fun d => outside pools (ip (num d.address))) ≤ max) (a : U32)
+    (ha : outside pools (ip a) = false) (hnone : ∀ x ∈ rows, num x.address ≠ a) :
     rows.length < arena := by
   have hn : ((insideAddrs pools rows) ++ [a.val]).Nodup := by
     rw [List.nodup_append]
@@ -156,7 +157,7 @@ free. -/
 theorem room_outside (pools : List server.config.Pool) (rows : List server.Declined)
     (max arena : Nat) (h : rows.Pairwise (fun a b => a.address ≠ b.address))
     (harena : max + poolCount pools = arena)
-    (hout : rows.countP (fun d => outside pools (ip d.address)) < max) :
+    (hout : rows.countP (fun d => outside pools (ip (num d.address))) < max) :
     rows.length < arena := by
   have hle := nodup_len_le_count pools _ (insideAddrs_nodup pools rows h)
     (fun x hx => (insideAddrs_mem pools rows x hx).1)
@@ -194,7 +195,7 @@ theorem leased_spec (pools : Slice server.config.Pool) (a : U32) :
 theorem outside_rows_spec (rows : Slice server.Declined) (len : Usize)
     (pools : Slice server.config.Pool) (hlen : len.val ≤ rows.val.length) :
     ∃ r : Usize, server.table.outside_rows rows len pools = ok r ∧
-      r.val = (rows.val.take len.val).countP (fun d => outside pools.val (ip d.address)) := by
+      r.val = (rows.val.take len.val).countP (fun d => outside pools.val (ip (num d.address))) := by
   obtain ⟨r, hr, hrv⟩ := DhcpServerEffect.outside_rows_eq rows len pools hlen
   refine ⟨r, hr, ?_⟩
   rw [hrv]
@@ -204,8 +205,8 @@ theorem outside_rows_spec (rows : Slice server.Declined) (len : Usize)
 
 /-- The first `len` rows hold no row of `a` when `declined_row` finds none. -/
 theorem none_of_first {rows : List server.Declined} {len : Nat} {a : U32}
-    (hf : DhcpServerTable.FirstFrom rows len 0 (fun d => d.address = a) none) :
-    ∀ d ∈ rows.take len, d.address ≠ a := by
+    (hf : DhcpServerTable.FirstFrom rows len 0 (fun d => num d.address = a) none) :
+    ∀ d ∈ rows.take len, num d.address ≠ a := by
   intro d hd
   obtain ⟨j, hj, hjd⟩ := List.mem_iff_getElem.mp hd
   simp only [List.length_take] at hj
@@ -222,13 +223,14 @@ theorem room_to_decline_spec (inst : server.Memory M B O D Pl J)
       s.arenas.declined = ok sd) (hlen : s.declined_len.val ≤ sd.val.length) (a : U32) :
     ∃ b, server.notice.Server.room_to_decline inst s a = ok b ∧
       (b = false → outside s.config.pools.val (ip a) = true ∧
-        (∀ d ∈ sd.val.take s.declined_len.val, d.address ≠ a) ∧
+        (∀ d ∈ sd.val.take s.declined_len.val, num d.address ≠ a) ∧
         s.declined_outside_max.val ≤ (sd.val.take s.declined_len.val).countP
-          (fun d => outside s.config.pools.val (ip d.address))) ∧
+          (fun d => outside s.config.pools.val (ip (num d.address)))) ∧
       (b = true → outside s.config.pools.val (ip a) = false ∨
-        (∃ d ∈ sd.val.take s.declined_len.val, d.address = a) ∨
+        (∃ d ∈ sd.val.take s.declined_len.val, num d.address = a) ∨
         (sd.val.take s.declined_len.val).countP
-          (fun d => outside s.config.pools.val (ip d.address)) < s.declined_outside_max.val) := by
+          (fun d => outside s.config.pools.val (ip (num d.address))) <
+            s.declined_outside_max.val) := by
   cases ho : outside s.config.pools.val (ip a)
   · rw [room_to_decline_leased inst s a (by simp [leased_spec, ho])]
     exact ⟨true, rfl, fun h => Bool.noConfusion h, fun _ => Or.inl rfl⟩

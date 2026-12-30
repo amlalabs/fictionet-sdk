@@ -1,3 +1,4 @@
+import DhcpEngine.Record.Address
 import FictionetEngineDhcp.Groups.Client_reboot_address
 import DhcpEngine.Effect.Result
 import FictionetEngineDhcp.Groups.Client_start
@@ -22,7 +23,7 @@ variable {B M O Q V W S : Type _}
   (inst : Memory M B O Q V W S)
 
 /-- The remembered lease's address in INIT-REBOOT; none otherwise. -/
-def rebootOf (c : Client B M O Q V W S) : Option U32 :=
+def rebootOf (c : Client B M O Q V W S) : Option core.net.ip_addr.Ipv4Addr :=
   match c.phase with
   | .InitReboot => c.remembered.map (·.configuration.address)
   | _ => none

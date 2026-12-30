@@ -15,6 +15,7 @@ open DhcpEngineClient (phaseOf leaseOf ofU32 ofU8 ofU16 ofBytes)
 namespace DhcpClientStageRenew
 
 open DhcpClientView
+open DhcpAddress (num)
 
 section Facts
 
@@ -120,7 +121,8 @@ theorem expiry_must_of (s : Dhcp.ClientState) (e : Dhcp.ClientEvent) (l : Lease 
 host address, is not to the broadcast address. -/
 theorem server_ne (c : Client B M O Q V W S) (l : Lease B) (hl : c.lease = some l)
     (hs : ∀ l, c.lease = some l ∨ c.remembered = some l ∨ c.candidate = some l →
-      Dhcp.hostAddress (ofU32 l.server) = true) : l.server ≠ BROADCAST :=
+      Dhcp.hostAddress (ofU32 (num l.server)) = true) :
+    DhcpEngineSend.ipOf l.server ≠ Dhcp.limitedBroadcast :=
   host_ne_broadcast l.server (hs l (Or.inl hl))
 
 

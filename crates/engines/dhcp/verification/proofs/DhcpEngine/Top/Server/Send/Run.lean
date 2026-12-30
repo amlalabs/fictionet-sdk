@@ -20,6 +20,7 @@ on a binding uses the database before the call. -/
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerStep
+open DhcpAddress (num)
 
 namespace DhcpServerSendRun
 
@@ -31,10 +32,10 @@ variable {M B O D Pl J : Type}
 reading of the payload. -/
 theorem receive_holds {inst : server.Memory M B O D Pl J} (laws : Laws inst)
     {config : server.config.Config} {s : server.Server M B O D Pl J} {payload : Slice U8}
-    {iface : U32} {out : Slice U8} {o : server.Outcome} {s' : server.Server M B O D Pl J}
-    {out' : Slice U8} (hinv : Inv inst config s)
+    {iface : core.net.ip_addr.Ipv4Addr} {out : Slice U8} {o : server.Outcome}
+    {s' : server.Server M B O D Pl J} {out' : Slice U8} (hinv : Inv inst config s)
     (h : server.Server.receive inst s payload iface out = ok (o, s', out')) :
-    Holds inst config s (msgOf (octs payload.val)) iface o s' out' :=
+    Holds inst config s (msgOf (octs payload.val)) (num iface) o s' out' :=
   (DhcpServerCall.receive_answers DhcpServerRead.read_contract
     (DhcpServerDiscover.discover_contract DhcpServerGrantReply.grant_contract inst)
     (DhcpServerRequest.request_contract inst DhcpServerGrantReply.grant_contract
@@ -125,7 +126,7 @@ def OffersHeld (inst : server.Memory M B O D Pl J) (config : server.config.Confi
     (s : server.Server M B O D Pl J) (tr : List Dhcp.ServerRunStep) : Prop :=
   ∀ h ∈ offersOf inst s, ∃ o,
     Dhcp.offerTo (specCfg config) tr (scopedOf config.pools.val h.pool h.key)
-      = some o ∧ ip h.address = o.yiaddr ∧
+      = some o ∧ ip (num h.address) = o.yiaddr ∧
     o.durationOpt 51 = some (durOf h.lease) ∧
     ∀ c v, Dhcp.isConfigParam c = true → o.opts c = some v → paramsOf h.params c = some v
 
@@ -217,7 +218,7 @@ theorem send_prefix (inst : server.Memory M B O D Pl J) (laws : Laws inst)
           exact ⟨fun h hh => hheld h (hsub (fun x hx => by simp [replyOf] at hx) h hh), hrun⟩
         have hstep : stepOf inst (st n) (.recv payload iface out) (.received o out') (st (n + 1)) =
             some ⟨nowOf (st n), dbOf inst (st n),
-              .recv (ip iface) (msgOf (octs payload.val))
+              .recv (ip (num iface)) (msgOf (octs payload.val))
                 (replyOf (msgOf (octs payload.val)) o out'),
               dbOf inst (st (n + 1))⟩ := by
           cases o <;> first | exact absurd rfl hre | rfl
@@ -236,7 +237,7 @@ theorem send_prefix (inst : server.Memory M B O D Pl J) (laws : Laws inst)
               subst hx1
               refine ⟨mm, ?_, hnx, hnl, hnp⟩
               rw [hnk]
-              exact offerTo_new _ tr _ (ip iface) m m mm b d (by simp [hx])
+              exact offerTo_new _ tr _ (ip (num iface)) m m mm b d (by simp [hx])
             · obtain ⟨o', ho', hop⟩ := hheld h hold
               refine ⟨o', ?_, hop⟩
               rw [offerTo_skip _ _ _ _ ?_]

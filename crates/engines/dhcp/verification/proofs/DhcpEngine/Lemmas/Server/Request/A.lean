@@ -24,6 +24,7 @@ row of a client (`binding_of_spec`, the row `dbOf`'s `binding` reads),
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerStep DhcpServerTableR DhcpServerConfigR
+open DhcpAddress (num)
 
 namespace DhcpServerRequestA
 
@@ -259,7 +260,7 @@ theorem grantable_spec (laws : Laws inst) (s : server.Server M B O D Pl J) (hI :
     (a &&& p.mask) = p.network ∧
     ((p.first.val ≤ a.val ∧ a.val ≤ p.last.val) ∨
       ∃ j b, row = some j ∧ (viewB inst s)[j.val]? = some b ∧ live b (nowOf s) = true ∧
-        b.address = a) ∧
+        num b.address = a) ∧
     (dbOf inst s).mayGive (nowOf s) (scopedOf s.config.pools.val pool key) (ip a) := by
   have hp : pool.val < s.config.pools.val.length := (List.getElem?_eq_some_iff.1 hpp).1
   have hpool := index_of s.config.pools pool p hpp

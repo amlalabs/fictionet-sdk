@@ -18,6 +18,7 @@ open DhcpEngineClient (phaseOf leaseOf ofU32 ofU8 ofU16 ofBytes)
 namespace DhcpClientStageRenew
 
 open DhcpClientView
+open DhcpAddress (num)
 
 section Step
 
@@ -49,7 +50,7 @@ theorem stepOk_last (config : ClientConfig) (vals : Slice U8) (entropy : E)
     (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S)))
     (r : Dhcp.ClientRunStep) (st : Stage (Client B M O Q V W S))
     (hstep : Dhcp.ClientStepOk (ofU8 config.htype) (ofBytes (DhcpEngineSend.hwOf config))
-      (config.known_server.map ofU32) r.s r.e r.s' r.out)
+      (config.known_server.map DhcpEngineSend.ipOf) r.s r.e r.s' r.out)
     (hsess : ∀ x ∈ r.out, SessionFacts (sessionCid config vals) (sessionPrl config vals) x.2.1)
     (hxid : Dhcp.XidMust id (wordAt EInst entropy st.before.entropy_index)
       (Dhcp.lastXid (T.map (·.1))) r)
@@ -103,13 +104,12 @@ theorem fire_retry (entropy : E) (c c₁ : Client B M O Q V W S)
   exact DhcpClientStart.fire_ordinary_true asRef cl inst EInst entropy c c₁ .Retry h
 
 /-- A host address is not the limited broadcast address. -/
-theorem host_ne_broadcast (a : U32) (h : Dhcp.hostAddress (ofU32 a) = true) : a ≠ BROADCAST := by
-  intro ha
-  subst ha
-  have hb : ofU32 BROADCAST = Dhcp.limitedBroadcast := DhcpEngineSend.u32Of_broadcast
-  rw [hb] at h
-  revert h
-  decide
+theorem host_ne_broadcast (a : core.net.ip_addr.Ipv4Addr)
+    (h : Dhcp.hostAddress (ofU32 (num a)) = true) :
+    DhcpEngineSend.ipOf a ≠ Dhcp.limitedBroadcast :=
+  fun hb => by
+    rw [show ofU32 (num a) = Dhcp.limitedBroadcast from hb] at h
+    exact absurd h (by decide)
 
 end Step
 

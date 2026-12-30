@@ -25,6 +25,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerStep DhcpServerTableR
   DhcpServerConfigR DhcpServerRequestA DhcpServerRequestB DhcpServerCommitR
+open DhcpAddress (num)
 
 namespace DhcpServerAckR
 
@@ -152,7 +153,7 @@ structure BindingIs (b : server.Binding) (pool : Usize) (key : server.Key) (hw :
   pool : b.pool = pool
   key : b.key = key
   hardware : b.hardware = hw
-  address : b.address = a
+  address : num b.address = a
   expires_s : b.expires_s = exp
   state : b.state = server.LeaseState.Live
   params : b.params = recorded
@@ -567,7 +568,7 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
                   pool := rfl
                   key := rfl
                   hardware := rfl
-                  address := rfl
+                  address := DhcpAddress.num_addr a
                   expires_s := rfl
                   state := rfl
                   params := rfl })
@@ -634,7 +635,7 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
                   pool := rfl
                   key := rfl
                   hardware := rfl
-                  address := rfl
+                  address := DhcpAddress.num_addr a
                   expires_s := rfl
                   state := rfl
                   params := rfl })

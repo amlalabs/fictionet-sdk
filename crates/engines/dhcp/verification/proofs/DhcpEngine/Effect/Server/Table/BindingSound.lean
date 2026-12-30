@@ -1,3 +1,4 @@
+import DhcpEngine.Record.Address
 import DhcpEngine.Lemmas.Server.Lib
 import DhcpEngine.Effect.Server.Top.KeyBytesMax
 import DhcpEngine.Effect.Server.Table.RemainingS
@@ -15,6 +16,7 @@ Form: a check answering a `Bool`. `binding_sound_true` is the iff for
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
+open DhcpAddress (num)
 
 set_option autoImplicit false
 
@@ -27,7 +29,7 @@ structure BindingSoundRun (config : server.config.Config) (b : server.Binding) (
   key : b.key.length.val ≤ 255
   hardware : b.key.kind = .Hardware → b.key.length.val ≤ 16
   hw_len : b.hardware.length.val ≤ 16
-  on_pool : server.config.on_pool (config.pools.val[b.pool.val]'pool) b.address = ok true
+  on_pool : server.config.on_pool (config.pools.val[b.pool.val]'pool) (num b.address) = ok true
   expiry : ∀ t, b.expires_s = some t → now.val < t.val → t.val - now.val < 4294967295
   stored : server.table.stored_sound config.vendor_items b.params = ok true
 
@@ -57,6 +59,7 @@ theorem binding_sound_true (config : server.config.Config) (b : server.Binding) 
     server.table.binding_sound config b now = ok true ↔ BindingSoundRun config b now := by
   have hplen : (Slice.len config.pools).val = config.pools.val.length := by simp [Slice.len]
   unfold server.table.binding_sound
+  simp only [DhcpAddress.to_bits_eq, bind_ok]
   rw [KEY_BYTES_MAX_eq, REMAINING_S_eq]
   by_cases h1 : b.pool >= Slice.len config.pools
   · have hn : ¬ b.pool.val < config.pools.val.length := by

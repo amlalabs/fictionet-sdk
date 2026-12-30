@@ -59,13 +59,13 @@ theorem inform_runs {c : Client (Slice U8) Own Offers Outputs Values Vendors Val
     (made : builder.Builder.build_in sampleMemory (sampleBuilder 2#u8) 0#u64 builderArenas = ok (.Ok c))
     (queue : Queued sampleMemory 8 c.outputs []) :
     ∃ c', clPublic sliceAsRef sliceClone sampleMemory zeroEntropy c ()
-      (.Command (.Inform 167772162#u32)) = ok (.Consumed, c') := by
+      (.Command (.Inform (DhcpAddress.addr 167772162#u32))) = ok (.Consumed, c') := by
   obtain ⟨N, vals, new, -⟩ := DhcpEffect.build_in_ok (block_lawful _) (block_lawful _) made
   obtain ⟨inv, -⟩ := DhcpClientView.made_ok sliceAsRef sliceClone sampleMemory zeroEntropy new ()
   obtain ⟨r⟩ := DhcpEngineClient.command_inform_spec sliceAsRef sliceClone sampleMemory zeroEntropy
-    c () 167772162#u32 [] queue (by decide) (by decide) vals inv.known
+    c () (DhcpAddress.addr 167772162#u32) [] queue (by decide) (by decide) vals inv.known
     (by simp [new.now]) (by simp [new.entropy_index]) (by simp [new.tries]) new.phase new.lease
-    new.candidate (by decide) _ rfl (fun _ _ => ⟨_, rfl⟩)
+    new.candidate (by rw [DhcpAddress.num_addr]; decide) _ rfl (fun _ _ => ⟨_, rfl⟩)
     (DhcpClientView.stateOf sliceAsRef sampleMemory c DhcpClientView.ghost0)
     { phase := rfl, htype := rfl, hw := rfl
       client_id := fun _ read => by
@@ -86,7 +86,7 @@ theorem inform_sends {s s' : Dhcp.ClientState} {a : Dhcp.IPv4} {now : Nat}
 client encodes says what the builder `b` set. -/
 theorem inform_said {A B M O Q V W S E : Type} {asRef : core.convert.AsRef B (Slice U8)}
     {cl : core.clone.Clone B} {inst : Memory M B O Q V W S} {EInst : Entropy E} {entropy : E}
-    {b : builder.Builder A} {c c' : Client B M O Q V W S} {address : U32}
+    {b : builder.Builder A} {c c' : Client B M O Q V W S} {address : core.net.ip_addr.Ipv4Addr}
     {src : Dhcp.RandomSource} {htype : UInt8} {hw : Dhcp.Bytes} {known : Option Dhcp.IPv4}
     {stages : Nat → List (Client B M O Q V W S × Option Dhcp.ClientEvent × Client B M O Q V W S)}
     (cut : clStagesOf (Client B M O Q V W S) asRef cl inst EInst entropy c
@@ -123,7 +123,8 @@ theorem one_address {A B M O Q V W S E : Type} {asRef : core.convert.AsRef B (Sl
     (scratch : SliceLawful inst.coreconvertAsRefSelf_ScratchSliceU8Inst
       inst.coreconvertAsMutSelf_ScratchSliceU8Inst)
     (clone : clCloneLaw asRef cl)
-    {b b' : builder.Builder A} {arenas : Arenas B M O Q V W S} {entropy : E} {address : U32}
+    {b b' : builder.Builder A} {arenas : Arenas B M O Q V W S} {entropy : E}
+    {address : core.net.ip_addr.Ipv4Addr}
     {src : Dhcp.RandomSource} {htype : UInt8} {hw : Dhcp.Bytes} {known : Option Dhcp.IPv4}
     {st : Nat → Client B M O Q V W S}
     {stages : Nat → List (Client B M O Q V W S × Option Dhcp.ClientEvent × Client B M O Q V W S)}

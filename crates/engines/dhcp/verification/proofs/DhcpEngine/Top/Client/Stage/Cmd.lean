@@ -128,7 +128,7 @@ theorem release_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
     DhcpEngineClient.client_send_must_xid (s := .release (leaseOf l).addr (leaseOf l).server)
       (m := DhcpEngineSend.sendToMessage c.config vals.val send) (ofU32 x)
       (fun _ _ _ _ h => by cases h) hmust0
-  have hdest : Dhcp.ClientDestOk lab (c.config.known_server.map ofU32) dst :=
+  have hdest : Dhcp.ClientDestOk lab (c.config.known_server.map DhcpEngineSend.ipOf) dst :=
     DhcpEngineSend.message_client_dest_ok asRef cl inst cM
       (.Release l.configuration.address l.server) noMessage send hknown
       (fun _ s' h => by
@@ -139,7 +139,7 @@ theorem release_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
       Dhcp.DatagramSizeOk (bytesOf inst c send') dst :=
     hinv.sent cl (by rfl) hmsg (some x)
   have hstepok : Dhcp.ClientStepOk (ofU8 c.config.htype) (ofBytes (DhcpEngineSend.hwOf c.config))
-      (c.config.known_server.map ofU32) r.s r.e r.s' r.out := by
+      (c.config.known_server.map DhcpEngineSend.ipOf) r.s r.e r.s' r.out := by
     refine ⟨hspec, ⟨rfl, rfl⟩, ?_, ⟨?_, ?_⟩⟩
     · intro l' x' _ hl' hx' hle
       change (stateOf asRef inst c g).lease = some l' at hl'

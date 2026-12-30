@@ -183,7 +183,7 @@ theorem mask_frame (hlaw : ScratchLawful inst) {c c' : Client B M O Q V W S}
 
 /-- `Client.configure` changes only the scratch arena, which stays indexed. -/
 theorem configure_frame (hlaw : ScratchLawful inst) {c c' : Client B M O Q V W S}
-    {m : Received B} {address : U32} {conf : Configuration B}
+    {m : Received B} {address : core.net.ip_addr.Ipv4Addr} {conf : Configuration B}
     (hc : Client.configure asRef cl inst c m address = ok (conf, c')) {sl : Slice U8}
     (h : Indexed asRef inst c m sl) :
     conf.address = address ∧

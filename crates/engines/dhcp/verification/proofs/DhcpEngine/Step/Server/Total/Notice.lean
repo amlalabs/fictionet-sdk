@@ -23,6 +23,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerStep DhcpServerTable DhcpServerNotice
   DhcpServerTotalGrant
+open DhcpAddress (num)
 
 namespace DhcpServerTotalNotice
 
@@ -95,7 +96,7 @@ theorem decline_total (laws : Laws inst) (config : server.config.Config)
   have hjs : j.val < sb.val.length := by
     have := hinv.blen; rw [hview] at this; have := hrowl j rfl; omega
   have hread := row_eq (sb := sb) st1 hsb j hjs
-  by_cases ha : sb.val[j.val].address = a
+  by_cases ha : num sb.val[j.val].address = a
   · obtain ⟨sb0, back0, hsb0, hmut0, hback0⟩ := laws.bindings s.arenas.bindings
     rw [hsb] at hsb0; cases DhcpServerEffect.ok_inj hsb0
     rw [hmut] at hmut0
@@ -138,7 +139,7 @@ theorem release_total (laws : Laws inst) (config : server.config.Config)
       rw [← hget]
       exact (hinv.rows _ (List.getElem_mem hjr)).key
     have hrd := row_eq (sb := sb) s hsb j hjs
-    by_cases ha : sb.val[j.val].address = r.header.ciaddr
+    by_cases ha : num sb.val[j.val].address = r.header.ciaddr
     swap
     · exact ⟨_, (DhcpEffect.Server.release_effect inst s r iface _ _).2
         (.other hnb j hrow _ hrd ha)⟩

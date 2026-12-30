@@ -1,3 +1,4 @@
+import DhcpEngine.Record.Address
 import FictionetEngineDhcp.Groups.Client_start_inform
 import DhcpEngine.Effect.Result
 
@@ -26,7 +27,8 @@ variable {B M O Q V W S E : Type _}
 
 /-- A run of `Client::start_inform`: the three calls it makes and what
 they answered. -/
-inductive StartInformRun (c : Client B M O Q V W S) (entropy : E) (address : U32) :
+inductive StartInformRun (c : Client B M O Q V W S) (entropy : E)
+  (address : core.net.ip_addr.Ipv4Addr) :
     Client B M O Q V W S → Prop
   | run {c₁ c₂ c₃ : Client B M O Q V W S}
       (transaction : Client.new_transaction asRef cl inst EInst
@@ -37,7 +39,8 @@ inductive StartInformRun (c : Client B M O Q V W S) (entropy : E) (address : U32
       StartInformRun c entropy address c₃
 
 /-- The effect lemma of `Client::start_inform`. -/
-theorem start_inform_effect (c : Client B M O Q V W S) (entropy : E) (address : U32)
+theorem start_inform_effect (c : Client B M O Q V W S) (entropy : E)
+    (address : core.net.ip_addr.Ipv4Addr)
     (c' : Client B M O Q V W S) :
     Client.start_inform asRef cl inst EInst c entropy address = ok c' ↔
       StartInformRun asRef cl inst EInst c entropy address c' := by

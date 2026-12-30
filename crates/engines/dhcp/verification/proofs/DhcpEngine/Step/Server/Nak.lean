@@ -1,6 +1,5 @@
 import DhcpEngine.Lemmas.Server.Reply.Octets
 import DhcpEngine.Effect.Server.Reply.Destination
-import DhcpEngine.Effect.Server.Reply.BROADCAST
 import DhcpEngine.Effect.Server.Acknowledge.Nak
 
 /-! # `nak`: a DHCPNAK (RFC 2131 Table 3, sections 4.1 and 4.3.2)
@@ -215,13 +214,14 @@ theorem nak_contract (inst : server.Memory M B O D Pl J) :
       have hg : r.header.giaddr ≠ 0#u32 := hgz.mp hn
       have hrel := hdi.relay hg
       simp only [destOf, hrel.destination, hrel.port, hrel.link, hreq.giaddr]
-      exact ⟨trivial, rfl, trivial⟩
+      rw [DhcpAddress.num_addr]
+      exact ⟨rfl, rfl, trivial⟩
     · rename_i hn
       have hg : r.header.giaddr = 0#u32 := by
         by_contra h; exact hn (hgz.mpr h)
       have hloc := hdi.direct hg
       simp only [destOf, hloc.destination, hloc.port, hloc.link]
-      refine ⟨by simp [DhcpServerEffect.BROADCAST_eq, ip, Dhcp.limitedBroadcast], rfl, ?_⟩
+      refine ⟨ip_limited, rfl, ?_⟩
       split
       · trivial
       · exact Or.inl trivial

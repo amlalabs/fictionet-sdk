@@ -386,8 +386,11 @@ theorem client_message_must_rfc
     (hmsg : Client.message asRef cl inst self kind = ok send) :
     Dhcp.ClientSendMust (specOctet self.config.htype) (specBytes (hwOf self.config))
       (specClientSend self offer kind)
-      (specSendMsg self.config vals.val send) :=
-  DhcpEngineSend.message_client_send_must asRef cl inst self kind offer send vals.val hoffer hmsg
+      (specSendMsg self.config vals.val send) := by
+  have must := DhcpEngineSend.message_client_send_must asRef cl inst self kind offer send vals.val
+    hoffer hmsg
+  cases kind <;> simp only [DhcpEngineSend.kindToClientSend, DhcpEngineSend.ipOf_knownDest,
+    DhcpEngineSend.ipOf_selectDest] at must <;> exact must
 
 /-- Every outgoing message built by `Client.message` satisfies `Dhcp.ClientDestOk`
 (RFC 2131 §3.1, §4.1, §4.3.2, §4.4.1–§4.4.4). -/
@@ -399,8 +402,11 @@ theorem client_message_dest_rfc
     (hmsg : Client.message asRef cl inst self kind = ok send) :
     Dhcp.ClientDestOk (specClientSend self offer kind)
       (self.config.known_server.map (fun x => ipOf x))
-      (specSendDest send) :=
-  DhcpEngineSend.message_client_dest_ok asRef cl inst self kind offer send hknown hsrv hmsg
+      (specSendDest send) := by
+  have dest := DhcpEngineSend.message_client_dest_ok asRef cl inst self kind offer send hknown hsrv
+    hmsg
+  cases kind <;> simp only [DhcpEngineSend.kindToClientSend, DhcpEngineSend.ipOf_knownDest,
+    DhcpEngineSend.ipOf_selectDest] at dest <;> exact dest
 
 /-- Every outgoing message built by `Client.message` satisfies `Dhcp.ClientSendShould`
 and `Dhcp.VendorClassShould` (RFC 2131 §3.5, §4.1, §4.2, §4.4.3, Table 5). -/
@@ -415,10 +421,13 @@ theorem client_message_should_rfc
       (specSendMsg self.config vals.val send) ∧
     Dhcp.VendorClassShould (self.config.vendor_class.map (fun sp => specBytes (spanOf vals.val sp)))
       (specClientSend self offer kind)
-      (specSendMsg self.config vals.val send) :=
-  ⟨DhcpEngineSend.message_client_send_should asRef cl inst self kind offer send vals.val hinform
-    hmsg,
-   DhcpEngineSend.message_vendor_class_should asRef cl inst self kind offer send vals.val hmsg⟩
+      (specSendMsg self.config vals.val send) := by
+  have both := And.intro
+    (DhcpEngineSend.message_client_send_should asRef cl inst self kind offer send vals.val hinform
+      hmsg)
+    (DhcpEngineSend.message_vendor_class_should asRef cl inst self kind offer send vals.val hmsg)
+  cases kind <;> simp only [DhcpEngineSend.kindToClientSend, DhcpEngineSend.ipOf_knownDest,
+    DhcpEngineSend.ipOf_selectDest] at both <;> exact both
 
 /-! ## 3. Lease timing, fuzzing, backoff, and restart delays -/
 
@@ -718,7 +727,8 @@ theorem client_fire_rebind_rfc (N : Nat)
     exact ⟨r.client', r.send, r.outputs,
       ⟨r.state', r.result, clientRefines_to r.refines,
         ⟨r.phase, r.outputs_eq, r.queue_holds.2,
-          ⟨r.send_destination, r.send_ciaddr, r.step,
+          ⟨(DhcpEngineSend.ipOf_eq_limitedBroadcast _).mpr r.send_destination,
+            r.send_ciaddr, r.step,
             ⟨r.timers_must, r.send_must, r.dest_ok⟩⟩⟩⟩⟩
 
 /-- `Client.input` on a matching `DHCPNAK` transitions to `Init`, drops `lease`/

@@ -1,3 +1,4 @@
+import DhcpEngine.Record.Address
 import DhcpEngine.Effect.Server.Config.Leased
 import DhcpEngine.Lemmas.Server.Lib
 
@@ -10,6 +11,7 @@ Form: straight-line (one outcome). `outside_rows_eq` is its equation lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
+open DhcpAddress (num)
 
 set_option autoImplicit false
 
@@ -19,11 +21,11 @@ namespace DhcpServerEffect
 theorem outside_rows_eq (rows : Slice server.Declined) (len : Usize)
     (pools : Slice server.config.Pool) (hlen : len.val ≤ rows.val.length) :
     ∃ r : Usize, server.table.outside_rows rows len pools = ok r ∧
-      r.val = (rows.val.take len.val).countP (fun d => !leasedIn pools.val d.address) := by
+      r.val = (rows.val.take len.val).countP (fun d => !leasedIn pools.val (num d.address)) := by
   have key : ∀ k (count i : Usize), len.val - i.val = k → i.val ≤ len.val → count.val ≤ i.val →
       ∃ r : Usize, server.table.outside_rows_loop rows len pools count i = ok r ∧
         r.val = count.val + ((rows.val.take len.val).drop i.val).countP
-          (fun d => !leasedIn pools.val d.address) := by
+          (fun d => !leasedIn pools.val (num d.address)) := by
     intro k
     induction k with
     | zero =>
@@ -39,14 +41,14 @@ theorem outside_rows_eq (rows : Slice server.Declined) (len : Usize)
       have hlt : i.val < len.val := by omega
       rw [server.table.outside_rows_loop]
       simp only [(UScalar.lt_equiv i len).2 hlt, ↓reduceIte]
-      rw [index_ok rows i (by omega), bind_ok, leased_eq, bind_ok]
+      rw [index_ok rows i (by omega), bind_ok, DhcpAddress.to_bits_eq, bind_ok, leased_eq, bind_ok]
       obtain ⟨i2, hi2, hi2v⟩ := next i (by have := rows.property; omega)
       have hdrop : (rows.val.take len.val).drop i.val =
           rows.val[i.val] :: (rows.val.take len.val).drop (i.val + 1) := by
         rw [List.drop_eq_getElem_cons (by simp; omega)]
         simp
       rw [hdrop, List.countP_cons]
-      cases ho : leasedIn pools.val rows.val[i.val].address
+      cases ho : leasedIn pools.val (num rows.val[i.val].address)
       · simp only [Bool.not_false, Bool.false_eq_true, ↓reduceIte]
         obtain ⟨c2, hc2, hc2v⟩ := ok_of_spec
           (Usize.add_spec (x := count) (y := 1#usize) (by have := rows.property; scalar_tac))

@@ -12,6 +12,7 @@ lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
+open DhcpAddress (num)
 
 set_option autoImplicit false
 
@@ -21,7 +22,7 @@ namespace DhcpServerEffect
 client other than `key` on pool row `pool`. -/
 def boundToOtherOf (pool : Usize) (key : server.Key) (address : U32) (now : Nat)
     (b : server.Binding) : Bool :=
-  activeAt b now && decide (b.address = address) && !isClientOf pool key b
+  activeAt b now && decide (num b.address = address) && !isClientOf pool key b
 
 /-- The effect lemma of `table::bound_to_other`, on keys of at most 255
 octets. -/
@@ -30,13 +31,14 @@ theorem bound_to_other_eq (b : server.Binding) (pool : Usize) (key : server.Key)
     server.table.bound_to_other b pool key address now =
       ok (boundToOtherOf pool key address now.val b) := by
   unfold server.table.bound_to_other boundToOtherOf
+  simp only [DhcpAddress.to_bits_eq, bind_ok]
   rw [active_eq, bind_ok]
   cases activeAt b now.val with
   | false => simp
   | true =>
-    by_cases ha : b.address = address
+    by_cases ha : num b.address = address
     · simp [ha, is_client_eq b pool key hb hk, isClientOf]
-    · have hne : (b.address != address) = true := by simpa using ha
+    · have hne : (num b.address != address) = true := by simpa using ha
       simp [hne, ha]
 
 end DhcpServerEffect

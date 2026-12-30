@@ -1,3 +1,4 @@
+import DhcpEngine.Record.Address
 import FictionetEngineDhcp.Groups.server_places_Found
 import Library
 import FictionetEngineDhcp.Groups.server_places_mark
@@ -15,6 +16,7 @@ as `MarkBindingRun` and is the only proof that unfolds
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
+open DhcpAddress (num)
 
 set_option autoImplicit false
 
@@ -26,13 +28,13 @@ variable {M B O D Pl J : Type}
 inductive MarkBindingRun (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (b : server.Binding) : server.Server M B O D Pl J → Prop
   | live {s1 s2 : server.Server M B O D Pl J} {now_s : U64}
-      (recorded : server.upkeep.Server.mark inst s b.address .Recorded = ok s1)
+      (recorded : server.upkeep.Server.mark inst s (num b.address) .Recorded = ok s1)
       (clock : server.receive.Server.now_s inst s1 = ok now_s)
       (is_live : server.table.active b now_s = ok true)
-      (marked_live : server.upkeep.Server.mark inst s1 b.address .Live = ok s2) :
+      (marked_live : server.upkeep.Server.mark inst s1 (num b.address) .Live = ok s2) :
       MarkBindingRun inst s b s2
   | inactive {s1 : server.Server M B O D Pl J} {now_s : U64}
-      (recorded : server.upkeep.Server.mark inst s b.address .Recorded = ok s1)
+      (recorded : server.upkeep.Server.mark inst s (num b.address) .Recorded = ok s1)
       (clock : server.receive.Server.now_s inst s1 = ok now_s)
       (not_live : server.table.active b now_s = ok false) :
       MarkBindingRun inst s b s1
@@ -63,6 +65,7 @@ theorem mark_binding_effect (inst : server.Memory M B O D Pl J) (s : server.Serv
     (b : server.Binding) (s' : server.Server M B O D Pl J) :
     server.upkeep.Server.mark_binding inst s b = ok s' ↔ MarkBindingRun inst s b s' := by
   unfold server.upkeep.Server.mark_binding
+  simp only [DhcpAddress.to_bits_eq, bind_ok]
   constructor
   · intro h
     obtain ⟨s1, h1, h⟩ := Library.bind_eq_ok.1 h

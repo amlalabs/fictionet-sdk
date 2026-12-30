@@ -1,3 +1,4 @@
+import DhcpEngine.Record.Address
 import Library
 import DhcpEngine.Effect.Server.Upkeep.Mark
 import CoreProofs.Lemmas.Loop.For
@@ -13,6 +14,7 @@ State: `s : Server` (only `s.arenas.places` changes; `s.declined_len` is preserv
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
 open DhcpServerEffect
+open DhcpAddress (num)
 
 set_option autoImplicit false
 
@@ -29,7 +31,7 @@ inductive UnmarkProbationOverStep (inst : server.Memory M B O D Pl J) (now_s : U
       (view : inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst.as_ref s.arenas.declined = ok rows)
       (read : Slice.index_usize rows i = ok d)
       (is_over : server.table.probation_over d now_s probation = ok true)
-      (marked : server.upkeep.Server.mark inst s d.address .Undeclined = ok s') :
+      (marked : server.upkeep.Server.mark inst s (num d.address) .Undeclined = ok s') :
       UnmarkProbationOverStep inst now_s probation i s s'
   | held {i : Usize} {rows : Slice server.Declined} {d : server.Declined}
       {s : server.Server M B O D Pl J}
@@ -101,7 +103,7 @@ private theorem unmark_prob_guarded_iff (inst : server.Memory M B O D Pl J)
     · rename_i hlen
       have hlt' : i < s.declined_len := (UScalar.lt_equiv _ _).2 (hlen ▸ hlt)
       rw [server.upkeep.Server.unmark_probation_over_loop]
-      simp only [hlt', ↓reduceIte]
+      simp only [hlt', ↓reduceIte, DhcpAddress.to_bits_eq, bind_ok]
       constructor
       · intro h
         obtain ⟨res, hloop, hpack⟩ := Library.bind_eq_ok.1 h

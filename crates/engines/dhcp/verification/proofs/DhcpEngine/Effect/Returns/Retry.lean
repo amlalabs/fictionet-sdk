@@ -25,7 +25,7 @@ variable {c : Client B M O Q V W S} {n : Nat}
 
 theorem prepare_returns (ops : Supplied read cl inst) (h : Bounds c n) (old : U32) :
     Finishes n (Client.prepare_discover read cl inst c old) := by
-  simp only [Client.prepare_discover, elapsed_eq, bind_ok]
+  simp only [Client.prepare_discover, elapsed_eq, DhcpAddress.broadcast_eq, bind_ok]
   split
   · refine Finishes.bind (clear_returns ops (n := n) ?_) ?_
     · exact h
@@ -36,7 +36,7 @@ theorem prepare_returns (ops : Supplied read cl inst) (h : Bounds c n) (old : U3
 private theorem resend_returns (s : State) : Returns (Client.resend read cl inst s) := by
   rw [Client.resend]
   cases s.phase <;> dsimp only <;> try split
-  all_goals exact ⟨_, rfl⟩
+  all_goals first | exact ⟨_, rfl⟩ | simp [Returns]
 
 theorem retry_send_returns (ops : Supplied read cl inst) (draws : Draws source)
     (h : Bounds c n) (hn : n ≤ 95) (e : E) (old : U32) :

@@ -56,7 +56,8 @@ theorem emit_of_ok (c c₁ : Client B M O Q V W S) (kind : Kind) (xs : List (Out
 
 /-- Result of `Client.start_inform`: picked xid, emitted message, updated queue,
 retransmit timer, and entropy draws. -/
-structure StartInformResult (entropy : E) (c c₁ : Client B M O Q V W S) (addr : U32)
+structure StartInformResult (entropy : E) (c c₁ : Client B M O Q V W S)
+    (addr : core.net.ip_addr.Ipv4Addr)
     (xs : List (Output B)) where
   xid : U32
   ei : U64
@@ -83,7 +84,8 @@ structure StartInformResult (entropy : E) (c c₁ : Client B M O Q V W S) (addr 
 /-- `Client.start_inform` that returned `ok` from a client with room: an
 INFORM exchange of `addr` starts now with a picked 'xid', its DHCPINFORM is
 queued, and the first retransmission is timed by the backoff. -/
-theorem start_inform_of_ok (entropy : E) (c c₁ : Client B M O Q V W S) (addr : U32)
+theorem start_inform_of_ok (entropy : E) (c c₁ : Client B M O Q V W S)
+    (addr : core.net.ip_addr.Ipv4Addr)
     (xs : List (Output B)) (hq : Queued inst OUT c.outputs xs) (hroom : xs.length < OUT)
     (he : c.entropy_index.val ≤ 2 ^ 62)
     (h : Client.start_inform asRef cl inst EInst c entropy addr = ok c₁) :

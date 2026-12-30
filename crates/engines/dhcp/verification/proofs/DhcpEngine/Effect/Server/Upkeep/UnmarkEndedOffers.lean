@@ -1,3 +1,4 @@
+import DhcpEngine.Record.Address
 import Library
 import DhcpEngine.Effect.Server.Upkeep.Mark
 import CoreProofs.Lemmas.Loop.For
@@ -13,6 +14,7 @@ State: `s : Server` (only `s.arenas.places` changes; `s.offers_len` is preserved
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
 open DhcpServerEffect
+open DhcpAddress (num)
 
 set_option autoImplicit false
 
@@ -28,7 +30,7 @@ inductive UnmarkEndedOffersStep (inst : server.Memory M B O D Pl J) (now_ms : U6
       (view : inst.coreconvertAsRefSelf_OffersSliceOfferInst.as_ref s.arenas.offers = ok rows)
       (read : Slice.index_usize rows i = ok o)
       (is_ended : now_ms ≥ o.held_until_ms)
-      (marked : server.upkeep.Server.mark inst s o.address .Unheld = ok s') :
+      (marked : server.upkeep.Server.mark inst s (num o.address) .Unheld = ok s') :
       UnmarkEndedOffersStep inst now_ms i s s'
   | held {i : Usize} {rows : Slice server.Offer} {o : server.Offer}
       {s : server.Server M B O D Pl J}
@@ -97,7 +99,7 @@ private theorem unmark_ended_guarded_iff (inst : server.Memory M B O D Pl J)
     · rename_i hlen
       have hlt' : i < s.offers_len := (UScalar.lt_equiv _ _).2 (hlen ▸ hlt)
       rw [server.upkeep.Server.unmark_ended_offers_loop]
-      simp only [hlt', ↓reduceIte]
+      simp only [hlt', ↓reduceIte, DhcpAddress.to_bits_eq, bind_ok]
       constructor
       · intro h
         obtain ⟨res, hloop, hpack⟩ := Library.bind_eq_ok.1 h

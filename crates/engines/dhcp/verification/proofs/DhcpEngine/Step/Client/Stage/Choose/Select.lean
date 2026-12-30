@@ -15,6 +15,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpEngineClient (phaseOf leaseOf ofU32 ofU8 ofU16 ofBytes)
 open DhcpClientView
+open DhcpAddress (num)
 
 namespace DhcpClientStart
 
@@ -37,12 +38,13 @@ theorem select_state (c c₁ : Client B M O Q V W S) (g : Ghost) (offered : Dhcp
     (f_cand : c₁.candidate = c.candidate) (f_cfg : c₁.config = c.config)
     (f_values : c₁.values = c.values) :
     stateOf asRef inst c₁
-        ⟨ofU32 c.discover_destination, ofU32 c.discover_destination == Dhcp.limitedBroadcast,
+        ⟨ofU32 (num c.discover_destination), ofU32 (num c.discover_destination) ==
+          Dhcp.limitedBroadcast,
           g.noReuse, g.offers⟩ =
       { stateOf asRef inst c g with
         phase := .requesting, chosen := some offered, xid := m.xid, sentAt := c.now.val,
-        unicastLeft := 0, lastDst := ofU32 c.discover_destination,
-        broadcastTried := ofU32 c.discover_destination == Dhcp.limitedBroadcast } := by
+        unicastLeft := 0, lastDst := ofU32 (num c.discover_destination),
+        broadcastTried := ofU32 (num c.discover_destination) == Dhcp.limitedBroadcast } := by
   have hvals : valsOf inst c₁ = valsOf inst c := by unfold valsOf; rw [f_values]
   simp only [stateOf, f_phase, f_xid, f_req, f_started, f_secs, f_dd, f_chosen, f_lease, f_rem,
     f_inf, f_cand, f_cfg, hvals, hp, Option.map_some, hO, phaseOf, usesLease, holdsOffers,
@@ -100,7 +102,8 @@ theorem choose_select_step (hlaw : CloneLaw asRef cl) (vals : Slice U8) (entropy
   let X := o'.message.reading.header.xid
   -- the message
   have hsend : send = DhcpEngineSend.messageOf
-      (chooseFrom c o') (.Select X o'.server o'.message.reading.header.yiaddr) :=
+      (chooseFrom c o') (.Select X o'.server
+        (DhcpAddress.addr o'.message.reading.header.yiaddr)) :=
     ok_inj (hmsg.symm.trans (DhcpEngineSend.message_eq asRef cl inst _ _))
   have hdest : send.destination = c.discover_destination := by
     rw [hsend]; simp [DhcpEngineSend.messageOf, DhcpEngineSend.expectedSend, DhcpEngineSend.selectDest, chooseFrom]
@@ -124,7 +127,7 @@ theorem choose_select_step (hlaw : CloneLaw asRef cl) (vals : Slice U8) (entropy
     unfold sendsIn
     rw [f_out, itemsOf_of_queued hq]
     simp
-  let dst : Dhcp.IPv4 := ofU32 c.discover_destination
+  let dst : Dhcp.IPv4 := ofU32 (num c.discover_destination)
   let m := DhcpEngineSend.sendToMessage c.config vals.val send
   let lab : Dhcp.ClientSend := .requestSelecting offered (ofU16 c.discover_secs) dst false
   let out : List (Dhcp.ClientSend × Dhcp.Message × Dhcp.Bytes × Dhcp.Dest) :=
@@ -134,7 +137,7 @@ theorem choose_select_step (hlaw : CloneLaw asRef cl) (vals : Slice U8) (entropy
       (sendsIn inst c c₁) = out := by
     rw [hsends, hvals]; rfl
   have hg' : ghostNext g (stateOf asRef inst c g) (.select offered c.now.val) c₁ out = g' := by
-    show (⟨ofU32 send.destination, ofU32 send.destination == Dhcp.limitedBroadcast,
+    show (⟨ofU32 (num send.destination), ofU32 (num send.destination) == Dhcp.limitedBroadcast,
       g.noReuse, g.offers⟩ : Ghost) = g'
     rw [hdest]
   have hmx' : m.xid = ofU32 X := by
@@ -176,13 +179,16 @@ theorem choose_select_step (hlaw : CloneLaw asRef cl) (vals : Slice U8) (entropy
     show phaseOf c.phase = _
     rw [hp]; rfl
   have hlab : DhcpEngineSend.kindToClientSend (chooseFrom c o') offered
-      (.Select X o'.server o'.message.reading.header.yiaddr) = lab := by
+      (.Select X o'.server
+        (DhcpAddress.addr o'.message.reading.header.yiaddr)) = lab := by
     simp [DhcpEngineSend.kindToClientSend, DhcpEngineSend.selectDest, chooseFrom, lab, dst,
-      DhcpEngineSend.u16Of, DhcpEngineSend.u32Of]
+      DhcpEngineSend.u16Of]
+    rfl
   have hoffer : ∀ xid server address,
-      (Kind.Select X o'.server o'.message.reading.header.yiaddr : Kind) =
+      (Kind.Select X o'.server (DhcpAddress.addr o'.message.reading.header.yiaddr)) =
         .Select xid server address →
-      offered.serverId = some (DhcpEngineSend.u32Of server) ∧ offered.yiaddr = DhcpEngineSend.u32Of address ∧
+      offered.serverId = some (DhcpEngineSend.ipOf server) ∧
+        offered.yiaddr = DhcpEngineSend.ipOf address ∧
         offered.xid = DhcpEngineSend.u32Of xid := by
     intro xid server address hk
     cases hk
@@ -190,14 +196,16 @@ theorem choose_select_step (hlaw : CloneLaw asRef cl) (vals : Slice U8) (entropy
     · show (msgOf asRef o.message).serverId = _
       rw [hms, hsrv']; rfl
     · show (msgOf asRef o.message).yiaddr = _
-      rw [hmy, hread']; rfl
+      rw [hmy, hread', DhcpEngineSend.ipOf, DhcpAddress.num_addr]; rfl
     · show (msgOf asRef o.message).xid = DhcpEngineSend.u32Of o'.message.reading.header.xid
       rw [hmx, hread']; rfl
   have hsm := DhcpEngineSend.message_client_send_must asRef cl inst (chooseFrom c o')
-    (.Select X o'.server o'.message.reading.header.yiaddr) offered send vals.val hoffer hmsg
+    (.Select X o'.server
+        (DhcpAddress.addr o'.message.reading.header.yiaddr)) offered send vals.val hoffer hmsg
   rw [hlab] at hsm
   have hdo := DhcpEngineSend.message_client_dest_ok asRef cl inst (chooseFrom c o')
-    (.Select X o'.server o'.message.reading.header.yiaddr) offered send (fun a ha => hknown a ha)
+    (.Select X o'.server
+        (DhcpAddress.addr o'.message.reading.header.yiaddr)) offered send (fun a ha => hknown a ha)
     (fun _ _ h => by rcases h with h | h <;> cases h) hmsg
   rw [hlab] at hdo
   have hwire := hI.sent cl (by rfl) hmsg none
@@ -298,7 +306,7 @@ theorem choose_select_step (hlaw : CloneLaw asRef cl) (vals : Slice U8) (entropy
               rw [hc₁]; exact hI.no_reuse
             | tried =>
               exact (fun _ => by
-                show (ofU32 c.discover_destination == Dhcp.limitedBroadcast) = triedOf c₁
+                show (ofU32 (num c.discover_destination) == Dhcp.limitedBroadcast) = triedOf c₁
                 unfold triedOf
                 rw [f_phase, f_kt, f_dd, beq_broadcast]
                 cases hkt : c.known_tried with
@@ -329,7 +337,7 @@ theorem choose_select_step (hlaw : CloneLaw asRef cl) (vals : Slice U8) (entropy
         subst hx'
         refine ⟨hsm, hwire.1, hdo, ⟨hwire.2, ?_, fun _ => ?_, trivial⟩⟩
         swap
-        · show DhcpEngineSend.u32Of send.destination = ofU32 c.discover_destination
+        · show DhcpEngineSend.u32Of (num send.destination) = ofU32 (num c.discover_destination)
           rw [hdest]; rfl
         show (DhcpEngineSend.clientIdOf c.config vals.val).map DhcpEngineSend.specBytes =
           (DhcpEngineSend.clientIdOf c.config (valsOf inst c).val).map ofBytes

@@ -1,3 +1,4 @@
+import DhcpEngine.Record.Address
 import DhcpEngine.Lemmas.Server.Lib
 import DhcpEngine.Lemmas.Server.Select.Items
 
@@ -15,6 +16,7 @@ outcome and `release_effect` is the iff. -/
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
 open DhcpServerEffect
+open DhcpAddress (num)
 
 set_option autoImplicit false
 
@@ -37,13 +39,13 @@ inductive ReleaseRun (inst : server.Memory M B O D Pl J) (s : server.Server M B 
   | other (named : server.notice.Server.named inst s r = ok true) (j : Usize)
       (row : server.notice.Server.client_row inst s r iface = ok (some j))
       (lease : server.Binding) (read : server.receive.Server.row inst s j = ok lease)
-      (differs : lease.address ≠ r.header.ciaddr) :
+      (differs : num lease.address ≠ r.header.ciaddr) :
       ReleaseRun inst s r iface .Silent s
   /-- The client's row holds 'ciaddr': unmarked live, released, and its offers forgotten. -/
   | released (named : server.notice.Server.named inst s r = ok true) (j : Usize)
       (row : server.notice.Server.client_row inst s r iface = ok (some j))
       (lease : server.Binding) (read : server.receive.Server.row inst s j = ok lease)
-      (same : lease.address = r.header.ciaddr)
+      (same : num lease.address = r.header.ciaddr)
       (s0 : server.Server M B O D Pl J)
       (unmarked : server.upkeep.Server.unmark_live inst s j = ok s0)
       (sb : Slice server.Binding) (back : Slice server.Binding → B)
@@ -55,7 +57,7 @@ inductive ReleaseRun (inst : server.Memory M B O D Pl J) (s : server.Server M B 
       (forget : server.acknowledge.Server.forget_offer inst
         { s0 with arenas := { s0.arenas with bindings := back (put { b with state := .Released }) } }
         lease.key = ok s1) :
-      ReleaseRun inst s r iface (.Released r.header.ciaddr) s1
+      ReleaseRun inst s r iface (.Released (DhcpAddress.addr r.header.ciaddr)) s1
 
 theorem release_to_run (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
     (r : server.request.Request) (iface : U32) (o : server.Outcome)
@@ -63,6 +65,7 @@ theorem release_to_run (inst : server.Memory M B O D Pl J) (s : server.Server M 
     (h : server.notice.Server.release inst s r iface = ok (o, s')) :
     ReleaseRun inst s r iface o s' := by
   unfold server.notice.Server.release at h
+  simp only [DhcpAddress.to_bits_eq, DhcpAddress.from_bits_eq, bind_ok] at h
   obtain ⟨nb, hnb, h⟩ := bind_ok_iff.1 h
   cases nb
   · simp only [Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h
@@ -78,13 +81,13 @@ theorem release_to_run (inst : server.Memory M B O D Pl J) (s : server.Server M 
   | some j =>
     simp only at h
     obtain ⟨lease, hl, h⟩ := bind_ok_iff.1 h
-    by_cases ha : lease.address = r.header.ciaddr
+    by_cases ha : num lease.address = r.header.ciaddr
     swap
-    · have hne : (lease.address != r.header.ciaddr) = true := by simpa using ha
+    · have hne : (num lease.address != r.header.ciaddr) = true := by simpa using ha
       simp only [hne, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
       exact .other hnb j hrow lease hl ha
-    have hne : (lease.address != r.header.ciaddr) = false := by simpa using ha
+    have hne : (num lease.address != r.header.ciaddr) = false := by simpa using ha
     simp only [hne, Bool.false_eq_true, ↓reduceIte] at h
     obtain ⟨s0, hs0, h⟩ := bind_ok_iff.1 h
     obtain ⟨⟨sb, back⟩, hmut, h⟩ := bind_ok_iff.1 h
@@ -99,14 +102,15 @@ theorem release_of_run (inst : server.Memory M B O D Pl J) (s : server.Server M 
     (s' : server.Server M B O D Pl J) (hr : ReleaseRun inst s r iface o s') :
     server.notice.Server.release inst s r iface = ok (o, s') := by
   unfold server.notice.Server.release
+  simp only [DhcpAddress.to_bits_eq, DhcpAddress.from_bits_eq, bind_ok]
   cases hr with
   | unnamed hn => simp only [hn, bind_ok, Bool.false_eq_true, ↓reduceIte]
   | no_row hn hrow => simp only [hn, bind_ok, ↓reduceIte, hrow]
   | other hn j hrow lease hl ha =>
-    have hne : (lease.address != r.header.ciaddr) = true := by simpa using ha
+    have hne : (num lease.address != r.header.ciaddr) = true := by simpa using ha
     simp only [hn, bind_ok, ↓reduceIte, hrow, hl, hne]
   | released hn j hrow lease hl ha s0 hs0 sb back hmut b put hidx s1 hf =>
-    have hne : (lease.address != r.header.ciaddr) = false := by simpa using ha
+    have hne : (num lease.address != r.header.ciaddr) = false := by simpa using ha
     simp only [hn, bind_ok, ↓reduceIte, hrow, hl, hne, Bool.false_eq_true, hs0]
     rw [hmut, DhcpServerDraft.bind_ok₂, hidx, DhcpServerDraft.bind_ok₂]
     simp only [hf, bind_ok]

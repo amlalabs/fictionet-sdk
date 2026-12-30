@@ -24,13 +24,14 @@ variable {B M O Q V W S : Type _}
 
 /-- The offer count and the rows after `collect` writes the offer to `rows`. -/
 inductive CollectRow (count : Usize) (rows : Slice (Option (Offer B))) (m : Received B)
-    (server : U32) : Usize × Slice (Option (Offer B)) → Prop
+    (server : core.net.ip_addr.Ipv4Addr) : Usize × Slice (Option (Offer B)) → Prop
   | written {k : Usize} (room : count.val < rows.val.length) (next : count + 1#usize = ok k) :
       CollectRow count rows m server (k, rows.set count (some (DhcpBuild.offer m server)))
   | full (full : ¬ count.val < rows.val.length) : CollectRow count rows m server (count, rows)
 
 /-- A run of `Client::collect`: one constructor per outcome. -/
-inductive CollectRun (c : Client B M O Q V W S) (m : Received B) (server : U32) :
+inductive CollectRun (c : Client B M O Q V W S) (m : Received B)
+  (server : core.net.ip_addr.Ipv4Addr) :
     Client B M O Q V W S → Prop
   | opened {rows a : Slice (Option (Offer B))} {back : Slice (Option (Offer B)) → O} {k : Usize}
       {t : U64}
@@ -54,7 +55,8 @@ private theorem write_ok {count : Usize} {rows : Slice (Option (Offer B))}
   · simp [Slice.update, room, Slice.eq_iff]
 
 /-- The effect lemma of `Client::collect`. -/
-theorem collect_effect (c c' : Client B M O Q V W S) (m : Received B) (server : U32) :
+theorem collect_effect (c c' : Client B M O Q V W S) (m : Received B)
+    (server : core.net.ip_addr.Ipv4Addr) :
     Client.collect asRef cl inst c m server = ok c' ↔ CollectRun inst c m server c' := by
   unfold Client.collect
   constructor

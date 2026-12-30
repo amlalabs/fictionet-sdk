@@ -167,17 +167,17 @@ theorem retry_send_split (entropy : E) (c c₁ : Client B M O Q V W S) (old : U3
 /-- `Client.prepare_discover` read back from its answer. -/
 theorem prepare_discover_inv (c c' : Client B M O Q V W S) (old : U32)
     (h : Client.prepare_discover asRef cl inst c old = ok c') :
-    (c.xid = old → c' = { c with discover_destination := BROADCAST }) ∧
+    (c.xid = old → c' = { c with discover_destination := DhcpAddress.broadcast }) ∧
     (c.xid ≠ old → ∃ secs a, Client.elapsed asRef cl inst c = ok secs ∧
       c' = { c with
         discover_secs := secs, offer_count := 0#usize, offers := a, choose_at := none,
-        discover_destination := BROADCAST }) := by
+        discover_destination := DhcpAddress.broadcast }) := by
   cases (DhcpEffect.prepare_discover_effect asRef cl inst c old c').mp h with
-  | same hx => generalize BROADCAST = _b; exact ⟨fun _ => rfl, fun h' => absurd hx h'⟩
+  | same hx => generalize DhcpAddress.broadcast = _b; exact ⟨fun _ => rfl, fun h' => absurd hx h'⟩
   | @fresh secs c'' hx hs hc =>
     refine ⟨fun h' => absurd h' hx, fun _ => ?_⟩
     obtain ⟨a, rfl⟩ := DhcpEngineSend.clear_offers_ok asRef cl inst hc
-    generalize BROADCAST = _b
+    generalize DhcpAddress.broadcast = _b
     exact ⟨secs, a, hs, rfl⟩
 
 /-- `Client.schedule_retry` read back from its answer: the next moment is

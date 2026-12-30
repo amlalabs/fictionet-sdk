@@ -10,6 +10,7 @@ the spec's (`ofU8`, `ofU32`, `ofBytes`, `phaseOf`, `leaseOf`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
+open DhcpAddress (num)
 
 namespace DhcpEngineClient
 
@@ -45,8 +46,8 @@ def phaseOf : Phase → Dhcp.ClientPhase
 
 /-- Map engine `Lease` to RFC `Dhcp.Lease`. -/
 def leaseOf {B : Type} (l : Lease B) : Dhcp.Lease where
-  addr := ofU32 l.configuration.address
-  server := ofU32 l.server
+  addr := ofU32 (num l.configuration.address)
+  server := ofU32 (num l.server)
   t1 := l.t1.map (·.val)
   t2 := l.t2.map (·.val)
   expiry := l.expires.map (·.val)
@@ -62,7 +63,7 @@ structure ClientRefines (inst : Memory M B O Q V W S)
     s.clientId = (DhcpEngineSend.clientIdOf c.config vals.val).map ofBytes
   xid : s.xid = ofU32 c.xid
   lease : s.lease = c.lease.map leaseOf
-  inform_addr : c.phase = Phase.Informing → s.informAddr = c.inform_address.map ofU32
+  inform_addr : c.phase = Phase.Informing → s.informAddr = c.inform_address.map DhcpEngineSend.ipOf
 
 theorem ofU32_inj {a b : U32} (h : ofU32 a = ofU32 b) : a = b := by
   apply UScalar.eq_of_val_eq

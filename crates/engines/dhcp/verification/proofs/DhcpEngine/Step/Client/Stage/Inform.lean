@@ -14,6 +14,7 @@ with the draw the run's random words name for it (`srcOf_jitter_fresh`). -/
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpEngineClient (phaseOf leaseOf ofU32 ofU8 ofU16 ofBytes)
+open DhcpAddress (num)
 
 namespace DhcpClientView
 
@@ -71,14 +72,15 @@ theorem srcOf_jitter_fresh (entropy : E)
 /-- `Inform a` from STOPPED is one `inform` step. -/
 theorem inform_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
     (c c₁ : Client B M O Q V W S) (g : Ghost)
-    (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S))) (addr : U32)
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S)))
+    (addr : core.net.ip_addr.Ipv4Addr)
     (hinv : Inv asRef inst OUT EInst config vals entropy c g T)
     (hw : Client.within asRef cl inst c = ok true)
     (hroom : Client.output_room asRef cl inst c = ok true)
-    (hp : c.phase = .Stopped) (hhost : Dhcp.hostAddress (ofU32 addr) = true)
+    (hp : c.phase = .Stopped) (hhost : Dhcp.hostAddress (ofU32 (num addr)) = true)
     (h : Client.start_inform asRef cl inst EInst c entropy addr = ok c₁) :
     StageConcl asRef inst OUT EInst config vals entropy g T
-        ⟨c, some (.startInform (ofU32 addr) c.now.val), c₁⟩ ∧
+        ⟨c, some (.startInform (ofU32 (num addr)) c.now.val), c₁⟩ ∧
       Grow c c₁ ∧ Settles asRef cl inst EInst entropy 3 c₁ := by
   obtain ⟨hn, he, -⟩ := within_fresh asRef cl inst c hw
   have hq := hinv.queue
@@ -116,7 +118,7 @@ theorem inform_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
     request_at := c.now }
   let R : Client B M O Q V W S := { cM with
     outputs := q, next_at := some t, entropy_index := ei2 }
-  let e : Dhcp.ClientEvent := .startInform (ofU32 addr) c.now.val
+  let e : Dhcp.ClientEvent := .startInform (ofU32 (num addr)) c.now.val
   let st : Stage (Client B M O Q V W S) := ⟨c, some e, R⟩
   let msg := DhcpEngineSend.sendToMessage c.config vals.val send
   let dst := DhcpEngineSend.sendToDest send
@@ -125,21 +127,19 @@ theorem inform_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
     DhcpEffect.ok_inj (hmsg.symm.trans (DhcpEngineSend.message_eq asRef cl inst cM (.Inform addr)))
   have hsecs0 : (DhcpEffect.elapsedOf cM.now cM.started_at).val = 0 := by
     rw [DhcpEffect.elapsedOf_val]; simp [cM]
-  have hdst : dst.dstIp = ofU32 (DhcpEngineSend.knownDest false c.config.known_server) := by
+  have hdst : dst.dstIp = ofU32 (num (DhcpEngineSend.knownDest false c.config.known_server)) := by
     show (DhcpEngineSend.sendToDest send).dstIp = _
     rw [hsend]; rfl
   have hbt : (dst.dstIp == Dhcp.limitedBroadcast) = c.config.known_server.isNone := by
     rw [hdst]
     cases hk : c.config.known_server with
-    | none =>
-      have e : ofU32 BROADCAST = Dhcp.limitedBroadcast := DhcpEngineSend.u32Of_broadcast
-      simp [DhcpEngineSend.knownDest, e]
+    | none => simp [DhcpEngineSend.knownDest, Dhcp.limitedBroadcast]
     | some s =>
       have hs := hknown s hk
       simp only [DhcpEngineSend.knownDest, Bool.false_eq_true, ↓reduceIte, Option.isNone_some,
         beq_eq_false_iff_ne]
       intro heq
-      have : s = BROADCAST := (DhcpEngineSend.u32Of_eq_limitedBroadcast s).1 heq
+      have : s = DhcpAddress.broadcast := (DhcpEngineSend.ipOf_eq_limitedBroadcast s).1 heq
       subst this
       rw [broadcast_not_host] at hs
       cases hs
@@ -147,7 +147,7 @@ theorem inform_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
     rw [sendsIn_of inst c R _ _ hq (by exact hq')]
     rfl
   have hout : (oneStep asRef inst g st e).1.out =
-      [(.inform (ofU32 addr), msg, bytesOf inst c send, dst)] := by
+      [(.inform (ofU32 (num addr)), msg, bytesOf inst c send, dst)] := by
     show outsOf inst c (valsOf inst c) (stateOf asRef inst c g) e (sendsIn inst c R) = _
     rw [hsendsIn, hvals]
     rfl
@@ -162,7 +162,7 @@ theorem inform_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
   have hs' : (oneStep asRef inst g st e).1.s' =
       { stateOf asRef inst c g with
           phase := .informing, xid := msg.xid, sentAt := c.now.val,
-          processStartedAt := c.now.val, informAddr := some (ofU32 addr),
+          processStartedAt := c.now.val, informAddr := some (DhcpEngineSend.ipOf addr),
           lease := none, remembered := none, chosen := none, offers := [],
           unicastLeft := 0, lastDst := dst.dstIp,
           broadcastTried := dst.dstIp == Dhcp.limitedBroadcast } := by
@@ -174,12 +174,13 @@ theorem inform_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
     show Dhcp.ClientStep (stateOf asRef inst c g) e (oneStep asRef inst g st e).1.s'
       ((oneStep asRef inst g st e).1.out.map fun x => (x.1, x.2.1))
     rw [hs', hout]
-    exact Dhcp.ClientStep.inform _ (ofU32 addr) c.now.val dst.dstIp 0 msg hhost
+    exact Dhcp.ClientStep.inform _ (ofU32 (num addr)) c.now.val dst.dstIp 0 msg hhost
   have hmust : Dhcp.ClientSendMust (ofU8 c.config.htype)
-      (ofBytes (DhcpEngineSend.hwOf c.config)) (.inform (ofU32 addr)) msg :=
+      (ofBytes (DhcpEngineSend.hwOf c.config)) (.inform (ofU32 (num addr))) msg :=
     DhcpEngineSend.message_client_send_must asRef cl inst cM (.Inform addr) noMessage send
       vals.val (fun _ _ _ h => by cases h) hmsg
-  have hdest : Dhcp.ClientDestOk (.inform (ofU32 addr)) (c.config.known_server.map ofU32) dst :=
+  have hdest : Dhcp.ClientDestOk (.inform (ofU32 (num addr)))
+    (c.config.known_server.map DhcpEngineSend.ipOf) dst :=
     DhcpEngineSend.message_client_dest_ok asRef cl inst cM (.Inform addr) noMessage send hknown
       (fun _ _ h => by rcases h with h | h <;> cases h) hmsg
   obtain ⟨-, -, -, ⟨-, -, -, ⟨-, -, -, ⟨-, hmt, -, -⟩⟩⟩⟩ := id hmust
@@ -192,7 +193,7 @@ theorem inform_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
     show UInt16.ofNat (DhcpEffect.elapsedOf cM.now cM.started_at).val = 0
     rw [hsecs0]; rfl
   have hstepok : Dhcp.ClientStepOk (ofU8 c.config.htype) (ofBytes (DhcpEngineSend.hwOf c.config))
-      (c.config.known_server.map ofU32) r.s r.e r.s' r.out := by
+      (c.config.known_server.map DhcpEngineSend.ipOf) r.s r.e r.s' r.out := by
     refine ⟨hspec, ⟨rfl, rfl⟩, ?_, ⟨?_, ?_⟩⟩
     · intro l' _ _ hl'
       change (stateOf asRef inst c g).lease = some l' at hl'

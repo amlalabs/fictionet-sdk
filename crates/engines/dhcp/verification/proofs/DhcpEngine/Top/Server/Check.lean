@@ -370,7 +370,7 @@ def row0 : server.Binding where
   pool := 0#usize
   key := key0
   hardware := server.Hardware.EMPTY
-  address := 3232235620#u32
+  address := DhcpAddress.addr 3232235620#u32
   expires_s := none
   state := .Live
   params := params0
@@ -462,7 +462,7 @@ theorem binding_ok : server.table.binding_sound cfgR row0 1#u64 = ok true :=
       hardware := fun _ => by simp [row0, key0]
       on_pool := by
         rw [on_pool_eq]
-        simp +decide
+        simp +decide [row0]
       expiry := fun t ht => by simp [row0] at ht
       stored := stored_ok }
 
@@ -570,7 +570,7 @@ theorem refutes_forget : ¬ (srvRunsRfc @mutTick) := by
   intro h
   have hrun := h mem (lawful _) (lawful _) (lawful _) (lawful _) (lawful _) cfg arenas0 1000#u64 restored0 s0 new_ok 1
     (fun i => if i = 0 then s0 else { s0 with bindings_len := 0#usize }) (fun _ => true)
-    (fun _ => 0#u64) (fun _ => true) (fun _ => Slice.new U8) (fun _ => 0#u32)
+    (fun _ => 0#u64) (fun _ => true) (fun _ => Slice.new U8) (fun _ => DhcpAddress.unspecified)
     (fun _ => Slice.new U8) (fun _ => .Silent) (fun _ => Slice.new U8) rfl
     (by intro i hi; obtain rfl : i = 0 := (by omega); rfl)
   obtain ⟨_, _, _, hticks⟩ := hrun
@@ -596,7 +596,7 @@ theorem witness :
       (restored : server.Restored) (s0 : server.Server M B O D Pl J)
       (_ : server.Server.new inst config arenas now restored = ok (some s0))
       (n : Nat) (st : Nat → server.Server M B O D Pl J) (ticks : Nat → Bool) (ms : Nat → U64)
-      (done : Nat → Bool) (payload : Nat → Slice U8) (iface : Nat → U32)
+      (done : Nat → Bool) (payload : Nat → Slice U8) (iface : Nat → core.net.ip_addr.Ipv4Addr)
       (out : Nat → Slice U8) (outcome : Nat → server.Outcome) (out' : Nat → Slice U8)
       (_ : st 0 = s0)
       (_ : ∀ i < n, if ticks i then server.Server.tick inst (st i) (ms i) = ok (done i, st (i + 1))
@@ -605,7 +605,8 @@ theorem witness :
   ⟨Unit, Slice server.Binding, Slice server.Offer, Slice server.Declined,
     Slice server.places.Place, Slice U8, mem, lawful _, lawful _, lawful _, lawful _, lawful _,
     cfg, arenas0, 1000#u64, restored0, s0, new_ok, 1, fun _ => s0, fun _ => true,
-    fun _ => 18446744073709551615#u64, fun _ => false, fun _ => Slice.new U8, fun _ => 0#u32,
+    fun _ => 18446744073709551615#u64, fun _ => false, fun _ => Slice.new U8,
+      fun _ => DhcpAddress.unspecified,
     fun _ => Slice.new U8, fun _ => .Silent, fun _ => Slice.new U8, rfl,
     (fun i hi => by obtain rfl : i = 0 := (by omega); exact tick_ok), trivial⟩
 

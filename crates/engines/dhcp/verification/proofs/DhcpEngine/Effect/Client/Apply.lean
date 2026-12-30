@@ -1,3 +1,4 @@
+import DhcpEngine.Record.Address
 import FictionetEngineDhcp.Groups.Client_renewable
 import DhcpEngine.Effect.Result
 import FictionetEngineDhcp.Groups.Client_apply
@@ -45,13 +46,13 @@ inductive ApplyRun (c : Client B M O Q V W S) (entropy : E) :
         (.StopAddress l.configuration.address) = ok c₁)
       (boot : Client.boot asRef cl inst EInst c₁ entropy (some l) = ok c₂) :
       ApplyRun c entropy .NetworkChanged (.Consumed, c₂)
-  | inform_refused {address : U32} (phase : c.phase ≠ Phase.Stopped) :
+  | inform_refused {address : core.net.ip_addr.Ipv4Addr} (phase : c.phase ≠ Phase.Stopped) :
       ApplyRun c entropy (.Inform address) (.Refused, c)
-  | inform_not_host {address : U32} (phase : c.phase = Phase.Stopped)
-      (host : host_address address = ok false) :
+  | inform_not_host {address : core.net.ip_addr.Ipv4Addr} (phase : c.phase = Phase.Stopped)
+      (host : host_address (DhcpAddress.num address) = ok false) :
       ApplyRun c entropy (.Inform address) (.Refused, c)
-  | inform {address : U32} {c₁ : Client B M O Q V W S}
-      (phase : c.phase = Phase.Stopped) (host : host_address address = ok true)
+  | inform {address : core.net.ip_addr.Ipv4Addr} {c₁ : Client B M O Q V W S}
+      (phase : c.phase = Phase.Stopped) (host : host_address (DhcpAddress.num address) = ok true)
       (start : Client.start_inform asRef cl inst EInst c entropy address = ok c₁) :
       ApplyRun c entropy (.Inform address) (.Consumed, c₁)
   | renew_refused (renewable : Client.renewable asRef cl inst c = ok false) :
@@ -100,7 +101,7 @@ theorem apply_effect (c : Client B M O Q V W S) (entropy : E) (command : Command
         rw [← ok_inj h]
         exact .network_some hl hc₃ hc₂
     | Inform address =>
-      cases hp : c.phase <;> simp only [hp] at h <;>
+      cases hp : c.phase <;> simp only [hp, DhcpAddress.to_bits_eq, bind_ok] at h <;>
         first
         | (rw [← ok_inj h]; exact .inform_refused (by simp [hp]))
         | (obtain ⟨b, hb, h⟩ := bind_eq_ok.mp h
@@ -135,6 +136,7 @@ theorem apply_effect (c : Client B M O Q V W S) (entropy : E) (command : Command
         exact .release hl hc₁
   · intro run
     unfold Client.apply
+    simp only [DhcpAddress.to_bits_eq, bind_ok]
     cases run with
     | boot_refused hne => cases hp : c.phase <;> simp only; exact absurd hp hne
     | boot hp hc₁ => simp only [hp, hc₁, bind_ok]

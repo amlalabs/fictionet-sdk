@@ -20,6 +20,7 @@ open DhcpEngineClient (phaseOf leaseOf ofU32 ofU8 ofU16 ofBytes)
 namespace DhcpClientStageRenew
 
 open DhcpClientView
+open DhcpAddress (num)
 
 section RetrySelect
 
@@ -44,12 +45,12 @@ structure RetryDiscoverInv (entropy : E) (c c₁ : Client B M O Q V W S) (x : U3
     xid := x, last_xid := some x, entropy_index := ei', tries := i,
     request_at := retryOrigin c x, known_tried := true, discover_secs := discover_secs,
     offer_count := offer_count, offers := offers, choose_at := choose_at,
-    discover_destination := BROADCAST, discover_sent := true, outputs := outputs,
+    discover_destination := DhcpAddress.broadcast, discover_sent := true, outputs := outputs,
     next_at := some next_at }
   message : Client.message asRef cl inst
     { retryClient c x i ei2 with
       discover_secs := discover_secs, offer_count := offer_count, offers := offers,
-      choose_at := choose_at, discover_destination := BROADCAST } .Discover = ok send
+      choose_at := choose_at, discover_destination := DhcpAddress.broadcast } .Discover = ok send
   same_xid : x = c.xid → discover_secs = c.discover_secs ∧ offer_count = c.offer_count ∧
     offers = c.offers
   new_xid : x ≠ c.xid → discover_secs = send.secs ∧ offer_count = 0#usize
@@ -80,7 +81,7 @@ theorem retry_discover_inv (entropy : E) (c c₁ : Client B M O Q V W S) (x : U3
       (oa : O) (ca : Option U64),
       rsp.prepared = { retryClient c x i ei2 with
         discover_secs := ds, offer_count := oc, offers := oa, choose_at := ca,
-        discover_destination := BROADCAST } ∧
+        discover_destination := DhcpAddress.broadcast } ∧
       (x = c.xid → ds = c.discover_secs ∧ oc = c.offer_count ∧ oa = c.offers) ∧
       (x ≠ c.xid → Client.elapsed asRef cl inst (retryClient c x i ei2) = ok ds ∧
         oc = 0#usize) := by
@@ -88,13 +89,14 @@ theorem retry_discover_inv (entropy : E) (c c₁ : Client B M O Q V W S) (x : U3
     · refine ⟨c.discover_secs, c.offer_count, c.offers, ⟨c.choose_at, ?_,
         fun _ => ⟨rfl, rfl, rfl⟩, fun h => absurd hxe h⟩⟩
       rw [hsame hxe]
-      generalize BROADCAST = _b
+      generalize DhcpAddress.broadcast = _b
       rfl
     · obtain ⟨secs, a, hs, h⟩ := hnew hxe
       exact ⟨secs, 0#usize, a, ⟨none, h, fun h => absurd h hxe, fun _ => ⟨hs, rfl⟩⟩⟩
   have hp3 : ({ retryClient c x i ei2 with
       discover_secs := ds, offer_count := oc, offers := oa, choose_at := ca,
-      discover_destination := BROADCAST } : Client B M O Q V W S).phase = .Selecting := hp
+      discover_destination := DhcpAddress.broadcast } : Client B M O Q V W S).phase =
+        .Selecting := hp
   have hr := rsp.resend_ok
   rw [hc₃, resend_selecting asRef cl inst _ hp3] at hr
   obtain ⟨c₄, he4, hsr⟩ := rsp.backoff_branch _ (ok_inj hr).symm
@@ -102,18 +104,18 @@ theorem retry_discover_inv (entropy : E) (c c₁ : Client B M O Q V W S) (x : U3
   obtain ⟨send, q', hm, ⟨hem, hq'⟩⟩ := DhcpEngineClient.emit_spec asRef cl inst
     { retryClient c x i ei2 with
       discover_secs := ds, offer_count := oc, offers := oa, choose_at := ca,
-      discover_destination := BROADCAST } .Discover (itemsOf inst c.outputs) hq hroom
+      discover_destination := DhcpAddress.broadcast } .Discover (itemsOf inst c.outputs) hq hroom
   rw [hem] at he4
   obtain rfl := ok_inj he4
   obtain ⟨t, ei', xb, ⟨hc₁, hei', hb, ht⟩⟩ := schedule_retry_inv asRef cl inst EInst entropy
     { retryClient c x i ei2 with
       discover_secs := ds, offer_count := oc, offers := oa, choose_at := ca,
-      discover_destination := BROADCAST, discover_sent := true, outputs := q' } c₁
+      discover_destination := DhcpAddress.broadcast, discover_sent := true, outputs := q' } c₁
     hn he hsr
   exact ⟨{
     discover_secs := ds, offer_count := oc, offers := oa, choose_at := ca
     send := send, outputs := q', next_at := t, ei' := ei', draw := xb
-    client_eq := by rw [hc₁]; generalize BROADCAST = _b; rfl
+    client_eq := by rw [hc₁]; generalize DhcpAddress.broadcast = _b; rfl
     message := hm
     same_xid := hcase
     new_xid := fun hxe => by
@@ -122,7 +124,7 @@ theorem retry_discover_inv (entropy : E) (c c₁ : Client B M O Q V W S) (x : U3
       have hm' := DhcpEngineSend.message_eq asRef cl inst
         { retryClient c x i ei2 with
           discover_secs := ds, offer_count := oc, offers := oa, choose_at := ca,
-          discover_destination := BROADCAST } .Discover
+          discover_destination := DhcpAddress.broadcast } .Discover
       rw [hm] at hm'
       obtain rfl := ok_inj hm'
       rw [DhcpEffect.elapsed_eq] at hs
@@ -178,20 +180,21 @@ theorem retry_selecting_ok
   have hvals := valsOf_eq inst c vals hinv.values
   obtain ⟨secs, hsend, hsecs⟩ := message_eq asRef cl inst _ _ _ hm
   have hsends := sendsIn_one inst c c₁ (itemsOf inst c.outputs) send hinv.queue hq₁
-  have hbc : ofU32 BROADCAST = Dhcp.limitedBroadcast := DhcpEngineSend.u32Of_broadcast
-  have hdst : send.destination = BROADCAST := by
+  have hbc : ofU32 (num DhcpAddress.broadcast) = Dhcp.limitedBroadcast :=
+    DhcpEngineSend.ipOf_broadcast
+  have hdst : send.destination = DhcpAddress.broadcast := by
     rw [hsend]; simp [DhcpEngineSend.expectedSend, DhcpEngineSend.knownDest, retryClient]
-  have hxs : send.xid = x := by rw [hsend]; generalize BROADCAST = _b; rfl
-  have hss : send.secs = secs := by rw [hsend]; generalize BROADCAST = _b; rfl
+  have hxs : send.xid = x := by rw [hsend]; generalize DhcpAddress.broadcast = _b; rfl
+  have hss : send.secs = secs := by rw [hsend]; generalize DhcpAddress.broadcast = _b; rfl
   have hmx : (DhcpEngineSend.sendToMessage c.config vals.val send).xid = ofU32 x := by
     show DhcpEngineSend.u32Of send.xid = _; rw [hxs]; rfl
   have hmdst : (DhcpEngineSend.sendToDest send).dstIp = Dhcp.limitedBroadcast := by
-    show DhcpEngineSend.u32Of send.destination = _; rw [hdst]; exact hbc
-  have hprl : send.prl = .Configured := by rw [hsend]; generalize BROADCAST = _b; rfl
+    show DhcpEngineSend.u32Of (num send.destination) = _; rw [hdst]; exact hbc
+  have hprl : send.prl = .Configured := by rw [hsend]; generalize DhcpAddress.broadcast = _b; rfl
   have hsph : (stateOf asRef inst c g).phase = .selecting := by simp [stateOf, hp, phaseOf]
   have hlbl : labelOf (stateOf asRef inst c g) (.retransmit c.now.val) send =
       .discover Dhcp.limitedBroadcast := by
-    simp [labelOf, hsph, hdst, hbc]
+    simp [labelOf, hsph, hdst, Dhcp.limitedBroadcast]
   -- a new 'xid' starts the collection of offers again
   let g' : Ghost := { g with
     lastDst := Dhcp.limitedBroadcast, broadcastTried := true,
@@ -223,10 +226,10 @@ theorem retry_selecting_ok
     · obtain ⟨hds, hoc, hoa⟩ := hsame hxe
       rw [hds, hoc, hoa]
       subst hxe
-      simp [stateOf, retryOrigin, hp, holdsOffers, valsOf, hbc, g']
+      simp [stateOf, retryOrigin, hp, holdsOffers, valsOf, Dhcp.limitedBroadcast, g']
     · rw [(hnew hxe).1]
       have hne : ofU32 x ≠ ofU32 c.xid := fun h => hxe (DhcpEngineClient.ofU32_inj h)
-      simp [stateOf, retryOrigin, hp, hxe, hne, valsOf, hbc, g']
+      simp [stateOf, retryOrigin, hp, hxe, hne, valsOf, Dhcp.limitedBroadcast, g']
       rfl
   have hnow : c₁.now = c.now := by rw [hc₁]
   have hcid : (stateOf asRef inst c g).clientId = sessionCid c.config vals := by
@@ -237,11 +240,11 @@ theorem retry_selecting_ok
   have hkts : DhcpEngineSend.kindToClientSend
       ({ retryClient c x i ei2 with
         discover_secs := ds, offer_count := oc, offers := oa, choose_at := ca,
-        discover_destination := BROADCAST } : Client B M O Q V W S)
+        discover_destination := DhcpAddress.broadcast } : Client B M O Q V W S)
       Dhcp.Examples.discoverMessage .Discover =
       .discover Dhcp.limitedBroadcast := by
     simp [DhcpEngineSend.kindToClientSend, DhcpEngineSend.knownDest, retryClient,
-      DhcpEngineSend.u32Of_broadcast]
+      DhcpEngineSend.ipOf_broadcast]
   have hl : c.lease = none := by
     cases h' : c.lease with
     | none => rfl
@@ -251,7 +254,7 @@ theorem retry_selecting_ok
   refine ⟨stageConcl_one asRef inst EInst c.config vals entropy g T c c₁ _ ?inv ?step, ?grow⟩
   case grow =>
     rw [hc₁]
-    generalize BROADCAST = _b
+    generalize DhcpAddress.broadcast = _b
     refine ⟨rfl, ?_, ?_⟩
     · show ei'.val ≤ c.entropy_index.val + 4
       rw [hei', hst.draws]; unfold retryDraws; split <;> omega
@@ -271,7 +274,8 @@ theorem retry_selecting_ok
     have hp1 : c₁.phase = .Selecting := by rw [hc₁]; exact hp
     exact DhcpClientInvFrame.inv_frame_with_shape asRef inst EInst hinv
       [.xid, .lastXid, .entropyIndex, .tries, .requestAt, .knownTried, .discoverSecs, .offerCount, .offers, .chooseAt, .discoverDestination, .discoverSent, .outputs, .nextAt]
-      (by intro p hp; cases p <;> first | exact absurd (by decide) hp | (rw [hc₁]; generalize BROADCAST = _b; rfl))
+      (by intro p hp; cases p <;> first | exact absurd (by decide) hp |
+        (rw [hc₁]; generalize DhcpAddress.broadcast = _b; rfl))
       false (fun h => by cases h) false (fun h => by cases h)
       (by
         intro sf hsf
@@ -383,7 +387,7 @@ theorem retry_selecting_ok
       · intro y hy
         simp only [outsOf, List.map_cons, List.map_nil, List.mem_singleton] at hy
         subst hy
-        have hsent := hinv.sent cl (by generalize BROADCAST = _b; rfl) hm none
+        have hsent := hinv.sent cl (by generalize DhcpAddress.broadcast = _b; rfl) hm none
         refine ⟨?_, hsent.1, ?_, ⟨hsent.2,
           ?_, ?_, ?_⟩⟩
         · show Dhcp.ClientSendMust _ _ (labelOf (stateOf asRef inst c g) (.retransmit c.now.val) send) _

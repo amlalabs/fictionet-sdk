@@ -25,6 +25,7 @@ each against the view `dbOf` gives the spec:
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerPoolsD
+open DhcpAddress (num)
 
 namespace DhcpServerTableD
 
@@ -181,7 +182,7 @@ theorem binding_for_spec (rows : Slice server.Binding) (len : Usize) (p : Usize)
 theorem declined_row_spec (rows : Slice server.Declined) (len : Usize) (a : U32)
     (hlen : len.val ≤ rows.val.length) :
     ∃ r, server.table.declined_row rows len a = ok r ∧
-      (r = none → ∀ d ∈ rows.val.take len.val, d.address ≠ a) := by
+      (r = none → ∀ d ∈ rows.val.take len.val, num d.address ≠ a) := by
   obtain ⟨r, hr, hf⟩ := DhcpServerEffect.declined_row_ok rows len a hlen
   refine ⟨r, hr, fun hn d hd => ?_⟩
   subst hn
@@ -193,7 +194,7 @@ theorem declined_row_spec (rows : Slice server.Declined) (len : Usize) (a : U32)
 pool row `p`. -/
 def boundToOther (p : Usize) (key : server.Key) (a : U32) (now : Nat) (b : server.Binding) :
     Bool :=
-  activeB b now && decide (b.address = a) && !clientB p key b
+  activeB b now && decide (num b.address = a) && !clientB p key b
 
 theorem bound_to_other_spec (b : server.Binding) (p : Usize) (key : server.Key) (a : U32)
     (n : U64) (hb : b.key.length.val ≤ 255) (hk : key.length.val ≤ 255) :
@@ -265,7 +266,7 @@ theorem may_give_tables_spec (t : server.receive.Tables) (p : Usize) (key : serv
     (hk : key.length.val ≤ 255) (hrk : ∀ b ∈ t.bindings.val, b.key.length.val ≤ 255)
     (a : U32) :
     ∃ v, server.receive.may_give t p key a = ok v ∧
-      (v = true → (∀ d ∈ t.declined.val, d.address ≠ a) ∧
+      (v = true → (∀ d ∈ t.declined.val, num d.address ≠ a) ∧
         ∀ b ∈ t.bindings.val, boundToOther p key a (t.now_ms.val / 1000) b = false) := by
   obtain ⟨r, hr, hrv⟩ := declined_row_spec t.declined (Slice.len t.declined) a
     (by rw [Slice.len_val])
@@ -273,7 +274,7 @@ theorem may_give_tables_spec (t : server.receive.Tables) (p : Usize) (key : serv
   cases r with
   | some j => exact ⟨false, (eff _).2 (.declined hr), by simp⟩
   | none =>
-    have hnd : ∀ d ∈ t.declined.val, d.address ≠ a := by
+    have hnd : ∀ d ∈ t.declined.val, num d.address ≠ a := by
       have := hrv rfl
       rw [Slice.len_val, List.take_length] at this
       exact this
@@ -297,7 +298,7 @@ theorem may_give_spec (inst : server.Memory M B O D Pl J)
     (inv : Inv inst config s) (p : Usize) (key : server.Key) (hk : key.length.val ≤ 255)
     (a : U32) :
     ∃ v, server.receive.Server.may_give inst s p key a = ok v ∧
-      (v = true → (∀ d ∈ declinedOf inst s, d.address ≠ a) ∧
+      (v = true → (∀ d ∈ declinedOf inst s, num d.address ≠ a) ∧
         ∀ b ∈ rowsOf inst s, boundToOther p key a (nowOf s) b = false) := by
   obtain ⟨rt⟩ := tables_spec inst config s laws inv
   obtain ⟨v, hv, hvv⟩ := may_give_tables_spec rt.tables p key hk
@@ -357,7 +358,7 @@ theorem dbOf_active (inst : server.Memory M B O D Pl J)
 theorem mayGive_of (inst : server.Memory M B O D Pl J)
     (config : server.config.Config) (s : server.Server M B O D Pl J) (inv : Inv inst config s)
     (p : Usize) (key : server.Key) (a : U32)
-    (hd : ∀ d ∈ declinedOf inst s, d.address ≠ a)
+    (hd : ∀ d ∈ declinedOf inst s, num d.address ≠ a)
     (hb : ∀ b ∈ rowsOf inst s, boundToOther p key a (nowOf s) b = false) :
     (dbOf inst s).mayGive (nowOf s) (scopedOf config.pools.val p key) (ip a) := by
   refine ⟨?_, ?_⟩
@@ -366,7 +367,7 @@ theorem mayGive_of (inst : server.Memory M B O D Pl J)
   · intro k' hk' bb hbb hba
     obtain ⟨b, hbm, rfl, ⟨hsk, hact⟩⟩ := dbOf_active inst config s inv k' bb (nowOf s) hbb
     have hb' := hb b hbm
-    have hba' : b.address = a := ip_inj hba
+    have hba' : num b.address = a := ip_inj hba
     simp only [boundToOther, hact, hba', decide_true, Bool.true_and, Bool.not_eq_false'] at hb'
     exact hk' (hsk ▸ clientB_scoped hb')
 

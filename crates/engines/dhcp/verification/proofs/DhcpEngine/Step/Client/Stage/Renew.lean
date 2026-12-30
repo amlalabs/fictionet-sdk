@@ -15,6 +15,7 @@ lease prior to T1"). `Release` (`Client.release`) is one
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpEngineClient (phaseOf leaseOf ofU32 ofU8 ofU16 ofBytes)
+open DhcpAddress (num)
 
 namespace DhcpClientView
 
@@ -25,8 +26,9 @@ variable {B M O Q V W S E : Type} {OUT : Nat}
   (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- The server of a lease the client holds is no broadcast address. -/
-theorem server_not_broadcast (l : Lease B) (h : Dhcp.hostAddress (ofU32 l.server) = true) :
-    l.server ≠ BROADCAST := by
+theorem server_not_broadcast (l : Lease B) (h : Dhcp.hostAddress (ofU32 (num l.server)) = true) :
+    DhcpEngineSend.ipOf l.server ≠ Dhcp.limitedBroadcast := by
+  rw [ne_eq, DhcpEngineSend.ipOf_eq_limitedBroadcast]
   intro hb
   rw [hb, broadcast_not_host] at h
   cases h
@@ -141,7 +143,7 @@ theorem renew_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
     DhcpEngineSend.message_client_send_must asRef cl inst cM
       (.Renew l.configuration.address l.server) noMessage send vals.val
       (fun _ _ _ h => by cases h) hmsg
-  have hdest : Dhcp.ClientDestOk lab (c.config.known_server.map ofU32) dst :=
+  have hdest : Dhcp.ClientDestOk lab (c.config.known_server.map DhcpEngineSend.ipOf) dst :=
     DhcpEngineSend.message_client_dest_ok asRef cl inst cM
       (.Renew l.configuration.address l.server) noMessage send hknown
       (fun _ s' h => by
@@ -157,7 +159,7 @@ theorem renew_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
     show UInt16.ofNat (DhcpEffect.elapsedOf cM.now cM.started_at).val = 0
     rw [hsecs0]; rfl
   have hstepok : Dhcp.ClientStepOk (ofU8 c.config.htype) (ofBytes (DhcpEngineSend.hwOf c.config))
-      (c.config.known_server.map ofU32) r.s r.e r.s' r.out := by
+      (c.config.known_server.map DhcpEngineSend.ipOf) r.s r.e r.s' r.out := by
     refine ⟨hspec, ⟨rfl, rfl⟩, ?_, ⟨?_, ?_⟩⟩
     · intro l' x' _ hl' hx' hle
       change (stateOf asRef inst c g).lease = some l' at hl'

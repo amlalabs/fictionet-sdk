@@ -7,13 +7,15 @@ import FictionetEngineDhcp.Groups.Client_retransmission_xid
 import FictionetEngineDhcp.Groups.Client_retransmission_draws
 import FictionetEngineDhcp.Groups.Client_known_or_broadcast
 import DhcpBehavior
+import CodecMeaning.Checksum.Folding
 import DhcpEngine.Record.Build
-import DhcpEngine.Effect.Client.Broadcast
 import FictionetEngineDhcp.Groups.Client_message
 
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
+open DhcpAddress (num addr unspecified broadcast)
+open core.net.ip_addr (Ipv4Addr)
 
 namespace DhcpEngineSend
 
@@ -32,6 +34,9 @@ def u16Of (x : U16) : UInt16 := UInt16.ofNat x.val
 
 /-- Convert a translated Rust `u32` to `UInt32` (`Dhcp.IPv4`). -/
 def u32Of (x : U32) : UInt32 := UInt32.ofNat x.val
+
+/-- A translated address as the RFC spec's. -/
+def ipOf (a : Ipv4Addr) : Dhcp.IPv4 := u32Of (num a)
 
 /-- Big-endian 2-octet encoding of a `U16` (RFC 2132 §2). -/
 def be16Bytes (x : U16) : Dhcp.Bytes :=
@@ -100,7 +105,7 @@ def sendToMessage (cfg : ClientConfig) (vals : List U8)
     secs := u16Of s.secs
     broadcast := s.broadcast
     reservedFlags := 0
-    ciaddr := u32Of s.ciaddr
+    ciaddr := ipOf s.ciaddr
     yiaddr := 0
     siaddr := 0
     giaddr := 0
@@ -109,10 +114,10 @@ def sendToMessage (cfg : ClientConfig) (vals : List U8)
     file := .text []
     opts := fun c =>
       match c.toNat with
-      | 50 => s.requested_ip.map be32Bytes
+      | 50 => s.requested_ip.map (fun a => specBytes a.octets.val)
       | 51 => s.lease_time.map (fun d => be32Bytes (durationToWord d))
       | 53 => some [(sendTypeToMessageType s.kind).code]
-      | 54 => s.server_id.map be32Bytes
+      | 54 => s.server_id.map (fun a => specBytes a.octets.val)
       | 55 =>
         match s.prl with
         | .Omitted => none
@@ -129,39 +134,39 @@ def sendToMessage (cfg : ClientConfig) (vals : List U8)
 /-- Convert a client `Send` into the spec's `Dhcp.Dest` (every client message
 goes to UDP port 67, RFC 2131 §4.1). -/
 def sendToDest (s : Send) : Dhcp.Dest :=
-  { srcIp := some (u32Of s.source)
-    dstIp := u32Of s.destination
+  { srcIp := some (ipOf s.source)
+    dstIp := ipOf s.destination
     dstPort := Dhcp.serverPort
     linkBroadcast := s.link_broadcast
     linkDst := none }
 
 /-- Effective known-server or limited-broadcast destination used by `Client.message`. -/
-def knownDest (known_tried : Bool) (known_server : Option U32) : U32 :=
-  if known_tried then BROADCAST
+def knownDest (known_tried : Bool) (known_server : Option Ipv4Addr) : Ipv4Addr :=
+  if known_tried then broadcast
   else match known_server with
-    | none => BROADCAST
+    | none => broadcast
     | some s => s
 
 /-- Effective destination for `Kind.Select`, including broadcast fallback when
 `tries > 1` and `known_tried`. -/
-def selectDest (tries : U64) (known_tried : Bool) (discover_destination : U32) : U32 :=
-  if (tries > 1#u64) && known_tried then BROADCAST else discover_destination
+def selectDest (tries : U64) (known_tried : Bool) (discover_destination : Ipv4Addr) : Ipv4Addr :=
+  if (tries > 1#u64) && known_tried then broadcast else discover_destination
 
 /-- Map an engine `Kind` (plus the client state and, for `Select`, the chosen
 DHCPOFFER message) to the spec's `Dhcp.ClientSend`. -/
 def kindToClientSend
     (self : Client B M O Q V W S) (offer : Dhcp.Message) : Kind → Dhcp.ClientSend
-  | .Discover => .discover (u32Of (knownDest self.known_tried self.config.known_server))
+  | .Discover => .discover (ipOf (knownDest self.known_tried self.config.known_server))
   | .Select _ _ _ =>
     .requestSelecting offer (u16Of self.discover_secs)
-      (u32Of (selectDest self.tries self.known_tried self.discover_destination))
+      (ipOf (selectDest self.tries self.known_tried self.discover_destination))
       (self.tries != 1#u64)
-  | .Reboot address => .requestInitReboot (u32Of address)
-  | .Renew address server => .requestRenewing (u32Of address) (u32Of server)
-  | .Rebind address => .requestRebinding (u32Of address)
-  | .Inform address => .inform (u32Of address)
-  | .Decline address server => .decline (u32Of address) (u32Of server)
-  | .Release address server => .release (u32Of address) (u32Of server)
+  | .Reboot address => .requestInitReboot (ipOf address)
+  | .Renew address server => .requestRenewing (ipOf address) (ipOf server)
+  | .Rebind address => .requestRebinding (ipOf address)
+  | .Inform address => .inform (ipOf address)
+  | .Decline address server => .decline (ipOf address) (ipOf server)
+  | .Release address server => .release (ipOf address) (ipOf server)
 
 /-- Whether the client needs the BROADCAST flag for a given `Kind`: unconfigured
 exchanges (`Discover`, `Select`, `Reboot`) need broadcast whenever the interface
@@ -184,16 +189,16 @@ def expectedSend
       secs := secs
       broadcast := (!self.config.can_receive_unconfigured_unicast) ||
         (self.config.hlen = 0#u8)
-      ciaddr := 0#u32
+      ciaddr := unspecified
       server_id := none
       requested_ip := self.config.requested_ip
       lease_time := self.config.requested_lease
       prl := .Configured
       extras := true
       diagnostic := .None
-      source := 0#u32
+      source := unspecified
       destination := dst
-      link_broadcast := decide (dst = BROADCAST) }
+      link_broadcast := decide (dst = broadcast) }
   | .Select xid server address =>
     let dst := selectDest self.tries self.known_tried self.discover_destination
     { DhcpBuild.send with
@@ -202,16 +207,16 @@ def expectedSend
       secs := self.discover_secs
       broadcast := (!self.config.can_receive_unconfigured_unicast) ||
         (self.config.hlen = 0#u8)
-      ciaddr := 0#u32
+      ciaddr := unspecified
       server_id := some server
       requested_ip := some address
       lease_time := self.config.requested_lease
       prl := .Configured
       extras := true
       diagnostic := .None
-      source := 0#u32
+      source := unspecified
       destination := dst
-      link_broadcast := decide (dst = BROADCAST) }
+      link_broadcast := decide (dst = broadcast) }
   | .Reboot address =>
     let dst := knownDest self.known_tried self.config.known_server
     { DhcpBuild.send with
@@ -220,16 +225,16 @@ def expectedSend
       secs := secs
       broadcast := (!self.config.can_receive_unconfigured_unicast) ||
         (self.config.hlen = 0#u8)
-      ciaddr := 0#u32
+      ciaddr := unspecified
       server_id := none
       requested_ip := some address
       lease_time := self.config.requested_lease
       prl := .Configured
       extras := true
       diagnostic := .None
-      source := 0#u32
+      source := unspecified
       destination := dst
-      link_broadcast := decide (dst = BROADCAST) }
+      link_broadcast := decide (dst = broadcast) }
   | .Renew address server =>
     { DhcpBuild.send with
       kind := .Request
@@ -245,7 +250,7 @@ def expectedSend
       diagnostic := .None
       source := address
       destination := server
-      link_broadcast := decide (server = BROADCAST) }
+      link_broadcast := decide (server = broadcast) }
   | .Rebind address =>
     { DhcpBuild.send with
       kind := .Request
@@ -260,7 +265,7 @@ def expectedSend
       extras := true
       diagnostic := .None
       source := address
-      destination := BROADCAST
+      destination := broadcast
       link_broadcast := true }
   | .Inform address =>
     let dst := knownDest self.known_tried self.config.known_server
@@ -278,22 +283,22 @@ def expectedSend
       diagnostic := .None
       source := address
       destination := dst
-      link_broadcast := decide (dst = BROADCAST) }
+      link_broadcast := decide (dst = broadcast) }
   | .Decline address server =>
     { DhcpBuild.send with
       kind := .Decline
       xid := self.xid
       secs := 0#u16
       broadcast := false
-      ciaddr := 0#u32
+      ciaddr := unspecified
       server_id := some server
       requested_ip := some address
       lease_time := none
       prl := .Omitted
       extras := false
       diagnostic := .InUse
-      source := 0#u32
-      destination := BROADCAST
+      source := unspecified
+      destination := broadcast
       link_broadcast := true }
   | .Release address server =>
     { DhcpBuild.send with
@@ -310,7 +315,7 @@ def expectedSend
       diagnostic := .Released
       source := address
       destination := server
-      link_broadcast := decide (server = BROADCAST) }
+      link_broadcast := decide (server = broadcast) }
 
 /-! ## Conversion arithmetic lemmas -/
 
@@ -318,9 +323,12 @@ theorem u32Of_zero : u32Of 0#u32 = 0 := rfl
 
 theorem u16Of_zero : u16Of 0#u16 = 0 := rfl
 
-theorem u32Of_broadcast : u32Of BROADCAST = Dhcp.limitedBroadcast := by
-  rw [DhcpEffect.broadcast_eq]
-  unfold u32Of Dhcp.limitedBroadcast
+theorem ipOf_unspecified : ipOf unspecified = 0 := by
+  simp only [ipOf, DhcpAddress.num_addr, u32Of]
+  rfl
+
+theorem ipOf_broadcast : ipOf broadcast = Dhcp.limitedBroadcast := by
+  simp only [ipOf, DhcpAddress.num_addr, u32Of, Dhcp.limitedBroadcast]
   rfl
 
 theorem ok_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
@@ -333,17 +341,30 @@ theorem u32Of_toNat (x : U32) : (u32Of x).toNat = x.val := by
   rw [UInt32.toNat_ofNat']
   exact Nat.mod_eq_of_lt hx
 
-theorem u32Of_eq_limitedBroadcast (x : U32) :
-    u32Of x = Dhcp.limitedBroadcast ↔ x = BROADCAST := by
+/-- `knownDest` as the RFC's address. -/
+theorem ipOf_knownDest (known_tried : Bool) (known_server : Option Ipv4Addr) :
+    ipOf (knownDest known_tried known_server) =
+      if known_tried then Dhcp.limitedBroadcast
+      else match known_server with | none => Dhcp.limitedBroadcast | some s => ipOf s := by
+  cases known_tried <;> cases known_server <;> first | exact ipOf_broadcast | rfl
+
+/-- `selectDest` as the RFC's address. -/
+theorem ipOf_selectDest (tries : U64) (known_tried : Bool) (discover_destination : Ipv4Addr) :
+    ipOf (selectDest tries known_tried discover_destination) =
+      if (tries > 1#u64) && known_tried then Dhcp.limitedBroadcast
+      else ipOf discover_destination := by
+  rw [selectDest, apply_ite ipOf, ipOf_broadcast]
+
+theorem ipOf_eq_limitedBroadcast (a : Ipv4Addr) :
+    ipOf a = Dhcp.limitedBroadcast ↔ a = broadcast := by
   constructor
   · intro h
-    have hn : (u32Of x).toNat = Dhcp.limitedBroadcast.toNat := congrArg UInt32.toNat h
+    have hn : (u32Of (num a)).toNat = Dhcp.limitedBroadcast.toNat := congrArg UInt32.toNat h
     rw [u32Of_toNat] at hn
-    apply UScalar.eq_of_val_eq
-    simpa [DhcpEffect.broadcast_eq, Dhcp.limitedBroadcast] using hn
+    exact DhcpAddress.eq_addr.mpr (UScalar.eq_of_val_eq hn)
   · intro h
     subst h
-    exact u32Of_broadcast
+    exact ipOf_broadcast
 
 theorem word32_be32Bytes (w : U32) : Dhcp.word32 (be32Bytes w) 0 = u32Of w := by
   apply UInt32.toNat.inj
@@ -355,6 +376,12 @@ theorem word32_be32Bytes (w : U32) : Dhcp.word32 (be32Bytes w) 0 = u32Of w := by
     List.getElem?_cons_succ, Option.getD_some, Wire.beNat, List.map_cons, List.map_nil,
     List.foldl_cons, List.foldl_nil, e, e2, UInt32.toNat_ofNat']
   omega
+
+/-- The four octets of an address read as the address. -/
+theorem word32_octets (a : Ipv4Addr) : Dhcp.word32 (specBytes a.octets.val) 0 = ipOf a := by
+  rw [ipOf, u32Of, DhcpAddress.num, CodecMeaning.u32_from_be_bytes]
+  match a.octets.val, a.octets.property with
+  | [_, _, _, _], _ => rfl
 
 theorem u32Of_wrapping_add_one (x : U32) :
     u32Of (core.num.U32.wrapping_add x 1#u32) = u32Of x + 1 := by

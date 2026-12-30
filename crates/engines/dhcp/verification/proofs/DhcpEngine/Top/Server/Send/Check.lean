@@ -42,15 +42,15 @@ theorem offer_octets :
 
 /-- Where the offer goes. -/
 def dest0 : server.Dest where
-  source := 3232235521#u32
-  destination := 4294967295#u32
+  source := DhcpAddress.addr 3232235521#u32
+  destination := DhcpAddress.broadcast
   port := 68#u16
   link := .Broadcast
 
 /-- The mutant: a `receive` that answers every datagram with the offer of
 the message type alone, changing nothing. -/
 def mutReceive (_inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
-    (_payload : Slice U8) (_iface : U32) (_out : Slice U8) :
+    (_payload : Slice U8) (_iface : core.net.ip_addr.Ipv4Addr) (_out : Slice U8) :
     Result (server.Outcome × server.Server M B O D Pl J × Slice U8) :=
   ok (.Reply 244#usize dest0, s, offerWire)
 
@@ -88,7 +88,7 @@ theorem refutes_nomsg : ¬ (srvSendRfc @mutReceive) := by
   intro h
   have hrun := h mem (lawful _) (lawful _) (lawful _) (lawful _) (lawful _) cfg arenas0 1000#u64 restored0 s0 new_ok 1
     (fun _ => s0) (fun _ => false) (fun _ => 0#u64) (fun _ => false) (fun _ => Slice.new U8)
-    (fun _ => 0#u32) (fun _ => Slice.new U8) (fun _ => .Reply 244#usize dest0)
+    (fun _ => DhcpAddress.unspecified) (fun _ => Slice.new U8) (fun _ => .Reply 244#usize dest0)
     (fun _ => offerWire) rfl
     (by intro i _; simp [mutReceive])
   have h0 := run_head _ _ _ _ hrun

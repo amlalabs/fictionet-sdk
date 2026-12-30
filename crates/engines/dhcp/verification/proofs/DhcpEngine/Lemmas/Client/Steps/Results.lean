@@ -3,6 +3,7 @@ import DhcpEngine.Effect.Send.Message
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
+open DhcpAddress (num)
 
 namespace DhcpEngineClient
 
@@ -87,7 +88,7 @@ structure BeginRenewalResult {OUT : Nat}
   send_ciaddr : send.ciaddr = l.configuration.address
   send_server_id : send.server_id = none
   send_requested_ip : send.requested_ip = none
-  send_destination : send.destination = (if rebinding then BROADCAST else l.server)
+  send_destination : send.destination = (if rebinding then DhcpAddress.broadcast else l.server)
   send_source : send.source = l.configuration.address
 
 /-- Result of `Client.fire` in `Bound` at T1: transitions to `Renewing`,
@@ -117,7 +118,7 @@ structure FireRenewResult {OUT : Nat}
     (.requestRenewing (leaseOf l).addr (leaseOf l).server)
     (DhcpEngineSend.sendToMessage c.config vals.val send)
   dest_ok : Dhcp.ClientDestOk (.requestRenewing (leaseOf l).addr (leaseOf l).server)
-    (c.config.known_server.map ofU32) (DhcpEngineSend.sendToDest send)
+    (c.config.known_server.map DhcpEngineSend.ipOf) (DhcpEngineSend.sendToDest send)
 
 /-- Result of `Client.fire` in `Renewing` at T2: transitions to `Rebinding`,
 broadcasts a rebind request, preserves `ClientRefines`, and satisfies the RFC
@@ -136,7 +137,7 @@ structure FireRebindResult {OUT : Nat}
   phase : client'.phase = Phase.Rebinding
   outputs_eq : client'.outputs = outputs
   queue_holds : Queued inst OUT outputs (xs ++ [.Send send])
-  send_destination : send.destination = BROADCAST
+  send_destination : send.destination = DhcpAddress.broadcast
   send_ciaddr : send.ciaddr = l.configuration.address
   step : Dhcp.ClientStep s (.timeT2 c.now.val) state'
     [(.requestRebinding (leaseOf l).addr,
@@ -146,7 +147,7 @@ structure FireRebindResult {OUT : Nat}
     (.requestRebinding (leaseOf l).addr)
     (DhcpEngineSend.sendToMessage c.config vals.val send)
   dest_ok : Dhcp.ClientDestOk (.requestRebinding (leaseOf l).addr)
-    (c.config.known_server.map ofU32) (DhcpEngineSend.sendToDest send)
+    (c.config.known_server.map DhcpEngineSend.ipOf) (DhcpEngineSend.sendToDest send)
 
 /-- Result of `Client.input` on a matching `DHCPNAK`: restarts in `Init`,
 clears lease state, records `reboot_rejected` when rebooting, preserves
@@ -199,7 +200,8 @@ structure ProbeClearResult {OUT : Nat}
         .AnnounceAddress cand.configuration.address,
         .Notice (.AddressChanged old cand.configuration.address)])
   step : Dhcp.ClientStep s (.recv ack false c.now.val) state' []
-  announce_should : Dhcp.ClientAnnounceShould (fun a => a = ofU32 cand.configuration.address) s
+  announce_should : Dhcp.ClientAnnounceShould
+    (fun a => a = ofU32 (num cand.configuration.address)) s
     (.recv ack false c.now.val) state'
 
 /-- Result of `Client.checked_address` with `ProbeResult.InUse`: sends `DHCPDECLINE`,
@@ -230,13 +232,13 @@ structure ProbeInUseResult {OUT : Nat}
   send_requested_ip : send.requested_ip = some cand.configuration.address
   send_server_id : send.server_id = some cand.server
   step : Dhcp.ClientStep s (.recv ack true c.now.val) state'
-    [(.decline ack.yiaddr (ofU32 cand.server),
+    [(.decline ack.yiaddr (ofU32 (num cand.server)),
       DhcpEngineSend.sendToMessage c.config vals.val send)]
   send_must : Dhcp.ClientSendMust (ofU8 c.config.htype) (ofBytes (DhcpEngineSend.hwOf c.config))
-    (.decline ack.yiaddr (ofU32 cand.server))
+    (.decline ack.yiaddr (ofU32 (num cand.server)))
     (DhcpEngineSend.sendToMessage c.config vals.val send)
-  dest_ok : Dhcp.ClientDestOk (.decline ack.yiaddr (ofU32 cand.server))
-    (c.config.known_server.map ofU32) (DhcpEngineSend.sendToDest send)
+  dest_ok : Dhcp.ClientDestOk (.decline ack.yiaddr (ofU32 (num cand.server)))
+    (c.config.known_server.map DhcpEngineSend.ipOf) (DhcpEngineSend.sendToDest send)
   xid_rule : send.xid = w ∨
     (c.config.sequential_identifiers = true ∧
       ∃ prev, c.last_xid = some prev ∧ send.xid = U32.wrapping_add prev 1#u32)
@@ -273,7 +275,7 @@ structure CommandReleaseResult {OUT : Nat}
     (.release (leaseOf l).addr (leaseOf l).server)
     (DhcpEngineSend.sendToMessage c.config vals.val send)
   dest_ok : Dhcp.ClientDestOk (.release (leaseOf l).addr (leaseOf l).server)
-    (c.config.known_server.map ofU32) (DhcpEngineSend.sendToDest send)
+    (c.config.known_server.map DhcpEngineSend.ipOf) (DhcpEngineSend.sendToDest send)
   xid_rule : send.xid = w ∨
     (c.config.sequential_identifiers = true ∧
       ∃ prev, c.last_xid = some prev ∧ send.xid = U32.wrapping_add prev 1#u32)
@@ -285,7 +287,7 @@ structure CommandInformResult {OUT : Nat}
     (asRef : core.convert.AsRef B (Slice U8)) (cloneB : core.clone.Clone B)
     (inst : Memory M B O Q V W S) (EInst : Entropy E)
     (c : Client B M O Q V W S) (entropy : E)
-    (addr : U32) (xs : List (Output B)) (vals : Slice U8)
+    (addr : core.net.ip_addr.Ipv4Addr) (xs : List (Output B)) (vals : Slice U8)
     (s : Dhcp.ClientState) where
   client' : Client B M O Q V W S
   send : Send
@@ -304,13 +306,13 @@ structure CommandInformResult {OUT : Nat}
   send_kind : send.kind = SendType.Inform
   send_ciaddr : send.ciaddr = addr
   send_source : send.source = addr
-  step : Dhcp.ClientStep s (.startInform (ofU32 addr) c.now.val) state'
-    [(.inform (ofU32 addr),
+  step : Dhcp.ClientStep s (.startInform (ofU32 (num addr)) c.now.val) state'
+    [(.inform (ofU32 (num addr)),
       DhcpEngineSend.sendToMessage c.config vals.val send)]
   send_must : Dhcp.ClientSendMust (ofU8 c.config.htype) (ofBytes (DhcpEngineSend.hwOf c.config))
-    (.inform (ofU32 addr))
+    (.inform (ofU32 (num addr)))
     (DhcpEngineSend.sendToMessage c.config vals.val send)
-  dest_ok : Dhcp.ClientDestOk (.inform (ofU32 addr))
-    (c.config.known_server.map ofU32) (DhcpEngineSend.sendToDest send)
+  dest_ok : Dhcp.ClientDestOk (.inform (ofU32 (num addr)))
+    (c.config.known_server.map DhcpEngineSend.ipOf) (DhcpEngineSend.sendToDest send)
 
 end DhcpEngineClient

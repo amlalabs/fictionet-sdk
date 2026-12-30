@@ -15,6 +15,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpEngineClient (phaseOf leaseOf ofU32 ofU8 ofU16 ofBytes)
 open DhcpClientTimers (add_ok sub_ok bind_ok_inv)
+open DhcpAddress (num)
 
 namespace DhcpClientView
 
@@ -72,7 +73,7 @@ theorem boot_of_ok (entropy : E) (c c₁ : Client B M O Q V W S)
       ei'.val = c.entropy_index.val + 1 ∧
       c.now.val + 1000 ≤ t.val ∧
       (rb = true → ∃ l, saved = some l ∧ TimesOk l ∧
-        Dhcp.hostAddress (ofU32 l.server) = true ∧ c.reboot_rejected = false) := by
+        Dhcp.hostAddress (ofU32 (num l.server)) = true ∧ c.reboot_rejected = false) := by
   have h0 : (0#u64).val = 0 := rfl
   have hrun := (DhcpEffect.boot_effect asRef cl inst EInst c entropy saved c₁).mp h
   clear h
@@ -124,9 +125,10 @@ theorem apply_network_of_ok (entropy : E) (c c₁ : Client B M O Q V W S)
 
 /-- `Client.apply` with `Inform` answered `Consumed`: a stopped client
 starts an INFORM exchange for a host address. -/
-theorem apply_inform_of_ok (entropy : E) (c c₁ : Client B M O Q V W S) (addr : U32)
+theorem apply_inform_of_ok (entropy : E) (c c₁ : Client B M O Q V W S)
+    (addr : core.net.ip_addr.Ipv4Addr)
     (h : Client.apply asRef cl inst EInst c entropy (.Inform addr) = ok (.Consumed, c₁)) :
-    c.phase = .Stopped ∧ Dhcp.hostAddress (ofU32 addr) = true ∧
+    c.phase = .Stopped ∧ Dhcp.hostAddress (ofU32 (num addr)) = true ∧
       Client.start_inform asRef cl inst EInst c entropy addr = ok c₁ := by
   cases (DhcpEffect.apply_effect asRef cl inst EInst c entropy _ _).mp h with
   | inform hp hb hc =>

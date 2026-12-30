@@ -6,6 +6,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerStep DhcpServerPoolsD
 open DhcpServerTableD DhcpServerOfferD DhcpServerRequestA DhcpServerShouldR DhcpServerSound
+open DhcpAddress (num)
 
 namespace DhcpServerDiscover
 
@@ -15,7 +16,7 @@ structure OfferIs (o : server.Offer) (p : Usize) (key : server.Key) (hw : server
   pool : o.pool = p
   key : o.key = key
   hardware : o.hardware = hw
-  address : o.address = a
+  address : num o.address = a
   xid : o.xid = xid
   lease : o.lease = lease
   params : o.params = params
@@ -49,6 +50,7 @@ theorem discover_contract (hg : GrantContract) (inst : server.Memory M B O D Pl 
     simp only [replyOf, Option.map_none, Dhcp.ServerStep, hop, hty]
     exact ⟨⟨rfl, rfl, rfl⟩, Or.inl trivial⟩
   unfold server.receive.Server.discover at h
+  simp only [DhcpAddress.from_bits_eq, bind_ok] at h
   obtain ⟨net, hnet, hnetv⟩ := net_of_spec r m iface hreq hk
   obtain ⟨po, hpo, hpov, hpol⟩ := pool_of_spec s.config.pools net
   rw [hnet, bind_ok, hpo, bind_ok] at h
@@ -182,7 +184,7 @@ theorem discover_contract (hg : GrantContract) (inst : server.Memory M B O D Pl 
               pool := rfl
               key := rfl
               hardware := rfl
-              address := rfl
+              address := DhcpAddress.num_addr a
               xid := rfl
               lease := rfl
               params := rfl

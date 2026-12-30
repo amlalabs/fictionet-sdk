@@ -1,3 +1,4 @@
+import DhcpEngine.Record.Address
 import FictionetEngineDhcp.Groups.Client_reboot_address
 import DhcpEngine.Effect.Result
 import FictionetEngineDhcp.Groups.Client_start
@@ -31,7 +32,7 @@ variable {B M O Q V W S E : Type _}
 /-- A run of `Client::start`: one constructor per message it sends. -/
 inductive StartRun (c : Client B M O Q V W S) (entropy : E) :
     Client B M O Q V W S → Prop
-  | discover {c₁ c₂ c₃ c₄ : Client B M O Q V W S} {dest : U32}
+  | discover {c₁ c₂ c₃ c₄ : Client B M O Q V W S} {dest : core.net.ip_addr.Ipv4Addr}
       (clear : Client.clear_offers asRef cl inst { c with started_at := c.now } = ok c₁)
       (transaction : Client.new_transaction asRef cl inst EInst
         { c₁ with choose_at := none, last_xid := none } entropy = ok c₂)
@@ -44,7 +45,7 @@ inductive StartRun (c : Client B M O Q V W S) (entropy : E) :
                   discover_destination := dest, remembered := none } Kind.Discover = ok c₃)
       (retry : Client.schedule_retry asRef cl inst EInst c₃ entropy = ok c₄) :
       StartRun c entropy c₄
-  | reboot {c₁ c₂ c₃ c₄ : Client B M O Q V W S} {address : U32}
+  | reboot {c₁ c₂ c₃ c₄ : Client B M O Q V W S} {address : core.net.ip_addr.Ipv4Addr}
       (clear : Client.clear_offers asRef cl inst { c with started_at := c.now } = ok c₁)
       (transaction : Client.new_transaction asRef cl inst EInst
         { c₁ with choose_at := none, last_xid := none } entropy = ok c₂)

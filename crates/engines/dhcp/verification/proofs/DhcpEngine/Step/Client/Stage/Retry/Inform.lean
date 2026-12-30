@@ -16,6 +16,7 @@ open DhcpEngineClient (phaseOf leaseOf ofU32 ofU8 ofU16 ofBytes)
 namespace DhcpClientStageRenew
 
 open DhcpClientView
+open DhcpAddress (num)
 
 section RetryInform
 
@@ -79,21 +80,22 @@ theorem retry_informing_ok
   have hvals := valsOf_eq inst c vals hinv.values
   obtain ⟨secs, hsend, hsecs⟩ := message_eq asRef cl inst _ _ _ hm
   have hsends := sendsIn_one inst c c₁ (itemsOf inst c.outputs) send hinv.queue hq₁
-  have hbc : ofU32 BROADCAST = Dhcp.limitedBroadcast := DhcpEngineSend.u32Of_broadcast
-  have hdst : send.destination = BROADCAST := by
+  have hbc : ofU32 (num DhcpAddress.broadcast) = Dhcp.limitedBroadcast :=
+    DhcpEngineSend.ipOf_broadcast
+  have hdst : send.destination = DhcpAddress.broadcast := by
     rw [hsend]; simp [DhcpEngineSend.expectedSend, DhcpEngineSend.knownDest, retryClient]
   have hxs : send.xid = x := by rw [hsend]; rfl
   have hmx : (DhcpEngineSend.sendToMessage c.config vals.val send).xid = ofU32 x := by
     show DhcpEngineSend.u32Of send.xid = _; rw [hxs]; rfl
   have hmdst : (DhcpEngineSend.sendToDest send).dstIp = Dhcp.limitedBroadcast := by
-    show DhcpEngineSend.u32Of send.destination = _; rw [hdst]; exact hbc
+    show DhcpEngineSend.u32Of (num send.destination) = _; rw [hdst]; exact hbc
   have hkind : send.kind = .Inform := by rw [hsend]; rfl
   have hsph : (stateOf asRef inst c g).phase = .informing := by simp [stateOf, hp, phaseOf]
-  have hsia : (stateOf asRef inst c g).informAddr = some (ofU32 a) := by
+  have hsia : (stateOf asRef inst c g).informAddr = some (DhcpEngineSend.ipOf a) := by
     simp [stateOf, ha]
   have hsck : (stateOf asRef inst c g).checking = none := by simp [stateOf, hst.cand]
   have hlbl : labelOf (stateOf asRef inst c g) (.retransmit c.now.val) send =
-      .inform (ofU32 a) := by
+      .inform (DhcpEngineSend.ipOf a) := by
     simp [labelOf, hsph, hsia]
   have hg : ghostNext g (stateOf asRef inst c g) (.retransmit c.now.val) c₁
       (outsOf inst c vals (stateOf asRef inst c g) (.retransmit c.now.val) [send]) =
@@ -219,7 +221,8 @@ theorem retry_informing_ok
           [(labelOf (stateOf asRef inst c g) (.retransmit c.now.val) send,
             DhcpEngineSend.sendToMessage c.config vals.val send)]
         rw [hlbl, hstate, ← hmx]
-        exact Dhcp.ClientStep.retransmitInform _ (ofU32 a) c.now.val _ _ hsph hsia (Or.inl rfl)
+        exact Dhcp.ClientStep.retransmitInform _ (DhcpEngineSend.ipOf a) c.now.val _ _ hsph hsia
+          (Or.inl rfl)
       · intro _ _ hu
         simp [stateOf, hp, phaseOf, Dhcp.ClientState.usesAddress] at hu
       · intro _ _ h

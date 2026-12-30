@@ -32,6 +32,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
 open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerEffect DhcpServerPlaces
   DhcpServerUpkeep DhcpServerSound
+open DhcpAddress (num)
 
 set_option autoImplicit false
 
@@ -61,14 +62,14 @@ theorem activeAt_mono {b : server.Binding} {t1 t2 : Nat} (hle : t1 ≤ t2)
 /-- `activeAt` at `t1` splits into `activeAt` at `t2` plus `expiredBetween`. -/
 theorem countP_activeAt_split (rows : List server.Binding) (a : U32) (t1 t2 : Nat)
     (hle : t1 ≤ t2) :
-    rows.countP (fun b => decide (b.address = a) && activeAt b t1) =
-      rows.countP (fun b => decide (b.address = a) && activeAt b t2) +
-      rows.countP (fun b => decide (b.address = a) && expiredBetween b t1 t2) := by
+    rows.countP (fun b => decide (num b.address = a) && activeAt b t1) =
+      rows.countP (fun b => decide (num b.address = a) && activeAt b t2) +
+      rows.countP (fun b => decide (num b.address = a) && expiredBetween b t1 t2) := by
   induction rows with
   | nil => simp
   | cons b bs ih =>
     simp only [List.countP_cons, ih, expiredBetween]
-    by_cases ha : b.address = a
+    by_cases ha : num b.address = a
     · cases h1 : activeAt b t1 <;> cases h2 : activeAt b t2
       · simp [ha]
       · exfalso
@@ -327,8 +328,8 @@ theorem build_places_inv (inst : server.Memory M B O D Pl J) (laws : Laws inst)
     have hr' : f.row.val < pl'.val.length := by simpa [placesOf, viewOf, hpr'] using hr
     have h2 := (hcnt' a f hf hr').2
     simp only [placesOf, rowsOf, nowOf, viewOf, hsb, hpr']
-    have heq : (fun b => decide (b.address = a) && rowActive b (s.now_ms.val / 1000)) =
-        (fun b => decide (b.address = a) && activeAt b (nowOf s)) := by
+    have heq : (fun b => decide (num b.address = a) && rowActive b (s.now_ms.val / 1000)) =
+        (fun b => decide (num b.address = a) && activeAt b (nowOf s)) := by
       funext b; rw [rowActive_eq_activeAt]; rfl
     rw [heq]
     exact Nat.le_of_eq h2
@@ -570,17 +571,17 @@ theorem unmark_expired_inv (inst : server.Memory M B O D Pl J) (laws : Laws inst
     dsimp only at c
     have h0' : (pl.val[f.row.val]'(by omega)).live.val ≤
         (sb.val.take s.bindings_len.val).countP
-          (fun b => decide (b.address = a) && activeAt b before_s.val) := by
-      have heq : (fun b => decide (b.address = a) && rowActive b (nowOf s)) =
-          (fun b => decide (b.address = a) && activeAt b before_s.val) := by
+          (fun b => decide (num b.address = a) && activeAt b before_s.val) := by
+      have heq : (fun b => decide (num b.address = a) && rowActive b (nowOf s)) =
+          (fun b => decide (num b.address = a) && activeAt b before_s.val) := by
         funext b; rw [rowActive_eq_activeAt, ← hbef]
       simpa [placesOf, rowsOf, viewOf, hpr, hsb, heq] using h0
     have hsplit := countP_activeAt_split (sb.val.take s.bindings_len.val) a before_s.val now_s.val hle
     have hgoal : (pl'.val[f.row.val]'hr1).live.val ≤
         (sb.val.take s.bindings_len.val).countP
-          (fun b => decide (b.address = a) && activeAt b now_s.val) := by omega
-    have heq2 : (fun b => decide (b.address = a) && rowActive b (now.val / 1000)) =
-        (fun b => decide (b.address = a) && activeAt b now_s.val) := by
+          (fun b => decide (num b.address = a) && activeAt b now_s.val) := by omega
+    have heq2 : (fun b => decide (num b.address = a) && rowActive b (now.val / 1000)) =
+        (fun b => decide (num b.address = a) && activeAt b now_s.val) := by
       funext b; rw [rowActive_eq_activeAt, ← hnow]
     simpa [placesOf, rowsOf, nowOf, viewOf, hpr', hsb, heq2] using hgoal
 

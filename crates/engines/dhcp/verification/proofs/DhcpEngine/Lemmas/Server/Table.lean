@@ -21,6 +21,7 @@ every method of the server reads and writes its state through:
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpServerView DhcpServerInv
+open DhcpAddress (num)
 
 namespace DhcpServerTable
 
@@ -76,7 +77,7 @@ theorem binding_for_spec (rows : Slice server.Binding) (len p : Usize) (key : se
 theorem declined_row_spec (rows : Slice server.Declined) (len : Usize) (address : U32)
     (hlen : len.val ≤ rows.val.length) :
     ∃ o, server.table.declined_row rows len address = ok o ∧
-      FirstFrom rows.val len.val 0 (fun d => d.address = address) o := by
+      FirstFrom rows.val len.val 0 (fun d => num d.address = address) o := by
   obtain ⟨o, ho, hf⟩ := DhcpServerEffect.declined_row_ok rows len address hlen
   exact ⟨o, ho, firstFrom_of_firstAt (fun _ => rfl) hlen hf⟩
 
@@ -89,11 +90,11 @@ def bindingIn (pools : List server.config.Pool) (rows : List server.Binding) (k 
 
 /-- Whether declined rows `decl` hold address `a`. -/
 def unavailableIn (decl : List server.Declined) (a : Dhcp.IPv4) : Prop :=
-  ∃ d ∈ decl, ip d.address = a
+  ∃ d ∈ decl, ip (num d.address) = a
 
 /-- When declined rows `decl` declined address `a`. -/
 def declinedAtIn (decl : List server.Declined) (a : Dhcp.IPv4) : Option Nat :=
-  (decl.find? (fun d => ip d.address == a)).map (fun d => d.at_s.val)
+  (decl.find? (fun d => ip (num d.address) == a)).map (fun d => d.at_s.val)
 
 theorem dbOf_binding (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J) :
     (dbOf inst s).binding = bindingIn s.config.pools.val (rowsOf inst s) := rfl
@@ -193,7 +194,7 @@ theorem binding_for_db {inst : server.Memory M B O D Pl J}
 /-- The held offer of address `a` among offer rows `offers`. -/
 def offeredIn (pools : List server.config.Pool) (offers : List server.Offer) (a : Dhcp.IPv4) :
     Option Dhcp.ClientKey :=
-  (offers.find? (fun o => ip o.address == a)).map (fun o => scopedOf pools o.pool o.key)
+  (offers.find? (fun o => ip (num o.address) == a)).map (fun o => scopedOf pools o.pool o.key)
 
 /-- The database the tables in use are. -/
 def dbFrom (pools : List server.config.Pool) (rows : List server.Binding)
@@ -265,15 +266,15 @@ theorem rowsOf_write {inst : server.Memory M B O D Pl J}
 
 /-- A declined row of address `a` marked at `t`. -/
 structure DeclinedIs (d : server.Declined) (a : U32) (t : U64) : Prop where
-  address : d.address = a
+  address : num d.address = a
   at_s : d.at_s = t
 
 /-- The declined rows `new` are `old` with address `a` marked at `t`: the
 first row of `a` restamped, or a new last row. -/
 def Marked (old new : List server.Declined) (a : U32) (t : U64) : Prop :=
-  (∃ i, ∃ h : i < old.length, old[i].address = a ∧ (∀ x ∈ old.take i, x.address ≠ a) ∧
+  (∃ i, ∃ h : i < old.length, num old[i].address = a ∧ (∀ x ∈ old.take i, num x.address ≠ a) ∧
      new = old.set i { old[i] with at_s := t }) ∨
-  ((∀ x ∈ old, x.address ≠ a) ∧ ∃ e, DeclinedIs e a t ∧ new = old ++ [e])
+  ((∀ x ∈ old, num x.address ≠ a) ∧ ∃ e, DeclinedIs e a t ∧ new = old ++ [e])
 
 theorem mark_declined_spec (rows : Slice server.Declined) (len : Usize) (a : U32) (t : U64)
     (hlen : len.val ≤ rows.val.length) :
@@ -281,13 +282,13 @@ theorem mark_declined_spec (rows : Slice server.Declined) (len : Usize) (a : U32
       rows'.val.length = rows.val.length ∧
       match o with
       | none => rows' = rows ∧ rows.val.length ≤ len.val ∧
-          ∀ x ∈ rows.val.take len.val, x.address ≠ a
+          ∀ x ∈ rows.val.take len.val, num x.address ≠ a
       | some n => n.val ≤ rows.val.length ∧
           Marked (rows.val.take len.val) (rows'.val.take n.val) a t := by
   obtain ⟨o, ho, hf⟩ := declined_row_spec rows len a hlen
   cases o with
   | none =>
-    have hnone : ∀ x ∈ rows.val.take len.val, x.address ≠ a := by
+    have hnone : ∀ x ∈ rows.val.take len.val, num x.address ≠ a := by
       intro x hx hxa
       obtain ⟨j, hj, hjx⟩ := List.mem_iff_getElem.mp hx
       rw [List.getElem_take] at hjx
@@ -295,11 +296,12 @@ theorem mark_declined_spec (rows : Slice server.Declined) (len : Usize) (a : U32
       exact hf j (by omega) (Nat.zero_le _) (by omega) (hjx ▸ hxa)
     by_cases hl : len.val < rows.val.length
     · obtain ⟨n, -, hnv⟩ := usize_succ len (by scalar_tac)
-      let e : server.Declined := DhcpBuild.declined a t
+      let e : server.Declined := DhcpBuild.declined (DhcpAddress.addr a) t
       have hrun := DhcpServerEffect.MarkDeclinedRun.append ho hl n hnv (rows.set len e)
         (by rw [Slice.set_val_eq])
       refine ⟨some n, rows.set len e, (DhcpServerEffect.mark_declined_effect rows len a t _).2 hrun,
-        ⟨by rw [Slice.set_val_eq]; simp, by omega, Or.inr ⟨hnone, e, ⟨rfl, rfl⟩, ?_⟩⟩⟩
+        ⟨by rw [Slice.set_val_eq]; simp, by omega, Or.inr
+          ⟨hnone, e, ⟨DhcpAddress.num_addr a, rfl⟩, ?_⟩⟩⟩
       rw [Slice.set_val_eq, hnv, List.take_succ_eq_append_getElem (by simp; omega),
         List.take_set_of_le (Nat.le_refl _)]
       simp
@@ -324,7 +326,7 @@ theorem mark_declined_spec (rows : Slice server.Declined) (len : Usize) (a : U32
       simp
 
 theorem unavailableIn_iff (decl : List server.Declined) (x : Dhcp.IPv4) :
-    unavailableIn decl x ↔ x ∈ decl.map (fun d => ip d.address) := by
+    unavailableIn decl x ↔ x ∈ decl.map (fun d => ip (num d.address)) := by
   simp [unavailableIn]
 
 theorem marked_unavailable {old new : List server.Declined} {a : U32} {t : U64}
@@ -332,10 +334,10 @@ theorem marked_unavailable {old new : List server.Declined} {a : U32} {t : U64}
     unavailableIn new x ↔ unavailableIn old x ∨ ip a = x := by
   rw [unavailableIn_iff, unavailableIn_iff]
   rcases hm with ⟨i, hi, hia, ⟨-, hn⟩⟩ | ⟨-, e, he, hn⟩
-  · have hmap : new.map (fun d => ip d.address) = old.map (fun d => ip d.address) := by
+  · have hmap : new.map (fun d => ip (num d.address)) = old.map (fun d => ip (num d.address)) := by
       rw [hn, List.map_set]
-      have : ip ({ old[i] with at_s := t } : server.Declined).address =
-          (old.map (fun d => ip d.address))[i]'(by simpa using hi) := by simp
+      have : ip (num ({ old[i] with at_s := t } : server.Declined).address) =
+          (old.map (fun d => ip (num d.address)))[i]'(by simpa using hi) := by simp
       rw [this, List.set_getElem_self]
     rw [hmap]
     constructor
@@ -352,8 +354,8 @@ theorem marked_declinedAt {old new : List server.Declined} {a : U32} {t : U64}
   rcases hm with ⟨i, hi, hia, ⟨hib, hn⟩⟩ | ⟨hall, e, he, hn⟩
   · rw [hn, find?_set hi (by simp)]
     by_cases hx : ip a = x
-    · have hc : (ip old[i].address == x) = true ∧
-          ∀ y ∈ old.take i, (ip y.address == x) = false :=
+    · have hc : (ip (num old[i].address) == x) = true ∧
+          ∀ y ∈ old.take i, (ip (num y.address) == x) = false :=
         ⟨by rw [hia, hx]; exact beq_self_eq_true x, fun y hy => by
           rw [beq_eq_false_iff_ne, ne_eq, ← hx, ip_inj]; exact hib y hy⟩
       rw [ite_eq_left hc, ite_eq_left hx]
@@ -361,7 +363,7 @@ theorem marked_declinedAt {old new : List server.Declined} {a : U32} {t : U64}
     · rw [ite_eq_right (fun h => hx (by rw [← hia]; simpa using h.1)), ite_eq_right hx]
   · rw [hn, List.find?_append]
     by_cases hx : ip a = x
-    · have hnone : old.find? (fun d => ip d.address == x) = none := by
+    · have hnone : old.find? (fun d => ip (num d.address) == x) = none := by
         rw [List.find?_eq_none]
         intro y hy
         simp only [beq_iff_eq, ← hx, ip_inj]
@@ -388,8 +390,8 @@ theorem marked_pairwise {old new : List server.Declined} {a : U32} {t : U64}
     refine ⟨hp, by simp, ?_⟩
     intro x hx y hy
     simp only [List.mem_singleton] at hy
-    rw [hy, he.address]
-    exact hall x hx
+    rw [hy]
+    exact fun h => hall x hx (h ▸ he.address)
 
 /-- A mark at `t` keeps every row's mark at or before `n` when `t` is. -/
 theorem marked_times {old new : List server.Declined} {a : U32} {t : U64} {n : Nat}
@@ -432,7 +434,7 @@ theorem inv_update {inst : server.Memory M B O D Pl J} {config : server.config.C
     (hheads : s'.heads = s.heads)
     (harena : (viewOf inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst s'.arenas.declined).length =
       (viewOf inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst s.arenas.declined).length)
-    (hout : (declinedOf inst s').countP (fun d => outside config.pools.val (ip d.address)) ≤
+    (hout : (declinedOf inst s').countP (fun d => outside config.pools.val (ip (num d.address))) ≤
       s'.declined_outside_max.val)
     (hpg : PlacesGeom inst s') (hpc : PlacesCounts inst s') :
     Inv inst config s' := by

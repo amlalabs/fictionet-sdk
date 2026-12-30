@@ -9,6 +9,7 @@ due), `settles_of_quiet`, `valsOf_of`, `wordAt_of`, `ofU32_succ`. -/
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpEngineClient (phaseOf leaseOf ofU32 ofU8 ofU16 ofBytes)
+open DhcpAddress (num)
 
 namespace DhcpClientView
 
@@ -102,8 +103,9 @@ theorem u64_of_val (i : U64) : (⟨BitVec.ofNat 64 i.val⟩ : U64) = i := by
   exact Nat.mod_eq_of_lt (by scalar_tac)
 
 /-- The limited broadcast address is no host address. -/
-theorem broadcast_not_host : Dhcp.hostAddress (ofU32 BROADCAST) = false := by
-  have h : ofU32 BROADCAST = Dhcp.limitedBroadcast := DhcpEngineSend.u32Of_broadcast
+theorem broadcast_not_host : Dhcp.hostAddress (ofU32 (num DhcpAddress.broadcast)) = false := by
+  have h : ofU32 (num DhcpAddress.broadcast) = Dhcp.limitedBroadcast :=
+    DhcpEngineSend.ipOf_broadcast
   rw [h]
   decide
 

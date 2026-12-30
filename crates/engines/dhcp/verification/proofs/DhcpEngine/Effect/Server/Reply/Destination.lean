@@ -30,20 +30,25 @@ namespace DhcpServerRoute
 theorem destination_inform (c : server.config.Config) (r : server.request.Request) (y own : U32) :
     server.reply.destination c r .Inform y own = server.reply.to_client own r.header.ciaddr := by
   unfold server.reply.destination
+  simp only [DhcpAddress.from_bits_eq, bind_ok]
   simp
 
 theorem destination_relay (c : server.config.Config) (r : server.request.Request)
     (answer : server.reply.Answer) (y own : U32) (ha : answer ≠ .Inform)
     (hg : r.header.giaddr ≠ 0#u32) :
     server.reply.destination c r answer y own =
-      ok { source := own, destination := r.header.giaddr, port := 67#u16, link := .Resolve } := by
+      ok
+        { source := DhcpAddress.addr own, destination := DhcpAddress.addr r.header.giaddr,
+          port := 67#u16, link := .Resolve } := by
   unfold server.reply.destination
+  simp only [DhcpAddress.from_bits_eq, bind_ok]
   cases answer <;> simp [hg] at ha ⊢
 
 theorem destination_nak (c : server.config.Config) (r : server.request.Request) (y own : U32)
     (hg : r.header.giaddr = 0#u32) :
     server.reply.destination c r .Nak y own = server.reply.broadcast own := by
   unfold server.reply.destination
+  simp only [DhcpAddress.from_bits_eq, bind_ok]
   simp [hg]
 
 theorem destination_ciaddr (c : server.config.Config) (r : server.request.Request)
@@ -51,6 +56,7 @@ theorem destination_ciaddr (c : server.config.Config) (r : server.request.Reques
     (hg : r.header.giaddr = 0#u32) (hc : r.header.ciaddr ≠ 0#u32) :
     server.reply.destination c r answer y own = server.reply.to_client own r.header.ciaddr := by
   unfold server.reply.destination
+  simp only [DhcpAddress.from_bits_eq, bind_ok]
   rcases ha with rfl | rfl <;> simp [hg, hc]
 
 theorem destination_flag (c : server.config.Config) (r : server.request.Request)
@@ -59,6 +65,7 @@ theorem destination_flag (c : server.config.Config) (r : server.request.Request)
     (hb : server.request.Request.broadcast r = ok true) :
     server.reply.destination c r answer y own = server.reply.broadcast own := by
   unfold server.reply.destination
+  simp only [DhcpAddress.from_bits_eq, bind_ok]
   rcases ha with rfl | rfl <;> simp [hg, hc, hb]
 
 theorem destination_hlen (c : server.config.Config) (r : server.request.Request)
@@ -67,6 +74,7 @@ theorem destination_hlen (c : server.config.Config) (r : server.request.Request)
     (hb : server.request.Request.broadcast r = ok false) (h6 : r.header.hlen ≠ 6#u8) :
     server.reply.destination c r answer y own = server.reply.broadcast own := by
   unfold server.reply.destination
+  simp only [DhcpAddress.from_bits_eq, bind_ok]
   rcases ha with rfl | rfl <;> simp [hg, hc, hb, h6]
 
 theorem destination_unicast (c : server.config.Config) (r : server.request.Request)
@@ -76,6 +84,7 @@ theorem destination_unicast (c : server.config.Config) (r : server.request.Reque
     (hu : c.unicast = .Possible) :
     server.reply.destination c r answer y own = server.reply.to_hardware own r y := by
   unfold server.reply.destination
+  simp only [DhcpAddress.from_bits_eq, bind_ok]
   rcases ha with rfl | rfl <;> simp [hg, hc, hb, h6, hu]
 
 theorem destination_no_unicast (c : server.config.Config) (r : server.request.Request)
@@ -85,6 +94,7 @@ theorem destination_no_unicast (c : server.config.Config) (r : server.request.Re
     (hu : c.unicast = .Impossible) :
     server.reply.destination c r answer y own = server.reply.broadcast own := by
   unfold server.reply.destination
+  simp only [DhcpAddress.from_bits_eq, bind_ok]
   rcases ha with rfl | rfl <;> simp [hg, hc, hb, h6, hu]
 
 /-- A run of `destination`, one constructor per outcome. -/
@@ -97,7 +107,8 @@ inductive DestRun (c : server.config.Config) (r : server.request.Request) (y own
   | relay {answer : server.reply.Answer} (notInform : answer ≠ .Inform)
       (relayed : r.header.giaddr ≠ 0#u32) :
       DestRun c r y own answer
-        { source := own, destination := r.header.giaddr, port := 67#u16, link := .Resolve }
+        { source := DhcpAddress.addr own, destination := DhcpAddress.addr r.header.giaddr,
+          port := 67#u16, link := .Resolve }
   /-- A DHCPNAK with no relay: the limited broadcast. -/
   | nak {d : server.Dest} (direct : r.header.giaddr = 0#u32)
       (dest : server.reply.broadcast own = ok d) :
@@ -188,16 +199,18 @@ theorem destination_effect (c : server.config.Config) (r : server.request.Reques
 /-- A DHCPACK to a DHCPINFORM goes to 'ciaddr'. -/
 theorem inform_is (c : server.config.Config) (r : server.request.Request) (y own : U32) :
     ∃ d, server.reply.destination c r .Inform y own = ok d ∧
-      DestIs d own r.header.ciaddr 68#u16 .Resolve := by
+      DestIs d (DhcpAddress.addr own) (DhcpAddress.addr r.header.ciaddr) 68#u16 .Resolve := by
   rw [destination_inform]
   exact to_client_is own r.header.ciaddr
 
 /-- The route of a DHCPNAK: through a relay when 'giaddr' is set, else the
 limited broadcast. -/
 structure NakRoute (d : server.Dest) (own : U32) (r : server.request.Request) : Prop where
-  source : d.source = own
-  relay : r.header.giaddr ≠ 0#u32 → DestIs d own r.header.giaddr 67#u16 .Resolve
-  direct : r.header.giaddr = 0#u32 → DestIs d own server.reply.BROADCAST 68#u16 .Broadcast
+  source : d.source = DhcpAddress.addr own
+  relay : r.header.giaddr ≠ 0#u32 → DestIs d (DhcpAddress.addr own)
+    (DhcpAddress.addr r.header.giaddr) 67#u16 .Resolve
+  direct : r.header.giaddr = 0#u32 → DestIs d
+    (DhcpAddress.addr own) DhcpAddress.broadcast 68#u16 .Broadcast
 
 theorem nak_is (c : server.config.Config) (r : server.request.Request) (own : U32) :
     ∃ d, server.reply.destination c r .Nak 0#u32 own = ok d ∧ NakRoute d own r := by
@@ -207,8 +220,9 @@ theorem nak_is (c : server.config.Config) (r : server.request.Request) (own : U3
     exact ⟨d, hd, { source := hi.source, relay := fun h => absurd hg h, direct := fun _ => hi }⟩
   · rw [destination_relay c r .Nak 0#u32 own (by simp) hg]
     have hd : DestIs {
-        source := own, destination := r.header.giaddr, port := 67#u16, link := .Resolve }
-        own r.header.giaddr 67#u16 .Resolve :=
+        source := DhcpAddress.addr own, destination := DhcpAddress.addr r.header.giaddr, port :=
+          67#u16, link := .Resolve }
+        (DhcpAddress.addr own) (DhcpAddress.addr r.header.giaddr) 67#u16 .Resolve :=
       { source := rfl, destination := rfl, port := rfl, link := rfl }
     exact ⟨_, rfl, { source := rfl, relay := fun _ => hd, direct := fun h => absurd h hg }⟩
 

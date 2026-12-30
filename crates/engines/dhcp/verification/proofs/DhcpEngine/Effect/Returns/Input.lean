@@ -55,9 +55,9 @@ theorem input_returns (ops : Supplied read cl inst) (draws : Draws source)
         | some id =>
           obtain ⟨⟨lease, u⟩, get, hu⟩ := duration_returns ops ht m 51#u8
           obtain ⟨⟨accept, v⟩, ran, hv⟩ := acceptable_returns ops hu m id lease
-          simp only [get, ran, bind_ok, uncurry_apply_pair]
+          simp only [get, ran, DhcpAddress.from_bits_eq, bind_ok, uncurry_apply_pair]
           split
-          · exact (collect_returns ops hv m id).more (by decide)
+          · exact (collect_returns ops hv m _).more (by decide)
           · exact ⟨_, rfl, Bounds.more hv (by decide)⟩
       · exact ⟨_, rfl, skip⟩
     · cases m.reading.kind <;> try exact ⟨_, rfl, skip⟩

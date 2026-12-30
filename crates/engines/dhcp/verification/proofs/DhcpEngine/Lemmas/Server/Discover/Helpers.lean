@@ -35,6 +35,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerStep DhcpServerPoolsD
   DhcpServerTableD DhcpServerOfferD
+open DhcpAddress (num)
 
 namespace DhcpServerDiscover
 
@@ -170,8 +171,8 @@ theorem grantable_spec (inst : server.Memory M B O D Pl J)
         (a &&& s.config.pools.val[p.val].mask) = s.config.pools.val[p.val].network ∧
         ((s.config.pools.val[p.val].first ≤ a ∧ a ≤ s.config.pools.val[p.val].last) ∨
           ∃ b, (row.bind fun j => (rowsOf inst s)[j.val]?) = some b ∧
-            activeB b (nowOf s) = true ∧ b.address = a) ∧
-        (∀ d ∈ declinedOf inst s, d.address ≠ a) ∧
+            activeB b (nowOf s) = true ∧ num b.address = a) ∧
+        (∀ d ∈ declinedOf inst s, num d.address ≠ a) ∧
         ∀ b ∈ rowsOf inst s, boundToOther p key a (nowOf s) b = false) := by
   obtain ⟨P, hP, hPv⟩ := Library.ok_of_spec (Slice.index_usize_spec s.config.pools p hp)
   obtain ⟨g, hg, hgv⟩ := may_give_spec inst config s laws inv p key hk a
@@ -200,7 +201,7 @@ theorem grantable_spec (inst : server.Memory M B O D Pl J)
       obtain ⟨q, hq, hqv⟩ := now_s_spec inst s
       by_cases hc : ((decide (s.config.pools.val[p.val].first ≤ a) &&
           decide (a ≤ s.config.pools.val[p.val].last)) ||
-          (activeB b q.val && decide (b.address = a))) = true
+          (activeB b q.val && decide (num b.address = a))) = true
       · refine ⟨g, (eff _).2 (.row_in hP hon2 hb hq (active_spec _ _) (DhcpServerRecv.in_range_eq _ _) hc hg),
           fun hv => ?_⟩
         obtain ⟨h1, h2⟩ := hgv hv

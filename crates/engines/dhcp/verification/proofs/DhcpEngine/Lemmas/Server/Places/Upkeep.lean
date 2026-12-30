@@ -28,6 +28,7 @@ the `server::upkeep` helpers, proved purely from the exact effect lemmas in
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
 open DhcpServerEffect DhcpServerView DhcpServerPlaces DhcpServerDrop
+open DhcpAddress (num)
 
 set_option autoImplicit false
 
@@ -73,7 +74,7 @@ theorem held_offer_total (rows : Slice server.Offer) (len : Usize)
         have hsk := same_key_eq o.key key (hrows o hmem) hk
         by_cases hkeq : keyOf o.key = keyOf key
         · have hskt : server.table.same_key o.key key = ok true := by simpa [hkeq] using hsk
-          exact Or.inr ⟨some o.address, .hit hr hcond.1 hcond.2 hskt⟩
+          exact Or.inr ⟨some (num o.address), .hit hr hcond.1 hcond.2 hskt⟩
         · have hskf : server.table.same_key o.key key = ok false := by simpa [hkeq] using hsk
           exact Or.inl (.other_key hr hcond.1 hcond.2 hskf)
       · exact Or.inl (.not_live_pool hr hcond))
@@ -135,10 +136,10 @@ private theorem build_binding_fold_exists (inst : server.Memory M B O D Pl J)
     (hcnt0 : ∀ a f, server.places.find pools a = ok (some f) →
       ∀ (hr : f.row.val < pl0.val.length),
         (pl0.val[f.row.val]'hr).recorded.val =
-          (sb.val.take 0).countP (fun b => decide (b.address = a)) ∧
+          (sb.val.take 0).countP (fun b => decide (num b.address = a)) ∧
         (pl0.val[f.row.val]'hr).live.val =
           (sb.val.take 0).countP
-            (fun b => decide (b.address = a) && activeAt b now_s.val)) :
+            (fun b => decide (num b.address = a) && activeAt b now_s.val)) :
     ∃ p' pl',
       Loop.LoopFold len (BuildBindingStep inst bindings pools now_s) 0#usize p0 p' ∧
       inst.coreconvertAsRefSelf_PlacesSlicePlaceInst.as_ref p' = ok pl' ∧
@@ -149,10 +150,10 @@ private theorem build_binding_fold_exists (inst : server.Memory M B O D Pl J)
       (∀ a f, server.places.find pools a = ok (some f) →
         ∀ (hr' : f.row.val < pl'.val.length),
           (pl'.val[f.row.val]'hr').recorded.val =
-            (sb.val.take len.val).countP (fun b => decide (b.address = a)) ∧
+            (sb.val.take len.val).countP (fun b => decide (num b.address = a)) ∧
           (pl'.val[f.row.val]'hr').live.val =
             (sb.val.take len.val).countP
-              (fun b => decide (b.address = a) && activeAt b now_s.val)) := by
+              (fun b => decide (num b.address = a) && activeAt b now_s.val)) := by
   obtain ⟨p', hfold, pl', hpr', hl', hlk', hcnt'⟩ := Loop.LoopFold.exists_of_invariant
     (n := len) (Step := BuildBindingStep inst bindings pools now_s)
     (Inv := fun i p =>
@@ -165,10 +166,10 @@ private theorem build_binding_fold_exists (inst : server.Memory M B O D Pl J)
         (∀ a f, server.places.find pools a = ok (some f) →
           ∀ (hr : f.row.val < pl.val.length),
             (pl.val[f.row.val]'hr).recorded.val =
-              (sb.val.take i.val).countP (fun b => decide (b.address = a)) ∧
+              (sb.val.take i.val).countP (fun b => decide (num b.address = a)) ∧
             (pl.val[f.row.val]'hr).live.val =
               (sb.val.take i.val).countP
-                (fun b => decide (b.address = a) && activeAt b now_s.val)))
+                (fun b => decide (num b.address = a) && activeAt b now_s.val)))
     (Post := fun p =>
       ∃ pl, inst.coreconvertAsRefSelf_PlacesSlicePlaceInst.as_ref p = ok pl ∧
         ∃ (_hl : pl.val.length = pl0.val.length),
@@ -178,10 +179,10 @@ private theorem build_binding_fold_exists (inst : server.Memory M B O D Pl J)
         (∀ a f, server.places.find pools a = ok (some f) →
           ∀ (hr' : f.row.val < pl.val.length),
             (pl.val[f.row.val]'hr').recorded.val =
-              (sb.val.take len.val).countP (fun b => decide (b.address = a)) ∧
+              (sb.val.take len.val).countP (fun b => decide (num b.address = a)) ∧
             (pl.val[f.row.val]'hr').live.val =
               (sb.val.take len.val).countP
-                (fun b => decide (b.address = a) && activeAt b now_s.val)))
+                (fun b => decide (num b.address = a) && activeAt b now_s.val)))
     (i := 0#usize) (s := p0)
     ⟨by simp, pl0, hpr0, rfl, fun _ _ => ⟨rfl, rfl⟩, hcnt0⟩
     (fun i i1 p hilt hi1 ⟨hle, pl, hpr, hclen, hclk, hcnt⟩ => by
@@ -196,17 +197,17 @@ private theorem build_binding_fold_exists (inst : server.Memory M B O D Pl J)
         List.take_succ_eq_append_getElem hib
       obtain ⟨pl_ref, back1, href0, hmut1, hback1⟩ := hpl p
       rw [hpr] at href0; cases Library.ok_inj href0
-      have hbump1 : ∀ f, server.places.find pools b.address = ok (some f) →
+      have hbump1 : ∀ f, server.places.find pools (num b.address) = ok (some f) →
           ∀ (hr' : f.row.val < pl.val.length), BumpOk (pl.val[f.row.val]'hr') .Recorded := by
         intro f hf hr'
         simp only [BumpOk]
-        have h1 := (hcnt b.address f hf hr').1
+        have h1 := (hcnt (num b.address) f hf hr').1
         have hcle := List.countP_le_length (l := sb.val.take i.val)
-          (p := fun x => decide (x.address = b.address))
+          (p := fun x => decide (num x.address = num b.address))
         have htl : (sb.val.take i.val).length = i.val := by simp; omega
         omega
       obtain ⟨pl1, hn1, hl1, hlk1, hc1⟩ :=
-        note_spec pl pools b.address .Recorded (by omega) hbump1
+        note_spec pl pools (num b.address) .Recorded (by omega) hbump1
       have hpr1 := hback1 pl1 hl1
       have hact := active_eq b now_s
       cases ha : activeAt b now_s.val with
@@ -220,30 +221,30 @@ private theorem build_binding_fold_exists (inst : server.Memory M B O D Pl J)
         · have h0 := hcnt a f hf (by omega)
           have c1 := hc1 a f hf hr1
           rw [hi1v, htake_succ, List.countP_append, List.countP_append]
-          by_cases heq : a = b.address
+          by_cases heq : a = num b.address
           · have c := c1.2 heq
             simp only [bumpLive, bumpRecorded] at c
             simp [heq, ha, c.1, c.2, h0.1, h0.2]
           · have c := c1.1 heq
-            have hne' : b.address ≠ a := Ne.symm heq
+            have hne' : num b.address ≠ a := Ne.symm heq
             simp [hne', ha, c.1, c.2, h0.1, h0.2]
       | true =>
         rw [ha] at hact
         obtain ⟨pl20, back2, href2, hmut2, hback2⟩ := hpl (back1 pl1)
         rw [hpr1] at href2; cases Library.ok_inj href2
-        have hbump2 : ∀ f, server.places.find pools b.address = ok (some f) →
+        have hbump2 : ∀ f, server.places.find pools (num b.address) = ok (some f) →
             ∀ (hr' : f.row.val < pl1.val.length), BumpOk (pl1.val[f.row.val]'hr') .Live := by
           intro f hf hr'
           simp only [BumpOk]
-          have h0 := (hcnt b.address f hf (by omega)).2
-          have c := (hc1 b.address f hf hr').2 rfl
+          have h0 := (hcnt (num b.address) f hf (by omega)).2
+          have c := (hc1 (num b.address) f hf hr').2 rfl
           simp only [bumpLive] at c
           have hcle := List.countP_le_length (l := sb.val.take i.val)
-            (p := fun x => decide (x.address = b.address) && activeAt x now_s.val)
+            (p := fun x => decide (num x.address = num b.address) && activeAt x now_s.val)
           have htl : (sb.val.take i.val).length = i.val := by simp; omega
           omega
         obtain ⟨pl2, hn2, hl2, hlk2, hc2⟩ :=
-          note_spec pl1 pools b.address .Live (by omega) hbump2
+          note_spec pl1 pools (num b.address) .Live (by omega) hbump2
         have hpr2 := hback2 pl2 hl2
         refine ⟨back2 pl2, .live hsb hr hmut1 hn1 hact hmut2 hn2 rfl, by omega, pl2, hpr2,
           hl2.trans (hl1.trans hclen), fun j hj => ?_, fun a f hf hr2 => ?_⟩
@@ -255,14 +256,14 @@ private theorem build_binding_fold_exists (inst : server.Memory M B O D Pl J)
           have c1 := hc1 a f hf (by omega)
           have c2 := hc2 a f hf hr2
           rw [hi1v, htake_succ, List.countP_append, List.countP_append]
-          by_cases heq : a = b.address
+          by_cases heq : a = num b.address
           · have ca1 := c1.2 heq
             have ca2 := c2.2 heq
             simp only [bumpLive, bumpRecorded] at ca1 ca2
             simp [heq, ha, ca2.1, ca2.2, ca1.1, ca1.2, h0.1, h0.2]
           · have cn1 := c1.1 heq
             have cn2 := c2.1 heq
-            have hne' : b.address ≠ a := Ne.symm heq
+            have hne' : num b.address ≠ a := Ne.symm heq
             simp [hne', ha, cn2.1, cn2.2, cn1.1, cn1.2, h0.1, h0.2])
     (fun i p hge ⟨hle, pl, hpr, hclen, hclk, hcnt⟩ => by
       have hieq : i.val = len.val := by omega
@@ -321,7 +322,7 @@ private theorem build_declined_fold_exists (inst : server.Memory M B O D Pl J)
       obtain ⟨pl_ref, back, href0, hmut, hback⟩ := hpl p
       rw [hpr] at href0; cases Library.ok_inj href0
       obtain ⟨pl1, hn1, hl1, hlk1, hc1⟩ :=
-        note_spec pl pools d.address .Declined (by omega) (fun _ _ _ => trivial)
+        note_spec pl pools (num d.address) .Declined (by omega) (fun _ _ _ => trivial)
       have hpr1 := hback pl1 hl1
       refine ⟨back pl1, .noted hsd hr hmut hn1 rfl, pl1, hpr1, hl1.trans hclen,
         fun idx hidx => ?_, fun a f hf hr' => ?_⟩
@@ -330,7 +331,7 @@ private theorem build_declined_fold_exists (inst : server.Memory M B O D Pl J)
         exact ⟨l1.1.trans l0.1, l1.2.trans l0.2⟩
       · have c1 := hc1 a f hf hr'
         have c0 := hcc a f hf (by omega)
-        by_cases heq : a = d.address
+        by_cases heq : a = num d.address
         · have ce := c1.2 heq
           simp only [bumpLive, bumpRecorded] at ce
           exact ⟨(UScalar.eq_of_val_eq ce.1).trans c0.1,
@@ -366,10 +367,10 @@ theorem build_places_spec {P : Nat → Prop} (inst : server.Memory M B O D Pl J)
       (∀ a f, server.places.find s.config.pools a = ok (some f) →
         ∀ (hr' : f.row.val < pl'.val.length),
           (pl'.val[f.row.val]'hr').recorded.val =
-            (sb.val.take s.bindings_len.val).countP (fun b => decide (b.address = a)) ∧
+            (sb.val.take s.bindings_len.val).countP (fun b => decide (num b.address = a)) ∧
           (pl'.val[f.row.val]'hr').live.val =
             (sb.val.take s.bindings_len.val).countP
-              (fun b => decide (b.address = a) && activeAt b (s.now_ms.val / 1000))) := by
+              (fun b => decide (num b.address = a) && activeAt b (s.now_ms.val / 1000))) := by
   obtain ⟨pl0, back0, href0, hmut0, hback0⟩ := hpl s.arenas.places
   rw [hpr] at href0; cases Library.ok_inj href0
   obtain ⟨pl1, hrst, hl1, hclr⟩ := reset_spec pl s.config.pools s.heads hsum hlen
@@ -382,9 +383,9 @@ theorem build_places_spec {P : Nat → Prop} (inst : server.Memory M B O D Pl J)
   have hcnt0 : ∀ a f, server.places.find s.config.pools a = ok (some f) →
       ∀ (hr : f.row.val < pl1.val.length),
         (pl1.val[f.row.val]'hr).recorded.val =
-          (sb.val.take 0).countP (fun b => decide (b.address = a)) ∧
+          (sb.val.take 0).countP (fun b => decide (num b.address = a)) ∧
         (pl1.val[f.row.val]'hr).live.val =
-          (sb.val.take 0).countP (fun b => decide (b.address = a) && activeAt b ns.val) := by
+          (sb.val.take 0).countP (fun b => decide (num b.address = a) && activeAt b ns.val) := by
     intro a f hf hr
     obtain ⟨res, hfd, hfb, -⟩ := find_spec s.config.pools a hsum_le
     rw [hf] at hfd; cases Library.ok_inj hfd
@@ -570,7 +571,7 @@ theorem unmark_ended_offers_spec {P : Nat → Prop} (inst : server.Memory M B O 
       set o := so.val[i.val]'hir
       by_cases hend : now_ms ≥ o.held_until_ms
       · obtain ⟨p2, pl2, hmk, hpr2, hl2, hlk2, hc2⟩ := mark_noncount_step inst hpl
-          { s with arenas := { s.arenas with places := p } } pl1 o.address .Unheld
+          { s with arenas := { s.arenas with places := p } } pl1 (num o.address) .Unheld
           (Or.inl rfl) hpr1 hsum hlen1 hP hlinks1
         exact ⟨p2, pl2, .ended hso hr hend hmk, hpr2, hl2, hlk2, hc2⟩
       · exact ⟨p, pl1, .held hso hr hend, hpr1, rfl, hlinks1, fun _ _ _ _ => ⟨rfl, rfl⟩⟩)
@@ -619,7 +620,7 @@ theorem unmark_key_offers_spec {P : Nat → Prop} (inst : server.Memory M B O D 
       by_cases heq : keyOf o.key = keyOf key
       · have hskt : server.table.same_key o.key key = ok true := by simpa [heq] using hsk
         obtain ⟨p2, pl2, hmk, hpr2, hl2, hlk2, hc2⟩ := mark_noncount_step inst hpl
-          { s with arenas := { s.arenas with places := p } } pl1 o.address .Unheld
+          { s with arenas := { s.arenas with places := p } } pl1 (num o.address) .Unheld
           (Or.inl rfl) hpr1 hsum hlen1 hP hlinks1
         exact ⟨p2, pl2, .matched hso hr hskt hmk, hpr2, hl2, hlk2, hc2⟩
       · have hskf : server.table.same_key o.key key = ok false := by simpa [heq] using hsk
@@ -668,7 +669,7 @@ theorem unmark_probation_over_spec {P : Nat → Prop} (inst : server.Memory M B 
       cases over with
       | true =>
         obtain ⟨p2, pl2, hmk, hpr2, hl2, hlk2, hc2⟩ := mark_noncount_step inst hpl
-          { s with arenas := { s.arenas with places := p } } pl1 d.address .Undeclined
+          { s with arenas := { s.arenas with places := p } } pl1 (num d.address) .Undeclined
           (Or.inr rfl) hpr1 hsum hlen1 hP hlinks1
         exact ⟨p2, pl2, .ended hsd hr hover hmk, hpr2, hl2, hlk2, hc2⟩
       | false =>
@@ -714,17 +715,17 @@ theorem unmark_replaced_spec {P : Nat → Prop} (inst : server.Memory M B O D Pl
         have hlt : i.val < (so.val.take s.offers_len.val).length := by simp; omega
         have hget : (so.val.take s.offers_len.val)[i.val]'hlt = o := by simp [o]
         rw [← hget]; exact List.getElem_mem hlt
-      have hrep := replaced_eq o offer.pool offer.key offer.address (hrows o hmem) hk
-      cases hkp : replacedKept offer.pool offer.key offer.address o with
+      have hrep := replaced_eq o offer.pool offer.key (num offer.address) (hrows o hmem) hk
+      cases hkp : replacedKept offer.pool offer.key (num offer.address) o with
       | false =>
-        have hrt : server.table.replaced o offer.pool offer.key offer.address = ok true := by
+        have hrt : server.table.replaced o offer.pool offer.key (num offer.address) = ok true := by
           simpa [hkp] using hrep
         obtain ⟨p2, pl2, hmk, hpr2, hl2, hlk2, hc2⟩ := mark_noncount_step inst hpl
-          { s with arenas := { s.arenas with places := p } } pl1 o.address .Unheld
+          { s with arenas := { s.arenas with places := p } } pl1 (num o.address) .Unheld
           (Or.inl rfl) hpr1 hsum hlen1 hP hlinks1
         exact ⟨p2, pl2, .replaced hso hr hrt hmk, hpr2, hl2, hlk2, hc2⟩
       | true =>
-        have hrf : server.table.replaced o offer.pool offer.key offer.address = ok false := by
+        have hrf : server.table.replaced o offer.pool offer.key (num offer.address) = ok false := by
           simpa [hkp] using hrep
         exact ⟨p, pl1, .kept hso hr hrf, hpr1, rfl, hlinks1, fun _ _ _ _ => ⟨rfl, rfl⟩⟩)
       s.arenas.places pl hpr hlen hlinks
@@ -765,7 +766,7 @@ theorem unmark_expired_spec {P : Nat → Prop} (inst : server.Memory M B O D Pl 
           (pl'.val[f.row.val]'hr').live.val =
             (pl.val[f.row.val]'(by omega)).live.val -
               (sb.val.take s.bindings_len.val).countP
-                (fun b => decide (b.address = a) && expiredBetween b before_s.val now_s.val) ∧
+                (fun b => decide (num b.address = a) && expiredBetween b before_s.val now_s.val) ∧
           (pl'.val[f.row.val]'hr').recorded = (pl.val[f.row.val]'(by omega)).recorded) := by
   obtain ⟨s', hfold, p', hs', pl', hpr', hl', hlk', hc'⟩ := Loop.LoopFold.exists_of_invariant
     (n := s.bindings_len) (Step := UnmarkExpiredStep inst before_s now_s)
@@ -781,7 +782,8 @@ theorem unmark_expired_spec {P : Nat → Prop} (inst : server.Memory M B O D Pl 
               (cur.val[f.row.val]'hr').live.val =
                 (pl.val[f.row.val]'(by omega)).live.val -
                   (sb.val.take i.val).countP
-                    (fun b => decide (b.address = a) && expiredBetween b before_s.val now_s.val) ∧
+                    (fun b => decide (num b.address = a) && expiredBetween b before_s.val
+                      now_s.val) ∧
               (cur.val[f.row.val]'hr').recorded = (pl.val[f.row.val]'(by omega)).recorded))
     (Post := fun t =>
       ∃ p, t = { s with arenas := { s.arenas with places := p } } ∧
@@ -794,7 +796,8 @@ theorem unmark_expired_spec {P : Nat → Prop} (inst : server.Memory M B O D Pl 
               (cur.val[f.row.val]'hr').live.val =
                 (pl.val[f.row.val]'(by omega)).live.val -
                   (sb.val.take s.bindings_len.val).countP
-                    (fun b => decide (b.address = a) && expiredBetween b before_s.val now_s.val) ∧
+                    (fun b => decide (num b.address = a) && expiredBetween b before_s.val
+                      now_s.val) ∧
               (cur.val[f.row.val]'hr').recorded = (pl.val[f.row.val]'(by omega)).recorded))
     (i := 0#usize) (s := s)
     ⟨by simp, s.arenas.places, rfl, pl, hpr, rfl, hlinks, fun _ _ _ _ => by simp⟩
@@ -829,10 +832,10 @@ theorem unmark_expired_spec {P : Nat → Prop} (inst : server.Memory M B O D Pl 
         obtain ⟨pl0, back, href0, hmut, hback⟩ := hpl p
         rw [hcur] at href0; cases Library.ok_inj href0
         obtain ⟨cur1, hmk, hl1, hlk1, hc1⟩ :=
-          mark_spec cur s.config.pools s.heads b.address .Unlive hsum (by omega) hP hclk
+          mark_spec cur s.config.pools s.heads (num b.address) .Unlive hsum (by omega) hP hclk
             (fun _ _ _ => trivial)
         have hmk_s := mark_eq inst { s with arenas := { s.arenas with places := p } }
-          b.address .Unlive cur cur1 back hmut hmk
+          (num b.address) .Unlive cur cur1 back hmut hmk
         have hpr1 := hback cur1 hl1
         refine ⟨{ s with arenas := { s.arenas with places := back cur1 } },
           .expired hsb hr ha1 ha2 hmk_s, by omega, back cur1, rfl, cur1, hpr1,
@@ -840,20 +843,22 @@ theorem unmark_expired_spec {P : Nat → Prop} (inst : server.Memory M B O D Pl 
         have c1 := hc1 a f hf hr'
         have c0 := hcc a f hf (by omega)
         rw [htake_succ, List.countP_append, List.countP_singleton]
-        by_cases heq : a = b.address
+        by_cases heq : a = num b.address
         · have ce := c1.2 heq
           simp only [bumpLive, bumpRecorded] at ce
           refine ⟨?_, (UScalar.eq_of_val_eq ce.2).trans c0.2⟩
           rw [ce.1, c0.1]
-          have hpred : (decide (b.address = a) && expiredBetween b before_s.val now_s.val) = true := by
+          have hpred : (decide (num b.address = a) && expiredBetween b before_s.val now_s.val) =
+            true := by
             simp [heq, expiredBetween, hb1, hb2]
           rw [hpred]
           simp only [↓reduceIte]
           omega
         · have cn := c1.1 heq
-          have hne' : b.address ≠ a := Ne.symm heq
+          have hne' : num b.address ≠ a := Ne.symm heq
           refine ⟨?_, cn.2.trans c0.2⟩
-          have hpred : (decide (b.address = a) && expiredBetween b before_s.val now_s.val) = false := by
+          have hpred : (decide (num b.address = a) && expiredBetween b before_s.val now_s.val) =
+            false := by
             simp [hne']
           rw [hpred]
           simp only [Bool.false_eq_true, ↓reduceIte, Nat.add_zero]

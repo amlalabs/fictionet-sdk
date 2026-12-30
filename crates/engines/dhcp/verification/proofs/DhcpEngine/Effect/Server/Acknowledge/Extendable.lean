@@ -1,3 +1,4 @@
+import DhcpEngine.Record.Address
 import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `acknowledge::Server::extendable`, the one place proofs read it
@@ -13,6 +14,7 @@ outcome and `extendable_effect` is the iff. -/
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
 open DhcpServerEffect
+open DhcpAddress (num)
 
 set_option autoImplicit false
 
@@ -49,7 +51,7 @@ inductive ExtendableRun (inst : server.Memory M B O D Pl J) (s : server.Server M
       (read : server.receive.Server.row inst s j = ok b)
       (now : server.receive.Server.now_s inst s = ok t)
       (active : server.table.active b t = ok act) :
-      ExtendableRun inst s pool key a (act && decide (b.address = a))
+      ExtendableRun inst s pool key a (act && decide (num b.address = a))
 
 /-- The effect lemma of `acknowledge::Server::extendable`. -/
 theorem extendable_effect (inst : server.Memory M B O D Pl J) (s : server.Server M B O D Pl J)
@@ -57,6 +59,7 @@ theorem extendable_effect (inst : server.Memory M B O D Pl J) (s : server.Server
     server.acknowledge.Server.extendable inst s pool key a = ok res ↔
       ExtendableRun inst s pool key a res := by
   unfold server.acknowledge.Server.extendable
+  simp only [DhcpAddress.to_bits_eq, bind_ok]
   constructor
   · intro h
     obtain ⟨p, hp, h⟩ := bind_ok_iff.1 h

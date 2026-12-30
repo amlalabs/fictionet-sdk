@@ -22,6 +22,7 @@ open DhcpEngineClient (phaseOf leaseOf ofU32 ofU8 ofU16 ofBytes)
 namespace DhcpClientRecv
 
 open DhcpClientView DhcpClientTimers
+open DhcpAddress (num)
 
 section Accept
 
@@ -42,7 +43,7 @@ theorem recv_check {config : ClientConfig} {vals : Slice U8} {entropy : E}
     (hack : (msgOf asRef m).msgType = some .ack)
     (hl : (stateOf asRef inst c g).LeaseOf (msgOf asRef m) (leaseOf l))
     (hx : Dhcp.ltT (some c.now.val) (leaseOf l).expiry = true)
-    (htimes : TimesOk l) (hhost : Dhcp.hostAddress (ofU32 l.server) = true)
+    (htimes : TimesOk l) (hhost : Dhcp.hostAddress (ofU32 (num l.server)) = true)
     (he : e.val = c.entropy_index.val + 1)
     (hq : Queued inst OUT q (itemsOf inst c.outputs ++ ns)) (hns : ns.length ≤ 2)
     (hnot : ∀ o ∈ ns, NotSend o) :
@@ -160,7 +161,7 @@ theorem recv_reacquire {config : ClientConfig} {vals : Slice U8} {entropy : E}
     (hack : (msgOf asRef m).msgType = some .ack)
     (hl : (stateOf asRef inst c g).LeaseOf (msgOf asRef m) (leaseOf l))
     (hx : Dhcp.ltT (some c.now.val) (leaseOf l).expiry = true)
-    (htimes : TimesOk l) (hhost : Dhcp.hostAddress (ofU32 l.server) = true)
+    (htimes : TimesOk l) (hhost : Dhcp.hostAddress (ofU32 (num l.server)) = true)
     (he : e.val = c.entropy_index.val + 1)
     (hq : Queued inst OUT q (itemsOf inst c.outputs ++ ns)) (hns : ns.length ≤ 2)
     (hnot : ∀ o ∈ ns, NotSend o) :

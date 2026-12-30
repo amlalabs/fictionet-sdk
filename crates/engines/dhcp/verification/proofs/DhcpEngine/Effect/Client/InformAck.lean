@@ -1,3 +1,4 @@
+import DhcpEngine.Record.Address
 import FictionetEngineDhcp.Groups.Client_inform_ack
 import DhcpEngine.Effect.Result
 
@@ -29,7 +30,8 @@ inductive InformAckRun (c : Client B M O Q V W S) (m : Received B) :
   | run {c₁ c₂ c₃ : Client B M O Q V W S} {conf : Configuration B}
       (vendor : Client.vendor_notices asRef cl inst
         { c with next_at := none, phase := .Informed, nak_backoff_ms := 0#u64 } m = ok c₁)
-      (configure : Client.configure asRef cl inst c₁ m (c₁.inform_address.getD 0#u32) =
+      (configure : Client.configure asRef cl inst c₁ m
+        (c₁.inform_address.getD DhcpAddress.unspecified) =
         ok (conf, c₂))
       (notice : Client.notice asRef cl inst c₂ (.Initialized conf) = ok c₃) :
       InformAckRun c m c₃
@@ -38,6 +40,7 @@ inductive InformAckRun (c : Client B M O Q V W S) (m : Received B) :
 theorem inform_ack_effect (c c' : Client B M O Q V W S) (m : Received B) :
     Client.inform_ack asRef cl inst c m = ok c' ↔ InformAckRun asRef cl inst c m c' := by
   unfold Client.inform_ack
+  simp only [DhcpAddress.unspecified_eq, bind_ok]
   constructor
   · intro h
     obtain ⟨c₁, hv, h1⟩ := bind_eq_ok.mp h
@@ -45,7 +48,7 @@ theorem inform_ack_effect (c c' : Client B M O Q V W S) (m : Received B) :
     rw [uncurry_apply_pair] at h2
     obtain ⟨⟨conf, c₂⟩, hcf, h3⟩ := bind_eq_ok.mp h2
     rw [uncurry_apply_pair] at h3
-    have e : o = c₁.inform_address ∧ address = c₁.inform_address.getD 0#u32 := by
+    have e : o = c₁.inform_address ∧ address = c₁.inform_address.getD DhcpAddress.unspecified := by
       cases hia : c₁.inform_address with
       | none =>
         rw [hia] at ha
@@ -61,7 +64,8 @@ theorem inform_ack_effect (c c' : Client B M O Q V W S) (m : Received B) :
     match run with
     | .run (c₁ := c₁) (vendor := hv) (configure := hcf) (notice := hn) =>
       refine bind_eq_ok.mpr ⟨_, hv, ?_⟩
-      refine bind_eq_ok.mpr ⟨(c₁.inform_address, c₁.inform_address.getD 0#u32), ?_, ?_⟩
+      refine bind_eq_ok.mpr ⟨(c₁.inform_address,
+        c₁.inform_address.getD DhcpAddress.unspecified), ?_, ?_⟩
       · cases c₁.inform_address <;> rfl
       · exact bind_eq_ok.mpr ⟨_, hcf, hn⟩
 

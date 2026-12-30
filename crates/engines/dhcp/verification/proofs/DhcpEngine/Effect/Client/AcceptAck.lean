@@ -61,7 +61,7 @@ inductive AcceptAckRun (c : Client B M O Q V W S) (entropy : E) (m : Received B)
         times = ok fuzzed)
       (conf : Configuration B) (c1 : Client B M O Q V W S)
       (configure : Client.configure asRef cl inst { c with nak_backoff_ms := 0#u64 } m
-        m.reading.header.yiaddr = ok (conf, c1))
+        (DhcpAddress.addr m.reading.header.yiaddr) = ok (conf, c1))
       (i : U64) (spent : i.val = c1.entropy_index.val + 1)
       (c2 : Client B M O Q V W S)
       (notices : Client.vendor_notices asRef cl inst { c1 with entropy_index := i } m = ok c2)
@@ -75,6 +75,7 @@ theorem accept_ack_effect (c : Client B M O Q V W S) (entropy : E) (m : Received
     Client.accept_ack asRef cl inst EInst c entropy m facts times = ok r ↔
       AcceptAckRun asRef cl inst EInst c entropy m facts times r := by
   unfold Client.accept_ack
+  simp only [DhcpAddress.from_bits_eq, bind_ok]
   constructor
   · intro h
     obtain ⟨b, hb, h⟩ := bind_eq_ok.mp h

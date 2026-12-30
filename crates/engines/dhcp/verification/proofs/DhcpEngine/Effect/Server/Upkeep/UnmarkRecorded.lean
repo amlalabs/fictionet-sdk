@@ -1,3 +1,4 @@
+import DhcpEngine.Record.Address
 import FictionetEngineDhcp.Groups.server_places_Found
 import Library
 import FictionetEngineDhcp.Groups.server_places_mark
@@ -15,6 +16,7 @@ Form: one outcome (`unmarked`). `unmark_recorded_effect` states a run as
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
+open DhcpAddress (num)
 
 set_option autoImplicit false
 
@@ -28,7 +30,7 @@ inductive UnmarkRecordedRun (inst : server.Memory M B O D Pl J) (s : server.Serv
   | unmarked {sb : Slice server.Binding} {b : server.Binding} {s' : server.Server M B O D Pl J}
       (view : inst.coreconvertAsRefSelf_BindingsSliceBindingInst.as_ref s.arenas.bindings = ok sb)
       (at_row : Slice.index_usize sb row = ok b)
-      (marked : server.upkeep.Server.mark inst s b.address .Unrecorded = ok s') :
+      (marked : server.upkeep.Server.mark inst s (num b.address) .Unrecorded = ok s') :
       UnmarkRecordedRun inst s row s'
 
 theorem UnmarkRecordedRun.det {inst : server.Memory M B O D Pl J} {s : server.Server M B O D Pl J}
@@ -47,6 +49,7 @@ theorem unmark_recorded_effect (inst : server.Memory M B O D Pl J) (s : server.S
     server.upkeep.Server.unmark_recorded inst s row = ok s' ↔
       UnmarkRecordedRun inst s row s' := by
   unfold server.upkeep.Server.unmark_recorded
+  simp only [DhcpAddress.to_bits_eq, bind_ok]
   constructor
   · intro h
     obtain ⟨sb, hv, h⟩ := Library.bind_eq_ok.1 h

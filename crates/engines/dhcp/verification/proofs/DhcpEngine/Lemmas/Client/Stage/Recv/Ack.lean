@@ -148,7 +148,8 @@ theorem restart_frame {c c' : Client B M O Q V W S} {entropy : E} {delay : U64}
     exact ⟨at_, index, a, ⟨rfl, hidx⟩⟩
 
 /-- `Client.expire`: the address's stop notice queued, then a restart. -/
-theorem expire_frame {c c' : Client B M O Q V W S} {entropy : E} {address : U32}
+theorem expire_frame {c c' : Client B M O Q V W S} {entropy : E}
+    {address : core.net.ip_addr.Ipv4Addr}
     (he : Client.expire asRef cl inst EInst c entropy address = ok c')
     {xs : List (Output B)} (hq : Queued inst OUT c.outputs xs) (hroom : xs.length < OUT) :
     ∃ q, Queued inst OUT q (xs ++ [.Notice (.StopAddress address)]) ∧

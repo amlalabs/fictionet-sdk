@@ -9,7 +9,6 @@ import DhcpEngine.Effect.Server.Reply.Destination
 import DhcpEngine.Effect.Server.Top.ParamsMax
 import DhcpEngine.Effect.Server.Top.ParamsEmpty
 import DhcpEngine.Effect.Server.Top.ParamBytesMax
-import DhcpEngine.Effect.Server.Reply.BROADCAST
 
 section
 
@@ -418,7 +417,7 @@ theorem address_must (b : Dhcp.Bytes) (mm : Dhcp.Message) (hconf : Dhcp.Conforms
 theorem to_hardware_spec (own : U32) (r : server.request.Request) (y : U32)
     (hl : r.header.hlen.val ≤ 16) :
     ∃ d, server.reply.to_hardware own r y = ok d ∧
-      ∃ a, DestIs d own y 68#u16 (.Hardware r.header.hlen a) ∧
+      ∃ a, DestIs d (DhcpAddress.addr own) (DhcpAddress.addr y) 68#u16 (.Hardware r.header.hlen a) ∧
         a.val.take r.header.hlen.val = r.chaddr.val.take r.header.hlen.val := by
   obtain ⟨a, ha, hav⟩ := to_hardware_eq own r y hl
   exact ⟨_, ha, a, { source := rfl, destination := rfl, port := rfl, link := rfl }, hav⟩
@@ -428,7 +427,7 @@ theorem destination_spec (c : server.config.Config) (r : server.request.Request)
     (answer : server.reply.Answer) (y own : U32) (m mm : Dhcp.Message) (s : Dhcp.ServerSend)
     {j : List U8} (hreq : DhcpServerStep.ReqOf r m j) (hs : s = .offer m ∨ s = .ackRequest m)
     (hans : answer = .Offer ∨ answer = .Ack) (hy : mm.yiaddr = ip y) :
-    ∃ dst, server.reply.destination c r answer y own = ok dst ∧ dst.source = own ∧
+    ∃ dst, server.reply.destination c r answer y own = ok dst ∧ dst.source = DhcpAddress.addr own ∧
       Dhcp.ReplyDestOk (specCfg c).canUnicast s mm (destOf dst) := by
   have hdest : ∀ dst : server.Dest,
       (if m.giaddr ≠ 0 then
@@ -452,8 +451,7 @@ theorem destination_spec (c : server.config.Config) (r : server.request.Request)
   have hci : (m.ciaddr ≠ 0) ↔ r.header.ciaddr ≠ 0#u32 := by rw [hreq.ciaddr, ne_eq, ip_eq_zero]
   obtain ⟨bd, hb0, hbi⟩ := broadcast_is own
   have hbc : (destOf bd).dstIp = Dhcp.limitedBroadcast := by
-    simp only [destOf, hbi.destination, ip, DhcpServerEffect.BROADCAST_eq, Dhcp.limitedBroadcast]
-    decide
+    simp only [destOf, hbi.destination, ip_limited]
   have hbl : (destOf bd).linkBroadcast = true := by simp only [destOf, hbi.link]
   have hbp : (destOf bd).dstPort = Dhcp.clientPort := by
     simp only [destOf, hbi.port]; rfl

@@ -5,6 +5,7 @@ import DhcpEngine.Effect.Client.Reached
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
+open DhcpAddress (num)
 
 namespace DhcpEngineValues
 

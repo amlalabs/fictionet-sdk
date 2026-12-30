@@ -13,6 +13,7 @@ A step names only the parts of `server.Server` it modifies; every field of
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpServerRecord DhcpServerView DhcpServerInv
+open DhcpAddress (num)
 
 namespace DhcpServerInvFrame
 
@@ -82,7 +83,8 @@ def Fld.holds (f : Fld) (config : server.config.Config)
       (viewOf inst.coreconvertAsRefSelf_JoinedSliceU8Inst s.arenas.joined).length
   | .outsideMax => s.declined_outside_max.val + poolCount config.pools.val =
       (viewOf inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst s.arenas.declined).length
-  | .outsideRows => (declinedOf inst s).countP (fun d => outside config.pools.val (ip d.address)) ≤
+  | .outsideRows => (declinedOf inst s).countP
+      (fun d => outside config.pools.val (ip (num d.address))) ≤
       s.declined_outside_max.val
   | .placesGeom => PlacesGeom inst s
   | .placesCounts => PlacesCounts inst s

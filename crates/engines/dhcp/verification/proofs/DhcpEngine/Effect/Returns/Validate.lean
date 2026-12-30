@@ -27,8 +27,8 @@ private theorem choose {T : Type} (p : Prop) [Decidable p] {a b : Result T}
 
 theorem requests_returns (s : setup.Settings) :
     ∃ out, builder.requests s = ok out := by
-  have dec : (core.num.U32.MAX - 1#u32 : Result U32) = ok 4294967294#u32 := rfl
-  simp only [builder.requests, dec, host_address_spec, request_list_sound_eq, bind_ok]
+  simp only [builder.requests, DhcpAddress.to_bits_eq, host_address_spec,
+    request_list_sound_eq, bind_ok]
   repeat' first | exact ⟨_, rfl⟩ | apply choose | split
 
 private theorem codes_loop (x : Slice Parameter) (i : Usize) :

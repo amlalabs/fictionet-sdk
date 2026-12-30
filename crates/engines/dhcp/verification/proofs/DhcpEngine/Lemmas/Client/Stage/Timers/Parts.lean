@@ -65,7 +65,7 @@ theorem restart_eq (c c₁ : Client B M O Q V W S) (entropy : E) (d : U64)
     exact ⟨at_, index, a, ⟨rfl, by omega, hidx⟩⟩
 
 /-- An expiry is the notice that the address stops, then a restart. -/
-theorem expire_parts (c c₁ : Client B M O Q V W S) (entropy : E) (a : U32)
+theorem expire_parts (c c₁ : Client B M O Q V W S) (entropy : E) (a : core.net.ip_addr.Ipv4Addr)
     (h : Client.expire asRef cl inst EInst c entropy a = ok c₁) :
     ∃ c₂, Client.notice asRef cl inst { c with previous_address := some a } (Notice.StopAddress a) =
         ok c₂ ∧ Client.restart asRef cl inst EInst c₂ entropy 0#u64 = ok c₁ := by

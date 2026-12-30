@@ -17,6 +17,7 @@ addresses outside every pool. -/
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpServerView
+open DhcpAddress (num)
 
 namespace DhcpServerInv
 
@@ -79,12 +80,12 @@ structure PlacesCounts (inst : server.Memory M B O D Pl J) (s : server.Server M 
     server.places.find s.config.pools a = ok (some f) →
     ∀ (hr : f.row.val < (placesOf inst s).length),
       ((placesOf inst s)[f.row.val]'hr).recorded.val ≤
-        (rowsOf inst s).countP (fun b => decide (b.address = a))
+        (rowsOf inst s).countP (fun b => decide (num b.address = a))
   live : ∀ (a : U32) (f : server.places.Found),
     server.places.find s.config.pools a = ok (some f) →
     ∀ (hr : f.row.val < (placesOf inst s).length),
       ((placesOf inst s)[f.row.val]'hr).live.val ≤
-        (rowsOf inst s).countP (fun b => decide (b.address = a) && rowActive b (nowOf s))
+        (rowsOf inst s).countP (fun b => decide (num b.address = a) && rowActive b (nowOf s))
 
 /-- An option 43 value encoded as "Encapsulated vendor-specific options"
 (RFC 2132 §8.4), the reading `Dhcp.VendorEncapsulationShould` asks for:
@@ -149,7 +150,8 @@ structure Inv (inst : server.Memory M B O D Pl J) (config : server.config.Config
   joined : 196521 ≤ (viewOf inst.coreconvertAsRefSelf_JoinedSliceU8Inst s.arenas.joined).length
   outsideMax : s.declined_outside_max.val + poolCount config.pools.val =
     (viewOf inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst s.arenas.declined).length
-  outsideRows : (declinedOf inst s).countP (fun d => outside config.pools.val (ip d.address)) ≤
+  outsideRows : (declinedOf inst s).countP (fun d => outside config.pools.val
+    (ip (num d.address))) ≤
     s.declined_outside_max.val
   placesGeom : PlacesGeom inst s
   placesCounts : PlacesCounts inst s

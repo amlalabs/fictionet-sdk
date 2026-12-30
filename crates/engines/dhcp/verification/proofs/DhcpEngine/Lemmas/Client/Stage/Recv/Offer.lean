@@ -76,7 +76,7 @@ theorem acceptable_frame (hlaw : ScratchLawful inst) {c c' : Client B M O Q V W 
 its server) to row `offer_count`, increments
 `offer_count`, and starts or keeps the collection window. -/
 structure CollectFrame (c c' : Client B M O Q V W S) (m : Received B)
-    (server : U32) where
+    (server : core.net.ip_addr.Ipv4Addr) where
   offers : O
   offer_count : Usize
   choose_at : Option U64
@@ -90,7 +90,7 @@ structure CollectFrame (c c' : Client B M O Q V W S) (m : Received B)
 /-- `Client.collect` with a free row: the offer written to row `offer_count`,
 the count one more, and a collection window running. -/
 theorem collect_frame (law : DhcpEngineSend.OffersLawful inst)
-    {c c' : Client B M O Q V W S} {m : Received B} {server : U32}
+    {c c' : Client B M O Q V W S} {m : Received B} {server : core.net.ip_addr.Ipv4Addr}
     (hroom : c.offer_count.val < (rowsOf inst c.offers).length)
     (hc : Client.collect asRef cl inst c m server = ok c') :
     Nonempty (CollectFrame inst c c' m server) := by

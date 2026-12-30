@@ -2,6 +2,8 @@ import DhcpEngine.Effect.Client.Message
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
+open DhcpAddress (broadcast)
+open core.net.ip_addr (Ipv4Addr)
 
 namespace DhcpEngineSend
 
@@ -40,25 +42,27 @@ private theorem sendToMessage_msgType (cfg : ClientConfig)
 
 private theorem sendToMessage_serverId (cfg : ClientConfig)
     (vals : List U8) (s : Send) :
-    (sendToMessage cfg vals s).serverId = s.server_id.map u32Of := by
+    (sendToMessage cfg vals s).serverId = s.server_id.map ipOf := by
   cases h : s.server_id with
   | none =>
     simp [Dhcp.Message.serverId, Dhcp.Message.addrOpt, Dhcp.Message.value, sendToMessage, h]
   | some srv =>
     simp only [Dhcp.Message.serverId, Dhcp.Message.addrOpt, Dhcp.Message.value, sendToMessage, h,
-      Option.map_some, Dhcp.kindOf, Dhcp.Kind.decode, Dhcp.Kind.lengthOk, be32Bytes]
-    simpa [be32Bytes] using congrArg Option.some (word32_be32Bytes srv)
+      Option.map_some, Dhcp.kindOf, Dhcp.Kind.decode, Dhcp.Kind.lengthOk]
+    simpa [specBytes, List.length_map, srv.octets.property] using congrArg Option.some
+      (word32_octets srv)
 
 private theorem sendToMessage_requestedIp (cfg : ClientConfig)
     (vals : List U8) (s : Send) :
-    (sendToMessage cfg vals s).requestedIp = s.requested_ip.map u32Of := by
+    (sendToMessage cfg vals s).requestedIp = s.requested_ip.map ipOf := by
   cases h : s.requested_ip with
   | none =>
     simp [Dhcp.Message.requestedIp, Dhcp.Message.addrOpt, Dhcp.Message.value, sendToMessage, h]
   | some ip =>
     simp only [Dhcp.Message.requestedIp, Dhcp.Message.addrOpt, Dhcp.Message.value, sendToMessage, h,
-      Option.map_some, Dhcp.kindOf, Dhcp.Kind.decode, Dhcp.Kind.lengthOk, be32Bytes]
-    simpa [be32Bytes] using congrArg Option.some (word32_be32Bytes ip)
+      Option.map_some, Dhcp.kindOf, Dhcp.Kind.decode, Dhcp.Kind.lengthOk]
+    simpa [specBytes, List.length_map, ip.octets.property] using congrArg Option.some
+      (word32_octets ip)
 
 /-- Every message built by `Client.message` satisfies `Dhcp.ClientSendMust`
 (RFC 2131 §2, §3, §4.3.2 Table 4, §4.4 Table 5). -/
@@ -68,8 +72,8 @@ theorem message_client_send_must
     (self : Client B M O Q V W S) (kind : Kind) (offer : Dhcp.Message) (send : Send)
     (vals : List U8)
     (hoffer : ∀ xid server address, kind = .Select xid server address →
-      offer.serverId = some (u32Of server) ∧
-      offer.yiaddr = u32Of address ∧
+      offer.serverId = some (ipOf server) ∧
+      offer.yiaddr = ipOf address ∧
       offer.xid = u32Of xid)
     (hmsg : Client.message coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self kind = ok send) :
     Dhcp.ClientSendMust (⟨self.config.htype.bv⟩) (specBytes (hwOf self.config))
@@ -85,7 +89,8 @@ theorem message_client_send_must
   have hrip := sendToMessage_requestedIp self.config vals (expectedSend self (DhcpEffect.elapsedOf self.now self.started_at) kind)
   cases kind with
   | Discover =>
-    refine ⟨rfl, rfl, hhlen, ⟨hhwAddr, rfl, rfl, ⟨rfl, rfl, rfl, ⟨rfl, hmt, ?_, trivial⟩⟩⟩⟩
+    refine ⟨rfl, rfl, hhlen, ⟨hhwAddr, rfl, rfl,
+      ⟨rfl, rfl, rfl, ⟨ipOf_unspecified, hmt, ?_, trivial⟩⟩⟩⟩
     intro c
     simp only [Dhcp.clientOptionRule, kindToClientSend, Dhcp.ClientSend.declineOrRelease,
       Dhcp.Message.has, sendToMessage, expectedSend, Bool.false_eq_true, ↓reduceIte]
@@ -93,7 +98,7 @@ theorem message_client_send_must
     split <;> trivial
   | Select xid server address =>
     obtain ⟨hsid_o, hyi_o, hxid_o⟩ := hoffer xid server address rfl
-    refine ⟨rfl, rfl, hhlen, ⟨hhwAddr, rfl, rfl, ⟨rfl, rfl, rfl, ⟨rfl, hmt, ?_, ?_⟩⟩⟩⟩
+    refine ⟨rfl, rfl, hhlen, ⟨hhwAddr, rfl, rfl, ⟨rfl, rfl, rfl, ⟨ipOf_unspecified, hmt, ?_, ?_⟩⟩⟩⟩
     · intro c
       simp only [Dhcp.clientOptionRule, kindToClientSend, Dhcp.ClientSend.declineOrRelease,
         Dhcp.Message.has, sendToMessage, expectedSend, Bool.false_eq_true, ↓reduceIte]
@@ -108,7 +113,7 @@ theorem message_client_send_must
           simpa [bne_eq_false_iff_eq] using hretry
         simp [sendToMessage, expectedSend, ht1, hxid_o]
   | Reboot address =>
-    refine ⟨rfl, rfl, hhlen, ⟨hhwAddr, rfl, rfl, ⟨rfl, rfl, rfl, ⟨rfl, hmt, ?_, ?_⟩⟩⟩⟩
+    refine ⟨rfl, rfl, hhlen, ⟨hhwAddr, rfl, rfl, ⟨rfl, rfl, rfl, ⟨ipOf_unspecified, hmt, ?_, ?_⟩⟩⟩⟩
     · intro c
       simp only [Dhcp.clientOptionRule, kindToClientSend, Dhcp.ClientSend.declineOrRelease,
         Dhcp.Message.has, sendToMessage, expectedSend, Bool.false_eq_true, ↓reduceIte]
@@ -137,7 +142,7 @@ theorem message_client_send_must
     generalize c.toNat = n
     split <;> trivial
   | Decline address server =>
-    refine ⟨rfl, rfl, hhlen, ⟨hhwAddr, rfl, rfl, ⟨rfl, rfl, rfl, ⟨rfl, hmt, ?_, ?_⟩⟩⟩⟩
+    refine ⟨rfl, rfl, hhlen, ⟨hhwAddr, rfl, rfl, ⟨rfl, rfl, rfl, ⟨ipOf_unspecified, hmt, ?_, ?_⟩⟩⟩⟩
     · intro c
       simp only [Dhcp.clientOptionRule, kindToClientSend, Dhcp.ClientSend.declineOrRelease,
         Dhcp.Message.has, sendToMessage, expectedSend, Bool.false_eq_true, ↓reduceIte]
@@ -153,50 +158,50 @@ theorem message_client_send_must
       split <;> first | trivial | (split <;> trivial)
     · exact ⟨by rw [hsid]; rfl, rfl, rfl⟩
 
-private theorem hostAddress_ne_broadcast (a : U32)
-    (h : Dhcp.hostAddress (u32Of a) = true) : a ≠ BROADCAST := by
+private theorem hostAddress_ne_broadcast (a : Ipv4Addr)
+    (h : Dhcp.hostAddress (ipOf a) = true) : a ≠ broadcast := by
   intro heq
   subst heq
-  rw [u32Of_broadcast] at h
+  rw [ipOf_broadcast] at h
   exact absurd h (by decide)
 
 /-- Helper: `knownDest` is either `limitedBroadcast` (with `linkBroadcast = true`)
 or equals `known_server` (a host address, with `linkBroadcast = false`). -/
-private theorem knownDest_ok (known_tried : Bool) (known_server : Option U32)
-    (hknown : ∀ a, known_server = some a → Dhcp.hostAddress (u32Of a) = true) :
-    (u32Of (knownDest known_tried known_server) = Dhcp.limitedBroadcast ∧
-      decide (knownDest known_tried known_server = BROADCAST) = true) ∨
-    (∃ a, known_server.map u32Of = some a ∧ Dhcp.hostAddress a = true ∧
-      u32Of (knownDest known_tried known_server) = a ∧
-      decide (knownDest known_tried known_server = BROADCAST) = false) := by
+private theorem knownDest_ok (known_tried : Bool) (known_server : Option Ipv4Addr)
+    (hknown : ∀ a, known_server = some a → Dhcp.hostAddress (ipOf a) = true) :
+    (ipOf (knownDest known_tried known_server) = Dhcp.limitedBroadcast ∧
+      decide (knownDest known_tried known_server = broadcast) = true) ∨
+    (∃ a, known_server.map ipOf = some a ∧ Dhcp.hostAddress a = true ∧
+      ipOf (knownDest known_tried known_server) = a ∧
+      decide (knownDest known_tried known_server = broadcast) = false) := by
   unfold knownDest
   cases known_tried with
   | true =>
     left
-    exact ⟨u32Of_broadcast, decide_eq_true rfl⟩
+    exact ⟨ipOf_broadcast, decide_eq_true rfl⟩
   | false =>
     cases known_server with
     | none =>
       left
-      exact ⟨u32Of_broadcast, decide_eq_true rfl⟩
+      exact ⟨ipOf_broadcast, decide_eq_true rfl⟩
     | some s =>
       right
       have hh := hknown s rfl
       have hne := hostAddress_ne_broadcast s hh
-      exact ⟨u32Of s, rfl, hh, ⟨rfl, decide_eq_false hne⟩⟩
+      exact ⟨ipOf s, rfl, hh, ⟨rfl, decide_eq_false hne⟩⟩
 
-/-- `selectDest` falls back to `BROADCAST` on retransmissions after `known_tried`. -/
-theorem selectDest_fallback (tries : U64) (discover_destination : U32)
+/-- `selectDest` falls back to `broadcast` on retransmissions after `known_tried`. -/
+theorem selectDest_fallback (tries : U64) (discover_destination : Ipv4Addr)
     (ht : tries > 1#u64) :
-    selectDest tries true discover_destination = BROADCAST := by
+    selectDest tries true discover_destination = broadcast := by
   simp [selectDest, ht]
 
-/-- If `discover_destination` is `BROADCAST` or the configured `known_server`,
+/-- If `discover_destination` is `broadcast` or the configured `known_server`,
 then so is `selectDest`. -/
 theorem selectDest_known_or_broadcast (tries : U64) (known_tried : Bool)
-    (known_server : Option U32) (discover_destination : U32)
-    (hdisc : discover_destination = BROADCAST ∨ known_server = some discover_destination) :
-    selectDest tries known_tried discover_destination = BROADCAST ∨
+    (known_server : Option Ipv4Addr) (discover_destination : Ipv4Addr)
+    (hdisc : discover_destination = broadcast ∨ known_server = some discover_destination) :
+    selectDest tries known_tried discover_destination = broadcast ∨
     known_server = some (selectDest tries known_tried discover_destination) := by
   unfold selectDest
   split
@@ -209,38 +214,42 @@ theorem message_client_dest_ok
     (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
     (corecloneCloneInst : core.clone.Clone B) (inst : Memory M B O Q V W S)
     (self : Client B M O Q V W S) (kind : Kind) (offer : Dhcp.Message) (send : Send)
-    (hknown : ∀ a, self.config.known_server = some a → Dhcp.hostAddress (u32Of a) = true)
-    (hsrv : ∀ a s, (kind = .Renew a s ∨ kind = .Release a s) → s ≠ BROADCAST)
+    (hknown : ∀ a, self.config.known_server = some a → Dhcp.hostAddress (ipOf a) = true)
+    (hsrv : ∀ a s, (kind = .Renew a s ∨ kind = .Release a s) → ipOf s ≠ Dhcp.limitedBroadcast)
     (hmsg : Client.message coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self kind = ok send) :
     Dhcp.ClientDestOk (kindToClientSend self offer kind)
-      (self.config.known_server.map u32Of) (sendToDest send) := by
+      (self.config.known_server.map ipOf) (sendToDest send) := by
   rw [message_eq coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self kind,
     Result.ok.injEq] at hmsg
   subst hmsg
   unfold messageOf
   cases kind with
   | Discover =>
-    refine ⟨rfl, rfl, knownDest_ok self.known_tried self.config.known_server hknown, rfl⟩
+    refine ⟨rfl, rfl, knownDest_ok self.known_tried self.config.known_server hknown,
+      congrArg some ipOf_unspecified⟩
   | Select xid server address =>
-    refine ⟨rfl, rfl, ?_, ⟨?_, rfl⟩⟩
+    refine ⟨rfl, rfl, ?_, ⟨?_, congrArg some ipOf_unspecified⟩⟩
     · intro hbcast
       simp only [sendToDest, expectedSend, decide_eq_true_eq]
-      exact (u32Of_eq_limitedBroadcast _).mp hbcast
+      exact (ipOf_eq_limitedBroadcast _).mp hbcast
     · intro hnbcast
       simp only [sendToDest, expectedSend, decide_eq_false_iff_not]
-      exact mt (u32Of_eq_limitedBroadcast _).mpr hnbcast
+      exact mt (ipOf_eq_limitedBroadcast _).mpr hnbcast
   | Reboot address =>
-    exact ⟨rfl, knownDest_ok self.known_tried self.config.known_server hknown, rfl⟩
+    exact ⟨rfl, knownDest_ok self.known_tried self.config.known_server hknown,
+      congrArg some ipOf_unspecified⟩
   | Renew address server =>
-    exact ⟨rfl, rfl, decide_eq_false (hsrv address server (Or.inl rfl)), rfl⟩
+    exact ⟨rfl, rfl, decide_eq_false (mt (ipOf_eq_limitedBroadcast server).mpr
+      (hsrv address server (Or.inl rfl))), rfl⟩
   | Rebind address =>
-    exact ⟨rfl, ⟨u32Of_broadcast, rfl⟩, rfl⟩
+    exact ⟨rfl, ⟨ipOf_broadcast, rfl⟩, rfl⟩
   | Inform address =>
     exact ⟨rfl, knownDest_ok self.known_tried self.config.known_server hknown, rfl⟩
   | Decline address server =>
-    exact ⟨rfl, ⟨u32Of_broadcast, rfl⟩, rfl⟩
+    exact ⟨rfl, ⟨ipOf_broadcast, rfl⟩, congrArg some ipOf_unspecified⟩
   | Release address server =>
-    exact ⟨rfl, rfl, decide_eq_false (hsrv address server (Or.inr rfl)), rfl⟩
+    exact ⟨rfl, rfl, decide_eq_false (mt (ipOf_eq_limitedBroadcast server).mpr
+      (hsrv address server (Or.inr rfl))), rfl⟩
 
 /-- Every message built by `Client.message` satisfies `Dhcp.ClientSendShould`:
 BROADCAST bit per §4.1, option 56 ('message') per Table 5, option 57 ('maximum

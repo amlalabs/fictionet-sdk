@@ -9,20 +9,15 @@ open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpEngineClient (phaseOf leaseOf ofU32 ofU8 ofU16 ofBytes)
 open DhcpClientView
+open DhcpAddress (num)
 
 namespace DhcpClientStart
 
 /-- An address is the limited broadcast address exactly when it is
 `BROADCAST`. -/
-theorem beq_broadcast (x : U32) :
-    (ofU32 x == Dhcp.limitedBroadcast) = decide (x = BROADCAST) := by
-  by_cases hx : x = BROADCAST
-  · subst hx
-    have : ofU32 BROADCAST = Dhcp.limitedBroadcast := DhcpEngineSend.u32Of_broadcast
-    simp [this]
-  · have : ofU32 x ≠ Dhcp.limitedBroadcast :=
-      fun h => hx ((DhcpEngineSend.u32Of_eq_limitedBroadcast x).1 h)
-    simp [this, hx]
+theorem beq_broadcast (x : core.net.ip_addr.Ipv4Addr) :
+    (ofU32 (num x) == Dhcp.limitedBroadcast) = decide (x = DhcpAddress.broadcast) :=
+  decide_eq_decide.mpr (DhcpEngineSend.ipOf_eq_limitedBroadcast x)
 
 section Facts
 

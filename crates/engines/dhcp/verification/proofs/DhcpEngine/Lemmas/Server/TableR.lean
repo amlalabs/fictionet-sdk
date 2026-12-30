@@ -25,6 +25,7 @@ to the spec's view of its state, `dbOf`:
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpServerView DhcpServerInv
+open DhcpAddress (num)
 
 namespace DhcpServerTableR
 
@@ -426,15 +427,16 @@ theorem bound_to_other_spec (pools : List server.config.Pool) (hd : Distinct poo
     (hbp : b.pool.val < pools.length) (hp : pool.val < pools.length)
     (hb : b.key.length.val ≤ 255) (hk : key.length.val ≤ 255) :
     server.table.bound_to_other b pool key a t =
-      ok (live b t.val && (b.address == a) && !(keyAt pools b == scopedOf pools pool key)) := by
+      ok (live b t.val && ((num b.address) == a) &&
+        !(keyAt pools b == scopedOf pools pool key)) := by
   rw [DhcpServerEffect.bound_to_other_eq b pool key a t hb hk]
   have hl : DhcpServerEffect.activeAt b t.val = live b t.val :=
     DhcpServerEffect.ok_inj ((DhcpServerEffect.active_eq b t).symm.trans (active_spec b t))
   have hc : DhcpServerEffect.isClientOf pool key b = (keyAt pools b == scopedOf pools pool key) :=
     DhcpServerEffect.ok_inj ((DhcpServerEffect.is_client_eq b pool key hb hk).symm.trans
       (is_client_spec pools hd b pool key hbp hp hb hk))
-  have hd' : decide (b.address = a) = (b.address == a) := by
-    by_cases h : b.address = a <;> simp [h]
+  have hd' : decide (num b.address = a) = ((num b.address) == a) := by
+    by_cases h : num b.address = a <;> simp [h]
   simp only [DhcpServerEffect.boundToOtherOf, hl, hc, hd']
 
 theorem bound_elsewhere_spec (pools : List server.config.Pool) (hd : Distinct pools)
@@ -442,7 +444,7 @@ theorem bound_elsewhere_spec (pools : List server.config.Pool) (hd : Distinct po
     (hlen : len.val ≤ rows.val.length) (hrows : RowsOk pools (rows.val.take len.val))
     (hp : pool.val < pools.length) (hk : key.length.val ≤ 255) :
     ∃ e, server.table.bound_elsewhere rows len pool key a t = ok e ∧
-      (e = false → ∀ b ∈ rows.val.take len.val, live b t.val = true → b.address = a →
+      (e = false → ∀ b ∈ rows.val.take len.val, live b t.val = true → num b.address = a →
         keyAt pools b = scopedOf pools pool key) := by
   refine ⟨_, DhcpServerEffect.bound_elsewhere_eq rows len pool key a t hlen
     (fun b hb => (hrows b hb).keyLen) hk, ?_⟩
@@ -457,7 +459,7 @@ theorem bound_elsewhere_spec (pools : List server.config.Pool) (hd : Distinct po
 theorem declined_row_spec (rows : Slice server.Declined) (len : Usize) (a : U32)
     (hlen : len.val ≤ rows.val.length) :
     ∃ r, server.table.declined_row rows len a = ok r ∧
-      Found (fun d => d.address == a) rows.val len.val 0 r := by
+      Found (fun d => (num d.address) == a) rows.val len.val 0 r := by
   obtain ⟨r, hr, hf⟩ := DhcpServerEffect.declined_row_ok rows len a hlen
   refine ⟨r, hr, found_of_firstAt hlen (hf.congr fun d _ => ?_)⟩
   exact Bool.eq_iff_iff.2 (by simp [DhcpServerEffect.declinedAt])

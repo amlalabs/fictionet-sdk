@@ -42,7 +42,10 @@ theorem waits_ok (octet : U8) :
   have none' : (0#u64 + 0#u64 : Result U64) = ok 0#u64 := rfl
   have minute : (60#u64 * 1000#u64 : Result U64) = ok 60000#u64 := rfl
   have minute' : (60000#u64 + 0#u64 : Result U64) = ok 60000#u64 := rfl
-  simp [builder.waits, setup.TimeSpan.milliseconds, setup.TimeSpan.whole_seconds, U32.rMax,
+  simp [builder.waits, setup.LeaseTime.carried,
+    core.time.Duration.as_secs, core.time.Duration.subsec_nanos,
+    core.num.U64.saturating_add_val_eq, UScalar.cast_fromBool_val_eq, setup.TimeSpan.milliseconds,
+    setup.TimeSpan.whole_seconds, DhcpAddress.max_eq,
     DhcpEngineClient.limit_eq, sampleBuilder, lift, most, up, part, none_, none', minute, minute']
 
 theorem requests_ok (octet : U8) :
@@ -178,7 +181,8 @@ theorem client_ok {B M O Q V W S : Type} {inst : Memory M B O Q V W S}
   simp only [vals, vends, bind_ok, uncurry_apply_pair, emptyV, emptyW, bne_self_eq_false,
     Bool.false_eq_true, small, ↓reduceIte, builder.table, Library.result_branch_ok,
     stored, back v rfl, view,
-    DhcpEffect.fallback_row_of_empty o empty, mask, catalog_rows, catalog, new, indexed]
+    DhcpEffect.fallback_row_of_empty o empty, mask, catalog_rows, catalog, new, indexed,
+    DhcpAddress.broadcast_eq]
   exact ⟨_, rfl, outputs, holds⟩
 
 /-- `Builder::build_in` makes the client, with 8 places for outputs. -/

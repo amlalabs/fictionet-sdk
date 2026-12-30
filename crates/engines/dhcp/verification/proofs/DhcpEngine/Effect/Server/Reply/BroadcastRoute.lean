@@ -1,8 +1,9 @@
+import DhcpEngine.Record.Address
 import DhcpEngine.Lemmas.Server.Reply.Dest
 
 /-! # `reply::broadcast`, the one place proofs read it
 
-`broadcast own`: from `own` to the limited broadcast (`BROADCAST`), port 68,
+`broadcast own`: from `own` to the limited broadcast (255.255.255.255), port 68,
 broadcast on the link.
 
 Form: straight-line (one outcome). `broadcast_eq` is its equation lemma;
@@ -19,14 +20,13 @@ namespace DhcpServerRoute
 theorem broadcast_eq (own : U32) :
     server.reply.broadcast own =
       ok {
-        source := own, destination := server.reply.BROADCAST, port := 68#u16,
+        source := DhcpAddress.addr own, destination := DhcpAddress.broadcast, port := 68#u16,
         link := .Broadcast } := by
-  unfold server.reply.broadcast
-  rfl
+  simp [server.reply.broadcast]
 
 theorem broadcast_is (own : U32) :
     ∃ d, server.reply.broadcast own = ok d ∧
-      DestIs d own server.reply.BROADCAST 68#u16 .Broadcast :=
+      DestIs d (DhcpAddress.addr own) DhcpAddress.broadcast 68#u16 .Broadcast :=
   ⟨_, broadcast_eq own, { source := rfl, destination := rfl, port := rfl, link := rfl }⟩
 
 end DhcpServerRoute

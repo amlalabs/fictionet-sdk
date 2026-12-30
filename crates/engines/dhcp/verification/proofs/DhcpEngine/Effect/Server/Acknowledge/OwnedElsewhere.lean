@@ -1,3 +1,4 @@
+import DhcpEngine.Record.Address
 import FictionetEngineDhcp
 
 /-! # `acknowledge::owned_elsewhere`, the one place proofs read it
@@ -11,6 +12,7 @@ lemma. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
+open DhcpAddress (num)
 
 set_option autoImplicit false
 
@@ -24,9 +26,10 @@ def keptOf : server.LeaseState → Bool
 /-- The effect lemma of `acknowledge::owned_elsewhere`. -/
 theorem owned_elsewhere_eq (config : server.config.Config) (b : server.Binding) (now : U64)
     {act auth : Bool} (ha : server.table.active b now = ok act)
-    (hu : server.receive.authority config b.address = ok auth) :
+    (hu : server.receive.authority config (num b.address) = ok auth) :
     server.acknowledge.owned_elsewhere config b now = ok (keptOf b.state && !act && !auth) := by
   unfold server.acknowledge.owned_elsewhere
+  simp only [DhcpAddress.to_bits_eq, bind_ok]
   cases hs : b.state <;> simp [ha, hu, keptOf]
 
 end DhcpServerAck

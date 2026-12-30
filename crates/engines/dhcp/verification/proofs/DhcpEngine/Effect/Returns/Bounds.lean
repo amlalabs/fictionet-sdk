@@ -1,4 +1,5 @@
 import DhcpEngine.PublicReturns
+import DhcpEngine.Effect.Builder.Checks
 import DhcpEngine.Effect.Returns.BuildIn
 
 /-! # Clock and timer bounds set by construction -/
@@ -65,22 +66,8 @@ private theorem waits_checked {b : builder.Builder A} {w : setup.Waits}
     split at run
     · cases ok_inj run
   iterate 4 obtain ⟨_, -, run⟩ := try_ok run
-  unfold builder.waits at run
-  have most : (4611686018427387904#u64 / 1000#u64 : Result U64) = ok 4611686018427387#u64 := rfl
-  obtain ⟨a, col, run⟩ := bind_eq_ok.mp run
-  cases a with
-  | none => simp [DhcpEngineClient.limit_eq, most] at run
-  | some a =>
-    obtain ⟨d, nak, run⟩ := bind_eq_ok.mp run
-    cases d with
-    | none => simp [DhcpEngineClient.limit_eq, most] at run
-    | some d =>
-      obtain ⟨l, -, run⟩ := bind_eq_ok.mp run
-      cases l with
-      | none => cases ok_inj run
-      | some l =>
-        obtain rfl := core.result.Result.Ok.inj (ok_inj run)
-        exact ⟨ms_checked col, ms_checked nak⟩
+  have waits := waits_ok run
+  exact ⟨ms_checked waits.collect, ms_checked waits.nak_backoff⟩
 
 private theorem store_times {s : setup.Settings} {w : setup.Waits} {t : U64} {v u : Slice U8}
     {rows rows' : Slice server.config.Span} {cfg : ClientConfig}
@@ -116,7 +103,7 @@ theorem built_clock {b : builder.Builder A} {t : U64} {arenas : Arenas B M O Q V
   obtain ⟨saved, store, run⟩ := bind_eq_ok.mp run
   simp only [uncurry] at run
   obtain ⟨copy, copy'⟩ := store_times store
-  iterate 8 obtain ⟨_, -, run⟩ := bind_eq_ok.mp run
+  iterate 9 obtain ⟨_, -, run⟩ := bind_eq_ok.mp run
   obtain rfl := core.result.Result.Ok.inj (ok_inj run)
   exact {
     time := by change 0 ≤ (2:Nat)^62; decide

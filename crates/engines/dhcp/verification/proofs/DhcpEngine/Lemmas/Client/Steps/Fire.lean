@@ -11,6 +11,7 @@ import DhcpEngine.Effect.Client.EmitSelected
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
+open DhcpAddress (num)
 
 namespace DhcpEngineClient
 
@@ -467,7 +468,7 @@ theorem begin_renewal_spec {OUT : Nat}
   have hfields : send.xid = xid ∧ send.kind = SendType.Request ∧
       send.ciaddr = l.configuration.address ∧ send.server_id = none ∧
       send.requested_ip = none ∧
-      send.destination = (if rebinding then BROADCAST else l.server) ∧
+      send.destination = (if rebinding then DhcpAddress.broadcast else l.server) ∧
       send.source = l.configuration.address := by
     rw [hs]
     unfold DhcpEngineSend.messageOf
@@ -534,8 +535,8 @@ theorem fire_renew_spec {OUT : Nat}
     (hq : Queued inst OUT self.outputs xs) (hroom : xs.length < OUT)
     (hp : self.phase = Phase.Bound) (hl : self.lease = some l) (hc : self.candidate = none)
     (vals : Slice U8)
-    (hknown : ∀ a, self.config.known_server = some a → Dhcp.hostAddress (ofU32 a) = true)
-    (hsrv : l.server ≠ BROADCAST)
+    (hknown : ∀ a, self.config.known_server = some a → Dhcp.hostAddress (ofU32 (num a)) = true)
+    (hsrv : DhcpEngineSend.ipOf l.server ≠ Dhcp.limitedBroadcast)
     (hn : self.now.val ≤ 2 ^ 62) (he : self.entropy_index.val ≤ 2 ^ 62)
     (hnotexp : Dhcp.ltT (some self.now.val) (l.expires.map (·.val)) = true)
     (ht1 : l.t1 = some t1) (hdue : t1.val ≤ self.now.val)
@@ -609,7 +610,7 @@ theorem fire_rebind_spec {OUT : Nat}
     (hq : Queued inst OUT self.outputs xs) (hroom : xs.length < OUT)
     (hp : self.phase = Phase.Renewing) (hl : self.lease = some l) (hc : self.candidate = none)
     (vals : Slice U8)
-    (hknown : ∀ a, self.config.known_server = some a → Dhcp.hostAddress (ofU32 a) = true)
+    (hknown : ∀ a, self.config.known_server = some a → Dhcp.hostAddress (ofU32 (num a)) = true)
     (hn : self.now.val ≤ 2 ^ 62) (he : self.entropy_index.val ≤ 2 ^ 62)
     (hnotexp : Dhcp.ltT (some self.now.val) (l.expires.map (·.val)) = true)
     (ht2 : l.t2 = some t2) (hdue : t2.val ≤ self.now.val)

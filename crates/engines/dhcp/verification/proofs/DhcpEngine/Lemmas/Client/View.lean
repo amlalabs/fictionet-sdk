@@ -41,11 +41,14 @@ themselves. -/
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpEngineClient (phaseOf leaseOf ofU32 ofU8 ofU16 ofBytes)
+open DhcpAddress (num)
 
 namespace DhcpClientView
 
-abbrev Action (B : Type) := Dhcp.ClientAction U64 (Received B) U32 ProbeResult (Command B)
-abbrev Port (B : Type) := Dhcp.ClientPort U64 (Received B) U32 ProbeResult (Command B)
+abbrev Action (B : Type) := Dhcp.ClientAction U64 (Received B) core.net.ip_addr.Ipv4Addr ProbeResult
+  (Command B)
+abbrev Port (B : Type) := Dhcp.ClientPort U64 (Received B) core.net.ip_addr.Ipv4Addr ProbeResult
+  (Command B)
 abbrev Observation (B : Type) := Dhcp.ClientObservation (Received B) (Output B)
 
 
@@ -166,12 +169,12 @@ def stateOf (c : Client B M O Q V W S) (g : Ghost) : Dhcp.ClientState where
   sentAt := c.request_at.val
   processStartedAt := c.started_at.val
   discoverSecs := ofU16 c.discover_secs
-  discoverDst := ofU32 c.discover_destination
+  discoverDst := ofU32 (num c.discover_destination)
   offers := if holdsOffers c.phase then g.offers else []
   chosen := c.chosen.map fun o => msgOf asRef o.message
   lease := c.lease.map leaseOf
   remembered := if usesLease c.phase then c.lease.map leaseOf else c.remembered.map leaseOf
-  informAddr := c.inform_address.map ofU32
+  informAddr := c.inform_address.map DhcpEngineSend.ipOf
   unicastLeft := 0
   lastDst := g.lastDst
   broadcastTried := g.broadcastTried
@@ -193,7 +196,7 @@ def sendsIn (c c' : Client B M O Q V W S) : List Send :=
 /-- What a send is, in a step from `s` on event `e` (the `ClientSend` the
 spec's step for that event names). -/
 def labelOf (s : Dhcp.ClientState) (e : Dhcp.ClientEvent) (send : Send) : Dhcp.ClientSend :=
-  let dst := ofU32 send.destination
+  let dst := ofU32 (num send.destination)
   match e with
   | .boot none _ => .discover dst
   | .boot (some l) _ => .requestInitReboot l.addr
@@ -321,7 +324,7 @@ def commandEvent (cmd : Command B) (c c₁ : Client B M O Q V W S) : Dhcp.Client
     match c₁.phase with
     | .InitReboot => .begin (c₁.remembered.map leaseOf) now
     | _ => .begin none now
-  | .Inform a => .startInform (ofU32 a) now
+  | .Inform a => .startInform (ofU32 (num a)) now
   | .RenewEarly => .timeT1 now
   | .Release => .release now
 

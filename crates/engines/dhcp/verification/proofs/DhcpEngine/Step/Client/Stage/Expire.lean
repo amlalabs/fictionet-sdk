@@ -33,7 +33,7 @@ remembered lease, the chosen offer, the offers, the lease under check and the
 INFORM address are gone; the rest stays. -/
 theorem restart_state (c : Client B M O Q V W S) (g : Ghost) (t ei : U64)
     (a : O) (q : fictionet_core.queue.Ring (Output B) Q)
-    (pa : Option U32) :
+    (pa : Option core.net.ip_addr.Ipv4Addr) :
     stateOf asRef inst { c with
         previous_address := pa, outputs := q,
         next_at := some t, choose_at := none, phase := Phase.Init, entropy_index := ei,
@@ -48,7 +48,7 @@ theorem restart_state (c : Client B M O Q V W S) (g : Ghost) (t ei : U64)
 retransmission context and keeps the last 'xid'. -/
 theorem init_state_facts (c : Client B M O Q V W S) (g : Ghost) (t ei : U64)
     (a : O) (q : fictionet_core.queue.Ring (Output B) Q)
-    (pa : Option U32) :
+    (pa : Option core.net.ip_addr.Ipv4Addr) :
     let c₂ : Client B M O Q V W S := { c with
         previous_address := pa, outputs := q,
         next_at := some t, choose_at := none, phase := Phase.Init, entropy_index := ei,
@@ -64,7 +64,8 @@ client's own state. -/
 theorem restart_round (config : ClientConfig) (vals : Slice U8) (entropy : E) (g : Ghost)
     (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S)))
     (c : Client B M O Q V W S) (t ei : U64) (a : O)
-    (q : fictionet_core.queue.Ring (Output B) Q) (pa : Option U32) (pushed : List (Output B))
+    (q : fictionet_core.queue.Ring (Output B) Q) (pa : Option core.net.ip_addr.Ipv4Addr)
+    (pushed : List (Output B))
     (hinv : Inv asRef inst OUT EInst config vals entropy c g T)
     (hq : Queued inst OUT q (itemsOf inst c.outputs ++ pushed))
     (hroom : pushed.length ≤ unchecked c)

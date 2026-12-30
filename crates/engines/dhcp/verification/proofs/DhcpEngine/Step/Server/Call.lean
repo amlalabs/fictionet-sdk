@@ -23,6 +23,7 @@ contracts and `NewContract`. -/
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerStep
+open DhcpAddress (num)
 
 namespace DhcpServerCall
 
@@ -54,11 +55,12 @@ nothing the spec sees and is for a `Refusal`; any other outcome is a step
 `ServerStepOk` allows. -/
 def RecvAnswers (inst : server.Memory M B O D Pl J)
     (config : server.config.Config) (s : server.Server M B O D Pl J) (payload : Slice U8)
-    (iface : U32) (out : Slice U8) (o : server.Outcome) (s' : server.Server M B O D Pl J)
+    (iface : core.net.ip_addr.Ipv4Addr) (out : Slice U8) (o : server.Outcome)
+    (s' : server.Server M B O D Pl J)
     (out' : Slice U8) : Prop :=
   Inv inst config s' ∧ s'.now_ms = s.now_ms ∧
   (o = .Refused → dbOf inst s' = dbOf inst s ∧ Refusal inst config s payload out) ∧
-  (o ≠ .Refused → Dhcp.ServerStepOk (selfOf config) (specCfg config) (nowOf s) (ip iface)
+  (o ≠ .Refused → Dhcp.ServerStepOk (selfOf config) (specCfg config) (nowOf s) (ip (num iface))
     (dbOf inst s) (msgOf (octs payload.val)) (replyOf (msgOf (octs payload.val)) o out')
     (dbOf inst s'))
 
@@ -83,12 +85,13 @@ theorem inv_withJoined {inst : server.Memory M B O D Pl J}
 joined-value arena is no part of `Holds`. -/
 theorem recv_of_answers {inst : server.Memory M B O D Pl J}
     {config : server.config.Config} {s : server.Server M B O D Pl J} {t : J} {payload : Slice U8}
-    {iface : U32} {out : Slice U8} {o : server.Outcome} {s' : server.Server M B O D Pl J}
+    {iface : core.net.ip_addr.Ipv4Addr} {out : Slice U8} {o : server.Outcome}
+    {s' : server.Server M B O D Pl J}
     {out' : Slice U8}
-    (h : Answers inst config (withJoined s t) (msgOf (octs payload.val)) iface o s' out' ∧
-      Holds inst config (withJoined s t) (msgOf (octs payload.val)) iface o s' out') :
+    (h : Answers inst config (withJoined s t) (msgOf (octs payload.val)) (num iface) o s' out' ∧
+      Holds inst config (withJoined s t) (msgOf (octs payload.val)) (num iface) o s' out') :
     RecvAnswers inst config s payload iface out o s' out' ∧
-      Holds inst config s (msgOf (octs payload.val)) iface o s' out' := by
+      Holds inst config s (msgOf (octs payload.val)) (num iface) o s' out' := by
   obtain ⟨⟨hinv, hnow, hrefused, hstep⟩, hholds⟩ := h
   refine ⟨⟨hinv, hnow, fun ho => ?_, hstep⟩, hholds⟩
   obtain ⟨hdb, hwhy⟩ := hrefused ho
@@ -97,13 +100,13 @@ theorem recv_of_answers {inst : server.Memory M B O D Pl J}
 /-- `receive`'s answer when it is silent on a message with 'op' BOOTREPLY. -/
 theorem silent_recv {inst : server.Memory M B O D Pl J}
     {config : server.config.Config} {s : server.Server M B O D Pl J} (t : J) (payload : Slice U8)
-    (iface : U32) (out : Slice U8) (hinv : Inv inst config (withJoined s t))
+    (iface : core.net.ip_addr.Ipv4Addr) (out : Slice U8) (hinv : Inv inst config (withJoined s t))
     (hop : (msgOf (octs payload.val)).op = .bootReply) :
     RecvAnswers inst config s payload iface out .Silent (withJoined s t) out ∧
-      Holds inst config s (msgOf (octs payload.val)) iface .Silent (withJoined s t) out :=
+      Holds inst config s (msgOf (octs payload.val)) (num iface) .Silent (withJoined s t) out :=
   ⟨⟨hinv, rfl, fun h => server.Outcome.noConfusion h,
     fun _ => silent_step_ok _ _ _ _ _ _ hop⟩,
-    DhcpServerShouldR.holds_none inst config s _ iface _ _ out rfl (fun _ h => h)⟩
+    DhcpServerShouldR.holds_none inst config s _ (num iface) _ _ out rfl (fun _ h => h)⟩
 
 /-- Every `receive` from an invariant state answers as `RecvAnswers` says,
 and keeps `Holds` on the spec's reading of the payload. -/
@@ -111,15 +114,15 @@ theorem receive_answers {inst : server.Memory M B O D Pl J}
     (hr : ReadContract) (hd : DiscoverContract inst) (hq : RequestContract inst)
     (hl : DeclineContract inst) (he : ReleaseContract inst) (hi : InformContract inst)
     (laws : Laws inst) {config : server.config.Config} {s : server.Server M B O D Pl J}
-    {payload : Slice U8} {iface : U32} {out : Slice U8} {o : server.Outcome}
+    {payload : Slice U8} {iface : core.net.ip_addr.Ipv4Addr} {out : Slice U8} {o : server.Outcome}
     {s' : server.Server M B O D Pl J} {out' : Slice U8} (hinv : Inv inst config s)
     (h : server.Server.receive inst s payload iface out = ok (o, s', out')) :
     RecvAnswers inst config s payload iface out o s' out' ∧
-      Holds inst config s (msgOf (octs payload.val)) iface o s' out' := by
+      Holds inst config s (msgOf (octs payload.val)) (num iface) o s' out' := by
   have hnone : ∀ (o1 : server.Outcome) (s1 : server.Server M B O D Pl J) (out1 : Slice U8),
       replyOf (msgOf (octs payload.val)) o1 out1 = none → offersOf inst s1 = offersOf inst s →
-      Holds inst config s (msgOf (octs payload.val)) iface o1 s1 out1 :=
-    fun o1 s1 out1 hr ho => DhcpServerShouldR.holds_none inst config s _ iface o1 s1 out1 hr
+      Holds inst config s (msgOf (octs payload.val)) (num iface) o1 s1 out1 :=
+    fun o1 s1 out1 hr ho => DhcpServerShouldR.holds_none inst config s _ (num iface) o1 s1 out1 hr
       (fun _ h => ho ▸ h)
   -- what every run past the length check has: the joined arena read, the
   -- invariant kept, and for a request the premises of its method
@@ -179,15 +182,15 @@ theorem receive_answers {inst : server.Memory M B O D Pl J}
     · exact Or.inr (Or.inl hv)
     · exact Or.inr (Or.inr (Or.inl hv))
   | discover hlen hmut hrd hk hc =>
-    exact recv_of_answers (hd config _ _ _ iface out _ _ _ (prem hlen hmut hrd) hk hc)
+    exact recv_of_answers (hd config _ _ _ (num iface) out _ _ _ (prem hlen hmut hrd) hk hc)
   | request hlen hmut hrd hk hc =>
-    exact recv_of_answers (hq config _ _ _ iface out _ _ _ (prem hlen hmut hrd) hk hc)
+    exact recv_of_answers (hq config _ _ _ (num iface) out _ _ _ (prem hlen hmut hrd) hk hc)
   | decline hlen hmut hrd hk hc =>
-    exact recv_of_answers (hl config _ _ _ iface out _ _ (prem hlen hmut hrd) hk hc)
+    exact recv_of_answers (hl config _ _ _ (num iface) out _ _ (prem hlen hmut hrd) hk hc)
   | release hlen hmut hrd hk hc =>
-    exact recv_of_answers (he config _ _ _ iface out _ _ (prem hlen hmut hrd) hk hc)
+    exact recv_of_answers (he config _ _ _ (num iface) out _ _ (prem hlen hmut hrd) hk hc)
   | inform hlen hmut hrd hk hc =>
-    exact recv_of_answers (hi config _ _ _ iface out _ _ (prem hlen hmut hrd) hk hc)
+    exact recv_of_answers (hi config _ _ _ (num iface) out _ _ (prem hlen hmut hrd) hk hc)
   | silent hlen hmut hrd hk =>
     obtain ⟨hinv1, -, hv⟩ := joined hmut hrd
     obtain ⟨hreq, -, -⟩ := hv
@@ -197,7 +200,8 @@ theorem receive_answers {inst : server.Memory M B O D Pl J}
 /-- A `receive` that answers as `RecvAnswers` says is `CallOk`. -/
 theorem call_ok_of_answers (inst : server.Memory M B O D Pl J)
     (config : server.config.Config) (s : server.Server M B O D Pl J) (payload : Slice U8)
-    (iface : U32) (out : Slice U8) (o : server.Outcome) (s' : server.Server M B O D Pl J)
+    (iface : core.net.ip_addr.Ipv4Addr) (out : Slice U8) (o : server.Outcome)
+    (s' : server.Server M B O D Pl J)
     (out' : Slice U8) (h : RecvAnswers inst config s payload iface out o s' out') :
     CallOk inst config s (.recv payload iface out) (.received o out') s' := by
   obtain ⟨hinv, hnow, hrefused, hstep⟩ := h

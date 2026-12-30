@@ -16,6 +16,7 @@ open DhcpEngineClient (phaseOf leaseOf ofU32 ofU8 ofU16 ofBytes)
 namespace DhcpClientStageRenew
 
 open DhcpClientView
+open DhcpAddress (num)
 
 section RetryRequest
 
@@ -48,7 +49,8 @@ theorem retry_requesting_ok
     have := hfresh.2.1; rw [hst.draws]; unfold retryDraws; split <;> omega
   obtain ⟨rb⟩ :=
     retry_backoff_inv asRef cl inst EInst entropy c c₁ x i ei2
-      (.Select o.message.reading.header.xid o.server o.message.reading.header.yiaddr) nofun
+      (.Select o.message.reading.header.xid o.server
+        (DhcpAddress.addr o.message.reading.header.yiaddr)) nofun
       hinv.queue hroom hinv.now_le he2 hst.tries hst.send (by rw [hp]; nofun)
       (resend_requesting asRef cl inst (retryClient c x i ei2) o hp ho)
   have hc₁ := rb.client_eq
@@ -70,15 +72,16 @@ theorem retry_requesting_ok
   have hiv : i.val = count + 2 := by rw [hst.tries, htc]
   have hne1 : i ≠ 1#u64 := fun h => by rw [h] at hiv; simp at hiv
   have hgt : i > 1#u64 := (UScalar.lt_equiv _ _).2 (by show 1 < i.val; omega)
-  have hbc : ofU32 BROADCAST = Dhcp.limitedBroadcast := DhcpEngineSend.u32Of_broadcast
-  have hdst : send.destination = BROADCAST := by
+  have hbc : ofU32 (num DhcpAddress.broadcast) = Dhcp.limitedBroadcast :=
+    DhcpEngineSend.ipOf_broadcast
+  have hdst : send.destination = DhcpAddress.broadcast := by
     rw [hsend]; simp [DhcpEngineSend.expectedSend, DhcpEngineSend.selectDest, retryClient, hgt]
   have hxs : send.xid = x := by
     rw [hsend]; simp [DhcpEngineSend.expectedSend, retryClient, hne1]
   have hmx : (DhcpEngineSend.sendToMessage c.config vals.val send).xid = ofU32 x := by
     show DhcpEngineSend.u32Of send.xid = _; rw [hxs]; rfl
   have hmdst : (DhcpEngineSend.sendToDest send).dstIp = Dhcp.limitedBroadcast := by
-    show DhcpEngineSend.u32Of send.destination = _; rw [hdst]; exact hbc
+    show DhcpEngineSend.u32Of (num send.destination) = _; rw [hdst]; exact hbc
   have hprl : send.prl = .Configured := by rw [hsend]; rfl
   have hsph : (stateOf asRef inst c g).phase = .requesting := by simp [stateOf, hp, phaseOf]
   have hsch : (stateOf asRef inst c g).chosen = some (msgOf asRef o.message) := by
@@ -87,7 +90,7 @@ theorem retry_requesting_ok
   have hlbl : labelOf (stateOf asRef inst c g) (.retransmit c.now.val) send =
       .requestSelecting (msgOf asRef o.message) (stateOf asRef inst c g).discoverSecs
         Dhcp.limitedBroadcast true := by
-    simp [labelOf, hsph, hsch, hdst, hbc]
+    simp [labelOf, hsph, hsch, hdst, Dhcp.limitedBroadcast]
   have hg : ghostNext g (stateOf asRef inst c g) (.retransmit c.now.val) c₁
       (outsOf inst c vals (stateOf asRef inst c g) (.retransmit c.now.val) [send]) =
       { g with lastDst := Dhcp.limitedBroadcast, broadcastTried := true } := by
@@ -115,11 +118,12 @@ theorem retry_requesting_ok
       { g with lastDst := Dhcp.limitedBroadcast, broadcastTried := true }).retryWaiting = true := by
     rw [hstate]; simpa [Dhcp.ClientState.retryWaiting] using hwait
   have hkts : DhcpEngineSend.kindToClientSend (retryClient c x i ei2) (msgOf asRef o.message)
-      (.Select o.message.reading.header.xid o.server o.message.reading.header.yiaddr) =
+      (.Select o.message.reading.header.xid o.server
+        (DhcpAddress.addr o.message.reading.header.yiaddr)) =
       .requestSelecting (msgOf asRef o.message) (stateOf asRef inst c g).discoverSecs
         Dhcp.limitedBroadcast true := by
     simp [DhcpEngineSend.kindToClientSend, DhcpEngineSend.selectDest, retryClient, hgt, hne1,
-      stateOf, DhcpEngineSend.u16Of, DhcpEngineSend.u32Of_broadcast]
+      stateOf, DhcpEngineSend.u16Of, DhcpEngineSend.ipOf_broadcast]
   have hoffer := (hinv.shape.chosen_ok o ho).1
   refine ⟨stageConcl_one asRef inst EInst c.config vals entropy g T c c₁ _ ?inv ?step, ?grow⟩
   case grow =>
@@ -246,7 +250,9 @@ theorem retry_requesting_ok
             send vals.val (fun a b d h => by
               cases h
               obtain ⟨_, hyi, hsid, hxid⟩ := hoffer
-              exact ⟨hxid, hsid, hyi⟩) hm
+              refine ⟨hxid, hsid.trans ?_, hyi⟩
+              rw [DhcpEngineSend.ipOf, DhcpAddress.num_addr]
+              rfl) hm
         · show Dhcp.ClientDestOk (labelOf (stateOf asRef inst c g) (.retransmit c.now.val) send) _ _
           rw [hlbl, ← hkts]
           refine DhcpEngineSend.message_client_dest_ok asRef cl inst _ _ (msgOf asRef o.message)

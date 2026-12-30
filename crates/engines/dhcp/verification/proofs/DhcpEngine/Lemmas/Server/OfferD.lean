@@ -17,6 +17,7 @@ read changes (`sameLeases`). -/
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerPoolsD DhcpServerTableD
+open DhcpAddress (num)
 
 namespace DhcpServerOfferD
 
@@ -40,10 +41,11 @@ theorem hold_table_spec (rows : Slice server.Offer) (len : Usize) (offer : serve
       | some n => n.val ≤ rows'.val.length ∧
         ∃ kept : List server.Offer, rows'.val.take n.val = kept ++ [offer] ∧
           kept.Sublist (rows.val.take len.val) ∧
-          ∀ o ∈ kept, DhcpServerEffect.replacedKept offer.pool offer.key offer.address o = true
+          ∀ o ∈ kept, DhcpServerEffect.replacedKept offer.pool offer.key
+            (num offer.address) o = true
       | none => rows'.val.take len.val = rows.val.take len.val := by
   obtain ⟨kept, rows1, h1, hl1, hkl, ht1⟩ := DhcpServerDrop.drop_client_offers_spec rows len
-    offer.pool offer.key offer.address hlen hrows hk
+    offer.pool offer.key (num offer.address) hlen hrows hk
   by_cases hroom' : kept.val < rows1.val.length
   · obtain ⟨k2, -, hk2v⟩ := DhcpServerEffect.next kept (by have := rows1.property; omega)
     have hrun := DhcpServerEffect.HoldRun.room kept rows1 h1 hroom' k2 hk2v
@@ -58,7 +60,7 @@ theorem hold_table_spec (rows : Slice server.Offer) (len : Usize) (offer : serve
     -- no row went: every row was kept
     have hkeq : kept.val = len.val := by omega
     have hlenf : ((rows.val.take len.val).filter
-        (DhcpServerEffect.replacedKept offer.pool offer.key offer.address)).length =
+        (DhcpServerEffect.replacedKept offer.pool offer.key (num offer.address))).length =
         (rows.val.take len.val).length := by
       rw [← ht1, List.length_take, List.length_take]
       omega
@@ -76,7 +78,8 @@ structure HoldSpec (inst : server.Memory M B O D Pl J)
   now_ms : s'.now_ms = s.now_ms
   same_leases : (dbOf inst s).sameLeases (dbOf inst s')
   when_held : held = true → offer ∈ offersOf inst s' ∧ ∀ o ∈ offersOf inst s', o = offer ∨
-    (o ∈ offersOf inst s ∧ DhcpServerEffect.replacedKept offer.pool offer.key offer.address o = true)
+    (o ∈ offersOf inst s ∧ DhcpServerEffect.replacedKept offer.pool offer.key
+      (num offer.address) o = true)
   when_not_held : held = false → offersOf inst s' = offersOf inst s
 
 /-- `Server::hold` keeps the invariant and the clock and changes only the
@@ -209,7 +212,7 @@ theorem hold_spec (inst : server.Memory M B O D Pl J)
       }
     by_cases hlt : s.now_ms < offer.held_until_ms
     · obtain ⟨p2, hmk, hpg2, hpc2⟩ := DhcpServerPlacesInv.mark_noncount_inv inst laws sMid
-        offer.address .Held (Or.inr (Or.inr (Or.inl rfl)))
+        (num offer.address) .Held (Or.inr (Or.inr (Or.inl rfl)))
         ⟨hpg1.sum, hpg1.len, hpg1.links⟩ ⟨hpc1.recorded, hpc1.live⟩
       rw [(DhcpServerRecv.hold_effect inst s offer _).2 (.held_marked hunm hmut ht hlt hmk)] at h
       simp only [Result.ok.injEq, Prod.mk.injEq] at h

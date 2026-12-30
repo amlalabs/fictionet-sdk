@@ -1,5 +1,6 @@
 import FictionetEngineDhcp.Groups.Client_prepare_discover
 import DhcpEngine.Effect.Result
+import DhcpEngine.Record.Address
 import FictionetEngineDhcp.Groups.Entropy
 
 /-! # `Client::prepare_discover`, the one place proofs read it
@@ -26,11 +27,12 @@ variable {B M O Q V W S E : Type _}
 inductive PrepareDiscoverRun (c : Client B M O Q V W S) (old : U32) :
     Client B M O Q V W S → Prop
   | same (xid : c.xid = old) :
-      PrepareDiscoverRun c old { c with discover_destination := BROADCAST }
+      PrepareDiscoverRun c old { c with discover_destination := DhcpAddress.broadcast }
   | fresh {secs : U16} {c₁ : Client B M O Q V W S} (xid : c.xid ≠ old)
       (elapsed : Client.elapsed asRef cl inst c = ok secs)
       (clear : Client.clear_offers asRef cl inst { c with discover_secs := secs } = ok c₁) :
-      PrepareDiscoverRun c old { c₁ with choose_at := none, discover_destination := BROADCAST }
+      PrepareDiscoverRun c old { c₁ with choose_at := none, discover_destination :=
+        DhcpAddress.broadcast }
 
 /-- The effect lemma of `Client::prepare_discover`. -/
 theorem prepare_discover_effect (c : Client B M O Q V W S) (old : U32)
@@ -38,6 +40,7 @@ theorem prepare_discover_effect (c : Client B M O Q V W S) (old : U32)
     Client.prepare_discover asRef cl inst c old = ok c' ↔
       PrepareDiscoverRun asRef cl inst c old c' := by
   unfold Client.prepare_discover
+  simp only [DhcpAddress.broadcast_eq, bind_ok]
   constructor
   · intro h
     by_cases hx : c.xid = old

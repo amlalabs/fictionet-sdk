@@ -13,6 +13,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpEngineClient (phaseOf leaseOf ofU32 ofU8 ofU16 ofBytes)
 open DhcpClientView
+open DhcpAddress (num)
 
 namespace DhcpClientStart
 
@@ -55,20 +56,20 @@ theorem broadcast_not_host : Dhcp.hostAddress Dhcp.limitedBroadcast = false := b
 /-- The known server or broadcast destination is the limited broadcast
 address exactly when no server is known. -/
 theorem knownDest_broadcast (cfg : ClientConfig)
-    (hk : ∀ a, cfg.known_server = some a → Dhcp.hostAddress (ofU32 a) = true) :
-    (ofU32 (DhcpEngineSend.knownDest false cfg.known_server) == Dhcp.limitedBroadcast) =
+    (hk : ∀ a, cfg.known_server = some a → Dhcp.hostAddress (ofU32 (num a)) = true) :
+    (ofU32 (num (DhcpEngineSend.knownDest false cfg.known_server)) == Dhcp.limitedBroadcast) =
       cfg.known_server.isNone := by
   unfold DhcpEngineSend.knownDest
   cases hs : cfg.known_server with
   | none =>
     simp only [Bool.false_eq_true, ↓reduceIte, Option.isNone_none, beq_iff_eq]
-    exact DhcpEngineSend.u32Of_broadcast
+    exact DhcpEngineSend.ipOf_broadcast
   | some a =>
     simp only [Bool.false_eq_true, ↓reduceIte, Option.isNone_some]
     have hh := hk a hs
-    cases hb : (ofU32 a == Dhcp.limitedBroadcast)
+    cases hb : (ofU32 (num a) == Dhcp.limitedBroadcast)
     · rfl
-    · have he : ofU32 a = Dhcp.limitedBroadcast := by simpa using hb
+    · have he : ofU32 (num a) = Dhcp.limitedBroadcast := by simpa using hb
       rw [he, broadcast_not_host] at hh
       cases hh
 

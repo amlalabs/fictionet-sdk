@@ -41,7 +41,7 @@ structure Copied (s : setup.Settings) (waits : setup.Waits) (cfg : ClientConfig)
   client_id : HeldId vals s.client_id cfg.client_id
   request_list : HeldMaybe vals s.request_list cfg.prl
   vendor_class : HeldMaybe vals s.vendor_class cfg.vendor_class
-  requested_lease : cfg.requested_lease = s.requested_lease
+  requested_lease : cfg.requested_lease = waits.requested_lease
   known_server : cfg.known_server = s.known_server
   message_bytes : cfg.maximum_size = s.message_bytes
   bound_lease_least : cfg.lease_seconds_min = waits.lease_s

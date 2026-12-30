@@ -1,3 +1,4 @@
+import DhcpEngine.Record.Address
 import FictionetEngineDhcp.Groups.Client_bind
 import DhcpEngine.Effect.Result
 
@@ -29,13 +30,14 @@ variable {B M O Q V W S : Type _}
 
 /-- The last part of a bind: a notice when the address held before differs
 from the lease's. -/
-inductive BindAnnounce (address : U32) (c : Client B M O Q V W S) :
+inductive BindAnnounce (address : core.net.ip_addr.Ipv4Addr) (c : Client B M O Q V W S) :
     Client B M O Q V W S → Prop
   | first (previous : c.previous_address = none) :
       BindAnnounce address c { c with previous_address := none }
-  | same {old : U32} (previous : c.previous_address = some old) (eq : old = address) :
+  | same {old : core.net.ip_addr.Ipv4Addr} (previous : c.previous_address = some old)
+      (eq : old = address) :
       BindAnnounce address c { c with previous_address := none }
-  | changed {old : U32} {c₁ : Client B M O Q V W S}
+  | changed {old : core.net.ip_addr.Ipv4Addr} {c₁ : Client B M O Q V W S}
       (previous : c.previous_address = some old) (ne : old ≠ address)
       (notice : Client.notice asRef cl inst { c with previous_address := none }
         (Notice.AddressChanged old address) = ok c₁) :
@@ -65,7 +67,7 @@ theorem bind_effect (c c' : Client B M O Q V W S) :
   constructor
   · intro h
     unfold Client.bind at h
-    simp only [core.option.Option.take] at h
+    simp only [core.option.Option.take, DhcpAddress.to_bits_eq, bind_ok] at h
     cases hc : c.candidate with
     | none =>
       simp only [hc] at h
@@ -85,16 +87,18 @@ theorem bind_effect (c c' : Client B M O Q V W S) :
         exact .first hp
       | some old =>
         simp only [hp] at h
-        change (if old != l.configuration.address then _ else _) = _ at h
         by_cases hne : old = l.configuration.address
-        · simp only [hne, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at h
+        · simp only [uncurry_apply_pair, hne, bne_self_eq_false, Bool.false_eq_true,
+            ↓reduceIte] at h
           rw [← ok_inj h]
           exact .same hp hne
-        · have hb : (old != l.configuration.address) = true := by simp [hne]
-          simp only [hb, ↓reduceIte] at h
+        · have hb : (DhcpAddress.num old != DhcpAddress.num l.configuration.address) = true := by
+            simp [hne]
+          simp only [uncurry_apply_pair, hb, ↓reduceIte] at h
           exact .changed hp hne h
   · intro run
     unfold Client.bind
+    simp only [DhcpAddress.to_bits_eq, bind_ok]
     cases run with
     | none hc =>
       simp only [hc]
@@ -106,13 +110,10 @@ theorem bind_effect (c c' : Client B M O Q V W S) :
       cases ha with
       | first hp => rw [hp]; rfl
       | same hp he =>
-        rw [hp]
-        change (if _ != _ then _ else _) = _
-        simp only [he, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+        simp only [hp, core.option.Option.take, uncurry_apply_pair, he, bne_self_eq_false,
+          Bool.false_eq_true, ↓reduceIte]
       | changed hp hne hn =>
-        have hb : (_ != _) = true := bne_iff_ne.mpr hne
-        rw [hp]
-        change (if _ != _ then _ else _) = _
-        simp only [hb, ↓reduceIte, hn]
+        have hb : (_ != _) = true := bne_iff_ne.mpr (mt DhcpAddress.num_inj.mp hne)
+        simp only [hp, core.option.Option.take, uncurry_apply_pair, hb, ↓reduceIte, hn]
 
 end DhcpEffect

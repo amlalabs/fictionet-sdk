@@ -3,6 +3,7 @@ import FictionetEngineDhcp.Groups.setup_write_addresses_loop
 import FictionetEngineDhcp.Groups.setup_write_each_loop
 import FictionetEngineDhcp.Groups.setup_Coded
 import DhcpEngine.Effect.Result
+import DhcpEngine.Record.Address
 import DhcpEngine.Effect.Send.Defs
 
 /-! # How the builder writes a program's lists to the client's memory
@@ -149,7 +150,8 @@ theorem write_maybe_ok {x : Option (Slice U8)} {v w : Slice U8} {at_ next : Usiz
     have wrote := write_ok write
     exact ⟨wrote.keeps, wrote.after, fun z later => ⟨s, rfl, wrote.held z later⟩⟩
 
-private theorem write_addresses_loop_ok (x : Slice U32) (at_ : Usize) (n : Nat) :
+private theorem write_addresses_loop_ok (x : Slice core.net.ip_addr.Ipv4Addr) (at_ : Usize)
+    (n : Nat) :
     ∀ (v w : Slice U8) (i : Usize), x.val.length - i.val = n →
       setup.write_addresses_loop x v at_ i = ok w → Keeps at_.val v w := by
   induction n with
@@ -163,11 +165,10 @@ private theorem write_addresses_loop_ok (x : Slice U32) (at_ : Usize) (n : Nat) 
     have more : i < Slice.len x := by change i.val < x.val.length; omega
     rw [setup.write_addresses_loop, ite_eq_left more] at run
     obtain ⟨a, -, run⟩ := bind_eq_ok.mp run
-    simp only [lift, bind_ok] at run
+    simp only [DhcpAddress.octets_eq, lift, bind_ok] at run
     obtain ⟨m, -, run⟩ := bind_eq_ok.mp run
     obtain ⟨p, place, run⟩ := bind_eq_ok.mp run
     obtain ⟨⟨⟨s, q⟩, u⟩, write, run⟩ := bind_eq_ok.mp run
-    rw [uncurry_apply_pair] at run
     obtain ⟨j, step, run⟩ := bind_eq_ok.mp run
     have place := add_ok place
     have step : j.val = i.val + 1 := add_ok step
@@ -175,7 +176,8 @@ private theorem write_addresses_loop_ok (x : Slice U32) (at_ : Usize) (n : Nat) 
       (ih u w j (by omega) run) le_rfl
 
 /-- `setup.write_addresses`. -/
-theorem write_addresses_ok {x : Option (Slice U32)} {v w : Slice U8} {at_ next : Usize}
+theorem write_addresses_ok {x : Option (Slice core.net.ip_addr.Ipv4Addr)} {v w : Slice U8}
+    {at_ next : Usize}
     {span : Option server.config.Span}
     (run : setup.write_addresses x v at_ = ok ((span, next), w)) :
     Keeps at_.val v w ∧ at_.val ≤ next.val := by

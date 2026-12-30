@@ -102,13 +102,17 @@ def serverIp : U32 := 3221225985#u32
 def subnetMask24 : U32 := 4294967040#u32
 def network24 : U32 := 3221225984#u32
 
-def sampleConfigObj : Configuration (Slice U8) := DhcpBuild.configuration clientIp
+/-- The two addresses as the engine holds them. -/
+def clientAddr : core.net.ip_addr.Ipv4Addr := ⟨Array.make 4#usize [192#u8, 0#u8, 2#u8, 10#u8]⟩
+def serverAddr : core.net.ip_addr.Ipv4Addr := ⟨Array.make 4#usize [192#u8, 0#u8, 2#u8, 1#u8]⟩
+
+def sampleConfigObj : Configuration (Slice U8) := DhcpBuild.configuration clientAddr
 
 /-- A concrete lease for `192.0.2.10` from `192.0.2.1`, T1 = 1_801_000 ms,
 T2 = 3_151_000 ms, expiry = 3_601_000 ms (3600 s lease from t = 1000 ms). -/
 def sampleLease : Lease (Slice U8) :=
-  DhcpBuild.lease sampleConfigObj serverIp (origin := 1000#u64) (t1 := some 1801000#u64)
-    (t2 := some 3151000#u64) (expires := some 3601000#u64)
+  DhcpBuild.lease sampleConfigObj serverAddr (origin := 1000#u64)
+    (t1 := some 1801000#u64) (t2 := some 3151000#u64) (expires := some 3601000#u64)
 
 def sampleSpecLease : Dhcp.Lease :=
   { addr := UInt32.ofNat clientIp.val
@@ -118,8 +122,8 @@ def sampleSpecLease : Dhcp.Lease :=
     expiry := some 3601000 }
 
 def sampleTimes : Times :=
-  DhcpBuild.times serverIp (t1 := some 1801000#u64) (t2 := some 3151000#u64)
-    (expires := some 3601000#u64)
+  DhcpBuild.times serverAddr (t1 := some 1801000#u64)
+    (t2 := some 3151000#u64) (expires := some 3601000#u64)
 
 def sampleFacts : Facts :=
   DhcpBuild.facts (server_id := some serverIp) (lease_time := some (Duration.Seconds 3600#u32))

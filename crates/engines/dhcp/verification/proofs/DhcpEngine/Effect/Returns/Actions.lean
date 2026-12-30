@@ -54,7 +54,7 @@ theorem release_returns (ops : Supplied read cl inst) (draws : Draws source)
     exact ht
 
 theorem start_inform_returns (ops : Supplied read cl inst) (draws : Draws source)
-    (h : Bounds c n) (hn : n ≤ 80) (e : E) (addr : U32) :
+    (h : Bounds c n) (hn : n ≤ 80) (e : E) (addr : core.net.ip_addr.Ipv4Addr) :
     Finishes (n+2) (Client.start_inform read cl inst source c e addr) := by
   rw [Client.start_inform]
   refine Finishes.bind (transaction_returns read cl inst draws (n := n) ?_ (by omega) e) ?_
@@ -75,7 +75,7 @@ theorem boot_returns (ops : Supplied read cl inst) (draws : Draws source)
   | none => exact finish_here hs
   | some l =>
     obtain ⟨valid, eq, -⟩ := DhcpEngineValues.times_ok_spec l.t1 l.t2 l.expires
-    simp only [eq, DhcpEngineValues.host_address_spec, bind_ok]
+    simp only [eq, DhcpAddress.to_bits_eq, DhcpEngineValues.host_address_spec, bind_ok]
     split <;> exact ⟨_, rfl, hs⟩
 
 theorem bind_returns (ops : Supplied read cl inst) (h : Bounds c n) :
@@ -97,7 +97,7 @@ theorem bind_returns (ops : Supplied read cl inst) (h : Bounds c n) :
     cases u.previous_address with
     | none => exact ⟨_, rfl, hu⟩
     | some old =>
-      dsimp only
+      simp only [DhcpAddress.to_bits_eq, bind_ok]
       split
       · refine notice_returns ops ?_ _
         exact hu

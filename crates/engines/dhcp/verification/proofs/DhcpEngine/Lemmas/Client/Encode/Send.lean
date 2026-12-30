@@ -161,12 +161,12 @@ theorem maxsize_len_le (cfg : ClientConfig) (s : Send) :
     subst hv
     simp [DhcpEngineSend.be16Bytes, minTlvCost]
 
-theorem address_len_le (c : UInt8) (a : Option U32) :
-    (optBytes c (a.map DhcpEngineSend.be32Bytes)).length ≤ 6 := by
+theorem address_len_le (c : UInt8) (a : Option core.net.ip_addr.Ipv4Addr) :
+    (optBytes c (a.map fun x => DhcpEngineSend.specBytes x.octets.val)).length ≤ 6 := by
   apply optBytes_len_le
   intro v hv
   obtain ⟨x, -, rfl⟩ := Option.map_eq_some_iff.mp hv
-  simp [DhcpEngineSend.be32Bytes, minTlvCost]
+  simp [DhcpEngineSend.specBytes, minTlvCost]
 
 theorem lease_len_le {cfg : ClientConfig} {s : Send} (hsh : Shaped cfg s) :
     (optBytes 51 (s.lease_time.map (fun d =>

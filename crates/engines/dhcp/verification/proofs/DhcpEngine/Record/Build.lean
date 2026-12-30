@@ -1,3 +1,4 @@
+import DhcpEngine.Record.Address
 import FictionetEngineDhcp
 
 /-! # One builder per native record the check values use
@@ -34,8 +35,10 @@ def hostContext (ethernet : Bool := false) (tcp_keepalive : Bool := false)
 /-- A client configuration for the hardware address `chaddr`. -/
 @[simp] def clientConfig (chaddr : Std.Array U8 16#usize) (htype : U8 := 1#u8) (hlen : U8 := 6#u8)
     (client_id : Identifier := Identifier.Absent) (prl : Option server.config.Span := none)
-    (vendor_class : Option server.config.Span := none) (requested_ip : Option U32 := none)
-    (requested_lease : Option Duration := none) (known_server : Option U32 := none)
+    (vendor_class : Option server.config.Span := none)
+    (requested_ip : Option core.net.ip_addr.Ipv4Addr := none)
+    (requested_lease : Option Duration := none)
+    (known_server : Option core.net.ip_addr.Ipv4Addr := none)
     (maximum_size : U16 := 576#u16) (can_receive_unconfigured_unicast : Bool := false)
     (host : HostContext := HostContext.STANDARD)
     (acceptable_servers : Option server.config.Span := none)
@@ -61,7 +64,7 @@ defaults of `Client::builder`. -/
     requested_lease := none, known_server := none, message_bytes := 576#u16
     hears_unicast_unconfigured := false, host := HostContext.STANDARD
     defaults := Slice.from [] (by simp), accept_servers := none
-    require_options := Slice.from [] (by simp), lease_least := .Seconds 0#u32
+    require_options := Slice.from [] (by simp), lease_least := .Ends ⟨0#u64, 0#u32, by decide⟩
     collect_offers := { seconds := 0#u64, nanoseconds := 0#u32 }, request_attempts := 4#u64
     reboot_fallback := true, sequential_identifiers := false, new_identifier_on_retry := false
     bound_lease_least := { seconds := 20#u64, nanoseconds := 0#u32 }
@@ -84,10 +87,12 @@ outputs, lease or timers, every counter zero. -/
     (choose_at : Option U64 := none) (xid : U32 := 0#u32) (last_xid : Option U32 := none)
     (entropy_index : U64 := 0#u64) (tries : U64 := 0#u64) (started_at : U64 := 0#u64)
     (request_at : U64 := 0#u64) (discover_secs : U16 := 0#u16)
-    (discover_destination : U32 := BROADCAST) (known_tried : Bool := false)
+    (discover_destination : core.net.ip_addr.Ipv4Addr := DhcpAddress.broadcast)
+    (known_tried : Bool := false)
     (discover_sent : Bool := false) (reboot_rejected : Bool := false)
     (nak_backoff_ms : U64 := 0#u64)
-    (inform_address : Option U32 := none) (previous_address : Option U32 := none)
+    (inform_address : Option core.net.ip_addr.Ipv4Addr := none)
+    (previous_address : Option core.net.ip_addr.Ipv4Addr := none)
     (offer_count : Usize := 0#usize) (lease : Option (Lease B) := none)
     (candidate : Option (Lease B) := none) (chosen : Option (Offer B) := none)
     (remembered : Option (Lease B) := none) (releasing : Option (Lease B) := none)
@@ -103,19 +108,22 @@ outputs, lease or timers, every counter zero. -/
     scratch := arenas.scratch }
 
 /-- The configuration a lease gives: the address `address`, nothing else. -/
-def configuration {B : Type} (address : U32) (source : Option (Received B) := none)
-    (vendor : Bool := false) (covered : Codes := Codes.NONE) (broadcast : Option U32 := none) :
+def configuration {B : Type} (address : core.net.ip_addr.Ipv4Addr)
+    (source : Option (Received B) := none)
+    (vendor : Bool := false) (covered : Codes := Codes.NONE)
+    (broadcast : Option core.net.ip_addr.Ipv4Addr := none) :
     Configuration B :=
   { address, source, vendor, covered, broadcast }
 
 /-- A lease of `configuration` from `server`, taken at `origin`. -/
-@[simp] def lease {B : Type} (configuration : Configuration B) (server : U32) (origin : U64 := 0#u64)
+@[simp] def lease {B : Type} (configuration : Configuration B) (server : core.net.ip_addr.Ipv4Addr)
+    (origin : U64 := 0#u64)
     (t1 : Option U64 := none) (t2 : Option U64 := none) (expires : Option U64 := none) :
     Lease B :=
   { configuration, server, origin, t1, t2, expires }
 
 /-- The times of a lease from `server`. -/
-def times (server : U32) (t1 : Option U64 := none) (t2 : Option U64 := none)
+def times (server : core.net.ip_addr.Ipv4Addr) (t1 : Option U64 := none) (t2 : Option U64 := none)
     (expires : Option U64 := none) : Times :=
   { server, t1, t2, expires }
 
@@ -130,16 +138,20 @@ def times (server : U32) (t1 : Option U64 := none) (t2 : Option U64 := none)
   { payload, reading }
 
 /-- An offer kept from `message`, from `server`. -/
-@[simp] def offer {B : Type _} (message : Received B) (server : U32) : Offer B :=
+@[simp] def offer {B : Type _} (message : Received B)
+    (server : core.net.ip_addr.Ipv4Addr) : Offer B :=
   { message, server }
 
 /-- A send (a DHCPDISCOVER with every field zero, `none` or `false` by
 default). -/
 def send (kind : SendType := .Discover) (xid : U32 := 0#u32) (secs : U16 := 0#u16)
-    (broadcast : Bool := false) (ciaddr : U32 := 0#u32) (server_id : Option U32 := none)
-    (requested_ip : Option U32 := none) (lease_time : Option Duration := none)
+    (broadcast : Bool := false) (ciaddr : core.net.ip_addr.Ipv4Addr := DhcpAddress.unspecified)
+    (server_id : Option core.net.ip_addr.Ipv4Addr := none)
+    (requested_ip : Option core.net.ip_addr.Ipv4Addr := none) (lease_time : Option Duration := none)
     (prl : Prl := .Omitted) (extras : Bool := false) (diagnostic : Diagnostic := .None)
-    (source : U32 := 0#u32) (destination : U32 := 0#u32) (link_broadcast : Bool := false) :
+    (source : core.net.ip_addr.Ipv4Addr := DhcpAddress.unspecified)
+    (destination : core.net.ip_addr.Ipv4Addr := DhcpAddress.unspecified)
+    (link_broadcast : Bool := false) :
     Send :=
   { kind, xid, secs, broadcast, ciaddr, server_id, requested_ip, lease_time, prl, extras,
     diagnostic, source, destination, link_broadcast }
@@ -149,7 +161,8 @@ def send (kind : SendType := .Discover) (xid : U32 := 0#u32) (secs : U16 := 0#u1
   { code, start, length }
 
 /-- A declined row (address `0` at second `0` by default). -/
-def declined (address : U32 := 0#u32) (at_s : U64 := 0#u64) : server.Declined :=
+def declined (address : core.net.ip_addr.Ipv4Addr := DhcpAddress.unspecified)
+    (at_s : U64 := 0#u64) : server.Declined :=
   { address, at_s }
 
 /-- What a restore brought back. -/

@@ -10,6 +10,7 @@ value `DhcpEngineSend.sendToMessage` gives the option, and of
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpRead DhcpDecode DhcpEncode DhcpWriter
+open DhcpAddress (num)
 
 namespace DhcpClientEncode
 
@@ -309,8 +310,8 @@ theorem noSlice_val : noSlice.val = [] := by simp [noSlice, Std.Array.empty]
 def encBytes (s : Send) (cfg : ClientConfig) (vals : List U8) : Dhcp.Bytes :=
   optBytes 53 (some [(DhcpEngineSend.sendTypeToMessageType s.kind).code]) ++
   (optBytes 61 ((DhcpEngineSend.clientIdOf cfg vals).map DhcpEngineSend.specBytes) ++
-  (optBytes 50 (s.requested_ip.map DhcpEngineSend.be32Bytes) ++
-  (optBytes 54 (s.server_id.map DhcpEngineSend.be32Bytes) ++
+  (optBytes 50 (s.requested_ip.map fun a => DhcpEngineSend.specBytes a.octets.val) ++
+  (optBytes 54 (s.server_id.map fun a => DhcpEngineSend.specBytes a.octets.val) ++
   (optBytes 51 (s.lease_time.map (fun d =>
     DhcpEngineSend.be32Bytes (DhcpEngineSend.durationToWord d))) ++
   (optBytes 55 (prlValue s cfg vals) ++
@@ -333,7 +334,7 @@ structure FixedResult (s : Send) (cfg : ClientConfig) where
   xid : fixed.header.xid = s.xid
   secs : fixed.header.secs = s.secs
   flags : fixed.header.flags.val = (if s.broadcast then 32768 else 0)
-  ciaddr : fixed.header.ciaddr = s.ciaddr
+  ciaddr : fixed.header.ciaddr = (num s.ciaddr)
   yiaddr : fixed.header.yiaddr = 0#u32
   siaddr : fixed.header.siaddr = 0#u32
   giaddr : fixed.header.giaddr = 0#u32
@@ -367,15 +368,15 @@ theorem fixed_spec (s : Send) (cfg : ClientConfig) :
     rw [hhw, bind_ok]
     dsimp only
     rw [ht, bind_ok₂, copy_from_slice_ok t hw htlen, bind_ok]
-    simp only [lift, bind_ok]
-    split <;> exact ⟨_, rfl⟩
+    simp only [lift, DhcpAddress.to_bits_eq, bind_ok]
+    split <;> (rw [bind_ok₂]; exact ⟨_, rfl⟩)
   have hcode := hrun
   unfold Send.fixed at hcode
   rw [hhw, bind_ok] at hcode
   dsimp only at hcode
   rw [ht, bind_ok₂, copy_from_slice_ok t hw htlen, bind_ok] at hcode
-  simp only [lift, bind_ok] at hcode
-  split at hcode <;> rename_i hb <;> rw [Result.ok.injEq] at hcode <;> subst hcode <;>
+  simp only [lift, DhcpAddress.to_bits_eq, bind_ok] at hcode
+  split at hcode <;> rename_i hb <;> rw [bind_ok₂, Result.ok.injEq] at hcode <;> subst hcode <;>
   exact ⟨{
     fixed := _
     result := hrun
@@ -493,8 +494,8 @@ theorem start_encode_spec (inst : Memory M B O Q V W S) (c : Client B M O Q V W 
     simp only [↓reduceIte]
   · have hE : [] ++ optBytes (ofW 53#u8) (some [(DhcpEngineSend.sendTypeToMessageType s.kind).code]) ++
         optBytes 61 ((DhcpEngineSend.clientIdOf c.config values.val).map DhcpEngineSend.specBytes) ++
-        optBytes (ofW 50#u8) (s.requested_ip.map DhcpEngineSend.be32Bytes) ++
-        optBytes (ofW 54#u8) (s.server_id.map DhcpEngineSend.be32Bytes) ++
+        optBytes (ofW 50#u8) (s.requested_ip.map fun a => DhcpEngineSend.specBytes a.octets.val) ++
+        optBytes (ofW 54#u8) (s.server_id.map fun a => DhcpEngineSend.specBytes a.octets.val) ++
         optBytes 51 (s.lease_time.map (fun d =>
           DhcpEngineSend.be32Bytes (DhcpEngineSend.durationToWord d))) ++
         (optBytes 55 (prlValue s c.config values.val) ++ (extrasBytes s c.config values.val ++

@@ -1,4 +1,4 @@
-import FictionetEngineDhcp.Groups.broadcast_address
+import DhcpEngine.Record.Address
 
 /-! # `broadcast_address`, the one place proofs read it
 
@@ -21,8 +21,15 @@ def broadcastAddress (address mask : U32) : U32 :=
 /-- The effect lemma of `broadcast_address`. -/
 theorem broadcast_address_eq (address mask : U32) :
     broadcast_address address mask = ok (broadcastAddress address mask) := by
-  unfold broadcast_address broadcastAddress BROADCAST
-  simp only [lift, bind_ok]
+  unfold broadcast_address broadcastAddress
+  simp only [lift, bind_ok, DhcpAddress.max_eq]
   split <;> rfl
+
+/-- The broadcast address of `address`'s subnet, as an address. -/
+theorem broadcast_of_eq (address : core.net.ip_addr.Ipv4Addr) (mask : U32) :
+    broadcast_of address mask =
+      ok (DhcpAddress.addr (broadcastAddress (DhcpAddress.num address) mask)) := by
+  simp only [broadcast_of, DhcpAddress.to_bits_eq, bind_ok, broadcast_address_eq,
+    DhcpAddress.from_bits_eq]
 
 end DhcpEffect

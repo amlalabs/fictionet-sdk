@@ -1,3 +1,4 @@
+import DhcpEngine.Record.Address
 import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `acknowledge::Server::notion_wrong`, the one place proofs read it
@@ -15,6 +16,7 @@ outcome and `notion_wrong_effect` is the iff. -/
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
 open DhcpServerEffect
+open DhcpAddress (num)
 
 set_option autoImplicit false
 
@@ -36,7 +38,7 @@ inductive NotionRun (inst : server.Memory M B O D Pl J) (s : server.Server M B O
       (read : server.receive.Server.row inst s row = ok b)
       (now : server.receive.Server.now_s inst s = ok t)
       (elsewhere : server.acknowledge.owned_elsewhere s.config b t = ok false)
-      (differs : b.address ≠ a) :
+      (differs : num b.address ≠ a) :
       NotionRun inst s pool key row a true
   /-- The row holds `a`: unless `a` is in range or the active lease, and
   available. -/
@@ -44,7 +46,7 @@ inductive NotionRun (inst : server.Memory M B O D Pl J) (s : server.Server M B O
       (read : server.receive.Server.row inst s row = ok b)
       (now : server.receive.Server.now_s inst s = ok t)
       (elsewhere : server.acknowledge.owned_elsewhere s.config b t = ok false)
-      (holds : b.address = a)
+      (holds : num b.address = a)
       (pool_ : Slice.index_usize s.config.pools pool = ok p)
       (active : server.table.active b t = ok held)
       (range : server.receive.in_range p a = ok inRange)
@@ -57,6 +59,7 @@ theorem notion_wrong_effect (inst : server.Memory M B O D Pl J) (s : server.Serv
     server.acknowledge.Server.notion_wrong inst s pool key row a = ok res ↔
       NotionRun inst s pool key row a res := by
   unfold server.acknowledge.Server.notion_wrong
+  simp only [DhcpAddress.to_bits_eq, bind_ok]
   constructor
   · intro h
     obtain ⟨b, hb, h⟩ := bind_ok_iff.1 h
@@ -64,7 +67,7 @@ theorem notion_wrong_effect (inst : server.Memory M B O D Pl J) (s : server.Serv
     obtain ⟨e, he, h⟩ := bind_ok_iff.1 h
     cases e
     · simp only [Bool.false_eq_true, ↓reduceIte] at h
-      by_cases hd : b.address = a
+      by_cases hd : num b.address = a
       · simp only [hd, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at h
         obtain ⟨p, hp, h⟩ := bind_ok_iff.1 h
         obtain ⟨held, hh, h⟩ := bind_ok_iff.1 h

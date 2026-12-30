@@ -1,3 +1,4 @@
+import DhcpEngine.Record.Address
 import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `receive::Server::grantable`, the one place proofs read it
@@ -13,6 +14,7 @@ outcome and `grantable_effect` is the iff. -/
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
 open DhcpServerEffect
+open DhcpAddress (num)
 
 set_option autoImplicit false
 
@@ -50,7 +52,7 @@ inductive GrantableRun (inst : server.Memory M B O D Pl J) (s : server.Server M 
       (now : server.receive.Server.now_s inst s = ok t)
       (active : server.table.active b t = ok act)
       (range : server.receive.in_range p a = ok inRange)
-      (out : (inRange || (act && decide (b.address = a))) = false) :
+      (out : (inRange || (act && decide (num b.address = a))) = false) :
       GrantableRun inst s pool key a (some j) false
   /-- Row `j`, `a` in the range or its active lease: whether the server may
   give it. -/
@@ -62,7 +64,7 @@ inductive GrantableRun (inst : server.Memory M B O D Pl J) (s : server.Server M 
       (now : server.receive.Server.now_s inst s = ok t)
       (active : server.table.active b t = ok act)
       (range : server.receive.in_range p a = ok inRange)
-      (in_ : (inRange || (act && decide (b.address = a))) = true)
+      (in_ : (inRange || (act && decide (num b.address = a))) = true)
       (may : server.receive.Server.may_give inst s pool key a = ok v) :
       GrantableRun inst s pool key a (some j) v
 
@@ -72,6 +74,7 @@ theorem grantable_effect (inst : server.Memory M B O D Pl J) (s : server.Server 
     server.receive.Server.grantable inst s pool key row a = ok res ↔
       GrantableRun inst s pool key a row res := by
   unfold server.receive.Server.grantable
+  simp only [DhcpAddress.to_bits_eq, bind_ok]
   constructor
   · intro h
     obtain ⟨p, hp, h⟩ := bind_ok_iff.1 h
@@ -95,7 +98,7 @@ theorem grantable_effect (inst : server.Memory M B O D Pl J) (s : server.Server 
       obtain ⟨t, ht, h⟩ := bind_ok_iff.1 h
       obtain ⟨act, hact, h⟩ := bind_ok_iff.1 h
       obtain ⟨rng, hr, h⟩ := bind_ok_iff.1 h
-      cases hc : (rng || (act && decide (b.address = a)))
+      cases hc : (rng || (act && decide (num b.address = a)))
       · rw [hc] at h
         simp only [Bool.false_eq_true, ↓reduceIte] at h
         cases ok_inj h; exact .row_out hp hon hb ht hact hr hc

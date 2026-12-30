@@ -24,6 +24,7 @@ call's own stage and after every round of the pump.
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpEngineClient (phaseOf leaseOf ofU32 ofU8 ofU16 ofBytes)
+open DhcpAddress (num)
 
 namespace DhcpClientView
 
@@ -103,14 +104,14 @@ def OfferMsgOk (o : Offer B) : Prop :=
   Built asRef o.message ∧
     (msgOf asRef o.message).xid = ofU32 o.message.reading.header.xid ∧
     (msgOf asRef o.message).yiaddr = ofU32 o.message.reading.header.yiaddr ∧
-    (msgOf asRef o.message).serverId = some (ofU32 o.server)
+    (msgOf asRef o.message).serverId = some (ofU32 (num o.server))
 
 /-- Whether the exchange has sent to the limited broadcast address, as
 `Client.broadcast_tried` computes it. -/
 def triedOf (c : Client B M O Q V W S) : Bool :=
   c.known_tried ||
     match c.phase with
-    | .Requesting => decide (c.discover_destination = BROADCAST)
+    | .Requesting => decide (c.discover_destination = DhcpAddress.broadcast)
     | _ => c.config.known_server.isNone
 
 /-- A stopped client holds no lease, remembered lease, candidate, offers, or
@@ -159,11 +160,11 @@ structure Shape (c : Client B M O Q V W S) : Prop where
   /-- In SELECTING a retransmitted DHCPDISCOVER went to the limited
   broadcast address. -/
   known_dst : c.phase = .Selecting → c.known_tried = true →
-    c.discover_destination = BROADCAST
+    c.discover_destination = DhcpAddress.broadcast
   /-- Every server a lease names is a host address (RFC 2131 §4.1, unicast
   requests go to it). -/
   server_host : ∀ l, c.lease = some l ∨ c.remembered = some l ∨ c.candidate = some l →
-    Dhcp.hostAddress (ofU32 l.server) = true
+    Dhcp.hostAddress (ofU32 (num l.server)) = true
   /-- The outstanding 'xid' is the last the client picked. -/
   xid_last : c.phase = .Selecting ∨ c.phase = .Requesting ∨ c.phase = .Rebooting ∨
     c.phase = .Renewing ∨ c.phase = .Rebinding ∨ c.phase = .Informing →
@@ -185,7 +186,7 @@ structure Inv (config : ClientConfig) (vals : Slice U8) (entropy : E)
   config_eq : c.config = config
   values : inst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref c.values = ok vals
   /-- A known server is a host address (RFC 2131 §4.4.4). -/
-  known : ∀ a, config.known_server = some a → Dhcp.hostAddress (ofU32 a) = true
+  known : ∀ a, config.known_server = some a → Dhcp.hostAddress (ofU32 (num a)) = true
   queue : Queued inst OUT c.outputs (itemsOf inst c.outputs)
   queue_room : (itemsOf inst c.outputs).length + unchecked c ≤ OUT
   shape : Shape asRef inst c
@@ -295,7 +296,7 @@ structure StepOk (config : ClientConfig) (vals : Slice U8) (entropy : E)
     (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S))) (i : Nat)
     (hi : i < T.length) : Prop where
   step : Dhcp.ClientStepOk (ofU8 config.htype) (ofBytes (DhcpEngineSend.hwOf config))
-    (config.known_server.map ofU32) T[i].1.s T[i].1.e T[i].1.s' T[i].1.out
+    (config.known_server.map DhcpEngineSend.ipOf) T[i].1.s T[i].1.e T[i].1.s' T[i].1.out
   session : ∀ x ∈ T[i].1.out, SessionFacts (sessionCid config vals) (sessionPrl config vals) x.2.1
   xid : Dhcp.XidMust id ((srcOf EInst entropy T).xid i) (Dhcp.lastXid ((T.map (·.1)).take i))
     T[i].1

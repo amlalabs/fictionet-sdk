@@ -29,7 +29,7 @@ private theorem address_at_returns (params : Slice Parameter) (row : Usize) :
   · exact ⟨_, rfl⟩
   obtain ⟨p, get, -⟩ := Library.ok_of_spec (Slice.index_usize_spec params row (by scalar_tac))
   rw [get, bind_ok]
-  cases p.value <;> exact ⟨_, rfl⟩
+  cases p.value <;> simp
 
 private theorem client_returns (calls : BuilderCalls inst) (s : setup.Settings) (opened : U64)
     (waits : setup.Waits) (arenas : Arenas B M O Q V W S) (size : builder.Layout)
@@ -63,7 +63,7 @@ private theorem client_returns (calls : BuilderCalls inst) (s : setup.Settings) 
   obtain ⟨q, new⟩ := ring_returns calls arenas.outputs
   obtain ⟨index, indexed⟩ := DhcpEffect.index_new_ok
   simp only [store, bind_ok, uncurry_apply_pair, view, code, br, mr, addr, catalog_rows, catalog,
-    new, indexed]
+    new, indexed, DhcpAddress.broadcast_eq]
   exact ⟨_, rfl⟩
 
 /-- Every builder, every time and every arena, including wrong lengths. -/

@@ -1,3 +1,4 @@
+import DhcpEngine.Record.Address
 import DhcpEngine.Lemmas.Server.Reply.Dest
 import DhcpEngine.Lemmas.Server.Select.Items
 import DhcpEncodeValidate
@@ -20,10 +21,11 @@ namespace DhcpServerRoute
 theorem to_hardware_eq (own : U32) (r : server.request.Request) (y : U32)
     (hl : r.header.hlen.val ≤ 16) :
     ∃ a : Array U8 16#usize, server.reply.to_hardware own r y =
-        ok { source := own, destination := y, port := 68#u16, link := .Hardware r.header.hlen a } ∧
+        ok { source := DhcpAddress.addr own, destination := DhcpAddress.addr y, port := 68#u16
+             link := .Hardware r.header.hlen a } ∧
       a.val.take r.header.hlen.val = r.chaddr.val.take r.header.hlen.val := by
   unfold server.reply.to_hardware
-  simp only [lift, bind_ok]
+  simp only [DhcpAddress.from_bits_eq, lift, bind_ok]
   have hc : (UScalar.cast .Usize r.header.hlen : Usize).val = r.header.hlen.val := by
     rw [UScalar.cast_val_eq]
     have := DhcpEncode.usize_max_ge_2_32

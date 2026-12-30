@@ -15,6 +15,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
 open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerEffect DhcpServerPlaces
   DhcpServerUpkeep DhcpServerSound DhcpServerPlacesInv
+open DhcpAddress (num)
 
 set_option autoImplicit false
 
@@ -41,7 +42,7 @@ theorem unmark_live_step (inst : server.Memory M B O D Pl J) (laws : Laws inst)
         ∀ (hr' : f.row.val < pl'.val.length),
           (pl'.val[f.row.val]'hr').recorded = (pl.val[f.row.val]'(by omega)).recorded ∧
           (pl'.val[f.row.val]'hr').live.val =
-            if a = (sb.val[j.val]'hj).address ∧ activeAt (sb.val[j.val]'hj) (nowOf s) = true
+            if a = num (sb.val[j.val]'hj).address ∧ activeAt (sb.val[j.val]'hj) (nowOf s) = true
             then (pl.val[f.row.val]'(by omega)).live.val - 1
             else (pl.val[f.row.val]'(by omega)).live.val) := by
   have hvp : placesOf inst s = pl.val := viewOf_of _ _ _ hpr
@@ -64,9 +65,9 @@ theorem unmark_live_step (inst : server.Memory M B O D Pl J) (laws : Laws inst)
     rw [hpr] at href0; cases ok_inj href0
     obtain ⟨pl', hm', hl', hlk', hc'⟩ :=
       mark_spec (P := inPlaces (poolSum s.config.pools.val) s.heads.val s.config.pools.val.length)
-        pl s.config.pools s.heads b.address .Unlive hg.sum (hvp ▸ hg.len) (fun _ => Iff.rfl)
+        pl s.config.pools s.heads (num b.address) .Unlive hg.sum (hvp ▸ hg.len) (fun _ => Iff.rfl)
         (hvp ▸ hg.links) (fun _ _ _ => trivial)
-    have hmk := mark_eq inst s b.address .Unlive pl pl' back hmut0 hm'
+    have hmk := mark_eq inst s (num b.address) .Unlive pl pl' back hmut0 hm'
     have hok : server.upkeep.Server.unmark_live inst s j =
         ok { s with arenas := { s.arenas with places := back pl' } } :=
       (unmark_live_effect inst s j _).2 (.live hsb (DhcpServerEffect.index_ok sb j hj) hnow hact hmk)
@@ -77,7 +78,7 @@ theorem unmark_live_step (inst : server.Memory M B O D Pl J) (laws : Laws inst)
       ⟨hg.sum, by rw [hvp', hl', ← hvp]; exact hg.len, by rw [hvp']; exact hlk'⟩,
       fun a f hf hr' => ?_⟩
     have c := hc' a f hf hr'
-    by_cases heq : a = b.address
+    by_cases heq : a = num b.address
     · have ce := c.2 heq
       simp only [bumpLive, bumpRecorded] at ce
       exact ⟨UScalar.eq_of_val_eq ce.2, by simp [b, heq, ce.1]⟩
@@ -121,10 +122,10 @@ theorem release_places_inv (inst : server.Memory M B O D Pl J) (laws : Laws inst
     have h0 := hc.recorded a f hf hr0
     have hrec := (hc' a f hf hr1).1
     have hcp := Library.countP_set_eq (sb.val.take s.bindings_len.val)
-      (fun x => decide (x.address = a)) j.val hjtake { b with state := .Released }
+      (fun x => decide (num x.address = a)) j.val hjtake { b with state := .Released }
     rw [hget] at hcp
-    have hsame : (sb'.val.take s.bindings_len.val).countP (fun x => decide (x.address = a)) =
-        (sb.val.take s.bindings_len.val).countP (fun x => decide (x.address = a)) := by
+    have hsame : (sb'.val.take s.bindings_len.val).countP (fun x => decide (num x.address = a)) =
+        (sb.val.take s.bindings_len.val).countP (fun x => decide (num x.address = a)) := by
       rw [htake]; dsimp only at hcp; omega
     simpa [placesOf, rowsOf, viewOf, hpr, hpr', hsb, hsb'ref, hrec, hsame] using h0
   · intro a f hf hr'
@@ -133,21 +134,22 @@ theorem release_places_inv (inst : server.Memory M B O D Pl J) (laws : Laws inst
     have h0 := hc.live a f hf hr0
     have hlv := (hc' a f hf hr1).2
     have hcp := Library.countP_set_eq (sb.val.take s.bindings_len.val)
-      (fun x => decide (x.address = a) && rowActive x (nowOf s)) j.val hjtake
+      (fun x => decide (num x.address = a) && rowActive x (nowOf s)) j.val hjtake
       { b with state := .Released }
     rw [hget] at hcp
-    have hrelF : (decide (b.address = a) && rowActive { b with state := .Released } (nowOf s)) = false := by
+    have hrelF : (decide (num b.address = a) && rowActive { b with state := .Released } (nowOf s)) =
+      false := by
       simp [rowActive]
     simp only [hrelF, Bool.false_eq_true, ↓reduceIte, Nat.add_zero] at hcp
     have h0' : (pl.val[f.row.val]'(by omega)).live.val ≤
         (sb.val.take s.bindings_len.val).countP
-          (fun x => decide (x.address = a) && rowActive x (nowOf s)) := by
+          (fun x => decide (num x.address = a) && rowActive x (nowOf s)) := by
       simpa [placesOf, rowsOf, viewOf, hpr, hsb] using h0
     have hgoal : (pl'.val[f.row.val]'hr1).live.val ≤
         (sb'.val.take s.bindings_len.val).countP
-          (fun x => decide (x.address = a) && rowActive x (nowOf s)) := by
+          (fun x => decide (num x.address = a) && rowActive x (nowOf s)) := by
       rw [htake, hlv]
-      by_cases ha : a = b.address
+      by_cases ha : a = num b.address
       · subst ha
         cases hact : activeAt b (nowOf s)
         · have hra : rowActive b (nowOf s) = false := by rw [rowActive_eq_activeAt]; exact hact
@@ -159,7 +161,7 @@ theorem release_places_inv (inst : server.Memory M B O D Pl J) (laws : Laws inst
           simp only [and_self, ↓reduceIte]
           simp only [decide_true, hra, Bool.and_true, ↓reduceIte] at hcp
           omega
-      · have hne : b.address ≠ a := Ne.symm ha
+      · have hne : num b.address ≠ a := Ne.symm ha
         simp only [ha, false_and, ↓reduceIte]
         simp only [hne, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
           Nat.add_zero] at hcp
@@ -212,12 +214,12 @@ theorem commit_places_inv (inst : server.Memory M B O D Pl J) (laws : Laws inst)
       PlacesGeom inst sMid →
       (∀ a f, server.places.find s.config.pools a = ok (some f) →
         ∀ (hr : f.row.val < plMid.val.length),
-          (plMid.val[f.row.val]'hr).recorded.val + (if a = nb.address then 1 else 0) ≤
-            (sb'.val.take newLen.val).countP (fun b => decide (b.address = a)) ∧
+          (plMid.val[f.row.val]'hr).recorded.val + (if a = num nb.address then 1 else 0) ≤
+            (sb'.val.take newLen.val).countP (fun b => decide (num b.address = a)) ∧
           (plMid.val[f.row.val]'hr).live.val +
-              (if a = nb.address ∧ activeAt nb (nowOf s) = true then 1 else 0) ≤
+              (if a = num nb.address ∧ activeAt nb (nowOf s) = true then 1 else 0) ≤
             (sb'.val.take newLen.val).countP
-              (fun b => decide (b.address = a) && rowActive b (nowOf s))) →
+              (fun b => decide (num b.address = a) && rowActive b (nowOf s))) →
       ∃ p',
         server.upkeep.Server.mark_binding inst sMid nb =
           ok { sMid with arenas := { sMid.arenas with places := p' } } ∧
@@ -227,12 +229,13 @@ theorem commit_places_inv (inst : server.Memory M B O D Pl J) (laws : Laws inst)
     obtain ⟨pl0, back0, href0, hmut0, hback0⟩ := laws.places pMid
     rw [hprMid] at href0; cases ok_inj href0
     have hvpMid : placesOf inst sMid = plMid.val := viewOf_of _ _ _ hprMid
-    have hbumpR : ∀ f, server.places.find s.config.pools nb.address = ok (some f) →
+    have hbumpR : ∀ f, server.places.find s.config.pools (num nb.address) = ok (some f) →
         ∀ (hr : f.row.val < plMid.val.length), BumpOk (plMid.val[f.row.val]'hr) .Recorded := by
       intro f hf hr
-      have h1 := (hcntMid nb.address f hf hr).1
+      have h1 := (hcntMid (num nb.address) f hf hr).1
       simp only [↓reduceIte] at h1
-      have hle : (sb'.val.take newLen.val).countP (fun b => decide (b.address = nb.address)) ≤
+      have hle : (sb'.val.take newLen.val).countP
+        (fun b => decide (num b.address = num nb.address)) ≤
           sb'.val.length := by
         calc _ ≤ (sb'.val.take newLen.val).length := List.countP_le_length
           _ ≤ sb'.val.length := by simp
@@ -241,9 +244,9 @@ theorem commit_places_inv (inst : server.Memory M B O D Pl J) (laws : Laws inst)
       scalar_tac
     obtain ⟨pl1, hm1, hl1, hlk1, hc1⟩ :=
       mark_spec (P := inPlaces (poolSum s.config.pools.val) s.heads.val s.config.pools.val.length)
-        plMid s.config.pools s.heads nb.address .Recorded hgMid.sum (hvpMid ▸ hgMid.len)
+        plMid s.config.pools s.heads (num nb.address) .Recorded hgMid.sum (hvpMid ▸ hgMid.len)
         (fun _ => Iff.rfl) (hvpMid ▸ hgMid.links) hbumpR
-    have hmk1 := mark_eq inst sMid nb.address .Recorded plMid pl1 back0 hmut0 hm1
+    have hmk1 := mark_eq inst sMid (num nb.address) .Recorded plMid pl1 back0 hmut0 hm1
     have hpr1 := hback0 pl1 hl1
     set s1 : server.Server M B O D Pl J :=
       { sMid with arenas := { sMid.arenas with places := back0 pl1 } }
@@ -265,8 +268,9 @@ theorem commit_places_inv (inst : server.Memory M B O D Pl J) (laws : Laws inst)
         have h0 := (hcntMid a f hf (by omega)).1
         have c1 := hc1 a f hf hr1
         have hrec : (pl1.val[f.row.val]'hr1).recorded.val =
-            (plMid.val[f.row.val]'(by omega)).recorded.val + (if a = nb.address then 1 else 0) := by
-          by_cases heq : a = nb.address
+            (plMid.val[f.row.val]'(by omega)).recorded.val +
+              (if a = num nb.address then 1 else 0) := by
+          by_cases heq : a = num nb.address
           · simpa [heq, bumpRecorded] using (c1.2 heq).2
           · simp [heq, (c1.1 heq).2]
         simpa [s1, sMid, placesOf, rowsOf, viewOf, hpr1, hsb'ref, hrec] using h0
@@ -276,7 +280,7 @@ theorem commit_places_inv (inst : server.Memory M B O D Pl J) (laws : Laws inst)
         simp only [ha, Bool.false_eq_true, and_false, ↓reduceIte, Nat.add_zero] at h0
         have c1 := hc1 a f hf hr1
         have hlv : (pl1.val[f.row.val]'hr1).live.val = (plMid.val[f.row.val]'(by omega)).live.val := by
-          by_cases heq : a = nb.address
+          by_cases heq : a = num nb.address
           · simpa [bumpLive] using (c1.2 heq).1
           · exact congrArg UScalar.val (c1.1 heq).1
         simpa [s1, sMid, placesOf, rowsOf, nowOf, viewOf, hpr1, hsb'ref, hlv] using h0
@@ -284,15 +288,15 @@ theorem commit_places_inv (inst : server.Memory M B O D Pl J) (laws : Laws inst)
       rw [ha] at hact
       obtain ⟨pl1', back1, href1, hmut1, hback1⟩ := laws.places (back0 pl1)
       rw [hpr1] at href1; cases ok_inj href1
-      have hbumpL : ∀ f, server.places.find s.config.pools nb.address = ok (some f) →
+      have hbumpL : ∀ f, server.places.find s.config.pools (num nb.address) = ok (some f) →
           ∀ (hr : f.row.val < pl1.val.length), BumpOk (pl1.val[f.row.val]'hr) .Live := by
         intro f hf hr
-        have h0 := (hcntMid nb.address f hf (by omega)).2
+        have h0 := (hcntMid (num nb.address) f hf (by omega)).2
         simp only [ha, and_self, ↓reduceIte] at h0
-        have h1 := (hc1 nb.address f hf hr).2 rfl
+        have h1 := (hc1 (num nb.address) f hf hr).2 rfl
         simp only [bumpLive] at h1
         have hle : (sb'.val.take newLen.val).countP
-            (fun b => decide (b.address = nb.address) && rowActive b (nowOf s)) ≤
+            (fun b => decide (num b.address = num nb.address) && rowActive b (nowOf s)) ≤
             sb'.val.length := by
           calc _ ≤ (sb'.val.take newLen.val).length := List.countP_le_length
             _ ≤ sb'.val.length := by simp
@@ -301,9 +305,10 @@ theorem commit_places_inv (inst : server.Memory M B O D Pl J) (laws : Laws inst)
         scalar_tac
       obtain ⟨pl2, hm2, hl2, hlk2, hc2⟩ :=
         mark_spec (P := inPlaces (poolSum s.config.pools.val) s.heads.val s.config.pools.val.length)
-          pl1 s.config.pools s.heads nb.address .Live hgMid.sum (by rw [hl1, ← hvpMid]; exact hgMid.len)
+          pl1 s.config.pools s.heads (num nb.address) .Live
+            hgMid.sum (by rw [hl1, ← hvpMid]; exact hgMid.len)
           (fun _ => Iff.rfl) hlk1 hbumpL
-      have hmk2 := mark_eq inst s1 nb.address .Live pl1 pl2 back1 hmut1 hm2
+      have hmk2 := mark_eq inst s1 (num nb.address) .Live pl1 pl2 back1 hmut1 hm2
       have hpr2 := hback1 pl2 hl2
       have hmb : server.upkeep.Server.mark_binding inst sMid nb =
           ok { sMid with arenas := { sMid.arenas with places := back1 pl2 } } :=
@@ -319,8 +324,9 @@ theorem commit_places_inv (inst : server.Memory M B O D Pl J) (laws : Laws inst)
         have c1 := hc1 a f hf (by omega)
         have c2 := hc2 a f hf hr2
         have hrec : (pl2.val[f.row.val]'hr2).recorded.val =
-            (plMid.val[f.row.val]'(by omega)).recorded.val + (if a = nb.address then 1 else 0) := by
-          by_cases heq : a = nb.address
+            (plMid.val[f.row.val]'(by omega)).recorded.val +
+              (if a = num nb.address then 1 else 0) := by
+          by_cases heq : a = num nb.address
           · have e2 := (c2.2 heq).2; have e1 := (c1.2 heq).2
             simp only [bumpRecorded] at e1 e2; simp [heq, e2, e1]
           · have n2 := (c2.1 heq).2; have n1 := (c1.1 heq).2
@@ -332,8 +338,8 @@ theorem commit_places_inv (inst : server.Memory M B O D Pl J) (laws : Laws inst)
         have c1 := hc1 a f hf (by omega)
         have c2 := hc2 a f hf hr2
         have hlv : (pl2.val[f.row.val]'hr2).live.val =
-            (plMid.val[f.row.val]'(by omega)).live.val + (if a = nb.address then 1 else 0) := by
-          by_cases heq : a = nb.address
+            (plMid.val[f.row.val]'(by omega)).live.val + (if a = num nb.address then 1 else 0) := by
+          by_cases heq : a = num nb.address
           · have e2 := (c2.2 heq).1; have e1 := (c1.2 heq).1
             simp only [bumpLive] at e1 e2; simp [heq, e2, e1]
           · have n2 := (c2.1 heq).1; have n1 := (c1.1 heq).1
@@ -367,13 +373,13 @@ theorem commit_places_inv (inst : server.Memory M B O D Pl J) (laws : Laws inst)
       rw [htake, List.countP_append, List.countP_append, List.countP_singleton, List.countP_singleton]
       simp only [rowsOf, hvp, hvb] at h0r h0l
       constructor
-      · by_cases ha : a = nb.address
+      · by_cases ha : a = num nb.address
         · subst ha; simp; omega
-        · have hne : nb.address ≠ a := Ne.symm ha
+        · have hne : num nb.address ≠ a := Ne.symm ha
           simp only [ha, hne, decide_false, Bool.false_eq_true, ↓reduceIte, Nat.add_zero]
           omega
       · rw [rowActive_eq_activeAt]
-        by_cases ha : a = nb.address
+        by_cases ha : a = num nb.address
         · subst ha
           cases hact : activeAt nb (nowOf s)
           · simp only [decide_true, Bool.and_false, Bool.false_eq_true, and_false,
@@ -381,7 +387,7 @@ theorem commit_places_inv (inst : server.Memory M B O D Pl J) (laws : Laws inst)
             omega
           · simp only [decide_true, Bool.and_true, and_self, ↓reduceIte]
             omega
-        · have hne : nb.address ≠ a := Ne.symm ha
+        · have hne : num nb.address ≠ a := Ne.symm ha
           simp only [ha, hne, decide_false, Bool.false_and, Bool.false_eq_true, false_and,
             ↓reduceIte, Nat.add_zero]
           omega)
@@ -404,9 +410,9 @@ theorem commit_places_inv (inst : server.Memory M B O D Pl J) (laws : Laws inst)
     have hvp1 : placesOf inst s1 = pl1.val := viewOf_of _ _ _ hpr1
     obtain ⟨pl2, hm2, hl2, hlk2, hcnt2⟩ :=
       mark_spec (P := inPlaces (poolSum s.config.pools.val) s.heads.val s.config.pools.val.length)
-        pl1 s.config.pools s.heads old.address .Unrecorded hg1.sum (hvp1 ▸ hg1.len)
+        pl1 s.config.pools s.heads (num old.address) .Unrecorded hg1.sum (hvp1 ▸ hg1.len)
         (fun _ => Iff.rfl) (hvp1 ▸ hg1.links) (fun _ _ _ => trivial)
-    have hmk2 := mark_eq inst s1 old.address .Unrecorded pl1 pl2 back1 hmut1 hm2
+    have hmk2 := mark_eq inst s1 (num old.address) .Unrecorded pl1 pl2 back1 hmut1 hm2
     have hu2 : server.upkeep.Server.unmark_recorded inst s1 slot =
         ok { s1 with arenas := { s1.arenas with places := back1 pl2 } } :=
       (unmark_recorded_effect inst s1 slot _).2 (.unmarked hsb (DhcpServerEffect.index_ok sb slot hslb) hmk2)
@@ -431,51 +437,51 @@ theorem commit_places_inv (inst : server.Memory M B O D Pl J) (laws : Laws inst)
       have c1 := hcnt1 a f hf (by omega)
       have c2 := hcnt2 a f hf hr
       have hcpR := Library.countP_set_eq (sb.val.take s.bindings_len.val)
-        (fun b => decide (b.address = a)) slot.val hsltake nb
+        (fun b => decide (num b.address = a)) slot.val hsltake nb
       have hcpL := Library.countP_set_eq (sb.val.take s.bindings_len.val)
-        (fun b => decide (b.address = a) && rowActive b (nowOf s)) slot.val hsltake nb
+        (fun b => decide (num b.address = a) && rowActive b (nowOf s)) slot.val hsltake nb
       rw [hget] at hcpR hcpL
       rw [htake]
       constructor
       · have hrec2 : (pl2.val[f.row.val]'hr).recorded.val =
-            if a = old.address then (pl.val[f.row.val]'(by omega)).recorded.val - 1
+            if a = num old.address then (pl.val[f.row.val]'(by omega)).recorded.val - 1
             else (pl.val[f.row.val]'(by omega)).recorded.val := by
-          by_cases ha : a = old.address
+          by_cases ha : a = num old.address
           · have e := (c2.2 ha).2
             simp only [bumpRecorded] at e
             simp only [ha, ↓reduceIte, e, c1.1]
           · simp only [ha, ↓reduceIte, (c2.1 ha).2, c1.1]
         rw [hrec2]
-        by_cases hao : a = old.address <;> by_cases han : a = nb.address
+        by_cases hao : a = num old.address <;> by_cases han : a = num nb.address
         · subst hao
           have hge : 1 ≤ (sb.val.take s.bindings_len.val).countP
-              (fun b => decide (b.address = old.address)) := by
+              (fun b => decide (num b.address = num old.address)) := by
             have hmem : old ∈ sb.val.take s.bindings_len.val := by
               rw [← hget]; exact List.getElem_mem hsltake
             have : 0 < (sb.val.take s.bindings_len.val).countP
-                (fun b => decide (b.address = old.address)) :=
+                (fun b => decide (num b.address = num old.address)) :=
               List.countP_pos_iff.2 ⟨old, hmem, decide_eq_true rfl⟩
             omega
-          simp [← han] at hcpR ⊢
+          simp [← han, -DhcpAddress.num_inj] at hcpR ⊢
           omega
         · subst hao
-          have hne : nb.address ≠ old.address := Ne.symm han
-          simp [han, hne] at hcpR ⊢
+          have hne : num nb.address ≠ num old.address := Ne.symm han
+          simp [han, hne, -DhcpAddress.num_inj] at hcpR ⊢
           omega
         · subst han
-          have hne : old.address ≠ nb.address := Ne.symm hao
-          simp [hao, hne] at hcpR ⊢
+          have hne : num old.address ≠ num nb.address := Ne.symm hao
+          simp [hao, hne, -DhcpAddress.num_inj] at hcpR ⊢
           omega
-        · have hne1 : old.address ≠ a := Ne.symm hao
-          have hne2 : nb.address ≠ a := Ne.symm han
+        · have hne1 : num old.address ≠ a := Ne.symm hao
+          have hne2 : num nb.address ≠ a := Ne.symm han
           simp [hao, han, hne1, hne2] at hcpR ⊢
           omega
       · have hlv2 : (pl2.val[f.row.val]'hr).live.val =
-            if a = old.address ∧ activeAt old (nowOf s) = true
+            if a = num old.address ∧ activeAt old (nowOf s) = true
             then (pl.val[f.row.val]'(by omega)).live.val - 1
             else (pl.val[f.row.val]'(by omega)).live.val := by
           have heq12 : (pl2.val[f.row.val]'hr).live.val = (pl1.val[f.row.val]'(by omega)).live.val := by
-            by_cases ha : a = old.address
+            by_cases ha : a = num old.address
             · simpa [bumpLive] using (c2.2 ha).1
             · exact congrArg UScalar.val (c2.1 ha).1
           rw [heq12, c1.2]
@@ -483,27 +489,27 @@ theorem commit_places_inv (inst : server.Memory M B O D Pl J) (laws : Laws inst)
         have hroOld : rowActive old (nowOf s) = activeAt old (nowOf s) := rowActive_eq_activeAt _ _
         have hroNb : rowActive nb (nowOf s) = activeAt nb (nowOf s) := rowActive_eq_activeAt _ _
         rw [hroOld, hroNb] at hcpL
-        have hposL : a = old.address → activeAt old (nowOf s) = true →
+        have hposL : a = num old.address → activeAt old (nowOf s) = true →
             1 ≤ (sb.val.take s.bindings_len.val).countP
-              (fun b => decide (b.address = a) && rowActive b (nowOf s)) := by
+              (fun b => decide (num b.address = a) && rowActive b (nowOf s)) := by
           intro hao hoA
           have hmem : old ∈ sb.val.take s.bindings_len.val := by
             rw [← hget]; exact List.getElem_mem hsltake
           have : 0 < (sb.val.take s.bindings_len.val).countP
-              (fun b => decide (b.address = a) && rowActive b (nowOf s)) :=
+              (fun b => decide (num b.address = a) && rowActive b (nowOf s)) :=
             List.countP_pos_iff.2 ⟨old, hmem, by
               rw [rowActive_eq_activeAt, hao, hoA]; simp only [decide_true, Bool.and_true]⟩
           omega
-        by_cases hao : a = old.address <;> by_cases han : a = nb.address <;>
+        by_cases hao : a = num old.address <;> by_cases han : a = num nb.address <;>
           cases hoA : activeAt old (nowOf s) <;> cases hnA : activeAt nb (nowOf s)
         all_goals (
           try (have hge := hposL hao hoA)
-          try (have hne1 : old.address ≠ a := Ne.symm hao)
-          try (have hne2 : nb.address ≠ a := Ne.symm han)
+          try (have hne1 : num old.address ≠ a := Ne.symm hao)
+          try (have hne2 : num nb.address ≠ a := Ne.symm han)
           try subst hao
           try subst han
           try rw [han] at hge
-          simp [*] at hcpL h0l ⊢
+          simp [*, -DhcpAddress.num_inj] at hcpL h0l ⊢
           omega))
     have hcom : server.acknowledge.Server.commit inst s slot nb =
         ok { s with

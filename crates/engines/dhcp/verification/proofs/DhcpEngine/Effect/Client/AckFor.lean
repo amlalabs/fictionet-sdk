@@ -1,3 +1,4 @@
+import DhcpEngine.Record.Address
 import FictionetEngineDhcp.Groups.Client_ack_for
 import DhcpEngine.Effect.Result
 
@@ -12,6 +13,7 @@ one. `ack_for_eq` is the only proof that unfolds `Client.ack_for`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
+open DhcpAddress (num)
 
 set_option autoImplicit false
 
@@ -31,21 +33,22 @@ def ackForOf (c : Client B M O Q V W S) (yiaddr : U32) : Bool :=
   | .Renewing =>
     match c.lease with
     | none => false
-    | some l => decide (l.configuration.address = yiaddr)
+    | some l => decide (num l.configuration.address = yiaddr)
   | .Rebinding =>
     match c.lease with
     | none => false
-    | some l => decide (l.configuration.address = yiaddr)
+    | some l => decide (num l.configuration.address = yiaddr)
   | .Rebooting =>
     match c.remembered with
     | none => false
-    | some l => decide (l.configuration.address = yiaddr)
+    | some l => decide (num l.configuration.address = yiaddr)
   | _ => false
 
 /-- The effect lemma of `Client::ack_for`. -/
 theorem ack_for_eq (c : Client B M O Q V W S) (yiaddr : U32) :
     Client.ack_for asRef cl inst c yiaddr = ok (ackForOf c yiaddr) := by
   unfold Client.ack_for ackForOf
+  simp only [DhcpAddress.to_bits_eq, bind_ok]
   cases c.phase <;> (try rfl) <;>
     first
     | (cases c.chosen <;> rfl)

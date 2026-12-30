@@ -28,7 +28,7 @@ def offerEmpty : server.Offer where
   pool := 0#usize
   key := DhcpBuild.key
   hardware := server.Hardware.EMPTY
-  address := 0#u32
+  address := DhcpAddress.unspecified
   xid := 0#u32
   lease := .Infinity
   params := server.Params.EMPTY
@@ -93,10 +93,10 @@ theorem refutes_keep : ¬ (srvShouldsRfc @keepTick) := by
   intro h
   have hrun := h mem (lawful _) (lawful _) (lawful _) (lawful _) (lawful _) cfg arenas1 1000#u64 restored0 s1 new_ok1 1
     (fun i => if i = 0 then s1 else { s1 with offers_len := 1#usize }) (fun _ => true)
-    (fun _ => 0#u64) (fun _ => true) (fun _ => Slice.new U8) (fun _ => 0#u32)
+    (fun _ => 0#u64) (fun _ => true) (fun _ => Slice.new U8) (fun _ => DhcpAddress.unspecified)
     (fun _ => Slice.new U8) (fun _ => .Silent) (fun _ => Slice.new U8) rfl
     (by intro i hi; obtain rfl : i = 0 := (by omega); rfl) 0 (by omega)
-  have hkeep := hrun.1 rfl rfl (srvIp offerEmpty.address)
+  have hkeep := hrun.1 rfl rfl (srvAddr offerEmpty.address)
     (by simp [mem, s1, s1_pre, s0_pre, arenas1, arenas0])
   simp [mem, s1, s1_pre, s0_pre, arenas1, offers1, Slice.from_val] at hkeep
 
@@ -120,7 +120,7 @@ theorem witness :
       (restored : server.Restored) (s0 : server.Server M B O D Pl J)
       (_ : server.Server.new inst config arenas now restored = ok (some s0))
       (n : Nat) (st : Nat → server.Server M B O D Pl J) (ticks : Nat → Bool) (ms : Nat → U64)
-      (done : Nat → Bool) (payload : Nat → Slice U8) (iface : Nat → U32)
+      (done : Nat → Bool) (payload : Nat → Slice U8) (iface : Nat → core.net.ip_addr.Ipv4Addr)
       (out : Nat → Slice U8) (outcome : Nat → server.Outcome) (out' : Nat → Slice U8)
       (_ : st 0 = s0)
       (_ : ∀ i < n, if ticks i then server.Server.tick inst (st i) (ms i) = ok (done i, st (i + 1))
@@ -130,7 +130,8 @@ theorem witness :
   ⟨Unit, Slice server.Binding, Slice server.Offer, Slice server.Declined,
     Slice server.places.Place, Slice U8, mem, lawful _, lawful _, lawful _, lawful _, lawful _,
     cfg, arenas0, 1000#u64, restored0, s0, new_ok, 1, fun _ => s0, fun _ => true,
-    fun _ => 18446744073709551615#u64, fun _ => false, fun _ => Slice.new U8, fun _ => 0#u32,
+    fun _ => 18446744073709551615#u64, fun _ => false, fun _ => Slice.new U8,
+      fun _ => DhcpAddress.unspecified,
     fun _ => Slice.new U8, fun _ => .Silent, fun _ => Slice.new U8, rfl,
     (fun i hi => by obtain rfl : i = 0 := (by omega); exact tick_ok), 0, by omega, trivial⟩
 

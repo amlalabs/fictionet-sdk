@@ -1,3 +1,4 @@
+import DhcpEngine.Record.Address
 import DhcpEngine.Effect.Server.Table.Active
 import DhcpEngine.Lemmas.Server.Lib
 
@@ -37,7 +38,7 @@ theorem sole_holder_true (rows : Slice server.Binding) (i : Usize) (now : U64)
         intro j z hj hz
         rw [server.table.sole_holder_loop]
         simp only [(UScalar.lt_equiv j i).2 hj, ↓reduceIte, index_ok rows j (by omega), bind_ok,
-          active_eq, ite_false_true, Bool.and_eq_true, decide_eq_true_eq, hz])
+          DhcpAddress.eq_eq, active_eq, ite_false_true, Bool.and_eq_true, decide_eq_true_eq, hz])
       (by
         intro j hj
         have hn : ¬ j < i := fun h => by have := (UScalar.lt_equiv j i).1 h; omega

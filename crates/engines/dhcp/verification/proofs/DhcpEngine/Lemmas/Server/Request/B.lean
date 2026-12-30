@@ -28,6 +28,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerStep DhcpServerTableR
   DhcpServerConfigR DhcpServerRequestA
+open DhcpAddress (num)
 
 namespace DhcpServerRequestB
 
@@ -61,11 +62,11 @@ structure LeaseFacts (s : server.Server M B O D Pl J) (row : Option Usize) (a : 
     (offer : Option server.Offer) (lease : Duration) (exp : Option U64) : Prop
     extends LeaseCore s lease exp where
   keep : ¬ (specCfg s.config).authority (ip a) → ∀ j b, row = some j →
-    (viewB inst s)[j.val]? = some b → live b (nowOf s) = true → b.address = a →
+    (viewB inst s)[j.val]? = some b → live b (nowOf s) = true → num b.address = a →
     exp = b.expires_s
   held : ¬ (specCfg s.config).authority (ip a) →
     (∃ j b, row = some j ∧ (viewB inst s)[j.val]? = some b ∧ live b (nowOf s) = true ∧
-      b.address = a) ∨ ∃ o, offer = some o
+      num b.address = a) ∨ ∃ o, offer = some o
 
 /-- A lease taken from now (`deadline_s`): what the acknowledgement's lease
 and expiry meet. -/
@@ -115,9 +116,9 @@ theorem live_binding_spec (laws : Laws inst) (s : server.Server M B O D Pl J)
     (hrow : ∀ j, row = some j → j.val < s.bindings_len.val) (a : U32) :
     ∃ k, server.acknowledge.Server.live_binding inst s row a = ok k ∧
       (∀ b, k = some b → ∃ j, row = some j ∧ (viewB inst s)[j.val]? = some b ∧
-        live b (nowOf s) = true ∧ b.address = a) ∧
+        live b (nowOf s) = true ∧ num b.address = a) ∧
       (∀ j b, row = some j → (viewB inst s)[j.val]? = some b → live b (nowOf s) = true →
-        b.address = a → k = some b) := by
+        num b.address = a → k = some b) := by
   cases row with
   | none =>
     refine ⟨none, DhcpServerAck.live_binding_none inst s a, ?_, ?_⟩
@@ -130,7 +131,7 @@ theorem live_binding_spec (laws : Laws inst) (s : server.Server M B O D Pl J)
     obtain ⟨t, ht, htv⟩ := now_s_spec inst s
     rw [DhcpServerAck.live_binding_some inst s j a _ _ _
       (row_spec inst laws s j _ (List.getElem?_eq_getElem hjv)) ht (active_spec _ _)]
-    by_cases hc : live (viewB inst s)[j.val] t.val = true ∧ (viewB inst s)[j.val].address = a
+    by_cases hc : live (viewB inst s)[j.val] t.val = true ∧ num (viewB inst s)[j.val].address = a
     · simp only [hc, and_self, ↓reduceIte]
       refine ⟨some _, rfl, fun b hb => ?_, fun j' b hj' hb _ _ => ?_⟩
       · cases hb

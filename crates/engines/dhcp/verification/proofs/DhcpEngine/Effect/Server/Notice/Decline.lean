@@ -1,3 +1,4 @@
+import DhcpEngine.Record.Address
 import DhcpEngine.Lemmas.Server.Lib
 import DhcpEngine.Lemmas.Server.Select.Items
 
@@ -18,6 +19,7 @@ outcome and `decline_effect` is the iff. -/
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
 open DhcpServerEffect
+open DhcpAddress (num)
 
 set_option autoImplicit false
 
@@ -77,7 +79,7 @@ inductive DeclineRun (inst : server.Memory M B O D Pl J) (s : server.Server M B 
       (marked_place : server.upkeep.Server.mark inst
         { s with declined_len := n, arenas := { s.arenas with declined := back s1 } }
         a .Declined = ok st1) :
-      DeclineRun inst s r iface (.Declined a) st1
+      DeclineRun inst s r iface (.Declined (DhcpAddress.addr a)) st1
   /-- Marked; the client's row holds another address and stays. -/
   | other {a : U32} {j : Usize} {ns : U64} {sd s1 : Slice server.Declined}
       {back : Slice server.Declined → D} {n : Usize} {st1 : server.Server M B O D Pl J}
@@ -95,8 +97,8 @@ inductive DeclineRun (inst : server.Memory M B O D Pl J) (s : server.Server M B 
         { s with declined_len := n, arenas := { s.arenas with declined := back s1 } }
         a .Declined = ok st1)
       (read : server.receive.Server.row inst st1 j = ok lease)
-      (differs : lease.address ≠ a) :
-      DeclineRun inst s r iface (.Declined a) st1
+      (differs : num lease.address ≠ a) :
+      DeclineRun inst s r iface (.Declined (DhcpAddress.addr a)) st1
   /-- Marked; the client's row holds the address, is unmarked live and released. -/
   | released {a : U32} {j : Usize} {ns : U64} {sd s1 : Slice server.Declined}
       {back : Slice server.Declined → D} {n : Usize}
@@ -116,12 +118,12 @@ inductive DeclineRun (inst : server.Memory M B O D Pl J) (s : server.Server M B 
         { s with declined_len := n, arenas := { s.arenas with declined := back s1 } }
         a .Declined = ok st1)
       (read : server.receive.Server.row inst st1 j = ok lease)
-      (same : lease.address = a)
+      (same : num lease.address = a)
       (unmarked_live : server.upkeep.Server.unmark_live inst st1 j = ok st2)
       (bindings : inst.coreconvertAsMutSelf_BindingsSliceBindingInst.as_mut st2.arenas.bindings =
         ok (sb, backB))
       (at_ : Slice.index_mut_usize sb j = ok (b, put)) :
-      DeclineRun inst s r iface (.Declined a)
+      DeclineRun inst s r iface (.Declined (DhcpAddress.addr a))
         { st2 with arenas := { st2.arenas with
             bindings := backB (put { b with state := .Released }) } }
 
@@ -131,6 +133,7 @@ theorem decline_to_run (inst : server.Memory M B O D Pl J) (s : server.Server M 
     (h : server.notice.Server.decline inst s r iface = ok (o, s')) :
     DeclineRun inst s r iface o s' := by
   unfold server.notice.Server.decline at h
+  simp only [DhcpAddress.to_bits_eq, DhcpAddress.from_bits_eq, bind_ok] at h
   obtain ⟨nb, hnb, h⟩ := bind_ok_iff.1 h
   cases nb
   · simp only [Bool.false_eq_true, ↓reduceIte] at h
@@ -172,7 +175,7 @@ theorem decline_to_run (inst : server.Memory M B O D Pl J) (s : server.Server M 
     exact .no_row hnb hva hob hrb hrow hns hsd hmark hmp
   | some j =>
   obtain ⟨lease, hl, h⟩ := bind_ok_iff.1 h
-  by_cases ha : lease.address = a
+  by_cases ha : num lease.address = a
   · simp only [ha, ↓reduceIte] at h
     obtain ⟨st2, hul, h⟩ := bind_ok_iff.1 h
     obtain ⟨⟨sb, backB⟩, hsb, h⟩ := bind_ok_iff.1 h
@@ -188,6 +191,7 @@ theorem decline_of_run (inst : server.Memory M B O D Pl J) (s : server.Server M 
     (s' : server.Server M B O D Pl J) (hr : DeclineRun inst s r iface o s') :
     server.notice.Server.decline inst s r iface = ok (o, s') := by
   unfold server.notice.Server.decline
+  simp only [DhcpAddress.to_bits_eq, DhcpAddress.from_bits_eq, bind_ok]
   cases hr with
   | unnamed hn => simp only [hn, bind_ok, Bool.false_eq_true, ↓reduceIte]
   | no_address hn hv => simp only [hn, bind_ok, ↓reduceIte, hv]

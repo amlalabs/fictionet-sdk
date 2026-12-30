@@ -17,6 +17,7 @@ DHCPOFFER's), T1 and T2 of two leases apart. -/
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerTableD
+open DhcpAddress (num)
 
 namespace DhcpServerAnswered
 
@@ -45,7 +46,7 @@ theorem answered_spec (inst : server.Memory M B O D Pl J)
     (kind : server.receive.RequestKind) :
     ∃ res, server.acknowledge.Server.answered inst s pool key kind = ok res ∧
       ∀ o, res = some o → o ∈ offersOf inst s ∧ o.pool = pool ∧ keyOf o.key = keyOf key ∧
-        ∃ q a, kind = .Selecting q a ∧ o.address = a := by
+        ∃ q a, kind = .Selecting q a ∧ num o.address = a := by
   cases kind with
   | Rebooting a =>
     exact ⟨none, DhcpServerAck.answered_other inst s pool key _ (fun _ _ h => by cases h),

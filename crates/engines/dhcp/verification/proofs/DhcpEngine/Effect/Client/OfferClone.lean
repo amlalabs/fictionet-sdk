@@ -1,3 +1,4 @@
+import DhcpEngine.Record.Address
 import FictionetEngineDhcp.Groups.Offer_Insts_CoreCloneClone_clone
 import DhcpEngine.Effect.Result
 
@@ -31,6 +32,7 @@ theorem offer_clone_effect (o o' : Offer B) :
   · intro h
     obtain ⟨r, hr, h⟩ := bind_eq_ok.mp h
     obtain ⟨i, hi, h⟩ := bind_eq_ok.mp h
+    rw [DhcpAddress.clone_eq] at hi
     obtain rfl := ok_inj hi
     rw [← ok_inj h]
     exact .run hr
@@ -38,6 +40,6 @@ theorem offer_clone_effect (o o' : Offer B) :
     cases run with
     | run hr =>
       refine bind_eq_ok.mpr ⟨_, hr, ?_⟩
-      simp only [lift, bind_ok]
+      simp only [DhcpAddress.clone_eq, bind_ok]
 
 end DhcpEffect

@@ -6,6 +6,7 @@ import DhcpEngine.Effect.Client.LeaseAtLeast
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
+open DhcpAddress (num)
 
 namespace DhcpEngineValues
 
@@ -354,7 +355,7 @@ theorem times_spec
               (¬ Dhcp.LeaseTimesOk (d1.map UScalar.val) (d2.map UScalar.val)
                   (rel_end.map UScalar.val) ∧ r1 = rel_end ∧ r2 = rel_end) := lr.ordered
           rw [hrel_end, bind_ok, hg1, bind_ok, hg2, bind_ok, hd1, bind_ok, hd2, bind_ok, hlts,
-            bind_ok]
+            bind_ok, uncurry_apply_pair, DhcpAddress.from_bits_eq, bind_ok]
           show ∃ r, (do
               let o4 ← after self.request_at r1
               let o5 ← after self.request_at r2
@@ -404,7 +405,8 @@ theorem times_spec
             rw [hrel_endv]; cases d' <;> simp [specDuration]
           refine ⟨_, rfl, ?_, ⟨?_, ?_, ?_, ?_⟩⟩
           · -- LeaseFromWithMin
-            refine ⟨hyi, hsid.symm, hus, ⟨?_, ⟨specDuration d, hlt51.symm, ?_, ⟨?_, ?_⟩⟩, ?_⟩⟩
+            refine ⟨hyi, by simpa [leaseOf] using hsid.symm, hus,
+              ⟨?_, ⟨specDuration d, hlt51.symm, ?_, ⟨?_, ?_⟩⟩, ?_⟩⟩
             · simp only [leaseOf]
               rw [← hlt51, Option.map_some]
               cases d with

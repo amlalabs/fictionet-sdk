@@ -76,7 +76,7 @@ theorem start_returns_client (ops : Supplied read cl inst) (draws : Draws source
   exact schedule_returns read cl inst draws hu (by omega) e
 
 theorem expire_returns (ops : Supplied read cl inst) (draws : Draws source)
-    (h : Bounds c n) (hn : n ≤ 90) (e : E) (addr : U32) :
+    (h : Bounds c n) (hn : n ≤ 90) (e : E) (addr : core.net.ip_addr.Ipv4Addr) :
     Finishes (n+1) (Client.expire read cl inst source c e addr) := by
   rw [Client.expire]
   refine Finishes.bind (notice_returns ops (n := n) ?_ _) ?_

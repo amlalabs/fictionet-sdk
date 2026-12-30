@@ -472,7 +472,7 @@ open DhcpEngineCheck
   (refutes := by
     intro h
     obtain ⟨self', -, -, ⟨-, -, hcmd, ⟨-, hp', -⟩⟩⟩ := h (Slice U8) Unit Own Offers Outputs Values Vendors Values 8 sliceAsRef sliceClone sampleMemory (block_lawful _)
-      zeroEntropy (sampleClient .Stopped) () clientIp [] emptyQueue_holds (by decide) (by decide)
+      zeroEntropy (sampleClient .Stopped) () clientAddr [] emptyQueue_holds (by decide) (by decide)
       (emptySlice U8) (fun _ ha => by cases ha)
       (by decide) (by decide) (by decide) rfl rfl rfl (by decide +kernel) 0#u32 rfl
       (fun _ _ => ⟨0#u64, rfl⟩) (sampleClientState .init)
@@ -626,7 +626,7 @@ a client that refuses every step, even at the opening instant with an empty queu
       (DhcpEngineCheck.block_lawful _) (DhcpEngineCheck.block_lawful _)
       (DhcpEngineCheck.block_lawful _) DhcpClientCheck.clone_law
       (DhcpClientCheck.sampleBuilder 1#u8) 0#u64 DhcpClientCheck.builderArenas c made () 1
-      (fun i => Nat.casesOn i c fun _ => c') (fun _ => .Command (.Inform 167772162#u32))
+      (fun i => Nat.casesOn i c fun _ => c') (fun _ => .Command (.Inform (DhcpAddress.addr 167772162#u32)))
       (fun _ => .Consumed) rfl
       (fun i first => by obtain rfl := Nat.lt_one_iff.mp first; exact run) (fun _ _ => trivial)
       (fun _ _ _ _ received => by cases received)

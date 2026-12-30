@@ -22,6 +22,7 @@ open fictionet_engine_dhcp
 open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerStep DhcpServerSound DhcpServerDrop
 
 open DhcpEffect.Server
+open DhcpAddress (num)
 
 namespace DhcpServerTick
 
@@ -59,11 +60,11 @@ theorem find?_unique {α : Type} {p : α → Bool} {l : List α} {x : α} (hx : 
       exact ih hx' (fun y hy hpy => hu y (List.mem_cons_of_mem _ hy) hpy)
 
 /-- In rows with distinct addresses, the row of an address is found. -/
-theorem find?_address {α : Type} (addr : α → U32) {l : List α}
+theorem find?_address {α : Type} (addr : α → core.net.ip_addr.Ipv4Addr) {l : List α}
     (hp : l.Pairwise (fun a b => addr a ≠ addr b)) {x : α} (hx : x ∈ l) :
-    l.find? (fun d => ip (addr d) == ip (addr x)) = some x :=
+    l.find? (fun d => ip (num (addr d)) == ip (num (addr x))) = some x :=
   find?_unique hx (by simp) (fun y hy hpy =>
-    eq_of_pairwise_ne addr hp hy hx (ip_inj (by simpa using hpy)))
+    eq_of_pairwise_ne addr hp hy hx (DhcpAddress.num_inj.mp (ip_inj (by simpa using hpy))))
 
 /-! ## What `tick` does -/
 
@@ -84,17 +85,18 @@ theorem dbOf_binding (inst : server.Memory M B O D Pl J) (s : server.Server M B 
 
 theorem dbOf_unavailable (inst : server.Memory M B O D Pl J)
     (s : server.Server M B O D Pl J) (a : Dhcp.IPv4) :
-    (dbOf inst s).unavailable a ↔ ∃ d ∈ declinedOf inst s, ip d.address = a := Iff.rfl
+    (dbOf inst s).unavailable a ↔ ∃ d ∈ declinedOf inst s, ip (num d.address) = a := Iff.rfl
 
 theorem dbOf_declinedAt (inst : server.Memory M B O D Pl J)
     (s : server.Server M B O D Pl J) (a : Dhcp.IPv4) :
     (dbOf inst s).declinedAt a =
-      ((declinedOf inst s).find? (fun d => ip d.address == a)).map (fun d => d.at_s.val) := rfl
+      ((declinedOf inst s).find? (fun d => ip (num d.address) == a)).map
+        (fun d => d.at_s.val) := rfl
 
 theorem dbOf_offered (inst : server.Memory M B O D Pl J)
     (s : server.Server M B O D Pl J) (a : Dhcp.IPv4) :
     (dbOf inst s).offered a =
-      ((offersOf inst s).find? (fun o => ip o.address == a)).map
+      ((offersOf inst s).find? (fun o => ip (num o.address) == a)).map
         (fun o => scopedOf s.config.pools.val o.pool o.key) := rfl
 
 /-- A row the server writes stays one as the clock moves on. -/
@@ -280,7 +282,7 @@ theorem tick_contract (inst : server.Memory M B O D Pl J) : TickContract inst :=
   -- a cleared mark has no moment
   · intro a hnot
     rw [dbOf_declinedAt]
-    have : (declinedOf inst s').find? (fun d => ip d.address == a) = none := by
+    have : (declinedOf inst s').find? (fun d => ip (num d.address) == a) = none := by
       rw [List.find?_eq_none]
       intro d hd hp
       exact hnot ⟨d, hd, by simpa using hp⟩
@@ -288,7 +290,7 @@ theorem tick_contract (inst : server.Memory M B O D Pl J) : TickContract inst :=
     rfl
   -- offers kept or let go
   · intro a
-    cases hf : (offersOf inst s').find? (fun o => ip o.address == a) with
+    cases hf : (offersOf inst s').find? (fun o => ip (num o.address) == a) with
     | none =>
       right
       rw [dbOf_offered, hf]
@@ -296,7 +298,7 @@ theorem tick_contract (inst : server.Memory M B O D Pl J) : TickContract inst :=
     | some o =>
       left
       have hmem := List.mem_of_find?_eq_some hf
-      have hpa : ip o.address = a := by simpa using List.find?_some hf
+      have hpa : ip (num o.address) = a := by simpa using List.find?_some hf
       rw [dbOf_offered, dbOf_offered, hf]
       rw [hoff] at hmem
       rw [← hpa, find?_address (fun o => o.address) hopair (List.mem_of_mem_filter hmem)]

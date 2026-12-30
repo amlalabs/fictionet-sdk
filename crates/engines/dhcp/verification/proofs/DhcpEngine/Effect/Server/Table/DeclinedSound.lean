@@ -1,3 +1,4 @@
+import DhcpEngine.Record.Address
 import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `table::declined_sound`, the one place proofs read it
@@ -12,6 +13,7 @@ Form: a check answering a `Bool`. `declined_sound_true` is the iff for
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
+open DhcpAddress (num)
 
 set_option autoImplicit false
 
@@ -21,7 +23,7 @@ namespace DhcpServerEffect
 structure DeclinedSoundRow (rows : Slice server.Declined) (now : U64) (k : Usize)
     (hk : k.val < rows.val.length) : Prop where
   marked : ¬ rows.val[k.val].at_s > now
-  alone : server.table.declined_row rows k rows.val[k.val].address = ok none
+  alone : server.table.declined_row rows k (num rows.val[k.val].address) = ok none
 
 /-- The effect lemma of `table::declined_sound`. -/
 theorem declined_sound_true (rows : Slice server.Declined) (len : Usize) (now : U64) :
@@ -48,7 +50,7 @@ theorem declined_sound_true (rows : Slice server.Declined) (len : Usize) (now : 
         intro i z hi hz
         rw [server.table.declined_sound_loop]
         simp only [(UScalar.lt_equiv i len).2 hi, ↓reduceIte, index_ok rows i (by omega),
-          bind_ok, ite_false_true]
+          DhcpAddress.to_bits_eq, bind_ok, ite_false_true]
         constructor
         · rintro ⟨hat, h⟩
           rw [bind_ok_iff] at h

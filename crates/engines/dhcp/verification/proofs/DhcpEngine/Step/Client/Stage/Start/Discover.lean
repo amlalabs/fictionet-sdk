@@ -14,6 +14,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpEngineClient (phaseOf leaseOf ofU32 ofU8 ofU16 ofBytes)
 open DhcpClientView
+open DhcpAddress (num)
 
 namespace DhcpClientStart
 
@@ -30,7 +31,7 @@ theorem discover_state (c c₁ : Client B M O Q V W S) (g : Ghost) (w : U32)
     (hl : c.lease = none) (hch : c.chosen = none) (hinf : c.inform_address = none)
     (f_phase : c₁.phase = .Selecting) (f_xid : c₁.xid = w) (f_req : c₁.request_at = c.now)
     (f_started : c₁.started_at = c.now) (f_secs : c₁.discover_secs = 0#u16)
-    (f_dd : ofU32 c₁.discover_destination = dst)
+    (f_dd : ofU32 (num c₁.discover_destination) = dst)
     (f_chosen : c₁.chosen = c.chosen) (f_lease : c₁.lease = c.lease)
     (f_rem : c₁.remembered = none) (f_inf : c₁.inform_address = c.inform_address)
     (f_cand : c₁.candidate = c.candidate) (f_cfg : c₁.config = c.config)
@@ -108,7 +109,7 @@ theorem start_discover_ok (vals : Slice U8) (entropy : E)
     unfold sendsIn
     rw [f_out, itemsOf_of_queued hq]
     simp
-  let dst : Dhcp.IPv4 := ofU32 send.destination
+  let dst : Dhcp.IPv4 := ofU32 (num send.destination)
   let m := DhcpEngineSend.sendToMessage c.config vals.val send
   let out : List (Dhcp.ClientSend × Dhcp.Message × Dhcp.Bytes × Dhcp.Dest) :=
     [(.discover dst, m, bytesOf inst c send, DhcpEngineSend.sendToDest send)]
@@ -162,9 +163,9 @@ theorem start_discover_ok (vals : Slice U8) (entropy : E)
     rcases hsp with h | h <;> simp [Dhcp.ClientState.usesAddress, h]
   have hlab : DhcpEngineSend.kindToClientSend (discoverFrom c a w ei) Dhcp.Examples.discoverMessage
       .Discover = .discover dst := by
-    show Dhcp.ClientSend.discover (DhcpEngineSend.u32Of
+    show Dhcp.ClientSend.discover (DhcpEngineSend.ipOf
       (DhcpEngineSend.knownDest (discoverFrom c a w ei).known_tried
-        (discoverFrom c a w ei).config.known_server)) = .discover (ofU32 send.destination)
+        (discoverFrom c a w ei).config.known_server)) = .discover (ofU32 (num send.destination))
     rw [hdest]
     simp [discoverFrom, hkt]
     rfl
@@ -266,10 +267,10 @@ theorem start_discover_ok (vals : Slice U8) (entropy : E)
               rw [f_rr]; exact hI.no_reuse
             | tried =>
               exact (fun _ => by
-                show (ofU32 send.destination == Dhcp.limitedBroadcast) = triedOf c₁
+                show (ofU32 (num send.destination) == Dhcp.limitedBroadcast) = triedOf c₁
                 unfold triedOf
                 rw [f_kt, hkt, f_phase, f_cfg, hdest, knownDest_broadcast c.config hknown]
-                generalize BROADCAST = _b
+                generalize DhcpAddress.broadcast = _b
                 rfl)
             | collected => exact fun _ k hk => by rw [f_count] at hk; exact absurd hk (Nat.not_lt_zero _)
             | ctxSome => exact fun _ => by rw [hctx]; rfl

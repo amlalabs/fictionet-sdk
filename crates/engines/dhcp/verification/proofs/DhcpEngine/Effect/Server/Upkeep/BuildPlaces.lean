@@ -1,3 +1,4 @@
+import DhcpEngine.Record.Address
 import FictionetEngineDhcp.Groups.server_upkeep_Server_build_places_loop0
 import DhcpEngine.Lemmas.Server.Lib
 import CoreProofs.Lemmas.Loop.For
@@ -17,6 +18,7 @@ and `BuildDeclinedStep`). `build_places_effect` states a run as
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
 open DhcpServerEffect
+open DhcpAddress (num)
 
 set_option autoImplicit false
 
@@ -33,10 +35,10 @@ inductive BuildBindingStep (inst : server.Memory M B O D Pl J) (bindings : B)
       (view_b : inst.coreconvertAsRefSelf_BindingsSliceBindingInst.as_ref bindings = ok sb)
       (read_b : Slice.index_usize sb i = ok b)
       (mut1 : inst.coreconvertAsMutSelf_PlacesSlicePlaceInst.as_mut p = ok (pl1, back1))
-      (noted_rec : server.places.note pl1 pools b.address .Recorded = ok pl2)
+      (noted_rec : server.places.note pl1 pools (num b.address) .Recorded = ok pl2)
       (is_live : server.table.active b now_s = ok true)
       (mut2 : inst.coreconvertAsMutSelf_PlacesSlicePlaceInst.as_mut (back1 pl2) = ok (pl3, back2))
-      (noted_live : server.places.note pl3 pools b.address .Live = ok pl4)
+      (noted_live : server.places.note pl3 pools (num b.address) .Live = ok pl4)
       (result : p' = back2 pl4) :
       BuildBindingStep inst bindings pools now_s i p p'
   | inactive {i : Usize} {sb : Slice server.Binding} {b : server.Binding}
@@ -45,7 +47,7 @@ inductive BuildBindingStep (inst : server.Memory M B O D Pl J) (bindings : B)
       (view_b : inst.coreconvertAsRefSelf_BindingsSliceBindingInst.as_ref bindings = ok sb)
       (read_b : Slice.index_usize sb i = ok b)
       (mut1 : inst.coreconvertAsMutSelf_PlacesSlicePlaceInst.as_mut p = ok (pl1, back1))
-      (noted_rec : server.places.note pl1 pools b.address .Recorded = ok pl2)
+      (noted_rec : server.places.note pl1 pools (num b.address) .Recorded = ok pl2)
       (not_live : server.table.active b now_s = ok false)
       (result : p' = back1 pl2) :
       BuildBindingStep inst bindings pools now_s i p p'
@@ -59,7 +61,7 @@ inductive BuildDeclinedStep (inst : server.Memory M B O D Pl J) (declined : D)
       (view_d : inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst.as_ref declined = ok sd)
       (read_d : Slice.index_usize sd j = ok d)
       (mut_p : inst.coreconvertAsMutSelf_PlacesSlicePlaceInst.as_mut p = ok (pl1, back))
-      (noted_decl : server.places.note pl1 pools d.address .Declined = ok pl2)
+      (noted_decl : server.places.note pl1 pools (num d.address) .Declined = ok pl2)
       (result : p' = back pl2) :
       BuildDeclinedStep inst declined pools j p p'
 
@@ -96,7 +98,7 @@ private theorem build_places_loop0_effect (inst : server.Memory M B O D Pl J)
   · intro p i i1 r hlt hi1
     have hlt' : i < len := (UScalar.lt_equiv _ _).2 hlt
     rw [server.upkeep.Server.build_places_loop0]
-    simp only [hlt', ↓reduceIte]
+    simp only [hlt', ↓reduceIte, DhcpAddress.to_bits_eq, bind_ok]
     constructor
     · intro h
       obtain ⟨sb, hvb, h⟩ := Library.bind_eq_ok.1 h
@@ -147,7 +149,7 @@ private theorem build_places_loop1_effect (inst : server.Memory M B O D Pl J)
   · intro p j j1 r hlt hj1
     have hlt' : j < len := (UScalar.lt_equiv _ _).2 hlt
     rw [server.upkeep.Server.build_places_loop1]
-    simp only [hlt', ↓reduceIte]
+    simp only [hlt', ↓reduceIte, DhcpAddress.to_bits_eq, bind_ok]
     constructor
     · intro h
       obtain ⟨sd, hvd, h⟩ := Library.bind_eq_ok.1 h

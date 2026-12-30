@@ -1,3 +1,4 @@
+import DhcpEngine.Record.Address
 import FictionetEngineDhcp.Groups.server_places_Found
 import Library
 import FictionetEngineDhcp.Groups.server_places_mark
@@ -15,6 +16,7 @@ Form: two outcomes (`live` / `inactive`). `unmark_live_effect` states a run as
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
+open DhcpAddress (num)
 
 set_option autoImplicit false
 
@@ -31,7 +33,7 @@ inductive UnmarkLiveRun (inst : server.Memory M B O D Pl J) (s : server.Server M
       (at_row : Slice.index_usize sb row = ok b)
       (clock : server.receive.Server.now_s inst s = ok now_s)
       (is_live : server.table.active b now_s = ok true)
-      (marked : server.upkeep.Server.mark inst s b.address .Unlive = ok s') :
+      (marked : server.upkeep.Server.mark inst s (num b.address) .Unlive = ok s') :
       UnmarkLiveRun inst s row s'
   | inactive {sb : Slice server.Binding} {b : server.Binding} {now_s : U64}
       (view : inst.coreconvertAsRefSelf_BindingsSliceBindingInst.as_ref s.arenas.bindings = ok sb)
@@ -68,6 +70,7 @@ theorem unmark_live_effect (inst : server.Memory M B O D Pl J) (s : server.Serve
     (row : Usize) (s' : server.Server M B O D Pl J) :
     server.upkeep.Server.unmark_live inst s row = ok s' ↔ UnmarkLiveRun inst s row s' := by
   unfold server.upkeep.Server.unmark_live
+  simp only [DhcpAddress.to_bits_eq, bind_ok]
   constructor
   · intro h
     obtain ⟨sb, hv, h⟩ := Library.bind_eq_ok.1 h

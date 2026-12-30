@@ -14,6 +14,7 @@ open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpClientEncode (octs Accepted framingCode)
 open DhcpEngineSend (keptBeforeDiscover)
 open DhcpEngineValues (host_address_spec)
+open DhcpAddress (num)
 
 set_option autoImplicit false
 
@@ -31,6 +32,14 @@ def clientIdOcts (s : setup.Settings) : Nat :=
   | .Hardware => octs (1 + (octetsOf s.hardware).length)
   | .Octets x => octs x.val.length
 
+/-- What a message says of a lease time: its seconds, a part of one as a whole one and fewer than
+0xffffffff, or no end. -/
+def Says : LeaseTime → Duration → Prop
+  | .Ends time, .Seconds n =>
+    n.val = time.secs.val + (if time.nanos.val = 0 then 0 else 1) ∧ n.val < 4294967295
+  | .NoEnd, .Infinity => True
+  | _, _ => False
+
 /-- The settings `builder.Builder.checked` lets through, and the waits it
 answers with. -/
 structure Checked (s : setup.Settings) (waits : setup.Waits) : Prop where
@@ -41,11 +50,12 @@ structure Checked (s : setup.Settings) (waits : setup.Waits) : Prop where
   request_list : ∀ x, s.request_list = some x →
     (∀ c ∈ x.val, c ≠ 0#u8 ∧ c ≠ 255#u8) ∧ x.val.filter keptBeforeDiscover ≠ []
   vendor_class : ∀ x, s.vendor_class = some x → x.val.length ≠ 0
-  known_server : ∀ a, s.known_server = some a → Dhcp.hostAddress (UInt32.ofNat a.val) = true
+  known_server : ∀ a, s.known_server = some a → Dhcp.hostAddress (UInt32.ofNat (num a).val) = true
   message_bytes : 576 ≤ s.message_bytes.val
   fits : 244 + clientIdOcts s +
     max (16 + (if s.requested_lease.isSome then 6 else 0) + listOcts s.request_list +
       listOcts s.vendor_class) 28 ≤ 548
+  requested_lease : Option.Rel Says s.requested_lease waits.requested_lease
   bound_lease_least : waits.lease_s.val = s.bound_lease_least.seconds.val +
     if s.bound_lease_least.nanoseconds.val = 0 then 0 else 1
 
@@ -97,11 +107,10 @@ theorem requests_ok {s : setup.Settings} (run : builder.requests s = ok (.Ok ())
     (∀ x, s.request_list = some x →
       (x.val.any keptBeforeDiscover && !x.val.any framingCode) = true) ∧
       (∀ x, s.vendor_class = some x → x.len ≠ 0#usize) ∧
-      (∀ a, s.known_server = some a → Dhcp.hostAddress (UInt32.ofNat a.val) = true) ∧
+      (∀ a, s.known_server = some a → Dhcp.hostAddress (UInt32.ofNat (num a).val) = true) ∧
       ¬ s.message_bytes < builder.MESSAGE_LEAST := by
   unfold builder.requests at run
-  obtain ⟨m, most⟩ : ∃ m, core.num.U32.MAX - 1#u32 = ok m := ⟨_, rfl⟩
-  simp only [request_list_sound_eq, host_address_spec, most, bind_ok] at run
+  simp only [request_list_sound_eq, DhcpAddress.to_bits_eq, host_address_spec, bind_ok] at run
   repeat' split at run
   all_goals simp_all
 
@@ -197,30 +206,81 @@ theorem whole_seconds_ok {t : setup.TimeSpan} {n : U32} (run : t.whole_seconds =
     have part : t.nanoseconds.val ≠ 0 := fun none_ => whole (UScalar.eq_of_val_eq none_)
     simpa [part] using this.2.1
 
+theorem carried_ok {l : LeaseTime} {d : Duration}
+    (run : setup.LeaseTime.carried l = ok (.Ok d)) : Says l d := by
+  cases l with
+  | NoEnd => obtain rfl := core.result.Result.Ok.inj (ok_inj run); trivial
+  | Ends time =>
+    simp only [setup.LeaseTime.carried, core.time.Duration.as_secs,
+      core.time.Duration.subsec_nanos, lift, bind_ok] at run
+    split at run
+    · next few =>
+      obtain rfl := core.result.Result.Ok.inj (ok_inj run)
+      have most : (UScalar.cast .U64 core.num.U32.MAX).val = 4294967295 := rfl
+      have top := U64.max_eq
+      rw [UScalar.lt_equiv, most] at few
+      simp only [Says, UScalar.cast_val_eq, core.num.U64.saturating_add_val_eq,
+        UScalar.cast_fromBool_val_eq, UScalarTy.numBits] at few ⊢
+      by_cases whole : time.nanos.val = 0 <;> simp [whole, Nat.pos_iff_ne_zero] at few ⊢ <;> omega
+    · simp at run
+
+/-- `waits` are the spans of the settings `s`, in the units the client counts in. -/
+structure WaitsOf (s : setup.Settings) (waits : setup.Waits) : Prop where
+  collect : s.collect_offers.milliseconds = ok (some waits.collect_ms)
+  nak_backoff : s.nak_backoff_most.milliseconds = ok (some waits.nak_backoff_ms)
+  bound_lease_least : s.bound_lease_least.whole_seconds = ok (some waits.lease_s)
+  requested_lease : Option.Rel Says s.requested_lease waits.requested_lease
+
 theorem waits_ok {s : setup.Settings} {waits : setup.Waits}
-    (run : builder.waits s = ok (.Ok waits)) :
-    s.bound_lease_least.whole_seconds = ok (some waits.lease_s) := by
+    (run : builder.waits s = ok (.Ok waits)) : WaitsOf s waits := by
   unfold builder.waits at run
-  obtain ⟨o, -, run⟩ := bind_eq_ok.mp run
+  obtain ⟨o, collect, run⟩ := bind_eq_ok.mp run
   cases o with
   | none =>
     obtain ⟨a, -, run⟩ := bind_eq_ok.mp run
     obtain ⟨b, -, run⟩ := bind_eq_ok.mp run
     simp at run
-  | some collect =>
-    obtain ⟨o, -, run⟩ := bind_eq_ok.mp run
+  | some collect_ms =>
+    obtain ⟨o, nak_backoff, run⟩ := bind_eq_ok.mp run
     cases o with
     | none =>
       obtain ⟨a, -, run⟩ := bind_eq_ok.mp run
       obtain ⟨b, -, run⟩ := bind_eq_ok.mp run
       simp at run
-    | some nak =>
+    | some nak_ms =>
       obtain ⟨o, least, run⟩ := bind_eq_ok.mp run
       cases o with
       | none => simp at run
-      | some lease =>
-        simp only [ok.injEq, core.result.Result.Ok.injEq] at run
-        exact run ▸ least
+      | some lease_s =>
+        have last {asked : Option fictionet_engine_dhcp.Duration}
+            (same : Option.Rel Says s.requested_lease asked)
+            (run : (do
+              let r ← setup.LeaseTime.carried s.lease_least
+              match r with
+              | core.result.Result.Ok lease =>
+                ok (core.result.Result.Ok ⟨asked, lease, collect_ms, nak_ms, lease_s⟩)
+              | core.result.Result.Err seconds => do
+                let most ← builder.LEASE_MOST_S
+                ok (core.result.Result.Err (builder.BuildError.LeaseLeast seconds most))) =
+                  ok (core.result.Result.Ok waits)) : WaitsOf s waits := by
+          obtain ⟨r, -, run⟩ := bind_eq_ok.mp run
+          cases r with
+          | Ok lease =>
+            obtain rfl := core.result.Result.Ok.inj (ok_inj run)
+            exact ⟨collect, nak_backoff, least, same⟩
+          | Err e =>
+            obtain ⟨_, -, run⟩ := bind_eq_ok.mp run
+            cases ok_inj run
+        cases asked : s.requested_lease with
+        | none => rw [asked] at run last; exact last .none run
+        | some lease =>
+          rw [asked] at run last
+          obtain ⟨r, told, run⟩ := bind_eq_ok.mp run
+          cases r with
+          | Ok lease => exact last (.some (carried_ok told)) run
+          | Err e =>
+            obtain ⟨_, -, run⟩ := bind_eq_ok.mp run
+            cases ok_inj run
 
 /-- A call with `?` that let the program go on: `next` is all after it. -/
 theorem try_ok {T U E : Type} {r : Result (core.result.Result T E)}
@@ -269,7 +329,8 @@ theorem checked_ok {A : Type} {b : builder.Builder A} {waits : setup.Waits}
       have : ¬ b.settings.message_bytes.val < builder.MESSAGE_LEAST.val := message_bytes
       simpa [builder.MESSAGE_LEAST] using this
     fits := sends_fit_ok fit
-    bound_lease_least := whole_seconds_ok (waits_ok run) }
+    requested_lease := (waits_ok run).requested_lease
+    bound_lease_least := whole_seconds_ok (waits_ok run).bound_lease_least }
 
 theorem HeldMaybe.octs {vals : List U8} {x : Option (Slice U8)}
     {span : Option server.config.Span} (held : HeldMaybe vals x span) :
@@ -343,8 +404,10 @@ theorem Copied.accepted {s : setup.Settings} {waits : setup.Waits} {cfg : Client
         simp only [same, held.length]
     have lease : DhcpClientEncode.leaseOcts cfg = if s.requested_lease.isSome then 6 else 0 := by
       unfold DhcpClientEncode.leaseOcts
+      have told := checked.requested_lease
       rw [copied.requested_lease]
-      cases s.requested_lease <;> rfl
+      generalize s.requested_lease = lease, waits.requested_lease = asked at told ⊢
+      cases told <;> rfl
     rw [id, lease, copied.request_list.octs, copied.vendor_class.octs]
     exact fits
 

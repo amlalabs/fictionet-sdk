@@ -18,6 +18,7 @@ it is to the client (`offered_to`, `table::offer_of`). -/
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerStep DhcpServerTable DhcpServerNotice
+open DhcpAddress (num)
 
 namespace DhcpServerOwns
 
@@ -27,7 +28,7 @@ variable {M B O D Pl J : Type}
 theorem offer_of_spec (rows : Slice server.Offer) (len : Usize) (address : U32)
     (hlen : len.val ≤ rows.val.length) :
     ∃ o, server.table.offer_of rows len address = ok o ∧
-      FirstFrom rows.val len.val 0 (fun d => d.address = address) o := by
+      FirstFrom rows.val len.val 0 (fun d => num d.address = address) o := by
   obtain ⟨o, ho, hf⟩ := DhcpServerEffect.offer_of_ok rows len address hlen
   exact ⟨o, ho, firstFrom_of_firstAt (fun _ => rfl) hlen hf⟩
 
@@ -76,7 +77,7 @@ theorem offered_to_spec {inst : server.Memory M B O D Pl J}
   have hlen : s.offers_len.val ≤ so.val.length := by
     have := hinv.olen; rwa [hvo] at this
   obtain ⟨o1, ho1, hf⟩ := offer_of_spec so s.offers_len a hlen
-  have hfd : (offersOf inst s).find? (fun o => ip o.address == ip a) =
+  have hfd : (offersOf inst s).find? (fun o => ip (num o.address) == ip a) =
       o1.bind (fun p => so.val[p.val]?) := by
     rw [hoffs, ← find?_of_firstFrom hf hlen]
     exact find?_congr_mem (fun x _ => by
@@ -85,7 +86,7 @@ theorem offered_to_spec {inst : server.Memory M B O D Pl J}
       (o1.bind (fun p => so.val[p.val]?)).map
         (fun o => scopedOf config.pools.val o.pool o.key) := by
     have h0 : (dbOf inst s).offered (ip a) =
-        ((offersOf inst s).find? (fun o => ip o.address == ip a)).map
+        ((offersOf inst s).find? (fun o => ip (num o.address) == ip a)).map
           (fun o => scopedOf s.config.pools.val o.pool o.key) := rfl
     rw [h0, hinv.cfg, hfd]
   have hmemo : ∀ o', o1.bind (fun p => so.val[p.val]?) = some o' → o' ∈ offersOf inst s := by
@@ -184,7 +185,7 @@ theorem owns_spec {inst : server.Memory M B O D Pl J}
     obtain ⟨ns, hns, hnsv⟩ := now_s_spec inst s
     have hlb : server.acknowledge.Server.live_binding inst s (some j) a =
         ok (if DhcpServerTableD.activeB bv.slice.val[j.val] (nowOf s) = true ∧
-            bv.slice.val[j.val].address = a then some bv.slice.val[j.val] else none) := by
+            (num bv.slice.val[j.val].address) = a then some bv.slice.val[j.val] else none) := by
       rw [DhcpServerAck.live_binding_some inst s j a _ _ _ (row_eq s hsb j hjs) hns
         (DhcpServerTableD.active_spec _ _), hnsv]
     have hdbact : (dbOf inst s).active (nowOf s) ((specCfg config).key m (ip iface)) =
@@ -198,13 +199,13 @@ theorem owns_spec {inst : server.Memory M B O D Pl J}
       simp
     have key : (∃ b, (dbOf inst s).active (nowOf s) ((specCfg config).key m (ip iface)) = some b ∧
         b.addr = ip a) ↔ (DhcpServerTableD.activeB bv.slice.val[j.val] (nowOf s) = true ∧
-          bv.slice.val[j.val].address = a) := by
+          (num bv.slice.val[j.val].address) = a) := by
       rw [hdbact]
       by_cases hA : DhcpServerTableD.activeB bv.slice.val[j.val] (nowOf s) = true
       · simp [hA, bindingOf, ip_inj]
       · simp [hA]
     by_cases hact : DhcpServerTableD.activeB bv.slice.val[j.val] (nowOf s) = true ∧
-        bv.slice.val[j.val].address = a
+        (num bv.slice.val[j.val].address) = a
     · refine ⟨true, owns_live inst s r iface a (some j) bv.slice.val[j.val] hrow
         (by rw [hlb]; simp [hact]), ?_⟩
       simp only [true_iff]

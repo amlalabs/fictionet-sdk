@@ -1,3 +1,4 @@
+import DhcpEngine.Record.Address
 import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `table::offer_of`, the one place proofs read it
@@ -9,13 +10,14 @@ Form: branching. `offer_of_effect` is its iff; `offer_of_ok` reads a run. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
+open DhcpAddress (num)
 
 set_option autoImplicit false
 
 namespace DhcpServerEffect
 
 /-- Whether offer row `o` offers `address`. -/
-def offerOfAt (address : U32) (o : server.Offer) : Bool := decide (o.address = address)
+def offerOfAt (address : U32) (o : server.Offer) : Bool := decide (num o.address = address)
 
 /-- `offer_of` answers, and its answer is the first row of the address. -/
 theorem offer_of_ok (rows : Slice server.Offer) (len : Usize) (address : U32)
@@ -28,7 +30,7 @@ theorem offer_of_ok (rows : Slice server.Offer) (len : Usize) (address : U32)
       intro i z hi hz
       rw [server.table.offer_of_loop]
       simp only [(UScalar.lt_equiv i len).2 hi, ↓reduceIte, index_ok rows i (by omega), bind_ok,
-        hz, offerOfAt, decide_eq_true_eq])
+        DhcpAddress.to_bits_eq, hz, offerOfAt, decide_eq_true_eq])
     (by
       intro i hi
       have hn : ¬ i < len := fun h => by have := (UScalar.lt_equiv i len).1 h; omega

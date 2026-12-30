@@ -1,3 +1,4 @@
+import DhcpEngine.Effect.BroadcastAddress
 import DhcpEngine.Effect.Received.Clone
 import DhcpEngine.Effect.Client.ConfigurationClone
 import DhcpEngine.Effect.Returns.Exchange
@@ -87,18 +88,15 @@ theorem remember_returns (ops : Supplied read cl inst) (h : Bounds c n) :
 
 theorem give_up_inform_returns (ops : Supplied read cl inst) (h : Bounds c n) :
     Finishes n (Client.give_up_inform read cl inst c) := by
-  have defaults (s : State) (a : U32) : Returns (Client.defaults_configuration read cl inst s a) := by
-    simp only [Client.defaults_configuration, broadcast_address, lift, bind_ok]
+  have defaults (s : State) (a : core.net.ip_addr.Ipv4Addr) :
+      Returns (Client.defaults_configuration read cl inst s a) := by
+    simp only [Client.defaults_configuration, broadcast_of_eq, bind_ok]
     split
     · exact ⟨_, rfl⟩
-    cases s.fallback_mask with
-    | none => exact ⟨_, rfl⟩
-    | some mask =>
-      dsimp only
-      split <;> simp [Returns]
+    cases s.fallback_mask <;> exact ⟨_, rfl⟩
   obtain ⟨addr, addrEq⟩ : Returns (Client.inform_or_zero read cl inst c) := by
     rw [Client.inform_or_zero]
-    cases c.inform_address <;> exact ⟨_, rfl⟩
+    cases c.inform_address <;> simp [Returns]
   obtain ⟨cfg, config⟩ := defaults { c with next_at := none, phase := .Informed } addr
   rw [Client.give_up_inform, addrEq, bind_ok, config, bind_ok]
   refine notice_returns ops ?_ _

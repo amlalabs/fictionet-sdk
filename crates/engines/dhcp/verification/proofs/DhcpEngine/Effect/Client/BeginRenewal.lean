@@ -1,3 +1,4 @@
+import DhcpEngine.Record.Address
 import FictionetEngineDhcp.Groups.Client_begin_renewal
 import DhcpEngine.Effect.Result
 
@@ -35,7 +36,8 @@ def renewStart (c : Client B M O Q V W S) (rb : Bool) : U64 :=
 /-- The message the exchange sends for the lease. -/
 def renewKind (c : Client B M O Q V W S) (rb : Bool) : Kind :=
   match c.lease with
-  | none => if rb then .Rebind 0#u32 else .Renew 0#u32 0#u32
+  | none => if rb then .Rebind DhcpAddress.unspecified
+    else .Renew DhcpAddress.unspecified DhcpAddress.unspecified
   | some l => if rb then .Rebind l.configuration.address
     else .Renew l.configuration.address l.server
 

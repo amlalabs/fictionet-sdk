@@ -21,6 +21,7 @@ import DhcpEngine.Effect.Client.Reached
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
+open DhcpAddress (num)
 
 namespace DhcpEngineClient
 
@@ -392,8 +393,10 @@ theorem ack_for_spec
     (hphase : s.phase = phaseOf self.phase)
     (hnotStop : self.phase ≠ .Stopped)
     (hchosen : s.chosen.map (·.yiaddr) = self.chosen.map (fun o => ofU32 o.message.reading.header.yiaddr))
-    (hrem : s.remembered.map (·.addr) = self.remembered.map (fun l => ofU32 l.configuration.address))
-    (hlease : s.lease.map (·.addr) = self.lease.map (fun l => ofU32 l.configuration.address)) :
+    (hrem : s.remembered.map (·.addr) = self.remembered.map
+      (fun l => ofU32 (num l.configuration.address)))
+    (hlease : s.lease.map (·.addr) = self.lease.map
+      (fun l => ofU32 (num l.configuration.address))) :
     Client.ack_for asRef cl inst self yiaddr = ok (decide (s.requested = some (ofU32 yiaddr))) := by
   rw [DhcpEffect.ack_for_eq]
   unfold DhcpEffect.ackForOf Dhcp.ClientState.requested

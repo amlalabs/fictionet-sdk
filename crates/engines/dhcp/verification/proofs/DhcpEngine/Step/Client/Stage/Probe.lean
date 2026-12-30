@@ -117,7 +117,7 @@ theorem decline_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
       (m := DhcpEngineSend.sendToMessage c.config vals.val send) (ofU32 xid)
       (fun _ _ _ _ h => by cases h) hmust0
   have hknown := hinv.known
-  have hdest : Dhcp.ClientDestOk lab (c.config.known_server.map ofU32)
+  have hdest : Dhcp.ClientDestOk lab (c.config.known_server.map DhcpEngineSend.ipOf)
       (DhcpEngineSend.sendToDest send') :=
     DhcpEngineSend.message_client_dest_ok asRef cl inst R0
       (.Decline l.configuration.address l.server) noMessage send hknown
@@ -127,7 +127,7 @@ theorem decline_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
       Dhcp.DatagramSizeOk (bytesOf inst c send') (DhcpEngineSend.sendToDest send') :=
     hinv.sent cl (by rfl) hmsg (some xid)
   have hstepok : Dhcp.ClientStepOk (ofU8 c.config.htype) (ofBytes (DhcpEngineSend.hwOf c.config))
-      (c.config.known_server.map ofU32) r.s r.e r.s' r.out := by
+      (c.config.known_server.map DhcpEngineSend.ipOf) r.s r.e r.s' r.out := by
     refine ⟨hspec, ⟨rfl, rfl⟩, ?_, ⟨?_, ?_⟩⟩
     · intro l' x hu
       change (stateOf asRef inst c g).usesAddress = true at hu
@@ -379,7 +379,7 @@ theorem bind_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
     rw [hs', hout]
     exact Dhcp.ClientStep.checkClear _ (leaseOf l) c.now.val hphs hck hlive
   have hstepok : Dhcp.ClientStepOk (ofU8 c.config.htype) (ofBytes (DhcpEngineSend.hwOf c.config))
-      (c.config.known_server.map ofU32) r.s r.e r.s' r.out := by
+      (c.config.known_server.map DhcpEngineSend.ipOf) r.s r.e r.s' r.out := by
     refine ⟨hspec, ⟨rfl, rfl⟩, ?_, ⟨?_, ?_⟩⟩
     · intro l' x hu
       change (stateOf asRef inst c g).usesAddress = true at hu

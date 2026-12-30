@@ -22,6 +22,7 @@ are: a computed timer is a fraction of the lease, below it. -/
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpServerView DhcpServerDraft DhcpServerTimes DhcpServerRecv
+open DhcpAddress (num)
 
 namespace DhcpServerComputed
 

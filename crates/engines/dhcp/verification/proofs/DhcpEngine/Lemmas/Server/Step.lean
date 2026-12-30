@@ -18,6 +18,7 @@ The contracts below split `CallContract` along that code:
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpServerView DhcpServerInv DhcpServerRun
+open DhcpAddress (num)
 
 namespace DhcpServerStep
 
@@ -127,7 +128,7 @@ def Selection (inst : server.Memory M B O D Pl J) (config : server.config.Config
     (s : server.Server M B O D Pl J) (m : Dhcp.Message) (rx : Dhcp.IPv4) (ack : Dhcp.Message) : Prop :=
   let k := (specCfg config).key m rx
   (∃ h ∈ offersOf inst s, scopedOf config.pools.val h.pool h.key = k ∧
-    ip h.address = ack.yiaddr ∧
+    ip (num h.address) = ack.yiaddr ∧
     ∀ c v w, Dhcp.isConfigParam c = true →
       (c = 58 ∨ c = 59 → ack.durationOpt 51 = some (durOf h.lease)) →
       ack.opts c = some v → paramsOf h.params c = some w → v = w) ∨
@@ -177,7 +178,7 @@ def Holds (inst : server.Memory M B O D Pl J) (config : server.config.Config)
   (∀ x, replyOf m o out' = some x → x.1 = .offer m →
     ∃ nw ∈ offersOf inst s',
       scopedOf config.pools.val nw.pool nw.key = (specCfg config).key m (ip iface) ∧
-      ip nw.address = x.2.1.yiaddr ∧
+      ip (num nw.address) = x.2.1.yiaddr ∧
       x.2.1.durationOpt 51 = some (durOf nw.lease) ∧
       (∀ c v, Dhcp.isConfigParam c = true → x.2.1.opts c = some v →
         paramsOf nw.params c = some v) ∧

@@ -1,3 +1,4 @@
+import DhcpEngine.Record.Address
 import FictionetEngineDhcp.Groups.Client_answer
 import DhcpEngine.Effect.Result
 import FictionetEngineDhcp.Groups.Client_input
@@ -51,7 +52,7 @@ inductive SelectingRun (c : Client B M O Q V W S) (m : Received B) :
       (duration : Client.duration_option asRef cl inst c2 m 51#u8 = ok (lease, c3))
       (c4 : Client B M O Q V W S)
       (accept : Client.acceptable asRef cl inst c3 m server lease = ok (true, c4))
-      (collect : Client.collect asRef cl inst c4 m server = ok c') :
+      (collect : Client.collect asRef cl inst c4 m (DhcpAddress.addr server) = ok c') :
       SelectingRun c m c'
 
 /-- What the phase does with a message that names the client. -/
@@ -95,6 +96,7 @@ theorem input_to_run {c : Client B M O Q V W S} {entropy : E} {m : Received B}
     (h : Client.input asRef cl inst EInst c entropy m = ok r) :
     InputRun asRef cl inst EInst c entropy m r := by
   unfold Client.input at h
+  simp only [DhcpAddress.from_bits_eq, bind_ok] at h
   by_cases hx : m.reading.header.xid = c.xid
   · simp only [hx, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at h
     obtain ⟨s, hs, h⟩ := bind_eq_ok.mp h
@@ -166,6 +168,7 @@ theorem input_of_run {c : Client B M O Q V W S} {entropy : E} {m : Received B}
     {r : Client B M O Q V W S} (run : InputRun asRef cl inst EInst c entropy m r) :
     Client.input asRef cl inst EInst c entropy m = ok r := by
   unfold Client.input
+  simp only [DhcpAddress.from_bits_eq, bind_ok]
   cases run with
   | otherXid hx => simp [hx]
   | unnamed hx s hs i hi _ hid =>

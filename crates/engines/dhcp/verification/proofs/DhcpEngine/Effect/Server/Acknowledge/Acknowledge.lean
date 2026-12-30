@@ -1,3 +1,4 @@
+import DhcpEngine.Record.Address
 import DhcpEngine.Lemmas.Server.Lib
 import DhcpEngine.Lemmas.Server.Select.Items
 import DhcpEngine.Effect.Values.DurLe
@@ -40,7 +41,8 @@ abbrev ackContext (config : server.config.Config) (pool : Usize) (key : server.K
 /-- The row committed in both paths when the checks succeed. -/
 abbrev grantedBinding (pool : Usize) (key : server.Key) (hardware : server.Hardware)
     (address : U32) (expiry : Option U64) (params : server.Params) : server.Binding :=
-  { pool, key, hardware, address, expires_s := expiry, state := .Live, params }
+  { pool, key, hardware, address := DhcpAddress.addr address, expires_s := expiry, state :=
+    .Live, params }
 
 /-- The answers an acknowledgement of `a` reads before it encodes the
 DHCPACK: the client's row `row`, hardware address `hw`, the offer `offer` the
@@ -163,6 +165,7 @@ theorem acknowledge_to_run (inst : server.Memory M B O D Pl J) (s : server.Serve
     (h : server.acknowledge.Server.acknowledge inst s r pool key kind out = ok res) :
     AckRun inst s r pool key kind out res := by
   unfold server.acknowledge.Server.acknowledge at h
+  simp only [DhcpAddress.from_bits_eq, bind_ok] at h
   obtain ⟨oa, hoa, h⟩ := bind_ok_iff.1 h
   cases oa with
   | none => cases ok_inj h; exact .no_address hoa
@@ -317,6 +320,7 @@ theorem acknowledge_of_run (inst : server.Memory M B O D Pl J) (s : server.Serve
     (hr : AckRun inst s r pool key kind out res) :
     server.acknowledge.Server.acknowledge inst s r pool key kind out = ok res := by
   unfold server.acknowledge.Server.acknowledge
+  simp only [DhcpAddress.from_bits_eq, bind_ok]
   cases hr with
   | no_address hoa => simp only [hoa, bind_ok]
   | refused hoa hrow hg =>

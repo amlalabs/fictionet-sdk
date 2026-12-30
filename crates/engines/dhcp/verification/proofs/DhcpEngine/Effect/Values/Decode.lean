@@ -22,7 +22,7 @@ def specDuration : fictionet_engine_dhcp.Duration → Dhcp.Duration
 /-- The spec `Dhcp.Lease` corresponding to an assigned `yiaddr` and engine `Times`. -/
 def leaseOf (yiaddr : U32) (t : Times) : Dhcp.Lease where
   addr := UInt32.ofNat yiaddr.val
-  server := UInt32.ofNat t.server.val
+  server := UInt32.ofNat (DhcpAddress.num t.server).val
   t1 := t.t1.map UScalar.val
   t2 := t.t2.map UScalar.val
   expiry := t.expires.map UScalar.val

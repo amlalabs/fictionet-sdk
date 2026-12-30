@@ -64,7 +64,8 @@ theorem ack_returns (ops : Supplied read cl inst) (draws : Draws source)
     · exact restart_returns ops draws (by exact b) (by omega) e _ (by scalar_tac)
     · exact expire_returns ops draws (by exact b) (by omega) e _
   · obtain ⟨new, fuzz⟩ := fuzz_returns read cl inst draws clean e f t
-    obtain ⟨⟨cfg, s⟩, ran, hs⟩ := configure_returns ops (c := clean) b m m.reading.header.yiaddr
+    obtain ⟨⟨cfg, s⟩, ran, hs⟩ := configure_returns ops (c := clean) b m
+      (DhcpAddress.addr m.reading.header.yiaddr)
     have count := hs.draws
     obtain ⟨i, add, iv⟩ := ok_of_spec
       (U64.add_spec (x := s.entropy_index) (y := 1#u64) (by scalar_tac))
@@ -72,7 +73,8 @@ theorem ack_returns (ops : Supplied read cl inst) (draws : Draws source)
       { Bounds.more hs (Nat.le_succ n) with draws := by dsimp only; scalar_tac }
     obtain ⟨u, check, hu⟩ := vendor_returns ops (c := { s with entropy_index := i }) inc m
     unfold clean at fuzz ran
-    simp only [fuzz, ran, add, check, bind_ok, uncurry_apply_pair, awaits_check_eq]
+    simp only [DhcpAddress.from_bits_eq, fuzz, ran, add, check, bind_ok, uncurry_apply_pair,
+      awaits_check_eq]
     split
     · exact (install_returns ops hu _).1
     · exact (install_returns ops hu _).2

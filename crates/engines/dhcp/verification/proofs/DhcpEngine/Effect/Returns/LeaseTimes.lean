@@ -66,7 +66,7 @@ theorem times_returns (read : core.convert.AsRef B (Slice U8)) (cl : core.clone.
           obtain ⟨t2, h2⟩ := two
           obtain ⟨e, h3⟩ := endFits
           rw [he, bind_ok, hg, bind_ok, hk, bind_ok, hx, bind_ok, hy, bind_ok, lr.result, bind_ok]
-          simp only [uncurry_apply_pair, h1, h2, h3, bind_ok]
+          simp only [uncurry_apply_pair, h1, h2, h3, DhcpAddress.from_bits_eq, bind_ok]
           exact ⟨_, rfl⟩
         · exact ⟨_, rfl⟩
       · exact ⟨_, rfl⟩

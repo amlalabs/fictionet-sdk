@@ -1,3 +1,4 @@
+import DhcpEngine.Record.Address
 import FictionetEngineDhcp.Groups.client_default
 import DhcpEngine.Effect.Client.HostRequirement
 
@@ -44,10 +45,10 @@ inductive ClientDefaultRun (host : HostContext) (code : U8) : Option Value → P
       ClientDefaultRun host code none
   | solicitMulticast (code32 : code.val = 32) (on : host.router_discovery = true)
       (multicast : host.multicast = true) :
-      ClientDefaultRun host code (some (.Addr 3758096386#u32))
+      ClientDefaultRun host code (some (.Addr (DhcpAddress.addr 3758096386#u32)))
   | solicitBroadcast (code32 : code.val = 32) (on : host.router_discovery = true)
       (multicast : host.multicast = false) :
-      ClientDefaultRun host code (some (.Addr 4294967295#u32))
+      ClientDefaultRun host code (some (.Addr DhcpAddress.broadcast))
   | other {o : Option Value} (other : ¬ hostAware code)
       (requirement : host_requirement host code = ok o) : ClientDefaultRun host code o
 
@@ -72,14 +73,20 @@ theorem client_default_31 (host : HostContext) (code : U8) (h : code.val = 31) :
   obtain rfl : code = 31#u8 := UScalar.eq_of_val_eq (by rw [h]; rfl)
   rfl
 
+/-- 224.0.0.2, the all-routers address. -/
+theorem routers_eq : core.net.ip_addr.Ipv4Addr.new 224#u8 0#u8 0#u8 2#u8 =
+    ok (DhcpAddress.addr 3758096386#u32) :=
+  congrArg ok (DhcpAddress.eq_addr.mpr (by decide +kernel))
+
 theorem client_default_32 (host : HostContext) (code : U8) (h : code.val = 32) :
     client_default host code =
       if host.router_discovery then
-        (if host.multicast then ok (some (.Addr 3758096386#u32))
-          else ok (some (.Addr 4294967295#u32)))
+        (if host.multicast then ok (some (.Addr (DhcpAddress.addr 3758096386#u32)))
+          else ok (some (.Addr DhcpAddress.broadcast)))
       else ok none := by
   obtain rfl : code = 32#u8 := UScalar.eq_of_val_eq (by rw [h]; rfl)
-  rfl
+  change (if host.router_discovery then _ else _) = _
+  simp only [routers_eq, DhcpAddress.broadcast_eq, bind_ok]
 
 theorem client_default_other (host : HostContext) (code : U8) (h : ¬ hostAware code) :
     client_default host code = host_requirement host code := by

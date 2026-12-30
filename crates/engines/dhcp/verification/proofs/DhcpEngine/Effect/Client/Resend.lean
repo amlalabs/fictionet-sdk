@@ -1,3 +1,4 @@
+import DhcpEngine.Record.Address
 import FictionetEngineDhcp.Groups.Client_resend
 import DhcpEngine.Effect.Result
 
@@ -43,10 +44,11 @@ inductive ResendRun (c : Client B M O Q V W S) : Resend → Prop
   | selecting (phase : c.phase = .Selecting) : ResendRun c (.Backoff .Discover)
   | requesting {o : Offer B} (phase : c.phase = .Requesting) (chosen : c.chosen = some o) :
       ResendRun c (.Backoff (.Select o.message.reading.header.xid o.server
-        o.message.reading.header.yiaddr))
+        (DhcpAddress.addr o.message.reading.header.yiaddr)))
   | rebooting {l : Lease B} (phase : c.phase = .Rebooting) (remembered : c.remembered = some l) :
       ResendRun c (.Backoff (.Reboot l.configuration.address))
-  | informing {a : U32} (phase : c.phase = .Informing) (inform : c.inform_address = some a) :
+  | informing {a : core.net.ip_addr.Ipv4Addr} (phase : c.phase = .Informing)
+      (inform : c.inform_address = some a) :
       ResendRun c (.Backoff (.Inform a))
   | renewing {l : Lease B} (phase : c.phase = .Renewing) (lease : c.lease = some l) :
       ResendRun c (.Renewal (.Renew l.configuration.address l.server) l.t2)
@@ -58,6 +60,7 @@ inductive ResendRun (c : Client B M O Q V W S) : Resend → Prop
 theorem resend_effect (c : Client B M O Q V W S) (r : Resend) :
     Client.resend asRef cl inst c = ok r ↔ ResendRun c r := by
   unfold Client.resend
+  simp only [DhcpAddress.from_bits_eq, bind_ok]
   constructor
   · intro h
     cases hp : c.phase <;> rw [hp] at h <;> simp only at h
@@ -125,7 +128,7 @@ theorem resend_selecting (c : Client B M O Q V W S) (hp : c.phase = .Selecting) 
 theorem resend_requesting (c : Client B M O Q V W S) (o : Offer B)
     (hp : c.phase = .Requesting) (ho : c.chosen = some o) :
     Client.resend asRef cl inst c = ok (.Backoff (.Select o.message.reading.header.xid o.server
-      o.message.reading.header.yiaddr)) :=
+      (DhcpAddress.addr o.message.reading.header.yiaddr))) :=
   (DhcpEffect.resend_effect asRef cl inst c _).mpr (.requesting hp ho)
 
 theorem resend_rebooting (c : Client B M O Q V W S) (l : Lease B)
@@ -133,7 +136,7 @@ theorem resend_rebooting (c : Client B M O Q V W S) (l : Lease B)
     Client.resend asRef cl inst c = ok (.Backoff (.Reboot l.configuration.address)) :=
   (DhcpEffect.resend_effect asRef cl inst c _).mpr (.rebooting hp hr)
 
-theorem resend_informing (c : Client B M O Q V W S) (a : U32)
+theorem resend_informing (c : Client B M O Q V W S) (a : core.net.ip_addr.Ipv4Addr)
     (hp : c.phase = .Informing) (ha : c.inform_address = some a) :
     Client.resend asRef cl inst c = ok (.Backoff (.Inform a)) :=
   (DhcpEffect.resend_effect asRef cl inst c _).mpr (.informing hp ha)

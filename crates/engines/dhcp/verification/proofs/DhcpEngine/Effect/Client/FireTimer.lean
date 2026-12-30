@@ -26,9 +26,9 @@ variable {B M O Q V W S E : Type}
   (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
 /-- The address `Client.fire` hands to an expiry. -/
-def addrOf (c : Client B M O Q V W S) : U32 :=
+def addrOf (c : Client B M O Q V W S) : core.net.ip_addr.Ipv4Addr :=
   match c.lease with
-  | none => 0#u32
+  | none => DhcpAddress.unspecified
   | some l => l.configuration.address
 
 /-- What `Client.fire` runs for the due timer `t`. -/
@@ -102,7 +102,7 @@ theorem fire_ordinary_of (entropy : E) (c : Client B M O Q V W S) (t : Timer)
     fun o ho => by subst ho; rfl
   cases hc : c.lease with
   | none =>
-    simp only [bind_ok, uncurry_apply_pair]
+    simp only [DhcpAddress.unspecified_eq, bind_ok, uncurry_apply_pair]
     rw [key none hc.symm]
     rcases ht with rfl | rfl | rfl <;> rfl
   | some l =>
@@ -121,7 +121,7 @@ theorem fire_retry_ordinary (entropy : E) (c : Client B M O Q V W S)
     fun o ho => by subst ho; rfl
   cases hc : c.lease with
   | none =>
-    simp only [bind_ok, uncurry_apply_pair]
+    simp only [DhcpAddress.unspecified_eq, bind_ok, uncurry_apply_pair]
     rw [key none hc.symm]
   | some l =>
     simp only [bind_ok, uncurry_apply_pair]
@@ -140,7 +140,8 @@ theorem fire_begin (entropy : E) (c c₁ : Client B M O Q V W S) (t : Timer) (rb
   obtain ⟨⟨o1, address⟩, hl, h⟩ := DhcpEffect.bind_eq_ok.mp h
   rw [uncurry_apply_pair] at h
   have ho1 : o1 = c.lease := by
-    cases hc : c.lease <;> rw [hc] at hl <;> simp only [Result.ok.injEq, Prod.mk.injEq] at hl <;>
+    cases hc : c.lease <;> rw [hc] at hl <;>
+      simp only [DhcpAddress.unspecified_eq, bind_ok, Result.ok.injEq, Prod.mk.injEq] at hl <;>
       exact hl.1.symm
   rw [key o1 ho1] at h
   rcases ht0 with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
@@ -164,7 +165,8 @@ theorem fire_false (entropy : E) (c c₁ : Client B M O Q V W S)
     obtain ⟨⟨o1, address⟩, hl, h⟩ := DhcpEffect.bind_eq_ok.mp h
     rw [uncurry_apply_pair] at h
     have ho1 : o1 = c.lease := by
-      cases hc : c.lease <;> rw [hc] at hl <;> simp only [Result.ok.injEq, Prod.mk.injEq] at hl <;>
+      cases hc : c.lease <;> rw [hc] at hl <;>
+      simp only [DhcpAddress.unspecified_eq, bind_ok, Result.ok.injEq, Prod.mk.injEq] at hl <;>
         exact hl.1.symm
     rw [key o1 ho1] at h
     cases t

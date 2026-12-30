@@ -9,6 +9,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerStep DhcpServerPoolsD DhcpServerTableD
   DhcpServerDiscover DhcpServerTotalGrant
+open DhcpAddress (num)
 
 namespace DhcpServerTotalDiscover
 
@@ -74,6 +75,7 @@ theorem offer_address_total (laws : Laws inst) (config : server.config.Config)
       · exact ⟨_, rfl⟩
       · exact hown_tail
   unfold server.receive.Server.offer_address
+  simp only [DhcpAddress.to_bits_eq, bind_ok]
   rw [DhcpEncode.slice_idx _ _ hp, bind_ok]
   cases row with
   | none => exact hasked_tail
@@ -82,13 +84,13 @@ theorem offer_address_total (laws : Laws inst) (config : server.config.Config)
     obtain ⟨t, htt, -⟩ := DhcpServerRequestA.now_s_spec inst s
     simp only [hb, bind_ok, htt, active_spec]
     split
-    · obtain ⟨g, hg, -⟩ := may_give_spec inst config s laws inv p key hk b.address
+    · obtain ⟨g, hg, -⟩ := may_give_spec inst config s laws inv p key hk (num b.address)
       simp only [on_pool_spec, bind_ok, hg]
       split
       · exact ⟨_, rfl⟩
       · exact hasked_tail
-    · obtain ⟨g, hg⟩ := hav b.address
-      have hir := DhcpServerRecv.in_range_eq (s.config.pools.val[p.val]'hp) b.address
+    · obtain ⟨g, hg⟩ := hav (num b.address)
+      have hir := DhcpServerRecv.in_range_eq (s.config.pools.val[p.val]'hp) (num b.address)
       rw [hir, bind_ok, hg, bind_ok]
       split
       · exact ⟨_, rfl⟩
@@ -117,7 +119,7 @@ theorem hold_total (laws : Laws inst) (config : server.config.Config)
     · let sMid : server.Server M B O D Pl J :=
         { s with offers_len := n, arenas := { s.arenas with offers := back rows', places := p1 } }
       obtain ⟨p2, hmk, -, -⟩ := DhcpServerPlacesInv.mark_noncount_inv inst laws sMid
-        offer.address .Held (Or.inr (Or.inr (Or.inl rfl)))
+        (num offer.address) .Held (Or.inr (Or.inr (Or.inl rfl)))
         ⟨hpg1.sum, hpg1.len, hpg1.links⟩ ⟨hpc1.recorded, hpc1.live⟩
       exact ⟨_, (DhcpServerRecv.hold_effect inst s offer _).2 (.held_marked hunm hmut ht hlt hmk)⟩
     · exact ⟨_, (DhcpServerRecv.hold_effect inst s offer _).2 (.held_unmarked hunm hmut ht hlt)⟩
@@ -135,6 +137,7 @@ theorem discover_total (config : server.config.Config) (s : server.Server M B O 
   have hrf := hpre.reqs_facts
   have hcfg := inv.cfg
   unfold server.receive.Server.discover
+  simp only [DhcpAddress.from_bits_eq, bind_ok]
   obtain ⟨net, hnet⟩ : ∃ n, server.receive.net_of r iface = ok n :=
     DhcpServerDiscover.net_of_total r iface
   obtain ⟨po, hpo, hpov, hpol⟩ := pool_of_spec s.config.pools net

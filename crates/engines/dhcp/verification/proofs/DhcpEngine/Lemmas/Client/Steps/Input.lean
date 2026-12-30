@@ -17,6 +17,7 @@ import DhcpEngine.Effect.Client.ConfigurationClone
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
+open DhcpAddress (num)
 
 namespace DhcpEngineClient
 
@@ -278,7 +279,7 @@ theorem probe_clear_spec {OUT : Nat}
   have hstep : Dhcp.ClientStep s (.recv ack false self.now.val) s' [] :=
     Dhcp.ClientStep.ackBound s ack self.now.val (leaseOf cand) hsp hsm hmt hlo
       hnotexp hnoReuse
-  have hann : Dhcp.ClientAnnounceShould (fun a => a = ofU32 cand.configuration.address) s
+  have hann : Dhcp.ClientAnnounceShould (fun a => a = ofU32 (num cand.configuration.address)) s
       (.recv ack false self.now.val) s' := by
     intro _ _ _ l' _ _ _ hl'
     simp only [s', Option.some.injEq] at hl'
@@ -351,7 +352,7 @@ theorem probe_in_use_spec {OUT : Nat}
     (hq : Queued inst OUT self.outputs xs)
     (hOUT : 6 ≤ OUT) (hlen : xs.length + 6 ≤ OUT)
     (vals : Slice U8)
-    (hknown : ∀ a, self.config.known_server = some a → Dhcp.hostAddress (ofU32 a) = true)
+    (hknown : ∀ a, self.config.known_server = some a → Dhcp.hostAddress (ofU32 (num a)) = true)
     (hn : self.now.val ≤ 2 ^ 62) (he : self.entropy_index.val + 1 ≤ 2 ^ 62)
     (htries : self.tries.val ≤ 2 ^ 62)
     (hcand : self.candidate = some cand)
@@ -363,7 +364,7 @@ theorem probe_in_use_spec {OUT : Nat}
     (hsp : s.phase = .requesting ∨ s.phase = .rebooting)
     (hsm : s.matches ack) (hmt : ack.msgType = some .ack)
     (hleaseOf : s.LeaseOf ack (leaseOf cand))
-    (hsrv : ack.serverId = some (ofU32 cand.server)) :
+    (hsrv : ack.serverId = some (ofU32 (num cand.server))) :
     Nonempty (ProbeInUseResult (OUT := OUT) asRef cl inst EInst self entropy cand xs vals w s ack) := by
   have he0 : self.entropy_index.val ≤ 2 ^ 62 := by omega
   obtain ⟨xid, ei1, hsel, ⟨hei1, hxid⟩⟩ := select_xid_spec asRef cl inst EInst self entropy he0 w hw
@@ -388,7 +389,7 @@ theorem probe_in_use_spec {OUT : Nat}
   have hdec10 : Dhcp.DeclineRestartShould self.now.val t.val := by
     unfold Dhcp.DeclineRestartShould
     omega
-  have hyi : DhcpEngineSend.u32Of cand.configuration.address = ack.yiaddr := hleaseOf.1.1
+  have hyi : DhcpEngineSend.ipOf cand.configuration.address = ack.yiaddr := hleaseOf.1.1
   let d : Dhcp.Message := DhcpEngineSend.sendToMessage self.config vals.val { send with xid := xid }
   have hmust := DhcpEngineSend.message_client_send_must asRef cl inst
     { self with last_xid := some xid, entropy_index := ei1 }
@@ -446,7 +447,7 @@ theorem probe_in_use_spec {OUT : Nat}
     send_kind := hfields.1
     send_requested_ip := hfields.2.1
     send_server_id := hfields.2.2
-    step := Dhcp.ClientStep.ackDecline s ack self.now.val (ofU32 cand.server) d hsp hsm hmt
+    step := Dhcp.ClientStep.ackDecline s ack self.now.val (ofU32 (num cand.server)) d hsp hsm hmt
       ⟨leaseOf cand, hleaseOf⟩ hsrv
     send_must := hmust'
     dest_ok := hdest
@@ -467,8 +468,8 @@ theorem command_release_spec {OUT : Nat}
     (hq : Queued inst OUT self.outputs xs)
     (hOUT : 6 ≤ OUT) (hlen : xs.length + 6 ≤ OUT)
     (vals : Slice U8)
-    (hknown : ∀ a, self.config.known_server = some a → Dhcp.hostAddress (ofU32 a) = true)
-    (hsrv : l.server ≠ BROADCAST)
+    (hknown : ∀ a, self.config.known_server = some a → Dhcp.hostAddress (ofU32 (num a)) = true)
+    (hsrv : DhcpEngineSend.ipOf l.server ≠ Dhcp.limitedBroadcast)
     (hn : self.now.val ≤ 2 ^ 62) (he : self.entropy_index.val ≤ 2 ^ 62)
     (htries : self.tries.val ≤ 2 ^ 62)
     (hl : self.lease = some l)
@@ -558,22 +559,22 @@ theorem command_inform_spec {OUT : Nat}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
     (inst : Memory M B O Q V W S)
     (EInst : Entropy E) (self : Client B M O Q V W S) (entropy : E)
-    (addr : U32) (xs : List (Output B))
+    (addr : core.net.ip_addr.Ipv4Addr) (xs : List (Output B))
     (hq : Queued inst OUT self.outputs xs)
     (hOUT : 6 ≤ OUT) (hlen : xs.length + 6 ≤ OUT)
     (vals : Slice U8)
-    (hknown : ∀ a, self.config.known_server = some a → Dhcp.hostAddress (ofU32 a) = true)
+    (hknown : ∀ a, self.config.known_server = some a → Dhcp.hostAddress (ofU32 (num a)) = true)
     (hn : self.now.val ≤ 2 ^ 62) (he : self.entropy_index.val ≤ 2 ^ 62)
     (htries : self.tries.val ≤ 2 ^ 62)
     (hp : self.phase = Phase.Stopped) (hl : self.lease = none) (hc : self.candidate = none)
-    (hhost : Dhcp.hostAddress (ofU32 addr) = true)
+    (hhost : Dhcp.hostAddress (ofU32 (num addr)) = true)
     (w : U32) (hw : EInst.word entropy self.entropy_index = ok w)
     (hbj : ∀ ei : U64, ei.val = self.entropy_index.val + 1 →
       ∃ xj, EInst.bounded entropy ei 2000#u64 = ok xj)
     (s : Dhcp.ClientState) (href : ClientRefines inst self s) :
     Nonempty (CommandInformResult (OUT := OUT) asRef cl inst EInst self entropy addr xs vals s) := by
-  have hha : host_address addr = ok true := by
-    rw [DhcpEngineValues.host_address_spec addr]
+  have hha : host_address (num addr) = ok true := by
+    rw [DhcpEngineValues.host_address_spec (num addr)]
     exact congrArg ok hhost
   let selfInf : Client B M O Q V W S := {
     self with
@@ -619,10 +620,10 @@ theorem command_inform_spec {OUT : Nat}
     (.Inform addr) m send vals.val (fun _ _ _ hc => by cases hc) hmsg
   have hdest := DhcpEngineSend.message_client_dest_ok asRef cl inst selfInf1
     (.Inform addr) m send hknown (fun _ _ h => by rcases h with h | h <;> cases h) hmsg
-  let dst : Dhcp.IPv4 := ofU32 send.destination
+  let dst : Dhcp.IPv4 := ofU32 (num send.destination)
   let s' : Dhcp.ClientState :=
     { s with phase := .informing, xid := m.xid, sentAt := self.now.val,
-             processStartedAt := self.now.val, informAddr := some (ofU32 addr),
+             processStartedAt := self.now.val, informAddr := some (ofU32 (num addr)),
              lease := none, remembered := none, chosen := none, offers := [],
              unicastLeft := 0, lastDst := dst, broadcastTried := dst == Dhcp.limitedBroadcast }
   have href' : ClientRefines inst selfInf2 s' :=
@@ -668,7 +669,7 @@ theorem command_inform_spec {OUT : Nat}
     send_kind := hfk
     send_ciaddr := hfc
     send_source := hfs
-    step := Dhcp.ClientStep.inform s (ofU32 addr) self.now.val dst 0 m hhost
+    step := Dhcp.ClientStep.inform s (ofU32 (num addr)) self.now.val dst 0 m hhost
     send_must := hmust
     dest_ok := hdest
   }⟩

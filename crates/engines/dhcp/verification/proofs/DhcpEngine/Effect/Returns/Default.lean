@@ -17,7 +17,7 @@ theorem client_builder_returns (hardware : Hardware) (limits : builder.Limits) :
       (builder.ClientShared0SliceU8OwnedBorrowedBlockOptionOfferSharedSliceU8BorrowedBlockOptionOutputSharedSliceU8BorrowedBlockU8BorrowedBlockSpanBorrowedBlockU8Borrowed.builder
         hardware limits) := by
   simp only [builder.ClientShared0SliceU8OwnedBorrowedBlockOptionOfferSharedSliceU8BorrowedBlockOptionOutputSharedSliceU8BorrowedBlockU8BorrowedBlockSpanBorrowedBlockU8Borrowed.builder,
-    lift, bind_ok, fictionet_block.allocator.DEFAULT_ALLOCATOR]
+    lift, bind_ok, core.time.Duration.ZERO, fictionet_block.allocator.DEFAULT_ALLOCATOR]
   exact ⟨_, rfl⟩
 
 theorem received_queries {B : Type} (m : Received B) :

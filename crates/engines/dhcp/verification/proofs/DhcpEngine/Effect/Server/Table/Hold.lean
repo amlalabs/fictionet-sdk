@@ -1,3 +1,4 @@
+import DhcpEngine.Record.Address
 import DhcpEngine.Lemmas.Server.Lib
 
 /-! # `table::hold`, the one place proofs read it
@@ -11,6 +12,7 @@ is the iff. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
+open DhcpAddress (num)
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -22,14 +24,14 @@ inductive HoldRun (rows : Slice server.Offer) (len : Usize) (offer : server.Offe
     Option Usize × Slice server.Offer → Prop
   /-- Room after the kept rows: the offer is written there. -/
   | room (kept : Usize) (rows1 : Slice server.Offer)
-      (drop : server.table.drop_client_offers rows len offer.pool offer.key offer.address =
+      (drop : server.table.drop_client_offers rows len offer.pool offer.key (num offer.address) =
         ok (kept, rows1))
       (hroom : kept.val < rows1.val.length) (n : Usize) (hn : n.val = kept.val + 1)
       (rows2 : Slice server.Offer) (hrows2 : rows2.val = rows1.val.set kept.val offer) :
       HoldRun rows len offer (some n, rows2)
   /-- No room: the kept rows, and no count. -/
   | full (kept : Usize) (rows1 : Slice server.Offer)
-      (drop : server.table.drop_client_offers rows len offer.pool offer.key offer.address =
+      (drop : server.table.drop_client_offers rows len offer.pool offer.key (num offer.address) =
         ok (kept, rows1))
       (hfull : rows1.val.length ≤ kept.val) :
       HoldRun rows len offer (none, rows1)
@@ -39,6 +41,7 @@ theorem hold_effect (rows : Slice server.Offer) (len : Usize) (offer : server.Of
     (r : Option Usize × Slice server.Offer) :
     server.table.hold rows len offer = ok r ↔ HoldRun rows len offer r := by
   unfold server.table.hold
+  simp only [DhcpAddress.to_bits_eq, bind_ok]
   constructor
   · intro h
     obtain ⟨⟨kept, rows1⟩, hd, h⟩ := bind_ok_iff.1 h

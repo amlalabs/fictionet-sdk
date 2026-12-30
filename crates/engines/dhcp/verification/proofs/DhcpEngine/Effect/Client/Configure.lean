@@ -29,13 +29,15 @@ variable {B M O Q V W S : Type _}
   (inst : Memory M B O Q V W S)
 
 /-- The broadcast address for `address` under the mask `o`. -/
-def broadcastOf (address : U32) (o : Option U32) : Option U32 :=
-  o.map (broadcastAddress address)
+def broadcastOf (address : core.net.ip_addr.Ipv4Addr) (o : Option U32) :
+    Option core.net.ip_addr.Ipv4Addr :=
+  o.map fun mask => DhcpAddress.addr (broadcastAddress (DhcpAddress.num address) mask)
 
 /-- How `configure` picks the broadcast address, after option 28 was looked
 for (`b`). -/
 inductive ConfigureBroadcast (c : Client B M O Q V W S) (m : Received B)
-    (address : U32) : Bool → Client B M O Q V W S × Option U32 → Prop
+    (address : core.net.ip_addr.Ipv4Addr) :
+    Bool → Client B M O Q V W S × Option core.net.ip_addr.Ipv4Addr → Prop
   | given : ConfigureBroadcast c m address true (c, none)
   | fallback (fallback : c.fallback_broadcast = true) :
       ConfigureBroadcast c m address false (c, none)
@@ -45,10 +47,12 @@ inductive ConfigureBroadcast (c : Client B M O Q V W S) (m : Received B)
       ConfigureBroadcast c m address false (c₁, broadcastOf address o)
 
 /-- A run of `Client::configure`. -/
-inductive ConfigureRun (c : Client B M O Q V W S) (m : Received B) (address : U32) :
+inductive ConfigureRun (c : Client B M O Q V W S) (m : Received B)
+  (address : core.net.ip_addr.Ipv4Addr) :
     Configuration B × Client B M O Q V W S → Prop
   | run {vendor b : Bool} {c₁ c₂ c₃ : Client B M O Q V W S} {vals defs : Slice U8}
-      {sc sc₁ : Slice U8} {back : Slice U8 → S} {covered : Codes} {bc : Option U32}
+      {sc sc₁ : Slice U8} {back : Slice U8 → S} {covered : Codes}
+      {bc : Option core.net.ip_addr.Ipv4Addr}
       {r : Received B}
       (recognized : Client.vendor_recognized asRef cl inst c m = ok (vendor, c₁))
       (values : inst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref c₁.values = ok vals)
@@ -64,7 +68,8 @@ inductive ConfigureRun (c : Client B M O Q V W S) (m : Received B) (address : U3
         (DhcpBuild.configuration address (some r) vendor covered bc, c₃)
 
 /-- The effect lemma of `Client::configure`. -/
-theorem configure_effect (c : Client B M O Q V W S) (m : Received B) (address : U32)
+theorem configure_effect (c : Client B M O Q V W S) (m : Received B)
+    (address : core.net.ip_addr.Ipv4Addr)
     (r : Configuration B × Client B M O Q V W S) :
     Client.configure asRef cl inst c m address = ok r ↔
       ConfigureRun asRef cl inst c m address r := by
@@ -106,7 +111,7 @@ theorem configure_effect (c : Client B M O Q V W S) (m : Received B) (address : 
             cases o with
             | none => exact (ok_inj ho).symm
             | some k =>
-              simp only [broadcast_address_eq, bind_ok] at ho
+              simp only [broadcast_of_eq, bind_ok] at ho
               exact (ok_inj ho).symm
           subst e
           exact .from_mask hf hm
@@ -125,6 +130,6 @@ theorem configure_effect (c : Client B M O Q V W S) (m : Received B) (address : 
         refine bind_eq_ok.mpr ⟨_, hm, bind_eq_ok.mpr ⟨_, ?_, rfl⟩⟩
         cases o with
         | none => rfl
-        | some k => simp [broadcastOf, broadcast_address_eq]
+        | some k => simp [broadcastOf, broadcast_of_eq]
 
 end DhcpEffect

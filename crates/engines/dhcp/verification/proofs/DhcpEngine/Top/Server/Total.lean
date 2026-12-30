@@ -21,6 +21,7 @@ every configuration it accepts and every lawful memory, returns from every
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerStep
+open DhcpAddress (num)
 
 namespace DhcpServerTotal
 
@@ -49,7 +50,7 @@ theorem read_total (payload arena : Slice U8) (hroom : 196521 ≤ arena.val.leng
 /-- `receive` returns from every invariant state. -/
 theorem receive_total (inst : server.Memory M B O D Pl J) (laws : Laws inst)
     (config : server.config.Config) (s : server.Server M B O D Pl J) (hinv : Inv inst config s)
-    (payload : Slice U8) (iface : U32) (out : Slice U8) :
+    (payload : Slice U8) (iface : core.net.ip_addr.Ipv4Addr) (out : Slice U8) :
     ∃ x, server.Server.receive inst s payload iface out = ok x := by
   by_cases hlen : Slice.len out < server.budget.REPLY_BYTES_MAX
   · exact ⟨_, (DhcpEffect.Server.receive_effect inst s payload iface out _).2 (.short hlen)⟩
@@ -78,18 +79,20 @@ theorem receive_total (inst : server.Memory M B O D Pl J) (laws : Laws inst)
         key_facts := hj1 ▸ hkey, reqs_facts := hj1 ▸ hreqs }
     cases hk : r.kind with
     | Discover =>
-      obtain ⟨x, hc⟩ := DhcpServerTotalDiscover.discover_total inst config _ r _ iface out prem
+      obtain ⟨x, hc⟩ := DhcpServerTotalDiscover.discover_total inst config _ r _
+        (num iface) out prem
       exact ⟨_, (run _).2 (.discover hlen hmut hrd hk hc)⟩
     | Request =>
-      obtain ⟨x, hc⟩ := DhcpServerTotalRequest.request_total inst config _ r _ iface out prem hk
+      obtain ⟨x, hc⟩ := DhcpServerTotalRequest.request_total inst config _ r _
+        (num iface) out prem hk
       exact ⟨_, (run _).2 (.request hlen hmut hrd hk hc)⟩
     | Decline =>
       obtain ⟨⟨o1, x1⟩, hc⟩ := DhcpServerTotalNotice.decline_total inst laws config _ hinv1 r _
-        iface prem.req prem.key_facts
+        (num iface) prem.req prem.key_facts
       exact ⟨_, (run _).2 (.decline hlen hmut hrd hk hc)⟩
     | Release =>
       obtain ⟨⟨o1, x1⟩, hc⟩ := DhcpServerTotalNotice.release_total inst laws config _ hinv1 r _
-        iface prem.req prem.key_facts
+        (num iface) prem.req prem.key_facts
       exact ⟨_, (run _).2 (.release hlen hmut hrd hk hc)⟩
     | Inform =>
       obtain ⟨⟨o1, x1⟩, hc⟩ := DhcpServerTotalNotice.inform_total inst config _ r _ out prem

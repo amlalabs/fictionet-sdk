@@ -1,3 +1,4 @@
+import DhcpEngine.Record.Address
 import Library
 import DhcpEngine.Effect.Server.Upkeep.Mark
 import CoreProofs.Lemmas.Loop.For
@@ -13,6 +14,7 @@ State: `s : Server` (only `s.arenas.places` changes; `s.bindings_len` is preserv
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
 open DhcpServerEffect
+open DhcpAddress (num)
 
 set_option autoImplicit false
 
@@ -29,7 +31,7 @@ inductive UnmarkExpiredStep (inst : server.Memory M B O D Pl J) (before_s now_s 
       (read : Slice.index_usize rows i = ok b)
       (was_active : server.table.active b before_s = ok true)
       (now_inactive : server.table.active b now_s = ok false)
-      (marked : server.upkeep.Server.mark inst s b.address .Unlive = ok s') :
+      (marked : server.upkeep.Server.mark inst s (num b.address) .Unlive = ok s') :
       UnmarkExpiredStep inst before_s now_s i s s'
   | unchanged {i : Usize} {rows : Slice server.Binding} {b : server.Binding}
       {b1 b2 : Bool} {s : server.Server M B O D Pl J}
@@ -101,7 +103,7 @@ private theorem unmark_expired_guarded_iff (inst : server.Memory M B O D Pl J)
     · rename_i hlen
       have hlt' : i < s.bindings_len := (UScalar.lt_equiv _ _).2 (hlen ▸ hlt)
       rw [server.upkeep.Server.unmark_expired_loop]
-      simp only [hlt', ↓reduceIte]
+      simp only [hlt', ↓reduceIte, DhcpAddress.to_bits_eq, bind_ok]
       constructor
       · intro h
         obtain ⟨res, hloop, hpack⟩ := Library.bind_eq_ok.1 h

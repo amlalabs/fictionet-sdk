@@ -54,8 +54,8 @@ def leaseValue (s : Send) : Option Dhcp.Bytes :=
 def pairsOf (s : Send) (cfg : ClientConfig) (vals : List U8) : List (UInt8 × Dhcp.Bytes) :=
   optPair 53 (some [(DhcpEngineSend.sendTypeToMessageType s.kind).code]) ++
   (optPair 61 (idValue cfg vals) ++
-  (optPair 50 (s.requested_ip.map DhcpEngineSend.be32Bytes) ++
-  (optPair 54 (s.server_id.map DhcpEngineSend.be32Bytes) ++
+  (optPair 50 (s.requested_ip.map fun a => DhcpEngineSend.specBytes a.octets.val) ++
+  (optPair 54 (s.server_id.map fun a => DhcpEngineSend.specBytes a.octets.val) ++
   (optPair 51 (leaseValue s) ++
   (optPair 55 (prlValue s cfg vals) ++
   (optPair 57 (maxSizeValue s cfg) ++
@@ -266,9 +266,9 @@ theorem pairs_kind_ok (s : Send) (cfg : ClientConfig) (vals : List U8) (hacc : A
     have hlen : 2 ≤ v.length := id_value_length hacc hv
     simp [Dhcp.Kind.decode, Dhcp.Kind.lengthOk, hlen]
   · obtain ⟨a, -, rfl⟩ := Option.map_eq_some_iff.mp hv
-    exact ⟨.addr, rfl, by simp [Dhcp.Kind.decode, Dhcp.Kind.lengthOk, DhcpEngineSend.be32Bytes]⟩
+    exact ⟨.addr, rfl, by simp [Dhcp.Kind.decode, Dhcp.Kind.lengthOk, DhcpEngineSend.specBytes]⟩
   · obtain ⟨a, -, rfl⟩ := Option.map_eq_some_iff.mp hv
-    exact ⟨.addr, rfl, by simp [Dhcp.Kind.decode, Dhcp.Kind.lengthOk, DhcpEngineSend.be32Bytes]⟩
+    exact ⟨.addr, rfl, by simp [Dhcp.Kind.decode, Dhcp.Kind.lengthOk, DhcpEngineSend.specBytes]⟩
   · obtain ⟨a, -, rfl⟩ := Option.map_eq_some_iff.mp hv
     exact ⟨.duration, rfl,
       by simp [Dhcp.Kind.decode, Dhcp.Kind.lengthOk, DhcpEngineSend.be32Bytes]⟩

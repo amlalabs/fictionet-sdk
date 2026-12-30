@@ -133,23 +133,22 @@ theorem to_slice_length {N : Usize} (a : Std.Array U8 N) :
 /-- `write_address`: option `code` with the address, when there is one. -/
 theorem write_address_spec {fx : dhcp.Fixed} {sn fl : Slice U8} {w : dhcp.Writer}
     {out : Slice U8} {E : Dhcp.Bytes} (he : Emitted fx sn fl w out E) (code : U8)
-    (h0 : code ≠ 0#u8) (h52 : code ≠ 52#u8) (h255 : code ≠ 255#u8) (a : Option U32)
-    (hroom : 240 + E.length + (optBytes (ofW code) (a.map DhcpEngineSend.be32Bytes)).length <
-      w.limit.val) :
-    Wrote fx sn fl w out E (optBytes (ofW code) (a.map DhcpEngineSend.be32Bytes))
+    (h0 : code ≠ 0#u8) (h52 : code ≠ 52#u8) (h255 : code ≠ 255#u8)
+    (a : Option core.net.ip_addr.Ipv4Addr)
+    (hroom : 240 + E.length + (optBytes (ofW code)
+      (a.map fun x => DhcpEngineSend.specBytes x.octets.val)).length < w.limit.val) :
+    Wrote fx sn fl w out E
+      (optBytes (ofW code) (a.map fun x => DhcpEngineSend.specBytes x.octets.val))
       (write_address w code a out) := by
   unfold write_address
   cases a with
   | none => exact wrote_nil he
   | some x =>
-    obtain ⟨arr, harr, harrv⟩ := u32_bytes_spec x
-    simp only [harr, bind_ok, lift]
-    have hlen : (Std.Array.to_slice arr).val.length = 4 := to_slice_length arr
-    have hw : wire (Std.Array.to_slice arr) = DhcpEngineSend.be32Bytes x := by
-      rw [to_slice_wire, harrv]
-    have h := put_spec he code (Std.Array.to_slice arr) h0 h52 h255 (by
-      rw [hlen]; simp only [Option.map_some, optBytes_length] at hroom
-      simp [DhcpEngineSend.be32Bytes] at hroom; exact hroom)
+    simp only [DhcpAddress.octets_eq, bind_ok, lift]
+    have hw : wire (Std.Array.to_slice x.octets) = DhcpEngineSend.specBytes x.octets.val :=
+      to_slice_wire x.octets
+    have h := put_spec he code (Std.Array.to_slice x.octets) h0 h52 h255 (by
+      simpa [optBytes_length, DhcpEngineSend.specBytes] using hroom)
     rw [hw] at h
     exact h
 

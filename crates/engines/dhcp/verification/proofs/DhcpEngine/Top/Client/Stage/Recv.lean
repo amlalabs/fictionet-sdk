@@ -28,6 +28,7 @@ open DhcpEngineClient (phaseOf leaseOf ofU32 ofU8 ofU16 ofBytes)
 namespace DhcpClientRecv
 
 open DhcpClientView DhcpClientTimers
+open DhcpAddress (num)
 
 /-! ## Spec steps that leave the state as it was -/
 
@@ -369,7 +370,7 @@ theorem accept_ok (hlaw : Lawful inst) {config : ClientConfig} {vals : Slice U8}
       · rw [hlease]; exact ⟨hfrom', hreq⟩
       · simp only [DhcpEngineClient.leaseOf, hle, hfexp]; exact hlive
       · unfold TimesOk; simpa [DhcpEngineClient.leaseOf, hlc, hls, hlo, hl1, hl2, hle] using hfok
-    have hhost : Dhcp.hostAddress (ofU32 fz.server) = true := by
+    have hhost : Dhcp.hostAddress (ofU32 (num fz.server)) = true := by
       obtain ⟨-, -, -, hrest⟩ := hfrom
       obtain ⟨-, -, hsrv_host⟩ := hrest
       simpa [DhcpEngineValues.leaseOf, hsrv] using hsrv_host
@@ -608,9 +609,11 @@ theorem selecting_ok (hlaw : Lawful inst) {config : ClientConfig} {vals : Slice 
     rw [rc.client_eq]
     have hsel : Dhcp.selectableOffer (msgOf asRef m) :=
       ⟨by rw [hmt, hk]; rfl, by rw [hsid]; rfl, by rw [hmy]; exact hh⟩
-    exact recv_collect asRef cl inst EInst c g T m idx scr' s1 rc.offer_count rc.offers
-      rc.choose_at (DhcpBuild.offer m s1) hpre hfl' hp hcount
-      (matches_of asRef inst c g m hpre.built hx (by rw [hk]; rfl) hid) hsel hx hsid hmx
+    exact recv_collect asRef cl inst EInst c g T m idx scr' (DhcpAddress.addr s1)
+      rc.offer_count rc.offers rc.choose_at
+      (DhcpBuild.offer m (DhcpAddress.addr s1)) hpre hfl' hp hcount
+      (matches_of asRef inst c g m hpre.built hx (by rw [hk]; rfl) hid) hsel hx
+      (hsid.trans (by rw [DhcpAddress.num_addr])) hmx
       hmy rc.count_val rfl rfl rc.offers_val
 
 /-- The receive stage meets its contract. -/

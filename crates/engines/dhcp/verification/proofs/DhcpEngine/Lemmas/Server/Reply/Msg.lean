@@ -236,7 +236,7 @@ theorem common_facts (c : server.config.Config) (pl : server.config.Pool)
     (hmem : pl ∈ c.pools.val) (m : Dhcp.Message) (rx : Dhcp.IPv4)
     (hpoolOf : poolAt c.pools.val (Dhcp.netOf m rx) = some pl)
     (hmax : ∀ n, m.u16Opt 57 = some n → 576 ≤ n.toNat)
-    (dst : server.Dest) (hsrc : dst.source = pl.server_address) (b : Dhcp.Bytes)
+    (dst : server.Dest) (hsrc : dst.source = DhcpAddress.addr pl.server_address) (b : Dhcp.Bytes)
     (hb : b.length ≤ 548) (mm : Dhcp.Message) (hsid : mm.serverId = some (ip pl.server_address)) :
     Dhcp.DatagramSizeOk b (destOf dst) ∧
     b.length + (destOf dst).ipHeaderLength + 8 ≤ ((m.u16Opt 57).map UInt16.toNat).getD 576 ∧
