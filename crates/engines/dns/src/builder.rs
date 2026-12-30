@@ -56,15 +56,6 @@ pub struct Layout {
     pub ports: usize,
 }
 
-/// The places for `each` of every lookup. A count that does not fit ends at the
-/// largest one, which no memory has.
-const fn of_each(lookups: usize, each: usize) -> usize {
-    match lookups.checked_mul(each) {
-        Some(places) => places,
-        None => usize::MAX,
-    }
-}
-
 /// A span of time, in milliseconds: a part of one counts as a whole one. One
 /// that does not fit ends at the largest number.
 const fn milliseconds(span: Duration) -> u64 {
@@ -197,6 +188,7 @@ impl<'a, A> Builder<'a, A> {
     ///
     /// # Errors
     ///
+    /// - Those of [`layout`](Self::layout), before it asks for memory.
     /// - [`BuildError::Allocation`]: there is not enough memory. What the
     ///   allocator had granted has gone back to it.
     /// - The others name the setting that is wrong.
@@ -204,7 +196,8 @@ impl<'a, A> Builder<'a, A> {
     where
         A: Allocator + Clone,
     {
-        match owned::arenas(&self.layout(), &self.allocator) {
+        let needed = self.layout()?;
+        match owned::arenas(&needed, &self.allocator) {
             Ok(arenas) => self.build_in(now, arenas),
             Err(_) => Err(BuildError::Allocation),
         }
@@ -212,18 +205,45 @@ impl<'a, A> Builder<'a, A> {
 
     /// How long each part of the memory is that [`build_in`](Self::build_in)
     /// takes, and [`build`](Self::build) asks for.
-    #[must_use]
-    pub const fn layout(&self) -> Layout {
+    ///
+    /// # Errors
+    ///
+    /// [`BuildError::Limits`] and [`BuildError::TooFewPorts`]: no resolver can
+    /// have these [`Limits`].
+    pub const fn layout(&self) -> Result<Layout, BuildError> {
         let limits = self.limits;
-        Layout {
+        if (limits.lookups == 0)
+            | (limits.servers == 0)
+            | (limits.work == 0)
+            | (limits.connections == 0)
+        {
+            return Err(BuildError::Limits);
+        }
+        let Some(servers) = limits.lookups.checked_mul(limits.servers) else {
+            return Err(BuildError::Limits);
+        };
+        let Some(attempts) = limits.lookups.checked_mul(limits.work) else {
+            return Err(BuildError::Limits);
+        };
+        // A query needs a port that no other in flight has.
+        let Some(ports) = attempts.checked_add(self.excluded_ports.len()) else {
+            return Err(BuildError::Limits);
+        };
+        if ports >= HIGH_PORTS {
+            return Err(BuildError::TooFewPorts {
+                needed: ports,
+                most: HIGH_PORTS - 1,
+            });
+        }
+        Ok(Layout {
             lookups: limits.lookups,
-            servers: of_each(limits.lookups, limits.servers),
-            attempts: of_each(limits.lookups, limits.work),
+            servers,
+            attempts,
             connections: limits.connections,
             round_trips: ROUND_TRIPS,
             addresses: self.addresses.len(),
             ports: self.excluded_ports.len(),
-        }
+        })
     }
 
     /// Makes the resolver in `arenas`. It allocates nothing.
@@ -238,7 +258,10 @@ impl<'a, A> Builder<'a, A> {
     /// const ADDRESS: Address = Address::V4([192, 0, 2, 7]);
     /// const LIMITS: Limits = Limits { lookups: 4, servers: 2, work: 8, connections: 2 };
     /// const RESOLVER: Builder = Resolver::builder(LIMITS, &[ADDRESS]);
-    /// const SIZE: Layout = RESOLVER.layout();
+    /// const SIZE: Layout = match RESOLVER.layout() {
+    ///     Ok(size) => size,
+    ///     Err(_) => panic!("a resolver cannot have these limits"),
+    /// };
     ///
     /// struct Arrays;
     /// impl Memory for Arrays {
@@ -274,8 +297,8 @@ impl<'a, A> Builder<'a, A> {
         now: Time,
         arenas: Arenas<M>,
     ) -> Result<Resolver<M>, BuildError> {
+        let needed = self.layout()?;
         self.checked()?;
-        let needed = self.layout();
         table(
             Table::Lookups,
             arenas.lookups.as_ref().len(),
@@ -325,25 +348,8 @@ impl<'a, A> Builder<'a, A> {
         ))
     }
 
-    /// Whether a resolver can have these settings.
+    /// Whether a resolver can have these settings, beside its [`Limits`].
     fn checked(&self) -> Result<(), BuildError> {
-        let limits = self.limits;
-        if (limits.lookups == 0)
-            | (limits.servers == 0)
-            | (limits.work == 0)
-            | (limits.connections == 0)
-        {
-            return Err(BuildError::Limits);
-        }
-        // A query needs a port that no other in flight has.
-        let in_flight = of_each(limits.lookups, limits.work);
-        let ports = in_flight.saturating_add(self.excluded_ports.len());
-        if ports >= HIGH_PORTS {
-            return Err(BuildError::TooFewPorts {
-                needed: ports,
-                most: HIGH_PORTS - 1,
-            });
-        }
         if let Some(address) = shared(self.addresses) {
             return Err(BuildError::Address { address });
         }
@@ -416,7 +422,8 @@ const fn table(table: Table, length: usize, needed: usize) -> Result<(), BuildEr
 /// Why no resolver was made.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BuildError {
-    /// One of the [`Limits`] is zero.
+    /// One of the [`Limits`] is zero, or a `usize` can't count the places that
+    /// they need together.
     Limits,
     /// The queries of all lookups at once and the
     /// [`excluded_ports`](Builder::excluded_ports) are more than the ports
@@ -494,7 +501,7 @@ impl fmt::Display for Table {
 impl fmt::Display for BuildError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Limits => f.write_str("a limit of zero"),
+            Self::Limits => f.write_str("a limit is zero, or the limits together are too large"),
             Self::TooFewPorts { needed, most } => write!(
                 f,
                 "{needed} ports for the queries at once and the excluded ones, of at most {most}"

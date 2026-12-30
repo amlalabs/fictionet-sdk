@@ -4,8 +4,6 @@ public import Aeneas
 public import FictionetEngineDns.Groups.builder_REPLY_LEAST
 public import FictionetEngineDns.Groups.builder_RETRY_LEAST
 public import FictionetEngineDns.Groups.builder_FIRST_ROUND_TRIP
-public import FictionetEngineDns.Groups.builder_HIGH_PORTS
-public import FictionetEngineDns.Groups.builder_of_each
 public import FictionetEngineDns.Groups.builder_Builder
 public import FictionetEngineDns.Groups.builder_Span
 public import FictionetEngineDns.Groups.LIMIT
@@ -34,50 +32,38 @@ def builder.Builder.checked
   {A : Type _} (self : builder.Builder A) :
   Result (core.result.Result Unit builder.BuildError)
   := do
-  if (((self.limits.lookups = 0#usize) || (self.limits.servers = 0#usize)) ||
-    (self.limits.work = 0#usize)) || (self.limits.connections = 0#usize)
-  then ok (core.result.Result.Err builder.BuildError.Limits)
-  else
-    let in_flight ← builder.of_each self.limits.lookups self.limits.work
-    let i := Slice.len self.excluded_ports
-    let ports ← lift (core.num.Usize.saturating_add in_flight i)
-    if ports >= builder.HIGH_PORTS
+  let o ← builder.shared self.addresses
+  match o with
+  | none =>
+    if self.udp_reply_bytes < builder.REPLY_LEAST
     then
-      let i1 ← builder.HIGH_PORTS - 1#usize
-      ok (core.result.Result.Err (builder.BuildError.TooFewPorts ports i1))
+      ok (core.result.Result.Err (builder.BuildError.UdpReplyBytes
+        self.udp_reply_bytes builder.REPLY_LEAST))
     else
-      let o ← builder.shared self.addresses
-      match o with
-      | none =>
-        if self.udp_reply_bytes < builder.REPLY_LEAST
-        then
-          ok (core.result.Result.Err (builder.BuildError.UdpReplyBytes
-            self.udp_reply_bytes builder.REPLY_LEAST))
-        else
-          if self.sends_per_server = 0#u32
-          then ok (core.result.Result.Err builder.BuildError.SendsPerServer)
-          else
-            let r ←
-              builder.span builder.Span.RetryLeast self.retry_least_ms
-                builder.RETRY_LEAST
-            let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-            match cf with
-            | core.ops.control_flow.ControlFlow.Continue _ =>
-              let r1 ←
-                builder.span builder.Span.FirstRoundTrip
-                  self.first_round_trip_ms builder.FIRST_ROUND_TRIP
-              let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-              match cf1 with
-              | core.ops.control_flow.ControlFlow.Continue _ =>
-                let i1 ← LIMIT
-                builder.span builder.Span.TcpWait self.tcp_wait_ms (1#u64, i1)
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  Unit (core.convert.FromSame builder.BuildError) residual
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                Unit (core.convert.FromSame builder.BuildError) residual
-      | some address =>
-        ok (core.result.Result.Err (builder.BuildError.Address address))
+      if self.sends_per_server = 0#u32
+      then ok (core.result.Result.Err builder.BuildError.SendsPerServer)
+      else
+        let r ←
+          builder.span builder.Span.RetryLeast self.retry_least_ms
+            builder.RETRY_LEAST
+        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+        match cf with
+        | core.ops.control_flow.ControlFlow.Continue _ =>
+          let r1 ←
+            builder.span builder.Span.FirstRoundTrip self.first_round_trip_ms
+              builder.FIRST_ROUND_TRIP
+          let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+          match cf1 with
+          | core.ops.control_flow.ControlFlow.Continue _ =>
+            let i ← LIMIT
+            builder.span builder.Span.TcpWait self.tcp_wait_ms (1#u64, i)
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              Unit (core.convert.FromSame builder.BuildError) residual
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            Unit (core.convert.FromSame builder.BuildError) residual
+  | some address =>
+    ok (core.result.Result.Err (builder.BuildError.Address address))
 
 end fictionet_engine_dns

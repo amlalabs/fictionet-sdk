@@ -1609,6 +1609,7 @@ fn limits_past_the_address_space_are_refused() {
             addresses: vec![],
             ports: vec![],
         };
+        assert_eq!(start().layout(), Err(BuildError::Limits));
         assert_eq!(start().build(Time(0)).err(), Some(BuildError::Limits));
         assert_eq!(
             start().build_in(Time(0), empty).err(),
@@ -1621,7 +1622,7 @@ fn limits_past_the_address_space_are_refused() {
 #[test]
 fn a_table_of_another_length_is_named() {
     let start = || -> Builder<'_> { Resolver::builder(LIMITS, &[HERE]).excluded_ports(&[2000]) };
-    let size = start().layout();
+    let size = start().layout().expect("a layout");
     let tables = [
         (Table::Lookups, size.lookups),
         (Table::Servers, size.servers),

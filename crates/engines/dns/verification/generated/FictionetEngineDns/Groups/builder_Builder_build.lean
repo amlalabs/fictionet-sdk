@@ -48,14 +48,27 @@ def builder.Builder.build
     fictionet_core.addresses.Address A) (fictionet_block.block.Block Std.U16
     A)) builder.BuildError)
   := do
-  let l ← builder.Builder.layout self
-  let r ← owned.arenas corecloneCloneInst l self.allocator
-  match r with
-  | core.result.Result.Ok arenas =>
-    builder.Builder.build_in
-      (owned.Owned.Insts.Fictionet_engine_dnsResolverMemoryBlockLookupRowABlockServerRowABlockAttemptABlockConnectionRowABlockRoundTripABlockAddressABlockU16A
-      A) self now arenas
-  | core.result.Result.Err _ =>
-    ok (core.result.Result.Err builder.BuildError.Allocation)
+  let r ← builder.Builder.layout self
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let r1 ← owned.arenas corecloneCloneInst val self.allocator
+    match r1 with
+    | core.result.Result.Ok arenas =>
+      builder.Builder.build_in
+        (owned.Owned.Insts.Fictionet_engine_dnsResolverMemoryBlockLookupRowABlockServerRowABlockAttemptABlockConnectionRowABlockRoundTripABlockAddressABlockU16A
+        A) self now arenas
+    | core.result.Result.Err _ =>
+      ok (core.result.Result.Err builder.BuildError.Allocation)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      (resolver.Resolver (owned.Owned A) (fictionet_block.block.Block
+      lookup.LookupRow A) (fictionet_block.block.Block lookup.ServerRow A)
+      (fictionet_block.block.Block lookup.Attempt A)
+      (fictionet_block.block.Block connections.ConnectionRow A)
+      (fictionet_block.block.Block round_trips.RoundTrip A)
+      (fictionet_block.block.Block fictionet_core.addresses.Address A)
+      (fictionet_block.block.Block Std.U16 A)) (core.convert.FromSame
+      builder.BuildError) residual
 
 end fictionet_engine_dns

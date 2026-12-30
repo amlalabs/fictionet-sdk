@@ -46,82 +46,91 @@ def builder.Builder.build_in
     Clause0_Servers Clause0_Attempts Clause0_Connections Clause0_RoundTrips
     Clause0_Addresses Clause0_Ports) builder.BuildError)
   := do
-  let r ← builder.Builder.checked self
+  let r ← builder.Builder.layout self
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    let needed ← builder.Builder.layout self
-    let s ←
-      resolverMemoryInst.coreconvertAsRefSelf_LookupsSliceLookupRowInst.as_ref
-        arenas.lookups
-    let i := Slice.len s
-    let r1 ← builder.table builder.Table.Lookups i needed.lookups
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let r1 ← builder.Builder.checked self
     let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
     match cf1 with
     | core.ops.control_flow.ControlFlow.Continue _ =>
-      let s1 ←
-        resolverMemoryInst.coreconvertAsRefSelf_ServersSliceServerRowInst.as_ref
-          arenas.servers
-      let i1 := Slice.len s1
-      let r2 ← builder.table builder.Table.Servers i1 needed.servers
+      let s ←
+        resolverMemoryInst.coreconvertAsRefSelf_LookupsSliceLookupRowInst.as_ref
+          arenas.lookups
+      let i := Slice.len s
+      let r2 ← builder.table builder.Table.Lookups i val.lookups
       let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
       match cf2 with
       | core.ops.control_flow.ControlFlow.Continue _ =>
-        let s2 ←
-          resolverMemoryInst.coreconvertAsRefSelf_AttemptsSliceAttemptInst.as_ref
-            arenas.attempts
-        let i2 := Slice.len s2
-        let r3 ← builder.table builder.Table.Attempts i2 needed.attempts
+        let s1 ←
+          resolverMemoryInst.coreconvertAsRefSelf_ServersSliceServerRowInst.as_ref
+            arenas.servers
+        let i1 := Slice.len s1
+        let r3 ← builder.table builder.Table.Servers i1 val.servers
         let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
         match cf3 with
         | core.ops.control_flow.ControlFlow.Continue _ =>
-          let s3 ←
-            resolverMemoryInst.coreconvertAsRefSelf_ConnectionsSliceConnectionRowInst.as_ref
-              arenas.connections
-          let i3 := Slice.len s3
-          let r4 ←
-            builder.table builder.Table.Connections i3 needed.connections
+          let s2 ←
+            resolverMemoryInst.coreconvertAsRefSelf_AttemptsSliceAttemptInst.as_ref
+              arenas.attempts
+          let i2 := Slice.len s2
+          let r4 ← builder.table builder.Table.Attempts i2 val.attempts
           let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
           match cf4 with
           | core.ops.control_flow.ControlFlow.Continue _ =>
-            let s4 ←
-              resolverMemoryInst.coreconvertAsRefSelf_RoundTripsSliceRoundTripInst.as_ref
-                arenas.round_trips
-            let i4 := Slice.len s4
+            let s3 ←
+              resolverMemoryInst.coreconvertAsRefSelf_ConnectionsSliceConnectionRowInst.as_ref
+                arenas.connections
+            let i3 := Slice.len s3
             let r5 ←
-              builder.table builder.Table.RoundTrips i4 needed.round_trips
+              builder.table builder.Table.Connections i3 val.connections
             let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r5
             match cf5 with
             | core.ops.control_flow.ControlFlow.Continue _ =>
-              let s5 ←
-                resolverMemoryInst.coreconvertAsRefSelf_AddressesSliceAddressInst.as_ref
-                  arenas.addresses
-              let i5 := Slice.len s5
+              let s4 ←
+                resolverMemoryInst.coreconvertAsRefSelf_RoundTripsSliceRoundTripInst.as_ref
+                  arenas.round_trips
+              let i4 := Slice.len s4
               let r6 ←
-                builder.table builder.Table.Addresses i5 needed.addresses
+                builder.table builder.Table.RoundTrips i4 val.round_trips
               let cf6 ← core.result.Result.Insts.CoreOpsTry.branch r6
               match cf6 with
               | core.ops.control_flow.ControlFlow.Continue _ =>
-                let s6 ←
-                  resolverMemoryInst.coreconvertAsRefSelf_PortsSliceU16Inst.as_ref
-                    arenas.ports
-                let i6 := Slice.len s6
-                let r7 ← builder.table builder.Table.Ports i6 needed.ports
+                let s5 ←
+                  resolverMemoryInst.coreconvertAsRefSelf_AddressesSliceAddressInst.as_ref
+                    arenas.addresses
+                let i5 := Slice.len s5
+                let r7 ←
+                  builder.table builder.Table.Addresses i5 val.addresses
                 let cf7 ← core.result.Result.Insts.CoreOpsTry.branch r7
                 match cf7 with
                 | core.ops.control_flow.ControlFlow.Continue _ =>
-                  let r8 ←
-                    resolver.Resolver.new resolverMemoryInst now
-                      {
-                        servers := self.limits.servers,
-                        work := self.limits.work,
-                        udp_reply_bytes := self.udp_reply_bytes,
-                        retry_least_ms := self.retry_least_ms,
-                        first_round_trip_ms := self.first_round_trip_ms,
-                        sends_per_server := self.sends_per_server,
-                        tcp_wait_ms := self.tcp_wait_ms
-                      } self.addresses self.excluded_ports arenas
-                  ok (core.result.Result.Ok r8)
+                  let s6 ←
+                    resolverMemoryInst.coreconvertAsRefSelf_PortsSliceU16Inst.as_ref
+                      arenas.ports
+                  let i6 := Slice.len s6
+                  let r8 ← builder.table builder.Table.Ports i6 val.ports
+                  let cf8 ← core.result.Result.Insts.CoreOpsTry.branch r8
+                  match cf8 with
+                  | core.ops.control_flow.ControlFlow.Continue _ =>
+                    let r9 ←
+                      resolver.Resolver.new resolverMemoryInst now
+                        {
+                          servers := self.limits.servers,
+                          work := self.limits.work,
+                          udp_reply_bytes := self.udp_reply_bytes,
+                          retry_least_ms := self.retry_least_ms,
+                          first_round_trip_ms := self.first_round_trip_ms,
+                          sends_per_server := self.sends_per_server,
+                          tcp_wait_ms := self.tcp_wait_ms
+                        } self.addresses self.excluded_ports arenas
+                    ok (core.result.Result.Ok r9)
+                  | core.ops.control_flow.ControlFlow.Break residual =>
+                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                      (resolver.Resolver M Clause0_Lookups Clause0_Servers
+                      Clause0_Attempts Clause0_Connections Clause0_RoundTrips
+                      Clause0_Addresses Clause0_Ports) (core.convert.FromSame
+                      builder.BuildError) residual
                 | core.ops.control_flow.ControlFlow.Break residual =>
                   core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                     (resolver.Resolver M Clause0_Lookups Clause0_Servers
