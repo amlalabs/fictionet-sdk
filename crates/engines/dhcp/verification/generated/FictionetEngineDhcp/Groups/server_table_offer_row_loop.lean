@@ -25,18 +25,18 @@ namespace fictionet_engine_dhcp
 @[rust_loop]
 def server.table.offer_row_loop
   (rows : Slice server.Offer) (len : Std.Usize) (pool : Std.Usize)
-  (key : server.Key) (address : Std.U32) (xid : Std.U32) (i : Std.Usize) :
+  (key : server.Key) (address : Std.U32) (i : Std.Usize) :
   Result (Option Std.Usize)
   := do
   if i < len
   then
     let o ← Slice.index_usize rows i
-    let b ← server.table.is_offer o pool key address xid
+    let b ← server.table.is_offer o pool key address
     if b
     then ok (some i)
     else
       let i1 ← i + 1#usize
-      server.table.offer_row_loop rows len pool key address xid i1
+      server.table.offer_row_loop rows len pool key address i1
   else ok none
 partial_fixpoint
 
@@ -45,9 +45,9 @@ partial_fixpoint
 @[expose, reducible]
 def server.table.offer_row
   (rows : Slice server.Offer) (len : Std.Usize) (pool : Std.Usize)
-  (key : server.Key) (address : Std.U32) (xid : Std.U32) :
+  (key : server.Key) (address : Std.U32) :
   Result (Option Std.Usize)
   := do
-  server.table.offer_row_loop rows len pool key address xid 0#usize
+  server.table.offer_row_loop rows len pool key address 0#usize
 
 end fictionet_engine_dhcp

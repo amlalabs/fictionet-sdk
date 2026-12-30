@@ -206,7 +206,7 @@ pub struct Offer {
     pub hardware: Hardware,
     pub address: u32,
     /// The 'xid' of the DHCPDISCOVER, which the DHCPOFFER carries (RFC
-    /// 2131 Table 3) and the client's DHCPREQUEST repeats.
+    /// 2131 Table 3). A retransmission can have a different identifier.
     pub xid: u32,
     /// The lease the DHCPOFFER gave.
     pub lease: Duration,
@@ -541,6 +541,11 @@ impl<'c, M: Memory> Server<'c, M> {
     /// RFC 2131 section 4.3: the server receives `payload`, a UDP payload
     /// sent to port 67, on the interface whose address is `interface`
     /// (`rxIface`). A reply is written to the front of `out`.
+    ///
+    /// A selecting request can be sent again with a different transaction
+    /// identifier. The server matches its client, subnet and requested
+    /// address to the held offer. Once the hold ends, only a live lease
+    /// of that address for the same client can support the retry.
     pub fn receive(&mut self, payload: &[u8], interface: u32, out: &mut [u8]) -> Outcome {
         if out.len() < REPLY_BYTES_MAX {
             return Outcome::Refused;

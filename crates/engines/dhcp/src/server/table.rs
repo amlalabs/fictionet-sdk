@@ -262,34 +262,28 @@ pub(super) fn hold(rows: &mut [Offer], len: usize, offer: Offer) -> Option<usize
     }
 }
 
-/// Whether row `o` is the offer of `address` to `key` on `pool` answering
-/// 'xid' `xid`.
-fn is_offer(o: &Offer, pool: usize, key: &Key, address: u32, xid: u32) -> bool {
+/// Whether row `o` is the offer of `address` to `key` on `pool`.
+fn is_offer(o: &Offer, pool: usize, key: &Key, address: u32) -> bool {
     if o.pool != pool {
         return false;
     }
     if o.address != address {
         return false;
     }
-    if o.xid != xid {
-        return false;
-    }
     same_key(&o.key, key)
 }
 
-/// The row of the offer of `address` to `key` on `pool` answering 'xid'
-/// `xid`.
+/// The row of the offer of `address` to `key` on `pool`.
 pub(super) fn offer_row(
     rows: &[Offer],
     len: usize,
     pool: usize,
     key: &Key,
     address: u32,
-    xid: u32,
 ) -> Option<usize> {
     let mut i = 0;
     while i < len {
-        if is_offer(&rows[i], pool, key, address, xid) {
+        if is_offer(&rows[i], pool, key, address) {
             return Some(i);
         }
         i += 1;

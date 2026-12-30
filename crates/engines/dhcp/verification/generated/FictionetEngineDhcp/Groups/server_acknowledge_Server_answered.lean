@@ -32,7 +32,7 @@ def server.acknowledge.Server.answered
   Clause0_Declined Clause0_Places Clause0_Joined)
   (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined
   Clause0_Places Clause0_Joined) (pool : Std.Usize) (key : server.Key)
-  (kind : server.receive.RequestKind) (xid : Std.U32) :
+  (kind : server.receive.RequestKind) :
   Result (Option server.Offer)
   := do
   match kind with
@@ -40,7 +40,7 @@ def server.acknowledge.Server.answered
     let rows ←
       MemoryInst.coreconvertAsRefSelf_OffersSliceOfferInst.as_ref
         self.arenas.offers
-    let o ← server.table.offer_row rows self.offers_len pool key a xid
+    let o ← server.table.offer_row rows self.offers_len pool key a
     match o with
     | none => ok none
     | some j => let o1 ← Slice.index_usize rows j

@@ -24,7 +24,7 @@ namespace fictionet_engine_dhcp
     Source: 'crates/engines/dhcp/src/server/table.rs' -/
 def server.table.is_offer
   (o : server.Offer) (pool : Std.Usize) (key : server.Key) (address : Std.U32)
-  (xid : Std.U32) :
+  :
   Result Bool
   := do
   if o.pool != pool
@@ -32,8 +32,6 @@ def server.table.is_offer
   else
     if o.address != address
     then ok false
-    else if o.xid != xid
-         then ok false
-         else server.table.same_key o.key key
+    else server.table.same_key o.key key
 
 end fictionet_engine_dhcp

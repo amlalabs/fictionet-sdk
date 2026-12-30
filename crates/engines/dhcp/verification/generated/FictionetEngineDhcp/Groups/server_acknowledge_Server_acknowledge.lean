@@ -22,6 +22,7 @@ public import FictionetEngineDhcp.Groups.server_acknowledge_Server_lease_within_
 public import FictionetEngineDhcp.Groups.server_acknowledge_Server_commit
 public import FictionetEngineDhcp.Groups.server_acknowledge_Server_slot
 public import FictionetEngineDhcp.Groups.server_acknowledge_Server_ack_lease
+public import FictionetEngineDhcp.Groups.server_acknowledge_Server_retry_ok
 public import FictionetEngineDhcp.Groups.server_acknowledge_Server_answered
 public import FictionetEngineDhcp.Groups.server_acknowledge_Server_forget_offer
 public section
@@ -72,7 +73,6 @@ def server.acknowledge.Server.acknowledge
       then
         let offer ←
           server.acknowledge.Server.answered MemoryInst self pool key kind
-            request.header.xid
         let o1 ←
           server.acknowledge.Server.ack_lease MemoryInst self request row offer
             a
@@ -104,20 +104,26 @@ def server.acknowledge.Server.acknowledge
               let (length, dest, recorded) := r
               match offer with
               | none =>
-                let self1 ←
-                  server.acknowledge.Server.commit MemoryInst self s
-                    {
-                      pool,
-                      key,
-                      hardware := hardware1,
-                      address := a,
-                      expires_s,
-                      state := server.LeaseState.Live,
-                      params := recorded
-                    }
-                let self2 ←
-                  server.acknowledge.Server.forget_offer MemoryInst self1 key
-                ok (some (server.Outcome.Commit s length dest), self2, out1)
+                let b2 ←
+                  server.acknowledge.Server.retry_ok MemoryInst self kind row
+                    recorded
+                if b2
+                then
+                  let self1 ←
+                    server.acknowledge.Server.commit MemoryInst self s
+                      {
+                        pool,
+                        key,
+                        hardware := hardware1,
+                        address := a,
+                        expires_s,
+                        state := server.LeaseState.Live,
+                        params := recorded
+                      }
+                  let self2 ←
+                    server.acknowledge.Server.forget_offer MemoryInst self1 key
+                  ok (some (server.Outcome.Commit s length dest), self2, out1)
+                else ok (none, self, out1)
               | some o4 =>
                 let b2 ← dur_le o4.lease lease
                 let b3 ← dur_le lease o4.lease

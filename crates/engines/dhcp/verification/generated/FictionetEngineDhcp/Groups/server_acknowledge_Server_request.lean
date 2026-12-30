@@ -69,7 +69,6 @@ def server.acknowledge.Server.request
           then
             let b1 ←
               server.acknowledge.Server.may_acknowledge MemoryInst self p key k
-                request.header.xid
             if b1
             then
               let (o2, self1, out1) ←
@@ -116,7 +115,7 @@ def server.acknowledge.Server.request
             then
               let b2 ←
                 server.acknowledge.Server.may_acknowledge MemoryInst self p key
-                  k request.header.xid
+                  k
               if b2
               then
                 let (o2, self1, out1) ←

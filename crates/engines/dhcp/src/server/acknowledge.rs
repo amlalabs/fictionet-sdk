@@ -55,7 +55,7 @@ impl<M: Memory> Server<'_, M> {
         if !request.identified() {
             return Outcome::Silent;
         }
-        if self.may_acknowledge(pool, &key, kind, request.header.xid) {
+        if self.may_acknowledge(pool, &key, kind) {
             if let Some(outcome) = self.acknowledge(request, pool, &key, kind, out) {
                 return outcome;
             }
@@ -77,33 +77,16 @@ impl<M: Memory> Server<'_, M> {
     }
 
     /// The form's test (RFC 2131 sections 3.1, 3.2 and 4.3.2). SELECTING:
-    /// an available address of the pool, or one the client's live lease
-    /// holds (the address `offer_address` offers it), which the server
-    /// holds offered to the client for the request's 'xid' `xid`: the
-    /// DHCPACK answers that offer (section 3.1 step 4).
+    /// the address must be available to the client. The grant checks
+    /// the pool and the reply checks the offer or live binding.
     /// INIT-REBOOT: the client's binding on this subnet holds the address,
     /// and it is available. RENEWING or REBINDING: an available address on
     /// the subnet that the server may lease on its own authority, or that
     /// the client's live lease holds.
-    fn may_acknowledge(&self, pool: usize, key: &Key, kind: RequestKind, xid: u32) -> bool {
+    fn may_acknowledge(&self, pool: usize, key: &Key, kind: RequestKind) -> bool {
         let p = self.config.pools[pool];
         match kind {
-            RequestKind::Selecting(_, a) => {
-                if !self.available(pool, key, a) {
-                    return false;
-                }
-                let held = match self.live_binding(self.binding_of(pool, key), a) {
-                    Some(_) => true,
-                    None => false,
-                };
-                if !(in_range(&p, a) | held) {
-                    return false;
-                }
-                match self.answered(pool, key, kind, xid) {
-                    Some(_) => true,
-                    None => false,
-                }
-            }
+            RequestKind::Selecting(_, a) => self.available(pool, key, a),
             RequestKind::Rebooting(a) => {
                 if !on_pool(&p, a) {
                     return false;
@@ -215,17 +198,30 @@ impl<M: Memory> Server<'_, M> {
 
     /// The offer a SELECTING request answers (RFC 2131 section 3.1 step
     /// 4): the one the server holds of the requested address for `key` on
-    /// `pool`, for the request's 'xid' `xid`. None for the other forms.
-    fn answered(&self, pool: usize, key: &Key, kind: RequestKind, xid: u32) -> Option<Offer> {
+    /// `pool`. A retry can have a new identifier (section 4.1).
+    fn answered(&self, pool: usize, key: &Key, kind: RequestKind) -> Option<Offer> {
         match kind {
             RequestKind::Selecting(_, a) => {
                 let rows = self.arenas.offers.as_ref();
-                match table::offer_row(rows, self.offers_len, pool, key, a, xid) {
+                match table::offer_row(rows, self.offers_len, pool, key, a) {
                     Some(j) => Some(rows[j]),
                     None => None,
                 }
             }
             _ => None,
+        }
+    }
+
+    /// Without a held offer, a selecting request can repeat a grant
+    /// whose ACK was lost. Keep the binding's configuration. T1 and T2
+    /// follow the remaining lease. Other request forms need no offer.
+    fn retry_ok(&self, kind: RequestKind, row: Option<usize>, recorded: &Params) -> bool {
+        match kind {
+            RequestKind::Selecting(_, a) => match self.live_binding(row, a) {
+                Some(b) => !table::conflicts(&b.params, recorded, false),
+                None => false,
+            },
+            _ => true,
         }
     }
 
@@ -319,7 +315,7 @@ impl<M: Memory> Server<'_, M> {
         if !self.lease_within_quota(pool, key, row, &hardware) {
             return None;
         }
-        let offer = self.answered(pool, key, kind, request.header.xid);
+        let offer = self.answered(pool, key, kind);
         let (lease, expires_s) = match self.ack_lease(request, row, offer, a) {
             Some(l) => l,
             None => return None,
@@ -346,6 +342,8 @@ impl<M: Memory> Server<'_, M> {
             if table::conflicts(&o.params, &recorded, same_lease) {
                 return Some(self.nak(request, pool, out));
             }
+        } else if !self.retry_ok(kind, row, &recorded) {
+            return None;
         }
         let binding = Binding {
             pool,

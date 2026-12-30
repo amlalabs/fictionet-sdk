@@ -7,10 +7,7 @@ public import FictionetEngineDhcp.Groups.server_places_Standing
 public import FictionetEngineDhcp.Groups.server_receive_RequestKind
 public import FictionetEngineDhcp.Groups.server_config_on_pool
 public import FictionetEngineDhcp.Groups.server_receive_Server_row
-public import FictionetEngineDhcp.Groups.server_receive_in_range
 public import FictionetEngineDhcp.Groups.server_receive_Server_binding_of
-public import FictionetEngineDhcp.Groups.server_acknowledge_Server_live_binding
-public import FictionetEngineDhcp.Groups.server_acknowledge_Server_answered
 public import FictionetEngineDhcp.Groups.server_receive_Server_available
 public import FictionetEngineDhcp.Groups.server_acknowledge_Server_extendable
 public section
@@ -39,41 +36,13 @@ def server.acknowledge.Server.may_acknowledge
   Clause0_Declined Clause0_Places Clause0_Joined)
   (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined
   Clause0_Places Clause0_Joined) (pool : Std.Usize) (key : server.Key)
-  (kind : server.receive.RequestKind) (xid : Std.U32) :
+  (kind : server.receive.RequestKind) :
   Result Bool
   := do
   let p ← Slice.index_usize self.config.pools pool
   match kind with
   | server.receive.RequestKind.Selecting _ a =>
-    let b ← server.receive.Server.available MemoryInst self pool key a
-    if b
-    then
-      let o ← server.receive.Server.binding_of MemoryInst self pool key
-      let o1 ← server.acknowledge.Server.live_binding MemoryInst self o a
-      match o1 with
-      | none =>
-        let b1 ← server.receive.in_range p a
-        if b1 || false
-        then
-          let o2 ←
-            server.acknowledge.Server.answered MemoryInst self pool key kind
-              xid
-          match o2 with
-          | none => ok false
-          | some _ => ok true
-        else ok false
-      | some _ =>
-        let b1 ← server.receive.in_range p a
-        if b1 || true
-        then
-          let o2 ←
-            server.acknowledge.Server.answered MemoryInst self pool key kind
-              xid
-          match o2 with
-          | none => ok false
-          | some _ => ok true
-        else ok false
-    else ok false
+    server.receive.Server.available MemoryInst self pool key a
   | server.receive.RequestKind.Rebooting a =>
     let b ← server.config.on_pool p a
     if b
