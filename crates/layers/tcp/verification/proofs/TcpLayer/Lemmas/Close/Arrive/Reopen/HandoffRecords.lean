@@ -139,6 +139,7 @@ theorem handoff_host_reads
     (admitted : Lookup.discardsIngress rx.arrival = false)
     (logged : ListenLogged
       rx (tcpLocalConfigOf config.receive_bytes deviceMtu tcpKey).dropListenSynFin)
+    (unmapped : mappedSource priorDonor.pair.remoteSocket.address = false)
     (clean : TcpLayerTopHandshakeListenSynTrace.ListenClean l (slotRecordId listener next) bound waiting)
     (passive : listens waiting.log = true)
     (fresh : twSynMayReopen rx.d.timestampOffer priorDonor.agreed priorDonor.proto rx.seg = true)
@@ -173,7 +174,7 @@ theorem handoff_host_reads
   have hostTime e seen t observed :=
     (beforeClock.host_time_le e seen t observed).trans (le_of_eq atTime)
   have paired := hostReads_finish_handoff (agreed := agreed) reads rows.handOffs_complete named listenerNamed
-    donorRecord listenerRecord different selection donorHeld listenerHeld takes pair admitted logged clean passive
+    donorRecord listenerRecord different selection donorHeld listenerHeld takes pair admitted logged unmapped clean passive
     fresh fits openedOk hostTime donorClosed
   let received := fun n => if n = listenerId then listenerPre ++ [opened] else
     csSnoc cs donorId donorPre priorDonor close.ev n

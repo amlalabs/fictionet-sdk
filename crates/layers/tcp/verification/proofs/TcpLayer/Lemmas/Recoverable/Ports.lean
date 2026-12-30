@@ -85,7 +85,7 @@ theorem hostReads_entries_ports_localAddr
         · simp only [hl, ↓reduceIte] at hholds
           cases haw : awaitsAt nm (L.take i) <;> simp [haw] at hholds
         · simp [hl, hnao] at hholds
-    | listen l => exact (hlist l rfl).1
+    | listen l => exact (hlist l rfl).1.1
     | closed _ => cases hholds
     | ignored => cases hholds
   -- First, for every `c ∈ cs nm`, every `ev ∈ c.own` satisfies `TagOk c.pair` (in particular `Ev.ends`).

@@ -168,7 +168,8 @@ theorem handoff_recipient_dispatch
     (listenerHolds : Holds cs log listener (.listen waiting))
     (takes : waiting.takes inc.pair) (pair : pairOf inc.pair rx = inc.pair)
     (admitted : Lookup.discardsIngress rx.arrival = false)
-    (logged : ListenLogged rx (cfgOf secret).dropListenSynFin) :
+    (logged : ListenLogged rx (cfgOf secret).dropListenSynFin)
+    (unmapped : mappedSource inc.pair.remoteSocket.address = false) :
     let x := closeTag (Message := Message) rx.t .handOff
     let after := csSnoc cs donor pre inc x.ev
     let afterClose := log ++ [HostEv.conn donor x]
@@ -202,7 +203,7 @@ theorem handoff_recipient_dispatch
     change (recordAt after afterClose listener).listening = [waiting]
     rw [other listener different]
     exact listenerHolds
-  refine ⟨⟨.listen waiting, ?_, listening, fun _ _ => logged⟩, noTuple⟩
+  refine ⟨⟨.listen waiting, ?_, listening, fun _ _ => ⟨logged, unmapped⟩⟩, noTuple⟩
   rw [pair]
   refine ⟨admitted, ?_, ?_, takes⟩
   · intro member
@@ -479,6 +480,7 @@ theorem hostReads_finish_handoff {cookies : Option TcpProtoSpec.Cookie.Tag} {Sec
     (admitted : Lookup.discardsIngress rx.arrival = false)
     (logged : ListenLogged
       rx (cfgOf secret).dropListenSynFin)
+    (unmapped : mappedSource previous.pair.remoteSocket.address = false)
     (clean : TcpLayerTopHandshakeListenSynTrace.ListenClean l listener bound waiting)
     (passive : listens waiting.log = true)
     (fresh : twSynMayReopen rx.d.timestampOffer previous.agreed previous.proto rx.seg = true)
@@ -501,7 +503,7 @@ theorem hostReads_finish_handoff {cookies : Option TcpProtoSpec.Cookie.Tag} {Sec
   intro mid
   obtain ⟨quiet, unaddressed, entriesOk, noPair⟩ := clean
   obtain ⟨dispatch, unique⟩ := handoff_recipient_dispatch rx more reads donorNamed listenerNamed
-    donorRecord different.symm donorPair listenerHolds takes pair admitted logged
+    donorRecord different.symm donorPair listenerHolds takes pair admitted logged unmapped
   have receipt := handoff_pair_receipt (agreed := agreed) rx more bound reads donorNamed listenerNamed donorRecord
     listenerRecord different selection quiet entriesOk passive logged.1 fresh
   have proto := TcpLayerTopHandshakeListenSynTrace.proto_accept_listen_syn waiting previous.pair agreed rx more quiet

@@ -67,6 +67,7 @@ theorem handoff_final_witness
     (admitted : Lookup.discardsIngress rx.arrival = false)
     (logged : ListenLogged
       rx (tcpLocalConfigOf config.receive_bytes deviceMtu key).dropListenSynFin)
+    (unmapped : mappedSource priorDonor.pair.remoteSocket.address = false)
     (clean : TcpLayerTopHandshakeListenSynTrace.ListenClean l (slotRecordId listener next) next.bound waiting)
     (passive : listens waiting.log = true)
     (fresh : twSynMayReopen rx.d.timestampOffer priorDonor.agreed priorDonor.proto rx.seg = true)
@@ -176,7 +177,7 @@ theorem handoff_final_witness
     ordinaryMatch.ecn_setup_syn_ack listenPassive
   obtain ⟨after, frame, donorAfter, listenerAfter, afterReads, terminal⟩ :=
     handoff_host_reads run before.clock_inv reads rows timing donorActive donorRecord listenerRecord
-      timeWait notDue atTime listenerNamed selection donorHeld listenerHeld takes pair admitted logged
+      timeWait notDue atTime listenerNamed selection donorHeld listenerHeld takes pair admitted logged unmapped
       clean passive fresh fits openedOk
   have calls : lf = l ++ handoffEvents (slotRecordId donor previous) (slotRecordId listener next)
       priorDonor.pair rx more := by rw [wirePair]

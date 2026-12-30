@@ -93,6 +93,7 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
     (at_ : Usize) (row : conn.Conn Bf Rn)
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hnet_of : network_of srcA dstA = ok (some net))
+    (unmapped : TcpEffect.mappedOf net = false)
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (hign : syn_ignored decoded.fields.flags syns net = ok false)
     (htakes : ListenerTakes mem s row net decoded.fields.source_port decoded.fields.destination_port)
@@ -270,7 +271,7 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
       window_probe_sync := hrm_new.window_probe_sync.row_frame (fun four up => ⟨four, up⟩) rfl (TcpEffect.probing_frame rfl rfl) }
   obtain ⟨hkept', hclk_inv', hqueue', hreads', hAt, hOnTime_of_rows⟩ :=
     arrive_listen_syn_host_and_ontime (s2 := s2) (row' := finalRow) now eff proto dg srcA dstA net bytes segIn decoded seg rx more agreed'
-      hRel hreads hrows hslot hlis hcs_nm hclean htakes hnet_of heff hhost_le rfl rfl hsegIn_bytes.symm rfl rfl
+      hRel hreads hrows hslot hlis hcs_nm hclean htakes hnet_of unmapped heff hhost_le rfl rfl hsegIn_bytes.symm rfl rfl
       rfl rfl hsegIn_loc hsegIn_opts hsourceMatch hseg_hdr hdisc_false hnotGroup hrst hack hsyn hfin hbelow_eq hinc'_ok
       finalOwed finalOwedStart finalOwedLen finalKey finalTurn finalReports finalAdvice finalDeferred finalDeferredAt finalClock finalCount finalSelected finalOther
       rowFacts.state rowFacts.generation rowFacts.now_eq rowFacts.reset rowFacts.reports rowFacts.notDeferred rowFacts.noAdvice
@@ -643,7 +644,7 @@ theorem arrive_transport_listen_syn_with_records {mem : memory.Memory M Bf Rn Rw
     arrive_listen_syn_step now proto dg net unmapped bytes syns ce decoded seg at_ row hRel hdec hign hfind hslot hlis
       hrst hack hsyn hfin hrec_raw hseg_hdr usableMss htake_arr
   have accepted := listen_syn_records_of_step (v6ev := v6ev) now proto dg srcA dstA net bytes syns segIn decoded
-    seg at_ row hRel hnet_of hdec hign
+    seg at_ row hRel hnet_of unmapped hdec hign
     (TcpLayerTopHandshakeSpecs.listenerTakes_of_find_for laws.rows hslot hlis hfind) hslot hlis
     hrst hack hsyn hfin hrec_raw hseg_hdr mssHead wsHead hts_oc hsp_oc hsegIn_bytes hsegIn_loc hsegIn_opts
     hsourceMatch hsegIn_ret hdisc_false hnotGroup hloc_grp_false hbelow_eq usableMss eff ts_off s2

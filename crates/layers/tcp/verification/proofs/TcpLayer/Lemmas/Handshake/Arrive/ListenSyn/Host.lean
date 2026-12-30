@@ -18,6 +18,7 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Handshake.Arrive.Base.MappedSource
 import TcpLayer.Lemmas.ClockFrame
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
 import TcpLayer.Lemmas.Handshake.Arrive.Dispatch.ReplaceListenRowNowRel
@@ -95,6 +96,7 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
     (hclean : ListenClean l (slotRecordId at_ row) row.bound inc)
     (htakes : ListenerTakes mem s row net decoded.fields.source_port decoded.fields.destination_port)
     (hnet_of : network_of srcA dstA = ok (some net))
+    (unmapped : TcpEffect.mappedOf net = false)
     (heff : eff.val = max s.clock.val (callTime now))
     (hhost_le : ∀ a ∈ toHostLog l, ∀ ta, a.time = some ta →
       ta ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
@@ -246,7 +248,8 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
       simp only [Lookup.discardsIngress, discardsBroadcast, hdisc_false]
       rw [hrx_arr]
       exact Bool.or_eq_false_iff.mpr ⟨hnotGroup, rfl⟩
-    · exact ⟨hrx_act, hdisc_false, by simp only [discardsBroadcast, hrx_arr]; exact hnotGroup,
+    · refine ⟨?_, (mappedSource_of_network hnet_of).trans unmapped⟩
+      exact ⟨hrx_act, hdisc_false, by simp only [discardsBroadcast, hrx_arr]; exact hnotGroup,
         by rw [hrx_arr]; exact hrst,
         by rw [hrx_arr]; exact hack, by rw [hrx_arr]; exact hsyn,
         Or.inr (by rw [hrx_arr]; exact hfin)⟩

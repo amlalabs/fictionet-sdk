@@ -591,7 +591,7 @@ theorem listen_tick_records
             rw [options.ts]; exact choice wireSegment.tsValues
           have accepted :=
             TcpLayerTopHandshakeArriveListenSyn.listen_syn_records_of_step (v6ev := v6ev) eff proto dg src dst net bytes
-              sy input decoded wireSegment slot current hRel_after hnet hdec hign htakes_after
+              sy input decoded wireSegment slot current hRel_after hnet unmapped hdec hign htakes_after
               hslot_after hlistens wireRst wireNoAck wireSyn wireNoFin wire header options.mss options.ws
               timestampChoice options.sp inputBytes inputLocal noOptions unspecified noRoute
               inputAdmitted notGroup localUnicast below usable eff offsetTs final acceptedRow seg ends

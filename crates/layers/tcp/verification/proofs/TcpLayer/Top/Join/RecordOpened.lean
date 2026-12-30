@@ -137,7 +137,7 @@ theorem noSegments_of_unheard (reads : HostReads cfgOf secret tolPpm tcpEndpoint
           | tcb => cases (holds_no_pair now_ none_ inactive).symm.trans holds
           | listen l =>
             have := unheard (.inl (.inl (opened holds))) x onRecord r m pair is
-            grind [(heard l rfl).2, ListenOpens, discardsSyn]
+            grind [(heard l rfl).1.2, ListenOpens, discardsSyn]
           | _ => exact holds
         | rebuilt =>
           cases List.mem_singleton.mp isEv

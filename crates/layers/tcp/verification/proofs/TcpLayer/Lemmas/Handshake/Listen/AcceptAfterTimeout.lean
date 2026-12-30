@@ -339,7 +339,8 @@ theorem listener_accept_run_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     rw [clockAfter]; exact (max_eq_left (TcpLayerStepClock.callTime_le clock)).symm
   obtain ⟨suffix, related, atTime, onTime, records⟩ :=
     TcpLayerTopCloseArriveTwAccept.listen_syn_accept_rel (v6ev := v6ev) clock proto dg src dst net bytes sy input
-      decoded wireSegment index row prior network decode admitSyn (TcpLayerTopHandshakeSpecs.listenerTakes_of_find_for laws.rows slot listens next) slot listens wireRst wireNoAck
+      decoded wireSegment index row prior network unmapped decode admitSyn
+      (TcpLayerTopHandshakeSpecs.listenerTakes_of_find_for laws.rows slot listens next) slot listens wireRst wireNoAck
       wireSyn wireNoFin receivedWire header options.mss options.ws timestampChoice options.sp inputBytes inputLocal
       ipOptions
       sourceMatch returnRoute inputAdmitted (broadcast.trans unicast) localUnicast read

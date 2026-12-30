@@ -32,6 +32,7 @@ theorem listen_syn_accept_rel {mem : memory.Memory M Bf Rn Rw Ow}
     (at_ : Usize) (row : conn.Conn Bf Rn)
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hnet_of : network_of srcA dstA = ok (some net))
+    (unmapped : TcpEffect.mappedOf net = false)
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (hign : syn_ignored decoded.fields.flags syns net = ok false)
     (htakes : ListenerTakes mem s row net decoded.fields.source_port decoded.fields.destination_port)
@@ -127,7 +128,7 @@ theorem listen_syn_accept_rel {mem : memory.Memory M Bf Rn Rw Ow}
     TcpLayerListenMtu.accept_syn_with_mtu_ne_zero _ _ _ _ _ _ _ _ _ sg ends eff deviceMtu hacc roomEnds
   have accepted :=
     listen_syn_records_of_step (v6ev := v6ev) now proto dg srcA dstA net bytes syns segIn decoded seg at_ row
-      hRel hnet_of hdec hign htakes hslot hlis hrst hack hsyn hfin hrec_raw hseg_hdr mssHead wsHead
+      hRel hnet_of unmapped hdec hign htakes hslot hlis hrst hack hsyn hfin hrec_raw hseg_hdr mssHead wsHead
       hts_oc hsp_oc hsegIn_bytes hsegIn_loc hsegIn_opts hsourceMatch hsegIn_ret hdisc_false hnotGroup
       hloc_grp_false hbelow_eq usable eff ts_off s2 row' sg ends heff hsg_seq hsg_flags hsg_window
       hsg_stamps hhel hher hhen htsOffset hacc positive finalOwed finalOwedStart finalOwedLen finalKey finalTurn

@@ -1,6 +1,7 @@
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.FirstValues
 import TcpLayer.Top.Join.WaitersHeld
 import TcpLayer.Lemmas.Handshake.Listen.MappedPeer
+import TcpLayer.Lemmas.Handshake.Arrive.Base.MappedSource
 import TcpLayer.Lemmas.Close.Arrive.Reopen.HandoffPublic
 import TcpLayer.Lemmas.Close.Arrive.Common.TimeWaitPublicTake
 import TcpLayer.Lemmas.Close.Arrive.TimeWait.LiveTickWithRecords
@@ -204,6 +205,7 @@ theorem public_handoff_of_selected_decoded
       donorActive listenerSlot donorRecord listenerRecord timeWait notDue listenerState
       (congrArg UScalar.val atClock) donorRoute matched.in_names
       (by rwa [donorPair]) donorHolds listenerHolds (by rwa [donorPair]) receivedPair admittedWire logged
+      (by rw [donorPair]; exact (TcpLayerTopHandshakeArriveBase.mappedSource_of_network network).trans unmapped)
       clean passive fresh rfl
       (listenSyn_firstOf (bufLaw laws) (c := { next with now := clock }) listenerState listenerRun.accept
         options.mss options.ws stampRead stampChoice) tag listenerRun atClock openedOk ordinaryMatch

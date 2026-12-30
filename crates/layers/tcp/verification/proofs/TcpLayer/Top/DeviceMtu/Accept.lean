@@ -354,7 +354,9 @@ theorem TcpEventMtuOpenRel.step_listen_syn_accept
         refine ⟨?_, hnt, hw_mem, hwtk⟩
         show (discardsBroadcast rx.arrival || discardsSyn rx.arrival) = false
         rw [hrx_arr]; exact Bool.or_eq_false_iff.mpr ⟨hnotGroup, hdisc_false⟩
-      · exact ⟨rfl, hdisc_false, by simp only [discardsBroadcast, hrx_arr]; exact hnotGroup,
+      · refine ⟨?_, (TcpLayerTopHandshakeArriveBase.mappedSource_of_network hnet_of).trans
+          (ok_inj ((TcpEffect.mapped_source_eq net).symm.trans unmapped))⟩
+        exact ⟨rfl, hdisc_false, by simp only [discardsBroadcast, hrx_arr]; exact hnotGroup,
           by rw [hrx_arr]; exact hrst, by rw [hrx_arr]; exact hack,
           by rw [hrx_arr]; exact hsyn, Or.inr (by rw [hrx_arr]; exact hfin)⟩
     have htag : TagOk pair' (⟨some pair', none, .entry (.received rx more)⟩ : Tagged Msg) := by
