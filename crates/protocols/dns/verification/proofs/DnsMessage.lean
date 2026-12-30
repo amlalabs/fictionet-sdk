@@ -42,6 +42,7 @@ def RecordsMatch (msg : Slice U8) (sec : dns_message.Section) :
   | .Record s rec :: evs, .rr r :: rs =>
       s = sec ∧ rec.kind ≠ 41#u16 ∧
       rec.kind.val = r.type.val ∧ rec.class.val = r.rclass.val ∧ rec.ttl.val = r.ttlRaw.val ∧
+      Located msg rec r ∧
       RecordsMatch msg sec evs rs
   | .Record s rec :: evs, .opt o :: rs =>
       s = sec ∧ sec = .Additional ∧ rec.kind = 41#u16 ∧
@@ -71,7 +72,7 @@ theorem recordsMatch_all_rec (msg : Slice U8) (sec : dns_message.Section) :
         rcases List.mem_cons.mp he' with rfl | hmem
         · trivial
         · cases r' <;> simp [RecordsMatch] at hm
-          · exact ih _ hm.2.2.2.2.2 e' hmem
+          · exact ih _ hm.2.2.2.2.2.2 e' hmem
           · exact ih _ hm.2.2.2.2.2.2.2.2.2 e' hmem
 
 
@@ -147,6 +148,7 @@ theorem parse_message_full (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ U
         | none =>
           errOpt.isSome = true ∧
           (∀ e ∈ evs, match e with | .Record _ _ => False | _ => True) ∧
+          (∀ q, .Question q ∈ evs → q.name.wire.end.val + 4 ≤ msg.val.length) ∧
           ∃ h evsQ, evs = .Header h :: evsQ ∧ evsQ.length < Dns.be16 wire(msg.val) 4) ∧
       -- (4) Recovered OPT matches `Dns.recoveredOpt`, the first OPT event of the additional section:
       (∀ o, Dns.recoveredOpt true wire(msg.val) = some o →
@@ -315,7 +317,7 @@ theorem parse_message_full (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ U
       rw [hcs1, hsec1, hs'_adv]
       intro h0; exact hnz (UScalar.eq_of_val_eq (by simpa using h0))
     have hreadyH : Ready msg { p1 with out := none } [] 12#usize p1.section.val c0 c1 c2 c3 false := by
-      refine ⟨hoff1, by decide, h12le, hrep1, (fun _ h => by cases h), hcs1_eq,
+      refine ⟨hoff1, by decide, h12le, hrep1, (fun _ h => by cases h), placed_nil _, hcs1_eq,
         hc0_lt, hc1_lt, hc2_lt, hc3_lt, hopt1, hhv1, rfl, rfl, ?_⟩
       simp only [show p1.section.val ≠ 4 by rw [hsec1]; omega, ↓reduceIte]
       exact ⟨by rw [hsec1]; exact hlt4, by rw [hst1]; simp [hnot4], hnz_sec, hscan1⟩
@@ -426,7 +428,7 @@ theorem parse_message_full (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ U
           left; rfl
         · intro _
           simp only [Dns.receivedQuestions, show Dns.be16 wire(msg.val) 4 = c0 from rfl, hdq]
-          refine ⟨rfl, fun e he => ?_, hdr, evsF, rfl, hlenF⟩
+          refine ⟨rfl, fun e he => ?_, fun q hq => hallQ _ (by simpa using hq), hdr, evsF, rfl, hlenF⟩
           rcases List.mem_cons.mp he with rfl | hm
           · trivial
           · have hq := hallQ e hm; cases e <;> simp at hq ⊢

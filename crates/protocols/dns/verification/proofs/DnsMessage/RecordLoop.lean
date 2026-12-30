@@ -72,7 +72,7 @@ theorem records_loop (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usize.m
   | succ k ih =>
     intro l pos m tbl evs c1 c2 c3 optSeen hk hc1 hc2 hc3 hsec_k hc10 hc20 hopt_lt hfuel hready_pos sc _
     have hready := hready_pos (by omega)
-    obtain ⟨hoff, h12, hle, hrep, hprior, hcs, -, -, -, -, hopt, hhv, ho, hsec_eq, hstage⟩ := hready
+    obtain ⟨hoff, h12, hle, hrep, hprior, hplaced, hcs, -, -, -, -, hopt, hhv, ho, hsec_eq, hstage⟩ := hready
     simp only [show sec ≠ 4 by omega, ↓reduceIte] at hstage
     obtain ⟨-, hstN, hcnt_nz, hscan⟩ := hstage
     have hcntU : m.counts.val[m.section.val]! ≠ 0#u16 := fun h => by
@@ -81,6 +81,7 @@ theorem records_loop (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usize.m
     | nil => simp at hfuel
     | cons x ls =>
       obtain ⟨tr, m1, hrun, hstep⟩ := record_step msg m tbl hrep (by rw [hoff]; exact hprior)
+        (by rw [hoff]; exact hplaced)
         (by rw [hoff]; exact h12) (by rw [hoff]; exact hle) hmax hstN
         (by rw [hsec_eq]; exact hs1) (by rw [hsec_eq]; exact hs3) hcntU
         (by rw [hoff]; exact hscan) hhv ho
@@ -224,6 +225,7 @@ theorem records_loop (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usize.m
                 (by decide) hc1 hc2 hc3 hcs (by rw [DnsRData.mkUsize_val _ (by omega)]; omega)
                 (by rw [DnsRData.mkUsize_val _ (by omega)]; exact he1_le) hmax hrep1
                 (by rw [DnsRData.mkUsize_val _ (by omega)]; exact hprior1)
+                (by rw [DnsRData.mkUsize_val _ (by omega)]; exact decodeRecord_placed hplaced hdr)
                 hcomp (by omega) (by rw [hsec_eq]; exact hcnt_nz)
             simp only [hsec_eq, hs3e, hc1_0, hc2_0, hc3_eq, ↓reduceIte, Nat.add_sub_cancel,
               show (3 : Nat) ≠ 0 by decide, show (3 : Nat) ≠ 1 by decide,
@@ -305,7 +307,7 @@ theorem records_loop (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usize.m
                         by simpa using hoptE⟩⟩
                   · simp at himp
         | rr r =>
-          rintro ⟨he1, he1_le, hrep1, hprior1, hopt1, hhv1, rec, hkr, hcr, htr, hne41, hcomp⟩
+          rintro ⟨he1, he1_le, hrep1, hprior1, hopt1, hhv1, rec, hkr, hcr, htr, hne41, hlocated, hcomp⟩
           dsimp only [sc]
           simp only [Dns.scanSection, hdr]
           have hpos1_val : (core.num.Usize.saturating_add pos tr).val = e1 := by
@@ -348,9 +350,10 @@ theorem records_loop (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usize.m
               (by rw [DnsRData.mkUsize_val _ (by omega)]; omega)
               (by rw [DnsRData.mkUsize_val _ (by omega)]; exact he1_le) hmax hrep1
               (by rw [DnsRData.mkUsize_val _ (by omega)]; exact hprior1)
+              (by rw [DnsRData.mkUsize_val _ (by omega)]; exact decodeRecord_placed hplaced hdr)
               (by simpa [hopt] using hcomp) (by omega) (by rw [hsec_eq]; exact hcnt_nz)
           have hrm1 : RecordsMatch msg (DnsRData.secOf sec) [.Record (DnsRData.secOf sec) rec] [.rr r] := by
-            simp [RecordsMatch, hne41, hkr, hcr, htr]
+            simp [RecordsMatch, hne41, hkr, hcr, htr, hlocated]
           have hsec_rec : DnsRData.secOf m.section.val = DnsRData.secOf sec := by rw [hsec_eq]
           rw [hsec_rec] at hnext
           let c1' := if sec = 1 then c1 - 1 else c1

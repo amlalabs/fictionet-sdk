@@ -1,4 +1,5 @@
 import DnsMessage.RecordStepHead
+import DnsMessage.Located
 
 open Aeneas Aeneas.Std Result fictionet_proto_dns
 
@@ -16,6 +17,7 @@ local macro "wire(" l:term ")" : term =>
 Connects `ReadMessage::run` directly to `Dns.decodeRecord` and `ReadMessage::opt_present`. -/
 theorem record_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
     (hrep : DnsRData.TableRep m.lengths tbl) (hprior : DnsRData.Prior tbl m.offset.val)
+    (hplaced : Placed wire(msg.val) tbl m.offset.val)
     (h12 : 12 ≤ m.offset.val) (hle : m.offset.val ≤ msg.val.length)
     (hmax : msg.val.length + 65600 ≤ Usize.max)
     (hs : m.stage = .Name) (hs1 : 1 ≤ m.section.val) (hs3 : m.section.val ≤ 3)
@@ -51,7 +53,7 @@ theorem record_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
         m'.opt_seen = m.opt_seen ∧ m'.have = 0#usize ∧
         ∃ rec : dns_message.Record,
           rec.kind.val = r.type.val ∧ rec.class.val = r.rclass.val ∧
-          rec.ttl.val = r.ttlRaw.val ∧ rec.kind ≠ 41#u16 ∧
+          rec.ttl.val = r.ttlRaw.val ∧ rec.kind ≠ 41#u16 ∧ Located msg rec r ∧
           DnsRData.Completed { m with lengths := m'.lengths, offset := DnsRData.mkUsize e }
             m' (.Record (DnsRData.secOf m.section.val) rec)
       | .error err =>
@@ -866,6 +868,14 @@ theorem record_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
             exact ⟨by simp [rec0, Dns.bits, Nat.mod_eq_of_lt hk_lt],
               by simp [rec0, Dns.bits, Nat.mod_eq_of_lt hc_lt],
               by simp [rec0, Dns.bits, ← httl_v, Nat.mod_eq_of_lt ht_lt]⟩
+          have hlocated {rd tbl''} (hdrd : Dns.decodeRData wire(msg.val) true tbl'
+              (Dns.rdataFormat kind.val cls.val) (eN + 10) (eN + 10 + rdlen.val) = .ok (rd, tbl'')) :
+              Located msg rec0 ⟨rname, Dns.bits 16 kind.val, Dns.bits 16 cls.val,
+                Dns.bits 32 (Dns.be32 wire(msg.val) (eN + 4)), rd⟩ := by
+            obtain ⟨-, -, spelled, own⟩ := decodeName_placed hplaced (by simp) hdn
+            exact ⟨by simpa [rec0, mR, hscan_start] using spelled, ⟨tbl', tbl'', own.mono (by simp [rec0, hoS_val]),
+              by simpa [rec0, hoS_val, hoEv, ← hrr_fields.1, ← hrr_fields.2.1] using hdrd⟩,
+              by simp [rec0, hoS_val, hoEv], by simpa [rec0, hoEv] using hle_rend⟩
           cases rNew with
           | Err errN =>
             obtain ⟨-, hfail_rd⟩ := hbody
@@ -934,7 +944,7 @@ theorem record_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
                   by rw [htk10_val, hrd0]; simp; omega, hle_rend,
                   by rw [hl']; exact hrep'',
                   ?_, hopt', hhv',
-                  rec0, hrr_fields.1, hrr_fields.2.1, hrr_fields.2.2, hk41, hcomp'⟩
+                  rec0, hrr_fields.1, hrr_fields.2.1, hrr_fields.2.2, hk41, hlocated hdrd, hcomp'⟩
                 exact decodeRData_prior wire(msg.val) true tbl' (Dns.rdataFormat kind.val cls.val)
                   (eN + 10) (eN + 10 + rdlen.val) (by omega) (by omega)
                   (fun p hp => by have := hbounds.2.2 p hp; omega) rd tbl'' hdrd
@@ -975,7 +985,7 @@ theorem record_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
                     (eN + 10) (eN + 10 + rdlen.val) (by omega) (by omega)
                     (fun p hp => by have := hbounds.2.2 p hp; omega) rd tbl'' hdrd,
                   hopt', hhv',
-                  rec0, hrr_fields.1, hrr_fields.2.1, hrr_fields.2.2, hk41, hcomp'⟩
+                  rec0, hrr_fields.1, hrr_fields.2.1, hrr_fields.2.2, hk41, hlocated hdrd, hcomp'⟩
 
 
 end DnsMessage
