@@ -550,7 +550,8 @@ theorem crit08_neg_inverted_and_empty :
       answers_of (by decide +kernel)
     obtain ⟨res, hres, hgen⟩ := h.result_of_used_answer 1 0 q1 r1 rfl ha
     cases hres
-    obtain ⟨rs, hne, -⟩ := (hgen.2.2 rfl).1 ⟨wwwA, by simp, ⟨.question _ rfl, Or.inr rfl, Or.inl rfl⟩⟩
+    obtain ⟨rs, hne, -⟩ := ((hgen.2.2 rfl).1
+      ⟨wwwA, by simp, ⟨.question _ rfl, Or.inr rfl, Or.inl rfl⟩⟩).2 (no_loop_of_no_cname (by simp))
     cases hne
   · intro h
     rcases h.2.2.2.2.2.2.2.2.2.2.2.2.1 with ht | hr
@@ -797,8 +798,8 @@ theorem mod07_neg_lookup_result :
   · intro h
     exact absurd (h.2.1 (by decide) (by decide)) (by decide)
   · intro h
-    obtain ⟨rs, hrs, hiff⟩ := (h.2.2 rfl).1
-      ⟨wwwA, by simp, ⟨.question _ rfl, Or.inr rfl, Or.inl rfl⟩⟩
+    obtain ⟨rs, hrs, hiff⟩ := ((h.2.2 rfl).1
+      ⟨wwwA, by simp, ⟨.question _ rfl, Or.inr rfl, Or.inl rfl⟩⟩).2 (no_loop_of_no_cname (by simp))
     cases hrs
     have hmem := (hiff bankRR).mp (by simp)
     simp at hmem

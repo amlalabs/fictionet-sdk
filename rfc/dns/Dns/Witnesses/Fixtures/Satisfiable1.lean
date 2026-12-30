@@ -432,13 +432,23 @@ theorem negUpdate_l1 : NegativeCacheUpdate true 1000 [] q1 r1 [] :=
   ⟨fun _ h => absurd h List.not_mem_nil, fun _ h => absurd h List.not_mem_nil,
     fun _ _ _ n cls d hd => absurd hd (not_denies_of_terminal (by decide) terminal_r1 n cls d)⟩
 
+/-- An answer without a CNAME holds no CNAME loop. -/
+theorem no_loop_of_no_cname {qn : Question} {ans : List RR}
+    (h : ∀ a ∈ ans, a.type.val ≠ RRType.cname) : ¬ FollowedCnameLoop qn ans := by
+  rintro ⟨-, -, chain, last, _, mem, links, -⟩
+  cases chain with
+  | nil => exact h last (mem last (by simp)) links.1
+  | cons first rest => exact h first (mem first (by simp)) links.1
+
 theorem generalLookup_single {qn : Question} {r : Message} {a : RR}
     (hrc : r.rcode = Rcode.noError) (hans : r.answer = [a])
-    (hn : Name.Equiv a.name qn.qname) (hc : a.rclass = qn.qclass) (ht : qn.qtype.val = a.type.val) :
+    (hn : Name.Equiv a.name qn.qname) (hc : a.rclass = qn.qclass) (ht : qn.qtype.val = a.type.val)
+    (hty : a.type.val ≠ RRType.cname) :
     GeneralLookupResultRecommended qn r (.data [a]) := by
   have hm : QuestionMatchesRR qn r.answer a := ⟨.question _ hn, Or.inr hc, Or.inl ht⟩
   refine ⟨fun h => absurd (hrc.symm.trans h) (by decide), fun h => absurd hrc h, fun _ => ?_⟩
-  refine ⟨fun _ => ⟨[a], rfl, fun x => ?_⟩, fun hno => absurd ⟨a, by simp [hans], hm⟩ hno⟩
+  have calm : ¬ FollowedCnameLoop qn r.answer := no_loop_of_no_cname (by simpa [hans] using hty)
+  refine ⟨fun _ => ⟨fun loop => absurd loop calm, fun _ => ⟨[a], rfl, fun x => ?_⟩⟩, fun hno => absurd ⟨a, by simp [hans], hm⟩ hno⟩
   constructor
   · intro hx
     rw [List.mem_singleton] at hx
@@ -478,7 +488,7 @@ theorem lookup_l1 : LookupOk requestor l1 := by
     cases htc
   · intro i j q r hi h
     obtain ⟨-, -, -, rfl⟩ := ans h
-    exact ⟨.data [wwwA], rfl, generalLookup_single rfl rfl rfl rfl rfl⟩
+    exact ⟨.data [wwwA], rfl, generalLookup_single rfl rfl rfl rfl rfl (by decide)⟩
   · intro res _
     show TemporaryFailureNotAbsence (l1.usedReply true) res
     rw [used_l1]
@@ -631,7 +641,7 @@ theorem lookup_l3 : LookupOk requestor l3 := by
     cases hi
     rcases ans h with ⟨h1, -⟩ | ⟨-, -, -, rfl⟩
     · cases h1
-    exact ⟨.data [bigTxt], rfl, generalLookup_single rfl rfl rfl rfl rfl⟩
+    exact ⟨.data [bigTxt], rfl, generalLookup_single rfl rfl rfl rfl rfl (by decide)⟩
   · intro res _
     show TemporaryFailureNotAbsence (l3.usedReply true) res
     rw [used_l3]
@@ -721,7 +731,7 @@ theorem lookup_l4 : LookupOk requestor l4 := by
     cases htc
   · intro i j q r hi h
     obtain ⟨-, -, -, rfl⟩ := ans h
-    exact ⟨.data [wwwA], rfl, generalLookup_single rfl rfl rfl rfl rfl⟩
+    exact ⟨.data [wwwA], rfl, generalLookup_single rfl rfl rfl rfl rfl (by decide)⟩
   · intro res _
     show TemporaryFailureNotAbsence (l4.usedReply true) res
     rw [used_l4]

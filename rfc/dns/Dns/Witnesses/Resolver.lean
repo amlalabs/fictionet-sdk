@@ -79,7 +79,28 @@ theorem loop_signalled :
 fails the rule. -/
 theorem loop_as_data :
     ¬ ResolverCnameLoopSignalledRecommended loopQ loopReply (.data [bA]) :=
-  fun h => h loop_in [bA] rfl
+  fun h => h ⟨by decide, by decide, loop_in⟩ [bA] rfl
+
+/-- RFC 1034 5.2.2: `loopReply` also holds an address for the question, and
+the general lookup gives the error for it, no data and no absence. So one
+result meets this rule and the one on loops. -/
+theorem loop_result (result : Result) :
+    GeneralLookupResultRecommended loopQ loopReply result ↔ result = .temporaryFailure := by
+  have address : QuestionMatchesRR loopQ loopReply.answer bA :=
+    ⟨.cname qToB bN (by simp) rfl rfl rfl (.question _ rfl) (by decide) (by decide),
+      .inr rfl, .inl rfl⟩
+  constructor
+  · exact fun h => ((h.2.2 rfl).1 ⟨bA, by simp, address⟩).1 ⟨by decide, by decide, loop_in⟩
+  · rintro rfl
+    exact ⟨fun h => absurd h (by decide), fun _ _ => rfl, fun _ =>
+      ⟨fun _ => ⟨fun _ => rfl, fun calm => absurd ⟨by decide, by decide, loop_in⟩ calm⟩,
+        fun none => absurd ⟨bA, by simp, address⟩ none⟩⟩
+
+/-- RFC 1034 5.2.2: a question for the CNAME itself follows no alias, so the
+same reply gives it as data. -/
+theorem loop_asked_for :
+    ResolverCnameLoopSignalledRecommended { loopQ with qtype := 5 } loopReply (.data [qToB]) :=
+  fun h => absurd rfl h.1
 
 /-- RFC 6724 5 rule 2: the query to the off-link server leaves from the
 global address the IP layer selects. -/

@@ -119,14 +119,28 @@ RFC 1034 3.6.2:
   principle, domain software should not fail when presented with CNAME
   chains or loops; CNAME chains should be followed and CNAME loops
   signalled as an error.
+
+RFC 1034 5.2.2:
+  In most cases a resolver simply restarts the query at the new name when
+  it encounters a CNAME.  However, when performing the general function,
+  the resolver should not pursue aliases when the CNAME RR matches the
+  query type.  This allows queries which ask whether an alias is present.
+  For example, if the query type is CNAME, the user is interested in the
+  CNAME RR itself, and not the RRs at the name it points to.
 -/
+/-- A CNAME loop from the question `qn` in `answer`, for a question whose
+aliases a resolver follows: of a type other than CNAME and `*`, which a CNAME
+RR matches (RFC 1034 5.2.2). -/
+def FollowedCnameLoop (qn : Question) (answer : List RR) : Prop :=
+  qn.qtype.val ≠ RRType.cname ∧ qn.qtype.val ≠ RRType.any ∧ CnameLoopIn qn answer
+
 /-- RFC 1034 3.6.2 for the resolver that follows the chain: "CNAME chains
 should be followed and CNAME loops signalled as an error". When the
-answer `r` holds a CNAME loop from the question `qn` (`CnameLoopIn`), the
-result handed to the application is no data. -/
+answer `r` holds a CNAME loop from the question `qn` that the resolver follows
+(`FollowedCnameLoop`), the result handed to the application is no data. -/
 def ResolverCnameLoopSignalledRecommended (qn : Question) (r : Message) (result : Result) :
     Prop :=
-  CnameLoopIn qn r.answer → ∀ rs, result ≠ .data rs
+  FollowedCnameLoop qn r.answer → ∀ rs, result ≠ .data rs
 
 /- RFC text (verbatim):
 RFC 6724 5:
@@ -195,6 +209,13 @@ RFC 1034 5.2.1:
   first for one type of information about a name followed by a second
   request to the same name for some other type of information; if the two
   errors are combined, then useless queries may slow the application.
+
+RFC 1034 5.2.2:
+  Several special conditions can occur with aliases.  Multiple levels of
+  aliases should be avoided due to their lack of efficiency, but should
+  not be signalled as an error.  Alias loops and aliases which point to
+  non-existent names should be caught and an error condition passed back
+  to the client.
 -/
 /-- RFC 1034 5.2.1: whether an RR `a` in `ans` matches the caller's
 `<QNAME, QTYPE, QCLASS>` (following any CNAME chain in `ans`). -/
@@ -210,7 +231,10 @@ given the final response `r` it obtained: "the general function should not"
 RCODE other than NOERROR or NXDOMAIN (such as SERVFAIL, REFUSED, FORMERR,
 NOTIMP) gives a temporary failure rather than signalling name or data absence
 (5.2.3); a NOERROR response with matching RRs gives `.data rs` holding exactly
-the matching RRs from `r.answer`; a NOERROR response with no matching RR gives
+the matching RRs from `r.answer`, unless its answer holds a CNAME loop from
+`qn` (`FollowedCnameLoop`): then an error condition goes to the client (5.2.2;
+RFC 1034 3.6.2: "CNAME loops signalled as an error"), which is neither absence, so
+`.temporaryFailure`; a NOERROR response with no matching RR gives
 `.dataNotFound` only when it is a NODATA denial (`Denies ... (.noData qn.qtype)`,
 RFC 2308 2.2), and `.temporaryFailure` otherwise (e.g. an unresolved referral
 with NS in authority and no SOA, RFC 1034 5.2.3). -/
@@ -219,8 +243,9 @@ def GeneralLookupResultRecommended (qn : Question) (r : Message) (result : Resul
   (r.rcode ≠ Rcode.noError → r.rcode ≠ Rcode.nxDomain → result = .temporaryFailure) ∧
   (r.rcode = Rcode.noError →
     ((∃ a ∈ r.answer, QuestionMatchesRR qn r.answer a) →
-      ∃ rs, result = .data rs ∧
-        ∀ a, a ∈ rs ↔ (a ∈ r.answer ∧ QuestionMatchesRR qn r.answer a)) ∧
+      (FollowedCnameLoop qn r.answer → result = .temporaryFailure) ∧
+      (¬ FollowedCnameLoop qn r.answer → ∃ rs, result = .data rs ∧
+        ∀ a, a ∈ rs ↔ (a ∈ r.answer ∧ QuestionMatchesRR qn r.answer a))) ∧
     ((¬ ∃ a ∈ r.answer, QuestionMatchesRR qn r.answer a) →
       ((∃ n, Denies ⟨r.header, [qn], [], [], []⟩ r n qn.qclass (.noData qn.qtype)) →
         result = .dataNotFound) ∧

@@ -634,7 +634,7 @@ theorem lookup_l1p : LookupOk requestor l1p := by
     cases htc
   · intro i j q r hi h
     obtain ⟨-, -, -, rfl⟩ := ans h
-    exact ⟨.data [wwwA], rfl, generalLookup_single rfl rfl rfl rfl rfl⟩
+    exact ⟨.data [wwwA], rfl, generalLookup_single rfl rfl rfl rfl rfl (by decide)⟩
   · intro res _
     show TemporaryFailureNotAbsence (l1p.usedReply true) res
     rw [used_l1p]
