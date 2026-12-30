@@ -30,10 +30,12 @@ def responder.Truncate.Insts.CoreCmpPartialEqTruncate.eq
 
 /-- Trait implementation: [fictionet_engine_dns::responder::{impl core::cmp::PartialEq<fictionet_engine_dns::responder::Truncate> for fictionet_engine_dns::responder::Truncate}]
     Source: 'crates/engines/dns/src/responder.rs' -/
-@[expose, reducible]
-def responder.Truncate.Insts.CoreCmpPartialEqTruncate : core.cmp.PartialEq
+@[reducible]
+impl_def responder.Truncate.Insts.CoreCmpPartialEqTruncate : core.cmp.PartialEq
   responder.Truncate responder.Truncate := {
   eq := responder.Truncate.Insts.CoreCmpPartialEqTruncate.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    responder.Truncate.Insts.CoreCmpPartialEqTruncate
 }
 
 /-- Trait implementation: [fictionet_engine_dns::responder::{impl core::cmp::Eq for fictionet_engine_dns::responder::Truncate}]

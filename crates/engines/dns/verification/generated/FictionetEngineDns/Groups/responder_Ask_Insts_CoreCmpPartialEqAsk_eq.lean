@@ -30,10 +30,12 @@ def responder.Ask.Insts.CoreCmpPartialEqAsk.eq
 
 /-- Trait implementation: [fictionet_engine_dns::responder::{impl core::cmp::PartialEq<fictionet_engine_dns::responder::Ask> for fictionet_engine_dns::responder::Ask}]
     Source: 'crates/engines/dns/src/responder.rs' -/
-@[expose, reducible]
-def responder.Ask.Insts.CoreCmpPartialEqAsk : core.cmp.PartialEq responder.Ask
-  responder.Ask := {
+@[reducible]
+impl_def responder.Ask.Insts.CoreCmpPartialEqAsk : core.cmp.PartialEq
+  responder.Ask responder.Ask := {
   eq := responder.Ask.Insts.CoreCmpPartialEqAsk.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    responder.Ask.Insts.CoreCmpPartialEqAsk
 }
 
 /-- Trait implementation: [fictionet_engine_dns::responder::{impl core::cmp::Eq for fictionet_engine_dns::responder::Ask}]

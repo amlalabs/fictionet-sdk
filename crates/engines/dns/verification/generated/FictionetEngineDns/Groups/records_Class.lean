@@ -24,32 +24,4 @@ namespace fictionet_engine_dns
 @[expose, reducible]
 def records.Class := Std.U16
 
-/-- [fictionet_engine_dns::records::{impl core::clone::Clone for fictionet_engine_dns::records::Class}::clone]:
-    Source: 'crates/engines/dns/src/records.rs'
-    Visibility: public -/
-def records.Class.Insts.CoreCloneClone.clone
-  (self : records.Class) : Result records.Class := do
-  ok self
-
-/-- Trait implementation: [fictionet_engine_dns::records::{impl core::clone::Clone for fictionet_engine_dns::records::Class}]
-    Source: 'crates/engines/dns/src/records.rs' -/
-@[expose, reducible]
-def records.Class.Insts.CoreCloneClone : core.clone.Clone records.Class := {
-  clone := records.Class.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_engine_dns::records::{impl core::marker::Copy for fictionet_engine_dns::records::Class}]
-    Source: 'crates/engines/dns/src/records.rs' -/
-@[expose, reducible]
-def records.Class.Insts.CoreMarkerCopy : core.marker.Copy records.Class := {
-  cloneInst := records.Class.Insts.CoreCloneClone
-}
-
-/-- Trait implementation: [fictionet_engine_dns::records::{impl core::marker::StructuralPartialEq for fictionet_engine_dns::records::Class}]
-    Source: 'crates/engines/dns/src/records.rs' -/
-@[expose, reducible]
-def records.Class.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq records.Class := {
-}
-
 end fictionet_engine_dns

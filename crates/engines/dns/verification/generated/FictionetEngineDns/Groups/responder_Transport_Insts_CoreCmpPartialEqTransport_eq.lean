@@ -32,10 +32,12 @@ def responder.Transport.Insts.CoreCmpPartialEqTransport.eq
 
 /-- Trait implementation: [fictionet_engine_dns::responder::{impl core::cmp::PartialEq<fictionet_engine_dns::responder::Transport> for fictionet_engine_dns::responder::Transport}]
     Source: 'crates/engines/dns/src/responder.rs' -/
-@[expose, reducible]
-def responder.Transport.Insts.CoreCmpPartialEqTransport : core.cmp.PartialEq
-  responder.Transport responder.Transport := {
+@[reducible]
+impl_def responder.Transport.Insts.CoreCmpPartialEqTransport :
+  core.cmp.PartialEq responder.Transport responder.Transport := {
   eq := responder.Transport.Insts.CoreCmpPartialEqTransport.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    responder.Transport.Insts.CoreCmpPartialEqTransport
 }
 
 /-- Trait implementation: [fictionet_engine_dns::responder::{impl core::cmp::Eq for fictionet_engine_dns::responder::Transport}]

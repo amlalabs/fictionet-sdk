@@ -28,10 +28,12 @@ def records.RecordType.Insts.CoreCmpPartialEqRecordType.eq
 
 /-- Trait implementation: [fictionet_engine_dns::records::{impl core::cmp::PartialEq<fictionet_engine_dns::records::RecordType> for fictionet_engine_dns::records::RecordType}]
     Source: 'crates/engines/dns/src/records.rs' -/
-@[expose, reducible]
-def records.RecordType.Insts.CoreCmpPartialEqRecordType : core.cmp.PartialEq
-  records.RecordType records.RecordType := {
+@[reducible]
+impl_def records.RecordType.Insts.CoreCmpPartialEqRecordType :
+  core.cmp.PartialEq records.RecordType records.RecordType := {
   eq := records.RecordType.Insts.CoreCmpPartialEqRecordType.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    records.RecordType.Insts.CoreCmpPartialEqRecordType
 }
 
 end fictionet_engine_dns

@@ -27,7 +27,7 @@ mod names;
 mod owned;
 pub use owned::Owned;
 pub mod rate;
-mod read;
+pub(crate) mod read;
 mod resolve;
 mod store;
 pub use store::Zone;

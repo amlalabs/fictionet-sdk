@@ -30,10 +30,12 @@ def names.NameError.Insts.CoreCmpPartialEqNameError.eq
 
 /-- Trait implementation: [fictionet_engine_dns::names::{impl core::cmp::PartialEq<fictionet_engine_dns::names::NameError> for fictionet_engine_dns::names::NameError}]
     Source: 'crates/engines/dns/src/names.rs' -/
-@[expose, reducible]
-def names.NameError.Insts.CoreCmpPartialEqNameError : core.cmp.PartialEq
+@[reducible]
+impl_def names.NameError.Insts.CoreCmpPartialEqNameError : core.cmp.PartialEq
   names.NameError names.NameError := {
   eq := names.NameError.Insts.CoreCmpPartialEqNameError.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    names.NameError.Insts.CoreCmpPartialEqNameError
 }
 
 /-- Trait implementation: [fictionet_engine_dns::names::{impl core::cmp::Eq for fictionet_engine_dns::names::NameError}]

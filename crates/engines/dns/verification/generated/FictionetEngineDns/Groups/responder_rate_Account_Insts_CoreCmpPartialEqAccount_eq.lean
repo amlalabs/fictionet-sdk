@@ -44,10 +44,12 @@ def responder.rate.Account.Insts.CoreCmpPartialEqAccount.eq
 
 /-- Trait implementation: [fictionet_engine_dns::responder::rate::{impl core::cmp::PartialEq<fictionet_engine_dns::responder::rate::Account> for fictionet_engine_dns::responder::rate::Account}]
     Source: 'crates/engines/dns/src/responder/rate.rs' -/
-@[expose, reducible]
-def responder.rate.Account.Insts.CoreCmpPartialEqAccount : core.cmp.PartialEq
-  responder.rate.Account responder.rate.Account := {
+@[reducible]
+impl_def responder.rate.Account.Insts.CoreCmpPartialEqAccount :
+  core.cmp.PartialEq responder.rate.Account responder.rate.Account := {
   eq := responder.rate.Account.Insts.CoreCmpPartialEqAccount.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    responder.rate.Account.Insts.CoreCmpPartialEqAccount
 }
 
 end fictionet_engine_dns

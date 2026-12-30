@@ -875,9 +875,9 @@ fn used_files(
 /// `rules::function`, a function as a rule, which gives back what it was given
 /// to change.
 ///
-/// `engine-dhcp` leaves out the settings that take a `core::time::Duration`:
-/// Aeneas has no form for its count of nanoseconds. Its seconds and nanoseconds
-/// are kept as the builder's own, and `build_in` counts from there.
+/// `engine-dhcp` and `engine-dns` leave out the settings that take a
+/// `core::time::Duration`: Aeneas has no form for its count of nanoseconds. The
+/// builder keeps the span in a form of its own, and `build_in` goes on from there.
 fn left_out(name: &str) -> Vec<String> {
     let krate = identifier(name);
     let mut items = vec![
@@ -907,6 +907,12 @@ fn left_out(name: &str) -> Vec<String> {
         items.push(format!("{krate}::builder::_::collect_offers"));
         items.push(format!("{krate}::builder::_::nak_backoff_most"));
         items.push(format!("{krate}::builder::_::bound_lease_least"));
+    }
+    if name == "engine-dns" {
+        items.push(format!("{krate}::builder::milliseconds"));
+        items.push(format!("{krate}::builder::_::retry_least"));
+        items.push(format!("{krate}::builder::_::first_round_trip"));
+        items.push(format!("{krate}::builder::_::tcp_wait"));
     }
     let compared = match name {
         "core" => "fictionet_core::addresses",

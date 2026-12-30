@@ -8,8 +8,8 @@ public import FictionetProtoDns.Groups.dns_message_Question
 public import FictionetProtoDns.Groups.dns_message_Record
 public import FictionetProtoDns.Groups.dns_message_WriteMessage_Insts_Fictionet_codecEmitEmit_emit_loop
 public import FictionetEngineDns.Groups.names_Name
-public import FictionetEngineDns.Groups.names_Name_valid
 public import FictionetEngineDns.Groups.names_Name_impl_wire
+public import FictionetEngineDns.Groups.names_Name_valid
 public import FictionetEngineDns.Groups.query_FLAGS_RD
 public import FictionetEngineDns.Groups.query_OPT
 public import FictionetEngineDns.Groups.query_offered

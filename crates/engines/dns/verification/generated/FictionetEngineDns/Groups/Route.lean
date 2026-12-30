@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Endpoint
+public import FictionetEngineDns.Groups.Draw
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -30,24 +31,14 @@ inductive Route where
   Route
 | Tcp : Std.U64 → Route
 
-/-- [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Route}::clone]:
-    Source: 'crates/engines/dns/src/lib.rs'
+/-- [fictionet_engine_dns::lookup::Attempt]
+    Source: 'crates/engines/dns/src/lookup.rs'
     Visibility: public -/
-def Route.Insts.CoreCloneClone.clone (self : Route) : Result Route := do
-  ok self
-
-/-- Trait implementation: [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Route}]
-    Source: 'crates/engines/dns/src/lib.rs' -/
-@[expose, reducible]
-def Route.Insts.CoreCloneClone : core.clone.Clone Route := {
-  clone := Route.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_engine_dns::{impl core::marker::Copy for fictionet_engine_dns::Route}]
-    Source: 'crates/engines/dns/src/lib.rs' -/
-@[expose, reducible]
-def Route.Insts.CoreMarkerCopy : core.marker.Copy Route := {
-  cloneInst := Route.Insts.CoreCloneClone
-}
+structure lookup.Attempt where
+  route : Route
+  draw : Draw
+  opt : Option Std.U16
+  sent : Std.U64
+  server : Std.Usize
 
 end fictionet_engine_dns

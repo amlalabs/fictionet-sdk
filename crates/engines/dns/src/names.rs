@@ -200,6 +200,21 @@ impl Name {
         out
     }
 
+    /// Whether the names are equal in the case of every letter too.
+    pub(crate) fn same_octets(&self, other: &Self) -> bool {
+        if self.len != other.len {
+            return false;
+        }
+        let mut at = 0;
+        while at < self.len as usize {
+            if self.wire[at] != other.wire[at] {
+                return false;
+            }
+            at += 1;
+        }
+        true
+    }
+
     /// `Dns.Name.Valid`: labels of 1 to 63 octets ending in the root, at
     /// most 255 octets in all.
     pub(crate) fn valid(&self) -> bool {

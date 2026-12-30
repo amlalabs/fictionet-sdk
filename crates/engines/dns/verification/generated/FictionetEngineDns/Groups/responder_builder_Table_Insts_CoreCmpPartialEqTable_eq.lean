@@ -32,10 +32,12 @@ def responder.builder.Table.Insts.CoreCmpPartialEqTable.eq
 
 /-- Trait implementation: [fictionet_engine_dns::responder::builder::{impl core::cmp::PartialEq<fictionet_engine_dns::responder::builder::Table> for fictionet_engine_dns::responder::builder::Table}]
     Source: 'crates/engines/dns/src/responder/builder.rs' -/
-@[expose, reducible]
-def responder.builder.Table.Insts.CoreCmpPartialEqTable : core.cmp.PartialEq
-  responder.builder.Table responder.builder.Table := {
+@[reducible]
+impl_def responder.builder.Table.Insts.CoreCmpPartialEqTable :
+  core.cmp.PartialEq responder.builder.Table responder.builder.Table := {
   eq := responder.builder.Table.Insts.CoreCmpPartialEqTable.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    responder.builder.Table.Insts.CoreCmpPartialEqTable
 }
 
 end fictionet_engine_dns

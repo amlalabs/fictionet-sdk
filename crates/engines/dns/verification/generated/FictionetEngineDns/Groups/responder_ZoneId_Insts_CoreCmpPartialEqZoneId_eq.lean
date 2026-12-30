@@ -28,10 +28,12 @@ def responder.ZoneId.Insts.CoreCmpPartialEqZoneId.eq
 
 /-- Trait implementation: [fictionet_engine_dns::responder::{impl core::cmp::PartialEq<fictionet_engine_dns::responder::ZoneId> for fictionet_engine_dns::responder::ZoneId}]
     Source: 'crates/engines/dns/src/responder.rs' -/
-@[expose, reducible]
-def responder.ZoneId.Insts.CoreCmpPartialEqZoneId : core.cmp.PartialEq
+@[reducible]
+impl_def responder.ZoneId.Insts.CoreCmpPartialEqZoneId : core.cmp.PartialEq
   responder.ZoneId responder.ZoneId := {
   eq := responder.ZoneId.Insts.CoreCmpPartialEqZoneId.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    responder.ZoneId.Insts.CoreCmpPartialEqZoneId
 }
 
 end fictionet_engine_dns

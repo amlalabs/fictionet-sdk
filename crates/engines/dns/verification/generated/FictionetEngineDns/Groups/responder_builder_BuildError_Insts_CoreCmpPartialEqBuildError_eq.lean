@@ -87,11 +87,13 @@ def responder.builder.BuildError.Insts.CoreCmpPartialEqBuildError.eq
 
 /-- Trait implementation: [fictionet_engine_dns::responder::builder::{impl core::cmp::PartialEq<fictionet_engine_dns::responder::builder::BuildError> for fictionet_engine_dns::responder::builder::BuildError}]
     Source: 'crates/engines/dns/src/responder/builder.rs' -/
-@[expose, reducible]
-def responder.builder.BuildError.Insts.CoreCmpPartialEqBuildError :
+@[reducible]
+impl_def responder.builder.BuildError.Insts.CoreCmpPartialEqBuildError :
   core.cmp.PartialEq responder.builder.BuildError responder.builder.BuildError
   := {
   eq := responder.builder.BuildError.Insts.CoreCmpPartialEqBuildError.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    responder.builder.BuildError.Insts.CoreCmpPartialEqBuildError
 }
 
 end fictionet_engine_dns

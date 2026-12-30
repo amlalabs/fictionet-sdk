@@ -32,10 +32,12 @@ def responder.rate.Verdict.Insts.CoreCmpPartialEqVerdict.eq
 
 /-- Trait implementation: [fictionet_engine_dns::responder::rate::{impl core::cmp::PartialEq<fictionet_engine_dns::responder::rate::Verdict> for fictionet_engine_dns::responder::rate::Verdict}]
     Source: 'crates/engines/dns/src/responder/rate.rs' -/
-@[expose, reducible]
-def responder.rate.Verdict.Insts.CoreCmpPartialEqVerdict : core.cmp.PartialEq
-  responder.rate.Verdict responder.rate.Verdict := {
+@[reducible]
+impl_def responder.rate.Verdict.Insts.CoreCmpPartialEqVerdict :
+  core.cmp.PartialEq responder.rate.Verdict responder.rate.Verdict := {
   eq := responder.rate.Verdict.Insts.CoreCmpPartialEqVerdict.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    responder.rate.Verdict.Insts.CoreCmpPartialEqVerdict
 }
 
 /-- Trait implementation: [fictionet_engine_dns::responder::rate::{impl core::cmp::Eq for fictionet_engine_dns::responder::rate::Verdict}]

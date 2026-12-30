@@ -39,10 +39,12 @@ def responder.Limits.Insts.CoreCmpPartialEqLimits.eq
 
 /-- Trait implementation: [fictionet_engine_dns::responder::{impl core::cmp::PartialEq<fictionet_engine_dns::responder::Limits> for fictionet_engine_dns::responder::Limits}]
     Source: 'crates/engines/dns/src/responder.rs' -/
-@[expose, reducible]
-def responder.Limits.Insts.CoreCmpPartialEqLimits : core.cmp.PartialEq
+@[reducible]
+impl_def responder.Limits.Insts.CoreCmpPartialEqLimits : core.cmp.PartialEq
   responder.Limits responder.Limits := {
   eq := responder.Limits.Insts.CoreCmpPartialEqLimits.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    responder.Limits.Insts.CoreCmpPartialEqLimits
 }
 
 end fictionet_engine_dns

@@ -6,7 +6,6 @@ public import FictionetEngineDns.Groups.core_net_ip_addr_Ipv6Addr_impl_octets
 public import FictionetEngineDns.Groups.names_Name_impl_wire
 public import FictionetEngineDns.Groups.records_Data
 public import FictionetEngineDns.Groups.responder_Refusal
-public import FictionetEngineDns.Groups.responder_data_put
 public import FictionetEngineDns.Groups.responder_data_write_texts_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

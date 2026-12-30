@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetEngineDns.Groups.responder_data_TEXT_MAX
 public import FictionetEngineDns.Groups.responder_Refusal
-public import FictionetEngineDns.Groups.responder_data_put
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

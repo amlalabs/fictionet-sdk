@@ -59,8 +59,8 @@ impl ServiceTiming for Services {
             .filter_map(DhcpClient::wake)
             .chain(
                 self.dns
-                    .iter_mut()
-                    .filter_map(|client| client.engine.wake()),
+                    .iter()
+                    .filter_map(|client| client.engine.wake().map(|at| at.0)),
             )
             .min()
             .map(|ms| ms.saturating_mul(1000).try_into().unwrap_or(i64::MAX))
@@ -129,7 +129,7 @@ impl Host {
         let seed = service_seed(self.services.seed, at as u64, 5);
         self.services
             .dns
-            .push(Resolver::new(&self.net, servers, seed));
+            .push(Resolver::new(&self.net, servers, seed, service_ms(self.now)));
         at
     }
 
@@ -359,137 +359,91 @@ fn lease_of(config: &dhcp_engine::Configuration<Vec<u8>>) -> Lease {
     }
 }
 
-use fictionet_codec::parse::Span as DnsSpan;
-use fictionet_codec::parse::{Feed, Parse};
-use fictionet_core::Piece;
-use fictionet_engine_dns::message::Record as EngineRecord;
-use fictionet_engine_dns::{Name as EngineName, message::Message as EngineMessage};
-use fictionet_proto_dns::dns_message::{
-    Event as DnsEvent, Message as ProtoMessage, Name as ProtoName, ReadMessage,
-    Record as ProtoRecord, Scratch, Section,
-};
+use fictionet_core::Time as EngineTime;
+use fictionet_proto_dns::dns_message::Scratch;
 
-const DNS_SERVERS: usize = 4;
-const DNS_SOURCES: usize = 16;
 const MAX_RECORDS: usize = 128;
-const DNS_MAX_NAME_SIZE: usize = 255;
-type Engine = dns_engine::Dns<4, DNS_SERVERS, 4, 36, 36, DNS_SOURCES, 0>;
 
 struct Resolver {
-    engine: Engine,
-    servers: [Endpoint; DNS_SERVERS],
-    sources: [Address; DNS_SERVERS],
-    server_count: usize,
+    engine: dns_engine::Resolver<dns_engine::Owned>,
+    servers: Vec<dns_engine::Server>,
     entropy: Stream,
     answers: Vec<Answer>,
     bindings: Vec<(usize, UdpSocket, Endpoint)>,
-    parser: ReadMessage,
     scratch: Scratch,
 }
 
 impl Resolver {
-    fn new(net: &HostNet, servers: &[IpAddr], seed: [u8; 32]) -> Self {
-        use dns_engine::Config;
-
-        const NONE: Address = Address::V4([0; 4]);
-
-        let mut unicast = [NONE; DNS_SOURCES];
-        let mut local_endpoints = [Endpoint::new(NONE, 0); DNS_SOURCES];
-        let mut count = 0;
-        for address in net.ip_addrs().iter().map(|cidr| cidr.address()) {
-            let ip = from_net(address);
-            if ip.is_unspecified() || ip.is_multicast() {
-                continue;
-            }
-            let Some(source) = local_endpoints.get_mut(count) else {
-                break;
-            };
-            *source = Endpoint::new(address, 53);
-            unicast[count] = address;
-            count += 1;
-        }
-        let engine = Engine::new(Config {
-            work_limit: 4,
-            max_retained: 36,
-            max_lookups: 4,
-            udp_receive: 1232,
-            udp_minimum: dns_engine::UDP_MINIMUM_LOWER_MS,
-            no_history: dns_engine::NO_HISTORY_LOWER_MS,
-            retry_limit: 2,
-            tcp_wait: 5000,
-            server_idle: 1000,
-            sources: local_endpoints,
-            source_count: count,
-            excluded: [],
-            excluded_count: 0,
-            unicast,
-            unicast_count: count,
-        })
-        .expect("DNS resolver has bounded tables");
-        let mut remotes = [Endpoint::new(NONE, 0); DNS_SERVERS];
-        let mut sources = [NONE; DNS_SERVERS];
-        for ((remote, source), addr) in remotes.iter_mut().zip(&mut sources).zip(servers) {
-            *remote = Endpoint::from((*addr, 53));
-            *source = net.source_address(remote.address).unwrap_or(NONE);
-        }
+    fn new(net: &HostNet, servers: &[IpAddr], seed: [u8; 32], now: u64) -> Self {
+        let addresses: Vec<Address> = net
+            .ip_addrs()
+            .iter()
+            .map(|cidr| cidr.address())
+            .filter(|address| {
+                let ip = from_net(*address);
+                !ip.is_unspecified() && !ip.is_multicast()
+            })
+            .collect();
+        let limits = dns_engine::Limits {
+            lookups: 4,
+            servers: servers.len().max(1),
+            work: 4,
+            connections: 1,
+        };
+        let engine = dns_engine::Resolver::builder(limits, &addresses)
+            .sends_per_server(2)
+            .tcp_wait(core::time::Duration::from_secs(5))
+            .build(EngineTime(now))
+            .expect("a resolver of these limits");
+        let servers = servers
+            .iter()
+            .map(|address| {
+                let remote = Endpoint::from((*address, 53));
+                dns_engine::Server {
+                    remote,
+                    local: net.source_address(remote.address),
+                }
+            })
+            .collect();
         Self {
             engine,
-            servers: remotes,
-            sources,
-            server_count: servers.len().min(DNS_SERVERS),
+            servers,
             entropy: Stream::new(seed),
             answers: Vec::new(),
             bindings: Vec::new(),
-            parser: ProtoMessage::parser(),
             scratch: Scratch::new(),
         }
     }
 
     fn start(&mut self, name: &str, v6: bool, now: u64) -> Result<usize, String> {
-        use dns_engine::{EdnsMode, Input, Lookup, Question};
-        self.tick(now);
-        if !self.engine.lookup_room() {
-            return Err("DNS query table is full".into());
-        }
-        let name = EngineName::from_text(name).map_err(|error| error.to_string())?;
+        use dns_engine::{Application, EdnsMode, Lookup, Name, Question};
+        self.engine.step(EngineTime(now));
         let handle = self.answers.len();
-        let question = Question {
-            name,
-            qtype: if v6 { 28 } else { 1 },
-            qclass: 1,
-        };
-        let result = self.engine.step(Input::Lookup(Lookup {
+        let lookup = Lookup {
             handle: handle as u64,
-            question,
-            servers: self.servers,
-            server_count: self.server_count,
-            sources: self.sources,
-            deadline: now.saturating_add(30_000),
+            question: Question {
+                name: Name::from_text(name).map_err(|error| error.to_string())?,
+                qtype: if v6 { 28 } else { 1 },
+                qclass: 1,
+            },
+            servers: &self.servers,
+            deadline: EngineTime(now.saturating_add(30_000)),
             tcp_first: false,
             edns: EdnsMode::Optional,
-        }));
-        self.answers.push(
-            if matches!(result, Some(dns_engine::Output::Failed { .. })) {
-                Answer::Failed
-            } else {
-                Answer::Pending
-            },
-        );
+        };
+        match self.engine.take_above(Application::Lookup(lookup)) {
+            dns_engine::Answer::Consumed => self.answers.push(Answer::Pending),
+            dns_engine::Answer::Busy => return Err("DNS query table is full".into()),
+            dns_engine::Answer::Refused => self.answers.push(Answer::Failed),
+        }
         Ok(handle)
     }
 
-    fn tick(&mut self, now: u64) {
-        let elapsed_ms = now.saturating_sub(self.engine.now());
-        if elapsed_ms > 0 {
-            let _ = self.engine.step(dns_engine::Input::Tick { elapsed_ms });
-        }
-    }
-
     fn poll(&mut self, net: &mut HostNet, now: u64, taken: &[u16]) -> bool {
-        use dns_engine::{Input, Output, Route};
+        use dns_engine::{Application, Draw, Output, Route};
 
-        self.take_replies(net);
-        self.tick(now);
+        self.take_replies(net, now);
+        self.engine.step(EngineTime(now));
         let mut sent = false;
         for _ in 0..64 {
             let mut case = [0; 32];
@@ -504,9 +458,9 @@ impl Resolver {
             {
                 continue;
             }
-            let _ = self.engine.step(Input::Entropy { id, port, case });
-            let _ = self.engine.step(Input::Tick { elapsed_ms: 0 });
-            let Some(output) = self.engine.step(Input::Drain) else {
+            let draw = Draw { id, port, case };
+            let _ = self.engine.take_above(Application::Entropy(draw));
+            let Some(output) = self.engine.give() else {
                 break;
             };
             match output {
@@ -534,9 +488,10 @@ impl Resolver {
                         .send_to(&wire[..n], remote)
                         .is_ok();
                 }
-                Output::Connect { local, remote } => {
+                Output::Connect { local, remote, .. } => {
                     // This simulation supplies DNS over UDP. It never supplies a TCP DNS connection.
-                    let _ = self.engine.step(Input::ConnectFailed { local, remote });
+                    let failed = Application::ConnectFailed { local, remote };
+                    let _ = self.engine.take_above(failed);
                 }
                 Output::Failed { handle, .. } => self.answers[handle as usize] = Answer::Failed,
                 Output::Query { .. } | Output::Close { .. } => {}
@@ -574,211 +529,46 @@ impl Resolver {
         self.bindings.len() - 1
     }
 
-    fn take_replies(&mut self, net: &mut HostNet) {
-        use dns_engine::{Input, Route, Taken};
-        for (owner, socket, local) in &self.bindings {
-            let (owner, local) = (*owner, *local);
+    fn take_replies(&mut self, net: &mut HostNet, now: u64) {
+        use dns_engine::{
+            Route, Taken,
+            message::{Message, RecordAt},
+        };
+        for (_, socket, local) in &self.bindings {
             while let Ok((payload, from)) = net
                 .udp_mut(socket)
                 .recv_from_with(|payload, from| (payload.to_vec(), from.endpoint()))
             {
-                let payload = payload.as_slice();
+                let mut records = [RecordAt::EMPTY; MAX_RECORDS];
+                let Ok(reply) = Message::read(&payload, &mut records) else {
+                    continue;
+                };
                 let route = Route::Udp {
-                    local,
+                    local: *local,
                     remote: from,
                 };
-                let Some(msg) = decode_reply(&mut self.parser, payload, 1232) else {
-                    continue;
-                };
-                let lookup = self.engine.reply_lookup(&route, &msg);
-                if self.engine.handle_at(lookup) != Some(owner as u64)
-                    || !matches!(self.engine.take_reply(lookup, &route, &msg), Taken::Answer)
-                {
-                    continue;
+                let taken = self.engine.take_below(EngineTime(now), route, reply);
+                if let Ok(Taken::Answer { handle, name }) = taken {
+                    let addresses = reply
+                        .answers()
+                        .iter()
+                        .filter(|record| reply.is_at(record, &name))
+                        .filter_map(|record| address_of(record.kind.0, reply.data(record)))
+                        .collect();
+                    self.answers[handle as usize] = Answer::Addresses(addresses);
                 }
-                self.answers[owner] = match dns_addresses(&msg, payload) {
-                    Some(addresses) if !addresses.is_empty() => Answer::Addresses(addresses),
-                    _ => Answer::Failed,
-                };
-                let _ = self.engine.step(Input::Cancel {
-                    handle: owner as u64,
-                });
             }
         }
     }
 }
 
-struct ReplyBytes<'a>(&'a [u8]);
-
-impl dns_engine::message::Octets for ReplyBytes<'_> {
-    fn octets(&self) -> &[u8] {
-        self.0
+/// The address in the data of an A (1) or AAAA (28) record.
+fn address_of(kind: u16, data: &[u8]) -> Option<IpAddr> {
+    match kind {
+        1 => Some(IpAddr::from(<[u8; 4]>::try_from(data).ok()?)),
+        28 => Some(IpAddr::from(<[u8; 16]>::try_from(data).ok()?)),
+        _ => None,
     }
-}
-
-type Reply<'a> = EngineMessage<ReplyBytes<'a>, MAX_RECORDS>;
-
-fn dns_addresses(msg: &Reply<'_>, payload: &[u8]) -> Option<Vec<IpAddr>> {
-    let question = expand_wire_name(
-        payload,
-        usize::from(msg.question_at),
-        usize::from(msg.question_end).checked_sub(4)?,
-    )?;
-    let type_start = usize::from(msg.question_end).checked_sub(4)?;
-    let qtype = u16::from_be_bytes(payload.get(type_start..type_start + 2)?.try_into().ok()?);
-    let answers = msg.records.get(..usize::from(msg.answers))?;
-    let mut owner = question;
-    for hop in 0..=16 {
-        let alias = answers
-            .iter()
-            .find(|r| r.class == 1 && r.kind == 5 && msg.name_is(usize::from(r.name_at), &owner));
-        if let Some(record) = alias {
-            if hop == 16 {
-                return None;
-            }
-            owner = expand_wire_name(
-                payload,
-                usize::from(record.data_start),
-                usize::from(record.data_end),
-            )?;
-            continue;
-        }
-        return Some(
-            answers
-                .iter()
-                .filter_map(|record| {
-                    if record.class != 1
-                        || record.kind != qtype
-                        || !msg.name_is(usize::from(record.name_at), &owner)
-                    {
-                        return None;
-                    }
-                    let address = payload
-                        .get(usize::from(record.data_start)..usize::from(record.data_end))?;
-                    match qtype {
-                        1 => Some(IpAddr::from(<[u8; 4]>::try_from(address).ok()?)),
-                        28 => Some(IpAddr::from(<[u8; 16]>::try_from(address).ok()?)),
-                        _ => None,
-                    }
-                })
-                .collect(),
-        );
-    }
-    None
-}
-
-/// Decodes a wire DNS message with `fictionet_proto_dns::dns_message::ReadMessage`
-/// into an `EngineMessage` for verified reply matching.
-fn decode_reply<'p>(
-    parser: &mut ReadMessage,
-    payload: &'p [u8],
-    size_max: usize,
-) -> Option<Reply<'p>> {
-    if payload.len() < 12 || payload.len() > size_max {
-        return None;
-    }
-    let octets = ReplyBytes(payload);
-    parser.reset();
-    let mut input = Piece::new(payload);
-    let mut msg = EngineMessage {
-        octets,
-        question_at: 12,
-        question_end: 12,
-        records: [EngineRecord::ZERO; MAX_RECORDS],
-        answers: 0,
-        authorities: 0,
-        additionals: 0,
-    };
-    let mut rec_count = 0usize;
-    let mut saw_header = false;
-    let mut saw_question = false;
-
-    loop {
-        parser.feed(&mut input);
-        let Some(event_res) = parser.next() else {
-            parser.end().ok()?;
-            break;
-        };
-        let fed = event_res.ok()?;
-        let is_last = fed.is_last();
-        match fed.found() {
-            DnsEvent::Header(_) => saw_header = true,
-            DnsEvent::Question(q) => {
-                if !saw_question {
-                    msg.question_at = q.name.wire.start as u16;
-                    saw_question = true;
-                }
-                msg.question_end = q.name.wire.end.saturating_add(4) as u16;
-            }
-            DnsEvent::Record(section, r) => {
-                push_decoded_record(&mut msg, &mut rec_count, section, r)?;
-            }
-        }
-        if is_last {
-            if !input.is_empty() {
-                return None;
-            }
-            break;
-        }
-    }
-
-    saw_header.then_some(msg)
-}
-
-fn push_decoded_record(
-    msg: &mut Reply<'_>,
-    rec_count: &mut usize,
-    section: Section,
-    r: ProtoRecord,
-) -> Option<()> {
-    let slot = msg.records.get_mut(*rec_count)?;
-    *slot = EngineRecord {
-        name_at: r.name.wire.start as u16,
-        kind: r.kind,
-        class: r.class,
-        ttl: r.ttl,
-        data_start: r.data.start as u16,
-        data_end: r.data.end as u16,
-    };
-    *rec_count = rec_count.saturating_add(1);
-    match section {
-        Section::Answer => msg.answers = msg.answers.saturating_add(1),
-        Section::Authority => msg.authorities = msg.authorities.saturating_add(1),
-        Section::Additional => msg.additionals = msg.additionals.saturating_add(1),
-    }
-    Some(())
-}
-
-/// Expands a (possibly compressed) wire name inside `payload[start..end]`
-/// into an uncompressed `EngineName` using `fictionet_proto_dns::dns_message::Name::labels`.
-fn expand_wire_name(payload: &[u8], start: usize, end: usize) -> Option<EngineName> {
-    let proto_name = ProtoName {
-        wire: DnsSpan { start, end },
-    };
-    let labels = proto_name.labels(payload).ok()?;
-    let mut wire = [0u8; DNS_MAX_NAME_SIZE];
-    let mut len = 0usize;
-    for label in labels {
-        if label.is_empty() || label.len() > 63 {
-            return None;
-        }
-        let needed = len
-            .checked_add(1)?
-            .checked_add(label.len())?
-            .checked_add(1)?;
-        if needed > DNS_MAX_NAME_SIZE {
-            return None;
-        }
-        *wire.get_mut(len)? = label.len() as u8;
-        len = len.saturating_add(1);
-        let next = len.checked_add(label.len())?;
-        let dst = wire.get_mut(len..next)?;
-        dst.copy_from_slice(label);
-        len = next;
-    }
-    *wire.get_mut(len)? = 0;
-    len = len.saturating_add(1);
-    EngineName::from_wire(wire.get(..len)?).ok()
 }
 
 #[cfg(test)]
@@ -843,8 +633,8 @@ mod service_tests {
             poll_link(&mut client, &mut server, time);
             poll_link(&mut server, &mut client, time);
             if let Some((wire, from)) = server.udp_recv(server_udp) {
-                let question = decode_reply(&mut ProtoMessage::parser(), &wire, 1232).unwrap();
-                let mut reply = wire[..usize::from(question.question_end)].to_vec();
+                // The header and the question, `example.com.` with its type and class.
+                let mut reply = wire[..12 + 13 + 4].to_vec();
                 reply[2..4].copy_from_slice(&0x8180_u16.to_be_bytes());
                 reply[6..8].copy_from_slice(&1_u16.to_be_bytes());
                 reply[10..12].copy_from_slice(&0_u16.to_be_bytes());

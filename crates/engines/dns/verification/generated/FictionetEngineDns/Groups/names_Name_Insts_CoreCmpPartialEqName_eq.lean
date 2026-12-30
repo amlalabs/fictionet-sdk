@@ -29,21 +29,4 @@ def names.Name.Insts.CoreCmpPartialEqName.eq
   let s1 ← lift (Array.to_slice other.wire)
   zones.same_name s 0#usize s1 0#usize
 
-/-- Trait implementation: [fictionet_engine_dns::names::{impl core::cmp::PartialEq<fictionet_engine_dns::names::Name> for fictionet_engine_dns::names::Name}]
-    Source: 'crates/engines/dns/src/names.rs' -/
-@[expose, reducible]
-def names.Name.Insts.CoreCmpPartialEqName : core.cmp.PartialEq names.Name
-  names.Name := {
-  eq := names.Name.Insts.CoreCmpPartialEqName.eq
-}
-
-/-- Trait implementation: [fictionet_engine_dns::names::{impl core::cmp::Eq for fictionet_engine_dns::names::Name}]
-    Source: 'crates/engines/dns/src/names.rs' -/
-@[reducible]
-impl_def names.Name.Insts.CoreCmpEq : core.cmp.Eq names.Name := {
-  partialEqInst := names.Name.Insts.CoreCmpPartialEqName
-  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
-    names.Name.Insts.CoreCmpEq
-}
-
 end fictionet_engine_dns

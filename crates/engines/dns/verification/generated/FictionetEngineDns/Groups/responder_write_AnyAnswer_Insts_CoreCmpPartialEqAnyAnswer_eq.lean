@@ -32,10 +32,12 @@ def responder.write.AnyAnswer.Insts.CoreCmpPartialEqAnyAnswer.eq
 
 /-- Trait implementation: [fictionet_engine_dns::responder::write::{impl core::cmp::PartialEq<fictionet_engine_dns::responder::write::AnyAnswer> for fictionet_engine_dns::responder::write::AnyAnswer}]
     Source: 'crates/engines/dns/src/responder/write.rs' -/
-@[expose, reducible]
-def responder.write.AnyAnswer.Insts.CoreCmpPartialEqAnyAnswer :
+@[reducible]
+impl_def responder.write.AnyAnswer.Insts.CoreCmpPartialEqAnyAnswer :
   core.cmp.PartialEq responder.write.AnyAnswer responder.write.AnyAnswer := {
   eq := responder.write.AnyAnswer.Insts.CoreCmpPartialEqAnyAnswer.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    responder.write.AnyAnswer.Insts.CoreCmpPartialEqAnyAnswer
 }
 
 /-- Trait implementation: [fictionet_engine_dns::responder::write::{impl core::cmp::Eq for fictionet_engine_dns::responder::write::AnyAnswer}]

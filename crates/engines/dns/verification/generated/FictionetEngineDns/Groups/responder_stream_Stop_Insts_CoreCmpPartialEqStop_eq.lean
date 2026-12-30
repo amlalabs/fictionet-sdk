@@ -58,10 +58,12 @@ def responder.stream.Stop.Insts.CoreCmpPartialEqStop.eq
 
 /-- Trait implementation: [fictionet_engine_dns::responder::stream::{impl core::cmp::PartialEq<fictionet_engine_dns::responder::stream::Stop> for fictionet_engine_dns::responder::stream::Stop}]
     Source: 'crates/engines/dns/src/responder/stream.rs' -/
-@[expose, reducible]
-def responder.stream.Stop.Insts.CoreCmpPartialEqStop : core.cmp.PartialEq
+@[reducible]
+impl_def responder.stream.Stop.Insts.CoreCmpPartialEqStop : core.cmp.PartialEq
   responder.stream.Stop responder.stream.Stop := {
   eq := responder.stream.Stop.Insts.CoreCmpPartialEqStop.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    responder.stream.Stop.Insts.CoreCmpPartialEqStop
 }
 
 end fictionet_engine_dns

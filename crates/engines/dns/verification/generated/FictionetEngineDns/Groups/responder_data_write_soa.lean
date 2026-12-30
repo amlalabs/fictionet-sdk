@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetEngineDns.Groups.names_Name_impl_wire
 public import FictionetEngineDns.Groups.records_Soa
 public import FictionetEngineDns.Groups.responder_Refusal
-public import FictionetEngineDns.Groups.responder_data_put
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

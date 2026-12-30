@@ -23,7 +23,6 @@ namespace fictionet_engine_dns
     Visibility: public -/
 @[discriminant isize]
 inductive Failure where
-| BadRequest : Failure
 | Timeout : Failure
 | Exhausted : Failure
 | NoServers : Failure
@@ -32,26 +31,13 @@ inductive Failure where
 | EdnsUnavailable : Failure
 | NoData : Failure
 | NameError : Failure
-| Busy : Failure
 
-/-- [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Failure}::clone]:
-    Source: 'crates/engines/dns/src/lib.rs'
-    Visibility: public -/
-def Failure.Insts.CoreCloneClone.clone (self : Failure) : Result Failure := do
-  ok self
-
-/-- Trait implementation: [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Failure}]
-    Source: 'crates/engines/dns/src/lib.rs' -/
-@[expose, reducible]
-def Failure.Insts.CoreCloneClone : core.clone.Clone Failure := {
-  clone := Failure.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_engine_dns::{impl core::marker::Copy for fictionet_engine_dns::Failure}]
-    Source: 'crates/engines/dns/src/lib.rs' -/
-@[expose, reducible]
-def Failure.Insts.CoreMarkerCopy : core.marker.Copy Failure := {
-  cloneInst := Failure.Insts.CoreCloneClone
-}
+/-- [fictionet_engine_dns::lookup::State]
+    Source: 'crates/engines/dns/src/lookup.rs' -/
+@[discriminant isize]
+inductive lookup.State where
+| Free : lookup.State
+| Live : lookup.State
+| Ended : Failure → lookup.State
 
 end fictionet_engine_dns

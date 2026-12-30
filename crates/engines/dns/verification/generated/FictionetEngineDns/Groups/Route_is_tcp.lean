@@ -20,8 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::{fictionet_engine_dns::Route}::is_tcp]:
-    Source: 'crates/engines/dns/src/lib.rs'
-    Visibility: public -/
+    Source: 'crates/engines/dns/src/lib.rs' -/
 def Route.is_tcp (self : Route) (key : Std.U64) : Result Bool := do
   match self with
   | Route.Udp _ _ => ok false

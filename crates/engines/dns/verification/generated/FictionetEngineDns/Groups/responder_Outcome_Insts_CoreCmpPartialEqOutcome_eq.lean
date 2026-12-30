@@ -56,10 +56,12 @@ def responder.Outcome.Insts.CoreCmpPartialEqOutcome.eq
 
 /-- Trait implementation: [fictionet_engine_dns::responder::{impl core::cmp::PartialEq<fictionet_engine_dns::responder::Outcome> for fictionet_engine_dns::responder::Outcome}]
     Source: 'crates/engines/dns/src/responder.rs' -/
-@[expose, reducible]
-def responder.Outcome.Insts.CoreCmpPartialEqOutcome : core.cmp.PartialEq
+@[reducible]
+impl_def responder.Outcome.Insts.CoreCmpPartialEqOutcome : core.cmp.PartialEq
   responder.Outcome responder.Outcome := {
   eq := responder.Outcome.Insts.CoreCmpPartialEqOutcome.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    responder.Outcome.Insts.CoreCmpPartialEqOutcome
 }
 
 end fictionet_engine_dns

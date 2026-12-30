@@ -42,10 +42,12 @@ def responder.Layout.Insts.CoreCmpPartialEqLayout.eq
 
 /-- Trait implementation: [fictionet_engine_dns::responder::{impl core::cmp::PartialEq<fictionet_engine_dns::responder::Layout> for fictionet_engine_dns::responder::Layout}]
     Source: 'crates/engines/dns/src/responder.rs' -/
-@[expose, reducible]
-def responder.Layout.Insts.CoreCmpPartialEqLayout : core.cmp.PartialEq
+@[reducible]
+impl_def responder.Layout.Insts.CoreCmpPartialEqLayout : core.cmp.PartialEq
   responder.Layout responder.Layout := {
   eq := responder.Layout.Insts.CoreCmpPartialEqLayout.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    responder.Layout.Insts.CoreCmpPartialEqLayout
 }
 
 end fictionet_engine_dns
