@@ -45,7 +45,7 @@ scoped notation "clInvalid " c:max cmd:max =>
     | Command.Boot _ => (c).phase ≠ Phase.Stopped
     | Command.NetworkChanged => False
     | Command.Inform addr => (c).phase ≠ Phase.Stopped ∨
-        Dhcp.hostAddress (UInt32.ofNat addr.val) = false
+        Dhcp.hostAddress (UInt32.ofNat (core.num.U32.from_be_bytes addr.octets).val) = false
     | Command.RenewEarly => ¬ ((c).phase = Phase.Bound ∧ (c).lease.isSome = true)
     | Command.Release => (c).lease = none)
 

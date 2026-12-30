@@ -36,6 +36,8 @@ local notation "specBytes " l:max => List.map (fun x : U8 => (⟨UScalar.bv x⟩
 local notation "u16Of " x:max => UInt16.ofNat (x).val
 local notation "u32Of " x:max => UInt32.ofNat (x).val
 
+local notation "ipOf " a:max => (u32Of (core.num.U32.from_be_bytes (a).octets))
+
 local notation "be16Bytes " x:max =>
   ([UInt8.ofNat ((x).val / 256), UInt8.ofNat (x).val] : Dhcp.Bytes)
 
@@ -65,40 +67,41 @@ local notation "specPhase " p:max =>
     | Phase.Stopped => Dhcp.ClientPhase.init) p)
 
 local notation "specLease " l:max =>
-  ({ addr := UInt32.ofNat (l).configuration.address.val
-     server := UInt32.ofNat (l).server.val
+  ({ addr := ipOf (l).configuration.address
+     server := ipOf (l).server
      t1 := (l).t1.map UScalar.val
      t2 := (l).t2.map UScalar.val
      expiry := (l).expires.map UScalar.val } : Dhcp.Lease)
 
 local notation "specTimesLease " yi:max t:max =>
   ({ addr := UInt32.ofNat (yi).val
-     server := UInt32.ofNat (t).server.val
+     server := ipOf (t).server
      t1 := (t).t1.map UScalar.val
      t2 := (t).t2.map UScalar.val
      expiry := (t).expires.map UScalar.val } : Dhcp.Lease)
 
 local notation "specKnownDest " kt:max ks:max =>
-  (if kt then BROADCAST else match ks with | none => BROADCAST | some s => s)
+  (if kt then Dhcp.limitedBroadcast
+   else match ks with | none => Dhcp.limitedBroadcast | some s => ipOf s)
 
 local notation "specSelectDest " tr:max kt:max dd:max =>
-  (if (tr > 1#u64) && kt then BROADCAST else dd)
+  (if (tr > 1#u64) && kt then Dhcp.limitedBroadcast else ipOf dd)
 
 local notation "specClientSend " self:max offer:max kind:max =>
   ((fun k : Kind =>
     match k with
     | Kind.Discover =>
-      Dhcp.ClientSend.discover (u32Of (specKnownDest (self).known_tried (self).config.known_server))
+      Dhcp.ClientSend.discover (specKnownDest (self).known_tried (self).config.known_server)
     | Kind.Select _ _ _ =>
       Dhcp.ClientSend.requestSelecting offer (u16Of (self).discover_secs)
-        (u32Of (specSelectDest (self).tries (self).known_tried (self).discover_destination))
+        (specSelectDest (self).tries (self).known_tried (self).discover_destination)
         ((self).tries != 1#u64)
-    | Kind.Reboot address => Dhcp.ClientSend.requestInitReboot (u32Of address)
-    | Kind.Renew address server => Dhcp.ClientSend.requestRenewing (u32Of address) (u32Of server)
-    | Kind.Rebind address => Dhcp.ClientSend.requestRebinding (u32Of address)
-    | Kind.Inform address => Dhcp.ClientSend.inform (u32Of address)
-    | Kind.Decline address server => Dhcp.ClientSend.decline (u32Of address) (u32Of server)
-    | Kind.Release address server => Dhcp.ClientSend.release (u32Of address) (u32Of server)) kind)
+    | Kind.Reboot address => Dhcp.ClientSend.requestInitReboot (ipOf address)
+    | Kind.Renew address server => Dhcp.ClientSend.requestRenewing (ipOf address) (ipOf server)
+    | Kind.Rebind address => Dhcp.ClientSend.requestRebinding (ipOf address)
+    | Kind.Inform address => Dhcp.ClientSend.inform (ipOf address)
+    | Kind.Decline address server => Dhcp.ClientSend.decline (ipOf address) (ipOf server)
+    | Kind.Release address server => Dhcp.ClientSend.release (ipOf address) (ipOf server)) kind)
 
 local notation "hwOf " cfg:max => ((cfg).chaddr.val.take (cfg).hlen.val)
 
@@ -123,7 +126,7 @@ local notation "specSendMsg " cfg:max vals:max s:max =>
      secs := u16Of (s).secs
      broadcast := (s).broadcast
      reservedFlags := 0
-     ciaddr := u32Of (s).ciaddr
+     ciaddr := ipOf (s).ciaddr
      yiaddr := 0
      siaddr := 0
      giaddr := 0
@@ -133,7 +136,7 @@ local notation "specSendMsg " cfg:max vals:max s:max =>
      file := Dhcp.FieldContent.text []
      opts := fun c =>
        match c.toNat with
-       | 50 => (s).requested_ip.map (fun x => be32Bytes x)
+       | 50 => (s).requested_ip.map (fun x => specBytes x.octets.val)
        | 51 => (s).lease_time.map (fun d =>
            be32Bytes (match d with
              | fictionet_engine_dhcp.Duration.Seconds n => n
@@ -144,7 +147,7 @@ local notation "specSendMsg " cfg:max vals:max s:max =>
            | SendType.Decline => Dhcp.MessageType.decline
            | SendType.Release => Dhcp.MessageType.release
            | SendType.Inform => Dhcp.MessageType.inform).code]
-       | 54 => (s).server_id.map (fun x => be32Bytes x)
+       | 54 => (s).server_id.map (fun x => specBytes x.octets.val)
        | 55 =>
          match (s).prl with
          | .Omitted => none
@@ -165,8 +168,8 @@ local notation "specSendMsg " cfg:max vals:max s:max =>
        | _ => none } : Dhcp.Message)
 
 local notation "specSendDest " s:max =>
-  ({ srcIp := some (u32Of (s).source)
-     dstIp := u32Of (s).destination
+  ({ srcIp := some (ipOf (s).source)
+     dstIp := ipOf (s).destination
      dstPort := Dhcp.serverPort
      linkBroadcast := (s).link_broadcast
      linkDst := none } : Dhcp.Dest)
@@ -203,7 +206,7 @@ local notation "clientRefines " inst:max self:max s:max =>
    (s).xid = u32Of (self).xid ∧
    (s).lease = (self).lease.map (fun l => specLease l) ∧
    ((self).phase = Phase.Informing →
-     (s).informAddr = (self).inform_address.map (fun a => u32Of a)))
+     (s).informAddr = (self).inform_address.map (fun a => ipOf a)))
 
 local notation "offersLawful " inst:max =>
   Machines.Storage.SliceLawful (inst).coreconvertAsRefSelf_OffersSliceOptionOfferInst
@@ -377,8 +380,8 @@ theorem client_message_must_rfc
     (self : Client B M O Q V W S) (kind : Kind) (offer : Dhcp.Message) (send : Send)
     (vals : Slice U8)
     (hoffer : ∀ xid server address, kind = .Select xid server address →
-      offer.serverId = some (u32Of server) ∧
-      offer.yiaddr = u32Of address ∧
+      offer.serverId = some (ipOf server) ∧
+      offer.yiaddr = ipOf address ∧
       offer.xid = u32Of xid)
     (hmsg : Client.message asRef cl inst self kind = ok send) :
     Dhcp.ClientSendMust (specOctet self.config.htype) (specBytes (hwOf self.config))
@@ -391,11 +394,11 @@ theorem client_message_must_rfc
 theorem client_message_dest_rfc
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M B O Q V W S)
     (self : Client B M O Q V W S) (kind : Kind) (offer : Dhcp.Message) (send : Send)
-    (hknown : ∀ a, self.config.known_server = some a → Dhcp.hostAddress (u32Of a) = true)
-    (hsrv : ∀ a s, (kind = .Renew a s ∨ kind = .Release a s) → s ≠ BROADCAST)
+    (hknown : ∀ a, self.config.known_server = some a → Dhcp.hostAddress (ipOf a) = true)
+    (hsrv : ∀ a s, (kind = .Renew a s ∨ kind = .Release a s) → ipOf s ≠ Dhcp.limitedBroadcast)
     (hmsg : Client.message asRef cl inst self kind = ok send) :
     Dhcp.ClientDestOk (specClientSend self offer kind)
-      (self.config.known_server.map (fun x => u32Of x))
+      (self.config.known_server.map (fun x => ipOf x))
       (specSendDest send) :=
   DhcpEngineSend.message_client_dest_ok asRef cl inst self kind offer send hknown hsrv hmsg
 
@@ -629,8 +632,8 @@ theorem client_fire_renew_rfc (N : Nat)
     (hq : outputsHold inst N self.outputs xs) (hroom : xs.length < N)
     (hp : self.phase = Phase.Bound) (hl : self.lease = some l) (hc : self.candidate = none)
     (vals : Slice U8)
-    (hknown : ∀ a, self.config.known_server = some a → Dhcp.hostAddress (u32Of a) = true)
-    (hsrv : l.server ≠ BROADCAST)
+    (hknown : ∀ a, self.config.known_server = some a → Dhcp.hostAddress (ipOf a) = true)
+    (hsrv : ipOf l.server ≠ Dhcp.limitedBroadcast)
     (hn : self.now.val ≤ 2 ^ 62) (he : self.entropy_index.val ≤ 2 ^ 62)
     (hnotexp : Dhcp.ltT (some self.now.val) (l.expires.map UScalar.val) = true)
     (ht1 : l.t1 = some t1) (hdue : t1.val ≤ self.now.val)
@@ -656,7 +659,7 @@ theorem client_fire_renew_rfc (N : Nat)
         (.requestRenewing (specLease l).addr (specLease l).server)
         (specSendMsg self.config vals.val send) ∧
       Dhcp.ClientDestOk (.requestRenewing (specLease l).addr (specLease l).server)
-        (self.config.known_server.map (fun x => u32Of x))
+        (self.config.known_server.map (fun x => ipOf x))
         (specSendDest send) :=
   by
     obtain ⟨r⟩ := DhcpEngineClient.fire_renew_spec asRef cl inst EInst self entropy l t1 xs
@@ -680,7 +683,7 @@ theorem client_fire_rebind_rfc (N : Nat)
     (hq : outputsHold inst N self.outputs xs) (hroom : xs.length < N)
     (hp : self.phase = Phase.Renewing) (hl : self.lease = some l) (hc : self.candidate = none)
     (vals : Slice U8)
-    (hknown : ∀ a, self.config.known_server = some a → Dhcp.hostAddress (u32Of a) = true)
+    (hknown : ∀ a, self.config.known_server = some a → Dhcp.hostAddress (ipOf a) = true)
     (hn : self.now.val ≤ 2 ^ 62) (he : self.entropy_index.val ≤ 2 ^ 62)
     (hnotexp : Dhcp.ltT (some self.now.val) (l.expires.map UScalar.val) = true)
     (ht2 : l.t2 = some t2) (hdue : t2.val ≤ self.now.val)
@@ -696,7 +699,7 @@ theorem client_fire_rebind_rfc (N : Nat)
       self'.phase = Phase.Rebinding ∧
       self'.outputs = q' ∧
       outputsHold inst N q' (xs ++ [.Send send]) ∧
-      send.destination = BROADCAST ∧
+      ipOf send.destination = Dhcp.limitedBroadcast ∧
       send.ciaddr = l.configuration.address ∧
       Dhcp.ClientStep s (.timeT2 self.now.val) s'
         [(.requestRebinding (specLease l).addr,
@@ -706,7 +709,7 @@ theorem client_fire_rebind_rfc (N : Nat)
         (.requestRebinding (specLease l).addr)
         (specSendMsg self.config vals.val send) ∧
       Dhcp.ClientDestOk (.requestRebinding (specLease l).addr)
-        (self.config.known_server.map (fun x => u32Of x))
+        (self.config.known_server.map (fun x => ipOf x))
         (specSendDest send) :=
   by
     obtain ⟨r⟩ := DhcpEngineClient.fire_rebind_spec asRef cl inst EInst self entropy l t2 xs
@@ -801,7 +804,7 @@ theorem client_probe_clear_rfc (N : Nat)
             .AnnounceAddress cand.configuration.address,
             .Notice (.AddressChanged old cand.configuration.address)])) ∧
       Dhcp.ClientStep s (.recv ack false self.now.val) s' [] ∧
-      Dhcp.ClientAnnounceShould (fun a => a = u32Of cand.configuration.address) s
+      Dhcp.ClientAnnounceShould (fun a => a = ipOf cand.configuration.address) s
         (.recv ack false self.now.val) s' :=
   by
     obtain ⟨r⟩ := DhcpEngineClient.probe_clear_spec asRef cl inst hofferslaw EInst self entropy cand xs
@@ -824,7 +827,7 @@ theorem client_probe_in_use_rfc (N : Nat)
     (hq : outputsHold inst N self.outputs xs)
     (hOUT : 6 ≤ N) (hlen : xs.length + 6 ≤ N)
     (vals : Slice U8)
-    (hknown : ∀ a, self.config.known_server = some a → Dhcp.hostAddress (u32Of a) = true)
+    (hknown : ∀ a, self.config.known_server = some a → Dhcp.hostAddress (ipOf a) = true)
     (hn : self.now.val ≤ 2 ^ 62) (he : self.entropy_index.val + 1 ≤ 2 ^ 62)
     (htries : self.tries.val ≤ 2 ^ 62)
     (hcand : self.candidate = some cand)
@@ -836,7 +839,7 @@ theorem client_probe_in_use_rfc (N : Nat)
     (hsp : s.phase = .requesting ∨ s.phase = .rebooting)
     (hsm : s.matches ack) (hmt : ack.msgType = some .ack)
     (hleaseOf : s.LeaseOf ack (specLease cand))
-    (hsrv : ack.serverId = some (u32Of cand.server)) :
+    (hsrv : ack.serverId = some (ipOf cand.server)) :
     ∃ self' send q' t s',
       Client.take_above asRef cl inst EInst self entropy (.Probe cand.configuration.address .InUse) =
         ok (Answer.Consumed, self') ∧
@@ -852,13 +855,13 @@ theorem client_probe_in_use_rfc (N : Nat)
       send.requested_ip = some cand.configuration.address ∧
       send.server_id = some cand.server ∧
       Dhcp.ClientStep s (.recv ack true self.now.val) s'
-        [(.decline ack.yiaddr (u32Of cand.server),
+        [(.decline ack.yiaddr (ipOf cand.server),
           specSendMsg self.config vals.val send)] ∧
       Dhcp.ClientSendMust (specOctet self.config.htype) (specBytes (hwOf self.config))
-        (.decline ack.yiaddr (u32Of cand.server))
+        (.decline ack.yiaddr (ipOf cand.server))
         (specSendMsg self.config vals.val send) ∧
-      Dhcp.ClientDestOk (.decline ack.yiaddr (u32Of cand.server))
-        (self.config.known_server.map (fun x => u32Of x))
+      Dhcp.ClientDestOk (.decline ack.yiaddr (ipOf cand.server))
+        (self.config.known_server.map (fun x => ipOf x))
         (specSendDest send) ∧
       (send.xid = w ∨
         (self.config.sequential_identifiers = true ∧
@@ -887,8 +890,8 @@ theorem client_command_release_rfc (N : Nat)
     (hq : outputsHold inst N self.outputs xs)
     (hOUT : 6 ≤ N) (hlen : xs.length + 6 ≤ N)
     (vals : Slice U8)
-    (hknown : ∀ a, self.config.known_server = some a → Dhcp.hostAddress (u32Of a) = true)
-    (hsrv : l.server ≠ BROADCAST)
+    (hknown : ∀ a, self.config.known_server = some a → Dhcp.hostAddress (ipOf a) = true)
+    (hsrv : ipOf l.server ≠ Dhcp.limitedBroadcast)
     (hn : self.now.val ≤ 2 ^ 62) (he : self.entropy_index.val ≤ 2 ^ 62)
     (htries : self.tries.val ≤ 2 ^ 62)
     (hl : self.lease = some l)
@@ -913,7 +916,7 @@ theorem client_command_release_rfc (N : Nat)
         (.release (specLease l).addr (specLease l).server)
         (specSendMsg self.config vals.val send) ∧
       Dhcp.ClientDestOk (.release (specLease l).addr (specLease l).server)
-        (self.config.known_server.map (fun x => u32Of x))
+        (self.config.known_server.map (fun x => ipOf x))
         (specSendDest send) ∧
       (send.xid = w ∨
         (self.config.sequential_identifiers = true ∧
@@ -936,15 +939,15 @@ theorem client_command_inform_rfc (N : Nat)
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M B O Q V W S)
     (houtslaw : outputsLawful inst)
     (EInst : Entropy E) (self : Client B M O Q V W S) (entropy : E)
-    (addr : U32) (xs : List (Output B))
+    (addr : core.net.ip_addr.Ipv4Addr) (xs : List (Output B))
     (hq : outputsHold inst N self.outputs xs)
     (hOUT : 6 ≤ N) (hlen : xs.length + 6 ≤ N)
     (vals : Slice U8)
-    (hknown : ∀ a, self.config.known_server = some a → Dhcp.hostAddress (u32Of a) = true)
+    (hknown : ∀ a, self.config.known_server = some a → Dhcp.hostAddress (ipOf a) = true)
     (hn : self.now.val ≤ 2 ^ 62) (he : self.entropy_index.val ≤ 2 ^ 62)
     (htries : self.tries.val ≤ 2 ^ 62)
     (hp : self.phase = Phase.Stopped) (hl : self.lease = none) (hc : self.candidate = none)
-    (hhost : Dhcp.hostAddress (u32Of addr) = true)
+    (hhost : Dhcp.hostAddress (ipOf addr) = true)
     (w : U32) (hw : EInst.word entropy self.entropy_index = ok w)
     (hbj : ∀ ei : U64, ei.val = self.entropy_index.val + 1 →
       ∃ xj, EInst.bounded entropy ei 2000#u64 = ok xj)
@@ -961,14 +964,14 @@ theorem client_command_inform_rfc (N : Nat)
       send.kind = SendType.Inform ∧
       send.ciaddr = addr ∧
       send.source = addr ∧
-      Dhcp.ClientStep s (.startInform (u32Of addr) self.now.val) s'
-        [(.inform (u32Of addr),
+      Dhcp.ClientStep s (.startInform (ipOf addr) self.now.val) s'
+        [(.inform (ipOf addr),
           specSendMsg self.config vals.val send)] ∧
       Dhcp.ClientSendMust (specOctet self.config.htype) (specBytes (hwOf self.config))
-        (.inform (u32Of addr))
+        (.inform (ipOf addr))
         (specSendMsg self.config vals.val send) ∧
-      Dhcp.ClientDestOk (.inform (u32Of addr))
-        (self.config.known_server.map (fun x => u32Of x))
+      Dhcp.ClientDestOk (.inform (ipOf addr))
+        (self.config.known_server.map (fun x => ipOf x))
         (specSendDest send) :=
   by
     obtain ⟨r⟩ := DhcpEngineClient.command_inform_spec asRef cl inst EInst self entropy addr xs

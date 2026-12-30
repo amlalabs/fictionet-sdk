@@ -40,6 +40,7 @@ theorem clBufferFits : (List.replicate 1500 0#u8).length ≤ Usize.max := by
 scoped notation "clOct " x:max => (⟨UScalar.bv x⟩ : UInt8)
 scoped notation "clOcts " l:max => List.map (fun x : U8 => (⟨UScalar.bv x⟩ : UInt8)) l
 scoped notation "clIp " x:max => (UInt32.ofNat (x).val : UInt32)
+scoped notation "clAddr " x:max => clIp (core.num.U32.from_be_bytes (x).octets)
 scoped notation "clU16 " x:max => (UInt16.ofNat (x).val : UInt16)
 scoped notation "clPhase " p:max =>
   ((fun x : Phase =>
@@ -56,8 +57,8 @@ scoped notation "clPhase " p:max =>
     | Phase.Informed => Dhcp.ClientPhase.informed
     | Phase.Stopped => Dhcp.ClientPhase.init) p)
 scoped notation "clLease " l:max =>
-  ({ addr := clIp (l).configuration.address
-     server := clIp (l).server
+  ({ addr := clAddr (l).configuration.address
+     server := clAddr (l).server
      t1 := (l).t1.map (fun x : U64 => x.val)
      t2 := (l).t2.map (fun x : U64 => x.val)
      expiry := (l).expires.map (fun x : U64 => x.val) } : Dhcp.Lease)
@@ -109,13 +110,13 @@ scoped notation "clState " asRef:max b:max c:max g:max =>
      sentAt := (c).request_at.val
      processStartedAt := (c).started_at.val
      discoverSecs := clU16 (c).discover_secs
-     discoverDst := clIp (c).discover_destination
+     discoverDst := clAddr (c).discover_destination
      offers := if clHolds (c).phase then (g).2.2.2 else []
      chosen := (c).chosen.map (fun o : Offer _ => clMsg asRef o.message)
      lease := (c).lease.map (fun l : Lease _ => clLease l)
      remembered := if clUses (c).phase then (c).lease.map (fun l : Lease _ => clLease l)
        else (c).remembered.map (fun l : Lease _ => clLease l)
-     informAddr := (c).inform_address.map (fun a : U32 => clIp a)
+     informAddr := (c).inform_address.map (fun a : core.net.ip_addr.Ipv4Addr => clAddr a)
      unicastLeft := 0
      lastDst := (g).1
      broadcastTried := (g).2.1
@@ -153,7 +154,7 @@ scoped notation "clMsgOf " b:max s:max =>
      secs := clU16 (s).secs
      broadcast := (s).broadcast
      reservedFlags := 0
-     ciaddr := clIp (s).ciaddr
+     ciaddr := clAddr (s).ciaddr
      yiaddr := 0
      siaddr := 0
      giaddr := 0
@@ -162,7 +163,7 @@ scoped notation "clMsgOf " b:max s:max =>
      file := .text []
      opts := fun c =>
        match c.toNat with
-       | 50 => (s).requested_ip.map (fun x : U32 => clBe32 x)
+       | 50 => (s).requested_ip.map (fun x : core.net.ip_addr.Ipv4Addr => clOcts x.octets.val)
        | 51 => (s).lease_time.map (fun d : fictionet_engine_dhcp.Duration =>
            clBe32 ((fun y : fictionet_engine_dhcp.Duration =>
              match y with
@@ -175,7 +176,7 @@ scoped notation "clMsgOf " b:max s:max =>
            | .Decline => Dhcp.MessageType.decline
            | .Release => Dhcp.MessageType.release
            | .Inform => Dhcp.MessageType.inform) (s).kind).code]
-       | 54 => (s).server_id.map (fun x : U32 => clBe32 x)
+       | 54 => (s).server_id.map (fun x : core.net.ip_addr.Ipv4Addr => clOcts x.octets.val)
        | 55 =>
          match (s).prl with
          | .Omitted => none
@@ -199,8 +200,8 @@ scoped notation "clMsgOf " b:max s:max =>
        | 61 => clCid b
        | _ => none } : Dhcp.Message)
 scoped notation "clDest " s:max =>
-  ({ srcIp := some (clIp (s).source)
-     dstIp := clIp (s).destination
+  ({ srcIp := some (clAddr (s).source)
+     dstIp := clAddr (s).destination
      dstPort := Dhcp.serverPort
      linkBroadcast := (s).link_broadcast
      linkDst := none } : Dhcp.Dest)
@@ -211,41 +212,41 @@ scoped notation "clBytes " inst:max c:max send:max =>
     | _ => [])
 scoped notation "clLabel " s:max e:max send:max =>
   (match e with
-    | .boot none _ => Dhcp.ClientSend.discover (clIp (send).destination)
+    | .boot none _ => Dhcp.ClientSend.discover (clAddr (send).destination)
     | .boot (some l) _ => .requestInitReboot l.addr
     | .startInform a _ => .inform a
     | .select o _ => .requestSelecting o (s).discoverSecs (s).discoverDst false
     | .timeT1 _ => match (s).lease with
       | some l => .requestRenewing l.addr l.server
-      | none => .discover (clIp (send).destination)
+      | none => .discover (clAddr (send).destination)
     | .timeT2 _ => match (s).lease with
       | some l => .requestRebinding l.addr
-      | none => .discover (clIp (send).destination)
+      | none => .discover (clAddr (send).destination)
     | .retransmit _ =>
       match (s).phase with
       | .requesting => match (s).chosen with
-        | some o => .requestSelecting o (s).discoverSecs (clIp (send).destination) true
-        | none => .discover (clIp (send).destination)
+        | some o => .requestSelecting o (s).discoverSecs (clAddr (send).destination) true
+        | none => .discover (clAddr (send).destination)
       | .rebooting => match (s).remembered with
         | some l => .requestInitReboot l.addr
-        | none => .discover (clIp (send).destination)
+        | none => .discover (clAddr (send).destination)
       | .renewing => match (s).lease with
         | some l => .requestRenewing l.addr l.server
-        | none => .discover (clIp (send).destination)
+        | none => .discover (clAddr (send).destination)
       | .rebinding => match (s).lease with
         | some l => .requestRebinding l.addr
-        | none => .discover (clIp (send).destination)
+        | none => .discover (clAddr (send).destination)
       | .informing => match (s).informAddr with
         | some a => .inform a
-        | none => .discover (clIp (send).destination)
-      | _ => .discover (clIp (send).destination)
+        | none => .discover (clAddr (send).destination)
+      | _ => .discover (clAddr (send).destination)
     | .checked _ _ => match (s).checking with
       | some l => .decline l.addr l.server
-      | none => .discover (clIp (send).destination)
+      | none => .discover (clAddr (send).destination)
     | .release _ => match (s).lease with
       | some l => .release l.addr l.server
-      | none => .discover (clIp (send).destination)
-    | _ => .discover (clIp (send).destination) : Dhcp.ClientSend)
+      | none => .discover (clAddr (send).destination)
+    | _ => .discover (clAddr (send).destination) : Dhcp.ClientSend)
 scoped notation "clOuts " inst:max b:max c:max s:max e:max sends:max =>
   ((sends).map fun send : Send =>
     (clLabel s e send, clMsgOf b send, clBytes inst c send, clDest send))
@@ -321,7 +322,7 @@ scoped notation "clCommandEvent " cmd:max c:max c₁:max =>
       | .InitReboot => Dhcp.ClientEvent.begin ((c₁).remembered.map (fun l : Lease _ => clLease l))
           (c).now.val
       | _ => .begin none (c).now.val
-    | Command.Inform a => .startInform (clIp a) (c).now.val
+    | Command.Inform a => .startInform (clAddr a) (c).now.val
     | Command.RenewEarly => .timeT1 (c).now.val
     | Command.Release => .release (c).now.val : Dhcp.ClientEvent)
 
@@ -492,7 +493,7 @@ scoped notation "clRunsRfc " step:max =>
             (st i) (act i) (obs i) (st (i + 1)) (stages i)) ∧
           let tr := fun k => (clTrace B (Client B M O Q V W S) asRef inst b stages k).1
           Dhcp.ClientRunOk (clHtype b) (clHw b)
-            (b.settings.known_server.map fun x : U32 => clIp x)
+            (b.settings.known_server.map fun x : core.net.ip_addr.Ipv4Addr => clAddr x)
             (clSrc EInst entropy (tr n)) clPol id ((tr n).map (·.1)) ∧
           ∀ k ≤ n, clDueBy (clSrc EInst entropy (tr n)) ((tr k).map (·.1)) (st k).now.val
 

@@ -10,7 +10,8 @@ namespace DhcpEngineRfc
 set_option quotPrecheck false
 
 scoped notation "clPort " B:max =>
-  (Dhcp.ClientPort fictionet_core.Time (Received B) U32 ProbeResult (Command B))
+  (Dhcp.ClientPort fictionet_core.Time (Received B) core.net.ip_addr.Ipv4Addr ProbeResult
+    (Command B))
 scoped notation "clObs " B:max => (Dhcp.ClientObservation (Received B) (Output B))
 
 scoped notation "clAnswer " ans:max =>

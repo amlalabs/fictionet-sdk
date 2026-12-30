@@ -83,9 +83,9 @@ open DhcpEngineCheck
     exact ⟨Slice U8, Own, Offers, ⟨Outputs, Values, Vendors, ⟨Values, sliceAsRef, ⟨sliceClone, sampleMemory, sampleClient .Init, ⟨.Discover,
       sampleAckMsg, send, ⟨emptySlice U8, (fun _ _ _ h => by cases h), hsend, trivial⟩⟩⟩⟩⟩⟩)
   (mutant Client.message := fun _ _ _ _ _ => ok
-    { kind := .Request, xid := 0#u32, secs := 0#u16, broadcast := false, ciaddr := 0#u32,
+    { kind := .Request, xid := 0#u32, secs := 0#u16, broadcast := false, ciaddr := DhcpAddress.unspecified,
       server_id := none, requested_ip := none, lease_time := none, prl := .Omitted,
-      extras := false, diagnostic := .None, source := 0#u32, destination := BROADCAST,
+      extras := false, diagnostic := .None, source := DhcpAddress.unspecified, destination := DhcpAddress.broadcast,
       link_broadcast := true })
   (refutes := by
     intro h
@@ -107,9 +107,9 @@ open DhcpEngineCheck
       sampleAckMsg, send, ⟨(fun _ ha => by cases ha),
       (fun _ _ h => by rcases h with h | h <;> cases h), hsend, trivial⟩⟩⟩⟩⟩⟩)
   (mutant Client.message := fun _ _ _ _ _ => ok
-    { kind := .Discover, xid := 0#u32, secs := 0#u16, broadcast := false, ciaddr := 0#u32,
+    { kind := .Discover, xid := 0#u32, secs := 0#u16, broadcast := false, ciaddr := DhcpAddress.unspecified,
       server_id := none, requested_ip := none, lease_time := none, prl := .Omitted,
-      extras := false, diagnostic := .None, source := 1#u32, destination := 0#u32,
+      extras := false, diagnostic := .None, source := clientAddr, destination := serverAddr,
       link_broadcast := false })
   (refutes := by
     intro h
@@ -126,9 +126,9 @@ open DhcpEngineCheck
     exact ⟨Slice U8, Own, Offers, ⟨Outputs, Values, Vendors, ⟨Values, sliceAsRef, ⟨sliceClone, sampleMemory, sampleClient .Init, ⟨.Discover,
       sampleAckMsg, send, ⟨emptySlice U8, (fun _ h => by cases h), hsend, trivial⟩⟩⟩⟩⟩⟩)
   (mutant Client.message := fun _ _ _ _ _ => ok
-    { kind := .Discover, xid := 0#u32, secs := 0#u16, broadcast := false, ciaddr := 0#u32,
+    { kind := .Discover, xid := 0#u32, secs := 0#u16, broadcast := false, ciaddr := DhcpAddress.unspecified,
       server_id := none, requested_ip := none, lease_time := none, prl := .Omitted,
-      extras := false, diagnostic := .None, source := 0#u32, destination := BROADCAST,
+      extras := false, diagnostic := .None, source := DhcpAddress.unspecified, destination := DhcpAddress.broadcast,
       link_broadcast := true })
   (refutes := by
     intro h
@@ -166,7 +166,7 @@ open DhcpEngineCheck
       sampleAck_leaseFrom, (by unfold Dhcp.LeaseTimesOk; decide),
     ⟨sampleAck_leaseShould0, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩)
   (mutant Client.fuzz := fun _ _ _ _ _ _ _ _ => ok
-    { server := serverIp, t1 := some 5000000#u64, t2 := some 3151000#u64, expires := some 3601000#u64 })
+    { server := serverAddr, t1 := some 5000000#u64, t2 := some 3151000#u64, expires := some 3601000#u64 })
   (refutes := by
     intro h
     obtain ⟨fuzzed, hfz, -, ⟨hok, -⟩⟩ := h (Slice U8) Unit Own Offers Outputs Values Vendors Values sliceAsRef sliceClone sampleMemory
@@ -463,7 +463,7 @@ open DhcpEngineCheck
 
 #rfc_acceptance DhcpEngineRfc.client_command_inform_rfc
   (witness := ⟨Slice U8, Unit, Own, ⟨Offers, Outputs, Values, ⟨Vendors, Values, ⟨8, sliceAsRef, sliceClone, sampleMemory, block_lawful _, ⟨zeroEntropy,
-    sampleClient .Stopped, (), ⟨clientIp, [], emptyQueue_holds, ⟨by decide, by decide,
+    sampleClient .Stopped, (), ⟨clientAddr, [], emptyQueue_holds, ⟨by decide, by decide,
     emptySlice U8, ⟨(fun _ ha => by cases ha),
     by decide, by decide, ⟨by decide, rfl, rfl, ⟨rfl, by decide +kernel, 0#u32, ⟨rfl,
     (fun _ _ => ⟨0#u64, rfl⟩), sampleClientState .init,

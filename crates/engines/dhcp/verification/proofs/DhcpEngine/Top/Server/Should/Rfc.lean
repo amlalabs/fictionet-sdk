@@ -58,7 +58,7 @@ scoped notation "srvShouldsRfc " tick:max =>
       (restored : server.Restored) (s0 : server.Server M B O D Pl J),
       server.Server.new inst config arenas now restored = ok (some s0) →
       ∀ (n : Nat) (st : Nat → server.Server M B O D Pl J) (ticks : Nat → Bool) (ms : Nat → U64)
-        (done : Nat → Bool) (payload : Nat → Slice U8) (iface : Nat → U32)
+        (done : Nat → Bool) (payload : Nat → Slice U8) (iface : Nat → core.net.ip_addr.Ipv4Addr)
         (out : Nat → Slice U8) (outcome : Nat → server.Outcome) (out' : Nat → Slice U8),
         st 0 = s0 →
         (∀ i < n, if ticks i then (tick) inst (st i) (ms i) = ok (done i, st (i + 1))
@@ -69,7 +69,7 @@ scoped notation "srvShouldsRfc " tick:max =>
             Dhcp.OfferReclaimShould
               (fun a => ∀ o ∈ (srvView (inst).coreconvertAsRefSelf_OffersSliceOfferInst
                   (st i).arenas.offers).take (st i).offers_len.val,
-                srvIp o.address = a → o.held_until_ms.val ≤ (st (i + 1)).now_ms.val)
+                srvAddr o.address = a → o.held_until_ms.val ≤ (st (i + 1)).now_ms.val)
               (srvDb inst (st (i + 1)))) ∧
           (ticks i = false →
             ∀ x, srvReply (srvMsg (srvOcts (payload i).val)) (outcome i) (out' i) = some x →
@@ -77,8 +77,8 @@ scoped notation "srvShouldsRfc " tick:max =>
                   (match x.1 with
                    | Dhcp.ServerSend.ackInform _ => none
                    | _ => (srvDb inst (st i)).binding
-                       ((srvCfg config).key (srvMsg (srvOcts (payload i).val)) (srvIp (iface i))))
-                  (Dhcp.netOf (srvMsg (srvOcts (payload i).val)) (srvIp (iface i)))
+                       ((srvCfg config).key (srvMsg (srvOcts (payload i).val)) (srvAddr (iface i))))
+                  (Dhcp.netOf (srvMsg (srvOcts (payload i).val)) (srvAddr (iface i)))
                   (srvMsg (srvOcts (payload i).val)) want ∧
                 Dhcp.PreferenceOrderShould
                   (fun c => match srvSelValue want c with

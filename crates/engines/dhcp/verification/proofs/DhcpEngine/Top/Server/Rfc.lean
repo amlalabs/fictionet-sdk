@@ -29,6 +29,7 @@ set_option quotPrecheck false
 scoped notation "srvOct " x:max => (⟨UScalar.bv x⟩ : UInt8)
 scoped notation "srvOcts " l:max => List.map (fun x : U8 => (⟨UScalar.bv x⟩ : UInt8)) l
 scoped notation "srvIp " x:max => (UInt32.ofNat (x).val : Dhcp.IPv4)
+scoped notation "srvAddr " x:max => srvIp (core.num.U32.from_be_bytes (x).octets)
 scoped notation "srvSpan " vs:max sp:max =>
   (srvOcts (((vs).drop (sp).start.val).take (sp).length.val))
 scoped notation "srvDur " d:max =>
@@ -134,7 +135,7 @@ scoped notation "srvParams " p:max =>
     (((p).entries.val.take (p).count.val).find? (fun e : server.Stored => srvOct e.code == code)).map
       (fun e : server.Stored => srvOcts (((p).octets.val.drop e.start.val).take e.length.val)))
 scoped notation "srvBinding " b:max =>
-  ({ addr := srvIp (b).address
+  ({ addr := srvAddr (b).address
      expiry := (b).expires_s.map (fun t : U64 => t.val)
      t1 := none
      t2 := none
@@ -151,14 +152,14 @@ scoped notation "srvDb " inst:max s:max =>
          (fun b : server.Binding => srvBinding b)
      unavailable := fun a =>
        ∃ d ∈ (srvView (inst).coreconvertAsRefSelf_DeclinedSliceDeclinedInst (s).arenas.declined).take
-           (s).declined_len.val, srvIp d.address = a
+           (s).declined_len.val, srvAddr d.address = a
      offered := fun a =>
        (((srvView (inst).coreconvertAsRefSelf_OffersSliceOfferInst (s).arenas.offers).take
-           (s).offers_len.val).find? (fun o : server.Offer => srvIp o.address == a)).map
+           (s).offers_len.val).find? (fun o : server.Offer => srvAddr o.address == a)).map
          (fun o : server.Offer => srvScoped (s).config.pools.val o.pool o.key)
      declinedAt := fun a =>
        (((srvView (inst).coreconvertAsRefSelf_DeclinedSliceDeclinedInst (s).arenas.declined).take
-           (s).declined_len.val).find? (fun d : server.Declined => srvIp d.address == a)).map
+           (s).declined_len.val).find? (fun d : server.Declined => srvAddr d.address == a)).map
          (fun d : server.Declined => d.at_s.val) } : Dhcp.ServerDb)
 
 scoped notation "srvNow " s:max => ((s).now_ms.val / 1000)
@@ -176,8 +177,8 @@ scoped notation "srvSend " req:max m:max =>
    | _, some .nak => Dhcp.ServerSend.nak (req)
    | _, _ => Dhcp.ServerSend.ackRequest (req))
 scoped notation "srvDest " d:max =>
-  ({ srcIp := some (srvIp (d).source)
-     dstIp := srvIp (d).destination
+  ({ srcIp := some (srvAddr (d).source)
+     dstIp := srvAddr (d).destination
      dstPort := (d).port.val
      linkBroadcast := match (d).link with
        | server.Link.Broadcast => true
@@ -227,7 +228,7 @@ scoped notation "srvRefusal " inst:max config:max s:max payload:max out:max =>
           srvPoolCount (config).pools.val +
             ((srvView (inst).coreconvertAsRefSelf_DeclinedSliceDeclinedInst
                 (s).arenas.declined).take (s).declined_len.val).countP
-              (fun d : server.Declined => srvOutside (config).pools.val (srvIp d.address))))
+              (fun d : server.Declined => srvOutside (config).pools.val (srvAddr d.address))))
 
 /-! ## The statement -/
 
@@ -251,7 +252,7 @@ scoped notation "srvRunsRfc " tick:max =>
       (restored : server.Restored) (s0 : server.Server M B O D Pl J),
       server.Server.new inst config arenas now restored = ok (some s0) →
       ∀ (n : Nat) (st : Nat → server.Server M B O D Pl J) (ticks : Nat → Bool) (ms : Nat → U64)
-        (done : Nat → Bool) (payload : Nat → Slice U8) (iface : Nat → U32)
+        (done : Nat → Bool) (payload : Nat → Slice U8) (iface : Nat → core.net.ip_addr.Ipv4Addr)
         (out : Nat → Slice U8) (outcome : Nat → server.Outcome) (out' : Nat → Slice U8),
         st 0 = s0 →
         (∀ i < n, if ticks i then (tick) inst (st i) (ms i) = ok (done i, st (i + 1))
@@ -271,7 +272,7 @@ scoped notation "srvRunsRfc " tick:max =>
               | server.Outcome.Refused => none
               | o =>
                 some (⟨srvNow (st i), srvDb inst (st i),
-                  Dhcp.ServerRunEvent.recv (srvIp (iface i)) (srvMsg (srvOcts (payload i).val))
+                  Dhcp.ServerRunEvent.recv (srvAddr (iface i)) (srvMsg (srvOcts (payload i).val))
                     (srvReply (srvMsg (srvOcts (payload i).val)) o (out' i)),
                   srvDb inst (st (i + 1))⟩ : Dhcp.ServerRunStep)))
 

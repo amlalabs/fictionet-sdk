@@ -39,7 +39,7 @@ scoped notation "srvRunsTotal " tick:max =>
       (restored : server.Restored) (s0 : server.Server M B O D Pl J),
       server.Server.new inst config arenas now restored = ok (some s0) →
       ∀ (n : Nat) (st : Nat → server.Server M B O D Pl J) (ticks : Nat → Bool) (ms : Nat → U64)
-        (done : Nat → Bool) (payload : Nat → Slice U8) (iface : Nat → U32)
+        (done : Nat → Bool) (payload : Nat → Slice U8) (iface : Nat → core.net.ip_addr.Ipv4Addr)
         (out : Nat → Slice U8) (outcome : Nat → server.Outcome) (out' : Nat → Slice U8),
         st 0 = s0 →
         (∀ i < n, if ticks i then (tick) inst (st i) (ms i) = ok (done i, st (i + 1))
@@ -59,11 +59,11 @@ scoped notation "srvRunsTotal " tick:max =>
               | server.Outcome.Refused => none
               | o =>
                 some (⟨srvNow (st i), srvDb inst (st i),
-                  Dhcp.ServerRunEvent.recv (srvIp (iface i)) (srvMsg (srvOcts (payload i).val))
+                  Dhcp.ServerRunEvent.recv (srvAddr (iface i)) (srvMsg (srvOcts (payload i).val))
                     (srvReply (srvMsg (srvOcts (payload i).val)) o (out' i)),
                   srvDb inst (st (i + 1))⟩ : Dhcp.ServerRunStep))) ∧
         (∀ t : U64, ∃ r, (tick) inst (st n) t = ok r) ∧
-        (∀ (p : Slice U8) (f : U32) (o : Slice U8), ∃ r,
+        (∀ (p : Slice U8) (f : core.net.ip_addr.Ipv4Addr) (o : Slice U8), ∃ r,
           server.Server.receive inst (st n) p f o = ok r)
 
 /-- The server's top theorem with panic freedom, stated against the RFC
