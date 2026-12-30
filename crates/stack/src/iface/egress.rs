@@ -599,16 +599,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
                     }
                 }
                 Went::Nothing => return self.quiet(socket_set, udp_may, changed),
-                Went::Full => {
-                    // The limit of the turns inside the host is no full
-                    // device: what the layers below can send still goes.
-                    if self.local_turns >= LOCAL_TURN_LIMIT
-                        && self.quiet(socket_set, false, changed).1
-                    {
-                        return (true, true);
-                    }
-                    return self.full(socket_set, changed);
-                }
+                Went::Full => return self.turn_full(socket_set, changed),
             }
         }
     }
@@ -636,13 +627,33 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
         (changed, false)
     }
 
+    /// What `egress_until_blocked` answers when a transport's turn ended it.
+    /// The limit of the turns inside the host is no full device: what the
+    /// layers below can send still goes.
+    #[cold]
+    #[inline(never)]
+    fn turn_full<TM: TcpMemory, UM: UdpMemory>(
+        &mut self,
+        socket_set: &mut SocketSet<TM, UM>,
+        changed: bool,
+    ) -> (bool, bool) {
+        if self.local_turns >= LOCAL_TURN_LIMIT && self.quiet(socket_set, false, changed).1 {
+            return (true, true);
+        }
+        self.full(socket_set, changed)
+    }
+
     /// What `egress_until_blocked` answers when the transports have nothing
     /// more to send: egress resumes when IP has a message to send now, when
     /// Link holds a notice for IP, and when UDP, asked for a datagram, gave
     /// none and still wants a poll now. Its next datagram may then not go as
     /// it stands, and waits for `pull`. Else lookups put off have their turn:
     /// what waits for them is asked for again.
-    #[inline]
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps the poll fused in each medium's body"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn quiet<TM: TcpMemory, UM: UdpMemory>(
         &mut self,
         socket_set: &mut SocketSet<TM, UM>,

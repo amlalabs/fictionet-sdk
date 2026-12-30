@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollEgressState
 import FictionetStack.Groups.iface_egress_InterfaceOf_egress_until_blocked_loop
 import FictionetStack.Groups.iface_egress_InterfaceOf_lower_drain_loop
 import FictionetStack.Groups.iface_egress_InterfaceOf_lower_step
+import FictionetStack.Groups.iface_egress_InterfaceOf_turn_full
 import FictionetStack.Groups.sockets_tcp_TcpSockets_egress_due
 import FictionetStack.Groups.sockets_udp_UdpSockets_waiting
 
@@ -32,16 +33,10 @@ theorem EgressEnd.settle_ofTurn {Out : Type} (tcp : sockets.TcpMemory TM TE B G 
     (udp : sockets.UdpMemory UM UE U P Rows Addr) (face : ifaceOn! lm im) (dev : D)
     (set : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr) (marked : Bool)
     (next : (Bool × Bool) × EgressState lm im D TM UM TE UE B G C O U P Rows Addr → Result Out) :
-    Std.bind ((EgressEnd.ofTurn face).settle tcp udp ⟨face, dev, set⟩ marked) next =
-      (if face.local_turns ≥ iface.egress.LOCAL_TURN_LIMIT then do
-        let ((_, goes), quiet, heard) ← iface.egress.InterfaceOf.quiet lm.mem im.mem tcp udp face set false marked
-        if goes then next ((true, true), ⟨quiet, dev, heard⟩) else do
-          let (answer, last, sockets) ← iface.egress.InterfaceOf.full lm.mem im.mem tcp udp quiet heard marked
-          next (answer, ⟨last, dev, sockets⟩)
-      else do
-        let (answer, last, sockets) ← iface.egress.InterfaceOf.full lm.mem im.mem tcp udp face set marked
-        next (answer, ⟨last, dev, sockets⟩)) := by
-  unfold EgressEnd.ofTurn
+    Std.bind ((EgressEnd.ofTurn face).settle tcp udp ⟨face, dev, set⟩ marked) next = (do
+      let (answer, last, sockets) ← iface.egress.InterfaceOf.turn_full lm.mem im.mem tcp udp face set marked
+      next (answer, ⟨last, dev, sockets⟩)) := by
+  unfold EgressEnd.ofTurn iface.egress.InterfaceOf.turn_full
   split <;> simp only [EgressEnd.settle, Std.bind_assoc, Std.bind_ok]
   · refine congrArg (Std.bind _) (funext fun ⟨⟨_, goes⟩, _, _⟩ => ?_)
     cases goes <;> simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, Std.bind_assoc, Std.bind_ok]

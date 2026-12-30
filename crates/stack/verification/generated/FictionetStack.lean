@@ -168,6 +168,7 @@ public import FictionetStack.Groups.Stack_link_took
 public import FictionetStack.Groups.iface_egress_InterfaceOf_quiet
 public import FictionetStack.Groups.tx_Stack_lookups_stop
 public import FictionetStack.Groups.iface_egress_InterfaceOf_full
+public import FictionetStack.Groups.iface_egress_InterfaceOf_turn_full
 public import FictionetStack.Groups.iface_egress_InterfaceOf_turn
 public import FictionetStack.Groups.iface_egress_InterfaceOf_egress_until_blocked_loop
 public import FictionetStack.Groups.iface_egress_InterfaceOf_resume_egress_loop
