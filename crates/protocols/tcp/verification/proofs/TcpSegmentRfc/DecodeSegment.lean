@@ -772,15 +772,29 @@ def DecOut (bytes : List U8) :
   | .Err e, .error e' => errOf e = e'
   | _, _ => False
 
-theorem decode_spec (net : segment.Network) (bytes : Slice U8) :
-    segment.decode net bytes ⦃ r => DecOut bytes.val r (TcpProtoSpec.decode (netOf net) (tb bytes.val)) ⦄ := by
+/-- One permitted outcome for the receive path, including the options
+and data of the same segment. -/
+def ReceivedOut (net : segment.Network) (bytes : List U8) :
+    core.result.Result segment.Decoded segment.DecodeError → Prop
+  | .Err e => TcpProtoSpec.Received (netOf net) (tb bytes) (.drop (errOf e))
+  | .Ok d => ∃ seg, TcpProtoSpec.Received (netOf net) (tb bytes) (.accept seg) ∧
+      seg.header = hdrOf d.fields ∧ seg.data = tb (bytes.drop (4 * d.fields.data_offset.val)) ∧
+      Rep d.options seg.options
+
+/-- Both readers make the same checks up to the option area. Only the
+strict reader reports option errors. -/
+private theorem decode_specs (net : segment.Network) (bytes : Slice U8) :
+    (segment.decode net bytes ⦃ r => DecOut bytes.val r (TcpProtoSpec.decode (netOf net) (tb bytes.val)) ⦄) ∧
+    (segment.decode_received net bytes ⦃ r => ReceivedOut net bytes.val r ⦄) := by
   have hav : bytes.val.length = bytes.length := rfl
-  unfold segment.decode TcpProtoSpec.decode
+  have hlen : (tb bytes.val).length = bytes.length := tb_length _
+  unfold segment.decode segment.decode_received TcpProtoSpec.decode
   simp only [tb_length]
   by_cases h20 : bytes.length < 20
   · have : Slice.len bytes < segment.FIXED_LEN := by simp [segment.FIXED_LEN_eq]; scalar_tac
     simp only [this, ↓reduceIte, WP.spec_ok, TcpProtoSpec.fixedHeaderLen, hav, h20]
-    simp [DecOut, errOf]
+    have short : (tb bytes.val).length < 20 := by omega
+    exact ⟨rfl, short⟩
   · have : ¬ Slice.len bytes < segment.FIXED_LEN := by simp [segment.FIXED_LEN_eq]; scalar_tac
     simp only [this, ↓reduceIte, TcpProtoSpec.fixedHeaderLen, hav, h20]
     obtain ⟨m, hm, hmv⟩ : ∃ m, segment.max_segment_len net = ok m ∧
@@ -791,11 +805,17 @@ theorem decode_spec (net : segment.Network) (bytes : Slice U8) :
     by_cases hlong : TcpProtoSpec.maxSegmentLen (netOf net) < bytes.length
     · have : m < Slice.len bytes := by scalar_tac
       simp only [this, ↓reduceIte, WP.spec_ok, hlong]
-      simp [DecOut, errOf]
+      have long : TcpProtoSpec.maxSegmentLen (netOf net) < (tb bytes.val).length := by omega
+      exact ⟨rfl, long⟩
     · have : ¬ m < Slice.len bytes := by scalar_tac
       simp only [this, ↓reduceIte, hlong]
-      step as ⟨offByte, hoffByte⟩
-      step as ⟨data_offset, hdo_shr, _⟩
+      have fixed : 20 ≤ (tb bytes.val).length := by omega
+      obtain ⟨offByte, hbyte, hoffByte⟩ := ok_of_spec
+        (Slice.index_usize_spec bytes 12#usize (by show 12 < bytes.length; omega))
+      obtain ⟨data_offset, hoff, hdo_shr, -⟩ := ok_of_spec
+        (UScalar.ShiftRight_IScalar_spec offByte 4#i32 (by decide) (by decide))
+      change data_offset.val = offByte.val >>> 4 at hdo_shr
+      simp only [hbyte, hoff, bind_ok]
       have h12 : bytes.val[12]! = offByte := by
         simp [hoffByte, List.getElem!_eq_getElem?_getD,
           List.getElem?_eq_getElem (by omega : 12 < bytes.val.length)]
@@ -808,67 +828,87 @@ theorem decode_spec (net : segment.Network) (bytes : Slice U8) :
       · have : data_offset < 5#u8 := by scalar_tac
         have h5' : (TcpProtoSpec.parseHeader (tb bytes.val)).dataOffset < 5 := by omega
         simp only [this, ↓reduceIte, WP.spec_ok, h5']
-        simp [DecOut, errOf]
+        exact ⟨rfl, fixed, h5'⟩
       · have : ¬ data_offset < 5#u8 := by scalar_tac
         have h5' : ¬ (TcpProtoSpec.parseHeader (tb bytes.val)).dataOffset < 5 := by omega
         simp only [this, ↓reduceIte, h5']
         simp only [lift, bind_ok]
-        step as ⟨hl, hhl⟩
-        have hhlv : hl.val = 4 * data_offset.val := by
-          have : (UScalar.cast UScalarTy.Usize data_offset).val = data_offset.val := by scalar_tac
-          omega
+        have hcast : (UScalar.cast .Usize data_offset).val = data_offset.val := by scalar_tac
+        obtain ⟨hl, hmul, hhl⟩ := ok_of_spec
+          (UScalar.mul_spec (x := 4#usize) (y := UScalar.cast .Usize data_offset) (by scalar_tac))
+        simp only [hmul, bind_ok]
+        have hhlv : hl.val = 4 * data_offset.val := by simpa [hcast] using hhl
         by_cases hbey : bytes.length < 4 * data_offset.val
         · have : Slice.len bytes < hl := by scalar_tac
           have hbey' : bytes.length < 4 * (TcpProtoSpec.parseHeader (tb bytes.val)).dataOffset := by omega
           simp only [this, ↓reduceIte, WP.spec_ok, hbey']
-          simp [DecOut, errOf]
+          rw [← hlen] at hbey'
+          exact ⟨rfl, fixed, hbey'⟩
         · have : ¬ Slice.len bytes < hl := by scalar_tac
           have hbey' : ¬ bytes.length < 4 * (TcpProtoSpec.parseHeader (tb bytes.val)).dataOffset := by omega
           simp only [this, ↓reduceIte, hbey']
-          step with checksum_ok_spec net bytes (by omega) (by omega) as ⟨b, hb⟩
-          rw [← hb]
+          obtain ⟨b, hcheck, hb⟩ := ok_of_spec (checksum_ok_spec net bytes (by omega) (by omega))
+          simp only [hcheck, bind_ok, ← hb]
           cases b
           · simp only [Bool.false_eq_true, ↓reduceIte, WP.spec_ok, Bool.not_false]
-            simp [DecOut, errOf]
+            exact ⟨rfl, fixed, hb.symm⟩
           · simp only [↓reduceIte, Bool.not_true, Bool.false_eq_true]
-            step with fields_spec bytes (by omega) as ⟨f, hf⟩
+            obtain ⟨f, hfields, hf⟩ := ok_of_spec (fields_spec bytes (by omega))
             have hh := hdrOf_eq f _ hf
             have hfoff : f.data_offset.val = data_offset.val := by
               have : (hdrOf f).dataOffset = (TcpProtoSpec.parseHeader (tb bytes.val)).dataOffset := by rw [hh]
               change f.data_offset.val = _ at this
               omega
-            step as ⟨sl, hsl⟩
-            · simp [segment.FIXED_LEN_eq]; scalar_tac
-            have hF : (segment.FIXED_LEN).val = 20 := by simp [segment.FIXED_LEN_eq]
+            have hF := segment.FIXED_LEN_val
+            obtain ⟨sl, hslice, hsl, hlength⟩ := ok_of_spec
+              (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec
+                { start := segment.FIXED_LEN, «end» := hl } bytes
+                (by show segment.FIXED_LEN.val ≤ hl.val; omega) (by show hl.val ≤ bytes.length; omega))
+            simp only [hfields, bind_ok, Slice.index_SliceIndexRangeUsizeSliceInst, hslice]
             have hHL : TcpProtoSpec.headerLen (tb bytes.val) = hl.val := by
               unfold TcpProtoSpec.headerLen; rw [← hf.off]; omega
             have hsv : tb sl.val = TcpProtoSpec.optionArea (tb bytes.val) := by
               rw [hsl, TcpProtoSpec.optionArea, hHL, hF, List.slice, ← tb_drop, ← tb_take]
               rfl
             have h40 : sl.length ≤ 40 := by
-              have : sl.val.length ≤ 40 := by rw [hsl, hF, List.slice]; simp; omega
-              exact this
-            step with options_spec sl h40 as ⟨r, hr⟩
-            rw [hsv] at hr
+              change sl.length = hl.val - segment.FIXED_LEN.val at hlength
+              omega
             have hpay : TcpProtoSpec.payload (tb bytes.val) = tb (bytes.val.drop (4 * f.data_offset.val)) := by
               rw [TcpProtoSpec.payload, hHL, tb_drop]; congr 1; omega
-            cases r with
-            | Ok o =>
-              simp only [WP.spec_ok]
-              cases hpo : TcpProtoSpec.parseOptions (TcpProtoSpec.optionArea (tb bytes.val)) with
-              | ok os =>
-                rw [hpo] at hr
-                simp only [OptOut, List.nil_append] at hr
-                exact ⟨hh, hr, hpay⟩
-              | error e => rw [hpo] at hr; simp [OptOut] at hr
-            | Err e =>
-              simp only [WP.spec_ok]
-              cases hpo : TcpProtoSpec.parseOptions (TcpProtoSpec.optionArea (tb bytes.val)) with
-              | ok os => rw [hpo] at hr; simp [OptOut] at hr
-              | error e' =>
-                rw [hpo] at hr
-                simp only [OptOut] at hr
-                exact hr
+            constructor
+            · step with options_spec sl h40 as ⟨r, hr⟩
+              rw [hsv] at hr
+              cases r with
+              | Ok o =>
+                simp only [WP.spec_ok]
+                cases hpo : TcpProtoSpec.parseOptions (TcpProtoSpec.optionArea (tb bytes.val)) with
+                | ok os =>
+                  rw [hpo] at hr
+                  simp only [OptOut, List.nil_append] at hr
+                  exact ⟨hh, hr, hpay⟩
+                | error e => rw [hpo] at hr; simp [OptOut] at hr
+              | Err e =>
+                simp only [WP.spec_ok]
+                cases hpo : TcpProtoSpec.parseOptions (TcpProtoSpec.optionArea (tb bytes.val)) with
+                | ok os => rw [hpo] at hr; simp [OptOut] at hr
+                | error e' =>
+                  rw [hpo] at hr
+                  simp only [OptOut] at hr
+                  exact hr
+            · step with options_received_spec sl h40 as ⟨opts, os, tolerated, rep⟩
+              rw [hsv] at tolerated
+              simp only [ReceivedOut]
+              refine ⟨{ header := TcpProtoSpec.parseHeader (tb bytes.val), options := os,
+                        data := TcpProtoSpec.payload (tb bytes.val) }, ?_, hh.symm, hpay, rep⟩
+              exact ⟨fixed, by omega, by omega, by omega,
+                hb.symm, rfl, rfl, tolerated⟩
 
+theorem decode_spec (net : segment.Network) (bytes : Slice U8) :
+    segment.decode net bytes ⦃ r => DecOut bytes.val r (TcpProtoSpec.decode (netOf net) (tb bytes.val)) ⦄ :=
+  (decode_specs net bytes).1
+
+theorem decode_received_spec (net : segment.Network) (bytes : Slice U8) :
+    segment.decode_received net bytes ⦃ r => ReceivedOut net bytes.val r ⦄ :=
+  (decode_specs net bytes).2
 
 end TcpSegmentRfc
