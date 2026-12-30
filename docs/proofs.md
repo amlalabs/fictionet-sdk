@@ -67,7 +67,8 @@ written to it, and a copy of it holds the same.
 | [`fictionet-block`](../crates/base/block/), the memory of a network | checked | Kani and Miri. [The memory of a network](#the-memory-of-a-network) has the list |
 | [The C API](../crates/fictionet-c/) | checked | Its allocator by Kani; its calls by tests, also under Miri |
 | [TLS adapter](../crates/tls-rustls/), over rustls; [ciphers and hashes](../crates/base/crypto/), over RustCrypto | tested | No proof |
-| The engines for [HTTP/2](../crates/engines/http2/), [HTTP/3](../crates/engines/http3/), [Modbus](../crates/engines/modbus/), [Multipath TCP](../crates/engines/mptcp/) and [SSH](../crates/engines/ssh/) | tested | No proof |
+| [SSH engine](../crates/engines/ssh/) | in part | [Outgoing packets during the first strict key exchange](../crates/engines/ssh/verification/proofs/SshEngine/Top/Strict.lean). The proof covers the generic command and packet selection from a pending or agreed strict offer, given a byte view of the names |
+| The engines for [HTTP/2](../crates/engines/http2/), [HTTP/3](../crates/engines/http3/), [Modbus](../crates/engines/modbus/) and [Multipath TCP](../crates/engines/mptcp/) | tested | No proof |
 
 Not in the table: `pz` and the other `interfaces`, whose lemmas the proofs above use;
 `simd`, which is [trusted](#what-it-rests-on); `fictionet`, which gives the crates one

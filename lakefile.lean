@@ -360,6 +360,13 @@ input_file engineHttp1AcceptancePins where
 @[default_target] lean_lib FictionetEngineSsh where
   srcDir := "crates/engines/ssh/verification/generated"
 
+@[default_target] lean_lib engineSsh where
+  srcDir := "crates/engines/ssh/verification/proofs"
+  roots := #[`SshEngine]
+  leanOptions := #[⟨`weak.fragile.enabled, true⟩, ⟨`weak.fragile.strict, true⟩]
+  globs := #[.submodules `SshEngine]
+  plugins := #[`@fictionet/lintPlugin]
+
 /-! ## `crates/interfaces/` -/
 
 @[default_target] lean_lib FictionetInterfaceByteStream where

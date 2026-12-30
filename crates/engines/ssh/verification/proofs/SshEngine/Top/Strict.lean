@@ -1,0 +1,45 @@
+import SshEngine.Effect.Transport
+
+/-! Outbound strict key exchange in the server. The first offer fixes
+what can still be negotiated. After the client replies, the negotiated
+mode controls this direction until we send NEWKEYS. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_engine_ssh
+
+namespace SshEngine
+
+variable {B W A N M : Type} (buf : world.Bytes B) (w : world.World W B N M)
+  (a : world.Accounts A B) (s : engine.Ssh B W A N M)
+
+inductive StrictOffer (read : B → Slice U8) : Prop where
+  | waiting (own : types.KexInit B) (client : List Ssh.Bytes) (ho : pending s own)
+      (hc : Ssh.strictOf client (algorithms read own) = .on)
+  | agreed (x : engine.Exchange B N M) (hx : s.exchange = some x)
+      (hp : x.peer ≠ none) (hon : s.strict = .On)
+
+/-- A generic command cannot change the engine. Automatic replies wait with
+service messages. Every packet selected for output, apart from a terminal
+disconnect, is KEXINIT first and then a server exchange message. -/
+theorem strict_send (read : B → Slice U8)
+    (hr : ∀ b, buf.coreconvertAsRefSelfSliceU8Inst.as_ref b = ok (read b))
+    (hm : s.send_material = none) (hs : StrictOffer s read) :
+    (∀ m now, step.Ssh.take_above buf w a s now (.SendGeneric m) =
+      ok (.Err (if s.transport_ready.len < s.settings.transport_limit then .Refused
+        else .Busy (.SendGeneric m)), s)) ∧
+    (∀ seq, auth.Ssh.unimplemented buf w a s seq =
+      engine.Ssh.hold buf w a s (.Unimplemented seq)) ∧
+    (∀ plan, step.Ssh.flush_plan buf w a s = ok (some plan) → ¬ aborts plan →
+      plan = .Transport ∧ ∃ n, frontNumber s n ∧ allowed (sent s) n.val = true) := by
+  have guard : engine.Ssh.strict_sending buf w a s = ok true := by
+    cases hs with
+    | waiting own client ho hc => exact before_peer buf w a s read hr hm own ho client hc
+    | agreed x hx hp hon => rw [after_peer buf w a s hm x hx hp, hon]
+  refine ⟨generic buf w a s guard, defer buf w a s guard, ?_⟩
+  intro plan h live
+  obtain ⟨room, ht⟩ := transport_only buf w a s hm plan live h
+  obtain ⟨hp, n, front, permit⟩ := selected buf w a s room plan live ht
+  rw [sending buf w a s guard, Result.ok.injEq] at permit
+  exact ⟨hp, n, front, permit⟩
+
+end SshEngine
