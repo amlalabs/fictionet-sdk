@@ -1557,7 +1557,7 @@ fn a_span_out_of_bounds_is_refused() {
 #[test]
 fn a_refused_allocation_is_an_error() {
     let limits = Limits {
-        servers: usize::MAX,
+        servers: usize::MAX / LIMITS.lookups,
         ..LIMITS
     };
     assert_eq!(
@@ -1577,6 +1577,44 @@ impl Memory for Vectors {
     type RoundTrips = Vec<RoundTrip>;
     type Addresses = Vec<Address>;
     type Ports = Vec<u16>;
+}
+
+/// Limits past the address space are an answer, not a panic and not a size
+/// that was cut.
+#[test]
+fn limits_past_the_address_space_are_refused() {
+    let servers = Limits {
+        lookups: 2,
+        servers: usize::MAX,
+        ..LIMITS
+    };
+    let work = Limits {
+        lookups: 2,
+        work: usize::MAX,
+        ..LIMITS
+    };
+    let ports = Limits {
+        lookups: 1,
+        work: usize::MAX,
+        ..LIMITS
+    };
+    for limits in [servers, work, ports] {
+        let start = || Resolver::builder(limits, &[HERE]).excluded_ports(&[2000]);
+        let empty = Arenas::<Vectors> {
+            lookups: vec![],
+            servers: vec![],
+            attempts: vec![],
+            connections: vec![],
+            round_trips: vec![],
+            addresses: vec![],
+            ports: vec![],
+        };
+        assert_eq!(start().build(Time(0)).err(), Some(BuildError::Limits));
+        assert_eq!(
+            start().build_in(Time(0), empty).err(),
+            Some(BuildError::Limits)
+        );
+    }
 }
 
 /// Each part has to be as long as the layout says, no place less or more.
