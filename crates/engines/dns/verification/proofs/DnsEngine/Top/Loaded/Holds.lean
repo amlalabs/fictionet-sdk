@@ -1,3 +1,4 @@
+import DnsEngine.Lemmas.Lib.InRust
 import DnsEngine.Top.Loaded.Alias
 import DnsEngine.Lemmas.Responder.Store.Good
 import DnsEngine.Lemmas.Responder.Undecoded
@@ -18,10 +19,8 @@ namespace DnsLoaded
 variable {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
 
 /-- No slice is so long that the counts that go past its end leave a `usize`. -/
-theorem RustSlice.short {octets : Slice U8} (isSlice : RustSlice octets) : octets.length + 65600 ≤ Usize.max := by
-  unfold RustSlice at isSlice
-  rcases System.Platform.numBits_eq with bits | bits <;>
-    simp only [Usize.max, Usize.numBits, Isize.max, Isize.numBits, UScalarTy.numBits, IScalarTy.numBits, bits] at isSlice ⊢ <;> omega
+theorem RustSlice.short {octets : Slice U8} (isSlice : RustSlice octets) : octets.length + 65600 ≤ Usize.max :=
+  Library.room_after_isize isSlice
 
 /-- The tables of `s` hold `zone`, whose handle is `handle`, and `records`. A reply has room for `most` records. -/
 structure Holds (most : Nat) (zone : responder.store.Zone) (handle : Usize) (records : List records.Record)

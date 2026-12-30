@@ -1,6 +1,6 @@
-import DnsEngine.Effect.Lib.Climb
 import DnsEngine.Effect.Lib.Scalar
 import DnsEngine.Lemmas.Responder.Lookup.Returns.Names
+import DnsEngine.Lemmas.Responder.Store.Returns.SameData
 
 /-! # The comparison of two RDATAs returns
 
@@ -9,7 +9,7 @@ Two RDATAs of the same format are compared without reading past either of them. 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsEngineNames (same_name_returns)
 open DnsResponderRun DnsResponderStore DnsResponderLookupExact DnsEffect.Responder.Store
-open DnsEffect.Responder.Resolve (add_fits)
+open DnsStoreReturns (same_mx_returns same_octets_returns)
 
 namespace DnsResponderLookupReturns
 
@@ -18,22 +18,6 @@ structure OctetsHere (x : Slice U8) (a len : Usize) (p : Dns.Bytes) : Prop where
   at_ : Dns.Wire.At (wireOf x.val) a.val p
   length : len.val = p.length
   counted : a.val + len.val ≤ Usize.max
-
-theorem same_octets_returns (x y : Slice U8) {a alen b blen : Usize} (counted : a.val + alen.val ≤ Usize.max)
-    (counted' : b.val + blen.val ≤ Usize.max) : ∃ same, responder.store.same_octets x a alen y b blen = ok same := by
-  by_cases differ : (alen != blen) = true
-  · exact ⟨_, (same_octets_effect ..).mpr (.lengths differ)⟩
-  obtain rfl : alen = blen := by simpa only [bne_iff_ne, ne_eq, not_not] using differ
-  obtain ⟨same, walk⟩ := DnsEffect.Lib.climb (n := alen.val) (motive := fun i => ∃ same, SameOctets x a alen y b i same)
-    (by scalar_tac) (fun _ past => ⟨_, .done past⟩) (fun i next lt succ ⟨same, rest⟩ => by
-      obtain ⟨_, posA, -⟩ := add_fits a i (by omega)
-      obtain ⟨_, posB, -⟩ := add_fits b i (by omega)
-      obtain ⟨p, atA, -⟩ := octet_spec x _
-      obtain ⟨q, atB, -⟩ := octet_spec y _
-      by_cases eq : (p != q) = true
-      · exact ⟨_, .found lt ⟨rfl, .mk posA atA posB atB eq⟩⟩
-      · exact ⟨same, .next lt (.mk posA atA posB atB eq) succ rest⟩) 0#usize
-  exact ⟨same, (same_octets_effect ..).mpr (.walk differ walk)⟩
 
 /-- The comparison of RDATAs that start with two names. -/
 theorem same_two_names_returns (kind : U16) {x y : Slice U8} {a alen b blen : Usize} {n1 n2 m1 m2 : Dns.Name} {t u : Dns.Bytes}
@@ -67,28 +51,10 @@ theorem same_two_names_returns (kind : U16) {x y : Slice U8} {a alen b blen : Us
   obtain ⟨db, isDb⟩ := DnsNameWire.usize_at (b3.val - b.val) (by scalar_tac)
   obtain ⟨ra, isRa⟩ := DnsNameWire.usize_at (alen.val - da.val) (by scalar_tac)
   obtain ⟨rb, isRb⟩ := DnsNameWire.usize_at (blen.val - db.val) (by scalar_tac)
-  obtain ⟨same, run⟩ := same_octets_returns x y (a := a3) (alen := ra) (b := b3) (blen := rb) (by omega) (by omega)
+  obtain ⟨same, run, -⟩ := Library.ok_of_spec (same_octets_returns x a3 ra y b3 rb (by omega) (by omega))
   have sub := fun {a b r} le is => (DnsEffect.Lib.usize_sub_iff a b r).mpr ⟨le, is⟩
   exact ⟨same, (same_two_names_effect ..).mpr (.soa isFirst (.mk endA endB isSecond) minfo
     (.mk endA3 endB3 (sub (by omega) isDa) (sub (by omega) isRa) (sub (by omega) isDb) (sub (by omega) isRb)) run)⟩
-
-theorem same_mx_returns (x y : Slice U8) {a alen b blen : Usize} (counted : a.val + alen.val ≤ Usize.max)
-    (counted' : b.val + blen.val ≤ Usize.max) : ∃ same, responder.store.same_mx x a alen y b blen = ok same := by
-  by_cases short : ((alen < 3#usize) || (blen < 3#usize)) = true
-  · obtain ⟨same, run⟩ := same_octets_returns x y counted counted'
-    exact ⟨same, (same_mx_effect ..).mpr (.short short run)⟩
-  obtain ⟨p1, firstA, -⟩ := octet_spec x a
-  obtain ⟨q1, firstB, -⟩ := octet_spec y b
-  obtain ⟨a1, posA, -⟩ := add_fits a 1#usize (by scalar_tac)
-  obtain ⟨b1, posB, -⟩ := add_fits b 1#usize (by scalar_tac)
-  obtain ⟨p2, secondA, -⟩ := octet_spec x a1
-  obtain ⟨q2, secondB, -⟩ := octet_spec y b1
-  by_cases differ : ((p1 != q1) || (p2 != q2)) = true
-  · exact ⟨_, (same_mx_effect ..).mpr (.prefDiffer short (.mk firstA firstB posA secondA posB secondB) differ)⟩
-  obtain ⟨a2, nameA, -⟩ := add_fits a 2#usize (by scalar_tac)
-  obtain ⟨b2, nameB, -⟩ := add_fits b 2#usize (by scalar_tac)
-  obtain ⟨same, run⟩ := same_name_returns x y a2 b2
-  exact ⟨same, (same_mx_effect ..).mpr (.names short (.mk firstA firstB posA secondA posB secondB) differ nameA nameB run)⟩
 
 /-- `same_data` returns for two RDATAs that have the format of their TYPE. -/
 theorem same_data_returns (kind : U16) (c : Nat) {x y : Slice U8} {a alen b blen : Usize} {rx ry : Dns.RData}
@@ -122,7 +88,7 @@ theorem same_data_returns (kind : U16) (c : Nat) {x y : Slice U8} {a alen b blen
       exact same_two_names_returns kind (t := []) (u := []) ⟨v1, v2, w1, w2⟩ (by simpa [Dns.flatRData] using here)
         (by simpa [Dns.flatRData] using there)
   by_cases mx : kind = responder.store.MX
-  · exact (same_mx_returns x y here.counted there.counted).imp fun _ => .mx oneName soa mx
-  · exact (same_octets_returns x y here.counted there.counted).imp fun _ => .octets oneName soa mx
+  · exact (Library.ok_of_spec (same_mx_returns x a alen y b blen here.counted there.counted)).imp fun _ run => .mx oneName soa mx run.1
+  · exact (Library.ok_of_spec (same_octets_returns x a alen y b blen here.counted there.counted)).imp fun _ run => .octets oneName soa mx run.1
 
 end DnsResponderLookupReturns

@@ -6,8 +6,7 @@ import Library
 /-! # `Builder::build_in`, the one place proofs read it
 
 It refuses tables of other lengths than `layout` gives, and otherwise makes a
-server with nothing stored, the builder's settings and those tables. `build` is
-not translated: it hands `build_in` tables from an allocator. -/
+server with nothing stored, the builder's settings and those tables. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 

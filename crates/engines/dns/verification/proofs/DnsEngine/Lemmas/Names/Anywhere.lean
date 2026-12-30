@@ -91,6 +91,10 @@ private theorem labels_walk (room : x.length + 256 ≤ Usize.max) (here count : 
 termination_by x.length - here.val
 decreasing_by omega
 
+theorem labels_returns (room : x.length + 256 ≤ Usize.max) (a : Usize) : ∃ labels, zones.labels x a = ok labels :=
+  let ⟨labels, walk, _⟩ := labels_walk x room a 0#usize (by simp)
+  ⟨labels, (labels_effect ..).mpr walk⟩
+
 /-- `below` returns if the labels of the name above can be counted. -/
 theorem below_returns {x y : Slice U8} (room : x.length + 256 ≤ Usize.max) (a : Usize) {b theirs : Usize}
     (labels : zones.labels y b = ok theirs) : ∃ below, zones.below x a y b = ok below := by
