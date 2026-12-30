@@ -82,6 +82,26 @@ fn a_fragment_cut_again_keeps_its_place() {
 }
 
 #[test]
+fn a_fragment_is_not_cut_when_a_part_would_have_no_offset() {
+    let mut r = rig(&[IP, (Medium::Ip, 576), IP], vec![]);
+    // Each part before the last carries 69 times eight octets.
+    let sent = r.answers(0, &packet4(A, B, 1500, 0x2000 + 8053, 64));
+    let places: Vec<u16> = sent
+        .iter()
+        .map(|(_, f)| u16::from_be_bytes([f[6], f[7]]))
+        .collect();
+    assert_eq!(places, [0x2000 + 8053, 0x2000 + 8122, 0x2000 + 8191]);
+    // The last part would start at 8,192, or later.
+    for flags in [0x2000 + 8054, 8054, 0x3fff, 0x1fff] {
+        assert_eq!(r.answers(0, &packet4(A, B, 1500, flags, 64)), []);
+    }
+    assert_eq!(r.router.counts(0).unwrap().too_big, 4);
+    // It goes on whole where it fits.
+    let p = packet4(A, [10, 0, 2, 2], 1500, 0x3fff, 64);
+    assert_eq!(r.answers(0, &p), [(2, one_hop_on(&p))]);
+}
+
+#[test]
 fn later_fragments_carry_only_the_options_that_are_copied() {
     let mut r = rig(&[IP, (Medium::Ip, 576)], vec![]);
     let mut p = packet4(A, B, 1000, 0, 64);
