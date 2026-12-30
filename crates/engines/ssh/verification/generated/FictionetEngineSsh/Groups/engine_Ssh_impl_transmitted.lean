@@ -37,7 +37,7 @@ def engine.Ssh.impl.transmitted
   := do
   let i ←
     if epoch = self.send_epoch
-    then self.transmitted + bytes
+    then ok (core.num.U64.saturating_add self.transmitted bytes)
     else ok self.transmitted
   let o ←
     engine.Ssh.rekey_deadline worldBytesInst worldWorldInst worldAccountsInst

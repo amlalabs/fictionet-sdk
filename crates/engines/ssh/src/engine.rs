@@ -1725,7 +1725,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     pub(crate) fn transmitted(&mut self, epoch: u64, bytes: u64) {
         self.unaccounted = None;
         if epoch == self.send_epoch {
-            self.transmitted += bytes;
+            self.transmitted = self.transmitted.saturating_add(bytes);
         }
         if Time::due(self.rekey_deadline(), self.now) {
             self.begin_exchange();
