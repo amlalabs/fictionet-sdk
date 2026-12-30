@@ -84,8 +84,8 @@ deferred, a fixed number of steps; at the last clock an owed reset is taken
 from the ring's `O` places. -/
 def deferredBound (O : Nat) : Nat := 104 + 6 * O
 
-/-- `Tcp.single_row_idle_wake`: the count and the one row read. -/
-def singleRowIdleWakeBound : Nat := 3
+/-- `Tcp.idle_wake`: one walk over the `n` rows. -/
+def idleWakeBound (n : Nat) : Nat := 2 * n + 2
 
 /-- `unblocked`: every row's deferral mark cleared, one walk over the `n` rows. -/
 def unblockedBound (n : Nat) : Nat := 28 * n + 4

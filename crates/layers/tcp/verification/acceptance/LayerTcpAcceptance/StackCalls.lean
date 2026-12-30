@@ -80,7 +80,7 @@ def stackFns : Fns := fun mem =>
     inUse := stream.Tcp.in_use mem
     namesLeft := stream.Tcp.names_left mem
     waitsBelow := Tcp.waits_below mem
-    idleWake := Tcp.single_row_idle_wake mem
+    idleWake := Tcp.idle_wake mem
     isRow := Tcp.prepared_is_row mem
     writeAt := stream.Tcp.write_send_at mem
     readAt := stream.Tcp.read_recv_at mem
@@ -220,7 +220,7 @@ def ReadsOk (mem : memory.Memory M Bf Rn Rw Ow) (f : StackFns M Bf Rn Rw Ow)
           (standsOf (recordAt cs (toHostLog (project l)) nm)))) ∧
   (∃ said, f.inUse s = ok said ∧ ∀ cs, Reads mem c l cs → InUseOk cs l said) ∧
   (∃ said, f.namesLeft s = ok said ∧ (said = true ↔ NamesLeft l)) ∧
-  -- A nonzero quick wake is the wake.
+  -- A nonzero idle wake is the wake.
   (∃ w, f.idleWake s = ok w ∧ (w.val ≠ 0 → m.LayerInst.wake s = ok w)) ∧
   -- Whether something was put off until the layers below move on.
   (∃ said s₁, f.waitsBelow s = ok said ∧ m.LayerInst.unblocked s = ok s₁ ∧

@@ -4,10 +4,10 @@ import TcpLayer.Effect.Tcp.LayerUnblocked
 import TcpLayer.Lemmas.Timers.Deferred.UnblockedStep
 import TcpLayer.Top.Calls.DeferredWaits
 import TcpLayer.Top.Calls.SetDeviceMtu
-import TcpLayer.Top.Calls.SingleRowIdleWake
+import TcpLayer.Top.Calls.IdleWake
 import TcpLayer.Top.Calls.WaitsBelow
 
-/-! # What waits for the layers below, the quick wake, and the MTU the host started on
+/-! # What waits for the layers below, the idle wake, and the MTU the host started on
 
 Clauses of `ReadsOk` and `BelowOk` (`StackCalls`). -/
 
@@ -27,9 +27,9 @@ theorem GivesOf.setMtu (given : GivesOf mem laws c s l h) :
   ⟨s, setDeviceMtu given.1, given⟩
 
 theorem GivesOf.idleWake (given : GivesOf mem laws c s l h) :
-    ∃ w, Tcp.single_row_idle_wake mem s = ok w ∧ (w.val ≠ 0 → (tcpTakes mem).LayerInst.wake s = ok w) := by
-  obtain ⟨w, run, wake, -⟩ := singleRowIdleWake given.1
-  exact ⟨w, run, wake⟩
+    ∃ w, Tcp.idle_wake mem s = ok w ∧ (w.val ≠ 0 → (tcpTakes mem).LayerInst.wake s = ok w) := by
+  obtain ⟨w, _, run, -, wake, -⟩ := TcpTop.idleWake given.1
+  exact ⟨w, run, fun nonzero => (wake fun zero => nonzero (by rw [zero]; rfl)).2⟩
 
 /-- `waits_below` is false once the layers below let go, and where it was false nothing changes. -/
 theorem GivesOf.waitsBelow (given : GivesOf mem laws c s l h) :

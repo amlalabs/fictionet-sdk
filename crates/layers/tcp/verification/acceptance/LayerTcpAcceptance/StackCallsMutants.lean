@@ -135,7 +135,7 @@ theorem always_waits_refused : ¬ StackCalls tcpTakes Tcp.settle Tcp.refit inPla
   obtain ⟨Rel, ⟨-, -, -, -, -, ⟨said, s₁, -, -, -, over⟩, -⟩, -⟩ := of_new_host claim
   cases Library.ok_inj over
 
-/-- `Tcp::single_row_idle_wake` that names the time 1. -/
+/-- `Tcp::idle_wake` that names the time 1. -/
 def wakesAtOne : Fns := fun mem => { stackFns mem with idleWake := fun _ => ok 1#u64 }
 
 theorem wakes_at_one_refused : ¬ StackCalls tcpTakes Tcp.settle Tcp.refit inPlaceCall wakesAtOne := by
