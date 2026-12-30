@@ -19,11 +19,13 @@ def LinkLayerState.queuedNotice : OwedUp → fictionet_interface_packets.ToIp (S
   | .Address report => .Address report
   | .Parameters parameters => .Parameters parameters
   | .Unreachable hop => .Unreachable
-      { next_hop := .V6 (core.num.U128.to_be_bytes hop), silent := true, packet := EMPTY_PACKET.to_slice }
+      { next_hop := .V6 (core.num.U128.to_be_bytes hop), reason := .NoAnswer, packet := EMPTY_PACKET.to_slice }
+  | .NoSource hop => .Unreachable
+      { next_hop := .V6 (core.num.U128.to_be_bytes hop), reason := .NoSource, packet := EMPTY_PACKET.to_slice }
   | .GivenUp hop => .Unreachable
-      { next_hop := .V6 (core.num.U128.to_be_bytes hop), silent := false, packet := EMPTY_PACKET.to_slice }
+      { next_hop := .V6 (core.num.U128.to_be_bytes hop), reason := .PlaceNeeded, packet := EMPTY_PACKET.to_slice }
   | .Unreachable4 hop => .Unreachable
-      { next_hop := .V4 (core.num.U32.to_be_bytes hop), silent := true, packet := EMPTY_PACKET.to_slice }
+      { next_hop := .V4 (core.num.U32.to_be_bytes hop), reason := .NoAnswer, packet := EMPTY_PACKET.to_slice }
 
 namespace LinkEffect
 

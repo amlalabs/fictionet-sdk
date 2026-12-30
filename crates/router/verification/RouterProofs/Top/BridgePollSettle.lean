@@ -91,10 +91,10 @@ private theorem poll_loop0_extends_rec (hrec : Recording.RecordingTableContract 
                 obtain ⟨rfl, _⟩ := Prod.mk.inj (Library.ok_inj br2); exact Recording.PortsExtends.refl _
           exact he1.trans ((okThen_iff _ _).mp (ih next1 self1 steps1) after h5)
         · rw [ite_eq_right hlt] at h1; obtain rfl := Library.ok_inj h1; exact Recording.PortsExtends.refl _
-  have hrtLoop : ∀ ms port, ∀ self,
-      OkThen (router.Router.run_timers_loop portRoom routeRoom slotRoom rule (recording driver) ms self port)
+  have hrtLoop : ∀ ms port known6, ∀ self,
+      OkThen (router.Router.run_timers_loop portRoom routeRoom slotRoom rule (recording driver) ms self port known6)
         (fun after => Recording.PortsExtends (portsIn self.table.ports) (portsIn after.table.ports)) := by
-    intro ms port
+    intro ms port known6
     apply router.Router.run_timers_loop.fixpoint_induct
       (motive := fun f => ∀ self,
         OkThen (f self) (fun after => Recording.PortsExtends (portsIn self.table.ports) (portsIn after.table.ports)))
@@ -113,13 +113,33 @@ private theorem poll_loop0_extends_rec (hrec : Recording.RecordingTableContract 
           exact hrec.port_mut_some self.table port used back hpm used1 (hrec.unanswered used ms _ used1 hu)
       cases o with
       | none => obtain rfl := Library.ok_inj h1; exact he1
-      | some lost =>
-        obtain ⟨s2, hew, h2⟩ := Library.bind_ok_inv h1
-        unfold router.Router.end_waits at hew
-        obtain ⟨wa, _, e1⟩ := Library.bind_ok_inv hew
-        obtain ⟨fst, _, e2⟩ := Library.bind_ok_inv e1
-        exact (he1.trans ((okThen_iff _ _).mp (hewLoop port lost wa fst s1 0#usize) s2 e2)).trans
-          ((okThen_iff _ _).mp (ih s2) after h2)
+      | some p =>
+        obtain ⟨lost, silent⟩ := p
+        obtain ⟨b, _, h1⟩ := Library.bind_ok_inv h1
+        cases b with
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte] at h1
+          obtain ⟨s2, hew, h2⟩ := Library.bind_ok_inv h1
+          unfold router.Router.end_waits at hew
+          obtain ⟨wa, _, e1⟩ := Library.bind_ok_inv hew
+          obtain ⟨fst, _, e2⟩ := Library.bind_ok_inv e1
+          exact (he1.trans ((okThen_iff _ _).mp (hewLoop port lost wa fst s1 0#usize) s2 e2)).trans
+            ((okThen_iff _ _).mp (ih s2) after h2)
+        | true =>
+          simp only [↓reduceIte] at h1
+          obtain ⟨b1, _, h1⟩ := Library.bind_ok_inv h1
+          cases b1 with
+          | true =>
+            simp only [↓reduceIte] at h1
+            exact he1.trans ((okThen_iff _ _).mp (ih s1) after h1)
+          | false =>
+            simp only [Bool.false_eq_true, ↓reduceIte] at h1
+            obtain ⟨s2, hew, h2⟩ := Library.bind_ok_inv h1
+            unfold router.Router.end_waits at hew
+            obtain ⟨wa, _, e1⟩ := Library.bind_ok_inv hew
+            obtain ⟨fst, _, e2⟩ := Library.bind_ok_inv e1
+            exact (he1.trans ((okThen_iff _ _).mp (hewLoop port lost wa fst s1 0#usize) s2 e2)).trans
+              ((okThen_iff _ _).mp (ih s2) after h2)
   apply router.Router.poll_loop0.fixpoint_induct
     (motive := fun f => ∀ s port,
       OkThen (f s port) (fun after => Recording.PortsExtends (portsIn s.table.ports) (portsIn after.table.ports)))
@@ -135,20 +155,22 @@ private theorem poll_loop0_extends_rec (hrec : Recording.RecordingTableContract 
         unfold router.Router.run_timers at hrt
         obtain ⟨ms, _, r1⟩ := Library.bind_ok_inv hrt
         obtain ⟨⟨o, back⟩, hpm, r2⟩ := Library.bind_ok_inv r1
-        obtain ⟨t, ht, r3⟩ := Library.bind_ok_inv r2
+        obtain ⟨⟨t, known6⟩, ht, r3⟩ := Library.bind_ok_inv r2
         have het : Recording.PortsExtends (portsIn s.table.ports) (portsIn t.ports) := by
           cases o with
-          | none => obtain rfl := Library.ok_inj ht; exact hrec.port_mut_none s.table port back hpm
+          | none =>
+            obtain ⟨rfl, _⟩ := Prod.mk.inj (Library.ok_inj ht)
+            exact hrec.port_mut_none s.table port back hpm
           | some used =>
             dsimp only at ht
-            cases hb : used.is_blocked with
-            | true =>
-              rw [hb] at ht; simp only [↓reduceIte] at ht; obtain rfl := Library.ok_inj ht
+            obtain ⟨⟨wk, blk⟩, _, ht⟩ := Library.bind_ok_inv ht
+            split at ht
+            · obtain ⟨_, _, ht⟩ := Library.bind_ok_inv ht
+              obtain ⟨rfl, _⟩ := Prod.mk.inj (Library.ok_inj ht)
               exact hrec.port_mut_some s.table port used back hpm _ (Recording.RecExtends.refl used.device)
-            | false =>
-              rw [hb] at ht; simp only [Bool.false_eq_true, ↓reduceIte] at ht; obtain rfl := Library.ok_inj ht
+            · obtain ⟨rfl, _⟩ := Prod.mk.inj (Library.ok_inj ht)
               exact hrec.port_mut_some s.table port used back hpm _ (Recording.RecExtends.refl used.device)
-        exact het.trans ((okThen_iff _ _).mp (hrtLoop ms port { s with table := t }) s1 r3)
+        exact het.trans ((okThen_iff _ _).mp (hrtLoop ms port known6 { s with table := t }) s1 r3)
       exact he1.trans ((okThen_iff _ _).mp (ih s1 port1) after h2)
     · rw [ite_eq_right hlt] at h; obtain rfl := Library.ok_inj h; exact Recording.PortsExtends.refl _
 
@@ -474,7 +496,7 @@ theorem settleContract_of_places
     obtain ⟨m2, hm2, hm2v⟩ := Queue.len_spec hSlots s'.queue
     obtain rfl := Library.ok_inj (hn.symm.trans hm2)
     have := hpos m1 hm1; omega
-  end_waits_preserves_links s s' port lost h := by
+  end_waits_preserves_links s s' port lost _ h := by
     obtain ⟨hnow, hsl, hqlen⟩ := end_waits_sameLinks driver portRoom routeRoom slotRoom portsIn slotsIn rule hPorts hSlots h
     refine ⟨hnow, hsl.1, fun hpos n hn => ?_, hsl.2⟩
     obtain ⟨m1, hm1, hm1v⟩ := Queue.len_spec hSlots s.queue

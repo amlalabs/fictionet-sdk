@@ -1,4 +1,5 @@
 import FictionetRouter.Groups.router_Router_may_ask
+import FictionetRouter.Groups.router_Router_no_source6
 import FictionetRouter.Groups.router_Router_unanswered
 import FictionetRouter.Groups.router_Router_is_for_many
 import FictionetRouter.Groups.router_Router_better_hop
@@ -48,6 +49,17 @@ theorem may_ask_ok (self : router.Router Ports Routes Slots R) (port : Usize)
     (hused : ∀ used : interface.Used D, ∃ b, interface.Used.may_ask used hop = ok b) :
     ∃ b, router.Router.may_ask portRoom routeRoom slotRoom rule dev self port hop = ok b := by
   unfold router.Router.may_ask
+  obtain ⟨o, ho⟩ := hport
+  rw [ho, Std.bind_ok]
+  cases o with
+  | none => exact ⟨false, rfl⟩
+  | some used => exact hused used
+
+theorem no_source6_ok (self : router.Router Ports Routes Slots R) (port : Usize)
+    (hport : ∃ o, table.Table.port portRoom routeRoom self.table port = ok o)
+    (hused : ∀ used : interface.Used D, ∃ b, interface.Used.no_source6 used = ok b) :
+    ∃ b, router.Router.no_source6 portRoom routeRoom slotRoom rule dev self port = ok b := by
+  unfold router.Router.no_source6
   obtain ⟨o, ho⟩ := hport
   rw [ho, Std.bind_ok]
   cases o with

@@ -43,7 +43,7 @@ theorem placesPullPot_le (ms : U64) (l : PLink) (hinv : Effect.Interface.PlacesL
 
 private theorem places_unanswered_loop_amortized {D : Type} (ms : U64)
     (u : interface.Used D)
-    {o : Option fictionet_core.addresses.Address}
+    {o : Option (fictionet_core.addresses.Address × fictionet_interface_packets.UnreachableReason)}
     {d : D} {l : PLink} {mtu : Usize} {own : fictionet_layer_ip.given.GivenAddrs}
     {lim : fictionet_layer_ip.icmp.Limit} {cnt : Counts} {w : Usize} {wk : U64}
     {blk more : Bool} {c : Nat}
@@ -104,7 +104,8 @@ private theorem places_unanswered_loop_amortized {D : Type} (ms : U64)
 
 /-- Amortized `Used::unanswered` work bound telescoping across `placesPullPot`. -/
 theorem places_unanswered_amortized {D : Type} (u : interface.Used D) (ms : U64)
-    (o : Option fictionet_core.addresses.Address) (u' : interface.Used D) (c : Nat)
+    (o : Option (fictionet_core.addresses.Address × fictionet_interface_packets.UnreachableReason))
+    (u' : interface.Used D) (c : Nat)
     (hinv : Effect.Interface.PlacesLinkInv u.link) (hex : PlacesPollWorkExtra u.link)
     (hrun : (fictionet_router.Counted.interface.Used.unanswered u ms).run = ok ((o, u'), c)) :
     c + placesPullPot ms u'.link ≤

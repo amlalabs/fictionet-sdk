@@ -415,7 +415,7 @@ theorem unsendable6_preserves_resCapInv {s s' : lm.State} {now : U64} {place : U
   | stays _ | full _ _ => exact hr
   | ends unsendable giveUp forget =>
     have held := wanted unsendable.wants
-    obtain ⟨arp, nds, -, notices, -, told, places⟩ := give_up_place_fields giveUp
+    obtain ⟨arp, nds, -, notices, -, told, places⟩ := no_source_place_fields giveUp
     obtain ⟨_, -, cache, keeps⟩ := forget6_fields forget
     rw [nds] at cache
     have ups : s'.owed_up.val.length = s.owed_up.val.length := by rw [keeps.owed_up, places]

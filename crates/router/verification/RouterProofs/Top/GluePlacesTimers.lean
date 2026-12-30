@@ -123,7 +123,7 @@ theorem places_unsendable6_ok_inv_now (s : PLink) (now : U64) (place : Usize)
       let b1 ← nd.Nd.has_tentative Effect.Places.placesMem s.nd
       let b2 ← discovery.Link.ns_ready Effect.Places.placesMem s n.ns_spaced_from now
       if (((¬ b) && (i = 0#u128)) && (¬ b1)) && b2 then do
-        let (b3, self1) ← discovery.Link.give_up_place Effect.Places.placesMem s { n with want_ns := s1 }
+        let (b3, self1) ← discovery.Link.no_source_place Effect.Places.placesMem s { n with want_ns := s1 }
         if b3 then discovery.Link.forget6 Effect.Places.placesMem self1 place else ok self1
       else ok s) = ok s'
     simp only [LinkLayerState.array_as_ref_eq, hn, hsrc, htent, hb2, Std.bind_ok]
@@ -134,7 +134,7 @@ theorem places_unsendable6_ok_inv_now (s : PLink) (now : U64) (place : Usize)
       simp only [Std.bind_ok, Std.uncurry_apply_pair]
       by_cases hc : (((¬ false) && (src = 0#u128)) && (¬ tent)) && b2
       · rw [ite_eq_left hc]
-        obtain ⟨b3, s1, hgive⟩ := places_give_up_place_ok s { n with want_ns := nd.Solicit.Multicast } hinv
+        obtain ⟨b3, s1, hgive⟩ := places_no_source_place_ok s { n with want_ns := nd.Solicit.Multicast } hinv
         simp only [hgive, Std.bind_ok, Std.uncurry_apply_pair]
         cases b3 with
         | false => exact ⟨s1, rfl⟩
@@ -144,7 +144,7 @@ theorem places_unsendable6_ok_inv_now (s : PLink) (now : U64) (place : Usize)
       simp only [Std.bind_ok, Std.uncurry_apply_pair]
       by_cases hc : (((¬ false) && (src = 0#u128)) && (¬ tent)) && b2
       · rw [ite_eq_left hc]
-        obtain ⟨b3, s1, hgive⟩ := places_give_up_place_ok s { n with want_ns := nd.Solicit.Unicast } hinv
+        obtain ⟨b3, s1, hgive⟩ := places_no_source_place_ok s { n with want_ns := nd.Solicit.Unicast } hinv
         simp only [hgive, Std.bind_ok, Std.uncurry_apply_pair]
         cases b3 with
         | false => exact ⟨s1, rfl⟩

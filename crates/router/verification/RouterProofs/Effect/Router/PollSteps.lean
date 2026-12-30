@@ -198,16 +198,98 @@ theorem serve_ok {Inv : router.Router Ports Routes Slots R → Prop}
     obtain ⟨s2, hown2, hinv3⟩ := hown s1 hinv2
     exact ⟨s2, by simp [hpm, hl, hwait1, hown2], hinv3⟩
 
+theorem used_known6_ok {D : Type _} (used : interface.Used D) :
+    ∃ k, interface.Used.known6 used = ok k := by
+  have hloop : ∀ (m : Nat) (out : Std.Array U128 8#usize) (i : Usize),
+      8 - i.val = m → i.val ≤ 8 →
+      ∃ out', interface.Used.known6_loop out used.link.nd.cache.to_slice i = ok out' := by
+    intro m; induction m with
+    | zero =>
+      intro out i hm hle
+      have hge : ¬ ((i < Slice.len used.link.nd.cache.to_slice) && (i < 8#usize)) := by
+        have : (Slice.len used.link.nd.cache.to_slice).val = 8 := by
+          rw [Slice.len_val, Slice.length, Array.val_to_slice, used.link.nd.cache.property]; simp
+        scalar_tac
+      exact ⟨out, by rw [interface.Used.known6_loop.eq_1, ite_eq_right hge]⟩
+    | succ m ih =>
+      intro out i hm hle
+      have hlt8 : i.val < 8 := by omega
+      have hlen8 : (Slice.len used.link.nd.cache.to_slice).val = 8 := by
+        rw [Slice.len_val, Slice.length, Array.val_to_slice, used.link.nd.cache.property]; simp
+      have hcond : ((i < Slice.len used.link.nd.cache.to_slice) && (i < 8#usize)) = true := by
+        simp only [Bool.and_eq_true, decide_eq_true_eq]; constructor <;> scalar_tac
+      obtain ⟨n, hn, _⟩ := Library.ok_of_spec
+        (Slice.index_usize_spec used.link.nd.cache.to_slice i (by
+          rw [Slice.length, Array.val_to_slice, used.link.nd.cache.property]; simpa using hlt8))
+      obtain ⟨i2, hi2, hi2v⟩ := Library.usize_add_ok i 1#usize (by scalar_tac)
+      have hi2v' : i2.val = i.val + 1 := by simpa using hi2v
+      have hstep : ∀ (b : Bool),
+          ∃ out1, (if (¬ n.failed) && (¬ b) then Std.Array.update out i n.address else ok out) = ok out1 := by
+        intro b
+        split
+        · obtain ⟨out1, hout1, _⟩ := Library.ok_of_spec (Std.Array.update_spec out i n.address (by scalar_tac))
+          exact ⟨out1, hout1⟩
+        · exact ⟨out, rfl⟩
+      have hbr : ∀ (b : Bool),
+          ∃ out',
+            (do
+              let out1 ← if (¬ n.failed) && (¬ b) then Std.Array.update out i n.address else ok out
+              let i2 ← i + 1#usize
+              interface.Used.known6_loop out1 used.link.nd.cache.to_slice i2) = ok out' := by
+        intro b
+        obtain ⟨out1, hout1⟩ := hstep b
+        obtain ⟨out', hout'⟩ := ih out1 i2 (by omega) (by omega)
+        exact ⟨out', by rw [hout1, Std.bind_ok, hi2, Std.bind_ok]; exact hout'⟩
+      cases hrc : n.entry.reach with
+      | Incomplete =>
+        obtain ⟨out', hout'⟩ := hbr true
+        exact ⟨out', by rw [interface.Used.known6_loop.eq_1, ite_eq_left hcond, hn, Std.bind_ok, hrc, Std.bind_ok]; exact hout'⟩
+      | Reachable | Stale | Delay | Probe =>
+        obtain ⟨out', hout'⟩ := hbr false
+        exact ⟨out', by rw [interface.Used.known6_loop.eq_1, ite_eq_left hcond, hn, Std.bind_ok, hrc, Std.bind_ok]; exact hout'⟩
+  unfold interface.Used.known6
+  have hasref : Array.Insts.CoreConvertAsRefSlice.as_ref used.link.nd.cache = ok used.link.nd.cache.to_slice := rfl
+  simp only [hasref, Std.bind_ok]
+  exact hloop 8 (Std.Array.repeat 8#usize 0#u128) 0#usize (by scalar_tac) (by scalar_tac)
+
+theorem router_has6_ok (known : Std.Array U128 8#usize) (hop : fictionet_core.addresses.Address) :
+    ∃ b, router.has6 known hop = ok b := by
+  unfold router.has6
+  cases hop with
+  | V4 _ => exact ⟨false, rfl⟩
+  | V6 a =>
+    simp only [lift, Std.bind_ok]
+    split
+    · exact ⟨false, rfl⟩
+    · have hloop : ∀ (m : Nat) (i : Usize), 8 - i.val = m → i.val ≤ 8 →
+          ∃ b, router.has6_loop known (core.num.U128.from_be_bytes a) i = ok b := by
+        intro m; induction m with
+        | zero =>
+          intro i hm hle
+          exact ⟨false, by rw [router.has6_loop.eq_1, ite_eq_right (by scalar_tac)]⟩
+        | succ m ih =>
+          intro i hm hle
+          have hlt : i < 8#usize := by scalar_tac
+          obtain ⟨v, hv, _⟩ := Library.ok_of_spec (Std.Array.index_usize_spec known i (by scalar_tac))
+          by_cases heq : v = core.num.U128.from_be_bytes a
+          · exact ⟨true, by rw [router.has6_loop.eq_1, ite_eq_left hlt, hv, Std.bind_ok, ite_eq_left heq]⟩
+          · obtain ⟨i2, hi2, hi2v⟩ := Library.usize_add_ok i 1#usize (by scalar_tac)
+            have hi2v' : i2.val = i.val + 1 := by simpa using hi2v
+            obtain ⟨b, hb⟩ := ih i2 (by omega) (by omega)
+            exact ⟨b, by rw [router.has6_loop.eq_1, ite_eq_left hlt, hv, Std.bind_ok, ite_eq_right heq, hi2, Std.bind_ok]; exact hb⟩
+      exact hloop 8 0#usize (by scalar_tac) (by scalar_tac)
+
 theorem run_timers_loop_ok {Inv : router.Router Ports Routes Slots R → Prop}
     (measure : router.Router Ports Routes Slots R → Nat) (ms : U64) (port : Usize)
+    (known6 : Std.Array U128 8#usize)
     (hun : ∀ s, Inv s → ∃ o s1,
       router.Router.unanswered portRoom routeRoom slotRoom rule dev s port ms = ok (o, s1) ∧
       Inv s1 ∧ (o.isSome → measure s1 < measure s))
-    (hend : ∀ s1 hop, Inv s1 → ∃ s2,
-      router.Router.end_waits portRoom routeRoom slotRoom rule dev s1 port hop = ok s2 ∧
+    (hend : ∀ s1 hop reason, Inv s1 → ∃ s2,
+      router.Router.end_waits portRoom routeRoom slotRoom rule dev s1 port hop reason = ok s2 ∧
       Inv s2 ∧ measure s2 ≤ measure s1)
     (self : router.Router Ports Routes Slots R) (hinv : Inv self) :
-    ∃ after, router.Router.run_timers_loop portRoom routeRoom slotRoom rule dev ms self port = ok after ∧
+    ∃ after, router.Router.run_timers_loop portRoom routeRoom slotRoom rule dev ms self port known6 = ok after ∧
       Inv after := by
   generalize hk : measure self = k
   induction k using Nat.strong_induction_on generalizing self with
@@ -217,11 +299,30 @@ theorem run_timers_loop_ok {Inv : router.Router Ports Routes Slots R → Prop}
     obtain ⟨o, s1, hun1, hinv1, hdec⟩ := hun self hinv
     cases o with
     | none => exact ⟨s1, by simp [hun1], hinv1⟩
-    | some hop =>
-      obtain ⟨s2, hend2, hinv2, hle⟩ := hend s1 hop hinv1
-      have hlt : measure s2 < measure self := Nat.lt_of_le_of_lt hle (hdec rfl)
-      obtain ⟨after, hih, hinvA⟩ := ih (measure s2) hlt s2 hinv2 rfl
-      exact ⟨after, by simp [hun1, hend2, hih], hinvA⟩
+    | some p =>
+      obtain ⟨hop, reason⟩ := p
+      cases reason with
+      | NoSource =>
+        obtain ⟨b1, hb1⟩ := router_has6_ok known6 hop
+        cases b1 with
+        | true =>
+          obtain ⟨after, hih, hinvA⟩ := ih (measure s1) (hdec rfl) s1 hinv1 rfl
+          exact ⟨after, by simp [hun1, hb1, hih], hinvA⟩
+        | false =>
+          obtain ⟨s2, hend2, hinv2, hle⟩ := hend s1 hop .NoSource hinv1
+          have hlt : measure s2 < measure self := Nat.lt_of_le_of_lt hle (hdec rfl)
+          obtain ⟨after, hih, hinvA⟩ := ih (measure s2) hlt s2 hinv2 rfl
+          exact ⟨after, by simp [hun1, hb1, hend2, hih], hinvA⟩
+      | NoAnswer =>
+        obtain ⟨s2, hend2, hinv2, hle⟩ := hend s1 hop .NoAnswer hinv1
+        have hlt : measure s2 < measure self := Nat.lt_of_le_of_lt hle (hdec rfl)
+        obtain ⟨after, hih, hinvA⟩ := ih (measure s2) hlt s2 hinv2 rfl
+        exact ⟨after, by simp [hun1, hend2, hih], hinvA⟩
+      | PlaceNeeded =>
+        obtain ⟨s2, hend2, hinv2, hle⟩ := hend s1 hop .PlaceNeeded hinv1
+        have hlt : measure s2 < measure self := Nat.lt_of_le_of_lt hle (hdec rfl)
+        obtain ⟨after, hih, hinvA⟩ := ih (measure s2) hlt s2 hinv2 rfl
+        exact ⟨after, by simp [hun1, hend2, hih], hinvA⟩
 
 theorem run_timers_ok {Inv : router.Router Ports Routes Slots R → Prop}
     (measure : router.Router Ports Routes Slots R → Nat)
@@ -235,8 +336,8 @@ theorem run_timers_ok {Inv : router.Router Ports Routes Slots R → Prop}
     (hun : ∀ ms s, Inv s → ∃ o s1,
       router.Router.unanswered portRoom routeRoom slotRoom rule dev s port ms = ok (o, s1) ∧
       Inv s1 ∧ (o.isSome → measure s1 < measure s))
-    (hend : ∀ s1 hop, Inv s1 → ∃ s2,
-      router.Router.end_waits portRoom routeRoom slotRoom rule dev s1 port hop = ok s2 ∧
+    (hend : ∀ s1 hop reason, Inv s1 → ∃ s2,
+      router.Router.end_waits portRoom routeRoom slotRoom rule dev s1 port hop reason = ok s2 ∧
       Inv s2 ∧ measure s2 ≤ measure s1) :
     ∃ after, router.Router.run_timers portRoom routeRoom slotRoom rule dev self port = ok after ∧
       Inv after := by
@@ -247,23 +348,38 @@ theorem run_timers_ok {Inv : router.Router Ports Routes Slots R → Prop}
   cases o with
   | none =>
     obtain ⟨after, hloop, hinvA⟩ :=
-      run_timers_loop_ok portRoom routeRoom slotRoom rule dev measure ms port (hun ms) hend
+      run_timers_loop_ok portRoom routeRoom slotRoom rule dev measure ms port (Std.Array.repeat 8#usize 0#u128) (hun ms) hend
         { self with table := back none } (hnone rfl)
-    exact ⟨after, by simp only [Std.bind_ok, hloop], hinvA⟩
+    exact ⟨after, by simp only [Std.bind_ok, Std.uncurry_apply_pair, hloop], hinvA⟩
   | some used =>
     try dsimp only
     cases hb : used.is_blocked with
     | true =>
-      obtain ⟨after, hloop, hinvA⟩ :=
-        run_timers_loop_ok portRoom routeRoom slotRoom rule dev measure ms port (hun ms) hend
-          { self with table := back (some { used with wake := 0#u64, is_blocked := false }) }
-          ((hsome used rfl).1 hb)
-      exact ⟨after, by simp only [↓reduceIte, Std.bind_ok, hloop], hinvA⟩
+      have hinv1 := (hsome used rfl).1 hb
+      by_cases how : used.link.owed_up_len != 0#usize
+      · obtain ⟨k6, hk6⟩ := used_known6_ok { used with wake := 0#u64, is_blocked := false }
+        obtain ⟨after, hloop, hinvA⟩ :=
+          run_timers_loop_ok portRoom routeRoom slotRoom rule dev measure ms port k6 (hun ms) hend
+            { self with table := back (some { used with wake := 0#u64, is_blocked := false }) } hinv1
+        exact ⟨after, by simp only [↓reduceIte, how, hk6, Std.bind_ok, Std.uncurry_apply_pair, hloop], hinvA⟩
+      · obtain ⟨after, hloop, hinvA⟩ :=
+          run_timers_loop_ok portRoom routeRoom slotRoom rule dev measure ms port (Std.Array.repeat 8#usize 0#u128) (hun ms) hend
+            { self with table := back (some { used with wake := 0#u64, is_blocked := false }) } hinv1
+        exact ⟨after, by simp only [↓reduceIte, how, Bool.false_eq_true, Std.bind_ok, Std.uncurry_apply_pair, hloop], hinvA⟩
     | false =>
-      obtain ⟨after, hloop, hinvA⟩ :=
-        run_timers_loop_ok portRoom routeRoom slotRoom rule dev measure ms port (hun ms) hend
-          { self with table := back (some used) } ((hsome used rfl).2 hb)
-      exact ⟨after, by simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok, hloop], hinvA⟩
+      have hinv1 := (hsome used rfl).2 hb
+      have hu_eq : { used with wake := used.wake, is_blocked := false } = used := by
+        cases used; simp only at hb; subst hb; rfl
+      by_cases how : used.link.owed_up_len != 0#usize
+      · obtain ⟨k6, hk6⟩ := used_known6_ok used
+        obtain ⟨after, hloop, hinvA⟩ :=
+          run_timers_loop_ok portRoom routeRoom slotRoom rule dev measure ms port k6 (hun ms) hend
+            { self with table := back (some used) } hinv1
+        exact ⟨after, by simp only [Bool.false_eq_true, ↓reduceIte, how, hu_eq, hk6, Std.bind_ok, Std.uncurry_apply_pair, hloop], hinvA⟩
+      · obtain ⟨after, hloop, hinvA⟩ :=
+          run_timers_loop_ok portRoom routeRoom slotRoom rule dev measure ms port (Std.Array.repeat 8#usize 0#u128) (hun ms) hend
+            { self with table := back (some used) } hinv1
+        exact ⟨after, by simp only [Bool.false_eq_true, ↓reduceIte, how, hu_eq, Std.bind_ok, Std.uncurry_apply_pair, hloop], hinvA⟩
 
 theorem send_from_loop_ok {InvTQ : table.Table Ports Routes → queue.Queue Slots → Prop}
     («at» : Usize) (b : Bool) (now : fictionet_stack.time.Instant) (ms : U64)

@@ -157,6 +157,20 @@ theorem places_give_up_place_extra_inv {s s' : PLink} {evicted : nd.Neighbour6} 
       exact ⟨extraSettleInv_copy hextra (h14 := hextra.now_lt_max), rfl,
         by dsimp only; omega, rfl, rfl, rfl⟩
 
+theorem places_no_source_place_extra_inv {s s' : PLink} {evicted : nd.Neighbour6} {b : Bool}
+    (hextra : ExtraSettleInv s)
+    (h : discovery.Link.no_source_place Effect.Places.placesMem s evicted = ok (b, s')) :
+    ExtraSettleInv s' ∧ s'.nd = s.nd ∧ s.owed_up_len.val ≤ s'.owed_up_len.val ∧
+      s'.medium = s.medium ∧ s'.now = s.now ∧ s'.due = s.due := by
+  cases (LinkEffect.no_source_place_effect Effect.Places.placesMem s evicted b s').mp h with
+  | idle _ => exact ⟨hextra, rfl, Nat.le_refl _, rfl, rfl, rfl⟩
+  | resolving _ _ _ hq =>
+    cases (LinkEffect.queue_up_effect Effect.Places.placesMem s _ _ b s').mp hq with
+    | full => exact ⟨hextra, rfl, Nat.le_refl _, rfl, rfl, rfl⟩
+    | queued _ _ _ _ _ _ =>
+      exact ⟨extraSettleInv_copy hextra (h14 := hextra.now_lt_max), rfl,
+        by dsimp only; omega, rfl, rfl, rfl⟩
+
 /-! ## 2. `forget6`, `fail_resolution6`, `finish_apply6`, and `apply6` -/
 
 theorem places_forget6_extra_inv {s s' : PLink} {at_ : Usize}

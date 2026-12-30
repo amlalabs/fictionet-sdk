@@ -27,7 +27,8 @@ def testParts (link : lm.State) :=
   (link.now, link.nd.own, link.nd.own_len, link.nd.retrans_ms, link.nd.dad_transmits)
 
 /-- `item` tells IP that `address` is unreachable: it did not answer, or its lookup was given up. -/
-def ToldFailed (address : U128) (item : OwedUp) : Prop := item = .Unreachable address ∨ item = .GivenUp address
+def ToldFailed (address : U128) (item : OwedUp) : Prop :=
+  item = .Unreachable address ∨ item = .NoSource address ∨ item = .GivenUp address
 
 /-- Link has queued for IP that `address` is unreachable. -/
 def FailureOwed (link : lm.State) (address : U128) : Prop := ∃ item ∈ toldUp link, ToldFailed address item
@@ -168,6 +169,12 @@ theorem give_up_place {row : nd.Neighbour6} {given : Bool}
   | resolving _ _ capacity queue => exact queue_up queue (fun _ => up_capacity_places capacity) nofun
   | idle => exact .refl a
 
+theorem no_source_place {row : nd.Neighbour6} {given : Bool}
+    (run : discovery.Link.no_source_place lm.mem a row = ok (given, b)) : TellsNone a b := by
+  cases (no_source_place_effect lm.mem _ _ _ _).mp run with
+  | resolving _ _ capacity queue => exact queue_up queue (fun _ => up_capacity_places capacity) nofun
+  | idle => exact .refl a
+
 theorem forget6 {place : Usize} (run : discovery.Link.forget6 lm.mem a place = ok b) : TellsNone a b :=
   have ⟨_, _, _, keeps⟩ := LinkLayerResCap.forget6_fields run
   of_keeps (forget6_step_kept run) keeps
@@ -224,7 +231,16 @@ theorem _root_.LinkLayerTop.FailureOwed.of_given_up {row : nd.Neighbour6} (ready
     FailureOwed b row.address := by
   cases (give_up_place_effect lm.mem _ _ _ _).mp run with
   | resolving _ _ capacity queue =>
-    exact ⟨_, by rw [told_of_queue ready.owed_up_start (up_capacity_places capacity) queue]; simp, .inr rfl⟩
+    exact ⟨_, by rw [told_of_queue ready.owed_up_start (up_capacity_places capacity) queue]; simp, .inr (.inr rfl)⟩
+  | idle not => exact absurd looks not
+
+/-- So is one ended for lack of a usable IPv6 source. -/
+theorem _root_.LinkLayerTop.FailureOwed.of_no_source {row : nd.Neighbour6} (ready : LinkReady a)
+    (looks : LinkDriven.LooksUp row) (run : discovery.Link.no_source_place lm.mem a row = ok (true, b)) :
+    FailureOwed b row.address := by
+  cases (no_source_place_effect lm.mem _ _ _ _).mp run with
+  | resolving _ _ capacity queue =>
+    exact ⟨_, by rw [told_of_queue ready.owed_up_start (up_capacity_places capacity) queue]; simp, .inr (.inl rfl)⟩
   | idle not => exact absurd looks not
 
 /-- The entry whose place a new lookup takes. -/
@@ -264,7 +280,7 @@ theorem unsendable6 {place : Usize} (run : discovery.Link.unsendable6 lm.mem a n
   obtain ⟨_, -, run⟩ := unsendable6_run run
   cases run with
   | stays | full => exact .refl a
-  | ends _ giveUp forget => exact (give_up_place giveUp).trans (forget6 forget)
+  | ends _ giveUp forget => exact (no_source_place giveUp).trans (forget6 forget)
 
 theorem neighbour_timer {row : nd.Neighbour6} (run : discovery.Link.neighbour_timer lm.mem a now row = ok b) :
     TellsNone a b := by

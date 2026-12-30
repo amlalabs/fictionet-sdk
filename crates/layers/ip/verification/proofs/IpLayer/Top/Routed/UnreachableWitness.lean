@@ -21,7 +21,7 @@ def other : U32 := 3221225988#u32
 def destination : U32 := 3325256705#u32
 
 def notice (hop : U32) : fictionet_interface_packets.AddressUnreachable (Slice U8) :=
-  { next_hop := .V4 (core.num.U32.to_be_bytes hop), silent := false, packet := slOf [] }
+  { next_hop := .V4 (core.num.U32.to_be_bytes hop), reason := .PlaceNeeded, packet := slOf [] }
 
 theorem redirect_ends : ∃ (ip : Ip Unit (Slice Cidr4) (Slice Cidr6) (Slice routes.Route4) (Slice routes.Route6)
       (Slice reasm.Slot) (Slice U8) (Slice icmp.Message) (Slice U8) (Slice PathMtu4) (Slice Pmtu6))

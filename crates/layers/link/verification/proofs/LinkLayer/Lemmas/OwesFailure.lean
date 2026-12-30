@@ -74,7 +74,7 @@ private theorem loop_spec (s : lm.State) (hop : fictionet_core.addresses.Address
     rw [ringAt, Std.bind_ok, read, Std.bind_ok]
     cases item with
     | Address _ | Parameters _ => cases hop <;> exact step rfl (by simp [readOwedUp])
-    | Unreachable failed | GivenUp failed =>
+    | Unreachable failed | NoSource failed | GivenUp failed =>
       cases hop with
       | V4 a =>
         refine step rfl (iff_of_false Bool.false_ne_true fun ⟨_, eq⟩ => ?_)

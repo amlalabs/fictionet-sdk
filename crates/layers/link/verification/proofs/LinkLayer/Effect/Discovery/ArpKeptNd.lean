@@ -38,6 +38,12 @@ theorem give_up_place_step_kept {s s' : lm.State} {ev : nd.Neighbour6} {b : Bool
   | resolving _ _ capacity queue => exact queue_up_step_kept queue fun _ => up_capacity_places capacity
   | idle => exact .kept rfl
 
+theorem no_source_place_step_kept {s s' : lm.State} {ev : nd.Neighbour6} {b : Bool}
+    (h : discovery.Link.no_source_place lm.mem s ev = ok (b, s')) : StepKept s s' := by
+  cases (LinkEffect.no_source_place_effect lm.mem s ev b s').mp h with
+  | resolving _ _ capacity queue => exact queue_up_step_kept queue fun _ => up_capacity_places capacity
+  | idle => exact .kept rfl
+
 theorem apply6_step_kept {s s' : lm.State} {now : U64} {address : U128}
     {after1 : Option nd.Entry} {actions : nd.Actions} {confirmed : discovery.Confirmed}
     (h : discovery.Link.apply6 lm.mem s now address after1 actions confirmed = ok s') :
@@ -72,7 +78,7 @@ theorem unsendable6_step_kept {s s' : lm.State} {now : U64} {place : Usize}
   obtain ⟨_, -, run⟩ := LinkEffect.unsendable6_run h
   cases run with
   | stays _ | full _ _ => exact .refl s
-  | ends _ giveUp forget => exact (give_up_place_step_kept giveUp).trans (forget6_step_kept forget)
+  | ends _ giveUp forget => exact (no_source_place_step_kept giveUp).trans (forget6_step_kept forget)
 
 theorem neighbour_timer_step_kept {s s' : lm.State} {now : U64} {n : nd.Neighbour6}
     (h : discovery.Link.neighbour_timer lm.mem s now n = ok s') : StepKept s s' := by

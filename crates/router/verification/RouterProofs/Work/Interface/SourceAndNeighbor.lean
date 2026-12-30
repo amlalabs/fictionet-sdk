@@ -14,11 +14,14 @@ import FictionetCoreCounted.addresses_Address_v4
 import FictionetCoreCounted.addresses_Address_v6
 import FictionetLayerLinkCounted.nd_Nd_resolved
 import FictionetLayerLinkCounted.nd_Nd_assigned_source_loop
+import FictionetLayerLinkCounted.nd_Nd_has_tentative_loop
 import FictionetRouterCounted.interface_Used_source_for
 import FictionetRouterCounted.interface_source_for
 import FictionetRouterCounted.interface_Used_neighbor
 import FictionetRouterCounted.interface_Used_may_ask
+import FictionetRouterCounted.interface_Used_no_source6
 import LinkWork.NeighbourCalls
+import LinkWork.Deadline
 import LinkWork.Loops.TableScans
 import LinkLayer.Inv.State.Memory
 import CoreProofs.Lemmas.CountedBound
@@ -719,5 +722,38 @@ theorem used_may_ask_work {D : Type _} (self : interface.Used D)
   | V6 _ =>
     exact (Bounded.bind (nd_assigned_source_places_work self.link.nd)
       fun _ => Bounded.pure _).mono (by omega)
+
+/-- Constant step bound for `nd::Nd::has_tentative` on `RouterLink` (`own` has 8 slots). -/
+theorem nd_has_tentative_places_work (self : RouterProofs.Effect.Places.PNd) :
+    Bounded (fictionet_layer_link.Counted.nd.Nd.has_tentative RouterProofs.Effect.Places.placesMem self)
+      (1 + (fictionet_layer_link.Counted.nd.Nd.owned.cost + 8)) := by
+  apply fictionet_layer_link.Counted.nd.Nd.has_tentative.work (N := 8)
+  intro rows native
+  unfold fictionet_layer_link.nd.Nd.owned at native
+  obtain ⟨sl, hsl, native⟩ := Library.bind_ok_inv native
+  change Array.Insts.CoreConvertAsRefSlice.as_ref self.own = ok sl at hsl
+  rw [LinkLayerState.array_as_ref_eq] at hsl
+  have hsleq := Result.ok_injective hsl
+  subst hsleq
+  simp only [core.slice.index.Slice.index,
+    core.slice.index.SliceIndexRangeToUsizeSlice.index] at native
+  split at native
+  · have heq := Result.ok_injective native
+    subst heq
+    simp only [Slice.len_val, Slice.length, Slice.from_val, List.slice_length, Array.val_to_slice,
+      self.own.property]
+    scalar_tac
+  · simp at native
+
+/-- Constant step bound for `Used::no_source6`. -/
+theorem used_no_source6_work {D : Type _} (self : interface.Used D) :
+    Bounded (Counted.interface.Used.no_source6 self)
+      (1 + (1 + (fictionet_layer_link.Counted.nd.Nd.owned.cost + 8)) +
+        (1 + (fictionet_layer_link.Counted.nd.Nd.owned.cost + 8))) := by
+  unfold Counted.interface.Used.no_source6
+  refine Bounded.bind_tick_sub ?_ (by omega)
+  refine Bounded.bind_sub (nd_assigned_source_places_work self.link.nd) (fun _ _ _ => ?_) (by omega)
+  exact (Bounded.bind (nd_has_tentative_places_work self.link.nd)
+    fun _ => Bounded.pure _).mono (by omega)
 
 end RouterProofs.Work.Interface

@@ -61,7 +61,7 @@ private theorem unsendable6_now_rs {s s' : lm.State} {now : U64} {place : Usize}
   cases ran with
   | stays _ | full _ _ => exact ⟨rfl, rfl⟩
   | ends _ giveUp forget =>
-    have told := give_up_place_now_rs giveUp
+    have told := no_source_place_now_rs giveUp
     have gone := forget6_now_rs forget
     exact ⟨gone.1.trans told.1, gone.2.trans told.2⟩
 

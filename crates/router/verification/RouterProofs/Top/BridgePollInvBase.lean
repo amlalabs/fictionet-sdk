@@ -182,6 +182,9 @@ structure PollPlacesContract : Type where
   nd_assigned_source_ok : ∀ (l : Effect.Interface.PlacesLink),
     PlacesLinkInv l →
     ∃ src, fictionet_layer_link.nd.Nd.assigned_source placesMem l.nd = ok src
+  nd_has_tentative_ok : ∀ (l : Effect.Interface.PlacesLink),
+    PlacesLinkInv l →
+    ∃ b, fictionet_layer_link.nd.Nd.has_tentative placesMem l.nd = ok b
   set_ip_addrs_now_limit : ∀ {D : Type} (u u' : interface.Used D) (now : U64)
       (cidrs : Slice IpCidr) (b : Bool),
     u.link.now.val ≤ now.val →

@@ -6,6 +6,7 @@ import FictionetRouter.Groups.interface_Used_source_for
 import FictionetRouter.Groups.interface_source_for
 import FictionetRouter.Groups.interface_Used_neighbor
 import FictionetRouter.Groups.interface_Used_may_ask
+import FictionetRouter.Groups.interface_Used_no_source6
 import FictionetRouter.Groups.interface_Used_withdraw
 import FictionetRouter.Groups.interface_Used_install
 import FictionetRouter.Groups.interface_Used_replace_loop0
@@ -101,6 +102,17 @@ theorem used_may_ask_ok {D : Type _} (self : interface.Used D)
   | V6 _ =>
     obtain ⟨src, hsrc⟩ := has
     exact ⟨src != 0#u128, by simp only [hsrc, Std.bind_ok]⟩
+
+/-- `Used::no_source6` always returns given `nd::Nd::assigned_source` and `nd::Nd::has_tentative`
+totality on `RouterLink`. -/
+theorem used_no_source6_ok {D : Type _} (self : interface.Used D)
+    (has : ∃ src, fictionet_layer_link.nd.Nd.assigned_source Places.placesMem self.link.nd = ok src)
+    (htent : ∃ t, fictionet_layer_link.nd.Nd.has_tentative Places.placesMem self.link.nd = ok t) :
+    ∃ b, interface.Used.no_source6 self = ok b := by
+  unfold interface.Used.no_source6
+  obtain ⟨src, hsrc⟩ := has
+  obtain ⟨t, ht⟩ := htent
+  exact ⟨(decide (src = 0#u128)) && (!t), by cases t <;> simp [hsrc, ht]⟩
 
 /-- `Used::withdraw` updates only `self.link`, given `Link::call` totality on `RouterLink`. -/
 theorem used_withdraw_ok {D : Type _} (self : interface.Used D) (now : U64)
@@ -341,7 +353,7 @@ theorem used_unanswered_loop_ok {D : Type _} (now : U64) (self : interface.Used 
     cases p with
     | Up report =>
       cases report with
-      | Unreachable au => exact ⟨some au.next_hop, l, rfl⟩
+      | Unreachable au => exact ⟨some (au.next_hop, au.reason), l, rfl⟩
       | Packet _ =>
         exact ih (rank l) (hdec self.link _ l hp (fun _ h => by cases h)) { self with link := l } rfl
       | Address _ =>

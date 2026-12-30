@@ -253,15 +253,19 @@ theorem bareIpConfig_pull {c₀ : _root_.Link.Calls.Config} {s : lm.State} {l h}
           | .Unreachable hop => do
               let a ← lift (core.num.U128.to_be_bytes hop)
               let s_e ← core.array.Array.index (core.ops.index.IndexSlice (core.slice.index.SliceIndexRangeFullSlice U8)) EMPTY_PACKET ()
-              ok (fictionet_core.layer.Pulled.Up (.Unreachable { next_hop := .V6 a, silent := true, packet := s_e }), popped)
+              ok (fictionet_core.layer.Pulled.Up (.Unreachable { next_hop := .V6 a, reason := .NoAnswer, packet := s_e }), popped)
+          | .NoSource hop => do
+              let a ← lift (core.num.U128.to_be_bytes hop)
+              let s_e ← core.array.Array.index (core.ops.index.IndexSlice (core.slice.index.SliceIndexRangeFullSlice U8)) EMPTY_PACKET ()
+              ok (fictionet_core.layer.Pulled.Up (.Unreachable { next_hop := .V6 a, reason := .NoSource, packet := s_e }), popped)
           | .GivenUp hop => do
               let a ← lift (core.num.U128.to_be_bytes hop)
               let s_e ← core.array.Array.index (core.ops.index.IndexSlice (core.slice.index.SliceIndexRangeFullSlice U8)) EMPTY_PACKET ()
-              ok (fictionet_core.layer.Pulled.Up (.Unreachable { next_hop := .V6 a, silent := false, packet := s_e }), popped)
+              ok (fictionet_core.layer.Pulled.Up (.Unreachable { next_hop := .V6 a, reason := .PlaceNeeded, packet := s_e }), popped)
           | .Unreachable4 hop => do
               let a ← lift (core.num.U32.to_be_bytes hop)
               let s_e ← core.array.Array.index (core.ops.index.IndexSlice (core.slice.index.SliceIndexRangeFullSlice U8)) EMPTY_PACKET ()
-              ok (fictionet_core.layer.Pulled.Up (.Unreachable { next_hop := .V4 a, silent := true, packet := s_e }), popped)) =
+              ok (fictionet_core.layer.Pulled.Up (.Unreachable { next_hop := .V4 a, reason := .NoAnswer, packet := s_e }), popped)) =
           ok (fictionet_core.layer.Pulled.Up toIp, s2) := by
         rw [mem_owed_up_ref, Std.bind_ok, hitem, Std.bind_ok, up_capacity_spec, Std.bind_ok, hst1, Std.bind_ok, hlen1, Std.bind_ok]
         rw [LinkEffect.retryAfterPop_bare lm.mem (popped := s2) inv1.medium rfl, Std.bind_ok]
@@ -272,7 +276,7 @@ theorem bareIpConfig_pull {c₀ : _root_.Link.Calls.Config} {s : lm.State} {l h}
         cases item with
         | Address rep => cases rep <;> rfl
         | Parameters par => rfl
-        | Unreachable hop | GivenUp hop => simp [toIp, queuedNotice, readOwedUp, _root_.Link.Calls.linkReading, _root_.Link.Calls.linkAddressOf, LinkLayerNdWire.to_be_bytes16_eq]
+        | Unreachable hop | NoSource hop | GivenUp hop => simp [toIp, queuedNotice, readOwedUp, _root_.Link.Calls.linkReading, _root_.Link.Calls.linkAddressOf, LinkLayerNdWire.to_be_bytes16_eq]
         | Unreachable4 hop => simp [toIp, queuedNotice, readOwedUp, _root_.Link.Calls.linkReading, _root_.Link.Calls.linkAddressOf, LinkLayerArp.to_be_bytes4_eq]
       have hrun_es := LinkLayerState.runs_append (LinkLayerProgress.runs_single_step hstep_t) (LinkLayerProgress.runs_single_step hstep_up)
       have body2 := body.extend_normal hrun_es inv2 body.used_le (xs := Machines.Calls.pulled (.Up toIp))

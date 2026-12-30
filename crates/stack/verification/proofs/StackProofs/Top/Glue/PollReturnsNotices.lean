@@ -39,6 +39,7 @@ theorem ip_notice_done {ip ip' : StackDriven.IpState im} {now : U64}
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     exact (Library.ok_pair_inj run).1.symm
   | Parameters _ =>
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run

@@ -51,7 +51,7 @@ theorem places_unsendable6_work (self : PLink) (now : U64) (place : Usize) :
   have hcost : 1 + (1 + ((1 + (fictionet_layer_link.Counted.nd.Nd.owned.cost + 8)) +
       ((1 + (fictionet_layer_link.Counted.nd.Nd.owned.cost + 8)) +
         (fictionet_layer_link.Counted.discovery.Link.ns_ready.cost +
-          (fictionet_layer_link.Counted.discovery.Link.give_up_place.cost + 64))))) ≤ 120 := by
+          (fictionet_layer_link.Counted.discovery.Link.no_source_place.cost + 64))))) ≤ 120 := by
     cost_norm; omega
   refine Bounded.mono ?_ hcost
   have src := Work.Interface.nd_assigned_source_places_work self.nd

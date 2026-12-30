@@ -36,9 +36,9 @@ theorem Unsendable.of_same {s s' : lm.State} {now : U64} {row : nd.Neighbour6} (
 inductive Unsendable6Run (s : lm.State) (now : U64) (place : Usize) (row : nd.Neighbour6) : lm.State → Prop
   | stays (sendable : ¬ Unsendable s now row) : Unsendable6Run s now place row s
   | full (unsendable : Unsendable s now row)
-      (refused : discovery.Link.give_up_place lm.mem s row = ok (false, s)) : Unsendable6Run s now place row s
+      (refused : discovery.Link.no_source_place lm.mem s row = ok (false, s)) : Unsendable6Run s now place row s
   | ends {told s' : lm.State} (unsendable : Unsendable s now row)
-      (giveUp : discovery.Link.give_up_place lm.mem s row = ok (true, told))
+      (giveUp : discovery.Link.no_source_place lm.mem s row = ok (true, told))
       (forget : discovery.Link.forget6 lm.mem told place = ok s') : Unsendable6Run s now place row s'
 
 theorem unsendable6_run {s s' : lm.State} {now : U64} {place : Usize}
@@ -65,7 +65,7 @@ theorem unsendable6_run {s s' : lm.State} {now : U64} {place : Usize}
     cases told with
     | true => exact .ends unsendable giveUp rest
     | false =>
-      obtain rfl := (give_up_place_fields giveUp).2.2.2.2.1 rfl
+      obtain rfl := (no_source_place_fields giveUp).2.2.2.2.1 rfl
       obtain rfl := Library.ok_inj rest
       exact .full unsendable giveUp
   · rename_i stays

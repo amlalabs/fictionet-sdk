@@ -22,7 +22,7 @@ variable {a b c popped : lm.State} {now : U64} {item : OwedUp}
 
 /-- What goes up to IP is that the lookup of an IPv6 address was given up. No router was silent. -/
 def GivenUp6 (up : fictionet_interface_packets.ToIp (Slice U8)) : Prop :=
-  ∃ hop packet, up = .Unreachable { next_hop := .V6 hop, silent := false, packet }
+  ∃ hop packet, up = .Unreachable { next_hop := .V6 hop, reason := .PlaceNeeded, packet }
 
 namespace LinkSettled
 

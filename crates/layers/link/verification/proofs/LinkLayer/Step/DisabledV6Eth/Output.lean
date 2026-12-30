@@ -752,7 +752,7 @@ theorem disabled_pull {c : _root_.Link.Calls.Config} {s : lm.State} {l h} (now :
       · cases item with
         | Address report => cases report <;> rfl
         | Parameters _ => rfl
-        | Unreachable hop | GivenUp hop =>
+        | Unreachable hop | NoSource hop | GivenUp hop =>
           simp [queuedNotice, readOwedUp, _root_.Link.Calls.linkReading,
             _root_.Link.Calls.linkAddressOf, LinkLayerNdWire.to_be_bytes16_eq]
         | Unreachable4 hop =>

@@ -145,8 +145,9 @@ theorem end_waits_poll_ok {numPorts : Nat} {routes : Routes}
     (hPorts : Keeps portRoom portsIn) (hRoutes : Keeps routeRoom routesIn) (hSlots : Keeps slotRoom slotsIn)
     (hRep : Replying rule) (hWork : Working driver) (hPlaces : PollPlacesContract)
     {s : router.Router Ports Routes Slots R} (port : Usize) (lost : fictionet_core.addresses.Address)
+    (reason : fictionet_interface_packets.UnreachableReason)
     (hs : PollInv portsIn slotsIn slots numPorts routes s) (hlent : s.is_lent = false) :
-    ∃ after, router.Router.end_waits portRoom routeRoom slotRoom rule (recording driver) s port lost = ok after ∧
+    ∃ after, router.Router.end_waits portRoom routeRoom slotRoom rule (recording driver) s port lost reason = ok after ∧
       PollInv portsIn slotsIn slots numPorts routes after ∧ after.is_lent = false := by
   obtain ⟨allSl, _, _, _, hlen0⟩ := Room.all_spec hSlots slots
   have hqcBase := pollQueueStepContract driver portRoom routeRoom slotRoom portsIn slotsIn slots rule
@@ -180,13 +181,27 @@ theorem end_waits_poll_ok {numPorts : Nat} {routes : Routes}
           | none => rw [hg] at hu; cases hu
           | some prt => rw [hg, Option.bind_some] at hu; exact (hx.1.reach.base.ports_inv prt (List.mem_of_getElem? hg) used hu).2
         exact Effect.Interface.used_may_ask_ok used a (hPlaces.nd_assigned_source_ok used.link hlink))
+    (fun x p hx => by
+      unfold router.Router.no_source6
+      obtain ⟨sl, _, hslVal, hport⟩ := Table.port_spec hPorts routeRoom x.table p
+      rw [hport, Effect.Interface.at_ok, hslVal, Std.bind_ok]
+      cases hu : (portsIn x.table.ports)[p.val]?.bind (·.used) with
+      | none => exact ⟨false, rfl⟩
+      | some used =>
+        have hlink : PlacesLinkInv used.link := by
+          cases hg : (portsIn x.table.ports)[p.val]? with
+          | none => rw [hg] at hu; cases hu
+          | some prt => rw [hg, Option.bind_some] at hu; exact (hx.1.reach.base.ports_inv prt (List.mem_of_getElem? hg) used hu).2
+        exact Effect.Interface.used_no_source6_ok used
+          (hPlaces.nd_assigned_source_ok used.link hlink)
+          (hPlaces.nd_has_tentative_ok used.link hlink))
     (fun hop a => Table.leads_to_ok hop a Effect.Kinds.same_ok)
     (fun x pl wa hx hvp => by
       obtain ⟨nxt, x', hf, hx', hl', hvp'⟩ :=
         fail_poll_ok driver portRoom routeRoom slotRoom portsIn routesIn slotsIn slots rule
           hPorts hRoutes hSlots hRep hWork hPlaces pl wa hx.1 hx.2 hvp
       exact ⟨nxt, x', hf, ⟨hx', hl'⟩, hvp'⟩)
-    s port lost ⟨hs, hlent⟩
+    s port lost reason ⟨hs, hlent⟩
   exact ⟨after, hew, hafter, hlentA⟩
 
 private def portUnansweredMeasure (hPlaces : PollPlacesContract) (port : Usize)
@@ -251,15 +266,15 @@ theorem run_timers_poll_ok {numPorts : Nat} {routes : Routes}
     obtain ⟨_, rfl⟩ := Library.ok_pair_inj (hpm0.symm.trans hpm'); rfl
   let InvL (x : router.Router Ports Routes Slots R) : Prop :=
     PollInv portsIn slotsIn slots numPorts routes x ∧ x.is_lent = false ∧ x.table.now = s.table.now
-  have hrun : ∀ t0, PollInv portsIn slotsIn slots numPorts routes { s with table := t0 } →
+  have hrun : ∀ t0 known6, PollInv portsIn slotsIn slots numPorts routes { s with table := t0 } →
       t0.now = s.table.now →
       ∃ after, router.Router.run_timers_loop portRoom routeRoom slotRoom rule (recording driver)
-        ms { s with table := t0 } port = ok after ∧
+        ms { s with table := t0 } port known6 = ok after ∧
       PollInv portsIn slotsIn slots numPorts routes after ∧ after.is_lent = false := by
-    intro t0 hs0 hnow0
+    intro t0 known6 hs0 hnow0
     obtain ⟨after, hloop, hafter, hlentA, _⟩ :=
       Effect.Router.run_timers_loop_ok portRoom routeRoom slotRoom rule (recording driver) (Inv := InvL)
-        (portUnansweredMeasure portsIn hPlaces port) ms port
+        (portUnansweredMeasure portsIn hPlaces port) ms port known6
         (fun x hx => by
           unfold router.Router.unanswered
           obtain ⟨o, back, hpm, hnone, hsome⟩ :=
@@ -306,10 +321,10 @@ theorem run_timers_poll_ok {numPorts : Nat} {routes : Routes}
             dsimp only
             rw [hgetOld, hgetNew]
             exact hdec hsome1)
-        (fun x hop hx => by
+        (fun x hop reason hx => by
           obtain ⟨x2, hew, hx2, hl2⟩ :=
             end_waits_poll_ok driver portRoom routeRoom slotRoom portsIn routesIn slotsIn slots rule
-              hPorts hRoutes hSlots hRep hWork hPlaces port hop hx.1 hx.2.1
+              hPorts hRoutes hSlots hRep hWork hPlaces port hop reason hx.1 hx.2.1
           obtain ⟨hnow2, hsl, _⟩ :=
             end_waits_sameLinks driver portRoom routeRoom slotRoom portsIn slotsIn rule hPorts hSlots hew
           exact ⟨x2, hew, ⟨hx2, hl2, hnow2.trans hx.2.2⟩,
@@ -321,15 +336,23 @@ theorem run_timers_poll_ok {numPorts : Nat} {routes : Routes}
   cases o0 with
   | none =>
     dsimp only; rw [Std.bind_ok]
-    exact hrun (back0 none) (hnone0 rfl) (hnowBack0 none)
+    exact hrun (back0 none) _ (hnone0 rfl) (hnowBack0 none)
   | some used =>
     obtain ⟨hmtu, hlink, hextra, hnowL, hlim, hupd⟩ := hsome0 used rfl
     dsimp only
     by_cases hb : used.is_blocked = true
-    · rw [ite_eq_left hb, Std.bind_ok]
-      exact hrun _ (hupd _ hmtu hlink hextra hnowL hlim) (hnowBack0 _)
-    · rw [ite_eq_right hb, Std.bind_ok]
-      exact hrun _ (hupd used hmtu hlink hextra hnowL hlim) (hnowBack0 _)
+    · by_cases how : used.link.owed_up_len != 0#usize
+      · obtain ⟨k6, hk6⟩ := Effect.Router.used_known6_ok { used with wake := 0#u64, is_blocked := false }
+        simp only [ite_eq_left hb, ite_eq_left how, hk6, Std.bind_ok, Std.uncurry_apply_pair]
+        exact hrun _ k6 (hupd _ hmtu hlink hextra hnowL hlim) (hnowBack0 _)
+      · simp only [ite_eq_left hb, ite_eq_right how, Std.bind_ok, Std.uncurry_apply_pair]
+        exact hrun _ _ (hupd _ hmtu hlink hextra hnowL hlim) (hnowBack0 _)
+    · by_cases how : used.link.owed_up_len != 0#usize
+      · obtain ⟨k6, hk6⟩ := Effect.Router.used_known6_ok used
+        simp only [ite_eq_right hb, ite_eq_left how, hk6, Std.bind_ok, Std.uncurry_apply_pair]
+        exact hrun _ k6 (hupd used hmtu hlink hextra hnowL hlim) (hnowBack0 _)
+      · simp only [ite_eq_right hb, ite_eq_right how, Std.bind_ok, Std.uncurry_apply_pair]
+        exact hrun _ _ (hupd used hmtu hlink hextra hnowL hlim) (hnowBack0 _)
 
 end PollTimers
 

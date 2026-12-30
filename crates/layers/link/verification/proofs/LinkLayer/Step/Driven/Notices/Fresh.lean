@@ -33,6 +33,18 @@ theorem give_up_told {s s1 : lm.State} {row : nd.Neighbour6} {given : Bool}
   | idle not =>
     refine ⟨.refl _ _, .refl _ _, id, fun _ => Nat.le_add_right _ _⟩
 
+/-- Ending an unsendable lookup queues a notice when its lookup is still under way. -/
+theorem no_source_told {s s1 : lm.State} {row : nd.Neighbour6} {given : Bool}
+    (giveUp : discovery.Link.no_source_place lm.mem s row = ok (given, s1)) :
+    LinkRecord.Keeps [.owedUp, .owedUpLen] s s1 ∧ Told s s1 (if given ∧ LooksUp row then 1 else 0) := by
+  cases (no_source_place_effect lm.mem s row given s1).mp giveUp with
+  | resolving waits live capacity queue =>
+    refine ⟨queue_up_keeps_parts lm.mem queue, ?_⟩
+    have told := queue_up_told queue (LinkLayerArp.up_capacity_places capacity)
+    simpa only [show LooksUp row from ⟨waits, live⟩, and_true] using told
+  | idle not =>
+    refine ⟨.refl _ _, .refl _ _, id, fun _ => Nat.le_add_right _ _⟩
+
 theorem note_ns_evicted_kept {a b : lm.State} {row : nd.Neighbour6}
     (run : discovery.Link.note_ns_evicted lm.mem a row = ok b) :
     LinkRecord.Keeps [.ndNsUnheld] a b ∧ CountKept a b := by

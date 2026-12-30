@@ -313,6 +313,17 @@ theorem places_give_up_place_inv {s s' : PLink} {evicted : nd.Neighbour6} {b : B
     obtain rfl := Library.ok_inj hcap
     exact places_queue_up_inv_now hinv (by decide) hq
 
+theorem places_no_source_place_inv {s s' : PLink} {evicted : nd.Neighbour6} {b : Bool}
+    (hinv : PlacesLinkInv s)
+    (h : discovery.Link.no_source_place Effect.Places.placesMem s evicted = ok (b, s')) :
+    PlacesLinkInv s' ∧ s'.now = s.now := by
+  cases (LinkEffect.no_source_place_effect Effect.Places.placesMem s evicted b s').mp h with
+  | idle => exact ⟨hinv, rfl⟩
+  | resolving _ _ hcap hq =>
+    rw [Effect.Interface.places_up_capacity_eq] at hcap
+    obtain rfl := Library.ok_inj hcap
+    exact places_queue_up_inv_now hinv (by decide) hq
+
 theorem places_fail_resolution6_inv {s s' : PLink} {now : U64} {address : U128}
     (hinv : PlacesLinkInv s)
     (h : discovery.Link.fail_resolution6 Effect.Places.placesMem s now address = ok s') :
@@ -434,7 +445,7 @@ theorem places_unsendable6_inv {s s' : PLink} {now : U64} {place : Usize}
   obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
   split at h
   · obtain ⟨⟨b3, s1⟩, hgive, h⟩ := Library.bind_ok_inv h; simp only [Std.uncurry_apply_pair] at h
-    obtain ⟨h1, hnow1⟩ := places_give_up_place_inv hinv hgive
+    obtain ⟨h1, hnow1⟩ := places_no_source_place_inv hinv hgive
     cases b3 with
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at h

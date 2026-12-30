@@ -287,7 +287,7 @@ theorem bare_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
         cases item with
         | Address rep => cases rep <;> rfl
         | Parameters par => rfl
-        | Unreachable hop | GivenUp hop =>
+        | Unreachable hop | NoSource hop | GivenUp hop =>
           simp [toIp, queuedNotice, readOwedUp, _root_.Link.Calls.linkReading, _root_.Link.Calls.linkAddressOf,
             LinkLayerNdWire.to_be_bytes16_eq]
         | Unreachable4 hop =>

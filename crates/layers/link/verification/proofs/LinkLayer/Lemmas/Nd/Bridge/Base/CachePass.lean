@@ -50,7 +50,7 @@ theorem unsendable6_pure {s : lm.State} (pure : CachePure s) {place : Usize} {ro
   cases steps with
   | stays sendable => exact .stays fun ends => sendable ends.1
   | full _ refused =>
-    cases (give_up_place_effect lm.mem s row false s).mp refused with
+    cases (no_source_place_effect lm.mem s row false s).mp refused with
     | resolving looked live capacity queue =>
       obtain rfl := Library.ok_inj ((up_capacity_spec s).symm.trans capacity)
       cases (queue_up_effect lm.mem _ _ _ _ _).mp queue with
@@ -58,7 +58,7 @@ theorem unsendable6_pure {s : lm.State} (pure : CachePure s) {place : Usize} {ro
   | @ends told _ unsendable giveUp forget =>
     obtain ⟨_, _, emptied, forgot⟩ := forget6_fields forget
     have ups := congrArg UScalar.val forgot.owed_up_len
-    cases (give_up_place_effect lm.mem s row true told).mp giveUp with
+    cases (no_source_place_effect lm.mem s row true told).mp giveUp with
     | idle other =>
       exact .ends ⟨unsendable, fun looked live => absurd ⟨looked, live⟩ other⟩ emptied forgot.mono
         (fun looked live => absurd ⟨looked, live⟩ other) ⟨by rw [ups], by rw [ups, places]; exact pure.owed_up_len_le⟩

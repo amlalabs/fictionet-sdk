@@ -173,12 +173,12 @@ private theorem places_owes_failure_tight (self : PLink) (hop : fictionet_core.a
         · cases hop with
           | V4 _ =>
             cases ou with
-            | Address _ | Parameters _ | Unreachable _ | GivenUp _ => exact Bounded.pure_le _ _
+            | Address _ | Parameters _ | Unreachable _ | NoSource _ | GivenUp _ => exact Bounded.pure_le _ _
             | Unreachable4 _ => apply Bounded.bind_lift; intro _ _; exact Bounded.pure_le _ _
           | V6 _ =>
             cases ou with
             | Address _ | Parameters _ | Unreachable4 _ => exact Bounded.pure_le _ _
-            | Unreachable _ | GivenUp _ => apply Bounded.bind_lift; intro _ _; exact Bounded.pure_le _ _
+            | Unreachable _ | NoSource _ | GivenUp _ => apply Bounded.bind_lift; intro _ _; exact Bounded.pure_le _ _
         bound_ite
         · exact Bounded.pure_le _ _
         · apply Bounded.bind_lift; intro k1 hk1

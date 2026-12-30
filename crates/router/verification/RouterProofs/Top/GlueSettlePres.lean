@@ -519,7 +519,7 @@ theorem places_call_extra_inv {s s' : PLink} {now : U64}
 
 /-- `Used::unanswered` preserves `ExtraSettleInv` on `self.link`. -/
 theorem places_used_unanswered_extra_inv {D : Type _} {self after : interface.Used D} {now : U64}
-    {o : Option fictionet_core.addresses.Address}
+    {o : Option (fictionet_core.addresses.Address × fictionet_interface_packets.UnreachableReason)}
     (hinv : PlacesLinkInv self.link) (hextra : ExtraSettleInv self.link)
     (h : interface.Used.unanswered self now = ok (o, after)) :
     ExtraSettleInv after.link := by

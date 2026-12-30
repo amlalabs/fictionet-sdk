@@ -707,7 +707,7 @@ theorem places_prepare_inv_full {s s' : PLink} {now : U64}
 
 /-- `Used::unanswered` unconditionally preserves `PlacesLinkInv` on `RouterLink`. -/
 theorem places_used_unanswered_inv_full {D : Type _} {self after : interface.Used D} {now : U64}
-    {o : Option fictionet_core.addresses.Address}
+    {o : Option (fictionet_core.addresses.Address × fictionet_interface_packets.UnreachableReason)}
     (hinv : PlacesLinkInv self.link)
     (h : interface.Used.unanswered self now = ok (o, after)) :
     PlacesLinkInv after.link :=

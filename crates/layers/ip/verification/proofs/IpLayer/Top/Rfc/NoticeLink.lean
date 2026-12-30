@@ -74,9 +74,9 @@ theorem notice_unreachable (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (hrel : IpRelHosts mem H c₀ e4 g4 g6 ct s l h) :
     IpArrives mem H c₀ e4 g4 g6 ct s l h now (.Unreachable u_) := by
   obtain ⟨c, e6, gateway, q, rel⟩ := hrel
-  let ev := Whole.Ev.linkUnreachable (RfcFormIpReading.ipAddrOf u_.next_hop) u_.silent
+  let ev := Whole.Ev.linkUnreachable (RfcFormIpReading.ipAddrOf u_.next_hop) (IpEffect.isNoAnswer u_.reason)
   obtain ⟨s1, given, clock, hids1, inv⟩ := IpLayerDropTo.unreachable_spec mem c e4 e6 g4 g6 s q rel.inv u_.next_hop
-  obtain ⟨runs, host⟩ := rel.snoc (step_hopLost _ q u_.next_hop u_.silent rel.inv.owed.sameWay) (by not_reconfig) (by not_sets_host)
+  obtain ⟨runs, host⟩ := rel.snoc (step_hopLost _ q u_.next_hop (IpEffect.isNoAnswer u_.reason) rel.inv.owed.sameWay) (by not_reconfig) (by not_sets_host)
     (.kept rfl hids1 clock)
   have latest : (Whole.wholeAnyIds4 H ipChoices).latest (l ++ [ev]) = (Whole.wholeAnyIds4 H ipChoices).latest l := by
     rw [latest_append, latest_singleton_none _ _ rfl]; simp
@@ -85,11 +85,11 @@ theorem notice_unreachable (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     { runs, host, inv, v6_entries := rel.v6_entries, now_eq := by rw [clock, latest]; exact rel.now_eq
       aged := by rw [clock]; exact rel.aged
       kept := kept_step runs.runs rel.kept
-        (by simp [Machines.Calls.tookBelow, Machines.Calls.answer, RfcFormIpReading.ipReading, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps, ev])
+        (by cases hr : u_.reason <;> simp [hr, Machines.Calls.tookBelow, Machines.Calls.answer, RfcFormIpReading.ipReading, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps, ev, IpEffect.isNoAnswer])
         (by simp [Machines.Calls.tookAbove, Machines.Calls.answer, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps, ev])
         (by simp [Machines.Calls.ups, Machines.Calls.answer, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps, ev])
         (by simp [Machines.Calls.downs, Machines.Calls.answer, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps, ev]) }
-  obtain ⟨s2, es, q2, left, rel2, at_⟩ := rel1.after_silence u_.silent now u_.next_hop
+  obtain ⟨s2, es, q2, left, rel2, at_⟩ := rel1.after_silence (IpEffect.isNoAnswer u_.reason) now u_.next_hop
   obtain ⟨s', lower, same, inv'⟩ := ipInv_lower_progress rel2.inv
   have at_ : (Whole.wholeAnyIds4 H ipChoices).At ((Whole.wholeAnyIds4 H ipChoices).clock l now) (ev :: es) := by
     rw [Machines.Rfc.clock, latest] at at_

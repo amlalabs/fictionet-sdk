@@ -531,7 +531,7 @@ theorem places_pull_step {s s' : PLink} {now : U64}
         | Parameters par =>
           dsimp only at hrun; obtain ⟨heq, hd11⟩ := _root_.Counted.run_pure_value_ok hrun
           obtain ⟨hp, hs'⟩ := Prod.mk.inj heq; exact ⟨hd11, hs', _, hp⟩
-        | Unreachable hop | GivenUp hop =>
+        | Unreachable hop | NoSource hop | GivenUp hop =>
           dsimp only at hrun
           obtain ⟨_, f0, f1, hf0, hrun, hfe0⟩ := _root_.Counted.run_bind_inv_explicit hrun
           obtain ⟨_, f2, f3, hf2, hrun, hfe2⟩ := _root_.Counted.run_bind_inv_explicit hrun

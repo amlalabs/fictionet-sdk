@@ -28,19 +28,19 @@ theorem unsendable6_ok (s : lm.State) (now : U64) (place : Usize) {row : nd.Neig
   obtain rfl : row = _ := value.symm.trans (by simpa [cache_slice_val] using found.symm)
   obtain ⟨tests, test, -⟩ := has_tentative_spec s.nd own
   have ends : ∃ s', (do
-      let (told, s₁) ← discovery.Link.give_up_place lm.mem s row
+      let (told, s₁) ← discovery.Link.no_source_place lm.mem s row
       if told then discovery.Link.forget6 lm.mem s₁ place else ok s₁) = ok s' := by
     by_cases looked : row.entry.reach = .Incomplete ∧ row.failed = false
     · by_cases room : s.owed_up_len.val < s.owed_up.val.length
-      · obtain ⟨told, post⟩ := queue_up_spec s (.GivenUp row.address) s.owed_up.to_slice.len start (by simp) (by simpa using room)
-        rw [(give_up_place_effect lm.mem s row true told).mpr (.resolving looked.1 looked.2 (up_capacity_spec s) post.run)]
+      · obtain ⟨told, post⟩ := queue_up_spec s (.NoSource row.address) s.owed_up.to_slice.len start (by simp) (by simpa using room)
+        rw [(no_source_place_effect lm.mem s row true told).mpr (.resolving looked.1 looked.2 (up_capacity_spec s) post.run)]
         obtain ⟨_, -, forget⟩ := forget6_spec told place (row := row) (by rw [post.frame]; exact read)
         exact ⟨_, by simpa using forget⟩
-      · have full := (queue_up_effect lm.mem s (.GivenUp row.address) s.owed_up.to_slice.len false s).mpr
+      · have full := (queue_up_effect lm.mem s (.NoSource row.address) s.owed_up.to_slice.len false s).mpr
           (.full (by simpa using room))
-        rw [(give_up_place_effect lm.mem s row false s).mpr (.resolving looked.1 looked.2 (up_capacity_spec s) full)]
+        rw [(no_source_place_effect lm.mem s row false s).mpr (.resolving looked.1 looked.2 (up_capacity_spec s) full)]
         exact ⟨s, by simp⟩
-    · rw [(give_up_place_effect lm.mem s row true s).mpr (.idle looked)]
+    · rw [(no_source_place_effect lm.mem s row true s).mpr (.idle looked)]
       obtain ⟨_, -, forget⟩ := forget6_spec s place read
       exact ⟨_, by simpa using forget⟩
   unfold discovery.Link.unsendable6 discovery.Link.ns_ready
@@ -61,10 +61,10 @@ structure LetGo (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Link.C
 variable {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State} {row : nd.Neighbour6}
 
 theorem let_go {told : lm.State} (inv : StateInv c s q) (live : row.failed = false)
-    (run : discovery.Link.give_up_place lm.mem s row = ok (true, told)) : LetGo c s q row told := by
+    (run : discovery.Link.no_source_place lm.mem s row = ok (true, told)) : LetGo c s q row told := by
   have reach : (readEntry row.entry).reach = .incomplete ↔ row.entry.reach = .Incomplete := by
     cases is : row.entry.reach <;> simp [readEntry, readReach, is]
-  cases (give_up_place_effect lm.mem s row true told).mp run with
+  cases (no_source_place_effect lm.mem s row true told).mp run with
   | idle other =>
     have other : (readEntry row.entry).reach ≠ .incomplete := fun looked => other ⟨reach.mp looked, live⟩
     exact ⟨rfl, le_rfl, fun looked => absurd looked other, by rw [ite_eq_right other, List.append_nil]; exact inv⟩
@@ -72,7 +72,7 @@ theorem let_go {told : lm.State} (inv : StateInv c s q) (live : row.failed = fal
     obtain rfl := Library.ok_inj ((up_capacity_spec s).symm.trans capacity)
     have room : s.owed_up_len.val < s.owed_up.val.length := by
       cases (queue_up_effect lm.mem _ _ _ _ _).mp queue with | queued room => simpa using room
-    obtain ⟨_, post⟩ := queue_up_spec s (.GivenUp row.address) s.owed_up.to_slice.len inv.owed_up_start_lt
+    obtain ⟨_, post⟩ := queue_up_spec s (.NoSource row.address) s.owed_up.to_slice.len inv.owed_up_start_lt
       (by simp) (by simpa using room)
     obtain ⟨-, rfl⟩ := Prod.mk.inj (Library.ok_inj (queue.symm.trans post.run))
     have longer := post.len_eq

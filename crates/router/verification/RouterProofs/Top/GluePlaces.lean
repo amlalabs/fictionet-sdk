@@ -76,7 +76,7 @@ theorem places_used_unanswered_ok_inv_now {D : Type} (hm : PlacesPollMeasures)
           hm.pull_up_dec cur.link l ms report hcur hcurEx hp
         cases report with
         | Unreachable au =>
-          exact ⟨some au.next_hop, l, rfl, hlinv, hlextra, hlnow, fun _ => hdec⟩
+          exact ⟨some (au.next_hop, au.reason), l, rfl, hlinv, hlextra, hlnow, fun _ => hdec⟩
         | Packet _ | Address _ | Parameters _ =>
           obtain ⟨o, l', hrec, hl'inv, hl'ex, hl'now, hrec_dec⟩ :=
             ih (hm.unansweredMeasure l) (hk ▸ hdec) { cur with link := l } hlinv hlextra rfl
@@ -124,6 +124,7 @@ def pollPlacesContract_of_measures (hm : PlacesPollMeasures) :
   supports_family_ok l a _ := places_supports_family_ok l a
   nd_resolved_ok l a _ := places_nd_resolved_ok l.nd a
   nd_assigned_source_ok l hinv := places_nd_assigned_source_ok l.nd hinv.own_len_le
+  nd_has_tentative_ok l hinv := places_nd_has_tentative_ok l.nd hinv.own_len_le
   set_ip_addrs_now_limit u u' now cidrs b hnow h :=
     places_set_ip_addrs_now_limit u u' now cidrs b hnow h
 

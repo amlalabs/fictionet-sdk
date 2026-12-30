@@ -129,7 +129,7 @@ private theorem places_owes_failure_loop_ok (start len : Usize)
     cases hop with
     | V4 a =>
       cases ou with
-      | Address _ | Parameters _ | Unreachable _ | GivenUp _ =>
+      | Address _ | Parameters _ | Unreachable _ | NoSource _ | GivenUp _ =>
         simp only [Std.bind_ok]; exact hcont false
       | Unreachable4 failed =>
         simp only [lift, Std.bind_ok]; exact hcont (decide (failed = core.num.U32.from_be_bytes a))
@@ -137,7 +137,7 @@ private theorem places_owes_failure_loop_ok (start len : Usize)
       cases ou with
       | Address _ | Parameters _ | Unreachable4 _ =>
         simp only [Std.bind_ok]; exact hcont false
-      | Unreachable failed | GivenUp failed =>
+      | Unreachable failed | NoSource failed | GivenUp failed =>
         simp only [lift, Std.bind_ok]; exact hcont (decide (failed = core.num.U128.from_be_bytes a))
 
 theorem places_owes_failure_ok (s : PLink) (hop : fictionet_core.addresses.Address)
@@ -622,6 +622,19 @@ theorem places_give_up_place_ok (s : PLink) (ev : nd.Neighbour6) (hinv : PlacesL
     | false =>
       simp only [Effect.Interface.places_up_capacity_eq, Std.bind_ok]
       obtain ⟨b, s', run, _⟩ := places_queue_up_ok s (.GivenUp ev.address) 32#usize hinv (Nat.le_refl _)
+      exact ⟨b, s', run⟩
+
+theorem places_no_source_place_ok (s : PLink) (ev : nd.Neighbour6) (hinv : PlacesLinkInv s) :
+    ∃ b s', discovery.Link.no_source_place Effect.Places.placesMem s ev = ok (b, s') := by
+  unfold discovery.Link.no_source_place
+  cases ev.entry.reach with
+  | Reachable | Stale | Delay | Probe => exact ⟨true, s, by simp [Std.bind_ok]⟩
+  | Incomplete =>
+    cases ev.failed with
+    | true => exact ⟨true, s, by simp [Std.bind_ok]⟩
+    | false =>
+      simp only [Effect.Interface.places_up_capacity_eq, Std.bind_ok]
+      obtain ⟨b, s', run, _⟩ := places_queue_up_ok s (.NoSource ev.address) 32#usize hinv (Nat.le_refl _)
       exact ⟨b, s', run⟩
 
 theorem places_drop_owed_na_to_ok (s : PLink) (dst : U128) (hinv : PlacesLinkInv s) :

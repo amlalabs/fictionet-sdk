@@ -57,7 +57,8 @@ theorem used_unanswered_loop_frame {D : Type _} (now : U64) :
 /-- Unconditional frame lemma for `Used::unanswered`: only `self.link` changes (in particular
 `after.device = self.device`). -/
 theorem used_unanswered_frame {D : Type _} (self : interface.Used D) (now : U64)
-    {o : Option fictionet_core.addresses.Address} {after : interface.Used D}
+    {o : Option (fictionet_core.addresses.Address × fictionet_interface_packets.UnreachableReason)}
+    {after : interface.Used D}
     (h : interface.Used.unanswered self now = ok (o, after)) :
     after = { self with link := after.link } := by
   unfold interface.Used.unanswered at h
@@ -103,7 +104,7 @@ theorem used_unanswered_loop_inv {D : Type _} (now : U64)
 
 /-- `Used::unanswered` preserves `PlacesLinkInv` given `Link::pull` preservation. -/
 theorem used_unanswered_inv {D : Type _} {self after : interface.Used D} {now : U64}
-    {o : Option fictionet_core.addresses.Address}
+    {o : Option (fictionet_core.addresses.Address × fictionet_interface_packets.UnreachableReason)}
     (hinv : PlacesLinkInv self.link)
     (hpull : ∀ l p l', PlacesLinkInv l →
       Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull

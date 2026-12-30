@@ -647,7 +647,8 @@ private theorem pass_made_false_sameLinks (hPorts : Keeps portRoom portsIn) (hSl
 
 theorem end_waits_sameLinks (hPorts : Keeps portRoom portsIn) (hSlots : Keeps slotRoom slotsIn)
     {s s' : router.Router Ports Routes Slots R} {port : Usize} {lost : fictionet_core.addresses.Address}
-    (h : router.Router.end_waits portRoom routeRoom slotRoom rule (recording driver) s port lost = ok s') :
+    {reason : fictionet_interface_packets.UnreachableReason}
+    (h : router.Router.end_waits portRoom routeRoom slotRoom rule (recording driver) s port lost reason = ok s') :
     s'.table.now = s.table.now ∧ SameLinks (portsIn s.table.ports) (portsIn s'.table.ports) ∧
     (slotsIn s'.queue.slots).length = (slotsIn s.queue.slots).length := by
   have hfailSL : ∀ (s0 s1 : router.Router Ports Routes Slots R) place wa next,

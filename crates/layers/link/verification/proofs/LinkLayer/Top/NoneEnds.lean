@@ -202,8 +202,10 @@ theorem step (kept : NoneEnds now a b) (ready : LinkReady b) (tested : Tested b 
         · exact Bool.false_ne_true (looks.2.symm.trans failed)
         · exact nomatch looks.1.symm.trans probe
         · exact (kept.waits row member some_ looks).sendable ends
-      obtain ⟨routers, told⟩ := queues ready
-      rw [gone_idle idle] at told
+      have ⟨routers, told⟩ : c.nd.routers = b.nd.routers ∧ toldUp c = toldUp b ++ [] := by
+        rcases queues with queues | queues
+        · obtain ⟨r, t⟩ := queues ready; rw [gone_idle idle] at t; exact ⟨r, t⟩
+        · obtain ⟨r, t⟩ := queues ready; rw [goneNoSource_idle idle] at t; exact ⟨r, t⟩
       refine kept.written rows write tells routers told nofun ?_ (absurd none_) (absurd none_)
       rw [List.length_nil, Nat.zero_add]
       refine places_mono routers source fun sourced _ _ lived => lived.set read write fun _ live => ?_

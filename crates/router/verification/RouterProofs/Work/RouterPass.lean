@@ -1,4 +1,5 @@
 import FictionetRouterCounted.router_Router_may_ask
+import FictionetRouterCounted.router_Router_no_source6
 import FictionetRouterCounted.router_Router_unanswered
 import FictionetRouterCounted.router_Router_is_for_many
 import FictionetRouterCounted.router_Router_better_hop
@@ -48,6 +49,23 @@ theorem router.Router.may_ask.work_le {Ports Routes Slots R D : Type} {MTU : Usi
   cases o with
   | none => exact Bounded.pure_le _ _
   | some used => exact (hask used).mono (by omega)
+
+theorem router.Router.no_source6.work_le {Ports Routes Slots R D : Type} {MTU : Usize}
+    (portRoom : room.Room Ports (interface.Port D))
+    (routeRoom : room.Room Routes (Usize × fictionet_net.iface.types.Route))
+    (slotRoom : room.Room Slots (memory.Slot MTU))
+    (rule : rules.Rule R) (dev : fictionet_stack.device.Device D)
+    (self : router.Router Ports Routes Slots R) (port : Usize) {Kns : Nat}
+    (hns : ∀ used : interface.Used D, Bounded (interface.Used.no_source6 used) Kns) :
+    Bounded (router.Router.no_source6 portRoom routeRoom slotRoom rule dev self port)
+      (1 + table.Table.port.cost + Kns) := by
+  unfold router.Router.no_source6
+  refine Bounded.bind_tick_sub ?_ (by omega)
+  refine Bounded.bind_sub (table.Table.port.bounded portRoom routeRoom self.table port)
+    (fun o _ _ => ?_) (by omega)
+  cases o with
+  | none => exact Bounded.pure_le _ _
+  | some used => exact (hns used).mono (by omega)
 
 theorem router.Router.unanswered.work_le {Ports Routes Slots R D : Type} {MTU : Usize}
     (portRoom : room.Room Ports (interface.Port D))
@@ -575,16 +593,27 @@ theorem router.Router.end_waits.work_le {Ports Routes Slots R D : Type} {MTU : U
     (slotRoom : room.Room Slots (memory.Slot MTU))
     (rule : rules.Rule R) (dev : fictionet_stack.device.Device D)
     (self : router.Router Ports Routes Slots R) (port : Usize)
-    (lost : fictionet_core.addresses.Address) {S Kmay Kfail : Nat}
+    (lost : fictionet_core.addresses.Address)
+    (reason : fictionet_interface_packets.UnreachableReason) {S Kmay Kfail : Nat}
     (hmay : Bounded (router.Router.may_ask portRoom routeRoom slotRoom rule dev self port lost) Kmay)
+    (hns : Bounded (router.Router.no_source6 portRoom routeRoom slotRoom rule dev self port) Kmay)
     (hlen : ∀ s : router.Router Ports Routes Slots R, ∀ i c,
       (queue.Queue.len slotRoom s.queue).run = ok (i, c) → i.val ≤ S)
     (hfail : ∀ s place wa, Bounded (router.Router.fail portRoom routeRoom slotRoom rule dev s place wa) Kfail) :
-    Bounded (router.Router.end_waits portRoom routeRoom slotRoom rule dev self port lost)
+    Bounded (router.Router.end_waits portRoom routeRoom slotRoom rule dev self port lost reason)
       (1 + Kmay + queue.Queue.impl.first.cost + S * (Kfail + endWaitsExtraCost) + (1 + queue.Queue.len.cost)) := by
   unfold router.Router.end_waits
   refine Bounded.bind_tick_sub ?_ (by omega)
-  refine Bounded.bind_sub hmay (fun wa _ _ => ?_) (by omega)
+  have hwa : Bounded
+      (match reason with
+       | .NoAnswer => router.Router.may_ask portRoom routeRoom slotRoom rule dev self port lost
+       | .NoSource => router.Router.no_source6 portRoom routeRoom slotRoom rule dev self port
+       | .PlaceNeeded => pure false) Kmay := by
+    cases reason with
+    | NoAnswer => exact hmay
+    | NoSource => exact hns
+    | PlaceNeeded => exact Bounded.pure_le _ _
+  refine Bounded.bind_sub hwa (fun wa _ _ => ?_) (by omega)
   refine Bounded.bind_sub (queue.Queue.impl.first.bounded slotRoom self.queue) (fun next _ _ => ?_) (by omega)
   exact (router.Router.end_waits_loop.work_le portRoom routeRoom slotRoom rule dev next self port lost wa 0#usize
     hlen (fun s p => hfail s p wa)).mono (by

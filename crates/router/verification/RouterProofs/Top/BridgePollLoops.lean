@@ -82,6 +82,14 @@ private theorem used_may_ask_tight_work {D : Type _} (self : interface.Used D)
       ((Work.Interface.nd_assigned_source_places_work self.link.nd).mono hv6c)
       (fun _ _ _ => Bounded.pure_le _ _) (by omega)
 
+/-- Tight step bound for `Used::no_source6` (two 8-slot `Nd::own` scans). -/
+private theorem used_no_source6_tight_work {D : Type _} (self : interface.Used D) :
+    Bounded (Counted.interface.Used.no_source6 self) 63 := by
+  have hcost : 1 + (1 + (fictionet_layer_link.Counted.nd.Nd.owned.cost + 8)) +
+      (1 + (fictionet_layer_link.Counted.nd.Nd.owned.cost + 8)) ≤ 63 := by
+    cost_norm; omega
+  exact (Work.Interface.used_no_source6_work self).mono hcost
+
 private theorem endWaitsExtraCost_le : Counted.endWaitsExtraCost ≤ 16 := by
   unfold Counted.endWaitsExtraCost; cost_norm; omega
 
@@ -184,14 +192,14 @@ structure PollSendStateContract (Inv : router.Router Ports Routes Slots R → Pr
     (∀ p, next1 = some p → ValidPlace slotsIn s' p) ∧
     c ≤ failCap n.ports n.routes (slotsIn slots).length MTU.val ∧
     asked s' + 1 ≤ asked s
-  end_waits_notices_le : ∀ port s lost s' c,
+  end_waits_notices_le : ∀ port s lost reason s' c,
     Inv s → s.is_lent = false → RouterSizedInv portsIn routesIn n s →
-    (Counted.router.Router.end_waits portRoom routeRoom slotRoom rule (recording driver) s port lost).run =
+    (Counted.router.Router.end_waits portRoom routeRoom slotRoom rule (recording driver) s port lost reason).run =
       ok (s', c) →
     notices port s' ≤ notices port s
-  end_waits_port_link_eq : ∀ port s lost s' c,
+  end_waits_port_link_eq : ∀ port s lost reason s' c,
     Inv s → s.is_lent = false → RouterSizedInv portsIn routesIn n s →
-    (Counted.router.Router.end_waits portRoom routeRoom slotRoom rule (recording driver) s port lost).run =
+    (Counted.router.Router.end_waits portRoom routeRoom slotRoom rule (recording driver) s port lost reason).run =
       ok (s', c) →
     s'.table.now = s.table.now ∧
     (((portsIn s'.table.ports)[port.val]?).bind (·.used)).map (·.link) =
@@ -310,7 +318,7 @@ private theorem unanswered_amortized_inv (hPorts : Keeps portRoom portsIn)
     (hPlaces : PlacesPollWorkContract (Ports := Ports) (Routes := Routes) driver
       K_pull_total K_pull_exit K_own)
     {s s1 : router.Router Ports Routes Slots R} {port : Usize} {ms : U64}
-    {o : Option fictionet_core.addresses.Address} {c : Nat}
+    {o : Option (fictionet_core.addresses.Address × fictionet_interface_packets.UnreachableReason)} {c : Nat}
     (hs : RouterBaseInv portsIn slotsIn slots s)
     (hex : ∀ p ∈ portsIn s.table.ports, ∀ u, p.used = some u → ExtraSettleInv u.link)
     (hrun : (Counted.router.Router.unanswered portRoom routeRoom slotRoom rule (recording driver)
@@ -474,12 +482,75 @@ theorem run_timers_amortized_inv
       (recording driver) s0 port lost) (1 + Counted.table.Table.port.cost + 63) :=
     fun s0 lost => Counted.router.Router.may_ask.work_le portRoom routeRoom slotRoom rule
       (recording driver) s0 port lost (fun u => used_may_ask_tight_work u lost)
+  have hKns : ∀ s0, Bounded (Counted.router.Router.no_source6 portRoom routeRoom slotRoom rule
+      (recording driver) s0 port) (1 + Counted.table.Table.port.cost + 40) :=
+    fun s0 => Counted.router.Router.no_source6.work_le portRoom routeRoom slotRoom rule
+      (recording driver) s0 port (fun u => (Work.Interface.used_no_source6_work u).mono (by cost_norm; omega))
+  have hKknown6 : ∀ (u : interface.Used (Recorded D)),
+      Bounded (Counted.interface.Used.known6 u) 9 := by
+    intro u
+    have hloop : ∀ (m : Nat) (out : Std.Array U128 8#usize) (cache : Slice fictionet_layer_link.nd.Neighbour6) (i : Usize),
+        8 - i.val = m → i.val ≤ 8 →
+        Bounded (Counted.interface.Used.known6_loop out cache i) m := by
+      intro m; induction m with
+      | zero =>
+        intro out cache i hm hle
+        rw [Counted.interface.Used.known6_loop.eq_def]
+        have hge : ¬ ((i < Slice.len cache) && (i < 8#usize)) := by scalar_tac
+        rw [ite_eq_right hge]; exact Bounded.pure_le _ _
+      | succ m ih =>
+        intro out cache i hm hle
+        rw [Counted.interface.Used.known6_loop.eq_def]
+        dsimp only
+        bound_ite
+        · refine Bounded.bind_tick_sub ?_ (by omega)
+          apply Bounded.bind_lift; intro n _
+          refine Bounded.bind_sub (by cases n.entry.reach <;> exact Bounded.pure_le _ 0) (fun _ _ _ => ?_) (by omega)
+          refine Bounded.bind_sub (K₁ := 0) (Bounded.ite_same (fun _ => Bounded.lift _) (fun _ => Bounded.pure_le _ _))
+            (fun out1 _ _ => ?_) (by omega)
+          apply Bounded.bind_lift; intro i2 hi2
+          have hi2v : i2.val = i.val + 1 := by rw [Library.add_val hi2]; rfl
+          exact (ih out1 cache i2 (by omega) (by omega)).mono (by omega)
+        · exact Bounded.pure_le _ _
+    unfold Counted.interface.Used.known6
+    refine Bounded.bind_tick_sub ?_ (by omega)
+    apply Bounded.bind_lift; intro cache _
+    exact (hloop 8 _ cache 0#usize (by scalar_tac) (by scalar_tac)).mono (by omega)
+  have hKhas6 : ∀ (k6 : Std.Array U128 8#usize) (hop : fictionet_core.addresses.Address),
+      Bounded (Counted.router.has6 k6 hop) 9 := by
+    intro k6 hop
+    have hloop : ∀ (m : Nat) (addr : U128) (i : Usize), 8 - i.val = m → i.val ≤ 8 →
+        Bounded (Counted.router.has6_loop k6 addr i) m := by
+      intro m; induction m with
+      | zero =>
+        intro addr i hm hle
+        rw [Counted.router.has6_loop.eq_def, ite_eq_right (by scalar_tac)]
+        exact Bounded.pure_le _ _
+      | succ m ih =>
+        intro addr i hm hle
+        rw [Counted.router.has6_loop.eq_def, ite_eq_left (by scalar_tac)]
+        refine Bounded.bind_tick_sub ?_ (by omega)
+        apply Bounded.bind_lift; intro v _
+        bound_ite
+        · exact Bounded.pure_le _ _
+        · apply Bounded.bind_lift; intro i2 hi2
+          have hi2v : i2.val = i.val + 1 := by rw [Library.add_val hi2]; rfl
+          exact (ih addr i2 (by omega) (by omega)).mono (by omega)
+    unfold Counted.router.has6
+    refine Bounded.bind_tick_sub ?_ (by omega)
+    cases hop with
+    | V4 _ => exact Bounded.pure_le _ _
+    | V6 a =>
+      apply Bounded.bind_lift; intro addr _
+      bound_ite
+      · exact Bounded.pure_le _ _
+      · exact (hloop 8 addr 0#usize (by scalar_tac) (by scalar_tac)).mono (by omega)
   have hEwe := endWaitsExtraCost_le
-  have hloop : ∀ ms (s0 s1 : router.Router Ports Routes Slots R) c0,
+  have hloop : ∀ ms (known6 : Std.Array U128 8#usize) (s0 s1 : router.Router Ports Routes Slots R) c0,
       Inv s0 → s0.is_lent = false → RouterSizedInv portsIn routesIn n s0 →
       ms.val ≤ s0.table.now.micros.val.toNat / 1000 →
       (Counted.router.Router.run_timers_loop portRoom routeRoom slotRoom rule (recording driver)
-        ms s0 port).run = ok (s1, c0) →
+        ms s0 port known6).run = ok (s1, c0) →
       Inv s1 ∧ s1.is_lent = false ∧ RouterSizedInv portsIn routesIn n s1 ∧
       hState.asked s1 ≤ hState.asked s0 ∧
       c0 + portPullPot driver portsIn hPlaces port ms s1 +
@@ -492,7 +563,7 @@ theorem run_timers_amortized_inv
               (slotsIn slots).length * Counted.endWaitsExtraCost +
               (1 + Counted.queue.Queue.len.cost))) +
           (1 + Counted.table.Table.port_mut.cost + K_pull_exit) := by
-    intro ms s0 s1 c0 hs0 hl0 hsz0 hms0 hl
+    intro ms known6 s0 s1 c0 hs0 hl0 hsz0 hms0 hl
     generalize hk : hState.notices port s0 = k
     induction k using Nat.strong_induction_on generalizing s0 s1 c0 with
     | _ k ih =>
@@ -507,49 +578,109 @@ theorem run_timers_amortized_inv
         obtain ⟨rfl, rfl⟩ := pollRunPureInv hb
         have hm := Nat.mul_le_mul_right (failCap n.ports n.routes (slotsIn slots).length MTU.val) haskA
         exact ⟨hsa, hla, hsza, haskA, by omega⟩
-      | some hop =>
+      | some p =>
+        obtain ⟨hop, silent⟩ := p
         simp only [Option.isSome_some, ↓reduceIte, Nat.add_zero] at hca
         obtain ⟨_, c2, c3, h2, h3, rfl⟩ := _root_.Counted.run_bind_inv_explicit hb
         have hc2 := pollRunTickInv h2
-        obtain ⟨sb, c4, c5, h4, h5, rfl⟩ := _root_.Counted.run_bind_inv_explicit h3
-        have hew : Inv sb ∧ sb.is_lent = false ∧ RouterSizedInv portsIn routesIn n sb ∧
-            hState.asked sb ≤ hState.asked sa ∧
-            c4 + hState.asked sb * failCap n.ports n.routes (slotsIn slots).length MTU.val ≤
-              hState.asked sa * failCap n.ports n.routes (slotsIn slots).length MTU.val +
+        have hstep_ew : ∀ {sb : router.Router Ports Routes Slots R} {c4 c5 extra : Nat},
+            (silent = .NoAnswer → extra = 0) →
+            (silent = .NoSource → extra ≤ 9) →
+            (silent = .PlaceNeeded → extra = 0) →
+            (Counted.router.Router.end_waits portRoom routeRoom slotRoom rule (recording driver)
+              sa port hop silent).run = ok (sb, c4) →
+            (Counted.router.Router.run_timers_loop portRoom routeRoom slotRoom rule (recording driver)
+              ms sb port known6).run = ok (s1, c5) →
+            Inv s1 ∧ s1.is_lent = false ∧ RouterSizedInv portsIn routesIn n s1 ∧
+            hState.asked s1 ≤ hState.asked s0 ∧
+            ca + (c2 + (extra + (c4 + c5))) + portPullPot driver portsIn hPlaces port ms s1 +
+                hState.asked s1 * failCap n.ports n.routes (slotsIn slots).length MTU.val ≤
+              portPullPot driver portsIn hPlaces port ms s0 +
+                hState.asked s0 * failCap n.ports n.routes (slotsIn slots).length MTU.val +
+                hState.notices port s0 * (1 + (1 + Counted.table.Table.port_mut.cost) +
+                  (1 + (1 + Counted.table.Table.port.cost + 63) +
+                    Counted.queue.Queue.impl.first.cost +
+                    (slotsIn slots).length * Counted.endWaitsExtraCost +
+                    (1 + Counted.queue.Queue.len.cost))) +
+                (1 + Counted.table.Table.port_mut.cost + K_pull_exit) := by
+          intro sb c4 c5 extra hexA hexS hexP h4 h5
+          have hew : Inv sb ∧ sb.is_lent = false ∧ RouterSizedInv portsIn routesIn n sb ∧
+              hState.asked sb ≤ hState.asked sa ∧
+              extra + c4 + hState.asked sb * failCap n.ports n.routes (slotsIn slots).length MTU.val ≤
+                hState.asked sa * failCap n.ports n.routes (slotsIn slots).length MTU.val +
+                  (1 + (1 + Counted.table.Table.port.cost + 63) +
+                    Counted.queue.Queue.impl.first.cost +
+                    (slotsIn slots).length * Counted.endWaitsExtraCost +
+                    (1 + Counted.queue.Queue.len.cost)) := by
+            unfold Counted.router.Router.end_waits at h4
+            obtain ⟨_, e0, e1, he0, he1, rfl⟩ := _root_.Counted.run_bind_inv_explicit h4
+            have hte0 := pollRunTickInv he0
+            obtain ⟨wa, e2, e3, he2, he3, rfl⟩ := _root_.Counted.run_bind_inv_explicit he1
+            have hte2 : extra + e2 ≤ 1 + Counted.table.Table.port.cost + 63 := by
+              cases silent with
+              | NoAnswer => have := (hKmay sa hop).run_le he2; have := hexA rfl; omega
+              | NoSource => have := (hKns sa).run_le he2; have := hexS rfl; omega
+              | PlaceNeeded => obtain ⟨_, rfl⟩ := pollRunPureInv he2; have := hexP rfl; omega
+            obtain ⟨next, e4, e5, he4, he5, rfl⟩ := _root_.Counted.run_bind_inv_explicit he3
+            have hte4 := (Counted.queue.Queue.impl.first.bounded slotRoom sa.queue).run_le he4
+            have hfirst := validPlace_first_of_run driver portRoom routeRoom slotRoom portsIn routesIn
+              slotsIn slots rule hPorts hSlots (hInvBase sa hsa) he4
+            obtain ⟨hsb, hlb, hszb, haskB, hce5⟩ := end_waits_loop_amortized_inv driver portRoom routeRoom
+              slotRoom portsIn routesIn slotsIn slots rule hInvBase hPorts hSlots hState port hop wa next
+              sa sb 0#usize e5 hsa hla hsza hfirst he5
+            have h0v : (0#usize : Usize).val = 0 := rfl; rw [h0v, Nat.sub_zero] at hce5
+            exact ⟨hsb, hlb, hszb, haskB, by omega⟩
+          obtain ⟨hnowB, hlinkB⟩ := hState.end_waits_port_link_eq port sa hop silent sb c4 hsa hla hsza h4
+          have hpotEq : portPullPot driver portsIn hPlaces port ms sb =
+              portPullPot driver portsIn hPlaces port ms sa := by
+            unfold portPullPot; rw [hlinkB]
+          have hnotB := hState.end_waits_notices_le port sa hop silent sb c4 hsa hla hsza h4
+          have hlt := Nat.lt_of_le_of_lt hnotB (hnotA rfl)
+          obtain ⟨hs1, hl1, hsz1, hask1, hc5⟩ :=
+            ih (hState.notices port sb) hlt sb s1 c5 hew.1 hew.2.1 hew.2.2.1 (by rw [hnowB, hnowA]; exact hms0) h5 rfl
+          have hmN := Nat.mul_le_mul_right (1 + (1 + Counted.table.Table.port_mut.cost) +
+              (1 + (1 + Counted.table.Table.port.cost + 63) +
+                Counted.queue.Queue.impl.first.cost +
+                (slotsIn slots).length * Counted.endWaitsExtraCost +
+                (1 + Counted.queue.Queue.len.cost))) hlt
+          rw [Nat.succ_mul] at hmN
+          have hmA := Nat.mul_le_mul_right (failCap n.ports n.routes (slotsIn slots).length MTU.val) haskA
+          exact ⟨hs1, hl1, hsz1, Nat.le_trans hask1 (Nat.le_trans hew.2.2.2.1 haskA), by omega⟩
+        obtain ⟨b, cb0, cb1, hb0, hb1, rfl⟩ := _root_.Counted.run_bind_inv_explicit h3
+        cases silent with
+        | NoAnswer =>
+          obtain ⟨rfl, rfl⟩ := pollRunPureInv hb0
+          simp only [Bool.false_eq_true, ↓reduceIte] at hb1
+          obtain ⟨sb, c4, c5, h4, h5, rfl⟩ := _root_.Counted.run_bind_inv_explicit hb1
+          simpa only [Nat.zero_add] using hstep_ew (extra := 0) (fun _ => rfl) (by intro h; cases h) (by intro h; cases h) h4 h5
+        | PlaceNeeded =>
+          obtain ⟨rfl, rfl⟩ := pollRunPureInv hb0
+          simp only [Bool.false_eq_true, ↓reduceIte] at hb1
+          obtain ⟨sb, c4, c5, h4, h5, rfl⟩ := _root_.Counted.run_bind_inv_explicit hb1
+          simpa only [Nat.zero_add] using hstep_ew (extra := 0) (by intro h; cases h) (by intro h; cases h) (fun _ => rfl) h4 h5
+        | NoSource =>
+          obtain ⟨rfl, rfl⟩ := pollRunPureInv hb0
+          simp only [↓reduceIte] at hb1
+          obtain ⟨b1, ch6, cb2, hh6, hb2, rfl⟩ := _root_.Counted.run_bind_inv_explicit hb1
+          have hch6 := (hKhas6 known6 hop).run_le hh6
+          cases b1 with
+          | true =>
+            simp only [↓reduceIte] at hb2
+            have hlt := hnotA rfl
+            obtain ⟨hs1, hl1, hsz1, hask1, hc5⟩ :=
+              ih (hState.notices port sa) hlt sa s1 cb2 hsa hla hsza (by rw [hnowA]; exact hms0) hb2 rfl
+            have hmN := Nat.mul_le_mul_right (1 + (1 + Counted.table.Table.port_mut.cost) +
                 (1 + (1 + Counted.table.Table.port.cost + 63) +
                   Counted.queue.Queue.impl.first.cost +
                   (slotsIn slots).length * Counted.endWaitsExtraCost +
-                  (1 + Counted.queue.Queue.len.cost)) := by
-          unfold Counted.router.Router.end_waits at h4
-          obtain ⟨_, e0, e1, he0, he1, rfl⟩ := _root_.Counted.run_bind_inv_explicit h4
-          have hte0 := pollRunTickInv he0
-          obtain ⟨wa, e2, e3, he2, he3, rfl⟩ := _root_.Counted.run_bind_inv_explicit he1
-          have hte2 := (hKmay sa hop).run_le he2
-          obtain ⟨next, e4, e5, he4, he5, rfl⟩ := _root_.Counted.run_bind_inv_explicit he3
-          have hte4 := (Counted.queue.Queue.impl.first.bounded slotRoom sa.queue).run_le he4
-          have hfirst := validPlace_first_of_run driver portRoom routeRoom slotRoom portsIn routesIn
-            slotsIn slots rule hPorts hSlots (hInvBase sa hsa) he4
-          obtain ⟨hsb, hlb, hszb, haskB, hce5⟩ := end_waits_loop_amortized_inv driver portRoom routeRoom
-            slotRoom portsIn routesIn slotsIn slots rule hInvBase hPorts hSlots hState port hop wa next
-            sa sb 0#usize e5 hsa hla hsza hfirst he5
-          have h0v : (0#usize : Usize).val = 0 := rfl; rw [h0v, Nat.sub_zero] at hce5
-          exact ⟨hsb, hlb, hszb, haskB, by omega⟩
-        obtain ⟨hnowB, hlinkB⟩ := hState.end_waits_port_link_eq port sa hop sb c4 hsa hla hsza h4
-        have hpotEq : portPullPot driver portsIn hPlaces port ms sb =
-            portPullPot driver portsIn hPlaces port ms sa := by
-          unfold portPullPot; rw [hlinkB]
-        have hnotB := hState.end_waits_notices_le port sa hop sb c4 hsa hla hsza h4
-        have hlt := Nat.lt_of_le_of_lt hnotB (hnotA rfl)
-        obtain ⟨hs1, hl1, hsz1, hask1, hc5⟩ :=
-          ih (hState.notices port sb) hlt sb s1 c5 hew.1 hew.2.1 hew.2.2.1 (by rw [hnowB, hnowA]; exact hms0) h5 rfl
-        have hmN := Nat.mul_le_mul_right (1 + (1 + Counted.table.Table.port_mut.cost) +
-            (1 + (1 + Counted.table.Table.port.cost + 63) +
-              Counted.queue.Queue.impl.first.cost +
-              (slotsIn slots).length * Counted.endWaitsExtraCost +
-              (1 + Counted.queue.Queue.len.cost))) hlt
-        rw [Nat.succ_mul] at hmN
-        have hmA := Nat.mul_le_mul_right (failCap n.ports n.routes (slotsIn slots).length MTU.val) haskA
-        exact ⟨hs1, hl1, hsz1, Nat.le_trans hask1 (Nat.le_trans hew.2.2.2.1 haskA), by omega⟩
+                  (1 + Counted.queue.Queue.len.cost))) hlt
+            rw [Nat.succ_mul] at hmN
+            have hmA := Nat.mul_le_mul_right (failCap n.ports n.routes (slotsIn slots).length MTU.val) haskA
+            exact ⟨hs1, hl1, hsz1, Nat.le_trans hask1 haskA, by omega⟩
+          | false =>
+            simp only [Bool.false_eq_true, ↓reduceIte] at hb2
+            obtain ⟨sb, c4, c5, h4, h5, rfl⟩ := _root_.Counted.run_bind_inv_explicit hb2
+            simpa only [Nat.zero_add] using hstep_ew (extra := ch6) (by intro h; cases h) (fun _ => hch6) (by intro h; cases h) h4 h5
   unfold Counted.router.Router.run_timers at hrun
   obtain ⟨_, c0, c1, h0, h1, rfl⟩ := _root_.Counted.run_bind_inv_explicit hrun
   have hc0 := pollRunTickInv h0
@@ -561,31 +692,53 @@ theorem run_timers_amortized_inv
   obtain ⟨⟨o, back⟩, c4, c5, h4, h5, rfl⟩ := _root_.Counted.run_bind_inv_explicit h3
   have hc4 := (Counted.table.Table.port_mut.bounded portRoom routeRoom s.table port).run_le h4
   have hpmRaw := (Counted.table.Table.port_mut.erase portRoom routeRoom s.table port (o, back)).mpr ⟨c4, h4⟩
-  obtain ⟨t, c6, c7, h6, h7, rfl⟩ := _root_.Counted.run_bind_inv_explicit h5
+  obtain ⟨⟨t, known6⟩, c6, c7, h6, h7, rfl⟩ := _root_.Counted.run_bind_inv_explicit h5
   have htStep : Inv { s with table := t } ∧ RouterSizedInv portsIn routesIn n { s with table := t } ∧
       t.now = s.table.now ∧
       hState.notices port { s with table := t } ≤ hState.notices port s ∧
-      hState.asked { s with table := t } ≤ hState.asked s ∧ c6 = 0 := by
+      hState.asked { s with table := t } ≤ hState.asked s ∧ c6 ≤ 9 := by
     cases o with
     | none =>
-      obtain ⟨rfl, hc6⟩ := pollRunPureInv h6
+      obtain ⟨heq, hc6⟩ := pollRunPureInv h6
+      obtain ⟨rfl, _⟩ := Prod.mk.inj heq
       have h := hState.run_timers_port_mut_step s port (back none) hs hlent hsz
         ⟨none, back, hpmRaw, Or.inl ⟨rfl, rfl⟩⟩
-      exact ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2, hc6⟩
+      exact ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2, by omega⟩
     | some used =>
       dsimp only at h6
-      cases hb : used.is_blocked with
-      | true =>
-        rw [hb] at h6; simp only [↓reduceIte] at h6; obtain ⟨rfl, hc6⟩ := pollRunPureInv h6
-        have h := hState.run_timers_port_mut_step s port _ hs hlent hsz
+      obtain ⟨⟨wk, blk⟩, cwb, c6', hwb, h6', rfl⟩ := _root_.Counted.run_bind_inv_explicit h6
+      have hwb_spec : cwb = 0 ∧
+          ((used.is_blocked = true ∧ wk = 0#u64 ∧ blk = false) ∨
+           (used.is_blocked = false ∧ wk = used.wake ∧ blk = used.is_blocked)) := by
+        cases hb : used.is_blocked <;> rw [hb] at hwb
+        · simp only [Bool.false_eq_true, ↓reduceIte] at hwb
+          obtain ⟨heq, rfl⟩ := pollRunPureInv hwb
+          obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
+          exact ⟨rfl, Or.inr ⟨rfl, rfl, rfl⟩⟩
+        · simp only [↓reduceIte] at hwb
+          obtain ⟨heq, rfl⟩ := pollRunPureInv hwb
+          obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
+          exact ⟨rfl, Or.inl ⟨rfl, rfl, rfl⟩⟩
+      obtain ⟨rfl, hwb_cases⟩ := hwb_spec
+      have hstep_c6 : t = back (some { used with wake := wk, is_blocked := blk }) ∧ c6' ≤ 9 := by
+        split at h6'
+        · obtain ⟨_, ck, cp, hk, hp, rfl⟩ := _root_.Counted.run_bind_inv_explicit h6'
+          have hck := (hKknown6 { used with wake := wk, is_blocked := blk }).run_le hk
+          obtain ⟨heq, hcp⟩ := pollRunPureInv hp
+          exact ⟨(Prod.mk.inj heq).1, by omega⟩
+        · obtain ⟨heq, hcp⟩ := pollRunPureInv h6'
+          exact ⟨(Prod.mk.inj heq).1, by omega⟩
+      obtain ⟨rfl, hc6'⟩ := hstep_c6
+      rcases hwb_cases with ⟨hb, rfl, rfl⟩ | ⟨hb, rfl, rfl⟩
+      · have h := hState.run_timers_port_mut_step s port _ hs hlent hsz
           ⟨some used, back, hpmRaw, Or.inr ⟨used, rfl, Or.inl rfl⟩⟩
-        exact ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2, hc6⟩
-      | false =>
-        rw [hb] at h6; simp only [Bool.false_eq_true, ↓reduceIte] at h6; obtain ⟨rfl, hc6⟩ := pollRunPureInv h6
+        exact ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2, by omega⟩
+      · have hu_eq : { used with wake := used.wake, is_blocked := used.is_blocked } = used := by cases used; rfl
+        rw [hu_eq]
         have h := hState.run_timers_port_mut_step s port _ hs hlent hsz
           ⟨some used, back, hpmRaw, Or.inr ⟨used, rfl, Or.inr rfl⟩⟩
-        exact ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2, hc6⟩
-  obtain ⟨hs', hl', hsz', hask', hc7⟩ := hloop ms { s with table := t } s' c7 htStep.1 hlent htStep.2.1
+        exact ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2, by omega⟩
+  obtain ⟨hs', hl', hsz', hask', hc7⟩ := hloop ms known6 { s with table := t } s' c7 htStep.1 hlent htStep.2.1
     (by dsimp only; rw [htStep.2.2.1]; omega) h7
   have hPot0 := portPullPot_le driver portsIn slotsIn slots hPlaces port ms (hInvBase _ htStep.1) (hInvExtra _ htStep.1)
   have hN := Nat.le_trans htStep.2.2.2.1 (hState.notices_le s port hs)

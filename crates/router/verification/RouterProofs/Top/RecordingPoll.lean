@@ -83,7 +83,8 @@ private theorem end_waits_loop_extends (port : Usize) (lost : fictionet_core.add
 
 private theorem end_waits_extends {self after : router.Router Ports Routes Slots R}
     {port : Usize} {lost : fictionet_core.addresses.Address}
-    (h : router.Router.end_waits portRoom routeRoom slotRoom rule (RouterAccept.recording driver) self port lost =
+    {reason : fictionet_interface_packets.UnreachableReason}
+    (h : router.Router.end_waits portRoom routeRoom slotRoom rule (RouterAccept.recording driver) self port lost reason =
       ok after) :
     PortsExtends (portsIn self.table.ports) (portsIn after.table.ports) := by
   unfold router.Router.end_waits at h
@@ -94,7 +95,8 @@ private theorem end_waits_extends {self after : router.Router Ports Routes Slots
     after h2
 
 private theorem unanswered_extends {self after : router.Router Ports Routes Slots R}
-    {port : Usize} {ms : U64} {o : Option fictionet_core.addresses.Address}
+    {port : Usize} {ms : U64}
+    {o : Option (fictionet_core.addresses.Address × fictionet_interface_packets.UnreachableReason)}
     (h : router.Router.unanswered portRoom routeRoom slotRoom rule (RouterAccept.recording driver) self port ms =
       ok (o, after)) :
     PortsExtends (portsIn self.table.ports) (portsIn after.table.ports) := by
@@ -109,10 +111,10 @@ private theorem unanswered_extends {self after : router.Router Ports Routes Slot
     obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj h2)
     exact hc.port_mut_some self.table port used back hpm used1 (hc.unanswered used ms _ used1 hu)
 
-private theorem run_timers_loop_extends (ms : U64) (port : Usize) :
+private theorem run_timers_loop_extends (ms : U64) (port : Usize) (known6 : Std.Array U128 8#usize) :
     ∀ self,
       Counted.OkThen (router.Router.run_timers_loop portRoom routeRoom slotRoom rule
-          (RouterAccept.recording driver) ms self port)
+          (RouterAccept.recording driver) ms self port known6)
         (fun after => PortsExtends (portsIn self.table.ports) (portsIn after.table.ports)) := by
   apply router.Router.run_timers_loop.fixpoint_induct
     (motive := fun f => ∀ self,
@@ -130,9 +132,25 @@ private theorem run_timers_loop_extends (ms : U64) (port : Usize) :
       obtain rfl := Library.ok_inj h1
       exact he1
     | some _ =>
-      obtain ⟨self2, hew, h2⟩ := Library.bind_ok_inv h1
-      exact (he1.trans (end_waits_extends portRoom routeRoom slotRoom rule driver portsIn hc hew)).trans
-        ((Counted.okThen_iff _ _).mp (ih self2) after h2)
+      obtain ⟨b, _, h1⟩ := Library.bind_ok_inv h1
+      cases b with
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte] at h1
+        obtain ⟨self2, hew, h2⟩ := Library.bind_ok_inv h1
+        exact (he1.trans (end_waits_extends portRoom routeRoom slotRoom rule driver portsIn hc hew)).trans
+          ((Counted.okThen_iff _ _).mp (ih self2) after h2)
+      | true =>
+        simp only [↓reduceIte] at h1
+        obtain ⟨b1, _, h1⟩ := Library.bind_ok_inv h1
+        cases b1 with
+        | true =>
+          simp only [↓reduceIte] at h1
+          exact he1.trans ((Counted.okThen_iff _ _).mp (ih self1) after h1)
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte] at h1
+          obtain ⟨self2, hew, h2⟩ := Library.bind_ok_inv h1
+          exact (he1.trans (end_waits_extends portRoom routeRoom slotRoom rule driver portsIn hc hew)).trans
+            ((Counted.okThen_iff _ _).mp (ih self2) after h2)
 
 private theorem run_timers_extends {self after : router.Router Ports Routes Slots R} {port : Usize}
     (h : router.Router.run_timers portRoom routeRoom slotRoom rule (RouterAccept.recording driver) self port =
@@ -141,27 +159,23 @@ private theorem run_timers_extends {self after : router.Router Ports Routes Slot
   unfold router.Router.run_timers at h
   obtain ⟨ms, _, h1⟩ := Library.bind_ok_inv h
   obtain ⟨⟨o, back⟩, hpm, h2⟩ := Library.bind_ok_inv h1
-  obtain ⟨t, ht, h3⟩ := Library.bind_ok_inv h2
+  obtain ⟨⟨t, known6⟩, ht, h3⟩ := Library.bind_ok_inv h2
   have he1 : PortsExtends (portsIn self.table.ports) (portsIn t.ports) := by
     cases o with
     | none =>
-      obtain rfl := Library.ok_inj ht
+      obtain ⟨rfl, _⟩ := Prod.mk.inj (Library.ok_inj ht)
       exact hc.port_mut_none self.table port back hpm
     | some used =>
       try dsimp only at ht
-      cases hb : used.is_blocked with
-      | true =>
-        rw [hb] at ht
-        simp only [↓reduceIte] at ht
-        obtain rfl := Library.ok_inj ht
-        exact hc.port_mut_some self.table port used back hpm _ (RecExtends.refl used.device)
-      | false =>
-        rw [hb] at ht
-        simp only [Bool.false_eq_true, ↓reduceIte] at ht
-        obtain rfl := Library.ok_inj ht
-        exact hc.port_mut_some self.table port used back hpm _ (RecExtends.refl used.device)
+      obtain ⟨⟨wk, blk⟩, _, ht⟩ := Library.bind_ok_inv ht
+      have ht_eq : t = back (some { used with wake := wk, is_blocked := blk }) := by
+        split at ht
+        · obtain ⟨_, _, ht⟩ := Library.bind_ok_inv ht; exact (Prod.mk.inj (Library.ok_inj ht)).1.symm
+        · exact (Prod.mk.inj (Library.ok_inj ht)).1.symm
+      subst ht_eq
+      exact hc.port_mut_some self.table port used back hpm _ (RecExtends.refl used.device)
   exact he1.trans ((Counted.okThen_iff _ _).mp
-    (run_timers_loop_extends portRoom routeRoom slotRoom rule driver portsIn hc ms port
+    (run_timers_loop_extends portRoom routeRoom slotRoom rule driver portsIn hc ms port known6
       { self with table := t }) after h3)
 
 private theorem receive_frame_extends {self after : router.Router Ports Routes Slots R}

@@ -72,7 +72,7 @@ theorem ipNativeUnifiedRel_notice_unreachable_quiet
   have fitted := SameFitted.of (IpLayerTop.arrive_reads StackDriven.ipMem_laws actual)
   have redirect := kept_of (arrive_unreachable_redirect4 StackDriven.ipMem_laws actual)
   dsimp only [ipHostView, tablesView] at redirect
-  let lost : IpNativeRoutedEv := .evolved (.normal (.linkUnreachable (RfcFormIpReading.ipAddrOf u.next_hop) u.silent))
+  let lost : IpNativeRoutedEv := .evolved (.normal (.linkUnreachable (RfcFormIpReading.ipAddrOf u.next_hop) (IpEffect.isNoAnswer u.reason)))
   obtain ⟨quiet, ids, still, outside, unjudged_, noError, below, above, up, down⟩ : (∀ ev ∈ es ++ [lost], IpEvQuiet apart ev) ∧
       (∀ ev ∈ es ++ [lost], ∀ a b, RoutedIds c₀ a (IpLayerId4.hostIds s.host) ev b (IpLayerId4.hostIds s.host)) ∧
       (es ++ [lost]).any (·.touchesHops4) = false ∧ (es ++ [lost]).any StackAccept.insideOnly = false ∧ (es ++ [lost]).all unjudged
@@ -83,7 +83,9 @@ theorem ipNativeUnifiedRel_notice_unreachable_quiet
       (es ++ [lost]).flatMap (ipNativeRoutedDown c₀) = [] := by
     rcases times with ⟨rfl, -⟩ | ⟨⟨_, _, rfl⟩, -⟩ <;>
       exact ⟨by simp [lost, ipEvQuiet_of_normal],
-        by intro ev member _ _; fin_cases member <;> exact .still rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        by intro ev member _ _; fin_cases member <;> exact .still rfl, rfl, rfl, rfl, rfl,
+        by dsimp only [lost]; rcases u with ⟨nh, reason, pkt⟩; cases reason <;> rfl,
+        rfl, rfl, rfl⟩
   obtain ⟨now_eq, aged, at_⟩ : s'.host.now.val = (ipOwnClockRfc c₀ e4₀ g4 g6 six₀).latest (l ++ (es ++ [lost])) ∧
       q.aged = s'.host.now.val ∧
       (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At ((ipOwnClockRfc c₀ e4₀ g4 g6 six₀).clock l now) (es ++ [lost]) := by

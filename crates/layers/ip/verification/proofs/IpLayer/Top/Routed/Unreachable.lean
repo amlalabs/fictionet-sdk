@@ -108,7 +108,7 @@ def HostGaveUp (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (rows4 : Li
     (rows6 : List routes.Route6) (now : U64) (notice : fictionet_interface_packets.AddressUnreachable (Slice U8))
     (before after : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop :=
   ∃ icmp, let left := { before with icmp, redirect4_set := holdsPast before notice.next_hop }
-    if notice.silent then
+    if IpEffect.isNoAnswer notice.reason then
       ∃ timed, Host.set_now mem left (callNow now) = ok timed ∧ PassedDefault rows4 rows6 (addrOf notice.next_hop) timed after
     else after = left
 
@@ -132,7 +132,7 @@ theorem RoutedInv.arrive_unreachable {rows4 : List routes.Route4} {rows6 : List 
       rows6 = rows.val.take given.host.routes6_len.val := by rw [host]; exact read6
   rw [IpEffect.arrive_unreachable_effect, run, Std.bind_ok]
   unfold IpEffect.afterSilence HostGaveUp
-  cases notice.silent
+  cases IpEffect.isNoAnswer notice.reason
   · obtain ⟨s', ran, same, left⟩ := inv.lower_progress
     refine ⟨s', by simp [ran], ⟨given.host.icmp, same.trans host⟩, ?_⟩
     obtain ⟨_, run4, -, rfl⟩ := inv.routes4Take

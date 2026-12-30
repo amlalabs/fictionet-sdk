@@ -300,22 +300,38 @@ theorem end_waits_ok {Inv Valid n}
     (hc : QueueStepContract portRoom routeRoom slotRoom rule dev Inv Valid n)
     (hmay : ∀ s port lost, Inv s →
       ∃ wa, router.Router.may_ask portRoom routeRoom slotRoom rule dev s port lost = ok wa)
+    (hns : ∀ s port, Inv s →
+      ∃ wa, router.Router.no_source6 portRoom routeRoom slotRoom rule dev s port = ok wa)
     (hleads : ∀ hop lost, ∃ b, table.leads_to hop lost = ok b)
     (hfail : ∀ s place wasAsked, Inv s → Valid s place →
       ∃ next s', router.Router.fail portRoom routeRoom slotRoom rule dev s place wasAsked = ok (next, s') ∧
         Inv s' ∧ ∀ p, next = some p → Valid s' p)
     (self : router.Router Ports Routes Slots R)
     (port : Usize) (lost : fictionet_core.addresses.Address)
+    (reason : fictionet_interface_packets.UnreachableReason)
     (hinv : Inv self) :
     ∃ after, router.Router.end_waits portRoom routeRoom slotRoom rule dev
-        self port lost = ok after ∧ Inv after := by
+        self port lost reason = ok after ∧ Inv after := by
   unfold router.Router.end_waits
-  obtain ⟨wa, hwa⟩ := hmay self port lost hinv
   obtain ⟨first, hfirst, hfv⟩ := hc.first self hinv
-  obtain ⟨after, hloop, hinvA⟩ :=
-    end_waits_loop_ok portRoom routeRoom slotRoom rule dev hc hleads hfail
-      first self port lost wa 0#usize hinv hfv
-  exact ⟨after, by simp [hwa, hfirst, hloop], hinvA⟩
+  cases reason with
+  | NoAnswer =>
+    obtain ⟨wa, hwa⟩ := hmay self port lost hinv
+    obtain ⟨after, hloop, hinvA⟩ :=
+      end_waits_loop_ok portRoom routeRoom slotRoom rule dev hc hleads hfail
+        first self port lost wa 0#usize hinv hfv
+    exact ⟨after, by simp only [hwa, Std.bind_ok, hfirst, hloop], hinvA⟩
+  | NoSource =>
+    obtain ⟨wa, hwa⟩ := hns self port hinv
+    obtain ⟨after, hloop, hinvA⟩ :=
+      end_waits_loop_ok portRoom routeRoom slotRoom rule dev hc hleads hfail
+        first self port lost wa 0#usize hinv hfv
+    exact ⟨after, by simp only [hwa, Std.bind_ok, hfirst, hloop], hinvA⟩
+  | PlaceNeeded =>
+    obtain ⟨after, hloop, hinvA⟩ :=
+      end_waits_loop_ok portRoom routeRoom slotRoom rule dev hc hleads hfail
+        first self port lost false 0#usize hinv hfv
+    exact ⟨after, by simp only [Std.bind_ok, hfirst, hloop], hinvA⟩
 
 end Common
 

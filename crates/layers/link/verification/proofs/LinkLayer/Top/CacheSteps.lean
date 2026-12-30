@@ -56,6 +56,11 @@ def gone (row : nd.Neighbour6) : List OwedUp :=
 
 theorem gone_idle (idle : ¬ LooksUp row) : gone row = [] := ite_eq_right fun looks => idle looks.2
 
+def goneNoSource (row : nd.Neighbour6) : List OwedUp :=
+  if row.address ≠ 0#u128 ∧ LooksUp row then [.NoSource row.address] else []
+
+theorem goneNoSource_idle (idle : ¬ LooksUp row) : goneNoSource row = [] := ite_eq_right fun looks => idle looks.2
+
 theorem Queues.given_up (some_ : row.address ≠ 0#u128) (run : discovery.Link.give_up_place lm.mem a row = ok (true, b)) :
     Queues a b (gone row) := by
   cases (give_up_place_effect lm.mem _ _ _ _).mp run with
@@ -64,6 +69,15 @@ theorem Queues.given_up (some_ : row.address ≠ 0#u128) (run : discovery.Link.g
     exact fun ready => ⟨congrArg (·.routers) (queue_up_keeps_parts lm.mem queue).nd,
       told_of_queue ready.owed_up_start (up_capacity_places capacity) queue⟩
   | idle not => exact gone_idle not ▸ .refl a
+
+theorem Queues.no_source (some_ : row.address ≠ 0#u128) (run : discovery.Link.no_source_place lm.mem a row = ok (true, b)) :
+    Queues a b (goneNoSource row) := by
+  cases (no_source_place_effect lm.mem _ _ _ _).mp run with
+  | resolving looks live capacity queue =>
+    rw [goneNoSource, ite_eq_left ⟨some_, looks, live⟩]
+    exact fun ready => ⟨congrArg (·.routers) (queue_up_keeps_parts lm.mem queue).nd,
+      told_of_queue ready.owed_up_start (up_capacity_places capacity) queue⟩
+  | idle not => exact goneNoSource_idle not ▸ .refl a
 
 /-- The lookup `row` had no answer in time to the last solicitation it may send. -/
 def Spent (n : lm.NdState) (now : U64) (row : nd.Neighbour6) : Prop :=
@@ -83,7 +97,7 @@ inductive RowGoes (a : lm.State) (now : U64) (row new : nd.Neighbour6) (b : lm.S
       (queues : Queues a b [] ∨ Spent a.nd now row)
   | goes (some_ : row.address ≠ 0#u128) (empty : new = nd.NO_NEIGHBOUR6)
       (why : row.failed = true ∨ ranOut a.nd now row = true ∧ row.entry.reach = .Probe ∧ ¬ row.sent < nd.MAX_UNICAST_SOLICIT ∨
-        Unsendable a now row) (queues : Queues a b (gone row))
+        Unsendable a now row) (queues : Queues a b (gone row) ∨ Queues a b (goneNoSource row))
 
 /-- What a step at `now` does to the Neighbor Cache. It queues nothing else for IP while no test of an address and no
 lifetime of a router is over. -/
@@ -188,7 +202,7 @@ private theorem of_row (distinct : CacheNodup a) (read : a.nd.cache.val[slot]? =
       ← (pass_router_keeps_parts lm.mem pass).nd_cache] at write
     exact .inr ⟨_, write, .stays rfl .rfl nofun (fun _ => .inr spent) nofun (.inr spent)⟩
   | forgets w idle over =>
-    exact .inr ⟨_, w.write, .goes some_ rfl (over.imp_right .inl) (gone_idle idle ▸ (Queues.refl a).keeps w.kept)⟩
+    exact .inr ⟨_, w.write, .goes some_ rfl (over.imp_right .inl) (.inl (gone_idle idle ▸ (Queues.refl a).keeps w.kept))⟩
   | restarts w named live since known turns =>
     exact .inr ⟨_, w.write, .stays named known (fun _ => since) (fun failed => by rw [live] at failed; cases failed)
       (fun _ _ => turns) (.inl ((Queues.refl a).keeps w.kept))⟩
@@ -204,9 +218,9 @@ private theorem unsendable {place : Usize} (run : discovery.Link.unsendable6 lm.
   | stays | full => exact .same rfl (.inl fun _ => .refl a)
   | ends unsendable giveUp forget =>
     obtain ⟨_, -, emptied, keeps⟩ := forget6_fields forget
-    rw [(give_up_place_fields giveUp).2.1] at emptied
+    rw [(no_source_place_fields giveUp).2.1] at emptied
     have some_ := held row read fun empty => unsendable.wants (by rw [empty, no_neighbour6_eq])
-    exact .row read emptied (.goes some_ rfl (.inr (.inr unsendable)) ((Queues.given_up some_ giveUp).keeps keeps))
+    exact .row read emptied (.goes some_ rfl (.inr (.inr unsendable)) (.inr ((Queues.no_source some_ giveUp).keeps keeps)))
 
 private theorem timers (distinct : CacheNodup a) (run : discovery.Link.timers lm.mem a now = ok b) : CacheSteps now a b := by
   have walk := timers_walk run

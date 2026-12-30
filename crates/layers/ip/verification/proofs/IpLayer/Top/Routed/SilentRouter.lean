@@ -26,7 +26,8 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
   {before after : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 
 /-- Unless a router was silent, neither the clock nor the choice of a default route changes. -/
-theorem HostGaveUp.answered (gave : HostGaveUp mem rows4 rows6 now notice before after) (heard : notice.silent = false) :
+theorem HostGaveUp.answered (gave : HostGaveUp mem rows4 rows6 now notice before after)
+    (heard : IpEffect.isNoAnswer notice.reason = false) :
     after.now = before.now ∧ after.default4 = before.default4 ∧ after.default6 = before.default6 := by
   obtain ⟨_, same⟩ := gave
   rw [heard] at same
@@ -34,7 +35,8 @@ theorem HostGaveUp.answered (gave : HostGaveUp mem rows4 rows6 now notice before
   exact ⟨rfl, rfl, rfl⟩
 
 /-- When a router was silent, the default route through it is passed over at the time of the notice. -/
-theorem HostGaveUp.passed (gave : HostGaveUp mem rows4 rows6 now notice before after) (silent : notice.silent = true) :
+theorem HostGaveUp.passed (gave : HostGaveUp mem rows4 rows6 now notice before after)
+    (silent : IpEffect.isNoAnswer notice.reason = true) :
     after.now.val = max (callNow now).val before.now.val ∧
       after.default4.val = passedDefault (liveDefault4 after.now.val)
         (fun row => decide (natBytes 4 row.gateway.val = addrOf notice.next_hop)) before.default4.val rows4 ∧
@@ -50,7 +52,7 @@ theorem HostGaveUp.passed (gave : HostGaveUp mem rows4 rows6 now notice before a
 
 /-- IP draws no Identification when it gives a hop up. -/
 theorem HostGaveUp.idle (gave : HostGaveUp mem rows4 rows6 now notice before after) : (hostIds before).Idle (hostIds after) := by
-  cases heard : notice.silent with
+  cases heard : IpEffect.isNoAnswer notice.reason with
   | false =>
     obtain ⟨_, same⟩ := gave
     rw [heard] at same
@@ -79,7 +81,7 @@ theorem RoutedAt.arrive_unreachable (at_ : RoutedAt mem c₀ h s st) (laws : Mem
     (read6 : ∃ rows, mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref s.host.routes6 = ok rows ∧
       st.routes6 = rows.val.take s.host.routes6_len.val)
     (now : U64) (notice : fictionet_interface_packets.AddressUnreachable (Slice U8)) :
-    let lost := Whole.Ev.linkUnreachable (RfcFormIpReading.ipAddrOf notice.next_hop) notice.silent
+    let lost := Whole.Ev.linkUnreachable (RfcFormIpReading.ipAddrOf notice.next_hop) (IpEffect.isNoAnswer notice.reason)
     ∃ s' es q, let st' := IpEvolvedState.after { st with q } lost (hopLost notice.next_hop q)
       Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
         mem s now (.Unreachable notice) = ok (.Done, s') ∧
@@ -123,10 +125,10 @@ theorem RoutedAt.arrive_unreachable (at_ : RoutedAt mem c₀ h s st) (laws : Mem
         rw [← at_.routes6, triedOrder_eq_nil] at none_; simp [IpEvolvedState.tried6, none_, triedOrder_nil])) e (List.mem_filter.mp left).1 }
   have lose (q : Whole.State) (same : q.owed = st.q.owed) : IpNativeRoutedStep c₀ { st with q } (.evolved (.normal lost))
       (IpEvolvedState.after { st with q } lost (hopLost notice.next_hop q)) :=
-    ⟨.normal (by not_sets_host) _ (by simp [Whole.Ev.Reconfig, lost]) (step_hopLost _ q notice.next_hop notice.silent
+    ⟨.normal (by not_sets_host) _ (by simp [Whole.Ev.Reconfig, lost]) (step_hopLost _ q notice.next_hop (IpEffect.isNoAnswer notice.reason)
         (same ▸ at_.inv.owed.sameWay)),
       IpEvolvedEv.noEnd4 rfl⟩
-  cases heard : notice.silent with
+  cases heard : IpEffect.isNoAnswer notice.reason with
   | false =>
     obtain ⟨clock, stays4, stays6⟩ := gave.answered heard
     refine ⟨s', [], st.q, run, .snoc (log := []) (.nil rfl) (lose st.q rfl), gave.idle, ?_, rfl, .inl ⟨rfl, rfl, clock⟩⟩

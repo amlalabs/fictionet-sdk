@@ -39,7 +39,8 @@ variable {D R Ports Routes Slots : Type} {MTU : Usize}
 
 private theorem glue_end_waits_extends (hRec : Recording.RecordingTableContract portRoom routeRoom portsIn)
     {s s' : router.Router Ports Routes Slots R} {port : Usize} {lost : fictionet_core.addresses.Address}
-    (h : router.Router.end_waits portRoom routeRoom slotRoom rule (recording driver) s port lost = ok s') :
+    {reason : fictionet_interface_packets.UnreachableReason}
+    (h : router.Router.end_waits portRoom routeRoom slotRoom rule (recording driver) s port lost reason = ok s') :
     Recording.PortsExtends (portsIn s.table.ports) (portsIn s'.table.ports) := by
   have hloop : ∀ wa next self steps,
       Counted.OkThen (router.Router.end_waits_loop portRoom routeRoom slotRoom rule
@@ -139,11 +140,11 @@ private theorem glue_run_timers_extends (hRec : Recording.RecordingTableContract
     {s s' : router.Router Ports Routes Slots R} {port : Usize}
     (h : router.Router.run_timers portRoom routeRoom slotRoom rule (recording driver) s port = ok s') :
     Recording.PortsExtends (portsIn s.table.ports) (portsIn s'.table.ports) := by
-  have hloop : ∀ ms, ∀ self,
+  have hloop : ∀ ms known6, ∀ self,
       Counted.OkThen (router.Router.run_timers_loop portRoom routeRoom slotRoom rule
-          (recording driver) ms self port)
+          (recording driver) ms self port known6)
         (fun after => Recording.PortsExtends (portsIn self.table.ports) (portsIn after.table.ports)) := by
-    intro ms
+    intro ms known6
     apply router.Router.run_timers_loop.fixpoint_induct
       (motive := fun f => ∀ self,
         Counted.OkThen (f self)
@@ -167,26 +168,45 @@ private theorem glue_run_timers_extends (hRec : Recording.RecordingTableContract
       cases o with
       | none => obtain rfl := Library.ok_inj h2; exact he1
       | some lost =>
-        obtain ⟨s2, hew, h3⟩ := Library.bind_ok_inv h2
-        exact (he1.trans (glue_end_waits_extends driver portRoom routeRoom slotRoom portsIn rule hRec hew)).trans
-          ((Counted.okThen_iff _ _).mp (ih s2) after h3)
+        obtain ⟨b, _, h2⟩ := Library.bind_ok_inv h2
+        cases b with
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte] at h2
+          obtain ⟨s2, hew, h3⟩ := Library.bind_ok_inv h2
+          exact (he1.trans (glue_end_waits_extends driver portRoom routeRoom slotRoom portsIn rule hRec hew)).trans
+            ((Counted.okThen_iff _ _).mp (ih s2) after h3)
+        | true =>
+          simp only [↓reduceIte] at h2
+          obtain ⟨b1, _, h2⟩ := Library.bind_ok_inv h2
+          cases b1 with
+          | true =>
+            simp only [↓reduceIte] at h2
+            exact he1.trans ((Counted.okThen_iff _ _).mp (ih s1) after h2)
+          | false =>
+            simp only [Bool.false_eq_true, ↓reduceIte] at h2
+            obtain ⟨s2, hew, h3⟩ := Library.bind_ok_inv h2
+            exact (he1.trans (glue_end_waits_extends driver portRoom routeRoom slotRoom portsIn rule hRec hew)).trans
+              ((Counted.okThen_iff _ _).mp (ih s2) after h3)
   unfold router.Router.run_timers at h
   obtain ⟨ms, _, h1⟩ := Library.bind_ok_inv h
   obtain ⟨⟨o, bk⟩, hpm, h2⟩ := Library.bind_ok_inv h1
   simp only [Std.uncurry_apply_pair] at h2
-  obtain ⟨t, ht, h3⟩ := Library.bind_ok_inv h2
+  obtain ⟨⟨t, known6⟩, ht, h3⟩ := Library.bind_ok_inv h2
   have het : Recording.PortsExtends (portsIn s.table.ports) (portsIn t.ports) := by
     cases o with
-    | none => obtain rfl := Library.ok_inj ht; exact hRec.port_mut_none s.table port bk hpm
+    | none =>
+      obtain ⟨rfl, _⟩ := Prod.mk.inj (Library.ok_inj ht)
+      exact hRec.port_mut_none s.table port bk hpm
     | some used =>
-      cases hb : used.is_blocked with
-      | true =>
-        simp only [hb, ↓reduceIte] at ht; obtain rfl := Library.ok_inj ht
+      dsimp only at ht
+      obtain ⟨⟨wk, blk⟩, _, ht⟩ := Library.bind_ok_inv ht
+      split at ht
+      · obtain ⟨_, _, ht⟩ := Library.bind_ok_inv ht
+        obtain ⟨rfl, _⟩ := Prod.mk.inj (Library.ok_inj ht)
         exact hRec.port_mut_some s.table port used bk hpm _ (Recording.RecExtends.refl used.device)
-      | false =>
-        simp only [hb, Bool.false_eq_true, ↓reduceIte] at ht; obtain rfl := Library.ok_inj ht
+      · obtain ⟨rfl, _⟩ := Prod.mk.inj (Library.ok_inj ht)
         exact hRec.port_mut_some s.table port used bk hpm _ (Recording.RecExtends.refl used.device)
-  exact het.trans ((Counted.okThen_iff _ _).mp (hloop ms { s with table := t }) s' h3)
+  exact het.trans ((Counted.okThen_iff _ _).mp (hloop ms known6 { s with table := t }) s' h3)
 
 private theorem glue_take_extends (hRec : Recording.RecordingTableContract portRoom routeRoom portsIn)
     {s s' : router.Router Ports Routes Slots R} {port : Usize} {hm : Bool}
@@ -532,9 +552,9 @@ noncomputable def pollSendStateContract_pollReachInv
   fail_step := fun s place wa sl next1 s' c hs hlent hsz hvp hget hasked hrun =>
     glue_fail_step driver portRoom routeRoom slotRoom portsIn routesIn slotsIn slots rule
       hPorts hRoutes hSlots hRep hWork hPlaces hs hlent hsz hvp hget hasked hrun
-  end_waits_notices_le := fun port s lost s' c hs _ _ hrun => by
+  end_waits_notices_le := fun port s lost reason s' c hs _ _ hrun => by
     have hewNat := (Counted.router.Router.end_waits.erase portRoom routeRoom slotRoom rule (recording driver)
-      s port lost s').mpr ⟨c, hrun⟩
+      s port lost reason s').mpr ⟨c, hrun⟩
     obtain ⟨_, hsl, _⟩ := end_waits_sameLinks driver portRoom routeRoom slotRoom portsIn slotsIn rule hPorts hSlots hewNat
     have hext := glue_end_waits_extends driver portRoom routeRoom slotRoom portsIn rule hRec hewNat
     have hleq := glue_sameLinks_extends_link_eq hsl hext port.val
@@ -550,9 +570,9 @@ noncomputable def pollSendStateContract_pollReachInv
         rw [h1, h2] at hleq
         simp only [Option.map_some, Option.some.injEq] at hleq
         dsimp only; rw [hleq]
-  end_waits_port_link_eq := fun port s lost s' c _ _ _ hrun => by
+  end_waits_port_link_eq := fun port s lost reason s' c _ _ _ hrun => by
     have hewNat := (Counted.router.Router.end_waits.erase portRoom routeRoom slotRoom rule (recording driver)
-      s port lost s').mpr ⟨c, hrun⟩
+      s port lost reason s').mpr ⟨c, hrun⟩
     obtain ⟨hnow, hsl, _⟩ := end_waits_sameLinks driver portRoom routeRoom slotRoom portsIn slotsIn rule hPorts hSlots hewNat
     exact ⟨hnow, glue_sameLinks_extends_link_eq hsl
       (glue_end_waits_extends driver portRoom routeRoom slotRoom portsIn rule hRec hewNat) port.val⟩

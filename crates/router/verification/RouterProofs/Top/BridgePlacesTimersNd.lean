@@ -447,11 +447,11 @@ theorem places_unsendable6_step {s s' : PLink} {t : U64} {place : Usize}
       · rw [hb_nothing hw] at hnb; cases hnb
     obtain ⟨⟨b3, s1⟩, c14, c15, h14, hrun, he14⟩ := _root_.Counted.run_bind_inv_explicit hrun; dsimp only at hrun
     have hc14 : c14 ≤ 8 := by
-      have hc : fictionet_layer_link.Counted.discovery.Link.give_up_place.cost ≤ 8 := by cost_norm; omega
-      exact ((fictionet_layer_link.Counted.discovery.Link.give_up_place.bounded _ _ _).mono hc).run_le h14
-    have hgup := (fictionet_layer_link.Counted.discovery.Link.give_up_place.erase
+      have hc : fictionet_layer_link.Counted.discovery.Link.no_source_place.cost ≤ 8 := by cost_norm; omega
+      exact ((fictionet_layer_link.Counted.discovery.Link.no_source_place.bounded _ _ _).mono hc).run_le h14
+    have hgup := (fictionet_layer_link.Counted.discovery.Link.no_source_place.erase
       Effect.Places.placesMem s { n with want_ns := s1w } (b3, s1)).mpr ⟨c14, h14⟩
-    unfold discovery.Link.give_up_place at hgup
+    unfold discovery.Link.no_source_place at hgup
     obtain ⟨bi, _, hgup⟩ := Library.bind_ok_inv hgup
     have hgu : (b3 = false ∧ s1 = s) ∨
         (b3 = true ∧ Effect.Interface.PlacesLinkInv s1 ∧

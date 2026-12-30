@@ -311,7 +311,7 @@ theorem places_unsendable6_extra_inv {s s' : PLink} {now : U64} {place : Usize}
   by_cases hcond : (decide (¬ b = true) && decide (asrc = 0#u128) && decide (¬ htent = true) && hnsr) = true
   · rw [ite_eq_left hcond] at h
     obtain ⟨⟨b3, s1⟩, hgive, h⟩ := Library.bind_ok_inv h; simp only [Std.uncurry_apply_pair] at h
-    obtain ⟨hx1, hnd1, hge1, hmed1, _, _⟩ := places_give_up_place_extra_inv hextra hgive
+    obtain ⟨hx1, hnd1, hge1, hmed1, _, _⟩ := places_no_source_place_extra_inv hextra hgive
     cases b3 with
     | true =>
       simp only [↓reduceIte] at h
@@ -331,7 +331,7 @@ theorem places_unsendable6_extra_inv {s s' : PLink} {now : U64} {place : Usize}
       simp only [Bool.false_eq_true, ↓reduceIte] at h
       obtain rfl := Library.ok_inj h
       have h32 : 32 ≤ s1.owed_up_len.val := by
-        cases (LinkEffect.give_up_place_effect Effect.Places.placesMem s _ false s1).mp hgive with
+        cases (LinkEffect.no_source_place_effect Effect.Places.placesMem s _ false s1).mp hgive with
         | resolving _ _ hcap hq =>
           rw [Effect.Interface.places_up_capacity_eq] at hcap
           obtain rfl := Library.ok_inj hcap

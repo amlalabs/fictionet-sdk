@@ -32,6 +32,12 @@ private theorem give_up_place_frames {row : nd.Neighbour6} {told : Bool}
   | resolving _ _ _ queue => exact frames_kept (queue_up_keeps_parts lm.mem queue)
   | idle => exact .refl t s
 
+private theorem no_source_place_frames {row : nd.Neighbour6} {told : Bool}
+    (run : discovery.Link.no_source_place lm.mem s row = ok (told, s')) : FramesLe t s s' := by
+  cases (no_source_place_effect lm.mem s row told s').mp run with
+  | resolving _ _ _ queue => exact frames_kept (queue_up_keeps_parts lm.mem queue)
+  | idle => exact .refl t s
+
 /-- A row that loses its neighbor. -/
 private theorem forget6_frames {place : Usize} (run : discovery.Link.forget6 lm.mem s place = ok s') : FramesLe t s s' := by
   obtain ⟨row, read, -, keeps⟩ := forget6_fields run
@@ -139,7 +145,7 @@ private theorem unsendable6_frames {place : Usize} (run : discovery.Link.unsenda
   obtain ⟨_, -, run⟩ := unsendable6_run run
   cases run with
   | stays | full => exact .refl t s
-  | ends _ giveUp forget => exact (give_up_place_frames giveUp).trans (forget6_frames forget)
+  | ends _ giveUp forget => exact (no_source_place_frames giveUp).trans (forget6_frames forget)
 
 private theorem dad_timer_frames {at_ : Usize} (run : discovery.Link.dad_timer lm.mem s now at_ = ok s') : FramesLe t s s' := by
   obtain ⟨own, read, run⟩ := dad_timer_run run

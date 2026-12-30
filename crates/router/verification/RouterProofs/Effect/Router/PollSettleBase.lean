@@ -124,8 +124,8 @@ structure SettleContract {Ports Routes Slots R D : Type} {MTU : Usize}
       ∀ n, queue.Queue.len slotRoom s'.queue = ok n → 1 ≤ n.val) ∧
     ∀ (P : Effect.Interface.PlacesLink → Prop) j, ActiveAt (portsIn s.table.ports) j (fun u => P u.link) →
       ActiveAt (portsIn s'.table.ports) j (fun u => P u.link)
-  end_waits_preserves_links : ∀ (s s' : router.Router Ports Routes Slots R) port lost,
-    router.Router.end_waits portRoom routeRoom slotRoom rule (RouterAccept.recording driver) s port lost = ok s' →
+  end_waits_preserves_links : ∀ (s s' : router.Router Ports Routes Slots R) port lost reason,
+    router.Router.end_waits portRoom routeRoom slotRoom rule (RouterAccept.recording driver) s port lost reason = ok s' →
     s'.table.now = s.table.now ∧ (portsIn s'.table.ports).length = (portsIn s.table.ports).length ∧
     ((∀ n, queue.Queue.len slotRoom s.queue = ok n → 1 ≤ n.val) →
       ∀ n, queue.Queue.len slotRoom s'.queue = ok n → 1 ≤ n.val) ∧
@@ -363,12 +363,13 @@ theorem drop_for_preserves_state {self after : router.Router Ports Routes Slots 
 
 /-! ### Phase 1: `run_timers` and `poll_loop0` -/
 
-theorem run_timers_loop_settled (ms : U64) (port : Usize) (hms : ms.val < U64.max - 1) :
+theorem run_timers_loop_settled (ms : U64) (port : Usize) (known6 : Std.Array U128 8#usize)
+    (hms : ms.val < U64.max - 1) :
     ∀ (self : router.Router Ports Routes Slots R),
       (∀ n, queue.Queue.len slotRoom self.queue = ok n → 1 ≤ n.val) →
       ActiveAt (portsIn self.table.ports) port.val (fun u => LinkPre ms.val u.link) →
       Counted.OkThen (router.Router.run_timers_loop portRoom routeRoom slotRoom rule
-          (RouterAccept.recording driver) ms self port)
+          (RouterAccept.recording driver) ms self port known6)
         (fun after =>
           after.table.now = self.table.now ∧
           (portsIn after.table.ports).length = (portsIn self.table.ports).length ∧
@@ -419,18 +420,52 @@ theorem run_timers_loop_settled (ms : U64) (port : Usize) (hms : ms.val < U64.ma
         exact ⟨hms1.1, hms1.2.1, hpos,
           fun _ j hne hj => activeAt_of_port_mut_some_other portRoom routeRoom slotRoom rule driver portsIn hc hpm hne hj,
           activeAt_of_port_mut_some_same portRoom routeRoom slotRoom rule driver portsIn hc hpm hts⟩
-      | some hop =>
-        obtain ⟨s2, hew, h2⟩ := Library.bind_ok_inv h1
-        have hpre1 := hc.unanswered_some used used1 ms hop hpre0 hms hu1
-        have hewSpec := hc.end_waits_preserves_links _ s2 port hop hew
-        have hpos2 := hewSpec.2.2.1 hpos
-        have hpre2 := hewSpec.2.2.2 (LinkPre ms.val) port.val
-          (activeAt_of_port_mut_some_same portRoom routeRoom slotRoom rule driver portsIn hc hpm hpre1)
-        obtain ⟨hnowIh, hlenIh, hposIh, hotherIh, hportIh⟩ := (Counted.okThen_iff _ _).mp (ih s2 hpos2 hpre2) after h2
-        refine ⟨hnowIh.trans (hewSpec.1.trans hms1.1), hlenIh.trans (hewSpec.2.1.trans hms1.2.1), hposIh, ?_, hportIh⟩
-        intro P j hne hj
-        exact hotherIh P j hne (hewSpec.2.2.2 P j
-          (activeAt_of_port_mut_some_other portRoom routeRoom slotRoom rule driver portsIn hc hpm hne hj))
+      | some p =>
+        obtain ⟨hop, silent⟩ := p
+        have hpre1 := hc.unanswered_some used used1 ms (hop, silent) hpre0 hms hu1
+        have hcont : ∀ s2, (router.Router.end_waits portRoom routeRoom slotRoom rule
+            (RouterAccept.recording driver) { self with table := back (some used1) } port hop silent = ok s2) →
+            rec s2 = ok after →
+            after.table.now = self.table.now ∧
+            (portsIn after.table.ports).length = (portsIn self.table.ports).length ∧
+            (∀ n, queue.Queue.len slotRoom after.queue = ok n → 1 ≤ n.val) ∧
+            (∀ (P : Effect.Interface.PlacesLink → Prop) j, j ≠ port.val →
+              ActiveAt (portsIn self.table.ports) j (fun u => P u.link) →
+              ActiveAt (portsIn after.table.ports) j (fun u => P u.link)) ∧
+            ActiveAt (portsIn after.table.ports) port.val (fun u => TimersSettled ms.val u.link) := fun s2 hew h2 => by
+          have hewSpec := hc.end_waits_preserves_links _ s2 port hop silent hew
+          have hpos2 := hewSpec.2.2.1 hpos
+          have hpre2 := hewSpec.2.2.2 (LinkPre ms.val) port.val
+            (activeAt_of_port_mut_some_same portRoom routeRoom slotRoom rule driver portsIn hc hpm hpre1)
+          obtain ⟨hnowIh, hlenIh, hposIh, hotherIh, hportIh⟩ := (Counted.okThen_iff _ _).mp (ih s2 hpos2 hpre2) after h2
+          refine ⟨hnowIh.trans (hewSpec.1.trans hms1.1), hlenIh.trans (hewSpec.2.1.trans hms1.2.1), hposIh, ?_, hportIh⟩
+          intro P j hne hj
+          exact hotherIh P j hne (hewSpec.2.2.2 P j
+            (activeAt_of_port_mut_some_other portRoom routeRoom slotRoom rule driver portsIn hc hpm hne hj))
+        obtain ⟨b, hb, h1⟩ := Library.bind_ok_inv h1
+        cases b with
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte] at h1
+          obtain ⟨s2, hew, h2⟩ := Library.bind_ok_inv h1
+          exact hcont s2 hew h2
+        | true =>
+          simp only [↓reduceIte] at h1
+          obtain ⟨b1, _, h1⟩ := Library.bind_ok_inv h1
+          cases b1 with
+          | true =>
+            simp only [↓reduceIte] at h1
+            have hpre1' : ActiveAt (portsIn (back (some used1)).ports) port.val (fun u => LinkPre ms.val u.link) :=
+              activeAt_of_port_mut_some_same portRoom routeRoom slotRoom rule driver portsIn hc hpm hpre1
+            obtain ⟨hnowIh, hlenIh, hposIh, hotherIh, hportIh⟩ :=
+              (Counted.okThen_iff _ _).mp (ih { self with table := back (some used1) } hpos hpre1') after h1
+            refine ⟨hnowIh.trans hms1.1, hlenIh.trans hms1.2.1, hposIh, ?_, hportIh⟩
+            intro P j hne hj
+            exact hotherIh P j hne
+              (activeAt_of_port_mut_some_other portRoom routeRoom slotRoom rule driver portsIn hc hpm hne hj)
+          | false =>
+            simp only [Bool.false_eq_true, ↓reduceIte] at h1
+            obtain ⟨s2, hew, h2⟩ := Library.bind_ok_inv h1
+            exact hcont s2 hew h2
 
 theorem poll_loop0_settled (ports : Usize) (ms : U64) :
     ∀ (self : router.Router Ports Routes Slots R) (port : Usize),
@@ -473,42 +508,36 @@ theorem poll_loop0_settled (ports : Usize) (ms : U64) :
       obtain ⟨ms0, hms0, hrt1⟩ := Library.bind_ok_inv hrt
       obtain rfl := hc.now_ms_det self.table ms ms0 hms hms0
       obtain ⟨⟨o0, back0⟩, hpm0, hrt2⟩ := Library.bind_ok_inv hrt1
-      obtain ⟨t0, ht0, hrtLoop⟩ := Library.bind_ok_inv hrt2
+      obtain ⟨⟨t0, known6⟩, ht0, hrtLoop⟩ := Library.bind_ok_inv hrt2
       have ht0Step : t0.now = self.table.now ∧ (portsIn t0.ports).length = (portsIn self.table.ports).length ∧
           ∀ (P : Effect.Interface.PlacesLink → Prop) j, ActiveAt (portsIn self.table.ports) j (fun u => P u.link) →
             ActiveAt (portsIn t0.ports) j (fun u => P u.link) := by
         cases o0 with
         | none =>
-          obtain rfl := Library.ok_inj ht0
+          obtain ⟨rfl, _⟩ := Prod.mk.inj (Library.ok_inj ht0)
           have hmn0 := hc.port_mut_none self.table port back0 hpm0
           exact ⟨hmn0.1, by rw [hmn0.2.1], fun _ j hj =>
             activeAt_of_port_mut_none_other portRoom routeRoom slotRoom rule driver portsIn hc hpm0 hj⟩
         | some used0 =>
           try dsimp only at ht0
           obtain ⟨p0, hp0, hu0⟩ := (hc.port_mut_some self.table port used0 back0 hpm0).1
-          cases hb0 : used0.is_blocked with
-          | true =>
-            rw [hb0] at ht0; simp only [↓reduceIte] at ht0; obtain rfl := Library.ok_inj ht0
-            let u0 := { used0 with wake := 0#u64, is_blocked := false }
-            have hms0' := (hc.port_mut_some self.table port used0 back0 hpm0).2 u0
-            refine ⟨hms0'.1, hms0'.2.1, fun P j hj => ?_⟩
-            by_cases heq : j = port.val
-            · subst heq
-              exact activeAt_of_port_mut_some_same portRoom routeRoom slotRoom rule driver portsIn hc hpm0
-                (u' := u0) (hj p0 used0 hp0 hu0)
-            · exact activeAt_of_port_mut_some_other portRoom routeRoom slotRoom rule driver portsIn hc hpm0 heq hj
-          | false =>
-            rw [hb0] at ht0; simp only [Bool.false_eq_true, ↓reduceIte] at ht0; obtain rfl := Library.ok_inj ht0
-            have hms0' := (hc.port_mut_some self.table port used0 back0 hpm0).2 used0
-            refine ⟨hms0'.1, hms0'.2.1, fun P j hj => ?_⟩
-            by_cases heq : j = port.val
-            · subst heq
-              exact activeAt_of_port_mut_some_same portRoom routeRoom slotRoom rule driver portsIn hc hpm0
-                (hj p0 used0 hp0 hu0)
-            · exact activeAt_of_port_mut_some_other portRoom routeRoom slotRoom rule driver portsIn hc hpm0 heq hj
+          obtain ⟨⟨wk0, blk0⟩, hwb0, ht0⟩ := Library.bind_ok_inv ht0
+          have ht0_eq : t0 = back0 (some { used0 with wake := wk0, is_blocked := blk0 }) := by
+            split at ht0
+            · obtain ⟨_, _, ht0⟩ := Library.bind_ok_inv ht0; exact (Prod.mk.inj (Library.ok_inj ht0)).1.symm
+            · exact (Prod.mk.inj (Library.ok_inj ht0)).1.symm
+          subst ht0_eq
+          let u0 := { used0 with wake := wk0, is_blocked := blk0 }
+          have hms0' := (hc.port_mut_some self.table port used0 back0 hpm0).2 u0
+          refine ⟨hms0'.1, hms0'.2.1, fun P j hj => ?_⟩
+          by_cases heq : j = port.val
+          · subst heq
+            exact activeAt_of_port_mut_some_same portRoom routeRoom slotRoom rule driver portsIn hc hpm0
+              (u' := u0) (hj p0 used0 hp0 hu0)
+          · exact activeAt_of_port_mut_some_other portRoom routeRoom slotRoom rule driver portsIn hc hpm0 heq hj
       have hportPre0 := ht0Step.2.2 (LinkPre ms.val) port.val (htodo port.val (Nat.le_refl _) (by scalar_tac))
       obtain ⟨hnow1, hlen1, hpos1, hother1, hport1Set⟩ := (Counted.okThen_iff _ _).mp
-        (run_timers_loop_settled portRoom routeRoom slotRoom rule driver portsIn hc ms port
+        (run_timers_loop_settled portRoom routeRoom slotRoom rule driver portsIn hc ms port known6
           (hc.now_ms_lt_max self.table ms hms) { self with table := t0 } hpos hportPre0) self1 hrtLoop
       have hnow01 : self1.table.now = self.table.now := hnow1.trans ht0Step.1
       have hlen01 : (portsIn self1.table.ports).length = (portsIn self.table.ports).length := hlen1.trans ht0Step.2.1

@@ -397,6 +397,30 @@ theorem give_up_place_fields {s s' : lm.State} {ev : nd.Neighbour6} {b : Bool}
     | queued _ _ _ _ _ count =>
       exact ⟨rfl, rfl, rfl, rfl, (fun hc => by cases hc), (fun _ => by simpa [hrc, hfl] using count), ups⟩
 
+theorem no_source_place_fields {s s' : lm.State} {ev : nd.Neighbour6} {b : Bool}
+    (h : discovery.Link.no_source_place lm.mem s ev = ok (b, s')) :
+    s'.neighbours = s.neighbours ∧ s'.nd = s.nd ∧ s'.owed_len = s.owed_len ∧
+    s'.upward_notices = s.upward_notices ∧
+    (b = false → s' = s) ∧
+    (b = true → s'.owed_up_len.val =
+      s.owed_up_len.val + match ev.entry.reach, ev.failed with | .Incomplete, false => 1 | _, _ => 0) ∧
+    s'.owed_up.val.length = s.owed_up.val.length := by
+  cases (LinkEffect.no_source_place_effect lm.mem s ev b s').mp h with
+  | idle notResolving =>
+    refine ⟨rfl, rfl, rfl, rfl, (fun hc => by cases hc), fun _ => ?_, rfl⟩
+    have noNotice : (match ev.entry.reach, ev.failed with | .Incomplete, false => 1 | _, _ => 0) = 0 := by
+      cases hrc : ev.entry.reach <;> cases hfl : ev.failed <;>
+        first | exact (notResolving ⟨hrc, hfl⟩).elim | rfl
+    simp [noNotice]
+  | resolving hrc hfl capacity h =>
+    rw [up_capacity_spec, ok.injEq] at capacity
+    subst capacity
+    have ups := (tablePlaces_eq.mp (queue_up_places h)).2.2
+    cases (LinkEffect.queue_up_effect lm.mem _ _ _ _ _).mp h with
+    | full => exact ⟨rfl, rfl, rfl, rfl, (fun _ => rfl), (fun hc => by cases hc), rfl⟩
+    | queued _ _ _ _ _ count =>
+      exact ⟨rfl, rfl, rfl, rfl, (fun hc => by cases hc), (fun _ => by simpa [hrc, hfl] using count), ups⟩
+
 theorem refresh_deadlines_resCapInv {s s' : lm.State}
     (h : discovery.Link.refresh_deadlines lm.mem s = ok s') (hr : ResCapInv s) :
     ResCapInv s' := by

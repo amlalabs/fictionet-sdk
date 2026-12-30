@@ -276,13 +276,13 @@ theorem unsendable {place : Usize} (held : WaitsAt now a address t)
   cases run with
   | stays | full => exact held
   | @ends told _ unsendable giveUp forget =>
-    have same : told.nd = a.nd := (give_up_place_fields giveUp).2.1
+    have same : told.nd = a.nd := (no_source_place_fields giveUp).2.1
     obtain ⟨_, -, emptied, kept⟩ := forget6_fields forget
     rw [same] at emptied
     refine held.written tells read emptied (kept.nd_routers.trans (congrArg (·.routers) same))
       (cacheNodup_set_zero held.distinct emptied) (fun _ looks => .inl ?_) fun _ none_ => .inl ⟨?_, ?_, ?_⟩
-    · exact (TellsNone.forget6 forget).failure ((TellsNone.give_up_place giveUp).kept.ready held.ready)
-        (.of_given_up held.ready looks giveUp)
+    · exact (TellsNone.forget6 forget).failure ((TellsNone.no_source_place giveUp).kept.ready held.ready)
+        (.of_no_source held.ready looks giveUp)
     · exact decide_eq_true (Library.ok_inj ((assigned_source_eq a.nd none_.width).symm.trans unsendable.source))
     all_goals exact fun i inside own there tentative => absurd tentative (untested_rows none_.width unsendable.untested inside there)
 

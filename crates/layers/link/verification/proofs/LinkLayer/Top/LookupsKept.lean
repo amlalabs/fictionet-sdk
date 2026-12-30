@@ -62,7 +62,7 @@ theorem WaitsUntil6.pull {hop : Std.Array U8 16#usize} {up} (waits : WaitsUntil6
   have swept := (swept_advanced waitsUntil6Keeper waits passes).holds
   obtain ⟨parts, told, ready⟩ := took swept.ready
   by_cases failed : ToldFailed (core.num.U128.from_be_bytes hop) item
-  · rcases failed with rfl | rfl <;>
+  · rcases failed with rfl | rfl | rfl <;>
       exact .inr ⟨_, rfl, congrArg _ (AddressOctets.u128_to_from _)⟩
   have kept : WaitsUntil6 popped _ t := ⟨by rw [parts]; exact swept.distinct, ready, fun le => by
     rw [parts] at le ⊢

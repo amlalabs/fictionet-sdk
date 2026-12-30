@@ -37,7 +37,7 @@ private theorem places_found_duplicate_work (self : PLink) (at_ : Usize) :
 private theorem places_solicited_work (self : PLink) (now : U64) (env : ndwire.Envelope)
     (target : U128) (read : ndwire.Read) (hinv : PlacesLinkInv self) :
     Bounded (fictionet_layer_link.Counted.discovery.Link.solicited Effect.Places.placesMem
-      self now env target read) 12000 := by
+      self now env target read) 12400 := by
   have hdadC : fictionet_layer_link.Counted.nd.dad_on_ns.cost ≤ 4 := by cost_norm; omega
   have hnslC : fictionet_layer_link.Counted.nd.ns_learn.cost ≤ 4 := by cost_norm; omega
   have hnarC : fictionet_layer_link.Counted.nd.na_reply.cost ≤ 12 := by cost_norm; omega
@@ -108,11 +108,11 @@ private theorem places_solicited_work (self : PLink) (now : U64) (env : ndwire.E
       · refine Bounded.bind_sub (places_nd_entry_work s1.nd env.source) (fun _ _ _ => ?_) (by omega)
         refine Bounded.bind_sub ((fictionet_layer_link.Counted.nd.ns_learn.bounded _ _ _).mono hnslC) (fun after1 _ _ => ?_) (by omega)
         refine Bounded.bind_sub (places_apply6_work s1 now env.source after1 nd.NO_ACTIONS .No hs1inv)
-          (fun s2 _ _ => ?_) (by omega)
+          (fun s3 _ _ => ?_) (by omega)
         refine Bounded.bind_storage_sub (fun _ _ => ?_) (by omega)
         refine Bounded.bind_sub ((fictionet_layer_link.Counted.nd.na_reply.bounded _ _ _ _ _ _ _ _).mono hnarC)
           (fun reply _ _ => ?_) (by omega)
-        refine Bounded.bind_sub (hreply s2 reply.destination read.slla) (fun o1 _ _ => ?_) (by omega)
+        refine Bounded.bind_sub (hreply s3 reply.destination read.slla) (fun o1 _ _ => ?_) (by omega)
         cases o1 with
         | none => exact Bounded.pure_le _ _
         | some _ =>
@@ -120,9 +120,9 @@ private theorem places_solicited_work (self : PLink) (now : U64) (env : ndwire.E
           refine Bounded.bind_sub (K₁ := 0) (Bounded.ite_same (fun _ => Bounded.pure_le _ 0)
             (fun _ => Bounded.pure_le _ 0)) (fun _ _ _ => ?_) (by omega)
           bound_ite
-          · refine (Bounded.bind (K₂ := 0) (howe_na s2 _ reply.router reply.solicited reply.overrides target rfl)
+          · refine (Bounded.bind (K₂ := 0) (howe_na s3 _ reply.router reply.solicited reply.overrides target rfl)
               fun p3 => by rcases p3 with ⟨_, _⟩; exact Bounded.pure _).mono ?_; omega
-          · refine (Bounded.bind (K₂ := 0) (howe_na s2 _ reply.router reply.solicited reply.overrides target rfl)
+          · refine (Bounded.bind (K₂ := 0) (howe_na s3 _ reply.router reply.solicited reply.overrides target rfl)
               fun p3 => by rcases p3 with ⟨_, _⟩; exact Bounded.pure _).mono ?_; omega
       · exact Bounded.pure_le _ _
     · exact Bounded.pure_le _ _
@@ -230,7 +230,7 @@ private theorem places_discovery_work (self : PLink) (now : U64) (from_ : Array 
       obtain ⟨hb, _⟩ := Prod.mk.inj heq; subst b; simp only [Bool.false_eq_true, ↓reduceIte]; omega
     | some env =>
       have hc4 : c4 ≤ 40 + 2 * p.length := hc4
-      have hc5 : c5 ≤ 21500 + 32 * p.length := by
+      have hc5 : c5 ≤ 21900 + 32 * p.length := by
         refine Bounded.run_le ?_ hrun
         refine Bounded.bind_sub (K₁ := 8300) (Bounded.ite_same
           (fun _ => places_timers_inv_work self now hinv)

@@ -376,7 +376,7 @@ theorem disabledV6EthConfigRel_pull_with_arp_record {c₀ : _root_.Link.Calls.Co
         cases item with
         | Address report => cases report <;> rfl
         | Parameters _ => rfl
-        | Unreachable hop | GivenUp hop =>
+        | Unreachable hop | NoSource hop | GivenUp hop =>
           simp [queuedNotice, readOwedUp, _root_.Link.Calls.linkReading,
             _root_.Link.Calls.linkAddressOf, LinkLayerNdWire.to_be_bytes16_eq]
         | Unreachable4 hop =>

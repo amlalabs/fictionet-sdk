@@ -192,7 +192,7 @@ theorem unsendable6_kept {s s' : lm.State} {place : Usize}
   | stays | full => exact .refl s
   | @ends told _ unsendable giveUp forget =>
     have held : row.address ≠ 0#u128 := fun zero => unsendable.wants (noZero row read zero)
-    obtain ⟨keptGive, gave⟩ := give_up_told giveUp
+    obtain ⟨keptGive, gave⟩ := no_source_told giveUp
     obtain ⟨oldRow, read', emptied, keptForget⟩ := forget6_fields forget
     have readTold : told.nd.cache.val[place.val]? = some row := by rw [keptGive.nd]; exact read
     obtain rfl : row = oldRow := Option.some.inj (readTold.symm.trans read')

@@ -397,25 +397,25 @@ private theorem places_discovery_extra_inv {s s' : PLink} {now : U64}
                   split at hsol
                   · obtain ⟨_, _, hsol⟩ := Library.bind_ok_inv hsol
                     obtain ⟨_, _, hsol⟩ := Library.bind_ok_inv hsol
-                    obtain ⟨sb, happ, hsol⟩ := Library.bind_ok_inv hsol
-                    have hxb := (places_apply6_extra_inv hxa.1 hxa.2
+                    obtain ⟨sbd, happ, hsol⟩ := Library.bind_ok_inv hsol
+                    have hxbd := (places_apply6_extra_inv hxa.1 hxa.2
                       (fun hc => by simp [LinkEffect.no_actions_eq] at hc)
                       (fun hc => by simp [LinkEffect.no_actions_eq] at hc) happ).1
                     obtain ⟨_, _, hsol⟩ := Library.bind_ok_inv hsol
                     obtain ⟨_, _, hsol⟩ := Library.bind_ok_inv hsol
                     obtain ⟨o2, _, hsol⟩ := Library.bind_ok_inv hsol
                     cases o2 with
-                    | none => obtain rfl := Library.ok_inj hsol; exact hxb
+                    | none => obtain rfl := Library.ok_inj hsol; exact hxbd
                     | some _ =>
                       obtain ⟨_, _, hsol⟩ := Library.bind_ok_inv hsol
                       split at hsol <;>
                         (obtain ⟨⟨_, sc⟩, howe, hsol⟩ := Library.bind_ok_inv hsol; simp only [Std.uncurry_apply_pair] at hsol;
                          obtain rfl := Library.ok_inj hsol;
                          have hk := LinkEffect.owe_nd_keeps_parts Effect.Places.placesMem howe;
-                         exact extraSettleInv_copy hxb hk.nd_enabled hk.nd_solicit_at hk.nd_dad_transmits
+                         exact extraSettleInv_copy hxbd hk.nd_enabled hk.nd_solicit_at hk.nd_dad_transmits
                            hk.neighbours hk.neighbour_hint hk.nd_cache hk.nd_own hk.nd_own_len
                            hk.nd_retrans_ms hk.nd_reachable_ms hk.medium (by rw [hk.now]) (by rw [hk.due])
-                           (hk.now ▸ hxb.now_lt_max) hk.addresses_len (by rw [hk.arp_due]))
+                           (hk.now ▸ hxbd.now_lt_max) hk.addresses_len (by rw [hk.arp_due]))
                   · obtain rfl := Library.ok_inj hsol; exact hxa.1
                 · obtain rfl := Library.ok_inj hsol; exact h2.2.1
           | NeighborAdvertisement router sol ov target =>

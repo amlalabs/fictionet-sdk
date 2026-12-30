@@ -454,6 +454,14 @@ private theorem places_give_up_place_hint {s s' : PLink} {evicted : nd.Neighbour
   | resolving _ _ _ hq =>
     exact (LinkEffect.queue_up_keeps_parts Effect.Places.placesMem hq).neighbour_hint
 
+private theorem places_no_source_place_hint {s s' : PLink} {evicted : nd.Neighbour6} {b : Bool}
+    (h : discovery.Link.no_source_place Effect.Places.placesMem s evicted = ok (b, s')) :
+    s'.neighbour_hint = s.neighbour_hint := by
+  cases (LinkEffect.no_source_place_effect Effect.Places.placesMem s evicted b s').mp h with
+  | idle => rfl
+  | resolving _ _ _ hq =>
+    exact (LinkEffect.queue_up_keeps_parts Effect.Places.placesMem hq).neighbour_hint
+
 private theorem places_note_ns_evicted_hint {s s' : PLink} {evicted : nd.Neighbour6}
     (h : discovery.Link.note_ns_evicted Effect.Places.placesMem s evicted = ok s') :
     s'.neighbour_hint = s.neighbour_hint := by
@@ -539,7 +547,7 @@ private theorem places_unsendable6_hint {s s' : PLink} {now : U64} {place : Usiz
   obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
   split at h
   · obtain ⟨⟨b3, s1⟩, hgive, h⟩ := Library.bind_ok_inv h; simp only [Std.uncurry_apply_pair] at h
-    have h1 := places_give_up_place_hint hgive
+    have h1 := places_no_source_place_hint hgive
     cases b3 with
     | false => simp only [Bool.false_eq_true, ↓reduceIte] at h; obtain rfl := Library.ok_inj h; exact h1
     | true => simp only [↓reduceIte] at h; exact (places_forget6_hint h).trans h1

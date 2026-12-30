@@ -39,10 +39,11 @@ theorem arrive_unreachable_redirect4 {mem : Mem} (laws : MemLaws mem) {ip next :
 
 /-- That the lookup of an IPv6 hop was given up leaves the host's routing: no router was silent. -/
 theorem arrive_unreachable6_routing {mem : Mem} {ip next : IpState} {now : U64} {hop : Std.Array U8 16#usize} {packet : Slice U8}
-    {taken} (run : (Takes mem).arrive ip now (.Unreachable { next_hop := .V6 hop, silent := false, packet }) = ok (taken, next)) :
+    {taken} (run : (Takes mem).arrive ip now (.Unreachable { next_hop := .V6 hop, reason := .PlaceNeeded, packet }) = ok (taken, next)) :
     routing next.host = routing ip.host := by
   obtain ⟨_, _, given, silence, last, -⟩ := IpEffect.arrive_unreachable_ran run
   obtain ⟨_, -, rfl⟩ := IpLayerDropTo.unreachable_ran given
+  simp only [IpEffect.afterSilence, IpEffect.isNoAnswer, Bool.false_eq_true, ↓reduceIte] at silence
   cases Library.ok_inj silence
   rw [lower_progress_host last]
   unfold IpLayerDropTo.gaveUp

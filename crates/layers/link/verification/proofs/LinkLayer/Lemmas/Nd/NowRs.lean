@@ -342,6 +342,13 @@ theorem give_up_place_now_rs {s s' : lm.State} {ev : nd.Neighbour6} {b : Bool}
   | resolving _ _ _ queue => exact queue_up_now_rs queue
   | idle => exact ⟨rfl, rfl⟩
 
+theorem no_source_place_now_rs {s s' : lm.State} {ev : nd.Neighbour6} {b : Bool}
+    (h : discovery.Link.no_source_place lm.mem s ev = ok (b, s')) :
+    s'.now = s.now ∧ rsFields s'.nd = rsFields s.nd := by
+  cases (LinkEffect.no_source_place_effect lm.mem s ev b s').mp h with
+  | resolving _ _ _ queue => exact queue_up_now_rs queue
+  | idle => exact ⟨rfl, rfl⟩
+
 theorem apply6_now_rs {s s' : lm.State} {now : U64} {addr : U128}
     {after1 : Option nd.Entry} {act : nd.Actions} {conf : discovery.Confirmed}
     (h : discovery.Link.apply6 lm.mem s now addr after1 act conf = ok s') :
