@@ -5042,7 +5042,7 @@ spec DhcpProtoSpec Dhcp.ServerOrderMust 13613608633510313866
 spec DhcpProtoSpec Dhcp.ServerParamsMust 5593006122243039651
 spec DhcpBehavior Dhcp.ServerRunEvent 12496751123646860362
 spec DhcpBehavior Dhcp.ServerRunStep 15894733382229290740
-spec DhcpBehavior Dhcp.ServerRunTimersBoth 18114253966757638584
+spec DhcpBehavior Dhcp.ServerRunTimersBoth 15418796072895252965
 spec DhcpProtoSpec Dhcp.ServerSend 12180780980817414153
 spec DhcpProtoSpec Dhcp.ServerSendMust 15843917780900515402
 spec DhcpProtoSpec Dhcp.ServerTimesMust 2595376945774014107
@@ -5282,7 +5282,7 @@ spec DhcpBehavior Dhcp.ServerRunEvent.ctorIdx 8834317484853131242
 spec DhcpBehavior Dhcp.ServerRunEvent.rec 2483248511177195833
 spec DhcpBehavior Dhcp.ServerRunEvent.recv 15190455010286300118
 spec DhcpBehavior Dhcp.ServerRunEvent.tick 10105661285621121769
-spec DhcpBehavior Dhcp.ServerRunSendShould.match_1 7247440689694947378
+spec DhcpBehavior Dhcp.ServerRunSendShould.match_6 7247440689694947378
 spec DhcpBehavior Dhcp.ServerRunStep.db 2654611855744427972
 spec DhcpBehavior Dhcp.ServerRunStep.ev 7310649555734685151
 spec DhcpBehavior Dhcp.ServerRunStep.mk 12753772671890241666
@@ -5440,6 +5440,7 @@ statement 2155284915
 spec DhcpProtoSpec Dhcp.Area 6401561821210811508
 spec DhcpProtoSpec Dhcp.AreaScan 18162624097804321529
 spec DhcpBinding Dhcp.Binding 11450947279746149900
+spec DhcpBehavior Dhcp.BindingRetry 2562441194147146536
 spec DhcpProtoSpec Dhcp.Bytes 12941251537485941222
 spec DhcpBehavior Dhcp.ClientKey 17125076053617557103
 spec DhcpProtoSpec Dhcp.Conforms 12158673217737404582
@@ -5467,7 +5468,7 @@ spec DhcpBehavior Dhcp.ServerDb 3449406013370428825
 spec DhcpProtoSpec Dhcp.ServerOrderMust 13613608633510313866
 spec DhcpProtoSpec Dhcp.ServerParamsMust 5593006122243039651
 spec DhcpBehavior Dhcp.ServerRunEvent 12496751123646860362
-spec DhcpBehavior Dhcp.ServerRunSendShould 12093696844726098344
+spec DhcpBehavior Dhcp.ServerRunSendShould 8034109497497147449
 spec DhcpBehavior Dhcp.ServerRunStep 15894733382229290740
 spec DhcpProtoSpec Dhcp.ServerSend 12180780980817414153
 spec DhcpProtoSpec Dhcp.ServerSendMust 15843917780900515402
@@ -5500,10 +5501,11 @@ spec DhcpProtoSpec Dhcp.isDigit 10672599720089152373
 spec DhcpProtoSpec Dhcp.isLetter 698644491674357152
 spec DhcpProtoSpec Dhcp.kindOf 695872478120173681
 spec DhcpProtoSpec Dhcp.legalBroadcast 17270945092651193322
+spec DhcpBehavior Dhcp.ltT 9254769204050750628
 spec DhcpBehavior Dhcp.netOf 805591644938556975
 spec DhcpProtoSpec Dhcp.netbiosScopeOk 12121668267469504317
 spec DhcpProtoSpec Dhcp.normalizePrl 1505383674640903231
-spec DhcpBehavior Dhcp.offerTo 13046566182627684919
+spec DhcpBehavior Dhcp.offerTo 10614198655657524755
 spec DhcpProtoSpec Dhcp.optionDeviations 4517525504931328612
 spec DhcpProtoSpec Dhcp.optionsOffset 13860500859693588839
 spec DhcpProtoSpec Dhcp.overloadOf 14086148875716416091
@@ -5539,9 +5541,12 @@ spec DhcpProtoSpec Dhcp.Area.sname 17899891396789599302
 spec DhcpProtoSpec Dhcp.AreaScan.devs 1726841259012605983
 spec DhcpProtoSpec Dhcp.AreaScan.insts 12278474332173776742
 spec DhcpProtoSpec Dhcp.AreaScan.mk 15064676028908536423
+spec DhcpBinding Dhcp.Binding.addr 5097452582332998251
+spec DhcpBinding Dhcp.Binding.expiry 6897439181538931753
 spec DhcpBinding Dhcp.Binding.mk 7782589569992234026
 spec DhcpBinding Dhcp.Binding.param 7097916687162204041
 spec DhcpBinding Dhcp.Binding.params 14029378027494714878
+spec DhcpBinding Dhcp.Binding.released 181952571133166663
 spec DhcpBehavior Dhcp.ClientKey.below 10941645540218332591
 spec DhcpBehavior Dhcp.ClientKey.brecOn 8347844750347949121
 spec DhcpBehavior Dhcp.ClientKey.casesOn 16004249702120771182
@@ -5701,8 +5706,10 @@ spec DhcpBehavior Dhcp.ServerConfig.recognizesHostParameter 3461571175980023732
 spec DhcpBehavior Dhcp.ServerConfig.subnetMask 1541161689522497627
 spec DhcpBehavior Dhcp.ServerConfig.subnetOf 3133058478188176847
 spec DhcpBehavior Dhcp.ServerConfig.understandsClass 2474275070539898825
+spec DhcpBehavior Dhcp.ServerDb.active 8036107287988031103
 spec DhcpBehavior Dhcp.ServerDb.binding 4552895929515939469
 spec DhcpBehavior Dhcp.ServerDb.mk 7725005983616421127
+spec DhcpBehavior Dhcp.ServerDb.offered 12870191394967273749
 spec DhcpBehavior Dhcp.ServerReplyOk._sparseCasesOn_1 1235158713190963332
 spec DhcpBehavior Dhcp.ServerReplyOk.match_1 1471680710906545529
 spec DhcpBehavior Dhcp.ServerRunEvent.casesOn 12888416408805868188
@@ -5710,10 +5717,14 @@ spec DhcpBehavior Dhcp.ServerRunEvent.ctorIdx 8834317484853131242
 spec DhcpBehavior Dhcp.ServerRunEvent.rec 2483248511177195833
 spec DhcpBehavior Dhcp.ServerRunEvent.recv 15190455010286300118
 spec DhcpBehavior Dhcp.ServerRunEvent.tick 10105661285621121769
-spec DhcpBehavior Dhcp.ServerRunSendShould.match_1 7247440689694947378
+spec DhcpBehavior Dhcp.ServerRunSendShould._sparseCasesOn_3 2276914842722700441
+spec DhcpBehavior Dhcp.ServerRunSendShould.match_1 3258241793710392012
+spec DhcpBehavior Dhcp.ServerRunSendShould.match_3 1049594796394191986
+spec DhcpBehavior Dhcp.ServerRunSendShould.match_6 7247440689694947378
 spec DhcpBehavior Dhcp.ServerRunStep.db 2654611855744427972
 spec DhcpBehavior Dhcp.ServerRunStep.ev 7310649555734685151
 spec DhcpBehavior Dhcp.ServerRunStep.mk 12753772671890241666
+spec DhcpBehavior Dhcp.ServerRunStep.now 12756541174022910420
 spec DhcpProtoSpec Dhcp.ServerSend.ackInform 12116581043241090243
 spec DhcpProtoSpec Dhcp.ServerSend.ackRequest 12116581043241090243
 spec DhcpProtoSpec Dhcp.ServerSend.casesOn 2575662531046738001
@@ -5768,6 +5779,7 @@ spec DhcpProtoSpec Dhcp.instDecidableEqOp._proof_1 2744645442463376939
 spec DhcpProtoSpec Dhcp.instDecidableEqOp._proof_2 5659457343344846610
 spec DhcpProtoSpec Dhcp.kindOf.match_1 10874360005264876425
 spec DhcpProtoSpec Dhcp.legalBroadcast.match_1 13337068439860105888
+spec DhcpBehavior Dhcp.ltT.match_1 6648738745252386931
 spec DhcpProtoSpec Dhcp.normalizePrl.match_1 16571300835417817517
 spec DhcpBehavior Dhcp.offerTo._sparseCasesOn_1 11608607097826467167
 spec DhcpBehavior Dhcp.offerTo._sparseCasesOn_2 17840811385498059407
@@ -5851,6 +5863,7 @@ spec DhcpProtoSpec Dhcp.Req.mustHold._sparseCasesOn_1 12338526510315420358
 spec DhcpProtoSpec Dhcp.Req.mustHold.match_1 1290841300674846681
 spec DhcpProtoSpec Dhcp.Req.shouldHold._sparseCasesOn_1 7207905560086394065
 spec DhcpProtoSpec Dhcp.Req.shouldHold.match_1 14773607329289245253
+spec DhcpBehavior Dhcp.ServerDb.active.match_1 10455189710616577282
 spec DhcpBehavior Dhcp.ServerDb.previous._sparseCasesOn_1 6659370951090924265
 spec DhcpProtoSpec Dhcp.ServerSend.req.match_1 2974686418430227632
 spec DhcpProtoSpec Dhcp.ServerSend.reqType.match_1 10943676986915382643
