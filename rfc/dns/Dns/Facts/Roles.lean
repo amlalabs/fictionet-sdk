@@ -92,7 +92,7 @@ theorem served_t3 : NonEdnsServedOk plainResponder t3 := by
   rw [hl]
   exact ⟨r2, some (b r2), r2, tr_q2, adResponseRule_of_ad_false _ rfl,
     rfl, ⟨false, recursion_r2⟩, aaOnly_r2, ⟨complete_r2, axfrAnswerOk_of_not (by decide)⟩,
-    additional_r2,
+    additional_none (by decide) rfl,
     (fun h => by simp [plainResponder] at h),
     (fun _ _ _ _ _ z hz => by simp [plainResponder] at hz; subst hz; exact servedZoneRules_of ⟨zoneAnswer_r2, wildcard_r2, negSoa_r2⟩ (dsAtCutRules_of_no_cuts rfl)),
     cnameLoopSignalled_of_no_cname (by decide)⟩
@@ -261,8 +261,14 @@ theorem negSoa_rR : NegativeSoaTtl zoneP configuredP qR rR := by
   subst hqn
   exact absurd hz.1 (not_contains_wwwSub (answerName_nil hn))
 
-theorem additional_rR : AdditionalAddresses configuredP rR := by
-  intro r hr n six ht a ha he hc hty
+/-- The glue is the only address the referral asks for, and the parent zone may
+use it (RFC 2181 6.1). -/
+theorem additional_rR : AdditionalAddresses (UsableData referralResponder.zones configuredP) rR ∧
+    AdditionalLocal (UsableData referralResponder.zones configuredP) rR := by
+  have held : glueA ∈ configuredP := by simp [configuredP]
+  refine ⟨?_, fun r hr _ => ⟨glueA, ⟨held, fun _ => ⟨_, List.mem_singleton_self _, held,
+    (zoneCutDataIgnoredP.2 _ held).mp held⟩⟩, by simp at hr; subst hr; exact sameRR_refl _⟩⟩
+  rintro r hr n six ht a ⟨ha, -⟩ he hc hty
   simp at hr
   subst hr
   simp [additionalTarget] at ht
@@ -320,14 +326,14 @@ theorem referral_rules :
     NsMxTargetsHaveAddresses configuredP ∧ ZoneCutDataIgnored zoneP configuredP configuredP ∧
     ZoneAnswerComplete zoneP 1 configuredP qR rR ∧ ZoneWildcardRules zoneP 1 configuredP qR rR ∧
     NegativeSoaTtl zoneP configuredP qR rR ∧ AaOnlyForServedZones [(zoneP, 1)] rR ∧
-    AnswerRRSetsComplete configuredP qR rR ∧ AdditionalAddresses configuredP rR ∧
+    AnswerRRSetsComplete configuredP qR rR ∧ AdditionalAddresses (UsableData referralResponder.zones configuredP) rR ∧
     ServerResponseRules (fun _ => False) qR rR ∧ RecursionResponseRules false false qR rR ∧
     StandardQuestionError qR rR ∧ CdCopied qR rR ∧ AxfrTransportOk qR .udp (some rR) ∧
     ReferralTruncation 512 qR rR (some (b rR)) rR (b rR) ∧ NeededInResponse qR rR glueA ∧
     ServedOk referralResponder sR :=
   ⟨zoneStructureP, cnameExclusiveP, nsMxTargetsHaveAddressesP, zoneCutDataIgnoredP, zoneAnswer_rR,
     wildcard_rR, negSoa_rR, (fun h => by cases h), (by unfold AnswerRRSetsComplete; decide),
-    additional_rR, ⟨rt_qR_rR, adResponseRule_of_ad_false _ rfl⟩,
+    additional_rR.1, ⟨rt_qR_rR, adResponseRule_of_ad_false _ rfl⟩,
     (by unfold RecursionResponseRules; decide), (by unfold StandardQuestionError; decide),
     (by unfold CdCopied; decide), axfr_rR _, referralTruncation_rR, glue_needed, served_sR⟩
 
@@ -392,7 +398,7 @@ theorem served_f1 : ServedOk fwdResponder f1 := by
     exact ⟨rf, some (b rf), rf, tr_qf, adResponseRule_of_ad_false _ rfl,
       rfl, ⟨false, by unfold RecursionResponseRules; decide⟩, (fun h => by cases h),
       ⟨by unfold AnswerRRSetsComplete; decide, axfrAnswerOk_of_not (by decide)⟩,
-      (by unfold AdditionalAddresses; intro x hx; simp [rf] at hx; subst hx; simp [additionalTarget]),
+      additional_none (by decide) rfl,
       (fun h => by simp [fwdResponder] at h), (fun _ _ _ _ _ z hz => by simp [fwdResponder] at hz),
       cnameLoopSignalled_of_no_cname (by decide)⟩
 
@@ -413,7 +419,7 @@ theorem served_f2 : ServedOk responder f2 := by
     responderFull_of rfl (by unfold RecursionResponseRules; decide)
       (aaOnly_of (by decide) (by decide)) (by unfold AnswerRRSetsComplete; decide)
         (axfrAnswerOk_of_not (by decide))
-      (additional_of (by decide)) (fun h => by simp [responder] at h)
+      (additional_none (by decide) rfl) (fun h => by simp [responder] at h)
       (zoneAnswer_of_no_cname rfl (by decide) (by decide) (by decide) (by decide))
       (wildcard_of rfl (by decide) (by decide) (by decide) (by decide))
       (negSoa_of_not (by decide)

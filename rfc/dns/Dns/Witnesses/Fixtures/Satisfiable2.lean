@@ -126,7 +126,7 @@ structure WorldRules : Prop where
   answers : ∀ x ∈ [(q1, r1), (q2, r2), (q4, r4), (q5, full5), (q6, r6), (q7, r7), (q8, r8)],
     ZoneAnswerComplete zone 1 configured x.1 x.2 ∧ ZoneWildcardRules zone 1 configured x.1 x.2 ∧
     NegativeSoaTtl zone configured x.1 x.2 ∧ AaOnlyForServedZones [(zone, 1)] x.2 ∧
-    AnswerRRSetsComplete configured x.1 x.2 ∧ AdditionalAddresses configured x.2 ∧
+    AnswerRRSetsComplete configured x.1 x.2 ∧ AdditionalAddresses (· ∈ configured) x.2 ∧
     ServerResponseRules (fun _ => False) x.1 x.2 ∧ RecursionResponseRules false false x.1 x.2 ∧
     StandardQuestionError x.1 x.2 ∧ CdCopied x.1 x.2 ∧ AxfrTransportOk x.1 .udp (some x.2)
   truncatedSent : AaOnlyForServedZones [(zone, 1)] r5 ∧ ServerResponseRules (fun _ => False) q5 r5
@@ -232,20 +232,20 @@ theorem satisfiable : WorldRules where
     intro x hx
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
     rcases hx with rfl | rfl | rfl | rfl | rfl | rfl | rfl
-    · exact ⟨zoneAnswer_r1, wildcard_r1, negSoa_r1, aaOnly_r1, complete_r1, additional_r1,
+    · exact ⟨zoneAnswer_r1, wildcard_r1, negSoa_r1, aaOnly_r1, complete_r1, (additional_none (by decide) rfl).1,
         ⟨rt_q1_r1, adResponseRule_of_ad_false _ rfl⟩, recursion_r1, by unfold StandardQuestionError; decide, by unfold CdCopied; decide, axfr_r1 _⟩
-    · exact ⟨zoneAnswer_r2, wildcard_r2, negSoa_r2, aaOnly_r2, complete_r2, additional_r2,
+    · exact ⟨zoneAnswer_r2, wildcard_r2, negSoa_r2, aaOnly_r2, complete_r2, (additional_none (by decide) rfl).1,
         ⟨rt_q2_r2, adResponseRule_of_ad_false _ rfl⟩, recursion_r2, by unfold StandardQuestionError; decide, by unfold CdCopied; decide, axfr_r2 _⟩
-    · exact ⟨zoneAnswer_r4, wildcard_r4, negSoa_r4, aaOnly_r4, complete_r4, additional_r4,
+    · exact ⟨zoneAnswer_r4, wildcard_r4, negSoa_r4, aaOnly_r4, complete_r4, (additional_none (by decide) rfl).1,
         ⟨rt_q4_r4, adResponseRule_of_ad_false _ rfl⟩, recursion_r4, by unfold StandardQuestionError; decide, by unfold CdCopied; decide, axfr_r4 _⟩
     · exact ⟨zoneAnswer_full5, wildcard_full5, negSoa_full5, aaOnly_full5, complete_full5,
-        additional_full5, ⟨rt_q5_full5, adResponseRule_of_ad_false _ rfl⟩, recursion_full5,
+        (additional_none (by decide) rfl).1, ⟨rt_q5_full5, adResponseRule_of_ad_false _ rfl⟩, recursion_full5,
         by unfold StandardQuestionError; decide, by unfold CdCopied; decide, axfr_full5 _⟩
-    · exact ⟨zoneAnswer_r6, wildcard_r6, negSoa_r6, aaOnly_r6, complete_r6, additional_r6,
+    · exact ⟨zoneAnswer_r6, wildcard_r6, negSoa_r6, aaOnly_r6, complete_r6, (additional_none (by decide) rfl).1,
         ⟨rt_q6_r6, adResponseRule_of_ad_false _ rfl⟩, recursion_r6, by unfold StandardQuestionError; decide, by unfold CdCopied; decide, axfr_r6 _⟩
-    · exact ⟨zoneAnswer_r7, wildcard_r7, negSoa_r7, aaOnly_r7, complete_r7, additional_r7,
+    · exact ⟨zoneAnswer_r7, wildcard_r7, negSoa_r7, aaOnly_r7, complete_r7, (additional_none (by decide) rfl).1,
         ⟨rt_q7_r7, adResponseRule_of_ad_false _ rfl⟩, recursion_r7, by unfold StandardQuestionError; decide, by unfold CdCopied; decide, axfr_r7 _⟩
-    · exact ⟨zoneAnswer_r8, wildcard_r8, negSoa_r8, aaOnly_r8, complete_r8, additional_r8,
+    · exact ⟨zoneAnswer_r8, wildcard_r8, negSoa_r8, aaOnly_r8, complete_r8, (additional_none (by decide) rfl).1,
         ⟨rt_q8_r8, adResponseRule_of_ad_false _ rfl⟩, recursion_r8, by unfold StandardQuestionError; decide, by unfold CdCopied; decide, axfr_r8 _⟩
   truncatedSent := ⟨aaOnly_of (by decide) (by decide), rt_q5_r5, adResponseRule_of_ad_false _ rfl⟩
   responseTtls := by

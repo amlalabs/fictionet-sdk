@@ -366,7 +366,7 @@ theorem n6_pos_nonEdns_overflow : NonEdnsServedOk Roles.plainResponder sMultiNon
     adResponseRule_of_ad_false _ rfl,
     rfl, ⟨false, by unfold RecursionResponseRules; decide⟩, (fun h => by cases h),
     ⟨by unfold AnswerRRSetsComplete; decide, axfrAnswerOk_of_not (by decide)⟩,
-    (by unfold AdditionalAddresses; intro x hx; simp [rMultiFormErr] at hx),
+    Satisfiable.additional_none (by decide) rfl,
     (fun h => by simp [Roles.plainResponder] at h),
     (fun _ hov => absurd (by decide) hov), cnameLoopSignalled_of_no_cname (by decide)⟩
 

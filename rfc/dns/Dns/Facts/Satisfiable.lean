@@ -510,11 +510,12 @@ theorem aaOnly_of {r : Message}
   fun _ => ⟨fun q h => ⟨(zone, 1), List.mem_singleton_self _, Or.inl (hq q h).1, (hq q h).2⟩,
     fun a h _ => ⟨(zone, 1), List.mem_singleton_self _, Or.inl (ha a h).1, (ha a h).2⟩⟩
 
-theorem additional_of {r : Message} (h : ∀ x ∈ r.answer ++ r.authority, additionalTarget x = none) :
-    AdditionalAddresses configured r := by
-  intro x hx n six ht
-  rw [h x hx] at ht
-  cases ht
+/-- A response with no additional record, whose records ask for none, obeys the
+rules on the additional section, whatever data is available. -/
+theorem additional_none {available : RR → Prop} {r : Message}
+    (h : ∀ x ∈ r.answer ++ r.authority, additionalTarget x = none) (none_ : r.additionalRRs = []) :
+    AdditionalAddresses available r ∧ AdditionalLocal available r :=
+  ⟨fun x hx _ _ ht => (by rw [h x hx] at ht; cases ht), fun x hx => by rw [none_] at hx; cases hx⟩
 
 theorem zoneAnswer_r1 : ZoneAnswerComplete zone 1 configured q1 r1 :=
   zoneAnswer_of_no_cname rfl (by decide) (by decide) (by decide) (by decide)
@@ -530,8 +531,6 @@ theorem aaOnly_r1 : AaOnlyForServedZones [(zone, 1)] r1 := aaOnly_of (by decide)
 theorem complete_r1 : AnswerRRSetsComplete configured q1 r1 := by
   unfold AnswerRRSetsComplete; decide
 
-theorem additional_r1 : AdditionalAddresses configured r1 := additional_of (by decide)
-
 theorem recursion_r1 : RecursionResponseRules false false q1 r1 := by
   unfold RecursionResponseRules; decide
 
@@ -545,8 +544,6 @@ theorem aaOnly_r2 : AaOnlyForServedZones [(zone, 1)] r2 := aaOnly_of (by decide)
 
 theorem complete_r2 : AnswerRRSetsComplete configured q2 r2 := by
   unfold AnswerRRSetsComplete; decide
-
-theorem additional_r2 : AdditionalAddresses configured r2 := additional_of (by decide)
 
 theorem recursion_r2 : RecursionResponseRules false false q2 r2 := by
   unfold RecursionResponseRules; decide
@@ -565,8 +562,6 @@ theorem aaOnly_r4 : AaOnlyForServedZones [(zone, 1)] r4 := aaOnly_of (by decide)
 theorem complete_r4 : AnswerRRSetsComplete configured q4 r4 := by
   unfold AnswerRRSetsComplete; decide
 
-theorem additional_r4 : AdditionalAddresses configured r4 := additional_of (by decide)
-
 theorem recursion_r4 : RecursionResponseRules false false q4 r4 := by
   unfold RecursionResponseRules; decide
 
@@ -583,8 +578,6 @@ theorem aaOnly_full5 : AaOnlyForServedZones [(zone, 1)] full5 := aaOnly_of (by d
 
 theorem complete_full5 : AnswerRRSetsComplete configured q5 full5 := by
   unfold AnswerRRSetsComplete; decide +kernel
-
-theorem additional_full5 : AdditionalAddresses configured full5 := additional_of (by decide)
 
 theorem recursion_full5 : RecursionResponseRules false false q5 full5 := by
   unfold RecursionResponseRules; decide
@@ -603,8 +596,6 @@ theorem aaOnly_r6 : AaOnlyForServedZones [(zone, 1)] r6 := aaOnly_of (by decide)
 theorem complete_r6 : AnswerRRSetsComplete configured q6 r6 := by
   unfold AnswerRRSetsComplete; decide +kernel
 
-theorem additional_r6 : AdditionalAddresses configured r6 := additional_of (by decide)
-
 theorem recursion_r6 : RecursionResponseRules false false q6 r6 := by
   unfold RecursionResponseRules; decide
 
@@ -622,8 +613,6 @@ theorem aaOnly_r7 : AaOnlyForServedZones [(zone, 1)] r7 := aaOnly_of (by decide)
 theorem complete_r7 : AnswerRRSetsComplete configured q7 r7 := by
   unfold AnswerRRSetsComplete; decide
 
-theorem additional_r7 : AdditionalAddresses configured r7 := additional_of (by decide)
-
 theorem recursion_r7 : RecursionResponseRules false false q7 r7 := by
   unfold RecursionResponseRules; decide
 
@@ -640,8 +629,6 @@ theorem aaOnly_r8 : AaOnlyForServedZones [(zone, 1)] r8 := aaOnly_of (by decide)
 
 theorem complete_r8 : AnswerRRSetsComplete configured q8 r8 := by
   unfold AnswerRRSetsComplete; decide
-
-theorem additional_r8 : AdditionalAddresses configured r8 := additional_of (by decide)
 
 theorem recursion_r8 : RecursionResponseRules false false q8 r8 := by
   unfold RecursionResponseRules; decide
@@ -661,7 +648,9 @@ theorem notImp_q8 : NotImpResponse q8 r8 :=
 theorem responderFull_of {q full : Message}
     (hcd : CdCopied q full) (hrec : RecursionResponseRules false false q full)
     (haa : AaOnlyForServedZones [(zone, 1)] full) (hcomp : AnswerRRSetsComplete configured q full)
-    (haxfr : AxfrAnswerOk q full) (hadd : AdditionalAddresses configured full)
+    (haxfr : AxfrAnswerOk q full)
+    (hadd : AdditionalAddresses (UsableData responder.zones responder.held) full ∧
+      AdditionalLocal (UsableData responder.zones responder.held) full)
     (hnotimp : responder.supportedOpcode q.header.opcode = false → ¬ StandardQuestionOverflow q →
       NotImpResponse q full)
     (hza : ZoneAnswerComplete zone 1 configured q full)
@@ -689,7 +678,7 @@ theorem served_s1 : ServedOk responder s1 := by
   have hl : responderLimit responder s1.on q1 = 1232 := by decide
   rw [hl]
   exact ⟨r1, some (b r1), r1, tr_q1, adResponseRule_of_ad_false _ rfl,
-    responderFull_of rfl recursion_r1 aaOnly_r1 complete_r1 (axfrAnswerOk_of_not (by decide)) additional_r1
+    responderFull_of rfl recursion_r1 aaOnly_r1 complete_r1 (axfrAnswerOk_of_not (by decide)) (additional_none (by decide) rfl)
       (fun h => by simp [responder] at h) zoneAnswer_r1 wildcard_r1 negSoa_r1
       (by decide)⟩
 
@@ -707,7 +696,7 @@ theorem served_s2 : ServedOk responder s2 := by
   have hl : responderLimit responder s2.on q2 = 512 := by decide
   rw [hl]
   exact ⟨r2, some (b r2), r2, tr_q2, adResponseRule_of_ad_false _ rfl,
-    responderFull_of rfl recursion_r2 aaOnly_r2 complete_r2 (axfrAnswerOk_of_not (by decide)) additional_r2
+    responderFull_of rfl recursion_r2 aaOnly_r2 complete_r2 (axfrAnswerOk_of_not (by decide)) (additional_none (by decide) rfl)
       (fun h => by simp [responder] at h) zoneAnswer_r2 wildcard_r2 negSoa_r2
       (by decide)⟩
 
@@ -725,7 +714,7 @@ theorem served_s4 : ServedOk responder s4 := by
   have hl : responderLimit responder s4.on q4 = 1232 := by decide
   rw [hl]
   exact ⟨r4, some (b r4), r4, tr_q4, adResponseRule_of_ad_false _ rfl,
-    responderFull_of rfl recursion_r4 aaOnly_r4 complete_r4 (axfrAnswerOk_of_not (by decide)) additional_r4
+    responderFull_of rfl recursion_r4 aaOnly_r4 complete_r4 (axfrAnswerOk_of_not (by decide)) (additional_none (by decide) rfl)
       (fun h => by simp [responder] at h) zoneAnswer_r4 wildcard_r4 negSoa_r4
       (by decide)⟩
 
@@ -744,7 +733,7 @@ theorem served_s5 : ServedOk responder s5 := by
   rw [hl]
   exact ⟨full5, some (b full5), r5, tr_q5, adResponseRule_of_ad_false _ rfl,
     responderFull_of rfl recursion_full5 aaOnly_full5 complete_full5 (axfrAnswerOk_of_not (by decide))
-      additional_full5
+      (additional_none (by decide) rfl)
       (fun h => by simp [responder] at h) zoneAnswer_full5 wildcard_full5 negSoa_full5
       (by decide)⟩
 
@@ -762,7 +751,7 @@ theorem served_s6 : ServedOk responder s6 := by
   have hl : responderLimit responder s6.on q6 = tcpMessageLimit := by decide
   rw [hl]
   exact ⟨r6, some (b r6), r6, tr_q6, adResponseRule_of_ad_false _ rfl,
-    responderFull_of rfl recursion_r6 aaOnly_r6 complete_r6 (axfrAnswerOk_of_not (by decide)) additional_r6
+    responderFull_of rfl recursion_r6 aaOnly_r6 complete_r6 (axfrAnswerOk_of_not (by decide)) (additional_none (by decide) rfl)
       (fun h => by simp [responder] at h) zoneAnswer_r6 wildcard_r6 negSoa_r6
       (by decide)⟩
 
@@ -780,7 +769,7 @@ theorem served_s7 : ServedOk responder s7 := by
   have hl : responderLimit responder s7.on q7 = tcpMessageLimit := by decide
   rw [hl]
   exact ⟨r7, some (b r7), r7, tr_q7, adResponseRule_of_ad_false _ rfl,
-    responderFull_of rfl recursion_r7 aaOnly_r7 complete_r7 (axfrAnswerOk_of_not (by decide)) additional_r7
+    responderFull_of rfl recursion_r7 aaOnly_r7 complete_r7 (axfrAnswerOk_of_not (by decide)) (additional_none (by decide) rfl)
       (fun h => by simp [responder] at h) zoneAnswer_r7 wildcard_r7 negSoa_r7
       (by decide)⟩
 
@@ -798,7 +787,7 @@ theorem served_s8 : ServedOk responder s8 := by
   have hl : responderLimit responder s8.on q8 = 512 := by decide
   rw [hl]
   exact ⟨r8, some (b r8), r8, tr_q8, adResponseRule_of_ad_false _ rfl,
-    responderFull_of rfl recursion_r8 aaOnly_r8 complete_r8 (axfrAnswerOk_of_not (by decide)) additional_r8
+    responderFull_of rfl recursion_r8 aaOnly_r8 complete_r8 (axfrAnswerOk_of_not (by decide)) (additional_none (by decide) rfl)
       (fun _ _ => notImp_q8) zoneAnswer_r8 wildcard_r8 negSoa_r8
       (by decide)⟩
 

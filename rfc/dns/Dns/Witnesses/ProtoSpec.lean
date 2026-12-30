@@ -74,7 +74,7 @@ theorem capped_served : ServedOk capped f2 := by
       responderFull_of rfl (by unfold RecursionResponseRules; decide)
         (aaOnly_of (by decide) (by decide)) (by unfold AnswerRRSetsComplete; decide)
         (axfrAnswerOk_of_not (by decide))
-        (additional_of (by decide)) (fun h => absurd h (by decide))
+        (additional_none (by decide) rfl) (fun h => absurd h (by decide))
         (zoneAnswer_of_no_cname rfl (by decide) (by decide) (by decide) (by decide))
         (wildcard_of rfl (by decide) (by decide) (by decide) (by decide))
         (negSoa_of_not (by decide)
@@ -159,7 +159,7 @@ set: `ResponderFullOk` holds. -/
 theorem ds_present_ok : ResponderFullOk (respTwo configuredPDs) qDs rDsYes := by
   refine full_of _ rfl rfl rfl rfl (by unfold RecursionResponseRules; decide)
     (aa_of (by decide) (by decide)) (by unfold AnswerRRSetsComplete respTwo; decide)
-    (axfrAnswerOk_of_not (by decide)) (addrs_of (by decide)) ?_
+    (axfrAnswerOk_of_not (by decide)) (additional_none (by decide) rfl) ?_
     (cnameLoopSignalled_of_no_cname (by decide))
   have hr := reach_sub (q := qDs) (r := rDsYes) rfl (by decide)
   intro z hz
@@ -194,7 +194,7 @@ parent's SOA at its negative TTL: `ResponderFullOk` holds. -/
 theorem ds_absent_parent_soa_ok : ResponderFullOk (respTwo configuredP) qDs rDsParentNo := by
   refine full_of _ rfl rfl rfl rfl (by unfold RecursionResponseRules; decide)
     (aa_of (by decide) (by decide)) (by unfold AnswerRRSetsComplete respTwo; decide)
-    (axfrAnswerOk_of_not (by decide)) (addrs_of (by decide)) ?_
+    (axfrAnswerOk_of_not (by decide)) (additional_none (by decide) rfl) ?_
     (cnameLoopSignalled_of_no_cname (by decide))
   have hr := reach_sub (q := qDs) (r := rDsParentNo) rfl (by decide)
   intro z hz
@@ -240,7 +240,7 @@ DS query at its origin with an authoritative NODATA and the child's SOA:
 theorem ds_child_only_ok : ResponderFullOk respChild qDs rDsChildNo := by
   refine full_of _ rfl rfl rfl rfl (by unfold RecursionResponseRules; decide)
     (aa_of (by decide) (by decide)) (by unfold AnswerRRSetsComplete respChild; decide)
-    (axfrAnswerOk_of_not (by decide)) (addrs_of (by decide)) ?_
+    (axfrAnswerOk_of_not (by decide)) (additional_none (by decide) rfl) ?_
     (cnameLoopSignalled_of_no_cname (by decide))
   intro z hz
   simp only [respChild, List.mem_singleton] at hz
@@ -284,7 +284,7 @@ the parent and the child: the child answers it with its SOA, NOERROR, AA set;
 theorem child_apex_ok : ResponderFullOk (respTwo configuredPDs) qSoaC rSoaC := by
   refine full_of _ rfl rfl rfl rfl (by unfold RecursionResponseRules; decide)
     (aa_of (by decide) (by decide)) (by unfold AnswerRRSetsComplete respTwo; decide)
-    (axfrAnswerOk_of_not (by decide)) (addrs_of (by decide)) ?_
+    (axfrAnswerOk_of_not (by decide)) (additional_none (by decide) rfl) ?_
     (cnameLoopSignalled_of_no_cname (by decide))
   have hr := reach_sub (q := qSoaC) (r := rSoaC) rfl (by decide)
   intro z hz
@@ -318,7 +318,7 @@ theorem child_apex_referral_rejected : ¬ ResponderFullOk (respTwo configuredPDs
 theorem alias_ds_present_ok : ResponderFullOk (respTwoX configuredPDs) qX rXDs := by
   refine full_of _ rfl rfl rfl rfl (by unfold RecursionResponseRules; decide)
     (aa_of (by decide) (by decide)) (by unfold AnswerRRSetsComplete respTwoX; decide)
-    (axfrAnswerOk_of_not (by decide)) (addrs_of (by decide)) ?_
+    (axfrAnswerOk_of_not (by decide)) (additional_none (by decide) rfl) ?_
     (cnameLoopSignalled_of_one (c := cnX) (by decide) rfl (by unfold Name.Equiv; decide))
   have hans : ∀ r ∈ rXDs.answer, r.type.val = RRType.cname → r = cnX := by decide
   intro z hz
@@ -343,7 +343,7 @@ parent's SOA: `ResponderFullOk` holds. -/
 theorem alias_ds_absent_parent_soa_ok : ResponderFullOk (respTwoX configuredP) qX rXNo := by
   refine full_of _ rfl rfl rfl rfl (by unfold RecursionResponseRules; decide)
     (aa_of (by decide) (by decide)) (by unfold AnswerRRSetsComplete respTwoX; decide)
-    (axfrAnswerOk_of_not (by decide)) (addrs_of (by decide)) ?_
+    (axfrAnswerOk_of_not (by decide)) (additional_none (by decide) rfl) ?_
     (cnameLoopSignalled_of_one (c := cnX) (by decide) rfl (by unfold Name.Equiv; decide))
   have hans : ∀ r ∈ rXNo.answer, r.type.val = RRType.cname → r = cnX := by decide
   intro z hz
@@ -479,6 +479,51 @@ theorem beside_wildcard_cname_rejected :
     ⟨by decide, wcSig, by simp, rfl, by decide, rfl⟩ wcSynthCname (by simp) rfl rfl rfl
 
 end BesideCname
+
+/-! ## An address below a cut goes with no answer (RFC 2181 6.1) -/
+
+/-- The mail exchange of `ex.` is `sub.ex.`, and the zone has an address for it at its cut. -/
+@[simp] def mxSub : RR := ⟨exN, 15, 1, 3600, .mx 10 subExN⟩
+@[simp] def subA : RR := ⟨subExN, 1, 1, 3600, .a 0xC000023C⟩
+
+/-- The answer to `ex. MX`, with the additional records `extra`. -/
+@[simp] def rMx (extra : List AdditionalRecord) : Message :=
+  ⟨hdr 63 true 0 true false 0, [⟨exN, 15, 1⟩], [mxSub], [], extra⟩
+
+/-- What the zone `ex.` may use of its data and those two records. -/
+abbrev usableMx : RR → Prop :=
+  UsableData [(zoneP, 1, configuredP ++ [mxSub, subA])] (configuredP ++ [mxSub, subA])
+
+/-- The address at the cut is the child's, and no name server of the cut has it. -/
+theorem subA_ignored : ¬ usableMx subA := by
+  rintro ⟨-, usable⟩
+  obtain ⟨z, hz, -, above | ⟨c, hc, -, kind⟩ | ⟨-, ns, hns, n, data, -, same, -⟩⟩ :=
+    usable ⟨_, List.mem_singleton_self _, by simp⟩ <;> obtain rfl := List.mem_singleton.mp hz
+  · exact above subExN (by simp) (by decide)
+  · revert kind; decide
+  · simp [configuredP] at hns
+    rcases hns with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> cases data <;> exact absurd same (by decide)
+
+/-- The answer without the address meets the rules on the additional section. -/
+theorem mx_alone_ok : AdditionalAddresses usableMx (rMx []) ∧ AdditionalLocal usableMx (rMx []) := by
+  refine ⟨?_, fun _ h => by cases h⟩
+  rintro r hr n six ht a available he - hty
+  obtain rfl := List.mem_singleton.mp hr
+  cases ht
+  have held := available.1
+  simp [configuredP] at held
+  rcases held with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    first | exact absurd available subA_ignored | exact absurd he (by decide) | exact absurd hty (by decide)
+
+/-- The answer with the address does not. -/
+theorem mx_with_child_address_rejected : ¬ AdditionalLocal usableMx (rMx [.rr subA]) := by
+  intro h
+  obtain ⟨a, available, same⟩ := h subA (List.mem_singleton_self _) (by decide)
+  have held := available.1
+  simp [configuredP] at held
+  rcases held with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    first | exact subA_ignored available | exact absurd same.1.1 (by decide) | exact absurd same.1.2.2.1 (by decide)
+
 end Dns.ResponderWitnesses
 
 end

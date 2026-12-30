@@ -344,7 +344,10 @@ response `full` by responder `p` (RFC 1034, 1035, 2181, 2308, 3596, 4035, 6672):
 * AA only for served zones (`AaOnlyForServedZones`);
 * complete RRSets from `p.held` (`AnswerRRSetsComplete`), and an AXFR
   answered with an error or the zone's SOA first (`AxfrAnswerOk`, RFC 1034
-  4.3.5), and required additional addresses (`AdditionalAddresses`);
+  4.3.5);
+* the additional section holds the required addresses (`AdditionalAddresses`)
+  and only data the server may use (`AdditionalLocal`, `UsableData`: RFC 2181
+  6.1);
 * unsupported OPCODE answered with `NotImpResponse` (except FORMERR overflow);
 * for normal standard queries (OPCODE 0, no QDCOUNT overflow, EDNS v0 or none),
   every served zone obeys `ServedZoneRules` (`ZoneAnswerComplete`,
@@ -361,7 +364,8 @@ def ResponderFullOk (p : Responder) (q full : Message) (on : Transport := .tcp 0
   (∃ pursued, RecursionResponseRules p.recursionAvailable pursued q full) ∧
   AaOnlyForServedZones (p.zones.map fun z => (z.1, z.2.1)) full ∧
   (AnswerRRSetsComplete p.held q full ∧ AxfrAnswerOk q full) ∧
-  AdditionalAddresses p.held full ∧
+  (AdditionalAddresses (UsableData p.zones p.held) full ∧
+    AdditionalLocal (UsableData p.zones p.held) full) ∧
   (p.supportedOpcode q.header.opcode = false → ¬ StandardQuestionOverflow q →
     NotImpResponse q full) ∧
   (q.header.opcode.val = Opcode.query → ¬ StandardQuestionOverflow q →

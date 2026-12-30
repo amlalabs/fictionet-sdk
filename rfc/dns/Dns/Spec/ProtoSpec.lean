@@ -58,7 +58,8 @@ their existing status.
 | 2181 5.4.1 | Diagnose and reject detected erroneous conflicting zone data | `ConflictingZoneLoad` |
 | 2181 5.5 | An RRSet appears only once in a response | `ResponseRRSetRules` |
 | 1034 4.1 | Every zone is available on at least two servers | `ZoneAvailableOnTwoServers` |
-| 2181 6, 6.1; 1034 3.7.1 | AA only for served authoritative names, never for QCLASS `*`; ignore parent-side data below cuts except usable glue | `Zone.Contains`, `AaOnlyForServedZones`, `CutDataUsable`, `ZoneCutDataIgnored` |
+| 2181 6, 6.1; 1034 3.7.1 | AA only for served authoritative names, never for QCLASS `*`; ignore parent-side data below cuts except usable glue | `Zone.Contains`, `AaOnlyForServedZones`, `CutDataUsable`, `ZoneDataUsable`, `ZoneCutDataIgnored`, `UsableData` |
+| 1034 4.3.2 step 6 | the additional section is filled from local data only | `AdditionalLocal` |
 | 4035 2.6, 2.2 | NSEC and DS, with their RRSIGs, are authoritative parent-side data at a cut | `CutDataUsable` |
 | 1034 4.3.2 step 3c, 4.3.3 | Wildcards answer only for names that do not exist, from the closest existing node, with QNAME as owner and contents unchanged; otherwise an original name gets an authoritative name error | `Zone.NameExists`, `WildcardSource`, `ZoneWildcardRules` |
 | 1034 3.6.2 | Recommended: CNAME loops met following a chain are signalled as an error (a responder answers SERVFAIL, `ZoneWildcardRules`) | `CnameChainFrom`, `CnameLoopIn`, `CnameLoopSignalledRecommended`, `ZoneWildcardRules` |
@@ -9143,18 +9144,18 @@ RFC 3596 3:
 /-- RFC 3596 3: "a name server must add any relevant IPv4 addresses and any
 relevant IPv6 addresses available locally to the additional section of a
 response when processing any one of the above queries", and RFC 1035 3.3
-for the A lookup of MB, MD and MF. `held` is the data available to the
-server (its zones and its cache); `full` is the response it built, before
-any truncation drops additional data (RFC 2181 9 lets a response that does
-not fit leave such data out, `Truncation`). For each NS, MD, MF, MB, MX and
-SRV record in the answer or authority section, every A record, and for NS,
-MX and SRV every AAAA record, that `held` contains for the target name in the
+for the A lookup of MB, MD and MF. `available` is the data available to the
+server (`UsableData` of its zones and its cache); `full` is the response it
+built, before any truncation drops additional data (RFC 2181 9 lets a response
+that does not fit leave such data out, `Truncation`). For each NS, MD, MF, MB,
+MX and SRV record in the answer or authority section, every A record, and for
+NS, MX and SRV every AAAA record, available for the target name in the
 record's class is in the response: in the additional section, or already
 in the answer section (where RFC 2181 5.5 forbids repeating it,
 `ResponseRRSetRules`). -/
-def AdditionalAddresses (held : List RR) (full : Message) : Prop :=
+def AdditionalAddresses (available : RR → Prop) (full : Message) : Prop :=
   ∀ r ∈ full.answer ++ full.authority, ∀ n six, additionalTarget r = some (n, six) →
-    ∀ a ∈ held, Name.Equiv a.name n → a.rclass = r.rclass →
+    ∀ a, available a → Name.Equiv a.name n → a.rclass = r.rclass →
       (a.type.val = RRType.a ∨ (six = true ∧ a.type.val = RRType.aaaa)) →
       ∃ x ∈ full.answer ++ full.additionalRRs, SameRR x a
 
@@ -9563,14 +9564,38 @@ RFC 2181 6.2:
   not also being a server for the subzone, set the AA bit in any
   response for a label at a zone cut.
 -/
-/-- RFC 2181 6.1 (a requirement, RFC 2181 3): of the data `configured` in
-zone `z`, the server may use as a source exactly
-`eligible`: everything not at or below a cut, and at or below a cut only
+/-- RFC 2181 6.1: the data `configured` in zone `z` that the server may use:
+everything not at or below a cut, and at or below a cut only
 `CutDataUsable`. -/
+def ZoneDataUsable (z : Zone) (configured : List RR) (r : RR) : Prop :=
+  (∀ c ∈ z.cuts, ¬ Name.AtOrBelow r.name c) ∨ CutDataUsable z configured r
+
+/-- RFC 2181 6.1 (a requirement, RFC 2181 3): of the data `configured` in
+zone `z`, the server may use as a source exactly `eligible`
+(`ZoneDataUsable`). -/
 def ZoneCutDataIgnored (z : Zone) (configured eligible : List RR) : Prop :=
   (∀ r ∈ eligible, r ∈ configured) ∧
-  ∀ r ∈ configured,
-    (r ∈ eligible ↔ ((∀ c ∈ z.cuts, ¬ Name.AtOrBelow r.name c) ∨ CutDataUsable z configured r))
+  ∀ r ∈ configured, (r ∈ eligible ↔ ZoneDataUsable z configured r)
+
+/-- RFC 2181 6.1 for a server of `zones` (each with its class and configured
+data) that holds the data `held`: the data it may use. That is each record a
+zone configures and may use (`ZoneDataUsable`), and each record held that no
+zone configures. -/
+def UsableData (zones : List (Zone × Fin (2 ^ 16) × List RR)) (held : List RR) (r : RR) : Prop :=
+  r ∈ held ∧ ((∃ z ∈ zones, r ∈ z.2.2) → ∃ z ∈ zones, r ∈ z.2.2 ∧ ZoneDataUsable z.1 z.2.2 r)
+
+/- RFC text (verbatim):
+RFC 1034 4.3.2:
+     6. Using local data only, attempt to add other RRs which may be
+        useful to the additional section of the query.  Exit.
+-/
+/-- RFC 1034 4.3.2 step 6: "Using local data only, attempt to add other RRs
+which may be useful to the additional section of the query." Every record in
+the additional section of the response `full` is one of the data `available`
+to the server (`UsableData`: RFC 2181 6.1 has it ignore the rest), but for the
+OPT, TSIG and SIG(0) records, which hold no DNS data. -/
+def AdditionalLocal (available : RR → Prop) (full : Message) : Prop :=
+  ∀ r ∈ full.additionalRRs, isTsigOrSig0 (.rr r) = false → ∃ a, available a ∧ SameRR r a
 
 /- RFC text (verbatim):
 RFC 2181 7.3:

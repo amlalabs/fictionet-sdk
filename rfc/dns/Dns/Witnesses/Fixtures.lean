@@ -77,7 +77,7 @@ theorem gone_no_dname : ¬ zone.DnameMatch 1 configured Dns.AuditWitnesses.goneN
 a standard query, but the per-zone rules. -/
 theorem full_of_bare {q r : Message} (hcd : CdCopied q r) (hra : r.header.ra = false)
     (haa : r.header.aa = false) (han : r.answer = []) (hns : r.authority = [])
-    (hrc : r.rcode ≠ Rcode.noError) (hop : q.header.opcode.val = 0)
+    (had : r.additional = []) (hrc : r.rcode ≠ Rcode.noError) (hop : q.header.opcode.val = 0)
     (hzone : q.header.opcode.val = Opcode.query → ¬ StandardQuestionOverflow q →
       (∀ o, q.opt? = some o → o.version.val = 0) → ¬ TransferRefusal q r → ¬ ServerFailure r →
       ∀ z ∈ Satisfiable.responder.zones, ServedZoneRules Satisfiable.responder.zones q r z) :
@@ -87,7 +87,7 @@ theorem full_of_bare {q r : Message} (hcd : CdCopied q r) (hra : r.header.ra = f
   · intro h; rw [haa] at h; cases h
   · refine ⟨(fun a ha => by rw [han] at ha; cases ha), (fun _ _ _ a ha => by rw [han] at ha; cases ha)⟩
   · exact fun _ => Or.inl hrc
-  · intro x hx; rw [han, hns] at hx; cases hx
+  · exact additional_none (by simp [han, hns]) (by simp [Message.additionalRRs, had])
   · intro h; exfalso; simp [Satisfiable.responder, hop, Opcode.query] at h
 
 /-! ## DS on the parent side of a delegation -/
@@ -249,7 +249,7 @@ theorem full_of (p : Responder) {q full : Message} (hra : p.recursionAvailable =
     (hcd : CdCopied q full) (hrr : RecursionResponseRules false false q full)
     (haa : AaOnlyForServedZones (p.zones.map fun z => (z.1, z.2.1)) full)
     (hcomp : AnswerRRSetsComplete p.held q full) (haxfr : AxfrAnswerOk q full)
-    (hadd : AdditionalAddresses p.held full) (hz : ∀ z ∈ p.zones, ServedZoneRules p.zones q full z)
+    (hadd : AdditionalAddresses (UsableData p.zones p.held) full ∧ AdditionalLocal (UsableData p.zones p.held) full) (hz : ∀ z ∈ p.zones, ServedZoneRules p.zones q full z)
     (hloop : CnameLoopSignalledRecommended q full) :
     ResponderFullOk p q full :=
   ⟨hcd, ⟨false, by rw [hra]; exact hrr⟩, haa, ⟨hcomp, haxfr⟩, hadd,
@@ -262,12 +262,6 @@ theorem aa_of {served : List (Zone × Fin (2 ^ 16))} {r : Message}
     (ha : ∀ a ∈ r.answer, ∃ z ∈ served, z.1.Contains a.name ∧ a.rclass = z.2) :
     AaOnlyForServedZones served r :=
   fun _ => ⟨hq, fun a h _ => by obtain ⟨z, hz, hc, hcl⟩ := ha a h; exact ⟨z, hz, Or.inl hc, hcl⟩⟩
-
-theorem addrs_of {held : List RR} {r : Message} (h : ∀ x ∈ r.answer ++ r.authority, additionalTarget x = none) :
-    AdditionalAddresses held r := by
-  intro x hx n six ht
-  rw [h x hx] at ht
-  cases ht
 
 theorem zoneStructureC : ZoneStructure zoneC 1 configuredC := by
   refine ⟨by decide, ⟨nsSubRR, by simp, rfl, rfl, rfl⟩, ⟨soaC, by simp, rfl, rfl, rfl, ?_⟩,
