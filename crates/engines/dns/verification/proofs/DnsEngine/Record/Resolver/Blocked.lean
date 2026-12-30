@@ -1,6 +1,6 @@
 import DnsEngine.Record.Resolver.Held
 
-/-! # A lookup over TCP that waits for a connection -/
+/-! # Which connections a resolver needs, and which lookups wait for one -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
@@ -48,6 +48,16 @@ def Blocked (x : Held) : Prop :=
   ((∃ k s, x.Asks set k s ∧ WayTo s.remote t.connections.val .Opening) ∨
     ∀ conn ∈ t.connections.val, conn.link ≠ .Free ∧
       ∀ key, conn.link = .Open key → InUse set t now key conn.remote)
+
+/-- Why the resolver may close the connection `key`: it is `.Closing`, as an abort leaves it, or it is
+open and not in use. Then no lookup can still use it, or no place is free and a lookup that is due
+needs one: it can ask a server, and no connection to such a server is open or being opened. -/
+def MayClose (key : U64) : Prop :=
+  ∃ conn ∈ t.connections.val, conn.link = .Closing key ∨
+    conn.link = .Open key ∧ ¬ InUse set t now key conn.remote ∧
+      (¬ Serves set t key conn.remote ∨ (∀ other ∈ t.connections.val, other.link ≠ .Free) ∧
+        ∃ slot x, t.held set slot = some x ∧ x.row.state = .Live ∧ x.row.tcp = true ∧
+          x.row.next.val ≤ now.val ∧ (∃ k s, x.Asks set k s) ∧ Unconnected set t x)
 
 /-- The lookup at `slot` has nothing to do at `now` that a draw changes, or there is no draw. -/
 def Rests (draw : Option Draw) (slot : Usize) : Prop :=

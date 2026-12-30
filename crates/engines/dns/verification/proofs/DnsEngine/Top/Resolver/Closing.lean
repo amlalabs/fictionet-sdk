@@ -2,8 +2,9 @@ import DnsEngine.Top.Resolver.LookupShows
 
 /-! # When a resolver closes a connection
 
-`ClosesOk set run`: when the resolver asks to close a connection, the program aborted it, or the
-session on it is idle. -/
+`ClosesOk set run`: when the resolver asks to close a connection, the program aborted it, or it is
+open and the session on it is idle. So it asks once for each connection, and never for one that is
+gone. -/
 
 set_option autoImplicit false
 
@@ -24,11 +25,16 @@ RFC 7766 6.2.3:
    [edns-tcp-keepalive].
 -/
 
-/-- The program aborted the connection `key` before place `i`, and no other one got the key
-since. -/
+/-- The connection `key` is open at place `i`. -/
+def IsOpen (run : List Event) (i key : Nat) : Prop :=
+  ∃ j server, j < i ∧ run[j]? = some (.connected key server) ∧
+    ∀ k, j < k → k < i → run[k]? ≠ some (.closed key)
+
+/-- The program aborted the open connection `key` before place `i`. Since then the resolver did not
+ask to close it, and no other one got the key. -/
 def Aborted (run : List Event) (i key : Nat) : Prop :=
-  ∃ j, j < i ∧ run[j]? = some (.aborted key) ∧
-    ∀ k server, j < k → k < i → run[k]? ≠ some (.connected key server)
+  ∃ j, j < i ∧ run[j]? = some (.aborted key) ∧ IsOpen run j key ∧ ∀ k, j < k → k < i →
+    run[k]? ≠ some (.close key) ∧ ∀ server, run[k]? ≠ some (.connected key server)
 
 /-- RFC 7766 3, "no outstanding responses": at place `i` no lookup waits for a reply on the
 connection `key`. Each query that went there had its whole wait, or a reply moved its lookup on,
@@ -56,9 +62,10 @@ def NonePending (run : List Event) (i key : Nat) : Prop :=
     run[c]? = some (.connect h server) → GoesTo run i server (.tcp key) →
     Served run h a request.question server c i
 
-/-- When the resolver closes a connection, the program aborted it or the session on it is idle. -/
+/-- When the resolver closes a connection, the program aborted it, or it is open and the session on
+it is idle. -/
 def ClosesOk (set : Settings) (run : List Event) : Prop :=
   ∀ i key, run[i]? = some (.close key) →
-    Aborted run i key ∨ NoneOutstanding set run i key ∧ NonePending run i key
+    Aborted run i key ∨ IsOpen run i key ∧ NoneOutstanding set run i key ∧ NonePending run i key
 
 end DnsResolver
