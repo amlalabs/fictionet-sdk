@@ -86,6 +86,22 @@ hyper = { version = "1.13", optional = true, default-features = false, features 
 # sockets for the scenarios that need them. No congestion-control features:
 # those change smoltcp's default controller in every build that shares it.
 smoltcp = { version = "=0.14.0", default-features = false, features = ["std", "medium-ethernet", "proto-ipv4", "proto-ipv6", "proto-ipv4-fragmentation", "proto-ipv6-fragmentation", "socket-tcp", "socket-udp", "socket-dhcpv4", "socket-dns", "auto-icmp-echo-reply"] }
+# The part `ssh`: Fictionet's server engine, and the cryptography it leaves to
+# its caller.
+fictionet-engine-ssh = { path = "../../crates/engines/ssh" }
+fictionet-proto-ssh = { path = "../../crates/protocols/ssh" }
+aes = "0.9"
+aes-gcm = "0.11"
+base64 = "0.23"
+chacha20 = { version = "0.10", features = ["legacy"] }
+ctr = "0.10"
+ed25519-dalek = "3"
+getrandom = "0.4"
+hmac = "0.13"
+num-bigint = "0.4"
+poly1305 = "0.9"
+sha1 = "0.11"
+sha2 = "0.11"
 # smoltcp's main branch at 7de37764f7 (2026-11-24), with the same features,
 # for the `smoltcp-main` feature.
 smoltcp-main = { package = "smoltcp", git = "https://github.com/smoltcp-rs/smoltcp", rev = "7de37764f793ad70c44096d746f9f8715496709b", optional = true, default-features = false, features = ["std", "medium-ethernet", "proto-ipv4", "proto-ipv6", "proto-ipv4-fragmentation", "proto-ipv6-fragmentation", "socket-tcp", "socket-udp", "socket-dhcpv4", "socket-dns", "auto-icmp-echo-reply"] }

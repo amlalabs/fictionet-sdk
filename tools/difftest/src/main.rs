@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! difftest [--guest PATH] [--kernel PATH] [--sim-only | --linux-only]
-//!          [--part tcp|probes|send|configs|net|router|dst|long|http]...
+//!          [--part tcp|probes|send|configs|net|router|dst|long|http|ssh]...
 //!          [--only NAME] [--seed N] [--seeds N]
 //!          [--shrink] [--path I,J,..] [--linux-every N] [--linux-jobs N]
 //!          [--linux-fresh] [--linux-setup WORDS] [--every-setting] [--ours]
@@ -28,7 +28,7 @@ use fictionet_difftest::linux_setup::LinuxSetup;
 use fictionet_difftest::router;
 use fictionet_difftest::suite::{self, Options, Turns};
 use fictionet_difftest::vm::{Second, VmConfig, kernels};
-use fictionet_difftest::{configs, dst, http, long, netcases, probe, sendcases};
+use fictionet_difftest::{configs, dst, http, long, netcases, probe, sendcases, ssh};
 
 #[allow(
     clippy::struct_excessive_bools,
@@ -63,8 +63,8 @@ struct Args {
 }
 
 /// What `--part` takes.
-const PARTS: [&str; 9] = [
-    "tcp", "probes", "send", "configs", "net", "router", "dst", "long", "http",
+const PARTS: [&str; 10] = [
+    "tcp", "probes", "send", "configs", "net", "router", "dst", "long", "http", "ssh",
 ];
 
 fn number<T: std::str::FromStr>(flag: &str, value: &str) -> Result<T, String> {
@@ -233,6 +233,22 @@ fn run_router(args: &Args, linux: Option<VmConfig>) -> bool {
     ok
 }
 
+/// `--part ssh`: prints its report; gives whether Fictionet passed.
+fn run_ssh(args: &Args) -> bool {
+    let seeds = match &args.seed_list[..] {
+        [] => (args.seed..args.seed + args.seeds).collect(),
+        list => list.to_vec(),
+    };
+    let (text, ok) = ssh::run_all(&ssh::Options {
+        only: args.only.clone(),
+        seeds,
+        threads: args.threads,
+        shrink: args.shrink,
+    });
+    print!("{text}");
+    ok
+}
+
 /// `--part long`: prints its report; gives whether no rule was broken.
 fn run_long(args: &Args) -> bool {
     let (text, ok) = long::run_all(args.seed, args.seeds, args.threads);
@@ -260,6 +276,12 @@ fn main() -> ExitCode {
     let all: Vec<String> = std::env::args().collect();
     if all.len() == 3 && all[1] == "--read-pcap" {
         return read_pcap(&all[2]);
+    }
+    if all.len() == 3 && all[1] == "--ssh-relay" {
+        return match ssh::relay(&all[2]) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(_) => ExitCode::FAILURE,
+        };
     }
     let args = match parse() {
         Ok(args) => args,
@@ -338,14 +360,15 @@ fn main() -> ExitCode {
     let router_ok = !part("router") || run_router(&args, router_vm);
     let long_ok = !part("long") || run_long(&args);
     let http_ok = !part("http") || run_http(&args);
+    let ssh_ok = !part("ssh") || run_ssh(&args);
     if options
         .parts
         .iter()
-        .any(|p| !["dst", "long", "router", "http"].contains(&p.as_str()))
+        .any(|p| !["dst", "long", "router", "http", "ssh"].contains(&p.as_str()))
     {
         print!("{}", suite::render(&cells, started, args.verbose));
     }
-    if !(dst_ok && long_ok && router_ok && http_ok)
+    if !(dst_ok && long_ok && router_ok && http_ok && ssh_ok)
         || cells
             .iter()
             .any(|c| c.pairing.subject_is_ours() && !c.passed())

@@ -1,0 +1,137 @@
+//! `--part ssh`: Fictionet's SSH server against other SSH programs.
+//!
+//! Real clients log in to it and use it (`cases`). Then a client that goes by
+//! a script (`script`) says the same to it and to OpenSSH's server, right and
+//! wrong, and `judge` holds each of them to the RFCs. See README.md for how to
+//! give the programs.
+#![allow(missing_docs, reason = "used by this part alone")]
+
+mod buf;
+mod cases;
+mod check;
+mod cipher;
+mod clients;
+mod compare;
+mod decode;
+mod encode;
+mod fields;
+mod folder;
+mod hear;
+mod judge;
+mod keys;
+mod passages;
+mod payload;
+mod peer;
+mod play;
+mod program;
+mod rules;
+mod script;
+mod serve;
+mod server;
+mod step;
+mod transcript;
+mod wire;
+mod world;
+
+use std::fmt::Write as _;
+use std::io;
+use std::path::PathBuf;
+
+use clients::Client;
+use compare::Setting;
+use folder::Folder;
+pub use serve::relay;
+
+/// Octets that no other run has.
+fn secret() -> io::Result<[u8; 32]> {
+    let mut octets = [0; 32];
+    getrandom::fill(&mut octets).map_err(io::Error::other)?;
+    Ok(octets)
+}
+
+/// The path in the environment variable `name`.
+fn given(name: &str) -> Option<PathBuf> {
+    std::env::var_os(name).map(PathBuf::from)
+}
+
+/// How much to play.
+pub struct Options {
+    /// Only the real clients (`clients`), or only the scripts (`scripts`).
+    pub only: Option<String>,
+    /// The seeds of the scripts.
+    pub seeds: Vec<u64>,
+    pub threads: usize,
+    /// Makes the script of every seed as small as it goes.
+    pub shrink: bool,
+}
+
+/// Every case with every client that is there. Gives the report, and whether
+/// all went right.
+fn real_clients(openssh: PathBuf, folder: &Folder) -> io::Result<(String, bool)> {
+    folder.askpass()?;
+    let keygen = openssh.join("ssh-keygen");
+    let mut clients = vec![Client::OpenSsh(openssh)];
+    clients.extend(given("DROPBEAR_DIR").map(Client::Dropbear));
+    clients.extend(given("GO_SSH_CLIENT").map(Client::Go));
+    for name in ["user", "stranger"] {
+        folder.key(&keygen, name)?;
+        for client in &clients {
+            client.convert(folder, name)?;
+        }
+    }
+    let (mut out, mut ok) = (String::new(), true);
+    for client in &clients {
+        let (mut right, mut wrong) = (0, 0);
+        for case in cases::all() {
+            let Some(found) = check::check(client, &case, folder)? else {
+                continue;
+            };
+            if found.is_empty() {
+                right += 1;
+                continue;
+            }
+            wrong += 1;
+            let _ = writeln!(out, "ssh: {}: {}:", client.name(), case.name);
+            for one in found {
+                let _ = writeln!(out, "  {one}");
+            }
+        }
+        ok &= wrong == 0;
+        let name = client.name();
+        let _ = writeln!(out, "ssh: {name}: {right} cases right, {wrong} wrong");
+    }
+    Ok((out, ok))
+}
+
+fn run(openssh: PathBuf, options: &Options) -> io::Result<(String, bool)> {
+    let folder = Folder::new()?;
+    let wants = |name| options.only.as_deref().is_none_or(|only| only == name);
+    let (mut out, mut ok) = (String::new(), true);
+    if wants("clients") && !options.shrink {
+        (out, ok) = real_clients(openssh.clone(), &folder)?;
+    }
+    if wants("scripts") {
+        let setting = Setting::new(openssh, &folder)?;
+        if options.shrink {
+            for &seed in &options.seeds {
+                out += &compare::shrink(&setting, seed)?;
+            }
+            return Ok((out, true));
+        }
+        let (text, right) = compare::run(&setting, &options.seeds, options.threads)?;
+        out += &text;
+        ok &= right;
+    }
+    Ok((out, ok))
+}
+
+/// Runs the part; gives the report, and whether Fictionet did everything
+/// right.
+#[must_use]
+pub fn run_all(options: &Options) -> (String, bool) {
+    let Some(openssh) = given("OPENSSH_DIR") else {
+        let why = "ssh: OPENSSH_DIR must name the folder OpenSSH was built in\n";
+        return (why.to_owned(), false);
+    };
+    run(openssh, options).unwrap_or_else(|error| (format!("ssh: {error}\n"), false))
+}

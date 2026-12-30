@@ -498,6 +498,7 @@ version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ce6e4c961d6cd6c9a86db418387425e8bdeaf05b3c8bc1411e6dca4c252f1453"
 dependencies = [
+ "getrandom 0.4.3",
  "hybrid-array",
  "rand_core 0.10.1",
 ]
@@ -534,6 +535,7 @@ dependencies = [
  "fiat-crypto",
  "rustc_version",
  "subtle",
+ "zeroize",
 ]
 
 [[package]]
@@ -746,6 +748,7 @@ dependencies = [
  "ed25519",
  "sha2 0.11.1",
  "subtle",
+ "zeroize",
 ]
 
 [[package]]
@@ -980,13 +983,20 @@ dependencies = [
 name = "fictionet-difftest"
 version = "0.1.0"
 dependencies = [
+ "aes",
+ "aes-gcm",
+ "base64",
  "cc",
+ "chacha20",
+ "ctr",
+ "ed25519-dalek",
  "fictionet-codec",
  "fictionet-core",
  "fictionet-difftest-guest",
  "fictionet-engine-dhcp",
  "fictionet-engine-dns",
  "fictionet-engine-http1",
+ "fictionet-engine-ssh",
  "fictionet-interface-byte-stream",
  "fictionet-layer-ip",
  "fictionet-layer-tcp",
@@ -995,10 +1005,17 @@ dependencies = [
  "fictionet-proto-dhcp",
  "fictionet-proto-dns",
  "fictionet-proto-http1",
+ "fictionet-proto-ssh",
  "fictionet-router",
  "fictionet-stack",
+ "getrandom 0.4.3",
+ "hmac",
  "hyper",
  "libc",
+ "num-bigint",
+ "poly1305",
+ "sha1",
+ "sha2 0.11.1",
  "smoltcp 0.14.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "smoltcp 0.14.0 (git+https://github.com/smoltcp-rs/smoltcp?rev=7de37764f793ad70c44096d746f9f8715496709b)",
 ]
@@ -3307,6 +3324,17 @@ dependencies = [
  "data-encoding",
  "indexmap",
  "rust_decimal",
+]
+
+[[package]]
+name = "sha1"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "aacc4cc499359472b4abe1bf11d0b12e688af9a805fa5e3016f9a386dc2d0214"
+dependencies = [
+ "cfg-if",
+ "cpufeatures 0.3.1",
+ "digest 0.11.3",
 ]
 
 [[package]]

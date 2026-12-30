@@ -34,6 +34,7 @@ only when a row with Fictionet under test does.
 | `dst` | Random scenarios from a seed, not run by default |
 | `long` | Two hosts for 3 to 30 simulated minutes, not run by default |
 | `http` | HTTP/1.1 on whole connections, beside other servers and clients, not run by default |
+| `ssh` | The SSH server, see [below](#ssh), not run by default |
 
 A failed run prints its frames and leaves a capture in `target/difftest/pcap/`.
 `src/monitor.rs` has the rules checked on each frame, and `src/dst/judge.rs`
@@ -144,6 +145,46 @@ It adds the columns `formal>ours`, `formal>smol`, `ours>formal` and
 part in `dst`, where a seed may draw it as the simulated peer. `DST_PEER=formal`
 makes it that peer for every seed; `ours`, `smol`, `lwip`, `gvisor` and `rattle`
 name the others.
+
+## SSH
+
+The part `ssh` puts packets and cryptography below the SSH engine and small
+programs above it, which makes it a whole server.
+
+- Real clients log in to it and use it: OpenSSH's, Dropbear's and the one in
+  `ssh-client`, over Go's `golang.org/x/crypto/ssh`. They try each cipher and key
+  exchange, keys and passwords, right and wrong, a shell, commands and a
+  subsystem, full windows, many sessions at once, and new keys from either side.
+- A client that goes by a script says the same to it and to OpenSSH's `sshd`. A
+  seed makes the script: a whole connection, most often with one or two messages
+  missing, doubled, out of order, added or of the wrong size.
+
+`src/ssh/judge.rs` holds each server by itself to RFC 4251 to 4254, RFC 8268 and
+the draft for strict key exchange. Where the two servers differ, the report names
+the passage that one of them breaks (`OursWrong`, `TheirsWrong`) or that allows
+both (`BothRight`). Once a script has sent something that no text gives a
+meaning, the rest of it is only compared, and a difference there is `NotPlaced`.
+The command fails when Fictionet's server is wrong.
+
+Build the programs yourself. `sshd` runs without rights, for one connection at a
+time over a socket pair, with keys made for the run. It can only log in the account
+that runs the test, and no password, so logins by password are tried with the
+real clients alone.
+
+```sh
+(cd openssh-10.7p1 && ./configure --without-zlib --without-pam && make)
+(cd dropbear-2026.95 && ./configure --disable-zlib && make)
+(cd tools/difftest/ssh-client && go build -o ../../../target/ssh-client/ .)
+export OPENSSH_DIR=$PWD/openssh-10.7p1 DROPBEAR_DIR=$PWD/dropbear-2026.95
+export GO_SSH_CLIENT=$PWD/target/ssh-client/ssh-client
+cargo xtask difftest --part ssh --seeds 1000
+cargo xtask difftest --part ssh --only scripts --seed 7 --seeds 1 --shrink
+```
+
+Dropbear and Go may be left out. `--only clients` leaves the scripts out.
+
+The engine knows no key exchange but Diffie-Hellman over groups 1 and 14, so
+curve25519 is not tried.
 
 ## smoltcp issues
 
