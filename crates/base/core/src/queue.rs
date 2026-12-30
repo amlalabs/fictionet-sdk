@@ -314,7 +314,9 @@ impl<T, S: AsRef<[Option<T>]> + AsMut<[Option<T>]>> Ring<T, S> {
     /// The slot `index` places after the oldest, counted on from the start
     /// past the end, for `index` below the capacity.
     fn at(&self, index: usize) -> usize {
-        let room = self.capacity() - self.head;
+        // A pop can advance the head on a longer mutable slice. When the
+        // readable view ends at or before the head, wrap immediately.
+        let room = self.capacity().saturating_sub(self.head);
         if index < room {
             self.head + index
         } else {

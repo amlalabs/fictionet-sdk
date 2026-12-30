@@ -4,6 +4,7 @@ public import FictionetCore
 public import Queue
 public import StorageLaws
 import Table
+import OctetsProofs
 import all FictionetCore.Groups.queue_Ring
 import all FictionetCore.Groups.queue_Ring_at
 import all FictionetCore.Groups.queue_Ring_capacity
@@ -90,16 +91,17 @@ private theorem at_spec {N : Nat} {q : queue.Ring T S} {rows : Slice (Option T)}
     (index : Usize) :
     ∃ slot, queue.Ring.at r m q index = ok slot ∧ slot.val = pos N q.head.val index.val := by
   unfold queue.Ring.at queue.Ring.capacity
-  obtain ⟨room, sub, left⟩ := ok_of_spec
-    (Usize.sub_spec (x := Slice.len rows) (y := q.head) (by scalar_tac))
-  simp only [view, bind_ok, sub]
+  let room := core.num.Usize.saturating_sub rows.len q.head
+  have left : room.val = rows.len.val - q.head.val :=
+    OctetsProofs.usize_saturating_sub_val _ _
+  simp only [view, bind_ok, lift]
   by_cases before : index < room
   · obtain ⟨slot, add, value⟩ := ok_of_spec
       (Usize.add_spec (x := q.head) (y := index) (by scalar_tac))
-    exact ⟨slot, by simp [before, add], by unfold pos; split <;> scalar_tac⟩
+    exact ⟨slot, (ite_eq_left before).trans add, by unfold pos; split <;> scalar_tac⟩
   · obtain ⟨slot, sub, value⟩ := ok_of_spec
       (Usize.sub_spec (x := index) (y := room) (by scalar_tac))
-    exact ⟨slot, by simp [before, sub], by unfold pos; split <;> scalar_tac⟩
+    exact ⟨slot, (ite_eq_right before).trans sub, by unfold pos; split <;> scalar_tac⟩
 
 /-- `push` puts the item after the newest, or, on a full ring, hands it back
 and leaves the ring as it was. -/

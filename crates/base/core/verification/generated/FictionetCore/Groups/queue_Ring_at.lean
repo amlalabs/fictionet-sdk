@@ -32,7 +32,7 @@ def queue.Ring.at
   let i ←
     queue.Ring.capacity coreconvertAsRefSSliceOptionInst
       coreconvertAsMutSSliceOptionInst self
-  let room ← i - self.head
+  let room ← lift (core.num.Usize.saturating_sub i self.head)
   if index < room
   then self.head + index
   else index - room
