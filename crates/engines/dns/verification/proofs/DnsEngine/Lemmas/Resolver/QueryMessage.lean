@@ -1,6 +1,7 @@
 import FictionetEngineDns
 import Dns.Facts.ProtoSpec
 import Dns.Facts.Wire
+import DnsEngine.Inv.Responder.Run
 import DnsEngine.Record.Clause.Encoder.Emitted
 import DnsEngine.Record.Clause.Encoder.Mean
 import DnsEngine.Record.Clause.Encoder.MessageFits
@@ -50,6 +51,11 @@ def queryMessage (id : Std.U16) (n : Dns.Name) (qtype qclass : Std.U16) (opt : O
 /-- The query's octets name as the spec reads them. -/
 def nameOf (q : Question) : Dns.Bytes :=
   wire(q.name.wire.val.take q.name.len.val)
+
+theorem nameOf_eq {q : Question} {n : Dns.Name} (is_ : DnsResponderRun.IsName q.name n) :
+    nameOf q = n.flat := by
+  have := is_.flat
+  rwa [DnsEffect.Names.nameBytes_val] at this
 
 /-- RFC 1035 4.1.1: the query's header is a query (QR clear), OPCODE 0,
 RD set, RCODE 0, with the ID given. -/

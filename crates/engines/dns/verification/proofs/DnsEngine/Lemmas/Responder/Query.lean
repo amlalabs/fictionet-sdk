@@ -149,7 +149,7 @@ theorem firstOpt_plain (msg : Slice U8) (sec : fictionet_proto_dns.dns_message.S
         cases r with
         | rr x =>
           simp only [DnsMessage.RecordsMatch] at h
-          obtain ⟨rfl, _, _, _hr9⟩ := h; obtain ⟨-, -, hrest⟩ := _hr9
+          obtain ⟨rfl, _, _, _hr9⟩ := h; obtain ⟨-, -, -, hrest⟩ := _hr9
           have h1 := ih _ hrest
           cases s with
           | Answer => simpa [firstOpt, List.findSome?_cons] using h1
@@ -188,7 +188,7 @@ theorem firstOpt_additional (msg : Slice U8) :
         cases a with
         | rr x =>
           simp only [DnsMessage.RecordsMatch] at h
-          obtain ⟨rfl, hk, _, _hr6⟩ := h; obtain ⟨-, -, hrest⟩ := _hr6
+          obtain ⟨rfl, hk, _, _hr6⟩ := h; obtain ⟨-, -, -, hrest⟩ := _hr6
           have h1 := ih { m with additional := rest } hrest
           have he : m.opt? = ({ m with additional := rest } : Dns.Message).opt? := by
             simp [Dns.Message.opt?, hadds]

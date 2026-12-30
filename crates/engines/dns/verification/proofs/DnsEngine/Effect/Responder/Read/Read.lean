@@ -131,7 +131,8 @@ private theorem tuple_inj {s t : ReadState} (h : s.tuple = t.tuple) : s = t := b
   subst h1 h2 h3 h4 h5
   rfl
 
-private theorem rest_eq (q : Slice Std.U8) (pos : Std.Usize) :
+/-- The octets from `pos` on, none past the end. -/
+theorem rest_eq (q : Slice Std.U8) (pos : Std.Usize) :
     (if pos ≤ Slice.len q then
         core.slice.index.Slice.index (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) q
           { start := pos }

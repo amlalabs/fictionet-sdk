@@ -156,7 +156,7 @@ theorem read_events (q : Slice U8) (hmax : q.val.length + 65600 ≤ Usize.max)
     cases hr : Dns.receivedQuestions wire(q.val) with
     | none =>
       rw [hr] at hq
-      obtain ⟨_, hnr, h, _hr6⟩ := hq; obtain ⟨evsQ, hevs, hlen⟩ := _hr6
+      obtain ⟨_, hnr, -, h, _hr6⟩ := hq; obtain ⟨evsQ, hevs, hlen⟩ := _hr6
       refine ⟨hnr, ?_⟩
       rw [hevs]
       simp only [List.countP_cons, isQuestionEvent, Bool.false_eq_true, ↓reduceIte, Nat.add_zero]

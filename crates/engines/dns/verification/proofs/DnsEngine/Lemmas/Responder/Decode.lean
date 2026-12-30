@@ -56,11 +56,12 @@ theorem decodeQuestions_length (msg : Dns.Bytes) :
     simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
     rw [← h.1, List.length_cons, ih _ _ _ _ _ h1]
 
-/-- A message `Dns.decode` accepts has at least the 12 octets of a header, the
+/-- A message the decoder accepts, with either profile, has at least the 12 octets of a header, the
 header the spec reads from its octets, and QDCOUNT questions. -/
-theorem decode_header (msg : Dns.Bytes) (m : Dns.Message) (h : Dns.decode msg = .ok m) :
+theorem decode_header {opq : Bool} (msg : Dns.Bytes) (m : Dns.Message)
+    (h : Dns.decodeWith opq msg = .ok m) :
     12 ≤ msg.length ∧ m.header = Dns.decodeHeader msg ∧ m.question.length = Dns.be16 msg 4 := by
-  unfold Dns.decode Dns.decodeWith at h
+  unfold Dns.decodeWith at h
   by_cases hl : msg.length < 12
   · rw [ite_eq_left hl] at h; cases h
   rw [ite_eq_right hl] at h

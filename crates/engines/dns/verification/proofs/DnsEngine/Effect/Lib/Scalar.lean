@@ -107,6 +107,84 @@ theorem array_index_mut_ok {α : Type} {N : Usize} (a : Array α N) (i : Usize) 
     Array.index_mut_usize a i = ok (x, Std.Array.set a i) := by
   simp [Array.index_mut_usize, h]
 
+/-- The value of a sum that did not overflow. -/
+theorem add_val {ty : UScalarTy} {x y z : UScalar ty} (h : x + y = ok z) :
+    z.val = x.val + y.val := by
+  have := UScalar.add_equiv x y
+  rw [h] at this
+  simp at this
+  exact this.2.1
+
+/-- The value of a difference that did not go below zero. -/
+theorem sub_val {ty : UScalarTy} {x y z : UScalar ty} (h : x - y = ok z) :
+    x.val = z.val + y.val := by
+  have := UScalar.sub_equiv x y
+  rw [h] at this
+  simp at this
+  omega
+
+/-- The value of a product that did not overflow. -/
+theorem mul_val {ty : UScalarTy} {x y z : UScalar ty} (h : x * y = ok z) :
+    z.val = x.val * y.val := by
+  have := UScalar.mul_equiv x y
+  rw [show UScalar.mul x y = ok z from h] at this
+  simp at this
+  exact this.2.1
+
+/-- `index_mut` of one place: the value there, and the slice with another one there. -/
+theorem slice_index_mut_ok {α : Type} {s : Slice α} {i : Usize} {x : α} {back : α → Slice α}
+    (run : Slice.index_mut_usize s i = ok (x, back)) :
+    s.val[i.val]? = some x ∧ ∀ y, (back y).val = s.val.set i.val y := by
+  simp only [Slice.index_mut_usize] at run
+  obtain ⟨_, reads, run⟩ := bind_ok_inv run
+  cases ok_inj run
+  exact ⟨(slice_index_iff _ _ _).1 reads, fun y => by simp⟩
+
+/-- `index_mut` of `n` places from `a` on: those places, and the slice with others there. -/
+theorem slice_range_mut_ok {α : Type} {s part : Slice α} {back : Slice α → Slice α}
+    {a n b : Usize} (sum : a + n = ok b)
+    (run : core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeUsizeSlice α) s
+      { start := a, «end» := b } = ok (part, back)) :
+    part.val = (s.val.drop a.val).take n.val ∧ part.val.length = n.val ∧
+      ∀ new : Slice α, new.val.length = n.val →
+        (back new).val.length = s.val.length ∧
+        ((back new).val.drop a.val).take n.val = new.val ∧
+        ∀ j, j < a.val ∨ a.val + n.val ≤ j → (back new).val[j]? = s.val[j]? := by
+  have plus := add_val sum
+  simp only [core.slice.index.Slice.index_mut,
+    core.slice.index.SliceIndexRangeUsizeSlice.index_mut] at run
+  split at run
+  · rename_i inside
+    cases ok_inj run
+    have fits : a.val + n.val ≤ s.val.length := by simpa [← plus] using inside.2
+    refine ⟨by simp [List.slice, plus], by simp [List.slice, plus]; omega,
+      fun new same => ?_⟩
+    have value : s.val.setSlice! a.val new.val =
+        s.val.take a.val ++ (new.val ++ s.val.drop (a.val + n.val)) := by
+      simp [List.setSlice!, same, show min n.val (s.val.length - a.val) = n.val by omega,
+        List.take_of_length_le same.le]
+    have front : (s.val.take a.val).length = a.val := by simp; omega
+    refine ⟨by simp, ?_, fun j out => ?_⟩
+    · simp only [Slice.from_val, value]
+      rw [ List.drop_left' front, List.take_left' same]
+    · simp only [Slice.from_val, value]
+      rcases out with low | high
+      · rw [List.getElem?_append_left (by omega), List.getElem?_take_of_lt low]
+      · rw [List.getElem?_append_right (by omega), List.getElem?_append_right (by omega),
+          List.getElem?_drop]
+        congr 1; omega
+  · simp at run
+/-- A write to one place: it is in the slice, and only it changes. -/
+theorem slice_update_ok {α : Type} {s after : Slice α} {i : Usize} {x : α}
+    (run : Slice.update s i x = ok after) :
+    i.val < s.val.length ∧ after.val = s.val.set i.val x := by
+  simp only [Slice.update] at run
+  split at run
+  · simp at run
+  · rename_i at_
+    obtain rfl := ok_inj run
+    exact ⟨(List.getElem?_eq_some_iff.mp at_).1, by simp⟩
+
 /-- The indices `[a, n)` below the bound: `a`, then `[a + 1, n)`. -/
 theorem range_from_cons (a n : Nat) (h : a < n) :
     List.range' a (n - a) = a :: List.range' (a + 1) (n - (a + 1)) := by
