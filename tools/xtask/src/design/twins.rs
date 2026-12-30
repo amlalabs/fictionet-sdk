@@ -318,10 +318,7 @@ fn permitted_pair(left: Function<'_>, right: Function<'_>) -> bool {
 }
 
 fn tcp_receive_entry(name: &str) -> bool {
-    matches!(
-        name,
-        "take" | "take_general" | "take_general_with_mtu" | "take_with_ce" | "take_with_mtu"
-    )
+    name == "take"
 }
 
 fn forwards_to(delegate: Option<&Delegate>, target: &str, definition: &Definition) -> bool {
@@ -344,9 +341,7 @@ fn pure_forwarders(left: (&str, &Definition), right: (&str, &Definition)) -> boo
 /// The audited boundaries deferred to the layer API work.
 fn deferred_file(crate_name: &str, family: &str) -> Option<&'static str> {
     match (crate_name, family) {
-        ("crates/layers/tcp", "listen_syn_would_owe_reset" | "take") => {
-            Some("crates/layers/tcp/src/lib.rs")
-        }
+        ("crates/layers/tcp", "listen_syn_would_owe_reset") => Some("crates/layers/tcp/src/lib.rs"),
         ("crates/layers/tcp", "plan") => Some("crates/layers/tcp/src/output.rs"),
         ("crates/protocols/tcp", "options" | "options_received") => {
             Some("crates/protocols/tcp/src/segment.rs")
@@ -520,6 +515,10 @@ mod tests {
         let ethernet = "crates/protocols/link/src/ethernet.rs";
         assert!(permitted_pair(("take", tcp), ("take_predicted", tcp)));
         assert!(!permitted_pair(("take_new", tcp), ("take_predicted", tcp)));
+        assert!(!permitted_pair(
+            ("take_with_ce", tcp),
+            ("take_predicted", tcp)
+        ));
         assert!(permitted_pair(
             ("decode", arp),
             ("decode_with_fcs", ethernet)
@@ -537,27 +536,41 @@ mod tests {
             definitions
         }
 
-        let baseline = definitions("fn take(n: u8) -> u8 { n } fn take_general() {}");
+        let baseline = definitions(
+            "fn listen_syn_would_owe_reset(n: u8) -> u8 { n } fn listen_syn_would_owe_reset_general() {}",
+        );
         for (source, matches) in [
             (
-                "// comment\n #[inline] fn take(n: u8) -> u8 { n } fn take_general() {}",
+                "// comment\n #[inline] fn listen_syn_would_owe_reset(n: u8) -> u8 { n } fn listen_syn_would_owe_reset_general() {}",
                 true,
             ),
-            ("fn take(n: u8) -> u8 { n + 1 } fn take_general() {}", false),
-            ("fn take(n: u16) -> u16 { n } fn take_general() {}", false),
-            ("pub fn take(n: u8) -> u8 { n } fn take_general() {}", false),
             (
-                "fn take(n: u8) -> u8 { n } fn take_general() {} fn take_new() {}",
+                "fn listen_syn_would_owe_reset(n: u8) -> u8 { n + 1 } fn listen_syn_would_owe_reset_general() {}",
                 false,
             ),
-            ("fn take(n: u8) -> u8 { n }", false),
+            (
+                "fn listen_syn_would_owe_reset(n: u16) -> u16 { n } fn listen_syn_would_owe_reset_general() {}",
+                false,
+            ),
+            (
+                "pub fn listen_syn_would_owe_reset(n: u8) -> u8 { n } fn listen_syn_would_owe_reset_general() {}",
+                false,
+            ),
+            (
+                "fn listen_syn_would_owe_reset(n: u8) -> u8 { n } fn listen_syn_would_owe_reset_general() {} fn listen_syn_would_owe_reset_new() {}",
+                false,
+            ),
+            ("fn listen_syn_would_owe_reset(n: u8) -> u8 { n }", false),
         ] {
             let current = definitions(source);
             let members = current
                 .iter()
                 .flat_map(|(name, defs)| defs.iter().map(|item| (name.as_str(), item)))
                 .collect::<Vec<_>>();
-            assert_eq!(matches_baseline("take", &members, &baseline), matches);
+            assert_eq!(
+                matches_baseline("listen_syn_would_owe_reset", &members, &baseline),
+                matches
+            );
         }
     }
 }
