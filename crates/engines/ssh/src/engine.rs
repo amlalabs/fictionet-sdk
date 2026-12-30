@@ -10,9 +10,16 @@ use crate::names;
 use crate::ring::{Ordered, Ring, Slab};
 use crate::types::{
     AuthRequest, ChanReq, ChanType, GlobalReq, Ident, KexInit, Method, Msg, Negotiated, Notice,
-    Packet, Ready, TransportOutput,
+    Packet, Ready, TransportOutput, number,
 };
 use crate::world::{Accounts, Bytes, Field, Forward, World};
+
+fn deadline(start: Time, micros: u64) -> Option<Time> {
+    match start.0.checked_add(micros) {
+        Some(at) => Some(Time(at)),
+        None => None,
+    }
+}
 
 /// RFC 4253 section 11.1 reason codes the engine uses.
 pub const PROTOCOL_ERROR: u32 = 2;
@@ -321,6 +328,8 @@ pub struct Ssh<B, W: World<B>, A> {
     /// under the current receive keys, so `receive_sequence` less this is
     /// the count of packets received under them.
     pub receive_keys_at: u32,
+    /// The lists chosen at identification must also go into our first KEXINIT.
+    pub(crate) first_offer: Option<Box<KexInit<B>>>,
     /// Strict key exchange, fixed by the first KEXINITs.
     pub strict: Strict,
     /// RFC 8308 section 2.4: where the client's EXT_INFO may arrive.
@@ -539,12 +548,10 @@ pub fn strict_of<B: AsRef<[u8]>>(client: &[B], server: &[B]) -> Strict {
     Strict::Off
 }
 
-/// Strict KEX section 3.2 (`Ssh.initialKexMessage` for a client's packets):
-/// the messages a server takes from the client during the initial exchange
-/// of a DH method: KEXINIT, NEWKEYS and KEXDH_INIT (30), and DISCONNECT,
-/// which ends the connection as the draft requires.
-pub fn initial_kex_message(number: u8) -> bool {
-    number == 1 || number == 20 || number == 21 || number == 30
+/// Strict KEX section 3.2. The client sends KEXDH_INIT and the server
+/// sends KEXDH_REPLY. Either side can end the connection with DISCONNECT.
+fn initial_kex_message(n: u8, method: u8) -> bool {
+    n == number::DISCONNECT || n == number::KEXINIT || n == number::NEWKEYS || n == method
 }
 
 /// RFC 4253 section 12 (`Ssh.isKexMethodSpecific`): the numbers of key
@@ -754,6 +761,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             transmitted: 0,
             sent_under_keys: 0,
             receive_keys_at: 0,
+            first_offer: None,
             strict: Strict::Off,
             ext_info: ExtInfo::NotOffered,
             started: now,
@@ -853,8 +861,11 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     }
 
     /// RFC 4253 section 7.1 (`SshSpec.freshOffer`).
-    fn fresh_offer(&self) -> KexInit<B> {
-        let mut offer = self.world.offer(self.send_epoch);
+    fn fresh_offer(&mut self) -> Box<KexInit<B>> {
+        let mut offer = match self.first_offer.take() {
+            Some(first) => first,
+            None => Box::new(self.world.offer(self.send_epoch)),
+        };
         offer.cookie = self.world.cookie(self.random_index);
         offer.first_kex_follows = false;
         offer.reserved = 0;
@@ -864,10 +875,9 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     /// RFC 4253 sections 7.1, 9 (`SshSpec.beginExchange`).
     #[inline(never)]
     pub(crate) fn begin_exchange(&mut self) {
-        let offer = self.fresh_offer();
-        let sent = offer.clone();
+        let sent = self.fresh_offer();
         self.exchange = Some(Exchange {
-            own: offer,
+            own: (*sent).clone(),
             own_sent: false,
             peer: None,
             peer_payload: B::empty(),
@@ -880,7 +890,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             received_newkeys: false,
         });
         self.random_index += 1;
-        let _ = self.transport_ready.push(Msg::Kexinit(Box::new(sent)));
+        let _ = self.transport_ready.push(Msg::Kexinit(sent));
     }
 
     /// RFC 4253 section 9, RFC 4251 sections 9.3.2, 9.3.3, RFC 4344 section
@@ -895,15 +905,17 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         {
             return Some(Time(0));
         }
-        self.key_since.0.checked_add(REKEY_MICROSECONDS).map(Time)
+        deadline(self.key_since, REKEY_MICROSECONDS)
     }
 
     pub(crate) fn auth_deadline(&self) -> Option<Time> {
         if !self.active_is_none() {
             return None;
         }
-        let micros = self.settings.auth_timeout.checked_mul(1000)?;
-        self.started.0.checked_add(micros).map(Time)
+        let Some(micros) = self.settings.auth_timeout.checked_mul(1000) else {
+            return None;
+        };
+        deadline(self.started, micros)
     }
 
     /// RFC 4253 sections 7.1, 7.3, 9 (`SshSpec.maySendService`).
@@ -1205,7 +1217,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
                 let permitted = if self.skipping() {
                     kex_method_message(number)
                 } else {
-                    initial_kex_message(number)
+                    initial_kex_message(number, number::KEXDH_INIT)
                 };
                 self.receive_material.is_none() && !permitted
             }
@@ -1556,8 +1568,40 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         self.sent_effects(sent);
     }
 
+    /// Until the peer's first KEXINIT we must be ready for either of
+    /// our strict markers to match. After that only the agreement counts.
+    /// Our NEWKEYS ends the restriction on our side alone.
+    pub(crate) fn strict_sending(&self) -> bool {
+        if self.send_material.is_some() {
+            return false;
+        }
+        let offer = match &self.exchange {
+            Some(x) => {
+                if x.peer.is_some() {
+                    return matches!(self.strict, Strict::On);
+                }
+                &x.own
+            }
+            None => match &self.first_offer {
+                Some(first) => first,
+                None => return false,
+            },
+        };
+        contains(&offer.kex, &names::KEX_STRICT_S[..])
+            || contains(&offer.kex, &names::KEX_STRICT_S_V00[..])
+    }
+
     /// RFC 4253 section 7.1 (`SshSpec.transportSendAllowed`).
     pub(crate) fn transport_send_allowed(&self, number: u8) -> bool {
+        if self.strict_sending() {
+            if let Some(x) = &self.exchange
+                && x.own_sent
+            {
+                return number != number::KEXINIT
+                    && initial_kex_message(number, number::KEXDH_REPLY);
+            }
+            return number == number::DISCONNECT || number == number::KEXINIT;
+        }
         match &self.exchange {
             Some(x) => {
                 if x.own_sent && !x.sent_newkeys {

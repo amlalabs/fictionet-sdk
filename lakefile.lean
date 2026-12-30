@@ -357,6 +357,9 @@ input_file engineHttp1AcceptancePins where
   needs := #[libraries, engineHttp1AcceptancePins]
   plugins := #[`@fictionet/lintPlugin]
 
+@[default_target] lean_lib FictionetEngineSsh where
+  srcDir := "crates/engines/ssh/verification/generated"
+
 /-! ## `crates/interfaces/` -/
 
 @[default_target] lean_lib FictionetInterfaceByteStream where

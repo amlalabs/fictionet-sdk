@@ -1060,6 +1060,14 @@ fn charon_command(run: &Run<'_>, output: &Path, translation: &Translation, llbc:
     if name == "core" || name == "net" || name == "engine-dns" {
         extract.args(["--include", "core::net::ip_addr"]);
     }
+    // SSH clones optional state when taking a snapshot. Read Option's
+    // clone from Rust so the translation includes its body.
+    if name == "engine-ssh" {
+        extract.args([
+            "--include",
+            "{impl core::clone::Clone for core::option::Option}::clone",
+        ]);
+    }
     // Translate the same Rust target on every host, including standard-library MIR.
     extract.args(["--", "--lib", "--target", RUST_TARGET]);
     extract

@@ -51,6 +51,8 @@ pub enum Command<B, N> {
         text: B,
         lang: B,
     },
+    /// Send IGNORE or DEBUG. Refused while our initial strict offer can
+    /// still match, and if it matches, until we send our first NEWKEYS.
     SendGeneric(Msg<B, N>),
     AnswerOpen {
         id: u32,
@@ -586,6 +588,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         if self.closed || self.identification_sent {
             return Decision::Disabled;
         }
+        self.first_offer = Some(Box::new(self.world.offer(self.send_epoch)));
         self.identification_sent = true;
         let v = self.world.identification();
         let _ = self.output.push(TransportOutput::Identification(v));
@@ -697,37 +700,55 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         Decision::Accepted
     }
 
-    /// Transport work has first use of the output. An error, including
-    /// attempted use of exhausted keys, needs no space in the output.
+    /// An error, including attempted use of exhausted keys, needs no
+    /// space in the output.
+    fn transport_plan(&self, room: bool) -> Option<Flush<B, W::Num>> {
+        if self.unaccounted.is_some() {
+            return None;
+        }
+        let Some(m) = self.transport_ready.front() else {
+            return None;
+        };
+        if self.keys_spent() {
+            return Some(Flush::Disconnect(crate::engine::KEY_EXCHANGE_FAILED));
+        }
+        let number = m.number();
+        if !self.sendable(m) {
+            return Some(Flush::Disconnect(if 20 <= number && number <= 49 {
+                crate::engine::KEY_EXCHANGE_FAILED
+            } else {
+                crate::engine::PROTOCOL_ERROR
+            }));
+        }
+        if room && self.transport_send_allowed(number) {
+            return Some(Flush::Transport);
+        }
+        None
+    }
+
+    /// Transport work has first use of the output.
     fn flush_plan(&self) -> Option<Flush<B, W::Num>> {
         if self.closed {
             return None;
         }
         let room = self.output_room() && self.notice_room() && self.unaccounted.is_none();
-        if self.unaccounted.is_none() {
-            if let Some(m) = self.transport_ready.front() {
-                let number = m.number();
-                if self.keys_spent() {
-                    return Some(Flush::Disconnect(crate::engine::KEY_EXCHANGE_FAILED));
-                }
-                if !self.sendable(m) {
-                    return Some(Flush::Disconnect(if 20 <= number && number <= 49 {
-                        crate::engine::KEY_EXCHANGE_FAILED
-                    } else {
-                        crate::engine::PROTOCOL_ERROR
-                    }));
-                }
-                if room && self.transport_send_allowed(number) {
-                    return Some(Flush::Transport);
-                }
-            }
+        if let Some(plan) = self.transport_plan(room) {
+            return Some(plan);
         }
-        let (data, sendable) = match self.ready.front()? {
-            Ready::Held => {
-                let m = self.held.front()?;
+        let (data, sendable) = match self.ready.front() {
+            None => return None,
+            Some(Ready::Held) => {
+                let Some(m) = self.held.front() else {
+                    return None;
+                };
                 (is_data(m), self.sendable(m))
             }
-            r => (false, self.sendable(&self.message(*r)?)),
+            Some(r) => {
+                let Some(m) = self.message(*r) else {
+                    return None;
+                };
+                (false, self.sendable(&m))
+            }
         };
         if self.keys_spent() {
             return Some(Flush::Disconnect(crate::engine::KEY_EXCHANGE_FAILED));
@@ -742,7 +763,12 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             return Some(Flush::Service);
         }
         let cut = split_cut(self.world.send_payload_limit(&self.send_material));
-        let prefix = data_prefix(self.held.front()?, cut)?;
+        let Some(message) = self.held.front() else {
+            return None;
+        };
+        let Some(prefix) = data_prefix(message, cut) else {
+            return None;
+        };
         if !self.sendable(&prefix) {
             return None;
         }
@@ -817,7 +843,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         if self.closed || !self.identification_sent {
             return Decision::Refused;
         }
-        if !is_generic(&m) || !self.sendable(&m) {
+        if !is_generic(&m) || self.strict_sending() || !self.sendable(&m) {
             return Decision::Refused;
         }
         let _ = self.transport_ready.push(m);

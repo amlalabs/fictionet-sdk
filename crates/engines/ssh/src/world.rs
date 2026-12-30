@@ -111,7 +111,9 @@ pub trait World<B> {
 
     // Key exchange (RFC 4253 sections 7, 8).
 
-    /// `Config.offer`: the algorithm lists offered in an epoch.
+    /// `Config.offer`: the algorithm lists offered in an epoch. The first
+    /// lists are chosen at identification, before any packet can leave.
+    /// Later lists are chosen when each rekey begins.
     fn offer(&self, epoch: u64) -> KexInit<B>;
     /// `Crypto.cookie`: a fresh 16-byte cookie for draw `draw` of this
     /// connection (`Config.connection`).

@@ -452,6 +452,18 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         }
     }
 
+    /// An early reply must neither precede KEXINIT nor block it in the
+    /// transport queue. Processing has reserved space to hold it with
+    /// the messages that can leave after our NEWKEYS.
+    fn unimplemented(&mut self, sequence: u32) {
+        let reply = Msg::Unimplemented { sequence };
+        if self.strict_sending() {
+            self.hold(reply);
+        } else {
+            let _ = self.transport_ready.push(reply);
+        }
+    }
+
     fn process_message(&mut self, p: Inbound<B, W::Num>, number: u8) {
         let Inbound {
             message,
@@ -472,7 +484,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
                         .notices
                         .push(Notice::ServiceMessage { service, payload });
                 } else {
-                    let _ = self.transport_ready.push(Msg::Unimplemented { sequence });
+                    self.unimplemented(sequence);
                 }
             }
             Msg::ServiceRequest { label } => self.service_request(label, service_allowed),
@@ -483,7 +495,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             | Msg::UserauthBanner { .. }
             | Msg::UserauthPkOk { .. }
             | Msg::UserauthPasswdChangereq { .. } => {
-                let _ = self.transport_ready.push(Msg::Unimplemented { sequence });
+                self.unimplemented(sequence);
             }
             message => {
                 if !service_allowed {
