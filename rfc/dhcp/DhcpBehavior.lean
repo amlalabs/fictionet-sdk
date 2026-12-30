@@ -1321,6 +1321,15 @@ def BindingRetry (db : ServerDb) (now : Nat) (k : ClientKey) (ack : Message) : P
   ∃ b, db.active now k = some b ∧ b.addr = ack.yiaddr ∧
     ∀ c v w, isConfigParam c → ack.opts c = some v → b.param c = some w → v = w
 
+/-- Once the hold ends, a binding alone cannot tell us which class
+options the client saw. Each such value in the ACK must also be a choice
+for this request with no binding. The lease timers follow the remaining
+lease (§§3.1, 4.3.1, 4.4.5). -/
+def ClassRetry (cfg : ServerConfig) (req : Message) (rx : IPv4) (ack : Message) : Prop :=
+  ∀ c v, isConfigParam c → c ≠ 58 → c ≠ 59 → ack.opts c = some v →
+    (∃ cls value, cfg.perClass cls c = some value) →
+    some v ∈ cfg.choices none (netOf req rx) req c
+
 /- RFC text (verbatim):
 RFC 2131 3.1:
   4. The servers receive the DHCPREQUEST broadcast from the client.
@@ -1348,7 +1357,8 @@ RFC 2131 4.3.2:
 A selecting ACK gives the address in option 50 and must agree with the
 latest offer to that client, including its address (§§3.1, 4.3.2).
 If the offer is gone it may instead agree with the live binding of
-that address. Changing the request identifier never waives both checks. -/
+that address, with class options independently selected for the request.
+Changing the request identifier never waives both checks. -/
 def ServerRunSendShould (self : IPv4 → Prop) (cfg : ServerConfig) (run : List ServerRunStep) :
     Prop :=
   ∀ i (h : i < run.length), match run[i].ev with
@@ -1365,7 +1375,8 @@ def ServerRunSendShould (self : IPv4 → Prop) (cfg : ServerConfig) (run : List 
             match prior with
             | some o => offerTo cfg (run.take i) (cfg.key req rxIface) = some o ∧
                 o.yiaddr = x.2.1.yiaddr
-            | none => BindingRetry run[i].db run[i].now (cfg.key req rxIface) x.2.1
+            | none => BindingRetry run[i].db run[i].now (cfg.key req rxIface) x.2.1 ∧
+                ClassRetry cfg req rxIface x.2.1
           | _ => True
     | _ => True
 

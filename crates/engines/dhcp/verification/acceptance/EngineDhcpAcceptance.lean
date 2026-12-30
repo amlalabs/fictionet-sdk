@@ -547,7 +547,9 @@ in a DHCPACK to a DHCPINFORM (section 4.3.5), T1 and T2 as section 4.4.5
 asks under the MUSTs (`Dhcp.TimersReturned`), and in a DHCPACK to a
 DHCPREQUEST that carries a 'server identifier' no configuration parameter in
 conflict with the latest offer to the client, or, after the hold ends,
-with its live binding. The address must match both that source and option
+with its live binding. In the latter case, options configurable by class
+other than T1 and T2 must also be selected for the request with no
+binding. The address must match both that source and option
 50 of the request (sections 3.1, 4.1 and 4.3.2). Its witness is the
 server one; `DhcpServerSendCheck.refutes_nomsg` shows that a `receive`
 answering with an offer of the message type alone (no option 56) breaks the
@@ -763,6 +765,7 @@ runs are explicitly marked `not covered`. -/
   Dhcp.ServerSendShould => DhcpEngineRfc.server_send_should_rfc
   Dhcp.TimersReturned => DhcpEngineRfc.server_send_should_rfc
   Dhcp.BindingRetry => DhcpEngineRfc.server_send_should_rfc
+  Dhcp.ClassRetry => DhcpEngineRfc.server_send_should_rfc
   Dhcp.ServerRunSendShould => DhcpEngineRfc.server_send_should_rfc
   Dhcp.TimersBoth => DhcpEngineRfc.server_send_both_rfc
   Dhcp.TimersBothPossible => DhcpEngineRfc.server_send_both_rfc
