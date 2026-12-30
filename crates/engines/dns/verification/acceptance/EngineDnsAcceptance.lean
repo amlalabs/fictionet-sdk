@@ -175,7 +175,7 @@ set_option linter.unusedTactic false
     obtain ⟨r, hr, hiff⟩ := h (sl []) 1#usize
     rw [ok.injEq] at hr; subst hr
     exact (hiff.mp rfl).1 (sl_val _ _))
-  (pin := 0)
+  (pin := 2715497195772576599)
 
 -- The mutant finds no address of this host for a server of the same family.
 #rfc_acceptance DnsResolver.local_rfc
@@ -186,7 +186,7 @@ set_option linter.unusedTactic false
     obtain ⟨r, hr, none_⟩ := h ownSl { remote := ep1, «local» := none }
     rw [ok.injEq] at hr; subst hr
     exact none_ addr192 (by simp [ownSl]) ⟨fun _ => by simp [Dns.Endpoint.SameFamily, ep1], nofun⟩)
-  (pin := 0)
+  (pin := 6901599729803257771)
 
 /-! ## Section 6: A standard query with several questions (`DnsResponderOverflow`) -/
 
