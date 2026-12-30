@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.deque_Deque
+public import FictionetCore.Groups.deque_Deque_pop_front
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -19,6 +20,32 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_core
+/-- [fictionet_core::deque::{fictionet_core::deque::Deque<T, N>}::clear]: loop body 0:
+    Source: 'crates/base/core/src/deque.rs'
+    Visibility: public -/
+@[rust_loop_body]
+def deque.Deque.clear_loop.body
+  {T : Type _} {N : Std.Usize} (self : deque.Deque T N) :
+  Result (ControlFlow (deque.Deque T N) (deque.Deque T N))
+  := do
+  let (o, self1) ← deque.Deque.pop_front self
+  let b := core.option.Option.is_some o
+  if b
+  then ok (cont self1)
+  else ok (done self1)
+
+/-- [fictionet_core::deque::{fictionet_core::deque::Deque<T, N>}::clear]: loop 0:
+    Source: 'crates/base/core/src/deque.rs'
+    Visibility: public -/
+@[rust_loop]
+def deque.Deque.clear_loop
+  {T : Type _} {N : Std.Usize} (self : deque.Deque T N) :
+  Result (deque.Deque T N)
+  := do
+  loop
+    (fun self1 => deque.Deque.clear_loop.body self1)
+    self
+
 /-- [fictionet_core::deque::{fictionet_core::deque::Deque<T, N>}::clear]:
     Source: 'crates/base/core/src/deque.rs'
     Visibility: public -/
@@ -26,6 +53,7 @@ def deque.Deque.clear
   {T : Type _} {N : Std.Usize} (self : deque.Deque T N) :
   Result (deque.Deque T N)
   := do
-  ok { self with head := 0#usize, len := 0#usize }
+  let self1 ← deque.Deque.clear_loop self
+  ok { self1 with head := 0#usize, len := 0#usize }
 
 end fictionet_core

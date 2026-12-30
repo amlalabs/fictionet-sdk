@@ -140,7 +140,7 @@ public import FictionetCore.Groups.deque_Deque_push_back
 public import FictionetCore.Groups.deque_Deque_push_front
 public import FictionetCore.Groups.deque_Deque_get
 public import FictionetCore.Groups.deque_Deque_pop_front
-public import FictionetCore.Groups.deque_Deque_clear
+public import FictionetCore.Groups.deque_Deque_clear_loop_body
 public import FictionetCore.Groups.endpoints_Address_is_v4
 public import FictionetCore.Groups.endpoints_Address_is_v6
 public import FictionetCore.Groups.endpoints_Address_octets

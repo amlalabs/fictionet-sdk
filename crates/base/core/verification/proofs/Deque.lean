@@ -4,7 +4,7 @@ public import FictionetCore
 public import Table
 public import Queue
 import all FictionetCore.Groups.deque_Deque_new_closure
-import all FictionetCore.Groups.deque_Deque_clear
+import all FictionetCore.Groups.deque_Deque_clear_loop_body
 import all FictionetCore.Groups.deque_Deque_get
 import all FictionetCore.Groups.deque_Deque_impl_len
 import all FictionetCore.Groups.deque_Deque_new
@@ -205,67 +205,148 @@ theorem get_spec (d : deque.Deque T N) (xs : List T) (h : Holds d xs) (k : Usize
       simp [Array.index_usize, List.getElem?_eq_getElem hlt, hval]
     simp [hk, hhg, hslot, hidx, List.getElem?_eq_getElem hkv]
 
+/-- Popping a slot clears it and decreases the count, even when the
+contents of the slots are unknown. -/
+private theorem pop_step (d : deque.Deque T N) (hl : 0 < d.len.val) (hh : d.head.val < N.val) :
+    ∃ o d', deque.Deque.pop_front d = ok (o, d') ∧ d.slots.val[d.head.val]? = some o ∧
+      d'.len.val = d.len.val - 1 ∧ d'.head.val = pos N.val d.head.val 1 ∧
+      d'.slots.val = d.slots.val.set d.head.val none := by
+  unfold deque.Deque.pop_front
+  have hnz : ¬ d.len = 0#usize := by
+    intro hz
+    have : d.len.val = 0 := by rw [hz]; rfl
+    omega
+  have hng : ¬ d.head ≥ N := by intro hg; have := (UScalar.le_equiv _ _).mp hg; omega
+  have hhl : d.head.val < d.slots.val.length := by rw [slots_length]; exact hh
+  have hidx : Array.index_usize d.slots d.head = ok d.slots.val[d.head.val] := by
+    simp [Array.index_usize, List.getElem?_eq_getElem hhl]
+  obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.add_spec (x := d.head) (y := 1#usize) (by scalar_tac))
+  obtain ⟨e, he, hev⟩ := ok_of_spec (Usize.sub_spec (x := d.len) (y := 1#usize) (by scalar_tac))
+  have h1v : (1#usize).val = 1 := rfl
+  rw [h1v] at hiv
+  have hev' : e.val = d.len.val - 1 := by rw [hev.1, h1v]
+  have hnew : ∃ h1 : Usize, (if i ≥ N then ok 0#usize else ok i) = ok h1 ∧
+      h1.val = pos N.val d.head.val 1 := by
+    by_cases hw : i ≥ N
+    · have hwv : N.val ≤ i.val := (UScalar.le_equiv _ _).mp hw
+      refine ⟨0#usize, by simp [hw], ?_⟩
+      have h0 : (0#usize).val = 0 := rfl
+      rw [h0]; unfold pos; split <;> omega
+    · have hwv : ¬ N.val ≤ i.val := fun h' => hw ((UScalar.le_equiv _ _).mpr h')
+      refine ⟨i, by simp [hw], ?_⟩
+      unfold pos; split <;> omega
+  obtain ⟨h1, hh1, hh1v⟩ := hnew
+  simp only [hnz, hng, ↓reduceIte, Array.index_mut_usize, hidx, bind_tc_ok, bind_ok,
+    core.option.Option.take, hi, hh1, he]
+  exact ⟨_, _, rfl, List.getElem?_eq_getElem hhl, hev', hh1v, Array.set_val_eq ..⟩
+
+private theorem pop_cons (d : deque.Deque T N) (x : T) (rest : List T) (h : Holds d (x :: rest)) :
+    ∃ next, deque.Deque.pop_front d = ok (some x, next) ∧ Holds next rest ∧
+      next.slots.val = d.slots.val.set d.head.val none ∧
+      ∀ k, k < rest.length → pos N.val next.head.val k = pos N.val d.head.val (k + 1) := by
+  obtain ⟨hl, hle, hhead, hslots⟩ := h
+  simp only [List.length_cons] at hl hle
+  have hh := hhead (by omega)
+  obtain ⟨o, next, pop, first, len, head, slots⟩ := pop_step d (by omega) hh
+  have hp0 : pos N.val d.head.val 0 = d.head.val := by unfold pos; split <;> omega
+  rw [← hp0, hslots 0 (by simp)] at first
+  cases Option.some.inj first
+  have shift : ∀ k, k < rest.length →
+      pos N.val next.head.val k = pos N.val d.head.val (k + 1) := by
+    intro k hk
+    rw [head]; unfold pos; split <;> split <;> split <;> omega
+  refine ⟨next, pop, ⟨by omega, by omega, fun _ => ?_, fun k hk => ?_⟩, slots, shift⟩
+  · rw [head]; unfold pos; split <;> omega
+  · have hk' : k + 1 < (x :: rest).length := by simpa using hk
+    have hne : d.head.val ≠ pos N.val d.head.val (k + 1) := by
+      unfold pos; split <;> omega
+    rw [slots, shift k hk, List.getElem?_set_ne hne, hslots (k + 1) hk']
+    simp
+
 /-- `pop_front` takes out the front item, or nothing from an empty deque. -/
 theorem pop_front_spec (d : deque.Deque T N) (xs : List T) (h : Holds d xs) :
     ∃ d', deque.Deque.pop_front d = ok (xs.head?, d') ∧ Holds d' xs.tail := by
-  unfold deque.Deque.pop_front
   cases xs with
   | nil =>
     have hl := h.1
     have hz : d.len = 0#usize := by scalar_tac
-    simp only [hz, ↓reduceIte]
-    exact ⟨d, rfl, h⟩
+    exact ⟨d, by simp [deque.Deque.pop_front, hz], h⟩
   | cons x rest =>
-    obtain ⟨hl, hle, hhead, hslots⟩ := h
-    simp only [List.length_cons] at hl hle
-    have hN : 0 < N.val := by omega
-    have hh := hhead hN
-    have hnz : ¬ d.len = 0#usize := by
-      intro hz
-      have : d.len.val = 0 := by rw [hz]; rfl
-      omega
-    have hng : ¬ d.head ≥ N := by intro hg; have := (UScalar.le_equiv _ _).mp hg; omega
-    have hhl : d.head.val < d.slots.val.length := by rw [slots_length]; exact hh
-    have hidx : Array.index_usize d.slots d.head = ok d.slots.val[d.head.val] := by
-      simp [Array.index_usize, List.getElem?_eq_getElem hhl]
-    have hfirst : d.slots.val[d.head.val] = some x := by
-      have := hslots 0 (by simp)
-      have hp0 : pos N.val d.head.val 0 = d.head.val := by unfold pos; split <;> omega
-      rw [hp0, List.getElem?_eq_getElem hhl] at this
-      simpa using this
-    obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.add_spec (x := d.head) (y := 1#usize) (by scalar_tac))
-    obtain ⟨e, he, hev⟩ := ok_of_spec (Usize.sub_spec (x := d.len) (y := 1#usize) (by scalar_tac))
-    have h1v : (1#usize).val = 1 := rfl
-    rw [h1v] at hiv
-    have hev' : e.val = d.len.val - 1 := by rw [hev.1, h1v]
-    have hnew : ∃ h1 : Usize, (if i ≥ N then ok 0#usize else ok i) = ok h1 ∧
-        h1.val = pos N.val d.head.val 1 := by
-      by_cases hw : i ≥ N
-      · have hwv : N.val ≤ i.val := (UScalar.le_equiv _ _).mp hw
-        refine ⟨0#usize, by simp [hw], ?_⟩
-        have h0 : (0#usize).val = 0 := rfl
-        rw [h0]; unfold pos; split <;> omega
-      · have hwv : ¬ N.val ≤ i.val := fun h' => hw ((UScalar.le_equiv _ _).mpr h')
-        refine ⟨i, by simp [hw], ?_⟩
-        unfold pos; split <;> omega
-    obtain ⟨h1, hh1, hh1v⟩ := hnew
-    simp only [hnz, hng, ↓reduceIte, Array.index_mut_usize, hidx, bind_tc_ok, bind_ok,
-      core.option.Option.take, hfirst, hi, hh1, he, List.head?_cons, List.tail_cons]
-    refine ⟨_, rfl, by show e.val = rest.length; omega, by show rest.length ≤ N.val; omega,
-      fun _ => ?_, fun k hk => ?_⟩
-    · rw [hh1v]; unfold pos; split <;> omega
-    · simp only [Array.set_val_eq]
-      have hk' : k + 1 < (x :: rest).length := by simp; omega
-      have hp : pos N.val h1.val k = pos N.val d.head.val (k + 1) := by
-        rw [hh1v]; unfold pos; split <;> split <;> split <;> omega
-      have hne : d.head.val ≠ pos N.val d.head.val (k + 1) := by
-        unfold pos; split <;> omega
-      rw [hp, List.getElem?_set_ne hne, hslots (k + 1) hk']
-      simp
+    obtain ⟨next, pop, held, -⟩ := pop_cons d x rest h
+    exact ⟨next, pop, held⟩
+
+private theorem clear_loop_step (d : deque.Deque T N) :
+    deque.Deque.clear_loop d = (do
+      let (o, next) ← deque.Deque.pop_front d
+      if core.option.Option.is_some o then deque.Deque.clear_loop next else ok next) := by
+  unfold deque.Deque.clear_loop
+  rw [loop]
+  simp only [deque.Deque.clear_loop.body, Std.bind_assoc]
+  apply congrArg (Bind.bind (deque.Deque.pop_front d))
+  funext pair
+  rcases pair with ⟨_ | x, next⟩ <;> simp [core.option.Option.is_some]
+
+private theorem clear_loop_total (d : deque.Deque T N) :
+    ∃ out, deque.Deque.clear_loop d = ok out := by
+  rw [clear_loop_step]
+  by_cases hz : d.len = 0#usize
+  · exact ⟨d, by simp [deque.Deque.pop_front, hz, core.option.Option.is_some]⟩
+  by_cases hg : d.head ≥ N
+  · exact ⟨d, by simp [deque.Deque.pop_front, hz, hg, core.option.Option.is_some]⟩
+  have hl : 0 < d.len.val := by scalar_tac
+  obtain ⟨o, next, pop, _, len, _, _⟩ := pop_step d hl (by scalar_tac)
+  rw [pop, bind_ok]
+  cases o with
+  | none => exact ⟨next, rfl⟩
+  | some x => exact clear_loop_total next
+termination_by d.len.val
+decreasing_by omega
 
 theorem clear_spec (d : deque.Deque T N) :
-    ∃ d', deque.Deque.clear d = ok d' ∧ Holds d' [] :=
-  ⟨_, rfl, rfl, by simp, fun hN => by simpa using hN, fun k hk => by simp at hk⟩
+    ∃ d', deque.Deque.clear d = ok d' ∧ Holds d' [] := by
+  obtain ⟨out, run⟩ := clear_loop_total d
+  rw [deque.Deque.clear, run, bind_ok]
+  exact ⟨_, rfl, rfl, by simp, fun hN => by simpa using hN, fun k hk => by simp at hk⟩
+
+/-- A cleared slot stays empty while the loop removes the rest. -/
+private theorem clear_loop_slots (d out : deque.Deque T N) (xs : List T) (h : Holds d xs)
+    (run : deque.Deque.clear_loop d = ok out) :
+    (∀ i : Nat, d.slots.val[i]? = some none → out.slots.val[i]? = some none) ∧
+    ∀ k, k < xs.length → out.slots.val[pos N.val d.head.val k]? = some none := by
+  induction xs generalizing d with
+  | nil =>
+    have hl := h.1
+    have hz : d.len = 0#usize := by scalar_tac
+    simp [clear_loop_step d, deque.Deque.pop_front, hz, core.option.Option.is_some] at run
+    subst out
+    exact ⟨fun _ e => e, by simp⟩
+  | cons x rest ih =>
+    obtain ⟨next, pop, held, slots, shift⟩ := pop_cons d x rest h
+    rw [clear_loop_step, pop, bind_ok] at run
+    obtain ⟨empty, cleared⟩ := ih next held run
+    have hh := h.2.2.1 (by have := h.2.1; simp at this; omega)
+    have hi : d.head.val < d.slots.val.length := by rw [slots_length]; exact hh
+    have first := empty d.head.val (by rw [slots, List.getElem?_set_self hi])
+    constructor
+    · intro i e
+      by_cases eq : d.head.val = i
+      · exact eq ▸ first
+      · exact empty i (by rw [slots, List.getElem?_set_ne eq, e])
+    · intro k hk
+      cases k with
+      | zero => simpa [pos, hh] using first
+      | succ k =>
+        have lt : k < rest.length := by simpa using hk
+        rw [← shift k lt]
+        exact cleared k lt
+
+/-- Every slot that held an item is empty when `clear` returns. -/
+theorem clear_slots (d : deque.Deque T N) (xs : List T) (h : Holds d xs) :
+    ∃ out, deque.Deque.clear d = ok out ∧
+      ∀ k, k < xs.length → out.slots.val[pos N.val d.head.val k]? = some none := by
+  obtain ⟨out, run⟩ := clear_loop_total d
+  rw [deque.Deque.clear, run, bind_ok]
+  exact ⟨_, rfl, (clear_loop_slots d out xs h run).2⟩
 
 /-- A deque holds one list. -/
 theorem holds_unique (d : deque.Deque T N) (xs ys : List T) (hx : Holds d xs) (hy : Holds d ys) :
