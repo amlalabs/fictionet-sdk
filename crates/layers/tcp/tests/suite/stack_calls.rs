@@ -9,7 +9,7 @@ use crate::common::{F_FIN, Host, flags_of, made_rows};
 use fictionet_core::Address;
 use fictionet_core::layer::{Layer, Learns};
 use fictionet_interface_streams::tcp::{
-    TcpError, TcpHostAnswer, TcpHostCall, TcpName, TcpReport, TcpSetting, TcpState,
+    TcpBound, TcpError, TcpHostAnswer, TcpHostCall, TcpName, TcpReport, TcpSetting, TcpState,
 };
 use fictionet_layer_tcp::ephemeral_port;
 
@@ -120,7 +120,7 @@ fn check_move(was: Option<TcpState>, is: Option<TcpState>, shut: bool, did: &Did
 }
 
 /// The reads of the whole host.
-fn check_host(w: &mut World, h: usize, places: &[Place], tally: &mut Tally) {
+fn check_host(w: &mut World, h: usize, places: &[Place]) {
     let b = w.seen(h);
     let host = &mut w.hosts[h];
     for (at, p) in places.iter().enumerate() {
@@ -129,10 +129,71 @@ fn check_host(w: &mut World, h: usize, places: &[Place], tally: &mut Tally) {
     if holds_something(places, &b) {
         assert!(host.in_use(), "a host with a connection is not in use");
     }
-    let quick = host.single_row_idle_wake();
-    if quick != 0 {
-        assert_eq!(quick, Layer::wake(host), "the quick wake is not the wake");
-        *tally.entry("the quick wake".to_owned()).or_default() += 1;
+}
+
+/// `Tcp::idle_wake` names the time that `Layer::wake` names, or none: whether
+/// it names one.
+fn check_idle_wake(host: &Host) -> bool {
+    let idle = host.idle_wake();
+    if idle != 0 {
+        assert_eq!(idle, Layer::wake(host), "the idle wake is not the wake");
+    }
+    idle != 0
+}
+
+/// OPEN at a place of the whole table: most often LISTEN.
+fn open_anywhere(w: &mut World, places: usize) {
+    let h = w.below(2) as usize;
+    let row = w.below(places as u64) as usize;
+    let call = if w.below(3) == 0 {
+        TcpHostCall::OpenActive {
+            row,
+            local_address: Address::v4(address(h)),
+            local_port: 2000 + row as u16,
+            remote_address: Address::v4(address(1 - h)),
+            remote_port: 80,
+        }
+    } else {
+        TcpHostCall::OpenPassive {
+            row,
+            local_port: 80,
+            bound: TcpBound::Any,
+        }
+    };
+    let _ = w.call(h, call);
+}
+
+/// A table that owes nothing more and puts nothing off names the time itself.
+#[test]
+fn the_idle_wake_of_a_table_of_any_size_is_its_wake() {
+    for (places, runs) in [(1, 200), (2, 200), (16, 60), (256, 12)] {
+        let (mut listening, mut waiting) = (0, 0);
+        for seed in 1..=runs {
+            let mut w = World::new(seed);
+            w.hosts = [seed, seed + 1].map(|key| made_rows(places, BYTES, key));
+            for _ in 0..1500 {
+                if w.below(6) == 0 {
+                    open_anywhere(&mut w, places);
+                } else {
+                    let _ = w.step();
+                }
+                let h = w.below(2) as usize;
+                check_idle_wake(&w.hosts[h]);
+                while let Some(segment) = w.send_one(h) {
+                    w.wire[1 - h].push_back(segment);
+                }
+                let host = &w.hosts[h];
+                if host.waits_below() {
+                    continue;
+                }
+                assert!(check_idle_wake(host), "{places} places, seed {seed}");
+                let has = |state| (0..places).any(|at| host.row_state(at) == Some(state));
+                listening += usize::from(has(TcpState::Listen));
+                waiting += usize::from(has(TcpState::TimeWait));
+            }
+        }
+        println!("{places:>4} places: {listening} with LISTEN, {waiting} with TIME-WAIT");
+        assert!(listening > 0 && waiting > 0, "{places} places");
     }
 }
 
@@ -349,7 +410,7 @@ fn give_up_all(w: &mut World, h: usize, places: &[Place], tally: &mut Tally) {
 }
 
 /// What the run must have reached.
-const ARMS: [&str; 23] = [
+const ARMS: [&str; 22] = [
     "write: Taken",
     "write: Refused(ConnectionDoesNotExist)",
     "write: Refused(ConnectionClosing)",
@@ -366,7 +427,6 @@ const ARMS: [&str; 23] = [
     "close: Refused(ConnectionClosing)",
     "abort: Taken",
     "abort: Refused(ConnectionDoesNotExist)",
-    "the quick wake",
     "put off",
     "a lesson: true",
     "a lesson: false",
@@ -380,10 +440,6 @@ fn the_stack_reads_what_the_calls_left() {
     let mut tally = Tally::new();
     for seed in 1..=1500 {
         let mut w = World::new(seed);
-        if seed % 4 == 0 {
-            // The quick wake is for a host of one place.
-            w.hosts = [made_rows(1, BYTES, seed), made_rows(1, BYTES, seed + 1)];
-        }
         let mut places = [
             vec![Place::default(); PLACES],
             vec![Place::default(); PLACES],
@@ -416,11 +472,11 @@ fn the_stack_reads_what_the_calls_left() {
                 check_move(b.states[at], after.states[at], p.shut || !p.held, &did);
                 follow(p, at, &b, &after, &did);
             }
-            check_host(&mut w, h, &places[h], &mut tally);
+            check_host(&mut w, h, &places[h]);
         }
         for (h, places) in places.iter_mut().enumerate() {
             fall_silent(&mut w, h, places, &mut Tally::new());
-            check_host(&mut w, h, places, &mut tally);
+            check_host(&mut w, h, places);
             for (at, p) in places.iter_mut().enumerate() {
                 for _ in 0..8 {
                     let b = w.seen(h);

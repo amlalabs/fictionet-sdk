@@ -37,8 +37,12 @@ fn deferred_bound(o: usize) -> usize {
     64 + 6 * o
 }
 
-/// `singleRowIdleWakeBound`, `answerBound`.
-const SINGLE_ROW_IDLE_WAKE_BOUND: usize = 3;
+/// `idleWakeBound`.
+fn idle_wake_bound(n: usize) -> usize {
+    2 * n + 2
+}
+
+/// `answerBound`.
 const ANSWER_BOUND: usize = 1;
 
 /// A host of `sizes` whose rows each have a flight table of `flight` places,
@@ -134,6 +138,29 @@ fn wake_plans_every_owing_row() {
 }
 
 #[test]
+fn idle_wake_walks_the_rows_once() {
+    let tally = Tally::default();
+    let one = |sizes: Sizes| {
+        let h = host(sizes, 1, &tally);
+        let (c, _) = counted(&tally, || h.idle_wake());
+        (c, idle_wake_bound(sizes.rows))
+    };
+    check("idle_wake", one(small().0), one(large().0));
+}
+
+/// The last row sent and owes more: the walk reads it first.
+#[test]
+fn idle_wake_reads_the_row_that_sent_first() {
+    let tally = Tally::default();
+    let sizes = large().0;
+    let mut h = host(sizes, 1, &tally);
+    h.turn = 0;
+    h.rows.0[sizes.rows - 1].as_mut().expect("a row").owes = true;
+    let (steps, wake) = counted(&tally, || h.idle_wake());
+    assert_eq!((steps, wake), (2, 0));
+}
+
+#[test]
 fn fixed_calls_take_a_fixed_number_of_steps() {
     let tally = Tally::default();
     let one = |sizes: Sizes| {
@@ -144,9 +171,7 @@ fn fixed_calls_take_a_fixed_number_of_steps() {
         std::println!("deferred: {c} callbacks, {fc} of them the flights' check");
         let c = c.saturating_sub(fc);
         assert!(c <= deferred);
-        let (c1, _) = counted(&tally, || h.single_row_idle_wake());
-        assert!(c1 <= SINGLE_ROW_IDLE_WAKE_BOUND);
-        let (c2, _) = counted(&tally, || {
+        let (c1, _) = counted(&tally, || {
             Holds::release(&mut h, 1, None);
             let _ = Takes::held(&h);
             Takes::held_refused(&h, crate::TcpError::ConnectionDoesNotExist);
@@ -154,15 +179,8 @@ fn fixed_calls_take_a_fixed_number_of_steps() {
         });
         // `header`, `want` and `wrap` take a `NoUnit`, which has no value: no
         // caller can make them.
-        assert!(c2 <= 4 * ANSWER_BOUND);
-        (
-            c + c1 + c2,
-            deferred + SINGLE_ROW_IDLE_WAKE_BOUND + 4 * ANSWER_BOUND,
-        )
+        assert!(c1 <= 4 * ANSWER_BOUND);
+        (c + c1, deferred + 4 * ANSWER_BOUND)
     };
-    check(
-        "deferred, single_row_idle_wake, answers",
-        one(small().0),
-        one(large().0),
-    );
+    check("deferred, answers", one(small().0), one(large().0));
 }

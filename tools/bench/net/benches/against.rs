@@ -13,6 +13,10 @@
 //! - `bulk`: the same with 1460 octets, one full segment.
 //! - `many N=16` and `many N=256`: `segment` over N open connections, the
 //!   next one each call.
+//! - `last rows`: `segment` or four full segments on each of the last
+//!   connections of 256, all written before the poll, per connection. Here
+//!   a walk that starts at the first row reads many idle rows for each
+//!   segment. On this crate only.
 //! - `udp`: the client sends one 64-octet datagram, the server reads it.
 //! - `ethernet`: `segment` with the two interfaces on an in-memory Ethernet
 //!   link instead (MTU 1514, the frame's header included), each with its
@@ -295,7 +299,7 @@ mod ours {
                 udp: (ua, ub),
                 now: 0,
                 next: 0,
-                data: vec![7; 1460],
+                data: vec![7; 4 * 1460],
                 sink: vec![0; 65535],
             };
             for _ in 0..4 {
@@ -351,6 +355,17 @@ mod ours {
                 eprintln!("server {:?}", self.b.tcp(&self.servers[0]).status());
             }
             r
+        }
+
+        /// One write of `len` octets on each of the `busy` last
+        /// connections, carried to the end.
+        pub fn last_rows(&mut self, busy: usize, len: usize) -> usize {
+            self.now += 1;
+            for c in &self.clients[self.clients.len() - busy..] {
+                let sent = self.a.tcp_mut(c).send(&self.data[..len]);
+                assert_eq!(sent.unwrap(), len);
+            }
+            self.settle()
         }
 
         /// One 64-octet datagram from client to server, read.
@@ -460,6 +475,16 @@ fn many_16(bencher: Bencher<'_, '_>, stack: &str) {
 #[divan::bench(args = STACKS)]
 fn many_256(bencher: Bencher<'_, '_>, stack: &str) {
     tcp_row(bencher, stack, "many N=256", 256, 64, false);
+}
+
+#[divan::bench(args = [(1, 64), (1, 4 * 1460), (128, 64), (128, 4 * 1460)])]
+fn last_rows(bencher: Bencher<'_, '_>, (busy, len): (usize, usize)) {
+    let mut world = ours::World::new(256, fictionet_net::phy::Medium::Ip);
+    Bench::new(bencher)
+        .case(format!("last rows N=256 busy={busy} len={len} fictionet"))
+        .items(busy)
+        .steady_state()
+        .run(|| assert_eq!(world.last_rows(busy, len), busy * len));
 }
 
 #[divan::bench(args = STACKS)]
