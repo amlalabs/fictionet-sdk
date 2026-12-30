@@ -209,17 +209,19 @@ def Configured (c₀ : Config) (pick : RoutePick) (st : IpHost) (asked : IpAsked
     st' = { st₂ with picked, q := { st₂.q with owed } }
 
 /-- An IGMPv2 message from the host's first address, or 0.0.0.0 with none (RFC 2236 2, 3), or an MLDv2 Report
-from its first link-local address, or `::` with none (RFC 3810 5.2.13), to its own destination. -/
+from its first link-local address, or `::` with none (RFC 3810 5.2.13), to its own destination. It is no fragment. MLDv2 messages
+"are identified in IPv6 packets by a preceding Next Header value of 58" (RFC 3810 5), which is the one of the Hop-by-Hop Options
+header before the message. -/
 def GroupMessage (c₀ : Config) (st : IpHost) (call : MulticastCall) (f : StackBoundary.Frame) : Prop :=
   let v4 := fun (content : BitVec 32 → Nat → Nat → List UInt8 → Prop) => ∃ d : Ipv4Datagram,
-    Ipv4Encodes d f.bytes ∧ natBytes 4 d.header.src.toNat = (st.addrs4.head?.elim (List.replicate 4 0)
+    Ipv4Encodes d f.bytes ∧ Ipv4Whole d ∧ natBytes 4 d.header.src.toNat = (st.addrs4.head?.elim (List.replicate 4 0)
       fun c => natBytes 4 c.address.val) ∧ f.nextHop = natBytes 4 d.header.dst.toNat ∧
     content d.header.dst d.header.ttl.toNat d.header.protocol.toNat d.payload
-  let v6 := fun (content : BitVec 128 → BitVec 128 → Nat → Nat → List UInt8 → Prop) => ∃ p : Ipv6Packet,
+  let v6 := fun (content : BitVec 128 → BitVec 128 → Nat → Nat → List UInt8 → Prop) => ∃ (p : Ipv6Packet) (protocol offset : Nat),
     Ipv6Encodes (protocolConfig6 (st.hostConfig c₀)) p f.bytes ∧
     p.header.src = (((st.q.six.held.map Prod.fst).find? fun a => MulticastWire.v6IsLinkLocal (beNat a 0 16)).elim 0#128
       addr6) ∧ f.nextHop = natBytes 16 p.header.dst.toNat ∧
-    content p.header.src p.header.dst p.header.hopLimit.toNat p.header.nextHeader.toNat p.body
+    p.tail = .upper protocol offset ∧ content p.header.src p.header.dst p.header.hopLimit.toNat protocol p.body
   f.tos = 0 ∧ match call with
     | .join4 g => v4 (Igmp2JoinReport g.bv)
     | .leave4 g => v4 (Igmp2LeaveMessage g.bv)

@@ -3,6 +3,7 @@ import IpLayer.Lemmas.Reassemble.AnyMarkedLoop
 import IpLayer.Top.Rfc.AcquisitionCompletionMeets
 import LayerIpAcceptance.HostFixture
 import LayerIpAcceptance.Runs.Answers
+import LayerIpAcceptance.Runs.GroupMessages
 import LayerIpAcceptance.Runs.OnLink6
 import LayerIpAcceptance.SendFixture
 import LayerIpAcceptanceRoutes
@@ -159,7 +160,7 @@ private theorem runs_step_of_mem {Q E : Type} {init : Q → Prop} {step : Q → 
         simp only [FictionetSpec.Ip.Host.Whole.whole, Machines.Rfc.ofSteps, List.mem_singleton,
           FictionetSpec.Ip.Host.Whole.Down.frame.injEq] at hd0_in
         subst hd0_in
-        obtain ⟨_, _, _, _, _, _, _, hbr⟩ := hstep
+        obtain ⟨_, _, _, _, _, _, _, _, hbr⟩ := hstep
         rw [hf_bytes] at hbr
         have hnot6 : decide ((List.replicate 28 (0 : UInt8)).length ≥ 40 ∧
             FictionetSpec.Ip.byteAt (List.replicate 28 (0 : UInt8)) 0 / 16 = 6) = false := by decide
