@@ -20,6 +20,10 @@ use crate::types::{
 use crate::world::{Accounts, Bytes, Field, Forward, Group, HashAlg, World};
 use fictionet_core::Time;
 
+mod limits;
+#[path = "../tests/support/send.rs"]
+mod send;
+
 /// A shared buffer and a range of it.
 #[derive(Clone, Debug)]
 struct Buf {
@@ -535,7 +539,7 @@ fn flush(e: &mut Engine) -> Vec<Out> {
                 let unaccounted = e.unaccounted;
                 if unaccounted == Some(epoch) {
                     assert!(
-                        e.take_below(e.now, Below::Transmitted { epoch, bytes: 64 })
+                        e.take_below(e.now(), Below::Transmitted { epoch, bytes: 64 })
                             .is_ok()
                     );
                 }
@@ -549,7 +553,7 @@ fn flush(e: &mut Engine) -> Vec<Out> {
 }
 
 fn receive(e: &mut Engine, m: Msg<Buf, u64>) {
-    assert!(e.take_below(e.now, (m, b(b"payload"))).is_ok());
+    assert!(e.take_below(e.now(), (m, b(b"payload"))).is_ok());
 }
 
 fn packets(out: &[Out]) -> Vec<(u32, u64, bool, u8)> {
@@ -569,10 +573,10 @@ fn packets(out: &[Out]) -> Vec<(u32, u64, bool, u8)> {
 /// Identification and one key exchange, from the client's side. Returns
 /// every packet the server sent.
 fn keyed(e: &mut Engine) -> Vec<Out> {
-    assert!(e.take_above(e.now, Command::Identify).is_ok());
+    assert!(e.take_above(e.now(), Command::Identify).is_ok());
     assert!(
         e.take_below(
-            e.now,
+            e.now(),
             Below::PeerIdentification(Ident {
                 proto: b(b"2.0"),
                 software: b(b"client"),
@@ -789,21 +793,21 @@ fn exchange_switches_each_direction_at_its_newkeys() {
         .expect("NEWKEYS sent");
     assert!(packets[..=newkeys].iter().all(|p| p.1 == 0 && !p.2));
     assert!(packets[newkeys + 1..].iter().all(|p| p.1 == 1 && p.2));
-    assert_eq!(e.send_epoch, 1);
-    assert_eq!(e.receive_epoch, 1);
-    assert!(e.exchange.is_none());
-    assert!(e.session_id.is_some());
+    assert_eq!(e.send_epoch(), 1);
+    assert_eq!(e.receive_epoch(), 1);
+    assert!(e.exchange().is_none());
+    assert!(e.session_id().is_some());
     // The receive sequence counts the three packets received.
-    assert_eq!(e.receive_sequence, 3);
+    assert_eq!(e.receive_sequence(), 3);
 }
 
 #[test]
 fn a_wrong_guess_discards_exactly_the_next_packet() {
     let mut e = engine();
-    assert!(e.take_above(e.now, Command::Identify).is_ok());
+    assert!(e.take_above(e.now(), Command::Identify).is_ok());
     assert!(
         e.take_below(
-            e.now,
+            e.now(),
             Below::PeerIdentification(Ident {
                 proto: b(b"2.0"),
                 software: b(b"client"),
@@ -819,22 +823,22 @@ fn a_wrong_guess_discards_exactly_the_next_packet() {
     flush(&mut e);
     // The guessed packet is ignored, whatever it is.
     receive(&mut e, Msg::Newkeys);
-    assert!(!e.closed);
-    assert_eq!(e.receive_epoch, 0);
+    assert!(!e.is_closed());
+    assert_eq!(e.receive_epoch(), 0);
     // The real exchange then proceeds.
     receive(&mut e, Msg::KexdhInit { e: power(2, 99) });
     flush(&mut e);
     receive(&mut e, Msg::Newkeys);
-    assert_eq!(e.receive_epoch, 1);
-    assert_eq!(e.receive_sequence, 4);
+    assert_eq!(e.receive_epoch(), 1);
+    assert_eq!(e.receive_sequence(), 4);
 }
 
 /// Identifies both sides and receives the client's KEXINIT.
 fn guessed(e: &mut Engine, client: KexInit<Buf>) {
-    assert!(e.take_above(e.now, Command::Identify).is_ok());
+    assert!(e.take_above(e.now(), Command::Identify).is_ok());
     assert!(
         e.take_below(
-            e.now,
+            e.now(),
             Below::PeerIdentification(Ident {
                 proto: b(b"2.0"),
                 software: b(b"client"),
@@ -859,15 +863,15 @@ fn a_guess_is_wrong_when_the_preferred_algorithms_differ() {
     client.first_kex_follows = true;
     guessed(&mut e, client);
     receive(&mut e, Msg::Newkeys);
-    assert!(!e.closed);
-    assert_eq!(e.receive_epoch, 0);
-    assert_eq!(e.receive_sequence, 2);
+    assert!(!e.is_closed());
+    assert_eq!(e.receive_epoch(), 0);
+    assert_eq!(e.receive_sequence(), 2);
     receive(&mut e, Msg::KexdhInit { e: power(2, 99) });
     flush(&mut e);
     receive(&mut e, Msg::Newkeys);
-    assert!(!e.closed);
-    assert_eq!(e.receive_epoch, 1);
-    assert_eq!(e.receive_sequence, 4);
+    assert!(!e.is_closed());
+    assert_eq!(e.receive_epoch(), 1);
+    assert_eq!(e.receive_sequence(), 4);
 }
 
 #[test]
@@ -880,9 +884,9 @@ fn a_guess_is_right_when_the_preferred_algorithms_match() {
     receive(&mut e, Msg::KexdhInit { e: power(2, 99) });
     flush(&mut e);
     receive(&mut e, Msg::Newkeys);
-    assert!(!e.closed);
-    assert_eq!(e.receive_epoch, 1);
-    assert_eq!(e.receive_sequence, 3);
+    assert!(!e.is_closed());
+    assert_eq!(e.receive_epoch(), 1);
+    assert_eq!(e.receive_sequence(), 3);
 }
 
 fn userauth(e: &mut Engine, password: &[u8]) {
@@ -946,7 +950,7 @@ fn a_correct_password_authenticates_once() {
     userauth(&mut e, b"secret");
     let sent = packets(&flush(&mut e));
     assert!(sent.iter().any(|p| p.3 == 52), "USERAUTH_SUCCESS sent");
-    assert!(e.auth.accepted);
+    assert!(e.authentication().accepted);
     let n = notices(&mut e);
     let authenticated = n
         .iter()
@@ -963,9 +967,9 @@ fn a_wrong_password_fails_and_counts() {
     userauth(&mut e, b"guess");
     let sent = packets(&flush(&mut e));
     assert!(sent.iter().any(|p| p.3 == 51), "USERAUTH_FAILURE sent");
-    assert!(!e.auth.accepted);
-    assert_eq!(e.auth.failures, 1);
-    assert!(!e.auth.busy);
+    assert!(!e.authentication().accepted);
+    assert_eq!(e.authentication().failures, 1);
+    assert!(!e.authentication().busy);
 }
 
 /// Logs in and opens one session channel from the client.
@@ -989,7 +993,7 @@ fn session(e: &mut Engine) -> u32 {
         _ => panic!("one open requested"),
     };
     let r = e.take_above(
-        e.now,
+        e.now(),
         Command::AnswerOpen {
             id,
             accepted: true,
@@ -1003,7 +1007,7 @@ fn session(e: &mut Engine) -> u32 {
 
 fn buffered(e: &Engine, id: u32) -> usize {
     let pos = e.find_channel(id).expect("channel");
-    let ch = e.channels.get(pos).expect("channel");
+    let ch = e.channels().get(pos).expect("channel");
     let mut total = 0;
     for k in 0..ch.buffered.len() {
         total += ch.buffered.get(k).expect("segment").bytes.as_ref().len();
@@ -1029,13 +1033,13 @@ fn received_data_never_exceeds_the_window() {
         assert!(e.process_one());
         offered += size;
         let pos = e.find_channel(id).expect("channel");
-        let ch = e.channels.get(pos).expect("channel");
+        let ch = e.channels().get(pos).expect("channel");
         // Bytes held plus window left is the window granted.
         assert_eq!(buffered(&e, id) + ch.receive_window as usize, window);
         assert_eq!(buffered(&e, id), offered.min(window));
     }
     // Reading a prefix leaves the rest, in order.
-    let r = e.take_above(e.now, Command::Read { id, bytes: 4 });
+    let r = e.take_above(e.now(), Command::Read { id, bytes: 4 });
     assert!(matches!(r, Ok(())));
     assert_eq!(buffered(&e, id), window - 4);
     let read: usize = notices(&mut e)
@@ -1067,7 +1071,7 @@ fn peer_opens_past_the_channel_limit_fail_for_resource_shortage() {
     }
     // One channel and limit - 1 pending opens hold every slot; the last
     // open failed with reason 4 and no opening was added for it.
-    assert_eq!(e.channels.len() + e.openings.len(), limit);
+    assert_eq!(e.channels().len() + e.openings().len(), limit);
     let last = e.ready.get(e.ready.len() - 1).expect("a reply");
     assert!(matches!(
         last,
@@ -1077,7 +1081,7 @@ fn peer_opens_past_the_channel_limit_fail_for_resource_shortage() {
         } if *recipient == 100 + limit as u32 - 1
     ));
     // A local open waits for room too.
-    let r = e.take_above(e.now, Command::OpenLocal(ChanType::Session));
+    let r = e.take_above(e.now(), Command::OpenLocal(ChanType::Session));
     assert!(matches!(
         r,
         Err(TakeError::Busy(Command::OpenLocal(ChanType::Session)))
@@ -1105,12 +1109,12 @@ fn small_data_waits_at_the_buffer_limit_until_read() {
     one(&mut e);
     let segments = |e: &Engine| {
         let pos = e.find_channel(id).expect("channel");
-        e.channels.get(pos).expect("channel").buffered.len()
+        e.channels().get(pos).expect("channel").buffered.len()
     };
     assert_eq!(segments(&e), limit);
     assert!(!e.process_one());
     assert_eq!(e.inbox.len(), 1);
-    let r = e.take_above(e.now, Command::Read { id, bytes: 1 });
+    let r = e.take_above(e.now(), Command::Read { id, bytes: 1 });
     assert!(matches!(r, Ok(())));
     assert!(e.process_one());
     assert_eq!(segments(&e), limit);
@@ -1137,7 +1141,7 @@ fn process_all_stops_at_the_first_packet_that_waits() {
     assert_eq!(e.inbox.len(), 1);
     assert_eq!(buffered(&e, id), limit);
     assert!(!e.process_one());
-    let r = e.take_above(e.now, Command::Read { id, bytes: 1 });
+    let r = e.take_above(e.now(), Command::Read { id, bytes: 1 });
     assert!(matches!(r, Ok(())));
     assert_eq!(e.process_all(), 1);
     assert!(e.inbox.is_empty());
@@ -1157,7 +1161,7 @@ fn data_larger_than_the_advertised_packet_disconnects() {
         },
     );
     assert!(e.process_one());
-    assert!(e.closed);
+    assert!(e.is_closed());
 }
 
 #[test]
@@ -1172,7 +1176,7 @@ fn a_window_adjust_past_two_to_the_thirty_two_disconnects() {
         },
     );
     assert!(e.process_one());
-    assert!(e.closed);
+    assert!(e.is_closed());
 }
 
 #[test]
@@ -1191,30 +1195,30 @@ fn a_window_adjust_up_to_the_limit_is_taken() {
     };
     // The peer's window was 1000: this reaches 2^32 - 1 exactly.
     adjust(&mut e, u32::MAX - 1000);
-    assert!(!e.closed);
-    assert_eq!(e.channels.get(id as usize).unwrap().send_window, u32::MAX);
+    assert!(!e.is_closed());
+    assert_eq!(e.channels().get(id as usize).unwrap().send_window, u32::MAX);
     adjust(&mut e, 0);
-    assert!(!e.closed);
-    assert_eq!(e.channels.get(id as usize).unwrap().send_window, u32::MAX);
+    assert!(!e.is_closed());
+    assert_eq!(e.channels().get(id as usize).unwrap().send_window, u32::MAX);
     adjust(&mut e, 1);
-    assert!(e.closed);
+    assert!(e.is_closed());
 }
 
 #[test]
 fn a_local_grant_of_zero_at_the_limit_is_taken() {
     let mut e = engine();
     let id = session(&mut e);
-    let grant = |e: &mut Engine, bytes| e.take_above(e.now, Command::GrantWindow { id, bytes });
-    let at = e.channels.get(id as usize).unwrap().receive_window;
+    let grant = |e: &mut Engine, bytes| e.take_above(e.now(), Command::GrantWindow { id, bytes });
+    let at = e.channels().get(id as usize).unwrap().receive_window;
     assert!(matches!(grant(&mut e, u32::MAX - at), Ok(())));
     assert!(matches!(grant(&mut e, 0), Ok(())));
     assert_eq!(
-        e.channels.get(id as usize).unwrap().receive_window,
+        e.channels().get(id as usize).unwrap().receive_window,
         u32::MAX
     );
     assert!(matches!(grant(&mut e, 1), Err(TakeError::Refused)));
     assert_eq!(
-        e.channels.get(id as usize).unwrap().receive_window,
+        e.channels().get(id as usize).unwrap().receive_window,
         u32::MAX
     );
 }
@@ -1226,7 +1230,7 @@ fn a_refused_command_changes_nothing() {
     let ready = e.ready.len();
     let output = e.output.len();
     let r = e.take_above(
-        e.now,
+        e.now(),
         Command::SendData {
             id: id + 1,
             code: None,
@@ -1236,7 +1240,7 @@ fn a_refused_command_changes_nothing() {
     assert!(matches!(r, Err(TakeError::Refused)));
     // More than the peer's window is refused too.
     let r = e.take_above(
-        e.now,
+        e.now(),
         Command::SendData {
             id,
             code: None,
@@ -1254,7 +1258,7 @@ fn sent_data_spends_the_peers_window() {
     let id = session(&mut e);
     for size in [100usize, 400, 300] {
         let r = e.take_above(
-            e.now,
+            e.now(),
             Command::SendData {
                 id,
                 code: None,
@@ -1264,9 +1268,9 @@ fn sent_data_spends_the_peers_window() {
         assert!(matches!(r, Ok(())));
     }
     let pos = e.find_channel(id).expect("channel");
-    assert_eq!(e.channels.get(pos).expect("channel").send_window, 200);
+    assert_eq!(e.channels().get(pos).expect("channel").send_window, 200);
     let r = e.take_above(
-        e.now,
+        e.now(),
         Command::SendData {
             id,
             code: None,
@@ -1300,7 +1304,7 @@ fn data_that_no_longer_fits_is_sent_in_pieces() {
     let extended: Vec<u8> = (0..300u32).map(|i| (i * 7) as u8).collect();
     for (code, bytes) in [(None, &ordinary), (Some(1), &extended)] {
         let r = e.take_above(
-            e.now,
+            e.now(),
             Command::SendData {
                 id,
                 code,
@@ -1356,7 +1360,7 @@ fn split_needs_no_spare_ready_entry() {
     }
     for bytes in queued {
         let r = e.take_above(
-            e.now,
+            e.now(),
             Command::SendData {
                 id,
                 code: None,
@@ -1380,11 +1384,11 @@ fn split_needs_no_spare_ready_entry() {
 fn closing_both_ways_and_retiring_frees_the_number() {
     let mut e = engine();
     let id = session(&mut e);
-    assert!(e.take_above(e.now, Command::CloseChannel { id }).is_ok());
+    assert!(e.take_above(e.now(), Command::CloseChannel { id }).is_ok());
     flush(&mut e);
     receive(&mut e, Msg::ChannelClose { recipient: id });
     assert!(e.process_one());
-    assert!(e.take_above(e.now, Command::Retire { id }).is_ok());
+    assert!(e.take_above(e.now(), Command::Retire { id }).is_ok());
     assert!(e.find_channel(id).is_none());
     assert_eq!(e.allocate(), Some(id));
     // The retired channel's storage is kept, and the next channel takes it.
@@ -1401,7 +1405,7 @@ fn closing_both_ways_and_retiring_frees_the_number() {
     );
     assert!(e.process_one());
     let r = e.take_above(
-        e.now,
+        e.now(),
         Command::AnswerOpen {
             id,
             accepted: true,
@@ -1418,10 +1422,10 @@ fn closing_both_ways_and_retiring_frees_the_number() {
 fn dh_values_outside_the_open_range_fail() {
     for (value, fails) in [(1, true), (P - 1, true), (2, false), (P - 2, false)] {
         let mut e = engine();
-        assert!(e.take_above(e.now, Command::Identify).is_ok());
+        assert!(e.take_above(e.now(), Command::Identify).is_ok());
         assert!(
             e.take_below(
-                e.now,
+                e.now(),
                 Below::PeerIdentification(Ident {
                     proto: b(b"2.0"),
                     software: b(b"client"),
@@ -1436,7 +1440,7 @@ fn dh_values_outside_the_open_range_fail() {
         receive(&mut e, Msg::Kexinit(Box::new(client)));
         flush(&mut e);
         receive(&mut e, Msg::KexdhInit { e: value });
-        assert_eq!(e.closed, fails);
+        assert_eq!(e.is_closed(), fails);
         let failed = notices(&mut e).iter().any(
             |n| matches!(n, Notice::Disconnected { reason } if *reason == KEY_EXCHANGE_FAILED),
         );
@@ -1451,7 +1455,7 @@ fn authentication_times_out() {
     drain(&mut e);
     notices(&mut e);
     assert!(e.step(Time(600_000_000)));
-    assert!(e.closed);
+    assert!(e.is_closed());
     let n = notices(&mut e);
     assert!(
         n.iter().any(
@@ -1468,7 +1472,7 @@ fn authentication_times_out() {
 fn a_lost_transport_keeps_nothing_to_write() {
     let mut e = engine();
     keyed(&mut e);
-    assert!(e.take_below(e.now, Below::TransportLost).is_ok());
+    assert!(e.take_below(e.now(), Below::TransportLost).is_ok());
     let out = drain(&mut e);
     assert!(matches!(out.as_slice(), [TransportOutput::Close]));
     let n = notices(&mut e);
@@ -1509,13 +1513,13 @@ fn a_full_request_queue_waits_for_the_applications_answer() {
     assert_eq!(e.inbox.len(), 1);
     let held = |e: &Engine| {
         let pos = e.find_channel(id).expect("channel");
-        e.channels.get(pos).expect("channel").requests_in.len()
+        e.channels().get(pos).expect("channel").requests_in.len()
     };
     assert_eq!(held(&e), limit);
     // The answer decides the oldest request shown; then the late one is
     // taken and shown.
     let r = e.take_above(
-        e.now,
+        e.now(),
         Command::AnswerRequest {
             id,
             accepted: false,
@@ -1558,7 +1562,7 @@ fn a_full_global_queue_waits_for_the_applications_answer() {
     assert!(!e.process_one());
     assert_eq!(e.global_in.len(), limit);
     let r = e.take_above(
-        e.now,
+        e.now(),
         Command::AnswerGlobal {
             accepted: false,
             allocated: 0,
@@ -1599,7 +1603,7 @@ fn a_request_during_an_exchange_disconnects_even_with_a_full_queue() {
     global(&mut e);
     assert!(!e.request_full());
     assert!(e.process_one());
-    assert!(e.closed);
+    assert!(e.is_closed());
     assert_eq!(e.global_in.len(), limit);
 }
 
@@ -1640,7 +1644,7 @@ fn data_past_the_window_is_processed_while_the_buffer_is_full() {
     );
     assert!(!e.buffer_full());
     assert!(e.process_one());
-    assert!(!e.closed);
+    assert!(!e.is_closed());
     assert!(e.inbox.is_empty());
     assert_eq!(buffered(&e, id), settings().receive_window as usize);
 }
@@ -1664,7 +1668,7 @@ fn data_after_eof_disconnects_while_the_buffer_is_full() {
     }
     receive(&mut e, Msg::ChannelEof { recipient: id });
     assert!(e.process_one());
-    assert!(!e.closed);
+    assert!(!e.is_closed());
     receive(
         &mut e,
         Msg::ChannelData {
@@ -1674,7 +1678,7 @@ fn data_after_eof_disconnects_while_the_buffer_is_full() {
     );
     assert!(!e.buffer_full());
     assert!(e.process_one());
-    assert!(e.closed);
+    assert!(e.is_closed());
 }
 
 /// RFC 4254 section 5.2: data longer than the window left is a peer error
@@ -1709,14 +1713,14 @@ fn data_past_the_window_disconnects_while_process_waits() {
     );
     assert!(e.buffer_full());
     assert!(e.process_one());
-    assert!(e.closed);
+    assert!(e.is_closed());
     assert!(e.inbox.is_empty());
 }
 
 /// Sends our KEXINIT for a key re-exchange. From here no service message
 /// may be sent until our NEWKEYS.
 fn begin_rekey(e: &mut Engine) {
-    assert!(matches!(e.take_above(e.now, Command::Rekey), Ok(())));
+    assert!(matches!(e.take_above(e.now(), Command::Rekey), Ok(())));
     let sent = packets(&flush(e));
     assert!(sent.iter().any(|p| p.3 == 20), "our KEXINIT sent");
 }
@@ -1732,7 +1736,7 @@ fn finish_rekey(e: &mut Engine) -> Vec<Out> {
     sent.extend(flush(e));
     receive(e, Msg::Newkeys);
     sent.extend(flush(e));
-    assert!(e.exchange.is_none());
+    assert!(e.exchange().is_none());
     sent
 }
 
@@ -1752,7 +1756,7 @@ fn request_and_answer(e: &mut Engine, id: u32, accepted: bool) {
     );
     assert!(e.process_one());
     notices(e);
-    let r = e.take_above(e.now, Command::AnswerRequest { id, accepted });
+    let r = e.take_above(e.now(), Command::AnswerRequest { id, accepted });
     assert!(matches!(r, Ok(())));
 }
 
@@ -1789,7 +1793,7 @@ fn requests_in_flight_during_a_rekey_reach_the_peers_kexinit() {
         // The application's data takes its turn in the same queue until
         // the messages kept whole are full.
         let r = e.take_above(
-            e.now,
+            e.now(),
             Command::SendData {
                 id,
                 code: None,
@@ -1817,7 +1821,7 @@ fn requests_in_flight_during_a_rekey_reach_the_peers_kexinit() {
     assert_eq!(after, queued);
     assert_eq!(e.ready.len(), 0);
     assert_eq!(e.held.len(), 0);
-    assert!(!e.closed);
+    assert!(!e.is_closed());
 }
 
 /// The engine's limit on RFC 4253 section 7.1's in-flight messages
@@ -1860,7 +1864,7 @@ fn processing_waits_at_the_ready_limit_during_a_rekey() {
     receive(&mut e, late);
     assert!(!e.process_one());
     assert_eq!(e.inbox.len(), 1);
-    assert!(!e.closed);
+    assert!(!e.is_closed());
     let sent = packets(&finish_rekey(&mut e));
     assert_eq!(sent.iter().filter(|p| p.3 == 100).count(), room);
     assert!(e.process_one());
@@ -1891,7 +1895,7 @@ fn a_bound_port_reply_waits_as_a_record() {
     );
     assert!(e.process_one());
     let r = e.take_above(
-        e.now,
+        e.now(),
         Command::AnswerGlobal {
             accepted: true,
             allocated: 40000,
@@ -1953,7 +1957,7 @@ fn authentication_requests_in_flight_during_a_rekey_reach_the_peers_kexinit() {
     keyed(&mut e);
     // The reply to this one cannot be sent before the exchange ends.
     userauth(&mut e, b"guess");
-    assert!(e.auth.busy);
+    assert!(e.authentication().busy);
     begin_rekey(&mut e);
     for k in 0..requests {
         let password: &[u8] = if k + 1 == requests {
@@ -1977,9 +1981,9 @@ fn authentication_requests_in_flight_during_a_rekey_reach_the_peers_kexinit() {
     let mut answered = vec![51; requests];
     answered.push(52);
     assert_eq!(after, answered);
-    assert!(e.auth.accepted);
+    assert!(e.authentication().accepted);
     assert_eq!(e.inbox_len(), 0);
-    assert!(!e.closed);
+    assert!(!e.is_closed());
 }
 
 /// The limit on the payload the waiting authentication requests keep
@@ -1999,22 +2003,22 @@ fn receiving_waits_at_the_inbox_payload_limit() {
         receive(&mut e, password_request(b"guess"));
     }
     let late = (password_request(b"secret"), b(b"payload"));
-    let Err(TakeError::Busy(late)) = e.take_below(e.now, late) else {
+    let Err(TakeError::Busy(late)) = e.take_below(e.now(), late) else {
         panic!("the inbox is full");
     };
     assert_eq!(e.arrivals.len(), 3);
-    assert!(!e.closed);
+    assert!(!e.is_closed());
     flush(&mut e);
     assert!(e.process_one());
-    assert!(e.take_below(e.now, late).is_ok());
+    assert!(e.take_below(e.now(), late).is_ok());
     assert_eq!(e.arrivals.len(), 3);
     for _ in 0..3 {
         flush(&mut e);
         assert!(e.process_one());
     }
     flush(&mut e);
-    assert!(e.auth.accepted);
-    assert!(!e.closed);
+    assert!(e.authentication().accepted);
+    assert!(!e.is_closed());
 }
 
 /// Authentication requests waiting as records and packets kept whole are
@@ -2048,7 +2052,7 @@ fn records_and_kept_packets_are_processed_in_arrival_order() {
         .collect();
     assert_eq!(answers, vec![51, 51, 3, 51, 3]);
     assert_eq!(e.inbox_len(), 0);
-    assert!(!e.closed);
+    assert!(!e.is_closed());
 }
 
 /// The packets kept whole have their own limit (`Settings::kept_limit`):
@@ -2070,14 +2074,14 @@ fn receiving_waits_at_the_kept_limit() {
     receive(&mut e, unknown());
     assert_eq!(e.inbox.len(), 2);
     let late = (password_request(b"secret"), b(b"payload"));
-    let Err(TakeError::Busy(late)) = e.take_below(e.now, late) else {
+    let Err(TakeError::Busy(late)) = e.take_below(e.now(), late) else {
         panic!("the inbox is full");
     };
     flush(&mut e);
     assert!(e.process_one());
     assert_eq!(e.inbox.len(), 1);
-    assert!(e.take_below(e.now, late).is_ok());
-    assert!(!e.closed);
+    assert!(e.take_below(e.now(), late).is_ok());
+    assert!(!e.is_closed());
 }
 
 /// A waiting record is twelve octets, so the spec's default of 65536
@@ -2147,7 +2151,7 @@ fn a_fork_finishes_an_exchange_already_in_progress() {
     assert!(frames.iter().any(|packet| packet.3 == 21));
     assert_eq!(frames, packets(&copied));
     assert_eq!(reply(&sent), reply(&copied));
-    assert_eq!(original.send_epoch, 2);
-    assert_eq!(original.send_epoch, fork.send_epoch);
-    assert_eq!(original.receive_epoch, fork.receive_epoch);
+    assert_eq!(original.send_epoch(), 2);
+    assert_eq!(original.send_epoch(), fork.send_epoch());
+    assert_eq!(original.receive_epoch(), fork.receive_epoch());
 }

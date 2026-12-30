@@ -10,7 +10,7 @@ use support::*;
 
 /// The channel's state in the engine.
 fn chan(e: &Engine, id: u32) -> &fictionet_engine_ssh::Channel<Buf> {
-    e.channels.get(id as usize).expect("the channel is open")
+    e.channels().get(id as usize).expect("the channel is open")
 }
 
 /// The bytes of every CHANNEL_DATA to `peer` in `out`.
@@ -30,9 +30,9 @@ fn data_to(out: &[Msg<Buf, u64>], peer: u32) -> Vec<u8> {
 /// bytes the application was given.
 fn read_all(e: &mut Engine, id: u32) -> Vec<u8> {
     let mut got = Vec::new();
-    while !e.closed {
+    while !e.is_closed() {
         let front = e
-            .channels
+            .channels()
             .get(id as usize)
             .and_then(|c| c.buffered.front())
             .map(|s| s.bytes.as_ref().len());
@@ -68,13 +68,13 @@ fn delivered(notices: &[Notice<Buf>], id: u32) -> Vec<u8> {
 #[test]
 fn unauthenticated_connection_ends_at_the_timeout() {
     let mut e = auth_started();
-    let timeout = e.settings.auth_timeout;
-    e.step(Time(e.now.0 + (timeout - 1) * 1000));
+    let timeout = settings().auth_timeout;
+    e.step(Time(e.now().0 + (timeout - 1) * 1000));
     flush(&mut e);
-    assert!(!e.closed, "not before the timeout");
-    e.step(Time(e.now.0 + 1000));
+    assert!(!e.is_closed(), "not before the timeout");
+    e.step(Time(e.now().0 + 1000));
     let out = messages(&mut e);
-    assert!(e.closed);
+    assert!(e.is_closed());
     assert!(out.iter().any(|m| matches!(m, Msg::Disconnect { .. })));
 }
 
@@ -83,10 +83,10 @@ fn unauthenticated_connection_ends_at_the_timeout() {
 #[test]
 fn authenticated_connection_outlives_the_timeout() {
     let mut e = connected();
-    let timeout = e.settings.auth_timeout;
-    e.step(Time(e.now.0 + timeout * 1000));
+    let timeout = settings().auth_timeout;
+    e.step(Time(e.now().0 + timeout * 1000));
     flush(&mut e);
-    assert!(!e.closed);
+    assert!(!e.is_closed());
 }
 
 /// RFC 4252 section 4: "the implementation SHOULD limit the number of failed
@@ -96,9 +96,10 @@ fn authenticated_connection_outlives_the_timeout() {
 /// passes the limit the connection ends with a DISCONNECT, never a success.
 #[test]
 fn failed_attempts_past_the_limit_disconnect() {
-    let mut e = auth_started();
     let limit = 3;
-    e.settings.max_failures = limit;
+    let mut s = server();
+    s.settings.max_failures = limit;
+    let mut e = s.auth_started();
     let wrong = || AuthMethod::Password {
         password: b(b"wrong"),
     };
@@ -107,14 +108,20 @@ fn failed_attempts_past_the_limit_disconnect() {
         let out = auth(&mut e, b"alice", b"ssh-connection", wrong());
         failure(&out, false);
         answers.extend(out);
-        assert!(!e.closed, "a failure below the limit keeps the connection");
+        assert!(
+            !e.is_closed(),
+            "a failure below the limit keeps the connection"
+        );
     }
     for _ in 0..2 {
-        if !e.closed {
+        if !e.is_closed() {
             answers.extend(auth(&mut e, b"alice", b"ssh-connection", wrong()));
         }
     }
-    assert!(e.closed, "the connection ends once the limit is passed");
+    assert!(
+        e.is_closed(),
+        "the connection ends once the limit is passed"
+    );
     assert!(!answers.iter().any(|m| matches!(m, Msg::UserauthSuccess)));
     assert!(answers.iter().any(|m| matches!(m, Msg::Disconnect { .. })));
 }
@@ -154,7 +161,7 @@ fn debug_is_shown_only_when_always_display_is_set() {
             .any(|n| matches!(n, Notice::Display { text } if text.as_ref() == b"shown"))
     );
     assert!(messages(&mut e).is_empty(), "DEBUG gets no reply");
-    assert!(!e.closed);
+    assert!(!e.is_closed());
 }
 
 // RFC 4254 section 5.2: windows. russh tests/test_window_adjust.rs and
@@ -195,7 +202,7 @@ fn closing_a_channel_with_its_window_used_up_does_not_stall_the_session() {
         },
     );
     assert_eq!(data_to(&messages(&mut e), 18), [2; 32]);
-    assert!(!e.closed);
+    assert!(!e.is_closed());
 }
 
 /// RFC 4254 section 5.2: "Implementations MUST correctly handle window sizes
@@ -239,7 +246,7 @@ fn window_adjust_past_the_limit_does_not_wrap() {
         },
     );
     flush(&mut e);
-    assert!(e.closed || chan(&e, id).send_window >= u32::MAX - 10);
+    assert!(e.is_closed() || chan(&e, id).send_window >= u32::MAX - 10);
 }
 
 /// russh test_channel_window_size: output blocked by an empty window goes
@@ -257,7 +264,7 @@ fn window_adjust_releases_blocked_output() {
         bytes: b(b"x"),
     };
     assert!(matches!(
-        e.take_above(e.now, one()),
+        e.take_above(e.now(), one()),
         Err(TakeError::Refused)
     ));
     process(
@@ -276,7 +283,7 @@ fn window_adjust_releases_blocked_output() {
         },
     );
     assert!(matches!(
-        e.take_above(e.now, one()),
+        e.take_above(e.now(), one()),
         Err(TakeError::Refused)
     ));
     assert_eq!(data_to(&messages(&mut e), 17), [7; 10]);
@@ -320,7 +327,7 @@ fn received_data_is_delivered_in_order() {
         messages(&mut e);
     }
     assert_eq!(sent.len(), 60);
-    assert!(!e.closed);
+    assert!(!e.is_closed());
 }
 
 /// RFC 4254 section 5.2: "Both parties MAY ignore all extra data sent after
@@ -344,7 +351,7 @@ fn data_past_the_window_never_reaches_the_application() {
             data: b(&[2; 30]),
         },
     );
-    if !e.closed {
+    if !e.is_closed() {
         process(
             &mut e,
             Msg::ChannelData {
@@ -355,7 +362,7 @@ fn data_past_the_window_never_reaches_the_application() {
     }
     let got = read_all(&mut e, id);
     assert!(got.len() <= 64);
-    if !e.closed {
+    if !e.is_closed() {
         assert_eq!(&got[..62], &[[1u8; 32].as_slice(), &[2u8; 30]].concat()[..]);
     }
 }
@@ -412,7 +419,7 @@ fn data_for_an_unknown_channel_reaches_no_application() {
 #[test]
 fn opens_past_the_channel_limit_fail_and_room_returns() {
     let mut e = connected();
-    let limit = e.settings.channel_limit as u32;
+    let limit = settings().channel_limit as u32;
     let ids: Vec<u32> = (0..limit)
         .map(|n| channel(&mut e, 100 + n, 64, 32))
         .collect();
@@ -430,7 +437,7 @@ fn opens_past_the_channel_limit_fail_and_room_returns() {
         out.iter()
             .any(|m| matches!(m, Msg::ChannelOpenFailure { recipient: 999, .. }))
     );
-    assert!(!e.closed);
+    assert!(!e.is_closed());
     accepted(&mut e, Command::CloseChannel { id: ids[0] });
     messages(&mut e);
     process(&mut e, Msg::ChannelClose { recipient: ids[0] });
@@ -438,7 +445,7 @@ fn opens_past_the_channel_limit_fail_and_room_returns() {
     notices(&mut e);
     messages(&mut e);
     channel(&mut e, 1000, 64, 32);
-    assert!(!e.closed);
+    assert!(!e.is_closed());
 }
 
 // RFC 4254 section 6: sessions. OpenSSH regress/exit-status.sh,
@@ -586,8 +593,9 @@ fn exit_signal_precedes_close() {
 #[test]
 fn environment_variables_follow_the_allowed_list() {
     for allowed in [false, true] {
-        let mut e = connected();
-        e.world.environment = allowed;
+        let mut s = server();
+        s.world.environment = allowed;
+        let mut e = s.connected();
         let id = channel(&mut e, 17, 64, 32);
         request(
             &mut e,
@@ -668,7 +676,7 @@ fn no_open_answer_between_the_server_kexinit_and_its_newkeys() {
     for n in notices(&mut e) {
         if let Notice::OpenRequested { id, .. } = n {
             let _ = e.take_above(
-                e.now,
+                e.now(),
                 Command::AnswerOpen {
                     id,
                     accepted: true,
@@ -678,7 +686,7 @@ fn no_open_answer_between_the_server_kexinit_and_its_newkeys() {
         }
     }
     during.extend(messages(&mut e));
-    if !e.closed {
+    if !e.is_closed() {
         receive(&mut e, Msg::KexdhInit { e: power(2, 4242) });
         for out in flush(&mut e) {
             if let TransportOutput::Packet(p) = out {

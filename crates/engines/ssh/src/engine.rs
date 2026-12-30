@@ -79,9 +79,8 @@ pub struct Settings {
     pub max_failures: u64,
     pub receive_window: u32,
     pub receive_max_packet: u32,
-    /// `Config.inboxLimit`: received service packets waiting to be
-    /// processed, those kept whole (`Ssh::inbox`) and the authentication
-    /// requests kept as small records (`Ssh::arrivals`) together.
+    /// `Config.inboxLimit` counts both whole service packets waiting to be
+    /// processed and authentication requests kept as small records.
     ///
     /// DEVIATION from RFC 4253 section 7.1: during a key re-exchange a party
     /// "MUST be prepared to process an arbitrary number of messages that may
@@ -116,8 +115,8 @@ pub struct Settings {
     /// makes no progress until it is closed. The spec's default is 65536,
     /// under a megabyte of records.
     pub ready_limit: usize,
-    /// `Config.heldLimit`: of the waiting service messages, those that
-    /// carry byte strings and are kept whole (`Ssh::held`): the
+    /// `Config.heldLimit` counts waiting service messages that carry
+    /// byte strings and are kept whole. These include the
     /// application's data, requests and opens, and the authentication
     /// protocol's replies. No answer to a connection-protocol message is
     /// one of them.
@@ -290,8 +289,8 @@ pub struct Arrival<B> {
     /// `Settings::inbox_payload_limit` while the record waits; at most
     /// `u32::MAX`, which no limit exceeds.
     pub payload_bytes: u32,
-    /// The packets of `Ssh::inbox` that arrived after the previous record
-    /// and before this one: the order of the two queues.
+    /// The number of whole packets that arrived between the previous
+    /// record and this one. This preserves the order across both queues.
     pub kept_ahead: u32,
 }
 
@@ -313,77 +312,77 @@ pub enum Place {
 /// key epochs are part of the snapshot.
 #[derive(Clone)]
 pub struct Ssh<B, W: World<B>, A> {
-    pub closed: bool,
-    pub identification_sent: bool,
-    pub send_sequence: u32,
-    pub receive_sequence: u32,
-    pub unaccounted: Option<u64>,
-    pub send_epoch: u64,
-    pub receive_epoch: u64,
-    pub transmitted: u64,
+    pub(crate) closed: bool,
+    pub(crate) identification_sent: bool,
+    pub(crate) send_sequence: u32,
+    pub(crate) receive_sequence: u32,
+    pub(crate) unaccounted: Option<u64>,
+    pub(crate) send_epoch: u64,
+    receive_epoch: u64,
+    pub(crate) transmitted: u64,
     /// RFC 4251 section 9.3.3: the packets stamped under the current sending
     /// keys, at most `PACKET_LIMIT`.
-    pub sent_under_keys: u64,
+    pub(crate) sent_under_keys: u64,
     /// RFC 4344 section 3.1: the receive sequence number of the first packet
     /// under the current receive keys, so `receive_sequence` less this is
     /// the count of packets received under them.
-    pub receive_keys_at: u32,
+    receive_keys_at: u32,
     /// The lists chosen at identification must also go into our first KEXINIT.
     pub(crate) first_offer: Option<Box<KexInit<B>>>,
     /// Strict key exchange, fixed by the first KEXINITs.
-    pub strict: Strict,
+    strict: Strict,
     /// RFC 8308 section 2.4: where the client's EXT_INFO may arrive.
-    pub ext_info: ExtInfo,
+    ext_info: ExtInfo,
     started: Time,
     /// The latest time accepted on the caller's clock.
-    pub now: Time,
+    pub(crate) now: Time,
     /// When the current sending keys took effect.
-    pub key_since: Time,
-    pub random_index: u64,
-    pub output: Ring<TransportOutput<B, W::Num, W::Material>>,
+    key_since: Time,
+    pub(crate) random_index: u64,
+    pub(crate) output: Ring<TransportOutput<B, W::Num, W::Material>>,
     /// The service messages waiting to be sent, oldest first
     /// (`SshSpec.State.ready`). A message that is only numbers is its
     /// record; a message kept whole is a `Ready::Held` here and the message
     /// in `held`.
-    pub ready: Ring<Ready>,
+    pub(crate) ready: Ring<Ready>,
     /// The waiting service messages kept whole, oldest first: one for each
     /// `Ready::Held` in `ready`, in the same order.
-    pub held: Ring<Msg<B, W::Num>>,
-    pub transport_ready: Ring<Msg<B, W::Num>>,
+    pub(crate) held: Ring<Msg<B, W::Num>>,
+    pub(crate) transport_ready: Ring<Msg<B, W::Num>>,
     /// The received service packets waiting to be processed
     /// (`SshSpec.State.inbox`) are `inbox` and `arrivals` merged in the
     /// order `Arrival::kept_ahead` gives: the packets of `inbox` past those
     /// counted there arrived after the newest of `arrivals`. This queue
     /// holds those kept whole, oldest first.
-    pub inbox: Ring<Inbound<B, W::Num>>,
+    pub(crate) inbox: Ring<Inbound<B, W::Num>>,
     /// The waiting USERAUTH_REQUESTs, oldest first, as small records.
-    pub arrivals: Ring<Arrival<B>>,
+    pub(crate) arrivals: Ring<Arrival<B>>,
     /// The packets of `inbox` that arrived before the newest of `arrivals`:
     /// the sum of their `kept_ahead`, 0 when `arrivals` is empty.
-    pub kept_before: usize,
+    kept_before: usize,
     /// The payload octets of `arrivals` (`SshSpec.recordPayload`).
-    pub inbox_payload: u64,
-    pub notices: Ring<Notice<B>>,
-    pub channels: Slab<Channel<B>>,
-    pub send_material: Option<W::Material>,
-    pub receive_material: Option<W::Material>,
-    pub exchange: Option<Exchange<B, W::Num, W::Material>>,
-    pub session_id: Option<B>,
-    pub peer_identification: Option<Ident<B>>,
-    pub service: Option<B>,
-    pub auth: Authentication<B>,
-    pub openings: Slab<Opening<B>>,
-    pub local_forwards: Ordered<Forward<B>>,
-    pub remote_forwards: Ordered<Forward<B>>,
-    pub global_in: Ring<PendingGlobal<B>>,
-    pub global_out: Ring<PendingGlobal<B>>,
+    pub(crate) inbox_payload: u64,
+    pub(crate) notices: Ring<Notice<B>>,
+    pub(crate) channels: Slab<Channel<B>>,
+    pub(crate) send_material: Option<W::Material>,
+    pub(crate) receive_material: Option<W::Material>,
+    pub(crate) exchange: Option<Exchange<B, W::Num, W::Material>>,
+    pub(crate) session_id: Option<B>,
+    pub(crate) peer_identification: Option<Ident<B>>,
+    pub(crate) service: Option<B>,
+    pub(crate) auth: Authentication<B>,
+    pub(crate) openings: Slab<Opening<B>>,
+    pub(crate) local_forwards: Ordered<Forward<B>>,
+    pub(crate) remote_forwards: Ordered<Forward<B>>,
+    pub(crate) global_in: Ring<PendingGlobal<B>>,
+    pub(crate) global_out: Ring<PendingGlobal<B>>,
     /// Storage of retired channels. Each `Spare` is either here or in a
     /// live channel, and no more than `channel_limit` channels are ever
     /// live at once, so this never holds more than `channel_limit`.
-    pub spare: Ring<Spare<B>>,
-    pub settings: Settings,
-    pub world: W,
-    pub accounts: A,
+    pub(crate) spare: Ring<Spare<B>>,
+    pub(crate) settings: Settings,
+    pub(crate) world: W,
+    pub(crate) accounts: A,
 }
 
 /// The effects of a sent message, read before the message moves into the
@@ -420,6 +419,14 @@ pub enum Sent<B> {
         peer: u32,
         id: u32,
     },
+}
+
+/// Borrow an optional value. Aeneas has no definition for `Option::as_ref`.
+const fn borrowed<T>(value: &Option<T>) -> Option<&T> {
+    match value {
+        Some(item) => Some(item),
+        None => None,
+    }
 }
 
 /// A copy of an optional value (`Option::clone`, written out: Aeneas's
@@ -803,6 +810,76 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             world: services,
             accounts: store,
         })
+    }
+
+    /// Whether the connection has ended, even if its last outputs are still queued.
+    pub const fn is_closed(&self) -> bool {
+        self.closed
+    }
+
+    /// The latest time accepted on the caller's clock.
+    pub const fn now(&self) -> Time {
+        self.now
+    }
+
+    /// The strict exchange decision made from the first offers.
+    pub const fn strict(&self) -> Strict {
+        self.strict
+    }
+
+    /// The number the adapter uses to verify the next incoming packet.
+    pub const fn receive_sequence(&self) -> u32 {
+        self.receive_sequence
+    }
+
+    /// The receive key generation. It changes when the peer's NEWKEYS takes effect.
+    pub const fn receive_epoch(&self) -> u64 {
+        self.receive_epoch
+    }
+
+    /// The keys for the next incoming packet, absent before the peer's first NEWKEYS.
+    pub const fn receive_material(&self) -> Option<&W::Material> {
+        borrowed(&self.receive_material)
+    }
+
+    /// The key generation for new output. Queued packets carry their own generation.
+    pub const fn send_epoch(&self) -> u64 {
+        self.send_epoch
+    }
+
+    /// The number of octets reported sent under the current sending keys.
+    pub const fn transmitted_bytes(&self) -> u64 {
+        self.transmitted
+    }
+
+    /// The exchange in progress, including whether to skip the peer's guessed packet.
+    pub const fn exchange(&self) -> Option<&Exchange<B, W::Num, W::Material>> {
+        borrowed(&self.exchange)
+    }
+
+    /// The session identifier established by the first exchange and kept across rekeys.
+    pub const fn session_id(&self) -> Option<&B> {
+        borrowed(&self.session_id)
+    }
+
+    /// The current authentication attempt and the factors completed so far.
+    pub const fn authentication(&self) -> &Authentication<B> {
+        &self.auth
+    }
+
+    /// Channel opens awaiting a decision, indexed by local channel number.
+    pub const fn openings(&self) -> &Slab<Opening<B>> {
+        &self.openings
+    }
+
+    /// Live channels, including their flow control windows and unread data.
+    pub const fn channels(&self) -> &Slab<Channel<B>> {
+        &self.channels
+    }
+
+    /// The listeners granted on this server for forwarding to the peer.
+    pub const fn local_forwards(&self) -> &Ordered<Forward<B>> {
+        &self.local_forwards
     }
 
     /// RFC 4253 section 11.1 (`SshSpec.stop`): cease processing, keep what

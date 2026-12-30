@@ -3,6 +3,9 @@
 //! drive the engine through identification, key exchange, authentication and
 //! channels. Each test file uses part of it.
 
+mod send;
+pub use send::*;
+
 pub use fictionet_core::Time;
 pub use fictionet_engine_ssh::{
     Accounts, AuthMethod, AuthRequest, Below, Bytes, ChanReq, ChanType, Command, Field, Forward,
@@ -112,14 +115,15 @@ pub fn hashed(alg: HashAlg, fields: &[Field<Buf, u64>]) -> Buf {
 #[derive(Clone)]
 pub struct TestWorld {
     pub plans: Vec<Vec<Method>>,
-    pub group: Cell<Option<Group>>,
+    pub group: Rc<Cell<Option<Group>>>,
     pub host_allowed: bool,
     pub login_allowed: bool,
     /// `Codec.sendPayloadLimit`; a test lowers it to stand for new framing
     /// after a rekey.
     pub payload_limit_bytes: u64,
-    /// `Config.offer`: the lists this server offers in every epoch.
+    /// The server offer and an optional replacement for later exchanges.
     pub offered: KexInit<Buf>,
+    pub rekey: Option<KexInit<Buf>>,
     /// `Config.environmentAllowed` for every variable.
     pub environment: bool,
 }
@@ -168,8 +172,11 @@ impl World<Buf> for TestWorld {
         line.extend_from_slice(v.software.as_ref());
         b(&line)
     }
-    fn offer(&self, _: u64) -> KexInit<Buf> {
-        self.offered.clone()
+    fn offer(&self, epoch: u64) -> KexInit<Buf> {
+        if epoch == 0 {
+            return self.offered.clone();
+        }
+        self.rekey.as_ref().unwrap_or(&self.offered).clone()
     }
     fn cookie(&self, draw: u64) -> Buf {
         b(&[draw as u8; 16])
@@ -353,7 +360,7 @@ impl World<Buf> for TestWorld {
 }
 
 /// Every user may log in with the password "secret".
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Store {
     pub passwords: Vec<(Vec<u8>, Vec<u8>)>,
     pub keys: bool,
@@ -415,25 +422,106 @@ pub fn engine() -> Engine {
 }
 
 pub fn engine_at(now: Time) -> Engine {
-    Ssh::new(
-        now,
-        settings(),
-        TestWorld {
+    server().open(now)
+}
+
+pub struct Server {
+    pub settings: Settings,
+    pub world: TestWorld,
+    pub accounts: Store,
+}
+
+pub fn server() -> Server {
+    Server {
+        settings: settings(),
+        world: TestWorld {
             plans: vec![vec![Method::Password]],
-            group: Cell::new(None),
+            group: Rc::new(Cell::new(None)),
             host_allowed: true,
             login_allowed: true,
             payload_limit_bytes: 32768,
             offered: offer(),
+            rekey: None,
             environment: true,
         },
-        Store::default(),
-    )
-    .expect("valid settings")
+        accounts: Store::default(),
+    }
 }
 
-pub fn accepted(e: &mut Engine, command: Command<Buf, u64>) {
-    assert!(e.take_above(e.now, command).is_ok());
+impl Server {
+    fn open(self, now: Time) -> Engine {
+        Ssh::new(now, self.settings, self.world, self.accounts).expect("valid settings")
+    }
+
+    pub fn identified(self) -> Engine {
+        let mut e = self.open(Time(0));
+        accepted(&mut e, Command::Identify);
+        assert!(
+            e.take_below(
+                e.now(),
+                Below::PeerIdentification(Ident {
+                    proto: b(b"2.0"),
+                    software: b(b"client"),
+                    comments: None,
+                })
+            )
+            .is_ok()
+        );
+        flush(&mut e);
+        e
+    }
+
+    pub fn keyed(self) -> Engine {
+        let mut e = self.identified();
+        exchange(&mut e, offer());
+        e
+    }
+
+    pub fn auth_started(self) -> Engine {
+        let mut e = self.keyed();
+        process(
+            &mut e,
+            Msg::ServiceRequest {
+                label: b(b"ssh-userauth"),
+            },
+        );
+        assert!(
+            messages(&mut e)
+                .iter()
+                .any(|m| matches!(m, Msg::ServiceAccept { .. }))
+        );
+        e
+    }
+
+    pub fn connected(self) -> Engine {
+        let mut e = self.auth_started();
+        assert!(
+            auth(&mut e, b"alice", b"ssh-connection", password())
+                .iter()
+                .any(|m| matches!(m, Msg::UserauthSuccess))
+        );
+        notices(&mut e);
+        e
+    }
+}
+
+/// The sequence numbers of the packets in `out`, with their message numbers.
+pub fn sequences(out: &[Out]) -> Vec<(u8, u32)> {
+    out.iter()
+        .filter_map(|o| match o {
+            TransportOutput::Packet(p) => Some((p.message.number(), p.sequence)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The sequence number the engine sends its next packet under.
+pub fn next_send_sequence(e: &mut Engine) -> u32 {
+    accepted(e, Command::SendGeneric(Msg::Ignore { data: b(b"") }));
+    let out = flush(e);
+    let seq = sequences(&out);
+    assert_eq!(seq.len(), 1, "one IGNORE is sent");
+    seq[0].1
 }
 
 pub fn notices(e: &mut Engine) -> Vec<Notice<Buf>> {
@@ -444,46 +532,8 @@ pub fn notices(e: &mut Engine) -> Vec<Notice<Buf>> {
     result
 }
 
-pub fn flush(e: &mut Engine) -> Vec<Out> {
-    let mut result = Vec::new();
-    loop {
-        // These scenarios schedule processing separately from sending.
-        let sent = (!e.transport_ready.is_empty() || !e.ready.is_empty()) && e.step(e.now);
-        while let Some(out) = e.give_below() {
-            if let TransportOutput::Packet(p) = &out {
-                if !e.closed && e.unaccounted == Some(p.epoch) {
-                    assert!(
-                        e.take_below(
-                            e.now,
-                            Below::Transmitted {
-                                epoch: p.epoch,
-                                bytes: 64
-                            }
-                        )
-                        .is_ok()
-                    );
-                }
-            }
-            result.push(out);
-        }
-        if !sent {
-            return result;
-        }
-    }
-}
-
-pub fn messages(e: &mut Engine) -> Vec<Msg<Buf, u64>> {
-    flush(e)
-        .into_iter()
-        .filter_map(|out| match out {
-            TransportOutput::Packet(p) => Some(p.message),
-            _ => None,
-        })
-        .collect()
-}
-
 pub fn receive(e: &mut Engine, message: Msg<Buf, u64>) {
-    assert!(e.take_below(e.now, (message, b(b"payload"))).is_ok());
+    assert!(e.take_below(e.now(), (message, b(b"payload"))).is_ok());
 }
 
 pub fn process(e: &mut Engine, message: Msg<Buf, u64>) {
@@ -492,27 +542,14 @@ pub fn process(e: &mut Engine, message: Msg<Buf, u64>) {
 }
 
 pub fn identified() -> Engine {
-    identified_offering(offer())
+    server().identified()
 }
 
 /// An engine past identification whose world offers `offered`.
 pub fn identified_offering(offered: KexInit<Buf>) -> Engine {
-    let mut e = engine();
-    e.world.offered = offered;
-    accepted(&mut e, Command::Identify);
-    assert!(
-        e.take_below(
-            e.now,
-            Below::PeerIdentification(Ident {
-                proto: b(b"2.0"),
-                software: b(b"client"),
-                comments: None,
-            })
-        )
-        .is_ok()
-    );
-    flush(&mut e);
-    e
+    let mut s = server();
+    s.world.offered = offered;
+    s.identified()
 }
 
 pub fn exchange(e: &mut Engine, client: KexInit<Buf>) -> Vec<Out> {
@@ -522,30 +559,12 @@ pub fn exchange(e: &mut Engine, client: KexInit<Buf>) -> Vec<Out> {
     out.extend(flush(e));
     receive(e, Msg::Newkeys);
     out.extend(flush(e));
-    assert!(!e.closed);
+    assert!(!e.is_closed());
     out
 }
 
-pub fn keyed() -> Engine {
-    let mut e = identified();
-    exchange(&mut e, offer());
-    e
-}
-
 pub fn auth_started() -> Engine {
-    let mut e = keyed();
-    process(
-        &mut e,
-        Msg::ServiceRequest {
-            label: b(b"ssh-userauth"),
-        },
-    );
-    assert!(
-        messages(&mut e)
-            .iter()
-            .any(|m| matches!(m, Msg::ServiceAccept { .. }))
-    );
-    e
+    server().auth_started()
 }
 
 pub fn auth(
@@ -572,14 +591,7 @@ pub fn password() -> AuthMethod<Buf> {
 }
 
 pub fn connected() -> Engine {
-    let mut e = auth_started();
-    assert!(
-        auth(&mut e, b"alice", b"ssh-connection", password())
-            .iter()
-            .any(|m| matches!(m, Msg::UserauthSuccess))
-    );
-    notices(&mut e);
-    e
+    server().connected()
 }
 
 pub fn pending_open(e: &mut Engine, peer: u32, window: u32, max_packet: u32) -> u32 {

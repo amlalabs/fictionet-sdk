@@ -34,7 +34,7 @@ fn a_full_inbox_returns_both_owners_and_accepts_the_same_packet_after_a_step() {
         },
         payload,
     );
-    let sequence = ssh.receive_sequence;
+    let sequence = ssh.receive_sequence();
     let wake = ssh.wake();
     let Err(TakeError::Busy(packet)) = ssh.take_below(Time(u64::MAX), packet) else {
         panic!("the inbox is full");
@@ -45,8 +45,8 @@ fn a_full_inbox_returns_both_owners_and_accepts_the_same_packet_after_a_step() {
     assert_eq!(*recipient, id);
     assert!(Rc::ptr_eq(&owners.0, &data.data));
     assert!(Rc::ptr_eq(&owners.1, &packet.1.data));
-    assert_eq!(ssh.receive_sequence, sequence);
-    assert_eq!(ssh.now, Time(5));
+    assert_eq!(ssh.receive_sequence(), sequence);
+    assert_eq!(ssh.now(), Time(5));
     assert_eq!(ssh.wake(), wake);
     assert!(ssh.step(Time(6)));
     assert!(ssh.room_below());
@@ -84,7 +84,7 @@ fn a_full_output_returns_the_command_and_keeps_the_preambles_in_order() {
     else {
         panic!("the output is full");
     };
-    assert_eq!(ssh.now, Time(8));
+    assert_eq!(ssh.now(), Time(8));
     assert_eq!(ssh.wake(), wake);
     assert!(matches!(ssh.give_below(), Some(TransportOutput::Preamble(t)) if t.as_ref() == b"a"));
     assert!(ssh.room_above());
@@ -158,7 +158,7 @@ fn the_authentication_timer_starts_at_opening_and_the_clock_never_rewinds() {
     assert_eq!(ssh.wake(), Some(due));
     assert!(!ssh.step(Time(due.0 - 1)));
     assert!(ssh.take_above(start, Command::Identify).is_ok());
-    assert_eq!(ssh.now, Time(due.0 - 1));
+    assert_eq!(ssh.now(), Time(due.0 - 1));
     assert!(ssh.give_above().is_none());
     assert_eq!(ssh.wake(), Some(due));
     assert!(ssh.step(due));
@@ -206,7 +206,7 @@ fn full_service_and_packet_queues_still_allow_progress() {
     let Err(TakeError::Busy(command)) = ssh.take_above(Time(u64::MAX), command) else {
         panic!("service messages have filled their queue");
     };
-    assert_eq!(ssh.now, now);
+    assert_eq!(ssh.now(), now);
     assert!(ssh.step(now));
     let Some(TransportOutput::Packet(first)) = ssh.give_below() else {
         panic!("expected the first message");
@@ -223,11 +223,13 @@ fn full_service_and_packet_queues_still_allow_progress() {
     }
     assert!(!ssh.room_below());
     // Reporting a sent packet releases the next send even with both ports full.
+    let before = ssh.transmitted_bytes();
     let sent = Below::Transmitted {
         epoch: first.epoch,
         bytes: 64,
     };
     assert!(ssh.take_below(now, sent).is_ok());
+    assert_eq!(ssh.transmitted_bytes(), before + 64);
     let send = |ssh: &mut Engine| {
         assert!(ssh.step(now));
         let Some(TransportOutput::Packet(p)) = ssh.give_below() else {
@@ -274,7 +276,7 @@ fn out_of_sequence_input_is_distinct_from_backpressure() {
         ssh.take_below(now, packet),
         Err(TakeError::Disabled)
     ));
-    assert_eq!(ssh.now, Time(0));
+    assert_eq!(ssh.now(), Time(0));
     assert!(ssh.take_above(now, Command::Identify).is_ok());
     assert!(matches!(
         ssh.take_above(Time(101), Command::Identify),
@@ -288,7 +290,7 @@ fn out_of_sequence_input_is_distinct_from_backpressure() {
         ssh.take_below(Time(101), report),
         Err(TakeError::Disabled)
     ));
-    assert_eq!(ssh.now, now);
+    assert_eq!(ssh.now(), now);
     assert!(matches!(
         ssh.give_below(),
         Some(TransportOutput::Identification(_))

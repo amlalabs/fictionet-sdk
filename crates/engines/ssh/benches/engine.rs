@@ -284,7 +284,7 @@ impl Accounts<Buf> for Store {
 type Engine = Ssh<Buf, Stand, Store>;
 
 fn taken(e: &mut Engine, command: Command<Buf, u64>) {
-    assert!(e.take_above(e.now, command).is_ok());
+    assert!(e.take_above(e.now(), command).is_ok());
 }
 
 /// Reads one whole buffered segment of `size` octets on channel `id` and
@@ -307,12 +307,12 @@ fn drain_data(e: &mut Engine, id: u32, size: usize) {
 /// Sends everything that may be sent, drains it and reports its size.
 fn flush(e: &mut Engine) {
     loop {
-        let did = e.step(e.now);
+        let did = e.step(e.now());
         while let Some(out) = e.give_below() {
             if let TransportOutput::Packet(p) = out {
                 assert!(
                     e.take_below(
-                        e.now,
+                        e.now(),
                         Below::Transmitted {
                             epoch: p.epoch,
                             bytes: 64,
@@ -329,8 +329,8 @@ fn flush(e: &mut Engine) {
 }
 
 fn receive(e: &mut Engine, message: Msg<Buf, u64>) {
-    assert!(e.take_below(e.now, (message, b(b""))).is_ok());
-    assert!(e.step(e.now));
+    assert!(e.take_below(e.now(), (message, b(b""))).is_ok());
+    assert!(e.step(e.now()));
 }
 
 fn drain_notices(e: &mut Engine) {
@@ -339,21 +339,21 @@ fn drain_notices(e: &mut Engine) {
 
 /// The adapter and peer complete the initial exchange or a later rekey.
 fn exchange(e: &mut Engine) {
-    let epoch = e.send_epoch;
+    let epoch = e.send_epoch();
     assert!(
-        e.take_below(e.now, (Msg::Kexinit(Box::new(offer())), b(b"")))
+        e.take_below(e.now(), (Msg::Kexinit(Box::new(offer())), b(b"")))
             .is_ok()
     );
     flush(e);
     assert!(
-        e.take_below(e.now, (Msg::KexdhInit { e: 5 }, b(b"")))
+        e.take_below(e.now(), (Msg::KexdhInit { e: 5 }, b(b"")))
             .is_ok()
     );
     flush(e);
-    assert!(e.take_below(e.now, (Msg::Newkeys, b(b""))).is_ok());
+    assert!(e.take_below(e.now(), (Msg::Newkeys, b(b""))).is_ok());
     flush(e);
-    assert!(e.exchange.is_none());
-    assert_eq!(e.send_epoch, epoch + 1);
+    assert!(e.exchange().is_none());
+    assert_eq!(e.send_epoch(), epoch + 1);
 }
 
 /// A logged-in connection with one open session channel: its number.
@@ -361,7 +361,7 @@ fn setup(e: &mut Engine) -> u32 {
     taken(e, Command::Identify);
     assert!(
         e.take_below(
-            e.now,
+            e.now(),
             Below::PeerIdentification(Ident {
                 proto: b(b"2.0"),
                 software: b(b"client"),
@@ -508,13 +508,13 @@ fn main() {
             recipient: id,
             data: data.clone(),
         };
-        assert!(e.take_below(e.now, (message, data.clone())).is_ok());
+        assert!(e.take_below(e.now(), (message, data.clone())).is_ok());
     };
     match kind {
         "receive" => {
             for _ in 0..iterations {
                 arrive(&mut e);
-                assert!(e.step(e.now));
+                assert!(e.step(e.now()));
                 drain_data(&mut e, id, size);
             }
         }
@@ -546,7 +546,7 @@ fn main() {
                         bytes: data.clone(),
                     },
                 );
-                assert!(e.step(e.now));
+                assert!(e.step(e.now()));
                 let p = match e.give_below() {
                     Some(TransportOutput::Packet(p)) => p,
                     _ => panic!("expected one packet"),
@@ -560,7 +560,7 @@ fn main() {
                 }
                 assert!(
                     e.take_below(
-                        e.now,
+                        e.now(),
                         Below::Transmitted {
                             epoch: p.epoch,
                             bytes: size as u64 + 64,
@@ -568,12 +568,12 @@ fn main() {
                     )
                     .is_ok()
                 );
-                if e.exchange.is_some() {
+                if e.exchange().is_some() {
                     exchange(&mut e);
                 }
             }
         }
         _ => panic!("unknown workload {kind}"),
     }
-    assert!(!e.closed, "the connection stayed open");
+    assert!(!e.is_closed(), "the connection stayed open");
 }

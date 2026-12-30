@@ -338,11 +338,11 @@ pub enum Msg<B, N> {
 /// 7.1), so the queue has room for many of them (`Settings::ready_limit`).
 ///
 /// A message that carries byte strings (`SshSpec.Message.held`) is kept
-/// whole in `Ssh::held`, oldest first, and `Held` marks its place here. The
-/// k-th `Held` in the queue is the k-th message of `Ssh::held`.
+/// whole in a separate queue, oldest first. The k-th `Held` here marks the
+/// k-th message in that queue.
 #[derive(Clone, Copy)]
 pub enum Ready {
-    /// The oldest message of `Ssh::held` not marked by an earlier `Held`.
+    /// The oldest whole message not marked by an earlier `Held`.
     Held,
     /// REQUEST_SUCCESS with no data.
     RequestSuccess,

@@ -14,7 +14,7 @@ fn identification_is_emitted_before_key_exchange() {
         Some(TransportOutput::Identification(_))
     ));
     assert!(matches!(
-        e.take_above(e.now, Command::Identify),
+        e.take_above(e.now(), Command::Identify),
         Err(TakeError::Disabled)
     ));
 }
@@ -25,7 +25,7 @@ fn preamble_cannot_contain_an_identification_or_line_break() {
     let mut e = engine();
     for text in [b"SSH-2.0-other".as_slice(), b"hello\r", b"hello\n"] {
         assert!(matches!(
-            e.take_above(e.now, Command::Preamble { text: b(text) }),
+            e.take_above(e.now(), Command::Preamble { text: b(text) }),
             Err(TakeError::Refused)
         ));
     }
@@ -47,13 +47,13 @@ fn preamble_cannot_contain_an_identification_or_line_break() {
 #[test]
 fn unsupported_version_disconnect_reason() {
     let mut e = identified();
-    assert!(e.take_below(e.now, Below::InvalidIdentification).is_ok());
+    assert!(e.take_below(e.now(), Below::InvalidIdentification).is_ok());
     assert!(
         messages(&mut e)
             .iter()
             .any(|m| matches!(m, Msg::Disconnect { reason: 8, .. }))
     );
-    assert!(e.closed);
+    assert!(e.is_closed());
 }
 
 /// RFC 4253 section 7.1: every algorithm category needs a common choice.
@@ -79,21 +79,23 @@ fn missing_algorithm_in_each_category_disconnects() {
                 .iter()
                 .any(|m| matches!(m, Msg::Disconnect { reason: 3, .. }))
         );
-        assert!(e.closed);
+        assert!(e.is_closed());
     }
 }
 
 /// RFC 4253 section 7.1: differing client preferences still negotiate common algorithms.
 #[test]
 fn client_preferences_can_differ_from_server_preferences() {
-    let mut e = identified();
+    let s = server();
+    let group = s.world.group.clone();
+    let mut e = s.identified();
     let mut k = offer();
     k.kex.reverse();
     k.host_key.reverse();
     k.enc_c2s.reverse();
     k.mac_s2c.reverse();
     let out = exchange(&mut e, k);
-    assert_eq!(e.world.group.get(), Some(Group::One));
+    assert_eq!(group.get(), Some(Group::One));
     assert!(out.iter().any(
         |o| matches!(o, TransportOutput::Packet(p) if matches!(p.message, Msg::KexdhReply { .. }))
     ));
@@ -110,7 +112,7 @@ fn wrong_guess_discards_exactly_one_packet() {
     messages(&mut e);
     receive(&mut e, Msg::KexdhInit { e: 0 });
     assert!(messages(&mut e).is_empty());
-    assert!(!e.closed);
+    assert!(!e.is_closed());
     receive(&mut e, Msg::KexdhInit { e: power(2, 12345) });
     assert!(
         messages(&mut e)
@@ -129,7 +131,7 @@ fn wrong_host_key_guess_is_discarded() {
     receive(&mut e, Msg::Kexinit(Box::new(k)));
     messages(&mut e);
     receive(&mut e, Msg::KexdhInit { e: 0 });
-    assert!(!e.closed);
+    assert!(!e.is_closed());
     assert!(messages(&mut e).is_empty());
     receive(&mut e, Msg::KexdhInit { e: power(2, 12345) });
     assert!(
@@ -184,10 +186,10 @@ fn newkeys_switches_each_direction_separately() {
             .any(|o| matches!(o, TransportOutput::Packet(p)
         if matches!(p.message, Msg::Newkeys) && p.epoch == 0 && p.material.is_none()))
     );
-    assert_eq!(e.send_epoch, 1);
-    assert_eq!(e.receive_epoch, 0);
+    assert_eq!(e.send_epoch(), 1);
+    assert_eq!(e.receive_epoch(), 0);
     receive(&mut e, Msg::Newkeys);
-    assert_eq!(e.receive_epoch, 1);
+    assert_eq!(e.receive_epoch(), 1);
     accepted(&mut e, Command::SendGeneric(Msg::Ignore { data: b(b"") }));
     assert!(
         flush(&mut e)
@@ -211,7 +213,7 @@ fn in_flight_service_data_survives_local_rekey() {
             data: b(b"data"),
         },
     );
-    assert_eq!(e.channels.get(id as usize).unwrap().receive_window, 60);
+    assert_eq!(e.channels().get(id as usize).unwrap().receive_window, 60);
     exchange(&mut e, offer());
     accepted(&mut e, Command::Read { id, bytes: 4 });
     assert!(
@@ -248,7 +250,7 @@ fn rekey_blocks_service_output_then_resumes() {
         .unwrap();
     let data = out.iter().position(|o| matches!(o, TransportOutput::Packet(p) if matches!(p.message, Msg::ChannelData { .. }))).unwrap();
     assert!(newkeys < data);
-    assert_eq!(e.channels.get(id as usize).unwrap().send_window, 60);
+    assert_eq!(e.channels().get(id as usize).unwrap().send_window, 60);
 }
 
 /// russh src/tests.rs:raw_no_crypto::ignore_after_peer_kexinit_during_rekey_is_allowed; RFC 4253 section 7.1.
@@ -274,13 +276,13 @@ fn generic_messages_remain_allowed_during_rekey() {
             .iter()
             .any(|m| matches!(m, Msg::Ignore { .. }))
     );
-    assert!(!e.closed);
+    assert!(!e.is_closed());
 }
 
 /// RFC 4253 section 10: an unavailable transport service requires disconnection.
 #[test]
 fn unavailable_service_disconnects() {
-    let mut e = keyed();
+    let mut e = server().keyed();
     process(
         &mut e,
         Msg::ServiceRequest {
@@ -292,14 +294,14 @@ fn unavailable_service_disconnects() {
             .iter()
             .any(|m| matches!(m, Msg::Disconnect { reason: 7, .. }))
     );
-    assert!(e.closed);
+    assert!(e.is_closed());
 }
 
 /// RFC 4253 section 11: unknown messages receive UNIMPLEMENTED with the received sequence.
 #[test]
 fn unknown_message_returns_unimplemented() {
     let mut e = connected();
-    let sequence = e.receive_sequence;
+    let sequence = e.receive_sequence();
     process(
         &mut e,
         Msg::Unrecognized {
@@ -326,7 +328,7 @@ fn peer_disconnect_stops_processing() {
             lang: b(b""),
         },
     );
-    assert!(e.closed);
+    assert!(e.is_closed());
     assert!(messages(&mut e).is_empty());
     assert!(
         notices(&mut e)
@@ -347,8 +349,9 @@ fn none_lists_methods_without_authenticating() {
 /// RFC 4252 section 5.2: none succeeds when local policy requires no authentication.
 #[test]
 fn none_succeeds_for_an_empty_authentication_plan() {
-    let mut e = auth_started();
-    e.world.plans = vec![vec![]];
+    let mut s = server();
+    s.world.plans = vec![vec![]];
+    let mut e = s.auth_started();
     assert!(
         auth(&mut e, b"alice", b"ssh-connection", AuthMethod::None)
             .iter()
@@ -365,15 +368,16 @@ fn nonexistent_principals_never_authenticate() {
     ] {
         let mut e = auth_started();
         failure(&auth(&mut e, user, service, password()), false);
-        assert!(!e.auth.accepted);
+        assert!(!e.authentication().accepted);
     }
 }
 
 /// RFC 4252 section 5.1: successful factors produce partial success until the plan completes.
 #[test]
 fn successful_factor_is_partial_until_plan_completes() {
-    let mut e = auth_started();
-    e.world.plans = vec![vec![Method::Password, Method::Publickey]];
+    let mut s = server();
+    s.world.plans = vec![vec![Method::Password, Method::Publickey]];
+    let mut e = s.auth_started();
     let out = auth(&mut e, b"alice", b"ssh-connection", password());
     failure(&out, true);
     assert!(out.iter().any(|m| matches!(m, Msg::UserauthFailureMethods { methods, .. } if methods.has(Method::Publickey) && !methods.has(Method::Password))));
@@ -382,8 +386,9 @@ fn successful_factor_is_partial_until_plan_completes() {
 /// russh tests/auth_partial_success.rs:plain_rejection_after_partial_success; RFC 4252 section 5.1.
 #[test]
 fn rejected_factor_after_partial_success_has_false_flag() {
-    let mut e = auth_started();
-    e.world.plans = vec![vec![Method::Password, Method::Publickey]];
+    let mut s = server();
+    s.world.plans = vec![vec![Method::Password, Method::Publickey]];
+    let mut e = s.auth_started();
     failure(&auth(&mut e, b"alice", b"ssh-connection", password()), true);
     failure(
         &auth(
@@ -406,16 +411,17 @@ fn changing_principal_resets_completed_factors() {
         (b"absent".as_slice(), b"ssh-connection".as_slice()),
         (b"alice", b"absent"),
     ] {
-        let mut e = auth_started();
-        e.world.plans = vec![vec![Method::Password, Method::Publickey]];
+        let mut s = server();
+        s.world.plans = vec![vec![Method::Password, Method::Publickey]];
+        let mut e = s.auth_started();
         failure(&auth(&mut e, b"alice", b"ssh-connection", password()), true);
         failure(&auth(&mut e, user, service, AuthMethod::None), false);
-        assert!(e.auth.completed.is_empty());
+        assert!(e.authentication().completed.is_empty());
         failure(
             &auth(&mut e, b"alice", b"ssh-connection", AuthMethod::None),
             false,
         );
-        assert!(e.auth.completed.is_empty());
+        assert!(e.authentication().completed.is_empty());
     }
 }
 
@@ -440,7 +446,13 @@ fn pipelined_authentication_waits_for_failure_acknowledgement() {
         })),
     );
     assert_eq!(e.process_all(), 0);
-    failure(&messages(&mut e), false);
+    // One step sends the failure. Leave the next request for process_all.
+    assert!(e.step(e.now()));
+    let Some(TransportOutput::Packet(reply)) = sent(&mut e) else {
+        panic!("expected an authentication reply");
+    };
+    failure(&[reply.message], false);
+    assert!(e.give_below().is_none());
     assert_eq!(e.process_all(), 1);
     assert!(
         messages(&mut e)
@@ -475,7 +487,7 @@ fn banner_is_limited_to_authentication() {
     auth(&mut e, b"alice", b"ssh-connection", password());
     assert!(matches!(
         e.take_above(
-            e.now,
+            e.now(),
             Command::Banner {
                 text: b(b"late"),
                 lang: b(b"")
@@ -485,12 +497,17 @@ fn banner_is_limited_to_authentication() {
     ));
 }
 
+fn public_keys() -> Server {
+    let mut s = server();
+    s.accounts.keys = true;
+    s.world.plans = vec![vec![Method::Publickey]];
+    s
+}
+
 /// RFC 4252 section 7: a public key query is a probe, not proof of possession.
 #[test]
 fn public_key_probe_does_not_complete_a_factor() {
-    let mut e = auth_started();
-    e.accounts.keys = true;
-    e.world.plans = vec![vec![Method::Publickey]];
+    let mut e = public_keys().auth_started();
     let out = auth(
         &mut e,
         b"alice",
@@ -501,8 +518,8 @@ fn public_key_probe_does_not_complete_a_factor() {
         },
     );
     assert!(out.iter().any(|m| matches!(m, Msg::UserauthPkOk { .. })));
-    assert!(!e.auth.accepted);
-    assert!(e.auth.completed.is_empty());
+    assert!(!e.authentication().accepted);
+    assert!(e.authentication().completed.is_empty());
     failure(
         &auth(&mut e, b"alice", b"ssh-connection", AuthMethod::None),
         false,
@@ -512,9 +529,7 @@ fn public_key_probe_does_not_complete_a_factor() {
 /// RFC 4252 section 7: a signed request still needs a valid signature after a probe.
 #[test]
 fn public_key_signature_is_checked_after_probe() {
-    let mut e = auth_started();
-    e.accounts.keys = true;
-    e.world.plans = vec![vec![Method::Publickey]];
+    let mut e = public_keys().auth_started();
     auth(
         &mut e,
         b"alice",
@@ -542,14 +557,15 @@ fn public_key_signature_is_checked_after_probe() {
 /// RFC 4252 section 8: an expired password requires a change before success.
 #[test]
 fn expired_password_requires_change() {
-    let mut e = auth_started();
-    e.accounts.expired = true;
+    let mut s = server();
+    s.accounts.expired = true;
+    let mut e = s.auth_started();
     assert!(
         auth(&mut e, b"alice", b"ssh-connection", password())
             .iter()
             .any(|m| matches!(m, Msg::UserauthPasswdChangereq { .. }))
     );
-    assert!(!e.auth.accepted);
+    assert!(!e.authentication().accepted);
     assert!(
         auth(
             &mut e,
@@ -646,7 +662,9 @@ fn global_replies_keep_request_order() {
 /// RFC 4254 section 7.1: a zero-port request reports the allocated unprivileged port.
 #[test]
 fn dynamic_forward_reports_allocated_port() {
-    let mut e = connected();
+    let s = server();
+    let codec = s.world.clone();
+    let mut e = s.connected();
     global(
         &mut e,
         true,
@@ -666,9 +684,9 @@ fn dynamic_forward_reports_allocated_port() {
         messages(&mut e)
             .iter()
             .any(|m| matches!(m, Msg::RequestSuccess { data }
-        if e.world.parse_bound_port(data) == Some(2222)))
+        if codec.parse_bound_port(data) == Some(2222)))
     );
-    assert!(e.local_forwards.get(0).is_some_and(|f| f.port == 2222));
+    assert!(e.local_forwards().get(0).is_some_and(|f| f.port == 2222));
 }
 
 /// RFC 4254 section 7.1: allocating a reserved port for a zero-port reply is forbidden.
@@ -695,7 +713,7 @@ fn dynamic_forward_does_not_allocate_a_privileged_port() {
             .iter()
             .any(|m| matches!(m, Msg::RequestFailure))
     );
-    assert_eq!(e.local_forwards.len(), 0);
+    assert_eq!(e.local_forwards().len(), 0);
 }
 
 /// RFC 4254 section 7.1: cancellation removes the matching listener.
@@ -739,7 +757,7 @@ fn cancelling_forward_removes_listener() {
             .iter()
             .any(|m| matches!(m, Msg::RequestSuccess { .. }))
     );
-    assert_eq!(e.local_forwards.len(), 0);
+    assert_eq!(e.local_forwards().len(), 0);
 }
 
 fn forwarded(port: u32) -> ChanType<Buf> {
@@ -897,8 +915,8 @@ fn unknown_channel_type_has_open_failure_reason() {
             ..
         }
     )));
-    assert_eq!(e.channels.len(), 0);
-    assert_eq!(e.openings.len(), 0);
+    assert_eq!(e.channels().len(), 0);
+    assert_eq!(e.openings().len(), 0);
 }
 
 /// RFC 4254 section 5.1: the application may reject an open without creating a channel.
@@ -922,8 +940,8 @@ fn rejected_channel_open_releases_pending_state() {
             ..
         }
     )));
-    assert!(e.openings.get(id as usize).is_none());
-    assert!(e.channels.get(id as usize).is_none());
+    assert!(e.openings().get(id as usize).is_none());
+    assert!(e.channels().get(id as usize).is_none());
 }
 
 /// RFC 4254 section 5.1: a local open becomes a channel on peer confirmation.
@@ -948,7 +966,7 @@ fn local_open_confirmation_installs_peer_limits() {
             data: b(b""),
         },
     );
-    let ch = e.channels.get(id as usize).unwrap();
+    let ch = e.channels().get(id as usize).unwrap();
     assert_eq!(ch.peer, 17);
     assert_eq!(ch.send_window, 23);
     assert_eq!(ch.peer_max, 11);
@@ -980,8 +998,8 @@ fn local_open_failure_releases_number() {
             lang: b(b""),
         },
     );
-    assert!(e.channels.get(id as usize).is_none());
-    assert!(e.openings.get(id as usize).is_none());
+    assert!(e.channels().get(id as usize).is_none());
+    assert!(e.openings().get(id as usize).is_none());
     assert!(
         notices(&mut e)
             .iter()
@@ -1009,7 +1027,7 @@ fn ordinary_and_extended_data_share_window() {
             data: b(&[0; 32]),
         },
     );
-    assert_eq!(e.channels.get(id as usize).unwrap().receive_window, 0);
+    assert_eq!(e.channels().get(id as usize).unwrap().receive_window, 0);
     accepted(&mut e, Command::Read { id, bytes: 32 });
     accepted(&mut e, Command::Read { id, bytes: 32 });
     let out = notices(&mut e);
@@ -1027,7 +1045,7 @@ fn ordinary_and_extended_data_share_window() {
             bytes: 64
         }
     )));
-    assert_eq!(e.channels.get(id as usize).unwrap().receive_window, 64);
+    assert_eq!(e.channels().get(id as usize).unwrap().receive_window, 64);
 }
 
 /// RFC 4254 section 5.2: queued normal and extended output both reserve peer window.
@@ -1037,7 +1055,7 @@ fn outgoing_data_respects_window_and_maximum_packet() {
     let id = channel(&mut e, 17, 40, 24);
     assert!(matches!(
         e.take_above(
-            e.now,
+            e.now(),
             Command::SendData {
                 id,
                 code: None,
@@ -1062,10 +1080,10 @@ fn outgoing_data_respects_window_and_maximum_packet() {
             bytes: b(&[0; 16]),
         },
     );
-    assert_eq!(e.channels.get(id as usize).unwrap().send_window, 0);
+    assert_eq!(e.channels().get(id as usize).unwrap().send_window, 0);
     assert!(matches!(
         e.take_above(
-            e.now,
+            e.now(),
             Command::SendData {
                 id,
                 code: None,
@@ -1091,7 +1109,7 @@ fn outgoing_data_respects_window_and_maximum_packet() {
             bytes: 8,
         },
     );
-    assert_eq!(e.channels.get(id as usize).unwrap().send_window, 8);
+    assert_eq!(e.channels().get(id as usize).unwrap().send_window, 8);
     accepted(
         &mut e,
         Command::SendData {
@@ -1116,11 +1134,11 @@ fn window_grants_do_not_wrap() {
     );
     messages(&mut e);
     assert!(matches!(
-        e.take_above(e.now, Command::GrantWindow { id, bytes: 1 }),
+        e.take_above(e.now(), Command::GrantWindow { id, bytes: 1 }),
         Err(TakeError::Refused)
     ));
     assert_eq!(
-        e.channels.get(id as usize).unwrap().receive_window,
+        e.channels().get(id as usize).unwrap().receive_window,
         u32::MAX
     );
 }
@@ -1146,7 +1164,7 @@ fn peer_eof_preserves_reverse_direction_at_zero_window() {
     );
     process(&mut e, Msg::ChannelEof { recipient: id });
     assert!(matches!(
-        e.take_above(e.now, Command::DeliverEof { id }),
+        e.take_above(e.now(), Command::DeliverEof { id }),
         Err(TakeError::Disabled)
     ));
     accepted(&mut e, Command::Read { id, bytes: 32 });
@@ -1186,7 +1204,7 @@ fn local_eof_stops_output_but_keeps_input() {
     for code in [None, Some(1)] {
         assert!(matches!(
             e.take_above(
-                e.now,
+                e.now(),
                 Command::SendData {
                     id,
                     code,
@@ -1223,7 +1241,7 @@ fn peer_close_without_eof_is_answered_and_retires() {
             .any(|m| matches!(m, Msg::ChannelClose { recipient: 17 }))
     );
     accepted(&mut e, Command::Retire { id });
-    assert!(e.channels.get(id as usize).is_none());
+    assert!(e.channels().get(id as usize).is_none());
 }
 
 /// RFC 4254 section 5.3: crossed close messages need no second response.
@@ -1238,7 +1256,7 @@ fn crossed_close_is_not_sent_twice() {
             .any(|m| matches!(m, Msg::ChannelClose { .. }))
     );
     assert!(matches!(
-        e.take_above(e.now, Command::Retire { id }),
+        e.take_above(e.now(), Command::Retire { id }),
         Err(TakeError::Disabled)
     ));
     process(&mut e, Msg::ChannelClose { recipient: id });
@@ -1248,7 +1266,7 @@ fn crossed_close_is_not_sent_twice() {
             .any(|m| matches!(m, Msg::ChannelClose { .. }))
     );
     accepted(&mut e, Command::Retire { id });
-    assert!(e.channels.get(id as usize).is_none());
+    assert!(e.channels().get(id as usize).is_none());
 }
 
 /// RFC 4254 section 5.3: CLOSE must terminate local channel output.
@@ -1267,7 +1285,7 @@ fn local_close_stops_output_and_preserves_queued_data_order() {
     accepted(&mut e, Command::CloseChannel { id });
     assert!(matches!(
         e.take_above(
-            e.now,
+            e.now(),
             Command::SendData {
                 id,
                 code: None,
@@ -1564,15 +1582,15 @@ fn invalid_dh_value_aborts_key_exchange() {
             .iter()
             .any(|m| matches!(m, Msg::Disconnect { reason: 3, .. }))
     );
-    assert!(e.closed);
+    assert!(e.is_closed());
 }
 
 /// RFC 4253 sections 6.4 and 9: packet sequence numbers continue across a rekey.
 #[test]
 fn sequence_numbers_continue_across_rekey() {
     let mut e = connected();
-    let send = e.send_sequence;
-    let receive = e.receive_sequence;
+    let send = next_send_sequence(&mut e.clone());
+    let receive = e.receive_sequence();
     let out = exchange(&mut e, offer());
     let mut expected = send;
     for o in out {
@@ -1581,13 +1599,13 @@ fn sequence_numbers_continue_across_rekey() {
             expected = expected.wrapping_add(1);
         }
     }
-    assert!(e.receive_sequence > receive);
-    assert_eq!(e.send_sequence, expected);
+    assert!(e.receive_sequence() > receive);
+    assert_eq!(next_send_sequence(&mut e.clone()), expected);
 }
 
 fn signed_key(e: &Engine, key: &[u8]) -> AuthMethod<Buf> {
     let fields = [
-        Field::Str(e.session_id.clone().unwrap()),
+        Field::Str(e.session_id().cloned().unwrap()),
         Field::Byte(50),
         Field::Str(b(b"alice")),
         Field::Str(b(b"ssh-connection")),
@@ -1607,9 +1625,7 @@ fn signed_key(e: &Engine, key: &[u8]) -> AuthMethod<Buf> {
 /// RFC 4252 section 7: authorized signed public keys can complete authentication without a probe.
 #[test]
 fn signed_public_key_can_authenticate_without_probe() {
-    let mut e = auth_started();
-    e.accounts.keys = true;
-    e.world.plans = vec![vec![Method::Publickey]];
+    let mut e = public_keys().auth_started();
     let method = signed_key(&e, b"key");
     assert!(
         auth(&mut e, b"alice", b"ssh-connection", method)
@@ -1621,9 +1637,7 @@ fn signed_public_key_can_authenticate_without_probe() {
 /// russh src/server/encrypted.rs:tests::signed_publickey_request_cannot_reuse_pk_ok_for_a_different_key; RFC 4252 section 7.
 #[test]
 fn public_key_probe_does_not_authorize_another_key() {
-    let mut e = auth_started();
-    e.accounts.keys = true;
-    e.world.plans = vec![vec![Method::Publickey]];
+    let mut e = public_keys().auth_started();
     auth(
         &mut e,
         b"alice",
@@ -1640,8 +1654,9 @@ fn public_key_probe_does_not_authorize_another_key() {
 /// RFC 4252 section 5.1: a later request abandons a public key continuation without an extra failure.
 #[test]
 fn password_can_replace_public_key_continuation() {
-    let mut e = auth_started();
-    e.accounts.keys = true;
+    let mut s = server();
+    s.accounts.keys = true;
+    let mut e = s.auth_started();
     auth(
         &mut e,
         b"alice",
@@ -1662,9 +1677,10 @@ fn password_can_replace_public_key_continuation() {
 /// RFC 4252 section 7: accepted public key probes are not failed authentication attempts.
 #[test]
 fn public_key_probes_do_not_consume_failure_budget() {
-    let mut e = auth_started();
-    e.accounts.keys = true;
-    e.settings.max_failures = 1;
+    let mut s = server();
+    s.accounts.keys = true;
+    s.settings.max_failures = 1;
+    let mut e = s.auth_started();
     for _ in 0..3 {
         let out = auth(
             &mut e,
@@ -1676,7 +1692,7 @@ fn public_key_probes_do_not_consume_failure_budget() {
             },
         );
         assert!(out.iter().any(|m| matches!(m, Msg::UserauthPkOk { .. })));
-        assert!(!e.closed);
+        assert!(!e.is_closed());
     }
 }
 
@@ -1690,7 +1706,7 @@ fn peer_close_stops_normal_and_extended_output() {
     for code in [None, Some(1)] {
         assert!(matches!(
             e.take_above(
-                e.now,
+                e.now(),
                 Command::SendData {
                     id,
                     code,
@@ -1701,7 +1717,7 @@ fn peer_close_stops_normal_and_extended_output() {
         ));
     }
     assert!(matches!(
-        e.take_above(e.now, Command::EndOutput { id }),
+        e.take_above(e.now(), Command::EndOutput { id }),
         Err(TakeError::Refused)
     ));
 }
@@ -1799,7 +1815,7 @@ fn connection_messages_before_authentication_disconnect() {
             kind: Box::new(ChanType::Session),
         },
     );
-    assert!(e.closed);
+    assert!(e.is_closed());
     assert!(
         !notices(&mut e)
             .iter()
@@ -1810,9 +1826,7 @@ fn connection_messages_before_authentication_disconnect() {
 /// RFC 4252 section 7: unsupported public key algorithms must be rejected.
 #[test]
 fn unsupported_public_key_algorithm_is_rejected() {
-    let mut e = auth_started();
-    e.accounts.keys = true;
-    e.world.plans = vec![vec![Method::Publickey]];
+    let mut e = public_keys().auth_started();
     failure(
         &auth(
             &mut e,
@@ -1834,9 +1848,7 @@ fn public_key_signature_cannot_cross_request_principals() {
         (b"bob".as_slice(), b"ssh-connection".as_slice()),
         (b"alice", b"other-service"),
     ] {
-        let mut e = auth_started();
-        e.accounts.keys = true;
-        e.world.plans = vec![vec![Method::Publickey]];
+        let mut e = public_keys().auth_started();
         let method = signed_key(&e, b"key");
         failure(&auth(&mut e, user, service, method), false);
     }
@@ -1845,9 +1857,7 @@ fn public_key_signature_cannot_cross_request_principals() {
 /// RFC 4253 sections 7.2 and 9: authentication after rekey keeps the original session identifier.
 #[test]
 fn authentication_after_rekey_uses_first_session_identifier() {
-    let mut e = auth_started();
-    e.accounts.keys = true;
-    e.world.plans = vec![vec![Method::Publickey]];
+    let mut e = public_keys().auth_started();
     let method = signed_key(&e, b"key");
     exchange(&mut e, offer());
     assert!(
@@ -1876,29 +1886,29 @@ fn crossed_rekey_does_not_repeat_kexinit() {
     receive(&mut e, Msg::KexdhInit { e: power(2, 12345) });
     messages(&mut e);
     receive(&mut e, Msg::Newkeys);
-    assert!(!e.closed);
+    assert!(!e.is_closed());
 }
 
 /// RFC 4253 sections 7.1 and 9: peer-initiated rekey gets an offer and new keys.
 #[test]
 fn peer_rekey_gets_a_server_offer() {
     let mut e = connected();
-    let epoch = e.send_epoch;
+    let epoch = e.send_epoch();
     let out = exchange(&mut e, offer());
     assert!(
         out.iter().any(
             |o| matches!(o, TransportOutput::Packet(p) if matches!(p.message, Msg::Kexinit(_)))
         )
     );
-    assert_eq!(e.send_epoch, epoch + 1);
-    assert_eq!(e.receive_epoch, epoch + 1);
+    assert_eq!(e.send_epoch(), epoch + 1);
+    assert_eq!(e.receive_epoch(), epoch + 1);
 }
 
 /// RFC 4253 section 11.4: unknown message replies retain order and the original packet sequence.
 #[test]
 fn unknown_message_replies_keep_sequences_across_ignored_packets() {
     let mut e = connected();
-    let first = e.receive_sequence;
+    let first = e.receive_sequence();
     process(
         &mut e,
         Msg::Unrecognized {
@@ -1912,7 +1922,7 @@ fn unknown_message_replies_keep_sequences_across_ignored_packets() {
             data: b(b"ignored"),
         },
     );
-    let second = e.receive_sequence;
+    let second = e.receive_sequence();
     process(
         &mut e,
         Msg::Unrecognized {
@@ -1935,7 +1945,7 @@ fn unknown_message_replies_keep_sequences_across_ignored_packets() {
 /// RFC 4252 section 7: user authentication algorithms are independent of transport host-key choice.
 #[test]
 fn public_key_authentication_is_independent_of_transport_host_key() {
-    let mut e = identified();
+    let mut e = public_keys().identified();
     let mut k = offer();
     k.host_key = bs(&[b"ssh-dss"]);
     exchange(&mut e, k);
@@ -1946,8 +1956,6 @@ fn public_key_authentication_is_independent_of_transport_host_key() {
         },
     );
     messages(&mut e);
-    e.accounts.keys = true;
-    e.world.plans = vec![vec![Method::Publickey]];
     let method = signed_key(&e, b"key");
     assert!(
         auth(&mut e, b"alice", b"ssh-connection", method)
@@ -1958,7 +1966,7 @@ fn public_key_authentication_is_independent_of_transport_host_key() {
 
 fn hostbased(e: &Engine, valid_signature: bool) -> AuthMethod<Buf> {
     let fields = [
-        Field::Str(e.session_id.clone().unwrap()),
+        Field::Str(e.session_id().cloned().unwrap()),
         Field::Byte(50),
         Field::Str(b(b"alice")),
         Field::Str(b(b"ssh-connection")),
@@ -1990,15 +1998,17 @@ fn hostbased_checks_each_authorization_and_signature() {
         (true, false, true),
         (true, true, false),
     ] {
-        let mut e = auth_started();
-        e.world.plans = vec![vec![Method::Hostbased]];
-        e.world.host_allowed = host_allowed;
-        e.world.login_allowed = login_allowed;
+        let mut s = server();
+        s.world.plans = vec![vec![Method::Hostbased]];
+        s.world.host_allowed = host_allowed;
+        s.world.login_allowed = login_allowed;
+        let mut e = s.auth_started();
         let method = hostbased(&e, signature);
         failure(&auth(&mut e, b"alice", b"ssh-connection", method), false);
     }
-    let mut e = auth_started();
-    e.world.plans = vec![vec![Method::Hostbased]];
+    let mut s = server();
+    s.world.plans = vec![vec![Method::Hostbased]];
+    let mut e = s.auth_started();
     let method = hostbased(&e, true);
     assert!(
         auth(&mut e, b"alice", b"ssh-connection", method)
@@ -2069,103 +2079,4 @@ fn closing_session_does_not_close_direct_tcp_channel() {
     );
     accepted(&mut e, Command::Read { id, bytes: 5 });
     assert!(notices(&mut e).iter().any(|n| matches!(n, Notice::Data { id: channel, bytes, .. } if *channel == id && bytes.as_ref().len() == 5)));
-}
-
-/// RFC 4251 section 9.3.3: sequence numbers must not wrap without changing keys.
-#[test]
-fn stalled_rekey_cannot_wrap_sequence_under_unchanged_keys() {
-    let mut e = connected();
-    accepted(&mut e, Command::Rekey);
-    messages(&mut e);
-    // Seed a sequence already used under these keys, compressing the preceding packets.
-    let compressed = (1u64 << 32) - u64::from(e.send_sequence);
-    e.transmitted += compressed * 64;
-    e.sent_under_keys += compressed;
-    e.send_sequence = 0;
-    accepted(&mut e, Command::SendGeneric(Msg::Ignore { data: b(b"") }));
-    let epoch = e.send_epoch;
-    assert!(
-        flush(&mut e).iter().any(
-            |o| matches!(o, TransportOutput::Packet(p) if p.sequence == 0 && p.epoch == epoch)
-        )
-    );
-    // Compress a full cycle of generic packets while the peer withholds its KEXINIT.
-    // Accounting cannot start another exchange while this one remains active.
-    let compressed = u64::from(u32::MAX) - u64::from(e.send_sequence);
-    e.transmitted += compressed * 64;
-    e.sent_under_keys += compressed;
-    e.send_sequence = u32::MAX;
-    let mut out = Vec::new();
-    for _ in 0..2 {
-        let _ = e.take_above(e.now, Command::SendGeneric(Msg::Ignore { data: b(b"") }));
-        out.extend(flush(&mut e));
-    }
-    assert!(
-        !out.iter().any(
-            |o| matches!(o, TransportOutput::Packet(p) if p.sequence == 0 && p.epoch == epoch)
-        )
-    );
-}
-
-/// RFC 4251 section 9.3.3: while the peer withholds its KEXINIT, the last sequence
-/// number left under the current keys carries DISCONNECT KEY_EXCHANGE_FAILED (RFC 4253
-/// section 11.1), and no packet repeats a sequence number under those keys.
-#[test]
-fn stalled_rekey_spends_last_sequence_on_disconnect() {
-    let mut e = connected();
-    accepted(&mut e, Command::Rekey);
-    messages(&mut e);
-    let epoch = e.send_epoch;
-    // The first sequence number stamped under these keys.
-    let first = e.send_sequence.wrapping_sub(e.sent_under_keys as u32);
-    // Compress generic packets until two sequence numbers are left under these keys.
-    let compressed = (1u64 << 32) - 2 - e.sent_under_keys;
-    e.transmitted += compressed * 64;
-    e.sent_under_keys += compressed;
-    e.send_sequence = e.send_sequence.wrapping_add(compressed as u32);
-    let mut out = Vec::new();
-    for _ in 0..3 {
-        let _ = e.take_above(e.now, Command::SendGeneric(Msg::Ignore { data: b(b"") }));
-        out.extend(flush(&mut e));
-    }
-    let sent: Vec<_> = out
-        .iter()
-        .filter_map(|o| match o {
-            TransportOutput::Packet(p) if p.epoch == epoch => Some(p),
-            _ => None,
-        })
-        .collect();
-    assert!(sent.iter().all(|p| p.sequence != first));
-    assert!(
-        sent.windows(2)
-            .all(|w| w[1].sequence == w[0].sequence.wrapping_add(1))
-    );
-    assert!(matches!(
-        sent.last().map(|p| &p.message),
-        Some(Msg::Disconnect { reason: 3, .. })
-    ));
-    assert!(e.closed);
-}
-
-/// RFC 4251 section 9.3.2: "rekeying SHOULD happen after 2**28 packets at the very
-/// most". The seed adds packets but no bytes, so only the packet count can start the
-/// exchange.
-#[test]
-fn rekey_begins_after_two_to_the_28_packets() {
-    let mut e = connected();
-    let compressed = (1u64 << 28) - 2 - e.sent_under_keys;
-    e.sent_under_keys += compressed;
-    e.send_sequence = e.send_sequence.wrapping_add(compressed as u32);
-    accepted(&mut e, Command::SendGeneric(Msg::Ignore { data: b(b"") }));
-    assert!(
-        !messages(&mut e)
-            .iter()
-            .any(|m| matches!(m, Msg::Kexinit(_)))
-    );
-    accepted(&mut e, Command::SendGeneric(Msg::Ignore { data: b(b"") }));
-    assert!(
-        messages(&mut e)
-            .iter()
-            .any(|m| matches!(m, Msg::Kexinit(_)))
-    );
 }

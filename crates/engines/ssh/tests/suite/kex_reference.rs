@@ -36,25 +36,6 @@ fn strict_server() -> Engine {
     identified_offering(strict_server_offer())
 }
 
-/// The sequence numbers of the packets in `out`, with their message numbers.
-fn sequences(out: &[Out]) -> Vec<(u8, u32)> {
-    out.iter()
-        .filter_map(|o| match o {
-            TransportOutput::Packet(p) => Some((p.message.number(), p.sequence)),
-            _ => None,
-        })
-        .collect()
-}
-
-/// The sequence number the engine sends its next packet under.
-fn next_send_sequence(e: &mut Engine) -> u32 {
-    accepted(e, Command::SendGeneric(Msg::Ignore { data: b(b"") }));
-    let out = flush(e);
-    let seq = sequences(&out);
-    assert_eq!(seq.len(), 1, "one IGNORE is sent");
-    seq[0].1
-}
-
 /// The sequence number the engine gives the next packet it receives, as its
 /// UNIMPLEMENTED reply to an unassigned transport message number reports it
 /// (RFC 4253 sections 11.4 and 12).
@@ -79,17 +60,17 @@ fn next_receive_sequence(e: &mut Engine) -> u32 {
 
 /// Runs a whole exchange the client starts, during the connection.
 fn peer_rekey(e: &mut Engine, client: KexInit<Buf>) {
-    let epochs = (e.send_epoch, e.receive_epoch);
+    let epochs = (e.send_epoch(), e.receive_epoch());
     exchange(e, client);
     assert_eq!(
-        (e.send_epoch, e.receive_epoch),
+        (e.send_epoch(), e.receive_epoch()),
         (epochs.0 + 1, epochs.1 + 1)
     );
 }
 
 /// Runs a whole exchange the server starts.
 fn local_rekey(e: &mut Engine, client: KexInit<Buf>) {
-    let epochs = (e.send_epoch, e.receive_epoch);
+    let epochs = (e.send_epoch(), e.receive_epoch());
     accepted(e, Command::Rekey);
     assert!(
         messages(e).iter().any(|m| matches!(m, Msg::Kexinit(_))),
@@ -97,7 +78,7 @@ fn local_rekey(e: &mut Engine, client: KexInit<Buf>) {
     );
     exchange(e, client);
     assert_eq!(
-        (e.send_epoch, e.receive_epoch),
+        (e.send_epoch(), e.receive_epoch()),
         (epochs.0 + 1, epochs.1 + 1)
     );
 }
@@ -119,7 +100,7 @@ fn generic_packets() -> [Msg<Buf, u64>; 2] {
 #[test]
 fn strict_offer_keeps_packet_zero_for_kexinit() {
     let mut e = strict_server();
-    let results = generic_packets().map(|m| e.take_above(e.now, Command::SendGeneric(m)));
+    let results = generic_packets().map(|m| e.take_above(e.now(), Command::SendGeneric(m)));
     accepted(&mut e, Command::Rekey);
     assert_eq!(sequences(&flush(&mut e)), [(number::KEXINIT, 0)]);
     for result in results {
@@ -137,9 +118,10 @@ fn strict_exchange_keeps_generic_packets_out_until_our_newkeys() {
         let mut e = identified_offering(own);
         accepted(&mut e, Command::Rekey);
         assert_eq!(sequences(&flush(&mut e)), [(number::KEXINIT, 0)]);
-        let pending = generic_packets().map(|m| e.take_above(e.now, Command::SendGeneric(m)));
+        let pending = generic_packets().map(|m| e.take_above(e.now(), Command::SendGeneric(m)));
         receive(&mut e, Msg::Kexinit(Box::new(peer)));
-        let agreed = generic_packets().map(|m| e.take_above(e.now, Command::SendGeneric(m)));
+        assert!(matches!(e.strict(), fictionet_engine_ssh::Strict::On));
+        let agreed = generic_packets().map(|m| e.take_above(e.now(), Command::SendGeneric(m)));
         receive(&mut e, Msg::KexdhInit { e: power(2, 12345) });
         assert_eq!(
             sequences(&flush(&mut e)),
@@ -200,7 +182,7 @@ fn strict_kex_refuses_a_packet_before_the_first_kexinit() {
     receive(&mut e, Msg::Ignore { data: b(b"") });
     receive(&mut e, Msg::Kexinit(Box::new(strict_client_offer())));
     flush(&mut e);
-    assert!(e.closed, "the connection ends at the client's KEXINIT");
+    assert!(e.is_closed(), "the connection ends at the client's KEXINIT");
 }
 
 /// Strict KEX section 3.2; russh `ignore_during_initial_strict_kex_is_rejected`:
@@ -224,11 +206,15 @@ fn strict_kex_refuses_other_messages_during_the_initial_exchange() {
         let mut e = strict_server();
         receive(&mut e, Msg::Kexinit(Box::new(strict_client_offer())));
         flush(&mut e);
-        assert!(!e.closed);
+        assert!(!e.is_closed());
         receive(&mut e, other());
         e.process_all();
         flush(&mut e);
-        assert!(e.closed, "message {} ends the connection", other().number());
+        assert!(
+            e.is_closed(),
+            "message {} ends the connection",
+            other().number()
+        );
     }
 }
 
@@ -294,13 +280,13 @@ fn strict_kex_allows_generic_messages_during_a_rekey() {
         },
     );
     flush(&mut e);
-    assert!(!e.closed);
+    assert!(!e.is_closed());
     receive(&mut e, Msg::KexdhInit { e: power(2, 777) });
     flush(&mut e);
     receive(&mut e, Msg::Newkeys);
     flush(&mut e);
-    assert!(!e.closed);
-    assert!(e.exchange.is_none(), "the rekey completes");
+    assert!(!e.is_closed());
+    assert!(e.exchange().is_none(), "the rekey completes");
 }
 
 /// Strict KEX section 3.1: strict KEX is on only when both sides offer the
@@ -332,7 +318,7 @@ fn strict_kex_needs_matching_markers_from_both_sides() {
         let out = flush(&mut e);
         receive(&mut e, Msg::Newkeys);
         flush(&mut e);
-        assert!(!e.closed);
+        assert!(!e.is_closed());
         let sent = sequences(&out);
         let newkeys = sent
             .iter()
@@ -349,11 +335,13 @@ fn strict_kex_needs_matching_markers_from_both_sides() {
 /// cannot turn strict KEX on.
 #[test]
 fn strict_kex_markers_in_a_rekey_are_ignored() {
-    let mut e = identified();
+    let mut s = server();
+    s.world.rekey = Some(strict_server_offer());
+    let mut e = s.identified();
     exchange(&mut e, offer());
-    e.world.offered = strict_server_offer();
-    let before = e.send_sequence;
+    let before = next_send_sequence(&mut e.clone());
     peer_rekey(&mut e, strict_client_offer());
+    assert!(matches!(e.strict(), fictionet_engine_ssh::Strict::Off));
     assert!(next_send_sequence(&mut e) > before);
     assert!(next_receive_sequence(&mut e) > 0);
 }
@@ -370,10 +358,10 @@ fn second_dh_init_in_one_exchange_ends_the_connection() {
         flush(&mut e);
         receive(&mut e, Msg::KexdhInit { e: power(2, 12345) });
         flush(&mut e);
-        assert!(!e.closed);
+        assert!(!e.is_closed());
         receive(&mut e, Msg::KexdhInit { e: power(2, 54321) });
         flush(&mut e);
-        assert!(e.closed);
+        assert!(e.is_closed());
     }
 }
 
@@ -388,7 +376,7 @@ fn strict_kex_refuses_numbers_outside_the_dh_exchange() {
         let mut e = strict_server();
         receive(&mut e, Msg::Kexinit(Box::new(strict_client_offer())));
         flush(&mut e);
-        assert!(!e.closed);
+        assert!(!e.is_closed());
         receive(
             &mut e,
             Msg::Unrecognized {
@@ -397,7 +385,10 @@ fn strict_kex_refuses_numbers_outside_the_dh_exchange() {
             },
         );
         flush(&mut e);
-        assert!(e.closed, "number {stray} ends the strict initial exchange");
+        assert!(
+            e.is_closed(),
+            "number {stray} ends the strict initial exchange"
+        );
     }
 }
 
@@ -417,7 +408,7 @@ fn numbers_outside_the_dh_exchange_stay_open_without_strict_kex() {
             },
         );
         flush(&mut e);
-        assert!(!e.closed);
+        assert!(!e.is_closed());
     }
 }
 
@@ -447,12 +438,12 @@ fn strict_kex_takes_only_a_method_message_as_the_wrong_guess() {
         },
     );
     flush(&mut e);
-    assert!(!e.closed, "the guessed method's packet is skipped");
+    assert!(!e.is_closed(), "the guessed method's packet is skipped");
     receive(&mut e, Msg::KexdhInit { e: power(2, 12345) });
     flush(&mut e);
     receive(&mut e, Msg::Newkeys);
     flush(&mut e);
-    assert!(!e.closed);
+    assert!(!e.is_closed());
 
     let mut e = strict_server();
     receive(&mut e, Msg::Kexinit(Box::new(guessing())));
@@ -460,7 +451,7 @@ fn strict_kex_takes_only_a_method_message_as_the_wrong_guess() {
     receive(&mut e, Msg::Ignore { data: b(b"") });
     flush(&mut e);
     assert!(
-        e.closed,
+        e.is_closed(),
         "an IGNORE in the guess's place is not a KEX message"
     );
 }
@@ -483,7 +474,7 @@ fn a_marker_chosen_as_the_method_ends_the_connection() {
         let mut e = identified_offering(server);
         receive(&mut e, Msg::Kexinit(Box::new(client)));
         flush(&mut e);
-        assert!(e.closed);
+        assert!(e.is_closed());
     }
 }
 
@@ -503,7 +494,7 @@ fn ignore_around_the_first_kexinit_is_accepted_without_strict_kex() {
     flush(&mut e);
     receive(&mut e, Msg::Newkeys);
     flush(&mut e);
-    assert!(!e.closed);
+    assert!(!e.is_closed());
     assert_eq!(next_receive_sequence(&mut e), 5);
 }
 
@@ -520,7 +511,7 @@ fn connection_message_before_key_exchange_is_not_processed() {
     let answered = out
         .iter()
         .any(|m| matches!(m, Msg::Unimplemented { sequence: 0 }));
-    assert!(e.closed || answered);
+    assert!(e.is_closed() || answered);
     assert!(!notices(&mut e).iter().any(|n| matches!(
         n,
         Notice::RequestResult { .. } | Notice::GlobalResult { .. }
@@ -534,14 +525,16 @@ fn connection_message_before_key_exchange_is_not_processed() {
 /// The strict KEX marker likewise (draft section 3.1).
 #[test]
 fn extension_markers_never_become_the_method() {
-    let mut e = identified();
+    let s = server();
+    let group = s.world.group.clone();
+    let mut e = s.identified();
     let mut client = offer();
     let mut kex = bs(&[b"ext-info-c", STRICT_C]);
     kex.extend(client.kex);
     client.kex = kex;
     exchange(&mut e, client);
-    assert_eq!(e.world.group.get(), Some(Group::Fourteen));
-    assert!(e.exchange.is_none());
+    assert_eq!(group.get(), Some(Group::Fourteen));
+    assert!(e.exchange().is_none());
 }
 
 /// RFC 8308 section 2.2 with RFC 4253 section 11.4: a client sends
@@ -551,7 +544,7 @@ fn extension_markers_never_become_the_method() {
 fn ext_info_without_the_server_marker_is_unimplemented() {
     let mut e = identified();
     exchange(&mut e, strict_client_offer());
-    let sequence = e.receive_sequence;
+    let sequence = e.receive_sequence();
     process(
         &mut e,
         Msg::Unrecognized {
@@ -564,7 +557,7 @@ fn ext_info_without_the_server_marker_is_unimplemented() {
             .iter()
             .any(|m| matches!(m, Msg::Unimplemented { sequence: s } if *s == sequence))
     );
-    assert!(!e.closed);
+    assert!(!e.is_closed());
 }
 
 /// RFC 8308 section 2.2: a server that offers "ext-info-s" MUST be prepared to
@@ -591,7 +584,7 @@ fn ext_info_is_accepted_after_the_server_offers_its_marker() {
             .iter()
             .any(|m| matches!(m, Msg::Unimplemented { .. }))
     );
-    assert!(!e.closed);
+    assert!(!e.is_closed());
 }
 
 // RFC 9142: key exchange methods.
@@ -616,13 +609,13 @@ fn group14_sha256_exchange_completes() {
     client.kex = bs(&[b"diffie-hellman-group14-sha256"]);
     receive(&mut e, Msg::Kexinit(Box::new(client)));
     flush(&mut e);
-    assert!(!e.closed, "the method both sides offer is negotiated");
+    assert!(!e.is_closed(), "the method both sides offer is negotiated");
     receive(&mut e, Msg::KexdhInit { e: power(2, 12345) });
     let out = messages(&mut e);
     assert!(out.iter().any(|m| matches!(m, Msg::KexdhReply { .. })));
     receive(&mut e, Msg::Newkeys);
     flush(&mut e);
-    assert!(!e.closed);
+    assert!(!e.is_closed());
 }
 
 /// RFC 4253 section 7.1: "If both sides make the same guess, that algorithm
@@ -635,8 +628,7 @@ fn the_method_both_sides_prefer_is_used() {
     receive(&mut e, Msg::Kexinit(Box::new(group14_sha256_offer())));
     flush(&mut e);
     let chosen = e
-        .exchange
-        .as_ref()
+        .exchange()
         .and_then(|x| x.negotiated.as_ref())
         .map(|n| n.kex.as_ref().to_vec());
     assert_eq!(
@@ -662,8 +654,7 @@ fn a_right_guess_runs_under_the_guessed_method() {
         .iter()
         .any(|m| matches!(m, Msg::KexdhReply { .. }));
     let method = e
-        .exchange
-        .as_ref()
+        .exchange()
         .and_then(|x| x.negotiated.as_ref())
         .map(|n| n.kex.as_ref().to_vec());
     assert!(replied);
@@ -678,7 +669,9 @@ fn a_right_guess_runs_under_the_guessed_method() {
 /// one both support. OpenSSH clients up to 8.7 send lists of this shape.
 #[test]
 fn modern_client_lists_reach_a_common_method() {
-    let mut e = identified();
+    let s = server();
+    let group = s.world.group.clone();
+    let mut e = s.identified();
     let mut client = offer();
     client.kex = bs(&[
         b"mlkem768x25519-sha256",
@@ -696,7 +689,7 @@ fn modern_client_lists_reach_a_common_method() {
     ]);
     client.host_key = bs(&[b"ssh-ed25519", b"rsa-sha2-512", b"rsa-sha2-256", b"ssh-rsa"]);
     exchange(&mut e, client);
-    assert_eq!(e.world.group.get(), Some(Group::Fourteen));
+    assert_eq!(group.get(), Some(Group::Fourteen));
 }
 
 // Modern clients: OpenSSH 10.6 myproposal.h (KEX_CLIENT_KEX,
@@ -781,14 +774,17 @@ fn openssh_default_client_completes_the_exchange() {
     let mut e = identified_offering(modern_server_offer());
     receive(&mut e, Msg::Kexinit(Box::new(openssh_client_offer())));
     flush(&mut e);
-    assert!(!e.closed, "a method and a host key algorithm are common");
+    assert!(
+        !e.is_closed(),
+        "a method and a host key algorithm are common"
+    );
     receive(&mut e, Msg::KexdhInit { e: power(2, 12345) });
     let out = messages(&mut e);
     assert!(out.iter().any(|m| matches!(m, Msg::KexdhReply { .. })));
     receive(&mut e, Msg::Newkeys);
     flush(&mut e);
-    assert!(!e.closed);
-    assert!(e.exchange.is_none(), "the exchange completes");
+    assert!(!e.is_closed());
+    assert!(e.exchange().is_none(), "the exchange completes");
 }
 
 /// RFC 8332 section 3: a client that names only "rsa-sha2-512" and
@@ -805,10 +801,9 @@ fn rsa_sha2_host_key_algorithm_is_negotiated() {
     client.host_key = bs(&[b"rsa-sha2-512", b"rsa-sha2-256"]);
     receive(&mut e, Msg::Kexinit(Box::new(client)));
     flush(&mut e);
-    assert!(!e.closed, "rsa-sha2-512 is common to both lists");
+    assert!(!e.is_closed(), "rsa-sha2-512 is common to both lists");
     let chosen = e
-        .exchange
-        .as_ref()
+        .exchange()
         .and_then(|x| x.negotiated.as_ref())
         .map(|n| n.host_key.as_ref().to_vec());
     assert_eq!(chosen.as_deref(), Some(&b"rsa-sha2-512"[..]));
@@ -828,8 +823,8 @@ fn an_indicator_negotiated_as_the_method_disconnects() {
     client.kex = bs(&[b"ext-info-s"]);
     receive(&mut e, Msg::Kexinit(Box::new(client)));
     flush(&mut e);
-    assert!(e.closed);
-    assert!(!e.exchange.as_ref().is_some_and(|x| x.negotiated.is_some()));
+    assert!(e.is_closed());
+    assert!(!e.exchange().is_some_and(|x| x.negotiated.is_some()));
 }
 
 /// RFC 4253 section 7.3: keys are taken into use at NEWKEYS, after the key
@@ -841,11 +836,11 @@ fn newkeys_before_the_dh_exchange_switches_no_keys() {
     let mut e = identified();
     receive(&mut e, Msg::Kexinit(Box::new(offer())));
     flush(&mut e);
-    let epoch = e.receive_epoch;
+    let epoch = e.receive_epoch();
     receive(&mut e, Msg::Newkeys);
     flush(&mut e);
-    assert!(e.closed || e.receive_epoch == epoch);
-    assert!(e.closed || e.receive_material.is_none());
+    assert!(e.is_closed() || e.receive_epoch() == epoch);
+    assert!(e.is_closed() || e.receive_material().is_none());
 }
 
 /// RFC 4253 sections 7.1 and 8: the DH reply needs the negotiated method. A
@@ -860,29 +855,6 @@ fn dh_init_before_the_client_kexinit_gets_no_reply() {
 
 // Rekeying: OpenSSH regress/unittests/kex/test_kex.c and regress/rekey.sh.
 
-/// RFC 4344 section 3.1: implementations "SHOULD also attempt to rekey before
-/// receiving more than 2**32 packets since the last rekey operation. The
-/// preferred way to do this is to rekey after receiving more than 2**31
-/// packets"; RFC 4251 section 9.3.3: "peers MUST rekey before a wrap of the
-/// sequence numbers". OpenSSH counts both directions (packet.c
-/// ssh_packet_need_rekeying, max_blocks_in). A peer that sends 2^31 IGNORE
-/// packets and never rekeys gets a KEXINIT from the server. The seed stands
-/// for those packets: the receive sequence moves as if they had arrived,
-/// and nothing the server sends counts towards its own limit.
-#[test]
-fn receiving_two_to_the_31_packets_starts_a_rekey() {
-    let mut e = connected();
-    e.receive_sequence = e.receive_sequence.wrapping_add(1 << 31);
-    receive(&mut e, Msg::Ignore { data: b(b"") });
-    e.step(Time(e.now.0 + 1000));
-    assert!(
-        messages(&mut e)
-            .iter()
-            .any(|m| matches!(m, Msg::Kexinit(_))),
-        "the server starts an exchange"
-    );
-}
-
 /// RFC 4253 section 9: "It is RECOMMENDED that the keys be changed after each
 /// gigabyte of transmitted data or after each hour of connection time". An
 /// hour on the same keys starts an exchange from the server; just under an
@@ -890,13 +862,13 @@ fn receiving_two_to_the_31_packets_starts_a_rekey() {
 #[test]
 fn an_hour_on_one_set_of_keys_starts_a_rekey() {
     let mut e = connected();
-    e.step(Time(e.now.0 + (3_600_000 - 1) * 1000));
+    e.step(Time(e.now().0 + (3_600_000 - 1) * 1000));
     assert!(
         !messages(&mut e)
             .iter()
             .any(|m| matches!(m, Msg::Kexinit(_)))
     );
-    e.step(Time(e.now.0 + 1000));
+    e.step(Time(e.now().0 + 1000));
     assert!(
         messages(&mut e)
             .iter()
@@ -912,9 +884,9 @@ fn an_hour_on_one_set_of_keys_starts_a_rekey() {
 fn rekeys_from_either_side_keep_the_session_identifier() {
     let mut e = identified();
     exchange(&mut e, offer());
-    let session = e.session_id.clone().expect("a session identifier");
-    let mut last_send = e.send_sequence;
-    let mut last_receive = e.receive_sequence;
+    let session = e.session_id().cloned().expect("a session identifier");
+    let mut last_send = next_send_sequence(&mut e.clone());
+    let mut last_receive = e.receive_sequence();
     for client_starts in [true, false, false, true, false] {
         if client_starts {
             peer_rekey(&mut e, offer());
@@ -922,13 +894,14 @@ fn rekeys_from_either_side_keep_the_session_identifier() {
             local_rekey(&mut e, offer());
         }
         assert_eq!(
-            e.session_id.as_ref().map(|s| s.as_ref().to_vec()),
+            e.session_id().map(|s| s.as_ref().to_vec()),
             Some(session.as_ref().to_vec())
         );
-        assert!(e.send_sequence > last_send);
-        assert!(e.receive_sequence > last_receive);
-        last_send = e.send_sequence;
-        last_receive = e.receive_sequence;
+        let send = next_send_sequence(&mut e.clone());
+        assert!(send > last_send);
+        assert!(e.receive_sequence() > last_receive);
+        last_send = send;
+        last_receive = e.receive_sequence();
     }
 }
 
@@ -1010,5 +983,5 @@ fn data_survives_repeated_rekeys_in_order() {
         }
     }
     assert_eq!(got, sent);
-    assert!(!e.closed);
+    assert!(!e.is_closed());
 }
