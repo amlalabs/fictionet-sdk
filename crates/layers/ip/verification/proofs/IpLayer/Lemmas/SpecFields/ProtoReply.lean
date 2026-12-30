@@ -258,6 +258,7 @@ structure Ipv4AcquiringTakesFields (cfg : Ipv4HostConfig) (acquiring linkUnicast
   dst_not_multicast : ¬ v4IsMulticast d.header.dst
   dst_not_limited_broadcast : ¬ v4IsLimitedBroadcast d.header.dst
   dst_not_class_e : ¬ v4IsClassE d.header.dst
+  dst_not_link_local_broadcast : d.header.dst ≠ 0xA9FEFFFF#32
   src_valid : ¬ Ipv4SourceInvalid cfg true d.header.src
 
 /-- `Ipv4AcquiringTakes`, read by name. -/
@@ -267,10 +268,10 @@ theorem Ipv4AcquiringTakes.fields {cfg : Ipv4HostConfig} {acquiring linkUnicast 
     Ipv4AcquiringTakesFields cfg acquiring linkUnicast d := by
   obtain ⟨x_acquiring, x_link_unicast, x_udp, x_mf_clear, x_offset_zero, x_not_for_host,
       x_dst_not_this_network, x_dst_not_loopback, x_dst_not_multicast, x_dst_not_limited_broadcast,
-      x_dst_not_class_e, x_src_valid⟩ := hview
+      x_dst_not_class_e, x_dst_not_link_local_broadcast, x_src_valid⟩ := hview
   exact ⟨x_acquiring, x_link_unicast, x_udp, x_mf_clear, x_offset_zero, x_not_for_host,
       x_dst_not_this_network, x_dst_not_loopback, x_dst_not_multicast, x_dst_not_limited_broadcast,
-      x_dst_not_class_e, x_src_valid⟩
+      x_dst_not_class_e, x_dst_not_link_local_broadcast, x_src_valid⟩
 
 /-- `Ipv4AcquiringTakes`, from its named facts. -/
 theorem Ipv4AcquiringTakesFields.spec {cfg : Ipv4HostConfig} {acquiring linkUnicast : Bool}
@@ -279,9 +280,9 @@ theorem Ipv4AcquiringTakesFields.spec {cfg : Ipv4HostConfig} {acquiring linkUnic
     Ipv4AcquiringTakes cfg acquiring linkUnicast d := by
   obtain ⟨x_acquiring, x_link_unicast, x_udp, x_mf_clear, x_offset_zero, x_not_for_host,
       x_dst_not_this_network, x_dst_not_loopback, x_dst_not_multicast, x_dst_not_limited_broadcast,
-      x_dst_not_class_e, x_src_valid⟩ := hview
+      x_dst_not_class_e, x_dst_not_link_local_broadcast, x_src_valid⟩ := hview
   exact ⟨x_acquiring, x_link_unicast, x_udp, x_mf_clear, x_offset_zero, x_not_for_host,
       x_dst_not_this_network, x_dst_not_loopback, x_dst_not_multicast, x_dst_not_limited_broadcast,
-      x_dst_not_class_e, x_src_valid⟩
+      x_dst_not_class_e, x_dst_not_link_local_broadcast, x_src_valid⟩
 
 end FictionetSpec.Ip

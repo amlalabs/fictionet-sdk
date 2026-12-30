@@ -458,7 +458,7 @@ theorem acquiring_takes_unicast_offer :
     Ipv4AcquiringTakes unaddressed true true offerDatagram := by
   unfold Ipv4AcquiringTakes offerDatagram initDatagram unaddressed Ipv4DestinedForHost
     Ipv4SourceInvalid
-  refine ⟨rfl, rfl, by decide, rfl, by decide, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+  refine ⟨rfl, rfl, by decide, rfl, by decide, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
     simp [v4IsThisNetwork, v4IsLoopback, v4IsMulticast, v4IsLimitedBroadcast,
       v4IsZeroBroadcast, v4IsClassE]
 
@@ -475,6 +475,12 @@ theorem acquiring_discards_non_udp :
     ¬ Ipv4AcquiringTakes unaddressed true true (initDatagram 6 0xC0000201 0x0A000005) := by
   rintro ⟨-, -, hp, -⟩
   revert hp; unfold initDatagram; decide
+
+/-- Negative: one to 169.254.255.255, the broadcast address of the Link-Local prefix, is not taken. -/
+theorem acquiring_discards_link_local_broadcast :
+    ¬ Ipv4AcquiringTakes unaddressed true true (initDatagram 17 0xC0000201 0xA9FEFFFF) := by
+  rintro ⟨-, -, -, -, -, -, -, -, -, -, -, single, -⟩
+  exact single rfl
 
 /-- Negative: a fragment is not taken. -/
 theorem acquiring_discards_fragment :
