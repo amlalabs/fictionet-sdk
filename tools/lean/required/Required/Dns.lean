@@ -17,6 +17,9 @@ import DnsEngine.Top.Loaded.WrongReplies
 import DnsEngine.Top.Loaded.WrongReturns
 import DnsEngine.Top.Loaded.WrongStream
 import DnsEngine.Top.Loaded.WrongTruncated
+import DnsName.Top.ReadsText
+import DnsName.Top.WrongReaders
+import DnsName.Top.WrongRefusals
 import RestsOnFoundations
 
 /-! The release theorems about a DNS server that a program has loaded, with a program that the server passes, and the wrong servers that
@@ -91,3 +94,13 @@ tried every TYPE that the server holds. -/
   DnsLoaded.WrongTruncated.silence_refuted
   DnsLoaded.WrongTruncated.endless_refuted
   DnsLoaded.WrongTruncated.panic_refuted
+
+/-! `Name::from_text` returns the name that a text spells, and wrong readers that the statement refuses. -/
+
+#rests_on_foundations
+  DnsName.Text.from_text
+  DnsName.Text.Wrong.leaves_escapes
+  DnsName.Text.Wrong.reverses_labels
+  DnsName.Text.Wrong.drops_last
+  DnsName.Text.Wrong.accepts_empty
+  DnsName.Text.Wrong.refuses_dot

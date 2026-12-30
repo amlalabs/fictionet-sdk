@@ -6,6 +6,7 @@ import DnsEngine.Top.Loaded.Replies
 import DnsEngine.Top.Loaded.Returns
 import DnsEngine.Top.Loaded.Stream
 import DnsEngine.Top.Loaded.Truncated
+import DnsName.Top.FromText
 import StatementPin
 
 /-! The pins of the eight statements about a DNS server that a program has loaded, and of the server that one of them is proved for: for each
@@ -121,3 +122,13 @@ DnsEngine.Top.Loaded.Loads 7260674982882041389
 -/
 #guard_msgs in
 #statement_pin DnsLoaded.engineInRust
+
+/-! The statement about `Name::from_text`. -/
+
+/--
+info: Dns.Spec.NameText 142844304093522266
+Dns.Spec.ProtoSpec 1439770830860714501
+DnsName.Top.FromText 8314336103035143491
+-/
+#guard_msgs in
+#statement_pin DnsName.Text.FromText
