@@ -614,11 +614,11 @@ theorem addresses_of_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResp
 
 /-- The walk of `addresses` adds the addresses of the targets of its rows. -/
 theorem addresses_walk_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    (k L : Nat) {stop : Usize} {pick : responder.resolve.Pick}
+    (k L : Nat) {start stop : Usize} {pick : responder.resolve.Pick}
     {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} {n : Usize}
     {r : core.result.Result Unit responder.resolve.Full} {s' : responder.Server M Z R B O S X}
     {rp' : responder.write.Reply}
-    (w : DnsEffect.Responder.Resolve.Addresses.Walk MI stop pick s rp n r s' rp') :
+    (w : DnsEffect.Responder.Resolve.Addresses.Walk MI start stop pick s rp n r s' rp') :
     k ≤ rp.staged.val → StageLen MI s L → Moves MI k s rp s' rp' := by
   match w with
   | .done .. => intro hk _; exact Moves.refl MI _ _ hk

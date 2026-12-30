@@ -294,12 +294,12 @@ the glue pass or the other one: every RR it adds is one `RefAddr`
 describes. -/
 theorem addresses_walk_ref (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
     {config : responder.Config} {held : List Dns.RR} {rows : List responder.RecordRow} {o : Dns.Bytes}
-    (A N : List Dns.RR) (hNS : ∀ x ∈ N, x.type.val = Dns.RRType.ns) {upto : Usize}
+    (A N : List Dns.RR) (hNS : ∀ x ∈ N, x.type.val = Dns.RRType.ns) {start upto : Usize}
     (hup : upto.val = A.length + N.length) {pick : responder.resolve.Pick}
     (hpick : pick = .Glue ∨ pick = .NotGlue) {s : responder.Server M Z R B O S X}
     {rp : responder.write.Reply} {n : Usize} {r : core.result.Result Unit responder.resolve.Full}
     {s' : responder.Server M Z R B O S X} {rp' : responder.write.Reply}
-    (w : DnsEffect.Responder.Resolve.Addresses.Walk MI upto pick s rp n r s' rp') :
+    (w : DnsEffect.Responder.Resolve.Addresses.Walk MI start upto pick s rp n r s' rp') :
     ∀ L, A.length ≤ n.val → RState MI config held rows o s rp L → L.Open (pickPart pick) → L.an = A →
       L.ns = N →
       SameHead rp rp' ∧ (r = .Ok () → ∃ L', RState MI config held rows o s' rp' L' ∧
@@ -324,7 +324,7 @@ theorem addresses_walk_ref (MI : responder.Memory M Z R B O S X) (hlaw : DnsResp
   | notTaken at_ notTaken step rest ih =>
     intro L hA0 hS ho hLA hLN
     exact ih L (by omega) hS ho hLA hLN
-  | taken at_ taken addrs step rest ih =>
+  | taken at_ taken fresh addrs step rest ih =>
     intro L hA0 hS ho hLA hLN
     obtain ⟨st, rws, hb⟩ := hS.built
     obtain ⟨hnl, x, hxN, hfx⟩ := auth_row hb hLA hLN hA0 (by have := at_.lt; omega)
@@ -344,7 +344,7 @@ theorem addresses_walk_ref (MI : responder.Memory M Z R B O S X) (hlaw : DnsResp
     obtain ⟨rest2, hrest2⟩ := drop_of_at hfx.name_at
     obtain ⟨c, hcb, hcv⟩ := DnsEngineNames.zones_below_rfc st st _ _ tn x.name rest1 rest2 htv
       hfx.name_valid hrest1 hrest2
-    have hc := DnsEffect.Lib.ok_inj (hcb.symm.trans (at_.below hb.stage_ref))
+    have hc := DnsEffect.Lib.ok_inj (hcb.symm.trans (at_.below hb.stage_ref hkind))
     subst hc
     have hT : (pick = .Glue → c = true) ∧ (pick = .NotGlue → c = false) := by
       rcases hpick with rfl | rfl <;>
@@ -368,7 +368,7 @@ theorem addresses_walk_ref (MI : responder.Memory M Z R B O S X) (hlaw : DnsResp
     refine ⟨hs1.trans hs, fun hok => ?_⟩
     obtain ⟨L', S', ho', hg'⟩ := hr hok
     exact ⟨L', S', ho', hg1'.trans hg'⟩
-  | full at_ taken addrs =>
+  | full at_ taken fresh addrs =>
     intro L hA0 hS ho hLA hLN
     obtain ⟨st, rws, hb⟩ := hS.built
     obtain ⟨hnl, x, hxN, hfx⟩ := auth_row hb hLA hLN hA0 (by have := at_.lt; omega)

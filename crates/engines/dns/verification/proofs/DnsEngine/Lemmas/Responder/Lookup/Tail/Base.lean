@@ -337,19 +337,19 @@ theorem addresses_of_q (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponde
 
 /-- `addresses_q`'s walk from row `n`. -/
 theorem addresses_walk_q (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config : responder.Config} {held : List Dns.RR} (upto : Usize) (pick : responder.resolve.Pick)
+    {config : responder.Config} {held : List Dns.RR} {start : Usize} (upto : Usize) (pick : responder.resolve.Pick)
     (A N G : List Dns.RR) :
     ∀ ph (s : responder.Server M Z R B O S X) (rp : responder.write.Reply) (n : Usize) r s' rp',
       Inv MI config held ph s rp → rank ph ≤ rank (pickPart pick) →
       QK MI s rp (pickPart pick) A N G held →
-      DnsEffect.Responder.Resolve.Addresses.Walk MI upto pick s rp n r s' rp' →
+      DnsEffect.Responder.Resolve.Addresses.Walk MI start upto pick s rp n r s' rp' →
       r = .Ok () → QK MI s' rp' (pickPart pick) A N G held := by
   intro ph s rp n r s' rp' hI hph hq w
   induction w generalizing ph with
   | done past => exact fun _ => hq
   | noTarget at_ step rest ih => exact ih ph hI hph hq
   | notTaken at_ notTaken step rest ih => exact ih ph hI hph hq
-  | taken at_ taken addrs step rest ih =>
+  | taken at_ taken fresh addrs step rest ih =>
     have hgp := addrPart_glueOf pick
     obtain ⟨-, hI1⟩ := addresses_of_inv MI hlaw hI _ _ _ _ (by rw [hgp]; exact hph) addrs
     have hq1 := addresses_of_q MI hlaw hI _ _ _ _ (by rw [hgp]; exact hph) A N G (by rw [hgp]; exact hq) addrs
@@ -357,20 +357,20 @@ theorem addresses_walk_q (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespon
     have Q1 := hq1 rfl
     rw [hgp] at I1 Q1
     exact ih _ I1 le_rfl Q1
-  | full at_ taken addrs => exact fun h => by cases h
+  | full at_ taken fresh addrs => exact fun h => by cases h
 
 /-- An `addresses` walk that starts past its stop adds nothing. -/
 theorem addresses_walk_past {MI : responder.Memory M Z R B O S X} {s s' : responder.Server M Z R B O S X}
-    {rp rp' : responder.write.Reply} {stop : Usize} {pick : responder.resolve.Pick} {n : Usize}
+    {rp rp' : responder.write.Reply} {start stop : Usize} {pick : responder.resolve.Pick} {n : Usize}
     {r : core.result.Result Unit responder.resolve.Full}
-    (w : DnsEffect.Responder.Resolve.Addresses.Walk MI stop pick s rp n r s' rp') (h : stop.val ≤ n.val) :
+    (w : DnsEffect.Responder.Resolve.Addresses.Walk MI start stop pick s rp n r s' rp') (h : stop.val ≤ n.val) :
     s' = s ∧ rp' = rp := by
   cases w with
   | done past => exact ⟨rfl, rfl⟩
   | noTarget at_ step rest => cases at_ with | none lt => omega
   | notTaken at_ notTaken step rest => cases at_ with | some lt => omega
-  | taken at_ taken addrs step rest => cases at_ with | some lt => omega
-  | full at_ taken addrs => cases at_ with | some lt => omega
+  | taken at_ taken fresh addrs step rest => cases at_ with | some lt => omega
+  | full at_ taken fresh addrs => cases at_ with | some lt => omega
 
 /-- `additional` from a reply with nothing past the answer section: other
 addresses only, none of an answer RR's RRSet, and only when there is an

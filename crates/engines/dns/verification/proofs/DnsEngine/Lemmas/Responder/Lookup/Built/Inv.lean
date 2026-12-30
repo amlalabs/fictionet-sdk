@@ -378,11 +378,11 @@ theorem addrPart_glueOf (pick : responder.resolve.Pick) :
 /-- The walk of `addresses` keeps the invariant, its addresses added to
 `pickPart pick`. -/
 theorem addresses_walk_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config : responder.Config} {held : List Dns.RR} {stop : Usize} {pick : responder.resolve.Pick}
+    {config : responder.Config} {held : List Dns.RR} {start stop : Usize} {pick : responder.resolve.Pick}
     {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} {n : Usize}
     {r : core.result.Result Unit responder.resolve.Full} {s' : responder.Server M Z R B O S X}
     {rp' : responder.write.Reply}
-    (w : DnsEffect.Responder.Resolve.Addresses.Walk MI stop pick s rp n r s' rp') :
+    (w : DnsEffect.Responder.Resolve.Addresses.Walk MI start stop pick s rp n r s' rp') :
     ∀ ph, Inv MI config held ph s rp → rank ph ≤ rank (pickPart pick) →
       SameHead rp rp' ∧ (r = .Ok () → Inv MI config held (pickPart pick) s' rp') := by
   have hgp := addrPart_glueOf pick

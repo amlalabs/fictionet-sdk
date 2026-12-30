@@ -88,7 +88,7 @@ theorem additional_idle {config : responder.Config} {s : responder.Server M Z R 
       simp_all [DnsEffect.Responder.Resolve.mailKind, NS_val, DnsEffect.Responder.Store.MX_val,
         DnsEffect.Responder.Store.SRV_val, Dns.RRType.a]
   have walk : ∀ k (n : Usize), rp.answers.val - n.val ≤ k →
-      DnsEffect.Responder.Resolve.Addresses.Walk MI rp.answers .All s rp n (.Ok ()) s rp := by
+      DnsEffect.Responder.Resolve.Addresses.Walk MI 0#usize rp.answers .All s rp n (.Ok ()) s rp := by
     intro k
     induction k with
     | zero => exact fun n left => .done (by omega)

@@ -1,9 +1,11 @@
 import DnsEngine.Effect.Responder.Resolve.Addresses
 import Library
+import DnsEngine.Effect.Responder.Resolve.LookedUp
 import DnsEngine.Effect.Responder.Resolve.Target
 import DnsEngine.Effect.Responder.Resolve.SameAsRow
 import DnsEngine.Effect.Codec.Span
 import DnsEngine.Lemmas.Responder.Lookup.Sets.Base
+import DnsEngine.Lemmas.Responder.Lookup.Sets.SameKind
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun DnsResponderStore DnsResponderLookupFrame DnsResponderLookupBuilt DnsResponderFinish
@@ -325,39 +327,41 @@ theorem target_of_none {st : Slice U8} {k : Nat} {r : fictionet_proto_dns.dns_me
   obtain ⟨t, ht', -⟩ := target_spec st hr hmax hat
   rw [ht'] at ht; simp at ht
 
-/-- The pass takes every target it is meant to: the one `target` finds, with
-`below` saying whether it is at or below the RR's owner. -/
+/-- The pass takes the targets it is meant to: the one `target` finds, with
+`inside` saying whether an NS RR's is at or below the RR's owner. -/
 theorem taken_of {st : Slice U8} {k : Nat} {r : fictionet_proto_dns.dns_message.Record} {x : Dns.RR}
     (hr : RowFlat (st.val.take k) r x) (hmax : st.length ≤ Usize.max) (pick : responder.resolve.Pick)
     {t : Usize} {six0 inside : Bool}
     (ht : responder.resolve.target r.kind st r.data.start = ok (some (t, six0)))
-    (hb : zones.below st t st r.name.wire.start = ok inside) {nm : Dns.Name} {six : Bool}
-    (hat : Dns.additionalTarget x = some (nm, six)) (hp : PickOk pick x nm) :
-    DnsEffect.Responder.Resolve.takenB pick r.kind inside = true ∧ six0 = six ∧ nm.Valid ∧
+    (hb : r.kind = responder.store.NS → zones.below st t st r.name.wire.start = ok inside) {nm : Dns.Name} {six : Bool}
+    (hat : Dns.additionalTarget x = some (nm, six)) :
+    (DnsEffect.Responder.Resolve.takenB pick r.kind inside = true ↔ PickOk pick x nm) ∧ six0 = six ∧ nm.Valid ∧
       Dns.Wire.At (wireOf (st.val.take k)) t.val nm.flat := by
   obtain ⟨t', ht', hnv, hatn⟩ := target_spec st hr hmax hat
   rw [ht', ok.injEq, Option.some.injEq, Prod.mk.injEq] at ht
   obtain ⟨rfl, rfl⟩ := ht
   refine ⟨?_, rfl, hnv, hatn⟩
-  have htype := hr.type_eq; have hnat := hr.name_at; have hxv := hr.name_valid
   obtain ⟨r1, hr1⟩ := drop_of_at hatn
-  obtain ⟨r2, hr2⟩ := drop_of_at hnat
-  obtain ⟨c, hc, hcv⟩ := DnsEngineNames.zones_below_rfc st st _ _ nm x.name r1 r2 hnv hxv hr1 hr2
-  rw [hc, ok.injEq] at hb; subst hb
-  unfold DnsEffect.Responder.Resolve.takenB
-  cases pick with
-  | Glue =>
-    obtain ⟨h2, hbl⟩ := hp
-    have hK : r.kind = responder.store.NS :=
-      kind_eq (by rw [← htype, h2]) responder.store.NS DnsResponderStore.NS_val
-    simp [hK, hcv.mpr hbl]
-  | NotGlue =>
-    cases hcb : c
-    · simp
-    · have hK : r.kind ≠ responder.store.NS := fun e =>
-        hp ⟨by rw [htype, e, DnsResponderStore.NS_val], hcv.mp hcb⟩
-      simp [hK]
-  | All => rfl
+  obtain ⟨r2, hr2⟩ := drop_of_at hr.name_at
+  obtain ⟨c, hc, hcv⟩ := DnsEngineNames.zones_below_rfc st st _ _ nm x.name r1 r2 hnv hr.name_valid hr1 hr2
+  have isNs : x.type.val = 2 ↔ r.kind = responder.store.NS := by
+    rw [hr.type_eq, UScalar.eq_equiv, DnsResponderStore.NS_val]
+  unfold DnsEffect.Responder.Resolve.takenB PickOk
+  by_cases ns : r.kind = responder.store.NS
+  · obtain rfl := DnsEffect.Lib.ok_inj (hc.symm.trans (hb ns))
+    cases pick <;> simp [isNs, ns, ← hcv]
+  · cases pick <;> simp [isNs, ns]
+
+/-- A pass goes past a row once the row's target, if the pass takes it, has its addresses. -/
+theorem PassKeeps.past {use : Dns.RR → Prop} {pick : responder.resolve.Pick} {A NS : List Dns.RR} {fr n : Nat} {L : Secs}
+    (kept : PassKeeps use pick A NS fr n L) (hn : n < (A ++ NS).length)
+    (new : ∀ nm six, Dns.additionalTarget (A ++ NS)[n] = some (nm, six) → PickOk pick (A ++ NS)[n] nm → AddrAt use L (A ++ NS)[n] nm six) :
+    PassKeeps use pick A NS fr (n + 1) L where
+  __ := kept
+  targets j hj h1 h2 := by
+    by_cases hjn : j = n
+    · subst hjn; exact new
+    · exact kept.targets j hj h1 (by omega)
 
 /-- `addresses`' walk over rows `n` to `upto` of the answer and authority
 sections: every RR there whose target the pass takes has its addresses in
@@ -372,41 +376,26 @@ theorem addresses_walk_addrs (MI : responder.Memory M Z R B O S X) (hlaw : DnsRe
       DnsResponderLookupNegative.AInv MI config held ph A s rp →
       rank ph ≤ rank (pickPart pick) → fr.val ≤ n.val → UsableNow MI s = use →
       (∀ L, Built MI s rp L → PassKeeps use pick A NS fr.val n.val L ∧ Q L) →
-      DnsEffect.Responder.Resolve.Addresses.Walk MI upto pick s rp n r s' rp' →
+      DnsEffect.Responder.Resolve.Addresses.Walk MI fr upto pick s rp n r s' rp' →
       r = .Ok () → ∀ L, Built MI s' rp' L → PassKeeps use pick A NS fr.val upto.val L ∧ Q L := by
-  -- row `n` of the sections is the RR `(A ++ NS)[n]`; a pass past it keeps `PassKeeps` once its target,
-  -- if the pass takes it, has its addresses
-  have hrow : ∀ ph (s : responder.Server M Z R B O S X) (rp : responder.write.Reply) (n : Usize)
+  -- row `m` of the sections is the RR `(A ++ NS)[m]`
+  have hrow : ∀ ph (s : responder.Server M Z R B O S X) (rp : responder.write.Reply) (n m : Usize)
       (r : fictionet_proto_dns.dns_message.Record) (st : Slice U8),
       DnsResponderLookupNegative.AInv MI config held ph A s rp →
-      (∀ L, Built MI s rp L → PassKeeps use pick A NS fr.val n.val L ∧ Q L) → n.val < upto.val →
-      responder.write.Server.row MI s n = ok r →
+      (∀ L, Built MI s rp L → PassKeeps use pick A NS fr.val n.val L ∧ Q L) → m.val < upto.val →
+      responder.write.Server.row MI s m = ok r →
       MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st →
-      ∃ x, RowFlat (st.val.take rp.staged.val) r x ∧ ∀ L, PassKeeps use pick A NS fr.val n.val L →
-        (∀ nm six, Dns.additionalTarget x = some (nm, six) → PickOk pick x nm → AddrAt use L x nm six) →
-        PassKeeps use pick A NS fr.val (n.val + 1) L := by
-    intro ph s rp n r st hI hP hnu read view
+      ∃ hx : m.val < (A ++ NS).length, RowFlat (st.val.take rp.staged.val) r (A ++ NS)[m.val] := by
+    intro ph s rp n m r st hI hP hmu read view
     obtain ⟨L0, hr0⟩ := hI.rows
     have hb0 := hr0.built; have hLA := hr0.an
     have hLN := (hP L0 hb0).1.ns
     obtain ⟨st0, rows, _hba⟩ := id hb0; have hst := _hba.stage_ref; have hrows := _hba.sections_ref
     rw [hst, ok.injEq] at view; subst view
-    have hnA : n.val < L0.an.length + L0.ns.length := by rw [hLA, hLN]; omega
-    obtain ⟨hnr, hx0, hflat0⟩ := row_of_secs hst hrows hb0 n.val hnA
-    have hX : L0.an ++ L0.ns = A ++ NS := by rw [hLA, hLN]
-    obtain ⟨hx, hflat⟩ : ∃ hx : n.val < (A ++ NS).length,
-        RowFlat (st0.val.take rp.staged.val) (rows.val[n.val]'hnr) ((A ++ NS)[n.val]'hx) := by
-      rw [← hX]; exact ⟨hx0, hflat0⟩
-    have hrs := row_spec MI s rows hrows n (by simpa [Slice.length] using hnr)
-    rw [hrs, ok.injEq] at read
-    subst read
-    refine ⟨(A ++ NS)[n.val]'hx, hflat, ?_⟩
-    intro L h hnew
-    refine { h with targets := fun j hj h1 h2 nm six hat hp => ?_ }
-    by_cases hjn : j = n.val
-    · subst hjn
-      exact hnew nm six hat hp
-    · exact h.targets j hj h1 (by omega) nm six hat hp
+    obtain ⟨hnr, hx0, hflat0⟩ := row_of_secs hst hrows hb0 m.val (by rw [hLA, hLN]; omega)
+    rw [row_spec MI s rows hrows m (by simpa [Slice.length] using hnr), ok.injEq] at read
+    subst read hLA hLN
+    exact ⟨hx0, hflat0⟩
   intro ph s rp n r s' rp' hI hph hfn huse hP w
   induction w generalizing ph with
   | done past =>
@@ -416,25 +405,51 @@ theorem addresses_walk_addrs (MI : responder.Memory M Z R B O S X) (hlaw : DnsRe
   | @noTarget s s' rp rp' n n1 r0 res at_ step rest ih =>
     cases at_ with
     | @none st lt read view target =>
-      obtain ⟨x, hflat, extend⟩ := hrow ph s rp n r0 _ hI hP lt read view
+      obtain ⟨hx, hflat⟩ := hrow ph s rp n n r0 _ hI hP lt read view
       have hmax := DnsResponderLookupFrame.slice_len_le st
       refine ih ph hI hph (by omega) huse (fun L hb => ?_)
       rw [step]
-      exact ⟨extend L (hP L hb).1 fun nm six hat _ => (target_of_none hflat hmax target hat).elim, (hP L hb).2⟩
+      exact ⟨(hP L hb).1.past hx fun nm six hat _ => (target_of_none hflat hmax target hat).elim, (hP L hb).2⟩
   | @notTaken s s' rp rp' n n1 t six inside r0 res at_ notTaken step rest ih =>
     cases at_ with
     | @some st _ _ _ lt read view target below =>
-      obtain ⟨x, hflat, extend⟩ := hrow ph s rp n r0 _ hI hP lt read view
+      obtain ⟨hx, hflat⟩ := hrow ph s rp n n r0 _ hI hP lt read view
       have hmax := DnsResponderLookupFrame.slice_len_le st
       refine ih ph hI hph (by omega) huse (fun L hb => ?_)
       rw [step]
-      refine ⟨extend L (hP L hb).1 fun nm six hat hp => ?_, (hP L hb).2⟩
-      rw [(taken_of hflat hmax pick target below hat hp).1] at notTaken
-      cases notTaken
-  | @taken s s1 s' rp rp1 rp' n n1 t six inside r0 res at_ taken addrs step rest ih =>
+      refine ⟨(hP L hb).1.past hx fun nm six hat hp => ?_, (hP L hb).2⟩
+      obtain ⟨takes, -, hnv, hatn⟩ := taken_of hflat hmax pick target below hat
+      -- an earlier row `m` of the pass has the target, so the reply has its addresses
+      obtain ⟨m, hm⟩ | ⟨no, -⟩ := ((DnsEffect.Responder.Resolve.looked_up_effect ..).mp (notTaken (takes.mpr hp))).firstHit
+      swap
+      · cases no
+      obtain ⟨-, seen⟩ := hm.answer
+      have hmn := hm.lt
+      cases seen with
+      | target readM same wanted viewM names =>
+        rw [view, ok.injEq] at viewM; subst viewM
+        obtain ⟨p, atM, found⟩ := DnsEffect.Responder.Resolve.Addresses.At.of_wanted (stop := upto) (by omega) readM wanted
+        cases atM with
+        | none => cases found
+        | @some _ _ _ insideM _ _ viewM targetM belowM =>
+          rw [view, ok.injEq] at viewM; subst viewM
+          obtain ⟨hxm, hflatM⟩ := hrow ph s rp n m _ _ hI hP (by omega) readM view
+          have cls : (A ++ NS)[m.val].rclass.val = (A ++ NS)[n.val].rclass.val := by
+            rw [hflatM.class_eq, hflat.class_eq, same.2]
+          obtain ⟨other, hatM⟩ := target_of_same_kind hflatM targetM (by rw [hflatM.type_eq, hflat.type_eq, same.1]) cls hflat.rdata_fits hat
+          obtain ⟨takesM, -, hov, hato⟩ := taken_of hflatM hmax pick targetM belowM hatM
+          obtain ⟨takenM, rfl, -⟩ : DnsEffect.Responder.Resolve.takenB pick _ insideM = true ∧ _ ∧ _ := by
+            simpa [DnsEffect.Responder.Resolve.Addresses.wantedOf, Option.map_eq_some_iff, Option.filter_eq_some_iff] using found
+          obtain ⟨_, dropM⟩ := drop_of_at hato
+          obtain ⟨_, drop⟩ := drop_of_at hatn
+          obtain ⟨_, run, equal⟩ := DnsEngineNames.zones_same_name_rfc st st _ _ other nm _ _ hov hnv dropM drop
+          have equal := equal.mp (DnsEffect.Lib.ok_inj (run.symm.trans names))
+          exact fun a ha hn hc => (hP L hb).1.targets m.val hxm hm.from_i hmn other six hatM (takesM.mp takenM) a ha
+            (eqv_trans hn (eqv_symm equal)) (hc.trans (Fin.ext cls.symm))
+  | @taken s s1 s' rp rp1 rp' n n1 t six inside r0 res at_ taken fresh addrs step rest ih =>
     cases at_ with
     | @some st _ _ _ lt read view target below =>
-      obtain ⟨x, hflat, extend⟩ := hrow ph s rp n r0 _ hI hP lt read view
+      obtain ⟨hx, hflat⟩ := hrow ph s rp n n r0 _ hI hP lt read view
       have hmax := DnsResponderLookupFrame.slice_len_le st
       have hg := hI.good
       have hgp := DnsResponderLookupBuilt.addrPart_glueOf pick
@@ -450,13 +465,13 @@ theorem addresses_walk_addrs (MI : responder.Memory M Z R B O S X) (hlaw : DnsRe
       have keeps := (addresses_of_moves MI hlaw _ Ls s rp _ _ _ _ le_rfl hLs addrs).keeps
       refine ih _ I1 le_rfl (by omega) ((usableNow_keeps keeps).trans huse) (fun L hb => ?_)
       rw [step]
-      refine ⟨extend L (hkeep rfl L hb).1 fun nm six' hat hp => ?_, (hkeep rfl L hb).2⟩
-      obtain ⟨-, hsix, hnv, hatn⟩ := taken_of hflat hmax pick target below hat hp
+      refine ⟨(hkeep rfl L hb).1.past hx fun nm six' hat _ => ?_, (hkeep rfl L hb).2⟩
+      obtain ⟨-, hsix, hnv, hatn⟩ := taken_of hflat hmax pick target below hat
       rw [← hsix]
       have hA := addresses_of_addrs MI hlaw hI hRC _ _ _ _ (by rw [hgp]; exact hph) nm hnv
         (fun st' hst' => by rw [view, ok.injEq] at hst'; subst hst'; exact hatn) addrs rfl L hb
       exact huse ▸ addrAt_of MI hA (DnsResponderStore.recordRows_length MI (hg.toW MI none)) hflat.class_eq
-  | full at_ taken addrs => exact fun h => by cases h
+  | full at_ taken fresh addrs => exact fun h => by cases h
 
 /-- `additional`: every RR of the answer section `A` with an additional
 section target has the target's addresses in the reply after it, and the

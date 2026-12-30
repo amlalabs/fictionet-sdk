@@ -796,15 +796,8 @@ impl<M: Memory> Server<M> {
         let mut n = from;
         while n < to {
             let r = self.row(n);
-            let stage = self.arenas.stage.as_ref();
-            if let Some((t, six)) = target(r.kind, stage, r.data.start) {
-                let inside = (r.kind == NS) & zones::below(stage, t, stage, r.name.wire.start);
-                let taken = match pick {
-                    Pick::Glue => inside,
-                    Pick::NotGlue => !inside,
-                    Pick::All => true,
-                };
-                if taken {
+            if let Some((t, six)) = self.wanted(&r, pick) {
+                if !self.looked_up(from, n, pick, &r, t) {
                     let glue = matches!(pick, Pick::Glue);
                     self.addresses_of(reply, t, six, r.class, glue)?;
                 }
@@ -812,6 +805,43 @@ impl<M: Memory> Server<M> {
             n += 1;
         }
         Ok(())
+    }
+
+    /// Where the target of the staged record `r` starts, and whether its AAAA
+    /// records are wanted too, when `pick` takes it.
+    fn wanted(&self, r: &Record, pick: Pick) -> Option<(usize, bool)> {
+        let stage = self.arenas.stage.as_ref();
+        let Some((t, six)) = target(r.kind, stage, r.data.start) else {
+            return None;
+        };
+        let inside = r.kind == NS && zones::below(stage, t, stage, r.name.wire.start);
+        let taken = match pick {
+            Pick::Glue => inside,
+            Pick::NotGlue => !inside,
+            Pick::All => true,
+        };
+        if taken { Some((t, six)) } else { None }
+    }
+
+    /// Whether a record in rows `from` to `to`, of the TYPE and class of `r`,
+    /// has the target of `r` too, the name at `t` in the stage, and `pick`
+    /// takes it. The pass has then added the addresses already, and need not
+    /// search for them again.
+    fn looked_up(&self, from: usize, to: usize, pick: Pick, r: &Record, t: usize) -> bool {
+        let mut n = from;
+        while n < to {
+            let earlier = self.row(n);
+            if earlier.kind == r.kind && earlier.class == r.class {
+                if let Some((u, _)) = self.wanted(&earlier, pick) {
+                    let stage = self.arenas.stage.as_ref();
+                    if zones::same_name(stage, u, stage, t) {
+                        return true;
+                    }
+                }
+            }
+            n += 1;
+        }
+        false
     }
 
     /// The A (and with `six`, AAAA) records held for the name at `t` in the

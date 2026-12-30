@@ -98,10 +98,10 @@ theorem addresses_of_x (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponde
 
 /-- The walk of `addresses` keeps `XK`. -/
 theorem addresses_walk_x (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config : responder.Config} {held : List Dns.RR} {upto : Usize} {pick : responder.resolve.Pick}
+    {config : responder.Config} {held : List Dns.RR} {start upto : Usize} {pick : responder.resolve.Pick}
     (N : List Dns.RR) {ph : responder.resolve.Part} {s : responder.Server M Z R B O S X}
     {rp : responder.write.Reply} {n : Usize} {r s' rp'}
-    (w : DnsEffect.Responder.Resolve.Addresses.Walk MI upto pick s rp n r s' rp') :
+    (w : DnsEffect.Responder.Resolve.Addresses.Walk MI start upto pick s rp n r s' rp') :
     Inv MI config held ph s rp → rank ph ≤ rank (pickPart pick) → XK MI s rp N → r = .Ok () →
       XK MI s' rp' N := by
   have hgp := DnsResponderLookupBuilt.addrPart_glueOf pick
@@ -109,14 +109,14 @@ theorem addresses_walk_x (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespon
   | done past => exact fun _ _ hq _ => hq
   | noTarget at_ step rest ih => exact ih
   | notTaken at_ notTaken step rest ih => exact ih
-  | taken at_ taken addrs step rest ih =>
+  | taken at_ taken fresh addrs step rest ih =>
     intro hI hph hq
     obtain ⟨hs1, hI1⟩ := addresses_of_inv MI hlaw hI _ _ _ _ (by rw [hgp]; exact hph) addrs
     have Q1 := addresses_of_x MI hlaw hI _ _ _ _ (by rw [hgp]; exact hph) N hq addrs rfl
     have I1 := hI1 rfl
     rw [hgp] at I1
     exact ih I1 le_rfl Q1
-  | full at_ taken addrs => exact fun _ _ _ h => by cases h
+  | full at_ taken fresh addrs => exact fun _ _ _ h => by cases h
 
 /-- `additional` from a reply with nothing past the answer section: nothing
 in the authority section, no two copies among the other addresses. -/

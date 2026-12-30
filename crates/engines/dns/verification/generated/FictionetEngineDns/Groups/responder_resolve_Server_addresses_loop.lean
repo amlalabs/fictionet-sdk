@@ -3,13 +3,13 @@ module
 public import Aeneas
 public import FictionetEngineDns.Groups.responder_Arenas
 public import FictionetEngineDns.Groups.responder_ZoneRow
-public import FictionetEngineDns.Groups.zones_below
 public import FictionetEngineDns.Groups.responder_resolve_Pick
 public import FictionetEngineDns.Groups.responder_resolve_Full
-public import FictionetEngineDns.Groups.responder_store_NS
 public import FictionetEngineDns.Groups.responder_write_AnyAnswer
 public import FictionetEngineDns.Groups.responder_write_Server_row
 public import FictionetEngineDns.Groups.responder_resolve_Server_addresses_of_loop
+public import FictionetEngineDns.Groups.responder_resolve_Server_wanted
+public import FictionetEngineDns.Groups.responder_resolve_Server_looked_up_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -38,7 +38,7 @@ def responder.resolve.Server.addresses_loop
   Clause0_Sections)
   (self : responder.Server M Clause0_Zones Clause0_Records Clause0_Blocked
   Clause0_Octets Clause0_Stage Clause0_Sections)
-  (reply : responder.write.Reply) («to» : Std.Usize)
+  (reply : responder.write.Reply) («from» : Std.Usize) («to» : Std.Usize)
   (pick : responder.resolve.Pick) (n : Std.Usize) :
   Result ((core.result.Result Unit responder.resolve.Full) × (responder.Server
     M Clause0_Zones Clause0_Records Clause0_Blocked Clause0_Octets
@@ -47,26 +47,22 @@ def responder.resolve.Server.addresses_loop
   if n < «to»
   then
     let r ← responder.write.Server.row MemoryInst self n
-    let stage ←
-      MemoryInst.coreconvertAsRefSelf_StageSliceU8Inst.as_ref self.arenas.stage
-    let o ← responder.resolve.target r.kind stage r.data.start
+    let o ← responder.resolve.Server.wanted MemoryInst self r pick
     match o with
     | none =>
       let n1 ← n + 1#usize
-      responder.resolve.Server.addresses_loop MemoryInst self reply «to» pick
-        n1
+      responder.resolve.Server.addresses_loop MemoryInst self reply «from»
+        «to» pick n1
     | some p =>
       let (t, six) := p
-      let b ← zones.below stage t stage r.name.wire.start
-      let taken ←
-        match pick with
-        | responder.resolve.Pick.Glue =>
-          ok ((r.kind = responder.store.NS) && b)
-        | responder.resolve.Pick.NotGlue =>
-          ok (¬ ((r.kind = responder.store.NS) && b))
-        | responder.resolve.Pick.All => ok true
-      if taken
+      let b ←
+        responder.resolve.Server.looked_up MemoryInst self «from» n pick r t
+      if b
       then
+        let n1 ← n + 1#usize
+        responder.resolve.Server.addresses_loop MemoryInst self reply «from»
+          «to» pick n1
+      else
         let glue ←
           match pick with
           | responder.resolve.Pick.Glue => ok true
@@ -80,16 +76,12 @@ def responder.resolve.Server.addresses_loop
         | core.ops.control_flow.ControlFlow.Continue _ =>
           let n1 ← n + 1#usize
           responder.resolve.Server.addresses_loop MemoryInst self1 reply1
-            «to» pick n1
+            «from» «to» pick n1
         | core.ops.control_flow.ControlFlow.Break residual =>
           let r2 ←
             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
               Unit (core.convert.FromSame responder.resolve.Full) residual
           ok (r2, self1, reply1)
-      else
-        let n1 ← n + 1#usize
-        responder.resolve.Server.addresses_loop MemoryInst self reply «to»
-          pick n1
   else ok (core.result.Result.Ok (), self, reply)
 partial_fixpoint
 
@@ -110,7 +102,7 @@ def responder.resolve.Server.addresses
     M Clause0_Zones Clause0_Records Clause0_Blocked Clause0_Octets
     Clause0_Stage Clause0_Sections) × responder.write.Reply)
   := do
-  responder.resolve.Server.addresses_loop MemoryInst self reply «to» pick
-    «from»
+  responder.resolve.Server.addresses_loop MemoryInst self reply «from» «to»
+    pick «from»
 
 end fictionet_engine_dns

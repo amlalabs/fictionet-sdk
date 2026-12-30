@@ -822,10 +822,10 @@ theorem addresses_of_ainv (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespo
 
 /-- `addresses`' walk keeps `AInv`. -/
 theorem addresses_walk_ainv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config : responder.Config} {held : List Dns.RR} {A : List Dns.RR} (upto : Usize) (pick : responder.resolve.Pick) :
+    {config : responder.Config} {held : List Dns.RR} {A : List Dns.RR} {start : Usize} (upto : Usize) (pick : responder.resolve.Pick) :
     ∀ ph (s : responder.Server M Z R B O S X) (rp : responder.write.Reply) (n : Usize) r s' rp',
       AInv MI config held ph A s rp → rank ph ≤ rank (pickPart pick) →
-      DnsEffect.Responder.Resolve.Addresses.Walk MI upto pick s rp n r s' rp' →
+      DnsEffect.Responder.Resolve.Addresses.Walk MI start upto pick s rp n r s' rp' →
       SameHead rp rp' ∧ (r = .Ok () → AInv MI config held (pickPart pick) A s' rp') := by
   intro ph s rp n r s' rp' hI hph w
   revert hI hph
@@ -833,14 +833,14 @@ theorem addresses_walk_ainv (MI : responder.Memory M Z R B O S X) (hlaw : DnsRes
   | done past => intro hI hph; exact ⟨SameHead.refl _, fun _ => hI.mono hph⟩
   | noTarget at_ step rest ih => intro hI hph; exact ih ph hI hph
   | notTaken at_ notTaken step rest ih => intro hI hph; exact ih ph hI hph
-  | taken at_ taken addrs step rest ih =>
+  | taken at_ taken fresh addrs step rest ih =>
     intro hI hph
     obtain ⟨hs1, hI1⟩ := addresses_of_ainv MI hlaw hI _ _ _ _ (by rw [addrPart_glueOf]; exact hph) addrs
     have I1 := hI1 rfl
     rw [addrPart_glueOf] at I1
     obtain ⟨hs, hr⟩ := ih _ I1 le_rfl
     exact ⟨hs1.trans hs, hr⟩
-  | full at_ taken addrs =>
+  | full at_ taken fresh addrs =>
     intro hI hph
     obtain ⟨hs1, -⟩ := addresses_of_ainv MI hlaw hI _ _ _ _ (by rw [addrPart_glueOf]; exact hph) addrs
     exact ⟨hs1, fun h => by cases h⟩
