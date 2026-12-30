@@ -314,3 +314,32 @@ fn a_connection_that_writes_seldom_has_its_turn_beside_busy_ones() {
         assert_eq!(busy, [24; 3], "{full} full polls: {turns:?}");
     }
 }
+
+/// RFC 5681 4.1: after a time without text, cwnd falls to the initial window "before beginning
+/// transmission". That is when the text is first given to the device. As it goes on waiting for a
+/// full one, a poll in between changes nothing.
+#[test]
+fn a_poll_of_a_full_device_does_not_lower_the_congestion_window() {
+    let went = |between: &[i64]| {
+        let mut run = Run {
+            host: Host::new(),
+            polls: 1,
+        };
+        let (stream, port, nxt) = run.host.open(0, 0xffff);
+        run.write(&stream, 4 * 536);
+        assert_eq!(run.host.poll(1).len(), 4);
+        (run.host.wire.rx).push(peer(port, ISS + 1, nxt + 4 * 536, ACK, 0xffff, b""));
+        run.host.poll(1);
+        run.write(&stream, 6 * 536);
+        run.full(10);
+        run.full(1100);
+        for &at in between {
+            run.full(at);
+        }
+        run.full(3300);
+        run.goes(3310)
+    };
+    let none = went(&[]);
+    assert_eq!(none[0].1.len(), 5);
+    assert_eq!(went(&[2200]), none);
+}
