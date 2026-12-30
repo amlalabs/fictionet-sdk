@@ -45,10 +45,12 @@ namespace StackAccept
 /-- An IPv4 packet with an ICMP message. -/
 def isIcmp4 (frame : List U8) : Bool := octet frame 0 / 16 = 4 ∧ octet frame 9 = 1
 
-/-- `a` is another host on a network of the interface: no address of ours, and not the first or the last
-address of the network (RFC 1122 3.2.1.3). -/
+/-- `a` is another host on a network of the interface: no address of ours, not the first or the last address of the network
+(RFC 1122 3.2.1.3), and not 169.254.255.255, the broadcast address of the Link-Local prefix (RFC 3927 2.6.2), which a wider
+network may take in. -/
 def Neighbour (held : List (Nat × Nat)) (a : Nat) : Prop :=
-  a / 2 ^ 24 ≠ 0 ∧ a / 2 ^ 24 ≠ 127 ∧ a / 2 ^ 24 < 224 ∧ a ∉ held.map Prod.fst ∧ (∃ c ∈ held, Shares false c a) ∧
+  a / 2 ^ 24 ≠ 0 ∧ a / 2 ^ 24 ≠ 127 ∧ a / 2 ^ 24 < 224 ∧ a ≠ 0xA9FEFFFF ∧ a ∉ held.map Prod.fst ∧
+    (∃ c ∈ held, Shares false c a) ∧
     ∀ c ∈ held, Shares false c a → c.2 < 31 → a % 2 ^ (32 - c.2) ≠ 0 ∧ a % 2 ^ (32 - c.2) ≠ 2 ^ (32 - c.2) - 1
 
 /-- A whole IPv4 packet of at most `most` octets from a neighbour to an address of ours, with a right header

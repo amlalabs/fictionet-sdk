@@ -373,10 +373,12 @@ def DirectedBroadcast (addressing : iface.Addressing) (a : addresses.Address) : 
     valueOf a % 2 ^ (32 - c.2) = 2 ^ (32 - c.2) - 1
 
 /-- The host takes packets that the peer of `d` sends to it: it holds the address they go to, and the peer's is neither
-one of its own nor the broadcast address of one of its networks ("A host MUST silently discard an incoming datagram
-containing an IP source address that is invalid by the rules of this section", RFC 1122 3.2.1.3). -/
+one of its own nor the broadcast address of one of its networks or of the Link-Local prefix, 169.254.255.255 (RFC 3927 2.6.2;
+"A host MUST silently discard an incoming datagram containing an IP source address that is invalid by the rules of this
+section", RFC 1122 3.2.1.3). -/
 def TakesFrom (addressing : iface.Addressing) (d : Dial) : Prop :=
-  HoldsNow addressing d.source ∧ ¬ HoldsNow addressing d.remote.address ∧ ¬ DirectedBroadcast addressing d.remote.address
+  HoldsNow addressing d.source ∧ ¬ HoldsNow addressing d.remote.address ∧ ¬ DirectedBroadcast addressing d.remote.address ∧
+    ¬ (isV6 d.remote.address = false ∧ valueOf d.remote.address = 0xA9FEFFFF)
 
 /-- The clock in whole milliseconds. -/
 def msOf (now : Int) : Nat := min (now.toNat / 1000) (U64.max - 1)
