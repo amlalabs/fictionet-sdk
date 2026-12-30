@@ -121,6 +121,9 @@ fn account(user: &Buf) -> bool {
 pub struct TestWorld {
     pub plans: Vec<Vec<Method>>,
     pub group: Rc<Cell<Option<Group>>>,
+    /// How many hold the first granted listener's address while the world is
+    /// asked about a port.
+    pub holders: Rc<Cell<usize>>,
     pub host_allowed: bool,
     pub login_allowed: bool,
     /// `Codec.sendPayloadLimit`; a test lowers it to stand for new framing
@@ -333,6 +336,9 @@ impl World<Buf> for TestWorld {
         bound.as_ref() == address.as_ref()
     }
     fn port_available(&self, granted: &[Forward<Buf>], _: &Buf, port: u32) -> bool {
+        if let Some(first) = granted.first() {
+            self.holders.set(Rc::strong_count(&first.address.data));
+        }
         granted.iter().all(|f| f.port != port)
     }
     fn send_valid(&self, _: &Msg<Buf, u64>) -> bool {
@@ -438,6 +444,7 @@ pub fn server() -> Server {
         world: TestWorld {
             plans: vec![vec![Method::Password]],
             group: Rc::new(Cell::new(None)),
+            holders: Rc::new(Cell::new(0)),
             host_allowed: true,
             login_allowed: true,
             payload_limit_bytes: 32768,

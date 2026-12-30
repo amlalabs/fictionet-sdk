@@ -689,6 +689,29 @@ fn dynamic_forward_reports_allocated_port() {
     assert!(e.local_forwards().get(0).is_some_and(|f| f.port == 2222));
 }
 
+/// The world is asked about a port with the engine's own list of listeners,
+/// not a copy of it for each request.
+#[test]
+fn a_forward_request_copies_no_listener() {
+    let s = server();
+    let holders = s.world.holders.clone();
+    let mut e = s.connected();
+    for port in [2222, 2223] {
+        let addr = b(b"localhost");
+        global(&mut e, true, GlobalReq::TcpipForward { addr, port });
+        accepted(
+            &mut e,
+            Command::AnswerGlobal {
+                accepted: true,
+                allocated: 0,
+            },
+        );
+        notices(&mut e);
+    }
+    assert_eq!(e.local_forwards().len(), 2);
+    assert_eq!(holders.get(), 1);
+}
+
 /// RFC 4254 section 7.1: allocating a reserved port for a zero-port reply is forbidden.
 #[test]
 fn dynamic_forward_does_not_allocate_a_privileged_port() {
