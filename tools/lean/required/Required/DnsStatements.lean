@@ -2,12 +2,13 @@ import DnsEngine.Top.Loaded.Answer
 import DnsEngine.Top.Loaded.Given
 import DnsEngine.Top.Loaded.Loads
 import DnsEngine.Top.Loaded.Refused
+import DnsEngine.Top.Loaded.Replies
 import DnsEngine.Top.Loaded.Returns
 import DnsEngine.Top.Loaded.Stream
 import DnsEngine.Top.Loaded.Truncated
 import StatementPin
 
-/-! The pins of the seven statements about a DNS server that a program has loaded, and of the server that one of them is proved for: for each
+/-! The pins of the eight statements about a DNS server that a program has loaded, and of the server that one of them is proved for: for each
 file that has a part of their text, the hash of the definitions they rest on there, outside the translation of the Rust. A change to one of
 them fails this file, and the new pin goes in with the commit that changes the text. -/
 
@@ -100,6 +101,18 @@ DnsEngine.Top.Loaded.Refused 11284034057860421364
 -/
 #guard_msgs in
 #statement_pin DnsLoaded.RefusedForAReason
+
+/--
+info: Dns.Spec.ProtoSpec 15824472854934379051
+DnsEngine.Effect.Names.NameBytes 8861951970449376592
+DnsEngine.Inv.Responder.Run 17355645823649211344
+DnsEngine.Top.Loaded.Calls 16965347309441231302
+DnsEngine.Top.Loaded.Replies 5627993351535497065
+DnsEngine.Top.Loaded.Returns 3220806622221257395
+DnsEngine.Top.Loaded.Stream 17540618826458733533
+-/
+#guard_msgs in
+#statement_pin DnsLoaded.RepliesToEveryQuery
 
 /--
 info: DnsEngine.Top.Loaded.Calls 12569852778265477851
