@@ -2981,3 +2981,30 @@ fn an_error_behind_an_unread_chunk_cannot_hold_the_connection_open() {
     assert!(wake.is_some_and(|due| due <= Time(31)));
     assert!(matches!(server.give_above(), Some(Event::Closed)));
 }
+
+#[test]
+fn the_first_octets_of_a_response_restart_the_idle_clock() {
+    let mut settings = config();
+    settings.idle_timeout = Some(30);
+    let opened = Time(10_000);
+    let mut client = Engine::new(opened, settings, false, AppKnowledge, NoClock).unwrap();
+    let get = request("GET", "/", &pairs(&[("Host", "h")]), &Body::None, false);
+    assert!(client.take_above(opened, get).is_ok());
+    assert!(matches!(
+        client.give_below(),
+        Some(StreamCommand::Write { .. })
+    ));
+    assert_eq!(client.wake(), Some(Time(10_030)));
+    let part = StreamEvent::Data {
+        span: Octets::new(Buf::of(b"HTTP/1.1 204 No")),
+    };
+    assert!(client.take_below(Time(10_029), part).is_ok());
+    assert!(!client.holds_up());
+    assert_eq!(client.wake(), Some(Time(10_059)));
+    assert!(!client.step(Time(10_058)));
+    assert!(client.step(Time(10_059)));
+    assert!(matches!(
+        client.give_below(),
+        Some(StreamCommand::FinishWrite)
+    ));
+}
