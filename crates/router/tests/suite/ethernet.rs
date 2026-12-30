@@ -818,9 +818,7 @@ fn an_old_packet_behind_a_failed_lookup_does_not_wait_past_a_second() {
     // Queue a resolved packet ahead of a second packet for B while port 1 takes
     // no frames, so the second packet stays unasked with timestamp now + 2000.
     r.wire(1).room = 0;
-    r.wire(0)
-        .received
-        .push_back(packet4(A, known, 100, 0, 64));
+    r.wire(0).received.push_back(packet4(A, known, 100, 0, 64));
     r.wire(0).received.push_back(p_b);
     r.router.poll(at_ms(now + 2_000));
 
@@ -833,4 +831,123 @@ fn an_old_packet_behind_a_failed_lookup_does_not_wait_past_a_second() {
     let counts = r.router.counts(0).unwrap();
     assert_eq!(counts.forwarded, 1);
     assert_eq!(counts.no_answer, 2);
+}
+
+fn solicited_na_frame(src: u128, dst: u128, mac: [u8; 6]) -> Vec<u8> {
+    let mut na = vec![136, 0, 0, 0, 0x60, 0, 0, 0];
+    na.extend(src.to_be_bytes());
+    na.extend([2, 1]);
+    na.extend(mac);
+    let sum = checksum6(&src.to_be_bytes(), &dst.to_be_bytes(), &na);
+    na[2..4].copy_from_slice(&sum.to_be_bytes());
+    let mut ip6 = vec![0x60, 0, 0, 0, 0, 32, 58, 255];
+    ip6.extend(src.to_be_bytes());
+    ip6.extend(dst.to_be_bytes());
+    ip6.extend(na);
+    frame(station(1), mac, 0x86dd, &ip6)
+}
+
+fn peer_ns_frame(src: u128, dst: u128, mac: [u8; 6]) -> Vec<u8> {
+    let mut ns = vec![135, 0, 0, 0, 0, 0, 0, 0];
+    ns.extend(dst.to_be_bytes());
+    ns.extend([1, 1]);
+    ns.extend(mac);
+    let sum = checksum6(&src.to_be_bytes(), &dst.to_be_bytes(), &ns);
+    ns[2..4].copy_from_slice(&sum.to_be_bytes());
+    let mut ip6 = vec![0x60, 0, 0, 0, 0, 32, 58, 255];
+    ip6.extend(src.to_be_bytes());
+    ip6.extend(dst.to_be_bytes());
+    ip6.extend(ns);
+    frame(station(1), mac, 0x86dd, &ip6)
+}
+
+#[test]
+fn a_fresh_lookup_does_not_keep_a_packet_from_an_earlier_lookup() {
+    let mut r = rig(&[IP, ETHERNET], vec![]);
+    let now = settled(&mut r);
+
+    let router1_ip = ula(1, 1);
+    let target_a = ula(1, 0x0a);
+    let neighbor_c = ula(1, 0x0c);
+    let peers_b: [u128; 7] = [
+        ula(1, 0x11),
+        ula(1, 0x12),
+        ula(1, 0x13),
+        ula(1, 0x14),
+        ula(1, 0x15),
+        ula(1, 0x16),
+        ula(1, 0x17),
+    ];
+
+    // Start the first lookup for target_a and let all three solicitations go out.
+    let pkt_a = packet6(A6, target_a, 100, 64);
+    r.give(now, 0, &pkt_a);
+    r.poll(now + 1_000);
+    r.poll(now + 2_000);
+
+    // Fill the other seven ND cache slots with reachable neighbors.
+    for &b in &peers_b {
+        r.wire(0).received.push_back(packet6(A6, b, 100, 64));
+    }
+    r.poll(now + 2_500);
+    for (idx, &b) in peers_b.iter().enumerate() {
+        let mac = [0x02, 0x00, 0x00, 0x00, 0x10, idx as u8 + 1];
+        r.wire(1)
+            .received
+            .push_back(solicited_na_frame(b, router1_ip, mac));
+    }
+    r.poll(now + 2_600);
+
+    // Queue a resolved neighbor ahead of [first target_a, C, second target_a]
+    // while port 1 refuses transmission, so all four stay unasked in the queue.
+    r.wire(1).room = 0;
+    r.wire(0)
+        .received
+        .push_back(packet6(A6, peers_b[1], 100, 64));
+    r.wire(0).received.push_back(pkt_a.clone());
+    r.wire(0)
+        .received
+        .push_back(packet6(A6, neighbor_c, 100, 64));
+    r.wire(0).received.push_back(pkt_a);
+    r.router.poll(at_ms(now + 2_999));
+
+    // At now + 3000 with port 1 unblocked, the first lookup fails into cooldown,
+    // the first queued packet waits on cooldown unasked, C evicts failed
+    // target_a, and the second queued packet starts a second lookup behind it.
+    r.wire(1).room = usize::MAX;
+    r.poll(now + 3_000);
+
+    // target_a answers the second lookup while port 1 refuses transmission, so
+    // the unasked packet and the asked packet both remain in the queue.
+    let target_mac = [0x02, 0x00, 0x00, 0x00, 0x00, 0x0a];
+    r.wire(1).room = 0;
+    r.wire(1)
+        .received
+        .push_back(solicited_na_frame(target_a, router1_ip, target_mac));
+    r.router.poll(at_ms(now + 3_050));
+
+    // After ReachableTime elapses, eight peer solicitations evict stale
+    // target_a. Port 1 accepts frames again, so the unasked packet starts a
+    // third lookup while the packet from the second lookup is still queued.
+    r.wire(1).room = usize::MAX;
+    for idx in 1..=8u8 {
+        let mac = [0x02, 0x00, 0x00, 0x00, 0x20, idx];
+        r.wire(1).received.push_back(peer_ns_frame(
+            ula(1, 0x20 + u64::from(idx)),
+            router1_ip,
+            mac,
+        ));
+    }
+    let before = r.router.counts(0).unwrap();
+    r.poll(now + 55_000);
+
+    // Answer the third lookup so whatever is waiting on it is forwarded.
+    r.wire(1)
+        .received
+        .push_back(solicited_na_frame(target_a, router1_ip, target_mac));
+    r.poll(now + 55_500);
+    let after = r.router.counts(0).unwrap();
+
+    assert_eq!(after.forwarded - before.forwarded, 1);
+    assert_eq!(after.full - before.full, 1);
 }
