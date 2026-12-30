@@ -119,16 +119,24 @@ fn option_values_no_message_may_carry_are_refused() {
     }
     assert_eq!(refused(config().vendor_class(&[])), BuildError::VendorClass);
     // RFC 2132 section 9.2: 0xffffffff means infinity.
+    const TOO_LONG: LeaseTime = LeaseTime::Ends(time::Duration::from_secs(u32::MAX as u64));
     assert_eq!(
-        refused(config().requested_lease(Duration::Seconds(u32::MAX))),
+        refused(config().requested_lease(TOO_LONG)),
         BuildError::RequestedLease {
-            seconds: u32::MAX,
+            seconds: u64::from(u32::MAX),
+            most: u32::MAX - 1
+        }
+    );
+    assert_eq!(
+        refused(config().lease_least(TOO_LONG)),
+        BuildError::LeaseLeast {
+            seconds: u64::from(u32::MAX),
             most: u32::MAX - 1
         }
     );
     assert!(
         config()
-            .requested_lease(Duration::Infinity)
+            .requested_lease(LeaseTime::NoEnd)
             .build::<Buf>(Time(0))
             .is_ok()
     );
@@ -149,7 +157,7 @@ fn option_values_no_message_may_carry_are_refused() {
 /// server" it knows: a host address.
 #[test]
 fn a_known_server_that_is_not_a_host_address_is_refused() {
-    for address in [BROADCAST, 0] {
+    for address in [Ipv4Addr::BROADCAST, Ipv4Addr::UNSPECIFIED] {
         assert_eq!(
             refused(config().known_server(address)),
             BuildError::KnownServer { address }
@@ -240,6 +248,8 @@ fn memory(size: Layout) -> Arenas<Buf, Slices> {
     }
 }
 
+const SERVERS: [Ipv4Addr; 2] = [SERVER, Ipv4Addr::new(192, 0, 2, 2)];
+
 /// A builder with every list set.
 fn with_lists() -> Builder<'static> {
     config()
@@ -247,7 +257,7 @@ fn with_lists() -> Builder<'static> {
         .request_list(&[1, 3, 6])
         .vendor_class(b"mine")
         .recognized_vendors(&[b"first", b"", b"third"])
-        .accept_servers(&[0xc000_0201, 0xc000_0202])
+        .accept_servers(&SERVERS)
         .require_options(&[1, 3])
         .defaults(&[Parameter {
             code: 23,
@@ -430,11 +440,11 @@ fn choosing_with_no_readable_offer_returns() {
 #[test]
 fn an_unreadable_joined_server_identifier_cannot_supply_a_server() {
     let (mut c, xid) = selecting();
-    let server = SERVER.to_be_bytes();
+    let server = SERVER.octets();
     let offer = server_message(
         2,
         xid,
-        ADDRESS,
+        ADDRESS.to_bits(),
         &[
             (54, &server[..2]),
             (54, &server[2..]),

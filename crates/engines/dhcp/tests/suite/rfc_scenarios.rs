@@ -5,17 +5,22 @@
 //! no dnsmasq or ISC code or policy is copied. Each test checks what the
 //! cited section requires, through the public step API.
 
+use std::net::Ipv4Addr;
+use std::time::Duration;
+
 use crate::support;
 
 use fictionet_engine_dhcp::{
-    ClientId, Command, Configuration, Duration, Lease, Notice, Output, Phase, ProbeResult, SendType,
+    ClientId, Command, Configuration, Lease, LeaseTime, Notice, Output, Phase, ProbeResult,
+    SendType,
 };
 use support::*;
 
 const HW: [u8; 6] = [2, 0, 0, 0, 0, 7];
-const ADDRESS: u32 = ip(10, 0, 0, 50);
-const SERVER: u32 = ip(10, 0, 0, 1);
-const OTHER_SERVER: u32 = ip(10, 0, 0, 2);
+const ADDRESS: Ipv4Addr = ip(10, 0, 0, 50);
+const NEXT_ADDRESS: Ipv4Addr = ip(10, 0, 0, 51);
+const SERVER: Ipv4Addr = ip(10, 0, 0, 1);
+const OTHER_SERVER: Ipv4Addr = ip(10, 0, 0, 2);
 
 fn offer(xid: u32, lease: u32) -> Reply {
     Reply::new(OFFER, xid, ADDRESS, HW)
@@ -31,7 +36,7 @@ fn ack(xid: u32, lease: u32) -> Reply {
 }
 
 /// The moment the address is withdrawn, running timers with no input.
-fn expiry(run: &mut Run, address: u32, horizon: u64) -> Option<u64> {
+fn expiry(run: &mut Run, address: Ipv4Addr, horizon: u64) -> Option<u64> {
     run.until(horizon, |o| stopped(o, address))
         .into_iter()
         .find(|(_, o)| stopped(o, address))
@@ -73,7 +78,7 @@ fn the_lease_runs_from_the_dhcprequest_not_the_dhcpdiscover() {
         for (new, window, answered) in cases {
             let cfg = config(HW)
                 .new_identifier_on_retry(new)
-                .collect_offers(std::time::Duration::from_millis(window));
+                .collect_offers(Duration::from_millis(window));
             let mut run = Run::new(cfg, draw);
             let (xid, sent) = slow_offer(&mut run, answered, 1000);
             run.receive(ack(xid, 1000).bytes());
@@ -116,8 +121,8 @@ fn a_short_lease_after_a_slow_offer_still_binds() {
 fn an_acceptable_offer_is_taken_after_many_unacceptable_ones() {
     for draw in ALL_DRAWS {
         let cfg = config(HW)
-            .lease_least(Duration::Seconds(1000))
-            .collect_offers(std::time::Duration::from_secs(1));
+            .lease_least(LeaseTime::Ends(Duration::from_secs(1000)))
+            .collect_offers(Duration::from_secs(1));
         let mut run = Run::new(cfg, draw);
         let xid = run.discover().xid;
         for _ in 0..5 {
@@ -252,7 +257,7 @@ fn node_specific_identifiers_are_compared_whole() {
         run.receive(ack(request.xid, 1000).option(61, &other).bytes());
         assert!(run.drain().is_empty());
         run.receive(
-            Reply::new(NAK, request.xid, 0, HW)
+            Reply::new(NAK, request.xid, Ipv4Addr::UNSPECIFIED, HW)
                 .server(SERVER)
                 .option(61, &other)
                 .bytes(),
@@ -273,7 +278,11 @@ fn a_nak_for_another_client_is_discarded() {
         let (xid, _) = slow_offer(&mut run, 1, 1000);
         let mut other = HW;
         other[5] ^= 0xff;
-        run.receive(Reply::new(NAK, xid, 0, other).server(SERVER).bytes());
+        run.receive(
+            Reply::new(NAK, xid, Ipv4Addr::UNSPECIFIED, other)
+                .server(SERVER)
+                .bytes(),
+        );
         assert_eq!(run.c.phase(), Phase::Requesting);
         assert!(run.drain().is_empty());
     }
@@ -293,9 +302,9 @@ fn options_split_over_several_instances_are_joined() {
             Reply::new(ACK, xid, ADDRESS, HW)
                 .server(SERVER)
                 .option(51, &lease[..2])
-                .option(6, &servers[0].to_be_bytes())
+                .option(6, &servers[0].octets())
                 .option(51, &lease[2..])
-                .option(6, &servers[1].to_be_bytes())
+                .option(6, &servers[1].octets())
                 .bytes(),
         );
         let cfg: Configuration<Buf> = run.clear(ADDRESS);
@@ -420,7 +429,7 @@ fn a_subnet_of_one_or_two_addresses_has_the_limited_broadcast_address() {
     // assigned to it." A subnet of one address has no other broadcast
     // address either.
     for (last, broadcast) in [
-        (252, ADDRESS | 3),
+        (252, ip(10, 0, 0, 51)),
         (254, ip(255, 255, 255, 255)),
         (255, ip(255, 255, 255, 255)),
     ] {
@@ -514,26 +523,26 @@ fn an_unanswered_reboot_does_not_revive_an_expired_lease() {
 /// section 4.1, RFC 2132 section 9.3, overload 3), as servers send when the
 /// options field is full: options first, then 'file', then 'sname'
 /// (RFC 3396 section 6 for an option split across them).
-fn overloaded_ack(xid: u32, lease: u32, dns: [u32; 2]) -> Vec<u8> {
+fn overloaded_ack(xid: u32, lease: u32, dns: [Ipv4Addr; 2]) -> Vec<u8> {
     let mut b = vec![0; 236];
     b[0..3].copy_from_slice(&[2, 1, 6]);
     b[4..8].copy_from_slice(&xid.to_be_bytes());
-    b[16..20].copy_from_slice(&ADDRESS.to_be_bytes());
+    b[16..20].copy_from_slice(&ADDRESS.octets());
     b[28..34].copy_from_slice(&HW);
     // 'file' (octets 108..236): the lease time and the first DNS server.
     let mut file = vec![51, 4];
     file.extend_from_slice(&lease.to_be_bytes());
     file.extend_from_slice(&[6, 4]);
-    file.extend_from_slice(&dns[0].to_be_bytes());
+    file.extend_from_slice(&dns[0].octets());
     file.push(255);
     b[108..108 + file.len()].copy_from_slice(&file);
     // 'sname' (octets 44..108): the second DNS server.
     let mut sname = vec![6, 4];
-    sname.extend_from_slice(&dns[1].to_be_bytes());
+    sname.extend_from_slice(&dns[1].octets());
     sname.push(255);
     b[44..44 + sname.len()].copy_from_slice(&sname);
     b.extend_from_slice(&[99, 130, 83, 99, 53, 1, ACK, 52, 1, 3, 54, 4]);
-    b.extend_from_slice(&SERVER.to_be_bytes());
+    b.extend_from_slice(&SERVER.octets());
     b.push(255);
     b.resize(300, 0);
     b
@@ -563,7 +572,7 @@ fn options_overloaded_into_file_and_sname_are_read() {
 }
 
 /// The address changes the client told its host of.
-fn changes(outputs: &[Output<Buf>]) -> Vec<(u32, u32)> {
+fn changes(outputs: &[Output<Buf>]) -> Vec<(Ipv4Addr, Ipv4Addr)> {
     outputs
         .iter()
         .filter_map(|o| match o {
@@ -574,7 +583,7 @@ fn changes(outputs: &[Output<Buf>]) -> Vec<(u32, u32)> {
 }
 
 /// From the next DHCPDISCOVER to a DHCPREQUEST for `address`: its identifier.
-fn requested(run: &mut Run, address: u32) -> u32 {
+fn requested(run: &mut Run, address: Ipv4Addr) -> u32 {
     let events = run.until(run.now() + 20_000, discovered);
     let xid = only(&events.last().unwrap().1, SendType::Discover).xid;
     let offer = Reply::new(OFFER, xid, address, HW)
@@ -585,7 +594,7 @@ fn requested(run: &mut Run, address: u32) -> u32 {
 }
 
 /// To BOUND with `address`: what the client put out on the way.
-fn bound_to(run: &mut Run, address: u32) -> Vec<Output<Buf>> {
+fn bound_to(run: &mut Run, address: Ipv4Addr) -> Vec<Output<Buf>> {
     let xid = requested(run, address);
     let ack = Reply::new(ACK, xid, address, HW)
         .server(SERVER)
@@ -615,10 +624,14 @@ fn a_new_address_is_told_after_an_expiry_and_a_nak() {
         bound_to(&mut run, ADDRESS);
         expired(&mut run);
         let xid = requested(&mut run, ADDRESS);
-        run.receive(Reply::new(NAK, xid, 0, HW).server(SERVER).bytes());
+        run.receive(
+            Reply::new(NAK, xid, Ipv4Addr::UNSPECIFIED, HW)
+                .server(SERVER)
+                .bytes(),
+        );
         run.drain();
-        let outputs = bound_to(&mut run, ADDRESS + 1);
-        assert_eq!(changes(&outputs), [(ADDRESS, ADDRESS + 1)]);
+        let outputs = bound_to(&mut run, NEXT_ADDRESS);
+        assert_eq!(changes(&outputs), [(ADDRESS, NEXT_ADDRESS)]);
     }
 }
 
@@ -631,11 +644,11 @@ fn an_address_change_is_told_once() {
         run.command(Command::Boot(None));
         bound_to(&mut run, ADDRESS);
         expired(&mut run);
-        let outputs = bound_to(&mut run, ADDRESS + 1);
-        assert_eq!(changes(&outputs), [(ADDRESS, ADDRESS + 1)]);
+        let outputs = bound_to(&mut run, NEXT_ADDRESS);
+        assert_eq!(changes(&outputs), [(ADDRESS, NEXT_ADDRESS)]);
         run.command(Command::Release);
         run.drain();
         run.command(Command::Boot(None));
-        assert_eq!(changes(&bound_to(&mut run, ADDRESS + 1)), []);
+        assert_eq!(changes(&bound_to(&mut run, NEXT_ADDRESS)), []);
     }
 }

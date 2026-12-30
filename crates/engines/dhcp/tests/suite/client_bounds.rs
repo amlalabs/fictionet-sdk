@@ -6,13 +6,15 @@
 //! seconds is raised to it (`dhcp_bind`), so neither can make the client
 //! send a DHCPDISCOVER every few seconds.
 
+use std::net::Ipv4Addr;
+
 use crate::support;
 
 use fictionet_engine_dhcp::{Phase, SendType};
 use support::*;
 
-const MY_IP: u32 = ip(192, 168, 1, 42);
-const SERVER_IP: u32 = ip(192, 168, 1, 1);
+const MY_IP: Ipv4Addr = ip(192, 168, 1, 42);
+const SERVER_IP: Ipv4Addr = ip(192, 168, 1, 1);
 const MY_MAC: [u8; 6] = [2, 2, 2, 2, 2, 2];
 
 fn reply(kind: u8, xid: u32, lease_s: u32) -> Vec<u8> {
@@ -24,7 +26,9 @@ fn reply(kind: u8, xid: u32, lease_s: u32) -> Vec<u8> {
 }
 
 fn nak(xid: u32) -> Vec<u8> {
-    Reply::new(NAK, xid, 0, MY_MAC).server(SERVER_IP).bytes()
+    Reply::new(NAK, xid, Ipv4Addr::UNSPECIFIED, MY_MAC)
+        .server(SERVER_IP)
+        .bytes()
 }
 
 /// From a DHCPDISCOVER just sent to REQUESTING: the DHCPREQUEST's 'xid'

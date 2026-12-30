@@ -8,6 +8,8 @@
 //! in an exchange is a client that moved to another network: a new server.
 //! The two exchanges in which no server answered are left out.
 
+use std::net::Ipv4Addr;
+
 use crate::support::captures::{EXCHANGES, Exchange, Message};
 use fictionet_engine_dhcp::server::{
     Arenas, Authority, Binding, Config, Declined, LeaseRequests, Limits, Memory, Offer, Outcome,
@@ -117,7 +119,7 @@ fn serve(name: &str, address: u32, seen: &[&Message]) -> bool {
     };
     let l = layout(&limits, &pools).unwrap();
     let undeclined = Declined {
-        address: 0,
+        address: Ipv4Addr::UNSPECIFIED,
         at_s: 0,
     };
     let arenas = Arenas::<Vectors> {
@@ -143,7 +145,7 @@ fn serve(name: &str, address: u32, seen: &[&Message]) -> bool {
         now_ms = at_ms;
         let request = octets(message);
         let asked = kind(&request);
-        let outcome = server.receive(&request, address, &mut out);
+        let outcome = server.receive(&request, Ipv4Addr::from_bits(address), &mut out);
         let sent = match outcome {
             Outcome::Reply { length, .. } | Outcome::Commit { length, .. } => Some(&out[..length]),
             _ => None,
@@ -164,7 +166,7 @@ fn serve(name: &str, address: u32, seen: &[&Message]) -> bool {
                 assert_eq!(
                     outcome,
                     Outcome::Declined {
-                        address: given_there
+                        address: Ipv4Addr::from_bits(given_there)
                     },
                     "{name}"
                 );
@@ -174,7 +176,7 @@ fn serve(name: &str, address: u32, seen: &[&Message]) -> bool {
                 assert_eq!(
                     outcome,
                     Outcome::Released {
-                        address: given_there
+                        address: Ipv4Addr::from_bits(given_there)
                     },
                     "{name}"
                 );

@@ -7,6 +7,9 @@
 //! offers held for their client, lease policy, the parameter request
 //! order, NAKs, restarts and the configurations the server refuses.
 
+use std::net::Ipv4Addr;
+use std::time;
+
 use crate::support;
 
 use fictionet_engine_dhcp::server::{
@@ -15,19 +18,19 @@ use fictionet_engine_dhcp::server::{
     REPLY_BYTES_MAX, Restored, Server, Span, SubnetParam, Unicast, VendorItems, layout,
 };
 use fictionet_engine_dhcp::{
-    Builder, Codes, Command, Duration, HostContext, Lease, Output, Phase, ProbeResult, Send,
-    SendType,
+    Builder, Codes, Command, Duration, HostContext, Lease, LeaseTime, Output, Phase, ProbeResult,
+    Send, SendType,
 };
 use fictionet_proto_dhcp::dhcp;
 use support::*;
 
-const SERVER: u32 = ip(192, 0, 2, 1);
-const NETWORK: u32 = ip(192, 0, 2, 0);
+const SERVER: Ipv4Addr = ip(192, 0, 2, 1);
+const NETWORK: Ipv4Addr = ip(192, 0, 2, 0);
 const MASK: u32 = 0xffff_ff00;
-const FIRST: u32 = ip(192, 0, 2, 10);
-const LAST: u32 = ip(192, 0, 2, 20);
-const RELAY: u32 = ip(198, 51, 100, 1);
-const REMOTE_SERVER: u32 = ip(198, 51, 100, 2);
+const FIRST: Ipv4Addr = ip(192, 0, 2, 10);
+const LAST: Ipv4Addr = ip(192, 0, 2, 20);
+const RELAY: u32 = ip(198, 51, 100, 1).to_bits();
+const REMOTE_SERVER: Ipv4Addr = ip(198, 51, 100, 2);
 const HW: [u8; 6] = [2, 0, 0, 0, 0, 7];
 const HW2: [u8; 6] = [2, 0, 0, 0, 0, 8];
 
@@ -49,7 +52,7 @@ fn arenas(limits: Limits) -> Arenas<Mem> {
         offers: vec![Offer::EMPTY; l.offers],
         declined: vec![
             Declined {
-                address: 0,
+                address: Ipv4Addr::UNSPECIFIED,
                 at_s: 0
             };
             l.declined
@@ -83,21 +86,21 @@ const fn span(start: usize, length: usize) -> Span {
 fn pools() -> [Pool; 2] {
     [
         Pool {
-            network: NETWORK,
+            network: NETWORK.to_bits(),
             mask: MASK,
-            server_address: SERVER,
-            first: FIRST,
-            last: LAST,
+            server_address: SERVER.to_bits(),
+            first: FIRST.to_bits(),
+            last: LAST.to_bits(),
             authority: Authority::Extends,
             renewal_time: None,
             rebinding_time: None,
         },
         Pool {
-            network: ip(198, 51, 100, 0),
+            network: ip(198, 51, 100, 0).to_bits(),
             mask: MASK,
-            server_address: REMOTE_SERVER,
-            first: ip(198, 51, 100, 10),
-            last: ip(198, 51, 100, 20),
+            server_address: REMOTE_SERVER.to_bits(),
+            first: ip(198, 51, 100, 10).to_bits(),
+            last: ip(198, 51, 100, 20).to_bits(),
             authority: Authority::Extends,
             renewal_time: None,
             rebinding_time: None,
@@ -184,7 +187,7 @@ impl<'c> Wire<'c> {
 
     /// The server receives `send` from `run`'s client on interface
     /// `interface`, relayed by `relay` when it is not 0.
-    fn deliver(&mut self, run: &Run, send: &Send, interface: u32, relay: u32) -> Outcome {
+    fn deliver(&mut self, run: &Run, send: &Send, interface: Ipv4Addr, relay: u32) -> Outcome {
         let mut bytes = run.encode(send);
         if relay != 0 {
             bytes[24..28].copy_from_slice(&relay.to_be_bytes());
@@ -193,7 +196,7 @@ impl<'c> Wire<'c> {
     }
 
     /// The reply to `send`.
-    fn exchange(&mut self, run: &Run, send: &Send, interface: u32, relay: u32) -> Vec<u8> {
+    fn exchange(&mut self, run: &Run, send: &Send, interface: Ipv4Addr, relay: u32) -> Vec<u8> {
         let outcome = self.deliver(run, send, interface, relay);
         self.reply(outcome)
     }
@@ -239,17 +242,22 @@ fn header(bytes: &[u8]) -> dhcp::Header {
     dhcp::decode(bytes).expect("the reply decodes").header
 }
 
+/// The address a reply gives.
+fn yiaddr(bytes: &[u8]) -> Ipv4Addr {
+    Ipv4Addr::from_bits(header(bytes).yiaddr)
+}
+
 fn kind(bytes: &[u8]) -> dhcp::MessageType {
     dhcp::decode(bytes).expect("the reply decodes").kind
 }
 
 /// DISCOVER, OFFER, REQUEST, ACK, the address check: the client bound.
-fn dora(wire: &mut Wire<'_>, run: &mut Run) -> (u32, Vec<u8>) {
+fn dora(wire: &mut Wire<'_>, run: &mut Run) -> (Ipv4Addr, Vec<u8>) {
     let discover = run.discover();
     let offered = wire.deliver(run, &discover, SERVER, 0);
     let offer = wire.reply(offered);
     assert_eq!(kind(&offer), dhcp::MessageType::Offer);
-    let address = header(&offer).yiaddr;
+    let address = yiaddr(&offer);
     run.receive(offer);
     let request = only(&run.drain(), SendType::Request);
     select_shape(&request, SERVER, address);
@@ -285,13 +293,13 @@ fn discover_offer_request_ack() {
     // them: section 4.3.1, "The server MUST NOT return a value".
     assert_eq!(reply_option(&ack, 58), None);
     assert_eq!(reply_option(&ack, 59), None);
-    assert_eq!(reply_option(&ack, 54), Some(SERVER.to_be_bytes().to_vec()));
+    assert_eq!(reply_option(&ack, 54), Some(SERVER.octets().to_vec()));
     let b = wire.server.bindings()[0];
     assert_eq!(b.state, LeaseState::Live);
     assert_eq!(b.expires_s, Some(3600));
     // Section 4.3.2 SELECTING ACK: 'ciaddr' 0, the address in 'yiaddr'.
     assert_eq!(header(&ack).ciaddr, 0);
-    assert_eq!(header(&ack).yiaddr, address);
+    assert_eq!(yiaddr(&ack), address);
 }
 
 #[test]
@@ -333,14 +341,14 @@ fn renewing_and_rebinding_extend_the_lease() {
     let renewed = wire.deliver(&run, &renew, SERVER, 0);
     let reply = wire.reply(renewed);
     assert_eq!(kind(&reply), dhcp::MessageType::Ack);
-    assert_eq!(header(&reply).ciaddr, address);
+    assert_eq!(header(&reply).ciaddr, address.to_bits());
     let now_s = wire.server.now_ms() / 1000;
     assert_eq!(wire.server.bindings()[0].expires_s, Some(now_s + 3600));
     run.receive(reply);
     assert_eq!(run.c.phase(), Phase::Bound);
     // Rebinding: the same request broadcast, answered the same way.
     let mut rebind = renew;
-    rebind.destination = u32::MAX;
+    rebind.destination = Ipv4Addr::BROADCAST;
     rebind.link_broadcast = true;
     let rebound = wire.deliver(&run, &rebind, SERVER, 0);
     assert!(matches!(rebound, Outcome::Commit { .. }));
@@ -393,11 +401,11 @@ fn init_reboot_ack_nak_and_silence() {
     assert_eq!(kind(&reply), dhcp::MessageType::Ack);
     // The same client asking for another address of the subnet: NAK.
     let mut wrong = request;
-    wrong.requested_ip = Some(address + 1);
+    wrong.requested_ip = Some(Ipv4Addr::from_bits(address.to_bits() + 1));
     let nak = wire.exchange(&reboot, &wrong, SERVER, 0);
     assert_eq!(kind(&nak), dhcp::MessageType::Nak);
     // Table 3: a DHCPNAK has no address, no lease and no boot fields.
-    assert_eq!(header(&nak).yiaddr, 0);
+    assert_eq!(yiaddr(&nak), Ipv4Addr::UNSPECIFIED);
     assert_eq!(reply_option(&nak, 51), None);
     assert_eq!(reply_option(&nak, 56), Some(b"NAK".to_vec()));
     // Section 4.1: a local DHCPNAK is broadcast.
@@ -406,7 +414,7 @@ fn init_reboot_ack_nak_and_silence() {
     };
     assert_eq!(
         (dest.destination, dest.port, dest.link),
-        (u32::MAX, 68, Link::Broadcast)
+        (Ipv4Addr::BROADCAST, 68, Link::Broadcast)
     );
     // An address off the subnet: NAK, even for a client unknown here.
     let mut stranger = Run::new(config_for(HW2), Draw::Middle);
@@ -424,7 +432,7 @@ fn init_reboot_ack_nak_and_silence() {
 }
 
 /// The lease a client keeps from `ack` of `address` at time 0.
-fn saved_lease(ack: &[u8], address: u32) -> Lease<Buf> {
+fn saved_lease(ack: &[u8], address: Ipv4Addr) -> Lease<Buf> {
     let received = fictionet_engine_dhcp::Received::new(Buf::from(ack.to_vec())).unwrap();
     Lease {
         configuration: fictionet_engine_dhcp::Configuration {
@@ -463,7 +471,7 @@ fn decline_marks_the_address_and_the_next_offer_moves_on() {
     let mut run = Run::new(config_for(HW), Draw::Middle);
     let discover = run.discover();
     let offer = wire.exchange(&run, &discover, SERVER, 0);
-    let address = header(&offer).yiaddr;
+    let address = yiaddr(&offer);
     run.receive(offer);
     let request = only(&run.drain(), SendType::Request);
     let ack = wire.exchange(&run, &request, SERVER, 0);
@@ -483,7 +491,7 @@ fn decline_marks_the_address_and_the_next_offer_moves_on() {
     let now = run.now();
     wire.to(&mut run, now);
     let next = wire.exchange(&run, &again, SERVER, 0);
-    assert_ne!(header(&next).yiaddr, address);
+    assert_ne!(yiaddr(&next), address);
 }
 
 #[test]
@@ -506,7 +514,7 @@ fn release_frees_the_address_and_keeps_the_record() {
     let mut back = Run::new(config_for(HW), Draw::Middle);
     let discover = back.discover();
     let offer = wire.exchange(&back, &discover, SERVER, 0);
-    assert_eq!(header(&offer).yiaddr, address);
+    assert_eq!(yiaddr(&offer), address);
 }
 
 #[test]
@@ -529,7 +537,7 @@ fn inform_gets_parameters_and_no_lease() {
     assert_eq!((dest.destination, dest.port), (address, 68));
     let ack = wire.reply(outcome);
     assert_eq!(kind(&ack), dhcp::MessageType::Ack);
-    assert_eq!(header(&ack).yiaddr, 0);
+    assert_eq!(yiaddr(&ack), Ipv4Addr::UNSPECIFIED);
     assert_eq!(reply_option(&ack, 51), None);
     assert_eq!(reply_option(&ack, 58), None);
     assert_eq!(reply_option(&ack, 3), Some(vec![192, 0, 2, 1]));
@@ -552,14 +560,17 @@ fn a_relayed_exchange_goes_through_the_relay() {
     let Outcome::Reply { dest, .. } = outcome else {
         panic!("an offer expected");
     };
-    assert_eq!((dest.destination, dest.port), (RELAY, 67));
+    assert_eq!(
+        (dest.destination, dest.port),
+        (Ipv4Addr::from_bits(RELAY), 67)
+    );
     assert_eq!(dest.source, REMOTE_SERVER);
     let offer = wire.reply(outcome);
     assert_eq!(header(&offer).giaddr, RELAY);
-    assert_eq!(header(&offer).yiaddr, ip(198, 51, 100, 10));
+    assert_eq!(yiaddr(&offer), ip(198, 51, 100, 10));
     assert_eq!(
         reply_option(&offer, 54),
-        Some(REMOTE_SERVER.to_be_bytes().to_vec())
+        Some(REMOTE_SERVER.octets().to_vec())
     );
     let mut bad = discover;
     bad.kind = SendType::Request;
@@ -597,7 +608,10 @@ fn replies_follow_the_broadcast_bit_and_unicast_capability() {
     let Outcome::Reply { dest, .. } = wire.deliver(&run, &discover, SERVER, 0) else {
         panic!("an offer expected");
     };
-    assert_eq!((dest.destination, dest.link), (u32::MAX, Link::Broadcast));
+    assert_eq!(
+        (dest.destination, dest.link),
+        (Ipv4Addr::BROADCAST, Link::Broadcast)
+    );
 }
 
 #[test]
@@ -613,7 +627,7 @@ fn an_offered_address_is_held_for_its_client() {
     let db = b.discover();
     let oa = wire.exchange(&a, &da, SERVER, 0);
     let ob = wire.exchange(&b, &db, SERVER, 0);
-    assert_ne!(header(&oa).yiaddr, header(&ob).yiaddr);
+    assert_ne!(yiaddr(&oa), yiaddr(&ob));
     assert_eq!(wire.server.offers().len(), 2);
     assert!(wire.server.tick(60_000));
     assert!(wire.server.offers().is_empty());
@@ -653,7 +667,9 @@ fn lease_policy() {
         (None, 3600),
     ] {
         let cc = match asked {
-            Some(seconds) => config_for(HW).requested_lease(Duration::Seconds(seconds)),
+            Some(seconds) => {
+                config_for(HW).requested_lease(LeaseTime::Ends(time::Duration::from_secs(seconds)))
+            }
             None => config_for(HW),
         };
         let mut run = Run::new(cc, Draw::Middle);
@@ -872,7 +888,7 @@ fn restart_keeps_the_leases() {
     run.command(Command::RenewEarly);
     let renew = only(&run.drain(), SendType::Request);
     let reply = wire.exchange(&run, &renew, SERVER, 0);
-    assert_eq!(header(&reply).yiaddr, address);
+    assert_eq!(yiaddr(&reply), address);
     // A duplicate client in the stored rows is refused.
     let mut a = arenas(LIMITS);
     a.bindings[0] = stored[0];
@@ -910,28 +926,28 @@ fn unsound_configurations_are_refused() {
     assert!(make(&good));
     // Overlapping subnets.
     let mut overlap = good;
-    overlap[1].network = NETWORK;
-    overlap[1].server_address = SERVER;
-    overlap[1].first = FIRST;
-    overlap[1].last = LAST;
+    overlap[1].network = NETWORK.to_bits();
+    overlap[1].server_address = SERVER.to_bits();
+    overlap[1].first = FIRST.to_bits();
+    overlap[1].last = LAST.to_bits();
     assert!(!make(&overlap));
     // The subnet's broadcast address in the pool (RFC 1122 section
     // 3.2.1.3).
     let mut broadcast = good;
-    broadcast[0].last = ip(192, 0, 2, 255);
+    broadcast[0].last = ip(192, 0, 2, 255).to_bits();
     assert!(!make(&broadcast));
     // A server address no host may have (RFC 1122 section 3.2.1.3), and
     // one a pool leases (RFC 2131 section 1.6). A server address off the
     // pool's subnet is the server's address for a relayed subnet (RFC 2131
     // section 4.1), and is taken.
     let mut loopback = good;
-    loopback[0].server_address = ip(127, 0, 0, 1);
+    loopback[0].server_address = ip(127, 0, 0, 1).to_bits();
     assert!(!make(&loopback));
     let mut leased = good;
-    leased[1].server_address = FIRST;
+    leased[1].server_address = FIRST.to_bits();
     assert!(!make(&leased));
     let mut off = good;
-    off[1].server_address = SERVER;
+    off[1].server_address = SERVER.to_bits();
     assert!(make(&off));
     // A zero default lease, and options that do not fit 576 octets.
     let mut cfg = config(&good);
@@ -988,7 +1004,7 @@ fn probation_lets_a_declined_address_go() {
     // the client and the address identify the lease).
     let discover = run.discover();
     let offer = wire.exchange(&run, &discover, SERVER, 0);
-    assert_eq!(header(&offer).yiaddr, FIRST);
+    assert_eq!(yiaddr(&offer), FIRST);
     let mut decline = discover;
     decline.kind = SendType::Decline;
     decline.server_id = Some(SERVER);
@@ -1073,11 +1089,12 @@ fn short_and_infinite_leases_carry_the_timers_they_can() {
     cfg.maximum_lease = Duration::Infinity;
     let mut wire = Wire::new(&cfg);
     let word = |v: u32| Some(v.to_be_bytes().to_vec());
+    let ends = |seconds| LeaseTime::Ends(time::Duration::from_secs(seconds));
     for (asked, t1, t2) in [
-        (Duration::Seconds(1), word(0), None),
-        (Duration::Seconds(2), word(0), word(1)),
-        (Duration::Seconds(3), word(1), word(2)),
-        (Duration::Infinity, word(u32::MAX), word(u32::MAX)),
+        (ends(1), word(0), None),
+        (ends(2), word(0), word(1)),
+        (ends(3), word(1), word(2)),
+        (LeaseTime::NoEnd, word(u32::MAX), word(u32::MAX)),
     ] {
         let cc = config_for(HW).requested_lease(asked);
         let mut run = Run::new(cc, Draw::Middle);
@@ -1108,7 +1125,7 @@ fn retry_selection(lost_ack: bool, hold_ms: u64, new_xid: bool) {
         .new_identifier_on_retry(new_xid);
     let mut run = Run::new(settings, Draw::Middle);
     let (offer, first) = offered(&mut wire, &mut run);
-    let address = header(&offer).yiaddr;
+    let address = yiaddr(&offer);
     if lost_ack {
         let lost = wire.exchange(&run, &first, SERVER, 0);
         assert_eq!(kind(&lost), dhcp::MessageType::Ack);
@@ -1120,7 +1137,7 @@ fn retry_selection(lost_ack: bool, hold_ms: u64, new_xid: bool) {
     let ack = wire.exchange(&run, &retry, SERVER, 0);
     assert_eq!(kind(&ack), dhcp::MessageType::Ack);
     assert_eq!(header(&ack).xid, retry.xid);
-    assert_eq!(header(&ack).yiaddr, address);
+    assert_eq!(yiaddr(&ack), address);
     assert_eq!(wire.server.bindings().len(), 1);
     let end: u32 = if lost_ack { 3600 } else { 3604 };
     assert_eq!(wire.server.bindings()[0].expires_s, Some(u64::from(end)));
@@ -1155,21 +1172,21 @@ fn selecting_requires_the_clients_offer_or_live_lease() {
     let mut wire = Wire::new(&cfg);
     let mut run = Run::new(config_for(HW), Draw::Middle);
     let (offer, request) = offered(&mut wire, &mut run);
-    let address = header(&offer).yiaddr;
+    let address = yiaddr(&offer);
     let other = Run::new(config_for(HW2), Draw::Middle);
     assert_eq!(
         kind(&wire.exchange(&other, &request, SERVER, 0)),
         dhcp::MessageType::Nak
     );
     let mut elsewhere = request;
-    elsewhere.requested_ip = Some(address + 1);
+    elsewhere.requested_ip = Some(Ipv4Addr::from_bits(address.to_bits() + 1));
     assert_eq!(
         kind(&wire.exchange(&run, &elsewhere, SERVER, 0)),
         dhcp::MessageType::Nak
     );
     let ack = wire.exchange(&run, &request, SERVER, 0);
     assert_eq!(kind(&ack), dhcp::MessageType::Ack);
-    assert_eq!(header(&ack).yiaddr, address);
+    assert_eq!(yiaddr(&ack), address);
     assert_eq!(reply_option(&ack, 51), reply_option(&offer, 51));
     assert_eq!(reply_option(&ack, 58), reply_option(&offer, 58));
     assert_eq!(reply_option(&ack, 59), reply_option(&offer, 59));
@@ -1271,14 +1288,14 @@ fn a_delayed_discovery_can_use_the_identifier_of_a_live_leases_retry() {
             Draw::Middle,
         );
         let (chosen, first) = offered(&mut wire, &mut run);
-        let address = header(&chosen).yiaddr;
+        let address = yiaddr(&chosen);
         assert_eq!(reply_option(&chosen, 43), Some(vec![1]));
         let lost = wire.exchange(&run, &first, SERVER, 0);
         assert_eq!(kind(&lost), dhcp::MessageType::Ack);
         assert_eq!(reply_option(&lost, 43), Some(vec![1]));
         let latest = wire.exchange(&old, &delayed, SERVER, 0);
         assert_eq!(kind(&latest), dhcp::MessageType::Offer);
-        assert_eq!(header(&latest).yiaddr, address);
+        assert_eq!(yiaddr(&latest), address);
         assert_eq!(reply_option(&latest, 43), Some(vec![2]));
         assert!(wire.server.tick(4000));
         assert!(wire.server.offers().is_empty());
@@ -1287,7 +1304,7 @@ fn a_delayed_discovery_can_use_the_identifier_of_a_live_leases_retry() {
         assert_eq!(retry.requested_ip, Some(address));
         let ack = wire.exchange(&run, &retry, SERVER, 0);
         assert_eq!(kind(&ack), dhcp::MessageType::Ack);
-        assert_eq!(header(&ack).yiaddr, address);
+        assert_eq!(yiaddr(&ack), address);
         assert_eq!(reply_option(&ack, 43), Some(vec![1]));
         run.receive(ack);
         run.clear(address);
@@ -1310,7 +1327,7 @@ fn an_expired_offer_cannot_restore_the_previous_vendor_parameters() {
 
     let mut current = Run::new(settings.clone().vendor_class(b"v2"), Draw::Middle);
     let (latest, select) = offered(&mut wire, &mut current);
-    assert_eq!(header(&latest).yiaddr, address);
+    assert_eq!(yiaddr(&latest), address);
     assert_eq!(reply_option(&latest, 43), Some(vec![2]));
     assert_eq!(select.xid, header(&latest).xid);
     assert_eq!(select.requested_ip, Some(address));
@@ -1486,8 +1503,8 @@ fn a_client_identifier_longer_than_kept() {
     // Section 4.2: "DHCP servers are not required to respond to every
     // DHCPDISCOVER and DHCPREQUEST message they receive": a DHCPREQUEST
     // from it gets no reply and commits nothing.
-    let sid = SERVER.to_be_bytes();
-    let first = FIRST.to_be_bytes();
+    let sid = SERVER.octets();
+    let first = FIRST.octets();
     let request = raw(3, 0, &[(61, &id), (54, &sid), (50, &first)], 1000);
     assert_eq!(
         wire.server.receive(&request, SERVER, &mut wire.out),
@@ -1496,7 +1513,7 @@ fn a_client_identifier_longer_than_kept() {
     assert!(wire.server.bindings().is_empty());
     // A DHCPRELEASE from it is read in full: no binding is its, so none
     // is released (section 4.3.4).
-    let release = raw(7, FIRST, &[(61, &id), (54, &sid)], 1000);
+    let release = raw(7, FIRST.to_bits(), &[(61, &id), (54, &sid)], 1000);
     assert_eq!(
         wire.server.receive(&release, SERVER, &mut wire.out),
         Outcome::Silent
@@ -1512,7 +1529,7 @@ fn a_client_identifier_longer_than_kept() {
     );
     assert!(wire.server.declined().is_empty());
     // A DHCPINFORM is refused: its reply would carry the identifier.
-    let inform = raw(8, FIRST + 1, &[(61, &id)], 1000);
+    let inform = raw(8, FIRST.to_bits() + 1, &[(61, &id)], 1000);
     assert_eq!(
         wire.server.receive(&inform, SERVER, &mut wire.out),
         Outcome::Refused
@@ -1529,14 +1546,15 @@ fn every_pool_address_can_be_declined() {
     let cfg = config(&pools);
     let mut wire = Wire::new(&cfg);
     for pool in &pools {
-        let own = pool.server_address;
-        let sid = own.to_be_bytes();
+        let own = Ipv4Addr::from_bits(pool.server_address);
+        let sid = own.octets();
         for a in pool.first..=pool.last {
             let id = [9, (a >> 8) as u8, a as u8];
-            let asked = a.to_be_bytes();
+            let a = Ipv4Addr::from_bits(a);
+            let asked = a.octets();
             let discover = raw(1, 0, &[(61, &id), (50, &asked)], 1000);
             let offered = wire.server.receive(&discover, own, &mut wire.out);
-            assert_eq!(header(&wire.reply(offered)).yiaddr, a);
+            assert_eq!(yiaddr(&wire.reply(offered)), a);
             let decline = raw(4, 0, &[(61, &id), (54, &sid), (50, &asked)], 1000);
             assert_eq!(
                 wire.server.receive(&decline, own, &mut wire.out),
@@ -1580,12 +1598,12 @@ fn every_pool_address_can_be_declined() {
     };
     let mut server = Server::<Mem>::new(cfg, ar, 5_000, restored).expect("sound");
     let mut out = vec![0; REPLY_BYTES_MAX];
-    let sid = SERVER.to_be_bytes();
-    let decline = |n: u8, a: u32| {
+    let sid = SERVER.octets();
+    let decline = |n: u8, a: Ipv4Addr| {
         raw(
             4,
             0,
-            &[(61, &client(n)), (54, &sid), (50, &a.to_be_bytes())],
+            &[(61, &client(n)), (54, &sid), (50, &a.octets())],
             1000,
         )
     };

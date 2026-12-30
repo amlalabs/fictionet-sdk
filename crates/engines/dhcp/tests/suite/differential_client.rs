@@ -10,13 +10,14 @@ pub mod fixtures {
         Answer, Application, Builder, Client, Entropy, Hardware, Limits, Output, Owned, Phase,
         Received, Send, SendType,
     };
+    pub use std::net::Ipv4Addr;
     use std::rc::Rc;
 
     pub type Buf = Rc<[u8]>;
     pub type C = Client<Buf, Owned>;
     pub const HW: [u8; 6] = [2, 0, 0, 0, 0, 1];
-    pub const SERVER: u32 = 0xc0a8_0001;
-    pub const ADDRESS: u32 = 0xc0a8_0003;
+    pub const SERVER: Ipv4Addr = Ipv4Addr::new(192, 168, 0, 1);
+    pub const ADDRESS: Ipv4Addr = Ipv4Addr::new(192, 168, 0, 3);
 
     pub struct Fixed;
 
@@ -98,15 +99,15 @@ pub mod fixtures {
     /// Hand-built per RFC 2131 Table 3 and RFC 2132 option layouts: our
     /// codec has no encoder. dhcproto's tests contain no captured ACK or NAK.
     /// ACKs use the first capture's address, server, lease, T1 and T2.
-    pub fn server(kind: u8, xid: u32, address: u32, options: &[(u8, &[u8])]) -> Vec<u8> {
+    pub fn server(kind: u8, xid: u32, address: Ipv4Addr, options: &[(u8, &[u8])]) -> Vec<u8> {
         let mut bytes = vec![0; 240];
         bytes[0..3].copy_from_slice(&[2, 1, 6]);
         bytes[4..8].copy_from_slice(&xid.to_be_bytes());
-        bytes[16..20].copy_from_slice(&address.to_be_bytes());
+        bytes[16..20].copy_from_slice(&address.octets());
         bytes[28..34].copy_from_slice(&HW);
         bytes[236..240].copy_from_slice(&[99, 130, 83, 99]);
         bytes.extend_from_slice(&[53, 1, kind, 54, 4]);
-        bytes.extend_from_slice(&SERVER.to_be_bytes());
+        bytes.extend_from_slice(&SERVER.octets());
         for (code, value) in options {
             bytes.push(*code);
             bytes.push(u8::try_from(value.len()).unwrap());
@@ -117,7 +118,7 @@ pub mod fixtures {
         bytes
     }
 
-    pub fn ack(xid: u32, address: u32) -> Vec<u8> {
+    pub fn ack(xid: u32, address: Ipv4Addr) -> Vec<u8> {
         server(
             5,
             xid,
@@ -205,7 +206,7 @@ pub mod tests {
         assert!(c.take_below(c.now(), &Fixed, received(bytes)).is_ok());
     }
 
-    pub fn finish(c: &mut C, address: u32) -> Vec<Output<Buf>> {
+    pub fn finish(c: &mut C, address: Ipv4Addr) -> Vec<Output<Buf>> {
         // RFC 2131 sections 3.1 and 4.4.1: verify the address before use.
         assert!(matches!(drain(c).as_slice(), [Output::CheckAddress(a)] if *a == address));
         consumed(c, Application::Probe(address, ProbeResult::Clear));
@@ -258,7 +259,7 @@ pub mod tests {
         assert_eq!(ours.reading().header.yiaddr, u32::from(theirs.yiaddr()));
         receive(&mut c, offer);
         let request = one_send(&drain(&mut c), SendType::Request);
-        assert_eq!(request.ciaddr, 0);
+        assert_eq!(request.ciaddr, Ipv4Addr::UNSPECIFIED);
         assert_eq!(request.requested_ip, Some(ADDRESS));
         assert_eq!(request.server_id, Some(SERVER));
         let bytes = ack(request.xid, ADDRESS);
@@ -281,15 +282,15 @@ pub mod tests {
         receive(&mut c, captured_offer(discover.xid, true));
         // The two captures share a server. Add an RFC-built offer from
         // another server without changing either captured payload.
-        let other_server = 0xc0a8_0002u32;
-        let other_address = 0xc0a8_0020;
+        let other_server = Ipv4Addr::new(192, 168, 0, 2);
+        let other_address = Ipv4Addr::new(192, 168, 0, 32);
         let mut other = server(
             2,
             discover.xid,
             other_address,
             &[(51, &60u32.to_be_bytes())],
         );
-        other[245..249].copy_from_slice(&other_server.to_be_bytes());
+        other[245..249].copy_from_slice(&other_server.octets());
         receive(&mut c, other);
         assert!(c.step(fictionet_core::Time(c.now().0 + 1000), &Fixed));
         let request = one_send(&drain(&mut c), SendType::Request);
@@ -298,13 +299,13 @@ pub mod tests {
         assert!(
             [
                 (ADDRESS, SERVER),
-                (0xc0a8_0095, SERVER),
+                (Ipv4Addr::new(192, 168, 0, 149), SERVER),
                 (other_address, other_server),
             ]
             .contains(&(address, selected))
         );
         let mut reply = ack(request.xid, address);
-        reply[245..249].copy_from_slice(&selected.to_be_bytes());
+        reply[245..249].copy_from_slice(&selected.octets());
         receive(&mut c, reply);
         finish(&mut c, address);
     }
@@ -340,7 +341,7 @@ pub mod tests {
         // dnsmasq-style authoritative refusal, RFC 2131 section 4.4.1.
         let mut c = client();
         let request = requesting(&mut c);
-        receive(&mut c, server(6, request.xid, 0, &[]));
+        receive(&mut c, server(6, request.xid, Ipv4Addr::UNSPECIFIED, &[]));
         assert_eq!(c.phase(), Phase::Init);
         assert_eq!(c.address(), None);
         drain(&mut c);
@@ -368,7 +369,7 @@ pub mod tests {
         assert!(c.step(fictionet_core::Time(t2), &Fixed));
         assert_eq!(c.phase(), Phase::Rebinding);
         let rebind = one_send(&drain(&mut c), SendType::Request);
-        assert_eq!(rebind.destination, u32::MAX);
+        assert_eq!(rebind.destination, Ipv4Addr::BROADCAST);
         assert!(rebind.link_broadcast);
         assert_eq!(rebind.ciaddr, ADDRESS);
         assert_eq!(rebind.server_id, None);
@@ -409,10 +410,10 @@ pub mod tests {
         assert!(matches!(drain(&mut c).as_slice(), [Output::CheckAddress(a)] if *a == ADDRESS));
         consumed(&mut c, Application::Probe(ADDRESS, ProbeResult::InUse));
         let decline = one_send(&drain(&mut c), SendType::Decline);
-        assert_eq!(decline.destination, u32::MAX);
+        assert_eq!(decline.destination, Ipv4Addr::BROADCAST);
         assert_eq!(decline.server_id, Some(SERVER));
         assert_eq!(decline.requested_ip, Some(ADDRESS));
-        assert_eq!(decline.ciaddr, 0);
+        assert_eq!(decline.ciaddr, Ipv4Addr::UNSPECIFIED);
         assert_eq!(c.address(), None);
         assert_eq!(c.phase(), Phase::Init);
         assert!(c.wake().unwrap().0 >= c.now().0 + 10_000);
@@ -424,7 +425,7 @@ pub mod tests {
         // this API. RFC 2131 section 4.4.2 requires no discovery delay.
         assert_eq!(c.phase(), Phase::Rebooting);
         let request = one_send(&drain(c), SendType::Request);
-        assert_eq!(request.ciaddr, 0);
+        assert_eq!(request.ciaddr, Ipv4Addr::UNSPECIFIED);
         assert_eq!(request.server_id, None);
         assert_eq!(request.requested_ip, Some(ADDRESS));
         request
@@ -446,7 +447,7 @@ pub mod tests {
         let saved = bound(&mut client());
         let mut c = client();
         let request = reboot(&mut c, saved);
-        receive(&mut c, server(6, request.xid, 0, &[]));
+        receive(&mut c, server(6, request.xid, Ipv4Addr::UNSPECIFIED, &[]));
         assert_eq!(c.phase(), Phase::Init);
         assert_eq!(c.address(), None);
         drain(&mut c);
@@ -466,7 +467,12 @@ pub mod tests {
         assert_eq!(inform.lease_time, None);
         receive(
             &mut c,
-            server(5, inform.xid, 0, &[(1, &[255, 255, 255, 0])]),
+            server(
+                5,
+                inform.xid,
+                Ipv4Addr::UNSPECIFIED,
+                &[(1, &[255, 255, 255, 0])],
+            ),
         );
         assert_eq!(c.phase(), Phase::Informed);
         assert_eq!(c.address(), None);
@@ -507,11 +513,11 @@ pub mod tests {
             .defaults(&[
                 Parameter {
                     code: 1,
-                    value: Value::Addr(0xffff_0000),
+                    value: Value::Addr(Ipv4Addr::new(255, 255, 0, 0)),
                 },
                 Parameter {
                     code: 3,
-                    value: Value::Addrs(&[0xc0a8_0002]),
+                    value: Value::Addrs(&[Ipv4Addr::new(192, 168, 0, 2)]),
                 },
             ])
             .build(fictionet_core::Time(0))

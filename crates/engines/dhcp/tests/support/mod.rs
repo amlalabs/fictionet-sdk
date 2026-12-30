@@ -7,6 +7,7 @@ use fictionet_engine_dhcp::{
     MAX_SEND, Notice, Output, Owned, Phase, ProbeResult, Received, Send, SendType,
 };
 use fictionet_proto_dhcp::dhcp;
+use std::net::Ipv4Addr;
 use std::rc::Rc;
 
 pub mod captures;
@@ -14,8 +15,8 @@ pub mod captures;
 pub type Buf = Rc<[u8]>;
 pub type C = Client<Buf, Owned>;
 
-pub const fn ip(a: u8, b: u8, c: u8, d: u8) -> u32 {
-    u32::from_be_bytes([a, b, c, d])
+pub const fn ip(a: u8, b: u8, c: u8, d: u8) -> Ipv4Addr {
+    Ipv4Addr::new(a, b, c, d)
 }
 
 /// Where in each range the entropy source draws.
@@ -113,7 +114,7 @@ impl Run {
         assert!(self.c.take_below(self.c.now(), &self.draw, message).is_ok());
     }
 
-    pub fn probe(&mut self, address: u32, result: ProbeResult) {
+    pub fn probe(&mut self, address: Ipv4Addr, result: ProbeResult) {
         assert_eq!(
             self.c
                 .take_above(&self.draw, Application::Probe(address, result)),
@@ -138,7 +139,7 @@ impl Run {
 
     /// The address check RFC 2131 sections 3.1 and 4.4.1 ask for, cleared;
     /// the configuration the client then uses.
-    pub fn clear(&mut self, address: u32) -> Configuration<Buf> {
+    pub fn clear(&mut self, address: Ipv4Addr) -> Configuration<Buf> {
         let checks: Vec<_> = self
             .drain()
             .into_iter()
@@ -185,7 +186,7 @@ pub fn discovered(outputs: &[Output<Buf>]) -> bool {
     sends(outputs).iter().any(|s| s.kind == SendType::Discover)
 }
 
-pub fn stopped(outputs: &[Output<Buf>], address: u32) -> bool {
+pub fn stopped(outputs: &[Output<Buf>], address: Ipv4Addr) -> bool {
     outputs
         .iter()
         .any(|o| matches!(o, Output::Notice(Notice::StopAddress(a)) if *a == address))
@@ -195,14 +196,14 @@ pub fn stopped(outputs: &[Output<Buf>], address: u32) -> bool {
 /// DHCPDISCOVER or SELECTING/INIT-REBOOT DHCPREQUEST from 0.0.0.0 to the
 /// limited broadcast address, with 'ciaddr' 0.
 pub fn selecting_shape(send: &Send) {
-    assert_eq!(send.ciaddr, 0);
-    assert_eq!(send.source, 0);
-    assert_eq!(send.destination, u32::MAX);
+    assert_eq!(send.ciaddr, Ipv4Addr::UNSPECIFIED);
+    assert_eq!(send.source, Ipv4Addr::UNSPECIFIED);
+    assert_eq!(send.destination, Ipv4Addr::BROADCAST);
     assert!(send.link_broadcast);
 }
 
 /// RFC 2131 section 4.3.2 and Table 5: a SELECTING DHCPREQUEST.
-pub fn select_shape(send: &Send, server: u32, address: u32) {
+pub fn select_shape(send: &Send, server: Ipv4Addr, address: Ipv4Addr) {
     assert_eq!(send.kind, SendType::Request);
     selecting_shape(send);
     assert_eq!(send.server_id, Some(server));
@@ -212,7 +213,7 @@ pub fn select_shape(send: &Send, server: u32, address: u32) {
 /// RFC 2131 sections 4.3.2 and 4.4.5, Table 5: a RENEWING DHCPREQUEST is
 /// unicast from the address to the server, with 'ciaddr' set and neither
 /// server identifier nor requested address.
-pub fn renew_shape(send: &Send, address: u32, server: u32) {
+pub fn renew_shape(send: &Send, address: Ipv4Addr, server: Ipv4Addr) {
     assert_eq!(send.kind, SendType::Request);
     assert_eq!(send.ciaddr, address);
     assert_eq!(send.source, address);
@@ -223,11 +224,11 @@ pub fn renew_shape(send: &Send, address: u32, server: u32) {
 }
 
 /// The same for REBINDING, broadcast.
-pub fn rebind_shape(send: &Send, address: u32) {
+pub fn rebind_shape(send: &Send, address: Ipv4Addr) {
     assert_eq!(send.kind, SendType::Request);
     assert_eq!(send.ciaddr, address);
     assert_eq!(send.source, address);
-    assert_eq!(send.destination, u32::MAX);
+    assert_eq!(send.destination, Ipv4Addr::BROADCAST);
     assert!(send.link_broadcast);
     assert_eq!(send.server_id, None);
     assert_eq!(send.requested_ip, None);
@@ -239,18 +240,18 @@ pub fn rebind_shape(send: &Send, address: u32) {
 pub struct Reply {
     pub kind: u8,
     pub xid: u32,
-    pub ciaddr: u32,
-    pub yiaddr: u32,
+    pub ciaddr: Ipv4Addr,
+    pub yiaddr: Ipv4Addr,
     pub hw: [u8; 6],
     pub options: Vec<(u8, Vec<u8>)>,
 }
 
 impl Reply {
-    pub fn new(kind: u8, xid: u32, yiaddr: u32, hw: [u8; 6]) -> Self {
+    pub fn new(kind: u8, xid: u32, yiaddr: Ipv4Addr, hw: [u8; 6]) -> Self {
         Reply {
             kind,
             xid,
-            ciaddr: 0,
+            ciaddr: Ipv4Addr::UNSPECIFIED,
             yiaddr,
             hw,
             options: Vec::new(),
@@ -262,15 +263,15 @@ impl Reply {
         self
     }
 
-    pub fn server(self, server: u32) -> Self {
-        self.option(54, &server.to_be_bytes())
+    pub fn server(self, server: Ipv4Addr) -> Self {
+        self.option(54, &server.octets())
     }
 
     pub fn seconds(self, code: u8, seconds: u32) -> Self {
         self.option(code, &seconds.to_be_bytes())
     }
 
-    pub fn ciaddr(mut self, ciaddr: u32) -> Self {
+    pub fn ciaddr(mut self, ciaddr: Ipv4Addr) -> Self {
         self.ciaddr = ciaddr;
         self
     }
@@ -287,8 +288,8 @@ impl Reply {
                 xid: self.xid,
                 secs: 0,
                 flags: 0,
-                ciaddr: self.ciaddr,
-                yiaddr: self.yiaddr,
+                ciaddr: self.ciaddr.to_bits(),
+                yiaddr: self.yiaddr.to_bits(),
                 siaddr: 0,
                 giaddr: 0,
             },
@@ -355,11 +356,11 @@ impl Run {
     }
 }
 
-pub fn addresses(value: &[u8]) -> Vec<u32> {
+pub fn addresses(value: &[u8]) -> Vec<Ipv4Addr> {
     value
         .as_chunks::<4>()
         .0
         .iter()
-        .map(|w| u32::from_be_bytes(*w))
+        .map(|w| Ipv4Addr::from_octets(*w))
         .collect()
 }

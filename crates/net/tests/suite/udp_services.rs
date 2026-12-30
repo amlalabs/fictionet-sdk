@@ -117,7 +117,7 @@ fn dhcp_engines_exchange_a_lease_over_udp_before_ipv4_is_configured() {
         };
         assert_eq!(send.kind, kind);
         let length = client.encode(&send, &mut outgoing).unwrap();
-        let dest = endpoint(Ipv4Address::from_bits(send.destination), 67);
+        let dest = endpoint(send.destination, 67);
         let to = UdpMetadata::new(dest, Some(Address::from(Ipv4Address::UNSPECIFIED)));
         client_net
             .udp_mut(&client_handle)
@@ -130,7 +130,7 @@ fn dhcp_engines_exchange_a_lease_over_udp_before_ipv4_is_configured() {
             .udp_mut(&server_handle)
             .recv_from_with(|request, from| {
                 assert_eq!(from.endpoint(), endpoint(Ipv4Address::UNSPECIFIED, 68));
-                server.receive(request, SERVER_IP.to_bits(), &mut reply)
+                server.receive(request, SERVER_IP, &mut reply)
             })
             .unwrap();
         let (length, dest) = match result {
@@ -141,7 +141,7 @@ fn dhcp_engines_exchange_a_lease_over_udp_before_ipv4_is_configured() {
         let mut address = [0; 16];
         address[..6].copy_from_slice(&CLIENT_MAC.0);
         assert_eq!(dest.link, Link::Hardware { length: 6, address });
-        assert_eq!(dest.destination, OFFERED_IP.to_bits());
+        assert_eq!(dest.destination, OFFERED_IP);
         server_net.learn_neighbor(OFFERED_IP, CLIENT_MAC);
         server_net
             .udp_mut(&server_handle)
@@ -161,7 +161,7 @@ fn dhcp_engines_exchange_a_lease_over_udp_before_ipv4_is_configured() {
     }
 
     if let Some(dhcp::Output::CheckAddress(address)) = client.give(&DhcpDraw) {
-        assert_eq!(address, OFFERED_IP.to_bits());
+        assert_eq!(address, OFFERED_IP);
         assert_eq!(
             client.take_above(
                 &DhcpDraw,
@@ -170,7 +170,7 @@ fn dhcp_engines_exchange_a_lease_over_udp_before_ipv4_is_configured() {
             dhcp::Answer::Consumed
         );
     }
-    assert_eq!(client.address(), Some(OFFERED_IP.to_bits()));
+    assert_eq!(client.address(), Some(OFFERED_IP));
     client_net
         .set_ip_addrs(&[Cidr::new(Address::from(OFFERED_IP), 24).unwrap()])
         .unwrap();

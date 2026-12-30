@@ -115,6 +115,7 @@ pub mod dhcp_fixture {
         Pool, Restored, Server, Unicast, VendorItems, layout,
     };
     use fictionet_engine_dhcp::{Codes, Duration, HostContext};
+    use std::net::Ipv4Addr;
 
     pub struct DhcpHeap;
 
@@ -167,7 +168,7 @@ pub mod dhcp_fixture {
             offers: vec![Offer::EMPTY; l.offers],
             declined: vec![
                 Declined {
-                    address: 0,
+                    address: Ipv4Addr::UNSPECIFIED,
                     at_s: 0,
                 };
                 l.declined

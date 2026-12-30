@@ -15,6 +15,8 @@
 //! fields of each send, the lease kept from the server's options and
 //! timed from our DHCPREQUEST, and the parameters configured.
 
+use std::net::Ipv4Addr;
+
 use crate::support;
 use crate::support::captures;
 
@@ -66,8 +68,8 @@ fn kind(m: &[u8]) -> u8 {
     opt(m, 53).expect("a DHCP message")[0]
 }
 
-fn addr_opt(m: &[u8], code: u8) -> Option<u32> {
-    opt(m, code).map(|v| word(&v, 0))
+fn addr_opt(m: &[u8], code: u8) -> Option<Ipv4Addr> {
+    opt(m, code).map(|v| Ipv4Addr::from_bits(word(&v, 0)))
 }
 
 const DISCOVER: u8 = 1;
@@ -79,8 +81,8 @@ const INFORM: u8 = 8;
 /// A captured message, decoded.
 struct Msg {
     from_client: bool,
-    source: u32,
-    destination: u32,
+    source: Ipv4Addr,
+    destination: Ipv4Addr,
     bytes: Vec<u8>,
 }
 
@@ -91,13 +93,13 @@ impl Msg {
     fn xid(&self) -> u32 {
         word(&self.bytes, 4)
     }
-    fn ciaddr(&self) -> u32 {
-        word(&self.bytes, 12)
+    fn ciaddr(&self) -> Ipv4Addr {
+        Ipv4Addr::from_bits(word(&self.bytes, 12))
     }
-    fn yiaddr(&self) -> u32 {
-        word(&self.bytes, 16)
+    fn yiaddr(&self) -> Ipv4Addr {
+        Ipv4Addr::from_bits(word(&self.bytes, 16))
     }
-    fn server_id(&self) -> Option<u32> {
+    fn server_id(&self) -> Option<Ipv4Addr> {
         addr_opt(&self.bytes, 54)
     }
     fn seconds(&self, code: u8) -> Option<u64> {
@@ -116,8 +118,8 @@ fn messages(e: &Exchange) -> Vec<Msg> {
         .iter()
         .map(|m| Msg {
             from_client: m.from_client,
-            source: m.source,
-            destination: m.destination,
+            source: Ipv4Addr::from_bits(m.source),
+            destination: Ipv4Addr::from_bits(m.destination),
             bytes: bytes(m.hex),
         })
         .collect()
@@ -176,11 +178,11 @@ fn client_id(msgs: &[Msg]) -> Option<Vec<u8>> {
 #[derive(Debug)]
 struct Fields {
     kind: SendType,
-    ciaddr: u32,
-    requested: Option<u32>,
-    server: Option<u32>,
-    source: u32,
-    destination: u32,
+    ciaddr: Ipv4Addr,
+    requested: Option<Ipv4Addr>,
+    server: Option<Ipv4Addr>,
+    source: Ipv4Addr,
+    destination: Ipv4Addr,
 }
 
 impl Fields {
@@ -232,7 +234,7 @@ enum Column {
 /// RFC 2131 Table 5 and sections 4.1, 4.3.2, 4.4.4, 4.4.5, 4.4.6: the
 /// fields each message MUST or MUST NOT carry. Choices the table leaves
 /// open (option 61, 55, 57, 'secs', the broadcast bit) are not checked.
-fn table5(f: &Fields, column: Column, address: u32, server: u32) -> Result<(), String> {
+fn table5(f: &Fields, column: Column, address: Ipv4Addr, server: Ipv4Addr) -> Result<(), String> {
     let fail = |what: &str| Err(format!("{column:?}: {what}: {f:?}"));
     let expected = match column {
         Column::Discover => SendType::Discover,
@@ -248,10 +250,10 @@ fn table5(f: &Fields, column: Column, address: u32, server: u32) -> Result<(), S
         Column::Discover | Column::Selecting | Column::InitReboot | Column::Decline => {
             // 'ciaddr' 0; sent from 0.0.0.0 to the limited broadcast
             // address (section 4.1: the client has no address yet).
-            if f.ciaddr != 0 {
+            if !f.ciaddr.is_unspecified() {
                 return fail("'ciaddr' MUST be 0");
             }
-            if f.source != 0 || f.destination != u32::MAX {
+            if !f.source.is_unspecified() || f.destination != Ipv4Addr::BROADCAST {
                 return fail("not 0.0.0.0 to 255.255.255.255");
             }
         }
@@ -290,7 +292,7 @@ fn table5(f: &Fields, column: Column, address: u32, server: u32) -> Result<(), S
         Column::Renewing | Column::Release if f.destination != server => {
             fail("not unicast to the server")
         }
-        Column::Rebinding if f.destination != u32::MAX => fail("not broadcast"),
+        Column::Rebinding if f.destination != Ipv4Addr::BROADCAST => fail("not broadcast"),
         _ => Ok(()),
     }
 }
@@ -303,33 +305,33 @@ fn column_of(msgs: &[Msg], i: usize) -> Column {
         DECLINE => Column::Decline,
         RELEASE => Column::Release,
         INFORM => Column::Inform,
-        _ if m.ciaddr() == 0 && m.server_id().is_some() => Column::Selecting,
-        _ if m.ciaddr() == 0 => Column::InitReboot,
-        _ if m.destination == u32::MAX => Column::Rebinding,
+        _ if m.ciaddr().is_unspecified() && m.server_id().is_some() => Column::Selecting,
+        _ if m.ciaddr().is_unspecified() => Column::InitReboot,
+        _ if m.destination == Ipv4Addr::BROADCAST => Column::Rebinding,
         _ => Column::Renewing,
     }
 }
 
 /// The address and server a real client's message at `i` is about: its
 /// own fields for a message that names them, else the last ACK before it.
-fn subject(msgs: &[Msg], i: usize) -> (u32, u32) {
+fn subject(msgs: &[Msg], i: usize) -> (Ipv4Addr, Ipv4Addr) {
     let m = &msgs[i];
     let last_ack = msgs[..i]
         .iter()
         .rev()
-        .find(|r| !r.from_client && r.kind() == 5 && r.yiaddr() != 0);
+        .find(|r| !r.from_client && r.kind() == 5 && !r.yiaddr().is_unspecified());
     let address = [
-        addr_opt(&m.bytes, 50).unwrap_or(0),
+        addr_opt(&m.bytes, 50).unwrap_or(Ipv4Addr::UNSPECIFIED),
         m.ciaddr(),
-        last_ack.map_or(0, |a| a.yiaddr()),
+        last_ack.map_or(Ipv4Addr::UNSPECIFIED, |a| a.yiaddr()),
     ]
     .into_iter()
-    .find(|&a| a != 0)
-    .unwrap_or(0);
+    .find(|a| !a.is_unspecified())
+    .unwrap_or(Ipv4Addr::UNSPECIFIED);
     let server = m
         .server_id()
         .or_else(|| last_ack.and_then(|a| a.server_id()))
-        .unwrap_or(0);
+        .unwrap_or(Ipv4Addr::UNSPECIFIED);
     (address, server)
 }
 
@@ -363,7 +365,13 @@ fn real_clients_follow_table5() {
 /// identifier and moment, the offered address and the server.
 fn select(run: &mut Run, offer: &Msg) -> (Send, u64) {
     let discover = run.discover();
-    table5(&Fields::of_send(&discover), Column::Discover, 0, 0).unwrap();
+    table5(
+        &Fields::of_send(&discover),
+        Column::Discover,
+        Ipv4Addr::UNSPECIFIED,
+        Ipv4Addr::UNSPECIFIED,
+    )
+    .unwrap();
     run.receive(offer.to(discover.xid));
     assert_eq!(run.c.phase(), Phase::Requesting);
     let request = only(&run.drain(), SendType::Request);
@@ -405,11 +413,11 @@ fn expect(ack: &Msg, sent: u64) -> Expect {
 
 /// With no answers: the first RENEWING send, the first REBINDING send and
 /// the address withdrawal, each send checked against Table 5.
-fn unanswered(run: &mut Run, address: u32, server: u32, horizon: u64) -> (u64, u64, u64) {
+fn unanswered(run: &mut Run, address: Ipv4Addr, server: Ipv4Addr, horizon: u64) -> (u64, u64, u64) {
     let (mut renew, mut rebind) = (None, None);
     for (moment, outputs) in run.until(horizon, |o| stopped(o, address)) {
         for s in sends(&outputs) {
-            let column = if s.destination == u32::MAX {
+            let column = if s.destination == Ipv4Addr::BROADCAST {
                 Column::Rebinding
             } else {
                 Column::Renewing
@@ -447,7 +455,7 @@ fn check_timers(seen: (u64, u64, u64), want: &Expect, sent: u64) {
 
 /// The parameters the client configured are the DHCPACK's (RFC 2131
 /// section 4.4.1): subnet mask and router when the server sent them.
-fn check_parameters(cfg: &fictionet_engine_dhcp::Configuration<Buf>, ack: &Msg, address: u32) {
+fn check_parameters(cfg: &fictionet_engine_dhcp::Configuration<Buf>, ack: &Msg, address: Ipv4Addr) {
     assert_eq!(cfg.address, address);
     for code in [1u8, 3, 6, 15, 28] {
         if let Some(value) = opt(&ack.bytes, code) {
@@ -467,7 +475,7 @@ fn every_real_server_leases_to_our_client() {
             continue;
         };
         let Some(ack) = reply_to(&msgs, REQUEST, 5, |m| {
-            m.ciaddr() == 0 && m.server_id().is_some()
+            m.ciaddr().is_unspecified() && m.server_id().is_some()
         }) else {
             continue;
         };
@@ -502,8 +510,8 @@ fn every_real_servers_renewal_ack_extends_the_lease() {
     for e in of("lease") {
         let msgs = messages(e);
         let offer = reply_to(&msgs, DISCOVER, 2, |_| true).unwrap();
-        let ack = reply_to(&msgs, REQUEST, 5, |m| m.ciaddr() == 0).unwrap();
-        let Some(renewal) = reply_to(&msgs, REQUEST, 5, |m| m.ciaddr() != 0) else {
+        let ack = reply_to(&msgs, REQUEST, 5, |m| m.ciaddr().is_unspecified()).unwrap();
+        let Some(renewal) = reply_to(&msgs, REQUEST, 5, |m| !m.ciaddr().is_unspecified()) else {
             continue;
         };
         for draw in ALL_DRAWS {
@@ -539,9 +547,9 @@ fn keas_rebinding_ack_extends_the_lease() {
     for e in of("rebind") {
         let msgs = messages(e);
         let offer = reply_to(&msgs, DISCOVER, 2, |_| true).unwrap();
-        let ack = reply_to(&msgs, REQUEST, 5, |m| m.ciaddr() == 0).unwrap();
+        let ack = reply_to(&msgs, REQUEST, 5, |m| m.ciaddr().is_unspecified()).unwrap();
         let rebind_ack = reply_to(&msgs, REQUEST, 5, |m| {
-            m.ciaddr() != 0 && m.destination == u32::MAX
+            !m.ciaddr().is_unspecified() && m.destination == Ipv4Addr::BROADCAST
         })
         .expect("a rebinding answer");
         for draw in ALL_DRAWS {
@@ -552,7 +560,9 @@ fn keas_rebinding_ack_extends_the_lease() {
             run.clear(address);
             let server = ack.server_id().unwrap();
             let events = run.until(sent + 1_000_000, |o| {
-                sends(o).iter().any(|s| s.destination == u32::MAX)
+                sends(o)
+                    .iter()
+                    .any(|s| s.destination == Ipv4Addr::BROADCAST)
             });
             let (moment, outputs) = events.last().unwrap();
             let rebind = only(outputs, SendType::Request);
@@ -583,7 +593,7 @@ fn our_release_follows_table5() {
     for e in of("lease") {
         let msgs = messages(e);
         let offer = reply_to(&msgs, DISCOVER, 2, |_| true).unwrap();
-        let ack = reply_to(&msgs, REQUEST, 5, |m| m.ciaddr() == 0).unwrap();
+        let ack = reply_to(&msgs, REQUEST, 5, |m| m.ciaddr().is_unspecified()).unwrap();
         let mut run = client_for(e, &msgs, Draw::Middle);
         let (request, _) = select(&mut run, offer);
         run.receive(ack.to(request.xid));
@@ -607,7 +617,7 @@ fn our_release_follows_table5() {
 /// our client built from the server's DHCPACK.
 fn remembered(e: &Exchange, msgs: &[Msg]) -> Lease<Buf> {
     let offer = reply_to(msgs, DISCOVER, 2, |_| true).unwrap();
-    let ack = reply_to(msgs, REQUEST, 5, |m| m.ciaddr() == 0).unwrap();
+    let ack = reply_to(msgs, REQUEST, 5, |m| m.ciaddr().is_unspecified()).unwrap();
     let mut earlier = client_for(e, msgs, Draw::Middle);
     let (request, _) = select(&mut earlier, offer);
     earlier.receive(ack.to(request.xid));
@@ -633,7 +643,7 @@ fn every_real_servers_nak_to_init_reboot_restarts_and_the_new_network_leases() {
     for e in of("nak") {
         let msgs = messages(e);
         let nak = reply_to(&msgs, REQUEST, 6, |m| {
-            m.ciaddr() == 0 && m.server_id().is_none()
+            m.ciaddr().is_unspecified() && m.server_id().is_none()
         })
         .expect("a DHCPNAK");
         let old = remembered(e, &msgs);
@@ -641,7 +651,7 @@ fn every_real_servers_nak_to_init_reboot_restarts_and_the_new_network_leases() {
         // The renumbered network's offer and acknowledgement.
         let after = msgs.iter().position(|m| std::ptr::eq(m, nak)).unwrap();
         let offer = reply_to(&msgs[after..], DISCOVER, 2, |_| true).unwrap();
-        let ack = reply_to(&msgs[after..], REQUEST, 5, |m| m.ciaddr() == 0).unwrap();
+        let ack = reply_to(&msgs[after..], REQUEST, 5, |m| m.ciaddr().is_unspecified()).unwrap();
         for draw in ALL_DRAWS {
             let mut run = client_for(e, &msgs, draw);
             run.command(Command::Boot(Some(old.clone())));
@@ -651,7 +661,7 @@ fn every_real_servers_nak_to_init_reboot_restarts_and_the_new_network_leases() {
                 &Fields::of_send(&reboot),
                 Column::InitReboot,
                 old_address,
-                0,
+                Ipv4Addr::UNSPECIFIED,
             )
             .unwrap();
             run.receive(nak.to(reboot.xid));
@@ -696,7 +706,13 @@ fn every_real_servers_inform_answer_configures_our_client() {
             let mut run = client_for(e, &msgs, draw);
             run.command(Command::Inform(address));
             let send = only(&run.drain(), SendType::Inform);
-            table5(&Fields::of_send(&send), Column::Inform, address, 0).unwrap();
+            table5(
+                &Fields::of_send(&send),
+                Column::Inform,
+                address,
+                Ipv4Addr::UNSPECIFIED,
+            )
+            .unwrap();
             run.receive(ack.to(send.xid));
             assert_eq!(run.c.phase(), Phase::Informed, "{}", e.name);
             assert_eq!(run.c.address(), None);
@@ -722,7 +738,7 @@ fn a_declined_offer_waits_ten_seconds_before_discovering_again() {
         let Some(offer) = reply_to(&msgs, DISCOVER, 2, |_| true) else {
             continue;
         };
-        let ack = reply_to(&msgs, REQUEST, 5, |m| m.ciaddr() == 0).unwrap();
+        let ack = reply_to(&msgs, REQUEST, 5, |m| m.ciaddr().is_unspecified()).unwrap();
         for draw in ALL_DRAWS {
             let mut run = client_for(e, &msgs, draw);
             let (request, _) = select(&mut run, offer);
@@ -806,14 +822,14 @@ fn encoded_round_trip(send: &Send, c: &C, mac: [u8; 6], ours: Option<&Vec<u8>>) 
     };
     assert_eq!(kind, send.kind);
     assert_eq!(m.xid(), send.xid);
-    assert_eq!(u32::from(m.ciaddr()), send.ciaddr);
+    assert_eq!(m.ciaddr(), send.ciaddr);
     assert_eq!(m.chaddr(), &mac);
     let requested = match m.opts().get(v4::OptionCode::RequestedIpAddress) {
-        Some(v4::DhcpOption::RequestedIpAddress(a)) => Some(u32::from(*a)),
+        Some(v4::DhcpOption::RequestedIpAddress(a)) => Some(*a),
         _ => None,
     };
     let server = match m.opts().get(v4::OptionCode::ServerIdentifier) {
-        Some(v4::DhcpOption::ServerIdentifier(a)) => Some(u32::from(*a)),
+        Some(v4::DhcpOption::ServerIdentifier(a)) => Some(*a),
         _ => None,
     };
     assert_eq!(requested, send.requested_ip);
@@ -833,7 +849,7 @@ fn our_encoded_sends_read_back_with_dhcproto() {
     let msgs = messages(e);
     let id = client_id(&msgs);
     let offer = reply_to(&msgs, DISCOVER, 2, |_| true).unwrap();
-    let ack = reply_to(&msgs, REQUEST, 5, |m| m.ciaddr() == 0).unwrap();
+    let ack = reply_to(&msgs, REQUEST, 5, |m| m.ciaddr().is_unspecified()).unwrap();
     let mut kinds = Vec::new();
     for decline in [false, true] {
         let mut run = client_for(e, &msgs, Draw::Middle);

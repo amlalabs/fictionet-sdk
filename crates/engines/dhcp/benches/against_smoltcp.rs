@@ -156,8 +156,8 @@ fn parts() {
 
 const MAC: [u8; 6] = [2, 2, 2, 2, 2, 2];
 const SERVER_MAC: [u8; 6] = [2, 0, 0, 0, 0, 1];
-const SERVER: u32 = 0xc0a8_0101;
-const ADDRESS: u32 = 0xc0a8_012a;
+const SERVER: Ipv4Address = Ipv4Address::new(192, 168, 1, 1);
+const ADDRESS: Ipv4Address = Ipv4Address::new(192, 168, 1, 42);
 const LEASE: u32 = 1000;
 const CASES: [Case; 4] = [Case::Offer, Case::Ack, Case::Renew, Case::Exchange];
 
@@ -177,20 +177,20 @@ impl std::fmt::Display for Case {
 
 // ---- framing, the same smoltcp wire code on both sides ----------------------
 
-fn v4(a: u32) -> Ipv4Address {
-    Ipv4Address::from(a)
-}
-
 /// An Ethernet/IPv4/UDP frame around `payload`, checksums filled.
-fn frame(src: ([u8; 6], u32, u16), dst: ([u8; 6], u32, u16), payload: &[u8]) -> Vec<u8> {
+fn frame(
+    src: ([u8; 6], Ipv4Address, u16),
+    dst: ([u8; 6], Ipv4Address, u16),
+    payload: &[u8],
+) -> Vec<u8> {
     let caps = ChecksumCapabilities::default();
     let udp = UdpRepr {
         src_port: src.2,
         dst_port: dst.2,
     };
     let ip = Ipv4Repr {
-        src_addr: v4(src.1),
-        dst_addr: v4(dst.1),
+        src_addr: src.1,
+        dst_addr: dst.1,
         next_header: IpProtocol::Udp,
         payload_len: udp.header_len() + payload.len(),
         hop_limit: 64,
@@ -208,8 +208,8 @@ fn frame(src: ([u8; 6], u32, u16), dst: ([u8; 6], u32, u16), payload: &[u8]) -> 
     let mut u = UdpPacket::new_unchecked(p.payload_mut());
     udp.emit(
         &mut u,
-        &IpAddress::Ipv4(v4(src.1)),
-        &IpAddress::Ipv4(v4(dst.1)),
+        &IpAddress::Ipv4(src.1),
+        &IpAddress::Ipv4(dst.1),
         payload.len(),
         |b| b.copy_from_slice(payload),
         &caps,
@@ -219,7 +219,7 @@ fn frame(src: ([u8; 6], u32, u16), dst: ([u8; 6], u32, u16), payload: &[u8]) -> 
 
 /// The UDP payload of a checked frame from port `from` to `to`, as its
 /// range in the frame, with the IPv4 source and destination.
-fn unframe(bytes: &[u8], from: u16, to: u16) -> Option<(usize, usize, u32, u32)> {
+fn unframe(bytes: &[u8], from: u16, to: u16) -> Option<(usize, usize, Ipv4Address, Ipv4Address)> {
     let caps = ChecksumCapabilities::default();
     let f = EthernetFrame::new_checked(bytes).ok()?;
     if f.ethertype() != EthernetProtocol::Ipv4 {
@@ -243,18 +243,18 @@ fn unframe(bytes: &[u8], from: u16, to: u16) -> Option<(usize, usize, u32, u32)>
     }
     let start = EthernetFrame::<&[u8]>::header_len() + p.header_len() as usize + 8;
     let end = start + u.payload().len();
-    Some((start, end, ip.src_addr.to_bits(), ip.dst_addr.to_bits()))
+    Some((start, end, ip.src_addr, ip.dst_addr))
 }
 
 /// The server's reply of type `kind` to a request with `xid`, as smoltcp's
 /// own tests build it (router, mask, three DNS servers, the lease).
-fn reply(kind: u8, xid: u32, ciaddr: u32) -> Vec<u8> {
+fn reply(kind: u8, xid: u32, ciaddr: Ipv4Address) -> Vec<u8> {
     let mut b = vec![0; 240];
     b[0..3].copy_from_slice(&[2, 1, 6]);
     b[4..8].copy_from_slice(&xid.to_be_bytes());
-    b[12..16].copy_from_slice(&ciaddr.to_be_bytes());
-    b[16..20].copy_from_slice(&ADDRESS.to_be_bytes());
-    b[20..24].copy_from_slice(&SERVER.to_be_bytes());
+    b[12..16].copy_from_slice(&ciaddr.octets());
+    b[16..20].copy_from_slice(&ADDRESS.octets());
+    b[20..24].copy_from_slice(&SERVER.octets());
     b[28..34].copy_from_slice(&MAC);
     b[236..240].copy_from_slice(&[99, 130, 83, 99]);
     let mut opt = |code: u8, v: &[u8]| {
@@ -263,15 +263,15 @@ fn reply(kind: u8, xid: u32, ciaddr: u32) -> Vec<u8> {
         b.extend_from_slice(v);
     };
     opt(53, &[kind]);
-    opt(54, &SERVER.to_be_bytes());
+    opt(54, &SERVER.octets());
     opt(51, &LEASE.to_be_bytes());
     opt(1, &[255, 255, 255, 0]);
-    opt(3, &SERVER.to_be_bytes());
+    opt(3, &SERVER.octets());
     opt(6, &[1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 3]);
     b.push(255);
     b.resize(300, 0);
-    let to = if ciaddr == 0 {
-        ([0xff; 6], u32::MAX)
+    let to = if ciaddr.is_unspecified() {
+        ([0xff; 6], Ipv4Address::BROADCAST)
     } else {
         (MAC, ciaddr)
     };
@@ -283,10 +283,10 @@ fn reply(kind: u8, xid: u32, ciaddr: u32) -> Vec<u8> {
 struct Sent {
     kind: DhcpMessageType,
     xid: u32,
-    ciaddr: u32,
-    requested: Option<u32>,
-    server: Option<u32>,
-    destination: u32,
+    ciaddr: Ipv4Address,
+    requested: Option<Ipv4Address>,
+    server: Option<Ipv4Address>,
+    destination: Ipv4Address,
 }
 
 fn sent(bytes: &[u8]) -> Sent {
@@ -297,9 +297,9 @@ fn sent(bytes: &[u8]) -> Sent {
     Sent {
         kind: repr.message_type,
         xid: repr.transaction_id,
-        ciaddr: repr.client_ip.to_bits(),
-        requested: repr.requested_ip.map(|a| a.to_bits()),
-        server: repr.server_identifier.map(|a| a.to_bits()),
+        ciaddr: repr.client_ip,
+        requested: repr.requested_ip,
+        server: repr.server_identifier,
         destination,
     }
 }
@@ -351,7 +351,7 @@ struct Smol {
     dhcp: SocketHandle,
     link: Link,
     now: Instant,
-    configured: Option<u32>,
+    configured: Option<Ipv4Address>,
 }
 
 impl Smol {
@@ -381,7 +381,7 @@ impl Smol {
         if let Some(dhcpv4::Event::Configured(c)) =
             self.sockets.get_mut::<dhcpv4::Socket>(self.dhcp).poll()
         {
-            self.configured = Some(c.address.address().to_bits());
+            self.configured = Some(c.address.address());
         }
     }
 
@@ -412,14 +412,14 @@ fn smol_setup(case: Case) -> (Smol, Option<Vec<u8>>) {
     s.poll();
     let discover = s.last();
     if let Case::Offer = case {
-        return (s, Some(reply(2, discover.xid, 0)));
+        return (s, Some(reply(2, discover.xid, Ipv4Address::UNSPECIFIED)));
     }
-    s.input(reply(2, discover.xid, 0));
+    s.input(reply(2, discover.xid, Ipv4Address::UNSPECIFIED));
     let request = s.last();
     if let Case::Ack = case {
-        return (s, Some(reply(5, request.xid, 0)));
+        return (s, Some(reply(5, request.xid, Ipv4Address::UNSPECIFIED)));
     }
-    s.input(reply(5, request.xid, 0));
+    s.input(reply(5, request.xid, Ipv4Address::UNSPECIFIED));
     assert_eq!(s.configured, Some(ADDRESS));
     // What a host does with smoltcp's configuration event: give the
     // interface the address. Then the server's ARP request for it, which
@@ -428,7 +428,7 @@ fn smol_setup(case: Case) -> (Smol, Option<Vec<u8>>) {
     // host, as the frames it is given name the server's hardware address.
     s.iface.update_ip_addrs(|addrs| {
         addrs
-            .push(IpCidr::new(IpAddress::Ipv4(v4(ADDRESS)), 24))
+            .push(IpCidr::new(IpAddress::Ipv4(ADDRESS), 24))
             .unwrap();
     });
     // smoltcp keeps a neighbor for 60 s, so the request comes a second
@@ -447,9 +447,9 @@ fn arp_request() -> Vec<u8> {
     let arp = ArpRepr::EthernetIpv4 {
         operation: ArpOperation::Request,
         source_hardware_addr: EthernetAddress(SERVER_MAC),
-        source_protocol_addr: v4(SERVER),
+        source_protocol_addr: SERVER,
         target_hardware_addr: EthernetAddress([0; 6]),
-        target_protocol_addr: v4(ADDRESS),
+        target_protocol_addr: ADDRESS,
     };
     let eth = EthernetRepr {
         src_addr: EthernetAddress(SERVER_MAC),
@@ -475,9 +475,9 @@ fn smol_run((mut s, frame): (Smol, Option<Vec<u8>>), case: Case) -> Smol {
         Case::Exchange => {
             s.poll();
             let xid = s.last().xid;
-            s.input(reply(2, xid, 0));
+            s.input(reply(2, xid, Ipv4Address::UNSPECIFIED));
             let xid = s.last().xid;
-            s.input(reply(5, xid, 0));
+            s.input(reply(5, xid, Ipv4Address::UNSPECIFIED));
         }
     }
     s
@@ -513,7 +513,7 @@ impl Entropy for Fixed {
 struct Ours {
     c: Box<Client<Payload, Owned>>,
     sent: Vec<Vec<u8>>,
-    configured: Option<u32>,
+    configured: Option<Ipv4Address>,
 }
 
 impl Ours {
@@ -607,14 +607,14 @@ fn our_setup(case: Case) -> (Ours, Option<Vec<u8>>) {
     o.wait();
     let discover = o.last();
     if let Case::Offer = case {
-        return (o, Some(reply(2, discover.xid, 0)));
+        return (o, Some(reply(2, discover.xid, Ipv4Address::UNSPECIFIED)));
     }
-    o.input(reply(2, discover.xid, 0));
+    o.input(reply(2, discover.xid, Ipv4Address::UNSPECIFIED));
     let request = o.last();
     if let Case::Ack = case {
-        return (o, Some(reply(5, request.xid, 0)));
+        return (o, Some(reply(5, request.xid, Ipv4Address::UNSPECIFIED)));
     }
-    o.input(reply(5, request.xid, 0));
+    o.input(reply(5, request.xid, Ipv4Address::UNSPECIFIED));
     assert_eq!(o.c.phase(), Phase::Bound);
     o.sent.clear();
     o.configured = None;
@@ -632,9 +632,9 @@ fn our_run((mut o, frame): (Ours, Option<Vec<u8>>), case: Case) -> Ours {
         Case::Exchange => {
             o.wait();
             let xid = o.last().xid;
-            o.input(reply(2, xid, 0));
+            o.input(reply(2, xid, Ipv4Address::UNSPECIFIED));
             let xid = o.last().xid;
-            o.input(reply(5, xid, 0));
+            o.input(reply(5, xid, Ipv4Address::UNSPECIFIED));
         }
     }
     o
@@ -644,15 +644,15 @@ fn our_run((mut o, frame): (Ours, Option<Vec<u8>>), case: Case) -> Ours {
 
 /// What one case must have done, on either side: the DHCP types of the
 /// frames sent, in order, and the address configured at the end.
-fn check(case: Case, sent: Vec<Sent>, configured: Option<u32>) {
-    let request = |s: &Sent, ciaddr: u32| {
+fn check(case: Case, sent: Vec<Sent>, configured: Option<Ipv4Address>) {
+    let request = |s: &Sent, ciaddr: Ipv4Address| {
         assert_eq!(s.kind, DhcpMessageType::Request);
         assert_eq!(s.ciaddr, ciaddr);
     };
     match case {
         Case::Offer => {
             assert_eq!(sent.len(), 1, "{sent:?}");
-            request(&sent[0], 0);
+            request(&sent[0], Ipv4Address::UNSPECIFIED);
             assert_eq!(sent[0].requested, Some(ADDRESS));
             assert_eq!(sent[0].server, Some(SERVER));
             assert_eq!(configured, None);
@@ -669,7 +669,7 @@ fn check(case: Case, sent: Vec<Sent>, configured: Option<u32>) {
         Case::Exchange => {
             assert_eq!(sent.len(), 2, "{sent:?}");
             assert_eq!(sent[0].kind, DhcpMessageType::Discover);
-            request(&sent[1], 0);
+            request(&sent[1], Ipv4Address::UNSPECIFIED);
             assert_eq!(configured, Some(ADDRESS));
         }
     }

@@ -155,7 +155,7 @@ fn server_engine(
     };
     let size = server::layout(&limits, pools).ok_or("limits too large")?;
     let declined = server::Declined {
-        address: 0,
+        address: Ipv4Address::UNSPECIFIED,
         at_s: 0,
     };
     let arenas = server::Arenas {
@@ -182,7 +182,7 @@ fn drive_client(
         match output {
             dhcp::Output::Send(send) => {
                 // Every message of a first lease is a broadcast.
-                assert_eq!(send.destination, dhcp::BROADCAST);
+                assert_eq!(send.destination, Ipv4Address::BROADCAST);
                 let mut message = [0; dhcp::MAX_SEND];
                 let len = client
                     .encode(&send, &mut message)
@@ -210,7 +210,7 @@ fn drive_client(
                     return Err("no subnet mask".into());
                 }
                 let prefix = u32::from_be_bytes(mask).leading_ones() as u8;
-                let address = Address::from(Ipv4Address::from_bits(lease.address));
+                let address = Address::from(lease.address);
                 net.set_ip_addrs(&[Cidr::new(address, prefix)?])?;
                 println!("client now has {address}/{prefix}");
             }
@@ -229,7 +229,7 @@ fn drive_server(
     let mut reply = [0; server::REPLY_BYTES_MAX];
     let request = net
         .udp_mut(socket)
-        .recv_from_with(|data, _from| server.receive(data, SERVER_IP.to_bits(), &mut reply));
+        .recv_from_with(|data, _from| server.receive(data, SERVER_IP, &mut reply));
     let outcome = match request {
         Ok(outcome) => outcome,
         Err(UdpRecvError::WouldBlock) => return Ok(()),
@@ -242,7 +242,7 @@ fn drive_server(
     };
     // The client cannot answer ARP for an address it does not have yet, so
     // the server's network is told where the address is.
-    let address = Ipv4Address::from_bits(dest.destination);
+    let address = dest.destination;
     net.learn_neighbor(address, CLIENT_MAC);
     let to = Endpoint::new(Address::from(address), dest.port);
     net.udp_mut(socket).send_to_with(length, to, |room| {

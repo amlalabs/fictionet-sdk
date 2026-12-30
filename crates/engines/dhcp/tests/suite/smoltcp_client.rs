@@ -12,14 +12,16 @@
 //! `test_min_max_renew_timeout` (a smoltcp setting with no RFC
 //! counterpart; the section 4.4.5 rule it bounds is checked below).
 
+use std::net::Ipv4Addr;
+
 use crate::support;
 
 use fictionet_engine_dhcp::{Builder, ClientId, Command, Notice, Output, Phase, SendType};
 use support::*;
 
-const MY_IP: u32 = ip(192, 168, 1, 42);
-const SERVER_IP: u32 = ip(192, 168, 1, 1);
-const DNS_IPS: [u32; 3] = [ip(1, 1, 1, 1), ip(1, 1, 1, 2), ip(1, 1, 1, 3)];
+const MY_IP: Ipv4Addr = ip(192, 168, 1, 42);
+const SERVER_IP: Ipv4Addr = ip(192, 168, 1, 1);
+const DNS_IPS: [Ipv4Addr; 3] = [ip(1, 1, 1, 1), ip(1, 1, 1, 2), ip(1, 1, 1, 3)];
 const MY_MAC: [u8; 6] = [2, 2, 2, 2, 2, 2];
 const LEASE: u64 = 1000 * 1000;
 
@@ -31,14 +33,14 @@ fn smoltcp_config() -> Builder<'static> {
 }
 
 fn dns() -> Vec<u8> {
-    DNS_IPS.iter().flat_map(|a| a.to_be_bytes()).collect()
+    DNS_IPS.iter().flat_map(|a| a.octets()).collect()
 }
 
 /// smoltcp's `dhcp_offer()` and `dhcp_ack()`.
 fn reply(kind: u8, xid: u32) -> Vec<u8> {
     Reply::new(kind, xid, MY_IP, MY_MAC)
         .server(SERVER_IP)
-        .option(3, &SERVER_IP.to_be_bytes())
+        .option(3, &SERVER_IP.octets())
         .option(1, &[255, 255, 255, 0])
         .option(6, &dns())
         .seconds(51, 1000)
@@ -47,7 +49,9 @@ fn reply(kind: u8, xid: u32) -> Vec<u8> {
 
 /// smoltcp's `DHCP_NAK`.
 fn nak(xid: u32) -> Vec<u8> {
-    Reply::new(NAK, xid, 0, MY_MAC).server(SERVER_IP).bytes()
+    Reply::new(NAK, xid, Ipv4Addr::UNSPECIFIED, MY_MAC)
+        .server(SERVER_IP)
+        .bytes()
 }
 
 /// To REQUESTING: the DHCPDISCOVER, the offer, the DHCPREQUEST and its

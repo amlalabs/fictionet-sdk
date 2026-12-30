@@ -39,8 +39,8 @@ impl Entropy for Mix {
 }
 
 const HW: [u8; 6] = [2, 0, 0, 0, 0, 1];
-const SERVER: u32 = 0xc000_0201;
-const ADDRESS: u32 = 0xc000_020a;
+const SERVER: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 1);
+const ADDRESS: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 10);
 
 const LIMITS: Limits = Limits {
     offers: 4,
@@ -177,7 +177,7 @@ fn message_bytes(op: u8, kind: u8, xid: u32, yiaddr: u32, options: &[(u8, &[u8])
 
 fn lease_options(lease: u32) -> Vec<(u8, Vec<u8>)> {
     std::vec![
-        (54, SERVER.to_be_bytes().to_vec()),
+        (54, SERVER.octets().to_vec()),
         (51, lease.to_be_bytes().to_vec()),
         (1, std::vec![255, 255, 255, 0]),
         (3, std::vec![192, 0, 2, 1]),
@@ -186,7 +186,7 @@ fn lease_options(lease: u32) -> Vec<(u8, Vec<u8>)> {
 
 fn message(kind: u8, xid: u32, options: &[(u8, Vec<u8>)]) -> Received<Buf> {
     let borrowed: Vec<(u8, &[u8])> = options.iter().map(|(c, v)| (*c, v.as_slice())).collect();
-    server_message(kind, xid, ADDRESS, &borrowed)
+    server_message(kind, xid, ADDRESS.to_bits(), &borrowed)
 }
 
 fn drain_all(c: &mut C, e: &Mix) -> Vec<Output<Buf>> {
@@ -268,7 +268,10 @@ fn a_full_exchange_binds_and_announces_the_offered_address() {
     // RFC 2131 section 4.4.5: T1 before T2 before expiry.
     assert!(lt_t(l.t1, l.t2) && lt_t(l.t2, l.expires));
     // The subnet broadcast address is derived from the mask (RFC 1122 3.3.6).
-    assert_eq!(l.configuration.broadcast, Some(ADDRESS | 0xff));
+    assert_eq!(
+        l.configuration.broadcast,
+        Some(Ipv4Addr::new(192, 0, 2, 255))
+    );
     // The message's router covers no fallback; both fallbacks stay.
     assert!(!l.configuration.covered.has(23) && !l.configuration.covered.has(26));
     assert!(!l.configuration.vendor);
@@ -296,7 +299,7 @@ fn renewal_rebinding_and_expiry_follow_the_lease() {
     assert!(
         rebind
             .iter()
-            .all(|s| s.destination == BROADCAST && s.link_broadcast)
+            .all(|s| s.destination == Ipv4Addr::BROADCAST && s.link_broadcast)
     );
     assert!(c.step(Time(ends), &e));
     let last = drain_all(&mut c, &e);
@@ -354,7 +357,7 @@ fn wake_alone_drives_renewal_rebinding_and_expiry() {
 /// RFC 2131 section 4.4.6: the released address stays usable while its
 /// DHCPRELEASE is queued, and not after it is drained or the lease ends.
 /// The bound and the releasing address.
-fn pair(a: Addresses) -> (Option<u32>, Option<u32>) {
+fn pair(a: Addresses) -> (Option<Ipv4Addr>, Option<Ipv4Addr>) {
     (a.bound, a.releasing)
 }
 
@@ -397,12 +400,12 @@ fn a_released_address_stays_until_its_release_is_drained() {
 fn a_reply_type_with_a_request_op_is_not_received() {
     let offer = lease_options(60);
     let borrowed: Vec<(u8, &[u8])> = offer.iter().map(|(c, v)| (*c, v.as_slice())).collect();
-    let request_op = message_bytes(1, 2, 7, ADDRESS, &borrowed);
+    let request_op = message_bytes(1, 2, 7, ADDRESS.to_bits(), &borrowed);
     assert!(dhcp::decode(&request_op).is_ok());
     assert!(Received::new(Buf(Rc::from(request_op))).is_none());
-    let reply_op = message_bytes(2, 2, 7, ADDRESS, &borrowed);
+    let reply_op = message_bytes(2, 2, 7, ADDRESS.to_bits(), &borrowed);
     assert!(Received::new(Buf(Rc::from(reply_op))).is_some());
-    let discover_reply = message_bytes(2, 1, 7, ADDRESS, &borrowed);
+    let discover_reply = message_bytes(2, 1, 7, ADDRESS.to_bits(), &borrowed);
     assert!(Received::new(Buf(Rc::from(discover_reply))).is_none());
 }
 
@@ -481,7 +484,7 @@ fn a_nak_while_requesting_restarts_discovery() {
         c.take_below(
             c.now(),
             &e,
-            message(6, xid, &[(54, SERVER.to_be_bytes().to_vec())])
+            message(6, xid, &[(54, SERVER.octets().to_vec())])
         )
         .is_ok()
     );
@@ -854,7 +857,7 @@ fn unacceptable_offers_do_not_bring_the_retransmission_forward() {
     let e = Mix(31);
     let mut c = config()
         .collect_offers(time::Duration::from_secs(1))
-        .lease_least(Duration::Seconds(100_000))
+        .lease_least(LeaseTime::Ends(time::Duration::from_secs(100_000)))
         .build(Time(0))
         .unwrap();
     let (xid, _) = discover(&mut c, &e);
@@ -884,7 +887,7 @@ fn a_bound_client_past_t2_renews_before_it_rebinds() {
     let sent = sends(&drain_all(&mut c, &e));
     assert_eq!(sent.len(), 2);
     assert_eq!((sent[0].destination, sent[0].ciaddr), (SERVER, ADDRESS));
-    assert_eq!(sent[1].destination, BROADCAST);
+    assert_eq!(sent[1].destination, Ipv4Addr::BROADCAST);
     assert_eq!(c.phase(), Phase::Rebinding);
 }
 
@@ -905,19 +908,19 @@ fn a_refused_address_is_not_rebooted_later() {
     );
     let reboot = sends(&drain_all(&mut c, &e));
     assert_eq!(c.phase(), Phase::Rebooting);
-    let nak = message(6, reboot[0].xid, &[(54, SERVER.to_be_bytes().to_vec())]);
+    let nak = message(6, reboot[0].xid, &[(54, SERVER.octets().to_vec())]);
     assert!(c.take_below(c.now(), &e, nak).is_ok());
     assert_eq!(c.phase(), Phase::Init);
-    let other = ADDRESS + 1;
+    let other = Ipv4Addr::new(192, 0, 2, 11);
     assert!(c.step(Time(c.now().0 + 10_000), &e));
     let xid = sends(&drain_all(&mut c, &e))[0].xid;
     assert!(
-        c.take_below(c.now(), &e, lease_message(2, xid, other, 3600))
+        c.take_below(c.now(), &e, lease_message(2, xid, other.to_bits(), 3600))
             .is_ok()
     );
     drain_all(&mut c, &e);
     assert!(
-        c.take_below(c.now(), &e, lease_message(5, xid, other, 3600))
+        c.take_below(c.now(), &e, lease_message(5, xid, other.to_bits(), 3600))
             .is_ok()
     );
     drain_all(&mut c, &e);
@@ -955,7 +958,7 @@ fn a_restart_draws_a_new_initial_xid() {
             .is_ok()
     );
     drain_all(&mut c, &e);
-    let nak = message(6, xid, &[(54, SERVER.to_be_bytes().to_vec())]);
+    let nak = message(6, xid, &[(54, SERVER.octets().to_vec())]);
     assert!(c.take_below(c.now(), &e, nak).is_ok());
     assert_eq!(c.phase(), Phase::Init);
     assert!(c.step(Time(c.now().0 + 10_000), &e));
@@ -1030,7 +1033,7 @@ fn a_saved_lease_with_unordered_times_is_not_rebooted() {
 #[test]
 fn a_saved_lease_from_no_host_is_not_rebooted() {
     let e = Mix(54);
-    for server in [BROADCAST, 0] {
+    for server in [Ipv4Addr::BROADCAST, Ipv4Addr::UNSPECIFIED] {
         let mut c = client();
         bind(&mut c, &e, 3600);
         let Some(mut saved) = c.lease.clone() else {
@@ -1073,7 +1076,7 @@ fn a_request_gives_up_only_after_a_broadcast() {
     assert!(c.step(Time(at), &e));
     let again = sends(&drain_all(&mut c, &e));
     assert_eq!(again.len(), 1);
-    assert_eq!(again[0].destination, BROADCAST);
+    assert_eq!(again[0].destination, Ipv4Addr::BROADCAST);
     assert_eq!(c.phase(), Phase::Requesting);
 }
 
@@ -1092,7 +1095,7 @@ fn an_ack_whose_server_is_not_a_host_is_not_taken() {
     );
     drain_all(&mut c, &e);
     let mut options = lease_options(600);
-    options[0] = (54, BROADCAST.to_be_bytes().to_vec());
+    options[0] = (54, Ipv4Addr::BROADCAST.octets().to_vec());
     assert!(c.take_below(c.now(), &e, message(5, xid, &options)).is_ok());
     assert!(drain_all(&mut c, &e).is_empty());
     assert!(c.candidate.is_none());

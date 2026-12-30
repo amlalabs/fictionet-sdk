@@ -16,12 +16,14 @@
 //! message. Every message is built before timing. The sizes of the client
 //! and of each item it stores are printed first.
 
+use std::net::Ipv4Addr;
 use std::rc::Rc;
+use std::time::Duration;
 
 use divan::Bencher;
 use fictionet_bench_support::Bench;
 use fictionet_engine_dhcp::{
-    Answer, Builder, Client, Command, Configuration, Duration, Entropy, Hardware, Lease, Limits,
+    Answer, Builder, Client, Command, Configuration, Entropy, Hardware, Lease, LeaseTime, Limits,
     Offer, Output, Owned, Parameter, Phase, ProbeResult, Received, Value,
 };
 use fictionet_proto_dhcp::dhcp;
@@ -51,8 +53,8 @@ impl Entropy for Fixed {
 }
 
 const HW: [u8; 6] = [2, 0, 0, 0, 0, 1];
-const SERVER: u32 = 0xc000_0201;
-const ADDRESS: u32 = 0xc000_020a;
+const SERVER: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 1);
+const ADDRESS: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 10);
 
 const DEFAULTS: [Parameter<'static>; 3] = [
     Parameter {
@@ -79,7 +81,7 @@ const fn config() -> Builder<'static> {
         .message_bytes(1500)
         .defaults(&DEFAULTS)
         .require_options(&[1, 3])
-        .lease_least(Duration::Seconds(60))
+        .lease_least(LeaseTime::Ends(Duration::from_secs(60)))
 }
 
 /// A server message of type `kind` with a typical option set: server
@@ -90,12 +92,12 @@ fn server_message(kind: u8, xid: u32) -> Received<Buf> {
     bytes[1] = 1;
     bytes[2] = 6;
     bytes[4..8].copy_from_slice(&xid.to_be_bytes());
-    bytes[16..20].copy_from_slice(&ADDRESS.to_be_bytes());
+    bytes[16..20].copy_from_slice(&ADDRESS.octets());
     bytes[28..34].copy_from_slice(&HW);
     bytes[dhcp::OPTIONS_AT..dhcp::MIN_MESSAGE].copy_from_slice(&[99, 130, 83, 99]);
     bytes.extend_from_slice(&[53, 1, kind]);
     bytes.extend_from_slice(&[54, 4]);
-    bytes.extend_from_slice(&SERVER.to_be_bytes());
+    bytes.extend_from_slice(&SERVER.octets());
     bytes.extend_from_slice(&[51, 4, 0, 0, 0x0e, 0x10]);
     bytes.extend_from_slice(&[1, 4, 255, 255, 255, 0]);
     bytes.extend_from_slice(&[3, 4, 192, 0, 2, 1]);

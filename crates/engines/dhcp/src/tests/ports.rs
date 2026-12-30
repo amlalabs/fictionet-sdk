@@ -167,7 +167,7 @@ fn a_buffer_can_shorten_after_decoding() {
     let Some(Output::Send(discover)) = c.give(&e) else {
         panic!("no DHCPDISCOVER")
     };
-    let bytes = message_bytes(2, 2, discover.xid, ADDRESS, &[]);
+    let bytes = message_bytes(2, 2, discover.xid, ADDRESS.to_bits(), &[]);
     let offer = Received::new(Payload(bytes, Cell::new(false))).unwrap();
     offer.payload().1.set(true);
     c.take_below(c.now(), &e, offer).unwrap();
@@ -207,7 +207,7 @@ fn packet_storage_can_shorten_after_the_option_index_is_built() {
             .iter()
             .map(|(code, value)| (*code, value.as_slice()))
             .collect();
-        let bytes = message_bytes(2, 2, discover.xid, ADDRESS, &fields);
+        let bytes = message_bytes(2, 2, discover.xid, ADDRESS.to_bits(), &fields);
         let offer = Received::new(Packet(bytes, Cell::new(reads))).unwrap();
         c.take_below(c.now(), &e, offer).unwrap();
         if reads <= 3 {

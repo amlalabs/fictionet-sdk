@@ -3,6 +3,7 @@
 //! `Server::receive`, and the reply read back with the codec.
 
 use std::cell::Cell;
+use std::net::Ipv4Addr;
 use std::rc::Rc;
 
 use fictionet_engine_dhcp::server::{
@@ -84,7 +85,7 @@ fn arenas(leases: usize, pools: &[Pool]) -> Arenas<Mem> {
         offers: vec![Offer::EMPTY; l.offers],
         declined: vec![
             Declined {
-                address: 0,
+                address: Ipv4Addr::UNSPECIFIED,
                 at_s: 0
             };
             l.declined
@@ -216,15 +217,15 @@ impl Reply {
 
 fn send_on(s: &mut Server<'_, impl Memory>, m: &Msg, interface: u32) -> Reply {
     let mut out = vec![0u8; REPLY_BYTES_MAX];
-    let o = s.receive(&m.bytes(), interface, &mut out);
+    let o = s.receive(&m.bytes(), Ipv4Addr::from_bits(interface), &mut out);
     let (length, dest) = match o {
         Outcome::Reply { length, dest } | Outcome::Commit { length, dest, .. } => (length, dest),
         other => {
             let got = match other {
                 Outcome::Silent => Got::Silent,
                 Outcome::Refused => Got::Refused,
-                Outcome::Declined { address } => Got::Declined(address),
-                Outcome::Released { address } => Got::Released(address),
+                Outcome::Declined { address } => Got::Declined(address.to_bits()),
+                Outcome::Released { address } => Got::Released(address.to_bits()),
                 _ => unreachable!(),
             };
             return Reply {
@@ -308,7 +309,7 @@ fn restored(n: u8, address: u32) -> Binding {
     b.key.htype = 1;
     b.key.length = 6;
     b.key.octets[..6].copy_from_slice(&[2, 0, 0, 0, 0, n]);
-    b.address = address;
+    b.address = Ipv4Addr::from_bits(address);
     b.expires_s = Some(3600);
     b.state = LeaseState::Live;
     b
@@ -555,8 +556,8 @@ fn a_relayed_subnet_names_the_servers_own_address() {
     assert_eq!(offer.got, Got::Offer(ip(198, 51, 100, 10)));
     assert_eq!(offer.word(54), Some(SERVER));
     let dest = offer.dest.expect("a destination");
-    assert_eq!(dest.source, SERVER);
-    assert_eq!(dest.destination, RELAY);
+    assert_eq!(dest.source.to_bits(), SERVER);
+    assert_eq!(dest.destination.to_bits(), RELAY);
     assert_eq!(dest.port, 67);
     // The client's SELECTING request names that address, and is
     // acknowledged.
@@ -761,7 +762,7 @@ fn an_empty_hardware_address_gets_a_broadcast() {
     assert_eq!(offer.got, Got::Offer(FIRST));
     let dest = offer.dest.expect("a destination");
     assert_eq!(dest.link, Link::Broadcast);
-    assert_eq!(dest.destination, 0xffff_ffff);
+    assert_eq!(dest.destination, Ipv4Addr::BROADCAST);
     // Nor is there an Ethernet address in 16 octets of 'chaddr'.
     let mut d = msg(1, 3, 0x300);
     d.hlen = 16;
@@ -974,7 +975,7 @@ fn a_discover_does_not_walk_the_pool() {
         offers: vec![Offer::EMPTY; l.offers],
         declined: vec![
             Declined {
-                address: 0,
+                address: Ipv4Addr::UNSPECIFIED,
                 at_s: 0,
             };
             l.declined
