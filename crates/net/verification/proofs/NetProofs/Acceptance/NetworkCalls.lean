@@ -22,7 +22,7 @@ sent stays (`RoutesPut.lean`). `set_ip_addrs` and `learn_neighbor` are two calls
   each IPv6 one on a link with no address test. On a link with the test it can do neither from a new IPv6 address,
   and on no link from an address left out;
 * a send to the neighbour finds its link address, with no ARP request. Nothing waits for a link address any more, and
-  with a datagram queued or a segment that waited `poll_at` says now.
+  with a datagram queued or a segment that waited `poll_at` says now, or 0 for a time below 0.
 
 The program gives a list of addresses or routes; the stack gets that whole list, in order, each route
 the same in the stack's type. The stack holds four addresses of a family and eight routes. A list it has no place
@@ -345,16 +345,17 @@ structure NeighbourMeetsItsUse (calls : NetworkCalls) : Prop where
   /-- What waited may go, whatever the link did with the pair. -/
   waits : ∀ (p : PublicProfile) (n next : NetOf p) (address : fictionet_net.core.net.ip_addr.Ipv4Addr)
     (link : fictionet_net.address.EthernetAddress), calls.learnNeighbor p n address link = ok next → NothingWaits next
-  /-- So with a datagram queued on a socket the next poll is due at once. -/
+  /-- So with a datagram queued on a socket the next poll is due at once. The stack counts a time below 0 as 0, so for
+  such a time the answer is 0 at the latest, and the program waits until then. -/
   due : ∀ (p : PublicProfile) (n next : NetOf p) (address : fictionet_net.core.net.ip_addr.Ipv4Addr)
     (link : fictionet_net.address.EthernetAddress) (h : sockets.UdpHandle) (status : sockets.udp.UdpStatus) (now : Instant),
     Reached n → calls.learnNeighbor p n address link = ok next →
       sockets.udp_calls.UdpSockets.status p.udp next.sockets.udp h = ok (.Ok status) → 0 < status.send_queue.val →
       next.iface.core.now.micros.val ≤ now.micros.val →
-      ∃ due after, calls.pollAt p next now = ok (some due, after) ∧ due.micros.val ≤ now.micros.val
+      ∃ due after, calls.pollAt p next now = ok (some due, after) ∧ due.micros.val ≤ max now.micros.val 0
 
   /-- And with a segment that waited: when TCP, told that it may send (`heard`), has a segment to send, the next poll is
-  due at once. -/
+  due at once, counted the same way. -/
   segment : ∀ (p : PublicProfile) (n next : NetOf p) (address : fictionet_net.core.net.ip_addr.Ipv4Addr)
     (link : fictionet_net.address.EthernetAddress) (now : Instant), Reached n → calls.learnNeighbor p n address link = ok next →
       (∃ heard unit left, fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
@@ -362,7 +363,7 @@ structure NeighbourMeetsItsUse (calls : NetworkCalls) : Prop where
         fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
           p.tcp.fictionet_layer_tcpmemoryMemoryInst heard n.iface.core.stack.last_now = ok (some unit, left)) →
       next.iface.core.now.micros.val ≤ now.micros.val →
-      ∃ due after, calls.pollAt p next now = ok (some due, after) ∧ due.micros.val ≤ now.micros.val
+      ∃ due after, calls.pollAt p next now = ok (some due, after) ∧ due.micros.val ≤ max now.micros.val 0
 
 /-- The settings. -/
 structure SettingsMeet (calls : NetworkCalls) : Prop where
