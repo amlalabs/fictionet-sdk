@@ -37,6 +37,16 @@ pub struct Ctx {
     pub their_isn: u32,
     /// The stack's next sequence number, as far as the harness took it.
     pub rcv_nxt: u32,
+    /// The stack's latest `TSval`, once seen.
+    pub their_tsval: u32,
+}
+
+fn ts_option(tsval: u32, tsecr: u32) -> Vec<u8> {
+    let mut o = Vec::with_capacity(12);
+    o.extend_from_slice(&[1, 1, 8, 10]);
+    o.extend_from_slice(&tsval.to_be_bytes());
+    o.extend_from_slice(&tsecr.to_be_bytes());
+    o
 }
 
 impl Ctx {
@@ -52,6 +62,12 @@ impl Ctx {
             payload: vec![b'x'; payload],
             bad_checksum: false,
         }
+    }
+
+    fn seg_ts(&self, flags: u8, seq: u32, ack: u32, tsval: u32, tsecr: u32) -> Segment {
+        let mut s = self.seg(flags, seq, ack, 0);
+        s.options = ts_option(tsval, tsecr);
+        s
     }
 
     /// In-order data from the harness, acknowledging all the stack sent.
@@ -85,6 +101,9 @@ pub enum Role {
     ListenHold,
     /// Listening, and closing first once connected.
     ListenCloseFirst,
+    /// Listening with timestamps, closing first once connected while keeping
+    /// a listener open on the port.
+    ListenCloseFirstReopen,
     /// Nothing on its port.
     Closed,
     /// Connecting to the harness.
@@ -125,8 +144,12 @@ fn show(answer: &[Tcp], ctx: &Ctx) -> String {
                     f.push(c);
                 }
             }
+            let ts = t
+                .options
+                .timestamps
+                .map_or(String::new(), |(val, ecr)| format!(" ts={val}/{ecr}"));
             format!(
-                "[{f}] seq=isn{:+} ack=isn{:+} win={} len={}",
+                "[{f}] seq=isn{:+} ack=isn{:+} win={} len={}{ts}",
                 t.seq.wrapping_sub(ctx.their_isn) as i32,
                 t.ack.wrapping_sub(OUR_ISN) as i32,
                 t.window,
@@ -210,11 +233,33 @@ fn syn_ack(c: &Ctx, a: &[Tcp]) -> Result<(), String> {
     }
 }
 
+fn syn_ack_ts(c: &Ctx, a: &[Tcp], expected_tsecr: u32) -> Result<(), String> {
+    syn_ack(c, a)?;
+    if a[0]
+        .options
+        .timestamps
+        .is_some_and(|(_, ecr)| ecr == expected_tsecr)
+    {
+        Ok(())
+    } else {
+        Err(format!(
+            "must echo TSecr={expected_tsecr} in the SYN,ACK timestamp option"
+        ))
+    }
+}
+
+fn learn_ts(c: &mut Ctx, a: &[Tcp]) {
+    if let Some((val, _)) = a.iter().find_map(|t| t.options.timestamps) {
+        c.their_tsval = val;
+    }
+}
+
 fn learn_syn(c: &mut Ctx, a: &[Tcp]) {
     if let Some(t) = a.iter().find(|t| t.has(flag::SYN)) {
         c.their_isn = t.seq;
         c.rcv_nxt = t.seq.wrapping_add(1);
     }
+    learn_ts(c, a);
     c.snd_nxt = c.snd_nxt.wrapping_add(1);
 }
 
@@ -228,6 +273,7 @@ fn learn_fin(c: &mut Ctx, a: &[Tcp]) {
     if let Some(t) = a.iter().find(|t| t.has(flag::FIN)) {
         c.rcv_nxt = t.seq.wrapping_add(t.len());
     }
+    learn_ts(c, a);
 }
 
 fn handshake() -> Vec<Step> {
@@ -621,6 +667,74 @@ fn open_close_probes() -> Vec<Probe> {
             ],
         },
         Probe {
+            name: "time-wait-rst-tsval",
+            role: Role::ListenCloseFirstReopen,
+            steps: vec![
+                Step {
+                    label: "SYN with TSval=1000",
+                    make: Some(|c| c.seg_ts(flag::SYN, c.snd_nxt, 0, 1000, 0)),
+                    judge: |c, a| syn_ack_ts(c, a, 1000),
+                    after: learn_syn,
+                },
+                Step {
+                    label: "ACK; the stack closes first: its FIN",
+                    make: Some(|c| c.seg_ts(flag::ACK, c.snd_nxt, c.rcv_nxt, 1000, c.their_tsval)),
+                    judge: |_, a| {
+                        if a.iter().any(|t| t.has(flag::FIN)) {
+                            Ok(())
+                        } else {
+                            Err("must send its FIN after CLOSE".into())
+                        }
+                    },
+                    after: learn_fin,
+                },
+                Step {
+                    label: "ACK of its FIN with our FIN",
+                    make: Some(|c| {
+                        c.seg_ts(
+                            flag::ACK | flag::FIN,
+                            c.snd_nxt,
+                            c.rcv_nxt,
+                            1000,
+                            c.their_tsval,
+                        )
+                    }),
+                    judge: |c, a| acks(a, c.snd_nxt.wrapping_add(1)),
+                    after: |c, a| {
+                        c.snd_nxt = c.snd_nxt.wrapping_add(1);
+                        learn_ts(c, a);
+                    },
+                },
+                // RFC 7323 4.3 and RFC 6191: an exact-sequence RST in TIME-WAIT
+                // must not advance TS.Recent so that a subsequent valid SYN
+                // with a monotonic TSval is rejected.
+                Step {
+                    label: "RST,ACK at RCV.NXT with forward TSval",
+                    make: Some(|c| {
+                        c.seg_ts(
+                            flag::RST | flag::ACK,
+                            c.snd_nxt,
+                            c.rcv_nxt,
+                            1_001_000,
+                            c.their_tsval,
+                        )
+                    }),
+                    judge: nothing,
+                    after: keep,
+                },
+                Step {
+                    label: "new SYN with higher ISN and TSval=1010 (reopens)",
+                    make: Some(|c| c.seg_ts(flag::SYN, c.snd_nxt.wrapping_add(50_000), 0, 1010, 0)),
+                    judge: |c, a| {
+                        let mut d = *c;
+                        d.snd_nxt = d.snd_nxt.wrapping_add(50_000);
+                        syn_ack_ts(&d, a, 1010)
+                    },
+                    after: keep,
+                },
+            ],
+        },
+        Probe {
             name: "zero-window-probe",
             role: Role::ListenHold,
             steps: vec![
@@ -920,6 +1034,7 @@ fn resolved(frame: &[u8]) -> Option<Vec<u8>> {
 pub(crate) struct SimTarget {
     stack: Box<dyn Stack>,
     socket: Option<usize>,
+    port: u16,
     role: Role,
     now: i64,
     closed: bool,
@@ -931,6 +1046,7 @@ impl SimTarget {
         let mut t = Self {
             stack,
             socket: None,
+            port,
             role,
             now: 0,
             closed: false,
@@ -948,7 +1064,10 @@ impl SimTarget {
         match role {
             Role::Closed => {}
             Role::UdpEcho { .. } => t.socket = Some(t.stack.udp_socket(port)),
-            Role::Listen | Role::ListenHold | Role::ListenCloseFirst => {
+            Role::Listen
+            | Role::ListenHold
+            | Role::ListenCloseFirst
+            | Role::ListenCloseFirstReopen => {
                 let s = t.stack.tcp_socket(&options);
                 let _ = t.stack.tcp_listen(s, port);
                 t.socket = Some(s);
@@ -975,12 +1094,19 @@ impl SimTarget {
             let mut sink = [0u8; 4096];
             while let crate::stack::Received::Data(_) = self.stack.tcp_recv(s, &mut sink) {}
         }
-        if self.role == Role::ListenCloseFirst
-            && !self.closed
+        if matches!(
+            self.role,
+            Role::ListenCloseFirst | Role::ListenCloseFirstReopen
+        ) && !self.closed
             && self.stack.tcp_state(s) == TcpState::Established
         {
             self.closed = true;
             self.stack.tcp_close(s);
+            if self.role == Role::ListenCloseFirstReopen {
+                let options = self.role.tcp_options();
+                let next = self.stack.tcp_socket(&options);
+                let _ = self.stack.tcp_listen(next, self.port);
+            }
         }
     }
 }
@@ -1210,6 +1336,7 @@ impl Role {
         };
         TcpOptions {
             rx_bytes,
+            timestamps: self == Self::ListenCloseFirstReopen,
             ..TcpOptions::default()
         }
     }
@@ -1256,6 +1383,9 @@ fn linux_command(role: Role, port: u16, harness: u16) -> Option<String> {
         Role::ListenCloseFirst => Some(format!(
             "tcp listen port={port} v6=1 mode=shut timeout_ms=4000"
         )),
+        Role::ListenCloseFirstReopen => Some(format!(
+            "tcp listen port={port} v6=1 mode=shut linger_ms=2000 timeout_ms=4000"
+        )),
         Role::Connect => Some(format!(
             "tcp connect addr=10.0.0.1 port={harness} sport={port} mode=sink timeout_ms=3000"
         )),
@@ -1280,12 +1410,20 @@ fn run_linux(options: &Options, vm: &mut Vm) -> Vec<Cell> {
         "sysctl key=net/ipv4/tcp_invalid_ratelimit value=0",
         Duration::from_secs(2),
     );
-    let _ = vm.run(
-        "sysctl key=net/ipv4/tcp_timestamps value=0",
-        Duration::from_secs(2),
-    );
+    let setup = vm.setup.clone();
     let mut cells = Vec::new();
     for (index, probe) in wanted(options) {
+        let timestamps = probe.role.tcp_options().timestamps;
+        let _ = vm.run(
+            &format!(
+                "sysctl key=net/ipv4/tcp_timestamps value={}",
+                u8::from(timestamps)
+            ),
+            Duration::from_secs(2),
+        );
+        if !setup.is_empty() {
+            let _ = setup.apply(vm, timestamps);
+        }
         let port = 26_000 + index as u16;
         let harness = 46_000 + index as u16;
         vm.flush_frames();
@@ -1331,4 +1469,165 @@ pub fn run_all(options: &Options) -> Vec<Cell> {
         }
     }
     cells
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::suite::Turns;
+
+    fn find_probe(name: &str) -> Probe {
+        all()
+            .into_iter()
+            .find(|p| p.name == name)
+            .expect("probe exists")
+    }
+
+    #[test]
+    fn time_wait_rst_tsval_passes_on_fictionet() {
+        let probe = find_probe("time-wait-rst-tsval");
+        let port = 25_100;
+        let harness = 45_100;
+        let mut config = peer_host(400);
+        config.tcp = probe.role.tcp_options();
+        let stack = Pairing::OursSmol.subject().make(&config, &Turns::default());
+        let mut target = SimTarget::new(stack, probe.role, port, harness);
+        let mut ctx = Ctx {
+            ours: harness,
+            theirs: port,
+            snd_nxt: OUR_ISN,
+            ..Ctx::default()
+        };
+        let (lines, problems) = run_probe(&probe, &mut target, &mut ctx, 300);
+        assert!(
+            problems.is_empty(),
+            "problems: {problems:?}\ntrace: {lines:?}"
+        );
+        assert_eq!(lines.len(), 5);
+        assert!(lines[0].contains("/1000"), "handshake line: {}", lines[0]);
+        assert!(
+            lines[4].contains("[S.]") && lines[4].contains("/1010"),
+            "reopen line: {}",
+            lines[4]
+        );
+    }
+
+    /// A synthetic target that poisons `TS.Recent` from an exact-sequence RST
+    /// in TIME-WAIT and then rejects the reopen SYN with a challenge ACK
+    /// echoing the poisoned timestamp.
+    struct PoisonedTimeWaitTarget {
+        isn: u32,
+        snd_nxt: u32,
+        rcv_nxt: u32,
+        ts_recent: u32,
+        in_time_wait: bool,
+        replies: Vec<Vec<u8>>,
+    }
+
+    impl PoisonedTimeWaitTarget {
+        fn reply(&mut self, sport: u16, dport: u16, flags: u8, seq: u32, ack: u32) {
+            let seg = Segment {
+                sport,
+                dport,
+                seq,
+                ack,
+                flags,
+                window: 65535,
+                options: ts_option(500, self.ts_recent),
+                payload: Vec::new(),
+                bad_checksum: false,
+            };
+            self.replies.push(wire::build_tcp4(
+                (GUEST_MAC, SUBJECT_MAC),
+                GUEST_V4,
+                HARNESS_IP,
+                &seg,
+            ));
+        }
+    }
+
+    impl Target for PoisonedTimeWaitTarget {
+        fn send(&mut self, frame: Vec<u8>) {
+            let Some(Packet::Ip(ip)) = wire::parse(&frame).map(|f| f.packet) else {
+                return;
+            };
+            let Transport::Tcp(t) = ip.transport else {
+                return;
+            };
+            if self.in_time_wait {
+                if t.has(flag::RST) && t.seq == self.rcv_nxt {
+                    if let Some((tsval, _)) = t.options.timestamps {
+                        self.ts_recent = tsval;
+                    }
+                    return;
+                }
+                if t.has(flag::SYN) {
+                    let stale = t
+                        .options
+                        .timestamps
+                        .is_some_and(|(val, _)| (val.wrapping_sub(self.ts_recent) as i32) < 0);
+                    if stale {
+                        self.reply(t.dport, t.sport, flag::ACK, self.snd_nxt, self.rcv_nxt);
+                    }
+                }
+                return;
+            }
+            if t.has(flag::SYN) {
+                self.rcv_nxt = t.seq.wrapping_add(1);
+                if let Some((tsval, _)) = t.options.timestamps {
+                    self.ts_recent = tsval;
+                }
+                self.reply(
+                    t.dport,
+                    t.sport,
+                    flag::SYN | flag::ACK,
+                    self.isn,
+                    self.rcv_nxt,
+                );
+                self.snd_nxt = self.isn.wrapping_add(1);
+            } else if t.has(flag::FIN) {
+                self.rcv_nxt = t.seq.wrapping_add(1);
+                self.in_time_wait = true;
+                self.reply(t.dport, t.sport, flag::ACK, self.snd_nxt, self.rcv_nxt);
+            } else if t.has(flag::ACK) {
+                let seq = self.snd_nxt;
+                self.snd_nxt = self.snd_nxt.wrapping_add(1);
+                self.reply(t.dport, t.sport, flag::FIN | flag::ACK, seq, self.rcv_nxt);
+            }
+        }
+
+        fn frames(&mut self, _: u64) -> Vec<Vec<u8>> {
+            std::mem::take(&mut self.replies)
+        }
+
+        fn take_events(&mut self) -> Vec<Event> {
+            Vec::new()
+        }
+    }
+
+    #[test]
+    fn time_wait_rst_tsval_rejects_poisoned_tsecr() {
+        let probe = find_probe("time-wait-rst-tsval");
+        let mut target = PoisonedTimeWaitTarget {
+            isn: 500_000,
+            snd_nxt: 500_000,
+            rcv_nxt: 0,
+            ts_recent: 0,
+            in_time_wait: false,
+            replies: Vec::new(),
+        };
+        let mut ctx = Ctx {
+            ours: 45_101,
+            theirs: 25_101,
+            snd_nxt: OUR_ISN,
+            ..Ctx::default()
+        };
+        let (lines, problems) = run_probe(&probe, &mut target, &mut ctx, 10);
+        assert_eq!(problems.len(), 1, "expected reopen failure: {problems:?}");
+        assert!(
+            lines[4].contains("/1001000"),
+            "expected poisoned TSecr in trace: {}",
+            lines[4]
+        );
+    }
 }
