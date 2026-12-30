@@ -933,37 +933,44 @@ fn left_out(name: &str) -> Vec<String> {
         items.push(format!("{{impl core::{of} for {compared}}}"));
     }
     if name == "net" {
-        items.push(format!("{krate}::net::builder::_::build_in"));
-        items.push(format!("{krate}::net::builder::_::build"));
-        items.push(format!("{krate}::iface::heap::HeapOf"));
-        items.push(format!(
-            "{{impl {krate}::iface::heap::Heap<_> for fictionet_block::region::Region}}"
-        ));
-        items.push(format!(
-            "{{impl {krate}::iface::heap::Heap<_> for {krate}::iface::heap::HeapOf<_>}}"
-        ));
-        items.push(format!(
-            "{{impl core::clone::Clone for {krate}::iface::heap::HeapOf<_>}}"
-        ));
-        items.push(format!(
-            "{{impl core::clone::Clone for {krate}::iface::heap::OnHeap<_, _, _>}}"
-        ));
-        items.push(format!("{krate}::phy::loopback"));
-        let route = "iface::types::Route";
-        items.push(format!(
-            "{{impl core::cmp::PartialEq<_> for {krate}::{route}}}"
-        ));
-        items.push(format!("{{impl core::cmp::Eq for {krate}::{route}}}"));
-        for call in [
-            "_::send_broadcast_with",
-            "view::_::send_with",
-            "view::_::send_to_with",
-            "view::udp_send_with",
-        ] {
-            items.push(format!("{krate}::net::{call}"));
-        }
+        left_out_net(&krate, &mut items);
     }
     items
+}
+
+/// What `left_out` leaves out of `net` besides the comparisons: the builders,
+/// which ask an allocator, the heap, the loopback device, and the sends that
+/// take a function.
+fn left_out_net(krate: &str, items: &mut Vec<String>) {
+    items.push(format!("{krate}::net::builder::_::build_in"));
+    items.push(format!("{krate}::net::builder::_::build"));
+    items.push(format!("{krate}::iface::heap::HeapOf"));
+    items.push(format!(
+        "{{impl {krate}::iface::heap::Heap<_> for fictionet_block::region::Region}}"
+    ));
+    items.push(format!(
+        "{{impl {krate}::iface::heap::Heap<_> for {krate}::iface::heap::HeapOf<_>}}"
+    ));
+    items.push(format!(
+        "{{impl core::clone::Clone for {krate}::iface::heap::HeapOf<_>}}"
+    ));
+    items.push(format!(
+        "{{impl core::clone::Clone for {krate}::iface::heap::OnHeap<_, _, _>}}"
+    ));
+    items.push(format!("{krate}::phy::loopback"));
+    let route = "iface::types::Route";
+    items.push(format!(
+        "{{impl core::cmp::PartialEq<_> for {krate}::{route}}}"
+    ));
+    items.push(format!("{{impl core::cmp::Eq for {krate}::{route}}}"));
+    for call in [
+        "_::send_broadcast_with",
+        "view::_::send_with",
+        "view::_::send_to_with",
+        "view::udp_send_with",
+    ] {
+        items.push(format!("{krate}::net::{call}"));
+    }
 }
 
 /// The crate's Lean module, and the steps reused to get it.
