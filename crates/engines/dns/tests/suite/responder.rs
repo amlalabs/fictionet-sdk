@@ -969,6 +969,106 @@ fn a_zone_has_any_class_of_data() {
     }
 }
 
+/// CLASS CH, where an A record is not an Internet address and may be long.
+const CHAOS: Class = Class(3);
+
+/// The header of the reply over TCP to a query of CLASS CH.
+fn chaos_header(s: &mut Server<Owned>, qname: &str, qtype: u16) -> [u8; 12] {
+    let mut q = query(7, qname, qtype, None);
+    let end = q.len();
+    q[end - 2..].copy_from_slice(&CHAOS.0.to_be_bytes());
+    let mut out = vec![0; 65_535];
+    let done = s.answer(Transport::Tcp, &q, &mut out, Ask::Never);
+    assert!(matches!(done, Outcome::Reply { .. }), "{done:?}");
+    out[..12].try_into().unwrap()
+}
+
+/// A wildcard's record can come twice in one reply: with the name that was
+/// asked for as its owner, and as the address that a record of the wildcard
+/// asks for with it. A reply with few enough records has room for both copies,
+/// however long the record is.
+#[test]
+fn a_wildcard_record_that_comes_twice_has_room() {
+    let limits = Limits {
+        zones: 1,
+        records: 8,
+        blocked: 0,
+        octets: 4096,
+        reply_records: 4,
+    };
+    let mut s = Server::builder(limits).build().unwrap();
+    let (origin, star) = (name("example."), name("*.example."));
+    let mut z = zone(&origin, &origin, 600, 300);
+    z.class = CHAOS;
+    let z = s.add_zone(&z).unwrap();
+    s.add_record(z, &rec(&star, A, 60, &[7; 3500])).unwrap();
+    s.add_record(z, &rec(&star, MX, 60, &mx(5, "*.example.")))
+        .unwrap();
+    let header = chaos_header(&mut s, "q.example.", 255);
+    // NOERROR, one question, two answers and one additional record.
+    assert_eq!(header[3] & 0x0f, 0);
+    assert_eq!(header[4..], [0, 1, 0, 2, 0, 0, 0, 1]);
+}
+
+/// The glue of a referral has room when the zone takes all the octets that
+/// the server has and the reply has as many records as it may.
+#[test]
+fn long_glue_has_room() {
+    let limits = Limits {
+        zones: 1,
+        records: 8,
+        blocked: 0,
+        octets: 7171,
+        reply_records: 4,
+    };
+    let mut s = Server::builder(limits).build().unwrap();
+    let (origin, cut) = (name("example."), name("child.example."));
+    let mut z = zone(&origin, &origin, 600, 300);
+    z.class = CHAOS;
+    let z = s.add_zone(&z).unwrap();
+    for host in ["ns1.child.example.", "ns2.child.example."] {
+        let host = name(host);
+        s.add_record(z, &rec(&cut, NS, 60, host.wire())).unwrap();
+        s.add_record(z, &rec(&host, A, 60, &[7; 3500])).unwrap();
+    }
+    let header = chaos_header(&mut s, "www.child.example.", A);
+    // NOERROR without TC, one question, two NS records and their two addresses.
+    assert_eq!((header[2] & 0x02, header[3] & 0x0f), (0, 0));
+    assert_eq!(header[4..], [0, 1, 0, 0, 0, 2, 0, 2]);
+}
+
+/// The same in CLASS IN: the wildcard's addresses come twice, beside about as
+/// much text as a message holds, with names of the greatest length and as many
+/// records as the reply may have.
+#[test]
+fn internet_addresses_that_come_twice_have_room() {
+    let label = "a".repeat(63);
+    let apex = format!("{label}.{label}.{label}.");
+    let (origin, star) = (name(&apex), name(&format!("*.{apex}")));
+    let text = [255; 256].repeat(246);
+    let limits = Limits {
+        zones: 1,
+        records: 8,
+        blocked: 0,
+        octets: text.len() + 1982,
+        reply_records: 6,
+    };
+    let mut s = Server::builder(limits).build().unwrap();
+    let z = s.add_zone(&zone(&origin, &origin, 600, 300)).unwrap();
+    for (kind, data) in [
+        (A, &[192, 0, 2, 1][..]),
+        (AAAA, &[1; 16]),
+        (MX, &[&[0, 5], star.wire()].concat()),
+        (TXT, &text),
+    ] {
+        s.add_record(z, &rec(&star, kind, 60, data)).unwrap();
+    }
+    let qname = format!("{}.{apex}", "q".repeat(61));
+    let r = ask(&mut s, Transport::Tcp, &query(7, &qname, 255, None));
+    assert_eq!((r.rcode(), r.tc()), (0, false));
+    assert_eq!((r.answer.len(), r.additional.len()), (4, 2));
+}
+
 /// The NXT records on the two sides of a cut are two RRsets (RFC 2181 section
 /// 5.3.2), so they may have two TTLs. Another TTL is no reason to refuse one.
 /// The parent zone refuses it because the name is the child's.
