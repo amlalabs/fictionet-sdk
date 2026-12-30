@@ -26,7 +26,7 @@ theorem give_below_returns (ops : Supplied aR aM cB hH kK cC)
     (run : Http1Timeout.Run driver cfg opened turns s) :
     Returns (Http1.give_below aR aM cB hH kK cC s) := by
   have covered := Http1Timeout.history_of_run aR aM cB hH kK cC run
-  obtain ⟨ws, held, bound⟩ := covered.safe.1.2
+  obtain ⟨ws, held, bound, _⟩ := covered.safe.1.2
   obtain ⟨q, popped, _⟩ := QueueProofs.pop_spec _ _ held
   suffices ∃ out next, Http1EngineRuns.GiveDownRun aR cB s next out by
     obtain ⟨out, next, down⟩ := this

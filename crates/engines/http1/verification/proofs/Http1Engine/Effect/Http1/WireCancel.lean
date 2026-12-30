@@ -47,7 +47,8 @@ private theorem send_control {todo : List (Wire B)} {w : Wire B}
 private theorem scan_bound {left : Usize} (todo : List (Wire B))
     (size : left.val = todo.length) (scan : Scanning s todo)
     (run : rules.Http1.cancel_requests_loop aR aM cB hH kK cC s left = ok next) :
-    next.user = s.user ∧ WireBound next.front next.wire 0#usize := by
+    next.user = s.user ∧ ∃ ws, QueueProofs.Holds next.wire ws ∧
+      frontCharge next.front + queuedCharge ws ≤ (0#usize).val := by
   induction todo generalizing s left with
   | nil =>
     obtain ⟨front, done, held, empty⟩ := scan
@@ -90,15 +91,16 @@ theorem cancel_bound (held : WireBound s.front s.wire s.wire_octets)
   have scan : Scanning { s with front := cancelFront s.front } ws :=
     ⟨cancelFront_free _, [], by rw [List.append_nil]; exact items, rfl⟩
   cases (cancel_requests_iff aR aM cB hH kK cC s next).mp run with
-  | kept _ loop _ eq =>
+  | kept _ loop front eq =>
     subst next
     have result := scan_bound aR aM cB hH kK cC ws items.1 scan loop
-    exact result
+    obtain ⟨user, _, valid, cost⟩ := result
+    exact And.intro user ⟨_, valid, cost, fun h => (front h).elim⟩
   | popped _ loop _ _ _ pop eq =>
     subst next
     obtain ⟨user, _, queued, cost⟩ := scan_bound aR aM cB hH kK cC ws items.1 scan loop
     obtain ⟨after, amount⟩ := pop_charge queued pop
-    exact ⟨user, _, after, amount.le.trans ((Nat.le_add_left _ _).trans cost)⟩
+    exact And.intro user ⟨_, after, amount.le.trans ((Nat.le_add_left _ _).trans cost), pop_front queued pop⟩
 
 theorem drain_wire_returns {q : fictionet_core.queue.Queue (Wire B) WIRE}
     {left : Usize} {ws} (held : QueueProofs.Holds q ws) (size : left.val = ws.length) :

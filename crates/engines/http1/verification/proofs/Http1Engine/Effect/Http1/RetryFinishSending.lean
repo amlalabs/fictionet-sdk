@@ -20,9 +20,9 @@ local notation "Engine" => Http1 B H K C HEAD LINES PENDING USER WIRE
 
 variable {s : Http1 B H K C HEAD LINES PENDING USER WIRE}
 
-theorem send_returns (held : RetryQueues s) (w : Wire B) :
+private theorem send_held (held : ∃ items, QueueProofs.Holds s.wire items) (w : Wire B) :
     ∃ next, rules.Http1.send aR aM cB hH kK cC s w = ok next := by
-  obtain ⟨items, valid⟩ := held.2.holds
+  obtain ⟨items, valid⟩ := held
   have empty := QueueProofs.is_empty_spec s.wire items valid
   obtain ⟨answer, q, push, _⟩ := QueueProofs.push_spec s.wire items valid w
   unfold rules.Http1.send
@@ -31,6 +31,10 @@ theorem send_returns (held : RetryQueues s) (w : Wire B) :
   · exact ⟨_, rfl⟩
   · rw [push, bind_ok]
     cases answer <;> exact ⟨_, rfl⟩
+
+theorem send_returns (held : RetryQueues s) (w : Wire B) :
+    ∃ next, rules.Http1.send aR aM cB hH kK cC s w = ok next :=
+  send_held aR aM cB hH kK cC held.2.holds w
 
 theorem emit_sized_returns (held : RetryQueues s) (ev : Event B)
     {n : Usize} (size : emitOctets aR ev = ok n) (fits : s.user_octets.val + n.val ≤ Usize.max)
@@ -64,39 +68,49 @@ theorem send_parked {next : Http1 B H K C HEAD LINES PENDING USER WIRE} {w : Wir
     (sent : rules.Http1.send aR aM cB hH kK cC s w = ok next) : next.parked = s.parked := by
   cases (send_iff aR aM cB hH kK cC _ _ _).mp sent <;> subst next <;> rfl
 
-private theorem cancel_loop_returns {s : Engine} (held : RetryQueues s) (left : Usize) :
+private theorem sent_held {s next : Engine} {w}
+    (held : ∃ items, QueueProofs.Holds s.wire items)
+    (sent : rules.Http1.send aR aM cB hH kK cC s w = ok next) :
+    ∃ items, QueueProofs.Holds next.wire items := by
+  cases (send_iff ..).mp sent <;> subst next
+  case front => exact held
+  all_goals rename_i push; exact push_holds held push
+
+-- Cancellation temporarily removes the front before promoting the first control.
+private theorem cancel_loop_returns {s : Engine} (held : ∃ items, QueueProofs.Holds s.wire items)
+    (left : Usize) :
     ∃ next, rules.Http1.cancel_requests_loop aR aM cB hH kK cC s left = ok next ∧
-      RetryQueues next ∧ next.parked = s.parked := by
+      (∃ items, QueueProofs.Holds next.wire items) ∧ next.parked = s.parked := by
   rw [rules.Http1.cancel_requests_loop.eq_1]
   split
   · rename_i more
-    obtain ⟨items, valid⟩ := held.2.holds
+    obtain ⟨items, valid⟩ := held
     obtain ⟨q, pop, kept⟩ := QueueProofs.pop_spec s.wire items valid
-    have middle : RetryQueues { s with wire := q } := ⟨held.1, held.2.pop pop⟩
+    have middle : ∃ items, QueueProofs.Holds q items := ⟨_, kept⟩
     obtain ⟨n, sub, size⟩ := TableProofs.ok_of_spec
       (Usize.sub_spec (x := left) (y := 1#usize) (by simp at more; scalar_tac))
     rw [pop, bind_ok, uncurry_apply_pair]
-    have again (w : Wire B) := send_returns aR aM cB hH kK cC middle w
+    have again (w : Wire B) := send_held aR aM cB hH kK cC (s := { s with wire := q }) middle w
     cases items.head? with
     | none =>
       simp only [bind_ok, sub]
-      exact cancel_loop_returns middle n
+      exact cancel_loop_returns (s := { s with wire := q }) middle n
     | some w =>
       cases w with
       | Octets _ _ =>
         simp only [bind_ok, sub]
-        exact cancel_loop_returns middle n
+        exact cancel_loop_returns (s := { s with wire := q }) middle n
       | Finish =>
         obtain ⟨_, sent⟩ := again .Finish
         simp only [sent, bind_ok, sub]
         obtain ⟨_, loop, rest⟩ := cancel_loop_returns
-          (send_retryQueues aR aM cB hH kK cC middle sent) n
+          (sent_held aR aM cB hH kK cC (s := { s with wire := q }) middle sent) n
         exact ⟨_, loop, rest.1, rest.2.trans (send_parked aR aM cB hH kK cC (s := { s with wire := q }) sent)⟩
       | Close =>
         obtain ⟨_, sent⟩ := again .Close
         simp only [sent, bind_ok, sub]
         obtain ⟨_, loop, rest⟩ := cancel_loop_returns
-          (send_retryQueues aR aM cB hH kK cC middle sent) n
+          (sent_held aR aM cB hH kK cC (s := { s with wire := q }) middle sent) n
         exact ⟨_, loop, rest.1, rest.2.trans (send_parked aR aM cB hH kK cC (s := { s with wire := q }) sent)⟩
   · exact ⟨_, rfl, held, rfl⟩
 termination_by left.val
@@ -105,17 +119,10 @@ decreasing_by all_goals simp_all only [bne_iff_ne]; scalar_tac
 theorem cancel_returns (held : RetryQueues s) :
     ∃ next, rules.Http1.cancel_requests aR aM cB hH kK cC s = ok next ∧ next.parked = s.parked := by
   obtain ⟨mid, loop, kept⟩ := cancel_loop_returns aR aM cB hH kK cC
-    (s := { s with front := cancelFront s.front }) (by
-      obtain ⟨ws, items, cost⟩ := held.2
-      refine ⟨held.1, ws, items, ?_⟩
-      change frontCharge (cancelFront s.front) + queuedCharge ws ≤ s.wire_octets.val
-      rw [cancelFront_free]
-      omega) s.wire.len
-  have safe : RetryQueues mid := kept.left
+    (s := { s with front := cancelFront s.front }) held.2.holds s.wire.len
   have park := kept.right
   by_cases front : mid.front = none
-  · have queue : WireBound mid.front mid.wire mid.wire_octets := safe.right
-    obtain ⟨items, valid⟩ := queue.holds
+  · obtain ⟨items, valid⟩ := kept.left
     obtain ⟨q, pop, _⟩ := QueueProofs.pop_spec mid.wire items valid
     exact ⟨_, (cancel_requests_iff aR aM cB hH kK cC s _).mpr (.popped mid loop front _ q pop rfl), park⟩
   · exact ⟨_, (cancel_requests_iff aR aM cB hH kK cC s _).mpr (.kept mid loop front rfl), park⟩

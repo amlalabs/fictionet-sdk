@@ -42,7 +42,7 @@ theorem new_retryQueues {opened : fictionet_core.Time} {config : Config} {server
     obtain ⟨_, wireNew, wireHeld⟩ := QueueProofs.new_spec (Wire B) WIRE
     rw [RetryQueues, fields.user_eq, fields.wire_eq, fields.front_eq, fields.wire_octets_eq,
       Result.ok_injective (user.symm.trans userNew), Result.ok_injective (wire.symm.trans wireNew)]
-    have bound : WireBound none _ 0#usize := ⟨[], wireHeld, Nat.le_refl 0⟩
+    have bound : WireBound none _ 0#usize := ⟨[], wireHeld, Nat.le_refl 0, fun _ => rfl⟩
     exact ⟨⟨[], userHeld⟩, bound⟩
 
 theorem pop_queue_holds {T : Type} {N : Usize} {q q' : fictionet_core.queue.Queue T N}
@@ -188,7 +188,7 @@ theorem take_above_retryQueues_of_command {now : fictionet_core.Time} {command :
       subst after
       exact commandKeeps (time_retryQueues aR aM cB hH kK cC held tick) called
 
-private theorem push_holds {T : Type} {N : Usize} {q q' : fictionet_core.queue.Queue T N}
+theorem push_holds {T : Type} {N : Usize} {q q' : fictionet_core.queue.Queue T N}
     {item : T} {answer : core.result.Result Unit T} (held : ∃ items, QueueProofs.Holds q items)
     (pushed : fictionet_core.queue.Queue.push q item = ok (answer, q')) :
     ∃ items, QueueProofs.Holds q' items := by

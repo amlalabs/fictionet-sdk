@@ -105,6 +105,6 @@ theorem transport_failed_retryQueues (held : RetryQueues s)
   have before := abandon_response_retryQueues aR aM cB hH kK cC held turn.hab
   refine close_retryQueues aR aM cB hH kK cC ?_ turn.hcl
   obtain ⟨_, held⟩ := before.2.holds
-  exact ⟨before.1, [], drain_wire held held.1 turn.hloop, Nat.le_refl 0⟩
+  exact And.intro before.1 ⟨[], drain_wire held held.1 turn.hloop, Nat.le_refl 0, fun _ => rfl⟩
 
 end Http1EnginePorts

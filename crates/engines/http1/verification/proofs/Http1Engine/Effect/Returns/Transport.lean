@@ -31,7 +31,7 @@ theorem transport_returns (held : RetryQueues s) :
     { mid with
       read := .Ended, wire := q, front := none, wire_octets := 0#usize,
       reading := { mid.reading with settled := true } }
-  have valid : RetryQueues cleared := ⟨before.1, [], empty, Nat.le_refl 0⟩
+  have valid : RetryQueues cleared := And.intro before.1 ⟨[], empty, Nat.le_refl 0, fun _ => rfl⟩
   obtain ⟨next, close⟩ := close_returns aR aM cB hH kK cC valid
   exact ⟨next, (transport_failed_iff _ _ _ _ _ _ _ _).mpr
     ⟨{ s2 := mid, hab := abandon, q, hloop := drained, hcl := close }⟩,
