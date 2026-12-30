@@ -64,6 +64,7 @@ private theorem HeldAt.instead (held : HeldAt k r stx sty) {ev ev' : Whole.Ev} (
     obtain ⟨at_, clock, hop⟩ := goes ev _ (routedEv_reads _) more (by rw [owed, state]) f inside
     rw [(routedEv_shows _ _ _ _).2.2.2.2, ← time, ← (routedEv_shows ev' now address none).2.2.2.2] at clock
     rw [same, state]
+    simp only [routedEv_seen] at hop ⊢
     exact ⟨at_, clock.imp_left fun same => ⟨same.1, untimed⟩, hop⟩
 
 /-- **A packet put together that is a fragment itself goes on as that fragment does.** -/
@@ -88,7 +89,7 @@ theorem Fragment6.nested {s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
       · have reason := drop.2.1
         unfold Reasoned6 at reason ⊢
         rw [routedEv_reads] at reason ⊢
-        dsimp only at reason ⊢
+        simp only [routedEv_seen] at reason ⊢
         rw [show released stx0.q k = _ from held0.held.released, held0.same, held0.held.state_eq]
         exact reason
   | @kept _ _ before es st0 st1 _ position field _ first quiet keep rest =>
@@ -100,7 +101,7 @@ theorem Fragment6.nested {s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
         have reason := keep.2.1
         unfold Reasoned6 at reason ⊢
         rw [routedEv_reads] at reason ⊢
-        dsimp only [Told6] at reason ⊢
+        simp only [routedEv_seen, Told6] at reason ⊢
         rw [show released stx0.q k = _ from held0.held.released, held0.same, held0.held.state_eq]
         exact reason) keep
     refine ⟨_, before ++ routedEv (.completeReasmFrag6 now.val k full group position field) now

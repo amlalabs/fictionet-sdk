@@ -3,10 +3,9 @@ import StackProofs.Top.Accept.LastNow
 import StackProofs.Top.Glue.PollDeadlineIp
 import StackProofs.Top.Glue.PollNetTraceStepLowerShown
 
-/-! # No clock on IP's record is ahead of the stack
+/-! # No clock of a change of IP's settings is ahead of the stack
 
-The events of IP's record are no later than the time of the stack (`ip_times`). IP checks its owed messages again at a
-clock when its addresses, its routes or `any_ip` change, which is no later either (`setting_clock_le`). -/
+IP checks its owed messages again at a clock when its addresses, its routes or `any_ip` change (`setting_clock_le`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open IpLayerTop
@@ -18,14 +17,6 @@ namespace StackAccept
 open StackGlue.Poll StackAcceptJoin
 
 variable {p : PublicProfile}
-
-theorem _root_.StackGlue.Poll.PublicReached.ip_times {state : p.State} {m : PublicModel p} (reached : PublicReached p state m)
-    {e : IpNativeRoutedEv} (logged : e ∈ m.ipLog) {t : Nat} (time : ipNativeRoutedTime m.base.ipCfg e = some t) :
-    t ≤ Machines.callTime state.ifaceState.stack.last_now := by
-  obtain ⟨⟨_, _, _, _, _, _, at_⟩, clock⟩ := reached.ipRel
-  have last := le_latest_of_mem (ipNativeRoutedRfc m.base.ipCfg [] [] [] publicInitialSix) t m.ipLog ⟨e, logged, time⟩
-  rw [← at_.now_eq] at last
-  exact last.trans clock
 
 /-- At a reached state the later clock of the stack and IP is the stack's. -/
 private theorem later_clock {state : p.State} {m : PublicModel p} (reached : PublicReached p state m) :

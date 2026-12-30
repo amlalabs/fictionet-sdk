@@ -47,7 +47,7 @@ private theorem prepare_tcp_ip_send_kept (mem : fictionet_layer_tcp.memory.Memor
     (returned : tx.Stack.prepare_tcp_ip lm.mem im.mem mem before transport = ok (plan, out, updated)) :
     SendKept before out := by
   cases StackEffect.Tx.PrepareTcpIp.of_run returned with
-  | idle | emit | later | never => exact ⟨⟨rfl, rfl, rfl, rfl⟩, id⟩
+  | idle | inside | emit | later | never => exact ⟨⟨rfl, rfl, rfl, rfl⟩, id⟩
 
 private theorem prepare_tcp_eth_send_kept (mem : fictionet_layer_tcp.memory.Memory TM B G C O)
     {before out : stackOn! lm im} {transport updated : fictionet_layer_tcp.Tcp TM B G C O}
@@ -55,7 +55,7 @@ private theorem prepare_tcp_eth_send_kept (mem : fictionet_layer_tcp.memory.Memo
     (returned : tx.Stack.prepare_tcp_eth lm.mem im.mem mem before transport = ok (plan, out, updated)) :
     SendKept before out := by
   cases StackEffect.Tx.PrepareTcpEth.of_run returned with
-  | idle | emit | refused | later | never => exact ⟨⟨rfl, rfl, rfl, rfl⟩, id⟩
+  | idle | inside | emit | refused | later | never => exact ⟨⟨rfl, rfl, rfl, rfl⟩, id⟩
   | unresolved _ _ _ waits =>
     obtain ⟨asks, _, _, sync, _⟩ := waits
     have asked := ask_send_kept asks
@@ -132,6 +132,11 @@ theorem tcp_step_send_kept {isIp : Bool} {now : time.Instant}
     have prior := prepare_tcp_ip_send_kept _ prepared
     cases plan with
     | None | Retry => cases Library.ok_inj returned; exact prior
+    | Local _ =>
+      obtain ⟨⟨_, _, _⟩, turned, returned⟩ := Library.bind_ok_inv returned
+      cases Library.ok_inj returned
+      obtain ⟨_, _, _, rfl⟩ := (StackEffect.Iface.TurnBackTcp.of_run turned).beside
+      exact prior
     | Emit _ =>
       obtain ⟨⟨_, _, _, _⟩, sent, returned⟩ := Library.bind_ok_inv returned
       simp only [Std.uncurry_apply_pair] at returned
@@ -147,6 +152,11 @@ theorem tcp_step_send_kept {isIp : Bool} {now : time.Instant}
     have prior := prepare_tcp_eth_send_kept _ prepared
     cases plan with
     | None | Retry => cases Library.ok_inj returned; exact prior
+    | Local _ =>
+      obtain ⟨⟨_, _, _⟩, turned, returned⟩ := Library.bind_ok_inv returned
+      cases Library.ok_inj returned
+      obtain ⟨_, _, _, rfl⟩ := (StackEffect.Iface.TurnBackTcp.of_run turned).beside
+      exact prior
     | Emit _ =>
       obtain ⟨⟨_, _, _, _⟩, sent, returned⟩ := Library.bind_ok_inv returned
       simp only [Std.uncurry_apply_pair] at returned
@@ -162,7 +172,7 @@ private theorem prepare_udp_ip_send_kept (mem : fictionet_layer_udp.memory.Memor
     (returned : tx.Stack.prepare_udp_ip lm.mem im.mem mem before transport = ok (plan, out, updated)) :
     SendKept before out := by
   cases StackEffect.Tx.PrepareUdpIp.of_run returned with
-  | idle | emit | later | never => exact ⟨⟨rfl, rfl, rfl, rfl⟩, id⟩
+  | idle | inside | emit | later | never => exact ⟨⟨rfl, rfl, rfl, rfl⟩, id⟩
 
 private theorem prepare_udp_eth_send_kept (mem : fictionet_layer_udp.memory.Memory UM U P Rows Addr)
     {before out : stackOn! lm im} {transport updated : fictionet_layer_udp.Udp UM U P Rows Addr}
@@ -170,7 +180,7 @@ private theorem prepare_udp_eth_send_kept (mem : fictionet_layer_udp.memory.Memo
     (returned : tx.Stack.prepare_udp_eth lm.mem im.mem mem before transport = ok (plan, out, updated)) :
     SendKept before out := by
   cases StackEffect.Tx.PrepareUdpEth.of_run returned with
-  | idle | emit | refused | later | never => exact ⟨⟨rfl, rfl, rfl, rfl⟩, id⟩
+  | idle | inside | emit | refused | later | never => exact ⟨⟨rfl, rfl, rfl, rfl⟩, id⟩
   | unresolved _ _ _ waits =>
     obtain ⟨asks, _, _, sync, _⟩ := waits
     have asked := ask_send_kept asks
@@ -241,6 +251,11 @@ theorem udp_step_send_kept {isIp : Bool} {now : time.Instant}
     have prior := prepare_udp_ip_send_kept _ prepared
     cases plan with
     | None | Retry => cases Library.ok_inj returned; exact prior
+    | Local _ =>
+      obtain ⟨⟨_, _, _⟩, turned, returned⟩ := Library.bind_ok_inv returned
+      cases Library.ok_inj returned
+      obtain ⟨_, _, _, rfl⟩ := (StackEffect.Iface.TurnBackUdp.of_run turned).beside
+      exact prior
     | Emit _ =>
       obtain ⟨⟨_, _, _, _⟩, sent, returned⟩ := Library.bind_ok_inv returned
       simp only [Std.uncurry_apply_pair] at returned
@@ -256,6 +271,11 @@ theorem udp_step_send_kept {isIp : Bool} {now : time.Instant}
     have prior := prepare_udp_eth_send_kept _ prepared
     cases plan with
     | None | Retry => cases Library.ok_inj returned; exact prior
+    | Local _ =>
+      obtain ⟨⟨_, _, _⟩, turned, returned⟩ := Library.bind_ok_inv returned
+      cases Library.ok_inj returned
+      obtain ⟨_, _, _, rfl⟩ := (StackEffect.Iface.TurnBackUdp.of_run turned).beside
+      exact prior
     | Emit _ =>
       obtain ⟨⟨_, _, _, _⟩, sent, returned⟩ := Library.bind_ok_inv returned
       simp only [Std.uncurry_apply_pair] at returned

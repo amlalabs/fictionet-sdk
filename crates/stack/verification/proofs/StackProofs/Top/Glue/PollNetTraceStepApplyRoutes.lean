@@ -24,7 +24,8 @@ theorem PublicCall.applyRoutes_steps {p : PublicProfile} {before : p.State} {mod
   have valid : PublicStepValid p before (· = []) (PublicCall.applyRoutes next told waits ran).IpSteps model _ _ := {
     follows, device, frames
     ipSteps := ⟨[⟨⟨.own, [_]⟩, model, model⟩], rfl,
-      .own follows (.settings adds.settingAt rfl) calls rfl (.same rfl) rfl List.prefix_rfl (configurationSeen_reads link ip).2.2.1⟩
+      .own follows (.settings adds.settingAt rfl) calls rfl (.same rfl) rfl List.prefix_rfl (configurationSeen_reads link ip).2.2.1
+        (.more rfl adds.silent)⟩
     bypass := fun _ here => by simp [configurationSeen] at here
     read := fun _ here => by rw [read] at here; cases here
     overLimit := fun _ here => by rw [over] at here; cases here }

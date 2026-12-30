@@ -306,7 +306,7 @@ theorem udpSocketFailedV6_aged (storage : UdpStorageLaws (memOf udp)) (entriesLa
 
 /-- Everything one delivered frame, or a run of them, asks of the sockets. -/
 theorem udpReceiveUpper_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
-    {before after : Socks} (run : ReceiveUpperRun (socketUpper tcp udp) before after) :
+    {before after : Socks} {tick : U64} (run : ReceiveUpperRun (socketUpper tcp udp) tick before after) :
     UdpTableAged udp before.udp after.udp := by
   induction run with
   | «same» => exact .refl _

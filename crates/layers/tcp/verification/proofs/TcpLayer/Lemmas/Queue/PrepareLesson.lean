@@ -14,7 +14,7 @@ namespace TcpEffect.PathLesson
 
 variable {M B E R O : Type} (mem : memory.Memory M B E R O) {s t : Tcp M B E R O} {now : U64}
 
-private theorem aside_owed_only (left : Option fictionet_interface_datagrams.TooBig × Bool) :
+theorem aside_owed_only (left : Option fictionet_interface_datagrams.TooBig × Bool) :
     TcpLayerQueue.OwedOnly mem fun s => aside s = left where
   frame := fun _ _ held _ _ _ same => same.trans held
   owe := fun owe held => (owe_with_ts_keeps_aside mem owe).trans held

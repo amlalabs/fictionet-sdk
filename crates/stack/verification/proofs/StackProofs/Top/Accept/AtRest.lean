@@ -123,12 +123,12 @@ theorem wakeIn_now_or_rest (reached : PublicReached p before m) (table : TcpTabl
 
 /-! ## From a poll in which the device refused nothing -/
 
-/-- After a poll that sends and in which the device refused no frame, the stack is at rest at the time of the
-poll, when the state after it holds what the program knows. -/
+/-- After a poll that sends, in which the device refused no frame and less went inside the host than one poll has to send there, the
+stack is at rest at the time of the poll, when the state after it holds what the program knows. -/
 theorem atRest_of_settled {o : Offsets} {s : Settings} {after : p.State} {g : Program} {r more : Records}
     {step : Step} {tcpNow : Nat} (program : ProgramOf o s after (g.after o s step r more tcpNow) r)
-    (reached : PublicReached p after m) (sent : sends step.call = true) (took : step.refused = []) :
-    AtRest after (msOf step.now) := by
+    (reached : PublicReached p after m) (sent : sends step.call = true) (took : step.refused = [])
+    (room : ¬ InsideFull more) : AtRest after (msOf step.now) := by
   have last : (g.after o s step r more tcpNow).settledAt = some step.now := by
     cases call : step.call <;> simp_all [Program.after, sends]
   obtain ⟨at_, past⟩ := program.settled step.now last

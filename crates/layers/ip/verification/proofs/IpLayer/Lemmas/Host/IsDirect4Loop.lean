@@ -656,12 +656,13 @@ theorem host_has_group6_spec
 /-! ## Exact `Host.is_direct4` and `Host.next_hop4_for_at` against `rfc/ip`'s `direct4` & `FirstHop` -/
 
 /-- What `is_direct4_at_loop` asks of one address entry `e`: the destination is its
-directed broadcast, or `e` is an entry of the source and the destination is on its
-network by its mask. -/
+directed broadcast or its address, or `e` is an entry of the source and the
+destination is on its network by its mask. -/
 def isDirect4Hit (src dst : U32) (e : Cidr4) : Bool :=
   (decide (e.«prefix».val < 31) && decide (directed e = dst.bv)) ||
     (decide (e.address = src) &&
-      decide ((e.address.bv &&& maskOf e.«prefix».val) = (dst.bv &&& maskOf e.«prefix».val)))
+      decide ((e.address.bv &&& maskOf e.«prefix».val) = (dst.bv &&& maskOf e.«prefix».val))) ||
+    decide (e.address = dst)
 
 theorem is_direct4_at_loop_spec (len : Usize) (src dst : U32) (s : Slice Cidr4)
     (hle : len.val ≤ s.length) :
@@ -711,8 +712,8 @@ theorem is_direct4_at_loop_spec (len : Usize) (src dst : U32) (s : Slice Cidr4)
         rw [← h1, ← h2]
         exact ⟨fun h => congrArg UScalar.bv h,
           fun h => UScalar.eq_of_val_eq (congrArg BitVec.toNat h)⟩
-      have hhit : ((cidr.«prefix» < 31#u8 ∧ ((cidr.address &&& mask) ||| ~~~mask) = dst) ∨
-          (cidr.address = src ∧ (cidr.address &&& mask) = (dst &&& mask))) ↔
+      have hhit : (((cidr.«prefix» < 31#u8 ∧ ((cidr.address &&& mask) ||| ~~~mask) = dst) ∨
+          (cidr.address = src ∧ (cidr.address &&& mask) = (dst &&& mask))) ∨ cidr.address = dst) ↔
           isDirect4Hit src dst cidr = true := by
         unfold isDirect4Hit
         simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq]
@@ -804,8 +805,9 @@ theorem host_tick_then {a b c : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {t : U64}
   obtain ⟨first, rfl⟩ := host_tick_moves tick
   exact first.trans (next.at_time (by omega))
 
+/-- A report of the link may change the most a payload may have. -/
 theorem host_link_parameters_moves {l : fictionet_interface_packets.LinkParameters}
-    (ran : Host.link_parameters mem h l = ok h') : HostMoves now h h' := by
+    (ran : Host.link_parameters mem h l = ok h') : HostMoves now { h with payload_max := h'.payload_max } h' := by
   walk ran h'
   unfold Host.link_parameters
   answer_steps <;> exact .same rfl rfl ⟨rfl, rfl⟩

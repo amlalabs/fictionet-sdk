@@ -124,14 +124,10 @@ theorem ip_refused_v4
           intro h6; rw [h6, h6v] at hver_val; omega
         obtain ⟨h', owe, left, drops, hrefused⟩ :=
           v4_refused_spec mem c e4 e6 g4 g6 { s with host := { s.host with now := eff } } q hinv_t
-            eff (r.clock l now) d.link d.packet .Protocol
+            (r.clock l now) d.link d.packet .Protocol
         have hrf_ok := hrefused.run
         have hinv' := hrefused.inv
-        have fixed : (Machines.callNow eff).val ≤ eff.val := by
-          rw [Machines.callNow_val]; exact Nat.min_le_left _ _
-        have hnow' : h'.now.val = eff.val := by
-          rw [hrefused.clock, Nat.max_eq_right fixed]
-          split <;> rfl
+        have hnow' : h'.now.val = eff.val := congrArg _ hrefused.clock
         have hrf_full :
             Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
               mem s now (.Neither (.Upward (.Transport pr d))) = ok { s with host := h' } :=
@@ -150,7 +146,7 @@ theorem ip_refused_v4
             rcases List.mem_append.mp member with dropped | last
             · obtain ⟨_, _, rfl⟩ := List.mem_map.mp dropped; not_sets_host
             · obtain rfl := List.mem_singleton.mp last; dsimp only [ev']; not_sets_host)
-        have retained := (IpLayerFrontFitting.outTooBig_runs hrefused.prefix_run drops rfl).2.2
+        have retained := (IpLayerFrontFitting.outTooBig_runs hrefused.prefix_run drops rfl).2
         have same : left.reasm = q.reasm := by rw [retained]
         have hinv6' := same.symm ▸ hinv6
         have hrun' := hrun'C.runs
@@ -202,14 +198,10 @@ theorem ip_refused_v4
       intro h6; rw [h6, h6v] at hver_val; omega
     obtain ⟨h', owe, left, drops, hrefused⟩ :=
       v4_refused_spec mem c e4 e6 g4 g6 { s with host := { s.host with now := eff } } q hinv_t
-        eff (r.clock l now) d.link d.packet .Port
+        (r.clock l now) d.link d.packet .Port
     have hrf_ok := hrefused.run
     have hinv' := hrefused.inv
-    have fixed : (Machines.callNow eff).val ≤ eff.val := by
-      rw [Machines.callNow_val]; exact Nat.min_le_left _ _
-    have hnow' : h'.now.val = eff.val := by
-      rw [hrefused.clock, Nat.max_eq_right fixed]
-      split <;> rfl
+    have hnow' : h'.now.val = eff.val := congrArg _ hrefused.clock
     have hrf_full :
         Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
           mem s now (.Refused ⟨d⟩) = ok { s with host := h' } :=
@@ -228,7 +220,7 @@ theorem ip_refused_v4
         rcases List.mem_append.mp member with dropped | last
         · obtain ⟨_, _, rfl⟩ := List.mem_map.mp dropped; not_sets_host
         · obtain rfl := List.mem_singleton.mp last; dsimp only [ev']; not_sets_host)
-    have retained := (IpLayerFrontFitting.outTooBig_runs hrefused.prefix_run drops rfl).2.2
+    have retained := (IpLayerFrontFitting.outTooBig_runs hrefused.prefix_run drops rfl).2
     have same : left.reasm = q.reasm := by rw [retained]
     have hinv6' := same.symm ▸ hinv6
     have hrun' := hrun'C.runs

@@ -175,7 +175,7 @@ theorem v4_reassembled_spec
   have hunit_app : wire unit.val = z.header ++ body := by
     have hlen_bs : slotBase s.reasm.data_max.val atIdx.val + 128 + sl.total.val ≤ bs.val.length := by
       have hsb : (atIdx.val + 1) * slotBytesNat s.reasm.data_max.val ≤ bs.length :=
-        Nat.le_trans (Nat.mul_le_mul_right _ hat) hblen
+        Nat.le_trans (Nat.mul_le_mul_right _ hat) (Nat.le_of_add_right_le hblen)
       have hceil : ceilDiv8 s.reasm.data_max.val = s.reasm.data_max.val / 8 := by
         unfold ceilDiv8; have := hwf_s.dataMaxAligned; omega
       unfold slotBase slotBytesNat at hsb ⊢; rw [Nat.add_mul, Nat.one_mul, hceil] at hsb; rw [hceil]
@@ -185,7 +185,7 @@ theorem v4_reassembled_spec
   have hzh_len : z.header.length = sl.head.val := by
     have := congrArg List.length hsh_w; rw [wire_length] at this
     have hsb : (atIdx.val + 1) * slotBytesNat s.reasm.data_max.val ≤ bs.length :=
-      Nat.le_trans (Nat.mul_le_mul_right _ hat) hblen
+      Nat.le_trans (Nat.mul_le_mul_right _ hat) (Nat.le_of_add_right_le hblen)
     have hceil : ceilDiv8 s.reasm.data_max.val = s.reasm.data_max.val / 8 := by
       unfold ceilDiv8; have := hwf_s.dataMaxAligned; omega
     unfold slotHeadBytes at this; rw [List.slice_length] at this
@@ -315,7 +315,7 @@ theorem v4_reassembled_spec
         refine ⟨q0, List.mem_filter.mpr ⟨hm0, decide_eq_true hkne⟩, ?_⟩
         rw [hdm_m]
         have hblen_i : slotBase s.reasm.data_max.val (i + 1) ≤ bs.val.length := by
-          simp only [Slice.length] at hblen; exact Nat.le_trans (Nat.mul_le_mul_right _ hi) hblen
+          simp only [Slice.length] at hblen; exact Nat.le_trans (Nat.mul_le_mul_right _ hi) (Nat.le_of_add_right_le hblen)
         exact slotMatches_of_mem_eq hwf_s.dataMaxAligned hblen_i hbs_ml (hother_m i hne) hmt0
       · intro k0 q0 hm0
         simp only [qrRest, List.mem_filter, decide_eq_true_eq] at hm0
@@ -325,7 +325,7 @@ theorem v4_reassembled_spec
         refine ⟨i, by rw [hcnt_m]; exact hi, hilen, hne, hact, ?_⟩
         rw [hdm_m]
         have hblen_i : slotBase s.reasm.data_max.val (i + 1) ≤ bs.val.length := by
-          simp only [Slice.length] at hblen; exact Nat.le_trans (Nat.mul_le_mul_right _ hi) hblen
+          simp only [Slice.length] at hblen; exact Nat.le_trans (Nat.mul_le_mul_right _ hi) (Nat.le_of_add_right_le hblen)
         exact slotMatches_of_mem_eq hwf_s.dataMaxAligned hblen_i hbs_ml (hother_m i hne) hmt0
     obtain ⟨r1, hhold_post⟩ :=
       reasm_hold_other_spec mem (hostOf c e4 e6 g4 g6) r_mut qrRest atIdx k hwf_m

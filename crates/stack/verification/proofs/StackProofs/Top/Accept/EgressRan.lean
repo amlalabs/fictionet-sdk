@@ -21,6 +21,7 @@ structure EgressRan (before after : p.State) (steps : List (IpStepMade p.ip p.Tr
     (isIp udpEmpty : Bool) (now : time.Instant) (start out : p.State) : Prop where
   loop : ∃ received changed first egress, LoopBegun p before timestamp isIp udpEmpty received now start ∧
     steps = first ++ egress ∧ NoTurns first ∧ EgressSteps p isIp udpEmpty now start received egress ∧
+    EgressLoopRun p.driver now p.tcp p.udp isIp udpEmpty start out received changed ∧
     EgressLoopAnswered p.driver now p.tcp p.udp isIp udpEmpty start out received changed true
   sweep : ∃ swept, sockets.upper.SocketSet.end_egress_poll p.tcp p.udp out.sockets out.ifaceState.stack.last_now =
     ok (swept, after.sockets)
@@ -52,18 +53,18 @@ theorem RunStepOf.egress_ran {call : PublicCall p before after} {step : Step} (r
   rw [run.shown.said] at sending
   cases call with
   | poll =>
-    obtain ⟨_, _, _, _, _, clear, entry, _, answered, sweep, same⟩ := answered_loop_after_poll run
+    obtain ⟨_, _, _, _, _, clear, entry, loop, answered, sweep, same⟩ := answered_loop_after_poll run
     obtain rfl := clear.mp took
     obtain ⟨_, _, _, _, _, _, _, _, _, -, -, -, entry', routes, receive, egress, rfl⟩ := made
     obtain rfl := Library.ok_inj (entry.symm.trans entry')
-    exact ⟨_, _, _, _, _, _, ⟨_, _, _, _, .poll entry, rfl, routes.no_turns.append receive.no_turns, egress, answered⟩,
+    exact ⟨_, _, _, _, _, _, ⟨_, _, _, _, .poll entry, rfl, routes.no_turns.append receive.no_turns, egress, loop, answered⟩,
       ⟨_, sweep⟩, congrArg (·.ifaceState) same.symm⟩
   | pollEgress =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, clear, run, answered⟩ := answered_loop_after_poll_egress run
     obtain rfl := clear.mp took
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, run', -, routes, pull, egress, rfl⟩ := made
     obtain ⟨rfl, rfl, rfl⟩ := egress_once run run'
-    exact ⟨_, _, _, _, _, _, ⟨_, _, _, _, .egress run, rfl, routes.no_turns.append pull.no_turns, egress, answered⟩,
+    exact ⟨_, _, _, _, _, _, ⟨_, _, _, _, .egress run, rfl, routes.no_turns.append pull.no_turns, egress, run.loop, answered⟩,
       ⟨_, run.sweep⟩, congrArg (·.ifaceState) run.final⟩
   | _ => cases sending
 

@@ -2,6 +2,7 @@ import StackProofs.Effect.HardwareAddress
 import StackProofs.Top.Accept.MadeAsAsked
 import StackProofs.Top.Accept.RecordsOf
 import StackProofs.Top.Accept.StartsAtStation
+import StackProofs.Top.Control.AnyStart
 import StackProofs.Top.Glue.PollNativeUnifiedIpInForce
 import StackProofs.Top.Glue.PollNetTraceStationCallWrites
 import StackProofs.Top.Glue.PollNetTraceStartReached
@@ -82,12 +83,6 @@ theorem station_read {state : p.State} {m : PublicModel p} {n : Nat} {r : Record
 
 /-! ## The reassembly timeout after a log -/
 
-theorem controlRun_runs {s : Settings} {log : List IpLayerTop.IpNativeRoutedEv} {st : IpLayerTop.IpEvolvedState}
-    (run : ControlRun s.ip (ipStart s) log st) : IpLayerTop.IpNativeRoutedRuns s.ip [] [] [] noSix log st := by
-  induction run with
-  | nil made => exact .nil made
-  | next _ step _ _ _ ih => exact .snoc ih step
-
 /-- IP at its history, whether a call of Link is under way or not. -/
 theorem reached_ip {state : p.State} {m : PublicModel p} (reached : PublicReached p state m) :
     IpNativeUnifiedRel m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart
@@ -100,7 +95,7 @@ theorem reached_ip {state : p.State} {m : PublicModel p} (reached : PublicReache
 theorem settings_read {state : p.State} {m : PublicModel p} {s : Settings} {st : IpLayerTop.IpEvolvedState}
     (reached : PublicReached p state m) (ip : s.ip = m.base.ipCfg) (run : ControlRun s.ip (ipStart s) m.ipLog st) :
     IpInForce state.ifaceState.stack.ip st :=
-  (reached_ip reached).in_force (ip ▸ controlRun_runs run)
+  (reached_ip reached).in_force (ip ▸ ControlRun.runs run)
 
 /-- A native run of the reached IP log reads the actual static address and route tables. -/
 theorem _root_.StackGlue.Poll.IpNativeUnifiedRel.routing_read {im : IpMemory}
@@ -130,7 +125,7 @@ theorem ip_routing_read {state : p.State} {m : PublicModel p} {s : Settings} {st
       st.gateway4 = liveGateway4 state.ifaceState.stack.ip ∧
       st.routes4 = liveRoutes4 state.ifaceState.stack.ip ∧
       st.routes6 = liveRoutes6 state.ifaceState.stack.ip := by
-  have recorded := controlRun_runs run
+  have recorded := ControlRun.runs run
   rw [ip] at recorded
   exact (reached_ip reached).routing_read recorded
 

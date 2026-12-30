@@ -50,7 +50,7 @@ theorem untried_lacks (reached : PublicReached p state m) (ip : s.ip = m.base.ip
     ¬ IpHas state.ifaceState.stack.ip (.V6 a) := by
   intro has
   obtain ⟨_, _, _, _, _, st, at_⟩ := reached_ip reached
-  have own := (ipHas_six (s := s) reached ip (ip ▸ (at_.control reached.covered).control.any_start) a).mp has
+  have own := (ipHas_six (s := s) reached ip (ip ▸ (at_.control.reasons reached.covered).control.any_start) a).mp has
   rw [ip, show RfcFormIpReading.ipAddrOf (.V6 a) = _ from (u128_from_be_bytes_wire a).symm] at own
   obtain ⟨_, held, is, assigned⟩ := stand.of_own6 reached at_.runsInit own
   exact untried.not_assigned held is assigned

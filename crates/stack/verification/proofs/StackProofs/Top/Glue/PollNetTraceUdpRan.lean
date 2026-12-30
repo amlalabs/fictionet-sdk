@@ -67,11 +67,13 @@ theorem udpRan_host_items_below {items : List UdpPullHistoryItem} (host : UdpHos
     have tail := ih fun item here => host item (.tail _ here)
     rcases host head (.head _) with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> exact tail
 
-theorem udpRan_host_items_taken {items : List UdpPullHistoryItem} (host : UdpHostItems items) (b : Bl) :
-    .offered b ∉ items.map PublicUdpHistoryItem.layerEvent := by
-  intro here
-  obtain ⟨item, mem, is⟩ := List.mem_map.mp here
-  rcases host item mem with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> cases is
+theorem udpRan_host_items_cross {items : List UdpPullHistoryItem} (host : UdpHostItems items)
+    (crossed : List PublicUdpHistoryItem) : CrossAfter crossed (items.map PublicUdpHistoryItem.layerEvent) := by
+  induction items generalizing crossed with
+  | nil => trivial
+  | cons head rest ih =>
+    refine ⟨?_, ih (fun item here => host item (.tail _ here)) _⟩
+    rcases host head (.head _) with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial
 
 /-- They finish no datagram. -/
 def UdpFinishNothing (items : List UdpPullHistoryItem) : Prop :=
@@ -141,11 +143,11 @@ theorem PublicReached.udpRanExact {next : p.UdpTable} {capacity : Usize} (reache
   · intro _ here; simp [udpRanSeen] at here
   · intro _ here; rw [read] at here; cases here
   · intro _ here; rw [over] at here; cases here
-  · obtain ⟨lower, ip, tcp, _, crossed, H, below, written, linked, merge, answered⟩ := reached.crossed
+  · obtain ⟨lower, ip, tcp, _, stays, crossed, H, below, written, linked, merge, answered⟩ := reached.crossed
     have through := below.items (items.map PublicUdpHistoryItem.layerEvent)
-      (udpRan_host_items_taken host)
+      (udpRan_host_items_cross host _)
     rw [List.map_map] at through
-    refine ⟨lower, ip, tcp, st'.kept.toKept, _, _, through, written.quiet (fun item here => by
+    refine ⟨lower, ip, tcp, st'.kept.toKept, stays, _, _, through, written.quiet (fun item here => by
         obtain ⟨_, at_, rfl⟩ := List.mem_map.mp here
         exact passes _ at_), ?_,
       .second (items.map PublicUdpHistoryItem.layerEvent) merge

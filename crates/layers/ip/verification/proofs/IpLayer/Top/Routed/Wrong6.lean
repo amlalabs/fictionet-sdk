@@ -127,6 +127,7 @@ private theorem _root_.IpLayerV6.Parameter6.answered {s1 : Ip M A4 A6 R4 R6 Sl R
     (by not_sets_host) id rfl rfl made.step ?_
   unfold Reasoned6
   rw [routedEv_rule, at_.host, at_.routes4, at_.routes6]
+  simp only [routedEv_seen]
   have told := And.intro (show ¬ Dropped6 _ st.q.loopback _ by rw [at_.inv.loopback]; exact refused.not_dropped rfl)
     refused.stops
   cases owe with
@@ -233,8 +234,9 @@ theorem arrive_wrong6 (at_ : RoutedAt mem c₀ h s st)
     have empty : drops = [] := by
       by_contra some_
       exact (Nat.not_le_of_lt (room trivial)) (checked.full some_)
-    have order := prefix_.ordered
-    rw [empty, List.nil_append] at order
+    have order := prefix_.went
+    rw [empty] at order
+    replace order := order.owed_of_nil
     exact ⟨prefix_.state.trans (by rw [← order]), empty⟩
   rcases v6_parameter_routed mem _ _ _ _ _ _ _ _ q (callNow now) (if group then .Multicast else .Unicast) p problem err
       at2.inv (congrArg _ time.symm) (by simpa [wire_length] using long) version addressed has code report

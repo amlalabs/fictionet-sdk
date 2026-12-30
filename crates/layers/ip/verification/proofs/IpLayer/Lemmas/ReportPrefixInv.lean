@@ -27,12 +27,12 @@ theorem ReportPrefix.state
   | unneeded => cases q; rfl
   | checked room => exact room.state_eq
 
-theorem ReportPrefix.ordered
+theorem ReportPrefix.went
     (prefix_ : ReportPrefix mem (hostOf c e4 e6 g4 g6) host q now t ring left drops) :
-    q.owed = drops ++ left.owed := by
+    WholeDrops (outgrown (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths ·) q.owed drops left.owed := by
   cases prefix_ with
-  | unneeded => rfl
-  | checked room => exact room.ordered
+  | unneeded => exact .nil
+  | checked room => exact room.went
 
 theorem ReportPrefix.runs
     (prefix_ : ReportPrefix mem (hostOf c e4 e6 g4 g6) host q now t ring left drops) :
@@ -49,7 +49,7 @@ theorem ReportPrefix.routed_inv {r4 : List routes.Route4} {r6 : List routes.Rout
   cases prefix_ with
   | unneeded => exact inv
   | @checked ring left drops room checked =>
-    have suffix : left.owed <:+ q.owed := ⟨drops, checked.ordered.symm⟩
+    have suffix : left.owed <:+ q.owed := checked.went.suffix
     rw [checked.state_eq]
     refine routedInv_frame inv [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen] [.owed]
       (by ip_frame_same [checked.count, checked.size]) (by ip_frame_same) ?_
@@ -64,13 +64,13 @@ theorem ReportPrefix.ip_inv
   cases prefix_ with
   | unneeded => exact inv
   | @checked ring left drops room checked =>
-    have suffix : left.owed <:+ q.owed := ⟨drops, checked.ordered.symm⟩
+    have suffix : left.owed <:+ q.owed := checked.went.suffix
     rw [checked.state_eq]
     refine IpInvFrame.inv_frame inv [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen] [.owed]
       (by ip_frame_same [checked.count, checked.size]) (by ip_frame_same) ?_
     ip_frame_rest
     · exact checked.owes
-    · exact fun f member => inv.owedOk f (suffix.subset member)
+    · exact inv.owedOk.left suffix.sublist
 
 theorem ReportPrefix.count
     (prefix_ : ReportPrefix mem (hostOf c e4 e6 g4 g6) host q now t ring left drops) :

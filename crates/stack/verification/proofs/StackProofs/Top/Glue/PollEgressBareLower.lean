@@ -120,7 +120,8 @@ theorem BareOwes.prepareLower {step : Option tx.LowerStep} (bare : BareOwes rest
       simp only [Bool.false_eq_true, ↓reduceIte] at ran
       obtain ⟨_, clocked, ran⟩ := Library.bind_ok_inv ran
       cases Library.ok_inj ran
-      refine ⟨⟨bare.link, bare.silent, bare.ip.pathMtuClock clocked, bare.fits⟩, .inl ⟨rfl, bare.ip.empty ?_⟩⟩
+      refine ⟨⟨bare.link, bare.silent, bare.ip.with_host (mtu_clock_preserves_frame clocked), bare.fits⟩,
+          .inl ⟨rfl, bare.ip.empty ?_⟩⟩
       rw [StackEffect.Tx.needs_ip_drain_eq] at asked
       obtain ⟨_, _, asked⟩ := Library.bind_ok_inv asked
       have none_ := Library.ok_inj asked

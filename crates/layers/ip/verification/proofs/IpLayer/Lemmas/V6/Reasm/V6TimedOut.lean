@@ -41,7 +41,7 @@ structure TimedOut6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   size : h'.icmp.size = s.host.icmp.size
   limit : LimitInv h'.limit (left.errors6 ++ (owe.map (fun _ => now.val)).toList)
   sent : ∀ f, owe = some f → f.bytes.length ≤ 1280 ∧ f.bytes.length ≤ c.mtu.val ∧
-    ∃ dst, Goes6 e6 (router6 c r6 dst now) dst f
+    ∃ dst, Goes6 (hop6Of (router6 c r6 dst now) e6 dst) dst f
   quiet : owe = none → QuietEnd6 (hostOf c e4 e6 g4 g6) r4 r6 left now.val r
 
 /-- The end of a reassembly whose first fragment was `stored`, though the host may have lost the address since: the
@@ -131,7 +131,7 @@ theorem v6_timed_out_routed
   have hhd_len : (slotHeadBytes bs s.reasm.data_max.val atIdx.val sl.head.val).length = sl.head.val := by
     unfold slotHeadBytes; rw [List.slice_length]
     have hsb : (atIdx.val + 1) * slotBytesNat s.reasm.data_max.val ≤ bs.length :=
-      Nat.le_trans (Nat.mul_le_mul_right _ hat) hblen0
+      Nat.le_trans (Nat.mul_le_mul_right _ hat) (Nat.le_of_add_right_le hblen0)
     have hceil : ceilDiv8 s.reasm.data_max.val = s.reasm.data_max.val / 8 := by unfold ceilDiv8; have := table.wf.dataMaxAligned; omega
     have h128 : sl.head.val ≤ 128 := hhd128
     unfold slotBase slotBytesNat at hsb ⊢; rw [Nat.add_mul, Nat.one_mul, hceil] at hsb; rw [hceil]
@@ -276,7 +276,7 @@ theorem v6_timed_out_routed
     | some f =>
       obtain ⟨hs_nz, hs_nl, hs_nm, hallow, hrl', hflen, hfits, ⟨src_, hsrc_v, goes⟩, hsrc_a,
         pk, x, hx_eq, henc, hmay, hexts, htail_pk, hi_enc⟩ := hpost
-      have goes' : Goes6 e6 (router6 c r6 src_ now) src_ f := by
+      have goes' : Goes6 (hop6Of (router6 c r6 src_ now) e6 src_) src_ f := by
         have : src_ = source := UScalar.eq_of_val_eq (by rw [hsrc_v, hinv_v6_src_dst.2.1, source_val])
         rw [this] at goes ⊢; exact goes
       have hftos := goes.tos; have hftc := goes.traffic_class

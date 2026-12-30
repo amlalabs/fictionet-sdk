@@ -7,11 +7,11 @@ public import FictionetStack.Groups.time_Instant
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_ListenEndpoint
+public import FictionetStack.Groups.Stack_is_ip_medium
 public import FictionetStack.Groups.iface_InterfaceOf
 public import FictionetStack.Groups.Stack_impl_last_now
 public import FictionetStack.Groups.iface_egress_InterfaceOf_egress_loop
 public import FictionetStack.Groups.sockets_upper_SocketSet_end_egress_poll
-public import FictionetStack.Groups.Stack_is_ip_medium
 public import FictionetStack.Groups.iface_InterfaceOf_prepare_sockets_bootstrap
 public import FictionetStack.Groups.iface_PollResult
 public section

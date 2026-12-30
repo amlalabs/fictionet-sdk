@@ -94,8 +94,8 @@ private theorem neighbour_places_answers (limits : NetLimits) :
     · exact ⟨none, rfl, by simp only; omega⟩
     · split <;> simp only [bind_ok] <;> split <;> refine ⟨_, rfl, ?_⟩ <;> simp only <;> scalar_tac
 
-/-- The octets of IP's memory: they are `usize::MAX` exactly when a `usize` does not hold them, as each number here is
-even and that one is not. -/
+/-- The octets of IP's memory: they are `usize::MAX` exactly when a `usize` does not hold them, as neither of the
+numbers here can be that one: divided by nine, and by two, they leave another remainder. -/
 private theorem ip_octets_answers (limits : NetLimits) :
     ∃ reassembly bytes, reassembly_arena limits.packet_bytes = ok reassembly ∧
       message_arena limits.packet_bytes limits.icmp_messages = ok bytes ∧
@@ -108,9 +108,9 @@ private theorem ip_octets_answers (limits : NetLimits) :
   rw [← data_for_eq, ← reassembly_for_eq] at value
   rw [← data_for_eq, ← messageBytesFor] at value'
   have most (x : Usize) : x = core.num.Usize.MAX ↔ x.val = Usize.max := by scalar_tac
-  have odd : Usize.max % 2 = 1 := by
+  have odd : Usize.max % 2 = 1 ∧ Usize.max % 9 ≠ 1 := by
     rcases System.Platform.numBits_eq with bits | bits <;> simp [Usize.max, Usize.numBits, bits]
-  have even : reassemblyFor limits % 2 = 0 := by unfold reassemblyFor; omega
+  have ninth : reassemblyFor limits % 9 = 1 := by unfold reassemblyFor dataFor; omega
   have even' : messageBytesFor limits % 2 = 0 := by
     unfold messageBytesFor
     rw [Nat.mul_mod, show (dataFor limits + 40) % 2 = 0 by unfold dataFor; omega]

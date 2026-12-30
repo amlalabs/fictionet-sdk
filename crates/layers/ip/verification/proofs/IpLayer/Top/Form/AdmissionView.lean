@@ -127,32 +127,41 @@ instance (bytes : List UInt8) : Decidable (Clean4 bytes) :=
   inferInstanceAs (Decidable (optionsFault4 bytes true = none ∧ routeOpen4 bytes true = false))
 
 /-- The check of an owed IPv4 datagram: it keeps its octets and goes to the next
-hop its octets name, or it is dropped. -/
-def IpAdmissionView.recheck4 (view : IpAdmissionView) (clock : U64)
+hop its octets name, or it is dropped. The rest of a datagram that has `begun` to
+leave keeps the hop it has, and is dropped when that is a router's address that is a broadcast address now (`Whole.OwedHop`). -/
+def IpAdmissionView.recheck4 (view : IpAdmissionView) (clock : U64) (begun : Bool)
     (frame : StackBoundary.Frame) : Option StackBoundary.Frame :=
   if WellFormed4 frame.bytes ∧ Clean4 frame.bytes ∧ view.admits4 frame.bytes then
-    (view.hop4 clock frame.bytes).map fun hop => { frame with nextHop := natBytes 4 hop.val }
+    if begun then
+      if LinkBroadcastLegal (hostOf view.config view.addresses4 view.addresses6 [] []) (Whole.key4 frame.bytes) frame.nextHop then
+          some frame else none
+    else (view.hop4 clock frame.bytes).map fun hop => { frame with nextHop := natBytes 4 hop.val }
   else none
 
-/-- The check of an owed IPv6 packet: it keeps its octets and goes to the next
-hop its octets name, or it is dropped. -/
-def IpAdmissionView.recheck6 (view : IpAdmissionView) (clock : U64)
+/-- The check of an owed IPv6 packet: as for IPv4 (`recheck4`). -/
+def IpAdmissionView.recheck6 (view : IpAdmissionView) (clock : U64) (begun : Bool)
     (frame : StackBoundary.Frame) : Option StackBoundary.Frame :=
   if 40 ≤ frame.bytes.length ∧ v6Version frame.bytes = 6 ∧ view.admits6 frame.bytes then
-    (view.hop6 clock frame.bytes).map fun hop => { frame with nextHop := natBytes 16 hop.val }
+    if begun then some frame
+    else (view.hop6 clock frame.bytes).map fun hop => { frame with nextHop := natBytes 16 hop.val }
   else none
 
 /-- The check of one family: a message of the other family stays as it is. The
 family of an owed message is that of its next hop. -/
 def IpAdmissionView.recheck (view : IpAdmissionView) (family : reasm.Version)
-    (clock : U64) (frame : StackBoundary.Frame) : Option StackBoundary.Frame :=
+    (clock : U64) (begun : Bool) (frame : StackBoundary.Frame) : Option StackBoundary.Frame :=
   match family with
-  | .V4 => if frame.nextHop.length = 4 then view.recheck4 clock frame else some frame
-  | .V6 => if frame.nextHop.length = 4 then some frame else view.recheck6 clock frame
+  | .V4 => if frame.nextHop.length = 4 then view.recheck4 clock begun frame else some frame
+  | .V6 => if frame.nextHop.length = 4 then some frame else view.recheck6 clock begun frame
 
 /-- The check of both families against one reading of the host. -/
-def IpAdmissionView.recheckBoth (view : IpAdmissionView) (clock : U64)
+def IpAdmissionView.recheckBoth (view : IpAdmissionView) (clock : U64) (begun : Bool)
     (frame : StackBoundary.Frame) : Option StackBoundary.Frame :=
-  if frame.nextHop.length = 4 then view.recheck4 clock frame else view.recheck6 clock frame
+  if frame.nextHop.length = 4 then view.recheck4 clock begun frame else view.recheck6 clock begun frame
+
+/-- The owed messages after the check of each. The rest of a datagram that has begun to leave stands in front (`Whole.EachOwed`). -/
+def recheckAll (check : Bool → StackBoundary.Frame → Option StackBoundary.Frame) (owed : List StackBoundary.Frame) : List
+    StackBoundary.Frame :=
+  (owed.takeWhile Whole.laterFragment).filterMap (check true) ++ (owed.dropWhile Whole.laterFragment).filterMap (check false)
 
 end IpLayerTop

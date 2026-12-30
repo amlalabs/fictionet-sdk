@@ -19,9 +19,10 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {state : p.State} {m : Pub
   {clock : Int} {d : Dial} {window : Nat}
 
 theorem answered_over (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock)) (dialled : d ∈ g.dials)
+    (outside : Outside s r d)
     (answered : g.answered d.handle = some window) (single : (g.got.drop d.got).length = 1)
     (over : Over codeOffsets s r d.nm) : EndedAlone s r g clock d := by
-  rcases stood.answers d dialled _ answered single with passed | alone
+  rcases stood.answers d dialled outside _ answered single with passed | alone
   · exact .inr (passed clock rest.clock)
   have with_ := stood.with_
   have rel := tcpRel_of_reached with_.reached with_.records with_.holds
@@ -29,7 +30,7 @@ theorem answered_over (stood : Stood codeOffsets s n state m g r) (rest : AtRest
   rw [tcpHost_code, codeOffsets_cookie] at reads
   obtain ⟨x, there, e, is, starts, late⟩ := alone.waited rel named (with_.notLeft d dialled)
     (TcpTop.NameClosed.of_reading rel reads now ended)
-  have first := (stood.timed d dialled).2 x there e is starts
+  have first := stood.timed d dialled x there e is starts
   have passed := late.trans (stood.tcp_clock.trans rest.clock)
   unfold msOf at first passed
   exact .inr (.inl (by omega))

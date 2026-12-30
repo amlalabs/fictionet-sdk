@@ -126,7 +126,7 @@ theorem IpRestable.finish
   rw [ipIdCounter_eq hc] at run
   obtain ⟨ext, q', own, from', fin, _, _, rest, -⟩ := drain_of_not_overdue mem H c e4 e6 g4 g6 s l q now run.runs inv
     time t due (DrawsRunBy H ct (ipIdCounter c₀))
-    (drawsRunBy_drainKeeps (hostOf_mdl_pos c e4 e6 g4 g6) fun _ ok => ok.2)
+    (drawsRunBy_drainKeeps (hostOf_mdl_pos c e4 e6 g4 g6) fun _ ok => ok.2.1)
     (fun le ⟨i, run, early⟩ => ⟨i, run, early.trans le⟩) ⟨_, run, le_rfl⟩
   exact ⟨ext, own, from', finished_of_draws rest fin.owed_nil fin.reasm_nil fin.held_none fin.on_time⟩
 

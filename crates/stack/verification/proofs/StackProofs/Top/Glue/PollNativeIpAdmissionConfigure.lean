@@ -207,14 +207,13 @@ theorem NativeStackConfigureStages.recheck4_host {before out : stackOn! lm im}
   rw [← returned, stages.returned_layers.2.1, clock6, clock4]
 
 /-- A `configure` that answers true. The ring on return holds exactly the messages the
-returned host's reading keeps at the later of the two clocks, each with its name, its octets
-and its order. The two stages at which the native checks ran are given, each with its own
+returned host's reading keeps at the later of the two clocks, each with its octets and its
+order. The two stages at which the native checks ran are given, each with its own
 equality to the returned reading for its family. -/
-theorem stack_configure_admission {Id : Type} {before out : stackOn! lm im}
+theorem stack_configure_admission {before out : stackOn! lm im}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize}
     {routing : fictionet_layer_ip.given.Routing} (laws : MemLaws (ipMem im)) (fits6 : before.ip.host.v6_len.val ≤ 4)
-    (pending : List (Id × StackBoundary.Frame))
-    (owed : Owes (ipMem im) before.ip.host.icmp (pending.map Prod.snd))
+    {frames : List StackBoundary.Frame} (owed : Owes (ipMem im) before.ip.host.icmp frames)
     (countBound : before.ip.host.icmp.count.val + before.ip.host.icmp.count.val ≤ Usize.max)
     (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) :
     let clock := core.cmp.impls.OrdU64.max before.last_now before.ip.host.now
@@ -226,10 +225,8 @@ theorem stack_configure_admission {Id : Type} {before out : stackOn! lm im}
       (∀ at_, (ipAdmissionView stages.gw.kept).recheck .V4 at_ =
         (ipAdmissionView out.ip.host).recheck .V4 at_) ∧
       ipAdmissionView routed6 = ipAdmissionView out.ip.host ∧
-      Owes (ipMem im) stages.gatewaySet.host.icmp ((IpAdmissionView.survivors
-        ((ipAdmissionView out.ip.host).recheck .V4 clock) pending).map Prod.snd) ∧
-      Owes (ipMem im) out.ip.host.icmp ((IpAdmissionView.survivors
-        ((ipAdmissionView out.ip.host).recheckBoth clock) pending).map Prod.snd) := by
+      Owes (ipMem im) stages.gatewaySet.host.icmp (recheckAll ((ipAdmissionView out.ip.host).recheck .V4 clock) frames) ∧
+      Owes (ipMem im) out.ip.host.icmp (recheckAll ((ipAdmissionView out.ip.host).recheckBoth clock) frames) := by
   intro clock
   obtain ⟨routed6, there⟩ := native_configure6_recheck stages.configure6
   have precheck := (stages.keeps_owed_before_recheck stages.gw)
@@ -244,7 +241,7 @@ theorem stack_configure_admission {Id : Type} {before out : stackOn! lm im}
     exact projected
   have reads4 := ipAdmissionView_reads stages.gw.kept fits4 (by rw [len6]; exact fits6)
   obtain ⟨host4, run4, _, places4, _, _, owes4, _⟩ :=
-    reads4.recheck_run laws before.last_now .V4 pending (by rw [precheck]; exact owed)
+    reads4.recheck_run laws before.last_now .V4 (by rw [precheck]; exact owed)
       (by rw [precheck]; exact countBound)
   obtain rfl := Library.ok_inj (run4.symm.trans stages.recheckKept)
   rw [clock4, reading4] at owes4
@@ -256,17 +253,15 @@ theorem stack_configure_admission {Id : Type} {before out : stackOn! lm im}
   · exact there.clock.trans (after4.trans clock4)
   · have clock6 : routed6.now = before.ip.host.now :=
       there.clock.trans (after4.trans clock4)
-    have both : IpAdmissionView.survivors ((ipAdmissionView out.ip.host).recheck .V6 clock)
-        (IpAdmissionView.survivors ((ipAdmissionView out.ip.host).recheck .V4 clock) pending) =
-        IpAdmissionView.survivors ((ipAdmissionView out.ip.host).recheckBoth clock) pending := by
-      rw [IpAdmissionView.survivors_then]
-      exact congrArg (IpAdmissionView.survivors · pending)
-        (funext fun frame => (ipAdmissionView out.ip.host).recheck_both clock frame)
+    have both : recheckAll ((ipAdmissionView out.ip.host).recheck .V6 clock)
+          (recheckAll ((ipAdmissionView out.ip.host).recheck .V4 clock) frames) =
+        recheckAll ((ipAdmissionView out.ip.host).recheckBoth clock) frames := by
+      rw [← funext reading4]
+      exact ((reads4.checks .V4 clock).then owed _).trans (recheckAll_congr fun begun f _ => by
+        rw [reading4]; exact (ipAdmissionView out.ip.host).recheck_both clock begun f)
     rw [← both, stages.returned_layers.2.1]
     rcases there.ran with ⟨empty, ring⟩ | ⟨_, rechecked, recheck, ring⟩
-    · have nothing : IpAdmissionView.survivors ((ipAdmissionView out.ip.host).recheck .V4 clock)
-          pending = [] := by
-        exact List.map_eq_nil_iff.mp (owes4.nil_iff.mpr (congrArg UScalar.val empty))
+    · have nothing := owes4.nil_iff.mpr (congrArg UScalar.val empty)
       rw [stages.returned_layers.2.1] at nothing owes4
       rw [nothing] at owes4 ⊢
       rw [ring, there.ring]
@@ -276,17 +271,12 @@ theorem stack_configure_admission {Id : Type} {before out : stackOn! lm im}
         exact fits4
       have reads6 := ipAdmissionView_reads routed6 four6 there.fits
       obtain ⟨host6, run6, _, _, _, _, owes6, _⟩ :=
-        reads6.recheck_run laws before.last_now .V6 _ (by rw [there.ring]; exact owes4)
+        reads6.recheck_run laws before.last_now .V6 (by rw [there.ring]; exact owes4)
           (by rw [there.ring, show stages.gatewaySet.host.icmp.count = _ from places4, precheck]; exact countBound)
       obtain rfl := Library.ok_inj (run6.symm.trans recheck)
       rw [clock6, show ipAdmissionView routed6 = ipAdmissionView out.ip.host by
         rw [stages.returned_layers.2.1]; exact there.reading] at owes6
       rw [ring, ← stages.returned_layers.2.1]
       exact owes6
-
-#print axioms native_configure6_recheck
-#print axioms NativeStackConfigureStages.reading4
-#print axioms NativeStackConfigureStages.recheck4_host
-#print axioms stack_configure_admission
 
 end StackGlue.Poll

@@ -30,6 +30,12 @@ theorem wireSource4_val (bytes : List UInt8) : (wireSource4 bytes).val = v4Src b
 theorem wireDestination4_val (bytes : List UInt8) : (wireDestination4 bytes).val = v4Dst bytes :=
   Nat.mod_eq_of_lt (be32_small bytes 16)
 
+theorem wireSource6_val (bytes : List UInt8) : (wireSource6 bytes).val = v6Src bytes :=
+  Nat.mod_eq_of_lt (beNat_lt bytes 8 16)
+
+theorem wireDestination6_val (bytes : List UInt8) : (wireDestination6 bytes).val = v6Dst bytes :=
+  Nat.mod_eq_of_lt (beNat_lt bytes 24 16)
+
 /-- The path of a datagram, by the words of its header. -/
 theorem key4_words {bytes : List UInt8} (long : 20 ≤ bytes.length) : Whole.key4 bytes =
     ⟨false, natBytes 4 (wireSource4 bytes).val, natBytes 4 (wireDestination4 bytes).val, (wireTos4 bytes).val⟩ := by

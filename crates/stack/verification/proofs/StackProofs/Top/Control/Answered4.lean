@@ -1,3 +1,4 @@
+import IpLayer.Top.Form.InsideMove
 import StackProofs.Acceptance.ControlOwed
 import StackProofs.Top.Glue.PollNativeArrivalKinds4
 
@@ -23,6 +24,11 @@ private theorem same_answer {before kept owe more after : List StackBoundary.Fra
     (size : kept.length = before.length) (made : after = kept ++ owe) (added : after = before ++ more) : more = owe :=
   ((List.append_inj (made.symm.trans added) size).2).symm
 
+private theorem rerouted_length {cfg : HostConfig} {paths : HostPaths} {owed kept : List StackBoundary.Frame}
+    (moved : Rerouted cfg paths owed kept) : kept.length = owed.length := by
+  obtain ⟨_, rfl, others⟩ := moved
+  rw [List.length_append, ← others.length_eq, ← List.length_append, List.takeWhile_append_dropWhile]
+
 /-- What a step of the rules adds behind the owed messages is the answer its event carries. -/
 private theorem wholeStep_answer {cfg : HostConfig} {ch : Choices} {q q' : Whole.State} {ev : Whole.Ev}
     (answers : answer4 ev ≠ []) (step : Whole.Step cfg ch q ev q') {more : List StackBoundary.Frame}
@@ -30,10 +36,10 @@ private theorem wholeStep_answer {cfg : HostConfig} {ch : Choices} {q q' : Whole
   cases ev with
   | icmp4 =>
     obtain ⟨_, _, _, _, _, _, rerouted, rfl⟩ := step
-    exact same_answer rerouted.length_eq.symm rfl added
+    exact same_answer (rerouted_length rerouted) rfl added
   | completeReasmIcmp4 =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rerouted, rfl⟩ := step
-    exact same_answer rerouted.length_eq.symm rfl added
+    exact same_answer (rerouted_length rerouted) rfl added
   | _ => exact absurd rfl answers
 
 private theorem step_answer {ev : Whole.Ev} (step : IpNativeRoutedStep c₀ st e st') (is_ : wholeEvent e = some ev)
@@ -62,6 +68,13 @@ private theorem step_answer {ev : Whole.Ev} (step : IpNativeRoutedStep c₀ st e
       cases is_; obtain ⟨-, -, -, -, reports⟩ := moved
       rcases reports with ⟨_, report, -⟩ | ⟨_, report, -⟩ <;> (subst report; exact absurd rfl answers)
     | _ => cases is_
+  | inHost =>
+    cases is_
+    obtain ⟨start, q, move, rfl⟩ := step.inside
+    obtain ⟨same, none_⟩ := move.stays (by rintro _ _ rfl; exact answers rfl)
+    rw [none_, List.append_nil] at added
+    exact wholeStep_answer answers (takenStep_plain (by cases ev <;> first | rfl | exact absurd rfl answers) move.step)
+      (added.trans (by rw [same]))
   | _ => cases is_
 
 /-- An event of these kinds is accounted for once its answer goes by its own path. -/
@@ -70,20 +83,23 @@ theorem arrival4_explained (log : List IpNativeRoutedEv) {ev : Whole.Ev} (step :
     Accounted c₀ log st e st' := by
   obtain ⟨-, block, timed, kept⟩ := rule.2 ev _ (rule_of_wholeEvent is_)
   obtain ⟨now, clock, routed⟩ := timed answers
+  have sees := seenBy_of_outside rule.1.1
   refine ⟨?_, fun _ more added f inside => ?_, ?_, ⟨fun _ _ known => ?_, fun ev' known => ?_, fun _ known _ f inside _ => ?_⟩,
-    fun _ _ _ _ _ known => absurd rfl (Option.some.inj (is_.symm.trans known) ▸ answers), leavesRoute_of_whole is_ ?_⟩
+    fun _ _ _ _ _ _ known => absurd rfl (Option.some.inj (is_.symm.trans known) ▸ answers), leavesRoute_of_whole is_ ?_,
+        whole_of_outside rule.1.1,
+    fun _ same => absurd same (settingClock_of_whole is_)⟩
   · cases ev <;> first | exact absurd rfl answers | simp only [Explained, is_]
   · rw [step_answer step is_ answers added] at inside
-    obtain ⟨four, first⟩ := routed f inside
+    obtain ⟨four, -, first⟩ := routed f inside
     refine ⟨now, .inr clock, ?_⟩
     rw [ite_eq_right (by unfold version; omega)]
-    exact orderedFirstHop_tried6.mp first
+    exact ⟨_, .inl (sees _).symm, orderedFirstHop_tried6.mp first⟩
   · cases ev <;> first | exact absurd rfl answers | simp only [Arrived, is_, IpLayerAcceptance.Runs.Told6]
   · cases (rule_of_wholeEvent is_).symm.trans known; exact block
   · cases is_.symm.trans known; exact kept
   · cases is_.symm.trans known
     have made : owedMadeBy ev = answer4 ev := by cases ev <;> first | rfl | exact absurd rfl answers
-    exact ⟨now, clock, (routed f (made ▸ inside)).2⟩
+    exact ⟨now, clock, by rw [sees]; exact (routed f (made ▸ inside)).2⟩
   · cases ev <;> first | rfl | exact absurd rfl answers
 
 end StackGlue.Poll

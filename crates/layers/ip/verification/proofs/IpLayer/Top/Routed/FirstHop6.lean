@@ -29,11 +29,6 @@ theorem selectRoute6_longest (rows : List routes.Route6) (dst : U128) (now : U64
     LongestPrefixRoute6 (rows.map toSpecRoute6) dst.bv now.val ((selectRoute6 rows dst now).map UScalar.bv) :=
   selectRoute6_longest_of_mem (fun _ => Iff.rfl) dst now
 
-/-- IPv6 has no broadcast: every next hop is one RFC 1122 3.3.6 allows. -/
-private theorem legal6 (cfg : HostConfig) (src dst hop : List UInt8) (tos : Nat) :
-    LinkBroadcastLegal cfg ⟨true, src, dst, tos⟩ hop := by
-  simp [LinkBroadcastLegal, linkBroadcastLegal, linkBroadcastHop]
-
 /-- A static route picked gives a next hop, so with none no route was picked. -/
 theorem unselected6 {c : Config} {r6 : List routes.Route6} {e6 : Addresses6} {dst : U128} {now : U64}
     (none_ : hop6Of (router6 c r6 dst now) e6 dst = none) : selectRoute6 r6 dst now = none := by
@@ -110,7 +105,7 @@ theorem RoutedPaths.first_hop6 {c : Config} {redirect : Option (U32 × U32 × U8
       have some_route : r6 ≠ [] := by rintro rfl; cases chosen
       rw [router6, chosen, Option.getD_some]
       exact .static6 gw.bv rfl remote (fun e found _ => absurd (entry e found).1 some_route)
-        (by simpa only [addr6_natBytes, Option.map_some] using longest) (legal6 ..)
+        (by simpa only [addr6_natBytes, Option.map_some] using longest) (legal6 rfl _)
     | none =>
       rw [router6, chosen, Option.getD_none] at zero
       rw [chosen] at longest
@@ -119,10 +114,10 @@ theorem RoutedPaths.first_hop6 {c : Config} {redirect : Option (U32 × U32 × U8
           OrderedStandsAt (hostOf c e4 e6 g4 g6) r4 r6 now.val e
       · obtain ⟨e, found, stands⟩ := stood
         rw [← (entry e found).2]
-        exact .cached e remote found stands (never _) (legal6 ..)
+        exact .cached e remote found stands (never _) (legal6 rfl _)
       · exact .byDefault _ remote (fun e found stands => absurd ⟨e, found, stands⟩ stood)
           (by simpa only [↓reduceIte, addr6_natBytes, Option.map_none] using longest)
-          (by simp [defaultGateways, hostOf, RfcFormIpReading.ipHostOf, zero]) (never _) (legal6 ..)
+          (by simp [defaultGateways, hostOf, RfcFormIpReading.ipHostOf, zero]) (never _) (legal6 rfl _)
 
 /-- A host with no IPv6 address holds none to send from. -/
 theorem no_own_unicast6 (c : Config) (e4 : List Cidr4) {e6 : Addresses6} (none_ : e6.held = []) (g4 : List U32)
@@ -146,7 +141,8 @@ theorem RoutedInv.next_hop6 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) (dst :
 
 /-- A frame that goes by `router6` goes to a first hop of its own path. -/
 theorem _root_.IpLayerV6.Goes6.first_hop {redirect : Option (U32 × U32 × U8 × U32)} {own : U32}
-    {paths : HostPaths} {dst : U128} {now : U64} {f : StackBoundary.Frame} (goes : Goes6 e6 (router6 c r6 dst now) dst f)
+    {paths : HostPaths} {dst : U128} {now : U64} {f : StackBoundary.Frame} (goes : Goes6 (hop6Of (router6 c r6 dst now) e6 dst) dst
+        f)
     (kept : RoutedPaths c redirect own paths) (entries : r6 ≠ [] → ∀ e ∈ paths.routes, e.key.ipv6 = false)
     (longest : LongestPrefixRoute6 (r6.map toSpecRoute6) dst.bv now.val
       ((selectRoute6 r6 dst now).map UScalar.bv))

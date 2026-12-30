@@ -152,10 +152,10 @@ theorem ipNative_wrap6_static_last6Fresh
       ok ({ s with host := host2 }, bytes)) := by
     change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
       (ipMem im) s now rq out = _
-    unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
+    unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap Host.wrap
     rw [call_time_eq, bind_ok, hEff, bind_ok]
     cases rq.hop_limit <;> simp only [hSource, hDest, Option.getD_none, Option.getD_some,
-      base, hEnabled, ↓reduceIte, bind_ok] <;> rfl
+      base, hEnabled, ↓reduceIte, bind_ok] <;> rw [Std.uncurry_apply_pair, Std.bind_assoc]
   obtain ⟨host1, hSet⟩ : ∃ host1, Host.set_now (ipMem im) base (callNow now) = ok host1 :=
     ⟨_, set_now_route_cache_eq (ipMem im) base (callNow now)⟩
   have hFrames : host1.v6_len = s.host.v6_len ∧

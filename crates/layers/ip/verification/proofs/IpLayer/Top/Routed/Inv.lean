@@ -121,7 +121,7 @@ structure RoutedInv (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   owed : Owes mem s.host.icmp q.owed
   icmpCountHalf : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max
   icmpSizeData : s.host.icmp.size.val = s.reasm.data_max.val + 40
-  owedWire : ∀ f ∈ q.owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ (byteAt f.bytes 0 / 16 = 4 → OwedHeader4 f.bytes)
+  owedWire : ∀ f ∈ q.owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ OwedHeader f.bytes
   limit : LimitInv s.host.limit q.errors6
   limit4 : s.host.limit4.tokens.val ≤ 10
   limitLeNow : s.host.limit.last.val ≤ s.host.now.val
@@ -186,7 +186,7 @@ theorem RoutedInv.of_ipInv {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
       obtain ⟨own, hop⟩ := inv.last6 src dst nh same
       exact ⟨own, s.host.now, le_rfl, by simpa [selectRoute6] using hop, fun no => absurd rfl no⟩⟩
     reasm := ⟨_, inv.reasm⟩
-    owedWire := fun f member => ⟨(inv.owedOk f member).1, (inv.owedOk f member).2.1, (inv.owedOk f member).header4⟩
+    owedWire := fun f member => let ok := inv.owedOk.wire f member; ⟨ok.fits, ok.tos, ok.header⟩
     paths := .of_pathsInv inv.paths (redirOf_none_or fun set => (inv.redirStands set).router)
     routes4Take := ⟨rows4, table4, by rw [inv.routes4Empty]; exact Nat.zero_le _, by simp [inv.routes4Empty, triedOrder_nil]⟩
     routes6Take := ⟨rows6, table6, by rw [inv.routes6Empty]; exact Nat.zero_le _, by simp [inv.routes6Empty, triedOrder_nil]⟩

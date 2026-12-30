@@ -51,13 +51,13 @@ private theorem any_ip_off_at (ip : IpHeld IpMemory.owned) (now : U64) :
     (by rw [frame4]; exact (by decide : 1 ≤ 4))
     (by rw [frame4]; rfl) (by rw [frame4]; rfl) (by rw [frame4]; rfl) (by rw [frame4]; exact Nat.zero_le _) owes4
     (by rw [count4]; exact ring_half ip)
-  refine ⟨{ ip with host := six }, ?_, left⟩
+  refine ⟨{ ip with host := six, deferred_at := core.num.U64.MAX, retry := none }, ?_, left⟩
   unfold Ip.set_any_ip
   change (do
     let h ← Host.revalidate_owed (ipMem IpMemory.owned) host now .V4
     let h1 ← Host.revalidate_owed (ipMem IpMemory.owned) h now .V6
-    ok { ip with host := h1 }) = _
-  rw [run4, bind_tc_ok, run6, bind_tc_ok]
+    Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked (ipMem IpMemory.owned) { ip with host := h1 }) = _
+  rw [run4, bind_tc_ok, run6, bind_tc_ok, IpEffect.ip_unblocked_effect]
 
 /-- **Refused**: at 5 seconds the message must go no more, and that stack leaves it. -/
 theorem anyIpAtZero_refused (s : stackOn! lm IpMemory.owned) : ¬ PassesClock (anyIpAtZero lm) := by
@@ -86,7 +86,7 @@ private def again : given.Routing where
   routes6_len := 1#usize
 
 private def noFour : Array Cidr4 8#usize := Array.repeat 8#usize ⟨0#u32, 0#u8⟩
-private def oneSix : Array Cidr6 8#usize := Array.repeat 8#usize ⟨own, 64#u8⟩
+private def oneSix : Array Cidr6 8#usize := Array.repeat 8#usize ⟨own, 128#u8⟩
 
 private theorem part_of {α : Type} {n : Usize} (table : Std.Array α n) {limit : Usize} (fits : limit.val ≤ n.val) :
     ∃ part, core.array.Array.index (core.ops.index.IndexSlice (core.slice.index.SliceIndexRangeToUsizeSlice α)) table
@@ -108,7 +108,7 @@ private theorem owing_ready (ip : IpHeld IpMemory.owned) (ready : IpConfigReady 
 message, and its clock not past `now`. -/
 private structure Kept (host : IpHost IpMemory.owned) (now : U64) : Prop where
   routed : host.routes6.val.take host.routes6_len.val = [route]
-  six : host.six.addresses = Array.repeat 8#usize ⟨own, 64#u8⟩ ∧ host.six.assigned = Array.repeat 8#usize true ∧
+  six : host.six.addresses = Array.repeat 8#usize ⟨own, 128#u8⟩ ∧ host.six.assigned = Array.repeat 8#usize true ∧
     host.six.deprecated = Array.repeat 8#usize false ∧ host.six.len = 1#usize ∧ host.six.router = 0#u128
   off : host.config.any_ip = false
   limit : host.address_limits.2 = 4#usize
@@ -160,9 +160,9 @@ private theorem configured_at (ip : IpHeld IpMemory.owned) (ready : IpConfigRead
   obtain ⟨s4, reads4, value4⟩ := part_of noFour (limit := 0#usize) (by decide)
   obtain ⟨s6, reads6, value6⟩ := part_of oneSix (limit := 1#usize) (by decide)
   replace value4 : s4.val = [] := value4
-  replace value6 : s6.val = [⟨own, 64#u8⟩] := value6
+  replace value6 : s6.val = [⟨own, 128#u8⟩] := value6
   have may : ∀ cidr ∈ s6.val, cidr.«prefix».val ≤ 128 ∧ FictionetSpec.Ip.Host.Assignable
-      (IpLayerHost.hostOf ip.host.config [] ⟨[⟨own, 64#u8⟩], []⟩ [] []) true
+      (IpLayerHost.hostOf ip.host.config [] ⟨[⟨own, 128#u8⟩], []⟩ [] []) true
       (FictionetSpec.Ip.natBytes 16 cidr.address.val) := by
     rw [value6]
     intro cidr inside
@@ -197,7 +197,7 @@ private theorem configured_at (ip : IpHeld IpMemory.owned) (ready : IpConfigRead
       rw [kept.limit] at room
       exact room.trans (Nat.min_le_right ..)
     let last : IpHost IpMemory.owned := { next.host with icmp := gw.host.icmp }
-    have holds : last.v6.val.take last.v6_len.val = [⟨own, 64#u8⟩] := by
+    have holds : last.v6.val.take last.v6_len.val = [⟨own, 128#u8⟩] := by
       refine Eq.trans value ?_
       rw [value6, kept.limit]
       simp only [heldSix, reportedSix, IpLayerSend.placesOf, Array.length_to_slice, table, sixAssigned, sixDeprecated, sixLen]

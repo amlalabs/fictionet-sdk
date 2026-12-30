@@ -5,7 +5,9 @@ public import FictionetCore.Groups.layer_Header
 public import FictionetCore.Groups.layer_call_time
 public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetLayerIp.Groups.Df
+public import FictionetLayerIp.Groups.Host_takes_local
 public import FictionetLayerIp.Groups.Host_header_for
+public import FictionetLayerIp.Groups.Host_header_local
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -51,7 +53,24 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
     | fictionet_core.layer.Sending.Now _ => ok false
     | fictionet_core.layer.Sending.Later => ok true
     | fictionet_core.layer.Sending.Never _ => ok false
-  if b
+  let waits ←
+    if b
+    then ok true
+    else
+      do
+      let b1 ←
+        Host.takes_local memoryMemoryInst self.host request.destination
+      if b1
+      then
+        let s1 ←
+          Host.header_local memoryMemoryInst self.host
+            { request with options := () }
+        match s1 with
+        | fictionet_core.layer.Sending.Now _ => ok false
+        | fictionet_core.layer.Sending.Later => ok true
+        | fictionet_core.layer.Sending.Never _ => ok false
+      else ok false
+  if waits
   then
     let eff ← if now1 > self.host.now
                 then ok now1

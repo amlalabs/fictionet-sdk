@@ -84,6 +84,11 @@ def EgressQueueChoice
   else ∃ tick, Stack.impl.last_now lm.mem im.mem start.ifaceState.stack = ok tick ∧
     sockets.tcp.TcpSockets.egress_due tcp start.sockets.tcp tick = ok (!tcpIdle)
 
+/-- The state the loop's first phase starts in: no packet has stayed inside the host in this egress yet. -/
+abbrev EgressState.begun (start : EgressState lm im D TM UM TE UE B G C O U P Rows Addr) :
+    EgressState lm im D TM UM TE UE B G C O U P Rows Addr :=
+  { start with ifaceState := { start.ifaceState with local_turns := 0#u8 } }
+
 /-- The initial lower drain, scheduler and optional resume at the selected queues. -/
 def EgressLoopRun
     (driver : device.Device D) (now : time.Instant)
@@ -92,7 +97,7 @@ def EgressLoopRun
     (start out : EgressState lm im D TM UM TE UE B G C O U P Rows Addr)
     (before changed : Bool) : Prop :=
   ∃ tcpIdle mid resume, EgressQueueChoice tcp start udpEmpty tcpIdle ∧
-    PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before mid changed resume ∧
+    PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start.begun before mid changed resume ∧
     if resume then ResumeRun driver now tcp udp isIp mid out else out = mid
 
 /-- What every pull phase and every phase of egress keeps, the loop keeps. -/
@@ -104,7 +109,7 @@ theorem EgressLoopRun.keeps
     (phase : ∀ {empty idle : Bool} {a b : EgressState lm im D TM UM TE UE B G C O U P Rows Addr} {before changed resume},
       PhaseRun driver now tcp udp isIp empty idle a before b changed resume → Rel a b)
     {start out : EgressState lm im D TM UM TE UE B G C O U P Rows Addr} {before changed : Bool}
-    (run : EgressLoopRun driver now tcp udp isIp udpEmpty start out before changed) : Rel start out := by
+    (run : EgressLoopRun driver now tcp udp isIp udpEmpty start out before changed) : Rel start.begun out := by
   obtain ⟨_, _, resume, _, first, rest⟩ := run
   cases resume with
   | false => cases rest; exact phase first
@@ -119,12 +124,13 @@ theorem egress_loop_iff
   unfold iface.egress.InterfaceOf.egress_loop EgressLoopRun
   cases udpEmpty with
   | true =>
-    simp only [↓reduceIte, EgressQueueChoice, egress_for_queues_iff]
+    simp only [↓reduceIte, EgressQueueChoice]
     constructor
-    · rintro ⟨mid, resume, phase, finish⟩
+    · intro returned
+      obtain ⟨mid, resume, phase, finish⟩ := (egress_for_queues_iff (start := start.begun)).mp returned
       exact ⟨false, mid, resume, rfl, phase, finish⟩
     · rintro ⟨idle, mid, resume, rfl, phase, finish⟩
-      exact ⟨mid, resume, phase, finish⟩
+      exact (egress_for_queues_iff (start := start.begun)).mpr ⟨mid, resume, phase, finish⟩
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte, EgressQueueChoice]
     constructor
@@ -133,14 +139,14 @@ theorem egress_loop_iff
       obtain ⟨due, read, rest⟩ := Library.bind_ok_inv rest
       cases due with
       | false =>
-        obtain ⟨mid, resume, phase, finish⟩ := egress_for_queues_iff.mp rest
+        obtain ⟨mid, resume, phase, finish⟩ := (egress_for_queues_iff (start := start.begun)).mp rest
         exact ⟨true, mid, resume, ⟨tick, clock, read⟩, phase, finish⟩
       | true =>
-        obtain ⟨mid, resume, phase, finish⟩ := egress_for_queues_iff.mp rest
+        obtain ⟨mid, resume, phase, finish⟩ := (egress_for_queues_iff (start := start.begun)).mp rest
         exact ⟨false, mid, resume, ⟨tick, clock, read⟩, phase, finish⟩
     · rintro ⟨idle, mid, resume, ⟨tick, clock, read⟩, phase, finish⟩
       rw [clock, Std.bind_ok, read, Std.bind_ok]
-      cases idle <;> exact egress_for_queues_iff.mpr ⟨mid, resume, phase, finish⟩
+      cases idle <;> exact (egress_for_queues_iff (start := start.begun)).mpr ⟨mid, resume, phase, finish⟩
 
 theorem finish_frame_cycle_iff
     {start out : EgressState lm im D TM UM TE UE B G C O U P Rows Addr}

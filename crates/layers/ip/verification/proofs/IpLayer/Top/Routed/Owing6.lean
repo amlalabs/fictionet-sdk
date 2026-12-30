@@ -31,7 +31,7 @@ theorem Owing6.at_ (owing : Owing6 mem h.config h.addresses6 h.routes6 { s with 
     (by rw [show (hostOwed host').2.2.2.2 = host.ident6 from owing.core.ident6]; exact at_.inv.counts6)
     (fun f inside => by
       obtain ⟨_, fits, _, goes⟩ := owing.sent f (by simpa using inside)
-      exact ⟨fits, goes.tos, goes.header4⟩)
+      exact ⟨fits, goes.tos, goes.header⟩)
   rw [← wrote] at inv
   exact { at_ with inv, entries4 := by rw [hostSameCore_redirOf owing.core]; exact at_.entries4 }
 
@@ -73,7 +73,7 @@ theorem Owing6.answered (owing : Owing6 mem h.config h.addresses6 h.routes6 { s1
   cases rule
   obtain rfl := List.append_cancel_left owed
   refine ⟨now.val, .inr ((routedEv_shows ev now _ none).2.2.2.2.trans time), ?_⟩
-  rw [at_.host, at_.routes4, at_.routes6]
+  rw [at_.host, at_.routes4, at_.routes6, routedEv_seen]
   exact owing.goes at_ f inside
 
 end IpLayerV6

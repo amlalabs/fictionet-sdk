@@ -1,3 +1,5 @@
+import StackProofs.Top.Glue.HearsErrors
+import StackProofs.Top.Glue.OwesStay
 import StackProofs.Top.Glue.PollNetTraceStepsMade
 import StackProofs.Top.Glue.PollPublicPollJoinKept
 import StackProofs.Top.Glue.PollPublicPollJoinDeviceOrderStep
@@ -48,9 +50,9 @@ structure PublicTurnUnit (turn : layer.Turn) (went : iface.Went) (calls : List (
     (m next : PublicModel p) (unit : Option PublicTransportUnit) : Prop where
   /-- One unit if the step sent, and none if it did not. -/
   sent : unit.isSome = true ↔ went = .Sent
-  /-- The frame written has the unit's octets, behind the headers and before Ethernet's
+  /-- A frame written for it has the unit's octets, behind the headers and before Ethernet's
   padding. -/
-  frame : ∀ handed, unit = some handed → ∃ now write front padding, calls = [.wrote now write] ∧
+  frame : ∀ handed, unit = some handed → calls ≠ [] → ∃ now write front padding, calls = [.wrote now write] ∧
     write.operation.emitted.val = front ++ handed.2 ++ List.replicate padding 0#u8
   /-- It stands after all units IP was given before. -/
   units : next.transportUnits = m.transportUnits ++ unit.toList
@@ -59,9 +61,9 @@ structure PublicTurnUnit (turn : layer.Turn) (went : iface.Went) (calls : List (
     calls.filterMap fun | .wrote _ write => some (.transmitted write.operation.emitted.val) | _ => none
   tcp : writtenUnitsDown next.tcpEvents = writtenUnitsDown m.tcpEvents ++
     match turn with | .First => unit.toList | .Second => []
-  /-- Nothing else passed TCP in a step of TCP that sent. -/
-  alone : turn = .First → ∀ handed, unit = some handed →
-    next.tcpEvents = m.tcpEvents ++ [.down (.unit handed.1 handed.2)]
+  /-- The unit of a step of TCP passed TCP first, and alone if a frame was written for it. -/
+  alone : turn = .First → ∀ handed, unit = some handed → ∃ heard,
+    next.tcpEvents = m.tcpEvents ++ .down (.unit handed.1 handed.2) :: heard ∧ (calls ≠ [] → heard = [])
   /-- What UDP passed goes on from any reading of what it had passed. -/
   udp : ∀ {crossed pair}, m.UpperAt crossed pair → ∃ items more, next.UpperAt (crossed ++ items) (pair ++ more) ∧
     writtenUnitsDown items = match turn with | .First => [] | .Second => unit.toList
@@ -73,11 +75,21 @@ def PublicUdpPermitted (p : PublicProfile) (before : p.State) (m next : PublicMo
   ∀ handed, unit = some handed → ∃ id, next.ended = m.ended ++ [(id, .sent handed.2)] ∧
     (handed.1.initializing = true → UdpGoes p before.sockets m.accepted id)
 
-/-- The same step in the native code: the unit is the one its listed `wrap` was given, request and octets,
-and a datagram from 0.0.0.0 went under its permission. -/
+/-- The same step in the native code: the unit is the one of its listed calls, request and octets, one that left in a frame has
+its device call, and one that stayed inside the host is in IP's history. A datagram from 0.0.0.0 went under its permission. -/
 structure PublicTurnNative (p : PublicProfile) (turn : layer.Turn) (isIp : Bool) (now : time.Instant)
+    (device : List (PublicDeviceCall p.D))
     (before after : p.State) (m next : PublicModel p) (unit : Option PublicTransportUnit) : Prop where
-  listed : ∀ calls, turnStepCalls p turn isIp now before = ok calls → unit.toList = ipCallsUnits calls
+  listed : ∀ calls, turnStepCalls p turn isIp now before = ok calls → unit.toList = ipCallsUnits calls ∧
+    (ipCallsFraming calls ≠ [] → device ≠ []) ∧ CrossedInside before.ifaceState.stack.last_now calls m next
   permitted : turn = .Second → PublicUdpPermitted p before m next unit
+  /-- What IP owes after the step it owed before it. -/
+  owed : OwesOf (OwesStill before.ifaceState.stack) after.ifaceState.stack.ip
+  /-- IP goes on choosing its next hops from the same routes. -/
+  routed : IpLayerTop.routing after.ifaceState.stack.ip.host = IpLayerTop.routing before.ifaceState.stack.ip.host
+  /-- TCP hears errors at most from a step of UDP: those that the host sent itself for the datagram. It is not told to go on when
+  nothing IP owes was for the host itself. -/
+  hears : turn = .Second → ∃ own, own.tcp = before.sockets.tcp ∧
+    HearsErrors (socketUpper p.tcp p.udp) before.ifaceState.stack.last_now (InsideSettled before.ifaceState.stack) own after.sockets
 
 end StackGlue.Poll

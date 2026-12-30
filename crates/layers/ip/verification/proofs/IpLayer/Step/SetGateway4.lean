@@ -1,9 +1,11 @@
 import IpLayer.Top.Inv.CfgFrame
 import IpLayer.Top.Rfc.Hosts
+import IpLayer.Lemmas.Queue.SameWay
 import IpLayer.Lemmas.Setters.HostCfg
 import IpLayer.Lemmas.Setters.SetGateway4Learned
 import IpLayer.Lemmas.Setters.Gateway4Kept
 import IpLayer.Lemmas.Setters.Recheck4Gateway
+import IpLayer.Top.SameWay
 
 /-! # `Ip.set_gateway4` on IP's invariant
 
@@ -53,8 +55,7 @@ theorem ipInv_gateway4 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       { q.paths with routes := routes })
     (redirGateway : set = true → bcastHop4 e4 g = false ∧ bcastHop4 e4 gw = false)
     (redirStands : set = true → RedirStands { c with gateway4 := g } e4 e6 g4 g6 gw router src dst)
-    (owedOk : ∀ f ∈ owed', OwedFrameOk { c with gateway4 := g } e4 e6 g4 g6
-      (if set then some (src, dst, tos, gw) else none) f) :
+    (owedOk : OwedOk { c with gateway4 := g } e4 e6 g4 g6 (if set then some (src, dst, tos, gw) else none) owed') :
     IpInv mem { c with gateway4 := g } e4 e6 g4 g6
       { s with host := { s.host with
           config := { c with gateway4 := g }
@@ -161,7 +162,7 @@ theorem set_gateway4_recheck (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P
   have recheck := recheck4_gateway mem hinv.memLaws kept c g e4 e6 g4 g6 (redirOf s.host) q.paths
     hinv.paths _ paths rfl read4 fits4 same4 hinv.routes4Empty routed
     (core.cmp.impls.OrdU64.max now kept.now) q.owed
-    (fun _ member => IpLayerDropTo.owed_frame_form hinv.owed member) hinv.owedOk held
+    (fun _ member => IpLayerDropTo.owed_frame_form hinv.owed member) hinv.owed.sameWay hinv.owedOk held
   have hnow : hosts.now { q with gateway4 := RfcFormIpReading.ipGateway4 g } =
       hostOf { c with gateway4 := g } e4 e6 g4 g6 :=
     hostsOf_now configured (by unfold GatewayOf at gw ⊢; rw [gw]) hinv.six rfl hinv.loopback

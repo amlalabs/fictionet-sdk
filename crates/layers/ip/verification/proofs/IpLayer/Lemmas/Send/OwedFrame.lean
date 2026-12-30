@@ -25,11 +25,11 @@ theorem first_octet {b : List UInt8} {sending ts : Bool} {d : Ipv4Datagram}
     · cases meaning
   · cases meaning
 
-theorem owedHeader4_of {b : List UInt8} {sending ts : Bool} {d : Ipv4Datagram}
+theorem owedHeader_of {b : List UInt8} {sending ts : Bool} {d : Ipv4Datagram}
     (meaning : ipv4Meaning b sending ts = some d) (version : byteAt b 0 / 16 = 4)
-    (ihl : d.header.ihl.toNat = 5) (last : d.header.mf = false) : OwedHeader4 b :=
-  fun _ => ⟨first_octet meaning version ihl, fun more => by
-    rw [← (IpLayerTop.meaning4_reads meaning).2.2.2.1, last] at more; cases more⟩
+    (ihl : d.header.ihl.toNat = 5) (last : d.header.mf = false) : OwedHeader b :=
+  ⟨fun _ _ => ⟨first_octet meaning version ihl, fun more => by
+    rw [← (IpLayerTop.meaning4_reads meaning).2.2.2.1, last] at more; cases more⟩, fun six => by omega⟩
 
 theorem encoded6_shape {cfg : Ipv6Config} {packet : Ipv6Packet} {b : List UInt8} (encodes : Ipv6Encodes cfg packet b) :
     b.length ≥ 40 ∧ v6Version b = 6 := by

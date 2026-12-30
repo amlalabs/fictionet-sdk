@@ -4,7 +4,7 @@ import LinkLayer.Top.LookupsKept
 import LinkLayer.Top.PreparedFrame
 import LinkLayer.Top.PreparedRows
 import LinkLayer.Top.StationKept
-import StackProofs.Top.Accept.StationsReplies
+import StackProofs.Top.Accept.StationsRest
 import StackProofs.Top.Accept.StationsTransportFrame
 import StackProofs.Top.Glue.PollDeviceGrantLengths
 import StackProofs.Top.Glue.PollNativeOwedLinkPayload
@@ -16,7 +16,8 @@ import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressLowerPrepare
 /-! # The station of the frame of a message of IP's own
 
 A lower step writes a frame of Link's own, of ARP or of Neighbor Discovery, or one of a message that IP owes. The
-second goes to the station of the hop that the message has (`LowerProduced.station`). -/
+second goes to the station of the hop that the message has (`LowerProduced.sent`), which is the right one (`LowerProduced.station`).
+-/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open _root_.Ip.Calls (IpMemory)
@@ -33,13 +34,13 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 namespace StackAccept
 
 open Classical in
-/-- An IPv4 message that IP owes goes to the hop that the routes gave at `made`. This is now, or for an ICMP message a
-time since the packet it answers came. A message of IGMP goes to its group, whatever the routes. -/
+/-- An IPv4 message that IP owes is not for the host itself, and goes to the hop that the routes gave at `made`. This is now, or for
+an ICMP message a time since the packet it answers came. A message of IGMP goes to its group, whatever the routes. -/
 structure OwedRight (g : Program) (step : Step) (e4 : List Cidr4) (f : StackBoundary.Frame) (made : Int) : Prop where
   somewhere : v4Dst f.bytes ≠ 0
+  away : v4Dst f.bytes ∉ (netsOf e4).map Prod.fst
   goes : ∃ hop : U32, f.nextHop = natBytes 4 hop.val ∧
-    if Straight (netsOf e4) (v4Src f.bytes) (v4Dst f.bytes) ∨ v4Dst f.bytes = 0 ∨ ToAll (netsOf e4) (v4Dst f.bytes) ∨
-        v4Dst f.bytes / 2 ^ 28 = 14 then hop.val = v4Dst f.bytes
+    if GoesDirect (netsOf e4) (v4Src f.bytes) (v4Dst f.bytes) then hop.val = v4Dst f.bytes
     else NextHop (netsOf e4) g.routes made (v4Src f.bytes) (v4Dst f.bytes) hop.val ∧ bcastHop4 e4 hop = false
   timely : made = step.now ∨ (v4MF f.bytes = true → 48 ≤ (payload4 f.bytes).length) ∧
     ∃ came ∈ g.got ++ step.read.map (step.now, ·), ∃ packet,
@@ -65,34 +66,52 @@ private theorem entry_link {entry : stackOn! lm im} (called : LinkCalled .DEFAUL
   · cases Library.ok_inj ((advance_eq _ _ _).symm.trans ran)
     exact ⟨called.advance ran, rfl, ⟨rfl, rfl⟩, fun row member live => ⟨row, member, live, rfl, rfl⟩⟩
 
-/-- An IPv4 message `f` of IP's own is whole, and has the hop the routes gave if it is from an address of the interface. -/
-def HopRight (g : Program) (step : Step) (e4 : List Cidr4) (f : StackBoundary.Frame) : Prop :=
-  f.nextHop.length = 4 → 20 ≤ f.bytes.length ∧
-    (v4Src f.bytes ∈ (heldBy step.addressing false).map Prod.fst → ∃ made, OwedRight g step e4 f made)
+/-- What holds of the message `f` that IP writes next, if it is of IPv4, when `last` was the last one it wrote. -/
+structure Front (e4 : List Cidr4) (last : Option StackBoundary.Frame) (f : StackBoundary.Frame) : Prop where
+  long : 20 ≤ f.bytes.length
+  own : v4Protocol f.bytes = 1 ∨ v4Protocol f.bytes = 2
+  legal : ∀ hop : U32, f.nextHop = natBytes 4 hop.val → bcastHop4 e4 hop = true → hop.val = v4Dst f.bytes
+  /-- A later fragment has the hop of the fragment before it. -/
+  follows : v4FragmentOffset f.bytes ≠ 0 → ∃ g, last = some g ∧ Host.key4 f.bytes = Host.key4 g.bytes ∧ v4MF g.bytes = true ∧
+    g.nextHop = f.nextHop
 
-/-- **An IPv4 frame of a lower step goes to the right station.** `owes`: the message that IP writes next has the hop
-the routes gave (`HopRight`). `single`: no router is a group; `set_routes` refuses such a route. -/
-theorem LowerProduced.station {D : Type} {s' : stackOn! lm im} {now at_ : time.Instant} {calls : List (IpCallAt im)}
+/-- The IPv4 message `f` of IP's own has the hop the routes gave, if it is from an address of the interface and no later fragment.
+-/
+def HopRight (g : Program) (step : Step) (e4 : List Cidr4) (f : StackBoundary.Frame) : Prop :=
+  v4FragmentOffset f.bytes = 0 → v4Src f.bytes ∈ (heldBy step.addressing false).map Prod.fst → ∃ made, OwedRight g step e4 f made
+
+/-- The call that writes the message at the front of the ring sends that message. -/
+private theorem sent_emit {room written : Slice U8} {now : U64} {ip after : StackEffect.StackIp im} {head}
+    (front : icmp.Icmp.front (ipMem im) ip.host.icmp = ok (some head)) {f : StackBoundary.Frame}
+    (hop : addrOf head.requested.next_hop = f.nextHop) (bytes : wire written.val = f.bytes) (tos : head.requested.tos.val = f.tos) :
+    ipCallsSent [⟨.emit room written, now, ip, after⟩] = [(after.host.now.val, f)] := by
+  obtain ⟨_, _, _⟩ := f
+  cases hop; cases bytes; cases tos
+  simp only [ipCallsSent, List.filterMap_cons, List.filterMap_nil, front, Result.match.ok]
+  cases head.requested.next_hop <;> rfl
+
+/-- **What a lower step writes on Ethernet** is a frame of Link's own, or carries the message that IP owed first to the station of
+its hop. `owes`: `P` holds of the message that IP writes next. -/
+theorem LowerProduced.sent {D : Type} {s' : stackOn! lm im} {now at_ : time.Instant} {calls : List (IpCallAt im)}
     {went : iface.Went} {write : DeviceTransmitFrame D} (made : LowerProduced s s' now calls went [.wrote at_ write])
-    (writes : ipCallsWriting calls ≠ [])
-    (called : LinkCalled .DEFAULT False s.link) (ethernet : s.link.medium = .Ethernet) {g : Program} {step : Step}
-    (settings : HasSettings s (heldBy step.addressing false) g.routes)
+    (writes : ipCallsWriting calls ≠ []) (called : LinkCalled .DEFAULT False s.link) (ethernet : s.link.medium = .Ethernet)
+    (broadcasts : BroadcastsOf s.link (liveAddrs4 s.ip)) {claimed : List (Nat × List U8)}
     (heard : ∀ row ∈ LinkLearn.rows s.link, LinkLearn.Live row (advancedNow s.link.now s.last_now) →
-      (row.address.val, row.link.val) ∈ g.named ++ (g.got.map Prod.snd ++ step.read).filterMap claims)
-    (owes : ∀ {plan ready}, tx.Stack.prepare_lower lm.mem im.mem s = ok (some (.Ip plan), ready) →
-      IpLayerTop.NextOwed (ipMem im) ready.ip (HopRight g step (liveAddrs4 s.ip)))
-    (ipv4 : word write.operation.emitted.val 12 = 0x0800)
-    (own : long write.operation.emitted.val 26 ∈ (heldBy step.addressing false).map Prod.fst)
-    (single : ∀ r ∈ g.routes, isV6 r.via_router = false → valueOf r.via_router / 2 ^ 28 ≠ 14) :
-    RightStation g step write.operation.emitted.val := by
+      (row.address.val, row.link.val) ∈ claimed)
+    {P : StackBoundary.Frame → Prop} (owes : ∀ {plan ready}, tx.Stack.prepare_lower lm.mem im.mem s = ok (some (.Ip plan), ready) →
+      IpLayerTop.NextOwed (ipMem im) ready.ip P) :
+    word write.operation.emitted.val 12 ≠ 0x0800 ∧ ipCallsSent (ipCallsWriting calls) = [] ∨
+      ∃ t f, ipCallsSent (ipCallsWriting calls) = [(t, f)] ∧ P f ∧
+        (word write.operation.emitted.val 12 = 0x0800 → f.nextHop.length = 4) ∧
+        (f.nextHop.length = 4 → 20 ≤ f.bytes.length → Has f write.operation.emitted.val ∧ ∃ hop : U32, f.nextHop = natBytes 4
+            hop.val ∧
+          GoesToStation (netsOf (liveAddrs4 s.ip)) claimed hop.val write.operation.emitted.val) := by
   cases made with
   | unwritten _ none_ => exact absurd none_ writes
-  | link prepared _ _ _ emit _ is =>
+  | link prepared one _ _ emit _ is =>
     cases prepare_lower_spec prepared with
-    | link _ _ _ prep => exact absurd (is ▸ ipv4) (emit_not_ipv4 prep emit)
-  | @ip write _ plan room written framed wire_ prepared _ used fits ran behind wrapped _ carries _ is =>
-    change word write.emitted.val 12 = 0x0800 at ipv4
-    change RightStation g step write.emitted.val
+    | link _ _ _ prep => exact .inl ⟨fun ipv4 => emit_not_ipv4 prep emit (is ▸ ipv4), by rw [one]; rfl⟩
+  | @ip write _ plan room written framed wire_ prepared one used fits ran behind wrapped _ carries _ is =>
     obtain ⟨entry, planned, -, -, -, link⟩ := native_prepare_lower_owed_plan_with_entry prepared
     obtain ⟨called, medium, ⟨same, count⟩, rows⟩ := entry_link called (link.imp (·.2) (·.2))
     rw [ethernet] at medium
@@ -104,38 +123,84 @@ theorem LowerProduced.station {D : Type} {s' : stackOn! lm im} {now at_ : time.I
       have same : written.val.length = _ := (IpLayerTop.emit_length ran).trans asked
       rw [Slice.length, behind, List.length_append, same, List.length_take, Nat.min_eq_left (linkFits.trans fits)]
       omega
-    obtain ⟨f, answers, hop, bytes⟩ := owes prepared front (asked.trans size) ran
+    obtain ⟨f, holds, hop, bytes, tos⟩ := owes prepared front (asked.trans size) ran
     have offset : plan.link_len.val = 14 := by
       rw [linkLen, native_link_header_payload_offset headed, (StationLater.header headed).medium, medium]
     have headerFits : 14 ≤ wire_.val.length := by
       have same : wire_.val.length = _ := (LinkLayerTop.Written.wrap wrapped).length.trans filled
       omega
-    have typed : word wire_.val 12 = 0x0800 := by
-      rwa [is, word, octet_append _ (by omega), octet_append _ (by omega)] at ipv4
-    obtain ⟨to_, isV4⟩ := wrap_ipv4 called medium headed wrapped typed
-    rw [← request, isV4] at hop
-    obtain ⟨header, answers⟩ := answers (by rw [← hop]; simp [addrOf])
-    have carried : ipWire (write.emitted.val.drop 14) =
-        f.bytes ++ ipWire (List.replicate (plan.frame_len.val - plan.total.val) 0#u8) := by
-      rw [is, List.drop_append_of_le_length headerFits, ← offset, carries, ← bytes]; exact wire_append ..
-    have source : long write.emitted.val 26 = v4Src f.bytes := long_carried (i := 12) carried (by omega)
-    obtain ⟨made, right⟩ := answers (source ▸ own)
-    obtain ⟨chosen, hopIs, goes⟩ := right.goes
-    have destination : long write.emitted.val 30 = v4Dst f.bytes := long_carried (i := 16) carried (by omega)
-    obtain rfl : core.num.U32.from_be_bytes to_ = chosen := UScalar.eq_of_val_eq
-      (natBytes4_inj _ _ (u32_lt _) (u32_lt _) ((u32_from_be_bytes_wire to_).trans (hop.trans hopIs)))
-    obtain ⟨_, history⟩ := called.told
-    have station := wrap_station history medium isV4 headed (by omega) wrapped
-    rw [← source, ← destination] at goes
-    refine rightStation_of_hop (link := entry.link) settings.held settings.valid ?_ (fun row member live => ?_)
-      (by rwa [is, List.take_append_of_le_length (by omega)]) (destination ▸ right.somewhere) goes
-      (right.timely.imp_right fun ⟨long, came, there, _, came_, replies, since, before⟩ =>
-        ⟨(octet_carried (i := 9) carried (by omega)).trans replies.1.1, came, there,
-          repliesTo_of_answers came_ carried header long replies, since, before⟩) single
-    · rw [BroadcastsOf, same, count]; exact settings.broadcasts
-    · obtain ⟨old, member, live, address, link⟩ := rows row member live
+    have typed : word write.emitted.val 12 = word wire_.val 12 := by
+      rw [is, word, word, octet_append _ (by omega), octet_append _ (by omega)]
+    refine .inr ⟨s'.ip.host.now.val, f, ?_, holds, fun ipv4 => ?_, fun four long => ?_⟩
+    · rw [one]; exact sent_emit front hop bytes tos
+    · obtain ⟨to_, isV4⟩ := wrap_ipv4 called medium headed wrapped (typed.symm.trans ipv4)
+      rw [← hop, ← request, isV4]
+      simp [addrOf]
+    · obtain ⟨to_, isV4⟩ : ∃ to_, plan.request.next_hop = .V4 to_ := by
+        rw [← hop, ← request] at four
+        cases to_ : plan.request.next_hop with
+        | V4 a => exact ⟨a, rfl⟩
+        | V6 a => rw [to_] at four; simp [addrOf] at four
+      have carried : ipWire (write.emitted.val.drop 14) =
+          f.bytes ++ ipWire (List.replicate (plan.frame_len.val - plan.total.val) 0#u8) := by
+        rw [is, List.drop_append_of_le_length headerFits, ← offset, carries, ← bytes]; exact wire_append ..
+      refine ⟨⟨long, typed.trans (wrap_ipv4_type called medium headed wrapped isV4), _, carried⟩, core.num.U32.from_be_bytes to_,
+          ?_, ?_⟩
+      · rw [← hop, ← request, isV4]; exact (u32_from_be_bytes_wire to_).symm
+      obtain ⟨_, history⟩ := called.told
+      have station := wrap_station history medium isV4 headed (by omega) wrapped
+      refine goesTo_of_station (link := entry.link) (by rw [BroadcastsOf, same, count]; exact broadcasts)
+          (fun row member live => ?_)
+        (by change LinkLayerTop.Station _ _ _ (write.emitted.val.take 6); rwa [is, List.take_append_of_le_length (by omega)])
+      obtain ⟨old, member, live, address, link⟩ := rows row member live
       rw [← address, ← link]; exact heard old member live
 
+/-- **An IPv4 frame of a lower step goes to the right station.** `owes`: the message that IP writes next has the hop the routes gave
+(`HopRight`), or that of the fragment before it (`Front`), which one of the frames `sent` carried (`left`). `single`: no router is a
+group; `set_routes` refuses such a route. -/
+theorem LowerProduced.station {D : Type} {s' : stackOn! lm im} {now at_ : time.Instant} {calls : List (IpCallAt im)}
+    {went : iface.Went} {write : DeviceTransmitFrame D} (made : LowerProduced s s' now calls went [.wrote at_ write])
+    (writes : ipCallsWriting calls ≠ [])
+    (called : LinkCalled .DEFAULT False s.link) (ethernet : s.link.medium = .Ethernet) {g : Program} {step : Step}
+    (settings : HasSettings s (heldBy step.addressing false) g.routes)
+    (heard : ∀ row ∈ LinkLearn.rows s.link, LinkLearn.Live row (advancedNow s.link.now s.last_now) →
+      (row.address.val, row.link.val) ∈ toldBy g step)
+    {last : Option StackBoundary.Frame} {before : List (List U8)} (left : LastLeft (toldBy g step) (g.sent.map Prod.snd ++ before)
+        last)
+    (owes : ∀ {plan ready}, tx.Stack.prepare_lower lm.mem im.mem s = ok (some (.Ip plan), ready) →
+      IpLayerTop.NextOwed (ipMem im) ready.ip
+        fun f => f.nextHop.length = 4 → Front (liveAddrs4 s.ip) last f ∧ HopRight g step (liveAddrs4 s.ip) f)
+    (ipv4 : word write.operation.emitted.val 12 = 0x0800)
+    (own : long write.operation.emitted.val 26 ∈ (heldBy step.addressing false).map Prod.fst)
+    (single : ∀ r ∈ g.routes, isV6 r.via_router = false → valueOf r.via_router / 2 ^ 28 ≠ 14) :
+    RightStation g step before write.operation.emitted.val := by
+  obtain ⟨other, -⟩ | ⟨_, f, -, holds, four, carries⟩ := LowerProduced.sent made writes called ethernet settings.broadcasts heard
+      owes
+  · exact absurd ipv4 other
+  obtain ⟨front, right⟩ := holds (four ipv4)
+  obtain ⟨has, hop, same, station⟩ := carries (four ipv4) front.long
+  obtain ⟨-, -, pad, octets⟩ := id has
+  have long_ := front.long
+  have source : long _ 26 = v4Src f.bytes := long_carried (i := 12) octets (by omega)
+  have destination : long _ 30 = v4Dst f.bytes := long_carried (i := 16) octets (by omega)
+  have offset : word _ 20 % 2 ^ 13 = v4FragmentOffset f.bytes := congrArg (· % 2 ^ 13) (word_carried (i := 6) octets (by omega))
+  by_cases first : v4FragmentOffset f.bytes = 0
+  · obtain ⟨made, right⟩ := right first (source ▸ own)
+    obtain ⟨chosen, hopIs, goes⟩ := right.goes
+    obtain rfl : hop = chosen := UScalar.eq_of_val_eq (natBytes4_inj _ _ (u32_lt _) (u32_lt _) (same.symm.trans hopIs))
+    rw [← source, ← destination] at goes
+    exact rightStation_of_hop (offset.trans first) settings.held settings.valid station (destination ▸ right.somewhere)
+      (by rw [settings.held, destination]; exact right.away) goes
+      (right.timely.imp_right fun ⟨long, came, there, _, came_, replies, since, before⟩ =>
+        ⟨(octet_carried (i := 9) octets (by omega)).trans replies.1.1, came, there,
+          repliesTo_of_answers came_ octets front.long long first replies, since, before⟩) single
+  · obtain ⟨e, rfl, datagram, more, hops⟩ := front.follows first
+    unfold RightStation
+    simp only [offset, ne_eq, first, not_false_eq_true, ↓reduceIte, settings.held]
+    exact left.goesAlong datagram more hops has front.own same station fun all =>
+      (front.legal hop same ((bcastHop4_iff _ _).mpr all)).trans destination.symm
+
+#print axioms LowerProduced.sent
 #print axioms LowerProduced.station
 
 end StackAccept

@@ -1,7 +1,6 @@
 import StackProofs.Top.Glue.PollPublicPollJoinStackClock
 import StackProofs.Top.Glue.PollPublicPollJoinStackAcquiring
-import StackProofs.Top.Glue.PollPublicPollJoinStackDrain
-import StackProofs.Top.Glue.PollPublicPollJoinStackExpire
+import StackProofs.Top.Glue.PollPublicPollJoinInside
 import StackProofs.Top.Glue.PollPublicPollJoinStackLower
 import StackProofs.Top.Glue.PollPublicPollJoinRoutesLaw
 import StackProofs.Top.Glue.PollPublicPollJoinRxFrame
@@ -35,8 +34,7 @@ theorem public_poll_step_laws (p : PublicProfile) : PublicPollStepLaws p where
   frame := public_frame_law p (public_ip_law p)
   pullPhase := public_pull_phase_law (public_ip_law p)
   lowerStep := public_lower_step_law (public_ip_law p)
-  expire := public_expire_law p
-  drainReady := fun ready maxTime run at_ => public_drain_ready_law p run ready maxTime at_
+  inside := public_inside_law
   tcpStep := public_tcp_step_law (public_ip_law p) (public_udp_lawful_since p)
   udpStep := public_udp_step_law (public_ip_law p) (public_udp_lawful_since p)
   udpPull := public_udp_pull_law p

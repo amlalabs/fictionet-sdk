@@ -1,9 +1,11 @@
 import IpLayer.Top.Runs.PlainAnswer4
 import IpLayer.Top.Runs.NoRedirect4
+import IpLayer.Top.Runs.OwnMessage
 import StackProofs.Top.Glue.PollControlRunSteps
 import StackProofs.Top.Glue.PollNativeRouter4Hop
 import StackProofs.Top.Glue.PollAnyIpV4ArrivalHost
 import StackProofs.Top.Glue.PollNativeReasmSweep
+import StackProofs.Top.Glue.PollNativeUnifiedIpCrossed
 
 /-! # The events of an IPv4 packet that arrives, and the path of its answer
 
@@ -34,9 +36,10 @@ def answer4 : Whole.Ev → List StackBoundary.Frame
 
 /-- The event is one an IPv4 packet makes, or takes a Redirect. It answers as `PlainAnswer4` says, and the answer goes to a first hop of its own path, at the time of the event, behind the messages owed. -/
 def AnswerRule4 (c₀ : Config) (st : IpEvolvedState) (e : IpNativeRoutedEv) (st' : IpEvolvedState) : Prop :=
-  (e.rule = none → ReasmNoRedirect4 st.q → ¬ TakesNoRedirect c₀ e) ∧ ∀ ev address, e.rule = some (ev, address) → ev.AtArrival4 ∧ PlainAnswer4 st.q ev ∧ (answer4 ev ≠ [] →
+  (StackAccept.insideOnly e = false ∧ e.settingClock = none ∧ (e.rule = none → ReasmNoRedirect4 st.q → ¬ TakesNoRedirect c₀ e)) ∧
+    ∀ ev address, e.rule = some (ev, address) → ev.AtArrival4 ∧ PlainAnswer4 st.q ev ∧ (answer4 ev ≠ [] →
     ∃ now, ipNativeRoutedTime c₀ e = some now ∧
-      RoutedOwe4 (hostConfigTaking (st.hostConfig c₀) address) st.tried4 st.tried6 st.q.paths now (answer4 ev)) ∧
+      RoutedOwe4 (st.hostConfig c₀) address st.tried4 st.tried6 st.q.paths now (answer4 ev)) ∧
     (Asks4 ev → st'.q.owed = st.q.owed ++ owedMadeBy ev)
 
 /-- The event asks nothing, or the messages it makes are there to see. -/
@@ -49,12 +52,20 @@ private theorem arrivalEv4_ruled {ev : Whole.Ev} {t : U64} {address : TakenAddre
     (arrivalEv4 ev t address sg4).rule ≠ none := by
   unfold arrivalEv4; split <;> exact nofun
 
+theorem arrivalEv4_outside {ev : Whole.Ev} {t : U64} {address : TakenAddress} {sg4 : Option U32} :
+    StackAccept.insideOnly (arrivalEv4 ev t address sg4) = false := by
+  unfold arrivalEv4; split <;> rfl
+
+private theorem arrivalEv4_unset {ev : Whole.Ev} {t : U64} {address : TakenAddress} {sg4 : Option U32} :
+    (arrivalEv4 ev t address sg4).settingClock = none := by
+  unfold arrivalEv4; split <;> rfl
+
 /-- An event with no answer. -/
 theorem answerRule4_quiet {ev : Whole.Ev} {t : U64} {address : TakenAddress} {sg4 : Option U32}
     (kind : ev.AtArrival4) (none_ : answer4 ev = [])
     (kept : Asks4 ev → st'.q.owed = st.q.owed ++ owedMadeBy ev := by keeps_owed4) :
     AnswerRule4 c₀ st (arrivalEv4 ev t address sg4) st' := by
-  refine ⟨fun none_ => absurd none_ arrivalEv4_ruled, fun ev' _ is => ?_⟩
+  refine ⟨⟨arrivalEv4_outside, arrivalEv4_unset, fun none_ => absurd none_ arrivalEv4_ruled⟩, fun ev' _ is => ?_⟩
   have same : ev' = ev := by
     unfold arrivalEv4 at is
     cases named : address.v4 <;> cases sg4 <;> rw [named] at is <;> exact (congrArg Prod.fst (Option.some.inj is)).symm
@@ -73,17 +84,17 @@ theorem answerRule4_normal {ev : Whole.Ev} (kind : ev.AtArrival4) (none_ : answe
 theorem answerRule4_redirect {t : Nat} {selected4 : Option U32} {p : List UInt8} {link : StackBoundary.LinkCast}
     {action : Icmp4Action} {taking : RedirectTaking} (redirect : IsRedirect4 p) :
     AnswerRule4 c₀ st (.routedRedirect4 t none p link action selected4 taking) st' :=
-  ⟨fun _ _ plain => plain _ _ (.head _) redirect, fun _ _ no => by cases no⟩
+  ⟨⟨rfl, rfl, fun _ _ plain => plain _ _ (.head _) redirect⟩, fun _ _ no => by cases no⟩
 
 /-- An event with an answer. -/
 theorem answerRule4_answered {ev : Whole.Ev} {t : U64} {address : TakenAddress} {sg4 : Option U32} {now : Nat}
     (kind : ev.AtArrival4) (empty : address.v4 = none → address = {})
     (clock : ipNativeRoutedTime c₀ (.evolved (.normal ev)) = some now)
-    (routed : RoutedOwe4 (hostConfigTaking (st.hostConfig c₀) address) st.tried4 st.tried6 st.q.paths now
+    (routed : RoutedOwe4 (st.hostConfig c₀) address st.tried4 st.tried6 st.q.paths now
       (answer4 ev)) (first : PlainAnswer4 st.q ev)
     (kept : Asks4 ev → st'.q.owed = st.q.owed ++ owedMadeBy ev := by keeps_owed4) :
     AnswerRule4 c₀ st (arrivalEv4 ev t address sg4) st' := by
-  refine ⟨fun none_ => absurd none_ arrivalEv4_ruled, fun ev' address' is => ?_⟩
+  refine ⟨⟨arrivalEv4_outside, arrivalEv4_unset, fun none_ => absurd none_ arrivalEv4_ruled⟩, fun ev' address' is => ?_⟩
   have same : (ev', address') = (ev, address) := by
     unfold arrivalEv4 at is
     cases named : address.v4 with
@@ -107,8 +118,16 @@ theorem AnsweredStep4.first {e : IpNativeRoutedEv} {st' : IpEvolvedState} (step 
 abbrev RunsAnswered4 (c₀ : Config) (st : IpEvolvedState) (es : List IpNativeRoutedEv) (st' : IpEvolvedState) : Prop :=
   Machines.Rfc.Runs (· = st) (AnsweredStep4 c₀) es st'
 
-/-- The event hands no datagram back. -/
-def HandsNoneBack (c₀ : Config) (e : IpNativeRoutedEv) : Prop :=
-  ∀ p link why, .handBack p link why ∉ ipNativeRoutedAbove c₀ e
+/-- No event of an arrival from the link is inside the host. -/
+theorem RunsAnswered4.outside {st st' : IpEvolvedState} {es : List IpNativeRoutedEv} (run : RunsAnswered4 c₀ st es st') :
+    es.any StackAccept.insideOnly = false := by
+  induction run with
+  | nil => rfl
+  | @snoc _ _ _ e _ one ih =>
+    have last : StackAccept.insideOnly e = false := by
+      obtain ⟨⟨_, ended⟩, -⟩ | rule := one.2
+      · cases e <;> first | rfl | cases ended
+      · exact rule.1.1
+    rw [List.any_append, ih, Bool.false_or, List.any_cons, last]; rfl
 
 end StackGlue.Poll

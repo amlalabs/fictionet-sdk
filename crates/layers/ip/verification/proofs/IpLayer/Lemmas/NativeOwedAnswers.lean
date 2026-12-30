@@ -23,8 +23,8 @@ local notation "Mem" => memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6
 native decisions of `host`. -/
 def nativeRechecked (mem : Mem) (host : HostState) (family : reasm.Version) (clock : U64)
     (frames : List StackBoundary.Frame) : List StackBoundary.Frame :=
-  frames.filterMap fun packet => (nativeObservedHop mem host family clock packet).map
-    fun hop => { packet with nextHop := addrOf hop }
+  IpLayerTop.recheckAll (fun begun packet => (nativeObservedHop mem host family begun clock packet).map
+    fun hop => { packet with nextHop := addrOf hop }) frames
 
 /-- The decision for the IPv6 message in one slot is made. -/
 theorem native_owed_hop6_answers (mem : Mem) (host : HostState)
@@ -32,8 +32,8 @@ theorem native_owed_hop6_answers (mem : Mem) (host : HostState)
     (addressRead : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok addresses)
     (addressFits : host.v6_len.val ≤ addresses.length)
     (tableRead : mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref host.routes6 = ok table)
-    (packet : Slice U8) (clock : U64) :
-    ∃ answer, nativeOwedPacketHop6 mem host packet clock = ok answer := by
+    (packet : Slice U8) (begun : Bool) (old : fictionet_core.addresses.Address) (clock : U64) :
+    ∃ answer, nativeOwedPacketHop6 mem host packet begun old clock = ok answer := by
   let cfg : Ipv6Config := ⟨fun _ => false, fun _ => true, fun _ => 0⟩
   obtain ⟨decoded, parse, _⟩ := ok_of_spec (Ipv6Write.ipv6_fixed_read cfg packet)
   unfold nativeOwedPacketHop6
@@ -45,12 +45,11 @@ theorem native_owed_hop6_answers (mem : Mem) (host : HostState)
       tableRead header.source
     obtain ⟨_, _, routed⟩ := next_hop6_at_static_spec mem host addresses table addressRead
       addressFits tableRead header.destination clock
-    obtain ⟨hop, hopRun, _⟩ := ok_of_spec routed
+    obtain ⟨_, hopRun, rfl⟩ := ok_of_spec routed
     by_cases unspecified : header.source = 0#u128 ∧ header.destination = mld.ALL_MLDV2_ROUTERS
-    · exact ⟨hop, by simp [unspecified.1, unspecified.2, ← hopRun]⟩
-    · cases sends
-      · exact ⟨none, by simp [unspecified, sendsRun]⟩
-      · exact ⟨hop, by simp [unspecified, sendsRun, hopRun]⟩
+    · rw [unspecified.2] at hopRun
+      cases begun <;> simp [unspecified, hopRun]
+    · cases sends <;> cases begun <;> simp [unspecified, sendsRun, hopRun]
 
 /-- The decisions of the IPv6 recheck are made, and are `nativeObservedHop`'s. -/
 theorem native_observed_hop6_reads (mem : Mem) (host : HostState)
@@ -59,17 +58,17 @@ theorem native_observed_hop6_reads (mem : Mem) (host : HostState)
     (addressFits : host.v6_len.val ≤ addresses.length)
     (tableRead : mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref host.routes6 = ok table)
     (clock : U64) :
-    NativeOwedCheckReads mem .V6 clock (fun packet => (nativeObservedHop mem host .V6 clock packet).map
+    NativeOwedCheckReads mem .V6 clock (fun begun packet => (nativeObservedHop mem host .V6 begun clock packet).map
       fun hop => { packet with nextHop := addrOf hop }) host := by
-  intro hop packet
+  intro begun hop packet
   have made : ∃ chosen,
-    nativeOwedFrameDecision mem host .V6 clock ⟨addrOf hop, wire packet.val, 0⟩ = some (ok chosen) := by
+    nativeOwedFrameDecision mem host .V6 begun clock ⟨addrOf hop, wire packet.val, 0⟩ = some (ok chosen) := by
     rw [nativeOwedFrameDecision_frame]
     cases hop with
     | V4 _ => exact ⟨_, rfl⟩
     | V6 _ =>
       obtain ⟨chosen, run⟩ :=
-          native_owed_hop6_answers mem host addresses table addressRead addressFits tableRead packet clock
+          native_owed_hop6_answers mem host addresses table addressRead addressFits tableRead packet _ _ clock
       exact ⟨chosen, congrArg some run⟩
   obtain ⟨chosen, decided⟩ := made
   exact ⟨chosen, decided, by simp only [nativeObservedHop_eq decided]⟩
@@ -106,8 +105,8 @@ theorem native_owed_hop4_answers (mem : Mem) (host : HostState)
     (addressRead : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok addresses)
     (addressFits : host.v4_len.val ≤ addresses.length)
     (tableRead : mem.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref host.routes4 = ok table)
-    (packet : Slice U8) (clock : U64) :
-    ∃ answer, nativeOwedPacketHop4 mem host packet clock = ok answer := by
+    (packet : Slice U8) (begun : Bool) (old : Std.Array U8 4#usize) (clock : U64) :
+    ∃ answer, nativeOwedPacketHop4 mem host packet begun (.V4 old) clock = ok answer := by
   obtain ⟨decoded, parse, _⟩ := ok_of_spec (IpLayerV4.taken_spec packet)
   unfold nativeOwedPacketHop4
   rw [parse, bind_ok]
@@ -118,24 +117,12 @@ theorem native_owed_hop4_answers (mem : Mem) (host : HostState)
       tableRead header.source
     obtain ⟨hop, hopRun⟩ := next_hop4_for_at_total mem host addresses table addressRead
       addressFits tableRead header.source header.destination header.tos clock
-    have packs : ∃ answer, (match hop with
-        | none => ok none
-        | some gateway => do
-          let address ← fictionet_core.addresses.Address.v4 gateway
-          ok (some address) : Result (Option fictionet_core.addresses.Address)) = ok answer := by
-      cases hop with
-      | none => exact ⟨none, rfl⟩
-      | some gateway =>
-        exact ⟨some (.V4 (core.num.U32.to_be_bytes gateway)), by simp only [(addrOf_v4 gateway).1, bind_ok]⟩
+    have keptRun := IpLayerHost.kept_hop4_eq mem host addressRead addressFits host.config ⟨[], []⟩ [] [] old header.destination
+      (k := ⟨false, [], _, 0⟩) rfl rfl
     by_cases unspecified : header.source = 0#u32 ∧ header.protocol = igmp.PROTOCOL
-    · simp only [unspecified, and_self, ↓reduceIte, bind_ok]
-      rw [← unspecified.1, hopRun, bind_ok]
-      exact packs
-    · simp only [unspecified, ↓reduceIte, sendsRun, bind_ok]
-      cases sends
-      · exact ⟨none, rfl⟩
-      · simp only [↓reduceIte, hopRun, bind_ok]
-        exact packs
+    · rw [unspecified.1] at hopRun
+      cases begun <;> cases hop <;> simp [unspecified, hopRun, keptRun, (addrOf_v4 _).1]
+    · cases sends <;> cases begun <;> cases hop <;> simp [unspecified, sendsRun, hopRun, keptRun, (addrOf_v4 _).1]
 
 /-- The IPv4 recheck answers, changes only the ring, keeps the ring's shape, and
 leaves the frames its own decisions keep, in their order. -/
@@ -152,20 +139,17 @@ theorem native_revalidate4_answers (mem : Mem) (laws : MemLaws mem) (host : Host
       after.icmp.start = host.icmp.start ∧
       Owes mem after.icmp (nativeRechecked mem host .V4 (core.cmp.impls.OrdU64.max now host.now) frames) := by
   refine native_revalidate_owed_checked mem laws host now .V4 _ ?_ frames owed countBound
-  intro hop packet
-  have made : ∃ chosen, nativeOwedFrameDecision mem host .V4 (core.cmp.impls.OrdU64.max now host.now)
+  intro begun hop packet
+  have made : ∃ chosen, nativeOwedFrameDecision mem host .V4 begun (core.cmp.impls.OrdU64.max now host.now)
       ⟨addrOf hop, wire packet.val, 0⟩ = some (ok chosen) := by
     rw [nativeOwedFrameDecision_frame]
     cases hop with
     | V6 _ => exact ⟨_, rfl⟩
     | V4 _ =>
       obtain ⟨chosen, run⟩ :=
-          native_owed_hop4_answers mem host addresses table addressRead addressFits tableRead packet _
+          native_owed_hop4_answers mem host addresses table addressRead addressFits tableRead packet _ _ _
       exact ⟨chosen, congrArg some run⟩
   obtain ⟨chosen, decided⟩ := made
   exact ⟨chosen, decided, by simp only [nativeObservedHop_eq decided]⟩
-
-#print axioms native_revalidate4_answers
-#print axioms native_revalidate6_answers
 
 end IpLayerDropTo

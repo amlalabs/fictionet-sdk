@@ -1,3 +1,4 @@
+import IpLayer.Top.Form.InsideMove
 import IpLayer.Top.Routed.Reasons6
 import IpLayer.Top.Routes.SameRows
 import StackProofs.Top.Glue.PollControlRunSteps
@@ -26,9 +27,9 @@ theorem answerable6_tried (st : IpEvolvedState) : Answerable6 st = fun cfg p =>
     ⟨.same_rows nofun fun _ => mem_triedOrder.symm, .same_rows nofun fun _ => mem_triedOrder⟩)
 
 /-- The five reasons read off the native report are those of the text. -/
-theorem quietError6_reasons {st : IpEvolvedState} {now : Nat} {p : List UInt8} {group : Bool}
-    (quiet : IpLayerTop.QuietError6 (st.hostConfig c₀) st.tried4 st.tried6 st.q now p group) :
-    StackAccept.QuietError6 c₀ st now p group := by
+theorem quietError6_reasons {cfg : HostConfig} {st : IpEvolvedState} {now : Nat} {p : List UInt8} {group : Bool}
+    (quiet : IpLayerTop.QuietError6 cfg st.tried4 st.tried6 st.q now p group) :
+    StackAccept.QuietError6 cfg st now p group := by
   rcases quiet with forbidden | limit | ring | noHop | noAddress
   · exact .forbidden forbidden
   · exact .limit limit
@@ -55,7 +56,8 @@ theorem explained_of_reasoned {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (
   | some ev =>
     have rule := rule_of_wholeEvent is_
     refine ⟨?_, fun _ more added f inside =>
-      (routed _ _ rule more added f inside).imp fun _ goes => ⟨goes.1.imp_left And.left, orderedFirstHop_tried6.mp goes.2⟩⟩
+      (routed _ _ rule more added f inside).imp fun _ goes =>
+        ⟨goes.1.imp_left And.left, _, .inl (seen_eq_seenBy ..), orderedFirstHop_tried6.mp goes.2⟩⟩
     unfold Reasoned6 at reason
     rw [rule] at reason
     unfold Explained
@@ -64,6 +66,7 @@ theorem explained_of_reasoned {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (
     | handBack4 | handBack6 =>
       cases e with
       | evolved e => cases e <;> cases is_ <;> first | exact absurd rfl step.1.1.1 | cases untold
+      | inHost => cases is_; cases untold
       | _ => cases is_
     | expireReasm6 _ _ owe =>
       cases owe with
@@ -74,7 +77,7 @@ theorem explained_of_reasoned {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (
     | reject6 _ _ _ _ owe | completeReasmReject6 _ _ _ _ _ owe =>
       cases owe with
       | some _ => trivial
-      | none => exact fun unknown => quietError6_reasons (reason.2 unknown)
+      | none => exact fun unknown => seen_eq_seenBy e _ ▸ quietError6_reasons (reason.2 unknown)
     | _ => trivial
 
 /-- A step with the reason IP gives makes no IPv4 message but the error for a reassembly it ends. -/
@@ -92,6 +95,10 @@ theorem answered4_of_reasoned {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (
           | (obtain ⟨-, -, -, -, -, -, _, ⟨_, ended, rfl⟩, rfl⟩ := step
              obtain ⟨_, facts⟩ := step_expire_reasm4_facts (takenStep_plain rfl ended)
              rw [facts.state_eq])
+      | inHost =>
+        cases is_
+        obtain ⟨_, _, move, -⟩ := step.inside
+        exact move.about.elim (absurd rfl) (absurd rfl)
       | _ => cases is_
     refine ⟨fun _ _ rule => ?_, fun _ known _ => ?_, fun _ known _ f inside four => ?_⟩
     · cases (rule_of_wholeEvent is_).symm.trans rule; trivial
@@ -100,7 +107,9 @@ theorem answered4_of_reasoned {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (
       obtain ⟨at_, ⟨_, no⟩ | time, first⟩ := routed _ _ (rule_of_wholeEvent is_) _ kept f inside
       · cases no
       · rw [ite_eq_right (by omega)] at first
-        exact ⟨at_, time, first⟩
+        unfold Reasoned6 at reason
+        rw [rule_of_wholeEvent is_] at reason
+        exact ⟨at_, time, reason f inside, seen_eq_seenBy e _ ▸ first⟩
   · refine .other fun ev is_ asks => ?_
     unfold Reasoned6 at reason
     rw [rule_of_wholeEvent is_] at reason
@@ -109,11 +118,11 @@ theorem answered4_of_reasoned {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (
 /-- An event without a packet, with the reason IP gives, is accounted for. -/
 theorem accountedStep_of_reasoned {st st' : IpEvolvedState} {e : IpNativeRoutedEv} {t : Nat}
     (one : ReasonedStep c₀ st e st') (between : Between t e) : AccountedStep c₀ st e st' := by
-  have rest : ipNativeRoutedAbove c₀ e = [] ∧ Arrived c₀ st e ∧ e.leavesRoute = false := by
+  have rest : ipNativeRoutedAbove c₀ e = [] ∧ Arrived c₀ st e ∧ Orderly st e := by
     cases e with
-    | evolved e => cases e <;> (try cases ‹Whole.Ev›) <;> first | exact False.elim between | exact ⟨rfl, trivial, rfl⟩
-    | orderedExpire4 => exact ⟨rfl, trivial, rfl⟩
-    | routedRedirect4 => exact False.elim between
+    | evolved e => cases e <;> (try cases ‹Whole.Ev›) <;> first | exact False.elim between | exact ⟨rfl, trivial, rfl, rfl, nofun⟩
+    | orderedExpire4 => exact ⟨rfl, trivial, rfl, rfl, nofun⟩
+    | routedRedirect4 | inHost => exact False.elim between
   exact ⟨one.1, fun log =>
     have told := explained_of_reasoned (errors4 log) one rest.1
     ⟨told.1, told.2, rest.2.1, answered4_of_reasoned one, .none one.1 (by simp [rest.1]), rest.2.2⟩⟩

@@ -175,30 +175,24 @@ structure PrepareSettlePost
     (ds.map (Whole.Ev.outTooBig (max (min now.val (U64.max - 1)) h0.now.val))) q1
   /-- Only the owed queue of the records changes. -/
   state_eq : q1 = { q with owed := q1.owed }
-  /-- What is left owed is the queue after its longest outgrown prefix. -/
-  rest : q1.owed = q.owed.dropWhile (IpLayerFrontFitting.outgrown (q.cfg6 (hostOf c e4 e6 g4 g6))
-    q.paths)
   want_wake_eq : h1.want_wake = h0.want_wake
   ident4_eq : h1.ident4 = h0.ident4
   icmp_count_eq : h1.icmp.count = h0.icmp.count
-  /-- Each drop takes one frame off the queue. -/
-  owed_len : q1.owed.length + ds.length = q.owed.length
+  /-- Each drop takes at least one frame off the queue. -/
+  owed_len : q1.owed.length + ds.length ≤ q.owed.length
   /-- With nothing expired, the clock is kept. -/
   now_kept : ds = [] → h1.now = h0.now
   /-- When anything expired, the clock is at the expiry time. -/
   now_eq : ds ≠ [] → h1.now.val = max (min now.val (U64.max - 1)) h0.now.val
   /-- The head message left fits its path. -/
-  fits : ∀ f rest, q1.owed = f :: rest →
-    decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = true →
-      f.bytes.length ≤ min (q1.cfg6 (hostOf c e4 e6 g4 g6)).mtu6
-          (q1.paths.sendLimit (q1.cfg6 (hostOf c e4 e6 g4 g6)) (Whole.key6 f.bytes))
+  fits : IpLayerFrontFitting.FirstFits (hostOf c e4 e6 g4 g6) q1
   /-- A message the owed queue settles to is left in the ring. -/
   left : IpLayerFrontFitting.LeftOwed mem h0 now → 0 < h1.icmp.len.val
 
 /-- The settle part of `Ip.prepare` from the host `h0` (in `s`) and the records
 `q`, whose learned estimates were aged to the clock the queue is settled at
 (`max now h0.now`, once one is learned): when anything is owed, `Host.settle_owed`
-drops `ds`, exactly the longest outgrown prefix of the queue (`outTooBig` at
+drops the outgrown heads `ds` of the queue (`outTooBig` at
 `max now h0.now`), and the head left fits its path; with nothing owed, nothing
 changes. -/
 theorem prepare_settle_part
@@ -211,7 +205,7 @@ theorem prepare_settle_part
     ∃ (h1 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q1 : Whole.State) (ds : List StackBoundary.Frame), PrepareSettlePost mem c e4 e6 g4 g6 s q now h0 h1 q1 ds := by
   by_cases hz : (h0.icmp.len != 0#usize) = true
   · obtain ⟨settled⟩ :=
-      IpLayerFrontFitting.settle_owed_spec mem hinv0.memLaws c e4 e6 g4 g6 { s with host := h0 } q now
+      IpLayerFrontFitting.settle_owed_spec mem c e4 e6 g4 g6 { s with host := h0 } q now
         (max (min now.val (U64.max - 1)) h0.now.val) hinv0 aged
     have hsettle := settled.run; have hft := settled.settled
     have hfr := settled.fitted trivial
@@ -219,10 +213,10 @@ theorem prepare_settle_part
     have hinv1 := settled.inv
     exact ⟨{ h0 with icmp := settled.ring, now := settled.clock }, settled.state, settled.drops,
         { run := by simp only [hz, ↓reduceIte]; exact hsettle, inv := hinv1, runs := hft.runs,
-          state_eq := hft.stateEq, rest := hfr.rest, want_wake_eq := rfl, ident4_eq := rfl,
+          state_eq := hft.stateEq, want_wake_eq := rfl, ident4_eq := rfl,
           icmp_count_eq := hft.count,
-              owed_len := by rw [hft.owedEq, List.length_append, Nat.add_comm], now_kept := hnnil, now_eq := hncons,
-          fits := hfr.fits, left := fun hl => settled.ring_pos hl }⟩
+              owed_len := hft.went.length, now_kept := hnnil, now_eq := hncons,
+          fits := hfr, left := fun hl => settled.ring_pos hl }⟩
   · have hz0 : h0.icmp.len.val = 0 := by
       have h1 : (h0.icmp.len != 0#usize) = false := Bool.eq_false_iff.mpr hz
       have h2 : h0.icmp.len = 0#usize := of_decide_eq_true (by simpa [bne] using h1)
@@ -230,15 +224,15 @@ theorem prepare_settle_part
     have hq : q.owed = [] := hinv0.owed.nil_iff.mpr hz0
     exact ⟨h0, q, [],
         { run := by simp only [hz, Bool.false_eq_true, ↓reduceIte], inv := hinv0, runs := .nil rfl,
-          state_eq := rfl, rest := by rw [hq]; rfl, want_wake_eq := rfl, ident4_eq := rfl, icmp_count_eq := rfl,
+          state_eq := rfl, want_wake_eq := rfl, ident4_eq := rfl, icmp_count_eq := rfl,
           owed_len := by simp, now_kept := fun _ => rfl, now_eq := fun h => absurd rfl h,
           fits := fun f rest h => (by rw [hq] at h; cases h),
           left := fun hl => by
-            obtain ⟨P⟩ := IpLayerFrontFitting.settle_owed_drops_spec mem hinv0.memLaws c e4 e6 g4 g6 { s with host := h0 } q
+            obtain ⟨P⟩ := IpLayerFrontFitting.settle_owed_drops_spec mem c e4 e6 g4 g6 { s with host := h0 } q
               now 0 hinv0
             have hpos := P.ring_pos hl
-            have none_ : P.drops ++ P.state.owed = [] := P.settled.owedEq.symm.trans hq
-            exact absurd (P.settled.inv.owed.nil_iff.mp (List.append_eq_nil_iff.mp none_).2) hpos.ne' }⟩
+            have none_ : P.state.owed = [] := List.suffix_nil.mp (hq ▸ P.settled.went.suffix)
+            exact absurd (P.settled.inv.owed.nil_iff.mp none_) hpos.ne' }⟩
 
 /-- What the expiry part of `Ip.prepare` leaves: `s2` and the records `q2`, after the expiry events
 `es` at `max now s1.host.now`. -/

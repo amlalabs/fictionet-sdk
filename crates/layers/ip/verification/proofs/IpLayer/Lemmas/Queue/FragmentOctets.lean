@@ -82,11 +82,12 @@ theorem fragment6_destination (b : List UInt8) (identification offset length : N
     List.nil_append, Nat.reduceLeDiff, Nat.reduceSub, List.drop_zero]
   rw [List.take_append_of_le_length (length_natBytes _ _).ge, List.take_of_length_le (length_natBytes _ _).le]
 
-/-- The version, the traffic class and the addresses of a fragment of the IPv6 packet `b`. -/
+/-- The version, the traffic class, the next header and the addresses of a fragment of the IPv6 packet `b`. -/
 structure Fields6 (b f : List UInt8) : Prop where
   long : 40 ≤ f.length
   version : v6Version f = 6
   traffic : trafficClass6 f = 0
+  next : v6NextHeader f = nhFragment
   source : v6Src f = v6Src b
   destination : v6Dst f = v6Dst b
 
@@ -97,6 +98,7 @@ theorem fragment6_fields (b : List UInt8) (identification offset length : Nat) :
     omega
   refine ⟨long, by rw [v6Version, (fragment6_octets b identification offset length).1],
     by simp [fragment6, trafficClass6, byteAt, natBytes, List.range_succ],
+    by simp [fragment6, v6NextHeader, nhFragment, byteAt, natBytes, List.range_succ],
     natBytes16_inj _ _ (beNat_lt _ 8 16) (beNat_lt _ 8 16) ?_, natBytes16_inj _ _ (beNat_lt _ 24 16)
         (beNat_lt _ 24 16) ?_⟩
   · rw [← IpLayerV6.source6_eq _ long, fragment6_source]

@@ -78,7 +78,8 @@ theorem answer_heard (reads : HostReads (tcpLocalConfigOf receiveBytes mtu) key 
     (acks : (parseHeader r.bytes).ack = tx.seg.header.seq + 1) :
     IsAnswer r ∧ r.seg.header.flags.fin = false := by
   obtain ⟨c, net, _, -, -, over, tag, -, events, recv, waits, selected⟩ :=
-    first_came reads openFirst clean opened notRebuilt place came unheard went sent syn
+    first_came reads openFirst clean opened notRebuilt place came (fun w inside r m is => (unheard w inside r m is).elim) went sent
+        syn
   obtain ⟨_, isPair, rfl, rfl, -⟩ := took_segment took
   obtain rfl := tag.1 _ isPair
   obtain ⟨group, v6⟩ := told_of_addresses evidence below over
@@ -108,7 +109,8 @@ theorem answer_heard (reads : HostReads (tcpLocalConfigOf receiveBytes mtu) key 
   have processed := answer_processed events recv waits selected flags (by rw [header, acks]) (no_timestamps recv.1 bare)
     admitted.2 (Bool.eq_false_iff.mpr fun is => Bool.false_ne_true (admitted.1.symm.trans (group is))) (by omega)
   have syn : r.seg.isSyn = true := by simp [Segment.isSyn, flags]; rfl
-  exact ⟨⟨syn, processed, first_active reads openFirst clean opened notRebuilt place came unheard syn processed⟩,
+  exact ⟨⟨syn, processed, first_active reads openFirst clean opened notRebuilt place came
+      (fun w inside r m is => (unheard w inside r m is).elim) syn processed⟩,
     by rw [flags]; rfl⟩
 
 end TcpTop

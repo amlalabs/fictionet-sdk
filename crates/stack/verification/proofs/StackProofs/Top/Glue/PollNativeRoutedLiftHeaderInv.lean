@@ -52,7 +52,7 @@ theorem header_for_v6_eq_cleared (s : StackDriven.IpState im)
     (rq : IpSend U32 Unit) (da : Array U8 16#usize) (hdst : rq.destination = .V6 da) :
     Host.header_for (ipMem im) { s.host with redirect4_set := false, last4 := (0#u32, none) } rq =
       Host.header_for (ipMem im) s.host rq := by
-  unfold Host.header_for; rw [hdst]; rfl
+  unfold Host.header_for Host.decide_header; rw [hdst]; rfl
 
 theorem filter_v6_route_eq {st : HostPaths} {k : PathKey} (hv6 : k.ipv6 = true) :
     ({ st with routes := st.routes.filter (fun e => e.key.ipv6) } : HostPaths).route k = st.route k := by

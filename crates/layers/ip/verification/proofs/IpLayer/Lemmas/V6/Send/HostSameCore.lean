@@ -127,7 +127,7 @@ theorem ipInv_of_hostSameCore
     (hq_sent4 : q'.sent4 = q.sent4)
     (howes : Owes mem h'.icmp q'.owed)
     (hsz : h'.icmp.size = s.host.icmp.size)
-    (howedOk : ∀ f ∈ q'.owed, OwedFrameOk c e4 e6 g4 g6 (redirOf h') f)
+    (howedOk : OwedOk c e4 e6 g4 g6 (redirOf h') q'.owed)
     (hlim : LimitInv h'.limit q'.errors6)
     (hlimNow : h'.limit.last.val ≤ h'.now.val)
     (hq_held : q'.held = q.held := by rfl)

@@ -2,7 +2,11 @@ import StackProofs.Top.Glue.PollPublicPollJoinTurnRan
 import StackProofs.Top.Glue.PollPublicPollJoinRun
 import StackProofs.Top.Glue.PollPublicPollJoinSent
 import StackProofs.Top.Glue.PollNetTraceSettings
-import StackProofs.Top.Glue.PollNetTraceUdpSendRoomsPoll
+import StackProofs.Top.Glue.PollNetTraceWriteProducerMedium
+import StackProofs.Top.Glue.PollNetTraceUdpSendRoomsKept
+import StackProofs.Top.Glue.PollPublicRouteLifecyclePollEgressSteps
+import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeTurns
+import StackProofs.Top.Glue.PollUdpSourceCacheTransportEgress
 
 /-! # The transport turn of a poll
 
@@ -22,40 +26,22 @@ variable {p : PublicProfile} {m : PublicModel p} {before after : p.State} {turn 
   {now : time.Instant} {went : iface.Went}
 
 /-- What a transport step leaves of the interface and the socket tables. -/
-theorem PublicPollAt.turn_frame (spec : PublicIpSpec p)
-    (step : PublicTurnStep turn isIp p.driver now before after went) (at_ : PublicPollAt p before m)
-    (was : PublicSynced p before m)
-    {clock : StackDriven.IpState p.ip → List PollIpEv → Prop} {control : Control} {H} {T : U64} {heard takes : Prop}
-    {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O}
-    (joined : PublicJoinedSince m host T clock heard takes (publicView after control) H) :
+theorem PublicPollAt.turn_frame (step : PublicTurnStep turn isIp p.driver now before after went) (at_ : PublicPollAt p before m)
+    (synced : PublicSynced p after m) :
     PublicStepFrame before after m ∧ after.ifaceState.stack.last_now = before.ifaceState.stack.last_now := by
-  have synced := joined.synced at_ was
-  obtain ⟨_, _, ⟨_, ⟨_, _, ⟨_, link, _⟩, _⟩, _⟩, _⟩ := joined
   obtain ⟨_, limit, generation⟩ := PublicTurnStep.unlimited step
   have medium : after.ifaceState.stack.link.medium = before.ifaceState.stack.link.medium := by
-    have link₁ := link.1.1.1
-    rw [m.base.linkRel] at link₁
-    exact (configuredLinkRelForMedium_media link₁).1.trans at_.lower.medium.symm
+    cases turn with
+    | First => exact tcp_step_keeps_medium step
+    | Second => exact udp_step_keeps_medium step
   have marked : StackConfigGenMarked after.ifaceState.stack.config_gen := by
     rw [generation]; exact at_.lower.marked
-  have table : UdpSocketOccupiedTable p.udp after.sockets.udp m.udpRows := by
+  have aged : UdpTableAged p.udp before.sockets.udp after.sockets.udp := by
     cases turn with
-    | First => rw [(tcp_step_keeps_udp isIp p.driver p.tcp p.udp step).1]; exact at_.udp.carrier.table
-    | Second =>
-      obtain ⟨facade, rows⟩ := udp_step_rows p.storage.udpLayer.rows
-        (fun _ request header run => at_.header_bound spec request header run) step
-      exact at_.udp.carrier.table.drained (congrArg (·.udp) facade) rows
-  have rooms : UdpRoomsMade p.udp after.sockets.udp := by
-    cases turn with
-    | First => exact at_.udp.rooms.tcpStep step
-    | Second => exact at_.udp.rooms.udpStep p.storage.udpLayer p.storage.udpEntries step
-  have queues : UdpSizesKept before.sockets.udp after.sockets.udp := by
-    cases turn with
-    | First => rw [(tcp_step_keeps_udp isIp p.driver p.tcp p.udp step).1]; exact ⟨rfl, rfl⟩
-    | Second =>
-      rw [(udp_step_rows p.storage.udpLayer.rows
-        (fun _ request header run => at_.header_bound spec request header run) step).1]
-      exact ⟨rfl, rfl⟩
+    | First => exact udpTcpStep_aged p.storage.udpLayer p.storage.udpEntries step
+    | Second => exact udpStep_aged p.storage.udpLayer p.storage.udpEntries step
+  have table := aged.steady.occupied at_.udp.carrier.table p.storage.udpLayer.rows
+  have rooms := at_.udp.rooms.aged p.storage.udpEntries aged
   obtain ⟨ready, sameNow, sameClock, ⟨sources, addresses, sizes, _⟩, link, routes, context, changed⟩ :
       LowerStackReady after.ifaceState.stack ∧ after.ifaceState.now = before.ifaceState.now ∧
       after.ifaceState.stack.last_now = before.ifaceState.stack.last_now ∧
@@ -77,7 +63,8 @@ theorem PublicPollAt.turn_frame (spec : PublicIpSpec p)
            sources := at_.lower.sources.of_cache_eq sources addresses
            anyIpCopied := by rw [addresses, at_.lower.anyIpCopied, routes.anyIp]
            sizesCopied := by rw [sizes]; exact at_.lower.sizesCopied
-           rooms, queues
+           rooms
+           queues := aged.sizes
            maxTime := by rw [sameClock]; exact at_.lower.maxTime
            timeRead := by rw [sameNow, sameClock]; exact at_.lower.timeRead
            installed := at_.lower.installed.of_same routes }, sameClock⟩

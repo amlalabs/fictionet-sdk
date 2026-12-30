@@ -24,7 +24,7 @@ theorem _root_.IpLayerTop.IpAdmissionView.recheck_six_congr {view other : IpAdmi
     (addresses : view.addresses6 = other.addresses6) (routes : view.tried6 = other.tried6)
     (stored : view.stored = other.stored) (clock : U64) :
     view.recheck .V6 clock = other.recheck .V6 clock := by
-  funext frame
+  funext begun frame
   have holds : view.holds6 = other.holds6 := by funext address; simp only [IpAdmissionView.holds6, addresses]
   have admits : view.admits6 frame.bytes ↔ other.admits6 frame.bytes := by
     simp only [admits6, sends6, holds, any, routes, stored]
@@ -33,19 +33,13 @@ theorem _root_.IpLayerTop.IpAdmissionView.recheck_six_congr {view other : IpAdmi
   simp only [recheck]
   split
   · rfl
-  · refine Option.ext fun kept => ?_
-    rw [recheck6_iff, recheck6_iff, admits, hop]
+  · simp only [recheck6, admits, hop]
 
-open IpLayerTop.IpAdmissionView in
 /-- A message the IPv6 check keeps has the octets and the Type of Service it had. -/
-theorem _root_.IpLayerTop.IpAdmissionView.recheck_six_keeps {view : IpAdmissionView} {clock : U64}
-    {frame kept : StackBoundary.Frame} (run : view.recheck .V6 clock frame = some kept) :
-    kept.bytes = frame.bytes ∧ kept.tos = frame.tos := by
-  simp only [recheck] at run
-  split at run
-  · cases run; exact ⟨rfl, rfl⟩
-  · obtain ⟨_, _, _, _, _, rfl⟩ := (view.recheck6_iff clock frame kept).mp run
-    exact ⟨rfl, rfl⟩
+theorem _root_.IpLayerTop.IpAdmissionView.recheck_six_keeps {view : IpAdmissionView} {clock : U64} {begun : Bool}
+    {frame kept : StackBoundary.Frame} (run : view.recheck .V6 clock begun frame = some kept) :
+    kept.bytes = frame.bytes ∧ kept.tos = frame.tos :=
+  Prod.mk.inj (recheck_six_owedWire run)
 
 #print axioms IpAdmissionView.recheck_six_congr
 #print axioms IpAdmissionView.recheck_six_keeps

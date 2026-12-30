@@ -1,5 +1,10 @@
-import FictionetLayerIp
-import CodecMeaning
+module
+
+public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_header
+public import Library
+import all FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_header
+
+@[expose] public section
 
 /-! # `Ip::header`, read through its spec -/
 
@@ -22,7 +27,7 @@ theorem header_effect (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
   constructor
   · intro header
-    obtain ⟨found, asked, same⟩ := CodecMeaning.bind_eq_ok header
+    obtain ⟨found, asked, same⟩ := Library.bind_ok_inv header
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj same)
     exact ⟨asked, rfl⟩
   · rintro ⟨asked, rfl⟩

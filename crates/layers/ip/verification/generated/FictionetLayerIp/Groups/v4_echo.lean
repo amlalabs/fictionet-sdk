@@ -7,7 +7,7 @@ public import FictionetProtoIp.Groups.ipv4_Header
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_sends_from4
-public import FictionetLayerIp.Groups.v4_ICMP
+public import FictionetLayerIp.Groups.v4_send
 public import FictionetLayerIp.Groups.v4_reply_target_forbidden_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

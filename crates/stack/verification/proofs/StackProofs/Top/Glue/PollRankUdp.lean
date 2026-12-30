@@ -1,4 +1,4 @@
-import StackProofs.Acceptance.OnMemory
+import StackProofs.Effect.Iface.TurnBack
 import FictionetStack.Groups.iface_egress_InterfaceOf_udp_step
 import Library
 import StackProofs.Effect.Tx.PrepareUdpEth
@@ -36,6 +36,9 @@ theorem udp_step_nothing_keeps_stack
     | emit _ _ _ =>
       obtain ⟨⟨sent, _, _, _⟩, _, rest⟩ := Library.bind_ok_inv rest
       cases sent <;> cases Library.ok_inj rest
+    | inside _ _ _ =>
+      obtain ⟨⟨_, _, _⟩, turned, rest⟩ := Library.bind_ok_inv rest
+      cases StackEffect.Iface.TurnBackUdp.of_run turned <;> cases Library.ok_inj rest
     | later _ _ _ _ | never _ _ _ => cases Library.ok_inj rest
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at step
@@ -46,6 +49,9 @@ theorem udp_step_nothing_keeps_stack
     | emit _ _ _ _ _ =>
       obtain ⟨⟨sent, _, _, _⟩, _, rest⟩ := Library.bind_ok_inv rest
       cases sent <;> cases Library.ok_inj rest
+    | inside _ _ _ =>
+      obtain ⟨⟨_, _, _⟩, turned, rest⟩ := Library.bind_ok_inv rest
+      cases StackEffect.Iface.TurnBackUdp.of_run turned <;> cases Library.ok_inj rest
     | later _ _ _ _ | never _ _ _ | refused _ _ _ _ _ | unresolved _ _ _ _ => cases Library.ok_inj rest
 
 #print axioms udp_step_nothing_keeps_stack

@@ -29,6 +29,10 @@ namespace StackGlue.Poll
 /-- What IP has left to do: the reassemblies that can end and the owed messages. -/
 noncomputable abbrev ipLeft {im : IpMemory} (s : stackOn! lm im) : Nat := IpLayerExpire.ipBurst (StackEffect.Tx.ipMem im) s.ip
 
+/-- The sockets `before` are as they were and IP has no more left to do, or IP has less left to do. -/
+def InsideTakesWork {im : IpMemory} {U : Type} (s next : stackOn! lm im) (before after : U) : Prop :=
+  after = before ∧ ipLeft next ≤ ipLeft s ∨ ipLeft next < ipLeft s
+
 /-- What Link and IP have left to send at the clock of the stack. -/
 noncomputable def lowerDrainRank {im : IpMemory} (s : stackOn! lm im) : Nat := ipLeft s + framesLeft s.last_now s.link
 

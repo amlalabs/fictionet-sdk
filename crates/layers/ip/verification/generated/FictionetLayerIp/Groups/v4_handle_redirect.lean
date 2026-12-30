@@ -9,6 +9,7 @@ public import FictionetLayerIp.Groups.Host_route4_at
 public import FictionetLayerIp.Groups.v4_on_arrival_net_loop
 public import FictionetLayerIp.Groups.Host_is_direct4
 public import FictionetLayerIp.Groups.Host_next_hop4_for_at
+public import FictionetLayerIp.Groups.v4_Host_any_ip_ours4
 public import FictionetLayerIp.Groups.Host_sends_from4
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -118,55 +119,62 @@ def v4.handle_redirect
                     if b4
                     then ok host
                     else
-                      let o ←
-                        Host.next_hop4_for_at memoryMemoryInst host q_src q_dst
-                          q_tos host.now
-                      match o with
-                      | none => ok host
-                      | some hop =>
-                        if hop != sender
-                        then ok host
-                        else
-                          let o1 ←
-                            Host.route4_at memoryMemoryInst host q_dst host.now
-                          match o1 with
-                          | none => ok host
-                          | some router =>
-                            let i23 ←
-                              if host.redirect4_set && (((host.redirect4_src !=
-                                q_src) || (host.redirect4_dst != q_dst)) ||
-                                (host.redirect4_tos != q_tos))
-                              then
-                                do
-                                let o2 ←
-                                  Host.next_hop4_for_at memoryMemoryInst
-                                    { host with redirect4_set := false }
-                                    host.redirect4_src host.redirect4_dst
-                                    host.redirect4_tos host.now
-                                match o2 with
-                                | none => ok host.icmp
-                                | some back =>
-                                  icmp.Icmp.reroute4 memoryMemoryInst 
-                                    host.icmp host.redirect4_src
-                                    host.redirect4_dst host.redirect4_tos back
-                              else ok host.icmp
-                            let i24 ←
-                              icmp.Icmp.reroute4 memoryMemoryInst i23 q_src
-                                q_dst q_tos gateway
-                            ok
-                              {
-                                host
-                                  with
-                                  last4 := (0#u32, none),
-                                  icmp := i24,
-                                  last4_until := core.num.U64.MAX,
-                                  redirect4_src := q_src,
-                                  redirect4_dst := q_dst,
-                                  redirect4_tos := q_tos,
-                                  redirect4_set := true,
-                                  redirect4_gw := gateway,
-                                  redirect4_router := router
-                              }
+                      let b5 ←
+                        v4.Host.any_ip_ours4 memoryMemoryInst host q_dst
+                      if b5
+                      then ok host
+                      else
+                        let o ←
+                          Host.next_hop4_for_at memoryMemoryInst host q_src
+                            q_dst q_tos host.now
+                        match o with
+                        | none => ok host
+                        | some hop =>
+                          if hop != sender
+                          then ok host
+                          else
+                            let o1 ←
+                              Host.route4_at memoryMemoryInst host q_dst
+                                host.now
+                            match o1 with
+                            | none => ok host
+                            | some router =>
+                              let i23 ←
+                                if host.redirect4_set && (((host.redirect4_src
+                                  != q_src) || (host.redirect4_dst != q_dst))
+                                  || (host.redirect4_tos != q_tos))
+                                then
+                                  do
+                                  let o2 ←
+                                    Host.next_hop4_for_at memoryMemoryInst
+                                      { host with redirect4_set := false }
+                                      host.redirect4_src host.redirect4_dst
+                                      host.redirect4_tos host.now
+                                  match o2 with
+                                  | none => ok host.icmp
+                                  | some back =>
+                                    icmp.Icmp.reroute4 memoryMemoryInst
+                                      host.icmp host.redirect4_src
+                                      host.redirect4_dst host.redirect4_tos
+                                      back
+                                else ok host.icmp
+                              let i24 ←
+                                icmp.Icmp.reroute4 memoryMemoryInst i23 q_src
+                                  q_dst q_tos gateway
+                              ok
+                                {
+                                  host
+                                    with
+                                    last4 := (0#u32, none),
+                                    icmp := i24,
+                                    last4_until := core.num.U64.MAX,
+                                    redirect4_src := q_src,
+                                    redirect4_dst := q_dst,
+                                    redirect4_tos := q_tos,
+                                    redirect4_set := true,
+                                    redirect4_gw := gateway,
+                                    redirect4_router := router
+                                }
                   else ok host
         else ok host
 

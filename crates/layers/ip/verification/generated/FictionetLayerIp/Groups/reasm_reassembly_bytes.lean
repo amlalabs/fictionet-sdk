@@ -25,7 +25,8 @@ namespace fictionet_layer_ip
     Source: 'crates/layers/ip/src/reasm.rs'
     Visibility: public -/
 def reasm.reassembly_bytes (data_max : Std.Usize) : Result Std.Usize := do
-  let i ← reasm.slot_bytes data_max
-  fictionet_core.sizes.sat_mul_usize reasm.SLOTS i
+  let i ← reasm.SLOTS + 1#usize
+  let i1 ← reasm.slot_bytes data_max
+  fictionet_core.sizes.sat_mul_usize i i1
 
 end fictionet_layer_ip

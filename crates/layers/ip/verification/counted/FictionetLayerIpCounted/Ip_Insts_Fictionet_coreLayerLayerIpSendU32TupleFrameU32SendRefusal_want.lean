@@ -4,6 +4,8 @@ public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32
 import all FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_want
 public import FictionetCoreCounted.layer_call_time
 public import FictionetLayerIpCounted.Host_header_for
+public import FictionetLayerIpCounted.Host_header_local
+public import FictionetLayerIpCounted.Host_takes_local
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -41,7 +43,24 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
     | fictionet_core.layer.Sending.Now _ => _root_.Counted.C.pure false
     | fictionet_core.layer.Sending.Later => _root_.Counted.C.pure true
     | fictionet_core.layer.Sending.Never _ => _root_.Counted.C.pure false
-  if b
+  let waits ←
+    if b
+    then _root_.Counted.C.pure true
+    else
+      counted_do
+      let b1 ←
+        Host.takes_local memoryMemoryInst self.host request.destination
+      if b1
+      then
+        let s1 ←
+          Host.header_local memoryMemoryInst self.host
+            { request with options := () }
+        match s1 with
+        | fictionet_core.layer.Sending.Now _ => _root_.Counted.C.pure false
+        | fictionet_core.layer.Sending.Later => _root_.Counted.C.pure true
+        | fictionet_core.layer.Sending.Never _ => _root_.Counted.C.pure false
+      else _root_.Counted.C.pure false
+  if waits
   then
     let eff ← if now1 > self.host.now
                 then _root_.Counted.C.pure now1
@@ -70,6 +89,8 @@ theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want.
     Up (fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want memoryMemoryInst self now request) (Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want memoryMemoryInst self now request) := by
   have := @fictionet_core.Counted.layer.call_time.up
   have := @fictionet_layer_ip.Counted.Host.header_for.up
+  have := @fictionet_layer_ip.Counted.Host.takes_local.up
+  have := @fictionet_layer_ip.Counted.Host.header_local.up
   unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
   count_walk
 
@@ -89,6 +110,8 @@ theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want.
     Down (fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want memoryMemoryInst self now request) (Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want memoryMemoryInst self now request) := by
   have := @fictionet_core.Counted.layer.call_time.down
   have := @fictionet_layer_ip.Counted.Host.header_for.down
+  have := @fictionet_layer_ip.Counted.Host.takes_local.down
+  have := @fictionet_layer_ip.Counted.Host.header_local.down
   unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
   count_walk
 

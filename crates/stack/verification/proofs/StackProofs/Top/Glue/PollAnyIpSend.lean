@@ -2,7 +2,9 @@ import IpLayer.Effect.Host.HeaderFor
 import IpLayer.Effect.Host.Route6For
 import IpLayer.Top.NotOwnAnswer6
 import IpLayer.Top.Admission.Takes
-import StackProofs.Top.Glue.PollNativeIpAdmissionView
+import IpLayer.Top.Form.AdmissionView
+import IpLayer.Top.Routes.Select4
+import StackProofs.Top.Glue.PollEntryIpRevalidate6Static
 
 /-! The source rule of a transport's SEND with `any_ip` on or off: IP makes a header from an
 address the host holds and from one it takes in, and from no other; never from a broadcast
@@ -43,7 +45,7 @@ theorem _root_.IpLayerTop.IpAdmissionReads.header4_source {mem : memory.Memory M
     exact assigned (by simpa [Nat.shiftRight_eq_div_pow] using value.symm)
   have same {a b : Std.Array U8 4#usize}
       (h : fictionet_core.addresses.Address.V4 a = .V4 b) : a = b := by cases h; rfl
-  cases IpEffect.header_for_to_run mem run with
+  cases (IpEffect.header_for_effect mem _ _ _).mp run with
   | mixed _ other => rw [source] at other; cases other
   | zeroTtl _ _ zero => exact absurd zero ttl
   | unspecifiedRefused _ source' _ shift zero _ | unspecified _ source' _ shift zero _ _ =>
@@ -60,7 +62,7 @@ theorem _root_.IpLayerTop.IpAdmissionReads.header4_source {mem : memory.Memory M
     have taken := Library.ok_inj ((reads.takes4_run _).symm.trans ours)
     have wideRun := reads.broadcast4_run (core.num.U32.from_be_bytes s)
     generalize wideIs : bcast4 view.addresses4 (core.num.U32.from_be_bytes s) = wide at wideRun
-    have run' := IpEffect.header_any_ip4_to_run mem header
+    have run' := (IpEffect.header_any_ip4_effect mem _ _ _ _ _).mp header
     cases wide with
     | false =>
       exact .inr (.inl ⟨held, by rw [IpAdmissionView.sends4, taken, wideIs]; simp, run'⟩)

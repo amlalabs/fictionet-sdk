@@ -336,6 +336,23 @@ theorem maybe_clear_deferred_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf R
   · exact clear_deferred_kept laws hcnt h hq
   · rw [← Library.ok_inj h]; exact hq
 
+/-- A reset that the choice passes over goes to the address of an earlier one, so it was not put off. -/
+theorem HostKept.passed (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow} {behind : Usize} {prepared : Prepared}
+    (passed : TcpEffect.PassesOver mem s behind) (hq : HostKept mem scope s₁ s) :
+    HostKept mem scope s₁ { s with owed_behind := behind, prepared } := by
+  refine hq.trans ⟨.refl _, ⟨rfl, rfl, rfl, le_rfl⟩, rfl, id, fun on => ⟨on, fun stands => ?_⟩, fun plain =>
+      plain.kept (.refl (seat := callSeat scope s s) _) rfl rfl rfl⟩
+  have inside := passed.inside stands.chosen
+  refine ⟨⟨stands.inside, inside⟩, fun owed ⟨nth, before, here, alone⟩ => ⟨nth, ?_, here, alone⟩⟩
+  by_contra late
+  obtain ⟨place, rfl⟩ : ∃ place : Usize, place.val = nth :=
+    ⟨Usize.ofNatCore nth (before.trans (UScalar.hBounds _)), UScalar.ofNatCore_val_eq _⟩
+  obtain ⟨found, run, means⟩ := TcpEffect.Tcp.follows_same_host_spec (stands.ring (owedLaw laws))
+    (before.trans_le inside) ((owedNth_iff (owedLaw laws)).mp here)
+  obtain rfl := Library.ok_inj (run.symm.trans (passed.follow place (Nat.le_of_not_lt late) before))
+  obtain ⟨earlier, lt, other, there, same⟩ := means.mp rfl
+  exact alone earlier lt other ((owedNth_iff (owedLaw laws)).mpr there) same
+
 /-- **`choose_len` keeps `HostKept`.** -/
 theorem choose_len_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
     {o : Option Usize}
@@ -344,7 +361,7 @@ theorem choose_len_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {
     HostKept mem scope s₁ s' := by
   have stepped : HostKept mem scope s₁ (TcpLayerStepClock.stepped s now) :=
     hq.of_frame (by rw [TcpLayerStepClock.stepped_eq])
-  refine (choose_len_keeps (fun above _ offer p => offer_kept laws offer (from_.trans ?_) p) (fun _ p => p.of_frame (.refl _))
+  refine (choose_len_keeps (fun above _ offer p => offer_kept laws offer (from_.trans ?_) p) (fun passed p => p.passed laws passed)
     (fun clear => ?_) (fun _ => hq) h).1
   · exact TcpLayerStepClock.clockAt_val now ▸ above
   split at clear

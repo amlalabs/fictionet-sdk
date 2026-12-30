@@ -2,6 +2,7 @@ import LinkLayer.Top.SendTo
 import StackProofs.Top.Glue.PollTurnOrder
 import StackProofs.Top.Glue.PollTcpTurn
 import LinkLayer.Effect.Discovery.Resolving
+import StackProofs.Effect.Iface.TurnBack
 import StackProofs.Effect.Tx.PrepareTcpIp
 import StackProofs.Effect.Tx.PrepareTcpEth
 import StackProofs.Effect.Stack.SyncLinkDue
@@ -93,6 +94,10 @@ theorem tcp_step_retry_network_write
     | Emit plan =>
       obtain ⟨⟨sent, _, _, _⟩, _, run⟩ := Library.bind_ok_inv run
       cases sent <;> cases (Library.ok_pair_inj run).1
+    | Local _ =>
+      obtain ⟨⟨_, _, _⟩, turned, run⟩ := Library.bind_ok_inv run
+      cases (Library.ok_pair_inj run).1
+      cases StackEffect.Iface.TurnBackTcp.of_run turned
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at run
     obtain ⟨⟨action, stack, host⟩, prepared, run⟩ := Library.bind_ok_inv run
@@ -104,6 +109,10 @@ theorem tcp_step_retry_network_write
     | Emit plan =>
       obtain ⟨⟨sent, _, _, _⟩, _, run⟩ := Library.bind_ok_inv run
       cases sent <;> cases (Library.ok_pair_inj run).1
+    | Local _ =>
+      obtain ⟨⟨_, _, _⟩, turned, run⟩ := Library.bind_ok_inv run
+      cases (Library.ok_pair_inj run).1
+      cases StackEffect.Iface.TurnBackTcp.of_run turned
 
 #print axioms tcp_step_retry_network_write
 

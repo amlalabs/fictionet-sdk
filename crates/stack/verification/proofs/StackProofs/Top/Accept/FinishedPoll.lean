@@ -28,7 +28,9 @@ variable {p : PublicProfile} {before after : p.State} {call : PublicCall p befor
   {step : Step} {tcpNow : Nat}
 
 theorem StandsWith.program_finished (stands : StandsWith codeOffsets s n before m g r)
-    (finished : FinishesPoll (shownBy call)) (saw : call.Saw m next seen) (valid : call.Valid p m next seen)
+    (finished : FinishesPoll (shownBy call)) (saw : call.Saw m next seen)
+    {entries : List (PublicDeviceEntry p.D)} {calls : List (PublicDeviceCall p.D)}
+        (ordered : call.Ordered m next seen entries calls)
     (reached : PublicReached p after next) (ran : RunStepOf call step)
     (read : UdpItemsOf (PublicObservation.udps seen) items)
     (tells : Tells codeOffsets s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
@@ -39,6 +41,7 @@ theorem StandsWith.program_finished (stands : StandsWith codeOffsets s n before 
       (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
       (r.and (recordsSeen seen items)) := by
   have shown := ran.shown
+  have valid := ordered.valid
   have up := finished.setsTcpClock
   obtain ⟨limit, anyIp, now, addrs, given, clocked⟩ :=
     interface_polled stands.reached stands.settings up shown tells clock
@@ -56,8 +59,13 @@ theorem StandsWith.program_finished (stands : StandsWith codeOffsets s n before 
       unfold Program.after; revert ends; cases step.call <;> simp [FinishesPoll, held, waits])
     (fun _ ⟨d, dialled, is, came⟩ _ has => by
       obtain rfl := Option.some.inj ((stands.dials.each d dialled).nm.symm.trans (is ▸ has))
-      exact stands.reset_polled finished valid reached ran read dialled came)
-    (fun _ ⟨_, dialled, is, came⟩ => is ▸ stands.octets_polled finished valid reached ran read dialled came)
+      exact stands.reset_polled finished saw ordered reached ran read dialled came)
+    (fun _ ⟨d, dialled, is, came⟩ => is ▸ stands.octets_polled finished valid reached ran read dialled came
+      (stands.syns.not_handed stands.opens (stands.holds.follows valid.follows reached) stands.reached reached saw valid.follows
+          shown dialled
+        ((stands.dated d dialled).trans (StackAcceptJoin.clocked_of_stands stands.standsAt call shown).after) (List.Subset.refl _)
+        reached valid.follows (stands.records.step valid read).ipLog)
+      fun _ inside => kept.noUserCall _ inside trivial)
   have onUdp := stands.udpTable_polled (step := step) (tcpNow := tcpNow) up read kept
   exact { onTcp, onUdp with limit, anyIp, now, addrs, given, tcpNow := clocked, settled }
 

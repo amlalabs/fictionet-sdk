@@ -36,11 +36,12 @@ theorem revalidate_owed4_keeps6 (mem : Mem) (laws : MemLaws mem) (host : HostSta
   obtain ⟨after, run, frame, count, _, _, left⟩ := native_revalidate4_answers mem laws host addresses table
     addressRead addressFits tableRead now frames owed countBound
   have same : nativeRechecked mem host .V4 (core.cmp.impls.OrdU64.max now host.now) frames = frames := by
-    refine (List.filterMap_congr fun packet member => ?_).trans List.filterMap_some
-    obtain ⟨hop, bytes, rfl⟩ := owed_frame_form owed member
-    cases hop with
-    | V4 octets => exact absurd (sixes _ member) (by simp [addrOf])
-    | V6 octets => rw [nativeObservedHop_eq (nativeOwedFrameDecision_form ..)]; rfl
+    refine recheckAll_same (fun packet member => ?_) fun packet member => ?_
+    all_goals
+      obtain ⟨hop, bytes, rfl⟩ := owed_frame_form owed (by first | exact member | exact (List.dropWhile_sublist _).subset member)
+      cases hop with
+      | V4 octets => exact absurd (sixes _ (by first | exact member | exact (List.dropWhile_sublist _).subset member)) (by simp [addrOf])
+      | V6 octets => rw [nativeObservedHop_eq (nativeOwedFrameDecision_form ..)]; rfl
   exact ⟨after, run, frame, count, same ▸ left⟩
 
 /-- `Ip::set_gateway4` with no Redirect handed in, on a host that holds none, answers: the host has the
@@ -70,8 +71,5 @@ theorem set_gateway4_keeps6 (mem : Mem) (laws : MemLaws mem) (ip : IpState)
   exact ⟨{ ip with host := host }, (set_gateway4_own ..).mpr
     ⟨none, ip.host, _, take_redirect4_unset mem ip.host now unset, rfl, run, rfl⟩,
     congrArg (fun h => { ip with host := h }) frame, count, left⟩
-
-#print axioms revalidate_owed4_keeps6
-#print axioms set_gateway4_keeps6
 
 end IpLayerTop

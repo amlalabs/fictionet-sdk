@@ -18,26 +18,19 @@ set_option autoImplicit false
 
 namespace IpLayerTop
 
-/-- The octets `b` are the datagram `d`, with no options, no Type of Service and Don't Fragment clear, and no fragment. -/
-structure Written4 (d : Ipv4Datagram) (b : List UInt8) : Prop where
-  encodes : Ipv4Encodes d b
-  first : byteAt b 0 = 69
-  df : d.header.df = false
-  whole : Ipv4Whole d
-  tos : d.header.tos = 0
-
 variable {d : Ipv4Datagram} {m : OwedMessage}
 
 /-- A message longer than its header may wait in the queue, to go whole or in pieces of whole blocks of eight octets. -/
 theorem Written4.sound (message : Written4 d m.bytes) (four : m.nextHop.length = 4) (start : m.gone = 0)
-    (eight : m.piece % 8 = 0) (shorter : 8 + m.piece < m.bytes.length) (some_ : 20 < m.bytes.length) : m.Sound := by
+    (eight : m.piece % 8 = 0) (shorter : 20 + m.piece < m.bytes.length) (large : m.piece ≠ 0 → 48 ≤ m.piece)
+    (numbered : m.identification < 2 ^ 32) (service : m.tos = 0) (own : HostMessage m.bytes) : m.Sound := by
   have encoded := message.encodes.fields
   obtain ⟨_, _, ordered, _, _, _, _, same⟩ := meaning_parts encoded.meaning
   have last : v4MF m.bytes = false := by have := message.whole.2; rwa [same] at this
   obtain ⟨long, version, ihl, _, sum⟩ := valid_trusted encoded.valid
-  unfold OwedMessage.Sound
+  refine ⟨?_, service, own⟩
   split
-  · simp [endsMessage, message.first, last]
+  · simp [endsMessage, message.first, last, start]
   · have most : m.bytes.length ≤ 65535 := by
       have := beNat_lt m.bytes 2 2
       rw [encoded.length_eq]
@@ -46,7 +39,11 @@ theorem Written4.sound (message : Written4 d m.bytes) (four : m.nextHop.length =
       piece8 := eight
       small := by omega
       gone8 := by rw [start]
-      waiting := by simpa only [header, four, start, ↓reduceIte, Nat.add_zero] using some_
+      waiting := by simp only [header, four, start, ↓reduceIte]; omega
+      two := by simpa only [header, four, ↓reduceIte] using shorter
+      large := fun _ => large ‹_›
+      undelivered := fun six => absurd (four.symm.trans six) (by decide)
+      numbered
       most := by rwa [longest, ite_eq_left four]
       datagram := .inl ⟨four, ⟨long, version, ihl, ordered, encoded.length_eq.ge, sum⟩, clean4_of_first message.first,
         by unfold v4HeaderLen v4Ihl; rw [message.first]⟩ }
@@ -66,11 +63,15 @@ structure Part4 (key : PathKey) (hop : List UInt8) (most : Nat) (f : StackBounda
   goes : Whole.key4 f.bytes = key
   read : ∃ e, ipv4Meaning f.bytes false true = some e
 
+theorem Part4.header {key : PathKey} {hop : List UInt8} {most : Nat} {f : StackBoundary.Frame} (part : Part4 key hop most f) :
+    IpLayerSend.OwedHeader f.bytes :=
+  ⟨fun _ _ => ⟨part.first, part.more⟩, fun six => by have := part.first; omega⟩
+
 /-- The fragments of a message that does not go whole. -/
 private theorem fragmented (sound : m.Sound) (some_ : m.piece ≠ 0) :
     m.Fragmented ∧ 0 < count m.left m.piece ∧
       m.frames = (List.range (count m.left m.piece)).map fun i => (m.later i).fragment := by
-  unfold OwedMessage.Sound at sound
+  replace sound := sound.way
   rw [ite_eq_right some_] at sound
   have waiting := sound.waiting
   have more : m.left ≠ 0 := by unfold OwedMessage.left; omega

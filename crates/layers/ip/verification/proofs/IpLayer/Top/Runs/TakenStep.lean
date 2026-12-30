@@ -43,6 +43,24 @@ theorem takenStep_of_plain {q q' : Whole.State} {e : Whole.Ev} (plain : sendsErr
     (step : Whole.Step wide ch q e q') : TakenStep wide cfg ch q e q' := by
   cases e <;> first | exact step | cases plain
 
+/-- The message that leaves is the first one owed, and the others stay. -/
+theorem takenStep_out_owed {q q' : Whole.State} {now : Nat} {f : StackBoundary.Frame}
+    (step : TakenStep wide cfg ch q (.out now f) q') : q.owed = f :: q'.owed := by
+  obtain ⟨_, _, queue, _, _, _, _, _, after⟩ := takenStep_plain rfl step
+  split at after
+  · subst after; exact queue
+  · obtain ⟨_, _, _, rfl⟩ := after; exact queue
+
+/-- It is one datagram, or a later fragment of one. -/
+theorem takenStep_out_sent {q q' : Whole.State} {now : Nat} {f : StackBoundary.Frame}
+    (step : TakenStep wide cfg ch { q with sent4 := [] } (.out now f) q') : q'.sent4.length ≤ 1 := by
+  obtain ⟨_, _, _, _, _, _, _, _, after⟩ := takenStep_plain rfl step
+  split at after
+  · subst after; simp
+  · obtain ⟨_, _, _, rfl⟩ := after
+    dsimp only
+    split <;> simp
+
 /-- An event with an ICMPv6 error opens no reassembly. -/
 theorem takenStep_error_reasm {q q' : Whole.State} {e : Whole.Ev} (error : sendsError6 e = true)
     (hs : TakenStep wide cfg ch q e q') : ∀ entry ∈ q'.reasm, entry ∈ q.reasm := by

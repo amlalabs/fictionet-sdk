@@ -10,7 +10,7 @@ public import FictionetLayerIpCounted.reasm_Reassembly_slot
 public import FictionetLayerIpCounted.reasm_Reassembly_unit
 public import FictionetLayerIpCounted.reasm_Reassembly_unit_mut
 public import FictionetLayerIpCounted.reasm_ecn_of
-public import FictionetLayerIpCounted.v4_Host_addressed4_loop
+public import FictionetLayerIpCounted.v4_Host_addressed4
 public import FictionetLayerIpCounted.v4_echo
 public import FictionetLayerIpCounted.v4_handle_redirect
 public import FictionetLayerIpCounted.v4_held

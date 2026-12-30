@@ -86,7 +86,7 @@ theorem way_by_lists (reached : PublicReached p state m) (clear : state.ifaceSta
       exact .inr (.inr (.inr (route_of_router soon row (.inl selected))))
     · exact .inr (.inr (.inl (network inside ((same_network4_iff _ _ _ (sizes c inside)).mp net).symm)))
   · rcases (direct_iff sizes _ _).mp direct with (near | near | ⟨_, there, -, shares⟩) | none_ |
-      (all | link | ⟨_, there, -, shares, -⟩) | group
+      (all | link | ⟨_, there, -, shares, -⟩) | group | own
     · exact .inl (.inl near)
     · exact .inl (.inr near)
     · obtain ⟨c, inside, rfl⟩ := List.mem_map.mp there
@@ -97,6 +97,9 @@ theorem way_by_lists (reached : PublicReached p state m) (clear : state.ifaceSta
     · obtain ⟨c, inside, rfl⟩ := List.mem_map.mp there
       exact .inr (.inr (.inl (network inside shares)))
     · exact .inr (.inl (.inr (.inr group)))
+    · obtain ⟨_, there, same⟩ := List.mem_map.mp own
+      obtain ⟨c, inside, rfl⟩ := List.mem_map.mp there
+      exact .inr (.inr (.inl (network inside (congrArg (· / _) same.symm))))
   · have row := table state.ifaceState.stack.last_now (core.num.U32.from_be_bytes remote)
     refine .inr (.inr (.inr ?_))
     cases selected : selectRoute4 (ipHostView state.ifaceState.stack.ip.host).tried4 (core.num.U32.from_be_bytes remote)

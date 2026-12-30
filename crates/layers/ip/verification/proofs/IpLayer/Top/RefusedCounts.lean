@@ -41,7 +41,7 @@ theorem refused_counts {why}
     obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
     split at run <;> obtain ⟨_, answered, run⟩ := Library.bind_ok_inv run <;> cases Library.ok_inj run
     · exact .inl (by rw [v6_refused_keeps_limit4 answered]; exact within)
-    · exact (v4_refused_counts answered within).imp_right fun more => ⟨more.1, _, _, reads, more.2⟩
+    · exact (v4_refused_counts answered within).imp_right fun more => ⟨more.2.1, _, _, reads, more.2.2⟩
 
 /-- `Ip::release` counts at most one error, and none for the datagram of an IPv6 reassembly. -/
 theorem release_counts {why : Option (Option Refused)}
@@ -66,7 +66,7 @@ theorem release_counts {why : Option (Option Refused)}
     simp only [Std.uncurry_apply_pair] at answered
     split at answered
     · rename_i four
-      refine (v4_refused_counts answered within).imp_right fun more => ⟨more.1, fun ⟨held, there, _, six⟩ => ?_⟩
+      refine (v4_refused_counts answered within).imp_right fun more => ⟨more.2.1, fun ⟨held, there, _, six⟩ => ?_⟩
       unfold reasm.Reassembly.slot at read
       obtain ⟨_, taken, index⟩ := Library.bind_ok_inv read
       cases (slot_read taken index).unique there

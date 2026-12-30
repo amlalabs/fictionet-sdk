@@ -61,19 +61,6 @@ impl Message {
         let (_, front, data) = self.next_fragment();
         front + data
     }
-
-    /// The message with nothing left but its last fragment.
-    const fn last(self) -> Self {
-        if self.piece == 0 {
-            return self;
-        }
-        let (header, _, _) = self.next_fragment();
-        let left = self.len - header - self.gone;
-        Self {
-            gone: self.gone + (left - 1) / self.piece * self.piece,
-            ..self
-        }
-    }
 }
 
 /// A place holding no message.
@@ -200,20 +187,33 @@ impl<M: Memory> Icmp<M> {
         self.message_bytes(self.start)
     }
 
+    /// The octets of the `i`-th message owed.
+    #[must_use]
+    pub fn bytes_at(&self, i: usize) -> &[u8] {
+        self.message_bytes(self.place(i))
+    }
+
+    /// Whether a fragment of the `i`-th message owed has left on the link.
+    #[must_use]
+    pub fn begun(&self, i: usize) -> bool {
+        self.queue.as_ref()[self.place(i)].gone != 0
+    }
+
     pub(crate) fn message_bytes(&self, at: usize) -> &[u8] {
         let len = self.queue.as_ref()[at].len;
         let from = at * self.size;
         &self.bytes.as_ref()[from..from + len]
     }
 
-    /// Drops the packets that go next while they do not fit their path, on a
+    /// Drops the first messages while what goes next of them does not fit its path, on a
     /// link whose longest payload is `link` with the IPv6 Path MTU entries
     /// `pmtu6`, and answers whether it dropped any: an `ICMPv6` message or
     /// fragment longer than the PMTU a Packet Too Big set for its path since
     /// it was owed does not go (RFC 8201 section 4: "After receiving a Packet
     /// Too Big message, a node must attempt to avoid eliciting more such
     /// messages in the near future. The node must reduce the size of the
-    /// packets it is sending along the path").
+    /// packets it is sending along the path"). The rest of its datagram goes
+    /// with it: no receiver can put that together.
     #[cold]
     #[inline(never)]
     pub fn drop_unfitting(&mut self, pmtu6: &[Pmtu6], link: u32, clock: (u64, u64)) -> bool {
@@ -227,12 +227,6 @@ impl<M: Memory> Icmp<M> {
             let m = self.queue.as_ref()[self.start];
             if m.next_len() <= most {
                 return dropped;
-            }
-            // Its next fragments are as long, but the last may be shorter.
-            let last = m.last();
-            if last.next_len() <= most {
-                self.queue.as_mut()[self.start] = last;
-                return true;
             }
             self.drop_message();
             dropped = true;
@@ -253,7 +247,42 @@ impl<M: Memory> Icmp<M> {
                 write_fragment(&m, self.first_bytes(), out);
             }
         }
-        self.pop();
+        self.advance();
+    }
+
+    /// Goes on behind the packet that went: to the next fragment of the first
+    /// message, or past the message with its last.
+    fn advance(&mut self) {
+        let m = self.queue.as_ref()[self.start];
+        if m.piece != 0 {
+            let (header, _, data) = m.next_fragment();
+            let gone = m.gone + data;
+            if header + gone < m.len {
+                self.queue.as_mut()[self.start] = Message { gone, ..m };
+                return;
+            }
+        }
+        self.drop_message();
+    }
+
+    /// Copies the `i`-th message into `out`, as long, and drops it, keeping
+    /// the others in order.
+    pub fn take_into(&mut self, i: usize, out: &mut [u8]) {
+        if i >= self.len {
+            return;
+        }
+        let message = self.bytes_at(i);
+        if out.len() == message.len() {
+            out.copy_from_slice(message);
+        }
+        let mut next = i + 1;
+        while next < self.len {
+            let from = self.place(next);
+            let to = self.place(next - 1);
+            self.move_message(from, to);
+            next += 1;
+        }
+        self.len -= 1;
     }
 
     /// The place of the `i`-th message owed.
@@ -304,13 +333,14 @@ impl<M: Memory> Icmp<M> {
 
     /// Sends every owed IPv4 message from `source` to `destination` with
     /// TOS `tos` by `gateway` instead: a Redirect changed the first hop of
-    /// that path (RFC 1122 section 3.2.2.2).
+    /// that path (RFC 1122 section 3.2.2.2). The rest of a datagram of which
+    /// a fragment has left keeps its hop.
     pub fn reroute4(&mut self, source: u32, destination: u32, tos: u8, gateway: u32) {
         let mut index = 0;
         while index < self.len {
             let at = self.place(index);
-            if self.on_path4(at, source, destination, tos) {
-                let m = self.queue.as_ref()[at];
+            let m = self.queue.as_ref()[at];
+            if m.gone == 0 && self.on_path4(at, source, destination, tos) {
                 self.queue.as_mut()[at] = Message {
                     hop: Address::V4(gateway.to_be_bytes()),
                     ..m
@@ -334,22 +364,11 @@ impl<M: Memory> Icmp<M> {
         (from == source) & (to == destination) & (octets[1] == tos)
     }
 
-    /// Drops the packet that goes next: the first message, or its next
-    /// fragment and the message with its last.
-    pub fn pop(&mut self) {
-        if self.len == 0 {
-            return;
+    /// Drops the first message, or what is left of it.
+    pub const fn pop(&mut self) {
+        if self.len > 0 {
+            self.drop_message();
         }
-        let m = self.queue.as_ref()[self.start];
-        if m.piece != 0 {
-            let (header, _, data) = m.next_fragment();
-            let gone = m.gone + data;
-            if header + gone < m.len {
-                self.queue.as_mut()[self.start] = Message { gone, ..m };
-                return;
-            }
-        }
-        self.drop_message();
     }
 
     /// Drops the first message, of which there is one.

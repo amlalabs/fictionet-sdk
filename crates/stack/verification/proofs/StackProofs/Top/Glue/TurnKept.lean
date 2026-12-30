@@ -4,7 +4,7 @@ import StackProofs.Top.Glue.PollPublicPollJoinLaws
 /-! # What a turn of the transports keeps
 
 A turn is any number of steps of TCP and UDP, and between two steps TCP's table takes its next wake. One walk through
-it, for a fact `Held` of the stack and the sockets. The turn starts where the layers below have nothing more to send
+it, for a fact `Held` of the state. The turn starts where the layers below have nothing more to send
 (`Rest`). Each step but the last one sent, so `Rest` holds before every step. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -14,29 +14,29 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 /-- What each part of a turn does to a fact. -/
-structure TurnKept (p : PublicProfile) (Rest : stackOn! p.link p.ip → Prop) (Held : stackOn! p.link p.ip → p.Sockets → Prop) : Prop where
+structure TurnKept (p : PublicProfile) (Rest : stackOn! p.link p.ip → Prop) (Held : p.State → Prop) : Prop where
   rest : ∀ {isIp now}, RestKept p isIp now Rest
   tcp : ∀ {s after : p.State} {isIp now went}, PublicTurnState p isIp s → Rest s.ifaceState.stack →
-    Held s.ifaceState.stack s.sockets →
+    Held s →
     iface.egress.InterfaceOf.tcp_step isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
-      ok (went, after.toTuple) → Held after.ifaceState.stack after.sockets
+      ok (went, after.toTuple) → Held after
   udp : ∀ {s after : p.State} {isIp now went}, PublicTurnState p isIp s → Rest s.ifaceState.stack →
-    Held s.ifaceState.stack s.sockets →
+    Held s →
     iface.egress.InterfaceOf.udp_step isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
-      ok (went, after.toTuple) → Held after.ifaceState.stack after.sockets
+      ok (went, after.toTuple) → Held after
   /-- The table around TCP may change. -/
-  table : ∀ {a ss} {next : p.TcpTable}, Held a ss → next.host = ss.tcp.host → Held a { ss with tcp := next }
+  withTcp : ∀ {s : p.State} {next : p.TcpTable}, Held s → next.host = s.sockets.tcp.host → Held (s.withTcp next)
 
 namespace TurnKept
 
-variable {p : PublicProfile} {Rest : stackOn! p.link p.ip → Prop} {Held : stackOn! p.link p.ip → p.Sockets → Prop} {isIp : Bool}
+variable {p : PublicProfile} {Rest : stackOn! p.link p.ip → Prop} {Held : p.State → Prop} {isIp : Bool}
   {now : time.Instant} {went w : iface.Went}
 
 /-- What holds after a step that answered `went`. -/
-private structure At (Rest : stackOn! p.link p.ip → Prop) (Held : stackOn! p.link p.ip → p.Sockets → Prop) (isIp : Bool)
+private structure At (Rest : stackOn! p.link p.ip → Prop) (Held : p.State → Prop) (isIp : Bool)
     (went : iface.Went) (s : p.State) : Prop where
   here : PublicTurnState p isIp s
-  held : Held s.ifaceState.stack s.sockets
+  held : Held s
   rests : went ≠ .Retry → Rest s.ifaceState.stack
 
 private theorem At.sent {s : p.State} (at_ : At Rest Held isIp .Sent s) : At Rest Held isIp w s :=
@@ -48,7 +48,7 @@ include kept
 
 private theorem around {s : p.State} {next : p.TcpTable} (at_ : At Rest Held isIp went s)
     (host : next.host = s.sockets.tcp.host) : At Rest Held isIp went (s.withTcp next) :=
-  ⟨at_.here.table host, kept.table at_.held host, at_.rests⟩
+  ⟨at_.here.table host, kept.withTcp at_.held host, at_.rests⟩
 
 private theorem tcp_one {s after : p.State} (at_ : At Rest Held isIp .Nothing s)
     (ran : iface.egress.InterfaceOf.tcp_step isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
@@ -106,9 +106,9 @@ private theorem udp_leg {may tcpDue : Bool} (at_ : At Rest Held isIp .Nothing �
     exact kept.udp_run run at_
 
 /-- **One turn.** Where it sent, the layers below still have nothing more to send. -/
-theorem turn {due may : Bool} (here : PublicTurnState p isIp ⟨s, dev, set⟩) (rests : Rest s.stack) (held : Held s.stack set)
+theorem turn {due may : Bool} (here : PublicTurnState p isIp ⟨s, dev, set⟩) (rests : Rest s.stack) (held : Held ⟨s, dev, set⟩)
     (ran : iface.egress.InterfaceOf.turn isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s now dev set (due, may) before =
-      ok (went, s', dev', set', marked)) : Held s'.stack set' ∧ (went = .Sent → Rest s'.stack) := by
+      ok (went, s', dev', set', marked)) : Held ⟨s', dev', set'⟩ ∧ (went = .Sent → Rest s'.stack) := by
   have start : At Rest Held isIp .Nothing ⟨s, dev, set⟩ := ⟨here, held, fun _ => rests⟩
   suffices last : At Rest Held isIp went ⟨s', dev', set'⟩ from ⟨last.held, fun sent => last.rests (by simp [sent])⟩
   cases order : s.stack.turn with

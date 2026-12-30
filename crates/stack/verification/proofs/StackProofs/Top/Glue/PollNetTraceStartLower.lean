@@ -48,12 +48,14 @@ structure PublicUdpStart {state : p.State} (start : PublicNetStart p state) wher
 /-- IP at its start, on the MTU the interface has and the device's own answer to whether it is a loopback. -/
 theorem made_ip_of_iface_new {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize} {D : Type} {driver : device.Device D}
     {address : Option (Std.Array U8 6#usize)} {sources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant} {s : ifaceOn! lm im}
-    (made : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address sources ports ipv4Ids packetBytes dev now = ok (some s, dev'))
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
+    {s : ifaceOn! lm im}
+    (made : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address sources ports ipv4Ids packetBytes dev now
+      = ok (some s, dev'))
     (waiting : 4 ≤ (_root_.Link.Calls.placesOf im.messagesRef ipArenas.messages).length) :
     ∃ caps mtu ipStart, driver.capabilities dev = ok caps ∧ s.cx.device_ip_mtu.val = mtu.val ∧
       IpNativeUnifiedRel (initStackIpConfig mtu caps.loopback ipv4Ids.seed) [] [] [] publicInitialSix ipStart s.stack.ip [] [] ∧
-      ∀ q, ipStart q → 4 ≤ q.ring := by
+      ∀ q, ipStart q → q.ring = s.stack.ip.host.icmp.count.val ∧ 4 ≤ q.ring := by
   obtain ⟨mtu, loopback, mtuEq, _, _, _, _, _, live⟩ :=
     ipNativeUnifiedRel_start_of_iface_new driver address sources ports ipv4Ids dev dev' now s made
   have facts := iface_new_initial_facts driver address sources ports ipv4Ids dev dev' now s made
@@ -66,7 +68,8 @@ theorem made_ip_of_iface_new {im : IpMemory} {ipArenas : im.Arenas} {packetBytes
       rfl
     rw [← read, ← atStart.inv.cfgEq]
     exact congrArg fictionet_layer_ip.Config.loopback given
-  exact ⟨caps, mtu, _, capable, mtuEq, live, fun q is => by rw [is]; exact facts.ip_ring waiting⟩
+  exact ⟨caps, mtu, _, capable, mtuEq, live, fun q is => by
+    rw [is]; exact ⟨rfl, facts.ip_ring waiting⟩⟩
 
 /-- Every successful construction is a reached state, given UDP's part. -/
 theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStart p state)
@@ -78,7 +81,7 @@ theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStar
     congrArg iface.InterfaceOf.stack unlimited
   obtain ⟨linkCfg, link, pack, linkMade, linkMtu, linkEq, _, form, related, events, silent, ticks⟩ :=
     made_link_log_pack_of_iface_new_ticks start.ifaceNew True
-  obtain ⟨caps, mtu, ipStart, capable, mtuEq, ipLive, ring⟩ := made_ip_of_iface_new start.ifaceNew start.waiting
+  obtain ⟨caps, mtu, ipStart, capable, mtuEq, ipLive, starts⟩ := made_ip_of_iface_new start.ifaceNew start.waiting
   have linkLive : pack.Rel₁ start.fresh.stack.link events [] := by rw [linkEq]; exact silent.rel
   have linkKept := pack.m₁.kept linkLive
   obtain ⟨_, _, _, _, _, _, ipAt⟩ := ipLive
@@ -94,12 +97,14 @@ theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStar
         simp [_root_.Link.Calls.linkLayerConfig, LinkConstants.default_unreachable]
       link := pack, linkRfc := form, linkRel := related
       ipCfg := initStackIpConfig mtu caps.loopback start.ipv4Ids.seed, ipMtu := mtuEq.symm, ipStart
+      ring := _, ipRing := fun q start => (starts q start).1
       tcpCfg := TcpProtoSpec.HostCalls.tcpHostConfig p.tcp.fictionet_layer_tcpmemoryMemoryInst start.tcpCfg start.tcpArenas.rows
       tcpKey := start.tcpKey, cookieKey := start.cookieKey
       udpCfg := udp.udpCfg, udpFacts := udp.udpFacts, udpLayer := udp.udpLayer }
   let m : PublicModel p :=
     { base, applied := start.fresh.cx.addressing, linkTarget := 0#u64, linkLog := events, linkEvents := []
-      ipLog := [], ipEvents := [], tcpLog := [], tcpEvents := [], udpRows := udp.udpRows, udp := udp.history, accepted := [], ended := []
+      ipLog := [], ipEvents := [], tcpLog := [], tcpEvents := [], udpRows := udp.udpRows, udp := udp.history, accepted := [],
+        ended := []
       owed := .start start.fresh.stack.ip }
   have udpReached := udp.reached m rfl rfl rfl rfl rfl rfl
   have udpKept := udpReached.aligned.choose_spec.choose_spec.1.kept.toKept
@@ -123,7 +128,8 @@ theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStar
   refine ⟨m, ?_, ?_⟩
   · exact
       { mtu := by rw [cxEq], usedMtu := ⟨caps', capable', used⟩
-        now := nowEq.trans facts.nowEq, receiveLimit := limit, medium := mediumEq.symm, tcpCfg := rfl, tcpKey := rfl, cookieKey := rfl
+        now := nowEq.trans facts.nowEq, receiveLimit := limit, medium := mediumEq.symm, tcpCfg := rfl, tcpKey := rfl,
+          cookieKey := rfl
         udpRows := udp.rows
         linkCfg := linkMade, ipCfg := ⟨caps, mtu, capable, mtuEq.symm, rfl⟩, udpMade := udp.made
         linkStart :=
@@ -131,7 +137,8 @@ theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStar
             latest := by
               rw [clockEq]
               exact silent.latest.trans (by rw [← linkEq]; exact link_now_of_made facts) }
-        link := rfl, ring, ipLog := rfl, ip := rfl, tcpLog := rfl, tcp := rfl, udp := udp.log, udpOrdinary := udp.ordinary
+        link := rfl, ring := fun q start => (starts q start).2, ipLog := rfl, ip := rfl, tcpLog := rfl, tcp := rfl, udp := udp.log,
+          udpOrdinary := udp.ordinary
         accepted := rfl, ended := rfl, owed := by rw [ipEq] }
   · refine ⟨?_, ⟨tcpLive, StackAccept.LeftOnly.nil _, rfl, tcpDials⟩, udpReached, ?_, ?_, StackAccept.LeftOnly.nil _⟩
     · exact
@@ -188,13 +195,15 @@ theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStar
             rw [← facts.addressingNone, ← unlimited] at made
             rw [whole]
             exact made.of_same }
-    · refine ⟨⟨?_, ipKept, ⟨rfl, rfl⟩⟩, ipKept, tcpKept, ?_, [], [], ?_, List.Forall₂.nil, ⟨rfl, rfl⟩, .nil,
+    · refine ⟨⟨?_, ipKept, ⟨rfl, rfl⟩⟩, ipKept, tcpKept, ?_, ?_, [], [], ?_, List.Forall₂.nil, ⟨rfl, rfl⟩, .nil,
         trivial, trivial, trivial⟩
       · change Kept pack.r₁ _ events []
         exact linkKept
       · change Kept (retainedUdpForm udp.udpFacts udp.udpCfg) publicUdpReading udp.history.ordinary
           udp.history.log.model at udpKept ⊢
         exact udpKept
+      · rintro pre e post st whole -
+        cases pre <;> cases whole
       · change PublicUdpCrossing [] udp.history.log []
         rw [udp.log]
         exact .nil

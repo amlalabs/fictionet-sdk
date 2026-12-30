@@ -41,15 +41,16 @@ theorem GivesUp6.accepted (gives : GivesUp6 t k full group ev)
     (step : IpNativeRoutedStep c₀ st (routedEv ev t address none) st')
     (shown : ipNativeRoutedUp c₀ (routedEv ev t address none) = [up]) {pr : U8}
     {dg : fictionet_interface_datagrams.Datagram (Slice U8)} (reads : ReadUp6 (.Upward (.Transport pr dg)) up) :
-    ∃ protocol position, Accepted6 (hostConfigTaking (st.hostConfig c₀) address) full protocol position ∧
-      protocol ≠ 58 := by
+    ∃ position, Accepted6 (hostConfigTaking (st.hostConfig c₀) address) full pr.val position ∧ pr.val ≠ 58 := by
   rw [(routedEv_shows ..).2.2.1] at shown
   rcases gives with ⟨out, rfl⟩ | ⟨out, act, rfl⟩
   · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, recv, _⟩ := named ▸ routedEv_own_step step id
     cases out with
     | transport protocol record =>
+      cases shown
       obtain ⟨position, accepted, other, _⟩ := recv
-      exact ⟨protocol, position, (accepted6_hostConfigWithStatic_iff _ _ _ _ _ _).mp accepted, other⟩
+      rw [reads.1]
+      exact ⟨position, (accepted6_hostConfigWithStatic_iff _ _ _ _ _ _).mp accepted, other⟩
     | none => cases shown
     | error _ _ => cases shown; exact reads.elim
   · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, recv, _⟩ := named ▸ routedEv_own_step step id

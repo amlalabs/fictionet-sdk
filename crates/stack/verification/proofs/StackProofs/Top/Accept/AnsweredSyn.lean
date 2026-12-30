@@ -1,4 +1,4 @@
-import StackProofs.Top.Accept.PutOffLeftBehind
+import StackProofs.Top.Accept.OwedLater
 import StackProofs.Top.Accept.TcpLocalNonZero
 import StackProofs.Top.Accept.WakeSpacedTcp4
 
@@ -20,7 +20,6 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {begun mid after : p.State
 
 /-- **A SYN that Link's lookups left behind had no link address to go to** where the poll had nothing more to send. -/
 theorem syn_left_behind (at_ : QuietAt m next seen begun mid after mb mm received quiet rest)
-    (hops : HopsKept mid.ifaceState.stack.ip after.ifaceState.stack.ip)
     (stood : Stood codeOffsets s n after next g (before.and more)) (settled : AtRest after (msOf clock))
     (time : after.ifaceState.stack.last_now.val = msOf clock) {addressing : iface.Addressing} {a : _root_.Link.Nd.Ip6}
     {d : Dial} (left : LeftBehind codeOffsets s before g more addressing (msOf clock) a (.syn d)) :
@@ -30,7 +29,7 @@ theorem syn_left_behind (at_ : QuietAt m next seen begun mid after mb mm receive
     obtain ⟨put, _, current, path⟩ := syn_put_off stood settled dialled none_
     have unique hop goes := left.noOther hop (.syn d dialled source goes none_)
     rw [← time, ← path] at goes unique
-    exact at_.put_off_lacks hops stood current put
+    exact at_.put_off_lacks stood current put
       (path ▸ source.resolve_right fun zero => dial_source stood dialled zero.1) goes unique
 
 end StackAccept

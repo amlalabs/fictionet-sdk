@@ -24,19 +24,19 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-/-- Link's `LeftOnly` clause: every frame Link left alone is a control frame left while Link's
+/-- Link's `LeftOnly` clause: every frame Link left alone is a control frame left on Ethernet while Link's
 rules were not finished. -/
-abbrev LinkLeftOnly (r : Rfc LinkConfigEv _root_.Link.Calls.Below _root_.Link.Calls.Up
+abbrev LinkLeftOnly (medium : fictionet_layer_link.Medium) (r : Rfc LinkConfigEv _root_.Link.Calls.Below _root_.Link.Calls.Up
     _root_.Link.Calls.Above _root_.Link.Calls.Down)
     (log : List LinkConfigEv) (events : List PollLinkEv) : Prop :=
-  StackAccept.LeftOnly r _root_.Link.Calls.linkReading (fun l _ => ¬ r.Finished l) log events
+  StackAccept.LeftOnly r _root_.Link.Calls.linkReading (fun l _ => ¬ r.Finished l ∧ medium = .Ethernet) log events
 
 /-- Normal-tail Link relation together with `LinkLeftOnly`. -/
-abbrev LinkLeftNormalFrom (r : Rfc LinkConfigEv _root_.Link.Calls.Below _root_.Link.Calls.Up
+abbrev LinkLeftNormalFrom (medium : fictionet_layer_link.Medium) (r : Rfc LinkConfigEv _root_.Link.Calls.Below _root_.Link.Calls.Up
     _root_.Link.Calls.Above _root_.Link.Calls.Down)
     (Rel : lm.State → List LinkConfigEv → List PollLinkEv → Prop) (l₀ : List LinkConfigEv) :
     lm.State → List LinkConfigEv → List PollLinkEv → Prop :=
-  fun s l h => LinkNormalFrom Rel l₀ s l h ∧ LinkLeftOnly r l h
+  fun s l h => LinkNormalFrom Rel l₀ s l h ∧ LinkLeftOnly medium r l h
 
 /-- Normal-tail `MeetsRfc` with `LinkLeftOnly` for every Link medium. -/
 theorem configuredLinkRelForMedium_leftNormal_meets_rfc
@@ -45,7 +45,7 @@ theorem configuredLinkRelForMedium_leftNormal_meets_rfc
     MeetsRfc lm.takes StackHeadlineJoin.linkApi (linkConfigRfc cfg)
       _root_.Link.Calls.linkReading (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
       (fun _ _ => True) RfcFormIpReading.ipBack
-      (LinkLeftNormalFrom (linkConfigRfc cfg) (configuredLinkLogRelForMedium cfg deviceMtu medium ahead) l₀)
+      (LinkLeftNormalFrom medium (linkConfigRfc cfg) (configuredLinkLogRelForMedium cfg deviceMtu medium ahead) l₀)
       _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor deviceMtu) := by
   refine StackAccept.MeetsRfc.beside (configuredLinkRelForMedium_normal_meets_rfc cfg deviceMtu hmtu medium l₀ ahead)
     StackAccept.LeftOnly.grows ?_
@@ -93,7 +93,7 @@ theorem configuredLinkRelForMedium_leftNormal_meets_rfc
       · exact .inr ⟨done, owes, control, es,
           ⟨⟨after, (arrive_keeps_receive_limit ran).trans lim⟩, tail.append (linkEvents_normal_of_no_setting plain)⟩,
           fun left => left.append_log.leave (StackAccept.kept_of_offered ((linkConfigRel_logsOwn cfg).kept after)) control
-            (after.not_finished waits), at_, on⟩
+            ⟨after.not_finished waits, rfl⟩, at_, on⟩
     · have hrel : configuredLinkLogRelForMedium (lm := lm) cfg deviceMtu .Ethernet ahead = Unlimited (DisabledV6EthConfigRel cfg) := by
         simp [configuredLinkLogRelForMedium, h1280]
       simp only [hrel] at rel ⊢
@@ -110,13 +110,13 @@ theorem configuredLinkRelForMedium_leftNormal_meets_rfc
       · exact .inr ⟨done, owes, control, es,
           ⟨⟨after, (arrive_keeps_receive_limit ran).trans lim⟩, tail.append (linkEvents_normal_of_no_setting plain)⟩,
           fun left => left.append_log.leave (StackAccept.kept_of_offered ((disabledV6EthConfigRel_logsOwn cfg).kept after)) control
-            (after.not_finished waits), at_, on⟩
+            ⟨after.not_finished waits, rfl⟩, at_, on⟩
 
 /-- Normal-tail `LinkBundlePack` for `b`, also carrying `LinkLeftOnly`. -/
 noncomputable def PublicBase.leftNormalLinkPack {p : PublicProfile} (b : PublicBase p) (l₀ : List LinkConfigEv) :
     LinkBundlePack b.freshLink b.mtu LinkConfigEv where
   r₁ := b.link.r₁
-  Rel₁ := LinkLeftNormalFrom b.link.r₁ b.link.Rel₁ l₀
+  Rel₁ := LinkLeftNormalFrom b.medium b.link.r₁ b.link.Rel₁ l₀
   start₁ := ⟨⟨b.link.start₁, .nil_log⟩, StackAccept.LeftOnly.nil []⟩
   m₁ := by
     rw [b.linkRfc, b.linkRel]

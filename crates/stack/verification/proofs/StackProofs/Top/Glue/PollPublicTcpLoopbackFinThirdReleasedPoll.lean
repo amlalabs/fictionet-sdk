@@ -189,7 +189,7 @@ theorem bare_ip_loopback_tcp_third_released_poll_with_readback
       (StackDifftest.usize_add_eq 20#usize 20#usize 40#usize rfl) (by decide)
       (prepareEq.trans prepare) emit rfl owed deferred planningReports quietAfter finish
   let after : ifaceOn! lm im :=
-    { second.ifcAfter with stack := { second.ifcAfter.stack with ip, turn := .Second } }
+    { second.ifcAfter with local_turns := 0#u8, stack := { second.ifcAfter.stack with ip, turn := .Second } }
   have prePull : iface.InterfaceOf.pull_phase lm.mem im.mem vecTcpSocketsMemory udpSockMem second.ifcAfter
       (tableClocked release.released 0#u64) =
       ok (true, second.ifcAfter, tableClocked release.released 0#u64) := by

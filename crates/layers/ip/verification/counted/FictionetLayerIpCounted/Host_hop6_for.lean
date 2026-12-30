@@ -2,7 +2,7 @@
 module
 public import FictionetLayerIp.Groups.Host_hop6_for
 import all FictionetLayerIp.Groups.Host_hop6_for
-public import FictionetLayerIpCounted.Host_payload_max6
+public import FictionetLayerIpCounted.Host_finish_hop6
 public import FictionetLayerIpCounted.Host_route6_for
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -38,16 +38,7 @@ def Host.hop6_for
   let r ← Host.route6_for memoryMemoryInst self send destination
   match r with
   | core.result.Result.Ok hop =>
-    let most ← Host.payload_max6 memoryMemoryInst self destination
-    let b := core.option.Option.is_some hop
-    if b
-    then
-      if send.payload > most
-      then
-        _root_.Counted.C.pure (core.result.Result.Err (fictionet_core.layer.Sending.Never
-          (fictionet_interface_datagrams.SendRefusal.TooLarge most)))
-      else _root_.Counted.C.pure r
-    else _root_.Counted.C.pure r
+    Host.finish_hop6 memoryMemoryInst self send destination hop
   | core.result.Result.Err _ => _root_.Counted.C.pure r
 
 theorem Host.hop6_for.up
@@ -66,7 +57,7 @@ theorem Host.hop6_for.up
   (destination : Std.U128)  :
     Up (fictionet_layer_ip.Host.hop6_for memoryMemoryInst self send destination) (Host.hop6_for memoryMemoryInst self send destination) := by
   have := @fictionet_layer_ip.Counted.Host.route6_for.up
-  have := @fictionet_layer_ip.Counted.Host.payload_max6.up
+  have := @fictionet_layer_ip.Counted.Host.finish_hop6.up
   unfold fictionet_layer_ip.Host.hop6_for Host.hop6_for
   count_walk
 
@@ -86,7 +77,7 @@ theorem Host.hop6_for.down
   (destination : Std.U128)  :
     Down (fictionet_layer_ip.Host.hop6_for memoryMemoryInst self send destination) (Host.hop6_for memoryMemoryInst self send destination) := by
   have := @fictionet_layer_ip.Counted.Host.route6_for.down
-  have := @fictionet_layer_ip.Counted.Host.payload_max6.down
+  have := @fictionet_layer_ip.Counted.Host.finish_hop6.down
   unfold fictionet_layer_ip.Host.hop6_for Host.hop6_for
   count_walk
 

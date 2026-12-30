@@ -118,7 +118,7 @@ def Host.revalidate_owed_loop
           pmtu4 := t6,
           address_limits := p3,
           route_limits := p4
-        } family «from» message.hop now
+        } family «from» message now
     match hop with
     | none =>
       let index1 ← index + 1#usize

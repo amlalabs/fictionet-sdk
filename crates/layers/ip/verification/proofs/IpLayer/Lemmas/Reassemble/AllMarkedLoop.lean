@@ -523,7 +523,7 @@ theorem reasm_new_spec
     (hs_cap : ∃ ss0, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref slots = ok ss0 ∧
       layout.slots.val ≤ ss0.length)
     (hb_cap : ∃ bs0, mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref octets = ok bs0 ∧
-      layout.slots.val * slotBytesNat layout.data_max.val ≤ bs0.length) :
+      layout.slots.val * slotBytesNat layout.data_max.val + slotBytesNat layout.data_max.val ≤ bs0.length) :
     ∀ (cfg : HostConfig), ∃ r, NewPost mem cfg octets slots layout r := by
   intro cfg
   obtain ⟨ss0, hss0, hss0_len⟩ := hs_cap
@@ -537,7 +537,7 @@ theorem reasm_new_spec
     hrefS s1 hs1_len
   obtain ⟨octets', bs', hloop⟩ :=
     new_loop_spec mem hlaws.2 layout.slots layout.data_max hdm halign layout.slots.val
-      0#usize octets bs0 (Nat.sub_le _ _) hbs0 hbs0_len (fun _ hj => by simp at hj)
+      0#usize octets bs0 (Nat.sub_le _ _) hbs0 (Nat.le_of_add_right_le hbs0_len) (fun _ hj => by simp at hj)
   let r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 :=
     { memory := octets'
       slots := backS s1

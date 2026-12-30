@@ -32,13 +32,15 @@ structure Place4 (b f : List UInt8) (offset length : Nat) : Prop where
   mf : v4MF f = decide (20 + offset + length < b.length)
   offset_eq : v4FragmentOffset f = offset / 8
   ttl : v4Ttl f = v4Ttl b
+  protocol : v4Protocol f = v4Protocol b
 
 theorem fragment4_place (b : List UInt8) {offset length : Nat} (low : offset < 65536) :
     Place4 b (fragment4 b offset length) offset length := by
   have ttl : v4Ttl b < 256 := Witness.byteAt_lt b 8
+  have protocol : v4Protocol b < 256 := Witness.byteAt_lt b 9
   have identification : v4Identification b < 65536 := beNat_lt b 4 2
   by_cases more : 20 + offset + length < b.length <;> constructor <;>
-    simp [fragment4, fragmentHeader4, v4Identification, v4ReservedFlag, v4DF, v4MF, v4FragmentOffset, v4Ttl, be16,
+    simp [fragment4, fragmentHeader4, v4Identification, v4ReservedFlag, v4DF, v4MF, v4FragmentOffset, v4Ttl, v4Protocol, be16,
         beNat,
       byteAt, natBytes, List.range_succ, more] at * <;> omega
 

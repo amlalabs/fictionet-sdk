@@ -39,20 +39,6 @@ theorem deviceTransmitExact_of_exactTxGrant (dev : D) (h : ExactTxGrant driver n
     DeviceTransmitExact driver dev now :=
   fun transmit enough => h dev _ _ _ transmit enough
 
-/-- Every `.Now` answer of Link's `header` adds at most `HEADER` (`14`) octets
-(`0` on bare IP, `14` on Ethernet), unconditionally for every `device_mtu`. -/
-theorem link_header_len_le_header {link headed : lm.State}
-    {frame : fictionet_interface_packets.Frame U32}
-    {offer : layer.Header fictionet_interface_frames.Device}
-    (h : lm.takes.LayerInst.header link frame = ok (.Now offer, headed)) :
-    offer.len.val ≤ HEADER.val := by
-  have read := LinkEffect.header_answer_of_ok lm.mem link headed frame (.Now offer) h
-  have run := (LinkEffect.header_effect lm.mem link frame (.Now offer)).mp read
-  cases run with
-  | bare _ _ _ => exact Nat.zero_le _
-  | v4 _ _ _ hv4 => cases hv4; exact le_rfl
-  | v6 _ _ _ _ hv6 => cases hv6; exact le_rfl
-
 /-- `HEADER + ipMaxPacketLen = 14 + 65535 = 65549 ≤ Usize.max` unconditionally
 on both 32-bit and 64-bit platforms. -/
 theorem header_plus_ip_max_le_usize_max :
@@ -110,7 +96,6 @@ theorem lower_step_outcomes {s out : stackOn! lm im} {dev deviceOut : D} {answer
 /-! ## Section 5: Real IP-bound specialization & `egressHistorySpec_of_socket_replay` bridge -/
 
 #print axioms deviceTransmitExact_of_exactTxGrant
-#print axioms link_header_len_le_header
 #print axioms header_plus_ip_max_le_usize_max
 #print axioms lower_step_ne_retry
 #print axioms lower_step_outcomes

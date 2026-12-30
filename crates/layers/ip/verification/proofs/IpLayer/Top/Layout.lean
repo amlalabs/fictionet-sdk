@@ -20,7 +20,8 @@ namespace IpLayerTop
 
 /-- The layout of `limits`. The data of a slot is a whole number of eight-octet blocks
 (RFC 791 section 3.2), and at most 65,536 octets. A slot takes 128 octets for a header, its
-data, and one octet for each block. A message has the data of a slot and an IPv6 header: the
+data, and one octet for each block. The reassembly arena has room for each slot and for one
+packet that stays inside the host. A message has the data of a slot and an IPv6 header: the
 longest Echo Reply has all the data of the longest datagram put back together (RFC 4443 section 4.2). -/
 structure LayoutOf (limits : memory.Limits) (layout : memory.Layout) : Prop where
   addresses4 : layout.addresses4 = limits.addresses4
@@ -31,11 +32,19 @@ structure LayoutOf (limits : memory.Limits) (layout : memory.Layout) : Prop wher
   slots : layout.slots = limits.slots
   data_max : layout.data_max.val = min limits.data_max.val 65536 / 8 * 8
   reassembly_bytes : layout.reassembly_bytes.val =
-    min (limits.slots.val * (128 + layout.data_max.val + (layout.data_max.val + 7) / 8)) Usize.max
+    min ((limits.slots.val + 1) * (128 + layout.data_max.val + (layout.data_max.val + 7) / 8)) Usize.max
   messages : layout.messages = limits.messages
   message_bytes : layout.message_bytes.val = layout.data_max.val + 40
   messages_bytes : layout.messages_bytes.val =
     min (limits.messages.val * layout.message_bytes.val) Usize.max
+
+/-- A count cut to `top` before it is multiplied gives the same product cut to `top`. -/
+private theorem min_mul_min {count size top : Nat} (some_ : 0 < size) :
+    min (min count top * size) top = min (count * size) top := by
+  rcases Nat.le_total count top with fits | over
+  · rw [Nat.min_eq_left fits]
+  · rw [Nat.min_eq_right over, Nat.min_eq_right (Nat.le_mul_of_pos_right top some_),
+      Nat.min_eq_right (over.trans (Nat.le_mul_of_pos_right count some_))]
 
 theorem layout_of {limits : memory.Limits} {layout : memory.Layout}
     (laid : memory.layout limits = ok layout) : LayoutOf limits layout := by
@@ -55,8 +64,8 @@ theorem layout_of {limits : memory.Limits} {layout : memory.Layout}
       slots := run.slotsEq
       data_max := by rw [run.data_max_val, capped]
       reassembly_bytes := by
-        rw [run.reassemblyBytesEq, CoreEffect.satMul_val, slotBytesCall, slotBytesVal]
-        rfl
+        rw [run.reassemblyBytesEq, CoreEffect.satMul_val, slotBytesCall, slotBytesVal, IpEffect.places_val]
+        exact min_mul_min (by unfold slotBytesNat; omega)
       messages := run.messagesEq
       message_bytes := run.message_bytes_val
       messages_bytes := by rw [run.messagesBytesEq, CoreEffect.satMul_val] }
@@ -79,7 +88,7 @@ theorem layout_answers (limits : memory.Limits) :
       routes4 := limits.routes4, routes6 := limits.routes6
       path_mtu_entries := limits.path_mtu_entries
       slots := limits.slots, data_max := dataMax
-      reassembly_bytes := CoreEffect.satMul limits.slots slotBytes
+      reassembly_bytes := CoreEffect.satMul (core.num.Usize.saturating_add limits.slots 1#usize) slotBytes
       messages := limits.messages, message_bytes := place
       messages_bytes := CoreEffect.satMul limits.messages place }
   have laid : memory.layout limits = ok layout :=
@@ -100,7 +109,7 @@ theorem ip_new_arenas_hold {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     (reassembly : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref arenas.reassembly = ok re)
     (messageBytes :
       mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref arenas.message_bytes = ok mb) :
-    limits.slots.val * (128 + layout.data_max.val + (layout.data_max.val + 7) / 8) ≤ re.length ∧
+    (limits.slots.val + 1) * (128 + layout.data_max.val + (layout.data_max.val + 7) / 8) ≤ re.length ∧
       limits.messages.val * layout.message_bytes.val ≤ mb.length := by
   cases IpEffect.ip_new_to_run mem config limits arenas (some ip) made with
   | created _ layoutCall fit _ _ _ _ _ _ _ _ _ =>

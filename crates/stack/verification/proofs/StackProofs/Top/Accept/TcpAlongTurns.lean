@@ -33,7 +33,8 @@ theorem TcpRowsStood.trans {reads : U64} {one two three : fictionet_layer_tcp.Tc
     (first : TcpRowsStood p reads one two) (second : TcpRowsStood p reads two three) : TcpRowsStood p reads one three :=
   ⟨first.1.trans second.1, fun counted => (first.2 counted).trans (second.2 ((first.2 counted).counted counted))⟩
 
-theorem _root_.StackGlue.Poll.TcpSocketsPolled.stood {reads : U64} {one two : p.TcpTable} (polled : TcpSocketsPolled p.tcp reads one two) :
+theorem _root_.StackGlue.Poll.TcpSocketsPolled.stood {reads : U64} {one two : p.TcpTable}
+    (polled : TcpSocketsPolled p.tcp reads one two) :
     TcpRowsStood p reads one.host two.host :=
   ⟨polled.numbers p.storage.tcpLayer, polled.chosen p.storage.tcpLayer⟩
 
@@ -50,12 +51,12 @@ private theorem stood_walk {isIp : Bool} {now : time.Instant} : EgressWalk p isI
   trans first second := ⟨second.1.trans first.1, fun bound =>
     (first.2 bound).trans (first.1 ▸ second.2 (first.1.symm ▸ bound))⟩
   moved clock host := ⟨clock, fun _ => by dsimp only; rw [host]; exact ⟨.refl _, fun _ => .refl _⟩⟩
+  settles ran := (ran.tcp_polled p.storage.tcpLayer.rows).stood
   tcp_step ran := let polled := tcp_step_polled p.storage.tcpLayer.rows ran
     ⟨polled.clock, fun bound => (polled.tcp bound).stood⟩
-  udp_step ran := EgressTcpPolled.stood
-    (.of_tcp (udp_step_keeps_clock ran) (udp_step_keeps_tcp _ p.driver p.tcp p.udp ran))
+  udp_step ran := (udp_step_tcp_polled p.storage.tcpLayer.rows ran).stood
   tcp_turn ran := (tcp_turn_polled p.storage.tcpLayer.rows ran).stood
-  udp_turn ran := let ⟨_, turns, _⟩ := udp_turn_to_run ran; (udp_turn_run_polled turns).stood
+  udp_turn ran := let ⟨_, turns, _⟩ := udp_turn_to_run ran; (udp_turn_run_polled p.storage.tcpLayer.rows turns).stood
   turn ran := (turn_polled p.storage.tcpLayer.rows ran).stood
   round {_ _ _ _ advance} ran := by
     have polled := egress_round_polled p.storage.tcpLayer.rows ran

@@ -29,16 +29,19 @@ theorem stray_refused {q q' : Whole.State} {e : IpNativeRoutedEv} (some_ : whole
     (config : (hostWith q).hostConfig settings = start.hostConfig settings) (made : q'.owed = q.owed ++ [stray]) :
     ¬ RoutedOwn settings (hostWith q) (hostWith q') e := by
   intro routed
-  obtain ⟨now, -, first⟩ := routed some_ [stray] made stray (List.mem_singleton.mpr rfl)
-  rw [ite_eq_right (by decide), nothing, hostConfigTaking_none, config] at first
-  change OrderedFirstHopWithStatic _ [] [] q.paths now _ _ at first
-  rw [paths] at first
+  obtain ⟨now, -, host, seen, first⟩ := routed some_ [stray] made stray (List.mem_singleton.mpr rfl)
+  replace seen := seen.resolve_right fun six => absurd six.1 (by decide)
+  rw [nothing, hostConfigTaking_none, config] at seen
+  have routers : defaultGateways host false = defaultGateways (start.hostConfig settings) false := by
+    rw [seen, seenBy]; split <;> rfl
+  change OrderedFirstHopWithStatic host [] [] q.paths now _ _ at first
+  rw [ite_eq_right (by decide), paths] at first
   generalize there : stray.nextHop = hop at first
   cases first with
-  | onLink here => exact absurd here (by decide +kernel)
+  | onLink => exact absurd there (by decide)
   | cached e _ found => cases found
   | static4 router _ _ _ row => exact nomatch row
   | static6 _ six => cases six
-  | byDefault _ _ _ _ listed => exact absurd listed (by subst there; decide +kernel)
+  | byDefault _ _ _ _ listed => exact absurd (routers ▸ listed) (by subst there; decide +kernel)
 
 end StackGlue.Poll

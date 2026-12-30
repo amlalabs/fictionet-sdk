@@ -33,7 +33,7 @@ theorem keepsProgram_setIpAddrs {p : PublicProfile} {before : p.State} {s : Sett
     · cases no
   | true =>
   obtain ⟨_, -, heard⟩ := StackEffect.set_ip_addrs_taken ran
-  intro n m nx seen g told r step items tcpNow stands saw valid reached ofRun read tells placed clock
+  intro n m nx seen g told r step items tcpNow stands saw ⟨_, _, valid, _, _, _⟩ reached ofRun read tells placed clock
   have shown := ofRun.shown
   obtain rfl : told = g := tells.2.2 (by rw [shown.said]; rfl)
   have up : setsTcpClock (shownBy (.setIpAddrs (p := p) (before := before) cidrs true next nextSockets ran)) = true := rfl

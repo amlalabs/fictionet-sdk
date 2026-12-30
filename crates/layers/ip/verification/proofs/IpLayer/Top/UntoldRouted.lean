@@ -43,14 +43,14 @@ private theorem owed_keeps {run : Result (Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)}
     KeepsRouting host after := by
   rw [ran, Std.bind_ok, ok.injEq] at frame
   rw [frame]
-  exact ⟨by constructor <;> rfl, rfl⟩
+  exact ⟨by constructor <;> rfl, rfl, rfl⟩
 
 private theorem paths_keep {run : Result (Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)}
     (frame : run = Std.bind run fun r => ok (withPaths host (hostPaths r))) (ran : run = ok after) :
     KeepsRouting host after := by
   rw [ran, Std.bind_ok, ok.injEq] at frame
   rw [frame]
-  exact ⟨by constructor <;> rfl, rfl⟩
+  exact ⟨by constructor <;> rfl, rfl, rfl⟩
 
 /-- A transport's refusal of a datagram keeps every next hop. -/
 theorem refused_routing {why} (run : (Takes mem).refused ip now why = ok next) :
@@ -71,7 +71,7 @@ theorem refused_routing {why} (run : (Takes mem).refused ip now why = ok next) :
       cases Library.ok_inj run
       first
       | exact (tick_keeps tick).trans (owed_keeps (v6_refused_owed _ _ _ _ _ _ (IpLayerMoves.host_tick_reached tick)) told)
-      | exact (tick_keeps tick).trans (owed_keeps (v4_refused_owed _ _ _ _ _ _ (IpLayerMoves.host_tick_reached tick)) told)
+      | exact (tick_keeps tick).trans (owed_keeps (v4_refused_owed _ _ _ _ _ _ _ (IpLayerMoves.host_tick_reached tick)) told)
 
 /-- The end of a datagram IP held keeps every next hop. -/
 theorem release_routing {refused : Option (Option Refused)}
@@ -90,7 +90,7 @@ theorem release_routing {refused : Option (Option Refused)}
     obtain ⟨⟨_, _⟩, tick, told⟩ := Library.bind_ok_inv told
     simp only [Std.uncurry_apply_pair] at told
     split at told
-    · exact (tick_keeps tick).trans (owed_keeps (v4_refused_owed _ _ _ _ _ _ (IpLayerMoves.host_tick_reached tick)) told)
+    · exact (tick_keeps tick).trans (owed_keeps (v4_refused_owed _ _ _ _ _ _ _ (IpLayerMoves.host_tick_reached tick)) told)
     · exact (tick_keeps tick).trans (owed_keeps (v6_refused_owed _ _ _ _ _ _ (IpLayerMoves.host_tick_reached tick)) told)
   · cases Library.ok_inj told; exact .refl _
 

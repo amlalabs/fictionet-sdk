@@ -1,4 +1,5 @@
-import StackProofs.Acceptance.OnMemory
+import IpLayer.Top.Offered
+import StackProofs.Lemmas.Driven.IpMemory
 import StackProofs.Top.Glue.PollEgressIpClockLeaves
 import StackProofs.Effect.Stack.SyncLinkDue
 import StackProofs.Effect.Tx.Memory
@@ -92,7 +93,7 @@ private theorem nativePrepareIp_plan {entry staged : stackOn! lm im} {plan : tx.
         · rw [ite_eq_right short] at length
           cases Library.ok_inj length
           exact le_refl _
-      have front := ip_prepare_some_front ipPrepare
+      have front := IpLayerTop.ip_prepare_some_front StackDriven.ipMem_laws ipPrepare
       refine ⟨⟨ipHeader, linkHdr, ?_, ?_, ?_, rfl, rfl, ?_⟩, ?_, padding, clock⟩
       · rw [writtenIpEq]
         exact ipPrepare
@@ -186,13 +187,5 @@ theorem native_prepare_lower_owed_plan_with_entry
       rw [ite_eq_right Bool.false_ne_true] at run
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       cases (Library.ok_pair_inj run).1
-
-/-- When the actual lower scheduler selects an IP plan, its successful IP
-preparation determines the actual staged FIFO head and Link header. -/
-theorem native_prepare_lower_owed_plan {before staged : stackOn! lm im} {plan : tx.IpOnlyPlan}
-    (run : tx.Stack.prepare_lower lm.mem im.mem before = ok (some (.Ip plan), staged)) :
-    ∃ entry, NativeOwedPreparedPlan entry staged plan := by
-  obtain ⟨entry, prepared, _⟩ := native_prepare_lower_owed_plan_with_entry run
-  exact ⟨entry, prepared⟩
 
 end StackGlue.Poll

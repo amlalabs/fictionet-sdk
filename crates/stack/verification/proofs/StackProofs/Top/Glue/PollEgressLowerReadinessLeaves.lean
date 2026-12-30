@@ -1,3 +1,4 @@
+import StackProofs.Effect.Iface.TurnBack
 import StackProofs.Top.Glue.IpWrapReading
 import StackProofs.Top.Glue.PollIpExpireStep
 import LinkLayer.Top.ClockBound
@@ -238,11 +239,15 @@ theorem lower_step_nothing_ready {driver : device.Device D} {now : time.Instant}
     LowerStackReady next ∧ next.last_now = s.last_now :=
   lower_step_keeps_ready step hr
 
-/-- Ending the reassemblies at the stack's own clock keeps the stack ready. -/
-theorem LowerStackReady.expire {s : stackOn! lm im} {ip : StackEffect.StackIp im} (ready : LowerStackReady s)
-    (ended : fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem im) s.ip s.last_now = ok ip) :
-    LowerStackReady { s with ip } :=
-  { ready with ipClock := (ip_expire_keeps ended ready.ipClock (Nat.min_le_left ..)).1 }
+/-- What IP owes the host itself, settled at the stack's own clock, keeps the stack ready. -/
+theorem LowerStackReady.settles {U : Type} {above : Upper U} {s s' : stackOn! lm im} {upper upper' : U} (ready : LowerStackReady s)
+    (settles : StackEffect.Tx.SettlesInside above s upper s' upper') : LowerStackReady s' ∧ s'.last_now = s.last_now := by
+  have clock : s'.ip.host.now.val ≤ s.last_now.val :=
+    settles.keeps_ip (Kept := fun ip => ip.host.now.val ≤ s.last_now.val)
+      (fun call held => call.kept.late.trans (max_le held le_rfl))
+      (fun ended held => (ip_expire_keeps ended held (Nat.min_le_left ..)).1) ready.ipClock
+  rw [settles.beside]
+  exact ⟨{ ready with ipClock := clock }, rfl⟩
 
 /-- Every returned `LowerDrain` preserves `LowerStackReady` and `last_now`
 unconditionally. -/
@@ -268,7 +273,7 @@ theorem prepare_tcp_ip_keeps_ready
     LowerStackReady st' ∧ st'.last_now = st.last_now := by
   cases StackEffect.Tx.PrepareTcpIp.of_run h with
   | idle _ => exact ⟨hr, rfl⟩
-  | emit _ _ _ | never _ _ _ => exact ⟨ready_turn hr, rfl⟩
+  | emit _ _ _ | never _ _ _ | inside _ _ _ => exact ⟨ready_turn hr, rfl⟩
   | later _ _ asked _ =>
     exact ⟨⟨hr.linkDue, hr.linkClock, by rw [ip_want_keeps_now asked]; exact hr.ipClock⟩, rfl⟩
 
@@ -330,7 +335,7 @@ theorem prepare_tcp_eth_keeps_ready
     exact ⟨ready_turn hrL, rfl⟩
   | later _ _ hw _ =>
     exact ⟨⟨hr.linkDue, hr.linkClock, by rw [ip_want_keeps_now hw]; exact hr.ipClock⟩, rfl⟩
-  | never _ _ _ => exact ⟨ready_turn hr, rfl⟩
+  | never _ _ _ | inside _ _ _ => exact ⟨ready_turn hr, rfl⟩
 
 /-- `tx.Stack.emit_tcp_ip` preserves `LowerStackReady` and `last_now`. -/
 theorem emit_tcp_ip_keeps_ready
@@ -386,6 +391,16 @@ theorem emit_tcp_eth_keeps_ready
     · cases (Library.ok_pair_inj h).1; exact ⟨ready_turn h1.1, h1.2⟩
   · cases (Library.ok_pair_inj h).1; exact ⟨ready_turn hr, rfl⟩
 
+/-- A turn that takes in a packet of the host leaves the stack ready. -/
+private theorem turn_back_tcp_keeps_ready {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    {s s' : ifaceOn! lm im} {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {plan : tx.IpPlan}
+    {went : iface.Went} (back : StackEffect.Iface.TurnBackTcp tcp udp s set plan went s' set') (hr : LowerStackReady s.stack) :
+    LowerStackReady s'.stack ∧ s'.now = s.now ∧ s'.stack.last_now = s.stack.last_now := by
+  have clock := back.keeps_ip (Kept := (·.host.now.val ≤ s.stack.last_now.val))
+    (fun call held => call.kept.late.trans (max_le held le_rfl)) hr.ipClock
+  obtain ⟨_, _, _, rfl⟩ := back.beside
+  exact ⟨⟨hr.linkDue, hr.linkClock, clock⟩, rfl, rfl⟩
+
 /-- Every returned `InterfaceOf.tcp_step` preserves `LowerStackReady`, `now`,
 and `stack.last_now` unconditionally. -/
 theorem tcp_step_keeps_ready (isIp : Bool) (driver : device.Device D)
@@ -403,6 +418,11 @@ theorem tcp_step_keeps_ready (isIp : Bool) (driver : device.Device D)
     obtain ⟨hr1, hn1⟩ := prepare_tcp_ip_keeps_ready tcp.fictionet_layer_tcpmemoryMemoryInst hprep hr
     cases tis with
     | None | Retry => simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact ⟨hr1, rfl, hn1⟩
+    | Local _ =>
+      obtain ⟨⟨_, _, _⟩, turned, step⟩ := Library.bind_ok_inv step
+      cases Library.ok_inj step
+      obtain ⟨ready, now, clock⟩ := turn_back_tcp_keeps_ready (.of_run turned) hr1
+      exact ⟨ready, now, clock.trans hn1⟩
     | Emit _ =>
       obtain ⟨⟨_, st2, _, _⟩, hsend, step⟩ := Library.bind_ok_inv step; simp only [Std.uncurry_apply_pair] at step
       cases StackEffect.Tx.SendTcpIp.of_run hsend with
@@ -417,6 +437,11 @@ theorem tcp_step_keeps_ready (isIp : Bool) (driver : device.Device D)
     obtain ⟨hr1, hn1⟩ := prepare_tcp_eth_keeps_ready tcp.fictionet_layer_tcpmemoryMemoryInst hprep hr
     cases tes with
     | None | Retry => simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact ⟨hr1, rfl, hn1⟩
+    | Local _ =>
+      obtain ⟨⟨_, _, _⟩, turned, step⟩ := Library.bind_ok_inv step
+      cases Library.ok_inj step
+      obtain ⟨ready, now, clock⟩ := turn_back_tcp_keeps_ready (.of_run turned) hr1
+      exact ⟨ready, now, clock.trans hn1⟩
     | Emit _ =>
       obtain ⟨⟨_, st2, _, _⟩, hsend, step⟩ := Library.bind_ok_inv step; simp only [Std.uncurry_apply_pair] at step
       cases StackEffect.Tx.SendTcpEth.of_run hsend with
@@ -448,7 +473,7 @@ theorem prepare_udp_ip_keeps_ready
     LowerStackReady st' ∧ st'.last_now = st.last_now := by
   cases StackEffect.Tx.PrepareUdpIp.of_run h with
   | idle _ => exact ⟨hr, rfl⟩
-  | emit _ _ _ | never _ _ _ => exact ⟨ready_turn hr, rfl⟩
+  | emit _ _ _ | never _ _ _ | inside _ _ _ => exact ⟨ready_turn hr, rfl⟩
   | later _ _ asked _ =>
     exact ⟨⟨hr.linkDue, hr.linkClock, by rw [ip_want_keeps_now asked]; exact hr.ipClock⟩, rfl⟩
 
@@ -499,14 +524,9 @@ theorem prepare_udp_eth_keeps_ready
       ⟨by simpa [StackDueOk, hld, hla] using hr.linkDue,
        by rw [LinkLayerTop.ClockBound.send_to hto]; exact hr.linkClock, hr.ipClock⟩
     exact ⟨ready_turn hrL, rfl⟩
-  | @later _ _ _ ip0 _ _ hhdr hw _ =>
-    have hip0 : ip0 = st.ip := ip_header_keeps_ip hhdr
-    subst hip0
+  | later _ _ hw _ =>
     exact ⟨⟨hr.linkDue, hr.linkClock, by rw [ip_want_keeps_now hw]; exact hr.ipClock⟩, rfl⟩
-  | @never _ _ _ ip0 _ _ hhdr _ =>
-    have hip0 : ip0 = st.ip := ip_header_keeps_ip hhdr
-    subst hip0
-    exact ⟨ready_turn hr, rfl⟩
+  | never _ _ _ | inside _ _ _ => exact ⟨ready_turn hr, rfl⟩
 
 /-- `tx.Stack.emit_udp_ip` preserves `LowerStackReady` and `last_now`. -/
 theorem emit_udp_ip_keeps_ready
@@ -556,6 +576,16 @@ theorem emit_udp_eth_keeps_ready
     · cases (Library.ok_pair_inj h).1; exact ⟨ready_turn h1.1, h1.2⟩
   · cases (Library.ok_pair_inj h).1; exact ⟨ready_turn hr, rfl⟩
 
+/-- A turn that takes in a packet of the host leaves the stack ready. -/
+private theorem turn_back_udp_keeps_ready {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    {s s' : ifaceOn! lm im} {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {plan : tx.IpPlan}
+    {went : iface.Went} (back : StackEffect.Iface.TurnBackUdp tcp udp s set plan went s' set') (hr : LowerStackReady s.stack) :
+    LowerStackReady s'.stack ∧ s'.now = s.now ∧ s'.stack.last_now = s.stack.last_now := by
+  have clock := back.keeps_ip (Kept := (·.host.now.val ≤ s.stack.last_now.val))
+    (fun call held => call.kept.late.trans (max_le held le_rfl)) hr.ipClock
+  obtain ⟨_, _, _, rfl⟩ := back.beside
+  exact ⟨⟨hr.linkDue, hr.linkClock, clock⟩, rfl, rfl⟩
+
 /-- Every returned `InterfaceOf.udp_step` preserves `LowerStackReady`, `now`,
 and `stack.last_now` unconditionally. -/
 theorem udp_step_keeps_ready (isIp : Bool) (driver : device.Device D)
@@ -573,6 +603,11 @@ theorem udp_step_keeps_ready (isIp : Bool) (driver : device.Device D)
     obtain ⟨hr1, hn1⟩ := prepare_udp_ip_keeps_ready udp.fictionet_layer_udpmemoryMemoryInst hprep hr
     cases uis with
     | None | Retry => simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact ⟨hr1, rfl, hn1⟩
+    | Local _ =>
+      obtain ⟨⟨_, _, _⟩, turned, step⟩ := Library.bind_ok_inv step
+      cases Library.ok_inj step
+      obtain ⟨ready, now, clock⟩ := turn_back_udp_keeps_ready (.of_run turned) hr1
+      exact ⟨ready, now, clock.trans hn1⟩
     | Emit _ =>
       obtain ⟨⟨_, st2, _, _⟩, hsend, step⟩ := Library.bind_ok_inv step; simp only [Std.uncurry_apply_pair] at step
       cases StackEffect.Tx.SendUdpIp.of_run hsend with
@@ -587,6 +622,11 @@ theorem udp_step_keeps_ready (isIp : Bool) (driver : device.Device D)
     obtain ⟨hr1, hn1⟩ := prepare_udp_eth_keeps_ready udp.fictionet_layer_udpmemoryMemoryInst hprep hr
     cases ues with
     | None | Retry => simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact ⟨hr1, rfl, hn1⟩
+    | Local _ =>
+      obtain ⟨⟨_, _, _⟩, turned, step⟩ := Library.bind_ok_inv step
+      cases Library.ok_inj step
+      obtain ⟨ready, now, clock⟩ := turn_back_udp_keeps_ready (.of_run turned) hr1
+      exact ⟨ready, now, clock.trans hn1⟩
     | Emit _ =>
       obtain ⟨⟨_, st2, _, _⟩, hsend, step⟩ := Library.bind_ok_inv step; simp only [Std.uncurry_apply_pair] at step
       cases StackEffect.Tx.SendUdpEth.of_run hsend with

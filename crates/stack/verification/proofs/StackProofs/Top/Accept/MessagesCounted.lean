@@ -1,9 +1,10 @@
 import StackProofs.Top.Glue.PollNetStartInterface
 import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Accept.CallsLeaveIp
-import StackProofs.Top.Accept.MessagesBrought
+import StackProofs.Top.Accept.FramesTell
 import StackProofs.Top.Accept.RunFrames
 import StackProofs.Top.Accept.SettingsTold
+import StackProofs.Top.Accept.SingleFrame
 import StackProofs.Top.Glue.PollIpIdle
 import StackProofs.Top.Glue.PollIpNoWaitKept
 import StackProofs.Top.Glue.PollNativeErrorsCounted4Start
@@ -41,24 +42,6 @@ theorem rx_frames_unique {D : Type} {driver : device.Device D} {now : time.Insta
       obtain rfl := Library.ok_inj (release.symm.trans release')
       rw [ih rest]
 
-/-- The one frame that `poll_ingress_single` reads is what the device lends. -/
-private theorem single_frame_unique {before after after' : p.State} {timestamp eff eff' : time.Instant}
-    {timed cfg timed' cfg' : p.Iface} {acquiring active acquiring' active' : Bool} {ready ready' : p.State}
-    {frame frame' : Option (Slice U8)} {answer answer' : iface.PollIngressSingleResult}
-    (one : IngressSingleRun p.driver p.tcp p.udp timestamp before eff timed cfg acquiring active ready frame answer after)
-    (two : IngressSingleRun p.driver p.tcp p.udp timestamp before eff' timed' cfg' acquiring' active' ready' frame' answer' after') :
-    frame = frame' := by
-  have lends {acquiring active} {ready : p.State} {frame answer out}
-      (receive : IngressSingleReceive p.driver p.tcp p.udp acquiring active eff ready frame answer out) :
-      ∃ dev, p.driver.receive ready.dev eff = ok (frame, dev) := by
-    cases receive with | empty receive | frame receive => exact ⟨_, receive⟩
-  obtain ⟨rfl, -⟩ := Library.ok_pair_inj (one.advance.symm.trans two.advance)
-  obtain ⟨_, first⟩ := lends one.receive
-  obtain ⟨_, second⟩ := lends two.receive
-  rw [one.device] at first
-  rw [two.device] at second
-  exact (Library.ok_pair_inj (first.symm.trans second)).1
-
 /-- **After every public call on bare IP** the frames that came tell of IP, with those that the call read. -/
 theorem PublicCall.frames_after {before after : p.State} {m : PublicModel p} (call : PublicCall p before after)
     (reached : PublicReached p before m) (bare : before.ifaceState.stack.link.medium = .Ip) {rx : List (Slice U8)}
@@ -72,9 +55,9 @@ theorem PublicCall.frames_after {before after : p.State} {m : PublicModel p} (ca
     rw [List.map_nil, List.append_nil]
     obtain ⟨same, kept⟩ := left
     simp only [heldByIp, Prod.mk.injEq] at same
-    obtain ⟨limit, host, reasm⟩ := same
-    exact fun whole => have ⟨errors, brought, waits⟩ := held whole
-      ⟨by rw [limit]; exact errors, .step (.inl (congrArg Prod.snd host)) (fun _ => by rw [reasm]; exact id) brought, kept waits⟩
+    obtain ⟨limit, -⟩ := same
+    exact fun whole => have ⟨errors, waits⟩ := held whole
+      ⟨by rw [limit]; exact errors, kept waits⟩
   have shown (frames : List (Slice U8)) (writes : List (DeviceTransmitFrame p.D))
       (events : rx.map PublicDeviceEvent.received ++ tx.map .transmitted = frames.map .received ++ writes.map .transmitted) :
       rx = frames := by
@@ -130,9 +113,7 @@ theorem FramesHeld.start {initial : p.State} (start : PublicNetStart p initial) 
   intro _ _
   rw [none_, start.iface]
   have made := iface_new_initial_facts _ _ _ _ _ _ _ _ _ start.ifaceNew
-  obtain ⟨no, free⟩ := made.ip_brought_none
-  exact ⟨(errorsCounted_of_iface_new start.ifaceNew 0).within,
-    ⟨fun r is => (Option.some_ne_none r (is.symm.trans no)).elim, fun i here => free i here.used⟩, made.ip_no_wait⟩
+  exact ⟨(errorsCounted_of_iface_new start.ifaceNew 0).within, made.ip_no_wait⟩
 
 /-- **After every public call** the frames of the ledger tell of IP. -/
 theorem FramesHeld.step {before after : p.State} {m next : PublicModel p} {call : PublicCall p before after}

@@ -10,7 +10,7 @@ public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Refused
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.v6_ICMP6
-public import FictionetLayerIp.Groups.v6_report
+public import FictionetLayerIp.Groups.v6_Report6
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

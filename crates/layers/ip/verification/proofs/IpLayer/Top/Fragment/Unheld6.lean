@@ -25,13 +25,13 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
 
 /-- The destination of the packet is an address of the machine. -/
 private theorem _root_.IpLayerV6.Packet6.to_ {cast : fictionet_interface_packets.LinkCast}
-    (packet : Packet6 k entry cast made) : ∃ destination : U128,
+    (packet : IpLayerV6.Packet6 k entry cast made) : ∃ destination : U128,
       destination6 (wire made.val) = natBytes 16 destination.val :=
   ⟨⟨_⟩, (natBytes_destination6 (by simpa [wire_length] using packet.long)).symm⟩
 
 variable (held : HeldAt k entry stx sty) (at_ : RoutedAt mem c₀ h { s with reasm := free } sty)
   (again : callNow now = now) (clock : s.host.now = now) (aged : sty.q.aged = now.val)
-  (into : Made6 mem tables r i k others slot true made r1) (packet : Packet6 k entry slot.cast made)
+  (into : Made6 mem tables r i k others slot true made r1) (packet : IpLayerV6.Packet6 k entry slot.cast made)
   (frees : reasm.Reassembly.free mem r1 i = ok free) (reads : v6.held slot.cast made = ok none)
   (addressed : Addressed6 (hostConfigTaking h.host (sty.takenFor6 c₀ now (wire made.val))) (wire made.val))
 include held at_ clock aged into packet frees reads addressed

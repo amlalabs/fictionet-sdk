@@ -79,6 +79,7 @@ pub fn lower(s: &mut HostStack, fill: u8) -> Option<Vec<u8>> {
 pub fn tcp_step<M: TcpRows>(s: &mut HostStack, tcp: &mut Tcp<M>, fill: u8) -> Went {
     if s.is_ip_medium() {
         match s.prepare_tcp_ip(tcp) {
+            TcpIpStep::Local(_) => panic!("nothing here goes to the host itself"),
             TcpIpStep::Emit(plan) => {
                 Went::Frame(frame_of(plan.total, fill, |f| s.emit_tcp_ip(tcp, &plan, f)))
             }
@@ -87,6 +88,7 @@ pub fn tcp_step<M: TcpRows>(s: &mut HostStack, tcp: &mut Tcp<M>, fill: u8) -> We
         }
     } else {
         match s.prepare_tcp_eth(tcp) {
+            TcpEthStep::Local(_) => panic!("nothing here goes to the host itself"),
             TcpEthStep::Emit(plan) => Went::Frame(frame_of(plan.frame_len, fill, |f| {
                 s.emit_tcp_eth(tcp, &plan, f);
             })),
@@ -100,6 +102,7 @@ pub fn tcp_step<M: TcpRows>(s: &mut HostStack, tcp: &mut Tcp<M>, fill: u8) -> We
 pub fn udp_step<M: UdpRows>(s: &mut HostStack, udp: &mut Udp<M>, fill: u8) -> Went {
     if s.is_ip_medium() {
         match s.prepare_udp_ip(udp) {
+            UdpIpStep::Local(_) => panic!("nothing here goes to the host itself"),
             UdpIpStep::Emit(plan) => {
                 Went::Frame(frame_of(plan.total, fill, |f| s.emit_udp_ip(udp, &plan, f)))
             }
@@ -108,6 +111,7 @@ pub fn udp_step<M: UdpRows>(s: &mut HostStack, udp: &mut Udp<M>, fill: u8) -> We
         }
     } else {
         match s.prepare_udp_eth(udp) {
+            UdpEthStep::Local(_) => panic!("nothing here goes to the host itself"),
             UdpEthStep::Emit(plan) => Went::Frame(frame_of(plan.frame_len, fill, |f| {
                 s.emit_udp_eth(udp, &plan, f);
             })),

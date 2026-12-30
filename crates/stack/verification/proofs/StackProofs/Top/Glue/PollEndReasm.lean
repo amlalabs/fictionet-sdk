@@ -34,6 +34,7 @@ theorem reasmKeeper {im : IpMemory} (clock : Nat) : IpSendKeeper (im := im) (Rea
   path_mtu_clock _ later := later.same rfl
   want ran later := later.same (want_reasm ran)
   wrap ran later := later.same (wrap_reasm ran)
+  inside _ later := later
 
 variable {p : PublicProfile} {now : time.Instant} {isIp udpEmpty : Bool}
 
@@ -58,34 +59,18 @@ theorem reasm_steps_keep :
   lookups := fun ⟨_, _, same, heard⟩ later => by
     subst same
     exact heard.elim (· ▸ later) fun ran => later.same (by rw [unblocked_shape ran])
-  expire ran later := later.expire StackDriven.ipMem_laws ran
+  settle settles later := by
+    rw [settles.beside]
+    exact settles.keeps_ip (Kept := (ReasmLater (ipMem p.ip) · _)) (fun _ later => later)
+      (fun ran later => later.expire StackDriven.ipMem_laws ran) later
 
-/-- After the end of the reassemblies past their deadline. -/
-theorem PublicLoopState.expired {s : p.State} {ip : StackEffect.StackIp p.ip} (here : PublicLoopState p isIp s)
-    (ran : fictionet_layer_ip.Ip.expire (ipMem p.ip) s.ifaceState.stack.ip s.ifaceState.stack.last_now = ok ip) :
-    ReasmSettled { s.ifaceState.stack with ip } := by
-  obtain ⟨_, at_, _⟩ := here
-  obtain ⟨_, _, _, _, _, _, live⟩ := at_.ipRel.1
-  have clock := at_.lower.ready.ipClock
-  have early := at_.clock_early
-  have most : U64.max = 18446744073709551615 := by simp [U64.max, U64.numBits]
-  have now_ : (Machines.callNow s.ifaceState.stack.last_now).val = s.ifaceState.stack.last_now.val := by
-    rw [Machines.callNow_val]; omega
-  have later := live.routedAt.expire_later (by omega) (by omega) ran
-  rwa [now_] at later
-
-/-- After a drain that goes on. -/
-theorem PublicLoopState.drained_reasm (laws : PublicPollStepLaws p) {s : p.State} {stack : stackOn! p.link p.ip} {dev : p.D}
-    {marked changed : Bool} (here : PublicLoopState p isIp s)
-    (run : LowerDrain p.driver now s.ifaceState.stack s.dev marked stack dev true changed) : ReasmSettled stack := by
-  obtain ⟨_, waits⟩ := drained_rests ip_rest_kept laws (s := s.ifaceState) run rfl here
-  obtain ⟨_, at_, _⟩ := here.lower_drain laws (s := s.ifaceState) (set := s.sockets) run
-  obtain ⟨_, _, _, _, _, _, live⟩ := at_.ipRel.1
-  have early := at_.clock_early
-  have later := waits.reasm_later live.routedAt
-  have now_ : (Machines.callNow stack.last_now).val = stack.last_now.val := by
-    rw [Machines.callNow_val]; dsimp only at early; omega
-  rwa [now_] at later
+/-- Once what IP owes the host itself is settled, also when there was nothing to settle. -/
+theorem PublicLoopState.settled_reasm (laws : PublicPollStepLaws p) {s settled : p.State} (here : PublicLoopState p isIp s)
+    (settles : PhaseSettles p.tcp p.udp s settled) : ReasmSettled settled.ifaceState.stack := by
+  obtain ⟨m, at_, synced, _⟩ := here
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, there, _, _, ⟨_, owes, _⟩, _⟩ := laws.inside settles m at_ synced
+  obtain ⟨_, _, _, _, _, _, live⟩ := there.ipRel.1
+  exact live.routedAt.reasm_later owes.later
 
 /-- **No reassembly is due where the loop ends**, also when a step of it answered Full. -/
 theorem egress_loop_reasm_later (laws : PublicPollStepLaws p) {start out : p.State} {before changed noFull : Bool}
@@ -94,19 +79,19 @@ theorem egress_loop_reasm_later (laws : PublicPollStepLaws p) {start out : p.Sta
   have steps := reasm_steps_keep (p := p) (isIp := isIp) (now := now)
   (run.settles laws here (Settled := fun s => ReasmSettled s.ifaceState.stack) (fun _ _ => {
     lower := fun _ later ran => steps.lower_step ran later
-    drained := fun here _ => here.drained_reasm laws
+    drained := fun _ later drain => steps.drain drain later
     pull := fun later _ => later
     pullTurn := fun later _ => later
     quiet := fun later _ => later
     turn := fun _ later _ ran => have kept := steps.turn ran later; ⟨kept, fun _ => kept⟩
-    expire := fun later ran => later.expire StackDriven.ipMem_laws ran })
+    inside := fun here _ settles => here.settled_reasm laws settles })
     { lookups := fun turned later => by
         cases turned with
         | turn => exact later
         | told _ heard => exact later.same (by rw [unblocked_shape heard])
       textWaits := fun _ later => later
       runTimers := fun _ later => later }
-    (fun here => here.expired) (fun here => here.drained_reasm laws)).2
+    fun here => here.settled_reasm laws).2
 
 theorem ipNativeUnifiedRel_none_due {im : IpMemory} {c₀ : fictionet_layer_ip.Config} {e4₀ : List fictionet_layer_ip.Cidr4}
     {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {ctor : FictionetSpec.Ip.Host.Whole.State → Prop}

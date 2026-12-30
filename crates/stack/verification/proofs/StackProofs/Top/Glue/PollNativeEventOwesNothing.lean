@@ -21,7 +21,7 @@ namespace StackGlue.Poll
 theorem ipNativeRoutedStep_owes_nothing {c₀ : Config} {st st' : IpEvolvedState}
     {e : IpNativeRoutedEv} (step : IpNativeRoutedStep c₀ st e st') (made : owedMade e = [])
     {more : List StackBoundary.Frame} (added : st'.q.owed = st.q.owed ++ more) : more = [] := by
-  have size := (ipNativeRoutedStep_owed step).length_le
+  have size := (ipNativeRoutedStep_stays step).length_le
   rw [made, added] at size
   simp only [List.map_append, List.length_append, List.length_map, List.append_nil] at size
   exact List.eq_nil_of_length_eq_zero (by omega)

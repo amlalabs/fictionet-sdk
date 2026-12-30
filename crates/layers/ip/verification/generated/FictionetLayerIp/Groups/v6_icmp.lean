@@ -13,10 +13,10 @@ public import FictionetProtoIp.Groups.ipv6_decode
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.v6_MTU_MIN
+public import FictionetLayerIp.Groups.v6_echo
 public import FictionetLayerIp.Groups.v6_quoted
 public import FictionetLayerIp.Groups.v6_error_kind
 public import FictionetLayerIp.Groups.v6_message_of
-public import FictionetLayerIp.Groups.v6_echo
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

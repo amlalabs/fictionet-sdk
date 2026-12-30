@@ -1,6 +1,5 @@
 import IpLayer.Effect.Constants
-import IpLayer.Top.Admission.Words4
-import IpLayer.Top.Multicast.IgmpPacketRead
+import IpLayer.Top.Multicast.OneMessage
 import IpLayer.Top.Runs.OwedHops4
 
 /-! # The message of a group call goes to the group it names
@@ -15,15 +14,6 @@ open fictionet_layer_ip IpLayerWire IpLayerMulticast
 set_option autoImplicit false
 
 namespace IpLayerTop
-
-private theorem igmpPacket_dst (kind : igmp.Kind) (notQuery : kind ≠ .Query) (src dst group : U32) :
-    v4Dst (igmpPacket (igmpKindOf kind) src dst group) = dst.val := by
-  obtain ⟨d, read⟩ := igmpPacket_read kind notQuery src dst group
-  have long : 20 ≤ (igmpPacket (igmpKindOf kind) src dst group).length := by rw [igmpPacket_length]; decide
-  have octets := (meaning4_reads read.encodes.2.2.2.2).2.2.1
-  rw [read.destination, destination4, slice4_word (by omega) (wireDestination4_val _)] at octets
-  rw [← wireDestination4_val]
-  exact natBytes4_inj _ _ (UScalar.hBounds _) dst.hBounds octets
 
 /-- An IPv4 message of a group call goes to the group it names. -/
 theorem MulticastCall.frameFrom_hop4 {call : MulticastCall} {mtu : Usize} {old4 new4 : List U32} {old6 new6 : List U128}
@@ -64,6 +54,6 @@ theorem OwedHops4.group {c₀ : Config} {log : List IpNativeRoutedEv} {st st' : 
   have goes := fun f inside (four : Owed4 f) => step.group_hop4 (f := f) inside four.version
   obtain ⟨-, -, born, rfl⟩ := step
   exact hops.made ⟨rfl, rfl, rfl⟩ ((change.state_owed st).trans (by rw [← born]; rfl)) fun f inside four =>
-    .inl (goes f inside four)
+    .inr (.inl (goes f inside four))
 
 end IpLayerTop

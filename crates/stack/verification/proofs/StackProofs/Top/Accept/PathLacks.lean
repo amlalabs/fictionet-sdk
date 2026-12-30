@@ -1,4 +1,5 @@
 import StackProofs.Top.Accept.HopLacks
+import StackProofs.Top.Accept.PathLeaves
 import StackProofs.Top.Accept.RecordGoes
 import StackProofs.Top.Accept.RecordHops4
 import StackProofs.Top.Glue.PathsWait
@@ -27,7 +28,7 @@ theorem path_lacks (hops : HopsKept mid.ifaceState.stack.ip after.ifaceState.sta
     (stood : Stood codeOffsets s n after next g r) {who : Option fictionet_layer_tcp.Owed}
     {network : fictionet_proto_tcp.segment.Network} {tos : U8}
     (waits : SegmentWaits mid.ifaceState.stack after.ifaceState.stack.last_now who network tos)
-    (away : who = none → match network with
+    (away : who = none → match (generalizing := false) network with
       | .V4 _ destination => Away4 destination
       | .V6 _ destination => Away6 destination)
     (held : ¬ NotHeld s r (wireOf (localAddrOf network))) {a : _root_.Link.Nd.Ip6}
@@ -60,6 +61,7 @@ theorem path_lacks (hops : HopsKept mid.ifaceState.stack.ip after.ifaceState.sta
       exact (none_ ⟨_, first⟩).elim
     | some hop =>
       have goes := goes6_of_records reached records holds read' source tos.val ((routed.next_hop6 _ _).trans next_)
+          (GoesTo.leaves goes)
       exact ⟨view, source, hop, read, holds6, (sixteen_octets hop).symm.trans (unique _ goes),
         (waits away view hop read holds6 next_).1⟩
 

@@ -72,7 +72,7 @@ private theorem keeps_same {after : p.State} {n : Nat} {m : PublicModel p} {g : 
 theorem keepsProgram_udpMaxSizes (source remote : fictionet_core.addresses.Address) (tos : U8)
     (answer : Usize × Usize) (ran : Stack.udp_max_sizes p.link.mem p.ip.mem before.ifaceState.stack source remote tos = ok answer) :
     KeepsProgram o s (PublicCall.udpMaxSizes (p := p) (before := before) source remote tos answer ran) := by
-  intro n m nx seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
+  intro n m nx seen g told r step items tcpNow stands saw ⟨_, _, valid, _, _, _⟩ reached ⟨shown, _⟩ read tells placed clock
   obtain ⟨rfl, rfl⟩ := saw.of_free rfl
   obtain rfl := no_items read rfl
   have said := shown.said
@@ -97,7 +97,7 @@ private theorem keeps_tcpShown {next : p.TcpTable} {call : PublicCall p before (
         octets.length ≤ e.shown.val ∨
           TcpTop.RunHolds p.tcp.fictionet_layer_tcpmemoryMemoryInst s.tcp next.host nm.row octets.length) :
     KeepsProgram codeOffsets s call := by
-  intro n m nx seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
+  intro n m nx seen g told r step items tcpNow stands saw ⟨_, _, valid, _, _, _⟩ reached ⟨shown, _⟩ read tells placed clock
   obtain ⟨rfl, rfl⟩ := saw.of_free free
   obtain rfl := no_items read rfl
   have said : step.call = .tcpShown h most answer := shown.said.trans names
@@ -155,7 +155,7 @@ private theorem keeps_udpRead {call : PublicCall p before before} (free : call.l
         UdpHeadIs before.sockets.udp h d options ∧ NextDatagram.Of more d.1 options d.2 ∧
           told = { g with next := put g.next h more })
     (quietDevice : ∀ step, StepOf call step → step.read = []) : KeepsProgram o s call := by
-  intro n m nx seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
+  intro n m nx seen g told r step items tcpNow stands saw ⟨_, _, valid, _, _, _⟩ reached ⟨shown, _⟩ read tells placed clock
   obtain ⟨rfl, rfl⟩ := saw.of_free free
   obtain rfl := no_items read rfl
   obtain ⟨noPoll, limit, anyIp, nothing, still⟩ := quiet step shown.said

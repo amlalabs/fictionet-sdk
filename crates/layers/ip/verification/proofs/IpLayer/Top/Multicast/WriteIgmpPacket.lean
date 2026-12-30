@@ -49,6 +49,10 @@ theorem igmpPacket_length (kind : Igmp2Kind) (src dst group : U32) :
     (igmpPacket kind src dst group).length = 32 := by
   simp [igmpPacket, withChecksum, overwrite]
 
+theorem igmpPacket_version (kind : Igmp2Kind) (src dst group : U32) :
+    byteAt (igmpPacket kind src dst group) 0 / 16 = 4 := by
+  rw [igmpPacket_eq, show byteAt _ 0 = 70 from rfl]
+
 theorem igmpPacket_protocol (kind : Igmp2Kind) (src dst group : U32) :
     v4Protocol (igmpPacket kind src dst group) = 2 := by
   rw [igmpPacket_eq]; rfl

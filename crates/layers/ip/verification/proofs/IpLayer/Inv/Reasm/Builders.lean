@@ -110,7 +110,7 @@ theorem ReasmWf.with_slots_holding {slots' : Sl} {holding' : Usize}
 theorem ReasmWf.with_memory {memory' : Re}
     (hwf : ReasmWf mem r) (hsl : ReasmSlices mem r ss bs) (bs' : Slice U8)
     (memoryRef : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref memory' = ok bs')
-    (memoryFit : r.count.val * slotBytesNat r.data_max.val ≤ bs'.length)
+    (memoryFit : r.count.val * slotBytesNat r.data_max.val + slotBytesNat r.data_max.val ≤ bs'.length)
     (slotWf : ∀ (i : Nat) (_ : i < r.count.val) (hl : i < ss.val.length),
       SlotWf r.data_max.val bs' i (ss.val[i]'hl)) :
     ReasmWf mem { r with memory := memory' } :=
@@ -131,7 +131,7 @@ theorem ReasmWf.with_memory_slots {memory' : Re} {slots' : Sl}
     (slotsRef : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref slots' = ok ss')
     (memoryRef : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref memory' = ok bs')
     (countLe : r.count.val ≤ ss'.length)
-    (memoryFit : r.count.val * slotBytesNat r.data_max.val ≤ bs'.length)
+    (memoryFit : r.count.val * slotBytesNat r.data_max.val + slotBytesNat r.data_max.val ≤ bs'.length)
     (slotWf : ∀ (i : Nat) (_ : i < r.count.val) (hl : i < ss'.val.length),
       SlotWf r.data_max.val bs' i (ss'.val[i]'hl))
     (heldIff : ∀ (i : Nat) (_ : i < r.count.val) (hl : i < ss'.val.length),
@@ -165,7 +165,7 @@ theorem ReasmWfExc.with_memory_slots {x : Nat} {memory' : Re} {slots' : Sl}
     (slotsRef : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref slots' = ok ss')
     (memoryRef : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref memory' = ok bs')
     (countLe : r.count.val ≤ ss'.length)
-    (memoryFit : r.count.val * slotBytesNat r.data_max.val ≤ bs'.length)
+    (memoryFit : r.count.val * slotBytesNat r.data_max.val + slotBytesNat r.data_max.val ≤ bs'.length)
     (slotWf : ∀ (i : Nat) (_ : i < r.count.val) (hl : i < ss'.val.length),
       SlotWfExc x r.data_max.val bs' i (ss'.val[i]'hl))
     (heldIff : ∀ (i : Nat) (_ : i < r.count.val) (hl : i < ss'.val.length),

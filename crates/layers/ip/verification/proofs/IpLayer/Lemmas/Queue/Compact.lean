@@ -159,6 +159,7 @@ structure Part
   pre_le : pre.length ≤ i
   cursor_end : i + post.length = q.len.val
   sound : ∀ m ∈ pre ++ post, m.Sound
+  begun : ∀ m ∈ (pre ++ post).tail, m.gone = 0
   arenas : ∃ (ms : Slice icmp.Message) (bs : Slice U8), PartArenas mem q i pre post ms bs
 
 section
@@ -169,7 +170,7 @@ theorem _root_.IpLayerQueue.Holds.part {held : List OwedMessage} (holds : Holds 
   obtain ⟨ms, bs, slices⟩ := holds.slices
   exact {
     count_pos := holds.count_pos, start_lt := holds.start_lt, len_le := holds.len_le, arena_bound := holds.arena_bound
-    size_ge := holds.size_ge, size_le := holds.size_le, pre_le := le_rfl, sound := holds.sound
+    size_ge := holds.size_ge, size_le := holds.size_le, pre_le := le_rfl, sound := holds.sound, begun := holds.begun
     cursor_end := (Nat.zero_add _).trans holds.held_len
     arenas := ⟨ms, bs, {
       messages_ref := slices.queue_ref, bytes_ref := slices.bytes_ref, message_room := slices.message_room
@@ -190,6 +191,7 @@ theorem Part.done {i : Nat} {pre : List OwedMessage} (part : Part mem q i pre []
     len_le := by simp only [List.length_nil] at last ⊢; omega
     held_len := length.symm
     sound := by simpa using part.sound
+    begun := by simpa using part.begun
     slices := ⟨ms, bs, {
       queue_ref := slices.messages_ref, bytes_ref := slices.bytes_ref, message_room := slices.message_room
       byte_room := slices.byte_room, slots := slices.slots_pre }⟩ }
@@ -204,6 +206,8 @@ theorem Part.skip {i : Nat} {pre post : List OwedMessage} {m : OwedMessage} (par
     pre_le := part.pre_le.trans (Nat.le_succ i)
     cursor_end := by omega
     sound := fun m there => part.sound m (by simp only [List.mem_append, List.mem_cons] at there ⊢; tauto)
+    begun := fun m there => part.begun m
+      (((List.sublist_cons_self ..).append_left pre).tail.subset there)
     arenas := ⟨ms, bs, { slices with
       slots_post := fun k hk => by
         have slot := slices.slots_post (k + 1) (Nat.succ_lt_succ hk)
@@ -290,6 +294,11 @@ theorem part_write_last_hop_spec
           · exact part.sound m (by simp [early])
           · exact sound
           · exact part.sound m (by simp [late]),
+        begun := by
+          have before := part.begun
+          cases pre with
+          | nil => exact before
+          | cons => simpa [or_imp, forall_and] using before,
         arenas := ⟨ms', bs,
           { messages_ref := readBack, bytes_ref := hbs,
             message_room := by rw [sameLength]; exact messageRoom, byte_room := byteRoom,
@@ -523,6 +532,7 @@ theorem compact_front_spec
         size_ge := part.size_ge, size_le := size, pre_le := by simp; omega,
         cursor_end := by change index.val + 1 + post.length = q.len.val; omega,
         sound := by simpa using part.sound,
+        begun := by simpa using part.begun,
         arenas := ⟨moved.ms', moved.bs',
           { messages_ref := moved.messages_ref, bytes_ref := moved.bytes_ref,
             message_room := by rw [msLength]; exact messageRoom,

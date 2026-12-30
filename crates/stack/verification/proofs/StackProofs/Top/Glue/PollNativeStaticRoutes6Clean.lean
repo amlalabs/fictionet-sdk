@@ -386,7 +386,7 @@ private theorem whole_step_routes_subset {cfg : HostConfig} {ch : Whole.Choices}
     · exact fun _ hm => Or.inl hm
     · rw [hadv.1]; exact fun _ hm => Or.inl hm
   | linkUnreachable _ _ =>
-    obtain ⟨_, ⟨rfl | ⟨_, gone⟩, _⟩, rfl⟩ := hstep
+    obtain ⟨_, _, ⟨rfl | ⟨_, gone⟩, _⟩, rfl⟩ := hstep
     · exact fun _ left => .inl (List.mem_filter.mp left).1
     · rw [gone.1]; exact fun _ hm => Or.inl hm
   | raise _ _ _ => obtain ⟨paths, hraise, rfl⟩ := hstep; rw [hraise.2.2.2.2.2.2.1]; exact fun _ hm => Or.inl hm
@@ -485,7 +485,7 @@ theorem ipEvolvedStep_preserves_routes6Clean
     obtain ⟨_, rfl⟩ := step
     exact fun _ _ member => redirectRoutes_ipv4 member
   | configuredOut _ _ =>
-    obtain ⟨_, _, _, _, _, rfl⟩ := step
+    obtain ⟨_, _, _, _, _, _, rfl⟩ := step
     exact clean
   | configuredOutUnsent _ _ =>
     obtain ⟨_, _, _, _, rfl⟩ := step

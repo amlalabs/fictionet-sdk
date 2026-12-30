@@ -557,10 +557,10 @@ fn mms_r_is_what_a_slot_reassembles() {
     // The data a reassembly arena's slots hold: the inverse of slot_bytes.
     assert_eq!(
         [
-            (7280, 4),
-            (7172, 4),
-            (40940, 4),
-            (40939, 4),
+            (9100, 4),
+            (8965, 4),
+            (51175, 4),
+            (51174, 4),
             (128, 4),
             (1000, 0)
         ]
@@ -568,7 +568,7 @@ fn mms_r_is_what_a_slot_reassembles() {
         [1504, 1480, 8984, 8976, 0, 0]
     );
     for data in [0, 8, 552, 1480, 8984, 65_472, 65_536] {
-        assert_eq!(data_in(4 * slot_bytes(data), 4), data, "{data}");
+        assert_eq!(data_in(5 * slot_bytes(data), 4), data, "{data}");
     }
     assert_eq!([100, 576, 1500, 9000].map(emtu_r), [576, 576, 1500, 9000]);
     assert_eq!(
@@ -605,7 +605,7 @@ fn reassembly_sizes_past_a_usize_are_usize_max() {
     use fictionet_layer_ip::{reassembly_bytes, reassembly_data, slot_bytes};
     // 128 octets of headers, the data, and an octet for each eight of it.
     assert_eq!(slot_bytes(65_472), 73_784);
-    assert_eq!(reassembly_bytes(65_472), 295_136);
+    assert_eq!(reassembly_bytes(65_472), 368_920);
     assert_eq!(slot_bytes(usize::MAX), usize::MAX);
     assert_eq!(slot_bytes(usize::MAX - 128), usize::MAX);
     assert_eq!(
@@ -2056,10 +2056,10 @@ fn an_icmp_error_may_be_fragmented_on_its_path() {
 
 /// The Identification of an ICMP message counts from when the message leaves, however long it waited:
 /// while it waits, and for its lifetime after, the messages to the same host take the numbers that
-/// follow it, so no two alive together share one (RFC 6864 section 4.3).
+/// follow it, so no two alive together share one (RFC 6864 section 4.3). It is so on the link and
+/// inside the host.
 #[test]
 fn an_icmp_error_that_waited_keeps_its_identification_to_itself() {
-    let mut l = ip();
     let owe = |l: &mut Layer4, now| {
         let datagram = frag4(200, 16, 0, false, 0, &counting(8));
         let Arrival::Up(up) = l.arrive(now, v4in(&datagram)) else {
@@ -2067,16 +2067,32 @@ fn an_icmp_error_that_waited_keeps_its_identification_to_itself() {
         };
         l.refused(now, PairRefusal::Neither(up));
     };
-    let identification = |m: &[u8]| u16::from_be_bytes([m[4], m[5]]);
-    owe(&mut l, 1);
-    owe(&mut l, 200_000);
-    let out = drain(&mut l, 400_000);
-    assert_eq!(out.len(), 2);
-    let first = identification(&out[0]);
-    assert_eq!(identification(&out[1]), first.wrapping_add(1));
-    owe(&mut l, 500_000);
-    let out = drain(&mut l, 500_000);
-    assert_eq!(identification(&out[0]), first.wrapping_add(2));
+    for inside in [false, true] {
+        let mut l = ip();
+        let leave = |l: &mut Layer4, now| -> Vec<u16> {
+            let out = if inside {
+                let mut out = Vec::new();
+                while l.host.icmp.len > 0 {
+                    let mut message = vec![0; l.host.icmp.bytes_at(0).len()];
+                    l.host.emit_icmp_at(now, 0, &mut message);
+                    out.push(message);
+                }
+                out
+            } else {
+                drain(l, now)
+            };
+            out.iter()
+                .map(|m| u16::from_be_bytes([m[4], m[5]]))
+                .collect()
+        };
+        owe(&mut l, 1);
+        owe(&mut l, 200_000);
+        let ids = leave(&mut l, 400_000);
+        assert_eq!(ids, [ids[0], ids[0].wrapping_add(1)], "inside={inside}");
+        owe(&mut l, 500_000);
+        let later = leave(&mut l, 500_000);
+        assert_eq!(later, [ids[0].wrapping_add(2)], "inside={inside}");
+    }
 }
 
 /// An Echo Reply longer than its path carries leaves in fragments that fit it, as Linux's does

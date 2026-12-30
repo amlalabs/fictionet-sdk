@@ -24,8 +24,8 @@ that leaves does so at the place it drew at; one the link refuses, or that a cha
 leaves its draw behind; one that stays keeps its place, to whatever hop it goes. -/
 noncomputable def IpEvolvedState.draws4 (c₀ : Config) (st : IpEvolvedState) (ev : IpEvolvedEv) (st' : IpEvolvedState)
     (a : Draws4) : Draws4 :=
-  let kept (check : StackBoundary.Frame → Option StackBoundary.Frame) : Draws4 :=
-    { a with waiting := keptWaiting (fun f => (check f).isSome) st.q.owed a.waiting }
+  let kept (check : Bool → StackBoundary.Frame → Option StackBoundary.Frame) : Draws4 :=
+    { a with waiting := eachWaiting (fun begun f => (check begun f).isSome) st.q.owed a.waiting }
   match ev with
   | .normal ev | .routed ev _ _ _ | .taken ev _ _ _ _ | .routedWrap4 ev _ _ _ _ | .routedWrap6 ev _ _ _ =>
       a.next (st.hosts c₀) ipChoices st.q ev st'.q
@@ -36,17 +36,31 @@ noncomputable def IpEvolvedState.draws4 (c₀ : Config) (st : IpEvolvedState) (e
   | .setting (.group change) => a.owe ipChoices (change.bornIn st).toList
   | .setting (.timeout ..) => a
   | .configuredOut now f => a.out ((owedDatagram4 ipChoices f).toList.map fun d => (now, (st.hostConfig c₀).mdl, d))
-  | .configuredOutUnsent .. => { a with waiting := a.waiting.tail }
+  | .configuredOutUnsent .. => { a with waiting := a.waiting.drop (st.q.owed.length - st'.q.owed.length) }
   | .configuredExpire4 _ _ owe => a.owe ipChoices owe
   | .configuredReconfig6 _ e6' gw6' now6 _ => kept ((st.reconfigView c₀ e6' gw6').recheck .V6 now6)
 
-/-- The same for the routed events. A Redirect sends owed messages to other hops and drops none (`RedirectRerouted4`). -/
+open Classical in
+/-- The record before an owed message for the host itself leaves inside: its place comes to the front, as the message does in
+`LeavesFirst`. It is the first message for the host after one that has begun to leave on the link, and all its frames go at once. -/
+noncomputable def IpEvolvedState.insideFirst (c₀ : Config) (st : IpEvolvedState) (now : Nat) (st' : IpEvolvedState)
+    (a : Draws4) : Draws4 :=
+  let begun := (st.q.owed.takeWhile laterFragment).length
+  let older := begun + ((st.q.owed.drop begun).takeWhile fun f => ¬ st.ToSelf c₀ now (frameKey f).destination).length
+  let frames := st.q.owed.length - st'.q.owed.length
+  { a with waiting := (a.waiting.drop older).take 1 ++ (a.waiting.take older ++ a.waiting.drop (older + frames)) }
+
+/-- The same for the routed events. A Redirect sends owed messages to other hops and drops none (`RedirectRerouted4`). An event
+inside the host reads as one of the plain host. -/
 noncomputable def IpEvolvedState.routedDraws4 (c₀ : Config) (st : IpEvolvedState) (ev : IpNativeRoutedEv) (st' : IpEvolvedState)
     (a : Draws4) : Draws4 :=
   match ev with
   | .evolved ev => st.draws4 c₀ ev st' a
   | .orderedExpire4 _ _ owe => a.owe ipChoices owe
   | .routedRedirect4 .. => a
+  | .inHost now ev _ =>
+      let first := match ev with | .out .. => st.insideFirst c₀ now st' a | _ => a
+      first.next (st.hosts c₀) ipChoices st.q ev st'.q
 
 /-- A step of the routed host with its record, which keeps the rule `keeps`. -/
 def RoutedDraws4 (keeps : IdRule4) (c₀ : Config) :

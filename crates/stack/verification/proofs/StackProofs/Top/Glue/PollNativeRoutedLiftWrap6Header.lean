@@ -52,6 +52,64 @@ theorem firstHop6_provisional_of_routed
     rw [miss] at found
     cases found
 
+/-- What `Ip.wrap` wrote for the IPv6 send `rq`, with IP at `host` after it: a whole packet, the octets `out'`. Of the first hop
+it says nothing. -/
+structure Wrote6 (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (r4 : List routes.Route4) (r6 : List routes.Route6)
+    (g4 : List U32) (g6 : List U128) (s : StackDriven.IpState im) (q : Whole.State) (rq : IpSend U32 Unit) (now : U64)
+    (out out' : Slice U8) (host : StackDifftest.StackHost im) : Prop where
+  length : out'.length = out.length
+  payload : out'.val.drop 40 = out.val.drop 40
+  clock : host.now.val = max (callTime now) s.host.now.val
+  built : ∀ hop, Whole.Sends6 (sendHost c e4 e6 g4 g6 r4 r6 s.host.now rq) (sendOf rq (wire (out.val.drop 40)))
+    ⟨hop, wire out'.val, rq.tos.val⟩
+  honored : ∀ hop, Ipv6DontFragmentHonored (sendOf rq (wire (out.val.drop 40))) [⟨hop, wire out'.val, rq.tos.val⟩] .sent
+  neighbor : ∀ hop, Ipv6NdNoFragment (sendOf rq (wire (out.val.drop 40))) [⟨hop, wire out'.val, rq.tos.val⟩]
+  key : Whole.key6 (wire out'.val) = sendKey (sendOf rq (wire (out.val.drop 40)))
+  next : v6NextHeader (wire out'.val) = rq.protocol.val
+  fits : (wire out'.val).length ≤ min (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6
+    (q.paths.sendLimit (q.cfg6 (hostOf c e4 e6 g4 g6)) (Whole.key6 (wire out'.val)))
+  tos : rq.tos.val = trafficClass6 (wire out'.val)
+  redirect : redirOf host = redirOf s.host
+  ident4 : host.ident4 = s.host.ident4
+  fresh : Last6Fresh r6 { s with host }
+  inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host }
+    { q with sent6 := q.sent6 ++ [(source6 (wire out'.val), destination6 (wire out'.val))] }
+
+/-- **An IPv6 send whose arguments and size are allowed is written**, whatever its first hop. -/
+theorem ipNativeRoutedInv_wrap6_written {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {s : StackDriven.IpState im} {q : Whole.State} {rq : IpSend U32 Unit} {sa da : Array U8 16#usize}
+    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) (args : SendArguments6 c e6 r6 s.host.now rq sa da)
+    (fits : 40 + rq.payload.val ≤ min (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6
+      (q.paths.sendLimit (q.cfg6 (hostOf c e4 e6 g4 g6))
+        ⟨true, wire sa.val, natBytes 16 (core.num.U128.from_be_bytes da).val, rq.tos.val⟩))
+    (short : rq.payload.val ≤ 65535) (now : U64) (admitted : s.host.now.val ≤ callTime now) (out : Slice U8)
+    (length : out.length = 40 + rq.payload.val) :
+    ∃ host out', (ipLayer im).wrap s now rq out = ok ({ s with host }, out') ∧
+      Wrote6 c e4 e6 r4 r6 g4 g6 s q rq now out out' host := by
+  obtain ⟨out', wrote⟩ := args.write e4 g4 g6 r4 0#u128 out (by omega) (by omega)
+  obtain ⟨host, run, clock, _, redirect, ident4, fresh, left⟩ :=
+    ipNativeEvolvedInv_wrap6_exact_with_redirect inv (fun _ => admitted) args.source args.destination wrote.write_eq
+  have whole : chainHasFragment (v6NextHeader (wire out'.val)) (v6Payload (wire out'.val)) = false := by
+    rw [wrote.next_header_eq]
+    exact chainHasFragment_nonext _ _ args.p0 args.p43 args.p44 args.p51 args.p60
+  have key : Whole.key6 (wire out'.val) = sendKey (sendOf rq (wire (out.val.drop 40))) := by
+    rw [args.key]
+    simp only [Whole.key6, wrote.source_eq, wrote.destination_eq, wrote.traffic_class_eq, u128_from_be_bytes_wire]
+  exact ⟨host, out', run, {
+    length := wrote.length_eq
+    payload := wrote.drop_eq
+    clock
+    built := fun _ => wrote.built
+    honored := fun _ _ _ => .inl ⟨rfl, by simp, fun _ inside => by cases List.mem_singleton.mp inside; exact whole⟩
+    neighbor := fun _ _ _ _ inside => by cases List.mem_singleton.mp inside; exact whole
+    key
+    next := wrote.next_header_eq
+    fits := by rw [key, args.key, wire_length]; exact (wrote.length_eq.trans length).le.trans fits
+    tos := wrote.traffic_class_eq.symm
+    redirect, ident4, fresh
+    inv := { left with pmax := left.pmax.frame rfl rfl rfl } }⟩
+
 /-- The actual IPv6 wrap gives the typed selected-route event with unchanged
 persistent routes, an exact wire slice and the refreshed native readbacks. -/
 theorem ipNativeRoutedInv_wrap6_of_header
@@ -79,75 +137,36 @@ theorem ipNativeRoutedInv_wrap6_of_header
       IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' after ∧
       IpNativeRoutedStep c₀ st ev { st with q := after } := by
   set dst := core.num.U128.from_be_bytes da
-  obtain ⟨sa, nh, args, hLenEq, hBytes40, hTos, hNextHop, hConf, hFit, hPay65⟩ :=
+  obtain ⟨sa, nh, args, size, bytes, tos, nextHop, ⟨selected, longest, chosen⟩, fits, short⟩ :=
     ipNative_header6_now_arguments_of_fresh inv.toEvolvedV6Only aged destination
       ((header_for_v6_eq_cleared s rq da destination).trans header)
-  obtain ⟨selected, hLongest, hHopEq⟩ := hConf
-  have houtLen40 : out.length = 40 + rq.payload.val := outSize.trans hBytes40
-  obtain ⟨out', hwb⟩ := args.write e4 g4 g6 r4 nh out (by omega) (by omega)
-  obtain ⟨host', hWrap, hNow', _, hRedir, hIdent, hFresh', hInv'⟩ :=
-    ipNativeEvolvedInv_wrap6_exact_with_redirect inv (fun _ => hMono) args.source destination hwb.write_eq
-  let s' : StackDriven.IpState im := { s with host := host' }
-  let frame : StackBoundary.Frame :=
-    ⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩
-  let after : Whole.State :=
-    { st.q with sent6 := st.q.sent6 ++ [(source6 frame.bytes, destination6 frame.bytes)] }
-  have hInvAfter : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' after :=
-    { hInv' with pmax := hInv'.pmax.frame rfl rfl rfl }
-  have hFrameEq : frame = ⟨natBytes 16 nh.val, wire out'.val, rq.tos.val⟩ := by
-    simp only [frame, hNextHop, hTos, (addrOf_v6 nh).2]
-  have hDstBytes : destination6 frame.bytes = wire da.val := hwb.destination_eq
-  have hKeyEq : Whole.key6 frame.bytes = ⟨true, wire sa.val, natBytes 16 dst.val, rq.tos.val⟩ := by
-    simp only [Whole.key6, frame, hwb.source_eq, hwb.destination_eq, hwb.traffic_class_eq,
-      dst, u128_from_be_bytes_wire]
-  have hFrameLen : frame.bytes.length = 40 + rq.payload.val := by
-    change (wire out'.val).length = _
-    rw [wire_length]
-    exact hwb.length_eq.trans houtLen40
-  have hNoFrag : chainHasFragment (v6NextHeader frame.bytes) (v6Payload frame.bytes) = false := by
-    simp only [frame, hwb.next_header_eq]
-    exact chainHasFragment_nonext _ _ args.p0 args.p43 args.p44 args.p51 args.p60
-  let req := sendOf rq (wire (out.val.drop 40))
-  have hFamily : req.ipv6 = true := by simp [req, RfcFormIpReading.ipSendOf, destination]
-  have hDf : Ipv6DontFragmentHonored req [frame] .sent :=
-    fun _ _ => Or.inl ⟨rfl, by simp, fun f mem => (List.mem_singleton.mp mem).symm ▸ hNoFrag⟩
-  have hNd : Ipv6NdNoFragment req [frame] :=
-    fun _ _ f mem => (List.mem_singleton.mp mem).symm ▸ hNoFrag
-  have hLongestReq : LongestPrefixRoute6 (st.routes6.map toSpecRoute6) (addr6 req.destination)
-      st.q.aged (selected.map UScalar.bv) := by
-    have hReqDst : req.destination = natBytes 16 dst.val := by
-      simp [req, RfcFormIpReading.ipSendOf, destination, RfcFormIpReading.ipAddrOf,
-        IpLayerSend.ipWire_eq_wire, dst, u128_from_be_bytes_wire]
-    rw [hReqDst, addr6_natBytes, aged]
-    exact longest6_set (view.rows6 ▸ hLongest)
-  let sender := senderOf c e4 e6 r4 r6 s.host.now rq
-  let cfg := hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none selected) sender
-  have hSent6 : Whole.Sends6 cfg req frame := by rw [hFrameEq]; exact hwb.built
-  have hWithin : frame.bytes.length ≤ min (st.q.cfg6 cfg).mtu6
-      (st.q.paths.sendLimit (st.q.cfg6 cfg) (Whole.key6 frame.bytes)) := by
-    rw [hKeyEq, hFrameLen]
-    exact hFit
-  have hTosFrame : frame.tos = trafficClass6 frame.bytes := by
-    simp only [frame, hTos, hwb.traffic_class_eq]
-  have hHostCfg : st.hostConfig c₀ = hostOf c e4 e6 g4 g6 := view.host
-  have hLenVal : hd.len.val = 40 := by rw [hLenEq]; rfl
-  have first : FirstHop (st.q.cfg6 cfg)
-      (staticRoutePathView st.q.paths (redirOf s.host) true) (Whole.key6 frame.bytes) frame.nextHop := by
-    rw [hKeyEq, hFrameEq, Whole.firstHop_cfg6]
-    exact (firstHop6_taking rfl).mpr (firstHop6_provisional_of_routed inv hHopEq.symm)
-  have replay := (staticRouteSendReplay_send6_routed (now := s'.host.now.val) inv.paths hFamily
-    hSent6 hDf hNd first (Or.inl (Nat.le_min.mp hWithin).2) (Nat.le_min.mp hWithin).1 hTosFrame).1
-  have step : IpEvolvedStep c₀ st
-      (.routedWrap6 (.send6 s'.host.now.val req [frame] .sent) st.q.aged sender selected)
-      { st with q := after } := by
-    apply ipEvolvedStep_routedWrap6_of_replay (redir := redirOf s.host)
-      ⟨s.host.now, aged.symm, view.taking _⟩ hLongestReq
-    simpa only [hHostCfg] using replay
-  refine ⟨selected, s', out', hWrap, hwb.length_eq, by simpa only [hLenVal] using hwb.drop_eq,
-    hNow', hFresh', hRedir, hIdent, hInvAfter, ?_⟩
-  rw [hLenVal]
-  exact ⟨step, IpEvolvedEv.noEnd4 rfl⟩
+  obtain ⟨host, out', run, wrote⟩ :=
+    ipNativeRoutedInv_wrap6_written inv args fits short now hMono out (outSize.trans bytes)
+  have forty : hd.len.val = 40 := by rw [size]; rfl
+  have key := wrote.key.trans (args.key _)
+  have hop : addrOf hd.requested.next_hop = natBytes 16 nh.val := by rw [nextHop, (addrOf_v6 nh).2]
+  let cfg := hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none selected) (senderOf c e4 e6 r4 r6 s.host.now rq)
+  let frame : StackBoundary.Frame := ⟨natBytes 16 nh.val, wire out'.val, rq.tos.val⟩
+  have first : FirstHop (st.q.cfg6 cfg) (staticRoutePathView st.q.paths (redirOf s.host) true) (Whole.key6 frame.bytes)
+      frame.nextHop := by
+    rw [key, Whole.firstHop_cfg6]
+    exact (firstHop6_taking rfl).mpr (firstHop6_provisional_of_routed inv chosen.symm)
+  have within := Nat.le_min.mp wrote.fits
+  have replay := (staticRouteSendReplay_send6_routed (cfg := cfg) (frame := frame) (now := host.now.val) inv.paths (args.family _)
+    (wrote.built _) (wrote.honored _) (wrote.neighbor _) first (.inl within.2) within.1 wrote.tos).1
+  refine ⟨selected, { s with host }, out', run, wrote.length, by rw [forty]; exact wrote.payload, wrote.clock, wrote.fresh,
+    wrote.redirect, wrote.ident4, wrote.inv, ?_⟩
+  rw [forty, hop, tos]
+  refine ⟨ipEvolvedStep_routedWrap6_of_replay (redir := redirOf s.host) ⟨s.host.now, aged.symm, view.taking _⟩ ?_
+    (by simpa only [view.host] using replay), IpEvolvedEv.noEnd4 rfl⟩
+  refine longest6_set (first := st.default6) ?_
+  rw [show triedOrder _ st.default6 st.routes6 = r6 from view.rows6, show (sendOf rq (wire (out.val.drop 40))).destination =
+      natBytes 16 dst.val by
+    simp [RfcFormIpReading.ipSendOf, destination, RfcFormIpReading.ipAddrOf, IpLayerSend.ipWire_eq_wire, dst,
+      u128_from_be_bytes_wire], addr6_natBytes, aged]
+  exact longest
 
+#print axioms ipNativeRoutedInv_wrap6_written
 #print axioms ipNativeRoutedInv_wrap6_of_header
 
 end StackGlue.Poll

@@ -60,7 +60,7 @@ theorem reasm_free_wf_exc_spec
       mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss ∧
       mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs ∧
       ∃ (hcnt : r.count.val ≤ ss.length),
-        r.count.val * slotBytesNat r.data_max.val ≤ bs.length ∧
+        r.count.val * slotBytesNat r.data_max.val + slotBytesNat r.data_max.val ≤ bs.length ∧
         (∀ (i : Nat) (hi : i < r.count.val),
           SlotWfExc idx.val r.data_max.val bs i (ss.val[i]'(by simp only [Slice.length] at hcnt; omega))) ∧
         (∀ (i : Nat) (hi : i < r.count.val), i ≠ idx.val →
@@ -87,7 +87,7 @@ theorem reasm_free_wf_exc_spec
   have hsl_wf : SlotWfNT r.data_max.val bs idx.val sl := by rw [hslv]; exact (hswfs idx.val hidx).1
   have hceil_dm : ceilDiv8 r.data_max.val = r.data_max.val / 8 := by unfold ceilDiv8; omega
   have hsb_bound : (idx.val + 1) * slotBytesNat r.data_max.val ≤ bs.length :=
-    Nat.le_trans (Nat.mul_le_mul_right _ hidx) hblen
+    Nat.le_trans (Nat.mul_le_mul_right _ hidx) (Nat.le_of_add_right_le hblen)
   have hbs_max : bs.length ≤ Usize.max := bs.property
   have hmul_eq : (idx.val + 1) * slotBytesNat r.data_max.val =
       slotBase r.data_max.val idx.val + 128 + r.data_max.val + r.data_max.val / 8 := by
@@ -285,7 +285,7 @@ theorem reasm_free_wf_spec
       mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss ∧
       mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs ∧
       ∃ (hcnt : r.count.val ≤ ss.length),
-        r.count.val * slotBytesNat r.data_max.val ≤ bs.length ∧
+        r.count.val * slotBytesNat r.data_max.val + slotBytesNat r.data_max.val ≤ bs.length ∧
         (∀ (i : Nat) (hi : i < r.count.val),
           SlotWf r.data_max.val bs i (ss.val[i]'(by simp only [Slice.length] at hcnt; omega))) ∧
         (∀ (i : Nat) (hi : i < r.count.val), i ≠ idx.val →
@@ -324,7 +324,7 @@ theorem reasm_free_other_exc_spec
       mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss ∧
       mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs ∧
       ∃ (hcnt : r.count.val ≤ ss.length),
-        r.count.val * slotBytesNat r.data_max.val ≤ bs.length ∧
+        r.count.val * slotBytesNat r.data_max.val + slotBytesNat r.data_max.val ≤ bs.length ∧
         (∀ (i : Nat) (hi : i < r.count.val),
           SlotWfExc idx.val r.data_max.val bs i (ss.val[i]'(by simp only [Slice.length] at hcnt; omega))) ∧
         (∀ (i : Nat) (hi : i < r.count.val), i ≠ idx.val →
@@ -390,7 +390,7 @@ theorem reasm_free_other_exc_spec
       obtain ⟨q, hmem, hm⟩ := hact_qr i hi0 hilen0 heq hact
       have hblen_i : slotBase r.data_max.val (i + 1) ≤ bs.val.length := by
         simp only [Slice.length] at hblen
-        exact Nat.le_trans (Nat.mul_le_mul_right _ hi0) hblen
+        exact Nat.le_trans (Nat.mul_le_mul_right _ hi0) (Nat.le_of_add_right_le hblen)
       refine ⟨q, hmem, ?_⟩
       rw [hdm']
       exact slotMatches_of_mem_eq halign hblen_i hbs'_len (hother_mem i heq) hm
@@ -404,7 +404,7 @@ theorem reasm_free_other_exc_spec
     have hilen' : i < ss'.val.length := by simp only [Slice.length] at hss'_len; omega
     have hblen_i : slotBase r.data_max.val (i + 1) ≤ bs.val.length := by
       simp only [Slice.length] at hblen
-      exact Nat.le_trans (Nat.mul_le_mul_right _ hicnt) hblen
+      exact Nat.le_trans (Nat.mul_le_mul_right _ hicnt) (Nat.le_of_add_right_le hblen)
     refine ⟨i,
         { lt_count := (by rw [hcnt']; exact hicnt), lt_len := hilen', active := ?_, slot_matches := ?_ }⟩
     · simp only [hss'_val, List.getElem_set_ne (Ne.symm hine)]; exact hact
@@ -426,7 +426,7 @@ theorem reasm_free_other_spec
       mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss ∧
       mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs ∧
       ∃ (hcnt : r.count.val ≤ ss.length),
-        r.count.val * slotBytesNat r.data_max.val ≤ bs.length ∧
+        r.count.val * slotBytesNat r.data_max.val + slotBytesNat r.data_max.val ≤ bs.length ∧
         (∀ (i : Nat) (hi : i < r.count.val),
           SlotWf r.data_max.val bs i (ss.val[i]'(by simp only [Slice.length] at hcnt; omega))) ∧
         (∀ (i : Nat) (hi : i < r.count.val), i ≠ idx.val →

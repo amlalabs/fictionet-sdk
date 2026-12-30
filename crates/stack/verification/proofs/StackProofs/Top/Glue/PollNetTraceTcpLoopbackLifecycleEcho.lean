@@ -102,7 +102,8 @@ def echoOf (mintedServer : server.tag ≠ 0#u64) (mintedClient : client.tag ≠ 
   poll₃ := Polled.from (by rw [app.consumedState]; rfl) third.poll
   poll₄ := last.fourth.poll
   read := last.app.recv
-  poll₅ := Polled.from last.app.otherSockets last.fifth.poll
+  poll₅ := Polled.from last.app.otherSockets (by
+    have run := last.fifth.poll; rw [turns_unspent last.fourth.turns] at run; exact run)
 
 theorem echoOf_facts (mintedServer : server.tag ≠ 0#u64) (mintedClient : client.tag ≠ 0#u64)
     (serverOptions : sockets.tcp.TcpSockets.set_options Net.tcp ss.tcp server loopbackEchoTcpOptions = ok (.Ok (), setServer))

@@ -82,6 +82,7 @@ theorem request_from_address (four : Four st) (step : IpNativeRoutedStep c st e 
       exact absurd (List.mem_singleton.mp asked) nofun
     | setting => cases gave
     | _ => cases asked
+  | inHost => cases gave
   | _ => cases asked
 
 private theorem unsent_from6 {cfg : HostConfig} {ch : Whole.Choices} {q q' : Whole.State} {now : Nat}
@@ -148,6 +149,7 @@ theorem request_from_marked (held : ∀ cidr ∈ st.q.six.held, Marked st.q.six 
       exact absurd (List.mem_singleton.mp asked) nofun
     | setting => cases gave
     | _ => cases asked
+  | inHost => cases gave
   | _ => cases asked
 
 end StackAccept

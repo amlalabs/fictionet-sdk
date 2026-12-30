@@ -12,7 +12,7 @@ it finds the next hop again when the message is of the family named
 (`RevalidateHop.lean`), and keeps the message (moving it down over dropped
 ones) or drops it. Each round costs that lookup, bounded by IP's address and
 route counts of the family, and at most one message move, bounded by the
-largest message `N` the memory holds (as `Ip::unreachable`'s bound takes it). -/
+`N` octets the memory holds messages in (as `Ip::unreachable`'s bound takes them). -/
 
 open Aeneas Aeneas.Std Result Counted
 
@@ -39,10 +39,10 @@ theorem Host.revalidate_owed_loop_rounds_le
     (i17 : U32) (c1 : Configured6) (a2 : Acquiring) (t6 : P4) (p3 p4 : (Usize × Usize))
     (family : reasm.Version) (now : U64) (kept index : Usize) (H N : Nat)
     (hHop : ∀ h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6, h.v4_len = i → h.v6_len = i1 →
-      h.routes4_len = i3 → h.routes6_len = i4 → ∀ at_ old,
-      Bounded (Host.revalidated_owed_hop mem h family at_ old now) H)
-    (hCap : ∀ q bytes, mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref q =
-      ok bytes → ∀ j m, bytes.index_usize j = ok m → m.len.val ≤ N) :
+      h.routes4_len = i3 → h.routes6_len = i4 → ∀ at_ message,
+      Bounded (Host.revalidated_owed_hop mem h family at_ message now) H)
+    (hCap : ∀ a bytes, mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref a =
+      ok bytes → bytes.length ≤ N) :
     Bounded (Host.revalidate_owed_loop mem c t i t1 i1 p t2 l l1 i2 p1 i3 i4 default4 default6 i5 i6 i7 t3 t4 i8 i9
         i10 i11 b i12 router i13 i14 a a1 t5 p2 b1 b2 i15 i16 i17 c1 a2 t6 p3 p4 family now kept index)
       ((i2.len.val - index.val) * revalidateRoundCost H N) := by
@@ -60,7 +60,7 @@ theorem Host.revalidate_owed_loop_rounds_le
         hnxtv (by scalar_tac : index.val < i2.len.val)
       have frame : ∀ q src dst c',
           (icmp.Icmp.move_message mem i2 src dst).run = ok (q, c') → q.len = i2.len :=
-        fun q src dst c' h => icmp.Icmp.move_message_len mem i2 q src dst c' h
+        fun q src dst c' h => (icmp.Icmp.move_message_sizes mem i2 q src dst c' h).1
       have IH : ∀ (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) kept, q.len = i2.len → Bounded
           (Host.revalidate_owed_loop mem c t i t1 i1 p t2 l l1 q p1 i3 i4 default4 default6 i5 i6 i7 t3 t4 i8 i9
             i10 i11 b i12 router i13 i14 a a1 t5 p2 b1 b2 i15 i16 i17 c1 a2 t6 p3 p4 family now kept nxt)
@@ -79,8 +79,8 @@ message. -/
 theorem Host.revalidate_owed_work
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (self : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) (family : reasm.Version) (N : Nat)
-    (hCap : ∀ q bytes, mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref q =
-      ok bytes → ∀ j m, bytes.index_usize j = ok m → m.len.val ≤ N) :
+    (hCap : ∀ a bytes, mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref a =
+      ok bytes → bytes.length ≤ N) :
     Bounded (Host.revalidate_owed mem self now family)
       (3 + self.icmp.len.val * revalidateRoundCost (revalidateHopCost family self N) N) := by
   unfold Host.revalidate_owed
@@ -91,8 +91,8 @@ theorem Host.revalidate_owed_work
     self.redirect4_set self.redirect4_gw self.redirect4_router self.groups4_len self.groups6_len self.groups4
     self.groups6 self.pmtu6 self.path_mtu_entries self.has_pmtu4 self.has_pmtu6 self.ident4 self.ident6 self.link_mtu6 self.six self.acquiring4 self.pmtu4 self.address_limits
     self.route_limits family now1 0#usize 0#usize (revalidateHopCost family self N) N
-    (fun h e4 e6 r4 r6 at_ old => by
-      have := Host.revalidated_owed_hop_work mem h family at_ old now1 N hCap
+    (fun h e4 e6 r4 r6 at_ message => by
+      have := Host.revalidated_owed_hop_work mem h family at_ message now1 N hCap
       unfold revalidateHopCost at this ⊢
       rwa [e4, e6, r4, r6] at this) hCap
   refine Bounded.mono (K := 1 + (self.icmp.len.val *

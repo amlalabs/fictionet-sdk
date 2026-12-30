@@ -39,7 +39,7 @@ theorem covers_spec
   have capacity := hwf.dataMaxBound
   have usizeBound := usize_max_ge
   have endSlot : (idx.val + 1) * slotBytesNat r.data_max.val ≤ bs.length :=
-    Nat.le_trans (Nat.mul_le_mul_right _ hidx) fit
+    Nat.le_trans (Nat.mul_le_mul_right _ hidx) (Nat.le_of_add_right_le fit)
   have maxSlice : bs.length ≤ Usize.max := bs.property
   have endBlocks : slotBlocksOff r.data_max.val idx.val + r.data_max.val / 8 ≤ bs.length := by
     simp only [slotBlocksOff, slotBase, slotBytesNat, ceilDiv8] at endSlot ⊢

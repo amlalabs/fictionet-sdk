@@ -3,10 +3,7 @@ import StackProofs.Effect.Tx.LinkIpChain
 import LinkLayer.Effect.Discovery.SendingQuiet
 import StackProofs.Top.Driven.States
 import StackProofs.Effect.Tx.Memory
-import StackProofs.Effect.Tx.PrepareTcpIp
-import StackProofs.Effect.Tx.SendTcpIp
-import StackProofs.Effect.Tx.PrepareTcpEth
-import StackProofs.Effect.Tx.SendTcpEth
+import StackProofs.Top.Glue.PollTcpSentOperationLeaves
 
 /-! Native TCP `.Sent` Link quietness and fixed-point transfer leaves on
 both BareIp and Ethernet, plus the sharp clock-ceiling counterexample witness
@@ -34,8 +31,7 @@ local macro "pop2" h:ident : tactic =>
 variable {im : IpMemory}
 variable {D TM UM TE UE B G C O U P Rows Addr : Type}
 
-/-- On Bare IP (`isIp = true`), a native TCP `.Sent` step leaves `stack.link`,
-`stack.link_due`, and `stack.last_now` completely unchanged. -/
+/-- On a bare IP device a step of TCP that sent leaves Link, its deadline and the clock of the stack. -/
 theorem tcp_step_sent_bareIp_link_eq (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
@@ -45,36 +41,20 @@ theorem tcp_step_sent_bareIp_link_eq (driver : device.Device D)
     s'.stack.link = s.stack.link ∧
       s'.stack.link_due = s.stack.link_due ∧
       s'.stack.last_now = s.stack.last_now := by
-  unfold iface.egress.InterfaceOf.tcp_step at step
-  simp only [↓reduceIte] at step
-  obtain ⟨⟨tis, st1, _⟩, hprep, step⟩ := Library.bind_ok_inv step
-  simp only [Std.uncurry_apply_pair] at step
-  cases tis with
-  | None | Retry => simp only [ok.injEq, Prod.mk.injEq] at step; cases step.1
-  | Emit plan =>
-    have hst1 : st1.link = s.stack.link ∧ st1.link_due = s.stack.link_due ∧ st1.last_now = s.stack.last_now := by
-      cases StackEffect.Tx.PrepareTcpIp.of_run hprep; exact ⟨rfl, rfl, rfl⟩
-    obtain ⟨⟨sent, st2, _, _⟩, hsend, step⟩ := Library.bind_ok_inv step
-    simp only [Std.uncurry_apply_pair] at step
-    have hsent : sent = true ∧ s'.stack = st2 := by
-      cases sent with
-      | false => simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at step; cases step.1
-      | true =>
-        simp only [↓reduceIte, ok.injEq, Prod.mk.injEq] at step
-        obtain ⟨-, rfl, -⟩ := step; exact ⟨rfl, rfl⟩
-    cases StackEffect.Tx.SendTcpIp.of_run hsend with
-    | refused _ => cases hsent.1
-    | sent _ hemit _ =>
-      rw [hsent.2]
-      unfold tx.Stack.emit_tcp_ip at hemit; dsimp only at hemit
-      split at hemit
-      · pop2 hemit; split at hemit
-        · pop2 hemit; pop2 hemit; pop2 hemit; pop2 hemit
-          simp only [ok.injEq, Prod.mk.injEq] at hemit; obtain ⟨rfl, -⟩ := hemit; exact hst1
-        · simp only [ok.injEq, Prod.mk.injEq] at hemit; obtain ⟨rfl, -⟩ := hemit; exact hst1
-      · simp only [ok.injEq, Prod.mk.injEq] at hemit; obtain ⟨rfl, -⟩ := hemit; exact hst1
+  obtain ⟨stayed, -⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, emitted, _⟩ := tcp_ip_step_sent_operations driver tcp udp step
+  · exact stayed.link
+  generalize s'.stack = out at emitted ⊢
+  unfold tx.Stack.emit_tcp_ip at emitted
+  dsimp only at emitted
+  split at emitted
+  · pop2 emitted
+    split at emitted
+    · iterate 4 pop2 emitted
+      cases (Library.ok_pair_inj emitted).1; exact ⟨rfl, rfl, rfl⟩
+    · cases (Library.ok_pair_inj emitted).1; exact ⟨rfl, rfl, rfl⟩
+  · cases (Library.ok_pair_inj emitted).1; exact ⟨rfl, rfl, rfl⟩
 
-/-- Unpack an Ethernet TCP `.Sent` step into its Link transition: `send_to`,
+/-- A step of TCP that sent over Ethernet kept its segment inside the host, or its Link transition is `send_to`
 followed by either unchanged Link (`.V4` or short-buf fallback) or `Link.wrap_resolved` + `Stack.sync_link_due` (`.V6`). -/
 theorem tcp_step_sent_eth_link_decomp (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
@@ -82,6 +62,7 @@ theorem tcp_step_sent_eth_link_decomp (driver : device.Device D)
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     (step : iface.egress.InterfaceOf.tcp_step false lm.mem im.mem driver tcp udp s ts dev set =
       ok (.Sent, s', dev', set')) :
+    StackEffect.Iface.TcpStayed tcp udp s set .Sent s' set' ∧ dev' = dev ∨
     s'.stack.last_now = s.stack.last_now ∧
     ∃ (plan : tx.EthPlan) (l1 : lm.State),
       Link.send_to lm.mem s.stack.link plan.link_request = ok (.Now plan.mac, l1) ∧
@@ -91,60 +72,43 @@ theorem tcp_step_sent_eth_link_decomp (driver : device.Device D)
           Link.wrap_resolved lm.mem l1 s.stack.last_now plan.link_request plan.mac buf =
             ok (s'.stack.link, out') ∧
           s'.stack.link_due.val = min s'.stack.link.due.val s'.stack.link.arp_due.val) := by
-  unfold iface.egress.InterfaceOf.tcp_step at step
-  simp only [Bool.false_eq_true, ↓reduceIte] at step
-  obtain ⟨⟨tes, st1, _⟩, hprep, step⟩ := Library.bind_ok_inv step
-  simp only [Std.uncurry_apply_pair] at step
-  cases tes with
-  | None | Retry => simp only [ok.injEq, Prod.mk.injEq] at step; cases step.1
-  | Emit plan =>
-    have hst1 : st1.last_now = s.stack.last_now ∧ st1.link_due = s.stack.link_due ∧
-        Link.send_to lm.mem s.stack.link plan.link_request = ok (.Now plan.mac, st1.link) := by
-      cases StackEffect.Tx.PrepareTcpEth.of_run hprep with
-      | emit _ _ hto _ _ => exact ⟨rfl, rfl, hto⟩
-    obtain ⟨⟨sent, st2, _, _⟩, hsend, step⟩ := Library.bind_ok_inv step
-    simp only [Std.uncurry_apply_pair] at step
-    have hsent : sent = true ∧ s'.stack = st2 := by
-      cases sent with
-      | false => simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at step; cases step.1
-      | true => simp only [↓reduceIte, ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact ⟨rfl, rfl⟩
-    cases StackEffect.Tx.SendTcpEth.of_run hsend with
-    | refused _ => cases hsent.1
-    | sent _ hemit _ =>
-      rw [hsent.2]
-      unfold tx.Stack.emit_tcp_eth at hemit; dsimp +zetaHave only at hemit
-      split at hemit
-      · pop2 hemit; pop2 hemit; pop2 hemit; pop2 hemit; pop2 hemit
-        obtain ⟨⟨mid, _⟩, haddr, hemit⟩ := Library.bind_ok_inv hemit
-        simp only [Std.uncurry_apply_pair] at hemit
-        have hend : st2.link = mid.link ∧ st2.link_due = mid.link_due ∧ st2.last_now = mid.last_now := by
-          split at hemit
-          · pop2 hemit; pop hemit; cases (Library.ok_pair_inj hemit).1; exact ⟨rfl, rfl, rfl⟩
-          · cases (Library.ok_pair_inj hemit).1; exact ⟨rfl, rfl, rfl⟩
-        cases hnh : plan.link_request.next_hop with
-        | V4 _ =>
-          rw [hnh] at haddr; pop2 haddr; pop haddr; pop haddr; pop2 haddr; pop haddr; pop haddr
-          pop2 haddr; pop haddr; pop haddr
-          cases (Library.ok_pair_inj haddr).1
-          exact ⟨hend.2.2.trans hst1.1, plan, st1.link, hst1.2.2, Or.inl ⟨hend.1, hend.2.1.trans hst1.2.1⟩⟩
-        | V6 a =>
-          rw [hnh] at haddr
-          obtain ⟨⟨s4, _⟩, _, haddr⟩ := Library.bind_ok_inv haddr
-          simp only [Std.uncurry_apply_pair] at haddr
-          obtain ⟨⟨l2, out2⟩, hwrap, haddr⟩ := Library.bind_ok_inv haddr
-          simp only [Std.uncurry_apply_pair] at haddr
-          obtain ⟨s2, hsync, haddr⟩ := Library.bind_ok_inv haddr
-          obtain ⟨_, hdue⟩ := sync_link_due_preserves hsync
-          have hs2Fields : s2.link = l2 ∧ s2.last_now = st1.last_now := by
-            rw [StackEffect.sync_link_due_eq] at hsync
-            split at hsync <;> (cases Library.ok_inj hsync; exact ⟨rfl, rfl⟩)
-          cases (Library.ok_pair_inj haddr).1
-          refine ⟨hend.2.2.trans (hs2Fields.2.trans hst1.1), plan, st1.link, hst1.2.2, Or.inr ?_⟩
-          have hwrap' : Link.wrap_resolved lm.mem st1.link s.stack.last_now plan.link_request plan.mac s4 = ok (st2.link, out2) := by
-            rw [hend.1, hs2Fields.1, ← hst1.1]; exact hwrap
-          exact ⟨a, s4, out2, hnh, hwrap', by rw [hend.2.1, hend.1]; exact hdue⟩
-      · cases (Library.ok_pair_inj hemit).1
-        exact ⟨hst1.1, plan, st1.link, hst1.2.2, Or.inl ⟨rfl, hst1.2.1⟩⟩
+  obtain stayed | ⟨unit, header, link, mac, offset, total, _, _, _, _, _, _, sentTo, _, _, _, emitted, _⟩ :=
+    tcp_eth_step_sent_operations driver tcp udp step
+  · exact .inl stayed
+  refine .inr ?_
+  generalize s'.stack = out at emitted ⊢
+  generalize (if total < fictionet_layer_link.MIN_FRAME then fictionet_layer_link.MIN_FRAME else total) = long
+    at emitted
+  let plan : tx.EthPlan := ⟨offset, total, long, mac, unit.requested, header.requested⟩
+  unfold tx.Stack.emit_tcp_eth at emitted
+  dsimp only at emitted
+  split at emitted
+  · iterate 5 pop2 emitted
+    obtain ⟨⟨mid, _⟩, linked, emitted⟩ := Library.bind_ok_inv emitted
+    simp only [Std.uncurry_apply_pair] at emitted
+    obtain ⟨sameLink, sameDue, sameNow⟩ : out.link = mid.link ∧ out.link_due = mid.link_due ∧ out.last_now = mid.last_now := by
+      split at emitted
+      · pop2 emitted; pop emitted; cases (Library.ok_pair_inj emitted).1; exact ⟨rfl, rfl, rfl⟩
+      · cases (Library.ok_pair_inj emitted).1; exact ⟨rfl, rfl, rfl⟩
+    cases hop : header.requested.next_hop with
+    | V4 _ =>
+      rw [hop] at linked
+      pop2 linked; pop linked; pop linked; pop2 linked; pop linked; pop linked; pop2 linked; pop linked; pop linked
+      cases (Library.ok_pair_inj linked).1
+      exact ⟨sameNow, plan, link, sentTo, .inl ⟨sameLink, sameDue⟩⟩
+    | V6 a =>
+      rw [hop] at linked
+      obtain ⟨⟨input, _⟩, _, linked⟩ := Library.bind_ok_inv linked
+      obtain ⟨⟨_, written⟩, wraps, linked⟩ := Library.bind_ok_inv linked
+      obtain ⟨_, sync, linked⟩ := Library.bind_ok_inv linked
+      obtain ⟨_, due⟩ := sync_link_due_preserves sync
+      rw [StackEffect.sync_link_due_run] at sync
+      cases Library.ok_inj sync
+      cases (Library.ok_pair_inj linked).1
+      exact ⟨sameNow, plan, link, sentTo, .inr ⟨a, input, written, hop, by rw [sameLink]; exact wraps,
+        by rw [sameDue, sameLink]; exact due⟩⟩
+  · cases (Library.ok_pair_inj emitted).1
+    exact ⟨rfl, plan, link, sentTo, .inl ⟨rfl, rfl⟩⟩
 
 /-! ## Section 4: Sharp clock-ceiling obstruction witness -/
 

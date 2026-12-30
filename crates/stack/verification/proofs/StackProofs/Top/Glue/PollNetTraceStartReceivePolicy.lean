@@ -95,7 +95,7 @@ theorem new_iface_with_receive_policy {im : IpMemory} {ipArenas : im.Arenas} {pa
   obtain rfl := (Library.ok_inj setLimit).symm
   refine ⟨rfl, ?_, ⟨ready.linkDue, ready.linkClock, ready.ipClock⟩, facts⟩
   cases fresh with
-  | mk clock context changed stack =>
+  | mk clock context changed turns stack =>
     cases stack
     rename_i link ip turn
     cases link

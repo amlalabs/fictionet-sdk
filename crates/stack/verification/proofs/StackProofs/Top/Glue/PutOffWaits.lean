@@ -54,6 +54,7 @@ theorem putOffKeeper {P : StackEffect.StackIp im → Prop} (keeps : ∀ {i i'}, 
   unsent {_ _ now why} ran := keeps (.unsent (now := now) (why := why) ran)
   want ran := keeps (.want ran)
   wrap ran := keeps (.wrap ran)
+  inside _ := keeps ⟨id, fun _ _ => .rfl⟩
   prepare ran := keeps (.prepare StackDriven.ipMem_laws ran)
   expire ran := keeps (.expire StackDriven.ipMem_laws ran)
   path_too_big ran := keeps (.path_too_big ran)

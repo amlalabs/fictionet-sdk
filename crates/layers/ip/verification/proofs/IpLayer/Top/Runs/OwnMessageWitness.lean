@@ -2,7 +2,7 @@ import IpLayer.Top.Runs.FinishWitness
 import IpLayer.Top.Runs.OwnMessage
 
 /-! A host with no packet that joins ff02::1:3: it owes an MLDv2 report of 76 octets, the longest message
-`ipNativeRoutedRuns_owesOwn` allows. -/
+`OwesOwn` allows. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_layer_ip
@@ -31,10 +31,10 @@ theorem joined_reached : IpNativeRoutedRuns settings addresses [] [] noAddress6 
     ⟨⟨⟨.added ⟨by decide, by unfold mldReportableGroup; decide⟩ (by decide) (by decide), rfl⟩, rfl, rfl, rfl⟩,
     IpEvolvedEv.noEnd4 rfl⟩
 
-theorem joined_noPacket : NoPacket True ([joining].flatMap (ipNativeRoutedBelow settings))
+theorem joined_noPacket : NoPacket ([joining].flatMap (ipNativeRoutedBelow settings))
     ([joining].flatMap (ipNativeRoutedAbove settings)) where
   input := fun _ => List.not_mem_nil
-  handBack := fun _ _ _ _ => List.not_mem_nil
+  handBack := fun _ _ _ => List.not_mem_nil
 
 theorem report_octets : (join.call.frameFrom start.addrs4 join.addrs6).bytes.length = 76 := by
   simp [join, MulticastCall.frameFrom, MulticastCall.octetsFrom, IpLayerMulticast.mldPacket_length]
@@ -42,7 +42,7 @@ theorem report_octets : (join.call.frameFrom start.addrs4 join.addrs6).bytes.len
 /-- Wrong: that a message of 76 octets says a packet came. -/
 theorem no_smaller_bound : ¬ ∀ (l : List IpNativeRoutedEv) (st : IpEvolvedState),
     IpNativeRoutedRuns settings addresses [] [] noAddress6 l st →
-    NoPacket True (l.flatMap (ipNativeRoutedBelow settings)) (l.flatMap (ipNativeRoutedAbove settings)) →
+    NoPacket (l.flatMap (ipNativeRoutedBelow settings)) (l.flatMap (ipNativeRoutedAbove settings)) →
       ∀ f ∈ st.q.owed, f.bytes.length ≤ 75 := fun all => by
   have short := all _ _ joined_reached joined_noPacket _ List.mem_cons_self
   exact absurd (report_octets ▸ short) (by decide)

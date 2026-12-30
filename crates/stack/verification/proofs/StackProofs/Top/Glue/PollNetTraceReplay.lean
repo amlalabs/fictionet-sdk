@@ -127,9 +127,10 @@ theorem PublicStepValid.stepless {p : PublicProfile} {before : p.State} {onDevic
     (unlinked : links seen = []) (frames : linkDeviceFrames (links seen) = deviceLinkFrames seen)
     (bypass : ∀ op, .transmitted (.fromIp op) ∈ seen → before.ifaceState.stack.link.medium = .Ip)
     (read : ∀ frame ∈ framesRead seen, frame.length ≤ before.ifaceState.stack.link.receive_limit.val)
-    (overLimit : ∀ frame ∈ framesOverLimit seen, before.ifaceState.stack.link.receive_limit.val < frame.length) :
-    PublicStepValid p before onDevice onIp start next seen :=
-  ⟨follows, device_, ⟨[], ip, .none follows (.same linkLog) owed (.same ipEvents) ended accepted unlinked⟩, frames, bypass, read, overLimit⟩
+    (overLimit : ∀ frame ∈ framesOverLimit seen, before.ifaceState.stack.link.receive_limit.val < frame.length)
+    (silent : PublicSentStill start next := by exact rfl) : PublicStepValid p before onDevice onIp start next seen :=
+  ⟨follows, device_, ⟨[], ip, .none follows (.same linkLog) owed (.same ipEvents) ended accepted unlinked silent⟩, frames, bypass,
+      read, overLimit⟩
 
 /-- The law of one call at one reached state. -/
 def PublicCall.Steps {p : PublicProfile} {before after : p.State} (call : PublicCall p before after)

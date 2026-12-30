@@ -46,6 +46,8 @@ theorem silent4_hides_no_message :
   obtain ⟨now, -, first⟩ := routed (fun no => nomatch no) [stray] rfl stray (List.mem_singleton.mpr rfl)
   rw [ite_eq_right (by decide)] at first
   generalize there : stray.nextHop = hop at first
+  obtain ⟨_, rfl | ⟨six, -⟩, first⟩ := first
+  swap; · exact absurd six (by decide)
   cases first with
   | onLink here => exact absurd here (by decide)
   | cached e _ found => cases found

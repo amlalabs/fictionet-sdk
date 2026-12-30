@@ -211,7 +211,7 @@ theorem ColdWildcardLowerPrepared.arp_went (spec : PublicIpSpec p) {m : PublicMo
     have headerBound := base.arp_clock_lt_of_stamped eth prior after bounded stamp
     obtain ⟨lookup, reached, lookupStamp, lookupNormal, arrived⟩ := want.elim
       (base.want_retry_arp_record eth after headerBound · (by simpa only [List.append_nil] using kept))
-      fun ⟨same, _⟩ => ⟨[], by rw [same, List.append_nil]; exact after, by rw [List.append_nil]; exact .refl _ _, nofun,
+      fun ⟨same, _⟩ => ⟨[], by rw [same, List.append_nil]; exact after, by rw [List.append_nil]; exact .refl _ _, by simp,
         by rw [same]; exact kept⟩
     have early := base.arp_clock_lt_of_stamped eth prior reached bounded (append_link_stamps stamp lookupStamp)
     obtain ⟨tail, out, tailStamp, tailNormal, outArp, writes⟩ := base.prepare_with_arp_record reached again early
@@ -274,11 +274,11 @@ theorem ColdWildcardLowerCrossed.arp_went (spec : PublicIpSpec p) {m : PublicMod
 
 /-- The law of the lower step, from part C's law of IP. -/
 theorem public_lower_step_law (spec : PublicIpSpec p) : PublicLowerStepLaw p := by
-  intro before now went stack dev run m at_
+  intro before now went stack dev run settled m at_
   obtain ⟨free, limit⟩ := lower_step_unlimited run
   have ready : LowerStackReady (unlimitedStack before.ifaceState.stack) :=
     ⟨at_.lower.ready.linkDue, at_.lower.ready.linkClock, at_.lower.ready.ipClock⟩
-  obtain ⟨cap, _, _⟩ := callTime_eq_val_of_le_max_instant at_.lower.maxTime
+  obtain ⟨cap, _, within⟩ := callTime_eq_val_of_le_max_instant at_.lower.maxTime
   have selectLink {start : stackOn! p.link p.ip} {lhe : List PollLinkEv} {ihe : List IpEv} {frames}
       (crossed : ColdWildcardLowerCrossed p.driver now start (unlimitedStack stack) before.dev dev went lhe ihe frames)
       {le ie} (returned : ColdWildcardLowerReturn (m.base.normalLinkPack m.linkLog) m.base.ipCfg [] []
@@ -357,8 +357,10 @@ theorem public_lower_step_law (spec : PublicIpSpec p) : PublicLowerStepLaw p := 
         selectLink (start := unlimitedStack before.ifaceState.stack) crossed returned aligned.link ⟨aligned.ip, .refl⟩
           aligned.clock (fun _ => by cases (unlimitedStack before.ifaceState.stack).link; rfl)
           (lt_of_le_of_lt ready.linkClock cap)⟩
-  obtain ⟨ie', ip, ipStamped, outputs⟩ := crossed.ip_went spec ⟨at_.lower.lower.ip, .refl⟩
-    (at_.lower.lower.elim (·.clock) (·.clock))
+  obtain ⟨_, owes, leaves⟩ := settled
+  obtain ⟨ie', ip, ipStamped, outputs, gets⟩ := crossed.ip_went spec ⟨at_.lower.lower.ip, .refl⟩
+    (at_.lower.lower.elim (·.clock) (·.clock)) owes
+  have quiet : ∀ e ∈ ie', IpEvSetsNothing e := fun e inside => (ip.2.extract e inside).1
   have written := returned.stack
   have clock : stack.last_now = before.ifaceState.stack.last_now := by
     simpa only using congrArg Stack.last_now written
@@ -377,6 +379,8 @@ theorem public_lower_step_law (spec : PublicIpSpec p) : PublicLowerStepLaw p := 
   have lower : ColdWildcardLowerAt m.base.link m.base.linkClock m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart
       (unlimitedStack stack) m.linkTarget (m.linkLog ++ le) (m.linkEvents ++ lhe) (m.ipLog ++ ie') (m.ipEvents ++ ihe) :=
     .inr ⟨linkedRel, ip.1, returned.lower.clock⟩
+  have ipAt : PublicIpAt m before.ifaceState.stack.last_now (m.ipLog ++ ie') :=
+    .of_clock ipStamped ip.2.extract (ip.1.clock (clock ▸ returned.lower.clock))
   exact .lower_wrote (applied := m.applied) (target := m.linkTarget) (owed := ⟨stack.ip⟩) at_
     { at_.lower with
       lower
@@ -393,10 +397,13 @@ theorem public_lower_step_law (spec : PublicIpSpec p) : PublicLowerStepLaw p := 
       owed := ⟨rfl⟩
       called := lower_step_keeps_link linkCalled_calls.toLinkDrains run at_.lower.called
       held := .quiet (m := m) at_.lower lower (lower_step_keeps_link (held4_keeps _).toLinkDrains run rfl)
-        linkedNormal crossed.alone.linked ip.2.extract
+        linkedNormal crossed.alone.linked quiet
       arp := PublicArpRecorded.of_aligned linkedRel arp }
+    (fun was => was.lower at_.lower.lower.ip ipAt within at_.lower.medium (fun e here => (ip.2.extract e here).2.2) owes leaves
+        gets)
     crossed.alone frames (fun op here => (linked op here).elim) ⟨ops, trace.device, rfl⟩ limit
-    rfl rfl ip.2.extract linkedNormal linkedTime ipStamped
+    rfl rfl quiet linkedNormal linkedTime
+    ipAt
     crossed.no_offered
     ⟨fun sent read => by
       change ipOwedOutputs (m.ipLog ++ ie') = _

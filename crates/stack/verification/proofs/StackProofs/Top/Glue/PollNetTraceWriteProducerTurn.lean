@@ -1,5 +1,5 @@
 import Batteries.Tactic.OpenPrivate
-import StackProofs.Top.Glue.PollNetTraceWriteProducerWrap
+import StackProofs.Top.Glue.PollNetTraceWriteProducerCross
 
 /-! # The producer of a transport step's write -/
 
@@ -37,7 +37,7 @@ private theorem want_quiet {at_ : U64} {ip : StackEffect.StackIp im} {request an
     cases Library.ok_inj made; rfl
   | _ => cases Library.ok_inj made; rfl
 
-private theorem read_ask_quiet {s : stackOn! lm im} {found} {calls : List (IpCallAt im)}
+theorem read_ask_quiet {s : stackOn! lm im} {found} {calls : List (IpCallAt im)}
     (made : readAskCalls s found = ok calls) : ipCallsWriting calls = [] := by
   unfold readAskCalls at made
   cases found with
@@ -46,18 +46,21 @@ private theorem read_ask_quiet {s : stackOn! lm im} {found} {calls : List (IpCal
     obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
     exact want_quiet made
 
-private theorem header_ask_quiet {s : stackOn! lm im} {found} {calls : List (IpCallAt im)}
+theorem header_ask_quiet {s : stackOn! lm im} {found} {calls : List (IpCallAt im)}
     (made : headerAskCalls s found = ok calls) : ipCallsWriting calls = [] := by
   unfold headerAskCalls at made
   cases found with
   | none => cases Library.ok_inj made; rfl
   | some _ =>
-    obtain ⟨⟨_, _⟩, _, made⟩ := Library.bind_ok_inv made
-    simp only [uncurry_apply_pair] at made
-    obtain ⟨_, want, made⟩ := Library.bind_ok_inv made
-    cases Library.ok_inj made
-    have none_ := want_quiet want
-    exact none_
+    obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
+    split at made
+    · exact read_ask_quiet made
+    · obtain ⟨⟨_, _⟩, _, made⟩ := Library.bind_ok_inv made
+      simp only [uncurry_apply_pair] at made
+      obtain ⟨_, want, made⟩ := Library.bind_ok_inv made
+      cases Library.ok_inj made
+      have none_ := want_quiet want
+      exact none_
 
 /-! ## The device call of a transport's send, with the room it wrote -/
 
@@ -141,15 +144,15 @@ private theorem prefix_room {size : Usize} {out : Slice U8} {room : Option (Slic
 theorem tcp_step_produced {isIp : Bool} {state state' : ifaceOn! lm im} {dev dev' : D} {set set' : Sockets}
     {went : iface.Went} {calls : List (IpCallAt im)} (medium : isIp = isIpMediumBool state.stack.link.medium)
     (ran : iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp state now dev set = ok (went, state', dev', set'))
-    (made : tcpStepCalls driver tcp isIp now state.stack dev set.tcp.host = ok calls) :
+    (made : tcpStepCalls driver tcp udp isIp now state dev set = ok calls) :
     ∃ entries device, PublicStepOrder driver now isIp dev went entries device dev' ∧
       (∀ l, iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem (recordingDevice driver) tcp udp state now (dev, l) set =
         ok (went, state', (dev', l ++ entries), set')) ∧
       ∃ host, TurnProduced isIp state.stack state'.stack now calls
         (fun unit => (tcpTakes tcp.fictionet_layer_tcpmemoryMemoryInst).LayerInst.prepare set.tcp.host
           state.stack.last_now = ok (some unit, host))
-        (fun lent body => (tcpTakes tcp.fictionet_layer_tcpmemoryMemoryInst).LayerInst.emit host
-          state.stack.last_now lent = ok (set'.tcp.host, body)) went device := by
+        ((tcpTakes tcp.fictionet_layer_tcpmemoryMemoryInst).LayerInst.emit host state.stack.last_now) set'.tcp.host
+        went device := by
   unfold iface.egress.InterfaceOf.tcp_step at ran
   unfold tcpStepCalls at made
   obtain ⟨⟨found, _⟩, _, made⟩ := Library.bind_ok_inv made
@@ -174,6 +177,17 @@ theorem tcp_step_produced {isIp : Bool} {state state' : ifaceOn! lm im} {dev dev
       refine ⟨[], [], .idle (.inr rfl), fun l => ?_, host, .unwritten nofun quiet⟩
       unfold iface.egress.InterfaceOf.tcp_step
       simp only [Bool.false_eq_true, ↓reduceIte, prepared, Std.bind_ok, uncurry_apply_pair, List.append_nil]
+    | Local plan =>
+      obtain ⟨⟨_, _, _⟩, turned, ran⟩ := Library.bind_ok_inv ran
+      cases Library.ok_inj ran
+      obtain ⟨_, listed, made⟩ := Library.bind_ok_inv made
+      cases Library.ok_inj made
+      obtain ⟨_, _, asked, planned, rfl⟩ := tcp_eth_inside prepared
+      obtain ⟨_, again, crossed⟩ := tcp_crossCalls_ran turned
+      cases Library.ok_inj (listed.symm.trans again)
+      refine ⟨[], [], crossed.order, fun l => ?_, host, crossed.produced planned asked quiet tcp_emit_length⟩
+      unfold iface.egress.InterfaceOf.tcp_step
+      simp only [Bool.false_eq_true, ↓reduceIte, prepared, turned, Std.bind_ok, uncurry_apply_pair, List.append_nil]
     | Emit plan =>
       obtain ⟨⟨went_, _, _, _⟩, send, ran⟩ := Library.bind_ok_inv ran
       obtain ⟨room, back, lent, entries, device, order, over, outcome⟩ := shape_recorded (bareTransport := false)
@@ -251,6 +265,17 @@ theorem tcp_step_produced {isIp : Bool} {state state' : ifaceOn! lm im} {dev dev
       refine ⟨[], [], .idle (.inr rfl), fun l => ?_, host, .unwritten nofun quiet⟩
       unfold iface.egress.InterfaceOf.tcp_step
       simp only [↓reduceIte, prepared, Std.bind_ok, uncurry_apply_pair, List.append_nil]
+    | Local plan =>
+      obtain ⟨⟨_, _, _⟩, turned, ran⟩ := Library.bind_ok_inv ran
+      cases Library.ok_inj ran
+      obtain ⟨_, listed, made⟩ := Library.bind_ok_inv made
+      cases Library.ok_inj made
+      obtain ⟨_, _, asked, planned, rfl⟩ := tcp_ip_inside prepared
+      obtain ⟨_, again, crossed⟩ := tcp_crossCalls_ran turned
+      cases Library.ok_inj (listed.symm.trans again)
+      refine ⟨[], [], crossed.order, fun l => ?_, host, crossed.produced planned asked quiet tcp_emit_length⟩
+      unfold iface.egress.InterfaceOf.tcp_step
+      simp only [↓reduceIte, prepared, turned, Std.bind_ok, uncurry_apply_pair, List.append_nil]
     | Emit plan =>
       obtain ⟨⟨went_, _, _, _⟩, send, ran⟩ := Library.bind_ok_inv ran
       obtain ⟨room, back, lent, entries, device, order, over, outcome⟩ := shape_recorded (bareTransport := true)
@@ -300,15 +325,15 @@ theorem tcp_step_produced {isIp : Bool} {state state' : ifaceOn! lm im} {dev dev
 theorem udp_step_produced {isIp : Bool} {state state' : ifaceOn! lm im} {dev dev' : D} {set set' : Sockets}
     {went : iface.Went} {calls : List (IpCallAt im)} (medium : isIp = isIpMediumBool state.stack.link.medium)
     (ran : iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp state now dev set = ok (went, state', dev', set'))
-    (made : udpStepCalls driver udp isIp now state.stack dev set.udp.udp = ok calls) :
+    (made : udpStepCalls driver tcp udp isIp now state dev set = ok calls) :
     ∃ entries device, PublicStepOrder driver now isIp dev went entries device dev' ∧
       (∀ l, iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem (recordingDevice driver) tcp udp state now (dev, l) set =
         ok (went, state', (dev', l ++ entries), set')) ∧
       ∃ host, TurnProduced isIp state.stack state'.stack now calls
         (fun unit => (udpTakes udp.fictionet_layer_udpmemoryMemoryInst).LayerInst.prepare set.udp.udp
           state.stack.last_now = ok (some unit, host))
-        (fun lent body => (udpTakes udp.fictionet_layer_udpmemoryMemoryInst).LayerInst.emit host
-          state.stack.last_now lent = ok (set'.udp.udp, body)) went device := by
+        ((udpTakes udp.fictionet_layer_udpmemoryMemoryInst).LayerInst.emit host state.stack.last_now) set'.udp.udp
+        went device := by
   unfold iface.egress.InterfaceOf.udp_step at ran
   unfold udpStepCalls at made
   obtain ⟨⟨found, _⟩, _, made⟩ := Library.bind_ok_inv made
@@ -333,6 +358,18 @@ theorem udp_step_produced {isIp : Bool} {state state' : ifaceOn! lm im} {dev dev
       refine ⟨[], [], .idle (.inr rfl), fun l => ?_, host, .unwritten nofun quiet⟩
       unfold iface.egress.InterfaceOf.udp_step
       simp only [Bool.false_eq_true, ↓reduceIte, prepared, Std.bind_ok, uncurry_apply_pair, List.append_nil]
+    | Local plan =>
+      obtain ⟨⟨_, _, _⟩, turned, ran⟩ := Library.bind_ok_inv ran
+      cases Library.ok_inj ran
+      obtain ⟨_, listed, made⟩ := Library.bind_ok_inv made
+      cases Library.ok_inj made
+      obtain ⟨_, _, asked, planned, rfl⟩ := udp_eth_inside prepared
+      obtain ⟨_, again, crossed⟩ := udp_crossCalls_ran turned
+      cases Library.ok_inj (listed.symm.trans again)
+      refine ⟨[], [], crossed.order, fun l => ?_, host,
+        crossed.produced planned asked quiet (UdpLayerTop.udp_emit_length (now := state.stack.last_now))⟩
+      unfold iface.egress.InterfaceOf.udp_step
+      simp only [Bool.false_eq_true, ↓reduceIte, prepared, turned, Std.bind_ok, uncurry_apply_pair, List.append_nil]
     | Emit plan =>
       obtain ⟨⟨went_, _, _, _⟩, send, ran⟩ := Library.bind_ok_inv ran
       obtain ⟨room, back, lent, entries, device, order, over, outcome⟩ := shape_recorded (bareTransport := false)
@@ -406,6 +443,18 @@ theorem udp_step_produced {isIp : Bool} {state state' : ifaceOn! lm im} {dev dev
       refine ⟨[], [], .idle (.inr rfl), fun l => ?_, host, .unwritten nofun quiet⟩
       unfold iface.egress.InterfaceOf.udp_step
       simp only [↓reduceIte, prepared, Std.bind_ok, uncurry_apply_pair, List.append_nil]
+    | Local plan =>
+      obtain ⟨⟨_, _, _⟩, turned, ran⟩ := Library.bind_ok_inv ran
+      cases Library.ok_inj ran
+      obtain ⟨_, listed, made⟩ := Library.bind_ok_inv made
+      cases Library.ok_inj made
+      obtain ⟨_, _, asked, planned, rfl⟩ := udp_ip_inside prepared
+      obtain ⟨_, again, crossed⟩ := udp_crossCalls_ran turned
+      cases Library.ok_inj (listed.symm.trans again)
+      refine ⟨[], [], crossed.order, fun l => ?_, host,
+        crossed.produced planned asked quiet (UdpLayerTop.udp_emit_length (now := state.stack.last_now))⟩
+      unfold iface.egress.InterfaceOf.udp_step
+      simp only [↓reduceIte, prepared, turned, Std.bind_ok, uncurry_apply_pair, List.append_nil]
     | Emit plan =>
       obtain ⟨⟨went_, _, _, _⟩, send, ran⟩ := Library.bind_ok_inv ran
       obtain ⟨room, back, lent, entries, device, order, over, outcome⟩ := shape_recorded (bareTransport := true)

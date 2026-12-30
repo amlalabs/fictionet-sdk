@@ -49,7 +49,7 @@ def Adds (g : Program) (held : List (Nat × Nat)) (clock : Int) (f : List U8) (o
   (∃ a, owed' = owed ++ [a] ∧ OwedFor f a ∧ MayHaveHop g held clock f) ∨
     owed' = owed ∧ ¬ HasHop g held clock f
 
-private theorem AsksAnswer.packet {f : List U8} (plain : AsksAnswer g held most f) : PlainPacket held most f := by
+theorem AsksAnswer.packet {f : List U8} (plain : AsksAnswer g held most f) : PlainPacket held most f := by
   rcases plain with ⟨⟨a, b, c, d, short, rest⟩, -⟩ | none_ | none_
   · exact ⟨a, b, c, d, short.trans (Nat.min_le_right ..), rest⟩
   · exact none_.1

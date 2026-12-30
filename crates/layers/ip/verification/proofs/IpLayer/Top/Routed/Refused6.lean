@@ -20,6 +20,18 @@ namespace IpLayerTop
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {c₀ : Config} {h : Hosted} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {st : IpEvolvedState}
 
+/-- What the host owes for a datagram handed back, once the messages that do not fit have gone. -/
+theorem _root_.IpLayerV6.HandedBack6.owing {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
+    {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {wide : HostConfig} {q left : Whole.State} {now : U64} {t : Nat}
+    {cast : fictionet_interface_packets.LinkCast} {p : Slice U8} {why : Refused} {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {owe : Option StackBoundary.Frame} {drops : List StackBoundary.Frame} {ring : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    (back : HandedBack6 mem c e4 e6 r4 r6 g4 g6 wide s q now cast p why host owe left drops)
+    (prefix_ : ReportPrefix mem (hostOf c e4 e6 g4 g6) s.host q now t ring left drops) :
+    Owing6 mem c e6 r6 { s with host := { s.host with icmp := ring } } left now host owe := {
+  back.toOwing6 with
+  core := { back.core with icmp_count := back.core.icmp_count.trans prefix_.count.symm }
+  size := back.size.trans prefix_.size.symm }
+
 /-- **The layer above hands back the datagram `d`**, for a protocol or a port it does not have. `t` is the time of the
 call. The host accepts `d`, by an address it holds or takes in. Any queued heads that no longer fit are dropped
 before the event that says what is owed for it. The host is as before, but for the clock, the messages owed and the limit on ICMPv6 errors. -/
@@ -47,7 +59,8 @@ theorem refused_datagram6 (at_ : RoutedAt mem c₀ h s st) {now t : U64}
         (IpLayerV4.castOf d.link != .unicast)) ∧
       s'.host = withOwed { s.host with now := t } (hostOwed s'.host) ∧ s'.host.limit4 = s.host.limit4 ∧
       s'.host.ident4 = s.host.ident4 ∧
-        left = { st.q with owed := left.owed } ∧ st.q.owed = drops ++ left.owed := by
+        left = { st.q with owed := left.owed } ∧ WholeDrops (outgrown (st.q.cfg6 h.host) st.q.paths ·) st.q.owed drops
+            left.owed := by
   obtain ⟨protocol, position, accepted, other⟩ := accepted
   obtain ⟨long, version, -⟩ := id accepted.1
   obtain ⟨eff, _, tick⟩ := host_tick_val mem s.host now
@@ -72,10 +85,7 @@ theorem refused_datagram6 (at_ : RoutedAt mem c₀ h s st) {now t : U64}
       st.takenFor6 c₀ t (wire d.packet.val) :=
     takenFor6_same (settled.host.trans at_.host.symm) rfl rfl sameSix rfl t
   have owing : Owing6 mem h.config h.addresses6 h.routes6
-      { s with host := { s.host with now := t, icmp := ring } } left t host' owe := {
-    back.toOwing6 with
-    core := { back.core with icmp_count := back.core.icmp_count.trans prefix_.count.symm }
-    size := back.size.trans prefix_.size.symm }
+      { s with host := { s.host with now := t, icmp := ring } } left t host' owe := back.owing prefix_
   have to_ : destination6 (wire d.packet.val) =
       natBytes 16 (⟨BitVec.ofNat 128 (v6Dst (wire d.packet.val))⟩ : U128).val := by
     rw [destination6_eq _ long]
@@ -93,6 +103,6 @@ theorem refused_datagram6 (at_ : RoutedAt mem c₀ h s st) {now t : U64}
     read.first_eq read.shift_eq (by rw [ite_eq_left six_]; exact back.run), before,
     by rw [← taken]; exact answered.step, answered.left,
     ⟨answered.same.1, answered.same.2.1.trans (by rw [same]), answered.same.2.2.1.trans (by rw [same])⟩,
-    fun none_ => back.quiet none_ _ _ accepted other, wrote, back.core.limit4, back.core.ident4, same, prefix_.ordered⟩
+    fun none_ => back.quiet none_ _ _ accepted other, wrote, back.core.limit4, back.core.ident4, same, prefix_.went⟩
 
 end IpLayerTop

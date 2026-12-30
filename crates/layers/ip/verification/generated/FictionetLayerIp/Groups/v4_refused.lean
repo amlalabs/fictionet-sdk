@@ -42,7 +42,7 @@ def v4.refused
   (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)
-  (cast : fictionet_interface_packets.LinkCast) (p : Slice Std.U8)
+  (cast : fictionet_interface_packets.LinkCast) (own : Bool) (p : Slice Std.U8)
   (why : Refused) :
   Result (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
@@ -63,7 +63,7 @@ def v4.refused
         core.slice.index.Slice.index
           (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) p
           { «end» := h.total_len }
-      v4.report memoryMemoryInst host now cast h s
+      v4.report memoryMemoryInst host now (cast, own) h s
         (fictionet_proto_ip.icmp.Message.V4DestinationUnreachable code
         fictionet_proto_ip.icmp.NextHopMtu.Unused)
 

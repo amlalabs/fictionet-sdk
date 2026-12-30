@@ -54,8 +54,10 @@ theorem recheckBoth_inOrder : view.inOrder.recheckBoth = view.recheckBoth := by
     unfold IpAdmissionView.hop6 nextHop6
     rw [tried6_inOrder]
     rfl
-  funext clock frame
-  simp only [recheckBoth, recheck4, recheck6, admits4, admits6, sends, sends6, hop4, hop6]
+  have host : hostOf view.inOrder.config view.inOrder.addresses4 view.inOrder.addresses6 [] [] =
+      hostOf view.config view.addresses4 view.addresses6 [] [] := rfl
+  funext clock begun frame
+  simp only [recheckBoth, recheck4, recheck6, admits4, admits6, sends, sends6, hop4, hop6, host]
   congr!
 
 end IpLayerTop.IpAdmissionView

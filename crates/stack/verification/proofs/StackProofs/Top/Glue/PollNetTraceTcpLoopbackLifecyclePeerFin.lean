@@ -141,7 +141,7 @@ theorem peer_fin_runs : PeerFinRuns := by
     second.config second.hostMicros
         (by rw [second.udp, first.udp]; exact t.udpError) (by rw [second.udp, first.udp]; exact t.udpCount)
     second.reports second.udpQuiet
-  refine ⟨second.ifcAfter, last.socketsAfter, ⟨{
+  refine ⟨{ second.ifcAfter with local_turns := 0#u8 }, last.socketsAfter, ⟨{
     iface4 := first.ifcAfter
     iface5 := second.ifcAfter
     s₄ := first.socketsAfter

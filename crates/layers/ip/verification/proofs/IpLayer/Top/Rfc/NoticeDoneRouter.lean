@@ -50,9 +50,9 @@ theorem notice_parameters_new_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms M
         { q1 with
           six := { v with held := v.assigned }
           paths := { q1.paths with routes := q1.paths.routes.filter (fun e => !e.key.ipv6) }
-          owed := q1.owed.filterMap
+          owed := IpLayerTop.recheckAll
             (IpLayerDropTo.revalidate_frame6 (IpLayerSix.gatewayOf six1)
-              ⟨IpLayerSix.assignedFrom six1 0, IpLayerHost.configuredCidrs six1⟩) } ∧
+              ⟨IpLayerSix.assignedFrom six1 0, IpLayerHost.configuredCidrs six1⟩) q1.owed } ∧
       s' = { s2 with deferred_at := s'.deferred_at, retry := s'.retry } := by
   intro q1 v six1
   have hinv := hrq.inv

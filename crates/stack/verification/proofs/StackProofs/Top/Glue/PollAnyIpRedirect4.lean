@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollAnyIpV4Arrival
 import IpLayer.Top.Admission.Taken4AsHeld
 import StackProofs.Top.Glue.PollAnyIpV4ArrivalHost
 import StackProofs.Top.Glue.PollNativeRoutedV4Redirect
+import IpLayer.Top.Reroute4
 
 /-! # An IPv4 Redirect, with `any_ip` on or off
 
@@ -24,32 +25,32 @@ namespace StackGlue.Poll
 variable {im : IpMemory}
 
 /-- Each owed message as it was, or with the first hop the host has at `clock` from that
-message's own source, held or taken in. -/
+message's own source, held or taken in. The rest of a datagram that has begun to leave stays as it was. -/
 def ReroutedTaking (cfg : HostConfig) (r4 : List routes.Route4) (view : IpAdmissionView) (clock : U64)
     (paths : HostPaths) (owed owed' : List StackBoundary.Frame) : Prop :=
-  List.Forall₂ (fun f f' => f'.bytes = f.bytes ∧ f'.tos = f.tos ∧ (f'.nextHop = f.nextHop ∨
+  ∃ others, owed' = owed.takeWhile laterFragment ++ others ∧ List.Forall₂ (fun f f' => f'.bytes = f.bytes ∧ f'.tos = f.tos ∧
+      (f'.nextHop = f.nextHop ∨
     ∃ src dst : U32, FirstHop (hostConfigTaking (hostConfigWithStatic cfg (selectRoute4 r4 dst clock) none)
-      (view.takenFrom4 src dst)) paths (Whole.frameKey f) f'.nextHop)) owed owed'
+      (view.takenFrom4 src dst)) paths (Whole.frameKey f) f'.nextHop)) (owed.dropWhile laterFragment) others
 
 theorem reroutedTaking_refl (cfg : HostConfig) (r4 : List routes.Route4) (view : IpAdmissionView) (clock : U64)
-    (paths : HostPaths) (owed : List StackBoundary.Frame) : ReroutedTaking cfg r4 view clock paths owed owed := by
-  induction owed with
-  | nil => exact .nil
-  | cons _ _ ih => exact .cons ⟨rfl, rfl, .inl rfl⟩ ih
+    (paths : HostPaths) (owed : List StackBoundary.Frame) : ReroutedTaking cfg r4 view clock paths owed owed :=
+  ⟨_, List.takeWhile_append_dropWhile.symm, List.forall₂_same.mpr fun _ _ => ⟨rfl, rfl, .inl rfl⟩⟩
 
 /-- The addresses that the event of the Redirect `w` counts, read from the host: `asked` for the
-datagram itself, and the quoted source and the gateway when it only takes them in. -/
+datagram itself, and the quoted source and destination and the gateway when it only takes them in. -/
 def _root_.IpLayerTop.IpAdmissionView.redirectTaking (view : IpAdmissionView) (arrived : U64) (asked : TakenAddress) (w : List UInt8) :
     RedirectTaking :=
   let quote := (payload4 w).drop 8
   { arrived, asked
     quoted := if quotedProtocol quote = none ∨ bcast4 view.addresses4 (wireSource4 quote) = true then {}
       else view.takenFrom4 (wireSource4 quote) (wireDestination4 quote)
+    destination := view.takenFrom4 (wireDestination4 quote) (wireDestination4 quote)
     gateway := view.takenFrom4 (redirectGateway4 w) (redirectGateway4 w) }
 
 /-- What `v4.handle_redirect` did, as a step of the host that counts `asked`, the address the
-Redirect came to, and the quoted source and the gateway when it takes them in at the stored
-clock. -/
+Redirect came to, and the quoted source and destination and the gateway when it takes them in at
+the stored clock. -/
 def RoutedRedirectTaken (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState im) (q : Whole.State) (t : Nat) (w : List UInt8)
@@ -159,8 +160,8 @@ theorem native_v4_redirect_taking
     rw [← Option.some.inj (hm.meaning.symm.trans hdm), hm.src_eq]
   have hsrc_nb : source4 w = natBytes 4 sender.val := source4_eq_natBytes_of_be32 (by have := hw.1; omega) hsender
   have hia_ok : IcmpAccepted4 wide w link :=
-    ⟨⟨hw, hwh, addressed4_wider (addressed4_wider (cfg := hostConfigTaking (hostConfigWithStatic cfg sg none) asked) haddr),
-      hclean⟩, hp1, fun _ => by
+    ⟨⟨hw, hwh, addressed4_wider (addressed4_wider (addressed4_wider
+      (cfg := hostConfigTaking (hostConfigWithStatic cfg sg none) asked) haddr)), hclean⟩, hp1, fun _ => by
       unfold control4; exact ⟨hcv, by rw [hmlen]; exact h8, Or.inl ⟨by unfold icmpError4; rw [ht5]; rfl, by rw [ht5]; decide⟩⟩⟩
   -- What takes an address in holds another, so the choice of the destination stays.
   have holder {a b : U32} (some_ : (view.takenFrom4 a b).v4.isSome = true) :
@@ -187,17 +188,19 @@ theorem native_v4_redirect_taking
   obtain ⟨specOk, ownOk⟩ : SpecDest wide false (destination4 w) spec_c ∧
       ((∃ a, (hostAddresses wide).ownAddress a) → (hostAddresses wide).ownAddress (addr4 (spec_c.getD []))) := by
     refine specDest_wider (cfg := hostConfigTaking cfg asked) rfl (fun x mine => ?_) (fun x mine => ?_) hspec_c hown_c
-    · show (((hostConfigTaking cfg asked).local4 x || _) || _) = true
+    · show ((((hostConfigTaking cfg asked).local4 x || _) || _) || _) = true
       rw [mine]; rfl
-    · have either : (((hostConfigTaking cfg asked).local4 x || taking.gateway.names4 x) || taking.quoted.names4 x) = true := mine
+    · have either : ((((hostConfigTaking cfg asked).local4 x || taking.gateway.names4 x) ||
+        taking.destination.names4 x) || taking.quoted.names4 x) = true := mine
       simp only [Bool.or_eq_true] at either
       have held (h : ∃ y : BitVec 32, cfg.local4 (natBytes 4 y.toNat) = true) :
           ∃ y : BitVec 32, (hostConfigTaking cfg asked).local4 (natBytes 4 y.toNat) = true := by
         obtain ⟨y, h⟩ := h
         exact ⟨y, by show (cfg.local4 _ || _) = true; rw [h]; rfl⟩
-      rcases either with (old | gateway) | quoted
+      rcases either with ((old | gateway) | destination) | quoted
       · exact .inl old
       · exact .inr (held (holder (named gateway)))
+      · exact .inr (held (holder (named destination)))
       · refine .inr (held ?_)
         have some_ := named quoted
         change (if _ then _ else _ : TakenAddress).v4.isSome = true at some_
@@ -315,7 +318,10 @@ theorem native_v4_redirect_taking
             if b4 then
               let i17 ← Slice.index_usize qs 16#usize; let i18 ← Slice.index_usize qs 17#usize; let i19 ← Slice.index_usize qs 18#usize; let i20 ← Slice.index_usize qs 19#usize
               let q_dst ← lift (core.num.U32.from_be_bytes (Array.make 4#usize [i17, i18, i19, i20]))
-              let b1 ← Host.is_direct4 mem s.host q_src q_dst; if b1 then ok s.host else redirTail q_src q_dst q_tos
+              let b1 ← Host.is_direct4 mem s.host q_src q_dst
+              if b1 then ok s.host else
+                let b5 ← v4.Host.any_ip_ours4 mem s.host q_dst
+                if b5 then ok s.host else redirTail q_src q_dst q_tos
             else ok s.host
     else ok s.host
   have hpre_eq : v4.handle_redirect mem s.host sender msg =
@@ -415,7 +421,7 @@ theorem native_v4_redirect_taking
         fun narrow => legal_of_not_bcastHop4 c e4 e6 g4 g6 _ rfl gw narrow⟩)
     (by show (if _ then _ else _ : TakenAddress) = _
         rw [srcIs, dstIs]; simp only [hqp_some, false_or])
-    (by show view.takenFrom4 _ _ = _; rw [gatewayIs]) sent
+    (by show view.takenFrom4 _ _ = _; rw [dstIs]) (by show view.takenFrom4 _ _ = _; rw [gatewayIs]) sent
   rw [← hsrc_nb] at acceptable
   have update (paths : HostPaths) (received : RedirectKept4 wide ipChoices q.paths (source4 w)
       ⟨false, natBytes 4 qsrc.val, natBytes 4 qdst.val, qtos.val⟩ (natBytes 4 gw.val) paths) :
@@ -485,9 +491,11 @@ theorem native_v4_redirect_taking
   rw [hinv.cfgEq, hs4eq] at hbdir_eq
   replace hbdir_eq : bdir = (direct4 (hostOf c e4 e6 g4 g6) (natBytes 4 qsrc.val) (natBytes 4 qdst.val) ||
       (view.takes4 qsrc && takenDirect4 e4 qsrc qdst)) := hbdir_eq
-  have hstep_dir : v4.handle_redirect mem s.host sender msg = if bdir then ok s.host else redirTail qsrc qdst qtos := by
+  have hown : v4.Host.any_ip_ours4 mem s.host qdst = ok (view.takes4 qdst) := reads.takes4_run qdst
+  have hstep_dir : v4.handle_redirect mem s.host sender msg =
+      if bdir then ok s.host else if view.takes4 qdst then ok s.host else redirTail qsrc qdst qtos := by
     rw [hpre_eq, hbadq_f]; simp only [Bool.false_eq_true, ↓reduceIte, redirBody, hbon, htop, hnib, hlow, decide_false, Bool.or_false, hbb, hself, hours, hqtos, hs0, hs1, hs2, hs3, hsent,
-      hd0, hd1, hd2, hd3, hbdir, lift, bind_ok, qsrc, qdst]
+      hd0, hd1, hd2, hd3, hbdir, hown, lift, bind_ok, qsrc, qdst]
   have hnh_at : Host.next_hop4_for_at mem s.host qsrc qdst qtos s.host.now = ok (view.nextHop4 s.host.now qsrc qdst qtos) :=
     reads.next_hop4_run _ _ _ _
   have farIs : (direct4 (hostConfigWithStatic cfg sg none) (natBytes 4 qsrc.val) (natBytes 4 qdst.val) ||
@@ -499,10 +507,17 @@ theorem native_v4_redirect_taking
     have far := (acceptable.mp yes).2.2.2.2.2.2.2.1
     rw [farIs] at far; cases far
   | false =>
+  cases taken : view.takes4 qdst with
+  | true =>
+    refine refuse (by rw [hstep_dir, taken]; rfl) fun yes => ?_
+    have untaken := (acceptable.mp yes).2.2.2.2.2.2.2.2.1
+    rw [taken] at untaken; cases untaken
+  | false =>
+  rw [taken] at hstep_dir
   have senderHop (yes : RedirectAcceptable4 wide q.paths (source4 w)
       ⟨false, natBytes 4 qsrc.val, natBytes 4 qdst.val, qtos.val⟩ (natBytes 4 gw.val)) :
       view.nextHop4 s.host.now qsrc qdst qtos = some sender := by
-    obtain ⟨next, is, same_⟩ := (hopIs _).mp (acceptable.mp yes).2.2.2.2.2.2.2.2
+    obtain ⟨next, is, same_⟩ := (hopIs _).mp (acceptable.mp yes).2.2.2.2.2.2.2.2.2
     rw [is, UScalar.eq_of_val_eq (natBytes4_inj _ _ (u32_lt _) (u32_lt _) (hsrc_nb.symm.trans same_))]
   cases hhop : view.nextHop4 s.host.now qsrc qdst qtos with
   | none =>
@@ -521,7 +536,7 @@ theorem native_v4_redirect_taking
   have accepted : RedirectAcceptable4 wide q.paths (source4 w)
       ⟨false, natBytes 4 qsrc.val, natBytes 4 qdst.val, qtos.val⟩ (natBytes 4 gw.val) :=
     acceptable.mpr ⟨hbon_spec.symm, fun h => hlow.1 (UScalar.eq_of_val_eq (htopv.trans h)),
-      fun h => hlow.2 (UScalar.eq_of_val_eq (hnibv.trans h)), hbb_eq.symm, hself, gone, sends, farIs,
+      fun h => hlow.2 (UScalar.eq_of_val_eq (hnibv.trans h)), hbb_eq.symm, hself, gone, sends, farIs, taken,
       (hopIs _).mpr ⟨hop, hhop, hsrc_nb⟩⟩
   -- It stands in the place of the router that the routes give.
   have off := Library.ok_inj ((reads.direct4_run qsrc qdst).symm.trans hbdir)
@@ -548,14 +563,14 @@ theorem native_v4_redirect_taking
   have reads0 : IpAdmissionReads mem hNoRedir view0 :=
     { reads with redirect4 := by simp [view0, hNoRedir, redirOf], router4 := reads.router4 }
   -- The messages of a path that another Redirect held go back to that path's own first hop.
-  obtain ⟨i21, owed1, hi21, hc21, hsz21, howes21, hwire21, hback⟩ : ∃ (i21 : _) (owed1 : _),
+  obtain ⟨i21, first, hi21, hc21, hsz21, howes21, bytes1, tos1, hback⟩ :
+      ∃ (i21 : _) (first : StackBoundary.Frame → StackBoundary.Frame),
       redirStage1 mem s.host qsrc qdst qtos = ok i21 ∧ i21.count = s.host.icmp.count ∧ i21.size = s.host.icmp.size ∧
-      Owes mem i21 owed1 ∧ (∀ f ∈ owed1, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧
-        (byteAt f.bytes 0 / 16 = 4 → IpLayerSend.OwedHeader4 f.bytes)) ∧
-      (owed1 = q.owed ∨ ∃ back : U32,
+      Owes mem i21 (moveOwed first q.owed) ∧ (∀ f, (first f).bytes = f.bytes) ∧ (∀ f, (first f).tos = f.tos) ∧
+      (first = id ∨ ∃ back : U32,
         ¬ (s.host.redirect4_src = qsrc ∧ s.host.redirect4_dst = qdst ∧ s.host.redirect4_tos = qtos) ∧
         view0.nextHop4 s.host.now s.host.redirect4_src s.host.redirect4_dst s.host.redirect4_tos = some back ∧
-        owed1 = q.owed.map (rerouteFrame kold (natBytes 4 back.val))) := by
+        first = rerouteFrame kold (natBytes 4 back.val)) := by
     by_cases hrep : (s.host.redirect4_set &&
         (((s.host.redirect4_src != qsrc) || (s.host.redirect4_dst != qdst)) || (s.host.redirect4_tos != qtos))) = true
     · have hst1 : redirStage1 mem s.host qsrc qdst qtos = (do
@@ -571,25 +586,24 @@ theorem native_v4_redirect_taking
         rintro ⟨h1, h2, h3⟩
         rw [h1, h2, h3] at hrep; simp at hrep
       cases ho1 : view0.nextHop4 s.host.now s.host.redirect4_src s.host.redirect4_dst s.host.redirect4_tos with
-      | none => exact ⟨s.host.icmp, q.owed, by rw [hst1, run0, ho1, bind_ok], rfl, rfl, hinv.owed, hinv.owedWire, .inl rfl⟩
+      | none => exact ⟨s.host.icmp, id, by rw [hst1, run0, ho1, bind_ok], rfl, rfl, moveOwed_id.symm ▸ hinv.owed, fun _ => rfl,
+          fun _ => rfl, .inl rfl⟩
       | some back =>
         obtain ⟨i21, hr1⟩ := reroute4_spec mem hinv.memLaws s.host.icmp q.owed s.host.redirect4_src s.host.redirect4_dst
           s.host.redirect4_tos back hinv.owed hinv.icmpCountHalf
-        exact ⟨i21, q.owed.map (rerouteFrame kold (natBytes 4 back.val)), by rw [hst1, run0, ho1, bind_ok]; exact hr1.run,
-          hr1.count_eq, hr1.size_eq, hr1.owes, fun f' hf' => by
-            obtain ⟨f, hf, rfl⟩ := List.mem_map.mp hf'
-            exact ⟨by rw [rerouteFrame_bytes]; exact (hinv.owedWire f hf).1,
-              by rw [rerouteFrame_tos]; exact (hinv.owedWire f hf).2.1,
-              by rw [rerouteFrame_bytes]; exact (hinv.owedWire f hf).2.2⟩, .inr ⟨back, apart, rfl, rfl⟩⟩
-    · exact ⟨s.host.icmp, q.owed, by unfold redirStage1; simp [Bool.eq_false_iff.mpr hrep], rfl, rfl, hinv.owed,
-        hinv.owedWire, .inl rfl⟩
-  obtain ⟨i22, hr2⟩ := reroute4_spec mem hinv.memLaws i21 owed1 qsrc qdst qtos gw howes21 (by rw [hc21]; exact hinv.icmpCountHalf)
+        exact ⟨i21, rerouteFrame kold (natBytes 4 back.val), by rw [hst1, run0, ho1, bind_ok]; exact hr1.run,
+          hr1.count_eq, hr1.size_eq, hr1.owes, rerouteFrame_bytes _ _, rerouteFrame_tos _ _, .inr ⟨back, apart, rfl, rfl⟩⟩
+    · exact ⟨s.host.icmp, id, by unfold redirStage1; simp [Bool.eq_false_iff.mpr hrep], rfl, rfl,
+        moveOwed_id.symm ▸ hinv.owed, fun _ => rfl, fun _ => rfl, .inl rfl⟩
+  obtain ⟨i22, hr2⟩ := reroute4_spec mem hinv.memLaws i21 _ qsrc qdst qtos gw howes21 (by rw [hc21]; exact hinv.icmpCountHalf)
+  have owes2 := hr2.owes
+  rw [moveOwed_then bytes1] at owes2
   let h' : StackHost im := { s.host with
     last4 := (0#u32, none), icmp := i22, last4_until := core.num.U64.MAX,
     redirect4_src := qsrc, redirect4_dst := qdst, redirect4_tos := qtos, redirect4_set := true, redirect4_gw := gw,
     redirect4_router := router }
   let st' : HostPaths := routedRedirectPaths q.paths kq gw router
-  let owed' : List StackBoundary.Frame := owed1.map (rerouteFrame kq (natBytes 4 gw.val))
+  let owed' : List StackBoundary.Frame := moveOwed (rerouteFrame kq (natBytes 4 gw.val) ∘ first) q.owed
   have hp' : RoutedPaths c (redirOf h') h'.redirect4_router st' := by
     refine ⟨hinv.paths.failed, hinv.paths.learned, ?_, ?_, ?_⟩
     · intro e he v6; simp only [st', routedRedirectPaths, List.mem_cons, List.mem_filter] at he
@@ -613,11 +627,11 @@ theorem native_v4_redirect_taking
     { hinv with
       pmax := hinv.pmax.frame rfl rfl rfl, last4 := fun _ _ hl => by simp [h'] at hl
       last4Redir := fun _ => rfl, redirGateway := fun _ => held
-      routeCache := ⟨fun _ => rfl, hinv.routeCache.last6_valid⟩, owed := hr2.owes, paths := hp'
+      routeCache := ⟨fun _ => rfl, hinv.routeCache.last6_valid⟩, owed := owes2, paths := hp'
       icmpCountHalf := by show i22.count.val + i22.count.val ≤ _; rw [hr2.count_eq, hc21]; exact hinv.icmpCountHalf
       icmpSizeData := by show i22.size.val = _; rw [hr2.size_eq, hsz21]; exact hinv.icmpSizeData
-      owedWire := fun f' hf' => by obtain ⟨f, hf, rfl⟩ := List.mem_map.mp hf'; exact ⟨by rw [rerouteFrame_bytes]; exact (hwire21 f hf).1,
-        by rw [rerouteFrame_tos]; exact (hwire21 f hf).2.1, by rw [rerouteFrame_bytes]; exact (hwire21 f hf).2.2⟩
+      owedWire := moveOwed_forall hinv.owedWire fun f there => by
+        simpa only [Function.comp_apply, rerouteFrame_bytes, rerouteFrame_tos, bytes1, tos1] using hinv.owedWire f there
       ringFrozen := by show q.ring = i22.count.val; rw [hr2.count_eq, hc21]; exact hinv.ringFrozen }
   have hred_ok : Host.Redirected wide q.paths (source4 w) kq (natBytes 4 gw.val) st' :=
     RedirectedFields.spec {
@@ -671,31 +685,20 @@ theorem native_v4_redirect_taking
     have onNew : ∀ f, OnPath4 f kq → FirstHop (hostConfigTaking (hostConfigWithStatic cfg (selectRoute4 r4 qdst s.host.now) none) (view.takenFrom4 qsrc qdst)) st'
         (Whole.frameKey f) (natBytes 4 gw.val) := fun f on => by
       rw [frameKey_of_onPath4_routed on]; exact firstAfter _ _ _ _ newHop
-    rcases hback with same_ | ⟨back, other, is, same_⟩
-    · show List.Forall₂ _ q.owed (owed1.map _)
-      rw [same_]
-      induction q.owed with
-      | nil => exact .nil
-      | cons f rest ih =>
-        refine .cons ⟨rerouteFrame_bytes _ _ _, rerouteFrame_tos _ _ _, ?_⟩ ih
-        by_cases on : OnPath4 f kq
-        · exact .inr ⟨qsrc, qdst, by rw [rerouteFrame_of _ _ _ on]; exact onNew f on⟩
-        · exact .inl (by rw [rerouteFrame_of_not _ _ _ on])
-    · show List.Forall₂ _ q.owed (owed1.map _)
-      rw [same_]
-      induction q.owed with
-      | nil => exact .nil
-      | cons f rest ih =>
-        refine .cons ⟨by rw [rerouteFrame_bytes, rerouteFrame_bytes], by rw [rerouteFrame_tos, rerouteFrame_tos], ?_⟩ ih
-        by_cases on2 : OnPath4 (rerouteFrame kold (natBytes 4 back.val) f) kq
-        · have on2f : OnPath4 f kq := by unfold OnPath4 at on2 ⊢; rw [rerouteFrame_bytes] at on2; exact on2
-          exact .inr ⟨qsrc, qdst, by rw [rerouteFrame_of _ _ _ on2]; exact onNew f on2f⟩
-        · rw [rerouteFrame_of_not _ _ _ on2]
-          by_cases on1 : OnPath4 f kold
-          · refine .inr ⟨s.host.redirect4_src, s.host.redirect4_dst, ?_⟩
-            rw [rerouteFrame_of _ _ _ on1, frameKey_of_onPath4_routed on1]
-            exact firstAfter _ _ _ _ (oldHop back other is)
-          · exact .inl (by rw [rerouteFrame_of_not _ _ _ on1])
+    refine ⟨_, rfl, List.forall₂_map_right_iff.mpr (List.forall₂_same.mpr fun f _ => ?_)⟩
+    simp only [Function.comp_apply, rerouteFrame_bytes, rerouteFrame_tos, bytes1, tos1, true_and]
+    by_cases on : OnPath4 f kq
+    · refine .inr ⟨qsrc, qdst, ?_⟩
+      rw [rerouteFrame_of _ _ _ (by unfold OnPath4 at on ⊢; rwa [bytes1])]
+      exact onNew f on
+    · rw [rerouteFrame_of_not _ _ _ (by unfold OnPath4 at on ⊢; rwa [bytes1])]
+      rcases hback with rfl | ⟨back, other, is, rfl⟩
+      · exact .inl rfl
+      · by_cases old : OnPath4 f kold
+        · refine .inr ⟨s.host.redirect4_src, s.host.redirect4_dst, ?_⟩
+          rw [rerouteFrame_of _ _ _ old, frameKey_of_onPath4_routed old]
+          exact firstAfter _ _ _ _ (oldHop back other is)
+        · exact .inl (by rw [rerouteFrame_of_not _ _ _ old])
   exact ⟨h', _, st', owed', followed, rfl, rfl, rfl, update st' (redirect_followed accepted hred_ok only_), hinv',
     rerouted, .inr hno_stale', fun e there six => by
       simp only [st', routedRedirectPaths, List.mem_cons, List.mem_filter] at there

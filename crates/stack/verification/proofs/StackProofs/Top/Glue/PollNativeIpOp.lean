@@ -1,6 +1,7 @@
 import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.SetReassemblyTimeout
 import StackProofs.Effect.Stack.DrainNotice
+import StackProofs.Effect.Tx.InsideRun
 import StackProofs.Effect.Tx.LinkIpChain
 import StackProofs.Lemmas.HeadlineBridges
 import StackProofs.Lemmas.StackMemory
@@ -45,7 +46,10 @@ inductive IpOp where
   | takeFailed6 (answer : Option U128)
   | lowerProgress
   | unblocked
-  | expire
+  /-- What IP owes the host itself is settled, at the head of a phase of egress. -/
+  | settles
+  /-- A transport's unit, in the packet `written`, stays inside the host. -/
+  | crosses (request : IpSend U32 Unit) (written : Slice U8)
   | pathTooBig (lesson : TooBig)
   | pathMtuClock
   | acquiring (enabled : Bool)
@@ -102,9 +106,17 @@ inductive IpNativeCall : IpOp → U64 → StackEffect.StackIp im → StackEffect
       IpNativeCall .lowerProgress now ip after
   | unblocked {now ip after} (run : (ipTakes im).LayerInst.unblocked ip = ok after) :
       IpNativeCall .unblocked now ip after
-  /-- The stack's own call, when the device has no room for a frame. -/
-  | expire {now ip after} (run : Ip.expire (StackEffect.Tx.ipMem im) ip now = ok after) :
-      IpNativeCall .expire now ip after
+  /-- The stack's own calls on IP at the head of a phase, taken as one: none when nothing is due. -/
+  | settles {lm : _root_.Link.Calls.LinkMemory} {U : Type} {above : Upper U} {before after : stackOn! lm im} {upper upper' : U}
+      (run : StackEffect.Tx.settleDue above before upper = ok (after, upper')) :
+      IpNativeCall .settles before.last_now before.ip after.ip
+  /-- IP wraps the unit and takes the packet in, and then takes in what it owes the host itself for it. These are one
+  call here: what IP is after them depends on the sockets between them. -/
+  | crosses {U : Type} {above : Upper U} {now ip after request room written wrapped memory} {upper upper' : U}
+      (wraps : Host.wrap (StackEffect.Tx.ipMem im) ip.host now request room = ok (wrapped, written))
+      (inside : StackEffect.Tx.InsideRun above now
+        ({ ip with host := wrapped, reasm := { ip.reasm with memory := memory } }, upper) (after, upper')) :
+      IpNativeCall (.crosses request written) now ip after
   | pathTooBig {now ip after lesson}
       (run : Ip.path_too_big (StackEffect.Tx.ipMem im) ip now lesson = ok after) :
       IpNativeCall (.pathTooBig lesson) now ip after

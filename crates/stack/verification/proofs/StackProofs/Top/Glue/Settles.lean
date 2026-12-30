@@ -66,9 +66,14 @@ theorem Settles.family (held : Settles start a) (address : addresses.Address) :
     fictionet_layer_link.Link.supports_family lm.mem a.link address = fictionet_layer_link.Link.supports_family lm.mem start.link address :=
   held.link.supports_family address
 
+/-- Link is on the same medium. -/
+theorem Settles.medium (held : Settles start a) : a.link.medium = start.link.medium :=
+  congrArg (fun parts => parts.2.1) held.link.host.held
+
 #print axioms Untold.settles
 #print axioms Settles.start
 #print axioms Settles.later
 #print axioms Settles.family
+#print axioms Settles.medium
 
 end StackGlue.Poll

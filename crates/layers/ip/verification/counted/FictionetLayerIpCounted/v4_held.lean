@@ -3,8 +3,8 @@ module
 public import FictionetLayerIp.Groups.v4_held
 import all FictionetLayerIp.Groups.v4_held
 public import FictionetCodecCounted.checksum_internet
-public import FictionetLayerIpCounted.v4_Arrived
-public import FictionetLayerIpCounted.v4_Host_addressed4_loop
+public import FictionetLayerIpCounted.v4_Cast4
+public import FictionetLayerIpCounted.v4_Host_addressed4
 public import FictionetLayerIpCounted.v4_datagram
 public import FictionetLayerIpCounted.v4_taken
 public import CoreProofs.Lemmas.CountedBound

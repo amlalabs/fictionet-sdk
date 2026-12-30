@@ -5,8 +5,8 @@ public import FictionetProtoIp.Groups.icmp_Message
 public import FictionetProtoIp.Groups.ipv6_upper_skipping_ah
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Acquiring
+public import FictionetLayerIp.Groups.v6_Report6
 public import FictionetLayerIp.Groups.reasm_Reassembly
-public import FictionetLayerIp.Groups.v6_report
 public import FictionetLayerIp.Groups.reasm_Reassembly_unit
 public import FictionetLayerIp.Groups.reasm_Reassembly_slot
 public section

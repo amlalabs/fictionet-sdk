@@ -25,9 +25,9 @@ decreasing_by rw [rest_left]; omega
 
 theorem OwedMessage.Sound.last {m : OwedMessage} (sound : m.Sound) :
     ∃ before f, m.frames = before ++ [f] ∧ endsMessage f = true := by
-  unfold Sound at sound
+  replace sound := sound.way
   split at sound
-  case isTrue whole => exact ⟨[], _, frames_whole whole, sound⟩
+  case isTrue whole => exact ⟨[], _, frames_whole whole, sound.1⟩
   case isFalse some_ => exact sound.last some_
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}

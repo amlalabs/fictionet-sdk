@@ -46,6 +46,14 @@ structure RestsAt (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (t
   timeouts : s.deferred_mask ≠ 0#u8 → ∀ i row, SlotSome mem s i row → t < row.incarnation.user_timeout_at.val
   rows : ∀ i row, SlotSome mem s i row → RowRests mem s t row
 
+/-- What rests at `t` rests at every time since the host's clock. -/
+theorem RestsAt.earlier (rests : RestsAt mem s t) {u : Nat} (clock : s.clock.val ≤ u) (before : u ≤ t) : RestsAt mem s u where
+  far := before.trans_lt rests.far
+  owed := rests.owed
+  putOff some_ := have ⟨same, at_⟩ := rests.putOff some_; ⟨by omega, at_⟩
+  timeouts some_ i row slot := before.trans_lt (rests.timeouts some_ i row slot)
+  rows i row slot := (rests.rows i row slot).imp_right fun later free => before.trans_lt (later free)
+
 /-- A step that gives the host no work: it keeps the owed ring and the marks of what is put off, and each row
 keeps its debts and its connection, or is an empty row. -/
 structure GivesNoWork (mem : memory.Memory M Bf Rn Rw Ow) (s next : Tcp M Bf Rn Rw Ow) : Prop where

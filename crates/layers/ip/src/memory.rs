@@ -38,7 +38,8 @@ pub trait Memory: Sized {
     type Routes6: AsRef<[Route6]> + AsMut<[Route6]>;
     /// The reassembly slots, one datagram each: a table arena.
     type Slots: AsRef<[Slot]> + AsMut<[Slot]>;
-    /// The reassembly octets, [`slot_bytes`] for each slot: a byte arena.
+    /// The reassembly octets, [`slot_bytes`] for each slot and for one packet
+    /// that stays inside the host: a byte arena.
     type Reassembly: AsRef<[u8]> + AsMut<[u8]>;
     /// The ICMP messages owed, as a ring: a table arena of each one's
     /// length and next hop.
@@ -139,7 +140,7 @@ pub struct Layout {
     /// no more than 65,536.
     pub data_max: usize,
     /// Octets of the reassembly arena: [`slot_bytes`] of `data_max` for
-    /// each slot.
+    /// each slot and for one packet that stays inside the host.
     pub reassembly_bytes: usize,
     /// Places for ICMP messages owed.
     pub messages: usize,
@@ -202,7 +203,7 @@ pub const fn layout(limits: &Limits) -> Layout {
         routes6: limits.routes6,
         slots: limits.slots,
         data_max,
-        reassembly_bytes: sat_mul_usize(limits.slots, slot_bytes(data_max)),
+        reassembly_bytes: sat_mul_usize(limits.slots.saturating_add(1), slot_bytes(data_max)),
         messages: limits.messages,
         message_bytes: reply_bytes(data_max),
         messages_bytes: sat_mul_usize(limits.messages, reply_bytes(data_max)),
@@ -263,16 +264,16 @@ pub const fn reassembly_data(mtu: usize) -> usize {
     data.div_ceil(8) * 8
 }
 
-/// The most data octets each of `slots` slots of a `bytes`-octet
-/// reassembly arena holds, in whole eight-octet blocks, at most
-/// 65,536: the [`Limits::data_max`] that arena fits, the inverse of
-/// [`slot_bytes`].
+/// The [`Limits::data_max`] that fits an arena of `bytes` octets.
+///
+/// Each of `slots` slots holds that many octets of data, in whole blocks of
+/// eight, at most 65,536, beside one packet that stays inside the host.
 #[must_use]
 pub const fn data_in(bytes: usize, slots: usize) -> usize {
     if slots == 0 {
         return 0;
     }
-    let slot = bytes / slots;
+    let slot = bytes / slots.saturating_add(1);
     if slot <= HEAD {
         return 0;
     }

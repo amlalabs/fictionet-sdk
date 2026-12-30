@@ -1,3 +1,4 @@
+import IpLayer.Top.Arrive.RedirectIn4
 import IpLayer.Top.Form.Stays
 import IpLayer.Top.PutOff
 import IpLayer.Top.Runs.DefaultRoutes4
@@ -38,19 +39,26 @@ section UnifiedRelation
 
 variable {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize}
 
+/-- What the record says of the Redirect in force: there is none after a record that took none, and else it came in a packet that
+the record took from the link. -/
+structure Redirects4 (c₀ : Config) (l : List IpNativeRoutedEv) (redirect : Option (U32 × U32 × U8 × U32)) : Prop where
+  none_ : (∀ ev ∈ l, IpLayerTop.TakesNoRedirect c₀ ev) → redirect = none
+  came : ∀ r, redirect = some r → IpLayerTop.RedirectIn4 (l.flatMap (ipNativeRoutedBelow c₀)) r
+
 /-- State-level unified native IP relation over `IpNativeRoutedStep` /
 `ipNativeRoutedRfc`, combining `IpNativeRoutedInv`, IPv4 Redirect cache cleanliness (`noStale4`), IPv6 route-cache
-cleanliness (`clean6`), no Redirect in force after a record that took none (`noRedirect`), and then the hop of each owed IPv4 message
-chosen at an event of the record (`hops`), the routes as they were set (`tables`), the native limit on the
-rate of IPv4 errors, which has counted those the record owes (`errors`), the reason for every event of
-a record of covered events (`control`), and the reason for each packet left alone (`left`). -/
+cleanliness (`clean6`), what the record says of the Redirect in force (`redirects`), and then the hop of each owed IPv4 message
+chosen at an event of the record, but for a message of `but` (`hops`), the routes as they were set (`tables`), the native limit on
+the rate of IPv4 errors, which has counted those the record owes (`errors`), the reason for every event of
+a record of covered events, the turns of what was sent inside the host and what it owes before a packet came (`control`), and what
+passed the boundaries: the reason for each packet left alone, and the protocol of each datagram that went up (`passed`). -/
 structure IpNativeUnifiedAt
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : StartSix) (ctor : Whole.State → Prop)
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (s : StackDriven.IpState im) (l : List IpNativeRoutedEv) (h : List IpEv)
-    (st : IpEvolvedState) : Prop where
+    (st : IpEvolvedState) (was : StackAccept.Turning := .none) (but : List UInt8 → Prop := fun _ => False) : Prop where
   cfgBase : c = { st.settings c₀ with gateway4 := st.gateway4, gateway6 := c.gateway6 }
   addrs4Eq : st.addrs4 = e4
   routes4Eq : st.tried4 = r4
@@ -61,15 +69,15 @@ structure IpNativeUnifiedAt
   inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s st.q
   noStale4 : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths
   clean6 : IpNativeStaticRoutes6Clean r6 st.q.paths
-  noRedirect : (∀ ev ∈ l, IpLayerTop.TakesNoRedirect c₀ ev) → redirOf s.host = none
-  hops : (∀ ev ∈ l, IpLayerTop.TakesNoRedirect c₀ ev) → OwedHops4 c₀ l st
+  redirects : Redirects4 c₀ l (redirOf s.host)
+  hops : (∀ ev ∈ l, IpLayerTop.TakesNoRedirect c₀ ev) → OwedHops4 c₀ l st but
   v6_entries : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) st.q.reasm
   kept : Kept (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h
-  now_eq : s.host.now.val = (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest l
-  errors : ErrorsCounted s.host.limit4 ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest l) (errorTimes4 l)
+  now_eq : s.host.now.val = (ipOwnClockRfc c₀ e4₀ g4 g6 six₀).latest l
+  errors : ErrorsCounted s.host.limit4 ((ipOwnClockRfc c₀ e4₀ g4 g6 six₀).latest l) (errorTimes4 l)
   aged : st.q.aged = s.host.now.val
-  control : Controlled c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) l st
-  left : IpLeftOnly c₀ e4₀ g4 g6 six₀ ctor l h
+  control : Controlled c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) l st was but
+  passed : IpPassed c₀ e4₀ g4 g6 six₀ ctor l h
 
 macro_rules
   | `(tactic| ip_places) => `(tactic| exact (IpNativeUnifiedAt.places (by assumption)).kept (by keeps_places))
@@ -94,43 +102,45 @@ macro "keeps_limit4" : tactic =>
 /-- A call that leaves the limit on the rate of IPv4 errors, and owes none for a refused datagram,
 keeps the count. -/
 theorem IpNativeUnifiedAt.errors_after
-    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st es} {s' : StackDriven.IpState im}
-    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st es was but} {s' : StackDriven.IpState im}
+    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st was but)
     (limit4 : s'.host.limit4 = s.host.limit4 := by keeps_limit4) (quiet4 : errorTimes4 es = [] := by rfl) :
-    ErrorsCounted s'.host.limit4 ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest (l ++ es)) (errorTimes4 (l ++ es)) :=
+    ErrorsCounted s'.host.limit4 ((ipOwnClockRfc c₀ e4₀ g4 g6 six₀).latest (l ++ es)) (errorTimes4 (l ++ es)) :=
   errorsCounted_after atSt.errors limit4 (latest_le_append _ l es) quiet4
 
-/-- A call that brings no Redirect in force keeps `noRedirect`. -/
-theorem IpNativeUnifiedAt.noRedirect_after
-    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st es} {s' : StackDriven.IpState im}
-    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (keeps : redirOf s.host = none → redirOf s'.host = none := by exact id) :
-    (∀ ev ∈ l ++ es, IpLayerTop.TakesNoRedirect c₀ ev) → redirOf s'.host = none :=
-  fun plain => keeps (atSt.noRedirect fun ev member => plain ev (List.mem_append_left _ member))
+/-- A call that brings no Redirect in force keeps `redirects`. -/
+theorem IpNativeUnifiedAt.redirects_after
+    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st es was but} {s' : StackDriven.IpState im}
+    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st was but)
+    (keeps : ∀ r, redirOf s'.host = some r → redirOf s.host = some r := by exact fun _ => id) :
+    Redirects4 c₀ (l ++ es) (redirOf s'.host) where
+  none_ plain := Option.eq_none_iff_forall_ne_some.mpr fun r is => Option.some_ne_none r <|
+    (keeps r is).symm.trans (atSt.redirects.none_ fun ev member => plain ev (List.mem_append_left _ member))
+  came r is := (atSt.redirects.came r (keeps r is)).mono (by rw [List.flatMap_append]; exact List.subset_append_left ..)
 
 theorem IpNativeUnifiedAt.runsInit
-    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
-    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
+    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st was but}
+    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st was but) :
     IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ l st :=
   atSt.runs.runsAny
 
 /-- With no Redirect taken, all that its next events need. -/
 theorem IpNativeUnifiedAt.defaultHops
-    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
-    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (plain : ∀ ev ∈ l, IpLayerTop.TakesNoRedirect c₀ ev) : DefaultHops4 c₀ l st where
+    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st was but}
+    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st was but)
+    (plain : ∀ ev ∈ l, IpLayerTop.TakesNoRedirect c₀ ev) : DefaultHops4 c₀ l st but where
   stored := ipNativeRoutedRuns_stored atSt.runsInit plain
-  routes := atSt.inv.paths.default4 atSt.noStale4 (atSt.noRedirect plain) atSt.routes4Eq
+  routes := atSt.inv.paths.default4 atSt.noStale4 (atSt.redirects.none_ plain) atSt.routes4Eq
     (by rw [atSt.cfgBase]) atSt.inv.gateway4
   hops := atSt.hops plain
 
 /-- Events that make no IPv4 message keep `hops`. -/
 theorem IpNativeUnifiedAt.hops_after
-    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st es} {st' : IpEvolvedState}
-    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st es was but} {st' : IpEvolvedState}
+    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st was but)
     (more : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es st')
     (still : es.any (·.touchesHops4) = false := by rfl) :
-    (∀ ev ∈ l ++ es, IpLayerTop.TakesNoRedirect c₀ ev) → OwedHops4 c₀ (l ++ es) st' :=
+    (∀ ev ∈ l ++ es, IpLayerTop.TakesNoRedirect c₀ ev) → OwedHops4 c₀ (l ++ es) st' but :=
   fun plain => (atSt.hops fun ev member => plain ev (List.mem_append_left _ member)).quiet_run more still
 
 theorem IpNativeUnifiedAt.hops_step
@@ -140,19 +150,19 @@ theorem IpNativeUnifiedAt.hops_step
     (∀ x ∈ l ++ [ev], IpLayerTop.TakesNoRedirect c₀ x) → OwedHops4 c₀ (l ++ [ev]) st' :=
   atSt.hops_after (.snoc (log := []) (.nil rfl) step) still
 
-/-- No event is later than the clock IP checks its messages at. -/
+/-- No event that moved the clock is later than the one IP checks its messages at. -/
 theorem IpNativeUnifiedAt.time_le
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st} {later : U64}
     (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
-    ∀ ev ∈ l, ∀ time, ipNativeRoutedTime c₀ ev = some time → time ≤ (core.cmp.impls.OrdU64.max later s.host.now).val :=
+    ∀ ev ∈ l, ∀ time, ipMovesTo c₀ ev = some time → time ≤ (core.cmp.impls.OrdU64.max later s.host.now).val :=
   fun ev member time when => by
-    have := le_latest_of_mem (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) time l ⟨ev, member, when⟩
+    have := le_latest_of_mem (ipOwnClockRfc c₀ e4₀ g4 g6 six₀) time l ⟨ev, member, when⟩
     rw [core.cmp.impls.OrdU64.max_val, atSt.now_eq]
     omega
 
 theorem IpNativeUnifiedAt.hostConfig_eq
-    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
-    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
+    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st was but}
+    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st was but) :
     st.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
   unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
   rw [atSt.addrs4Eq]
@@ -161,35 +171,35 @@ theorem IpNativeUnifiedAt.hostConfig_eq
     atSt.inv.loopback atSt.inv.timeout4
 
 theorem IpNativeUnifiedAt.mtu_eq_base
-    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
-    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
+    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st was but}
+    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st was but) :
     c.mtu = c₀.mtu := by
   rw [atSt.cfgBase]
 
 theorem IpNativeUnifiedAt.floor
-    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
-    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
+    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st was but}
+    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st was but) :
     68 ≤ c₀.mtu.val := by
   rw [← atSt.mtu_eq_base]
   exact (nativeConfigOk_mtu4_ge_68 atSt.inv.cfgOk).1
 
 /-- The events between two related states, all at the time `t`, are on time. -/
 theorem IpNativeUnifiedAt.onTime
-    {c₀ c c' e4₀ e4 e4' e6 e6' r4 r4' r6 r6' g4 g6 six₀ ctor s s' l es h h' st st' t}
-    (before : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (after : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c' e4' e6' r4' r6' s' (l ++ es) h' st')
+    {c₀ c c' e4₀ e4 e4' e6 e6' r4 r4' r6 r6' g4 g6 six₀ ctor s s' l es h h' st st' was but was' but' t}
+    (before : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st was but)
+    (after : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c' e4' e6' r4' r6' s' (l ++ es) h' st' was' but')
     (timed : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At t es) :
-    OnTime (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) l es t t :=
+    OnTime (ipOwnClockRfc c₀ e4₀ g4 g6 six₀) l es t t :=
   ipNativeRouted_onTime_of_runs before.floor before.runsInit (fun k r inside _ => before.inv.sound k r inside)
     after.runs after.inv.heldNone (after.inv.owedFits after.mtu_eq_base) timed
 
 /-- The same at every later time, when the reassembly table is as it was. -/
 theorem IpNativeUnifiedAt.onTime_from
-    {c₀ c c' e4₀ e4 e4' e6 e6' r4 r4' r6 r6' g4 g6 six₀ ctor s s' l es h h' st st' t t'}
-    (before : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (after : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c' e4' e6' r4' r6' s' (l ++ es) h' st')
+    {c₀ c c' e4₀ e4 e4' e6 e6' r4 r4' r6 r6' g4 g6 six₀ ctor s s' l es h h' st st' was but was' but' t t'}
+    (before : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st was but)
+    (after : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c' e4' e6' r4' r6' s' (l ++ es) h' st' was' but')
     (timed : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At t es) (kept : st'.q.reasm = st.q.reasm) (later : t ≤ t') :
-    OnTime (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) l es t' t' :=
+    OnTime (ipOwnClockRfc c₀ e4₀ g4 g6 six₀) l es t' t' :=
   ipNativeRouted_onTime_from_of_runs before.floor before.runsInit (fun k r inside _ => before.inv.sound k r inside)
     after.runs after.inv.heldNone (after.inv.owedFits after.mtu_eq_base) timed kept later
 
@@ -202,8 +212,8 @@ theorem IpNativeUnifiedRel.host_mtu {c₀ e4₀ g4 g6 six₀ ctor s l h}
 
 /-- An event of the unchanged rules is a step of the relation's state. -/
 theorem IpNativeUnifiedAt.step_normal
-    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
-    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st was but}
+    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st was but)
     {ev : Whole.Ev} {q' : Whole.State}
     (hstep : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q ev q') (hnr : ¬ ev.Reconfig)
     (other : endsReasm4 ev = false := by rfl)
@@ -230,6 +240,12 @@ theorem IpNativeUnifiedRel.kept
     Kept (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h := by
   obtain ⟨_, _, _, _, _, _, atSt⟩ := rel; exact atSt.kept
 
+/-- What is sent inside the host arrives there, over the whole record. -/
+theorem IpNativeUnifiedRel.crossed
+    {c₀ e4₀ g4 g6 six₀ ctor s l h}
+    (rel : IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor s l h) : Crossed c₀ l := by
+  obtain ⟨_, _, _, _, _, _, atSt⟩ := rel; exact atSt.control.crossed
+
 /-- A record of covered events is a run in which every event is explained. When the run ends owing a message and
 IP's wake is later than `t`, IP waits at `t` with the first one it owes, or was told to wait and not for which hop. -/
 theorem IpNativeUnifiedRel.controlled
@@ -241,18 +257,18 @@ theorem IpNativeUnifiedRel.controlled
         Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake (ipMem im) s = ok wake →
         t < wake → PutOff s t f.nextHop ∨ PutOffUnnamed s := by
   obtain ⟨_, _, _, _, _, st, atSt⟩ := rel
-  exact ⟨st, (atSt.control covered).control, fun _ _ _ _ first run later =>
+  exact ⟨st, (atSt.control.reasons covered).control, fun _ _ _ _ first run later =>
     wake_put_off (first ▸ atSt.inv.owed) run later⟩
 
-/-- Every packet a record of covered events left alone is one the text lets IP leave. -/
+/-- Every packet a record of covered events, whose times never go back, left alone is one the text lets IP leave. -/
 theorem IpNativeUnifiedRel.left_only
     {c₀ e4₀ g4 g6 six₀ ctor s l h}
     (rel : IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor s l h)
-    (covered : ∀ e ∈ l, CoveredEvent c₀ e) :
+    (covered : ∀ e ∈ l, CoveredEvent c₀ e) (rise : TimesRise (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) l) :
     StackAccept.LeftOnly (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
       (StackAccept.IpBusy c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor)) l h := by
   obtain ⟨_, _, _, _, _, _, atSt⟩ := rel
-  exact atSt.left.covered covered
+  exact atSt.passed.left.covered covered rise
 
 /-- IP has places for four addresses and eight routes of each family. -/
 theorem IpNativeUnifiedRel.table_limits {c₀ e4₀ g4 g6 six₀ ctor s l h}
@@ -278,7 +294,7 @@ theorem IpNativeUnifiedRel.clock
     {c₀ e4₀ g4 g6 six₀ ctor s l h}
     (rel : IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor s l h)
     {now : U64} (hLe : s.host.now.val ≤ callTime now) :
-    (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l now = callTime now := by
+    (ipOwnClockRfc c₀ e4₀ g4 g6 six₀).clock l now = callTime now := by
   obtain ⟨_, _, _, _, _, _, atSt⟩ := rel
   unfold Machines.Rfc.clock
   rw [← atSt.now_eq]
@@ -297,8 +313,8 @@ theorem IpNativeUnifiedRel.v6_transport_from_below
     {protocol : U8} {datagram : Datagram (Slice U8)}
     (handed : (Ev.up (.record (.Upward (.Transport protocol datagram))) : IpEv) ∈ h)
     {a b : U128} (endpoint : datagram.endpoints = .V6 a b) :
-    ∃ (p : Slice U8) (mc : Bool), (Ev.below (ToIp.Packet (.Ipv6 p mc)) : IpEv) ∈ h :=
-  ipNativeRouted_kept_v6_transport_from_below rel.kept handed endpoint
+    (∃ (p : Slice U8) (mc : Bool), (Ev.below (ToIp.Packet (.Ipv6 p mc)) : IpEv) ∈ h) ∨ 1280 ≤ c₀.mtu.val :=
+  ipNativeRouted_kept_v6_transport_from_below rel.kept rel.crossed handed endpoint
 
 theorem IpNativeUnifiedRel.stack_copied_udpSourcesValid
     {c₀ e4₀ g4 g6 six₀ ctor} {source copied : stackOn! lm im} {l h}
@@ -376,13 +392,16 @@ theorem ipNativeUnifiedRel_start_of_iface_new {D : Type}
       clean6 := by subst hr6; exact .of_empty _
       kept := ⟨⟨_, hAllowed⟩, rfl, rfl, .nil, .nil⟩
       now_eq := by simpa [Machines.Rfc.latest, ipNativeRoutedRfc, ipNativeEvolvedRfc] using atSt.now_eq
-      noRedirect := fun _ => Option.eq_none_iff_forall_ne_some.mpr fun ⟨rs, rd, rt, rg⟩ learned => by
-        have entry := List.mem_of_find?_eq_some (atSt.inv.paths.inForce rs rd rt rg learned)
-        rw [initial.1.1] at entry; cases entry
+      redirects := by
+        have none_ : redirOf s.stack.ip.host = none := Option.eq_none_iff_forall_ne_some.mpr fun ⟨rs, rd, rt, rg⟩ learned => by
+          have entry := List.mem_of_find?_eq_some (atSt.inv.paths.inForce rs rd rt rg learned)
+          rw [initial.1.1] at entry; cases entry
+        exact ⟨fun _ => none_, fun r is => (Option.some_ne_none r (is.symm.trans none_)).elim⟩
       hops := fun _ f owed => by rw [initial.2.1] at owed; cases owed
       errors := errorsCounted_of_iface_new hNew _
-      control := fun _ => .nil hInit
-      left := .nil _ }⟩
+      control := ⟨.start, fun _ => .nil hInit, .inr ⟨initial.fields.reasm_nil, fun f owed => (by
+        rw [initial.2.1] at owed; cases owed), by rw [initial.2.1]; rfl⟩⟩
+      passed := .nil _ }⟩
 
 /-- Native IP boundary witness for `IpNativeUnifiedRel`. -/
 theorem ipNativeUnifiedBoundaryWitness
@@ -397,22 +416,22 @@ theorem ipNativeUnifiedBoundaryWitness
       { atIp with inv := atIp.inv.with_retry deferAt retry }⟩
   · rintro s l h ⟨c, e4, e6, r4, r6, st, atIp⟩
     refine ⟨c, e4, e6, r4, r6, st,
-      { atIp with inv := atIp.inv.with_failed_v6 0#u128, kept := ?_, left := ?_ }⟩ <;>
+      { atIp with inv := atIp.inv.with_failed_v6 0#u128, kept := ?_, passed := ?_ }⟩ <;>
       by_cases empty : s.failed_v6 = 0#u128
     · simpa [empty] using atIp.kept
     · simpa [empty] using kept_append_failedUp atIp.kept s.failed_v6.val
-    · simpa [empty] using atIp.left
-    · simpa [empty] using atIp.left.append_events (by simp)
+    · simpa [empty] using atIp.passed
+    · simpa [empty] using atIp.passed.append_events (by simp)
   · rintro _ _ _ token ⟨c, e4, e6, r4, r6, st, atIp⟩
     exact ⟨c, e4, e6, r4, r6, st,
       { atIp with
         kept := kept_append_failed atIp.kept token.val rfl
-        left := atIp.left.append_events (by simp) }⟩
+        passed := atIp.passed.append_events (by simp) }⟩
   · rintro _ _ _ _ token ⟨c, e4, e6, r4, r6, st, atIp⟩
     exact ⟨c, e4, e6, r4, r6, st,
       { atIp with
         kept := kept_insert_waiting_before_deferred atIp.kept token.val rfl
-        left := atIp.left.of_append.append_events (by simp) }⟩
+        passed := atIp.passed.of_append.append_events (by simp) }⟩
 
 end UnifiedRelation
 

@@ -188,7 +188,7 @@ private theorem echo_step (hop : List UInt8) : ∃ out, Whole.Step cfg ipChoices
       rw [hlim2]
       change answerBytes.length ≤ 1500; decide +kernel
   have other : icmpType (payload4 asked) ≠ 3 := by decide +kernel
-  exact ⟨hproto, ⟨hacc, by unfold SourceRouteAllowed4; decide +kernel⟩, hrecvIcmp, host.q.paths, [], hAns, .nil, by
+  exact ⟨hproto, ⟨hacc, by unfold SourceRouteAllowed4; decide +kernel⟩, hrecvIcmp, host.q.paths, [], hAns, ⟨[], rfl, .nil⟩, by
     simp [host, initialWholeState, Pmtu4Cache.observeIcmp, other]⟩
 
 private def event (out : Ipv4Datagram) (hop : List UInt8) : IpNativeRoutedEv :=
@@ -209,11 +209,11 @@ theorem echo4_holds : ∃ out st', IpNativeRoutedStep built host (event out peer
     Arrived built host (event out peer) := by
   obtain ⟨out, step⟩ := answered peer
   refine ⟨out, _, step, (arrival4_explained [] step rfl (List.cons_ne_nil _ _) ?_).text⟩
-  refine ⟨(nomatch ·), fun ev address is_ => ?_⟩
+  refine ⟨⟨rfl, rfl, nofun⟩, fun ev address is_ => ?_⟩
   cases is_
   refine ⟨trivial, .icmp4 (by decide +kernel), fun _ => ⟨10, rfl, fun f inside => ?_⟩, fun _ => rfl⟩
   cases List.mem_singleton.mp inside
-  refine ⟨by decide +kernel, ?_⟩
+  refine ⟨by decide +kernel, (fun no => nomatch no), ?_⟩
   rw [hostConfigTaking_none]
   change OrderedFirstHopWithStatic cfg _ _ _ _ (Whole.key4 answerBytes) peer
   rw [path_]
@@ -226,6 +226,9 @@ theorem echo4_by_a_stranger : ∃ out st', IpNativeRoutedStep built host (event 
   refine ⟨out, _, step, fun routed => ?_⟩
   obtain ⟨now, -, first⟩ := routed (fun no => nomatch no) [answer [192, 0, 2, 9]] rfl _ (List.mem_singleton.mpr rfl)
   rw [ite_eq_right (by decide +kernel)] at first
+  obtain ⟨_, rfl | ⟨six, -⟩, first⟩ := first
+  swap
+  · exact absurd six (by decide +kernel)
   change OrderedFirstHopWithStatic (hostConfigTaking cfg {}) _ _ _ _ (Whole.key4 answerBytes) [192, 0, 2, 9] at first
   rw [hostConfigTaking_none, path_] at first
   generalize there : ([192, 0, 2, 9] : List UInt8) = hop at first

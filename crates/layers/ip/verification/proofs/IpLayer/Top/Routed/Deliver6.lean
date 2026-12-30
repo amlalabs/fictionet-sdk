@@ -111,7 +111,7 @@ theorem Quiet6.answered {host host' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q :
     kept.trans (quiet.redirect.trans redirect)⟩
   · unfold Reasoned6
     rw [← taken, routedEv_rule, taken, quiet.left.host]
-    dsimp only
+    simp only [routedEv_seen]
     rw [at_.routes4, at_.routes6]
     refine ⟨?_, told⟩
     rw [quiet.left.inv.loopback]
@@ -126,7 +126,7 @@ theorem Quiet6.answered {host host' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q :
     cases List.append_cancel_left owed
     refine ⟨q.aged, .inl ⟨rfl, rfl⟩, ?_⟩
     rw [quiet.left.host]
-    dsimp only
+    simp only [routedEv_seen]
     rw [at_.routes4, at_.routes6]
     exact goes f member
 

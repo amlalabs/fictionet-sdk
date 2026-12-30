@@ -24,19 +24,19 @@ def NextOwed (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ip : Ip M A4
   ∀ ⦃head : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)⦄ ⦃now : U64⦄ ⦃out out' : Slice U8⦄ ⦃ip'⦄,
     icmp.Icmp.front mem ip.host.icmp = ok (some head) → out.length = head.len.val →
     Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit mem ip now out = ok (ip', out') →
-    ∃ f, P f ∧ addrOf head.requested.next_hop = f.nextHop ∧ wire out'.val = f.bytes
+    ∃ f, P f ∧ addrOf head.requested.next_hop = f.nextHop ∧ wire out'.val = f.bytes ∧ head.requested.tos.val = f.tos
 
-/-- What holds of every message owed holds of the next. -/
+/-- What holds of the first message owed holds of the next that is written. -/
 theorem _root_.IpLayerQueue.Owes.next (laws : MemLaws mem) {owed : List StackBoundary.Frame}
     (owes : Owes mem ip.host.icmp owed)
-    {P : StackBoundary.Frame → Prop} (all : ∀ f ∈ owed, P f) : NextOwed mem ip P := by
+    {P : StackBoundary.Frame → Prop} (first : ∀ f ∈ owed.head?, P f) : NextOwed mem ip P := by
   intro head now out out' ip' front size ran
   obtain ⟨_, read, none_, some_⟩ := front_spec mem _ owed owes
   cases Library.ok_inj (read.symm.trans front)
   cases owed with
   | nil => cases none_ rfl
   | cons f rest =>
-    obtain ⟨_, same, length, hop, -⟩ := some_ f rest rfl
+    obtain ⟨_, same, length, hop, -, tos, -⟩ := some_ f rest rfl
     cases same
     obtain ⟨⟨_, _⟩, tick, ran⟩ := Library.bind_ok_inv ran
     iterate 2 obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
@@ -45,6 +45,6 @@ theorem _root_.IpLayerQueue.Owes.next (laws : MemLaws mem) {owed : List StackBou
     cases Library.ok_inj ((host_tick_spec mem ip.host now).symm.trans tick)
     obtain ⟨_, _, post⟩ := pop_into_spec mem laws _ f rest out owes (size.trans length)
     cases Library.ok_inj (pop.symm.trans post.run)
-    exact ⟨f, all f (.head _), hop, post.out_wire⟩
+    exact ⟨f, first f rfl, hop, post.out_wire, tos⟩
 
 end IpLayerTop

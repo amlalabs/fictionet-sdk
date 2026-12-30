@@ -68,7 +68,7 @@ theorem UdpAcceptedOutcomes.of_reached {state : p.State} {initial final : Public
     simp [PublicUdpLog.sends]
   ended := follows.ended
   read := by
-    obtain ⟨_, _, _, _, crossed, _, below, reads, _⟩ := reached.crossed
+    obtain ⟨_, _, _, _, _, crossed, _, below, reads, _⟩ := reached.crossed
     exact ⟨crossed, below, reads⟩
   ledger := reached.udp.ledger
 

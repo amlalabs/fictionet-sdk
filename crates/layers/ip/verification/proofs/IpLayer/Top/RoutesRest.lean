@@ -32,17 +32,28 @@ theorem RoutesRest.of_wake {wake : U64}
   exact ⟨fun _ route after => early.trans_le (wake_before_route_end mem read4 read6 run (.inl ⟨_, route, rfl⟩) after),
     fun _ route after => early.trans_le (wake_before_route_end mem read4 read6 run (.inr ⟨_, route, rfl⟩) after)⟩
 
-private theorem RoutesRest.select_route4 (rest : RoutesRest mem ip u) {view : IpHostView} (reads : IpReads mem ip view)
+/-- The same IPv4 route is chosen at two times when the same ones are over. -/
+theorem selectRoute4_same {table : List routes.Route4}
+    (same : ∀ route ∈ table, t.val < route.expires_at.val ↔ u.val < route.expires_at.val) (destination : U32) :
+    selectRoute4 table destination t = selectRoute4 table destination u := by
+  refine congrArg (Option.map Prod.snd) (List.foldl_ext _ _ _ fun _ route listed => ?_)
+  unfold selectRoute4Step route4MatchesAt
+  rw [decide_eq_decide.mpr (same route listed)]
+
+theorem selectRoute6_same {table : List routes.Route6}
+    (same : ∀ route ∈ table, t.val < route.expires_at.val ↔ u.val < route.expires_at.val) (destination : U128) :
+    selectRoute6 table destination t = selectRoute6 table destination u := by
+  refine congrArg (Option.map Prod.snd) (List.foldl_ext _ _ _ fun _ route listed => ?_)
+  unfold selectRoute6Step route6MatchesAt
+  rw [decide_eq_decide.mpr (same route listed)]
+
+theorem RoutesRest.select_route4 (rest : RoutesRest mem ip u) {view : IpHostView} (reads : IpReads mem ip view)
     (clock : ip.host.now.val ≤ t.val) (later : t.val ≤ u.val) (destination : U32) :
     selectRoute4 view.tried4 destination u = selectRoute4 view.tried4 destination t := by
   have ⟨rest4, _⟩ := rest view reads
   rw [reads.stored] at rest4
-  refine congrArg (Option.map Prod.snd) (List.foldl_ext _ _ _ fun _ route listed => ?_)
-  have : route4MatchesAt u destination route = route4MatchesAt t destination route := by
-    unfold route4MatchesAt
-    rw [decide_eq_decide.mpr ⟨later.trans_lt, fun on => rest4 route (mem_triedOrder.1 listed) (clock.trans_lt on)⟩]
-  unfold selectRoute4Step
-  rw [this]
+  exact selectRoute4_same
+    (fun route listed => ⟨later.trans_lt, fun on => rest4 route (mem_triedOrder.1 listed) (clock.trans_lt on)⟩) destination
 
 /-- A path keeps its next hop from a time not before IP's clock until `u`. -/
 theorem RoutesRest.next_hop4 (rest : RoutesRest mem ip u) {view : IpHostView} (reads : IpReads mem ip view)
@@ -68,20 +79,19 @@ theorem RoutesRest.taking4 (rest : RoutesRest mem ip u) {view : IpHostView} (rea
   unfold IpAdmissionView.nextHop4
   rw [takes, rest.select_route4 reads clock later destination]
 
+theorem RoutesRest.select_route6 (rest : RoutesRest mem ip u) {view : IpHostView} (reads : IpReads mem ip view)
+    (clock : ip.host.now.val ≤ t.val) (later : t.val ≤ u.val) (destination : U128) :
+    selectRoute6 view.tried6 destination u = selectRoute6 view.tried6 destination t := by
+  have ⟨_, rest6⟩ := rest view reads
+  rw [reads.stored] at rest6
+  exact selectRoute6_same
+    (fun route listed => ⟨later.trans_lt, fun on => rest6 route (mem_triedOrder.1 listed) (clock.trans_lt on)⟩) destination
+
 theorem RoutesRest.next_hop6 (rest : RoutesRest mem ip u) {view : IpHostView} (reads : IpReads mem ip view)
     (clock : ip.host.now.val ≤ t.val) (later : t.val ≤ u.val) (destination : U128) :
     view.nextHop6 u destination = view.nextHop6 t destination := by
-  have ⟨_, rest6⟩ := rest view reads
-  rw [reads.stored] at rest6
-  have same : selectRoute6 view.tried6 destination u = selectRoute6 view.tried6 destination t := by
-    refine congrArg (Option.map Prod.snd) (List.foldl_ext _ _ _ fun _ route listed => ?_)
-    have : route6MatchesAt u destination route = route6MatchesAt t destination route := by
-      unfold route6MatchesAt
-      rw [decide_eq_decide.mpr ⟨later.trans_lt, fun on => rest6 route (mem_triedOrder.1 listed) (clock.trans_lt on)⟩]
-    unfold selectRoute6Step
-    rw [this]
   unfold IpAdmissionView.nextHop6
-  rw [same]
+  rw [rest.select_route6 reads clock later]
 
 #print axioms RoutesRest.of_wake
 #print axioms RoutesRest.next_hop4

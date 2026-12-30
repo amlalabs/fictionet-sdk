@@ -32,7 +32,7 @@ private theorem source_unassigned6 (stood : Stood codeOffsets s n state m g r) (
   rw [records.ipLog] at run
   rw [ite_eq_left (by simp [RfcFormIpReading.ipAddrOf, RfcFormIpReading.ipWire]), holds.ip,
     show RfcFormIpReading.ipAddrOf (.V6 a) = _ from (IpLayerWire.u128_from_be_bytes_wire a).symm] at own
-  have assigned := (stood.assigned medium).of_own6 reached (holds.ip ▸ controlRun_runs run) own
+  have assigned := (stood.assigned medium).of_own6 reached (holds.ip ▸ ControlRun.runs run) own
   obtain ⟨cs, runs, _, reads⟩ := reached.link_reads (reached.lower.medium.trans medium)
   obtain ⟨_, runs, has⟩ := reached.linkNow holds stood.starts records (P := fun q => ∃ b, q.nd.assigned b = true)
     ⟨cs, runs, _, (reads.assigned6 _).mpr assigned⟩ fun _ _ => id
@@ -47,7 +47,7 @@ theorem waiting_hop6 {t : Nat} {hop : List UInt8} (stood : Stood codeOffsets s n
     (∃ sent ∈ g.sent, AsksFor s.medium sent.2 hop) ∨ NoRequestYet s r t hop ∨ NotHeld s r (d.path r).source := by
   obtain ⟨q, runs, ⟨_, arp⟩ | ⟨a, e, rfl, looks⟩⟩ := waits
   · exact absurd (stood.installs.unanswered stood.with_.made.refused runs arp) six
-  refine (looked_up6 stood rest ⟨q, runs, e, looks⟩).imp_right (.imp_right fun ⟨ethernet, none_⟩ => ?_)
+  refine (looked_up6 stood (stood.lower rest) ⟨q, runs, e, looks⟩).imp_right (.imp_right fun ⟨ethernet, none_⟩ => ?_)
   cases source : d.source with
   | V6 b => rw [Dial.path, source]; exact source_unassigned6 stood ethernet none_ b
   | V4 =>

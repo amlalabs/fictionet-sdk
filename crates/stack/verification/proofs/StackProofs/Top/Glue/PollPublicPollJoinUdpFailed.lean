@@ -129,7 +129,8 @@ theorem PublicUdpOn.failed {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Public
     logged := by change next.log ++ added = _; rw [at_.logged, List.append_assoc]
     quiet := by rw [PublicUdpLog.sends_append, at_.quiet, addedSends]; rfl
     crossing := by
-      have crossed := ((at_.crossing.layer [.failed token.val] (by simp)).lookupFailures next.entries token).lost lost
+      have crossed := ((at_.crossing.layer [.failed token.val] (by simp [PublicUdpHistoryItem.layerEvent])).lookupFailures
+          next.entries token).lost lost
       rw [List.append_assoc, List.append_assoc] at crossed
       rw [show added = _ from List.append_assoc ..]
       exact crossed

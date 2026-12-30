@@ -52,7 +52,7 @@ theorem native_v4_deliver_echo_routed
             (.icmp4 t (wire p.val) (castOf link) .none action owe) { qa with owed := qa.owed ++ owe } ∧
           IpLayerId4.IdsOwe c qa.owed (IpLayerId4.hostIds host1) owe (IpLayerId4.hostIds host') ∧
           IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host' } { qa with owed := qa.owed ++ owe } ∧
-          RoutedOwe4 (hostTaking4 c e4 e6 g4 g6 host1 (wire p.val)) r4 r6 qa.paths t owe) := by
+          RoutedOwe4 (hostOf c e4 e6 g4 g6) (takenFor4 host1 (wire p.val)) r4 r6 qa.paths t owe) := by
   have info := taken_ingress_spec p
   rw [taken, WP.spec_ok] at info
   obtain ⟨info, -⟩ := info
@@ -64,7 +64,6 @@ theorem native_v4_deliver_echo_routed
     .of_routed after (by rw [limits, show qa.six = q.six by rw [shape]]; exact hinv.six.held_assigned)
   refine ⟨host1, host', keep4, keep6, qa, run, clock,
       same, by rw [kept], by rw [kept]; exact redirect, ages, shape, after, ?_⟩
-  unfold hostTaking4
   have sends := Library.ok_inj
     ((after.routed.reads.sends4_run h.destination).symm.trans (after.reading.1.sends4_run h.destination))
   rw [← sends, after.takenFor4_eq info.source_eq info.destination_eq]

@@ -4,6 +4,7 @@ import IpLayer.Step.PathReport6
 import StackProofs.Lemmas.IpLessons
 import IpLayer.Lemmas.Queue.Front
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedInv
+import StackProofs.Top.Glue.PollEntryIpNativeRouted
 import IpLayer.Top.Pads
 import IpLayer.Lemmas.Expire
 import StackProofs.Lemmas.HeadlineResolution

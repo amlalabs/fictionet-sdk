@@ -102,8 +102,7 @@ theorem UntilBlockedSteps.clocked {s : p.State} {before : Bool} {steps : Steps}
     (made : UntilBlockedSteps p isIp udpEmpty tcpIdle now s before steps) (ready : LowerStackReady s.ifaceState.stack) :
     IpCallsAt s.ifaceState.stack.last_now (ipCallsOf steps) := by
   cases made with
-  | full drained made _ =>
-    exact .steps (made.clocked ready) (.step (.cons (lower_drain_keeps_ready drained ready).2 (.none _)) .noSteps)
+  | full _ made => exact made.clocked ready
   | @ready stack _ _ _ _ drained made then_ =>
     obtain ⟨ready', same⟩ := lower_drain_keeps_ready drained ready
     have rounds := then_.clocked (s := ⟨{ s.ifaceState with stack }, _, s.sockets⟩) ready'
@@ -112,11 +111,16 @@ theorem UntilBlockedSteps.clocked {s : p.State} {before : Bool} {steps : Steps}
 theorem PhaseSteps.clocked {s : p.State} {before : Bool} {steps : Steps}
     (made : PhaseSteps p isIp udpEmpty tcpIdle now s before steps) (ready : LowerStackReady s.ifaceState.stack) :
     IpCallsAt s.ifaceState.stack.last_now (ipCallsOf steps) := by
-  obtain ⟨_, _, _, _, _, _, _, run, first, -, calls, rfl⟩ := made
-  refine .steps (first.clocked ready) (.step ?_ .noSteps)
-  obtain rfl | ⟨_, rfl⟩ := EgressEnd.ipCalls_told calls
-  · exact .none _
-  · exact .cons (until_blocked_run_keeps_ready run ready).2.2 (.none _)
+  obtain ⟨_, _, _, _, _, _, _, _, settles, run, first, -, calls, rfl⟩ := made
+  cases settles with
+  | mk call =>
+    obtain ⟨ready', same⟩ := ready.settles (.of_due call)
+    refine .step (.cons rfl (.none _)) ?_
+    rw [← same]
+    refine .steps (first.clocked ready') (.step ?_ .noSteps)
+    obtain rfl | ⟨_, rfl⟩ := EgressEnd.ipCalls_told calls
+    · exact .none _
+    · exact .cons (until_blocked_run_keeps_ready run ready').2.2 (.none _)
 
 theorem PullSteps.clocked {s : stackOn! p.link p.ip} {set : p.Sockets} {steps : Steps} (made : PullSteps p s set steps) :
     IpCallsAt s.last_now (ipCallsOf steps) := by

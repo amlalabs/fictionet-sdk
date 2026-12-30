@@ -45,14 +45,8 @@ private theorem receive_loop_ran (laws : PublicPollStepLaws p) {now : time.Insta
       rw [← deliver_branch_eq isIp acquiring p.tcp p.udp s.stack ss frame branch]
       exact delivered
     obtain ⟨calls, made, chain⟩ := deliver_frame_calls native
-    have named : ReasmNamed6 s.stack.ip := by
-      rcases at_.lower.lower with staged | aligned
-      · exact staged.ip.reasmNamed6
-      · exact aligned.ip.reasmNamed6
-    have one := (PublicPollRan.still_ (steps := [⟨.frame frame, calls⟩]) (made := (· = [⟨.frame frame, calls⟩])) at_
-      (laws.frame (before := ⟨s, d, ss⟩) taken native released m at_ synced) (by rw [ipCallsOf_one]; exact chain)
-      (by rw [ipCallsOf_one]; exact frameCalls_still named made) rfl (fun _ _ h => h)
-      (came := .inl ⟨_, rfl, _, rfl⟩))
+    have one := PublicPollRan.frame_ at_ synced (laws.frame (before := ⟨s, d, ss⟩) taken native released m at_ synced) chain
+      (frameCalls_still made)
     refine one.then (fun m' base at_ synced => ih (fun plain => by rw [base]; exact medium plain) at_ synced) ?_ ?_
     · rintro _ _ rfl ⟨frames, trace, rfl⟩
       exact ⟨frame :: frames, .frame taken released trace, rfl⟩

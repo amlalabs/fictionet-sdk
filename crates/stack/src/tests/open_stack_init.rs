@@ -248,6 +248,7 @@ fn tcp_frame(n: &mut Node, wire: &mut VecDeque<Vec<u8>>) -> Option<bool> {
     match n.stack.prepare_tcp_eth(&mut n.up.tcp) {
         TcpEthStep::None => None,
         TcpEthStep::Retry => Some(false),
+        TcpEthStep::Local(_) => panic!("nothing here goes to the host itself"),
         TcpEthStep::Emit(plan) => {
             let mut f = vec![0; plan.frame_len];
             n.stack.emit_tcp_eth(&mut n.up.tcp, &plan, &mut f);
@@ -261,6 +262,7 @@ fn udp_frame(n: &mut Node, wire: &mut VecDeque<Vec<u8>>) -> Option<bool> {
     match n.stack.prepare_udp_eth(&mut n.up.udp) {
         UdpEthStep::None => None,
         UdpEthStep::Retry => Some(false),
+        UdpEthStep::Local(_) => panic!("nothing here goes to the host itself"),
         UdpEthStep::Emit(plan) => {
             let mut f = vec![0; plan.frame_len];
             n.stack.emit_udp_eth(&mut n.up.udp, &plan, &mut f);

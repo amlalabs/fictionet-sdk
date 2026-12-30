@@ -22,56 +22,26 @@ def countingAt (now : Nat) (expiry : U64) (q : Whole.State) : Whole.State :=
   { q with paths := { q.paths with paths := q.paths.paths.filter (IpLayerPmtu.keep6At now expiry) } }
 
 /-- What fits is read over the estimates that count at `now` from any state `at_now` that has just
-those estimates, over the same link, and owes the same messages. -/
-theorem FitRest.counting {hc : HostConfig} {now : Nat} {expiry : U64} {q at_now left : Whole.State}
-    {rest : List StackBoundary.Frame} (fit : FitRest hc at_now left)
-    (shape : left = { at_now with owed := left.owed }) (stays : left.owed = rest)
-    (owed : at_now.owed = q.owed) (paths : at_now.paths = (countingAt now expiry q).paths)
-    (cfg : at_now.cfg6 hc = q.cfg6 hc) :
-    FitRest hc (countingAt now expiry q) { countingAt now expiry q with owed := rest } := by
-  subst stays
-  have link : (countingAt now expiry q).cfg6 hc = at_now.cfg6 hc := cfg.symm
-  refine { rest := ?_, fits := fun f behind head six => ?_ }
-  · rw [link, ← paths]
-    exact fit.rest.trans (congrArg _ owed)
-  · have fits := fit.fits f behind head six
-    rw [shape] at fits
-    show _ ≤ min ((countingAt now expiry q).cfg6 hc).mtu6
-      ((countingAt now expiry q).paths.sendLimit ((countingAt now expiry q).cfg6 hc) (Whole.key6 f.bytes))
-    rw [link, ← paths]
-    exact fits
-
-/-- What stays starts at the first message that fits: the messages `drops` ahead of it do not, and the
-head of `rest` does. -/
-theorem FitRest.of_drops {hc : HostConfig} {q : Whole.State} {drops rest : List StackBoundary.Frame}
-    (owed : q.owed = drops ++ rest) (gone : ∀ f ∈ drops, outgrown (q.cfg6 hc) q.paths f = true)
-    (head : ∀ f behind, rest = f :: behind → decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = true →
-      f.bytes.length ≤ min (q.cfg6 hc).mtu6 (q.paths.sendLimit (q.cfg6 hc) (Whole.key6 f.bytes))) :
-    FitRest hc q { q with owed := rest } where
-  rest := by
-    show rest = q.owed.dropWhile _
-    rw [owed, List.dropWhile_append_of_pos gone]
-    cases rest with
-    | nil => rfl
-    | cons f behind =>
-      refine (List.dropWhile_cons_of_neg fun big => ?_).symm
-      unfold outgrown at big
-      rw [Bool.and_eq_true, decide_eq_true_eq (p := _ < _)] at big
-      exact Nat.not_lt.mpr (head f behind rfl big.1) big.2
-  fits := head
+those estimates, over the same link. -/
+theorem FirstFits.counting {hc : HostConfig} {now : Nat} {expiry : U64} {q at_now : Whole.State}
+    {rest : List StackBoundary.Frame} (fits : FirstFits hc { at_now with owed := rest })
+    (paths : at_now.paths = (countingAt now expiry q).paths) (cfg : at_now.cfg6 hc = q.cfg6 hc) :
+    FirstFits hc { countingAt now expiry q with owed := rest } := fun f behind head six => by
+  have fits := fits f behind head six
+  change _ ≤ min (at_now.cfg6 hc).mtu6 (at_now.paths.sendLimit (at_now.cfg6 hc) _) at fits
+  rw [cfg, paths] at fits
+  exact fits
 
 /-- What `drops` and `rest` are when the messages owed in `q` make room at `now`: `drops` go from
-the head and `rest` stay. Something goes only when the ring is full, and only what is longer than its
-path allows by the estimates of `q`, so that the rules let it go (`RoomMade.run`). When something went, or the
+the head, each with the rest of its datagram, and `rest` stay. Something goes only when the ring is full, and only what is longer
+than its path allows by the estimates of `q`, so that the rules let it go (`RoomMade.run`). When something went, or the
 reply found no place (`unanswered`), exactly the messages before the first one that fits its path
 at `now` went, so the head of `rest` fits, if there is one. -/
 structure RoomMade (hc : HostConfig) (now : Nat) (expiry : U64) (q : Whole.State)
     (drops rest : List StackBoundary.Frame) (unanswered : Prop) : Prop where
-  owed : q.owed = drops ++ rest
+  went : WholeDrops (outgrown (q.cfg6 hc) q.paths ·) q.owed drops rest
   full : drops ≠ [] → q.ring ≤ q.messages
-  long : ∀ f ∈ drops, outgrown (q.cfg6 hc) q.paths f = true
-  stops : drops ≠ [] ∨ unanswered →
-    FitRest hc (countingAt now expiry q) { countingAt now expiry q with owed := rest }
+  stops : drops ≠ [] ∨ unanswered → FirstFits hc { countingAt now expiry q with owed := rest }
 
 variable {hc : HostConfig} {now : Nat} {expiry : U64} {q : Whole.State}
   {drops rest : List StackBoundary.Frame} {unanswered wanting : Prop}
@@ -79,9 +49,8 @@ variable {hc : HostConfig} {now : Nat} {expiry : U64} {q : Whole.State}
 /-- No message goes, and no reply was wanting. -/
 theorem RoomMade.nil (answered : ¬ unanswered := by exact fun no => no) :
     RoomMade hc now expiry q [] q.owed unanswered where
-  owed := rfl
+  went := .nil
   full := fun some_ => absurd rfl some_
-  long := fun _ inside => by cases inside
   stops := fun due => due.elim (absurd rfl) (absurd · answered)
 
 /-- The same drops in a state `other` that owes the same messages in the same ring over the same
@@ -91,27 +60,16 @@ theorem RoomMade.frame {other : Whole.State}
     (owed : other.owed = q.owed := by rfl) (ring : other.ring = q.ring := by rfl)
     (paths : other.paths = q.paths := by rfl) (cfg : other.cfg6 hc = q.cfg6 hc := by rfl) :
     RoomMade hc now expiry other drops rest wanting where
-  owed := owed.trans room.owed
+  went := by rw [cfg, paths, owed]; exact room.went
   full := fun some_ => by rw [ring, Whole.State.messages, owed]; exact room.full some_
-  long := by rw [cfg, paths]; exact room.long
-  stops := fun due => (room.stops (due.imp_right same)).counting rfl rfl owed.symm
+  stops := fun due => (room.stops (due.imp_right same)).counting (at_now := countingAt now expiry q)
     (by unfold countingAt; rw [paths]) cfg.symm
-
-/-- The rules let the first message owed go when it is longer than its path allows. -/
-theorem outTooBig_step {ch : Choices} {f : StackBoundary.Frame} (owed : q.owed = f :: rest)
-    (long : outgrown (q.cfg6 hc) q.paths f = true) (t : Nat) :
-    Whole.Step hc ch q (.outTooBig t f) { q with owed := rest } := by
-  unfold outgrown at long
-  rw [Bool.and_eq_true, decide_eq_true_eq (p := _ < _)] at long
-  exact StepOutTooBigFacts.step (rest := rest)
-      { owed_head := owed, is_ipv6 := long.1, too_big := long.2, state_eq := rfl }
 
 /-- The rules let the drops go one after the other (`Whole.Ev.outTooBig`), and nothing else changes. -/
 theorem RoomMade.run (room : RoomMade hc now expiry q drops rest unanswered) (t : Nat) :
-    Machines.Rfc.Runs (· = q) (Whole.Step hc ipChoices) (drops.map (Whole.Ev.outTooBig t)) { q with owed := rest } := by
-  have run := drops_run (S := Whole.Step hc ipChoices) (fun owed => { q with owed }) (Whole.Ev.outTooBig t) rest drops
-    fun f member more => outTooBig_step (q := { q with owed := f :: more }) rfl (room.long f member) t
-  rwa [← room.owed] at run
+    Machines.Rfc.Runs (· = q) (Whole.Step hc ipChoices) (drops.map (Whole.Ev.outTooBig t)) { q with owed := rest } :=
+  room.went.run (fun owed => { q with owed }) (Whole.Ev.outTooBig t) fun _ long _ =>
+    outTooBig_step (q := { q with owed := _ }) rfl long t
 
 /-- The rule by which the reassembly `k` ends with an ICMPv6 error to report: the packet it completes
 has an error. No room is made for that report, though a packet that comes whole with the same error gets it: **ours**,

@@ -1,5 +1,6 @@
 import FictionetLayerIp
 import CodecMeaning
+import Library
 import IpLayer.Effect.Host.Testing6
 
 /-! # `Host::route6_for`, the one place proofs read it
@@ -16,7 +17,7 @@ source the host holds, or one it accepts under its any-IP rule, gets the route
 table's next hop. Any other source waits while the link tests it (`Later`),
 else it is refused (`Arguments`).
 
-`route6_for_effect` states a run as `Route6ForRun`. It is the only proof of this
+`route6_for_effect` states a run as `Route6OutRun`. It is the only proof of this
 layer that unfolds `Host.route6_for`. -/
 
 open Aeneas Aeneas.Std Result
@@ -110,310 +111,277 @@ inductive Pick6 (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       (cache : cachedHop6 host source destination = none)
       (lookup : Lookup6 mem host source destination r) : Pick6 host send source destination r
 
-/-- What `Host.route6_for mem host send destination` answers. -/
-inductive Route6ForRun (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (send : fictionet_interface_datagrams.IpSend U32 Unit) (destination : U128) : Answer6 → Prop
+/-- The answer to an IPv6 send whose source and destination may be sent from and to is `Pick`'s, by the source; any
+other is refused. `loopback` is the host's setting. -/
+inductive Route6ForRun (Pick : U128 → Answer6 → Prop) (loopback : Bool) (send : fictionet_interface_datagrams.IpSend U32 Unit)
+    (destination : U128) : Answer6 → Prop
   /-- An IPv4 source: refused. -/
   | v4Source {s : Std.Array U8 4#usize} (source : send.source = .V4 s) :
-      Route6ForRun host send destination (.Err (.Never .Arguments))
+      Route6ForRun Pick loopback send destination (.Err (.Never .Arguments))
   /-- A protocol that names an extension header: refused. -/
   | extension {s : Std.Array U8 16#usize} (source : send.source = .V6 s)
       (extension : extensionProtocol6 send.protocol) :
-      Route6ForRun host send destination (.Err (.Never .Arguments))
+      Route6ForRun Pick loopback send destination (.Err (.Never .Arguments))
   /-- A destination that may not be sent to: refused. -/
   | badDestination {s : Std.Array U8 16#usize} {high16 high8 : U128} (source : send.source = .V6 s)
       (plain : ¬ extensionProtocol6 send.protocol)
       (scopeShift : destination >>> 112#i32 = ok high16)
       (topShift : destination >>> 120#i32 = ok high8)
-      (refused : destinationRefused6 host.config.loopback destination high16 high8) :
-      Route6ForRun host send destination (.Err (.Never .Arguments))
+      (refused : destinationRefused6 loopback destination high16 high8) :
+      Route6ForRun Pick loopback send destination (.Err (.Never .Arguments))
   /-- A source that may not be sent from: refused. -/
   | badSource {s : Std.Array U8 16#usize} {high16 high8 first : U128} (source : send.source = .V6 s)
       (plain : ¬ extensionProtocol6 send.protocol)
       (scopeShift : destination >>> 112#i32 = ok high16)
       (topShift : destination >>> 120#i32 = ok high8)
-      (allowed : ¬ destinationRefused6 host.config.loopback destination high16 high8)
+      (allowed : ¬ destinationRefused6 loopback destination high16 high8)
       (sourceTop : core.num.U128.from_be_bytes s >>> 120#i32 = ok first)
       (refused : sourceRefused6 (core.num.U128.from_be_bytes s) first) :
-      Route6ForRun host send destination (.Err (.Never .Arguments))
-  /-- Source and destination admitted: the next hop `Pick6` says. -/
+      Route6ForRun Pick loopback send destination (.Err (.Never .Arguments))
+  /-- Source and destination admitted: what `Pick` says. -/
   | checked {s : Std.Array U8 16#usize} {high16 high8 first : U128} {r : Answer6}
       (source : send.source = .V6 s)
       (plain : ¬ extensionProtocol6 send.protocol)
       (scopeShift : destination >>> 112#i32 = ok high16)
       (topShift : destination >>> 120#i32 = ok high8)
-      (allowed : ¬ destinationRefused6 host.config.loopback destination high16 high8)
+      (allowed : ¬ destinationRefused6 loopback destination high16 high8)
       (sourceTop : core.num.U128.from_be_bytes s >>> 120#i32 = ok first)
       (sourceAllowed : ¬ sourceRefused6 (core.num.U128.from_be_bytes s) first)
-      (pick : Pick6 mem host send (core.num.U128.from_be_bytes s) destination r) :
-      Route6ForRun host send destination r
+      (pick : Pick (core.num.U128.from_be_bytes s) r) :
+      Route6ForRun Pick loopback send destination r
 
-private theorem send_eta (send : fictionet_interface_datagrams.IpSend U32 Unit)
-    {a : fictionet_core.addresses.Address} (kept : send.source = a) :
-    ({ send with source := a, options := () } : fictionet_interface_datagrams.IpSend U32 Unit) = send := by
-  subst kept
-  rfl
+/-- What `Host.route6_for mem host send destination` answers. -/
+abbrev Route6OutRun (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (send : fictionet_interface_datagrams.IpSend U32 Unit) (destination : U128) : Answer6 → Prop :=
+  Route6ForRun (Pick6 mem host send · destination) host.config.loopback send destination
 
-private theorem not_extension {p : U8} (plain : ¬ extensionProtocol6 p) :
-    p ≠ 0#u8 ∧ p ≠ 43#u8 ∧ p ≠ 44#u8 ∧ p ≠ 46#u8 ∧ p ≠ 50#u8 ∧ p ≠ 51#u8 ∧ p ≠ 59#u8 ∧
-      p ≠ 60#u8 := by
-  unfold extensionProtocol6 at plain
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> intro e <;> subst e <;> exact plain (by decide)
+/-- Whether the host may send from the assigned address `source`: no next hop yet, or the refusal. -/
+inductive From6 (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (source : U128) : Answer6 → Prop
+  | held (holds : Host.holds6 mem host source = ok true) : From6 host source (.Ok none)
+  | anyIp (holds : Host.holds6 mem host source = ok false)
+      (ours : v6.Host.any_ip_ours6 mem host source = ok true) : From6 host source (.Ok none)
+  | later {answer : fictionet_core.layer.Sending (fictionet_interface_packets.Frame U32)
+        fictionet_interface_datagrams.SendRefusal}
+      (holds : Host.holds6 mem host source = ok false)
+      (ours : v6.Host.any_ip_ours6 mem host source = ok false)
+      (turned : (if stillTested host.six source then .Later else .Never .Arguments) = answer) :
+      From6 host source (.Err answer)
 
-set_option hygiene false in
-/-- The route table's next hop, read off the translation (written twice there). -/
-local macro "lookup6_to_run" : tactic => `(tactic| (
-  obtain ⟨held, holds, run⟩ := CodecMeaning.bind_eq_ok run
-  cases held with
-  | true =>
-    simp only [↓reduceIte] at run
-    obtain ⟨hop, route, run⟩ := CodecMeaning.bind_eq_ok run
-    simp only [ok.injEq] at run
-    subst run
-    exact .held holds route
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at run
-    obtain ⟨accepted, ours, run⟩ := CodecMeaning.bind_eq_ok run
-    cases accepted with
-    | true =>
-      simp only [↓reduceIte] at run
-      obtain ⟨hop, route, run⟩ := CodecMeaning.bind_eq_ok run
-      simp only [ok.injEq] at run
-      subst run
-      exact .anyIp holds ours route
+/-- What `Host.check_send6` answers for a source and destination it admits: the hop of the last-route cache when it is
+asked (`useCache`) and holds one, no hop when the caller is to choose it, or the refusal. -/
+inductive Check6 (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (send : fictionet_interface_datagrams.IpSend U32 Unit) (useCache : Bool) (destination source : U128) :
+    Answer6 → Prop
+  | unspecified (zero : source = 0#u128) (initialization : initialization6 send destination = ok true) :
+      Check6 host send useCache destination source (.Ok none)
+  | unspecifiedRefused (zero : source = 0#u128) (initialization : initialization6 send destination = ok false) :
+      Check6 host send useCache destination source (.Err (.Never .Arguments))
+  | cached {hop : U128} {address : fictionet_core.addresses.Address} (assigned : source ≠ 0#u128)
+      (asked : useCache = true) (cache : cachedHop6 host source destination = some hop)
+      (made : fictionet_core.addresses.Address.v6 hop = ok address) :
+      Check6 host send useCache destination source (.Ok (some address))
+  | sender {r : Answer6} (assigned : source ≠ 0#u128)
+      (cache : useCache = true → cachedHop6 host source destination = none)
+      (sender : From6 mem host source r) : Check6 host send useCache destination source r
+
+/-- The test of the protocol number, as the translation writes it. -/
+private theorem extension_check (p : U8) :
+    ∃ named, (match p with
+      | 0#uscalar => ok true
+      | 43#uscalar => ok true
+      | 44#uscalar => ok true
+      | 46#uscalar => ok true
+      | 50#uscalar => ok true
+      | 51#uscalar => ok true
+      | 59#uscalar => ok true
+      | 60#uscalar => ok true
+      | _ => ok false : Result Bool) = ok named ∧ (named = true ↔ extensionProtocol6 p) := by
+  unfold extensionProtocol6
+  split
+  case h_9 => exact ⟨false, rfl, by simp_all [UScalar.eq_equiv]; exact ⟨‹_›, ‹_›, ‹_›, ‹_›, ‹_›, ‹_›, ‹_›, ‹_›⟩⟩
+  all_goals exact ⟨true, rfl, by decide⟩
+
+/-- Whether the host sends from an assigned address, as the translation reads it. -/
+private theorem check_sender (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (source : U128) (r : Answer6) :
+    (do
+      let held ← Host.holds6 mem host source
+      if held then ok (.Ok none) else do
+      let accepted ← v6.Host.any_ip_ours6 mem host source
+      if accepted then ok (.Ok none) else do
+      let tested ← Host.testing6 mem host source
+      if tested then ok (.Err .Later) else ok (.Err (.Never .Arguments))) = ok r ↔ From6 mem host source r := by
+  constructor
+  · intro run
+    obtain ⟨held, holds, run⟩ := CodecMeaning.bind_eq_ok run
+    cases held with
+    | true => cases Library.ok_inj run; exact .held holds
     | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte, testing6_effect, bind_ok] at run
-      have answer : (.Err (if stillTested host.six (core.num.U128.from_be_bytes s) then .Later
-          else .Never .Arguments) : Answer6) = r := by
-        cases tested : stillTested host.six (core.num.U128.from_be_bytes s) <;>
-          simpa only [tested, Bool.false_eq_true, ↓reduceIte, ok.injEq] using run
-      subst answer
-      exact .later holds ours rfl))
+      obtain ⟨accepted, ours, run⟩ := CodecMeaning.bind_eq_ok run
+      cases accepted with
+      | true => cases Library.ok_inj run; exact .anyIp holds ours
+      | false =>
+        simp only [testing6_effect, bind_ok, ← apply_ite ok, Bool.false_eq_true, ↓reduceIte] at run
+        cases Library.ok_inj run
+        rw [← apply_ite]
+        exact .later holds ours rfl
+  · intro run
+    cases run with
+    | held holds => simp [holds]
+    | anyIp holds ours => simp [holds, ours]
+    | later holds ours turned => subst turned; simp [holds, ours, testing6_effect]; split <;> rfl
 
-set_option hygiene false in
-/-- The route table's next hop, written back into the translation. -/
-local macro "lookup6_of_run" : tactic => `(tactic| (
-  cases lookup with
-  | held holds route => simp only [holds, ↓reduceIte, route, bind_ok]
-  | anyIp holds ours route =>
-    simp only [holds, Bool.false_eq_true, ↓reduceIte, ours, route, bind_ok]
-  | later holds ours turned =>
-    subst turned
-    simp only [holds, Bool.false_eq_true, ↓reduceIte, ours, testing6_effect, bind_ok]
-    split <;> rfl))
-
-theorem route6_for_to_run {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {send : fictionet_interface_datagrams.IpSend U32 Unit} {destination : U128} {r : Answer6}
-    (run : Host.route6_for mem host send destination = ok r) :
-    Route6ForRun mem host send destination r := by
-  unfold Host.route6_for at run
-  cases source : send.source with
-  | V4 s =>
-    rw [source] at run
-    simp only [ok.injEq] at run
-    subst run
-    exact .v4Source source
-  | V6 s =>
-    rw [source] at run
-    dsimp only at run
-    obtain ⟨isExtension, protocolCheck, run⟩ := CodecMeaning.bind_eq_ok run
-    by_cases extension : extensionProtocol6 send.protocol
-    · have named : isExtension = true := by
-        have e := extension
-        unfold extensionProtocol6 at e
-        rcases e with e | e | e | e | e | e | e | e
-        · rw [show send.protocol = (0#8#uscalar : U8) from UScalar.eq_of_val_eq (by rw [e]; rfl)] at protocolCheck
-          simp only [ok.injEq] at protocolCheck
-          exact protocolCheck.symm
-        · rw [show send.protocol = (43#8#uscalar : U8) from UScalar.eq_of_val_eq (by rw [e]; rfl)] at protocolCheck
-          simp only [ok.injEq] at protocolCheck
-          exact protocolCheck.symm
-        · rw [show send.protocol = (44#8#uscalar : U8) from UScalar.eq_of_val_eq (by rw [e]; rfl)] at protocolCheck
-          simp only [ok.injEq] at protocolCheck
-          exact protocolCheck.symm
-        · rw [show send.protocol = (46#8#uscalar : U8) from UScalar.eq_of_val_eq (by rw [e]; rfl)] at protocolCheck
-          simp only [ok.injEq] at protocolCheck
-          exact protocolCheck.symm
-        · rw [show send.protocol = (50#8#uscalar : U8) from UScalar.eq_of_val_eq (by rw [e]; rfl)] at protocolCheck
-          simp only [ok.injEq] at protocolCheck
-          exact protocolCheck.symm
-        · rw [show send.protocol = (51#8#uscalar : U8) from UScalar.eq_of_val_eq (by rw [e]; rfl)] at protocolCheck
-          simp only [ok.injEq] at protocolCheck
-          exact protocolCheck.symm
-        · rw [show send.protocol = (59#8#uscalar : U8) from UScalar.eq_of_val_eq (by rw [e]; rfl)] at protocolCheck
-          simp only [ok.injEq] at protocolCheck
-          exact protocolCheck.symm
-        · rw [show send.protocol = (60#8#uscalar : U8) from UScalar.eq_of_val_eq (by rw [e]; rfl)] at protocolCheck
-          simp only [ok.injEq] at protocolCheck
-          exact protocolCheck.symm
-      subst named
-      simp only [↓reduceIte, ok.injEq] at run
-      subst run
-      exact .extension source extension
-    · obtain ⟨n0, n43, n44, n46, n50, n51, n59, n60⟩ := not_extension extension
-      split at protocolCheck <;> try contradiction
-      simp only [ok.injEq] at protocolCheck
-      subst protocolCheck
-      simp only [Bool.false_eq_true, ↓reduceIte] at run
-      obtain ⟨high16, scopeShift, run⟩ := CodecMeaning.bind_eq_ok run
-      simp only [lift, bind_ok] at run
-      obtain ⟨high8, topShift, run⟩ := CodecMeaning.bind_eq_ok run
+theorem check_send6_effect (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (send : fictionet_interface_datagrams.IpSend U32 Unit) (destination : U128) (useCache : Bool) (r : Answer6) :
+    Host.check_send6 mem host send destination useCache = ok r ↔
+      Route6ForRun (Check6 mem host send useCache destination) host.config.loopback send destination r := by
+  obtain ⟨named, check, extension⟩ := extension_check send.protocol
+  unfold Host.check_send6
+  constructor
+  · intro run
+    split at run
+    next s source => cases Library.ok_inj run; exact .v4Source source
+    next s source =>
+      obtain ⟨_, again, run⟩ := CodecMeaning.bind_eq_ok run
+      cases Library.ok_inj (check.symm.trans again)
       split at run
-      next refused =>
-        simp only [ok.injEq] at run
-        subst run
-        exact .badDestination source extension scopeShift topShift refused
-      next allowed =>
+      next isExtension => cases Library.ok_inj run; exact .extension source (extension.mp isExtension)
+      next plain =>
+        have plain := fun e => plain (extension.mpr e)
+        obtain ⟨high16, scopeShift, run⟩ := CodecMeaning.bind_eq_ok run
+        simp only [lift, bind_ok] at run
+        obtain ⟨high8, topShift, run⟩ := CodecMeaning.bind_eq_ok run
+        split at run
+        next refused => cases Library.ok_inj run; exact .badDestination source plain scopeShift topShift refused
+        next allowed =>
         obtain ⟨first, sourceTop, run⟩ := CodecMeaning.bind_eq_ok run
         split at run
-        next refused =>
-          simp only [ok.injEq] at run
-          subst run
-          exact .badSource source extension scopeShift topShift allowed sourceTop refused
+        next refused => cases Library.ok_inj run; exact .badSource source plain scopeShift topShift allowed sourceTop refused
         next sourceAllowed =>
-          refine .checked source extension scopeShift topShift allowed sourceTop sourceAllowed ?_
-          split at run
-          next zero =>
-            obtain ⟨initial, initialization, run⟩ := CodecMeaning.bind_eq_ok run
-            rw [send_eta send source] at initialization
-            cases initial with
-            | true =>
-              simp only [↓reduceIte] at run
-              obtain ⟨hop, route, run⟩ := CodecMeaning.bind_eq_ok run
-              simp only [ok.injEq] at run
-              subst run
-              exact .unspecified zero initialization route
-            | false =>
-              simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at run
-              subst run
-              exact .unspecifiedRefused zero initialization
-          next assigned =>
-            rcases last : host.last6 with ⟨lastSource, lastDestination, lastHop⟩
-            rw [last] at run
-            cases lastHop with
-            | none =>
-              simp only [uncurry_apply_pair] at run
-              have cache : cachedHop6 host (core.num.U128.from_be_bytes s) destination = none := by
-                simp only [cachedHop6, last]
-              refine .lookup assigned cache ?_
-              lookup6_to_run
-            | some hop =>
-              simp only [uncurry_apply_pair] at run
-              split at run
+        refine .checked source plain scopeShift topShift allowed sourceTop sourceAllowed ?_
+        split at run
+        next zero =>
+          obtain ⟨initial, initialization, run⟩ := CodecMeaning.bind_eq_ok run
+          cases initial with
+          | true => cases Library.ok_inj run; exact .unspecified zero initialization
+          | false => cases Library.ok_inj run; exact .unspecifiedRefused zero initialization
+        next assigned =>
+          cases useCache with
+          | false => exact .sender assigned nofun ((check_sender mem host _ r).mp run)
+          | true =>
+            rcases last : host.last6 with ⟨lastSource, lastDestination, _ | hop⟩ <;>
+              simp only [↓reduceIte, last, uncurry_apply_pair] at run
+            · exact .sender assigned (fun _ => by simp only [cachedHop6, last]) ((check_sender mem host _ r).mp run)
+            · split at run
               next hit =>
-                simp only [Bool.and_eq_true, decide_eq_true_eq] at hit
-                have cache : cachedHop6 host (core.num.U128.from_be_bytes s) destination =
-                    some hop := by
-                  simp only [cachedHop6, last, hit, and_self, ↓reduceIte]
                 obtain ⟨address, made, run⟩ := CodecMeaning.bind_eq_ok run
-                simp only [ok.injEq] at run
-                subst run
-                exact .cached assigned cache made
+                cases Library.ok_inj run
+                exact .cached assigned rfl (by simp only [cachedHop6, last]; exact ite_eq_left (by simpa using hit)) made
               next miss =>
-                simp only [Bool.and_eq_true, decide_eq_true_eq] at miss
-                have cache : cachedHop6 host (core.num.U128.from_be_bytes s) destination = none := by
-                  simp only [cachedHop6, last, miss, ↓reduceIte]
-                refine .lookup assigned cache ?_
-                lookup6_to_run
-
-theorem route6_for_of_run {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {send : fictionet_interface_datagrams.IpSend U32 Unit} {destination : U128} {r : Answer6}
-    (run : Route6ForRun mem host send destination r) :
-    Host.route6_for mem host send destination = ok r := by
-  unfold Host.route6_for
-  cases run with
-  | v4Source source => simp only [source]
-  | extension source extension =>
-    simp only [source]
-    unfold extensionProtocol6 at extension
-    rcases extension with e | e | e | e | e | e | e | e
-    · rw [show send.protocol = (0#8#uscalar : U8) from UScalar.eq_of_val_eq (by rw [e]; rfl)]
-      simp only [bind_ok, ↓reduceIte]
-    · rw [show send.protocol = (43#8#uscalar : U8) from UScalar.eq_of_val_eq (by rw [e]; rfl)]
-      simp only [bind_ok, ↓reduceIte]
-    · rw [show send.protocol = (44#8#uscalar : U8) from UScalar.eq_of_val_eq (by rw [e]; rfl)]
-      simp only [bind_ok, ↓reduceIte]
-    · rw [show send.protocol = (46#8#uscalar : U8) from UScalar.eq_of_val_eq (by rw [e]; rfl)]
-      simp only [bind_ok, ↓reduceIte]
-    · rw [show send.protocol = (50#8#uscalar : U8) from UScalar.eq_of_val_eq (by rw [e]; rfl)]
-      simp only [bind_ok, ↓reduceIte]
-    · rw [show send.protocol = (51#8#uscalar : U8) from UScalar.eq_of_val_eq (by rw [e]; rfl)]
-      simp only [bind_ok, ↓reduceIte]
-    · rw [show send.protocol = (59#8#uscalar : U8) from UScalar.eq_of_val_eq (by rw [e]; rfl)]
-      simp only [bind_ok, ↓reduceIte]
-    · rw [show send.protocol = (60#8#uscalar : U8) from UScalar.eq_of_val_eq (by rw [e]; rfl)]
-      simp only [bind_ok, ↓reduceIte]
-  | badDestination source plain scopeShift topShift refused =>
-    simp only [source]
-    obtain ⟨n0, n43, n44, n46, n50, n51, n59, n60⟩ := not_extension plain
-    split <;> try contradiction
-    simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, scopeShift, lift, topShift]
-    split
-    · rfl
-    · next allowed => exact absurd refused allowed
-  | badSource source plain scopeShift topShift allowed sourceTop refused =>
-    simp only [source]
-    obtain ⟨n0, n43, n44, n46, n50, n51, n59, n60⟩ := not_extension plain
-    split <;> try contradiction
-    simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, scopeShift, lift, topShift]
-    split
-    · next bad => exact absurd bad allowed
-    · simp only [sourceTop, bind_ok]
-      split
-      · rfl
-      · next fine => exact absurd refused fine
-  | @checked s _ _ _ _ source plain scopeShift topShift allowed sourceTop sourceAllowed pick =>
-    simp only [source]
-    obtain ⟨n0, n43, n44, n46, n50, n51, n59, n60⟩ := not_extension plain
-    split <;> try contradiction
-    simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, scopeShift, lift, topShift]
-    split
-    · next bad => exact absurd bad allowed
-    · simp only [sourceTop, bind_ok]
-      split
-      · next bad => exact absurd bad sourceAllowed
-      · cases pick with
-        | unspecified zero initialization route =>
-          simp only [zero, ↓reduceIte, send_eta send source, initialization, bind_ok, route]
-        | unspecifiedRefused zero initialization =>
-          simp only [zero, ↓reduceIte, send_eta send source, initialization, bind_ok, Bool.false_eq_true]
-        | cached assigned cache made =>
-          simp only [assigned, ↓reduceIte]
-          rcases last : host.last6 with ⟨lastSource, lastDestination, lastHop⟩
-          simp only [cachedHop6, last] at cache
-          cases lastHop with
-          | none => simp only [reduceCtorEq] at cache
-          | some hop =>
-            dsimp only at cache
-            split at cache
-            · next hit =>
-              simp only [Option.some.injEq] at cache
-              subst cache
-              simp only [uncurry_apply_pair, hit.1.1, hit.1.2, hit.2, decide_true, Bool.and_self, ↓reduceIte,
-                made, bind_ok]
-            · simp only [reduceCtorEq] at cache
-        | lookup assigned cache lookup =>
-          simp only [assigned, ↓reduceIte]
-          rcases last : host.last6 with ⟨lastSource, lastDestination, lastHop⟩
-          simp only [cachedHop6, last] at cache
-          cases lastHop with
-          | none =>
-            simp only [uncurry_apply_pair]
-            lookup6_of_run
-          | some hop =>
-            dsimp only at cache
-            split at cache
-            · simp only [reduceCtorEq] at cache
-            · next miss =>
-              have cond : ((decide (lastSource = core.num.U128.from_be_bytes s) &&
-                  decide (lastDestination = destination)) && decide (host.now < host.last6_until)) = false := by
-                simpa only [Bool.and_eq_false_iff, decide_eq_false_iff_not, not_and_or] using miss
-              simp only [uncurry_apply_pair, cond, Bool.false_eq_true, ↓reduceIte]
-              lookup6_of_run
+                exact .sender assigned (fun _ => by simp only [cachedHop6, last]; exact ite_eq_right (by simpa using miss))
+                  ((check_sender mem host _ r).mp run)
+  · intro run
+    cases run with
+    | v4Source source => simp [source]
+    | extension source isExtension =>
+      simp only [source]
+      refine Library.bind_eq_ok.mpr ⟨_, check, ?_⟩
+      simp [extension.mpr isExtension]
+    | badDestination source plain scopeShift topShift refused =>
+      simp only [source]
+      refine Library.bind_eq_ok.mpr ⟨_, check, ?_⟩
+      simp only [mt extension.mp plain, scopeShift, lift, bind_ok, topShift]
+      exact ite_eq_left refused
+    | badSource source plain scopeShift topShift allowed sourceTop refused =>
+      simp only [source]
+      refine Library.bind_eq_ok.mpr ⟨_, check, ?_⟩
+      simp only [mt extension.mp plain, scopeShift, lift, bind_ok, topShift, sourceTop]
+      exact (ite_eq_right allowed).trans (ite_eq_left refused)
+    | checked source plain scopeShift topShift allowed sourceTop sourceAllowed pick =>
+      simp only [source]
+      refine Library.bind_eq_ok.mpr ⟨_, check, ?_⟩
+      simp only [mt extension.mp plain, scopeShift, lift, bind_ok, topShift, sourceTop]
+      refine (ite_eq_right allowed).trans ((ite_eq_right sourceAllowed).trans ?_)
+      cases pick with
+      | unspecified zero initialization =>
+        exact (ite_eq_left zero).trans (Library.bind_eq_ok.mpr ⟨_, initialization, rfl⟩)
+      | unspecifiedRefused zero initialization =>
+        exact (ite_eq_left zero).trans (Library.bind_eq_ok.mpr ⟨_, initialization, rfl⟩)
+      | cached assigned asked cache made =>
+        refine (ite_eq_right assigned).trans ((ite_eq_left asked).trans ?_)
+        rcases last : host.last6 with ⟨lastSource, lastDestination, _ | hop⟩ <;> simp only [cachedHop6, last] at cache
+        · cases cache
+        · split at cache
+          next hit =>
+            cases cache
+            exact (ite_eq_left (by simpa using hit)).trans (Library.bind_eq_ok.mpr ⟨_, made, rfl⟩)
+          next => cases cache
+      | sender assigned cache sender =>
+        have answer := (check_sender mem host _ r).mpr sender
+        refine (ite_eq_right assigned).trans ?_
+        cases useCache with
+        | false => exact answer
+        | true =>
+          have cache := cache rfl
+          rcases last : host.last6 with ⟨lastSource, lastDestination, _ | hop⟩ <;> simp only [cachedHop6, last] at cache
+          · exact answer
+          · split at cache
+            next => cases cache
+            next miss => exact (ite_eq_left rfl).trans ((ite_eq_right (by simpa using miss)).trans answer)
 
 theorem route6_for_effect (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (send : fictionet_interface_datagrams.IpSend U32 Unit) (destination : U128) (r : Answer6) :
-    Host.route6_for mem host send destination = ok r ↔ Route6ForRun mem host send destination r :=
-  ⟨route6_for_to_run mem, route6_for_of_run mem⟩
+    Host.route6_for mem host send destination = ok r ↔ Route6OutRun mem host send destination r := by
+  unfold Host.route6_for
+  constructor
+  · intro run
+    obtain ⟨answer, checked, run⟩ := CodecMeaning.bind_eq_ok run
+    cases (check_send6_effect mem host send destination true answer).mp checked with
+    | v4Source source => cases Library.ok_inj run; exact .v4Source source
+    | extension source extension => cases Library.ok_inj run; exact .extension source extension
+    | badDestination source plain scopeShift topShift refused =>
+      cases Library.ok_inj run; exact .badDestination source plain scopeShift topShift refused
+    | badSource source plain scopeShift topShift allowed sourceTop refused =>
+      cases Library.ok_inj run; exact .badSource source plain scopeShift topShift allowed sourceTop refused
+    | checked source plain scopeShift topShift allowed sourceTop sourceAllowed pick =>
+      refine .checked source plain scopeShift topShift allowed sourceTop sourceAllowed ?_
+      cases pick with
+      | unspecified zero initialization =>
+        obtain ⟨hop, route, run⟩ := CodecMeaning.bind_eq_ok run
+        cases Library.ok_inj run
+        exact .unspecified zero initialization route
+      | unspecifiedRefused zero initialization => cases Library.ok_inj run; exact .unspecifiedRefused zero initialization
+      | cached assigned _ cache made => cases Library.ok_inj run; exact .cached assigned cache made
+      | sender assigned cache sender =>
+        refine .lookup assigned (cache rfl) ?_
+        cases sender with
+        | later holds ours turned => cases Library.ok_inj run; exact .later holds ours turned
+        | held holds =>
+          obtain ⟨hop, route, run⟩ := CodecMeaning.bind_eq_ok run
+          cases Library.ok_inj run
+          exact .held holds route
+        | anyIp holds ours =>
+          obtain ⟨hop, route, run⟩ := CodecMeaning.bind_eq_ok run
+          cases Library.ok_inj run
+          exact .anyIp holds ours route
+  · intro run
+    have back := fun answer => (check_send6_effect mem host send destination true answer).mpr
+    cases run with
+    | v4Source source => simp [back _ (.v4Source source)]
+    | extension source extension => simp [back _ (.extension source extension)]
+    | badDestination source plain scopeShift topShift refused =>
+      simp [back _ (.badDestination source plain scopeShift topShift refused)]
+    | badSource source plain scopeShift topShift allowed sourceTop refused =>
+      simp [back _ (.badSource source plain scopeShift topShift allowed sourceTop refused)]
+    | checked source plain scopeShift topShift allowed sourceTop sourceAllowed pick =>
+      have back := fun answer pick => back answer (.checked source plain scopeShift topShift allowed sourceTop sourceAllowed pick)
+      cases pick with
+      | unspecified zero initialization route => simp [back _ (.unspecified zero initialization), route]
+      | unspecifiedRefused zero initialization => simp [back _ (.unspecifiedRefused zero initialization)]
+      | cached assigned cache made => simp [back _ (.cached assigned rfl cache made)]
+      | lookup assigned cache lookup =>
+        cases lookup with
+        | held holds route => simp [back _ (.sender assigned (fun _ => cache) (.held holds)), route]
+        | anyIp holds ours route => simp [back _ (.sender assigned (fun _ => cache) (.anyIp holds ours)), route]
+        | later holds ours turned => simp [back _ (.sender assigned (fun _ => cache) (.later holds ours turned))]
 
 end IpEffect

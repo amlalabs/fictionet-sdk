@@ -101,7 +101,10 @@ inductive SingleFrameSteps (acquiring active : Bool) (eff : time.Instant) (ready
       (leave : (if acquiring then Stack.set_acquiring4 p.link.mem p.ip.mem delivered false else ok delivered) = ok cleared)
       (pulled : PullSteps p cleared arrived pull) :
       SingleFrameSteps acquiring active eff ready
-        ((if acquiring then [acquiringStep p active ready.ifaceState.stack entered] else []) ++ ⟨.frame frame, calls⟩ ::
+        ((if acquiring then [acquiringStep p active ready.ifaceState.stack entered] else []) ++
+          ⟨.frame frame ⟨{ ready.ifaceState with stack := entered }, ready.sockets, { ready.ifaceState with stack := delivered },
+              arrived⟩,
+            calls⟩ ::
           (if acquiring then [acquiringStep p false delivered cleared] else []) ++ pull)
 
 /-- `poll_ingress_single`. -/

@@ -18,10 +18,11 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-/-- The device took no frame, the layers below had nothing to send after a transport asked for them, or the
-transports had nothing more to send, with UDP asked or not. -/
+/-- The device took no frame, the poll had taken in as many packets of the host itself as it may, the layers below had
+nothing to send after a transport asked for them, or the transports had nothing more to send, with UDP asked or not. -/
 inductive EgressEnd where
   | full
+  | spent
   | again
   | quiet (asked : Bool)
 
@@ -35,6 +36,11 @@ def EgressEnd.settle (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpM
   | .full => do
     let ended ← iface.egress.InterfaceOf.full lm.mem im.mem tcp udp s.ifaceState s.sockets marked
     ok (ended.1, { s with ifaceState := ended.2.1, sockets := ended.2.2 })
+  | .spent => do
+    let quiet ← iface.egress.InterfaceOf.quiet lm.mem im.mem tcp udp s.ifaceState s.sockets false marked
+    if quiet.1.2 then ok ((true, true), { s with ifaceState := quiet.2.1, sockets := quiet.2.2 }) else
+      let ended ← iface.egress.InterfaceOf.full lm.mem im.mem tcp udp quiet.2.1 quiet.2.2 marked
+      ok (ended.1, { s with ifaceState := ended.2.1, sockets := ended.2.2 })
   | .again => ok ((true, true), s)
   | .quiet asked => do
     let ended ← iface.egress.InterfaceOf.quiet lm.mem im.mem tcp udp s.ifaceState s.sockets asked marked
@@ -65,39 +71,115 @@ private theorem LookupsTurn.of_took {lookups : Lookups} {stack : stackOn! lm im}
   obtain ⟨_, heard, above, rfl⟩ := StackEffect.link_took_ran took
   exact .told lookups heard above
 
-/-- The lookups have their turn. At a full device TCP's two calls follow, unless TCP's deadline is to come. -/
+/-- Where nothing was due and no phase follows, nothing goes on, and the next poll asks for lookups last. -/
+theorem EgressEnd.quiet_stops {asked changed : Bool}
+    (run : (EgressEnd.quiet asked).settle tcp udp s marked = ok ((changed, false), out)) :
+    StackEffect.goesOn udp s.ifaceState.stack s.sockets.udp.udp asked = ok false ∧ s.ifaceState.stack.lookups ≠ .PutOff ∧
+      out = { s with ifaceState := { s.ifaceState with stack := { s.ifaceState.stack with lookups := .Last } } } := by
+  obtain ⟨⟨_, _, _⟩, ran, run⟩ := Library.bind_ok_inv run
+  obtain ⟨-, same, -⟩ | ⟨-, -, _, -, same, -⟩ | ⟨off, on, -, rfl, rfl⟩ := StackEffect.quiet_ran ran
+  · subst same; cases Library.ok_inj run
+  · subst same; cases Library.ok_inj run
+  · cases Library.ok_inj run; exact ⟨off, on, rfl⟩
+
+/-- Where the turns inside the host are spent, the phase ends as a quiet one that goes on, or as a quiet one that
+stops and then as at a full device. -/
+theorem EgressEnd.spent_ran (run : EgressEnd.spent.settle tcp udp s marked = ok (answer, out)) :
+    answer = (true, true) ∧ (EgressEnd.quiet false).settle tcp udp s marked = ok ((true, true), out) ∨
+      ∃ left changed, (EgressEnd.quiet false).settle tcp udp s marked = ok ((changed, false), left) ∧
+        EgressEnd.full.settle tcp udp left marked = ok (answer, out) := by
+  obtain ⟨⟨⟨changed, goes⟩, _, _⟩, ran, run⟩ := Library.bind_ok_inv run
+  cases goes with
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte] at run
+    exact .inr ⟨{ s with ifaceState := _, sockets := _ }, changed, by simp only [settle, ran, Std.bind_ok], run⟩
+  | true =>
+    cases Library.ok_inj run
+    obtain ⟨-, same, -⟩ | ⟨-, -, _, -, same, -⟩ | ⟨-, -, same, -⟩ := StackEffect.quiet_ran ran <;> cases same <;>
+      exact .inl ⟨rfl, by simp only [settle, ran, Std.bind_ok]⟩
+
+/-- Where the turns inside the host are spent and no phase follows, nothing goes on, and only the turn of the lookups
+changed around the sockets. -/
+theorem EgressEnd.spent_stops {changed : Bool} (run : EgressEnd.spent.settle tcp udp s marked = ok ((changed, false), out)) :
+    StackEffect.goesOn udp s.ifaceState.stack s.sockets.udp.udp false = ok false ∧
+      out.ifaceState = { s.ifaceState with stack := { s.ifaceState.stack with lookups := .Last } } := by
+  obtain ⟨no, -⟩ | ⟨_, _, stops, run⟩ := spent_ran run
+  · cases no
+  obtain ⟨off, -, rfl⟩ := quiet_stops stops
+  obtain ⟨⟨_, _, _⟩, ran, run⟩ := Library.bind_ok_inv run
+  cases Library.ok_inj run
+  rw [StackEffect.full_eq] at ran
+  obtain ⟨⟨_, _⟩, told, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
+  cases Library.ok_inj ran
+  cases Library.ok_inj told
+  exact ⟨off, rfl⟩
+
+private theorem LookupsTurn.of_stopped {left : State} {changed : Bool}
+    (quiet : (EgressEnd.quiet false).settle tcp udp s marked = ok ((changed, false), left))
+    (turn : LookupsTurn tcp udp left out) : LookupsTurn tcp udp s out := by
+  obtain ⟨-, on, rfl⟩ := EgressEnd.quiet_stops quiet
+  cases turn with
+  | turn lookups => exact .turn lookups (absurd · on)
+  | told lookups heard above => exact .told lookups heard above
+
+/-- The phase ends, and a transport still has something to send. -/
+def EgressEnd.Holds (ended : EgressEnd) (resume : Bool) : Prop := resume = false ∧ (ended = .full ∨ ended = .spent)
+
+/-- What an end does at a full device. -/
+private theorem EgressEnd.full_ran (run : EgressEnd.full.settle tcp udp s marked = ok (answer, out)) :
+    answer = (marked, false) ∧ (LookupsTurn tcp udp s out ∧ out.ifaceState.stack.last_now < out.sockets.tcp.due_at ∨
+      ∃ mid held host, LookupsTurn tcp udp s mid ∧
+      mid.sockets.tcp.due_at ≤ mid.ifaceState.stack.last_now ∧
+      fictionet_layer_tcp.Tcp.held_text_waits tcp.fictionet_layer_tcpmemoryMemoryInst
+        mid.sockets.tcp.host mid.ifaceState.stack.last_now = ok held ∧
+      fictionet_layer_tcp.Tcp.run_timers tcp.fictionet_layer_tcpmemoryMemoryInst
+        held mid.ifaceState.stack.last_now = ok host ∧
+      out = { mid with sockets := { mid.sockets with tcp := { mid.sockets.tcp with host, touched := true } } }) := by
+  obtain ⟨⟨_, _, _⟩, ran, run⟩ := Library.bind_ok_inv run
+  cases Library.ok_inj run
+  rw [StackEffect.full_eq] at ran
+  obtain ⟨⟨stack, set⟩, told, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨_, waits, ran⟩ := Library.bind_ok_inv ran
+  cases Library.ok_inj ran
+  have turn : LookupsTurn tcp udp s { s with ifaceState := { s.ifaceState with stack }, sockets := set } := by
+    split at told
+    · exact .of_took told
+    · rename_i on; cases Library.ok_inj told; exact .turn _ (absurd · on)
+  obtain ⟨early, rfl⟩ | ⟨over, _, _, held, timers, rfl⟩ := StackEffect.heldTextWaits_cases waits
+  · exact ⟨rfl, .inl ⟨turn, early⟩⟩
+  · exact ⟨rfl, .inr ⟨_, _, _, turn, over, held, timers, rfl⟩⟩
+
+/-- The lookups have their turn. Where a transport still has something to send, TCP's two calls follow, unless TCP's
+deadline is to come. -/
 theorem EgressEnd.settle_ran (run : ended.settle tcp udp s marked = ok (answer, out)) :
-    LookupsTurn tcp udp s out ∧ (ended = .full → out.ifaceState.stack.last_now < out.sockets.tcp.due_at) ∨
-      ended = .full ∧ ∃ mid held host, LookupsTurn tcp udp s mid ∧
+    LookupsTurn tcp udp s out ∧ (ended.Holds answer.2 → out.ifaceState.stack.last_now < out.sockets.tcp.due_at) ∨
+      ended.Holds answer.2 ∧ ∃ mid held host, LookupsTurn tcp udp s mid ∧
       mid.sockets.tcp.due_at ≤ mid.ifaceState.stack.last_now ∧
       fictionet_layer_tcp.Tcp.held_text_waits tcp.fictionet_layer_tcpmemoryMemoryInst
         mid.sockets.tcp.host mid.ifaceState.stack.last_now = ok held ∧
       fictionet_layer_tcp.Tcp.run_timers tcp.fictionet_layer_tcpmemoryMemoryInst
         held mid.ifaceState.stack.last_now = ok host ∧
       out = { mid with sockets := { mid.sockets with tcp := { mid.sockets.tcp with host, touched := true } } } := by
-  cases ended with
-  | again => cases Library.ok_inj run; exact .inl ⟨.turn _ id, nofun⟩
-  | quiet asked =>
+  have quieted {asked : Bool} {answer : Bool × Bool} {out : State}
+      (run : (EgressEnd.quiet asked).settle tcp udp s marked = ok (answer, out)) : LookupsTurn tcp udp s out := by
     obtain ⟨⟨_, _, _⟩, ran, run⟩ := Library.bind_ok_inv run
     cases Library.ok_inj run
     obtain ⟨-, -, rfl, rfl⟩ | ⟨-, -, _, took, -, rfl⟩ | ⟨-, on, -, rfl, rfl⟩ := StackEffect.quiet_ran ran
-    · exact .inl ⟨.turn _ id, nofun⟩
-    · exact .inl ⟨.of_took took, nofun⟩
-    · exact .inl ⟨.turn _ (absurd · on), nofun⟩
+    exacts [.turn _ id, .of_took took, .turn _ (absurd · on)]
+  cases ended with
+  | again => cases Library.ok_inj run; exact .inl ⟨.turn _ id, nofun⟩
+  | quiet asked => exact .inl ⟨quieted run, fun ⟨_, no⟩ => no.elim nofun nofun⟩
   | full =>
-    obtain ⟨⟨_, _, _⟩, ran, run⟩ := Library.bind_ok_inv run
-    cases Library.ok_inj run
-    rw [StackEffect.full_eq] at ran
-    obtain ⟨⟨stack, set⟩, told, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨_, waits, ran⟩ := Library.bind_ok_inv ran
-    cases Library.ok_inj ran
-    have turn : LookupsTurn tcp udp s { s with ifaceState := { s.ifaceState with stack }, sockets := set } := by
-      split at told
-      · exact .of_took told
-      · rename_i on; cases Library.ok_inj told; exact .turn _ (absurd · on)
-    obtain ⟨early, rfl⟩ | ⟨over, _, _, held, timers, rfl⟩ := StackEffect.heldTextWaits_cases waits
+    obtain ⟨rfl, ⟨turn, early⟩ | late⟩ := full_ran run
     · exact .inl ⟨turn, fun _ => early⟩
-    · exact .inr ⟨rfl, _, _, _, turn, over, held, timers, rfl⟩
+    · exact .inr ⟨⟨rfl, .inl rfl⟩, late⟩
+  | spent =>
+    obtain ⟨rfl, goes⟩ | ⟨_, _, stops, run⟩ := spent_ran run
+    · exact .inl ⟨quieted goes, nofun⟩
+    obtain ⟨rfl, ⟨turn, early⟩ | ⟨_, _, _, turn, late⟩⟩ := full_ran run
+    · exact .inl ⟨.of_stopped stops turn, fun _ => early⟩
+    · exact .inr ⟨⟨rfl, .inr rfl⟩, _, _, _, .of_stopped stops turn, late⟩
 
 /-- Another phase follows, and then the device was not full, or the phase answers what the rounds marked. -/
 theorem EgressEnd.settle_answer (run : ended.settle tcp udp s marked = ok (answer, out)) :
@@ -111,13 +193,11 @@ theorem EgressEnd.settle_answer (run : ended.settle tcp udp s marked = ok (answe
     · exact .inl ⟨nofun, same⟩
     · exact .inl ⟨nofun, same⟩
     · exact .inr same
-  | full =>
-    obtain ⟨⟨_, _, _⟩, ran, run⟩ := Library.bind_ok_inv run
-    cases Library.ok_inj run
-    rw [StackEffect.full_eq] at ran
-    obtain ⟨⟨_, _⟩, -, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
-    cases Library.ok_inj ran; exact .inr rfl
+  | full => exact .inr (full_ran run).1
+  | spent =>
+    obtain ⟨same, -⟩ | ⟨_, _, -, run⟩ := spent_ran run
+    · exact .inl ⟨nofun, same⟩
+    · exact .inr (full_ran run).1
 
 /-- No phase follows one that ended on a full device. -/
 theorem EgressEnd.full_stops {changed resume : Bool}
@@ -135,17 +215,6 @@ theorem EgressEnd.quiet_goes {asked : Bool} (run : (EgressEnd.quiet asked).settl
   · exact .inl ⟨same, rfl⟩
   · exact .inr off
   · exact .inr off
-
-/-- Where nothing was due and no phase follows, nothing goes on, and the next poll asks for lookups last. -/
-theorem EgressEnd.quiet_stops {asked changed : Bool}
-    (run : (EgressEnd.quiet asked).settle tcp udp s marked = ok ((changed, false), out)) :
-    StackEffect.goesOn udp s.ifaceState.stack s.sockets.udp.udp asked = ok false ∧
-      out = { s with ifaceState := { s.ifaceState with stack := { s.ifaceState.stack with lookups := .Last } } } := by
-  obtain ⟨⟨_, _, _⟩, ran, run⟩ := Library.bind_ok_inv run
-  obtain ⟨-, same, -⟩ | ⟨-, -, _, -, same, -⟩ | ⟨off, -, -, rfl, rfl⟩ := StackEffect.quiet_ran ran
-  · subst same; cases Library.ok_inj run
-  · subst same; cases Library.ok_inj run
-  · cases Library.ok_inj run; exact ⟨off, rfl⟩
 
 /-- The device is the one the rounds left. -/
 theorem EgressEnd.settle_dev (run : ended.settle tcp udp s marked = ok (answer, out)) : out.dev = s.dev := by

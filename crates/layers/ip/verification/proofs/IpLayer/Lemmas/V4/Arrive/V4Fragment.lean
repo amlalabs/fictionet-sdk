@@ -789,7 +789,8 @@ theorem v4_fragment_spec
               pos < slotBase r0.data_max.val (j + 1) → bsc.val[pos]? = bs0.val[pos]?) →
             ReasmInv mem (hostOf c e4 e6 g4 g6) r_cur q1.reasm :=
           v4_fragment_reasm_inv mem c e4 e6 g4 g6 link p h hcanon hkey_eq q atIdx r0 hat_lt0
-            qr0 hrinv0 ss0 bs0 hss0 hcnt0_le hblen0 huniq0 hvl0 q_base hgath0 hkey0 hmem0' hqr1_pw hearl0 hact_qr0
+            qr0 hrinv0 ss0 bs0 hss0 hcnt0_le (Nat.le_of_add_right_le hblen0) huniq0 hvl0 q_base hgath0 hkey0 hmem0' hqr1_pw hearl0
+                hact_qr0
             hqr_act0
         -- Branch on `startU = 0#usize ∧ (ss3[atIdx]).head = 0#usize`!
         by_cases hfirst0 : startU = 0#usize ∧ (ss0.val[atIdx.val]'hvl0).head = 0#usize

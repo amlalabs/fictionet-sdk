@@ -114,11 +114,12 @@ private theorem step : IpNativeRoutedStep built host event after := by
     have none_ : errorQuote4 (icmp4Message (payload4 redirect)) = none := by decide +kernel
     rw [none_] at quoted; cases quoted
   refine ⟨by decide +kernel, config.symm ▸ accepted, by unfold SourceRouteAllowed4; decide +kernel, config.symm ▸ quiet,
-    (fun _ is_ => nomatch is_), after.q.paths, [], ⟨⟨.inl rfl, 10#u64, rfl, ?_, ?_, ?_⟩, ?_⟩, .nil, ?_, rfl⟩
+    (fun _ is_ => nomatch is_), after.q.paths, [], ⟨⟨.inl rfl, 10#u64, rfl, ?_, ?_, ?_, ?_⟩, ?_⟩, ⟨[], rfl, .nil⟩, ?_, rfl⟩
   · decide +kernel
   · unfold IpEvolvedState.takenQuote4
     dsimp only
     split <;> rfl
+  · rfl
   · rfl
   · have same : redirectHost (hostConfigWithStatic cfg none none) {} = cfg := by
       unfold redirectHost

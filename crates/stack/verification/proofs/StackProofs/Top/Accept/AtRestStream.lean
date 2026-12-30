@@ -70,7 +70,7 @@ private theorem Stood.given (stood : Stood codeOffsets s n state m g r) (dialled
 /-- **The answer on the record of a dial.** The SYN that was answered went out in a frame, and the answer is the one segment
 that the connection received. -/
 private theorem Stood.answer_held (stood : Stood codeOffsets s n state m g r) (dialled : d ∈ g.dials)
-    (answered : g.answered d.handle = some window) (single : (g.got.drop d.got).length = 1)
+    (outside : Outside s r d) (answered : g.answered d.handle = some window) (single : (g.got.drop d.got).length = 1)
     {cs : Nat → List (Inc fictionet_interface_datagrams.IcmpMessage)}
     (reads : HostReads (tcpHost codeOffsets s) s.tcpKey 0 tcpEndpointConfig
       (toHostLog (TcpLayerTopJoin.project r.tcpLog)) cs (s.cookieKey.map codeOffsets.cookie))
@@ -81,8 +81,8 @@ private theorem Stood.answer_held (stood : Stood codeOffsets s n state m g r) (d
     (took : Took codeOffsets c.agreed c.proto) :
     ∃ syn ∈ g.sent.drop d.sent, ∃ iss : UInt32, CarriesSyn s.medium syn.2 d.toFlow iss.toNat ∧
       TcpTop.Answers c.agreed c.proto iss window ∧ c.agreed.tsOk = false := by
-  obtain ⟨time, seq, room, irs, edge, went, held⟩ := stood.with_.answered.known d dialled _ answered single
-  have on := stood.with_.dial_on dialled went single.le
+  obtain ⟨time, seq, room, irs, edge, went, held⟩ := stood.with_.answered.known d dialled outside _ answered single
+  have on := stood.with_.dial_on dialled went single.le outside
   obtain ⟨frame, sent, carries, -⟩ := went
   obtain ⟨-, reads, now⟩ := reads_at_model stood.with_.holds stood.with_.records named reads now
   exact ⟨_, sent, .ofNat seq, by rwa [UInt32.toNat_ofNat_of_lt' (carries.2.2.2.2 ▸ long_lt ..)],
@@ -93,16 +93,17 @@ private theorem Stood.answer_held (stood : Stood codeOffsets s n state m g r) (d
 /-- **The first text of every answered dial went out, or there is a reason.** -/
 theorem stream_at_rest (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock)) :
     ∀ d ∈ g.dials, StreamGone codeOffsets s r g False state.ifaceState.cx.addressing clock d := by
-  intro d dialled window answered room gave single
+  intro d dialled window answered room gave single inside
+  have outside : Outside s r d := .of_none inside
   obtain ⟨cs, c, log, named, reads, now, took, stands⟩ := stood.with_.dial_now dialled
   by_cases over : ended (proj (entries log)) = true
   · have over : Over codeOffsets s r d.nm := ⟨cs, c, _, named, reads, now, took, over⟩
-    exact .inr (.inl ⟨over, answered_over stood rest dialled answered single over⟩)
+    exact .inr (.inl ⟨over, answered_over stood rest dialled outside answered single over⟩)
   obtain ⟨ends, begun⟩ := stands.resolve_left over
   have live := Bool.eq_false_iff.mpr over
   obtain ⟨member, rfl⟩ := TcpTop.open_now reads named now
   obtain ⟨syn, went, iss, carries, answers, plain⟩ :=
-    stood.answer_held dialled answered single reads named now begun live took
+    stood.answer_held dialled outside answered single reads named now begun live took
   have given := stood.given dialled reads named now begun
   have some_ : sendStream (entries c.log) ≠ [] := given ▸ fun none_ => gave (List.map_eq_nil_iff.mp none_)
   by_cases unsent : sentNew c.agreed (entries c.log) = 0
@@ -116,6 +117,7 @@ theorem stream_at_rest (stood : Stood codeOffsets s n state m g r) (rest : AtRes
   | V6 => rw [remote] at four; cases four
   | V4 =>
     exact lost_text stood rest dialled remote ⟨cs, c, _, named, reads, now, took, live, ends, answers, unsent, given⟩
-      fun data sent first => none_ ⟨syn, went, data, sent, _, carries, first⟩
+      (fun data sent first => none_ ⟨syn, went, _, carries, .inl ⟨data, sent, first⟩⟩)
+      fun first => none_ ⟨syn, went, _, carries, .inr first⟩
 
 end StackAccept

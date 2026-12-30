@@ -15,7 +15,7 @@
 //! answers after `deferred` and `unsent`.
 
 use fictionet_core::Address;
-use fictionet_core::layer::{Header, Layer, Retry, Sending, Turn};
+use fictionet_core::layer::{Arrival, Header, Layer, Retry, Sending, Turn};
 use fictionet_interface_datagrams::SendRefusal;
 use fictionet_interface_packets::Frame;
 use fictionet_layer_ip::Memory as IpMemory;
@@ -23,7 +23,7 @@ use fictionet_layer_link::SendTo;
 use fictionet_layer_tcp::{Memory as TcpMemory, Tcp, ToIp};
 use fictionet_layer_udp::{Memory as UdpMemory, Udp};
 
-use crate::{LinkMemory, Lookups, Stack};
+use crate::{LinkMemory, Lookups, Stack, Upper};
 
 /// Converts the link's packet capacity to the transport capacity of this packet.
 const fn transport_refusal(why: SendRefusal, ip_header_len: usize) -> SendRefusal {
@@ -130,6 +130,8 @@ pub enum TcpIpStep {
     Retry,
     /// Emit a TCP segment on a bare IP medium.
     Emit(IpPlan),
+    /// The segment is for the host itself: deliver it there.
+    Local(IpPlan),
 }
 
 /// Next Ethernet transmit step for TCP (single straight-line step).
@@ -144,6 +146,8 @@ pub enum TcpEthStep {
     Retry,
     /// Emit a TCP segment on Ethernet with MAC resolved.
     Emit(EthPlan),
+    /// The segment is for the host itself: deliver it there.
+    Local(IpPlan),
 }
 
 /// Next bare-IP transmit step for UDP (single straight-line step).
@@ -157,6 +161,8 @@ pub enum UdpIpStep {
     Retry,
     /// Emit a UDP datagram on a bare IP medium.
     Emit(IpPlan),
+    /// The datagram is for the host itself: deliver it there.
+    Local(IpPlan),
 }
 
 /// Next Ethernet transmit step for UDP (single straight-line step).
@@ -171,9 +177,267 @@ pub enum UdpEthStep {
     Retry,
     /// Emit a UDP datagram on Ethernet with MAC resolved.
     Emit(EthPlan),
+    /// The datagram is for the host itself: deliver it there.
+    Local(IpPlan),
+}
+
+/// Answers a transport refusal of a locally turned-back packet.
+#[cold]
+#[inline(never)]
+fn answer_local_refusal<IM: IpMemory>(
+    host: &mut fictionet_layer_ip::Host<IM>,
+    now: u64,
+    refusal: Option<crate::IpRefusal<'_>>,
+) {
+    if let Some(why) = refusal {
+        host.refused_local(now, why);
+    }
+}
+
+/// Applies any Path MTU update learned from a locally turned-back ICMP error.
+#[cold]
+#[inline(never)]
+fn error_taken_local<U: Upper, IM: IpMemory>(
+    host: &mut fictionet_layer_ip::Host<IM>,
+    upper: &mut U,
+    now: u64,
+) {
+    if let Some(t) = upper.too_big_taken() {
+        host.path_too_big_local(now, t);
+    }
+}
+
+/// Extracts the IP destination address from a serialized IPv4 or IPv6 packet.
+#[cold]
+#[inline(never)]
+const fn ip_packet_destination(packet: &[u8]) -> Option<Address> {
+    if packet.is_empty() {
+        return None;
+    }
+    let version = packet[0] >> 4;
+    if version == 4 {
+        if packet.len() < 20 {
+            return None;
+        }
+        Some(Address::V4([
+            packet[16], packet[17], packet[18], packet[19],
+        ]))
+    } else if version == 6 {
+        if packet.len() < 40 {
+            return None;
+        }
+        Some(Address::V6([
+            packet[24], packet[25], packet[26], packet[27], packet[28], packet[29], packet[30],
+            packet[31], packet[32], packet[33], packet[34], packet[35], packet[36], packet[37],
+            packet[38], packet[39],
+        ]))
+    } else {
+        None
+    }
+}
+
+/// Whether `total` octets can hold an IP header of `request`'s address family.
+#[inline]
+const fn can_wrap_local_len(request: &fictionet_layer_ip::Send, total: usize) -> bool {
+    match (request.source, request.destination) {
+        (Address::V4(_), Address::V4(_)) => total >= 20 && total <= u16::MAX as usize,
+        (Address::V6(_), Address::V6(_)) => total >= 40 && total - 40 <= u16::MAX as usize,
+        _ => false,
+    }
+}
+
+/// Delivers one locally turned-back IP packet through `host` and `upper`.
+///
+/// Whole TCP/UDP packets written by `Host::wrap` always reach `Arrival::Up`;
+/// `Arrival::Done` occurs for IP-handled ICMP (such as Echo Reply) and
+/// notifies `upper.unblocked()`. Whole non-fragmented packets never return
+/// `Held` or `Refused`.
+#[cold]
+#[inline(never)]
+fn deliver_local_packet<U: Upper, IM: IpMemory>(
+    host: &mut fictionet_layer_ip::Host<IM>,
+    upper: &mut U,
+    now: u64,
+    packet: &[u8],
+) {
+    match host.arrive_local(now, packet) {
+        Arrival::Up(handed) => {
+            let error = crate::is_error(&handed);
+            answer_local_refusal(host, now, upper.arrive(now, handed));
+            if error {
+                error_taken_local(host, upper, now);
+            }
+        }
+        Arrival::Done => upper.unblocked(),
+        Arrival::Held | Arrival::Refused(_) => {}
+    }
+}
+
+/// The packet of the transport's `unit` behind an IP header of `hdr_len`
+/// octets.
+const fn plan_ip(unit: &Header<ToIp>, hdr_len: usize) -> IpPlan {
+    IpPlan {
+        hdr_len,
+        total: hdr_len + unit.len,
+        request: unit.requested,
+    }
 }
 
 impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
+    /// Whether a packet addressed to `address` turns back inside the host
+    /// instead of leaving on the link: any assigned address of the host or
+    /// any address taken in under `any_ip`, except on a bare-IP loopback
+    /// device where the device itself brings every sent packet back.
+    #[inline]
+    pub(crate) fn turns_back(&self, address: &Address) -> bool {
+        if self.ip.loopback() & self.is_ip_medium() {
+            return false;
+        }
+        self.ip.host.takes_local(address)
+    }
+
+    /// Whether the `i`-th message IP owes is addressed to this host. One
+    /// that has begun to leave on the link goes on there, as in Linux, which
+    /// chooses the route before it cuts a datagram into fragments.
+    #[inline]
+    fn owed_inside(&self, i: usize) -> bool {
+        if self.ip.host.icmp.begun(i) {
+            return false;
+        }
+        match ip_packet_destination(self.ip.host.icmp.bytes_at(i)) {
+            Some(destination) => self.turns_back(&destination),
+            None => false,
+        }
+    }
+
+    /// The place of the first message IP owes that is addressed to this host,
+    /// or how many it owes when there is none.
+    fn first_owed_inside(&self) -> usize {
+        let mut i = 0;
+        while i < self.ip.host.icmp.len && !self.owed_inside(i) {
+            i += 1;
+        }
+        i
+    }
+
+    /// Whether IP owes a message that is addressed to this host.
+    #[inline]
+    pub(crate) fn owes_inside(&self) -> bool {
+        self.first_owed_inside() < self.ip.host.icmp.len
+    }
+
+    /// Delivers the ICMP messages IP owes this host itself straight to
+    /// `upper`, in order. They wait for no neighbor, so they pass the
+    /// messages that do, as in Linux, where the loopback device takes them at
+    /// once.
+    #[cold]
+    #[inline(never)]
+    fn drain_local_icmp<U: Upper>(&mut self, upper: &mut U) {
+        let now = self.last_now;
+        let places = self.ip.host.icmp.count;
+        let mut steps = 0;
+        while steps < places {
+            let i = self.first_owed_inside();
+            if i == self.ip.host.icmp.len {
+                break;
+            }
+            let len = self.ip.host.icmp.bytes_at(i).len();
+            let Some(from) = self.ip.reasm.local_scratch(len) else {
+                break;
+            };
+            let out = &mut self.ip.reasm.memory.as_mut()[from..from + len];
+            self.ip.host.emit_icmp_at(now, i, out);
+            let packet = &self.ip.reasm.memory.as_ref()[from..from + len];
+            deliver_local_packet(&mut self.ip.host, upper, now, packet);
+            steps += 1;
+        }
+    }
+
+    /// Whether [`Self::settle_inside`] may have a message to deliver: IP owes
+    /// one, or a reassembly ends.
+    #[inline]
+    pub(crate) const fn inside_due(&self) -> bool {
+        (self.ip.host.icmp.len != 0) | (self.ip.reasm.wake() <= self.last_now)
+    }
+
+    /// Delivers what IP owes this host itself at `self.last_now`, the Time
+    /// Exceeded of a reassembly that ends now among it. Routes that have ended
+    /// give the host no address, so its clock moves first. IP owes the host
+    /// nothing after it, and what an arrival makes it owe is delivered with
+    /// that arrival: no message for the host is ever offered to the link.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn settle_inside<U: Upper>(&mut self, upper: &mut U) {
+        self.ip.host.set_now(self.last_now);
+        self.ip.expire(self.last_now);
+        self.drain_local_icmp(upper);
+    }
+
+    /// Delivers a whole IP packet in `self.ip.reasm.memory[from..from + total]`
+    /// directly to `self.ip.host` and `upper`, then drains any own-address
+    /// ICMP error that delivery queued.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn deliver_local_scratch<U: Upper>(
+        &mut self,
+        upper: &mut U,
+        from: usize,
+        total: usize,
+    ) {
+        let now = self.last_now;
+        let packet = &self.ip.reasm.memory.as_ref()[from..from + total];
+        deliver_local_packet(&mut self.ip.host, upper, now, packet);
+        self.drain_local_icmp(upper);
+    }
+
+    /// Emits a locally turned-back TCP segment into the place for a packet that
+    /// stays inside and returns its start offset, or `None` (leaving TCP
+    /// untouched) when it is longer than IP carries.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn emit_local_tcp_into<M: TcpMemory>(
+        &mut self,
+        tcp: &mut Tcp<M>,
+        plan: &IpPlan,
+    ) -> Option<usize> {
+        let now = self.last_now;
+        if plan.hdr_len > plan.total || !can_wrap_local_len(&plan.request, plan.total) {
+            return None;
+        }
+        let Some(from) = self.ip.reasm.local_scratch(plan.total) else {
+            return None;
+        };
+        let out = &mut self.ip.reasm.memory.as_mut()[from..from + plan.total];
+        tcp.emit(now, &mut out[plan.hdr_len..plan.total]);
+        self.ip.host.wrap(now, &plan.request, out);
+        self.turn = Turn::Second;
+        Some(from)
+    }
+
+    /// Emits a locally turned-back UDP datagram into the place for a packet that
+    /// stays inside and returns its start offset, or `None` (leaving UDP
+    /// untouched) when it is longer than IP carries.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn emit_local_udp_into<M: UdpMemory>(
+        &mut self,
+        udp: &mut Udp<M>,
+        plan: &IpPlan,
+    ) -> Option<usize> {
+        let now = self.last_now;
+        if plan.hdr_len > plan.total || !can_wrap_local_len(&plan.request, plan.total) {
+            return None;
+        }
+        let Some(from) = self.ip.reasm.local_scratch(plan.total) else {
+            return None;
+        };
+        let out = &mut self.ip.reasm.memory.as_mut()[from..from + plan.total];
+        udp.emit(now, &mut out[plan.hdr_len..plan.total]);
+        self.ip.host.wrap(now, &plan.request, out);
+        self.turn = Turn::First;
+        Some(from)
+    }
+
     /// Whether the link's `prepare` at `self.last_now` has anything to do:
     /// frames it owes or a timer due. Otherwise it offers nothing and
     /// changes nothing but its clock.
@@ -433,14 +697,20 @@ impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
             return TcpIpStep::None;
         };
         self.turn = Turn::First;
-        match self.tx_ip_header(&unit.requested) {
+        let local = self.turns_back(&unit.requested.destination);
+        let header = if local {
+            self.ip.host.header_local(&unit.requested)
+        } else {
+            self.tx_ip_header(&unit.requested)
+        };
+        match header {
             Sending::Now(ip_hdr) => {
-                let hdr_len = ip_hdr.len;
-                TcpIpStep::Emit(IpPlan {
-                    hdr_len,
-                    total: hdr_len + unit.len,
-                    request: unit.requested,
-                })
+                let plan = plan_ip(&unit, ip_hdr.len);
+                if local {
+                    TcpIpStep::Local(plan)
+                } else {
+                    TcpIpStep::Emit(plan)
+                }
             }
             Sending::Later => {
                 self.ip.want(now, &unit.requested);
@@ -486,7 +756,13 @@ impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
             return TcpEthStep::None;
         };
         self.turn = Turn::First;
-        let ip_hdr = match self.tx_ip_header(&unit.requested) {
+        let local = self.turns_back(&unit.requested.destination);
+        let header = if local {
+            self.ip.host.header_local(&unit.requested)
+        } else {
+            self.tx_ip_header(&unit.requested)
+        };
+        let ip_hdr = match header {
             Sending::Now(hdr) => hdr,
             Sending::Later => {
                 self.ip.want(now, &unit.requested);
@@ -500,6 +776,9 @@ impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
                 return TcpEthStep::Retry;
             }
         };
+        if local {
+            return TcpEthStep::Local(plan_ip(&unit, ip_hdr.len));
+        }
         match self.link.send_to(&ip_hdr.requested) {
             // An Ethernet frame: the link's `HEADER` octets, padded to
             // `MIN_FRAME`, as the emit step writes it.
@@ -600,14 +879,20 @@ impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
             return UdpIpStep::None;
         };
         self.turn = Turn::Second;
-        match self.tx_ip_header(&unit.requested) {
+        let local = self.turns_back(&unit.requested.destination);
+        let header = if local {
+            self.ip.host.header_local(&unit.requested)
+        } else {
+            self.tx_ip_header(&unit.requested)
+        };
+        match header {
             Sending::Now(ip_hdr) => {
-                let hdr_len = ip_hdr.len;
-                UdpIpStep::Emit(IpPlan {
-                    hdr_len,
-                    total: hdr_len + unit.len,
-                    request: unit.requested,
-                })
+                let plan = plan_ip(&unit, ip_hdr.len);
+                if local {
+                    UdpIpStep::Local(plan)
+                } else {
+                    UdpIpStep::Emit(plan)
+                }
             }
             Sending::Later => {
                 self.ip.want(now, &unit.requested);
@@ -669,7 +954,13 @@ impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
     ) -> UdpEthStep {
         // IP's header, then the link's decision (`send_to`, which refuses a
         // family the link cannot carry).
-        let ip_hdr = match self.ip.header(&unit.requested) {
+        let local = self.turns_back(&unit.requested.destination);
+        let header = if local {
+            self.ip.host.header_local(&unit.requested)
+        } else {
+            self.ip.header(&unit.requested)
+        };
+        let ip_hdr = match header {
             Sending::Now(hdr) => hdr,
             Sending::Later => {
                 self.ip.want(now, &unit.requested);
@@ -683,6 +974,9 @@ impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
                 return UdpEthStep::Retry;
             }
         };
+        if local {
+            return UdpEthStep::Local(plan_ip(unit, ip_hdr.len));
+        }
         match self.link.send_to(&ip_hdr.requested) {
             // An Ethernet frame: the link's `HEADER` octets, padded to
             // `MIN_FRAME`, as the emit step writes it.

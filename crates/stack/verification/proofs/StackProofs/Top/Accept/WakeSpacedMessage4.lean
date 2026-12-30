@@ -59,7 +59,7 @@ theorem message_wait4_at_rest (stood : Stood o s n state m g r) {start : U64} {t
     · rw [value]
       exact min_le_left _ _
   obtain ⟨link, ip, linkRun, linkPast, ipRun, ipPast⟩ :=
-    uRest.lower_layers stood.with_.reached stood.with_.table.ready
+    (uRest.lower stood.with_.reached stood.with_.table.ready).layers stood.with_.reached
   obtain rfl := Library.ok_inj (ipRun.symm.trans woke)
   have free : state.ifaceState.stack.link.deferred ≠ .At state.ifaceState.stack.link.now := by
     rw [stood.link.called.never_deferred]
@@ -67,12 +67,12 @@ theorem message_wait4_at_rest (stood : Stood o s n state m g r) {start : U64} {t
   have wait : Waits4 state.ifaceState.stack.link address u := by
     rcases waits with asks | timed
     · have arp := (link_quiet (past := u.val) free linkRun (by omega)).2.2.1
-      exact still_asked_waits stood uRest
+      exact still_asked_waits stood (stood.lower uRest)
         (asks.later (stood.with_.reached.lower.ready.linkClock.trans clock) arp)
     · exact (timed u (by omega)).waits (stood.with_.reached.lower.ready.linkClock.trans uRest.clock)
   by_cases inside : t < U64.max
   · have same : u.val = t := by rw [value, min_eq_left (by omega)]
-    exact same ▸ waits_by_record stood uRest wait
+    exact same ▸ waits_by_record stood (stood.lower uRest) wait
   · have end_ : u.val = U64.max - 1 := by rw [value, min_eq_right (by omega)]
     exact (no_wait_at_ceiling stood end_ wait).elim
 

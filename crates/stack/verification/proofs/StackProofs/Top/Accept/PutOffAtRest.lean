@@ -31,16 +31,19 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {state : p.State} {m : Pub
 /-- **Every segment TCP put off waits at the time of the rest.** Nothing below changes by itself up to then. -/
 theorem Stood.segments_wait (stood : Stood codeOffsets s n state m g r) (rest : AtRest state t.val)
     (small : t.val < U64.max) : TcpTop.PutOffOnly p.tcp.fictionet_layer_tcpmemoryMemoryInst
-      state.sockets.tcp.host.clock.val (SegmentWaits state.ifaceState.stack t) state.sockets.tcp.host := by
-  obtain ⟨_, _, link, linkPast, ip, ipPast⟩ := rest.lower_layers stood.with_.reached stood.with_.table.ready
-  obtain ⟨-, -, timer, -⟩ := link_quiet (by rw [stood.link.called.never_deferred]; exact nofun) link
+      state.sockets.tcp.host.clock.val
+      (fun who network tos => SegmentWaits state.ifaceState.stack t who network tos ∧ StaysOut state.ifaceState.stack network)
+      state.sockets.tcp.host := by
+  obtain ⟨_, _, link, linkPast, ip, ipPast⟩ := (rest.lower stood.with_.reached stood.with_.table.ready).layers stood.with_.reached
+  obtain ⟨-, told, timer, -⟩ := link_quiet (by rw [stood.link.called.never_deferred]; exact nofun) link
     (linkPast.elim (small.trans_eq ·.symm) id)
   have routes := RoutesRest.of_wake ip (ipPast.elim (small.trans_eq ·.symm) id)
   have ready := stood.with_.reached.lower.ready
   refine (stood.paths.waits _ stood.tcp_clock).weaker fun _ network _ ⟨since, waits⟩ => ?_
   have now_ : state.sockets.tcp.host.clock = state.ifaceState.stack.last_now := UScalar.eq_of_val_eq
     (Nat.le_antisymm stood.tcp_clock (callTime_eq_val_of_lt_max (rest.clock.trans_lt small) ▸ since))
-  replace waits := (waits now_).1
+  obtain ⟨waits, below⟩ := waits now_
+  refine ⟨?_, below.out told stood.with_.reached.ipRel.1 (stood.routes_now rest small)⟩
   rw [now_] at waits
   cases network with
   | V4 =>
@@ -63,7 +66,7 @@ def FarEnd (m : PublicModel p) (remote : AddressesRoutes.Address) : Prop :=
 theorem Stood.away4 (stood : Stood codeOffsets s n state m g r) {destination : U32}
     (far : FarEnd m (.v4 destination.bv)) : Away4 destination := by
   rcases far with ⟨id, x, inside, port, w, t, here, b, route, same, opens, is⟩ | ⟨_, datagram, came_, source, specified⟩
-  · obtain ⟨a, address, good⟩ :=
+  · obtain ⟨a, address, good, -⟩ :=
       stood.with_.opens id x (stood.with_.records.tcpLog ▸ inside) port w t here b route opens is
     rw [same] at address
     cases a with
@@ -83,7 +86,7 @@ theorem Stood.away4 (stood : Stood codeOffsets s n state m g r) {destination : U
 theorem Stood.away6 (stood : Stood codeOffsets s n state m g r) {destination : U128}
     (far : FarEnd m (.v6 destination.bv)) : Away6 destination := by
   rcases far with ⟨id, x, inside, port, w, t, here, b, route, same, opens, is⟩ | ⟨_, datagram, came_, source, specified⟩
-  · obtain ⟨a, address, good⟩ :=
+  · obtain ⟨a, address, good, -⟩ :=
       stood.with_.opens id x (stood.with_.records.tcpLog ▸ inside) port w t here b route opens is
     rw [same] at address
     cases a with
@@ -135,16 +138,16 @@ theorem Stood.connection_waits (stood : Stood codeOffsets s n state m g r) (rest
     (put : TcpTop.PutOff p.tcp.fictionet_layer_tcpmemoryMemoryInst
       (tcpAtMtu state.sockets.tcp.host m.base.mtu) (tcpNameId nm)) :
     ∃ network tos, c.pair.localSocket.address = localAddrOf network ∧ c.pair.remoteSocket.address = remoteAddrOf network ∧
-      tos.val = serviceNow r nm ∧ match network with
+      tos.val = serviceNow r nm ∧ StaysOut state.ifaceState.stack network ∧ match network with
         | .V4 source destination => PathWaits4 state.ifaceState.stack t source destination tos
         | .V6 source destination => PathWaits6 state.ifaceState.stack t source destination := by
   have ⟨_, _, _, named, reads, now_, _, same⟩ := current
   obtain ⟨-, reads, now_⟩ := reads_at_model stood.with_.holds stood.with_.records named reads now_
   have all := (TcpTop.PutOffOnly.at_mtu (mtu := m.base.mtu)).mpr (stood.segments_wait rest small)
-  obtain ⟨network, tos, local_, remote, octet, waits⟩ := all.connection stood.with_.reached.tcp.1 put reads now_
+  obtain ⟨network, tos, local_, remote, octet, waits, out⟩ := all.connection stood.with_.reached.tcp.1 put reads now_
   rw [same] at local_ remote
   obtain ⟨service, away⟩ := stood.put_off_ends current put remote octet
-  refine ⟨network, tos, local_, remote, service, ?_⟩
+  refine ⟨network, tos, local_, remote, service, out, ?_⟩
   cases network <;> exact waits fun _ => away
 
 /-- **What TCP put off is held.** In a stack at rest at `clock`, the path of a connection that TCP put off is held then. -/
@@ -156,12 +159,12 @@ theorem put_off_held {clock : Int} (stood : Stood codeOffsets s n state m g r) (
     Held s r False (msOf clock) (connectionPath r nm c) := by
   obtain ⟨t, is, small⟩ := time_of_ms clock
   rw [← is] at rest ⊢
-  obtain ⟨network, tos, local_, remote, service, waits⟩ := stood.connection_waits rest small current put
+  obtain ⟨network, tos, local_, remote, service, out, waits⟩ := stood.connection_waits rest small current put
   unfold connectionPath
   rw [local_, remote, ← service]
   cases network with
-  | V4 => exact path_held4 stood rest waits
-  | V6 => exact path_held6 stood rest small waits _
+  | V4 => exact path_held4 stood rest small waits out
+  | V6 => exact path_held6 stood rest small waits out _
 
 /-- The ends of a connection on record are of one family. -/
 theorem ends_of_one_family {nm : fictionet_interface_streams.tcp.TcpName}

@@ -6,6 +6,7 @@ public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_wake
 public import FictionetStack.Groups.Lookups
+public import FictionetStack.Groups.tx_Stack_owes_inside
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -48,14 +49,20 @@ def Stack.lower_wake
   Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6) :
   Result Std.U64
   := do
-  let a ←
-    fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
-      fictionet_layer_linkmemoryMemoryInst self.link
   let b ←
-    fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
-      fictionet_layer_ipmemoryMemoryInst self.ip
-  if a < b
-  then ok a
-  else ok b
+    tx.Stack.owes_inside fictionet_layer_linkmemoryMemoryInst
+      fictionet_layer_ipmemoryMemoryInst self
+  if b
+  then ok 0#u64
+  else
+    let a ←
+      fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
+        fictionet_layer_linkmemoryMemoryInst self.link
+    let b1 ←
+      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
+        fictionet_layer_ipmemoryMemoryInst self.ip
+    if a < b1
+    then ok a
+    else ok b1
 
 end fictionet_stack

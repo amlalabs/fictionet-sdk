@@ -330,8 +330,8 @@ theorem ip_expire_step
       have ends : ExpiryOf ev eff.val (keyOf (ss.val[atIdx.val]'hvl).key) := .inl ⟨owe, rfl⟩
       have retained := hend_post.retained
       have entries : left.reasm = q.reasm := by rw [retained]
-      have ordered := congrArg List.length hend_post.ordered
-      rw [List.length_append] at ordered
+      have shorter := hend_post.went.length
+      obtain ⟨earlier, parts⟩ := hend_post.went.suffix
       refine ⟨{ s with host := h1, reasm := r1 }, _, drops.map (Whole.Ev.outTooBig eff.val) ++ [ev],
           { run := hbind _ hend, inv := hinv1, inv6 := by rw [entries]; exact reasmV6Inv_filter hinv6 _, count_eq := hcnt1,
             data_max_eq := hend_post.data_max, sent4_eq := by rw [retained],
@@ -358,7 +358,7 @@ theorem ip_expire_step
               rw [hss, Result.ok.injEq] at hss'; subst hss'
               exact .inr ⟨drops, _, rfl, .inl ⟨_, rfl⟩⟩),
             limit_kept := fun _ => ⟨hend_post.limit_last, by rw [retained]⟩,
-            grows := ⟨⟨owe, ⟨drops, by rw [hend_post.ordered, List.append_assoc]⟩, hsz_owe⟩,
+            grows := ⟨⟨owe, ⟨earlier, by rw [← parts, List.append_assoc]⟩, hsz_owe⟩,
               by rw [retained]⟩
             fitting := keepsFitting_one hinv1 rfl (by change left.paths = q.paths; rw [retained])
               (by change left.cfg6 _ = q.cfg6 _; rw [retained]; rfl) hend_post.prefix_run hsz_owe rfl }⟩
@@ -372,8 +372,8 @@ theorem ip_expire_step
       have retained := hes.retained
       have owes : (left.owe left.paths owe).owed = left.owed ++ owe.toList := rfl
       have entries : left.reasm = q.reasm := by rw [retained]
-      have ordered := congrArg List.length hes.ordered
-      rw [List.length_append] at ordered
+      have shorter := hes.went.length
+      obtain ⟨earlier, parts⟩ := hes.went.suffix
       refine ⟨{ s with host := h1, reasm := r1 }, _, drops.map (Whole.Ev.outTooBig eff.val) ++ [ev],
           { run := hbind _ hes.end_slot_ok, inv := hes.inv, inv6 := by rw [entries]; exact reasmV6Inv_filter hinv6 _, count_eq := hes.count,
             data_max_eq := hes.data_max, sent4_eq := by
@@ -404,9 +404,9 @@ theorem ip_expire_step
               rw [hss, Result.ok.injEq] at hss'; subst hss'
               exact .inr ⟨drops, _, rfl, .inr ⟨_, rfl⟩⟩),
             limit_kept := fun only4 => absurd rfl (only4 _ (List.mem_append_right _ List.mem_cons_self) _ _ _),
-            grows := ⟨⟨owe.toList, ⟨drops, by
-              change drops ++ (left.owe left.paths owe).owed = q.owed ++ owe.toList
-              rw [owes, hes.ordered, List.append_assoc]⟩,
+            grows := ⟨⟨owe.toList, ⟨earlier, by
+              change earlier ++ (left.owe left.paths owe).owed = q.owed ++ owe.toList
+              rw [owes, ← parts, List.append_assoc]⟩,
               fun f hf => hes.owe_size f (Option.mem_toList.mp hf)⟩, by
                 change left.paths = q.paths
                 rw [retained]⟩

@@ -4,6 +4,7 @@ import IpLayer.Top.Routed.Aged
 import IpLayer.Top.Routed.Unreachable
 import IpLayer.Top.Routes.PassTried
 import IpLayer.Top.UnreachableRedirect4
+import IpLayer.Top.SameWay
 
 /-! # The rules of a next hop the link gave up, on a host with static routes
 
@@ -120,14 +121,15 @@ theorem RoutedAt.arrive_unreachable (at_ : RoutedAt mem c₀ h s st) (laws : Mem
         rw [← at_.routes4, triedOrder_eq_nil] at none_; simp [IpEvolvedState.tried4, none_, triedOrder_nil])) _
       entries6 := fun some_ e left => at_.entries6 (fun none_ => some_ (by
         rw [← at_.routes6, triedOrder_eq_nil] at none_; simp [IpEvolvedState.tried6, none_, triedOrder_nil])) e (List.mem_filter.mp left).1 }
-  have lose (q : Whole.State) : IpNativeRoutedStep c₀ { st with q } (.evolved (.normal lost))
+  have lose (q : Whole.State) (same : q.owed = st.q.owed) : IpNativeRoutedStep c₀ { st with q } (.evolved (.normal lost))
       (IpEvolvedState.after { st with q } lost (hopLost notice.next_hop q)) :=
-    ⟨.normal (by not_sets_host) _ (by simp [Whole.Ev.Reconfig, lost]) (step_hopLost _ q notice.next_hop notice.silent),
+    ⟨.normal (by not_sets_host) _ (by simp [Whole.Ev.Reconfig, lost]) (step_hopLost _ q notice.next_hop notice.silent
+        (same ▸ at_.inv.owed.sameWay)),
       IpEvolvedEv.noEnd4 rfl⟩
   cases heard : notice.silent with
   | false =>
     obtain ⟨clock, stays4, stays6⟩ := gave.answered heard
-    refine ⟨s', [], st.q, run, .snoc (log := []) (.nil rfl) (lose st.q), gave.idle, ?_, rfl, .inl ⟨rfl, rfl, clock⟩⟩
+    refine ⟨s', [], st.q, run, .snoc (log := []) (.nil rfl) (lose st.q rfl), gave.idle, ?_, rfl, .inl ⟨rfl, rfl, clock⟩⟩
     simpa only [IpEvolvedState.after, IpEvolvedState.passed4, IpEvolvedState.passed6, lost, heard] using
       at' (stays4 ▸ tried4) (stays6 ▸ tried6)
   | true =>
@@ -136,9 +138,11 @@ theorem RoutedAt.arrive_unreachable (at_ : RoutedAt mem c₀ h s st) (laws : Mem
       (triedOrder_passed (live := liveDefault6 s'.host.now.val) (by simp +contextual) tried6 |>.trans (by rw [moved6]))
     obtain ⟨keep4, keep6, last, aged, left, -⟩ := here.age (t := s'.host.now.val) here.inv.agedLe le_rfl
     obtain ⟨q, ages, rfl⟩ := aged_before_lost aged
-    obtain ⟨time, six⟩ : q.aged = s'.host.now.val ∧ q.six = st.q.six := by obtain ⟨-, -, rfl⟩ := ages; exact ⟨rfl, rfl⟩
+    obtain ⟨time, six, owed⟩ : q.aged = s'.host.now.val ∧ q.six = st.q.six ∧ q.owed = st.q.owed := by
+      obtain ⟨-, -, rfl⟩ := ages; exact ⟨rfl, rfl, rfl⟩
     refine ⟨s', [.evolved (.normal (.age s'.host.now.val keep4 keep6))], q, run,
-      .snoc (.snoc (log := []) (.nil rfl) ⟨.normal (by not_sets_host) q id ages, IpEvolvedEv.noEnd4 rfl⟩) (lose q), gave.idle, ?_,
+      .snoc (.snoc (log := []) (.nil rfl) ⟨.normal (by not_sets_host) q id ages, IpEvolvedEv.noEnd4 rfl⟩) (lose q owed), gave.idle,
+          ?_,
       six, .inr ⟨⟨_, _, rfl⟩, time, clock⟩⟩
     simpa only [IpEvolvedState.after, IpEvolvedState.passed4, IpEvolvedState.passed6, lost, heard, time, ipAddrOf_eq] using left
 

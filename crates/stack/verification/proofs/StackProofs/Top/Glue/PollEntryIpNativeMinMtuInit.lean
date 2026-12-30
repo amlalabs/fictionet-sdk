@@ -126,6 +126,7 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
         scalar_tac
       held_len := by rw [rI.lenEq]; rfl
       sound := by simp
+      begun := by simp
       slices := ⟨sms1, mb,
         { queue_ref := by rw [rI.queueEq, hqb, ← hqfill]; exact hbackMs sms1 hsms1_len
           bytes_ref := by rw [rI.bytesEq]; exact refMb
@@ -171,7 +172,7 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
   have cache6Eq := rH.pmtu6Fill; rw [slice6, fill6, Result.ok.injEq] at cache6Eq
   obtain ⟨r0, hnew0⟩ := reasm_new_spec (ipMem im) ⟨hlaws.lawSl, hlaws.lawRe⟩
     arenas.reassembly arenas.slots layout hneed_dm_le hneed_dm_mod (by rw [hneed_sl]; exact hslots_pos) ⟨sl, refSl, hssl_len⟩
-    ⟨re, refRe, by rw [hneed_sl]; exact hsre_len⟩ (hostOf cfg [] ⟨[], []⟩ [] [])
+    ⟨re, refRe, by rw [hneed_sl]; exact Nat.succ_mul .. ▸ hsre_len⟩ (hostOf cfg [] ⟨[], []⟩ [] [])
   have hr0 : ip0.reasm = r0 := Result.ok_injective (reasmNew.symm.trans hnew0.ok_eq)
   obtain ⟨wC, rC⟩ := (IpEffect.configured_effect (ipMem im) ip0 ipCfg).mp hCfg
   have keptArena4 : ip0.host.pmtu4 = backP4 cache4Init := by

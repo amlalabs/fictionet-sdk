@@ -39,8 +39,8 @@ private theorem route4_other {top s d : U32} {answer : _} (route : IpEffect.Rout
 
 private theorem any_ip4_other {s d : U32} {answer : _} (header : Host.header_any_ip4 mem h send s d = ok answer) :
     Host.header_any_ip4 mem (other h w) send s d = ok answer := by
-  refine IpEffect.header_any_ip4_of_run mem ?_
-  cases IpEffect.header_any_ip4_to_run mem header with
+  refine (IpEffect.header_any_ip4_effect mem _ _ _ _ _).mpr ?_
+  cases (IpEffect.header_any_ip4_effect mem _ _ _ _ _).mp header with
   | refused first refused => exact .refused first refused
   | broadcast first zero loopback wide => exact .broadcast first zero loopback wide
   | routed first zero loopback route made header narrow => exact .routed first zero loopback route made header narrow
@@ -48,8 +48,8 @@ private theorem any_ip4_other {s d : U32} {answer : _} (header : Host.header_any
 private theorem route6_other {d : U128} {answer : _}
     (route : Host.route6_for mem h send d = ok answer) :
     Host.route6_for mem (other h w) send d = ok answer := by
-  refine IpEffect.route6_for_of_run mem ?_
-  cases IpEffect.route6_for_to_run mem route with
+  refine (IpEffect.route6_for_effect mem _ _ _ _).mpr ?_
+  cases (IpEffect.route6_for_effect mem _ _ _ _).mp route with
   | v4Source source => exact .v4Source source
   | extension source refused => exact .extension source refused
   | badDestination source plain scope top refused => exact .badDestination source plain scope top refused
@@ -69,8 +69,8 @@ private theorem route6_other {d : U128} {answer : _}
 private theorem hop6_other {d : U128} {answer : _}
     (hop : Host.hop6_for mem h send d = ok answer) :
     Host.hop6_for mem (other h w) send d = ok answer := by
-  refine IpEffect.hop6_for_of_run mem ?_
-  cases IpEffect.hop6_for_to_run mem hop with
+  refine (IpEffect.hop6_for_effect mem _ _ _ _).mpr ?_
+  cases (IpEffect.hop6_for_effect mem _ _ _ _).mp hop with
   | refused route => exact .refused (route6_other w route)
   | noHop route most => exact .noHop (route6_other w route) most
   | tooLarge route most over => exact .tooLarge (route6_other w route) most over
@@ -78,8 +78,8 @@ private theorem hop6_other {d : U128} {answer : _}
 
 private theorem header_for_other {answer : _} (header : Host.header_for mem h send = ok answer) :
     Host.header_for mem (other h w) send = ok answer := by
-  refine IpEffect.header_for_of_run mem ?_
-  cases IpEffect.header_for_to_run mem header with
+  refine (IpEffect.header_for_effect mem _ _ _).mpr ?_
+  cases (IpEffect.header_for_effect mem _ _ _).mp header with
   | mixed aim source => exact .mixed aim source
   | zeroTtl aim source zero => exact .zeroTtl aim source zero
   | unspecifiedRefused aim source ttl top zero refused => exact .unspecifiedRefused aim source ttl top zero refused

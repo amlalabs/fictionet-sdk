@@ -63,7 +63,7 @@ private theorem keeps_interface {g told : Program} {r : Records} {step : Step} {
 /-- A call that sets the interface and leaves the entries of the sockets. -/
 theorem keeps_setting (call : PublicCall p before after) (sets : setsInterface (shownBy call) = true)
     (entries : SameEntries before.sockets after.sockets) : KeepsProgram o s call := by
-  intro n m nx seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
+  intro n m nx seen g told r step items tcpNow stands saw ⟨_, _, valid, _, _, _⟩ reached ⟨shown, _⟩ read tells placed clock
   have quiet := quiet_of_saw sets saw
   have noFrame : step.read = [] := by
     obtain ⟨_, _, _, onDevice⟩ := shown.device

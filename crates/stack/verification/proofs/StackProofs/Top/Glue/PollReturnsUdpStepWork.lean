@@ -17,6 +17,7 @@ open Aeneas Aeneas.Std Result
 open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerTop UdpLayerSim
+open StackEffect.Iface (InsideTurn)
 
 set_option autoImplicit false
 
@@ -63,25 +64,6 @@ private theorem lent_some_ge {driver : device.Device D} {dev : D}
     · have eq := congrArg Prod.fst (Library.ok_inj rest)
       cases eq
 
-private theorem slice_range_length (buf s : Slice U8) (a b : Usize)
-    (back : Slice U8 → Slice U8)
-    (hab : a ≤ b) (hb : b ≤ Slice.len buf)
-    (h : core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeUsizeSlice U8) buf
-      { start := a, «end» := b } = ok (s, back)) :
-    s.length = b.val - a.val := by
-  have hba : a.val ≤ b.val := hab
-  have hbl : b.val ≤ buf.length := by
-    have hval : (Slice.len buf).val = buf.length := by simp [Slice.len, Slice.length]
-    exact hval ▸ hb
-  obtain ⟨range, putRange, rangeRun, rangeVal, _⟩ :=
-    Machines.Calls.index_range_mut buf a b ⟨hba, hbl⟩
-  have eq : s = range := congrArg Prod.fst (Library.ok_inj (h.symm.trans rangeRun))
-  change s.val.length = b.val - a.val
-  rw [eq, rangeVal]
-  simp only [List.slice, List.length_take, List.length_drop]
-  change min (b.val - a.val) (buf.length - a.val) = b.val - a.val
-  omega
-
 private theorem emit_udp_ip_work_lt
     (mem : memory.Memory UM Meta Payload UdpRows Addresses)
     (storage : StackEffect.StorageSliceVec.UdpStorageLaws mem)
@@ -114,8 +96,9 @@ private theorem emit_udp_ip_work_lt
   obtain ⟨⟨i1, s3⟩, _, rest4⟩ := Library.bind_ok_inv rest3
   simp only [Std.uncurry_apply_pair, Result.ok.injEq, Prod.mk.injEq] at rest4
   obtain ⟨rfl, rfl, -⟩ := rest4
-  have hslen : s.length = hd.len.val :=
-    (slice_range_length buf s plan.hdr_len plan.total back1 hord hbuf hslice).trans hlen
+  have hslen : s.length = hd.len.val := by
+    have long : s.length + plan.hdr_len.val = plan.total.val := (Counted.len_index_mut_range hslice).1
+    omega
   obtain ⟨live₂, workLt⟩ :=
     udp_emit_work_lt storage.metas storage.payload storage.rows live hprep hslen hudpEmit
   exact ⟨live₂, workLt, rfl⟩
@@ -182,9 +165,9 @@ private theorem emit_udp_eth_work_lt
     · simp only [Result.ok.injEq, Prod.mk.injEq] at rest8
       exact ⟨rest8.1.symm, rest8.2.1.symm⟩
   obtain ⟨rfl, rfl⟩ := hst'
-  have htotalBuf : plan.total ≤ Slice.len buf := le_trans hframe hbuf
-  have hslen : s.length = hd.len.val :=
-    (slice_range_length buf s plan.hdr_len plan.total back1 hord htotalBuf hslice).trans hlen
+  have hslen : s.length = hd.len.val := by
+    have long : s.length + plan.hdr_len.val = plan.total.val := (Counted.len_index_mut_range hslice).1
+    omega
   obtain ⟨live₂, workLt⟩ :=
     udp_emit_work_lt storage.metas storage.payload storage.rows live hprep hslen hudpEmit
   exact ⟨live₂, workLt, hst1Now⟩
@@ -222,9 +205,8 @@ end Helpers
 
 section UdpSteps
 
-/-- Every returned `InterfaceOf.udp_step` preserves the table, `set.tcp`, and
-`stack.last_now`, never raises `pullWork`, and strictly lowers it on
-`Went.Sent` and `Went.Retry`. -/
+/-- A step of UDP keeps the clock. Unless it takes a datagram of the host in, it never raises `pullWork`, lowers it on
+`Sent` and `Retry`, and leaves the rows readable and TCP as it was. -/
 theorem udp_step_work_le
     (IS_IP : Bool)
     (driver : device.Device D)
@@ -239,14 +221,14 @@ theorem udp_step_work_le
     (hnow : s.stack.last_now.val < U64.max)
     (step : iface.egress.InterfaceOf.udp_step IS_IP lm.mem im.mem driver tcp udp s ts dev set =
       ok (went, s', dev', set')) :
-    TableReads udp.fictionet_layer_udpmemoryMemoryInst n set'.udp.udp ∧
-    pullWork udp.fictionet_layer_udpmemoryMemoryInst n s.stack.last_now set'.udp.udp ≤
-      pullWork udp.fictionet_layer_udpmemoryMemoryInst n s.stack.last_now set.udp.udp ∧
-    ((went = .Sent ∨ went = .Retry) →
-      pullWork udp.fictionet_layer_udpmemoryMemoryInst n s.stack.last_now set'.udp.udp <
-        pullWork udp.fictionet_layer_udpmemoryMemoryInst n s.stack.last_now set.udp.udp) ∧
-    set'.tcp = set.tcp ∧
-    s'.stack.last_now = s.stack.last_now := by
+    s'.stack.last_now = s.stack.last_now ∧ (InsideTurn went s s' ∨
+      s'.local_turns = s.local_turns ∧ set'.tcp = set.tcp ∧
+      TableReads udp.fictionet_layer_udpmemoryMemoryInst n set'.udp.udp ∧
+      pullWork udp.fictionet_layer_udpmemoryMemoryInst n s.stack.last_now set'.udp.udp ≤
+        pullWork udp.fictionet_layer_udpmemoryMemoryInst n s.stack.last_now set.udp.udp ∧
+      ((went = .Sent ∨ went = .Retry) →
+        pullWork udp.fictionet_layer_udpmemoryMemoryInst n s.stack.last_now set'.udp.udp <
+          pullWork udp.fictionet_layer_udpmemoryMemoryInst n s.stack.last_now set.udp.udp)) := by
   let mem := udp.fictionet_layer_udpmemoryMemoryInst
   unfold iface.egress.InterfaceOf.udp_step at step
   cases IS_IP with
@@ -259,7 +241,7 @@ theorem udp_step_work_le
       simp only [Result.ok.injEq, Prod.mk.injEq] at rest
       obtain ⟨rfl, rfl, rfl, rfl⟩ := rest
       obtain ⟨live₁, workLe⟩ := udp_prepare_work_le storage.rows live hprep
-      exact ⟨live₁, workLe, (fun h => by rcases h with h | h <;> cases h), rfl, rfl⟩
+      exact ⟨rfl, .inr ⟨rfl, rfl, live₁, workLe, (fun h => by rcases h with h | h <;> cases h)⟩⟩
     | @emit _ unit ip_hdr total hprep _ hadd =>
       obtain ⟨⟨sent, st2, set2, dev2⟩, hsend, hret⟩ := Library.bind_ok_inv rest
       simp only [Std.uncurry_apply_pair] at hret
@@ -268,7 +250,7 @@ theorem udp_step_work_le
         simp only [Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at hret
         obtain ⟨rfl, rfl, rfl, rfl⟩ := hret
         obtain ⟨live₁, workLe⟩ := udp_prepare_work_le storage.rows live hprep
-        exact ⟨live₁, workLe, (fun h => by rcases h with h | h <;> cases h), rfl, rfl⟩
+        exact ⟨rfl, .inr ⟨rfl, rfl, live₁, workLe, (fun h => by rcases h with h | h <;> cases h)⟩⟩
       | @sent _ buf _ _ _ _ hlent hemit _ =>
         simp only [↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at hret
         obtain ⟨rfl, rfl, rfl, rfl⟩ := hret
@@ -279,17 +261,24 @@ theorem udp_step_work_le
         have hbuf : total ≤ Slice.len buf := lent_some_ge hlent
         obtain ⟨live₃, workLt, hstNow⟩ :=
           emit_udp_ip_work_lt mem storage live hprep hord hlen hbuf hemit
-        exact ⟨live₃, Nat.le_of_lt workLt, fun _ => workLt, rfl, hstNow⟩
+        exact ⟨hstNow, .inr ⟨rfl, rfl, live₃, Nat.le_of_lt workLt, fun _ => workLt⟩⟩
+    | inside hprep =>
+      obtain ⟨⟨_, _, _⟩, turned, rest⟩ := Library.bind_ok_inv rest
+      obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
+      rcases (StackEffect.Iface.TurnBackUdp.of_run turned).counts with ⟨rfl, rfl, rfl⟩ | ⟨inside, clock⟩
+      · obtain ⟨live₁, workLe⟩ := udp_prepare_work_le storage.rows live hprep
+        exact ⟨rfl, .inr ⟨rfl, rfl, live₁, workLe, nofun⟩⟩
+      · exact ⟨clock, .inl ⟨inside.sent, inside.room, inside.counted⟩⟩
     | later hprep _ _ hdef =>
       simp only [Result.ok.injEq, Prod.mk.injEq] at rest
       obtain ⟨rfl, rfl, rfl, rfl⟩ := rest
       obtain ⟨live₂, workLt⟩ := udp_deferred_work_lt storage.rows live hnow hprep hdef
-      exact ⟨live₂, Nat.le_of_lt workLt, fun _ => workLt, rfl, rfl⟩
+      exact ⟨rfl, .inr ⟨rfl, rfl, live₂, Nat.le_of_lt workLt, fun _ => workLt⟩⟩
     | never hprep _ huns =>
       simp only [Result.ok.injEq, Prod.mk.injEq] at rest
       obtain ⟨rfl, rfl, rfl, rfl⟩ := rest
       obtain ⟨live₂, workLt⟩ := udp_unsent_work_lt storage.metas storage.payload storage.rows live hprep huns
-      exact ⟨live₂, Nat.le_of_lt workLt, fun _ => workLt, rfl, rfl⟩
+      exact ⟨rfl, .inr ⟨rfl, rfl, live₂, Nat.le_of_lt workLt, fun _ => workLt⟩⟩
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at step
     obtain ⟨⟨ues, st1, u1⟩, hprepEth, rest⟩ := Library.bind_ok_inv step
@@ -299,7 +288,7 @@ theorem udp_step_work_le
       simp only [Result.ok.injEq, Prod.mk.injEq] at rest
       obtain ⟨rfl, rfl, rfl, rfl⟩ := rest
       obtain ⟨live₁, workLe⟩ := udp_prepare_work_le storage.rows live hprep
-      exact ⟨live₁, workLe, (fun h => by rcases h with h | h <;> cases h), rfl, rfl⟩
+      exact ⟨rfl, .inr ⟨rfl, rfl, live₁, workLe, (fun h => by rcases h with h | h <;> cases h)⟩⟩
     | @emit _ unit hdr ip1 _ link1 hdr_len total hprep _ _ hadd1 hadd2 =>
       have hval1 : hdr_len.val = fictionet_layer_link.HEADER.val + hdr.len.val :=
         usize_add_val hadd1
@@ -316,7 +305,7 @@ theorem udp_step_work_le
         simp only [Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at hret
         obtain ⟨rfl, rfl, rfl, rfl⟩ := hret
         obtain ⟨live₁, workLe⟩ := udp_prepare_work_le storage.rows live hprep
-        exact ⟨live₁, workLe, (fun h => by rcases h with h | h <;> cases h), rfl, rfl⟩
+        exact ⟨rfl, .inr ⟨rfl, rfl, live₁, workLe, (fun h => by rcases h with h | h <;> cases h)⟩⟩
       | @sent _ buf _ _ _ _ hlent hemit _ =>
         simp only [↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at hret
         obtain ⟨rfl, rfl, rfl, rfl⟩ := hret
@@ -324,28 +313,35 @@ theorem udp_step_work_le
           emit_udp_eth_work_lt mem storage
             (st := { s.stack with link := link1, ip := ip1, turn := .Second }) live hprep
             hlink hord (StackEffect.Tx.le_padded ..) hlen (lent_some_ge hlent) hemit
-        exact ⟨live₃, Nat.le_of_lt workLt, fun _ => workLt, rfl, hstNow⟩
+        exact ⟨hstNow, .inr ⟨rfl, rfl, live₃, Nat.le_of_lt workLt, fun _ => workLt⟩⟩
     | @unresolved _ _ _ _ ip1 link1 _ hprep _ _ hunres =>
       simp only [Result.ok.injEq, Prod.mk.injEq] at rest
       obtain ⟨rfl, rfl, rfl, rfl⟩ := rest
       obtain ⟨live₂, workLt, hstNow⟩ :=
         prepare_udp_unresolved_eth_work_le mem storage
           (st := { s.stack with link := link1, ip := ip1, turn := .Second }) live hnow hprep hunres.run
-      exact ⟨live₂, Nat.le_of_lt workLt, fun _ => workLt, rfl, hstNow⟩
+      exact ⟨hstNow, .inr ⟨rfl, rfl, live₂, Nat.le_of_lt workLt, fun _ => workLt⟩⟩
     | refused hprep _ _ _ huns | never hprep _ huns =>
       simp only [Result.ok.injEq, Prod.mk.injEq] at rest
       obtain ⟨rfl, rfl, rfl, rfl⟩ := rest
       obtain ⟨live₂, workLt⟩ := udp_unsent_work_lt storage.metas storage.payload storage.rows live hprep huns
-      exact ⟨live₂, Nat.le_of_lt workLt, fun _ => workLt, rfl, rfl⟩
+      exact ⟨rfl, .inr ⟨rfl, rfl, live₂, Nat.le_of_lt workLt, fun _ => workLt⟩⟩
+    | inside hprep =>
+      obtain ⟨⟨_, _, _⟩, turned, rest⟩ := Library.bind_ok_inv rest
+      obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
+      rcases (StackEffect.Iface.TurnBackUdp.of_run turned).counts with ⟨rfl, rfl, rfl⟩ | ⟨inside, clock⟩
+      · obtain ⟨live₁, workLe⟩ := udp_prepare_work_le storage.rows live hprep
+        exact ⟨rfl, .inr ⟨rfl, rfl, live₁, workLe, nofun⟩⟩
+      · exact ⟨clock, .inl ⟨inside.sent, inside.room, inside.counted⟩⟩
     | later hprep _ _ hdef =>
       simp only [Result.ok.injEq, Prod.mk.injEq] at rest
       obtain ⟨rfl, rfl, rfl, rfl⟩ := rest
       obtain ⟨live₂, workLt⟩ := udp_deferred_work_lt storage.rows live hnow hprep hdef
-      exact ⟨live₂, Nat.le_of_lt workLt, fun _ => workLt, rfl, rfl⟩
+      exact ⟨rfl, .inr ⟨rfl, rfl, live₂, Nat.le_of_lt workLt, fun _ => workLt⟩⟩
 
-/-- A step of UDP leaves it no more to do at the clock of the stack, and less when the egress goes on after it. -/
 theorem udp_step_work_falls (p : PublicProfile) : UdpStepWorkFalls p := fun early table run => by
-  obtain ⟨left, falls⟩ := udp_step_work_le _ p.driver p.tcp p.udp p.storage.udpLayer table early run
+  obtain ⟨clock, falls⟩ := udp_step_work_le _ p.driver p.tcp p.udp p.storage.udpLayer table early run
+  refine ⟨clock, falls.imp_right fun ⟨turns, tcp, left, falls⟩ => ⟨turns, tcp, ?_⟩⟩
   rw [udpWork_eq p _ table.count, udpWork_eq p _ left.count]
   exact falls
 

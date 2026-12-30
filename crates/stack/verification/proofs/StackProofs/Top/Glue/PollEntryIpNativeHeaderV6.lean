@@ -1,3 +1,4 @@
+import IpLayer.Top.HostWrap
 import IpLayer.Lemmas.Queue.Front
 import IpLayer.Top.NotOwnSource6
 import StackProofs.Top.Glue.PollEntryIpNativeHeaderV4
@@ -461,14 +462,15 @@ theorem ipNativeEvolvedInv_header_v6_both
                             have hr6z : s.host.routes6_len = 0#usize := hinv.routes6_empty_iff.mpr hr6nil
                             change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
                               (ipMem im) s now rq out = _ at hwrap
-                            unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap at hwrap
+                            obtain ⟨_, same, hwrap⟩ := IpLayerTop.wrap_iff.mp hwrap
+                            obtain rfl := congrArg (·.host) same
+                            unfold Host.wrap at hwrap
                             rw [call_time_eq, bind_ok] at hwrap
                             obtain ⟨eff', _, hwrap⟩ := Library.bind_ok_inv hwrap
                             simp only [hsrc_eq, hdst_eq, hr6z, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
                               bind_ok] at hwrap
                             obtain ⟨⟨_, _⟩, _, hwrap⟩ := Library.bind_ok_inv hwrap
-                            obtain ⟨⟨h2, _⟩, hw6, hok⟩ := Library.bind_ok_inv hwrap
-                            cases (Prod.mk.inj (Library.ok_inj hok)).1
+                            have hw6 := hwrap
                             unfold wrap6 at hw6
                             have hng : ¬ ((0#usize : Usize) > 0#usize) := by scalar_tac
                             simp only [lift, bind_ok, hng, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at hw6

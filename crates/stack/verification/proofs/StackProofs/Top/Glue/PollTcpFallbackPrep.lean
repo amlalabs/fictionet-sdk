@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollTcpAfterIdleRetry
 import StackProofs.Top.Glue.PollTurnDispatch
 import StackProofs.Top.Glue.PollUdpTurn
+import StackProofs.Effect.Iface.TurnBack
 import StackProofs.Effect.Tx.PrepareUdpIp
 import StackProofs.Effect.Tx.PrepareUdpEth
 
@@ -69,6 +70,10 @@ theorem udp_step_nothing_inv {isIp : Bool}
     | Emit plan =>
       obtain ⟨⟨b, _, _, _⟩, _, hRest⟩ := Library.bind_ok_inv hRest
       cases b <;> cases (Prod.mk.inj (Library.ok_inj hRest)).1
+    | Local plan =>
+      obtain ⟨⟨_, _, _⟩, turned, hRest⟩ := Library.bind_ok_inv hRest
+      cases Library.ok_inj hRest
+      cases StackEffect.Iface.TurnBackUdp.of_run turned
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at ran
     obtain ⟨⟨ues, st, u⟩, hPrep, hRest⟩ := Library.bind_ok_inv ran
@@ -82,5 +87,9 @@ theorem udp_step_nothing_inv {isIp : Bool}
     | Emit plan =>
       obtain ⟨⟨b, _, _, _⟩, _, hRest⟩ := Library.bind_ok_inv hRest
       cases b <;> cases (Prod.mk.inj (Library.ok_inj hRest)).1
+    | Local plan =>
+      obtain ⟨⟨_, _, _⟩, turned, hRest⟩ := Library.bind_ok_inv hRest
+      cases Library.ok_inj hRest
+      cases StackEffect.Iface.TurnBackUdp.of_run turned
 
 end StackGlue.Poll

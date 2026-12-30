@@ -43,7 +43,7 @@ theorem RoutesSteps.idle {p : PublicProfile} {timed cfg : p.Iface} {steps : List
 
 /-- The configure and the pull of a poll are no steps that can write. -/
 theorem RoutesSteps.others {p : PublicProfile} {timed cfg : p.Iface} {steps : List (IpStepMade p.ip p.TransportTurn)}
-    (made : RoutesSteps p timed cfg steps) : ∀ step ∈ steps, step.kind.states = Option.none := by
+    (made : RoutesSteps p timed cfg steps) : ∀ step ∈ steps, step.kind.plain = true := by
   unfold RoutesSteps at made
   split at made
   · obtain ⟨_, _, rfl⟩ := made; simp
@@ -51,7 +51,7 @@ theorem RoutesSteps.others {p : PublicProfile} {timed cfg : p.Iface} {steps : Li
 
 theorem PullSteps.others {p : PublicProfile} {s : stackOn! p.link p.ip} {set : p.Sockets}
     {steps : List (IpStepMade p.ip p.TransportTurn)} (made : PullSteps p s set steps) :
-    ∀ step ∈ steps, step.kind.states = Option.none := by
+    ∀ step ∈ steps, step.kind.plain = true := by
   obtain ⟨_, _, rfl⟩ := made; simp
 
 /-- The one call of a setter. -/

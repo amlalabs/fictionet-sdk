@@ -1,3 +1,5 @@
+import IpLayer.Top.HeaderForm
+import IpLayer.Top.HeaderReady
 import StackProofs.Acceptance.OnMemory
 import CoreProofs.Lemmas.Loop.Admissible
 import StackProofs.Top.Driven.Own
@@ -7,7 +9,6 @@ import StackProofs.Top.Driven.States
 import StackProofs.Top.Driven.IfaceChain
 import IpLayer.Top.Pads
 import LayerRfc.Form
-import IpLayer.Top.NotOwnAnswer6
 
 /-! The IP header and wrap receipts used by a prepared transport send. -/
 
@@ -130,34 +131,9 @@ theorem ip_ready_v6_next_hop
     (family : request.destination = .V6 destination)
     (ready : (ipLayer im).header ip request = ok (.Now header, next)) :
     ∃ octets, header.requested.next_hop = .V6 octets := by
-  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-    (ipMem im) ip request = _ at ready
-  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header at ready
-  obtain ⟨answer, read, returned⟩ := Library.bind_ok_inv ready
-  obtain ⟨rfl, _⟩ := Library.ok_pair_inj returned
-  cases (IpEffect.header_for_effect (ipMem im) _ _ _).mp read with
-  | unspecified v4 _ _ _ _ _ | held v4 _ _ _ _ _ | anyIp v4 _ _ _ _ _ _ =>
-    rw [family] at v4
-    cases v4
-  | v6 _ hop prepared =>
-    cases IpEffect.header_to_to_run prepared
-    cases (IpEffect.hop6_for_effect (ipMem im) _ _ _ _).mp hop with
-    | fits route _ _ =>
-      cases (IpEffect.route6_for_effect (ipMem im) _ _ _ _).mp route with
-      | checked _ _ _ _ _ _ _ pick =>
-        cases pick with
-        | unspecified _ _ read => exact ipv6_route_returns_v6 read
-        | cached _ _ made => exact ipv6_address_some (by rw [made, bind_ok])
-        | lookup _ _ found =>
-          cases found with
-          | held _ read | anyIp _ _ read => exact ipv6_route_returns_v6 read
-  | v6Refused _ hop =>
-    cases (IpEffect.hop6_for_effect (ipMem im) _ _ _ _).mp hop with
-    | refused route =>
-      cases (IpEffect.route6_for_effect (ipMem im) _ _ _ _).mp route with
-      | checked _ _ _ _ _ _ _ pick =>
-        cases pick with
-        | lookup _ _ found => cases found with | later _ _ turned => exact absurd turned IpLayerTop.notOwnAnswer6_ne_now
+  have form := IpLayerTop.header_form (IpLayerTop.header_ready.mp ready).1
+  rw [IpLayerTop.FormOf, family] at form
+  exact form.2.1
 
 theorem ip_ready_next_hop_disabled
     {s : stackOn! lm im} {ip : StackDriven.IpState im}

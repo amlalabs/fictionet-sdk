@@ -21,9 +21,10 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {state : p.State} {m : Pub
   {clock : Int} {d : Dial}
 
 theorem again_due (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock)) (dialled : d ∈ g.dials)
-    (bare : s.medium = .Ip) (quiet : g.got.length = d.got) (runs : ¬ Over codeOffsets s r d.nm) {last : Int}
-    (went : (synTimes g s.medium d).getLast? = some last) :
-    clock < max last 0 + 1000 * (1000 * 2 ^ ((synTimes g s.medium d).length - 1) + 1) ∨
+    (bare : s.medium = .Ip) (quiet : g.got.length = d.got) (outside : Outside s r d) (runs : ¬ Over codeOffsets s r d.nm)
+        {last : Int}
+    (went : (synTimes s r g d).max? = some last) :
+    clock < max last 0 + 1000 * (1000 * 2 ^ ((synTimes s r g d).length - 1) + 1) ∨
       BackedOff codeOffsets s r clock (max last 0) d ∨
         NoSyn codeOffsets s r g False state.ifaceState.cx.addressing clock d := by
   obtain ⟨cs, c, log, named, reads, now, took, over | ⟨_, begun⟩⟩ := stood.with_.dial_now dialled
@@ -47,7 +48,7 @@ theorem again_due (stood : Stood codeOffsets s n state m g r) (rest : AtRest sta
       obtain ⟨_, refused⟩ := held_syn stood dialled syn (current ⟨live, sent, held⟩)
       obtain ⟨_, _, unanswered, _⟩ := lost_hop stood rest refused
       cases bare.symm.trans unanswered.1
-    · rcases again_due_sent stood rest dialled quiet runs went (current ⟨x, last_, held⟩) with timer | reason | deferred
+    · rcases again_due_sent stood rest dialled quiet outside runs went (current ⟨x, last_, held⟩) with timer | reason | deferred
       · exact .inr (.inl timer)
       · exact .inr (.inr reason)
       · exact .inr (.inr (put_off_again_bare stood rest dialled bare runs deferred.1))

@@ -45,7 +45,7 @@ private theorem silence_step : IpNativeRoutedStep settings (hostWith start.q) si
   have other : icmpType (payload4 letGo) ≠ 3 := by decide +kernel
   refine ⟨IpEvolvedStep.normal (by not_sets_host) _ (by simp [Whole.Ev.Reconfig])
     ⟨by decide +kernel, ⟨accepted, by unfold SourceRouteAllowed4; decide +kernel⟩, fun some_ => no some_.1,
-      start.q.paths, [], ⟨fun yes => absurd yes no, fun _ => ⟨rfl, rfl, rfl⟩⟩, .nil, ?_⟩, IpEvolvedEv.noEnd4 rfl⟩
+      start.q.paths, [], ⟨fun yes => absurd yes no, fun _ => ⟨rfl, rfl, rfl⟩⟩, ⟨[], rfl, .nil⟩, ?_⟩, IpEvolvedEv.noEnd4 rfl⟩
   simp [hostWith, start, initState, Pmtu4Cache.observeIcmp, other]
 
 theorem icmp4_unanswered_holds : IpNativeRoutedStep settings (hostWith start.q) silence (hostWith start.q) ∧
@@ -89,7 +89,7 @@ private theorem joined_step : IpNativeRoutedStep settings (hostWith both) joined
     ⟨come, 16, zero4of cfg front .unicast, message, 0, List.mem_singleton_self _, ⟨_, _, _, _, rfl⟩,
       ⟨rfl, complete_two_8 _ _ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel), rfl⟩,
       ?_, ?_, ?_, rfl, rfl, by decide +kernel, accepted, fun some_ => no some_.1,
-      start.q.paths, [], ⟨fun yes => absurd yes no, fun _ => ⟨rfl, rfl, rfl⟩⟩, .nil, ?_⟩, IpEvolvedEv.noEnd4 rfl⟩
+      start.q.paths, [], ⟨fun yes => absurd yes no, fun _ => ⟨rfl, rfl, rfl⟩⟩, ⟨[], rfl, .nil⟩, ?_⟩, IpEvolvedEv.noEnd4 rfl⟩
   · show _ + 16 ≤ limit4 _
     unfold limit4; decide +kernel
   · exact reassembles_two_8 _ _ _ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
@@ -131,12 +131,14 @@ private theorem redirected_step : IpNativeRoutedStep settings (hostWith start.q)
     unfold ValidChecksum ChecksumVerifies
     decide +kernel
   refine ⟨by decide +kernel, config.symm ▸ accepted, by unfold SourceRouteAllowed4; decide +kernel,
-    fun some_ => no (config ▸ some_.1), (fun _ is_ => nomatch is_), start.q.paths, [], ⟨⟨.inl rfl, 10#u64, rfl, ?_, ?_, ?_⟩, ?_⟩,
-    .nil, fun e inside _ => inside, rfl⟩
+    fun some_ => no (config ▸ some_.1), (fun _ is_ => nomatch is_), start.q.paths, [],
+        ⟨⟨.inl rfl, 10#u64, rfl, ?_, ?_, ?_, ?_⟩, ?_⟩,
+    ⟨[], rfl, .nil⟩, fun e inside _ => inside, rfl⟩
   · decide +kernel
   · unfold IpEvolvedState.takenQuote4
     dsimp only
     split <;> rfl
+  · rfl
   · rfl
   · have same : redirectHost (hostConfigWithStatic cfg none none) {} = cfg := by
       unfold redirectHost

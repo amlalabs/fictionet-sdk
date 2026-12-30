@@ -25,11 +25,9 @@ structure HeadPath (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : ic
     (m : OwedMessage) (bytes : Slice U8) (header : Option fictionet_proto_ip.ipv6.Fixed) : Prop where
   first : icmp.Icmp.first_bytes mem q = ok bytes
   fixed : fictionet_proto_ip.ipv6.fixed bytes = ok header
-  none_ : header = none → ∀ now : OwedMessage, now.Sound → now.toFrame = m.toFrame →
-    ¬ (40 ≤ now.first.bytes.length ∧ byteAt now.first.bytes 0 / 16 = 6)
-  some_ : ∀ h, header = some h → ∀ now : OwedMessage, now.Sound → now.toFrame = m.toFrame →
-    40 ≤ now.first.bytes.length ∧ byteAt now.first.bytes 0 / 16 = 6 ∧
-      destination6 now.first.bytes = natBytes 16 h.destination.val
+  none_ : header = none → m.Sound → ¬ (40 ≤ m.first.bytes.length ∧ byteAt m.first.bytes 0 / 16 = 6)
+  some_ : ∀ h, header = some h → m.Sound →
+    40 ≤ m.first.bytes.length ∧ byteAt m.first.bytes 0 / 16 = 6 ∧ destination6 m.first.bytes = natBytes 16 h.destination.val
 
 theorem HeadPlace.path {ms : Slice icmp.Message} {bs : Slice U8} {r : icmp.Message} (place : HeadPlace mem q m ms bs r)
     (holds : Holds mem q held) (slices : HoldsSlices mem q held ms bs) : ∃ bytes header,
@@ -41,10 +39,9 @@ theorem HeadPlace.path {ms : Slice icmp.Message} {bs : Slice U8} {r : icmp.Messa
     cases header with
     | some h => exact ⟨h, rfl⟩
     | none => exact read.elim (fun short => absurd whole (Nat.not_le.mpr short.1)) fun bad => absurd version bad.2.2
-  refine ⟨bytes, header, first, fixed, fun none_ now sound same => ?_, ?_⟩
-  · rw [show m.bytes = now.bytes from congrArg (·.bytes) same.symm] at six
-    rintro ⟨whole, version⟩
-    unfold OwedMessage.Sound at sound
+  refine ⟨bytes, header, first, fixed, fun none_ sound => ?_, ?_⟩
+  · rintro ⟨whole, version⟩
+    replace sound := sound.way
     unfold OwedMessage.first at whole version
     split at sound
     · rw [ite_eq_left ‹_›] at whole version
@@ -58,9 +55,8 @@ theorem HeadPlace.path {ms : Slice icmp.Message} {bs : Slice U8} {r : icmp.Messa
       · simp only [OwedMessage.header, long, Nat.reduceEqDiff, ↓reduceIte] at waiting
         obtain ⟨h, some_⟩ := six (by omega) version
         cases none_.symm.trans some_
-  · rintro h rfl now sound same
-    rw [show m.bytes = now.bytes from congrArg (·.bytes) same.symm] at read
-    unfold OwedMessage.Sound at sound
+  · rintro h rfl sound
+    replace sound := sound.way
     unfold OwedMessage.first
     split at sound
     · rw [ite_eq_left ‹_›]
@@ -68,7 +64,7 @@ theorem HeadPlace.path {ms : Slice icmp.Message} {bs : Slice U8} {r : icmp.Messa
     · rw [ite_eq_right ‹_›, sound.fragment_length]
       rcases sound.datagram with ⟨-, whole, -⟩ | ⟨long, -⟩
       · exact absurd (whole.2.1.symm.trans read.2.1) (by decide)
-      · have not4 : now.nextHop.length ≠ 4 := by omega
+      · have not4 : m.nextHop.length ≠ 4 := by omega
         simp only [OwedMessage.fragment, not4, ↓reduceIte, (OwedMessage.fragment6_octets _ _ _ _).1,
             OwedMessage.fragment6_destination,
           read.2.2.2.2.2.2, and_true]

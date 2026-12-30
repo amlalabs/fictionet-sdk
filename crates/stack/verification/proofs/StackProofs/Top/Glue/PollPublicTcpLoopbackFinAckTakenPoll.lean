@@ -84,7 +84,7 @@ theorem bare_ip_loopback_tcp_fin_ack_taken_poll
         fun s h => by cases s; dsimp only at h; subst h; rfl) (tableClocked ss 0#u64) udpQuiet
     have h := bare_ip_loopback_pull_phase_quiet ifc (tableClocked ss 0#u64) quiet reportsBefore udpErr udpCount
     rwa [hEq] at h
-  have poll := bare_ip_loopback_poll_synced ifc ifc ifc ifc ⟨[pkt], none⟩ ⟨[], none⟩ ⟨[], none⟩
+  have poll := bare_ip_loopback_poll_synced ifc ifc ifc _ ⟨[pkt], none⟩ ⟨[], none⟩ ⟨[], none⟩
     ss _ received pulled socketsAfter true true .SocketStateChanged quiet now unchanged synced fine prePull receive pull egress
   exact ⟨⟨socketsAfter, poll, quiet,
     ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, room, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, prepared, rfl, micros⟩,

@@ -52,10 +52,10 @@ theorem bare_ip_loopback_owned_exchange (room : StackEffect.LinkRoom arenas) (ip
   obtain ⟨s₃, s₄, told, queued, rowA, rowB, m, met, pay, bindA, bindB, sent⟩ :=
     bare_ip_loopback_told_send source sizes ready.generation ready.lower.noNotices ready.lower.linkLater ready.sixCurrent
       start pair portA portB nonzeroA nonzeroB apart data fits
-  obtain ⟨next, emitted, sender, frame, packet, first, ready', generation, clock, wire, went⟩ :=
+  obtain ⟨next, emitted, sender, frame, packet, first, ready', begun, generation, clock, wire, went⟩ :=
     bare_ip_loopback_told_emit ready ip sent fits
   obtain ⟨delivered, receiver, m', met', pay', second, got⟩ :=
-    bare_ip_loopback_told_receive ready' generation clock (ready'.now.trans ready.now.symm) nonzeroB apart sent fits
+    bare_ip_loopback_told_receive ready' begun generation clock (ready'.now.trans ready.now.symm) nonzeroB apart sent fits
         wire went
   exact ⟨fresh, s, next, ss, s₁, s₂, s₃, s₄, told, queued, emitted, delivered, a, b, rowA, rowB, sender, receiver, m, m',
     met, met', pay, pay', frame, packet, make, gives, by rw [ready.one]; decide,

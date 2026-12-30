@@ -9,6 +9,8 @@ open Aeneas Aeneas.Std Result Counted
 
 counted_work fictionet_layer_ip.Counted.Host.holds4
 counted_work fictionet_layer_ip.Counted.Host.holds6
+counted_work fictionet_layer_ip.Counted.Configured6.on_link
+counted_work fictionet_layer_ip.Counted.Host.on_prefix6
 counted_work fictionet_layer_ip.Counted.v6.Host.own6
 counted_work fictionet_layer_ip.Counted.multicast.has_group4
 counted_work fictionet_layer_ip.Counted.multicast.has_group6

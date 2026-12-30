@@ -27,23 +27,25 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
+variable {apart : Prop}
+
 variable {im : IpMemory}
 
 theorem latest_all_some_routed
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
     (es : List IpNativeRoutedEv) (t : Nat)
-    (hall : ∀ e ∈ es, ipNativeRoutedTime c₀ e = some t) (hne : es ≠ []) :
-    (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest es = t := by
+    (hall : ∀ e ∈ es, ipMovesTo c₀ e = some t) (hne : es ≠ []) :
+    (ipOwnClockRfc c₀ e4₀ g4 g6 six₀).latest es = t := by
   induction es with
   | nil => exact absurd rfl hne
   | cons e rest ih =>
-    have he : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).time e = some t := hall e List.mem_cons_self
+    have he : (ipOwnClockRfc c₀ e4₀ g4 g6 six₀).time e = some t := hall e List.mem_cons_self
     cases rest with
     | nil => simp [Machines.Rfc.latest, he]
     | cons e2 rest2 =>
       have hih := ih (fun x hx => hall x (List.mem_cons_of_mem _ hx)) (by simp)
-      change max (((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).time e).getD 0)
-        ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest (e2 :: rest2)) = t
+      change max (((ipOwnClockRfc c₀ e4₀ g4 g6 six₀).time e).getD 0)
+        ((ipOwnClockRfc c₀ e4₀ g4 g6 six₀).latest (e2 :: rest2)) = t
       rw [he, hih]; simp
 
 /-- The relation holds after such a call, with the events of the call and at most one more: the clock of
@@ -59,10 +61,10 @@ theorem IpNativeUnifiedAt.timed_tail
     (hClk : s.host.now.val ≤ callTime now)
     (fitted : SameFitted s s3)
     (ready : Readied (ipMem im) c₀ ⟨c, e4, e6, r4, r6, st.groups4, st.groups6⟩ (callNow now) s st E s3 st2) :
-    let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
+    let r := ipOwnClockRfc c₀ e4₀ g4 g6 six₀
     ∃ es st_fin,
       IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s3 (l ++ es) h st_fin ∧
-      (∀ e ∈ es, IpEvQuiet e) ∧ AccountedRun c₀ st es st_fin ∧
+      (∀ e ∈ es, IpEvQuiet apart e) ∧ AccountedRun c₀ st es st_fin ∧
       st_fin.q.paths.routes = st.q.paths.routes ∧
       r.At (r.clock l now) es ∧
       st_fin.q.owed = st2.q.owed ∧ st_fin.q.reasm = st2.q.reasm := by
@@ -99,11 +101,11 @@ theorem IpNativeUnifiedAt.timed_tail
       clean6 := atSt.clean6.of_subset_routes (fun entry member =>
         Or.inl (by rw [← rest (·.q.paths.routes)]; exact member))
       kept := kept_native_routed_silent hrun_nil atSt.kept (fun _ hm => nomatch hm)
-      control := atSt.control.longer fun run => by
+      control := atSt.control.longer (hE_nil ▸ accounted.steps) (.inl fun _ no => nomatch no) fun run => by
         have ends := accounted.extends run
         rwa [hE_nil] at ends
-      left := atSt.left.append_log
-      noRedirect := atSt.noRedirect_after ready.redirect.trans
+      passed := atSt.passed.append_log
+      redirects := atSt.redirects_after fun _ => ready.redirect.symm.trans
       hops := atSt.hops_after (hE_nil ▸ accounted.steps)
       errors := atSt.errors_after fitted.limit4_eq
       now_eq := by rw [List.append_nil, hnow_same]; exact atSt.now_eq
@@ -130,12 +132,13 @@ theorem IpNativeUnifiedAt.timed_tail
     have between : ∀ e ∈ es, Between (callNow now).val e :=
       List.forall_mem_append.mpr ⟨ready.between, List.forall_mem_singleton.mpr rfl⟩
     have hsil_es : ∀ e ∈ es, e.SilentAt c₀ (callNow now).val := fun e he => (between e he).silent
-    have hAt_fin : r.At (r.clock l now) es := fun e he t' ht' => by
-      have := (hsil_es e he).2.2.2.2; change ipNativeRoutedTime c₀ e = some t' at ht'
-      rw [this, Option.some.injEq] at ht'; rw [← ht', hclk]
+    have hAt_fin : r.At (r.clock l now) es := ipOwnClock_at fun e he t' ht' => by
+      rw [hclk]; exact Option.some.inj (ht'.symm.trans (hsil_es e he).2.2.2.2)
     have hnow_fin : s3.host.now.val = r.latest (l ++ es) := by
       rw [IpLayerTop.latest_append, ← atSt.now_eq,
-        latest_all_some_routed es (callNow now).val (fun e he => (hsil_es e he).2.2.2.2) (by simp [es]),
+        latest_all_some_routed es (callNow now).val
+            (fun e he => (ipMovesTo_outside (taken_of_outside (outside_of_between (between e he)))).trans (hsil_es e he).2.2.2.2)
+          (by simp [es]),
         hs3_call]; omega
     have routesFin : st_fin.q.paths.routes = st.q.paths.routes := by
       dsimp only [st_fin]
@@ -165,17 +168,20 @@ theorem IpNativeUnifiedAt.timed_tail
         rw [same.groups4, same.groups6, hqFinEq]; exact ready.at_.stored
       kept := kept_native_routed_silent hrun_fin atSt.kept
         (fun e he => ⟨(hsil_es e he).1, (hsil_es e he).2.1, (hsil_es e he).2.2.1, (hsil_es e he).2.2.2.1⟩)
-      control := atSt.control.longer explained.extends
-      left := atSt.left.append_log
-      noRedirect := atSt.noRedirect_after ready.redirect.trans
+      control := atSt.control.longer explained.steps (.inl fun e he => handsNone_of_silent (hsil_es e he).2.1)
+        explained.extends
+        (outside_of_each fun e he => outside_of_between (between e he))
+      passed := atSt.passed.append_log
+      redirects := atSt.redirects_after fun _ => ready.redirect.symm.trans
       hops := fun plain =>
         have ⟨old, new⟩ := List.forall_mem_append.mp plain
-        (AccountedRun.hops4 explained (fun e he => .of_between (between e he)) new
-          (fitsClock_of_latest hnow_fin) (atSt.defaultHops old)).hops
+        (AccountedRun.hops4 explained (fun e he => .of_between (between e he))
+          (exempt_of_outside (outside_of_each fun e he => outside_of_between (between e he))) new
+          (fitsClock_of_latest hnow_fin fun e he => taken_of_outside (outside_of_between (between e he))) (atSt.defaultHops old)).hops
       errors := atSt.errors_after fitted.limit4_eq (errorTimes4_silent hrun_fin.runs (List.subset_append_right _ _)
         (List.flatMap_eq_nil_iff.mpr fun e he => (hsil_es e he).2.1))
       now_eq := hnow_fin, aged := by dsimp only [st_fin]; rw [hqFinEq, hs3_call] },
-      (fun e he => ipEvQuiet_of_preservesSix (IpNativeRoutedEv.preservesSix_of_time_some (hsil_es e he).2.2.2.2)),
+      (fun e he => ipEvQuiet_of_between c₀ (between e he)),
       explained, routesFin,
       hAt_fin, by dsimp only [st_fin]; rw [hqFinEq], by dsimp only [st_fin]; rw [hqFinEq]⟩
 

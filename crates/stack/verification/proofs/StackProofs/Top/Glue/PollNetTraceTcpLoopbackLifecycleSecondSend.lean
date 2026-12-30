@@ -189,7 +189,7 @@ theorem second_send (distinct : serverPort ≠ clientPort)
     third.readback.tcpEntries.trans (second.readback.tcpEntries.trans first.readback.tcpEntries)
   have set : third.socketsAfter.tcp.set = ss.tcp.set :=
     third.readback.tcpSet.trans (second.readback.tcpSet.trans first.readback.tcpSet)
-  refine ⟨second.ifcAfter, third.socketsAfter, ⟨{
+  refine ⟨{ second.ifcAfter with local_turns := 0#u8 }, third.socketsAfter, ⟨{
     iface1 := first.ifcAfter, iface2 := second.ifcAfter, s₁ := first.socketsAfter, s₂ := second.socketsAfter
     queued := first.queued.tcp, sent := first.frame, seen := second.frame, count := 6#usize
     send := first.sendSlice, poll₁ := Polled.from first.queuedSockets first.poll, poll₂ := second.poll, poll₃ := third.poll

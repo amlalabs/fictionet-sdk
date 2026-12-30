@@ -1,3 +1,5 @@
+import StackProofs.Top.Glue.LowerAt
+import StackProofs.Top.Glue.PollEntryIpNativeRouted
 import StackProofs.Top.Glue.PollNativeUnifiedIpAdmitted
 import StackProofs.Top.Glue.PollNativeUnifiedIpHeaderDecision
 import StackProofs.Top.Glue.PollPublicPollJoinState
@@ -22,21 +24,6 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 variable {p : PublicProfile} {m : PublicModel p}
-
-/-- Link and IP at their histories, ready for a transport's turn. -/
-structure LowerAt (m : PublicModel p) (s : stackOn! p.link p.ip) : Prop where
-  link : m.base.link.Rel₁ s.link m.linkLog m.linkEvents
-  ip : IpNativeUnifiedRel m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart s.ip m.ipLog m.ipEvents
-  clock : s.ip.host.now.val ≤ callTime s.last_now
-
-theorem PublicTurnReady.lowerAt {before : p.State} (ready : PublicTurnReady p before m) :
-    LowerAt m (unlimitedStack before.ifaceState.stack) :=
-  ⟨ready.2.link, ready.2.ip, ready.2.clock⟩
-
-theorem LowerAt.medium {s : stackOn! p.link p.ip} (at_ : LowerAt m s) : s.link.medium = m.base.medium := by
-  have link := at_.link
-  rw [m.base.linkRel] at link
-  exact (configuredLinkRelForMedium_media link).1
 
 /-- IP's answer for the unit `rq`. A packet it can carry fits the interface's MTU, and is written. -/
 structure IpCarries (m : PublicModel p) (s : stackOn! p.link p.ip)

@@ -34,8 +34,8 @@ def Host.is_direct4_at_loop
     let i4 ← _root_.Counted.lift (lift (cidr.address &&& mask))
     let i5 ← _root_.Counted.lift (lift (destination &&& mask))
     let direct1 ←
-      if ((cidr.prefix < 31#u8) && (i3 = destination)) || ((cidr.address =
-        source) && (i4 = i5))
+      if (((cidr.prefix < 31#u8) && (i3 = destination)) || ((cidr.address =
+        source) && (i4 = i5))) || (cidr.address = destination)
       then _root_.Counted.C.pure true
       else _root_.Counted.C.pure direct
     let at1 ← _root_.Counted.lift («at» + 1#usize)

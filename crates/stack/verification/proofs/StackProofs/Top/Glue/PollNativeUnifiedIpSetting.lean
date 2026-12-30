@@ -40,7 +40,7 @@ theorem IpNativeEvolvedInv.with_groups {c : Config} {e4 : List Cidr4} {e6 : Addr
       g ≠ mld.ALL_NODES ∧ 1280 ≤ c.mtu.val)
     (count : out.host.icmp.count = s.host.icmp.count) (size : out.host.icmp.size = s.host.icmp.size)
     (owes : Owes (ipMem im) out.host.icmp owed)
-    (wire : ∀ f ∈ owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ (byteAt f.bytes 0 / 16 = 4 → IpLayerSend.OwedHeader4 f.bytes)) :
+    (wire : ∀ f ∈ owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ IpLayerSend.OwedHeader f.bytes) :
     IpNativeEvolvedInv c e4 e6 r4 r6 g4' g6' out { q with owed := owed } := by
   rw [kept]
   exact { inv with
@@ -65,8 +65,8 @@ theorem IpNativeUnifiedAt.kept_setting
     RoutedDrawsRun c₀ e4₀ g4 g6 six₀ ctor i (l ++ [.evolved (.setting ev)]) st' ∧
     Kept (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
       (l ++ [.evolved (.setting ev)]) h ∧
-    (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest (l ++ [.evolved (.setting ev)]) =
-      (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest l ∧
+    (ipOwnClockRfc c₀ e4₀ g4 g6 six₀).latest (l ++ [.evolved (.setting ev)]) =
+      (ipOwnClockRfc c₀ e4₀ g4 g6 six₀).latest l ∧
     Controlled c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (l ++ [.evolved (.setting ev)]) st' := by
   have logged : IpNativeRoutedStep c₀ st (.evolved (.setting ev)) st' := ⟨step, IpEvolvedEv.noEnd4 rfl⟩
   have runs := atSt.runs.snoc logged ids
@@ -79,7 +79,7 @@ theorem IpNativeUnifiedAt.kept_setting
     | timeout ms ok => exact absurd rfl (quiet ms ok)
     | _ => rfl
   refine ⟨runs, kept_native_routed_silent runs atSt.kept (List.forall_mem_singleton.mpr ⟨rfl, above, up, rfl⟩), ?_,
-    atSt.control.step logged⟩
+    atSt.control.set logged atSt.inv.owed.clean_parts rfl rfl above⟩
   rw [IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero]
 
 /-- The addresses the relation names are the live ones. -/
@@ -129,7 +129,7 @@ theorem IpNativeUnifiedAt.group_step
           ok.2.2.1 (by rw [same]; exact IpLayerMulticast.mld_all_nodes_bv), by rw [mtu]; exact ok.1⟩)
       count size ready.owes (fun f inside => by
         have old : ∀ f ∈ st.q.owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧
-          (byteAt f.bytes 0 / 16 = 4 → IpLayerSend.OwedHeader4 f.bytes) := whole.owedWire
+          IpLayerSend.OwedHeader f.bytes := whole.owedWire
         rcases List.mem_append.mp inside with was | added
         · exact old f was
         · split at added
@@ -139,7 +139,7 @@ theorem IpNativeUnifiedAt.group_step
               (by rw [← mtu]; exact (nativeConfigOk_mtu4_ge_68 whole.cfgOk).1) (fun some => by
                 obtain ⟨g, inside⟩ := List.exists_mem_of_ne_nil _ some
                 rw [← mtu]; exact (whole.cfgOk.groups6_ok g inside).2.2.2) st.addrs4 change.addrs6
-              |>.trans (by rw [mtu]), rfl, change.call.owedHeader4 _ _⟩
+              |>.trans (by rw [mtu]), rfl, change.call.owedHeader _ _⟩
           · cases added)
   have step : IpSettingStep c₀ st (.group change) (change.state st) := ⟨tables, by rw [whole.six.held, ← live6]; rfl,
     groupCallOf_born atSt.multicastReady (live4.trans atSt.addrs4Eq.symm) whole.ringFrozen, rfl⟩
@@ -150,8 +150,8 @@ theorem IpNativeUnifiedAt.group_step
   exact { atSt with
     places := atSt.places.kept (by rw [kept]; rfl), tables := .trans (by rw [kept]; rfl) atSt.tables, runs := runs, inv := inv
     noStale4 := by rw [redirect]; exact atSt.noStale4
-    kept := history, control := control, left := atSt.left.append_log
-    noRedirect := atSt.noRedirect_after redirect.trans
+    kept := history, control := control, passed := atSt.passed.append_log
+    redirects := atSt.redirects_after fun _ => redirect.symm.trans
     hops := fun plain => OwedHops4.group (atSt.hops (List.forall_mem_append.mp plain).1) step
     errors := atSt.errors_after (by rw [kept])
     now_eq := by rw [latest, now]; exact atSt.now_eq

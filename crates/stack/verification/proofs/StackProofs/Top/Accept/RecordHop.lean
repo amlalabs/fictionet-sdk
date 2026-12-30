@@ -44,7 +44,7 @@ theorem _root_.StackGlue.Poll.PublicReached.record_hop4 {p : PublicProfile} {sta
             ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩ hop ↔
           ∃ next, view.nextHop4 clock source destination tos = some next ∧ hop = natBytes 4 next.val) := by
   obtain ⟨_, _, _, _, _, st, at_⟩ := reached.ipRel.1
-  refine ⟨st, (at_.control reached.covered).control, fun source => ?_⟩
+  refine ⟨st, (at_.control.reasons reached.covered).control, fun source => ?_⟩
   simp only [firstHop_set6, at_.hostConfig_eq, at_.routes4Eq, at_.routes6Eq]
   exact ⟨at_.inv.routed.record_holds4 reads source, fun held _ _ _ _ =>
     at_.inv.routed.record_hop4 at_.noStale4 reads held⟩
@@ -61,7 +61,7 @@ theorem _root_.StackGlue.Poll.PublicReached.record_hop6 {p : PublicProfile} {sta
           | none => ¬ ∃ hop, OrderedFirstHopWithStatic (st.hostConfig m.base.ipCfg) st.tried4 st.routes6 st.q.paths clock.val
               ⟨true, natBytes 16 source.val, natBytes 16 destination.val, tos⟩ hop := by
   obtain ⟨_, _, _, _, _, st, at_⟩ := reached.ipRel.1
-  refine ⟨st, (at_.control reached.covered).control, at_.runsInit, fun source => ?_⟩
+  refine ⟨st, (at_.control.reasons reached.covered).control, at_.runsInit, fun source => ?_⟩
   simp only [firstHop_set6, at_.hostConfig_eq, at_.routes4Eq, at_.routes6Eq]
   exact ⟨at_.inv.routed.record_holds6 reads source, fun clock destination =>
     at_.inv.routed.record_hop6 at_.clean6 reads clock _ destination⟩

@@ -96,9 +96,9 @@ theorem v6_arrive_report_spec
         have full := room.full some_
         rw [hinvx.ringFrozen, hinvx.messages] at full
         exact (Nat.not_le_of_lt hroomx) full
-      have owed := room.owed
-      rw [none_, List.nil_append] at owed
-      exact shape.trans (by rw [← owed])
+      have went := room.went
+      rw [none_] at went
+      exact shape.trans (by rw [← went.owed_of_nil])
     rcases hpar_res with
       ⟨owe, left, q', drops, room, shape, hstep_p, hinv'⟩ |
       ⟨ring, left, drops, rfl, room, shape, full, hinv'⟩
@@ -141,7 +141,7 @@ theorem v6_arrive_report_spec
     refine v6_step_bind earned ?_; rfl
   by_cases hfull : s.host.icmp.len >= s.host.icmp.count
   · obtain ⟨settled⟩ :=
-      IpLayerFrontFitting.settle_owed_drops_spec mem hinv.memLaws c e4 e6 g4 g6 s q now t hinv
+      IpLayerFrontFitting.settle_owed_drops_spec mem c e4 e6 g4 g6 s q now t hinv
     have hsettle := settled.run; have hft := settled.settled
     have hnnil := settled.none_dropped; have hncons := settled.now_eq
     have hinv0 := settled.inv

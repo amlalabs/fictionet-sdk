@@ -43,26 +43,27 @@ private theorem report_drops (at_ : RoutedAt mem c₀ h s st) {t : Nat}
         IpEvolvedEv.noEnd4 rfl⟩, trivial, fun _ _ _ more same => ?_⟩
       have lengths := congrArg List.length same
       rw [facts.owed_head] at lengths
-      simp [facts.state_eq] at lengths
+      have := (List.dropWhile_suffix (l := rest) laterFragment).length_le
+      simp only [facts.state_eq, List.length_cons, List.length_append] at lengths
       omega
     refine ⟨?_, ?_⟩
     · rw [facts.state_eq, mid_eq]
     · simpa only [List.map_append, List.map_singleton] using run.snoc next
 
 /-- Queue drops do not draw from the IPv4 identification counters. -/
+theorem RoutedAt.drops_run (at_ : RoutedAt mem c₀ h s st) {t : Nat} {left : Whole.State} {drops : List StackBoundary.Frame}
+    (raw : Rfc.Runs (· = st.q) (Whole.Step h.host ipChoices) (drops.map (Whole.Ev.outTooBig t)) left) (i : Whole.Ids4) :
+    ReasonedRun c₀ st i (drops.map fun f => .evolved (.normal (.outTooBig t f))) { st with q := left } i := by
+  refine .still (report_drops at_ raw drops rfl).2 fun e member _ _ => ?_
+  obtain ⟨_, _, rfl⟩ := List.mem_map.mp member
+  exact IdsStep.still rfl
+
 theorem RoutedAt.report_prefix (at_ : RoutedAt mem c₀ h s st)
     {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64} {t : Nat}
     {ring : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {left : Whole.State} {drops : List StackBoundary.Frame}
     (prefix_ : ReportPrefix mem h.host host st.q now t ring left drops) :
     ReasonedRun c₀ st (hostIds s.host) (drops.map fun f => .evolved (.normal (.outTooBig t f)))
-      { st with q := left } (hostIds s.host) := by
-  have raw : Rfc.Runs (· = st.q) (Whole.Step h.host ipChoices) (drops.map (Whole.Ev.outTooBig t)) left := by
-    cases prefix_ with
-    | unneeded => exact .nil rfl
-    | checked checked => exact checked.events
-  refine .still (report_drops at_ raw drops rfl).2 ?_
-  intro e member _ _
-  obtain ⟨_, _, rfl⟩ := List.mem_map.mp member
-  exact IdsStep.still rfl
+      { st with q := left } (hostIds s.host) :=
+  at_.drops_run prefix_.runs _
 
 end IpLayerTop

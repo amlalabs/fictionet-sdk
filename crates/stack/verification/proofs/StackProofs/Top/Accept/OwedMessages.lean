@@ -1,7 +1,6 @@
-import IpLayer.Top.ReasmKept
 import StackProofs.Top.Accept.OwedDrained
 import IpLayer.Lemmas.Queue.FramesOwed
-import StackProofs.Top.Glue.PollNetTraceLinkStage
+import IpLayer.Top.Join.Carries6
 
 /-! # The messages IP owes when a poll starts to write are the ICMPv4 packets it writes
 
@@ -20,46 +19,36 @@ variable {p : PublicProfile} {mid out : p.State} {m : PublicModel p} {owed : Lis
 those before the first one whose length the device refused. -/
 theorem owed_messages_written {now : time.Instant} {udpEmpty before changed : Bool} {c e4 e6 r4 r6 st}
     (run : EgressLoopRun p.driver now p.tcp p.udp true udpEmpty mid out before changed)
-    (reached : PublicPollAt p mid m) (bare : mid.ifaceState.stack.link.medium = .Ip)
+    (reached : PublicPollAt p mid m) (synced : PublicSynced p mid m) (bare : mid.ifaceState.stack.link.medium = .Ip)
     (ip : IpNativeUnifiedAt m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart c e4 e6 r4 r6 mid.ifaceState.stack.ip
       m.ipLog m.ipEvents st)
-    (slots : ∀ i, ¬ IpLayerMoves.SlotOf (StackEffect.Tx.ipMem p.ip) mid.ifaceState.stack.ip.reasm.slots i .V4)
+    (closed : ∀ k r, (k, r) ∈ st.q.reasm → ¬ ∃ s d pr i, k = .v4 s d pr i)
     (waits : NoWait mid.ifaceState.stack.ip) (silent : mid.ifaceState.stack.link.owed_up_len = 0#usize)
     (owes : IpLayerQueue.Owes (StackEffect.Tx.ipMem p.ip) mid.ifaceState.stack.ip.host.icmp owed)
-    (icmp : ∀ f ∈ owed, byteAt f.bytes 0 / 16 = 4 ∧ byteAt f.bytes 9 = 1 ∧ f.nextHop.length = 4) :
+    (icmp : ∀ f ∈ owed, byteAt f.bytes 0 / 16 = 4 ∧ byteAt f.bytes 9 = 1 ∧ f.nextHop.length = 4)
+    (goes : ∀ f ∈ owed, ToNeighbour mid.ifaceState.stack.ip.host f) :
     ∃ entries calls, PublicDeviceOrder p.driver mid.dev entries calls out.dev ∧
       (∀ l, EgressLoopRun (recordingDevice p.driver) now p.tcp p.udp true udpEmpty (mid.recorded l)
         (out.recorded (l ++ entries)) before changed) ∧
       ∃ k ≤ owed.length, ((wroteIn calls).filter isIcmp4).map wire = (owed.take k).map (·.bytes) ∧
         (k = owed.length ∨ ∃ f, owed[k]? = some f ∧ f.bytes.length ∈ refusedIn calls) := by
-  have inv := ip.inv
-  have link := PublicLowerReached.bare_link reached.lower bare
-  obtain ⟨_, deviceMtu, -⟩ := link.outgoing_mtus
-  have mtu : c.mtu.val = mid.ifaceState.stack.link.device_mtu.val := by
-    rw [ip.mtu_eq_base, m.base.ipMtu, ← m.base.linkMtu]; exact deviceMtu.symm
-  have start : BareOwes owed mid.ifaceState.stack :=
-    { link := link.quiet, silent
-      ip :=
-        { owes := .same owes
-          gathers := slots
-          waits
-          clock := inv.nowBelowMax
-          payload := by
-            have four := inv.pmax.payload4
-            have six := inv.pmax.payload6
-            have most := inv.cfgOk.mtu_le
-            change mid.ifaceState.stack.ip.host.payload_max.1.val = _ at four
-            change mid.ifaceState.stack.ip.host.payload_max.2.val = _ at six
-            omega }
-      fits := fun f here =>
-        have ⟨version, protocol, hop⟩ := icmp f here
-        ⟨version, protocol, hop, mtu ▸ (inv.owedWire f (owes.unique inv.owed ▸ here)).1⟩ }
-  obtain ⟨entries, calls, order, again, left, ⟨sent, rfl, wrote⟩, refused⟩ := owed_loop run start
+  have gathers : GathersSix mid.ifaceState.stack.ip := fun j inside ⟨slot, ⟨slots, read, at_⟩, busy, version⟩ => by
+    obtain ⟨_, reasm⟩ := ip.inv.reasm
+    obtain ⟨_, _, rows⟩ := reasm.wf.memSlices
+    cases Library.ok_inj (rows.slots_ref.symm.trans read)
+    obtain ⟨long, rfl⟩ := List.getElem?_eq_some_iff.mp at_
+    have active : slots.val[j].phase.isActive = true := by
+      cases phase : slots.val[j].phase with
+      | Free => exact (busy phase).elim
+      | Held => exact absurd ((rows.held_iff j inside).mp phase) (ip.inv.holdNone ▸ inside.ne)
+      | _ => rfl
+    obtain ⟨_, held, -⟩ := (reasm.matchSlices _ _ read rows.memory_ref).2.1 j inside long active
+    exact (closed _ _ held ⟨_, _, _, _, by unfold IpLayerReassemble.keyOf; rw [version]⟩).elim
+  have start : BareOwes owed mid.ifaceState.stack := .of_reached reached bare silent gathers waits (.same owes) icmp
+  obtain ⟨entries, calls, order, again, left, ⟨sent, rfl, wrote⟩, refused⟩ := owed_loop run reached synced start goes
   refine ⟨entries, calls, order, again, sent.length, by simp, by simpa using wrote, ?_⟩
   rcases refused with rfl | ⟨f, first, here⟩
   · exact .inl (by simp)
   · exact .inr ⟨f, by simpa [List.getElem?_append_right, List.head?_eq_getElem?] using first, here⟩
-
-#print axioms owed_messages_written
 
 end StackAccept

@@ -25,7 +25,7 @@ theorem Began4.no_redirect (began : Began4 came q) (plain : Plain4 came) {k : Ke
     (joined : Reassembles r.fragments n body) : ¬ IsRedirect4 (reassembledEcn4 z.header n code ++ body) := by
   rintro ⟨icmp, first⟩
   have same := (began.reassembled held v4 finished.2.2 n code body).1
-  obtain ⟨began, all⟩ := began k r held v4
+  obtain ⟨began, all, -⟩ := began k r held v4
   obtain ⟨_, p, _, _, _, rfl, ⟨_, _, ihl, total, whole, _⟩, _⟩ := began z finished.2.2
   have width : (header4 p).length = v4Ihl p * 4 := by unfold header4; rw [List.length_take]; omega
   obtain ⟨long, kept⟩ := reassembledEcn4_octets (h := header4 p) (by omega) n code
@@ -66,8 +66,8 @@ def sendsOrRoutes : Whole.Ev → Prop
   | .send4 .. | .send6 .. | .out .. | .setGateway4 .. => True
   | _ => False
 
-/-- A native event takes no Redirect from the link. -/
-def TakesNoRedirect (c₀ : Config) (ev : IpNativeRoutedEv) : Prop := Plain4 (ipNativeRoutedBelow c₀ ev)
+/-- A native event takes no Redirect. -/
+def TakesNoRedirect (c₀ : Config) (ev : IpNativeRoutedEv) : Prop := Plain4 (ipNativeRoutedTakes c₀ ev)
 
 /-- A native event sends no message, and sets no default router. -/
 def SendsNothing (ev : IpNativeRoutedEv) : Prop := ∀ whole address, ev.rule = some (whole, address) → ¬ sendsOrRoutes whole
@@ -136,7 +136,7 @@ private theorem ipEvolvedStep_route4 {ev : IpEvolvedEv} (stored : ReasmNoRedirec
     | timeout _ ok =>
       obtain ⟨_, rfl⟩ := IpSettingStep.timeout_iff.1 step
       cases ok <;> exact fun _ member _ => member
-  | configuredOut => obtain ⟨_, _, _, _, _, rfl⟩ := step; exact fun _ member _ => member
+  | configuredOut => obtain ⟨_, _, _, _, _, _, rfl⟩ := step; exact fun _ member _ => member
   | configuredOutUnsent => obtain ⟨_, _, _, _, rfl⟩ := step; exact fun _ member _ => member
   | configuredExpire4 => obtain ⟨_, _, _, _, _, _, rfl⟩ := step; exact fun _ member _ => member
   | configuredReconfig6 =>
@@ -149,6 +149,9 @@ theorem ipNativeRoutedStep_route4 {ev : IpNativeRoutedEv} (stored : ReasmNoRedir
   cases ev with
   | evolved => exact ipEvolvedStep_route4 stored plain quiet step.1
   | orderedExpire4 => obtain ⟨_, _, _, _, _, _, rfl⟩ := step; exact fun _ member _ => member
+  | inHost =>
+    obtain ⟨start, _, move, rfl⟩ := step.inside
+    exact (takenStep_route4 (q := { start.state st.q with sent4 := [] }) stored plain (quiet _ _ rfl) move.step :)
   | routedRedirect4 _ k p link =>
     cases k with
     | none =>
@@ -165,7 +168,7 @@ theorem ReasmNoRedirect4.step {ev : IpNativeRoutedEv} (stored : ReasmNoRedirect4
     (step : IpNativeRoutedStep c₀ st ev st') : ReasmNoRedirect4 st'.q := by
   obtain ⟨came, began, before⟩ := stored
   exact ⟨_, ipNativeRoutedStep_began4 began step, fun p link input =>
-    (List.mem_append.mp input).elim (before p link) (plain p link)⟩
+    (List.mem_append.mp input).elim (before p link) fun new => plain p link (gathers4_taken c₀ ev new)⟩
 
 /-- Over a log that takes no Redirect, none is stored. -/
 theorem ipNativeRoutedRuns_stored {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
@@ -173,7 +176,7 @@ theorem ipNativeRoutedRuns_stored {e4₀ : List Cidr4} {g4 : List U32} {g6 : Lis
     (plain : ∀ ev ∈ log, TakesNoRedirect c₀ ev) : ReasmNoRedirect4 st.q :=
   ⟨_, ipNativeRoutedRuns_began4 runs, fun p link input => by
     obtain ⟨ev, inside, shown⟩ := List.mem_flatMap.mp input
-    exact plain ev inside p link shown⟩
+    exact plain ev inside p link (gathers4_taken c₀ ev shown)⟩
 
 /-- Over events that take no Redirect and send nothing, every IPv4 route after was there before. -/
 theorem ipNativeRoutedRuns_route4 {log : List IpNativeRoutedEv} (stored : ReasmNoRedirect4 st.q)

@@ -7,7 +7,7 @@ import StackProofs.Top.Glue.PollNetTraceReached
 
 /-! # IP has a deadline while a datagram waits for its rest
 
-`PublicReached.ip_deadline`: at a state public calls reach with IP's clock at 0 and a datagram of
+`PublicReached.ip_deadline`: at a state public calls reach with no time after 0 on IP's record and a datagram of
 which a fragment is missing, IP's log can still meet its RFC, and no longer can from some time on.
 
 `IpNativeUnifiedRel.takes_fragment`: an idle IP the calls reach takes a fragment, and waits. -/
@@ -26,12 +26,11 @@ variable {im : IpMemory} {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g
 
 /-- At time 0 nothing is late, and past some time the datagram that waits is. -/
 theorem IpNativeUnifiedRel.waiting_deadline (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h)
-    (zero : s.host.now.val = 0) (waits : s.reasm.earliest ≠ core.num.U64.MAX) :
+    (latest : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest l = 0) (waits : s.reasm.earliest ≠ core.num.U64.MAX) :
     (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).Recoverable l ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest l) ∧
       ∃ t, ¬ (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).Recoverable l t := by
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
   have inv := atSt.inv
-  have latest : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest l = 0 := atSt.now_eq.symm.trans zero
   have never (q : Whole.State) : ¬ q.Overdue 0 := fun ⟨_, _, _, _, late⟩ => Nat.not_lt_zero _ late
   constructor
   · rw [latest]
@@ -87,12 +86,12 @@ theorem PublicReached.ipRel (reached : PublicReached p state m) :
 
 /-- A datagram that waits at time 0 is a deadline of IP's log. -/
 theorem PublicReached.ip_deadline (reached : PublicReached p state m)
-    (zero : state.ifaceState.stack.ip.host.now = 0#u64)
+    (zero : (ipNativeRoutedRfc m.base.ipCfg [] [] [] publicInitialSix).latest m.ipLog = 0)
     (waits : state.ifaceState.stack.ip.reasm.earliest ≠ core.num.U64.MAX) :
     (ipNativeRoutedRfc m.base.ipCfg [] [] [] publicInitialSix).Recoverable m.ipLog
         ((ipNativeRoutedRfc m.base.ipCfg [] [] [] publicInitialSix).latest m.ipLog) ∧
       ∃ t, ¬ (ipNativeRoutedRfc m.base.ipCfg [] [] [] publicInitialSix).Recoverable m.ipLog t :=
-  reached.ipRel.1.waiting_deadline (congrArg UScalar.val zero) waits
+  reached.ipRel.1.waiting_deadline zero waits
 
 end Reached
 

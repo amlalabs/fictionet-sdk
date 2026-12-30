@@ -113,10 +113,10 @@ theorem owedOk_past {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List 
   by_cases six : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = true
   · exact ok6_keep c e4 e6 g4 g6 redir _ st paths f ready six
   · have four := Bool.eq_false_iff.mpr six
-    obtain ⟨⟨_, meaning⟩, -⟩ := ready.2.2.1 four
+    obtain ⟨⟨_, meaning⟩, -⟩ := ready.1.four four
     obtain ⟨s, d, t, key⟩ := key4_form f.bytes (ipv4Meaning_len meaning)
     refine ok4_keep c e4 e6 g4 g6 redir _ st paths f ready four s d t key ?_
-    have first := (ready.2.2.2 st paths).1
+    have first := (ready.2 st paths).1
     simp only [four, Bool.false_eq_true, ↓reduceIte, key] at first
     obtain ⟨y, chosen, is⟩ :=
       owedHop4 c e4 e6 g4 g6 redir st paths s d t _ first

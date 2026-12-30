@@ -82,4 +82,21 @@ theorem wrap_ipv4 {config : memory.Config} {defers : Prop} (called : LinkCalled 
     rw [framed_word (write_header_framed write), ← Library.ok_inj ((ether_type_eq _).symm.trans kind), hop] at ipv4
     exact absurd ipv4 (by simp only [etherTypeOf, ipv6_eq]; decide +kernel)
 
+/-- **The frame that `wrap` writes for a next hop of IPv4** is of IPv4. -/
+theorem wrap_ipv4_type {config : memory.Config} {defers : Prop} (called : LinkCalled config defers s)
+    (ethernet : s.medium = .Ethernet)
+    {request : fictionet_interface_packets.Frame U32} {header : fictionet_core.layer.Header fictionet_interface_frames.Device}
+    (answered : lm.layer.header s request = ok (.Now header, ready))
+    (ran : lm.layer.wrap ready now request out = ok (s_, out_)) {hop : Std.Array U8 4#usize} (to_ : request.next_hop = .V4 hop) :
+    word out_.val 12 = 0x0800 := by
+  obtain ⟨mac, prepared, _⟩ := send_to_of_header lm.mem answered
+  obtain ⟨_, chosen, medium⟩ := LinkLayerArp.ethernet_header_destination called.ready.2.1.1 ethernet prepared
+  have wrote := (wrap_to_destination lm.mem medium chosen now out).symm.trans ran
+  cases (wrap_resolved_effect lm.mem ready now request mac out (s_, out_)).mp wrote with
+  | bare ip => rw [medium] at ip; cases ip
+  | v4 _ _ kind write =>
+    rw [framed_word (write_header_framed write), ← Library.ok_inj ((ether_type_eq _).symm.trans kind), to_]
+    simp only [etherTypeOf, ipv4_eq]; decide +kernel
+  | v6 _ hop => rw [to_] at hop; cases hop
+
 end LinkLayerTop

@@ -1,6 +1,7 @@
 import StackProofs.Top.Accept.ChangedHeld
 import StackProofs.Top.Accept.MessagesBegin
 import StackProofs.Top.Accept.MessagesCounted
+import StackProofs.Top.Accept.NamedHeld
 import StackProofs.Top.Accept.NothingWaits
 import StackProofs.Top.Accept.ProgramOf
 import StackProofs.Top.Accept.ProgramTrace
@@ -59,7 +60,7 @@ theorem MessagesStand.back {D : Type} {driver : device.Device D} {state : (p.on 
 theorem MessagesStand.rested {o : Offsets} {s : Settings} {state : p.State} {r : Records} (stand : MessagesStand state m g)
     (reached : PublicReached p state m) (program : ProgramOf o s state g r) (model : HoldsSettings s m)
     (table : TcpTableReady p.tcp state.sockets.tcp) (given : GivenHeld state.ifaceState.cx g)
-    (names : UdpNamesHeld state g)
+    (names : UdpNamesHeld state g) (named : NamedHeld m g)
     (bare : s.medium = .Ip) (idle : g.idle = true) (whole : ∀ f ∈ g.got, word f.2 6 % 16384 = 0) :
     Rested g (min g.limit.val s.mtu.val) state m := by
   have medium := model.medium.symm.trans bare
@@ -68,8 +69,8 @@ theorem MessagesStand.rested {o : Offsets} {s : Settings} {state : p.State} {r :
   have settledAt := stand.changed.idle idle
   obtain ⟨polled, settled⟩ := Option.ne_none_iff_exists'.mp settledAt
   obtain ⟨silent, owes⟩ := nothing_waits reached link table (program.settled polled settled).2
-    (frames (List.forall_mem_map.mpr whole)).2.2
-  exact ⟨reached, medium, stand.ring, stand.changed.settled settledAt, given, frames, whole,
+    (frames (List.forall_mem_map.mpr whole)).2
+  exact ⟨reached, medium, stand.ring, stand.changed.settled settledAt, given, named.came, frames, whole,
     by rw [← program.limit]; exact Nat.min_le_left _ _, fun _ => names.port_free, silent, owes⟩
 
 #print axioms MessagesStand.start

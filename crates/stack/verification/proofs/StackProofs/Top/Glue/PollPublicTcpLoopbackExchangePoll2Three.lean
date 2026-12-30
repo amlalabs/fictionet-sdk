@@ -191,7 +191,7 @@ theorem bare_ip_loopback_three_tcp_poll2
   obtain ⟨ip2, synAckFrame, d2, hFin, hQuiet2, hFLen, hEnc2, hIhl2, hTot2, hTos2, hId2, hDf2,
       hMf2, hOff2, hTtl2, hPr2, hSrc2, hDst2, hOpts2, hPay2⟩ := hEgress
   let iface2 : ifaceOn! lm im :=
-    { p1.iface1 with stack := { p1.iface1.stack with ip := ip2, turn := .Second } }
+    { p1.iface1 with local_turns := 0#u8, stack := { p1.iface1.stack with ip := ip2, turn := .Second } }
   have hPoll2 :=
     bare_ip_loopback_poll_synced p1.iface1 p1.iface1 p1.iface1 iface2
       ⟨[p1.synFrame], none⟩ ⟨[], none⟩ ⟨[synAckFrame], none⟩ p1.ss1 _ ssRx ssEgress ss2

@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.Queue.OwedRecheck
 import IpLayer.Lemmas.Host.StaticRouteSelection
 import Ipv4Rejoin
 import IpLayer.Lemmas.Host.SendsFrom4
@@ -72,8 +73,8 @@ theorem redirect_held_inv
           redirect4_set := true, redirect4_gw := gw, redirect4_router := router } }
       { q with
           paths := { q.paths with routes := routes }
-          owed := q.owed.map (redirFrame back ⟨false, natBytes 4 qsrc.val, natBytes 4 qdst.val, qtos.val⟩
-            (natBytes 4 gw.val)) } :=
+          owed := moveOwed (redirFrame back ⟨false, natBytes 4 qsrc.val, natBytes 4 qdst.val, qtos.val⟩
+            (natBytes 4 gw.val)) q.owed } :=
   IpInvFrame.inv_frame hinv [.last4, .icmpQueue, .icmpBytes, .icmpStart, .icmpLen, .last4Until, .redirect4Src,
         .redirect4Dst, .redirect4Tos, .redirect4Set, .redirect4Gw, .redirect4Router] [.paths, .owed]
       (by ip_frame_same [hredirPost.count_eq, hredirPost.size_eq])
@@ -85,10 +86,7 @@ theorem redirect_held_inv
         case redirGateway => exact fun _ => ⟨hgw4, hgw_nb⟩
         case redirStands => exact fun _ => stands
         case owed => exact hredirPost.owes
-        case owedOk =>
-          exact fun f' hf' => by
-              obtain ⟨f, hf, rfl⟩ := List.mem_map.mp hf'
-              exact hredirPost.owed_ok f hf
+        case owedOk => exact hinv.owedOk.moved hp' hredirPost.owed_ok
         case paths => exact hp'
         case pmtu => exact hinv.pmtu)
 
@@ -261,6 +259,9 @@ theorem handle_redirect_spec
                let b1 ← Host.is_direct4 mem s.host q_src q_dst
                if b1 then ok s.host
                else
+                 let b5 ← v4.Host.any_ip_ours4 mem s.host q_dst
+                 if b5 then ok s.host
+                 else
                  let o ← Host.next_hop4_for_at mem s.host q_src q_dst q_tos s.host.now
                  match o with
                  | none => ok s.host
@@ -489,7 +490,7 @@ theorem handle_redirect_spec
       simp only [Bool.false_eq_true, ↓reduceIte, hbon, htop, hnib, hlow, decide_false, Bool.or_false, hbb, hself, hsends, hown, hqtos, hs0, hs1, hs2, hs3,
         hd0, hd1, hd2, hd3, lift, bind_ok]
       rw [hours]
-      simp only [↓reduceIte, hbdir, bind_ok, qsrc, qdst]
+      simp only [↓reduceIte, hbdir, hinv.none_taken4, Bool.false_eq_true, bind_ok, qsrc, qdst]
     cases bdir with
     | true =>
       refine hrefuse (by rw [hstep_dir]; rfl) fun hacc => ?_
@@ -556,8 +557,8 @@ theorem handle_redirect_spec
               redirect4_src := qsrc, redirect4_dst := qdst, redirect4_tos := qtos,
               redirect4_set := true, redirect4_gw := gw, redirect4_router := c.gateway4 }
           let st' : HostPaths := { q.paths with routes := [⟨kq, natBytes 4 gw.val, some (natBytes 4 c.gateway4.val)⟩] }
-          let owed' : List StackBoundary.Frame := q.owed.map
-            (redirFrame back ⟨false, natBytes 4 qsrc.val, natBytes 4 qdst.val, qtos.val⟩ (natBytes 4 gw.val))
+          let owed' : List StackBoundary.Frame := moveOwed
+            (redirFrame back ⟨false, natBytes 4 qsrc.val, natBytes 4 qdst.val, qtos.val⟩ (natBytes 4 gw.val)) q.owed
           have hp' : PathsInv c (redirOf h') st' := by
             refine ⟨hinv.paths.1, hinv.paths.2.1, ?_, ?_⟩
             · intro e he
@@ -608,9 +609,9 @@ theorem handle_redirect_spec
               rw [Nat.div_div_eq_div_mul] at multi; exact multi
             · exact UScalar.eq_of_val_eq (natBytes4_inj _ _ (u32_lt _) (u32_lt _) same)
           have hrerouted : Rerouted (hostOf c e4 e6 g4 g6) st' q.owed owed' := by
-            refine rerouted_map _ _ _ _ (fun f hf => ?_)
+            refine rerouted_moved _ _ _ _ (fun f hf => ?_)
             refine ⟨by rw [redirFrame_bytes], by rw [redirFrame_tos], Or.inr ?_⟩
-            have hfh := ((hok22 f hf).2.2.2 st' (by rw [← hredir_h']; exact hp')).1
+            have hfh := ((hok22 f hf).2 st' (by rw [← hredir_h']; exact hp')).1
             simp only [redirFrame_bytes] at hfh
             unfold Whole.frameKey
             exact hfh
@@ -666,7 +667,7 @@ theorem v4_handle_redirect_moves {sender : U32} {message : Slice U8}
   answer_steps
   all_goals first
     | exact .same rfl rfl ⟨rfl, rfl⟩
-    | (refine ⟨rfl, Nat.le_refl _, Nat.le_max_left _ _, .inl ⟨rfl, rfl⟩, rfl,
+    | (refine ⟨rfl, Nat.le_refl _, Nat.le_max_left _ _, .inl ⟨rfl, rfl⟩, rfl, rfl,
          .inr ?quoted, .inr ?quoted⟩
        refine fun redirect learned => ?_
        simp only [IpLayerHost.redirOf, ↓reduceIte, Option.some.injEq] at learned

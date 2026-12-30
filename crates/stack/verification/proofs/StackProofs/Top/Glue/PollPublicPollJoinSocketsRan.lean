@@ -105,8 +105,8 @@ theorem PublicPollAt.tcpStepped {next : p.TcpTable} (at_ : PublicPollAt p before
     rw [tcpAtMtu_self mtu]; exact live
   · have udp := at_.udp.withTcp next
     exact { udp with }
-  · obtain ⟨lower, ip, _, udp, crossed, H, log, written, linked, merge, answered⟩ := at_.crossed
-    refine ⟨lower, ip, live.1.1, udp, crossed, _, log, written, ?_, .first items merge ?_ ?_,
+  · obtain ⟨lower, ip, _, udp, stays, crossed, H, log, written, linked, merge, answered⟩ := at_.crossed
+    refine ⟨lower, ip, live.1.1, udp, stays, crossed, _, log, written, ?_, .first items merge ?_ ?_,
       answered.on_first (above_only_lifted above _ _ _ _ _ _)⟩
     · constructor
       · rw [linked.1, came_append, (above_only_lifted above _ _ _ _ _ _).1, List.append_nil]

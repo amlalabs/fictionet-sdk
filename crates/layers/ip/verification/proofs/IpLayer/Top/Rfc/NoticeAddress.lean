@@ -104,8 +104,8 @@ theorem ip_arrive_moves (laws : MemLaws mem) {below : fictionet_interface_packet
     obtain ⟨_, first, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨_, next, ran⟩ := Library.bind_ok_inv ran
     cases Library.ok_inj ran
-    exact ⟨(LinkMoves.before (.of_host (b := { ip with host := h }) (host_link_parameters_moves link) rfl)
-      (ip_router6_moves first)).after
+    exact ⟨(LinkMoves.sized (payload_max := h.payload_max) (.before
+      (.of_host (b := { ip with host := h }) (host_link_parameters_moves link) rfl) (ip_router6_moves first))).after
       (ip_lower_progress_moves next), rfl, IpEffect.ip_lower_progress_timed next⟩
 
 end IpLayerMoves

@@ -200,7 +200,7 @@ theorem publicJoined_deliver (spec : PublicIpSpec p) (linkMtu : m.base.linkCfg.d
             fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLearnsNoLesson.learned]
         obtain ⟨low, refused, kept⟩ := chain_arrive_untaught (publicNet_lawful spec linkMtu cap).unlessoned
           (publicNet_answers spec linkMtu cap).unlessoned (publicTransports_lawful udpLaws)
-          (fun inv here => ⟨(publicNet_hands linked).unlessoned _ _ _ inv here,
+          (fun inv here => ⟨(publicNet_hands publicIp_reads linked PublicLinkSince.related).unlessoned _ _ _ inv here,
             (deliver_frame_tells ran first ⟨_, _, network, .inl rfl⟩).1⟩)
           s.stack.last_now rfl { bytes := frame } trivial at_ network pairRan
           (transports_arrive_ne_held PTcp PUdp pairRan)

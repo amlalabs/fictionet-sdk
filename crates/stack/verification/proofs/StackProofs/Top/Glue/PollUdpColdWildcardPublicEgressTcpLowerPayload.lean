@@ -1,10 +1,10 @@
+import IpLayer.Top.HeaderForm
 import TcpLayer.Effect.Tcp.LayerPrepare
 import TcpLayer.Effect.Tcp.SendOfOwed
 import TcpLayer.Effect.Tcp.SendOfWith
 import UdpLayer.Lemmas.Sim.Emit
 import StackProofs.Top.Glue.PollTransportMatch
 import IpLayer.Top.Pads
-import IpLayer.Top.NotOwnAnswer6
 
 /-! # The length TCP asks of IP, read from a ready IP header
 
@@ -23,39 +23,6 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 variable {im : IpMemory} {T B G C O : Type}
-
-private theorem header_to_len {send : IpSend U32 Unit} {len : Usize} {most : U32}
-    {hop : Option addresses.Address} {hd : layer.Header (Frame U32)}
-    (header : header_to send len most hop = ok (.Now hd)) : hd.len = len := by
-  cases (IpEffect.header_to_effect _ _ _ _ _).mp header with
-  | now _ _ _ => rfl
-
-private theorem header4_len {host : _} {rq : IpSend U32 Unit} {dst : U32}
-    {hop : Option addresses.Address} {hd : layer.Header (Frame U32)}
-    (run : Host.header4 (ipMem im) host rq dst hop = ok (.Now hd)) : hd.len = v4.HEADER := by
-  obtain ⟨_, _, read⟩ := IpEffect.header4_run (ipMem im) run
-  exact header_to_len read
-
-/-- A ready IP header is at least the 20 octets of a plain IPv4 header. -/
-theorem ip_ready_header_least_length {host : _} {rq : IpSend U32 Unit} {hd : layer.Header (Frame U32)}
-    (ready : Host.header_for (ipMem im) host rq = ok (.Now hd)) : 20 ≤ hd.len.val := by
-  have four : 20 ≤ (v4.HEADER : Usize).val := by unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; scalar_tac
-  have six : 20 ≤ (v6.HEADER : Usize).val := by unfold v6.HEADER fictionet_proto_ip.ipv6.HEADER; scalar_tac
-  cases (IpEffect.header_for_effect (ipMem im) _ _ _).mp ready with
-  | unspecified _ _ _ _ _ _ route | held _ _ _ _ _ _ route =>
-    cases route with
-    | routed _ _ _ _ _ header => rw [header4_len header]; exact four
-  | anyIp _ _ _ _ _ _ _ header =>
-    cases (IpEffect.header_any_ip4_effect (ipMem im) _ _ _ _ _).mp header with
-    | routed _ _ _ _ _ header => rw [header4_len header]; exact four
-  | v6 _ _ header => rw [header_to_len header]; exact six
-  | v6Refused _ found =>
-    cases (IpEffect.hop6_for_effect (ipMem im) _ _ _ _).mp found with
-    | refused route =>
-      cases (IpEffect.route6_for_effect (ipMem im) _ _ _ _).mp route with
-      | checked _ _ _ _ _ _ _ pick =>
-        cases pick with
-        | lookup _ _ lookup => cases lookup with | later _ _ turned => exact absurd turned IpLayerTop.notOwnAnswer6_ne_now
 
 private theorem send_of_with_request {net : fictionet_proto_tcp.segment.Network} {len : Usize} {tos : U8}
     {hop : Option U8} {request : IpSend U32 Unit}
@@ -112,7 +79,7 @@ theorem tcp_unit_payload_of_ready {mem : fictionet_layer_tcp.memory.Memory T B G
     (ready : Host.header_for (ipMem im) ip.host unit.requested = ok (.Now hd)) :
     unit.requested.payload.val = unit.len.val := by
   have length := (tcp_unit_request prepared).1
-  have least := ip_ready_header_least_length ready
+  have least := IpLayerTop.header_least ready
   obtain ⟨_, _, bytes⟩ := IpLayerPads.header_shape (ipMem im) ip _ _ ready
   have cap : hd.requested.bytes.val ≤ 4294967295 := by scalar_tac
   have top : (UScalar.cast .Usize core.num.U32.MAX).val = 4294967295 := by
@@ -129,7 +96,6 @@ theorem tcp_unit_payload_of_ready {mem : fictionet_layer_tcp.memory.Memory T B G
     rw [← Library.ok_inj length, UScalar.cast_val_eq]
     exact Nat.mod_eq_of_lt (by change _ < 2 ^ 32; omega)
 
-#print axioms ip_ready_header_least_length
 #print axioms tcp_unit_payload_of_ready
 
 end StackGlue.Poll

@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollNetTraceIpUnit
 import StackProofs.Top.Glue.PollPublicPollJoinLinkPlaced
 import StackProofs.Top.Glue.PollPublicPollJoinState
 import StackProofs.Top.Glue.PollPublicPollJoinNoUnit
+import StackProofs.Top.Glue.PollPublicSentBy
 
 /-! # What a step of a poll leaves of the messages IP owes
 
@@ -32,9 +33,6 @@ theorem PublicBookStill.same {m next : PublicModel p} (base : next.base = m.base
     (ipLog : next.ipLog = m.ipLog := by rfl) (ipEvents : next.ipEvents = m.ipEvents := by rfl)
     (linkLog : next.linkLog = m.linkLog := by rfl) : PublicBookStill m next :=
   ⟨base, owed, ipLog, .same ipEvents, .same linkLog⟩
-
-/-- IP sent no message it owed. -/
-def PublicSentStill (m next : PublicModel p) : Prop := ipOwedOutputs next.ipLog = ipOwedOutputs m.ipLog
 
 theorem PublicPollRan.weaken {a b : p.State} {m : PublicModel p} {d d' : List (PublicDeviceEvent p.D) → Prop}
     {e e' : PublicModel p → Prop} (ran : PublicPollRan (T := T) (told := told) p a b m d e) (device : ∀ x, d x → d' x)

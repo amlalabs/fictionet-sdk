@@ -47,7 +47,8 @@ def JudgedStep (c₀ : Config) (st : IpEvolvedState) (e : IpNativeRoutedEv) (st'
 
 /-- An event about no packet to be judged is accounted for. -/
 theorem judgedStep_plain (step : IpNativeRoutedStep c₀ st e st')
-    (plain : ∀ ev, wholeEvent e = some ev → plainEvent ev = true) (quiet : e.leavesRoute = false := by rfl) : JudgedStep c₀ st e st' :=
+    (plain : ∀ ev, wholeEvent e = some ev → plainEvent ev = true) (quiet : Orderly st e := by exact ⟨rfl, rfl, nofun⟩) : JudgedStep
+        c₀ st e st' :=
   ⟨step, fun _ _ => controlled_plain step plain quiet⟩
 
 /-- The steps of a judged run are steps of the rules. -/
@@ -56,16 +57,18 @@ theorem steps_of_judged {es : List IpNativeRoutedEv} (run : Machines.Rfc.Runs (�
   runs_step_imp And.left run
 
 /-- The event is about no packet to be judged (`plainEvent`), or is none of the rules' own, and no packet it sends leaves a
-route. -/
+route, nor is it a fragment that crossed inside the host, nor a change of the settings. -/
 def unjudged (e : IpNativeRoutedEv) : Bool :=
-  !e.leavesRoute && (wholeEvent e).all plainEvent
+  !(e.leavesRoute || e.partInside || e.settingClock.isSome) && (wholeEvent e).all plainEvent
 
 theorem plain_of_unjudged (about : unjudged e = true) : ∀ ev, wholeEvent e = some ev → plainEvent ev = true := by
   intro ev is_
   simpa [is_] using (Bool.and_eq_true_iff.mp about).2
 
-theorem quiet_of_unjudged (about : unjudged e = true) : e.leavesRoute = false := by
-  simpa using (Bool.and_eq_true_iff.mp about).1
+theorem quiet_of_unjudged (about : unjudged e = true) : Orderly st e := by
+  have quiet := (Bool.and_eq_true_iff.mp about).1
+  simp only [Bool.not_eq_true', Bool.or_eq_false_iff] at quiet
+  exact ⟨quiet.1.1, quiet.1.2, fun t is_ => by simp [is_] at quiet⟩
 
 /-- A run of events about no packet to be judged is one of judged steps. -/
 theorem runs_judged {es : List IpNativeRoutedEv} (run : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es st')

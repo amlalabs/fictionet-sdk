@@ -13,8 +13,8 @@ namespace IpLayerDropTo
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- The queue keeps unchanged IPv4 frames, and rechecks each retained IPv6
-packet's saved source and current route. -/
-def revalidate_frame6 (gateway : U128) (addresses : Addresses6)
+packet's saved source and current route. The rest of a datagram that has `begun` to leave keeps the hop it had. -/
+def revalidate_frame6 (gateway : U128) (addresses : Addresses6) (begun : Bool)
     (packet : StackBoundary.Frame) : Option StackBoundary.Frame :=
   if packet.nextHop.length = 4 then some packet
   else if 40 ≤ packet.bytes.length ∧ v6Version packet.bytes = 6 then
@@ -22,10 +22,16 @@ def revalidate_frame6 (gateway : U128) (addresses : Addresses6)
     let destination : U128 := ⟨BitVec.ofNat 128 (v6Dst packet.bytes)⟩
     if (source = 0#u128 ∧ destination = mld.ALL_MLDV2_ROUTERS) ∨
         addresses.held.any (fun address => decide (address.address = source)) = true then
-      (hop6Of gateway addresses destination).map fun hop =>
-        { packet with nextHop := natBytes 16 hop.val }
+      if begun then some packet else (hop6Of gateway addresses destination).map fun hop =>
+          { packet with nextHop := natBytes 16 hop.val }
     else none
   else none
+
+/-- The rest of a datagram that has begun to leave stays as it is, if it stays. -/
+theorem revalidate_frame6_begun {gateway : U128} {addresses : Addresses6} {f left : StackBoundary.Frame}
+    (stays : revalidate_frame6 gateway addresses true f = some left) : left = f := by
+  unfold revalidate_frame6 at stays
+  grind
 
 /-- The IPv6 recheck, by the sources the host sends from and the routes it chooses. -/
 theorem recheck6_reads {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
@@ -34,16 +40,16 @@ theorem recheck6_reads {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     (sendsRun : ∀ source, Host.sends_from6 mem host source = ok (sends source))
     (routed : ∀ destination, Host.next_hop6_at mem host destination now =
       ok ((route destination).map fun hop => .V6 (core.num.U128.to_be_bytes hop))) :
-    NativeOwedCheckReads mem .V6 now (fun packet =>
+    NativeOwedCheckReads mem .V6 now (fun begun packet =>
       if packet.nextHop.length = 4 then some packet
       else if 40 ≤ packet.bytes.length ∧ v6Version packet.bytes = 6 then
         let source : U128 := ⟨BitVec.ofNat 128 (v6Src packet.bytes)⟩
         let destination : U128 := ⟨BitVec.ofNat 128 (v6Dst packet.bytes)⟩
         if (source = 0#u128 ∧ destination = mld.ALL_MLDV2_ROUTERS) ∨ sends source = true then
-          (route destination).map fun hop => { packet with nextHop := natBytes 16 hop.val }
+          if begun then some packet else (route destination).map fun hop => { packet with nextHop := natBytes 16 hop.val }
         else none
       else none) host := by
-  intro hop packet
+  intro begun hop packet
   rw [nativeOwedFrameDecision_frame]
   cases hop with
   | V4 octets => exact ⟨_, rfl, by simp [addrOf]⟩
@@ -63,11 +69,15 @@ theorem recheck6_reads {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
       simp only [long, version, and_self, ↓reduceIte, sendsRun, routed]
       by_cases special : read.source = 0#u128 ∧ read.destination = mld.ALL_MLDV2_ROUTERS
       · simp only [special, and_self, true_or, ↓reduceIte, bind_ok]
-        exact ⟨_, rfl, by simp [Function.comp_def, (addrOf_v6 _).2]⟩
+        cases begun
+        · exact ⟨_, rfl, by simp only [Bool.false_eq_true, ↓reduceIte, Option.map_map, Function.comp_def, (addrOf_v6 _).2]⟩
+        · exact ⟨_, rfl, rfl⟩
       · simp only [special, false_or, ↓reduceIte, bind_ok]
         cases sends read.source
         · exact ⟨none, rfl, rfl⟩
-        · exact ⟨_, rfl, by simp [Function.comp_def, (addrOf_v6 _).2]⟩
+        cases begun
+        · exact ⟨_, rfl, by simp only [Bool.false_eq_true, ↓reduceIte, Option.map_map, Function.comp_def, (addrOf_v6 _).2]⟩
+        · exact ⟨_, rfl, rfl⟩
 
 /-- The native recheck is `revalidate_frame6` where no static route is installed. -/
 theorem revalidate_frame6_reads

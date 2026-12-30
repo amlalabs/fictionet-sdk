@@ -98,7 +98,7 @@ theorem SlotMatches.placed_nonfirst4
     have hblen0 : slotBase r0.data_max.val atIdx.val + 128 ≤ bs0.val.length := by
       have hfit := hsl0.memory_fit; simp only [Slice.length] at hfit
       have hsb : (atIdx.val + 1) * slotBytesNat r0.data_max.val ≤ bs0.val.length :=
-        Nat.le_trans (Nat.mul_le_mul_right _ hat_lt0) hfit
+        Nat.le_trans (Nat.mul_le_mul_right _ hat_lt0) (Nat.le_of_add_right_le hfit)
       rw [Nat.add_mul, Nat.one_mul] at hsb
       have hceil : ceilDiv8 r0.data_max.val = r0.data_max.val / 8 := by unfold ceilDiv8; omega
       unfold slotBytesNat at hsb; unfold slotBase slotBytesNat; omega

@@ -1,4 +1,5 @@
 import StackProofs.Top.Accept.IpRulesOfCode
+import StackProofs.Top.Accept.IpTimes
 import StackProofs.Top.Accept.RecordsOf
 import StackProofs.Top.Accept.SettingsKept
 import StackProofs.Top.Control.PublicRecord
@@ -27,10 +28,13 @@ theorem ip_controlled (reached : PublicReached p state m) (records : RecordsOf n
   exact ⟨st, run.control.any_start, trivial⟩
 
 /-- `RecordsHold.ipLeft`, of the records `r`. -/
-theorem ip_left (reached : PublicReached p state m) (records : RecordsOf n m r) (holds : HoldsSettings s m) :
+theorem ip_left (reached : PublicReached p state m) (records : RecordsOf n m r) (holds : HoldsSettings s m) {now : Nat}
+    (times : IpTimes s r.ipLog now) :
     LeftOnly (ipRules s) RfcFormIpReading.ipReading (IpBusy s.ip (ipStart s)) r.ipLog r.ipEvents := by
+  have rise := times.rise
   unfold ipStart
+  rw [ipRules_code, holds.ip, records.ipLog] at rise
   rw [ipRules_code, holds.ip, records.ipLog, records.ipEvents]
-  exact reached.ip_left
+  exact reached.ip_left rise
 
 end StackAcceptJoin

@@ -13,6 +13,7 @@ import StackProofs.Effect.Tx.PrepareTcpIp
 import StackProofs.Effect.Tx.SendTcpIp
 import StackProofs.Effect.Tx.SendTcpEth
 import StackProofs.Effect.Tx.PrepareTcpEth
+import StackProofs.Top.Glue.InsideSockets
 import StackProofs.Top.Glue.PollTcpStepNumbers
 
 /-! # The TCP half of the socket set through egress -/
@@ -63,7 +64,7 @@ theorem EgressTcpPolled.marks {a : ifaceOn! lm im} {x y : Socks}
     fun _ same => ⟨touched same, .of_rows (by rw [host])⟩⟩
 
 /-- The sockets as the end of the turn of TCP marks them. -/
-private abbrev touched (ss : Socks) : Socks := { ss with tcp := { ss.tcp with touched := true } }
+abbrev touched (ss : Socks) : Socks := { ss with tcp := { ss.tcp with touched := true } }
 
 private theorem EgressTcpPolled.trans_touched {a b c : ifaceOn! lm im} {x y z : Socks}
     (first : EgressTcpPolled tcp a x b (touched y)) (second : EgressTcpPolled tcp b y c (touched z)) :
@@ -78,66 +79,97 @@ variable (tcpRows : RowsLawful
   tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
 include tcpRows
 
+/-- TCP had a segment ready, so its table was not at rest. -/
+private theorem offered_polled {set : Socks} {tick : U64} {unit} {host last : fictionet_layer_tcp.Tcp TM B G C O}
+    (low : tick.val < fictionet_layer_tcp.seq.FAR.val / 2)
+    (offered : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+      tcp.fictionet_layer_tcpmemoryMemoryInst set.tcp.host tick = ok (some unit, host))
+    {ready : Bool} (calls : TcpEgressCalls tcp.fictionet_layer_tcpmemoryMemoryInst tick set.tcp.host false last ready) :
+    TcpSocketsPolled tcp tick set.tcp { set.tcp with host := last, touched := true } :=
+  .of_host rfl rfl rfl calls.numbered calls.chosen id (fun start => by cases (start.prepare tcpRows low offered).1)
+    fun _ same => nomatch same
+
+/-- The segment that TCP had ready stays inside the host, where the sockets hear of it. -/
+private theorem inside_polled {self self' : ifaceOn! lm im} {set set' : Socks} {tick : U64} {unit} {plan : tx.IpPlan}
+    {host : fictionet_layer_tcp.Tcp TM B G C O} {went : iface.Went} (low : tick.val < fictionet_layer_tcp.seq.FAR.val / 2)
+    (offered : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+      tcp.fictionet_layer_tcpmemoryMemoryInst set.tcp.host tick = ok (some unit, host))
+    (back : StackEffect.Iface.TurnBackTcp tcp udp self { set with tcp := { set.tcp with host := host } } plan went self' set')
+    (clock : self.stack.last_now = tick) :
+    TcpSocketsPolled tcp tick set.tcp (touched set').tcp := by
+  have calls := TcpEgressCalls.nil (initiallyPrepared := false) |>.prepared offered
+  cases back with
+  | full => exact offered_polled tcpRows low offered calls
+  | sent _ _ emitted delivered rest =>
+    cases emitted with
+    | wrote _ _ emitted =>
+      refine (offered_polled tcpRows low offered (calls.emitted (clock ▸ emitted))).trans
+        (((socket_heard_tcp_polled tcpRows (Nat.le_of_eq (congrArg _ clock.symm)) (InsideRun.sockets
+          ((StackEffect.Tx.deliver_local_packet_run delivered).trans rest.run))).trans ?_).of_touched)
+      exact .of_host rfl rfl rfl (fun _ => .refl _) (fun _ _ => .refl _) id id fun _ same => nomatch same
+
 theorem tcp_step_polled {isIp : Bool} {s s' : ifaceOn! lm im} {dev dev' : D} {set set' : Socks}
     {went : iface.Went}
     (step : iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp s now dev set = ok (went, s', dev', set')) :
     EgressTcpPolled tcp s set s' (touched set') := by
-  refine ⟨(tcp_step_keeps_udp isIp driver tcp udp step).2, fun bound => ?_⟩
+  refine ⟨tcp_step_keeps_clock step, fun bound => ?_⟩
   have low := stack_time_low bound
-  have numbers := (tcp_step_numbered · step)
-  have chosen := ((tcp_step_calls isIp driver tcp udp step).1.choose_spec.chosen · ·)
   unfold iface.egress.InterfaceOf.tcp_step at step
   cases isIp with
   | true =>
     simp only [↓reduceIte] at step
-    obtain ⟨⟨tis, _, host⟩, prepared, step⟩ := Library.bind_ok_inv step
+    obtain ⟨⟨_, _, _⟩, prepared, step⟩ := Library.bind_ok_inv step
     simp only [uncurry_apply_pair] at step
+    have calls := prepare_tcp_ip_calls prepared
     cases StackEffect.Tx.PrepareTcpIp.of_run prepared with
     | idle native =>
-      simp only [ok.injEq, Prod.mk.injEq] at step
-      obtain ⟨-, -, -, rfl⟩ := step
-      exact .of_host rfl rfl rfl numbers chosen id (fun start => (start.prepare tcpRows low native).2)
+      cases Library.ok_inj step
+      exact .of_host rfl rfl rfl calls.numbered calls.chosen id (fun start => (start.prepare tcpRows low native).2)
         fun _ same => nomatch same
-    | later native _ _ _ | never native _ _ =>
-      simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step
-      exact .of_host rfl rfl rfl numbers chosen id (fun start => by cases (start.prepare tcpRows low native).1)
-        fun _ same => nomatch same
-    | emit native _ _ =>
-      suffices fields : set'.tcp.count = set.tcp.count ∧ set'.tcp.entries = set.tcp.entries ∧
-          set'.tcp.pending = set.tcp.pending ∧ set'.tcp.now = set.tcp.now from
-        .of_host fields.1 fields.2.1 fields.2.2.1 numbers chosen fields.2.2.2.trans (fun start => by
-          cases (start.prepare tcpRows low native).1) fun _ same => nomatch same
+    | later native | never native => cases Library.ok_inj step; exact offered_polled tcpRows low native calls
+    | inside native =>
+      obtain ⟨⟨_, _, _⟩, turned, step⟩ := Library.bind_ok_inv step
+      cases Library.ok_inj step
+      exact inside_polled tcpRows low native (.of_run turned) rfl
+    | emit native =>
       obtain ⟨⟨_, _, _, _⟩, sent, step⟩ := Library.bind_ok_inv step
-      simp only [uncurry_apply_pair] at step
       cases StackEffect.Tx.SendTcpIp.of_run sent with
-      | refused _ =>
-        split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step; exact ⟨rfl, rfl, rfl, rfl⟩)
-      | sent _ _ _ =>
-        split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step; exact ⟨rfl, rfl, rfl, rfl⟩)
+      | refused _ => cases Library.ok_inj step; exact offered_polled tcpRows low native calls
+      | sent _ emitted _ =>
+        cases Library.ok_inj step
+        exact offered_polled tcpRows low native (calls.trans (emit_tcp_ip_calls emitted).choose_spec)
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at step
-    obtain ⟨⟨tis, _, host⟩, prepared, step⟩ := Library.bind_ok_inv step
+    obtain ⟨⟨_, _, _⟩, prepared, step⟩ := Library.bind_ok_inv step
     simp only [uncurry_apply_pair] at step
+    have calls := prepare_tcp_eth_calls prepared
     cases StackEffect.Tx.PrepareTcpEth.of_run prepared with
     | idle native =>
-      simp only [ok.injEq, Prod.mk.injEq] at step
-      obtain ⟨-, -, -, rfl⟩ := step
-      exact .of_host rfl rfl rfl numbers chosen id (fun start => (start.prepare tcpRows low native).2)
+      cases Library.ok_inj step
+      exact .of_host rfl rfl rfl calls.numbered calls.chosen id (fun start => (start.prepare tcpRows low native).2)
         fun _ same => nomatch same
     | later native | never native | unresolved native | refused native =>
-      simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step
-      exact .of_host rfl rfl rfl numbers chosen id (fun start => by cases (start.prepare tcpRows low native).1)
-        fun _ same => nomatch same
+      cases Library.ok_inj step; exact offered_polled tcpRows low native calls
+    | inside native =>
+      obtain ⟨⟨_, _, _⟩, turned, step⟩ := Library.bind_ok_inv step
+      cases Library.ok_inj step
+      exact inside_polled tcpRows low native (.of_run turned) rfl
     | emit native =>
-      suffices fields : set'.tcp.count = set.tcp.count ∧ set'.tcp.entries = set.tcp.entries ∧
-          set'.tcp.pending = set.tcp.pending ∧ set'.tcp.now = set.tcp.now from
-        .of_host fields.1 fields.2.1 fields.2.2.1 numbers chosen fields.2.2.2.trans (fun start => by
-          cases (start.prepare tcpRows low native).1) fun _ same => nomatch same
       obtain ⟨⟨_, _, _, _⟩, sent, step⟩ := Library.bind_ok_inv step
-      simp only [uncurry_apply_pair] at step
       cases StackEffect.Tx.SendTcpEth.of_run sent with
-      | refused _ | sent _ _ _ =>
-        split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step; exact ⟨rfl, rfl, rfl, rfl⟩)
+      | refused _ => cases Library.ok_inj step; exact offered_polled tcpRows low native calls
+      | sent _ emitted _ =>
+        cases Library.ok_inj step
+        exact offered_polled tcpRows low native (calls.trans (emit_tcp_eth_calls emitted).choose_spec)
+
+theorem udp_step_tcp_polled {isIp : Bool} {s s' : ifaceOn! lm im} {dev dev' : D} {set set' : Socks}
+    {went : iface.Went}
+    (step : iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp s now dev set = ok (went, s', dev', set')) :
+    EgressTcpPolled tcp s set s' set' :=
+  have ⟨_, heard⟩ := udp_step_sockets step
+  have polled := socket_heard_tcp_polled (reads := s.stack.last_now) tcpRows
+    (Nat.le_of_eq (congrArg _ (udp_step_keeps_clock step).symm)) heard
+  ⟨udp_step_keeps_clock step, fun _ => polled⟩
 
 private theorem tcp_turn_run_polled {isIp udpMay : Bool} {s s' : ifaceOn! lm im} {dev dev' : D}
     {set set' : Socks} {sent finalSent : Bool} {went : iface.Went}
@@ -152,16 +184,14 @@ private theorem tcp_turn_run_polled {isIp udpMay : Bool} {s s' : ifaceOn! lm im}
     exact (tcp_step_polled tcpRows step).trans_touched
       (EgressTcpPolled.trans (by exact .marks rfl rfl rfl rfl id id) ih)
 
-omit tcpRows in
 theorem udp_turn_run_polled {isIp tcpDue : Bool} {s s' : ifaceOn! lm im} {dev dev' : D}
     {set set' : Socks} {sent finalSent : Bool} {went : iface.Went}
     (run : UdpTurnRun isIp driver tcp udp now tcpDue s dev set sent s' dev' set' finalSent went) :
     EgressTcpPolled tcp s set s' set' := by
   induction run with
-  | stop _ step | sentYield step _ =>
-    exact .of_tcp (udp_step_keeps_clock step) (udp_step_keeps_tcp isIp driver tcp udp step)
+  | stop _ step | sentYield step _ => exact udp_step_tcp_polled tcpRows step
   | sentMore step _ _ ih =>
-    exact (EgressTcpPolled.of_tcp (udp_step_keeps_clock step) (udp_step_keeps_tcp isIp driver tcp udp step)).trans ih
+    exact (udp_step_tcp_polled tcpRows step).trans ih
 
 theorem tcp_turn_polled {isIp udpMay changed changed' : Bool} {s s' : ifaceOn! lm im} {dev dev' : D}
     {set set' : Socks} {went : iface.Went}
@@ -209,7 +239,7 @@ theorem turn_polled {isIp : Bool} {s s' : ifaceOn! lm im} {dev dev' : D} {set se
       | true =>
         simp only [↓reduceIte] at run
         obtain ⟨_, turns, _⟩ := udp_turn_to_run run
-        exact h1.trans (udp_turn_run_polled turns)
+        exact h1.trans (udp_turn_run_polled tcpRows turns)
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at run
     obtain ⟨⟨s1, dev1, set1, _, w1⟩, first, run⟩ := Library.bind_ok_inv run
@@ -225,7 +255,7 @@ theorem turn_polled {isIp : Bool} {s s' : ifaceOn! lm im} {dev dev' : D} {set se
         simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at first
         obtain ⟨rfl, -, rfl, -⟩ := first
         obtain ⟨_, turns, _⟩ := udp_turn_to_run turn
-        exact udp_turn_run_polled turns
+        exact udp_turn_run_polled tcpRows turns
     cases w1 with
     | Sent | Retry | Full =>
       simp only [ok.injEq, Prod.mk.injEq] at run; obtain ⟨-, rfl, -, rfl, -⟩ := run; exact h1
@@ -282,6 +312,13 @@ theorem egress_round_polled {isIp udpEmpty tcpIdle : Bool} {s : State} {changed 
     cases Library.ok_inj round
     exact .marks rfl rfl rfl rfl (fun _ => rfl) id
 
+/-- So does what settles first in a phase. -/
+theorem PhaseSettles.tcp_polled {start settled : State} (settles : PhaseSettles tcp udp start settled) :
+    EgressTcpPolled tcp start.ifaceState start.sockets settled.ifaceState settled.sockets := by
+  obtain ⟨call⟩ := settles
+  have settles := StackEffect.Tx.SettlesInside.of_due call
+  exact ⟨congrArg (·.last_now) settles.beside, fun _ => socket_heard_tcp_polled tcpRows le_rfl settles.heard⟩
+
 theorem until_blocked_polled {isIp udpEmpty tcpIdle : Bool} {start out : State} {before changed resume : Bool}
     (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume) :
     EgressTcpPolled tcp start.ifaceState start.sockets out.ifaceState out.sockets := by
@@ -302,14 +339,11 @@ theorem until_blocked_polled {isIp udpEmpty tcpIdle : Bool} {start out : State} 
       .of_host rfl rfl rfl (fun laws => (TcpLayerTopJoin.RowsKept.of_run_timers laws ran).fronts)
         (.of_run_timers · · le_rfl ran) id
         (fun idle => idle.run_timers tcpRows (stack_time_low bound) ran)
-        fun _ same => nomatch same⟩⟩ fun run => ?_
+        fun _ same => nomatch same⟩⟩ fun {settled _ _ _} settles run => (settles.tcp_polled tcpRows).trans ?_
   cases run with
-  | full lower _ =>
-    exact (EgressTcpPolled.of_tcp (b := { start.ifaceState with stack := _ }) (lower_drain_polled lower) rfl).trans
-      (.of_tcp rfl rfl)
+  | full lower => exact .of_tcp (lower_drain_polled lower) rfl
   | ready lower turns =>
-    exact (EgressTcpPolled.of_tcp (b := { start.ifaceState with stack := _ }) (lower_drain_polled lower) rfl).trans
-      (rounds turns)
+    exact .trans (.of_tcp (b := { settled.ifaceState with stack := _ }) (lower_drain_polled lower) rfl) (rounds turns)
 
 /-- The resumed rounds keep the TCP sockets as a poll does, at the same stack clock. -/
 theorem resume_egress_tcp_polled {isIp : Bool} {start out : State}
@@ -328,12 +362,15 @@ theorem egress_loop_tcp_polled {isIp udpEmpty : Bool} {start out : State} {befor
     (run : EgressLoopRun driver now tcp udp isIp udpEmpty start out before changed) :
     EgressTcpPolled tcp start.ifaceState start.sockets out.ifaceState out.sockets := by
   obtain ⟨_, _, resume, _, first, rest⟩ := run
+  have phase := EgressTcpPolled.trans (b := start.begun.ifaceState) (y := start.begun.sockets)
+    (.of_tcp (a := start.ifaceState) (x := start.sockets) rfl rfl)
+    (until_blocked_polled tcpRows first)
   cases resume with
   | false =>
     cases rest
-    exact until_blocked_polled tcpRows first
+    exact phase
   | true =>
-    exact (until_blocked_polled tcpRows first).trans (resume_egress_tcp_polled tcpRows tcpEntries rest)
+    exact phase.trans (resume_egress_tcp_polled tcpRows tcpEntries rest)
 
 end
 

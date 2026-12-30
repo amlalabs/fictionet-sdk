@@ -30,8 +30,8 @@ theorem Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASli
   (below : fictionet_interface_packets.ToIp (Slice Std.U8)) (N A4 A6 : Nat) (addressWork routerWork : Nat)
     (hAddress : ∀ st t report, Bounded (Ip.address6 memoryMemoryInst st t report) addressWork)
     (hRouter : ∀ st t report, Bounded (Ip.router6 memoryMemoryInst st t report) routerWork)
-    (hCap : ∀ q bytes, memoryMemoryInst.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref q =
-      ok bytes → ∀ j m, bytes.index_usize j = ok m → m.len.val ≤ N)
+    (hCap : ∀ a bytes, memoryMemoryInst.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref a =
+      ok bytes → bytes.length ≤ N)
     (h4 : ∀ st t l p, Bounded (v4.arrive memoryMemoryInst st t l p) A4)
     (h6 : ∀ st t l p, Bounded (v6.arrive memoryMemoryInst st t l p) A6) :
     Bounded (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive memoryMemoryInst self now below)

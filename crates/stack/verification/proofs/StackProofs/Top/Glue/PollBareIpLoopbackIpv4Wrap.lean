@@ -1,3 +1,4 @@
+import IpLayer.Top.HostWrap
 import StackProofs.Top.Glue.PollBareIpLoopbackUdpEmit
 import Ipv4Write
 import CallTime
@@ -100,7 +101,8 @@ theorem bare_ip_loopback_ipv4_wrap (ip : StackEffect.StackIp im)
       decide
     change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap (ipMem im) ip now
       (bareIpLoopbackUdpHeader len none .Want).requested out = _
-    unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
+    refine IpLayerTop.wrap_iff.mpr ⟨_, rfl, ?_⟩
+    unfold fictionet_layer_ip.Host.wrap
     simp only [Machines.call_time_eq, Std.bind_ok, Std.uncurry_apply_pair, timestamp,
       bareIpLoopbackUdpHeader, lift, readAddr, ready.lastRoute, bne_iff_ne, defaultTtl]
     rw [ite_eq_left differs, ← ready.lastRoute]

@@ -1,13 +1,10 @@
 import IpLayer.Lemmas.Queue.Front
 import StackProofs.Top.Glue.PollEgressIpOwesFirst
-import StackProofs.Top.Glue.PollIpWantReadback
 import StackProofs.Top.Glue.PollNativeOwedHeadCallbacks
-import StackProofs.Top.Glue.PollTcpSentIpWrapFields
 
 /-! # Sending the first message IP owes
 
-`emit` writes the first message and `unsent` drops it; either way the rest stays owed. The calls a transport makes
-of IP leave the messages alone. -/
+`emit` writes the first message and `unsent` drops it; either way the rest stays owed. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_ip
 open _root_.Ip.Calls (IpMemory)
@@ -80,46 +77,38 @@ theorem IpOwesFirst.emit {head : layer.Header (fictionet_interface_packets.Frame
   obtain ⟨_, f, left, at_, owes, _, bytes, clock, same⟩ :=
     native_owed_emit_id (placed (rest ++ more)) (by rwa [placed_frames]) (placed_unique _) front fits ran
   obtain ⟨left', more', f_, eq, six'⟩ := first_of six at_.selected
-  refine ⟨f, left', f_, bytes, ⟨more', eq ▸ owes, six'⟩, ?_, ?_, ?_, ?_⟩
+  refine ⟨f, left', f_, bytes, ⟨more', eq ▸ owes, six'⟩, ?_, ?_, ?_, ?_, ?_⟩
   · rw [same]; exact first.gathers
   · rw [same]; exact first.waits
   · have := first.clock
     rw [clock]; omega
   · rw [same]; exact first.payload
+  · rw [same]; exact first.carries.kept rfl
 
-/-- `unsent` drops the first message, and the others stay owed. -/
+/-- `unsent` drops the first message with the rest of its datagram, and the others stay owed. -/
 theorem IpOwesFirst.unsent {head : layer.Header (fictionet_interface_packets.Frame U32)} {now : U64}
     {why : fictionet_interface_datagrams.SendRefusal} (first : IpOwesFirst rest before)
     (front : icmp.Icmp.front (ipMem im) before.host.icmp = ok (some head))
     (ran : (ipTakes im).LayerInst.unsent before now why = ok after) :
-    ∃ f left, FirstOwed rest f left ∧ IpOwesFirst left after := by
+    ∃ f left, FirstOwed rest f left ∧ IpOwesFirst (left.dropWhile FictionetSpec.Ip.Host.Whole.laterFragment) after := by
   obtain ⟨more, owes, six⟩ := first.owes
   obtain ⟨_, f, left, at_, owes, same⟩ :=
     native_owed_unsent_id (now := now) (why := why) (placed (rest ++ more)) (by rwa [placed_frames]) (placed_unique _) front ran
   obtain ⟨left', more', f_, eq, six'⟩ := first_of six at_.selected
-  refine ⟨f, left', f_, ⟨more', eq ▸ owes, six'⟩, ?_, ?_, ?_, ?_⟩ <;> rw [same]
-  exacts [first.gathers, first.waits, first.clock, first.payload]
+  rw [eq, List.dropWhile_append] at owes
+  refine ⟨f, left', f_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · split at owes
+    · rename_i none_
+      rw [List.isEmpty_iff.mp none_]
+      exact ⟨_, owes, fun f here => six' f ((List.dropWhile_sublist _).subset here)⟩
+    · exact ⟨_, owes, six'⟩
+  all_goals rw [same]
+  exacts [first.gathers, first.waits, first.clock, first.payload, first.carries.kept rfl]
 
-theorem IpOwesFirst.pathMtuClock {host : StackDifftest.StackHost im} {now : U64} (first : IpOwesFirst rest before)
-    (ran : Host.path_mtu_clock (ipMem im) before.host now = ok host) : IpOwesFirst rest { before with host } := by
-  have frame := mtu_clock_preserves_frame ran
-  exact ⟨by dsimp only; rw [frame.ring]; exact first.owes, first.gathers, first.waits, frame.clock first.clock,
-    by dsimp only; rw [frame.payload]; exact first.payload⟩
-
-theorem IpOwesFirst.wrap {now : U64} {request : fictionet_interface_datagrams.IpSend U32 Unit} {room written : Slice U8}
-    (first : IpOwesFirst rest before) (ran : (ipTakes im).LayerInst.wrap before now request room = ok (after, written)) :
-    IpOwesFirst rest after := by
-  have kept := ip_wrap_fields_preserved ran
-  refine ⟨kept.icmp ▸ first.owes, ?_, wrap_no_wait ran first.waits, ?_,
-    kept.payload_max ▸ first.payload⟩
-  · unfold GathersSix; rw [kept.reasm]; exact first.gathers
-  · have := first.clock
-    rw [kept.now_eq, core.cmp.impls.OrdU64.max_val, Machines.callNow_val]; omega
-
-theorem IpOwesFirst.want {now : U64} {request : fictionet_interface_datagrams.IpSend U32 Unit}
-    (first : IpOwesFirst rest before) (ran : (ipTakes im).LayerInst.want before now request = ok after) :
-    IpOwesFirst rest after := by
-  obtain ⟨_, _, rfl⟩ := ip_want_wake_fields ran
-  exact ⟨first.owes, first.gathers, first.waits, first.clock, first.payload⟩
+/-- So does a call that moves the clock. -/
+theorem IpOwesFirst.with_host {host : StackDifftest.StackHost im} (first : IpOwesFirst rest before)
+    (frame : NativePrepareHostFrame before.host host) : IpOwesFirst rest { before with host } :=
+  ⟨by dsimp only; rw [frame.ring]; exact first.owes, first.gathers, first.waits, frame.clock first.clock,
+    by dsimp only; rw [frame.payload]; exact first.payload, first.carries.kept frame.sizes⟩
 
 end StackGlue.Poll

@@ -44,6 +44,9 @@ theorem addresses_wire (whole : 20 ≤ p.length) :
 theorem source_plain (p : List U8) : wordAt p 12 = wireSource4 (ipWire p) :=
   UScalar.eq_of_val_eq (by rw [wordAt, wireSource4, v4Src, be32_ipWire])
 
+theorem destination_plain (p : List U8) : wordAt p 16 = wireDestination4 (ipWire p) :=
+  UScalar.eq_of_val_eq (by rw [wordAt, wireDestination4, v4Dst, be32_ipWire])
+
 /-- The stack holds the address that a plain packet goes to. -/
 theorem holds_plain (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) (plain : TakenPacket (netsOf e4) p) :
     (ipAdmissionView s.host).holds4 (wordAt p 16) = true := by
@@ -58,8 +61,7 @@ theorem hostTaking4_plain (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) (pla
   have free : takenFor4 s.host (ipWire p) = {} := by
     refine takenFor4_named.2.1 (Option.eq_none_iff_forall_ne_some.mpr fun d is => ?_)
     obtain ⟨rfl, -, outside, -⟩ := takenFor4_named.2.2 d is
-    rw [show wireDestination4 (ipWire p) = wordAt p 16 from
-      UScalar.eq_of_val_eq (by rw [wordAt, wireDestination4, v4Dst, be32_ipWire]), holds_plain inv plain] at outside
+    rw [← destination_plain, holds_plain inv plain] at outside
     cases outside
   exact ⟨free, by rw [hostTaking4, free, hostConfigTaking_none]⟩
 
@@ -76,7 +78,8 @@ theorem firstHop_back (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
   obtain ⟨-, cfg⟩ := hostTaking4_plain inv plain.taken
   have own : (hostTaking4 c e4 e6 g4 g6 s.host (ipWire p)).local4 (natBytes 4 (wordAt p 16).val) = true := by
     rw [cfg, local4_hostOf_iff]; exact plain_held plain.taken
-  have ordered (hop) := hostTaking4_orderedFirstHop (tos := tos) (hop := hop) inv noStale (source_plain p) own
+  have ordered (hop) := hostTaking4_orderedFirstHop (tos := tos) (hop := hop) inv noStale (source_plain p)
+    (destination_plain p) own
   simp only [cfg, wordAt_val] at ordered
   have chosen : OrderedRoute4Match r4 (addr4 (natBytes 4 (long p 12))) s.host.now.val (selectRoute4 r4 (wordAt p 12) s.host.now) := by
     rw [← wordAt_val p 12, addr4_natBytes]; exact selectRoute4_ordered r4 _ _
@@ -89,11 +92,10 @@ theorem hopBack_of_routed (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths) (plain : PlainPacket (netsOf e4) most p)
     {f : StackBoundary.Frame} {answers : List U8 → Prop} (answer : ∀ b, f.bytes = ipWire b → answers b)
     (returns : ∀ b, answers b → Returns4 p b ∧ 20 ≤ b.length)
-    (routed : RoutedOwe4 (hostOf c e4 e6 g4 g6) r4 r6 q.paths s.host.now.val [f]) :
+    (hop : OrderedFirstHopWithStatic (hostOf c e4 e6 g4 g6) r4 r6 q.paths s.host.now.val (Whole.key4 f.bytes) f.nextHop) :
     ∃ tos hop, hopBack s.host p tos = some hop ∧ f.nextHop = natBytes 4 hop.val := by
   obtain ⟨b, bytes⟩ : ∃ b, f.bytes = ipWire b := ⟨toWire f.bytes, (ipWire_toWire _).symm⟩
   obtain ⟨⟨-, -, -, -, -, -, src, dst, -⟩, whole⟩ := returns b (answer b bytes)
-  have hop := (routed f List.mem_cons_self).2
   refine ⟨⟨BitVec.ofNat 8 (octet b 1)⟩, ((firstHop_back inv noStale plain _).2 _).mp ?_⟩
   have key : Whole.key4 f.bytes = ⟨false, natBytes 4 (long p 16), natBytes 4 (long p 12), octet b 1⟩ := by
     rw [bytes, Whole.key4, (addresses_wire whole).1, (addresses_wire whole).2, src, dst, v4Tos, byteAt_ipWire]

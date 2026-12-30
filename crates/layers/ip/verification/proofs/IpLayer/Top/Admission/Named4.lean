@@ -51,10 +51,9 @@ theorem IpAdmissionView.arrivesFor4_unicast (named : (view.arrivesFor4 source de
     rw [is]; exact open_.1
   · cases named
 
-/-- It is one host's address. -/
-theorem IpAdmissionView.arrivesFor4_single (named : (view.arrivesFor4 source destination).v4 = some d) :
-    SingleHost4 view.addresses4 d := by
-  obtain ⟨_, unicast, quiet⟩ := arrivesFor4_unicast named
+/-- A unicast address that is no broadcast address of the host's networks is one. -/
+theorem SingleHost4.of_unicast {e4 : List Cidr4} {a : U32} (unicast : unicastSource4 a = true)
+    (quiet : bcast4 e4 a = false) : SingleHost4 e4 a := by
   simp only [unicastSource4, Bool.and_eq_true, bne_iff_ne, ne_eq, decide_eq_true_eq] at unicast
   obtain ⟨⟨notZero, notLoop⟩, low⟩ := unicast
   refine ⟨?_, low, notZero, notLoop⟩
@@ -64,6 +63,12 @@ theorem IpAdmissionView.arrivesFor4_single (named : (view.arrivesFor4 source des
   · omega
   · exact notZero (by rw [zero]; rfl)
   · exact quiet.2 cidr inside (decide_eq_true ⟨short, same⟩)
+
+/-- It is one host's address. -/
+theorem IpAdmissionView.arrivesFor4_single (named : (view.arrivesFor4 source destination).v4 = some d) :
+    SingleHost4 view.addresses4 d := by
+  obtain ⟨_, unicast, quiet⟩ := arrivesFor4_unicast named
+  exact .of_unicast unicast quiet
 
 /-- What counts as the host's own when it takes the destination in: that address, and those it holds. -/
 theorem IpAdmissionView.taking_local4 (view : IpAdmissionView) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
@@ -93,5 +98,20 @@ theorem IpEvolvedState.takenFor4_view {st : IpEvolvedState} (anyIp : view.config
     unfold IpAdmissionView.holds4 IpEvolvedState.holds4; rw [addresses]
   unfold IpAdmissionView.arrivesFor4 IpAdmissionView.takenFrom4 IpEvolvedState.takenFor4
   rw [loopback, holds, holds, IpEvolvedState.takes4_view anyIp addresses routes, addresses]
+
+/-- A datagram goes to the address `taken` only from that address. -/
+def TakenAddress.OnlySelf4 (taken : TakenAddress) (bytes : List UInt8) : Prop :=
+  taken.names4 (destination4 bytes) = true → taken.names4 (source4 bytes) = true
+
+/-- So does one from the address that the datagram asked. -/
+theorem IpAdmissionView.arrivesFor4_onlySelf {bytes : List UInt8} (from_ : source4 bytes = natBytes 4 destination.val) :
+    (view.arrivesFor4 source destination).OnlySelf4 bytes := by
+  intro to_
+  unfold TakenAddress.names4 at to_ ⊢
+  cases named : (view.arrivesFor4 source destination).v4 with
+  | none => rw [named] at to_; cases to_
+  | some _ =>
+    obtain rfl := ((view.arrivesFor4_named _ _).2.2 _ named).1
+    simp [from_]
 
 end IpLayerTop

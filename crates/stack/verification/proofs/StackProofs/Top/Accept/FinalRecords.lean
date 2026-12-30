@@ -1,5 +1,5 @@
 import StackProofs.Top.Accept.ConnectionsReadReached
-import StackProofs.Top.Accept.FinalStands
+import StackProofs.Top.Accept.FinalClock
 import StackProofs.Top.Accept.IpRecord
 import StackProofs.Top.Accept.CrossedAnswered
 import StackProofs.Top.Accept.CrossedLowerLeftOut
@@ -33,6 +33,11 @@ theorem CallRan.recordsHold (c : CallRan codeOffsets s n call m next seen entrie
     RecordsHold codeOffsets s (r.and (recordsSeen seen items)) where
   crossed :=
     { lower := LowerKept.of_left_out c.there c.holds c.starts c.records
+      inside := by
+        obtain ⟨_, _, _, _, _, _, at_⟩ := StackAcceptJoin.reached_ip c.there
+        unfold ipStart
+        rw [c.holds.ip, c.holds.medium, c.records.ipLog]
+        exact ⟨⟨.none, at_.control.crossed.turned, nofun⟩, c.there.crossed.inside⟩
       tcp := crossed_tcp c.there c.records (tcpRules_code s) c.holds.tcp c.holds.mtu c.holds.tcpKey c.holds.cookieKey
       udp := crossed_udp c.there c.records c.holds.udpFacts c.holds.udpStart
       datagrams := datagrams_read_reached c.there c.records
@@ -43,7 +48,7 @@ theorem CallRan.recordsHold (c : CallRan codeOffsets s n call m next seen entrie
   read := connections_read_reached c.there c.records c.holds.tcp c.holds.mtu c.holds.tcpKey c.holds.cookieKey
   control := ip_controlled c.there c.records c.holds
   linkLeft := LinkLeft.of_reached c.there c.holds c.starts c.records
-  ipLeft := ip_left c.there c.records c.holds
+  ipLeft := ip_left c.there c.records c.holds c.ipTimesAfter
   tcpLeft := tcp_left c.there c.records c.holds.tcp c.holds.mtu c.holds.tcpKey c.holds.cookieKey
   udpLeft := udpLeft_reached c.there c.records
 

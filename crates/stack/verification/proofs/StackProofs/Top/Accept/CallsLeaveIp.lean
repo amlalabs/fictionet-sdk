@@ -52,10 +52,10 @@ private theorem any_ip_leaves {before after : stackOn! p.link p.ip} {any_ip : Bo
     LeavesIp before.ip after.ip := by
   have limit := (stack_set_any_ip_six_fit ran).limit4_eq
   obtain ⟨_, set, ran⟩ := Library.bind_ok_inv ran
-  have ⟨host, reasm, retry, deferred⟩ := set_any_ip_kept set
+  have ⟨host, reasm, waits⟩ := set_any_ip_kept set
   rw [(copied_preserves_layers ran).2.1] at limit ⊢
   exact ⟨congrArg₂ Prod.mk limit (congrArg₂ Prod.mk host reasm),
-    fun waits => ⟨retry.trans waits.1, deferred.trans waits.2⟩⟩
+    fun _ => waits⟩
 
 /-- **Every public call but the polls, `set_ip_addrs` and `apply_routes` leaves this state of IP.** -/
 theorem PublicCall.leaves_ip {before after : p.State} {m : PublicModel p} (call : PublicCall p before after)

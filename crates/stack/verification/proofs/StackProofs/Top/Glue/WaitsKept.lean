@@ -1,5 +1,6 @@
 import StackProofs.Effect.Sockets.PullTransports
 import StackProofs.Top.Glue.PollEndRestLink
+import StackProofs.Top.Glue.PollEndWakeIp
 import StackProofs.Top.Glue.PollKept
 import StackProofs.Top.Glue.PollRoutesClock
 import StackProofs.Top.Glue.PollStackConfigGen
@@ -23,8 +24,8 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-/-- Link and IP have nothing more to send, and IP reads its routes at the clock of the stack. -/
-def LowerRest {im : IpMemory} (a : stackOn! lm im) : Prop := LinkLayerForm.NoneDue a.link a.last_now ∧ IpRoutesNow a
+/-- Link and IP have nothing more to send, and wait for times still to come. -/
+def LowerRest {im : IpMemory} (a : stackOn! lm im) : Prop := LinkLayerForm.NoneDue a.link a.last_now ∧ IpRest a
 
 /-- What the calls of a poll up to its first pull do to a fact. -/
 structure WaitsCarried (p : PublicProfile) (Waits : stackOn! p.link p.ip → p.Sockets → Prop) : Prop where
@@ -69,14 +70,32 @@ structure WaitsKept (p : PublicProfile) (Before Waits : stackOn! p.link p.ip →
   /-- At the end of a poll that sends, TCP hands up its reports. -/
   reported : ∀ {a ss after}, Waits a ss → sockets.upper.SocketSet.pull_tcp p.tcp p.udp ss a.last_now = ok after →
     Waits a after
+  /-- A step whose segment did not stay inside the host. -/
   tcp : ∀ {s after : p.State} {isIp now went}, PublicTurnState p isIp s → LowerRest s.ifaceState.stack →
     Waits s.ifaceState.stack s.sockets →
     iface.egress.InterfaceOf.tcp_step isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
-      ok (went, after.toTuple) → Waits after.ifaceState.stack after.sockets
+      ok (went, after.toTuple) →
+    ¬(went = .Sent ∧ StackEffect.Iface.TcpStayed p.tcp p.udp s.ifaceState s.sockets .Sent after.ifaceState after.sockets) →
+    Waits after.ifaceState.stack after.sockets
+  /-- The segment that stays inside is written. -/
+  tcp_wrote : ∀ {s : p.State} {isIp unit host room last out}, PublicTurnState p isIp s → Waits s.ifaceState.stack s.sockets →
+    (tcpLayer p.tcp.fictionet_layer_tcpmemoryMemoryInst).prepare s.sockets.tcp.host s.ifaceState.stack.last_now = ok
+        (some unit, host) →
+    (tcpLayer p.tcp.fictionet_layer_tcpmemoryMemoryInst).emit host s.ifaceState.stack.last_now room = ok (last, out) →
+    Waits s.ifaceState.stack { s.sockets with tcp := { s.sockets.tcp with host := last } }
+  /-- A step whose datagram did not stay inside the host. -/
   udp : ∀ {s after : p.State} {isIp now went}, PublicTurnState p isIp s → LowerRest s.ifaceState.stack →
     Waits s.ifaceState.stack s.sockets →
     iface.egress.InterfaceOf.udp_step isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
-      ok (went, after.toTuple) → Waits after.ifaceState.stack after.sockets
+      ok (went, after.toTuple) →
+    ¬(went = .Sent ∧ StackEffect.Iface.UdpStayed p.tcp p.udp s.ifaceState s.sockets .Sent after.ifaceState after.sockets) →
+    Waits after.ifaceState.stack after.sockets
+  /-- The datagram that stays inside is written. -/
+  udp_wrote : ∀ {s : p.State} {isIp unit host room last out}, PublicTurnState p isIp s → Waits s.ifaceState.stack s.sockets →
+    (udpLayer p.udp.fictionet_layer_udpmemoryMemoryInst).prepare s.sockets.udp.udp s.ifaceState.stack.last_now = ok
+        (some unit, host) →
+    (udpLayer p.udp.fictionet_layer_udpmemoryMemoryInst).emit host s.ifaceState.stack.last_now room = ok (last, out) →
+    Waits s.ifaceState.stack { s.sockets with udp := { s.sockets.udp with udp := last } }
 
 variable {p : PublicProfile} {Before Waits : stackOn! p.link p.ip → p.Sockets → Prop} {a b : stackOn! p.link p.ip} {ss after : p.Sockets}
 
@@ -93,7 +112,7 @@ structure WaitsEntered (Waits : stackOn! p.link p.ip → p.Sockets → Prop) (a 
 
 theorem lower_rest_kept {isIp now} : RestKept p isIp now LowerRest :=
   have link := link_none_due_kept (public_poll_step_laws p)
-  have ip := ip_routes_now_kept
+  have ip := ip_rest_kept
   { lower := fun here run => ⟨link.lower here run, ip.lower here run⟩
     tcp := fun rest on run => ⟨link.tcp rest.1 on run, ip.tcp rest.2 on run⟩
     udp := fun rest on run => ⟨link.udp rest.1 on run, ip.udp rest.2 on run⟩
@@ -151,7 +170,8 @@ variable (kept : WaitsIntake p Before Waits)
 
 include kept
 
-private theorem calls (waits : Waits a ss) (run : ReceiveUpperRun (socketUpper p.tcp p.udp) ss after) : Waits a after := by
+theorem calls (waits : Waits a ss) {tick : U64} (run : ReceiveUpperRun (socketUpper p.tcp p.udp) tick ss after) : Waits a
+    after := by
   induction run with
   | same => exact waits
   | unblock run => exact kept.told waits run _
@@ -159,9 +179,10 @@ private theorem calls (waits : Waits a ss) (run : ReceiveUpperRun (socketUpper p
   | learn run => exact kept.learned waits run
   | trans _ _ first next => exact next (first waits)
 
-private theorem frame {octets} (waits : Waits a ss)
-    (ran : Stack.deliver_frame p.link.mem p.ip.mem (socketUpper p.tcp p.udp) a ss octets = ok (b, after)) : Waits b after := by
-  obtain ⟨_, ⟨rfl, untold⟩ | ⟨_, before, told⟩, last⟩ := Untold.deliver_frame ran
+private theorem heard (waits : Waits a ss) {tick : U64} (hears : Untold.Heard (socketUpper p.tcp p.udp) tick ss after
+    (Untold a b)) :
+    Waits b after := by
+  obtain ⟨_, ⟨rfl, untold⟩ | ⟨_, before, told⟩, last⟩ := hears
   · exact kept.untold (kept.calls waits last) untold
   · exact kept.calls (kept.told (kept.calls waits before) told _) last
 
@@ -195,7 +216,7 @@ theorem intake : IntakeKept p (WaitsEntered Before) (WaitsInStep Before) (WaitsI
   pull := kept.pull_phase
   acquiring held run := ⟨held.same (set_acquiring4_keeps_config_gen run) rfl, kept.untold held.waits (.set_acquiring4 run)⟩
   frame held run := ⟨held.same (deliver_frame_keeps_config_gen _ run).1 (deliver_frame_upper_run run).keeps_config_gen,
-    kept.frame held.waits run⟩
+    kept.heard held.waits (Untold.deliver_frame run)⟩
   textWaits held run := ⟨held.same rfl rfl, kept.textWaits held.waits run⟩
   finish held run := ⟨held.same rfl (finish_egress_poll_keeps_config_gen run), kept.finish held.waits run⟩
 
@@ -206,14 +227,28 @@ theorem WaitsKept.polls (kept : WaitsKept p Before Waits) (medium : fictionet_la
     PollKept p medium LowerRest (WaitsEntered Before) (WaitsInStep Before) (WaitsInStep Waits) where
   toIntakeKept := kept.intake
   rest := lower_rest_kept
-  tcp here rest held ran := ⟨held.same (TurnLimit.tcp_step_unlimited _ _ _ ran).2.2 (tcp_step_keeps_config_gen ran),
-    kept.tcp here rest held.waits ran⟩
-  udp here rest held ran := ⟨held.same (TurnLimit.udp_step_unlimited _ _ _ ran).2.2 (udp_step_keeps_config_gen ran),
-    kept.udp here rest held.waits ran⟩
+  tcp {s after _ _ went} here rest held ran := by
+    refine ⟨held.same (TurnLimit.tcp_step_unlimited _ _ _ ran).2.2 (tcp_step_keeps_config_gen ran), ?_⟩
+    by_cases inside : went = .Sent ∧
+        StackEffect.Iface.TcpStayed p.tcp p.udp s.ifaceState s.sockets .Sent after.ifaceState after.sockets
+    · obtain ⟨_, _, _, _, _, offered, wrote, hears⟩ := Untold.tcp_stayed inside.2
+      exact kept.heard (kept.tcp_wrote here held.waits offered wrote) hears
+    · exact kept.tcp here rest held.waits ran inside
+  udp {s after _ _ went} here rest held ran := by
+    refine ⟨held.same (TurnLimit.udp_step_unlimited _ _ _ ran).2.2 (udp_step_keeps_config_gen ran), ?_⟩
+    by_cases inside : went = .Sent ∧
+        StackEffect.Iface.UdpStayed p.tcp p.udp s.ifaceState s.sockets .Sent after.ifaceState after.sockets
+    · obtain ⟨_, _, _, _, _, offered, wrote, hears⟩ := Untold.udp_stayed inside.2
+      exact kept.heard (kept.udp_wrote here held.waits offered wrote) hears
+    · exact kept.udp here rest held.waits ran inside
   lower _ reached held run :=
     ⟨held.same (lower_step_keeps_config_gen run) rfl, kept.untold held.waits (.lower_step reached run)⟩
-  expire held run := ⟨held.same rfl rfl, kept.untold held.waits (.expire run)⟩
-  pulled held run := ⟨held.same rfl (by obtain ⟨_, _, _, -, -, rfl⟩ := udpPulled_ran run; rfl), kept.pulled held.waits run⟩
+  inside := fun _ held ⟨call⟩ =>
+    have settles := StackEffect.Tx.SettlesInside.of_due call
+    have hears := Untold.settles_inside settles
+    ⟨held.same (by rw [settles.beside]) hears.calls.keeps_config_gen, kept.heard held.waits hears⟩
+  pulled {s _} held run := ⟨held.same rfl (by obtain ⟨_, _, _, -, -, rfl⟩ := udpPulled_ran run; rfl),
+    kept.pulled (s := s) held.waits run⟩
   lookups turned held := by
     cases turned with
     | turn _ stays => exact ⟨held.same rfl rfl, kept.untold held.waits ⟨.refl _, .refl _, rfl, stays, rfl, id⟩⟩

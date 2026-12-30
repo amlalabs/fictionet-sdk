@@ -1,6 +1,5 @@
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeUpper
-import StackProofs.Top.Glue.PollTcpTurn
-import StackProofs.Top.Glue.PollUdpTurn
+import StackProofs.Top.Glue.InsideTurns
 import TcpLayer.Effect.Tcp.TakeGeneralLesson
 import TcpLayer.Effect.Tcp.OfferAfterTick
 import TcpLayer.Effect.Tcp.OfferReset
@@ -42,45 +41,18 @@ local macro "pop" h:ident : tactic => `(tactic| obtain ⟨_, _, $h⟩ := Library
 
 variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
+local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
 local notation "memOf" udp => sockets.UdpMemory.fictionet_layer_udpmemoryMemoryInst udp
+local notation "EntriesLaw" udp => SliceLawful (sockets.UdpMemory.coreconvertAsRefSelf_EntriesSliceUdpEntryInst udp) (sockets.UdpMemory.coreconvertAsMutSelf_EntriesSliceUdpEntryInst udp)
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
 local notation "Udp" => fictionet_layer_udp.Udp UM U P Rows Addr
-
-theorem tcpStep_udp_same {isIp : Bool}
-    {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O}
-    {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
-    {set set' : Socks} {went : iface.Went}
-    (step : iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp s ts dev set =
-      ok (went, s', dev', set')) :
-    set'.udp = set.udp := by
-  unfold iface.egress.InterfaceOf.tcp_step at step
-  cases isIp with
-  | true =>
-    simp only [↓reduceIte] at step
-    obtain ⟨⟨tis, _, _⟩, -, step⟩ := Library.bind_ok_inv step; simp only [Std.uncurry_apply_pair] at step
-    cases tis with
-    | None | Retry => simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step; rfl
-    | Emit _ =>
-      obtain ⟨⟨_, _, _, _⟩, hs, step⟩ := Library.bind_ok_inv step; simp only [Std.uncurry_apply_pair] at step
-      have hU := (send_tcp_ip_calls driver tcp udp hs).2
-      split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step; exact hU)
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at step
-    obtain ⟨⟨tes, _, _⟩, -, step⟩ := Library.bind_ok_inv step; simp only [Std.uncurry_apply_pair] at step
-    cases tes with
-    | None | Retry => simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step; rfl
-    | Emit _ =>
-      obtain ⟨⟨_, _, _, _⟩, hs, step⟩ := Library.bind_ok_inv step; simp only [Std.uncurry_apply_pair] at step
-      have hU := (send_tcp_eth_calls driver tcp udp hs).2
-      split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step; exact hU)
 
 private theorem prepare_udp_ip_aged {mem : memory.Memory UM U P Rows Addr} (storage : UdpStorageLaws mem)
     {st st' : stackOn! lm im} {u u' : Udp} {step : tx.UdpIpStep}
     (h : tx.Stack.prepare_udp_ip lm.mem im.mem mem st u = ok (step, st', u')) : UdpAged mem u u' := by
   cases StackEffect.Tx.PrepareUdpIp.of_run h with
-  | idle offered | emit offered _ _ => exact (prepare_aged storage.rows offered).1
+  | idle offered | emit offered _ _ _ | inside offered _ _ => exact (prepare_aged storage.rows offered).1
   | later offered _ _ deferred => exact (prepare_aged storage.rows offered).1.trans (deferred_aged storage.rows deferred)
   | never offered _ unsent =>
     obtain ⟨first, waits⟩ := prepare_aged storage.rows offered
@@ -100,7 +72,7 @@ private theorem prepare_udp_eth_aged {mem : memory.Memory UM U P Rows Addr} (sto
         | some _ => exact waiting_for_v6_aged storage.rows waits
       exact first.trans (deferred_aged storage.rows deferred)
   cases StackEffect.Tx.PrepareUdpEth.of_run h with
-  | idle prepared | emit prepared _ _ _ _ => exact (prepare_aged storage.rows prepared).1
+  | idle prepared | emit prepared _ _ _ _ _ | inside prepared _ _ => exact (prepare_aged storage.rows prepared).1
   | unresolved prepared _ _ deferred => exact (prepare_aged storage.rows prepared).1.trans (unresolved deferred.run)
   | refused prepared _ _ _ unsent | never prepared _ unsent =>
     obtain ⟨first, waits⟩ := prepare_aged storage.rows prepared
@@ -108,10 +80,20 @@ private theorem prepare_udp_eth_aged {mem : memory.Memory UM U P Rows Addr} (sto
   | later prepared _ _ deferred =>
     exact (prepare_aged storage.rows prepared).1.trans (deferred_aged storage.rows deferred)
 
+/-- A step of TCP changes UDP's table only by what the sockets hear of a segment that stays inside. -/
+theorem udpTcpStep_aged {isIp : Bool} {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O}
+    {udp : sockets.UdpMemory UM UE U P Rows Addr} (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
+    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D} {set set' : Socks} {went : iface.Went}
+    (step : iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp s ts dev set = ok (went, s', dev', set')) :
+    UdpTableAged udp set.udp set'.udp :=
+  have ⟨_, heard⟩ := tcp_step_sockets step
+  have aged := udpReceiveUpper_aged storage entriesLaw heard
+  aged
+
 theorem udpStep_aged {isIp : Bool}
     {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O}
     {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    (storage : UdpStorageLaws (memOf udp))
+    (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
     {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
     {set set' : Socks} {went : iface.Went}
     (step : iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp s ts dev set =
@@ -154,6 +136,17 @@ theorem udpStep_aged {isIp : Bool}
     cases StackEffect.Tx.SendUdpEth.of_run hs with
     | refused _ => exact .refl _
     | sent _ hemit _ => exact .of_rows rfl rfl rfl (hEmitEth hemit)
+  have hInside : ∀ {i i' : ifaceOn! lm im} {b b' : Socks} {plan} {w : iface.Went},
+      iface.egress.InterfaceOf.turn_back_udp lm.mem im.mem tcp udp i b plan = ok (w, i', b') → UdpTableAged udp b.udp b'.udp := by
+    intro i i' b b' plan w turned
+    cases StackEffect.Iface.TurnBackUdp.of_run turned with
+    | full => exact .refl _
+    | sent _ _ emitted delivered rest =>
+      cases emitted with
+      | wrote _ _ emitted _ =>
+        refine .trans ?_ (udpReceiveUpper_aged storage entriesLaw
+          (InsideRun.sockets ((StackEffect.Tx.deliver_local_packet_run delivered).trans rest.run)))
+        exact .of_rows rfl rfl rfl (emit_aged storage.rows emitted)
   unfold iface.egress.InterfaceOf.udp_step at step
   cases isIp with
   | true =>
@@ -163,6 +156,10 @@ theorem udpStep_aged {isIp : Bool}
       .of_rows rfl rfl rfl (prepare_udp_ip_aged storage hprep)
     cases uis with
     | None | Retry => simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step; exact hFr1
+    | Local _ =>
+      obtain ⟨⟨_, _, _⟩, turned, step⟩ := Library.bind_ok_inv step
+      cases Library.ok_inj step
+      exact hFr1.trans (hInside turned)
     | Emit _ =>
       obtain ⟨⟨_, _, _, _⟩, hs, step⟩ := Library.bind_ok_inv step; simp only [Std.uncurry_apply_pair] at step
       have hFr2 := hSendIp hs
@@ -174,6 +171,10 @@ theorem udpStep_aged {isIp : Bool}
       .of_rows rfl rfl rfl (prepare_udp_eth_aged storage hprep)
     cases ues with
     | None | Retry => simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step; exact hFr1
+    | Local _ =>
+      obtain ⟨⟨_, _, _⟩, turned, step⟩ := Library.bind_ok_inv step
+      cases Library.ok_inj step
+      exact hFr1.trans (hInside turned)
     | Emit _ =>
       obtain ⟨⟨_, _, _, _⟩, hs, step⟩ := Library.bind_ok_inv step; simp only [Std.uncurry_apply_pair] at step
       have hFr2 := hSendEth hs
@@ -183,31 +184,27 @@ theorem udpStep_aged {isIp : Bool}
 theorem udpTurn_aged {isIp : Bool}
     {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O}
     {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    (storage : UdpStorageLaws (memOf udp))
+    (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
     {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
     {set set' : Socks} {tcpDue udpMay changed marked : Bool} {went : iface.Went}
     (hTurn : iface.egress.InterfaceOf.turn isIp lm.mem im.mem driver tcp udp s ts dev set (tcpDue, udpMay) changed =
       ok (went, s', dev', set', marked)) :
     UdpTableAged udp set.udp set'.udp := by
-  have hTcpRun : ∀ {udpMay' : Bool} {s0 s1 : ifaceOn! lm im} {dev0 dev1 : D}
-      {set0 set1 : Socks} {sent0 sent1 : Bool} {w : iface.Went},
-      TcpTurnRun isIp driver tcp udp ts udpMay' s0 dev0 set0 sent0 s1 dev1 set1 sent1 w →
-      set1.udp = set0.udp := by
-    intro _ _ _ _ _ _ _ _ _ _ hr
-    induction hr with
-    | stop _ step | sentYield step _ _ => exact tcpStep_udp_same step
-    | sentIdle step _ _ _ | sentYieldWake step _ _ _ _ => dsimp only; exact tcpStep_udp_same step
-    | sentMore step _ _ _ ih => exact ih.trans (tcpStep_udp_same step)
-    | sentMoreWake step _ _ _ _ _ ih => dsimp only at ih ⊢; exact ih.trans (tcpStep_udp_same step)
+  have hTcp : ∀ {start : UdpSocks} {may before after : Bool} {s0 s1 : ifaceOn! lm im} {dev0 dev1 : D}
+      {set0 set1 : Socks} {w : iface.Went},
+      iface.egress.InterfaceOf.tcp_turn isIp lm.mem im.mem driver tcp udp s0 ts dev0 set0 may before =
+        ok (w, s1, dev1, set1, after) → UdpTableAged udp start set0.udp → UdpTableAged udp start set1.udp :=
+    fun turn aged => tcp_turn_keeps_udp (Kept := UdpTableAged udp _)
+      (fun heard aged => aged.trans (udpReceiveUpper_aged storage entriesLaw heard)) turn aged
   have hUdpRun : ∀ {tcpDue' : Bool} {s0 s1 : ifaceOn! lm im} {dev0 dev1 : D}
       {set0 set1 : Socks} {sent0 sent1 : Bool} {w : iface.Went},
       UdpTurnRun isIp driver tcp udp ts tcpDue' s0 dev0 set0 sent0 s1 dev1 set1 sent1 w →
       UdpTableAged udp set0.udp set1.udp := by
     intro _ _ _ _ _ _ _ _ _ _ hr
     induction hr with
-    | stop _ step | sentYield step _ => exact udpStep_aged storage step
+    | stop _ step | sentYield step _ => exact udpStep_aged storage entriesLaw step
     | sentMore step _ _ ih =>
-      exact (udpStep_aged storage step).trans ih
+      exact (udpStep_aged storage entriesLaw step).trans ih
   unfold iface.egress.InterfaceOf.turn at hTurn
   obtain ⟨firstTcp, -, hTurn⟩ := Library.bind_ok_inv hTurn
   cases firstTcp with
@@ -215,32 +212,29 @@ theorem udpTurn_aged {isIp : Bool}
     simp only [↓reduceIte] at hTurn
     obtain ⟨⟨s1, dev1, set1, _, w1⟩, hFirst, hTurn⟩ := Library.bind_ok_inv hTurn
     simp only [Std.uncurry_apply_pair] at hTurn
-    have h1 : set1.udp = set.udp := by
+    have h1 : UdpTableAged udp set.udp set1.udp := by
       cases tcpDue with
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hFirst
-        obtain ⟨-, -, rfl, -⟩ := hFirst; rfl
+        obtain ⟨-, -, rfl, -⟩ := hFirst; exact .refl _
       | true =>
         simp only [↓reduceIte] at hFirst
         obtain ⟨⟨w', s2, dev2, set2, _⟩, hrun, hFirst⟩ := Library.bind_ok_inv hFirst
         simp only [Std.uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at hFirst
         obtain ⟨-, -, rfl, -⟩ := hFirst
-        obtain ⟨_, _, _, hRun, _, rfl, -⟩ := tcp_turn_to_run hrun
-        dsimp only; exact hTcpRun hRun
+        exact hTcp hrun (.refl _)
     cases w1 with
     | Sent | Retry | Full =>
-      simp only [ok.injEq, Prod.mk.injEq] at hTurn; obtain ⟨-, -, -, rfl, -⟩ := hTurn
-      rw [h1]; exact .refl _
+      simp only [ok.injEq, Prod.mk.injEq] at hTurn; obtain ⟨-, -, -, rfl, -⟩ := hTurn; exact h1
     | Nothing =>
       cases udpMay with
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hTurn
-        obtain ⟨-, -, -, rfl, -⟩ := hTurn; rw [h1]; exact .refl _
+        obtain ⟨-, -, -, rfl, -⟩ := hTurn; exact h1
       | true =>
         simp only [↓reduceIte] at hTurn
         obtain ⟨_, hRun, _⟩ := udp_turn_to_run hTurn
-        have hFr := hUdpRun hRun
-        rw [h1] at hFr; exact hFr
+        exact h1.trans (hUdpRun hRun)
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at hTurn
     obtain ⟨⟨s1, dev1, set1, _, w1⟩, hFirst, hTurn⟩ := Library.bind_ok_inv hTurn
@@ -267,8 +261,6 @@ theorem udpTurn_aged {isIp : Bool}
         obtain ⟨-, -, -, rfl, -⟩ := hTurn; exact h1
       | true =>
         simp only [↓reduceIte] at hTurn
-        obtain ⟨_, _, _, hRun, _, rfl, -⟩ := tcp_turn_to_run hTurn
-        have hEq := hTcpRun hRun
-        rw [hEq]; exact h1
+        exact hTcp hTurn h1
 
 end StackGlue.Poll

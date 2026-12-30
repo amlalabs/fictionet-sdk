@@ -4,8 +4,8 @@ import FictionetLayerIpCounted.Ip_unreachable
 
 /-! # Work of queue storage compaction
 
-The caller's memory interface supplies a uniform capacity bound for the
-length fields read from message metadata. -/
+The caller's memory interface supplies the number of octets that the
+messages owed have in all. -/
 
 open Aeneas Aeneas.Std Result Counted
 
@@ -26,16 +26,12 @@ theorem icmp.Icmp.move_message_capacity_work
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   («from» : Std.Usize) («to» : Std.Usize) (N : Nat)
-    (hCap : ∀ q bytes, memoryMemoryInst.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref q =
-      ok bytes → ∀ j m, bytes.index_usize j = ok m → m.len.val ≤ N) :
+    (hCap : ∀ a bytes, memoryMemoryInst.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref a =
+      ok bytes → bytes.length ≤ N) :
     Bounded (icmp.Icmp.move_message memoryMemoryInst self «from» «to») (3 + 3 * N) := by
+  have hLoop := fun bytes m src dst => icmp.Icmp.move_message_loop.work memoryMemoryInst bytes m src dst N hCap
   unfold icmp.Icmp.move_message
-  bound_walk_split
-  all_goals
-    first
-    | scalar_tac
-    | have hLen := hCap self.queue _ (by assumption) _ _ (by assumption)
-      scalar_tac
+  bound_done_split
 
 theorem icmp.Icmp.drop_to_capacity_work
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -50,8 +46,8 @@ theorem icmp.Icmp.drop_to_capacity_work
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   (hop : fictionet_core.addresses.Address) (N : Nat)
-    (hCap : ∀ q bytes, memoryMemoryInst.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref q =
-      ok bytes → ∀ j m, bytes.index_usize j = ok m → m.len.val ≤ N) :
+    (hCap : ∀ a bytes, memoryMemoryInst.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref a =
+      ok bytes → bytes.length ≤ N) :
     Bounded (icmp.Icmp.drop_to memoryMemoryInst self hop) (1 + self.len.val * (2 + 2 * icmp.Icmp.place.cost + icmp.same_hop.cost + (3 + 3 * N))) := by
   have hMove : ∀ q src dst, Bounded (icmp.Icmp.move_message memoryMemoryInst q src dst) (3 + 3 * N) :=
     fun q src dst => icmp.Icmp.move_message_capacity_work memoryMemoryInst q src dst N hCap
@@ -78,8 +74,8 @@ theorem Ip.unreachable_capacity_work
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   (hop : fictionet_core.addresses.Address) (N : Nat)
-    (hCap : ∀ q bytes, memoryMemoryInst.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref q =
-      ok bytes → ∀ j m, bytes.index_usize j = ok m → m.len.val ≤ N) :
+    (hCap : ∀ a bytes, memoryMemoryInst.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref a =
+      ok bytes → bytes.length ≤ N) :
     Bounded (Ip.unreachable memoryMemoryInst self hop) (20 + self.host.icmp.len.val * (2 + 2 * icmp.Icmp.place.cost + icmp.same_hop.cost + (3 + 3 * N))) := by
   have hDrop := icmp.Icmp.drop_to_capacity_work memoryMemoryInst self.host.icmp hop N hCap
   unfold Ip.unreachable

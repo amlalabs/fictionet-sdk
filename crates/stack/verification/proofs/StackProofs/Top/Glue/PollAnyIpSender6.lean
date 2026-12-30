@@ -1,6 +1,8 @@
 import StackProofs.Top.Glue.PollAnyIpSender
 import StackProofs.Top.Glue.PollEntryIpNativeHeaderBase
+import StackProofs.Top.Glue.PollAnyIpSender4Native
 import StackProofs.Top.Glue.PollNativeIpAdmissionStack
+import IpLayer.Top.Arguments6
 import IpLayer.Lemmas.Send.Ipv6BuiltOfWrite
 import IpLayer.Top.NotOwnAnswer6
 
@@ -65,38 +67,22 @@ theorem IpNativeEvolvedInv.takenSender6_run (inv : IpNativeEvolvedInv c e4 e6 r4
     rw [config, rows, holds]
     rfl
 
-/-- A route for a send comes from such a source: the last-route cache names held sources only. -/
-theorem IpNativeEvolvedInv.sendSource6_of_pick (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
+/-- What the host sends from is such a source. -/
+theorem IpNativeEvolvedInv.sendSource6 (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     {da : Std.Array U8 16#usize} (destination : rq.destination = .V6 da) {src : U128}
-    {hop : Option addresses.Address}
-    (pick : IpEffect.Pick6 (ipMem im) s.host rq src (core.num.U128.from_be_bytes da) (.Ok hop)) :
+    (sends : SendsFrom6 (ipAdmissionView s.host) rq src (core.num.U128.from_be_bytes da)) :
     SendSource6 c e6 r6 s.host.now rq src := by
-  have nonzero (set : src ≠ 0#u128) : src.val ≠ 0 := fun zero => set (UScalar.eq_of_val_eq (by rw [zero]; rfl))
-  obtain ⟨takes, holds, takesRun, holdsRun, holdsIs, is⟩ := inv.takenSender6_run src
-  cases pick with
-  | unspecified zero initialization _ =>
-    have same := initialization6_eq rq rq da [] destination rfl rfl rfl
-    exact .inl ⟨by rw [zero]; rfl, Library.ok_inj (same.symm.trans initialization)⟩
-  | cached set cache _ =>
-    refine .inr ⟨nonzero set, .inl ?_⟩
-    rcases stored : s.host.last6 with ⟨source, target, found⟩
-    cases found with
-    | none => simp [IpEffect.cachedHop6, stored] at cache
-    | some next =>
-      simp only [IpEffect.cachedHop6, stored] at cache
-      split at cache
-      · next same =>
-        obtain ⟨⟨rfl, rfl⟩, _⟩ := same
-        simpa [beq_iff_eq] using (inv.routeCache.last6_valid _ _ next stored).1
-      · cases cache
-  | lookup set _ found =>
-    refine .inr ⟨nonzero set, ?_⟩
-    cases found with
-    | held held _ => exact .inl (holdsIs.symm.trans (Library.ok_inj (holdsRun.symm.trans held)))
-    | anyIp held ours _ =>
-      cases Library.ok_inj (takesRun.symm.trans ours)
-      cases Library.ok_inj (holdsRun.symm.trans held)
-      exact .inr is
+  obtain ⟨zero, asked⟩ | ⟨set, own⟩ := sends
+  · have same := initialization6_eq rq rq da [] destination rfl rfl rfl
+    exact .inl ⟨by rw [zero]; rfl, Library.ok_inj (same.symm.trans asked)⟩
+  · obtain ⟨takes, holds, takesRun, holdsRun, holdsIs, is⟩ := inv.takenSender6_run src
+    have reads := inv.sender_reads.1
+    rw [IpAdmissionView.sends6_eq, Library.ok_inj ((reads.holds6_run _).symm.trans holdsRun),
+      Library.ok_inj ((reads.takes6_run _).symm.trans takesRun)] at own
+    refine .inr ⟨fun zero => set (UScalar.eq_of_val_eq (by rw [zero]; rfl)), ?_⟩
+    cases holds with
+    | true => exact .inl holdsIs.symm
+    | false => exact .inr (by rw [is]; simpa using own)
 
 /-- From such a source `route6_for` answers the cached hop or that of the route table. -/
 theorem IpNativeEvolvedInv.pick6_of_sendSource (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)

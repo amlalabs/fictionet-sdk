@@ -41,7 +41,7 @@ private theorem nothing_taken : host.takenFor4 10#u64 refused = {} := by
 theorem refused4_group_holds : Explained built [] host (silence .multicast) ∧
     RoutedOwn built host host (silence .multicast) ∧ Arrived built host (silence .multicast) := by
   have answer : RefusalAnswer4 built host [] 10#u64 refused .multicast [] :=
-    ⟨by decide +kernel, fun _ => .inr (.inr (.inl rfl)), .nil, fun _ none_ => (by cases none_), Nat.zero_le _⟩
+    ⟨by decide +kernel, fun _ => .inr (.inr (.inl rfl)), .nil, fun _ none_ => (by cases none_)⟩
   have made := refused4_explained (why := .noPort) answer
   rw [nothing_taken] at made
   exact ⟨made.1, made.2.1, made.2.2.1⟩

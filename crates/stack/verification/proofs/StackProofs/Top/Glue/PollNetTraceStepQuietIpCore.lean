@@ -1,3 +1,5 @@
+import IpLayer.Top.Fragment.Arrive6Shows
+import StackProofs.Top.Glue.PollNativeUnifiedIpCrossed
 import StackProofs.Top.Glue.PollNetTraceStepQuietEventCore
 
 /-! # Quiet IP event bridge from `PreservesSix`
@@ -49,29 +51,39 @@ theorem _root_.IpLayerTop.IpEvolvedEv.preservesSix_of_time_some {c₀ : Config} 
 /-- The routed events that keep `q.six`. -/
 def _root_.IpLayerTop.IpNativeRoutedEv.PreservesSix : IpNativeRoutedEv → Prop
   | .evolved ev => ev.PreservesSix
-  | .orderedExpire4 .. => True
-  | .routedRedirect4 .. => True
+  | .orderedExpire4 .. | .routedRedirect4 .. | .inHost .. => True
 
 theorem _root_.IpLayerTop.IpNativeRoutedEv.preservesSix_of_time_some
     {c₀ : Config} {ev : IpNativeRoutedEv} {t : Nat}
     (timed : ipNativeRoutedTime c₀ ev = some t) : ev.PreservesSix := by
   cases ev with
   | evolved e => exact IpEvolvedEv.preservesSix_of_time_some timed
-  | orderedExpire4 _ _ _ | routedRedirect4 => trivial
+  | orderedExpire4 | routedRedirect4 | inHost => trivial
 
-theorem ipEvQuiet_of_evolved_preservesSix {e : IpEvolvedEv} (h : e.PreservesSix) :
-    IpEvQuiet (.evolved e) := by
+theorem ipEvQuiet_of_evolved_preservesSix {apart : Prop} {e : IpEvolvedEv} (h : e.PreservesSix) :
+    IpEvQuiet apart (.evolved e) := by
   cases e
   case commit => exact h.elim
   case setting => exact h.elim
   case configuredReconfig6 => exact h.elim
-  all_goals exact ⟨(fun _ hc => by cases hc), (fun _ hc => by cases hc)⟩
+  all_goals exact ⟨⟨(fun _ hc => by cases hc), (fun _ hc => by cases hc)⟩, rfl, nofun⟩
 
-theorem ipEvQuiet_of_preservesSix {e : IpNativeRoutedEv} (h : e.PreservesSix) :
-    IpEvQuiet e := by
+theorem ipEvQuiet_of_preservesSix {apart : Prop} {e : IpNativeRoutedEv} (h : e.PreservesSix) (taken : e.refusedInside = false)
+    (crosses : StackAccept.insideOnly e = true → apart) : IpEvQuiet apart e := by
   cases e with
   | evolved e' => exact ipEvQuiet_of_evolved_preservesSix h
-  | orderedExpire4 _ _ _ => exact ⟨(fun _ hc => by cases hc), (fun _ hc => by cases hc)⟩
-  | routedRedirect4 _ _ _ _ _ _ _ => exact ⟨(fun _ hc => by cases hc), (fun _ hc => by cases hc)⟩
+  | orderedExpire4 | routedRedirect4 | inHost => exact ⟨⟨nofun, nofun⟩, taken, crosses⟩
+
+/-- An event outside the host is quiet, whether the host takes its own packets in or not. -/
+theorem ipEvQuiet_of_outside {apart : Prop} {e : IpNativeRoutedEv} (h : e.PreservesSix)
+    (outside : StackAccept.insideOnly e = false) :
+    IpEvQuiet apart e :=
+  ipEvQuiet_of_preservesSix h (taken_of_outside outside) fun inside => by cases outside.symm.trans inside
+
+/-- The clock's own event is quiet. -/
+theorem ipEvQuiet_of_between {apart : Prop} (c₀ : fictionet_layer_ip.Config) {now : Nat} {e : IpNativeRoutedEv}
+    (between : Between now e) :
+    IpEvQuiet apart e :=
+  ipEvQuiet_of_outside (IpNativeRoutedEv.preservesSix_of_time_some (between.timed (c₀ := c₀))) (outside_of_between between)
 
 end StackGlue.Poll

@@ -35,7 +35,7 @@ theorem hop_iff_reaches (reached : PublicReached p state m) (ip : s.ip = m.base.
     ⟨fun ⟨_, is, holds⟩ => UScalar.eq_of_val_eq is ▸ holds, fun holds => ⟨now, rfl, holds⟩⟩
   unfold IpNow ipStart HasWay reachesOf
   rw [ip, log, now_]
-  refine ⟨st, (at_.control reached.covered).control.any_start, ?_⟩
+  refine ⟨st, (at_.control.reasons reached.covered).control.any_start, ?_⟩
   simp only [atNow, firstHop_set6, at_.hostConfig_eq, at_.routes4Eq, at_.routes6Eq]
   cases source with
   | V4 a => cases remote with

@@ -276,7 +276,7 @@ theorem v4_echo_answer (laws : MemLaws mem) (config : host.config = c) (hops : 0
       paths cache longest (wire p.val) link
     ∃ h', v4.echo mem host h request p = ok h' ∧
       ((h' = host ∧ answers .discard [] paths) ∨
-        ∃ data owe, Sent4 mem c host owed h.destination h.source (.V4EchoReply request)
+        ∃ data owe, Sent4 mem c host owed h.destination h.source
             (.echoReply 0 request.identifier.bv request.sequence.bv (wire data.val)) data data most.val hop h' owe ∧
           ((owe = [] ∧ host.icmp.len.val = host.icmp.count.val) ∨ ∃ act, answers act owe paths)) := by
   intro answers
@@ -305,11 +305,11 @@ theorem v4_echo_answer (laws : MemLaws mem) (config : host.config = c) (hops : 0
     rw [payload4_length asked.well] at long
     have header : 20 ≤ v4HeaderLen (wire p.val) := Nat.mul_le_mul_right 4 asked.well.fields.ihl_ge_5
     have total : v4TotalLength (wire p.val) ≤ 65535 := Nat.le_of_lt_succ (Witness.be16_lt (wire p.val) 2)
-    obtain ⟨h', owe, post⟩ := v4_send_hop laws config (by omega) owes half h.destination h.source
+    obtain ⟨h', owe, went, post⟩ := v4_send_hop laws config (by omega) owes half h.destination h.source
       (.V4EchoReply request) (.inl (Eq.refl data))
       (.echoReply 0 request.identifier.bv request.sequence.bv (wire data.val)) rfl trivial (by omega) path (by omega)
       (by omega) next
-    refine ⟨h', run.trans post.run, .inr ⟨data, owe, post, ?_⟩⟩
+    refine ⟨h', run.trans went, .inr ⟨data, owe, post, ?_⟩⟩
     obtain ⟨out, bytes, reply⟩ := direct_echo_reply_witness h.destination h.source c.hop_limit request.identifier.bv
       request.sequence.bv (wire data.val) (by omega)
     rcases post.outcome with ⟨none_, _, noHop | full | big⟩ | ⟨_, m, out, frames, _, message, _⟩

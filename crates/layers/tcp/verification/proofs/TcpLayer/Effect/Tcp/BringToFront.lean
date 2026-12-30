@@ -11,16 +11,11 @@ place on. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
-open TcpLayerTopInv (ringAt)
+open TcpLayerTopInv (ringAt ring_place_inj)
 
 set_option autoImplicit false
 
 namespace TcpEffect
-
-private theorem ring_place_inj {start size i j : Nat} (hi : i < size) (hj : j < size)
-    (same : (start + i) % size = (start + j) % size) : i = j := by
-  have := Nat.ModEq.add_left_cancel' start (show start + i ≡ start + j [MOD size] from same)
-  exact this.eq_of_lt_of_lt hi hj
 
 /-- A swap of two ring places exchanges their replies and keeps the others. -/
 private theorem swap_ring {places : Slice Owed} {start i j : Nat} {a b : Usize}

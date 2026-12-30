@@ -29,36 +29,23 @@ namespace TcpLayerNoHangs
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {scope : Scope}
 
-/-- A chosen reset behind the first leaves, and the first stays. -/
-theorem FirstOwed.after_taken {s s' : Tcp M Bf Rn Rw Ow} {o reset first : Owed} (here : FirstOwed mem s first)
-    (chosen : ChosenOwed mem s reset) (behind : 0 < (TcpEffect.chosenOwed s).val)
-    (run : Tcp.take_owed mem s = ok (o, s')) : FirstOwed mem s' first := by
-  obtain ⟨_, _, read, at_⟩ := here
-  obtain ⟨lw, ring, reply⟩ := chosen
-  obtain ⟨_, _, _, ran, taken⟩ := TcpEffect.Tcp.take_owed_spec ring reply.below reply.read
-  obtain ⟨-, rfl⟩ := Library.ok_pair_inj (ran.symm.trans run)
-  obtain rfl := Library.ok_inj ((lw.as_ref _).symm.trans read)
-  have fewer := taken.fewer
-  have below := reply.below
-  have same := taken.others 0 (by omega)
-  rw [ite_eq_left behind, owedAt, ringAt, ringAt, Nat.add_zero, Nat.add_zero,
-    Nat.mod_eq_of_lt taken.start_lt, Nat.mod_eq_of_lt ring.start_lt] at same
-  exact ⟨by dsimp only; omega, _, lw.as_ref _, same.trans at_⟩
-
 /-- The chosen reset leaves: the others are owed on, in their order. -/
 theorem take_owed_kept {s s' : Tcp M Bf Rn Rw Ow} {o reset : Owed} (chosen : ChosenOwed mem s reset)
     (h : Tcp.take_owed mem s = ok (o, s')) : HostKept mem scope s s' := by
-  have stays := fun on (first : Owed) (here : FirstOwed mem s first) =>
-    here.after_taken chosen (TcpEffect.chosenOwed_pos on) h
   obtain ⟨lw, ring, reply⟩ := chosen
   obtain ⟨owed, start, len, run, taken⟩ := TcpEffect.Tcp.take_owed_spec ring reply.below reply.read
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj (run.symm.trans h)
   have fewer := taken.fewer
   refine ⟨.refl _, ⟨rfl, rfl, rfl, le_rfl⟩, by rw [owedPlaces_of_eq mem (lw.as_ref _), owedPlaces_of_eq mem (lw.as_ref _), taken.size],
-    id, fun on => ⟨on, stays on⟩, fun was => ⟨was.rows, fun owes ⟨_, read, k, lt, held⟩ => ?_⟩⟩
-  obtain rfl := Library.ok_inj ((lw.as_ref _).symm.trans read)
-  exact was.owed owes ⟨_, lw.as_ref _, _, by dsimp only at lt; split <;> omega,
-    (taken.others k lt).symm.trans held⟩
+    id, fun on => ⟨on, .of_places rfl fun stands => ⟨.of_ring (taken.ring ring) ?_, fun nth before owed => ?_⟩⟩,
+    fun was => ⟨was.rows, fun owes ⟨k, lt, held⟩ => ?_⟩⟩
+  · exact Nat.le_of_lt_succ (reply.below.trans_eq fewer.symm)
+  · have below := reply.below
+    rw [owedNth_iff lw, owedNth_iff lw, owedAt, taken.others nth (by omega), ite_eq_left before]
+  · refine was.owed owes ⟨if k < (TcpEffect.chosenOwed s).val then k else k + 1, ?_,
+      (owedNth_iff lw).mpr ((taken.others k lt).symm.trans ((owedNth_iff lw).mp held))⟩
+    dsimp only at lt
+    split <;> omega
 
 /-- Taking a reset keeps the arena counts, on every host. -/
 theorem take_owed_fixed (laws : TcpStorageLaws mem) {s₁ s s' : Tcp M Bf Rn Rw Ow} {o : Owed}

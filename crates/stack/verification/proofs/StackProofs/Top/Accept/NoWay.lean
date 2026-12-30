@@ -33,7 +33,7 @@ theorem no_way_of_reaches (reached : PublicReached p state m) (ip : s.ip = m.bas
   have no := Library.ok_inj ((reached.reaches_eq source remote).symm.trans no)
   unfold IpNow ipStart
   rw [ip, log]
-  refine ⟨st, (at_.control reached.covered).control.any_start, fun tos hop => ?_⟩
+  refine ⟨st, (at_.control.reasons reached.covered).control.any_start, fun tos hop => ?_⟩
   simp only [firstHop_set6, at_.hostConfig_eq, at_.routes4Eq, at_.routes6Eq]
   cases source with
   | V4 a => cases remote with

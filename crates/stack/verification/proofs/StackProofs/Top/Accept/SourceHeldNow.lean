@@ -91,7 +91,7 @@ theorem ipHas_six (reached : PublicReached p state m) (ip : s.ip = m.base.ipCfg)
     (run : ControlRun s.ip (ipStart s) m.ipLog st) (a : Std.Array U8 16#usize) :
     IpHas state.ifaceState.stack.ip (.V6 a) ↔ (st.hostConfig s.ip).own6 (RfcFormIpReading.ipAddrOf (.V6 a)) = true := by
   obtain ⟨_, _, _, _, _, _, at_⟩ := reached_ip reached
-  obtain ⟨-, -, -, -, -, -, six⟩ := IpLayerTop.ipNativeRoutedRuns_det (ip ▸ controlRun_runs run) at_.runsInit
+  obtain ⟨-, -, -, -, -, -, six⟩ := IpLayerTop.ipNativeRoutedRuns_det (ip ▸ ControlRun.runs run) at_.runsInit
   obtain ⟨table, read, fits, is_⟩ := at_.inv.addr6
   obtain ⟨_, has, is⟩ := Library.ok_of_spec (IpLayerHost.holds6_spec (ipMem _) state.ifaceState.stack.ip.host table
     read fits (core.num.U128.from_be_bytes a))

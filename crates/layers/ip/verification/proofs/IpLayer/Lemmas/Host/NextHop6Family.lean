@@ -1,3 +1,4 @@
+import FictionetLayerIp.Groups.Host_next_hop6
 import FictionetLayerIp.Groups.Host_next_hop6_at_loop
 import Library
 
@@ -14,7 +15,8 @@ set_option autoImplicit false
 namespace IpLayerHost
 
 /-- If `run` returns an address, it is an IPv6 one. -/
-private def Six (run : Result (Option Address)) : Prop := ∀ hop, run = ok (some hop) → ∃ octets, hop = .V6 octets
+private def Six (run : Result (Option Address)) : Prop :=
+  ∀ hop, run = ok (some hop) → ∃ next : U128, hop = .V6 (core.num.U128.to_be_bytes next)
 
 private theorem six_none : Six (ok none) := fun _ run => by cases Library.ok_inj run
 
@@ -58,10 +60,20 @@ termination_by held.val - i.val
 decreasing_by scalar_tac
 
 theorem next_hop6_at_family (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (destination : U128) (now : U64) (hop : Address)
-    (run : Host.next_hop6_at mem h destination now = ok (some hop)) : ∃ octets, hop = .V6 octets := by
+    (run : Host.next_hop6_at mem h destination now = ok (some hop)) :
+    ∃ next : U128, hop = .V6 (core.num.U128.to_be_bytes next) := by
   revert hop
   unfold Host.next_hop6_at
   exact six_bind fun _ _ => six_ite (fun _ => six_some _) fun _ => six_bind fun _ _ => six_ite (fun _ => six_some _) fun _ =>
     six_bind fun _ _ => six_ite (fun _ => six_some _) fun _ => six_bind fun _ _ => six_loop mem _ _ _ _ _ _ _ _ _
+
+theorem next_hop6_family {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {destination : U128} {hop : Option Address}
+    (run : Host.next_hop6 mem h destination = ok hop) :
+    ∃ next : Option U128, Host.next_hop6 mem h destination = ok (next.map fun y => .V6 (core.num.U128.to_be_bytes y)) := by
+  cases hop with
+  | none => exact ⟨none, run⟩
+  | some hop =>
+    obtain ⟨next, rfl⟩ := next_hop6_at_family mem h destination h.now hop run
+    exact ⟨some next, run⟩
 
 end IpLayerHost

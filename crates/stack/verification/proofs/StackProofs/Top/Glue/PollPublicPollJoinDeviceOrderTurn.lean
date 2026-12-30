@@ -60,7 +60,7 @@ theorem lower_step_run {s s' : stackOn! lm im} {dev dev' : D} {went : iface.Went
     (returned : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s now dev = ok (went, s', dev')) :
     PublicRecordedRun driver now dev dev' fun a b =>
       iface.egress.InterfaceOf.lower_step lm.mem im.mem (recordingDevice driver) s now (dev, a) = ok (went, s', dev', b) := by
-  obtain ⟨_, _, step, all⟩ := lower_step_recorded returned
+  obtain ⟨_, _, step, -, all⟩ := lower_step_recorded returned
   exact step.run all
 
 theorem lower_drain_recorded {s s' : stackOn! lm im} {dev dev' : D} {before continues changed : Bool}
@@ -86,7 +86,7 @@ private theorem tcp_step_run {state state' : ifaceOn! lm im} {dev dev' : D} {set
     PublicRecordedRun driver now dev dev' fun a b =>
       iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem (recordingDevice driver) tcp udp state now (dev, a) set =
         ok (went, state', (dev', b), set') := by
-  obtain ⟨_, _, step, all⟩ := tcp_step_recorded returned
+  obtain ⟨_, _, step, -, all⟩ := tcp_step_recorded returned
   exact step.run all
 
 private theorem udp_step_run {state state' : ifaceOn! lm im} {dev dev' : D} {set set' : Sockets}
@@ -96,7 +96,7 @@ private theorem udp_step_run {state state' : ifaceOn! lm im} {dev dev' : D} {set
     PublicRecordedRun driver now dev dev' fun a b =>
       iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem (recordingDevice driver) tcp udp state now (dev, a) set =
         ok (went, state', (dev', b), set') := by
-  obtain ⟨_, _, step, all⟩ := udp_step_recorded returned
+  obtain ⟨_, _, step, -, all⟩ := udp_step_recorded returned
   exact step.run all
 
 theorem tcp_turn_run_recorded {state state' : ifaceOn! lm im} {dev dev' : D} {set set' : Sockets}

@@ -6,8 +6,9 @@ import TcpLayer.Top.Join.NamesGiven
 
 /-! # What TCP's record says a connection heard
 
-An entry of a connection's record that a segment or an ICMP error made (`Heard`) is there because IP handed TCP that
-segment or that error (`heard_le_took`). A record with no such entry has none in any log a reading makes of it
+An entry of a connection's record that a segment or a hard ICMP error made (`Heard`) is there because IP handed TCP that
+segment or that error (`heard_le_took`). A soft error is not heard here: "TCP MUST NOT abort the connection" for one (RFC 1122
+4.2.3.9), so it answers nothing and ends nothing. A record with no such entry has none in any log a reading makes of it
 (`unheard_log`): what a log carries over from the one before is its settings, and the SYN that opened it again after a
 segment. A SYN rebuilt from a cookie is no exception, since the ACK it was rebuilt from is the record's next segment. -/
 
@@ -19,50 +20,48 @@ namespace TcpTop
 
 variable {Message : Type}
 
-/-- A segment or an ICMP error that came made the event. -/
-def Heard : TcpProtoSpec.Ev Message → Prop
-  | .entry (.received ..) | .entry (.icmp ..) | .dropped .. | .reset .. => True
+/-- A segment with octets that are as `K` says, or a hard ICMP error, came and made the event. -/
+def Heard (e : TcpProtoSpec.Ev Message) (K : Bytes → Prop := fun _ => True) : Prop :=
+  match e with
+  | .entry (.received r _) => K r.bytes
+  | .dropped _ s _ | .reset _ s _ => K s.bytes
+  | .entry (.icmp _ e) => e.hard = true
   | _ => False
 
-/-- IP handed TCP a segment or an ICMP error. -/
+/-- IP handed TCP a segment or a hard ICMP error. -/
 def FromPeer : CallsBelow Message → Prop
-  | .host (.segment ..) | .icmp _ => True
+  | .host (.segment ..) => True
+  | .icmp e => e.hard = true
   | _ => False
 
-instance : DecidablePred (Heard (Message := Message)) := fun e => by unfold Heard; split <;> infer_instance
+variable {K : Bytes → Prop} [DecidablePred K]
+
+instance (e : TcpProtoSpec.Ev Message) : Decidable (Heard e K) := by unfold Heard; split <;> infer_instance
 
 instance : DecidablePred (FromPeer (Message := Message)) := fun b => by unfold FromPeer; split <;> infer_instance
 
-/-- One event puts at most one heard entry on a record, and none unless it took a segment or an error. -/
-theorem heard_of_event {nm : Nat} (e : CallsEv Message)
-    (named : ∀ x ∈ subLog nm (toHostLog [e]), Heard x.ev → x.pair.isSome = true) :
-    (subLog nm (toHostLog [e])).countP (Heard ·.ev) ≤ e.below.countP (FromPeer ·) := by
-  cases e with
-  | host e =>
+/-- One event puts at most one heard entry on a record, and none unless it took from IP what the entry is of. -/
+theorem heard_of_event {nm : Nat} {P : CallsBelow Message → Prop} [DecidablePred P] (e : CallsEv Message)
+    (named : ∀ x ∈ subLog nm (toHostLog [e]), Heard x.ev K → ∃ b ∈ (x.below nm).map hostBelowToCalls, P b) :
+    (subLog nm (toHostLog [e])).countP (Heard ·.ev K) ≤ e.below.countP (P ·) := by
+  have one : (subLog nm (toHostLog [e])).countP (Heard ·.ev K) ≤ 1 := by
     cases e with
-    | conn n x =>
-      obtain ⟨pair, opens, ev⟩ := x
-      by_cases same : n = nm
-      · cases pair with
-        | none =>
-          have silent : ¬ Heard ev := fun heard => by
-            simpa using named ⟨none, opens, ev⟩ (by simp [toHostLog, subLog, same]) heard
-          simp [toHostLog, subLog, same, silent]
-        | some => cases ev with
-          | entry e =>
-            cases e <;>
-              simp [toHostLog, subLog, same, Heard, FromPeer, CallsEv.below, HostEv.below, Tagged.below,
-                TcpProtoSpec.Ev.below, hostBelowToCalls]
-          | _ => simp [toHostLog, subLog, same, Heard, FromPeer, CallsEv.below, HostEv.below, Tagged.below,
-              TcpProtoSpec.Ev.below, hostBelowToCalls]
-      · simp [toHostLog, subLog, same]
-    | _ => simp [toHostLog, subLog]
-  | _ => grind [toHostLog, subLog, Heard, FromPeer, CallsEv.below]
+    | host e => cases e <;> grind [toHostLog, subLog]
+    | _ => grind [toHostLog, subLog, Heard]
+  by_cases some_ : ∃ x ∈ subLog nm (toHostLog [e]), Heard x.ev K
+  · obtain ⟨x, inside, heard⟩ := some_
+    obtain ⟨b, took, is⟩ := named x inside heard
+    refine one.trans (List.countP_pos_iff.mpr ⟨b, ?_, decide_eq_true is⟩)
+    cases e with
+    | host e => cases e <;> grind [toHostLog, subLog, CallsEv.below, HostEv.below]
+    | _ => grind [toHostLog, subLog, Heard, CallsEv.below, Tagged.below, TcpProtoSpec.Ev.below, hostBelowToCalls]
+  · rw [List.countP_eq_zero.mpr fun x inside => by simpa using fun heard => some_ ⟨x, inside, heard⟩]
+    exact Nat.zero_le _
 
-/-- A record heard no more than the segments and the errors that TCP took from IP. -/
-theorem heard_le_took {nm : Nat} {log : List (CallsEv Message)}
-    (named : ∀ x ∈ subLog nm (toHostLog log), Heard x.ev → x.pair.isSome = true) :
-    (subLog nm (toHostLog log)).countP (Heard ·.ev) ≤ (log.flatMap CallsEv.below).countP (FromPeer ·) := by
+/-- A record heard no more than what TCP took from IP for its entries. -/
+theorem heard_le {nm : Nat} {P : CallsBelow Message → Prop} [DecidablePred P] {log : List (CallsEv Message)}
+    (named : ∀ x ∈ subLog nm (toHostLog log), Heard x.ev K → ∃ b ∈ (x.below nm).map hostBelowToCalls, P b) :
+    (subLog nm (toHostLog log)).countP (Heard ·.ev K) ≤ (log.flatMap CallsEv.below).countP (P ·) := by
   induction log with
   | nil => exact Nat.zero_le _
   | cons e rest ih =>
@@ -70,6 +69,18 @@ theorem heard_le_took {nm : Nat} {log : List (CallsEv Message)}
     rw [List.countP_append, List.flatMap_append, List.countP_append, List.flatMap_singleton]
     exact Nat.add_le_add (heard_of_event e fun x inside => named x (List.mem_append_left _ inside))
       (ih fun x inside => named x (List.mem_append_right _ inside))
+
+/-- No more than the segments and the errors that TCP took from IP. -/
+theorem heard_le_took {nm : Nat} {log : List (CallsEv Message)}
+    (named : ∀ x ∈ subLog nm (toHostLog log), Heard x.ev → x.pair.isSome = true) :
+    (subLog nm (toHostLog log)).countP (Heard ·.ev) ≤ (log.flatMap CallsEv.below).countP (FromPeer ·) :=
+  heard_le fun x inside heard => by
+    obtain ⟨_, _, ev⟩ := x
+    obtain ⟨pair, rfl⟩ := Option.isSome_iff_exists.mp (named _ inside heard)
+    cases ev with
+    | entry e => cases e <;> first | exact heard.elim | exact ⟨_, List.mem_singleton_self _, heard⟩
+    | rebuilt => exact heard.elim
+    | _ => exact ⟨_, List.mem_singleton_self _, trivial⟩
 
 section Reading
 

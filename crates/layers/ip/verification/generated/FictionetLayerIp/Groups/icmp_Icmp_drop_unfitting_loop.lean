@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetProtoIp.Groups.ipv6_fixed
 public import FictionetLayerIp.Groups.icmp_Message_next_len
-public import FictionetLayerIp.Groups.icmp_Message_last
 public import FictionetLayerIp.Groups.Pmtu6
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.icmp_Icmp
@@ -69,20 +68,9 @@ def icmp.Icmp.drop_unfitting_loop
         ok (dropped, self.queue, self.bytes, self.count, self.size, self.start,
           self.len)
       else
-        let last ← icmp.Message.last m
-        let i3 ← icmp.Message.next_len last
-        if i3 <= most
-        then
-          let (s2, as_mut_back) ←
-            memoryMemoryInst.coreconvertAsMutSelf_MessagesSliceMessageInst.as_mut
-              self.queue
-          let s3 ← Slice.update s2 self.start last
-          let t := as_mut_back s3
-          ok (true, t, self.bytes, self.count, self.size, self.start, self.len)
-        else
-          let self1 ← icmp.Icmp.drop_message memoryMemoryInst self
-          icmp.Icmp.drop_unfitting_loop memoryMemoryInst self1 pmtu6 link now
-            expiry_ms true
+        let self1 ← icmp.Icmp.drop_message memoryMemoryInst self
+        icmp.Icmp.drop_unfitting_loop memoryMemoryInst self1 pmtu6 link now
+          expiry_ms true
   else
     ok (dropped, self.queue, self.bytes, self.count, self.size, self.start,
       self.len)

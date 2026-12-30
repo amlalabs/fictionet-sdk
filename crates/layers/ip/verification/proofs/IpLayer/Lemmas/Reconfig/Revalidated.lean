@@ -1,10 +1,11 @@
+import IpLayer.Lemmas.Queue.EachOwed
 import IpLayer.Step.DropTo
 import IpLayer.Effect.Constants
 
 /-! # The owed IPv6 messages after a reconfiguration
 
 `Host::revalidate_owed` keeps the owed IPv6 frames `revalidate_frame6` keeps, and those are the ones
-`rfc/ip` keeps (`Whole.Revalidated6`, `revalidated6_filterMap`): an IPv4 frame stays, an IPv6 one
+`rfc/ip` keeps (`Whole.Revalidated6`, `revalidated6_owed`): an IPv4 frame stays, an IPv6 one
 from a source IP still holds (`sourceHeld6_iff`) goes to the first hop of its path, and any other
 is dropped. -/
 
@@ -15,12 +16,6 @@ open FictionetSpec.Ip FictionetSpec.Ip.Host
 set_option autoImplicit false
 
 namespace IpLayerDropTo
-
-private theorem ite_yes {α : Type} {p : Prop} [Decidable p] {a b : α} (h : p) :
-    (if p then a else b) = a := by simp [h]
-
-private theorem ite_no {α : Type} {p : Prop} [Decidable p] {a b : α} (h : ¬ p) :
-    (if p then a else b) = b := by simp [h]
 
 theorem zeros16 : List.replicate 16 (0 : UInt8) = natBytes 16 0 := by decide
 
@@ -76,85 +71,53 @@ theorem sourceHeld6_iff (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : L
     · exact Or.inr ⟨h0.mpr ha, hm.mpr hb⟩
     · exact Or.inl h
 
-/-- One owed frame, revalidated as `Host::revalidated_owed_hop` does (`revalidate_frame6`), is
-revalidated as `rfc/ip` says (`Whole.Revalidated6`): an IPv4 frame stays, an IPv6 one from a
-source IP still holds goes to the first hop of its path, any other is dropped. -/
-theorem revalidated6_cons (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32)
-    (g6 : List U128) (redir : Option (U32 × U32 × U8 × U32)) (st : HostPaths) (hp : PathsInv c redir st)
-    (f : StackBoundary.Frame) {rest rest' : List StackBoundary.Frame}
-    (tail : Whole.Revalidated6 (hostOf c e4 e6 g4 g6) st rest rest') :
-    Whole.Revalidated6 (hostOf c e4 e6 g4 g6) st (f :: rest)
-      ((revalidate_frame6 c.gateway6 e6 f).toList ++ rest') := by
-  by_cases family : f.nextHop.length = 4
-  · simp only [revalidate_frame6, family, ↓reduceIte, Option.toList_some, List.singleton_append]
-    exact .keep4 family tail
-  · by_cases ipv6 : 40 ≤ f.bytes.length ∧ v6Version f.bytes = 6
-    · set src : U128 := ⟨BitVec.ofNat 128 (v6Src f.bytes)⟩
-      set dst : U128 := ⟨BitVec.ofNat 128 (v6Dst f.bytes)⟩
-      have hdv : dst.val = v6Dst f.bytes := by
-        change (BitVec.ofNat 128 (v6Dst f.bytes)).toNat = _
-        rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (beNat_lt _ 24 16)
-      have key : Whole.key6 f.bytes =
-          ⟨true, source6 f.bytes, natBytes 16 dst.val, trafficClass6 f.bytes⟩ := by
-        unfold Whole.key6
-        rw [IpLayerV6.destination6_eq _ ipv6.1, hdv]
-      have held := sourceHeld6_iff c e4 e6 g4 g6 f.bytes ipv6.1
-      have route := firstHop6_of_hop6 c e4 e6 g4 g6 redir st hp (source6 f.bytes) dst (trafficClass6 f.bytes)
-      by_cases hc : (src = 0#u128 ∧ dst = mld.ALL_MLDV2_ROUTERS) ∨
-          e6.held.any (fun address => decide (address.address = src)) = true
-      · cases hh : hop6Of c.gateway6 e6 dst with
-        | none =>
-          have hr : revalidate_frame6 c.gateway6 e6 f = none := by
-            simp only [revalidate_frame6, family, ipv6, and_self, ↓reduceIte]
-            change (if (src = 0#u128 ∧ dst = mld.ALL_MLDV2_ROUTERS) ∨
-              e6.held.any (fun address => decide (address.address = src)) = true then
-              (hop6Of c.gateway6 e6 dst).map (fun hop => { f with nextHop := natBytes 16 hop.val })
-              else none) = none
-            rw [ite_yes hc, hh]; rfl
-          rw [hr]
-          refine .drop6 family (Or.inr (Or.inr ?_)) tail
-          rw [hh] at route
-          rw [key]
-          exact route
-        | some hop =>
-          have hr : revalidate_frame6 c.gateway6 e6 f = some { f with nextHop := natBytes 16 hop.val } := by
-            simp only [revalidate_frame6, family, ipv6, and_self, ↓reduceIte]
-            change (if (src = 0#u128 ∧ dst = mld.ALL_MLDV2_ROUTERS) ∨
-              e6.held.any (fun address => decide (address.address = src)) = true then
-              (hop6Of c.gateway6 e6 dst).map (fun hop => { f with nextHop := natBytes 16 hop.val })
-              else none) = _
-            rw [ite_yes hc, hh]; rfl
-          rw [hr]
-          rw [hh] at route
-          refine .keep6 family ipv6 (held.mpr hc) ?_ tail
-          rw [key]
-          exact route.1
-      · have hr : revalidate_frame6 c.gateway6 e6 f = none := by
-          simp only [revalidate_frame6, family, ipv6, and_self, ↓reduceIte]
-          change (if (src = 0#u128 ∧ dst = mld.ALL_MLDV2_ROUTERS) ∨
-            e6.held.any (fun address => decide (address.address = src)) = true then
-            (hop6Of c.gateway6 e6 dst).map (fun hop => { f with nextHop := natBytes 16 hop.val })
-            else none) = none
-          rw [ite_no hc]
-        rw [hr]
-        exact .drop6 family (Or.inr (Or.inl (fun h => hc (held.mp h)))) tail
-    · have hr : revalidate_frame6 c.gateway6 e6 f = none := by
-        simp only [revalidate_frame6, family, ipv6, ↓reduceIte]
-      rw [hr]
-      exact .drop6 family (Or.inl ipv6) tail
+/-- What the IPv6 check makes of a packet: it goes when the host still holds its source. The rest of a datagram that has `begun` to
+leave keeps its hop, and any other goes to the first hop of its path. -/
+theorem revalidate_frame6_six (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
+    {f : StackBoundary.Frame} (family : f.nextHop.length ≠ 4) (ipv6 : 40 ≤ f.bytes.length ∧ v6Version f.bytes = 6) :
+    ∃ dst : U128, Whole.key6 f.bytes = ⟨true, source6 f.bytes, natBytes 16 dst.val, trafficClass6 f.bytes⟩ ∧ ∀ begun,
+      (Whole.SourceHeld6 (hostOf c e4 e6 g4 g6) f.bytes → revalidate_frame6 c.gateway6 e6 begun f =
+        if begun then some f else (hop6Of c.gateway6 e6 dst).map fun hop => { f with nextHop := natBytes 16 hop.val }) ∧
+      (¬ Whole.SourceHeld6 (hostOf c e4 e6 g4 g6) f.bytes → revalidate_frame6 c.gateway6 e6 begun f = none) := by
+  refine ⟨⟨BitVec.ofNat 128 (v6Dst f.bytes)⟩, ?_, fun begun => ?_⟩
+  · have value : (⟨BitVec.ofNat 128 (v6Dst f.bytes)⟩ : U128).val = v6Dst f.bytes :=
+      (BitVec.toNat_ofNat ..).trans (Nat.mod_eq_of_lt (beNat_lt _ 24 16))
+    rw [Whole.key6, IpLayerV6.destination6_eq _ ipv6.1, value]
+  · rw [sourceHeld6_iff c e4 e6 g4 g6 f.bytes ipv6.1]
+    simp only [revalidate_frame6, family, ipv6, and_self, ↓reduceIte]
+    exact ⟨fun held => ite_eq_left held, fun gone => ite_eq_right gone⟩
 
-/-- The owed frames `Host::revalidate_owed` keeps for IPv6 are those `rfc/ip` revalidates
-(`Whole.Revalidated6`). -/
-theorem revalidated6_filterMap (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32)
-    (g6 : List U128) (redir : Option (U32 × U32 × U8 × U32)) (st : HostPaths) (hp : PathsInv c redir st) :
-    ∀ fs : List StackBoundary.Frame, Whole.Revalidated6 (hostOf c e4 e6 g4 g6) st fs
-      (fs.filterMap (revalidate_frame6 c.gateway6 e6))
-  | [] => .nil
-  | f :: fs => by
-    have h := revalidated6_cons c e4 e6 g4 g6 redir st hp f (revalidated6_filterMap c e4 e6 g4 g6 redir st hp fs)
+/-- The owed frames `Host::revalidate_owed` keeps for IPv6 are those `rfc/ip` revalidates (`Whole.Revalidated6`): an IPv4 frame
+stays, an IPv6 one from a source IP still holds goes on, any other is dropped. -/
+theorem revalidated6_owed (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32)
+    (g6 : List U128) (redir : Option (U32 × U32 × U8 × U32)) (st : HostPaths) (hp : PathsInv c redir st)
+    {fs : List StackBoundary.Frame} (way : Whole.SameWay fs) :
+    Whole.EachOwed (Whole.Revalidated6 (hostOf c e4 e6 g4 g6) st) fs (IpLayerTop.recheckAll (revalidate_frame6 c.gateway6 e6)
+        fs) := by
+  refine IpLayerTop.recheckAll_each way fun begun o _ => ?_
+  induction o with
+  | nil => exact .nil
+  | cons f rest ih =>
+    have tail := ih fun g there => ‹f :: rest ⊆ fs› (.tail _ there)
     rw [List.filterMap_cons]
-    cases hr : revalidate_frame6 c.gateway6 e6 f with
-    | none => rw [hr] at h; simpa using h
-    | some f' => rw [hr] at h; simpa using h
+    by_cases family : f.nextHop.length = 4
+    · simpa only [revalidate_frame6, family, ↓reduceIte] using .keep4 family tail
+    by_cases ipv6 : 40 ≤ f.bytes.length ∧ v6Version f.bytes = 6
+    · obtain ⟨dst, key, runs⟩ := revalidate_frame6_six c e4 e6 g4 g6 family ipv6
+      by_cases held : Whole.SourceHeld6 (hostOf c e4 e6 g4 g6) f.bytes
+      · rw [(runs begun).1 held]
+        cases begun with
+        | true =>
+          exact .keep6 (hop := f.nextHop) family ipv6 held
+            ⟨rfl, legal6 (by simp [Whole.frameKey, show byteAt f.bytes 0 / 16 = 6 from ipv6.2, ipv6.1, Whole.key6]) _⟩ tail
+        | false =>
+          have route := firstHop6_of_hop6 c e4 e6 g4 g6 redir st hp (source6 f.bytes) dst (trafficClass6 f.bytes)
+          rw [← key] at route
+          cases chosen : hop6Of c.gateway6 e6 dst with
+          | none => rw [chosen] at route; exact .drop6 family (.inr (.inr (by simpa [Whole.OwedHop] using route))) tail
+          | some hop => rw [chosen] at route; exact .keep6 family ipv6 held (by simpa [Whole.OwedHop] using route.1) tail
+      · rw [(runs begun).2 held]
+        exact .drop6 family (.inr (.inl held)) tail
+    · simpa only [revalidate_frame6, family, ipv6, ↓reduceIte] using .drop6 family (.inl ipv6) tail
 
 end IpLayerDropTo

@@ -90,7 +90,7 @@ theorem keepsProgram_tcpSendRoom_ok (handle : sockets.TcpHandle) (minted : handl
     KeepsProgram o s
       (PublicCall.tcpSendRoom (p := p) (before := before) handle minted (.Ok lent) back written ran length) := by
   rw [StackEffect.tcp_view_send_room] at ran
-  intro n m nx seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
+  intro n m nx seen g told r step items tcpNow stands saw ⟨_, _, valid, _, _, _⟩ reached ⟨shown, _⟩ read tells placed clock
   obtain ⟨rfl, rfl⟩ := saw.of_no_call (by exact rfl)
   obtain rfl := no_items read rfl
   have said := shown.said
@@ -155,7 +155,7 @@ theorem keepsProgram_tcpSendRoom_refused (handle : sockets.TcpHandle) (minted : 
     KeepsProgram o s
       (PublicCall.tcpSendRoom (p := p) (before := before) handle minted (.Err why) back written ran length) := by
   rw [StackEffect.tcp_view_send_room] at ran
-  intro n m nx seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
+  intro n m nx seen g told r step items tcpNow stands saw ⟨_, _, valid, _, _, _⟩ reached ⟨shown, _⟩ read tells placed clock
   obtain ⟨rfl, rfl⟩ := saw.of_no_call (by exact rfl)
   obtain rfl := no_items read rfl
   have said := shown.said

@@ -98,7 +98,7 @@ theorem reasm_unit_mut_spec
   have halign := hwf.dataMaxAligned
   have hceil_dm : ceilDiv8 r.data_max.val = r.data_max.val / 8 := by unfold ceilDiv8; omega
   have hsb_bound : (idx.val + 1) * slotBytesNat r.data_max.val ≤ bs.length :=
-    Nat.le_trans (Nat.mul_le_mul_right _ hidx) hblen
+    Nat.le_trans (Nat.mul_le_mul_right _ hidx) (Nat.le_of_add_right_le hblen)
   have hbs_max : bs.length ≤ Usize.max := bs.property
   have hmul_eq : (idx.val + 1) * slotBytesNat r.data_max.val =
       slotBase r.data_max.val idx.val + 128 + r.data_max.val + r.data_max.val / 8 := by
@@ -534,7 +534,7 @@ theorem reasm_hold_other_spec
           obtain ⟨q, hmem, hm⟩ := hact_qr i hi0 hilen0 hne hact
           have hblen_i : slotBase r.data_max.val (i + 1) ≤ bs.val.length := by
             simp only [Slice.length] at hblen
-            exact Nat.le_trans (Nat.mul_le_mul_right _ hi0) hblen
+            exact Nat.le_trans (Nat.mul_le_mul_right _ hi0) (Nat.le_of_add_right_le hblen)
           exact ⟨q, hmem, by rw [hdm1]; exact slotMatches_of_mem_eq hwf.dataMaxAligned hblen_i hbs1_len (hother_mem1 i hih) hm⟩
       · intro k q hmem
         obtain ⟨i, hslot⟩ := other_slot_for (hqr_act k q hmem)
@@ -550,7 +550,7 @@ theorem reasm_hold_other_spec
         have hilen1 : i < ss1.val.length := by simp only [Slice.length] at hss1_len; omega
         have hblen_i : slotBase r.data_max.val (i + 1) ≤ bs.val.length := by
           simp only [Slice.length] at hblen
-          exact Nat.le_trans (Nat.mul_le_mul_right _ hicnt) hblen
+          exact Nat.le_trans (Nat.mul_le_mul_right _ hicnt) (Nat.le_of_add_right_le hblen)
         refine OtherSlotFor.slot (i := i)
             { lt_count := (by rw [hcnt1]; exact hicnt), lt_len := hilen1, ne_idx := hine, active := ?_,
               slot_matches := ?_ }

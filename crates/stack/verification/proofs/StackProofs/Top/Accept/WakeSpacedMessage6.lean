@@ -47,12 +47,12 @@ theorem wakeSpacedMessage6 {p : PublicProfile} {o : Offsets} {s : Settings} {n :
       exact le_min rest.clock (by omega)
     · rw [value]
       exact min_le_left _ _
-  obtain ⟨_, ip, _, _, read, past⟩ := uRest.lower_layers stood.with_.reached stood.with_.table.ready
+  obtain ⟨_, ip, _, _, read, past⟩ := (uRest.lower stood.with_.reached stood.with_.table.ready).layers stood.with_.reached
   have same := Library.ok_inj (read.symm.trans woke)
   have early : u.val < wake.val := same ▸ (past.elim (small.trans_eq ·.symm) id)
   have put := pending u early
   have waits : LinkWaits s r octets ∨ NoRequestYet s r u.val octets :=
-    named.symm ▸ put_off_waits6 stood uRest small (named ▸ put) (named ▸ source)
+    named.symm ▸ put_off_waits6 stood (stood.lower uRest) small (named ▸ put) (named ▸ source)
   by_cases inside : t < U64.max
   · have same : u.val = t := by rw [value, min_eq_left (by omega)]
     exact same ▸ waits

@@ -22,7 +22,7 @@ open StackGlue.Poll StackAcceptJoin
 variable {p : PublicProfile} {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p}
   {g : Program} {r : Records} {t : Nat}
 
-theorem solicitation_not_late_at_rest (stood : Stood o s n state m g r) (rest : AtRest state t)
+theorem solicitation_not_late_at_rest (stood : Stood o s n state m g r) (rest : LowerAtRest state t)
     (late : LinkNow s r fun q => SolicitationLate False q t) : False := by
   obtain ⟨q, runs, on, -, none_, ⟨e, enabled, over⟩, -⟩ := late
   have reached := stood.with_.reached
@@ -34,7 +34,7 @@ theorem solicitation_not_late_at_rest (stood : Stood o s n state m g r) (rest : 
     stood.starts.late allowed
   rw [List.take_append_drop] at unsent
   obtain ⟨w, run, early⟩ := reached.link_wake_by_solicitation (by rw [stood.link.called.never_deferred]; rfl)
-  obtain ⟨_, _, linkRun, past, -⟩ := rest.lower_layers reached stood.with_.table.ready
+  obtain ⟨_, _, linkRun, past, -⟩ := rest.layers reached
   obtain rfl := Library.ok_inj (run.symm.trans linkRun)
   have bound := early t unsent
   omega

@@ -200,7 +200,7 @@ theorem tcp_step_trimmed_of_native {isIp : Bool} {driver : device.Device D} {now
     obtain ⟨⟨plan, st, host⟩, hPrep, returned⟩ := Library.bind_ok_inv returned
     rw [hPrep, Std.bind_ok]; simp only [uncurry_apply_pair] at returned ⊢
     cases plan with
-    | None | Retry => exact returned
+    | None | Retry | Local _ => exact returned
     | Emit plan =>
       dsimp only at returned ⊢
       obtain ⟨⟨sent, st', set', dev1⟩, hSend, returned⟩ := Library.bind_ok_inv returned
@@ -210,7 +210,7 @@ theorem tcp_step_trimmed_of_native {isIp : Bool} {driver : device.Device D} {now
     obtain ⟨⟨plan, st, host⟩, hPrep, returned⟩ := Library.bind_ok_inv returned
     rw [hPrep, Std.bind_ok]; simp only [uncurry_apply_pair] at returned ⊢
     cases plan with
-    | None | Retry => exact returned
+    | None | Retry | Local _ => exact returned
     | Emit plan =>
       dsimp only at returned ⊢
       obtain ⟨⟨sent, st', set', dev1⟩, hSend, returned⟩ := Library.bind_ok_inv returned
@@ -233,7 +233,7 @@ theorem udp_step_trimmed_of_native {isIp : Bool} {driver : device.Device D} {now
     obtain ⟨⟨plan, st, host⟩, hPrep, returned⟩ := Library.bind_ok_inv returned
     rw [hPrep, Std.bind_ok]; simp only [uncurry_apply_pair] at returned ⊢
     cases plan with
-    | None | Retry => exact returned
+    | None | Retry | Local _ => exact returned
     | Emit plan =>
       dsimp only at returned ⊢
       obtain ⟨⟨sent, st', set', dev1⟩, hSend, returned⟩ := Library.bind_ok_inv returned
@@ -243,7 +243,7 @@ theorem udp_step_trimmed_of_native {isIp : Bool} {driver : device.Device D} {now
     obtain ⟨⟨plan, st, host⟩, hPrep, returned⟩ := Library.bind_ok_inv returned
     rw [hPrep, Std.bind_ok]; simp only [uncurry_apply_pair] at returned ⊢
     cases plan with
-    | None | Retry => exact returned
+    | None | Retry | Local _ => exact returned
     | Emit plan =>
       dsimp only at returned ⊢
       obtain ⟨⟨sent, st', set', dev1⟩, hSend, returned⟩ := Library.bind_ok_inv returned

@@ -17,21 +17,31 @@ namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 
-theorem slots_of_new {config : Config} {limits : memory.Limits} {arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+/-- The reassembly table of a new IP has the slots of its layout, each of the layout's size. -/
+theorem table_of_new {config : Config} {limits : memory.Limits} {arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {s out : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (new : Ip.new mem config limits arenas = ok (some s))
-    (run : Ip.configured mem s = ok out) : out.reasm.count = limits.slots := by
+    (run : Ip.configured mem s = ok out) :
+    ∃ layout, memory.layout limits = ok layout ∧ out.reasm.count = limits.slots ∧ out.reasm.data_max = layout.data_max := by
   obtain ⟨_, run⟩ := IpEffect.configured_to_run mem s out run
   rw [run.outEq]
   cases (IpEffect.ip_new_effect mem _ _ _ _).mp new with
   | created _ layoutCall _ _ _ reasmNew _ reasmEq =>
     obtain ⟨_, layout⟩ := IpEffect.layout_to_run _ _ layoutCall
-    change s.reasm.count = _
+    refine ⟨_, layoutCall, ?_⟩
+    change s.reasm.count = _ ∧ s.reasm.data_max = _
     rw [reasmEq, ← layout.slotsEq]
     unfold reasm.Reassembly.new at reasmNew
     obtain ⟨_, _, reasmNew⟩ := Library.bind_ok_inv reasmNew
     obtain ⟨_, _, reasmNew⟩ := Library.bind_ok_inv reasmNew
     obtain ⟨_, _, reasmNew⟩ := Library.bind_ok_inv reasmNew
     rw [← Result.ok_injective reasmNew]
+    exact ⟨rfl, rfl⟩
+
+theorem slots_of_new {config : Config} {limits : memory.Limits} {arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {s out : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (new : Ip.new mem config limits arenas = ok (some s))
+    (run : Ip.configured mem s = ok out) : out.reasm.count = limits.slots :=
+  let ⟨_, _, slots, _⟩ := table_of_new new run
+  slots
 
 theorem waiting_entry {cfg : HostConfig} {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {entries : List (Key × Reassembly)} (inv : ReasmInv mem cfg r entries) (timed : r.earliest ≠ core.num.U64.MAX) :

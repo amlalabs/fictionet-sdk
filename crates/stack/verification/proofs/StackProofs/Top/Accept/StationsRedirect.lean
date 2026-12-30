@@ -22,14 +22,15 @@ theorem isRedirect4_iff_redirects {frame packet : List U8}
   simp only [Redirects, carries, Option.some.injEq, Prod.mk.injEq, true_and, exists_eq_left', link_byteAt]
   rfl
 
-/-- On Ethernet, while no frame that came brought a Redirect, no event of a record that took IP's packets takes one. -/
+/-- On Ethernet, while no frame that came brought a Redirect, no event of a record that took IP's packets takes one: nor does a
+packet that stayed inside the host bring one. -/
 theorem PublicReached.takes_no_redirect {p : PublicProfile} {state : p.State} {m : PublicModel p}
     (reached : PublicReached p state m) (ethernet : m.base.medium = .Ethernet)
-    (plain : ∀ frame, .below frame ∈ m.linkEvents → ¬ Redirects frame.bytes.val) {log : List IpNativeRoutedEv}
+    (plain : ∀ frame, .below frame ∈ m.linkEvents → ¬ Redirects frame.bytes.val) {log : List IpNativeRoutedEv} {was}
+    (crossed : StackGlue.Poll.Crossed m.base.ipCfg log was)
     (kept : log.flatMap (ipNativeRoutedBelow m.base.ipCfg) = Machines.Calls.tookBelow RfcFormIpReading.ipReading [] m.ipEvents) :
     ∀ ev ∈ log, TakesNoRedirect m.base.ipCfg ev := by
-  intro ev logged bytes link shown brings
-  have took := List.mem_flatMap_of_mem logged shown
+  refine crossed.takes_no_redirect fun bytes link took brings => ?_
   rw [kept] at took
   obtain ⟨_, _, came, rfl⟩ := mem_tookBelow_ipv4 [] _ took
   obtain ⟨frame, there, carries⟩ := PublicReached.ipv4_came reached ethernet came
@@ -40,7 +41,7 @@ theorem PublicReached.no_redirect {p : PublicProfile} {state : p.State} {m : Pub
     (ethernet : m.base.medium = .Ethernet) (plain : ∀ frame, .below frame ∈ m.linkEvents → ¬ Redirects frame.bytes.val) :
     redirOf state.ifaceState.stack.ip.host = none := by
   obtain ⟨⟨_, _, _, _, _, _, at_⟩, -⟩ := reached.ipRel
-  exact at_.noRedirect (PublicReached.takes_no_redirect reached ethernet plain at_.kept.below)
+  exact at_.redirects.none_ (PublicReached.takes_no_redirect reached ethernet plain at_.control.crossed at_.kept.below)
 
 #print axioms PublicReached.no_redirect
 

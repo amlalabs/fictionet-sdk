@@ -107,7 +107,7 @@ theorem wakeAt_ip_duties (reached : PublicReached p before m) (logs : r.ipLog = 
   intro t deadline
   have duty := ip_duty_of_model logs settings deadline
   rw [shown.clock_after, countsFrom_eq_readMicros asked reached.lower.maxTime reached.lower.timeRead]
-  exact before_under read (selected_le_lower selected linkRun ipRun).2 (early duty.1 t duty.2)
+  exact before_under read (selected_le_lower reached selected linkRun ipRun).2 (early duty.1 t duty.2)
 
 /-- The duties arm of `WakesFor.ip` for `poll_delay`. -/
 theorem wakeIn_ip_duties (reached : PublicReached p before m) (logs : r.ipLog = m.ipLog)
@@ -127,6 +127,6 @@ theorem wakeIn_ip_duties (reached : PublicReached p before m) (logs : r.ipLog = 
   have duty := ip_duty_of_model logs settings deadline
   rw [shown.clock_after, countsFrom_eq_readMicros asked reached.lower.maxTime reached.lower.timeRead,
     delay_from read]
-  exact before_under read (selected_le_lower selected linkRun ipRun).2 (early duty.1 t duty.2)
+  exact before_under read (selected_le_lower reached selected linkRun ipRun).2 (early duty.1 t duty.2)
 
 end StackAcceptJoin

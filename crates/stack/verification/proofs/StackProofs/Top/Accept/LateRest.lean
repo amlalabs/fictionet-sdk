@@ -22,10 +22,10 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {before after : p.State} {
   {tcpNow : Nat}
 
 theorem Stood.late (stood : Stood codeOffsets s n after next (told.after codeOffsets s step r more tcpNow) r)
-    (sending : sends step.call = true) (took : step.refused = []) :
-    ¬ Late codeOffsets s r (told.after codeOffsets s step r more tcpNow).polledAt step.noRoom (msOf step.now) := by
+    (sending : sends step.call = true) (took : step.refused = []) (room : ¬ InsideFull more) :
+    ¬ Late codeOffsets s r (told.after codeOffsets s step r more tcpNow).polledAt step.noRoom False (msOf step.now) := by
   rw [show step.noRoom = False by simp [Step.noRoom, took]]
-  exact FinalOpen.not_late_at_rest stood (atRest_of_settled stood.with_.program stood.with_.reached sending took)
+  exact FinalOpen.not_late_at_rest stood (atRest_of_settled stood.with_.program stood.with_.reached sending took room)
     fun _ => .inl
 
 /-- The answer to a question for the next poll is before the end of `t`, or the stack is at rest at `t` and its clock
@@ -58,7 +58,7 @@ theorem CallRan.before_or_rest (c : CallRan codeOffsets s n call m next seen ent
 theorem CallRan.wakeLate (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
     WakeArm step fun from_ due => ∀ t, msOf from_ ≤ t →
       Late codeOffsets s (r.and (recordsSeen seen items)) (g.polledAt ++ [(msOf from_, r.and (recordsSeen seen items))])
-        False t → Before from_ due (t + 1) := by
+        False False t → Before from_ due (t + 1) := by
   have answered := c.before_or_rest
   unfold WakeArm at answered ⊢
   split <;> simp only [*] at answered <;> try trivial

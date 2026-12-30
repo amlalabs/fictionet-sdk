@@ -76,7 +76,7 @@ theorem emit_join4 {ip : StackDriven.IpState im} {owed : List StackBoundary.Fram
       at packet
     obtain ⟨ring, push, owes, count_eq, size_eq⟩ := put _ written n
       (.V4 (core.num.U32.to_be_bytes group)) (by omega) (by have := ready.slot; omega) packet
-      (IpLayerMulticast.igmpPacket_ends _ _ _ _ _)
+      (IpLayerMulticast.igmpPacket_ends _ _ _ _ _) (IpLayerMulticast.igmpPacket_own .V2Report nofun _ _ reportable.1)
     refine .queued ring ?_ owes room count_eq size_eq
     rw [run, bind_ok]
     simp only [uncurry_apply_pair, wrote, bind_ok, (addrOf_v4 group).1, push]
@@ -102,6 +102,7 @@ theorem emit_leave4 {ip : StackDriven.IpState im} {owed : List StackBoundary.Fra
     obtain ⟨ring, push, owes, count_eq, size_eq⟩ := put _ written n
       (.V4 (core.num.U32.to_be_bytes igmp.ALL_ROUTERS)) (by omega)
       (by have := ready.slot; omega) packet (IpLayerMulticast.igmpPacket_ends _ _ _ _ _)
+      (IpLayerMulticast.igmpPacket_own .Leave nofun _ _ (by unfold igmp.ALL_ROUTERS; rfl))
     refine .queued ring ?_ owes room count_eq size_eq
     rw [run, bind_ok]
     simp only [uncurry_apply_pair, wrote, bind_ok, (addrOf_v4 igmp.ALL_ROUTERS).1, push]
@@ -142,7 +143,7 @@ theorem emit_mld {ip : StackDriven.IpState im} {owed : List StackBoundary.Frame}
       (if join then .ChangeToExclude else .ChangeToInclude)) (multicastSource6 ip) group
     rw [octets] at packet len
     obtain ⟨ring, push, owes, count_eq, size_eq⟩ := put _ written n (mldCall group join).hop (by omega)
-      (by omega) packet (octets ▸ IpLayerMulticast.mldPacket_ends _ _ _ _)
+      (by omega) packet (octets ▸ IpLayerMulticast.mldPacket_ends _ _ _ _) (octets ▸ IpLayerMulticast.mldPacket_own _ _ _)
     refine .queued ring ?_ owes room count_eq size_eq
     rw [hop] at push
     rw [run, bind_ok]

@@ -117,8 +117,8 @@ theorem PublicCall.tcpRanOn_made {next : p.TcpTable} {iface : p.Iface}
   · exact { lower with }
   · have udp := reached.udp.withTcp next
     exact { udp with }
-  · obtain ⟨lower, ip, _, udp, crossed, H, below, written, linked, merge, answered⟩ := reached.crossed
-    refine ⟨lower, ip, live.1.1, udp, crossed, _, below, written, ?_, .first (tcpHostEvents calls) merge ?_ ?_,
+  · obtain ⟨lower, ip, _, udp, stays, crossed, H, below, written, linked, merge, answered⟩ := reached.crossed
+    refine ⟨lower, ip, live.1.1, udp, stays, crossed, _, below, written, ?_, .first (tcpHostEvents calls) merge ?_ ?_,
       answered.on_first (lifted_app_events calls _ _ _ _ _ _)⟩
     · constructor
       · rw [linked.1, came_append, (lifted_app_events calls _ _ _ _ _ _).1, List.append_nil]

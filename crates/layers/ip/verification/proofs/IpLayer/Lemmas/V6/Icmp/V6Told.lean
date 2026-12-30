@@ -98,26 +98,21 @@ theorem v6_icmp_reads (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     | _ => simp only [v6.error_kind, bind_ok, Bool.false_eq_true, ↓reduceIte]
 
 /-- An error the host reads is one that goes up (RFC 1122 3.2.2, RFC 4443 2.3). -/
-private theorem valid_error {p : Slice U8} {h : fictionet_proto_ip.ipv6.Packet} {at_ : Usize}
-    (message : Message6 p h at_) {x : Icmp6Message} {quote : Bytes}
-    (sum : Icmp6ChecksumVerifies (addr6 (source6 (wire p.val))) (addr6 (destination6 (wire p.val)))
-      (slice (wire p.val) at_.val (limit6 (wire p.val) - at_.val)))
-    (reads : icmp6Meaning (slice (wire p.val) at_.val (limit6 (wire p.val) - at_.val)) = some x)
-    (about : errorQuote6 x = some quote) (long : 8 ≤ (slice (wire p.val) at_.val (limit6 (wire p.val) - at_.val)).length)
-    (spec : Option (List UInt8)) : ValidIcmp (control6 (wire p.val) at_.val spec) := by
+theorem valid_error {b : List UInt8} {position : Nat} (header : 40 ≤ b.length) {x : Icmp6Message} {quote : Bytes}
+    (sum : Icmp6ChecksumVerifies (addr6 (source6 b)) (addr6 (destination6 b)) (slice b position (limit6 b - position)))
+    (reads : icmp6Meaning (slice b position (limit6 b - position)) = some x)
+    (about : errorQuote6 x = some quote) (long : 8 ≤ (slice b position (limit6 b - position)).length)
+    (spec : Option (List UInt8)) : ValidIcmp (control6 b position spec) := by
   have low := lt_of_quote reads about
-  have ends : ∀ a : U128, natBytes 16 (addr6 (natBytes 16 a.val)).toNat = natBytes 16 a.val := fun a => by
-    rw [addr6_natBytes]; rfl
-  have from_ := source6_eq (wire p.val) (by simpa [wire_length] using message.long)
-  have to_ := destination6_eq (wire p.val) (by simpa [wire_length] using message.long)
-  rw [← message.source] at from_
-  rw [← message.destination] at to_
-  have summed : (control6 (wire p.val) at_.val spec).checksumBytes =
-      pseudoHeader6 (addr6 (source6 (wire p.val))) (addr6 (destination6 (wire p.val)))
-        (slice (wire p.val) at_.val (limit6 (wire p.val) - at_.val)).length nhIcmpv6 ++
-          slice (wire p.val) at_.val (limit6 (wire p.val) - at_.val) := by
+  have ends (at_ : Nat) : natBytes 16 (addr6 (natBytes 16 (beNat b at_ 16))).toNat = natBytes 16 (beNat b at_ 16) := by
+    have small : beNat b at_ 16 < 2 ^ 128 := beNat_lt b at_ 16
+    rw [addr6, beNat_natBytes, Nat.mod_eq_of_lt (a := beNat b at_ 16) (b := 256 ^ 16) small, BitVec.toNat_ofNat, Nat.mod_eq_of_lt
+        small]
+  have summed : (control6 b position spec).checksumBytes =
+      pseudoHeader6 (addr6 (source6 b)) (addr6 (destination6 b)) (slice b position (limit6 b - position)).length nhIcmpv6 ++
+        slice b position (limit6 b - position) := by
     unfold Control.checksumBytes control6 pseudoHeader6
-    rw [from_, to_, ends, ends]
+    rw [source6_eq b header, destination6_eq b header, v6Src, v6Dst, ends, ends]
     simp only [nhIcmpv6, List.append_assoc]
     rfl
   exact ⟨by unfold ValidChecksum; rw [summed]; exact sum, long, fun _ => not_discovery_of_lt low, .inl low⟩
@@ -203,7 +198,8 @@ theorem v6_icmp_told (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {cfg 
       have selected : deliveredQuotedProtocol6 (m.drop 8) = some protocol := by
         rw [deliveredQuotedProtocol6_of_upper up.len_ge_40 up.version_6 up.chain_upper, ite_eq_left up.eligible]
       refine ⟨.Up above, .error protocol (error6 (wire p.val) at_.val (some (destination6 (wire p.val))) (m.drop 8) protocol upper),
-        _, run, goes selected ⟨at_.val, accepted, valid_error message sum reads about long, ?_, m.drop 8, upper, ?_,
+        _, run, goes selected ⟨at_.val, accepted, valid_error (wire_length p.val ▸ message.long) sum reads about long, ?_, m.drop 8,
+            upper, ?_,
         up.len_ge_40, up.version_6, up.chain_upper, up.eligible, some (destination6 (wire p.val)), rfl, rfl⟩, up.read⟩
       · simp [transports, up.not_icmp, up.not_esp, up.not_ah]
       · rw [same]; exact about

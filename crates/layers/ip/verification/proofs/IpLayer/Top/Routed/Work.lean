@@ -1,5 +1,6 @@
-import IpLayer.Lemmas.Queue.Pop
 import IpLayer.Step.Expire
+import IpLayer.Top.FrameGone
+import IpLayer.Top.ReasmKept
 import IpLayer.Top.Routed.Prepares
 
 /-! # What IP has left to do falls with each frame that leaves
@@ -36,49 +37,35 @@ theorem RoutedAt.prepare_burst (at_ : RoutedAt mem c₀ h s st) (forward : s.hos
   (at_.prepare_owes forward run).1
 
 /-- The frame that was offered leaves the queue. -/
-private theorem RoutedAt.popped_burst (at_ : RoutedAt mem c₀ h s st) (forward : s.host.now.val ≤ (callNow now).val)
+private theorem RoutedAt.gone_burst {left : List StackBoundary.Frame → List StackBoundary.Frame} (at_ : RoutedAt mem c₀ h s st)
+    (forward : s.host.now.val ≤ (callNow now).val)
     (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem s now = ok (some unit, s'))
-    (pop : s'.host.icmp.len ≠ 0#usize → icmp.Icmp.pop mem s'.host.icmp = ok s''.host.icmp)
-    (table : s''.reasm = s'.reasm) :
+    (gone : ∀ {frames}, Owes mem s'.host.icmp frames → Owes mem s''.host.icmp (left frames))
+    (fewer : ∀ frames, (left frames).length ≤ frames.tail.length) (table : s''.reasm = s'.reasm) :
     ipBurst mem s'' < ipBurst mem s := by
   obtain ⟨le, owed, owes, some_⟩ := at_.prepare_owes forward run
-  obtain ⟨f, rest, rfl⟩ := List.exists_cons_of_ne_nil (some_ nofun)
-  obtain ⟨_, popped⟩ := pop_spec mem at_.inv.memLaws _ f rest owes
-  have after := popped.owes
-  have some_ : s'.host.icmp.len ≠ 0#usize :=
-      fun none_ => List.cons_ne_nil f rest (owes.nil_iff.mpr (congrArg UScalar.val none_))
-  rw [← Library.ok_inj ((pop some_).symm.trans popped.run)] at after
+  have := List.length_pos_of_ne_nil (some_ nofun)
+  have := fewer owed
+  rw [List.length_tail] at this
   refine Nat.lt_of_lt_of_le ?_ le
   unfold ipBurst activeSlots
-  rw [table, after.framesOwed, owes.framesOwed, List.length_cons]
+  rw [table, (gone owes).framesOwed, owes.framesOwed]
   omega
 
 theorem RoutedAt.emit_burst {out out' : Slice U8} (at_ : RoutedAt mem c₀ h s st)
     (forward : s.host.now.val ≤ (callNow now).val)
     (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem s now = ok (some unit, s'))
     (emit : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit mem s' now out = ok (s'', out')) :
-    ipBurst mem s'' < ipBurst mem s := by
-  obtain ⟨⟨_, _⟩, tick, emit⟩ := Library.bind_ok_inv emit
-  iterate 2 obtain ⟨_, -, emit⟩ := Library.bind_ok_inv emit
-  obtain ⟨⟨_, _⟩, pop, emit⟩ := Library.bind_ok_inv emit
-  cases Library.ok_inj emit
-  cases Library.ok_inj ((IpLayerHost.host_tick_spec mem s'.host now).symm.trans tick)
-  refine at_.popped_burst forward run (fun some_ => ?_) rfl
-  unfold icmp.Icmp.pop_into at pop
-  rw [ite_eq_right some_] at pop
-  iterate 4 obtain ⟨_, -, pop⟩ := Library.bind_ok_inv pop
-  obtain ⟨_, popped, pop⟩ := Library.bind_ok_inv pop
-  cases Library.ok_inj pop
-  exact popped
+    ipBurst mem s'' < ipBurst mem s :=
+  at_.gone_burst forward run (fun owes => (emit_owes at_.inv.memLaws owes emit).1) (fun _ => le_rfl) (emit_reasm emit)
 
 theorem RoutedAt.unsent_burst {why : fictionet_interface_datagrams.SendRefusal} (at_ : RoutedAt mem c₀ h s st)
     (forward : s.host.now.val ≤ (callNow now).val)
     (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem s now = ok (some unit, s'))
     (unsent : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent mem s' now why = ok s'') :
-    ipBurst mem s'' < ipBurst mem s := by
-  obtain ⟨_, pop, unsent⟩ := Library.bind_ok_inv unsent
-  cases Library.ok_inj unsent
-  exact at_.popped_burst forward run (fun _ => pop) rfl
+    ipBurst mem s'' < ipBurst mem s :=
+  at_.gone_burst forward run (fun owes => (unsent_owes owes unsent).1) (fun _ => (List.dropWhile_sublist _).length_le)
+    (unsent_reasm unsent)
 
 #print axioms RoutedAt.prepare_burst
 #print axioms RoutedAt.emit_burst

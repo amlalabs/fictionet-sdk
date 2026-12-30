@@ -213,7 +213,7 @@ theorem OverLimitDelivery.linkWentWithArpRecord {U : Type} {above : Upper U} {s 
       change unboundedReceive s'.link = _
       rw [same_]; exact (Library.ok_pair_inj bridge).2
     exact ⟨[], by rw [whole, List.append_nil]; exact rel, by simp, by rw [List.append_nil]; exact .refl _ _,
-      fun eth => (by rw [← medium, ip] at eth; cases eth), .quiet nofun⟩
+      fun eth => (by rw [← medium, ip] at eth; cases eth), .quiet (by simp)⟩
   · rw [LinkLayerTop.arrive_empty (s := (unlimitedStack s).link) ethernet, LinkLayerTop.arrive_empty (kind.trans ethernet)] at bridge
     have whole : (unlimitedStack s').link = LinkEffect.advancedLink link s.last_now := by
       rw [← (Library.ok_pair_inj bridge).2]

@@ -80,7 +80,7 @@ theorem Echoed6.left (told : Echoed6 mem h.config h.addresses4 h.addresses6 h.ro
       rw [show (hostOwed host).2.1 = s.host.limit4 from told.core.limit4]; exact at_.inv.limit4)
     told.counts fun f member =>
       have ⟨fits, goes⟩ := told.sent f member
-      ⟨fits, goes.tos, goes.header4⟩
+      ⟨fits, goes.tos, goes.header⟩
   rw [← told.kept, List.append_nil] at inv
   exact { at_ with inv, entries4 := by rw [told.redirect]; exact at_.entries4 }
 

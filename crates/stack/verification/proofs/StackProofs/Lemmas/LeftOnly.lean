@@ -28,6 +28,13 @@ theorem LeftOnly.nil (log : List E) : LeftOnly r rd busy log ([] : List (Ev Bl A
     (.offered b : Ev Bl Ab Rq Ur Rd Rf Q A N) ∉ answer a := by
   cases a <;> simp [answer]
 
+/-- A packet left for one reason was left for a weaker one. -/
+theorem LeftOnly.mono {busy' : List E → B → Prop} {log : List E} {events : List (Ev Bl Ab Rq Ur Rd Rf Q A N)}
+    (left : LeftOnly r rd busy log events) (weaker : ∀ l b, busy l b → busy' l b) : LeftOnly r rd busy' log events :=
+  fun before b after is =>
+    have ⟨done, later, same, kept, control, held⟩ := left before b after is
+    ⟨done, later, same, kept, control, weaker _ _ held⟩
+
 /-- The log grows, and what passed since holds no packet left alone. -/
 theorem LeftOnly.append {log more : List E} {events added : List (Ev Bl Ab Rq Ur Rd Rf Q A N)}
     (left : LeftOnly r rd busy log events) (taken : ∀ b, .offered b ∉ added) :

@@ -37,8 +37,8 @@ theorem icmp.Icmp.drop_message_frame
 
 /-- The most work of one round of `drop_unfitting`. -/
 noncomputable def icmp.Icmp.dropRound : Nat :=
-  1 + icmp.Icmp.first_bytes.cost + 100 + path_payload6.cost + 2 * icmp.Message.next_len.cost +
-    icmp.Message.last.cost + icmp.Icmp.drop_message.cost
+  1 + icmp.Icmp.first_bytes.cost + 100 + path_payload6.cost + icmp.Message.next_len.cost +
+    icmp.Icmp.drop_message.cost
 
 theorem icmp.Icmp.drop_unfitting_loop_rounds_le
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)

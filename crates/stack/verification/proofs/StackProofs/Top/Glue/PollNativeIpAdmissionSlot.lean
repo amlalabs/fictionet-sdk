@@ -1,7 +1,10 @@
 import IpLayer.Lemmas.NativeOwedCheck
-import Ipv6Write
+import IpLayer.Lemmas.Revalidate
 import IpLayer.Top.Admission.Reads
-import StackProofs.Top.Glue.PollNativeIpAdmissionView
+import IpLayer.Top.Admission.Words4
+import IpLayer.Top.Form.AdmissionView
+import IpLayer.Top.Routes.Select4
+import StackProofs.Top.Glue.PollEntryIpRevalidate6Static
 
 /-! The native check of one occupied slot is the check of the host's reading, in
 both families and with `any_ip` on or off. -/
@@ -29,12 +32,12 @@ theorem word4_of {word : U32} {value : Nat} (same : word.val = value) :
   rw [BitVec.toNat_ofNat]
   exact Nat.mod_eq_of_lt word.bv.isLt
 
-/-- The native check of one IPv4 datagram is `recheck4`. -/
+/-- The native check of one IPv4 datagram that went to `old` is `recheck4`. -/
 theorem _root_.IpLayerTop.IpAdmissionReads.packet4 {mem : Mem} {host : HostState} {view : IpAdmissionView}
-    (reads : IpAdmissionReads mem host view) (packet : Slice U8) (clock : U64)
-    (frame : StackBoundary.Frame) (bytes : wire packet.val = frame.bytes) :
-    ∃ chosen, nativeOwedPacketHop4 mem host packet clock = ok chosen ∧
-      chosen.map (fun hop => { frame with nextHop := addrOf hop }) = view.recheck4 clock frame := by
+    (reads : IpAdmissionReads mem host view) (packet : Slice U8) (clock : U64) (begun : Bool) {old : Std.Array U8 4#usize}
+    (frame : StackBoundary.Frame) (bytes : wire packet.val = frame.bytes) (went : frame.nextHop = addrOf (.V4 old)) :
+    ∃ chosen, nativeOwedPacketHop4 mem host packet begun (.V4 old) clock = ok chosen ∧
+      chosen.map (fun hop => { frame with nextHop := addrOf hop }) = view.recheck4 clock begun frame := by
   obtain ⟨decoded, parse, meaning⟩ := ok_of_spec (taken_spec packet)
   unfold nativeOwedPacketHop4
   rw [parse, bind_ok]
@@ -77,113 +80,33 @@ theorem _root_.IpLayerTop.IpAdmissionReads.packet4 {mem : Mem} {host : HostState
         refine congrArg ok (Bool.eq_iff_iff.mpr ?_)
         rw [decide_eq_true_iff, admits]
         exact ⟨.inr, fun h => h.resolve_left specified⟩
-    simp only [tested, bind_ok, decide_eq_true_eq, reads.next_hop4_run, ← hop]
+    have kept : Host.kept_hop4 mem host (.V4 old) header.destination = ok (if LinkBroadcastLegal
+        (hostOf view.config view.addresses4 view.addresses6 [] []) (Whole.key4 frame.bytes) frame.nextHop then some (.V4 old) else none) := by
+      obtain ⟨_, read, fits, same⟩ := reads.addresses4
+      rw [same, went]
+      exact kept_hop4_eq mem host read fits _ _ _ _ old header.destination rfl
+        ((congrArg PathKey.destination (key4_words whole.1.1)).trans (by rw [← destination]))
+    simp only [tested, bind_ok, decide_eq_true_eq, reads.next_hop4_run, ← hop, kept]
     by_cases admitted : view.admits4 frame.bytes
-    · have kept : view.recheck4 clock frame = (view.hop4 clock frame.bytes).map fun hop =>
-          { frame with nextHop := natBytes 4 hop.val } := ite_eq_left ⟨whole.1, whole.2, admitted⟩
-      rw [kept, ite_eq_left admitted]
-      cases view.hop4 clock frame.bytes with
-      | none => exact ⟨none, rfl, rfl⟩
-      | some next =>
-        refine ⟨some (.V4 (core.num.U32.to_be_bytes next)), ?_, ?_⟩
-        · simp only [(addrOf_v4 next).1, bind_ok]
-        · simp only [Option.map_some, (addrOf_v4 next).2]
-    · have dropped : view.recheck4 clock frame = none := ite_eq_right fun h => admitted h.2.2
-      rw [dropped, ite_eq_right admitted]
+    · rw [ite_eq_left admitted, show view.recheck4 clock begun frame = _ from ite_eq_left ⟨whole.1, whole.2, admitted⟩]
+      cases begun with
+      | true => exact ⟨_, rfl, by simp only [↓reduceIte]; split <;> simp [← went]⟩
+      | false =>
+        cases chosen : view.hop4 clock frame.bytes with
+        | none => exact ⟨none, by simp, by simp⟩
+        | some next => exact ⟨some (.V4 (core.num.U32.to_be_bytes next)), by simp [(addrOf_v4 next).1], by simp [(addrOf_v4 next).2]⟩
+    · rw [ite_eq_right admitted, show view.recheck4 clock begun frame = none from ite_eq_right fun h => admitted h.2.2]
       exact ⟨none, rfl, rfl⟩
-
-private theorem word6_of {word : U128} {value : Nat} (same : word.val = value) :
-    (⟨BitVec.ofNat 128 value⟩ : U128) = word := by
-  subst same
-  apply UScalar.eq_of_val_eq
-  change (BitVec.ofNat _ word.bv.toNat).toNat = word.bv.toNat
-  rw [BitVec.toNat_ofNat]
-  exact Nat.mod_eq_of_lt word.bv.isLt
-
-/-- The fixed header native reads is there for forty octets of version 6, and names
-the packet's source and destination. -/
-private theorem fixed_reading (packet : Slice U8) :
-    ∃ decoded, fictionet_proto_ip.ipv6.fixed packet = ok decoded ∧
-      (decoded.isSome ↔ 40 ≤ (wire packet.val).length ∧ v6Version (wire packet.val) = 6) ∧
-      ∀ header, decoded = some header → wireSource6 (wire packet.val) = header.source ∧
-        wireDestination6 (wire packet.val) = header.destination := by
-  obtain ⟨decoded, run, meaning⟩ := ok_of_spec
-    (Ipv6Write.ipv6_fixed_read ⟨fun _ => false, fun _ => false, fun _ => 0⟩ packet)
-  refine ⟨decoded, run, ?_⟩
-  cases decoded with
-  | none =>
-    refine ⟨⟨fun h => (Bool.false_ne_true h).elim, fun h => ?_⟩, fun _ h => nomatch h⟩
-    rcases meaning with short | version
-    · exact absurd h.1 (Nat.not_le.mpr short.1)
-    · exact absurd h.2 version.2.2
-  | some header =>
-    obtain ⟨long, version, _, _, _, source, destination⟩ := meaning
-    refine ⟨⟨fun _ => ⟨long, version⟩, fun _ => rfl⟩, fun _ h => ?_⟩
-    cases h
-    exact ⟨word6_of source, word6_of destination⟩
-
-/-- The native check of one IPv6 packet is `recheck6`. -/
-theorem _root_.IpLayerTop.IpAdmissionReads6.packet6 {mem : Mem} {host : HostState} {view : IpAdmissionView}
-    (reads : IpAdmissionReads6 mem host view) (packet : Slice U8) (clock : U64)
-    (frame : StackBoundary.Frame) (bytes : wire packet.val = frame.bytes) :
-    ∃ chosen, nativeOwedPacketHop6 mem host packet clock = ok chosen ∧
-      chosen.map (fun hop => { frame with nextHop := addrOf hop }) = view.recheck6 clock frame := by
-  obtain ⟨decoded, parse, shape, names⟩ := fixed_reading packet
-  rw [bytes] at shape names
-  unfold nativeOwedPacketHop6
-  rw [parse, bind_ok]
-  cases decoded with
-  | none =>
-    refine ⟨none, rfl, ?_⟩
-    rw [IpAdmissionView.recheck6, ite_eq_right fun h => by simpa using shape.mpr ⟨h.1, h.2.1⟩]; rfl
-  | some header =>
-    have whole := shape.mp rfl
-    obtain ⟨source, destination⟩ := names header rfl
-    have admits : view.admits6 frame.bytes ↔
-        (header.source = 0#u128 ∧ header.destination = mld.ALL_MLDV2_ROUTERS) ∨
-          view.sends6 header.source = true := by
-      rw [IpAdmissionView.admits6, source, destination]
-    have tested : (if header.source = 0#u128 ∧ header.destination = mld.ALL_MLDV2_ROUTERS then ok true
-        else Host.sends_from6 mem host header.source) = ok (decide (view.admits6 frame.bytes)) := by
-      rw [reads.sends6_run]
-      split
-      · rename_i unspecified
-        rw [decide_eq_true (admits.mpr (.inl unspecified))]
-      · rename_i specified
-        refine congrArg ok (Bool.eq_iff_iff.mpr ?_)
-        rw [decide_eq_true_iff, admits]
-        exact ⟨.inr, fun h => h.resolve_left specified⟩
-    simp only [tested, bind_ok, decide_eq_true_eq, reads.next_hop6_run]
-    by_cases admitted : view.admits6 frame.bytes
-    · have kept : view.recheck6 clock frame = (view.hop6 clock frame.bytes).map fun hop =>
-          { frame with nextHop := natBytes 16 hop.val } := ite_eq_left ⟨whole.1, whole.2, admitted⟩
-      rw [kept, ite_eq_left admitted, IpAdmissionView.hop6, destination]
-      refine ⟨_, rfl, ?_⟩
-      rw [Option.map_map]
-      exact congrArg (Option.map · _) (funext fun next => by
-        simp only [Function.comp_apply, (addrOf_v6 next).2])
-    · have dropped : view.recheck6 clock frame = none := ite_eq_right fun h => admitted h.2.2
-      rw [dropped, ite_eq_right admitted]
-      exact ⟨none, rfl, rfl⟩
-
-theorem _root_.IpLayerTop.IpAdmissionReads.packet6 {mem : Mem} {host : HostState} {view : IpAdmissionView}
-    (reads : IpAdmissionReads mem host view) (packet : Slice U8) (clock : U64)
-    (frame : StackBoundary.Frame) (bytes : wire packet.val = frame.bytes) :
-    ∃ chosen, nativeOwedPacketHop6 mem host packet clock = ok chosen ∧
-      chosen.map (fun hop => { frame with nextHop := addrOf hop }) = view.recheck6 clock frame :=
-  reads.six.packet6 packet clock frame bytes
 
 /-- `checks` for the IPv6 family, from the part of the reading it uses. -/
 theorem _root_.IpLayerTop.IpAdmissionReads6.checks {mem : Mem} {host : HostState} {view : IpAdmissionView}
     (reads : IpAdmissionReads6 mem host view) (clock : U64) :
     NativeOwedCheckReads mem .V6 clock (view.recheck .V6 clock) host := by
-  intro hop packet
-  rw [nativeOwedFrameDecision_frame]
-  cases hop with
-  | V4 octets => exact ⟨_, rfl, (ite_eq_left (by simp [addrOf])).symm⟩
-  | V6 octets =>
-    obtain ⟨chosen, run, same⟩ := reads.packet6 packet clock ⟨addrOf (.V6 octets), wire packet.val, 0⟩ rfl
-    exact ⟨chosen, congrArg some run, same.trans (ite_eq_right (by simp [addrOf])).symm⟩
+  convert recheck6_reads reads.sends6_run fun destination => reads.next_hop6_run destination clock using 1
+  funext begun frame
+  simp only [IpAdmissionView.recheck, IpAdmissionView.recheck6, IpAdmissionView.admits6, IpAdmissionView.hop6, wireSource6,
+    wireDestination6]
+  grind
 
 /-- For each family and at any clock, the native recheck of a frame is `IpAdmissionView.recheck` of it. -/
 theorem _root_.IpLayerTop.IpAdmissionReads.checks {mem : Mem} {host : HostState} {view : IpAdmissionView}
@@ -192,16 +115,12 @@ theorem _root_.IpLayerTop.IpAdmissionReads.checks {mem : Mem} {host : HostState}
   cases family with
   | V6 => exact reads.six.checks clock
   | V4 =>
-    intro hop packet
+    intro begun hop packet
     rw [nativeOwedFrameDecision_frame]
     cases hop with
     | V6 octets => exact ⟨_, rfl, (ite_eq_right (by simp [addrOf])).symm⟩
     | V4 octets =>
-      obtain ⟨chosen, run, same⟩ := reads.packet4 packet clock ⟨addrOf (.V4 octets), wire packet.val, 0⟩ rfl
+      obtain ⟨chosen, run, same⟩ := reads.packet4 packet clock begun ⟨addrOf (.V4 octets), wire packet.val, 0⟩ rfl rfl
       exact ⟨chosen, congrArg some run, same.trans (ite_eq_left (by simp [addrOf])).symm⟩
-
-#print axioms IpAdmissionReads.packet4
-#print axioms IpAdmissionReads.packet6
-#print axioms IpAdmissionReads.checks
 
 end StackGlue.Poll

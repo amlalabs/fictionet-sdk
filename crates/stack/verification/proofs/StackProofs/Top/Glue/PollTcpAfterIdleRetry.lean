@@ -43,7 +43,7 @@ theorem tcp_step_keeps_last_now (isIp : Bool)
     (returned : iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp s now dev set =
       ok (went, out.toTuple)) :
     out.ifaceState.stack.last_now = s.stack.last_now :=
-  (tcp_step_keeps_udp isIp driver tcp udp returned).2
+  tcp_step_keeps_clock returned
 
 /-! ## Section 3: All 5 TCP-first (`turn = .First`) retry cases after `LowerCall.idle` -/
 

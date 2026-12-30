@@ -18,4 +18,12 @@ theorem header_ready {ip next : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
       Host.header_for mem ip.host send = ok answer ∧ next = ip :=
   IpEffect.header_effect mem ip next send answer
 
+/-- `header_ready` as an equation. -/
+theorem header_run (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (send : fictionet_interface_datagrams.IpSend U32 Unit) :
+    Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header mem ip send =
+      Std.bind (Host.header_for mem ip.host send) fun answer => ok (answer, ip) := by
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
+  rfl
+
 end IpLayerTop

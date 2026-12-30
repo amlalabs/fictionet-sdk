@@ -46,14 +46,6 @@ theorem takenFor4_clock (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) {at_ :
     rfl
   · rw [same]
 
-/-- What the host accepted is, cut to its length, what the rules let it answer for. -/
-theorem handed4_of_accepted {cfg : HostConfig} {p : List UInt8} {link : StackBoundary.LinkCast}
-    (well_formed : WellFormed4 p) (clean : Clean4 p) (other : v4Protocol p ≠ 1) (addressed : Addressed4 cfg p link) :
-    Handed4 cfg (datagram4 p) := by
-  have header := datagram4_header_eq p well_formed
-  exact ⟨header.well_formed, header.clean clean, by rw [header.protocol]; exact other,
-    by rw [header.source_bytes]; exact addressed.2.1⟩
-
 /-- A datagram taken while the host acquires its address is for no address the host holds or takes in. -/
 theorem acquired4_not_local {cfg : HostConfig} {address : TakenAddress} {acquiring : Bool} {p : List UInt8}
     {link : StackBoundary.LinkCast} (acquired : AcceptedAcquiring4 cfg acquiring p link true)
@@ -109,7 +101,7 @@ theorem HandedUp4.of_arrival (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) {
 
 /-- What the rules' host owes about the refused datagram `p` at the clock `at_`, `past` being when
 the errors before were owed: with none there is a reason, and one that is owed comes from the address `p` was sent to,
-is one frame of at most 576 octets and goes to a first hop of its own path. -/
+has at most 576 octets and goes to a first hop of its own path. -/
 structure RefusalAnswer4 (c₀ : Config) (st : IpEvolvedState) (past : List Nat) (at_ : U64) (p : List UInt8)
     (link : StackBoundary.LinkCast) (owe : List StackBoundary.Frame) : Prop where
   version : byteAt p 0 / 16 = 4
@@ -123,15 +115,15 @@ structure RefusalAnswer4 (c₀ : Config) (st : IpEvolvedState) (past : List Nat)
     st.q.ring ≤ st.q.messages ∨
     ¬ ∃ hop, OrderedFirstHopWithStatic cfg st.tried4 st.tried6 st.q.paths at_.val
       ⟨false, destination4 p, source4 p, 0⟩ hop
-  routed : RoutedOwe4 (hostConfigTaking (st.hostConfig c₀) (st.takenFor4 at_ p)) st.tried4 st.tried6 st.q.paths
+  routed : RoutedOwe4 (st.hostConfig c₀) (st.takenFor4 at_ p) st.tried4 st.tried6 st.q.paths
     at_.val owe
   from_ : ∀ f ∈ owe, source4 f.bytes = destination4 p ∧ f.bytes.length ≤ 576
-  one : owe.length ≤ 1
 
 /-- The native answer, read on the state of the rules. -/
-theorem RefusedMessage4.answer {host : StackDifftest.StackHost im} {past : List Nat} {at_ : U64} {p : List UInt8}
+theorem _root_.IpLayerTop.RefusedMessage4.answer {host : StackDifftest.StackHost im} {past : List Nat} {at_ : U64}
+    {p : List UInt8}
     {link : StackBoundary.LinkCast} {limit limit' : icmp.Limit} {owe : List StackBoundary.Frame}
-    (message : RefusedMessage4 (hostTaking4 c e4 e6 g4 g6 host p) r4 r6 st.q at_.val p link limit limit' owe)
+    (message : RefusedMessage4 (hostTaking4 c e4 e6 g4 g6 host p) r4 r6 st.q at_.val p link false limit limit' owe)
     (config : st.hostConfig c₀ = hostOf c e4 e6 g4 g6) (routes4 : st.tried4 = r4) (routes6 : st.tried6 = r6)
     (taken : takenFor4 host p = st.takenFor4 at_ p) (version : byteAt p 0 / 16 = 4)
     (handed : (hostTaking4 c e4 e6 g4 g6 host p).local4 (destination4 p) = true →
@@ -141,10 +133,17 @@ theorem RefusedMessage4.answer {host : StackDifftest.StackHost im} {past : List 
   have same : hostTaking4 c e4 e6 g4 g6 host p = hostConfigTaking (st.hostConfig c₀) (st.takenFor4 at_ p) := by
     unfold hostTaking4; rw [config, taken]
   rw [same] at message handed
-  refine ⟨version, fun none_ => ?_, message.routed, message.from_, message.one⟩
+  refine ⟨version, fun none_ => ?_, fun f inside => ?_, message.from_⟩
+  swap
+  · obtain ⟨four, first⟩ := message.routed f inside
+    have asked := key4_words (message.long (List.ne_nil_of_mem inside))
+    exact ⟨four, taken ▸ IpAdmissionView.arrivesFor4_onlySelf
+      ((message.from_ f inside).1.trans (congrArg PathKey.destination asked)), first⟩
   cases own : (hostConfigTaking (st.hostConfig c₀) (st.takenFor4 at_ p)).local4 (destination4 p) with
   | false => exact .inr (.inl own)
-  | true => exact message.silent none_ (handed own) past counted
+  | true =>
+    exact (message.silent none_ (handed own) past counted).imp id
+      (.imp id (.imp id (.imp And.right id)))
 
 /-- A datagram that the events `es` from `st` to the state with `q'` hand back is handed back by one of
 them, and answered so at the state it is handed back at. The others hand none back. -/

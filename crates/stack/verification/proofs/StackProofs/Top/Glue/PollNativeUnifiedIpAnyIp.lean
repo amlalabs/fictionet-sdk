@@ -24,11 +24,12 @@ theorem IpNativeEvolvedInv.with_any_ip {c : Config} {e4 : List Cidr4} {e6 : Addr
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s out : StackDriven.IpState im} {q : Whole.State} {owed : List StackBoundary.Frame} {on : Bool}
     (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
-    (kept : out = { s with host := { s.host with
-      config := { s.host.config with any_ip := on }, icmp := out.host.icmp } })
+    (kept : out = { s with
+      host := { s.host with config := { s.host.config with any_ip := on }, icmp := out.host.icmp }
+      deferred_at := core.num.U64.MAX, retry := none })
     (count : out.host.icmp.count = s.host.icmp.count) (size : out.host.icmp.size = s.host.icmp.size)
     (owes : Owes (ipMem im) out.host.icmp owed)
-    (wire : ∀ f ∈ owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ (byteAt f.bytes 0 / 16 = 4 → IpLayerSend.OwedHeader4 f.bytes)) :
+    (wire : ∀ f ∈ owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ IpLayerSend.OwedHeader f.bytes) :
     IpNativeEvolvedInv { c with any_ip := on } e4 e6 r4 r6 g4 g6 out { q with owed := owed } := by
   rw [kept]
   exact { inv with
@@ -78,7 +79,7 @@ theorem IpNativeUnifiedAt.any_ip_step
   have inv : IpNativeEvolvedInv { c with any_ip := on } e4 e6 r4 r6 st.groups4 st.groups6 out.ip
       (reading.state c₀ st on).q :=
     whole.with_any_ip kept.ip kept.count kept.size owes (fun f inside => by
-      obtain ⟨old, inside, left⟩ := List.mem_filterMap.mp inside
+      obtain ⟨_, old, inside, -, left⟩ := recheckAll_mem inside
       obtain ⟨bytes, tos⟩ := IpAdmissionView.recheckBoth_keeps left
       rw [bytes, tos]
       exact whole.owedWire old inside)
@@ -93,12 +94,12 @@ theorem IpNativeUnifiedAt.any_ip_step
     tables := .trans (by rw [kept.ip]; rfl) atSt.tables
     runs := runs, inv := inv
     noStale4 := by rw [redirect]; exact atSt.noStale4
-    kept := history, control := control, left := atSt.left.append_log
-    noRedirect := atSt.noRedirect_after redirect.trans
+    kept := history, control := control, passed := atSt.passed.append_log
+    redirects := atSt.redirects_after fun _ => redirect.symm.trans
     hops := fun plain =>
       have old := (List.forall_mem_append.mp plain).1
       (atSt.hops old).again (view := reading.view c₀ st on) rfl (atSt.time_le (later := before.last_now)) rfl rfl rfl
-        (atSt.noRedirect old) rfl
+        (atSt.redirects.none_ old) rfl
     errors := atSt.errors_after (by rw [kept.ip])
     now_eq := by rw [latest, now]; exact atSt.now_eq
     aged := by rw [now]; exact atSt.aged }

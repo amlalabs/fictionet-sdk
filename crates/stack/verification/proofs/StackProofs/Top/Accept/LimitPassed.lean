@@ -32,7 +32,7 @@ theorem limit_passed (stood : Stood codeOffsets s n state m g r) {ms : Nat} (ear
       (stood.with_.notLeft d dialled)
       (fun _ first ⟨x, there, heard⟩ => (unheard x (first.subset there) heard).elim) last over
   change recordOf r (tcpNameId d.nm) = _ at split
-  have first := (stood.timed d dialled).2 y (split ▸ List.mem_append_left _ there) e read starts
+  have first := stood.timed d dialled y (split ▸ List.mem_append_left _ there) e read starts
   have passed : t ≤ msOf clock :=
     (TcpTop.TcpRel.record_time_le stood.with_.reached.tcp.1 (id := tcpNameId d.nm) (stood.with_.records.tcpLog ▸
       (split ▸ List.mem_append_right _ List.mem_cons_self : x ∈ recordOf r (tcpNameId d.nm))) is).trans

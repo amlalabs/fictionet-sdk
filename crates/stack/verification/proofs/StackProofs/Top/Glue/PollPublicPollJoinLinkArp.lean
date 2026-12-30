@@ -309,7 +309,7 @@ theorem PublicBase.arrive_arp_record (base : PublicBase p) {before after : p.lin
       Stamped base.link.r₁ l now (l ++ es) ∧ (∀ ev ∈ es, LinkEvNormal ev) ∧
       LinkLayerForm.LinkArpRecord base.linkCfg after (l ++ es) ∧
       (1280 ≤ base.mtu.val → LinkLayerForm.LinkPlacesForHeard base.linkCfg l es) ∧
-      (LinkLeftOnly base.link.r₁ l h → LinkLeftOnly base.link.r₁ (l ++ es) (h ++ [.offered frame]))) := by
+      (LinkLeftOnly base.medium base.link.r₁ l h → LinkLeftOnly base.medium base.link.r₁ (l ++ es) (h ++ [.offered frame]))) := by
   have shape := base.linkRel
   rw [eth] at shape
   have limited : after.receive_limit = before.receive_limit := LinkLayerTop.arrive_keeps_receive_limit ran
@@ -355,7 +355,7 @@ theorem PublicBase.arrive_arp_record (base : PublicBase p) {before after : p.lin
       exact .inr ⟨done, es, there, here, (fun e member => LinkConfigEv.normal_of_not_setting (plain e member)),
         keeps bound record, fun _ => places, fun left => left.append_log.leave
           (StackAccept.kept_of_offered ((LinkLayerForm.linkConfigRel_logsOwn base.linkCfg).kept returned))
-          control (returned.not_finished waits)⟩
+          control ⟨returned.not_finished waits, eth⟩⟩
   · rw [ite_eq_right ipv6] at initial ⊢
     obtain ⟨actual, out, chosen, _, result⟩ :=
       LinkLayerForm.disabledV6EthConfigRel_arrive_with_arp_record now frame initial.1 fits
@@ -378,7 +378,7 @@ theorem PublicBase.arrive_arp_record (base : PublicBase p) {before after : p.lin
         (fun e member => LinkConfigEv.normal_of_not_setting (plain e member)), keeps record, (absurd · ipv6),
         fun left => left.append_log.leave
           (StackAccept.kept_of_offered ((LinkLayerForm.disabledV6EthConfigRel_logsOwn base.linkCfg).kept returned))
-          control (returned.not_finished waits)⟩
+          control ⟨returned.not_finished waits, eth⟩⟩
 
 /-- Pull true notices in the order Link hands them up, and keep the ARP
 record even when the upper layer refuses the selected notice. -/

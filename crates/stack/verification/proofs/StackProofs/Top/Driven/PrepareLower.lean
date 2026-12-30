@@ -1,6 +1,6 @@
 import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Driven.IfaceChain
-import StackProofs.Effect.Tx.PrepareLower
+import StackProofs.Effect.Tx.LinkIpChain
 import FictionetStack.Groups.Upper
 
 /-! # The stack's lower preparation and the full four-layer `Chain` preparation -/

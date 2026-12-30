@@ -133,12 +133,12 @@ theorem bare_ip_loopback_classify_ipv4 {im : IpMemory} (h : StackHost im)
     simp [v4.source_allowed_by_prefix4, broadcast]
   have ours : v4.classify4 .Not bareIpLoopbackCidr addr = ok .Ours := by
     simp [v4.classify4]
-  unfold v4.Host.addressed4
+  unfold v4.Host.addressed4 v4.Host.addressed4_from
   simp [top, first, count, show addr ≠ core.num.U32.MAX by decide,
     show addr ≠ 0#u32 by decide, show addr ≠ 3758096385#u32 by decide]
-  conv_lhs => rw [v4.Host.addressed4_loop.eq_def]
+  conv_lhs => rw [v4.Host.addressed4_from_loop.eq_def]
   simp [entry, loopback, allowed, ours, StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl]
-  rw [v4.Host.addressed4_loop.eq_def]
+  rw [v4.Host.addressed4_from_loop.eq_def]
   simp
 
 private theorem packet_prefix_all (frame : Slice U8) :

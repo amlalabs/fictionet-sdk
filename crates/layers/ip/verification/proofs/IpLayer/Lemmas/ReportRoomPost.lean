@@ -1,4 +1,5 @@
 import IpLayer.Inv.Owes
+import IpLayer.Lemmas.FrontFitting
 import IpLayer.Top.HostReading
 import FictionetLayerIp.Groups.Host_room_for_error
 import CallTime
@@ -15,7 +16,7 @@ namespace IpLayerFrontFitting
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
-/-- The room check's result, including every discarded head in order. -/
+/-- The room check's result, including every head that went, in order, each with the rest of its datagram. -/
 structure ReportRoomPost (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (cfg : HostConfig) (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (now : U64) (t : Nat) (room : Bool) (settled : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
@@ -24,7 +25,7 @@ structure ReportRoomPost (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   host_eq : settled = { host with icmp := settled.icmp, now := settled.now }
   clock : settled.now.val = if drops = [] then host.now.val else max (callNow now).val host.now.val
   state_eq : left = { q with owed := left.owed }
-  ordered : q.owed = drops ++ left.owed
+  went : WholeDrops (outgrown (q.cfg6 cfg) q.paths ·) q.owed drops left.owed
   room_eq : room = decide (left.messages < left.ring)
   count : settled.icmp.count = host.icmp.count
   size : settled.icmp.size = host.icmp.size

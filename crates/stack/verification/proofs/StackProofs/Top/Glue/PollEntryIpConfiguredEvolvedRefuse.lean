@@ -92,7 +92,7 @@ theorem ip_refused_step_ev
     (hb0 : Slice.index_usize d.packet 0#usize = ok b0)
     (hver : (b0 >>> 4#i32) = ok ver)
     (hcall : (if ver = 6#u8 then v6.refused (StackEffect.Tx.ipMem im) h_tick eff d.link d.packet which
-              else v4.refused (StackEffect.Tx.ipMem im) h_tick eff d.link d.packet which) = ok h') :
+              else v4.refused (StackEffect.Tx.ipMem im) h_tick eff d.link false d.packet which) = ok h') :
     (IpTakesEvolved im).refused s now why = ok { s with host := h' } := by
   have hspec : (IpTakesEvolved im).refused s now why ⦃ res => res = { s with host := h' } ⦄ := by
     change Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
@@ -112,7 +112,7 @@ theorem ip_refused_step_ev
     split_ifs at hcall ⊢
     · have hc : v6.refused (StackEffect.Tx.ipMem im) h1 now1 d.link d.packet which ⦃ x => x = h' ⦄ := by rw [hcall]; simp
       step with hc as ⟨x, hx⟩; subst hx; simp
-    · have hc : v4.refused (StackEffect.Tx.ipMem im) h1 now1 d.link d.packet which ⦃ x => x = h' ⦄ := by rw [hcall]; simp
+    · have hc : v4.refused (StackEffect.Tx.ipMem im) h1 now1 d.link false d.packet which ⦃ x => x = h' ⦄ := by rw [hcall]; simp
       step with hc as ⟨x, hx⟩; subst hx; simp
   obtain ⟨res, hres, rfl⟩ := ok_of_spec hspec
   exact hres

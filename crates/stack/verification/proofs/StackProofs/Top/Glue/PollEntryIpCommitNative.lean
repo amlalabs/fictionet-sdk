@@ -1,5 +1,7 @@
 import StackProofs.Top.Glue.PollEntryIpConfiguredState
-import StackProofs.Top.Glue.PollNativeIpAdmissionView
+import IpLayer.Top.Form.AdmissionView
+import IpLayer.Top.Routes.Select4
+import StackProofs.Top.Glue.PollEntryIpRevalidate6Static
 import IpLayer.Top.Form.Commit
 import StackProofs.Top.Glue.PollNativeIpAdmissionConfigure
 import IpLayer.Lemmas.Reconfig.Inv
@@ -322,14 +324,11 @@ theorem commit_native {before out : stackOn! lm im}
     rw [← redirect]
     exact commitOf_view post config
   obtain ⟨_, _, _, _, _, _, _, _, left⟩ := stack_configure_admission bounds.memLaws bounds.v6Len
-    (q.owed.map fun frame => ((), frame)) (by simpa [Function.comp_def] using owed)
+    owed
     bounds.icmpCountHalf stages
   refine ⟨post, commit_fits_native post paths configured router clock, redirect, view, ?_⟩
-  rw [IpAdmissionView.survivors_frames, view, List.map_map] at left
-  show Owes (ipMem im) out.ip.host.icmp (q.owed.filterMap
-    ((change.view base (change.redirect base (routing4Of before.ip))).recheckBoth
-      (core.cmp.impls.OrdU64.max before.last_now before.ip.host.now)))
-  simpa [Function.comp_def] using left
+  rw [view] at left
+  exact left
 
 #print axioms commit_redirect_native
 #print axioms sixFlags_reported

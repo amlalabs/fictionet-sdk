@@ -66,6 +66,7 @@ private theorem step_table {e : IpNativeRoutedEv} (step : IpNativeRoutedStep c�
         st'.q.six.configured = (st.q.six.report report).configured := by
   cases e with
   | orderedExpire4 => obtain ⟨_, _, _, _, _, _, rfl⟩ := step; exact .inl ⟨rfl, nofun⟩
+  | inHost => exact .inl ⟨congrArg _ step.keeps_table.1, nofun⟩
   | routedRedirect4 _ k =>
     cases k with
     | none => obtain ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩ := step; exact .inl ⟨rfl, nofun⟩

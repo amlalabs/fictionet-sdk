@@ -56,7 +56,11 @@ theorem polls (p : PublicProfile) (medium : fictionet_layer_link.Medium) :
   acquiring held ran := (set_acquiring4 held ran).mono (set_acquiring4_keeps_lookups ran).trans
   frame held ran := (deliver_frame held ran).mono (deliver_frame_keeps_config_gen _ ran).2.trans
   lower is reached held ran := by subst is; exact lower_step held reached ran
-  expire held ended := held.ip (.expire StackDriven.ipMem_laws ended)
+  inside := fun _ held ⟨call⟩ => by
+    have settles := StackEffect.Tx.SettlesInside.of_due call
+    have ip := ipKeeper.toIpQuietKeeper.settles settles held
+    rw [settles.beside]
+    exact ip
   pulled held _ := held
   lookups turned held := by
     cases turned with

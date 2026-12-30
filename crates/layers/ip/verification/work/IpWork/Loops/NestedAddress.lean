@@ -4,8 +4,8 @@ import FictionetLayerIpCounted.v6_solicited_node
 import CoreProofs.Lemmas.Loop.For
 import FictionetLayerIpCounted.v6_Host_for_us6_loop
 import FictionetLayerIp.Groups.v4_Cast4
-import FictionetLayerIp.Groups.v4_Host_addressed4_loop
-import FictionetLayerIpCounted.v4_Host_addressed4_loop
+import FictionetLayerIp.Groups.v4_Host_addressed4_from_loop
+import FictionetLayerIpCounted.v4_Host_addressed4_from_loop
 
 /-! # Bounds of address scans invoking bounded subqueries -/
 
@@ -15,7 +15,7 @@ set_option autoImplicit false
 
 namespace fictionet_layer_ip.Counted
 
-theorem v4.Host.addressed4_loop_rounds_le
+theorem v4.Host.addressed4_from_loop_rounds_le
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
@@ -42,21 +42,25 @@ theorem v4.Host.addressed4_loop_rounds_le
   (configured : Configured6) (a2 : Acquiring) (t6 : Clause0_PathMtu4)
   (p3 : (Std.Usize × Std.Usize)) (p4 : (Std.Usize × Std.Usize))
   (source : Std.U32) (destination : Std.U32)
-  (link : fictionet_interface_packets.LinkCast) (cast : v4.Cast4)
+  (link : fictionet_interface_packets.LinkCast) (own : Bool) (cast : v4.Cast4)
   (addresses : Slice Cidr4) (j : Std.Usize) :
-    Bounded (v4.Host.addressed4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 default4 default6 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 i15 a a1 t5 p2 b1 b2 ids4 ids6 i16 configured a2 t6 p3 p4 source destination link cast addresses j)
+    Bounded (v4.Host.addressed4_from_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 default4 default6 i5 i6 i7 t3 t4 i8 i9
+        i10 i11 b i12 i13 i14 i15 a a1 t5 p2 b1 b2 ids4 ids6 i16 configured a2 t6 p3 p4 source destination link own cast addresses
+        j)
       ((i.val - j.val) * (40 + 4 * i3.val + 2 * i14.val + 2 * i.val) + (40 + 4 * i3.val + 2 * i14.val + 2 * i.val)) := by
   generalize hk : i.val - j.val = k
   induction k using Nat.strong_induction_on generalizing cast j with
   | _ k ih =>
     subst hk
-    rw [v4.Host.addressed4_loop.eq_def]
+    rw [v4.Host.addressed4_from_loop.eq_def]
     bound_ite
     · rename_i h
       obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next j i (by scalar_tac)
       have hstep := Counted.mul_step (40 + 4 * i3.val + 2 * i14.val + 2 * i.val) hnxtv (by scalar_tac : j.val < i.val)
       have IH : ∀ cast1, Bounded
-          (v4.Host.addressed4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 default4 default6 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 i15 a a1 t5 p2 b1 b2 ids4 ids6 i16 configured a2 t6 p3 p4 source destination link cast1 addresses nxt)
+          (v4.Host.addressed4_from_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 default4 default6 i5 i6 i7 t3 t4 i8 i9
+              i10 i11 b i12 i13 i14 i15 a a1 t5 p2 b1 b2 ids4 ids6 i16 configured a2 t6 p3 p4 source destination link own cast1
+              addresses nxt)
           ((i.val - nxt.val) * (40 + 4 * i3.val + 2 * i14.val + 2 * i.val) + (40 + 4 * i3.val + 2 * i14.val + 2 * i.val)) :=
         fun cast1 => ih _ (by scalar_tac) cast1 nxt rfl
       clear ih

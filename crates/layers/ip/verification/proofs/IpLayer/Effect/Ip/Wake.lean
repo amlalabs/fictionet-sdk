@@ -487,7 +487,8 @@ theorem want_only_updates_wake (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4
   obtain ⟨now1, _, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨ans, _, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨b, _, ran⟩ := Library.bind_ok_inv ran
-  cases b with
+  obtain ⟨waits, _, ran⟩ := Library.bind_ok_inv ran
+  cases waits with
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at ran
     exact ⟨s.host.want_wake, (Library.ok_inj ran).symm⟩

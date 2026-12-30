@@ -1,4 +1,6 @@
-import StackProofs.Top.Glue.PollEntryIpConfiguredOwedKept
+import StackProofs.Top.Glue.PollEntryIpConfiguredState
+import IpLayer.Lemmas.NativeOwedAnswers
+import StackProofs.Top.Glue.PollNativeConfigureGateway
 import IpLayer.Lemmas.Reconfig.Inv
 
 /-! Evolved post-commit IP state invariant (`IpConfiguredInv`) and control relation
@@ -61,14 +63,12 @@ compatible fields of `IpInv` verbatim and relaxes only the field groups
 incompatible with native `Stack.configure`:
 1. `routes4Len`/`routes4Take` and `routes6Len`/`routes6Take` replace `routes4Empty`/`routes6Empty`;
 2. `sixValid` holds unconditionally while `SixFitBounds` is factored out;
-3. `owedWire` and `owedOk6` retain live IPv4 and IPv6 owed ICMP frames in `Owes`
-   while certifying `OwedFrameOk` for all surviving IPv6 frames;
+3. `owedWire` retains live IPv4 and IPv6 owed ICMP frames in `Owes`;
 4. `reasm` retains live IPv4 and IPv6 reassembly storage, each slot with its own deadline,
    without requiring old IPv4 reassembly destinations to match replaced IPv4 addresses;
 5. `paths` and `redirGateway` name the router in whose place a Redirect stands, which is that
    of a static route or the default one;
-6. `six` says IP holds the addresses reported unique, as many as it has places for;
-7. `owedOk6` asks for a first hop only while no static IPv6 route is installed. -/
+6. `six` says IP holds the addresses reported unique, as many as it has places for. -/
 structure IpConfiguredInv
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
@@ -111,9 +111,7 @@ structure IpConfiguredInv
   owed : Owes (StackEffect.Tx.ipMem im) s.host.icmp q.owed
   icmpCountHalf : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max
   icmpSizeData : s.host.icmp.size.val = s.reasm.data_max.val + 40
-  owedWire : ∀ f ∈ q.owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ (byteAt f.bytes 0 / 16 = 4 → IpLayerSend.OwedHeader4 f.bytes)
-  owedOk6 : r6 = [] → ∀ f ∈ q.owed, f.nextHop.length ≠ 4 →
-    OwedFrameOk c e4 e6 g4 g6 (redirOf s.host) f
+  owedWire : ∀ f ∈ q.owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ IpLayerSend.OwedHeader f.bytes
   limit : LimitInv s.host.limit q.errors6
   limit4 : s.host.limit4.tokens.val ≤ 10
   limitLeNow : s.host.limit.last.val ≤ s.host.now.val
@@ -157,8 +155,7 @@ theorem IpConfiguredInv.of_ipInv
     redirGateway := routed.redirGateway
     anyIpOff := off
     reasm := ⟨_, h.reasm⟩
-    owedWire := fun f hf => ⟨(h.owedOk f hf).1, (h.owedOk f hf).2.1, (h.owedOk f hf).header4⟩
-    owedOk6 := fun _ f hf _ => h.owedOk f hf
+    owedWire := fun f hf => let ok := h.owedOk.wire f hf; ⟨ok.fits, ok.tos, ok.header⟩
     paths := routed.paths
     routes4Len := by rw [h.routes4Empty]; decide
     routes4Take := by simp [triedRoutes4, liveRoutes4, h.routes4Empty, triedOrder_nil]

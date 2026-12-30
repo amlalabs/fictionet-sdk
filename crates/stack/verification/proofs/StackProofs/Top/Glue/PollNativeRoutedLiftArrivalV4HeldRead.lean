@@ -48,12 +48,13 @@ structure RoutedV4HeldRead (c₀ c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (u : V4Up) (up : Whole.Up) : Prop where
   held : (ipTakes im).held s = ok (some u)
   reads : ReadUp4 u up
+  named : UpNamed u
   /-- A silent completion of the reassembly keeps the log on time. -/
   completes : ∃ evC qC, IpNativeRoutedStep c₀ { st with q := q } evC { st with q := qC } ∧
     RoutedIds c₀ { st with q := q } (hostIds s.host) evC { st with q := qC } (hostIds s.host) ∧
     ipNativeRoutedBelow c₀ evC = [] ∧ ipNativeRoutedAbove c₀ evC = [] ∧
     (ipNativeRoutedTime c₀ evC = none ∨ ipNativeRoutedTime c₀ evC = some t) ∧ evC.PreservesSix ∧
-    qC.held = none ∧ (∀ f ∈ qC.owed, f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0) ∧ AnswerRule4 c₀ { st with q := q } evC
+    qC.held = none ∧ OwedFits c₀ qC.owed ∧ AnswerRule4 c₀ { st with q := q } evC
       { st with q := qC } ∧
     ∀ pr dg, u = .Upward (.Transport pr dg) →
       ∃ ev address, evC.rule = some (ev, address) ∧ handsUp4 ev = some (wire dg.packet.val)
@@ -213,13 +214,13 @@ theorem routed_v4_held_read
       arrivalEv4_step hostLeft ordinaryH (.inr (by rw [atClock]; rfl)) takenFor4_named.2.1 takingH
         (fun _ no => by cases no) step
     obtain ⟨pre, dropped, dropObs⟩ := RoutedV4Suffix.drops (st := { st with q := qRel }) (t := t)
-      (i0 := hostIds s.host) (i1 := hostIds s.host) (hostQ rfl rfl rfl rfl) room.owed room.long
+      (i0 := hostIds s.host) (i1 := hostIds s.host) (hostQ rfl rfl rfl rfl) room.went
       (.refl _) (fun _ => rfl) (fun _ => atClock)
     rw [← retained] at dropped
     have head := suffixC.append dropped
     have suffixH := head.append (.at_clock (t := t) (st := { st with q := left }) routedH
       (arrivalEv4_ids _ _ _ (idsH.of_key base.idKey)) clock (arrivalEv4_preservesSix ordinaryH _ _ _) (timeH.trans rfl))
-    obtain ⟨tail, q', suffix, quiet, ready, aging⟩ :=
+    obtain ⟨tail, q', suffix, quiet, ready, aging, -⟩ :=
       RoutedV4Suffix.close (base.at_state q) suffixH inv
         (by rw [retained]; exact v6Rel) (by rw [retained, redirect]; exact noStale)
         (by rw [retained]; exact clean6) (Or.inr clock)
@@ -266,6 +267,17 @@ theorem routed_v4_held_read
   refine ⟨up, {
     held := v4_held_routed_held held
     reads := reads
+    named := by
+      cases unit : held.u with
+      | ProbeDue => trivial
+      | Upward value =>
+        cases value with
+        | Error => trivial
+        | Transport n dg =>
+          rcases held.outcome with ⟨_, _, recv, _, _, rfl, same⟩ | ⟨_, _, _, _, ⟨_, _, _, same⟩, _⟩ <;> rw [unit] at same
+          · rw [UpNamed, (held.transportEq n dg unit).1, same.1, recv.2.1]
+            exact .inl ⟨recv.1.1.2.1, rfl⟩
+          · exact same.elim
     completes := ⟨_, qRel, routedC, idsC, belowC, aboveC, timeC, ordinaryC, rfl, invRel.owedFits base.mtu,
       answerRule4_quiet kind silent kept, fun pr dg unit => ⟨ev, (by unfold evC arrivalEv4; split <;> exact ⟨_, rfl⟩ :
         ∃ address, evC.rule = some (ev, address)).imp fun _ rule =>
@@ -278,11 +290,11 @@ theorem routed_v4_held_read
         exact False.elim (open_ ⟨held.n, held.z, held.finished⟩)
       · exact invRel.sound k r (List.mem_filter.mpr ⟨member, decide_eq_true same⟩)
     drop := ?_, accept := ?_, refuse := ?_ }⟩
-  · obtain ⟨tail, q', suffix, quiet, ready, aging⟩ := closeRel suffixD invRel (by rw [host0]) clockRel
+  · obtain ⟨tail, q', suffix, quiet, ready, aging, -⟩ := closeRel suffixD invRel (by rw [host0]) clockRel
     exact ⟨sRel, _, q', release0, suffix, obsD.quiet quiet, ready, counts
       (by rw [errorTimes4_append, errorTimes4_silent suffix.runs (List.subset_append_right _ _) quiet.above]; rfl)
       (by rw [host0]) clockRel, fun _ _ _ _ _ no => by simp at no⟩
-  · obtain ⟨tail, q', suffix, quiet, ready, aging⟩ := closeRel readyRel invRel (by rw [host0]) clockRel
+  · obtain ⟨tail, q', suffix, quiet, ready, aging, -⟩ := closeRel readyRel invRel (by rw [host0]) clockRel
     exact ⟨sRel, _, q', release0, suffix, obsC.quiet quiet, ready, counts
       (by rw [errorTimes4_append, quietC, errorTimes4_silent suffix.runs (List.subset_append_right _ _) quiet.above]; rfl)
       (by rw [host0]) clockRel, fun _ _ _ _ _ no => by simp at no⟩
@@ -302,7 +314,7 @@ theorem routed_v4_held_read
           have suffixE := suffixC.append (.untimed
             (base.normal (q := qRel) six invRel.gateway4 invRel.loopback invRel.timeout4 ordinaryE rfl)
             (.still rfl) rfl ordinaryE rfl)
-          obtain ⟨tail, q', suffix, quiet, ready, aging⟩ := closeRel (by rw [host]; exact suffixE) inv' (by rw [host]) clock
+          obtain ⟨tail, q', suffix, quiet, ready, aging, -⟩ := closeRel (by rw [host]; exact suffixE) inv' (by rw [host]) clock
           exact ⟨none, [.errorBack pr.val (RfcFormIpReading.ipErrorOf e)], held_refused_error s pr e,
             fun h => by simp [tookAbove, RfcFormIpReading.ipReading],
             s', _, q', release, suffix, RoutedV4Obs.quiet (obsC.append (.one rfl rfl rfl rfl)) quiet, ready, counts

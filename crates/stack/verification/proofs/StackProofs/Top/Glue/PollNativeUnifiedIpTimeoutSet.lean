@@ -37,8 +37,8 @@ theorem IpNativeUnifiedAt.kept_timeout
     RoutedDrawsRun c₀ e4₀ g4 g6 six₀ ctor i (l ++ [.evolved (.setting (.timeout ms answer))]) st' ∧
     Kept (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
       (l ++ [.evolved (.setting (.timeout ms answer))]) (h ++ timeoutCalls ms answer) ∧
-    (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest (l ++ [.evolved (.setting (.timeout ms answer))]) =
-      (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest l ∧
+    (ipOwnClockRfc c₀ e4₀ g4 g6 six₀).latest (l ++ [.evolved (.setting (.timeout ms answer))]) =
+      (ipOwnClockRfc c₀ e4₀ g4 g6 six₀).latest l ∧
     Controlled c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (l ++ [.evolved (.setting (.timeout ms answer))]) st' := by
   have logged : IpNativeRoutedStep c₀ st (.evolved (.setting (.timeout ms answer))) st' := ⟨step, IpEvolvedEv.noEnd4 rfl⟩
   have runs := atSt.runs.snoc logged idle
@@ -78,8 +78,8 @@ theorem IpNativeUnifiedAt.timeout_step
       runs := runs, inv := (atSt.inv.with_timeout taken)
       noStale4 := atSt.noStale4, clean6 := atSt.clean6
       v6_entries := atSt.v6_entries
-      kept := history, control := control, left := atSt.left.append (by simp [timeoutCalls])
-      noRedirect := atSt.noRedirect_after
+      kept := history, control := control, passed := atSt.passed.append (by simp [timeoutCalls])
+      redirects := atSt.redirects_after
       hops := atSt.hops_step ⟨IpSettingStep.timeout_iff.mpr ⟨taken.symm, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
       errors := atSt.errors_after
       now_eq := by rw [latest]; exact atSt.now_eq
@@ -89,8 +89,8 @@ theorem IpNativeUnifiedAt.timeout_step
       (IpSettingStep.timeout_iff.mpr ⟨refused.symm, rfl⟩) (IpLayerId4.hostIds_idle rfl le_rfl)
     exact { atSt with
       runs := runs
-      kept := history, control := control, left := atSt.left.append (by simp [timeoutCalls])
-      noRedirect := atSt.noRedirect_after
+      kept := history, control := control, passed := atSt.passed.append (by simp [timeoutCalls])
+      redirects := atSt.redirects_after
       hops := atSt.hops_step ⟨IpSettingStep.timeout_iff.mpr ⟨refused.symm, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
       errors := atSt.errors_after
       now_eq := by rw [latest]; exact atSt.now_eq }

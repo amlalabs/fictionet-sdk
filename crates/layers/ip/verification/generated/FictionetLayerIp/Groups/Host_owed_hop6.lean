@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetProtoIp.Groups.ipv6_fixed
+public import FictionetLayerIp.Groups.icmp_Message
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.icmp_Icmp_message_bytes
 public import FictionetLayerIp.Groups.Acquiring
@@ -40,7 +41,7 @@ def Host.owed_hop6
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) («at» : Std.Usize)
-  (now : Std.U64) :
+  (message : icmp.Message) (now : Std.U64) :
   Result (Option fictionet_core.addresses.Address)
   := do
   let s ← icmp.Icmp.message_bytes memoryMemoryInst self.icmp «at»
@@ -53,11 +54,17 @@ def Host.owed_hop6
       then ok (header.destination = mld.ALL_MLDV2_ROUTERS)
       else ok false
     if unspecified_mld
-    then Host.next_hop6_at memoryMemoryInst self header.destination now
+    then
+      if message.gone != 0#usize
+      then ok (some message.hop)
+      else Host.next_hop6_at memoryMemoryInst self header.destination now
     else
       let b ← Host.sends_from6 memoryMemoryInst self header.source
       if b
-      then Host.next_hop6_at memoryMemoryInst self header.destination now
+      then
+        if message.gone != 0#usize
+        then ok (some message.hop)
+        else Host.next_hop6_at memoryMemoryInst self header.destination now
       else ok none
 
 end fictionet_layer_ip

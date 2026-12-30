@@ -6,7 +6,8 @@ import TcpLayer.Top.Calls.SentPair
 
 /-! # What a dialled connection sent, on record, went out after the dial
 
-`DialsSent medium g r`: every segment on the record of a dial is in a frame that went out after it, or TCP held it back
+`DialsSent medium g r`: every segment on the record of a dial is in a frame that went out after it, or it went to the host
+itself, or TCP held it back
 (`SegmentWent`). The start has it (`DialsSent.start`), and every call keeps it (`DialsSent.step`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -21,7 +22,7 @@ namespace StackAccept
 /-- What came of every segment on the record of a dial. -/
 def DialsSent (medium : fictionet_layer_link.Medium) (g : Program) (r : Records) : Prop :=
   ∀ d ∈ g.dials, ∀ x ∈ recordOf r (tcpNameId d.nm), ∀ tx more, x.ev = .entry (.sent tx more) →
-    SegmentWent medium (tcpNameId d.nm) d.toFlow.pair tx ((g.sent.drop d.sent).map Prod.snd) r.tcpLog
+    SegmentWent medium (tcpNameId d.nm) d.toFlow.pair tx ((g.sent.drop d.sent).map Prod.snd) r.ipLog r.tcpLog
 
 theorem DialsSent.start (s : Settings) : DialsSent s.medium { limit := s.receiveLimit, now := s.started } {} :=
   fun _ dialled => (List.not_mem_nil dialled).elim
@@ -52,6 +53,7 @@ theorem DialsSent.step {o : Offsets} {s : Settings} {n tcpNow : Nat} {g told : P
   rcases List.mem_append.mp inside with past | now
   · have here := was.resolve_right fun ⟨_, _, none_⟩ => by rw [none_] at past; cases past
     exact (kept d here x past tx more sent).mono (List.subset_append_left ..) (List.subset_append_left ..)
+      (List.subset_append_left ..)
   · obtain ⟨before_, later, split, quiet, -⟩ := syns d dialled
     obtain ⟨_, _, _, _, opened⟩ := quiet.opened
     have rel := there.tcp.1
@@ -61,6 +63,7 @@ theorem DialsSent.step {o : Offsets} {s : Settings} {n tcpNow : Nat} {g told : P
     rw [medium]
     exact (went_of_sent reached there saw ordered ran (Uniq.mem_subLog now) sent
       (TcpTop.sent_pair rel onRecord entry sent)).mono (List.subset_append_right ..) (List.subset_append_right ..)
+      (List.subset_append_right ..)
 
 #print axioms DialsSent.step
 

@@ -275,7 +275,8 @@ theorem ip_refused_clock_le {im : IpMemory}
       exact h1le
     · obtain ⟨h2, href, hr⟩ := Library.bind_ok_inv hr
       cases Library.ok_inj hr
-      rw [owed_only_keeps_now (IpLayerTop.v4_refused_owed (ipMem im) h1 now1 d.link d.packet which (IpLayerMoves.host_tick_reached htick)) href]
+      rw [owed_only_keeps_now (IpLayerTop.v4_refused_owed (ipMem im) h1 now1 d.link false d.packet which
+          (IpLayerMoves.host_tick_reached htick)) href]
       exact h1le
 
 theorem ip_path_too_big_clock_le {im : IpMemory}
@@ -333,7 +334,8 @@ theorem ip_release_clock_le {im : IpMemory}
         cases hver : slot.key.version with
         | V4 =>
           simp only [hver] at hh1
-          rw [owed_only_keeps_now (IpLayerTop.v4_refused_owed (ipMem im) h2 now1 slot.cast unit which (IpLayerMoves.host_tick_reached htick)) hh1]
+          rw [owed_only_keeps_now (IpLayerTop.v4_refused_owed (ipMem im) h2 now1 slot.cast false unit which
+              (IpLayerMoves.host_tick_reached htick)) hh1]
           exact h2le
         | V6 =>
           simp only [hver] at hh1

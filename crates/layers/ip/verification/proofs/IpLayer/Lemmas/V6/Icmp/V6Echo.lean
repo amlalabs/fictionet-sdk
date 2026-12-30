@@ -71,12 +71,11 @@ theorem v6_echo_spec
       (by ip_frame_rest; exact told.counts)
   have kept : IpInv mem c e4 e6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe, sent6Frag := fragmented } :=
     ipInv_of_hostSameCore drawn h' told.core rfl rfl rfl told.owes told.size
-      (fun f member => by
+      (by
         rw [redirect]
-        rcases List.mem_append.mp member with old | new
-        · exact hinv.owedOk f old
-        · obtain ⟨fits, goes⟩ := told.sent f new
-          exact goes.owed_ok e4 g4 g6 _ fits)
+        refine hinv.owedOk.append hinv.paths fun f new => ?_
+        obtain ⟨fits, goes⟩ := told.sent f new
+        exact goes.owed_ok e4 g4 g6 _ fits)
       (by rw [told.limit]; exact hinv.limit) (by rw [told.limit, told.core.now_eq]; exact hinv.limitLeNow)
   refine ⟨h', told.run, told.core, told.limit, ?_⟩
   by_cases room : q.messages < q.ring

@@ -31,7 +31,7 @@ theorem _root_.StackGlue.Poll.PublicReached.leaves_no_route (reached : PublicRea
     e.leavesRoute = false := by
   obtain ⟨_, _, _, _, _, _, at_⟩ := reached.ipRel.1
   obtain ⟨_, _, is⟩ := List.append_of_mem logged
-  obtain ⟨_, _, -, -, -, -, -, -, -, quiet⟩ := (at_.control reached.covered).split is
+  obtain ⟨_, _, -, -, -, -, -, -, -, quiet, -⟩ := (at_.control.reasons reached.covered).split is
   exact quiet
 
 /-- No event of IP's record tells of a failed transmission. -/
@@ -51,9 +51,9 @@ theorem no_failure_told (lower : LowerKept s r) (logged : e ∈ r.ipLog) (f : St
 theorem GoesTo.in_run (stood : Stood o s n state m g r) {now : Nat} {path : PathKey} {hop : List UInt8}
     (goes : GoesTo s r now path hop) {st : IpEvolvedState} (run : ControlRun s.ip (ipStart s) r.ipLog st) :
     OrderedFirstHopWithStatic (st.hostConfig s.ip) st.tried4 st.routes6 st.q.paths now path hop := by
-  obtain ⟨_, run', first⟩ := goes
+  obtain ⟨_, run', -, first⟩ := goes
   have ⟨reached, records⟩ := And.intro stood.with_.reached stood.with_.records
-  exact orderedFirstHop_tried6.mp <| same_hops (controlRun_runs run') (controlRun_runs run)
+  exact orderedFirstHop_tried6.mp <| same_hops (ControlRun.runs run') (ControlRun.runs run)
     (fun _ logged => reached.leaves_no_route (records.ipLog ▸ logged))
     (fun _ => no_failure_told (.of_left_out reached stood.with_.holds stood.starts records))
     (orderedFirstHop_tried6.mpr first)

@@ -2,6 +2,7 @@ import IpWork.ReportRoomWork
 import IpWork.V4TimeoutCapacity
 import IpWork.ReadV4
 import IpWork.CutToFitCapacity
+import FictionetCoreCounted.addresses_Address_v4
 import FictionetLayerIpCounted.v4_report
 import FictionetLayerIpCounted.v4_taken
 import FictionetLayerIpCounted.v4_refused
@@ -31,7 +32,7 @@ theorem v4.report_capacity_work
   (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (now : U64) (cast : fictionet_interface_packets.LinkCast)
+  (now : U64) (cast : fictionet_interface_packets.LinkCast × Bool)
   (h : fictionet_proto_ip.ipv4.Header) (d : Slice U8)
   (error : fictionet_proto_ip.icmp.Message) :
     Bounded (v4.report memoryMemoryInst host now cast h d error)
@@ -48,10 +49,13 @@ theorem v4.report_capacity_work
   have hCut := v4.cut_to_fit_capacity memoryMemoryInst
   have hRoom := Host.room_for_error.work memoryMemoryInst host now
   have hSizes := Host.room_for_error_sizes memoryMemoryInst host now
-  unfold v4.report v4.reportBound
-  generalize Host.room_for_error memoryMemoryInst host now = check at hRoom hSizes ⊢
-  generalize roomForErrorBound host.icmp.len.val = roomWork at hRoom ⊢
-  bound_walk_split
+  unfold v4.report v4.reportBound fictionet_core.Counted.addresses.Address.v4
+  obtain ⟨cast, _ | _⟩ := cast
+  all_goals
+    simp only [Bool.false_eq_true, ↓reduceIte, Counted.c_pure_bind_value, Counted.c_bind_assoc]
+    generalize Host.room_for_error memoryMemoryInst host now = check at hRoom hSizes ⊢
+    generalize roomForErrorBound host.icmp.len.val = roomWork at hRoom ⊢
+    bound_walk_split
   all_goals
     bound_prep
     try simp_all only
@@ -70,9 +74,9 @@ theorem v4.refused_capacity_work
   (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (now : U64) (cast : fictionet_interface_packets.LinkCast)
+  (now : U64) (cast : fictionet_interface_packets.LinkCast) (own : Bool)
   (p : Slice U8) (why : Refused) :
-    Bounded (v4.refused memoryMemoryInst host now cast p why)
+    Bounded (v4.refused memoryMemoryInst host now cast own p why)
       (5000 + 100 * p.length +
         v4.reportBound p.length host.icmp.size.val host.v4_len.val
           host.routes4_len.val host.groups4_len.val + roomForErrorBound host.icmp.len.val) := by

@@ -40,7 +40,7 @@ theorem _root_.StackGlue.Poll.DatagramWaits.later {a : stackOn! p.link p.ip} {so
 theorem AtRest.lower_waits (rest : AtRest state t.val) (reached : PublicReached p state m)
     (table : TcpTableReady p.tcp state.sockets.tcp) (link : LinkStand state m) (small : t.val < U64.max) :
     t.val < state.ifaceState.stack.link.arp_due.val ∧ RoutesRest (ipMem p.ip) state.ifaceState.stack.ip t := by
-  obtain ⟨_, _, due, linkPast, ip, ipPast⟩ := rest.lower_layers reached table
+  obtain ⟨_, _, due, linkPast, ip, ipPast⟩ := (rest.lower reached table).layers reached
   obtain ⟨-, -, timer, -⟩ := link_quiet (by rw [link.called.never_deferred]; exact nofun) due
     (linkPast.elim (small.trans_eq ·.symm) id)
   exact ⟨timer, .of_wake ip (ipPast.elim (small.trans_eq ·.symm) id)⟩

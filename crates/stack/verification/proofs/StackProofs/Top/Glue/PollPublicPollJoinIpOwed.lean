@@ -27,7 +27,7 @@ variable {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {
   {ctor : Whole.State → Prop}
 
 local notation "Base" => IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor
-local notation "Rfc" => ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
+local notation "Rfc" => ipOwnClockRfc c₀ e4₀ g4 g6 six₀
 
 variable {h more : List IpEv}
 
@@ -36,6 +36,12 @@ theorem ipOwed_quiet {first last : StackDriven.IpState im} (here : Base first l 
     (there : Base last (l ++ es) (h ++ more)) (quiet : (downs more).filterMap ipUnitFrame = []) :
     ipOwedOutputs es = [] :=
   (IpLogShows.of_kept here.kept there.kept).no_unit quiet
+
+/-- Events between two points of IP's history that hand nothing down and are no call that sets something are a turn's or an
+arrival's. -/
+theorem ipOnTurn {first last : StackDriven.IpState im} (here : Base first l h)
+    (there : Base last (l ++ es) (h ++ more)) (quiet : packetsDown more = [] ∧ setsHostCalls more = []) : ipOffTurn es = [] :=
+  (IpLogShows.of_kept here.kept there.kept).on_turn quiet
 
 /-- The clock of the events of `emit` is the one the host has after its tick. -/
 theorem ip_emit_clock (here : Base ip l h) {out written : Slice U8}

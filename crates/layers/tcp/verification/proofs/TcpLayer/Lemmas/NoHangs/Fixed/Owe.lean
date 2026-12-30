@@ -2,15 +2,17 @@ import TcpLayer.Lemmas.NoHangs.Fixed.HostKept
 import TcpLayer.Lemmas.NoHangs.Fixed.Store
 import TcpLayer.Lemmas.Queue.ChooseLenQueue
 import TcpLayer.Effect.Tcp.QueueOwed
+import TcpLayer.Effect.Tcp.QueueOwedRing
 import TcpLayer.Effect.Tcp.OweWithTs
 import TcpLayer.Effect.Tcp.FlushRowReset
 import TcpLayer.Effect.Tcp.ResetsFirst
 import TcpLayer.Effect.Tcp.StepClock
+import TcpLayer.Inv.TopInv.TaggedList
 
 /-! # Owing a reset keeps the arena counts
 
 `queue_owed` writes the owed arena through `as_mut`, a slice of the length it
-read (`Slice.update` keeps the length) with the first reset still first, and writes no row; `owe_with_ts` owes
+read (`Slice.update` keeps the length) with each reset still in its place, and writes no row; `owe_with_ts` owes
 through it; `flush_row_reset` writes its row back, its send buffer as it was, and owes
 the row's reset;
 `step_clock` moves the clock alone. Each keeps `HostKept`. -/
@@ -25,21 +27,31 @@ namespace TcpLayerNoHangs
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {scope : Scope} {s₁ : Tcp M Bf Rn Rw Ow}
 
+/-- The resets put off stay where they are when another is owed. -/
+private theorem queue_owed_resets (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow} {o : Owed}
+    {r : Bool × Tcp M Bf Rn Rw Ow} (h : Tcp.queue_owed mem s o = ok r) : ResetsKept mem s r.2 := by
+  have chosen : TcpEffect.chosenOwed r.2 = TcpEffect.chosenOwed s := by
+    cases (TcpEffect.queue_owed_effect mem s o r).mp h <;> exact TcpEffect.chosenOwed_congr rfl rfl
+  refine .of_places chosen fun stands => ?_
+  have queued := TcpEffect.Tcp.queue_owed_spec (stands.ring (owedLaw laws)) h
+  have low := stands.chosen
+  refine ⟨.of_ring queued.ring (by rw [chosen, queued.len]; omega), fun nth before owed => ?_⟩
+  rw [owedNth_iff (owedLaw laws), owedNth_iff (owedLaw laws), queued.places nth (by omega)]
+
 theorem queue_owed_kept (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow} {o : Owed}
     {r : Bool × Tcp M Bf Rn Rw Ow}
     (h : Tcp.queue_owed mem s o = ok r) (sends : PlainHost mem s₁ → PlainSend o.tos o.hop_limit) (hq : HostKept mem scope s₁ s) :
     HostKept mem scope s₁ r.2 := by
+  have resets := queue_owed_resets laws h
   obtain ⟨places, _, read, again, back⟩ := laws.owed s.owed
   cases (TcpEffect.queue_owed_effect mem s o r).mp h with
   | full asMut _ =>
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (again.symm.trans asMut)
-    refine ⟨hq.table, { hq.choice with }, (owedPlaces_back laws asMut rfl rfl).trans hq.owed, hq.time, fun on =>
-      ⟨(hq.reset on).1, fun owed first => ?_⟩, fun was => ⟨(hq.plain was).rows, fun reset ⟨_, left, owes⟩ => ?_⟩⟩
-    · obtain ⟨some_, _, read', at_⟩ := (hq.reset on).2 owed first
-      obtain rfl := Library.ok_inj (read.symm.trans read')
-      exact ⟨some_, _, back _ rfl, at_⟩
-    · obtain rfl := Library.ok_inj ((back _ rfl).symm.trans left)
-      exact (hq.plain was).owed reset ⟨_, read, owes⟩
+    refine ⟨hq.table, { hq.choice with }, (owedPlaces_back laws asMut rfl rfl).trans hq.owed, hq.time,
+      fun on => (hq.reset on).imp_right (·.trans resets), fun was =>
+        ⟨(hq.plain was).rows, fun reset ⟨nth, below, _, left, held⟩ => ?_⟩⟩
+    obtain rfl := Library.ok_inj ((back _ rfl).symm.trans left)
+    exact (hq.plain was).owed reset ⟨nth, below, _, read, held⟩
   | @queued _ written _ tail slot _ asMut room sum wrap write grow =>
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (again.symm.trans asMut)
     have length := TcpLayerQueue.update_len write
@@ -51,38 +63,24 @@ theorem queue_owed_kept (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow} {o :
     obtain ⟨_, again', rfl⟩ := Library.ok_of_spec (Slice.update_spec places slot o inside)
     obtain rfl := Library.ok_inj (again'.symm.trans write)
     refine ⟨hq.table, { hq.choice with }, (owedPlaces_back laws asMut length rfl).trans hq.owed, hq.time,
-      fun on => ⟨(hq.reset on).1, fun owed first => ?_⟩, fun was =>
-        ⟨(hq.plain was).rows, fun reset ⟨_, left, k, lt, held⟩ => ?_⟩⟩
-    · obtain ⟨some_, _, read', at_⟩ := (hq.reset on).2 owed first
-      obtain rfl := Library.ok_inj (read.symm.trans read')
-      have start : s.owed_start.val < places.val.length := (List.getElem?_eq_some_iff.mp at_).1
-      have total := TcpLayerArrive.add_ok _ _ _ sum
-      have len := TcpLayerArrive.add_ok _ _ _ grow
-      have other : slot.val ≠ s.owed_start.val := by
-        unfold TcpEffect.wrapAt at wrap
-        split at wrap
-        · have := TcpLayerArrive.sub_ok _ _ _ wrap
-          scalar_tac
-        · obtain rfl := Library.ok_inj wrap
-          scalar_tac
-      refine ⟨by rw [len]; omega, _, back _ length, ?_⟩
-      simpa [List.getElem?_set_ne other] using at_
-    · obtain rfl := Library.ok_inj ((back _ length).symm.trans left)
-      have len := TcpLayerArrive.add_ok _ _ _ grow
-      have same : (Slice.set places slot o).length = places.length := by simp
-      rw [same, Slice.set_val_eq, List.getElem?_set] at held
-      split at held
-      · exact Option.some.inj held ▸ sends was
-      next other =>
-      refine (hq.plain was).owed reset ⟨_, read, k, lt_of_le_of_ne (by scalar_tac) fun last => other ?_, held⟩
-      have total := TcpLayerArrive.add_ok _ _ _ sum
-      rw [last, ← total]
-      unfold TcpEffect.wrapAt at wrap
-      split at wrap
-      · have := TcpLayerArrive.sub_ok _ _ _ wrap
-        rw [Nat.mod_eq_sub_mod (by scalar_tac), Nat.mod_eq_of_lt] <;> scalar_tac
-      · obtain rfl := Library.ok_inj wrap
-        exact (Nat.mod_eq_of_lt inside).symm
+      fun on => (hq.reset on).imp_right (·.trans resets), fun was =>
+        ⟨(hq.plain was).rows, fun reset ⟨k, lt, _, left, held⟩ => ?_⟩⟩
+    obtain rfl := Library.ok_inj ((back _ length).symm.trans left)
+    have len := TcpLayerArrive.add_ok _ _ _ grow
+    have same : (Slice.set places slot o).length = places.length := by simp
+    rw [same, Slice.set_val_eq, List.getElem?_set] at held
+    split at held
+    · exact Option.some.inj held ▸ sends was
+    next other =>
+    refine (hq.plain was).owed reset ⟨k, lt_of_le_of_ne (by scalar_tac) fun last => other ?_, _, read, held⟩
+    have total := TcpLayerArrive.add_ok _ _ _ sum
+    rw [last, ← total]
+    unfold TcpEffect.wrapAt at wrap
+    split at wrap
+    · have := TcpLayerArrive.sub_ok _ _ _ wrap
+      rw [Nat.mod_eq_sub_mod (by scalar_tac), Nat.mod_eq_of_lt] <;> scalar_tac
+    · obtain rfl := Library.ok_inj wrap
+      exact (Nat.mod_eq_of_lt inside).symm
 
 theorem owe_with_ts_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {ends : conn.Ends}
     {reply : arrive.Reply}

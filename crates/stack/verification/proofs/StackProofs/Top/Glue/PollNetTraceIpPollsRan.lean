@@ -91,12 +91,13 @@ private theorem single_frame_steps {acquiring active : Bool} {eff : time.Instant
       simp only [Bool.false_eq_true, ↓reduceIte] at enter leave ⊢
       obtain rfl := Library.ok_inj enter
       obtain rfl := Library.ok_inj leave
-      exact (ran₂.step (kind := .frame octets)).steps ran₄
+      exact (ran₂.step (kind := .frame octets _)).steps ran₄
     | true =>
       simp only [↓reduceIte] at enter leave ⊢
-      have whole := (acquiring_steps enter).steps ((ran₂.step (kind := .frame octets)).steps
+      have whole turn := (acquiring_steps enter).steps ((ran₂.step (kind := .frame octets turn)).steps
         ((acquiring_steps leave).steps ran₄))
-      simpa only [List.append_assoc, List.singleton_append, List.cons_append, List.nil_append] using whole
+      simp only [List.cons_append, List.nil_append] at whole ⊢
+      exact whole _
 
 theorem poll_ingress_single_steps {start out : p.State} {timestamp : time.Instant} {answer : iface.PollIngressSingleResult}
     (run : iface.ingress.InterfaceOf.poll_ingress_single p.link.mem p.ip.mem p.driver p.tcp p.udp start.ifaceState timestamp start.dev

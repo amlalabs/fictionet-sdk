@@ -1,3 +1,4 @@
+import IpLayer.Top.Form.NamesProtocol
 import IpLayer.Top.Routed.Echo6
 import IpLayer.Top.Routed.Icmp6
 import IpLayer.Top.Routed.Transport6
@@ -35,8 +36,18 @@ theorem takenFor6_free (free : st.tried6 = []) (at_ : U64) {p : List UInt8} : st
 def Handed6 (c₀ : Config) (host : HostConfig) (st : IpEvolvedState) (now : U64) (above : RfcFormIpReading.IpLayerUp) :
     Prop :=
   (∃ record, above = .Upward record) ∧ ∀ protocol d, above = .Upward (.Transport protocol d) →
-    ∃ protocol position, Accepted6 (hostConfigTaking host (st.takenFor6 c₀ now (wire d.packet.val))) (wire d.packet.val)
-      protocol position ∧ protocol ≠ 58
+    ∃ position, Accepted6 (hostConfigTaking host (st.takenFor6 c₀ now (wire d.packet.val))) (wire d.packet.val)
+      protocol.val position ∧ protocol.val ≠ 58
+
+/-- Its header names its protocol. -/
+theorem Handed6.named {host : HostConfig} {above : RfcFormIpReading.IpLayerUp} (handed : Handed6 c₀ host st now above)
+    (ipsec : host.upper6 51 = false := by rfl) : UpNamed above := by
+  obtain ⟨⟨record, rfl⟩, datagram⟩ := handed
+  cases record with
+  | Error => trivial
+  | Transport protocol d =>
+    obtain ⟨_, accepted, -⟩ := datagram protocol d rfl
+    exact .inr ⟨hostConfigTaking host _, _, ipsec, accepted⟩
 
 /-- So it is in a state that takes in the same addresses. -/
 theorem Handed6.of_same {host : HostConfig} {above : RfcFormIpReading.IpLayerUp} (handed : Handed6 c₀ host st now above)
@@ -156,7 +167,7 @@ theorem _root_.IpLayerTop.RoutedAt.arrive_whole6 (at_ : RoutedAt (ipMem im) c₀
     · exact .inr ⟨_, _, rfl, reads, rfl, ⟨⟨_, rfl⟩, fun _ _ same => by
         cases same
         rw [takenFor6_same rfl rfl rfl rfl there]
-        exact ⟨_, _, accepted, fun is_ => other (UScalar.eq_of_val_eq is_)⟩⟩⟩
+        exact ⟨_, accepted, fun is_ => other (UScalar.eq_of_val_eq is_)⟩⟩⟩
   obtain ⟨offset, tail⟩ := control
   by_cases request : byteAt (wire p.val) offset.val = 128
   · obtain ⟨s', actual, ⟨_, _, _, _, answered, kind⟩ | ⟨_, waits⟩⟩ :=

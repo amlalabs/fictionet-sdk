@@ -1,4 +1,3 @@
-import IpLayer.Lemmas.NativeOwedReturn
 import IpLayer.Effect.Apply6Stages
 import IpLayer.Lemmas.Arrive.IpMoves
 
@@ -111,44 +110,6 @@ theorem native_hold6_address_frame (mem : Mem) {host after : HostState} {depreca
   have afterEq := (Library.ok_inj run).symm
   rw [afterEq]
 
-theorem native_hold6_keeps_owed (mem : Mem) {host after : HostState} {deprecated : Bool}
-    (run : Host.hold6 mem host deprecated = ok after) :
-    after.icmp = host.icmp := by
-  have frame := native_hold6_address_frame mem run
-  rw [frame]
-
-/-- The actual IPv6 route input follows both holds and the native gateway
-choice. The original ICMP queue is still present at that boundary. -/
-theorem native_apply6_owed_stages (mem : Mem) {before after : IpState} (now : U64)
-    (run : Ip.apply6 mem before now = ok after) :
-    ∃ preferred installed : HostState,
-      Host.hold6 mem { before.host with v6_len := 0#usize } false = ok preferred ∧
-      Host.hold6 mem preferred true = ok installed ∧
-      installed.icmp = before.host.icmp ∧
-      let routed : HostState :=
-        { installed with
-          config := { installed.config with
-            gateway6 := if installed.six.gateway != 0#u128 then installed.six.gateway
-              else installed.six.router }
-          last6 := (0#u128, 0#u128, none)
-          last6_until := core.num.U64.MAX }
-      (routed.icmp.len = 0#usize ∧ after.host.icmp = routed.icmp) ∨
-      (routed.icmp.len ≠ 0#usize ∧
-        ∃ rechecked, Host.revalidate_owed mem routed now .V6 = ok rechecked ∧
-          after.host.icmp = rechecked.icmp) := by
-  obtain ⟨preferred, installed, rechecked, prefers, installs, recheck, rfl⟩ :=
-    (IpLayerSix.apply6_stages mem).mp run
-  have queueEq : installed.icmp = before.host.icmp :=
-    (native_hold6_keeps_owed mem installs).trans
-      (native_hold6_keeps_owed mem (host := { before.host with v6_len := 0#usize }) prefers)
-  refine ⟨preferred, installed, prefers, installs, queueEq, ?_⟩
-  by_cases empty : installed.icmp.len = 0#usize
-  · rw [ite_eq_left empty] at recheck
-    subst recheck
-    exact .inl ⟨empty, rfl⟩
-  · rw [ite_eq_right empty] at recheck
-    exact .inr ⟨empty, rechecked, recheck, rfl⟩
-
 theorem revalidate_owed_only_queue (mem : Mem) (host after : HostState)
     (now : U64) (family : reasm.Version)
     (run : Host.revalidate_owed mem host now family = ok after) :
@@ -199,41 +160,6 @@ theorem native_configure6_field_frame (mem : Mem) {before after : IpState}
   have frame := native_apply6_field_frame mem now applied
   rw [frame]
 
-/-- The queue at the end of literal configure6 contains either the unchanged
-empty queue or the survivors obtained from the reached IPv6 route state. -/
-theorem native_configure6_owed_occurrences {Id : Type} (mem : Mem) (laws : MemLaws mem)
-    {before after : IpState} (now : U64) (addresses : Slice Cidr6) (gateway : U128)
-    (pending : List (Id × StackBoundary.Frame))
-    (owed : IpLayerQueue.Owes mem before.host.icmp (pending.map Prod.snd))
-    (countBound : before.host.icmp.count.val + before.host.icmp.count.val ≤ Usize.max)
-    (run : Ip.configure6 mem before now addresses gateway = ok after) :
-    ∃ survivors, IpLayerQueue.Owes mem after.host.icmp (survivors.map Prod.snd) ∧
-      ((before.host.icmp.len = 0#usize ∧ survivors = pending) ∨
-        ∃ routed rechecked : HostState,
-          routed.icmp = before.host.icmp ∧ routed.icmp.len ≠ 0#usize ∧
-          Host.revalidate_owed mem routed now .V6 = ok rechecked ∧ after.host.icmp = rechecked.icmp ∧
-          survivors = nativeOwedSurvivors
-            (nativeObservedHop mem routed .V6 (core.cmp.impls.OrdU64.max now routed.now)) pending) := by
-  obtain ⟨six, length, _, applied⟩ := (IpLayerSix.configure6_stages mem).mp run
-  obtain ⟨preferred, installed, _, _, queueEq, settled⟩ :=
-    native_apply6_owed_stages mem now applied
-  let routed : HostState :=
-    { installed with
-      config := { installed.config with gateway6 :=
-        if installed.six.gateway != 0#u128 then installed.six.gateway else installed.six.router }
-      last6 := (0#u128, 0#u128, none)
-      last6_until := core.num.U64.MAX }
-  have sameQueue : routed.icmp = before.host.icmp := queueEq
-  rcases settled with ⟨empty, same⟩ | ⟨nonempty, rechecked, recheck, same⟩
-  · have emptyBefore : before.host.icmp.len = 0#usize := by
-      rw [← sameQueue]
-      exact empty
-    exact ⟨pending, by rw [same, sameQueue]; exact owed, .inl ⟨emptyBefore, rfl⟩⟩
-  · have survives := native_revalidate_owed_occurrences_of_run mem laws now .V6 pending
-      (by rw [sameQueue]; exact owed) (by rw [sameQueue]; exact countBound) recheck
-    exact ⟨_, by rw [same]; exact survives, .inr ⟨routed, rechecked, sameQueue,
-      nonempty, recheck, same, rfl⟩⟩
-
 end IpLayerDropTo
 
 /-! ### What these calls may do to IP -/
@@ -247,6 +173,6 @@ variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 theorem ip_apply6_moves (ran : Ip.apply6 mem ip now = ok ip') : LinkMoves mem now ip ip' := by
   have frame := IpLayerDropTo.native_apply6_field_frame mem now ran
   rw [frame]
-  exact ⟨.of_host ⟨rfl, Nat.le_refl _, Nat.le_max_left _ _, .inr ⟨rfl, rfl⟩, rfl, .inl rfl, .inl rfl⟩ rfl, rfl, rfl⟩
+  exact ⟨.of_host ⟨rfl, Nat.le_refl _, Nat.le_max_left _ _, .inr ⟨rfl, rfl⟩, rfl, rfl, .inl rfl, .inl rfl⟩ rfl, rfl, rfl⟩
 
 end IpLayerMoves

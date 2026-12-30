@@ -28,7 +28,7 @@ the router configured or else the one the link named, no IPv6 route kept from th
 of the messages owed those that `check`, read on the host as it is after, keeps. Nothing else
 changes. -/
 structure Apply6Answers (mem : Mem) (before : IpState) (now : U64) (places : Nat)
-    (check : HostState → StackBoundary.Frame → Option StackBoundary.Frame)
+    (check : HostState → Bool → StackBoundary.Frame → Option StackBoundary.Frame)
     (frames : List StackBoundary.Frame) (after : IpState) : Prop where
   run : Ip.apply6 mem before now = ok after
   frame : after = { before with host :=
@@ -48,14 +48,14 @@ structure Apply6Answers (mem : Mem) (before : IpState) (now : U64) (places : Nat
   size : after.host.icmp.size = before.host.icmp.size
   start : after.host.icmp.start = before.host.icmp.start
   owes : Owes mem after.host.icmp
-    (frames.filterMap (check { after.host with icmp := before.host.icmp, six := before.host.six }))
+    (IpLayerTop.recheckAll (check { after.host with icmp := before.host.icmp, six := before.host.six }) frames)
 
 /-- `Ip::apply6` answers. `check` is any reading of the recheck's decisions on the host with the new
 addresses and router. -/
 theorem apply6_answers (mem : Mem) (laws : MemLaws mem) (before : IpState) (now : U64)
     (small : before.host.six.len.val ≤ 8) {places : Slice Cidr6}
     (arena : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref before.host.v6 = ok places)
-    (check : HostState → StackBoundary.Frame → Option StackBoundary.Frame)
+    (check : HostState → Bool → StackBoundary.Frame → Option StackBoundary.Frame)
     (reads : ∀ (host : HostState) (held : Slice Cidr6),
       host = { before.host with
         v6 := host.v6, v6_len := host.v6_len,
@@ -163,7 +163,7 @@ theorem configure6_answers (mem : Mem) (laws : MemLaws mem) (before : IpState) (
   obtain ⟨after, post⟩ := apply6_answers mem laws
     { before with host := { before.host with six := { six with len := count, gateway } } } now
     (by show count.val ≤ 8; omega) arena
-    (fun host packet => (nativeObservedHop mem host .V6
+    (fun host begun packet => (nativeObservedHop mem host .V6 begun
       (core.cmp.impls.OrdU64.max now before.host.now) packet).map fun hop => { packet with nextHop := addrOf hop })
     (fun host held same read fits => native_observed_hop6_reads mem host held routes read fits
       (by rw [same]; exact routesRead) _)
@@ -177,7 +177,7 @@ theorem configure6_answers (mem : Mem) (laws : MemLaws mem) (before : IpState) (
     constructor <;> first | rfl | exact (congrArg configuredCidrs sixIs).trans rfl
   have owes : Owes mem after.host.icmp (nativeRechecked mem { after.host with icmp := before.host.icmp } .V6
       (core.cmp.impls.OrdU64.max now before.host.now) frames) := by
-    rw [nativeRechecked, nativeObservedHop6_reads mem same]
+    simp only [nativeRechecked, nativeObservedHop6_reads mem same]
     exact owes
   obtain ⟨held, read, -, value⟩ := addresses
   refine ⟨after, ?_⟩

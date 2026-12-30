@@ -61,31 +61,33 @@ theorem PublicAnsweredRun.then {a b c : D} {one_ two_ both : Prop}
 /-- Both bits say no step answered Full exactly when their conjunction does. -/
 theorem noFull_and {a b : Bool} : a = true ∧ b = true ↔ (a && b) = true := by cases a <;> cases b <;> decide
 
-/-- A step answered Full exactly when its one ask was refused. -/
+/-- A step that answers Full only of the device did so exactly when its one ask was refused. -/
 theorem PublicStepOrder.answered {bareTransport : Bool} {dev next : D} {went : iface.Went}
     {entries : List (PublicDeviceEntry D)} {calls : List (PublicDeviceCall D)}
-    (step : PublicStepOrder driver now bareTransport dev went entries calls next) :
+    (step : PublicStepOrder driver now bareTransport dev went entries calls next) (asked : went = .Full → calls ≠ []) :
     PublicDeviceCall.NoneRefused calls ↔ went ≠ .Full := by
   cases step with
   | idle none_ =>
     refine ⟨fun _ => ?_, fun _ => .nil⟩
     rcases none_ with rfl | rfl <;> exact fun h => (nomatch h)
+  | inside => exact ⟨nofun, fun _ => .nil⟩
+  | later => exact (asked rfl rfl).elim
   | full => exact ⟨fun none_ => (none_ _ _ (List.mem_cons_self ..)).elim, fun no => (no rfl).elim⟩
   | sent => exact ⟨fun _ h => (nomatch h), fun _ _ _ here => (nomatch (List.mem_singleton.mp here))⟩
 
 theorem PublicStepOrder.answeredRun {bareTransport : Bool} {dev next : D} {went : iface.Went}
     {entries : List (PublicDeviceEntry D)} {calls : List (PublicDeviceCall D)}
-    (step : PublicStepOrder driver now bareTransport dev went entries calls next)
+    (step : PublicStepOrder driver now bareTransport dev went entries calls next) (asked : went = .Full → calls ≠ [])
     {again : List (PublicDeviceEntry D) → List (PublicDeviceEntry D) → Prop} (all : ∀ l, again l (l ++ entries)) :
     PublicAnsweredRun driver now dev next (went ≠ .Full) again :=
-  ⟨entries, calls, step.order.1, step.order.2, step.asksOnly, step.answered, all⟩
+  ⟨entries, calls, step.order.1, step.order.2, step.asksOnly, step.answered asked, all⟩
 
 theorem lower_step_answered {s s' : stackOn! lm im} {dev dev' : D} {went : iface.Went}
     (returned : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s now dev = ok (went, s', dev')) :
     PublicAnsweredRun driver now dev dev' (went ≠ .Full) fun a b =>
       iface.egress.InterfaceOf.lower_step lm.mem im.mem (recordingDevice driver) s now (dev, a) = ok (went, s', dev', b) := by
-  obtain ⟨_, _, step, all⟩ := lower_step_recorded returned
-  exact step.answeredRun all
+  obtain ⟨_, _, step, asked, all⟩ := lower_step_recorded returned
+  exact step.answeredRun asked all
 
 /-- A drain: no step of it answered Full exactly when it says it may continue. -/
 theorem lower_drain_answered {s s' : stackOn! lm im} {dev dev' : D} {before continues changed : Bool}

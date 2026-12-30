@@ -93,7 +93,7 @@ def ColdWildcardLowerPlanWrites (pack : LinkBundlePack linkBase mtu E)
       (ipTakes im).LayerInst.emit mid.ip now body = ok (ip, packet) →
       framed.val = head ++ packet.val →
       lm.takes.LayerInst.wrap mid.link now plan.request framed = ok (link, wire) →
-      Within (IpNativeUnifiedRel cfg e4 g4 g6 six ctor) (ipNativeRoutedRfc cfg e4 g4 g6 six)
+      Within (IpNativeUnifiedRel cfg e4 g4 g6 six ctor) (ipOwnClockRfc cfg e4 g4 g6 six)
           il now ip (ih ++ [.down (.unit plan.request packet.val)]) ∧
         Within pack.Rel₁ pack.r₁ ll now link (lh ++ [.above (.unit plan.request packet.val),
           .down (.unit () (wire.val ++ List.replicate (plan.frame_len.val - plan.total.val) 0#u8))]) ∧
@@ -124,11 +124,11 @@ theorem ColdWildcardLowerPrepared.histories {s mid : stackOn! lm im} {plan : Opt
     {ll : List E} {lh : List PollLinkEv} {il : List IpNativeRoutedEv} {ih : List IpEv}
     (lower : ColdWildcardIngressLower pack cfg e4 g4 g6 six ctor s ll lh il ih) :
     Within pack.Rel₁ pack.r₁ ll s.last_now mid.link (lh ++ linkCrossed) ∧
-      Within (IpNativeUnifiedRel cfg e4 g4 g6 six ctor) (ipNativeRoutedRfc cfg e4 g4 g6 six)
+      Within (IpNativeUnifiedRel cfg e4 g4 g6 six ctor) (ipOwnClockRfc cfg e4 g4 g6 six)
         il s.last_now mid.ip (ih ++ ipCrossed) ∧
       ColdWildcardLowerPlanWrites pack cfg e4 g4 g6 six ctor ll il s.last_now mid (lh ++ linkCrossed) (ih ++ ipCrossed) plan := by
   have startLink : Within pack.Rel₁ pack.r₁ ll s.last_now s.link lh := Within.start lower.link
-  have startIp : Within (IpNativeUnifiedRel cfg e4 g4 g6 six ctor) (ipNativeRoutedRfc cfg e4 g4 g6 six)
+  have startIp : Within (IpNativeUnifiedRel cfg e4 g4 g6 six ctor) (ipOwnClockRfc cfg e4 g4 g6 six)
       il s.last_now s.ip ih := Within.start lower.ip
   have linkPlan : ∀ {next : Option (layer.Header fictionet_interface_frames.Device)} {lh' ih'},
       LinkFrameWrites pack ll s.last_now mid.link lh' next →
@@ -155,7 +155,7 @@ theorem ColdWildcardLowerPrepared.histories {s mid : stackOn! lm im} {plan : Opt
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ipRun.symm.trans ipReady)
     obtain ⟨⟨l, linkRel, stamped⟩, _⟩ := link_prepare_within startLink linkIdle
     obtain ⟨_, bytes, ipTime, ipEmit, _, _⟩ := ipSome unit rfl
-    have ipGrown := (Stamped.refl (r := ipNativeRoutedRfc cfg e4 g4 g6 six) il s.last_now).grow ipAt ipTime
+    have ipGrown := (Stamped.refl (r := ipOwnClockRfc cfg e4 g4 g6 six) il s.last_now).grow ipAt ipTime
     obtain ⟨_, _, headerRun, headed, _, linkNow, _⟩ := pack.m₁.header unit.requested linkRel
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (headerRun.symm.trans resolved)
     rw [List.append_nil, List.append_nil]
@@ -193,7 +193,7 @@ theorem ColdWildcardLowerPrepared.histories {s mid : stackOn! lm im} {plan : Opt
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ipRun.symm.trans ipReady)
     obtain ⟨⟨l, linkRel, stamped⟩, _⟩ := link_prepare_within startLink linkIdle
     obtain ⟨_, _, ipTime, _, ipUnsent, _⟩ := ipSome unit rfl
-    have ipGrown := (Stamped.refl (r := ipNativeRoutedRfc cfg e4 g4 g6 six) il s.last_now).grow ipAt ipTime
+    have ipGrown := (Stamped.refl (r := ipOwnClockRfc cfg e4 g4 g6 six) il s.last_now).grow ipAt ipTime
     obtain ⟨_, _, headerRun, _, _, _, _, linkNever⟩ := pack.m₁.header unit.requested linkRel
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (headerRun.symm.trans never)
     obtain ⟨es', live, at', onTime⟩ := linkNever why rfl s.last_now
@@ -205,7 +205,7 @@ theorem ColdWildcardLowerPrepared.histories {s mid : stackOn! lm im} {plan : Opt
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ipRun.symm.trans ipReady)
     obtain ⟨⟨l, linkRel, stamped⟩, _⟩ := link_prepare_within startLink linkIdle
     obtain ⟨_, _, ipTime, _, _, _, _, plain, ⟨held, _⟩, ipAt', ipTime'⟩ := ipSome unit rfl
-    have ipGrown := (Stamped.refl (r := ipNativeRoutedRfc cfg e4 g4 g6 six) il s.last_now).grow ipAt ipTime
+    have ipGrown := (Stamped.refl (r := ipOwnClockRfc cfg e4 g4 g6 six) il s.last_now).grow ipAt ipTime
     obtain ⟨_, _, headerRun, headed, _, _, _, _⟩ := pack.m₁.header unit.requested linkRel
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (headerRun.symm.trans later)
     have asked : Within pack.Rel₁ pack.r₁ ll s.last_now waiting lh := by
@@ -227,7 +227,7 @@ theorem ColdWildcardLowerCrossed.histories {driver : device.Device D} {now : tim
     {ll : List E} {lh : List PollLinkEv} {il : List IpNativeRoutedEv} {ih : List IpEv}
     (lower : ColdWildcardIngressLower pack cfg e4 g4 g6 six ctor s ll lh il ih) :
     Within pack.Rel₁ pack.r₁ ll s.last_now out.link (lh ++ linkCrossed) ∧
-      Within (IpNativeUnifiedRel cfg e4 g4 g6 six ctor) (ipNativeRoutedRfc cfg e4 g4 g6 six)
+      Within (IpNativeUnifiedRel cfg e4 g4 g6 six ctor) (ipOwnClockRfc cfg e4 g4 g6 six)
         il s.last_now out.ip (ih ++ ipCrossed) := by
   cases crossed with
   | nothing prepared | full prepared =>

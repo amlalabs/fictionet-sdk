@@ -23,16 +23,16 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
   {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6}
   {g4 : List U32} {g6 : List U128} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
 
-/-- `settle_owed` at `now` left the host `host`, which owes `left`: the messages `drops` went from the head. -/
+/-- `settle_owed` at `now` left the host `host`, which owes `left`: the messages `drops` went from the head, each with the rest
+of its datagram. -/
 structure OwedSettled (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Config) (e4 : List Cidr4)
     (e6 : Addresses6) (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (drops left : List StackBoundary.Frame) : Prop where
   run : Host.settle_owed mem s.host now = ok host
   inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 { s with host } { q with owed := left }
-  owed : q.owed = drops ++ left
   /-- The rules let each of them go. -/
-  long : ∀ f ∈ drops, outgrown (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths f = true
+  went : WholeDrops (outgrown (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths ·) q.owed drops left
   rest : host = { s.host with icmp := host.icmp, now := host.now }
   count : host.icmp.count = s.host.icmp.count
   owes : 0 < host.icmp.len.val ↔ LeftOwed mem s.host now
@@ -48,7 +48,7 @@ theorem RoutedInv.settles (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) (now : U
   obtain ⟨active, cut, here, unlearned⟩ := IpLayerPmtu.owed_cache6_spec mem s.host entries view
   let latest := core.cmp.impls.OrdU64.max now s.host.now
   obtain ⟨next, drops, left, fitted⟩ := drop_unfitting_loop_drops (mem := mem) (paths := active) (now := latest)
-    (expiry := s.host.config.path_mtu_expiry_ms.2) (link := s.host.payload_max.2) inv.memLaws
+    (expiry := s.host.config.path_mtu_expiry_ms.2) (link := s.host.payload_max.2)
     (by have := inv.pmax.payload6; omega) false inv.owed
   have least : 68 ≤ c.mtu.val := by have := inv.cfgOk.mtu_ge; split_ifs at this <;> omega
   have dropped : RoutedInv mem c e4 e6 r4 r6 g4 g6 { s with host := { s.host with icmp := next } }
@@ -58,15 +58,15 @@ theorem RoutedInv.settles (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) (now : U
         routed_frame_rest
         case owed => exact fitted.owes
         case owedWire =>
-          exact fun f member => inv.owedWire f (by rw [fitted.parts]; exact List.mem_append_right _ member))
-  have long : ∀ f ∈ drops, outgrown (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths f = true := fun f member => by
-    obtain ⟨whole, version, limit, ⟨destination, to_, limited⟩, over⟩ := fitted.long f member
+          exact fun f member => inv.owedWire f (fitted.drops.suffix.subset member))
+  have went : WholeDrops (outgrown (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths ·) q.owed drops left := by
+    refine fitted.drops.imp fun f member ⟨whole, version, limit, ⟨destination, to_, limited⟩, over⟩ => ?_
     obtain ⟨_, again, most⟩ := owed_limit_after mem _ _ _ _ _ _ _ inv.pmtu inv.pmax least inv.agedLe _
       view _ cut latest (by rw [core.cmp.impls.OrdU64.max_val]; exact Nat.le_max_right _ _) destination
       (source6 f.bytes) (trafficClass6 f.bytes)
     cases Library.ok_inj (again.symm.trans limited)
     rw [← to_] at most
-    have small := (inv.owedWire f (by rw [fitted.parts]; exact List.mem_append_left _ member)).1.trans inv.cfgOk.mtu_le
+    have small := (inv.owedWire f member).1.trans inv.cfgOk.mtu_le
     unfold outgrown
     rw [Bool.and_eq_true, decide_eq_true_eq (p := _ < _)]
     exact ⟨decide_eq_true ⟨whole, version⟩, (min_lt_iff.mp (most.trans_lt over)).resolve_left (by omega)⟩
@@ -92,7 +92,7 @@ theorem RoutedInv.settles (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) (now : U
   · obtain rfl := fitted.same none_
     exact ⟨s.host, drops, left, {
       run := by rw [ran]; simp [none_]
-      inv := dropped, owed := fitted.parts, long, rest := rfl, count := rfl, owes, clock := .inl ⟨none_, rfl⟩, fits }⟩
+      inv := dropped, went, rest := rfl, count := rfl, owes, clock := .inl ⟨none_, rfl⟩, fits }⟩
   · obtain ⟨eff, _, post⟩ := host_tick_val mem { s.host with icmp := next } now
     obtain rfl := post.host_eq
     have value : eff.val = max (callNow now).val s.host.now.val := by
@@ -101,7 +101,7 @@ theorem RoutedInv.settles (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) (now : U
     exact ⟨{ s.host with icmp := next, now := eff }, drops, left, {
       run := by rw [ran]; simp [none_, post.run]
       inv := dropped.withNow (value ▸ le_max_right _ _) (by rw [value, callNow_val]; omega)
-      owed := fitted.parts, long, rest := rfl, count := fitted.count, owes, clock := .inr ⟨none_, value⟩
+      went, rest := rfl, count := fitted.count, owes, clock := .inr ⟨none_, value⟩
       fits := fun clocked f rest first => (fits clocked f rest first).same rfl fun learned =>
         UScalar.eq_of_val_eq (value.trans (max_eq_right (by have := clocked learned; rw [callNow_val]; omega))) }⟩
 
@@ -132,8 +132,7 @@ theorem RoutedInv.echo_room (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) {now :
     have same : host.now = s.host.now := settled.clock.elim (congrArg (·.now) ·.2) fun late =>
       UScalar.eq_of_val_eq (late.2.trans (max_eq_right (by rw [callNow_val]; omega)))
     have least : 68 ≤ c.mtu.val := by have := inv.cfgOk.mtu_ge; split_ifs at this <;> omega
-    have fit : FitRest (hostOf c e4 e6 g4 g6) qa { qa with owed := leftA } :=
-      .of_drops again.owed again.long fun f rest first six => by
+    have fit : FirstFits (hostOf c e4 e6 g4 g6) { qa with owed := leftA } := fun f rest first six => by
         have six := of_decide_eq_true six
         obtain ⟨destination, _, to_, limited, within⟩ := again.fits (fun _ => le_rfl) f rest first six.1 six.2
         obtain ⟨_, read, most⟩ :=
@@ -144,10 +143,9 @@ theorem RoutedInv.echo_room (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) {now :
         exact (within.trans_eq most).trans (min_le_right _ _)
     have rest : host = { s.host with icmp := host.icmp } := settled.rest.trans (by rw [same])
     exact ⟨host.icmp, drops, leftA, settled.run.trans (congrArg ok rest), rest ▸ settled.inv, {
-      owed := settled.owed
+      went := settled.went
       full := fun _ => by rw [inv.ringFrozen, inv.messages]; exact full
-      long := settled.long
-      stops := fun _ => fit.counting rfl rfl (by rw [shape]) paths (by rw [shape]; rfl) }⟩
+      stops := fun _ => fit.counting paths (by rw [shape]; rfl) }⟩
   · rename_i room
     exact ⟨s.host.icmp, [], q.owed, rfl, inv, .nil fun full => room (by
       rw [inv.ringFrozen] at full; exact full.trans_eq inv.messages)⟩

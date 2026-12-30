@@ -1,12 +1,13 @@
 import StackProofs.Top.Glue.PollEgressRound
 import StackProofs.Top.Glue.LowerDrain
+import StackProofs.Top.Glue.InsideNoPlace
 
 /-! # One round of the egress scheduler, by what its steps answered
 
 `EgressRoundAnswered` holds the native equations of a round: what it read, the answer of
 its turn, and after a Retry the answer of its lower step and of its drain, and the UDP pull
 that follows a lower step that sent or answered Full. Its last index is false exactly in the
-cases where one of these answered Full. -/
+cases where the device refused one of them a frame. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open _root_.Ip.Calls (IpMemory)
@@ -37,8 +38,8 @@ def egressRoundReads (udpEmpty tcpIdle : Bool) (tcp : sockets.TcpMemory TM TE B 
     ok (s.sockets.udp, waiting)
   ok (due, waits, { s.sockets with tcp := { s.sockets.tcp with now := tick }, udp := udpState })
 
-/-- One round from `s`: the state it leaves, whether the loop goes on, and whether no step
-of it answered Full. -/
+/-- One round from `s`: the state it leaves, whether the loop goes on, and whether the device
+refused no step of it a frame. -/
 inductive EgressRoundAnswered (isIp udpEmpty tcpIdle : Bool) (driver : device.Device D) (now : time.Instant)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr) :
     State → Bool → EgressAdvance State → Bool → Prop
@@ -56,13 +57,14 @@ inductive EgressRoundAnswered (isIp udpEmpty tcpIdle : Bool) (driver : device.De
         ok (.Nothing, st, dev, set', marked)) :
       EgressRoundAnswered isIp udpEmpty tcpIdle driver now tcp udp s before
         (.stop ⟨st, dev, set'⟩ marked (.quiet waits)) true
-  /-- The turn answered Full. -/
-  | full {s : State} {set set' : Socks} {due waits before marked : Bool} {st : ifaceOn! lm im} {dev : D}
+  /-- The turn answered Full: the device refused a frame, or a packet to the host itself had no place inside. -/
+  | full {s : State} {set set' : Socks} {due waits before marked noFull : Bool} {st : ifaceOn! lm im} {dev : D}
       (reads : egressRoundReads udpEmpty tcpIdle tcp udp s = ok (due, waits, set))
       (enabled : (due || waits) = true)
       (turn : iface.egress.InterfaceOf.turn isIp lm.mem im.mem driver tcp udp s.ifaceState now s.dev set (due, waits) before =
-        ok (.Full, st, dev, set', marked)) :
-      EgressRoundAnswered isIp udpEmpty tcpIdle driver now tcp udp s before (.stop ⟨st, dev, set'⟩ marked .full) false
+        ok (.Full, st, dev, set', marked)) (place : noFull = true → NoPlaceInside st) :
+      EgressRoundAnswered isIp udpEmpty tcpIdle driver now tcp udp s before
+        (.stop ⟨st, dev, set'⟩ marked (.ofTurn st)) noFull
   /-- The turn answered Sent: the loop goes on, with no lower step. -/
   | sent {s : State} {set set' : Socks} {due waits before marked : Bool} {st : ifaceOn! lm im} {dev : D}
       (reads : egressRoundReads udpEmpty tcpIdle tcp udp s = ok (due, waits, set))

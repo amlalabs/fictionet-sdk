@@ -55,7 +55,8 @@ theorem free_written_back {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} 
         (keyOf_inj fitted.keyCanon matches_.keyCanon (same.trans matches_.keyEq))
     refine ⟨found, List.mem_filter.mpr ⟨listed, decide_eq_true another⟩, ?_⟩
     rw [dataMax']
-    exact slotMatches_of_mem_eq table.wf.dataMaxAligned (Nat.le_trans (Nat.mul_le_mul_right _ low) fits) length'
+    exact slotMatches_of_mem_eq table.wf.dataMaxAligned (Nat.le_trans (Nat.mul_le_mul_right _ low) (Nat.le_of_add_right_le fits))
+        length'
       (others i other) fitted
   · intro k0 found listed
     simp only [List.mem_filter, decide_eq_true_eq] at listed
@@ -65,7 +66,8 @@ theorem free_written_back {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} 
       exact listed.2 (fitted.keyEq.trans matches_.keyEq.symm)
     refine ⟨i, count' ▸ low, within, other, active, ?_⟩
     rw [dataMax']
-    exact slotMatches_of_mem_eq table.wf.dataMaxAligned (Nat.le_trans (Nat.mul_le_mul_right _ low) fits) length'
+    exact slotMatches_of_mem_eq table.wf.dataMaxAligned (Nat.le_trans (Nat.mul_le_mul_right _ low) (Nat.le_of_add_right_le fits))
+        length'
       (others i other) fitted
 
 end IpLayerReassemble

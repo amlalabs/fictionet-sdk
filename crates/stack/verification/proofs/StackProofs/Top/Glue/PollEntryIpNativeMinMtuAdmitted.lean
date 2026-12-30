@@ -1,6 +1,8 @@
-import StackProofs.Top.Glue.PollEntryIpNativeMinMtuCompat
 import IpLayer.Lemmas.Queue.Front
+import IpLayer.Top.Offered
 import IpLayer.Top.Form.Stays
+import StackProofs.Top.Glue.PollEntryIpNativeMinMtuCompat
+import StackProofs.Top.Glue.PollEntryIpNativeRouted
 import StackProofs.Top.Glue.PollIpExpireStep
 import IpLayer.Lemmas.Queue.Pop
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuCompat

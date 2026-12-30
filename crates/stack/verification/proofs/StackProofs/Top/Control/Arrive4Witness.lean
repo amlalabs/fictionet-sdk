@@ -45,10 +45,10 @@ theorem arrive4_on_new_interface (sources : fictionet_layer_link.Sources)
     ipNativeUnifiedAt_arrive_v4 atSt now p link later
   · refine ⟨a, s', run, fun free => ?_⟩
     have next := reached free
-    obtain ⟨st, control, -⟩ := next.controlled (covered_without6 next.kept (by cases a <;> rfl))
+    obtain ⟨st, control, -⟩ := next.controlled (covered_without6 next.kept next.crossed (by cases a <;> rfl))
     exact ⟨_, _, st, control, next.kept, .inl rfl⟩
   · refine ⟨_, s', run, fun _ => ?_⟩
-    obtain ⟨st, control, -⟩ := reached.controlled (covered_without6 reached.kept rfl)
+    obtain ⟨st, control, -⟩ := reached.controlled (covered_without6 reached.kept reached.crossed rfl)
     exact ⟨_, _, st, control, reached.kept, .inr rfl⟩
 
 /-- A step the rules take that does not go into such a record. -/

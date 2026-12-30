@@ -8,7 +8,7 @@ public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.iface_InterfaceOf
-public import FictionetStack.Groups.Upper
+public import FictionetStack.Groups.sockets_SocketSet_Insts_Fictionet_stackUpper_arrive
 public import FictionetStack.Groups.Stack_poll_maintenance_now
 public import FictionetStack.Groups.Stack_impl_config_gen
 public import FictionetStack.Groups.iface_InterfaceOf_sync_sockets_slow

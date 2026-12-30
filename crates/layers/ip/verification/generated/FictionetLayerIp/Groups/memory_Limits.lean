@@ -46,10 +46,11 @@ def memory.layout (limits : memory.Limits) : Result memory.Layout := do
     else ok limits.data_max
   let i ← capped / 8#usize
   let data_max ← i * 8#usize
-  let i1 ← reasm.slot_bytes data_max
-  let i2 ← fictionet_core.sizes.sat_mul_usize limits.slots i1
-  let i3 ← memory.reply_bytes data_max
-  let i4 ← fictionet_core.sizes.sat_mul_usize limits.messages i3
+  let i1 ← lift (core.num.Usize.saturating_add limits.slots 1#usize)
+  let i2 ← reasm.slot_bytes data_max
+  let i3 ← fictionet_core.sizes.sat_mul_usize i1 i2
+  let i4 ← memory.reply_bytes data_max
+  let i5 ← fictionet_core.sizes.sat_mul_usize limits.messages i4
   ok
     {
       addresses4 := limits.addresses4,
@@ -58,10 +59,10 @@ def memory.layout (limits : memory.Limits) : Result memory.Layout := do
       routes6 := limits.routes6,
       slots := limits.slots,
       data_max,
-      reassembly_bytes := i2,
+      reassembly_bytes := i3,
       messages := limits.messages,
-      message_bytes := i3,
-      messages_bytes := i4,
+      message_bytes := i4,
+      messages_bytes := i5,
       path_mtu_entries := limits.path_mtu_entries
     }
 

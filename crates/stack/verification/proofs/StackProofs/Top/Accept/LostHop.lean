@@ -28,7 +28,7 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {state : p.State} {m : Pub
 private theorem reports_at_rest (stood : Stood codeOffsets s n state m g r) (rest : AtRest state t) :
     LinkNow s r fun q => m.base.medium = .Ethernet → q.state.nd.owedUp = [] := by
   have reached := stood.with_.reached
-  obtain ⟨link, _, wakes, past, -⟩ := rest.lower_layers reached stood.with_.table.ready
+  obtain ⟨link, _, wakes, past, -⟩ := (rest.lower reached stood.with_.table.ready).layers reached
   obtain ⟨-, empty, -⟩ :=
     link_quiet (past := 0) (by rw [stood.link.called.never_deferred]; exact nofun) wakes (by scalar_tac)
   refine reached.linkNow stood.with_.holds stood.starts stood.with_.records

@@ -74,9 +74,9 @@ theorem no_hard_icmp (reads : HostReads cfgOf secret tolPpm cfg log cs cookies) 
   obtain ⟨i, at_⟩ := List.mem_iff_getElem?.mp (Uniq.mem_subLog inside)
   have rule := reads.2.1 i _ at_
   simp only [EvOk, is] at rule
-  obtain ⟨tag, _, _, _, last, came, -⟩ := rule
+  obtain ⟨tag, _, _, _, last, came, -, -, -, hard, -⟩ := rule
   obtain ⟨_, _, segment, -⟩ := answers tag (mem_subLog_of_entry (List.mem_of_mem_take (Uniq.mem_subLog
-    (List.mem_of_getLast? last)))) (by rw [came]; trivial)
+    (List.mem_of_getLast? last)))) (by rw [came]; exact hard)
   cases came.symm.trans segment
 
 theorem no_rebuilt (reads : HostReads cfgOf secret tolPpm cfg log cs cookies) (answers : AnswersHeard (subLog nm log)) :
@@ -192,7 +192,7 @@ theorem alone_of_answers (answers : AnswersHeard (subLog nm log)) {c : Inc Messa
   | wire w => cases w <;> trivial
   | user t call => simpa [UserLeft, Alone, not_or] using left
   | received => obtain ⟨_, _, segment, answer⟩ := heard trivial; cases segment; exact answer
-  | icmp => obtain ⟨_, _, segment, -⟩ := heard trivial; cases segment
+  | icmp => exact Bool.eq_false_iff.mpr fun hard => by obtain ⟨_, _, segment, -⟩ := heard hard; cases segment
   | reclaimed => exact left trivial
   | optionReset =>
     have own := (reads.1 nm named).2.2.2.2.2.1 ▸ List.mem_map.mpr ⟨x, there, is⟩

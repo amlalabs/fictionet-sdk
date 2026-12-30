@@ -7,8 +7,8 @@ public import FictionetStack.Groups.time_Instant
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_ListenEndpoint
-public import FictionetStack.Groups.iface_InterfaceOf
 public import FictionetStack.Groups.Stack_is_ip_medium
+public import FictionetStack.Groups.iface_InterfaceOf
 public import FictionetStack.Groups.iface_PollResult
 public import FictionetStack.Groups.iface_InterfaceOf_poll_medium
 public section

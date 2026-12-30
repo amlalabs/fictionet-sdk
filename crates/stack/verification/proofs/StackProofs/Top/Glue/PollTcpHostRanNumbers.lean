@@ -49,7 +49,7 @@ theorem related_counted {log : List TcpLayerTopJoin.TcpSettleEv} {events : List 
 theorem TcpHostRan.within (ran : TcpHostRan mem laws deviceMtu opens now host calls last) :
     ∀ c ∈ calls, NumbersWithin opens c.1 c.2 := by
   induction ran with
-  | nil => exact nofun
+  | nil => simp
   | call _ within _ _ ih => exact List.forall_mem_cons.mpr ⟨within.numbers _, ih⟩
   | rows _ _ ih | room _ _ ih => exact ih
   | sent _ _ _ _ _ ih | received _ _ _ _ _ _ ih =>

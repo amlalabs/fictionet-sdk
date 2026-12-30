@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.Inside
 import StackProofs.Lemmas.SidesAnswered
 import LinkLayer.Top.Form.Agree
 import StackProofs.Top.Glue.PollPublicReachedSettingsLinkPolls
@@ -109,6 +110,12 @@ structure PublicUdpReached (p : PublicProfile) (sockets : p.Sockets) (m : Public
   /-- The datagrams wait in the order they were accepted. -/
   order : InQueueOrder m.accepted
 
+/-- The log of IP gives the link nothing for an address of the host's own, and nothing stays inside the host where the device brings
+it back. -/
+def PublicModel.Inside {p : PublicProfile} (m : PublicModel p) (log : List IpNativeRoutedEv) : Prop :=
+  StackAccept.StaysInside m.base.ipCfg (ipEvolvedStart m.base.ipCfg [] [] [] publicInitialSix fun _ => True) (m.base.medium = .Ip)
+      log
+
 /-- What crossed between the layers is one run: what Link gave IP is what IP took,
 and what IP gave TCP and UDP, and they IP, is what the others took. -/
 structure PublicCrossed (p : PublicProfile) (m : PublicModel p) : Prop where
@@ -119,6 +126,7 @@ structure PublicCrossed (p : PublicProfile) (m : PublicModel p) : Prop where
   tcp : Kept (TcpLayerTopJoin.openResolutionFormWithSettle m.base.tcpCfg m.base.mtu m.base.tcpKey m.base.cookieKey)
     TcpLayerTopJoin.tcpReadingWithSettle m.tcpLog m.tcpEvents
   udp : Kept (retainedUdpForm m.base.udpFacts m.base.udpCfg) publicUdpReading m.udp.ordinary m.udp.log.model
+  inside : m.Inside m.ipLog
   upper : ∃ crossed H, PublicUdpCrossing [] m.udp.log crossed ∧ UdpEndsRead m.accepted m.ended crossed ∧
     LinkedRecords (unlesson ipLessonCall ipLessonAnswer m.ipEvents) H ∧
     Merge (Bl := PollIpUp) ipUpRouted fictionet_layer_tcp.PROTOCOL fictionet_layer_udp.PROTOCOL H m.tcpEvents crossed ∧
@@ -148,7 +156,12 @@ structure PublicReached (p : PublicProfile) (state : p.State) (m : PublicModel p
   interface. Then the next poll syncs them first. -/
   synced : PublicSynced p state m ∨ state.sockets.config_gen &&& ~~~9223372036854775808#u64 = 0#u64
   /-- Every frame Link was given and left alone is a control frame left while Link's rules were not finished. -/
-  linkLeft : LinkLeftOnly m.base.link.r₁ m.linkLog m.linkEvents
+  linkLeft : LinkLeftOnly m.base.medium m.base.link.r₁ m.linkLog m.linkEvents
+
+/-- The model says nothing of the packets that stayed inside the host in this egress. -/
+theorem PublicReached.withTurns {s : p.State} {m : PublicModel p} (reached : PublicReached p s m) (local_turns : U8) :
+    PublicReached p { s with ifaceState := { s.ifaceState with local_turns } } m :=
+  { reached with lower := { reached.lower with held := { reached.lower.held with } } }
 
 /-- Frame lemma: any reached state whose Link log and events are unchanged keeps `linkLeft`. -/
 theorem PublicReached.of_same_link {before after : p.State} {m next : PublicModel p}

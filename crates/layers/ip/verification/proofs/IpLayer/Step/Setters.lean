@@ -58,7 +58,8 @@ theorem ipInv_setHost (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   case base.reasm => exact reasm1
   case base.reasmV4Ok => exact v4Expirable_of_reasmInv mem _ e4 e6 g4 g6 ok1 reasm1
   case base.owedOk =>
-    exact fun f hf => (owedFrameOk_setHost _ b ms e4 e6 g4 g6 _ f).2 (hinv.owedOk f hf)
+    exact ⟨hinv.owedOk.wire, fun f there => legal_hostOf.mp (hinv.owedOk.legal f there), fun f there =>
+        (owedFrameOk_setHost _ b ms e4 e6 g4 g6 _ f).2 (hinv.owedOk.ready f there)⟩
   case base.sixFit =>
     exact
       { valid := hinv.sixFit.valid

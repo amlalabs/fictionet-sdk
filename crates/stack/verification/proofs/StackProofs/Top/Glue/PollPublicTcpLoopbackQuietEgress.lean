@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollEgressIdle
 import StackProofs.Top.Glue.TcpPullQuiet
 import StackProofs.Effect.Iface.Quiet
 import StackProofs.Top.Glue.PollPublicTcpLoopbackPollRunners
@@ -63,8 +64,8 @@ private theorem thenOk4_2 {α β γ δ ε ζ : Type} {run : Result ((α × β) �
 /-- After an arrival, the scan answers "nothing" with the host `hostAfter`, and the cycle keeps
 that host. -/
 theorem bare_ip_loopback_egress_quiet_after
-    (ifc : ifaceOn! lm im) (ss ssOut : AppVecSockets) (hostAfter : AppVecTcpHost) (finChg : Bool)
-    (hQuiet : BareIpLoopbackStackQuiet ifc.stack)
+    (start : ifaceOn! lm im) (ss ssOut : AppVecSockets) (hostAfter : AppVecTcpHost) (finChg : Bool)
+    (hQuiet : BareIpLoopbackStackQuiet start.stack)
     (hDue : ss.tcp.due_at = 0#u64)
     (hInput : ss.tcp.input = true)
     (hPrepQuiet : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
@@ -74,8 +75,10 @@ theorem bare_ip_loopback_egress_quiet_after
         { ss with tcp := { ss.tcp with host := hostAfter, now := 0#u64, input := false, touched := true } } =
       ok (finChg, ssOut)) :
     iface.InterfaceOf.finish_frame_cycle true lm.mem im.mem bareIpLoopbackDevice
-      vecTcpSocketsMemory udpSockMem ifc loopbackZeroInstant ⟨[], none⟩ ss true true =
-      ok (.SocketStateChanged, ifc, ⟨[], none⟩, ssOut) := by
+      vecTcpSocketsMemory udpSockMem start loopbackZeroInstant ⟨[], none⟩ ss true true =
+      ok (.SocketStateChanged, { start with local_turns := 0#u8 }, ⟨[], none⟩, ssOut) := by
+  let ifc : ifaceOn! lm im := { start with local_turns := 0#u8 }
+  replace hQuiet : BareIpLoopbackStackQuiet ifc.stack := hQuiet
   let ssNow : AppVecSockets := { ss with tcp := { ss.tcp with now := 0#u64 } }
   let ssQuiet : AppVecSockets := { ss with tcp := { ss.tcp with host := hostAfter, now := 0#u64 } }
   let ssDone : AppVecSockets := { ss with tcp := { ss.tcp with
@@ -126,7 +129,7 @@ theorem bare_ip_loopback_egress_quiet_after
       { ss.tcp with now := 0#u64 } 0#u64 = ok true by
       unfold sockets.tcp.TcpSockets.egress_due; rw [hDue]; simp)
     apply thenOk2 (a := ss.udp) (b := false) (by rw [ite_eq_left rfl])
-    have owes : StackEffect.owesNow ifc.stack = false :=
+    have owes : StackEffect.owesNow ifc.stack = ok false :=
       StackEffect.owesNow_empty hQuiet.ipIcmpLen hQuiet.linkOwedUpLen
     rw [ite_eq_left rfl]
     exact thenOk5 hTurn (by
@@ -135,17 +138,16 @@ theorem bare_ip_loopback_egress_quiet_after
   have hUntil : iface.egress.InterfaceOf.egress_until_blocked true true false
       lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem ifc loopbackZeroInstant ⟨[], none⟩
       ss true = ok ((true, false), ifc, ⟨[], none⟩, ssDone) := by
-    unfold iface.egress.InterfaceOf.egress_until_blocked
-    apply thenOk4 (bare_ip_loopback_lower_drain_idle ifc loopbackZeroInstant ⟨[], none⟩ true hQuiet)
-    rw [ite_eq_left rfl]; exact hLoop
-  have hForQueues : iface.egress.InterfaceOf.egress_for_queues true true false
-      lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem ifc loopbackZeroInstant ⟨[], none⟩
+    exact (egress_until_blocked_idle hQuiet.inside (bare_ip_loopback_lower_drain_idle ifc loopbackZeroInstant ⟨[], none⟩ true
+        hQuiet)).trans hLoop
+  have hForQueues : iface.egress.InterfaceOf.egress_for_queues true true false lm.mem im.mem
+      bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem ifc loopbackZeroInstant ⟨[], none⟩
       ss true = ok (true, ifc, ⟨[], none⟩, ssDone) := by
     unfold iface.egress.InterfaceOf.egress_for_queues
     apply thenOk4_2 hUntil
     rw [ite_eq_right (by decide : ¬ false = true)]
   have hEgressLoop : iface.egress.InterfaceOf.egress_loop true lm.mem im.mem bareIpLoopbackDevice
-      vecTcpSocketsMemory udpSockMem ifc loopbackZeroInstant ⟨[], none⟩ ss true true =
+      vecTcpSocketsMemory udpSockMem start loopbackZeroInstant ⟨[], none⟩ ss true true =
       ok (true, ifc, ⟨[], none⟩, ssDone) := by
     unfold iface.egress.InterfaceOf.egress_loop; rw [ite_eq_left rfl]; exact hForQueues
   unfold iface.InterfaceOf.finish_frame_cycle

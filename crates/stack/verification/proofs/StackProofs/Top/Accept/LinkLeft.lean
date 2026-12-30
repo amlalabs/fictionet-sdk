@@ -23,7 +23,7 @@ were not finished. -/
 theorem _root_.StackGlue.Poll.PublicReached.link_left {state : p.State} {m : PublicModel p} (reached : PublicReached p state m) :
     LeftOnly (linkConfigRfc m.base.linkCfg) _root_.Link.Calls.linkReading
       (fun log _ => ¬ (linkConfigRfc m.base.linkCfg).Finished log) m.linkLog m.linkEvents :=
-  m.base.linkRfc ▸ reached.linkLeft
+  (m.base.linkRfc ▸ reached.linkLeft : LinkLeftOnly _ _ _ _).mono fun _ _ => And.left
 
 #print axioms StackGlue.Poll.PublicReached.link_left
 

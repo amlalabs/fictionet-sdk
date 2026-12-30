@@ -119,7 +119,7 @@ theorem reasm_place_exc_spec
       rw [henv, hdl_val] at this; omega
     have hceil_dm : ceilDiv8 r.data_max.val = r.data_max.val / 8 := by unfold ceilDiv8; omega
     have hsb_bound : (idx.val + 1) * slotBytesNat r.data_max.val ≤ bs.length :=
-      Nat.le_trans (Nat.mul_le_mul_right _ hidx) hblen
+      Nat.le_trans (Nat.mul_le_mul_right _ hidx) (Nat.le_of_add_right_le hblen)
     have hbs_max : bs.length ≤ Usize.max := bs.property
     have hmul_eq : (idx.val + 1) * slotBytesNat r.data_max.val =
         slotBase r.data_max.val idx.val + 128 + r.data_max.val + r.data_max.val / 8 := by
@@ -458,7 +458,7 @@ theorem reasm_keep_headers_spec
   have halign := hwf.dataMaxAligned
   have hceil_dm : ceilDiv8 r.data_max.val = r.data_max.val / 8 := by unfold ceilDiv8; omega
   have hsb_bound : (idx.val + 1) * slotBytesNat r.data_max.val ≤ bs.length :=
-    Nat.le_trans (Nat.mul_le_mul_right _ hidx) hblen
+    Nat.le_trans (Nat.mul_le_mul_right _ hidx) (Nat.le_of_add_right_le hblen)
   have hbs_max : bs.length ≤ Usize.max := bs.property
   have hmul_eq : (idx.val + 1) * slotBytesNat r.data_max.val =
       slotBase r.data_max.val idx.val + 128 + r.data_max.val + r.data_max.val / 8 := by
@@ -671,7 +671,7 @@ theorem reasm_complete_spec
       have hceil_dm : ceilDiv8 r.data_max.val = r.data_max.val / 8 := by unfold ceilDiv8; omega
       have hceil_tot : ceilDiv8 sl.total.val ≤ r.data_max.val / 8 := by unfold ceilDiv8; omega
       have hsb_bound : (idx.val + 1) * slotBytesNat r.data_max.val ≤ bs.length :=
-        Nat.le_trans (Nat.mul_le_mul_right _ hidx) hblen
+        Nat.le_trans (Nat.mul_le_mul_right _ hidx) (Nat.le_of_add_right_le hblen)
       have hbs_max : bs.length ≤ Usize.max := bs.property
       have hmul_eq : (idx.val + 1) * slotBytesNat r.data_max.val =
           slotBase r.data_max.val idx.val + 128 + r.data_max.val + r.data_max.val / 8 := by
@@ -880,7 +880,7 @@ theorem reasm_unit_spec
   have halign := hwf.dataMaxAligned
   have hceil_dm : ceilDiv8 r.data_max.val = r.data_max.val / 8 := by unfold ceilDiv8; omega
   have hsb_bound : (idx.val + 1) * slotBytesNat r.data_max.val ≤ bs.length :=
-    Nat.le_trans (Nat.mul_le_mul_right _ hidx) hblen
+    Nat.le_trans (Nat.mul_le_mul_right _ hidx) (Nat.le_of_add_right_le hblen)
   have hbs_max : bs.length ≤ Usize.max := bs.property
   have hmul_eq : (idx.val + 1) * slotBytesNat r.data_max.val =
       slotBase r.data_max.val idx.val + 128 + r.data_max.val + r.data_max.val / 8 := by

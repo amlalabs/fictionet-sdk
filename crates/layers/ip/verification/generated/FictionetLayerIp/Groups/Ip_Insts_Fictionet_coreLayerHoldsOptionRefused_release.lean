@@ -6,11 +6,11 @@ public import FictionetLayerIp.Groups.reasm_Version
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Refused
 public import FictionetLayerIp.Groups.Host_tick
+public import FictionetLayerIp.Groups.v6_refused
+public import FictionetLayerIp.Groups.v4_refused
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_Reassembly_unit
 public import FictionetLayerIp.Groups.reasm_Reassembly_slot
-public import FictionetLayerIp.Groups.v6_refused
-public import FictionetLayerIp.Groups.v4_refused
 public import FictionetLayerIp.Groups.reasm_Reassembly_release
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -66,7 +66,7 @@ def Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release
           let (now1, h1) ← Host.tick memoryMemoryInst self.host now
           match slot.key.version with
           | reasm.Version.V4 =>
-            v4.refused memoryMemoryInst h1 now1 slot.cast unit which
+            v4.refused memoryMemoryInst h1 now1 slot.cast false unit which
           | reasm.Version.V6 =>
             v6.refused memoryMemoryInst h1 now1 slot.cast unit which
     else ok self.host

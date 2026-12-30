@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
+public import FictionetLayerIp.Groups.icmp_Message
 public import FictionetLayerIp.Groups.reasm_Version
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Acquiring
@@ -38,20 +39,20 @@ def Host.revalidated_owed_hop
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (family : reasm.Version) («at» : Std.Usize)
-  (old : fictionet_core.addresses.Address) (now : Std.U64) :
+  (family : reasm.Version) («at» : Std.Usize) (message : icmp.Message)
+  (now : Std.U64) :
   Result (Option fictionet_core.addresses.Address)
   := do
   match family with
   | reasm.Version.V4 =>
-    match old with
+    match message.hop with
     | fictionet_core.addresses.Address.V4 _ =>
-      Host.owed_hop4 memoryMemoryInst self «at» now
-    | fictionet_core.addresses.Address.V6 _ => ok (some old)
+      Host.owed_hop4 memoryMemoryInst self «at» message now
+    | fictionet_core.addresses.Address.V6 _ => ok (some message.hop)
   | reasm.Version.V6 =>
-    match old with
-    | fictionet_core.addresses.Address.V4 _ => ok (some old)
+    match message.hop with
+    | fictionet_core.addresses.Address.V4 _ => ok (some message.hop)
     | fictionet_core.addresses.Address.V6 _ =>
-      Host.owed_hop6 memoryMemoryInst self «at» now
+      Host.owed_hop6 memoryMemoryInst self «at» message now
 
 end fictionet_layer_ip

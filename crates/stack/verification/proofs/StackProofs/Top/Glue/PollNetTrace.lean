@@ -38,6 +38,6 @@ theorem public_net_trace_correspondence (p : PublicProfile) {initial final : p.S
   exact ⟨model, last, events, _, rows, fresh, reached, replay, done, listed, fun _ other => other.one listed, rfl, made,
     .of_reached replay.follows done, .of_reached replay.follows done, .of_reached replay.follows done,
     replay.frames,
-    SentDatagramsWritten.of_ordered ordered listed made.ends⟩
+    SentDatagramsWritten.of_ordered ordered listed made⟩
 
 end StackGlue.Poll

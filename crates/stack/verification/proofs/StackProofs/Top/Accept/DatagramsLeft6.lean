@@ -1,3 +1,5 @@
+import StackProofs.Top.Accept.PathLeaves
+import StackProofs.Top.Accept.AtRest
 import StackProofs.Top.Accept.DatagramAtRest6
 import StackProofs.Top.Accept.RecordGoes
 import StackProofs.Top.Accept.StillAsked6
@@ -61,7 +63,14 @@ private theorem datagrams_left6_named (stood : Stood codeOffsets s n state m g r
     stood.with_.records.ip_now stood.with_.holds run here
   have delay := stood.with_.datagram_delays6 stood.datagramPaths rested stood.link small head source destination
     from_ to_ named view reads
-  rcases delay with ⟨unheld, addr, here, address⟩ | ⟨⟨a, held⟩, hop, goes, -, wait⟩
+  have either : (view.holds6 source = false ∧ ∃ addr ∈ view.addresses6.configured, addr.address = source) ∨
+      ¬ StaysHere s r t.val (RfcFormIpReading.ipAddrOf x.2.to_.remote.address) ∧
+        (∃ addr, view.holds6 addr = true) ∧ ∃ hop, view.nextHop6 t destination = some hop ∧
+          Unresolved6 state.ifaceState.stack.link hop ∧ (state.ifaceState.stack.link.medium = .Ethernet ∧
+            StillAsks6 state.ifaceState.stack.link hop state.ifaceState.stack.last_now ∨ state.ifaceState.stack.lookups = .PutOff) :=
+    delay.elim .inl fun waits => (stood.datagram_leaves rested small head).symm.imp
+      (fun test => test.2 source from_ named view reads) (⟨·, waits⟩)
+  rcases either with ⟨unheld, addr, here, address⟩ | ⟨leaves, ⟨a, held⟩, hop, goes, -, wait⟩
   · refine .inr ⟨by simp [from_, isV6], from_.symm ▸ configured_here reached reads here address, ?_⟩
     have missing := (recorded source).1.trans unheld
     rw [← stood.with_.holds.ip] at missing
@@ -70,7 +79,7 @@ private theorem datagrams_left6_named (stood : Stood codeOffsets s n state m g r
   · obtain ⟨ethernet, asks⟩ := wait.resolve_right (stood.link.over ▸ nofun)
     have assigned := (stood.assigned (reached.lower.medium.symm.trans ethernet)).of_own6 reached routed
       ((recorded a).1.trans held)
-    have reason := (still_asked6 stood rested small ethernet asks).resolve_left
+    have reason := (still_asked6 stood (stood.lower rested) small ethernet asks).resolve_left
       (fun none_ => by obtain ⟨own, member, _, is⟩ := assigned; exact none_ _ member is)
     have routedHop := (recorded source).2 t destination 0
     rw [goes, ← stood.with_.holds.ip] at routedHop
@@ -79,12 +88,13 @@ private theorem datagrams_left6_named (stood : Stood codeOffsets s n state m g r
         rw [from_, Unspecified, valueOf, AddressOctets.u128_from_to]
         exact fun zero => named (UScalar.eq_of_val_eq (by simpa using zero))
       simp [GoesFrom, usable]
-    · rw [← at_, from_, to_, ipAddrOf_v6, ipAddrOf_v6, ← sixteen_octets hop]
+    · rw [to_, ipAddrOf_v6] at leaves
+      rw [← at_, from_, to_, ipAddrOf_v6, ipAddrOf_v6, ← sixteen_octets hop]
       unfold GoesTo
       have path : pathOf (natBytes 16 source.val) (natBytes 16 destination.val) 0 =
           ⟨true, natBytes 16 source.val, natBytes 16 destination.val, 0⟩ := by simp [pathOf, natBytes]
       rw [path]
-      exact now_ routedHop
+      exact now_ ⟨fun keeps => leaves (now_ (P := (·.Keeps s.ip (s.medium = .Ip) t.val _)) keeps), routedHop⟩
 
 /-- The IPv6 head that stays queued at rest waits for a hop or for its source. -/
 theorem datagrams_left6 (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock))

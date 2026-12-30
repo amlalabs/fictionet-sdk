@@ -1,5 +1,6 @@
 import StackProofs.Effect.Ingress.RouteTold
 import StackProofs.Top.Glue.PollPublicMixedLifecycleTableInv
+import StackProofs.Top.Glue.PollReceiveUpperEffects
 import StackProofs.Top.Glue.PollPublicUdpPullsAged
 import StackProofs.Effect.Stack.ConfigGen
 
@@ -171,6 +172,21 @@ theorem socket_failed_v6_pollFrame
   obtain ⟨_, _, _, _, lost, pulls, noted, _⟩ := socket_failed_v6_eq run
   exact .noted entries noted (((failed_v6_aged udpRows (now := now) lost).trans
     (udpPulls_aged udpRows pulls.toPulls).1).rows.txMonotone udpRows)
+
+/-- Whatever the sockets hear of a packet. -/
+theorem heard_pollFrame
+    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    (udpRows : RowsLawful (udpRowsOf udp))
+    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
+    {ss after : Socks} {tick : U64} (run : ReceiveUpperRun (socketUpper tcp udp) tick ss after) : UdpSocketsPollFrame udp ss.udp
+        after.udp := by
+  induction run with
+  | «same» => exact .refl _
+  | unblock run => exact socket_unblocked_pollFrame udpRows run
+  | arrive run => exact socket_arrive_pollFrame udpRows entries run
+  | learn run => exact socket_learned_pollFrame run
+  | trans _ _ first next => exact first.trans next
 
 theorem deliver_frame_pollFrame
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}

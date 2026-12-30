@@ -50,12 +50,6 @@ theorem SameRowEnds.trans {s₀ s₁ s₂ : Tcp M Bf Rn Rw Ow}
     let ⟨row₀, slot₀, gen₀, paired₀, ends01, tos01⟩ := h01 row₁ slot₁ gen₁ paired₁
     ⟨row₀, slot₀, gen₀, paired₀, ends12.trans ends01, tos12.trans tos01⟩
 
-theorem SameRowEnds.at_mtu_left {s₀ s₁ : Tcp M Bf Rn Rw Ow} {mtu : U32} :
-    SameRowEnds mem nm { s₀ with device_mtu := mtu } s₁ ↔ SameRowEnds mem nm s₀ s₁ := Iff.rfl
-
-theorem SameRowEnds.at_mtu_right {s₀ s₁ : Tcp M Bf Rn Rw Ow} {mtu : U32} :
-    SameRowEnds mem nm s₀ { s₁ with device_mtu := mtu } ↔ SameRowEnds mem nm s₀ s₁ := Iff.rfl
-
 /-- Per-row preservation of generation, connected endpoints, and masked type of service octet across a
 single row write. -/
 private def StepEnds {B E : Type} (old row : conn.Conn B E) : Prop :=

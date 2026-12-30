@@ -1,5 +1,6 @@
 import IpLayer.Top.Join.Retries
 import StackProofs.Top.Glue.PollPublicPollJoinRxFrame
+import StackProofs.Top.Glue.PollReturnsAbove
 import StackProofs.Top.Glue.PollReturnsDeliver
 import StackProofs.Top.Glue.PollReturnsSteps
 
@@ -22,27 +23,6 @@ namespace StackGlue.Poll
 section Back
 
 variable {im : IpMemory} {U V : Type} {above : Upper U} {hosts : Upper V} {f : U → V} {now : U64}
-
-/-- What returns below `f` returned above it. -/
-private structure UpperBack (above : Upper U) (hosts : Upper V) (f : U → V) (now : U64) : Prop where
-  arrive : ∀ {u v record refusal}, hosts.arrive (f u) now record = ok (refusal, v) →
-    ∃ u', above.arrive u now record = ok (refusal, u') ∧ f u' = v
-  unblocked : ∀ {u v}, hosts.unblocked (f u) = ok v → ∃ u', above.unblocked u = ok u' ∧ f u' = v
-  taken : ∀ {u v lesson}, hosts.too_big_taken (f u) = ok (lesson, v) →
-    ∃ u', above.too_big_taken u = ok (lesson, u') ∧ f u' = v
-
-private theorem UpperBack.error_taken (back : UpperBack above hosts f now) {ip ip' : StackDriven.IpState im} {u : U} {v : V}
-    (run : error_taken hosts im.mem ip (f u) now = ok (ip', v)) : ∃ u', error_taken above im.mem ip u now = ok (ip', u') ∧ f u' = v := by
-  unfold fictionet_stack.error_taken at run ⊢
-  obtain ⟨⟨lesson, _⟩, taken, run⟩ := Library.bind_ok_inv run
-  obtain ⟨u', own, rfl⟩ := back.taken taken
-  rw [own, Std.bind_ok]
-  cases lesson with
-  | none => obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run; exact ⟨u', rfl, rfl⟩
-  | some report =>
-    obtain ⟨_, told, run⟩ := Library.bind_ok_inv run
-    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-    exact ⟨u', by simp only [Std.uncurry_apply_pair, told, Std.bind_ok], rfl⟩
 
 private theorem UpperBack.deliver_ip_held (back : UpperBack above hosts f now) {ip ip' : StackDriven.IpState im} {u : U} {v : V}
     (run : deliver_ip_held hosts im.mem ip (f u) now = ok (ip', v)) :
@@ -157,34 +137,6 @@ end Back
 
 variable {p : PublicProfile}
 
-/-- The socket set hears what its two hosts hear, and returns when they do. -/
-private theorem sockets_back (s : p.Iface) (control : Control) :
-    UpperBack (socketUpper p.tcp p.udp) (hosts
-      p.tcp.fictionet_layer_tcpmemoryMemoryInst p.udp.fictionet_layer_udpmemoryMemoryInst)
-      (socketTransports : p.Sockets → _) s.stack.last_now where
-  arrive := by
-    intro u v record refusal run
-    have pair := (socket_dispatch_of_entries p.tcp p.udp (s := s) (ss := u) (control := control) p.storage.udpEntries).arriveEq record
-    have hosts := (StackGlue.transport_arrive_eq _ _ (socketTransports u) s.stack.turn control.holder s.stack.last_now
-      record).symm.trans run
-    obtain ⟨⟨refusal', u'⟩, own, rest⟩ := Library.bind_ok_inv (pair.trans hosts)
-    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj rest
-    exact ⟨u', own, rfl⟩
-  unblocked := by
-    intro u v run
-    have pair := (socket_dispatch_of_entries p.tcp p.udp (s := s) (ss := u) (control := control) p.storage.udpEntries).unblockedEq
-    have hosts := (StackGlue.transport_unblocked_eq _ _ (socketTransports u) s.stack.turn control.holder).symm.trans run
-    obtain ⟨u', own, rest⟩ := Library.bind_ok_inv (pair.trans hosts)
-    exact ⟨u', own, Library.ok_inj rest⟩
-  taken := by
-    intro u v lesson run
-    have pair := (socket_dispatch_of_entries p.tcp p.udp (s := s) (ss := u) (control := control) p.storage.udpEntries).tooBigEq u
-      control.holder
-    have hosts := (StackGlue.transport_too_big_taken_eq _ _ (socketTransports u) s.stack.turn control.holder).symm.trans run
-    obtain ⟨⟨lesson', u'⟩, own, rest⟩ := Library.bind_ok_inv (pair.trans hosts)
-    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj rest
-    exact ⟨u', own, rfl⟩
-
 /-- Past the limit Link drops the frame, on Ethernet after its clock has moved. -/
 private theorem long_frame_dropped {link : p.link.State} {now : U64} {frame : Slice U8}
     (long : link.receive_limit.val < frame.length) : ∃ out, p.link.takes.arrive link now { bytes := frame } = ok (.Done, out) := by
@@ -264,7 +216,8 @@ theorem PublicReached.deliver_frame_returns (reached : PublicReached p before m)
     have ceiling : PublicAtMost p before.ifaceState.stack.last_now before.ifaceState.stack.ip [] := by
       refine ⟨?_, .nil⟩; rw [callTime_]; exact reached.lower.ready.ipClock
     obtain ⟨link, from_, _, joined⟩ := PublicPollAt.joined reached synced
-      (clock := PublicAtMost p before.ifaceState.stack.last_now) ceiling initControl (heard := True) (takes := True)
+      (clock := PublicAtMost p before.ifaceState.stack.last_now) ceiling initControl (T := before.ifaceState.stack.last_now)
+          (heard := True) (takes := True)
     let start : p.Iface := { before.ifaceState with stack := { unlimitedStack before.ifaceState.stack with link } }
     obtain ⟨_, _, rel⟩ : ∃ log events, m.base.link.Rel₁ link log events := by
       obtain ⟨_, _, ⟨_, ⟨_, _, ⟨es, rel, _⟩, _⟩, _⟩, _⟩ := joined
@@ -275,10 +228,11 @@ theorem PublicReached.deliver_frame_returns (reached : PublicReached p before m)
     replace joined := first.keeps joined (publicJoined_told (public_udp_lawful_since p) joined)
     have spec := public_ip_law p
     obtain ⟨_, _, native, _⟩ :=
-      chain_arrive (publicOuter_lessons spec cap (public_udp_lawful_since p)).toHeldLessons
+      chain_arrive (publicOuter_lessons (public_udp_lawful_since p) (publicIp_told spec cap)).toHeldLessons
         (publicNet_lawful spec m.base.linkMtu cap).unlessoned (publicNet_answers spec m.base.linkMtu cap).unlessoned
         (publicTransports_lawful (public_udp_lawful_since p))
-        (fun _ _ _ inv here => ⟨(publicNet_hands reached.crossed.lower.linked).unlessoned _ _ _ inv here,
+        (fun _ _ _ inv here => ⟨(publicNet_hands publicIp_reads reached.crossed.lower.linked PublicLinkSince.related).unlessoned _ _
+            _ inv here,
           fun _ => trivial⟩)
         before.ifaceState.stack.last_now rfl { bytes := frame } trivial joined
     obtain ⟨_, _, hosts⟩ := hosts_deliver_returns p.tcp.fictionet_layer_tcpmemoryMemoryInst

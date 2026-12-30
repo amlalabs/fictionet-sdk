@@ -183,7 +183,7 @@ theorem bare_ip_loopback_tcp_client_close_poll
       loopbackHdr20IpSend 20#usize 40#usize bytes false _ stackQuiet rfl rfl rfl rfl rfl rfl
       (by decide) (by decide) (StackDifftest.usize_add_eq 20#usize 20#usize 40#usize rfl)
       (by decide) prepare emit rfl owed deferred reports quietAfter finish
-  let after : ifaceOn! lm im := { ifc with stack := { ifc.stack with ip, turn := .Second } }
+  let after : ifaceOn! lm im := { ifc with local_turns := 0#u8, stack := { ifc.stack with ip, turn := .Second } }
   have poll := bare_ip_loopback_poll_synced ifc ifc ifc after ⟨[], none⟩ ⟨[], none⟩ ⟨[frame], none⟩
     closed pulled pulled pulled socketsAfter false true .SocketStateChanged stackQuiet now unchanged synced fine
     pull (bare_ip_loopback_receive_empty ifc pulled) pull2 egress

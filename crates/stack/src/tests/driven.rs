@@ -1188,6 +1188,7 @@ impl Twin {
             let sa = match a {
                 TcpEthStep::None => Step::None,
                 TcpEthStep::Retry => Step::Retry,
+                TcpEthStep::Local(_) => panic!("nothing here goes to the host itself"),
                 TcpEthStep::Emit(p) => Step::Emit {
                     hdr_len: p.hdr_len,
                     total: p.total,
@@ -1211,6 +1212,7 @@ impl Twin {
             let sa = match a {
                 TcpIpStep::None => Step::None,
                 TcpIpStep::Retry => Step::Retry,
+                TcpIpStep::Local(_) => panic!("nothing here goes to the host itself"),
                 TcpIpStep::Emit(p) => Step::Emit {
                     hdr_len: p.hdr_len,
                     total: p.total,
@@ -1248,6 +1250,7 @@ impl Twin {
             let sa = match a {
                 UdpEthStep::None => Step::None,
                 UdpEthStep::Retry => Step::Retry,
+                UdpEthStep::Local(_) => panic!("nothing here goes to the host itself"),
                 UdpEthStep::Emit(p) => Step::Emit {
                     hdr_len: p.hdr_len,
                     total: p.total,
@@ -1271,6 +1274,7 @@ impl Twin {
             let sa = match a {
                 UdpIpStep::None => Step::None,
                 UdpIpStep::Retry => Step::Retry,
+                UdpIpStep::Local(_) => panic!("nothing here goes to the host itself"),
                 UdpIpStep::Emit(p) => Step::Emit {
                     hdr_len: p.hdr_len,
                     total: p.total,

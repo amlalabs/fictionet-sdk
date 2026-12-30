@@ -1,7 +1,13 @@
+import RfcFormIpHostOwedFirst
+import RfcFormIpHostDraws4Owed
 import IpLayer.Top.HostSettings
+import IpLayer.Top.UpperHeader
+import IpLayer.Lemmas.SpecFields.HeaderPositions
 import IpLayer.Lemmas.SpecFields.Icmp4Error
 import IpLayer.Lemmas.SpecFields.WireFacts
-import IpLayer.Lemmas.FrontFitting
+import IpLayer.Lemmas.Addresses6
+import IpLayer.Lemmas.SpecFields.StepSend
+import IpLayer.Lemmas.SpecFields.WholeAnyIds4
 import Ip.Facts.Padding
 
 /-! # Every message owed goes from an address the host holds
@@ -31,11 +37,13 @@ theorem held4 (formed : WellFormed4 f.bytes) (held : cfg.local4 (source4 f.bytes
   rw [ite_eq_right fun h => by have := formed.2.1; omega]
   exact ⟨formed, .inl held⟩
 
-/-- The octets are an IPv6 packet, and TCP does not come right after its header. -/
+/-- The octets are an IPv6 packet, and TCP does not come right after its header. When ICMPv6 does, the message is whole and
+is no Echo Request and no Packet Too Big. -/
 structure Plain6 (b : List UInt8) : Prop where
   long : 40 ≤ b.length
   version : byteAt b 0 / 16 = 6
   next : v6NextHeader b ≠ 6
+  answer : v6NextHeader b = nhIcmpv6 → WellFormed6 b ∧ byteAt b 40 ≠ 128 ∧ byteAt b 40 ≠ 2
 
 /-- An owed message is an IPv6 packet from a unicast address of the host. -/
 structure Sent6 (cfg : HostConfig) (f : StackBoundary.Frame) : Prop extends Plain6 f.bytes where
@@ -113,9 +121,61 @@ theorem encodes6_version {c : Ipv6Config} {p : Ipv6Packet} {out : List UInt8}
     exact shape.2.2
   · cases meaning
 
+/-- When an upper layer that the node knows comes right after the header, the walk of a packet ends there. -/
+theorem walk6_upper {c : Ipv6Config} {b : List UInt8} (upper : UpperHeader (v6NextHeader b))
+    (known : v6NextHeader b = nhIcmpv6 ∨ c.recognizesUpper (v6NextHeader b) = true) :
+    ipv6Walk c b = { exts := [], soft := [], result := .ok (.upper (v6NextHeader b) 40) } := by
+  simp only [UpperHeader, List.mem_cons, List.not_mem_nil, or_false, not_or] at upper
+  unfold ipv6Walk walkChain
+  simp [upper, known, nhNoNext, nhHopByHop, nhDestination, nhRouting, nhFragment, nhAuth]
+
+/-- Such an encoded packet has no extension header, and its message is all that comes after the header. -/
+theorem encodes6_icmp {c : Ipv6Config} {p : Ipv6Packet} {out : List UInt8} (encodes : Ipv6Encodes c p out)
+    (icmp : v6NextHeader out = nhIcmpv6) :
+    WellFormed6 out ∧ p.exts = [] ∧ p.body = slice out 40 (v6PacketPayloadLength out) := by
+  have meaning := encodes.2.2.1
+  unfold ipv6Meaning at meaning
+  split at meaning
+  · rename_i shape
+    rw [walk6_upper (by rw [icmp]; decide) (.inl icmp)] at meaning
+    cases meaning
+    exact ⟨⟨shape.1, shape.2.2, shape.2.1⟩, rfl, by simp [Ipv6Tail.offset]⟩
+  · cases meaning
+
+/-- An ICMPv6 message that is no Echo Request and no Packet Too Big has another type. -/
+theorem icmp6_type {m : Bytes} {x : Icmp6Message} (read : icmp6Meaning m = some x)
+    (other : ∀ c id sq data, x ≠ .echoRequest c id sq data) (size : ∀ mtu q, x ≠ .packetTooBig mtu q) :
+    0 < m.length ∧ byteAt m 0 ≠ 128 ∧ byteAt m 0 ≠ 2 := by
+  unfold icmp6Meaning at read
+  dsimp only at read
+  by_cases short : m.length < if icmp6IsKnown (icmpType m) then 8 else 4
+  · rw [ite_eq_left short] at read; cases read
+  · rw [ite_eq_right short] at read
+    refine ⟨by split at short <;> omega, fun type => ?_, fun type => ?_⟩
+    · have type : icmpType m = 128 := type
+      simp only [type, Nat.reduceEqDiff, ↓reduceIte, Option.some.injEq] at read
+      exact other _ _ _ _ read.symm
+    · have type : icmpType m = 2 := type
+      simp only [type, Nat.reduceEqDiff, ↓reduceIte, Option.some.injEq] at read
+      exact size _ _ read.symm
+
+/-- The packet with an ICMPv6 message of type 1 right after its header tells that a packet could not be delivered, and quotes it. -/
+theorem encodes6_unreachable {c : Ipv6Config} {p : Ipv6Packet} {out : List UInt8} {x : Icmp6Message} (encodes : Ipv6Encodes c p out)
+    (icmp : v6NextHeader out = nhIcmpv6) (read : icmp6Meaning p.body = some x) (type : byteAt out 40 = 1) :
+    ∃ code, x = .destinationUnreachable code (out.drop 48) := by
+  have body : p.body = out.drop 40 := by
+    rw [(encodes6_icmp encodes icmp).2.2, slice, List.take_of_length_le (by rw [List.length_drop]; have := encodes.2.1; omega)]
+  replace type : icmpType (out.drop 40) = 1 := by simpa [icmpType, byteAt] using type
+  rw [body] at read
+  simp only [icmp6Meaning, type, show icmp6IsKnown 1 = true from rfl, ↓reduceIte, List.drop_drop] at read
+  split_ifs at read
+  cases read
+  exact ⟨_, rfl⟩
+
 /-- An encoded ICMPv6 packet does not name TCP in its header. -/
-theorem encodes6_plain {c : Ipv6Config} {p : Ipv6Packet} {out : List UInt8} {off : Nat} (encodes : Ipv6Encodes c p out)
-    (icmp : p.tail = .upper nhIcmpv6 off) : Plain6 out where
+theorem encodes6_plain {c : Ipv6Config} {p : Ipv6Packet} {out : List UInt8} {off : Nat} {x : Icmp6Message}
+    (encodes : Ipv6Encodes c p out) (icmp : p.tail = .upper nhIcmpv6 off) (read : icmp6Meaning p.body = some x)
+    (other : ∀ c id sq data, x ≠ .echoRequest c id sq data) (size : ∀ mtu q, x ≠ .packetTooBig mtu q) : Plain6 out where
   long := Witness.encodes6_len encodes
   version := encodes6_version encodes
   next tcp := by
@@ -132,6 +192,14 @@ theorem encodes6_plain {c : Ipv6Config} {p : Ipv6Packet} {out : List UInt8} {off
         split at walked <;> cases walked
       · cases meaning
     · cases meaning
+  answer first := by
+    obtain ⟨formed, -, body⟩ := encodes6_icmp encodes first
+    obtain ⟨some_, type⟩ := icmp6_type read other size
+    rw [body] at some_ type
+    refine ⟨formed, ?_⟩
+    unfold byteAt slice at type
+    simp only [slice, List.length_take] at some_
+    rwa [List.getElem?_take_of_lt (by omega), List.getElem?_drop] at type
 
 /-- An encoded ICMPv6 packet the node may put on the network goes from one of its unicast
 addresses, once it does so when the source is the unspecified address. -/
@@ -166,16 +234,25 @@ theorem encodes6_held {c : Ipv6Config} {n : Ipv6NodeAddresses} {p : Ipv6Packet} 
     rwa [back, ← eq] at this
   · cases meaning
 
+/-- Only a packet too long for a link makes a Packet Too Big. -/
+private theorem _root_.FictionetSpec.Ip.Icmp6ErrorFor.no_size {c : Ipv6Config} {p : Bytes} {cause : Icmp6Cause} {x : Icmp6Message}
+    (about : Icmp6ErrorFor c p cause x) (size : ∀ mtu, cause ≠ .tooBig mtu) : ∀ mtu q, x ≠ .packetTooBig mtu q := by
+  rintro _ _ rfl
+  unfold Icmp6ErrorFor at about
+  cases cause <;> grind [Icmp6Cause.unreachableCode]
+
 /-- An ICMPv6 error goes from one of the node's unicast addresses. -/
 theorem report6_sent {c : Ipv6Config} {n : Ipv6NodeAddresses} {a : Ipv6Arrival} {cause : Icmp6Cause} {required : Prop}
     {burst perSecond now : Nat} {past : List Nat} {out : List UInt8} {x : Icmp6Message}
     (network : a.onLoopback = false)
     (report : Icmp6ReportFor c n a cause required burst perSecond now past (some (out, x))) (bytes : f.bytes = out)
-    (same : n.ownUnicast = (nodeAddresses cfg).ownUnicast := by rfl) : Sent6 cfg f := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, ⟨p, off, encodes, send, icmp, _⟩, _, source⟩ := report
+    (same : n.ownUnicast = (nodeAddresses cfg).ownUnicast := by rfl) (size : ∀ mtu, cause ≠ .tooBig mtu := by nofun) : Sent6 cfg
+        f := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, about, ⟨p, off, encodes, send, icmp, body, quote⟩, _, source⟩ := report
   rw [network] at send
   obtain ⟨_, _, own⟩ := encodes6_held encodes send (fun zero => absurd zero source.1) same
-  exact .mk (bytes ▸ encodes6_plain encodes icmp) (by rw [bytes]; exact own)
+  exact .mk (bytes ▸ encodes6_plain encodes icmp body.2.1 (by rintro _ _ _ _ rfl; exact quote)
+    (about.no_size size)) (by rw [bytes]; exact own)
 
 /-- The ICMPv6 error a report makes, if any, goes from one of the node's unicast addresses. -/
 theorem reported6_sent {c : Ipv6Config} {n : Ipv6NodeAddresses} {a : Ipv6Arrival} {cause : Icmp6Cause} {required : Prop}
@@ -186,13 +263,13 @@ theorem reported6_sent {c : Ipv6Config} {n : Ipv6NodeAddresses} {a : Ipv6Arrival
       | none, none => True
       | some (out, _), some f => f.bytes = out ∧ f.tos = trafficClass6 out
       | _, _ => False)
-    (sent : Icmp6ReportFor c n a cause required burst perSecond now past report) :
+    (sent : Icmp6ReportFor c n a cause required burst perSecond now past report) (size : ∀ mtu, cause ≠ .tooBig mtu := by nofun) :
     ∀ f ∈ owe.toList, Sent6 cfg f := by
   intro f member
   obtain rfl := Option.mem_toList.mp member
   cases report with
   | none => cases shape
-  | some r => exact report6_sent network sent shape.1 same
+  | some r => exact report6_sent network sent shape.1 same size
 
 /-- Octets written over others leave those outside them. -/
 private theorem overwrite_outside {b v : Bytes} {off k : Nat} (fits : off ≤ b.length) (inside : k < b.length)
@@ -205,56 +282,143 @@ private theorem overwrite_outside {b v : Bytes} {off k : Nat} (fits : off ≤ b.
     simp
     omega
 
-/-- The Next Header field that a fragment changes is the IPv6 header's, or that of a header after it. -/
-private theorem split6_field {c : Ipv6Config} {upper : Nat} {out : List UInt8} {parts : Ipv6Parts}
-    (split : Ipv6Split c upper out parts) : parts.nhField = 6 ∨ 40 ≤ parts.nhField := by
-  obtain ⟨_, _, _, _, _, _, field, _⟩ := split
+/-- The Next Header field that a fragment changes is the IPv6 header's, which then is all that each fragment repeats, or that of
+a header after it. -/
+private theorem split6_parts {c : Ipv6Config} {upper : Nat} {out : List UInt8} {parts : Ipv6Parts}
+    (split : Ipv6Split c upper out parts) :
+    parts.nhField = 6 ∧ parts.perFragment = out.take 40 ∨ 40 ≤ parts.nhField ∧ v6NextHeader out ≠ nhIcmpv6 := by
+  obtain ⟨p, encodes, _, _, _, per, field, _⟩ := split
   rw [field]
   split
-  · rename_i h last
+  · rename_i last
     have inside := List.mem_filter.mp (List.mem_of_getLast? last)
-    exact .inr (of_decide_eq_true inside.2).2
-  · exact .inl rfl
-
-/-- A fragment of an IPv6 packet names the Fragment header after its own, or what the packet does (RFC 8200 4.5). -/
-theorem fragment6_next {c : Ipv6Config} {upper mtu : Nat} {out : List UInt8} {parts : Ipv6Parts}
-    {ident : BitVec 32} {pkts : List Bytes} (split : Ipv6Split c upper out parts)
+    refine .inr ⟨(of_decide_eq_true inside.2).2, fun icmp => ?_⟩
+    rw [(encodes6_icmp encodes icmp).2.1] at inside
+    cases inside.1
+  · rename_i none_
+    obtain ⟨after, head⟩ := exts6_positions encodes.2.2.1
+    refine .inl ⟨rfl, per.trans (congrArg (out.take ·) ?_)⟩
+    simp only [List.getLast?_eq_none_iff, List.filter_eq_nil_iff, decide_eq_true_eq] at none_
+    split
+    · rename_i r last
+      have inside := (List.mem_filter.mp (List.mem_of_getLast? last)).1
+      have := none_ r inside
+      simp only [last] at this
+      have := after r inside
+      grind
+    · rename_i none2
+      split
+      · rename_i h first
+        split
+        · rename_i zero
+          have := none_ h (List.mem_of_head? first)
+          simp only [none2, first, zero, ↓reduceIte] at this
+          have := head h first
+          grind
+        · rfl
+      · rfl
+/-- The seventh octet of a fragment is that of the header with the field changed. -/
+private theorem fragment6_seventh {mtu : Nat} {parts : Ipv6Parts} {ident : BitVec 32} {pkts : List Bytes}
     (fragments : Ipv6Fragmentation mtu ident parts pkts) :
-    ∀ pkt ∈ pkts, v6NextHeader out ≠ 6 → v6NextHeader pkt ≠ 6 := by
-  have away := split6_field split
-  obtain ⟨_, _, _, _, _, per, _⟩ := split
-  obtain ⟨pieces, _, count, _, perLong, field, _, _, each⟩ := fragments
-  intro pkt member other
+    ∀ pkt ∈ pkts, pkt[6]? = (overwrite parts.perFragment parts.nhField [44])[6]? := by
+  obtain ⟨pieces, _, count, _, long, field, _, _, each⟩ := fragments
+  intro pkt member
   obtain ⟨i, inside, rfl⟩ := List.getElem_of_mem member
   have made := (each i pieces[i] pkts[i] (List.getElem?_eq_getElem (by omega))
     (List.getElem?_eq_getElem inside)).2.2.2.2.2.1
   have inner : (overwrite parts.perFragment parts.nhField [44]).length = parts.perFragment.length := by
     simp [overwrite]; omega
-  have read : pkts[i][6]? = (overwrite parts.perFragment parts.nhField [44])[6]? := by
-    rw [made, List.append_assoc, List.append_assoc, List.getElem?_append_left (by simp [overwrite, natBytes]; omega),
-      overwrite_outside (by omega) (by omega) (by simp [natBytes])]
-  unfold v6NextHeader byteAt at other ⊢
-  rw [read]
-  rcases away with is | later
-  · rw [is, overwrite, List.append_assoc, List.getElem?_append_right (by simp)]
-    simp [show min 6 parts.perFragment.length = 6 by omega]
-  · rw [overwrite_outside (by omega) (by omega) (.inl (by omega)), per, List.getElem?_take_of_lt (by
-      rw [per, List.length_take] at perLong; omega)]
-    exact other
+  rw [made, List.append_assoc, List.append_assoc, List.getElem?_append_left (by simp [overwrite, natBytes]; omega),
+    overwrite_outside (by omega) (by omega) (by simp [natBytes])]
 
-/-- A fragment of an IPv6 packet has the packet's version and source (RFC 8200 4.5). -/
+/-- When the field is that of a later header, each fragment names what the packet does. -/
+private theorem fragment6_keeps {c : Ipv6Config} {upper mtu : Nat} {out : List UInt8} {parts : Ipv6Parts}
+    {ident : BitVec 32} {pkts : List Bytes} (split : Ipv6Split c upper out parts)
+    (fragments : Ipv6Fragmentation mtu ident parts pkts) (later : 40 ≤ parts.nhField) :
+    ∀ pkt ∈ pkts, v6NextHeader pkt = v6NextHeader out := by
+  intro pkt member
+  have read := fragment6_seventh fragments pkt member
+  obtain ⟨_, _, _, _, _, per, _⟩ := split
+  obtain ⟨_, _, _, _, long, field, _⟩ := fragments
+  unfold v6NextHeader byteAt
+  rw [read, overwrite_outside (by omega) (by omega) (.inl (by omega)), per, List.getElem?_take_of_lt (by
+    rw [per, List.length_take] at long; omega)]
+
+/-- A fragment of an IPv6 packet names the Fragment header after its own, or what the packet does (RFC 8200 4.5). -/
+theorem fragment6_next {c : Ipv6Config} {upper mtu : Nat} {out : List UInt8} {parts : Ipv6Parts}
+    {ident : BitVec 32} {pkts : List Bytes} (split : Ipv6Split c upper out parts)
+    (fragments : Ipv6Fragmentation mtu ident parts pkts) :
+    ∀ pkt ∈ pkts, v6NextHeader pkt = nhFragment ∨ v6NextHeader pkt = v6NextHeader out ∧ v6NextHeader out ≠ nhIcmpv6 := by
+  intro pkt member
+  have read := fragment6_seventh fragments pkt member
+  rcases split6_parts split with ⟨is, -⟩ | ⟨later, other⟩
+  · obtain ⟨_, _, _, _, long, _⟩ := fragments
+    refine .inl ?_
+    unfold v6NextHeader byteAt
+    rw [read, is, overwrite, List.append_assoc, List.getElem?_append_right (by simp)]
+    simp [show min 6 parts.perFragment.length = 6 by omega, nhFragment]
+  · exact .inr ⟨fragment6_keeps split fragments later pkt member, other⟩
+
+/-- Either no fragment has its Fragment header right behind the IPv6 header, or each one has. Then the header has the number of the
+datagram, and says whether more come. -/
+theorem fragment6_parts {c : Ipv6Config} {upper mtu : Nat} {out : List UInt8} {parts : Ipv6Parts} {ident : BitVec 32}
+    {pkts : List Bytes} (split : Ipv6Split c upper out parts) (fragments : Ipv6Fragmentation mtu ident parts pkts) :
+    (∀ pkt ∈ pkts, v6NextHeader pkt ≠ nhFragment) ∨ ∀ (i : Nat) pkt, pkts[i]? = some pkt →
+      v6NextHeader pkt = nhFragment ∧ fragId pkt 40 = ident.toNat ∧ fragMore pkt 40 = decide (i + 1 < pkts.length) := by
+  rcases split6_parts split with ⟨field, per⟩ | ⟨later, -⟩
+  · refine .inr fun i pkt here => ?_
+    obtain ⟨pieces, two, count, _, long, _, _, _, each⟩ := fragments
+    have inside := (List.getElem?_eq_some_iff.mp here).1
+    obtain ⟨-, -, -, -, -, made, -⟩ := each i (pieces[i]'(by omega)) pkt (List.getElem?_eq_getElem _) here
+    have length : parts.perFragment.length = 40 := by
+      rw [per, List.length_take] at long ⊢; omega
+    have small := ident.isLt
+    generalize written : _ / 8 * 8 = eights at made
+    have even : eights % 2 = 0 := by omega
+    rw [made]
+    refine ⟨?_, ?_, ?_⟩
+    · simp only [field, v6NextHeader, byteAt]
+      simp [overwrite, length, natBytes, List.getElem?_append, List.range_succ, nhFragment]
+    · simp only [field, fragId, be32, beNat, byteAt]
+      simp [overwrite, length, natBytes, List.getElem?_append, List.range_succ]
+      omega
+    · simp only [field, fragMore, be16, beNat, byteAt]
+      simp [overwrite, length, natBytes, List.getElem?_append, List.range_succ]
+      rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_iff]
+      split_ifs <;> omega
+  · exact .inl fun pkt member => fragment6_keeps split fragments later pkt member ▸ split_next split
+
+/-- The first fragment of a packet without a Fragment header is none that comes later. -/
+theorem fragment6_starts {c : Ipv6Config} {upper mtu : Nat} {out pkt : List UInt8} {parts : Ipv6Parts}
+    {ident : BitVec 32} {pkts : List Bytes} (split : Ipv6Split c upper out parts)
+    (fragments : Ipv6Fragmentation mtu ident parts pkts) (first : pkts[0]? = some pkt)
+    (plain : v6NextHeader out ≠ nhFragment) : v6NextHeader pkt ≠ nhFragment ∨ fragOffset pkt 40 = 0 := by
+  rcases split6_parts split with ⟨field, per⟩ | ⟨later, -⟩
+  · obtain ⟨pieces, two, count, _, long, _, _, _, each⟩ := fragments
+    obtain ⟨-, -, -, -, -, made, -⟩ := each 0 pieces[0] pkt (List.getElem?_eq_getElem (by omega)) first
+    refine .inr ?_
+    have length : parts.perFragment.length = 40 := by
+      rw [per, List.length_take] at long ⊢; omega
+    have more : ¬ 0 + 1 = pieces.length := by omega
+    rw [made]
+    simp only [more, ↓reduceIte, field, fragOffset, be16, beNat, byteAt]
+    simp [overwrite, length, natBytes, List.getElem?_append, List.range_succ]
+  · exact .inl (fragment6_keeps split fragments later pkt (List.mem_of_getElem? first) ▸ plain)
+
+/-- A fragment of an IPv6 packet has the packet's version, source and destination (RFC 8200 4.5). -/
 theorem fragment6_source {c : Ipv6Config} {upper mtu : Nat} {out : List UInt8} {parts : Ipv6Parts}
     {ident : BitVec 32} {pkts : List Bytes} (split : Ipv6Split c upper out parts)
     (fragments : Ipv6Fragmentation mtu ident parts pkts) :
-    ∀ pkt ∈ pkts, 40 ≤ pkt.length ∧ byteAt pkt 0 = byteAt out 0 ∧ source6 pkt = source6 out := by
-  have away := split6_field split
+    ∀ pkt ∈ pkts, 40 ≤ pkt.length ∧ byteAt pkt 0 = byteAt out 0 ∧ source6 pkt = source6 out ∧
+      destination6 pkt = destination6 out ∧ trafficClass6 pkt = trafficClass6 out := by
+  have away := (split6_parts split).imp And.left And.left
   obtain ⟨_, _, _, _, _, per, _⟩ := split
   obtain ⟨pieces, _, count, _, perLong, _, _, _, each⟩ := fragments
   intro pkt member
   obtain ⟨i, inside, rfl⟩ := List.getElem_of_mem member
   have made := (each i pieces[i] pkts[i] (List.getElem?_eq_getElem (by omega))
     (List.getElem?_eq_getElem inside)).2.2.2.2.2.1
-  have reads : ∀ k, k < 24 → (k < 4 ∨ 8 ≤ k) → pkts[i][k]? = out[k]? := by
+  have reads : ∀ k, k < 40 → (k < 4 ∨ 8 ≤ k) → pkts[i][k]? = out[k]? := by
     intro k small free
     have base : parts.perFragment[k]? = out[k]? := by
       have : k < parts.perFragment.length := by omega
@@ -278,14 +442,28 @@ theorem fragment6_source {c : Ipv6Config} {upper mtu : Nat} {out : List UInt8} {
     rw [made]
     simp [overwrite, natBytes]
     omega
-  refine ⟨long', by unfold byteAt; rw [reads 0 (by omega) (by omega)], ?_⟩
-  apply List.ext_getElem?
-  intro k
-  unfold source6 slice
-  by_cases small : k < 16
-  · rw [List.getElem?_take_of_lt small, List.getElem?_take_of_lt small, List.getElem?_drop,
-      List.getElem?_drop, reads (8 + k) (by omega) (by omega)]
-  · rw [List.getElem?_eq_none (by simp; omega), List.getElem?_eq_none (by simp; omega)]
+  have address (at_ : Nat) (low : 8 ≤ at_) (high : at_ ≤ 24) : slice pkts[i] at_ 16 = slice out at_ 16 := by
+    apply List.ext_getElem?
+    intro k
+    unfold slice
+    by_cases small : k < 16
+    · rw [List.getElem?_take_of_lt small, List.getElem?_take_of_lt small, List.getElem?_drop,
+        List.getElem?_drop, reads (at_ + k) (by omega) (by omega)]
+    · rw [List.getElem?_eq_none (by simp; omega), List.getElem?_eq_none (by simp; omega)]
+  have first (k : Nat) (low : k < 4) : byteAt pkts[i] k = byteAt out k := by
+    unfold byteAt; rw [reads k (by omega) (.inl low)]
+  exact ⟨long', first 0 (by omega), address 8 le_rfl (by omega), address 24 (by omega) le_rfl,
+    by rw [trafficClass6, trafficClass6, first 0 (by omega), first 1 (by omega)]⟩
+
+/-- So is a fragment of such a packet, and it names no ICMPv6. -/
+theorem Plain6.fragment {c : Ipv6Config} {upper mtu : Nat} {out pkt : List UInt8} {parts : Ipv6Parts}
+    {ident : BitVec 32} {pkts : List Bytes} (plain : Plain6 out) (split : Ipv6Split c upper out parts)
+    (fragments : Ipv6Fragmentation mtu ident parts pkts) (member : pkt ∈ pkts) : Plain6 pkt := by
+  obtain ⟨long, version, _⟩ := fragment6_source split fragments pkt member
+  have next := fragment6_next split fragments pkt member
+  have := plain.next
+  simp only [nhFragment, nhIcmpv6] at next
+  exact ⟨long, version ▸ plain.version, by omega, fun icmp => by simp only [nhIcmpv6] at icmp; omega⟩
 
 /-- What `rfc/ip` answers an ICMPv4 message with goes from an address of the host. -/
 theorem answer4_held {ch : Choices} {now : Nat} {st st' : HostPaths} {p : List UInt8}
@@ -345,6 +523,45 @@ theorem answer4_held {ch : Choices} {now : Nat} {st st' : HostPaths} {p : List U
       | _ => exact none_owed owes.1
   · exact none_owed (answer.2 accepted).2.1
 
+/-- What the host owes for an ICMPv6 message is an Echo Reply, whole or in fragments. -/
+theorem answer6_reply {c : HostConfig} {ch : Choices} {now : Nat} {st st' : HostPaths}
+    {sent6 : List (List UInt8 × List UInt8)}
+    {frag frag' : List (Nat × BitVec 128 × BitVec 128 × BitVec 32 × Bytes)}
+    {p : List UInt8} {position : Nat} {act : Icmp6Action} {owe : List StackBoundary.Frame}
+    {had : Bool} {slots : Nat} {room : Nat} (answer : Answer6 c ch now st sent6 frag room p position act owe frag' st' had slots)
+    (member : f ∈ owe) : ∃ limit out ident, Icmp6EchoReplyFor (protocolConfig6 c) (nodeAddresses c) (addr6 (source6 p))
+      (addr6 (destination6 p)) (slice p position (limit6 p - position)) out ∧ Carries6Reply c limit out owe ident := by
+  have some_ : owe ≠ [] := List.ne_nil_of_mem member
+  by_cases wrong : ∃ e, Icmp6HasError (addr6 (source6 p)) (addr6 (destination6 p))
+      (slice p position (limit6 p - position)) e
+  · exact absurd (answer.2 wrong).2.1 some_
+  · obtain ⟨x, refused, _, _, allowed, owes⟩ := answer.1 (not_exists.mp wrong)
+    cases act with
+    | reply out =>
+      obtain ⟨ident, carries, _⟩ := owes.1.resolve_right fun silent => some_ silent.1
+      refine ⟨_, out, ident, ?_, carries⟩
+      have echoes : Icmp6MessageAction (protocolConfig6 c) ch.recognizes6 (nodeAddresses c)
+          (addr6 (source6 p)) (addr6 (destination6 p)) (slice p position (limit6 p - position))
+          x (.reply out) false had := by
+        unfold Icmp6AllowedAction at allowed
+        split at allowed
+        · split at allowed
+          · cases allowed.2
+          · exact allowed
+        · exact allowed
+      have action := echoes.2
+      split at action
+      · cases action
+      · split at action
+        all_goals first
+          | (split at action <;> first | cases action | (split at action <;> cases action))
+          | (rcases action with ⟨out', eq, echo⟩ | ⟨silent, _⟩
+             · cases eq; exact echo
+             · cases silent)
+          | cases action
+    | toUpperLayer _ y => cases y <;> exact absurd owes.1 some_
+    | _ => exact absurd owes.1 some_
+
 /-- What `rfc/ip` answers an ICMPv6 message with is IPv6, from one of the node's unicast addresses. -/
 theorem answer6_held {c : HostConfig} {ch : Choices} {now : Nat} {st st' : HostPaths}
     {sent6 : List (List UInt8 × List UInt8)}
@@ -354,78 +571,45 @@ theorem answer6_held {c : HostConfig} {ch : Choices} {now : Nat} {st st' : HostP
     (same : nodeAddresses c = nodeAddresses cfg)
     {room : Nat} (answer : Answer6 c ch now st sent6 frag room p position act owe frag' st' had slots) :
     ∀ f ∈ owe, Sent6 cfg f := by
-  have none_owed : owe = [] → ∀ f ∈ owe, Sent6 cfg f := by
-    rintro rfl f member; cases member
-  by_cases wrong : ∃ e, Icmp6HasError (addr6 (source6 p)) (addr6 (destination6 p))
-      (slice p position (limit6 p - position)) e
-  · exact none_owed (answer.2 wrong).2.1
-  · obtain ⟨x, refused, _, _, allowed, owes⟩ := answer.1 (not_exists.mp wrong)
-    cases act with
-    | reply out =>
-      rcases owes.1 with ⟨ident, carries, _⟩ | ⟨silent, _⟩
-      · have echo : Icmp6EchoReplyFor (protocolConfig6 c) (nodeAddresses c) (addr6 (source6 p))
-            (addr6 (destination6 p)) (slice p position (limit6 p - position)) out := by
-          have echoes : Icmp6MessageAction (protocolConfig6 c) ch.recognizes6 (nodeAddresses c)
-              (addr6 (source6 p)) (addr6 (destination6 p)) (slice p position (limit6 p - position))
-              x (.reply out) false had := by
-            unfold Icmp6AllowedAction at allowed
-            split at allowed
-            · split at allowed
-              · cases allowed.2
-              · exact allowed
-            · exact allowed
-          have action := echoes.2
-          split at action
-          · cases action
-          · split at action
-            all_goals first
-              | (split at action <;> first | cases action | (split at action <;> cases action))
-              | (rcases action with ⟨out', eq, echo⟩ | ⟨silent, _⟩
-                 · cases eq; exact echo
-                 · cases silent)
-              | cases action
-        rw [same] at echo
-        obtain ⟨_, _, _, _, _, _, _, _, ⟨_, _, encodes, send, icmp, _⟩, _, many, one⟩ := echo
-        have own := encodes6_held encodes send (by
-          intro zero
-          by_cases several : v6IsMulticast (addr6 (destination6 p)).toNat = true ∨
-              (nodeAddresses cfg).ownAnycast (addr6 (destination6 p))
-          · exact absurd zero (many several).2.2.2.1
-          · have dest := one several
-            have width : (destination6 p).length = 16 := by
-              have := formed.1
-              simp [destination6, slice]; omega
-            have long := Witness.encodes6_len encodes
-            have eqS : source6 out = destination6 p := by
-              rw [← natBytes_addr6 _ width, ← dest]
-              have small : v6Src out < 2 ^ 128 := IpLayerWire.beNat_lt out 8 16
-              rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt small]
-              exact IpLayerV6.source6_eq out long
-            have eqD : destination6 p = natBytes 16 0 := by
-              rw [← natBytes_addr6 _ width, ← dest, zero]
-            rw [eqS]
-            have here := addressed.2.1
-            have single : multicast6 (destination6 p) = false := by rw [eqD]; decide
-            simpa [single] using here)
-        rcases carries with ⟨_, g, rfl, bytes, _⟩ | ⟨i, n, parts, pkts, _, split, fragments, count, each⟩
-        · intro f member
-          rw [List.mem_singleton.mp member]
-          exact .mk (bytes ▸ encodes6_plain encodes icmp) (by rw [bytes]; exact own.2.2)
-        · intro f member
-          obtain ⟨j, inside, rfl⟩ := List.getElem_of_mem member
-          have insideP : j < pkts.length := by omega
-          have bytes := (each (pkts[j], owe[j]) (List.mem_iff_getElem.mpr
-            ⟨j, by simp; omega, by simp⟩)).1
-          obtain ⟨long, version, source⟩ :=
-            fragment6_source split fragments pkts[j] (List.getElem_mem insideP)
-          exact .mk (by
-              rw [bytes]
-              exact ⟨long, by dsimp only; rw [version]; exact own.2.1,
-                fragment6_next split fragments _ (List.getElem_mem insideP) (encodes6_plain encodes icmp).next⟩)
-            (by rw [bytes]; dsimp only; rw [source]; exact own.2.2)
-      · exact none_owed silent
-    | toUpperLayer _ y => cases y <;> exact none_owed owes.1
-    | _ => exact none_owed owes.1
+  intro f member
+  obtain ⟨_, out, _, echo, carries⟩ := answer6_reply answer member
+  rw [same] at echo
+  obtain ⟨_, _, _, _, _, _, _, _, ⟨_, _, encodes, send, icmp, body⟩, _, many, one⟩ := echo
+  have own := encodes6_held encodes send (by
+    intro zero
+    by_cases several : v6IsMulticast (addr6 (destination6 p)).toNat = true ∨
+        (nodeAddresses cfg).ownAnycast (addr6 (destination6 p))
+    · exact absurd zero (many several).2.2.2.1
+    · have dest := one several
+      have width : (destination6 p).length = 16 := by
+        have := formed.1
+        simp [destination6, slice]; omega
+      have long := Witness.encodes6_len encodes
+      have eqS : source6 out = destination6 p := by
+        rw [← natBytes_addr6 _ width, ← dest]
+        have small : v6Src out < 2 ^ 128 := IpLayerWire.beNat_lt out 8 16
+        rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt small]
+        exact IpLayerV6.source6_eq out long
+      have eqD : destination6 p = natBytes 16 0 := by
+        rw [← natBytes_addr6 _ width, ← dest, zero]
+      rw [eqS]
+      have here := addressed.2.1
+      have single : multicast6 (destination6 p) = false := by rw [eqD]; decide
+      simpa [single] using here)
+  have plain := encodes6_plain encodes icmp body.2.1 nofun nofun
+  rcases carries with ⟨_, g, rfl, bytes, _⟩ | ⟨i, n, parts, pkts, _, split, fragments, count, each⟩
+  · rw [List.mem_singleton.mp member]
+    exact .mk (bytes ▸ plain) (by rw [bytes]; exact own.2.2)
+  · obtain ⟨j, inside, rfl⟩ := List.getElem_of_mem member
+    have insideP : j < pkts.length := by omega
+    have bytes := (each (pkts[j], owe[j]) (List.mem_iff_getElem.mpr
+      ⟨j, by simp; omega, by simp⟩)).1
+    obtain ⟨_, _, source, -⟩ :=
+      fragment6_source split fragments pkts[j] (List.getElem_mem insideP)
+    exact .mk (by
+        rw [bytes]
+        exact plain.fragment split fragments (List.getElem_mem insideP))
+      (by rw [bytes]; dsimp only; rw [source]; exact own.2.2)
 
 /-- What `rfc/ip` rejects an IPv6 packet with goes from one of the node's unicast addresses. -/
 theorem reject6_sent {ch : Choices} {now : Nat} {past : List Nat} {p : List UInt8} {group : Bool}
@@ -437,31 +621,38 @@ theorem reject6_sent {ch : Choices} {now : Nat} {past : List Nat} {p : List UInt
   | none => cases shape
   | some r => exact report6_sent rfl sent shape.1
 
+/-- A packet handed back is not too long for a link. -/
+theorem handBack6_no_size {why : HandBack} {cause : Icmp6Cause} (port : why = .noPort → cause = .portUnreachable)
+    (transport : why = .noTransport → ∃ ptr, cause = .headerError (.nextHeaderUnrecognized ptr)) (mtu : Nat) :
+    cause ≠ .tooBig mtu := by
+  cases why with
+  | noPort => rw [port rfl]; nofun
+  | noTransport => obtain ⟨_, is⟩ := transport rfl; rw [is]; nofun
+
 /-- What `rfc/ip` answers a packet handed back with goes from one of the node's unicast addresses. -/
 theorem handBack6_sent {ch : Choices} {now : Nat} {past : List Nat} {p : List UInt8} {group : Bool}
     {why : HandBack} {owe : Option StackBoundary.Frame}
     (answer : HandBack6 cfg ch now past p group why owe) :
     ∀ f, owe = some f → Sent6 cfg f := by
   rintro f rfl
-  obtain ⟨_, _, _, _, report, _, _, sent, shape⟩ := answer
+  obtain ⟨_, _, _, _, report, port, transport, sent, shape⟩ := answer
   cases report with
   | none => cases shape
-  | some r => exact report6_sent rfl sent shape.1
+  | some r => exact report6_sent rfl sent shape.1 (size := handBack6_no_size port transport)
 
 /-- The messages owed after a route changed keep their octets, so their sources. -/
 theorem forall₂_held {owed owed' : List StackBoundary.Frame} {st : HostPaths}
     (moved : Rerouted cfg st owed owed') (held : ∀ f ∈ owed, OwedSourceHeld cfg f) :
     ∀ f ∈ owed', OwedSourceHeld cfg f := by
-  unfold Rerouted at moved
-  induction moved with
+  have same := moved.bytes
+  clear moved
+  induction same with
   | nil => exact held
-  | @cons a b l l' first _ ih =>
-    intro f member
-    rcases List.mem_cons.mp member with rfl | later
-    · have old := held a List.mem_cons_self
-      unfold OwedSourceHeld at old ⊢
-      rwa [first.1]
-    · exact ih (fun g inside => held g (List.mem_cons_of_mem _ inside)) f later
+  | @cons a b _ _ first _ ih =>
+    refine List.forall_mem_cons.mpr ⟨?_, ih fun g inside => held g (List.mem_cons_of_mem _ inside)⟩
+    have old := held a List.mem_cons_self
+    unfold OwedSourceHeld at old ⊢
+    rwa [first]
 
 /-- Every event keeps the owed messages from addresses the host holds. -/
 theorem step_owedSource {ch : Choices} {q q' : State} {e : Ev} (step : Step cfg ch q e q')
@@ -525,21 +716,21 @@ theorem step_owedSource {ch : Choices} {q q' : State} {e : Ev} (step : Step cfg 
     · exact (reject6_sent sent f some_).held
     · rw [silent.1] at some_; cases some_
   case out =>
-    obtain ⟨rest, _, front, _, _, _, _, after⟩ := step
+    obtain ⟨rest, _, front, _, _, _, _, _, after⟩ := step
     rw [front] at held
     have kept : q'.owed = rest := by
       split at after
       · rw [after]
-      · obtain ⟨_, _, _, rfl⟩ := after; rfl
+      · obtain ⟨-, -, _, _, _, rfl⟩ := after; rfl
     rw [kept]; exact fun f member => held f (List.mem_cons_of_mem _ member)
   case outUnsent =>
     obtain ⟨rest, front, _, rfl⟩ := step
-    rw [front] at held; exact fun f member => held f (List.mem_cons_of_mem _ member)
+    exact fun f member => held f (front ▸ .tail _ ((List.dropWhile_sublist _).subset member))
   case outTooBig =>
     obtain ⟨rest, front, _, _, rfl⟩ := step
-    rw [front] at held; exact fun f member => held f (List.mem_cons_of_mem _ member)
+    exact fun f member => held f (front ▸ .tail _ ((List.dropWhile_sublist _).subset member))
   case linkUnreachable =>
-    obtain ⟨_, _, rfl⟩ := step
+    obtain ⟨-, _, -, rfl⟩ := step
     exact fun f member => held f (List.mem_filter.mp member).1
   all_goals
     simp only [Step, Aged] at step
@@ -549,9 +740,9 @@ theorem step_owedSource {ch : Choices} {q q' : State} {e : Ev} (step : Step cfg 
 
 /-- The owed messages kept when the IPv6 addresses or router change go from addresses the host
 holds now, once every message for a 4-octet next hop is an IPv4 one. -/
-theorem revalidated_owedSource {cfg' : HostConfig} {st : HostPaths}
+theorem revalidated_owedSource {cfg' : HostConfig} {st : HostPaths} {begun : Bool}
     {owed owed' : List StackBoundary.Frame} (same : cfg'.local4 = cfg.local4)
-    (kept : Revalidated6 cfg' st owed owed')
+    (kept : Revalidated6 cfg' st begun owed owed')
     (hops : ∀ f ∈ owed, f.nextHop.length = 4 → ¬ (40 ≤ f.bytes.length ∧ byteAt f.bytes 0 / 16 = 6))
     (held : ∀ f ∈ owed, OwedSourceHeld cfg f) : ∀ f ∈ owed', OwedSourceHeld cfg' f := by
   induction kept with

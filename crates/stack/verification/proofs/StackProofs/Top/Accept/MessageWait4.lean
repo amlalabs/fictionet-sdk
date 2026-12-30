@@ -1,3 +1,4 @@
+import StackProofs.Top.Accept.AtRest
 import StackProofs.Top.Accept.AtRestIp
 import StackProofs.Top.Accept.OwedSource6
 import StackProofs.Top.Accept.PutOffByRecords
@@ -29,7 +30,7 @@ theorem message_wait4 (stood : Stood o s n state m g r) (rest : AtRest state (ms
         (f.nextHop.length = 16 → FictionetSpec.Ip.Host.multicast6 f.nextHop = false →
           ¬ NoneAssigned6 state.ifaceState.stack.link) := by
   obtain ⟨start, at_, small⟩ := time_of_ms from_
-  obtain ⟨_, wake, _, _, woke, past⟩ := rest.lower_layers stood.with_.reached stood.with_.table.ready
+  obtain ⟨_, wake, _, _, woke, past⟩ := (rest.lower stood.with_.reached stood.with_.table.ready).layers stood.with_.reached
   have early : msOf from_ < wake.val := by omega
   obtain ⟨st, run, pending⟩ := stood.with_.reached.controlled
   refine ⟨wake, woke, early, st, ?_, fun f more owed => ?_⟩

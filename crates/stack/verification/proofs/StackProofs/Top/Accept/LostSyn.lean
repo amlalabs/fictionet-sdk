@@ -45,9 +45,11 @@ theorem lost_unsent (stood : Stood codeOffsets s n state m g r) (rest : AtRest s
     obtain ⟨tx, sent, rfl⟩ := List.mem_map.mp among
     obtain ⟨hop, went, no, lost⟩ := cause sent syn
     obtain ⟨member, rfl⟩ := TcpTop.open_now reads named now
-    refine .acknowledged hop went no tx (by simpa [Segment.isSyn] using syn) lost (fun same => ?_)
+    refine .acknowledged hop went no tx (by simpa [Segment.isSyn] using syn) lost (Classical.by_contradiction fun none_ => ?_)
       (current (TcpTop.established_of_acked reads named member acked))
-    have few := stood.with_.heard d dialled
+    obtain ⟨same, outside⟩ := not_or.mp none_
+    have same := not_not.mp same
+    have few := stood.with_.heard d dialled (K := fun _ => True) (.of_none outside)
     obtain ⟨_, place⟩ := List.mem_iff_getElem?.mp member
     have none_ : (recordOf r (tcpNameId d.nm)).countP (fun x => TcpTop.Heard x.ev) = 0 := by omega
     exact absurd acked (Bool.eq_false_iff.mp (TcpTop.window_of_unheard (TcpTop.proto_unheard

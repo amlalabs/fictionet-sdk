@@ -3,6 +3,7 @@ import StackProofs.Effect.Sockets.EndEgressPoll
 import StackProofs.Effect.Sockets.FinishPoll
 import StackProofs.Top.Glue.PollPublicReachedSettingsTable
 import StackProofs.Top.Glue.PollEgressPhase
+import StackProofs.Top.Glue.InsideTurns
 import StackProofs.Top.Glue.PollTcpTurn
 import StackProofs.Top.Glue.PollUdpTurn
 import StackProofs.Top.Glue.PollUdpRetryClock
@@ -35,41 +36,34 @@ variable {driver : device.Device D} {now : time.Instant}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 variable {I : sockets.tcp.TcpSockets TM TE B G C O → Prop}
 
+/-- What the sockets hear leaves the entries of TCP's table. -/
+private theorem heard_entries {ss after : Socks} {tick : U64} (run : ReceiveUpperRun (socketUpper tcp udp) tick ss after) :
+    TcpEntriesSame after.tcp ss.tcp := by
+  induction run with
+  | same => exact .refl _
+  | unblock run => obtain ⟨_, _, -, -, rfl⟩ := StackEffect.socket_unblocked_ran run; exact ⟨rfl, rfl, rfl⟩
+  | arrive run =>
+    rcases socket_arrive_tcp run with same | ⟨-, entries, -⟩
+    · rw [same]
+    · exact entries
+  | learn run =>
+    change sockets.SocketSet.Insts.Fictionet_stackUpper.too_big_taken tcp udp _ = _ at run
+    unfold sockets.SocketSet.Insts.Fictionet_stackUpper.too_big_taken at run
+    obtain ⟨⟨first, _⟩, _, run⟩ := Library.bind_ok_inv run
+    cases first with
+    | some => cases Library.ok_inj run; exact ⟨rfl, rfl, rfl⟩
+    | none =>
+      obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
+      cases Library.ok_inj run; exact ⟨rfl, rfl, rfl⟩
+  | trans _ _ first next => exact next.trans first
+
 private theorem tcp_step_entries {isIp : Bool} {s s' : ifaceOn! lm im} {dev dev' : D} {set set' : Socks}
     {went : iface.Went}
     (step : iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp s now dev set = ok (went, s', dev', set')) :
     TcpEntriesSame set'.tcp set.tcp := by
-  unfold iface.egress.InterfaceOf.tcp_step at step
-  cases isIp with
-  | true =>
-    simp only [↓reduceIte] at step
-    obtain ⟨⟨tis, _, host⟩, _, step⟩ := Library.bind_ok_inv step
-    simp only [uncurry_apply_pair] at step
-    cases tis with
-    | None | Retry => simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step; exact ⟨rfl, rfl, rfl⟩
-    | Emit _ =>
-      obtain ⟨⟨_, _, _, _⟩, sent, step⟩ := Library.bind_ok_inv step
-      simp only [uncurry_apply_pair] at step
-      cases StackEffect.Tx.SendTcpIp.of_run sent with
-      | refused _ =>
-        split at step <;>
-          (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step; exact ⟨rfl, rfl, rfl⟩)
-      | sent _ _ _ =>
-        split at step <;>
-          (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step; exact ⟨rfl, rfl, rfl⟩)
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at step
-    obtain ⟨⟨tis, _, host⟩, _, step⟩ := Library.bind_ok_inv step
-    simp only [uncurry_apply_pair] at step
-    cases tis with
-    | None | Retry => simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step; exact ⟨rfl, rfl, rfl⟩
-    | Emit _ =>
-      obtain ⟨⟨_, _, _, _⟩, sent, step⟩ := Library.bind_ok_inv step
-      simp only [uncurry_apply_pair] at step
-      cases StackEffect.Tx.SendTcpEth.of_run sent with
-      | refused _ | sent _ _ _ =>
-        split at step <;>
-          (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step; exact ⟨rfl, rfl, rfl⟩)
+  obtain ⟨_, heard⟩ := tcp_step_sockets step
+  have kept := heard_entries heard
+  exact ⟨kept.entries, kept.receive, kept.send⟩
 
 private theorem tcp_turn_run_entries {isIp udpMay : Bool} {s s' : ifaceOn! lm im} {dev dev' : D}
     {set set' : Socks} {sent finalSent : Bool} {went : iface.Went}
@@ -83,13 +77,11 @@ private theorem tcp_turn_run_entries {isIp udpMay : Bool} {s s' : ifaceOn! lm im
   | sentMoreWake step _ _ _ _ _ ih =>
     have kept := tcp_step_entries step; exact ih.trans ⟨kept.entries, kept.receive, kept.send⟩
 
-private theorem udp_turn_run_entries {isIp tcpDue : Bool} {s s' : ifaceOn! lm im} {dev dev' : D}
-    {set set' : Socks} {sent finalSent : Bool} {went : iface.Went}
-    (run : UdpTurnRun isIp driver tcp udp now tcpDue s dev set sent s' dev' set' finalSent went) :
-    TcpEntriesSame set'.tcp set.tcp := by
-  induction run with
-  | stop _ step | sentYield step _ => rw [udp_step_keeps_tcp isIp driver tcp udp step]
-  | sentMore step _ _ ih => exact ih.trans (by rw [udp_step_keeps_tcp isIp driver tcp udp step])
+private theorem udp_turn_entries {isIp : Bool} {s s' : ifaceOn! lm im} {dev dev' : D} {start set set' : Socks}
+    {tcpDue changed marked : Bool} {went : iface.Went}
+    (turn : iface.egress.InterfaceOf.udp_turn isIp lm.mem im.mem driver tcp udp s now dev set tcpDue changed =
+      ok (went, s', dev', set', marked)) (same : TcpEntriesSame set.tcp start.tcp) : TcpEntriesSame set'.tcp start.tcp :=
+  udp_turn_keeps_tcp (Kept := (TcpEntriesSame · start.tcp)) (fun heard kept => (heard_entries heard).trans kept) turn same
 
 private theorem tcp_turn_entries {isIp udpMay changed changed' : Bool} {s s' : ifaceOn! lm im} {dev dev' : D}
     {set set' : Socks} {went : iface.Went}
@@ -135,8 +127,7 @@ private theorem turn_entries {isIp : Bool} {s s' : ifaceOn! lm im} {dev dev' : D
         obtain ⟨-, -, -, rfl, -⟩ := run; exact h1
       | true =>
         simp only [↓reduceIte] at run
-        obtain ⟨_, turns, _⟩ := udp_turn_to_run run
-        exact (udp_turn_run_entries turns).trans h1
+        exact udp_turn_entries run h1
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at run
     obtain ⟨⟨s1, dev1, set1, _, w1⟩, first, run⟩ := Library.bind_ok_inv run
@@ -151,8 +142,7 @@ private theorem turn_entries {isIp : Bool} {s s' : ifaceOn! lm im} {dev dev' : D
         obtain ⟨⟨_, _, _, _, _⟩, turn, first⟩ := Library.bind_ok_inv first
         simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at first
         obtain ⟨-, -, rfl, -⟩ := first
-        obtain ⟨_, turns, _⟩ := udp_turn_to_run turn
-        exact udp_turn_run_entries turns
+        exact udp_turn_entries turn (.refl _)
     cases w1 with
     | Sent | Retry | Full =>
       simp only [ok.injEq, Prod.mk.injEq] at run; obtain ⟨-, -, -, rfl, -⟩ := run; exact h1
@@ -202,35 +192,37 @@ private theorem egress_round_entries {isIp udpEmpty tcpIdle : Bool} {s : State} 
   · rw [ite_eq_right active] at round
     cases Library.ok_inj round; exact ⟨rfl, rfl, rfl⟩
 
-private theorem until_blocked_entries {isIp udpEmpty tcpIdle : Bool} {start out : State} {before changed resume : Bool}
-    (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume) :
-    TcpEntriesSame out.sockets.tcp start.sockets.tcp := by
+private theorem until_blocked_entries (frame : TcpPollFrame tcp I) {isIp udpEmpty tcpIdle : Bool} {start out : State}
+    {before changed resume : Bool} (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume)
+    (held : I start.sockets.tcp) : I out.sockets.tcp := by
   have rounds {a b : State} {x y : Bool} {z : EgressEnd}
       (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) a x b y z) :
       TcpEntriesSame b.sockets.tcp a.sockets.tcp := by
     induction run with
     | stop ran => exact egress_round_entries ran
     | next ran _ ih => exact ih.trans (egress_round_entries ran)
-  refine run.keeps {
+  obtain ⟨_, _, _, _, ⟨call⟩, run, ended⟩ := run
+  have heard := frame.phase.heard (StackEffect.Tx.SettlesInside.of_due call).heard held
+  refine frame.same heard (EgressEnd.settle_keeps (Holds := fun s => TcpEntriesSame s.sockets.tcp _) {
     lookups := fun turn kept => match turn with
       | .turn .. => kept
       | .told _ _ above => by
         obtain ⟨_, _, -, -, rfl⟩ := StackEffect.socket_unblocked_ran above
         exact ⟨kept.entries, kept.receive, kept.send⟩
     textWaits := fun _ kept => ⟨kept.entries, kept.receive, kept.send⟩
-    runTimers := fun _ kept => ⟨kept.entries, kept.receive, kept.send⟩ } fun run => ?_
+    runTimers := fun _ kept => ⟨kept.entries, kept.receive, kept.send⟩ } ended ?_)
   cases run with
   | full _ => exact ⟨rfl, rfl, rfl⟩
   | ready _ turns => have kept := rounds turns; exact ⟨kept.entries, kept.receive, kept.send⟩
 
 namespace TcpPollFrame
 
-/-- The whole egress loop: a phase leaves the entries, and a pull phase is the frame's own. -/
+/-- The whole egress loop: what the sockets hear and a pull phase are the frame's own; the rounds leave the entries. -/
 theorem egress_loop (frame : TcpPollFrame tcp I) {isIp udpEmpty : Bool} {start out : State} {before changed : Bool}
     (run : EgressLoopRun driver now tcp udp isIp udpEmpty start out before changed) (held : I start.sockets.tcp) :
     I out.sockets.tcp :=
   run.keeps (Rel := fun a b => I a.sockets.tcp → I b.sockets.tcp) (fun first rest held => rest (first held))
-    (fun pulled => frame.phase.pull_phase pulled) (fun ran held => frame.same held (until_blocked_entries ran)) held
+    (fun pulled => frame.phase.pull_phase pulled) (fun ran => until_blocked_entries frame ran) held
 
 private theorem settle_pending (frame : TcpPollFrame tcp I) {a b : sockets.tcp.TcpSockets TM TE B G C O} {told : Bool}
     (run : sockets.tcp.TcpSockets.settle_pending tcp a = ok (told, b)) (start : I a) : I b := by

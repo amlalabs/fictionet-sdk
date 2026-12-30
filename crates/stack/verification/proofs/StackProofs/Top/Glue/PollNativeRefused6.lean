@@ -60,7 +60,7 @@ theorem _root_.IpLayerTop.RoutedAt.refused6 (at_ : RoutedAt (ipMem im) c₀ host
         TookBack6 c₀ hosted (callNow now) s st h why s' es st' := by
     have accepted := datagram protocol d is_
     obtain ⟨s', owe, st', q, drops, run, prefix_, step, left, same, quiet, host, limit4, ident4, shape, _⟩ :=
-      refused_datagram6 at_ (now := now) (Nat.max_eq_left ((callNow_val now).symm ▸ admitted)).symm names accepted
+      refused_datagram6 at_ (now := now) (Nat.max_eq_left ((callNow_val now).symm ▸ admitted)).symm names ⟨_, accepted⟩
     let before := drops.map fun f => IpNativeRoutedEv.evolved (.normal (.outTooBig (callNow now).val f))
     have between : ∀ e ∈ before, Between (callNow now).val e := by
       intro e member
@@ -73,7 +73,7 @@ theorem _root_.IpLayerTop.RoutedAt.refused6 (at_ : RoutedAt (ipMem im) c₀ host
       obtain ⟨_, _, rfl⟩ := List.mem_map.mp member
       rfl
     have judged := runs_judged (prefix_.mono And.left).runs plain
-    have last := judged_handBack6 step accepted.choose_spec.choose_spec.1.1.2.1 (fun none_ => by
+    have last := judged_handBack6 step accepted.choose_spec.1.1.2.1 (fun none_ => by
       have leftHost : ({ st with q } : IpEvolvedState).hostConfig c₀ = hosted.host := by rw [shape]; exact at_.host
       rw [leftHost]
       exact at_.routes4.symm ▸ at_.routes6.symm ▸ quiet none_)

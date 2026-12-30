@@ -119,9 +119,9 @@ theorem RoutedAt.taken6 (at_ : RoutedAt mem c₀ h s st) {now : U64} (clock : h.
       have right : view.takes6 destination = false := by
         unfold IpAdmissionView.takes6; rw [viewIs, at_.inv.tried6, none_, selectRoute6_nil]; simp
       rw [left, right]
-    · exact (IpEvolvedState.takes6_view (view := view) at_.anyIp.symm at_.inv.six.held
-        ((at_.inv.tried6 _).trans at_.routes6.symm) destination).trans
-        (view.sends6_eq destination)
+    · exact congrArg (view.holds6 destination || ·)
+        (IpEvolvedState.takes6_view (view := view) at_.anyIp.symm at_.inv.six.held
+        ((at_.inv.tried6 _).trans at_.routes6.symm) destination)
   unfold IpEvolvedState.takenFor6 IpAdmissionView.taken
   dsimp only
   rw [there, holds, show (destination6 p).length = 16 by rw [to_]; simp [natBytes]]

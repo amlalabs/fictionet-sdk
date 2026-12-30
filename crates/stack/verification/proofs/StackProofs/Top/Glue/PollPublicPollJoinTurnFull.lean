@@ -30,8 +30,8 @@ local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
 local notation "Tcp" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "Udp" => udp.fictionet_layer_udpmemoryMemoryInst
 
-/-- The reservation a Full step made and the device call that gave no room, for both
-transports on both media. The joined state after it is the native one. -/
+/-- What a Full step left: a unit for the host itself, which waits for the next poll, or the reservation it made and the
+device call that gave no room, for both transports on both media. The joined state after it is the native one. -/
 theorem native_transport_full_exact
     {isIp : Bool} {point : Point} {after : State} {turn : layer.Turn} {now : time.Instant}
     (related : Related point.concrete.ifaceState point.concrete.sockets point.control point.joined)
@@ -45,6 +45,11 @@ theorem native_transport_full_exact
       | .First => iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp point.concrete.ifaceState now point.concrete.dev point.concrete.sockets
       | .Second => iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp point.concrete.ifaceState now point.concrete.dev point.concrete.sockets) =
         ok (.Full, after.toTuple)) :
+    (match turn with
+      | .First => StackEffect.Iface.TcpStayed tcp udp point.concrete.ifaceState point.concrete.sockets .Full
+          after.ifaceState after.sockets
+      | .Second => StackEffect.Iface.UdpStayed tcp udp point.concrete.ifaceState point.concrete.sockets .Full
+          after.ifaceState after.sockets) ∧ after.dev = point.concrete.dev ∨
     ∃ offset request total joined room,
       scheduledUpperReserve (networkTakes lm im).LayerInst (transportsTakes Tcp Udp).LayerInst
         (point.chooseTransport turn).joined point.concrete.ifaceState.stack.last_now =
@@ -91,19 +96,19 @@ theorem native_transport_full_exact
     exact .denied transmit denial (.nil _)
   cases turn with
   | First =>
-    have ready_ : ∃ unit prepared, (StackGlue.tcpLayer Tcp).prepare point.concrete.sockets.tcp.host
+    obtain ⟨_, _, ready_⟩ : ∃ unit prepared, (StackGlue.tcpLayer Tcp).prepare point.concrete.sockets.tcp.host
         point.concrete.ifaceState.stack.last_now = ok (some unit, prepared) := by
-      cases isIp with
-      | true => obtain ⟨u, _, _, p, _, _, _, r, _⟩ := tcp_ip_step_full_operations driver tcp udp full; exact ⟨u, p, r⟩
-      | false => obtain ⟨u, _, _, _, _, _, _, _, p, _, _, _, r, _⟩ := tcp_eth_step_full_operations driver tcp udp full; exact ⟨u, p, r⟩
-    obtain ⟨_, _, ready_⟩ := ready_
+      cases tcp_step_full_operations isIp driver tcp udp full with
+      | inside stays => cases stays with | mk offered => exact ⟨_, _, offered⟩
+      | bareIp | ethernet => exact ⟨_, _, by assumption⟩
     have denied := (tcp_step_with_preferred_turn (udp := udp) isIp driver point.concrete.ifaceState now
       point.concrete.dev point.concrete.sockets ready_).trans full
     cases isIp with
     | true =>
-      obtain ⟨unit, header, total, prepared, _, raw, back, ready_', _, _, ipHeader, least, enabled,
+      obtain ⟨stays, same⟩ | ⟨unit, header, total, prepared, _, raw, back, ready_', _, _, ipHeader, least, enabled,
         added, _, _, _, transmit, unavailable, _, written, _, _, state, socketsWrite⟩ :=
           tcp_ip_step_full_operations driver tcp udp denied
+      · exact .inl ⟨stays.turn, same⟩
       let ctrl : Control := { selected.control with transportPending := .Upper header.len unit.requested total }
       have net := tcp_ip_step_full_network_header selected.control.networkPending medium ipHeader least enabled
         (bareFits rfl ipHeader)
@@ -123,11 +128,12 @@ theorem native_transport_full_exact
       obtain ⟨j, room, reserve, kept, trace⟩ := hDenial prepRun headerRun added
         (by simpa only [noPad, ↓reduceIte, selected, EgressPoint.chooseTransport, EgressState.chooseTransport] using transmit)
         (by simpa only [noPad, ↓reduceIte] using unavailable) written rfl rfl
-      exact ⟨header.len, unit.requested, total, j, room, reserve, kept, trace⟩
+      exact .inr ⟨header.len, unit.requested, total, j, room, reserve, kept, trace⟩
     | false =>
-      obtain ⟨unit, header, _, _, _, _, offset, total, prepared, _, raw, back, ready_', _, _,
+      obtain ⟨stays, same⟩ | ⟨unit, header, _, _, _, _, offset, total, prepared, _, raw, back, ready_', _, _,
         ipHeader, least, _, _, linkHeader, _, _, _, offsetSize, added, _, _, _, transmit, unavailable, _,
         written, _, _, state, socketsWrite⟩ := tcp_eth_step_full_operations driver tcp udp denied
+      · exact .inl ⟨stays.turn, same⟩
       let ctrl : Control := { selected.control with transportPending := .Upper offset unit.requested total }
       obtain ⟨_, _, net⟩ := tcp_eth_step_full_network_header selected.control.networkPending
         medium ipHeader least linkHeader offsetSize
@@ -145,20 +151,20 @@ theorem native_transport_full_exact
           udp_after_preference, ctrl, state, socketsWrite] using sel
       obtain ⟨j, room, reserve, kept, trace⟩ := hDenial prepRun headerRun added
         (by simpa only [selected, EgressPoint.chooseTransport, EgressState.chooseTransport] using transmit) unavailable written rfl rfl
-      exact ⟨offset, unit.requested, total, j, room, reserve, kept, trace⟩
+      exact .inr ⟨offset, unit.requested, total, j, room, reserve, kept, trace⟩
   | Second =>
-    have ready_ : ∃ unit prepared, (StackGlue.udpLayer Udp).prepare point.concrete.sockets.udp.udp
+    obtain ⟨_, _, ready_⟩ : ∃ unit prepared, (StackGlue.udpLayer Udp).prepare point.concrete.sockets.udp.udp
         point.concrete.ifaceState.stack.last_now = ok (some unit, prepared) := by
-      cases isIp with
-      | true => obtain ⟨u, _, _, p, _, _, _, r, _⟩ := udp_ip_step_full_operations driver tcp udp full; exact ⟨u, p, r⟩
-      | false => obtain ⟨u, _, _, _, _, _, p, _, _, _, _, _, r, _⟩ := udp_eth_step_full_operations driver tcp udp full; exact ⟨u, p, r⟩
-    obtain ⟨_, _, ready_⟩ := ready_
+      cases udp_step_full_operations isIp driver tcp udp full with
+      | inside stays => cases stays with | mk offered => exact ⟨_, _, offered⟩
+      | bareIp | ethernet => exact ⟨_, _, by assumption⟩
     have denied := (udp_step_with_preferred_turn (ready := point.concrete) isIp ready_).trans full
     cases isIp with
     | true =>
-      obtain ⟨unit, header, total, _, _, raw, back, ready_', _, _, _, ipHeader, least, enabled,
+      obtain ⟨stays, same⟩ | ⟨unit, header, total, _, _, raw, back, ready_', _, _, _, ipHeader, least, enabled,
         added, _, _, _, transmit, unavailable, _, written, _, _, state, socketsWrite⟩ :=
           udp_ip_step_full_operations driver tcp udp denied
+      · exact .inl ⟨stays.turn, same⟩
       let ctrl : Control := { selected.control with transportPending := .Upper header.len unit.requested total }
       have net := udp_ip_step_full_network_header selected.control.networkPending medium ipHeader least enabled
         (bareFits rfl ipHeader)
@@ -178,11 +184,12 @@ theorem native_transport_full_exact
       obtain ⟨j, room, reserve, kept, trace⟩ := hDenial prepRun headerRun added
         (by simpa only [noPad, ↓reduceIte, selected, EgressPoint.chooseTransport, EgressState.chooseTransport] using transmit)
         (by simpa only [noPad, ↓reduceIte] using unavailable) written rfl rfl
-      exact ⟨header.len, unit.requested, total, j, room, reserve, kept, trace⟩
+      exact .inr ⟨header.len, unit.requested, total, j, room, reserve, kept, trace⟩
     | false =>
-      obtain ⟨unit, header, _, _, offset, total, _, _, raw, back, _, _, ready_', _,
+      obtain ⟨stays, same⟩ | ⟨unit, header, _, _, offset, total, _, _, raw, back, _, _, ready_', _,
         ipHeader, least, _, linkHeader, _, _, offsetSize, added, _, _, _, transmit, unavailable, _,
         written, _, _, state, socketsWrite⟩ := udp_eth_step_full_operations driver tcp udp denied
+      · exact .inl ⟨stays.turn, same⟩
       let ctrl : Control := { selected.control with transportPending := .Upper offset unit.requested total }
       obtain ⟨_, _, net⟩ := udp_eth_step_full_network_header selected.control.networkPending
         medium ipHeader least linkHeader offsetSize
@@ -200,7 +207,7 @@ theorem native_transport_full_exact
           tcp_after_preference, ctrl, state, socketsWrite] using sel
       obtain ⟨j, room, reserve, kept, trace⟩ := hDenial prepRun headerRun added
         (by simpa only [selected, EgressPoint.chooseTransport, EgressState.chooseTransport] using transmit) unavailable written rfl rfl
-      exact ⟨offset, unit.requested, total, j, room, reserve, kept, trace⟩
+      exact .inr ⟨offset, unit.requested, total, j, room, reserve, kept, trace⟩
 
 #print axioms native_transport_full_exact
 

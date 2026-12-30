@@ -2,19 +2,10 @@ import StackProofs.Top.Glue.PollPublicClockContextObservationsReached
 import StackProofs.Top.Glue.PollPublicClockContextObservationsSequence
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpMtu
 
-/-! # Both public wake reads at a reached state
-
-`PublicWakeObserved` is the whole observation: the joined deadline, where it
-comes from, and what `poll_at` and `poll_delay` answer at every timestamp, each
-with the interface it was called on. -/
+/-! # What both public wake reads answer -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open _root_.Ip.Calls (IpMemory)
-open fictionet_layer_link fictionet_layer_ip fictionet_layer_udp
-open Machines Machines.Calls Machines.Storage
-open StackEffect.StorageSliceVec
-open UdpLayerTop UdpLayerSim
-open TcpLayerTopJoin (TcpSettleCall TcpSettleAnswer tcpHostApiWithSettleOn)
 
 set_option autoImplicit false
 
@@ -22,46 +13,52 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
-variable {driver : device.Device D}
-variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+variable {im : IpMemory} {TM UM TE UE B G C O U P Rows Addr : Type}
 
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
-local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
-local notation "Layers" => Joined lm im TM UM B G C O U P Rows Addr
-local notation "TcpMem" => tcp.fictionet_layer_tcpmemoryMemoryInst
-local notation "UdpMem" => udp.fictionet_layer_udpmemoryMemoryInst
-local notation "TcpRows" =>
-  tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 
-variable (tcp udp) in
+/-- Both public wake reads answer from one deadline at every timestamp, the least of the four layers, and return the
+interface they were called on. -/
+theorem public_wake_observed {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    {s : ifaceOn! lm im} {ss : Socks} (ready : PublicWakeReady tcp udp ss) {lower tcpWake udpWake : U64}
+    (lowerRead : Stack.lower_wake lm.mem im.mem s.stack = ok lower)
+    (tcpRead : tcpHostWake tcp ss = ok tcpWake) (udpRead : udpLayerWake udp ss = ok udpWake) :
+    ∃ wake, PublicWakeSelected tcp udp s ss wake ∧ ∀ timestamp, PublicWakeReads tcp udp s ss timestamp wake := by
+  have upperRead := socket_wake ready tcpRead udpRead
+  generalize upperIs : (if tcpWake < udpWake then tcpWake else udpWake) = upper at upperRead
+  obtain ⟨wake, wakeIs⟩ : ∃ wake, (if lower < upper then lower else upper) = wake := ⟨_, rfl⟩
+  have least : upper.val = min tcpWake.val udpWake.val := upperIs ▸ wake_min_val _ _
+  refine ⟨wake, ⟨lower, tcpWake, udpWake, upper, lowerRead, tcpRead, udpRead, upperRead, least, ?_⟩, fun timestamp => ?_⟩
+  · rw [← wakeIs, wake_min_val, least]
+  have atEq := poll_at_eq lowerRead upperRead wakeIs timestamp
+  have delayEq := poll_delay_eq lowerRead upperRead wakeIs timestamp
+  obtain ⟨raw, rawRun, _⟩ := micros_to_ms_spec timestamp.micros
+  have rawRead : iface.instant_to_ms timestamp = ok raw := by
+    unfold iface.instant_to_ms
+    simp only [StackTime.total_micros_eq]
+    simp [rawRun]
+  let now : U64 := if raw < s.stack.last_now then s.stack.last_now else raw
+  have nowRead : Stack.clamped_now lm.mem im.mem s.stack raw = ok now := by
+    rw [StackEffect.clamped_now_eq, StackEffect.clampedNow]
+  obtain ⟨base, at_, delay, baseRun, atRun, delayRun, answer⟩ :=
+    public_wake_answer_of_formula s.stack.last_now timestamp wake now (by
+      intro raw' run
+      obtain rfl := Library.ok_inj (rawRun.symm.trans run)
+      rfl)
+  rw [baseRun, rawRead, Std.bind_ok, Std.bind_ok, nowRead, Std.bind_ok] at atEq delayEq
+  dsimp only at atEq delayEq
+  rw [atRun, Std.bind_ok] at atEq delayEq
+  refine ⟨⟨_, _, ?_, ?_, answer⟩⟩
+  · rw [atEq]; cases at_ <;> rfl
+  · rw [delayEq]
+    cases at_ with
+    | none => cases Library.ok_inj delayRun; rfl
+    | some w =>
+      dsimp only at delayRun ⊢
+      obtain ⟨d, run, rest⟩ := Library.bind_ok_inv delayRun
+      cases Library.ok_inj rest
+      rw [run, Std.bind_ok]; rfl
 
-/-- What the two public wake reads answer at a state: the deadline of the
-joined layers, its four sources, and both answers at every timestamp. -/
-structure PublicWakeObserved (s : ifaceOn! lm im) (ss : Socks) : Prop where
-  wake : ∃ wake,
-    (∀ (control : Control) (joined : Layers), RelatedByRows TcpRows s ss control joined →
-      ifaceWake TcpMem UdpMem lm im joined = ok wake) ∧
-    PublicWakeSelected tcp udp s ss wake ∧
-    ∀ timestamp, PublicWakeReads tcp udp s ss timestamp wake
-
-/-- The observation from the two idle facts and the deadlines of the layers. -/
-theorem public_wake_observed {s : ifaceOn! lm im} {ss : Socks} (ready : PublicWakeReady tcp udp ss)
-    (wakes : ∃ lower tcpWake udpWake, Stack.lower_wake lm.mem im.mem s.stack = ok lower ∧ tcpHostWake tcp ss = ok tcpWake ∧
-      udpLayerWake udp ss = ok udpWake) : PublicWakeObserved tcp udp s ss := by
-  obtain ⟨lower, tcpWake, udpWake, lowerRead, tcpRead, udpRead⟩ := wakes
-  have at_ {control : Control} {joined : Layers} (related : RelatedByRows TcpRows s ss control joined) :=
-    public_wake_selected tcp udp related ready lowerRead tcpRead udpRead
-  have self : RelatedByRows TcpRows s ss initControl (joinedView s ss initControl) := ⟨.refl _ _, rfl⟩
-  obtain ⟨wake, joinedWake, selected⟩ := at_ self
-  refine ⟨wake, fun control joined related => ?_, selected, fun timestamp =>
-    public_wake_reads_of_joined tcp udp self ready joinedWake timestamp⟩
-  obtain ⟨other, read, from_⟩ := at_ related
-  obtain ⟨⟨_, _, _, _, l1, t1, u1, _, _, v1⟩⟩ := selected
-  obtain ⟨⟨_, _, _, _, l2, t2, u2, _, _, v2⟩⟩ := from_
-  obtain rfl := Library.ok_inj (l1.symm.trans l2)
-  obtain rfl := Library.ok_inj (t1.symm.trans t2)
-  obtain rfl := Library.ok_inj (u1.symm.trans u2)
-  rw [read, UScalar.eq_of_val_eq (v2.trans v1.symm)]
+#print axioms public_wake_observed
 
 end StackGlue.Poll

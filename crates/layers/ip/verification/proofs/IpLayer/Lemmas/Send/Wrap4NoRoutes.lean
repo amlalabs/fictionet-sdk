@@ -1,3 +1,4 @@
+import IpLayer.Effect.Ip.Wrap
 import IpLayer.Lemmas.Queue.Front
 import IpLayer.Lemmas.SpecFields.WholeAnyIds4
 import IpLayer.Lemmas.Host.StaticRouteSelection
@@ -129,7 +130,8 @@ theorem wrap4_writes
   rw [← show floorHeld = IpLayerPmtu.floorHeld4 entries base.path_mtu_entries.1.val dst base.now
     base.config.path_mtu_expiry_ms.1 from floor] at select
   refine ⟨last, until_, ?_, hops, ?_⟩
-  · unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
+  · refine IpLayerTop.wrap_iff.mpr ⟨_, rfl, ?_⟩
+    unfold Host.wrap
     rw [call_time_eq, bind_ok, clock, bind_ok]
     refine (congrArg (Std.bind · _) (?_ :
       _ = ok (ip.host.config, rq.hop_limit.getD ip.host.config.hop_limit))).trans ?_
@@ -377,7 +379,8 @@ theorem wrap6_no_routes
               hop_limit := rq.hop_limit.getD c.hop_limit, source := src128, destination := dst128 } >>=
         fun (_, out1) => ok ({ hBase with last6 := (a, b, c0), last6_until := hBase.last6_until }, out1)) = _
     rw [hw, bind_tc_ok]
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
+  refine IpLayerTop.wrap_iff.mpr ⟨{ hBase with last6 := last6_new }, rfl, ?_⟩
+  unfold Host.wrap
   rw [call_time_eq, bind_ok, heff_ok, bind_ok]
   cases hhl : rq.hop_limit with
   | none =>
@@ -386,19 +389,17 @@ theorem wrap6_no_routes
     have hwrap6' : wrap6 mem hBase rq.tos rq.protocol c.hop_limit sa da out =
         ok ({ hBase with last6 := last6_new }, out') := by simpa [hhl] using hwrap6
     change ((if (s.host.routes6_len != 0#usize) = true then Host.set_now mem hBase (callNow now) else ok hBase) >>=
-      fun host1 => wrap6 mem host1 rq.tos rq.protocol s.host.config.hop_limit sa da out >>=
-        fun (host2, out1) => ok ({ s with host := host2 }, out1)) = _
+      fun host1 => wrap6 mem host1 rq.tos rq.protocol s.host.config.hop_limit sa da out) = _
     rw [hne6]; simp only [Bool.false_eq_true, ↓reduceIte, bind_tc_ok]
-    rw [hhl_eq, hwrap6', bind_tc_ok]
+    rw [hhl_eq, hwrap6']
   | some h =>
     simp only [bind_ok, hsrc_eq, hdst_eq]
     have hwrap6' : wrap6 mem hBase rq.tos rq.protocol h sa da out =
         ok ({ hBase with last6 := last6_new }, out') := by simpa [hhl] using hwrap6
     change ((if (s.host.routes6_len != 0#usize) = true then Host.set_now mem hBase (callNow now) else ok hBase) >>=
-      fun host1 => wrap6 mem host1 rq.tos rq.protocol h sa da out >>=
-        fun (host2, out1) => ok ({ s with host := host2 }, out1)) = _
+      fun host1 => wrap6 mem host1 rq.tos rq.protocol h sa da out) = _
     rw [hne6]; simp only [Bool.false_eq_true, ↓reduceIte, bind_tc_ok]
-    rw [hwrap6', bind_tc_ok]
+    rw [hwrap6']
 
 /-! ## Master UNCONDITIONAL specification for `Ip.header`, `Ip.want`, and `Ip.wrap` -/
 

@@ -37,23 +37,17 @@ theorem arrive_icmp6 {c₀ : Config} {h : Hosted}
   rw [ran, bind_ok] at run
   have none_ : ({ q with owed := q.owed ++ [] } : Whole.State) = q := by simp
   refine ⟨a, { s1 with host }, { st with q }, _, .icmp6 (callNow now).val (wire p.val) group out act [], none, run,
-    quiet.answered (host' := host) at1 redirect idle message accepted nofun (by rw [none_]; exact step) (fun request => ?_)
-      (by simp) (by rw [none_]; exact quiet.left) rfl rfl time, by simp, ?_⟩
-  · obtain ⟨position, here, -, -, _, _, _, _, means⟩ := request
-    cases accepted.2.2.symm.trans here
-    obtain ⟨type, long⟩ := type_of_meaning means
-    refine absurd ?_ other
-    simpa [icmpType, byteAt, slice, List.getElem?_take, List.getElem?_drop,
-      show 0 < limit6 (wire p.val) - offset.val by simp [slice] at long; omega] using type
-  · cases a with
-    | Done => cases told; exact .inl ⟨rfl, .inr ⟨act, rfl⟩⟩
-    | Up above =>
-      rcases above with (⟨protocol, d⟩ | ⟨protocol, e⟩) | _
-      · cases out with
-        | transport => obtain ⟨up, -⟩ := step; cases act <;> first | exact up.elim | cases up
-        | _ => exact told.elim
-      · exact .inr ⟨protocol, e, out, act, rfl, told, rfl⟩
-      · exact told.elim
-    | Held | Refused _ => exact told.elim
+    quiet.answered (host' := host) at1 redirect idle message accepted nofun (by rw [none_]; exact step)
+      (fun request => (accepted.not_echo other request).elim) (by simp) (by rw [none_]; exact quiet.left) rfl rfl time, by simp, ?_⟩
+  cases a with
+  | Done => cases told; exact .inl ⟨rfl, .inr ⟨act, rfl⟩⟩
+  | Up above =>
+    rcases above with (⟨protocol, d⟩ | ⟨protocol, e⟩) | _
+    · cases out with
+      | transport => obtain ⟨up, -⟩ := step; cases act <;> first | exact up.elim | cases up
+      | _ => exact told.elim
+    · exact .inr ⟨protocol, e, out, act, rfl, told, rfl⟩
+    · exact told.elim
+  | Held | Refused _ => exact told.elim
 
 end IpLayerTop

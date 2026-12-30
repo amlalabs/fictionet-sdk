@@ -3,10 +3,14 @@ import StackProofs.Top.Glue.PollReturnsRoom
 import StackProofs.Top.Glue.PollReturnsUnitSends
 import StackProofs.Top.Glue.PollReturnsUnitCarried
 import StackProofs.Effect.Stack.SyncLinkDue
+import StackProofs.Effect.Tx.TxIpHeader
+import StackProofs.Top.Glue.PollReturnsInsideSearch
+import IpLayer.Top.Inside.HeaderSize
 
 /-! # The parts that both transport steps share
 
-IP's answer as the stack reads it, where a Link without IPv6 turns a ready header into a refusal;
+IP's answer as the stack reads it, where a Link without IPv6 turns a ready header into a refusal; the header of a
+packet that stays inside the host;
 the deadline read again; and the lengths of a frame on Ethernet. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -85,6 +89,27 @@ theorem eth_lengths (b : PublicBase p) (small : b.mtu.val ≤ 65535) {header uni
     rw [totalIs]
     omega
 
+/-- **The stack finds out whether a packet stays inside the host, and with which header.** `outside` is the answer about a packet
+for the link. -/
+theorem LowerAt.header_found {s : stackOn! p.link p.ip} (at_ : LowerAt m s) (rq : fictionet_interface_datagrams.IpSend U32 Unit)
+    {outside : StackEffect.Tx.HeaderAnswer} :
+    ∃ home answer, StackEffect.Tx.HeaderFound s rq (ok outside) home answer := by
+  obtain ⟨_, _, _, _, _, _, unified⟩ := at_.ip
+  obtain ⟨-, header, inside⟩ := unified.inv.routed.inside_answers rq
+  obtain ⟨home, turned⟩ := turns_back_returns unified.routedAt rq.destination
+  cases home with
+  | false => exact ⟨false, _, .leaves rfl turned⟩
+  | true => exact ⟨true, header, .stays inside turned⟩
+
+/-- The length of a packet that stays inside the host. -/
+theorem inside_total {s : stackOn! p.link p.ip} {rq : fictionet_interface_datagrams.IpSend U32 Unit} {head} {len : Usize}
+    (inside : fictionet_layer_ip.Host.header_local (ipMem p.ip) s.ip.host rq = ok (.Now head))
+    (size : len.val = rq.payload.val) : ∃ total, head.len + len = ok total := by
+  have whole := (IpLayerTop.header_local_size inside).whole
+  obtain ⟨total, adds, -⟩ := Library.ok_of_spec (Usize.add_spec (x := head.len) (y := len) (by scalar_tac))
+  exact ⟨total, adds⟩
+
+#print axioms LowerAt.header_found
 #print axioms IpCarries.stack_header
 #print axioms eth_lengths
 

@@ -1,3 +1,5 @@
+import StackProofs.Top.Accept.PathLeaves
+import StackProofs.Top.Accept.AtRest
 import StackProofs.Top.Accept.DatagramAtRest
 import StackProofs.Top.Accept.LinkOctets
 import StackProofs.Top.Accept.PutOffByRecords
@@ -30,18 +32,19 @@ theorem datagrams_left4_any_ip (stood : Stood codeOffsets s n state m g r) (rest
   obtain ⟨t, at_, small⟩ := time_of_ms clock
   have rested : AtRest state t.val := at_.symm ▸ rest
   have reached := stood.with_.reached
+  have leaves := (stood.datagram_leaves rested small head).resolve_right fun ⟨⟨_, six⟩, _⟩ => nomatch to_.symm.trans six
   obtain ⟨timer, routes⟩ := rested.lower_waits reached stood.with_.table.ready stood.link small
   have path := (stood.with_.datagram_path_waits stood.datagramPaths rested head).taken4 source destination from_ to_ named
   obtain ⟨takes, hop, goes, waitingHop⟩ := path view reads unheld
   have same := routes.taking4 reads reached.lower.ready.ipClock rested.clock source destination 0#u8
   have asked := (waitingHop.resolve_right (stood.link.over ▸ nofun)).later reached.lower.ready.linkClock timer
-  have duty := still_asked stood rested asked
+  have duty := still_asked stood (stood.lower rested) asked
   obtain ⟨_, _, _, _, _, st, recorded⟩ := reached.ipRel.1
   have now_ {P : IpEvolvedState → Prop} (holds : P st) : IpNow s r P := by
     refine ⟨st, ?_, holds⟩
     unfold ipStart
     rw [stood.with_.holds.ip, stood.with_.records.ipLog]
-    exact (recorded.control reached.covered).control.any_start
+    exact (recorded.control.reasons reached.covered).control.any_start
   let atClock := { view.toIpAdmissionView with stored := t }
   obtain ⟨anyIp, addresses, routes4⟩ := recorded.reads_state reads
   have taken : st.takes4 t source = true :=
@@ -57,7 +60,7 @@ theorem datagrams_left4_any_ip (stood : Stood codeOffsets s n state m g r) (rest
   refine ⟨by rw [from_]; rfl, ?_, natBytes 4 hop.val, ?_, ?_⟩
   · rw [from_, ipAddrOf_v4]
     exact now_ (by simpa [natBytes] using notHeld)
-  · refine now_ ⟨t, source, destination, at_, ?_, ?_, taken, ?_⟩
+  · refine now_ ⟨fun keeps => leaves (now_ (at_ ▸ keeps)), t, source, destination, at_, ?_, ?_, taken, ?_⟩
     · rw [from_, valueOf, AddressOctets.u32_from_to]
     · rw [to_, valueOf, AddressOctets.u32_from_to]
     · rw [← at_, from_, to_, ipAddrOf_v4, ipAddrOf_v4]

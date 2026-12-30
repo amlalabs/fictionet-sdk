@@ -26,12 +26,11 @@ theorem PublicLowerReached.linkStage (at_ : PublicLowerReached p before m) :
   rw [(callNow_eq_of_le_max_instant_ms at_.maxTime).2] at early
   exact ⟨target, early, staged.link⟩
 
-/-- The clock IP moves to is the one of a call at the stack's time. -/
+/-- The clock IP moves to is the time of a call at the stack's. -/
 theorem PublicLowerReached.clocked_now (at_ : PublicLowerReached p before m) :
-    (clocked before.stack).ip.host.now.val = m.ipRules.clock m.ipLog before.stack.last_now := by
-  obtain ⟨_, _, _, _, _, _, atSt⟩ := at_.lower.ip
-  rw [StackGlue.Poll.clocked_now, show before.stack.ip.host.now.val = _ from atSt.now_eq, callNow_val, Nat.max_comm]
-  rfl
+    (clocked before.stack).ip.host.now.val = callTime before.stack.last_now := by
+  rw [StackGlue.Poll.clocked_now, callNow_val]
+  exact Nat.max_eq_right (at_.lower.elim (·.clock) (·.clock))
 
 /-- On Ethernet the clock of a direct call of Link is the stack's. -/
 theorem PublicLowerReached.ethernet_clock (at_ : PublicLowerReached p before m)
@@ -47,7 +46,7 @@ theorem PublicLowerReached.settings_stamped (at_ : PublicLowerReached p before m
     (starts : RequestsPutOff m.base.linkCfg (m.linkRules.clock m.linkLog T) m.linkLog link)
     (timed : ∀ e ∈ ip, ∀ t, m.ipRules.time e = some t → t = (clocked before.stack).ip.host.now.val)
     (at_time : T = before.stack.last_now := by rfl) :
-    Stamped m.linkRules m.linkLog T n.linkLog ∧ Stamped m.ipRules m.ipLog T n.ipLog := by
+    Stamped m.linkRules m.linkLog T n.linkLog ∧ PublicIpAt m T n.ipLog := by
   cases at_time
   obtain ⟨_, _, stage⟩ := at_.linkStage
   obtain ⟨_, _, stage'⟩ := after.linkStage
@@ -59,8 +58,10 @@ theorem PublicLowerReached.settings_stamped (at_ : PublicLowerReached p before m
   rw [base, linkLog] at linkRel'
   rw [base, ipLog] at ipRel'
   rw [linkLog, ipLog]
+  have at_time : m.ipRules.At (callTime before.stack.last_now) ip := fun e inside t time =>
+    (timed e inside t time).trans at_.clocked_now
   exact ⟨m.base.settings_stamped linkRel linkRel' settings starts,
-    (at_.lower.ip.calledInTime ipRel' fun e inside t is => (timed e inside t is).trans at_.clocked_now).stamped⟩
+    .call at_time (ipOwnClock_onTime.1 (at_.lower.ip.calledInTime ipRel' at_time).onTime)⟩
 
 #print axioms PublicLowerReached.settings_stamped
 

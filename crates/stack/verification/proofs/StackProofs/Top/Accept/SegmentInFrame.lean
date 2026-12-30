@@ -62,7 +62,7 @@ theorem CarriesUnit.shows_syn {medium : fictionet_layer_link.Medium} {request : 
     flag, number.symm⟩
   cases remote : flow.remote.address <;>
     simp only [remote, isV6, Bool.false_eq_true, ↓reduceIte, octetsOf] at header typed ⊢
-  · obtain ⟨version, -, protocol, source, destination⟩ := header
+  · obtain ⟨version, -, protocol, -, source, destination⟩ := header
     have := congrArg List.length destination
     simp at this
     rw [field_append _ (by omega), field_append _ (by omega)]
@@ -92,7 +92,7 @@ theorem CarriesUnit.shows_first {medium : fictionet_layer_link.Medium} {request 
   rw [text] at some_ first
   rw [protocol, tcpToAddr_inj from_, tcpToAddr_inj to_, four] at header
   rw [tcpToAddr_inj to_, four] at typed inside
-  obtain ⟨version, whole, protocol, source_, destination_⟩ := header
+  obtain ⟨version, whole, protocol, -, source_, destination_⟩ := header
   have own : (packet ++ List.replicate n 0#u8).take (word (packet ++ List.replicate n 0#u8) 2) = packet := by
     rw [word, octet_zeros, octet_zeros, ← word, whole, List.take_left]
   unfold CarriesFirst

@@ -58,7 +58,7 @@ theorem datagram_waits_at_rest (stood : Stood codeOffsets s n state m g r) {from
   obtain ⟨a, goesFrom, has⟩ := source
   unfold GoesFrom at goesFrom
   rcases datagrams_at_rest stood rest slot x others first with
-    ⟨b, chosen, waits⟩ | under | ⟨six, zero, -, none_⟩ | ⟨-, unheld, _, ⟨_, _, _, source, _, _, is_, _, takes, _⟩, _⟩
+    ⟨b, chosen, waits⟩ | under | ⟨six, zero, -, none_⟩ | ⟨-, unheld, _, ⟨_, _, -, _, source, _, _, is_, _, takes, _⟩, _⟩
   · refine ⟨_, waits, fun other goesOther c fromC hasC => ?_⟩
     have goesB := goes b chosen
     have goesC := goes c fromC hasC

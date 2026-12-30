@@ -65,7 +65,7 @@ theorem full_echoed (sources : fictionet_layer_link.Sources) (ports : entropy.Po
     mintedServer, mintedClient, syn := p1.synFrame, synAck := p2.synAckFrame, ack := p3.ackFrame, accepted
     setIpAddrs := began.setIpAddrs, adds := began.adds, addServer := began.addServer, addClient := began.addClient
     listen := began.listen, connect := began.connect, poll₁ := began.first.symm.trans p1.poll1
-    poll₂ := p2.poll2, poll₃ := p3.poll3, poll₄ := p4.polled.poll4, status }
+    poll₂ := p2.poll2, poll₃ := p3.poll3, poll₄ := turns_unspent p3.iface3Turns ▸ p4.polled.poll4, status }
   obtain ⟨_, _, serverRun, clientRun, _, one, received, two_, app, _, _, _, _, third, _, last, _, release, ⟨plan⟩, ⟨run⟩⟩ :=
     bare_ip_loopback_tcp_echo_exchange_after_established_with_close_reuse p3 p4 scratch scratchFits out outFits
   obtain ⟨ended_, facts, listens⟩ := released_end (spare := none) run plan mintedServer mintedClient serverPort none
@@ -176,7 +176,7 @@ theorem rearmed_echoed (sources : fictionet_layer_link.Sources) (ports : entropy
     mintedServer, mintedClient, syn := h.first.synFrame, synAck := h.second.synAckFrame, ack := h.third.ackFrame, accepted
     setIpAddrs := began.setIpAddrs, adds := began.adds, addServer := began.addServer, addClient := began.addClient
     listen := began.listen, connect := began.connect, poll₁ := began.first.symm.trans h.first.poll1
-    poll₂ := h.second.poll2, poll₃ := h.third.poll3, poll₄ := h.established.polled.poll4, status }
+    poll₂ := h.second.poll2, poll₃ := h.third.poll3, poll₄ := turns_unspent h.third.iface3Turns ▸ h.established.polled.poll4, status }
   obtain ⟨after, fresh, listening, _, _, accept, continuity, listens, serverRun, clientRun, _, one, received, two_, app, _, _, _, _,
     third, _, last, _, release, ⟨plan⟩, ⟨run⟩⟩ :=
     bare_ip_loopback_tcp_echo_exchange_after_rearm_with_close_reuse h serverNonzero distinct scratch scratchFits out outFits

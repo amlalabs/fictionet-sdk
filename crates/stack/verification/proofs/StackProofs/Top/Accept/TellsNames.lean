@@ -4,7 +4,8 @@ import StackProofs.Acceptance.Tells
 
 Only `add_udp`, a bind and a close that answer yes change which UDP sockets the program holds, or the port
 and the address it knows of one (`Tells.sameUdpNames`). Only they and the SENDs change a datagram it placed
-(`Tells.sameDrafts`), and only they and the permission's own calls a permission (`Tells.samePermits`). -/
+(`Tells.sameDrafts`), and only they and the permission's own calls a permission (`Tells.samePermits`). A datagram that stands
+placed after a call that gave no room for it stood there before (`Tells.draft_was`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -171,5 +172,50 @@ theorem Tells.samePermits {step : Step} (tells : Tells o s r more g told step) (
 #print axioms Tells.sameUdpNames
 #print axioms Tells.sameDrafts
 #print axioms Tells.samePermits
+
+/-- What the call placed no datagram for had it before. -/
+theorem Tells.draft_was {one : Step} (tells : Tells o s r more g told one) {h : sockets.UdpHandle}
+    {placed : List U8 × sockets.udp.UdpTo} (some_ : told.draft h = some placed)
+    (no : ∀ len to_ octets, one.call ≠ .udpRoom h len to_ (.Ok octets)) :
+    g.draft h = some placed ∧ told.drafted h = g.drafted h := by
+  have other {k : sockets.UdpHandle} (some_ : put g.draft k none h = some placed) : g.draft h = some placed := by
+    unfold put at some_
+    split at some_ <;> [cases some_; exact some_]
+  cases renamed : renames one.call with
+  | true =>
+    have udp := tells.2.1
+    rcases renames_cases renamed with ⟨_, is⟩ | ⟨_, _, is⟩ | ⟨_, is⟩ <;> rw [is] at udp
+    · obtain ⟨-, -, -, -, -, rfl⟩ := udp; exact ⟨other some_, rfl⟩
+    · obtain ⟨-, -, -, _, _, -, -, -, -, -, rfl⟩ := udp; exact ⟨some_, rfl⟩
+    · obtain ⟨-, -, rfl, -⟩ := udp; exact ⟨other some_, rfl⟩
+  | false =>
+    cases send : onUdpSend one.call with
+    | false =>
+      obtain ⟨draft, drafted⟩ := tells.sameDrafts renamed send
+      exact ⟨draft ▸ some_, by rw [drafted]⟩
+    | true =>
+      have udp := tells.2.1
+      generalize one.call = said at udp send no
+      cases said with
+      | udpSend _ _ _ answer =>
+        cases answer with
+        | Ok _ => obtain ⟨-, rfl, -⟩ := udp; exact ⟨other some_, rfl⟩
+        | Err _ => obtain ⟨-, -, rfl | rfl, -⟩ := udp <;> [exact ⟨some_, rfl⟩; exact ⟨other some_, rfl⟩]
+      | udpWritten _ answer =>
+        cases answer with
+        | Ok _ => obtain ⟨-, rfl, -⟩ := udp; exact ⟨other some_, rfl⟩
+        | Err _ => obtain ⟨-, -, rfl, -⟩ := udp; exact ⟨other some_, rfl⟩
+      | udpRoomGivenUp _ answer =>
+        cases answer with
+        | Ok _ => obtain ⟨-, -, -, rfl⟩ := udp; exact ⟨other some_, rfl⟩
+        | Err _ => obtain ⟨-, -, -, rfl⟩ := udp; exact ⟨some_, rfl⟩
+      | udpRoom k len to_ answer =>
+        cases answer with
+        | Err _ => obtain ⟨-, -, rfl | rfl, -⟩ := udp <;> [exact ⟨some_, rfl⟩; exact ⟨other some_, rfl⟩]
+        | Ok written =>
+          obtain ⟨-, -, -, -, rfl⟩ := udp
+          have is : h ≠ k := by rintro rfl; exact no _ _ _ rfl
+          exact ⟨by simpa [put, is] using some_, by simp [put, is]⟩
+      | _ => cases send
 
 end StackAccept

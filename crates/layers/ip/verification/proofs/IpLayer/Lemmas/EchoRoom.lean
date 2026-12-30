@@ -39,7 +39,7 @@ theorem echo_room_spec
     (inv : IpInv mem c e4 e6 g4 g6 s q) (clock : now.val = s.host.now.val) :
     ∃ ring drops rest, EchoRoom mem c e4 e6 g4 g6 s q now ring drops rest := by
   by_cases full : s.host.icmp.len >= s.host.icmp.count
-  · obtain ⟨settled⟩ := settle_owed_drops_spec mem inv.memLaws c e4 e6 g4 g6 s q now now.val inv
+  · obtain ⟨settled⟩ := settle_owed_drops_spec mem c e4 e6 g4 g6 s q now now.val inv
     have kept : settled.clock = s.host.now := by
       by_cases none_ : settled.drops = []
       · exact settled.none_dropped none_
@@ -55,7 +55,7 @@ theorem echo_room_spec
     obtain ⟨p4, pp, hp4, hpp⟩ : ∃ p4 pp, qa.pmtu4 = p4 ∧ qa.paths.paths = pp := ⟨_, _, rfl, rfl⟩
     rw [hp4, hpp] at shape
     subst shape
-    obtain ⟨at_now⟩ := settle_owed_spec mem inv.memLaws c e4 e6 g4 g6 s _ now now.val aged.inv
+    obtain ⟨at_now⟩ := settle_owed_spec mem c e4 e6 g4 g6 s _ now now.val aged.inv
       (fun _ => by show now.val = max now.val s.host.now.val; omega)
     have ring_eq : at_now.ring = settled.ring :=
       congrArg Host.icmp (Library.ok_inj (at_now.run.symm.trans settled.run))
@@ -68,9 +68,8 @@ theorem echo_room_spec
     refine ⟨settled.ring, settled.drops, settled.state.owed,
       { run := by rw [ite_eq_left full, settled.run, kept]
         stale :=
-          { owed := settled.settled.owedEq
-            long := settled.settled.dropsOutgrown
-            stops := fun _ => (at_now.fitted trivial).counting at_now.settled.stateEq left_eq rfl paths_eq rfl
+          { went := settled.settled.went
+            stops := fun _ => left_eq ▸ (at_now.settled.stateEq ▸ at_now.fitted trivial).counting paths_eq rfl
             full := fun _ => by
               have least : s.host.icmp.count.val ≤ s.host.icmp.len.val := full
               omega }

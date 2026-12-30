@@ -82,7 +82,7 @@ private theorem icmp.Icmp.drop_unfitting_count
     out.2.count = q.count :=
   (icmp.Icmp.drop_unfitting_dimensions mem q pmtu6 link clock out cost run).2.2
 
-private theorem Host.tick_queue_count
+theorem Host.tick_queue_count
     {host out : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now t cost}
     (run : (Host.tick mem host now).run = ok ((t, out), cost)) :
     out.icmp.count = host.icmp.count := by
@@ -114,6 +114,20 @@ theorem Host.room_for_error_keeps_capacity
   · exact ⟨rfl, fits⟩
   · exact Host.settle_owed_keeps_capacity fits settled
 
+theorem v4.reply_to_keeps_capacity
+    {host out : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {ends hop message data cost}
+    (fits : host.icmp.len.val ≤ host.icmp.count.val)
+    (run : (v4.reply_to mem host ends hop message data).run = ok (out, cost)) :
+    out.icmp.count = host.icmp.count ∧ out.icmp.len.val ≤ host.icmp.count.val := by
+  unfold v4.reply_to at run
+  run_walk run
+  all_goals rw [(Counted.run_pure_ok run).1]
+  all_goals
+    first
+    | exact icmp.Icmp.slot_back_keeps_capacity (mem := mem) fits (by assumption) _
+    | have pushed := (by assumption : (icmp.Icmp.push_fragmented mem _ _ _ _ _).run = ok (_, _))
+      exact icmp.Icmp.push_fragmented_after_slot_keeps_capacity fits (by assumption) pushed
+
 theorem v4.send_keeps_capacity
     {host out : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {ends message data cost}
     (fits : host.icmp.len.val ≤ host.icmp.count.val)
@@ -121,13 +135,8 @@ theorem v4.send_keeps_capacity
     out.icmp.count = host.icmp.count ∧ out.icmp.len.val ≤ host.icmp.count.val := by
   unfold v4.send at run
   run_walk run
-  all_goals rw [(Counted.run_pure_ok run).1]
-  all_goals
-    first
-    | exact ⟨rfl, fits⟩
-    | exact icmp.Icmp.slot_back_keeps_capacity (mem := mem) fits (by assumption) _
-    | have pushed := (by assumption : (icmp.Icmp.push_fragmented mem _ _ _ _ _).run = ok (_, _))
-      exact icmp.Icmp.push_fragmented_after_slot_keeps_capacity fits (by assumption) pushed
+  · rw [(Counted.run_pure_ok run).1]; exact ⟨rfl, fits⟩
+  · exact v4.reply_to_keeps_capacity fits run
 
 theorem v6.send_keeps_capacity
     {host out : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {ends message data cost}

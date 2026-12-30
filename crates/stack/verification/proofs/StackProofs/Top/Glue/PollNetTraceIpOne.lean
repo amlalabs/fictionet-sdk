@@ -242,11 +242,10 @@ theorem UntilBlockedSteps.one {s : p.State} {before : Bool} {a b : List (IpStepM
     (x : UntilBlockedSteps p isIp udpEmpty tcpIdle now s before a)
     (y : UntilBlockedSteps p isIp udpEmpty tcpIdle now s before b) : a = b := by
   cases x with
-  | full drained made ended =>
+  | full drained made =>
     cases y with
-    | full drained' made' ended' =>
+    | full drained' made' =>
       obtain ⟨_, rfl, rfl, rfl⟩ := drained_one drained drained'
-      cases Library.ok_inj (ended.symm.trans ended')
       rw [made.one made']
     | ready drained' => cases (drained_one drained drained').1
   | ready drained made then_ =>
@@ -276,11 +275,11 @@ theorem until_blocked_one {s out out' : p.State} {before changed changed' : Bool
     (y : UntilBlockedRun p.driver now p.tcp p.udp isIp udpEmpty tcpIdle s before out' changed' ended') :
     out = out' ∧ changed = changed' ∧ ended = ended' := by
   cases x with
-  | full drained ran =>
+  | full drained =>
     cases y with
-    | full drained' ran' =>
+    | full drained' =>
       obtain ⟨_, rfl, rfl, rfl⟩ := drained_one drained drained'
-      cases Library.ok_inj (ran.symm.trans ran'); exact ⟨rfl, rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl⟩
     | ready drained' => cases (drained_one drained drained').1
   | ready drained turns =>
     cases y with
@@ -311,8 +310,9 @@ theorem EgressQueueChoice.one {s : p.State} {idle idle' : Bool} (x : EgressQueue
 theorem PhaseSteps.one {s : p.State} {before : Bool} {a b : List (IpStepMade p.ip p.TransportTurn)}
     (x : PhaseSteps p isIp udpEmpty tcpIdle now s before a) (y : PhaseSteps p isIp udpEmpty tcpIdle now s before b) :
     a = b := by
-  obtain ⟨_, _, _, _, _, _, _, run, first, settled, calls, rfl⟩ := x
-  obtain ⟨_, _, _, _, _, _, _, run', first', settled', calls', rfl⟩ := y
+  obtain ⟨_, _, _, _, _, _, _, _, ⟨call⟩, run, first, settled, calls, rfl⟩ := x
+  obtain ⟨_, _, _, _, _, _, _, _, ⟨call'⟩, run', first', settled', calls', rfl⟩ := y
+  cases Library.ok_inj (call.symm.trans call')
   obtain ⟨rfl, rfl, rfl⟩ := until_blocked_one run run'
   obtain rfl := (Library.ok_pair_inj (settled.symm.trans settled')).2
   rw [first.one first', Library.ok_inj (calls.symm.trans calls')]

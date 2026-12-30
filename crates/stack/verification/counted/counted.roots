@@ -15,4 +15,7 @@ fictionet_stack.install_routes
 fictionet_stack.install_routes_loop0
 fictionet_stack.install_routes_loop1
 fictionet_stack.kept_addrs4_loop
+fictionet_stack.tx.Stack.deliver_local_scratch
+fictionet_stack.tx.Stack.owes_inside
 fictionet_stack.tx.Stack.prepare_ip
+fictionet_stack.tx.Stack.settle_inside

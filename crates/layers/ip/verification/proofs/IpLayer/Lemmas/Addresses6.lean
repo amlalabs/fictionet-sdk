@@ -30,4 +30,15 @@ theorem destination6_eq (P : List UInt8) (h : 40 ≤ P.length) :
     destination6 P = natBytes 16 (v6Dst P) :=
   slice_natBytes16 P 24 (by omega)
 
+/-- The two readings of the traffic class agree where it is zero. -/
+theorem trafficClass6_of_v6TrafficClass_zero (b : Bytes) (htc : v6TrafficClass b = 0) :
+    trafficClass6 b = 0 := by
+  unfold trafficClass6
+  unfold v6TrafficClass be16 at htc
+  have hbe : beNat b 0 2 = byteAt b 0 * 256 + byteAt b 1 := by simp [beNat, List.range_succ]
+  rw [hbe] at htc
+  have h0 : byteAt b 0 < 256 := by unfold byteAt; cases b[0]? with | none => simp | some x => simpa using x.toNat_lt
+  have h1 : byteAt b 1 < 256 := by unfold byteAt; cases b[1]? with | none => simp | some x => simpa using x.toNat_lt
+  omega
+
 end IpLayerV6

@@ -15,6 +15,8 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
+variable {apart : Prop}
+
 variable {im : IpMemory}
 
 theorem ipNativeUnifiedRel_header_totality
@@ -48,10 +50,10 @@ theorem ipNativeUnifiedRel_want_quiet
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState im} {l₀ l : List IpNativeRoutedEv} {h : List IpEv}
     (now : U64) (rq : IpSend U32 Unit)
-    (rel : IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h) :
-    let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
+    (rel : IpQuietFrom apart (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h) :
+    let r := ipOwnClockRfc c₀ e4₀ g4 g6 six₀
     ∃ s' es, (ipTakes im).LayerInst.want s now rq = ok s' ∧
-      IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s' (l ++ es) h ∧
+      IpQuietFrom apart (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s' (l ++ es) h ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
   obtain ⟨o, decision, _⟩ := ipNativeUnifiedRel_header_decision rq rel.1
   obtain ⟨s', es, wanted, reached, atTime, onTime⟩ :=
@@ -64,7 +66,7 @@ theorem ipNativeUnifiedRel_want
     {s : StackDriven.IpState im} {l : List IpNativeRoutedEv} {h : List IpEv}
     (now : U64) (rq : IpSend U32 Unit)
     (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
-    let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
+    let r := ipOwnClockRfc c₀ e4₀ g4 g6 six₀
     ∃ s' es, (ipTakes im).LayerInst.want s now rq = ok s' ∧
       IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es) h ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by

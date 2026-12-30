@@ -44,6 +44,27 @@ variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type} {driver : 
   {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
   {start out : EgressState lm im D TM UM TE UE B G C O U P Rows Addr}
 
+private theorem quiet_last {s t : ifaceOn! lm im} {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+    {asked marked changed : Bool} (ran : iface.egress.InterfaceOf.quiet lm.mem im.mem tcp udp s set asked marked = ok
+        ((changed, false), t, set')) :
+    t.stack.lookups = .Last := by
+  obtain ⟨-, is, -⟩ | ⟨-, -, _, -, is, -⟩ | ⟨-, -, -, rfl, -⟩ := StackEffect.quiet_ran ran
+  · cases is
+  · cases is
+  · rfl
+
+private theorem full_last {s t : ifaceOn! lm im} {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+    {marked : Bool} {answer : Bool × Bool} (ran : iface.egress.InterfaceOf.full lm.mem im.mem tcp udp s set marked = ok
+        (answer, t, set')) :
+    t.stack.lookups = .Last := by
+  rw [StackEffect.full_eq] at ran
+  obtain ⟨⟨_, _⟩, told, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
+  cases Library.ok_inj ran
+  split at told
+  · obtain ⟨_, -, -, rfl⟩ := StackEffect.link_took_ran told; rfl
+  · cases Library.ok_inj told; rfl
+
 /-- After a phase that nothing follows the lookups come last. -/
 private theorem settled {ended : EgressEnd} {marked changed : Bool}
     (run : ended.settle tcp udp start marked = ok ((changed, false), out)) : out.ifaceState.stack.lookups = .Last := by
@@ -52,32 +73,30 @@ private theorem settled {ended : EgressEnd} {marked changed : Bool}
   | quiet =>
     obtain ⟨⟨_, _, _⟩, ran, run⟩ := Library.bind_ok_inv run
     cases Library.ok_inj run
-    obtain ⟨-, is, -⟩ | ⟨-, -, _, -, is, -⟩ | ⟨-, -, -, rfl, -⟩ := StackEffect.quiet_ran ran
-    · cases is
-    · cases is
-    · rfl
+    exact quiet_last ran
   | full =>
     obtain ⟨⟨_, _, _⟩, ran, run⟩ := Library.bind_ok_inv run
     cases Library.ok_inj run
-    rw [StackEffect.full_eq] at ran
-    obtain ⟨⟨_, _⟩, told, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
-    cases Library.ok_inj ran
-    split at told
-    · obtain ⟨_, -, -, rfl⟩ := StackEffect.link_took_ran told; rfl
-    · cases Library.ok_inj told; rfl
+    exact full_last ran
+  | spent =>
+    obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
+    split at run
+    · cases Library.ok_inj run
+    · obtain ⟨⟨_, _, _⟩, ran, run⟩ := Library.bind_ok_inv run
+      cases Library.ok_inj run
+      exact full_last ran
 
 theorem _root_.StackGlue.Poll.EgressLoopRun.lookups_over {isIp udpEmpty before changed : Bool}
     (run : EgressLoopRun driver now tcp udp isIp udpEmpty start out before changed) :
     out.ifaceState.stack.lookups = .Last := by
-  obtain ⟨_, _, resume, -, ⟨_, _, _, -, first⟩, rest⟩ := run
+  obtain ⟨_, _, resume, -, ⟨_, _, _, _, -, -, last⟩, rest⟩ := run
   cases resume with
-  | false => cases rest; exact settled first
+  | false => cases rest; exact settled last
   | true =>
     replace rest : ResumeRun driver now tcp udp isIp _ out := rest
-    clear first
+    clear last
     induction rest with
-    | stop _ phase => obtain ⟨_, _, _, -, last⟩ := phase; exact settled last
+    | stop _ phase => obtain ⟨_, _, _, _, -, -, last⟩ := phase; exact settled last
     | again _ _ _ ih => exact ih
 
 end Loop

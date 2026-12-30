@@ -1,18 +1,12 @@
-import StackProofs.Top.Glue.IpWrapReading
 import StackProofs.Top.Glue.PollNetTraceIpUnit
 import StackProofs.Top.Glue.PollNetTraceIpPoll
 import StackProofs.Top.Glue.PollNetTraceIpLowerSent
+import StackProofs.Top.Glue.PollNetTraceIpOwnCalls
 import StackProofs.Top.Glue.PollNetTraceIpTransportAsk
-import StackProofs.Top.Glue.PollNativeIpAdmissionCompletedTable
-import StackProofs.Top.Glue.PollEntryIpAdmittedClockSpec
-import StackProofs.Top.Glue.PollEgressIpClockLeaves
-import LinkLayer.Top.LookupsKept
 
-/-! # What the calls of each step ask of IP, and which send no owed message
+/-! # Which calls send an owed message, and which give IP a unit
 
-An arriving packet asks that the reassemblies have names, and a `wrap` that IP's clock is not past
-the clock it is given. Both are read where the step began. No other call of a poll asks
-anything. Only `emit` sends an owed message, and only a lower step calls it. -/
+Only `emit` sends an owed message, and only a lower step calls it. Only a transport's step gives IP a unit. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open _root_.Ip.Calls (IpMemory)
@@ -28,31 +22,18 @@ variable {im : IpMemory}
 /-- The calls that ask nothing of IP and send nothing. -/
 def IpOp.plain : IpOp → Prop
   | .refused _ | .release _ | .header .. | .want _ | .prepare _ | .unsent _ | .deferredFor _ | .takeFailed6 _
-  | .lowerProgress | .unblocked | .expire | .pathTooBig _ | .pathMtuClock | .acquiring _ | .configure .. => True
+  | .lowerProgress | .unblocked | .settles | .pathTooBig _ | .pathMtuClock | .acquiring _ | .configure .. => True
   | _ => False
 
-/-- What the book asks at a call. No setter but `configure` is a call of a poll. -/
-def IpCallAt.Fits (call : IpCallAt im) : Prop :=
-  match call.op with
-  | .arrive below _ => (∃ packet, below = .Packet packet) → ReasmNamed6 call.before
-  | .wrap .. => call.before.host.now.val ≤ Machines.callTime call.now
-  | .emit .. => True
-  | op => op.plain
-
-/-- It fits and sends nothing. -/
-def IpCallAt.Still (call : IpCallAt im) : Prop := call.Fits ∧ ∀ room written, call.op ≠ .emit room written
-
-theorem IpOp.plain.still {call : IpCallAt im} (plain : call.op.plain) : call.Still := by
-  obtain ⟨op, _, _, _⟩ := call
-  cases op <;> first | exact ⟨plain, by exact nofun⟩ | exact plain.elim
+/-- It sends no owed message. -/
+def IpCallAt.Still (call : IpCallAt im) : Prop := ∀ room written, call.op ≠ .emit room written
 
 /-- Still, and it gives IP no unit. -/
 def IpCallAt.Idle (call : IpCallAt im) : Prop := call.Still ∧ ipCallUnit call = none
 
 theorem IpOp.plain.idle {call : IpCallAt im} (plain : call.op.plain) : call.Idle := by
-  refine ⟨plain.still, ?_⟩
   obtain ⟨op, _, _, _⟩ := call
-  cases op <;> first | rfl | exact plain.elim
+  cases op <;> first | exact plain.elim | exact ⟨nofun, rfl⟩
 
 theorem ipCallsUnits_none {calls : List (IpCallAt im)} (none_ : ∀ call ∈ calls, ipCallUnit call = none) :
     ipCallsUnits calls = [] := List.filterMap_eq_nil_iff.mpr none_
@@ -62,7 +43,7 @@ theorem ipCallsSent_still {calls : List (IpCallAt im)} (still : ∀ call ∈ cal
   induction calls with
   | nil => rfl
   | cons call rest ih =>
-    have quiet := (still call (List.mem_cons_self ..)).2
+    have quiet := still call (List.mem_cons_self ..)
     rw [← ih fun one here => still one (List.mem_cons_of_mem _ here)]
     obtain ⟨op, _, _, _⟩ := call
     cases op <;> first | rfl | exact (quiet _ _ rfl).elim
@@ -91,14 +72,14 @@ theorem heldCalls_plain (made : heldCalls up ip u now = ok calls) : ∀ call ∈
   obtain rfl := Library.ok_inj made
   exact List.forall_mem_cons.mpr ⟨trivial, errorTakenCalls_plain learned⟩
 
-theorem packetCalls_still {packet : fictionet_interface_packets.ToIp (Slice U8)} (named : ReasmNamed6 ip)
+theorem packetCalls_still {packet : fictionet_interface_packets.ToIp (Slice U8)}
     (made : packetCalls up ip u now packet = ok calls) : ∀ call ∈ calls, call.Idle := by
   unfold packetCalls at made
   obtain ⟨_, _, made⟩ := StackEffect.RouteTold.of_run made
   obtain ⟨⟨answer, _⟩, _, made⟩ := Library.bind_ok_inv made
   simp only [uncurry_apply_pair] at made
   have first (after : StackEffect.StackIp im) : (⟨.arrive packet answer, now, ip, after⟩ : IpCallAt im).Idle :=
-    ⟨⟨fun _ => named, by exact nofun⟩, rfl⟩
+    ⟨nofun, rfl⟩
   cases answer with
   | Done | Refused =>
     obtain rfl := Library.ok_inj made
@@ -130,31 +111,29 @@ theorem packetCalls_still {packet : fictionet_interface_packets.ToIp (Slice U8)}
       | some => obtain rfl := List.mem_singleton.mp here; exact IpOp.plain.idle trivial
     · exact (quiet call here).idle
 
-/-- The calls of a frame, where the reassemblies have names. -/
-theorem frameCalls_still {s : stackOn! lm im} {frame : Slice U8} (named : ReasmNamed6 s.ip)
+/-- The calls of a frame. -/
+theorem frameCalls_still {s : stackOn! lm im} {frame : Slice U8}
     (made : frameCalls up s u frame = ok calls) : ∀ call ∈ calls, call.Idle := by
   unfold frameCalls at made
   obtain ⟨⟨answer, _⟩, _, made⟩ := Library.bind_ok_inv made
   simp only [uncurry_apply_pair] at made
   cases answer with
-  | Up => exact packetCalls_still named made
+  | Up => exact packetCalls_still made
   | Done =>
     obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
     obtain rfl := Library.ok_inj made
     intro call here; obtain rfl := List.mem_singleton.mp here; exact IpOp.plain.idle trivial
   | Held | Refused => obtain rfl := Library.ok_inj made; simp
 
-/-- What Link hands up in a pull is no packet, so these arrivals ask nothing. -/
 theorem DrainCalls.still {link : lm.State} (made : DrainCalls up now link ip u calls) :
     ∀ call ∈ calls, call.Idle := by
   induction made with
   | stop => simp
   | taken _ _ _ ih => exact ih
-  | notice pull _ _ _ _ _ ih =>
-    have notice := LinkLayerTop.pull_no_packet pull
+  | notice _ _ _ _ _ _ ih =>
     intro call here
     rcases List.mem_cons.mp here with rfl | here
-    · exact ⟨⟨fun ⟨_, packet⟩ => (notice _ packet).elim, by exact nofun⟩, rfl⟩
+    · exact ⟨nofun, rfl⟩
     rcases List.mem_cons.mp here with rfl | here
     · exact IpOp.plain.idle trivial
     · exact ih call here
@@ -169,87 +148,13 @@ end Receive
 
 section Lower
 
-/-- **Every call of a lower step fits, and gives IP no unit.** -/
-theorem lowerStepCalls_fit {D : Type} {driver : device.Device D} {now : time.Instant} {s : stackOn! lm im} {dev : D}
-    {calls : List (IpCallAt im)} (made : lowerStepCalls driver now s dev = ok calls) : ∀ call ∈ calls, call.Fits ∧ ipCallUnit call = none := by
-  have ipTurn {s : stackOn! lm im} {calls : List (IpCallAt im)} (made : lowerIpCalls s = ok calls) :
-      ∀ call ∈ calls, call.Fits ∧ ipCallUnit call = none := by
-    unfold lowerIpCalls at made
-    obtain ⟨⟨offered, _⟩, _, made⟩ := Library.bind_ok_inv made
-    simp only [uncurry_apply_pair] at made
-    cases offered with
-    | none => obtain rfl := Library.ok_inj made; simp [IpCallAt.Fits, IpOp.plain, ipCallUnit]
-    | some =>
-      obtain ⟨⟨sending, _⟩, _, made⟩ := Library.bind_ok_inv made
-      simp only [uncurry_apply_pair] at made
-      cases sending with
-      | Now => obtain rfl := Library.ok_inj made; simp [IpCallAt.Fits, IpOp.plain, ipCallUnit]
-      | Never =>
-        obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
-        obtain rfl := Library.ok_inj made; simp [IpCallAt.Fits, IpOp.plain, ipCallUnit]
-      | Later =>
-        obtain ⟨⟨step, _⟩, _, made⟩ := Library.bind_ok_inv made
-        simp only [uncurry_apply_pair] at made
-        split at made
-        · obtain ⟨⟨_, _⟩, _, made⟩ := Library.bind_ok_inv made
-          simp only [uncurry_apply_pair] at made
-          obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
-          obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
-          obtain rfl := Library.ok_inj made; simp [IpCallAt.Fits, IpOp.plain, ipCallUnit]
-        · obtain rfl := Library.ok_inj made; simp [IpCallAt.Fits, IpOp.plain, ipCallUnit]
-  have rest {s : stackOn! lm im} {calls : List (IpCallAt im)} (made : lowerRestCalls s = ok calls) :
-      ∀ call ∈ calls, call.Fits ∧ ipCallUnit call = none := by
-    unfold lowerRestCalls at made
-    obtain ⟨due, _, made⟩ := Library.bind_ok_inv made
-    split at made
-    · exact ipTurn made
-    · obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
-      obtain rfl := Library.ok_inj made; simp [IpCallAt.Fits, IpOp.plain, ipCallUnit]
-  have prepare {s : stackOn! lm im} {calls : List (IpCallAt im)} (made : lowerPrepareCalls s = ok calls) :
-      ∀ call ∈ calls, call.Fits ∧ ipCallUnit call = none := by
-    unfold lowerPrepareCalls at made
-    obtain ⟨due, _, made⟩ := Library.bind_ok_inv made
-    split at made
-    · obtain ⟨⟨plan, _⟩, _, made⟩ := Library.bind_ok_inv made
-      simp only [uncurry_apply_pair] at made
-      cases plan with
-      | none => exact rest made
-      | some => obtain rfl := Library.ok_inj made; simp
-    · obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
-      exact rest made
-  have emit {s : stackOn! lm im} {step : tx.LowerStep} {out : Slice U8} {calls : List (IpCallAt im)}
-      (made : lowerEmitCalls s step out = ok calls) : ∀ call ∈ calls, call.Fits ∧ ipCallUnit call = none := by
-    unfold lowerEmitCalls at made
-    cases step <;> dsimp only at made <;> split at made
-    · obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
-      obtain rfl := Library.ok_inj made; simp [IpCallAt.Fits, IpOp.plain, ipCallUnit]
-    · obtain rfl := Library.ok_inj made; simp
-    · obtain ⟨⟨_, _⟩, _, made⟩ := Library.bind_ok_inv made
-      simp only [uncurry_apply_pair] at made
-      obtain ⟨⟨_, _⟩, _, made⟩ := Library.bind_ok_inv made
-      simp only [uncurry_apply_pair] at made
-      obtain rfl := Library.ok_inj made; simp [IpCallAt.Fits, ipCallUnit]
-    · obtain rfl := Library.ok_inj made; simp
-  unfold lowerStepCalls at made
-  obtain ⟨first, prepared, made⟩ := Library.bind_ok_inv made
-  have firstFits := prepare prepared
-  obtain ⟨⟨plan, _⟩, _, made⟩ := Library.bind_ok_inv made
-  simp only [uncurry_apply_pair] at made
-  cases plan with
-  | none => obtain rfl := Library.ok_inj made; exact firstFits
-  | some =>
-    obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
-    obtain ⟨⟨room, _⟩, _, made⟩ := Library.bind_ok_inv made
-    simp only [uncurry_apply_pair] at made
-    cases room with
-    | none => obtain rfl := Library.ok_inj made; exact firstFits
-    | some =>
-      obtain ⟨_, emitted, made⟩ := Library.bind_ok_inv made
-      obtain rfl := Library.ok_inj made
-      intro call here
-      rcases List.mem_append.mp here with here | here
-      · exact firstFits call here
-      · exact emit emitted call here
+/-- **A lower step gives IP no unit.** -/
+theorem lowerStepCalls_no_unit {D : Type} {driver : device.Device D} {now : time.Instant} {s : stackOn! lm im} {dev : D}
+    {calls : List (IpCallAt im)} (made : lowerStepCalls driver now s dev = ok calls) : ∀ call ∈ calls, ipCallUnit call = none := by
+  intro call here
+  have own := (lowerStepCalls_own made call here).2
+  obtain ⟨op, _, _, _⟩ := call
+  cases op <;> first | exact own.elim | rfl
 
 end Lower
 
@@ -257,32 +162,11 @@ section Transport
 
 /-- What a transport asks of IP, at the clock `tick` of the stack. -/
 def IpCallAt.Asks (tick : U64) (call : IpCallAt im) : Prop :=
-  call.now = tick ∧ match call.op with | .header .. | .want _ | .wrap .. => True | _ => False
+  call.now = tick ∧ match call.op with | .header .. | .want _ | .wrap .. | .crosses .. => True | _ => False
 
-/-- A run of such calls fits, and sends nothing, when IP's clock is not past the stack's. -/
-theorem asks_still {tick : U64} (cap : tick.val < U64.max) {calls : List (IpCallAt im)} {ip after : StackEffect.StackIp im}
-    (ran : IpCallsRan calls ip after) (asks : ∀ call ∈ calls, call.Asks tick) (clock : ip.host.now.val ≤ tick.val) :
-    ∀ call ∈ calls, call.Still := by
-  induction ran with
-  | none => simp
-  | @call op now ip middle _ rest one _ ih =>
-    obtain ⟨same, kind⟩ := asks _ (List.mem_cons_self ..)
-    dsimp only at same kind
-    subst same
-    have step : (⟨op, now, ip, middle⟩ : IpCallAt im).Still ∧ middle.host.now.val ≤ now.val := by
-      cases one with
-      | header run =>
-        obtain rfl := ip_header_keeps_ip run
-        exact ⟨IpOp.plain.still trivial, clock⟩
-      | want run => exact ⟨IpOp.plain.still trivial, by rw [ip_want_keeps_now run]; exact clock⟩
-      | wrap run =>
-        exact ⟨⟨by change ip.host.now.val ≤ _; rw [callTime_eq_val_of_lt_max cap]; exact clock, by exact nofun⟩,
-          ip_wrap_clock_le run clock le_rfl⟩
-      | _ => exact kind.elim
-    intro call here
-    rcases List.mem_cons.mp here with rfl | here
-    · exact step.1
-    · exact ih (fun call here => asks call (List.mem_cons_of_mem _ here)) step.2 call here
+theorem IpCallAt.Asks.still {tick : U64} {call : IpCallAt im} (asks : call.Asks tick) : call.Still := by
+  obtain ⟨op, _, _, _⟩ := call
+  cases op <;> first | exact asks.2.elim | exact nofun
 
 private theorem asks_none {tick : U64} : ∀ call ∈ ([] : List (IpCallAt im)), call.Asks tick := by simp
 
@@ -312,14 +196,17 @@ theorem headerAskCalls_asks {s : stackOn! lm im} {offered} {calls : List (IpCall
   cases offered with
   | none => obtain rfl := Library.ok_inj made; exact asks_none
   | some =>
-    obtain ⟨⟨_, _⟩, _, made⟩ := Library.bind_ok_inv made
-    simp only [uncurry_apply_pair] at made
-    obtain ⟨_, want, made⟩ := Library.bind_ok_inv made
-    obtain rfl := Library.ok_inj made
-    intro call here
-    rcases List.mem_cons.mp here with rfl | here
-    · exact ⟨rfl, trivial⟩
-    · exact wantCalls_asks want call here
+    obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
+    split at made
+    · exact readAskCalls_asks made
+    · obtain ⟨⟨_, _⟩, _, made⟩ := Library.bind_ok_inv made
+      simp only [uncurry_apply_pair] at made
+      obtain ⟨_, want, made⟩ := Library.bind_ok_inv made
+      obtain rfl := Library.ok_inj made
+      intro call here
+      rcases List.mem_cons.mp here with rfl | here
+      · exact ⟨rfl, trivial⟩
+      · exact wantCalls_asks want call here
 
 theorem wrapCalls_asks {s : stackOn! lm im} {write : UnitWriter} {request} {start header total : Usize} {out : Slice U8}
     {calls : List (IpCallAt im)} (made : wrapCalls s write request start header total out = ok calls) :
@@ -359,16 +246,36 @@ theorem etherEmitCalls_asks {s : stackOn! lm im} {write : UnitWriter} {plan : tx
     · exact wrapCalls_asks made
     · obtain rfl := Library.ok_inj made; exact asks_none
 
+theorem crossCalls_asks {Host Rest : Type} {ready : stackOn! lm im} {plan : tx.IpPlan}
+    {emit : Result (Option Usize × stackOn! lm im × Host)}
+    {turned : Result (iface.Went × ifaceOn! lm im × Rest)} {calls : List (IpCallAt im)}
+    (made : crossCalls ready plan emit turned = ok calls) : ∀ call ∈ calls, call.Asks ready.last_now := by
+  unfold crossCalls at made
+  obtain ⟨⟨went, _, _⟩, _, made⟩ := Library.bind_ok_inv made
+  cases went with
+  | Sent =>
+    obtain ⟨⟨place, _, _⟩, _, made⟩ := Library.bind_ok_inv made
+    cases place with
+    | none => obtain rfl := Library.ok_inj made; exact asks_none
+    | some =>
+      obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
+      obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
+      obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
+      obtain rfl := Library.ok_inj made
+      intro call here; obtain rfl := List.mem_singleton.mp here; exact ⟨rfl, trivial⟩
+  | _ => obtain rfl := Library.ok_inj made; exact asks_none
+
 private theorem asks_append {tick : U64} {a b : List (IpCallAt im)} (x : ∀ call ∈ a, call.Asks tick)
     (y : ∀ call ∈ b, call.Asks tick) : ∀ call ∈ a ++ b, call.Asks tick := fun call here =>
   (List.mem_append.mp here).elim (x call) (y call)
 
 variable {D TM UM TE UE B G C O P Q Rows Addr : Type} {driver : device.Device D}
   {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE P Q Rows Addr}
-  {isIp : Bool} {now : time.Instant} {s : stackOn! lm im} {dev : D} {calls : List (IpCallAt im)}
+  {isIp : Bool} {now : time.Instant} {s : ifaceOn! lm im} {dev : D}
+  {set : sockets.SocketSet TM UM TE B G C O UE P Q Rows Addr} {calls : List (IpCallAt im)}
 
-theorem tcpStepCalls_asks {host : fictionet_layer_tcp.Tcp TM B G C O}
-    (made : tcpStepCalls driver tcp isIp now s dev host = ok calls) : ∀ call ∈ calls, call.Asks s.last_now := by
+theorem tcpStepCalls_asks
+    (made : tcpStepCalls driver tcp udp isIp now s dev set = ok calls) : ∀ call ∈ calls, call.Asks s.stack.last_now := by
   unfold tcpStepCalls at made
   obtain ⟨⟨_, _⟩, _, made⟩ := Library.bind_ok_inv made
   simp only [uncurry_apply_pair] at made
@@ -385,6 +292,9 @@ theorem tcpStepCalls_asks {host : fictionet_layer_tcp.Tcp TM B G C O}
       obtain ⟨_, emitted, made⟩ := Library.bind_ok_inv made
       obtain rfl := Library.ok_inj made
       exact asks_append asks (native.clock ▸ bareEmitCalls_asks emitted)
+    · obtain ⟨_, crossed, made⟩ := Library.bind_ok_inv made
+      obtain rfl := Library.ok_inj made
+      exact asks_append asks (native.clock ▸ crossCalls_asks crossed)
     · obtain rfl := Library.ok_inj made; exact asks
   · obtain ⟨⟨step, ready, _⟩, prepared, made⟩ := Library.bind_ok_inv made
     obtain ⟨_, _, _, native⟩ := prepare_tcp_eth_asked prepared
@@ -396,10 +306,13 @@ theorem tcpStepCalls_asks {host : fictionet_layer_tcp.Tcp TM B G C O}
       obtain ⟨_, emitted, made⟩ := Library.bind_ok_inv made
       obtain rfl := Library.ok_inj made
       exact asks_append asks (native.clock ▸ etherEmitCalls_asks emitted)
+    · obtain ⟨_, crossed, made⟩ := Library.bind_ok_inv made
+      obtain rfl := Library.ok_inj made
+      exact asks_append asks (native.clock ▸ crossCalls_asks crossed)
     · obtain rfl := Library.ok_inj made; exact asks
 
-theorem udpStepCalls_asks {host : fictionet_layer_udp.Udp UM P Q Rows Addr}
-    (made : udpStepCalls driver udp isIp now s dev host = ok calls) : ∀ call ∈ calls, call.Asks s.last_now := by
+theorem udpStepCalls_asks
+    (made : udpStepCalls driver tcp udp isIp now s dev set = ok calls) : ∀ call ∈ calls, call.Asks s.stack.last_now := by
   unfold udpStepCalls at made
   obtain ⟨⟨_, _⟩, _, made⟩ := Library.bind_ok_inv made
   simp only [uncurry_apply_pair] at made
@@ -414,6 +327,9 @@ theorem udpStepCalls_asks {host : fictionet_layer_udp.Udp UM P Q Rows Addr}
       obtain ⟨_, emitted, made⟩ := Library.bind_ok_inv made
       obtain rfl := Library.ok_inj made
       exact asks_append (readAskCalls_asks asked) (native.clock ▸ bareEmitCalls_asks emitted)
+    · obtain ⟨_, crossed, made⟩ := Library.bind_ok_inv made
+      obtain rfl := Library.ok_inj made
+      exact asks_append (readAskCalls_asks asked) (native.clock ▸ crossCalls_asks crossed)
     · obtain rfl := Library.ok_inj made; exact readAskCalls_asks asked
   · obtain ⟨ask, asked, made⟩ := Library.bind_ok_inv made
     obtain ⟨⟨step, ready, _⟩, prepared, made⟩ := Library.bind_ok_inv made
@@ -425,6 +341,9 @@ theorem udpStepCalls_asks {host : fictionet_layer_udp.Udp UM P Q Rows Addr}
       obtain ⟨_, emitted, made⟩ := Library.bind_ok_inv made
       obtain rfl := Library.ok_inj made
       exact asks_append (headerAskCalls_asks asked) (native.clock ▸ etherEmitCalls_asks emitted)
+    · obtain ⟨_, crossed, made⟩ := Library.bind_ok_inv made
+      obtain rfl := Library.ok_inj made
+      exact asks_append (headerAskCalls_asks asked) (native.clock ▸ crossCalls_asks crossed)
     · obtain rfl := Library.ok_inj made; exact headerAskCalls_asks asked
 
 end Transport

@@ -541,7 +541,7 @@ theorem header_spec_v4
                             have key := hinv.redirStands hold
                             rw [hsrc, hdst, hgw, ← hw4.router] at key
                             exact key
-                        case owedOk => exact fun f hf => hw4.redir ▸ hinv.owedOk f hf
+                        case owedOk => exact hw4.redir ▸ hinv.owedOk
                         case limitLeNow =>
                           simp only [s', hw4.limit]; have := hinv.limitLeNow; have := hw4.now_val; omega
                         case agedLe =>

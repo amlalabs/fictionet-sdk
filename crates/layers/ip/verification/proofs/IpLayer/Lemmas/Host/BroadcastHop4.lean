@@ -192,9 +192,36 @@ theorem illegal_of_bcastHop4 (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     ¬ FictionetSpec.Ip.Host.LinkBroadcastLegal (hostOf c e4 e6 g4 g6) k (natBytes 4 g.val) := by
   unfold FictionetSpec.Ip.Host.LinkBroadcastLegal FictionetSpec.Ip.Host.linkBroadcastLegal
   rw [hk, linkBroadcastHop_hostOf, h]
-  simp only [FictionetSpec.Ip.Host.direct, Bool.false_eq_true, ↓reduceIte,
-    FictionetSpec.Ip.Host.direct4, FictionetSpec.Ip.Host.connected4, Bool.or_eq_false_iff] at hremote
-  simp [hremote]
+  simp only [direct, Bool.false_eq_true, ↓reduceIte, direct4, connected4, broadcastTo4, Bool.or_eq_false_iff] at hremote
+  obtain ⟨⟨⟨⟨⟨-, linkLocal⟩, -⟩, limited⟩, -⟩, -, -, broadcast⟩ := hremote
+  have hop := linkBroadcastHop_hostOf c e4 e6 g4 g6 g
+  rw [h] at hop
+  suffices natBytes 4 g.val ≠ k.destination by simpa using this
+  intro is
+  rw [is] at hop
+  have other : (k.destination == [169, 254, 255, 255]) = false := by
+    refine beq_eq_false_iff_ne.mpr fun is => ?_
+    rw [is] at linkLocal
+    exact absurd linkLocal (by decide)
+  simp [linkBroadcastHop, limited, other, broadcast] at hop
+
+/-- Whether RFC 1122 3.3.6 allows a hop depends on nothing of the host but its IPv4 addresses. -/
+theorem legal_hostOf {c c' : Config} {e4 : List Cidr4} {e6 e6' : Addresses6} {g4 g4' : List U32} {g6 g6' : List U128}
+    {k : PathKey} {hop : List UInt8} :
+    LinkBroadcastLegal (hostOf c e4 e6 g4 g6) k hop ↔ LinkBroadcastLegal (hostOf c' e4 e6' g4' g6') k hop := by
+  simp only [LinkBroadcastLegal, linkBroadcastLegal, linkBroadcastHop, hostOf_broadcast4]
+
+/-- It allows every IPv6 hop. -/
+theorem legal6 {cfg : HostConfig} {k : PathKey} (six : k.ipv6 = true) (hop : List UInt8) : LinkBroadcastLegal cfg k hop := by
+  simp [LinkBroadcastLegal, linkBroadcastLegal, linkBroadcastHop, six]
+
+/-- It allows every first hop: a datagram that goes straight to a broadcast address is for that address. -/
+theorem _root_.FictionetSpec.Ip.Host.FirstHop.legal {cfg : HostConfig} {st : HostPaths} {k : PathKey} {hop : List UInt8}
+    (first : FirstHop cfg st k hop) : LinkBroadcastLegal cfg k hop := by
+  cases first with
+  | onLink => simp [LinkBroadcastLegal, linkBroadcastLegal]
+  | cached _ _ _ _ _ legal => exact legal
+  | byDefault _ _ _ _ _ legal => exact legal
 
 /-- A gateway RFC 1122 3.3.6 allows for a datagram to a destination off the
 connected networks is no broadcast hop. -/

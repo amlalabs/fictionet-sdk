@@ -37,9 +37,9 @@ theorem link_once (stood : Stood o s n state m g r) {q q' : LinkHost}
   exact (linkConfigRuns_agree back back').2
 
 /-- At rest, Link's timer is never or past `t`. -/
-private theorem due_past (stood : Stood o s n state m g r) (rest : AtRest state t) :
+private theorem due_past (stood : Stood o s n state m g r) (rest : LowerAtRest state t) :
     state.ifaceState.stack.link.due.val = U64.max ∨ t < state.ifaceState.stack.link.due.val := by
-  obtain ⟨wake, _, wakes, past, -⟩ := rest.lower_layers stood.with_.reached stood.with_.table.ready
+  obtain ⟨wake, _, wakes, past, -⟩ := rest.layers stood.with_.reached
   have free : state.ifaceState.stack.link.deferred ≠ .At state.ifaceState.stack.link.now := by
     rw [stood.link.called.never_deferred]; exact nofun
   have quiet {past : Nat} (later : past < wake.val) := (link_quiet free wakes later).2.2.2
@@ -55,7 +55,7 @@ private def Unasked (t : Nat) (q : _root_.Link.Calls.State) : Prop :=
         ∀ b ∈ others, ∃ w ∈ q.nd.lost b, t < w + q.nd.vars.retransTimer
 
 /-- On Link's record, no solicitation has an extension header, and one that is owed waits with a cause. -/
-private theorem unasked (stood : Stood o s n state m g r) (rest : AtRest state t)
+private theorem unasked (stood : Stood o s n state m g r) (rest : LowerAtRest state t)
     (ethernet : m.base.medium = .Ethernet) : PlainSolicits r.linkLog ∧ LinkNow s r (Unasked t ·.state) := by
   have reached := stood.with_.reached
   have plain (plain : ∀ {t target act opts ip icmp r w}, .normal (.ns t target act opts ip icmp r w) ∈ m.linkLog →
@@ -94,7 +94,7 @@ private theorem lookup_ethernet (stood : Stood o s n state m g r)
     cases (none_.symm.trans (congrFun (link_once stood runs runs').cache_eq a)).trans some_
 
 /-- **An IPv6 neighbor that Link looks up** in a stack at rest was asked for, or there is a cause that it was not. -/
-theorem looked_up6 (stood : Stood o s n state m g r) (rest : AtRest state t)
+theorem looked_up6 (stood : Stood o s n state m g r) (rest : LowerAtRest state t)
     (looks : LinkNow s r fun q => LooksUp (q.state.nd.cache a)) :
     (∃ sent ∈ g.sent, AsksFor s.medium sent.2 a.toList) ∨ NoRequestYet s r t a.toList ∨
       s.medium = .Ethernet ∧ LinkNow s r fun q => ¬ ∃ b, q.state.nd.assigned b = true := by

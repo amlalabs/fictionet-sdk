@@ -5,6 +5,10 @@ import CoreProofs.Lemmas.Loop.For
 import FictionetLayerIpCounted.id4_Identifications_bucket
 import FictionetLayerIpCounted.id4_Identifications_new
 import FictionetLayerIpCounted.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_header
+import FictionetLayerIpCounted.Host_decide_header
+import FictionetLayerIpCounted.Host_takes_local
+import FictionetLayerIpCounted.Host_header_local
+import FictionetLayerIpCounted.Host_wrap
 import FictionetLayerIpCounted.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_want
 import FictionetLayerIpCounted.routes_earliest_expiry6_loop
 import FictionetLayerIpCounted.id4_Identifications_take
@@ -18,6 +22,7 @@ open Aeneas Aeneas.Std Result Counted
 
 counted_work fictionet_layer_ip.Counted.id4.Identifications.take
 counted_work fictionet_layer_ip.Counted.Host.header4
+counted_work fictionet_layer_ip.Counted.Host.takes_local
 counted_work fictionet_layer_ip.Counted.Host.header_any_ip4
 namespace fictionet_layer_ip.Counted
 
@@ -38,8 +43,9 @@ theorem Host.cache_hop4.work
   unfold Host.cache_hop4
   bound_done_split
 
-theorem Host.header_for.work
-  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+section
+
+variable {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots : Type _}
   {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
   {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6 : Type _}
@@ -49,19 +55,65 @@ theorem Host.header_for.work
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (send : fictionet_interface_datagrams.IpSend U32 Unit) :
-    Bounded (Host.header_for memoryMemoryInst self send)
+  (send : fictionet_interface_datagrams.IpSend U32 Unit)
+
+private theorem Host.decide_header.work_elsewhere :
+    Bounded (Host.decide_header memoryMemoryInst self send false)
       (100 + 205 + 20 * (self.v4_len.val + self.v6_len.val +
         self.routes4_len.val + self.routes6_len.val)) := by
-  cases h : send.hop_limit <;>
-    unfold Host.header_for <;> simp only [h] <;> bound_done_split
+  cases h : send.hop_limit <;> unfold Host.decide_header <;>
+    simp only [h, Bool.false_eq_true, ↓reduceIte] <;> bound_done_split
+
+private theorem Host.decide_header.work_inside :
+    Bounded (Host.decide_header memoryMemoryInst self send true)
+      (100 + 205 + 20 * (self.v4_len.val + self.v6_len.val +
+        self.routes4_len.val + self.routes6_len.val)) := by
+  cases h : send.hop_limit <;> unfold Host.decide_header <;> simp only [h, ↓reduceIte] <;> bound_done_split
+
+theorem Host.decide_header.work («local» : Bool) :
+    Bounded (Host.decide_header memoryMemoryInst self send «local»)
+      (100 + 205 + 20 * (self.v4_len.val + self.v6_len.val +
+        self.routes4_len.val + self.routes6_len.val)) := by
+  cases «local»
+  · exact work_elsewhere memoryMemoryInst self send
+  · exact work_inside memoryMemoryInst self send
+
+end
 
 end fictionet_layer_ip.Counted
+counted_work fictionet_layer_ip.Counted.Host.header_for
+counted_work fictionet_layer_ip.Counted.Host.header_local
 counted_work fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
 counted_work fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
 counted_work fictionet_layer_ip.Counted.wrap6
 
 namespace fictionet_layer_ip.Counted
+
+theorem Host.wrap.work
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
+  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+  Clause0_PathMtu6)
+  (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)
+  (request : fictionet_interface_datagrams.IpSend Std.U32 Unit)
+  (out : Slice Std.U8) :
+    Bounded (Host.wrap memoryMemoryInst self now request out)
+      (200 + 205 + 20 * (self.v4_len.val + self.v6_len.val +
+        self.routes4_len.val + self.routes6_len.val)) := by
+  have hv : ∀ h n result c, (Host.set_now memoryMemoryInst h n).run = ok (result, c) →
+      result.v6_len = h.v6_len :=
+    fun h n result c eq => (Host.set_now_sizes memoryMemoryInst h n eq).1
+  have hr : ∀ h n result c, (Host.set_now memoryMemoryInst h n).run = ok (result, c) →
+      result.routes6_len = h.routes6_len :=
+    fun h n result c eq => (Host.set_now_sizes memoryMemoryInst h n eq).2
+  unfold Host.wrap
+  bound_done_split
 
 theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap.work
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -78,14 +130,8 @@ theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap.
   (request : fictionet_interface_datagrams.IpSend Std.U32 Unit)
   (out : Slice Std.U8) :
     Bounded (Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap memoryMemoryInst self now request out)
-      (200 + 205 + 20 * (self.host.v4_len.val + self.host.v6_len.val +
+      (210 + 205 + 20 * (self.host.v4_len.val + self.host.v6_len.val +
         self.host.routes4_len.val + self.host.routes6_len.val)) := by
-  have hv : ∀ h n result c, (Host.set_now memoryMemoryInst h n).run = ok (result, c) →
-      result.v6_len = h.v6_len :=
-    fun h n result c eq => (Host.set_now_sizes memoryMemoryInst h n eq).1
-  have hr : ∀ h n result c, (Host.set_now memoryMemoryInst h n).run = ok (result, c) →
-      result.routes6_len = h.routes6_len :=
-    fun h n result c eq => (Host.set_now_sizes memoryMemoryInst h n eq).2
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
   bound_done_split
 

@@ -1,4 +1,4 @@
-import IpLayer.Top.Form.Rfc
+import IpLayer.Top.Form.InsideMove
 import IpLayer.Top.Runs.EvolvedStep
 
 /-! The runs of IP's rules (`ipNativeRoutedRfc`): the log decides the settings, the open
@@ -42,6 +42,7 @@ theorem ipNativeRoutedStep_specInv {st st' : IpEvolvedState} {e : IpNativeRouted
   | orderedExpire4 _ k _ =>
     obtain ⟨_, _, _, _, _, _, rfl⟩ := hs
     exact IpLayerRuns.specInv_remove hinv k rfl rfl
+  | inHost => obtain ⟨_, _, move, rfl⟩ := hs.inside; exact (takenStep_specInv (by exact hinv) move.step :)
   | routedRedirect4 _ k =>
     cases k with
     | none => obtain ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩ := hs; exact hinv
@@ -85,6 +86,7 @@ theorem ipNativeRoutedStep_settings {st st' : IpEvolvedState} {e : IpNativeRoute
   | evolved ev => exact ipEvolvedStep_settings hs.1
   | orderedExpire4 _ _ _ =>
     obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl⟩
+  | inHost => obtain ⟨_, _, -, rfl⟩ := hs.inside; exact ⟨rfl, rfl, rfl, rfl⟩
   | routedRedirect4 _ k =>
     cases k with
     | none => obtain ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl⟩
@@ -115,6 +117,7 @@ theorem ipNativeRoutedStep_slots {st st' : IpEvolvedState} {e : IpNativeRoutedEv
     (hs : IpNativeRoutedStep c₀ st e st') : st'.q.slots = st.q.slots := by
   cases e with
   | evolved _ => exact ipEvolvedStep_slots hs.1
+  | inHost => obtain ⟨_, _, move, rfl⟩ := hs.inside; exact (takenStep_slots move.step :)
   | orderedExpire4 _ _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; rfl
   | routedRedirect4 _ k =>
     cases k with
@@ -147,6 +150,14 @@ private theorem ipNativeRoutedStep_det {s1 s2 s1' s2' : IpEvolvedState} {e : IpN
   | orderedExpire4 _ _ _ =>
     obtain ⟨_, _, _, _, _, _, rfl⟩ := h1; obtain ⟨_, _, _, _, _, _, rfl⟩ := h2
     exact ⟨hgw, he4, hr4, hr6, by simp [hre], by simp [hhe], hsi, hlb, hto4, hqg⟩
+  | inHost =>
+    obtain ⟨_, _, one, rfl⟩ := h1.inside; obtain ⟨_, _, two, rfl⟩ := h2.inside
+    have det := ipEvolved_takenStep_det
+      (congrArg (fun cfg => owedInside _ (insideHost (hostConfigTaking cfg _)))
+        (ipEvolved_hostConfig_congr hg4 hg6 hgw he4 hsi hlb hto4 hqg))
+      (by exact hpw) (by exact hre) (by exact hhe) (by exact hslots) (by exact hsi) (by exact hlb) (by exact hto4)
+      (by exact hqg) one.step two.step
+    exact ⟨hgw, he4, hr4, hr6, det⟩
   | routedRedirect4 _ k =>
     cases k with
     | none =>

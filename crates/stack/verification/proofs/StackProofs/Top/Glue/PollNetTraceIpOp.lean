@@ -50,4 +50,7 @@ def ipCallsSent (calls : List (IpCallAt im)) : List (Nat × StackBoundary.Frame)
         ⟨RfcFormIpReading.ipAddrOf found.requested.next_hop, RfcFormIpReading.ipWire written.val, found.requested.tos.val⟩)
     | _, _ => none
 
+theorem ipCallsSent_append (a b : List (IpCallAt im)) : ipCallsSent (a ++ b) = ipCallsSent a ++ ipCallsSent b :=
+  List.filterMap_append
+
 end StackGlue.Poll

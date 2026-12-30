@@ -215,7 +215,7 @@ theorem v4_fragment_finish_spec
       · exact hle
     have hblen_c : slotBase r_cur.data_max.val (atIdx.val + 1) ≤ bsc.val.length := by
       simp only [Slice.length] at hblenc
-      exact Nat.le_trans (Nat.mul_le_mul_right _ hat_lt) hblenc
+      exact Nat.le_trans (Nat.mul_le_mul_right _ hat_lt) (Nat.le_of_add_right_le hblenc)
     obtain ⟨z_fin, hfin_c, hreasm_c⟩ :=
       reasm_complete_rfc hmatch_c hgath_c hrinv_c.wf.dataMaxAligned hblen_c hhd_ne htot_ne_c htot_le_c hall_c
     obtain ⟨a', s', hreas⟩ :=

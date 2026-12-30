@@ -1,3 +1,4 @@
+import StackProofs.Top.Accept.AtRest
 import StackProofs.Top.Accept.DatagramsLeftAnyIp4
 import StackProofs.Top.Accept.PathHeld4
 
@@ -30,13 +31,15 @@ private theorem datagrams_left4_held (stood : Stood codeOffsets s n state m g r)
       (pathOf (RfcFormIpReading.ipAddrOf x.2.source) (RfcFormIpReading.ipAddrOf x.2.to_.remote.address) 0) := by
   obtain ⟨t, at_, small⟩ := time_of_ms clock
   have rested : AtRest state t.val := at_.symm ▸ rest
+  have leaves := (stood.datagram_leaves rested small head).resolve_right fun ⟨⟨_, six⟩, _⟩ => nomatch to_.symm.trans six
+  rw [to_, ipAddrOf_v4] at leaves
   obtain ⟨path, hop⟩ := stood.with_.datagram_waits stood.datagramPaths rested stood.link small head _ _ from_ to_ named
   obtain ⟨next, goes⟩ := hop view reads held
   have asks := (path view next reads held goes).resolve_right (stood.link.over ▸ nofun)
   have key : pathOf (natBytes 4 source.val) (natBytes 4 destination.val) 0 =
       ⟨false, natBytes 4 source.val, natBytes 4 destination.val, 0⟩ := by simp [pathOf, natBytes]
   rw [from_, to_, ipAddrOf_v4, ipAddrOf_v4, ← at_, key]
-  exact ⟨_, stood.goes4 reads held goes, still_asked stood rested asks⟩
+  exact ⟨_, stood.goes4 reads held goes leaves, still_asked stood (stood.lower rested) asks⟩
 
 /-- The IPv4 head that stays queued at rest waits for a hop. -/
 theorem datagrams_left4 (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock))

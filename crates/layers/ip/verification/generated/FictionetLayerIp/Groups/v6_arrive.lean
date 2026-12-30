@@ -13,14 +13,14 @@ public import FictionetProtoIp.Groups.ipv6_decode
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Host_tick
 public import FictionetLayerIp.Groups.Host_settle_owed
+public import FictionetLayerIp.Groups.v6_deliver
+public import FictionetLayerIp.Groups.v6_source_ok
+public import FictionetLayerIp.Groups.v6_Host_for_us6_loop
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.v6_Problem
 public import FictionetLayerIp.Groups.v6_problem_of
 public import FictionetLayerIp.Groups.v6_gather
-public import FictionetLayerIp.Groups.v6_deliver
 public import FictionetLayerIp.Groups.v6_ends
-public import FictionetLayerIp.Groups.v6_source_ok
-public import FictionetLayerIp.Groups.v6_Host_for_us6_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

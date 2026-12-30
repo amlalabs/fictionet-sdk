@@ -69,7 +69,7 @@ section Rules
 variable {c₀ : Config} {h : Hosted} {st : IpEvolvedState}
 
 /-- Before the first deadline of the table every reassembly ends later: between two calls no slot is held. -/
-private theorem RoutedAt.reasm_later (at_ : RoutedAt mem c₀ h ip st) (first : clock < ip.reasm.earliest.val) :
+theorem RoutedAt.reasm_later (at_ : RoutedAt mem c₀ h ip st) (first : clock < ip.reasm.earliest.val) :
     ReasmLater mem ip clock := by
   rintro i inside slot ⟨slots, read, found⟩ used
   obtain ⟨_, table⟩ := at_.inv.reasm
@@ -96,7 +96,7 @@ theorem RoutedAt.expire_later (at_ : RoutedAt mem c₀ h ip st) (forward : ip.ho
   exact expired.at_.reasm_later (expired.earliest early)
 
 /-- Where IP waits as after `prepare`. -/
-theorem WaitsAfter.reasm_later {q : Whole.State} (waits : WaitsAfter mem ip q now) (at_ : RoutedAt mem c₀ h ip st) :
+theorem WaitsAfter.reasm_later (waits : WaitsAfter mem ip now) (at_ : RoutedAt mem c₀ h ip st) :
     ReasmLater mem ip (callNow now).val :=
   at_.reasm_later ((Nat.le_max_left _ _).trans_lt waits.reassembly)
 

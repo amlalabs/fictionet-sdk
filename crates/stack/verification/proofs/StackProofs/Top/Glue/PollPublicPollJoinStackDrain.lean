@@ -1,5 +1,5 @@
 import LinkLayer.Top.Deps.Wrap
-import StackProofs.Top.Glue.PollPublicPollJoinSteps
+import StackProofs.Top.Glue.PollPublicPollJoinSettled
 import StackProofs.Top.Glue.LowerDrain
 import StackProofs.Top.Glue.LowerStepNothing
 import StackProofs.Top.Glue.PollNativeLowerQuietCache
@@ -28,13 +28,24 @@ variable {im : IpMemory}
 /-- Link is at least at the time of the stack's calls. -/
 def LinkAtCall (s : stackOn! lm im) : Prop := (Machines.callNow s.last_now).val ≤ s.link.now.val
 
-private theorem prepare_link_at_call {s mid : stackOn! lm im} {o : Option tx.LinkPlan}
+/-- Link was asked for its next frame. -/
+theorem prepare_link_at_call {s mid : stackOn! lm im} {o : Option tx.LinkPlan}
     (run : tx.Stack.prepare_link lm.mem im.mem s = ok (o, mid)) : LinkAtCall mid ∧ mid.last_now = s.last_now := by
   obtain ⟨clock, _, _, prepared, _⟩ := prepare_link_spec run
   refine ⟨?_, clock⟩
   unfold LinkAtCall
   rw [clock, Machines.callNow_val]
   exact LinkLayerTop.prepare_now_ge prepared
+
+/-- Link was brought to the time of the call. -/
+theorem advance_at_call {s : stackOn! lm im} {link}
+    (advanced : fictionet_layer_link.Link.advance lm.mem s.link s.last_now = ok link) :
+    LinkAtCall { s with link } := by
+  rw [LinkEffect.advance_eq] at advanced
+  cases Library.ok_inj advanced
+  change (Machines.callNow s.last_now).val ≤ (LinkEffect.advancedNow s.link.now s.last_now).val
+  rw [LinkEffect.advancedNow_val, Machines.callNow_val]
+  omega
 
 private theorem prepare_lower_ip_at_call {s next : stackOn! lm im} (caught : LinkAtCall s)
     (run : tx.Stack.prepare_lower_ip lm.mem im.mem s = ok (none, next)) : LinkAtCall next := by
@@ -111,12 +122,7 @@ theorem prepare_lower_none_at_call {s next : stackOn! lm im}
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at run
     obtain ⟨link, advanced, run⟩ := Library.bind_ok_inv run
-    have now : LinkAtCall { s with link } := by
-      rw [LinkEffect.advance_eq] at advanced
-      cases Library.ok_inj advanced
-      change (Machines.callNow s.last_now).val ≤ (LinkEffect.advancedNow s.link.now s.last_now).val
-      rw [LinkEffect.advancedNow_val, Machines.callNow_val]
-      omega
+    have now := advance_at_call advanced
     obtain ⟨drainIp, _, run⟩ := Library.bind_ok_inv run
     cases drainIp with
     | true => exact prepare_lower_ip_at_call now run
@@ -125,46 +131,57 @@ theorem prepare_lower_none_at_call {s next : stackOn! lm im}
       cases Library.ok_inj run
       exact now
 
-/-- The last step of a drain that goes on. -/
-theorem _root_.StackGlue.LowerDrain.last_step {D : Type} {driver : device.Device D} {now : time.Instant} {s next : stackOn! lm im}
-    {dev nextDev : D} {marked changed : Bool} (run : LowerDrain driver now s dev marked next nextDev true changed)
-    (ready : LowerStackReady s) : ∃ mid midDev, LowerStackReady mid ∧ mid.last_now = s.last_now ∧
-      iface.egress.InterfaceOf.lower_step lm.mem im.mem driver mid now midDev = ok (.Nothing, next, nextDev) := by
-  obtain ⟨continued, going, again⟩ : ∃ continued, true = continued ∧
-      LowerDrain driver now s dev marked next nextDev continued changed := ⟨_, rfl, run⟩
-  clear run
-  induction again with
-  | idle step => exact ⟨_, _, ready, rfl, step⟩
-  | retry step => exact absurd rfl (lower_step_ne_retry step)
-  | blocked => cases going
-  | sent step _ ih =>
-    obtain ⟨midReady, same⟩ := lower_step_keeps_ready step ready
-    obtain ⟨mid, midDev, lastReady, clock, last⟩ := ih midReady going
-    exact ⟨mid, midDev, lastReady, clock.trans same, last⟩
-
 end LinkClock
 
-variable {p : PublicProfile}
+variable {p : PublicProfile} (laws : PublicPollStepLaws p) {now : time.Instant} {marked changed : Bool}
 
-theorem public_drain_ready_law (p : PublicProfile) {before : p.State} {now : time.Instant} {stack : stackOn! p.link p.ip}
-    {dev : p.D} {marked changed : Bool} {m : PublicModel p}
-    (run : LowerDrain p.driver now before.ifaceState.stack before.dev marked stack dev true changed)
-    (ready : LowerStackReady before.ifaceState.stack)
-    (maxTime : before.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS)
-    (at_ : PublicPollAt p ⟨{ before.ifaceState with stack }, dev, before.sockets⟩ m) :
-    PublicTurnReady p ⟨{ before.ifaceState with stack }, dev, before.sockets⟩ m := by
-  obtain ⟨mid, _, midReady, clock, last⟩ := run.last_step ready
-  have bound : mid.ip.host.now.val ≤ callTime mid.last_now := by
-    have top := (callNow_eq_of_le_max_instant_ms (clock ▸ maxTime)).1
-    exact Nat.le_min.mpr ⟨midReady.ipClock, Nat.le_sub_one_of_lt (midReady.ipClock.trans_lt top)⟩
-  refine ⟨(lower_step_nothing_last6_fresh bound last).2, ?_⟩
-  rcases at_.lower.lower with staged | aligned
-  · have caught := prepare_lower_none_at_call (lower_step_nothing_prepared last)
-    have late := m.base.linkClock.clock_le staged.link
-    exact ⟨m.base.linkClock.to_rel staged.link (UScalar.eq_of_val_eq (Nat.le_antisymm late (staged.targetTime.trans caught))),
-      staged.ip, staged.clock⟩
-  · exact aligned
+include laws
 
-#print axioms public_drain_ready_law
+/-- The last step of a drain that goes on starts at a state that the steps before it reached. -/
+theorem PublicPollStepLaws.drain_last {i : p.Iface} {set : p.Sockets} {s stack : stackOn! p.link p.ip} {d dev : p.D}
+    {continues : Bool} (run : LowerDrain p.driver now s d marked stack dev continues changed) (goes : continues = true)
+    {m : PublicModel p}
+    (at_ : PublicPollAt p ⟨{ i with stack := s }, d, set⟩ m) (settled : InsideSettled s) :
+    ∃ mid midDev last, PublicPollAt p ⟨{ i with stack := mid }, midDev, set⟩ last ∧ InsideSettled mid ∧
+      iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver mid now midDev = ok (.Nothing, stack, dev) := by
+  induction run generalizing m with
+  | idle step => exact ⟨_, _, _, at_, settled, step⟩
+  | retry step => exact absurd rfl (lower_step_ne_retry step)
+  | blocked => cases goes
+  | @sent s _ _ d _ _ _ _ _ step _ ih =>
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, there, _⟩ := laws.lowerStep (before := ⟨{ i with stack := s }, d, set⟩)
+      step settled _ at_
+    exact ih goes there (laws.lower_settled (before := ⟨{ i with stack := s }, d, set⟩) step at_ settled)
+
+/-- **A drain that goes on leaves the state ready for a transport's turn**, whatever the sockets then are. -/
+theorem PublicPollStepLaws.drain_ready {before : p.State} {set : p.Sockets} {stack : stackOn! p.link p.ip} {dev : p.D}
+    (run : LowerDrain p.driver now before.ifaceState.stack before.dev marked stack dev true changed) {start m : PublicModel p}
+    (from_ : PublicPollAt p before start) (settled : InsideSettled before.ifaceState.stack)
+    (at_ : PublicPollAt p ⟨{ before.ifaceState with stack }, dev, set⟩ m) :
+    PublicTurnReady p ⟨{ before.ifaceState with stack }, dev, set⟩ m := by
+  obtain ⟨mid, midDev, _, there, settled, last⟩ := laws.drain_last (i := before.ifaceState) (set := before.sockets)
+    run rfl from_ settled
+  obtain ⟨⟨_, _, _, _, _, _, atSt⟩, clock⟩ := there.ipRel
+  have quiet := lower_step_nothing_prepared last
+  obtain ⟨same, routes, fresh⟩ := lower_step_nothing_last6_fresh clock last
+  obtain ⟨_, _, _, _, ran, prepared⟩ := atSt.routedAt.prepares (now := mid.last_now) (clock.trans_eq (callNow_val _).symm)
+  have ready := prepared.head
+  rw [callNow_val] at ready
+  obtain ⟨-, _, head, host⟩ := prepare_lower_none_ip
+    (P := fun ip => IpLayerTop.HeadReady (StackEffect.Tx.ipMem p.ip) (callTime mid.last_now) ip.host)
+    (clock.trans (Nat.min_le_left _ _)) quiet
+    (fun again => (Library.ok_pair_inj (ran.symm.trans again)).2 ▸ ready) fun ready gone => ready.unsent gone
+  have lower : ColdWildcardIngressLower m.base.link m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart (unlimitedStack stack)
+      m.linkLog m.linkEvents m.ipLog m.ipEvents := by
+    rcases at_.lower.lower with staged | aligned
+    · have caught := prepare_lower_none_at_call quiet
+      have late := m.base.linkClock.clock_le staged.link
+      exact ⟨m.base.linkClock.to_rel staged.link (UScalar.eq_of_val_eq (Nat.le_antisymm late (staged.targetTime.trans caught))),
+        staged.ip, staged.clock⟩
+    · exact aligned
+  exact ⟨⟨⟨lower.clock, routes, fresh⟩, by rw [same, host]; exact head⟩, lower,
+    laws.lower_settled (before := ⟨{ before.ifaceState with stack := mid }, midDev, before.sockets⟩) last there settled⟩
+
+#print axioms PublicPollStepLaws.drain_ready
 
 end StackGlue.Poll

@@ -41,7 +41,7 @@ theorem next_len_spec {r : icmp.Message} {bs : Slice U8} {size k : Nat}
     (sound : (messageAt r bs size k).Sound) (long : (messageAt r bs size k).bytes.length = r.len.val) :
     ∃ n, icmp.Message.next_len r = ok n ∧ n.val = (messageAt r bs size k).first.bytes.length := by
   unfold icmp.Message.next_len OwedMessage.first
-  unfold OwedMessage.Sound at sound
+  replace sound := sound.way
   by_cases whole : r.piece = 0#usize
   · have zero : (messageAt r bs size k).piece = 0 := congrArg UScalar.val whole
     exact ⟨r.len, by simp [whole], by simp [zero, long]⟩

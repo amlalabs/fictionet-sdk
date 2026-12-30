@@ -1,4 +1,5 @@
 import IpLayer.Top.Form.EndOwes4
+import IpLayer.Top.Form.InHost
 import IpLayer.Top.Form.Redirect4
 
 /-! The RFC form of the running IP layer, `ipNativeRoutedRfcAnyIds4`: its events
@@ -23,35 +24,41 @@ where legacy `IpEvolvedStep` cannot admit the native behavior:
 * `.routedRedirect4`: whole-datagram (`k = none`) or reassembled (`k = some k0`)
   IPv4 Redirect delivery over `hostConfigWithStatic`, admitting zero/broadcast
   default routers and nonempty owed-frame eviction rerouting across distinct static
-  routes. `taken` names the addresses it counts though the host only takes them in. -/
+  routes. `taken` names the addresses it counts though the host only takes them in;
+* `.inHost`: the event `ev` at `now` is about a datagram the host sends to itself, which crosses no link
+  (`IpEvolvedState.InsideStep`). The layer above sees it as any other; the link is given nothing and brings nothing.
+  `taken` names the address it counts though the host only takes it in. -/
 inductive IpNativeRoutedEv : Type where
   | evolved (ev : IpEvolvedEv)
   | orderedExpire4 (now : Nat) (k : Key) (owe : List StackBoundary.Frame)
   | routedRedirect4 (now : Nat) (k : Option Key) (p : List UInt8)
       (link : StackBoundary.LinkCast) (act : Icmp4Action) (sg : Option U32) (taken : RedirectTaking := {})
+  | inHost (now : Nat) (ev : Whole.Ev) (taken : TakenAddress := {})
 
 def ipNativeRoutedBelow (c₀ : Config) : IpNativeRoutedEv → List Whole.Below
   | .evolved ev => ipEvolvedBelow c₀ ev
-  | .orderedExpire4 .. => []
+  | .orderedExpire4 .. | .inHost .. => []
   | .routedRedirect4 _ none p link _ _ _ => [.input (.ipv4 p link)]
   | .routedRedirect4 _ (some _) _ _ _ _ _ => []
 
 def ipNativeRoutedAbove (c₀ : Config) : IpNativeRoutedEv → List Whole.FromTransport
   | .evolved ev => ipEvolvedAbove c₀ ev
+  | .inHost _ ev _ => ipEvolvedAbove c₀ (.normal ev)
   | .orderedExpire4 .. | .routedRedirect4 .. => []
 
 def ipNativeRoutedUp (c₀ : Config) : IpNativeRoutedEv → List Whole.Up
   | .evolved ev => ipEvolvedUp c₀ ev
+  | .inHost _ ev _ => ipEvolvedUp c₀ (.normal ev)
   | .orderedExpire4 .. | .routedRedirect4 .. => []
 
 def ipNativeRoutedDown (c₀ : Config) : IpNativeRoutedEv → List Whole.Down
   | .evolved ev => ipEvolvedDown c₀ ev
-  | .orderedExpire4 .. | .routedRedirect4 .. => []
+  | .orderedExpire4 .. | .routedRedirect4 .. | .inHost .. => []
 
 def ipNativeRoutedTime (c₀ : Config) : IpNativeRoutedEv → Option Nat
   | .evolved ev => ipEvolvedTime c₀ ev
   | .orderedExpire4 now _ _ => some now
-  | .routedRedirect4 now .. => some now
+  | .routedRedirect4 now .. | .inHost now .. => some now
 
 /-- The end of an IPv4 reassembly at its deadline. A fragment event that finds the reassembly
 past its deadline is none: it reads the deadline itself. -/
@@ -74,8 +81,9 @@ def IpEvolvedEv.EndNamed (c₀ : Config) (st : IpEvolvedState) : IpEvolvedEv →
 
 /-- The steps of `evolved` for routed native IP states: an `.evolved` event steps as there, but the
 evolved rule ends no IPv4 reassembly, and an end about an address taken in is only as `EndNamed`
-says. The other two events have rules of their own. -/
-def RoutedOver (evolved : IpEvolvedState → IpEvolvedEv → IpEvolvedState → Prop) (c₀ : Config)
+says. The other events have rules of their own. -/
+def RoutedOver (evolved : IpEvolvedState → IpEvolvedEv → IpEvolvedState → Prop)
+    (c₀ : Config)
     (st : IpEvolvedState) : IpNativeRoutedEv → IpEvolvedState → Prop
   | .evolved ev, st' => evolved st ev st' ∧ ev.byTimeout4 = false ∧ ev.EndNamed c₀ st
   | .orderedExpire4 now k owe, st' =>
@@ -122,6 +130,7 @@ def RoutedOver (evolved : IpEvolvedState → IpEvolvedEv → IpEvolvedState → 
           paths := paths', owed := owed'
           reasm := st.q.reasm.filter (fun e => decide (e.1 ≠ k))
           held := if st.q.held = some k then none else st.q.held } }
+  | .inHost now ev taken, st' => st.InsideStep c₀ now ev taken st'
 
 /-- Exact operative transition relation for routed native IP states: the routed events over
 `IpEvolvedStep`. -/

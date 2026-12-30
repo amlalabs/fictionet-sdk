@@ -168,7 +168,8 @@ theorem bare_ip_loopback_tcp_second_close_poll
       first.quiet rfl rfl rfl rfl rfl rfl (by decide) (by decide)
       (StackDifftest.usize_add_eq 20#usize 20#usize 40#usize rfl) (by decide)
       prepare emit rfl first.owed first.deferred reports quiet finish
-  let ifcAfter : ifaceOn! lm im := { first.ifcAfter with stack := { first.ifcAfter.stack with ip, turn := .Second } }
+  let ifcAfter : ifaceOn! lm im := { first.ifcAfter with local_turns := 0#u8, stack :=
+      { first.ifcAfter.stack with ip, turn := .Second } }
   have prePull : iface.InterfaceOf.pull_phase lm.mem im.mem vecTcpSocketsMemory udpSockMem first.ifcAfter
       (tableClocked first.socketsAfter 0#u64) =
       ok (true, first.ifcAfter, tableClocked first.socketsAfter 0#u64) := by

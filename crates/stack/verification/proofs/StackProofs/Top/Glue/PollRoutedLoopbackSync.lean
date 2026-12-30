@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollEgressIdle
 import StackProofs.Top.Glue.TcpPullQuiet
 import StackProofs.Effect.Iface.Quiet
 import StackProofs.Top.Glue.PollPublicRoutedNonemptyExampleSetup

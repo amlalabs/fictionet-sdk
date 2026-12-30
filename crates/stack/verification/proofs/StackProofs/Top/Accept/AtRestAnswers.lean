@@ -37,10 +37,10 @@ theorem _root_.StackGlue.Poll.PublicReached.link_owes_none (reached : PublicReac
     · obtain ⟨cs, runs, reads, owed, -⟩ := DisabledV6EthConfigRel.reads held.1
       exact ⟨cs, runs, reads.replies_nil empty, owed⟩
 
-theorem answers_at_rest (stood : Stood o s n state m g r) (rest : AtRest state t) :
+theorem answers_at_rest (stood : Stood o s n state m g r) (rest : LowerAtRest state t) :
     LinkNow s r fun q => q.state.arp.owed = [] ∧ q.state.nd.owedNa = [] := by
   have reached := stood.with_.reached
-  obtain ⟨link, _, wakes, past, -⟩ := rest.lower_layers reached stood.with_.table.ready
+  obtain ⟨link, _, wakes, past, -⟩ := rest.layers reached
   obtain ⟨empty, -⟩ := link_quiet (past := 0) (by rw [stood.link.called.never_deferred]; exact nofun) wakes (by scalar_tac)
   exact reached.linkNow stood.with_.holds stood.starts stood.with_.records
     (P := fun q => q.arp.owed = [] ∧ q.nd.owedNa = [])

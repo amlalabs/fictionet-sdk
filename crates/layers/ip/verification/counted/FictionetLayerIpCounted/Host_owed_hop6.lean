@@ -30,7 +30,7 @@ def Host.owed_hop6
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) («at» : Std.Usize)
-  (now : Std.U64) :
+  (message : icmp.Message) (now : Std.U64) :
   C (Option fictionet_core.addresses.Address)
   := counted_do
   _root_.Counted.tick.{0}
@@ -44,11 +44,17 @@ def Host.owed_hop6
       then _root_.Counted.C.pure (decide (header.destination = mld.ALL_MLDV2_ROUTERS))
       else _root_.Counted.C.pure false
     if unspecified_mld
-    then Host.next_hop6_at memoryMemoryInst self header.destination now
+    then
+      if message.gone != 0#usize
+      then _root_.Counted.C.pure (some message.hop)
+      else Host.next_hop6_at memoryMemoryInst self header.destination now
     else
       let b ← Host.sends_from6 memoryMemoryInst self header.source
       if b
-      then Host.next_hop6_at memoryMemoryInst self header.destination now
+      then
+        if message.gone != 0#usize
+        then _root_.Counted.C.pure (some message.hop)
+        else Host.next_hop6_at memoryMemoryInst self header.destination now
       else _root_.Counted.C.pure none
 
 theorem Host.owed_hop6.up
@@ -63,8 +69,8 @@ theorem Host.owed_hop6.up
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) («at» : Std.Usize)
-  (now : Std.U64)  :
-    Up (fictionet_layer_ip.Host.owed_hop6 memoryMemoryInst self «at» now) (Host.owed_hop6 memoryMemoryInst self «at» now) := by
+  (message : icmp.Message) (now : Std.U64)  :
+    Up (fictionet_layer_ip.Host.owed_hop6 memoryMemoryInst self «at» message now) (Host.owed_hop6 memoryMemoryInst self «at» message now) := by
   have := @fictionet_layer_ip.Counted.icmp.Icmp.message_bytes.up
   have := @fictionet_proto_ip.Counted.ipv6.fixed.up
   have := @fictionet_layer_ip.Counted.Host.next_hop6_at.up
@@ -84,8 +90,8 @@ theorem Host.owed_hop6.down
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) («at» : Std.Usize)
-  (now : Std.U64)  :
-    Down (fictionet_layer_ip.Host.owed_hop6 memoryMemoryInst self «at» now) (Host.owed_hop6 memoryMemoryInst self «at» now) := by
+  (message : icmp.Message) (now : Std.U64)  :
+    Down (fictionet_layer_ip.Host.owed_hop6 memoryMemoryInst self «at» message now) (Host.owed_hop6 memoryMemoryInst self «at» message now) := by
   have := @fictionet_layer_ip.Counted.icmp.Icmp.message_bytes.down
   have := @fictionet_proto_ip.Counted.ipv6.fixed.down
   have := @fictionet_layer_ip.Counted.Host.next_hop6_at.down
@@ -105,8 +111,8 @@ theorem Host.owed_hop6.erase
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) («at» : Std.Usize)
-  (now : Std.U64)  :
-    Erases (fictionet_layer_ip.Host.owed_hop6 memoryMemoryInst self «at» now) (Host.owed_hop6 memoryMemoryInst self «at» now) :=
-  Erases.of (Host.owed_hop6.up memoryMemoryInst self «at» now) (Host.owed_hop6.down memoryMemoryInst self «at» now)
+  (message : icmp.Message) (now : Std.U64)  :
+    Erases (fictionet_layer_ip.Host.owed_hop6 memoryMemoryInst self «at» message now) (Host.owed_hop6 memoryMemoryInst self «at» message now) :=
+  Erases.of (Host.owed_hop6.up memoryMemoryInst self «at» message now) (Host.owed_hop6.down memoryMemoryInst self «at» message now)
 
 end fictionet_layer_ip.Counted

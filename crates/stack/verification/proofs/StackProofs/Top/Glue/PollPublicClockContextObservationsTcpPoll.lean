@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollReceiveUpperEffects
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpRestPrepare
 import StackProofs.Top.Glue.PollPublicNetListenerHandlesCore
 import StackProofs.Top.Glue.PollPublicMixedLifecycleTableInv
@@ -240,6 +241,17 @@ theorem socket_learned_tcp_polled {ss after : Socks} {lesson}
   | none =>
     obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
     cases (Library.ok_pair_inj run).2; exact step
+
+/-- Whatever the sockets hear of a packet. -/
+theorem socket_heard_tcp_polled {ss after : Socks} {tick : U64} (at_ : reads.val ≤ tick.val)
+    (run : ReceiveUpperRun (socketUpper tcp udp) tick ss after) :
+    TcpSocketsPolled tcp reads ss.tcp after.tcp := by
+  induction run with
+  | same => exact .refl _
+  | unblock run => exact socket_unblocked_tcp_polled tcpRows run
+  | arrive run => exact socket_arrive_tcp_polled at_ run
+  | learn run => exact socket_learned_tcp_polled run
+  | trans _ _ first next => exact first.trans next
 
 theorem socket_failed_v6_tcp_polled {ss after : Socks} {now : U64} {hop : U128}
     (run : (socketUpper tcp udp).failed_v6 ss now hop = ok after) :

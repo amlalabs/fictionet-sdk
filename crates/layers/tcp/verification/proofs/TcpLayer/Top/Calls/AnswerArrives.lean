@@ -54,7 +54,7 @@ theorem plain_data {bytes : Bytes} {seg : Segment} (accept : Received net bytes 
   change byteAt bytes 12 / 16 = 5 at five
   rw [data, payload, headerLen, five]
 
-private theorem not_received {p : List Event} (unheard : rxs p = []) (r : Rx) : .received r ∉ p := fun inside => by
+private theorem not_received {p : List Event} (unheard : rxs p = []) (r : Rx) (inside : .received r ∈ p) : r.seg.isSyn = false := by
   have : r ∈ rxs p := List.mem_filterMap.mpr ⟨_, inside, rfl⟩
   rw [unheard] at this
   cases this
@@ -67,7 +67,7 @@ theorem DialledRow.waits (dialled : DialledRow laws config key cookieKey deviceM
       tx.seg.header.seq = UInt32.ofNat row.send.iss.val ∧
       tx.seg.header.window.toNat = min ((bufLaw laws).view row.recv_buffer.storage).length 65535 := by
   have matched := dialled.active.2.2.2
-  obtain ⟨waits, selected⟩ := synSent_of_unheard dialled.events (not_received (dialled.ran ▸ unheard))
+  obtain ⟨waits, selected⟩ := synSent_of_no_syn dialled.events (not_received (dialled.ran ▸ unheard))
     (dialled.ran ▸ sent) syn
   have state := matched.phase_eq.symm.trans waits
   unfold rowPhase at state
@@ -96,7 +96,7 @@ private theorem opened_log {r : Rx} {p before later : List Event} (dialled : Dia
   have none_ : rxs (p ++ before) = [] := by rw [rxs, List.filterMap_append, ← rxs, ← rxs, unheard, early]; rfl
   have recv := (events _ (Uniq.mem_withPrefix_split _ _ _)).recv_ok
   have prior := fun pe inside => events pe (SendStream.withPrefix_append_mem inside)
-  obtain ⟨waits, selected⟩ := synSent_of_unheard prior (not_received none_) (List.mem_append_left _ sent) syn
+  obtain ⟨waits, selected⟩ := synSent_of_no_syn prior (not_received none_) (List.mem_append_left _ sent) syn
   have opens : (peerSyn (p ++ before ++ [.received r])).isSome := by
     rw [peerSyn, rxs_received, quiet] at peer
     rwa [peerSyn, rxs_received]

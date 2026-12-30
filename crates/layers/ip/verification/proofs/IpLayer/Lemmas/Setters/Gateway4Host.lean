@@ -58,25 +58,6 @@ theorem reasmInv_gateway4 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
         active := hi.active
         slot_matches := slotMatches_gateway4 c g e4 e6 g4 g6 hi.slot_matches }⟩
 
-/-- An owed frame whose next hop is no IPv4 address is an IPv6 packet. -/
-theorem owed_ipv6_of_hop (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32)
-    (g6 : List U128) (redir : Option (U32 × U32 × U8 × U32)) (st : HostPaths)
-    (hp : PathsInv c redir st) (f : StackBoundary.Frame) (valid : OwedFrameOk c e4 e6 g4 g6 redir f)
-    (family : f.nextHop.length ≠ 4) :
-    decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = true := by
-  cases is6 : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) with
-  | true => rfl
-  | false =>
-    obtain ⟨⟨_, meaning⟩, _⟩ := valid.2.2.1 is6
-    obtain ⟨source, destination, tos, key⟩ :=
-      IpLayerRedirect.key4_form f.bytes (IpLayerRedirect.ipv4Meaning_len meaning)
-    have old := (valid.2.2.2 st hp).1
-    simp only [is6, Bool.false_eq_true, ↓reduceIte, key] at old
-    obtain ⟨hop, _, same⟩ := IpLayerRedirect.owedHop4 c e4 e6 g4 g6 redir st hp
-      source destination tos f.nextHop old
-    rw [same] at family
-    exact absurd (by simp [natBytes]) family
-
 /-- An owed IPv6 frame stays ready for `Step.out` when the IPv4 default gateway, the Redirect
 held and the IPv4 route cache entries change: its first hop reads none of them. -/
 theorem owedFrameOk_gateway4_v6 (c : Config) (g : U32) (e4 : List Cidr4) (e6 : Addresses6)
@@ -87,11 +68,11 @@ theorem owedFrameOk_gateway4_v6 (c : Config) (g : U32) (e4 : List Cidr4) (e6 : A
     OwedFrameOk { c with gateway4 := g } e4 e6 g4 g6 redir' f := by
   have enough := (of_decide_eq_true is6).1
   obtain ⟨dst, key⟩ := IpLayerRedirect.key6_form f.bytes enough
-  have old := (valid.2.2.2 st hp).1
+  have old := (valid.2 st hp).1
   simp only [is6, ↓reduceIte, key] at old
   obtain ⟨hop, chosen, same⟩ := IpLayerRedirect.owedHop6 c e4 e6 g4 g6 redir st hp
     (source6 f.bytes) dst (trafficClass6 f.bytes) f.nextHop old
-  refine ⟨valid.1, valid.2.1, valid.2.2.1, fun current currentPaths => ?_⟩
+  refine ⟨valid.1, fun current currentPaths => ?_⟩
   have route := firstHop6_of_hop6 { c with gateway4 := g } e4 e6 g4 g6
     redir' current currentPaths (source6 f.bytes) dst (trafficClass6 f.bytes)
   have chosenAfter : hop6Of ({ c with gateway4 := g } : Config).gateway6 e6 dst = some hop := chosen
@@ -108,7 +89,7 @@ theorem owedFrameOk_gateway4_v4 (c : Config) (g : U32) (e4 : List Cidr4) (e6 : A
     (key : Whole.key4 f.bytes = ⟨false, natBytes 4 s.val, natBytes 4 d.val, t.val⟩) (y : U32)
     (chosen : hop4For { c with gateway4 := g } e4 redir' s d t = some y) :
     OwedFrameOk { c with gateway4 := g } e4 e6 g4 g6 redir' { f with nextHop := natBytes 4 y.val } := by
-  refine ⟨valid.1, valid.2.1, valid.2.2.1, fun current currentPaths => ?_⟩
+  refine ⟨valid.1.goes4 is4 y, fun current currentPaths => ?_⟩
   have route := firstHop4_of_hop4For { c with gateway4 := g } e4 e6 g4 g6
     redir' current currentPaths s d t
   rw [chosen] at route

@@ -1,7 +1,9 @@
 import StackProofs.Effect.Sockets.UdpPullAll
 import StackProofs.Top.Glue.PollEntrySocketSyncReplay
+import StackProofs.Top.Glue.PollReceiveUpperEffects
 import StackProofs.Top.Glue.PollPublicPollJoinPullPhaseNative
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressGuardedPullAllTransports
+import StackProofs.Top.Glue.SocketUdpNotes
 import UdpLayer.Top.Pull
 import UdpLayer.Top.SendErrorKept
 
@@ -66,6 +68,65 @@ theorem udp_unblock_told {us us' : sockets.udp.UdpSockets UM UE U P Rows Addr}
     cases Library.ok_inj run
     exact UdpLayerTop.unblocked_keeps_send_error _ told
   · cases Library.ok_inj run; rfl
+
+/-- What the sockets hear of a packet notes no refusal of a send. -/
+theorem heard_told {before after : Socks} {tick : U64} (run : ReceiveUpperRun (socketUpper tcp udp) tick before after) :
+    after.udp.udp.send_error = before.udp.udp.send_error := by
+  induction run with
+  | same => rfl
+  | trans _ _ first next => exact next.trans first
+  | unblock run =>
+    obtain ⟨_, _, -, unblocks, rfl⟩ := StackEffect.socket_unblocked_ran run
+    exact udp_unblock_told unblocks
+  | learn run =>
+    change sockets.SocketSet.Insts.Fictionet_stackUpper.too_big_taken tcp udp _ = _ at run
+    unfold sockets.SocketSet.Insts.Fictionet_stackUpper.too_big_taken
+      fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLearnsTooBig.learned at run
+    obtain ⟨⟨first, _⟩, _, run⟩ := Library.bind_ok_inv run
+    cases first with
+    | some => cases Library.ok_inj run; rfl
+    | none =>
+      obtain ⟨⟨_, _⟩, taken, run⟩ := Library.bind_ok_inv run
+      cases Library.ok_inj taken; cases Library.ok_inj run; rfl
+  | @arrive ss _ above _ run =>
+    have cold : ∀ {u1 : Socks} {tick up answer}, sockets.upper.SocketSet.arrive_udp_cold tcp udp ss tick up = ok (answer, u1) →
+        u1.udp.udp.send_error = ss.udp.udp.send_error := by
+      intro u1 tick up answer run
+      unfold sockets.upper.SocketSet.arrive_udp_cold at run
+      obtain ⟨⟨took, _⟩, arrives, run⟩ := Library.bind_ok_inv run
+      have kept := UdpLayerTop.arrive_keeps_send_error _ arrives
+      cases took with
+      | Done | Held | Refused => cases (Library.ok_pair_inj run).2; exact kept
+      | Up report =>
+        cases report <;> try (cases (Library.ok_pair_inj run).2; exact kept)
+        obtain ⟨_, noted, run⟩ := Library.bind_ok_inv run
+        cases (Library.ok_pair_inj run).2
+        rw [← kept]
+        exact congrArg (·.udp.send_error) (note_error_fields noted)
+    change sockets.SocketSet.Insts.Fictionet_stackUpper.arrive tcp udp ss _ _ = _ at run
+    unfold sockets.SocketSet.Insts.Fictionet_stackUpper.arrive at run
+    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    split at run
+    · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+      obtain ⟨⟨took, _⟩, _, run⟩ := Library.bind_ok_inv run
+      cases took <;> (cases (Library.ok_pair_inj run).2; rfl)
+    · split at run
+      · cases above with
+        | ProbeDue => exact cold run
+        | Upward above =>
+        cases above with
+        | Error => exact cold run
+        | Transport =>
+          unfold sockets.upper.SocketSet.arrive_udp at run
+          obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
+          simp only [Std.uncurry_apply_pair] at run
+          split at run
+          · exact cold run
+          · obtain ⟨⟨took, _⟩, takes, run⟩ := Library.bind_ok_inv run
+            have kept := UdpLayerTop.take_keeps_send_error _ (UdpEffect.take_to_run takes)
+            cases took <;> (cases (Library.ok_pair_inj run).2; exact kept)
+      · cases (Library.ok_pair_inj run).2; rfl
 
 theorem pull_phase_told {s final : ifaceOn! lm im} {before after : Socks} {quiet : Bool}
     (run : iface.InterfaceOf.pull_phase lm.mem im.mem tcp udp s before = ok (quiet, final, after)) : after.udp.udp.send_error = none := by

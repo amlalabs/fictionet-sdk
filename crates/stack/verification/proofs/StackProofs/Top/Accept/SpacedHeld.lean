@@ -1,3 +1,4 @@
+import StackProofs.Top.Accept.AtRest
 import StackProofs.Top.Accept.GoesToAtRest
 import StackProofs.Top.Accept.NoRequestYet6Ceiling
 import StackProofs.Top.Accept.NoRequestYetCeiling4
@@ -66,7 +67,7 @@ theorem spaced_held_ends (stood : Stood codeOffsets s n state m g r)
     (source : HasSource s r path.source) (nonzero : ¬ ∀ octet ∈ path.source, octet = 0)
     (goes : GoesTo s r (msOf from_) path hop) : ¬ Held s r False (msOf ((t : Int) * 1000)) path
   | .source no => source.elim (· no) (nonzero ·.1)
-  | .noHop none_ => none_ ⟨hop, (goes_at_rest_iff stood clock later rest).mpr goes⟩
+  | .noHop _ none_ => none_ ⟨hop, (goes_at_rest_iff stood clock later rest).mpr goes⟩
   | .waits waits => spaced_wait_ends stood clock later rest released waits
 
 end StackAccept

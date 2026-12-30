@@ -143,13 +143,4 @@ theorem native_revalidate_owed_host_frame {im : IpMemory} {before after : stackO
     after.ip.host = { before.ip.host with icmp := after.ip.host.icmp } :=
   revalidate_owed_host_frame run
 
-theorem native_revalidated_owed_hop_other_family {im : IpMemory}
-    (stack : stackOn! lm im) (slot : Usize) (now : U64)
-    (family : reasm.Version) (old : fictionet_core.addresses.Address)
-    (other : match family, old with
-      | .V4, .V6 _ | .V6, .V4 _ => True
-      | _, _ => False) :
-    Host.revalidated_owed_hop im.mem stack.ip.host family slot old now = ok (some old) := by
-  cases family <;> cases old <;> first | exact rfl | exact other.elim
-
 end StackGlue.Poll

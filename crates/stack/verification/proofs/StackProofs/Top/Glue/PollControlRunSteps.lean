@@ -3,6 +3,8 @@ import IpLayer.Top.Form.RunsBeside
 import IpLayer.Top.Routed.Reasons6
 import IpLayer.Top.Runs.HandedUp4
 import IpLayer.Top.Runs.PlainAnswer4
+import IpLayer.Top.Runs.CleanParts
+import IpLayer.Top.Runs.OwedHops4
 import StackProofs.Top.Glue.PollNativeEventOwesNothing
 import StackProofs.Acceptance.ControlOwed
 
@@ -36,9 +38,9 @@ structure Answered4 (c₀ : Config) (st : IpEvolvedState) (e : IpNativeRoutedEv)
   block : e.PlainAnswer4 st
   kept : ∀ ev, wholeEvent e = some ev → Asks4 ev → st'.q.owed = st.q.owed ++ owedMadeBy ev
   routed : ∀ ev, wholeEvent e = some ev → Asks4 ev → ∀ f ∈ owedMadeBy ev, byteAt f.bytes 0 / 16 = 4 →
-    ∃ now, ipNativeRoutedTime c₀ e = some now ∧
-      OrderedFirstHopWithStatic (hostConfigTaking (st.hostConfig c₀) (takenIn e)) st.tried4 st.tried6 st.q.paths now
-        (key4 f.bytes) f.nextHop
+    ∃ now, ipNativeRoutedTime c₀ e = some now ∧ (takenIn e).OnlySelf4 f.bytes ∧
+      OrderedFirstHopWithStatic (seenBy e (hostConfigTaking (st.hostConfig c₀) (takenIn e))) st.tried4 st.tried6
+        st.q.paths now (key4 f.bytes) f.nextHop
 
 /-- Of another event it says nothing. -/
 theorem Answered4.other {st st' : IpEvolvedState} {e : IpNativeRoutedEv}
@@ -47,16 +49,17 @@ theorem Answered4.other {st st' : IpEvolvedState} {e : IpNativeRoutedEv}
     have known : wholeEvent e = some ev := by
       cases e with
       | evolved e => cases e <;> cases is_ <;> rfl
+      | inHost => cases is_; rfl
       | _ => cases is_
     have no := none_ ev known
     cases ev <;> first | trivial | exact absurd trivial no
   kept ev is_ asks := absurd asks (none_ ev is_)
   routed ev is_ asks := absurd asks (none_ ev is_)
 
-/-- A refused IPv4 datagram that the event takes back has the sender and the Identification of a packet that came
-before, in `log`. -/
+/-- A refused IPv4 datagram that the event takes back, unless it crossed no link, has the sender and the Identification of a
+packet that came before, in `log`. -/
 def Returned4 (c₀ : Config) (log : List IpNativeRoutedEv) (e : IpNativeRoutedEv) : Prop :=
-  ∀ now p link why owe, wholeEvent e = some (.handBack4 now p link why owe) →
+  insideOnly e = false → ∀ now p link why owe, wholeEvent e = some (.handBack4 now p link why owe) →
     SenderCame4 (log.flatMap (ipNativeRoutedBelow c₀)) p
 
 /-- An event that takes back a refused IPv4 datagram shows it. -/
@@ -74,20 +77,27 @@ theorem hand_back_shown {st st' : IpEvolvedState} {e : IpNativeRoutedEv} {t : Na
       obtain ⟨-, -, -, -, reports⟩ := step.1
       rcases reports with ⟨_, report, -⟩ | ⟨_, report, -⟩ <;> (subst report; cases is_)
     | _ => cases is_
+  | inHost => cases is_; exact List.mem_singleton.mpr rfl
   | _ => cases is_
 
 /-- Of an event that takes none back it says nothing. -/
 theorem Returned4.none {log : List IpNativeRoutedEv} {st st' : IpEvolvedState} {e : IpNativeRoutedEv}
     (step : IpNativeRoutedStep c₀ st e st') (none_ : ∀ p link why, .handBack p link why ∉ ipNativeRoutedAbove c₀ e) :
     Returned4 c₀ log e :=
-  fun _ p link why _ is_ => (none_ p link why (hand_back_shown step is_)).elim
+  fun _ _ p link why _ is_ => (none_ p link why (hand_back_shown step is_)).elim
 
-/-- What `Explained`, `RoutedOwn`, `Arrived`, `Answered4` and `Returned4` ask of a step to `st'` behind `log`, and that no
-packet sent leaves a route there. -/
+/-- No packet that the event sends leaves a route, and no fragment crosses inside the host. A change of the settings finds sound
+headers on the fragments owed. -/
+structure Orderly (st : IpEvolvedState) (e : IpNativeRoutedEv) : Prop where
+  path : e.leavesRoute = false
+  whole : e.partInside = false
+  clean : ∀ t, e.settingClock = some t → CleanParts st.q.owed
+
+/-- What `Explained`, `RoutedOwn`, `Arrived`, `Answered4`, `Returned4` and `Orderly` ask of a step to `st'` behind `log`. -/
 def Accounted (c₀ : Config) (log : List IpNativeRoutedEv) (st : IpEvolvedState) (e : IpNativeRoutedEv)
     (st' : IpEvolvedState) : Prop :=
   StackAccept.Explained c₀ (errors4 log) st e ∧ StackAccept.RoutedOwn c₀ st st' e ∧ StackAccept.Arrived c₀ st e ∧
-    Answered4 c₀ st e st' ∧ Returned4 c₀ log e ∧ e.leavesRoute = false
+    Answered4 c₀ st e st' ∧ Returned4 c₀ log e ∧ Orderly st e
 
 /-- What the text asks of the step. -/
 theorem Accounted.text {log : List IpNativeRoutedEv} {st st' : IpEvolvedState} {e : IpNativeRoutedEv}
@@ -101,6 +111,17 @@ inductive AccountedLog (c₀ : Config) (start : IpEvolvedState → Prop) : List 
   | next {log : List IpNativeRoutedEv} {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (run : AccountedLog c₀ start log st)
       (step : IpNativeRoutedStep c₀ st e st') (accounted : Accounted c₀ log st e st') :
       AccountedLog c₀ start (log ++ [e]) st'
+
+/-- No fragment crossed inside the host. -/
+theorem AccountedLog.whole {start : IpEvolvedState → Prop} {log : List IpNativeRoutedEv} {st : IpEvolvedState}
+    (run : AccountedLog c₀ start log st) : ∀ e ∈ log, e.partInside = false := by
+  induction run with
+  | nil => exact fun _ member => (List.not_mem_nil member).elim
+  | next _ _ accounted ih =>
+    intro e member
+    rcases List.mem_append.mp member with old | new
+    · exact ih e old
+    · rw [List.mem_singleton.mp new]; exact accounted.2.2.2.2.2.whole
 
 /-- Such a run is what the text asks for. -/
 theorem AccountedLog.control {start : IpEvolvedState → Prop} {log : List IpNativeRoutedEv} {st : IpEvolvedState}
@@ -130,11 +151,16 @@ theorem AccountedRun.extends {start : IpEvolvedState → Prop} {l es : List IpNa
     rw [← List.append_assoc]
     exact .next grown one.1 (one.2 _)
 
+/-- IP and the text see the host the same way at an event. -/
+theorem seen_eq_seenBy (e : IpNativeRoutedEv) (cfg : HostConfig) : e.seen cfg = seenBy e cfg := by
+  cases e <;> rfl
+
 /-- The two readings of the rule's event inside an event of IP's record agree. -/
 theorem rule_of_wholeEvent {e : IpNativeRoutedEv} {ev : Whole.Ev} (is_ : wholeEvent e = some ev) :
     e.rule = some (ev, takenIn e) := by
   cases e with
   | evolved e => cases e <;> cases is_ <;> rfl
+  | inHost => cases is_; rfl
   | _ => cases is_
 
 /-- Whether a packet that is sent leaves a route is said by the rule's event. -/
@@ -142,7 +168,14 @@ theorem leavesRoute_of_whole {e : IpNativeRoutedEv} {ev : Whole.Ev} (is_ : whole
     (quiet : IpLayerTop.leavesRoute ev = false) : e.leavesRoute = false := by
   cases e with
   | evolved e => cases e <;> cases is_ <;> first | exact quiet | rfl
-  | _ => cases is_
+  | _ => rfl
+
+/-- An event of the rules changes no settings. -/
+theorem settingClock_of_whole {e : IpNativeRoutedEv} {ev : Whole.Ev} (is_ : wholeEvent e = some ev) {t : U64} :
+    e.settingClock ≠ some t := by
+  cases e with
+  | evolved e => cases e <;> cases is_ <;> nofun
+  | _ => nofun
 
 theorem leavesRoute_of_none {e : IpNativeRoutedEv} (none_ : wholeEvent e = none) : e.leavesRoute = false := by
   cases e with
@@ -176,6 +209,7 @@ theorem routedOwn_of_none {st st' : IpEvolvedState} {e : IpNativeRoutedEv}
 theorem controlled_age {log : List IpNativeRoutedEv} {st st' : IpEvolvedState} {now : Nat} {k4 k6}
     (step : IpNativeRoutedStep c₀ st (.evolved (.normal (.age now k4 k6))) st') :
     Accounted c₀ log st (.evolved (.normal (.age now k4 k6))) st' :=
-  ⟨trivial, routedOwn_of_none step rfl, trivial, .other fun _ is_ => by cases is_; exact id, (fun _ _ _ _ _ is_ => nomatch is_), rfl⟩
+  ⟨trivial, routedOwn_of_none step rfl, trivial, .other fun _ is_ => by cases is_; exact id, (fun _ _ _ _ _ _ is_ => nomatch is_),
+      rfl, rfl, nofun⟩
 
 end StackGlue.Poll

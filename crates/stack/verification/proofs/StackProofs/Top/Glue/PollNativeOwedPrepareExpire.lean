@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollNativeOwedExpireSlots
 import StackProofs.Effect.Tx.LinkIpChain
 import StackProofs.Effect.Stack.DrainNotice
 import IpLayer.Effect.PathMtuClock
+import IpLayer.Top.Join.Carries6
 import IpLayer.Lemmas.Host.IsDirect4Loop
 import IpLayer.Lemmas.Reassemble.AnyMarkedLoop
 
@@ -89,15 +90,18 @@ structure NativeOwedPrepareExpiry (before after : IpState) (now : U64)
     (offer = none ∨ offer = front) ∧
     after.host = afterExpiry.host ∧ after.reasm = afterExpiry.reasm
 
-/-- What the pre-settlement work preserves: the owned ring, both address counts, the settings, the
-largest payloads, and a clock short of the last instant. -/
+/-- What the pre-settlement work preserves: the owned ring, both address counts, the settings, sizes
+of its packets, and a clock short of the last instant. -/
 structure NativePrepareHostFrame (before after : StackHost im) : Prop where
   ring : after.icmp = before.icmp
   len4 : after.v4_len = before.v4_len
   len6 : after.v6_len = before.v6_len
   config : after.config = before.config
-  payload : after.payload_max = before.payload_max
+  sizes : IpLayerTop.sizes6 after = IpLayerTop.sizes6 before
   clock : before.now.val < U64.max → after.now.val < U64.max
+
+theorem NativePrepareHostFrame.payload {before after : StackHost im} (frame : NativePrepareHostFrame before after) :
+    after.payload_max = before.payload_max := congrArg Prod.fst frame.sizes
 
 theorem NativePrepareHostFrame.refl (host : StackHost im) : NativePrepareHostFrame host host :=
   ⟨rfl, rfl, rfl, rfl, rfl, id⟩
@@ -106,7 +110,7 @@ theorem NativePrepareHostFrame.trans {first middle last : StackHost im}
     (a : NativePrepareHostFrame first middle) (b : NativePrepareHostFrame middle last) :
     NativePrepareHostFrame first last :=
   ⟨b.ring.trans a.ring, b.len4.trans a.len4, b.len6.trans a.len6, b.config.trans a.config,
-    b.payload.trans a.payload, b.clock ∘ a.clock⟩
+    b.sizes.trans a.sizes, b.clock ∘ a.clock⟩
 
 theorem tick_preserves_frame {before after : StackHost im} {now eff : U64}
     (ran : Host.tick (ipMem im) before now = ok (eff, after)) :
@@ -116,7 +120,7 @@ theorem tick_preserves_frame {before after : StackHost im} {now eff : U64}
   rw [tick.host_eq]
   exact ⟨rfl, rfl, rfl, rfl, rfl, fun short => by rw [tick.eff_val]; omega⟩
 
-private theorem set_now_preserves_frame {before after : StackHost im} {now : U64}
+theorem set_now_preserves_frame {before after : StackHost im} {now : U64}
     (ran : Host.set_now (ipMem im) before now = ok after) :
     NativePrepareHostFrame before after := by
   unfold Host.set_now at ran
@@ -171,7 +175,7 @@ theorem native_owed_prepare_expiry_fields {before after : IpState} {now : U64}
   have frame0 : NativePrepareHostFrame before.host host0 := by
     split at setNow
     · have same := set_now_preserves_frame setNow
-      exact ⟨same.ring, same.len4, same.len6, same.config, same.payload, same.clock⟩
+      exact ⟨same.ring, same.len4, same.len6, same.config, same.sizes, same.clock⟩
     · cases Library.ok_inj setNow
       exact ⟨rfl, rfl, rfl, rfl, rfl, id⟩
   obtain ⟨aged, agedRun, ran⟩ := Library.bind_ok_inv ran

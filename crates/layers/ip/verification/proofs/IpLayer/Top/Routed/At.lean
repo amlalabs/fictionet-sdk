@@ -54,7 +54,7 @@ structure RoutedAt (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c₀ :
 fits its path, or a reassembly ends at its deadline. -/
 def Between (now : Nat) : IpNativeRoutedEv → Prop
   | .orderedExpire4 at_ .. => at_ = now
-  | .evolved (.configuredReconfig6 ..) => False
+  | .evolved (.configuredReconfig6 ..) | .inHost .. => False
   | e => match e.rule with
     | some (.age at_ .., _) | some (.outTooBig at_ _, _) | some (.expireReasm4 at_ .., _)
     | some (.expireReasm6 at_ .., _) => at_ = now

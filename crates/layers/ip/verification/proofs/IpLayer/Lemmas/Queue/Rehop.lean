@@ -19,7 +19,7 @@ theorem frames_same {α : Type} {read : StackBoundary.Frame → α}
   obtain ⟨now, sound, message, -, rfl⟩ := sound.frame f there
   rw [← message]
   unfold first
-  unfold Sound at sound
+  replace sound := sound.way
   split at sound
   · rw [ite_eq_left ‹_›]
   · rw [ite_eq_right ‹_›]
@@ -75,7 +75,8 @@ include way
 theorem OneWay.sound {m : OwedMessage} (sound : m.Sound) {next : OwedMessage}
     (chosen : m.rehop pick = some next) : next.Sound := by
   obtain ⟨hop, picked, rfl⟩ := Option.map_eq_some_iff.mp chosen
-  unfold Sound at *
+  refine ⟨?_, sound.service, sound.own⟩
+  replace sound := sound.way
   split at sound
   · rw [ite_eq_left ‹_›]
     exact sound
@@ -83,6 +84,9 @@ theorem OneWay.sound {m : OwedMessage} (sound : m.Sound) {next : OwedMessage}
     rw [ite_eq_right ‹_›]
     exact { sound with
       waiting := by simpa only [header, same] using sound.waiting
+      two := by simpa only [header, same] using sound.two
+      large := by simpa only [same] using sound.large
+      undelivered := by simpa only [same] using sound.undelivered
       most := by simpa only [longest, same] using sound.most
       datagram := by simpa only [same] using sound.datagram }
 
@@ -94,7 +98,7 @@ theorem OneWay.frames {m : OwedMessage} (sound : m.Sound) :
   cases picked : pick m.toFrame with
   | none => simp
   | some hop =>
-    unfold Sound at sound
+    replace sound := sound.way
     simp [frames_nextHop hop fun cut => way.family m (by simpa [cut] using sound) hop picked]
 
 /-- The frames owed go the ways chosen for them when the messages do. -/

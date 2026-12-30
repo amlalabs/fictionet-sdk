@@ -1,4 +1,5 @@
-import StackProofs.Acceptance.OnMemory
+import FictionetStack.Groups.iface_egress_InterfaceOf_tcp_step
+import StackProofs.Effect.Iface.TurnBack
 import FictionetStack.Groups.iface_egress_InterfaceOf_udp_step
 import StackProofs.Effect.Stack.SyncLinkDue
 import StackProofs.Effect.Tx.PrepareTcpEth
@@ -137,6 +138,12 @@ theorem tcp_step_lookups_left
       | _ => exact .inl rfl
     cases step with
     | None | Retry => cases Library.ok_inj ran; exact first
+    | Local _ =>
+      obtain ⟨⟨_, _, _⟩, turned, ran⟩ := Library.bind_ok_inv ran
+      cases Library.ok_inj ran
+      cases StackEffect.Iface.TurnBackTcp.of_run turned with
+      | full => exact first
+      | sent _ _ emitted => cases emitted; exact first
     | Emit =>
       obtain ⟨⟨sent, last, _, _⟩, send, ran⟩ := Library.bind_ok_inv ran
       have next : LookupsLeft mid last := by
@@ -147,6 +154,12 @@ theorem tcp_step_lookups_left
   · have first : LookupsLeft i.stack mid := by cases PrepareTcpIp.of_run prepared <;> exact .inl rfl
     cases step with
     | None | Retry => cases Library.ok_inj ran; exact first
+    | Local _ =>
+      obtain ⟨⟨_, _, _⟩, turned, ran⟩ := Library.bind_ok_inv ran
+      cases Library.ok_inj ran
+      cases StackEffect.Iface.TurnBackTcp.of_run turned with
+      | full => exact first
+      | sent _ _ emitted => cases emitted; exact first
     | Emit =>
       obtain ⟨⟨sent, last, _, _⟩, send, ran⟩ := Library.bind_ok_inv ran
       have next : LookupsLeft mid last := by
@@ -169,6 +182,12 @@ theorem udp_step_lookups_left
       | _ => exact .inl rfl
     cases step with
     | None | Retry => cases Library.ok_inj ran; exact first
+    | Local _ =>
+      obtain ⟨⟨_, _, _⟩, turned, ran⟩ := Library.bind_ok_inv ran
+      cases Library.ok_inj ran
+      cases StackEffect.Iface.TurnBackUdp.of_run turned with
+      | full => exact first
+      | sent _ _ emitted => cases emitted; exact first
     | Emit =>
       obtain ⟨⟨sent, last, _, _⟩, send, ran⟩ := Library.bind_ok_inv ran
       have next : LookupsLeft mid last := by
@@ -179,6 +198,12 @@ theorem udp_step_lookups_left
   · have first : LookupsLeft i.stack mid := by cases PrepareUdpIp.of_run prepared <;> exact .inl rfl
     cases step with
     | None | Retry => cases Library.ok_inj ran; exact first
+    | Local _ =>
+      obtain ⟨⟨_, _, _⟩, turned, ran⟩ := Library.bind_ok_inv ran
+      cases Library.ok_inj ran
+      cases StackEffect.Iface.TurnBackUdp.of_run turned with
+      | full => exact first
+      | sent _ _ emitted => cases emitted; exact first
     | Emit =>
       obtain ⟨⟨sent, last, _, _⟩, send, ran⟩ := Library.bind_ok_inv ran
       have next : LookupsLeft mid last := by

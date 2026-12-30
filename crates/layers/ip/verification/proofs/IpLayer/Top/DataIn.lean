@@ -6,7 +6,8 @@ import IpLayer.Effect.MemoryLayout
 /-! # `memory::data_in`, the one place proofs read it
 
 `data_in arena SLOTS` is the data room of one of the `SLOTS` reassembly slots
-an arena of `arena` octets is cut into. A slot holds a 128-octet head and nine
+an arena of `arena` octets is cut into, beside the room of one slot for a packet that
+stays inside the host. A slot holds a 128-octet head and nine
 octets for each eight of data; the room is at most `reasm::DATA_MAX`. -/
 
 open Aeneas Aeneas.Std Result
@@ -16,8 +17,9 @@ set_option autoImplicit false
 
 namespace IpEffect
 
-/-- The data octets one of the four reassembly slots of an arena of `arena` octets holds. -/
-def dataIn (arena : Nat) : Nat := min ((arena / 4 - 128) / 9 * 8) 65536
+/-- The data octets one of the four reassembly slots of an arena of `arena` octets holds beside a packet
+that stays inside the host. -/
+def dataIn (arena : Nat) : Nat := min ((arena / 5 - 128) / 9 * 8) 65536
 
 theorem dataIn_le (arena : Nat) : dataIn arena ≤ 65536 := Nat.min_le_right _ _
 
@@ -26,11 +28,13 @@ theorem dataIn_whole (arena : Nat) : dataIn arena % 8 = 0 := by unfold dataIn; o
 /-- `data_in` always answers, and answers `dataIn`. -/
 theorem data_in_val (arena : Usize) :
     ∃ data, memory.data_in arena reasm.SLOTS = ok data ∧ data.val = dataIn arena.val := by
-  obtain ⟨slot, slotRun, slotVal⟩ := Library.ok_of_spec (Usize.div_spec (x := arena) (y := 4#usize) (by decide))
-  replace slotVal : slot.val = arena.val / 4 := slotVal
+  obtain ⟨slot, slotRun, slotVal⟩ := Library.ok_of_spec (Usize.div_spec (x := arena) (y := 5#usize) (by decide))
+  replace slotVal : slot.val = arena.val / 5 := slotVal
+  have places : core.num.Usize.saturating_add 4#usize 1#usize = 5#usize :=
+    UScalar.eq_of_val_eq (by rw [places_val]; scalar_tac)
   unfold memory.data_in dataIn
   rw [reasm_SLOTS_eq, reasm_HEAD_eq, reasm_DATA_MAX_eq]
-  simp only [show ¬ ((4#usize : Usize) = 0#usize) by decide, ↓reduceIte, slotRun, Std.bind_ok]
+  simp only [show ¬ ((4#usize : Usize) = 0#usize) by decide, ↓reduceIte, lift, places, slotRun, Std.bind_ok]
   by_cases small : slot ≤ 128#usize
   · have small' : slot.val ≤ 128 := small
     exact ⟨0#usize, by simp only [small, ↓reduceIte], by rw [← slotVal]; simp; omega⟩

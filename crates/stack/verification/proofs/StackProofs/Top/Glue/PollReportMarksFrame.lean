@@ -107,7 +107,7 @@ theorem socket_arrive_marks {before after : Socks} {now : U64} {record : Above} 
         routed, Std.bind_ok, other, neither, ↓reduceIte] at up
       cases (Library.ok_pair_inj up).1
 
-private theorem too_big_taken_kept {before after : Socks} {lesson}
+theorem too_big_taken_kept {before after : Socks} {lesson}
     (run : (socketUpper tcp udp).too_big_taken before = ok (lesson, after)) : SocketsKept before after := by
   change sockets.SocketSet.Insts.Fictionet_stackUpper.too_big_taken tcp udp before = _ at run
   unfold sockets.SocketSet.Insts.Fictionet_stackUpper.too_big_taken at run
@@ -118,7 +118,7 @@ private theorem too_big_taken_kept {before after : Socks} {lesson}
     obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, rfl⟩ := Library.ok_pair_inj run; exact ⟨⟨id, id, id⟩, rfl, rfl⟩
 
-private theorem error_taken_kept {ip ip' : StackDriven.IpState im} {now : U64} {before after : Socks}
+theorem error_taken_kept {ip ip' : StackDriven.IpState im} {now : U64} {before after : Socks}
     (run : error_taken (socketUpper tcp udp) im.mem ip before now = ok (ip', after)) : SocketsKept before after := by
   unfold fictionet_stack.error_taken at run
   obtain ⟨⟨lesson, next⟩, taken, run⟩ := Library.bind_ok_inv run

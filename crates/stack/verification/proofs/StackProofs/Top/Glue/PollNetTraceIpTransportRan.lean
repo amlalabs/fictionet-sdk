@@ -1,5 +1,6 @@
 import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNetTraceIpTransportAsk
+import StackProofs.Top.Glue.PollNetTraceIpTransportCross
 import StackProofs.Top.Glue.PollNetTraceIpTransportWrite
 import StackProofs.Effect.Tx.SendUdpIp
 import StackProofs.Effect.Tx.SendTcpIp
@@ -25,7 +26,7 @@ call it names, from the IP before the step to the IP after it. -/
 theorem tcpStepCalls_ran {isIp : Bool} {now : time.Instant} {s after : ifaceOn! lm im} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE P Q Rows Addr} {went : iface.Went}
     (run : iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp s now dev set = ok (went, after, dev', set')) :
-    ∃ calls, tcpStepCalls driver tcp isIp now s.stack dev set.tcp.host = ok calls ∧
+    ∃ calls, tcpStepCalls driver tcp udp isIp now s dev set = ok calls ∧
       IpCallsRan calls s.stack.ip after.stack.ip := by
   unfold iface.egress.InterfaceOf.tcp_step at run
   unfold tcpStepCalls
@@ -41,6 +42,13 @@ theorem tcpStepCalls_ran {isIp : Bool} {now : time.Instant} {s after : ifaceOn! 
     follow prepare
     cases step with
     | None | Retry => cases Library.ok_inj run; exact ⟨ask, rfl, ran⟩
+    | Local plan =>
+      obtain ⟨⟨_, _, _⟩, turned, run⟩ := Library.bind_ok_inv run
+      obtain ⟨cross, listed, crossed⟩ := tcp_crossCalls_ran turned
+      cases Library.ok_inj run
+      dsimp only at listed ⊢
+      follow listed
+      exact ⟨ask ++ cross, rfl, ran.trans crossed.ran⟩
     | Emit plan =>
       obtain ⟨⟨sent, stack, _, _⟩, send, run⟩ := Library.bind_ok_inv run
       simp only [uncurry_apply_pair] at run
@@ -72,6 +80,13 @@ theorem tcpStepCalls_ran {isIp : Bool} {now : time.Instant} {s after : ifaceOn! 
     follow prepare
     cases step with
     | None | Retry => cases Library.ok_inj run; exact ⟨ask, rfl, ran⟩
+    | Local plan =>
+      obtain ⟨⟨_, _, _⟩, turned, run⟩ := Library.bind_ok_inv run
+      obtain ⟨cross, listed, crossed⟩ := tcp_crossCalls_ran turned
+      cases Library.ok_inj run
+      dsimp only at listed ⊢
+      follow listed
+      exact ⟨ask ++ cross, rfl, ran.trans crossed.ran⟩
     | Emit plan =>
       obtain ⟨⟨sent, stack, _, _⟩, send, run⟩ := Library.bind_ok_inv run
       simp only [uncurry_apply_pair] at run
@@ -98,7 +113,7 @@ theorem tcpStepCalls_ran {isIp : Bool} {now : time.Instant} {s after : ifaceOn! 
 theorem udpStepCalls_ran {isIp : Bool} {now : time.Instant} {s after : ifaceOn! lm im} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE P Q Rows Addr} {went : iface.Went}
     (run : iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp s now dev set = ok (went, after, dev', set')) :
-    ∃ calls, udpStepCalls driver udp isIp now s.stack dev set.udp.udp = ok calls ∧
+    ∃ calls, udpStepCalls driver tcp udp isIp now s dev set = ok calls ∧
       IpCallsRan calls s.stack.ip after.stack.ip := by
   unfold iface.egress.InterfaceOf.udp_step at run
   unfold udpStepCalls
@@ -114,6 +129,13 @@ theorem udpStepCalls_ran {isIp : Bool} {now : time.Instant} {s after : ifaceOn! 
     follow prepare
     cases step with
     | None | Retry => cases Library.ok_inj run; exact ⟨ask, rfl, ran⟩
+    | Local plan =>
+      obtain ⟨⟨_, _, _⟩, turned, run⟩ := Library.bind_ok_inv run
+      obtain ⟨cross, listed, crossed⟩ := udp_crossCalls_ran turned
+      cases Library.ok_inj run
+      dsimp only at listed ⊢
+      follow listed
+      exact ⟨ask ++ cross, rfl, ran.trans crossed.ran⟩
     | Emit plan =>
       obtain ⟨⟨sent, stack, _, _⟩, send, run⟩ := Library.bind_ok_inv run
       simp only [uncurry_apply_pair] at run
@@ -142,6 +164,13 @@ theorem udpStepCalls_ran {isIp : Bool} {now : time.Instant} {s after : ifaceOn! 
     follow prepare
     cases step with
     | None | Retry => cases Library.ok_inj run; exact ⟨ask, rfl, ran⟩
+    | Local plan =>
+      obtain ⟨⟨_, _, _⟩, turned, run⟩ := Library.bind_ok_inv run
+      obtain ⟨cross, listed, crossed⟩ := udp_crossCalls_ran turned
+      cases Library.ok_inj run
+      dsimp only at listed ⊢
+      follow listed
+      exact ⟨ask ++ cross, rfl, ran.trans crossed.ran⟩
     | Emit plan =>
       obtain ⟨⟨sent, stack, _, _⟩, send, run⟩ := Library.bind_ok_inv run
       simp only [uncurry_apply_pair] at run

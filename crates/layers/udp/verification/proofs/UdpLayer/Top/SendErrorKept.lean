@@ -1,3 +1,4 @@
+import UdpLayer.Effect.Arrive
 import UdpLayer.Effect.Emit
 import UdpLayer.Effect.Prepare
 import UdpLayer.Effect.PullSettings
@@ -6,7 +7,7 @@ import UdpLayer.Lemmas.Sim.Deferred
 /-! # Where UDP notes a SEND error, and where it lets go of it
 
 Only a refusal by IP (`unsent`) notes one while UDP sends: `prepare`, `emit`, `deferred` and
-`waiting_for_v6` leave the note as it is. A `pull` that hands nothing up leaves none
+`waiting_for_v6` leave the note as it is, and so does an arrival. A `pull` that hands nothing up leaves none
 (`udp_pull_nothing_no_error` in `Top/Pull.lean`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_udp
@@ -70,6 +71,26 @@ theorem unblocked_keeps_send_error
 theorem check_sources_keeps_send_error (run : Udp.check_sources mem u = ok u₁) : u₁.send_error = u.send_error := by
   unfold Udp.check_sources at run
   pop run; pop run; pop run; cases Library.ok_inj run; rfl
+
+/-- A datagram that arrives. -/
+theorem take_keeps_send_error {d : fictionet_interface_datagrams.Datagram (Slice U8)}
+    {out : UdpEffect.TakeArrival × Udp X M P R AD} (run : UdpEffect.TakeRun mem u d out) :
+    out.2.send_error = u.send_error := by
+  cases run with
+  | acquiring_branch _ taken =>
+    cases taken with
+    | matched _ _ _ queued => cases queued with | mk _ queued => cases queued <;> rfl
+    | _ => rfl
+  | matched _ _ _ queued => cases queued <;> rfl
+  | _ => rfl
+
+/-- Whatever IP hands up. -/
+theorem arrive_keeps_send_error {below} {answer : UdpEffect.TakeArrival}
+    (run : Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
+      mem u now below = ok (answer, u₁)) : u₁.send_error = u.send_error := by
+  cases UdpEffect.arrive_to_run run with
+  | transport taken => exact take_keeps_send_error mem taken
+  | _ => rfl
 
 #print axioms prepare_keeps_send_error
 #print axioms emit_keeps_send_error

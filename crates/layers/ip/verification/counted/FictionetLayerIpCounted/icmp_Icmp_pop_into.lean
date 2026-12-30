@@ -2,8 +2,8 @@
 module
 public import FictionetLayerIp.Groups.icmp_Icmp_pop_into
 import all FictionetLayerIp.Groups.icmp_Icmp_pop_into
+public import FictionetLayerIpCounted.icmp_Icmp_advance
 public import FictionetLayerIpCounted.icmp_Icmp_first_bytes
-public import FictionetLayerIpCounted.icmp_Icmp_pop
 public import FictionetLayerIpCounted.icmp_Message_next_len
 public import FictionetLayerIpCounted.icmp_write_fragment
 public import CoreProofs.Lemmas.CountedBound
@@ -58,7 +58,7 @@ def icmp.Icmp.pop_into
           let s1 ← icmp.Icmp.first_bytes memoryMemoryInst self
           icmp.write_fragment m s1 out
       else _root_.Counted.C.pure out
-    let self1 ← icmp.Icmp.pop memoryMemoryInst self
+    let self1 ← icmp.Icmp.advance memoryMemoryInst self
     _root_.Counted.C.pure (self1, out1)
 
 theorem icmp.Icmp.pop_into.up
@@ -78,7 +78,7 @@ theorem icmp.Icmp.pop_into.up
   have := @fictionet_layer_ip.Counted.icmp.Message.next_len.up
   have := @fictionet_layer_ip.Counted.icmp.Icmp.first_bytes.up
   have := @fictionet_layer_ip.Counted.icmp.write_fragment.up
-  have := @fictionet_layer_ip.Counted.icmp.Icmp.pop.up
+  have := @fictionet_layer_ip.Counted.icmp.Icmp.advance.up
   unfold fictionet_layer_ip.icmp.Icmp.pop_into icmp.Icmp.pop_into
   count_walk
 
@@ -99,7 +99,7 @@ theorem icmp.Icmp.pop_into.down
   have := @fictionet_layer_ip.Counted.icmp.Message.next_len.down
   have := @fictionet_layer_ip.Counted.icmp.Icmp.first_bytes.down
   have := @fictionet_layer_ip.Counted.icmp.write_fragment.down
-  have := @fictionet_layer_ip.Counted.icmp.Icmp.pop.down
+  have := @fictionet_layer_ip.Counted.icmp.Icmp.advance.down
   unfold fictionet_layer_ip.icmp.Icmp.pop_into icmp.Icmp.pop_into
   count_walk
 

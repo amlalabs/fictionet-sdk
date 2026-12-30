@@ -11,12 +11,19 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-theorem LoopQuiet.told {p : PublicProfile} {isIp udpEmpty tcpIdle : Bool} {now : time.Instant} {start mid : p.State}
-    (run : LoopQuiet p isIp now udpEmpty tcpIdle start mid) (told : start.sockets.udp.udp.send_error = none) :
+theorem LoopQuiet.told {p : PublicProfile} {isIp udpEmpty tcpIdle : Bool} {now : time.Instant} {last : EgressEnd}
+    {start mid : p.State} (run : LoopQuiet p isIp now last udpEmpty tcpIdle start mid)
+        (told : start.sockets.udp.udp.send_error = none) :
     mid.sockets.udp.udp.send_error = none := by
+  have settled {start settled : p.State} (inside : PhaseSettles p.tcp p.udp start settled)
+      (told : start.sockets.udp.udp.send_error = none) : settled.sockets.udp.udp.send_error = none := by
+    obtain ⟨call⟩ := inside
+    exact (heard_told (StackEffect.Tx.SettlesInside.of_due call).heard).trans told
   induction run with
-  | here _ turns _ => exact (rounds_told turns.ran told).resolve_right nofun
-  | later _ _ _ pulled _ ih => exact ih (pull_phase_told pulled)
+  | here inside _ turns stops _ =>
+    have told := settled inside told
+    exact (rounds_told turns.ran told).resolve_right (by rcases stops with rfl | rfl <;> nofun)
+  | later _ _ _ _ pulled _ ih => exact ih (pull_phase_told pulled)
 
 #print axioms LoopQuiet.told
 

@@ -81,9 +81,9 @@ theorem refusal_call (ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s q) (room : s.h
   have ok_ := ticked.cfgOk
   obtain ⟨host', owe, left, drops, refused⟩ := native_v4_refused_routed ticked at_ rfl .Unicast dg.packet which
   have leftEq : left = q := by
-    have owed := refused.room.owed
-    rw [refused.has_room room, List.nil_append] at owed
-    rw [refused.retained, ← owed]
+    have went := refused.room.went
+    rw [refused.has_room room] at went
+    rw [refused.retained, ← went.owed_of_nil]
   subst left
   have four : byteAt (wire dg.packet.val) 0 / 16 = 4 := by
     rw [show wire dg.packet.val = ipWire dg.packet.val from rfl, byteAt_ipWire, plain.1]
@@ -113,9 +113,9 @@ theorem refusal_call (ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s q) (room : s.h
         (room4 (c := c) (e4 := e4) (e6 := e6) (g4 := g4) (g6 := g6) none q.paths four).symm) message.one
     (fun f member => by
       obtain ⟨-, tos, header⟩ := refused.inv.owedWire f (List.mem_append_right _ member)
-      exact ⟨tos, header (hops f member).1⟩) message.from_ with rfl | ⟨f, rfl, answers⟩
+      exact ⟨tos, header.four (hops f member).1⟩) message.from_ with rfl | ⟨f, rfl, answers⟩
   · refine .inr ⟨List.append_nil _, 0#u8, Option.eq_none_iff_forall_ne_some.mpr fun hop is => ?_⟩
-    rcases message.silent rfl handed past (counted.kept later) with never | away | group | often | full | no
+    rcases message.silent rfl handed past (counted.kept later) with never | away | group | ⟨-, often⟩ | full | no
     · exact error_allowed ok_ plain other never
     · have held := (local4_hostOf_iff c e4 e6 g4 g6 _).mpr (plain_held plain.taken)
       rw [show destination4 (wire dg.packet.val) = _ from dest, ← wordAt_val, held] at away
@@ -128,6 +128,6 @@ theorem refusal_call (ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s q) (room : s.h
       rw [show ({ s with host := host' } : StackDriven.IpState im).host.now = at_ from clock, ← dest, ← src] at found
       exact no ⟨_, found⟩
   · exact .inl ⟨f, rfl, by cases which <;> exact answers, hopBack_of_routed refused.inv stale plain answers
-      (fun b is => ⟨is.1, by have := is.2.2.2.2.2.2.1; have := plain.2.2.2.1; omega⟩) hops⟩
+      (fun b is => ⟨is.1, by have := is.2.2.2.2.2.2.1; have := plain.2.2.2.1; omega⟩) (hops f (.head _)).2⟩
 
 end StackAccept

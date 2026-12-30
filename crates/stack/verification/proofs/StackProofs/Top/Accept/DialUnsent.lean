@@ -30,7 +30,7 @@ theorem held_unsent {clock : Int} (stood : Stood codeOffsets s n state m g r) (r
   rw [dial_path ends] at held
   cases held with
   | source no => exact (source_unsent stood no).elim .source .tentative
-  | noHop no => exact .noRoute (no_hop_unsent stood (dial_family ends current) no) no
+  | noHop leaves no => exact .noRoute (no_hop_unsent stood (dial_family ends current) leaves no) leaves no
   | waits no =>
     obtain ⟨hop, goes, waits⟩ := no
     refine waits.elim (fun waits => ?_) (.spaced hop goes)

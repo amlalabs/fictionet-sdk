@@ -8,7 +8,7 @@ public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.iface_InterfaceOf
-public import FictionetStack.Groups.Upper
+public import FictionetStack.Groups.sockets_SocketSet_Insts_Fictionet_stackUpper_arrive
 public import FictionetStack.Groups.Stack_deliver_frame
 public import FictionetStack.Groups.Stack_deliver_frame_eth
 public import FictionetStack.Groups.Stack_deliver_frame_ip
@@ -83,7 +83,7 @@ def iface.ingress.InterfaceOf.receive_frames_loop
   match o with
   | none => ok (received, self, device1, socket_set)
   | some frame =>
-    let (i, c, b, s, socket_set1) ←
+    let (i, c, b, i1, s, socket_set1) ←
       if ACQUIRING
       then
         do
@@ -92,7 +92,7 @@ def iface.ingress.InterfaceOf.receive_frames_loop
             fictionet_layer_ipmemoryMemoryInst
             (sockets.SocketSet.Insts.Fictionet_stackUpper socketsTcpMemoryInst
             socketsUdpMemoryInst) self.stack socket_set frame
-        ok (self.now, self.cx, self.changed, s1, socket_set2)
+        ok (self.now, self.cx, self.changed, self.local_turns, s1, socket_set2)
       else
         do
         let (s1, ss) ←
@@ -109,12 +109,13 @@ def iface.ingress.InterfaceOf.receive_frames_loop
               (sockets.SocketSet.Insts.Fictionet_stackUpper
               socketsTcpMemoryInst socketsUdpMemoryInst) self.stack socket_set
               frame
-        ok (self.now, self.cx, self.changed, s1, ss)
+        ok (self.now, self.cx, self.changed, self.local_turns, s1, ss)
     let device2 ← deviceDeviceInst.release device1
     iface.ingress.InterfaceOf.receive_frames_loop IS_IP ACQUIRING
       fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst
       deviceDeviceInst socketsTcpMemoryInst socketsUdpMemoryInst timestamp
-      { now := i, cx := c, changed := b, stack := s } device2 socket_set1 true
+      { now := i, cx := c, changed := b, local_turns := i1, stack := s }
+      device2 socket_set1 true
 partial_fixpoint
 
 /-- [fictionet_stack::iface::ingress::{fictionet_stack::iface::InterfaceOf<LM, IM, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp, Clause1_Addresses4, Clause1_Addresses6, Clause1_Routes4, Clause1_Routes6, Clause1_Slots, Clause1_Reassembly, Clause1_Messages, Clause1_MessageBytes, Clause1_PathMtu4, Clause1_PathMtu6>}::receive_frames]:

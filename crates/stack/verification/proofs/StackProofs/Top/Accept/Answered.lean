@@ -1,10 +1,9 @@
 import StackProofs.Top.Accept.AnsweredDatagram
-import StackProofs.Top.Accept.AnsweredResetEmpty
 import StackProofs.Top.Accept.AnsweredSegment
 import StackProofs.Top.Accept.AnsweredSyn
 import StackProofs.Top.Accept.DialsAnsweredStep
+import StackProofs.Top.Accept.OwedLater
 import StackProofs.Top.Accept.QuietAtMade
-import StackProofs.Top.Accept.QuietResetStart
 import StackProofs.Top.Accept.ResolvedBegun
 import StackProofs.Top.Glue.AfterQuiet
 
@@ -30,7 +29,7 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {before begun mid after : 
 theorem CallRan.answered (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
     (sending : sends step.call = true)
     (tells : Tells codeOffsets s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
-    (room : ¬ step.noRoom) (tcpNow : Nat)
+    (room : ¬ (step.noRoom ∨ InsideFull (recordsSeen seen items))) (tcpNow : Nat)
     (stood : Stood codeOffsets s n after next
       (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
       (r.and (recordsSeen seen items))) (a : _root_.Link.Nd.Ip6) (who : Sender) :
@@ -41,25 +40,21 @@ theorem CallRan.answered (c : CallRan codeOffsets s n call m next seen entries c
   obtain rfl : told = g := tells.of_finished c.ran.shown (by
     rw [c.ran.shown.said] at sending
     revert sending; cases shownBy call <;> simp [sends, FinishesPoll])
-  obtain ⟨_, mid, _, _, _, _, _, at_⟩ := c.quiet_at sending (not_not.mp room)
-  have hops := at_.after_quiet.hops
-  have settled := atRest_of_settled stood.with_.program c.there sending (not_not.mp room)
+  obtain ⟨took, room⟩ := not_or.mp room
+  have took := not_not.mp took
+  obtain ⟨_, mid, _, _, _, _, _, at_⟩ := c.quiet_at sending took room
+  have settled := atRest_of_settled stood.with_.program c.there sending took room
   have time : after.ifaceState.stack.last_now.val = msOf step.now := by
     rw [last_now_eq_msOf c.there.lower.maxTime c.there.lower.timeRead, ← c.ran.shown.clock_after]
   have ethernet := (c.gave_up_six left.gave).1
   have lacks : HopLacks mid.ifaceState.stack a := by
     cases who with
-    | syn => exact syn_left_behind at_ hops stood settled time left
-    | connection => exact segment_left_behind at_ hops stood settled time left
-    | reset =>
-      obtain empty | some_ := Nat.eq_zero_or_pos mid.sockets.tcp.host.owed_len.val
-      · exact reset_empty_left_behind at_ hops stood time left empty
-      · have medium := at_.reached.lower.medium.trans ((at_.received.trans at_.quiet).base ▸ ethernet)
-        exact reset_left_behind_nonempty at_ stood medium some_ (time ▸ left.still)
-          fun hop wants => left.noOther hop (time ▸ wants)
-    | datagram => exact datagram_left_behind c at_ hops left
+    | syn => exact syn_left_behind at_ stood settled time left
+    | connection => exact segment_left_behind at_ stood settled time left
+    | reset => exact reset_left_behind at_ stood (time ▸ left.still) fun hop wants => left.noOther hop (time ▸ wants)
+    | datagram => exact datagram_left_behind c at_ at_.after_quiet.hops left
   obtain ⟨_, is, unknown⟩ := c.unresolved_begun sending at_ ethernet lacks
-  obtain ⟨_, same, known⟩ := c.resolved_begun at_ left.gave
+  obtain ⟨_, same, known⟩ := c.resolved_begun at_.toStoppedAt left.gave
   exact unknown (bytes16_inj (is.trans same.symm) ▸ known)
 
 end StackAccept

@@ -32,7 +32,7 @@ theorem PublicStepOrder.asksOnly {bareTransport : Bool} {dev next : D} {went : i
     (step : PublicStepOrder driver now bareTransport dev went entries calls next) :
     PublicDeviceCall.AsksOnly calls := by
   cases step with
-  | idle => exact .nil
+  | idle | inside | later => exact .nil
   | full => exact fun _ here => .inl ⟨_, _, List.mem_singleton.mp here⟩
   | sent => exact fun _ here => .inr ⟨_, _, List.mem_singleton.mp here⟩
 

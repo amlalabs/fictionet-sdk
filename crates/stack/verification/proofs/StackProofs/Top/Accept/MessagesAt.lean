@@ -1,4 +1,5 @@
 import IpLayer.Top.SettersKept
+import StackProofs.Top.Accept.MessagesBrought
 import StackProofs.Top.Accept.MessagesStep
 import StackProofs.Top.Glue.PollBareSilent
 import StackProofs.Top.Glue.PollNetTraceLinkStage
@@ -28,6 +29,7 @@ structure AnsweringAt (g : Program) (clock : Int) (held : List (Nat × Nat)) (mo
   synced : PublicSynced p state m
   bare : m.base.medium = .Ip
   ring : ∀ q, m.base.ipStart q → 4 ≤ q.ring
+  came : ∀ frame, .below frame ∈ m.linkEvents → frame.bytes.val ∈ past
   answering : Answering g clock held most past owed state.ifaceState.stack state.sockets
   /-- Link has no notice for IP. -/
   silent : state.ifaceState.stack.link.owed_up_len = 0#usize
@@ -51,7 +53,8 @@ theorem AnsweringAt.still {after : p.State} {made} (at_ : AnsweringAt g clock he
   have base := seen.follows.base
   have was := at_.answering
   have nets := congrArg (fun h => netsOf (h.1.1.1.val.take h.1.1.2.val)) same.settings
-  exact ⟨next, seen.there, synced, base ▸ at_.bare, base ▸ at_.ring,
+  exact ⟨next, seen.there, synced, base ▸ at_.bare, base ▸ at_.ring, fun frame there => at_.came frame <|
+      (seen.follows.came seen.frames there).resolve_right fun ⟨_, new, _⟩ => (by rw [seen.device.1] at new; cases new),
     { limit := by rw [seen.limit]; exact was.limit
       routes := by rw [same.clock]; exact was.routes.kept same.settings
       nets := nets.trans was.nets
@@ -116,11 +119,17 @@ theorem AnsweringAt.frame {now : time.Instant} {lent released : p.D} {frame : Sl
     (gone : p.driver.release lent = ok released) :
     ∃ owed' next, AnsweringAt g clock held most (past ++ [frame.val]) owed' ⟨{ state.ifaceState with stack }, released, set⟩ next ∧
       Adds g held clock frame.val owed owed' := by
-  obtain ⟨next, _, follows, _, _, _, _, _, limit, _, _, reached, synced, _⟩ :=
+  obtain ⟨next, _, follows, device, frames, _, _, _, limit, _, _, reached, synced, _⟩ :=
     (public_poll_step_laws p).frame taken ran gone m at_.reached at_.synced
   obtain ⟨owed', answering, adds⟩ := at_.answering.frame at_.reached at_.medium at_.ring few plain errors ran limit
-  exact ⟨owed', next, ⟨reached, synced, follows.base ▸ at_.bare, follows.base ▸ at_.ring, answering,
-    by rw [show stack.link = _ from deliver_frame_bare_link _ at_.medium ran]; exact at_.silent⟩, adds⟩
+  have came : ∀ f, .below f ∈ next.linkEvents → f.bytes.val ∈ past ++ [frame.val] := fun f there => by
+    rcases follows.came frames there with old | ⟨_, new, is⟩
+    · exact List.mem_append_left _ (at_.came f old)
+    · rw [device] at new
+      cases List.mem_singleton.mp new
+      exact List.mem_append_right _ (List.mem_singleton.mpr is.symm)
+  exact ⟨owed', next, ⟨reached, synced, follows.base ▸ at_.bare, follows.base ▸ at_.ring, came, answering,
+    (congrArg (·.owed_up_len) (deliver_frame_bare_link _ at_.medium ran)).trans at_.silent⟩, adds⟩
 
 #print axioms AnsweringAt.still
 #print axioms AnsweringAt.pull

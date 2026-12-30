@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollPublicPollJoinIpOwed
 import StackProofs.Top.Glue.PollPublicPollJoinStackQuiet
 import StackProofs.Top.Glue.PollPublicRouteLifecyclePollPullRoutes
 import StackProofs.Top.Glue.PollEntryPrefixLowerReadiness
+import StackProofs.Top.Glue.StaysInsideGrown
 
 /-! # The acquisition mark of a public poll
 
@@ -42,10 +43,12 @@ theorem public_acquiring_law (p : PublicProfile) : PublicAcquiringLaw p := by
   generalize (match before.ifaceState.stack.link.medium with | .Ethernet => active | .Ip => false) = mark at reached
   have alone : LowerAlone [] [.above (.call (.acquiring mark))] := ⟨⟨rfl, rfl⟩, rfl, rfl⟩
   refine .lower_alone (owed := ⟨ip⟩) (applied := m.applied) (target := m.linkTarget) (le := [])
-    (ie := [.evolved (.normal (.setAcquiring4 mark))]) at_ ?_ alone rfl rfl rfl rfl
-    (fun e he => by obtain rfl := List.mem_singleton.mp he; exact ipEvQuiet_of_normal _)
+    (ie := [.evolved (.normal (.setAcquiring4 mark))]) at_ ?_ (StaysInside.quiet · (List.forall_mem_singleton.mpr rfl)) alone rfl
+        rfl rfl rfl
+    (fun e he => by obtain rfl := List.mem_singleton.mp he; exact (ipEvQuiet_of_normal (apart := True) _).1)
     (fun _ h => nomatch h) (by rw [List.append_nil]; exact .refl _ _)
-    (at_.lower.lower.ip.calledInTime reached (ipNativeRouted_at_untimed rfl _)).stamped (fun _ h => nomatch h)
+    (have at_time := ipNativeRouted_at_untimed rfl _
+     .call at_time (IpLayerTop.ipOwnClock_onTime.1 (at_.lower.lower.ip.calledInTime reached at_time).onTime)) (fun _ h => nomatch h)
     ⟨synced, ⟨(ipOwedOutputs_append _ _).trans (List.append_nil _), alone.unasked rfl⟩, rfl, .same (List.append_nil _)⟩
   refine { at_.lower with
     lower := ?_, ready, sources := { at_.lower.sources with }, anyIpCopied := at_.lower.anyIpCopied.trans (by rw [fields])

@@ -1,10 +1,15 @@
+import StackProofs.Effect.Time.MaxInstantMs
+import StackProofs.Top.Glue.DeviceFramesKept
+import StackProofs.Top.Glue.InsideSettled
+import StackProofs.Top.Glue.PollNativeIpEgressFixedClock
 import StackProofs.Top.Glue.PollNetTraceReplay
 import StackProofs.Top.Glue.PollPublicPollJoinReportsKept
 import StackProofs.Top.Glue.PollPublicOnClock
 import StackProofs.Top.Glue.PollUdpColdWildcardManyStagedContinuation
 import StackProofs.Top.Glue.PollLinkDeviceFramesLower
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressLoop
-import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressExpire
+import StackProofs.Top.Glue.PollNativeUnifiedIpExpire
+import StackProofs.Top.Glue.PollUdpColdWildcardManyStagedPull
 
 /-! # One step inside a public poll
 
@@ -24,12 +29,22 @@ namespace StackGlue.Poll
 /-- What holds between two native calls of a poll is what holds between two public calls. -/
 abbrev PublicPollAt (p : PublicProfile) (state : p.State) (m : PublicModel p) : Prop := PublicReached p state m
 
-/-- What a transport turn needs besides: the IPv6 route cache is of this clock, and
-Link is at its clock. A lower drain that goes on gives it. -/
-def PublicTurnReady (p : PublicProfile) (state : p.State) (m : PublicModel p) : Prop :=
-  IpLast6FreshAtPollClock state.ifaceState.stack ∧
-    ColdWildcardIngressLower m.base.link m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart
-      (unlimitedStack state.ifaceState.stack) m.linkLog m.linkEvents m.ipLog m.ipEvents
+/-- The clock of a public state is far from the end of the times. -/
+theorem PublicPollAt.clock_early {p : PublicProfile} {state : p.State} {m : PublicModel p} (at_ : PublicPollAt p state m) :
+    state.ifaceState.stack.last_now.val < U64.max / 2 := by
+  have most : state.ifaceState.stack.last_now.val ≤ facade.MAX_INSTANT_MS.val := at_.lower.maxTime
+  rw [StackTime.max_instant_ms_eq] at most
+  have : U64.max = 18446744073709551615 := by simp [U64.max, U64.numBits]
+  change _ ≤ 9223372036854775 at most
+  omega
+
+/-- What a transport turn needs besides: the IPv6 route cache is of this clock, a report of IP finds its place, Link is at its
+clock, and nothing that IP owes is for the host itself. A lower drain that goes on gives it. -/
+structure PublicTurnReady (p : PublicProfile) (state : p.State) (m : PublicModel p) : Prop where
+  ip : IpTurnReadyAt state.ifaceState.stack.last_now state.ifaceState.stack.ip
+  lower : ColdWildcardIngressLower m.base.link m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart
+    (unlimitedStack state.ifaceState.stack) m.linkLog m.linkEvents m.ipLog m.ipEvents
+  settled : InsideSettled state.ifaceState.stack
 
 open PublicObservation in
 /-- A native step from `before` to `after` at the model `m`. `device` says which device
@@ -170,6 +185,38 @@ theorem PublicPollRan.still {p : PublicProfile} {state : p.State} {m : PublicMod
     (at_ : PublicPollAt p state m) (extra : e m) : PublicPollRan p state state m (PublicNoDevice state state) e := by
   exact ⟨m, [], .refl m, ⟨rfl, rfl⟩, rfl, (fun _ here => nomatch here), (fun _ here => nomatch here), (fun _ here =>
     nomatch here), rfl, .of_none rfl rfl (.refl _), .same rfl rfl rfl rfl, at_, extra⟩
+
+/-- Whether a device event is a frame that came. -/
+def brought {D : Type} : PublicDeviceEvent D → Bool
+  | .received _ => true
+  | _ => false
+
+/-- Link takes no more frames than the device gave. -/
+theorem arrivals_le_brought {p : PublicProfile} {s s' : p.State} {m : PublicModel p}
+    {device : List (PublicDeviceEvent p.D) → Prop} {T : PollClock} {told : Prop}
+    {next : PublicModel p} {seen : List (PublicObservation p)} (ran : PublicPollSeen (T := T) (told := told) p s s' m device next
+        seen) :
+    (arrivals (PublicObservation.links seen)).length ≤ (PublicObservation.device seen).countP brought := by
+  have alike := ran.frames.trans (deviceLinkFrames_keptAt seen ran.read ran.overLimit)
+  let came : LinkDeviceFrame → Bool := fun | .received _ => true | _ => false
+  have left (es : List PollLinkEv) : (arrivals es).length = (linkDeviceFrames es).countP came := by
+    induction es with
+    | nil => rfl
+    | cons e es ih =>
+      cases e with
+      | down d | below d | offered d =>
+        cases d <;> first | exact ih | exact (congrArg (· + 1) ih).trans (List.countP_cons_of_pos (by rfl)).symm
+      | _ => exact ih
+  rw [left, alike]
+  generalize PublicObservation.device seen = es
+  induction es with
+  | nil => exact Nat.le_refl _
+  | cons e es ih =>
+    cases e with
+    | received f =>
+      by_cases short : f.val.length ≤ s.ifaceState.stack.link.receive_limit.val <;>
+        simp [List.countP_cons, keptAt, short, came, brought] at ih ⊢ <;> omega
+    | _ => simpa [keptAt, came, brought] using ih
 
 #print axioms PublicPollRan.then
 #print axioms PublicPollRan.still

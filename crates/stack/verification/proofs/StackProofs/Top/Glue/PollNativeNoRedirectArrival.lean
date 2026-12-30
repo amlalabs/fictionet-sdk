@@ -24,19 +24,17 @@ variable {im : IpMemory} {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6} {
   {r4 : List routes.Route4} {r6 : List routes.Route6} {s s' after : StackDriven.IpState im} {st : IpEvolvedState}
   {es : List IpNativeRoutedEv} {q q' : Whole.State}
 
-theorem RoutedV4Obs.takes_nothing {above up} (obs : RoutedV4Obs c₀ es [] above up) :
-    ∀ ev ∈ es, TakesNoRedirect c₀ ev := fun _ member _ _ shown =>
-  absurd (obs.below ▸ List.mem_flatMap_of_mem member shown) List.not_mem_nil
-
 theorem RoutedV4Obs.sends_nothing {below above up} (obs : RoutedV4Obs c₀ es below above up)
-    (lets_go : ∀ call ∈ above, call = .releaseHeld) (six : ∀ ev ∈ es, ev.PreservesSix) :
+    (lets_go : ∀ call ∈ above, call = .releaseHeld) (six : ∀ ev ∈ es, ev.PreservesSix)
+    (outside : es.any StackAccept.insideOnly = false) :
     ∀ ev ∈ es, SendsNothing ev := fun e member ev _ rule sends => by
   have above := fun call shown => lets_go call (obs.above ▸ List.mem_flatMap_of_mem member shown)
   have down := List.flatMap_eq_nil_iff.mp obs.down e member
   have six := six e member
+  have outside := List.any_eq_false.mp outside e member
   unfold IpNativeRoutedEv.rule at rule
   split at rule <;> cases rule <;>
-    first | exact six.elim | cases ev <;> first | exact sends | cases above _ (.head _) | cases down
+    first | exact six.elim | exact absurd rfl outside | cases ev <;> first | exact sends | cases above _ (.head _) | cases down
 
 /-- With no Redirect in force, and none stored, an IPv4 arrival whose events take none leaves none in force.
 `after` is the state the arrival left, or the one it comes to when the datagram it holds is let go. -/

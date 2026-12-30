@@ -20,7 +20,7 @@ open StackGlue.Poll StackAcceptJoin
 variable {p : PublicProfile} {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p}
   {g : Program} {r : Records} {t : U64}
 
-theorem put_off_waits6 (stood : Stood o s n state m g r) (rest : AtRest state t.val) (small : t.val < U64.max)
+theorem put_off_waits6 (stood : Stood o s n state m g r) (rest : LowerAtRest state t.val) (small : t.val < U64.max)
     {hop : Std.Array U8 16#usize} (put : PutOff state.ifaceState.stack.ip t (addrOf (.V6 hop)))
     (source : multicast6 (addrOf (.V6 hop)) = false → ¬ NoneAssigned6 state.ifaceState.stack.link) :
     LinkWaits s r (addrOf (.V6 hop)) ∨ NoRequestYet s r t.val (addrOf (.V6 hop)) := by

@@ -86,14 +86,15 @@ private theorem SamePlaces.evolved {ev : IpEvolvedEv} (same : SamePlaces s t) (r
       obtain ⟨_, one, rfl⟩ := one
       obtain ⟨_, two, rfl⟩ := two
       exact { same with aged := by rw [hostStep_agedAfter one, hostStep_agedAfter two, same.aged] }
-  | configuredOut => obtain ⟨_, _, _, _, _, rfl⟩ := one; obtain ⟨_, _, _, _, _, rfl⟩ := two; exact { same with }
+  | configuredOut => obtain ⟨_, _, _, _, _, _, rfl⟩ := one; obtain ⟨_, _, _, _, _, _, rfl⟩ := two; exact { same with }
   | configuredOutUnsent => obtain ⟨_, _, _, _, rfl⟩ := one; obtain ⟨_, _, _, _, rfl⟩ := two; exact { same with }
   | configuredExpire4 => obtain ⟨_, _, _, _, _, _, rfl⟩ := one; obtain ⟨_, _, _, _, _, _, rfl⟩ := two; exact { same with }
   | configuredReconfig6 =>
     obtain ⟨-, _, _, _, ⟨-, -, rfl⟩ | ⟨-, -, rfl⟩⟩ := one <;> obtain ⟨-, _, _, _, ⟨-, -, rfl⟩ | ⟨-, -, rfl⟩⟩ := two <;>
       exact { same with }
 
-private theorem ipNativeRoutedRuns_places_det {log : List IpNativeRoutedEv} (one : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ log s)
+/-- Every run of a log comes to the same clock and the same default routes in use. -/
+theorem ipNativeRoutedRuns_places_det {log : List IpNativeRoutedEv} (one : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ log s)
     (two : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ log t) : SamePlaces s t := by
   induction one generalizing t with
   | nil made =>
@@ -106,6 +107,12 @@ private theorem ipNativeRoutedRuns_places_det {log : List IpNativeRoutedEv} (one
     have same := ih two
     cases ev with
     | evolved => exact same.evolved routes4 routes6 last.1 last'.1
+    | inHost =>
+      obtain ⟨_, _, first, rfl⟩ := last.inside
+      obtain ⟨_, _, second, rfl⟩ := last'.inside
+      exact { same with
+        aged := (takenStep_agedAfter first.step).trans
+          ((congrArg _ same.aged).trans (takenStep_agedAfter second.step).symm) }
     | orderedExpire4 => obtain ⟨_, _, _, _, _, _, rfl⟩ := last; obtain ⟨_, _, _, _, _, _, rfl⟩ := last'; exact { same with }
     | routedRedirect4 _ k =>
       cases k with

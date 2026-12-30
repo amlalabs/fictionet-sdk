@@ -44,9 +44,4 @@ abbrev chainPrepare (lm : _root_.Link.Calls.LinkMemory) (im : IpMemory) :=
   layer.Chain.Insts.Fictionet_coreLayerLayer.prepare
     (ipTakes im) (ipLayer im) lm.takes linkTold (ipLearns im)
 
-/-- Core's `Chain` wake of IP over the link. -/
-abbrev chainWake (lm : _root_.Link.Calls.LinkMemory) (im : IpMemory) :=
-  layer.Chain.Insts.Fictionet_coreLayerLayer.wake
-    (ipTakes im) (ipLayer im) lm.takes linkTold (ipLearns im)
-
 end StackDriven.Prepare

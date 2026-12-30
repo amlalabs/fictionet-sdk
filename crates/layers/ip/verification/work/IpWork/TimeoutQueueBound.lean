@@ -1,5 +1,6 @@
 import IpWork.QueueCapacityKept
 import IpWork.ReportQueueFrame
+import IpWork.ReportRan
 
 /-! # Queue capacity through timeout reports -/
 
@@ -12,15 +13,21 @@ variable {M : Type _} {A4 : Type _} {A6 : Type _} {R4 : Type _} {R6 : Type _}
   {Sl : Type _} {Re : Type _} {Ms : Type _} {Mb : Type _} {P4 : Type _} {P6 : Type _}
   {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 
-private theorem run_ite_result {α : Type _} {p : Prop} [Decidable p]
-    {yes no : C α} {out : α} {cost : Nat}
-    (run : (if p then yes else no).run = ok (out, cost)) :
-    yes.run = ok (out, cost) ∨ no.run = ok (out, cost) := by
-  split at run
-  · exact .inl run
-  · exact .inr run
+theorem v4.report_keeps_capacity
+    {host out : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now cast header p error cost}
+    (fits : host.icmp.len.val ≤ host.icmp.count.val)
+    (run : (v4.report mem host now cast header p error).run = ok (out, cost)) :
+    out.icmp.count = host.icmp.count ∧ out.icmp.len.val ≤ host.icmp.count.val := by
+  rcases v4.report_ran _ _ _ _ _ _ _ _ _ run with rfl | ⟨_, _, _, checked, answer⟩
+  · exact ⟨rfl, fits⟩
+  have settled := Host.room_for_error_keeps_capacity fits checked
+  rcases answer with rfl | ⟨_, rfl | ⟨_, _, _, sent⟩⟩
+  · exact settled
+  · exact settled
+  · have kept := v4.reply_to_keeps_capacity (by dsimp only; rw [settled.1]; exact settled.2) sent
+    exact ⟨kept.1.trans settled.1, kept.2.trans_eq (congrArg (·.val) settled.1)⟩
 
-private theorem v6.report_keeps_capacity
+theorem v6.report_keeps_capacity
     {host out : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now cast invoking report cost}
     (fits : host.icmp.len.val ≤ host.icmp.count.val)
     (run : (v6.report mem host now cast invoking report).run = ok (out, cost)) :

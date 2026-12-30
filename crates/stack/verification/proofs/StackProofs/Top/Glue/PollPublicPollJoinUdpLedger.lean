@@ -165,25 +165,14 @@ theorem UdpLedger.fresh {accepted : List PublicUdpOrdinalEntry} {ended : List (N
 
 variable {p : PublicProfile}
 
-private theorem offered_of_layerEvent {item : UdpPullHistoryItem} {b : UdpLayerSim.Bl}
-    (is : PublicUdpHistoryItem.layerEvent item = .offered b) : item = .offered b := by
-  cases item with
-  | above asked =>
-    cases asked with
-    | unit q _ => exact nomatch q
-    | request q => exact nomatch q
-    | _ => cases is
-  | offered => cases is; rfl
-  | _ => cases is
-
 theorem PublicUdpCrossing.layer {old : List PublicUdpSend} {log : PublicUdpLog} {h : List PublicUdpHistoryItem}
-    (before : PublicUdpCrossing old log h) (items : List UdpPullHistoryItem) (taken : ∀ b, .offered b ∉ items) :
+    (before : PublicUdpCrossing old log h) (items : List UdpPullHistoryItem)
+    (cross : CrossAfter h (items.map PublicUdpHistoryItem.layerEvent)) :
     PublicUdpCrossing old (log ++ publicLayerLog items) (h ++ items.map PublicUdpHistoryItem.layerEvent) := by
   induction items generalizing log h with
   | nil => simpa [publicLayerLog] using before
   | cons item rest ih =>
-    simpa [publicLayerLog] using ih (before.model (.layerEvent item) fun b is =>
-      taken b (offered_of_layerEvent is ▸ List.mem_cons_self)) fun b here => taken b (List.mem_cons_of_mem _ here)
+    simpa [publicLayerLog] using ih (before.model (.layerEvent item) cross.1) cross.2
 
 theorem publicLayerLog_sends (items : List UdpPullHistoryItem) : (publicLayerLog items).sends = [] := by
   induction items with
@@ -197,7 +186,7 @@ theorem PublicUdpAt.items {m : PublicModel p} {u u' : Udp p.UM p.U p.P p.Rows p.
     {accepted : List PublicUdpOrdinalEntry} {ends : List (Nat × UdpOutcome)} {owing : Option Nat}
     {q q' : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
     (at_ : PublicUdpAt m u h next log accepted ends owing q tagged) (events : List RetainedUdpEvent)
-    (items : List UdpPullHistoryItem) (taken : ∀ b, .offered b ∉ items)
+    (items : List UdpPullHistoryItem) (cross : CrossAfter h (items.map PublicUdpHistoryItem.layerEvent))
     (quiet : UdpEndsRead accepted [] (items.map PublicUdpHistoryItem.layerEvent))
     (slot : u'.send_error = u.send_error ∧ u'.send_error_at = u.send_error_at)
     (state : PublicSourceState p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg m.base.udpFacts
@@ -209,7 +198,7 @@ theorem PublicUdpAt.items {m : PublicModel p} {u u' : Udp p.UM p.U p.P p.Rows p.
       (next.next events (publicLayerLog items) next.entries next.refusal) (log ++ publicLayerLog items)
       accepted ends owing q' tagged := by
   obtain ⟨model, looks⟩ := publicLayerLog_model items
-  refine ⟨?_, ?_, ?_, at_.crossing.layer items taken, at_.ledger, ⟨?_, fun id owes => ?_⟩, ?_, ?_, ?_, ?_,
+  refine ⟨?_, ?_, ?_, at_.crossing.layer items cross, at_.ledger, ⟨?_, fun id owes => ?_⟩, ?_, ?_, ?_, ?_,
     at_.ledgerKept, ?_⟩
   · exact at_.run.more rfl written
   · change next.log ++ _ = _; rw [at_.logged, List.append_assoc]

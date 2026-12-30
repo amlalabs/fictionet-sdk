@@ -60,8 +60,8 @@ theorem PollSays.of_arms {o : Offsets} {s : Settings} {r more : Records} {g : Pr
     (tcp : WakeArm step fun from_ due => ∀ t, Deadline (tcpRules o s) r.tcpLog t → Before from_ due t)
     (late : WakeArm step fun from_ due =>
       ∀ t, msOf from_ ≤ t →
-        Late o s r (g.polledAt ++ [(msOf from_, r)]) False t → Before from_ due (t + 1))
-    (now : WakeArm step fun from_ due => due = some from_ ∨ NothingLeft o s r g False step.addressing from_)
+        Late o s r (g.polledAt ++ [(msOf from_, r)]) False False t → Before from_ due (t + 1))
+    (now : WakeArm step fun from_ due => due = some from_ ∨ NothingLeft o s r g False False step.addressing from_)
     (spaced : WakeArm step fun from_ due =>
       ∀ who, (∃ hop, Wants o s r g step.addressing (msOf from_) hop who ∧ NoRequestYet s r (msOf from_) hop) →
         (∀ hop, Wants o s r g step.addressing (msOf from_) hop who → ¬ LinkWaits s r hop) →

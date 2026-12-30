@@ -39,13 +39,13 @@ theorem IpNativeEvolvedInv.reconfig_static {c e4 e6 r4 r6 g4 g6 s q}
       { q with
         six := { v with held := v.assigned.take (stackV6Cap s) }
         paths := strip6 q.paths
-        owed := q.owed.filterMap ((ipAdmissionView s'.host).recheck .V6
-          (core.cmp.impls.OrdU64.max now s.host.now)) } := by
+        owed := recheckAll ((ipAdmissionView s'.host).recheck .V6
+          (core.cmp.impls.OrdU64.max now s.host.now)) q.owed } := by
   intro e6'
   generalize hCheck : (ipAdmissionView s'.host).recheck .V6 (core.cmp.impls.OrdU64.max now s.host.now) = check
-  have hKeeps : ∀ a f, check a = some f → f.bytes = a.bytes ∧ f.tos = a.tos := fun a f kept =>
+  have hKeeps : ∀ {begun} a f, check begun a = some f → f.bytes = a.bytes ∧ f.tos = a.tos := fun a f kept =>
     IpAdmissionView.recheck_six_keeps (hCheck ▸ kept)
-  have howes : Owes (ipMem im) s'.host.icmp (q.owed.filterMap check) := hCheck ▸ post.owes
+  have howes : Owes (ipMem im) s'.host.icmp (recheckAll check q.owed) := hCheck ▸ post.owes
   clear hCheck
   obtain ⟨-, shape, addrs, hcount, hsize, -, -⟩ := post
   generalize hV : s'.host.v6 = V at shape addrs
@@ -68,10 +68,10 @@ theorem IpNativeEvolvedInv.reconfig_static {c e4 e6 r4 r6 g4 g6 s q}
         have hm := mem_installedAssigned6 he
         rw [haddr, hlen] at hm
         exact inv.sixValid e hm }
-  have hOwedWire' : ∀ f ∈ q.owed.filterMap check, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧
-    (byteAt f.bytes 0 / 16 = 4 → IpLayerSend.OwedHeader4 f.bytes) := by
+  have hOwedWire' : ∀ f ∈ recheckAll check q.owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧
+    IpLayerSend.OwedHeader f.bytes := by
     intro f hf
-    obtain ⟨a, ha, hSurv⟩ := List.mem_filterMap.mp hf
+    obtain ⟨_, a, ha, -, hSurv⟩ := recheckAll_mem hf
     have hbt := hKeeps a f hSurv
     rw [hbt.1, hbt.2]; exact inv.owedWire a ha
   have hHeld : v.assigned.take (stackV6Cap s) = e6'.held.map cidr6Of := by

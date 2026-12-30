@@ -1,3 +1,4 @@
+import IpLayer.Top.HeaderNamed
 import IpLayer.Top.HeaderReady
 import IpLayer.Top.HeaderReplay6
 import StackProofs.Top.Glue.PollNetworkMost
@@ -23,9 +24,7 @@ theorem LowerAt.reoffer_short_reply
     (oldTime : IpRoutesNow a) (newTime : IpRoutesNow b) (clock : b.last_now = a.last_now)
     (hops : HopsKept a.ip b.ip) (tests : b.ip.host.six = a.ip.host.six)
     {rq : fictionet_interface_datagrams.IpSend U32 Unit} (short : rq.payload.val ≤ 32)
-    (source : match rq.destination with
-      | .V4 _ => ∃ s, rq.source = .V4 s ∧ core.num.U32.from_be_bytes s ≠ 0#u32
-      | .V6 _ => ∃ s, rq.source = .V6 s ∧ core.num.U128.from_be_bytes s ≠ 0#u128)
+    (plain : rq.initializing = false)
     {answer} (first : (ipTakes p.ip).LayerInst.header a.ip rq = ok (answer, a.ip))
     (usable : ∀ why, answer ≠ .Never why) :
     (ipTakes p.ip).LayerInst.header b.ip rq = ok (answer, b.ip) := by
@@ -46,6 +45,7 @@ theorem LowerAt.reoffer_short_reply
   | Now hd =>
     obtain ⟨answer, read⟩ := ipNativeUnifiedRel_header_totality rq after.ip
     suffices answer = .Now hd by rwa [this] at read
+    have source := header_now_named plain first
     cases dest : rq.destination with
     | V4 d =>
       rw [dest] at source

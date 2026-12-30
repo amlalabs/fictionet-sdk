@@ -22,6 +22,12 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 def ringAt (places : Slice Owed) (start nth : Nat) : Option Owed :=
   places.val[(start + nth) % places.length]?
 
+/-- Two replies of a ring stand in one place only if they are one. -/
+theorem ring_place_inj {start size i j : Nat} (hi : i < size) (hj : j < size)
+    (same : (start + i) % size = (start + j) % size) : i = j := by
+  have := Nat.ModEq.add_left_cancel' start (show start + i ≡ start + j [MOD size] from same)
+  exact this.eq_of_lt_of_lt hi hj
+
 /-- The owed reply `nth` from the first. -/
 noncomputable def owedAt (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
     mem.coreconvertAsMutSelf_OwedSliceOwedInst) (s : Tcp M Bf Rn Rw Ow) (nth : Nat) :

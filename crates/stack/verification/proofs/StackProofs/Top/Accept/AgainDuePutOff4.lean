@@ -28,27 +28,28 @@ theorem put_off_again_bare (stood : Stood codeOffsets s n state m g r) (rest : A
   have current : ConnectionNow codeOffsets s r d.nm fun c' _ => c' = c :=
     ⟨cs, c, log, named, reads, now, took, rfl⟩
   obtain ⟨_, time, below⟩ := time_of_ms clock
-  obtain ⟨network, tos, from_, to_, service, waits⟩ :=
+  obtain ⟨network, tos, from_, to_, service, out, waits⟩ :=
     stood.connection_waits (time.symm ▸ rest) below current put
   have joined := dial_path (r := r) ends
-  have causes : NotHeld s r (d.path r).source ∨ ¬ ∃ hop, GoesTo s r (msOf clock) (d.path r) hop := by
+  have causes : NotHeld s r (d.path r).source ∨
+      (¬ StaysHere s r (msOf clock) (d.path r).destination ∧ ¬ ∃ hop, GoesTo s r (msOf clock) (d.path r) hop) := by
     cases network with
     | V4 source destination =>
-      have path := path_held4_bare stood (time.symm ▸ rest) bare waits
+      have path := path_held4_bare stood (time.symm ▸ rest) below bare waits out
       have shape : connectionPath r d.nm c = ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩ := by
         simp [connectionPath, from_, to_, service, pathOf, wireOf, TcpLayerTop.localAddrOf, TcpLayerTop.remoteAddrOf]
       rw [← shape, joined, time] at path
       exact path
     | V6 source destination =>
-      have path := path_held6_bare stood bare waits tos.val
+      have path := path_held6_bare stood (time.symm ▸ rest) below bare waits out tos.val
       have shape : connectionPath r d.nm c = ⟨true, natBytes 16 source.val, natBytes 16 destination.val, tos.val⟩ := by
         simp [connectionPath, from_, to_, service, pathOf, wireOf, TcpLayerTop.localAddrOf, TcpLayerTop.remoteAddrOf]
       rw [← shape, joined, time] at path
       exact path
   apply NoSyn.unsent
-  rcases causes with no | no
+  rcases causes with no | ⟨leaves, no⟩
   · exact (source_unsent stood no).elim .source .tentative
-  · exact .noRoute (no_hop_unsent stood (dial_family ends current) no) no
+  · exact .noRoute (no_hop_unsent stood (dial_family ends current) leaves no) leaves no
 
 #print axioms put_off_again_bare
 

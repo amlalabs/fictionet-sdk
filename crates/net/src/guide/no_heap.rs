@@ -160,7 +160,7 @@
 //! # fn main() -> Result<(), fictionet_net::Error> {
 //! # let mut device = FixedLoopback::<4, 1500>::new(Medium::Ip);
 //! let small = Limits::new().tcp_receive_bytes(2048).tcp_send_bytes(2048).tcp_early_runs(8);
-//! let mut memory = [MaybeUninit::uninit(); 90_000];
+//! let mut memory = [MaybeUninit::uninit(); 92_000];
 //!
 //! for sockets in [4, 8] {
 //!     let made = Net::builder(HardwareAddress::Ip, secrets()?, small.tcp_sockets(sockets))
@@ -171,8 +171,8 @@
 //!         Err(e) => return Err(e.into()),
 //!     }
 //! }
-//! # assert!(small.tcp_sockets(4).try_memory_bytes()? <= 90_000);
-//! # assert!(small.tcp_sockets(8).try_memory_bytes()? > 90_000);
+//! # assert!(small.tcp_sockets(4).try_memory_bytes()? <= 92_000);
+//! # assert!(small.tcp_sockets(8).try_memory_bytes()? > 92_000);
 //! # Ok(())
 //! # }
 //! ```

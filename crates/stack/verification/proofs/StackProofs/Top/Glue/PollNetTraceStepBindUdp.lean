@@ -384,12 +384,12 @@ private theorem public_bind_valid {p : PublicProfile} {before : p.State} {model 
   refine ⟨follows, .none follows (.same rfl) rfl (.same rfl) rfl grows links,
     reached.of_same_link rfl rfl rfl { reached.lower with } reached.tcp udp ?_
       (reached.synced.imp_left (·.withUdp sizes))⟩
-  · obtain ⟨lower, ip, tcp, _, crossed, H, below, written, linked, merge, answered⟩ := reached.crossed
+  · obtain ⟨lower, ip, tcp, _, stays, crossed, H, below, written, linked, merge, answered⟩ := reached.crossed
     obtain ⟨_, _, state, _⟩ := udp.aligned
     have through := below.items (items.map PublicUdpHistoryItem.layerEvent)
-      (udpRan_host_items_taken host)
+      (udpRan_host_items_cross host _)
     rw [List.map_map] at through
-    refine ⟨lower, ip, tcp, state.kept.toKept, _, _, ?_, terminal written, ?_,
+    refine ⟨lower, ip, tcp, state.kept.toKept, stays, _, _, ?_, terminal written, ?_,
       .second (items.map PublicUdpHistoryItem.layerEvent) merge
         (fun b here => by rw [(udpRan_host_items_below host).1] at here; cases here)
         (udpRan_host_items_below host).2,
@@ -513,7 +513,7 @@ private theorem udp_bind_steps {p : PublicProfile} {before : p.State} {model : P
       have frame {past} (terminal : UdpEndsRead model.accepted model.ended past) :=
         publicUdp_bind_source_ordinal_frame cfg slot aligned logged ledger owed terminal
           (next := history) rfl rfl sends lookupLog slotReport quietItems
-      obtain ⟨_, _, _, _, past, _, _, terminal, _, _⟩ := reached.crossed
+      obtain ⟨_, _, _, _, _, past, _, _, terminal, _, _⟩ := reached.crossed
       obtain ⟨ordinal, positions, logged', ledger', owed', _, _⟩ := frame terminal
       have rows' : history.OnRows p.udp model.base.udpCfg model.base.udpFacts model.udpRows
           { before.sockets with udp := next } :=

@@ -1,7 +1,5 @@
 import StackProofs.Top.Glue.PollNetTraceIpStill
-import StackProofs.Top.Glue.PollNetTraceIpLowerRan
-import StackProofs.Top.Glue.PollRankLowerIp
-import StackProofs.Effect.Tx.PrepareIp
+import StackProofs.Top.Glue.PollNetTraceIpOwnCalls
 
 /-! # The time a step gives IP
 
@@ -154,119 +152,10 @@ end Receive
 
 section Lower
 
-/-- `prepare_ip` leaves the stack's clock. -/
-theorem stack_prepare_ip_keeps_clock {a b : stackOn! lm im} {step : Option tx.IpStep}
-    (run : tx.Stack.prepare_ip lm.mem im.mem a = ok (step, b)) : b.last_now = a.last_now := by
-  rw [StackEffect.Tx.prepare_ip_eq] at run
-  obtain ⟨⟨offered, _⟩, _, run⟩ := Library.bind_ok_inv run
-  simp only [uncurry_apply_pair] at run
-  cases offered with
-  | none => cases Library.ok_inj run; rfl
-  | some =>
-    obtain ⟨⟨sending, _⟩, _, run⟩ := Library.bind_ok_inv run
-    simp only [uncurry_apply_pair] at run
-    obtain ⟨⟨left, _⟩, branch, run⟩ := Library.bind_ok_inv run
-    simp only [uncurry_apply_pair] at run
-    obtain ⟨_, sync, run⟩ := Library.bind_ok_inv run
-    cases Library.ok_inj run
-    have kept : left.last_now = a.last_now := by
-      cases sending with
-      | Now =>
-        obtain ⟨_, _, branch⟩ := Library.bind_ok_inv branch
-        obtain ⟨_, _, branch⟩ := Library.bind_ok_inv branch
-        cases Library.ok_inj branch; rfl
-      | Later =>
-        obtain ⟨⟨_, _⟩, wait, branch⟩ := Library.bind_ok_inv branch
-        cases Library.ok_inj branch
-        rcases StackEffect.Tx.askRetry_ran wait with ⟨_, _, rfl⟩ | ⟨rfl, _⟩ <;> rfl
-      | Never =>
-        obtain ⟨_, _, branch⟩ := Library.bind_ok_inv branch
-        cases Library.ok_inj branch; rfl
-    exact (stack_sync_link_due_keeps sync).2.trans kept
-
 /-- **Every call of a lower step is given the stack's clock.** -/
 theorem lowerStepCalls_clocked {D : Type} {driver : device.Device D} {now : time.Instant} {s : stackOn! lm im} {dev : D}
-    {calls : List (IpCallAt im)} (made : lowerStepCalls driver now s dev = ok calls) : IpCallsAt s.last_now calls := by
-  have ipTurn {s : stackOn! lm im} {calls : List (IpCallAt im)} (made : lowerIpCalls s = ok calls) :
-      IpCallsAt s.last_now calls := by
-    unfold lowerIpCalls at made
-    obtain ⟨⟨offered, _⟩, _, made⟩ := Library.bind_ok_inv made
-    simp only [uncurry_apply_pair] at made
-    cases offered with
-    | none => obtain rfl := Library.ok_inj made; exact .cons rfl (.none _)
-    | some =>
-      obtain ⟨⟨sending, _⟩, _, made⟩ := Library.bind_ok_inv made
-      simp only [uncurry_apply_pair] at made
-      cases sending with
-      | Now => obtain rfl := Library.ok_inj made; exact .cons rfl (.none _)
-      | Never =>
-        obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
-        obtain rfl := Library.ok_inj made; exact .cons rfl (.cons rfl (.none _))
-      | Later =>
-        obtain ⟨⟨step, waiting⟩, asked, made⟩ := Library.bind_ok_inv made
-        simp only [uncurry_apply_pair] at made
-        split at made
-        · obtain ⟨⟨_, drained⟩, linked, made⟩ := Library.bind_ok_inv made
-          simp only [uncurry_apply_pair] at made
-          obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
-          obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
-          obtain rfl := Library.ok_inj made
-          exact .cons rfl (.cons ((stack_prepare_link_keeps linked).2.trans (stack_prepare_ip_keeps_clock asked))
-            (.none _))
-        · obtain rfl := Library.ok_inj made; exact .cons rfl (.none _)
-  have rest {s : stackOn! lm im} {calls : List (IpCallAt im)} (made : lowerRestCalls s = ok calls) :
-      IpCallsAt s.last_now calls := by
-    unfold lowerRestCalls at made
-    obtain ⟨due, _, made⟩ := Library.bind_ok_inv made
-    split at made
-    · exact ipTurn made
-    · obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
-      obtain rfl := Library.ok_inj made; exact .cons rfl (.none _)
-  have prepare {s : stackOn! lm im} {calls : List (IpCallAt im)} (made : lowerPrepareCalls s = ok calls) :
-      IpCallsAt s.last_now calls := by
-    unfold lowerPrepareCalls at made
-    obtain ⟨due, _, made⟩ := Library.bind_ok_inv made
-    split at made
-    · obtain ⟨⟨plan, next⟩, linked, made⟩ := Library.bind_ok_inv made
-      simp only [uncurry_apply_pair] at made
-      cases plan with
-      | none => rw [← (stack_prepare_link_keeps linked).2]; exact rest made
-      | some => obtain rfl := Library.ok_inj made; exact .none _
-    · obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
-      have at_ := rest made
-      exact at_
-  have emit {s : stackOn! lm im} {step : tx.LowerStep} {out : Slice U8} {calls : List (IpCallAt im)}
-      (made : lowerEmitCalls s step out = ok calls) : IpCallsAt s.last_now calls := by
-    unfold lowerEmitCalls at made
-    cases step <;> dsimp only at made <;> split at made
-    · obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
-      obtain rfl := Library.ok_inj made; exact .cons rfl (.none _)
-    · obtain rfl := Library.ok_inj made; exact .none _
-    · obtain ⟨⟨_, _⟩, _, made⟩ := Library.bind_ok_inv made
-      simp only [uncurry_apply_pair] at made
-      obtain ⟨⟨_, _⟩, _, made⟩ := Library.bind_ok_inv made
-      simp only [uncurry_apply_pair] at made
-      obtain rfl := Library.ok_inj made; exact .cons rfl (.none _)
-    · obtain rfl := Library.ok_inj made; exact .none _
-  unfold lowerStepCalls at made
-  obtain ⟨first, prepared, made⟩ := Library.bind_ok_inv made
-  have firstAt := prepare prepared
-  obtain ⟨⟨plan, ready⟩, planned, made⟩ := Library.bind_ok_inv made
-  simp only [uncurry_apply_pair] at made
-  cases plan with
-  | none => obtain rfl := Library.ok_inj made; exact firstAt
-  | some =>
-    obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
-    obtain ⟨⟨room, _⟩, _, made⟩ := Library.bind_ok_inv made
-    simp only [uncurry_apply_pair] at made
-    cases room with
-    | none => obtain rfl := Library.ok_inj made; exact firstAt
-    | some =>
-      obtain ⟨written, emitted, made⟩ := Library.bind_ok_inv made
-      obtain rfl := Library.ok_inj made
-      have last : IpCallsAt s.last_now written := by
-        rw [← prepare_lower_keeps_last_now planned]; exact emit emitted
-      exact firstAt.append last
+    {calls : List (IpCallAt im)} (made : lowerStepCalls driver now s dev = ok calls) : IpCallsAt s.last_now calls :=
+  fun call here => (lowerStepCalls_own made call here).1
 
 end Lower
 

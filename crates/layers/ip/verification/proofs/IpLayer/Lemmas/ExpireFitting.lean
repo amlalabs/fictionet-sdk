@@ -39,23 +39,20 @@ theorem keepsFitting_one {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     (small : ∀ f ∈ more, f.bytes.length ≤ 1280) (ends : endsReassembly ev = true)
     (fit : ExpiryHeadFits (hostOf c e4 e6 g4 g6) q) :
     KeepsFitting (hostOf c e4 e6 g4 g6) q q' (drops.map (Whole.Ev.outTooBig t) ++ [ev]) := by
-  obtain ⟨ordered, long, _⟩ := outTooBig_runs prefix_ drops rfl
-  have empty : drops = [] := by
-    cases drops with
-    | nil => rfl
-    | cons f rest =>
-      have fits := fit f _ ordered
-      rw [long f (List.mem_cons_self)] at fits
-      cases fits
-  rw [empty, List.nil_append] at ordered
-  rw [← ordered] at append
+  obtain ⟨went, _⟩ := outTooBig_runs prefix_ drops rfl
+  have ⟨empty, same⟩ : drops = [] ∧ q.owed = left.owed := by
+    generalize is : q.owed = owed at went
+    cases went with
+    | nil => exact ⟨rfl, rfl⟩
+    | cons big _ => cases big.symm.trans (fit _ _ is)
+  rw [← same] at append
   refine ⟨?_, ⟨more, append, small⟩, by simp [empty, ends]⟩
   intro f rest first
   cases source : q.owed with
   | nil =>
     have member : f ∈ q'.owed := first ▸ List.mem_cons_self
     have added : f ∈ more := by rwa [append, source, List.nil_append] at member
-    have bound := (inv.owedOk f member).1
+    have bound := (inv.owedOk.wire f member).1
     have bytes := small f added
     unfold outgrown
     have fits := fitsCurrentLink6 (q := q') (k := Whole.key6 f.bytes) rfl inv.paths.2.1

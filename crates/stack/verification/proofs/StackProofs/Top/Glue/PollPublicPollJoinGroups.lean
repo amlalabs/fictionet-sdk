@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollPublicPollJoinRoutesCall
 import StackProofs.Top.Glue.PollNativeIpAdmissionKept
 import StackProofs.Top.Glue.PollNativeUnifiedIpSetting
+import StackProofs.Top.Glue.StaysInsideGrown
 
 /-! # The four calls that join and leave a group
 
@@ -66,7 +67,8 @@ theorem PublicReached.grouped {before : p.State} {m : PublicModel p} (reached : 
     (native : IpNativeCall op before.ifaceState.stack.last_now before.ifaceState.stack.ip out.ip)
     {made : PublicCall p before (before.withStack out)} (device : made.DeviceCalls [])
     (one : made.IpSteps [⟨.own, [stackCall op before.ifaceState.stack out]⟩])
-    (given : ipCallUnit (stackCall op before.ifaceState.stack out) = none) :
+    (given : ipCallUnit (stackCall op before.ifaceState.stack out) = none)
+    (still : (stackCall op before.ifaceState.stack out).Still := by exact nofun) :
     made.Valid p m (m.configured m.applied m.linkTarget [] [.evolved (.setting (.group (groupCallOf call
       before.ifaceState.stack out answer)))] ⟨out.ip⟩)
         (configurationSeen [] [.evolved (.setting (.group (groupCallOf call before.ifaceState.stack out answer)))]) ∧
@@ -75,8 +77,11 @@ theorem PublicReached.grouped {before : p.State} {m : PublicModel p} (reached : 
           out answer)))] ⟨out.ip⟩) := by
   obtain ⟨⟨layer⟩, calls, lower⟩ := reached.lower.grouped ran native
   obtain rfl : layer = out.ip := lower.owed.layer
+  have silent : ipOwedOutputs [.evolved (.setting (.group (groupCallOf call before.ifaceState.stack out answer)))] = [] := rfl
+  have stays := StaysInside.quiet reached.crossed.inside
+    (es := [.evolved (.setting (.group (groupCallOf call before.ifaceState.stack out answer)))]) (List.forall_mem_singleton.mpr rfl)
   generalize ([.evolved (.setting (.group (groupCallOf call before.ifaceState.stack out answer)))] :
-    List IpNativeRoutedEv) = ip at lower ⊢
+    List IpNativeRoutedEv) = ip at lower silent stays ⊢
   have linked : LinkedRecords (m.linkEvents) (m.ipEvents) := reached.crossed.lower.linked
   have joined := lower.joined linked
   obtain ⟨quiet, read, over, frames⟩ := configurationSeen_quiet (p := p) [] ip
@@ -85,14 +90,14 @@ theorem PublicReached.grouped {before : p.State} {m : PublicModel p} (reached : 
     device := quiet ▸ device, frames := frames
     ipSteps := ⟨[⟨⟨.own, [_]⟩, m, m⟩], one,
       .own (m.configured_follows _ _ [] ip (owed := ⟨out.ip⟩)) (.same (List.append_nil _)) calls given (.same rfl)
-      rfl List.prefix_rfl (configurationSeen_reads [] ip).2.2.1⟩
+      rfl List.prefix_rfl (configurationSeen_reads [] ip).2.2.1 (.more rfl silent) still⟩
     bypass := fun _ here => by simp [configurationSeen] at here
     read := fun _ here => by rw [read] at here; cases here
     overLimit := fun _ here => by rw [over] at here; cases here },
     reached.of_link_log_append rfl rfl rfl lower reached.tcp
       { reached.udp with }
       { lower := joined, ip := joined.upper, tcp := reached.crossed.tcp, udp := reached.crossed.udp
-        upper := reached.crossed.upper }
+        upper := reached.crossed.upper, inside := stays }
       reached.synced⟩
 
 #print axioms ipNativeUnified_group_kept

@@ -56,8 +56,9 @@ private theorem stretch {front front' body packet : List U8} {zeros zeros' heade
 
 /-- One turn that wrote: the listed unit is the one cut from its frame. -/
 private theorem produced_unit {isIp : Bool} {s s' : stackOn! p.link p.ip} {now : time.Instant}
-    {calls : List (IpCallAt p.ip)} {prepared : _ → Prop} {writer : Slice U8 → Slice U8 → Prop}
-    {device : List (PublicDeviceCall p.D)} (made : TurnProduced isIp s s' now calls prepared writer .Sent device)
+    {calls : List (IpCallAt p.ip)} {prepared : _ → Prop} {Host : Type} {writer : Slice U8 → Result (Host × Slice U8)}
+    {left : Host} {device : List (PublicDeviceCall p.D)}
+    (made : TurnProduced isIp s s' now calls prepared writer left .Sent device)
     {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     {head : layer.Header (fictionet_interface_packets.Frame U32)} (unique : ∀ other, prepared other → other = unit)
     (header : (ipTakes p.ip).LayerInst.header s.ip unit.requested = ok (.Now head, s.ip))
@@ -69,17 +70,18 @@ private theorem produced_unit {isIp : Bool} {s s' : stackOn! p.link p.ip} {now :
     (frame : (deviceWrites device).map (fun frame =>
       (frame.1, frame.2.operation.len.val, frame.2.operation.emitted.val)) =
         [(now', len, front ++ octets ++ List.replicate padding 0#u8)]) :
-    ipCallsUnits calls = [(unit.requested, octets)] := by
+    (∃ call, ipCallsWriting calls = [call] ∧ call.op.frames = true ∧ ipCallUnit call = some (unit.requested, octets)) ∧
+      tx.Stack.turns_back p.link.mem p.ip.mem s unit.requested.destination = ok false := by
   cases made with
   | unwritten unsent => exact (unsent rfl).elim
-  | @wrap write unit' head' lent body room written asked header' used length wrote sized one ran unitOf wrapped =>
+  | crossed => cases frame
+  | @wrap write unit' head' lent body room written asked header' used length wrote sized one ran unitOf wrapped away =>
     obtain rfl := unique _ asked
     obtain ⟨same, -⟩ := Library.ok_pair_inj (header.symm.trans header')
     cases same
     have bodyIs : body.val = room.val.drop head.len.val :=
       (Prod.mk.inj (Option.some.inj (unitOf.symm.trans (ipCallUnit_wrap header)))).2
-    rw [← ipCallsUnits_writing, one, ipCallsUnits, List.filterMap_cons, unitOf]
-    refine congrArg (fun o => [(unit'.requested, o)]) ?_
+    refine ⟨⟨_, one, rfl, unitOf.trans (congrArg (fun octets => some (unit'.requested, octets)) ?_)⟩, away⟩
     have writtenLen : written.val.length = head.len.val + octets.length := by
       rw [size]; exact (ip_wrap_length ran).trans sized
     obtain ⟨link, zeros, linkLen, whole⟩ := wrapped.parts
@@ -106,12 +108,13 @@ theorem turn_unit_native {turn : layer.Turn} {isIp : Bool} {now : time.Instant} 
     {front octets : List U8} {padding : Nat} (extent : front.length = linkRoom isIp + head.len.val)
     (size : octets.length = unit.len.val)
     (frame : write.operation.emitted.val = front ++ octets ++ List.replicate padding 0#u8) :
-    ipCallsUnits made = [(unit.requested, octets)] := by
+    (∃ call, ipCallsWriting made = [call] ∧ call.op.frames = true ∧ ipCallUnit call = some (unit.requested, octets)) ∧
+      tx.Stack.turns_back p.link.mem p.ip.mem before.ifaceState.stack unit.requested.destination = ok false := by
   have sent : went = .Sent := by
     have copy := order
     generalize same : ([.wrote now' write] : List (PublicDeviceCall p.D)) = device at copy
     generalize after.dev = next at copy
-    cases copy with | idle => cases same | full => cases same | sent => rfl
+    cases copy with | sent => rfl | _ => cases same
   subst sent
   have theirs := order.order.1.writes
   have written : entryWrites entries =
@@ -136,19 +139,17 @@ theorem turn_unit_native {turn : layer.Turn} {isIp : Bool} {now : time.Instant} 
         cases (Library.ok_pair_inj (prepared.symm.trans asked)).1; rfl) header behind extent size (order'.order.1.writes.trans written)
 
 /-- A step that sent nothing gave IP no unit. -/
-theorem turn_unsent_units {turn : layer.Turn} {isIp : Bool} {now : time.Instant} {before after : p.State}
+theorem turn_unsent_writes {turn : layer.Turn} {isIp : Bool} {now : time.Instant} {before after : p.State}
     {went : iface.Went} (medium : isIp = isIpMediumBool before.ifaceState.stack.link.medium)
     (step : PublicTurnStep turn isIp p.driver now before after went) {made : List (IpCallAt p.ip)}
-    (listed : turnStepCalls p turn isIp now before = ok made) (unsent : went ≠ .Sent) : ipCallsUnits made = [] := by
-  have quiet : ipCallsWriting made = [] := by
-    cases turn with
-    | First =>
-      obtain ⟨_, _, _, _, _, wrote⟩ := tcp_step_produced medium step listed
-      cases wrote with | unwritten _ none_ => exact none_ | wrap => exact (unsent rfl).elim
-    | Second =>
-      obtain ⟨_, _, _, _, _, wrote⟩ := udp_step_produced medium step listed
-      cases wrote with | unwritten _ none_ => exact none_ | wrap => exact (unsent rfl).elim
-  rw [← ipCallsUnits_writing, quiet]; rfl
+    (listed : turnStepCalls p turn isIp now before = ok made) (unsent : went ≠ .Sent) : ipCallsWriting made = [] := by
+  cases turn with
+  | First =>
+    obtain ⟨_, _, _, _, _, wrote⟩ := tcp_step_produced medium step listed
+    cases wrote with | unwritten _ none_ => exact none_ | wrap | crossed => exact (unsent rfl).elim
+  | Second =>
+    obtain ⟨_, _, _, _, _, wrote⟩ := udp_step_produced medium step listed
+    cases wrote with | unwritten _ none_ => exact none_ | wrap | crossed => exact (unsent rfl).elim
 
 /-- The header the two lower layers announce together is Link's and IP's, one after the other. -/
 theorem network_header_length {lower prepared : Network p.link p.ip}
@@ -209,7 +210,7 @@ theorem PublicPollAt.wrap_behind {state : p.State} {m : PublicModel p} (at_ : Pu
   exact behind
 
 #print axioms turn_unit_native
-#print axioms turn_unsent_units
+#print axioms turn_unsent_writes
 #print axioms network_header_length
 #print axioms PublicPollAt.wrap_behind
 

@@ -11,8 +11,8 @@ public import FictionetInterfacePackets.Groups.Taken
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.v4_Cast4
-public import FictionetLayerIp.Groups.v4_datagram
 public import FictionetLayerIp.Groups.v4_taken_ingress
+public import FictionetLayerIp.Groups.v4_datagram
 public import FictionetLayerIp.Groups.v4_Host_acquired4_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

@@ -115,7 +115,7 @@ private theorem egress_round_aged {isIp udpEmpty tcpIdle : Bool} (storage : UdpS
   · rw [ite_eq_left act] at ran
     obtain ⟨⟨went, iface1, dev1, ss1, marked1⟩, turned, ran⟩ := Library.bind_ok_inv ran
     simp only [Std.uncurry_apply_pair] at ran
-    have first := udpTurn_aged storage turned
+    have first := udpTurn_aged storage entriesLaw turned
     cases went with
     | Sent | Full | Nothing => cases Library.ok_inj ran; exact first
     | Retry =>
@@ -142,10 +142,12 @@ private theorem until_blocked_aged {isIp udpEmpty tcpIdle : Bool} (storage : Udp
     {start out : State} {before changed resume : Bool}
     (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume) :
     UdpTableAged udp start.sockets.udp out.sockets.udp := by
-  refine run.keeps ⟨fun turn kept => ?_, fun _ kept => kept, fun _ kept => kept⟩ fun run => ?_
+  refine run.keeps ⟨fun turn kept => ?_, fun _ kept => kept, fun _ kept => kept⟩ fun settles run => ?_
   · cases turn with
     | turn _ => exact kept
     | told _ _ above => exact kept.trans (udpSocketUnblocked_aged storage above)
+  obtain ⟨call⟩ := settles
+  refine .trans (udpReceiveUpper_aged storage entriesLaw (StackEffect.Tx.SettlesInside.of_due call).heard) ?_
   cases run with
   | full => exact .refl _
   | ready _ turns =>
@@ -164,6 +166,7 @@ theorem udpEgressLoop_aged {isIp udpEmpty : Bool} (storage : UdpStorageLaws (mem
     {before changed : Bool} (run : EgressLoopRun driver now tcp udp isIp udpEmpty start out before changed) :
     UdpTableAged udp start.sockets.udp out.sockets.udp :=
   run.keeps (Rel := fun a b => UdpTableAged udp a.sockets.udp b.sockets.udp) .trans
-    (udpPullPhase_aged storage entriesLaw) (until_blocked_aged storage entriesLaw)
+    (udpPullPhase_aged storage entriesLaw)
+    (until_blocked_aged storage entriesLaw)
 
 end StackGlue.Poll

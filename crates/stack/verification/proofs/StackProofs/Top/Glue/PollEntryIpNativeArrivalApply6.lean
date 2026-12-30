@@ -91,12 +91,12 @@ theorem ipNativeEvolvedInv_reconfig_static
       { q with
         six := { v with held := v.assigned }
         paths := strip6 q.paths
-        owed := q.owed.filterMap ((ipAdmissionView s'.host).recheck .V6
-          (core.cmp.impls.OrdU64.max now s.host.now)) } := by
+        owed := recheckAll ((ipAdmissionView s'.host).recheck .V6
+          (core.cmp.impls.OrdU64.max now s.host.now)) q.owed } := by
   generalize hCheck : (ipAdmissionView s'.host).recheck .V6 (core.cmp.impls.OrdU64.max now s.host.now) = check
-  have hKeeps : ∀ a f, check a = some f → f.bytes = a.bytes ∧ f.tos = a.tos := fun a f kept =>
+  have hKeeps : ∀ {begun} a f, check begun a = some f → f.bytes = a.bytes ∧ f.tos = a.tos := fun a f kept =>
     IpAdmissionView.recheck_six_keeps (hCheck ▸ kept)
-  have howes : Owes (StackEffect.Tx.ipMem im) s'.host.icmp (q.owed.filterMap check) := hCheck ▸ post.owes
+  have howes : Owes (StackEffect.Tx.ipMem im) s'.host.icmp (recheckAll check q.owed) := hCheck ▸ post.owes
   clear hCheck
   obtain ⟨⟨-, shape, ⟨held6, read6, fits6, -, take6⟩, hcount, hsize, -, -⟩, whole6⟩ := post
   have addrs : ∃ s6', (StackEffect.Tx.ipMem im).coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref
@@ -122,10 +122,10 @@ theorem ipNativeEvolvedInv_reconfig_static
       addrs4_ok := hinv.cfgOk.addrs4_ok,
       addrs6_ok := fun e he => by have := mem_assignedFrom he; rw [haddr, hlen] at this; exact hinv.sixValid e this,
       groups4_ok := hinv.cfgOk.groups4_ok, groups6_ok := hinv.cfgOk.groups6_ok }
-  have hOwedWire' : ∀ f ∈ q.owed.filterMap check, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧
-    (byteAt f.bytes 0 / 16 = 4 → IpLayerSend.OwedHeader4 f.bytes) := by
+  have hOwedWire' : ∀ f ∈ recheckAll check q.owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧
+    IpLayerSend.OwedHeader f.bytes := by
     intro f hf
-    obtain ⟨a, ha, hSurv⟩ := List.mem_filterMap.mp hf
+    obtain ⟨_, a, ha, -, hSurv⟩ := recheckAll_mem hf
     have hbt := hKeeps a f hSurv
     rw [hbt.1, hbt.2]; exact hinv.owedWire a ha
   have hSix' : SixRel { six1 with changes := C } ⟨assignedFrom six1 0, configuredCidrs six1⟩

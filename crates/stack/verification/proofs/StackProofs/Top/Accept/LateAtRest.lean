@@ -45,12 +45,14 @@ private theorem held_at_rest (stood : Stood codeOffsets s n state m g r) (rest :
   exact put_off_held stood rest current put
 
 theorem not_late_at_rest (stood : Stood codeOffsets s n state m g r) (rest : AtRest state t) {polled : List (Nat × Records)}
-    (seen : ∀ x ∈ polled, x ∈ g.polledAt ∨ (state.ifaceState.stack.last_now.val ≤ x.1 ∧ x.2 = r)) : ¬ Late codeOffsets s r polled False t := by
+    (seen : ∀ x ∈ polled, x ∈ g.polledAt ∨ (state.ifaceState.stack.last_now.val ≤ x.1 ∧ x.2 = r)) :
+    ¬ Late codeOffsets s r polled False False t := by
   rintro (late | late | late | ⟨nm, cs, c, log, named, reads, now_, took, live, late, free⟩ | ⟨nm, late⟩)
-  · exact link_not_late_at_rest stood rest late
-  · exact solicitation_not_late_at_rest stood rest late
-  · exact ip_not_late_at_rest stood rest late
-  · refine free (held_at_rest stood rest ⟨cs, c, log, named, reads, now_, took, rfl⟩ ?_)
+  · exact link_not_late_at_rest stood (stood.lower rest) late
+  · exact solicitation_not_late_at_rest stood (stood.lower rest) late
+  · exact ip_not_late_at_rest stood (stood.lower rest) late
+  · rw [or_self] at free
+    refine free (held_at_rest stood rest ⟨cs, c, log, named, reads, now_, took, rfl⟩ ?_)
     cases late with
     | ack i x more came owes over none_ =>
       exact late_ack_put_off stood rest

@@ -290,8 +290,8 @@ private theorem stack_configure_post_commit_native_with_events
     exact ⟨hbC.memLaws, hbC.v4Len, hbC.v6Len, hbC.routes4Len, hbC.routes6Len, hbC.sixLen, hbC.mtuGe,
       hbC.mtuLe, hbC.mtu6Ge, hbC.mtu6Le, hbC.icmpCountHalf⟩
   -- the IPv4 recheck
-  obtain ⟨_, recheckFrame, recheckCount, _, _, howV4⟩ := IpLayerDropTo.native_revalidate_owed_of_run
-    (StackEffect.Tx.ipMem im) hb.memLaws before.last_now .V4 fs howK hbK.icmpCountHalf stages.recheckKept
+  obtain ⟨recheckFrame, recheckCount, _, _, howV4⟩ := IpLayerDropTo.native_revalidate_owed_of_run hb.memLaws howK
+    hbK.icmpCountHalf stages.recheckKept
   let ipV : StackDriven.IpState im := stages.gatewaySet
   have hCallV : applyIpRoutesCall ipK (.recheckOwedV4 before.last_now) = ok ipV := by
     simp only [applyIpRoutesCall, ipK, stages.recheckKept, bind_ok]

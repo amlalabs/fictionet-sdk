@@ -116,8 +116,8 @@ structure IngressLowerReturn {E : Type} {linkBase : lm.State} {mtu : U32}
   linkAt : pack.r₁.At (pack.r₁.clock linkLog start.last_now) linkEvents
   linkOnTime : OnTime pack.r₁ linkLog linkEvents
     (pack.r₁.clock linkLog start.last_now) (pack.r₁.clock linkLog start.last_now)
-  ipAt : (ipNativeRoutedRfc ipCfg e4 g4 g6 six).At (callTime start.last_now) ipEvents
-  ipOnTime : OnTime (ipNativeRoutedRfc ipCfg e4 g4 g6 six) ipLog ipEvents
+  ipAt : (ipOwnClockRfc ipCfg e4 g4 g6 six).At (callTime start.last_now) ipEvents
+  ipOnTime : OnTime (ipOwnClockRfc ipCfg e4 g4 g6 six) ipLog ipEvents
     (callTime start.last_now) (callTime start.last_now)
   lastNow : final.last_now = start.last_now
   clock : final.ip.host.now.val ≤ callTime final.last_now

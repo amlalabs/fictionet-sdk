@@ -268,14 +268,15 @@ structure Datagram4Post
   classified : dg.endpoints.delivery dg.link dg.directed_broadcast = ok dg.delivery
   received : ∃ spec interfaces, Received4Read c e4 e6 g4 g6 w link dg spec interfaces
 
+/-- The host reads its address table only for a datagram that did not come to one address of its own. -/
 theorem datagram_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (hok : ConfigOk c e4 e6 g4 g6)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (s4 : Slice Cidr4)
-    (hs4 : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4)
-    (hs4le : host.v4_len.val ≤ s4.length) (hs4eq : s4.val.take host.v4_len.val = e4)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : fictionet_proto_ip.ipv4.Header) (cast : v4.Cast4)
+    (table : cast ≠ .Ours → ∃ s4, mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4 ∧
+      host.v4_len.val ≤ s4.length ∧ s4.val.take host.v4_len.val = e4)
     (link : fictionet_interface_packets.LinkCast) (pkt : Slice U8)
     (w : List UInt8) (hw : WellFormed4 w) (hwh : Whole4 w) (hp1 : v4Protocol w ≠ 1)
     (hpkt : wire pkt.val = datagram4 w)
@@ -456,6 +457,7 @@ theorem datagram_spec
            · exact absurd hl hnl
            · exact absurd hb hnb
            · right; exact hgroup4_mc h.destination hm)
+      obtain ⟨s4, hs4, hs4le, hs4eq⟩ := table nofun
       by_cases hlen0 : host.v4_len > 0#usize
       · simp only [Bool.false_eq_true, ↓reduceIte, hlen0, hs4, bind_ok]
         have h0lt : 0 < s4.length := by scalar_tac

@@ -83,6 +83,7 @@ theorem RoutedAt.recv6 (at_ : RoutedAt mem c₀ h s st) (clock : h.routes6 = [] 
     refine ⟨moved, ?_, owedByRoute_none rfl⟩
     unfold Reasoned6
     rw [← same, routedEv_rule, same, here.host]
+    simp only [routedEv_seen]
     have reason := reason q loopback room
     cases out <;> exact reason
   by_cases taken : (st.takenFor6 c₀ now p).v6.isSome = true

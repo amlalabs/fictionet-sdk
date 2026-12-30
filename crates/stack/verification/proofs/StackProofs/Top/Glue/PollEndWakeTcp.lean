@@ -1,12 +1,15 @@
 import StackProofs.Effect.Sockets.ReportsTaken
+import StackProofs.Top.Glue.InsideTurns
 import StackProofs.Top.Glue.PollEndWakeRound
 import StackProofs.Top.Glue.PollEgressSkipped
 import StackProofs.Top.Glue.PollUdpRetryClock
 import StackProofs.Top.Glue.PollEntryIpAdmittedClockSpec
 import StackProofs.Top.Glue.PollPublicClockContextObservationsWake
 import StackProofs.Top.Glue.PollPublicReachedSettingsFrame
+import StackProofs.Top.Glue.PollReturnsUnitCarried
 import StackProofs.Effect.TcpQuietWake
 import TcpLayer.Top.Wake.IdleUntil
+import TcpLayer.Top.Wake.RestsError
 
 /-! # TCP is at rest where the egress loop ends
 
@@ -85,6 +88,9 @@ private theorem tcp_step_nothing {a b : p.State}
     | emit =>
       obtain ⟨⟨sent, _, _, _⟩, _, rest⟩ := Library.bind_ok_inv rest
       cases sent <;> cases Library.ok_inj rest
+    | inside =>
+      obtain ⟨⟨_, _, _⟩, turned, rest⟩ := Library.bind_ok_inv rest
+      cases StackEffect.Iface.TurnBackTcp.of_run turned <;> cases Library.ok_inj rest
     | later | never => cases Library.ok_inj rest
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at step
@@ -95,6 +101,9 @@ private theorem tcp_step_nothing {a b : p.State}
     | emit =>
       obtain ⟨⟨sent, _, _, _⟩, _, rest⟩ := Library.bind_ok_inv rest
       cases sent <;> cases Library.ok_inj rest
+    | inside =>
+      obtain ⟨⟨_, _, _⟩, turned, rest⟩ := Library.bind_ok_inv rest
+      cases StackEffect.Iface.TurnBackTcp.of_run turned <;> cases Library.ok_inj rest
     | later | never | refused | unresolved => cases Library.ok_inj rest
 
 variable (laws : PublicPollStepLaws p)
@@ -109,6 +118,15 @@ private theorem PublicTurnState.quick_wake {a : p.State} (here : PublicTurnState
   let ⟨_, at_, turn⟩ := here
   TcpTop.quick_wake_idle (at_.tcp_rel turn.synced) run nonzero
 
+omit laws in
+/-- A deadline that is over stays over when it is kept or set to 0. -/
+private theorem still_due {due next clock later : U64} (kept : next = due ∨ next = 0#u64) (same : later = clock)
+    (over : due.val ≤ clock.val) : next.val ≤ later.val := by
+  subst same
+  rcases kept with rfl | rfl
+  · exact over
+  · exact Nat.zero_le _
+
 /-- What TCP's own turn leaves, from a table that is due. -/
 private theorem tcp_run_rests {udpMay sent finalSent : Bool} {s s' : p.Iface} {dev dev' : p.D} {set set' : p.Sockets}
     {went : iface.Went}
@@ -121,9 +139,9 @@ private theorem tcp_run_rests {udpMay sent finalSent : Bool} {s s' : p.Iface} {d
         TcpTop.RestsAt p.tcp.fictionet_layer_tcpmemoryMemoryInst set'.tcp.host t) := by
   induction run with
   | @stop s s' dev dev' set set' _ went _ step =>
-    obtain ⟨⟨_, last⟩, table, dueAt⟩ := tcp_step_schedule_frame isIp p.driver p.tcp p.udp step
+    obtain ⟨last, table, dueAt⟩ := tcp_step_schedule_frame step
     have there := here.tcp_step laws (after := ⟨s', dev', set'⟩) step
-    refine ⟨there, by rw [table, last]; exact clock, .inl (by rw [dueAt, last]; exact due), fun nothing => ?_⟩
+    refine ⟨there, by rw [table, last]; exact clock, .inl (still_due dueAt last due), fun nothing => ?_⟩
     subst nothing
     obtain ⟨m, at_, turn⟩ := here
     obtain ⟨_, quiet⟩ := tcp_step_nothing (a := ⟨s, dev, set⟩) (b := ⟨s', dev', set'⟩) step
@@ -131,7 +149,7 @@ private theorem tcp_run_rests {udpMay sent finalSent : Bool} {s s' : p.Iface} {d
     rw [last]
     exact TcpTop.prepare_none_rests (at_.tcp_rel turn.synced) quiet (by omega)
   | @sentIdle s s' dev dev' set set' _ wake step idle nonzero future =>
-    obtain ⟨⟨_, last⟩, table, _⟩ := tcp_step_schedule_frame isIp p.driver p.tcp p.udp step
+    obtain ⟨last, table, _⟩ := tcp_step_schedule_frame step
     have time : set'.tcp.now = s'.stack.last_now := by rw [table, last]; exact clock
     have there := here.tcp_step laws (after := ⟨s', dev', set'⟩) step
     have idle := there.quick_wake idle nonzero
@@ -139,25 +157,25 @@ private theorem tcp_run_rests {udpMay sent finalSent : Bool} {s s' : p.Iface} {d
       fun _ => ⟨_, le_rfl, idle.rests ?_⟩⟩
     rw [← time]; exact future
   | @sentYieldWake s s' dev dev' set set' _ wake step idle nonzero _ _ =>
-    obtain ⟨⟨_, last⟩, table, _⟩ := tcp_step_schedule_frame isIp p.driver p.tcp p.udp step
+    obtain ⟨last, table, _⟩ := tcp_step_schedule_frame step
     have there := here.tcp_step laws (after := ⟨s', dev', set'⟩) step
     exact ⟨there.table (next := { set'.tcp with due_at := wake }) rfl,
       by show set'.tcp.now = _; rw [table, last]; exact clock, .inr (there.quick_wake idle nonzero), nofun⟩
   | @sentMoreWake s mid _ dev midDev _ set midSet _ _ _ wake _ step _ _ over _ _ ih =>
-    obtain ⟨⟨_, last⟩, table, _⟩ := tcp_step_schedule_frame isIp p.driver p.tcp p.udp step
+    obtain ⟨last, table, _⟩ := tcp_step_schedule_frame step
     refine ih ((here.tcp_step laws (after := ⟨mid, midDev, midSet⟩) step).table
       (next := { midSet.tcp with due_at := wake }) rfl) (by show midSet.tcp.now = _; rw [last, ← clock]; exact table) ?_
     show wake.val ≤ _
     rw [last, ← clock, ← table]
     exact Nat.le_of_not_lt over
   | @sentYield s s' dev dev' set set' _ step _ _ =>
-    obtain ⟨⟨_, last⟩, table, dueAt⟩ := tcp_step_schedule_frame isIp p.driver p.tcp p.udp step
+    obtain ⟨last, table, dueAt⟩ := tcp_step_schedule_frame step
     exact ⟨here.tcp_step laws (after := ⟨s', dev', set'⟩) step,
-      by rw [table, last]; exact clock, .inl (by rw [dueAt, last]; exact due), nofun⟩
+      by rw [table, last]; exact clock, .inl (still_due dueAt last due), nofun⟩
   | @sentMore s mid _ dev midDev _ set midSet _ _ _ _ step _ _ _ ih =>
-    obtain ⟨⟨_, last⟩, table, dueAt⟩ := tcp_step_schedule_frame isIp p.driver p.tcp p.udp step
+    obtain ⟨last, table, dueAt⟩ := tcp_step_schedule_frame step
     exact ih (here.tcp_step laws (after := ⟨mid, midDev, midSet⟩) step)
-      (by rw [last, ← clock]; exact table) (by rw [dueAt, last]; exact due)
+      (by rw [last, ← clock]; exact table) (still_due dueAt last due)
 
 omit laws in
 /-- The end of TCP's turn saves TCP's wake, or 0, or leaves the deadline. The wake is read only of a host at rest. -/
@@ -188,47 +206,108 @@ private theorem tcp_turn_rests {udpMay changed changed' : Bool} {s s' : p.State}
       ok (went, s'.ifaceState, s'.dev, s'.sockets, changed')) (here : PublicTurnState p isIp s)
     (clock : s.sockets.tcp.now = s.ifaceState.stack.last_now)
     (due : s.sockets.tcp.due_at.val ≤ s.ifaceState.stack.last_now.val) :
-    TcpDueCovers p s'.sockets.tcp s'.ifaceState.stack.last_now ∧
+    PublicTurnState p isIp s' ∧ TcpDueCovers p s'.sockets.tcp s'.ifaceState.stack.last_now ∧
       (went = .Nothing → TcpAtRest p s'.sockets.tcp s'.ifaceState.stack.last_now) := by
   obtain ⟨set, _, table, run, done, out, _⟩ := tcp_turn_to_run run
-  obtain ⟨⟨m, at_, turn⟩, time, covers, rests⟩ := tcp_run_rests laws run here clock due
+  obtain ⟨there, time, covers, rests⟩ := tcp_run_rests laws run here clock due
+  have ⟨m, at_, turn⟩ := there
   have host := (public_egress_done done).1
   obtain ⟨covers, sameTime⟩ := egress_done_covers done covers (at_.tcp_rel turn.synced) fun idle =>
     (rests (by cases went <;> simp_all [wentActive])).imp fun _ => And.right
   cases s'
   cases out
-  refine ⟨covers, fun nothing => ⟨sameTime.trans time, ?_⟩⟩
+  refine ⟨there.table host, covers, fun nothing => ⟨sameTime.trans time, ?_⟩⟩
   show ∃ t, _ ∧ TcpTop.RestsAt _ table.host t
   rw [host]
   exact rests nothing
 
 omit laws in
-theorem udp_turn_frame {due changed changed' : Bool} {s s' : p.State} {went : iface.Went}
-    (run : iface.egress.InterfaceOf.udp_turn isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets due changed =
-      ok (went, s'.ifaceState, s'.dev, s'.sockets, changed')) :
-    s'.sockets.tcp = s.sockets.tcp ∧ s'.ifaceState.stack.last_now = s.ifaceState.stack.last_now := by
-  refine ⟨udp_turn_keeps_tcp isIp p.driver p.tcp p.udp run, ?_⟩
-  have runs {s s' : p.Iface} {dev dev' : p.D} {set set' : p.Sockets} {sent finalSent : Bool} {w : iface.Went}
-      (steps : UdpTurnRun isIp p.driver p.tcp p.udp now due s dev set sent s' dev' set' finalSent w) :
-      s'.stack.last_now = s.stack.last_now := by
-    induction steps with
-    | stop _ step | sentYield step _ => exact udp_step_keeps_clock step
-    | sentMore step _ _ ih => exact ih.trans (udp_step_keeps_clock step)
-  obtain ⟨_, steps, _⟩ := udp_turn_to_run run
-  exact runs steps
+/-- What a part of the loop that does not ask TCP leaves of it: TCP may hear of a packet that stays inside the host, and
+is then due at once, but gets nothing to do. -/
+structure TcpUnasked (p : PublicProfile) (before after : p.State) : Prop where
+  clock : after.ifaceState.stack.last_now = before.ifaceState.stack.last_now
+  time : after.sockets.tcp.now = before.sockets.tcp.now
+  due : after.sockets.tcp.due_at = before.sockets.tcp.due_at ∨ after.sockets.tcp.due_at = 0#u64
+  idle : ∀ {wake}, TcpTop.IdleUntil p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host wake →
+    TcpTop.IdleUntil p.tcp.fictionet_layer_tcpmemoryMemoryInst after.sockets.tcp.host wake
 
-private theorem udp_turn_state {due changed changed' : Bool} {s s' : p.State} {went : iface.Went}
+/-- TCP stays at rest where it was. What the layers below put off stays put off. -/
+def TcpStaysAtRest (p : PublicProfile) (before after : p.State) : Prop :=
+  ∀ {t}, before.ifaceState.stack.last_now.val ≤ t → TcpTop.RestsAt p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host
+      t →
+    TcpTop.RestsAt p.tcp.fictionet_layer_tcpmemoryMemoryInst after.sockets.tcp.host t
+
+omit laws in
+theorem TcpUnasked.same {before after : p.State} (clock : after.ifaceState.stack.last_now = before.ifaceState.stack.last_now)
+    (table : after.sockets.tcp = before.sockets.tcp) : TcpUnasked p before after :=
+  ⟨clock, by rw [table], .inl (by rw [table]), by rw [table]; exact id⟩
+
+omit laws in
+theorem TcpUnasked.covers {before after : p.State} (left : TcpUnasked p before after)
+    (covers : TcpDueCovers p before.sockets.tcp before.ifaceState.stack.last_now) :
+    TcpDueCovers p after.sockets.tcp after.ifaceState.stack.last_now := by
+  unfold TcpDueCovers
+  rw [left.clock]
+  rcases left.due with same | zero
+  · rw [same]; exact covers.imp_right left.idle
+  · exact .inl (by rw [zero]; exact Nat.zero_le _)
+
+omit laws in
+theorem TcpUnasked.at_rest {before after : p.State} (left : TcpUnasked p before after) (stays : TcpStaysAtRest p before after)
+    (rests : TcpAtRest p before.sockets.tcp before.ifaceState.stack.last_now) :
+    TcpAtRest p after.sockets.tcp after.ifaceState.stack.last_now := by
+  unfold TcpAtRest
+  rw [left.clock, left.time]
+  exact ⟨rests.1, rests.2.imp fun _ ⟨by_, rests⟩ => ⟨by_, stays by_ rests⟩⟩
+
+omit laws in
+theorem TcpUnasked.trans {a b c : p.State} (first : TcpUnasked p a b) (next : TcpUnasked p b c) : TcpUnasked p a c where
+  clock := next.clock.trans first.clock
+  time := next.time.trans first.time
+  due := next.due.elim (fun same => same ▸ first.due) .inr
+  idle := next.idle ∘ first.idle
+
+/-- What IP owes the host itself is settled: TCP hears of no segment. -/
+theorem PublicLoopState.settles_unasked {s settled : p.State} (here : PublicLoopState p isIp s)
+    (settles : PhaseSettles p.tcp p.udp s settled) : TcpUnasked p s settled := by
+  obtain ⟨m, at_, synced, -⟩ := here
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hears, -⟩ := laws.inside settles m at_ synced
+  obtain ⟨call⟩ := settles
+  have settles := StackEffect.Tx.SettlesInside.of_due call
+  exact ⟨congrArg (·.last_now) settles.beside, settles.heard.tcp_clock.1, settles.heard.tcp_clock.2,
+    hears.tcp_idle p.storage.tcpLayer⟩
+
+private theorem PublicTurnState.udp_step_unasked {s after : p.State} {went : iface.Went} (here : PublicTurnState p isIp s)
+    (step : iface.egress.InterfaceOf.udp_step isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
+      ok (went, after.toTuple)) : TcpUnasked p s after ∧ TcpStaysAtRest p s after := by
+  obtain ⟨_, heard⟩ := udp_step_sockets step
+  obtain ⟨_, at_, turn⟩ := here
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, native⟩ :=
+    laws.udpStep (turn.medium.trans (congrArg _ turn.ready.lowerAt.medium.symm)) step _ at_ turn.synced turn.ready
+  obtain ⟨own, same, hears⟩ := native.hears rfl
+  refine ⟨⟨udp_step_keeps_clock step, heard.tcp_clock.1, heard.tcp_clock.2, fun idle =>
+    hears.tcp_idle p.storage.tcpLayer (by rw [same]; exact idle)⟩, fun {t} by_ rests => ?_⟩
+  exact (hears.keeps (Kept := fun host => TcpTop.RestsAt _ host t ∧ TcpTop.ResetsTracked _ host)
+      (fun no => (no turn.ready.settled).elim)
+    (fun kept quiet run => kept.1.hears_error p.storage.tcpLayer kept.2 quiet ((Nat.min_le_left ..).trans by_) run)
+    (fun kept run => kept.1.learned kept.2 run) (by rw [same]; exact ⟨rests, TcpTop.resets_tracked (at_.tcp_rel turn.synced)⟩)).1
+
+private theorem PublicTurnState.udp_turn_unasked {due changed changed' : Bool} {s s' : p.State} {went : iface.Went}
+    (here : PublicTurnState p isIp s)
     (run : iface.egress.InterfaceOf.udp_turn isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets due changed =
-      ok (went, s'.ifaceState, s'.dev, s'.sockets, changed')) (here : PublicTurnState p isIp s) :
-    PublicTurnState p isIp s' := by
+      ok (went, s'.ifaceState, s'.dev, s'.sockets, changed')) : PublicTurnState p isIp s' ∧ TcpUnasked p s s' ∧ TcpStaysAtRest p s s' := by
   have runs {s s' : p.Iface} {dev dev' : p.D} {set set' : p.Sockets} {sent finalSent : Bool} {w : iface.Went}
       (steps : UdpTurnRun isIp p.driver p.tcp p.udp now due s dev set sent s' dev' set' finalSent w)
-      (here : PublicTurnState p isIp ⟨s, dev, set⟩) : PublicTurnState p isIp ⟨s', dev', set'⟩ := by
+      (here : PublicTurnState p isIp ⟨s, dev, set⟩) :
+      PublicTurnState p isIp ⟨s', dev', set'⟩ ∧ TcpUnasked p ⟨s, dev, set⟩ ⟨s', dev', set'⟩ ∧
+        TcpStaysAtRest p ⟨s, dev, set⟩ ⟨s', dev', set'⟩ := by
     induction steps with
     | @stop s s' dev dev' set set' _ _ _ step | @sentYield s s' dev dev' set set' _ step _ =>
-      exact here.udp_step laws (after := ⟨s', dev', set'⟩) step
+      exact ⟨here.udp_step laws (after := ⟨s', dev', set'⟩) step, here.udp_step_unasked laws (after := ⟨s', dev', set'⟩) step⟩
     | @sentMore s mid _ dev midDev _ set midSet _ _ _ _ step _ _ ih =>
-      exact ih (here.udp_step laws (after := ⟨mid, midDev, midSet⟩) step)
+      obtain ⟨there, next, still⟩ := ih (here.udp_step laws (after := ⟨mid, midDev, midSet⟩) step)
+      obtain ⟨first, stays⟩ := here.udp_step_unasked laws (after := ⟨mid, midDev, midSet⟩) step
+      exact ⟨there, first.trans next, fun by_ rests => still (first.clock ▸ by_) (stays by_ rests)⟩
   obtain ⟨_, steps, _⟩ := udp_turn_to_run run
   exact runs steps here
 
@@ -239,71 +318,62 @@ theorem turn_tcp_rests {s after : p.State} {due waits before marked : Bool} {wen
     (over : due = true → s.sockets.tcp.due_at.val ≤ s.ifaceState.stack.last_now.val)
     (run : iface.egress.InterfaceOf.turn isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets (due, waits) before =
       ok (went, after.ifaceState, after.dev, after.sockets, marked)) :
-    after.ifaceState.stack.last_now = s.ifaceState.stack.last_now ∧
-      (due = false → after.sockets.tcp = s.sockets.tcp) ∧
+    (due = false → TcpUnasked p s after ∧ TcpStaysAtRest p s after) ∧
       (due = true → TcpDueCovers p after.sockets.tcp after.ifaceState.stack.last_now ∧
         (went = .Nothing → TcpAtRest p after.sockets.tcp after.ifaceState.stack.last_now)) := by
-  have udpKeeps {a b : p.State} {d x y : Bool} {w : iface.Went}
-      (run : iface.egress.InterfaceOf.udp_turn isIp p.link.mem p.ip.mem p.driver p.tcp p.udp a.ifaceState now a.dev a.sockets d x =
-        ok (w, b.ifaceState, b.dev, b.sockets, y)) := udp_turn_frame run
   cases due with
   | false =>
     rw [turn_tcp_skipped_eq s waits before] at run
-    refine ⟨?_, fun _ => ?_, nofun⟩ <;> cases waits
-    · cases after; cases Library.ok_inj run; rfl
-    · exact (udpKeeps run).2
-    · cases after; cases Library.ok_inj run; rfl
-    · exact (udpKeeps run).1
+    refine ⟨fun _ => ?_, nofun⟩
+    cases waits with
+    | false => cases after; cases Library.ok_inj run; exact ⟨.same rfl rfl, fun _ => id⟩
+    | true => exact (here.udp_turn_unasked laws run).2
   | true =>
-    refine (fun whole => ⟨whole.1, nofun, fun _ => whole.2⟩ : _ ∧ _ → _) ?_
+    refine ⟨nofun, fun _ => ?_⟩
     have due := over rfl
     cases first : s.ifaceState.stack.turn with
     | First =>
       rw [turn_tcp_first_eq _ _ _ _ _ _ _ _ _ _ _ first] at run
       obtain ⟨⟨one, i, d, set, c⟩, ran, rest⟩ := Library.bind_ok_inv run
-      have last := (tcp_turn_keeps_udp isIp p.driver p.tcp p.udp ran).2
-      have half := tcp_turn_rests laws (s' := ⟨i, d, set⟩) ran here clock due
+      obtain ⟨there, half⟩ := tcp_turn_rests laws (s' := ⟨i, d, set⟩) ran here clock due
       cases one with
-      | Sent | Retry | Full => cases after; cases Library.ok_inj rest; exact ⟨last, half⟩
+      | Sent | Retry | Full => cases after; cases Library.ok_inj rest; exact half
       | Nothing =>
         cases waits with
         | false =>
           simp only [Bool.false_eq_true, ↓reduceIte] at rest
-          cases after; cases Library.ok_inj rest; exact ⟨last, half⟩
+          cases after; cases Library.ok_inj rest; exact half
         | true =>
           simp only [↓reduceIte] at rest
-          obtain ⟨same, stays⟩ := udpKeeps (a := ⟨i, d, set⟩) (b := after) rest
-          refine ⟨stays.trans last, ?_, fun _ => ?_⟩ <;> rw [same, stays]
-          · exact half.1
-          · exact half.2 rfl
+          obtain ⟨-, left, stays⟩ := there.udp_turn_unasked laws rest
+          exact ⟨left.covers half.1, fun _ => left.at_rest stays (half.2 rfl)⟩
     | Second =>
       rw [turn_udp_first_eq _ _ _ _ _ _ _ _ _ _ _ first] at run
       obtain ⟨⟨one, i, d, set, c⟩, ran, rest⟩ := Library.bind_ok_inv run
-      have kept : set.tcp = s.sockets.tcp ∧ i.stack.last_now = s.ifaceState.stack.last_now := by
+      have ⟨ready, left⟩ : PublicTurnState p isIp ⟨i, d, set⟩ ∧ TcpUnasked p s ⟨i, d, set⟩ := by
         cases waits with
-        | false => simp only [Bool.false_eq_true, ↓reduceIte] at ran; cases Library.ok_inj ran; exact ⟨rfl, rfl⟩
-        | true => simp only [↓reduceIte] at ran; exact udpKeeps (b := ⟨i, d, set⟩) ran
+        | false => simp only [Bool.false_eq_true, ↓reduceIte] at ran; cases Library.ok_inj ran; exact ⟨here, .same rfl rfl⟩
+        | true =>
+          simp only [↓reduceIte] at ran
+          exact (here.udp_turn_unasked laws (s' := ⟨i, d, set⟩) ran).imp_right And.left
       cases one with
-      | Sent | Retry | Full =>
-        cases after; cases Library.ok_inj rest
-        exact ⟨kept.2, .inl (by rw [kept.1, kept.2]; exact due), nofun⟩
+      | Sent | Retry | Full => cases after; cases Library.ok_inj rest; exact ⟨left.covers (.inl due), nofun⟩
       | Nothing =>
         simp only [↓reduceIte] at rest
-        have ready : PublicTurnState p isIp ⟨i, d, set⟩ := by
-          cases waits with
-          | false => simp only [Bool.false_eq_true, ↓reduceIte] at ran; cases Library.ok_inj ran; exact here
-          | true =>
-            simp only [↓reduceIte] at ran
-            exact udp_turn_state laws (s' := ⟨i, d, set⟩) ran here
-        obtain ⟨covers, later⟩ := tcp_turn_rests laws (s := ⟨i, d, set⟩) (s' := after) rest ready
-          (by rw [kept.1, kept.2]; exact clock) (by rw [kept.1, kept.2]; exact due)
-        exact ⟨(tcp_turn_keeps_udp isIp p.driver p.tcp p.udp rest).2.trans kept.2, covers, later⟩
+        exact (tcp_turn_rests laws (s := ⟨i, d, set⟩) (s' := after) rest ready
+          (left.time.trans (clock.trans left.clock.symm)) (still_due left.due left.clock due)).2
 
-/-- What the loop carries of TCP: the saved deadline covers its wake, and where the loop leaves TCP out the
-deadline is not over. -/
+/-- What the loop carries of TCP: the saved deadline covers its wake, and where the loop leaves TCP out it has nothing to
+do now. -/
 structure TcpInLoop (p : PublicProfile) (tcpIdle : Bool) (state : p.State) : Prop where
   covers : TcpDueCovers p state.sockets.tcp state.ifaceState.stack.last_now
-  idle : tcpIdle = true → state.ifaceState.stack.last_now.val < state.sockets.tcp.due_at.val
+  idle : tcpIdle = true → ∃ wake : U64, state.ifaceState.stack.last_now.val < wake.val ∧
+    TcpTop.IdleUntil p.tcp.fictionet_layer_tcpmemoryMemoryInst state.sockets.tcp.host wake
+
+omit laws in
+theorem TcpUnasked.in_loop {before after : p.State} (left : TcpUnasked p before after) (here : TcpInLoop p tcpIdle before) :
+    TcpInLoop p tcpIdle after :=
+  ⟨left.covers here.covers, fun idle => (here.idle idle).imp fun _ => .imp (left.clock ▸ ·) left.idle⟩
 
 omit laws in
 /-- What a round read of TCP: whether its deadline is over, unless the loop leaves TCP out. -/
@@ -341,7 +411,7 @@ private theorem lower_tcp {s : p.State} {stack : stackOn! p.link p.ip} {dev : p.
     (clock : stack.last_now = s.ifaceState.stack.last_now) :
     TcpInLoop p tcpIdle ⟨{ s.ifaceState with stack }, dev, s.sockets⟩ :=
   ⟨by show TcpDueCovers p _ stack.last_now; rw [clock]; exact here.covers,
-    fun idle => by show stack.last_now.val < _; rw [clock]; exact here.idle idle⟩
+    fun idle => by rw [clock]; exact here.idle idle⟩
 
 private theorem tcp_loop_kept :
     LoopKept p isIp udpEmpty tcpIdle now (TcpInLoop p tcpIdle) (TcpInLoop p tcpIdle) where
@@ -354,21 +424,19 @@ private theorem tcp_loop_kept :
   quiet := fun {s set _ _} here reads => by
     obtain ⟨tcp, _⟩ := round_reads_tcp reads
     exact ⟨by show TcpDueCovers p set.tcp _; rw [tcp]; exact here.covers,
-      fun idle => by show _ < set.tcp.due_at.val; rw [tcp]; exact here.idle idle⟩
+      fun idle => by rw [tcp]; exact here.idle idle⟩
   turn := fun {s after set due _ _ _ _} public_ here reads turn => by
     obtain ⟨tcp, over, _⟩ := round_reads_tcp reads
-    obtain ⟨clock, left, asked⟩ := turn_tcp_rests laws (s := { s with sockets := set }) public_ (by
+    obtain ⟨left, asked⟩ := turn_tcp_rests laws (s := { s with sockets := set }) public_ (by
       show set.tcp.now = _; rw [tcp]) (fun yes => by show set.tcp.due_at.val ≤ _; rw [tcp]; exact (over yes).2) turn
     have kept : TcpInLoop p tcpIdle after := by
       cases due with
       | true =>
         exact ⟨(asked rfl).1, fun idle => by rw [(over rfl).1] at idle; cases idle⟩
       | false =>
-        have same := left rfl
-        exact ⟨by rw [same, clock]; show TcpDueCovers p set.tcp _; rw [tcp]; exact here.covers,
-          fun idle => by rw [same, clock]; show _ < set.tcp.due_at.val; rw [tcp]; exact here.idle idle⟩
+        exact (left rfl).1.in_loop ⟨by rw [tcp]; exact here.covers, fun idle => by rw [tcp]; exact here.idle idle⟩
     exact ⟨kept, fun _ => kept⟩
-  expire := fun here _ => lower_tcp here rfl
+  inside := fun public_ here settles => (public_.settles_unasked laws settles).in_loop here
 
 omit laws in
 /-- What a phase does last: TCP told that it may send is due, and so it is where its two calls ran. -/
@@ -399,18 +467,20 @@ private theorem not_due_rests {s : p.State} {set : p.Sockets} {waits : Bool} (he
     (reads : egressRoundReads udpEmpty tcpIdle p.tcp p.udp s = ok (false, waits, set)) :
     TcpAtRest p set.tcp s.ifaceState.stack.last_now := by
   obtain ⟨tcp, _, early⟩ := round_reads_tcp reads
-  have early : s.ifaceState.stack.last_now.val < s.sockets.tcp.due_at.val := by
-    cases idle : tcpIdle with
-    | true => exact here.idle idle
-    | false => exact early rfl idle
   rw [tcp]
-  exact TcpDueCovers.at_rest (table := { s.sockets.tcp with now := s.ifaceState.stack.last_now }) here.covers rfl early
+  cases idle : tcpIdle with
+  | true =>
+    obtain ⟨_, later, idle⟩ := here.idle idle
+    exact ⟨rfl, _, le_rfl, idle.rests later⟩
+  | false =>
+    exact TcpDueCovers.at_rest (table := { s.sockets.tcp with now := s.ifaceState.stack.last_now }) here.covers rfl
+      (early rfl idle)
 
 omit laws in
 /-- The loop leaves TCP out only when its deadline is not over. -/
 theorem TcpDueCovers.in_loop {start : p.State}
     (covers : TcpDueCovers p start.sockets.tcp start.ifaceState.stack.last_now)
-    (choice : EgressQueueChoice p.tcp start udpEmpty tcpIdle) : TcpInLoop p tcpIdle start :=
+    (choice : EgressQueueChoice p.tcp start udpEmpty tcpIdle) : TcpInLoop p tcpIdle start.begun :=
   ⟨covers, fun idle => by
     subst idle
     unfold EgressQueueChoice at choice
@@ -421,7 +491,8 @@ theorem TcpDueCovers.in_loop {start : p.State}
       unfold sockets.tcp.TcpSockets.egress_due at due
       have := Library.ok_inj due
       simp only [Bool.not_true, decide_eq_false_iff_not] at this
-      exact Nat.lt_of_not_le this⟩
+      have early := Nat.lt_of_not_le this
+      exact ⟨_, early, covers.resolve_left (Nat.not_le.mpr early)⟩⟩
 
 /-- The saved deadline covers TCP where the loop ends too, a Full or not. -/
 theorem egress_loop_tcp_covers {start out : p.State} {before changed noFull : Bool}
@@ -441,26 +512,26 @@ theorem QuietRound.tcp_rests {mid : p.State}
     have rests := not_due_rests carried reads
     exact rests
   · obtain ⟨tcp, over, _⟩ := round_reads_tcp reads
-    obtain ⟨clock, left, asked⟩ := turn_tcp_rests laws (s := { s with sockets := set }) (after := mid)
+    obtain ⟨left, asked⟩ := turn_tcp_rests laws (s := { s with sockets := set }) (after := mid)
       (public_.reads reads) (by show set.tcp.now = _; rw [tcp])
       (fun yes => by show set.tcp.due_at.val ≤ _; rw [tcp]; exact (over yes).2) turn
     cases due with
     | true => exact (asked rfl).2 rfl
     | false =>
-      rw [clock, left rfl]
-      have rests := not_due_rests carried reads
-      exact rests
+      have quiet := not_due_rests carried reads
+      exact (left rfl).1.at_rest (left rfl).2 quiet
 
-/-- **TCP is at rest where the loop ends**, when no step of it answered Full. -/
+/-- **TCP is at rest where the loop ends**, when the device refused nothing and turns inside the host are left. -/
 theorem egress_loop_tcp_rests {start out : p.State} {before changed noFull : Bool}
     (run : EgressLoopAnswered p.driver now p.tcp p.udp isIp udpEmpty start out before changed noFull)
-    (none : noFull = true) (here : PublicLoopState p isIp start)
+    (none : noFull = true) (left : out.ifaceState.local_turns < iface.egress.LOCAL_TURN_LIMIT)
+    (here : PublicLoopState p isIp start)
     (covers : TcpDueCovers p start.sockets.tcp start.ifaceState.stack.last_now) :
     TcpAtRest p out.sockets.tcp out.ifaceState.stack.last_now :=
-  let ⟨_, _, _, _, _, ended, last⟩ := run.last_round laws none here (tcp_loop_carries laws) fun _ => covers.in_loop
+  let ⟨_, _, _, _, _, ended, last⟩ := run.last_round laws none left here (tcp_loop_carries laws) fun _ => covers.in_loop
   last ▸ ended.tcp_rests laws
 
-/-- **Where any loop ends**, TCP is at rest, or the device was full: the text TCP holds back got its time, and its
+/-- **Where any loop ends**, TCP is at rest, or a transport had more to send: the text TCP holds back got its time, and its
 timers ran. -/
 theorem egress_loop_tcp_ends {start out : p.State} {before changed noFull : Bool}
     (run : EgressLoopAnswered p.driver now p.tcp p.udp isIp udpEmpty start out before changed noFull)
@@ -473,11 +544,11 @@ theorem egress_loop_tcp_ends {start out : p.State} {before changed noFull : Bool
         out.ifaceState.stack.last_now = ok held ∧
       fictionet_layer_tcp.Tcp.run_timers p.tcp.fictionet_layer_tcpmemoryMemoryInst held
         out.ifaceState.stack.last_now = ok out.sockets.tcp.host := by
-  obtain ⟨_, _, ⟨_, ended, rfl⟩ | ⟨_, _, _, _, public_, carried, settled⟩⟩ :=
+  obtain ⟨_, _, ⟨_, ended, rfl⟩ | ⟨_, _, _, _, public_, carried, settled, held⟩⟩ :=
     run.ends laws here (tcp_loop_carries laws) fun _ => covers.in_loop
   · exact .inl (ended.tcp_rests laws)
   · obtain ⟨-, early⟩ | ⟨-, mid, _, _, turn, -, waits, timers, rfl⟩ := EgressEnd.settle_ran settled
-    · exact .inl ((settle_tcp carried settled).covers.at_rest time (early rfl))
+    · exact .inl ((settle_tcp carried settled).covers.at_rest time (early ⟨rfl, held.imp And.left And.left⟩))
     · obtain ⟨m, at_, synced, medium⟩ := public_
       obtain ⟨next, _, follows, _, _, _, _, _, _, _, _, there, synced, _⟩ := laws.lookups turn m at_ synced
       exact .inr ⟨mid, _, ⟨next, there, synced, by rw [follows.base]; exact medium⟩, waits, timers⟩

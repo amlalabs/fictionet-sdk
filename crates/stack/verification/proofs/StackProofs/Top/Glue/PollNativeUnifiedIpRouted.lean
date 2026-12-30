@@ -18,8 +18,8 @@ variable {im : IpMemory} {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Address
   {s : StackDriven.IpState im} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
 
 /-- The two states agree. -/
-theorem IpNativeUnifiedAt.routedAt
-    (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
+theorem IpNativeUnifiedAt.routedAt {was but}
+    (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st was but) :
     RoutedAt (ipMem im) c₀ ⟨c, e4, e6, r4, r6, st.groups4, st.groups6⟩ s st := by
   refine atSt.inv.at_ atSt.v6_entries ?_ atSt.hostConfig_eq (by rw [atSt.cfgBase]) atSt.addrs4Eq
     atSt.routes4Eq atSt.routes6Eq atSt.noStale4 atSt.clean6 (by rw [atSt.cfgBase])

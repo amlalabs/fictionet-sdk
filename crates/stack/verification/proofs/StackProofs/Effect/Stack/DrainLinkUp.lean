@@ -141,9 +141,7 @@ theorem drain_link_up_quiescent_rfc {m : LinkMemory} {U : Type} (UpperInst : Upp
     dsimp only [lower]
     split <;> scalar_tac
   have hlower : Stack.lower_wake m.mem im.mem s' = ok lower := by
-    rw [StackEffect.lower_wake_eq, hlw, Std.bind_ok, iwRun, Std.bind_ok]
-    dsimp only [lower]
-    by_cases hlt : lw < iw <;> simp [hlt]
+    exact StackEffect.lower_wake_idle hlw iwRun ipQuiet
   have lowerMinMax : (if lower < core.num.U64.MAX then ok lower else ok core.num.U64.MAX) =
       (ok lower : Result U64) := by
     by_cases hlt : lower < core.num.U64.MAX

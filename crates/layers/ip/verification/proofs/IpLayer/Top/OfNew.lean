@@ -6,7 +6,7 @@ import IpLayer.Top.Waiting
 
 /-! # What a new IP holds: the places for owed messages it was asked for, no reassembly, no Redirect -/
 
-open Aeneas Aeneas.Std Result fictionet_layer_ip IpLayerWire IpLayerHost IpLayerMoves
+open Aeneas Aeneas.Std Result fictionet_layer_ip IpLayerWire IpLayerHost IpLayerMoves IpLayerReassemble
 
 set_option autoImplicit false
 

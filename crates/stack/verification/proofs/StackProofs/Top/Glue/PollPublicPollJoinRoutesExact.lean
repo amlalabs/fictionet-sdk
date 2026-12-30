@@ -1,7 +1,9 @@
 import StackProofs.Top.Glue.PollPublicStackStep
 import StackProofs.Top.Glue.PollConfigureLinkEvents
 import StackProofs.Top.Glue.PollNetTraceLinkHeld
+import StackProofs.Top.Glue.PollPublicPollJoinIpLog
 import StackProofs.Top.Glue.PollPublicPollJoinRoutesReached
+import StackProofs.Top.Glue.StaysInsideGrown
 
 /-! # What one native configuration adds to the logs of Link and IP
 
@@ -35,6 +37,15 @@ section Adds
 variable {im : IpMemory} {cfg : _root_.Link.Calls.Config} {prior : List LinkConfigEv}
   {time : Nat} {before after : stackOn! lm im} {requested : iface.Addressing} {accepted : Bool}
   {link : List LinkConfigEv} {ip : List IpNativeRoutedEv}
+
+/-- IP gives the link nothing in it. -/
+theorem ConfigurationAdds.gives_nothing (adds : ConfigurationAdds cfg prior time before after requested accepted link ip)
+    (c₀ : fictionet_layer_ip.Config) : ∀ e ∈ ip, GivesNothing c₀ e := by
+  cases accepted with
+  | false => rw [adds.2]; exact List.forall_mem_nil _
+  | true =>
+    obtain ⟨⟨_, _, rfl⟩, _⟩ := adds
+    exact List.forall_mem_cons.mpr ⟨rfl, List.forall_mem_singleton.mpr rfl⟩
 
 theorem ConfigurationAdds.linkQuiet (adds : ConfigurationAdds cfg prior time before after requested accepted link ip) :
     ∀ e ∈ link, LinkEvQuiet e := by
@@ -82,6 +93,13 @@ theorem ConfigurationAdds.ipTime (adds : ConfigurationAdds cfg prior time before
     rcases List.mem_cons.mp here with rfl | here
     · exact (Option.some.inj timed).symm
     · cases List.mem_singleton.mp here; cases timed
+
+/-- They send no message that IP owes. -/
+theorem ConfigurationAdds.silent (adds : ConfigurationAdds cfg prior time before after requested accepted link ip) :
+    ipOwedOutputs ip = [] := by
+  cases accepted with
+  | false => obtain ⟨_, rfl⟩ := adds; rfl
+  | true => obtain ⟨⟨_, _, rfl⟩, _⟩ := adds; rfl
 
 theorem ConfigurationAdds.noIpSetting (adds : ConfigurationAdds cfg prior time before after requested accepted link ip) :
     ∀ e ∈ ip, ∀ ev, e ≠ .evolved (.setting ev) := by
@@ -252,7 +270,7 @@ theorem PublicReached.configured_with_arp_table {p : PublicProfile} {before : p.
   exact ⟨link, ip, calls, adds, reached.of_link_log_append rfl rfl rfl lower reached.tcp
     { reached.udp with }
     { lower := joined, ip := joined.upper, tcp := reached.crossed.tcp, udp := reached.crossed.udp
-      upper := reached.crossed.upper } reached.synced, arpTable⟩
+      upper := reached.crossed.upper, inside := StaysInside.quiet reached.crossed.inside (adds.gives_nothing _) } reached.synced, arpTable⟩
 
 /-- One configuration moves the reached state through the native configuration log. -/
 theorem PublicReached.configured {p : PublicProfile} {before : p.State} {m : PublicModel p}

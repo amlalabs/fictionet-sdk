@@ -28,8 +28,9 @@ theorem answerRule4_explained {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (
   cases is_ : wholeEvent e with
   | none =>
     exact ⟨by simp only [Explained, is_], fun some_ => absurd is_ some_, by simp only [Arrived, is_],
-      .other (fun _ known => nomatch is_.symm.trans known), (fun _ _ _ _ _ known => nomatch is_.symm.trans known),
-      leavesRoute_of_none is_⟩
+      .other (fun _ known => nomatch is_.symm.trans known), (fun _ _ _ _ _ _ known => nomatch is_.symm.trans known),
+      leavesRoute_of_none is_, whole_of_outside rule.1.1,
+      fun _ set_ => nomatch rule.1.2.1.symm.trans set_⟩
   | some ev =>
     by_cases answers : answer4 ev = []
     swap
@@ -39,7 +40,8 @@ theorem answerRule4_explained {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (
       cases ev <;> first | exact kind.elim | exact absurd (hand_back_shown step is_) (none_ _ _ _) | exact answers
     refine ⟨?_, routed_of_none step is_ silent, ?_, ⟨fun ev address known => (rule.2 ev address known).2.1,
       fun ev known => (rule.2 ev _ (rule_of_wholeEvent known)).2.2.2,
-      fun _ known _ f inside _ => ?_⟩, .none step none_, leavesRoute_of_whole is_ ?_⟩
+      fun _ known _ f inside _ => ?_⟩, .none step none_, leavesRoute_of_whole is_ ?_, whole_of_outside rule.1.1,
+      fun _ same => absurd same (settingClock_of_whole is_)⟩
     · cases ev <;> first
         | exact kind.elim | exact absurd (hand_back_shown step is_) (none_ _ _ _) | simp only [Explained, is_]
     · cases ev <;> first | exact kind.elim | simp only [Arrived, is_, IpLayerAcceptance.Runs.Told6]

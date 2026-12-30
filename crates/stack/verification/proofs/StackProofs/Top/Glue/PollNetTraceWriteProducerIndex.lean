@@ -57,7 +57,7 @@ private theorem flat_later {α β : Type} (f : α → List β) {l : List α} {in
   rw [← whole, List.flatMap_append, first, List.length_append, List.length_append, List.length_singleton]
   omega
 
-/-- A step has at most one call that writes. -/
+/-- A step has at most one call that writes a packet. -/
 theorem StepProduced.single {step : IpStepMade p.ip p.TransportTurn} {dev next : p.D}
     {entries : List (PublicDeviceEntry p.D)} {device : List (PublicDeviceCall p.D)}
     (made : StepProduced p now step dev entries device next) : (ipCallsWriting step.calls).length ≤ 1 := by
@@ -68,8 +68,8 @@ theorem StepProduced.single {step : IpStepMade p.ip p.TransportTurn} {dev next :
     cases made with | unwritten _ quiet => simp [quiet] | link _ one => simp [one] | ip _ one => simp [one]
   | transport made =>
     cases made with
-    | tcp _ _ _ made => cases made with | unwritten _ quiet => simp [quiet] | wrap _ _ _ _ _ _ one => simp [one]
-    | udp _ _ _ made => cases made with | unwritten _ quiet => simp [quiet] | wrap _ _ _ _ _ _ one => simp [one]
+    | tcp _ _ _ made => cases made with | unwritten _ quiet => simp [quiet] | wrap _ _ _ _ _ _ one | crossed _ _ _ _ one => simp [one]
+    | udp _ _ _ made => cases made with | unwritten _ quiet => simp [quiet] | wrap _ _ _ _ _ _ one | crossed _ _ _ _ one => simp [one]
 
 theorem StepsProduced.single {steps : List (IpStepMade p.ip p.TransportTurn)} {dev next : p.D}
     {entries : List (PublicDeviceEntry p.D)} {device : List (PublicDeviceCall p.D)}
@@ -103,10 +103,10 @@ theorem unit_call {step : IpStepMade p.ip p.TransportTurn} (most : (ipCallsWriti
   | [one] => rw [h] at inside; rw [List.mem_singleton.mp inside]
   | _ :: _ :: _ => rw [h] at most; simp at most
 
-/-- The one writing call of the step at `index` is at the count of the writing calls before it, and its unit at
+/-- The one call of the step at `index` with a frame is at the count of those before it, and its unit at
 the count of the units before it. -/
 theorem writing_index {index : Nat} {step : IpStepMade p.ip p.TransportTurn} {call : IpCallAt p.ip}
-    (here : steps[index]? = some step) (one : ipCallsWriting step.calls = [call]) :
+    (here : steps[index]? = some step) (one : ipCallsFraming step.calls = [call]) :
     (stepsWriting steps)[(stepsWriting (steps.take index)).length]? = some (step.kind, call) :=
   flat_index _ here (by rw [one]; rfl)
 
@@ -118,19 +118,19 @@ theorem units_index {index : Nat} {step : IpStepMade p.ip p.TransportTurn} {unit
     rw [ipCallsUnits, ipCallsOf, List.filterMap_flatMap]; rfl
   rw [flat, flat]; exact flat_index _ here one
 
-/-- A writing call is that of one step. -/
+/-- A call with a frame is that of one step. -/
 theorem writing_place (most : ∀ step ∈ steps, (ipCallsWriting step.calls).length ≤ 1) {i : Nat}
     {by_ : IpStepKind p.TransportTurn × IpCallAt p.ip} (here : (stepsWriting steps)[i]? = some by_) :
     ∃ (index : Nat) (step : IpStepMade p.ip p.TransportTurn), steps[index]? = some step ∧ step.kind = by_.1 ∧
-      ipCallsWriting step.calls = [by_.2] ∧ i = (stepsWriting (steps.take index)).length := by
+      ipCallsFraming step.calls = [by_.2] ∧ i = (stepsWriting (steps.take index)).length := by
   obtain ⟨index, step, there, one, count⟩ := flat_place _ (fun step inside => by
-    rw [List.length_map]; exact most step inside) here
+    rw [List.length_map]; exact (List.length_filter_le _ _).trans (most step inside)) here
   obtain ⟨call, single, is_⟩ := List.map_eq_singleton_iff.mp one
   exact ⟨index, step, there, congrArg Prod.fst is_, by rw [single, ← is_], count⟩
 
 /-- Later steps have later frames and units. -/
 theorem writing_later {index index' : Nat} {step : IpStepMade p.ip p.TransportTurn} {call : IpCallAt p.ip}
-    (here : steps[index]? = some step) (one : ipCallsWriting step.calls = [call]) (lt : index < index') :
+    (here : steps[index]? = some step) (one : ipCallsFraming step.calls = [call]) (lt : index < index') :
     (stepsWriting (steps.take index)).length < (stepsWriting (steps.take index')).length :=
   flat_later _ here (b := (step.kind, call)) (by rw [one]; rfl) lt
 
@@ -148,7 +148,7 @@ theorem WroteBy.udp_frame {turn : p.TransportTurn} {call : IpCallAt p.ip} {write
     (wrote : WroteBy p now (.udp turn, call) write) : ∃ unit front padding, ipCallUnit call = some unit ∧
       write.operation.emitted.val = front ++ unit.2 ++ List.replicate padding 0#u8 := by
   obtain ⟨writes_, _, _, _, made⟩ := wrote
-  have alone : ipCallsWriting [call] = [call] := by rw [ipCallsWriting, List.filter_cons, ite_eq_left writes_]; rfl
+  have alone := ipCallsFraming_alone writes_
   cases made with
   | transport made =>
     cases made with

@@ -25,19 +25,29 @@ variable {im : IpMemory}
 
 /-- The layers below the sockets have something to do now: IP owes a message that it can offer at the clock of the
 stack, or Link owes IP a notice. -/
-def owesNow (s : stackOn! lm im) : Bool := IpEffect.ipReady s.ip s.last_now || decide (s.link.owed_up_len > 0#usize)
+def owesNow (s : stackOn! lm im) : Result Bool := do
+  let ready ← fictionet_layer_ip.Ip.ready (stackMem im) s.ip s.last_now
+  ok (ready || decide (s.link.owed_up_len > 0#usize))
+
+/-- When they have nothing to do now, neither has. -/
+theorem of_owes_nothing {s : stackOn! lm im} (nothing : owesNow s = ok false) :
+    fictionet_layer_ip.Ip.ready (stackMem im) s.ip s.last_now = ok false ∧ s.link.owed_up_len = 0#usize := by
+  obtain ⟨ready, ran, none_⟩ := Library.bind_ok_inv nothing
+  obtain ⟨rfl, up⟩ := Bool.or_eq_false_iff.mp (Library.ok_inj none_)
+  exact ⟨ran, UScalar.eq_of_val_eq (by simpa using up)⟩
 
 theorem owesNow_empty {s : stackOn! lm im} (empty : s.ip.host.icmp.len = 0#usize) (up : s.link.owed_up_len = 0#usize) :
-    owesNow s = false := by
-  simp [owesNow, IpEffect.ipReady_empty (by rw [empty]; rfl), up]
+    owesNow s = ok false := by
+  simp [owesNow, IpEffect.not_ready_empty empty, up]
 
 variable {UM UE U P Rows Addr : Type}
 
 /-- The egress goes on at the end of its output: a layer below has something to do now, or UDP was asked for
 a datagram, gave none and still wants a poll now. -/
 def goesOn (udp : sockets.UdpMemory UM UE U P Rows Addr) (s : stackOn! lm im) (u : fictionet_layer_udp.Udp UM U P Rows Addr)
-    (asked : Bool) : Result Bool :=
-  if owesNow s then ok true
+    (asked : Bool) : Result Bool := do
+  let owes ← owesNow s
+  if owes then ok true
   else if asked then do
     let wake ← fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
       udp.fictionet_layer_udpmemoryMemoryInst u
@@ -48,12 +58,12 @@ variable {udp : sockets.UdpMemory UM UE U P Rows Addr} {u : fictionet_layer_udp.
 
 /-- It goes on for one of the two reasons. -/
 theorem goesOn_true {s : stackOn! lm im} {asked : Bool} (on : goesOn udp s u asked = ok true) :
-    owesNow s = true ∨ asked = true ∧
+    owesNow s = ok true ∨ asked = true ∧
       fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
         udp.fictionet_layer_udpmemoryMemoryInst u = ok 0#u64 := by
-  unfold goesOn at on
+  obtain ⟨owes, ran, on⟩ := Library.bind_ok_inv on
   split at on
-  · exact .inl ‹_›
+  · subst ‹owes = true›; exact .inl ran
   · split at on
     · obtain ⟨wake, run, zero⟩ := Library.bind_ok_inv on
       obtain rfl : wake = 0#u64 := by simpa using Library.ok_inj zero
@@ -62,18 +72,19 @@ theorem goesOn_true {s : stackOn! lm im} {asked : Bool} (on : goesOn udp s u ask
 
 /-- It ends when neither holds. -/
 theorem goesOn_false {s : stackOn! lm im} {asked : Bool} (off : goesOn udp s u asked = ok false) :
-    owesNow s = false ∧ (asked = true →
+    owesNow s = ok false ∧ (asked = true →
       fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
         udp.fictionet_layer_udpmemoryMemoryInst u ≠ ok 0#u64) := by
-  unfold goesOn at off
+  obtain ⟨owes, ran, off⟩ := Library.bind_ok_inv off
   split at off
   · cases Library.ok_inj off
-  · refine ⟨Bool.eq_false_iff.mpr ‹_›, ?_⟩
+  · rename_i none_
+    refine ⟨by rw [ran, Bool.eq_false_iff.mpr none_], ?_⟩
     rintro rfl now
     simp [now] at off
 
 /-- It ends when the layers below have nothing to do now and UDP's next poll is later. -/
-theorem goesOn_later {s : stackOn! lm im} {asked : Bool} {wake : U64} (none_ : owesNow s = false)
+theorem goesOn_later {s : stackOn! lm im} {asked : Bool} {wake : U64} (none_ : owesNow s = ok false)
     (run : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
       udp.fictionet_layer_udpmemoryMemoryInst u = ok wake) (later : wake ≠ 0#u64) : goesOn udp s u asked = ok false := by
   unfold goesOn
@@ -97,8 +108,9 @@ theorem quiet_eq (asked changed : Bool) :
           fun ⟨stack, out⟩ => ok ((true, true), { s with stack }, out)
       else ok ((changed, false), { s with stack := { s.stack with lookups := .Last } }, set)) := by
   unfold iface.egress.InterfaceOf.quiet goesOn owesNow
-  simp only [last_now_eq, IpEffect.ip_ready_effect, Std.bind_ok, Tx.lookups_next_eq, uncurry_apply_pair]
-  cases IpEffect.ipReady s.stack.ip s.stack.last_now with
+  simp only [last_now_eq, Std.bind_ok, Std.bind_assoc, Tx.lookups_next_eq, uncurry_apply_pair]
+  refine congrArg (Std.bind _) (funext fun ready => ?_)
+  cases ready with
   | true => simp
   | false =>
     by_cases up : s.stack.link.owed_up_len > 0#usize
@@ -128,7 +140,7 @@ theorem quiet_last {asked : Bool} (last : s.stack.lookups = .Last)
   simp [last]
 
 /-- `quiet_last` when UDP was not asked. -/
-theorem quiet_unasked (last : s.stack.lookups = .Last) (owes : owesNow s.stack = false) (changed : Bool) :
+theorem quiet_unasked (last : s.stack.lookups = .Last) (owes : owesNow s.stack = ok false) (changed : Bool) :
     iface.egress.InterfaceOf.quiet lm.mem im.mem tcp udp s set false changed = ok ((changed, false), s, set) :=
   quiet_last last (by simp [goesOn, owes]) changed
 

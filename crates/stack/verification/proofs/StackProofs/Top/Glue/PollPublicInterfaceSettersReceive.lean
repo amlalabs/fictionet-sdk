@@ -3,6 +3,7 @@ import FictionetStack
 import LinkLayer.Effect.Arrive
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Top.ReceiveLimit
+import StackProofs.Effect.Tx.InsideRun
 
 /-! The public receive limit: the setter stores the octet count it is given, with no bound of its
 own, and the link drops a longer frame on either medium. -/
@@ -44,7 +45,11 @@ theorem interface_receive_limit (i : ifaceOn! lm im) :
   simp only [iface.settings.InterfaceOf.receive_limit, Stack.receive_limit, Link.impl.receive_limit]
 
 theorem receive_limit_keeps_wake (i : ifaceOn! lm im) (limit : Usize) :
-    Stack.lower_wake lm.mem im.mem (withReceiveLimit i limit).stack = Stack.lower_wake lm.mem im.mem i.stack := rfl
+    Stack.lower_wake lm.mem im.mem (withReceiveLimit i limit).stack = Stack.lower_wake lm.mem im.mem i.stack := by
+  unfold Stack.lower_wake tx.Stack.owes_inside
+  rw [tx.Stack.first_owed_inside, tx.Stack.first_owed_inside,
+    StackEffect.Tx.first_owed_inside_link (s := i.stack) (t := (withReceiveLimit i limit).stack) rfl rfl]
+  rfl
 
 /-- A frame longer than the limit is dropped on either medium. Bare IP changes nothing; Ethernet
 moves the link's clock as for any arrival. -/

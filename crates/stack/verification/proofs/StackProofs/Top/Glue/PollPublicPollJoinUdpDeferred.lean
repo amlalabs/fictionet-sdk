@@ -86,7 +86,7 @@ theorem UdpCarried.deferred {u : UdpState} (storage : UdpStorageLaws mem)
     refine ⟨after, [], publicLayerLog [.deferred (callTime now)], accepted, none, rfl, rfl, rfl,
       publicLayerLog_sends _,
         fun {old l crossed} _ crossing => crossing.model
-          (PublicUdpHistoryItem.layerEvent (.deferred (callTime now))) nofun, .nil,
+          (PublicUdpHistoryItem.layerEvent (.deferred (callTime now))) trivial, .nil,
       ⟨by rw [List.append_nil]; exact carried.ledger, ⟨by rw [clear]; rfl, fun _ no => nomatch no⟩, ?_, q, tagged, ?_,
         at_.aligned.of_same rfl at_.noRefusal.symm (by simp [after, PublicSourceHistory.next, publicLayerLog_sends])⟩,
       .refl _, by simp [(publicLayerLog_model _).1, PublicUdpHistoryItem.layerEvent, UdpUserEvent]⟩
@@ -126,7 +126,7 @@ theorem UdpCarried.waiting {u : UdpState} (storage : UdpStorageLaws mem)
       at_.noRefusal.symm (by simp [after, PublicSourceHistory.next, publicLayerLog_sends])
     have stays := entry.mapPacket_stays (f := (udpPacketWaiting · hop)) fun _ => ⟨rfl, rfl⟩
     refine ⟨after, _, publicLayerLog items, _, none, rfl, rfl, rfl, publicLayerLog_sends _,
-      fun {old l crossed} _ crossing => crossing.layer items (by simp [items]), .nil,
+      fun {old l crossed} _ crossing => crossing.layer items (by simp [items, PublicUdpHistoryItem.layerEvent]), .nil,
       ⟨by rw [List.append_nil]; exact carried.ledger.set at_id stays, ⟨by rw [clear]; rfl, fun _ no => nomatch no⟩, ?_,
         udpRunWaiting q (earlier ++ (u.chosen, udpPacketWaiting packet hop) :: later), _, ?_, aligned⟩,
       .set _ at_id (entry.mapPacket_place _) (by rw [entry.mapPacket_source, plain]; exact fun _ => nofun),

@@ -15,11 +15,11 @@ namespace fictionet_layer_ip.Counted
 variable {M : Type _} {A4 : Type _} {A6 : Type _} {R4 : Type _} {R6 : Type _}
   {Sl : Type _} {Re : Type _} {Ms : Type _} {Mb : Type _} {P4 : Type _} {P6 : Type _}
 
-theorem icmp.Icmp.move_message_len
+theorem icmp.Icmp.move_message_sizes
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (self next : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (src dst : Usize) (c : Nat)
     (run : (icmp.Icmp.move_message mem self src dst).run = ok (next, c)) :
-    next.len = self.len := by
+    next.len = self.len ∧ next.size = self.size ∧ next.count = self.count := by
   unfold icmp.Icmp.move_message at run
   obtain ⟨_, _, _, -, run, -⟩ := Counted.run_bind_inv_explicit run
   obtain ⟨_, _, _, -, run, -⟩ := Counted.run_bind_inv_explicit run
@@ -30,6 +30,7 @@ theorem icmp.Icmp.move_message_len
   obtain ⟨_, _, _, -, run, -⟩ := Counted.run_bind_inv_explicit run
   obtain ⟨_, _, _, -, run, -⟩ := Counted.run_bind_inv_explicit run
   rw [(Counted.run_pure_ok run).1]
+  exact ⟨rfl, rfl, rfl⟩
 
 theorem icmp.Icmp.drop_to_loop_rounds_le
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
@@ -50,7 +51,7 @@ theorem icmp.Icmp.drop_to_loop_rounds_le
         hnxtv (by scalar_tac : j.val < self.len.val)
       have frame : ∀ q src dst c,
           (icmp.Icmp.move_message mem self src dst).run = ok (q, c) → q.len = self.len :=
-        fun q src dst c h => icmp.Icmp.move_message_len mem self q src dst c h
+        fun q src dst c h => (icmp.Icmp.move_message_sizes mem self q src dst c h).1
       have IH : ∀ q kept, q.len = self.len → Bounded
           (icmp.Icmp.drop_to_loop mem q hop kept nxt)
           ((self.len.val - nxt.val) * (2 + 2 * icmp.Icmp.place.cost + icmp.same_hop.cost + R)) := by

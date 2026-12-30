@@ -81,11 +81,12 @@ theorem _root_.StackGlue.Poll.PublicStepsMade.udp_source {rows : List (PublicSte
   obtain ⟨_, _, walked⟩ := call.walked made
   obtain ⟨now, walk, -⟩ := walked.walk
   obtain ⟨_, _, _, _, one⟩ := walk.step_of here
-  have header : ∃ head, (StackDriven.Prepare.ipTakes p.ip).LayerInst.header turn.iface.stack.ip request =
-      ok (.Now head, turn.iface.stack.ip) := by
+  have header : ∃ head, (∃ next, (StackDriven.Prepare.ipTakes p.ip).LayerInst.header turn.iface.stack.ip request =
+      ok (.Now head, next)) ∨ fictionet_layer_ip.Host.header_local (StackEffect.Tx.ipMem p.ip)
+        turn.iface.stack.ip.host request = ok (.Now head) := by
     rw [← ipCallsUnits_writing] at unit_
     cases one with
-    | still _ kind_ => rcases kind_ with is | is | ⟨_, is⟩ | is | is | ⟨_, is⟩ <;> cases is
+    | still _ kind_ => rcases kind_ with is | is | ⟨_, is⟩ | is | ⟨_, is⟩ | ⟨_, is⟩ <;> cases is
     | transport sent =>
       cases sent with
       | udp _ _ _ made =>
@@ -95,7 +96,12 @@ theorem _root_.StackGlue.Poll.PublicStepsMade.udp_source {rows : List (PublicSte
           simp only [one, ipCallsUnits, List.filterMap_cons, unitOf, List.filterMap_nil, List.mem_singleton,
             Prod.mk.injEq] at unit_
           obtain ⟨rfl, -⟩ := unit_
-          exact ⟨_, header⟩
+          exact ⟨_, .inl ⟨_, header⟩⟩
+        | crossed _ header _ _ one unitOf =>
+          simp only [one, ipCallsUnits, List.filterMap_cons, unitOf, List.filterMap_nil, List.mem_singleton,
+            Prod.mk.injEq] at unit_
+          obtain ⟨rfl, -⟩ := unit_
+          exact ⟨_, .inr header⟩
   obtain ⟨_, header⟩ := header
   rw [← on]
   exact mine.source turned header ready

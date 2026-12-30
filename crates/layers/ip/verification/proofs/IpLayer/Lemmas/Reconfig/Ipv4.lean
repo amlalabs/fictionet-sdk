@@ -62,9 +62,7 @@ theorem firstHop4_reconfig (c : Config) (gw : U128) (e4 : List Cidr4) (e6 e6' : 
       Replaceable (hostOf c e4 e6 g4 g6) st k.ipv6 g := by
     intro g; unfold Replaceable; rw [hf]; rfl
   have hlegal : ∀ g, LinkBroadcastLegal (hostOf { c with gateway6 := gw } e4 e6' g4 g6) k g ↔
-      LinkBroadcastLegal (hostOf c e4 e6 g4 g6) k g := by
-    intro g
-    simp only [LinkBroadcastLegal, linkBroadcastLegal, linkBroadcastHop, broadcastTo4, hostOf_broadcast4]
+      LinkBroadcastLegal (hostOf c e4 e6 g4 g6) k g := fun _ => legal_hostOf
   have same : ∀ e, st.route k = some e →
       (e.Stands (hostOf { c with gateway6 := gw } e4 e6' g4 g6) ↔ e.Stands (hostOf c e4 e6 g4 g6)) := by
     intro e he
@@ -123,12 +121,12 @@ theorem owedFrameOk_reconfig4 (c : Config) (gw : U128) (e4 : List Cidr4) (e6 e6'
     (f : StackBoundary.Frame) (hv4 : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = false)
     (valid : OwedFrameOk c e4 e6 g4 g6 redir f) :
     OwedFrameOk { c with gateway6 := gw } e4 e6' g4 g6 redir f := by
-  obtain ⟨⟨_, meaning⟩, _⟩ := valid.2.2.1 hv4
+  obtain ⟨⟨_, meaning⟩, _⟩ := valid.1.four hv4
   obtain ⟨source, destination, tos, key⟩ :=
     IpLayerRedirect.key4_form f.bytes (IpLayerRedirect.ipv4Meaning_len meaning)
-  refine ⟨valid.1, valid.2.1, valid.2.2.1, fun current currentPaths => ?_⟩
+  refine ⟨valid.1, fun current currentPaths => ?_⟩
   have stripped := pathsInv_strip6 (c := { c with gateway6 := gw }) (c' := c) rfl rfl currentPaths
-  have old := (valid.2.2.2 _ stripped).1
+  have old := (valid.2 _ stripped).1
   simp only [hv4, Bool.false_eq_true, ↓reduceIte, key] at old
   obtain ⟨hop, chosen, same⟩ := IpLayerRedirect.owedHop4 c e4 e6 g4 g6 redir _ stripped
     source destination tos f.nextHop old

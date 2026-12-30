@@ -38,12 +38,13 @@ pub const fn slot_bytes(data_max: usize) -> usize {
         .saturating_add(data_max.div_ceil(8))
 }
 
-/// The memory the layer needs to reassemble datagrams of up to `data_max`
-/// octets of data, [`SLOTS`] at once (`layout` gives it for any number);
-/// `usize::MAX` when it does not fit a `usize`.
+/// The memory to reassemble datagrams of up to `data_max` octets of data.
+///
+/// It holds [`SLOTS`] at once (`layout` gives it for any number) and one packet
+/// that stays inside the host; `usize::MAX` when it does not fit a `usize`.
 #[must_use]
 pub const fn reassembly_bytes(data_max: usize) -> usize {
-    sat_mul_usize(SLOTS, slot_bytes(data_max))
+    sat_mul_usize(SLOTS + 1, slot_bytes(data_max))
 }
 
 /// Where a slot stands.
@@ -179,7 +180,8 @@ pub enum Overlaps {
 /// their octets, the arenas `M` names.
 #[derive(Clone)]
 pub struct Reassembly<M: Memory> {
-    /// The octets: `count` slots of [`slot_bytes`] each.
+    /// The octets: `count` slots of [`slot_bytes`] each, then as many octets
+    /// for one packet that stays inside the host.
     pub memory: M::Reassembly,
     /// The slots, first `count`.
     pub slots: M::Slots,
@@ -379,6 +381,23 @@ impl<M: Memory> Reassembly<M> {
         }
         self.slots.as_mut()[at].phase = Phase::Free;
         self.recount();
+    }
+
+    /// Where the octets for a packet of `len` octets that stays inside the
+    /// host start, past every slot: datagrams in reassembly never delay it.
+    /// `None` when the packet is longer than a slot takes.
+    #[cold]
+    #[inline(never)]
+    #[must_use]
+    pub fn local_scratch(&self, len: usize) -> Option<usize> {
+        if len > HEAD + self.data_max {
+            return None;
+        }
+        let from = self.base(self.count);
+        if from + len > self.memory.as_ref().len() {
+            return None;
+        }
+        Some(from)
     }
 
     /// Gives up slot `at` until its deadline.

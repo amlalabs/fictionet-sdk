@@ -68,7 +68,7 @@ theorem Ids4.Step.out {cap : Nat} {counter : BitVec 32 → BitVec 32 → Nat →
     (held : min (i'.now + cfg.mdl) cap ≤ i'.left) :
     i.Step cap counter ch waits (q'.sent4.drop q.sent4.length) (.out i'.now f) i' := by
   refine ⟨later, same, more, ?_⟩
-  obtain ⟨s, ⟨_, _, -, -, -, -, -, rest⟩, added⟩ := step
+  obtain ⟨s, ⟨_, _, -, -, -, -, -, -, rest⟩, added⟩ := step
   rw [added, List.drop_left]
   split at rest
   · cases congrArg State.sent4 rest; simp
@@ -138,11 +138,16 @@ theorem kept_sublist (P : StackBoundary.Frame × Option Nat → Bool) :
       · simpa [List.filter_cons, keep] using ih
       · simpa [List.filter_cons, keep] using ih.cons w
 
+theorem eachWaiting_sublist (stays : Bool → StackBoundary.Frame → Prop) (owed : List StackBoundary.Frame)
+    (waiting : List (Option Nat)) : (eachWaiting stays owed waiting).Sublist waiting := by
+  conv_rhs => rw [← List.take_append_drop (owed.takeWhile laterFragment).length waiting]
+  exact (kept_sublist _ _ _).append (kept_sublist _ _ _)
+
 /-- What `out` adds to the datagrams sent is the message at the front of those owed, when it is an IPv4 one. -/
 theorem sent_of_out {H : Hosts} {ch : Choices} {q q₁ : State} {now : Nat} {f : StackBoundary.Frame}
     (step : HostStep H ch { q with sent4 := [] } (.out now f) q₁) :
     (∃ rest, q.owed = f :: rest) ∧ q₁.sent4 = (owedDatagram4 ch f).toList.map fun d => (now, (H.now q).mdl, d) := by
-  obtain ⟨rest, _, queue, -, -, -, -, left⟩ := step
+  obtain ⟨rest, _, queue, -, -, -, -, -, left⟩ := step
   refine ⟨⟨rest, queue⟩, ?_⟩
   split at left
   · rename_i six
@@ -153,31 +158,34 @@ theorem sent_of_out {H : Hosts} {ch : Choices} {q q₁ : State} {now : Nat} {f :
     simp only [owedDatagram4, four, is]
     split <;> simp [Hosts.now]
 
+/-- A message with the place `w` leaves, and the places `mid` are forgotten. -/
+theorem Ids4.Counted.leaves {waits : Prop} {before mid after : List (Option Nat)} {w : Option Nat} {now : Nat}
+    {f : StackBoundary.Frame}
+    {added : List (Nat × Nat × Ipv4Datagram)} (h : i.Counted cap counter a) (waiting : a.waiting = before ++ w :: (mid ++ after))
+    (one : added.length ≤ 1) (ids : i.Step cap counter ch waits added (.out now f) i') :
+    i'.Counted cap counter ({ a with waiting := w :: (before ++ after) }.out added) := by
+  obtain ⟨later, same, more, each⟩ := ids
+  have h := h.advance later
+  rw [← same, waiting] at h
+  have kept : (before ++ after).Sublist (before ++ (mid ++ after)) := (List.sublist_append_right mid after).append_left before
+  have none_ := (h.forget (kept.trans ((List.sublist_cons_self w _).append_left before))).hold more
+  match w, added with
+  | none, _ => simpa [Ids4.Counted, Draws4.out] using none_
+  | some _, [] => simpa [Ids4.Counted, Draws4.out] using none_
+  | some _, [(t, life, d)] =>
+    obtain ⟨rfl, alive, held⟩ := each t life d (.head _)
+    simpa [Ids4.Counted, Draws4.out] using (h.leave alive more fun _ _ _ => held.trans (le_max_right _ _)).forget kept
+
 /-- An owed message leaves at the place of its own draw. -/
 theorem Ids4.Counted.out {q : State} {now life : Nat} {f : StackBoundary.Frame} {rest : List StackBoundary.Frame}
     {waits : Prop} (h : i.Counted cap counter a) (places : Places4 ch q a) (queue : q.owed = f :: rest)
     (ids : i.Step cap counter ch waits ((owedDatagram4 ch f).toList.map fun d => (now, life, d)) (.out now f) i') :
     i'.Counted cap counter (a.out ((owedDatagram4 ch f).toList.map fun d => (now, life, d))) := by
-  obtain ⟨later, same, more, each⟩ := ids
-  have h := h.advance later
-  rw [← same] at h
   unfold Places4 at places
   rw [queue] at places
-  obtain ⟨w, waiting, placed, -, waits⟩ := List.forall₂_cons_left_iff.1 places
-  unfold Placed4 at placed
-  cases is : owedDatagram4 ch f with
-  | none =>
-    simp only [is] at placed
-    subst placed
-    have h := (h.forget (List.tail_sublist _)).hold more
-    simpa [Ids4.Counted, Draws4.out, waits] using h
-  | some d =>
-    simp only [is] at placed each
-    obtain ⟨p, rfl, -⟩ := placed
-    obtain ⟨rfl, alive, held⟩ := each now life d (by simp)
-    have h := (show Ipv4IdCountedDraws cap counter _ _ _ _ ([] ++ some p :: waiting) _ from waits ▸ h).leave alive more
-      fun _ _ _ => held.trans (le_max_right _ _)
-    simpa [Ids4.Counted, Draws4.out, waits] using h
+  obtain ⟨w, waiting, -, -, waits⟩ := List.forall₂_cons_left_iff.1 places
+  rw [show a = { a with waiting := w :: ([] ++ waiting) } by cases a; cases waits; rfl]
+  exact h.leaves (mid := []) waits (by cases owedDatagram4 ch f <;> simp) ids
 
 /-- A step keeps what the counters owe to the datagrams drawn. -/
 theorem Ids4.Counted.step {H : Hosts} {q q' : State} {e : Ev} (h : i.Counted cap counter a)
@@ -209,20 +217,20 @@ theorem Ids4.Counted.step {H : Hosts} {q q' : State} {e : Ev} (h : i.Counted cap
     obtain ⟨⟨_, queue⟩, sent⟩ := sent_of_out s
     simp only [Draws4.next, List.drop_left, sent] at ids ⊢
     exact h.out (waits := q.owed ≠ []) places queue ⟨later, ids⟩
-  | outUnsent f why => exact forget (List.tail_sublist _) ids.1 ids.2
-  | outTooBig now f => exact forget (List.tail_sublist _) ids.1 ids.2
+  | outUnsent f why => exact forget (List.drop_sublist _ _) ids.1 ids.2
+  | outTooBig now f => exact forget (List.drop_sublist _ _) ids.1 ids.2
   | linkUnreachable nextHop => exact forget (kept_sublist _ _ _) ids.1 ids.2
   | linkMtu l =>
     simp only [Draws4.next]
     split
     · exact forget (List.Sublist.refl _) ids.1 ids.2
-    · exact forget (kept_sublist _ _ _) ids.1 ids.2
+    · exact forget (eachWaiting_sublist _ _ _) ids.1 ids.2
   | linkAddress r =>
     simp only [Draws4.next]
     split
     · exact forget (List.Sublist.refl _) ids.1 ids.2
-    · exact forget (kept_sublist _ _ _) ids.1 ids.2
-  | setGateway4 gateway learned => exact forget (kept_sublist _ _ _) ids.1 ids.2
+    · exact forget (eachWaiting_sublist _ _ _) ids.1 ids.2
+  | setGateway4 gateway learned => exact forget (eachWaiting_sublist _ _ _) ids.1 ids.2
   | _ => exact ids.2.counted later ids.1 queued h
 
 end FictionetSpec.Ip.Host.Whole

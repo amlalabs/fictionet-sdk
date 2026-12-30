@@ -36,34 +36,43 @@ inductive EgressRoundsAnswered (isIp udpEmpty tcpIdle : Bool) (driver : device.D
       (rest : EgressRoundsAnswered isIp udpEmpty tcpIdle driver now tcp udp mid after out changed ended later) :
       EgressRoundsAnswered isIp udpEmpty tcpIdle driver now tcp udp s before out changed ended (noFull && later)
 
-/-- Rounds in which no step answered Full do not end on a full device. -/
-theorem EgressRoundsAnswered.not_full {isIp udpEmpty tcpIdle : Bool} {driver : device.Device D} {now : time.Instant}
+/-- Where the device refused nothing and the rounds end as at a full device, a packet to the host itself had no place, with
+turns left. -/
+theorem EgressRoundsAnswered.held {isIp udpEmpty tcpIdle : Bool} {driver : device.Device D} {now : time.Instant}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr} {s out : State}
     {before changed noFull : Bool} {ended : EgressEnd}
     (run : EgressRoundsAnswered isIp udpEmpty tcpIdle driver now tcp udp s before out changed ended noFull)
-    (none : noFull = true) : ended ≠ .full := by
+    (held : ended = .full) (none_ : noFull = true) :
+    ¬ iface.egress.LOCAL_TURN_LIMIT ≤ out.ifaceState.local_turns ∧ NoPlaceInside out.ifaceState := by
   induction run with
-  | stop done => subst none; cases done <;> nofun
-  | next _ _ ih => exact ih (noFull_and.mpr none).2
+  | stop done =>
+    cases done with
+    | full _ _ _ place =>
+      unfold EgressEnd.ofTurn at held
+      split at held
+      · cases held
+      · exact ⟨‹_›, place none_⟩
+    | retryFull | retryBlocked => cases none_
+    | _ => cases held
+  | next _ _ ih => exact ih held (noFull_and.mpr none_).2
 
-/-- One phase: the first drain, then the rounds when the drain may continue, and what its end asks for. -/
+/-- One phase: what IP owes the host itself, the first drain, then the rounds when the drain may continue, and what its end
+asks for. -/
 inductive EgressPhaseAnswered (driver : device.Device D) (now : time.Instant)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (isIp udpEmpty tcpIdle : Bool) : State → Bool → State → Bool → Bool → Bool → Prop
-  /-- A step of the first drain answered Full, and the reassemblies past their deadline end. -/
-  | full {start out : State} {stack : stackOn! lm im} {ip : StackEffect.StackIp im} {dev : D}
-      {before marked changed : Bool}
-      (lower : LowerDrain driver now start.ifaceState.stack start.dev before stack dev false marked)
-      (ended : fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem im) stack.ip stack.last_now = ok ip)
-      (settled : EgressEnd.full.settle tcp udp
-        { start with ifaceState := { start.ifaceState with stack := { stack with ip } }, dev } marked =
+  /-- A step of the first drain answered Full. -/
+  | full {start begins out : State} {stack : stackOn! lm im} {dev : D} {before marked changed : Bool}
+      (inside : PhaseSettles tcp udp start begins)
+      (lower : LowerDrain driver now begins.ifaceState.stack begins.dev before stack dev false marked)
+      (settled : EgressEnd.full.settle tcp udp { begins with ifaceState := { begins.ifaceState with stack }, dev } marked =
           ok ((changed, false), out)) :
       EgressPhaseAnswered driver now tcp udp isIp udpEmpty tcpIdle start before out changed false false
-  | ready {start mid out : State} {stack : stackOn! lm im} {dev : D} {before after marked changed resume noFull : Bool}
-      {ended : EgressEnd}
-      (lower : LowerDrain driver now start.ifaceState.stack start.dev before stack dev true after)
+  | ready {start begins mid out : State} {stack : stackOn! lm im} {dev : D} {before after marked changed resume noFull : Bool}
+      {ended : EgressEnd} (inside : PhaseSettles tcp udp start begins)
+      (lower : LowerDrain driver now begins.ifaceState.stack begins.dev before stack dev true after)
       (turns : EgressRoundsAnswered isIp udpEmpty tcpIdle driver now tcp udp
-        { start with ifaceState := { start.ifaceState with stack }, dev } after mid marked ended noFull)
+        { begins with ifaceState := { begins.ifaceState with stack }, dev } after mid marked ended noFull)
       (settled : ended.settle tcp udp mid marked = ok ((changed, resume), out)) :
       EgressPhaseAnswered driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume noFull
 
@@ -85,17 +94,17 @@ inductive EgressResumeAnswered (driver : device.Device D) (now : time.Instant)
       EgressResumeAnswered driver now tcp udp isIp start finish (noFull && later)
 
 /-- The whole egress loop of a poll: its first phase, and the phases it runs again. The
-last index is true exactly when no lower step, no drain and no turn of it answered Full. -/
+last index is true exactly when the device refused none of its steps a frame. -/
 inductive EgressLoopAnswered (driver : device.Device D) (now : time.Instant)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (isIp udpEmpty : Bool) : State → State → Bool → Bool → Bool → Prop
   | once {start out : State} {tcpIdle before changed noFull : Bool}
       (choice : EgressQueueChoice tcp start udpEmpty tcpIdle)
-      (phase : EgressPhaseAnswered driver now tcp udp isIp udpEmpty tcpIdle start before out changed false noFull) :
+      (phase : EgressPhaseAnswered driver now tcp udp isIp udpEmpty tcpIdle start.begun before out changed false noFull) :
       EgressLoopAnswered driver now tcp udp isIp udpEmpty start out before changed noFull
   | resumed {start mid out : State} {tcpIdle before changed noFull later : Bool}
       (choice : EgressQueueChoice tcp start udpEmpty tcpIdle)
-      (phase : EgressPhaseAnswered driver now tcp udp isIp udpEmpty tcpIdle start before mid changed true noFull)
+      (phase : EgressPhaseAnswered driver now tcp udp isIp udpEmpty tcpIdle start.begun before mid changed true noFull)
       (tail : EgressResumeAnswered driver now tcp udp isIp mid out later) :
       EgressLoopAnswered driver now tcp udp isIp udpEmpty start out before changed (noFull && later)
 

@@ -51,26 +51,43 @@ theorem ipNative_header_never_variant_cases
     · exact ⟨Or.inr (Or.inl rfl), (fun h => by cases h), (fun h => by cases h)⟩
     · exact ⟨Or.inr (Or.inr ⟨most, rfl⟩), (fun h => by cases h), (fun h => by cases h)⟩
 
-/-- An IPv4 request exceeding the cached path payload limit cannot fit
-`Whole.sendLimit4` for any static-route override `sg4` and any path state `st`
-with the same PMTU records. -/
-theorem ipNative_send4_no_fit_of_tooLarge
-    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {g4 : List U32} {g6 : List U128}
-    {q : Whole.State} {st : HostPaths} {rq : IpSend U32 Unit} {da : Array U8 4#usize}
-    {most4 : U32} {sg4 : Option U32} {taken : TakenAddress}
-    (hdst_eq : rq.destination = .V4 da)
-    (hgt : most4.val < rq.payload.val)
-    (hcap : q.pmtu4.limit c.mtu.val (core.num.U32.from_be_bytes da).bv = most4.val + 20) :
-    let cfg := hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none) taken
-    ∀ pay : List UInt8, pay.length = rq.payload.val →
-      ¬ ∃ nh' dg' st'',
-        Ipv4Sendable cfg st 0 (sendOf rq pay) nh' dg' st'' ∧
-        dg'.header.totalLength.toNat ≤ Whole.sendLimit4 cfg st q.pmtu4 (sendOf rq pay) := by
-  dsimp only
-  intro pay hpay
-  rintro ⟨_, dg', _, ⟨hbd', _⟩, hfit⟩
-  have hlimit : Whole.sendLimit4 (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none) taken)
+/-- An IPv4 send of allowed arguments has a datagram, or its payload is too long for any: what `SendResultUp4 ... .tooLarge` asks
+for, at the host with the source among its own. -/
+theorem SendSource4.built_or_long
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32}
+    {g6 : List U128} {clock : U64} {rq : IpSend U32 Unit} {sa da : Array U8 4#usize} (cfgOk : RoutedConfigOk c e4 e6 g4 g6)
+    (sourceOk : SendSource4 c e4 r4 clock rq (core.num.U32.from_be_bytes sa) (core.num.U32.from_be_bytes da))
+    (source : rq.source = .V4 sa) (destination : rq.destination = .V4 da) (ttl : (rq.hop_limit.getD c.hop_limit).val ≠ 0)
+    (defined : (core.num.U32.from_be_bytes da).val / 2 ^ 24 ≠ 0) (notLoopback : (core.num.U32.from_be_bytes da).val / 2 ^ 24 ≠ 127)
+    (floorHeld : Bool) (pay : List UInt8) :
+    (∃ dg, Ipv4Built (sendHost c e4 e6 g4 g6 r4 r6 clock rq) 0 (sendOf rq pay) dg (floorHeld := floorHeld)) ∨
+      (20 + (sendOf rq pay).payload.length > 65535 ∧
+        ∃ dg, Ipv4Built (sendHost c e4 e6 g4 g6 r4 r6 clock rq) 0 { sendOf rq pay with payload := [] } dg (floorHeld := floorHeld)) := by
+  have built (pay : List UInt8) (fits : 20 + pay.length ≤ 65535) :
+      ∃ dg, Ipv4Built (sendHost c e4 e6 g4 g6 r4 r6 clock rq) 0 (sendOf rq pay) dg (floorHeld := floorHeld) := by
+    have bound : 20 + pay.length ≤ Usize.max := by
+      have limit : (65535#usize : Usize).val ≤ Usize.max := by scalar_tac
+      change 65535 ≤ Usize.max at limit
+      omega
+    obtain ⟨_, dg, wrote⟩ := sender4_built_of_write (r4 := r4) (r6 := r6) (clock := clock) cfgOk rq sa da (mkBuf 20 pay bound) 0
+      source destination (by rw [mkBuf_length]; omega) (by rw [mkBuf_length]; omega) ttl sourceOk defined notLoopback floorHeld
+    have built := wrote.built
+    rw [show wire ((mkBuf 20 pay bound).val.drop 20) = pay by rw [wire_drop]; exact mkBuf_drop 20 _ _] at built
+    exact ⟨dg, built⟩
+  by_cases fits : 20 + pay.length ≤ 65535
+  · exact .inl (built pay fits)
+  · exact .inr ⟨Nat.lt_of_not_le fits, built [] (by simp)⟩
+
+/-- An IPv4 datagram with more payload than the path allows is longer than the limit of its send. -/
+theorem ipNative_built4_over
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
+    {q : Whole.State} {st : HostPaths} {rq : IpSend U32 Unit} {da : Array U8 4#usize} {most4 : U32} {taken : TakenAddress}
+    (hdst_eq : rq.destination = .V4 da) (hgt : most4.val < rq.payload.val)
+    (hcap : q.pmtu4.limit c.mtu.val (core.num.U32.from_be_bytes da).bv = most4.val + 20) {pay : List UInt8}
+    (hpay : pay.length = rq.payload.val) {clockMs : Nat} {floorHeld : Bool} {dg' : Ipv4Datagram}
+    (hbd' : Ipv4Built (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) clockMs (sendOf rq pay) dg' floorHeld) :
+    Whole.sendLimit4 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) st q.pmtu4 (sendOf rq pay) < dg'.header.totalLength.toNat := by
+  have hlimit : Whole.sendLimit4 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken)
       st q.pmtu4 (sendOf rq pay) = most4.val + 20 := by
     have hsend : st.sendLimit (hostOf c e4 e6 g4 g6) (sendKey (sendOf rq pay)) = c.mtu.val := by
       rw [sendLimit_hostOf]
@@ -83,7 +100,7 @@ theorem ipNative_send4_no_fit_of_tooLarge
     unfold Whole.sendLimit4
     have hdisc : (hostOf c e4 e6 g4 g6).discover4 = false := rfl
     rw [hdisc, ite_eq_right (by decide), hsend, hdst, hcap]
-  rw [hlimit] at hfit
+  rw [hlimit]
   obtain ⟨b, henc'⟩ := hbd'.fields.encodes
   have hpay' := hbd'.fields.payload_eq
   have hlen_ge : 20 + dg'.payload.length ≤ dg'.header.totalLength.toNat := by
@@ -112,6 +129,27 @@ theorem ipNative_send4_no_fit_of_tooLarge
 end NativeHeaderRefusalsAux
 
 #print axioms ipNative_header_never_variant_cases
+/-- An IPv4 request exceeding the cached path payload limit cannot fit
+`Whole.sendLimit4` for any static-route override `sg4` and any path state `st`
+with the same PMTU records. -/
+theorem ipNative_send4_no_fit_of_tooLarge
+    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
+    {g4 : List U32} {g6 : List U128}
+    {q : Whole.State} {st : HostPaths} {rq : IpSend U32 Unit} {da : Array U8 4#usize}
+    {most4 : U32} {sg4 : Option U32} {taken : TakenAddress}
+    (hdst_eq : rq.destination = .V4 da)
+    (hgt : most4.val < rq.payload.val)
+    (hcap : q.pmtu4.limit c.mtu.val (core.num.U32.from_be_bytes da).bv = most4.val + 20) :
+    let cfg := hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none) taken
+    ∀ pay : List UInt8, pay.length = rq.payload.val →
+      ¬ ∃ nh' dg' st'',
+        Ipv4Sendable cfg st 0 (sendOf rq pay) nh' dg' st'' ∧
+        dg'.header.totalLength.toNat ≤ Whole.sendLimit4 cfg st q.pmtu4 (sendOf rq pay) := by
+  dsimp only
+  intro pay hpay
+  rintro ⟨_, dg', _, ⟨hbd', _⟩, hfit⟩
+  exact absurd hfit (ipNative_built4_over (e6 := e6) (g6 := g6) (st := st) hdst_eq hgt hcap hpay hbd').not_ge
+
 #print axioms ipNative_send4_no_fit_of_tooLarge
 
 end StackGlue.Poll

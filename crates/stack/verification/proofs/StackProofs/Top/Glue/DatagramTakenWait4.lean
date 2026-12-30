@@ -69,11 +69,15 @@ private theorem next_hop (at_ : LowerAt m (unlimitedStack i.stack)) (routes : Ip
       header.requested.next_hop = .V4 (core.num.U32.to_be_bytes hop) := by
   obtain ⟨taken, answer⟩ := answered at_ asks named ran nofun reads unheld
   rw [routes.2.next_hop4 reads source destination tos] at answer
-  rcases routes.2 view reads with none_ | clock
-  · simp [IpAdmissionView.takes4, IpAdmissionView.tried4, triedOrder_nil, none_.1, selectRoute4] at taken
-  · dsimp only
-    rw [← clock] at answer ⊢
-    exact ⟨taken, answer⟩
+  have takes : ({ view.toIpAdmissionView with stored := i.stack.last_now } : IpAdmissionView).takes4 source = view.takes4
+      source := by
+    unfold IpAdmissionView.takes4
+    rw [routes.2.select_route4 reads]
+    rfl
+  refine ⟨takes.trans taken, ?_⟩
+  unfold IpAdmissionView.nextHop4 at answer ⊢
+  rw [takes]
+  exact answer
 
 theorem DatagramTakenWait4.of_link_later (there : PublicLowerReached p i m) (at_ : LowerAt m (unlimitedStack i.stack))
     (none_ : LinkLayerForm.NoneDue i.stack.link i.stack.last_now) (routes : IpRoutesNow i.stack)

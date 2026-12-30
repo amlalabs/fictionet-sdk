@@ -19,9 +19,6 @@ namespace StackGlue.Poll
 
 variable {im : IpMemory} {D : Type}
 
-theorem ipCallsSent_append (a b : List (IpCallAt im)) : ipCallsSent (a ++ b) = ipCallsSent a ++ ipCallsSent b :=
-  List.filterMap_append
-
 private theorem lowerIpCalls_silent {s : stackOn! lm im} {calls : List (IpCallAt im)} (made : lowerIpCalls s = ok calls) :
     ipCallsSent calls = [] := by
   unfold lowerIpCalls at made

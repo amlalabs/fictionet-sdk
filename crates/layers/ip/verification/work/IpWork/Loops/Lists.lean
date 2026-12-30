@@ -1,5 +1,7 @@
+import FictionetLayerIpCounted.Configured6_on_link_loop
 import FictionetLayerIpCounted.Host_holds4_loop
 import FictionetLayerIpCounted.Host_holds6_loop
+import FictionetLayerIpCounted.Host_on_prefix6_loop
 import FictionetLayerIpCounted.Host_testing6_loop
 import FictionetLayerIpCounted.multicast_has_group4_loop
 import FictionetLayerIpCounted.multicast_has_group6_loop
@@ -49,6 +51,49 @@ theorem Host.holds6_loop_rounds_le (n : Usize) (addr : U128)
       clear ih
       bound_done
     · bound_done
+
+theorem Host.on_prefix6_loop_rounds_le (n : Usize) (addr : U128)
+    (addrs : Slice Cidr6) (j : Usize) (hit : Bool) :
+    Bounded (Host.on_prefix6_loop n addr addrs j hit) ((n.val - j.val) * 2) := by
+  generalize hk : n.val - j.val = k
+  induction k using Nat.strong_induction_on generalizing j hit with
+  | _ k ih =>
+    subst hk
+    rw [Host.on_prefix6_loop]
+    bound_ite
+    · rename_i h
+      obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next j n (by scalar_tac)
+      have IH : ∀ b, Bounded (Host.on_prefix6_loop n addr addrs nxt b) ((n.val - nxt.val) * 2) :=
+        fun b => ih _ (by scalar_tac) nxt b rfl
+      clear ih
+      bound_done
+    · bound_done
+
+/-- `Configured6::on_link` reads each configured address once. -/
+theorem Configured6.on_link_loop_rounds_le (six : Configured6) (destination : U128) (j : Usize) :
+    Bounded (Configured6.on_link_loop six destination j) (1 + 3 * (8 - j.val)) := by
+  have places : 2#usize * ADDRESSES = ok 8#usize := by
+    unfold ADDRESSES
+    obtain ⟨_, run, value⟩ := Library.ok_of_spec (Usize.mul_spec (x := 2#usize) (y := 4#usize) (by scalar_tac))
+    rw [run]; exact congrArg ok (UScalar.eq_of_val_eq value)
+  generalize hk : 8 - j.val = k
+  induction k using Nat.strong_induction_on generalizing j with
+  | _ k ih =>
+    subst hk
+    rw [Configured6.on_link_loop]
+    unfold CONFIGURED6
+    simp only [Counted.c_bind_assoc]
+    bound_bind
+    bound_bind
+    bound_ite
+    · rename_i h
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+      obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next j 8#usize (by scalar_tac)
+      have IH := ih _ (by scalar_tac) nxt rfl
+      clear ih
+      bound_done
+    · bound_done
+    · omega
 
 theorem Host.testing6_loop_rounds_le (addr : U128) (six : Configured6) (j : Usize) :
     Bounded (Host.testing6_loop addr six j) (1 + 2 * (8 - j.val)) := by

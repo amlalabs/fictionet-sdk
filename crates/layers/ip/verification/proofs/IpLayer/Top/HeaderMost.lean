@@ -70,7 +70,7 @@ private theorem header4_of {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     | routed _ _ _ _ _ header => exact ⟨_, _, header⟩
 
 /-- What an IPv6 path takes, and the most IP sends over IPv6 at all, are no less than the floor of a path. -/
-private theorem RoutedInv.payload_floor6 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (aged : q.aged = ip.host.now.val) :
+theorem RoutedInv.payload_floor6 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (aged : q.aged = ip.host.now.val) :
     min c.mtu.val 1280 ≤ ip.host.payload_max.2.val + 40 ∧ ∀ {destination : U128} {most : U32},
       Host.payload_max6 mem ip.host destination = ok most → min c.mtu.val 1280 ≤ most.val + 40 := by
   have floor := inv.pmax.mtu6_floor

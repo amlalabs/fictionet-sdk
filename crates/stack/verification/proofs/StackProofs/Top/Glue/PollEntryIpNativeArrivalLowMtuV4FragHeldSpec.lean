@@ -241,7 +241,7 @@ theorem v4_held_class_spec
       have hpkt_w : wire pkt.val = datagram4 (wire unit.val) := by
         rw [hpkt_eq, htl]; unfold datagram4; simp [List.slice, wire_take]
       obtain ⟨dg, hdgp⟩ :=
-        datagram_spec mem c1280 e4 e6 g4 g6 hok1280 host s4 hs4 hs4le hs4eq h ac cast pkt
+        datagram_spec mem c1280 e4 e6 g4 g6 hok1280 host h ac (fun _ => ⟨s4, hs4, hs4le, hs4eq⟩) cast pkt
           (wire unit.val) hwf hwh hp1v hpkt_w hhl htl hsrc hdst htk.tos_eq hac_not hac_acq haddr1280 hours1280 hbc1280
       have hdg := hdgp.run
       have hdg_pkt := hdgp.packet_eq

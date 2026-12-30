@@ -17,6 +17,8 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
+variable {apart : Prop}
+
 variable {im : IpMemory}
 
 /-- The actual wrapped bytes and ordered IPv4 route are recorded at their
@@ -28,17 +30,18 @@ theorem IpNativeUnifiedAt.wrap_v4_quiet
     {s : StackDriven.IpState im} {l₀ l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {da : Array U8 4#usize} {hd : layer.Header (Frame U32)}
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (htail : EventTailFrom IpEvQuiet l₀ l)
+    (htail : EventTailFrom (IpEvQuiet apart) l₀ l)
     (destination : rq.destination = .V4 da)
     (header : Host.header_for (ipMem im) s.host rq = ok (.Now hd))
     (now : U64) (out : Slice U8)
     (length : out.length = hd.requested.bytes.val) :
-    let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
+    let r := ipOwnClockRfc c₀ e4₀ g4 g6 six₀
     ∃ s' out' es selected, (ipLayer im).wrap s now rq out = ok (s', out') ∧
       out'.length = out.length ∧ out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
       NativeWrap4Selected c e4 r4 s.host.redirect4_router (redirOf s.host) rq hd s.host.now selected ∧
       s'.host.last6 = s.host.last6 ∧ s'.host.last6_until = s.host.last6_until ∧
-      IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s' (l ++ es)
+      es.any StackAccept.insideOnly = false ∧
+      IpQuietFrom apart (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s' (l ++ es)
         (h ++ [.above (.unit rq (out.val.drop hd.len.val)), .down (.unit hd.requested out'.val)]) ∧
       r.At (r.clock l now) es ∧ ∀ t, r.clock l now ≤ t → OnTime r l es t t := by
   intro r
@@ -69,7 +72,7 @@ theorem IpNativeUnifiedAt.wrap_v4_quiet
   have localRun := (CountedRun.one (c₀ := c₀) wrapStep' ids).snoc (i' := IpLayerId4.hostIds s'.host) ageStep (.still rfl)
   have eff : s'.host.now.val = r.clock l now := by
     rw [clock, show r.clock l now = max (callTime now) (r.latest l) by rfl, ← atSt.now_eq]
-  have timed : r.At (r.clock l now) es := by
+  have timed : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At (r.clock l now) es := by
     intro event member t eventTime
     rcases List.mem_cons.mp member with rfl | member
     · change some s'.host.now.val = some t at eventTime
@@ -98,15 +101,15 @@ theorem IpNativeUnifiedAt.wrap_v4_quiet
   have clean' : IpNativeStaticRoutes6Clean r6 q₂.paths :=
     atSt.clean6.of_same_routes routes
   have reached := atSt.of_routed_suffix_with_paths localRun (atSt.hops_after localRun.runs)
-    after fitted.settled fitted.limit4_eq (Prod.mk.inj (wrap_held4 actual)).2.trans noStale' clean'
+    after fitted.settled fitted.limit4_eq (fun _ => (Prod.mk.inj (wrap_held4 actual)).2.symm.trans) noStale' clean'
     (by rw [shape]; exact atSt.v6_entries) latest (by rw [shape]) below above up down rfl
     (atSt.control.after localRun.runs) (by simp [xs])
   exact ⟨s', out', es, selected, actual, wroteLen, suffix, selectedRoute,
-    last6, last6Until,
+    last6, last6Until, rfl,
     ⟨⟨c, e4, e6, r4, r6, _, reached⟩,
       htail.append (fun e he => by
         simp only [es, List.mem_cons, List.not_mem_nil, or_false] at he
-        rcases he with rfl | rfl <;> simp [ev, ageEv, IpEvQuiet])⟩, timed,
+        rcases he with rfl | rfl <;> simp [ev, ageEv, IpEvQuiet, StackAccept.insideOnly])⟩, ipOwnClock_at timed,
     fun _ => atSt.onTime_from reached timed (by rw [shape])⟩
 
 /-- The actual wrapped bytes and ordered IPv4 route are recorded at their
@@ -122,7 +125,7 @@ theorem IpNativeUnifiedAt.wrap_v4
     (header : Host.header_for (ipMem im) s.host rq = ok (.Now hd))
     (now : U64) (out : Slice U8)
     (length : out.length = hd.requested.bytes.val) :
-    let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
+    let r := ipOwnClockRfc c₀ e4₀ g4 g6 six₀
     ∃ s' out' es selected, (ipLayer im).wrap s now rq out = ok (s', out') ∧
       out'.length = out.length ∧ out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
       NativeWrap4Selected c e4 r4 s.host.redirect4_router (redirOf s.host) rq hd s.host.now selected ∧
@@ -130,8 +133,8 @@ theorem IpNativeUnifiedAt.wrap_v4
       IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es)
         (h ++ [.above (.unit rq (out.val.drop hd.len.val)), .down (.unit hd.requested out'.val)]) ∧
       r.At (r.clock l now) es ∧ ∀ t, r.clock l now ≤ t → OnTime r l es t t := by
-  obtain ⟨s', out', es, sel, actual, wlen, suf, selR, l6, l6u, hrel, timed, onTime⟩ :=
-    atSt.wrap_v4_quiet .refl destination header now out length
+  obtain ⟨s', out', es, sel, actual, wlen, suf, selR, l6, l6u, -, hrel, timed, onTime⟩ :=
+    atSt.wrap_v4_quiet (apart := True) .refl destination header now out length
   exact ⟨s', out', es, sel, actual, wlen, suf, selR, l6, l6u, hrel.1, timed, onTime⟩
 
 end StackGlue.Poll

@@ -1,3 +1,5 @@
+import IpLayer.Top.Form.InHost
+import IpLayer.Top.Form.InsideMove
 import IpLayer.Top.Runs.CachedRoutes
 import IpLayer.Top.Runs.Places
 
@@ -155,8 +157,8 @@ private theorem SameRoute4.whole (same : SameRoute4 p.paths q.paths) (quiet : le
     obtain ⟨_, _, _, _, _, -, -, -, -, -, -, -, -, -, -, -, _, _, two, -, rfl⟩ := two
     exact same.answer one two
   | linkUnreachable =>
-    obtain ⟨_, one, rfl⟩ := one
-    obtain ⟨_, two, rfl⟩ := two
+    obtain ⟨-, _, one, rfl⟩ := one
+    obtain ⟨-, _, two, rfl⟩ := two
     exact same.elim fun _ keeps => ⟨_, keeps.1.unreachable _ one, keeps.2.unreachable _ two⟩
   | send4 | send6 | out | advice => cases quiet
   | linkFailure f => exact absurd rfl (told f)
@@ -283,7 +285,7 @@ private theorem SameRoute4.evolved {ev : IpEvolvedEv} (same : SameRoute4 s.q.pat
     simp only [IpCommit.state, host.settings, host.gateway4, host.addrs4, host.tried4]
     exact ⟨_, .of_redirect _ _ one.alive, .of_redirect _ _ two.alive⟩
   | setting ev => exact same.of_same (setting_routing one) (setting_routing two)
-  | configuredOut => obtain ⟨_, _, _, _, _, rfl⟩ := one; obtain ⟨_, _, _, _, _, rfl⟩ := two; exact same
+  | configuredOut => obtain ⟨_, _, _, _, _, _, rfl⟩ := one; obtain ⟨_, _, _, _, _, _, rfl⟩ := two; exact same
   | configuredOutUnsent => obtain ⟨_, _, _, _, rfl⟩ := one; obtain ⟨_, _, _, _, rfl⟩ := two; exact same
   | configuredExpire4 => obtain ⟨_, _, _, _, _, _, rfl⟩ := one; obtain ⟨_, _, _, _, _, _, rfl⟩ := two; exact same
   | configuredReconfig6 =>
@@ -299,6 +301,20 @@ private theorem SameRoute4.step {ev : IpNativeRoutedEv} (same : SameRoute4 s.q.p
     SameRoute4 s'.q.paths t'.q.paths := by
   cases ev with
   | evolved => exact same.evolved host quiet told one.1 two.1
+  | inHost _ ev =>
+    obtain ⟨_, _, first, rfl⟩ := one.inside
+    obtain ⟨_, _, second, rfl⟩ := two.inside
+    by_cases sends : sentTo ev = none
+    · have came := first.about.resolve_left (absurd sends)
+      have one := first.step
+      have two := second.step
+      rw [(first.arrives sends).1] at one
+      rw [(second.arrives sends).1, ← host.host] at two
+      exact (same.taken (p := { s.q with sent4 := [] }) (q := { t.q with sent4 := [] })
+        (by cases ev <;> first | rfl | exact absurd rfl came)
+        (by rintro _ rfl; exact came rfl) one two).of_same ⟨rfl, rfl⟩ ⟨rfl, rfl⟩
+    · exact same.of_same ⟨congrArg (·.routes) (first.paths sends), congrArg (·.failed) (first.paths sends)⟩
+        ⟨congrArg (·.routes) (second.paths sends), congrArg (·.failed) (second.paths sends)⟩
   | orderedExpire4 => obtain ⟨_, _, _, _, _, _, rfl⟩ := one; obtain ⟨_, _, _, _, _, _, rfl⟩ := two; exact same
   | routedRedirect4 _ k =>
     cases k with
@@ -325,6 +341,16 @@ private theorem sameHost4_of_runs (one : IpNativeRoutedRuns c₀ e4₀ g4 g6 six
     simp only [IpEvolvedState.hostConfig, IpEvolvedState.hosts, hostsOfConfig, Whole.Hosts.now, gateway4, addrs4,
       groups4, groups4', groups6, groups6', six, loopback, timeout4, qGateway4, slots], gateway4, addrs4,
     (ipNativeRoutedRuns_tried_det one two).1⟩
+
+/-- Two runs of a record have the same addresses for the host's own, and the same loopback setting. -/
+theorem same_inside (one : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ log s) (two : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ log t) :
+    s.q.loopback = t.q.loopback ∧ ∀ now address, s.ToSelf c₀ now address ↔ t.ToSelf c₀ now address := by
+  obtain ⟨-, addrs4, -, -, -, -, six, loopback, -⟩ := ipNativeRoutedRuns_det_all one two
+  have anyIp := (ipNativeRoutedRuns_settings one).1.trans (ipNativeRoutedRuns_settings two).1.symm
+  obtain ⟨tried4, tried6⟩ := ipNativeRoutedRuns_tried_det one two
+  refine ⟨loopback, fun now address => ?_⟩
+  unfold IpEvolvedState.ToSelf IpEvolvedState.takes4 IpEvolvedState.takes6
+  rw [(sameHost4_of_runs one two).host, addrs4, six, anyIp, tried4, tried6]
 
 /-- Two runs of a record in which no packet sent leaves a route keep the same route. -/
 theorem ipNativeRoutedRuns_route4_det (one : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ log s)

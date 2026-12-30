@@ -68,12 +68,14 @@ theorem LowerAlone.unasked {m next : PublicModel p} {lhe : List PollLinkEv} {ihe
 
 theorem PublicCrossed.lowerWent {s : p.Iface} {m : PublicModel p} {applied : iface.Addressing} {target : U64}
     {le : List LinkConfigEv} {lhe : List PollLinkEv} {ie : List IpNativeRoutedEv} {ihe : List IpEv}
-    {owed : IpOwedPoint p.ip} (crossed : PublicCrossed p m) (alone : LowerAlone lhe ihe)
+    {owed : IpOwedPoint p.ip} (crossed : PublicCrossed p m) (inside : m.Inside m.ipLog → m.Inside (m.ipLog ++ ie))
+    (alone : LowerAlone lhe ihe)
     (at_ : PublicLowerReached p s (m.lowerWent applied target le lhe ie ihe owed)) :
     PublicCrossed p (m.lowerWent applied target le lhe ie ihe owed) := by
   obtain ⟨items, H, crossing, written, records, merge⟩ := crossed.upper
   have linked := crossed.lower.linked
-  refine ⟨⟨at_.linkKept, at_.ipKept, ⟨?_, ?_⟩⟩, at_.ipKept, crossed.tcp, crossed.udp, items, H, crossing, written, ⟨?_, ?_⟩, merge⟩
+  refine ⟨⟨at_.linkKept, at_.ipKept, ⟨?_, ?_⟩⟩, at_.ipKept, crossed.tcp, crossed.udp, inside crossed.inside, items, H, crossing,
+      written, ⟨?_, ?_⟩, merge⟩
   · change Machines.Calls.ups (_ ++ _) = (came (_ ++ _)).map _
     rw [ups_append, came_append, List.map_append, linked.up, alone.linked.up]
   · change Machines.Calls.aboves (_ ++ _) = (downs (_ ++ _)).map _
@@ -90,16 +92,17 @@ theorem PublicPollRan.lower_wrote {before : p.State} {next : p.Iface} {dev : p.D
     {device : List (PublicDeviceEvent p.D) → Prop} {extra : PublicModel p → Prop}
     {owed : IpOwedPoint p.ip} (at_ : PublicPollAt p before m)
     (lower : PublicLowerReached p next (m.lowerWent applied target le lhe ie ihe owed))
-    (alone : LowerAlone lhe ihe) (frames : linkDeviceFrames lhe = writes.map fun w => .transmitted w.operation.emitted.val)
+    (inside : m.Inside m.ipLog → m.Inside (m.ipLog ++ ie)) (alone : LowerAlone lhe ihe)
+    (frames : linkDeviceFrames lhe = writes.map fun w => .transmitted w.operation.emitted.val)
     (bypass : ∀ op, .fromIp op ∈ writes → m.base.medium = .Ip)
     (native : device (writes.map .transmitted))
     (limit : next.stack.link.receive_limit = before.ifaceState.stack.link.receive_limit)
     (changed : next.changed = before.ifaceState.changed)
     (addressing : next.cx.addressing = before.ifaceState.cx.addressing)
-    (ipQuiet : ∀ e ∈ ie, IpEvQuiet e)
+    (ipQuiet : ∀ e ∈ ie, IpEvSetsNothing e)
     (linkNormal : ∀ e ∈ le, LinkEvNormal e)
     (linkStamped : Stamped m.linkRules m.linkLog before.ifaceState.stack.last_now (m.linkLog ++ le))
-    (ipStamped : Stamped m.ipRules m.ipLog before.ifaceState.stack.last_now (m.ipLog ++ ie))
+    (ipStamped : PublicIpAt m before.ifaceState.stack.last_now (m.ipLog ++ ie))
     (noOffered : ∀ b, .offered b ∉ lhe)
     (holds : extra (m.lowerWent applied target le lhe ie ihe owed))
     (now : next.now = before.ifaceState.now := by rfl) :
@@ -121,7 +124,7 @@ theorem PublicPollRan.lower_wrote {before : p.State} {next : p.Iface} {dev : p.D
   refine ⟨m.lowerWent applied target le lhe ie ihe owed, writes.map .transmitted ++ lowerSeen p le lhe ie ihe,
     ?_, ?_, ?_, ?_, ?_, ?_, limit, quiet.kept noTcpStep noTcp noUdp rfl rfl,
     ⟨at_.sameClock lower now, rfl, linkStamped, ipStamped, .refl _ _⟩,
-    at_.of_link_quiet rfl rfl rfl noOffered lower at_.tcp ?_ (at_.crossed.lowerWent alone lower) at_.synced, holds⟩
+    at_.of_link_quiet rfl rfl rfl noOffered lower at_.tcp ?_ (at_.crossed.lowerWent inside alone lower) at_.synced, holds⟩
   · have none_ : m.Follows (writes.map .transmitted) m := by
       constructor <;> simp [PublicObservation.linkSteps, PublicObservation.links, PublicObservation.ipSteps,
         PublicObservation.ips, PublicObservation.tcpSteps, PublicObservation.tcps, PublicObservation.udpSteps,
@@ -149,19 +152,19 @@ theorem PublicPollRan.lower_alone {before : p.State} {next : p.Iface} {m : Publi
     {ie : List IpNativeRoutedEv} {ihe : List IpEv} {extra : PublicModel p → Prop}
     {owed : IpOwedPoint p.ip} (at_ : PublicPollAt p before m)
     (lower : PublicLowerReached p next (m.lowerWent applied target le lhe ie ihe owed))
-    (alone : LowerAlone lhe ihe) (frames : linkDeviceFrames lhe = [])
+    (inside : m.Inside m.ipLog → m.Inside (m.ipLog ++ ie)) (alone : LowerAlone lhe ihe) (frames : linkDeviceFrames lhe = [])
     (limit : next.stack.link.receive_limit = before.ifaceState.stack.link.receive_limit)
     (changed : next.changed = before.ifaceState.changed)
     (addressing : next.cx.addressing = before.ifaceState.cx.addressing)
-    (ipQuiet : ∀ e ∈ ie, IpEvQuiet e)
+    (ipQuiet : ∀ e ∈ ie, IpEvSetsNothing e)
     (linkNormal : ∀ e ∈ le, LinkEvNormal e)
     (linkStamped : Stamped m.linkRules m.linkLog before.ifaceState.stack.last_now (m.linkLog ++ le))
-    (ipStamped : Stamped m.ipRules m.ipLog before.ifaceState.stack.last_now (m.ipLog ++ ie))
+    (ipStamped : PublicIpAt m before.ifaceState.stack.last_now (m.ipLog ++ ie))
     (noOffered : ∀ b, .offered b ∉ lhe)
     (holds : extra (m.lowerWent applied target le lhe ie ihe owed))
     (now : next.now = before.ifaceState.now := by rfl) :
     PublicPollRan p before (before.withIface next) m (PublicNoDevice before (before.withIface next)) extra :=
-  .lower_wrote (writes := []) at_ lower alone frames (fun _ here => nomatch here) ⟨rfl, rfl⟩ limit
+  .lower_wrote (writes := []) at_ lower inside alone frames (fun _ here => nomatch here) ⟨rfl, rfl⟩ limit
     changed addressing ipQuiet linkNormal linkStamped ipStamped noOffered holds now
 
 #print axioms PublicPollRan.lower_wrote

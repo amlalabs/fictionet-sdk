@@ -45,7 +45,8 @@ private theorem header4_answers {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
       cases Library.ok_inj read
       exact ⟨_, rfl, rfl⟩
 
-private theorem top_octet {address top : U32} (read : address >>> 24#i32 = ok top) : top.val = address.val / 2 ^ 24 := by
+/-- The first octet of an address is its value over `2 ^ 24`. -/
+theorem top_octet4 {address top : U32} (read : address >>> 24#i32 = ok top) : top.val = address.val / 2 ^ 24 := by
   obtain ⟨_, run, value⟩ := Library.ok_of_spec (show address >>> 24#i32 ⦃ r => r.val = address.val / 2 ^ 24 ⦄ by
     step as ⟨r, hr, _⟩; rw [hr, Nat.shiftRight_eq_div_pow])
   cases Library.ok_inj (run.symm.trans read)
@@ -79,8 +80,8 @@ theorem header_away {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {request : fic
   have away {first : U32} (read : core.num.U32.from_be_bytes destination >>> 24#i32 = ok first) (zero : first ≠ 0#u32)
       (loop : first ≠ 127#u32) : (core.num.U32.from_be_bytes destination).val / 2 ^ 24 ≠ 0 ∧
         (core.num.U32.from_be_bytes destination).val / 2 ^ 24 ≠ 127 :=
-    ⟨fun is => zero (UScalar.eq_of_val_eq ((top_octet read).trans is)),
-      fun is => loop (UScalar.eq_of_val_eq ((top_octet read).trans is))⟩
+    ⟨fun is => zero (UScalar.eq_of_val_eq ((top_octet4 read).trans is)),
+      fun is => loop (UScalar.eq_of_val_eq ((top_octet4 read).trans is))⟩
   cases (IpEffect.header_for_effect mem _ _ _).mp run with
   | mixed | zeroTtl | unspecifiedRefused | unowned => exact absurd rfl takes
   | v6 there | v6Refused there => cases to_.symm.trans there
@@ -91,7 +92,7 @@ theorem header_away {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {request : fic
     | routed read zero loop => exact away read zero loop
   | anyIp there _ _ _ _ _ _ header =>
     cases to_.symm.trans there
-    cases IpEffect.header_any_ip4_to_run mem header with
+    cases (IpEffect.header_any_ip4_effect mem _ _ _ _ _).mp header with
     | refused | broadcast => exact absurd rfl takes
     | routed read zero loop => exact away read zero loop
 
@@ -127,7 +128,7 @@ theorem RoutedInv.header_hop4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (re
   | unspecifiedRefused _ here _ top zero | unspecified _ here _ top zero =>
     cases four.symm.trans here
     rw [zero] at top
-    exact absurd (top_octet top).symm assigned
+    exact absurd (top_octet4 top).symm assigned
   | anyIp _ here _ _ _ not_ | unowned _ here _ _ _ not_ =>
     cases four.symm.trans here
     cases Library.ok_inj (holds.symm.trans not_)
@@ -135,7 +136,7 @@ theorem RoutedInv.header_hop4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (re
     cases to_.symm.trans there; cases four.symm.trans here
     cases route with
     | badDestination read refused =>
-      have value := top_octet read
+      have value := top_octet4 read
       rcases refused with rfl | rfl
       · exact absurd value.symm away.1
       · exact absurd value.symm away.2
@@ -177,7 +178,7 @@ theorem RoutedInv.header_taken_hop4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip 
     cases to_.symm.trans there
     have take := Library.ok_inj ((admission.takes4_run _).symm.trans ours)
     refine ⟨take, ?_⟩
-    cases IpEffect.header_any_ip4_to_run mem header with
+    cases (IpEffect.header_any_ip4_effect mem _ _ _ _ _).mp header with
     | refused | broadcast => exact (takes _ rfl).elim
     | routed _ _ _ route address made _ =>
       rw [Library.ok_inj ((admission.next_hop4_run _ _ _ _).symm.trans route)]
@@ -233,7 +234,7 @@ theorem RoutedInv.header_limited4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q)
   | anyIp there _ _ _ _ _ _ header =>
     cases to_.symm.trans there
     rw [AddressOctets.u32_from_to] at header
-    cases IpEffect.header_any_ip4_to_run mem header with
+    cases (IpEffect.header_any_ip4_effect mem _ _ _ _ _).mp header with
     | refused | broadcast => exact (takes _ rfl).elim
     | routed _ _ _ route address header => exact table route ▸ header4_answers address header
 

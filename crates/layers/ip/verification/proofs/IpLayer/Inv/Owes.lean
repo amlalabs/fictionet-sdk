@@ -44,7 +44,8 @@ structure HoldsSlices
 * the metadata arena has length `≥ count` and the byte arena has length
   `≥ count * size`;
 * each of the `len` active slots holds a message of length `≤ size`, which is
-  `held[i]`, and leaves whole or in fragments (`Sound`). -/
+  `held[i]`, and leaves whole or in fragments (`Sound`);
+* only the first may have begun to leave. -/
 structure Holds
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (held : List OwedMessage) : Prop where
@@ -56,6 +57,7 @@ structure Holds
   size_le : q.size.val ≤ 65576
   held_len : held.length = q.len.val
   sound : ∀ m ∈ held, m.Sound
+  begun : ∀ m ∈ held.tail, m.gone = 0
   slices : ∃ (ms : Slice icmp.Message) (bs : Slice U8), HoldsSlices mem q held ms bs
 
 /-- The ring `q` owes exactly the frames `fs`, in FIFO order: those its messages leave in. -/

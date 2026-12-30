@@ -1,6 +1,8 @@
+import IpLayer.Top.Inside.Sender
 import StackProofs.Effect.Iface.AddressingRead
 import StackProofs.Top.Accept.DeviceClock
 import StackProofs.Top.Accept.MessagesCounted
+import StackProofs.Top.Accept.MessagesHop
 import StackProofs.Top.Accept.MessagesPrefix
 import StackProofs.Top.Accept.OwedMessages
 
@@ -20,11 +22,31 @@ namespace StackAccept
 
 variable {p : PublicProfile}
 
-private theorem Answers4.isIcmp {packet f : List U8} (answers : Answers4 packet f) : octet f 0 = 0x45 ∧ octet f 9 = 1 := by
+private theorem Answers4.returns {packet f : List U8} (answers : Answers4 packet f) (whole : 20 ≤ packet.length) :
+    Returns4 packet f ∧ 20 ≤ f.length := by
   unfold Answers4 at answers
   split at answers
-  · exact ⟨answers.1.1, answers.1.2.2.2.2.1⟩
-  · exact ⟨answers.1.1, answers.1.2.2.2.2.1⟩
+  · obtain ⟨returns, -, length, -⟩ := answers
+    exact ⟨returns, length ▸ whole⟩
+  · obtain ⟨returns, -, -, -, -, -, quoted, -⟩ := answers
+    exact ⟨returns, by omega⟩
+
+/-- An answer to a neighbour goes to a neighbour. -/
+private theorem PlainPacket.goes_back {state : p.State} {m : PublicModel p} (reached : PublicReached p state m) {most : Nat}
+    {packet b : List U8} {f : StackBoundary.Frame}
+    (plain : PlainPacket (netsOf (ipAdmissionView state.ifaceState.stack.ip.host).addresses4) most packet)
+    (answers : Returns4 packet b ∧ 20 ≤ b.length) (bytes : f.bytes = ipWire b) : ToNeighbour state.ifaceState.stack.ip.host f := by
+  obtain ⟨⟨version, -, -, -, -, -, -, back, -⟩, whole⟩ := answers
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, other, ⟨_, held, shares⟩, -⟩ := plain
+  obtain ⟨c, member, rfl⟩ := List.mem_map.mp held
+  obtain ⟨_, _, _, _, _, _, ip⟩ := reached.ipRel.1
+  have size : c.«prefix».val ≤ 32 := Nat.le_of_not_lt fun long =>
+    (addr4Ok_iff _ _).mp (ip.inv.cfgOk.addrs4_ok c (ip.inv.reading.2.2.1 ▸ member)) (.inl long)
+  refine ⟨wordAt packet 12, ?_, fun ⟨e, there, same⟩ => other ?_, List.any_eq_true.mpr ⟨c, member, decide_eq_true ?_⟩⟩
+  · rw [wordAt_val, ← back, ← (addresses_wire whole).2, ← bytes]
+    exact aimOf_four (octets := f.bytes) (by rw [bytes, byteAt_ipWire, version])
+  · exact List.mem_map.mpr ⟨_, List.mem_map_of_mem there, same.trans (wordAt_val _ _)⟩
+  · exact (same_network4_iff _ _ _ size).mpr (shares.symm.trans (congrArg (· / _) (wordAt_val packet 12).symm))
 
 /-- The egress loop writes the answers that IP owes when it starts. -/
 private theorem AnsweringAt.written {g : Program} {clock : Int} {held : List (Nat × Nat)} {most : Nat}
@@ -32,21 +54,29 @@ private theorem AnsweringAt.written {g : Program} {clock : Int} {held : List (Na
     {now : time.Instant} {udpEmpty before changed : Bool} (at_ : AnsweringAt g clock held most past owed mid m)
     (run : EgressLoopRun p.driver now p.tcp p.udp true udpEmpty mid out before changed)
     (tells : FramesTell past mid.ifaceState.stack.ip) (whole : ∀ f ∈ past, word f 6 % 16384 = 0)
-    (answers : List.Forall₂ OwedFor asked owed) :
+    (answers : List.Forall₂ OwedFor asked owed) (plain : ∀ f ∈ asked, PlainPacket held most f) :
     ∃ entries calls, PublicDeviceOrder p.driver mid.dev entries calls out.dev ∧
       (∀ l, EgressLoopRun (recordingDevice p.driver) now p.tcp p.udp true udpEmpty (mid.recorded l)
         (out.recorded (l ++ entries)) before changed) ∧
       Replies (· ∈ refusedIn calls) false asked ((wroteIn calls).filter isIcmp4) := by
-  obtain ⟨-, brought, waits⟩ := tells whole
+  obtain ⟨-, waits⟩ := tells whole
   obtain ⟨_, _, _, _, _, _, ip⟩ := at_.reached.lower.lower.ip
   have icmp : ∀ f ∈ owed, byteAt f.bytes 0 / 16 = 4 ∧ byteAt f.bytes 9 = 1 ∧ f.nextHop.length = 4 := by
     intro f here
-    obtain ⟨_, -, answer, hop⟩ := forall₂_left_mem answers.flip here
-    obtain ⟨version, protocol⟩ := (answer _ (ipWire_toWire _).symm).isIcmp
+    obtain ⟨packet, member, answer, hop⟩ := forall₂_left_mem answers.flip here
+    obtain ⟨⟨version, -, -, -, protocol, -⟩, -⟩ := (answer _ (ipWire_toWire _).symm).returns (plain packet member).2.2.2.1
     rw [← ipWire_toWire f.bytes, byteAt_ipWire, byteAt_ipWire, version, protocol]
     exact ⟨rfl, rfl, hop⟩
+  have goes : ∀ f ∈ owed, ToNeighbour mid.ifaceState.stack.ip.host f := by
+    intro f here
+    obtain ⟨packet, member, answer, -⟩ := forall₂_left_mem answers.flip here
+    have asks := plain packet member
+    exact PlainPacket.goes_back at_.reached (at_.answering.nets.symm ▸ asks)
+      ((answer _ (ipWire_toWire _).symm).returns asks.2.2.2.1) (ipWire_toWire _).symm
   obtain ⟨entries, calls, order, again, k, -, wrote, all⟩ :=
-    owed_messages_written run at_.reached at_.medium ip brought.slots waits at_.silent at_.answering.owes icmp
+    owed_messages_written run at_.reached at_.synced at_.medium ip (PublicReached.closed4 at_.reached at_.bare at_.came whole ip)
+        waits
+      at_.silent at_.answering.owes icmp goes
   have sent : (wroteIn calls).filter isIcmp4 = (owed.map fun f => toWire f.bytes).take k := by
     have same := congrArg (List.map toWire) (show List.map ipWire _ = _ from wrote)
     simpa only [List.map_map, Function.comp_def, toWire_ipWire, List.map_id', List.map_take] using same
@@ -116,6 +146,9 @@ theorem messages_answered {before after : p.State} {call : PublicCall p before a
     rw [isIp] at loop
     obtain ⟨two, more, second, again', replies⟩ := at_.written loop there
       (List.forall_mem_append.mpr ⟨old, List.forall_mem_map.mpr fun f member => no_fragment (packets f member)⟩) answers.answers
+      fun f member => by
+        obtain ⟨_, inside, rfl⟩ := List.mem_map.mp (List.mem_of_mem_filter (answers.sole.subset member))
+        exact (packets _ inside).packet
     have whole := order.unique (show PublicCall.DeviceOrder (.poll timestamp answer after run) (one ++ two) from
       (public_poll_run_iff (recordingDevice p.driver) p.tcp p.udp (before.recorded []) (after.recorded (one ++ two)) ..).2
         ⟨input.recorded one, mid.recorded (one ++ two), changed, swept, again [], by rw [isIp]; simpa using again' one, sweep, result, last,
@@ -131,7 +164,7 @@ theorem messages_answered {before after : p.State} {call : PublicCall p before a
     obtain ⟨_, at_⟩ := egress_answers rest egress
     obtain ⟨there, -⟩ := egress_entry_keeps_ip_property (along.quiet _) egress.advance egress.routes egress.entered (begun timestamp)
     obtain rfl : isIp = true := Library.ok_inj (egress.medium.symm.trans (by rw [StackEffect.is_ip_medium_eq, at_.medium]))
-    obtain ⟨two, more, second, again, replies⟩ := at_.written egress.loop there old .nil
+    obtain ⟨two, more, second, again, replies⟩ := at_.written egress.loop there old .nil nofun
     have whole := order.unique (show PublicCall.DeviceOrder (.pollEgress timestamp answer after run) two from
       (standalone_egress_run_iff (recordingDevice p.driver) p.tcp p.udp (start := before.recorded []) (out := after.recorded two)).2
         ⟨eff, timed, cfg, synced, true, entry.recorded [], mid.recorded two, changed, swept,

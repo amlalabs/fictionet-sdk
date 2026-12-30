@@ -1,3 +1,4 @@
+import IpLayer.Top.HostMessage
 import IpLayer.Lemmas.Wire
 import RfcFormIpHost.State
 import FictionetLayerIp.Groups.icmp_Message
@@ -87,14 +88,20 @@ def first (m : OwedMessage) : StackBoundary.Frame := if m.piece = 0 then m.toFra
 /-- What is left of the message once that frame went: nothing, or the message with its next fragment gone. -/
 def after (m : OwedMessage) : List OwedMessage := if m.piece = 0 ∨ m.left ≤ m.piece then [] else [m.rest]
 
-/-- What holds of a message on its way out in fragments: one of them is left, all but the last carry whole blocks of
-eight octets, and with the Fragment header no more than Payload Length can say, and its octets are a datagram whose
-version is that of the next hop. -/
+/-- What holds of a message on its way out in fragments: there are at least two, one of them is left, all but the last carry
+whole blocks of eight octets, and with the Fragment header no more than Payload Length can say, and its octets are a datagram
+whose version is that of the next hop. Each IPv4 fragment but the last has at least the 48 data octets that every link carries
+behind a header (RFC 791), and no ICMPv6 Destination Unreachable, type 1, leaves so: it is no longer than the least IPv6 MTU (RFC
+4443 2.4 (c)). -/
 structure Fragmented (m : OwedMessage) : Prop where
   piece8 : m.piece % 8 = 0
   small : 8 + m.piece ≤ 65535
   gone8 : m.gone % 8 = 0
   waiting : m.header + m.gone < m.bytes.length
+  two : m.header + m.piece < m.bytes.length
+  large : m.nextHop.length = 4 → 48 ≤ m.piece
+  undelivered : m.nextHop.length = 16 → byteAt m.bytes 40 ≠ 1
+  numbered : m.identification < 2 ^ 32
   most : m.bytes.length ≤ m.longest
   datagram : m.nextHop.length = 4 ∧ Host.WellFormed4 m.bytes ∧ Host.Clean4 m.bytes ∧ v4HeaderLen m.bytes = 20 ∨
     m.nextHop.length = 16 ∧ v6Version m.bytes = 6 ∧ v6TrafficClass m.bytes = 0
@@ -106,9 +113,11 @@ theorem longest_le (m : OwedMessage) : m.longest ≤ 65575 := by
 theorem Fragmented.most4 {m : OwedMessage} (cut : m.Fragmented) (four : m.nextHop.length = 4) : m.bytes.length ≤ 65535 := by
   simpa only [longest, four, ↓reduceIte] using cut.most
 
-/-- What holds of every message in the queue: one that goes whole is no fragment. -/
-def Sound (m : OwedMessage) : Prop :=
-  if m.piece = 0 then endsMessage m.toFrame = true else m.Fragmented
+/-- What holds of every message in the queue. One that goes whole is no fragment and has not begun to leave. -/
+structure Sound (m : OwedMessage) : Prop where
+  way : if m.piece = 0 then endsMessage m.toFrame = true ∧ m.gone = 0 else m.Fragmented
+  service : m.tos = 0
+  own : IpLayerTop.HostMessage m.bytes
 
 end OwedMessage
 

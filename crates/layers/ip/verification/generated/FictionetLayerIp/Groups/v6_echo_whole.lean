@@ -6,8 +6,8 @@ public import FictionetProtoIp.Groups.ipv6_Packet
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_settle_owed
-public import FictionetLayerIp.Groups.v6_message_of
 public import FictionetLayerIp.Groups.v6_echo
+public import FictionetLayerIp.Groups.v6_message_of
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

@@ -24,6 +24,8 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
+variable {apart : Prop}
+
 variable {im : IpMemory}
 
 /-- The exact grouped packet receipts needed by the layer's native dispatch,
@@ -33,9 +35,9 @@ theorem ipNativeUnifiedRel_arrive_quiet
     {six₀ : StartSix} {ctor : Whole.State → Prop} {deviceMtu : U32}
     (mtu : c₀.mtu.val = deviceMtu.val)
     {s l₀ l h} (now : U64) (b : ToIp (Slice U8))
-    (rel : IpQuietFrom (IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h)
+    (rel : IpQuietFrom apart (IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h)
     (clock : s.host.now.val ≤ callTime now) (evidence : linkSixNoticeMtuOk deviceMtu b) :
-    IpNativeUnifiedArrivesQuiet c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now b := by
+    IpNativeUnifiedArrivesQuiet apart c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now b := by
   cases b with
   | Packet input =>
     cases input with
@@ -58,19 +60,19 @@ theorem ipNativeUnifiedRel_arrive
     (rel : IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor s l h)
     (clock : s.host.now.val ≤ callTime now) (evidence : linkSixNoticeMtuOk deviceMtu b) :
     IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now b :=
-  (ipNativeUnifiedRel_arrive_quiet mtu now b ⟨rel, .refl⟩ clock evidence).imp (fun h => h.1)
+  (ipNativeUnifiedRel_arrive_quiet (apart := True) mtu now b ⟨rel, .refl⟩ clock evidence).imp (fun h => h.1)
 
 /-- Assemble the IP specifications at every reached state, keeping the quiet-event tail from `l₀`. -/
 theorem ipNativeUnifiedRel_quiet_admittedClockSpec
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : StartSix) (ctor : Whole.State → Prop) (deviceMtu : U32)
     (mtu : c₀.mtu.val = deviceMtu.val) (l₀ : List IpNativeRoutedEv) :
-    IpAdmittedClockSpec im (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
+    IpAdmittedClockSpec im (ipOwnClockRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
       RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp
-      (IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀)
+      (IpQuietFrom apart (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀)
       (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized true
       (some (linkSixNoticeMtuOk deviceMtu)) where
-  kept := fun rel => rel.1.kept
+  kept := fun rel => ipOwnClock_kept.2 rel.1.kept
   expireAt := fun now rel clock => ipNativeUnifiedRel_expireAt_quiet now rel clock
   arriveAt := fun now b rel clock evidence => ipNativeUnifiedRel_arrive_quiet mtu now b rel clock evidence
   call := fun now q adm rel => ipNativeUnifiedRel_call_spec_quiet now q rel adm
@@ -116,12 +118,12 @@ theorem ipNativeUnifiedRel_admittedClockSpec
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : StartSix) (ctor : Whole.State → Prop) (deviceMtu : U32)
     (mtu : c₀.mtu.val = deviceMtu.val) :
-    IpAdmittedClockSpec im (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
+    IpAdmittedClockSpec im (ipOwnClockRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
       RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp
       (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor)
       (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized true
       (some (linkSixNoticeMtuOk deviceMtu)) where
-  kept := fun rel => rel.kept
+  kept := fun rel => ipOwnClock_kept.2 rel.kept
   expireAt := fun now rel clock => ipNativeUnifiedRel_expireAt now rel clock
   arriveAt := fun now b rel clock evidence => ipNativeUnifiedRel_arrive mtu now b rel clock evidence
   call := fun now q adm rel => ipNativeUnifiedRel_call_spec now q rel adm

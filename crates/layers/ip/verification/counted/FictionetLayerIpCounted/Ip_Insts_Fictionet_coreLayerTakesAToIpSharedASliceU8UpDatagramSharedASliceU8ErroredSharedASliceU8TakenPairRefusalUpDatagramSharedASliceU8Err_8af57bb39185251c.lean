@@ -58,7 +58,7 @@ def Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8
       let h1 ← v6.refused memoryMemoryInst h now1 d.link d.packet which
       _root_.Counted.C.pure { self with host := h1 }
     else
-      let h1 ← v4.refused memoryMemoryInst h now1 d.link d.packet which
+      let h1 ← v4.refused memoryMemoryInst h now1 d.link false d.packet which
       _root_.Counted.C.pure { self with host := h1 }
 
 theorem Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused.up

@@ -96,7 +96,7 @@ theorem AppliedHeld.quiet {p : PublicProfile} {before after : p.Iface} {m : Publ
     (lower : ColdWildcardLowerAt m.base.link m.base.linkClock m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart
       (unlimitedStack after.stack) target (m.linkLog ++ le) (m.linkEvents ++ lhe) (m.ipLog ++ ie) (m.ipEvents ++ ihe))
     (addrs4 : LinkAddress4.held4 after.stack.link = LinkAddress4.held4 before.stack.link)
-    (normal : ∀ e ∈ le, LinkEvNormal e) (linked : LinkedRecords lhe ihe) (quiet : ∀ e ∈ ie, IpEvQuiet e)
+    (normal : ∀ e ∈ le, LinkEvNormal e) (linked : LinkedRecords lhe ihe) (quiet : ∀ e ∈ ie, IpEvSetsNothing e)
     (context : after.cx = before.cx := by rfl) (changed : after.changed = before.changed := by rfl) :
     AppliedHeld after m.applied := by
   obtain ⟨_, first⟩ := m.base.link_log_stands at_.lower

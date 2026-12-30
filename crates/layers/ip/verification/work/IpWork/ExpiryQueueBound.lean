@@ -12,14 +12,6 @@ variable {M : Type _} {A4 : Type _} {A6 : Type _} {R4 : Type _} {R6 : Type _}
   {Sl : Type _} {Re : Type _} {Ms : Type _} {Mb : Type _} {P4 : Type _} {P6 : Type _}
   {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 
-private theorem run_ite_result {α : Type _} {p : Prop} [Decidable p]
-    {yes no : C α} {out : α} {cost : Nat}
-    (run : (if p then yes else no).run = ok (out, cost)) :
-    yes.run = ok (out, cost) ∨ no.run = ok (out, cost) := by
-  split at run
-  · exact .inl run
-  · exact .inr run
-
 theorem Ip.end_slot_keeps_queue_capacity
     {self out : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {at_ now cost}
     (fits : self.host.icmp.len.val ≤ self.host.icmp.count.val)

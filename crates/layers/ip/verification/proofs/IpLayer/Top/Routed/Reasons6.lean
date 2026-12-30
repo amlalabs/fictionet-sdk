@@ -1,3 +1,4 @@
+import IpLayer.Top.Admission.Named4
 import IpLayer.Top.Form.EndOwes4
 import IpLayer.Top.Form.Rfc
 import LayerIpAcceptance.Runs.Arrive6
@@ -21,8 +22,13 @@ host only takes it in. -/
 def IpNativeRoutedEv.rule : IpNativeRoutedEv → Option (Whole.Ev × TakenAddress)
   | .evolved (.normal ev) | .evolved (.routed ev ..) | .evolved (.routedWrap4 ev ..) | .evolved (.routedWrap6 ev ..)
   | .evolved (.configuredReconfig6 ev ..) => some (ev, {})
-  | .evolved (.taken ev _ address ..) => some (ev, address)
+  | .evolved (.taken ev _ address ..) | .inHost _ ev address => some (ev, address)
   | _ => none
+
+/-- The host `cfg` as the event sees it: nothing lies between the ends of a datagram that crosses no link. -/
+def IpNativeRoutedEv.seen (cfg : HostConfig) : IpNativeRoutedEv → HostConfig
+  | .inHost .. => insideHost cfg
+  | _ => cfg
 
 /-- The IPv6 address of the packet `p` that the host takes in at `at_`: its destination, when the routes give it to
 the host and the host does not hold it. -/
@@ -68,7 +74,7 @@ def Reasoned6 (c₀ : Config) (st : IpEvolvedState) (e : IpNativeRoutedEv) : Pro
   match e.rule with
   | none => True
   | some (ev, address) =>
-    let cfg := hostConfigTaking (st.hostConfig c₀) address
+    let cfg := e.seen (hostConfigTaking (st.hostConfig c₀) address)
     let told := fun p =>
       let answer : PathKey := ⟨true, destination6 p, source6 p, 0⟩
       Told6 cfg st.q (∃ hop, OrderedFirstHopWithStatic cfg st.tried4 st.tried6 st.q.paths st.q.aged answer hop) ev
@@ -78,8 +84,9 @@ def Reasoned6 (c₀ : Config) (st : IpEvolvedState) (e : IpNativeRoutedEv) : Pro
         Silent6 cfg (released st.q k) full ∨ SmallSlot6 cfg (released st.q k) full
     | .expireReasm6 now k none => ∃ r, (k, r) ∈ st.q.reasm ∧ QuietEnd6 (st.hostConfig c₀) st.tried4 st.tried6 st.q now r
     | .completeReasmFrag6 _ _ p .. | .icmp6 _ p .. | .completeReasmIcmp6 _ _ p .. => told p
-    | .reject6 now p group e none | .completeReasmReject6 now _ p group e none =>
-        told [] ∧ (Unrecognized6 e → QuietError6 (st.hostConfig c₀) st.tried4 st.tried6 st.q now p group)
+    | .reject6 now p group e' none | .completeReasmReject6 now _ p group e' none =>
+        told [] ∧ (Unrecognized6 e' → QuietError6 (e.seen (st.hostConfig c₀)) st.tried4 st.tried6 st.q now p group)
+    | .expireReasm4 _ _ owe => ∀ f ∈ owe, address.OnlySelf4 f.bytes
     | .icmp4 .. | .completeReasmIcmp4 .. | .handBack4 .. | .send4 .. | .send6 .. | .out .. | .advice .. => False
     | _ => told []
 
@@ -88,7 +95,7 @@ time of the event. If it ends no IPv4 reassembly, it may be the time of the last
 def OwedByRoute (c₀ : Config) (st st' : IpEvolvedState) (e : IpNativeRoutedEv) : Prop :=
   ∀ ev address, e.rule = some (ev, address) → ∀ more, st'.q.owed = st.q.owed ++ more → ∀ f ∈ more,
     ∃ now, (now = st.q.aged ∧ endsReasm4 ev = false ∨ ipNativeRoutedTime c₀ e = some now) ∧
-      OrderedFirstHopWithStatic (hostConfigTaking (st.hostConfig c₀) address) st.tried4 st.tried6 st.q.paths now
+      OrderedFirstHopWithStatic (e.seen (hostConfigTaking (st.hostConfig c₀) address)) st.tried4 st.tried6 st.q.paths now
         (if byteAt f.bytes 0 / 16 = 6 then key6 f.bytes else key4 f.bytes) f.nextHop
 
 /-- A step of the rules with its reason, whose messages go by their own routes. -/

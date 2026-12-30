@@ -1,7 +1,7 @@
 import FictionetLayerIp.Groups.Ip_configure6_loop
 import FictionetLayerIp.Groups.Ip_apply6
 import Library
-import IpLayer.Lemmas.NativeOwedReturn
+import IpLayer.Lemmas.Wire
 
 /-! # The stages of `Ip::apply6` and `Ip::configure6`
 

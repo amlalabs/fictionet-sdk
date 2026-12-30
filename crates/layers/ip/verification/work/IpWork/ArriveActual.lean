@@ -39,8 +39,8 @@ theorem Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASli
   (below : fictionet_interface_packets.ToIp (Slice Std.U8)) (N : Nat) (addressWork routerWork : Nat)
     (hAddress : ∀ st t report, Bounded (Ip.address6 memoryMemoryInst st t report) addressWork)
     (hRouter : ∀ st t report, Bounded (Ip.router6 memoryMemoryInst st t report) routerWork)
-    (hCap : ∀ q bytes, memoryMemoryInst.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref q =
-      ok bytes → ∀ j m, bytes.index_usize j = ok m → m.len.val ≤ N)
+    (hCap : ∀ a bytes, memoryMemoryInst.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref a =
+      ok bytes → bytes.length ≤ N)
     (hRead : ∀ a bytes, memoryMemoryInst.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref a =
       ok bytes → bytes.length ≤ N)
     (hMut : ∀ a bytes back, memoryMemoryInst.coreconvertAsMutSelf_ReassemblySliceU8Inst.as_mut a =

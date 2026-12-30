@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.Queue.Begun
 import IpLayer.Lemmas.Queue.Index
 import IpLayer.Lemmas.Queue.FragmentOctets
 import IpLayer.Lemmas.Queue.Rehop
@@ -10,9 +11,7 @@ import FictionetLayerIp.Groups.icmp_Icmp_reroute4_loop
 A Redirect changes the first hop of one IPv4 path (RFC 1122 3.2.2.2: "A host receiving a Redirect
 message MUST update its routing information accordingly."). `Icmp::reroute4 source destination tos
 gateway` sets the next hop of every owed message that is an IPv4 datagram from `source` to
-`destination` with TOS `tos`, and touches nothing else. `reroute4_spec` says that on `Owes`: the
-ring after it owes the same frames in the same order, those on the path with the gateway as next
-hop (`rerouteFrame`). -/
+`destination` with TOS `tos` and has not begun to leave, and touches nothing else. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue
@@ -242,6 +241,10 @@ theorem reroute_oneWay (k : PathKey) {gateway : List UInt8} (four : gateway.leng
         omega
     next => rfl
 
+/-- The message `m` goes by `gateway` when it is on the path `k`, unless it has begun to leave. -/
+noncomputable def rerouteMessage (k : PathKey) (gateway : List UInt8) (m : OwedMessage) : OwedMessage :=
+  if m.gone = 0 then { m with nextHop := reroutedHop k gateway m.toFrame } else m
+
 /-- The elements the loop has handled, and those still to handle. -/
 theorem list_after_step {α : Type} (l : List α) (r : α → α) (j : Nat) (hj : j < l.length) :
     (l.set j (r l[j])).take (j + 1) ++ ((l.set j (r l[j])).drop (j + 1)).map r = l.take j ++ (l.drop j).map r := by
@@ -257,11 +260,11 @@ theorem reroute4_loop_spec {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     (src dst : U32) (tos : U8) (gw : U32) (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (held : List OwedMessage)
     (j : Usize) (before : j.val ≤ q.len.val) (holds : Holds mem q held)
     (twice : q.count.val + q.count.val ≤ Usize.max) :
-    let way := reroutedHop ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ (natBytes 4 gw.val)
+    let move := rerouteMessage ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ (natBytes 4 gw.val)
     ∃ queue, icmp.Icmp.reroute4_loop mem q src dst tos gw j = ok (queue, q.bytes, q.count, q.size, q.start, q.len) ∧
       Holds mem { q with queue := queue }
-        (held.take j.val ++ (held.drop j.val).map fun m => { m with nextHop := way m.toFrame }) := by
-  intro way
+        (held.take j.val ++ (held.drop j.val).map move) := by
+  intro move
   have length := holds.held_len
   have most := holds.len_le
   induction left : q.len.val - j.val generalizing q held j with
@@ -284,68 +287,58 @@ theorem reroute4_loop_spec {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
       slices.byte_room place room r stored fits src dst tos
     obtain ⟨j', step, value⟩ := ok_of_spec (Usize.add_spec (x := j) (y := 1#usize) (by scalar_tac))
     have value : j'.val = j.val + 1 := value
-    have same := list_after_step held (fun m => { m with nextHop := way m.toFrame }) j.val there
-    rw [icmp.Icmp.reroute4_loop]
-    simp only [inside, ↓reduceIte, run, bind_ok, path]
-    cases on with
-    | false =>
-      have stays : way held[j.val].toFrame = held[j.val].nextHop :=
-        ite_eq_right (by rw [message]; exact fun yes => Bool.false_ne_true (decides.mpr yes))
+    have same := list_after_step held move j.val there
+    obtain ⟨r', read, value'⟩ := ok_of_spec (Slice.index_usize_spec ms place (room.trans_le slices.message_room))
+    have stored' := stored
+    rw [List.getElem?_eq_getElem (room.trans_le slices.message_room), Option.some.injEq, ← value'] at stored'
+    subst stored'
+    have passes (stays : move held[j.val] = held[j.val]) : ∃ queue,
+        icmp.Icmp.reroute4_loop mem q src dst tos gw j' = ok (queue, q.bytes, q.count, q.size, q.start, q.len) ∧
+          Holds mem { q with queue := queue } (held.take j.val ++ (held.drop j.val).map move) := by
       rw [stays, List.set_getElem_self, ← value] at same
-      simp only [Bool.false_eq_true, ↓reduceIte, step, bind_ok]
       rw [← same]
       exact ih q held j' (by omega) holds twice length most (by omega)
+    have gone : held[j.val].gone = r'.gone.val := congrArg OwedMessage.gone message
+    rw [icmp.Icmp.reroute4_loop]
+    simp only [inside, ↓reduceIte, run, bind_ok, slices.queue_ref, read]
+    by_cases whole : r'.gone = 0#usize
+    swap
+    · simp only [whole, ↓reduceIte, step, bind_ok]
+      exact passes (ite_eq_right fun none_ => whole (UScalar.eq_of_val_eq (gone.symm.trans none_)))
+    have moved : move held[j.val] = { held[j.val] with
+        nextHop := reroutedHop ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ (natBytes 4 gw.val) held[j.val].toFrame } :=
+      ite_eq_left (gone.trans (congrArg UScalar.val whole))
+    simp only [whole, ↓reduceIte, path, bind_ok]
+    cases on with
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte, step, bind_ok]
+      refine passes (moved.trans ?_)
+      rw [reroutedHop, ite_eq_right (by rw [message]; exact fun yes => Bool.false_ne_true (decides.mpr yes))]
     | true =>
-      have moves : way held[j.val].toFrame = natBytes 4 gw.val := ite_eq_left (by rw [message]; exact decides.mp rfl)
+      rw [reroutedHop, ite_eq_left (by rw [message]; exact decides.mp rfl)] at moved
       obtain ⟨-, octets⟩ := addrOf_v4 gw
-      have next : ({ held[j.val] with nextHop := way held[j.val].toFrame } : OwedMessage) =
-          messageAt { r with hop := .V4 (core.num.U32.to_be_bytes gw) } bs q.size.val place.val := by
-        rw [moves, message, messageAt, messageAt, frameAt, frameAt, octets]
-      have sound := (reroute_oneWay ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ (length_natBytes 4 gw.val)).sound
-        (holds.sound _ (List.getElem_mem there)) (Option.map_some ..)
+      have next : move held[j.val] =
+          messageAt { r' with hop := .V4 (core.num.U32.to_be_bytes gw) } bs q.size.val place.val := by
+        rw [moved, message, messageAt, messageAt, frameAt, frameAt, octets]
+      have sound : (move held[j.val]).Sound :=
+        (reroute_oneWay ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ (length_natBytes 4 gw.val)).sound
+          (holds.sound _ (List.getElem_mem there)) (by
+            rw [moved, OwedMessage.rehop, reroutedHop, ite_eq_left (by rw [message]; exact decides.mp rfl)]; rfl)
       obtain ⟨queue, write, holds⟩ := holds.set laws slices there at_
-        (r' := { r with hop := .V4 (core.num.U32.to_be_bytes gw) }) fits (next ▸ sound)
-      obtain ⟨r', read, value'⟩ := ok_of_spec (Slice.index_usize_spec ms place (room.trans_le slices.message_room))
-      rw [List.getElem?_eq_getElem (room.trans_le slices.message_room), Option.some.injEq, ← value'] at stored
-      subst stored
+        (r' := { r' with hop := .V4 (core.num.U32.to_be_bytes gw) }) fits (next ▸ sound) (fun later => by
+          have kept := holds.begun held[j.val]
+            (List.mem_iff_getElem.mpr ⟨j.val - 1, by simp; omega, by simp [show j.val - 1 + 1 = j.val by omega]⟩)
+          rwa [message] at kept)
       rw [← next] at holds
       obtain ⟨queue', loop, holds'⟩ := ih { q with queue := queue } _ j' (by simp only; omega) holds twice
         (by rw [List.length_set]; exact length) most (by simp only; omega)
       rw [value, same] at holds'
       refine ⟨queue', ?_, holds'⟩
-      simp only [↓reduceIte, slices.queue_ref, bind_ok, read, lift, step] at write ⊢
-      rw [write, bind_ok]
+      obtain ⟨⟨_, _⟩, opened, write⟩ := Library.bind_ok_inv write
+      obtain ⟨_, stored, write⟩ := Library.bind_ok_inv write
+      cases Library.ok_inj write
+      rw [whole] at stored
+      simp only [↓reduceIte, lift, opened, bind_ok, uncurry_apply_pair, step, stored]
       exact loop
-
-/-- What `Icmp.reroute4` leaves: the ring `q'`, owing every frame on the path rerouted. -/
-structure Reroute4Post
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (fs : List StackBoundary.Frame)
-    (src dst : U32) (tos : U8) (gw : U32) (q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
-  run : icmp.Icmp.reroute4 mem q src dst tos gw = ok q'
-  count_eq : q'.count = q.count
-  size_eq : q'.size = q.size
-  owes : Owes mem q' (fs.map
-    (rerouteFrame ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ (natBytes 4 gw.val)))
-
-/-- `Icmp::reroute4`: the ring owes the same frames in the same order, those on the path with the
-gateway as next hop. -/
-theorem reroute4_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ml : MemLaws mem)
-    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (fs : List StackBoundary.Frame)
-    (src dst : U32) (tos : U8) (gw : U32) (hO : Owes mem q fs)
-    (hadd : q.count.val + q.count.val ≤ Usize.max) :
-    ∃ q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6, Reroute4Post mem q fs src dst tos gw q' := by
-  obtain ⟨held, holds, rfl⟩ := hO
-  obtain ⟨queue, loop, moved⟩ := reroute4_loop_spec ml src dst tos gw q held 0#usize (Nat.zero_le _) holds hadd
-  refine ⟨{ q with queue := queue }, { run := ?_, count_eq := rfl, size_eq := rfl, owes := ⟨_, moved, ?_⟩ }⟩
-  · unfold icmp.Icmp.reroute4
-    simp only [loop, bind_ok, uncurry_apply_pair]
-  · have frames := (reroute_oneWay ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩
-      (length_natBytes 4 gw.val)).owed holds.sound
-    simp only [Option.map_some, List.filterMap_eq_map', ← rerouteFrame_eq] at frames
-    refine frames.trans (congrArg _ ?_)
-    unfold OwedMessage.rehop
-    simp
 
 end IpLayerReroute

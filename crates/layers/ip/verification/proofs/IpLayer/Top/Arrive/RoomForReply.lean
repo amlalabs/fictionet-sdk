@@ -141,7 +141,7 @@ private theorem fits_after_drop {hc : HostConfig} {t : Nat} {expiry : U64} {q be
     (room : RoomMade hc t expiry { before with owed := q.owed } drops before.owed (RingRefuses hc before ev))
     (refused : RingRefuses hc before ev) (f : StackBoundary.Frame) (rest : List StackBoundary.Frame) (head : q'.owed = f :: rest) :
     outgrown (q'.cfg6 hc) (countingAt t expiry q').paths f = false := by
-  have fits := (room.stops (.inr refused)).fits f rest
+  have fits := room.stops (.inr refused) f rest
   have done : q'.owed = before.owed ∧ q'.cfg6 hc = before.cfg6 hc ∧ q'.paths = before.paths := by
     rcases drops_of_refuses refused with ⟨k, rfl⟩ | ⟨k, rfl⟩
     · obtain ⟨facts⟩ := step_drop_reasm4_facts step

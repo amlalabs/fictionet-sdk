@@ -1,12 +1,12 @@
 import IpLayer.Lemmas.Queue.Front
+import IpLayer.Step.PrepareRan
 import IpLayer.Top.Routed.Expire
 import IpLayer.Top.Routed.SettleOwed
 import IpLayer.Top.WakeAfterCalls
 
 /-! # What IP waits for after `prepare`, on a host with any static routes
 
-`RoutedAt.prepare_waits`: after `prepare`, whatever it answered, `WaitsAfter` holds, and an answer is a message
-owed that no retry holds. -/
+`RoutedAt.prepare_waits`: after `prepare`, whatever it answered, `WaitsAfter` holds. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerExpire Machines
@@ -62,46 +62,29 @@ private theorem Inside.ticked {want eff : U64} {host next : Host M A4 A6 R4 R6 S
   exact ⟨⟨_, at_⟩, by dsimp only at value ⊢; omega, rfl,
     ticked.imp id fun _ => by dsimp only; omega⟩
 
-/-- **After `prepare`**, whatever it answered, each time IP waits for is after the clock, and an answer is a
-message owed that no retry holds. -/
+/-- **After `prepare`**, whatever it answered, each time IP waits for is after the clock. -/
 theorem RoutedAt.prepare_waits {st : IpEvolvedState} (at_ : RoutedAt mem c₀ h s st)
     (early : max (callNow now).val s.host.now.val < U64.max - 1)
     {o : Option (fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))}
     {s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem s now = ok (o, s')) :
-    ∃ q, WaitsAfter mem s' q now ∧ (o ≠ none → s'.retry = none ∧ q.owed ≠ []) := by
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare at run
-  rw [call_time_eq, bind_ok] at run
-  obtain ⟨want, woken, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, both, run⟩ := Library.bind_ok_inv run
-  obtain ⟨h0, timed, run⟩ := Library.bind_ok_inv run
-  obtain ⟨h2, aged, run⟩ := Library.bind_ok_inv run
-  obtain ⟨h3, settled, run⟩ := Library.bind_ok_inv run
-  obtain ⟨s1, expired, run⟩ := Library.bind_ok_inv run
-  obtain ⟨front, read, run⟩ := Library.bind_ok_inv run
-  -- The wake asked for.
-  have later : max (callNow now).val s.host.now.val < want.val := by
-    obtain ⟨_, post⟩ := prepare_want_wake_spec s.host.want_wake (callNow now) s.host.now
-    cases Library.ok_inj (post.run.symm.trans woken)
-    exact post.after_now early
+    WaitsAfter mem s' now := by
+  obtain ⟨want, h0, h2, h3, s1, ran⟩ := prepare_ran run
   have asked : RoutedAt mem c₀ h { s with host := { s.host with want_wake := want } } st :=
     at_.with_host (left := st.q.owed) (routedInv_frame at_.inv [.wantWake] [] (by ip_frame_same)
       (by ip_frame_same) (by routed_frame_rest)) rfl
   -- The clock, with static routes.
   have in0 : Inside mem c₀ h s now want h0 := by
-    split at timed
+    obtain ⟨_, timed⟩ | ⟨none_, rfl⟩ := ran.timed
     · have value := set_now_now_val mem _ _ _ timed
       rw [callNow_callNow] at value
       have at_ := asked.set_now timed
       rw [set_now_route_cache_eq] at timed
       cases Library.ok_inj timed
       exact ⟨⟨_, at_⟩, by dsimp only at value ⊢; omega, rfl, .inr (by dsimp only at value ⊢; omega)⟩
-    · rename_i none_
-      cases Library.ok_inj timed
-      cases Library.ok_inj both
-      exact ⟨⟨_, asked⟩, rfl, rfl,
-        .inl (asked.no_routes_iff.mp ((IpEffect.no_routes_iff _).mp (by simpa only [bne_iff_ne, ne_eq, not_not] using none_)))⟩
+    · exact ⟨⟨_, asked⟩, rfl, rfl, .inl (at_.no_routes_iff.mp none_)⟩
   have in2 : Inside mem c₀ h s now want h2 := by
+    have aged := ran.aged
     rw [IpLayerPmtu.path_mtu_clock_eq] at aged
     split at aged
     · obtain ⟨⟨_, _⟩, tick, aged⟩ := Library.bind_ok_inv aged
@@ -110,97 +93,39 @@ theorem RoutedAt.prepare_waits {st : IpEvolvedState} (at_ : RoutedAt mem c₀ h 
     · cases Library.ok_inj aged; exact in0
   -- The messages that no longer fit their paths.
   obtain ⟨⟨st3, at3⟩, clock3, want3, ticked3⟩ : Inside mem c₀ h s now want h3 := by
-    split at settled
+    obtain settled | rfl := ran.settled
     · obtain ⟨⟨_, at_⟩, clock, want, ticked⟩ := in2
       obtain ⟨_, at_, wantSame, from_, upTo⟩ := at_.settle_owed settled
       rw [callNow_callNow] at upTo
       exact ⟨⟨_, at_⟩, by dsimp only at from_ upTo; omega, wantSame.trans want,
         ticked.imp id (·.trans from_)⟩
-    · cases Library.ok_inj settled; exact in2
+    · exact in2
+  have later := ran.later early
   -- The reassemblies whose time has come.
-  obtain ⟨q, owes, clock1, want1, earliest, ⟨readable, routes⟩, held⟩ : ∃ q : Whole.State, Owes mem s1.host.icmp q.owed ∧
-      max (callNow now).val s1.host.now.val = max (callNow now).val s.host.now.val ∧ s1.host.want_wake = want ∧
-      max (callNow now).val s.host.now.val < s1.reasm.earliest.val ∧
-      (IpEffect.RoutesReadable mem s1.host ∧ max (callNow now).val s1.host.now.val < IpEffect.routeEnd mem s1.host) ∧
-      s1.retry = s.retry := by
-    split at expired
-    · obtain ⟨eff, picked, expired⟩ := Library.bind_ok_inv expired
-      obtain ⟨_, wake, expired⟩ := Library.bind_ok_inv expired
-      cases Library.ok_inj wake
-      have value := later_clock_val picked
-      split at expired
-      · have same : callNow eff = eff := UScalar.eq_of_val_eq (by rw [callNow_val]; omega)
-        obtain ⟨_, _, st', ran, post⟩ := expire_routed at3 eff (by rw [same]; dsimp only; omega)
-        cases Library.ok_inj (ran.symm.trans expired)
-        rw [same] at post
-        obtain ⟨clock1, clocked⟩ : max (callNow now).val s1.host.now.val = max (callNow now).val s.host.now.val ∧
-            ((h.routes4 = [] ∧ h.routes6 = []) ∨ (callNow now).val ≤ s1.host.now.val) := by
-          obtain ⟨_, rfl⟩ | ⟨_, clock⟩ := post.idle
-          · exact ⟨clock3, ticked3⟩
-          · rw [clock]; omega
-        refine ⟨st'.q, post.at_.inv.owed, clock1, by rw [post.host]; exact want3,
-          by have := post.earliest (by omega); omega,
-          post.at_.routes_later clocked (by omega), post.deferral.2⟩
-      · rename_i due
-        have due : ¬ s.reasm.earliest.val ≤ eff.val := due
-        cases Library.ok_inj expired
-        exact ⟨st3.q, at3.inv.owed, clock3, want3, by dsimp only; omega, at3.routes_later ticked3 (by dsimp only; omega), rfl⟩
-    · rename_i none_
-      cases Library.ok_inj expired
-      refine ⟨st3.q, at3.inv.owed, clock3, want3, ?_, at3.routes_later ticked3 (by dsimp only; omega), rfl⟩
-      have none_ : s.reasm.earliest = core.num.U64.MAX := by simpa only [bne_iff_ne, ne_eq, not_not] using none_
-      have most : core.num.U64.MAX.val = U64.max := by simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
+  suffices WaitsAfter mem s1 now by
+    obtain ⟨want, reassembly, readable, routes⟩ := this
+    rw [← ran.host] at want reassembly readable routes
+    exact ⟨want, ran.reasm ▸ reassembly, readable, routes⟩
+  obtain ⟨eff, value, _, expired⟩ | ⟨rfl, later1⟩ := ran.ended
+  · have same : callNow eff = eff := UScalar.eq_of_val_eq (by rw [callNow_val]; omega)
+    obtain ⟨_, _, st', run, post⟩ := expire_routed at3 eff (by rw [same]; dsimp only; omega)
+    cases Library.ok_inj (run.symm.trans expired)
+    rw [same] at post
+    obtain ⟨clock1, clocked⟩ : max (callNow now).val s1.host.now.val = max (callNow now).val s.host.now.val ∧
+        ((h.routes4 = [] ∧ h.routes6 = []) ∨ (callNow now).val ≤ s1.host.now.val) := by
+      obtain ⟨_, rfl⟩ | ⟨_, clock⟩ := post.idle
+      · exact ⟨clock3, ticked3⟩
+      · rw [clock]; omega
+    have ⟨readable, routes⟩ := post.at_.routes_later clocked (by omega)
+    exact ⟨by rw [clock1, post.host]; dsimp only; rw [want3]; exact later,
+      by have := post.earliest (by omega); omega, readable, routes⟩
+  · have ⟨readable, routes⟩ := at3.routes_later ticked3 (by dsimp only; omega)
+    refine ⟨by dsimp only; rw [clock3, want3]; exact later, ?_, readable, routes⟩
+    obtain none_ | later1 := later1
+    · have most : core.num.U64.MAX.val = U64.max := by simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
       dsimp only
       rw [none_, most]
       omega
-  -- The answer.
-  have waits {next : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (host : next.host = s1.host) (reasm : next.reasm = s1.reasm)
-      (retry : ∀ unit hop retry, front = some unit → next.retry = some (hop, retry) →
-        addrOf hop = addrOf unit.requested.next_hop ∧ RetryPending next now retry) : WaitsAfter mem next q now := {
-    owes := host ▸ owes
-    want := by rw [host, clock1, want1]; exact later
-    reassembly := by rw [host, reasm, clock1]; exact earliest
-    readable := host ▸ readable
-    routes := host ▸ routes
-    retry := fun unit hop retry_ first => retry unit hop retry_ (Library.ok_inj (read.symm.trans (host ▸ first))) }
-  cases front with
-  | none => cases Library.ok_inj run; exact ⟨q, waits rfl rfl nofun, fun some_ => (some_ rfl).elim⟩
-  | some unit =>
-    have some_ : q.owed ≠ [] := fun nil => by
-      obtain ⟨_, first, empty, _⟩ := front_spec mem _ _ owes
-      cases (Library.ok_inj (read.symm.trans first)).trans (empty nil)
-    obtain ⟨eff, clock, run⟩ := Library.bind_ok_inv run
-    have value : eff.val = max (callNow now).val s1.host.now.val := by
-      rw [← Library.ok_inj clock, core.cmp.impls.OrdU64.max_val]
-    cases kept : s1.retry with
-    | none =>
-      simp only [kept] at run
-      split at run <;> cases Library.ok_inj run <;>
-        exact ⟨q, waits rfl rfl fun _ _ _ _ held => (by rw [kept] at held; cases held), fun _ => ⟨kept, some_⟩⟩
-    | some waiting =>
-      obtain ⟨hop, retry⟩ := waiting
-      simp only [kept, Std.uncurry_apply_pair, IpLayerDropTo.same_hop_spec, bind_ok, decide_eq_true_eq,
-        IpEffect.ip_unblocked_effect] at run
-      have offered := waits (next := { s1 with deferred_at := core.num.U64.MAX, retry := none }) rfl rfl nofun
-      have waiting (same : addrOf hop = addrOf unit.requested.next_hop) (pending : RetryPending s1 now retry) :
-          WaitsAfter mem s1 q now := waits rfl rfl fun _ _ _ first held => by
-        cases first
-        cases kept.symm.trans held
-        exact ⟨same, pending⟩
-      split at run
-      · rename_i same
-        cases retry with
-        | At target =>
-          dsimp only at run
-          split at run
-          · cases Library.ok_inj run
-            exact ⟨q, offered, fun _ => ⟨rfl, some_⟩⟩
-          · rename_i ahead
-            have pending : max _ _ < target.val := value ▸ Nat.lt_of_not_le ahead
-            cases Library.ok_inj run
-            exact ⟨q, waiting same pending, fun some_ => (some_ rfl).elim⟩
-        | OnLowerProgress => cases Library.ok_inj run; exact ⟨q, waiting same trivial, fun some_ => (some_ rfl).elim⟩
-      · cases Library.ok_inj run
-        exact ⟨q, offered, fun _ => ⟨rfl, some_⟩⟩
+    · exact later1
 
 end IpLayerTop

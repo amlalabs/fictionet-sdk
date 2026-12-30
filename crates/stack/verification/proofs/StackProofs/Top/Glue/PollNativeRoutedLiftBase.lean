@@ -7,6 +7,7 @@ import StackProofs.Top.Glue.PollEntryIpNativeMinMtuOps
 import StackProofs.Top.Glue.PollStaticRouteCacheIsolation
 import StackProofs.Top.Glue.PollEntryIpTimeoutRuns
 import IpLayer.Top.Runs.EndOwes4
+import IpLayer.Top.Runs.OwnClock
 import IpLayer.Top.Routed.PathsHop
 import IpLayer.Top.Runs.QuietEnd4
 
@@ -84,60 +85,24 @@ theorem ipEvolvedStep_imp_routed {c₀ : Config}
     (h : IpEvolvedStep c₀ st ev st') (other : ev.endsReasm4 = false) :
     IpNativeRoutedStep c₀ st (.evolved ev) st' := ⟨h, IpEvolvedEv.noEnd4 other⟩
 
-/-- Every `IpNativeRoutedStep` preserves `IpNativeStaticRoutes6Clean` (assuming
-`IpNativeRoutes6CacheCleanStep` on `.evolved` steps). In particular,
-`.orderedExpire4` and `.routedRedirect4` unconditionally preserve IPv6 route-cache
-cleanliness without any extra step assumption. -/
-theorem ipNativeRoutedStep_preserves_routes6Clean
-    {c₀ : Config}
-    {st st' : IpEvolvedState} {ev : IpNativeRoutedEv}
-    (hStep : IpNativeRoutedStep c₀ st ev st')
-    (hClean : IpNativeStaticRoutes6Clean st.routes6 st.q.paths)
-    (hEvolvedClean : ∀ e, ev = .evolved e → IpNativeRoutes6CacheCleanStep st e st') :
+/-- An IPv4 Redirect leaves the IPv6 routes of the cache clean. -/
+theorem routedRedirect4_routes6Clean {c₀ : Config} {st st' : IpEvolvedState} {now : Nat} {k : Option Key}
+    {p : List UInt8} {link : StackBoundary.LinkCast} {act : Icmp4Action} {sg : Option U32} {taken : RedirectTaking}
+    (step : IpNativeRoutedStep c₀ st (.routedRedirect4 now k p link act sg taken) st')
+    (clean : IpNativeStaticRoutes6Clean st.routes6 st.q.paths) :
     IpNativeStaticRoutes6Clean st'.routes6 st'.q.paths := by
-  cases ev with
-  | evolved e => exact ipEvolvedStep_preserves_routes6Clean hClean hStep.1 (hEvolvedClean e rfl)
-  | orderedExpire4 now k owe =>
-    obtain ⟨_, _, _, _, _, _, hst'⟩ := hStep; rw [hst']; exact hClean
-  | routedRedirect4 now k p link act sg taken =>
-    cases k with
-    | none =>
-      obtain ⟨_, _, _, _, _, paths', owed', _, _, hv6, hst'⟩ := hStep
-      rw [hst']; exact hClean.of_subset_routes fun e hm =>
-        by cases h6 : e.key.ipv6 with | false => exact Or.inr rfl | true => exact Or.inl (hv6 e hm h6)
-    | some k0 =>
-      obtain ⟨_, _, _, _, _, paths', owed', _, _, _, _, _, _, _, _, _, _, _, _, _, _, hv6, hst'⟩ := hStep
-      rw [hst']; exact hClean.of_subset_routes fun e hm =>
-        by cases h6 : e.key.ipv6 with | false => exact Or.inr rfl | true => exact Or.inl (hv6 e hm h6)
-
-/-- Along any `IpNativeRoutedRuns` whose `.evolved` steps satisfy
-`IpNativeRoutes6CacheCleanStep`, `IpNativeStaticRoutes6Clean` holds at the end. -/
-theorem ipNativeRoutedRuns_routes6Clean
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {l : List IpNativeRoutedEv} {st : IpEvolvedState}
-    (hRun : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ l st)
-    (hAll : ∀ pre e st0 st1,
-      IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ pre st0 →
-      IpNativeRoutedStep c₀ st0 (.evolved e) st1 →
-      (∃ post, l = pre ++ .evolved e :: post) →
-      IpNativeRoutes6CacheCleanStep st0 e st1) :
-    IpNativeStaticRoutes6Clean st.routes6 st.q.paths := by
-  induction hRun with
-  | nil hStart =>
-    obtain ⟨_, _, _, _, hr6, _⟩ := hStart
-    rw [hr6]; exact IpNativeStaticRoutes6Clean.of_empty _
-  | snoc hPre hStep ih =>
-    rename_i es qa qb e
-    have hCleanA : IpNativeStaticRoutes6Clean qa.routes6 qa.q.paths :=
-      ih fun pre ev st0 st1 hp hs ⟨post, heq⟩ =>
-        hAll pre ev st0 st1 hp hs ⟨post ++ [e], by simp [heq, List.append_assoc]⟩
-    exact ipNativeRoutedStep_preserves_routes6Clean hStep hCleanA fun ev hev =>
-      hAll es ev qa qb hPre (hev ▸ hStep) ⟨[], by rw [hev]⟩
+  have kept {paths : HostPaths} (six : ∀ e ∈ paths.routes, e.key.ipv6 = true → e ∈ st.q.paths.routes) :
+      IpNativeStaticRoutes6Clean st.routes6 paths :=
+    clean.of_subset_routes fun e member => by
+      cases is : e.key.ipv6 with
+      | false => exact .inr rfl
+      | true => exact .inl (six e member is)
+  cases k with
+  | none => obtain ⟨_, _, _, _, _, _, _, _, _, six, rfl⟩ := step; exact kept six
+  | some => obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, six, rfl⟩ := step; exact kept six
 
 end RoutedLiftBase
 
 #print axioms ipEvolvedStep_imp_routed
-#print axioms ipNativeRoutedStep_preserves_routes6Clean
-#print axioms ipNativeRoutedRuns_routes6Clean
 
 end StackGlue.Poll

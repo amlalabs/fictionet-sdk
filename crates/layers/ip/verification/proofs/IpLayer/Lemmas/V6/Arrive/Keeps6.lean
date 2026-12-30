@@ -224,7 +224,7 @@ theorem Takes6.settles (takes : Takes6 host q t p group position field k entry) 
   | true =>
     obtain ⟨headed, known, all⟩ := iff_.mp rfl
     obtain ⟨z, finished, bytes⟩ := reasm_complete_rfc matches_ gathering inv.wf.dataMaxAligned
-      (Nat.le_trans (Nat.mul_le_mul_right _ inside) slices.memory_fit) headed known (fits known) all
+      (Nat.le_trans (Nat.mul_le_mul_right _ inside) (Nat.le_of_add_right_le slices.memory_fit)) headed known (fits known) all
     obtain ⟨base, old⟩ := had ⟨_, z, finished⟩
     have hany : (q.reasm.any fun e => decide (e.1 = k)) = true :=
       List.any_eq_true.mpr ⟨(k, base), old, by simp⟩

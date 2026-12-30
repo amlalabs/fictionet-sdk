@@ -24,6 +24,8 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
+variable {apart : Prop}
+
 section UnifiedPrepareFull
 
 variable {im : IpMemory}
@@ -66,10 +68,10 @@ theorem ipNativeUnifiedAt_prepare_spec_quiet
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (hClk : s.host.now.val ≤ callTime now) :
     let m := ipTakes im
-    let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
+    let r := ipOwnClockRfc c₀ e4₀ g4 g6 six₀
     ∃ o s' es st', m.LayerInst.prepare s now = ok (o, s') ∧
       IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ es) h st' ∧
-      (∀ e ∈ es, IpEvQuiet e) ∧
+      (∀ e ∈ es, IpEvQuiet apart e) ∧
       AccountedRun c₀ st es st' ∧ r.At (r.clock l now) es ∧
       (∀ hd, o = some hd →
         OnTime r l es (r.clock l now) (r.clock l now) ∧
@@ -90,13 +92,15 @@ theorem ipNativeUnifiedAt_prepare_spec_quiet
   obtain ⟨o, s3, E, st2, ran, sp⟩ := atSt.routedAt.prepares (now := now) (by rw [callNow_val]; exact hClk)
   obtain ⟨es, st_fin, hAtFin, hQuiet_es, hTimer, -, hAt_es, hFinOwed, hFinReasm⟩ :=
     atSt.timed_tail hClk (.of (IpLayerTop.prepare_reads StackDriven.ipMem_laws ran)) sp.toReadied
-  have hOnTime0 : OnTime r l es (r.clock l now) (r.clock l now) := atSt.onTime hAtFin hAt_es
+  have hOnTime0 : OnTime r l es (r.clock l now) (r.clock l now) :=
+    atSt.onTime hAtFin (ipOwnClock_at_outside (fun e inside => (hQuiet_es e inside).2.1) hAt_es)
   refine ⟨o, s3, es, st_fin, ran, hAtFin, hQuiet_es, hTimer, hAt_es,
     fun _ _ => ⟨hOnTime0, hAtFin.preparedFrameFits (hFinOwed ▸ sp.fits)⟩, ?_⟩
   · intro _
     refine ⟨fun hrec => ?_, fun _ => ⟨fun _ _ _ hdue => hdue, fun w hw_ok hw_max hrec => ?_⟩⟩
-    · obtain ⟨_, _, _, finished⟩ := hOnTime0 hrec
-      refine ipNativeRouted_recoverable_of_not_overdue hAtFin.floor hAtFin.runs (.of_finishes finished) hAtFin.inv.heldNone
+    · obtain ⟨_, _, _, finished⟩ := ipOwnClock_recoverable.1 (hOnTime0 hrec)
+      refine ipOwnClock_recoverable.2 <| ipNativeRouted_recoverable_of_not_overdue hAtFin.floor hAtFin.runs (.of_finishes finished)
+          hAtFin.inv.heldNone
         (hAtFin.inv.owedFits hMtu) (r.clock l now + 1) ?_
       rintro ⟨k0, r0, hm0, _, hlt0⟩
       have hnd := sp.none_due (k0, r0) (by rw [← hFinReasm]; exact hm0)
@@ -107,7 +111,7 @@ theorem ipNativeUnifiedAt_prepare_spec_quiet
       rw [hw_ok, Result.ok.injEq] at hw0_ok; subst hw0_ok
       show QuietEnd true m s3 (r.Finished (l ++ es))
       by_cases hnil_q : st_fin.q.owed = []
-      · obtain ⟨_, _, _, finished⟩ := hrec
+      · obtain ⟨_, _, _, finished⟩ := ipOwnClock_recoverable.1 hrec
         exact Or.inl (hAtFin.runs.finished (.of_finishes finished) hnil_q (hwk.max_idle hnil_q hw_max).1
           hAtFin.inv.heldNone)
       · have hpos : 0 < U64.max := by simp [U64.max, U64.numBits]
@@ -132,12 +136,12 @@ theorem ipNativeUnifiedRel_prepare_spec_quiet
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState im} {l₀ l : List IpNativeRoutedEv} {h : List IpEv}
     (now : U64)
-    (rel : IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h)
+    (rel : IpQuietFrom apart (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h)
     (clock : s.host.now.val ≤ callTime now) :
     let m := ipTakes im
-    let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
+    let r := ipOwnClockRfc c₀ e4₀ g4 g6 six₀
     ∃ o s' es, m.LayerInst.prepare s now = ok (o, s') ∧
-      IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s' (l ++ es) h ∧
+      IpQuietFrom apart (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s' (l ++ es) h ∧
       r.At (r.clock l now) es ∧
       (∀ hd, o = some hd →
         OnTime r l es (r.clock l now) (r.clock l now) ∧

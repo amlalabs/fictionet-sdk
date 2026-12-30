@@ -68,7 +68,8 @@ theorem bare_ip_loopback_told_emit {im : IpMemory} {s : ifaceOn! lm im} {stamp :
       (packet : Ipv4Datagram),
       iface.InterfaceOf.poll lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpMemory s stamp ⟨[], none⟩ queued =
         ok (.SocketStateChanged, next, ⟨[frame], none⟩, emitted) ∧
-      LoopbackReady next stamp ∧ next.stack.config_gen = s.stack.config_gen ∧ next.stack.last_now = s.stack.last_now ∧
+      LoopbackReady next stamp ∧ next.local_turns = 0#u8 ∧ next.stack.config_gen = s.stack.config_gen ∧ next.stack.last_now =
+          s.stack.last_now ∧
       LoopbackFrame portA portB data frame packet ∧ LoopbackEmitted s queued emitted rowA sender rowB := by
   let set : AppVecSockets := { clockedSockets queued s.stack.last_now s.clockMicros with udp_quiet := false }
   have len : m.len.val = data.length := congrArg UScalar.val sent.len
@@ -88,15 +89,20 @@ theorem bare_ip_loopback_told_emit {im : IpMemory} {s : ifaceOn! lm im} {stamp :
     (by change queued.tcp.host.reports_owed = false; rw [sent.tcp]; exact sent.idle.tcpReports)
     tcpIdle.deferred ready.lower.noNotices ready.lower.linkLater ready.sixCurrent
   obtain ⟨size, sized_, prepare⟩ := bare_ip_loopback_udp_prepare s.stack.last_now lone own sendable portA none .Want sent.entry sent.remote (by omega)
-  obtain ⟨total, whole, plan⟩ := bare_ip_loopback_udp_plan s.stack queued.udp.udp ip size (by omega) prepare
+  obtain ⟨total, whole, plan⟩ := bare_ip_loopback_udp_plan s.stack queued.udp.udp ip ready.medium size (by omega) prepare
   obtain ⟨next, out, sender, frame, packet, step, rows, drained, row, entries, generation, udp, rfl, frameSize, framing,
     ihl, _, _, mf, offset, proto, src, dst, payload, _, wire, _⟩ :=
-    bare_ip_loopback_udp_step_sent s set stamp rowA rowB m met pay size total ip plan sent.rows lone own portA
+    bare_ip_loopback_udp_step_sent { s with local_turns := 0#u8 } set stamp rowA rowB m met pay size total ip plan sent.rows lone
+        own portA
       sent.entry sent.remote sized_ (by omega) whole
   have waiting := bare_ip_loopback_udp_waiting set rowA rowB sent.rows count
     (by change 0 < rowA.tx.len.val; simp [sent.view.len])
-  have egress := bare_ip_loopback_egress_sends_one s _ set out stamp frame
-    ready.lower ready.turn (by exact ready.lower.lookups) { tcpIdle with }
+  have loopback : s.stack.ip.host.config.loopback = true := by rw [ip.config]; rfl
+  have egress := bare_ip_loopback_egress_sends_one { s with local_turns := 0#u8 } _ set out stamp frame
+    ready.lower ready.turn (by exact ready.lower.lookups)
+    (StackEffect.Tx.turns_back_loopback loopback ready.medium)
+    (by exact StackEffect.Tx.turns_back_loopback loopback ready.medium)
+    { tcpIdle with }
     (by change queued.tcp.due_at = _; rw [sent.tcp]) (by change queued.tcp.input = _; rw [sent.tcp]) noError waiting step
     (bare_ip_loopback_empty_udp_step _ out stamp _ sender rowB rows drained sent.idleB (by rw [udp]; exact noDeferred)
       (by rw [udp]))
@@ -104,8 +110,9 @@ theorem bare_ip_loopback_told_emit {im : IpMemory} {s : ifaceOn! lm im} {stamp :
   have finish := bare_ip_loopback_finish_sent s _ set out stamp frame
     (by change queued.tcp.pending = _; rw [sent.tcp]; exact sent.idle.tcpFacade.1)
     (by change queued.tcp.room_given = _; rw [sent.tcp]; exact sent.idle.tcpFacade.2)
-    (by change queued.tcp.host.reports_owed = false; rw [sent.tcp]; exact sent.idle.tcpReports) tcpIdle.deferred egress
-  refine ⟨_, _, sender, frame, packet, Eq.trans ?_ finish, ?_, rfl, rfl, ?_,
+    (by change queued.tcp.host.reports_owed = false; rw [sent.tcp]; exact sent.idle.tcpReports) tcpIdle.deferred
+    (by change queued.tcp.due_at = _; rw [sent.tcp]) egress
+  refine ⟨_, _, sender, frame, packet, Eq.trans ?_ finish, ?_, rfl, rfl, rfl, ?_,
     { tcp := rfl, noError := by change out.udp.udp.send_error = none; rw [udp]; exact noError
       entries, generation := generation.trans sent.generation, rows, row, drained }⟩
   · rw [bare_ip_loopback_told_poll s queued stamp ready.now ready.unchanged ready.medium sent.generation]

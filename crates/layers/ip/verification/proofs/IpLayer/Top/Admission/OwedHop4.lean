@@ -30,19 +30,21 @@ structure DefaultRoutes4 (st : IpEvolvedState) : Prop where
 
 variable {c₀ : Config} {st : IpEvolvedState} {address : TakenAddress} {clock : U64} {bytes hop : List UInt8}
 
-/-- **While no Redirect was taken, a first hop of a datagram from an address the host holds is `IpEvolvedState.hop4`.** -/
+/-- **While no Redirect was taken, a first hop of a datagram that is neither from the address the host takes in nor to it
+is `IpEvolvedState.hop4`.** -/
 theorem OrderedFirstHopWithStatic.hop4
     (first : OrderedFirstHopWithStatic (hostConfigTaking (st.hostConfig c₀) address) st.tried4 st.tried6 st.q.paths
       clock.val (Whole.key4 bytes) hop)
     (long : 20 ≤ bytes.length) (routes : DefaultRoutes4 st)
-    (own : address.names4 (natBytes 4 (wireSource4 bytes).val) = false) :
+    (own : address.names4 (natBytes 4 (wireSource4 bytes).val) = false)
+    (away : address.names4 (natBytes 4 (wireDestination4 bytes).val) = false) :
     ∃ next, st.hop4 c₀ clock bytes = some next ∧ hop = natBytes 4 next.val := by
   rw [key4_words long] at first
   have near : direct4 (hostConfigTaking (st.hostConfig c₀) address) (natBytes 4 (wireSource4 bytes).val)
       (natBytes 4 (wireDestination4 bytes).val) = direct4 (hostOf { c₀ with gateway4 := st.gateway4 } st.addrs4 ⟨[], []⟩ [] [])
         (natBytes 4 (wireSource4 bytes).val) (natBytes 4 (wireDestination4 bytes).val) := by
     unfold direct4 connected4 sameNet4
-    simp only [hostConfigTaking, own, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
+    simp only [hostConfigTaking, own, away, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
     rfl
   have router {gateway : U32} (far : direct4 (hostOf { c₀ with gateway4 := st.gateway4 } st.addrs4 ⟨[], []⟩ [] [])
         (natBytes 4 (wireSource4 bytes).val) (natBytes 4 (wireDestination4 bytes).val) = false)

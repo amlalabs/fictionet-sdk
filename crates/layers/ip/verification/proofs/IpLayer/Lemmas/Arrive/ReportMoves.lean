@@ -39,7 +39,7 @@ theorem ip_unreachable_moves {hop : fictionet_core.addresses.Address}
   obtain ⟨_, -, rfl⟩ := IpLayerDropTo.unreachable_ran ran
   unfold IpLayerDropTo.gaveUp
   dsimp only
-  refine .of_host ⟨rfl, Nat.le_refl _, Nat.le_max_left _ _, .inl ⟨rfl, rfl⟩, rfl, ?_, .inl rfl⟩ rfl
+  refine .of_host ⟨rfl, Nat.le_refl _, Nat.le_max_left _ _, .inl ⟨rfl, rfl⟩, rfl, rfl, ?_, .inl rfl⟩ rfl
     (by unfold DeferralKept; split <;> [exact .inr ⟨rfl, rfl⟩; exact .inl ⟨rfl, rfl⟩])
   rw [IpLayerDropTo.redirOf_past]
   unfold IpLayerDropTo.redirectPast
@@ -57,8 +57,8 @@ theorem ip_silence_moves {silent : Bool} {hop : fictionet_core.addresses.Address
     refine .before (.of_host (b := { ip with host := _ }) (host_set_now_moves clock) rfl) ⟨.of_host ?_ rfl, ?_⟩ <;>
       dsimp only at moved ⊢ <;> rw [moved.host]
     swap; · exact ⟨rfl, rfl⟩
-    exact ⟨rfl, le_rfl, Nat.le_max_left _ _, moved.last6.imp_left fun kept => Prod.mk.inj (Prod.mk.inj kept).2, rfl, .inl rfl,
-      .inl rfl⟩
+    exact ⟨rfl, le_rfl, Nat.le_max_left _ _, moved.last6.imp_left fun kept => Prod.mk.inj (Prod.mk.inj kept).2, rfl, rfl,
+      .inl rfl, .inl rfl⟩
   · cases Library.ok_inj ran; exact (IpMoves.refl _).link
 
 /-- Progress of the link leaves the host as the moves before it did. -/

@@ -90,7 +90,8 @@ structure Echoed6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Con
         (wire p.val) offset.val act owe
       fragmented q.paths fragments q.pmtu6Slots
   alone : ∀ protocol message, act ≠ .toUpperLayer protocol message
-  sent : ∀ f ∈ owe, f.bytes.length ≤ c.mtu.val ∧ Goes6 e6 (router6 c r6 header.source s.host.now) header.source f
+  sent : ∀ f ∈ owe, f.bytes.length ≤ c.mtu.val ∧ Goes6 (hop6Of (router6 c r6 header.source s.host.now) e6 header.source)
+      header.source f
   silent : let cfg := hostConfigTaking (hostOf c e4 e6 g4 g6) taken
     EchoAsked6 cfg r6 q (wire p.val) offset.val →
       (owe = [] ↔ EchoDrop6 cfg q (∃ hop, OrderedFirstHopWithStatic cfg r4 r6 q.paths s.host.now.val
@@ -239,11 +240,12 @@ theorem v6_echo_told (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
     v6_echo_sends mem s.host header offset echo p (by have := message.limit; omega) message.inside outside_ source.run
   let empty : Slice U8 := Array.to_slice (Std.Array.empty U8)
   have nothing : empty.length = 0 := rfl
-  obtain ⟨host, owe, sent⟩ := v6_send_spec_3 mem c e6 (router6 c r6 header.source s.host.now) s.host q inv.memLaws
+  obtain ⟨host, owe, sent⟩ := v6_send_spec_3 mem c (hop6Of (router6 c r6 header.source s.host.now) e6 header.source) s.host q.owed
+      inv.memLaws
     inv.cfgEq inv.owed inv.icmpCountHalf header.source own (inv.next_hop6 _)
     (.V6EchoReply echo) (.echoReply 0 echo.identifier.bv echo.sequence.bv (wire data.val)) data empty empty
     (by have := message.after; have := header.end.hBounds; rw [nothing]; scalar_tac) limited (by omega)
-    (by simp [empty, Std.Array.empty, Array.to_slice])
+    (by simp [empty, Std.Array.empty, Array.to_slice]) nofun
   have run := run host sent.send_ok
   have carried : wire data.val = m.drop 8 := by
     rw [data_]
@@ -273,7 +275,7 @@ theorem v6_echo_told (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
   have room_ (cfg : HostConfig) : room6 cfg q = min s.reasm.data_max.val 65535 := by rw [room6, inv.reassemblyData4]; rfl
   cases owe with
   | some message_ =>
-    have sent_ : V6SentMessage _ _ _ _ _ _ _ _ _ _ _ _ message_ := sent.outcome
+    have sent_ : V6SentMessage _ _ _ _ _ _ _ _ _ _ _ message_ := sent.outcome
     have frame := sent_.frame
     have fits := sent.fits message_ rfl
     rw [nothing] at fits
@@ -285,7 +287,7 @@ theorem v6_echo_told (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
     obtain ⟨identification, carries, counts⟩ := sent_.carries (cfg := q.cfg6 cfg) wide inv.counts6 s.host.now.val
     refine made (act := .reply message_.bytes) owes counts (fun none_ => absurd none_ some_)
       (fun _ => allowed (.inl ⟨_, rfl, reply_for source (fun _ => rfl) zero one
-        outside means (packet.encodes _) frame.src_eq frame.goes.destination packet.src_eq packet.dst_eq packet.tail_eq
+        outside means (packet.encodes _) frame.src_eq frame.goes.destination packet.src_eq packet.dst_eq packet.tail
         packet.body_encodes, .inr ⟨identification, ?_, ?_, counts.counted (hostOf_mdl_pos c e4 e6 g4 g6)⟩⟩)) nofun
       (fun f member => ?_) fun asked => iff_of_false some_ ?_
     · rwa [limitOf _ frame.goes.length_ge frame.src_eq frame.goes.destination frame.goes.traffic_class]

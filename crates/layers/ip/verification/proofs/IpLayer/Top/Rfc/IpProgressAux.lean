@@ -47,15 +47,13 @@ used when the queue is empty or waits for lower progress. -/
 def frontDeadline (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : U64 :=
   if s.host.icmp.len = 0#usize then core.num.U64.MAX else IpEffect.wakeRetryAt s.deferred_at (s.retry.map Prod.snd)
 
+/-- Where the first message waits, IP's own timers are its wake, its reassemblies and the wait of that message, which is
+not over. -/
 theorem wake_after_prepare
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now w : U64)
-    (owed : Owes mem s.host.icmp q.owed)
-    (deferred : q.owed ≠ [] → DeferredNow s now)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now w : U64) {front}
+    (read : icmp.Icmp.front mem s.host.icmp = ok front) (waits : ∀ unit, front = some unit → FrontWaits s now unit)
     (clock : max (Machines.callNow now).val s.host.now.val < U64.max - 1)
-    (retryWait : ∀ hd hop retry,
-      icmp.Icmp.front mem s.host.icmp = ok (some hd) → s.retry = some (hop, retry) →
-        addrOf hop = addrOf hd.requested.next_hop ∧ RetryPending s now retry)
     (run : IpEffect.ipWake mem s = ok w) :
     w.val = min s.host.want_wake.val (min s.reasm.earliest.val (frontDeadline s).val) ∧
     max (Machines.callNow now).val s.host.now.val < (frontDeadline s).val := by
@@ -74,39 +72,35 @@ theorem wake_after_prepare
       omega
   · unfold IpEffect.ipWake at run
     simp only [empty, ↓reduceIte, frontDeadline] at run ⊢
-    have nonempty : q.owed ≠ [] := fun nil => empty (UScalar.eq_of_val_eq (owed.nil_iff.mp nil))
+    obtain _ | unit := front
+    · exact (empty (UScalar.eq_of_val_eq (front_none_len read))).elim
+    have waits := waits unit rfl
+    unfold FrontWaits at waits
     cases retryNow : s.retry with
     | none =>
-      have blocked : s.deferred_at.val = max (Machines.callNow now).val s.host.now.val := by
-        simpa [DeferredNow, retryNow] using deferred nonempty
+      simp only [retryNow] at waits
       have valid : ¬ (s.deferred_at = core.num.U64.MAX ∨ s.deferred_at < s.host.now) := by
         rw [not_or]
         refine ⟨?_, by scalar_tac⟩
         intro eq
-        rw [eq, maxVal] at blocked
+        rw [eq, maxVal] at waits
         omega
       simp only [retryNow, valid, ↓reduceIte, Option.map_none] at run ⊢
       refine ⟨IpEffect.wake_at_value s _ w run, ?_⟩
-      rw [wake_after_deferral_val _ (by omega), blocked]
+      rw [wake_after_deferral_val _ (by omega), waits]
       omega
     | some current =>
       obtain ⟨hop, retry⟩ := current
-      obtain ⟨front, frontRun, _, frontSome⟩ := front_spec mem s.host.icmp q.owed owed
-      cases eqOwed : q.owed with
-      | nil => exact False.elim (nonempty eqOwed)
-      | cons f rest =>
-        obtain ⟨hd, hdEq, _⟩ := frontSome f rest eqOwed
-        subst front
-        obtain ⟨same, pending⟩ := retryWait hd hop retry frontRun retryNow
-        have hopRead : icmp.same_hop hop hd.requested.next_hop = ok true := by
-          simp [IpLayerDropTo.same_hop_spec, same]
-        simp only [retryNow, frontRun, Std.bind_ok, hopRead, ↓reduceIte, Option.map_some] at run ⊢
-        refine ⟨IpEffect.wake_at_value s _ w run, ?_⟩
-        cases retry with
-        | At target => exact pending
-        | OnLowerProgress =>
-          simp only [IpEffect.wakeRetryAt, maxVal]
-          omega
+      simp only [retryNow] at waits
+      have hopRead : icmp.same_hop hop unit.requested.next_hop = ok true := by
+        simp [IpLayerDropTo.same_hop_spec, waits.1]
+      simp only [retryNow, read, Std.bind_ok, hopRead, ↓reduceIte, Option.map_some] at run ⊢
+      refine ⟨IpEffect.wake_at_value s _ w run, ?_⟩
+      cases retry with
+      | At target => exact waits.2
+      | OnLowerProgress =>
+        simp only [IpEffect.wakeRetryAt, maxVal]
+        omega
 
 /-- A finite wake at the front's own retry deadline cannot leave the old
 retry waiting through a preparation that returned no header. -/
@@ -288,8 +282,9 @@ theorem ip_progress_aux
       intro hne
       by_contra ready
       exact hne (hp.none_owed_nil rfl ready)
-    obtain ⟨wakeMin, deadlineFuture⟩ := wake_after_prepare mem s' q1 now w
-      hinv1.owed hdef_clock (by rw [nudgeClock, hclk]; exact hclk_lt_m1) hp.retry_wait
+    obtain ⟨_, read, waits⟩ := ip_prepare_none hp.prepare_eq
+    obtain ⟨wakeMin, deadlineFuture⟩ := wake_after_prepare mem s' now w
+      read waits (by rw [nudgeClock, hclk]; exact hclk_lt_m1)
       ((IpEffect.ip_wake_exact mem s' ⟨hinv1.routes4Empty, hinv1.routes6Empty⟩).symm.trans hwake)
     rw [nudgeClock] at deadlineFuture
     have hw_gt : r.clock l now < w.val := by rw [wakeMin]; omega

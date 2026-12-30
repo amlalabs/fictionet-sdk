@@ -120,6 +120,7 @@ private theorem ipNativeRoutedStep_source {e : IpNativeRoutedEv} (step : IpNativ
       | timeout _ ok => cases ok <;> obtain _ | ⟨_, ⟨⟩⟩ := up
       | _ => cases up
     | _ => cases up
+  | inHost => obtain ⟨_, _, move, -⟩ := step.inside; exact takenStep_source move.step up other
   | _ => cases up
 
 /-- In every run, a datagram that IP hands to a transport other than UDP came from outside. -/
@@ -298,6 +299,7 @@ private theorem ipNativeRoutedStep_zero_destination_broadcast {e : IpNativeRoute
       | timeout _ ok => cases ok <;> obtain _ | ⟨_, ⟨⟩⟩ := up
       | _ => cases up
     | _ => cases up
+  | inHost => obtain ⟨_, _, move, -⟩ := step.inside; exact takenStep_zero_destination_broadcast move.step up other zero
   | _ => cases up
 
 /-- In every run, an IPv4 datagram IP hands to a transport other than UDP whose destination is
@@ -318,6 +320,19 @@ theorem ipNativeRoutedRuns_zero_destination_broadcast
     rw [List.flatMap_append, List.flatMap_singleton] at up
     exact (List.mem_append.mp up).elim ih (ipNativeRoutedStep_zero_destination_broadcast step · other zero)
 
+/-- The unspecified address is none that a host takes in. -/
+private theorem taking_unspecified6 {address : TakenAddress} {at_ : Aeneas.Std.U64} {p : Option (List UInt8)}
+    (taking : st.Taking c₀ at_ address p)
+    (own : (hostConfigTaking (st.hostConfig c₀) address).own6 (FictionetSpec.Ip.natBytes 16 0) = true) :
+    (st.hostConfig c₀).own6 (FictionetSpec.Ip.natBytes 16 0) = true := by
+  simp only [hostConfigTaking, Bool.or_eq_true] at own
+  refine own.resolve_right fun named => ?_
+  obtain ⟨ownAddr, isSome, eqBytes⟩ := (Option.any_eq_true _ _).mp named
+  have takes := (taking.v6 ownAddr isSome).1
+  simp only [IpEvolvedState.takes6, unicastSource6, Bool.and_eq_true, bne_iff_ne] at takes
+  obtain ⟨⟨_, ⟨nz, _⟩, _⟩, _⟩ := takes
+  exact nz (IpLayerWire.natBytes16_inj ownAddr.val 0 ownAddr.hBounds (Nat.two_pow_pos 128) (beq_iff_eq.mp eqBytes).symm)
+
 private theorem ipNativeRoutedStep_zero_destination6 {e : IpNativeRoutedEv}
     (step : IpNativeRoutedStep c₀ st e st')
     (up : .upward (.transport protocol d) ∈ ipNativeRoutedUp c₀ e) (other : protocol ≠ 17)
@@ -335,17 +350,7 @@ private theorem ipNativeRoutedStep_zero_destination6 {e : IpNativeRoutedEv}
       simpa [hostConfigWithStatic] using step_zero_destination6 step up other zero
     | taken =>
       obtain ⟨_, _, _, taking, _, _, _, ⟨_, step, rfl⟩, rfl⟩ := step
-      have own := takenStep_zero_destination6 step up other zero
-      simp only [hostConfigTaking, hostConfigWithStatic, Bool.or_eq_true] at own
-      rcases own with held | named
-      · exact held
-      · obtain ⟨ownAddr, isSome, eqBytes⟩ := (Option.any_eq_true _ _).mp named
-        have takes := (taking.v6 ownAddr isSome).1
-        simp only [IpEvolvedState.takes6, unicastSource6, Bool.and_eq_true, bne_iff_ne] at takes
-        have valZero : ownAddr.val = 0 :=
-          IpLayerWire.natBytes16_inj ownAddr.val 0 ownAddr.hBounds (Nat.two_pow_pos 128) (beq_iff_eq.mp eqBytes).symm
-        obtain ⟨⟨_, ⟨nz, _⟩, _⟩, _⟩ := takes
-        exact (nz valZero).elim
+      exact taking_unspecified6 taking (takenStep_zero_destination6 step up other zero :)
     | routedWrap4 => obtain ⟨_, _, _, _, _, _, _, rfl, -⟩ := step; cases up
     | routedWrap6 => obtain ⟨_, _, _, _, rfl, -⟩ := step; cases up
     | setting change =>
@@ -353,6 +358,11 @@ private theorem ipNativeRoutedStep_zero_destination6 {e : IpNativeRoutedEv}
       | timeout _ ok => cases ok <;> obtain _ | ⟨_, ⟨⟩⟩ := up
       | _ => cases up
     | _ => cases up
+  | inHost =>
+    obtain ⟨_, _, move, -⟩ := step.inside
+    have ⟨_, taking⟩ := move.taking
+    have own := takenStep_zero_destination6 move.step up other zero
+    exact taking_unspecified6 taking (by unfold owedInside at own; split at own <;> exact own)
   | _ => cases up
 
 private theorem configured_from_commit {e4₀ : List fictionet_layer_ip.Cidr4} {g4 : List Aeneas.Std.U32}

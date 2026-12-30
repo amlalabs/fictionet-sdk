@@ -8,7 +8,7 @@ public import FictionetProtoIp.Groups.ipv6_upper_skipping_ah
 public import FictionetLayerIp.Groups.v6_HEADER
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Acquiring
-public import FictionetLayerIp.Groups.v6_report
+public import FictionetLayerIp.Groups.v6_Report6
 public import FictionetLayerIp.Groups.v6_packet_payload_len_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

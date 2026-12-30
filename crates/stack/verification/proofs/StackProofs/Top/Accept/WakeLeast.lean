@@ -2,7 +2,7 @@ import StackProofs.Top.Accept.WakesForDeadlines
 
 /-! # The wake both calls answer from is no later than Link's and IP's own
 
-The stack selects the least of the layers' wakes (`PublicWakeSelected`). So what a layer's own wake
+The stack selects a wake no later than any layer's (`PublicWakeSelected`). So what a layer's own wake
 comes before, the answer of `poll_at` and `poll_delay` comes before too. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -15,24 +15,16 @@ namespace StackAcceptJoin
 open StackGlue.Poll StackAccept
 
 /-- The selected wake is at most Link's and at most IP's. -/
-theorem selected_le_lower {p : PublicProfile} {state : p.State} {wake link ip : U64}
+theorem selected_le_lower {p : PublicProfile} {state : p.State} {m : PublicModel p} (reached : PublicReached p state m)
+    {wake link ip : U64}
     (selected : PublicWakeSelected p.tcp p.udp state.ifaceState state.sockets wake)
     (linkRun : p.link.takes.LayerInst.wake state.ifaceState.stack.link = ok link)
     (ipRun : (StackDriven.Prepare.ipTakes p.ip).LayerInst.wake state.ifaceState.stack.ip = ok ip) :
     wake.val ≤ link.val ∧ wake.val ≤ ip.val := by
+  obtain ⟨_, _, -, -, run, least⟩ := reached.lower_wake linkRun ipRun
   obtain ⟨lower, _, _, _, lowerRun, -, -, -, -, value⟩ := selected
-  have linkRead : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake _
-      state.ifaceState.stack.link = ok link := linkRun
-  have ipRead : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
-      p.ip.mem
-      state.ifaceState.stack.ip = ok ip := ipRun
-  have run : Stack.lower_wake p.link.mem p.ip.mem state.ifaceState.stack = ok (if link < ip then link else ip) := by
-    rw [StackEffect.lower_wake_eq, linkRead, Std.bind_ok, ipRead, Std.bind_ok]
-    split <;> rfl
-  have same := Library.ok_inj (lowerRun.symm.trans run)
-  have least := wake_min_val link ip
-  rw [same] at value
-  omega
+  obtain rfl := Library.ok_inj (lowerRun.symm.trans run)
+  split at least <;> omega
 
 variable {last wake : U64} {asked : time.Instant} {due : Option time.Instant} {delay : Option time.Duration}
 

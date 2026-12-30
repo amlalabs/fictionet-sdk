@@ -100,7 +100,7 @@ theorem half_finishes : ∃ ext,
     (∀ e ∈ ext, (ipNativeRoutedRfc settings addresses [] [] noAddress6).Own e ∧ e.finishes = true) ∧
       (ipNativeRoutedRfc settings addresses [] [] noAddress6).From 60000 ext ∧
       (ipNativeRoutedRfc settings addresses [] [] noAddress6).Finished ([arrival] ++ ext) :=
-  ipNativeRouted_finishes_of_not_overdue (by decide) half_reached half_onTime rfl (fun _ inside => by cases inside)
+  ipNativeRouted_finishes_of_not_overdue (by decide) half_reached half_onTime rfl .nil
     60000 fun ⟨_, _, inside, _, late⟩ => by
       cases List.mem_singleton.mp inside
       exact absurd late (by decide)

@@ -20,7 +20,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 theorem redirectHost_none (cfg : HostConfig) : redirectHost cfg {} = cfg := by
-  unfold redirectHost; rw [hostConfigTaking_none, hostConfigTaking_none, hostConfigTaking_none]
+  unfold redirectHost; simp only [hostConfigTaking_none]
 
 theorem _root_.IpLayerTop.RedirectAnswer4.held {c₀ : Config} {st : IpEvolvedState} {now : Nat} {p : List UInt8}
     {link : StackBoundary.LinkCast} {act : Icmp4Action} {sg : Option U32} {paths' : HostPaths}
@@ -28,12 +28,6 @@ theorem _root_.IpLayerTop.RedirectAnswer4.held {c₀ : Config} {st : IpEvolvedSt
     Answer4 (hostConfigWithStatic (st.hostConfig c₀) sg none) ipChoices now st.q.paths st.q.pmtu4 (emtu4Of (hostConfigWithStatic (st.hostConfig c₀) sg none) st.q.reassembly_data4 - 20) p link act [] paths' := by
   have same := answer.2
   rw [redirectHost_none] at same; exact same
-
-theorem _root_.IpLayerTop.RedirectRerouted4.of_static {c₀ : Config} {st : IpEvolvedState} {now : Nat} {paths' : HostPaths}
-    {owed owed' : List StackBoundary.Frame}
-    (moved : ReroutedWithStatic (st.hostConfig c₀) st.tried4 st.tried6 paths' now owed owed') :
-    RedirectRerouted4 c₀ st now paths' owed owed' :=
-  moved.imp fun _ _ ⟨bytes, tos, hop⟩ => ⟨bytes, tos, hop.imp id fun first => .inl (firstHop_tried.mp first)⟩
 
 open IpLayerTop.IpEvolvedState in
 theorem _root_.IpLayerTop.IpEvolvedState.takes4_no_routes {st : IpEvolvedState} (empty : st.tried4 = []) (clock : U64) (a : U32) :

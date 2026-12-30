@@ -47,16 +47,16 @@ def icmp.Icmp.reroute4_loop
   if index < self.len
   then
     let «at» ← icmp.Icmp.place memoryMemoryInst self index
-    let b ←
-      icmp.Icmp.on_path4 memoryMemoryInst self «at» source destination tos
-    let t ←
+    let s ←
+      memoryMemoryInst.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref
+        self.queue
+    let m ← Slice.index_usize s «at»
+    if m.gone = 0#usize
+    then
+      let b ←
+        icmp.Icmp.on_path4 memoryMemoryInst self «at» source destination tos
       if b
       then
-        do
-        let s ←
-          memoryMemoryInst.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref
-            self.queue
-        let m ← Slice.index_usize s «at»
         let a ← lift (core.num.U32.to_be_bytes gateway)
         let (s1, as_mut_back) ←
           memoryMemoryInst.coreconvertAsMutSelf_MessagesSliceMessageInst.as_mut
@@ -64,11 +64,18 @@ def icmp.Icmp.reroute4_loop
         let s2 ←
           Slice.update s1 «at»
             { m with hop := (fictionet_core.addresses.Address.V4 a) }
-        ok (as_mut_back s2)
-      else ok self.queue
-    let index1 ← index + 1#usize
-    icmp.Icmp.reroute4_loop memoryMemoryInst { self with queue := t } source
-      destination tos gateway index1
+        let index1 ← index + 1#usize
+        let t := as_mut_back s2
+        icmp.Icmp.reroute4_loop memoryMemoryInst { self with queue := t }
+          source destination tos gateway index1
+      else
+        let index1 ← index + 1#usize
+        icmp.Icmp.reroute4_loop memoryMemoryInst self source destination tos
+          gateway index1
+    else
+      let index1 ← index + 1#usize
+      icmp.Icmp.reroute4_loop memoryMemoryInst self source destination tos
+        gateway index1
   else ok (self.queue, self.bytes, self.count, self.size, self.start, self.len)
 partial_fixpoint
 

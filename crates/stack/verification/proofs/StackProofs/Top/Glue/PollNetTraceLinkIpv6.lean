@@ -1,5 +1,6 @@
 import StackProofs.Lemmas.LinkedRecords
 import StackProofs.Top.Glue.PollNativeUnifiedIpOrigin
+import StackProofs.Top.Glue.PollDeadlineIp
 import StackProofs.Top.Glue.PollEntryLinkNoticeReachability
 import StackProofs.Top.Glue.PollNetTraceReached
 import LayerIpAcceptance.Runs.Ipv6Link
@@ -54,7 +55,10 @@ theorem ipv6_events_only_from_1280 {p : PublicProfile} {state : p.State} {m : Pu
     (reached : PublicReached p state m) {e : IpLayerTop.IpNativeRoutedEv} (logged : e ∈ m.ipLog) {ev : Whole.Ev}
     (whole : StackAccept.wholeEvent e = some ev) (six : IpLayerTop.aboutSix ev = true) :
     1280 ≤ m.base.ipCfg.mtu.val := by
-  obtain ⟨bytes, group, below⟩ := ipNativeRouted_kept_six_from_below reached.crossed.ip logged whole six
+  obtain ⟨bytes, group, below⟩ | large :=
+    ipNativeRouted_kept_six_from_below reached.crossed.ip reached.ipRel.1.crossed logged whole six
+  swap
+  · exact large
   exact link_hands_ipv6_only_from_1280 reached (List.mem_filterMap.mpr ⟨_, below, rfl⟩) trivial
 
 end StackGlue.Poll

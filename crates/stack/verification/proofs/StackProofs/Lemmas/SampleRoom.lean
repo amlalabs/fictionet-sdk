@@ -27,7 +27,7 @@ def sampleIp : IpMemory.owned.Arenas where
   routes4 := Std.Array.repeat 8#usize fictionet_layer_ip.routes.NO_ROUTE4
   routes6 := Std.Array.repeat 8#usize fictionet_layer_ip.routes.NO_ROUTE6
   slots := Std.Array.repeat 4#usize fictionet_layer_ip.reasm.FREE
-  reassembly := ⟨Slice.from (List.replicate 7172 0#u8) (by rw [List.length_replicate]; scalar_tac)⟩
+  reassembly := ⟨Slice.from (List.replicate 8965 0#u8) (by rw [List.length_replicate]; scalar_tac)⟩
   messages := ⟨Slice.from (List.replicate 16 fictionet_layer_ip.icmp.NO_MESSAGE) (by rw [List.length_replicate]; scalar_tac)⟩
   message_bytes := ⟨Slice.from (List.replicate 24320 0#u8) (by rw [List.length_replicate]; scalar_tac)⟩
   path_mtu4 := Std.Array.repeat 61#usize fictionet_layer_ip.NO_PMTU4
@@ -40,7 +40,7 @@ theorem sampleIp_waiting : 4 ≤ (placesOf IpMemory.owned.messagesRef sampleIp.m
   rw [sampleIp_messages]; decide
 
 theorem sampleIp_room : StackDifftest.ArenasSuit sampleIp 1500 := by
-  have octets : (placesOf IpMemory.owned.reassemblyRef sampleIp.reassembly).length = 7172 := filled ..
+  have octets : (placesOf IpMemory.owned.reassemblyRef sampleIp.reassembly).length = 8965 := filled ..
   have replies : (placesOf IpMemory.owned.messageBytesRef sampleIp.message_bytes).length = 24320 := filled ..
   have data : StackDifftest.arenaData sampleIp = 1480 := by rw [StackDifftest.arenaData, octets]; decide
   have messages : StackDifftest.arenaMessages sampleIp = 16 := sampleIp_messages

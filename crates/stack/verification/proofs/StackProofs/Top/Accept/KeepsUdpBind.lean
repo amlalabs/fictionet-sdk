@@ -26,7 +26,7 @@ theorem keepsProgram_bindUdp (handle : sockets.UdpHandle) (minted : handle.tag �
     (endpoint : sockets.ListenEndpoint) (answer : core.result.Result Unit sockets.udp.BindError) (now : p.Sockets)
     (ran : iface.InterfaceOf.bind_udp p.link.mem p.ip.mem p.tcp p.udp before.ifaceState before.sockets handle endpoint = ok (answer, now)) :
     KeepsProgram o s (PublicCall.bindUdp (p := p) (before := before) handle minted endpoint answer now ran) := by
-  intro n m next seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
+  intro n m next seen g told r step items tcpNow stands saw ⟨_, _, valid, _, _, _⟩ reached ⟨shown, _⟩ read tells placed clock
   have told_ := tells.2.1
   rw [shown.said] at told_
   obtain ⟨_, copied, _, table, bind, rfl, passed⟩ := saw.bind_items read

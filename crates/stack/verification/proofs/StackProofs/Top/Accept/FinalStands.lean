@@ -8,6 +8,7 @@ import StackProofs.Top.Accept.DialFrameClocks
 import StackProofs.Top.Accept.DialsTimed
 import StackProofs.Top.Accept.LimitsKept
 import StackProofs.Top.Accept.IpHeldStep
+import StackProofs.Top.Accept.IpTimes
 import StackProofs.Top.Accept.SizesHeld
 import StackProofs.Top.Accept.StaleHeld
 import StackProofs.Top.Accept.StandsStep
@@ -86,7 +87,7 @@ structure Stood (o : Offsets) (s : Settings) (n : Nat) (state : p.State) (m : Pu
   frameClocks : DialFrameClocks s.medium g r
   limits : LimitsKept g r
   services : ServicesKept p.tcp.fictionet_layer_tcpmemoryMemoryInst state.sockets.tcp.host r
-  answers : AnswersKept state.ifaceState.stack.last_now.val g r
+  answers : AnswersKept s state.ifaceState.stack.last_now.val g r
   installs : InstallsFour s r
   datagramPaths : WaitsStand (DatagramsWait p) state.ifaceState.stack state.sockets
   datagramSources : DatagramSources r.udpLog
@@ -103,19 +104,19 @@ def Stands (o : Offsets) (s : Settings) (n : Nat) (iface : p.Iface) (sockets : p
     (r : Records) : Prop :=
   ∃ (dev : p.D) (m : PublicModel p), Stood o s n ⟨iface, dev, sockets⟩ m g r
 
-/-- Whether a reset waits does not read the device. -/
-private theorem resetWaits_on {a : stackOn! p.link p.ip} {owed : fictionet_layer_tcp.Owed} {D : Type} {driver : device.Device D} :
-    ResetWaits (p := p) a owed ↔ ResetWaits (p := p.on driver) a owed :=
+/-- What the layers below still put off does not read the device. -/
+private theorem stillPutOff_on {a : stackOn! p.link p.ip} {who network} {D : Type} {driver : device.Device D} :
+    StillPutOff (p := p) a who network ↔ StillPutOff (p := p.on driver) a who network :=
   or_congr .rfl <| exists_congr fun _ => and_congr_left fun _ =>
-    ⟨fun ⟨⟨m, lower⟩, routes, waits⟩ => ⟨⟨modelOn m driver, ⟨lower.link, lower.ip, lower.clock⟩⟩, routes, waits⟩,
-      fun ⟨⟨m, lower⟩, routes, waits⟩ => ⟨⟨modelBack m, ⟨lower.link, lower.ip, lower.clock⟩⟩, routes, waits⟩⟩
+    ⟨fun ⟨⟨m, lower⟩, routes, out, waits⟩ => ⟨⟨modelOn m driver, ⟨lower.link, lower.ip, lower.clock⟩⟩, routes, out, waits⟩,
+      fun ⟨⟨m, lower⟩, routes, out, waits⟩ => ⟨⟨modelBack m, ⟨lower.link, lower.ip, lower.clock⟩⟩, routes, out, waits⟩⟩
 
 private theorem pathsWait_on {a : stackOn! p.link p.ip} {ss : p.Sockets} {D : Type} {driver : device.Device D} :
     PathsWait p a ss ↔ PathsWait (p.on driver) a ss :=
   ⟨fun paths t past => (paths t past).weaker fun _ _ _ waits => waits.imp_right fun may now_ =>
-      (may now_).imp_right fun below owed is => resetWaits_on.mp (below owed is),
+      (may now_).imp_right stillPutOff_on.mp,
     fun paths t past => (paths t past).weaker fun _ _ _ waits => waits.imp_right fun may now_ =>
-      (may now_).imp_right fun below owed is => resetWaits_on.mpr (below owed is)⟩
+      (may now_).imp_right stillPutOff_on.mpr⟩
 
 /-- It does not read the device: it moves to any device of any type. -/
 theorem Stood.on {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p} {g : Program}

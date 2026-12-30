@@ -20,14 +20,6 @@ set_option autoImplicit false
 
 namespace StackAccept.OnePair
 
-/-- What TCP has on record after a replay is as its rules allow. -/
-theorem kept_of_replay {o : Offsets} {s : Settings} {steps : List Step} {g : Program} {r : Records} (replay : Replay o s steps g r) :
-    Kept (tcpRules o s) TcpLayerTopJoin.tcpReadingWithSettle r.tcpLog r.tcpEvents := by
-  cases replay with
-  | nil =>
-    exact ⟨⟨⟨TcpProtoSpec.HostCalls.form_allowed_nil, ⟨_, .empty⟩, fun _ _ _ named => nomatch named⟩, trivial⟩, rfl, rfl, .nil, .nil⟩
-  | next _ _ _ _ _ hold => exact hold.crossed.tcp
-
 variable {host : Host} {c : Conn} {i : Nat}
 
 private theorem begins_iff {M : Type} (x : TcpProtoSpec.Entry M) :

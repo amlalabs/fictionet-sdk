@@ -7,8 +7,8 @@ import TcpLayer.Inv.TopInv.OwedRing
 /-! # What a call keeps of the host
 
 `HostKept mem scope s₁ s`: the host `s` has the arena counts of `s₁` (`Fixed`), and what the layer below put
-off in `s` was put off in `s₁`, at the same time (`PutOffAt`): a row between the same ends (`RowKept.mark`), and the
-first reset TCP owes. It is plain (`PlainHost`) if `s₁` was, and a row that has a peer has the initial number it had, or one that
+off in `s` was put off in `s₁`, at the same time (`PutOffAt`): a row between the same ends (`RowKept.mark`), and a
+reset (`PutOffReset`). It is plain (`PlainHost`) if `s₁` was, and a row that has a peer has the initial number it had, or one that
 the call chose by its clock (`callSeat`). Every call keeps it but `deferred`, which puts off,
 and the setting that offers ECN.
 
@@ -45,15 +45,82 @@ def FirstOwed (s : Tcp M Bf Rn Rw Ow) (owed : Owed) : Prop :=
   0 < s.owed_len.val ∧ ∃ places, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok places ∧
     places.val[s.owed_start.val]? = some owed
 
-/-- `owed` is a reset TCP owes. -/
-def OwesReset (s : Tcp M Bf Rn Rw Ow) (owed : Owed) : Prop :=
+/-- `owed` is the reset `nth` from the first that TCP owes, if it owes so many. -/
+def OwedNth (s : Tcp M Bf Rn Rw Ow) (nth : Nat) (owed : Owed) : Prop :=
   ∃ places, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok places ∧
-    ∃ k < s.owed_len.val, places.val[(s.owed_start.val + k) % places.length]? = some owed
+    places.val[(s.owed_start.val + nth) % places.length]? = some owed
 
 variable {mem} in
-theorem FirstOwed.owes {s : Tcp M Bf Rn Rw Ow} {owed : Owed} (first : FirstOwed mem s owed) : OwesReset mem s owed := by
-  obtain ⟨some_, places, read, at_⟩ := first
-  exact ⟨places, read, 0, some_, by rwa [Nat.add_zero, Nat.mod_eq_of_lt (List.getElem?_eq_some_iff.mp at_).1]⟩
+theorem owedNth_iff {s : Tcp M Bf Rn Rw Ow} {nth : Nat} {owed : Owed}
+    (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst mem.coreconvertAsMutSelf_OwedSliceOwedInst) :
+    OwedNth mem s nth owed ↔ owedAt lw s nth = some owed := by
+  refine ⟨fun ⟨_, read, at_⟩ => ?_, fun at_ => ⟨_, lw.as_ref _, at_⟩⟩
+  obtain rfl := Library.ok_inj ((lw.as_ref s.owed).symm.trans read)
+  exact at_
+
+/-- `owed` is a reset TCP owes. -/
+def OwesReset (s : Tcp M Bf Rn Rw Ow) (owed : Owed) : Prop := ∃ nth < s.owed_len.val, OwedNth mem s nth owed
+
+variable {mem} in
+theorem FirstOwed.nth {s : Tcp M Bf Rn Rw Ow} {owed : Owed} (first : FirstOwed mem s owed) : OwedNth mem s 0 owed := by
+  obtain ⟨_, places, read, at_⟩ := first
+  exact ⟨places, read, by rwa [Nat.add_zero, Nat.mod_eq_of_lt (List.getElem?_eq_some_iff.mp at_).1]⟩
+
+variable {mem} in
+theorem FirstOwed.owes {s : Tcp M Bf Rn Rw Ow} {owed : Owed} (first : FirstOwed mem s owed) : OwesReset mem s owed :=
+  ⟨0, first.1, first.nth⟩
+
+/-- The queue of the resets owed lies in its storage, and the chosen place is one of its places or the next. -/
+structure QueueStands (s : Tcp M Bf Rn Rw Ow) : Prop where
+  inside : ∀ places, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok places →
+    s.owed_start.val < places.length ∧ s.owed_len.val ≤ places.length
+  chosen : (TcpEffect.chosenOwed s).val ≤ s.owed_len.val
+
+variable {mem} in
+theorem QueueStands.ring {s : Tcp M Bf Rn Rw Ow} (stands : QueueStands mem s)
+    (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst mem.coreconvertAsMutSelf_OwedSliceOwedInst) :
+    OwedRing lw s :=
+  let ⟨start_lt, len_le⟩ := stands.inside _ (lw.as_ref _)
+  ⟨start_lt, len_le⟩
+
+variable {mem} in
+theorem QueueStands.of_ring {s : Tcp M Bf Rn Rw Ow}
+    {lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst mem.coreconvertAsMutSelf_OwedSliceOwedInst}
+    (ring : OwedRing lw s) (chosen : (TcpEffect.chosenOwed s).val ≤ s.owed_len.val) : QueueStands mem s where
+  inside places read := by
+    obtain rfl := Library.ok_inj ((lw.as_ref s.owed).symm.trans read)
+    exact ⟨ring.start_lt, ring.len_le⟩
+  chosen := chosen
+
+/-- `owed` is a reset that the layer below put off: it stands before the chosen place, and none before it goes to its remote
+address. One behind another to its address was not offered. -/
+def PutOffReset (s : Tcp M Bf Rn Rw Ow) (owed : Owed) : Prop :=
+  ∃ nth < (TcpEffect.chosenOwed s).val, OwedNth mem s nth owed ∧
+    ∀ earlier < nth, ∀ other, OwedNth mem s earlier other →
+      TcpLayerTop.remoteAddrOf other.ends.network ≠ TcpLayerTop.remoteAddrOf owed.ends.network
+
+/-- The resets put off in `s'` were put off in `s`, if the queue of `s` stood. -/
+def ResetsKept (s s' : Tcp M Bf Rn Rw Ow) : Prop :=
+  QueueStands mem s → QueueStands mem s' ∧ ∀ owed, PutOffReset mem s' owed → PutOffReset mem s owed
+
+variable {mem} in
+theorem ResetsKept.trans {s₁ s s' : Tcp M Bf Rn Rw Ow} (h : ResetsKept mem s₁ s) (k : ResetsKept mem s s') :
+    ResetsKept mem s₁ s' := fun stands =>
+  have ⟨stands, was⟩ := h stands
+  have ⟨stands', now⟩ := k stands
+  ⟨stands', fun owed => was owed ∘ now owed⟩
+
+variable {mem} in
+/-- Those before the chosen place stayed where they were. -/
+theorem ResetsKept.of_places {s s' : Tcp M Bf Rn Rw Ow} (chosen : TcpEffect.chosenOwed s' = TcpEffect.chosenOwed s)
+    (places : QueueStands mem s → QueueStands mem s' ∧
+      ∀ nth < (TcpEffect.chosenOwed s).val, ∀ owed, OwedNth mem s' nth owed ↔ OwedNth mem s nth owed) :
+    ResetsKept mem s s' := fun stands =>
+  have ⟨stands', same⟩ := places stands
+  ⟨stands', fun owed ⟨nth, before, here, alone⟩ =>
+    have before := chosen ▸ before
+    ⟨nth, before, (same nth before owed).mp here, fun earlier lt other there =>
+      alone earlier lt other ((same earlier (lt.trans before) other).mpr there)⟩⟩
 
 /-- `owed` is the reset that is chosen: the first that was not put off, but for those behind
 another to their address. -/
@@ -65,22 +132,7 @@ variable {mem} in
 theorem ChosenOwed.owes {s : Tcp M Bf Rn Rw Ow} {owed : Owed} (chosen : ChosenOwed mem s owed) :
     OwesReset mem s owed :=
   let ⟨lw, _, reply⟩ := chosen
-  ⟨_, lw.as_ref _, _, reply.below, reply.read⟩
-
-variable {mem} in
-theorem ChosenOwed.first_of_zero {s : Tcp M Bf Rn Rw Ow} {owed : Owed} (chosen : ChosenOwed mem s owed)
-    (zero : (TcpEffect.chosenOwed s).val = 0) : FirstOwed mem s owed := by
-  obtain ⟨lw, ring, reply⟩ := chosen
-  have read := reply.read
-  rw [zero] at read
-  exact ⟨Nat.zero_lt_of_lt reply.below, _, lw.as_ref _,
-    by simpa [owedAt, ringAt, Nat.mod_eq_of_lt ring.start_lt] using read⟩
-
-variable {mem} in
-/-- While no reset is put off the first is chosen. -/
-theorem ChosenOwed.first {s : Tcp M Bf Rn Rw Ow} {owed : Owed} (chosen : ChosenOwed mem s owed)
-    (clear : s.deferred_mask &&& DEFERRED_OWED = 0#u8) : FirstOwed mem s owed :=
-  chosen.first_of_zero (congrArg UScalar.val (TcpEffect.chosenOwed_first clear))
+  ⟨_, reply.below, (owedNth_iff lw).mpr reply.read⟩
 
 variable {mem} in
 theorem ChosenOwed.at_clock {s : Tcp M Bf Rn Rw Ow} {owed : Owed} (chosen : ChosenOwed mem s owed)
@@ -131,8 +183,7 @@ structure HostKept (scope : Scope) (s₁ s : Tcp M Bf Rn Rw Ow) : Prop where
   choice : SameChoice s₁ s
   owed : owedPlaces mem s = owedPlaces mem s₁
   time : ∀ {t}, PutOffAt t s → PutOffAt t s₁
-  reset : (s.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8 → (s₁.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8 ∧
-    ∀ owed, FirstOwed mem s₁ owed → FirstOwed mem s owed
+  reset : (s.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8 → (s₁.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8 ∧ ResetsKept mem s₁ s
   plain : PlainHost mem s₁ → PlainHost mem s
 
 /-- The resets owed, what is put off and what chooses a number are those of `s`, and the clock has not gone back. -/
@@ -141,6 +192,7 @@ structure SameOwed (s s' : Tcp M Bf Rn Rw Ow) : Prop where
   start : s'.owed_start = s.owed_start
   len : s'.owed_len = s.owed_len
   mask : s'.deferred_mask = s.deferred_mask
+  behind : s'.owed_behind = s.owed_behind
   at_ : s'.deferred_at = s.deferred_at
   choice : SameChoice s s'
 
@@ -227,13 +279,23 @@ theorem TableKept.unwritten (laws : TcpStorageLaws mem) {i : Usize} {o : Option 
   | some => exact .some laws hmut (.same rfl rfl rfl)
 
 theorem HostKept.refl (s : Tcp M Bf Rn Rw Ow) : HostKept mem scope s s :=
-  ⟨.refl _, .refl _, rfl, id, fun on => ⟨on, fun _ => id⟩, id⟩
+  ⟨.refl _, .refl _, rfl, id, fun on => ⟨on, fun stands => ⟨stands, fun _ => id⟩⟩, id⟩
+
+/-- The queue stays as it is. -/
+theorem ResetsKept.of_same (mask : s'.deferred_mask &&& DEFERRED_OWED = s.deferred_mask &&& DEFERRED_OWED := by rfl)
+    (behind : s'.owed_behind = s.owed_behind := by rfl) (owed : s'.owed = s.owed := by rfl)
+    (start : s'.owed_start = s.owed_start := by rfl) (len : s'.owed_len = s.owed_len := by rfl) : ResetsKept mem s s' := by
+  have chosen := TcpEffect.chosenOwed_congr mask behind
+  refine .of_places chosen fun ⟨inside, low⟩ => ⟨⟨?_, ?_⟩, fun _ _ _ => ?_⟩
+  · rw [owed, start, len]; exact inside
+  · rw [chosen, len]; exact low
+  · unfold OwedNth; rw [owed, start]
 
 /-- A host is plain whose table is kept, with the same resets. -/
 theorem PlainHost.kept (plain : PlainHost mem s) (table : TableKept mem seat s.rows s'.rows) (owed : s'.owed = s.owed)
     (start : s'.owed_start = s.owed_start) (len : s'.owed_len = s.owed_len) : PlainHost mem s' where
   rows i row' read := have ⟨row, before, _, kept, _⟩ := table.rows i row' read; kept (plain.rows i row before)
-  owed := by unfold OwesReset; rw [owed, start, len]; exact plain.owed
+  owed := by unfold OwesReset OwedNth; rw [owed, start, len]; exact plain.owed
 
 /-- The row that `row_mut` hands out is plain. -/
 theorem PlainHost.slot (plain : PlainHost mem s) (laws : TcpStorageLaws mem) {i : Usize} {row : conn.Conn Bf Rn}
@@ -247,16 +309,20 @@ theorem PlainHost.slot (plain : PlainHost mem s) (laws : TcpStorageLaws mem) {i 
 /-- **The frame of `HostKept`**: the table kept, the resets owed and what is put off as they were. -/
 theorem HostKept.of_frame (p : HostKept mem scope s₁ s) (table : TableKept mem (callSeat scope s₁ s') s.rows s'.rows)
     (same : SameOwed s s' := by first
-      | exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, le_rfl⟩
-      | exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, TcpLayerStepClock.clock_le_effNow _ _⟩
-      | (rw [TcpLayerStepClock.stepped_eq]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, TcpLayerStepClock.clock_le_effNow _ _⟩)
-      | exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by dsimp only; omega⟩) :
+      | exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, le_rfl⟩
+      | exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, TcpLayerStepClock.clock_le_effNow _ _⟩
+      | (rw [TcpLayerStepClock.stepped_eq]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, TcpLayerStepClock.clock_le_effNow _
+          _⟩)
+      | exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by dsimp only; omega⟩) :
     HostKept mem scope s₁ s' where
   table := (p.table.mono (callSeat_first same.choice)).trans table
   choice := p.choice.trans same.choice
   owed := (owedPlaces_congr same.owed).trans p.owed
   time on := p.time ⟨same.mask ▸ on.1, same.at_ ▸ on.2.1, same.choice.clock.trans on.2.2⟩
-  reset := by unfold FirstOwed; rw [same.mask, same.owed, same.start, same.len]; exact p.reset
+  reset := by
+    have kept := ResetsKept.of_same (mem := mem) (by rw [same.mask]) same.behind same.owed same.start same.len
+    rw [same.mask]
+    exact fun on => (p.reset on).imp_right fun was => was.trans kept
   plain was := (p.plain was).kept table same.owed same.start same.len
 
 theorem HostKept.trans (h : HostKept mem scope s₁ s) (k : HostKept mem scope s s') : HostKept mem scope s₁ s' where
@@ -267,7 +333,7 @@ theorem HostKept.trans (h : HostKept mem scope s₁ s) (k : HostKept mem scope s
   reset on :=
     let ⟨was, first⟩ := k.reset on
     let ⟨was₁, first₁⟩ := h.reset was
-    ⟨was₁, fun owed => first owed ∘ first₁ owed⟩
+    ⟨was₁, first₁.trans first⟩
   plain := k.plain ∘ h.plain
 
 /-- Nothing is put off now. -/

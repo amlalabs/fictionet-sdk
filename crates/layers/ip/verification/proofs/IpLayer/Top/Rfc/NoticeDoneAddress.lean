@@ -68,9 +68,9 @@ def AddressDone (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole
         { q with
           six := { q.six.report r with held := (q.six.report r).assigned }
           paths := { q.paths with routes := q.paths.routes.filter (fun e => !e.key.ipv6) }
-          owed := q.owed.filterMap
+          owed := IpLayerTop.recheckAll
             (IpLayerDropTo.revalidate_frame6 (IpLayerSix.gatewayOf six1)
-              ⟨IpLayerSix.assignedFrom six1 0, IpLayerHost.configuredCidrs six1⟩) } ∧
+              ⟨IpLayerSix.assignedFrom six1 0, IpLayerHost.configuredCidrs six1⟩) q.owed } ∧
       s' = { s2 with deferred_at := s'.deferred_at, retry := s'.retry })
 
 /-- **A report of the link on a configured IPv6 address, exactly** (`ToIp::Address`): IP answers

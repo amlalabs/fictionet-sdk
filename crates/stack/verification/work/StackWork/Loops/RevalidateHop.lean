@@ -50,39 +50,29 @@ section
 variable {M : Type _} {A4 : Type _} {A6 : Type _} {R4 : Type _} {R6 : Type _}
   {Sl : Type _} {Re : Type _} {Ms : Type _} {Mb : Type _} {P4 : Type _} {P6 : Type _}
 
-/-- The octets of an owed message are no more than its recorded length. -/
+/-- The octets of an owed message are among those of all the messages. -/
 theorem icmp.Icmp.message_bytes_len_le
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (at_ : Usize) (N : Nat)
-    (hCap : ∀ q bytes, mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref q =
-      ok bytes → ∀ j m, bytes.index_usize j = ok m → m.len.val ≤ N)
+    (hCap : ∀ a bytes, mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref a =
+      ok bytes → bytes.length ≤ N)
     (s : Slice U8) (run : fictionet_layer_ip.icmp.Icmp.message_bytes mem q at_ = ok s) :
     s.length ≤ N := by
   unfold fictionet_layer_ip.icmp.Icmp.message_bytes at run
-  obtain ⟨rows, rowsRead, run⟩ := Library.bind_ok_inv run
-  obtain ⟨m, mRead, run⟩ := Library.bind_ok_inv run
-  obtain ⟨first, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨octets, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨last, lastRead, run⟩ := Library.bind_ok_inv run
-  have short := hCap q.queue rows rowsRead at_ m mRead
-  have lastVal : last.val = first.val + m.len.val := by
-    have spec := UScalar.add_equiv first m.len
-    rw [lastRead] at spec
-    exact spec.2.1
-  simp only [core.slice.index.Slice.index, core.slice.index.SliceIndexRangeUsizeSlice.index] at run
-  split at run
-  · have e := Library.ok_inj run
-    subst e
-    simp only [Slice.length, Slice.from_val, List.slice, List.length_take, List.length_drop]
-    omega
-  · simp at run
+  obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, octets, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
+  exact (Counted.len_le_index_range run).trans (hCap _ _ octets)
 
 theorem Host.owed_hop4_work
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (self : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (at_ : Usize) (now : U64) (N : Nat)
-    (hCap : ∀ q bytes, mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref q =
-      ok bytes → ∀ j m, bytes.index_usize j = ok m → m.len.val ≤ N) :
-    Bounded (Host.owed_hop4 mem self at_ now)
+    (self : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (at_ : Usize) (message : fictionet_layer_ip.icmp.Message)
+    (now : U64) (N : Nat)
+    (hCap : ∀ a bytes, mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref a =
+      ok bytes → bytes.length ≤ N) :
+    Bounded (Host.owed_hop4 mem self at_ message now)
       (revalidateHopCost4 self.v4_len.val self.routes4_len.val N) := by
   have sends := Host.sends_from4.work mem self
   have hopsLe := fun src dst tos => Host.next_hop4_for_at.work mem self src dst tos now
@@ -90,9 +80,14 @@ theorem Host.owed_hop4_work
       (12 + routes.is_unicast4.cost + 6 * self.v4_len.val + 3 * self.routes4_len.val) := fun a =>
     (sends a).mono (by
       simp only [show (0#usize : Usize).val = 0 from rfl, Nat.sub_zero]; omega)
+  have keptLe : ∀ hop dst, Bounded (Host.kept_hop4 mem self hop dst)
+      (32 + routes.is_unicast4.cost + 14 * self.v4_len.val + 9 * self.routes4_len.val +
+        fictionet_core.Counted.addresses.Address.v4.cost) := fun hop dst =>
+    (Host.kept_hop4.work mem self hop dst).mono (by
+      simp only [show (0#usize : Usize).val = 0 from rfl, Nat.sub_zero]; omega)
   clear sends
   unfold Host.owed_hop4 revalidateHopCost4
-  generalize routes.is_unicast4.cost = u at hopsLe sendsLe ⊢
+  generalize routes.is_unicast4.cost = u at hopsLe sendsLe keptLe ⊢
   rw [show icmp.Icmp.message_bytes.cost + 2 * u +
       fictionet_core.Counted.addresses.Address.v4.cost + 2254 + 20 * N + 20 * self.v4_len.val +
         12 * self.routes4_len.val =
@@ -120,13 +115,14 @@ theorem Host.owed_hop4_work
   cases header with
   | none => exact Bounded.pure_le _ _
   | some h =>
-    have lookup := Bounded.bind (hopsLe h.source h.destination h.tos) found
+    have hop (begun : Prop) [Decidable begun] := Bounded.ite_same (p := begun) (fun _ => keptLe message.hop h.destination)
+      fun _ => Bounded.bind (hopsLe h.source h.destination h.tos) found
     have igmp : Bounded (if h.source = 0#u32 then Counted.C.pure (decide (h.protocol = igmp.PROTOCOL))
         else Counted.C.pure false) 0 := Bounded.ite_same (fun _ => Bounded.pure_le _ 0) fun _ => Bounded.pure_le _ 0
     refine (Bounded.bind igmp fun unspecified => ?_).mono (Nat.le_of_eq (Nat.zero_add _))
     split
-    · exact lookup.mono (by omega)
-    · refine (Bounded.bind (sendsLe h.source) fun sent => Bounded.ite_same (fun _ => lookup)
+    · exact (hop _).mono (by omega)
+    · refine (Bounded.bind (sendsLe h.source) fun sent => Bounded.ite_same (fun _ => hop _)
         fun _ => Bounded.pure_le _ _).mono ?_
       omega
 
@@ -140,20 +136,20 @@ noncomputable def revalidateHopCost (family : reasm.Version)
 theorem Host.revalidated_owed_hop_work
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (self : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (family : reasm.Version) (at_ : Usize)
-    (old : fictionet_core.addresses.Address) (now : U64) (N : Nat)
-    (hCap : ∀ q bytes, mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref q =
-      ok bytes → ∀ j m, bytes.index_usize j = ok m → m.len.val ≤ N) :
-    Bounded (Host.revalidated_owed_hop mem self family at_ old now)
+    (message : fictionet_layer_ip.icmp.Message) (now : U64) (N : Nat)
+    (hCap : ∀ a bytes, mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref a =
+      ok bytes → bytes.length ≤ N) :
+    Bounded (Host.revalidated_owed_hop mem self family at_ message now)
       (revalidateHopCost family self N) := by
-  have hop4 := Host.owed_hop4_work mem self at_ now N hCap
-  have hop6 : Bounded (Host.owed_hop6 mem self at_ now)
+  have hop4 := Host.owed_hop4_work mem self at_ message now N hCap
+  have hop6 : Bounded (Host.owed_hop6 mem self at_ message now)
       (revalidateHopCost6 self.v6_len.val self.routes6_len.val) := by
-    apply (Host.owed_hop6.work mem self at_ now).mono
+    apply (Host.owed_hop6.work mem self at_ message now).mono
     unfold revalidateHopCost6
     simp only [show (0#usize : Usize).val = 0 from rfl, Nat.sub_zero]
     omega
   unfold Host.revalidated_owed_hop revalidateHopCost
-  cases family <;> cases old <;> first
+  cases family <;> rcases message with ⟨_, _ | _⟩ <;> first
     | exact Bounded.bind_tick hop4
     | exact Bounded.bind_tick hop6
     | bound_done

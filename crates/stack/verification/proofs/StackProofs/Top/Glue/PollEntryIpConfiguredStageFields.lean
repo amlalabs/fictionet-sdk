@@ -1,4 +1,5 @@
-import StackProofs.Top.Glue.PollEntryIpConfigure6StaticOwed
+import StackProofs.Top.Glue.PollEntryIpRevalidate6Static
+import StackProofs.Top.Glue.PollEntryIpConfigReplay
 
 /-! The fields of `Host` and `Ip` that no step of a configuration touches (`IpConfigAuxPreserved`). -/
 
@@ -166,8 +167,7 @@ theorem applyIpRoutesCall_preserves_aux {floor : Nat} {ip ip' : StackDriven.IpSt
     unfold applyIpRoutesCall at hrun
     obtain ⟨after, recheck, hrun⟩ := Library.bind_ok_inv hrun
     cases Result.ok_injective hrun
-    obtain ⟨_, frame, count, size, start, _⟩ := IpLayerDropTo.native_revalidate_owed_of_run
-      (StackEffect.Tx.ipMem im) hb.memLaws now .V4 fs howed hb.icmpCountHalf recheck
+    obtain ⟨frame, count, size, start, _⟩ := IpLayerDropTo.native_revalidate_owed_of_run hb.memLaws howed hb.icmpCountHalf recheck
     generalize after.icmp = ring at frame count size start
     subst frame
     exact ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,

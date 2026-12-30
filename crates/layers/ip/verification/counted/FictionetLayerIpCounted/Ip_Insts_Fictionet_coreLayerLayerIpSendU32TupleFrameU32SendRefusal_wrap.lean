@@ -2,14 +2,7 @@
 module
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_wrap
 import all FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_wrap
-public import FictionetCoreCounted.layer_call_time
-public import FictionetLayerIpCounted.Host_cache_hop4
-public import FictionetLayerIpCounted.Host_identification_lifetime
-public import FictionetLayerIpCounted.Host_send_df4
-public import FictionetLayerIpCounted.Host_set_now
-public import FictionetLayerIpCounted.id4_Identifications_take
-public import FictionetLayerIpCounted.wrap6
-public import FictionetProtoIpCounted.ipv4_write
+public import FictionetLayerIpCounted.Host_wrap
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -41,72 +34,8 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) × (Slice Std.U8))
   := counted_do
   _root_.Counted.tick.{0}
-  let now1 ← fictionet_core.Counted.layer.call_time now
-  let i ← if now1 > self.host.now
-            then _root_.Counted.C.pure now1
-            else _root_.Counted.C.pure self.host.now
-  let (c, hops) ←
-    match request.hop_limit with
-    | none => _root_.Counted.C.pure (self.host.config, self.host.config.hop_limit)
-    | some h => _root_.Counted.C.pure (self.host.config, h)
-  match request.source with
-  | fictionet_core.addresses.Address.V4 s =>
-    match request.destination with
-    | fictionet_core.addresses.Address.V4 d =>
-      let source ← _root_.Counted.lift (lift (core.num.U32.from_be_bytes s))
-      let destination ← _root_.Counted.lift (lift (core.num.U32.from_be_bytes d))
-      let (i1, _) := self.host.last4
-      let host ←
-        if i1 != destination
-        then
-          Host.cache_hop4 memoryMemoryInst
-            { self.host with config := c, now := i } source destination
-            request.tos
-        else _root_.Counted.C.pure { self.host with config := c, now := i }
-      let df ←
-        Host.send_df4 memoryMemoryInst host request.df_mode destination
-      let (host1, identification) ←
-        match df with
-        | Df.Set => _root_.Counted.C.pure (host, 0#u16)
-        | Df.Clear =>
-          counted_do
-          let lifetime ← Host.identification_lifetime memoryMemoryInst host
-          let (identification1, i2) ←
-            id4.Identifications.take host.ident4
-              { source, destination, protocol := request.protocol } host.now
-              lifetime (host.icmp.len > 0#usize)
-          _root_.Counted.C.pure ({ host with ident4 := i2 }, identification1)
-      let b ← match df with
-                | Df.Set => _root_.Counted.C.pure true
-                | Df.Clear => _root_.Counted.C.pure false
-      let (_, out1) ←
-        fictionet_proto_ip.Counted.ipv4.write out
-          {
-            tos := request.tos,
-            identification,
-            dont_fragment := b,
-            ttl := hops,
-            protocol := request.protocol,
-            source,
-            destination
-          }
-      _root_.Counted.C.pure ({ self with host := host1 }, out1)
-    | fictionet_core.addresses.Address.V6 _ =>
-      _root_.Counted.C.pure ({ self with host := { self.host with config := c, now := i } }, out)
-  | fictionet_core.addresses.Address.V6 s =>
-    match request.destination with
-    | fictionet_core.addresses.Address.V4 _ =>
-      _root_.Counted.C.pure ({ self with host := { self.host with config := c, now := i } }, out)
-    | fictionet_core.addresses.Address.V6 d =>
-      let host ←
-        if self.host.routes6_len != 0#usize
-        then
-          Host.set_now memoryMemoryInst
-            { self.host with config := c, now := i } now1
-        else _root_.Counted.C.pure { self.host with config := c, now := i }
-      let (host1, out1) ←
-        wrap6 memoryMemoryInst host request.tos request.protocol hops s d out
-      _root_.Counted.C.pure ({ self with host := host1 }, out1)
+  let (h, out1) ← Host.wrap memoryMemoryInst self.host now request out
+  _root_.Counted.C.pure ({ self with host := h }, out1)
 
 theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -123,14 +52,7 @@ theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap.
   (request : fictionet_interface_datagrams.IpSend Std.U32 Unit)
   (out : Slice Std.U8)  :
     Up (fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap memoryMemoryInst self now request out) (Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap memoryMemoryInst self now request out) := by
-  have := @fictionet_core.Counted.layer.call_time.up
-  have := @fictionet_layer_ip.Counted.Host.cache_hop4.up
-  have := @fictionet_layer_ip.Counted.Host.send_df4.up
-  have := @fictionet_layer_ip.Counted.Host.identification_lifetime.up
-  have := @fictionet_layer_ip.Counted.id4.Identifications.take.up
-  have := @fictionet_proto_ip.Counted.ipv4.write.up
-  have := @fictionet_layer_ip.Counted.Host.set_now.up
-  have := @fictionet_layer_ip.Counted.wrap6.up
+  have := @fictionet_layer_ip.Counted.Host.wrap.up
   unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
   count_walk
 
@@ -149,14 +71,7 @@ theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap.
   (request : fictionet_interface_datagrams.IpSend Std.U32 Unit)
   (out : Slice Std.U8)  :
     Down (fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap memoryMemoryInst self now request out) (Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap memoryMemoryInst self now request out) := by
-  have := @fictionet_core.Counted.layer.call_time.down
-  have := @fictionet_layer_ip.Counted.Host.cache_hop4.down
-  have := @fictionet_layer_ip.Counted.Host.send_df4.down
-  have := @fictionet_layer_ip.Counted.Host.identification_lifetime.down
-  have := @fictionet_layer_ip.Counted.id4.Identifications.take.down
-  have := @fictionet_proto_ip.Counted.ipv4.write.down
-  have := @fictionet_layer_ip.Counted.Host.set_now.down
-  have := @fictionet_layer_ip.Counted.wrap6.down
+  have := @fictionet_layer_ip.Counted.Host.wrap.down
   unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
   count_walk
 

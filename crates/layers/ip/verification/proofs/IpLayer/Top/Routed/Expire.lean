@@ -9,6 +9,7 @@ import IpLayer.Top.Routed.ReasonedRun
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerReassemble IpLayerV4 IpLayerV6 IpLayerAcceptance.Runs IpLayerId4
 open IpLayerExpire (activeSlots activeSlots_freed)
+open IpLayerFrontFitting (WholeDrops outgrown)
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 open Machines (callNow callNow_val)
 
@@ -92,7 +93,7 @@ private theorem between_of_end {t : Nat} {e : IpNativeRoutedEv} (step : IpNative
     (ends : e.reasmEnd = some (t, k)) : Between t e := by
   cases e with
   | orderedExpire4 => cases ends; rfl
-  | routedRedirect4 => cases ends
+  | routedRedirect4 | inHost => cases ends
   | evolved ev =>
     replace step : ev.byTimeout4 = false := step.2.1
     cases ev with
@@ -160,7 +161,8 @@ private theorem Ended.one (at_ : RoutedAt mem c₀ h s st) {i : Usize} {slots : 
     {more drops : List StackBoundary.Frame} {errors6 : List Nat} {left : Whole.State}
     (prefix_ : ReasonedRun c₀ st (hostIds s.host)
       (drops.map fun f => .evolved (.normal (.outTooBig clock.val f))) { st with q := left } (hostIds s.host))
-    (retained : left = { st.q with owed := left.owed }) (order : st.q.owed = drops ++ left.owed)
+    (retained : left = { st.q with owed := left.owed })
+    (went : WholeDrops (outgrown (st.q.cfg6 h.host) st.q.paths ·) st.q.owed drops left.owed)
     (after : q = { left with
       reasm := left.reasm.filter fun p => decide (p.1 ≠ keyOf (slots.val[i.val]'inside).key)
       owed := left.owed ++ more, errors6 })
@@ -182,8 +184,8 @@ private theorem Ended.one (at_ : RoutedAt mem c₀ h s st) {i : Usize} {slots : 
   obtain ⟨_, before⟩ := at_.inv.reasm
   have fewer := activeSlots_freed (s1 := { s with host, reasm := table }) read before.wf below active freed.count
     freed.table.wf freed.slots_freed
-  have orderedLength := congrArg List.length order
-  rw [List.length_append] at orderedLength
+  have shorter := went.length
+  obtain ⟨earlier, parts⟩ := went.suffix
   exact {
     run := prefix_.snoc step ids
     at_ := by
@@ -215,7 +217,7 @@ private theorem Ended.one (at_ : RoutedAt mem c₀ h s st) {i : Usize} {slots : 
           exact other (congrArg Prod.snd same.symm)
       · intro remains same
         exact remains e (List.mem_append_right _ (List.mem_singleton.mpr rfl)) (by rw [named, same])
-    owed := ⟨more, ⟨drops, by change drops ++ (left.owed ++ more) = _; rw [order, List.append_assoc]⟩, small⟩
+    owed := ⟨more, ⟨earlier, by change earlier ++ (left.owed ++ more) = _; rw [← parts, List.append_assoc]⟩, small⟩
     work := by simp only [List.length_append]; omega
     rest := by rw [retained]
     host := by show host = _; rw [kept]
@@ -252,7 +254,7 @@ theorem RoutedAt.end_slot (at_ : RoutedAt mem c₀ h s st) (later : s.host.now.v
       entry.past_timeout (st := { st with q := left }) rfl (by rw [prefix_.state]; exact at_.host)
       at_.anyIp at_.addresses4 at_.routes4 at_.idKey
     exact ⟨_, _, e, _, ended.run, .one at_ ended.toFreedSlot below found.slots_ref active entry.mem entry.past_timeout logged
-      prefix_.state prefix_.ordered rfl step (ids _) named (ended.routed_inv at_.inv later small)
+      prefix_.state prefix_.went rfl step (ids _) named (ended.routed_inv at_.inv later small)
       (fun f member => Nat.le_trans (ended.frame member).1 (by decide))
       (by rcases ended.outcome with ⟨rfl, _⟩ | ⟨_, _, rfl, _⟩ <;> simp)
       (by rw [ended.kept]) (fun _ => by rw [ended.kept]), named, ended.slots_freed⟩
@@ -265,7 +267,7 @@ theorem RoutedAt.end_slot (at_ : RoutedAt mem c₀ h s st) (later : s.host.now.v
     have noneHeld : left.held = none := by rw [prefix_.state]; exact at_.inv.heldNone
     exact ⟨_, _, _, _, ended.run, .one at_ ended.toFreedSlot below found.slots_ref active entry.mem entry.past_timeout
       (more := owe.toList) (errors6 := left.errors6 ++ (owe.map (fun _ => clock.val)).toList)
-      logged prefix_.state prefix_.ordered (by cases owe <;> simp [Whole.State.owe, noneHeld])
+      logged prefix_.state prefix_.went (by cases owe <;> simp [Whole.State.owe, noneHeld])
       (ended.routed_step at_.inv at_.entries6 entry.mem (st := { st with q := left }) rfl
         (by rw [prefix_.state]; exact at_.host) at_.routes4 at_.routes6)
       (IdsStep.six ended.step trivial (hostIds_idle ended.core.ident4 (later.trans_eq (congrArg _ ended.core.now.symm)))) rfl

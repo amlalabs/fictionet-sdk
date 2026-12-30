@@ -4,7 +4,6 @@ public import FictionetLayerIp.Groups.icmp_Icmp_drop_unfitting_loop
 import all FictionetLayerIp.Groups.icmp_Icmp_drop_unfitting_loop
 public import FictionetLayerIpCounted.icmp_Icmp_drop_message
 public import FictionetLayerIpCounted.icmp_Icmp_first_bytes
-public import FictionetLayerIpCounted.icmp_Message_last
 public import FictionetLayerIpCounted.icmp_Message_next_len
 public import FictionetLayerIpCounted.path_payload6
 public import FictionetProtoIpCounted.ipv6_fixed
@@ -59,20 +58,9 @@ def icmp.Icmp.drop_unfitting_loop
         _root_.Counted.C.pure (dropped, self.queue, self.bytes, self.count, self.size, self.start,
           self.len)
       else
-        let last ← icmp.Message.last m
-        let i3 ← icmp.Message.next_len last
-        if i3 <= most
-        then
-          let (s2, as_mut_back) ←
-            _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_MessagesSliceMessageInst.as_mut
-              self.queue)
-          let s3 ← _root_.Counted.lift (Slice.update s2 self.start last)
-          let t := as_mut_back s3
-          _root_.Counted.C.pure (true, t, self.bytes, self.count, self.size, self.start, self.len)
-        else
-          let self1 ← icmp.Icmp.drop_message memoryMemoryInst self
-          icmp.Icmp.drop_unfitting_loop memoryMemoryInst self1 pmtu6 link now
-            expiry_ms true
+        let self1 ← icmp.Icmp.drop_message memoryMemoryInst self
+        icmp.Icmp.drop_unfitting_loop memoryMemoryInst self1 pmtu6 link now
+          expiry_ms true
   else
     _root_.Counted.C.pure (dropped, self.queue, self.bytes, self.count, self.size, self.start,
       self.len)
@@ -121,7 +109,6 @@ theorem icmp.Icmp.drop_unfitting_loop.up
   have := @fictionet_proto_ip.Counted.ipv6.fixed.up
   have := @fictionet_layer_ip.Counted.path_payload6.up
   have := @fictionet_layer_ip.Counted.icmp.Message.next_len.up
-  have := @fictionet_layer_ip.Counted.icmp.Message.last.up
   have := @fictionet_layer_ip.Counted.icmp.Icmp.drop_message.up
   apply (up_iff_okThen _ _).mpr
   revert self dropped
@@ -155,7 +142,6 @@ theorem icmp.Icmp.drop_unfitting_loop.down
   have := @fictionet_proto_ip.Counted.ipv6.fixed.down
   have := @fictionet_layer_ip.Counted.path_payload6.down
   have := @fictionet_layer_ip.Counted.icmp.Message.next_len.down
-  have := @fictionet_layer_ip.Counted.icmp.Message.last.down
   have := @fictionet_layer_ip.Counted.icmp.Icmp.drop_message.down
   apply (down_iff_okThen _ _).mpr
   revert self dropped

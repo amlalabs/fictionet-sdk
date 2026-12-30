@@ -116,7 +116,7 @@ local notation "Entries" => List (PublicDeviceEntry p.D)
 def StillSteps (steps : Steps) : Prop := ∀ dev : p.D, ∀ now, StepsProduced p now steps dev [] [] dev
 
 theorem StillSteps.one {kind : IpStepKind p.TransportTurn} {calls : List (IpCallAt p.ip)}
-    (kind_ : kind = .own ∨ kind = .routes ∨ (∃ on, kind = .acquiring on) ∨ kind = .pull ∨ kind = .expire ∨
+    (kind_ : kind = .own ∨ kind = .routes ∨ (∃ on, kind = .acquiring on) ∨ kind = .pull ∨ (∃ turn, kind = .settle turn) ∨
         ∃ turn, kind = .lookups turn)
     (none_ : ipCallsWriting calls = []) : StillSteps (p := p) [⟨kind, calls⟩] := fun dev _ =>
   .one (.still dev kind_ none_)
@@ -156,9 +156,9 @@ theorem StillSteps.nil : StillSteps (p := p) [] := fun dev _ => .done dev
 /-! ## The receive loop -/
 
 /-- A frame taken and released. -/
-theorem frame_walked {dev lent next : p.D} {frame : Slice U8} {calls : List (IpCallAt p.ip)}
+theorem frame_walked {dev lent next : p.D} {frame : Slice U8} {turn : p.TransportTurn} {calls : List (IpCallAt p.ip)}
     (receive : p.driver.receive dev now = ok (some frame, lent)) (release : p.driver.release lent = ok next)
-    (none_ : ipCallsWriting calls = []) : ProducedRun p now [⟨.frame frame, calls⟩] dev next fun a b => ∃ mid,
+    (none_ : ipCallsWriting calls = []) : ProducedRun p now [⟨.frame frame turn, calls⟩] dev next fun a b => ∃ mid,
       (recordingDevice p.driver).receive (dev, a) now = ok (some frame, lent, mid) ∧
       (recordingDevice p.driver).release (lent, mid) = ok (next, b) :=
   ⟨_, _, .one (.frame (limit := core.num.Usize.MAX) receive release none_),

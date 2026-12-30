@@ -83,7 +83,7 @@ theorem Gathering6.freed (gathers : Gathering6 mem cfg key k i r0 before rest sl
     have hne : j ≠ i.val := by intro heq; subst heq; exact hkne (hmt0.keyEq.trans (by rw [hkey0, hkey_eq]))
     have hilenx : j < ssx.val.length := by simp only [Slice.length] at hssx_len; omega
     have hblen_i : slotBase r0.data_max.val (j + 1) ≤ octets0.val.length := by
-      simp only [Slice.length] at hblen0; exact Nat.le_trans (Nat.mul_le_mul_right _ hi) hblen0
+      simp only [Slice.length] at hblen0; exact Nat.le_trans (Nat.mul_le_mul_right _ hi) (Nat.le_of_add_right_le hblen0)
     refine ⟨j, by rw [hcntx]; exact hi, hilenx, hne, by rw [hssx_ne j hilenx hne]; exact hact, ?_⟩
     rw [hssx_ne j hilenx hne, hdmx]
     exact slotMatches_of_mem_eq hrinv0.wf.dataMaxAligned hblen_i hbsx_len (hbsx_ot j hne) hmt0
@@ -91,7 +91,7 @@ theorem Gathering6.freed (gathers : Gathering6 mem cfg key k i r0 before rest sl
       mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r_x.slots = ok ss1 ∧
       mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r_x.memory = ok bs1 ∧
       ∃ (hcnt1 : r_x.count.val ≤ ss1.length),
-        r_x.count.val * slotBytesNat r_x.data_max.val ≤ bs1.length ∧
+        r_x.count.val * slotBytesNat r_x.data_max.val + slotBytesNat r_x.data_max.val ≤ bs1.length ∧
         (∀ (j : Nat) (hi : j < r_x.count.val),
           SlotWfExc i.val r_x.data_max.val bs1 j
             (ss1.val[j]'(by simp only [Slice.length] at hcnt1; omega))) ∧
@@ -126,7 +126,7 @@ theorem Gathering6.freed (gathers : Gathering6 mem cfg key k i r0 before rest sl
         have hk_eq := keyOf_inj hmt0.keyCanon hcanon (heq.trans hkey_eq.symm)
         exact huniq0 j i.val hi0 hat_lt0 hne hact (by rw [hgath0]; rfl) (hk_eq.trans hkey0.symm)
       have hblen_i : slotBase r0.data_max.val (j + 1) ≤ octets0.val.length := by
-        simp only [Slice.length] at hblen0; exact Nat.le_trans (Nat.mul_le_mul_right _ hi0) hblen0
+        simp only [Slice.length] at hblen0; exact Nat.le_trans (Nat.mul_le_mul_right _ hi0) (Nat.le_of_add_right_le hblen0)
       exact ⟨q0, (hmem_rest_iff _ _ hkne).mp hm0, by
         rw [hdmx]; exact slotMatches_of_mem_eq hrinv0.wf.dataMaxAligned hblen_i hbsx_len (hbsx_ot j hne) hmt0⟩
     · intro p q hp hq j1 j2 hj1 hj2 hlj1 hlj2 haj1 haj2 hkj1 hkj2
@@ -240,7 +240,7 @@ theorem Gathering6.written (gathers : Gathering6 mem cfg key k i r0 before rest 
         have hk_eq := keyOf_inj hmt0.keyCanon hcanon (heq.trans hkey_eq.symm)
         exact huniq0 j i.val hi hat_lt0 hieq hact (by rw [hgath0]; rfl) (hk_eq.trans hkey0.symm)
       have hblen_i : slotBase r0.data_max.val (j + 1) ≤ octets0.val.length := by
-        simp only [Slice.length] at hblen0; exact Nat.le_trans (Nat.mul_le_mul_right _ hi) hblen0
+        simp only [Slice.length] at hblen0; exact Nat.le_trans (Nat.mul_le_mul_right _ hi) (Nat.le_of_add_right_le hblen0)
       refine ⟨q0, List.mem_map.mpr ⟨(keyOf (slots0.val[j]'hilen0).key, q0), hm0, by simp [hkne]⟩, ?_⟩
       rw [hdmc]
       exact slotMatches_of_mem_eq hrinv0.wf.dataMaxAligned hblen_i hbscl (hbs_ot j hieq) hmt0
@@ -255,7 +255,7 @@ theorem Gathering6.written (gathers : Gathering6 mem cfg key k i r0 before rest 
       have hine : j ≠ i.val := by intro heq; subst heq; exact hk1 (hmt0.keyEq.trans (by rw [hkey0, hkey_eq]))
       have hilenc : j < ssc.val.length := by simp only [Slice.length] at hsscl; omega
       have hblen_i : slotBase r0.data_max.val (j + 1) ≤ octets0.val.length := by
-        simp only [Slice.length] at hblen0; exact Nat.le_trans (Nat.mul_le_mul_right _ hi) hblen0
+        simp only [Slice.length] at hblen0; exact Nat.le_trans (Nat.mul_le_mul_right _ hi) (Nat.le_of_add_right_le hblen0)
       refine ⟨j, by rw [hcntc]; exact hi, hilenc, by rw [hss_ne j hilenc hine]; exact hact, ?_⟩
       rw [hss_ne j hilenc hine, hdmc]
       exact slotMatches_of_mem_eq hrinv0.wf.dataMaxAligned hblen_i hbscl (hbs_ot j hine) hmt0

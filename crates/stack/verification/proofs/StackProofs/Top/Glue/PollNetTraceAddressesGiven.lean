@@ -51,7 +51,9 @@ theorem PublicReached.addresses_given {p : PublicProfile} {before : p.State} {mo
         follows, frames, device := by rw [device]
         ipSteps := ⟨[⟨⟨.own, [_]⟩, model, model⟩],
           .inr ⟨addrs, v4, n4, v6, n6, routing, listed, split, fits, routed, .inr ⟨other, by cases answer <;> rfl⟩⟩,
-          .own follows (.settings adds.settingAt rfl) calls rfl (.same rfl) rfl List.prefix_rfl (configurationSeen_reads link ip).2.2.1⟩
+          .own follows (.settings adds.settingAt rfl) calls rfl (.same rfl) rfl List.prefix_rfl
+              (configurationSeen_reads link ip).2.2.1
+            (.more rfl adds.silent)⟩
         bypass := fun _ here => by simp [configurationSeen] at here
         read := fun _ here => by rw [read] at here; cases here
         overLimit := fun _ here => by rw [over] at here; cases here }, there⟩
@@ -78,7 +80,7 @@ theorem AddressesGiven.stamped {p : PublicProfile} {before : p.State} {next : p.
     (gave : AddressesGiven before.ifaceState cidrs answer next m mid taking) (reached : PublicReached p before m)
     (there : PublicReached p (before.withIface next) mid) :
     Machines.Calls.Stamped m.linkRules m.linkLog before.ifaceState.stack.last_now mid.linkLog ∧
-      Machines.Calls.Stamped m.ipRules m.ipLog before.ifaceState.stack.last_now mid.ipLog := by
+      PublicIpAt m before.ifaceState.stack.last_now mid.ipLog := by
   have follows := gave.follows
   rcases gave with ⟨_, _, rfl, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, ⟨_, _, rfl, _⟩ | ⟨_, link, ip, adds, _, rfl⟩⟩
   · exact ⟨.refl _ _, .refl _ _⟩

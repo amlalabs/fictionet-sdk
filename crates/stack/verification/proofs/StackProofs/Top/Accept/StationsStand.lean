@@ -5,7 +5,9 @@ import StackProofs.Top.Accept.NamedHeldStart
 import StackProofs.Top.Accept.PacketsCame
 import StackProofs.Top.Accept.ProgramTrace
 import StackProofs.Top.Accept.SettingClocks
+import StackProofs.Top.Accept.StationsFront
 import StackProofs.Acceptance.NotAlone
+import StackProofs.Acceptance.NotAsked
 
 /-! # What the stations of the frames need to stand between two calls
 
@@ -31,6 +33,9 @@ structure StationsStand (state : p.State) (m : PublicModel p) (g : Program) : Pr
   came : m.base.medium = .Ethernet → CameBy m.base.ipCfg m.ipLog g.got
   /-- No change of the settings had a clock ahead of the stack. -/
   clocks : ∀ e ∈ m.ipLog, ∀ t, e.settingClock = some t → t.val ≤ state.ifaceState.stack.last_now.val
+  /-- A frame that went carried the last message of IP's own. -/
+  left : m.base.medium = .Ethernet →
+    LastLeft (g.named ++ (g.got.map Prod.snd).filterMap claims) (g.sent.map Prod.snd) (lastOwn m.ipLog)
 
 theorem StationsStand.start {state : p.State} {start : PublicNetStart p state} (made : p.InitialModel start m)
     (got : g.got = []) : StationsStand state m g where
@@ -38,6 +43,7 @@ theorem StationsStand.start {state : p.State} {start : PublicNetStart p state} (
   past := by simp [got]
   came _ := by simp [CameBy, made.ipLog]
   clocks := by simp [made.ipLog]
+  left _ := by simp [made.ipLog, LastLeft, lastOwn, ipOwedOutputs]
 
 variable {before after : p.State} {call : PublicCall p before after} {seen part : List (PublicObservation p)}
   {entries : List (PublicDeviceEntry p.D)} {calls : List (PublicDeviceCall p.D)} {made : Step}
@@ -77,7 +83,9 @@ theorem StationsStand.step {o : Offsets} {s : Settings} {r r' more : Records} {t
     (limit : g.limit = before.ifaceState.stack.link.receive_limit) (ordered : call.Ordered m next seen entries calls)
     (there : PublicReached p after next) (low : call.LowerShown seen) (ran : RunStepOf call made)
     (times : ∀ e ∈ PublicObservation.ipSteps seen, ∀ t, ipNativeRoutedTime m.base.ipCfg e = some t → t = msOf made.now)
-    (tells : Tells o s r more g told made) : StationsStand after next (told.after o s made r' more tcpNow) := by
+    (tells : Tells o s r more g told made)
+    (left : m.base.medium = .Ethernet → LastLeft (toldBy g made) (g.sent.map Prod.snd ++ made.wrote) (lastOwn next.ipLog)) :
+    StationsStand after next (told.after o s made r' more tcpNow) := by
   have follows := ordered.valid.follows
   have got : (told.after o s made r' more tcpNow).got = g.got ++ made.read.map (made.now, ·) := by
     simp only [Program.after, tells.got]
@@ -104,6 +112,13 @@ theorem StationsStand.step {o : Offsets} {s : Settings} {r r' more : Records} {t
     rcases List.mem_append.mp inside with old | new
     · exact (stand.clocks e old t is).trans (StackAcceptJoin.last_now_grows reached call)
     · exact setting_clock_le reached low new is
+  case left =>
+    intro ethernet
+    rw [got]
+    simp only [Program.after, tells.sent, tells.named, List.map_append, List.map_map, Function.comp_def, List.map_id']
+    refine (left (follows.base ▸ ethernet)).mono
+        (List.append_subset.mpr ⟨fun pair there => List.mem_append_left _ ?_, List.subset_append_right _ _⟩)
+    split <;> simp [there]
 
 /-- It does not read the device: it moves to any device of any type. -/
 theorem StationsStand.on {state : p.State} (stand : StationsStand state m g) {D : Type} (driver : device.Device D)

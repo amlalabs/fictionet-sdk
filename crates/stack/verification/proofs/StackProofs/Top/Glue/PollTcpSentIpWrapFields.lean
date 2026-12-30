@@ -1,3 +1,4 @@
+import IpLayer.Top.HostWrap
 import StackProofs.Top.Glue.PollEntryPrefixArrive
 import StackProofs.Top.Glue.PollEntryMedium
 import StackProofs.Top.Glue.PollCachedGuardsCore
@@ -172,7 +173,9 @@ theorem ip_wrap_fields_preserved {ip ip' : StackDriven.IpState im} {tick : U64}
     IpWrapFieldsPreserved ip ip' tick := by
   change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
     (ipMem im) ip tick req out = ok (ip', out') at h
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap at h
+  replace h := IpLayerTop.wrap_iff.mp h
+  obtain ⟨host1, rfl, h⟩ := h
+  unfold fictionet_layer_ip.Host.wrap at h
   rw [Machines.call_time_eq, bind_ok] at h
   obtain ⟨i, hi, h⟩ := Library.bind_ok_inv h
   have hiEq : i = core.cmp.impls.OrdU64.max (Machines.callNow tick) ip.host.now := by
@@ -242,9 +245,6 @@ theorem ip_wrap_fields_preserved {ip ip' : StackDriven.IpState im} {tick : U64}
     | V6 d =>
       simp only [hdst] at h
       obtain ⟨host, hhost, h⟩ := Library.bind_ok_inv h
-      obtain ⟨⟨host1, _⟩, hw6, h⟩ := Library.bind_ok_inv h
-      simp only [uncurry_apply_pair] at h
-      cases (Library.ok_pair_inj h).1
       have hhostShape :
           host = {
             ip.host with
@@ -290,6 +290,7 @@ theorem ip_wrap_fields_preserved {ip ip' : StackDriven.IpState im} {tick : U64}
           exact ⟨rfl, hiEq, id, id, fun h => (h hr6).elim, fun h => (h hr6).elim⟩
       have hw6Shape : host1 = { host with last6 := host1.last6, last6_until := host1.last6_until } ∧
           (Machines.callNow tick < host.last6_until → Machines.callNow tick < host1.last6_until) := by
+        have hw6 := h
         unfold wrap6 at hw6
         obtain ⟨_, _, hw6⟩ := Library.bind_ok_inv hw6
         obtain ⟨_, _, hw6⟩ := Library.bind_ok_inv hw6

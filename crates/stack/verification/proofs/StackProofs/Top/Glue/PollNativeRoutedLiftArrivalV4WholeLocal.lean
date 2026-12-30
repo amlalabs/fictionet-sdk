@@ -142,8 +142,6 @@ theorem routed_v4_unaddressed_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
       · exact False.elim taken.2.1
       · cases rejected.2
     | transport _ _ =>
-      refine .up suffix (.one rfl rfl rfl rfl) ready readUp ?_ fun pr dg unit =>
-        SentBy4.of_whole (pr := pr) info.well_formed (arrival.packet pr dg (congrArg _ unit)) pr dg rfl
       cases u with
       | ProbeDue _ _ => exact False.elim readUp
       | Upward value =>
@@ -151,17 +149,19 @@ theorem routed_v4_unaddressed_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
         | Error _ _ => exact False.elim readUp
         | Transport proto dg =>
           obtain ⟨nonempty, version⟩ := packet proto dg rfl
-          refine Or.inr ⟨proto, dg, rfl, nonempty, version, ?_⟩
+          obtain ⟨_, receives, _⟩ | ⟨_, rejected⟩ := (step_recv4_facts arrival.step).receive
+          swap
+          · cases rejected
+          refine .up suffix (.one rfl rfl rfl rfl) ready readUp (.inr ⟨proto, dg, rfl, nonempty, version, ?_⟩)
+            (.of_whole info.well_formed (receives.protocol.trans readUp.1.symm) (arrival.packet proto dg rfl))
           obtain ⟨_, from_, to_, _⟩ := readUp
-          rcases (step_recv4_facts arrival.step).receive with ⟨_, received | acquired, _⟩ | rejected
+          obtain received | ⟨⟨accepted, _⟩, _, _, _, same⟩ := receives
           · exact absurd received.1.2.2.1 unaddressed
-          · obtain ⟨⟨accepted, _⟩, _, _, _, same⟩ := acquired
-            rw [same] at from_ to_
-            refine .of_arrival inv entered (p := wire p.val) from_.symm to_.symm fun own => ?_
-            rw [show (hostTaking4 c e4 e6 st.groups4 st.groups6 s.host (wire p.val)).local4 (destination4 (wire p.val)) = false
-              from acquired4_not_local accepted outside] at own
-            cases own
-          · cases rejected.2
+          rw [same] at from_ to_
+          refine .of_arrival inv entered (p := wire p.val) from_.symm to_.symm fun own => ?_
+          rw [show (hostTaking4 c e4 e6 st.groups4 st.groups6 s.host (wire p.val)).local4 (destination4 (wire p.val)) = false
+            from acquired4_not_local accepted outside] at own
+          cases own
 
 /-- What IP hands up for the whole transport datagram `p`: the datagram, its payload marked, and the record of
 IP's rules. -/
@@ -205,7 +205,7 @@ theorem routed_v4_transport_run {q : Whole.State} (inv : IpNativeRoutedInv c e4 
   have packetWire : wire packet.val = datagram4 (wire p.val) := by
     rw [packetVal, total]; unfold datagram4; simp [List.slice, wire_take]
   obtain ⟨dg, delivery⟩ := datagram_spec (ipMem im) { c with mtu := 1280#usize, any_ip := false } e4 e6 g4 g6
-    cfg1280 s.host addresses read bound same header cast link packet (wire p.val) wellFormed whole
+    cfg1280 s.host header cast (fun _ => ⟨addresses, read, bound, same⟩) link packet (wire p.val) wellFormed whole
     transport packetWire head total src dst tos nonNot nonAcquiring addressed ours broadcast
   obtain ⟨specific, interfaces, specificDest, interfaceAddresses, reads⟩ := delivery.received
   have delivered : v4.deliver (ipMem im) s.host (callNow now) header { cast := cast, link := link } p =
@@ -265,7 +265,7 @@ theorem routed_v4_transport_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
         refine .of_arrival inv entered (p := wire p.val) parts.source_bytes parts.destination_bytes fun _ =>
           handed4_of_accepted wellFormed info.clean transport (link := castOf link) ?_
         unfold hostTaking4
-        rw [plain, hostConfigTaking_none]; exact addressed⟩) (.of_whole wellFormed packetWire)⟩
+        rw [plain, hostConfigTaking_none]; exact addressed⟩) (.of_whole wellFormed info.protocol_eq.symm packetWire)⟩
 
 /-- A whole transport datagram to an address only taken in goes up with the state in place. -/
 theorem routed_v4_transport_taken_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
@@ -334,7 +334,7 @@ theorem routed_v4_transport_taken_arrival (base : RoutedV4Base c₀ c e4 r4 r6 s
         rw [packetEq, packetWire]
         exact .of_arrival inv entered (p := wire p.val) parts.source_bytes parts.destination_bytes fun _ =>
           handed4_of_accepted info.well_formed info.clean transport addressed⟩)
-      (.of_whole info.well_formed (packetEq ▸ packetWire))⟩
+      (.of_whole info.well_formed info.protocol_eq.symm (packetEq ▸ packetWire))⟩
 
 end
 

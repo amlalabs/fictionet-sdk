@@ -21,7 +21,7 @@ theorem room_for_error_replay (hinv : IpInv mem c e4 e6 g4 g6 s q) (now : U64) (
     ∃ settled left drops room, ReportRoomPost mem (hostOf c e4 e6 g4 g6) s.host q now t room settled left drops ∧
       IpInv mem c e4 e6 g4 g6 { s with host := settled } left := by
   by_cases full : s.host.icmp.len ≥ s.host.icmp.count
-  · obtain ⟨settled⟩ := settle_owed_drops_spec mem hinv.memLaws c e4 e6 g4 g6 s q now t hinv
+  · obtain ⟨settled⟩ := settle_owed_drops_spec mem c e4 e6 g4 g6 s q now t hinv
     have ran : Host.room_for_error mem s.host now =
         ok (decide (settled.ring.len < settled.ring.count),
           { s.host with icmp := settled.ring, now := settled.clock }) := by
@@ -29,7 +29,7 @@ theorem room_for_error_replay (hinv : IpInv mem c e4 e6 g4 g6 s q) (now : U64) (
       rw [ite_eq_left full, settled.run, bind_ok]
     have size : settled.ring.size = s.host.icmp.size :=
       UScalar.eq_of_val_eq (settled.inv.icmpSizeData.trans hinv.icmpSizeData.symm)
-    refine ⟨_, settled.state, settled.drops, _, ⟨ran, rfl, ?_, settled.settled.stateEq, settled.settled.owedEq,
+    refine ⟨_, settled.state, settled.drops, _, ⟨ran, rfl, ?_, settled.settled.stateEq, settled.settled.went,
       ?_, settled.settled.count, size, settled.inv.owed, settled.settled.runs, settled.settled.same⟩, settled.inv⟩
     · split
       · rename_i none_
@@ -45,7 +45,7 @@ theorem room_for_error_replay (hinv : IpInv mem c e4 e6 g4 g6 s q) (now : U64) (
         ok (decide (s.host.icmp.len < s.host.icmp.count), s.host) := by
       unfold Host.room_for_error
       rw [ite_eq_right full, bind_ok]
-    refine ⟨s.host, q, [], _, ⟨ran, rfl, rfl, by cases q; rfl, rfl, ?_, rfl, rfl, hinv.owed, .nil rfl, fun _ => rfl⟩, hinv⟩
+    refine ⟨s.host, q, [], _, ⟨ran, rfl, rfl, by cases q; rfl, .nil, ?_, rfl, rfl, hinv.owed, .nil rfl, fun _ => rfl⟩, hinv⟩
     rw [hinv.ringFrozen, hinv.messages]; rfl
 
 theorem ReportRoomAtClock.of_inv {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}

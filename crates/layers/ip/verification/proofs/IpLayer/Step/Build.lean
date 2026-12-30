@@ -189,6 +189,7 @@ theorem ip_build_spec
         scalar_tac
       held_len := by rw [rI.lenEq]; rfl
       sound := by simp
+      begun := by simp
       slices := ⟨sms1, mb,
         { queue_ref := by rw [rI.queueEq, hqb, ← hqfill]; exact hbackMs sms1 hsms1_len
           bytes_ref := by rw [rI.bytesEq]; exact refMb
@@ -405,7 +406,7 @@ theorem ip_build_spec
   -- The reassembly table holds nothing
   obtain ⟨r0, hnew0⟩ := reasm_new_spec mem ⟨hlaws.lawSl, hlaws.lawRe⟩ arenas.reassembly arenas.slots
     layout hneed_dm_le hneed_dm_mod (by rw [hneed_sl]; exact hslots_pos) ⟨sl, refSl, hssl_len⟩
-    ⟨re, refRe, by rw [hneed_sl]; exact hsre_len⟩ (hostOf config addrs4.val ⟨addrs6.val, addrs6.val⟩ g4' g6')
+    ⟨re, refRe, by rw [hneed_sl]; exact Nat.succ_mul .. ▸ hsre_len⟩ (hostOf config addrs4.val ⟨addrs6.val, addrs6.val⟩ g4' g6')
   have hr0 : ip0.reasm = r0 := by
     have hcall := reasmNew.symm.trans hnew0.ok_eq
     rw [Result.ok.injEq] at hcall; exact hcall
@@ -470,7 +471,7 @@ theorem ip_build_spec
       icmpSizeData := by
         show ip4.host.icmp.size.val = ip4.reasm.data_max.val + 40
         rw [hicmp_eq, rI.sizeEq, hneed_mbytes, hr4_eq, hnew0.data_max_eq]
-      owedOk := fun _ h => nomatch h
+      owedOk := .nil
       limit := by show LimitInv ip4.host.limit []; rw [hlim_eq]; exact hlimInv0
       limit4 := by show ip4.host.limit4.tokens.val ≤ 10; rw [hlim4_eq]; decide
       limitLeNow := by show ip4.host.limit.last.val ≤ ip4.host.now.val; rw [hlim_eq, hnow_eq]

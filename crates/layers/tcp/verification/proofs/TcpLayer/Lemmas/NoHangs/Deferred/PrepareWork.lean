@@ -348,7 +348,7 @@ theorem choose_len_work_le
     have hfar2 : s2.clock.val < seq.FAR.val := by rw [hclk2]; exact TcpLayerStepClock.effNow_lt_far s now hfar
     split at h
     · refine (TcpEffect.Tcp.chooseOwing_run h).keeps (P := (WorkLe mem · s))
-        (fun _ _ _ ahead le => WorkLe.chosen mem ahead le) (fun t row s3 le rows clock hc3 => ?_) hw2s
+        (fun _ _ _ passed le => WorkLe.chosen mem passed.ahead le) (fun t row s3 le rows clock hc3 => ?_) hw2s
       have hcnt3 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t.rows = ok n := rows ▸ hcnt2
       obtain ⟨at_, hat_lt, hc3⟩ := TcpLayerColdWalk.of_run hcnt3 hc3
       rw [← TcpLayerStepClock.clockAt_effNow now hfar] at hc3

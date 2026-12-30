@@ -46,6 +46,8 @@ theorem bare_udp_sent_exact
     (deviceExact : DeviceTransmitExact driver point.concrete.dev now)
     (sent : iface.egress.InterfaceOf.udp_step true lm.mem im.mem driver tcp udp point.concrete.ifaceState now
       point.concrete.dev point.concrete.sockets = ok (.Sent, after.toTuple)) :
+    StackEffect.Iface.UdpStayed tcp udp point.concrete.ifaceState point.concrete.sockets .Sent after.ifaceState
+        after.sockets ∧ after.dev = point.concrete.dev ∨
     ∃ joined op frame,
       NativeTransportEmission (tcp := tcp) (udp := udp) point.joined joined
         point.concrete.ifaceState.stack.last_now frame ∧
@@ -54,8 +56,11 @@ theorem bare_udp_sent_exact
       TxDeviceTrace driver now point.concrete.dev [op] after.dev ∧ op.bytes = frame ∧ op.bytes.len = op.len := by
   let s := point.concrete.ifaceState.stack
   let u := udp.fictionet_layer_udpmemoryMemoryInst
-  obtain ⟨unit, header, total, written, room, frame, _, ready_, fast, size, lent, emitted, wire,
-    stateWrite, socketsWrite⟩ := udp_ip_step_sent_operations driver tcp udp sent
+  rcases udp_ip_step_sent_operations driver tcp udp sent with stays |
+    ⟨unit, header, total, written, room, frame, _, ready_, fast, size, lent, emitted, wire,
+    stateWrite, socketsWrite⟩
+  · exact .inl stays
+  refine .inr ?_
   have totalLen : total.val = header.len.val + unit.len.val := by
     have added := UScalar.add_equiv header.len unit.len
     rw [size] at added
@@ -114,7 +119,6 @@ theorem bare_udp_sent_exact
 
 theorem ethernet_udp_sent_exact
     {point : Point} {after : State}
-
     (related : point.related)
     (second : point.concrete.ifaceState.stack.turn = .Second)
     (medium : point.concrete.ifaceState.stack.link.medium = .Ethernet)
@@ -122,6 +126,8 @@ theorem ethernet_udp_sent_exact
     (deviceExact : DeviceTransmitExact driver point.concrete.dev now)
     (sent : iface.egress.InterfaceOf.udp_step false lm.mem im.mem driver tcp udp point.concrete.ifaceState now
       point.concrete.dev point.concrete.sockets = ok (.Sent, after.toTuple)) :
+    StackEffect.Iface.UdpStayed tcp udp point.concrete.ifaceState point.concrete.sockets .Sent after.ifaceState
+        after.sockets ∧ after.dev = point.concrete.dev ∨
     ∃ joined op frame,
       NativeTransportEmission (tcp := tcp) (udp := udp) point.joined joined
         point.concrete.ifaceState.stack.last_now frame ∧
@@ -130,9 +136,11 @@ theorem ethernet_udp_sent_exact
       TxDeviceTrace driver now point.concrete.dev [op] after.dev ∧ op.bytes = frame ∧ op.bytes.len = op.len := by
   let s := point.concrete.ifaceState.stack
   let u := udp.fictionet_layer_udpmemoryMemoryInst
-  obtain ⟨unit, header, link, mac, offset, total, written, room, frame, _, ready_, ipHeader, sentTo,
-    headerSize, packetSize, lent, emitted, wire, stateWrite, socketsWrite⟩ :=
-      udp_eth_step_sent_operations driver tcp udp sent
+  rcases udp_eth_step_sent_operations driver tcp udp sent with stays |
+    ⟨unit, header, link, mac, offset, total, written, room, frame, _, ready_, ipHeader, sentTo,
+    headerSize, packetSize, lent, emitted, wire, stateWrite, socketsWrite⟩
+  · exact .inl stays
+  refine .inr ?_
   have offsetSize : HEADER.val + header.len.val < 2 ^ UScalarTy.Usize.numBits ∧
       offset.val = HEADER.val + header.len.val := by
     have added := UScalar.add_equiv HEADER header.len
@@ -228,6 +236,8 @@ theorem bare_tcp_sent_exact
     (deviceExact : DeviceTransmitExact driver point.concrete.dev now)
     (sent : iface.egress.InterfaceOf.tcp_step true lm.mem im.mem driver tcp udp point.concrete.ifaceState now
       point.concrete.dev point.concrete.sockets = ok (.Sent, after.toTuple)) :
+    StackEffect.Iface.TcpStayed tcp udp point.concrete.ifaceState point.concrete.sockets .Sent after.ifaceState
+        after.sockets ∧ after.dev = point.concrete.dev ∨
     ∃ joined op frame,
       NativeTransportEmission (tcp := tcp) (udp := udp) point.joined joined
         point.concrete.ifaceState.stack.last_now frame ∧
@@ -236,8 +246,11 @@ theorem bare_tcp_sent_exact
       TxDeviceTrace driver now point.concrete.dev [op] after.dev ∧ op.bytes = frame ∧ op.bytes.len = op.len := by
   let s := point.concrete.ifaceState.stack
   let u := udp.fictionet_layer_udpmemoryMemoryInst
-  obtain ⟨unit, header, total, written, room, frame, _, ready_, fast, size, lent, emitted, wire,
-    stateWrite, socketsWrite⟩ := tcp_ip_step_sent_operations driver tcp udp sent
+  rcases tcp_ip_step_sent_operations driver tcp udp sent with stays |
+    ⟨unit, header, total, written, room, frame, _, ready_, fast, size, lent, emitted, wire,
+    stateWrite, socketsWrite⟩
+  · exact .inl stays
+  refine .inr ?_
   have totalLen : total.val = header.len.val + unit.len.val := by
     have added := UScalar.add_equiv header.len unit.len
     rw [size] at added
@@ -299,7 +312,6 @@ theorem bare_tcp_sent_exact
 
 theorem ethernet_tcp_sent_exact
     {point : Point} {after : State}
-
     (related : point.related)
     (first : point.concrete.ifaceState.stack.turn = .First)
     (medium : point.concrete.ifaceState.stack.link.medium = .Ethernet)
@@ -307,6 +319,8 @@ theorem ethernet_tcp_sent_exact
     (deviceExact : DeviceTransmitExact driver point.concrete.dev now)
     (sent : iface.egress.InterfaceOf.tcp_step false lm.mem im.mem driver tcp udp point.concrete.ifaceState now
       point.concrete.dev point.concrete.sockets = ok (.Sent, after.toTuple)) :
+    StackEffect.Iface.TcpStayed tcp udp point.concrete.ifaceState point.concrete.sockets .Sent after.ifaceState
+        after.sockets ∧ after.dev = point.concrete.dev ∨
     ∃ joined op frame,
       NativeTransportEmission (tcp := tcp) (udp := udp) point.joined joined
         point.concrete.ifaceState.stack.last_now frame ∧
@@ -315,9 +329,11 @@ theorem ethernet_tcp_sent_exact
       TxDeviceTrace driver now point.concrete.dev [op] after.dev ∧ op.bytes = frame ∧ op.bytes.len = op.len := by
   let s := point.concrete.ifaceState.stack
   let u := udp.fictionet_layer_udpmemoryMemoryInst
-  obtain ⟨unit, header, link, mac, offset, total, written, room, frame, _, ready_, fastHeader, sentTo,
-    headerSize, packetSize, lent, emitted, wire, stateWrite, socketsWrite⟩ :=
-      tcp_eth_step_sent_operations driver tcp udp sent
+  rcases tcp_eth_step_sent_operations driver tcp udp sent with stays |
+    ⟨unit, header, link, mac, offset, total, written, room, frame, _, ready_, fastHeader, sentTo,
+    headerSize, packetSize, lent, emitted, wire, stateWrite, socketsWrite⟩
+  · exact .inl stays
+  refine .inr ?_
   have offsetSize : HEADER.val + header.len.val < 2 ^ UScalarTy.Usize.numBits ∧
       offset.val = HEADER.val + header.len.val := by
     have added := UScalar.add_equiv HEADER header.len

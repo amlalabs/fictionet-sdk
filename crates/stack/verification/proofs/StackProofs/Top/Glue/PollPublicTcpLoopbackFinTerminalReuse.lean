@@ -235,7 +235,7 @@ structure LoopbackTcpFifthCloseReuse
   reuse : LoopbackTcpTerminalReuse start
   poll : iface.InterfaceOf.poll lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
     ifc loopbackZeroInstant ⟨[packet], none⟩ ss =
-      ok (.SocketStateChanged, ifc, ⟨[], none⟩, reuse.swept)
+      ok (.SocketStateChanged, { ifc with local_turns := 0#u8 }, ⟨[], none⟩, reuse.swept)
 
 /-- Assemble the fifth public poll from its exact native receive/pull,
 quiescent scheduler, and the same native terminal finish and allocation. -/
@@ -261,7 +261,7 @@ theorem bare_ip_loopback_tcp_fifth_close_poll_and_reuse
   obtain ⟨reuse⟩ := bare_ip_loopback_tcp_terminal_reuse start
   have finish := bare_ip_loopback_egress_quiet_multi ifc postPull reuse.swept _
     quiet due input start.reports prepare reuse.sweep
-  exact ⟨⟨reuse, bare_ip_loopback_poll_synced ifc ifc ifc ifc ⟨[packet], none⟩ ⟨[], none⟩ ⟨[], none⟩
+  exact ⟨⟨reuse, bare_ip_loopback_poll_synced ifc ifc ifc _ ⟨[packet], none⟩ ⟨[], none⟩ ⟨[], none⟩
     ss _ received postPull reuse.swept true true .SocketStateChanged quiet now changed config fine prePull receive pull finish⟩⟩
 
 #print axioms bare_ip_loopback_tcp_fifth_close_poll_and_reuse

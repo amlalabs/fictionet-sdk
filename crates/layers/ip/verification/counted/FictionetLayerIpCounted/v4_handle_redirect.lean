@@ -7,6 +7,7 @@ public import FictionetLayerIpCounted.Host_next_hop4_for_at
 public import FictionetLayerIpCounted.Host_route4_at
 public import FictionetLayerIpCounted.Host_sends_from4
 public import FictionetLayerIpCounted.icmp_Icmp_reroute4_loop
+public import FictionetLayerIpCounted.v4_Host_any_ip_ours4
 public import FictionetLayerIpCounted.v4_broadcast_hop4
 public import FictionetLayerIpCounted.v4_on_arrival_net_loop
 public import CoreProofs.Lemmas.CountedBound
@@ -111,55 +112,62 @@ def v4.handle_redirect
                     if b4
                     then _root_.Counted.C.pure host
                     else
-                      let o ←
-                        Host.next_hop4_for_at memoryMemoryInst host q_src q_dst
-                          q_tos host.now
-                      match o with
-                      | none => _root_.Counted.C.pure host
-                      | some hop =>
-                        if hop != sender
-                        then _root_.Counted.C.pure host
-                        else
-                          let o1 ←
-                            Host.route4_at memoryMemoryInst host q_dst host.now
-                          match o1 with
-                          | none => _root_.Counted.C.pure host
-                          | some router =>
-                            let i23 ←
-                              if host.redirect4_set && (((host.redirect4_src !=
-                                q_src) || (host.redirect4_dst != q_dst)) ||
-                                (host.redirect4_tos != q_tos))
-                              then
-                                counted_do
-                                let o2 ←
-                                  Host.next_hop4_for_at memoryMemoryInst
-                                    { host with redirect4_set := false }
-                                    host.redirect4_src host.redirect4_dst
-                                    host.redirect4_tos host.now
-                                match o2 with
-                                | none => _root_.Counted.C.pure host.icmp
-                                | some back =>
-                                  icmp.Icmp.reroute4 memoryMemoryInst 
-                                    host.icmp host.redirect4_src
-                                    host.redirect4_dst host.redirect4_tos back
-                              else _root_.Counted.C.pure host.icmp
-                            let i24 ←
-                              icmp.Icmp.reroute4 memoryMemoryInst i23 q_src
-                                q_dst q_tos gateway
-                            _root_.Counted.C.pure
-                              {
-                                host
-                                  with
-                                  last4 := (0#u32, none),
-                                  icmp := i24,
-                                  last4_until := core.num.U64.MAX,
-                                  redirect4_src := q_src,
-                                  redirect4_dst := q_dst,
-                                  redirect4_tos := q_tos,
-                                  redirect4_set := true,
-                                  redirect4_gw := gateway,
-                                  redirect4_router := router
-                              }
+                      let b5 ←
+                        v4.Host.any_ip_ours4 memoryMemoryInst host q_dst
+                      if b5
+                      then _root_.Counted.C.pure host
+                      else
+                        let o ←
+                          Host.next_hop4_for_at memoryMemoryInst host q_src
+                            q_dst q_tos host.now
+                        match o with
+                        | none => _root_.Counted.C.pure host
+                        | some hop =>
+                          if hop != sender
+                          then _root_.Counted.C.pure host
+                          else
+                            let o1 ←
+                              Host.route4_at memoryMemoryInst host q_dst
+                                host.now
+                            match o1 with
+                            | none => _root_.Counted.C.pure host
+                            | some router =>
+                              let i23 ←
+                                if host.redirect4_set && (((host.redirect4_src
+                                  != q_src) || (host.redirect4_dst != q_dst))
+                                  || (host.redirect4_tos != q_tos))
+                                then
+                                  counted_do
+                                  let o2 ←
+                                    Host.next_hop4_for_at memoryMemoryInst
+                                      { host with redirect4_set := false }
+                                      host.redirect4_src host.redirect4_dst
+                                      host.redirect4_tos host.now
+                                  match o2 with
+                                  | none => _root_.Counted.C.pure host.icmp
+                                  | some back =>
+                                    icmp.Icmp.reroute4 memoryMemoryInst
+                                      host.icmp host.redirect4_src
+                                      host.redirect4_dst host.redirect4_tos
+                                      back
+                                else _root_.Counted.C.pure host.icmp
+                              let i24 ←
+                                icmp.Icmp.reroute4 memoryMemoryInst i23 q_src
+                                  q_dst q_tos gateway
+                              _root_.Counted.C.pure
+                                {
+                                  host
+                                    with
+                                    last4 := (0#u32, none),
+                                    icmp := i24,
+                                    last4_until := core.num.U64.MAX,
+                                    redirect4_src := q_src,
+                                    redirect4_dst := q_dst,
+                                    redirect4_tos := q_tos,
+                                    redirect4_set := true,
+                                    redirect4_gw := gateway,
+                                    redirect4_router := router
+                                }
                   else _root_.Counted.C.pure host
         else _root_.Counted.C.pure host
 
@@ -181,6 +189,7 @@ theorem v4.handle_redirect.up
   have := @fictionet_layer_ip.Counted.v4.broadcast_hop4.up
   have := @fictionet_layer_ip.Counted.Host.sends_from4.up
   have := @fictionet_layer_ip.Counted.Host.is_direct4.up
+  have := @fictionet_layer_ip.Counted.v4.Host.any_ip_ours4.up
   have := @fictionet_layer_ip.Counted.Host.next_hop4_for_at.up
   have := @fictionet_layer_ip.Counted.Host.route4_at.up
   have := @fictionet_layer_ip.Counted.icmp.Icmp.reroute4.up
@@ -205,6 +214,7 @@ theorem v4.handle_redirect.down
   have := @fictionet_layer_ip.Counted.v4.broadcast_hop4.down
   have := @fictionet_layer_ip.Counted.Host.sends_from4.down
   have := @fictionet_layer_ip.Counted.Host.is_direct4.down
+  have := @fictionet_layer_ip.Counted.v4.Host.any_ip_ours4.down
   have := @fictionet_layer_ip.Counted.Host.next_hop4_for_at.down
   have := @fictionet_layer_ip.Counted.Host.route4_at.down
   have := @fictionet_layer_ip.Counted.icmp.Icmp.reroute4.down

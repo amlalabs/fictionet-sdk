@@ -15,11 +15,13 @@ set_option autoImplicit false
 
 namespace IpLayerTop
 
-/-- A packet goes straight to its destination between link-local addresses (RFC 3927 2.6.2), to a broadcast
-address or a group, and to a network of the address it comes from (RFC 1122 3.3.1.1). -/
+/-- A packet goes straight to its destination between link-local addresses (RFC 3927 2.6.2), to an address of the
+host itself from any source, to a broadcast address or a group, and to a network of the address it comes from
+(RFC 1122 3.3.1.1). -/
 theorem direct4_iff (c : Config) {e4 : List Cidr4} (sizes : ∀ e ∈ e4, e.«prefix».val ≤ 32) (src dst : U32) :
     direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = true ↔
-      src.val / 2 ^ 16 = 0xa9fe ∨ dst.val / 2 ^ 16 = 0xa9fe ∨ dst.val = 0 ∨ dst.val = 2 ^ 32 - 1 ∨
+      src.val / 2 ^ 16 = 0xa9fe ∨ dst.val / 2 ^ 16 = 0xa9fe ∨ (∃ e ∈ e4, e.address.val = dst.val) ∨ dst.val = 0 ∨ dst.val = 2 ^ 32 -
+          1 ∨
       dst.val / 2 ^ 28 = 14 ∨ (∃ e ∈ e4, e.«prefix».val < 31 ∧ (directed e).toNat = dst.val) ∨
       ∃ e ∈ e4, e.address.val = src.val ∧
         dst.val / 2 ^ (32 - e.«prefix».val) = e.address.val / 2 ^ (32 - e.«prefix».val) := by
@@ -43,7 +45,9 @@ theorem direct4_iff (c : Config) {e4 : List Cidr4} (sizes : ∀ e ∈ e4, e.«pr
       exact ⟨e, mem, same, (net e mem same).mp inside⟩
     · rintro ⟨e, mem, same, inside⟩
       exact ⟨⟨e, mem, same⟩, e, mem, by rw [same], (net e mem same).mpr inside⟩
-  simp only [direct4, connected4, Bool.or_eq_true, Bool.and_eq_true, near, linkLocal4_natBytes, limited4_natBytes,
+  have own : (hostOf c e4 ⟨[], []⟩ [] []).local4 (natBytes 4 dst.val) = true ↔ ∃ e ∈ e4, e.address.val = dst.val :=
+    local4_hostOf_iff ..
+  simp only [direct4, connected4, Bool.or_eq_true, Bool.and_eq_true, near, own, linkLocal4_natBytes, limited4_natBytes,
     multicast4_natBytes, broadcastTo4_hostOf_iff, IsBcast4, decide_eq_true_eq]
   norm_num
   grind

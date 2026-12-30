@@ -2,7 +2,7 @@
 module
 public import FictionetLayerIp.Groups.v4_arrive
 import all FictionetLayerIp.Groups.v4_arrive
-public import FictionetLayerIpCounted.v4_Host_addressed4_loop
+public import FictionetLayerIpCounted.v4_Host_addressed4
 public import FictionetLayerIpCounted.v4_acquired
 public import FictionetLayerIpCounted.v4_deliver
 public import FictionetLayerIpCounted.v4_fragment

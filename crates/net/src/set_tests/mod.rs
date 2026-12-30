@@ -4,6 +4,7 @@
 
 mod accept;
 mod addresses;
+mod refused_open;
 mod rows;
 mod udp_close;
 mod udp_refused;

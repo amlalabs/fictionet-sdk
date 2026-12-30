@@ -56,13 +56,13 @@ theorem stack_set_any_ip_returns {s : stackOn! lm im} (reads : IpTablesRead s.ip
     { s.ip.host with config := { s.ip.host.config with any_ip := on } }
   have reads := ipAdmissionView_reads host bounds.v4Len bounds.v6Len
   obtain ⟨host4, run4, _, count4, _, _, owes4, reads4⟩ :=
-    reads.recheck_run bounds.memLaws s.last_now .V4 (frames.map fun frame => ((), frame))
-      (by simpa [Function.comp_def] using owed) bounds.icmpCountHalf
-  obtain ⟨host6, run6, _⟩ := reads4.recheck_run bounds.memLaws s.last_now .V6 _ owes4
+    reads.recheck_run bounds.memLaws s.last_now .V4 owed bounds.icmpCountHalf
+  obtain ⟨host6, run6, _⟩ := reads4.recheck_run bounds.memLaws s.last_now .V6 owes4
     (by rw [count4]; exact bounds.icmpCountHalf)
   unfold Stack.set_any_ip fictionet_layer_ip.Ip.set_any_ip
   rw [show fictionet_layer_ip.Host.revalidate_owed _ _ s.last_now .V4 = ok host4 from run4, Std.bind_ok,
-    show fictionet_layer_ip.Host.revalidate_owed _ host4 s.last_now .V6 = ok host6 from run6, Std.bind_ok, Std.bind_ok]
+    show fictionet_layer_ip.Host.revalidate_owed _ host4 s.last_now .V6 = ok host6 from run6, Std.bind_ok,
+    IpEffect.ip_unblocked_effect, Std.bind_ok]
   exact stack_copied_returns _
 
 end Copy

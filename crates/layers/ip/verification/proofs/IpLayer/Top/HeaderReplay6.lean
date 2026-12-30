@@ -16,18 +16,13 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
   {before after : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {v w : IpHostView} {tick : U64}
 
-private theorem takes6_kept (routed : v.Routed w)
+/-- The host takes in the same IPv6 addresses while its routing reading is kept. -/
+theorem takes6_kept (routed : v.Routed w)
     (beforeAt : RoutesAt mem before tick) (afterAt : RoutesAt mem after tick)
     (old : IpReads mem before v) (new : IpReads mem after w) (source : U128) :
     w.takes6 source = v.takes6 source := by
-  have select {ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {u : IpHostView}
-      (at_ : RoutesAt mem ip tick) (read : IpReads mem ip u) :
-      selectRoute6 u.tried6 source u.stored = selectRoute6 u.tried6 source tick := by
-    rcases at_ u read with ⟨_, empty⟩ | same
-    · simp [IpAdmissionView.tried6, triedOrder_nil, empty, selectRoute6]
-    · rw [same]
   unfold IpAdmissionView.takes6
-  rw [select beforeAt old, select afterAt new]
+  rw [beforeAt.select_route6 old, afterAt.select_route6 new]
   rw [show w.toIpAdmissionView = _ from routed]
   rfl
 
@@ -38,6 +33,27 @@ private theorem allowed6_kept (routed : v.Routed w) (old : IpAdmissionReads mem 
     ¬ IpEffect.destinationRefused6 after.host.config.loopback d high16 high8 := by
   rw [← new.config, show w.toIpAdmissionView = _ from routed]
   exact old.config ▸ away
+
+/-- Only an IPv6 request waits in IP: `route6_for` puts it off. -/
+theorem header_later {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {request : fictionet_interface_datagrams.IpSend U32 Unit}
+    (waits : Host.header_for mem host request = ok .Later) :
+    ∃ d, request.destination = .V6 d ∧
+      IpEffect.Route6OutRun mem host request (core.num.U128.from_be_bytes d) (.Err .Later) := by
+  cases (IpEffect.header_for_effect mem _ _ _).mp waits with
+  | unspecified _ _ _ _ _ _ route | held _ _ _ _ _ _ route =>
+    cases route with
+    | routed _ _ _ _ _ made =>
+      obtain ⟨_, _, made⟩ := IpEffect.header4_run mem made
+      cases (IpEffect.header_to_effect _ _ _ _ _).mp made
+  | anyIp _ _ _ _ _ _ _ route =>
+    cases (IpEffect.header_any_ip4_effect mem _ _ _ _ _).mp route with
+    | routed _ _ _ _ _ made =>
+      obtain ⟨_, _, made⟩ := IpEffect.header4_run mem made
+      cases (IpEffect.header_to_effect _ _ _ _ _).mp made
+  | v6 _ _ made => cases (IpEffect.header_to_effect _ _ _ _ _).mp made
+  | v6Refused dest found =>
+    cases (IpEffect.hop6_for_effect mem _ _ _ _).mp found with
+    | refused route => exact ⟨_, dest, (IpEffect.route6_for_effect mem _ _ _ _).mp route⟩
 
 /-- If the route readings and IPv6 address tests are kept, a request that IP put off waits on reoffer. -/
 theorem RoutedInv.reoffer_later
@@ -51,48 +67,34 @@ theorem RoutedInv.reoffer_later
     (oldAdmission : IpAdmissionReads mem before.host v.toIpAdmissionView)
     (first : Host.header_for mem before.host request = ok .Later) :
     Host.header_for mem after.host request = ok .Later := by
-  cases (IpEffect.header_for_effect mem _ _ _).mp first with
-  | unspecified _ _ _ _ _ _ route | held _ _ _ _ _ _ route =>
-    cases route with
-    | routed _ _ _ _ _ made =>
-      obtain ⟨_, _, made⟩ := IpEffect.header4_run mem made
-      cases (IpEffect.header_to_effect _ _ _ _ _).mp made
-  | anyIp _ _ _ _ _ _ _ route =>
-    cases (IpEffect.header_any_ip4_effect mem _ _ _ _ _).mp route with
-    | routed _ _ _ _ _ made =>
-      obtain ⟨_, _, made⟩ := IpEffect.header4_run mem made
-      cases (IpEffect.header_to_effect _ _ _ _ _).mp made
-  | v6 _ _ made => cases (IpEffect.header_to_effect _ _ _ _ _).mp made
-  | @v6Refused d _ dest found =>
-    cases (IpEffect.hop6_for_effect mem _ _ _ _).mp found with
-    | refused route =>
-      cases (IpEffect.route6_for_effect mem _ _ _ _).mp route with
-      | @checked s _ _ _ _ source plain scope top away first allowed pick =>
-        cases pick with
-        | lookup named _ lookup =>
-          cases lookup with
-          | later held ours test =>
-            have heldView := Library.ok_inj ((oldAdmission.holds6_run _).symm.trans held)
-            have oursView := Library.ok_inj ((oldAdmission.takes6_run _).symm.trans ours)
-            have holds : w.holds6 (core.num.U128.from_be_bytes s) = false := by
-              rw [show w.toIpAdmissionView = _ from routed]
-              exact heldView
-            have take := (takes6_kept routed beforeAt afterAt old new _).trans oursView
-            have cold : IpEffect.cachedHop6 after.host (core.num.U128.from_be_bytes s) (core.num.U128.from_be_bytes d) = none := by
-              cases cached : IpEffect.cachedHop6 after.host (core.num.U128.from_be_bytes s) (core.num.U128.from_be_bytes d) with
-              | none => rfl
-              | some hop =>
-                obtain ⟨row, _⟩ := IpEffect.cachedHop6_hit cached
-                have yes := (inv.routeCache.last6_valid _ _ hop row).1
-                rw [← (inv.reads6 new).2.1] at yes
-                exact Bool.noConfusion (holds.symm.trans yes)
-            have native := inv.admission_reads new
-            exact (IpEffect.header_for_effect mem _ _ _).2 (.v6Refused dest
-              ((IpEffect.hop6_for_effect mem _ _ _ _).2 (.refused
-                ((IpEffect.route6_for_effect mem _ _ _ _).2 (.checked source plain scope top
-                  (allowed6_kept routed oldAdmission native away) first allowed
-                  (.lookup named cold (.later ((native.holds6_run _).trans (congrArg ok holds))
-                    ((native.takes6_run _).trans (congrArg ok take)) (tests.symm ▸ test))))))))
+  obtain ⟨d, dest, route⟩ := header_later first
+  cases route with
+  | @checked s _ _ _ _ source plain scope top away first allowed pick =>
+    cases pick with
+    | lookup named _ lookup =>
+      cases lookup with
+      | later held ours test =>
+        have heldView := Library.ok_inj ((oldAdmission.holds6_run _).symm.trans held)
+        have oursView := Library.ok_inj ((oldAdmission.takes6_run _).symm.trans ours)
+        have holds : w.holds6 (core.num.U128.from_be_bytes s) = false := by
+          rw [show w.toIpAdmissionView = _ from routed]
+          exact heldView
+        have take := (takes6_kept routed beforeAt afterAt old new _).trans oursView
+        have cold : IpEffect.cachedHop6 after.host (core.num.U128.from_be_bytes s) (core.num.U128.from_be_bytes d) = none := by
+          cases cached : IpEffect.cachedHop6 after.host (core.num.U128.from_be_bytes s) (core.num.U128.from_be_bytes d) with
+          | none => rfl
+          | some hop =>
+            obtain ⟨row, _⟩ := IpEffect.cachedHop6_hit cached
+            have yes := (inv.routeCache.last6_valid _ _ hop row).1
+            rw [← (inv.reads6 new).2.1] at yes
+            exact Bool.noConfusion (holds.symm.trans yes)
+        have native := inv.admission_reads new
+        exact (IpEffect.header_for_effect mem _ _ _).2 (.v6Refused dest
+          ((IpEffect.hop6_for_effect mem _ _ _ _).2 (.refused
+            ((IpEffect.route6_for_effect mem _ _ _ _).2 (.checked source plain scope top
+              (allowed6_kept routed oldAdmission native away) first allowed
+              (.lookup named cold (.later ((native.holds6_run _).trans (congrArg ok holds))
+                ((native.takes6_run _).trans (congrArg ok take)) (tests.symm ▸ test))))))))
 
 private theorem route6_reoffers
     {c c' : Config} {e4 e4' : List Cidr4} {e6 e6' : Addresses6}
@@ -147,7 +149,7 @@ private theorem route6_reoffers
           exact cached_or_table src named (.inr ((takes6_kept routed oldAt newAt old new src).trans
             (Library.ok_inj ((oldAdmission.takes6_run _).symm.trans owns))))
     obtain ⟨next, picked⟩ := picked
-    exact ⟨next, IpEffect.route6_for_of_run mem (.checked source plain scope top
+    exact ⟨next, (IpEffect.route6_for_effect mem _ _ _ _).mpr (.checked source plain scope top
       (allowed6_kept routed (oldInv.admission_reads old) admission away) first allowed picked)⟩
 
 /-- While routing is kept, a short IPv6 request that got a header gets that header again, including under any-IP. -/

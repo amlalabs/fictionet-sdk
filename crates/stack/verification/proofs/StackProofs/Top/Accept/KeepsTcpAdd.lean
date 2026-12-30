@@ -23,7 +23,7 @@ variable {p : PublicProfile} {before : p.State} {o : Offsets} {s : Settings}
 theorem keepsProgram_addTcp (answer : core.result.Result sockets.TcpHandle sockets.Full) (next : p.Sockets)
     (ran : sockets.SocketSet.add_tcp p.tcp p.udp before.sockets = ok (answer, next)) :
     KeepsProgram o s (PublicCall.addTcp (p := p) (before := before) answer next ran) := by
-  intro n m nx seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
+  intro n m nx seen g told r step items tcpNow stands saw ⟨_, _, valid, _, _, _⟩ reached ⟨shown, _⟩ read tells placed clock
   obtain ⟨rfl, rfl⟩ := saw.of_free rfl
   obtain rfl := no_items read rfl
   have said := shown.said

@@ -97,7 +97,7 @@ theorem native_owed_emit_id {Id : Type} [BEq Id] [LawfulBEq Id]
   exact ⟨id, packet, rest, head, popped.owes, popped.out_length, popped.out_wire, tick.eff_val, rfl⟩
 
 /-- A successful native unsent callback removes the selected head without
-writing packet bytes. The remaining clock and state are as the call writes. -/
+writing packet bytes, and the rest of its datagram with it. The remaining clock and state are as the call writes. -/
 theorem native_owed_unsent_id {Id : Type} [BEq Id] [LawfulBEq Id]
     {s after : StackEffect.StackIp im} {hd : layer.Header (Frame U32)}
     {now : U64} {why : SendRefusal}
@@ -109,13 +109,13 @@ theorem native_owed_unsent_id {Id : Type} [BEq Id] [LawfulBEq Id]
       (ipMem im) s now why = ok after) :
     ∃ id packet rest,
       NativeOwedHead pending hd id packet rest ∧
-      Owes (ipMem im) after.host.icmp (rest.map Prod.snd) ∧
+      Owes (ipMem im) after.host.icmp ((rest.map Prod.snd).dropWhile FictionetSpec.Ip.Host.Whole.laterFragment) ∧
       after = { s with host := { s.host with icmp := after.host.icmp } } := by
   obtain ⟨id, packet, rest, head⟩ := native_owed_front_id pending owed unique front
   have aligned : Owes (ipMem im) s.host.icmp (packet :: rest.map Prod.snd) := by
     rw [head.selected] at owed
     exact owed
-  obtain ⟨ring, popped⟩ := pop_spec (ipMem im) StackDriven.ipMem_laws s.host.icmp packet (rest.map Prod.snd) aligned
+  obtain ⟨ring, popped⟩ := pop_spec (ipMem im) s.host.icmp packet (rest.map Prod.snd) aligned
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent at unsent
   change (icmp.Icmp.pop (ipMem im) s.host.icmp >>= fun ring' =>
     ok { s with host := { s.host with icmp := ring' } }) = ok after at unsent

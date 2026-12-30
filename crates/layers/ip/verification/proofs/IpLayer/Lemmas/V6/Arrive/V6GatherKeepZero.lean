@@ -283,7 +283,7 @@ theorem v6_gather_keep_zero_spec
     unfold slotDataBytes
     have hsb4 : slotBase r0.data_max.val atIdx.val + 128 + data.length ≤ bs4.val.length := by
       have hat_lt4 : atIdx.val < r4.count.val := by rw [hcnt4]; exact hat_lt3
-      have hbl := Nat.le_trans (Nat.mul_le_mul_right (slotBytesNat r4.data_max.val) hat_lt4) hblen4
+      have hbl := Nat.le_trans (Nat.mul_le_mul_right (slotBytesNat r4.data_max.val) hat_lt4) (Nat.le_of_add_right_le hblen4)
       have hceil : ceilDiv8 r0.data_max.val = r0.data_max.val / 8 := by unfold ceilDiv8; omega
       unfold slotBase slotBytesNat at hbl ⊢; rw [hdm4, hdm3] at hbl; rw [Nat.succ_mul, hceil] at hbl; rw [hceil]
       simp only [Slice.length] at hbl; omega
@@ -482,7 +482,7 @@ theorem v6_gather_nonfirst_slot_match (tables : HostConfig)
     (ss0 ss3 : Slice reasm.Slot) (bs0 bs3 : Slice U8)
     (hat_lt0 : atIdx.val < r0.count.val)
     (hvl0 : atIdx.val < ss0.val.length) (hvl3 : atIdx.val < ss3.val.length)
-    (hblen0 : r0.count.val * slotBytesNat r0.data_max.val ≤ bs0.length)
+    (hblen0 : r0.count.val * slotBytesNat r0.data_max.val + slotBytesNat r0.data_max.val ≤ bs0.length)
     (hbs3_len : bs3.length = bs0.length)
     (hdm_al : r0.data_max.val % 8 = 0)
     (hkv6 : key.version = .V6)
@@ -553,7 +553,7 @@ theorem v6_gather_nonfirst_slot_match (tables : HostConfig)
           slotHeadBytes bs0 r0.data_max.val atIdx.val (ss0.val[atIdx.val]'hvl0).head.val := by
         unfold slotHeadBytes
         have hsb : slotBase r0.data_max.val atIdx.val + 128 ≤ bs0.val.length := by
-          have hsb0 := Nat.le_trans (Nat.mul_le_mul_right _ hat_lt0) hblen0
+          have hsb0 := Nat.le_trans (Nat.mul_le_mul_right _ hat_lt0) (Nat.le_of_add_right_le hblen0)
           unfold slotBase slotBytesNat at hsb0 ⊢; rw [Nat.succ_mul] at hsb0
           simp only [Slice.length] at hsb0; omega
         have hsb3 : slotBase r0.data_max.val atIdx.val + 128 ≤ bs3.val.length := by
@@ -582,7 +582,7 @@ theorem v6_gather_nonfirst_slot_match (tables : HostConfig)
           slotDataBytes bs0 r0.data_max.val atIdx.val (ss0.val[atIdx.val]'hvl0).zero.val := by
         unfold slotDataBytes
         have hsb : slotBase r0.data_max.val atIdx.val + 128 + (ss0.val[atIdx.val]'hvl0).zero.val ≤ bs0.val.length := by
-          have hsb0 := Nat.le_trans (Nat.mul_le_mul_right _ hat_lt0) hblen0
+          have hsb0 := Nat.le_trans (Nat.mul_le_mul_right _ hat_lt0) (Nat.le_of_add_right_le hblen0)
           have hceil : ceilDiv8 r0.data_max.val = r0.data_max.val / 8 := by unfold ceilDiv8; omega
           unfold slotBase slotBytesNat at hsb0 ⊢; rw [Nat.succ_mul, hceil] at hsb0; rw [hceil]
           simp only [Slice.length] at hsb0; omega

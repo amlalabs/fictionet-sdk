@@ -42,7 +42,7 @@ theorem RoutedInv.echo4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
             act owe q.paths ∧
           IpLayerId4.IdsOwe c q.owed (IpLayerId4.hostIds s.host) owe (IpLayerId4.hostIds h') ∧
           RoutedInv mem c e4 e6 r4 r6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe } ∧
-          ∀ f ∈ owe, byteAt f.bytes 0 / 16 = 4 ∧
+          ∀ f ∈ owe, byteAt f.bytes 0 / 16 = 4 ∧ taking.OnlySelf4 f.bytes ∧
             OrderedFirstHopWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) taking) r4 r6 q.paths s.host.now.val
               (Whole.key4 f.bytes) f.nextHop) := by
   subst takes
@@ -54,7 +54,7 @@ theorem RoutedInv.echo4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
     · obtain ⟨_, takes, _, _⟩ := (IpAdmissionView.arrivesFor4_named _ _ _).2.2 _ named
       rw [takes, (IpAdmissionView.arrivesFor4_unicast named).2.2]; simp
   obtain ⟨_, path, least, limited⟩ := inv.path_limit4 aged h.source
-  have first {hop : List UInt8} := inv.first_hop4 (tos := 0#u8) (hop := hop) fresh own
+  have first {hop : List UInt8} := inv.first_hop4 (tos := 0#u8) (hop := hop) fresh own fun _ => rfl
   obtain ⟨h', run, outcome⟩ := v4_echo_answer (sel := selectRoute4 r4 h.source s.host.now) (paths := q.paths) inv.memLaws
     inv.cfgEq inv.cfgOk.hop_limit_pos inv.owed inv.icmpSizeMtu inv.holds_longest4 inv.icmpCountHalf inv.addr4 asked (by rw [inv.reads.sends4_run, sends]) path least limited
     (inv.reads.next_hop4_for_run _ _ _) (fun none_ ⟨_, hop⟩ => by
@@ -68,7 +68,7 @@ theorem RoutedInv.echo4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
       fun ⟨act, answer⟩ => ⟨act, owe, answer, ids, left, fun f inside => ?_⟩⟩
     obtain ⟨next, found, part⟩ := sent.part f inside
     have version := part.first
-    refine ⟨by omega, ?_⟩
+    refine ⟨by omega, IpAdmissionView.arrivesFor4_onlySelf (congrArg PathKey.source part.goes), ?_⟩
     rw [part.goes, part.next_hop]
     exact (orderedFirstHop4_iff inv.paths.failed (by
       rw [addr4_natBytes]; exact selectRoute4_ordered r4 h.source s.host.now)).mpr (first.mpr ⟨next, found, rfl⟩)
@@ -204,7 +204,7 @@ theorem RoutedInv.deliver_echo4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
             (.icmp4 t (wire p.val) (castOf link) .none act owe) { qa with owed := qa.owed ++ owe } ∧
           IpLayerId4.IdsOwe c qa.owed (IpLayerId4.hostIds host1) owe (IpLayerId4.hostIds host') ∧
           RoutedInv mem c e4 e6 r4 r6 g4 g6 { s with host := host' } { qa with owed := qa.owed ++ owe } ∧
-          ∀ f ∈ owe, byteAt f.bytes 0 / 16 = 4 ∧
+          ∀ f ∈ owe, byteAt f.bytes 0 / 16 = 4 ∧ taking.OnlySelf4 f.bytes ∧
             OrderedFirstHopWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) taking) r4 r6 qa.paths t
               (Whole.key4 f.bytes) f.nextHop) := by
   have info := taken_ingress_spec p

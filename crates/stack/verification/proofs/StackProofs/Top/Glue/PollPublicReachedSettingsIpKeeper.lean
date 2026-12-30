@@ -1,3 +1,5 @@
+import StackProofs.Effect.Tx.InsideRun
+import IpLayer.Top.LocalCall
 import StackProofs.Top.Glue.PollNativeLowerIpFrame
 import StackProofs.Top.Driven.Seams
 import LinkLayer.Effect.Pull
@@ -17,10 +19,12 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
+variable {lm : _root_.Link.Calls.LinkMemory}
+
 variable {im : IpMemory}
 
-/-- Every IP call a send makes keeps `P`: those of `IpLowerKeeper` and the two of a transport. -/
-structure IpSendKeeper (P : StackEffect.StackIp im → Prop) : Prop extends IpLowerKeeper P where
+/-- The two IP calls of a transport's send keep `P`. -/
+structure IpAskKeeper (P : StackEffect.StackIp im → Prop) : Prop where
   want : ∀ {s s' : StackEffect.StackIp im} {now : U64}
     {rq : fictionet_interface_datagrams.IpSend U32 Unit}
     (_ : (ipTakes im).LayerInst.want s now rq = ok s'),
@@ -29,6 +33,15 @@ structure IpSendKeeper (P : StackEffect.StackIp im → Prop) : Prop extends IpLo
     {rq : fictionet_interface_datagrams.IpSend U32 Unit} {out out' : Slice U8}
     (_ : (ipTakes im).LayerInst.wrap s now rq out = ok (s', out')),
     IpKept P s s'
+
+/-- Every IP call a send to the link makes keeps `P`. -/
+structure IpAwayKeeper (P : StackEffect.StackIp im → Prop) : Prop extends IpLowerKeeper P, IpAskKeeper P
+
+/-- And so do those for a packet that stays inside the host. -/
+structure IpSendKeeper (P : StackEffect.StackIp im → Prop) : Prop extends IpAwayKeeper P where
+  inside : ∀ {ip : StackEffect.StackIp im} {now : U64} {host memory}
+    (_ : IpLayerTop.LocalCall (ipMem im) now ip.host host),
+    IpKept P ip { ip with host := host, reasm := { ip.reasm with memory := memory } }
 
 /-- Every IP call a pull makes keeps `P`: what Link reports, and the failure IP then tells the transports. -/
 structure IpPullKeeper (P : StackEffect.StackIp im → Prop) : Prop where
@@ -75,6 +88,12 @@ structure IpKeeper (P : StackEffect.StackIp im → Prop) : Prop extends IpAnswer
     IpKept P ip ip'
   notice := fun _ ran => arrive ran
 
+/-- They keep it while IP settles what it owes the host itself. -/
+theorem IpQuietKeeper.settles {P : StackEffect.StackIp im → Prop} (keep : IpQuietKeeper P) {V : Type} {above : Upper V}
+    {s s' : stackOn! lm im} {upper upper' : V} (settles : StackEffect.Tx.SettlesInside above s upper s' upper') :
+    IpKept P s.ip s'.ip :=
+  settles.keeps_ip keep.inside keep.expire
+
 /-- What the quiet calls keep, they keep under a condition. -/
 theorem IpQuietKeeper.under {P : StackEffect.StackIp im → Prop} (keep : IpQuietKeeper P) (w : Prop) :
     IpQuietKeeper fun ip => w → P ip where
@@ -86,6 +105,7 @@ theorem IpQuietKeeper.under {P : StackEffect.StackIp im → Prop} (keep : IpQuie
   unsent ran held at_ := keep.unsent ran (held at_)
   want ran held at_ := keep.want ran (held at_)
   wrap ran held at_ := keep.wrap ran (held at_)
+  inside call held at_ := keep.inside call (held at_)
   prepare ran held at_ := keep.prepare ran (held at_)
   path_too_big ran held at_ := keep.path_too_big ran (held at_)
   take_failed_v6 ran held at_ := keep.take_failed_v6 ran (held at_)
@@ -102,6 +122,7 @@ theorem IpQuietKeeper.and {P Q : StackEffect.StackIp im → Prop} (one : IpQuiet
   unsent ran held := ⟨one.unsent ran held.1, two.unsent ran held.2⟩
   want ran held := ⟨one.want ran held.1, two.want ran held.2⟩
   wrap ran held := ⟨one.wrap ran held.1, two.wrap ran held.2⟩
+  inside call held := ⟨one.inside call held.1, two.inside call held.2⟩
   prepare ran held := ⟨one.prepare ran held.1, two.prepare ran held.2⟩
   path_too_big ran held := ⟨one.path_too_big ran held.1, two.path_too_big ran held.2⟩
   take_failed_v6 ran held := ⟨one.take_failed_v6 ran held.1, two.take_failed_v6 ran held.2⟩

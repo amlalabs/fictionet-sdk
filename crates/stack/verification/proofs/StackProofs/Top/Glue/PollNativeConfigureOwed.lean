@@ -199,47 +199,4 @@ theorem NativeStackConfigureStages.returned_static_routes {before out : stackOn!
   rw [r4, n4, r6, n6, limits]
   exact ⟨limits4, limits6, prefix4, prefix6, routeLimits⟩
 
-/-- A successful Stack.configure rechecks the original owed messages through
-IPv4 and then IPv6 on the same actual return. The ring retains the original IDs
-in the surviving FIFO order. -/
-theorem stack_configure_owed_occurrences_of_run {Id : Type} {before out : stackOn! lm im}
-    {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize}
-    {routing : fictionet_layer_ip.given.Routing} (laws : MemLaws (ipMem im))
-    (pending : List (Id × StackBoundary.Frame))
-    (owed : Owes (ipMem im) before.ip.host.icmp (pending.map Prod.snd))
-    (countBound : before.ip.host.icmp.count.val + before.ip.host.icmp.count.val ≤ Usize.max)
-    (run : Stack.configure lm.mem im.mem before v4 n4 v6 n6 routing = ok (true, out)) :
-    ∃ (stages : NativeStackConfigureStages (clocked before) v4 n4 v6 n6 routing out)
-      (survivors : List (Id × StackBoundary.Frame)),
-      let afterV4 := nativeOwedSurvivors
-        (nativeObservedHop (ipMem im) stages.gw.kept .V4
-          (core.cmp.impls.OrdU64.max before.last_now stages.gw.kept.now)) pending
-      Owes (ipMem im) stages.gatewaySet.host.icmp (afterV4.map Prod.snd) ∧
-      Owes (ipMem im) out.ip.host.icmp (survivors.map Prod.snd) ∧
-      ((stages.gatewaySet.host.icmp.len = 0#usize ∧ survivors = afterV4) ∨
-        ∃ routed rechecked : StackDifftest.StackHost im,
-          routed.icmp = stages.gatewaySet.host.icmp ∧ routed.icmp.len ≠ 0#usize ∧
-          Host.revalidate_owed (ipMem im) routed before.last_now .V6 = ok rechecked ∧
-          out.ip.host.icmp = rechecked.icmp ∧
-          survivors = nativeOwedSurvivors (nativeObservedHop (ipMem im) routed .V6
-            (core.cmp.impls.OrdU64.max before.last_now routed.now)) afterV4) := by
-  obtain ⟨stages⟩ := Stack_configure_native_stages run
-  have precheck := stages.keeps_owed_before_recheck stages.gw
-  have owesV4 := native_revalidate_owed_occurrences_of_run (ipMem im) laws before.last_now .V4 pending
-    (by rw [precheck]; exact owed) (by rw [precheck]; exact countBound) stages.gw.recheck
-  have hostV4 := native_revalidate_owed_of_run (ipMem im) laws before.last_now .V4 _
-    (show Owes (ipMem im) stages.gw.kept.icmp (pending.map Prod.snd) by
-      rw [precheck]; exact owed)
-    (by rw [precheck]; exact countBound) stages.gw.recheck
-  have count := hostV4.2.2.1
-  have countV6 : stages.gatewaySet.host.icmp.count.val + stages.gatewaySet.host.icmp.count.val ≤
-      Usize.max := by
-    rw [count, precheck]
-    exact countBound
-  obtain ⟨survivors, owesV6, receipt⟩ := native_configure6_owed_occurrences
-    (ipMem im) laws before.last_now stages.valid6 routing.gateway6 _ owesV4 countV6 stages.configure6
-  exact ⟨stages, survivors, owesV4, by rw [stages.returned_layers.2.1]; exact owesV6, by
-    rw [stages.returned_layers.2.1]
-    exact receipt⟩
-
 end StackGlue.Poll

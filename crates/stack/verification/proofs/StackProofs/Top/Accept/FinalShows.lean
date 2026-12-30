@@ -133,7 +133,7 @@ theorem callShows (c : CallRan codeOffsets s n call m next seen entries calls it
   stale := c.stood.stale.not_sent c.stood.with_.reached c.ordered.valid c.saw
   messages := messages_answered c.ordered c.ran fun ip idle whole =>
     c.stood.messages.rested c.stood.with_.reached c.stood.with_.program c.stood.with_.holds c.stood.with_.table.ready
-      c.stood.with_.settings.given c.stood.with_.names ip idle whole
+      c.stood.with_.settings.given c.stood.with_.names c.stood.stations.named ip idle whole
   stations := c.stationsRight
   refusedOwn := fun _ => run_refusedOwn c.stood.with_.reached c.ordered.valid c.there items
   places := c.makesPlace

@@ -94,7 +94,7 @@ theorem open_already_exists (rel : TcpRel mem laws config key cookieKey deviceMt
     obtain ⟨named, holds⟩ := record_of_row base reads slot four
     have inside : endsToPair row.ends ∈ (recordAt cs (toHostLog (project log)) (slotRecordId i row)).tcbs := by
       rw [holds]; exact List.mem_singleton_self _
-    obtain ⟨c, l, at_, open_, pair⟩ := connection_of_pair inside
+    obtain ⟨c, l, at_, open_, pair, -⟩ := connection_of_pair inside
     exact ⟨⟨⟨row, slot, rfl⟩, names.numbered i row slot numbered, (names.rows i row slot).latest numbered⟩, numbered, inside,
       c, l, at_, pair, open_, past_listen_of_tcb reads named (List.ne_nil_of_mem inside) at_⟩
   have said := (call_open_active_says base run).1

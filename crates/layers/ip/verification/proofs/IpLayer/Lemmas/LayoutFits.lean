@@ -2,12 +2,12 @@ import IpLayer.Effect.ArenasFit
 import IpLayer.Effect.MemoryLayout
 import IpLayer.Lemmas.Build
 
-/-! # Arenas that fit a layout hold every slot and every message
+/-! # Arenas that fit a layout hold every slot, one packet more, and every message
 
 `memory::layout` gives `usize::MAX` for octets that do not fit a `usize`, and
 `memory::Arenas::fit` refuses it. So arenas that fit the layout of `limits` have
-the octets of `limits.slots` slots and of `limits.messages` messages, as numbers
-without a bound (`layout_fits`). -/
+the octets of `limits.slots` slots and of one packet that stays inside the host, and of
+`limits.messages` messages, as numbers without a bound (`layout_fits`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerReassemble
@@ -25,7 +25,7 @@ theorem layout_fits {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     (reassembly : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref arenas.reassembly = ok re)
     (messageBytes :
       mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref arenas.message_bytes = ok mb) :
-    limits.slots.val * slotBytesNat layout.data_max.val ≤ re.length ∧
+    (limits.slots.val + 1) * slotBytesNat layout.data_max.val ≤ re.length ∧
       limits.messages.val * layout.message_bytes.val ≤ mb.length := by
   obtain ⟨w, lay⟩ := IpEffect.layout_to_run limits layout laid
   cases IpEffect.arenas_fit_to_run mem arenas layout true fit with
@@ -43,7 +43,12 @@ theorem layout_fits {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
   rw [slotBytes, slotBytesVal] at reVal
   rw [slotBytes] at reRoom
   constructor
-  · rw [← reVal]; scalar_tac
+  · have octets : 128 ≤ slotBytesNat layout.data_max.val := by unfold slotBytesNat; omega
+    have places := Nat.mul_le_mul_left (core.num.Usize.saturating_add limits.slots 1#usize).val octets
+    rw [← reVal, IpEffect.places_val] at places
+    have slots : (core.num.Usize.saturating_add limits.slots 1#usize).val = limits.slots.val + 1 := by
+      rw [IpEffect.places_val]; scalar_tac
+    rw [← slots, ← reVal]; scalar_tac
   · rw [← mbVal]; scalar_tac
 
 end IpLayerLayoutFits

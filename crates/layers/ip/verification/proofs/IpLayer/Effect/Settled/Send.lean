@@ -24,7 +24,7 @@ theorem want_fit {mem : Mem} {ip next : IpState} {now : U64} {send : fictionet_i
     (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
       mem ip now send = ok next) : SameFit ip.host next.host := by
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want at run
-  pop run; pop run; pop run
+  iterate 4 pop run
   split at run
   · pop run; pop run
     split at run

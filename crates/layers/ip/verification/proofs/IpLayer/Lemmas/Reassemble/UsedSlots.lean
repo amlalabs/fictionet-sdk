@@ -52,6 +52,12 @@ theorem SlotsFewer.refl (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
 theorem SlotsFewer.trans (first : SlotsFewer mem r r1) (next : SlotsFewer mem r1 r') : SlotsFewer mem r r' :=
   ⟨next.count.trans first.count, first.kept.trans next.kept⟩
 
+/-- A slot that is for an IPv4 datagram was for one before. -/
+theorem SlotsFewer.four (fewer : SlotsFewer mem r r') {i : Nat} (here : SlotOf mem r'.slots i .V4) : SlotOf mem r.slots i .V4 :=
+  have ⟨slot, at_, busy, version⟩ := here
+  have ⟨old, was, life, live⟩ := fewer.kept i slot at_
+  ⟨old, was, live busy, life.key ▸ version⟩
+
 theorem SlotsFewer.subset (fewer : SlotsFewer mem r r') : usedAt mem r' ⊆ usedAt mem r := by
   rintro i ⟨inside, slot, read, used⟩
   obtain ⟨old, was, _, live⟩ := fewer.kept i slot read

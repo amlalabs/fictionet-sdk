@@ -138,14 +138,15 @@ theorem ipNativeEvolvedInv_wrap6_exact_with_redirect
       ok ({ s with host := host2 }, out1)) := by
     change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
       (ipMem im) s now rq out = _
-    unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
+    unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap Host.wrap
     rw [call_time_eq, bind_ok, heff_ok, bind_ok]
     cases hhl : rq.hop_limit with
     | none =>
       simp only [bind_ok, hsrc_eq, hdst_eq, Option.getD_none, hBase]
-      rw [show s.host.config.hop_limit = c.hop_limit by rw [hcfg]]; rfl
+      rw [show s.host.config.hop_limit = c.hop_limit by rw [hcfg], uncurry_apply_pair, Std.bind_assoc]
     | some h =>
-      simp only [bind_ok, hsrc_eq, hdst_eq, Option.getD_some, hBase]; rfl
+      simp only [bind_ok, hsrc_eq, hdst_eq, Option.getD_some, hBase]
+      rw [uncurry_apply_pair, Std.bind_assoc]
   by_cases hr6 : r6 = []
   · subst hr6
     have hr6z : s.host.routes6_len = 0#usize := hinv.routes6_empty_iff.mpr rfl

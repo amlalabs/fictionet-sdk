@@ -1,3 +1,4 @@
+import IpLayer.Effect.Ip.Wrap
 import IpLayer.Lemmas.Queue.Front
 import IpLayer.Lemmas.SpecFields.WholeAnyIds4
 import IpLayer.Lemmas.Host.StaticRouteSelection
@@ -618,6 +619,8 @@ theorem wrap_ipv4_admitted
         id4.Identifications.take s.host.ident4
           ⟨core.num.U32.from_be_bytes src, core.num.U32.from_be_bytes dst, rq.protocol⟩
           clock lifetime (s.host.icmp.len > 0#usize) = ok (id, s'.host.ident4) ∧ d.header.identification.toNat = id.val) := by
+  replace run := IpLayerTop.wrap_iff.mp run
+  obtain ⟨after, rfl, run⟩ := run
   let clock := if callNow now > s.host.now then callNow now else s.host.now
   have clockEq : (if callNow now > s.host.now then ok (callNow now) else ok s.host.now) =
       ok clock := by unfold clock; split <;> rfl
@@ -625,11 +628,11 @@ theorem wrap_ipv4_admitted
       (header : fictionet_proto_ip.ipv4.Outgoing)
       (success : (do
         let (_, bytes) ← fictionet_proto_ip.ipv4.write out header
-        ok ({ s with host }, bytes)) = ok (s', sent)) :
+        ok (host, bytes)) = ok (after, sent)) :
       ∃ d, Ipv4Encodes d (wire sent.val) ∧ d.header.totalLength.toNat = out.length ∧
         d.header.mf = false ∧ d.header.fragmentOffset.toNat = 0 ∧
         d.header.df = header.dont_fragment ∧
-        d.header.identification.toNat = header.identification.val ∧ s'.host.ident4 = host.ident4 := by
+        d.header.identification.toNat = header.identification.val ∧ after.ident4 = host.ident4 := by
     obtain ⟨⟨flag, written⟩, hw, rules⟩ :=
       Ipv4Write.ok_of_spec (Ipv4Write.ipv4_header_write out header)
     cases flag with
@@ -639,7 +642,7 @@ theorem wrap_ipv4_admitted
       obtain ⟨_, _, _, _, d, encodes, _, total, _, ident, _, df, mf, offset, _, _⟩ := rules
       rw [← success.1, ← success.2]
       exact ⟨d, encodes, total, mf, offset, df, ident, rfl⟩
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap at run
+  unfold Host.wrap at run
   rw [call_time_eq, bind_ok, clockEq, bind_ok] at run
   obtain ⟨⟨cfg, hops⟩, hopEq, run⟩ := CodecMeaning.bind_eq_ok run
   have cfgEq : cfg = s.host.config := by

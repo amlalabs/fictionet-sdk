@@ -2,7 +2,7 @@
 module
 public import FictionetLayerIp.Groups.v6_refused
 import all FictionetLayerIp.Groups.v6_refused
-public import FictionetLayerIpCounted.v6_report
+public import FictionetLayerIpCounted.v6_Report6
 public import FictionetProtoIpCounted.ipv6_decode
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section

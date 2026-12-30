@@ -105,16 +105,12 @@ theorem PublicCall.pollIngressSingle_made {before : p.State} {model : PublicMode
     have delivers {m : PublicModel p} (at_ : PublicPollAt p (ready.withStack opened) m)
         (synced : PublicSynced p (ready.withStack opened) m) :
         PublicPollMade p (ready.withStack opened) ⟨{ ready.ifaceState with stack := delivered }, released, arrived⟩ m
-          (fun events => events = [.received taken]) (· = [⟨.frame taken, calls⟩])
+          (fun events => events = [.received taken]) (· = [⟨.frame taken ⟨{ ready.ifaceState with stack := opened }, ready.sockets,
+            { ready.ifaceState with stack := delivered }, arrived⟩, calls⟩])
           (PublicSynced p ⟨{ ready.ifaceState with stack := delivered }, released, arrived⟩) := by
-      have named : ReasmNamed6 opened.ip := by
-        rcases at_.lower.lower with staged | aligned
-        · exact staged.ip.reasmNamed6
-        · exact aligned.ip.reasmNamed6
-      exact PublicPollRan.still_ (steps := [⟨.frame taken, calls⟩]) at_ (laws.frame (before := ready.withStack opened)
-        receive deliver release _ at_ synced) (by rw [ipCallsOf_one]; exact chain)
-        (by rw [ipCallsOf_one]; exact frameCalls_still named made) rfl (fun _ _ h => h)
-        (came := .inl ⟨_, rfl, _, rfl⟩)
+      exact PublicPollRan.frame_ at_ synced (laws.frame (before := ready.withStack opened) receive deliver release _ at_ synced)
+          chain
+        (frameCalls_still made)
     have later {m : PublicModel p} (at_ : PublicPollAt p ⟨{ ready.ifaceState with stack := delivered }, released,
           arrived⟩ m) (synced : PublicSynced p ⟨{ ready.ifaceState with stack := delivered }, released, arrived⟩ m) :
         PublicQuiet (told := swept = true) p ⟨{ ready.ifaceState with stack := delivered }, released, arrived⟩
@@ -134,7 +130,9 @@ theorem PublicCall.pollIngressSingle_made {before : p.State} {model : PublicMode
     refine PublicPollMade.weaken (PublicPollMade.then entered (d₂ := fun events => events = [.received taken])
       (made₂ := SingleFrameSteps p acquiring active eff ready) (fun _ _ at_ synced =>
         PublicPollMade.then (d₂ := fun events => events = [.received taken])
-          (made₂ := fun steps => ∃ z, PullSteps p cleared arrived z ∧ steps = ⟨.frame taken, calls⟩ ::
+          (made₂ := fun steps => ∃ z, PullSteps p cleared arrived z ∧ steps =
+              ⟨.frame taken ⟨{ ready.ifaceState with stack := opened },
+            ready.sockets, { ready.ifaceState with stack := delivered }, arrived⟩, calls⟩ ::
             (if acquiring then [acquiringStep p false delivered cleared] else []) ++ z) (enters at_ synced.1)
           (fun _ _ at_ synced => PublicPollMade.then (delivers at_ synced) (fun _ _ at_ synced => later at_ synced) ?_ ?_) ?_ ?_)
       ?_ listed) (fun _ h => h) fun _ _ _ pulled => pulled.2

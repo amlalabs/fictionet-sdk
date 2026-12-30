@@ -14,9 +14,9 @@ public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_tick
 public import FictionetLayerIp.Groups.Host_settle_owed
 public import FictionetLayerIp.Groups.v6_ICMP6
-public import FictionetLayerIp.Groups.v6_transport
 public import FictionetLayerIp.Groups.v6_icmp
 public import FictionetLayerIp.Groups.v6_asks_echo
+public import FictionetLayerIp.Groups.v6_transport
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

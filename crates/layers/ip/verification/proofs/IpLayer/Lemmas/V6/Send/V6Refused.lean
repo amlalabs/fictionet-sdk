@@ -1,4 +1,5 @@
 import IpLayer.Lemmas.Send.Ipv4BuiltOfWrite
+import IpLayer.Lemmas.SpecFields.NextHeader6
 import IpLayer.Lemmas.V6.Field.DecodeFieldUnrecognized
 import IpLayer.Lemmas.V6.Send.Owing6
 import IpLayer.Lemmas.V6.Send.QuietReport6
@@ -34,11 +35,23 @@ structure HandedBack6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     extends Owing6 mem c e6 r6 s left now h' owe where
   run : v6.refused mem s.host now cast p why = ok h'
   prefix_ : ∃ ring, ReportPrefix mem (hostOf c e4 e6 g4 g6) s.host q now now.val ring left drops
-  step : TakenStep wide (hostOf c e4 e6 g4 g6) ipChoices left (.handBack6 now.val (wire p.val) (IpLayerV4.castOf cast)
-      (match (generalizing := false) why with | .Protocol => .noTransport | .Port => .noPort) owe)
-    { left.owe left.paths owe with errors6 := left.errors6 ++ (owe.map (fun _ => now.val)).toList }
+  next : ∀ f, owe = some f → v6NextHeader f.bytes = nhIcmpv6
+  answer : HandBack6From wide (hostOf c e4 e6 g4 g6) ipChoices now.val left.errors6 (wire p.val)
+    (IpLayerV4.castOf cast != .unicast) (match (generalizing := false) why with | .Protocol => .noTransport | .Port => .noPort) owe
   quiet : owe = none → ∀ protocol position, Accepted6 wide (wire p.val) protocol position → protocol ≠ 58 →
     QuietError6 (hostOf c e4 e6 g4 g6) r4 r6 left now.val (wire p.val) (IpLayerV4.castOf cast != .unicast)
+
+theorem HandedBack6.step {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : Config} {e4 : List Cidr4}
+    {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {wide : HostConfig} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} {now : U64}
+    {cast : fictionet_interface_packets.LinkCast} {p : Slice U8} {why : Refused}
+    {h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {owe : Option StackBoundary.Frame}
+    {left : Whole.State} {drops : List StackBoundary.Frame}
+    (back : HandedBack6 mem c e4 e6 r4 r6 g4 g6 wide s q now cast p why h' owe left drops) :
+    TakenStep wide (hostOf c e4 e6 g4 g6) ipChoices left (.handBack6 now.val (wire p.val) (IpLayerV4.castOf cast)
+      (match (generalizing := false) why with | .Protocol => .noTransport | .Port => .noPort) owe)
+      { left.owe left.paths owe with errors6 := left.errors6 ++ (owe.map (fun _ => now.val)).toList } :=
+  ⟨.inl back.answer, rfl⟩
 
 open scoped Classical in
 /-- The error goes, or has a reason not to. -/
@@ -79,7 +92,7 @@ theorem v6_refused_routed {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} 
     have limited' : Icmp6RateLimited 9 1 (left.errors6.map (· / 100)) := by rw [state]; exact limited
     refine ⟨h', none, left, drops, { owing with
       run, prefix_ := ⟨ring, prefix_⟩
-      step := ⟨.inl ⟨_, _, accepted, ?_⟩, rfl⟩, quiet := fun _ _ _ other not58 => ?_ }⟩
+      next := nofun, answer := ⟨_, _, accepted, ?_⟩, quiet := fun _ _ _ other not58 => ?_ }⟩
     · cases why
       · exact ⟨.headerError (.nextHeaderUnrecognized 0), none, nofun, fun _ => ⟨0, rfl⟩,
           ⟨by decide, by decide, past', limited', .inl id⟩, trivial⟩
@@ -121,7 +134,7 @@ theorem v6_refused_routed {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} 
       .of_report (prefix_.routed_inv inv) now long from_ said
   | some f =>
     obtain ⟨some_, notLocal, single, alone, rate, short, fits, ⟨src, value, goes⟩, held, pk, x, message, encodes, may,
-      -, upperIs, encoded⟩ := said
+      bare, upperIs, encoded⟩ := said
     obtain rfl : src = source := UScalar.eq_of_val_eq (value.trans from_.symm)
     obtain ⟨oneHost, direct_⟩ := alone.resolve_right nofun
     have allowed : ∀ exception, ¬ Icmp6ErrorForbidden
@@ -159,7 +172,10 @@ theorem v6_refused_routed {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} 
     refine ⟨h', some f, left, drops, {
       prefix_ := ⟨ring, prefix_⟩, core, last := last', owes, size, limit, run, quiet := nofun
       sent := fun g same => by cases same; exact ⟨short, fits, _, goes⟩
-      step := ⟨.inl ⟨_, _, accepted, ?_⟩, rfl⟩ }⟩
+      next := fun g same => by
+        cases same; exact IpLayerWireFacts.encodes6_next (encodes (protocolConfig6 (hostOf c e4 e6 g4 g6)) fun _ => rfl) bare
+            upperIs
+      answer := ⟨_, _, accepted, ?_⟩ }⟩
     rcases kind with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> dsimp only at message
     · have tells : Icmp6ErrorFor _ (wire p.val) (.headerError (.nextHeaderUnrecognized header.field.val)) x :=
         ⟨(decode_field_unrecognized c e4 e6 g4 g6 p header upper at_ decode tail not58).2, _, by

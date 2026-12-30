@@ -3,7 +3,8 @@
 //! Reply, and the errors about a packet no transport takes. The first hop is
 //! the destination on its own link, else the router of the longest prefix
 //! whose route has not expired, else the default router (RFC 1122 section
-//! 3.3.1.1, RFC 4861 section 5.2); without one nothing is sent.
+//! 3.3.1.1, RFC 4861 section 5.2); without one nothing is sent. An error about
+//! a datagram that the host sent to itself goes straight to its source.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::Address;
@@ -603,4 +604,55 @@ fn no_message_but_a_redirect_moves_an_owed_one() {
             );
         }
     }
+}
+
+/// What the host owes at `now` when it sent itself a datagram from an address
+/// that `any_ip` takes in, and has no port for it. The route to that address
+/// goes to the host's own address `ME`, until `EXPIRY`.
+fn owed_about_its_own(now: u64) -> Vec<(Address, Vec<u8>)> {
+    let mut ip = host(false);
+    assert!(ip.host.add_route4(
+        0,
+        Route4 {
+            prefix: 0x1500_0000,
+            prefix_len: 8,
+            gateway: ME,
+            expires_at: EXPIRY,
+        }
+    ));
+    ip.set_any_ip(0, true);
+    let datagram = fragment4(TAKEN, 17, 0, false, &[0, 1, 0, 2, 0, 8, 0, 0]);
+    let Arrival::Up(Up::Upward(Upward::Transport { protocol: 17, d })) =
+        ip.host.arrive_local(now, &datagram)
+    else {
+        panic!("the datagram goes up");
+    };
+    let route = ip.host.next_hop4_v4(TAKEN);
+    assert_eq!(route, (now < EXPIRY).then_some(ME));
+    ip.host
+        .refused_local(now, PairRefusal::Refused(PortUnreachable { datagram: d }));
+    owed(&mut ip, now)
+}
+
+/// The source of the datagrams of `owed_about_its_own`.
+const TAKEN: u32 = 0x1500_0005;
+
+/// `sent` is one Port Unreachable from `ME` to `TAKEN`, straight to `TAKEN`.
+fn goes_straight_to_its_source(sent: &[(Address, Vec<u8>)]) {
+    assert_eq!(sent.len(), 1, "one error");
+    let (hop, error) = &sent[0];
+    assert_eq!(*hop, Address::v4(TAKEN));
+    assert_eq!(error[12..16], ME.to_be_bytes());
+    assert_eq!(error[16..20], TAKEN.to_be_bytes());
+    assert_eq!(error[20..22], [3, 3]);
+}
+
+#[test]
+fn an_error_about_the_hosts_own_datagram_goes_to_its_source_and_not_to_a_router() {
+    goes_straight_to_its_source(&owed_about_its_own(EXPIRY - 1));
+}
+
+#[test]
+fn an_error_about_the_hosts_own_datagram_goes_without_a_route() {
+    goes_straight_to_its_source(&owed_about_its_own(EXPIRY));
 }

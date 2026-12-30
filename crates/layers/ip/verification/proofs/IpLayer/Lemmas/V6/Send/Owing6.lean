@@ -26,7 +26,7 @@ structure Owing6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Conf
   size : h'.icmp.size = s.host.icmp.size
   limit : LimitInv h'.limit (q.errors6 ++ (owe.map (fun _ => now.val)).toList)
   sent : ∀ f, owe = some f → f.bytes.length ≤ 1280 ∧ f.bytes.length ≤ c.mtu.val ∧
-    ∃ dst, Goes6 e6 (router6 c r6 dst now) dst f
+    ∃ dst, Goes6 (hop6Of (router6 c r6 dst now) e6 dst) dst f
 
 /-- Without static routes the state after it is again one between two calls. -/
 theorem Owing6.ipInv {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : Config} {e4 : List Cidr4}
@@ -37,11 +37,10 @@ theorem Owing6.ipInv {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : 
       { q.owe q.paths owe with errors6 := q.errors6 ++ (owe.map (fun _ => now.val)).toList } :=
   ipInv_of_hostSameCore
     (q' := { q.owe q.paths owe with errors6 := q.errors6 ++ (owe.map (fun _ => now.val)).toList })
-    inv h' owing.core rfl rfl rfl owing.owes owing.size (fun f member => by
+    inv h' owing.core rfl rfl rfl owing.owes owing.size (by
       rw [hostSameCore_redirOf owing.core]
-      rcases List.mem_append.mp member with old | new
-      · exact inv.owedOk f old
-      · obtain ⟨_, fits, dst, goes⟩ := owing.sent f (by simpa using new)
-        exact goes.owed_ok e4 g4 g6 _ fits) owing.limit (by rw [owing.core.now_eq, ← clock]; exact owing.last)
+      refine inv.owedOk.append inv.paths fun f new => ?_
+      obtain ⟨_, fits, dst, goes⟩ := owing.sent f (by simpa using new)
+      exact goes.owed_ok e4 g4 g6 _ fits) owing.limit (by rw [owing.core.now_eq, ← clock]; exact owing.last)
 
 end IpLayerV6

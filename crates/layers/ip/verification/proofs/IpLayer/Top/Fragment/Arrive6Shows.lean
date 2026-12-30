@@ -46,7 +46,7 @@ theorem shows_one {now : Nat} {e : IpNativeRoutedEv} {below : List Whole.Below} 
 theorem Between.shows {now : Nat} {e : IpNativeRoutedEv} (quiet : Between now e) : Shows6 c₀ now [e] [] := by
   cases e with
   | orderedExpire4 at_ _ _ => exact shows_one rfl rfl rfl rfl (.inr (congrArg some quiet))
-  | routedRedirect4 => exact quiet.elim
+  | routedRedirect4 | inHost => exact quiet.elim
   | evolved ev =>
     cases ev <;> try exact quiet.elim
     all_goals
@@ -57,7 +57,7 @@ theorem Between.timed {now : Nat} {e : IpNativeRoutedEv} (quiet : Between now e)
     ipNativeRoutedTime c₀ e = some now := by
   cases e with
   | orderedExpire4 at_ _ _ => exact congrArg some quiet
-  | routedRedirect4 => exact quiet.elim
+  | routedRedirect4 | inHost => exact quiet.elim
   | evolved ev =>
     cases ev <;> try exact quiet.elim
     all_goals

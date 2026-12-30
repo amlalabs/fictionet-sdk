@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollLinkKeeps
 import StackProofs.Effect.Stack.SyncLinkDue
 import StackProofs.Top.Glue.PollEgressFrameLower
 import FictionetStack
+import StackProofs.Effect.Iface.TurnBack
 import StackProofs.Effect.Tx.PrepareIp
 import StackProofs.Effect.Tx.PrepareUdpIp
 import StackProofs.Effect.Tx.PrepareTcpIp
@@ -219,7 +220,7 @@ theorem prepare_tcp_eth_leads_link (K : LinkSendLeads first Kept Asked) {a b : s
     (ready : Kept a.last_now a.link) :
     Asked b.last_now b.link ∧ ∀ plan, step = .Emit plan → Kept b.last_now b.link := by
   cases StackEffect.Tx.PrepareTcpEth.of_run ran with
-  | idle _ | later _ _ _ _ | never _ _ _ => exact ⟨K.none ready, nofun⟩
+  | idle _ | later _ _ _ _ | never _ _ _ | inside _ _ _ => exact ⟨K.none ready, nofun⟩
   | @emit _ _ _ _ l _ _ _ _ sent _ _ =>
     have sent : Kept a.last_now l := K.send_to ready sent
     exact ⟨K.none sent, fun _ _ => sent⟩
@@ -285,7 +286,7 @@ theorem prepare_udp_eth_leads_link (K : LinkSendLeads first Kept Asked) {a b : s
     (ready : Kept a.last_now a.link) :
     Asked b.last_now b.link ∧ ∀ plan, step = .Emit plan → Kept b.last_now b.link := by
   cases StackEffect.Tx.PrepareUdpEth.of_run ran with
-  | idle _ | later _ _ _ _ | never _ _ _ => exact ⟨K.none ready, nofun⟩
+  | idle _ | later _ _ _ _ | never _ _ _ | inside _ _ _ => exact ⟨K.none ready, nofun⟩
   | @emit _ _ _ _ _ l _ _ _ _ sent _ _ =>
     have sent : Kept a.last_now l := K.send_to ready sent
     exact ⟨K.none sent, fun _ _ => sent⟩
@@ -352,6 +353,11 @@ theorem tcp_step_leads_link (K : LinkSendLeads first Kept Asked)
     simp only [Std.uncurry_apply_pair] at step
     cases plan with
     | None | Retry => simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact K.none before
+    | Local _ =>
+      obtain ⟨⟨_, _, _⟩, turned, step⟩ := Library.bind_ok_inv step
+      cases Library.ok_inj step
+      obtain ⟨_, _, _, rfl⟩ := (StackEffect.Iface.TurnBackTcp.of_run turned).beside
+      exact K.none before
     | Emit _ =>
       obtain ⟨⟨_, s1, _, _⟩, sent, step⟩ := Library.bind_ok_inv step
       simp only [Std.uncurry_apply_pair] at step
@@ -369,6 +375,11 @@ theorem tcp_step_leads_link (K : LinkSendLeads first Kept Asked)
     simp only [Std.uncurry_apply_pair] at step
     cases plan with
     | None | Retry => simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact before.1
+    | Local _ =>
+      obtain ⟨⟨_, _, _⟩, turned, step⟩ := Library.bind_ok_inv step
+      cases Library.ok_inj step
+      obtain ⟨_, _, _, rfl⟩ := (StackEffect.Iface.TurnBackTcp.of_run turned).beside
+      exact before.1
     | Emit _ =>
       obtain ⟨⟨_, s1, _, _⟩, sent, step⟩ := Library.bind_ok_inv step
       simp only [Std.uncurry_apply_pair] at step
@@ -393,6 +404,11 @@ theorem udp_step_leads_link (K : LinkSendLeads first Kept Asked)
     simp only [Std.uncurry_apply_pair] at step
     cases plan with
     | None | Retry => simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact K.none before
+    | Local _ =>
+      obtain ⟨⟨_, _, _⟩, turned, step⟩ := Library.bind_ok_inv step
+      cases Library.ok_inj step
+      obtain ⟨_, _, _, rfl⟩ := (StackEffect.Iface.TurnBackUdp.of_run turned).beside
+      exact K.none before
     | Emit _ =>
       obtain ⟨⟨_, s1, _, _⟩, sent, step⟩ := Library.bind_ok_inv step
       simp only [Std.uncurry_apply_pair] at step
@@ -410,6 +426,11 @@ theorem udp_step_leads_link (K : LinkSendLeads first Kept Asked)
     simp only [Std.uncurry_apply_pair] at step
     cases plan with
     | None | Retry => simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact before.1
+    | Local _ =>
+      obtain ⟨⟨_, _, _⟩, turned, step⟩ := Library.bind_ok_inv step
+      cases Library.ok_inj step
+      obtain ⟨_, _, _, rfl⟩ := (StackEffect.Iface.TurnBackUdp.of_run turned).beside
+      exact before.1
     | Emit _ =>
       obtain ⟨⟨_, s1, _, _⟩, sent, step⟩ := Library.bind_ok_inv step
       simp only [Std.uncurry_apply_pair] at step

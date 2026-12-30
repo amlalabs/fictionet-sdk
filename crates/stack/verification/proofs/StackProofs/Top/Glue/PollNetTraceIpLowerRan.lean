@@ -1,3 +1,5 @@
+import IpLayer.Top.Offered
+import StackProofs.Lemmas.Driven.IpMemory
 import StackProofs.Top.Glue.PollNetTraceIpLower
 import StackProofs.Top.Glue.PollNetTraceIpFollow
 import StackProofs.Top.Glue.PollEgressIpClockLeaves
@@ -77,7 +79,7 @@ theorem lowerIpCalls_ran {s ready : stackOn! lm im} {plan : Option tx.LowerStep}
       cases Library.ok_inj run
       refine ⟨_, rfl, by rw [ip]; exact .one (.prepare first), ?_⟩
       rintro _ ⟨⟩
-      refine ⟨unit, by rw [ip]; exact ip_prepare_some_front first, ?_⟩
+      refine ⟨unit, by rw [ip]; exact IpLayerTop.ip_prepare_some_front StackDriven.ipMem_laws first, ?_⟩
       exact (UScalar.add_equiv found.len unit.len |> fun h => by rw [sum] at h; exact h.2.1)
     | Never why =>
       obtain ⟨after, dropped, branch⟩ := Library.bind_ok_inv branch

@@ -104,7 +104,7 @@ theorem ipEvolvedStep_specInv {st st' : IpEvolvedState} {e : IpEvolvedEv}
     exact IpLayerRuns.specInv_frame hinv hre hhe
   | commit _ => obtain ⟨_, rfl⟩ := hs; exact IpLayerRuns.specInv_frame hinv rfl rfl
   | setting _ => exact IpLayerRuns.specInv_frame hinv (IpSettingStep.kept hs).reasm (IpSettingStep.kept hs).heldKey
-  | configuredOut _ _ => obtain ⟨_, _, _, _, _, rfl⟩ := hs; exact IpLayerRuns.specInv_frame hinv rfl rfl
+  | configuredOut _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; exact IpLayerRuns.specInv_frame hinv rfl rfl
   | configuredOutUnsent _ _ => obtain ⟨_, _, _, _, rfl⟩ := hs; exact IpLayerRuns.specInv_frame hinv rfl rfl
   | configuredExpire4 _ k _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; exact IpLayerRuns.specInv_remove hinv k rfl rfl
   | configuredReconfig6 _ _ _ _ _ =>
@@ -152,7 +152,7 @@ theorem ipEvolvedStep_settings {st st' : IpEvolvedState} {e : IpEvolvedEv}
     | anyIp => obtain ⟨_, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl⟩
     | group => obtain ⟨_, _, _, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl⟩
     | timeout ms ok => obtain ⟨_, _, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl⟩
-  | configuredOut _ _ => obtain ⟨_, _, _, _, _, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl⟩
+  | configuredOut _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl⟩
   | configuredOutUnsent _ _ => obtain ⟨_, _, _, _, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl⟩
   | configuredExpire4 _ _ _ =>
     obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl⟩
@@ -162,7 +162,7 @@ theorem ipEvolvedStep_settings {st st' : IpEvolvedState} {e : IpEvolvedEv}
 
 /-- The host configuration of a state reads its routers, addresses, groups, IPv6 table,
 loopback setting and IPv4 reassembly timeout, not its `any_ip` or model timeout. -/
-private theorem ipEvolved_hostConfig_congr {s1 s2 : IpEvolvedState}
+theorem ipEvolved_hostConfig_congr {s1 s2 : IpEvolvedState}
     (hg4 : s1.groups4 = s2.groups4) (hg6 : s1.groups6 = s2.groups6)
     (hgw : s1.gateway4 = s2.gateway4) (he4 : s1.addrs4 = s2.addrs4) (hsi : s1.q.six = s2.q.six)
     (hlb : s1.q.loopback = s2.q.loopback) (hto4 : s1.q.timeout4 = s2.q.timeout4)
@@ -223,6 +223,20 @@ theorem ipEvolved_takenStep_gateway4 {wide cfg : HostConfig} {q q' : Whole.State
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := hs; cases owe <;> rfl
   | _ => exact Whole.step_gateway4 (takenStep_plain rfl hs)
 
+/-- Steps of the same event from states with the same reassemblies and settings lead to such states. -/
+theorem ipEvolved_takenStep_det {wide wide' cfg cfg' : HostConfig} {q1 q2 q1' q2' : Whole.State} {ev : Whole.Ev}
+    (same : wide = wide') (apart : q1.reasm.Pairwise (fun a b => a.1 ≠ b.1)) (reasm : q1.reasm = q2.reasm)
+    (held : q1.held = q2.held) (slots : q1.slots = q2.slots) (six : q1.six = q2.six) (loopback : q1.loopback = q2.loopback)
+    (timeout : q1.timeout4 = q2.timeout4) (gateway : q1.gateway4 = q2.gateway4)
+    (one : TakenStep wide cfg ipChoices q1 ev q1') (two : TakenStep wide' cfg' ipChoices q2 ev q2') :
+    q1'.reasm = q2'.reasm ∧ q1'.held = q2'.held ∧ q1'.six = q2'.six ∧ q1'.loopback = q2'.loopback ∧
+      q1'.timeout4 = q2'.timeout4 ∧ q1'.gateway4 = q2'.gateway4 := by
+  obtain ⟨reasm, held⟩ := takenStep_det same apart reasm held slots one two
+  have ⟨loopback1, timeout1⟩ := ipEvolved_takenStep_lbto one
+  have ⟨loopback2, timeout2⟩ := ipEvolved_takenStep_lbto two
+  exact ⟨reasm, held, by rw [takenStep_six one, takenStep_six two, six], by rw [loopback1, loopback2, loopback],
+    by rw [timeout1, timeout2, timeout], by rw [ipEvolved_takenStep_gateway4 one, ipEvolved_takenStep_gateway4 two, gateway]⟩
+
 /-- `HostStep` reads of the hosts only the configuration each holding gives (`hostAt`). -/
 private theorem ipEvolved_hostStep_of_hostAt {H H' : Whole.Hosts} {q q' : Whole.State} {ev : Whole.Ev}
     (same : H.hostAt = H'.hostAt) (hs : Whole.HostStep H ipChoices q ev q') :
@@ -260,7 +274,7 @@ theorem ipEvolvedStep_slots {st st' : IpEvolvedState} {e : IpEvolvedEv}
     | anyIp => obtain ⟨_, rfl⟩ := hs; rfl
     | group => obtain ⟨_, _, _, rfl⟩ := hs; rfl
     | timeout => obtain ⟨_, rfl⟩ := IpSettingStep.timeout_iff.mp hs; split <;> rfl
-  | configuredOut _ _ => obtain ⟨_, _, _, _, _, rfl⟩ := hs; rfl
+  | configuredOut _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; rfl
   | configuredOutUnsent _ _ => obtain ⟨_, _, _, _, rfl⟩ := hs; rfl
   | configuredExpire4 _ _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; rfl
   | configuredReconfig6 _ _ _ _ _ =>
@@ -307,12 +321,10 @@ theorem ipEvolvedStep_det {s1 s2 s1' s2' : IpEvolvedState} {e : IpEvolvedEv}
   | taken ev _ address sg4 sg6 =>
     obtain ⟨_, _, _, _, _, _, _, ⟨q1', hs1, rfl⟩, rfl⟩ := h1
     obtain ⟨_, _, _, _, _, _, _, ⟨q2', hs2, rfl⟩, rfl⟩ := h2
-    obtain ⟨a, b⟩ := takenStep_det (by rw [hCfg]) (by exact hpw) (by exact hre) (by exact hhe) (by exact hslots) hs1 hs2
-    obtain ⟨d1, e1⟩ := ipEvolved_takenStep_lbto hs1
-    obtain ⟨d2, e2⟩ := ipEvolved_takenStep_lbto hs2
-    exact ⟨hgw, he4, hr4, hr6, a, b, (takenStep_six hs1).trans (hsi.trans (takenStep_six hs2).symm),
-      d1.trans ((congrArg ev.loopbackAfter hlb).trans d2.symm), e1.trans ((congrArg ev.timeout4After hto4).trans e2.symm),
-      (ipEvolved_takenStep_gateway4 hs1).trans (hqg.trans (ipEvolved_takenStep_gateway4 hs2).symm)⟩
+    have det := ipEvolved_takenStep_det
+      (congrArg (fun cfg => hostConfigTaking (hostConfigWithStatic cfg sg4 sg6) address) hCfg) (by exact hpw) (by exact hre)
+      (by exact hhe) (by exact hslots) (by exact hsi) (by exact hlb) (by exact hto4) (by exact hqg) hs1 hs2
+    exact ⟨hgw, he4, hr4, hr6, det⟩
   | routedWrap4 _ _ _ _ _ =>
     obtain ⟨a1, b1, c1, d1, e1, f1, g1⟩ := ipEvolvedStep_routedWrap4_frame_fields h1
     obtain ⟨a2, b2, c2, d2, e2, f2, g2⟩ := ipEvolvedStep_routedWrap4_frame_fields h2
@@ -350,7 +362,7 @@ theorem ipEvolvedStep_det {s1 s2 s1' s2' : IpEvolvedState} {e : IpEvolvedEv}
             ((Whole.hostStep_iff (by intro h; cases h)).1 hs2)).2
         | rw [hs1.gateway4, hs2.gateway4, hqg]
   | configuredOut _ _ =>
-    obtain ⟨_, _, _, _, _, rfl⟩ := h1; obtain ⟨_, _, _, _, _, rfl⟩ := h2
+    obtain ⟨_, _, _, _, _, _, rfl⟩ := h1; obtain ⟨_, _, _, _, _, _, rfl⟩ := h2
     exact ⟨hgw, he4, hr4, hr6, hre, hhe, hsi, hlb, hto4, hqg⟩
   | configuredOutUnsent _ _ =>
     obtain ⟨_, _, _, _, rfl⟩ := h1; obtain ⟨_, _, _, _, rfl⟩ := h2

@@ -58,7 +58,7 @@ theorem ipEvolvedStep_reasm_entry
     obtain ⟨_, rfl⟩ := step
     exact fun _ held => Or.inl held
   | configuredOut now f =>
-    obtain ⟨_, _, _, _, _, rfl⟩ := step
+    obtain ⟨_, _, _, _, _, _, rfl⟩ := step
     exact fun _ held => Or.inl held
   | configuredOutUnsent f why =>
     obtain ⟨_, _, _, _, rfl⟩ := step

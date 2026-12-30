@@ -277,6 +277,7 @@ impl Node {
     fn tcp_step(&mut self, ethernet: bool, out: &mut Vec<Vec<u8>>) -> Went {
         if ethernet {
             match self.stack.prepare_tcp_eth(&mut self.up.tcp.host) {
+                TcpEthStep::Local(_) => panic!("nothing here goes to the host itself"),
                 TcpEthStep::Emit(plan) => {
                     self.own();
                     let mut frame = vec![0; plan.frame_len];
@@ -290,6 +291,7 @@ impl Node {
             }
         } else {
             match self.stack.prepare_tcp_ip(&mut self.up.tcp.host) {
+                TcpIpStep::Local(_) => panic!("nothing here goes to the host itself"),
                 TcpIpStep::Emit(plan) => {
                     self.own();
                     let mut frame = vec![0; plan.total];
@@ -307,6 +309,7 @@ impl Node {
     fn udp_step(&mut self, ethernet: bool, out: &mut Vec<Vec<u8>>) -> Went {
         if ethernet {
             match self.stack.prepare_udp_eth(&mut self.up.udp.udp) {
+                UdpEthStep::Local(_) => panic!("nothing here goes to the host itself"),
                 UdpEthStep::Emit(plan) => {
                     self.own();
                     let mut frame = vec![0; plan.frame_len];
@@ -320,6 +323,7 @@ impl Node {
             }
         } else {
             match self.stack.prepare_udp_ip(&mut self.up.udp.udp) {
+                UdpIpStep::Local(_) => panic!("nothing here goes to the host itself"),
                 UdpIpStep::Emit(plan) => {
                     self.own();
                     let mut frame = vec![0; plan.total];

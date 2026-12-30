@@ -23,13 +23,13 @@ def cfg : HostConfig := start.hostConfig settings
 def handed : IpNativeRoutedEv := .evolved (.normal (.recv4 (datagram 42) .unicast
   (.transport 17 (received4 cfg (datagram 42) .unicast (some hostIp4) [hostIp4]))))
 
-theorem handed_reached : IpNativeRoutedRuns settings addresses [] [] noAddress6 [handed] start := by
+theorem handed_step : IpNativeRoutedStep settings start handed start := by
   have udp : v4Protocol (datagram 42) = 17 := by decide +kernel
   have to_ : destination4 (datagram 42) = hostIp4 := by decide +kernel
   have accepted : Accepted4 cfg (datagram 42) .unicast ipChoices.timestampOption := by
     unfold Accepted4 WellFormed4 Host.Whole4 Addressed4 Clean4 optionsFault4 routeOpen4 ChecksumVerifies
     decide +kernel
-  refine .snoc start_reached.runsAny ⟨IpEvolvedStep.normal id _ (by intro h; cases h)
+  refine ⟨IpEvolvedStep.normal id _ (by intro h; cases h)
     ⟨.inl ⟨?_, .inl ⟨accepted, udp.symm, by decide, by decide +kernel, some hostIp4, [hostIp4], ?_, ?_, rfl⟩, ?_, ?_⟩,
       rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
   · show (options4 (datagram 42)).any sourceRoute = false
@@ -48,10 +48,11 @@ theorem handed_reached : IpNativeRoutedRuns settings addresses [] [] noAddress6 
     exact absurd (udp.symm.trans icmp) (by decide)
   · exact fun fragment => (fragment.2.2.2 accepted.2.1).elim
 
-theorem handed_sent : SenderCame4 ([handed].flatMap (ipNativeRoutedBelow settings)) (datagram 42) :=
-  ipNativeRoutedRuns_handsUp4 handed_reached (List.mem_singleton_self _) rfl rfl
+theorem handed_sent : SenderCame4 (ipNativeRoutedTakes settings handed) (datagram 42) :=
+  ipNativeRoutedStep_sender4 (came := []) (ipNativeRoutedRuns_began4_below start_reached.runs (List.forall_mem_nil _)) handed_step
+      rfl rfl
 
-theorem other_not_sent : ¬ SenderCame4 ([handed].flatMap (ipNativeRoutedBelow settings)) (datagram 43) := by
+theorem other_not_sent : ¬ SenderCame4 (ipNativeRoutedTakes settings handed) (datagram 43) := by
   rintro ⟨p₀, ⟨link, input⟩, -, number⟩
   cases List.mem_singleton.mp input
   revert number

@@ -60,17 +60,21 @@ theorem CameBy.chosen {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six
     (run : AccountedLog c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) log st) (mtu : 34 ≤ c₀.mtu.val)
     (chosen : ChosenAt c₀ log f t) (version : byteAt f.bytes 0 / 16 = 4) (station : v4Dst f.bytes / 2 ^ 28 ≠ 14) :
     ∃ p, FrameBy got t.val p ∧ Answers4 p f.bytes := by
-  obtain ⟨before, e, after, done, late, rest, is_, ⟨g, made, same⟩, split, at_⟩ := chosen
+  obtain ⟨before, e, after, done, late, rest, is_, outside, ⟨g, made, same⟩, split, at_⟩ := chosen
   have bytes : g.bytes = f.bytes := congrArg Prod.fst same
+  have link : insideOnly e = false := by
+    cases e with
+    | inHost => exact absurd rfl (outside _ _ _)
+    | _ => rfl
   rw [← bytes] at version station ⊢
-  obtain ⟨⟨te, time⟩, p, came, answers⟩ := run.answers mtu is_ made version station
+  obtain ⟨⟨te, time⟩, p, came, answers⟩ := run.answers mtu is_ link made version station
   refine ⟨p, ?_, answers⟩
   have inside : e ∈ done ++ [late] := by
     cases done with
     | nil => exact List.mem_singleton.mpr (List.cons.inj split).1
     | cons _ _ => rw [(List.cons.inj split).1]; exact List.mem_cons_self
   rcases at_ with chose | ⟨clock, before_⟩
-  · refine held (before ++ done) late rest t (by rw [is_, split, List.append_assoc]) chose p (came4_grows ?_ came)
+  · refine held (before ++ done) late rest t (by rw [is_, split, List.append_assoc]) (ipMovesTo_some chose) p (came4_grows ?_ came)
     intro x there
     simp only [List.mem_flatMap] at there ⊢
     obtain ⟨y, among, shows⟩ := there
@@ -87,13 +91,14 @@ theorem CameBy.chosen {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six
         | evolved e => cases e <;> first | (cases time; done) | cases clock
         | _ => cases clock
     obtain ⟨frame, there, carries, since⟩ := held before e after te is_ time p came
-    exact ⟨frame, there, carries, since.trans (before_ e (List.mem_append_right _ known) te time)⟩
+    exact ⟨frame, there, carries, since.trans (before_ e (List.mem_append_right _ known) te
+        ((ipMovesTo_outside (taken_of_outside link)).trans time))⟩
 
 /-- A hop is chosen at the time of an event, or at the clock of a change of the settings. -/
 theorem _root_.IpLayerTop.ChosenAt.le {T : Nat} (chosen : ChosenAt c₀ log f t)
-    (times : ∀ e ∈ log, ∀ t, ipNativeRoutedTime c₀ e = some t → t ≤ T)
+    (times : ∀ e ∈ log, ∀ t, ipMovesTo c₀ e = some t → t ≤ T)
     (clocks : ∀ e ∈ log, ∀ t, e.settingClock = some t → t.val ≤ T) : t.val ≤ T := by
-  obtain ⟨before, e, after, done, late, rest, rfl, -, split, at_⟩ := chosen
+  obtain ⟨before, e, after, done, late, rest, rfl, -, -, split, at_⟩ := chosen
   have there : late ∈ before ++ e :: after := by simp [split]
   exact at_.elim (times late there _) fun at_ => clocks late there t at_.1
 

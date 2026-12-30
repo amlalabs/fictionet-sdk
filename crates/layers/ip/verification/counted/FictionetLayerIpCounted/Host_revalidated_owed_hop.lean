@@ -28,22 +28,22 @@ def Host.revalidated_owed_hop
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (family : reasm.Version) («at» : Std.Usize)
-  (old : fictionet_core.addresses.Address) (now : Std.U64) :
+  (family : reasm.Version) («at» : Std.Usize) (message : icmp.Message)
+  (now : Std.U64) :
   C (Option fictionet_core.addresses.Address)
   := counted_do
   _root_.Counted.tick.{0}
   match family with
   | reasm.Version.V4 =>
-    match old with
+    match message.hop with
     | fictionet_core.addresses.Address.V4 _ =>
-      Host.owed_hop4 memoryMemoryInst self «at» now
-    | fictionet_core.addresses.Address.V6 _ => _root_.Counted.C.pure (some old)
+      Host.owed_hop4 memoryMemoryInst self «at» message now
+    | fictionet_core.addresses.Address.V6 _ => _root_.Counted.C.pure (some message.hop)
   | reasm.Version.V6 =>
-    match old with
-    | fictionet_core.addresses.Address.V4 _ => _root_.Counted.C.pure (some old)
+    match message.hop with
+    | fictionet_core.addresses.Address.V4 _ => _root_.Counted.C.pure (some message.hop)
     | fictionet_core.addresses.Address.V6 _ =>
-      Host.owed_hop6 memoryMemoryInst self «at» now
+      Host.owed_hop6 memoryMemoryInst self «at» message now
 
 theorem Host.revalidated_owed_hop.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -57,9 +57,9 @@ theorem Host.revalidated_owed_hop.up
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (family : reasm.Version) («at» : Std.Usize)
-  (old : fictionet_core.addresses.Address) (now : Std.U64)  :
-    Up (fictionet_layer_ip.Host.revalidated_owed_hop memoryMemoryInst self family «at» old now) (Host.revalidated_owed_hop memoryMemoryInst self family «at» old now) := by
+  (family : reasm.Version) («at» : Std.Usize) (message : icmp.Message)
+  (now : Std.U64)  :
+    Up (fictionet_layer_ip.Host.revalidated_owed_hop memoryMemoryInst self family «at» message now) (Host.revalidated_owed_hop memoryMemoryInst self family «at» message now) := by
   have := @fictionet_layer_ip.Counted.Host.owed_hop4.up
   have := @fictionet_layer_ip.Counted.Host.owed_hop6.up
   unfold fictionet_layer_ip.Host.revalidated_owed_hop Host.revalidated_owed_hop
@@ -77,9 +77,9 @@ theorem Host.revalidated_owed_hop.down
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (family : reasm.Version) («at» : Std.Usize)
-  (old : fictionet_core.addresses.Address) (now : Std.U64)  :
-    Down (fictionet_layer_ip.Host.revalidated_owed_hop memoryMemoryInst self family «at» old now) (Host.revalidated_owed_hop memoryMemoryInst self family «at» old now) := by
+  (family : reasm.Version) («at» : Std.Usize) (message : icmp.Message)
+  (now : Std.U64)  :
+    Down (fictionet_layer_ip.Host.revalidated_owed_hop memoryMemoryInst self family «at» message now) (Host.revalidated_owed_hop memoryMemoryInst self family «at» message now) := by
   have := @fictionet_layer_ip.Counted.Host.owed_hop4.down
   have := @fictionet_layer_ip.Counted.Host.owed_hop6.down
   unfold fictionet_layer_ip.Host.revalidated_owed_hop Host.revalidated_owed_hop
@@ -97,9 +97,9 @@ theorem Host.revalidated_owed_hop.erase
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (family : reasm.Version) («at» : Std.Usize)
-  (old : fictionet_core.addresses.Address) (now : Std.U64)  :
-    Erases (fictionet_layer_ip.Host.revalidated_owed_hop memoryMemoryInst self family «at» old now) (Host.revalidated_owed_hop memoryMemoryInst self family «at» old now) :=
-  Erases.of (Host.revalidated_owed_hop.up memoryMemoryInst self family «at» old now) (Host.revalidated_owed_hop.down memoryMemoryInst self family «at» old now)
+  (family : reasm.Version) («at» : Std.Usize) (message : icmp.Message)
+  (now : Std.U64)  :
+    Erases (fictionet_layer_ip.Host.revalidated_owed_hop memoryMemoryInst self family «at» message now) (Host.revalidated_owed_hop memoryMemoryInst self family «at» message now) :=
+  Erases.of (Host.revalidated_owed_hop.up memoryMemoryInst self family «at» message now) (Host.revalidated_owed_hop.down memoryMemoryInst self family «at» message now)
 
 end fictionet_layer_ip.Counted

@@ -108,16 +108,34 @@ def PublicUdpHistoryItem.finish : PublicUdpHistoryItem → Option UdpFinish
   | .up (.record report) | .up (.answer (.inl (.inr (.Up report)))) => udpReportFinish report
   | _ => none
 
+/-- The ordinary run may pass the item after `crossed`: UDP leaves no datagram IP gives it untaken, and refuses only one that came.
+-/
+@[simp] def PublicUdpHistoryItem.CrossesAfter (crossed : List PublicUdpHistoryItem) : PublicUdpHistoryItem → Prop
+  | .offered _ => False
+  | .down (.refusal why) => ∃ b, .below b ∈ crossed ∧ TcpProtoSpec.HostCalls.tcpBack why b
+  | _ => True
+
+theorem PublicUdpHistoryItem.CrossesAfter.behind {crossed : List PublicUdpHistoryItem} {item : PublicUdpHistoryItem}
+    (crosses : item.CrossesAfter crossed) (before : List PublicUdpHistoryItem) : item.CrossesAfter (before ++ crossed) := by
+  unfold CrossesAfter at *
+  split <;> simp_all
+  exact crosses.imp fun _ came => ⟨.inr came.1, came.2⟩
+
+/-- So for the items one after the other. -/
+@[simp] def CrossAfter (crossed : List PublicUdpHistoryItem) : List PublicUdpHistoryItem → Prop
+  | [] => True
+  | item :: rest => item.CrossesAfter crossed ∧ CrossAfter (crossed ++ [item]) rest
+
 /-- `crossed` is what passed between IP and UDP, and from UDP to the sockets, while UDP
-logged `log`, in order. The items of the ordinary run are there as they are, and none of
-them is a datagram IP gave and UDP left untaken. A datagram
+logged `log`, in order. The items of the ordinary run are there as they are, each one that may
+pass there (`CrossesAfter`). A datagram
 outside that run passes a unit, a refused request, a "later" or a report, each tied to
 the log events of the one native call that passed it. `old` are the datagrams accepted before the
 log began: a request IP refused is that of one accepted before it. -/
 inductive PublicUdpCrossing (old : List PublicUdpSend) : PublicUdpLog → List PublicUdpHistoryItem → Prop where
   | nil : PublicUdpCrossing old [] []
   | model {log : PublicUdpLog} {crossed : List PublicUdpHistoryItem} (item : PublicUdpHistoryItem)
-      (taken : ∀ b, item ≠ .offered b) (before : PublicUdpCrossing old log crossed) :
+      (crosses : item.CrossesAfter crossed) (before : PublicUdpCrossing old log crossed) :
       PublicUdpCrossing old (log ++ [.model item]) (crossed ++ [item])
   | wrote {log : PublicUdpLog} {crossed : List PublicUdpHistoryItem} {event : PublicSourceEvent}
       {occ : PublicSourceOccurrence} {source : addresses.Address} {wire : List U8}
@@ -172,22 +190,21 @@ theorem PublicUdpCrossing.model_mem {old : List PublicUdpSend} {log : PublicUdpL
 /-- Items of the ordinary run cross as they are. -/
 theorem PublicUdpCrossing.items {old : List PublicUdpSend} {log : PublicUdpLog} {crossed : List PublicUdpHistoryItem}
     (before : PublicUdpCrossing old log crossed) (items : List PublicUdpHistoryItem)
-    (taken : ∀ b, .offered b ∉ items) :
+    (cross : CrossAfter crossed items) :
     PublicUdpCrossing old (log ++ items.map .model) (crossed ++ items) := by
   induction items generalizing log crossed with
   | nil => simpa using before
   | cons item rest ih =>
-    simpa [List.append_assoc] using ih (before.model item fun b is => taken b (is ▸ List.mem_cons_self))
-      fun b here => taken b (List.mem_cons_of_mem _ here)
+    simpa [List.append_assoc] using ih (before.model item cross.1) cross.2
 
 /-- UDP leaves no datagram IP gives it untaken. -/
 theorem PublicUdpCrossing.taken {old : List PublicUdpSend} {log : PublicUdpLog} {crossed : List PublicUdpHistoryItem}
     (crossing : PublicUdpCrossing old log crossed) (b : Bl) : .offered b ∉ log.model := by
   induction crossing with
   | nil => exact List.not_mem_nil
-  | model item taken _ ih =>
+  | model item crosses _ ih =>
     rw [PublicUdpLog.model_append]
-    exact fun here => (List.mem_append.mp here).elim ih fun new => taken b (List.mem_singleton.mp new).symm
+    exact fun here => (List.mem_append.mp here).elim ih fun new => by cases List.mem_singleton.mp new; exact crosses
   | inside quiet _ ih =>
     rename_i event _
     rw [PublicUdpLog.model_append]
@@ -199,6 +216,22 @@ theorem PublicUdpCrossing.taken {old : List PublicUdpSend} {log : PublicUdpLog} 
     rename_i ih
     rw [PublicUdpLog.model_append]
     exact fun here => (List.mem_append.mp here).elim ih fun new => nomatch new
+
+/-- A datagram that UDP refused came to it. -/
+theorem PublicUdpCrossing.refused_came {old : List PublicUdpSend} {log : PublicUdpLog} {crossed : List PublicUdpHistoryItem}
+    (crossing : PublicUdpCrossing old log crossed) {why} (refused : .down (.refusal why) ∈ crossed) :
+    ∃ b, .below b ∈ crossed ∧ TcpProtoSpec.HostCalls.tcpBack why b := by
+  induction crossing with
+  | nil => cases refused
+  | model item crosses _ ih =>
+    rcases List.mem_append.mp refused with old | new
+    · exact (ih old).imp fun _ came => ⟨List.mem_append_left _ came.1, came.2⟩
+    · cases List.mem_singleton.mp new
+      exact crosses.imp fun _ came => ⟨List.mem_append_left _ came.1, came.2⟩
+  | expired _ _ ih | inside _ _ ih => exact ih refused
+  | _ =>
+    rename_i ih
+    exact (ih (by simpa using refused)).imp fun _ came => ⟨List.mem_append_left _ came.1, came.2⟩
 
 #print axioms PublicUdpCrossing.items
 #print axioms PublicUdpCrossing.taken

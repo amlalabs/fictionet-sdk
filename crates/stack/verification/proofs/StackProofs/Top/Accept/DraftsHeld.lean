@@ -37,51 +37,6 @@ theorem waiting_ended {slot : Usize} (fewer : (waiting (r.and more) slot).length
     List.filter_append, same, List.append_nil, List.length_append]
   omega
 
-/-- What the call placed no datagram for had it before. -/
-private theorem draft_was (tells : Tells o s r more g told one) {h : sockets.UdpHandle}
-    {placed : List U8 × sockets.udp.UdpTo} (some_ : told.draft h = some placed)
-    (no : ∀ len to_ octets, one.call ≠ .udpRoom h len to_ (.Ok octets)) :
-    g.draft h = some placed ∧ told.drafted h = g.drafted h := by
-  have other {k : sockets.UdpHandle} (some_ : put g.draft k none h = some placed) : g.draft h = some placed := by
-    unfold put at some_
-    split at some_ <;> [cases some_; exact some_]
-  cases renamed : renames one.call with
-  | true =>
-    have udp := tells.2.1
-    rcases renames_cases renamed with ⟨_, is⟩ | ⟨_, _, is⟩ | ⟨_, is⟩ <;> rw [is] at udp
-    · obtain ⟨-, -, -, -, -, rfl⟩ := udp; exact ⟨other some_, rfl⟩
-    · obtain ⟨-, -, -, _, _, -, -, -, -, -, rfl⟩ := udp; exact ⟨some_, rfl⟩
-    · obtain ⟨-, -, rfl, -⟩ := udp; exact ⟨other some_, rfl⟩
-  | false =>
-    cases send : onUdpSend one.call with
-    | false =>
-      obtain ⟨draft, drafted⟩ := tells.sameDrafts renamed send
-      exact ⟨draft ▸ some_, by rw [drafted]⟩
-    | true =>
-      have udp := tells.2.1
-      generalize one.call = said at udp send no
-      cases said with
-      | udpSend _ _ _ answer =>
-        cases answer with
-        | Ok _ => obtain ⟨-, rfl, -⟩ := udp; exact ⟨other some_, rfl⟩
-        | Err _ => obtain ⟨-, -, rfl | rfl, -⟩ := udp <;> [exact ⟨some_, rfl⟩; exact ⟨other some_, rfl⟩]
-      | udpWritten _ answer =>
-        cases answer with
-        | Ok _ => obtain ⟨-, rfl, -⟩ := udp; exact ⟨other some_, rfl⟩
-        | Err _ => obtain ⟨-, -, rfl, -⟩ := udp; exact ⟨other some_, rfl⟩
-      | udpRoomGivenUp _ answer =>
-        cases answer with
-        | Ok _ => obtain ⟨-, -, -, rfl⟩ := udp; exact ⟨other some_, rfl⟩
-        | Err _ => obtain ⟨-, -, -, rfl⟩ := udp; exact ⟨some_, rfl⟩
-      | udpRoom k len to_ answer =>
-        cases answer with
-        | Err _ => obtain ⟨-, -, rfl | rfl, -⟩ := udp <;> [exact ⟨some_, rfl⟩; exact ⟨other some_, rfl⟩]
-        | Ok written =>
-          obtain ⟨-, -, -, -, rfl⟩ := udp
-          have is : h ≠ k := by rintro rfl; exact no _ _ _ rfl
-          exact ⟨by simpa [put, is] using some_, by simp [put, is]⟩
-      | _ => cases send
-
 /-- The room of a socket the call ended holds no datagram of the program any more. -/
 private theorem draft_over {h : sockets.UdpHandle} (mine : h ∈ g.udps) (ends : call.EndsRoom h)
     (over : UdpRoomOver p.udp after.sockets.udp h) (shown : StepOf call one) (tells : Tells o s r more g told one)
@@ -156,7 +111,7 @@ theorem DraftsHeld.step (held : DraftsHeld before g r) (reached : PublicReached 
       cases call with
       | udpSendRoom _ _ _ _ answer => cases answer <;> cases is; exact gives ⟨_, rfl, rfl, _, rfl⟩
       | _ => cases is
-    obtain ⟨was, drafted⟩ := draft_was tells some_ no
+    obtain ⟨was, drafted⟩ := tells.draft_was some_ no
     obtain ⟨minted, slot, row, pending, written, live, octets, since⟩ := held h data to_ was
     obtain ⟨stays, over⟩ := (reached.udp_effect call).room storage reached.udp.carrier.table minted live
     obtain ⟨entry, ⟨_, row_, ⟨_, read, here⟩, tag⟩, -⟩ := live.stands.entry

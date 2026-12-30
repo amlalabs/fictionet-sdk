@@ -10,6 +10,7 @@ import StackProofs.Top.Glue.TcpPrepare
 import FictionetStack.Groups.iface_InterfaceOf
 import FictionetStack.Groups.sockets_ListenEndpoint
 import FictionetStack.Groups.tx_EthPlan
+import StackProofs.Effect.Iface.Stayed
 import StackProofs.Effect.Tx.PrepareTcpIp
 import StackProofs.Effect.Tx.SendTcpIp
 import StackProofs.Effect.Tx.SendTcpEth
@@ -60,6 +61,7 @@ theorem tcp_ip_step_full_operations (driver : device.Device D)
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     (step : iface.egress.InterfaceOf.tcp_step true lm.mem im.mem driver tcp udp s ts dev set =
       ok (.Full, s', dev', set')) :
+    StackEffect.Iface.TcpStayed tcp udp s set .Full s' set' ∧ dev' = dev ∨
     ∃ (unit : layer.Header (IpSend U32 Unit))
       (header : layer.Header (Frame U32))
       (total : Usize) (prepared : fictionet_layer_tcp.Tcp TM B G C O)
@@ -93,6 +95,10 @@ theorem tcp_ip_step_full_operations (driver : device.Device D)
   simp only [Std.uncurry_apply_pair] at step
   cases offer with
   | None | Retry => cases (Prod.mk.inj (Library.ok_inj step)).1
+  | Local plan =>
+    obtain ⟨⟨_, _, _⟩, turned, step⟩ := Library.bind_ok_inv step
+    cases Library.ok_inj step
+    exact .inl ⟨.of_prepare_ip ranPrepare turned, rfl⟩
   | Emit plan =>
     obtain ⟨⟨sent, s1, set1, dev1⟩, sentRun, step⟩ := Library.bind_ok_inv step
     simp only [Std.uncurry_apply_pair] at step
@@ -114,7 +120,7 @@ theorem tcp_ip_step_full_operations (driver : device.Device D)
             obtain ⟨hFamily, hIpHeader⟩ := StackGlue.tx_ip_header_now_inv fastHeader
             have hIpLeast := (ip_ready_header_state hIpHeader).2
             have hEnabled := ip_ready_next_hop_enabled hFamily hIpHeader
-            exact ⟨unit, header, total, prepared, (fun _ => rawBack raw), raw, rawBack,
+            exact .inr ⟨unit, header, total, prepared, (fun _ => rawBack raw), raw, rawBack,
               tcpOffer, fastHeader, hFamily, hIpHeader, hIpLeast, hEnabled, hTotal,
               hPrepOrig, hLent, .denied hTransmit hUnavailable, hTransmit, hUnavailable,
               rfl, rfl, .denied hTransmit hUnavailable,
@@ -132,6 +138,7 @@ theorem tcp_eth_step_full_operations (driver : device.Device D)
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     (step : iface.egress.InterfaceOf.tcp_step false lm.mem im.mem driver tcp udp s ts dev set =
       ok (.Full, s', dev', set')) :
+    StackEffect.Iface.TcpStayed tcp udp s set .Full s' set' ∧ dev' = dev ∨
     ∃ (unit : layer.Header (IpSend U32 Unit))
       (header : layer.Header (Frame U32))
       (mac : Std.Array U8 6#usize) (linkNext : lm.State)
@@ -178,6 +185,10 @@ theorem tcp_eth_step_full_operations (driver : device.Device D)
   simp only [Std.uncurry_apply_pair] at step
   cases offer with
   | None | Retry => cases (Prod.mk.inj (Library.ok_inj step)).1
+  | Local plan =>
+    obtain ⟨⟨_, _, _⟩, turned, step⟩ := Library.bind_ok_inv step
+    cases Library.ok_inj step
+    exact .inl ⟨.of_prepare_eth ranPrepare turned, rfl⟩
   | Emit plan =>
     obtain ⟨⟨sent, s1, set1, dev1⟩, sentRun, step⟩ := Library.bind_ok_inv step
     simp only [Std.uncurry_apply_pair] at step
@@ -202,7 +213,7 @@ theorem tcp_eth_step_full_operations (driver : device.Device D)
             obtain ⟨linkLen, linkLeast, hPrepHdr, hLinkHdr⟩ := LinkLayerTop.send_to_prepared hSendTo
             have hLinkChange := LinkEffect.prepare_header_frame lm.mem _ _ _ _ hPrepHdr
             have hLinkFrame := LinkEffect.header_frame lm.mem hLinkHdr
-            exact ⟨unit, header, mac, linkNext, linkLen, linkLeast, hdrLen, total, prepared,
+            exact .inr ⟨unit, header, mac, linkNext, linkLen, linkLeast, hdrLen, total, prepared,
               (fun _ => rawBack raw), raw, rawBack,
               tcpOffer, fastHeader, hFamily, hIpHeader, hIpLeast, hEnabled,
               hSendTo, hPrepHdr, hLinkHdr, hLinkChange, hLinkFrame, hHdrLen, hTotal,
@@ -214,9 +225,12 @@ theorem tcp_eth_step_full_operations (driver : device.Device D)
 Bare IP (`isIp = true`) or Ethernet (`isIp = false`), independent of Link medium
 and without any extra same-tick lower prepare or quiet premise. -/
 inductive TcpFullOps (isIp : Bool) (driver : device.Device D)
-    (tcp : sockets.TcpMemory TM TE B G C O)
+    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (s s' : ifaceOn! lm im) (ts : time.Instant) (dev dev' : D)
     (set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr) : Prop
+  /-- The segment is for the host itself and waits for the next poll. -/
+  | inside (stays : StackEffect.Iface.TcpStayed tcp udp s set .Full s' set') (same : dev' = dev) :
+      TcpFullOps isIp driver tcp udp s s' ts dev dev' set set'
   | bareIp
       (hIsIp : isIp = true)
       (unit : layer.Header (IpSend U32 Unit))
@@ -249,7 +263,7 @@ inductive TcpFullOps (isIp : Bool) (driver : device.Device D)
       (hTxTrace : TxDeviceTrace driver ts dev [] dev')
       (hState : s' = { s with stack := { s.stack with turn := layer.Turn.First } })
       (hSockets : set' = { set with tcp := { set.tcp with host := prepared } }) :
-      TcpFullOps isIp driver tcp s s' ts dev dev' set set'
+      TcpFullOps isIp driver tcp udp s s' ts dev dev' set set'
   | ethernet
       (hIsIp : isIp = false)
       (unit : layer.Header (IpSend U32 Unit))
@@ -298,7 +312,7 @@ inductive TcpFullOps (isIp : Bool) (driver : device.Device D)
       (hTxTrace : TxDeviceTrace driver ts dev [] dev')
       (hState : s' = { s with stack := { s.stack with link := linkNext, turn := layer.Turn.First } })
       (hSockets : set' = { set with tcp := { set.tcp with host := prepared } }) :
-      TcpFullOps isIp driver tcp s s' ts dev dev' set set'
+      TcpFullOps isIp driver tcp udp s s' ts dev dev' set set'
 
 /-- Unified native operation decomposition for any `.Full` `InterfaceOf.tcp_step`
 across Bare IP and Ethernet. -/
@@ -308,25 +322,27 @@ theorem tcp_step_full_operations (isIp : Bool) (driver : device.Device D)
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     (step : iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp s ts dev set =
       ok (.Full, s', dev', set')) :
-    TcpFullOps isIp driver tcp s s' ts dev dev' set set' := by
+    TcpFullOps isIp driver tcp udp s s' ts dev dev' set set' := by
   cases isIp with
   | true =>
-    obtain ⟨unit, header, total, prepared, lentBack, raw, rawBack,
+    obtain ⟨stays, same⟩ | ⟨unit, header, total, prepared, lentBack, raw, rawBack,
       hPrepare, hTxIpHeader, hFamily, hIpHeader, hIpLeast, hEnabled, hTotal,
       hPrepareStep, hLent, hReceipt, hTransmit, hUnavailable, hBack, hDev,
       hOutcome, hTxTrace, hState, hSockets⟩ :=
       tcp_ip_step_full_operations driver tcp udp step
+    · exact .inside stays same
     exact .bareIp rfl unit header total prepared lentBack raw rawBack
       hPrepare hTxIpHeader hFamily hIpHeader hIpLeast hEnabled hTotal
       hPrepareStep hLent hReceipt hTransmit hUnavailable hBack hDev
       hOutcome hTxTrace hState hSockets
   | false =>
-    obtain ⟨unit, header, mac, linkNext, linkLen, linkLeast, hdrLen, total, prepared,
+    obtain ⟨stays, same⟩ | ⟨unit, header, mac, linkNext, linkLen, linkLeast, hdrLen, total, prepared,
       lentBack, raw, rawBack, hPrepare, hTxIpHeader, hFamily, hIpHeader, hIpLeast, hEnabled,
       hSendTo, hPrepareHeader, hLinkHeader, hLinkChange, hLinkFrame, hHdrLen, hTotal,
       hPrepareStep, hLent, hReceipt, hTransmit, hUnavailable, hBack, hDev,
       hOutcome, hTxTrace, hState, hSockets⟩ :=
       tcp_eth_step_full_operations driver tcp udp step
+    · exact .inside stays same
     exact .ethernet rfl unit header mac linkNext linkLen linkLeast hdrLen total prepared
       lentBack raw rawBack hPrepare hTxIpHeader hFamily hIpHeader hIpLeast hEnabled
       hSendTo hPrepareHeader hLinkHeader hLinkChange hLinkFrame hHdrLen hTotal

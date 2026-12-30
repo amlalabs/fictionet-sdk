@@ -62,7 +62,7 @@ private theorem egressRound_pollFrame {isIp udpEmpty tcpIdle : Bool} {now : time
     obtain ⟨⟨went, ifaceS, dev1, sock1, marked⟩, hTurn, hRound⟩ := Library.bind_ok_inv hRound
     simp only [Std.uncurry_apply_pair] at hRound
     have hFr1 : UdpSocketsPollFrame udp s.sockets.udp sock1.udp :=
-      turn_pollFrame udpRows (set := { s.sockets with tcp := { s.sockets.tcp with now := tick } }) hTurn
+      turn_pollFrame udpRows entries (set := { s.sockets with tcp := { s.sockets.tcp with now := tick } }) hTurn
     cases went with
     | Sent | Full | Nothing =>
       cases Library.ok_inj hRound; exact hFr1
@@ -111,7 +111,10 @@ private theorem untilBlockedRun_pollFrame {isIp udpEmpty tcpIdle : Bool} {now : 
       | .turn .. => kept
       | .told _ _ above => kept.trans (socket_unblocked_pollFrame udpRows above)
     textWaits := fun _ kept => kept
-    runTimers := fun _ kept => kept } fun hRun => ?_
+    runTimers := fun _ kept => kept } fun settles hRun => ?_
+  obtain ⟨call⟩ := settles
+  have first := heard_pollFrame udpRows entries (StackEffect.Tx.SettlesInside.of_due call).heard
+  refine first.trans ?_
   cases hRun with
   | full _ => exact .refl _
   | ready _ turns =>

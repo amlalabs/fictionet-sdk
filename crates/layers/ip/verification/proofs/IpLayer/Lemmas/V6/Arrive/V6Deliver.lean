@@ -305,7 +305,7 @@ theorem v6_deliver_spec
         by_cases hfull_asks : asks = true ∧ s.host.icmp.len >= s.host.icmp.count
         · obtain ⟨hasks_t, hfull⟩ := hfull_asks
           obtain ⟨settled⟩ :=
-            IpLayerFrontFitting.settle_owed_drops_spec mem hinv.memLaws c e4 e6 g4 g6 s q now t hinv
+            IpLayerFrontFitting.settle_owed_drops_spec mem c e4 e6 g4 g6 s q now t hinv
           have hsettle := settled.run; have hft := settled.settled
           have hnnil := settled.none_dropped; have hncons := settled.now_eq
           have hinv0 := settled.inv

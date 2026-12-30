@@ -163,16 +163,6 @@ theorem IpNativeRoutedInv.with_set_now_later {c e4 e6 r4 r6 g4 g6 s q}
       · simp [h4, hinv.last4Redir hr]
     routeCache := hrc' }⟩
 
-/-- Owed-frame rerouting relation honoring live IPv4 and IPv6 static routes at
-time `now`, reducing verbatim to `Whole.Rerouted` when static routes are empty. -/
-def ReroutedWithStatic (cfg : HostConfig) (r4 : List routes.Route4)
-    (r6 : List routes.Route6) (st : HostPaths) (now : Nat)
-    (owed owed' : List StackBoundary.Frame) : Prop :=
-  List.Forall₂ (fun f f' =>
-    f'.bytes = f.bytes ∧ f'.tos = f.tos ∧
-    (f'.nextHop = f.nextHop ∨ FirstHopWithStatic cfg r4 r6 st now (Whole.frameKey f) f'.nextHop))
-    owed owed'
-
 end RoutedRedirectInv
 
 #print axioms bcastHop4_zero_false

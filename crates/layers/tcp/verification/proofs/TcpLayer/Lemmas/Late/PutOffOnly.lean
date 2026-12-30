@@ -20,6 +20,14 @@ namespace TcpLayerLetGo
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {t : Nat}
   {Q : Option Owed → fictionet_proto_tcp.segment.Network → U8 → Prop} {s s' : Tcp M Bf Rn Rw Ow}
 
+/-- A reset that is put off is owed, and `Q` holds of it, when all that is put off was put off at `t`. -/
+theorem _root_.TcpTop.PutOffOnly.of_reset (all : PutOffOnly mem t Q s) (then_ : s.deferred_mask ≠ 0#u8 → PutOffAt t s) {owed : Owed}
+    (put : PutOffReset mem s owed) : 0 < s.owed_len.val ∧ Q (some owed) owed.ends.network owed.tos := by
+  obtain ⟨_, below, _⟩ := id put
+  have mask := TcpEffect.owed_bit_of_chosen (Nat.zero_lt_of_lt below)
+  obtain ⟨queue, holds⟩ := all.reset mask (then_ fun none_ => mask (by rw [none_, DEFERRED_OWED_eq]; decide))
+  exact ⟨(Nat.zero_lt_of_lt below).trans_le queue.chosen, holds owed put⟩
+
 private theorem armed_path {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {row out : conn.Conn B E} {plan : output.Plan} {now : U64}
@@ -29,6 +37,22 @@ private theorem armed_path {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {
   rw [TcpEffect.arm_deferred_first_eq] at run
   obtain rfl := Library.ok_inj run
   split <;> exact ⟨rfl, rfl, rfl⟩
+
+/-- The chosen reset is put off, with those before it. -/
+private theorem _root_.TcpTop.ResetsPutOff.of_next {lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
+      mem.coreconvertAsMutSelf_OwedSliceOwedInst} (ring : OwedRing lw s) {owed : Owed} (chosen : ChosenReply lw s owed)
+    (next : (TcpEffect.chosenOwed s').val = (TcpEffect.chosenOwed s).val + 1) (queue : s'.owed = s.owed)
+    (start : s'.owed_start = s.owed_start) (len : s'.owed_len = s.owed_len)
+    (before : s.deferred_mask &&& DEFERRED_OWED ≠ 0#u8 → ResetsPutOff mem Q s)
+    (holds : Q (some owed) owed.ends.network owed.tos) : ResetsPutOff mem Q s' := by
+  have places (nth other) : OwedNth mem s' nth other ↔ OwedNth mem s nth other := by unfold OwedNth; rw [queue, start]
+  refine ⟨.of_ring (lw := lw) ⟨by rw [queue, start]; exact ring.start_lt, by rw [queue, len]; exact ring.len_le⟩
+    (by rw [next, len]; exact chosen.below), fun other ⟨nth, lt, here, alone⟩ => ?_⟩
+  simp only [places] at here alone
+  rcases Nat.eq_or_lt_of_le (Nat.le_of_lt_succ (lt.trans_eq next)) with rfl | lt
+  · obtain rfl := Option.some.inj (chosen.read.symm.trans ((owedNth_iff lw).mp here))
+    exact holds
+  · exact (before (TcpEffect.owed_bit_of_chosen (Nat.zero_lt_of_lt lt))).2 other ⟨nth, lt, here, alone⟩
 
 /-- What TCP offered is put off, at `now` or later. `Q` holds of it, if that can be at `t`. -/
 theorem deferred_chosen_put_off (laws : TcpStorageLaws mem) (put : PutOffOnly mem t Q s) {who network tos}
@@ -46,7 +70,7 @@ theorem deferred_chosen_put_off (laws : TcpStorageLaws mem) (put : PutOffOnly me
     have on := offers.known read marked
     put.rows ⟨on, time on ▸ now_, now_ ▸ TcpLayerStepClock.clock_le_effNow s now⟩ read marked
   have reset (now_ : (TcpLayerStepClock.effNow s now).val = t) (on : s.deferred_mask &&& DEFERRED_OWED ≠ 0#u8) :
-      ∃ owed, FirstOwed mem s owed ∧ Q (some owed) owed.ends.network owed.tos :=
+      ResetsPutOff mem Q s :=
     put.reset on ⟨mask_of_owed on, time (mask_of_owed on) ▸ now_, now_ ▸ TcpLayerStepClock.clock_le_effNow s now⟩
   have holds (now_ : (TcpLayerStepClock.effNow s now).val = t) :=
     holds (by rw [TcpLayerStepClock.effNow_val] at now_; omega)
@@ -57,14 +81,15 @@ theorem deferred_chosen_put_off (laws : TcpStorageLaws mem) (put : PutOffOnly me
   · exact asks.elim
   · obtain ⟨far, -, run⟩ := Library.bind_ok_inv run
     split at run
-    · obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
+    · rw [TcpEffect.Tcp.chosen_owed_eq] at run
+      simp only [lift, bind_ok] at run
       obtain rfl := Library.ok_inj run
       obtain ⟨owed, chosen, rfl, rfl, rfl⟩ := asks
       refine ⟨put.counted, fun now_ _ _ => still now_.2.1, fun _ now_ => ?_, ⟨put.plain.rows, put.plain.owed⟩⟩
-      by_cases clear : s.deferred_mask &&& DEFERRED_OWED = 0#u8
-      · exact ⟨owed, chosen.first clear, holds now_.2.1⟩
-      · exact reset now_.2.1 clear
+      obtain ⟨lw, ring, reply⟩ := chosen
+      have below := reply.below
+      refine ResetsPutOff.of_next (s := s) ring reply (TcpEffect.chosenOwed_deferred rfl rfl (by scalar_tac)) rfl rfl rfl
+        (reset now_.2.1) (holds now_.2.1)
     · obtain ⟨⟨_, taken⟩, take, run⟩ := Library.bind_ok_inv run
       obtain rfl := Library.ok_inj run
       have stepped : PutOffOnly mem t Q { s with clock := TcpLayerStepClock.effNow s now } :=
@@ -93,7 +118,7 @@ theorem deferred_chosen_put_off (laws : TcpStorageLaws mem) (put : PutOffOnly me
       · obtain rfl := Option.some.inj (Library.ok_inj read')
         have ⟨ends, tos, state⟩ := armed_path arm
         unfold rowTos at holds ⊢
-        exact ⟨state ▸ connects, ends ▸ tos ▸ holds now_⟩
+        exact ⟨fun listens => (listens ▸ state ▸ connects : HasFourTuple .Listen), ends ▸ tos ▸ holds now_⟩
       · exact still now_ read' marked
     have plain (i row') (read' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row table i = ok (some row')) :
         PlainRow row' := by
@@ -111,7 +136,8 @@ theorem deferred_chosen_put_off (laws : TcpStorageLaws mem) (put : PutOffOnly me
     split at run <;> (obtain rfl := Library.ok_inj run
                       exact ⟨put.counted.imp fun _ => (tables ▸ count_some laws edit _).trans,
                         fun now_ => rows now_.2.1,
-                        fun on now_ => reset now_.2.1 (TcpEffect.owed_bit_rows _ ▸ on),
+                        fun on now_ => (reset now_.2.1 (TcpEffect.owed_bit_rows _ ▸ on)).kept
+                          (.of_same (mask := TcpEffect.owed_bit_rows _)),
                         ⟨plain, put.plain.owed⟩⟩)
 
 /-- A row that is read is in its place. -/

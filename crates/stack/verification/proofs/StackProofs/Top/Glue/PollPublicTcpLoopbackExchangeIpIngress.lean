@@ -200,7 +200,7 @@ theorem tcp_loopback_v4_addressed4 (host : StackHost im)
       (IpLayerV4.classify4_spec .Not bareIpLoopbackCidr bareIpLoopbackCidr.address)
     have hEq : c = .Ours := by simpa [IpLayerV4.classify4F] using hcv
     rwa [hEq] at hc
-  unfold fictionet_layer_ip.v4.Host.addressed4
+  unfold fictionet_layer_ip.v4.Host.addressed4 fictionet_layer_ip.v4.Host.addressed4_from
   apply thenOk hSr28
   apply thenOk hSr24
   apply thenOk hSr24
@@ -213,14 +213,14 @@ theorem tcp_loopback_v4_addressed4 (host : StackHost im)
         decide (bareIpLoopbackCidr.address = 0#u32)) = true),
       ite_eq_right (by decide : ¬ bareIpLoopbackCidr.address = 3758096385#u32)])
   apply thenOk (a := host.v4.to_slice) rfl
-  rw [hLen, fictionet_layer_ip.v4.Host.addressed4_loop]
+  rw [hLen, fictionet_layer_ip.v4.Host.addressed4_from_loop]
   rw [ite_eq_left (by decide : (0#usize : Usize) < 1#usize)]
   apply thenOk hIdx
   apply thenOk hAllow
   rw [ite_eq_left rfl]
   apply thenOk hClass
   apply thenOk (StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl)
-  rw [fictionet_layer_ip.v4.Host.addressed4_loop]
+  rw [fictionet_layer_ip.v4.Host.addressed4_from_loop]
   rw [ite_eq_right (by decide : ¬ (1#usize : Usize) < 1#usize)]
   rw [Std.bind_ok, ite_eq_left rfl, Std.bind_ok, ite_eq_right (by decide)]
 

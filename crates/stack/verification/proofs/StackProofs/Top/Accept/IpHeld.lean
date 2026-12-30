@@ -1,7 +1,8 @@
 import IpLayer.Lemmas.Wire
+import IpLayer.Top.Inside.HeaderSource
 import IpLayer.Top.Runs.Addresses
-import IpLayer.Top.SourceHeld
 import StackProofs.Top.Accept.ReadsStored
+import StackProofs.Top.Glue.PollAnyIpSender4Native
 import StackProofs.Top.Glue.PollNativeUnifiedIpInForce
 import StackProofs.Top.Glue.PollPublicClockContextObservationsInstalled
 
@@ -130,19 +131,21 @@ theorem HeldIn.start {initial : p.State} {start : PublicNetStart p initial} {m :
     · rw [six]; exact fun c (here : c ∈ []) => nomatch here
   | _ => simp at none_
 
-/-- **The source of a datagram IP gives a header**, at a reached state. -/
+/-- **The source of a datagram IP gives a header**, for the link or inside the host, at a reached state. -/
 theorem HeldIn.source {state : p.State} {m : PublicModel p} (reached : PublicReached p state m)
     {held : Bool → List (Nat × Nat)} (at_ : HeldIn state.ifaceState.stack.ip held)
     {send : fictionet_interface_datagrams.IpSend U32 Unit}
-    {head : layer.Header (fictionet_interface_packets.Frame U32)} {next : StackDriven.IpState p.ip}
-    (header : (StackDriven.Prepare.ipTakes p.ip).LayerInst.header state.ifaceState.stack.ip send =
-      ok (.Now head, next)) (ready : send.initializing = false) :
+    {head : layer.Header (fictionet_interface_packets.Frame U32)}
+    (header : (∃ next, (StackDriven.Prepare.ipTakes p.ip).LayerInst.header state.ifaceState.stack.ip send =
+      ok (.Now head, next)) ∨
+      fictionet_layer_ip.Host.header_local (StackEffect.Tx.ipMem p.ip) state.ifaceState.stack.ip.host send = ok (.Now head)) (ready : send.initializing = false) :
     state.ifaceState.stack.ip.host.config.any_ip = true ∨ ∃ c ∈ held (isV6 send.source), c.1 = valueOf send.source := by
   obtain ⟨c, e4, e6, _, _, st, inv⟩ := reached_ip reached
   have holds : HoldsAddresses (StackEffect.Tx.ipMem p.ip) state.ifaceState.stack.ip.host e4 e6 :=
     ⟨inv.inv.addr4, inv.inv.addr6,
       fun _ _ _ last => (inv.inv.routeCache.last6_valid _ _ _ last).1⟩
-  rcases header_now_source holds header with yes | on | from_
+  rcases header.elim (fun ⟨_, header⟩ => header_now_source holds header) (header_local_source inv.inv.sender_reads.1 holds) with
+      yes | on | from_
   · rw [ready] at yes; cases yes
   · exact .inl on
   right

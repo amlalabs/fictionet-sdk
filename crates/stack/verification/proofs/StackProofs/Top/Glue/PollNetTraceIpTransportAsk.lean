@@ -10,13 +10,14 @@ import StackProofs.Effect.Tx.DeferTcpEth
 
 /-! # What a transport's preparation asked of IP
 
-A unit offered reads its header. Only an answer to wait makes a call that writes IP, and on
-Ethernet UDP's own reading of the header is a call too. -/
+A unit offered reads its header. Only an answer to wait makes a call that writes IP. On Ethernet UDP's own reading
+of the header of a unit that leaves is a call too. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open _root_.Ip.Calls (IpMemory)
 open StackDriven.Prepare (ipTakes)
 open StackHeadlineJoin (tcpTakes udpTakes)
+open StackEffect.Tx (HeaderFound)
 
 set_option autoImplicit false
 
@@ -40,6 +41,29 @@ private theorem want_ran {now : U64} {ip after : StackEffect.StackIp im}
   unfold wantCalls
   follow run
 
+/-- The header is read and is there, or can never be: nothing more is asked. -/
+private theorem AskRan.read {s ready : stackOn! lm im} {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {home answer} (found : HeaderFound s unit.requested (tx.Stack.tx_ip_header lm.mem im.mem s unit.requested) home answer)
+    (settled : answer ≠ .Later) (ip : ready.ip = s.ip) (clock : ready.last_now = s.last_now) :
+    AskRan (readAskCalls s (some unit)) s ready := by
+  refine ⟨⟨[], ?_, by rw [ip]; exact .none _⟩, clock⟩
+  unfold readAskCalls
+  simp only [found.within, bind_ok]
+  cases answer with
+  | Later => exact absurd rfl settled
+  | Now | Never => rfl
+
+/-- The header is read, the unit must wait, and IP is asked for a way. -/
+private theorem AskRan.waits {s ready : stackOn! lm im} {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {home after} (found : HeaderFound s unit.requested (tx.Stack.tx_ip_header lm.mem im.mem s unit.requested) home .Later)
+    (want : (ipTakes im).LayerInst.want s.ip s.last_now unit.requested = ok after) (ip : ready.ip = after)
+    (clock : ready.last_now = s.last_now) : AskRan (readAskCalls s (some unit)) s ready := by
+  obtain ⟨listed, ran⟩ := want_ran want
+  refine ⟨⟨_, ?_, by rw [ip]; exact ran⟩, clock⟩
+  unfold readAskCalls
+  simp only [found.within, bind_ok]
+  exact listed
+
 theorem prepare_tcp_ip_asked {mem : fictionet_layer_tcp.memory.Memory TM B G C O} {s ready : stackOn! lm im}
     {host unit : fictionet_layer_tcp.Tcp TM B G C O} {step : tx.TcpIpStep}
     (run : tx.Stack.prepare_tcp_ip lm.mem im.mem mem s host = ok (step, ready, unit)) :
@@ -47,24 +71,10 @@ theorem prepare_tcp_ip_asked {mem : fictionet_layer_tcp.memory.Memory TM B G C O
       AskRan (readAskCalls s offered) s ready := by
   cases StackEffect.Tx.PrepareTcpIp.of_run run with
   | idle offered => exact ⟨_, _, offered, ⟨[], rfl, .none _⟩, rfl⟩
-  | emit offered header _ =>
-    refine ⟨_, _, offered, ?_⟩
-    unfold readAskCalls
-    dsimp only
-    follow header
-    exact ⟨⟨[], rfl, .none _⟩, rfl⟩
-  | later offered header asked _ =>
-    refine ⟨_, _, offered, ?_⟩
-    unfold readAskCalls
-    dsimp only
-    follow header
-    exact ⟨⟨_, want_ran asked⟩, rfl⟩
-  | never offered header _ =>
-    refine ⟨_, _, offered, ?_⟩
-    unfold readAskCalls
-    dsimp only
-    follow header
-    exact ⟨⟨[], rfl, .none _⟩, rfl⟩
+  | emit offered now _ away => exact ⟨_, _, offered, .read (.leaves now away) nofun rfl rfl⟩
+  | inside offered found => exact ⟨_, _, offered, .read found nofun rfl rfl⟩
+  | later offered wait asked => exact ⟨_, _, offered, .waits wait asked rfl rfl⟩
+  | never offered refused => exact ⟨_, _, offered, .read refused nofun rfl rfl⟩
 
 theorem prepare_udp_ip_asked {mem : fictionet_layer_udp.memory.Memory UM P Q Rows Addr} {s ready : stackOn! lm im}
     {host unit : fictionet_layer_udp.Udp UM P Q Rows Addr} {step : tx.UdpIpStep}
@@ -73,24 +83,10 @@ theorem prepare_udp_ip_asked {mem : fictionet_layer_udp.memory.Memory UM P Q Row
       AskRan (readAskCalls s offered) s ready := by
   cases StackEffect.Tx.PrepareUdpIp.of_run run with
   | idle offered => exact ⟨_, _, offered, ⟨[], rfl, .none _⟩, rfl⟩
-  | emit offered header _ =>
-    refine ⟨_, _, offered, ?_⟩
-    unfold readAskCalls
-    dsimp only
-    follow header
-    exact ⟨⟨[], rfl, .none _⟩, rfl⟩
-  | later offered header asked _ =>
-    refine ⟨_, _, offered, ?_⟩
-    unfold readAskCalls
-    dsimp only
-    follow header
-    exact ⟨⟨_, want_ran asked⟩, rfl⟩
-  | never offered header _ =>
-    refine ⟨_, _, offered, ?_⟩
-    unfold readAskCalls
-    dsimp only
-    follow header
-    exact ⟨⟨[], rfl, .none _⟩, rfl⟩
+  | emit offered now _ away => exact ⟨_, _, offered, .read (.leaves now away) nofun rfl rfl⟩
+  | inside offered found => exact ⟨_, _, offered, .read found nofun rfl rfl⟩
+  | later offered wait asked => exact ⟨_, _, offered, .waits wait asked rfl rfl⟩
+  | never offered refused => exact ⟨_, _, offered, .read refused nofun rfl rfl⟩
 
 theorem prepare_tcp_eth_asked {mem : fictionet_layer_tcp.memory.Memory TM B G C O} {s ready : stackOn! lm im}
     {host unit : fictionet_layer_tcp.Tcp TM B G C O} {step : tx.TcpEthStep}
@@ -98,49 +94,18 @@ theorem prepare_tcp_eth_asked {mem : fictionet_layer_tcp.memory.Memory TM B G C 
     ∃ offered next, (tcpTakes mem).LayerInst.prepare host s.last_now = ok (offered, next) ∧
       AskRan (readAskCalls s offered) s ready := by
   cases StackEffect.Tx.PrepareTcpEth.of_run run with
-  | idle prepared =>
-    refine ⟨none, _, prepared, ?_⟩
-    unfold readAskCalls
-    exact ⟨⟨[], rfl, .none _⟩, rfl⟩
-  | @emit _ found _ _ _ _ _ prepared header _ _ _ =>
-    refine ⟨some found, _, prepared, ?_⟩
-    unfold readAskCalls
-    change tx.Stack.tx_ip_header lm.mem im.mem s found.requested = _ at header
-    dsimp only
-    follow header
-    exact ⟨⟨[], rfl, .none _⟩, rfl⟩
-  | @unresolved _ _ found _ _ _ prepared header _ put_off =>
-    refine ⟨some found, _, prepared, ?_⟩
-    unfold readAskCalls
-    change tx.Stack.tx_ip_header lm.mem im.mem s found.requested = _ at header
-    dsimp only
-    follow header
+  | idle offered => exact ⟨_, _, offered, ⟨[], rfl, .none _⟩, rfl⟩
+  | emit offered now _ _ _ away => exact ⟨_, _, offered, .read (.leaves now away) nofun rfl rfl⟩
+  | unresolved offered now _ put_off away =>
     cases put_off with
     | waits asks _ _ sync _ =>
       obtain ⟨ip, clock⟩ := stack_sync_link_due_keeps sync
       have frame := StackEffect.Tx.ask_frame asks
-      exact ⟨⟨[], rfl, by dsimp only; rw [ip, frame]; exact .none _⟩, by rw [clock, frame]⟩
-  | @refused _ _ found _ _ _ _ prepared header _ _ _ =>
-    refine ⟨some found, _, prepared, ?_⟩
-    unfold readAskCalls
-    change tx.Stack.tx_ip_header lm.mem im.mem s found.requested = _ at header
-    dsimp only
-    follow header
-    exact ⟨⟨[], rfl, .none _⟩, rfl⟩
-  | @later _ _ found _ prepared header want _ =>
-    refine ⟨some found, _, prepared, ?_⟩
-    unfold readAskCalls
-    change tx.Stack.tx_ip_header lm.mem im.mem s found.requested = _ at header
-    dsimp only
-    follow header
-    exact ⟨⟨_, want_ran want⟩, rfl⟩
-  | @never _ _ found _ prepared header _ =>
-    refine ⟨some found, _, prepared, ?_⟩
-    unfold readAskCalls
-    change tx.Stack.tx_ip_header lm.mem im.mem s found.requested = _ at header
-    dsimp only
-    follow header
-    exact ⟨⟨[], rfl, .none _⟩, rfl⟩
+      exact ⟨_, _, offered, .read (.leaves now away) nofun (by rw [ip, frame]) (by rw [clock, frame])⟩
+  | refused offered now _ _ _ away => exact ⟨_, _, offered, .read (.leaves now away) nofun rfl rfl⟩
+  | inside offered found => exact ⟨_, _, offered, .read found nofun rfl rfl⟩
+  | later offered wait asked => exact ⟨_, _, offered, .waits wait asked rfl rfl⟩
+  | never offered refused => exact ⟨_, _, offered, .read refused nofun rfl rfl⟩
 
 private theorem unresolved_keeps {mem : fictionet_layer_udp.memory.Memory UM P Q Rows Addr} {s after : stackOn! lm im}
     {host next : fictionet_layer_udp.Udp UM P Q Rows Addr} {now : U64} {request : fictionet_interface_packets.Frame U32}
@@ -152,67 +117,59 @@ private theorem unresolved_keeps {mem : fictionet_layer_udp.memory.Memory UM P Q
     have frame := StackEffect.Tx.ask_frame asks
     exact ⟨by rw [ip, frame], by rw [clock, frame]⟩
 
+/-- UDP on Ethernet asks for the header of a unit that leaves. -/
+private theorem AskRan.asks {s ready : stackOn! lm im} {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {answer read want} (header : (ipTakes im).LayerInst.header s.ip unit.requested = ok (answer, read))
+    (away : tx.Stack.turns_back lm.mem im.mem s unit.requested.destination = ok false)
+    (listed : wantCalls s.last_now read unit.requested answer = ok want) (ran : IpCallsRan want read ready.ip)
+    (clock : ready.last_now = s.last_now) : AskRan (headerAskCalls s (some unit)) s ready := by
+  refine ⟨⟨_, ?_, .call (now := s.last_now) (.header header) ran⟩, clock⟩
+  unfold headerAskCalls
+  dsimp only
+  rw [away, bind_ok, ite_eq_right Bool.false_ne_true]
+  follow header
+  follow listed
+
+/-- One that stays inside has its header read. -/
+private theorem AskRan.stays {s ready : stackOn! lm im} {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    (home : tx.Stack.turns_back lm.mem im.mem s unit.requested.destination = ok true)
+    (ask : AskRan (readAskCalls s (some unit)) s ready) : AskRan (headerAskCalls s (some unit)) s ready := by
+  unfold headerAskCalls
+  simpa only [home, bind_ok, ↓reduceIte] using ask
+
+/-- IP's `header` answers as `header_for` and leaves IP as it is. -/
+private theorem header_of_read {s : stackOn! lm im} {request : fictionet_interface_datagrams.IpSend U32 Unit} {answer}
+    (read : fictionet_layer_ip.Host.header_for (StackEffect.Tx.ipMem im) s.ip.host request = ok answer) :
+    (ipTakes im).LayerInst.header s.ip request = ok (answer, s.ip) := by
+  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header _ s.ip request = _
+  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
+  rw [read, bind_ok]
+
 theorem prepare_udp_eth_asked {mem : fictionet_layer_udp.memory.Memory UM P Q Rows Addr} {s ready : stackOn! lm im}
     {host unit : fictionet_layer_udp.Udp UM P Q Rows Addr} {step : tx.UdpEthStep}
     (run : tx.Stack.prepare_udp_eth lm.mem im.mem mem s host = ok (step, ready, unit)) :
     ∃ offered next, (udpTakes mem).LayerInst.prepare host s.last_now = ok (offered, next) ∧
       AskRan (headerAskCalls s offered) s ready := by
   cases StackEffect.Tx.PrepareUdpEth.of_run run with
-  | idle prepared =>
-    refine ⟨none, _, prepared, ?_⟩
-    unfold headerAskCalls
-    exact ⟨⟨[], rfl, .none _⟩, rfl⟩
-  | @emit _ found hd read _ _ _ _ prepared header _ _ _ =>
-    refine ⟨some found, _, prepared, ?_⟩
-    unfold headerAskCalls
-    change (ipTakes im).LayerInst.header s.ip found.requested = _ at header
-    dsimp only
-    follow header
-    have one : IpNativeCall (.header found.requested (.Now hd)) s.last_now s.ip read := .header header
-    have none_ : wantCalls s.last_now read found.requested (.Now hd) = ok [] := rfl
-    follow none_
-    exact ⟨⟨_, rfl, .one one⟩, rfl⟩
-  | @unresolved _ _ found hd read _ _ prepared header _ put_off =>
-    refine ⟨some found, _, prepared, ?_⟩
-    unfold headerAskCalls
-    change (ipTakes im).LayerInst.header s.ip found.requested = _ at header
-    dsimp only
-    follow header
-    have one : IpNativeCall (.header found.requested (.Now hd)) s.last_now s.ip read := .header header
-    have none_ : wantCalls s.last_now read found.requested (.Now hd) = ok [] := rfl
-    follow none_
+  | idle offered => exact ⟨_, _, offered, ⟨[], rfl, .none _⟩, rfl⟩
+  | emit offered now _ _ _ away => exact ⟨_, _, offered, .asks now away rfl (.none _) rfl⟩
+  | unresolved offered now _ put_off away =>
     obtain ⟨ip, clock⟩ := unresolved_keeps put_off.run
-    exact ⟨⟨_, rfl, by rw [ip]; exact .one one⟩, clock⟩
-  | @refused _ _ found hd read _ _ _ prepared header _ _ _ =>
-    refine ⟨some found, _, prepared, ?_⟩
-    unfold headerAskCalls
-    change (ipTakes im).LayerInst.header s.ip found.requested = _ at header
-    dsimp only
-    follow header
-    have one : IpNativeCall (.header found.requested (.Now hd)) s.last_now s.ip read := .header header
-    have none_ : wantCalls s.last_now read found.requested (.Now hd) = ok [] := rfl
-    follow none_
-    exact ⟨⟨_, rfl, .one one⟩, rfl⟩
-  | @later _ _ found read _ prepared header want _ =>
-    refine ⟨some found, _, prepared, ?_⟩
-    unfold headerAskCalls
-    change (ipTakes im).LayerInst.header s.ip found.requested = _ at header
-    dsimp only
-    follow header
-    have one : IpNativeCall (.header found.requested .Later) s.last_now s.ip read := .header header
-    obtain ⟨listed, ran⟩ := want_ran want
-    follow listed
-    exact ⟨⟨_, rfl, .call one ran⟩, rfl⟩
-  | @never _ _ found read why prepared header _ =>
-    refine ⟨some found, _, prepared, ?_⟩
-    unfold headerAskCalls
-    change (ipTakes im).LayerInst.header s.ip found.requested = _ at header
-    dsimp only
-    follow header
-    have one : IpNativeCall (.header found.requested (.Never why)) s.last_now s.ip read := .header header
-    have none_ : wantCalls s.last_now read found.requested (.Never why) = ok [] := rfl
-    follow none_
-    exact ⟨⟨_, rfl, .one one⟩, rfl⟩
+    exact ⟨_, _, offered, .asks now away rfl (by rw [ip]; exact .none _) clock⟩
+  | refused offered now _ _ _ away => exact ⟨_, _, offered, .asks now away rfl (.none _) rfl⟩
+  | inside offered found =>
+    cases found with
+    | stays header home => exact ⟨_, _, offered, .stays home (.read (.stays header home) nofun rfl rfl)⟩
+  | later offered wait asked =>
+    cases wait with
+    | leaves read away =>
+      obtain ⟨listed, ran⟩ := want_ran asked
+      exact ⟨_, _, offered, .asks (header_of_read read) away listed ran rfl⟩
+    | stays header home => exact ⟨_, _, offered, .stays home (.waits (.stays header home) asked rfl rfl)⟩
+  | never offered refused =>
+    cases refused with
+    | leaves read away => exact ⟨_, _, offered, .asks (header_of_read read) away rfl (.none _) rfl⟩
+    | stays header home => exact ⟨_, _, offered, .stays home (.read (.stays header home) nofun rfl rfl)⟩
 
 #print axioms prepare_tcp_ip_asked
 #print axioms prepare_udp_ip_asked

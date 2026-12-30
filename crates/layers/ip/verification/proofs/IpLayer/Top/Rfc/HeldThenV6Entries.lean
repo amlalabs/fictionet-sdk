@@ -239,16 +239,11 @@ theorem heldThen_v4
           unfold reasm.Reassembly.slot; rw [hss, bind_ok, hidx_ok]
         obtain ⟨h', owe, left, drops, hrefused⟩ :=
           v4_refused_spec mem c e4 e6 g4 g6 { s with host := s.host, reasm := r' } q_filt hinv_r'
-            s.host.now s.host.now.val hd.cast hd.unit which
+            s.host.now.val hd.cast hd.unit which
         have hrf_ok := hrefused.run
         have hstep_rf := hrefused.step
         have hinv_rf := hrefused.inv
-        have hnow_rf : h'.now.val = s.host.now.val := by
-          have fixed : (callNow s.host.now).val ≤ s.host.now.val := by
-            rw [callNow_val]
-            exact Nat.min_le_left _ _
-          rw [hrefused.clock, Nat.max_eq_right fixed]
-          split <;> rfl
+        have hnow_rf : h'.now.val = s.host.now.val := congrArg _ hrefused.clock
         have hrel_ok_full :
             Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release mem s now (some (some which)) =
               ok { s with host := h', reasm := r' } := by
@@ -256,12 +251,12 @@ theorem heldThen_v4
           have hlt_idx : hd.idx < s.reasm.count := hd.idxLt
           simp only [hd.holdingEq, hlt_idx, ↓reduceIte, htick_eq, bind_ok]
           simp only [hslot_ok, bind_ok, hd.unitOk, hv4_sl, hcast_sl, hrel_ok]
-          change (do let h ← v4.refused mem s.host s.host.now hd.cast hd.unit which; ok ({ s with host := h, reasm := r' } : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)) = _
+          change (do let h ← v4.refused mem s.host s.host.now hd.cast false hd.unit which; ok ({ s with host := h, reasm := r' } : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)) = _
           rw [hrf_ok, bind_tc_ok]
         let hb : Whole.HandBack := match which with | .Protocol => .noTransport | .Port => .noPort
         let ev_rf : Whole.Ev := .handBack4 s.host.now.val (wire hd.unit.val) (castOf hd.cast) hb owe
         let q_fin : Whole.State := { left with owed := left.owed ++ owe }
-        have retained := (IpLayerFrontFitting.outTooBig_runs hrefused.prefix_run drops rfl).2.2
+        have retained := (IpLayerFrontFitting.outTooBig_runs hrefused.prefix_run drops rfl).2
         have same : q_fin.reasm = q_filt.reasm := by
           change left.reasm = q_filt.reasm
           rw [retained]

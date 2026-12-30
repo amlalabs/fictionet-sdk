@@ -35,7 +35,7 @@ theorem UpperRetry.keeps_history_grown
     {history : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)}
     (timeOk : okT tick)
     (inv : ChainInv lo up lowerInv upperInv s history)
-    (retry : UpperRetry lo.LayerInst up.LayerInst s tick after) :
+    {goes : Rq → Prop} (retry : UpperRetry lo.LayerInst up.LayerInst goes s tick after) :
     ∃ nextHistory, GrownOnly True (callTime tick) history nextHistory ∧ ChainInv lo up lowerInv upperInv after nextHistory := by
   obtain ⟨lowerHistory, upperHistory, lowerLive, upperLive, linked, below, came,
     down, out, above, lost, deferrals⟩ := inv
@@ -43,7 +43,7 @@ theorem UpperRetry.keeps_history_grown
   obtain ⟨next, grew, linked, below, came, down, out, above, lost, deferrals⟩ :=
     chain_grown (GrownOnly.refl (P := False) (now := callTime tick) lowerHistory) grewUpper
       linked below came down out above lost deferrals
-  rcases ended with ⟨_, _, _, -, keptLower, keptUpper⟩ | ⟨token, keptLower, keptUpper⟩
+  rcases ended with ⟨_, _, _, -, -, keptLower, keptUpper⟩ | ⟨token, keptLower, keptUpper⟩
   · exact ⟨next, grew.mono fun _ => trivial, _, _, keptLower, keptUpper,
       ⟨by simp [linked.up], by simp [Item.asked, linked.down], by simp [linked.failed],
         by simp [linked.waiting]⟩, by simp [below], by simp [came], by simp [down],

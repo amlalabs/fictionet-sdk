@@ -1,3 +1,4 @@
+import StackProofs.Effect.Tx.InsideRun
 import StackProofs.Top.Glue.PollPublicReachedSettingsIpReceive
 import StackProofs.Top.Glue.PollPublicReachedSettingsLinkConfigure
 import StackProofs.Top.Glue.PollPublicReachedSettingsLinkSend
@@ -277,22 +278,23 @@ private theorem receive_frames_keeps_link (K : LinkKeeps Kept) {isIp acquiring :
 
 /-- What Link's calls keep, the steps of an egress loop keep. -/
 theorem LinkSends.steps (K : LinkSends Kept) {isIp : Bool} :
-    EgressPhaseKeep (fun (s : ifaceOn! lm im) _ => Kept s.stack.last_now s.stack.link)
+    EgressLoopKeep (fun (s : ifaceOn! lm im) _ => Kept s.stack.last_now s.stack.link)
       isIp driver now tcp udp :=
   ⟨⟨⟨tcp_step_keeps_link K.toLinkSendKeeps, udp_step_keeps_link K.toLinkSendKeeps⟩, lower_step_keeps_link K.toLinkDrains⟩,
+    fun settles kept => by rw [settles.beside]; exact kept,
     fun ⟨_, _, same, _⟩ kept => same ▸ kept⟩
 
 theorem egress_loop_keeps_link (K : LinkSends Kept) {isIp udpEmpty : Bool} {start out : State}
     {before changed : Bool} (run : EgressLoopRun driver now tcp udp isIp udpEmpty start out before changed) :
     Kept start.ifaceState.stack.last_now start.ifaceState.stack.link →
       Kept out.ifaceState.stack.last_now out.ifaceState.stack.link :=
-  EgressLoopKeep.loop ⟨K.steps, fun _ => id⟩ (pull_phase_keeps_link K.pull) run
+  K.steps.loop (pull_phase_keeps_link K.pull) run
 
 theorem resume_keeps_link (K : LinkSends Kept) {isIp : Bool} {start out : State}
     (run : ResumeRun driver now tcp udp isIp start out) :
     Kept start.ifaceState.stack.last_now start.ifaceState.stack.link →
       Kept out.ifaceState.stack.last_now out.ifaceState.stack.link :=
-  EgressLoopKeep.resume ⟨K.steps, fun _ => id⟩ (pull_phase_keeps_link K.pull) run
+  K.steps.resume (pull_phase_keeps_link K.pull) run
 
 variable {P : lm.State → Prop}
 

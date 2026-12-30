@@ -64,24 +64,23 @@ theorem Tcp.chooseOwing_run (run : Tcp.chooseOwing mem s eff = ok (answer, s')) 
 /-- What no field but the queue's two reads, and no earlier chosen place spoils, the choice keeps
 when its walk does. The walk starts from the host as the queue left it. -/
 theorem OwingRun.keeps {P : Tcp M Bf Rn Rw Ow → Prop} (run : OwingRun mem s eff answer s')
-    (queue : ∀ t behind prepared,
-      (chosenOwed t).val ≤ (chosenOwed ({ t with owed_behind := behind } : Tcp M Bf Rn Rw Ow)).val → P t →
+    (queue : ∀ t behind prepared, PassesOver mem t behind → P t →
       P { t with owed_behind := behind, prepared := prepared })
     (walk : ∀ asked row t, P asked → asked.rows = s.rows → asked.clock = s.clock →
       Tcp.choose_rows_cold mem asked eff = ok (row, t) → P t)
     (start : P s) : P s' := by
   have asks {t t' : Tcp M Bf Rn Rw Ow} {o} (asked : NextOwedRun mem t o t') (kept : P t) : P t' := by
     cases asked with
-    | chosen _ ahead => exact queue _ _ _ ahead kept
-    | wait ahead => exact queue _ _ _ ahead kept
+    | chosen _ passed => exact queue _ _ _ passed kept
+    | wait passed => exact queue _ _ _ passed kept
   cases run with
   | reply asked => exact asks asked start
   | row asked walked =>
     cases asked with
-    | wait ahead => exact queue _ _ _ le_rfl (walk _ _ _ (queue _ _ _ ahead start) rfl rfl walked)
+    | wait passed => exact queue _ _ _ (.refl _) (walk _ _ _ (queue _ _ _ passed start) rfl rfl walked)
   | after asked walked again =>
     cases asked with
-    | wait ahead => exact asks again (walk _ _ _ (queue _ _ _ ahead start) rfl rfl walked)
+    | wait passed => exact asks again (walk _ _ _ (queue _ _ _ passed start) rfl rfl walked)
 
 /-- A row it chose is the one its walk answered. -/
 theorem OwingRun.of_row {at_ : Usize} (run : OwingRun mem s eff answer s')

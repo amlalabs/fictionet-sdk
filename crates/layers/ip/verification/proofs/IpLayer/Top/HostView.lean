@@ -1,6 +1,7 @@
 import IpLayer.Effect.Settled.Reads
 import IpLayer.Effect.Settled.Send
 import IpLayer.Effect.Apply6Loop
+import IpLayer.Top.LocalCall
 
 /-! # What each call of IP does to what its caller knows
 
@@ -75,7 +76,8 @@ private theorem keeps_fitted {mem : Mem} (laws : MemLaws mem) {ip next : IpState
   let ⟨after, read⟩ := IpReads.exists laws next
   ⟨after, read, IpEffect.HostReads.fitted reads read same⟩
 
-private theorem keeps_settled {mem : Mem} (laws : MemLaws mem) {ip next : IpState}
+/-- What a host keeps of what only a configuration and the setters write, its reading keeps. -/
+theorem keeps_settled {mem : Mem} (laws : MemLaws mem) {ip next : IpState}
     (same : IpEffect.SameSettled ip.host next.host) : Keeps IpHostView.Settled mem ip next := fun _ reads =>
   let ⟨after, read⟩ := IpReads.exists laws next
   ⟨after, read, IpEffect.HostReads.settled reads read same⟩
@@ -310,6 +312,11 @@ theorem release_reads {mem : Mem} (laws : MemLaws mem) {ip next : IpState} {now 
     (run : (Ip.Insts.Fictionet_coreLayerHoldsOptionRefused mem).release ip now refused = ok next) :
     Keeps IpHostView.Settled mem ip next :=
   keeps_settled laws (IpEffect.release_settled (mem := mem) run)
+
+/-- So can a call for a packet that stays inside. -/
+theorem local_reads {mem : Mem} (laws : MemLaws mem) {ip : IpState} {next : HostState} {now : U64}
+    (call : LocalCall mem now ip.host next) {reasm} : Keeps IpHostView.Settled mem ip { ip with host := next, reasm } :=
+  keeps_settled laws call.kept.settled
 
 /-! ## A wrap -/
 

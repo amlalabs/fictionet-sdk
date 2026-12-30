@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.OwesStay
 import StackProofs.Top.Glue.PollEgressEnd
 import StackProofs.Top.Glue.PollPublicPollJoinKept
 import StackProofs.Top.Glue.PollPublicPollJoinLowerSent
@@ -5,6 +6,8 @@ import StackProofs.Top.Glue.PollPublicPollJoinTurnUnit
 import StackProofs.Top.Glue.PollPublicRun
 import StackProofs.Top.Glue.PollPublicSlowSyncLogged
 import StackProofs.Top.Glue.ClockedSockets
+import StackProofs.Top.Glue.HearsErrors
+import StackProofs.Top.Glue.PollRankLowerIp
 
 /-! # The laws of the native calls inside a poll
 
@@ -84,31 +87,25 @@ def PublicPullPhaseLaw : Prop := ∀ {before : p.State} {quiet : Bool} {next : p
 
 /-! Egress -/
 
-/-- A frame IP or Link owed, or why none went. It asks nothing of the route cache. The messages
-IP sends in it are those `lowerStepSent` reads off the native step. -/
+/-- A frame IP or Link owed, or why none went, once what IP owes the host itself is settled. It asks nothing of the route cache. The
+messages IP sends in it are those `lowerStepSent` reads off the native step. -/
 def PublicLowerStepLaw : Prop := ∀ {before : p.State} {now : time.Instant} {went : iface.Went}
   {stack : stackOn! p.link p.ip} {dev : p.D},
   iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver before.ifaceState.stack now before.dev = ok (went, stack, dev) →
-  ∀ m, PublicPollAt p before m →
+  InsideSettled before.ifaceState.stack → ∀ m, PublicPollAt p before m →
     PublicPollRan p before ⟨{ before.ifaceState with stack }, dev, before.sockets⟩ m
       (PublicDeviceSent p now before ⟨{ before.ifaceState with stack }, dev, before.sockets⟩)
       (fun next => (∀ sent, lowerStepSent p.driver now before.ifaceState.stack before.dev = ok sent →
         ipOwedOutputs next.ipLog = ipOwedOutputs m.ipLog ++ sent) ∧ PublicUnasked m next)
 
-/-- The reassemblies past their deadline end where the device was full. -/
-def PublicExpireLaw : Prop := ∀ {before : p.State} {ip : StackEffect.StackIp p.ip},
-  fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem p.ip) before.ifaceState.stack.ip
-    before.ifaceState.stack.last_now = ok ip →
-    PublicQuietStep p PublicReceived before (before.withStack { before.ifaceState.stack with ip })
-
-/-- A drain that goes on leaves the route cache and Link at the clock of the stack. It
-starts with clocks that are not past it. -/
-def PublicDrainReadyLaw : Prop := ∀ {before : p.State} {now : time.Instant} {stack : stackOn! p.link p.ip} {dev : p.D}
-  {marked changed : Bool} {m : PublicModel p},
-  LowerStackReady before.ifaceState.stack → before.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS →
-  LowerDrain p.driver now before.ifaceState.stack before.dev marked stack dev true changed →
-  PublicPollAt p ⟨{ before.ifaceState with stack }, dev, before.sockets⟩ m →
-    PublicTurnReady p ⟨{ before.ifaceState with stack }, dev, before.sockets⟩ m
+/-- What IP owes the host itself is settled at the head of a phase, and nothing is left. The sockets hear of it as of a frame,
+and IP goes on choosing its next hops from the same routes. -/
+def PublicInsideLaw : Prop := ∀ {before after : p.State}, PhaseSettles p.tcp p.udp before after →
+  PublicSyncedStep p (fun m next => PublicReceived m next ∧ InsideSettled after.ifaceState.stack ∧
+    HearsErrors (socketUpper p.tcp p.udp) before.ifaceState.stack.last_now False before.sockets after.sockets ∧
+    IpLayerTop.routing after.ifaceState.stack.ip.host = IpLayerTop.routing before.ifaceState.stack.ip.host ∧
+    InsideTakesWork before.ifaceState.stack after.ifaceState.stack before.sockets after.sockets ∧
+    SettleLeaves before.ifaceState.stack after.ifaceState.stack.ip) before after
 
 /-- One step of the transport `turn`: IP sent nothing it owed, and was given the unit of the
 step if it sent one, with the one device call that wrote it. -/
@@ -119,7 +116,7 @@ def PublicTransportStep (turn : layer.Turn) (isIp : Bool) (now : time.Instant) (
       (fun next => (PublicSynced p after next ∧ PublicTurnReady p after next) ∧ PublicSentStill m next ∧
         ∃ entries calls unit, PublicStepOrder p.driver now isIp before.dev went entries calls after.dev ∧
           PublicTurnUnit turn went calls m next unit ∧
-          PublicTurnNative p turn isIp now before after m next unit)
+          PublicTurnNative p turn isIp now calls before after m next unit)
 
 def PublicTcpStepLaw : Prop := ∀ {before after : p.State} {now : time.Instant} {went : iface.Went} {isIp : Bool},
   isIp = isIpMediumBool before.ifaceState.stack.link.medium →
@@ -212,8 +209,7 @@ structure PublicPollStepLaws : Prop where
   frame : PublicFrameLaw p
   pullPhase : PublicPullPhaseLaw p
   lowerStep : PublicLowerStepLaw p
-  expire : PublicExpireLaw p
-  drainReady : PublicDrainReadyLaw p
+  inside : PublicInsideLaw p
   tcpStep : PublicTcpStepLaw p
   udpStep : PublicUdpStepLaw p
   udpPull : PublicUdpPullLaw p

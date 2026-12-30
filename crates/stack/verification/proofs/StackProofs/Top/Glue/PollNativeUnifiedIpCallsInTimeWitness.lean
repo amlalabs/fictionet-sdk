@@ -34,9 +34,9 @@ private theorem waiting_only {k : Key} {r : Reassembly} (inside : (k, r) ∈ hal
 /-- At the deadline itself the call is in time, and the log could be finished before it. -/
 theorem oneSecond_onTime : rules.Recoverable [arrival] 60000 ∧ OnTime rules [arrival] [oneSecond] 60000 60000 := by
   refine ⟨ipNativeRouted_recoverable_of_not_overdue (by decide) half_reached half_onTime rfl
-    (fun _ inside => by cases inside) _ ?_, fun _ => ipNativeRouted_recoverable_of_not_overdue (by decide) oneSecond_reached
+    .nil _ ?_, fun _ => ipNativeRouted_recoverable_of_not_overdue (by decide) oneSecond_reached
     (ipNativeRouted_onTimeLog_snoc half_onTime half_reached.runsAny fun _ no => by cases no) rfl
-    (fun _ inside => by cases inside) _ ?_⟩
+    .nil _ ?_⟩
   all_goals
     rintro ⟨_, _, inside, _, late⟩
     rw [waiting_only inside] at late

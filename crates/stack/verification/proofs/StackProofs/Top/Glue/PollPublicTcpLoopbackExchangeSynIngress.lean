@@ -67,10 +67,10 @@ private theorem thenOk4 {α β γ δ ε : Type} {run : Result (α × β × γ ×
     (do let (x, y, z, w) ← run; f x y z w) = target := by
   rw [first, Std.bind_ok]; exact rest
 
-private theorem thenOk5 {α β γ δ ε ζ : Type} {run : Result (α × β × γ × δ × ε)} {a : α} {b : β}
-    {c : γ} {d : δ} {e : ε} {f : α → β → γ → δ → ε → Result ζ} {target : Result ζ}
-    (first : run = ok (a, b, c, d, e)) (rest : f a b c d e = target) :
-    (do let (x, y, z, w, v) ← run; f x y z w v) = target := by
+private theorem thenOk6 {α β γ δ ε ζ η : Type} {run : Result (α × β × γ × δ × ε × ζ)} {a : α} {b : β}
+    {c : γ} {d : δ} {e : ε} {g : ζ} {f : α → β → γ → δ → ε → ζ → Result η} {target : Result η}
+    (first : run = ok (a, b, c, d, e, g)) (rest : f a b c d e g = target) :
+    (do let (x, y, z, w, v, u) ← run; f x y z w v u) = target := by
   rw [first, Std.bind_ok]; exact rest
 
 /-- From `Ipv4Encodes` with `ihl = 5`, the trailing bytes after the 20-byte IPv4
@@ -147,19 +147,16 @@ theorem bare_ip_loopback_receive_one_tcp_frame
     { ss with
       tcp := { ss.tcp with host := t', due_at := 0#u64, input := true, touched := true },
       arrived_changed := true }
-  have hIfcEta :
-      ({ now := ifc.now, cx := ifc.cx, changed := ifc.changed, stack := ifc.stack } :
-        ifaceOn! lm im) = ifc := rfl
   unfold iface.ingress.InterfaceOf.receive_frames
   rw [iface.ingress.InterfaceOf.receive_frames_loop]
   apply thenOk2 (a := some pkt) (b := ({ queue := [pkt], pending := none } : BareIpLoopbackState)) rfl
   dsimp only
-  apply thenOk5 (a := ifc.now) (b := ifc.cx) (c := ifc.changed) (d := ifc.stack) (e := ssRx)
+  apply thenOk6 (a := ifc.now) (b := ifc.cx) (c := ifc.changed) (d := ifc.local_turns) (e := ifc.stack) (g := ssRx)
     (by
       rw [ite_eq_right (by decide : ¬ false = true), ite_eq_left rfl]
       exact thenOk2 hDeliver rfl)
   apply thenOk (a := ({ queue := [], pending := none } : BareIpLoopbackState)) rfl
-  rw [hIfcEta, iface.ingress.InterfaceOf.receive_frames_loop]
+  rw [iface.ingress.InterfaceOf.receive_frames_loop]
   apply thenOk2 (a := (none : Option (Slice U8)))
     (b := ({ queue := [], pending := none } : BareIpLoopbackState)) rfl
   rfl
@@ -335,7 +332,7 @@ theorem bare_ip_loopback_tcp_poll2_syn_ack_with_final_ack_storage
   obtain ⟨ip2, synAckFrame, d2, hFin, hQuiet2, hFLen, hEnc2, hIhl2, hTot2, hTos2, hId2, hDf2,
       hMf2, hOff2, hTtl2, hPr2, hSrc2, hDst2, hOpts2, hPay2⟩ := hEgress
   let iface2 : ifaceOn! lm im :=
-    { p1.iface1 with stack := { p1.iface1.stack with ip := ip2, turn := .Second } }
+    { p1.iface1 with local_turns := 0#u8, stack := { p1.iface1.stack with ip := ip2, turn := .Second } }
   let ss2 : AppVecSockets :=
     { ssRx with
       udp_quiet := true

@@ -151,12 +151,14 @@ private theorem until_blocked_marks {isIp udpEmpty tcpIdle : Bool} {now : time.I
     | stop done => exact egress_round_marks done
     | next round _ ih => exact (egress_round_marks round).trans ih
   refine run.keeps ⟨fun turn kept => ?_, fun _ kept => ⟨kept.entries, kept.epoch, kept.given, kept.touched⟩,
-    fun _ kept => ⟨kept.entries, kept.epoch, kept.given, fun _ => rfl⟩⟩ fun run => ?_
+    fun _ kept => ⟨kept.entries, kept.epoch, kept.given, fun _ => rfl⟩⟩ fun settles run => ?_
   · cases turn with
     | turn _ _ => exact kept
     | told _ _ above =>
       obtain ⟨_, _, _, _, rfl⟩ := StackEffect.socket_unblocked_ran above
       exact ⟨kept.entries, kept.epoch, kept.given, fun _ => rfl⟩
+  obtain ⟨call⟩ := settles
+  refine (socketSet_heard_marks (StackEffect.Tx.SettlesInside.of_due call).heard).trans ?_
   cases run with
   | full _ => exact .refl _
   | ready _ turns =>

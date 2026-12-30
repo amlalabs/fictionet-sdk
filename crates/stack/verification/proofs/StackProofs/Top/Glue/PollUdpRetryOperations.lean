@@ -7,18 +7,16 @@ import StackProofs.Top.Glue.PollLayerLiveHistoryParametricCore
 import StackProofs.Top.Glue.PollIpWantReadback
 import StackProofs.Top.Glue.PollUdpSentOperationLeaves
 import StackProofs.Top.Glue.BareNetwork
+import StackProofs.Effect.Iface.Stayed
 import StackProofs.Effect.Tx.DeferUdpEth
+import StackProofs.Effect.Tx.PrepareUdpEth
+import StackProofs.Effect.Tx.PrepareUdpIp
 import LinkLayer.Effect.Header
 import LinkLayer.Effect.Discovery.Resolving
 
 /-! Exact native operation extraction for `InterfaceOf.udp_step` returning `.Retry`
 on both Bare IP (`isIp = true`) and Ethernet (`isIp = false`), completely
 independent of an extra same-tick lower prepare or global quiet premise.
-
-Reuses `udp_step_retry_network_write`, `udp_step_retry_ready`,
-`udp_step_retry_keeps_clock`,
-`LinkLayerTop.prepare_header_waits`, `StackGlue.ip_prepared_refusal_eq`,
-`network_ip_wait_has_no_resolution`, and `lower_step_replay_after_udp_retry`.
 
 Exposes the selected UDP offer and poll clock, exact IP/Link `.Later`/`.Never` or
 native family-disabled failure, corresponding UDP `waiting_for_v6`/`deferred`/`unsent`
@@ -87,6 +85,16 @@ theorem udp_unresolved_eth_operations
     subst hSyncEq
     exact ⟨asked, token, marked, asks, hRead, hMark, hDef, rfl⟩
 
+/-- The layer's header is the host's, and IP stays as it is. -/
+private theorem ip_header_of_host {ip : StackDriven.IpState im} {req : IpSend U32 Unit}
+    {answer : layer.Sending (Frame U32) SendRefusal}
+    (header : fictionet_layer_ip.Host.header_for (ipMem im) ip.host req = ok answer) :
+    (ipLayer im).header ip req = ok (answer, ip) := by
+  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
+    (ipMem im) ip req = _
+  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
+  simp only [header, bind_ok]
+
 private theorem tx_ip_header_later_inv {s : stackOn! lm im} {req : IpSend U32 Unit}
     (h : tx.Stack.tx_ip_header lm.mem im.mem s req = ok .Later) :
     (ipLayer im).header s.ip req = ok (.Later, s.ip) := by
@@ -104,13 +112,7 @@ private theorem tx_ip_header_later_inv {s : stackOn! lm im} {req : IpSend U32 Un
       | Later => rfl
       | Never _ => simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, ok.injEq] at h; cases h
   subst hAns
-  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-    (ipMem im) s.ip req = _
-  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-  have hUnit : { req with options := () } = req := by
-    cases req; rfl
-  rw [hUnit] at hHdr
-  simp only [hHdr, bind_ok]
+  exact ip_header_of_host hHdr
 
 private theorem tx_ip_header_never_inv {s : stackOn! lm im} {req : IpSend U32 Unit} {why : SendRefusal}
     (h : tx.Stack.tx_ip_header lm.mem im.mem s req = ok (.Never why)) :
@@ -127,11 +129,7 @@ private theorem tx_ip_header_never_inv {s : stackOn! lm im} {req : IpSend U32 Un
   have hUnit : { req with options := () } = req := by
     cases req; rfl
   rw [hUnit] at hHdr
-  have hIp : (ipLayer im).header s.ip req = ok (ans, s.ip) := by
-    change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-      (ipMem im) s.ip req = _
-    unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-    simp only [hHdr, bind_ok]
+  have hIp : (ipLayer im).header s.ip req = ok (ans, s.ip) := ip_header_of_host hHdr
   cases carried with
   | true =>
     simp only [↓reduceIte, ok.injEq] at h
@@ -166,6 +164,11 @@ inductive UdpRetryOps
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (isIp : Bool) (s s' : ifaceOn! lm im) (ts : time.Instant) (dev dev' : D)
     (set set' : UdpRetrySockets TM UM TE UE B G C O U P Rows Addr) : Prop where
+  /-- The datagram is for the host itself and IP gives it no header. -/
+  | inside (unheaded : StackEffect.Iface.UdpUnheaded udp s set s' set')
+      (netWrite : TransportRetryNetworkWrite s.stack s'.stack) (devWrite : dev' = dev)
+      (txTrace : TxDeviceTrace driver ts dev [] dev') :
+      UdpRetryOps driver tcp udp isIp s s' ts dev dev' set set'
   | ipWait
       (unit : layer.Header (IpSend U32 Unit))
       (offered afterUdp : fictionet_layer_udp.Udp UM U P Rows Addr) (ipWaiting : StackDriven.IpState im)
@@ -187,7 +190,8 @@ inductive UdpRetryOps
       (netWrite : TransportRetryNetworkWrite s.stack s'.stack) (devWrite : dev' = dev)
       (txTrace : TxDeviceTrace driver ts dev [] dev')
       (stateWrite : s' = { s with stack := { s.stack with turn := layer.Turn.First } })
-      (socketsWrite : set' = { set with udp := { set.udp with udp := afterUdp } }) :
+      (socketsWrite : set' = { set with udp := { set.udp with udp := afterUdp } })
+      (away : tx.Stack.turns_back lm.mem im.mem s.stack unit.requested.destination = ok false) :
       UdpRetryOps driver tcp udp isIp s s' ts dev dev' set set'
   | bareDisabled
       (hIsIp : isIp = true) (unit : layer.Header (IpSend U32 Unit))
@@ -202,7 +206,8 @@ inductive UdpRetryOps
       (netWrite : TransportRetryNetworkWrite s.stack s'.stack) (devWrite : dev' = dev)
       (txTrace : TxDeviceTrace driver ts dev [] dev')
       (stateWrite : s' = { s with stack := { s.stack with turn := layer.Turn.First } })
-      (socketsWrite : set' = { set with udp := { set.udp with udp := afterUdp } }) :
+      (socketsWrite : set' = { set with udp := { set.udp with udp := afterUdp } })
+      (away : tx.Stack.turns_back lm.mem im.mem s.stack unit.requested.destination = ok false) :
       UdpRetryOps driver tcp udp isIp s s' ts dev dev' set set'
   | ethLinkWait
       (hIsIp : isIp = false) (unit : layer.Header (IpSend U32 Unit))
@@ -224,7 +229,8 @@ inductive UdpRetryOps
       (stateWrite : s' = { s with stack := { s.stack with
         link := linkWaiting, turn := layer.Turn.First,
         link_due := if linkWaiting.due < linkWaiting.arp_due then linkWaiting.due else linkWaiting.arp_due } })
-      (socketsWrite : set' = { set with udp := { set.udp with udp := afterUdp } }) :
+      (socketsWrite : set' = { set with udp := { set.udp with udp := afterUdp } })
+      (away : tx.Stack.turns_back lm.mem im.mem s.stack unit.requested.destination = ok false) :
       UdpRetryOps driver tcp udp isIp s s' ts dev dev' set set'
   | ethLookupPutOff
       (hIsIp : isIp = false) (unit : layer.Header (IpSend U32 Unit))
@@ -244,7 +250,8 @@ inductive UdpRetryOps
       (txTrace : TxDeviceTrace driver ts dev [] dev')
       (stateWrite : s' = { s with stack := (lookupWaitState { s.stack with turn := .Second, lookups := .PutOff } layer.Turn.First) })
       (nextPass : tx.Stack.lookups_next lm.mem im.mem s'.stack = ok (true, { s'.stack with lookups := .Now }))
-      (socketsWrite : set' = { set with udp := { set.udp with udp := afterUdp } }) :
+      (socketsWrite : set' = { set with udp := { set.udp with udp := afterUdp } })
+      (away : tx.Stack.turns_back lm.mem im.mem s.stack unit.requested.destination = ok false) :
       UdpRetryOps driver tcp udp isIp s s' ts dev dev' set set'
   | ethLinkRefused
       (hIsIp : isIp = false) (unit : layer.Header (IpSend U32 Unit))
@@ -260,7 +267,8 @@ inductive UdpRetryOps
       (netWrite : TransportRetryNetworkWrite s.stack s'.stack) (devWrite : dev' = dev)
       (txTrace : TxDeviceTrace driver ts dev [] dev')
       (stateWrite : s' = { s with stack := { s.stack with turn := layer.Turn.First } })
-      (socketsWrite : set' = { set with udp := { set.udp with udp := afterUdp } }) :
+      (socketsWrite : set' = { set with udp := { set.udp with udp := afterUdp } })
+      (away : tx.Stack.turns_back lm.mem im.mem s.stack unit.requested.destination = ok false) :
       UdpRetryOps driver tcp udp isIp s s' ts dev dev' set set'
 
 /-- Exact 3-way Bare IP (`isIp = true`) extraction for `InterfaceOf.udp_step`
@@ -280,6 +288,10 @@ theorem udp_ip_step_retry_operations
   simp only [uncurry_apply_pair] at step
   cases offer with
   | None => cases (Prod.mk.inj (Library.ok_inj step)).1
+  | Local _ =>
+    obtain ⟨⟨_, _, _⟩, turned, step⟩ := Library.bind_ok_inv step
+    cases Library.ok_inj step
+    rcases (StackEffect.Iface.TurnBackUdp.of_run turned).counts with ⟨no, -⟩ | ⟨⟨no, -⟩, -⟩ <;> cases no
   | Emit plan =>
     obtain ⟨⟨sent, _, _, _⟩, _, step⟩ := Library.bind_ok_inv step
     simp only [uncurry_apply_pair] at step
@@ -288,36 +300,24 @@ theorem udp_ip_step_retry_operations
   | Retry =>
     simp only [ok.injEq, Prod.mk.injEq] at step
     obtain ⟨-, rfl, rfl, rfl⟩ := step
-    unfold tx.Stack.prepare_udp_ip at ranPrepare
-    obtain ⟨⟨found, offered⟩, udpOffer, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-    simp only [uncurry_apply_pair] at ranPrepare
-    cases found with
-    | none => cases (Prod.mk.inj (Library.ok_inj ranPrepare)).1
-    | some unit =>
-      obtain ⟨ans, fastHdr, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-      cases ans with
-      | Now ipHdr =>
-        obtain ⟨_, _, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-        cases (Prod.mk.inj (Library.ok_inj ranPrepare)).1
-      | Later =>
-        obtain ⟨ipWaiting, hWant, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-        obtain ⟨afterUdp, hDef, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-        simp only [ok.injEq, Prod.mk.injEq] at ranPrepare
-        obtain ⟨-, rfl, rfl⟩ := ranPrepare
-        have hIpHdr : (ipLayer im).header s.stack.ip unit.requested = ok (.Later, s.stack.ip) :=
-          tx_ip_header_later_inv fastHdr
-        exact .ipWait unit offered afterUdp ipWaiting udpOffer hIpHdr hWant hDef
-          (.ipWant unit.requested rfl hWant) rfl (.nil dev) rfl rfl
-      | Never why =>
-        obtain ⟨afterUdp, hUnsent, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-        simp only [ok.injEq, Prod.mk.injEq] at ranPrepare
-        obtain ⟨-, rfl, rfl⟩ := ranPrepare
+    cases StackEffect.Tx.PrepareUdpIp.of_run ranPrepare with
+    | later udpOffer found hWant hDef =>
+      cases found with
+      | stays headed home =>
+        exact .inside (.waits udpOffer headed home hWant hDef) (.ipWant _ rfl hWant) rfl (.nil dev)
+      | leaves fastHdr =>
+        exact .ipWait _ _ _ _ udpOffer (tx_ip_header_later_inv fastHdr) hWant hDef
+          (.ipWant _ rfl hWant) rfl (.nil dev) rfl rfl
+    | never udpOffer found hUnsent =>
+      cases found with
+      | stays headed home =>
+        exact .inside (.refused udpOffer headed home hUnsent) (.unchanged rfl rfl) rfl (.nil dev)
+      | leaves fastHdr away =>
         rcases tx_ip_header_never_inv fastHdr with hIpRef | ⟨rfl, hUnsup, hDstDis, ipHdr, hIpHdr, hHopDis⟩
-        · exact .ipRefused unit offered afterUdp why udpOffer hIpRef hUnsent
-            (.unchanged rfl rfl) rfl (.nil dev) rfl rfl
-        · exact .bareDisabled rfl unit offered afterUdp ipHdr udpOffer hIpHdr
-            hUnsup hDstDis hHopDis fastHdr hUnsent
-            (.unchanged rfl rfl) rfl (.nil dev) rfl rfl
+        · exact .ipRefused _ _ _ _ udpOffer hIpRef hUnsent (.unchanged rfl rfl) rfl (.nil dev) rfl rfl away
+        · exact .bareDisabled rfl _ _ _ ipHdr udpOffer hIpHdr hUnsup hDstDis hHopDis
+            ((StackEffect.Tx.tx_ip_header_turn _ .Second _).trans fastHdr) hUnsent
+            (.unchanged rfl rfl) rfl (.nil dev) rfl rfl away
 
 /-- Exact 4-way Ethernet (`isIp = false`) extraction for `InterfaceOf.udp_step`
 returning `.Retry` (`.ipWait`, `.ipRefused`, `.ethLinkWait`, or `.ethLinkRefused`). -/
@@ -336,6 +336,10 @@ theorem udp_eth_step_retry_operations
   simp only [uncurry_apply_pair] at step
   cases offer with
   | None => cases (Prod.mk.inj (Library.ok_inj step)).1
+  | Local _ =>
+    obtain ⟨⟨_, _, _⟩, turned, step⟩ := Library.bind_ok_inv step
+    cases Library.ok_inj step
+    rcases (StackEffect.Iface.TurnBackUdp.of_run turned).counts with ⟨no, -⟩ | ⟨⟨no, -⟩, -⟩ <;> cases no
   | Emit plan =>
     obtain ⟨⟨sent, _, _, _⟩, _, step⟩ := Library.bind_ok_inv step
     simp only [uncurry_apply_pair] at step
@@ -344,71 +348,44 @@ theorem udp_eth_step_retry_operations
   | Retry =>
     simp only [ok.injEq, Prod.mk.injEq] at step
     obtain ⟨-, rfl, rfl, rfl⟩ := step
-    unfold tx.Stack.prepare_udp_eth at ranPrepare
-    obtain ⟨⟨found, offered⟩, udpOffer, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-    simp only [uncurry_apply_pair] at ranPrepare
-    cases found with
-    | none => cases (Prod.mk.inj (Library.ok_inj ranPrepare)).1
-    | some unit =>
-      unfold tx.Stack.prepare_udp_eth_unit at ranPrepare
-      obtain ⟨⟨ipAns, ip1⟩, ipHdrRun, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-      simp only [uncurry_apply_pair] at ranPrepare
-      have hIpEq : ip1 = s.stack.ip := ip_header_eq_self ipHdrRun
-      subst hIpEq
-      cases ipAns with
-      | Later =>
-        obtain ⟨ipWaiting, hWant, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-        obtain ⟨afterUdp, hDef, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-        simp only [ok.injEq, Prod.mk.injEq] at ranPrepare
-        obtain ⟨-, rfl, rfl⟩ := ranPrepare
-        exact .ipWait unit offered afterUdp ipWaiting udpOffer ipHdrRun hWant hDef
-          (.ipWant unit.requested rfl hWant) rfl (.nil dev) rfl rfl
-      | Never why =>
-        obtain ⟨afterUdp, hUnsent, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-        simp only [ok.injEq, Prod.mk.injEq] at ranPrepare
-        obtain ⟨-, rfl, rfl⟩ := ranPrepare
-        exact .ipRefused unit offered afterUdp why udpOffer ipHdrRun hUnsent
-          (.unchanged rfl rfl) rfl (.nil dev) rfl rfl
-      | Now ipHdr =>
-        obtain ⟨⟨stLink, link1⟩, sendToRun, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-        simp only [uncurry_apply_pair] at ranPrepare
-        cases stLink with
-        | Now _ =>
-          obtain ⟨_, _, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-          obtain ⟨_, _, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-          split at ranPrepare <;> cases (Prod.mk.inj (Library.ok_inj ranPrepare)).1
-        | Later =>
-          obtain ⟨rfl, linkPrepHdr, hLinkHdr⟩ := LinkLayerTop.send_to_prepared sendToRun
-          obtain ⟨⟨st2, afterUdp⟩, hUnres, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-          simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at ranPrepare
-          obtain ⟨-, rfl, rfl⟩ := ranPrepare
-          obtain ⟨asked, token, marked, asks, hRes, hWaitV6, hDef, hStEq⟩ :=
-            udp_unresolved_eth_operations udp hUnres
-          subst hStEq
-          rcases ask_lookup_wait layer.Turn.First linkPrepHdr asks with ⟨hLinkWant, hWrote⟩ | ⟨hWrote, hNextPass⟩
-          · have hSt : lookupWaitState asked layer.Turn.First = { s.stack with
-                link := asked.link, turn := layer.Turn.First,
-                link_due := if asked.link.due < asked.link.arp_due then asked.link.due else asked.link.arp_due } := by
-              rw [hWrote]; rfl
-            rw [hSt]
-            exact .ethLinkWait rfl unit offered marked afterUdp ipHdr asked.link token
-              udpOffer ipHdrRun sendToRun linkPrepHdr hLinkHdr hLinkWant hRes hWaitV6 hDef
-              (.linkWant ipHdr.requested rfl hLinkWant) rfl (.nil dev) rfl rfl
-          · have hLinkEq : asked.link = s.stack.link := by rw [hWrote]
-            rw [hLinkEq] at hRes
-            rw [hWrote] at hNextPass ⊢
-            exact .ethLookupPutOff rfl unit offered marked afterUdp ipHdr token
-              udpOffer ipHdrRun sendToRun linkPrepHdr hLinkHdr hRes hWaitV6 hDef
-              (.unchanged rfl rfl) rfl (.nil dev) rfl hNextPass rfl
-        | Never why =>
-          obtain ⟨rfl, linkPrepHdr, hLinkHdr⟩ := LinkLayerTop.send_to_prepared sendToRun
-          obtain ⟨sr, hConv, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-          obtain ⟨afterUdp, hUnsent, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-          simp only [ok.injEq, Prod.mk.injEq] at ranPrepare
-          obtain ⟨-, rfl, rfl⟩ := ranPrepare
-          exact .ethLinkRefused rfl unit offered afterUdp ipHdr why sr
-            udpOffer ipHdrRun sendToRun linkPrepHdr hLinkHdr hConv hUnsent
-            (.unchanged rfl rfl) rfl (.nil dev) rfl rfl
+    cases StackEffect.Tx.PrepareUdpEth.of_run ranPrepare with
+    | later udpOffer found hWant hDef =>
+      cases found with
+      | stays headed home =>
+        exact .inside (.waits udpOffer headed home hWant hDef) (.ipWant _ rfl hWant) rfl (.nil dev)
+      | leaves header =>
+        exact .ipWait _ _ _ _ udpOffer (ip_header_of_host header) hWant hDef
+          (.ipWant _ rfl hWant) rfl (.nil dev) rfl rfl
+    | never udpOffer found hUnsent =>
+      cases found with
+      | stays headed home =>
+        exact .inside (.refused udpOffer headed home hUnsent) (.unchanged rfl rfl) rfl (.nil dev)
+      | leaves header away =>
+        exact .ipRefused _ _ _ _ udpOffer (ip_header_of_host header) hUnsent (.unchanged rfl rfl) rfl (.nil dev) rfl rfl away
+    | @unresolved offered _ unit ipHdr _ _ _ udpOffer ipHdrRun sendToRun waits away =>
+      obtain rfl := ip_header_eq_self ipHdrRun
+      obtain ⟨rfl, linkPrepHdr, hLinkHdr⟩ := LinkLayerTop.send_to_prepared sendToRun
+      obtain ⟨asked, token, marked, asks, hRes, hWaitV6, hDef, rfl⟩ := udp_unresolved_eth_operations udp waits.run
+      rcases ask_lookup_wait layer.Turn.First linkPrepHdr asks with ⟨hLinkWant, hWrote⟩ | ⟨hWrote, hNextPass⟩
+      · have hSt : lookupWaitState asked layer.Turn.First = { s.stack with
+            link := asked.link, turn := layer.Turn.First,
+            link_due := if asked.link.due < asked.link.arp_due then asked.link.due else asked.link.arp_due } := by
+          rw [hWrote]; rfl
+        rw [hSt]
+        exact .ethLinkWait rfl unit offered marked _ ipHdr asked.link token
+          udpOffer ipHdrRun sendToRun linkPrepHdr hLinkHdr hLinkWant hRes hWaitV6 hDef
+          (.linkWant ipHdr.requested rfl hLinkWant) rfl (.nil dev) rfl rfl away
+      · have hLinkEq : asked.link = s.stack.link := by rw [hWrote]
+        rw [hLinkEq] at hRes
+        rw [hWrote] at hNextPass ⊢
+        exact .ethLookupPutOff rfl unit offered marked _ ipHdr token
+          udpOffer ipHdrRun sendToRun linkPrepHdr hLinkHdr hRes hWaitV6 hDef
+          (.unchanged rfl rfl) rfl (.nil dev) rfl hNextPass rfl away
+    | refused udpOffer ipHdrRun sendToRun hConv hUnsent away =>
+      obtain rfl := ip_header_eq_self ipHdrRun
+      obtain ⟨rfl, linkPrepHdr, hLinkHdr⟩ := LinkLayerTop.send_to_prepared sendToRun
+      exact .ethLinkRefused rfl _ _ _ _ _ _ udpOffer ipHdrRun sendToRun linkPrepHdr hLinkHdr hConv hUnsent
+        (.unchanged rfl rfl) rfl (.nil dev) rfl rfl away
 
 /-- Unified extraction of `UdpRetryOps` from any native `InterfaceOf.udp_step`
 returning `.Retry` across both media (zero extra lower prepare or quiet premise). -/
@@ -475,10 +452,81 @@ inductive UdpRetryNetworkOps
       (udpUnsent : (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).unsent offered s.stack.last_now reported = ok afterUdp)
       (linkEq : s'.stack.link = s.stack.link) (ipEq : s'.stack.ip = s.stack.ip)
       (turnEq : s'.stack.turn = layer.Turn.First)
-      (socketsEq : set' = { set with udp := { set.udp with udp := afterUdp } }) :
+      (socketsEq : set' = { set with udp := { set.udp with udp := afterUdp } })
+      (away : tx.Stack.turns_back lm.mem im.mem s.stack unit.requested.destination = ok false) :
       UdpRetryNetworkOps udp s s' set set' netPending
 
-/-- Map every `UdpRetryOps` branch to its exact joined
+section Network
+
+variable {udp : sockets.UdpMemory UM UE U P Rows Addr} {s s' : ifaceOn! lm im}
+  {set set' : UdpRetrySockets TM UM TE UE B G C O U P Rows Addr}
+  {unit : layer.Header (IpSend U32 Unit)} {offered afterUdp : fictionet_layer_udp.Udp UM U P Rows Addr}
+
+/-- A datagram that IP cannot head yet waits on the network. -/
+private theorem network_waits {ipWaiting : StackDriven.IpState im} (netPending : layer.Pending (Frame U32))
+    (udpOffer : (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).prepare set.udp.udp s.stack.last_now = ok (some unit, offered))
+    (ipHeader : (ipLayer im).header s.stack.ip unit.requested = ok (.Later, s.stack.ip))
+    (ipWant : (ipLayer im).want s.stack.ip s.stack.last_now unit.requested = ok ipWaiting)
+    (udpDeferred : (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).deferred offered s.stack.last_now = ok afterUdp) :
+    UdpRetryNetworkOps udp s { s with stack := { s.stack with ip := ipWaiting, turn := .First } } set
+      { set with udp := { set.udp with udp := afterUdp } } netPending := by
+  have hNetHdr : (networkTakes lm im).LayerInst.header ⟨s.stack.link, s.stack.ip, netPending⟩ unit.requested =
+      ok (.Later, ⟨s.stack.link, s.stack.ip, netPending⟩) := by
+    unfold networkTakes; dsimp only [layer.Chain.Insts.Fictionet_coreLayerTakes]
+    unfold layer.Chain.Insts.Fictionet_coreLayerLayer.header layer.header_through
+    rw [ipHeader, bind_ok]; simp only [uncurry_apply_pair, bind_ok]
+  have hIpWant : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
+      (ipMem im) s.stack.ip s.stack.last_now unit.requested = ok ipWaiting := ipWant
+  have hNetWant : (networkTakes lm im).LayerInst.want ⟨s.stack.link, s.stack.ip, netPending⟩
+      s.stack.last_now unit.requested = ok ⟨s.stack.link, ipWaiting, netPending⟩ := by
+    unfold networkTakes; dsimp only [layer.Chain.Insts.Fictionet_coreLayerTakes]
+    unfold layer.Chain.Insts.Fictionet_coreLayerLayer.want
+    rw [ipHeader, bind_ok]; simp only [uncurry_apply_pair, hIpWant, bind_ok]
+  exact .deferred udpOffer hNetHdr hNetWant
+    (network_ip_wait_has_no_resolution ipHeader ipWant) rfl udpDeferred rfl rfl
+
+/-- A datagram that IP refuses is refused on the network. -/
+private theorem network_refuses {why : SendRefusal} (netPending : layer.Pending (Frame U32))
+    (udpOffer : (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).prepare set.udp.udp s.stack.last_now = ok (some unit, offered))
+    (ipHeader : (ipLayer im).header s.stack.ip unit.requested = ok (.Never why, s.stack.ip))
+    (udpUnsent : (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).unsent offered s.stack.last_now why = ok afterUdp)
+    (away : tx.Stack.turns_back lm.mem im.mem s.stack unit.requested.destination = ok false) :
+    UdpRetryNetworkOps udp s { s with stack := { s.stack with turn := .First } } set
+      { set with udp := { set.udp with udp := afterUdp } } netPending := by
+  have hNetHdr : (networkTakes lm im).LayerInst.header ⟨s.stack.link, s.stack.ip, netPending⟩ unit.requested =
+      ok (.Never why, ⟨s.stack.link, s.stack.ip, netPending⟩) := by
+    unfold networkTakes; dsimp only [layer.Chain.Insts.Fictionet_coreLayerTakes]
+    unfold layer.Chain.Insts.Fictionet_coreLayerLayer.header layer.header_through
+    rw [ipHeader, bind_ok]; simp only [uncurry_apply_pair, bind_ok]
+  exact .refused udpOffer hNetHdr udpUnsent rfl rfl rfl rfl away
+
+/-- The datagram is for the host itself, and IP refuses it for its addresses or its length (`IpLayerTop.header_local_never`).
+UDP is told, and nothing else moves. -/
+inductive UdpRefusedInside (udp : sockets.UdpMemory UM UE U P Rows Addr) (s : ifaceOn! lm im)
+    (set : UdpRetrySockets TM UM TE UE B G C O U P Rows Addr) :
+    ifaceOn! lm im → UdpRetrySockets TM UM TE UE B G C O U P Rows Addr → Prop
+  | mk {unit : layer.Header (IpSend U32 Unit)} {offered told : fictionet_layer_udp.Udp UM U P Rows Addr} {why}
+      (prepared : (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).prepare set.udp.udp s.stack.last_now = ok (some unit, offered))
+      (headed : fictionet_layer_ip.Host.header_local (ipMem im) s.stack.ip.host unit.requested =
+        ok (.Never why))
+      (home : tx.Stack.turns_back lm.mem im.mem s.stack unit.requested.destination = ok true)
+      (unsent : (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).unsent offered s.stack.last_now why = ok told) :
+      UdpRefusedInside udp s set { s with stack := { s.stack with turn := .First } }
+        { set with udp := { set.udp with udp := told } }
+
+/-- A datagram for the host itself that gets no header is refused, or it waits as the network would have it wait. -/
+theorem UdpUnheaded.network (unheaded : StackEffect.Iface.UdpUnheaded udp s set s' set')
+    (outside : ∀ {rq}, fictionet_layer_ip.Host.header_local (ipMem im) s.stack.ip.host rq = ok .Later →
+      (ipLayer im).header s.stack.ip rq = ok (.Later, s.stack.ip)) (netPending : layer.Pending (Frame U32)) :
+    UdpRefusedInside udp s set s' set' ∨ UdpRetryNetworkOps udp s s' set set' netPending := by
+  cases unheaded with
+  | waits offered headed home asked deferred =>
+    exact .inr (network_waits netPending offered (outside headed) asked deferred)
+  | refused offered headed home unsent => exact .inl (.mk offered headed home unsent)
+
+end Network
+
+/-- Map every `UdpRetryOps` branch of a datagram for the link to its exact joined
 `(networkTakes im).LayerInst.{header,want,resolving_v6}` operations on
 `⟨s.stack.link, s.stack.ip, netPending⟩` for arbitrary `netPending`. -/
 theorem udp_retry_network_operations
@@ -490,33 +538,14 @@ theorem udp_retry_network_operations
     (netPending : layer.Pending (Frame U32))
     (ipHeaderBound : isIp = false → ∀ req (hdr : layer.Header (Frame U32)),
       (ipLayer im).header s.stack.ip req = ok (.Now hdr, s.stack.ip) → hdr.len.val ≤ U32.max) :
-    UdpRetryNetworkOps udp s s' set set' netPending := by
+    StackEffect.Iface.UdpUnheaded udp s set s' set' ∨ UdpRetryNetworkOps udp s s' set set' netPending := by
   cases ops with
-  | ipWait unit _ _ ipWaiting udpOffer ipHeader ipWant udpDeferred _ _ _ stateWrite socketsWrite =>
-    subst stateWrite
-    have hNetHdr : (networkTakes lm im).LayerInst.header ⟨s.stack.link, s.stack.ip, netPending⟩ unit.requested =
-        ok (.Later, ⟨s.stack.link, s.stack.ip, netPending⟩) := by
-      unfold networkTakes; dsimp only [layer.Chain.Insts.Fictionet_coreLayerTakes]
-      unfold layer.Chain.Insts.Fictionet_coreLayerLayer.header layer.header_through
-      rw [ipHeader, bind_ok]; simp only [uncurry_apply_pair, bind_ok]
-    have hIpWant : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
-        (ipMem im) s.stack.ip s.stack.last_now unit.requested = ok ipWaiting := ipWant
-    have hNetWant : (networkTakes lm im).LayerInst.want ⟨s.stack.link, s.stack.ip, netPending⟩
-        s.stack.last_now unit.requested = ok ⟨s.stack.link, ipWaiting, netPending⟩ := by
-      unfold networkTakes; dsimp only [layer.Chain.Insts.Fictionet_coreLayerTakes]
-      unfold layer.Chain.Insts.Fictionet_coreLayerLayer.want
-      rw [ipHeader, bind_ok]; simp only [uncurry_apply_pair, hIpWant, bind_ok]
-    exact .deferred udpOffer hNetHdr hNetWant
-      (network_ip_wait_has_no_resolution ipHeader ipWant) rfl udpDeferred rfl socketsWrite
-  | ipRefused unit _ _ why udpOffer ipHeader udpUnsent _ _ _ stateWrite socketsWrite =>
-    subst stateWrite
-    have hNetHdr : (networkTakes lm im).LayerInst.header ⟨s.stack.link, s.stack.ip, netPending⟩ unit.requested =
-        ok (.Never why, ⟨s.stack.link, s.stack.ip, netPending⟩) := by
-      unfold networkTakes; dsimp only [layer.Chain.Insts.Fictionet_coreLayerTakes]
-      unfold layer.Chain.Insts.Fictionet_coreLayerLayer.header layer.header_through
-      rw [ipHeader, bind_ok]; simp only [uncurry_apply_pair, bind_ok]
-    exact .refused udpOffer hNetHdr udpUnsent rfl rfl rfl socketsWrite
-  | bareDisabled _ unit _ _ ipHdr udpOffer ipHeader _ _ hopDisabled _ udpUnsent _ _ _ stateWrite socketsWrite =>
+  | inside unheaded => exact .inl unheaded
+  | ipWait _ _ _ _ udpOffer ipHeader ipWant udpDeferred _ _ _ stateWrite socketsWrite =>
+    subst stateWrite socketsWrite; exact .inr (network_waits netPending udpOffer ipHeader ipWant udpDeferred)
+  | ipRefused _ _ _ _ udpOffer ipHeader udpUnsent _ _ _ stateWrite socketsWrite away =>
+    subst stateWrite socketsWrite; exact .inr (network_refuses netPending udpOffer ipHeader udpUnsent away)
+  | bareDisabled _ unit _ _ ipHdr udpOffer ipHeader _ _ hopDisabled _ udpUnsent _ _ _ stateWrite socketsWrite away =>
     subst stateWrite
     have hLinkHdr := LinkLayerTop.header_refused (mem := lm.mem) (.disabledV6 hopDisabled)
     have hFwd : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.forward_prepared_refusal
@@ -526,8 +555,9 @@ theorem udp_retry_network_operations
       unfold networkTakes; dsimp only [layer.Chain.Insts.Fictionet_coreLayerTakes]
       unfold layer.Chain.Insts.Fictionet_coreLayerLayer.header layer.header_through
       rw [ipHeader, bind_ok]; simp only [uncurry_apply_pair, hLinkHdr, bind_ok, hFwd]
-    exact .refused udpOffer hNetHdr udpUnsent rfl rfl rfl socketsWrite
-  | ethLinkWait _ unit _ _ _ ipHdr linkWaiting token udpOffer ipHeader _ _ linkHeader linkWant resolving waitV6 udpDeferred _ _ _ stateWrite socketsWrite =>
+    exact .inr <| .refused udpOffer hNetHdr udpUnsent rfl rfl rfl socketsWrite away
+  | ethLinkWait _ unit _ _ _ ipHdr linkWaiting token udpOffer ipHeader _ _ linkHeader linkWant resolving waitV6 udpDeferred _ _ _
+      stateWrite socketsWrite _ =>
     subst stateWrite
     have hLinkHdr : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
         lm.mem s.stack.link ipHdr.requested = ok (.Later, s.stack.link) := linkHeader
@@ -550,8 +580,9 @@ theorem udp_retry_network_operations
       unfold networkTakes; dsimp only [layer.Chain.Insts.Fictionet_coreLayerTakes]
       unfold layer.Chain.Insts.Fictionet_coreLayerLayer.resolving_v6
       rw [ipHeader, bind_ok]; simp only [uncurry_apply_pair, hRes, bind_ok]
-    exact .deferred udpOffer hNetHdr hNetWant hNetRes waitV6 udpDeferred rfl socketsWrite
-  | ethLookupPutOff _ unit _ _ _ ipHdr token udpOffer ipHeader _ _ linkHeader resolving waitV6 udpDeferred _ _ _ stateWrite nextPass socketsWrite =>
+    exact .inr <| .deferred udpOffer hNetHdr hNetWant hNetRes waitV6 udpDeferred rfl socketsWrite
+  | ethLookupPutOff _ unit _ _ _ ipHdr token udpOffer ipHeader _ _ linkHeader resolving waitV6 udpDeferred _ _ _ stateWrite nextPass
+      socketsWrite _ =>
     subst stateWrite
     have hLinkHdr : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
         lm.mem s.stack.link ipHdr.requested = ok (.Later, s.stack.link) := linkHeader
@@ -567,8 +598,9 @@ theorem udp_retry_network_operations
       unfold networkTakes; dsimp only [layer.Chain.Insts.Fictionet_coreLayerTakes]
       unfold layer.Chain.Insts.Fictionet_coreLayerLayer.resolving_v6
       rw [ipHeader, bind_ok]; simp only [uncurry_apply_pair, hRes, bind_ok]
-    exact .putOff udpOffer hNetHdr hNetRes waitV6 udpDeferred rfl rfl rfl nextPass socketsWrite
-  | ethLinkRefused hIsIp unit _ _ ipHdr why sr udpOffer ipHeader _ _ linkHeader refusalConv udpUnsent _ _ _ stateWrite socketsWrite =>
+    exact .inr <| .putOff udpOffer hNetHdr hNetRes waitV6 udpDeferred rfl rfl rfl nextPass socketsWrite
+  | ethLinkRefused hIsIp unit _ _ ipHdr why sr udpOffer ipHeader _ _ linkHeader refusalConv udpUnsent _ _ _ stateWrite socketsWrite
+      away =>
     subst stateWrite
     have hLinkHdr : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
         lm.mem s.stack.link ipHdr.requested = ok (.Never why, s.stack.link) := linkHeader
@@ -580,7 +612,7 @@ theorem udp_retry_network_operations
       unfold networkTakes; dsimp only [layer.Chain.Insts.Fictionet_coreLayerTakes]
       unfold layer.Chain.Insts.Fictionet_coreLayerLayer.header layer.header_through
       rw [ipHeader, bind_ok]; simp only [uncurry_apply_pair, hLinkHdr, hFwd, bind_ok]
-    exact .refused udpOffer hNetHdr udpUnsent rfl rfl rfl socketsWrite
+    exact .inr <| .refused udpOffer hNetHdr udpUnsent rfl rfl rfl socketsWrite away
 
 /-! ## Section 4: Framing, network-history transport, and following `lower_step` handoff -/
 
@@ -607,15 +639,19 @@ theorem udp_step_retry_frame_and_handoff_state
   have hReady : LowerStackReady s.stack → LowerStackReady s'.stack :=
     fun hr => (udp_step_retry_ready isIp driver tcp udp step hr).1
   cases udp_step_retry_operations isIp driver tcp udp step with
+  | inside unheaded _ devWrite txTrace =>
+    cases unheaded with
+    | waits udpOffer | refused udpOffer =>
+      exact ⟨hWrite, devWrite, txTrace, rfl, rfl, rfl, rfl, rfl, rfl, hReady, ⟨_, _, udpOffer⟩⟩
   | ipWait unit offered _ _ udpOffer _ _ _ _ devWrite txTrace stateWrite socketsWrite =>
     subst stateWrite; subst socketsWrite; exact ⟨hWrite, devWrite, txTrace, rfl, rfl, hClock, rfl, rfl, rfl, hReady, ⟨unit, offered, udpOffer⟩⟩
   | ipRefused unit offered _ _ udpOffer _ _ _ devWrite txTrace stateWrite socketsWrite =>
     subst stateWrite; subst socketsWrite; exact ⟨hWrite, devWrite, txTrace, rfl, rfl, hClock, rfl, rfl, rfl, hReady, ⟨unit, offered, udpOffer⟩⟩
   | bareDisabled _ unit offered _ _ udpOffer _ _ _ _ _ _ _ devWrite txTrace stateWrite socketsWrite =>
     subst stateWrite; subst socketsWrite; exact ⟨hWrite, devWrite, txTrace, rfl, rfl, hClock, rfl, rfl, rfl, hReady, ⟨unit, offered, udpOffer⟩⟩
-  | ethLinkWait _ unit offered _ _ _ _ _ udpOffer _ _ _ _ _ _ _ _ _ devWrite txTrace stateWrite socketsWrite =>
+  | ethLinkWait _ unit offered _ _ _ _ _ udpOffer _ _ _ _ _ _ _ _ _ devWrite txTrace stateWrite socketsWrite _ =>
     subst stateWrite; subst socketsWrite; exact ⟨hWrite, devWrite, txTrace, rfl, rfl, hClock, rfl, rfl, rfl, hReady, ⟨unit, offered, udpOffer⟩⟩
-  | ethLookupPutOff _ unit offered _ _ _ _ udpOffer _ _ _ _ _ _ _ _ devWrite txTrace stateWrite _ socketsWrite =>
+  | ethLookupPutOff _ unit offered _ _ _ _ udpOffer _ _ _ _ _ _ _ _ devWrite txTrace stateWrite _ socketsWrite _ =>
     subst stateWrite; subst socketsWrite; exact ⟨hWrite, devWrite, txTrace, rfl, rfl, hClock, rfl, rfl, rfl, hReady, ⟨unit, offered, udpOffer⟩⟩
   | ethLinkRefused _ unit offered _ _ _ _ udpOffer _ _ _ _ _ _ _ devWrite txTrace stateWrite socketsWrite =>
     subst stateWrite; subst socketsWrite; exact ⟨hWrite, devWrite, txTrace, rfl, rfl, hClock, rfl, rfl, rfl, hReady, ⟨unit, offered, udpOffer⟩⟩

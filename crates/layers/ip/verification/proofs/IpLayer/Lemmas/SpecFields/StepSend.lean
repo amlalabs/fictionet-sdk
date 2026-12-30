@@ -247,11 +247,12 @@ structure StepOutFacts (cfg : HostConfig) (ch : Choices) (q : State) (now : Nat)
   first_hop :
     let is6 := decide (f.bytes.length ≥ 40 ∧ FictionetSpec.Ip.byteAt f.bytes 0 / 16 = 6)
     let k := if is6 then key6 f.bytes else key4 f.bytes
-    FirstHop cfg q.paths k f.nextHop
+    OwedHop cfg (FirstHop cfg q.paths k) (laterFragment f) f f.nextHop
+  same_way : SameWay q.owed
   cache :
     let is6 := decide (f.bytes.length ≥ 40 ∧ FictionetSpec.Ip.byteAt f.bytes 0 / 16 = 6)
     let k := if is6 then key6 f.bytes else key4 f.bytes
-    CacheAfterSend cfg q.paths k f.nextHop paths
+    if laterFragment f then paths = q.paths else CacheAfterSend cfg q.paths k f.nextHop paths
   next_state :
     let is6 := decide (f.bytes.length ≥ 40 ∧ FictionetSpec.Ip.byteAt f.bytes 0 / 16 = 6)
     if is6 then
@@ -270,17 +271,17 @@ theorem step_out_facts {cfg : HostConfig} {ch : Choices} {q : State} {now : Nat}
     (hview : Step cfg ch q (.out now f) q') :
     ∃ (rest : List StackBoundary.Frame) (paths : HostPaths),
         StepOutFacts cfg ch q now f q' rest paths := by
-  obtain ⟨x_rest, x_paths, x_owed_head, x_fits_link, x_fits_path, x_first_hop, x_cache,
+  obtain ⟨x_rest, x_paths, x_owed_head, x_fits_link, x_fits_path, x_first_hop, x_same_way, x_cache,
       x_next_state⟩ := hview
-  exact ⟨x_rest, x_paths, x_owed_head, x_fits_link, x_fits_path, x_first_hop, x_cache, x_next_state⟩
+  exact ⟨x_rest, x_paths, x_owed_head, x_fits_link, x_fits_path, x_first_hop, x_same_way, x_cache, x_next_state⟩
 
 /-- `Step` on `.out`, from its named facts. -/
 theorem StepOutFacts.step {cfg : HostConfig} {ch : Choices} {q : State} {now : Nat}
     {f : StackBoundary.Frame} {q' : State} {rest : List StackBoundary.Frame} {paths : HostPaths}
     (hview : StepOutFacts cfg ch q now f q' rest paths) :
     Step cfg ch q (.out now f) q' := by
-  obtain ⟨x_owed_head, x_fits_link, x_fits_path, x_first_hop, x_cache, x_next_state⟩ := hview
-  exact ⟨rest, paths, x_owed_head, x_fits_link, x_fits_path, x_first_hop, x_cache, x_next_state⟩
+  obtain ⟨x_owed_head, x_fits_link, x_fits_path, x_first_hop, x_same_way, x_cache, x_next_state⟩ := hview
+  exact ⟨rest, paths, x_owed_head, x_fits_link, x_fits_path, x_first_hop, x_same_way, x_cache, x_next_state⟩
 
 /-- The facts of an `outUnsent` step (RFC 1122 3.2.2), by name. -/
 structure StepOutUnsentFacts (cfg : HostConfig) (q : State) (f : StackBoundary.Frame) (q' : State)
@@ -289,8 +290,8 @@ structure StepOutUnsentFacts (cfg : HostConfig) (q : State) (f : StackBoundary.F
   first_hop :
     let is6 := decide (f.bytes.length ≥ 40 ∧ FictionetSpec.Ip.byteAt f.bytes 0 / 16 = 6)
     let k := if is6 then key6 f.bytes else key4 f.bytes
-    FirstHop cfg q.paths k f.nextHop
-  state_eq : q' = { q with owed := rest }
+    OwedHop cfg (FirstHop cfg q.paths k) (laterFragment f) f f.nextHop
+  state_eq : q' = { q with owed := rest.dropWhile laterFragment }
 
 /-- `Step` on `.outUnsent`, read by name. -/
 theorem step_out_unsent_facts {cfg : HostConfig} {ch : Choices} {q : State}
@@ -315,7 +316,7 @@ structure StepOutTooBigFacts (cfg : HostConfig) (q : State) (f : StackBoundary.F
   owed_head : q.owed = f :: rest
   is_ipv6 : decide (f.bytes.length ≥ 40 ∧ FictionetSpec.Ip.byteAt f.bytes 0 / 16 = 6) = true
   too_big : min (q.cfg6 cfg).mtu6 (q.paths.sendLimit (q.cfg6 cfg) (key6 f.bytes)) < f.bytes.length
-  state_eq : q' = { q with owed := rest }
+  state_eq : q' = { q with owed := rest.dropWhile laterFragment }
 
 /-- `Step` on `.outTooBig`, read by name. -/
 theorem step_out_too_big_facts {cfg : HostConfig} {ch : Choices} {q : State} {now : Nat}

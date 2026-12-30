@@ -46,7 +46,7 @@ private theorem lower_drain_loop_of_run
     (ifaceState : ifaceOn! lm im) :
     iface.egress.InterfaceOf.lower_drain_loop lm.mem im.mem driver dev
       { ifaceState with stack := s } now changed =
-      ok (continued, ifaceState.now, ifaceState.cx, ifaceState.changed, next, nextDev, finalChanged) := by
+      ok (continued, ifaceState.now, ifaceState.cx, ifaceState.changed, ifaceState.local_turns, next, nextDev, finalChanged) := by
   induction run with
   | idle step | retry step | blocked step =>
     rw [iface.egress.InterfaceOf.lower_drain_loop.eq_def]
@@ -73,12 +73,12 @@ theorem lower_drain_of_run
 private theorem lower_drain_loop_to_run (driver : device.Device D) (now : time.Instant) :
     ∀ (dev : D) (s : ifaceOn! lm im) (changed : Bool) out,
       iface.egress.InterfaceOf.lower_drain_loop lm.mem im.mem driver dev s now changed = ok out →
-      LowerDrain driver now s.stack dev changed out.2.2.2.2.1 out.2.2.2.2.2.1
-        out.1 out.2.2.2.2.2.2 := by
+      LowerDrain driver now s.stack dev changed out.2.2.2.2.2.1 out.2.2.2.2.2.2.1
+        out.1 out.2.2.2.2.2.2.2 := by
   apply iface.egress.InterfaceOf.lower_drain_loop.fixpoint_induct lm.mem im.mem driver now
     (motive := fun loop => ∀ dev s changed out, loop dev s changed = ok out →
-      LowerDrain driver now s.stack dev changed out.2.2.2.2.1 out.2.2.2.2.2.1
-        out.1 out.2.2.2.2.2.2)
+      LowerDrain driver now s.stack dev changed out.2.2.2.2.2.1 out.2.2.2.2.2.2.1
+        out.1 out.2.2.2.2.2.2.2)
   · exact Loop.answers_admissible3 _
   · intro loop ih dev s changed out returned
     obtain ⟨⟨answer, next, nextDev⟩, step, rest⟩ := Library.bind_ok_inv returned
@@ -87,17 +87,17 @@ private theorem lower_drain_loop_to_run (driver : device.Device D) (now : time.I
       change loop nextDev { s with stack := next } true = ok out at rest
       exact .sent step (ih nextDev { s with stack := next } true out rest)
     case Retry =>
-      change ok (true, s.now, s.cx, s.changed, next, nextDev, changed) = ok out at rest
+      change ok (true, s.now, s.cx, s.changed, s.local_turns, next, nextDev, changed) = ok out at rest
       rw [ok.injEq] at rest
       subst out
       exact .retry step
     case Nothing =>
-      change ok (true, s.now, s.cx, s.changed, next, nextDev, changed) = ok out at rest
+      change ok (true, s.now, s.cx, s.changed, s.local_turns, next, nextDev, changed) = ok out at rest
       rw [ok.injEq] at rest
       subst out
       exact .idle step
     case Full =>
-      change ok (false, s.now, s.cx, s.changed, next, nextDev, changed) = ok out at rest
+      change ok (false, s.now, s.cx, s.changed, s.local_turns, next, nextDev, changed) = ok out at rest
       rw [ok.injEq] at rest
       subst out
       exact .blocked step
@@ -111,7 +111,7 @@ theorem lower_drain_to_run
       ok (continued, out, nextDev, finalChanged)) :
     LowerDrain driver now s.stack dev changed out.stack nextDev continued finalChanged := by
   unfold iface.egress.InterfaceOf.lower_drain at returned
-  obtain ⟨⟨ready, time, cx, due, stack, outDev, marked⟩, loop, result⟩ :=
+  obtain ⟨⟨ready, time, cx, due, turns, stack, outDev, marked⟩, loop, result⟩ :=
     Library.bind_ok_inv returned
   simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at result
   obtain ⟨rfl, rfl, rfl, rfl⟩ := result

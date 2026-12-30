@@ -2,6 +2,7 @@ import LinkLayer.Top.WakeRuns
 import StackProofs.Top.Glue.PollNativeUnifiedIpControl
 import StackProofs.Top.Glue.PollPublicClockContextObservationsReached
 import UdpLayer.Top.Returns
+import StackProofs.Top.Glue.LowerWakeReached
 import StackProofs.Top.Glue.PollReturnsAsk
 import StackProofs.Top.Glue.PollPublicPollJoinUdpPull
 import StackProofs.Top.Glue.PollReturnsTcpHost
@@ -35,10 +36,8 @@ theorem PublicReached.lower_wake_returns (reached : PublicReached p before m) :
     · exact ⟨_, _, aligned.ip⟩
   obtain ⟨_, _, ip⟩ := ip
   obtain ⟨wake, ipRun, _⟩ := ipNativeUnifiedRel_wake_spec ip
-  rw [StackEffect.lower_wake_eq, linkRun, Std.bind_ok]
-  change ∃ w, (do let b ← (StackDriven.Prepare.ipTakes p.ip).LayerInst.wake before.ifaceState.stack.ip; _) = ok w
-  rw [ipRun, Std.bind_ok]
-  split <;> exact ⟨_, rfl⟩
+  obtain ⟨_, wake, -, -, run, -⟩ := reached.lower_wake linkRun ipRun
+  exact ⟨wake, run⟩
 
 theorem PublicReached.sockets_wake_returns (reached : PublicReached p before m) :
     ∃ wake, sockets.upper.SocketSet.wake p.tcp p.udp before.sockets = ok wake := by

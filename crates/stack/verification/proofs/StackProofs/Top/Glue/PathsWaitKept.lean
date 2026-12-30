@@ -28,7 +28,7 @@ private theorem PutOffUpToNow.carried {Q : stackOn! p.link p.ip → U64 → Opti
   clock waits := fun t past => (waits t past).at_micros
 
 /-- What each call on the sockets does to the segments TCP put off. The pull of the reports leaves none of an earlier time. -/
-theorem PathsWait.kept (p : PublicProfile) : WaitsKept p (PathsMayWait p) (PathsWait p) where
+private theorem PathsWait.intake (p : PublicProfile) : WaitsIntake p (PathsMayWait p) (PathsWait p) where
   toWaitsCarried := PutOffUpToNow.carried WaitsNow.untold
   first := PutOffUpToNow.carried MayWait.untold
   before waits := fun t past => (waits t past).weaker fun _ _ _ => And.right
@@ -36,18 +36,26 @@ theorem PathsWait.kept (p : PublicProfile) : WaitsKept p (PathsMayWait p) (Paths
   learned waits run := fun t past => SegmentsPutOff.learned (waits t past) run
   pull waits run := fun t past => (lt_or_ge t.val _).elim (SegmentsPutOff.pulled (waits t past) run)
     fun now_ => (SegmentsPutOff.pull (waits t past) run).weaker fun _ _ _ => .intro now_
+  textWaits waits run := fun t past => .held_text_waits p.storage.tcpLayer (waits t past) run
   finish waits run := fun t past => SegmentsPutOff.finish (waits t past) run
+
+/-- What each call of a poll that sends does to them. -/
+theorem PathsWait.kept (p : PublicProfile) : WaitsKept p (PathsMayWait p) (PathsWait p) where
+  toWaitsIntake := PathsWait.intake p
   reported waits run := fun t past => SegmentsPutOff.reported (waits t past) run
   pulled waits run := by obtain ⟨_, _, _, -, -, rfl⟩ := udpPulled_ran run; exact waits
-  textWaits waits run := fun t past => .held_text_waits p.storage.tcpLayer (waits t past) run
   runTimers := fun ⟨_, at_, synced, _⟩ waits run t past =>
     .run_timers p.storage.tcpLayer (waits t past) (at_.tcp_rel synced) run
-  tcp here rest waits ran := waits.tcp_step here rest.1 rest.2 ran
-  udp here _ waits ran := by
-    intro t past
-    unfold SegmentsPutOff
-    rw [udp_step_keeps_tcp _ _ _ _ ran]
-    exact waits.untold (.udp_step here.choose_spec.1.lower.ready ran) t past
+  tcp here rest waits ran away := waits.tcp_step here rest.1 rest.2.routesNow ran away
+  tcp_wrote here waits offered wrote := fun t past =>
+    have put := TcpTop.PutOffOnly.prepare p.storage.tcpLayer (waits t past) offered
+    have ⟨_, _, _, _, offers, _⟩ := here.tcp_offers offered put
+    put.emit p.storage.tcpLayer offers wrote
+  udp here _ waits ran away :=
+    have ⟨_, hears⟩ := udp_step_sockets ran
+    PathsWait.untold ((PathsWait.intake p).calls (by exact waits) hears)
+      ((Untold.udp_step here.choose_spec.1.lower.ready ran).resolve_right away)
+  udp_wrote _ waits _ _ := waits
 
 /-- The calls of the application on TCP's table put nothing off, where none offers ECN. -/
 theorem TcpHostRan.keeps_put_off {t : Nat} {Q : Option fictionet_layer_tcp.Owed → fictionet_proto_tcp.segment.Network → U8 → Prop} {TM B G C O : Type}

@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollPublicPollJoinGroups
 import StackProofs.Top.Glue.PollPublicPollJoinStackQuiet
 import StackProofs.Top.Glue.PollNativeUnifiedIpTimeoutSet
+import StackProofs.Top.Glue.StaysInsideGrown
 
 /-! # The call that sets the reassembly timeout
 
@@ -80,7 +81,7 @@ theorem PublicReached.timeout_set {before : p.State} {m : PublicModel p} (reache
     device := by rw [shown]; exact device
     ipSteps := ⟨[⟨⟨.own, [_]⟩, m, m⟩], one,
       .own seen (.same (List.append_nil _)) calls rfl (alone.unasked rfl) rfl List.prefix_rfl
-        (by simp [lowerSeen, PublicObservation.links, List.filterMap_map])⟩
+        (by simp [lowerSeen, PublicObservation.links, List.filterMap_map]) (.more rfl rfl)⟩
     frames := by simp [lowerSeen, PublicObservation.links, PublicObservation.deviceLinkFrames, linkDeviceFrames,
       List.filterMap_map]
     bypass := fun _ here => by simp [lowerSeen] at here
@@ -88,7 +89,7 @@ theorem PublicReached.timeout_set {before : p.State} {m : PublicModel p} (reache
     overLimit := by simp [lowerSeen, PublicObservation.framesOverLimit, List.filterMap_map] },
     reached.of_link_log_append rfl rfl (by simp [PublicModel.lowerWent]) lower reached.tcp
       { reached.udp with }
-      (reached.crossed.lowerWent alone lower)
+      (reached.crossed.lowerWent (StaysInside.quiet · (List.forall_mem_singleton.mpr rfl)) alone lower)
       reached.synced⟩
 
 #print axioms PublicLowerReached.timeout_set

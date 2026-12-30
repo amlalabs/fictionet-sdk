@@ -3,12 +3,16 @@ import StackProofs.Top.Glue.PollNetTraceIpOp
 import StackProofs.Top.Glue.PollTcpTurn
 import StackProofs.Top.Glue.PollUdpTurn
 import StackProofs.Lemmas.HeadlineBridges
+import StackProofs.Effect.Tx.TxIpHeader
+import FictionetStack.Groups.iface_egress_InterfaceOf_turn_back_tcp
+import FictionetStack.Groups.iface_egress_InterfaceOf_turn_back_udp
 
 /-! # The calls of IP that one step of a transport makes
 
 Each definition follows the native function of its name, branch by branch. TCP, and UDP on
-bare IP, read their header with `header_for`, which cannot write IP; UDP on Ethernet calls
-IP's own `header`, which is listed. -/
+bare IP, read their header with `header_for`, or `header_local` for a unit that stays inside the host; neither can
+write IP. UDP on Ethernet calls IP's own `header` for a unit that leaves, which is listed. What a packet that stays
+inside the host does to IP depends on both transports, so a step is given all the sockets. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open _root_.Ip.Calls (IpMemory)
@@ -41,18 +45,21 @@ def readAskCalls (s : stackOn! lm im) (offered : Option (layer.Header (fictionet
   match offered with
   | none => ok []
   | some unit => do
-    let answer ← tx.Stack.tx_ip_header lm.mem im.mem s unit.requested
+    let answer ← StackEffect.Tx.headerWithin s unit.requested (tx.Stack.tx_ip_header lm.mem im.mem s unit.requested)
     wantCalls s.last_now s.ip unit.requested answer
 
-/-- The datagram UDP offers on Ethernet. -/
+/-- The datagram UDP offers on Ethernet. One that stays inside the host has its header read. -/
 def headerAskCalls (s : stackOn! lm im) (offered : Option (layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))) :
     Result Calls := do
   match offered with
   | none => ok []
   | some unit => do
-    let (answer, read) ← (ipTakes im).LayerInst.header s.ip unit.requested
-    let want ← wantCalls s.last_now read unit.requested answer
-    ok (⟨.header unit.requested answer, s.last_now, s.ip, read⟩ :: want)
+    let home ← tx.Stack.turns_back lm.mem im.mem s unit.requested.destination
+    if home = true then readAskCalls s offered
+    else do
+      let (answer, read) ← (ipTakes im).LayerInst.header s.ip unit.requested
+      let want ← wantCalls s.last_now read unit.requested answer
+      ok (⟨.header unit.requested answer, s.last_now, s.ip, read⟩ :: want)
 
 /-- What the transport writes into the octets it is given. -/
 abbrev UnitWriter : Type := Slice U8 → Result (Slice U8)
@@ -101,6 +108,25 @@ def etherEmitCalls (s : stackOn! lm im) (write : UnitWriter) (plan : tx.EthPlan)
       wrapCalls s write plan.ip_request fictionet_layer_link.HEADER plan.hdr_len plan.total out
     else ok []
 
+/-- A unit that stays inside the host is listed as one call, with the packet as IP wrapped it. There is none when the
+poll has taken in as many as it may, or the packet has no room. -/
+def crossCalls {Host Rest : Type} (ready : stackOn! lm im) (plan : tx.IpPlan)
+    (emit : Result (Option Usize × stackOn! lm im × Host)) (turned : Result (iface.Went × ifaceOn! lm im × Rest)) :
+    Result Calls := do
+  let (went, after, _) ← turned
+  match went with
+  | .Sent => do
+    let (place, wrote, _) ← emit
+    match place with
+    | some start => do
+      let stop ← start + plan.total
+      let octets ← im.reassemblyRef.as_ref wrote.ip.reasm.memory
+      let packet ← core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8) octets
+        { start := start, «end» := stop }
+      ok [⟨.crosses plan.request packet, ready.last_now, ready.ip, after.stack.ip⟩]
+    | none => ok []
+  | _ => ok []
+
 section Step
 
 variable {D TM UM TE UE B G C O P Q Rows Addr : Type}
@@ -112,27 +138,39 @@ def tcpWriter (host : fictionet_layer_tcp.Tcp TM B G C O) (now : U64) : UnitWrit
   ok body
 
 /-- `tcp_step`. -/
-def tcpStepCalls (isIp : Bool) (now : time.Instant) (s : stackOn! lm im) (dev : D)
-    (host : fictionet_layer_tcp.Tcp TM B G C O) : Result Calls := do
-  let (offered, _) ← (tcpTakes tcp.fictionet_layer_tcpmemoryMemoryInst).LayerInst.prepare host s.last_now
-  let ask ← readAskCalls s offered
+def tcpStepCalls (isIp : Bool) (now : time.Instant) (s : ifaceOn! lm im) (dev : D)
+    (set : sockets.SocketSet TM UM TE B G C O UE P Q Rows Addr) : Result Calls := do
+  let (offered, _) ← (tcpTakes tcp.fictionet_layer_tcpmemoryMemoryInst).LayerInst.prepare set.tcp.host s.stack.last_now
+  let ask ← readAskCalls s.stack offered
   if isIp then do
-    let (step, ready, unit) ← tx.Stack.prepare_tcp_ip lm.mem im.mem tcp.fictionet_layer_tcpmemoryMemoryInst s host
+    let (step, ready, unit) ← tx.Stack.prepare_tcp_ip lm.mem im.mem tcp.fictionet_layer_tcpmemoryMemoryInst s.stack set.tcp.host
     match step with
     | .Emit plan => do
       let (room, _) ← iface.egress.lent driver dev now plan.total
       let room ← prefixRoom plan.total room
       let emit ← bareEmitCalls ready (tcpWriter tcp unit ready.last_now) plan room
       ok (ask ++ emit)
+    | .Local plan => do
+      let cross ← crossCalls ready plan (tx.Stack.emit_local_tcp_into lm.mem im.mem tcp.fictionet_layer_tcpmemoryMemoryInst ready
+          unit plan)
+        (iface.egress.InterfaceOf.turn_back_tcp lm.mem im.mem tcp udp { s with stack := ready }
+          { set with tcp := { set.tcp with host := unit } } plan)
+      ok (ask ++ cross)
     | _ => ok ask
   else do
-    let (step, ready, unit) ← tx.Stack.prepare_tcp_eth lm.mem im.mem tcp.fictionet_layer_tcpmemoryMemoryInst s host
+    let (step, ready, unit) ← tx.Stack.prepare_tcp_eth lm.mem im.mem tcp.fictionet_layer_tcpmemoryMemoryInst s.stack set.tcp.host
     match step with
     | .Emit plan => do
       let (room, _) ← iface.egress.lent driver dev now plan.frame_len
       let room ← prefixRoom plan.frame_len room
       let emit ← etherEmitCalls ready (tcpWriter tcp unit ready.last_now) plan room
       ok (ask ++ emit)
+    | .Local plan => do
+      let cross ← crossCalls ready plan (tx.Stack.emit_local_tcp_into lm.mem im.mem tcp.fictionet_layer_tcpmemoryMemoryInst ready
+          unit plan)
+        (iface.egress.InterfaceOf.turn_back_tcp lm.mem im.mem tcp udp { s with stack := ready }
+          { set with tcp := { set.tcp with host := unit } } plan)
+      ok (ask ++ cross)
     | _ => ok ask
 
 /-- What UDP writes of the unit it offered. -/
@@ -141,26 +179,38 @@ def udpWriter (host : fictionet_layer_udp.Udp UM P Q Rows Addr) (now : U64) : Un
   ok body
 
 /-- `udp_step`. -/
-def udpStepCalls (isIp : Bool) (now : time.Instant) (s : stackOn! lm im) (dev : D)
-    (host : fictionet_layer_udp.Udp UM P Q Rows Addr) : Result Calls := do
-  let (offered, _) ← (udpTakes udp.fictionet_layer_udpmemoryMemoryInst).LayerInst.prepare host s.last_now
+def udpStepCalls (isIp : Bool) (now : time.Instant) (s : ifaceOn! lm im) (dev : D)
+    (set : sockets.SocketSet TM UM TE B G C O UE P Q Rows Addr) : Result Calls := do
+  let (offered, _) ← (udpTakes udp.fictionet_layer_udpmemoryMemoryInst).LayerInst.prepare set.udp.udp s.stack.last_now
   if isIp then do
-    let ask ← readAskCalls s offered
-    let (step, ready, unit) ← tx.Stack.prepare_udp_ip lm.mem im.mem udp.fictionet_layer_udpmemoryMemoryInst s host
+    let ask ← readAskCalls s.stack offered
+    let (step, ready, unit) ← tx.Stack.prepare_udp_ip lm.mem im.mem udp.fictionet_layer_udpmemoryMemoryInst s.stack set.udp.udp
     match step with
     | .Emit plan => do
       let (room, _) ← iface.egress.lent driver dev now plan.total
       let emit ← bareEmitCalls ready (udpWriter udp unit ready.last_now) plan room
       ok (ask ++ emit)
+    | .Local plan => do
+      let cross ← crossCalls ready plan (tx.Stack.emit_local_udp_into lm.mem im.mem udp.fictionet_layer_udpmemoryMemoryInst ready
+          unit plan)
+        (iface.egress.InterfaceOf.turn_back_udp lm.mem im.mem tcp udp { s with stack := ready }
+          { set with udp := { set.udp with udp := unit } } plan)
+      ok (ask ++ cross)
     | _ => ok ask
   else do
-    let ask ← headerAskCalls s offered
-    let (step, ready, unit) ← tx.Stack.prepare_udp_eth lm.mem im.mem udp.fictionet_layer_udpmemoryMemoryInst s host
+    let ask ← headerAskCalls s.stack offered
+    let (step, ready, unit) ← tx.Stack.prepare_udp_eth lm.mem im.mem udp.fictionet_layer_udpmemoryMemoryInst s.stack set.udp.udp
     match step with
     | .Emit plan => do
       let (room, _) ← iface.egress.lent driver dev now plan.frame_len
       let emit ← etherEmitCalls ready (udpWriter udp unit ready.last_now) plan room
       ok (ask ++ emit)
+    | .Local plan => do
+      let cross ← crossCalls ready plan (tx.Stack.emit_local_udp_into lm.mem im.mem udp.fictionet_layer_udpmemoryMemoryInst ready
+          unit plan)
+        (iface.egress.InterfaceOf.turn_back_udp lm.mem im.mem tcp udp { s with stack := ready }
+          { set with udp := { set.udp with udp := unit } } plan)
+      ok (ask ++ cross)
     | _ => ok ask
 
 end Step

@@ -1,11 +1,11 @@
 import StackProofs.Top.Glue.PollRefusedRoundCalls
 import StackProofs.Top.Glue.PollRefusedLoopRun
 
-/-! # No refused ask in the egress loop, exactly when no step answered Full
+/-! # No refused ask in the egress loop, exactly when its run says so
 
 Round by round over the literal `EgressLoopRun`: the run has its `EgressLoopAnswered`, and
 with the entries its recorded run leaves, none of the calls is `.noRoom` exactly when that
-says no lower step, no drain and no turn answered Full. -/
+says so. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open _root_.Ip.Calls (IpMemory)
@@ -45,18 +45,18 @@ theorem until_blocked_answered {start out : State} {before changed resume : Bool
       PublicAnsweredRun driver now start.dev out.dev (noFull = true) fun a b =>
         PhaseRun (recordingDevice driver) now tcp udp isIp udpEmpty tcpIdle (start.recorded a) before
           (out.recorded b) changed resume := by
-  obtain ⟨mid, _, _, run, settled⟩ := run
+  obtain ⟨begins, _, _, _, ⟨call⟩, run, settled⟩ := run
   rw [EgressEnd.settle_dev settled]
   cases run with
-  | full lower ended =>
+  | full lower =>
     obtain rfl := EgressEnd.full_stops settled
-    exact ⟨false, .full lower ended settled, (lower_drain_answered lower).imp Iff.rfl
-      fun a b again => ⟨_, _, _, .full (start := start.recorded a) again ended, EgressEnd.settle_recorded settled b⟩⟩
+    exact ⟨false, .full ⟨call⟩ lower settled, (lower_drain_answered lower).imp Iff.rfl
+      fun a b again => ⟨_, _, _, _, .mk (start := start.recorded a) call, .full again, EgressEnd.settle_recorded settled b⟩⟩
   | ready lower turns =>
     obtain ⟨noFull, rounds, calls⟩ := egress_rounds_answered turns
-    exact ⟨noFull, .ready lower rounds settled, (lower_drain_answered lower).then calls ⟨fun h => h.2, fun h => ⟨rfl, h⟩⟩
+    exact ⟨noFull, .ready ⟨call⟩ lower rounds settled, (lower_drain_answered lower).then calls ⟨fun h => h.2, fun h => ⟨rfl, h⟩⟩
       fun a _ b again rest =>
-        ⟨_, _, _, .ready (start := start.recorded a) again rest, EgressEnd.settle_recorded settled b⟩⟩
+        ⟨_, _, _, _, .mk (start := start.recorded a) call, .ready again rest, EgressEnd.settle_recorded settled b⟩⟩
 
 theorem resume_answered {start out : State} (run : ResumeRun driver now tcp udp isIp start out) :
     ∃ noFull, EgressResumeAnswered driver now tcp udp isIp start out noFull ∧
@@ -74,7 +74,7 @@ theorem resume_answered {start out : State} (run : ResumeRun driver now tcp udp 
       fun a _ _ again rest => .again (start := start.recorded a) pulled again rest⟩
 
 /-- The whole egress loop. With the entries its recorded run leaves: none of the calls is
-`.noRoom` exactly when no lower step, no drain and no turn of the loop answered Full. -/
+`.noRoom` exactly when the answered loop says that the device refused nothing. -/
 theorem egress_loop_answered {start out : State} {before changed : Bool}
     (run : EgressLoopRun driver now tcp udp isIp udpEmpty start out before changed) :
     ∃ noFull, EgressLoopAnswered driver now tcp udp isIp udpEmpty start out before changed noFull ∧

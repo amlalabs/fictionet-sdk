@@ -129,7 +129,7 @@ theorem ipEvolvedStep_routes6_eq {c₀ : Config}
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := step; rfl
   | routedWrap6 _ _ _ _ => obtain ⟨_, _, _, _, _, _, _, _, _, rfl⟩ := step; rfl
   | commit _ => obtain ⟨_, rfl⟩ := step; rfl
-  | configuredOut _ _ => obtain ⟨_, _, _, _, _, rfl⟩ := step; rfl
+  | configuredOut _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := step; rfl
   | configuredOutUnsent _ _ => obtain ⟨_, _, _, _, rfl⟩ := step; rfl
   | configuredExpire4 _ _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := step; rfl
   | configuredReconfig6 _ _ _ _ _ =>

@@ -17,6 +17,8 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
+variable {apart : Prop}
+
 variable {im : IpMemory}
 
 /-- The actual wrapped bytes are recorded at the admitted egress clock while
@@ -29,16 +31,17 @@ theorem IpNativeUnifiedAt.wrap_v6_quiet
     {s : StackDriven.IpState im} {l₀ l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {da : Array U8 16#usize} {hd : layer.Header (Frame U32)}
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (htail : EventTailFrom IpEvQuiet l₀ l)
+    (htail : EventTailFrom (IpEvQuiet apart) l₀ l)
     (destination : rq.destination = .V6 da)
     (header : Host.header_for (ipMem im) s.host rq = ok (.Now hd))
     (now : U64) (admitted : s.host.now.val ≤ callTime now) (out : Slice U8)
     (length : out.length = hd.requested.bytes.val) :
-    let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
+    let r := ipOwnClockRfc c₀ e4₀ g4 g6 six₀
     ∃ s' out' es, (ipLayer im).wrap s now rq out = ok (s', out') ∧
       out'.length = out.length ∧ out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
       Last6Fresh r6 s' ∧
-      IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s' (l ++ es)
+      es.any StackAccept.insideOnly = false ∧
+      IpQuietFrom apart (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s' (l ++ es)
         (h ++ [.above (.unit rq (out.val.drop hd.len.val)), .down (.unit hd.requested out'.val)]) ∧
       r.At (r.clock l now) es ∧ ∀ t, r.clock l now ≤ t → OnTime r l es t t := by
   intro r
@@ -69,7 +72,7 @@ theorem IpNativeUnifiedAt.wrap_v6_quiet
     (i' := IpLayerId4.hostIds s'.host) ageStep (.still rfl)
   have eff : s'.host.now.val = r.clock l now := by
     rw [clock, show r.clock l now = max (callTime now) (r.latest l) by rfl, ← atSt.now_eq]
-  have timed : r.At (r.clock l now) es := by
+  have timed : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At (r.clock l now) es := by
     intro event member t eventTime
     rcases List.mem_cons.mp member with rfl | member
     · change some s'.host.now.val = some t at eventTime
@@ -92,15 +95,15 @@ theorem IpNativeUnifiedAt.wrap_v6_quiet
   have down : List.Forall₂ RfcFormIpReading.ipReading.down (downs xs) (es.flatMap (ipNativeRoutedDown c₀)) := by
     apply List.Forall₂.cons _ .nil
     simp [RfcFormIpReading.ipReading, frame, ipAddrOf_eq, ipWire_eq_ev]
-  have reached := atSt.of_routed_suffix localRun (atSt.hops_after localRun.runs)
+  have reached := atSt.of_unjudged_suffix localRun (atSt.hops_after localRun.runs)
     after fitted.settled fitted.limit4_eq redirect
     (by rw [shape]) (by rw [shape]; exact atSt.v6_entries) latest (by rw [shape]) below above up down
-    (taken := by simp [xs])
-  exact ⟨s', out', es, actual, wroteLen, suffix, fresh,
+    (crosses := by simp [xs])
+  exact ⟨s', out', es, actual, wroteLen, suffix, fresh, rfl,
     ⟨⟨c, e4, e6, r4, r6, _, reached⟩,
       htail.append (fun e he => by
         simp only [es, List.mem_cons, List.not_mem_nil, or_false] at he
-        rcases he with rfl | rfl <;> simp [ev, ageEv, IpEvQuiet])⟩, timed,
+        rcases he with rfl | rfl <;> simp [ev, ageEv, IpEvQuiet, StackAccept.insideOnly])⟩, ipOwnClock_at timed,
     fun _ => atSt.onTime_from reached timed (by rw [shape])⟩
 
 /-- The actual wrapped bytes are recorded at the admitted egress clock while
@@ -116,15 +119,15 @@ theorem IpNativeUnifiedAt.wrap_v6
     (header : Host.header_for (ipMem im) s.host rq = ok (.Now hd))
     (now : U64) (admitted : s.host.now.val ≤ callTime now) (out : Slice U8)
     (length : out.length = hd.requested.bytes.val) :
-    let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
+    let r := ipOwnClockRfc c₀ e4₀ g4 g6 six₀
     ∃ s' out' es, (ipLayer im).wrap s now rq out = ok (s', out') ∧
       out'.length = out.length ∧ out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
       Last6Fresh r6 s' ∧
       IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es)
         (h ++ [.above (.unit rq (out.val.drop hd.len.val)), .down (.unit hd.requested out'.val)]) ∧
       r.At (r.clock l now) es ∧ ∀ t, r.clock l now ≤ t → OnTime r l es t t := by
-  obtain ⟨s', out', es, actual, wlen, suf, fresh, hrel, timed, onTime⟩ :=
-    atSt.wrap_v6_quiet .refl destination header now admitted out length
+  obtain ⟨s', out', es, actual, wlen, suf, fresh, -, hrel, timed, onTime⟩ :=
+    atSt.wrap_v6_quiet (apart := True) .refl destination header now admitted out length
   exact ⟨s', out', es, actual, wlen, suf, fresh, hrel.1, timed, onTime⟩
 
 end StackGlue.Poll

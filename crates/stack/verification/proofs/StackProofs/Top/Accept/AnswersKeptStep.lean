@@ -93,14 +93,17 @@ theorem CallRan.answersKept (c : CallRan codeOffsets s n call m next seen entrie
       (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
       (r.and (recordsSeen seen items)))
     (clock : after.sockets.tcp.host.clock.val ≤ after.ifaceState.stack.last_now.val) :
-    AnswersKept after.ifaceState.stack.last_now.val
+    AnswersKept s after.ifaceState.stack.last_now.val
       (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
       (r.and (recordsSeen seen items)) := by
-  intro d dialled window answered single
+  intro d dialled outside window answered single
   have with_ := c.stood.with_
   have later : before.ifaceState.stack.last_now.val ≤ after.ifaceState.stack.last_now.val :=
     last_now_grows with_.reached call
-  have heard := heard_in_call (items := items) with_.reached c.ordered c.there with_.settings.limit c.ran (tcpNameId d.nm)
+  have apart := stands.syns.not_handed stands.opens stands.holds with_.reached c.there c.saw c.ordered.valid.follows c.ran.shown
+    dialled (stands.dated d dialled) (List.Subset.refl _) c.there c.ordered.valid.follows stands.records.ipLog outside
+  obtain ⟨_, _, _, _, onLog⟩ := stands.records.tcpLog ▸ stands.syns.opened dialled
+  have heard := heard_in_call (items := items) with_.reached c.ordered c.there with_.settings.limit c.ran onLog apart
   have known := answered
   simp only [Program.after] at known
   split at known
@@ -112,23 +115,24 @@ theorem CallRan.answersKept (c : CallRan codeOffsets s n call m next seen entrie
     have finished := c.ran.shown.finishes (by simp [read])
     obtain rfl := tells.of_finished c.ran.shown finished
     have quiet : ∀ x ∈ recordOf r (tcpNameId d'.nm), ¬ TcpTop.Heard x.ev := by
-      have few := with_.heard d' dialled'
+      have few := with_.heard d' dialled' outside.before
       have all := List.drop_eq_nil_iff.mp none_
       simpa using List.countP_eq_zero.mp (Nat.le_zero.mp
         (Nat.le_of_add_le_add_right ((few.trans all).trans (Nat.zero_add _).ge)))
     by_cases closed : ∃ x ∈ recordOf r (tcpNameId d'.nm), TcpTop.Closes x.ev
     · exact .inl (limit_passed c.stood later dialled' ((with_.over_iff_closes dialled' quiet).mpr closed) quiet)
     have alone := c.stood.alone dialled' timeout keepAlive quiet fun x there is => closed ⟨x, there, is⟩
-    obtain ⟨_, _, _, _, _, went, held⟩ := stands.answered.known d' dialled _ answered single
+    obtain ⟨_, _, _, _, _, went, held⟩ := stands.answered.known d' dialled outside _ answered single
     rw [recordOf, with_.records.tcpLog] at alone
     have uncalled : userCalls (recordsSeen seen items).tcpEvents = [] := by
       have tt := tells.1
       rw [c.ran.shown.said] at tt
       cases call <;> first | exact tt | cases finished
-    rcases with_.answer_heard finished c.ran dialled' came c.stood.tcp_clock alone c.there c.ordered.valid.follows
-      (no_call_of_userCalls uncalled) clock (stands.dial_on dialled went single.le) held with ⟨x, there, e, is, starts, late⟩ | alone
+    rcases with_.answer_heard finished c.ran dialled' came outside.before apart c.stood.tcp_clock alone c.there c.ordered.valid
+      (no_call_of_userCalls uncalled) clock (stands.dial_on dialled went single.le outside) held with
+          ⟨x, there, e, is, starts, late⟩ | alone
     · refine .inl fun clock early => .inl ?_
-      have first := (c.stood.timed d' dialled').2 x (by rwa [recordOf, with_.records.tcpLog]) e is starts
+      have first := c.stood.timed d' dialled' x (by rwa [recordOf, with_.records.tcpLog]) e is starts
       unfold msOf at first early
       omega
     · exact .inr (by rwa [recordOf, stands.records.tcpLog])
@@ -138,7 +142,7 @@ theorem CallRan.answersKept (c : CallRan codeOffsets s n call m next seen entrie
     obtain ⟨_, _, _, _, _, _, -, first, -⟩ := kept.answered _ knew
     simp only [Program.after] at single
     rw [got, List.drop_append_of_le_length kept.got, List.length_append, first, List.length_cons, List.length_map] at single
-    refine (c.stood.answers d old _ knew (by rw [first, List.length_cons]; omega)).imp
+    refine (c.stood.answers d old outside.before _ knew (by rw [first, List.length_cons]; omega)).imp
       (·.later later (tells.known_timeout known)) fun alone => ?_
     obtain ⟨_, _, _, _, opened⟩ := with_.syns.opened old
     have still := alone.still (tcpRel_of_reached c.there c.records c.holds) (mem_names_of_conn_mem opened)

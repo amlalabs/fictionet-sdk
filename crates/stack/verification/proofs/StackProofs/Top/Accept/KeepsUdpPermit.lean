@@ -57,7 +57,7 @@ theorem keepsProgram_permitBootstrap (handle : sockets.UdpHandle) (minted : hand
     (answer : core.result.Result Unit sockets.udp.BootstrapError) (now : p.Sockets)
     (ran : sockets.SocketSet.permit_ipv4_bootstrap p.tcp p.udp before.sockets handle = ok (answer, now)) :
     KeepsProgram o s (PublicCall.permitBootstrap (p := p) (before := before) handle minted answer now ran) := by
-  intro n m next seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
+  intro n m next seen g told r step items tcpNow stands saw ⟨_, _, valid, _, _, _⟩ reached ⟨shown, _⟩ read tells placed clock
   have told_ := tells.2.1
   rw [shown.said] at told_
   have native := socketSet_permit_ipv4_bootstrap_call p.storage.udpLayer.rows ran
@@ -90,7 +90,7 @@ theorem keepsProgram_endBootstrap (handle : sockets.UdpHandle) (minted : handle.
     (answer : core.result.Result Unit sockets.InvalidHandle) (now : p.Sockets)
     (ran : sockets.SocketSet.end_ipv4_bootstrap p.tcp p.udp before.sockets handle = ok (answer, now)) :
     KeepsProgram o s (PublicCall.endBootstrap (p := p) (before := before) handle minted answer now ran) := by
-  intro n m next seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
+  intro n m next seen g told r step items tcpNow stands saw ⟨_, _, valid, _, _, _⟩ reached ⟨shown, _⟩ read tells placed clock
   have told_ := tells.2.1
   rw [shown.said] at told_
   obtain ⟨record, named, rfl⟩ := (saw.udp_record rfl rfl).resolve_right id

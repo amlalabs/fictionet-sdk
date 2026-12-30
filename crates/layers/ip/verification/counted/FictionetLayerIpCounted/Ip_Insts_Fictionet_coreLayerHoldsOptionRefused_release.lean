@@ -55,7 +55,7 @@ def Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release
           let (now1, h1) ← Host.tick memoryMemoryInst self.host now
           match slot.key.version with
           | reasm.Version.V4 =>
-            v4.refused memoryMemoryInst h1 now1 slot.cast unit which
+            v4.refused memoryMemoryInst h1 now1 slot.cast false unit which
           | reasm.Version.V6 =>
             v6.refused memoryMemoryInst h1 now1 slot.cast unit which
     else _root_.Counted.C.pure self.host

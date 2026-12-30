@@ -1,7 +1,12 @@
+import IpLayer.Effect.Constants
+import IpLayer.Lemmas.Queue.EachOwed
+import IpLayer.Lemmas.V6.Base.ForUs6Loop
+import IpLayer.Top.Admission.RecheckAll
 import IpLayer.Top.Multicast.IgmpPacketRead
 import IpLayer.Top.Multicast.WriteMldPacket
 import IpLayer.Top.Routed.Reasons6
 import IpLayer.Top.Runs.EvolvedStep
+import IpLayer.Top.Runs.FirstFragment
 import IpLayer.Top.Runs.OwedFamily
 
 /-! # Along a run an owed message goes to a station of its own family
@@ -35,7 +40,7 @@ theorem OwnHops.gateways (hops : OwnHops st) : OwnGateways (st.hostConfig c₀) 
 
 /-- A message for an IPv4 station is an IPv4 datagram. -/
 theorem OwnHops.owed4 (hops : OwnHops st) (inside : f ∈ st.q.owed) (hop : f.nextHop.length = 4) : Owed4 f :=
-  (hops.owed f inside).resolve_right fun six => by omega
+  (hops.owed f inside).resolve_right fun ⟨_, six⟩ => by have := six.octets; simp [Whole.key6, addressOctets] at this; omega
 
 private theorem ipGateway4_length {a : U32} {g : List UInt8} (is_ : RfcFormIpReading.ipGateway4 a = some g) :
     g.length = 4 := by
@@ -60,7 +65,7 @@ private theorem OwnHops.taken (hops : OwnHops st) (step : TakenStep wide cfg ipC
     (routed4 : touchesHops4 ev ≠ false → ∀ f ∈ owedMadeBy ev, 20 ≤ f.bytes.length → byteAt f.bytes 0 / 16 = 4 →
       f.nextHop.length = 4)
     (routed6 : q'.owed = st.q.owed ++ owedMadeBy ev → ∀ f ∈ owedMadeBy ev, 40 ≤ f.bytes.length →
-      byteAt f.bytes 0 / 16 = 6 → f.nextHop.length = 16) : OwnHops { st with q := q' } where
+      byteAt f.bytes 0 / 16 = 6 → Station (Whole.key6 f.bytes) f.nextHop) : OwnHops { st with q := q' } where
   router4 := by dsimp only; rw [ipEvolved_takenStep_gateway4 step]; exact hops.router4
   router6 := by dsimp only; rw [takenStep_six step]; exact hops.router6
   routes six := takenStep_toward step (gateways six) redirect_own (hops.routes six)
@@ -72,37 +77,56 @@ private theorem OwnHops.taken (hops : OwnHops st) (step : TakenStep wide cfg ipC
     · have ⟨long, version⟩ := takenStep_makes4 six step member
       exact .inl ⟨routed4 six f member long version, long, version⟩
 
-private theorem recheck6_own {view : IpAdmissionView} {now : U64} {f f' : StackBoundary.Frame}
-    (kept : view.recheck6 now f = some f') : OwnHop f' := by
+/-- The host's own table of routes gives an IPv6 packet a station of its family. -/
+private theorem hop6_station {view : IpAdmissionView} {now : U64} {bytes : List UInt8} {hop : U128} (long : 40 ≤ bytes.length)
+    (goes : view.hop6 now bytes = some hop) : Station (Whole.key6 bytes) (natBytes 16 hop.val) := by
+  refine ⟨by simp [Whole.key6, addressOctets], fun _ group => ?_⟩
+  have wire : destination6 bytes = natBytes 16 (wireDestination6 bytes).val := by
+    rw [IpLayerV6.destination6_eq _ long]
+    exact congrArg _ (Nat.mod_eq_of_lt (beNat_lt bytes 24 16)).symm
+  replace group : multicast6 (destination6 bytes) = true := group
+  rw [wire, IpLayerV6.multicast6_natBytes _ (IpLayerWire.u128_lt _), decide_eq_true_eq] at group
+  rw [IpAdmissionView.hop6, IpAdmissionView.nextHop6, hop6Of, ite_eq_left (.inl group)] at goes
+  cases Option.some.inj goes
+  exact wire.symm
+
+private theorem recheck6_own {view : IpAdmissionView} {now : U64} {begun : Bool} {f f' : StackBoundary.Frame}
+    (kept : view.recheck6 now begun f = some f') (own : OwnHop f) : OwnHop f' := by
   unfold IpAdmissionView.recheck6 at kept
   split at kept
   · rename_i packet
-    obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp kept
-    exact .inr ⟨⟨packet.1, packet.2.1⟩, by simp⟩
+    split at kept
+    · exact Option.some.inj kept ▸ own
+    · obtain ⟨_, goes, rfl⟩ := Option.map_eq_some_iff.mp kept
+      exact .inr ⟨⟨packet.1, packet.2.1⟩, hop6_station packet.1 goes⟩
   · cases kept
 
-private theorem recheckBoth_own {view : IpAdmissionView} {now : U64} (owed : List StackBoundary.Frame) :
-    ∀ f ∈ owed.filterMap (view.recheckBoth now), OwnHop f := by
+private theorem recheckBoth_own {view : IpAdmissionView} {now : U64} {owed : List StackBoundary.Frame}
+    (own : ∀ f ∈ owed, OwnHop f) : ∀ f ∈ recheckAll (view.recheckBoth now) owed, OwnHop f := by
   intro f' inside
-  obtain ⟨f, _, kept⟩ := List.mem_filterMap.mp inside
+  obtain ⟨_, f, member, -, kept⟩ := recheckAll_mem inside
   unfold IpAdmissionView.recheckBoth at kept
   split at kept
   · unfold IpAdmissionView.recheck4 at kept
     split at kept
     · rename_i packet
-      obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp kept
-      exact .inl ⟨by simp, packet.1.1, packet.1.2.1⟩
+      split at kept
+      · split at kept
+        · exact Option.some.inj kept ▸ own f member
+        · cases kept
+      · obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp kept
+        exact .inl ⟨by simp, packet.1.1, packet.1.2.1⟩
     · cases kept
-  · exact recheck6_own kept
+  · exact recheck6_own kept (own f member)
 
 private theorem recheck_own {view : IpAdmissionView} {now : U64} {owed : List StackBoundary.Frame}
-    (own : ∀ f ∈ owed, OwnHop f) : ∀ f ∈ owed.filterMap (view.recheck .V6 now), OwnHop f := by
+    (own : ∀ f ∈ owed, OwnHop f) : ∀ f ∈ recheckAll (view.recheck .V6 now) owed, OwnHop f := by
   intro f' inside
-  obtain ⟨f, member, kept⟩ := List.mem_filterMap.mp inside
+  obtain ⟨_, f, member, -, kept⟩ := recheckAll_mem inside
   simp only [IpAdmissionView.recheck] at kept
   split at kept
   · exact Option.some.inj kept ▸ own f member
-  · exact recheck6_own kept
+  · exact recheck6_own kept (own f member)
 
 /-- The message of a group call goes to its group. -/
 theorem frameFrom_own (call : MulticastCall) (addrs4 : List Cidr4) (addrs6 : List Cidr6) :
@@ -117,19 +141,26 @@ theorem frameFrom_own (call : MulticastCall) (addrs4 : List Cidr4) (addrs6 : Lis
     obtain ⟨_, read⟩ := igmpPacket_read .Leave nofun ((addrs4.head?.map (·.address)).getD 0#u32) igmp.ALL_ROUTERS group
     exact .inl ⟨to_four _, (encodes4_packet read.encodes).1, (encodes4_packet read.encodes).2⟩
   | join6 | leave6 =>
-    exact .inr ⟨⟨by simp [MulticastCall.frameFrom, MulticastCall.octetsFrom, IpLayerMulticast.mldPacket_length],
+    have to_ (kind source group) : destination6 (mldPacket kind source group) = natBytes 16 mldAllMldv2Routers.toNat := by
+      simp [destination6, slice, mldPacket]
+    refine .inr ⟨⟨by simp [MulticastCall.frameFrom, MulticastCall.octetsFrom, IpLayerMulticast.mldPacket_length],
       by simp [MulticastCall.frameFrom, MulticastCall.octetsFrom, mldPacket, byteAt]⟩,
-      by simpa [MulticastCall.frameFrom, MulticastCall.hop] using congrArg List.length (addrOf_v6 _).2⟩
+      by simpa [MulticastCall.frameFrom, MulticastCall.hop, Whole.key6, addressOctets] using congrArg List.length (addrOf_v6 _).2,
+      fun _ _ => ?_⟩
+    simp only [MulticastCall.frameFrom, MulticastCall.octetsFrom, MulticastCall.hop, Whole.key6]
+    rw [to_, (addrOf_v6 _).2, IpEffect.mld_ALL_MLDV2_ROUTERS_eq]; decide
 
-private theorem revalidated6_own {paths : HostPaths} {owed owed' : List StackBoundary.Frame}
-    (kept : Whole.Revalidated6 cfg paths owed owed') (gateways : OwnGateways cfg) (routes : OwnRoutes paths)
+private theorem revalidated6_own {paths : HostPaths} {begun : Bool} {owed owed' : List StackBoundary.Frame}
+    (kept : Whole.Revalidated6 cfg paths begun owed owed') (gateways : OwnGateways cfg) (routes : OwnRoutes paths)
     (own : ∀ f ∈ owed, OwnHop f) : ∀ f ∈ owed', OwnHop f := by
   induction kept with
   | nil => exact own
   | keep4 _ _ ih => exact List.forall_mem_cons.mpr ⟨own _ (.head _), ih fun f inside => own f (.tail _ inside)⟩
   | keep6 _ packet _ first _ ih =>
-    exact List.forall_mem_cons.mpr ⟨.inr ⟨packet, firstHop_own first gateways routes (key6_own packet.1)⟩,
-      ih fun f inside => own f (.tail _ inside)⟩
+    refine List.forall_mem_cons.mpr ⟨?_, ih fun f inside => own f (.tail _ inside)⟩
+    cases begun with
+    | true => obtain ⟨rfl, -⟩ : _ = _ ∧ _ := first; exact own _ (.head _)
+    | false => exact .inr ⟨packet, firstHop_own first gateways routes (key6_own packet.1)⟩
   | drop6 _ _ _ ih => exact ih fun f inside => own f (.tail _ inside)
 
 private theorem OwnHops.reported (hops : OwnHops st) (step : Whole.HostStep (st.hosts c₀) ipChoices st.q ev q')
@@ -141,7 +172,7 @@ private theorem OwnHops.reported (hops : OwnHops st) (step : Whole.HostStep (st.
       fun six e inside => hops.routes six e (paths ▸ (List.mem_filter.mp inside).1)
     have now : OwnHops { st with q := { q with six := { v with held := v.assigned } } } := ⟨gateway ▸ hops.router4,
       (show { v with held := v.assigned } = st.q.six from same) ▸ hops.router6, paths ▸ hops.routes, owed ▸ hops.owed⟩
-    exact ⟨now.router4, now.router6, routes, revalidated6_own kept now.gateways routes now.owed⟩
+    exact ⟨now.router4, now.router6, routes, eachOwed_all kept (revalidated6_own · now.gateways routes) now.owed⟩
   cases ev with
   | linkMtu link =>
     rcases step with ⟨_, rfl⟩ | ⟨_, is_⟩
@@ -157,19 +188,29 @@ private theorem OwnHops.reported (hops : OwnHops st) (step : Whole.HostStep (st.
 private theorem redirected_own {now : Nat} {paths : HostPaths} {owed owed' : List StackBoundary.Frame}
     (moved : RedirectRerouted4 c₀ st now paths owed owed') (hops : OwnHops st) (routes : OwnRoutes paths)
     (own : ∀ f ∈ owed, OwnHop f) : ∀ f ∈ owed', OwnHop f :=
-  forall₂_each moved (fun ⟨bytes, _, hop⟩ before => before.of_first bytes fun destination => by
+  forall₂_each (moved_all moved fun _ => ⟨rfl, rfl, .inl rfl⟩) (fun ⟨bytes, _, hop⟩ before => before.of_first bytes
+      fun destination => by
     rcases hop with same | first | ⟨_, _, _, -, first⟩
-    · exact same ▸ before.length
+    · exact same ▸ before.station
     · exact firstHopWithStatic_own first hops.gateways routes destination
     · exact firstHop_own (cfg := hostConfigTaking _ _) first ((hops.gateways (c₀ := c₀)).static _ none) routes
         destination) own
+
+/-- A datagram for its own destination goes to a station of its family, when its first fragment does. -/
+private theorem OwnHop.datagram {f g : StackBoundary.Frame} (starts : StartsDatagram f g) (own : OwnHop g) :
+    OwnHop { f with nextHop := (frameKey f).destination } := by
+  rcases own with four | ⟨packet, -⟩
+  · obtain ⟨long, version⟩ := starts.four ⟨four.long, four.version⟩
+    exact .inl ⟨by rw [frameKey4 version]; exact key4_own long, long, version⟩
+  · obtain ⟨long, version⟩ := starts.six packet
+    exact .inr ⟨⟨long, version⟩, by rw [frameKey6 long version]; exact ⟨key6_own long, fun _ _ => rfl⟩⟩
 
 /-- **After an event each message owed goes to a station of its family**, once those that a host event makes do. -/
 theorem OwnHops.step (hops : OwnHops st) (step : IpNativeRoutedStep c₀ st e st')
     (routed4 : ∀ ev address, e.rule = some (ev, address) → touchesHops4 ev ≠ false → ∀ f ∈ owedMadeBy ev,
       20 ≤ f.bytes.length → byteAt f.bytes 0 / 16 = 4 → f.nextHop.length = 4)
     (routed6 : ∀ ev address, e.rule = some (ev, address) → st'.q.owed = st.q.owed ++ owedMadeBy ev →
-      ∀ f ∈ owedMadeBy ev, 40 ≤ f.bytes.length → byteAt f.bytes 0 / 16 = 6 → f.nextHop.length = 16) : OwnHops st' := by
+      ∀ f ∈ owedMadeBy ev, 40 ≤ f.bytes.length → byteAt f.bytes 0 / 16 = 6 → Station (Whole.key6 f.bytes) f.nextHop) : OwnHops st' := by
   cases e with
   | orderedExpire4 =>
     obtain ⟨_, _, _, _, _, made, rfl⟩ := step
@@ -177,7 +218,7 @@ theorem OwnHops.step (hops : OwnHops st) (step : IpNativeRoutedStep c₀ st e st
     rcases made with ⟨rfl, -⟩ | ⟨_, -, -, -, -, -, -, _, _, _, -, -, carries, each⟩
     · cases member
     · have packet := carries4Reply_packet carries f member
-      exact ⟨orderedFirstHop_own (each f member).2.2 hops.gateways hops.routes (key4_own packet.1), packet.1, packet.2⟩
+      exact ⟨(orderedFirstHop_own (each f member).2.2 hops.gateways hops.routes (key4_own packet.1)).octets, packet.1, packet.2⟩
   | routedRedirect4 _ k =>
     cases k with
     | none =>
@@ -188,6 +229,17 @@ theorem OwnHops.step (hops : OwnHops st) (step : IpNativeRoutedStep c₀ st e st
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, answer, moved, -, rfl⟩ := step
       have routes six := answer4_toward answer.2 redirect_own (hops.routes six)
       exact ⟨hops.router4, hops.router6, routes, redirected_own moved hops routes hops.owed⟩
+  | inHost _ ev taken =>
+    obtain ⟨start, _, move, rfl⟩ := step.inside
+    obtain ⟨first, behind⟩ := List.forall_mem_append.mp (move.each OwnHop.datagram hops.owed)
+    have before : OwnHops { st with q := { start.state st.q with sent4 := [] } } := { hops with owed := first }
+    have wide : OwnGateways (owedInside ev (insideHost (hostConfigTaking (st.hostConfig c₀) taken))) := by
+      cases ev <;> exact hops.gateways (c₀ := c₀)
+    have after := before.taken move.step wide (routed4 _ _ rfl) fun is f made => routed6 _ _ rfl (by
+      rcases move.first.cases with ⟨same, none_⟩ | ⟨⟨_, _, rfl⟩, -⟩
+      · rw [none_, List.append_nil, ← same]; exact is
+      · cases made) f made
+    exact { after with owed := List.forall_mem_append.mpr ⟨after.owed, behind⟩ }
   | evolved ev =>
     have ends := step.2.1
     replace step := step.1
@@ -217,13 +269,13 @@ theorem OwnHops.step (hops : OwnHops st) (step : IpNativeRoutedStep c₀ st e st
     | commit =>
       obtain ⟨fits, rfl⟩ := step
       refine ⟨fun g named => ipGateway4_length named, fun g named => routerOf_length (fits.default ▸ named), ?_,
-        recheckBoth_own _⟩
+        recheckBoth_own hops.owed⟩
       intro six e inside family
       obtain ⟨_, -, rfl⟩ := Option.map_eq_some_iff.mp (Option.mem_toList.mp inside)
       exact .inr (redirect_own family.symm _)
     | setting ev =>
       cases ev with
-      | anyIp => obtain ⟨_, rfl⟩ := step; exact { hops with owed := recheckBoth_own _ }
+      | anyIp => obtain ⟨_, rfl⟩ := step; exact { hops with owed := recheckBoth_own hops.owed }
       | group =>
         obtain ⟨_, _, _, rfl⟩ := step
         refine { hops with owed := List.forall_mem_append.mpr ⟨hops.owed, ?_⟩ }
@@ -232,11 +284,11 @@ theorem OwnHops.step (hops : OwnHops st) (step : IpNativeRoutedStep c₀ st e st
         · nofun
       | timeout _ ok => obtain ⟨_, rfl⟩ := IpSettingStep.timeout_iff.1 step; cases ok <;> exact { hops with }
     | configuredOut =>
-      obtain ⟨_, queue, _, _, _, rfl⟩ := step
+      obtain ⟨_, queue, _, _, _, _, rfl⟩ := step
       exact { hops with owed := fun f inside => hops.owed f (queue ▸ .tail _ inside) }
     | configuredOutUnsent =>
       obtain ⟨_, queue, _, _, rfl⟩ := step
-      exact { hops with owed := fun f inside => hops.owed f (queue ▸ .tail _ inside) }
+      exact { hops with owed := fun f inside => hops.owed f (queue ▸ .tail _ ((List.dropWhile_sublist _).subset inside)) }
     | configuredExpire4 => cases ends
     | configuredReconfig6 =>
       obtain ⟨-, -, -, router, cases_⟩ := step

@@ -58,17 +58,20 @@ theorem refused4_explained {past : List Nat} {at_ : U64} {p : List UInt8} {link 
     · rfl
     · contradiction
     · rename_i named _; exact (takenFor4_none named).symm
+  have outside : insideOnly e = false := arrivalEv4_outside
+  have sees := seenBy_of_outside outside
   have time : ipNativeRoutedTime c₀ e = some at_.val := (arrivalEv4_reads _ _ _ _).2.2.2.2.trans rfl
   have routed : ∀ more, st.q.owed ++ owe = st.q.owed ++ more → ∀ f ∈ more, byteAt f.bytes 0 / 16 = 4 ∧
-      OrderedFirstHopWithStatic (hostConfigTaking (st.hostConfig c₀) (takenIn e)) st.tried4 st.routes6 st.q.paths at_.val
+      (takenIn e).OnlySelf4 f.bytes ∧ OrderedFirstHopWithStatic (hostConfigTaking (st.hostConfig c₀) (takenIn e)) st.tried4
+          st.routes6 st.q.paths at_.val
         (Whole.key4 f.bytes) f.nextHop := by
     rintro more added
     obtain rfl : owe = more := List.append_cancel_left added
     rw [address]
-    exact fun f inside => (answer.routed f inside).imp_right orderedFirstHop_tried6.mp
+    exact fun f inside => (answer.routed f inside).imp_right (.imp_right orderedFirstHop_tried6.mp)
   refine ⟨?_, fun _ more added f inside => ⟨at_.val, .inr time, ?_⟩, ?_, fun _ _ known => ?_,
     fun _ known _ => ?_, fun _ known _ f inside _ => ?_⟩
-  · simp only [Explained, is_]
+  · simp only [Explained, is_, sees, outside, Bool.false_eq_true, ↓reduceIte]
     refine ⟨answer.version, fun none_ => ⟨at_, rfl, ?_⟩⟩
     rcases answer.silent none_ with forbidden | gone | group | limit | ring | noHop
     · exact .forbidden forbidden
@@ -77,13 +80,13 @@ theorem refused4_explained {past : List Nat} {at_ : U64} {p : List UInt8} {link 
     · exact .limit limit
     · exact .ring ring
     · exact .noHop fun ⟨hop, first⟩ => noHop ⟨hop, orderedFirstHop_tried6.mpr first⟩
-  · obtain ⟨four, first⟩ := routed more added f inside
+  · obtain ⟨four, -, first⟩ := routed more added f inside
     rw [ite_eq_right (by unfold version; omega)]
-    exact first
+    exact ⟨_, .inl (sees _).symm, first⟩
   · simp only [Arrived, is_, IpLayerAcceptance.Runs.Told6]
   · cases (rule_of_wholeEvent is_).symm.trans known; trivial
   · cases is_.symm.trans known; rfl
-  · cases is_.symm.trans known; exact ⟨_, time, orderedFirstHop_tried6.mpr (routed _ rfl f inside).2⟩
+  · cases is_.symm.trans known; exact ⟨_, time, by rw [sees]; exact (routed _ rfl f inside).2.imp_right orderedFirstHop_tried6.mpr⟩
 
 variable {start : IpEvolvedState → Prop} {l es : List IpNativeRoutedEv}
 
@@ -97,7 +100,8 @@ variable {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Rout
 theorem RoutedV4Returned.control
     (returned : RoutedV4Returned c₀ c e4 e6 r4 r6 g4 g6 st limit before t q above up s' es q')
     (counted : ErrorsCounted limit before.now (errors4 l))
-    (came : ∀ p link why, .handBack p link why ∈ above → SenderCame4 (l.flatMap (ipNativeRoutedBelow c₀)) p)
+    (came : ∀ p link why, .handBack p link why ∈ above → (∀ e ∈ l, e.partInside = false) →
+      SenderCame4 (l.flatMap (ipNativeRoutedBelow c₀)) p)
     (run : AccountedLog c₀ start l { st with q := q }) :
     AccountedLog c₀ start (l ++ es) { st with q := q' } := by
   by_cases refused : ∃ p link why, .handBack p link why ∈ above
@@ -113,12 +117,13 @@ theorem RoutedV4Returned.control
           exact quietPre x inside p link why reads), List.append_nil]
     have accounted := refused4_explained (why := why) answer
     subst is_
-    obtain ⟨p₀, ⟨link₀, input⟩, same₀⟩ := came p link why shown
+    obtain ⟨p₀, ⟨link₀, input⟩, same₀⟩ := came p link why shown run.whole
     have run2 := run1.next step ⟨by rw [past]; exact accounted.1, accounted.2.1, accounted.2.2.1, accounted.2.2.2,
-      fun _ _ _ _ _ is_ => by
+      fun _ _ _ _ _ _ is_ => by
         cases wholeEvent_arrivalEv4.symm.trans is_
         exact ⟨p₀, ⟨link₀, by rw [List.flatMap_append]; exact List.mem_append_left _ input⟩, same₀⟩,
-      leavesRoute_of_whole wholeEvent_arrivalEv4 rfl⟩
+      leavesRoute_of_whole wholeEvent_arrivalEv4 rfl, by unfold arrivalEv4; split <;> rfl,
+      fun _ same => absurd same (settingClock_of_whole wholeEvent_arrivalEv4)⟩
     have run3 := rest.control quietTail run2
     rw [List.append_assoc, List.append_assoc] at run3
     exact run3
@@ -131,8 +136,7 @@ theorem RoutedV4Returned.hops4
     (returned : RoutedV4Returned c₀ c e4 e6 r4 r6 g4 g6 st limit before t q above up s' es q') {past : List Nat}
     (counted : ErrorsCounted limit before.now past) (fits : ∀ e ∈ es, FitsClock c₀ e)
     (hops : DefaultHops4 c₀ l { st with q := q }) : DefaultHops4 c₀ (l ++ es) { st with q := q' } := by
-  have plain : ∀ e ∈ es, TakesNoRedirect c₀ e := fun _ inside _ _ shown =>
-    absurd (returned.obs.below ▸ List.mem_flatMap_of_mem inside shown) List.not_mem_nil
+  have plain := takesNoRedirect_of_below returned.suffix.answered.outside returned.obs.below
   by_cases refused : ∃ p link why, .handBack p link why ∈ above
   · obtain ⟨p, link, why, shown⟩ := refused
     obtain ⟨pre, at_, owe, tail, q1, e, is_, rfl, first, step, rest, quietPre, quietTail, answer⟩ :=
@@ -146,7 +150,8 @@ theorem RoutedV4Returned.hops4
     rw [← is_] at answered
     simpa only [List.append_assoc, List.singleton_append] using
       rest.hops4 quietTail plainTail fitsTail
-        ((first.hops4 quietPre plainPre fitsPre hops).next step ruled answered plainHere fitsHere)
+        ((first.hops4 quietPre plainPre fitsPre hops).next step ruled answered
+          (fun inside => by rw [is_] at inside; exact absurd inside (by rw [arrivalEv4_outside]; exact Bool.false_ne_true)) plainHere fitsHere)
   · refine returned.suffix.answered.hops4 (fun e inside p link why shown => refused ⟨p, link, why, ?_⟩) plain fits hops
     rw [← returned.obs.above]
     exact List.mem_flatMap.mpr ⟨e, inside, shown⟩

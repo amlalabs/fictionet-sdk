@@ -98,7 +98,7 @@ theorem plainFrame_of_crossed {c : _root_.Link.Calls.Config} {es : List _root_.L
       none_.2 asked wire went)) id
 
 /-- An IPv4 packet handed up from a frame with a type field came under 0800. -/
-private theorem handsUp_ipv4 {r : _root_.Link.Eth.Recognition} {f : _root_.Link.Eth.Frame} {kind : Nat}
+theorem handsUp_ipv4 {r : _root_.Link.Eth.Recognition} {f : _root_.Link.Eth.Frame} {kind : Nat}
     {data d : _root_.Link.Bytes} {cast : StackBoundary.LinkCast} (typed : f.payload = .typed kind data)
     (up : _root_.Link.Eth.HandsUp r f (some (.ipv4 d cast))) : f.payload = .typed _root_.Link.Eth.etherTypeIPv4 d := by
   unfold _root_.Link.Eth.HandsUp _root_.Link.Eth.HandsUpClient at up

@@ -6,6 +6,7 @@ import IpLayer.Step.DropTo
 import IpLayer.Lemmas.SpecFields.HostStep
 import IpLayer.Effect.Apply6
 import IpLayer.Effect.Router6
+import IpLayer.Top.SameWay
 
 /-! # The link's notices of a failed frame, an unresolved next hop, and its parameters
 
@@ -75,7 +76,7 @@ theorem notice_unreachable (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   obtain ⟨c, e6, gateway, q, rel⟩ := hrel
   let ev := Whole.Ev.linkUnreachable (RfcFormIpReading.ipAddrOf u_.next_hop) u_.silent
   obtain ⟨s1, given, clock, hids1, inv⟩ := IpLayerDropTo.unreachable_spec mem c e4 e6 g4 g6 s q rel.inv u_.next_hop
-  obtain ⟨runs, host⟩ := rel.snoc (step_hopLost _ q u_.next_hop u_.silent) (by not_reconfig) (by not_sets_host)
+  obtain ⟨runs, host⟩ := rel.snoc (step_hopLost _ q u_.next_hop u_.silent rel.inv.owed.sameWay) (by not_reconfig) (by not_sets_host)
     (.kept rfl hids1 clock)
   have latest : (Whole.wholeAnyIds4 H ipChoices).latest (l ++ [ev]) = (Whole.wholeAnyIds4 H ipChoices).latest l := by
     rw [latest_append, latest_singleton_none _ _ rfl]; simp

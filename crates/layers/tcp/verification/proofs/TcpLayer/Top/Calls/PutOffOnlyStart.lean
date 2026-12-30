@@ -40,7 +40,7 @@ theorem PutOffOnly.start (laws : TcpStorageLaws mem) {config : memory.Config} {a
   obtain ⟨-, -, ⟨count, counted, -⟩, -, -, _, emptied, rfl⟩ := (TcpEffect.Tcp.new_some _ _ _ _ _).mp made
   obtain ⟨counts, rows⟩ := reset_rows_spec laws.rows counted emptied
   rw [installs_eq installed rfl rfl]
-  refine .none_ ⟨count, counts⟩ ⟨fun i row read => ?_, fun _ ⟨_, _, _, lt, _⟩ => absurd lt (Nat.not_lt_zero _)⟩ rfl
+  refine .none_ ⟨count, counts⟩ ⟨fun i row read => ?_, fun _ ⟨_, lt, _⟩ => absurd lt (Nat.not_lt_zero _)⟩ rfl
   have inside : i.val < count.val := lt_of_not_ge fun past =>
     nomatch Library.ok_inj ((laws.rows.2.2.1 _ count i counts past).symm.trans read)
   obtain ⟨_, -, run⟩ := rows i inside row read

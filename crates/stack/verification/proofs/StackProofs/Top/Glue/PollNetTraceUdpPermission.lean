@@ -132,11 +132,11 @@ theorem PublicReached.udpRewritten {next : p.UdpTable} (reached : PublicReached 
   · intro _ here; rw [over] at here; cases here
   · obtain ⟨entry, read, row⟩ := held.2.row id here
     exact ⟨entry.mapSource g, (List.getElem?_map ..).trans (congrArg _ read), slot.2.1.trans row⟩
-  · obtain ⟨lower, ip, tcp, _, crossed, H, below, written, linked, merge, answered⟩ := reached.crossed
+  · obtain ⟨lower, ip, tcp, _, stays, crossed, H, below, written, linked, merge, answered⟩ := reached.crossed
     have through := below.items (items.map PublicUdpHistoryItem.layerEvent)
-      (udpRan_host_items_taken host)
+      (udpRan_host_items_cross host _)
     rw [List.map_map] at through
-    refine ⟨lower, ip, tcp, st'.kept.toKept, _, _, through, (written.kept numbers).quiet (fun item here => by
+    refine ⟨lower, ip, tcp, st'.kept.toKept, stays, _, _, through, (written.kept numbers).quiet (fun item here => by
         obtain ⟨_, at_, rfl⟩ := List.mem_map.mp here
         exact passes _ at_), ?_,
       .second (items.map PublicUdpHistoryItem.layerEvent) merge

@@ -9,9 +9,9 @@ public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.iface_InterfaceOf
+public import FictionetStack.Groups.sockets_SocketSet_Insts_Fictionet_stackUpper_arrive
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_egress_due
 public import FictionetStack.Groups.Stack_impl_last_now
-public import FictionetStack.Groups.Upper
 public import FictionetStack.Groups.Stack_link_took
 public import FictionetStack.Groups.tx_Stack_lookups_stop
 public section

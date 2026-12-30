@@ -52,8 +52,9 @@ pub const AUX_GEN_BIT: u64 = 1 << 63;
 ///
 /// [`SLOTS`] datagrams of `EMTU_R` octets, `EMTU_R` at least 576 and the
 /// link MTU (RFC 1122 section 3.3.2). RFC 9293 section 3.7.1 bounds the MSS TCP offers by what IP
-/// receives and reassembles (`MMS_R`). `usize::MAX` when they do not fit a
-/// `usize`. No stack is made on a link below 68 octets.
+/// receives and reassembles (`MMS_R`). One more place holds a packet that
+/// stays inside the host. `usize::MAX` when they do not fit a `usize`. No
+/// stack is made on a link below 68 octets.
 #[must_use]
 pub const fn reassembly_arena(mtu: usize) -> usize {
     reassembly_bytes(reassembly_data(mtu))
@@ -1029,9 +1030,13 @@ impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
 
     /// Earliest millisecond deadline at which the lower stack (link or IP) has
     /// scheduled work, or `u64::MAX` for never: the earlier of the link's
-    /// and IP's `wake`, as core's chain answers it.
+    /// and IP's `wake`, as core's chain answers it. A message IP owes this
+    /// host itself waits for no neighbor, so it is due at once.
     #[must_use]
     pub fn lower_wake(&self) -> u64 {
+        if self.owes_inside() {
+            return 0;
+        }
         let a = self.link.wake();
         let b = self.ip.wake();
         if a < b { a } else { b }
@@ -1093,7 +1098,7 @@ pub(crate) trait Upper {
 }
 
 /// Whether `record` is an ICMP error for a transport.
-const fn is_error(record: &IpAbove<'_>) -> bool {
+pub(crate) const fn is_error(record: &IpAbove<'_>) -> bool {
     matches!(
         record,
         fictionet_interface_datagrams::Up::Upward(
@@ -1374,11 +1379,11 @@ mod tests {
     fn a_device_mtu_past_what_the_arenas_take_is_refused() {
         assert_eq!(
             (reassembly_arena(1500), message_arena(1500, 16)),
-            (7172, 24_320)
+            (8965, 24_320)
         );
         assert_eq!(
             (reassembly_arena(9000), message_arena(9000, 16)),
-            (40940, 144_384)
+            (51175, 144_384)
         );
         for medium in [LinkMedium::Ethernet, LinkMedium::Ip] {
             for mtu in [68, 576, 1500] {

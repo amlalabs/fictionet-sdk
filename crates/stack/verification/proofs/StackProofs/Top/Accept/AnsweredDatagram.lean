@@ -34,9 +34,12 @@ private theorem u128_octets (a : Std.Array U8 16#usize) : ∃ b, a = core.num.U1
 private theorem wants_datagram {addressing : iface.Addressing} {now number : Nat} {hop : List UInt8}
     (wants : Wants codeOffsets s r g addressing now hop (.datagram number)) :
     ∃ slot x others, x.1 = number ∧ waiting r slot = x :: others ∧
-      ∃ a, GoesFrom s r addressing x.2 a ∧ HasSource s r (ipAddrOf a) := by
+      ∃ a, GoesFrom s r addressing x.2 a ∧ HasSource s r (ipAddrOf a) ∧
+        ¬ StaysHere s r now (ipAddrOf x.2.to_.remote.address) := by
   cases wants with
-  | datagram slot x others first from_ _ => exact ⟨slot, x, others, rfl, first, from_⟩
+  | datagram slot x others first from_ goes =>
+    obtain ⟨a, from_, has⟩ := from_
+    exact ⟨slot, x, others, rfl, first, a, from_, has, (goes a from_ has).leaves⟩
 
 /-- The oldest datagram of a slot before the poll that is the oldest of one after it was put off where the poll had nothing
 more to send. -/
@@ -68,7 +71,7 @@ theorem datagram_left_behind (c : CallRan codeOffsets s n call m next seen entri
     (left : LeftBehind codeOffsets s r g' (recordsSeen seen items) step.addressing (msOf step.now) a (.datagram number)) :
     HopLacks mid.ifaceState.stack a := by
   obtain ⟨_, x, _, rfl, first, -⟩ := wants_datagram left.before
-  obtain ⟨slot, _, others, number, last, _, from_, has⟩ := wants_datagram left.still
+  obtain ⟨slot, _, others, number, last, _, from_, has, leaves⟩ := wants_datagram left.still
   obtain ⟨rfl, path⟩ := waits_at_quiet c at_ first last number
   obtain ⟨family, unnamed⟩ := c.stood.datagramSources.head first
   have named : ¬ Unspecified x.2.source := path.not_limited ∘ unnamed
@@ -76,11 +79,12 @@ theorem datagram_left_behind (c : CallRan codeOffsets s n call m next seen entri
     simp [GoesFrom, named]
   obtain rfl := source.mp from_
   have clock : mid.ifaceState.stack.last_now.val = msOf step.now := by
-    rw [at_.clock.1, ← at_.clock.2, last_now_eq_msOf c.there.lower.maxTime c.there.lower.timeRead, ← c.ran.shown.clock_after]
+    rw [at_.clock, ← at_.clockAfter, last_now_eq_msOf c.there.lower.maxTime c.there.lower.timeRead, ← c.ran.shown.clock_after]
   have sole {hop} (goes : GoesTo s (r.and (recordsSeen seen items)) mid.ifaceState.stack.last_now.val
       (pathOf (ipAddrOf x.2.source) (ipAddrOf x.2.to_.remote.address) 0) hop) : hop = a.toList :=
     left.noOther hop (.datagram slot x others last ⟨_, from_, has⟩ fun _ from_ _ => source.mp from_ ▸ clock ▸ goes)
   have held := has.held named
+  rw [← clock] at leaves
   obtain ⟨view, reads⟩ := IpReads.exists StackDriven.ipMem_laws mid.ifaceState.stack.ip
   obtain ⟨_, reads', routed⟩ := hops view reads
   cases from_ : x.2.source with
@@ -96,7 +100,8 @@ theorem datagram_left_behind (c : CallRan codeOffsets s n call m next seen entri
       have holds := holds4_of_records c.there c.records c.holds reads' held
       obtain ⟨hop, goes⟩ := (path.held4 b d from_ to_ nonzero).2.routed hops _ reads' holds
       rw [from_, to_, ipAddrOf_v4, ipAddrOf_v4] at sole
-      have is_ := sole (by simpa [pathOf, natBytes] using goes4_of_records c.there c.records c.holds reads' holds goes)
+      rw [to_, ipAddrOf_v4] at leaves
+      have is_ := sole (by simpa [pathOf, natBytes] using goes4_of_records c.there c.records c.holds reads' holds goes leaves)
       exact absurd (congrArg List.length is_) (by simp)
   | V6 b =>
     cases to_ : x.2.to_.remote.address with
@@ -112,7 +117,8 @@ theorem datagram_left_behind (c : CallRan codeOffsets s n call m next seen entri
       obtain ⟨missing, -⟩ | ⟨-, hop, goes, lacks, -⟩ := path.six b d from_ to_ nonzero view reads
       · exact (Bool.false_ne_true (missing.symm.trans holds)).elim
       · rw [from_, to_, ipAddrOf_v6, ipAddrOf_v6] at sole
-        have goes := goes6_of_records c.there c.records c.holds reads' b 0 ((routed.next_hop6 _ _).trans goes)
+        rw [to_, ipAddrOf_v6] at leaves
+        have goes := goes6_of_records c.there c.records c.holds reads' b 0 ((routed.next_hop6 _ _).trans goes) leaves
         have is_ := sole (by simpa [pathOf, natBytes] using goes)
         exact ⟨view, b, hop, reads, holds, (sixteen_octets hop).symm.trans is_, lacks⟩
 

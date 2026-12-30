@@ -17,6 +17,8 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
+variable {apart : Prop}
+
 variable {im : IpMemory}
 
 private theorem arrive_parameters
@@ -38,8 +40,8 @@ private theorem arrive_parameters
 theorem ipNativeUnifiedRel_notice_parameters_quiet
     {c₀ e4₀ g4 g6 six₀ ctor l₀ s l h}
     (now : U64) (p_ : fictionet_interface_packets.LinkParameters)
-    (rel : IpQuietFrom (IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h) :
-    IpNativeUnifiedArrivesQuiet c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now (.Parameters p_) := by
+    (rel : IpQuietFrom apart (IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h) :
+    IpNativeUnifiedArrivesQuiet apart c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now (.Parameters p_) := by
   obtain ⟨⟨c, e4, e6, r4, r6, st, atSt⟩, htail⟩ := rel
   obtain ⟨host, params, hnow1, hsix1, -, -, hredir1, hident1, -, inv1⟩ :=
     ipNativeEvolvedInv_link_parameters atSt.inv p_
@@ -74,8 +76,8 @@ theorem ipNativeUnifiedRel_notice_parameters_quiet
         kept := kept_native_routed_append runs atSt.kept
           rfl rfl .nil .nil
         control := atSt.control.step step
-        left := atSt.left.append (by simp)
-        noRedirect := atSt.noRedirect_after (by rw [hhost]; exact hredir1.trans)
+        passed := atSt.passed.append (by simp [answer])
+        redirects := atSt.redirects_after (by rw [hhost]; exact fun _ => hredir1.symm.trans)
         hops := atSt.hops_step step
         errors := atSt.errors_after (SameFitted.of (IpLayerTop.arrive_reads StackDriven.ipMem_laws (arrive_parameters now p_ params router lower))).limit4_eq
         now_eq := by rw [hnow', IpLayerTop.latest_append, latest_singleton_none _ _ rfl, ← atSt.now_eq, Nat.max_zero]
@@ -103,6 +105,6 @@ theorem ipNativeUnifiedRel_notice_parameters
     (now : U64) (p_ : fictionet_interface_packets.LinkParameters)
     (rel : IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor s l h) :
     IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Parameters p_) :=
-  (ipNativeUnifiedRel_notice_parameters_quiet (l₀ := l) now p_ ⟨rel, .refl⟩).imp (·.1)
+  (ipNativeUnifiedRel_notice_parameters_quiet (apart := True) (l₀ := l) now p_ ⟨rel, .refl⟩).imp (·.1)
 
 end StackGlue.Poll

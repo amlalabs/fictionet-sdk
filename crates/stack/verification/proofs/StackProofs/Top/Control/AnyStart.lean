@@ -24,6 +24,13 @@ theorem ControlRun.any_start {st : IpEvolvedState}
   | nil made => exact .nil (ipEvolvedStart_any made)
   | next _ step explained routed arrived before => exact .next before step explained routed arrived
 
+/-- The explained record is a run of the rules. -/
+theorem ControlRun.runs {st : IpEvolvedState} (run : ControlRun c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ fun _ => True) log st) :
+    IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ log st := by
+  induction run with
+  | nil made => exact .nil made
+  | next _ step _ _ _ ih => exact .snoc ih step
+
 theorem IpBusy.any_start {b : Whole.Below} (busy : IpBusy c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) log b) :
     IpBusy c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ fun _ => True) log b :=
   busy.imp fun _ => .imp_left .any_start

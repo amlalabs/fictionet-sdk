@@ -256,13 +256,15 @@ theorem reasmV6Entries_of_step {zeroOk : FictionetSpec.Ip.Host.Zero → Prop}
   | send4 _ _ _ _ _ _ => obtain ⟨_, _, _, _, _, _, hq'⟩ := hstep; rw [hq']; exact hinv6
   | send6 _ _ _ _ => obtain ⟨_, _, _, _, _, _, _, _, hq'⟩ := hstep; rw [hq']; exact hinv6
   | out _ _ =>
-    obtain ⟨_, _, _, _, _, _, _, hq'⟩ := hstep
+    obtain ⟨_, _, _, _, _, _, _, _, hq'⟩ := hstep
     have hqr : q'.reasm = q.reasm := by
-      split_ifs at hq' <;> [rw [hq']; (obtain ⟨_, _, _, hq''⟩ := hq'; rw [hq''])]
+      split at hq'
+      · rw [hq']
+      · obtain ⟨_, _, _, rfl⟩ := hq'; rfl
     rw [hqr]; exact hinv6
   | outUnsent _ _ => obtain ⟨_, _, _, hq'⟩ := hstep; rw [hq']; exact hinv6
   | outTooBig _ _ => obtain ⟨_, _, _, _, hq'⟩ := hstep; rw [hq']; exact hinv6
-  | linkUnreachable _ _ => obtain ⟨_, _, hq'⟩ := hstep; rw [hq']; exact hinv6
+  | linkUnreachable _ _ => obtain ⟨-, _, -, hq'⟩ := hstep; rw [hq']; exact hinv6
   | linkMtu _ | linkAddress _ | setAcquiring4 _ => rw [hstep]; exact hinv6
   | setLoopback _ | setAnyIp _ | setGateway4 _ _ => rw [hstep]; exact hinv6
   | setReassemblyTimeout _ _ => rw [FictionetSpec.Ip.Host.Whole.step_setReassemblyTimeout hstep]; exact hinv6

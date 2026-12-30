@@ -103,9 +103,10 @@ theorem path_too_big_deferral {told : fictionet_interface_datagrams.TooBig}
 
 theorem set_any_ip_deferral {any_ip : Bool}
     (ran : Ip.set_any_ip mem ip now any_ip = ok ip') : DeferralKept ip ip' := by
-  walk ran ip'
-  unfold Ip.set_any_ip
-  same_deferral
+  iterate 2 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  rw [IpEffect.ip_unblocked_effect] at ran
+  cases Library.ok_inj ran
+  exact .inr ⟨rfl, rfl⟩
 
 theorem set_acquiring4_deferral {acquiring : Bool}
     (ran : Ip.set_acquiring4 mem ip acquiring = ok ip') : DeferralKept ip ip' := by

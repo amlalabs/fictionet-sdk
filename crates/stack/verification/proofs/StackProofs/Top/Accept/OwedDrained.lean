@@ -1,9 +1,11 @@
 import StackProofs.Top.Accept.OwedTurnStep
 import StackProofs.Top.Accept.RecordedOrder
-import StackProofs.Top.Glue.LowerDrain
+import StackProofs.Top.Glue.BareOwesSettled
 import StackProofs.Top.Glue.PollBareSilent
-import StackProofs.Top.Glue.PollEgressStepsKeep
-import StackProofs.Top.Glue.PollPublicPollJoinDeviceOrderLoop
+import StackProofs.Top.Glue.PollEgressBareLinkKept
+import StackProofs.Top.Glue.PollKept
+import StackProofs.Top.Glue.PollPublicPollJoinDeviceOrderModel
+import StackProofs.Top.Glue.WaitsKept
 
 /-! # A poll on bare IP sends the messages IP owes, in order
 
@@ -20,11 +22,8 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackAccept
 
-variable {im : IpMemory} {D TM UM TE UE B G C O P Q Rows Addr : Type} {rest : List StackBoundary.Frame}
-  {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE P Q Rows Addr}
+variable {im : IpMemory} {D : Type} {rest : List StackBoundary.Frame} {driver : device.Device D}
   {now : time.Instant} {udpEmpty before changed : Bool}
-
-local notation "State" => EgressState lm im D TM UM TE UE B G C O P Q Rows Addr
 
 /-- `calls` are what the device was asked from `dev` to `dev'`. -/
 def Asked (driver : device.Device D) (dev : D) (calls : List (PublicDeviceCall D)) (dev' : D) : Prop :=
@@ -75,66 +74,111 @@ private theorem owed_drain {s s' : stackOn! lm im} {dev dev' : D} {continues : B
     obtain ⟨more, last, order', sends', owes, refused, done⟩ := ih owes
     exact ⟨_, last, .append ⟨_, order⟩ order', sends.append sends', owes, refused.after calls, done⟩
 
-/-- Nothing is owed, and what the device was asked since `dev₀` wrote no ICMPv4 packet. -/
-private def Silent (driver : device.Device D) (dev₀ : D) (s : ifaceOn! lm im) (dev : D) : Prop :=
-  BareOwes [] s.stack ∧ ∃ calls, Asked driver dev₀ calls dev ∧ NoIcmp4 calls
+variable {p : PublicProfile} {start out : p.State}
 
-private theorem silent_kept (dev₀ : D) :
-    EgressPhaseKeep (im := im) (Silent (lm := lm) driver dev₀) true driver now tcp udp where
-  lower_step ran := fun ⟨owes, calls, asked, none_⟩ => by
-    obtain ⟨_, more, left, order, ⟨sent, all, wrote⟩, owes, -⟩ := owed_lower_step owes ran
+/-- Nothing is owed, and what the device was asked since `dev₀` wrote no ICMPv4 packet. -/
+private def Silent (dev₀ : p.D) (s : p.State) : Prop :=
+  BareOwes [] s.ifaceState.stack ∧ ∃ calls, Asked p.driver dev₀ calls s.dev ∧ NoIcmp4 calls
+
+private theorem silent_kept (dev₀ : p.D) : PhaseKept p .Ip LowerRest (Silent dev₀) where
+  rest := lower_rest_kept
+  lower _ _ held ran := by
+    obtain ⟨owes, _, asked, none_⟩ := held
+    obtain ⟨_, _, _, order, ⟨_, all, wrote⟩, owes, -⟩ := owed_lower_step owes ran
     obtain ⟨rfl, rfl⟩ := List.append_eq_nil_iff.mp all.symm
     exact ⟨owes, _, asked.append ⟨_, order⟩, none_.append (List.map_eq_nil_iff.mp wrote)⟩
-  tcp_step ran := fun ⟨owes, calls, asked, none_⟩ => by
-    obtain ⟨owes, _, more, order, quiet⟩ := owed_tcp_step owes ran
-    exact ⟨owes, _, asked.append ⟨_, order⟩, none_.append quiet⟩
-  udp_step ran := fun ⟨owes, calls, asked, none_⟩ => by
-    obtain ⟨owes, _, more, order, quiet⟩ := owed_udp_step owes ran
-    exact ⟨owes, _, asked.append ⟨_, order⟩, none_.append quiet⟩
-  lookups := by
-    rintro _ _ _ ⟨_, _, rfl, heard⟩ ⟨owes, asked⟩
-    exact ⟨⟨owes.link, owes.silent, heard.elim (· ▸ owes.ip) owes.ip.unblocked, nofun⟩, asked⟩
+  tcp here _ held ran := by
+    obtain ⟨owes, _, asked, none_⟩ := held
+    obtain ⟨m, at_, turn⟩ := here
+    obtain rfl := turn.medium.trans (congrArg isIpMediumBool (at_.lower.medium.symm.trans owes.link.medium))
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, there, _, _, _, _, _, _, _, native⟩ :=
+      (public_poll_step_laws p).tcpStep (turn.medium.trans (by rw [at_.lower.medium])) ran m at_ turn.synced turn.ready
+    obtain ⟨_, _, order, quiet⟩ := owed_tcp_step owes ran
+    exact ⟨owes.turned turn.ready.settled native there (tcp_step_bare_link ran) fun keep =>
+        (tcp_step_keeps_ip_property keep _ _ _ _ ran).1,
+      _, asked.append ⟨_, order⟩, none_.append quiet⟩
+  udp here _ held ran := by
+    obtain ⟨owes, _, asked, none_⟩ := held
+    obtain ⟨m, at_, turn⟩ := here
+    obtain rfl := turn.medium.trans (congrArg isIpMediumBool (at_.lower.medium.symm.trans owes.link.medium))
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, there, _, _, _, _, _, _, _, native⟩ :=
+      (public_poll_step_laws p).udpStep (turn.medium.trans (by rw [at_.lower.medium])) ran m at_ turn.synced turn.ready
+    obtain ⟨_, _, order, quiet⟩ := owed_udp_step owes ran
+    exact ⟨owes.turned turn.ready.settled native there (udp_step_bare_link ran) fun keep =>
+        (udp_step_keeps_ip_property keep _ _ _ _ ran).1,
+      _, asked.append ⟨_, order⟩, none_.append quiet⟩
+  withTcp held _ := held
+  inside here held run := ⟨held.1.settles here nofun run, by cases run; exact held.2⟩
+  pulled held _ := held
 
-private theorem silent_pulled {s s' : ifaceOn! lm im} {set set' : sockets.SocketSet TM UM TE B G C O UE P Q Rows Addr}
-    {quiet : Bool} {dev₀ dev : D} (ran : iface.InterfaceOf.pull_phase lm.mem im.mem tcp udp s set = ok (quiet, s', set')) :
-    Silent driver dev₀ s dev → Silent driver dev₀ s' dev := fun ⟨owes, asked⟩ =>
-  have ⟨ip, _, link, silent⟩ := pull_phase_silent owes.link owes.silent ran
-  ⟨⟨link, silent, ip ▸ owes.ip, nofun⟩, asked⟩
+private theorem silent_carried (dev₀ : p.D) :
+    LoopCarries p true now (fun _ => Silent dev₀) (fun _ s => Silent dev₀ s ∧ LowerRest s.ifaceState.stack) where
+  phase _ _ := (silent_kept dev₀).loop rfl
+  ended _ held run := EgressEnd.settle_keeps {
+    lookups := fun turn ⟨owes, asked⟩ => by
+      cases turn with
+      | turn => exact ⟨⟨owes.link, owes.silent, owes.ip, nofun⟩, asked⟩
+      | told _ heard => exact ⟨⟨owes.link, owes.silent, owes.ip.unblocked heard, nofun⟩, asked⟩
+    textWaits := fun _ held => held
+    runTimers := fun _ held => held } run held
+  again _ held pulled :=
+    have ⟨ip, _, link, silent⟩ := pull_phase_silent held.1.link held.1.silent pulled
+    ⟨⟨link, silent, ip ▸ held.1.ip, nofun⟩, held.2⟩
 
-private theorem owed_loop_on {start out : State}
-    (run : EgressLoopRun driver now tcp udp true udpEmpty start out before changed)
-    (owes : BareOwes rest start.ifaceState.stack) :
-    ∃ calls left, Asked driver start.dev calls out.dev ∧ SendsOwed rest calls left ∧ RefusedNext calls left := by
-  obtain ⟨tcpIdle, mid, resume, -, ⟨_, _, _, blocking, settled⟩, tail⟩ := run
-  have device := EgressEnd.settle_dev settled
-  cases blocking with
-  | full lower _ =>
-    obtain rfl := EgressEnd.full_stops settled
-    cases tail
-    rw [device]
-    obtain ⟨calls, left, asked, sends, -, refused, -⟩ := owed_drain lower owes
-    exact ⟨calls, left, asked, sends, refused⟩
-  | @ready _ _ dev _ _ _ _ lower turns =>
-    obtain ⟨calls, left, asked, sends, owes, -, done⟩ := owed_drain lower owes
+/-- The first phase: a device that refuses a length ends the loop, or all is sent and what follows writes no ICMPv4 packet. -/
+private theorem owed_phase {tcpIdle resume noFull : Bool}
+    (phase : EgressPhaseAnswered p.driver now p.tcp p.udp true udpEmpty tcpIdle start before out changed resume noFull)
+    (here : PublicLoopState p true start) (owes : BareOwes rest start.ifaceState.stack)
+    (goes : ∀ f ∈ rest, ToNeighbour start.ifaceState.stack.ip.host f) :
+    (resume = false ∧ ∃ calls left, Asked p.driver start.dev calls out.dev ∧ SendsOwed rest calls left ∧ RefusedNext calls left) ∨
+      ∃ calls dev, Asked p.driver start.dev calls dev ∧ SendsOwed rest calls [] ∧ PublicLoopState p true out ∧ Silent dev out := by
+  have laws := public_poll_step_laws p
+  cases phase with
+  | full inside lower settled =>
+    obtain ⟨calls, left, asked, sends, -, refused, -⟩ := owed_drain lower (owes.settles here goes inside)
+    rw [EgressEnd.settle_dev settled]
+    exact .inl ⟨rfl, calls, left, by cases inside; exact asked, sends, refused⟩
+  | ready inside lower turns settled =>
+    have begun := here.inside laws inside
+    obtain ⟨calls, left, asked, sends, owes, -, done⟩ := owed_drain lower (owes.settles here goes inside)
     cases done rfl
-    have ⟨more, asked', none_⟩ : ∃ calls, Asked driver dev calls out.dev ∧ NoIcmp4 calls := by
-      have kept := silent_kept (lm := lm) (im := im) (driver := driver) (now := now) (tcp := tcp) (udp := udp) dev
-      have first := kept.lookups (EgressEnd.settle_iface settled) (kept.rounds turns ⟨owes, [], ⟨_, .done _⟩, rfl⟩)
-      rw [← device] at first
-      cases resume with
-      | false => cases tail; exact first.2
-      | true => rcases kept.resume silent_pulled tail first with silent | ⟨_, _, silent, -, -⟩ <;> exact silent.2
-    exact ⟨_, [], asked.append asked', sends.append ⟨[], rfl, by rw [none_]; rfl⟩, .inl rfl⟩
+    obtain ⟨there, silent, -⟩ := rounds_kept laws ((silent_carried _).phase udpEmpty tcpIdle) turns (begun.drained laws lower)
+      ⟨⟨owes, [], ⟨_, .done _⟩, rfl⟩, drained_rests lower_rest_kept laws lower rfl begun⟩
+    exact .inr ⟨calls, _, by cases inside; exact asked, sends, there.settle laws settled,
+      (silent_carried (now := now) _).ended (tcpIdle := tcpIdle) there silent settled⟩
+
+private theorem owed_loop_on (run : EgressLoopRun p.driver now p.tcp p.udp true udpEmpty start out before changed)
+    (here : PublicLoopState p true start) (owes : BareOwes rest start.ifaceState.stack)
+    (goes : ∀ f ∈ rest, ToNeighbour start.ifaceState.stack.ip.host f) :
+    ∃ calls left, Asked p.driver start.dev calls out.dev ∧ SendsOwed rest calls left ∧ RefusedNext calls left := by
+  have finish {calls dev} (asked : Asked p.driver start.dev calls dev) (sends : SendsOwed rest calls []) (silent : Silent dev out) :
+      ∃ calls left, Asked p.driver start.dev calls out.dev ∧ SendsOwed rest calls left ∧ RefusedNext calls left :=
+    have ⟨_, _, asked', none_⟩ := silent
+    ⟨_, [], asked.append asked', sends.append ⟨[], rfl, by rw [none_]; rfl⟩, .inl rfl⟩
+  obtain ⟨_, answered, _⟩ := egress_loop_answered run
+  cases answered with
+  | once _ phase =>
+    obtain ⟨-, ends⟩ | ⟨_, _, asked, sends, -, silent⟩ := owed_phase phase here.begun owes goes
+    · exact ends
+    · exact finish asked sends silent
+  | resumed _ phase tail =>
+    obtain ⟨no, -⟩ | ⟨_, dev, asked, sends, there, silent⟩ := owed_phase phase here.begun owes goes
+    · cases no
+    · exact finish asked sends (tail.keeps (public_poll_step_laws p) (silent_carried dev) there silent).2.1
 
 /-- **The egress loop on bare IP**, for the entries that the recording device leaves. -/
-theorem owed_loop {start out : State} (run : EgressLoopRun driver now tcp udp true udpEmpty start out before changed)
-    (owes : BareOwes rest start.ifaceState.stack) :
-    ∃ entries calls, PublicDeviceOrder driver start.dev entries calls out.dev ∧
-      (∀ l, EgressLoopRun (recordingDevice driver) now tcp udp true udpEmpty (start.recorded l)
+theorem owed_loop {m : PublicModel p} (run : EgressLoopRun p.driver now p.tcp p.udp true udpEmpty start out before changed)
+    (reached : PublicPollAt p start m) (synced : PublicSynced p start m) (owes : BareOwes rest start.ifaceState.stack)
+    (goes : ∀ f ∈ rest, ToNeighbour start.ifaceState.stack.ip.host f) :
+    ∃ entries calls, PublicDeviceOrder p.driver start.dev entries calls out.dev ∧
+      (∀ l, EgressLoopRun (recordingDevice p.driver) now p.tcp p.udp true udpEmpty (start.recorded l)
         (out.recorded (l ++ entries)) before changed) ∧
       ∃ left, SendsOwed rest calls left ∧ RefusedNext calls left := by
   obtain ⟨entries, _, _, -, again⟩ := egress_loop_recorded run
-  obtain ⟨calls, left, ⟨_, order⟩, ⟨sent, all, wrote⟩, refused⟩ := owed_loop_on (again []) owes
+  have here : PublicLoopState p.recording true (start.recorded []) :=
+    ⟨m.recording, reached.recording [], synced, congrArg isIpMediumBool (owes.link.medium.symm.trans reached.lower.medium)⟩
+  obtain ⟨calls, left, ⟨_, order⟩, ⟨sent, all, wrote⟩, refused⟩ :=
+    owed_loop_on (p := p.recording) (start := start.recorded []) (again []) here owes goes
   obtain ⟨_, plain, same, order, -, writes, refusals⟩ := recorded_order order
   cases same
   exact ⟨entries, plain, order, again, left, ⟨sent, all, writes ▸ wrote⟩,

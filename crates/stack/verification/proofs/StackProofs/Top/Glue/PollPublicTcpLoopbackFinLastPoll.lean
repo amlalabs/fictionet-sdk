@@ -51,7 +51,7 @@ theorem bare_ip_loopback_tcp_last_ack_poll
         ok (true, fourth.ifcAfter, ⟨[], none⟩, loopbackPeerFinReceivedSockets fourth.socketsAfter host)) :
     iface.InterfaceOf.poll lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
       fourth.ifcAfter loopbackZeroInstant ⟨[fourth.frame], none⟩ fourth.socketsAfter =
-        ok (.SocketStateChanged, fourth.ifcAfter, ⟨[], none⟩,
+        ok (.SocketStateChanged, { fourth.ifcAfter with local_turns := 0#u8 }, ⟨[], none⟩,
           loopbackLastAckPolledSockets fourth.socketsAfter closed receiver extra flows) := by
   have pull := (bare_ip_loopback_tcp_last_ack_pull fourth closed flows entry entryAt fourth.hostClock
     report clientReports (fun row found => (spareQuiet row found).1) udpErr udpCount receive).2.1
@@ -93,7 +93,7 @@ theorem bare_ip_loopback_tcp_last_ack_poll
     have h := bare_ip_loopback_pull_phase_quiet fourth.ifcAfter (tableClocked fourth.socketsAfter 0#u64) fourth.quiet
       fourth.reports udpErr udpCount
     rwa [hEq] at h
-  exact bare_ip_loopback_poll_synced fourth.ifcAfter fourth.ifcAfter fourth.ifcAfter fourth.ifcAfter
+  exact bare_ip_loopback_poll_synced fourth.ifcAfter fourth.ifcAfter fourth.ifcAfter _
     ⟨[fourth.frame], none⟩ ⟨[], none⟩ ⟨[], none⟩ fourth.socketsAfter _ received pulled _
     true true .SocketStateChanged fourth.quiet fourth.now fourth.changed fourth.config fourth.hostMicros prePull
         receive pull quiet

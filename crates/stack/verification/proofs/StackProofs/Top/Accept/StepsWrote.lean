@@ -52,7 +52,7 @@ theorem row_of_writing {rows : List (PublicStepRow p)} {by_ : IpStepKind p.Trans
   obtain ⟨_, listed, is⟩ := List.mem_flatMap.mp writing
   obtain ⟨row, inside, rfl⟩ := List.mem_map.mp listed
   obtain ⟨_, among, rfl⟩ := List.mem_map.mp is
-  exact ⟨row, inside, rfl, (List.mem_filter.mp among).1⟩
+  exact ⟨row, inside, rfl, (List.mem_filter.mp (List.mem_filter.mp among).1).1⟩
 
 /-- The rows of a call are of states that a trace reached, after a first part of what the call saw, and a row saw what
 follows it. -/
@@ -61,7 +61,7 @@ theorem rows_stand {rows : List (PublicStepRow p)} (models : PublicStepRows p ro
       row.before.Follows during row.after := by
   induction models with
   | done => exact fun _ no => nomatch no
-  | step follows made stands _ _ _ _ ih =>
+  | step follows made stands _ _ _ _ _ _ ih =>
     intro row inside
     rcases List.mem_cons.mp inside with rfl | later
     · exact ⟨stands, _, _, by rw [← List.append_assoc]; exact List.prefix_append .., follows, made⟩

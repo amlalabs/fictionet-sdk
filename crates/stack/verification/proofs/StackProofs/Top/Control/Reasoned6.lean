@@ -22,25 +22,25 @@ variable {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRoutedEv}
 theorem Covered6.silent {ev : Whole.Ev} {p : List UInt8} {q : Whole.State} {address : TakenAddress}
     (covered : Covered6 c₀ ev p)
     (lost : ∃ group, ev = .recv6 p group .none ∨ ∃ k, ev = .completeReasm6 k p group .none)
-    (small : SmallSlot6 (hostConfigTaking (st.hostConfig c₀) address) q p) :
-    Silent6 (hostConfigTaking (st.hostConfig c₀) address) q p := by
+    (small : SmallSlot6 (e.seen (hostConfigTaking (st.hostConfig c₀) address)) q p) :
+    Silent6 (e.seen (hostConfigTaking (st.hostConfig c₀) address)) q p := by
   obtain ⟨narrow, group, position, field, walk, queueable, long⟩ := small
-  have same : walked (hostConfigTaking (st.hostConfig c₀) address) p =
+  have same : walked (e.seen (hostConfigTaking (st.hostConfig c₀) address)) p =
       walked (Hosted.host ⟨c₀, [], ⟨[], []⟩, [], [], [], []⟩) p := by
-    rw [walked, walked, walkFrom_same (cfg := hostConfigTaking (st.hostConfig c₀) address)
-      (other := Hosted.host ⟨c₀, [], ⟨[], []⟩, [], [], [], []⟩) rfl rfl]
+    rw [walked, walked, walkFrom_same (cfg := e.seen (hostConfigTaking (st.hostConfig c₀) address))
+      (other := Hosted.host ⟨c₀, [], ⟨[], []⟩, [], [], [], []⟩) (by cases e <;> rfl) (by cases e <;> rfl)]
   refine .inr (.inr ⟨position, field, walk, queueable, ?_⟩)
-  rcases covered lost narrow group position field (same.symm.trans walk) with empty | far | past
+  rcases covered lost (by cases e <;> exact narrow) group position field (same.symm.trans walk) with empty | far | past
   · exact .inl empty
   · exact .inr (.inl far)
   · exact .inr (.inr ⟨long, past⟩)
 
 /-- **A step with IP's reason, about no refused datagram, is a judged step.** -/
-theorem JudgedStep.of_reasoned (one : ReasonedStep c₀ st e st') (untold : ipNativeRoutedAbove c₀ e = []) :
-    JudgedStep c₀ st e st' := by
+theorem JudgedStep.of_reasoned (one : ReasonedStep c₀ st e st') (untold : ipNativeRoutedAbove c₀ e = [])
+    (whole : e.partInside = false) (unset : e.settingClock = none) : JudgedStep c₀ st e st' := by
   refine ⟨one.1, fun known log =>
     have told := explained_of_reasoned (errors4 log) one untold
-    ⟨told.1, told.2, ?_, answered4_of_reasoned one, .none one.1 (by simp [untold]), ?_⟩⟩
+    ⟨told.1, told.2, ?_, answered4_of_reasoned one, .none one.1 (by simp [untold]), ?_, whole, fun _ is_ => nomatch unset.symm.trans is_⟩⟩
   swap
   · cases quiet : e.leavesRoute with
     | false => rfl
@@ -52,6 +52,7 @@ theorem JudgedStep.of_reasoned (one : ReasonedStep c₀ st e st') (untold : ipNa
       | _ => cases quiet
   obtain ⟨-, reason, -⟩ := one
   unfold Arrived
+  rw [← seen_eq_seenBy]
   rw [answerable6_tried]
   cases is_ : wholeEvent e with
   | none => trivial
@@ -67,7 +68,7 @@ theorem JudgedStep.of_reasoned (one : ReasonedStep c₀ st e st') (untold : ipNa
       cases out with
       | none => exact reason.elim id ((known _ p is_ rfl).silent ⟨group, .inr ⟨k, rfl⟩⟩)
       | _ => exact reason
-    | expireReasm6 => trivial
+    | expireReasm4 | expireReasm6 => trivial
     | reject6 _ _ _ _ owe | completeReasmReject6 _ _ _ _ _ owe =>
       cases owe with
       | none => exact reason.1

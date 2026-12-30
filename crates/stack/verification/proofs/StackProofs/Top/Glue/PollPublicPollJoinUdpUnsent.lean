@@ -67,7 +67,8 @@ theorem UdpCarried.unsent {u : UdpState} (storage : UdpStorageLaws mem) (sendFac
     have error : u'.send_error = some why := by rw [write.frame]
     have owedRow : u'.send_error_at = u.chosen := by rw [write.frame]
     refine ⟨after, _, _, next', some id, rfl, rfl, rfl, publicLayerLog_sends _,
-      fun {old l crossed} _ crossing => crossing.layer [.down (.request unit.requested), .unsent why] (by simp),
+      fun {old l crossed} _ crossing => crossing.layer [.down (.request unit.requested), .unsent why]
+          (by simp [PublicUdpHistoryItem.layerEvent]),
       .nil, ⟨by rw [List.append_nil]; exact left.slot carried.ledger, ⟨by rw [error]; rfl, fun j some_ => ?_⟩, ?_,
         udpRunRefused q (earlier ++ later) why, earlier ++ later, ?_, aligned⟩, left.ledgerKept,
       by simp [(publicLayerLog_model _).1, udpRetriedItems, PublicUdpHistoryItem.layerEvent, UdpUserEvent]⟩

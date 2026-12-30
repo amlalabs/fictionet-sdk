@@ -1,156 +1,70 @@
-import IpLayer.Top.ArriveRedirect4
-import IpLayer.Top.Held4
-import IpLayer.Top.ReasmKept
-import IpLayer.Top.SettersKept
-import LinkLayer.Top.BareArrive
-import StackProofs.Top.Accept.MessagesCount
-import StackProofs.Top.Glue.IpSameReading
-import StackProofs.Top.Glue.PollEntryRoutesFactor
-import StackProofs.Top.Glue.PollIpNoWaitKept
-import StackProofs.Top.Glue.PollNativePublicConfigureRedirect
-import StackProofs.Top.Glue.PollPublicReachedSettingsAddressLimitConfigure
-import StackProofs.Top.Glue.PollPublicReachedSettingsIpFrames
+import StackProofs.Top.Accept.MessagesWire
+import StackProofs.Top.Glue.PollDeadlineIp
+import StackProofs.Top.Glue.PollNetTraceLinkIpv4
 
-/-! # What the frames that came tell of the state of IP
+/-! # What the frames that came brought to IP
 
-On bare IP, while no fragment comes: IP counts at most one error for each frame that is no Echo Request, the Redirect in
-force came in one of the frames, no IPv4 reassembly is open, and IP waits for nothing (`frames_tell`). -/
+On bare IP, while no fragment comes, the Redirect in force came in one of the frames (`PublicReached.redirect_came`), and
+no IPv4 reassembly is open (`PublicReached.closed4`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
-open _root_.Ip.Calls (IpMemory)
-open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerTop IpLayerMoves
-open FictionetSpec.Ip.Host
-open StackEffect.Tx (ipMem)
-open StackGlue.Poll
+open IpLayerHost IpLayerTop
+open FictionetSpec.Ip FictionetSpec.Ip.Host
+open RfcFormIpReading (ipWire)
+open StackGlue.Poll PublicObservation
 
 set_option autoImplicit false
 
-variable {lm : _root_.Link.Calls.LinkMemory}
-
 namespace StackAccept
-
-variable {im : IpMemory} {TM UM TE UE B G C O U P Rows Addr : Type}
-  {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
 /-- The packet `f` is an ICMP Redirect that quotes a packet for `dst`. -/
 def RedirectTo (f : List U8) (dst : Nat) : Prop :=
   octet f 9 = 1 ∧ octet f (octet f 0 % 16 * 4) = 5 ∧ long f (octet f 0 % 16 * 4 + 24) = dst
 
-/-- The Redirect in force on IP came in one of the packets `read`, and no IPv4 reassembly is open. -/
-structure Brought (read : List (List U8)) (ip : StackEffect.StackIp im) : Prop where
-  redirect : ∀ r, redirOf ip.host = some r → ∃ f ∈ read, RedirectTo f r.2.1.val
-  slots : ∀ i, ¬ SlotOf (ipMem im) ip.reasm.slots i .V4
+variable {p : PublicProfile} {state : p.State} {m next : PublicModel p} {read : List (List U8)}
 
-variable {read : List (List U8)}
+/-- A frame Link took by the end of a step came before it, or the device gave it in the step. -/
+theorem _root_.StackGlue.Poll.PublicModel.Follows.came {seen : List (PublicObservation p)} (follows : m.Follows seen next)
+    (frames : linkDeviceFrames (links seen) = deviceLinkFrames seen) {frame} (there : .below frame ∈ next.linkEvents) :
+    .below frame ∈ m.linkEvents ∨ ∃ f, .received f ∈ device seen ∧ f.val = frame.bytes.val := by
+  refine (List.mem_append.mp (follows.linkEvents ▸ there)).imp_right fun new => ?_
+  have given : .received frame.bytes.val ∈ deviceLinkFrames seen := frames ▸ List.mem_filterMap.mpr ⟨_, new, rfl⟩
+  obtain ⟨event, here, is⟩ := List.mem_filterMap.mp given
+  cases event with
+  | received f => exact ⟨f, List.mem_filterMap.mpr ⟨_, here, rfl⟩, by simpa using is⟩
+  | _ => cases is
 
-theorem Brought.step {a b : StackEffect.StackIp im} (redirect : redirOf b.host = redirOf a.host ∨ redirOf b.host = none)
-    (slots : ∀ i, SlotOf (ipMem im) b.reasm.slots i .V4 → SlotOf (ipMem im) a.reasm.slots i .V4) :
-    IpKept (Brought read) a b := fun held =>
-  ⟨fun r is => redirect.elim (fun same => held.redirect r (same ▸ is)) fun none_ => (Option.some_ne_none r (is.symm.trans none_)).elim,
-    fun i there => held.slots i (slots i there)⟩
+/-- An IPv4 packet that IP took on bare IP is one of the frames. -/
+private theorem PublicReached.packet_came (reached : PublicReached p state m) (bare : m.base.medium = .Ip)
+    (came : ∀ frame, .below frame ∈ m.linkEvents → frame.bytes.val ∈ read)
+    (kept : m.ipLog.flatMap (ipNativeRoutedBelow m.base.ipCfg) = Machines.Calls.tookBelow RfcFormIpReading.ipReading [] m.ipEvents)
+    {packet link} (took : .input (.ipv4 packet link) ∈ m.ipLog.flatMap (ipNativeRoutedBelow m.base.ipCfg)) :
+    ∃ f ∈ read, packet = ipWire f := by
+  rw [kept] at took
+  obtain ⟨_, _, there, rfl⟩ := mem_tookBelow_ipv4 [] _ took
+  obtain ⟨frame, taken, is⟩ := PublicReached.bare_ipv4_came reached bare there
+  exact ⟨_, came frame taken, by rw [is]⟩
 
-private theorem Brought.still {a b : StackEffect.StackIp im} (host : held4 b.host = held4 a.host)
-    (reasm : b.reasm = a.reasm) : IpKept (Brought read) a b := .step (.inl (congrArg Prod.snd host)) fun _ => by rw [reasm]; exact id
+theorem PublicReached.redirect_came (reached : PublicReached p state m) (bare : m.base.medium = .Ip)
+    (came : ∀ frame, .below frame ∈ m.linkEvents → frame.bytes.val ∈ read) (whole : ∀ f ∈ read, word f 6 % 16384 = 0)
+    {r : U32 × U32 × U8 × U32} (is : redirOf state.ifaceState.stack.ip.host = some r) : ∃ f ∈ read, RedirectTo f r.2.1.val := by
+  obtain ⟨⟨_, _, _, _, _, _, at_⟩, -⟩ := reached.ipRel
+  obtain ⟨_, _, took, brings⟩ := at_.redirects.came r is
+  obtain ⟨f, there, rfl⟩ := PublicReached.packet_came reached bare came at_.kept.below took
+  obtain ⟨⟨icmp, type⟩, quotes⟩ := brings (whole_ipWire (whole f there))
+  simp only [v4Protocol, v4HeaderLen, v4Ihl, byteAt_ipWire, be32_ipWire] at icmp type quotes
+  exact ⟨f, there, icmp, type, quotes.symm⟩
 
-/-- Only an arrival brings a Redirect or opens a reassembly. -/
-theorem brought_quiet (read : List (List U8)) : IpAnswerKeeper (im := im) (Brought read) where
-  notice {_ _ _ below _} up ran := by
-    cases below with
-    | Packet => exact up.elim
-    | _ =>
-      exact .step (arrive_redirect4 StackDriven.ipMem_laws ran)
-        fun _ here => (arrive_slots4 StackDriven.ipMem_laws ran here).resolve_right id
-  unblocked ran := by cases Library.ok_inj ((IpEffect.ip_unblocked_effect (ipMem im) _).symm.trans ran); exact .still rfl rfl
-  lower_progress ran := by
-    rcases IpEffect.ip_lower_progress_effect (ipMem im) _ with same | same <;> cases Library.ok_inj (same.symm.trans ran) <;>
-      exact .still rfl rfl
-  set_acquiring4 ran := have ⟨host, reasm, _⟩ := set_acquiring4_kept ran; .still host reasm
-  emit ran := .still (emit_held4 ran) (emit_reasm ran)
-  unsent {_ _ now why} ran := .still (unsent_held4 (now := now) (why := why) ran) (unsent_reasm (now := now) (why := why) ran)
-  want ran := .still (want_held4 ran) (want_reasm ran)
-  wrap ran := .still (wrap_held4 ran) (wrap_reasm ran)
-  prepare ran := .step (.inl (congrArg Prod.snd (prepare_held4 StackDriven.ipMem_laws ran)))
-    fun _ => prepare_slots4 StackDriven.ipMem_laws ran
-  expire ran := .step (.inl (congrArg Prod.snd (expire_held4 StackDriven.ipMem_laws ran)))
-    fun _ => expire_slots4 StackDriven.ipMem_laws ran
-  path_too_big ran := .still (path_too_big_held4 ran) (path_too_big_reasm ran)
-  take_failed_v6 ran := by cases Library.ok_inj ((IpEffect.ip_take_failed_v6_effect (ipMem im) _).symm.trans ran); exact .still rfl rfl
-  path_mtu_clock ran := .still (path_mtu_clock_held4 ran) rfl
-  refused ran := .still (refused_held4 ran) (refused_reasm ran)
-  release ran := .step (.inl (congrArg Prod.snd (release_held4 ran))) fun _ => release_slots4 StackDriven.ipMem_laws ran
+theorem PublicReached.closed4 (reached : PublicReached p state m) (bare : m.base.medium = .Ip)
+    (came : ∀ frame, .below frame ∈ m.linkEvents → frame.bytes.val ∈ read) (whole : ∀ f ∈ read, word f 6 % 16384 = 0)
+    {c e4 e6 r4 r6 st} (at_ : IpNativeUnifiedAt m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart c e4 e6 r4 r6
+      state.ifaceState.stack.ip m.ipLog m.ipEvents st) : ∀ k r, (k, r) ∈ st.q.reasm → ¬ ∃ s d pr i, k = .v4 s d pr i := by
+  intro k r held v4
+  obtain ⟨-, -, _, _, took, part⟩ := ipNativeRoutedRuns_began4_below at_.runsInit at_.control.crossed.whole k r held v4
+  obtain ⟨f, there, rfl⟩ := PublicReached.packet_came reached bare came at_.kept.below took
+  exact part (whole_ipWire (whole f there))
 
-/-- A configuration may end the Redirect in force, and brings none. -/
-private theorem brought_configure (read : List (List U8)) : ConfigureKeepsIp lm im (Brought read) := by
-  intro before after _ _ _ _ _ applied ran
-  cases applied with
-  | false => rw [(stack_configure_native_refused ran).1]; exact id
-  | true =>
-    obtain ⟨⟨stages⟩, -, kept, -⟩ := stack_configure_factor ran
-    refine .step ?_ fun _ => by rw [kept.1]; exact id
-    cases is : redirOf after.ip.host with
-    | none => exact .inr rfl
-    | some r =>
-      have there := ((stages.returned_redirect_of_original_iff ..).mp ((redirOf_some r).mp is)).1
-      exact .inl ((redirOf_some r).mpr there).symm
-
-/-- A frame that is no fragment opens no reassembly, and a Redirect that it brings is its own. -/
-private theorem frame_brought {s s' : stackOn! lm im} {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {frame : Slice U8}
-    (bare : s.link.medium = .Ip) (whole : word frame.val 6 % 16384 = 0)
-    (ran : Stack.deliver_frame lm.mem im.mem (socketUpper tcp udp) s set frame = ok (s', set')) (held : Brought read s.ip) :
-    Brought (read ++ [frame.val]) s'.ip := by
-  refine deliver_frame_keeps_ip_property (brought_quiet _) _ (fun {packet _ _ _} up arrives => ?_) ran
-    ⟨fun r is => (held.redirect r is).imp fun _ => And.imp_left (List.mem_append_left _), held.slots⟩
-  have upEq := (Library.ok_pair_inj ((LinkLayerTop.bare_arrive_eq _ bare _ _).symm.trans up)).1
-  dsimp only at upEq
-  have kind : (∃ cast, packet = .Packet (.Ipv4 frame cast)) ∨ ∃ group, packet = .Packet (.Ipv6 frame group) := by
-    split at upEq
-    · cases hhead : frame.val.head? with
-      | none => rw [hhead] at upEq; cases upEq
-      | some first =>
-        rw [hhead] at upEq
-        dsimp only at upEq
-        split at upEq
-        · cases upEq; exact .inl ⟨_, rfl⟩
-        · split at upEq
-          · cases upEq; exact .inr ⟨_, rfl⟩
-          · cases upEq
-    · cases upEq
-  have slots := fun i => arrive_slots4 StackDriven.ipMem_laws arrives (i := i)
-  rcases kind with ⟨_, rfl⟩ | ⟨_, rfl⟩
-  · have redir := kept_of (arrive_ipv4_redirect4 StackDriven.ipMem_laws arrives (whole_ipWire whole))
-    dsimp only [ipHostView, tablesView] at redir
-    refine fun there => ⟨fun r is => ?_, fun i here => there.slots i ((slots i here).resolve_right (not_not_intro (whole_ipWire whole)))⟩
-    rcases redir with same | brought
-    · exact there.redirect r (same ▸ is)
-    · obtain ⟨icmp, type, quotes⟩ := brought r is
-      simp only [FictionetSpec.Ip.v4Protocol, FictionetSpec.Ip.v4HeaderLen, FictionetSpec.Ip.v4Ihl,
-        byteAt_ipWire, be32_ipWire] at quotes icmp type
-      exact ⟨_, List.mem_append_right _ (List.mem_singleton.mpr rfl), icmp, type, quotes.symm⟩
-  · have redirect := arrive_redirect4 StackDriven.ipMem_laws arrives
-    exact .step (.inl (redirect.resolve_right id)) fun i here => (slots i here).resolve_right id
-
-/-- What the packets `read` tell of IP, if none of them is a fragment. -/
-def FramesTell (read : List (List U8)) (ip : StackEffect.StackIp im) : Prop :=
-  (∀ f ∈ read, word f 6 % 16384 = 0) → ErrorsWithin ip.host.limit4 (read.filter notEcho).length ∧ Brought read ip ∧ NoWait ip
-
-/-- A configuration tells nothing else of IP. -/
-theorem frames_tell_configure (read : List (List U8)) : ConfigureKeepsIp lm im (FramesTell read) :=
-  fun _ _ _ _ _ _ _ _ ran held whole =>
-    ⟨by rw [stack_configure_keeps_limit4 ran]; exact (held whole).1, brought_configure read _ _ _ _ _ _ _ _ ran (held whole).2.1,
-      configure_no_wait _ _ _ _ _ _ _ _ ran (held whole).2.2⟩
-
-theorem frames_tell : IpAlong (lm := lm) (im := im) tcp udp .Ip FramesTell where
-  quiet read := ((quiet_errors _).and ((brought_quiet read).toIpQuietKeeper.and noWaitKeeper.toIpQuietKeeper)).under _
-  frame {read} _ _ _ _ frame bare ran held whole := by
-    have last := whole _ (List.mem_append_right _ (List.mem_singleton.mpr rfl))
-    obtain ⟨errors, brought, waits⟩ := held fun f member => whole f (List.mem_append_left _ member)
-    refine ⟨?_, frame_brought bare last ran brought,
-      deliver_frame_keeps_ip_property noWaitKeeper.toIpAnswerKeeper _ (fun _ => noWaitKeeper.arrive) ran waits⟩
-    rw [List.filter_append, List.length_append]
-    rcases frame_counts bare last ran errors with same | ⟨more, other⟩
-    · exact ⟨same.1, same.2.trans (by omega)⟩
-    · simpa [other] using more
-
-#print axioms frames_tell
+#print axioms PublicReached.redirect_came
+#print axioms PublicReached.closed4
 
 end StackAccept

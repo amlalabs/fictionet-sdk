@@ -33,8 +33,14 @@ structure SetAnyIpPost
   step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.setAnyIp on) q'
   inv : IpInv mem { c with any_ip := on } e4 e6 g4 g6 s' q'
 
-/-- IP's invariant holds after its `any_ip` changes and the ring of owed messages is written again
-with the same messages. -/
+/-- What the messages owed are does not read `any_ip`. -/
+private theorem owedOk_anyIp {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
+    {redir : Option (U32 × U32 × U8 × U32)} {owed : List StackBoundary.Frame} (ok : OwedOk c e4 e6 g4 g6 redir owed) (on : Bool) :
+    OwedOk { c with any_ip := on } e4 e6 g4 g6 redir owed :=
+  ⟨ok.wire, fun f there => legal_hostOf.mp (ok.legal f there), ok.ready⟩
+
+/-- IP's invariant holds after its `any_ip` changes, the ring of owed messages is written again
+with the same messages, and IP waits for nothing. -/
 theorem ipInv_anyIp (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
@@ -43,7 +49,9 @@ theorem ipInv_anyIp (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (count : ring.count = s.host.icmp.count) (size : ring.size = s.host.icmp.size)
     (owes : Owes mem ring q.owed) :
     IpInv mem { c with any_ip := on } e4 e6 g4 g6
-      { s with host := { s.host with config := { c with any_ip := on }, icmp := ring } }
+      { s with
+        host := { s.host with config := { c with any_ip := on }, icmp := ring }
+        deferred_at := core.num.U64.MAX, retry := none }
       { q with anyIp := on } := by
   have ok0 := hinv.cfgOk
   have ok1 : ConfigOk { c with any_ip := on } e4 e6 g4 g6 :=
@@ -52,7 +60,7 @@ theorem ipInv_anyIp (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       addrs6_ok := ok0.addrs6_ok, groups4_ok := ok0.groups4_ok, groups6_ok := ok0.groups6_ok }
   have reasm1 : ReasmInv mem (hostOf { c with any_ip := on } e4 e6 g4 g6) s.reasm q.reasm := hinv.reasm
   obtain rfl := hinv.cfgEq
-  refine inv_frame_cfg hinv [.config, .icmpQueue, .icmpBytes, .icmpStart, .icmpLen] [.anyIp]
+  refine inv_frame_cfg hinv [.config, .icmpQueue, .icmpBytes, .icmpStart, .icmpLen, .deferredAt] [.anyIp]
     (by ip_frame_same [count, size]) (by ip_frame_same) ?_
   ip_frame_rest
   case base.cfgOk => exact ok1
@@ -80,7 +88,7 @@ theorem ipInv_anyIp (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   case base.timeoutHalf => exact hinv.timeoutHalf
   case base.six => exact hinv.six
   case base.addr6 => exact hinv.addr6
-  case base.owedOk => exact hinv.owedOk
+  case base.owedOk => exact owedOk_anyIp hinv.owedOk on
   case base.last4 => exact hinv.last4
   case base.redirGateway => exact hinv.redirGateway
   case base.last6 => exact hinv.last6
@@ -111,7 +119,7 @@ theorem set_any_ip_spec
     IpLayerDropTo.native_revalidate4_answers mem hinv.memLaws set s4 table read4 fits4 tableRead now
       q.owed hinv.owed hinv.icmpCountHalf
   rw [IpLayerOwedKept.recheck4_same mem hinv.memLaws set e4 e6 g4 g6 q.paths hinv.paths read4 fits4 same4
-    hinv.routes4Empty hinv.redirect_routed _ hinv.owed hinv.owedOk held] at owes4
+    hinv.routes4Empty hinv.redirect_routed _ hinv.owed (owedOk_anyIp hinv.owedOk on) held] at owes4
   have v6 : after.v6 = s.host.v6 := by rw [frame4]
   have v6_len : after.v6_len = s.host.v6_len := by rw [frame4]
   have six : after.six = s.host.six := by rw [frame4]
@@ -126,14 +134,14 @@ theorem set_any_ip_spec
   have final : last = { s.host with
       config := { s.host.config with any_ip := on }, icmp := last.icmp } := by
     rw [post.icmp_only, frame4]
-  refine ⟨{ s with host := last }, { q with anyIp := on }, {
+  refine ⟨{ s with host := last, deferred_at := core.num.U64.MAX, retry := none }, { q with anyIp := on }, {
     set_eq := ?_
     clock := by rw [final]
     ident4_eq := by rw [final]
     step := rfl
     inv := ?_ }⟩
   · unfold Ip.set_any_ip
-    rw [run4, bind_ok, post.revalidate_eq, bind_ok]
+    rw [run4, bind_ok, post.revalidate_eq, bind_ok, IpEffect.ip_unblocked_effect]
   · rw [final]
     exact ipInv_anyIp mem hinv on last.icmp (post.count_eq.trans count4) (post.size_eq.trans size4) owes6
 

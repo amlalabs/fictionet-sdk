@@ -1,6 +1,7 @@
 import StackProofs.Effect.Sockets.PullTransports
 import StackProofs.Effect.Sockets.Answers
 import StackProofs.Effect.Sockets.UdpPullAll
+import StackProofs.Top.Glue.InsideSockets
 import StackProofs.Top.Glue.PollConfigGenCount
 import StackProofs.Top.Glue.PollEgressState
 import StackProofs.Top.Glue.PollPublicPollJoinPullPhaseNative
@@ -24,19 +25,12 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-/-- Walks the body of a call: the sockets in everything it answers have the count `g`. A send of a frame gives
-sockets back, and is walked by itself. -/
-local syntax "each_answer " term:max : tactic
+/-- Walks the body of a call: the sockets in everything it answers have the count `g`. -/
+local syntax "each_answer" : tactic
 
-open iface.egress.InterfaceOf in
-local macro_rules | `(tactic| each_answer $g) => `(tactic| repeat' first
+local macro_rules | `(tactic| each_answer) => `(tactic| repeat' first
   | ((with_reducible refine Answers.ok_of ?_); first | rfl | assumption)
   | ((with_reducible refine Answers.pair ?_); intro _ _ same; try subst same)
-  | ((with_reducible refine Answers.bind (P := fun (r : Bool × stackOn! _ _ ×
-        sockets.SocketSet _ _ _ _ _ _ _ _ _ _ _ _ × _) =>
-        r.2.2.1.config_gen = $g) ?_ ?_)
-     focus (first | unfold send_tcp_ip | unfold send_tcp_eth | unfold send_udp_ip | unfold send_udp_eth); each_answer $g; done
-     intro _ _)
   | ((with_reducible refine Answers.bind (Answers.ran _) ?_); intro _ _)
   | split
   | dsimp only)
@@ -89,7 +83,8 @@ theorem sync6_counts {a b : stackOn! lm im} {changed : Bool} (run : Stack.sync6 
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
     exact ⟨stack_copied_config_gen_marked copied, nofun⟩
 
-private theorem set_acquiring4_frame {a b : stackOn! lm im} {active : Bool} (run : Stack.set_acquiring4 lm.mem im.mem a active = ok b) :
+private theorem set_acquiring4_frame {a b : stackOn! lm im} {active : Bool}
+    (run : Stack.set_acquiring4 lm.mem im.mem a active = ok b) :
     ∃ ip, b = { a with ip } := by
   unfold Stack.set_acquiring4 at run
   split at run <;>
@@ -124,7 +119,7 @@ theorem failed_v6_keeps_config_gen {now : U64} {hop : U128} (run : (socketUpper 
   rw [same]
 
 /-- What a frame hands to the sockets leaves the count. -/
-theorem ReceiveUpperRun.keeps_config_gen (run : ReceiveUpperRun (socketUpper tcp udp) ss after) :
+theorem ReceiveUpperRun.keeps_config_gen {tick : U64} (run : ReceiveUpperRun (socketUpper tcp udp) tick ss after) :
     after.config_gen = ss.config_gen := by
   induction run with
   | same => rfl
@@ -134,12 +129,12 @@ theorem ReceiveUpperRun.keeps_config_gen (run : ReceiveUpperRun (socketUpper tcp
     refine Answers.of_run (Q := fun r => r.2.config_gen = _) ?_ run
     unfold sockets.SocketSet.Insts.Fictionet_stackUpper.arrive sockets.upper.SocketSet.arrive_udp
       sockets.upper.SocketSet.arrive_udp_cold
-    each_answer _
+    each_answer
   | learn run =>
     change sockets.SocketSet.Insts.Fictionet_stackUpper.too_big_taken tcp udp _ = _ at run
     refine Answers.of_run (Q := fun r => r.2.config_gen = _) ?_ run
     unfold sockets.SocketSet.Insts.Fictionet_stackUpper.too_big_taken
-    each_answer _
+    each_answer
   | trans _ _ first next => exact next.trans first
 
 theorem pull_transports_keeps_config_gen {now : U64}
@@ -153,24 +148,22 @@ theorem finish_egress_poll_keeps_config_gen {swept : Bool}
     after.config_gen = ss.config_gen := by
   refine Answers.of_run (Q := fun r => r.2.config_gen = _) ?_ run
   unfold sockets.upper.SocketSet.finish_egress_poll
-  each_answer ss.config_gen
+  each_answer
 
 variable {driver : device.Device D} {isIp : Bool} {s s' : ifaceOn! lm im} {now : time.Instant} {dev dev' : D}
   {went : iface.Went}
 
 theorem tcp_step_keeps_config_gen
     (run : iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp s now dev ss = ok (went, s', dev', after)) :
-    after.config_gen = ss.config_gen := by
-  refine Answers.of_run (Q := fun r => r.2.2.2.config_gen = _) ?_ run
-  unfold iface.egress.InterfaceOf.tcp_step
-  each_answer ss.config_gen
+    after.config_gen = ss.config_gen :=
+  have ⟨_, heard⟩ := tcp_step_sockets run
+  heard.keeps_config_gen
 
 theorem udp_step_keeps_config_gen
     (run : iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp s now dev ss = ok (went, s', dev', after)) :
-    after.config_gen = ss.config_gen := by
-  refine Answers.of_run (Q := fun r => r.2.2.2.config_gen = _) ?_ run
-  unfold iface.egress.InterfaceOf.udp_step
-  each_answer ss.config_gen
+    after.config_gen = ss.config_gen :=
+  have ⟨_, heard⟩ := udp_step_sockets run
+  heard.keeps_config_gen
 
 /-- The sockets have the configuration of the stack. -/
 structure SocketsInStep (a : stackOn! lm im) (ss : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr) : Prop where

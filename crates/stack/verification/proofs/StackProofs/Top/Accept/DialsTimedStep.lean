@@ -31,14 +31,14 @@ theorem CallRan.dialsTimed (c : CallRan codeOffsets s n call m next seen entries
       (r.and (recordsSeen seen items)) := by
   intro d (dialled : d ∈ told.dials)
   have clock := (StackAcceptJoin.clocked_of_stands c.stood.with_.standsAt call c.ran.shown).after
-  have by_ : d.now ≤ step.now := (tells.dials.2.2.2 d dialled).elim (fun old => (timed d old).1.trans clock) (·.2.2.1.le)
-  refine ⟨by_, fun x inside e is starts => ?_⟩
+  have by_ := c.stood.with_.dated.after tells clock d dialled
+  intro x inside e is starts
   have entry := inside
   rw [recordOf_and] at inside
   rcases List.mem_append.mp inside with past | now
   · have old := (dial_was_or_new c.stood.with_.reached c.there c.ordered.valid.follows c.stood.with_.records tells
       dialled).resolve_right fun ⟨_, _, none_⟩ => by rw [none_] at past; cases past
-    exact (timed d old).2 x past e is starts
+    exact timed d old x past e is starts
   cases up : call.handsUp with
   | false =>
     obtain ⟨y, t, there, aborted⟩ := (c.saw.onlyAborts up).aborted (Uniq.mem_subLog now)

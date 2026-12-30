@@ -40,7 +40,7 @@ theorem IpEvolvedInv.with_groups {c : Config} {e4 : List Cidr4} {e6 : Addresses6
       g ≠ mld.ALL_NODES ∧ 1280 ≤ c.mtu.val)
     (count : out.host.icmp.count = s.host.icmp.count) (size : out.host.icmp.size = s.host.icmp.size)
     (owes : Owes (ipMem im) out.host.icmp owed)
-    (wire : ∀ f ∈ owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ (byteAt f.bytes 0 / 16 = 4 → IpLayerSend.OwedHeader4 f.bytes)) :
+    (wire : ∀ f ∈ owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ IpLayerSend.OwedHeader f.bytes) :
     IpEvolvedInv c e4 e6 r4 r6 g4' g6' out { q with owed := owed } := by
   rw [kept]
   exact { inv with
@@ -131,12 +131,16 @@ theorem _root_.IpLayerTop.MulticastCall.Tables.octets_fit {call : MulticastCall}
     have := held (List.ne_nil_of_mem (change.1.perm.mem_iff.mpr List.mem_cons_self))
     simp only [octetsFrom, IpLayerMulticast.mldPacket_length]; omega
 
-/-- The message of a group call is no ICMPv4 message. -/
-theorem _root_.IpLayerTop.MulticastCall.owedHeader4 (call : MulticastCall) (addrs4 : List Cidr4) (addrs6 : List Cidr6)
-    (version : byteAt (call.octetsFrom addrs4 addrs6) 0 / 16 = 4) : OwedHeader4 (call.octetsFrom addrs4 addrs6) := by
+/-- The message of a group call is no ICMPv4 message, and one of MLD goes to a group. -/
+theorem _root_.IpLayerTop.MulticastCall.owedHeader (call : MulticastCall) (addrs4 : List Cidr4) (addrs6 : List Cidr6) :
+    OwedHeader (call.octetsFrom addrs4 addrs6) := by
   cases call with
-  | join4 | leave4 => exact fun icmp => by simp [MulticastCall.octetsFrom, IpLayerMulticast.igmpPacket_protocol] at icmp
-  | join6 | leave6 => simp [MulticastCall.octetsFrom, mldPacket, byteAt] at version
+  | join4 | leave4 =>
+    exact ⟨fun _ icmp => by simp [MulticastCall.octetsFrom, IpLayerMulticast.igmpPacket_protocol] at icmp,
+      fun six => by simp [MulticastCall.octetsFrom, IpLayerMulticast.igmpPacket_version] at six⟩
+  | join6 | leave6 =>
+    exact ⟨fun four => by simp [MulticastCall.octetsFrom, mldPacket, byteAt] at four, fun _ => .inr <| by
+      simp [MulticastCall.octetsFrom, mldPacket, multicast6, destination6, slice, byteAt, natBytes, mldAllMldv2Routers]⟩
 
 theorem IpEvolvedInv.multicastReady {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
@@ -201,7 +205,7 @@ theorem IpEvolvedAt.group_step {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : A
           ok.2.2.1 (by rw [same]; exact IpLayerMulticast.mld_all_nodes_bv), by rw [mtu]; exact ok.1⟩)
       count size ready.owes (fun f inside => by
         have old : ∀ f ∈ st.q.owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧
-          (byteAt f.bytes 0 / 16 = 4 → IpLayerSend.OwedHeader4 f.bytes) := atSt.inv.owedWire
+          IpLayerSend.OwedHeader f.bytes := atSt.inv.owedWire
         rcases List.mem_append.mp inside with was | added
         · exact old f was
         · split at added
@@ -211,7 +215,7 @@ theorem IpEvolvedAt.group_step {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : A
               (by have := atSt.inv.cfgOk.mtu_ge; rw [← mtu]; split at this <;> omega) (fun some => by
                 obtain ⟨g, inside⟩ := List.exists_mem_of_ne_nil _ some
                 rw [← mtu]; exact (atSt.inv.cfgOk.groups6_ok g inside).2.2.2) st.addrs4 change.addrs6
-              |>.trans (by rw [mtu]), rfl, change.call.owedHeader4 _ _⟩
+              |>.trans (by rw [mtu]), rfl, change.call.owedHeader _ _⟩
           · cases added)
   obtain ⟨runs, history, latest⟩ := atSt.kept_setting (ev := .group change)
     (st' := change.state st) ⟨tables, by rw [atSt.inv.six.held, ← live6]; rfl,
@@ -229,11 +233,12 @@ theorem IpEvolvedInv.with_any_ip {c : Config} {e4 : List Cidr4} {e6 : Addresses6
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s out : StackDriven.IpState im} {q : Whole.State} {owed : List StackBoundary.Frame} {on : Bool}
     (inv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
-    (kept : out = { s with host := { s.host with
-      config := { s.host.config with any_ip := on }, icmp := out.host.icmp } })
+    (kept : out = { s with
+      host := { s.host with config := { s.host.config with any_ip := on }, icmp := out.host.icmp }
+      deferred_at := core.num.U64.MAX, retry := none })
     (count : out.host.icmp.count = s.host.icmp.count) (size : out.host.icmp.size = s.host.icmp.size)
     (owes : Owes (ipMem im) out.host.icmp owed)
-    (wire : ∀ f ∈ owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ (byteAt f.bytes 0 / 16 = 4 → IpLayerSend.OwedHeader4 f.bytes)) :
+    (wire : ∀ f ∈ owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ IpLayerSend.OwedHeader f.bytes) :
     IpEvolvedInv { c with any_ip := on } e4 e6 r4 r6 g4 g6 out { q with owed := owed } := by
   rw [kept]
   exact { inv with
@@ -281,7 +286,7 @@ theorem IpEvolvedAt.any_ip_step {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : 
   have inv : IpEvolvedInv { c with any_ip := on } e4 e6 r4 r6 st.groups4 st.groups6 out.ip
       (reading.state c₀ st on).q :=
     atSt.inv.with_any_ip kept.ip kept.count kept.size owes (fun f inside => by
-      obtain ⟨old, inside, left⟩ := List.mem_filterMap.mp inside
+      obtain ⟨_, old, inside, -, left⟩ := recheckAll_mem inside
       obtain ⟨bytes, tos⟩ := IpAdmissionView.recheckBoth_keeps left
       rw [bytes, tos]
       exact atSt.inv.owedWire old inside)

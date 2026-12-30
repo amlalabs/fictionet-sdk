@@ -314,7 +314,7 @@ theorem v4_held_spec
       have hpkt_w : wire pkt.val = datagram4 (wire unit.val) := by
         rw [hpkt_eq, htl]; unfold datagram4; simp [List.slice, wire_take]
       obtain ⟨dg, hdgp⟩ :=
-        datagram_spec mem c e4 e6 g4 g6 hok host s4 hs4 hs4le hs4eq h ac cast pkt
+        datagram_spec mem c e4 e6 g4 g6 hok host h ac (fun _ => ⟨s4, hs4, hs4le, hs4eq⟩) cast pkt
           (wire unit.val) hwf hwh hp1v hpkt_w hhl htl hsrc hdst htk.tos_eq hac_not hac_acq haddr hours hbc
       have hdg := hdgp.run
       have hdg_pkt := hdgp.packet_eq
@@ -598,14 +598,16 @@ theorem v4_expirable_of_zero
           have hv4 : byteAt bout 0 / 16 = 4 := hv4_b
           simp [hv4]
         have hok_f : RestFrameOk c e4 e6 g4 g6 redir f := by
-          refine ⟨?_, fun d is => ?_⟩
-          swap
+          refine ⟨?_, fun d is => ?_, ?_⟩
+          rotate_left
           · have same : ipv4Meaning bout false ipChoices.timestampOption = some out := hmean_o
             simp only [owedDatagram4, f, hnot6, same, hfo_o, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at is
             exact is ▸ ⟨hdf_o, hmf_o, hfo_o⟩
+          · have first : v4FragmentOffset bout = 0 := by rw [← (IpLayerTop.meaning4_reads hmean_o).2.2.2.2.1, hfo_o]
+            simp [Whole.laterFragment, Whole.frameKey, Whole.key4, f, hnot6, first]
           unfold OwedFrameOk; simp only [f, hnot6, Bool.false_eq_true, ↓reduceIte]
-          exact ⟨by omega, trivial, fun _ => ⟨⟨out, hmean_o⟩, hv4_b, clean4_of_first (first_octet hmean_o hv4_b hihl_o),
-            owedHeader4_of hmean_o hv4_b hihl_o hmf_o⟩, hfh_all⟩
+          exact ⟨⟨show bout.length ≤ c.mtu.val by omega, rfl, owedHeader_of hmean_o hv4_b hihl_o hmf_o,
+            fun _ => ⟨⟨out, hmean_o⟩, hv4_b, clean4_of_first (first_octet hmean_o hv4_b hihl_o)⟩, iff_of_true (by simp) hnot6⟩, hfh_all⟩
         obtain ⟨hnb_s, hlt14_s, hne0_s, hne127_s⟩ := local4_facts c e4 e6 g4 g6 hok e_src.address hloc_s
         have hsrc_ok : ¬ v4IsThisNetwork src.bv ∧ ¬ v4IsLoopback src.bv := by
           constructor

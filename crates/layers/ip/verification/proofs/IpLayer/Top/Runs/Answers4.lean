@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.V4.Base.ChecksumOctets
 import Ip.Facts.EncodeUnique
 import IpLayer.Lemmas.SpecFields.Icmp4Error
 import IpLayer.Lemmas.SpecFields.Meaning4
@@ -177,21 +178,6 @@ theorem Reports4.answers {o p f : List UInt8} (h : Reports4 o f) (source : sourc
     (identification : v4Identification o = v4Identification p) : Answers4 p f :=
   ⟨h.1, h.2.1.trans source, fun first => by
     rw [ite_eq_right (h.2.2 first).1, ← identification]; exact (h.2.2 first).2⟩
-
-/-- A checksum changes only its own two octets. -/
-theorem byteAt_withChecksum {m : List UInt8} (at_ i : Nat) (long : at_ + 2 ≤ m.length)
-    (other : i < at_ ∨ at_ + 2 ≤ i) : byteAt (withChecksum m at_) i = byteAt m i := by
-  have one : ∀ (b v : List UInt8), at_ + 2 ≤ b.length → v.length = 2 → (overwrite b at_ v)[i]? = b[i]? := by
-    intro b v fits two
-    unfold overwrite
-    rcases other with before | after
-    · rw [List.append_assoc, List.getElem?_append_left (by simp; omega), List.getElem?_take_of_lt before]
-    · rw [List.getElem?_append_right (by simp; omega), List.getElem?_drop]
-      congr 1; simp; omega
-  have size : (overwrite m at_ [0, 0]).length = m.length := by simp [overwrite]; omega
-  unfold byteAt withChecksum
-  dsimp only
-  rw [one _ _ (by omega) (by simp [natBytes]), one m _ long rfl]
 
 /-- An ICMP error, whole or with its quote cut to at least the start of the quoted header, reports the packet it is
 about. -/

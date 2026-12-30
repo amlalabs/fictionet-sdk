@@ -85,6 +85,7 @@ private theorem HeldAt.reasoned (h : HeldAt k r stx sty) {e : IpNativeRoutedEv} 
     cases e with
     | orderedExpire4 => exact fun _ _ => trivial
     | routedRedirect4 => exact fun _ _ => trivial
+    | inHost => exact fun between => between.elim
     | evolved ev =>
       cases ev <;> try exact fun _ _ => trivial
       all_goals
@@ -116,7 +117,7 @@ theorem HeldAt.step (h : HeldAt k r stx sty) {e : IpNativeRoutedEv} (between : B
     exact ⟨stx', ⟨step, h.reasoned between reason (by rw [held.held.state_eq]) goes⟩, held⟩
   obtain ⟨held, same, fits⟩ := h
   cases e with
-  | routedRedirect4 => exact between.elim
+  | routedRedirect4 | inHost => exact between.elim
   | orderedExpire4 now k' owe =>
     obtain ⟨state, member, rest, none_⟩ := held
     obtain ⟨r', there, key, due, unfinished, why, rfl⟩ := moved

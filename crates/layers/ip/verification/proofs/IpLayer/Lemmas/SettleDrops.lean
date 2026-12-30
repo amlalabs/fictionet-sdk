@@ -25,10 +25,10 @@ theorem FrontFitted.front {paths : Slice Pmtu6} {link : U32} {now expiry : U64}
   rw [fitted.run, bind_ok]
   rfl
 
-theorem settle_owed_drops_six (laws : MemLaws mem) {host after : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
+theorem settle_owed_drops_six {host after : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
     (small : host.payload_max.2.val ≤ 65535) {owed : List StackBoundary.Frame} (owes : Owes mem host.icmp owed)
     (ran : Host.settle_owed mem host now = ok after) :
-    ∃ gone left, owed = gone ++ left ∧ (∀ f ∈ gone, byteAt f.bytes 0 / 16 = 6) ∧
+    ∃ gone left, WholeDrops (byteAt ·.bytes 0 / 16 = 6) owed gone left ∧
       Owes mem after.icmp left ∧ after.icmp.count = host.icmp.count := by
   unfold Host.settle_owed at ran
   obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
@@ -37,13 +37,13 @@ theorem settle_owed_drops_six (laws : MemLaws mem) {host after : Host M A4 A6 R4
   obtain ⟨paths, _, ran⟩ := Library.bind_ok_inv ran
   simp only [lift, bind_ok] at ran
   obtain ⟨next, gone, left, fitted⟩ := drop_unfitting_loop_drops (paths := paths)
-    (now := core.cmp.impls.OrdU64.max now host.now) (expiry := host.config.path_mtu_expiry_ms.2) laws small false owes
+    (now := core.cmp.impls.OrdU64.max now host.now) (expiry := host.config.path_mtu_expiry_ms.2) small false owes
   have front := fitted.front
   rcases sizes : host.payload_max with ⟨_, _⟩
   rcases times : host.config.path_mtu_expiry_ms with ⟨_, _⟩
   rw [sizes, times] at front ran
   simp only [Std.uncurry_apply_pair, front, bind_ok] at ran
-  refine ⟨gone, left, fitted.parts, fun f there => (fitted.long f there).2.1, ?_⟩
+  refine ⟨gone, left, fitted.drops.imp fun _ _ long => long.2.1, ?_⟩
   split at ran
   · obtain ⟨⟨_, _⟩, tick, ran⟩ := Library.bind_ok_inv ran
     cases Library.ok_inj ran

@@ -44,11 +44,12 @@ theorem ipNativeRoutedStep_host4 (setting : e.settingClock = none) (quiet : Send
       | timeout _ ok =>
         obtain ⟨_, rfl⟩ := IpSettingStep.timeout_iff.1 step
         cases ok <;> exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
-    | configuredOut => obtain ⟨_, _, _, _, _, rfl⟩ := step; exact ⟨.of_q, rfl⟩
+    | configuredOut => obtain ⟨_, _, _, _, _, _, rfl⟩ := step; exact ⟨.of_q, rfl⟩
     | configuredOutUnsent => obtain ⟨_, _, _, _, rfl⟩ := step; exact ⟨.of_q, rfl⟩
     | configuredExpire4 => obtain ⟨_, _, _, _, _, _, rfl⟩ := step; exact ⟨.of_q, rfl⟩
     | configuredReconfig6 => obtain ⟨_, _, _, _, ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩⟩ := step <;> exact ⟨.of_q, rfl⟩
   | orderedExpire4 => obtain ⟨_, _, _, _, _, _, rfl⟩ := step; exact ⟨.of_q, rfl⟩
+  | inHost => obtain ⟨_, _, move, rfl⟩ := step.inside; exact ⟨.of_q, (ipEvolved_takenStep_gateway4 move.step :)⟩
   | routedRedirect4 _ k =>
     cases k with
     | none => obtain ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩ := step; exact ⟨.of_q, rfl⟩
@@ -77,31 +78,39 @@ theorem _root_.IpLayerTop.RoutedPaths.default4 {c : Config} {redirect : Option (
 
 /-- After a log with no Redirect none is stored, the IPv4 routes are those by the default router, and each owed IPv4
 message has a hop chosen at an event. -/
-structure DefaultHops4 (c₀ : Config) (log : List IpNativeRoutedEv) (st : IpEvolvedState) : Prop where
+structure DefaultHops4 (c₀ : Config) (log : List IpNativeRoutedEv) (st : IpEvolvedState)
+    (but : List UInt8 → Prop := fun _ => False) : Prop where
   stored : ReasmNoRedirect4 st.q
   routes : DefaultRoutes4 st
-  hops : OwedHops4 c₀ log st
+  hops : OwedHops4 c₀ log st but
 
 /-- An address the host holds is none that an event has the host take in. -/
 theorem ipNativeRoutedStep_takes_other {ev : Whole.Ev} {address : TakenAddress} (step : IpNativeRoutedStep c₀ st e st')
     (rule : e.rule = some (ev, address)) (a : U32) (held : st.holds4 a = true) :
     address.names4 (natBytes 4 a.val) = false := by
+  have other {at_ : U64} {p : Option (List UInt8)} (taking : st.Taking c₀ at_ address p) :
+      address.names4 (natBytes 4 a.val) = false := by
+    unfold TakenAddress.names4
+    cases named : address.v4 with
+    | none => rfl
+    | some own =>
+      refine Bool.eq_false_iff.mpr fun same => ?_
+      have other := (taking.v4 own named).2
+      rw [← beq_iff_eq.mp same, IpEvolvedState.hostConfig_local4, held] at other
+      cases other
   cases e with
   | evolved e =>
     cases e with
     | taken =>
       cases rule
       obtain ⟨⟨_, _, _, taking, _⟩, -⟩ := step
-      unfold TakenAddress.names4
-      cases named : address.v4 with
-      | none => rfl
-      | some own =>
-        refine Bool.eq_false_iff.mpr fun same => ?_
-        have other := (taking.v4 own named).2
-        rw [← beq_iff_eq.mp same, IpEvolvedState.hostConfig_local4, held] at other
-        cases other
+      exact other taking
     | normal | routed | routedWrap4 | routedWrap6 | configuredReconfig6 => cases rule; rfl
     | _ => cases rule
+  | inHost =>
+    cases rule
+    obtain ⟨_, _, ⟨-, -, -, -, -, _, taking⟩, -⟩ := step.inside
+    exact other taking
   | _ => cases rule
 
 end IpLayerTop

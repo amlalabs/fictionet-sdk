@@ -3,7 +3,6 @@ module
 public import FictionetLayerIp.Groups.v4_ICMP
 import all FictionetLayerIp.Groups.v4_ICMP
 public import FictionetLayerIpCounted.Host_identification_lifetime
-public import FictionetLayerIpCounted.Host_next_hop4_for
 public import FictionetLayerIpCounted.Host_payload_max4
 public import FictionetLayerIpCounted.icmp_Icmp_push_fragmented
 public import FictionetLayerIpCounted.icmp_Icmp_slot
@@ -23,7 +22,7 @@ set_option linter.unreachableTactic false
 
 namespace fictionet_layer_ip.Counted
 
-def v4.send
+def v4.reply_to
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
@@ -35,8 +34,8 @@ def v4.send
   (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (ends : (Std.U32 × Std.U32)) (message : fictionet_proto_ip.icmp.Message)
-  (data : Slice Std.U8) :
+  (ends : (Std.U32 × Std.U32)) (hop : fictionet_core.addresses.Address)
+  (message : fictionet_proto_ip.icmp.Message) (data : Slice Std.U8) :
   C (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
@@ -56,89 +55,85 @@ def v4.send
          let i5 ← _root_.Counted.lift (path / 8#usize)
          i5 * 8#usize
     else _root_.Counted.C.pure 0#usize
-  let o ← Host.next_hop4_for memoryMemoryInst host «from» «to» 0#u8
+  let lifetime ← Host.identification_lifetime memoryMemoryInst host
+  let (o, slot_back) ← icmp.Icmp.slot memoryMemoryInst host.icmp
   match o with
-  | none => _root_.Counted.C.pure host
-  | some hop =>
-    let lifetime ← Host.identification_lifetime memoryMemoryInst host
-    let (o1, slot_back) ← icmp.Icmp.slot memoryMemoryInst host.icmp
-    match o1 with
-    | none => let i5 := slot_back none
-              _root_.Counted.C.pure { host with icmp := i5 }
-    | some place =>
-      let i5 := Slice.len place
-      if length > i5
-      then let i6 := slot_back o1
-           _root_.Counted.C.pure { host with icmp := i6 }
-      else
-        let (out, index_mut_back) ←
+  | none => let i5 := slot_back none
+            _root_.Counted.C.pure { host with icmp := i5 }
+  | some place =>
+    let i5 := Slice.len place
+    if length > i5
+    then let i6 := slot_back o
+         _root_.Counted.C.pure { host with icmp := i6 }
+    else
+      let (out, index_mut_back) ←
+        _root_.Counted.lift (core.slice.index.Slice.index_mut
+          (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) place
+          { «end» := length })
+      let (s, index_mut_back1) ←
+        _root_.Counted.lift (core.slice.index.Slice.index_mut
+          (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out
+          { start := i })
+      let s1 ← _root_.Counted.copy_from_slice core.marker.CopyU8 s data
+      let out1 := index_mut_back1 s1
+      let (s2, index_mut_back2) ←
+        _root_.Counted.lift (core.slice.index.Slice.index_mut
+          (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out1
+          { start := v4.HEADER })
+      let (r, s3) ←
+        fictionet_proto_ip.Counted.icmp.write { checksum := 0#u16, message } s2
+      let (b, s4) ←
+        match r with
+        | core.result.Result.Ok i6 =>
+          counted_do
+          let b1 ← match i6.val with
+                     | 8 => _root_.Counted.C.pure true
+                     | _ => _root_.Counted.C.pure false
+          _root_.Counted.C.pure (b1, s3)
+        | core.result.Result.Err _ => _root_.Counted.C.pure (false, s3)
+      if b
+      then
+        let out2 := index_mut_back2 s4
+        let (s5, index_mut_back3) ←
           _root_.Counted.lift (core.slice.index.Slice.index_mut
-            (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) place
-            { «end» := length })
-        let (s, index_mut_back1) ←
-          _root_.Counted.lift (core.slice.index.Slice.index_mut
-            (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out
-            { start := i })
-        let s1 ← _root_.Counted.copy_from_slice core.marker.CopyU8 s data
-        let out1 := index_mut_back1 s1
-        let (s2, index_mut_back2) ←
-          _root_.Counted.lift (core.slice.index.Slice.index_mut
-            (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out1
+            (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out2
             { start := v4.HEADER })
-        let (r, s3) ←
-          fictionet_proto_ip.Counted.icmp.write { checksum := 0#u16, message } s2
-        let (b, s4) ←
-          match r with
-          | core.result.Result.Ok i6 =>
-            counted_do
-            let b1 ← match i6.val with
-                       | 8 => _root_.Counted.C.pure true
-                       | _ => _root_.Counted.C.pure false
-            _root_.Counted.C.pure (b1, s3)
-          | core.result.Result.Err _ => _root_.Counted.C.pure (false, s3)
-        if b
+        let (_, s6) ← fictionet_proto_ip.Counted.icmp.seal4 s5
+        let (i6, i7) ←
+          id4.Identifications.take host.ident4
+            { source := «from», destination := «to», protocol := v4.ICMP }
+            host.now lifetime (host.icmp.len > 0#usize)
+        let out3 := index_mut_back3 s6
+        let (b1, out4) ←
+          fictionet_proto_ip.Counted.ipv4.write out3
+            {
+              tos := 0#u8,
+              identification := i6,
+              dont_fragment := false,
+              ttl := host.config.hop_limit,
+              protocol := v4.ICMP,
+              source := «from»,
+              destination := «to»
+            }
+        if b1
         then
-          let out2 := index_mut_back2 s4
-          let (s5, index_mut_back3) ←
-            _root_.Counted.lift (core.slice.index.Slice.index_mut
-              (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out2
-              { start := v4.HEADER })
-          let (_, s6) ← fictionet_proto_ip.Counted.icmp.seal4 s5
-          let (i6, i7) ←
-            id4.Identifications.take host.ident4
-              { source := «from», destination := «to», protocol := v4.ICMP
-              } host.now lifetime (host.icmp.len > 0#usize)
-          let out3 := index_mut_back3 s6
-          let (b1, out4) ←
-            fictionet_proto_ip.Counted.ipv4.write out3
-              {
-                tos := 0#u8,
-                identification := i6,
-                dont_fragment := false,
-                ttl := host.config.hop_limit,
-                protocol := v4.ICMP,
-                source := «from»,
-                destination := «to»
-              }
-          if b1
-          then
-            let place1 := index_mut_back out4
-            let i8 := slot_back (some place1)
-            let i9 ←
-              icmp.Icmp.push_fragmented memoryMemoryInst i8 length hop piece
-                0#u32
-            _root_.Counted.C.pure { host with icmp := i9, ident4 := i7 }
-          else
-            let place1 := index_mut_back out4
-            let i8 := slot_back (some place1)
-            _root_.Counted.C.pure { host with icmp := i8, ident4 := i7 }
+          let place1 := index_mut_back out4
+          let i8 := slot_back (some place1)
+          let i9 ←
+            icmp.Icmp.push_fragmented memoryMemoryInst i8 length hop piece
+              0#u32
+          _root_.Counted.C.pure { host with icmp := i9, ident4 := i7 }
         else
-          let out2 := index_mut_back2 s4
-          let place1 := index_mut_back out2
-          let i6 := slot_back (some place1)
-          _root_.Counted.C.pure { host with icmp := i6 }
+          let place1 := index_mut_back out4
+          let i8 := slot_back (some place1)
+          _root_.Counted.C.pure { host with icmp := i8, ident4 := i7 }
+      else
+        let out2 := index_mut_back2 s4
+        let place1 := index_mut_back out2
+        let i6 := slot_back (some place1)
+        _root_.Counted.C.pure { host with icmp := i6 }
 
-theorem v4.send.up
+theorem v4.reply_to.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
@@ -150,11 +145,10 @@ theorem v4.send.up
   (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (ends : (Std.U32 × Std.U32)) (message : fictionet_proto_ip.icmp.Message)
-  (data : Slice Std.U8)  :
-    Up (fictionet_layer_ip.v4.send memoryMemoryInst host ends message data) (v4.send memoryMemoryInst host ends message data) := by
+  (ends : (Std.U32 × Std.U32)) (hop : fictionet_core.addresses.Address)
+  (message : fictionet_proto_ip.icmp.Message) (data : Slice Std.U8)  :
+    Up (fictionet_layer_ip.v4.reply_to memoryMemoryInst host ends hop message data) (v4.reply_to memoryMemoryInst host ends hop message data) := by
   have := @fictionet_layer_ip.Counted.Host.payload_max4.up
-  have := @fictionet_layer_ip.Counted.Host.next_hop4_for.up
   have := @fictionet_layer_ip.Counted.Host.identification_lifetime.up
   have := @fictionet_layer_ip.Counted.icmp.Icmp.slot.up
   have := @fictionet_proto_ip.Counted.icmp.write.up
@@ -162,10 +156,10 @@ theorem v4.send.up
   have := @fictionet_layer_ip.Counted.id4.Identifications.take.up
   have := @fictionet_proto_ip.Counted.ipv4.write.up
   have := @fictionet_layer_ip.Counted.icmp.Icmp.push_fragmented.up
-  unfold fictionet_layer_ip.v4.send v4.send
+  unfold fictionet_layer_ip.v4.reply_to v4.reply_to
   count_walk
 
-theorem v4.send.down
+theorem v4.reply_to.down
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
@@ -177,11 +171,10 @@ theorem v4.send.down
   (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (ends : (Std.U32 × Std.U32)) (message : fictionet_proto_ip.icmp.Message)
-  (data : Slice Std.U8)  :
-    Down (fictionet_layer_ip.v4.send memoryMemoryInst host ends message data) (v4.send memoryMemoryInst host ends message data) := by
+  (ends : (Std.U32 × Std.U32)) (hop : fictionet_core.addresses.Address)
+  (message : fictionet_proto_ip.icmp.Message) (data : Slice Std.U8)  :
+    Down (fictionet_layer_ip.v4.reply_to memoryMemoryInst host ends hop message data) (v4.reply_to memoryMemoryInst host ends hop message data) := by
   have := @fictionet_layer_ip.Counted.Host.payload_max4.down
-  have := @fictionet_layer_ip.Counted.Host.next_hop4_for.down
   have := @fictionet_layer_ip.Counted.Host.identification_lifetime.down
   have := @fictionet_layer_ip.Counted.icmp.Icmp.slot.down
   have := @fictionet_proto_ip.Counted.icmp.write.down
@@ -189,10 +182,10 @@ theorem v4.send.down
   have := @fictionet_layer_ip.Counted.id4.Identifications.take.down
   have := @fictionet_proto_ip.Counted.ipv4.write.down
   have := @fictionet_layer_ip.Counted.icmp.Icmp.push_fragmented.down
-  unfold fictionet_layer_ip.v4.send v4.send
+  unfold fictionet_layer_ip.v4.reply_to v4.reply_to
   count_walk
 
-theorem v4.send.erase
+theorem v4.reply_to.erase
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
@@ -204,9 +197,9 @@ theorem v4.send.erase
   (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (ends : (Std.U32 × Std.U32)) (message : fictionet_proto_ip.icmp.Message)
-  (data : Slice Std.U8)  :
-    Erases (fictionet_layer_ip.v4.send memoryMemoryInst host ends message data) (v4.send memoryMemoryInst host ends message data) :=
-  Erases.of (v4.send.up memoryMemoryInst host ends message data) (v4.send.down memoryMemoryInst host ends message data)
+  (ends : (Std.U32 × Std.U32)) (hop : fictionet_core.addresses.Address)
+  (message : fictionet_proto_ip.icmp.Message) (data : Slice Std.U8)  :
+    Erases (fictionet_layer_ip.v4.reply_to memoryMemoryInst host ends hop message data) (v4.reply_to memoryMemoryInst host ends hop message data) :=
+  Erases.of (v4.reply_to.up memoryMemoryInst host ends hop message data) (v4.reply_to.down memoryMemoryInst host ends hop message data)
 
 end fictionet_layer_ip.Counted

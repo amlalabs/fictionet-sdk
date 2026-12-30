@@ -82,13 +82,14 @@ theorem HeldAt.ends (held : HeldAt k entry stx sty) (at_ : RoutedAt mem c₀ h s
   · have reason := reason qx with_ host_
     unfold Reasoned6 at reason ⊢
     rw [rule]
+    simp only [routedEv_seen]
     exact reason
   · intro ev' address rule' more owed f inside
     cases rule.symm.trans rule'
     refine ⟨now.val, .inl ⟨time.symm, other⟩, ?_⟩
     rw [host_]
     dsimp only at owed ⊢
-    rw [at_.routes4, at_.routes6, state]
+    rw [at_.routes4, at_.routes6, state, routedEv_seen]
     exact goes more (by rw [owed, state]) f inside
 
 variable {group : Bool}

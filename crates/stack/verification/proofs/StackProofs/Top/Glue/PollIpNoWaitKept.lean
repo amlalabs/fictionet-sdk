@@ -29,6 +29,7 @@ theorem noWaitKeeper : IpKeeper (im := im) NoWait where
   unsent {_ _ now why} ran := unsent_no_wait (now := now) (why := why) ran
   want ran := want_no_wait ran
   wrap ran := wrap_no_wait ran
+  inside _ := id
   prepare ran := prepare_no_wait StackDriven.ipMem_laws ran
   expire ran := expire_no_wait StackDriven.ipMem_laws ran
   path_too_big ran := path_too_big_no_wait ran

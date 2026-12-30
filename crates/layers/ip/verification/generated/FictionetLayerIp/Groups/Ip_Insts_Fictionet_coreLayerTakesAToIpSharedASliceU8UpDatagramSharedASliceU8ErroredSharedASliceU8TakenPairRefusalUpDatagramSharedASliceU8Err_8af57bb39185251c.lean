@@ -9,9 +9,9 @@ public import FictionetInterfaceDatagrams.Groups.Up
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.refusal_of
 public import FictionetLayerIp.Groups.Host_tick
-public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.v6_refused
 public import FictionetLayerIp.Groups.v4_refused
+public import FictionetLayerIp.Groups.reasm_Reassembly
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -72,7 +72,7 @@ def
       let h1 ← v6.refused memoryMemoryInst h now1 d.link d.packet which
       ok { self with host := h1 }
     else
-      let h1 ← v4.refused memoryMemoryInst h now1 d.link d.packet which
+      let h1 ← v4.refused memoryMemoryInst h now1 d.link false d.packet which
       ok { self with host := h1 }
 
 end fictionet_layer_ip

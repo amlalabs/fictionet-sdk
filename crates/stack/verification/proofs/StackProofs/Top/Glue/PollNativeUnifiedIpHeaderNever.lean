@@ -18,6 +18,8 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
+variable {apart : Prop}
+
 variable {im : IpMemory}
 
 /-- An untimed terminal header event records the native request and response
@@ -25,15 +27,15 @@ without changing the reached state, keeping the quiet-event tail from `l₀`. -/
 theorem IpNativeUnifiedAt.record_header_never_quiet
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l₀ l h st}
     (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (htail : EventTailFrom IpEvQuiet l₀ l)
+    (htail : EventTailFrom (IpEvQuiet apart) l₀ l)
     (rq : IpSend U32 Unit) (why : SendRefusal) (now : U64) (e : IpEvolvedEv)
-    (hquiet : IpEvQuiet (.evolved e))
+    (hquiet : IpEvQuiet apart (.evolved e))
     (step : IpEvolvedStep c₀ st e st) (ids : ∀ i, RoutedIds c₀ st i (.evolved e) st i) (below : ipEvolvedBelow c₀ e = [])
     (above : ipEvolvedAbove c₀ e = [.request (RfcFormIpReading.ipRequestOf rq)])
     (up : ipEvolvedUp c₀ e = [.refused (sendRefusalOf why)]) (down : ipEvolvedDown c₀ e = [])
     (untimed : ipEvolvedTime c₀ e = none) :
-    let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
-    ∃ es, IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s (l ++ es)
+    let r := ipOwnClockRfc c₀ e4₀ g4 g6 six₀
+    ∃ es, IpQuietFrom apart (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s (l ++ es)
         (h ++ [.above (.request rq), .up (.never why)]) ∧
       r.At (r.clock l now) es ∧ ∀ t, r.clock l now ≤ t → OnTime r l es t t := by
   intro r
@@ -41,16 +43,16 @@ theorem IpNativeUnifiedAt.record_header_never_quiet
   have routed : IpNativeRoutedStep c₀ st ev st :=
     ⟨step, IpEvolvedEv.noEnd4 (IpEvolvedEv.endsReasm4_of_above above)⟩
   have runs := atSt.runs.snoc routed (ids _)
-  have timed : r.At (r.clock l now) [ev] := by
+  have timed : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At (r.clock l now) [ev] := by
     intro event member t time
-    rw [List.mem_singleton.mp member, show r.time ev = none from untimed] at time
+    rw [List.mem_singleton.mp member, show (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).time ev = none from untimed] at time
     cases time
   have reached : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s (l ++ [ev])
       (h ++ [.above (.request rq), .up (.never why)]) st := { atSt with
     runs
     control := atSt.control.step routed (unjudged_of_request above)
-    left := atSt.left.append (by simp)
-    noRedirect := atSt.noRedirect_after
+    passed := atSt.passed.append (by simp)
+    redirects := atSt.redirects_after
     hops := atSt.hops_step routed (touchesHops4_of_request above)
     errors := atSt.errors_after rfl (errorTimes4_request (rq := RfcFormIpReading.ipRequestOf rq) routed above)
     now_eq := by rw [IpLayerTop.latest_append, latest_singleton_none r ev untimed, Nat.max_zero]; exact atSt.now_eq
@@ -60,7 +62,7 @@ theorem IpNativeUnifiedAt.record_header_never_quiet
       (by rw [List.flatMap_singleton, show ipNativeRoutedUp c₀ ev = _ from up]
           exact .cons (by simp [RfcFormIpReading.ipReading, ipSendRefusalOf_eq]) .nil)
       (by rw [List.flatMap_singleton, show ipNativeRoutedDown c₀ ev = _ from down]; exact .nil) }
-  exact ⟨[ev], ⟨⟨c, e4, e6, r4, r6, _, reached⟩, htail.snoc hquiet⟩, timed,
+  exact ⟨[ev], ⟨⟨c, e4, e6, r4, r6, _, reached⟩, htail.snoc hquiet⟩, ipOwnClock_at timed,
     fun _ => atSt.onTime_from reached timed rfl⟩
 
 private theorem header_never_v6_event
@@ -146,12 +148,12 @@ private theorem header_never_v6_event
 theorem IpNativeUnifiedAt.header_never_v6_quiet
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l₀ l h st}
     (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (htail : EventTailFrom IpEvQuiet l₀ l)
+    (htail : EventTailFrom (IpEvQuiet apart) l₀ l)
     {rq : IpSend U32 Unit} {why : SendRefusal} {da : Array U8 16#usize}
     (destination : rq.destination = .V6 da)
     (header : Host.header_for (ipMem im) s.host rq = ok (.Never why)) (now : U64) :
-    let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
-    ∃ es, IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s (l ++ es)
+    let r := ipOwnClockRfc c₀ e4₀ g4 g6 six₀
+    ∃ es, IpQuietFrom apart (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s (l ++ es)
         (h ++ [.above (.request rq), .up (.never why)]) ∧
       r.At (r.clock l now) es ∧ ∀ t, r.clock l now ≤ t → OnTime r l es t t := by
   obtain ⟨ev, step, ids, six, below, above, up, down, untimed⟩ :=
@@ -165,11 +167,11 @@ theorem IpNativeUnifiedAt.header_never_v6
     {rq : IpSend U32 Unit} {why : SendRefusal} {da : Array U8 16#usize}
     (destination : rq.destination = .V6 da)
     (header : Host.header_for (ipMem im) s.host rq = ok (.Never why)) (now : U64) :
-    let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
+    let r := ipOwnClockRfc c₀ e4₀ g4 g6 six₀
     ∃ es, IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s (l ++ es)
         (h ++ [.above (.request rq), .up (.never why)]) ∧
       r.At (r.clock l now) es ∧ ∀ t, r.clock l now ≤ t → OnTime r l es t t := by
-  obtain ⟨es, hrel, hAt, hOn⟩ := atSt.header_never_v6_quiet .refl destination header now
+  obtain ⟨es, hrel, hAt, hOn⟩ := atSt.header_never_v6_quiet (apart := True) .refl destination header now
   exact ⟨es, hrel.1, hAt, hOn⟩
 
 #print axioms IpNativeUnifiedAt.header_never_v6_quiet

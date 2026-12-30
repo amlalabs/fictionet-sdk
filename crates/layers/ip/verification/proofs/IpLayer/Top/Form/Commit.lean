@@ -131,8 +131,7 @@ def IpCommit.state (change : IpCommit) (base : Config) (before : IpRouting4) (q 
     Whole.State :=
   { q with
     paths := { q.paths with routes := redirectRoutes change.router4 (change.redirect base before) }
-    owed := q.owed.filterMap
-      ((change.view base (change.redirect base before)).recheckBoth change.clock)
+    owed := recheckAll ((change.view base (change.redirect base before)).recheckBoth change.clock) q.owed
     six := change.six
     gateway4 := RfcFormIpReading.ipGateway4 change.gateway4 }
 

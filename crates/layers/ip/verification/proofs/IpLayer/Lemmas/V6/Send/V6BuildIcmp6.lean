@@ -1,13 +1,13 @@
 import IcmpWrite
 import IpLayer.Lemmas.V6.Base.ForUs6Loop
+import IpLayer.Lemmas.Addresses6
 import IpLayer.Lemmas.WireMut
 import IpLayer.Lemmas.SpecFields.Ipv6Codec
 import IpLayer.Effect.Constants
 
 /-! # Building an ICMPv6 message into an IPv6 frame
 
-This file: `v6_icmp_write_ok_clean`, `trafficClass6_of_v6TrafficClass_zero`, `setSlice3_drop48`,
-`Icmp6Built`, `v6_build_icmp6_witness`. -/
+This file: `v6_icmp_write_ok_clean`, `setSlice3_drop48`, `Icmp6Built`, `v6_build_icmp6_witness`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerV4
@@ -39,16 +39,6 @@ theorem v6_icmp_write_ok_clean (msg : fictionet_proto_ip.icmp.Message) (s9 : Sli
   · exact written (.v6Unreachable code hc)
   · exact written (.v6TimeExceeded code hc)
   · exact written (.v6ParameterProblem code ptr hc)
-
-theorem trafficClass6_of_v6TrafficClass_zero (b : Bytes) (htc : v6TrafficClass b = 0) :
-    trafficClass6 b = 0 := by
-  unfold trafficClass6
-  unfold v6TrafficClass be16 at htc
-  have hbe : beNat b 0 2 = byteAt b 0 * 256 + byteAt b 1 := by simp [beNat, List.range_succ]
-  rw [hbe] at htc
-  have h0 : byteAt b 0 < 256 := by unfold byteAt; cases b[0]? with | none => simp | some x => simpa using x.toNat_lt
-  have h1 : byteAt b 1 < 256 := by unfold byteAt; cases b[1]? with | none => simp | some x => simpa using x.toNat_lt
-  omega
 
 theorem setSlice3_drop48 (base d0 d1 d2 : List U8)
     (hlen : base.length = 48 + d0.length + d1.length + d2.length) :

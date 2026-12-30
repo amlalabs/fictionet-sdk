@@ -31,7 +31,8 @@ theorem v4.handle_redirect.work
     Bounded (v4.handle_redirect memoryMemoryInst host sender message)
       (260 + 100 * host.v4_len.val + 50 * host.routes4_len.val +
         2 * host.icmp.len.val * (3 + icmp.Icmp.place.cost + icmp.Icmp.on_path4.cost)) := by
-  have hLen := icmp.Icmp.reroute4_len memoryMemoryInst host.icmp
+  have hLen := fun src dst tos hop out c h =>
+    congrArg (·.len) (icmp.Icmp.reroute4_frame memoryMemoryInst host.icmp src dst tos hop out c h)
   unfold v4.handle_redirect
   bound_done_split
 

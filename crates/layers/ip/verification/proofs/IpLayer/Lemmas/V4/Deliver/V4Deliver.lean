@@ -1,4 +1,5 @@
 import IpLayer.Lemmas.V4.Deliver.QuietIcmp4
+import IpLayer.Lemmas.V4.Deliver.Transport4
 import IpLayer.Inv.IpInv.FrameTactic
 import IpLayer.Effect.V4.Echo
 import IpLayer.Lemmas.Arrive.IpMoves
@@ -253,7 +254,7 @@ theorem v4_deliver_spec
       simp only [bind_ok, hi2, hi3, hi5, hi6, lift, echoed.run]
     by_cases hicmp_pos : s.host.icmp.len >= s.host.icmp.count
     · obtain ⟨settled⟩ :=
-        IpLayerFrontFitting.settle_owed_drops_spec mem hinv.memLaws c e4 e6 g4 g6 s q now t hinv
+        IpLayerFrontFitting.settle_owed_drops_spec mem c e4 e6 g4 g6 s q now t hinv
       have hdeliv_settle : v4.deliver mem s.host now h { cast := .Ours, link } p =
           (if settled.ring.len >= settled.ring.count then ok (fictionet_core.layer.Arrival.Done, { s.host with icmp := settled.ring, now := settled.clock })
            else IpEffect.echoAnswered mem now h msg p { s.host with icmp := settled.ring, now := settled.clock }) := by
@@ -283,61 +284,29 @@ theorem v4_deliver_spec
       rw [hdeliv]
       simp only [IpEffect.castOurs, ↓reduceIte, bind_ok, hicmp_pos]
       exact run
-  · -- Non-ICMPv4 transport delivery (`v4.datagram`): NEVER bails out on `icmp.len > 0`!
-    have hp1v : v4Protocol (wire p.val) ≠ 1 := fun e => hp1 (UScalar.eq_of_val_eq (by rw [hpr, e]; rfl))
-    obtain ⟨pkt, hpkt_op, hpkt_eq, _⟩ := ok_of_spec (show
-        core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice U8) p
-          { «end» := h.total_len } ⦃ sl => sl.val = p.val.slice 0 h.total_len.val ∧ sl.length = h.total_len.val ⦄ by
-      step as ⟨sl, hsl, hsll⟩; exact ⟨hsl, hsll⟩)
-    have hpkt_w : wire pkt.val = datagram4 (wire p.val) := by
-      rw [hpkt_eq, htl]; unfold datagram4; simp [List.slice, wire_take]
-    obtain ⟨dg, hdgp⟩ :=
-      datagram_spec mem c e4 e6 g4 g6 hinv.cfgOk s.host s4 hs4 hs4le hs4eq h cast link pkt
-        (wire p.val) hwf hwh hp1v hpkt_w hhl htl hsrc hdst
-        (by have taken := taken_ingress_spec p; rw [hot, WP.spec_ok] at taken; exact taken.1.tos_eq)
-        hcast_ne hcast_acq haddr hours hbc
-    have hdg := hdgp.run
-    have hdg_pkt := hdgp.packet_eq
-    obtain ⟨spec_d, ifaces, hrecv⟩ := hdgp.received
-    have hsp_d := hrecv.spec_dest
-    have hif_d := hrecv.interface_addresses
-    have hrdg := hrecv.read
-    have hdeliv_ok : v4.deliver mem s.host now h { cast := cast, link := link } p =
-        ok (.Up (.Upward (.Transport h.protocol dg)), s.host) := by
-      unfold v4.deliver; simp only [hicmp_n, hp1, ↓reduceIte, hpkt_op, bind_ok, hdg]
+  · -- A datagram for a transport
+    obtain ⟨dg, _, run, step, read, some_, version, -⟩ := deliver_transport4 (now := now) q hot hp1 hwh hcast_ne hcast_acq
+      ⟨_, hinv.cfgOk⟩ (fun _ => ⟨s4, hs4, hs4le, hs4eq⟩) haddr hours hbc
     refine ⟨.Up (.Upward (.Transport h.protocol dg)), s.host, {
-      run := hdeliv_ok,
+      run := run,
       not_refused := trivial,
       settle := ⟨[], q, s.host, {
         before := IpLayerFrontFitting.settlePre_nil hinv,
         now_ticked := absurd rfl,
-        outcome := Or.inl ?_ }⟩ }⟩
-    refine ⟨.recv4 (wire p.val) (castOf link) (.transport (v4Protocol (wire p.val))
-        (received4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) spec_d ifaces)), q, {
-        step := ⟨Or.inl ⟨allowed, Or.inl (Recv4TransportFields.spec {
-          accepted := hacc, protocol_eq := rfl, protocol_ne_icmp := hp1v,
-          upper := by simp [hostOf, RfcFormIpReading.ipHostOf, hp1v], dest_spec := spec_d,
-          interfaces := ifaces, spec_dest := hsp_d, interface_addresses := hif_d, received := rfl }),
-        fun h => hp1v h.left, fun h => absurd hwh h.right.right.right⟩, rfl⟩,
-        ids := .still rfl,
-        below := rfl,
-        above := rfl,
-        up := ⟨_, rfl, ⟨hpr, hrdg⟩, fun _ _ heq => by
-        injection heq with heq; injection heq with _ heq; subst heq
-        have htl20 : 20 ≤ v4TotalLength (wire p.val) := by
-          have := hwf.fields.ihl_ge_5; have := hwf.fields.header_le_total; omega
-        have hlen_dg : dg.packet.length = v4TotalLength (wire p.val) := by
-          rw [hdg_pkt]; omega
-        have hv4_dg : byteAt (wire dg.packet.val) 0 / 16 = 4 := by
-          rw [hdg_pkt, hpkt_w]; unfold datagram4 byteAt; rw [List.getElem?_take_of_lt (by omega)]
-          exact hwf.fields.version_4
-        exact ⟨by omega, hv4_dg⟩⟩,
-        down := rfl,
-        time := Or.inl ⟨rfl, rfl⟩,
-        inv := hinv,
-        limit_last := rfl,
-        sent4 := rfl,
-        errors6 := rfl }⟩
+        outcome := Or.inl ⟨_, q, {
+          step := step,
+          ids := .still rfl,
+          below := rfl,
+          above := rfl,
+          up := ⟨_, rfl, read, fun _ _ heq => by
+            injection heq with heq; injection heq with _ heq; subst heq
+            exact ⟨some_, version⟩⟩,
+          down := rfl,
+          time := Or.inl ⟨rfl, rfl⟩,
+          inv := hinv,
+          limit_last := rfl,
+          sent4 := rfl,
+          errors6 := rfl }⟩ }⟩ }⟩
 
 end IpLayerV4
 

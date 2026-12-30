@@ -58,15 +58,16 @@ theorem RoutedRedirectTaken.event {w : List UInt8} {link : StackBoundary.LinkCas
   have same_ (a b : U32) : st.takenFrom4 s.host.now a b = (ipAdmissionView s.host).takenFrom4 a b :=
     IpEvolvedState.takenFrom4_view (view := ipAdmissionView s.host) (by rw [viewCfg, anyIp])
       (by rw [viewAddrs, addresses]) (by rw [viewRoutes, routes4]) a b
-  refine ⟨⟨⟨askedOk, s.host.now, rfl, by rw [routes4], ?_, (same_ _ _).symm⟩, ?_⟩, ?_⟩
+  refine ⟨⟨⟨askedOk, s.host.now, rfl, by rw [routes4], ?_, (same_ _ _).symm, (same_ _ _).symm⟩, ?_⟩, ?_⟩
   · unfold IpEvolvedState.takenQuote4
     simp only [same_, addresses, ← viewAddrs]
     rfl
   · rw [cfg, paths_, pmtu4, data4]; exact answer
   · unfold RedirectRerouted4
     rw [cfg, routes4]
-    exact moved.imp fun f f' ⟨bytes, tos, hop⟩ => ⟨bytes, tos, hop.imp id fun ⟨a, b, first⟩ =>
-      .inr ⟨s.host.now, a, b, rfl, by rw [same_]; exact first⟩⟩
+    obtain ⟨others, same, moved⟩ := moved
+    exact ⟨others, same, moved.imp fun f f' ⟨bytes, tos, hop⟩ => ⟨bytes, tos, hop.imp id fun ⟨a, b, first⟩ =>
+      .inr ⟨s.host.now, a, b, rfl, by rw [same_]; exact first⟩⟩⟩
 
 /-- A validated Redirect to an address held, joined or taken in: its event happens at the moved
 clock, whatever the host owes. -/

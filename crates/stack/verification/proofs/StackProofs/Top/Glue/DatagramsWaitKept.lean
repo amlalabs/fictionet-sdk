@@ -28,23 +28,31 @@ private theorem EachPutOff.carried {Q : stackOn! p.link p.ip → U64 → Address
 
 /-- What each call of a poll does to the datagrams UDP put off. Until UDP is asked for its reports, some may have been put
 off before. -/
-theorem DatagramsWait.kept (p : PublicProfile) : WaitsKept p (DatagramsMayWait p) (DatagramsWait p) where
+private theorem DatagramsWait.intake (p : PublicProfile) : WaitsIntake p (DatagramsMayWait p) (DatagramsWait p) where
   toWaitsCarried := EachPutOff.carried DatagramWaitsNow.untold
   first := EachPutOff.carried DatagramMayWait.untold
   before waits := waits.weaker DatagramWaitsNow.may
   arrive waits run := fun t => (waits t).arrive run
   learned waits run := fun t => (waits t).learned run
   pull waits run := fun t => (DatagramsPutOff.pull waits run t).weaker fun _ _ _ ⟨now_, waits⟩ => ⟨now_.symm, waits.2 now_.symm⟩
+  textWaits waits _ := waits
   finish waits run := fun t => (waits t).finish run
+
+/-- What each call of a poll that sends does to them. -/
+theorem DatagramsWait.kept (p : PublicProfile) : WaitsKept p (DatagramsMayWait p) (DatagramsWait p) where
+  toWaitsIntake := DatagramsWait.intake p
   reported waits run := by obtain ⟨_, _, _, rfl⟩ := StackEffect.socketSet_pull_tcp_iff.mp run; exact waits
   pulled waits run := by
     obtain ⟨_, _, _, -, pulled, rfl⟩ := udpPulled_ran run
     exact fun t => ((waits t).pull_all pulled).weaker fun _ _ _ => And.right
-  textWaits waits _ := waits
   runTimers _ waits _ := waits
-  tcp here _ waits ran := fun t => (tcp_step_keeps_udp _ _ _ _ ran).1 ▸
-    waits.weaker (·.untold (.tcp_step here.choose_spec.1.lower.ready ran)) t
-  udp here rest waits ran := waits.udp_step here rest.1 rest.2 ran
+  tcp here _ waits ran away :=
+    have ⟨_, hears⟩ := tcp_step_sockets ran
+    ((DatagramsWait.intake p).calls (by exact waits) hears).weaker
+      (·.untold ((Untold.tcp_step here.choose_spec.1.lower.ready ran).resolve_right away))
+  tcp_wrote _ waits _ _ := waits
+  udp here rest waits ran away := waits.udp_step here rest.1 rest.2.routesNow ran away
+  udp_wrote _ waits offered wrote := waits.wrote offered wrote
 
 #print axioms DatagramsWait.kept
 

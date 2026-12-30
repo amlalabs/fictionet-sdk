@@ -23,17 +23,17 @@ namespace IpLayerV4
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
-/-- What `v4.refused` does with the datagram `p` a transport handed back: the host `h'` after
+/-- What `v4.refused` does with the datagram `p` a transport handed back, at the time of the host's clock: the host `h'` after
 it, refining `handBack4` at `t` owing the frames `owe`. -/
 structure V4RefusedPost
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
-    (now : U64) (t : Nat) (cast : fictionet_interface_packets.LinkCast)
+    (t : Nat) (cast : fictionet_interface_packets.LinkCast)
     (p : Slice U8) (why : Refused)
     (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (owe : List StackBoundary.Frame)
     (left : Whole.State) (drops : List StackBoundary.Frame) : Prop where
-  run : v4.refused mem s.host now cast p why = ok h'
+  run : v4.refused mem s.host s.host.now cast false p why = ok h'
   prefix_run : Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
     (drops.map (Whole.Ev.outTooBig t)) left
   step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices left
@@ -42,7 +42,7 @@ structure V4RefusedPost
         { left with owed := left.owed ++ owe }
   inv : IpInv mem c e4 e6 g4 g6 { s with host := h' } { left with owed := left.owed ++ owe }
   limit_last : h'.limit.last = s.host.limit.last
-  clock : h'.now.val = if drops = [] then s.host.now.val else max (callNow now).val s.host.now.val
+  clock : h'.now = s.host.now
   ids : IpLayerId4.IdsOwe c left.owed (IpLayerId4.hostIds s.host) owe (IpLayerId4.hostIds h')
 
 /-- Unconditional IPv4 transport refusal refinement (`v4.refused`): refines
@@ -53,33 +53,38 @@ theorem v4_refused_spec
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
-    (now : U64) (t : Nat) (cast : fictionet_interface_packets.LinkCast)
+    (t : Nat) (cast : fictionet_interface_packets.LinkCast)
     (p : Slice U8) (why : Refused) :
-    ∃ h' owe left drops, V4RefusedPost mem c e4 e6 g4 g6 s q now t cast p why h' owe left drops := by
+    ∃ h' owe left drops, V4RefusedPost mem c e4 e6 g4 g6 s q t cast p why h' owe left drops := by
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
   have hnone {left : Whole.State} {drops : List StackBoundary.Frame}
       (prefix_run : Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
         (drops.map (Whole.Ev.outTooBig t)) left)
       (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-      (run : v4.refused mem s.host now cast p why = ok h')
+      (run : v4.refused mem s.host s.host.now cast false p why = ok h')
       (inv : IpInv mem c e4 e6 g4 g6 { s with host := h' } left)
       (limit_last : h'.limit.last = s.host.limit.last)
-      (clock : h'.now.val = if drops = [] then s.host.now.val else max (callNow now).val s.host.now.val)
+      (clock : h'.now = s.host.now)
       (ids : IpLayerId4.IdsOwe c left.owed (IpLayerId4.hostIds s.host) [] (IpLayerId4.hostIds h')) :
-      ∃ h' owe left drops, V4RefusedPost mem c e4 e6 g4 g6 s q now t cast p why h' owe left drops := by
+      ∃ h' owe left drops, V4RefusedPost mem c e4 e6 g4 g6 s q t cast p why h' owe left drops := by
     refine ⟨h', [], left, drops, {
       run, prefix_run, step := ⟨Or.inl rfl, rfl⟩, inv := ?_, limit_last, clock, ids }⟩
     simpa only [List.append_nil] using inv
-  have silent (run : v4.refused mem s.host now cast p why = ok s.host) :=
+  have still {drops : List StackBoundary.Frame} {clock : U64}
+      (moved : clock.val = if drops = [] then s.host.now.val else max (callNow s.host.now).val s.host.now.val) : clock =
+          s.host.now := by
+    rw [callNow_val] at moved
+    split at moved <;> exact UScalar.eq_of_val_eq (by omega)
+  have silent (run : v4.refused mem s.host s.host.now cast false p why = ok s.host) :=
     hnone (left := q) (drops := []) (.nil rfl) s.host run hinv rfl rfl (.undrawn (.refl _) (List.forall_mem_nil _))
   have idsAtRoom {settled : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
       {left : Whole.State} {drops : List StackBoundary.Frame} {room : Bool}
-      (replay : ReportRoomPost mem (hostOf c e4 e6 g4 g6) s.host q now t room settled left drops) :
+      (replay : ReportRoomPost mem (hostOf c e4 e6 g4 g6) s.host q s.host.now t room settled left drops) :
       (IpLayerId4.hostIds s.host).Idle (IpLayerId4.hostIds settled) :=
     IpLayerId4.hostIds_idle (host' := settled) (congrArg (fun r => r.ident4) replay.host_eq)
       (by rw [replay.clock]; split <;> omega)
-  have ran := v4_refused_runs mem s.host now cast p why
-  generalize href_step : v4.refused mem s.host now cast p why = refused at ran
+  have ran := v4_refused_runs mem s.host s.host.now cast false p why
+  generalize href_step : v4.refused mem s.host s.host.now cast false p why = refused at ran
   cases ran with
   | unread | icmp => exact silent href_step
   | @reported h dslice htaken hp1 hdslice_w hdslice_len =>
@@ -105,23 +110,25 @@ theorem v4_refused_spec
             ip_frame_rest
             case limit4 => exact bounded)
     have hmtu := hostOf_mtu4_ge_576 hinv.cfgOk
-    have answer := v4_report_runs (now := now) (d := dslice) (.V4DestinationUnreachable (unreachableCode why) .Unused)
+    have answer := v4_report_runs (own := false) (now := s.host.now) (d := dslice) (.V4DestinationUnreachable (unreachableCode why)
+        .Unused)
       hac (by rw [hinv.cfgEq]; omega) (fun icmp => absurd icmp hp1) hfirst hinv.limit4
       (ready := fun settled left => IpInv mem c e4 e6 g4 g6 { s with host := settled } left)
       (fun _ => by
-        obtain ⟨settled, left, drops, room, replay, ready⟩ := room_for_error_replay hinv now t
+        obtain ⟨settled, left, drops, room, replay, ready⟩ := room_for_error_replay hinv s.host.now t
         exact ⟨room, settled, left, drops, replay, ready, (IpLayerTop.RoutedInv.of_ipInv ready).path_room4 h.source⟩)
     rw [← href_step] at answer
-    generalize hran : v4.refused mem s.host now cast p why = result at answer
+    generalize hran : v4.refused mem s.host s.host.now cast false p why = result at answer
     cases answer with
     | silent => exact silent hran
     | full _ room ready =>
-      exact hnone room.events _ hran ready (congrArg (fun r => r.limit.last) room.host_eq) room.clock (.undrawn (idsAtRoom room) (List.forall_mem_nil _))
-    | held _ bounded room ready _ =>
+      exact hnone room.events _ hran ready (congrArg (fun r => r.limit.last) room.host_eq) (still room.clock)
+          (.undrawn (idsAtRoom room) (List.forall_mem_nil _))
+    | held _ _ bounded room ready _ =>
       have idle := idsAtRoom room
-      exact hnone room.events _ hran (counted ready bounded) (congrArg (fun r => r.limit.last) room.host_eq) room.clock
+      exact hnone room.events _ hran (counted ready bounded) (congrArg (fun r => r.limit.last) room.host_eq) (still room.clock)
         (.undrawn idle (List.forall_mem_nil _))
-    | @sent left drops settled limit _ s1 _ leaves bounded room ready _ cutSent quoted path fits within =>
+    | @sent left drops settled limit _ s1 _ _ leaves way bounded room ready _ _ cutSent quoted path fits within =>
       have idle := idsAtRoom room
       let host1 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 := { settled with limit4 := limit }
       have hinv1 : IpInv mem c e4 e6 g4 g6 { s with host := host1 } left := counted ready bounded
@@ -165,10 +172,11 @@ theorem v4_refused_spec
       have hlim' : h'.limit.last = s.host.limit.last := by
         rw [hsend.kept]
         exact congrArg (fun r => r.limit.last) room.host_eq
-      have hnow' : h'.now.val = if drops = [] then s.host.now.val else max (callNow now).val s.host.now.val := by
+      have hnow' : h'.now = s.host.now := by
         rw [hsend.kept]
-        exact room.clock
-      have href_final : v4.refused mem s.host now cast p why = ok h' := hran.trans hsend.run
+        exact still room.clock
+      have href_final : v4.refused mem s.host s.host.now cast false p why = ok h' :=
+          hran.trans ((way.sends (room.host_eq.trans (by rw [still room.clock])) limit _ s1).trans hsend.run)
       rcases hsend.outcome with ⟨_, ids, hinv'⟩ | ⟨nh, f, out, _, hq, ids, hinv'⟩
       · exact hnone room.events h' href_final hinv' hlim' hnow' (ids.after idle)
       · have hcar := hq.carries.carries (by omega)

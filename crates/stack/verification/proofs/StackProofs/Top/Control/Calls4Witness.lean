@@ -61,7 +61,7 @@ theorem timeout_on_new_stack : ∃ (s out : stackOn! _root_.Link.Calls.LinkMemor
   have value : (StackEffect.millis ⟨1000000#u64⟩).val = 1000 := by decide
   rcases StackEffect.set_reassembly_timeout_cases run with ⟨rfl, -, -⟩ | ⟨-, refused, -⟩
   · have next := ipNativeUnifiedRel_timeout rel run
-    exact ⟨s, out, c₀, ctor, _, run, (next.controlled (covered_without6 next.kept rfl)).imp fun _ => And.left⟩
+    exact ⟨s, out, c₀, ctor, _, run, (next.controlled (covered_without6 next.kept next.crossed rfl)).imp fun _ => And.left⟩
   · simp only [value, RfcFormIpReading.reassemblyTimeoutOk, decide_eq_false_iff_not] at refused
     scalar_tac
 
@@ -73,7 +73,7 @@ theorem group_on_new_stack (call : MulticastCall) : ∃ (s out : stackOn! _root_
   obtain ⟨_, _, _, _, _, _, atSt⟩ := id rel
   obtain ⟨answer, out, run⟩ := multicast_call_returns atSt.multicastReady call
   have next := ipNativeUnifiedRel_group rel run
-  exact ⟨s, out, c₀, ctor, answer, run, (next.controlled (covered_without6 next.kept rfl)).imp fun _ => And.left⟩
+  exact ⟨s, out, c₀, ctor, answer, run, (next.controlled (covered_without6 next.kept next.crossed rfl)).imp fun _ => And.left⟩
 
 /-- `any_ip` is set. -/
 theorem any_ip_on_new_stack (on : Bool) : ∃ (s out : stackOn! _root_.Link.Calls.LinkMemory.owned .owned) (c₀ : Config) (ctor : Whole.State → Prop),
@@ -83,7 +83,7 @@ theorem any_ip_on_new_stack (on : Bool) : ∃ (s out : stackOn! _root_.Link.Call
   obtain ⟨_, _, _, _, _, _, atSt⟩ := id rel
   obtain ⟨out, run⟩ := stack_set_any_ip_returns rel.tablesRead on
   have next := atSt.any_ip_step run
-  exact ⟨s, out, c₀, ctor, run, _, (next.control (covered_without6 next.kept rfl)).control⟩
+  exact ⟨s, out, c₀, ctor, run, _, (next.control.reasons (covered_without6 next.kept next.control.crossed rfl)).control⟩
 
 /-- The configuration with 10.0.0.1/24 alone is taken. -/
 theorem configured_on_new_stack : ∃ (s out : stackOn! _root_.Link.Calls.LinkMemory.owned .owned) (c₀ : Config) (ctor : Whole.State → Prop)
@@ -97,7 +97,7 @@ theorem configured_on_new_stack : ∃ (s out : stackOn! _root_.Link.Calls.LinkMe
   obtain rfl := orderWitness_stack_configure_accepts run
   obtain ⟨keep4, keep6, next, -⟩ := ipNativeUnifiedRel_configure_commit rel run
   exact ⟨s, out, c₀, ctor, _, run, keep4, keep6,
-    (next.controlled (covered_without6 next.kept rfl)).imp fun _ => And.left⟩
+    (next.controlled (covered_without6 next.kept next.crossed rfl)).imp fun _ => And.left⟩
 
 /-- An IPv4 datagram with an IPv6 source is refused, and the record reads the request and the answer. -/
 theorem never_on_new_stack (now : U64) (rq : IpSend U32 Unit) (d : Std.Array U8 4#usize)
@@ -111,7 +111,7 @@ theorem never_on_new_stack (now : U64) (rq : IpSend U32 Unit) (d : Std.Array U8 
   have refused := (IpEffect.header_for_effect (ipMem IpMemory.owned) s.ip.host rq _).mpr (.mixed destination source)
   obtain ⟨_, _, _, _, _, _, atSt⟩ := rel
   obtain ⟨l, next, -⟩ := atSt.header_never_v4 destination refused now
-  exact ⟨s, c₀, ctor, l, refused, next.kept, (next.controlled (covered_without6 next.kept rfl)).imp fun _ => And.left⟩
+  exact ⟨s, c₀, ctor, l, refused, next.kept, (next.controlled (covered_without6 next.kept next.crossed rfl)).imp fun _ => And.left⟩
 
 /-! ## Records the rules refuse -/
 

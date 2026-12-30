@@ -31,7 +31,7 @@ theorem keepsProgram_takeUdpError (handle : sockets.UdpHandle) (minted : handle.
     (ran : sockets.calls.UdpCallsMutAUdpSockets.take_error p.udp before.sockets.udp handle = ok (answer, next)) :
     KeepsProgram o s (PublicCall.takeUdpError (p := p) (before := before) handle minted answer next ran) := by
   rw [StackEffect.udp_view_take_error] at ran
-  intro n m nx seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
+  intro n m nx seen g told r step items tcpNow stands saw ⟨_, _, valid, _, _, _⟩ reached ⟨shown, _⟩ read tells placed clock
   obtain ⟨rfl, rfl⟩ := saw.of_free rfl
   obtain rfl := no_items read rfl
   have told_ := tells.2.1
@@ -58,7 +58,7 @@ theorem keepsProgram_setUdpOptions (handle : sockets.UdpHandle) (minted : handle
     (ran : sockets.calls.UdpCallsMutAUdpSockets.set_options p.udp before.sockets.udp handle options = ok (answer, next)) :
     KeepsProgram o s (PublicCall.setUdpOptions (p := p) (before := before) handle minted options answer next ran) := by
   rw [StackEffect.udp_view_set_options] at ran
-  intro n m nx seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
+  intro n m nx seen g told r step items tcpNow stands saw ⟨_, _, valid, _, _, _⟩ reached ⟨shown, _⟩ read tells placed clock
   obtain ⟨rfl, rfl⟩ := saw.of_free rfl
   obtain rfl := no_items read rfl
   have told_ := tells.2.1

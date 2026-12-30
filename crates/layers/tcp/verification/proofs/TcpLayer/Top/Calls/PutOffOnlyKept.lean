@@ -35,18 +35,17 @@ namespace PutOffOnly
 
 /-- The device MTU has no part in it. -/
 theorem at_mtu {mtu : U32} : PutOffOnly mem t Q { s with device_mtu := mtu } ↔ PutOffOnly mem t Q s :=
-  ⟨fun put => ⟨put.counted, put.rows, put.reset, ⟨put.plain.rows, put.plain.owed⟩⟩,
-    fun put => ⟨put.counted, put.rows, put.reset, ⟨put.plain.rows, put.plain.owed⟩⟩⟩
+  ⟨fun put => put.kept ((HostKept.refl _).of_frame (.refl _)), fun put => put.kept ((HostKept.refl _).of_frame (.refl _))⟩
 
 /-- The microseconds of the host's clock have no part in it. -/
 theorem at_micros {micros : U64} (put : PutOffOnly mem t Q s) : PutOffOnly mem t Q { s with micros } :=
-  { put with plain := { put.plain with } }
+  { put with plain := { put.plain with }, reset := fun of_ at_ => ⟨{ (put.reset of_ at_).1 with }, (put.reset of_ at_).2⟩ }
 
 /-- The lesson on a path is taken. -/
 theorem learned (put : PutOffOnly mem t Q s) {lesson} (run : (TcpLayerTopJoin.tcpLearns mem).learned s = ok (lesson, s')) :
     PutOffOnly mem t Q s' := by
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj ((TcpLayerTopJoin.learned_eq mem s).symm.trans run)
-  exact ⟨put.counted, put.rows, put.reset, ⟨put.plain.rows, put.plain.owed⟩⟩
+  exact put.kept ((HostKept.refl _).of_frame (.refl _))
 
 variable (laws : TcpStorageLaws mem) (put : PutOffOnly mem t Q s)
 include laws put
@@ -90,7 +89,8 @@ theorem run_timers {config : TcpProtoSpec.HostCalls.TcpHostConfig} {key : Std.Ar
   obtain ⟨_, _, _, letGo, putOff, told, kept⟩ := run_timers_kept laws run
   have free := rel.unblocked letGo
   refine ((((rel.unblocked letGo).put_off_firsts (P := PutOffOnly mem t (fun _ _ _ => True)) putOff
-    (put.unblocked laws letGo) (fun put => { put with plain := { put.plain with } }) (fun _ put => put.prepare laws)
+    (put.unblocked laws letGo) (fun put => { put with plain := { put.plain with }, reset := fun of_ at_ =>
+        ⟨{ (put.reset of_ at_).1 with }, (put.reset of_ at_).2⟩ }) (fun _ put => put.prepare laws)
     fun before offered ready chosen deferred => ?_).2).unblocked laws told).kept kept
   obtain ⟨_, _, inv, _⟩ := before
   obtain ⟨_, _, readyInv, _⟩ := ready
@@ -144,7 +144,7 @@ theorem of_rows_agree {rows : Rw} (same : RowsAgree mem.fictionet_corelayerPlace
     PutOffOnly mem t Q { s with rows } where
   counted := put.counted.imp fun _ => same.count.trans
   rows now_ _ _ read := put.rows now_ ((same.row _).symm.trans read)
-  reset := put.reset
+  reset on now_ := (put.reset on now_).kept .of_same
   plain := ⟨fun _ _ read => put.plain.rows _ _ ((same.row _).symm.trans read), put.plain.owed⟩
 
 /-- A call of the application that does not offer ECN, a settlement or the pull of a report. -/

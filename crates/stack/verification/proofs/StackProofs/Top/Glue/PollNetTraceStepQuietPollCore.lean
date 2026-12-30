@@ -87,7 +87,7 @@ theorem PublicPollQuiet.of_normal {p : PublicProfile} {before after : p.State}
     {seen : List (PublicObservation p)} {prior : List PublicUdpSend} {told : Prop}
     (hch : after.ifaceState.changed = before.ifaceState.changed)
     (haddr : after.ifaceState.cx.addressing = before.ifaceState.cx.addressing)
-    (hip : ∀ e ∈ PublicObservation.ipSteps seen, IpEvQuiet e)
+    (hip : ∀ e ∈ PublicObservation.ipSteps seen, IpEvSetsNothing e)
     (hlink : ∀ e ∈ PublicObservation.linkSteps seen, LinkEvNormal e)
     (udp : ∃ crossed, PublicUdpCrossing prior (PublicObservation.udps seen) crossed)
     (calls : ∀ e ∈ PublicObservation.tcps seen, ¬ TcpUserEvent e) (sends : (PublicObservation.udps seen).sends = [])

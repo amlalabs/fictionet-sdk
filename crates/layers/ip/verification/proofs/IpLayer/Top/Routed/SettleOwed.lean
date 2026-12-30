@@ -100,18 +100,18 @@ theorem RoutedAt.settles (at_ : RoutedAt mem c₀ h s st) (now : U64) (t : Nat) 
       ((s.host.has_pmtu6 = true → now.val ≤ s.host.now.val) → ∀ f rest, left = f :: rest → FitsPath6 mem host f) := by
   obtain ⟨host, gone, left, settled⟩ := at_.inv.settles now
   have run : Rfc.Runs (· = st) (ReasonedStep c₀) (gone.map fun f => .evolved (.normal (.outTooBig t f)))
-      { st with q := { st.q with owed := left } } := by
-    have run := drops_run (S := ReasonedStep c₀) (fun owed => { st with q := { st.q with owed } })
-      (fun f => .evolved (.normal (.outTooBig t f))) left gone fun f member rest => by
+      { st with q := { st.q with owed := left } } :=
+    settled.went.run (S := ReasonedStep c₀) (fun owed => { st with q := { st.q with owed } })
+      (fun f => .evolved (.normal (.outTooBig t f))) fun f long rest => by
         have step : Whole.Step (st.hostConfig c₀) ipChoices { st.q with owed := f :: rest } (.outTooBig t f)
-            { st.q with owed := rest } := outTooBig_step (q := { st.q with owed := f :: rest }) rfl
-              (by rw [at_.host]; exact settled.long f member) t
+            { st.q with owed := rest.dropWhile Whole.laterFragment } :=
+          outTooBig_step (q := { st.q with owed := f :: rest }) rfl (by rw [at_.host]; exact long) t
         refine ⟨⟨IpEvolvedStep.normal (st := { st with q := { st.q with owed := f :: rest } }) (by not_sets_host) _ id
           step, IpEvolvedEv.noEnd4 rfl⟩, trivial, fun _ _ _ more same => ?_⟩
         have := congrArg List.length same
-        simp at this
+        have := (List.dropWhile_suffix (l := rest) Whole.laterFragment).length_le
+        simp at *
         omega
-    rwa [← settled.owed] at run
   have still : ReasonedRun c₀ st (hostIds s.host) _ _ (hostIds s.host) := .still run fun e member _ _ => by
     obtain ⟨f, _, rfl⟩ := List.mem_map.mp member
     exact IdsStep.still rfl
@@ -122,7 +122,7 @@ theorem RoutedAt.settles (at_ : RoutedAt mem c₀ h s st) (now : U64) (t : Nat) 
   have redirect : redirOf host = redirOf s.host := by rw [settled.rest]; rfl
   exact ⟨host, left, _, settled.run, still.idle idle,
     fun e member => by obtain ⟨f, _, rfl⟩ := List.mem_map.mp member; exact rfl,
-    ⟨gone, settled.owed.symm⟩, at_.with_host settled.inv redirect, redirect, idle, settled.count, settled.owes,
+    settled.went.suffix, at_.with_host settled.inv redirect, redirect, idle, settled.count, settled.owes,
       settled.rest,
     clock.imp (fun ⟨none_, same⟩ => ⟨by rw [none_]; rfl, same⟩) And.right, settled.fits⟩
 

@@ -39,7 +39,7 @@ private theorem evolvedStep_ring {e : IpEvolvedEv} (hs : IpEvolvedStep c₀ st e
     | anyIp => obtain ⟨_, rfl⟩ := hs; rfl
     | group => obtain ⟨_, _, _, rfl⟩ := hs; rfl
     | timeout _ _ => obtain ⟨_, step, rfl⟩ := hs; exact (hostStep_counts step).2
-  | configuredOut _ _ => obtain ⟨_, _, _, _, _, rfl⟩ := hs; rfl
+  | configuredOut _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; rfl
   | configuredOutUnsent _ _ => obtain ⟨_, _, _, _, rfl⟩ := hs; rfl
   | configuredExpire4 _ _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; rfl
   | configuredReconfig6 _ _ _ _ _ =>
@@ -51,6 +51,7 @@ private theorem routedStep_ring {e : IpNativeRoutedEv} (hs : IpNativeRoutedStep 
   cases e with
   | evolved ev => exact evolvedStep_ring hs.1
   | orderedExpire4 _ _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; rfl
+  | inHost => obtain ⟨_, _, move, rfl⟩ := hs.inside; exact (takenStep_ring move.step :)
   | routedRedirect4 _ k =>
     cases k with
     | none => obtain ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩ := hs; rfl

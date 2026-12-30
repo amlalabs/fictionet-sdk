@@ -1,3 +1,4 @@
+import IpLayer.Top.Form.InsideMove
 import IpLayer.Top.Form.Rfc
 import IpLayer.Top.Rfc.NoticeReconfig
 import StackProofs.Top.Driven.States
@@ -95,6 +96,7 @@ theorem ipNativeRoutedStep_places6 {c₀ : Config} {st st' : IpEvolvedState} {ev
     (step : IpNativeRoutedStep c₀ st ev st') : st'.places6 = st.places6 := by
   cases ev with
   | evolved ev => exact ipEvolvedStep_places6 step.1
+  | inHost => obtain ⟨_, _, _, rfl⟩ := IpNativeRoutedStep.inside step; rfl
   | orderedExpire4 => obtain ⟨_, _, _, _, _, _, rfl⟩ := step; rfl
   | routedRedirect4 now k => cases k <;> simp only [IpNativeRoutedStep, RoutedOver] at step <;> grind
 

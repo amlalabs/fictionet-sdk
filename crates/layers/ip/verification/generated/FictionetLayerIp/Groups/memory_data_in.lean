@@ -28,16 +28,17 @@ def memory.data_in
   if slots = 0#usize
   then ok 0#usize
   else
-    let slot ← bytes / slots
+    let i ← lift (core.num.Usize.saturating_add slots 1#usize)
+    let slot ← bytes / i
     if slot <= reasm.HEAD
     then ok 0#usize
     else
-      let i ← slot - reasm.HEAD
-      let i1 ← i / 9#usize
-      let data ← i1 * 8#usize
+      let i1 ← slot - reasm.HEAD
+      let i2 ← i1 / 9#usize
+      let data ← i2 * 8#usize
       if data > reasm.DATA_MAX
-      then let i2 ← reasm.DATA_MAX / 8#usize
-           i2 * 8#usize
+      then let i3 ← reasm.DATA_MAX / 8#usize
+           i3 * 8#usize
       else ok data
 
 end fictionet_layer_ip

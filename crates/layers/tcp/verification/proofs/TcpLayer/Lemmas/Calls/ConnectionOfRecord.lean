@@ -14,10 +14,11 @@ set_option autoImplicit false
 
 namespace TcpLayerCalls
 
-/-- The connection log of a pair a record holds: for that pair, and not ended. -/
+/-- The connection log of a pair a record holds: for that pair, not ended, and past its start or with an active OPEN. -/
 theorem connection_of_pair {Message : Type} {cs : List (Inc Message)} {k : Nat}
     {awaits : Option (Lookup.Awaits Address)} {p : Lookup.Pair Address} (holds : p ∈ (stateOf cs k awaits).tcbs) :
-    ∃ c log, current cs k = some (c, log) ∧ ended (proj (entries log)) = false ∧ c.pair = p := by
+    ∃ c log, current cs k = some (c, log) ∧ ended (proj (entries log)) = false ∧ c.pair = p ∧
+      (phase c.agreed (proj (entries log)) ≠ .start ∨ activeOpen log = true) := by
   unfold stateOf at holds
   split at holds
   · cases holds
@@ -31,9 +32,10 @@ theorem connection_of_pair {Message : Type} {cs : List (Inc Message)} {k : Nat}
       · split at holds
         · split at holds <;> cases holds
         · split at holds
-          · exact (List.mem_singleton.mp holds).symm
+          · exact ⟨(List.mem_singleton.mp holds).symm, .inr ‹_›⟩
           · cases holds
-      · exact (List.mem_singleton.mp holds).symm
+      · rename_i begun
+        exact ⟨(List.mem_singleton.mp holds).symm, .inl (by simpa using begun)⟩
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}

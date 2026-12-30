@@ -20,7 +20,7 @@ variable {p : PublicProfile} {o : Offsets} {s : Settings} {n : Nat} {before afte
 
 /-- **A neighbor whose place was given up in a poll** had its link address in Link when the poll had received its frames. -/
 theorem CallRan.resolved_begun (c : CallRan o s n call m next seen entries calls items g r step)
-    (at_ : QuietAt m next seen begun mid after mb mm received quiet rest) (gave : GaveUp s r (recordsSeen seen items) a) :
+    (at_ : StoppedAt m next seen begun mid mb mm received quiet rest) (gave : GaveUp s r (recordsSeen seen items) a) :
     ∃ hop : U128, LinkLayerState.bytes16 hop = a.toList ∧ LinkLayerTop.Resolved6 begun.ifaceState.stack.link hop := by
   obtain ⟨eth, six⟩ := c.gave_up_six gave
   obtain ⟨es, log, placed⟩ := at_.placed eth six

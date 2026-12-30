@@ -20,6 +20,8 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
+variable {apart : Prop}
+
 variable {im : IpMemory}
 
 /-- Every native reading of an IPv4 packet at a local routed state, by the parser, address
@@ -109,11 +111,12 @@ theorem IpNativeUnifiedAt.of_v4_reached (atSt : IpNativeUnifiedAt c₀ e4₀ g4 
     (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 a q)
     (runs : RoutedDrawsRun c₀ e4₀ g4 g6 six₀ ctor (IpLayerId4.hostIds a.host) l' { st with q := q })
     (kept : Kept (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l' h')
-    (latest : a.host.now.val = (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest l')
+    (latest : a.host.now.val = (ipOwnClockRfc c₀ e4₀ g4 g6 six₀).latest l')
     (errors : ErrorsCounted a.host.limit4 a.host.now.val (errorTimes4 l'))
     (control : Controlled c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) l' { st with q := q })
-    (left : IpLeftOnly c₀ e4₀ g4 g6 six₀ ctor l' h')
-    (plain : (∀ ev ∈ l', TakesNoRedirect c₀ ev) → redirOf a.host = none ∧ DefaultHops4 c₀ l' { st with q := q }) :
+    (passed : IpPassed c₀ e4₀ g4 g6 six₀ ctor l' h')
+    (plain : (∀ ev ∈ l', TakesNoRedirect c₀ ev) → redirOf a.host = none ∧ DefaultHops4 c₀ l' { st with q := q })
+    (heard : ∀ r, redirOf a.host = some r → RedirectIn4 (l'.flatMap (ipNativeRoutedBelow c₀)) r) :
     IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 a l' h' { st with q := q } :=
   { atSt with
     places := atSt.places.kept settled.limits
@@ -122,34 +125,34 @@ theorem IpNativeUnifiedAt.of_v4_reached (atSt : IpNativeUnifiedAt c₀ e4₀ g4 
     inv := ready.inv
     noStale4 := ready.noStale
     clean6 := ready.clean6
-    noRedirect := fun taken => (plain taken).1
+    redirects := ⟨fun taken => (plain taken).1, heard⟩
     hops := fun taken => (plain taken).2.hops
     v6_entries := ready.v6_entries
-    kept := kept, now_eq := latest, errors := latest ▸ errors, aged := ready.aged, control := control, left := left }
+    kept := kept, now_eq := latest, errors := latest ▸ errors, aged := ready.aged, control := control, passed }
 
 /-- The unified relation with its quiet tail reads its own state, with the settings the call found. -/
 theorem IpNativeUnifiedAt.routedV4View_quiet {l₀ : List IpNativeRoutedEv}
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
-    RoutedV4View c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor st True l₀
-      (IpQuietFrom (IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor) l₀)
+    RoutedV4View apart c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor st True l₀
+      (IpQuietFrom apart (IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor) l₀)
       (SameSettled s) where
   arrive := fun settled run =>
     settled.trans (SameFitted.of (IpLayerTop.arrive_reads StackDriven.ipMem_laws run)).settled
   refused := fun settled run => settled.trans (.of (IpLayerTop.refused_reads StackDriven.ipMem_laws run))
   release := fun settled run => settled.trans (.of (IpLayerTop.release_reads StackDriven.ipMem_laws run))
-  close := fun settled ready runs kept latest errors control left redirect tail =>
+  close := fun settled ready runs kept latest errors control passed redirect heard tail =>
     ⟨⟨c, e4, e6, r4, r6, _, atSt.of_v4_reached settled ready runs kept latest (errors trivial) (control trivial)
-      (left trivial) (redirect trivial)⟩, tail⟩
+      (passed trivial) (redirect trivial) (heard trivial)⟩, tail⟩
 
 /-- The unified relation reads its own state, with the settings the call found. -/
 theorem IpNativeUnifiedAt.routedV4View {l₀ : List IpNativeRoutedEv}
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
-    RoutedV4View c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor st True l₀
+    RoutedV4View apart c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor st True l₀
       (IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor)
       (SameSettled s) :=
   let v := atSt.routedV4View_quiet (l₀ := l₀)
-  { v with close := fun reads ready runs kept latest errors control left redirect tail =>
-    (v.close reads ready runs kept latest errors control left redirect tail).1 }
+  { v with close := fun reads ready runs kept latest errors control passed redirect heard tail =>
+    (v.close reads ready runs kept latest errors control passed redirect heard tail).1 }
 
 /-- The local routed state of a unified one. -/
 private theorem unified_local
@@ -173,30 +176,32 @@ theorem ipNativeUnifiedAt_v4_receipt
     ∃ a s', (ipTakes im).arrive s now (.Packet (.Ipv4 p link)) = ok (a, s') ∧
       s'.host.address_limits = s.host.address_limits ∧
       RoutedV4Arrival c₀ c e4 e6 r4 r6 st.groups4 st.groups6 s st
-        ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l now) now p link a s' := by
+        ((ipOwnClockRfc c₀ e4₀ g4 g6 six₀).clock l now) now p link a s' := by
   obtain ⟨base, ready, unfinished⟩ := unified_local atSt
-  have clock : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l now = max (callTime now) s.host.now.val := by
+  have clock : (ipOwnClockRfc c₀ e4₀ g4 g6 six₀).clock l now = max (callTime now) s.host.now.val := by
     simp only [Machines.Rfc.clock, atSt.now_eq]
   obtain ⟨a, s', run, arrival⟩ := routed_v4_arrival base ready unfinished now p link
-  have settled := (atSt.routedV4View (l₀ := l)).arrive (.refl s) run
+  have settled := (atSt.routedV4View (apart := True) (l₀ := l)).arrive (.refl s) run
   rw [clock]
   exact ⟨a, s', run, address_limits_eq settled.limits, arrival⟩
 
 /-- Quiet-tail IPv4 packet arrival on the unified relation. -/
 theorem ipNativeUnifiedAt_arrive_v4_quiet {l₀ : List IpNativeRoutedEv}
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (htail : EventTailFrom IpEvQuiet l₀ l)
+    (htail : EventTailFrom (IpEvQuiet apart) l₀ l)
     (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast)
     (clock : s.host.now.val ≤ callTime now) :
-    IpNativeUnifiedArrivesQuiet c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now (.Packet (.Ipv4 p link)) := by
+    IpNativeUnifiedArrivesQuiet apart c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now (.Packet (.Ipv4 p link)) := by
   obtain ⟨base, ready, unfinished⟩ := unified_local atSt
   obtain ⟨a, s', run, arrival⟩ := routed_v4_arrival base ready unfinished now p link
   exact RoutedV4Arrival.arrives (atSt.routedV4View_quiet (l₀ := l₀)) base ready (.refl s)
     { runs := atSt.runs, kept := atSt.kept, latest := atSt.now_eq
       sound := fun k r member _ => atSt.inv.sound k r member
       errors := fun _ => show ErrorsCounted _ s.host.now _ from atSt.now_eq ▸ atSt.errors,
-      control := fun _ => atSt.control, left := fun _ => atSt.left
-      plain := fun _ taken => have ⟨stored, routes, hops⟩ := atSt.defaultHops taken; ⟨atSt.noRedirect taken, stored, ⟨routes.gateway, routes.learned⟩, hops⟩
+      control := fun _ => atSt.control, passed := fun _ => atSt.passed
+      plain := fun _ taken => have ⟨stored, routes, hops⟩ := atSt.defaultHops taken;
+          ⟨atSt.redirects.none_ taken, stored, ⟨routes.gateway, routes.learned⟩, hops⟩
+      heard := fun _ => atSt.redirects.came
       tail := htail }
     (fun left => atSt.waiting_of_leftOwed now clock left) run arrival
 
@@ -207,7 +212,7 @@ theorem ipNativeUnifiedAt_arrive_v4
     (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast)
     (clock : s.host.now.val ≤ callTime now) :
     IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv4 p link)) :=
-  (ipNativeUnifiedAt_arrive_v4_quiet (l₀ := l) atSt (.refl) now p link clock).imp (·.1)
+  (ipNativeUnifiedAt_arrive_v4_quiet (apart := True) (l₀ := l) atSt (.refl) now p link clock).imp (·.1)
 
 end
 

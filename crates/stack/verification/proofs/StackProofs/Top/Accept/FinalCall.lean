@@ -81,7 +81,7 @@ theorem CallRan.stoodAfter (c : CallRan codeOffsets s n call m next seen entries
       (c.stood.bare ip).step c.stood.with_.reached c.there c.ordered.valid.follows c.saw ip
     routers := c.routersStand
     stations := c.stood.stations.step c.stood.with_.reached (clocked_of_stands c.stood.with_.standsAt call c.ran.shown)
-      c.stood.with_.settings.limit c.ordered c.there c.low c.ran c.ipTimes tells
+      c.stood.with_.settings.limit c.ordered c.there c.low c.ran c.ipTimes tells c.left
     lost := c.lostPlaced c.stood.lost
     timed := c.dialsTimed c.stood.timed tells with_.notLeft (CallRan.tcpNow g step)
     frameClocks := c.frameClocksAfter tells
@@ -102,15 +102,23 @@ theorem CallRan.replays (c : CallRan codeOffsets s n call m next seen entries ca
   have hold := c.recordsHold
   have stoodAfter := c.stoodAfter (c.callShows hold) tells placed
   exact ⟨hold, c.callShows hold, fun sending =>
-    { late :=
-        if took : step.refused = [] then stoodAfter.late sending took else c.lateRefused sending took
-      left :=
-        if took : step.refused = [] then stoodAfter.left c.ran.shown sending took else left_of_refused hold took _
+    { late := by
+        by_cases took : step.refused = []
+        · by_cases full : InsideFull (recordsSeen seen items)
+          · exact c.lateFull sending stoodAfter (c.lower_rest sending took) full
+          · rw [eq_false full]; exact stoodAfter.late sending took full
+        · exact c.lateRefused sending took
+      left := by
+        by_cases took : step.refused = []
+        · by_cases full : InsideFull (recordsSeen seen items)
+          · exact stoodAfter.left_full (c.lower_rest sending took) full
+          · rw [eq_false full]; exact stoodAfter.left c.ran.shown sending took full
+        · exact left_of_refused hold took _
       answered := fun room => c.answered sending tells room _ stoodAfter
-      answeredMessage := c.answeredMessage sending
+      answeredMessage := fun room => c.answeredMessage sending (not_not.mp room)
       link := c.allDoneLink sending
       ip := c.allDoneIp sending
-      tcp := fun took _ => c.allDoneTcp sending took }⟩
+      tcp := fun took room _ => c.allDoneTcp sending took room }⟩
 
 section
 

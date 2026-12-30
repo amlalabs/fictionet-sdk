@@ -23,14 +23,11 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {P : Tcp M B
 abbrev OfferKeeps (mem : memory.Memory M Bf Rn Rw Ow) (first last : U64) (P : Tcp M Bf Rn Rw Ow → Prop) : Prop :=
   ∀ {t t' at_ now o}, first.val ≤ now.val → now.val ≤ last.val → Tcp.offer mem t at_ now = ok (o, t') → P t → P t'
 
-/-- What TCP offers next does not matter to `P`, nor that it passes over a reply. -/
-abbrev ChoiceKeeps (P : Tcp M Bf Rn Rw Ow → Prop) : Prop :=
-  ∀ {t behind prepared},
-    (TcpEffect.chosenOwed t).val ≤ (TcpEffect.chosenOwed ({ t with owed_behind := behind } : Tcp M Bf Rn Rw Ow)).val →
-    P t →
-    P { t with owed_behind := behind, prepared }
+/-- What TCP offers next does not matter to `P`, nor that it passes over a reply that follows another. -/
+abbrev ChoiceKeeps (mem : memory.Memory M Bf Rn Rw Ow) (P : Tcp M Bf Rn Rw Ow → Prop) : Prop :=
+  ∀ {t behind prepared}, TcpEffect.PassesOver mem t behind → P t → P { t with owed_behind := behind, prepared }
 
-theorem choose_rows_cold_keeps {first last : U64} (offered : OfferKeeps mem first last P) (chosen : ChoiceKeeps P)
+theorem choose_rows_cold_keeps {first last : U64} (offered : OfferKeeps mem first last P) (chosen : ChoiceKeeps mem P)
     {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {o : Option (Usize × Usize)} (above : first.val ≤ now.val)
     (below : now.val ≤ last.val)
     (h : Tcp.choose_rows_cold mem s now = ok (o, s')) (hq : P s) : P s' := by
@@ -39,9 +36,9 @@ theorem choose_rows_cold_keeps {first last : U64} (offered : OfferKeeps mem firs
   obtain ⟨a, _, h⟩ := Library.bind_ok_inv h
   exact (TcpLayerColdWalk.keeps mem P now count
     (fun _ _ _ _ hq h => offered above below h hq)
-    (fun _ hq => chosen le_rfl hq) _ s s' a 0#usize o (le_refl _) hq h).1
+    (fun _ hq => chosen (.refl _) hq) _ s s' a 0#usize o (le_refl _) hq h).1
 
-theorem choose_len_loop0_keeps {first last : U64} (offered : OfferKeeps mem first last P) (chosen : ChoiceKeeps P) (now : U64)
+theorem choose_len_loop0_keeps {first last : U64} (offered : OfferKeeps mem first last P) (chosen : ChoiceKeeps mem P) (now : U64)
     (above : first.val ≤ now.val) (below : now.val ≤ last.val) (count start : Usize)
     (k : Nat) (hstart : start.val < count.val) :
     ∀ (s : Tcp M Bf Rn Rw Ow) (at' : Usize) o s',
@@ -67,7 +64,7 @@ theorem choose_len_loop0_keeps {first last : U64} (offered : OfferKeeps mem firs
       obtain ⟨hat2, -, -, hrem, -⟩ := TcpEffect.Tcp.chooseLenStep_next hstart hat ha1v ha2
       split at h
       · obtain ⟨-, rfl⟩ := Library.ok_pair_inj h
-        exact ⟨chosen le_rfl q1, fun _ => rfl⟩
+        exact ⟨chosen (.refl _) q1, fun _ => rfl⟩
       · rename_i hne
         exact ih s1 at2 o s' hat2 (by have := hrem hne; omega) q1 h
     · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
@@ -76,7 +73,7 @@ theorem choose_len_loop0_keeps {first last : U64} (offered : OfferKeeps mem firs
 /-- **What holds once TCP's clock is set, and what was put off earlier is cleared, holds after the choice,
 and a choice of nothing leaves nothing prepared.** -/
 theorem choose_len_keeps {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {o : Option Usize}
-    (offered : OfferKeeps mem (TcpLayerStepClock.clockAt now) (TcpLayerStepClock.effNow s now) P) (chosen : ChoiceKeeps P)
+    (offered : OfferKeeps mem (TcpLayerStepClock.clockAt now) (TcpLayerStepClock.effNow s now) P) (chosen : ChoiceKeeps mem P)
     (cleared : ∀ {s₁}, (if (TcpLayerStepClock.stepped s now).deferred_mask != 0#u8 then
       Tcp.maybe_clear_deferred mem (TcpLayerStepClock.stepped s now) (TcpLayerStepClock.effNow s now)
       else ok (TcpLayerStepClock.stepped s now)) = ok s₁ → P s₁)
@@ -93,7 +90,7 @@ theorem choose_len_keeps {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {o : Option Usiz
     have q1 := cleared h1
     split at h
     · have run := TcpEffect.Tcp.chooseOwing_run h
-      exact ⟨run.keeps (fun _ _ _ ahead kept => chosen ahead kept)
+      exact ⟨run.keeps (fun _ _ _ passed kept => chosen passed kept)
         (fun _ _ _ kept _ _ walk => choose_rows_cold_keeps offered chosen below (Nat.le_refl _) walk kept) q1,
         run.of_none⟩
     · obtain ⟨count, _, h⟩ := Library.bind_ok_inv h
@@ -103,7 +100,7 @@ theorem choose_len_keeps {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {o : Option Usiz
         have hslt := TcpEffect.Tcp.chooseLenStart_lt hpos hstart
         exact choose_len_loop0_keeps offered chosen _ (Nat.le_refl _) below count start count.val hslt s1 start o s' hslt
           (Nat.le_of_eq (TcpEffect.Tcp.chooseLenRem_self hslt)) q1 h
-      · obtain ⟨-, rfl⟩ := Library.ok_pair_inj h; exact ⟨chosen le_rfl q1, fun _ => rfl⟩
+      · obtain ⟨-, rfl⟩ := Library.ok_pair_inj h; exact ⟨chosen (.refl _) q1, fun _ => rfl⟩
   · next still =>
     have hq := quiet (by
       simp only [Bool.or_eq_true, decide_eq_true_eq, bne_iff_ne, not_or, not_not] at still
@@ -116,6 +113,6 @@ theorem choose_len_keeps {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {o : Option Usiz
       rw [TcpLayerTopTimersProgress.choose_len_loop1_eq_loop0 mem s now count start start hslt hslt] at h
       exact choose_len_loop0_keeps offered chosen _ (Nat.le_refl _) below count start count.val hslt s start o s' hslt
         (Nat.le_of_eq (TcpEffect.Tcp.chooseLenRem_self hslt)) hq h
-    · obtain ⟨-, rfl⟩ := Library.ok_pair_inj h; exact ⟨chosen le_rfl hq, fun _ => rfl⟩
+    · obtain ⟨-, rfl⟩ := Library.ok_pair_inj h; exact ⟨chosen (.refl _) hq, fun _ => rfl⟩
 
 end TcpLayerNoHangs

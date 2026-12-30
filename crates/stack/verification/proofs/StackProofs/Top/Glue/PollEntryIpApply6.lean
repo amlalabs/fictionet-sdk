@@ -82,7 +82,7 @@ structure Apply6StaticTruncPost
   count : s'.host.icmp.count = s.host.icmp.count
   size : s'.host.icmp.size = s.host.icmp.size
   owes : Owes (ipMem im) s'.host.icmp
-    (fs.filterMap ((ipAdmissionView s'.host).recheck .V6 (core.cmp.impls.OrdU64.max now s.host.now)))
+    (recheckAll ((ipAdmissionView s'.host).recheck .V6 (core.cmp.impls.OrdU64.max now s.host.now)) fs)
   routes : triedRoutes6 s = r6
 
 /-- `Apply6StaticTruncPost` keeps both IPv4 and IPv6 multicast membership tables

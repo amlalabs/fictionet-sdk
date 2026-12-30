@@ -133,7 +133,7 @@ theorem nested_placed (wf : ReasmWf mem r) (kept : DataKept mem r r2) (inside : 
   obtain ⟨ordered, within, value, size⟩ := reads.within
   obtain ⟨ss, bs, slices⟩ := wf.memSlices
   have ends_in : ∀ j < r.count.val, slotBlocksOff r.data_max.val j ≤ bs.length := fun j below =>
-    (slotBlocksOff_le _ j).trans ((Nat.mul_le_mul_right _ below).trans slices.memory_fit)
+    (slotBlocksOff_le _ j).trans ((Nat.mul_le_mul_right _ below).trans (Nat.le_of_add_right_le slices.memory_fit))
   have most : bs.length ≤ Usize.max := bs.property
   have here := ends_in i.val inside
   obtain ⟨base, base_run, base_val⟩ := base_spec mem r i wf.dataMaxBound

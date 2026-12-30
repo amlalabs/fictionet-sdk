@@ -1,4 +1,5 @@
-import StackProofs.Top.Glue.PollReportMarks
+import StackProofs.Effect.Iface.Stayed
+import StackProofs.Top.Glue.PollReportMarksFrame
 import StackProofs.Top.Glue.PollEgressPhase
 import StackProofs.Top.Glue.PollTurnDispatch
 import StackProofs.Top.Glue.PollUdpTcpFrame
@@ -7,7 +8,7 @@ import StackProofs.Effect.Tx.SendTcpEth
 import StackProofs.Effect.Tx.SendUdpIp
 import StackProofs.Effect.Tx.SendUdpEth
 
-/-! # A transport's step clears no mark, and the bit of the egress loop stays set
+/-! # A transport's step to the link clears no mark, and the bit of the egress loop stays set
 
 The bit says that something changed. A phase that asks for another sets it. -/
 
@@ -26,17 +27,26 @@ variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE 
 local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 
+/-- A step of TCP leaves the marks and the entries, but for a packet that stays inside the host. -/
 theorem tcp_step_kept {isIp : Bool} {s s' : ifaceOn! lm im} {dev dev' : D} {set set' : Socks}
     {went : iface.Went}
     (step : iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp s now dev set = ok (went, s', dev', set')) :
-    SocketsKept set set' := by
+    SocketsKept set set' ∨ went = .Sent ∧ StackEffect.Iface.TcpStayed tcp udp s set .Sent s' set' := by
   unfold iface.egress.InterfaceOf.tcp_step at step
   cases isIp <;> simp only [Bool.false_eq_true, ↓reduceIte] at step
   all_goals
-    obtain ⟨⟨plan, _, _⟩, _, step⟩ := Library.bind_ok_inv step
+    obtain ⟨⟨plan, _, _⟩, prepared, step⟩ := Library.bind_ok_inv step
     simp only [uncurry_apply_pair] at step
     cases plan with
-    | None | Retry => cases Library.ok_inj step; exact ⟨⟨id, id, id⟩, rfl, rfl⟩
+    | None | Retry => cases Library.ok_inj step; exact .inl ⟨⟨id, id, id⟩, rfl, rfl⟩
+    | Local _ =>
+      obtain ⟨⟨_, _, _⟩, turned, step⟩ := Library.bind_ok_inv step
+      cases Library.ok_inj step
+      rcases (StackEffect.Iface.TurnBackTcp.of_run turned).counts with ⟨-, -, rfl⟩ | ⟨⟨rfl, -⟩, -⟩
+      · exact .inl ⟨⟨id, id, id⟩, rfl, rfl⟩
+      · exact .inr ⟨rfl, by first
+          | exact .of_prepare_ip prepared turned
+          | exact .of_prepare_eth prepared turned⟩
     | Emit _ =>
       obtain ⟨⟨_, _, set1, _⟩, send, step⟩ := Library.bind_ok_inv step
       simp only [uncurry_apply_pair] at step
@@ -44,19 +54,28 @@ theorem tcp_step_kept {isIp : Bool} {s s' : ifaceOn! lm im} {dev dev' : D} {set 
         first
         | cases StackEffect.Tx.SendTcpIp.of_run send <;> exact ⟨⟨id, id, id⟩, rfl, rfl⟩
         | cases StackEffect.Tx.SendTcpEth.of_run send <;> exact ⟨⟨id, id, id⟩, rfl, rfl⟩
-      split at step <;> (cases Library.ok_inj step; exact first)
+      split at step <;> (cases Library.ok_inj step; exact .inl first)
 
+/-- A step of UDP leaves the marks and the entries, but for a packet that stays inside the host. -/
 theorem udp_step_kept {isIp : Bool} {s s' : ifaceOn! lm im} {dev dev' : D} {set set' : Socks}
     {went : iface.Went}
     (step : iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp s now dev set = ok (went, s', dev', set')) :
-    SocketsKept set set' := by
+    SocketsKept set set' ∨ went = .Sent ∧ StackEffect.Iface.UdpStayed tcp udp s set .Sent s' set' := by
   unfold iface.egress.InterfaceOf.udp_step at step
   cases isIp <;> simp only [Bool.false_eq_true, ↓reduceIte] at step
   all_goals
-    obtain ⟨⟨plan, _, _⟩, _, step⟩ := Library.bind_ok_inv step
+    obtain ⟨⟨plan, _, _⟩, prepared, step⟩ := Library.bind_ok_inv step
     simp only [uncurry_apply_pair] at step
     cases plan with
-    | None | Retry => cases Library.ok_inj step; exact ⟨⟨id, id, id⟩, rfl, rfl⟩
+    | None | Retry => cases Library.ok_inj step; exact .inl ⟨⟨id, id, id⟩, rfl, rfl⟩
+    | Local _ =>
+      obtain ⟨⟨_, _, _⟩, turned, step⟩ := Library.bind_ok_inv step
+      cases Library.ok_inj step
+      rcases (StackEffect.Iface.TurnBackUdp.of_run turned).counts with ⟨-, -, rfl⟩ | ⟨⟨rfl, -⟩, -⟩
+      · exact .inl ⟨⟨id, id, id⟩, rfl, rfl⟩
+      · exact .inr ⟨rfl, by first
+          | exact .of_prepare_ip prepared turned
+          | exact .of_prepare_eth prepared turned⟩
     | Emit _ =>
       obtain ⟨⟨_, _, set1, _⟩, send, step⟩ := Library.bind_ok_inv step
       simp only [uncurry_apply_pair] at step
@@ -64,7 +83,7 @@ theorem udp_step_kept {isIp : Bool} {s s' : ifaceOn! lm im} {dev dev' : D} {set 
         first
         | cases StackEffect.Tx.SendUdpIp.of_run send <;> exact ⟨⟨id, id, id⟩, rfl, rfl⟩
         | cases StackEffect.Tx.SendUdpEth.of_run send <;> exact ⟨⟨id, id, id⟩, rfl, rfl⟩
-      split at step <;> (cases Library.ok_inj step; exact first)
+      split at step <;> (cases Library.ok_inj step; exact .inl first)
 
 private theorem tcp_leg_bit {isIp may udpMay before marked : Bool} {s s' : ifaceOn! lm im} {dev dev' : D}
     {set set' : Socks} {went : iface.Went}
@@ -153,7 +172,7 @@ theorem until_run_bit {isIp udpEmpty tcpIdle : Bool} {s out : State} {before cha
 /-- A phase that is to be resumed says something changed. -/
 theorem until_blocked_resumed {isIp udpEmpty tcpIdle : Bool} {s out : State} {before changed : Bool}
     (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle s before out changed true) : changed = true := by
-  obtain ⟨_, _, _, _, settled⟩ := run
+  obtain ⟨_, _, _, _, _, _, settled⟩ := run
   obtain ⟨-, same⟩ | same := EgressEnd.settle_answer settled <;> cases same
   rfl
 

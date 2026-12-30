@@ -130,7 +130,7 @@ theorem tcp_step_answering {state : ifaceOn! lm im} {dev : D} {set : Sockets} {r
     (obtain ⟨⟨plan, _, _⟩, prepared, returned⟩ := Library.bind_ok_inv returned
      simp only [prepared, Std.bind_ok, uncurry_apply_pair] at returned ⊢
      cases plan with
-     | None | Retry => dsimp only at returned ⊢; exact returned
+     | None | Retry | Local _ => dsimp only at returned ⊢; exact returned
      | Emit plan =>
        obtain ⟨_, sent, returned⟩ := Library.bind_ok_inv returned
        dsimp only
@@ -147,7 +147,7 @@ theorem udp_step_answering {state : ifaceOn! lm im} {dev : D} {set : Sockets} {r
     (obtain ⟨⟨plan, _, _⟩, prepared, returned⟩ := Library.bind_ok_inv returned
      simp only [prepared, Std.bind_ok, uncurry_apply_pair] at returned ⊢
      cases plan with
-     | None | Retry => dsimp only at returned ⊢; exact returned
+     | None | Retry | Local _ => dsimp only at returned ⊢; exact returned
      | Emit plan =>
        obtain ⟨_, sent, returned⟩ := Library.bind_ok_inv returned
        dsimp only

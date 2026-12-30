@@ -82,7 +82,7 @@ theorem UdpCarried.emit {u : UdpState} (storage : UdpStorageLaws mem) (sendFacts
     have clear : u'.send_error = none := by rw [emitted.frame]; exact at_.free
     have shown := ordinary_shown ready selected held emitted.encodes
     refine ⟨u', wire, id, run, emitted.length.trans selected.len.symm, ⟨after, _, publicLayerLog items, next', none, rfl, rfl, rfl, publicLayerLog_sends _,
-      fun {old l crossed} _ crossing => crossing.layer items (by simp [items]),
+      fun {old l crossed} _ crossing => crossing.layer items (by simp [items, PublicUdpHistoryItem.layerEvent]),
       .cons ⟨_, left.left, shown⟩ .nil,
       ⟨left.ended carried.ledger ⟨addrs, encodes⟩, ⟨by rw [clear]; rfl, fun _ no => nomatch no⟩, ?_,
         udpRunSent q (earlier ++ later), earlier ++ later, ?_, aligned⟩, left.ledgerKept, by simp [items, (publicLayerLog_model _).1, PublicUdpHistoryItem.layerEvent, UdpUserEvent]⟩,

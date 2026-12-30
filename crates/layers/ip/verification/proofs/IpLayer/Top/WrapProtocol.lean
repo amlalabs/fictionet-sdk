@@ -1,3 +1,4 @@
+import IpLayer.Effect.Ip.Wrap
 import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_wrap
 import IpLayer.Effect.Host.HeaderFor
 import IpLayer.Effect.Host.Hop6For
@@ -66,7 +67,9 @@ theorem wrap_names_protocol {ip after : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now
     (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap mem ip now request out =
       ok (after, written)) (four : byteAt (wire written.val) 0 / 16 = 4) :
     byteAt (wire written.val) 9 = request.protocol.val := by
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap at ran
+  replace ran := IpLayerTop.wrap_iff.mp ran
+  obtain ⟨_, rfl, ran⟩ := ran
+  unfold Host.wrap at ran
   iterate 2 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
   rcases ready_same_family ready with ⟨_, _, source, destination⟩ | ⟨_, _, source, destination⟩ <;>
@@ -78,14 +81,12 @@ theorem wrap_names_protocol {ip after : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now
     cases (Library.ok_pair_inj ran).2
     exact four_named fits.1 fits.2 wrote
   · obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨⟨_, _⟩, wrapped, ran⟩ := Library.bind_ok_inv ran
+    unfold wrap6 at ran
+    iterate 2 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨⟨_, _, _, _⟩, _, ran⟩ := Library.bind_ok_inv ran
+    simp only [Std.uncurry_apply_pair] at ran
+    obtain ⟨⟨_, _⟩, wrote, ran⟩ := Library.bind_ok_inv ran
     cases (Library.ok_pair_inj ran).2
-    unfold wrap6 at wrapped
-    iterate 2 obtain ⟨_, _, wrapped⟩ := Library.bind_ok_inv wrapped
-    obtain ⟨⟨_, _, _, _⟩, _, wrapped⟩ := Library.bind_ok_inv wrapped
-    simp only [Std.uncurry_apply_pair] at wrapped
-    obtain ⟨⟨_, _⟩, wrote, wrapped⟩ := Library.bind_ok_inv wrapped
-    cases (Library.ok_pair_inj wrapped).2
     rw [six_written fits.1 fits.2 rfl wrote] at four
     cases four
 

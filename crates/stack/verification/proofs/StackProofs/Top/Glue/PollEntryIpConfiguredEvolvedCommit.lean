@@ -116,7 +116,7 @@ theorem IpEvolvedInv.commit
     icmpCountHalf := post.bounds.icmpCountHalf
     icmpSizeData := by rw [aux.icmpSizeEq, aux.stable.reasm]; exact inv.icmpSizeData
     owedWire := fun f inside => by
-      obtain ⟨old, was, kept⟩ := List.mem_filterMap.mp inside
+      obtain ⟨_, old, was, -, kept⟩ := recheckAll_mem inside
       obtain ⟨bytes, tos⟩ := IpAdmissionView.recheckBoth_keeps kept
       rw [bytes, tos]
       exact inv.owedWire old was

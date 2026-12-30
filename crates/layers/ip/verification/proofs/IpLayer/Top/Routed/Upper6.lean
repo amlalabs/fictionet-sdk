@@ -1,12 +1,14 @@
 import IpLayer.Lemmas.V6.Base.DecodeRead
 import IpLayer.Lemmas.V6.Base.WalkErrors
+import IpLayer.Lemmas.V6.Icmp.MessageType
 import IpLayer.Top.Admission.Accept6
 import IpLayer.Top.OverPadded
 
 /-! # An IPv6 packet that decodes to an upper layer
 
 No error ends its processing (`not_stops6_of_decode`), the rules' host reads the same upper layer, and it drops the
-packet only when it is not addressed to it or has 2^32 octets (`Accepted6.not_dropped`). -/
+packet only when it is not addressed to it or has 2^32 octets (`Accepted6.not_dropped`). An ICMPv6 message is an Echo
+Request by its type (`Accepted6.not_echo`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerV6 IpLayerAcceptance.Runs
@@ -79,5 +81,15 @@ theorem not_dropped6 {cfg : HostConfig} {loopback : Bool} {b : List UInt8} (well
 theorem _root_.FictionetSpec.Ip.Host.Accepted6.not_dropped {cfg : HostConfig} {b : List UInt8} {pr at_ : Nat}
     (accepted : Accepted6 cfg b pr at_) (small : limit6 b < 2 ^ 32) : ¬ Dropped6 cfg cfg.loopback b :=
   not_dropped6 accepted.1 accepted.2.1 (.inl ⟨_, _, accepted.2.2⟩) rfl small
+
+/-- An ICMPv6 message of another type than 128 is no Echo Request. -/
+theorem _root_.FictionetSpec.Ip.Host.Accepted6.not_echo {cfg : HostConfig} {b : List UInt8} {at_ : Nat}
+    (accepted : Accepted6 cfg b 58 at_) (other : byteAt b at_ ≠ 128) : ¬ EchoRequest6 cfg b := by
+  rintro ⟨position, here, -, -, _, _, _, _, means⟩
+  cases accepted.2.2.symm.trans here
+  obtain ⟨type, long⟩ := type_of_meaning means
+  refine other ?_
+  simpa [icmpType, byteAt, slice, List.getElem?_take, List.getElem?_drop,
+    show 0 < limit6 b - at_ by simp [slice] at long; omega] using type
 
 end IpLayerTop

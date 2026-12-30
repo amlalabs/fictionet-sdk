@@ -20,6 +20,8 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
+variable {apart : Prop}
+
 section UnifiedIpCoreOps
 
 variable {im : IpMemory}
@@ -48,7 +50,7 @@ theorem IpNativeUnifiedRel.set_acquiring4_step
       acquiring4 := by cases enabled <;> rfl }
   have ids := CountedRun.one (c₀ := c₀) (i' := IpLayerId4.hostIds s'.host)
     (atSt.step_normal (q' := q') (ev := .setAcquiring4 enabled) rfl (by simp [Whole.Ev.Reconfig])) (.still rfl)
-  exact ⟨s', hSet, rfl, c, e4, e6, r4, r6, _, atSt.of_routed_suffix (xs := [.above (.call (.acquiring enabled))]) ids
+  exact ⟨s', hSet, rfl, c, e4, e6, r4, r6, _, atSt.of_unjudged_suffix (xs := [.above (.call (.acquiring enabled))]) ids
     (atSt.hops_after ids.runs) hInv' (by same_settled) rfl rfl rfl atSt.v6_entries
     (by
       show s.host.now.val = _
@@ -59,14 +61,14 @@ theorem ipNativeUnifiedRel_pull_quiet
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState im} {l₀ l : List IpNativeRoutedEv} {h : List IpEv}
-    (now : U64) (rel : IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h) :
-    let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
+    (now : U64) (rel : IpQuietFrom apart (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h) :
+    let r := ipOwnClockRfc c₀ e4₀ g4 g6 six₀
     ∃ p s' es, (ipTakes im).pull s now = ok (p, s') ∧
-      IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s' (l ++ es) (h ++ Machines.Calls.pulled p) ∧
+      IpQuietFrom apart (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s' (l ++ es) (h ++ Machines.Calls.pulled p) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
       ∀ x, p = .Up x → ∀ why, RfcFormIpReading.ipBackUp why x →
         ∃ s'' es', (ipTakes im).refused s' now why = ok s'' ∧
-          IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s'' (l ++ es ++ es')
+          IpQuietFrom apart (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s'' (l ++ es ++ es')
             (h ++ [.up (.record x), .above (.refusal why)]) ∧
           r.At (r.clock (l ++ es) now) es' ∧
           OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) :=
@@ -79,7 +81,7 @@ theorem ipNativeUnifiedRel_pull_spec
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState im} {l : List IpNativeRoutedEv} {h : List IpEv}
     (now : U64) (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
-    let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
+    let r := ipOwnClockRfc c₀ e4₀ g4 g6 six₀
     ∃ p s' es, (ipTakes im).pull s now = ok (p, s') ∧
       IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es) (h ++ Machines.Calls.pulled p) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
@@ -97,10 +99,10 @@ theorem ipNativeUnifiedRel_unblocked_quiet
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState im} {l₀ l : List IpNativeRoutedEv} {h : List IpEv}
-    (rel : IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h) :
+    (rel : IpQuietFrom apart (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h) :
     ∃ s', (ipTakes im).LayerInst.unblocked s = ok s' ∧
       s'.host.six = s.host.six ∧
-      IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s' l h := by
+      IpQuietFrom apart (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s' l h := by
   obtain ⟨⟨c, e4, e6, r4, r6, st, atSt⟩, htail⟩ := rel
   exact ⟨_, IpEffect.ip_unblocked_effect (ipMem im) s, rfl,
     ⟨c, e4, e6, r4, r6, st, { atSt with inv := atSt.inv.with_retry core.num.U64.MAX none }⟩, htail⟩
@@ -144,14 +146,14 @@ theorem ipNativeUnifiedRel_wake_spec
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState im} {l : List IpNativeRoutedEv} {h : List IpEv}
     (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
-    let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
+    let r := ipOwnClockRfc c₀ e4₀ g4 g6 six₀
     ∃ w, (ipTakes im).LayerInst.wake s = ok w ∧
       (r.Recoverable l (r.latest l) → ∀ t, ¬ r.Recoverable l t → w.val ≠ U64.max ∧ w.val < t) := by
   obtain ⟨w, run, before⟩ := ipNativeUnifiedRel_wake_or_finishes rel
   refine ⟨w, run, fun ⟨ext0, _, _, finished⟩ t late => ?_⟩
   rcases before ⟨ext0, finished⟩ t with early | ⟨ext, own, from_, done⟩
   · exact early
-  · exact absurd ⟨ext, fun e inside => (own e inside).1, from_, done⟩ late
+  · exact absurd (ipOwnClock_recoverable.2 ⟨ext, fun e inside => (own e inside).1, from_, done⟩) late
 
 /-- IP's wake comes before each deadline of what IP was asked: `asked` marks the events that a
 setting of the program makes and no rule does, and a log that only such an event could still
@@ -177,11 +179,11 @@ theorem ipNativeUnifiedRel_prepared_deferred_quiet
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState im} {l₀ l : List IpNativeRoutedEv} {h : List IpEv}
-    (now : U64) (rel : IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h) :
-    let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
+    (now : U64) (rel : IpQuietFrom apart (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h) :
+    let r := ipOwnClockRfc c₀ e4₀ g4 g6 six₀
     ∃ s' es, (ipTakes im).LayerInst.deferred s now = ok s' ∧
       s'.host.six = s.host.six ∧
-      IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s' (l ++ es) h ∧
+      IpQuietFrom apart (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s' (l ++ es) h ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
   obtain ⟨⟨c, e4, e6, r4, r6, st, atSt⟩, htail⟩ := rel
   obtain ⟨tick, run, _⟩ := IpEffect.ip_deferred_effect (ipMem im) s now
@@ -194,7 +196,7 @@ theorem ipNativeUnifiedRel_prepared_deferred
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState im} {l : List IpNativeRoutedEv} {h : List IpEv}
     (now : U64) (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
-    let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
+    let r := ipOwnClockRfc c₀ e4₀ g4 g6 six₀
     ∃ s' es, (ipTakes im).LayerInst.deferred s now = ok s' ∧
       s'.host.six = s.host.six ∧
       IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es) h ∧

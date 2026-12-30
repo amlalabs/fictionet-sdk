@@ -45,6 +45,7 @@ structure BarePlan (s : stackOn! lm im) (plan : tx.IpPlan) (unit : Unit') (head 
   headLen : plan.hdr_len = head.len
   total : plan.total.val = head.len.val + unit.len.val
   request : plan.request = unit.requested
+  away : tx.Stack.turns_back lm.mem im.mem s unit.requested.destination = ok false
 
 /-- The plan of a packet on Ethernet, with the destination Link resolved. -/
 structure EthernetPlan (s : stackOn! lm im) (plan : tx.EthPlan) (unit : Unit') (head : Head)
@@ -56,6 +57,7 @@ structure EthernetPlan (s : stackOn! lm im) (plan : tx.EthPlan) (unit : Unit') (
   frame : plan.frame_len.val = max plan.total.val MIN_FRAME.val
   request : plan.ip_request = unit.requested
   link : plan.link_request = head.requested
+  away : tx.Stack.turns_back lm.mem im.mem s unit.requested.destination = ok false
 
 private theorem frame_max {total : Usize} :
     (if total < MIN_FRAME then MIN_FRAME else total).val = max total.val MIN_FRAME.val := by
@@ -69,8 +71,8 @@ theorem tcp_ip_plan {mem : fictionet_layer_tcp.memory.Memory T B G C O} {s ready
     ∃ unit head, (tcpTakes mem).LayerInst.prepare host s.last_now = ok (some unit, host') ∧
       BarePlan s plan unit head ∧ ready = { s with turn := .First } := by
   cases StackEffect.Tx.PrepareTcpIp.of_run run with
-  | emit offered now size =>
-    exact ⟨_, _, offered, ⟨(StackGlue.tx_ip_header_now_inv now).2, rfl, added size, rfl⟩, rfl⟩
+  | emit offered now size away =>
+    exact ⟨_, _, offered, ⟨(StackGlue.tx_ip_header_now_inv now).2, rfl, added size, rfl, away⟩, rfl⟩
 
 theorem udp_ip_plan {mem : fictionet_layer_udp.memory.Memory U P Q Rows Addr} {s ready : stackOn! lm im}
     {host host' : fictionet_layer_udp.Udp U P Q Rows Addr} {plan : tx.IpPlan}
@@ -78,8 +80,8 @@ theorem udp_ip_plan {mem : fictionet_layer_udp.memory.Memory U P Q Rows Addr} {s
     ∃ unit head, (udpTakes mem).LayerInst.prepare host s.last_now = ok (some unit, host') ∧
       BarePlan s plan unit head ∧ ready = { s with turn := .Second } := by
   cases StackEffect.Tx.PrepareUdpIp.of_run run with
-  | emit offered now size =>
-    exact ⟨_, _, offered, ⟨(StackGlue.tx_ip_header_now_inv now).2, rfl, added size, rfl⟩, rfl⟩
+  | emit offered now size away =>
+    exact ⟨_, _, offered, ⟨(StackGlue.tx_ip_header_now_inv now).2, rfl, added size, rfl, away⟩, rfl⟩
 
 theorem tcp_eth_plan {mem : fictionet_layer_tcp.memory.Memory T B G C O} {s ready : stackOn! lm im}
     {host host' : fictionet_layer_tcp.Tcp T B G C O} {plan : tx.EthPlan}
@@ -87,9 +89,9 @@ theorem tcp_eth_plan {mem : fictionet_layer_tcp.memory.Memory T B G C O} {s read
     ∃ unit head link, (tcpTakes mem).LayerInst.prepare host s.last_now = ok (some unit, host') ∧
       EthernetPlan s plan unit head link ∧ ready = { s with link, turn := .First } := by
   cases StackEffect.Tx.PrepareTcpEth.of_run run with
-  | @emit _ unit head _ link _ _ prepared header sentTo first second =>
+  | @emit _ unit head _ link _ _ prepared header sentTo first second away =>
     exact ⟨unit, head, link, prepared, ⟨(StackGlue.tx_ip_header_now_inv header).2, sentTo, added first,
-      added second, frame_max, rfl, rfl⟩, rfl⟩
+      added second, frame_max, rfl, rfl, away⟩, rfl⟩
 
 theorem udp_eth_plan {mem : fictionet_layer_udp.memory.Memory U P Q Rows Addr} {s ready : stackOn! lm im}
     {host host' : fictionet_layer_udp.Udp U P Q Rows Addr} {plan : tx.EthPlan}
@@ -97,9 +99,10 @@ theorem udp_eth_plan {mem : fictionet_layer_udp.memory.Memory U P Q Rows Addr} {
     ∃ unit head link, (udpTakes mem).LayerInst.prepare host s.last_now = ok (some unit, host') ∧
       EthernetPlan s plan unit head link ∧ ready = { s with link, turn := .Second } := by
   cases StackEffect.Tx.PrepareUdpEth.of_run run with
-  | @emit _ unit head _ _ link _ _ prepared header sentTo first second =>
+  | @emit _ unit head _ _ link _ _ prepared header sentTo first second away =>
     obtain rfl := ip_header_keeps_ip header
-    exact ⟨unit, head, link, prepared, ⟨header, sentTo, added first, added second, frame_max, rfl, rfl⟩, rfl⟩
+    exact ⟨unit, head, link, prepared, ⟨header, sentTo, added first, added second, frame_max, rfl, rfl, away⟩,
+      rfl⟩
 
 /-! ## The call that `wrapCalls` lists -/
 
@@ -225,7 +228,8 @@ theorem emit_tcp_ip_written {mem : fictionet_layer_tcp.memory.Memory T B G C O} 
 section Finish
 
 variable {D : Type} {now : time.Instant} {s s' : stackOn! lm im} {calls : List (IpCallAt im)} {write : GrantFrameOp D}
-variable {unit : Unit'} {head : Head} {prepared : Unit' → Prop} {writer : Slice U8 → Slice U8 → Prop}
+variable {unit : Unit'} {head : Head} {prepared : Unit' → Prop} {Host : Type} {writer : Slice U8 → Result (Host × Slice U8)}
+  {left : Host}
 variable {lent body room written : Slice U8}
 
 private theorem unit_of {after : StackEffect.StackIp im} {front : List U8}
@@ -236,18 +240,18 @@ private theorem unit_of {after : StackEffect.StackIp im} {front : List U8}
 
 theorem BarePlan.produced {plan : tx.IpPlan} (planned : BarePlan s plan unit head) (asked : prepared unit)
     (fits : plan.total.val ≤ write.grantBuf.length)
-    (used : lent.val = (write.grantBuf.val.take plan.total.val).drop plan.hdr_len.val) (wrote : writer lent body)
+    (used : lent.val = (write.grantBuf.val.take plan.total.val).drop plan.hdr_len.val) (wrote : writer lent = ok (left, body))
     (roomIs : room.val = write.grantBuf.val.take plan.hdr_len.val ++ body.val)
     (one : ipCallsWriting calls = [⟨.wrap plan.request room written, s.last_now, s.ip, s'.ip⟩])
     (ran : (ipTakes im).LayerInst.wrap s.ip s.last_now plan.request room = ok (s'.ip, written))
     (long : written.length = plan.total.val) (frame : write.emitted.val = written.val) :
-    TurnProduced true s s' now calls prepared writer .Sent [.wrote now (publicWriteOf true write)] := by
+    TurnProduced true s s' now calls prepared writer left .Sent [.wrote now (publicWriteOf true write)] := by
   have whole : plan.total.val ≤ write.grantBuf.val.length := fits
   have total := planned.total
   have headLen : plan.hdr_len.val = head.len.val := congrArg UScalar.val planned.headLen
   rw [planned.request] at one ran
   refine .wrap asked planned.header ?_ ?_ wrote ((ip_wrap_length ran).symm.trans (long.trans total)) one ran
-    (unit_of planned.header roomIs ?_) (frame ▸ .bare)
+    (unit_of planned.header roomIs ?_) (frame ▸ .bare) planned.away
   · rw [used, total, headLen]; simp [linkRoom]
   · rw [Slice.length, used, List.length_drop, List.length_take]; omega
   · rw [List.length_take]; omega
@@ -255,7 +259,7 @@ theorem BarePlan.produced {plan : tx.IpPlan} (planned : BarePlan s plan unit hea
 theorem EthernetPlan.produced {plan : tx.EthPlan} {link : lm.State}
     (planned : EthernetPlan s plan unit head link) (asked : prepared unit)
     (fits : plan.total.val ≤ write.grantBuf.length)
-    (used : lent.val = (write.grantBuf.val.take plan.total.val).drop plan.hdr_len.val) (wrote : writer lent body)
+    (used : lent.val = (write.grantBuf.val.take plan.total.val).drop plan.hdr_len.val) (wrote : writer lent = ok (left, body))
     (roomIs : room.val = (write.grantBuf.val.take plan.hdr_len.val).drop 14 ++ body.val)
     (one : ipCallsWriting calls = [⟨.wrap plan.ip_request room written, s.last_now, s.ip, s'.ip⟩])
     (ran : (ipTakes im).LayerInst.wrap s.ip s.last_now plan.ip_request room = ok (s'.ip, written)) {wire : List U8}
@@ -263,7 +267,7 @@ theorem EthernetPlan.produced {plan : tx.EthPlan} {link : lm.State}
       (core.num.U16.to_be_bytes (ethernetKind plan.link_request.next_hop)).val ++ written.val)
     (wireLen : wire.length = plan.total.val)
     (frame : write.emitted.val = wire ++ List.replicate (plan.frame_len.val - plan.total.val) 0#u8) :
-    TurnProduced false s s' now calls prepared writer .Sent [.wrote now (publicWriteOf false write)] := by
+    TurnProduced false s s' now calls prepared writer left .Sent [.wrote now (publicWriteOf false write)] := by
   have whole : plan.total.val ≤ write.grantBuf.val.length := fits
   have total := planned.total
   have headLen := planned.headLen
@@ -274,7 +278,7 @@ theorem EthernetPlan.produced {plan : tx.EthPlan} {link : lm.State}
     rw [frame, Machines.Calls.pad, wireLen, planned.frame]
     congr 2
     omega
-  refine .wrap asked planned.header ?_ ?_ wrote ?_ one ran (unit_of planned.header roomIs ?_) ?_
+  refine .wrap asked planned.header ?_ ?_ wrote ?_ one ran (unit_of planned.header roomIs ?_) ?_ planned.away
   · rw [used, total, headLen]; simp [linkRoom]
   · rw [Slice.length, used, List.length_drop, List.length_take]; omega
   · have long := (congrArg List.length wireIs).symm.trans (wireLen.trans total)

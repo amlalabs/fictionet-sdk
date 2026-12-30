@@ -352,6 +352,7 @@ enum Went {
 fn tcp_step(s: &mut HostStack, tcp: &mut Tcp<Streams>, ethernet: bool, fill: u8) -> Went {
     if ethernet {
         match s.prepare_tcp_eth(tcp) {
+            TcpEthStep::Local(_) => panic!("nothing here goes to the host itself"),
             TcpEthStep::Emit(plan) => Went::Frame(frame_of(plan.frame_len, fill, |f| {
                 s.emit_tcp_eth(tcp, &plan, f)
             })),
@@ -360,6 +361,7 @@ fn tcp_step(s: &mut HostStack, tcp: &mut Tcp<Streams>, ethernet: bool, fill: u8)
         }
     } else {
         match s.prepare_tcp_ip(tcp) {
+            TcpIpStep::Local(_) => panic!("nothing here goes to the host itself"),
             TcpIpStep::Emit(plan) => {
                 Went::Frame(frame_of(plan.total, fill, |f| s.emit_tcp_ip(tcp, &plan, f)))
             }
@@ -372,6 +374,7 @@ fn tcp_step(s: &mut HostStack, tcp: &mut Tcp<Streams>, ethernet: bool, fill: u8)
 fn udp_step(s: &mut HostStack, udp: &mut Udp<Datagrams>, ethernet: bool, fill: u8) -> Went {
     if ethernet {
         match s.prepare_udp_eth(udp) {
+            UdpEthStep::Local(_) => panic!("nothing here goes to the host itself"),
             UdpEthStep::Emit(plan) => Went::Frame(frame_of(plan.frame_len, fill, |f| {
                 s.emit_udp_eth(udp, &plan, f)
             })),
@@ -380,6 +383,7 @@ fn udp_step(s: &mut HostStack, udp: &mut Udp<Datagrams>, ethernet: bool, fill: u
         }
     } else {
         match s.prepare_udp_ip(udp) {
+            UdpIpStep::Local(_) => panic!("nothing here goes to the host itself"),
             UdpIpStep::Emit(plan) => {
                 Went::Frame(frame_of(plan.total, fill, |f| s.emit_udp_ip(udp, &plan, f)))
             }

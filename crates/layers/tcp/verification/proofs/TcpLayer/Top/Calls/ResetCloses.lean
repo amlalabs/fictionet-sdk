@@ -5,9 +5,9 @@ import TcpLayer.Top.Join.RecordEveryReading
 
 /-! # The call that takes the reset for a SYN closes the connection of the OPEN
 
-`reset_closes`: TCP is given a reset that acknowledges the SYN of an active OPEN, the first segment that comes between
-the two sockets. No row that has the name of the OPEN is open after the call. TCP never leaves such a segment alone
-(`control_of_reset`): a reset for a connection it holds owes no reply. -/
+`reset_closes`: TCP is given a reset that acknowledges the SYN of an active OPEN, and no SYN came for it before. No row that has the
+name of the OPEN is open after the call. TCP never leaves such a segment alone (`control_of_reset`): a reset for a connection it
+holds owes no reply. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -40,7 +40,8 @@ theorem control_of_reset {src dst : Address} {x : SegmentIn}
   all_goals exact (Bool.false_ne_true (no.symm.trans rst)).elim
 
 theorem reset_closes (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
-    {nm : TcpName} {pair : Lookup.Pair Address} {seq window : Nat} (on : DialOn mem s l nm pair 0 seq window)
+    {nm : TcpName} {pair : Lookup.Pair Address} {n seq window : Nat} (on : DialOn mem s l nm pair n seq window)
+    (unanswered : ∀ x ∈ subLog (tcpNameId nm) (toHostLog (project l)), ∀ r m, x.ev = .entry (.received r m) → r.seg.isSyn = false)
     {x : SegmentIn} (brought : Brought mem deviceMtu s s' pair x)
     (rst : (parseHeader x.bytes).flags.rst = true) (ack : (parseHeader x.bytes).flags.ack = true)
     (noSyn : (parseHeader x.bytes).flags.syn = false) (acks : (parseHeader x.bytes).ack = UInt32.ofNat seq + 1) :
@@ -51,8 +52,6 @@ theorem reset_closes (rel : TcpRel mem laws config key cookieKey deviceMtu s l h
   obtain closed | ⟨y, tx, more, entry, sent, syn, header, -⟩ := on.syn
   · exact kept.closed closed
   rw [← header] at acks
-  have unheard : ∀ x ∈ subLog (tcpNameId nm) (toHostLog (project l)), ∀ r m, x.ev ≠ .entry (.received r m) :=
-    fun x inside r m is => List.countP_eq_zero.mp (Nat.le_zero.mp on.heard) x inside (by simp [is, Heard])
   obtain ⟨i, at_⟩ := List.mem_iff_getElem?.mp opened
   have early := (List.getElem?_eq_some_iff.mp at_).1
   obtain ⟨_, es, _, ran, rel', -, -, rfl | ⟨-, -, control, -⟩⟩ := taken_or_left_alone now b rel evidence
@@ -91,13 +90,13 @@ theorem reset_closes (rel : TcpRel mem laws config key cookieKey deviceMtu s l h
       sent syn rst ack noSyn acks
     rw [cut, TcpLayerTopRecoverable.subLog_append] at inRecord
     rcases List.mem_append.mp inRecord with old | new
-    · exact unheard w old r m is
+    · exact unanswered w old r m is
     have new := mem_of_mem_subLog new
     have inLog : .conn (tcpNameId nm) w ∈ toHostLog (project (l ++ es)) :=
       joined ▸ List.mem_append_right _ (List.mem_of_mem_take new)
     obtain ⟨n, place⟩ := List.mem_iff_getElem?.mp (TcpLayerCookie.mem_subLog_of_conn_mem' inLog)
     obtain ⟨d, -, -, addressed, -⟩ := (own.1 _ named).tagAt place
-    refine first _ new d.pair.remoteSocket.address d.pair.localSocket.address (r.input m) ?_
+    refine (first _ new d.pair.remoteSocket.address d.pair.localSocket.address (r.input m) ?_).elim
     simp [HostEv.below, Tagged.below, is, TcpProtoSpec.Ev.below, addressed (by rw [is]; rfl)]
   · refine kept.closed ?_
     obtain ⟨cs, z, own, rows, last, now_⟩ := dial_last rel opened

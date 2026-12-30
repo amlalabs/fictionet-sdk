@@ -23,6 +23,31 @@ namespace StackGlue.Poll
 variable {im : IpMemory}
 variable {D TM UM TE UE B G C O U P Rows Addr : Type}
 
+/-- How the phase ends where a transport's turn found no room. -/
+def EgressEnd.ofTurn (s : ifaceOn! lm im) : EgressEnd :=
+  if s.local_turns ≥ iface.egress.LOCAL_TURN_LIMIT then .spent else .full
+
+/-- The calls that the loop returns with there. -/
+theorem EgressEnd.settle_ofTurn {Out : Type} (tcp : sockets.TcpMemory TM TE B G C O)
+    (udp : sockets.UdpMemory UM UE U P Rows Addr) (face : ifaceOn! lm im) (dev : D)
+    (set : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr) (marked : Bool)
+    (next : (Bool × Bool) × EgressState lm im D TM UM TE UE B G C O U P Rows Addr → Result Out) :
+    Std.bind ((EgressEnd.ofTurn face).settle tcp udp ⟨face, dev, set⟩ marked) next =
+      (if face.local_turns ≥ iface.egress.LOCAL_TURN_LIMIT then do
+        let ((_, goes), quiet, heard) ← iface.egress.InterfaceOf.quiet lm.mem im.mem tcp udp face set false marked
+        if goes then next ((true, true), ⟨quiet, dev, heard⟩) else do
+          let (answer, last, sockets) ← iface.egress.InterfaceOf.full lm.mem im.mem tcp udp quiet heard marked
+          next (answer, ⟨last, dev, sockets⟩)
+      else do
+        let (answer, last, sockets) ← iface.egress.InterfaceOf.full lm.mem im.mem tcp udp face set marked
+        next (answer, ⟨last, dev, sockets⟩)) := by
+  unfold EgressEnd.ofTurn
+  split <;> simp only [EgressEnd.settle, Std.bind_assoc, Std.bind_ok]
+  · refine congrArg (Std.bind _) (funext fun ⟨⟨_, goes⟩, _, _⟩ => ?_)
+    cases goes <;> simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, Std.bind_assoc, Std.bind_ok]
+    rfl
+  · rfl
+
 /-- The next action of the scheduler, including its entire writeback. -/
 inductive EgressAdvance (S : Type) where
   | next (state : S) (changed : Bool)
@@ -71,7 +96,7 @@ def egressRoundBody {Out : Type}
         let sockets ← pullAfterRetry udp lowerState
         stop { lowerState with sockets } true .full
     | .Nothing => stop turned marked (.quiet waits)
-    | .Full => stop turned marked .full
+    | .Full => stop turned marked (.ofTurn turned.ifaceState)
   else stop ready changed (.quiet false)
 
 /-- A round with its result retained for the loop invariant. -/
@@ -147,8 +172,8 @@ theorem egress_until_blocked_unroll
         let (answer, out) ← ended.settle tcp udp stop marked
         ok (answer, out.toTuple)) := by
   rw [iface.egress.InterfaceOf.egress_until_blocked_loop.eq_def]
-  simp only [egressRoundBody, pullAfterRetry, udpPulled, choose_either, EgressState.toTuple, EgressEnd.settle,
-    Std.bind_ok, Std.bind_assoc]
+  simp only [egressRoundBody, pullAfterRetry, udpPulled, choose_either, EgressState.toTuple, EgressEnd.settle_ofTurn]
+  simp only [EgressEnd.settle, Std.bind_ok, Std.bind_assoc]
   congr 1
 
 #print axioms egress_until_blocked_unroll

@@ -30,7 +30,9 @@ theorem lost_text (stood : Stood codeOffsets s n state m g r) (rest : AtRest sta
       TcpTop.Answers c.agreed (proj (entries log)) iss window ∧ sentNew c.agreed (entries log) ≠ 0 ∧
         sendStream (entries log) = tcpOcts (g.gave d.handle))
     (lost : ∀ data ∈ g.sent.drop d.sent,
-      ¬ CarriesFirst s.medium data.2 d.toFlow ((iss.toNat + 1) % 2 ^ 32) (g.gave d.handle)) :
+      ¬ CarriesFirst s.medium data.2 d.toFlow ((iss.toNat + 1) % 2 ^ 32) (g.gave d.handle))
+    (outside : ¬ WentInside s r d fun packet =>
+      CarriesFirst .Ip packet d.toFlow ((iss.toNat + 1) % 2 ^ 32) (g.gave d.handle)) :
     Stopped codeOffsets s r clock d ∨ Unsent codeOffsets s r g False state.ifaceState.cx.addressing clock d := by
   obtain ⟨cs, c, log, named, reads, now, took, live, ends, answers, some_, given⟩ := text
   have current {P : Inc fictionet_interface_datagrams.IcmpMessage →
@@ -48,15 +50,20 @@ theorem lost_text (stood : Stood codeOffsets s n state m g r) (rest : AtRest sta
     have held : HeldNow s r d x := by
       obtain ⟨y, entry, _, is⟩ := stood.dial_sent dialled named reads now among
       refine current ⟨live, among, ?_⟩
-      cases stood.with_.sent d dialled y entry x _ is with
-      | withheld why => exact why
-      | framed wrote unit carries =>
-        obtain ⟨frame, went, rfl⟩ := List.mem_map.mp wrote
-        have entry := Uniq.mem_subLog entry
-        obtain ⟨_, net, pair, encodes, source, destination⟩ := TcpLayerTopJoin.sent_between reads entry is
-        obtain rfl := Option.some.inj (pair.symm.trans (stood.sent_pair dialled entry is))
-        exact (lost _ went (next ▸ carries.shows_first unit encodes source destination
-          (congrArg isV6 four) ack rst full first)).elim
+      have went := stood.frameClocks.sent d dialled y entry x _ is
+      have entry := Uniq.mem_subLog entry
+      obtain ⟨_, net, pair, encodes, source, destination⟩ := TcpLayerTopJoin.sent_between reads entry is
+      obtain rfl := Option.some.inj (pair.symm.trans (stood.sent_pair dialled entry is))
+      have shows {medium request octets frame} (carries : CarriesUnit medium request octets frame)
+          (unit : UnitOf d.toFlow.pair request octets x.bytes) :
+          CarriesFirst medium frame d.toFlow ((iss.toNat + 1) % 2 ^ 32) (g.gave d.handle) :=
+        next ▸ carries.shows_first unit encodes source destination (congrArg isV6 four) ack rst full first
+      refine went.resolve_left ?_ |>.resolve_left ?_
+      · rintro ⟨_, went, _, _, unit, carries, -⟩
+        exact lost _ went (shows carries unit)
+      · rintro ⟨_, _, _, packet, ⟨_, _, _, among, sends⟩, unit, carries, at_, late⟩
+        rcases sends with ⟨_, rfl⟩ | rfl <;>
+          exact outside ⟨_, among, _, _, _, _, packet, rfl, at_ ▸ late, rfl, rfl, shows carries unit⟩
     obtain ⟨_, refused⟩ := held_back stood dialled rst (text_fits stood four) held
     obtain ⟨hop, went, no, lost⟩ := lost_hop stood rest refused
     have past : (msOf clock : Rat) < w.val := by exact_mod_cast later

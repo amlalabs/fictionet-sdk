@@ -49,6 +49,8 @@ theorem standsWith_start {start : PublicNetStart p state} {s : Settings} (run : 
   from_ := .start s state
   made := .start s
   notLeft := fun _ dialled => (List.not_mem_nil dialled).elim
+  dated := fun _ dialled => (List.not_mem_nil dialled).elim
+  ipTimes := .start s _
 
 #print axioms standsWith_start
 

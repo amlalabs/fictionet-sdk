@@ -264,7 +264,7 @@ theorem icmp_new_spec
     show (Std.bind (core.slice.Slice.fill icmp.Message.Insts.CoreCloneClone ms0 icmp.NO_MESSAGE) _) = _
     rw [hfill, bind_ok]
   · exact ⟨[], { count_pos := hcnt_pos, start_lt := by simpa using hcnt_pos,
-                            len_le := by scalar_tac, arena_bound := hmul, size_ge := hsize.1, size_le := hsize.2, held_len := rfl, sound := by simp,
+                            len_le := by scalar_tac, arena_bound := hmul, size_ge := hsize.1, size_le := hsize.2, held_len := rfl, sound := by simp, begun := by simp,
                             slices := ⟨ms1, bs0, { queue_ref := href1, bytes_ref := hbs0,
                                                    message_room := by rw [hms1_len]; exact hms_fit ms0 hms0, byte_room := hbs_fit bs0 hbs0,
                                                    slots := fun i hi => by simp at hi }⟩ }, rfl⟩

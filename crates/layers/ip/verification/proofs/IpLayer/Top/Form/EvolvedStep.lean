@@ -22,7 +22,8 @@ the layer's boundaries, and the state after it (`IpEvolvedStep`):
    rechecked on the new addresses and routes. `.setting ev`: a call that changes `any_ip`,
    the joined groups or the IPv4 reassembly timeout (`IpSettingStep`);
 4. `.configuredOut` / `.configuredOutUnsent`: native `Ip.emit` / `Ip.unsent` over both
-   legacy IPv4 and static-route-queued owed ICMP frames;
+   legacy IPv4 and static-route-queued owed ICMP frames, the fragments of one datagram
+   by one next hop (`Whole.SameWay`);
 5. `.configuredExpire4`: native `v4.timed_out` expiry of retained IPv4 reassemblies at their
    own deadlines,
    silently freeing stale entries whose destination is no longer local (`local4 = false`)
@@ -214,7 +215,7 @@ def IpEvolvedMove (c₀ : Config) (st : IpEvolvedState) : IpEvolvedEv → IpEvol
   | .configuredOut _ f, st' =>
       let cfg := st.hostConfig c₀
       let is6 := decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6)
-      ∃ rest, st.q.owed = f :: rest ∧ f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0 ∧
+      ∃ rest, st.q.owed = f :: rest ∧ f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0 ∧ Whole.SameWay st.q.owed ∧
         (is6 = true → f.bytes.length ≤ (st.q.cfg6 cfg).mtu6 ∧
           f.bytes.length ≤ st.q.paths.sendLimit (st.q.cfg6 cfg) (Whole.key6 f.bytes)) ∧
         st' = { st with q := { st.q with
@@ -222,7 +223,7 @@ def IpEvolvedMove (c₀ : Config) (st : IpEvolvedState) : IpEvolvedEv → IpEvol
           sent6 := if is6 then st.q.sent6 ++ [(source6 f.bytes, destination6 f.bytes)] else st.q.sent6 } }
   | .configuredOutUnsent f _, st' =>
       ∃ rest, st.q.owed = f :: rest ∧ f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0 ∧
-        st' = { st with q := { st.q with owed := rest } }
+        st' = { st with q := { st.q with owed := rest.dropWhile Whole.laterFragment } }
   | .configuredExpire4 now k owe, st' =>
       let cfg := st.hostConfig c₀
       ∃ r, (k, r) ∈ st.q.reasm ∧ (∃ s d p i, k = .v4 s d p i) ∧
@@ -243,7 +244,7 @@ def IpEvolvedMove (c₀ : Config) (st : IpEvolvedState) : IpEvolvedEv → IpEvol
       six'.configured.map (·.cidr) = e6'.configured.map cidr6Of ∧
       six'.defaultRouter = routerOf gw6' ∧
       let routes' := st.q.paths.routes.filter (fun e => !e.key.ipv6)
-      let owed' := st.q.owed.filterMap ((st.reconfigView c₀ e6' gw6').recheck .V6 now6)
+      let owed' := recheckAll ((st.reconfigView c₀ e6' gw6').recheck .V6 now6) st.q.owed
       ((∃ l, ev = .linkMtu l ∧
           st' = { st with q := { st.q with
             linkMtu6 := linkMtuAfter cfg.mtu6 st.q.linkMtu6 l

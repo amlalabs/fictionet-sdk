@@ -67,10 +67,11 @@ private theorem gave_of_transport {row : PublicStepRow p} (stands : row.Stands) 
   cases is : row.step.kind with
   | tcp =>
     have after := there.crossed.tcp
-    rw [stands.alone _ is _ (List.mem_filterMap.mpr ⟨_, among, unit⟩), follows.base, follows.tcpLog] at after
+    obtain ⟨_, gave, none_⟩ := stands.alone _ is _ (List.mem_filterMap.mpr ⟨_, among, unit⟩)
+    rw [gave, none_ (List.ne_nil_of_mem (mem_ipCallsFraming among wrote.1)), follows.base, follows.tcpLog] at after
     obtain ⟨e, inside, whole, down⟩ := TcpLayerTopJoin.given_of_unit reached.crossed.tcp after
     exact ⟨e, inside, whole, _, down, between, number, window⟩
-  | udp => cases protocol.symm.trans (udp _ is)
+  | udp => cases protocol.symm.trans (udp.1 _ is)
   | _ => rw [is] at kind; cases kind
 
 /-- No frame of a lower step carries a SYN. -/
@@ -100,13 +101,14 @@ private theorem lower_not_syn {turn : p.TransportTurn} {dev : p.D} {m : PublicMo
     obtain ⟨_, _, ipRan, front, _, _, _, size⟩ := planned.headers
     rw [ip, clock] at ipRan
     obtain ⟨⟨_, _, _, _, _, _, atSt⟩, hostClock⟩ := reached.ipRel
-    obtain ⟨_, _, _, last, ipRan', atEnd, -⟩ := ipNativeUnifiedAt_prepare_spec_quiet _ atSt hostClock
+    obtain ⟨_, _, _, last, ipRan', atEnd, -⟩ := ipNativeUnifiedAt_prepare_spec_quiet (apart := True) _ atSt hostClock
     cases Library.ok_inj (ipRan'.symm.trans ipRan)
     have asked : room.length = plan.total.val - plan.link_len.val := by
       rw [Slice.length, used, List.length_drop, List.length_take, Nat.min_eq_left fits]
     have owes : IpLayerQueue.Owes (ipMem p.ip) ready.ip.host.icmp last.q.owed := atEnd.inv.owed
-    obtain ⟨f, plain, -, bytes⟩ :=
-      owes.next StackDriven.ipMem_laws (IpLayerTop.ipNativeRoutedRuns_notTcp atEnd.runsInit) front (asked.trans size) ran
+    obtain ⟨f, plain, -, bytes, -⟩ := owes.next StackDriven.ipMem_laws
+      (fun f first => IpLayerTop.ipNativeRoutedRuns_notTcp atEnd.runsInit f (List.mem_of_mem_head? first)) front (asked.trans size)
+          ran
     have room_ : linkHeader turn.iface.stack.link.medium = plan.link_len.val := by
       rw [header, prepare_lower_keeps_medium prepared]
       cases turn.iface.stack.link.medium <;> simp [linkHeader, linkRoom, isIpMediumBool, fictionet_layer_link.HEADER]
@@ -116,12 +118,8 @@ private theorem lower_not_syn {turn : p.TransportTurn} {dev : p.D} {m : PublicMo
         packetIn, octet_drop, is, octet_zeros, room_, ← octet_drop, carries, ← bytes]
       exact (byteAt_ipWire ..).symm
     simp only [reads] at names
-    unfold IpLayerTop.NotTcp at plain
-    split_ifs at names plain
-    · exact plain names.2.2.1
-    · omega
-    · omega
-    · exact plain names.2.2.1
+    rcases plain with ⟨⟨-, version⟩, other⟩ | ⟨⟨-, version⟩, other⟩ <;> split_ifs at names <;>
+      first | exact other names.2.2.1 | omega
 
 variable {before after : p.State} {call : PublicCall p before after} {m next : PublicModel p}
   {seen : List (PublicObservation p)} {entries : List (PublicDeviceEntry p.D)} {calls : List (PublicDeviceCall p.D)}
@@ -140,7 +138,7 @@ private theorem syn_of_transport {rows : List (PublicStepRow p)} (listed : call.
   · obtain ⟨stands, _, _, _, first, _⟩ := rows_stand models row inside
     obtain ⟨_, reached⟩ := stands.starts turn (by rw [kind]; rfl)
     rw [← first.base, ← reached.lower.medium] at syn
-    exact (lower_not_syn reached (by simp [ipCallsWriting, by_.1]) made syn).elim
+    exact (lower_not_syn reached (by simp [ipCallsWriting, IpOp.writes_of_frames by_.1]) made syn).elim
   · exact ⟨row, inside, turn, _, _, _, kind, by_, among, rfl⟩
 
 /-- The row of a transport's step in which TCP gave IP the SYN of a frame. From any model of the call before that step, TCP

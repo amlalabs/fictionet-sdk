@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.addresses_Address_v4
+public import FictionetLayerIp.Groups.icmp_Message
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.icmp_Icmp_message_bytes
 public import FictionetLayerIp.Groups.v4_taken
@@ -10,6 +11,7 @@ public import FictionetLayerIp.Groups.igmp_PROTOCOL
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_next_hop4_for_at
 public import FictionetLayerIp.Groups.Host_sends_from4
+public import FictionetLayerIp.Groups.Host_kept_hop4
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -41,7 +43,7 @@ def Host.owed_hop4
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) («at» : Std.Usize)
-  (now : Std.U64) :
+  (message : icmp.Message) (now : Std.U64) :
   Result (Option fictionet_core.addresses.Address)
   := do
   let s ← icmp.Icmp.message_bytes memoryMemoryInst self.icmp «at»
@@ -55,18 +57,9 @@ def Host.owed_hop4
       else ok false
     if unspecified_igmp
     then
-      let o1 ←
-        Host.next_hop4_for_at memoryMemoryInst self h.source h.destination
-          h.tos now
-      match o1 with
-      | none => ok none
-      | some hop =>
-        let a ← fictionet_core.addresses.Address.v4 hop
-        ok (some a)
-    else
-      let b ← Host.sends_from4 memoryMemoryInst self h.source
-      if b
-      then
+      if message.gone != 0#usize
+      then Host.kept_hop4 memoryMemoryInst self message.hop h.destination
+      else
         let o1 ←
           Host.next_hop4_for_at memoryMemoryInst self h.source h.destination
             h.tos now
@@ -75,6 +68,21 @@ def Host.owed_hop4
         | some hop =>
           let a ← fictionet_core.addresses.Address.v4 hop
           ok (some a)
+    else
+      let b ← Host.sends_from4 memoryMemoryInst self h.source
+      if b
+      then
+        if message.gone != 0#usize
+        then Host.kept_hop4 memoryMemoryInst self message.hop h.destination
+        else
+          let o1 ←
+            Host.next_hop4_for_at memoryMemoryInst self h.source h.destination
+              h.tos now
+          match o1 with
+          | none => ok none
+          | some hop =>
+            let a ← fictionet_core.addresses.Address.v4 hop
+            ok (some a)
       else ok none
 
 end fictionet_layer_ip

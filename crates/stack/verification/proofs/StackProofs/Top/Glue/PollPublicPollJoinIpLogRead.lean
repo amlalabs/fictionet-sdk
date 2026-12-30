@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.ControlArrivals
 import StackProofs.Top.Glue.PollPublicPollJoinIpLog
 
 /-! What IP's log sends of its owed messages, read off the history.
@@ -11,6 +12,7 @@ open Aeneas Aeneas.Std
 open fictionet_layer_ip
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 open Machines Machines.Calls IpLayerTop
+open StackAccept (insideOnly)
 
 set_option autoImplicit false
 
@@ -96,10 +98,7 @@ theorem ipOwedOutputsOf_of_no_frame (ev : IpNativeRoutedEv)
     | _ => rfl
   | _ => rfl
 
-theorem ipOwedOutputs_append (a b : List IpNativeRoutedEv) :
-    ipOwedOutputs (a ++ b) = ipOwedOutputs a ++ ipOwedOutputs b := List.flatMap_append
-
-private theorem runs_step {Q E : Type} {init : Q → Prop} {step : Q → E → Q → Prop} {log : List E} {q : Q}
+theorem runs_step {Q E : Type} {init : Q → Prop} {step : Q → E → Q → Prop} {log : List E} {q : Q}
     (run : Rfc.Runs init step log q) : ∀ e ∈ log, ∃ a b, step a e b := by
   induction run with
   | nil => intro _ no; cases no
@@ -109,16 +108,18 @@ private theorem runs_step {Q E : Type} {init : Q → Prop} {step : Q → E → Q
     · exact ih e old
     · rw [List.mem_singleton.mp new]; exact ⟨_, _, one⟩
 
-/-- An allowed SEND that nothing above was told of hands a frame down, and sends no owed message. -/
+/-- An allowed SEND that nothing above was told of sends no owed message. It hands a frame down, unless it stays inside the host. -/
 theorem ipOwedOutputsOf_of_send {log : List IpNativeRoutedEv}
     (allowed : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).Allowed log) {ev : IpNativeRoutedEv} (listed : ev ∈ log) {request : _}
     (asked : Whole.FromTransport.send request ∈ ipNativeRoutedAbove c₀ ev) (silent : ipNativeRoutedUp c₀ ev = []) :
-    ipOwedOutputsOf ev = [] ∧ ipNativeRoutedDown c₀ ev ≠ [] := by
+    ipOwedOutputsOf ev = [] ∧ (insideOnly ev = false → ipNativeRoutedDown c₀ ev ≠ []) := by
   obtain ⟨_, run⟩ := allowed
   obtain ⟨_, _, step⟩ := runs_step (ipNativeRoutedRfcIds4_allowed run) ev listed
   cases ev with
+  | inHost => exact ⟨rfl, nofun⟩
   | evolved ev =>
     replace step := step.1
+    suffices both : ipOwedOutputsOf (.evolved ev) = [] ∧ ipNativeRoutedDown c₀ (.evolved ev) ≠ [] from ⟨both.1, fun _ => both.2⟩
     cases ev with
     | normal ev =>
       obtain ⟨⟨_, _, ⟨_, step, _⟩, _⟩, _⟩ := step
@@ -155,7 +156,7 @@ private theorem forall₂_rest {X Y : Type} {rel : X → Y → Prop} {a b : List
 structure IpLogShows (c₀ : Config) (es : List IpNativeRoutedEv) (done more : List IpEv) :
     Prop where
   sends : ∀ ev ∈ es, ∀ request, Whole.FromTransport.send request ∈ ipNativeRoutedAbove c₀ ev →
-    ipNativeRoutedUp c₀ ev = [] → ipOwedOutputsOf ev = [] ∧ ipNativeRoutedDown c₀ ev ≠ []
+    ipNativeRoutedUp c₀ ev = [] → ipOwedOutputsOf ev = [] ∧ (insideOnly ev = false → ipNativeRoutedDown c₀ ev ≠ [])
   above : es.flatMap (ipNativeRoutedAbove c₀) = tookAbove RfcFormIpReading.ipReading done more
   up : List.Forall₂ RfcFormIpReading.ipReading.up (ups more) (es.flatMap (ipNativeRoutedUp c₀))
   down : List.Forall₂ RfcFormIpReading.ipReading.down (downs more) (es.flatMap (ipNativeRoutedDown c₀))
@@ -200,7 +201,7 @@ private theorem tookAbove_no_send {done more : List IpEv}
 
 private theorem frames_at {now : Nat} (ev : IpNativeRoutedEv)
     (no : ∀ asked ∈ ipNativeRoutedAbove c₀ ev, ipSendAbove asked = false)
-    (time : ∀ t, ipNativeRoutedTime c₀ ev = some t → t = now) :
+    (time : ∀ t, ipMovesTo c₀ ev = some t → t = now) :
     ((ipNativeRoutedDown c₀ ev).filterMap fun down =>
         (ipDownFrame down).bind fun frame => (ipNativeRoutedTime c₀ ev).map (·, frame)) =
       ((ipNativeRoutedDown c₀ ev).filterMap ipDownFrame).map (now, ·) := by
@@ -235,7 +236,7 @@ theorem IpLogShows.frames {es : List IpNativeRoutedEv} {done more : List IpEv} (
 
 /-- **No SEND crossed.** The owed messages the call sent are the units it handed down, at its time. -/
 theorem IpLogShows.no_send {es : List IpNativeRoutedEv} {done more : List IpEv} {now : Nat}
-    (shows : IpLogShows c₀ es done more) (at_ : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At now es)
+    (shows : IpLogShows c₀ es done more) (at_ : (ipOwnClockRfc c₀ e4₀ g4 g6 six₀).At now es)
     (none : ∀ asked octets, (.above (.unit asked octets) : IpEv) ∉ more) :
     ipOwedOutputs es = ((downs more).filterMap ipUnitFrame).map (now, ·) := by
   have still : ∀ ev ∈ es, ∀ asked ∈ ipNativeRoutedAbove c₀ ev, ipSendAbove asked = false := by
@@ -265,34 +266,82 @@ theorem IpLogShows.no_unit {es : List IpNativeRoutedEv} {done more : List IpEv}
   refine List.flatMap_eq_nil_iff.mpr fun ev listed => ?_
   exact ipOwedOutputsOf_of_no_frame ev (List.flatMap_eq_nil_iff.mp none ev listed)
 
-/-- **A SEND.** The one unit handed down is the request's own, so no owed message went out. -/
+/-- The calls in the history that set the gateway, the loopback setting or the reassembly timeout. -/
+def setsHostCalls (h : List IpEv) : List RfcFormIpReading.IpCall :=
+  h.filterMap fun
+    | .above (.call q) => match q with
+      | .gateway4 .. | .loopback _ | .reassemblyTimeout _ => some q
+      | _ => none
+    | _ => none
+
+private theorem tookAbove_sets {done more : List IpEv} (none_ : setsHostCalls more = []) :
+    ∀ asked ∈ tookAbove RfcFormIpReading.ipReading done more, setsHost asked = false := by
+  induction more generalizing done with
+  | nil => intro _ no; cases no
+  | cons ev more ih =>
+    have none_ := List.filterMap_eq_nil_iff.mp none_
+    intro asked taken
+    rcases List.mem_append.mp taken with here | there
+    · cases ev with
+      | above what =>
+        obtain rfl := List.mem_singleton.mp here
+        cases what with
+        | unit | request => rfl
+        | refusal why => rcases why with (⟨_ | _⟩ | _) | _ <;> rfl
+        | call what => cases what <;> first | rfl | exact absurd (none_ _ List.mem_cons_self) nofun
+      | released => obtain rfl := List.mem_singleton.mp here; rfl
+      | _ => cases here
+    · exact ih (List.filterMap_eq_nil_iff.mpr fun ev listed => none_ ev (List.mem_cons_of_mem _ listed)) asked there
+
+/-- What the history hands down of packets: a unit, or the question for its header. -/
+def packetsDown (h : List IpEv) : List (Item (fictionet_interface_packets.Frame U32) fictionet_interface_packets.Taken) :=
+  (downs h).filter fun
+    | .refusal _ => false
+    | _ => true
+
+/-- The call gave the link no owed message and set nothing, by what it added to the history. -/
+theorem IpLogShows.on_turn {es : List IpNativeRoutedEv} {done more : List IpEv}
+    (shows : IpLogShows c₀ es done more) (none_ : packetsDown more = [] ∧ setsHostCalls more = []) : ipOffTurn es = [] := by
+  refine ipOffTurn_of_silent (c₀ := c₀) ?_ (shows.above ▸ tookAbove_sets none_.2)
+  have down := shows.down
+  cases list : downs more with
+  | nil => exact List.forall₂_nil_left_iff.mp (list ▸ down)
+  | cons item rest =>
+    have here := List.filter_eq_nil_iff.mp none_.1 item (list ▸ List.mem_cons_self)
+    rw [list] at down
+    generalize es.flatMap _ = made at down
+    cases down with
+    | cons read _ => cases item <;> first | exact read.elim | exact absurd rfl here
+
+/-- **A SEND to the link.** The one unit handed down is the request's own, so the link was given no owed message. -/
 theorem IpLogShows.send {es : List IpNativeRoutedEv} {done : List IpEv} {asked : _} {payload : List U8}
     {below : fictionet_interface_packets.Frame U32} {octets : List U8}
-    (shows : IpLogShows c₀ es done [.above (.unit asked payload), .down (.unit below octets)]) :
-    ipOwedOutputs es = [] := by
+    (shows : IpLogShows c₀ es done [.above (.unit asked payload), .down (.unit below octets)])
+    (outside : es.any insideOnly = false) : ipOffTurn es = [] := by
   have up : es.flatMap (ipNativeRoutedUp c₀) = [] :=
     List.length_eq_zero_iff.mp shows.up.length_eq.symm
   have above := shows.above
+  have sets := above ▸ tookAbove_sets (done := done) (more := [.above (.unit asked payload), .down (.unit below octets)]) rfl
   simp only [tookAbove, List.append_nil] at above
   obtain ⟨ev, listed, taken⟩ := List.mem_flatMap.mp (above ▸ List.mem_singleton.mpr rfl)
-  obtain ⟨own, some_⟩ := shows.sends ev listed _ taken (List.flatMap_eq_nil_iff.mp up ev listed)
+  obtain ⟨-, some_⟩ := shows.sends ev listed _ taken (List.flatMap_eq_nil_iff.mp up ev listed)
+  replace some_ := some_ (Bool.eq_false_iff.mpr (List.any_eq_false.mp outside ev listed))
   obtain ⟨first, rest, rfl⟩ := List.append_of_mem listed
   have one : ((first ++ ev :: rest).flatMap (ipNativeRoutedDown c₀)).length = 1 := shows.down.length_eq.symm
   rw [List.flatMap_append, List.flatMap_cons, List.length_append, List.length_append] at one
+  rw [List.flatMap_append, List.flatMap_cons] at sets
   have pos := List.length_pos_iff.mpr some_
   have before : first.flatMap (ipNativeRoutedDown c₀) = [] := List.length_eq_zero_iff.mp (by omega)
   have after : rest.flatMap (ipNativeRoutedDown c₀) = [] := List.length_eq_zero_iff.mp (by omega)
-  have quiet : ∀ {log : List IpNativeRoutedEv}, log.flatMap (ipNativeRoutedDown c₀) = [] → ipOwedOutputs log = [] := by
-    intro log none
-    exact List.flatMap_eq_nil_iff.mpr fun ev listed =>
-      ipOwedOutputsOf_of_no_frame ev (by rw [List.flatMap_eq_nil_iff.mp none ev listed]; rfl)
-  rw [ipOwedOutputs_append, quiet before, List.nil_append]
-  change ipOwedOutputsOf ev ++ ipOwedOutputs rest = []
-  rw [own, quiet after]; rfl
+  rw [ipOffTurn_append, ipOffTurn_of_silent before fun asked here => sets asked (List.mem_append_left _ here), List.nil_append,
+      ipOffTurn,
+    List.filter_cons_of_neg (by rw [offTurn_of_asked (c₀ := c₀) (.inl ⟨_, taken⟩)]; exact Bool.false_ne_true)]
+  exact ipOffTurn_of_silent after fun asked here => sets asked (List.mem_append_right _ (List.mem_append_right _ here))
 
 #print axioms IpLogShows.of_kept
 #print axioms IpLogShows.no_send
 #print axioms IpLogShows.no_unit
+#print axioms IpLogShows.on_turn
 #print axioms IpLogShows.send
 
 end StackGlue.Poll

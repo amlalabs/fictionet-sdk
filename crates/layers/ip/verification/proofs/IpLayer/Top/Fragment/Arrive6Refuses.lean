@@ -27,6 +27,7 @@ theorem lost_fragment_refused
   rintro ⟨_, reason, _⟩
   unfold Reasoned6 at reason
   rw [routedEv_reads] at reason
+  simp only [routedEv_seen] at reason
   rcases reason with silent | small
   · exact wanted _ silent
   · exact absurd small.1 (Nat.not_lt.mpr (large _))
@@ -39,6 +40,7 @@ theorem lost_made_fragment_refused
   rintro ⟨_, reason, _⟩
   unfold Reasoned6 at reason
   rw [routedEv_reads] at reason
+  simp only [routedEv_seen] at reason
   rcases reason with silent | small
   · exact wanted _ silent
   · exact absurd small.1 (Nat.not_lt.mpr (large _))

@@ -1,4 +1,5 @@
 import IpLayer.Effect.Apply6
+import IpLayer.Lemmas.Queue.OwedRecheck
 import IpLayer.Lemmas.Reconfig.Ipv4
 import IpLayer.Lemmas.Reconfig.Revalidated
 import IpLayer.Inv.IpInv.Frame
@@ -71,6 +72,27 @@ theorem gatewayOf_eq (six : Configured6) :
   unfold gatewayOf
   by_cases h : six.gateway = 0#u128 <;> simp [h]
 
+/-- A frame that the IPv6 check leaves is ready to go with the IPv6 addresses `after` and the router `gateway`. -/
+private theorem revalidate_frame6_owed_ok (c : Config) (e4 : List Cidr4) (before after : Addresses6) (g4 : List U32)
+    (g6 : List U128)
+    (redir : Option (U32 × U32 × U8 × U32)) (gateway : U128) {packet updated : StackBoundary.Frame}
+    (valid : OwedFrameOk c e4 before g4 g6 redir packet) (survives : revalidate_frame6 gateway after false packet = some updated) :
+    OwedFrameOk { c with gateway6 := gateway } e4 after g4 g6 redir updated := by
+  by_cases family : packet.nextHop.length = 4
+  · simp only [revalidate_frame6, family, ↓reduceIte, Option.some.injEq] at survives
+    exact survives ▸ owedFrameOk_reconfig4 c gateway e4 before after g4 g6 redir packet (valid.1.family.mp family) valid
+  have six := Bool.not_eq_false _ ▸ valid.1.family.not.mp family
+  obtain ⟨dst, key, runs⟩ := revalidate_frame6_six { c with gateway6 := gateway } e4 after g4 g6 family (of_decide_eq_true six)
+  by_cases held : Whole.SourceHeld6 (hostOf { c with gateway6 := gateway } e4 after g4 g6) packet.bytes
+  · obtain ⟨hop, selected, rfl⟩ := Option.map_eq_some_iff.mp (((runs false).1 held).symm.trans survives)
+    refine ⟨valid.1.goes6 six hop, fun current currentPaths => ?_⟩
+    have route := firstHop6_of_hop6 { c with gateway6 := gateway } e4 after g4 g6 redir current currentPaths (source6 packet.bytes)
+        dst
+      (trafficClass6 packet.bytes)
+    rw [selected] at route
+    simpa only [six, ↓reduceIte, key] using route
+  · cases ((runs false).2 held).symm.trans survives
+
 theorem ipInv_reconfig (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (hinv : IpInv mem c e4 e6 g4 g6 s q)
@@ -81,8 +103,8 @@ theorem ipInv_reconfig (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (post : Apply6Post mem { s with host := { s.host with six := six1 } } now q.owed s') :
     IpInv mem { c with gateway6 := gatewayOf six1 } e4 ⟨assignedFrom six1 0, configuredCidrs six1⟩ g4 g6 s'
       { q with six := { v with held := v.assigned }, paths := strip6 q.paths,
-               owed := q.owed.filterMap (revalidate_frame6 (gatewayOf six1)
-                   ⟨assignedFrom six1 0, configuredCidrs six1⟩) } := by
+               owed := IpLayerTop.recheckAll (revalidate_frame6 (gatewayOf six1)
+                   ⟨assignedFrom six1 0, configuredCidrs six1⟩) q.owed } := by
   obtain ⟨-, shape, addrs, hcount, hsize, howes⟩ := post
   generalize hV : s'.host.v6 = V at shape addrs
   generalize hN : s'.host.v6_len = N at shape addrs
@@ -90,6 +112,7 @@ theorem ipInv_reconfig (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   generalize hC : s'.host.six.changes = C at shape
   subst shape
   dsimp only at addrs hcount hsize howes ⊢
+  have paths := pathsInv_strip6 (c := c) (c' := { c with gateway6 := gatewayOf six1 }) rfl rfl hinv.paths
   refine (IpInvFrame.inv_iff mem _ e4 _ g4 g6 _ _).2 fun f => ?_
   rcases f with f | _
   · cases f
@@ -143,14 +166,14 @@ theorem ipInv_reconfig (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     case icmpCountHalf => show I.count.val + I.count.val ≤ _; rw [hcount]; exact hinv.icmpCountHalf
     case icmpSizeData => show I.size.val = _; rw [hsize]; exact hinv.icmpSizeData
     case owedOk =>
-      intro f hf
-      obtain ⟨a, ha, hsurv⟩ := List.mem_filterMap.mp hf
-      exact revalidate_frame6_owed_ok c e4 e6 _ g4 g6 _ q.paths hinv.paths _ a f (hinv.owedOk a ha) hsurv
+      exact hinv.owedOk.recheck rfl paths
+        (fun f there f' made => ⟨revalidate_frame6_begun made, legal_hostOf.mp (hinv.owedOk.legal f there)⟩) fun f there f' made =>
+        revalidate_frame6_owed_ok c e4 e6 _ g4 g6 _ _ (hinv.owedOk.ready f there) made
     case limit => exact hinv.limit
     case limit4 => exact hinv.limit4
     case limitLeNow => exact hinv.limitLeNow
     case nowBelowMax => exact hinv.nowBelowMax
-    case paths => exact pathsInv_strip6 (c := c) (c' := { c with gateway6 := gatewayOf six1 }) rfl rfl hinv.paths
+    case paths => exact paths
     case ident4Key => exact hinv.ident4Key
     case counts6 => exact hinv.counts6
     case heldNone => exact hinv.heldNone

@@ -48,8 +48,8 @@ theorem _root_.IpLayerTop.Part4.owed_ok {c : Config} {from_ to_ nh : U32} {most 
   have first := part.first
   have four : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = false := decide_eq_false (by omega)
   unfold OwedFrameOk
-  refine ⟨part.length.trans within, part.tos,
-    fun _ => ⟨part.read, by omega, clean4_of_first first, fun _ => ⟨first, part.more⟩⟩, fun st paths => ?_⟩
+  refine ⟨⟨part.length.trans within, part.tos, part.header, fun _ => ⟨part.read, by omega, clean4_of_first first⟩,
+    iff_of_true (by simp [part.next_hop]) four⟩, fun st paths => ?_⟩
   simp only [four, Bool.false_eq_true, ↓reduceIte, part.goes, part.next_hop]
   have first_hop := firstHop4_of_hop4For c e4 e6 g4 g6 redir st paths from_ to_ 0#u8
   rw [hop] at first_hop
@@ -70,8 +70,8 @@ theorem next_hop4_of_inv {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {
 theorem _root_.IpLayerTop.Sent4.ip_inv {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : Config}
     {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {q : Whole.State} {h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {owe : List StackBoundary.Frame} {from_ to_ : U32}
-    {msg : fictionet_proto_ip.icmp.Message} {x : Icmp4Message} {whole data : Slice U8} {most : Nat}
-    (sent : Sent4 mem c s.host q.owed from_ to_ msg x whole data most (hop4For c e4 (redirOf s.host) from_ to_ 0#u8) h' owe)
+    {x : Icmp4Message} {whole data : Slice U8} {most : Nat}
+    (sent : Sent4 mem c s.host q.owed from_ to_ x whole data most (hop4For c e4 (redirOf s.host) from_ to_ 0#u8) h' owe)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) :
     IpInv mem c e4 e6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe } := by
   rw [sent.kept]
@@ -81,8 +81,7 @@ theorem _root_.IpLayerTop.Sent4.ip_inv {mem : memory.Memory M A4 A6 R4 R6 Sl Re 
       case owed => exact sent.owes
       case ident4Key => exact sent.key.trans hinv.ident4Key
       case owedOk =>
-        intro f member
-        refine (List.mem_append.mp member).elim (hinv.owedOk f) fun member => ?_
+        refine hinv.owedOk.append hinv.paths fun f member => ?_
         obtain ⟨_, hop, part⟩ := sent.part f member
         exact part.owed_ok sent.within hop e6 g4 g6)
 
@@ -94,27 +93,17 @@ theorem v4_send_spec
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (from_ to_ : U32) (msg : fictionet_proto_ip.icmp.Message) (data : Slice U8)
     (x : Icmp4Message)
-    (hmsg_ok : match msg with
-      | .V4EchoReply e => x = .echoReply 0 e.identifier.bv e.sequence.bv (wire data.val)
-      | .V4DestinationUnreachable code .Unused => (code.val = 2 ∨ code.val = 3) ∧
-          x = .destinationUnreachable code.bv none (wire data.val)
-      | .V4TimeExceeded code => code.val = 1 ∧ x = .timeExceeded code.bv (wire data.val)
-      | _ => False)
-    (hquote_ok : match msg with
-      | .V4DestinationUnreachable _ _ | .V4TimeExceeded _ =>
-          (wire data.val).length ≥ 20 ∧ v4Version (wire data.val) = 4 ∧
-          v4Ihl (wire data.val) ≥ 5 ∧ (wire data.val).length ≥ v4HeaderLen (wire data.val)
-      | _ => True)
+    (hmsg_ok : Says4 msg data x) (hquote_ok : Quotes4 msg data)
     {most : U32} (path : Host.payload_max4 mem s.host to_ = ok most) (fits : 8 + data.length ≤ most.val)
     (within : 20 + most.val ≤ c.mtu.val) :
     ∃ h', V4SendPost mem c e4 e6 g4 g6 s q from_ to_ msg data x h' := by
   obtain ⟨mtu_ge, mtu_le⟩ := hostOf_mtu4_ge_576 hinv.cfgOk
-  obtain ⟨h', owe, sent⟩ := v4_send_hop hinv.memLaws hinv.cfgEq (by omega) hinv.owed
+  obtain ⟨h', owe, went, sent⟩ := v4_send_hop hinv.memLaws hinv.cfgEq (by omega) hinv.owed
     hinv.icmpCountHalf from_ to_ msg (.inl rfl) x hmsg_ok hquote_ok (by have := hinv.cfgOk.mtu_le; omega) path (by omega) within
     (next_hop4_of_inv hinv from_ to_)
   have inv := sent.ip_inv hinv
   have ids := sent.ids hinv.owed hinv.ident4Key hinv.nowBelowMax
-  refine ⟨h', { run := sent.run, kept := sent.kept, count := sent.count, outcome := ?_ }⟩
+  refine ⟨h', { run := went, kept := sent.kept, count := sent.count, outcome := ?_ }⟩
   rcases sent.one fits (by have := hinv.icmpSizeMtu; omega) with ⟨rfl, why⟩ | ⟨nh, f, out, rfl, hop_, frame⟩
   · exact .inl ⟨why, ids, by simpa using inv⟩
   · exact .inr ⟨nh, f, out, hop_, frame, ids, inv⟩

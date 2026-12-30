@@ -58,9 +58,9 @@ theorem wakes_are_in_time : WakesAreInTime := by
     fun i sock busy free => at_once read (inTime.udp i sock busy free),
     wake, selected, read⟩
   · change fictionet_net.net.Net.poll_at p.tcp p.udp p.link.mem p.ip.mem n asked = _
-    rw [poll_at_eq, atRun, Std.bind_ok]
+    rw [NetCalls.poll_at_eq, atRun, Std.bind_ok]
   · change fictionet_net.net.Net.poll_delay p.tcp p.udp p.link.mem p.ip.mem n asked = _
-    rw [poll_delay_eq, delayRun, Std.bind_ok]
+    rw [NetCalls.poll_delay_eq, delayRun, Std.bind_ok]
 
 #print axioms wakes_are_in_time
 

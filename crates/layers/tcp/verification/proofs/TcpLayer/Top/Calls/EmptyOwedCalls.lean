@@ -3,12 +3,13 @@ import TcpLayer.Top.Calls.EmptyOwedSteps
 /-! # Resets owed after an empty quiet point: non-prepare host calls
 
 Every unblocking, lookup-failure, pull, settlement, learning, probe-due, held-text,
-wait-marking, emit, deferred and unsent call at a time up to `t` preserves `OwedFromPutOff mem t P`. -/
+wait-marking, emit, deferred and unsent call at a time up to `t` preserves `OwedFromPutOff mem t P mid`. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopJoin TcpLayerStepClock
 open TcpLayerTopQuietUnput TcpLayerTopEmptyOwed
+open TcpLayerTopTimersQuiet (FullRing)
 open fictionet_interface_streams.tcp (TcpName)
 
 set_option autoImplicit false
@@ -18,12 +19,12 @@ namespace TcpLayerTopEmptyOwed
 open TcpTop (OwedFromPutOff QuietUnput RingFrom SameRowEnds rowTos)
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {s next : Tcp M Bf Rn Rw Ow} {t : Nat} {P : fictionet_proto_tcp.segment.Network → U8 → Prop}
+  {mid s next : Tcp M Bf Rn Rw Ow} {t : Nat} {P : fictionet_proto_tcp.segment.Network → U8 → Prop}
 
-theorem of_clear_if_needed_kept (laws : TcpStorageLaws mem) (kept : OwedFromPutOff mem t P s)
+theorem of_clear_if_needed_kept (laws : TcpStorageLaws mem) (kept : OwedFromPutOff mem t P mid s)
     {now : U64}
     (run : (if s.deferred_mask != 0#u8 then Tcp.maybe_clear_deferred mem s now else ok s) = ok next) :
-    OwedFromPutOff mem t P next := by
+    OwedFromPutOff mem t P mid next := by
   have hClock : next.clock.val ≤ t := by
     obtain ⟨nm, hQ, -⟩ := dummy_quiet (mem := mem) kept.clock
     exact (of_clear_if_needed laws hQ run).1
@@ -37,7 +38,7 @@ theorem of_clear_if_needed_kept (laws : TcpStorageLaws mem) (kept : OwedFromPutO
           rw [TcpEffect.Tcp.layer_unblocked_eq]; simp only [hMask, ↓reduceIte]; exact run)
       · obtain rfl := Library.ok_inj run; exact .refl s
     · obtain rfl := Library.ok_inj run; exact .refl s
-  have ring : RingFrom mem P next := by
+  have ring : RingFrom mem P mid next := by
     split at run
     · rw [TcpEffect.Tcp.maybe_clear_deferred_eq] at run
       split at run
@@ -54,7 +55,7 @@ theorem of_clear_if_needed_kept (laws : TcpStorageLaws mem) (kept : OwedFromPutO
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count next.rows =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
       (∀ i row ends seqNo tos hop tsP tsV tsE, SlotSome mem next i row →
-        row.reset = .Owed ends seqNo tos hop tsP tsV tsE → P ends.network (tos &&& 252#u8)) := by
+        row.reset = .Owed ends seqNo tos hop tsP tsV tsE → P ends.network (tos &&& 252#u8) ∨ FullRing mem mid) := by
     split at run
     · rw [TcpEffect.Tcp.maybe_clear_deferred_eq] at run
       split at run
@@ -78,7 +79,7 @@ theorem of_clear_if_needed_kept (laws : TcpStorageLaws mem) (kept : OwedFromPutO
         · obtain rfl := Library.ok_inj run; exact ⟨rfl, kept.rowResets⟩
       · obtain rfl := Library.ok_inj run; exact ⟨rfl, kept.rowResets⟩
     · obtain rfl := Library.ok_inj run; exact ⟨rfl, kept.rowResets⟩
-  exact ⟨kept.far, hClock, counted_of_sameCount kept hCount,
+  exact ⟨kept.early, hClock, counted_of_sameCount kept hCount,
     openRows_step kept hEnds (fun _ hQ => of_clear_if_needed laws hQ run),
     hResets, ring⟩
 
@@ -87,10 +88,10 @@ end TcpLayerTopEmptyOwed
 namespace TcpTop
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {s next : Tcp M Bf Rn Rw Ow} {t : Nat} {P : fictionet_proto_tcp.segment.Network → U8 → Prop}
+  {mid s next : Tcp M Bf Rn Rw Ow} {t : Nat} {P : fictionet_proto_tcp.segment.Network → U8 → Prop}
 
-theorem OwedFromPutOff.of_unblocked (laws : TcpStorageLaws mem) (kept : OwedFromPutOff mem t P s)
-    (run : (tcpTakes mem).LayerInst.unblocked s = ok next) : OwedFromPutOff mem t P next := by
+theorem OwedFromPutOff.of_unblocked (laws : TcpStorageLaws mem) (kept : OwedFromPutOff mem t P mid s)
+    (run : (tcpTakes mem).LayerInst.unblocked s = ok next) : OwedFromPutOff mem t P mid next := by
   change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked mem s = ok next at run
   rw [TcpEffect.Tcp.layer_unblocked_eq] at run
   split at run
@@ -111,7 +112,7 @@ theorem OwedFromPutOff.of_unblocked (laws : TcpStorageLaws mem) (kept : OwedFrom
             split
             · unfold TcpEffect.putOff TcpEffect.withMark; rfl
             · rfl) counted cleared
-      exact ⟨kept.far, kept.clock, counted_of_sameCount kept hRel.count,
+      exact ⟨kept.early, kept.clock, counted_of_sameCount kept hRel.count,
         openRows_step kept (fun _ => SameRowEnds.of_unblocked laws (by
           change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked mem s = ok _
           rw [TcpEffect.Tcp.layer_unblocked_eq]; simp only [hMask, ↓reduceIte]; exact cleared))
@@ -119,17 +120,17 @@ theorem OwedFromPutOff.of_unblocked (laws : TcpStorageLaws mem) (kept : OwedFrom
         rowResets_of_rowsRel kept hRel (fun _ _ _ h => .inl h),
         kept.ring.cleared⟩
     · obtain rfl := Library.ok_inj run
-      exact ⟨kept.far, kept.clock, kept.counted, kept.openRows, kept.rowResets, kept.ring.cleared⟩
+      exact ⟨kept.early, kept.clock, kept.counted, kept.openRows, kept.rowResets, kept.ring.cleared⟩
   · obtain rfl := Library.ok_inj run; exact kept
 
-theorem OwedFromPutOff.of_failed_v6 (laws : TcpStorageLaws mem) (kept : OwedFromPutOff mem t P s)
+theorem OwedFromPutOff.of_failed_v6 (laws : TcpStorageLaws mem) (kept : OwedFromPutOff mem t P mid s)
     {now : U64} {token : U128}
-    (run : (tcpTakes mem).LayerInst.failed_v6 s now token = ok next) : OwedFromPutOff mem t P next := by
+    (run : (tcpTakes mem).LayerInst.failed_v6 s now token = ok next) : OwedFromPutOff mem t P mid next := by
   have run' : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem s now token =
       ok next := run
   have hFrame := (TcpLayerTop.failed_v6_frame run').1
   obtain ⟨sameCount, reads⟩ := TcpLayerTop.failed_v6_rows laws.rows run'
-  refine ⟨kept.far, by rw [hFrame]; exact kept.clock, counted_of_sameCount kept sameCount,
+  refine ⟨kept.early, by rw [hFrame]; exact kept.clock, counted_of_sameCount kept sameCount,
     openRows_step kept (fun _ => SameRowEnds.of_failed_v6 laws run) (fun _ hQ => hQ.of_failed_v6 laws run),
     ?_, by rw [hFrame]; exact kept.ring⟩
   intro i row ends seqNo tos hop tsP tsV tsE ⟨n, counted, inside, read⟩ hReset
@@ -146,10 +147,10 @@ theorem OwedFromPutOff.of_failed_v6 (laws : TcpStorageLaws mem) (kept : OwedFrom
     exact kept.rowResets i old ends seqNo tos hop tsP tsV tsE
       ⟨n, sameCount.symm.trans counted, inside, hRead⟩ (hSameR.symm.trans hReset)
 
-theorem OwedFromPutOff.of_pull (laws : TcpStorageLaws mem) (kept : OwedFromPutOff mem t P s)
+theorem OwedFromPutOff.of_pull (laws : TcpStorageLaws mem) (kept : OwedFromPutOff mem t P mid s)
     {now : U64} (by_ : callTime now ≤ t) {up}
-    (run : (tcpTakes mem).pull s now = ok (up, next)) : OwedFromPutOff mem t P next := by
-  have ring : RingFrom mem P next := by
+    (run : (tcpTakes mem).pull s now = ok (up, next)) : OwedFromPutOff mem t P mid next := by
+  have ring : RingFrom mem P mid next := by
     have spec := TcpLayerTopClosePull.takes_pull_spec mem s now
     have run' := run
     change (tcpTakes mem).pull s now = _ at spec
@@ -157,7 +158,7 @@ theorem OwedFromPutOff.of_pull (laws : TcpStorageLaws mem) (kept : OwedFromPutOf
     split at run'
     · let clocked : Tcp M Bf Rn Rw Ow :=
         if s.clock.val < (clockAt now).val then { s with clock := clockAt now } else s
-      have ringClocked : RingFrom mem P clocked := by dsimp only [clocked]; split <;> exact kept.ring
+      have ringClocked : RingFrom mem P mid clocked := by dsimp only [clocked]; split <;> exact kept.ring
       have native := run'
       rw [TcpEffect.Tcp.pull_report_eq] at native
       obtain ⟨count, counted, _⟩ := Library.bind_ok_inv native
@@ -168,7 +169,7 @@ theorem OwedFromPutOff.of_pull (laws : TcpStorageLaws mem) (kept : OwedFromPutOf
   have hRel := RowsRel.of_pull laws run
   obtain ⟨step, -⟩ := pull_gives_no_work laws run
   obtain ⟨nm, hQ, -⟩ := dummy_quiet (mem := mem) kept.clock
-  refine ⟨kept.far, (hQ.of_pull laws by_ run).1, counted_of_sameCount kept hRel.count,
+  refine ⟨kept.early, (hQ.of_pull laws by_ run).1, counted_of_sameCount kept hRel.count,
     openRows_step kept (fun _ => SameRowEnds.of_pull laws run) (fun _ h => h.of_pull laws by_ run),
     ?_, ring⟩
   intro i row ends seqNo tos hop tsP tsV tsE slot hReset
@@ -176,9 +177,9 @@ theorem OwedFromPutOff.of_pull (laws : TcpStorageLaws mem) (kept : OwedFromPutOf
   · rw [hNone] at hReset; cases hReset
   · exact kept.rowResets i old ends seqNo tos hop tsP tsV tsE prior (hSame.symm.trans hReset)
 
-theorem OwedFromPutOff.of_settle (laws : TcpStorageLaws mem) (kept : OwedFromPutOff mem t P s)
+theorem OwedFromPutOff.of_settle (laws : TcpStorageLaws mem) (kept : OwedFromPutOff mem t P mid s)
     {at_ : Usize} {did : Bool} (run : Tcp.settle mem s at_ = ok (did, next)) :
-    OwedFromPutOff mem t P next := by
+    OwedFromPutOff mem t P mid next := by
   rw [TcpEffect.Tcp.settle_eq] at run
   obtain ⟨o, hRead, run⟩ := Library.bind_ok_inv run
   cases o with
@@ -192,7 +193,7 @@ theorem OwedFromPutOff.of_settle (laws : TcpStorageLaws mem) (kept : OwedFromPut
       exact kept
     · rename_i hNotSkip
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      have clearTail : ∀ {s1 : Tcp M Bf Rn Rw Ow}, OwedFromPutOff mem t P s1 →
+      have clearTail : ∀ {s1 : Tcp M Bf Rn Rw Ow}, OwedFromPutOff mem t P mid s1 →
           (do
             let (p, b2) ←
               match s1.prepared with
@@ -214,7 +215,7 @@ theorem OwedFromPutOff.of_settle (laws : TcpStorageLaws mem) (kept : OwedFromPut
                 mem.coreconvertAsMutSelf_RunsSliceRunInst row1
               let t1 := row_mut_back (some row2)
               ok (true, { s1 with rows := t1, prepared := p1 })) = ok (did, next) →
-          OwedFromPutOff mem t P next := by
+          OwedFromPutOff mem t P mid next := by
         intro s1 hCur hTail
         obtain ⟨⟨_, _⟩, _, hTail⟩ := Library.bind_ok_inv hTail
         simp only [uncurry_apply_pair] at hTail
@@ -234,7 +235,7 @@ theorem OwedFromPutOff.of_settle (laws : TcpStorageLaws mem) (kept : OwedFromPut
           obtain ⟨sameCount, reads⟩ := laws.rows.2.1 s1.rows at_ row1 back hMut row2
           obtain ⟨others, here, -⟩ := slot_write laws hMut
             (after := { s1 with rows := back (some row2), prepared := p1 }) rfl
-          refine ⟨hCur.far, hCur.clock, counted_of_sameCount hCur sameCount, fun i found sr paired => ?_,
+          refine ⟨hCur.early, hCur.clock, counted_of_sameCount hCur sameCount, fun i found sr paired => ?_,
             rowResets_of_write_slot laws hCur hMut rfl (.inr hNone), hCur.ring⟩
           by_cases chosen : i = at_
           · subst chosen
@@ -252,7 +253,7 @@ theorem OwedFromPutOff.of_settle (laws : TcpStorageLaws mem) (kept : OwedFromPut
         · obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
           exact kept
         · obtain ⟨s1, hFlush, run⟩ := Library.bind_ok_inv run
-          have hS1 : OwedFromPutOff mem t P s1 := by
+          have hS1 : OwedFromPutOff mem t P mid s1 := by
             have hClosed : row.incarnation.state = .Closed := by
               cases hSt : row.incarnation.state <;> simp [hSt] at hb
               · rfl
@@ -270,8 +271,8 @@ theorem OwedFromPutOff.of_settle (laws : TcpStorageLaws mem) (kept : OwedFromPut
               obtain ⟨sameCount, reads⟩ := laws.rows.2.1 s.rows at_ row back slot
                 (TcpLayerFlushRowReset.flushed row)
               obtain ⟨others, here, -⟩ := slot_write laws slot (after := sCleared) rfl
-              have hCleared : OwedFromPutOff mem t P sCleared := by
-                refine ⟨kept.far, kept.clock, counted_of_sameCount kept sameCount,
+              have hCleared : OwedFromPutOff mem t P mid sCleared := by
+                refine ⟨kept.early, kept.clock, counted_of_sameCount kept sameCount,
                   fun i found sr paired => ?_,
                   rowResets_of_write_slot laws kept slot rfl (.inr rfl),
                   kept.ring⟩
@@ -284,13 +285,13 @@ theorem OwedFromPutOff.of_settle (laws : TcpStorageLaws mem) (kept : OwedFromPut
                   rcases kept.openRows i found hOldSlot paired with hP | hQ
                   · exact .inl hP
                   · exact .inr (quiet_of_same_slot hQ kept.clock sameCount ((reads i).trans (ite_eq_right chosen)))
-              have hPEnds : P ends.network (tos &&& 252#u8) :=
+              have hPEnds : P ends.network (tos &&& 252#u8) ∨ FullRing mem mid :=
                 kept.rowResets at_ row ends seqNo tos hop tsP tsV tsE
                   (slotSome_of_read laws kept.counted hSeen) owedReset
               obtain ⟨_, _, _, hOweFrame⟩ := TcpEffect.owe_with_ts_frame mem owe
-              have oweRing : ∀ sC, OwedFromPutOff mem t P sC →
+              have oweRing : ∀ sC, OwedFromPutOff mem t P mid sC →
                   Tcp.owe_with_ts mem sC ends (.Reset seqNo) tos hop tsP tsV tsE = ok s1 →
-                  RingFrom mem P s1 := by
+                  RingFrom mem P mid s1 := by
                 intro sC hC hO
                 cases (TcpEffect.owe_with_ts_effect mem sC ends (.Reset seqNo) tos hop tsP tsV tsE s1).mp hO with
                 | none h => cases h
@@ -299,20 +300,20 @@ theorem OwedFromPutOff.of_settle (laws : TcpStorageLaws mem) (kept : OwedFromPut
                 | reset _ qRun => exact queue_owed_ring laws hC hPEnds qRun
               have hS1Ring := oweRing sCleared hCleared owe
               rw [hOweFrame] at hS1Ring ⊢
-              exact ⟨hCleared.far, hCleared.clock, hCleared.counted, hCleared.openRows,
+              exact ⟨hCleared.early, hCleared.clock, hCleared.counted, hCleared.openRows,
                 hCleared.rowResets, hS1Ring⟩
           exact clearTail hS1 run
 
-theorem OwedFromPutOff.of_learned (kept : OwedFromPutOff mem t P s) {lesson}
+theorem OwedFromPutOff.of_learned (kept : OwedFromPutOff mem t P mid s) {lesson}
     (run : (TcpLayerTopJoin.tcpLearns mem).learned s = ok (lesson, next)) :
-    OwedFromPutOff mem t P next := by
+    OwedFromPutOff mem t P mid next := by
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj ((TcpLayerTopJoin.learned_eq mem s).symm.trans run)
-  exact ⟨kept.far, kept.clock, kept.counted, kept.openRows, kept.rowResets, kept.ring⟩
+  exact ⟨kept.early, kept.clock, kept.counted, kept.openRows, kept.rowResets, kept.ring⟩
 
-theorem OwedFromPutOff.of_probe_due (kept : OwedFromPutOff mem t P s) {now : U64}
+theorem OwedFromPutOff.of_probe_due (kept : OwedFromPutOff mem t P mid s) {now : U64}
     (by_ : callTime now ≤ t) {proto notice answer}
     (run : (tcpTakes mem).arrive s now (.ProbeDue proto notice) = ok (answer, next)) :
-    OwedFromPutOff mem t P next := by
+    OwedFromPutOff mem t P mid next := by
   change Tcp.arrive_ready mem s now (.ProbeDue proto notice) = ok (answer, next) at run
   rw [TcpEffect.Tcp.arrive_ready_eq, TcpEffect.Tcp.arrive_slow_eq] at run
   obtain ⟨⟨_, _⟩, hClock, run⟩ := Library.bind_ok_inv run
@@ -320,21 +321,21 @@ theorem OwedFromPutOff.of_probe_due (kept : OwedFromPutOff mem t P s) {now : U64
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (hClock.symm.trans (TcpLayerStepClock.step_clock_eq mem s now)))
   exact kept_of_stepped kept by_
 
-theorem OwedFromPutOff.of_held_text_waits (laws : TcpStorageLaws mem) (kept : OwedFromPutOff mem t P s)
+theorem OwedFromPutOff.of_held_text_waits (laws : TcpStorageLaws mem) (kept : OwedFromPutOff mem t P mid s)
     {now : U64} (by_ : callTime now ≤ t) (run : Tcp.held_text_waits mem s now = ok next) :
-    OwedFromPutOff mem t P next := by
+    OwedFromPutOff mem t P mid next := by
   cases untimed : s.text_untimed with
   | false =>
     obtain rfl := Library.ok_inj (((TcpEffect.held_text_waits_effect mem).mpr (.timed untimed)).symm.trans run)
     exact kept
   | true =>
-    have ring : RingFrom mem P next := by
+    have ring : RingFrom mem P mid next := by
       cases (TcpEffect.held_text_waits_effect mem).mp run with
       | timed h => exact nomatch untimed.symm.trans h
       | walk => exact kept.ring
     have rel := held_text_waits_walked laws untimed run
     obtain ⟨nm, hQ, -⟩ := dummy_quiet (mem := mem) kept.clock
-    refine ⟨kept.far, (hQ.of_held_text_waits laws by_ run).1, counted_of_sameCount kept rel.count,
+    refine ⟨kept.early, (hQ.of_held_text_waits laws by_ run).1, counted_of_sameCount kept rel.count,
       openRows_step kept (fun _ => SameRowEnds.of_held_text_waits laws run)
         (fun _ h => h.of_held_text_waits laws by_ run),
       rowResets_of_rowsRel kept rel (fun _ old row held => by
@@ -342,14 +343,14 @@ theorem OwedFromPutOff.of_held_text_waits (laws : TcpStorageLaws mem) (kept : Ow
         exact .inl rfl),
       ring⟩
 
-theorem OwedFromPutOff.of_waiting_for_v6 (laws : TcpStorageLaws mem) (kept : OwedFromPutOff mem t P s)
+theorem OwedFromPutOff.of_waiting_for_v6 (laws : TcpStorageLaws mem) (kept : OwedFromPutOff mem t P mid s)
     {token : U128} (run : (tcpTakes mem).LayerInst.waiting_for_v6 s token = ok next) :
-    OwedFromPutOff mem t P next := by
+    OwedFromPutOff mem t P mid next := by
   have hRel := RowsRel.of_marked (R := fun old row => row.reset = old.reset) laws
     (fun _ => rfl) (fun _ => rfl) run
-  have ⟨clock, ring⟩ : next.clock = s.clock ∧ RingFrom mem P next := by
+  have ⟨clock, ring⟩ : next.clock = s.clock ∧ RingFrom mem P mid next := by
     rcases TcpEffect.waiting_v6_effect mem run with rfl | ⟨_, _, _, _, rfl⟩ <;> exact ⟨rfl, kept.ring⟩
-  exact ⟨kept.far, clock ▸ kept.clock, counted_of_sameCount kept hRel.count,
+  exact ⟨kept.early, clock ▸ kept.clock, counted_of_sameCount kept hRel.count,
     openRows_step kept (fun _ => SameRowEnds.of_waiting_for_v6 laws run)
       (fun _ hQ => hQ.of_waiting_for_v6 laws run),
     rowResets_of_rowsRel kept hRel (fun _ _ _ h => .inl h), ring⟩
@@ -366,9 +367,11 @@ theorem NotPreparedFrom.of_waiting_for_v6 (laws : TcpStorageLaws mem)
   · exact .inl (endsEq ▸ tosEq ▸ hP)
   · dsimp only at gen; rw [← gen]; exact .inr (hNP.of_waiting_for_v6 laws run)
 
-theorem OwedFromPutOff.of_emit (laws : TcpStorageLaws mem) (kept : OwedFromPutOff mem t P s)
-    (notPrep : NotPreparedFrom mem P s) {now : U64} (by_ : callTime now ≤ t) {out out' : Slice U8}
-    (run : (tcpTakes mem).LayerInst.emit s now out = ok (next, out')) : OwedFromPutOff mem t P next := by
+theorem OwedFromPutOff.of_emit (laws : TcpStorageLaws mem) (kept : OwedFromPutOff mem t P mid s)
+    (notPrep : NotPreparedFrom mem P s)
+    (past : s.prepared = .Reset → mid.owed_len.val ≤ (TcpEffect.chosenOwed s).val) {now : U64} (by_ : callTime now ≤ t)
+        {out out' : Slice U8}
+    (run : (tcpTakes mem).LayerInst.emit s now out = ok (next, out')) : OwedFromPutOff mem t P mid next := by
   have orig := run
   obtain ⟨nm, hQ, hNP⟩ := dummy_quiet (mem := mem) kept.clock
   have hClock : next.clock.val ≤ t := (hQ.of_emit laws hNP by_ orig).1
@@ -381,19 +384,22 @@ theorem OwedFromPutOff.of_emit (laws : TcpStorageLaws mem) (kept : OwedFromPutOf
   have below : (stepped s now).prepared = .Reset →
       (TcpEffect.chosenOwed (stepped s now)).val < (stepped s now).owed_len.val := by
     rw [stepped_eq]; exact notPrep.reply
+  have past : (stepped s now).prepared = .Reset →
+      mid.owed_len.val ≤ (TcpEffect.chosenOwed (stepped s now)).val := by
+    rw [stepped_eq]; exact past
   have ⟨hCount, hResets, hRing⟩ :
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count next.rows =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count (stepped s now).rows ∧
       (∀ i row ends seqNo tos hop tsP tsV tsE, SlotSome mem next i row →
-        row.reset = .Owed ends seqNo tos hop tsP tsV tsE → P ends.network (tos &&& 252#u8)) ∧
-      RingFrom mem P next := by
+        row.reset = .Owed ends seqNo tos hop tsP tsV tsE → P ends.network (tos &&& 252#u8) ∨ FullRing mem mid) ∧
+      RingFrom mem P mid next := by
     split at run
     · obtain ⟨rfl, _⟩ := Library.ok_pair_inj run
       exact ⟨rfl, hClk.rowResets, hClk.ring⟩
     · obtain ⟨⟨_, _⟩, reset, run⟩ := Library.bind_ok_inv run
       obtain ⟨rfl, _⟩ := Library.ok_pair_inj run
       obtain ⟨_, s1, taken, shape⟩ := TcpEffect.write_reset_frame reset
-      have ring := take_owed_ring laws hClk (below ‹_›) taken
+      have ring := take_owed_ring laws hClk (past ‹_›) (below ‹_›) taken
       obtain ⟨_, _, _, -, hEq⟩ := TcpEffect.Tcp.take_owed_shape taken
       rcases shape with rfl | rfl
       · exact ⟨by rw [hEq], by rw [hEq]; exact hClk.rowResets, ring⟩
@@ -405,7 +411,7 @@ theorem OwedFromPutOff.of_emit (laws : TcpStorageLaws mem) (kept : OwedFromPutOf
       simp only [uncurry_apply_pair] at run
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      have ⟨rowsAre, ring⟩ : next.rows = table ∧ RingFrom mem P next := by
+      have ⟨rowsAre, ring⟩ : next.rows = table ∧ RingFrom mem P mid next := by
         split at run <;> (obtain ⟨rfl, _⟩ := Library.ok_pair_inj run; exact ⟨rfl, hClk.ring⟩)
       cases slot with
       | none =>
@@ -427,20 +433,20 @@ theorem OwedFromPutOff.of_emit (laws : TcpStorageLaws mem) (kept : OwedFromPutOf
         · obtain ⟨rfl, _⟩ := Library.ok_pair_inj hWrite
           exact ⟨(congrArg _ rowsAre).trans (laws.rows.2.1 _ j row back hMut row).1,
             rowResets_of_write_slot laws hClk hMut rowsAre (.inl rfl), ring⟩
-  exact ⟨kept.far, hClock, counted_of_sameCount hClk hCount,
+  exact ⟨kept.early, hClock, counted_of_sameCount hClk hCount,
     openRows_step_notPrep kept notPrep (fun _ => SameRowEnds.of_emit laws orig)
       (fun _ h hN => h.of_emit laws hN by_ orig),
     hResets, hRing⟩
 
-theorem OwedFromPutOff.of_deferred (laws : TcpStorageLaws mem) (kept : OwedFromPutOff mem t P s)
+theorem OwedFromPutOff.of_deferred (laws : TcpStorageLaws mem) (kept : OwedFromPutOff mem t P mid s)
     (notPrep : NotPreparedFrom mem P s) {now : U64} (by_ : callTime now ≤ t)
-    (run : (tcpTakes mem).LayerInst.deferred s now = ok next) : OwedFromPutOff mem t P next := by
+    (run : (tcpTakes mem).LayerInst.deferred s now = ok next) : OwedFromPutOff mem t P mid next := by
   have orig := run
   obtain ⟨nm, hQ, hNP⟩ := dummy_quiet (mem := mem) kept.clock
   have hClock : next.clock.val ≤ t := (hQ.of_deferred laws hNP by_ orig).1
   have hRel := RowsRel.of_deferred laws orig
   have hResets : ∀ i row ends seqNo tos hop tsP tsV tsE, SlotSome mem next i row →
-      row.reset = .Owed ends seqNo tos hop tsP tsV tsE → P ends.network (tos &&& 252#u8) :=
+      row.reset = .Owed ends seqNo tos hop tsP tsV tsE → P ends.network (tos &&& 252#u8) ∨ FullRing mem mid :=
     rowResets_of_rowsRel kept (hRel.mono fun _ old row hR => by
       rcases hR with rfl | ⟨-, armed, hArm, rfl⟩
       · exact rfl
@@ -456,18 +462,20 @@ theorem OwedFromPutOff.of_deferred (laws : TcpStorageLaws mem) (kept : OwedFromP
   have below : (stepped s now).prepared = .Reset →
       (TcpEffect.chosenOwed (stepped s now)).val < (stepped s now).owed_len.val := by
     rw [stepped_eq]; exact notPrep.reply
-  have hRing : RingFrom mem P next := by
+  have hRing : RingFrom mem P mid next := by
     split at run
     · obtain rfl := Library.ok_inj run; exact hClk.ring
-    · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    · obtain ⟨last, lastIs, run⟩ := Library.bind_ok_inv run
       split at run
       · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
         simp only [lift, bind_ok] at run; obtain rfl := Library.ok_inj run
-        exact ⟨hClk.ring.inside, hClk.ring.items, fun _ => Nat.zero_lt_of_lt (below ‹_›)⟩
-      · obtain ⟨⟨_, s2⟩, taken, run⟩ := Library.bind_ok_inv run
-        have ring := take_owed_ring laws hClk (below ‹_›) taken
-        obtain rfl := Library.ok_inj run
-        exact ring
+        exact ⟨hClk.ring.inside, hClk.ring.size, hClk.ring.longer, hClk.ring.items, fun _ => Nat.zero_lt_of_lt (below ‹_›)⟩
+      · rename_i late
+        have : last.val = seq.FAR.val - 1 := (TcpLayerArrive.sub_ok _ _ _ lastIs).2
+        have := seq.FAR_val_max
+        have : (effNow s now).val ≤ t := by rw [effNow_val]; exact Nat.max_le.mpr ⟨by_, kept.clock⟩
+        have := kept.early
+        exact absurd ((UScalar.lt_equiv _ _).mpr (by omega)) late
     · obtain ⟨⟨slot, _⟩, _, run⟩ := Library.bind_ok_inv run
       simp only [uncurry_apply_pair] at run
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
@@ -476,15 +484,17 @@ theorem OwedFromPutOff.of_deferred (laws : TcpStorageLaws mem) (kept : OwedFromP
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       have waiting := hClk.ring.waiting
       rw [← TcpEffect.owed_bit_rows] at waiting
-      split at run <;> (obtain rfl := Library.ok_inj run; exact ⟨hClk.ring.inside, hClk.ring.items, waiting⟩)
-  exact ⟨kept.far, hClock, counted_of_sameCount kept hRel.count,
+      split at run <;> (obtain rfl := Library.ok_inj run; exact ⟨hClk.ring.inside, hClk.ring.size, hClk.ring.longer,
+          hClk.ring.items, waiting⟩)
+  exact ⟨kept.early, hClock, counted_of_sameCount kept hRel.count,
     openRows_step_notPrep kept notPrep (fun _ => SameRowEnds.of_deferred laws orig)
       (fun _ h hN => h.of_deferred laws hN by_ orig),
     hResets, hRing⟩
 
-private theorem of_unsent_chosen_kept (laws : TcpStorageLaws mem) (kept : OwedFromPutOff mem t P s)
-    (notPrep : NotPreparedFrom mem P s) {now : U64} (by_ : callTime now ≤ t)
-    (run : Tcp.unsent_chosen mem s now = ok next) : OwedFromPutOff mem t P next := by
+private theorem of_unsent_chosen_kept (laws : TcpStorageLaws mem) (kept : OwedFromPutOff mem t P mid s)
+    (notPrep : NotPreparedFrom mem P s)
+    (past : s.prepared = .Reset → mid.owed_len.val ≤ (TcpEffect.chosenOwed s).val) {now : U64} (by_ : callTime now ≤ t)
+    (run : Tcp.unsent_chosen mem s now = ok next) : OwedFromPutOff mem t P mid next := by
   have orig := run
   have hClock : next.clock.val ≤ t := by
     obtain ⟨nm, hQ, hNP⟩ := dummy_quiet (mem := mem) kept.clock
@@ -507,19 +517,22 @@ private theorem of_unsent_chosen_kept (laws : TcpStorageLaws mem) (kept : OwedFr
   have below : (stepped s now).prepared = .Reset →
       (TcpEffect.chosenOwed (stepped s now)).val < (stepped s now).owed_len.val := by
     rw [stepped_eq]; exact notPrep.reply
+  have past : (stepped s now).prepared = .Reset →
+      mid.owed_len.val ≤ (TcpEffect.chosenOwed (stepped s now)).val := by
+    rw [stepped_eq]; exact past
   have ⟨hCount, hResets, hRing⟩ :
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count next.rows =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count (stepped s now).rows ∧
       (∀ i row ends seqNo tos hop tsP tsV tsE, SlotSome mem next i row →
-        row.reset = .Owed ends seqNo tos hop tsP tsV tsE → P ends.network (tos &&& 252#u8)) ∧
-      RingFrom mem P next := by
+        row.reset = .Owed ends seqNo tos hop tsP tsV tsE → P ends.network (tos &&& 252#u8) ∨ FullRing mem mid) ∧
+      RingFrom mem P mid next := by
     split at run
     · obtain rfl := Library.ok_inj run
       exact ⟨rfl, hClk.rowResets, hClk.ring⟩
     · obtain ⟨⟨_, s2⟩, taken, run⟩ := Library.bind_ok_inv run
       simp only [uncurry_apply_pair] at run
       have hNext := Library.ok_inj run
-      have ring := take_owed_ring laws hClk (below ‹_›) taken
+      have ring := take_owed_ring laws hClk (past ‹_›) (below ‹_›) taken
       obtain ⟨_, _, _, -, hEq⟩ := TcpEffect.Tcp.take_owed_shape taken
       rw [← hNext]
       exact ⟨by rw [hEq], by rw [hEq]; exact hClk.rowResets, ring⟩
@@ -529,7 +542,7 @@ private theorem of_unsent_chosen_kept (laws : TcpStorageLaws mem) (kept : OwedFr
       obtain ⟨table, hWrite, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      have ⟨rowsAre, ring⟩ : next.rows = table ∧ RingFrom mem P next := by
+      have ⟨rowsAre, ring⟩ : next.rows = table ∧ RingFrom mem P mid next := by
         split at run <;> (obtain rfl := Library.ok_inj run; exact ⟨rfl, hClk.ring⟩)
       cases slot with
       | none =>
@@ -547,13 +560,14 @@ private theorem of_unsent_chosen_kept (laws : TcpStorageLaws mem) (kept : OwedFr
         exact ⟨(congrArg _ rowsAre).trans (laws.rows.2.1 _ j row back hMut conn2).1,
           rowResets_of_write_slot laws hClk hMut rowsAre (.inl hR),
           ring⟩
-  exact ⟨kept.far, hClock, counted_of_sameCount hClk hCount,
+  exact ⟨kept.early, hClock, counted_of_sameCount hClk hCount,
     openRows_step_notPrep kept notPrep hEnds hQuiet, hResets, hRing⟩
 
-theorem OwedFromPutOff.of_unsent (laws : TcpStorageLaws mem) (kept : OwedFromPutOff mem t P s)
-    (notPrep : NotPreparedFrom mem P s) {now : U64} (by_ : callTime now ≤ t)
+theorem OwedFromPutOff.of_unsent (laws : TcpStorageLaws mem) (kept : OwedFromPutOff mem t P mid s)
+    (notPrep : NotPreparedFrom mem P s)
+    (past : s.prepared = .Reset → mid.owed_len.val ≤ (TcpEffect.chosenOwed s).val) {now : U64} (by_ : callTime now ≤ t)
     {why : fictionet_interface_datagrams.SendRefusal}
-    (run : (tcpTakes mem).LayerInst.unsent s now why = ok next) : OwedFromPutOff mem t P next := by
+    (run : (tcpTakes mem).LayerInst.unsent s now why = ok next) : OwedFromPutOff mem t P mid next := by
   change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s now why = ok next at run
   rw [TcpEffect.Tcp.layer_unsent_eq] at run
   cases why with
@@ -561,25 +575,25 @@ theorem OwedFromPutOff.of_unsent (laws : TcpStorageLaws mem) (kept : OwedFromPut
     dsimp only at run
     split at run
     · exact kept.of_deferred laws notPrep by_ run
-    all_goals exact of_unsent_chosen_kept laws kept notPrep by_ run
+    all_goals exact of_unsent_chosen_kept laws kept notPrep past by_ run
   | LocalNetwork =>
     dsimp only at run
-    exact of_unsent_chosen_kept laws kept notPrep by_ run
+    exact of_unsent_chosen_kept laws kept notPrep past by_ run
   | TooLarge _ =>
     dsimp only at run
     rw [TcpEffect.Tcp.too_large_chosen_eq] at run
     split at run
-    · exact of_unsent_chosen_kept laws kept notPrep by_ run
-    · exact of_unsent_chosen_kept laws kept notPrep by_ run
+    · exact of_unsent_chosen_kept laws kept notPrep past by_ run
+    · exact of_unsent_chosen_kept laws kept notPrep past by_ run
     · rename_i j hPrep
       obtain ⟨⟨slot, back⟩, hMut, run⟩ := Library.bind_ok_inv run
       simp only [uncurry_apply_pair] at run
       cases slot with
       | none =>
         have hSame := laws.rows.2.2.2 _ _ _ hMut
-        have hS1 : OwedFromPutOff mem t P { s with rows := back none } := by rw [hSame]; exact kept
+        have hS1 : OwedFromPutOff mem t P mid { s with rows := back none } := by rw [hSame]; exact kept
         have hNP1 : NotPreparedFrom mem P { s with rows := back none } := by rw [hSame]; exact notPrep
-        exact of_unsent_chosen_kept laws hS1 hNP1 by_ run
+        exact of_unsent_chosen_kept laws hS1 hNP1 past by_ run
       | some row =>
         obtain ⟨conn1, hLim, run⟩ := Library.bind_ok_inv run
         obtain ⟨sm, cg, pm, ow, rfl, -⟩ := TcpLayerTopTimersBurst.segment_limit_written hLim
@@ -598,8 +612,8 @@ theorem OwedFromPutOff.of_unsent (laws : TcpStorageLaws mem) (kept : OwedFromPut
             rcases notPrep.rows i found hOldSlot paired with hP | hNP
             · exact .inl hP
             · exact .inr fun r sr' hg ho => hNP r ((others i r chosen).mp sr') hg ho, notPrep.reply⟩
-        have hS1 : OwedFromPutOff mem t P s1 := by
-          refine ⟨kept.far, kept.clock, counted_of_sameCount kept sameCount, fun i found sr paired => ?_,
+        have hS1 : OwedFromPutOff mem t P mid s1 := by
+          refine ⟨kept.early, kept.clock, counted_of_sameCount kept sameCount, fun i found sr paired => ?_,
             rowResets_of_write_slot laws kept hMut rfl (.inl rfl), kept.ring⟩
           by_cases chosen : i = j
           · subst chosen
@@ -618,21 +632,23 @@ theorem OwedFromPutOff.of_unsent (laws : TcpStorageLaws mem) (kept : OwedFromPut
           obtain rfl := Library.ok_inj run
           obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (clockRun.symm.trans (TcpLayerStepClock.step_clock_eq mem _ now)))
           exact kept_of_stepped (s := { s1 with prepared := .Nothing })
-            ⟨hS1.far, hS1.clock, hS1.counted, hS1.openRows, hS1.rowResets, hS1.ring⟩ by_
-        · exact of_unsent_chosen_kept laws hS1 hNP1 by_ run
+            ⟨hS1.early, hS1.clock, hS1.counted, hS1.openRows, hS1.rowResets, hS1.ring⟩ by_
+        · exact of_unsent_chosen_kept laws hS1 hNP1 past by_ run
   | AddressUnreachable6 =>
     dsimp only at run
     obtain ⟨⟨table, prep, rep⟩, hMark, run⟩ := Library.bind_ok_inv run
     simp only [uncurry_apply_pair] at run
-    have hMid : OwedFromPutOff mem t P { s with rows := table, prepared := prep, reports_owed := rep } ∧
-        NotPreparedFrom mem P { s with rows := table, prepared := prep, reports_owed := rep } := by
+    have hMid : OwedFromPutOff mem t P mid { s with rows := table, prepared := prep, reports_owed := rep } ∧
+        NotPreparedFrom mem P { s with rows := table, prepared := prep, reports_owed := rep } ∧
+        (prep = .Reset → mid.owed_len.val ≤ (TcpEffect.chosenOwed s).val) := by
       split at hMark
       · obtain ⟨rfl, rfl, rfl⟩ := ok_triple_inj hMark
-        exact ⟨⟨kept.far, kept.clock, kept.counted, kept.openRows, kept.rowResets,
-          kept.ring⟩, fun _ _ _ _ => .inr (fun _ _ _ _ h => nomatch h), nofun⟩
+        exact ⟨⟨kept.early, kept.clock, kept.counted, kept.openRows, kept.rowResets,
+          kept.ring⟩, ⟨fun _ _ _ _ => .inr (fun _ _ _ _ h => nomatch h), nofun⟩, nofun⟩
       · obtain ⟨rfl, rfl, rfl⟩ := ok_triple_inj hMark
-        exact ⟨⟨kept.far, kept.clock, kept.counted, kept.openRows, kept.rowResets,
-          kept.ring⟩, fun _ _ _ _ => .inr (fun _ _ _ _ h => nomatch h), fun _ => notPrep.reply ‹_›⟩
+        exact ⟨⟨kept.early, kept.clock, kept.counted, kept.openRows, kept.rowResets,
+          kept.ring⟩, ⟨fun _ _ _ _ => .inr (fun _ _ _ _ h => nomatch h), fun _ => notPrep.reply ‹_›⟩,
+          fun _ => past ‹_›⟩
       · rename_i j hPrep
         obtain ⟨⟨slot, back⟩, hMut, hMark⟩ := Library.bind_ok_inv hMark
         simp only [uncurry_apply_pair] at hMark
@@ -644,8 +660,8 @@ theorem OwedFromPutOff.of_unsent (laws : TcpStorageLaws mem) (kept : OwedFromPut
           obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hRow
           have hSame := laws.rows.2.2.2 _ _ _ hMut
           rw [hSame]
-          exact ⟨⟨kept.far, kept.clock, kept.counted, kept.openRows, kept.rowResets,
-            kept.ring⟩, notPrep⟩
+          exact ⟨⟨kept.early, kept.clock, kept.counted, kept.openRows, kept.rowResets,
+            kept.ring⟩, notPrep, past⟩
         | some conn =>
           obtain ⟨conn1, hFail, hRow⟩ := Library.bind_ok_inv hRow
           obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hRow
@@ -657,9 +673,9 @@ theorem OwedFromPutOff.of_unsent (laws : TcpStorageLaws mem) (kept : OwedFromPut
             reports_owed := s.reports_owed || (TcpEffect.failedResolutionRow conn).reports.pending }
           obtain ⟨sameCount, reads⟩ := laws.rows.2.1 s.rows j conn back hMut (TcpEffect.failedResolutionRow conn)
           obtain ⟨others, here, -⟩ := slot_write laws hMut (after := s1) rfl
-          refine ⟨⟨kept.far, kept.clock, counted_of_sameCount kept sameCount, fun i found sr paired => ?_,
+          refine ⟨⟨kept.early, kept.clock, counted_of_sameCount kept sameCount, fun i found sr paired => ?_,
             rowResets_of_write_slot laws kept hMut rfl (.inl rfl), kept.ring⟩,
-            fun i found sr paired => ?_, notPrep.reply⟩
+            ⟨fun i found sr paired => ?_, notPrep.reply⟩, past⟩
           · by_cases chosen : i = j
             · subst chosen
               obtain ⟨rfl, hOldSlot⟩ := here found sr
@@ -680,6 +696,6 @@ theorem OwedFromPutOff.of_unsent (laws : TcpStorageLaws mem) (kept : OwedFromPut
               rcases notPrep.rows i found hOldSlot paired with hP | hNP
               · exact .inl hP
               · exact .inr fun r sr' hg ho => hNP r ((others i r chosen).mp sr') hg ho
-    exact of_unsent_chosen_kept laws hMid.1 hMid.2 by_ run
+    exact of_unsent_chosen_kept laws hMid.1 hMid.2.1 hMid.2.2 by_ run
 
 end TcpTop

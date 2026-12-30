@@ -1,3 +1,4 @@
+import StackProofs.Effect.Tx.InsideIdle
 import StackProofs.Top.Glue.PollBareIpLoopbackDevice
 import IpLayer.Effect.PathMtuClock
 import LinkLayer.Effect.Advance
@@ -50,6 +51,10 @@ theorem BareIpLoopbackLowerIdle.prepare {im : IpMemory} {s : stackOn! lm im}
   have mtuClock := IpLayerPmtu.path_mtu_clock_idle (ipMem im) s.ip.host s.last_now idle.noPmtu4 idle.noPmtu6
   unfold tx.Stack.prepare_lower
   simp only [linkRead, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, advanced, ipRead, mtuClock]
+
+theorem BareIpLoopbackLowerIdle.inside {im : IpMemory} {s : stackOn! lm im} (idle : BareIpLoopbackLowerIdle s) :
+    tx.Stack.inside_due lm.mem im.mem s = ok false :=
+  StackEffect.Tx.inside_due_idle idle.icmpEmpty idle.reassemblyLater
 
 /-- The scheduler's initial link and IP drain leaves the device and interface unchanged. -/
 theorem BareIpLoopbackLowerIdle.drain {D : Type} {im : IpMemory} (driver : device.Device D)

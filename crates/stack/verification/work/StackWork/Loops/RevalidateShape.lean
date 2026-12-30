@@ -25,7 +25,7 @@ theorem move_message_len (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (q q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (src dst : Usize)
     (run : icmp.Icmp.move_message mem q src dst = ok q') : q'.len = q.len := by
   obtain ⟨c, counted⟩ := (Counted.icmp.Icmp.move_message.erase mem q src dst q').mp run
-  exact Counted.icmp.Icmp.move_message_len mem q q' src dst c counted
+  exact (Counted.icmp.Icmp.move_message_sizes mem q q' src dst c counted).1
 
 /-- The walk keeps at most one message a round. -/
 theorem revalidate_owed_loop_kept

@@ -90,13 +90,12 @@ theorem RoutedInv.reoffer_held4
       rw [dest] at small
       omega
 
-private theorem taken4_at (at_ : RoutesAt mem before t) (read : IpReads mem before v) (src : U32) :
+/-- An address is taken in by the routes that hold at `t`. -/
+theorem taken4_at (at_ : RoutesAt mem before t) (read : IpReads mem before v) (src : U32) :
     v.takes4 src =
       (v.config.any_ip && unicastSource4 src && (selectRoute4 v.tried4 src t).any v.holds4) := by
   unfold IpAdmissionView.takes4
-  rcases at_ v read with ⟨empty, _⟩ | same
-  · simp [IpAdmissionView.tried4, triedOrder_nil, empty, selectRoute4]
-  · rw [same]
+  rw [at_.select_route4 read]
 
 /-- A short IPv4 request from an address taken by any-IP gets the same header when its routing reading is kept. -/
 theorem RoutedInv.reoffer_taken4
@@ -147,7 +146,7 @@ theorem RoutedInv.reoffer_taken4
     | anyIp there here ttl top nonzero _ _ header =>
       cases source.symm.trans here
       cases dest.symm.trans there
-      cases IpEffect.header_any_ip4_to_run mem header with
+      cases (IpEffect.header_any_ip4_effect mem _ _ _ _ _).mp header with
       | routed dstTop notZero notLoop _ _ _ notBroadcast =>
         have oldTtl : IpEffect.ttl4 after.host rq = IpEffect.ttl4 before.host rq := by
           unfold IpEffect.ttl4
@@ -173,7 +172,7 @@ theorem RoutedInv.reoffer_taken4
         | anyIp where_ here _ _ _ _ _ afterHeader =>
           cases source.symm.trans here
           cases dest.symm.trans where_
-          cases IpEffect.header_any_ip4_to_run mem afterHeader with
+          cases (IpEffect.header_any_ip4_effect mem _ _ _ _ _).mp afterHeader with
           | refused top refused =>
             cases Library.ok_inj (dstTop.symm.trans top)
             exact (refused.elim notZero notLoop).elim

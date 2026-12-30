@@ -1,5 +1,7 @@
+import StackProofs.Top.Glue.PollPublicPollJoinStackDrain
 import StackProofs.Top.Glue.PollPublicPollJoinPrefix
 import StackProofs.Top.Glue.PollPublicPollJoinSent
+import StackProofs.Top.Glue.PollPublicPollJoinSettled
 import StackProofs.Top.Glue.PollReportMarksEgress
 
 /-! # The egress loop of a poll, by one induction over its native run
@@ -20,22 +22,34 @@ structure PublicInLoop (p : PublicProfile) (isIp : Bool) (state : p.State) (m : 
   synced : PublicSynced p state m
   medium : isIp = isIpMediumBool m.base.medium
 
-theorem PublicAtTurn.inLoop {isIp : Bool} {state : p.State} {m : PublicModel p} (turn : PublicAtTurn p isIp state m) :
-    PublicInLoop p isIp state m := ⟨turn.synced, turn.medium⟩
+/-- The same in a phase, where nothing that IP owes is for the host itself. -/
+structure PublicInPhase (p : PublicProfile) (isIp : Bool) (state : p.State) (m : PublicModel p) : Prop
+    extends PublicInLoop p isIp state m where
+  settled : InsideSettled state.ifaceState.stack
+
+theorem PublicAtTurn.inPhase {isIp : Bool} {state : p.State} {m : PublicModel p} (turn : PublicAtTurn p isIp state m) :
+    PublicInPhase p isIp state m := ⟨⟨turn.synced, turn.medium⟩, turn.ready.settled⟩
 
 /-- A step of the stack and the device keeps what the loop knows of the sockets. -/
 private theorem PublicInLoop.keep {isIp : Bool} {a b : p.State} {m next : PublicModel p}
     (here : PublicInLoop p isIp a m) (sockets : b.sockets = a.sockets) (base : next.base = m.base) : PublicInLoop p isIp b next :=
   ⟨by unfold PublicSynced; rw [sockets, base]; exact here.synced, by rw [base]; exact here.medium⟩
 
-/-- The turn of the lookups starts with the model of the state it started from. -/
-private theorem lookups_stand {start : p.State} {face : p.Iface} {set : p.Sockets} {calls : List (IpCallAt p.ip)}
-    {m next : PublicModel p} (at_ : PublicPollAt p start m) (unasked : PublicUnasked m next) :
-    PublicStepRow.Stands ⟨⟨.lookups ⟨start.ifaceState, start.sockets, face, set⟩, calls⟩, m, next⟩ where
-  starts _ is_ := Option.some.inj is_ ▸ ⟨start.dev, at_⟩
-  transport _ is_ := nomatch is_
-  alone _ is_ := nomatch is_
-  still := nofun
+/-- A step with native states that is no transport's starts with the model of the state it started from. -/
+private theorem state_stands {start : p.State} {face : p.Iface} {set : p.Sockets} {step : IpStepMade p.ip p.TransportTurn}
+    {m next : PublicModel p} (at_ : PublicPollAt p start m)
+    (states : step.kind.states = some ⟨start.ifaceState, start.sockets, face, set⟩) (other : step.kind.turn = none)
+    (settled : ∀ turn, step.kind = .lower turn → InsideSettled turn.iface.stack) (sent : PublicSentBy m next [step])
+    (unasked : PublicUnasked m next) :
+    PublicStepRow.Stands ⟨step, m, next⟩ where
+  starts _ is_ := Option.some.inj (states.symm.trans is_) ▸ ⟨start.dev, at_⟩
+  transport _ is_ := nomatch other.symm.trans is_
+  alone _ is_ := nomatch other.symm.trans (congrArg IpStepKind.turn is_)
+  inside _ is_ := nomatch other.symm.trans is_
+  settled
+  sent
+  took _ _ is_ := by rw [is_] at states; cases states
+  still plain := nomatch states.symm.trans (IpStepKind.states_of_plain plain)
   unasked _ := unasked
 
 /-- What the turn of the lookups calls IP with sends nothing and gives it no unit. -/
@@ -53,22 +67,34 @@ variable (laws : PublicPollStepLaws p) {now : time.Instant} {isIp udpEmpty tcpId
 include laws
 
 private theorem lower_step_sent {s : p.Iface} {dev dev' : p.D} {set : p.Sockets} {stack : stackOn! p.link p.ip}
-    {went : iface.Went} (run : iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver s.stack now dev = ok (went, stack, dev'))
-    {m : PublicModel p} (at_ : PublicPollAt p ⟨s, dev, set⟩ m) (here : PublicInLoop p isIp ⟨s, dev, set⟩ m) :
+    {went : iface.Went} (run : iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver s.stack now dev
+      = ok (went, stack, dev'))
+    {m : PublicModel p} (at_ : PublicPollAt p ⟨s, dev, set⟩ m) (here : PublicInPhase p isIp ⟨s, dev, set⟩ m) :
     ∃ calls, lowerStepCalls p.driver now s.stack dev = ok calls ∧
       PublicSent p now ⟨s, dev, set⟩ ⟨{ s with stack }, dev', set⟩ m (· = [lowerStep p ⟨s, dev, set⟩ stack calls])
-        (PublicInLoop p isIp ⟨{ s with stack }, dev', set⟩) := by
+        (PublicInPhase p isIp ⟨{ s with stack }, dev', set⟩) := by
   obtain ⟨calls, made, chain⟩ := lowerStepCalls_ran run
   have none_ : ipCallsUnits (ipCallsOf [lowerStep p ⟨s, dev, set⟩ stack calls]) = [] := by
-    rw [ipCallsOf_one]; exact ipCallsUnits_none fun call here => (lowerStepCalls_fit made call here).2
+    rw [ipCallsOf_one]; exact ipCallsUnits_none (lowerStepCalls_no_unit made)
   refine ⟨calls, made, PublicPollRan.booked (w := PublicUnasked m)
-    (steps := [lowerStep p ⟨s, dev, set⟩ stack calls]) at_ ((laws.lowerStep (before := ⟨s, dev, set⟩) run m at_).weaken (fun _ h => h)
-      fun _ base _ sent => ⟨here.keep rfl base, ?_, sent.2⟩) (by rw [ipCallsOf_one]; exact chain) rfl
-    (fun _ _ h => ⟨⟨h.1.synced, h.1.medium⟩, h.2⟩)
-    fun saw unasked => ⟨_, rfl, .one saw.follows
-      ⟨fun _ is_ => by cases is_; exact ⟨dev, at_⟩, fun _ is_ => (by cases is_), fun _ is_ => (by cases is_), nofun, fun _ => unasked⟩
-      (NoFrameCame.sent.unread saw.device saw.frames),
-      .none (by rw [List.map_singleton, unasked.units, none_, List.append_nil]) (by rw [saw.follows.ended]; exact List.prefix_append ..)
+    (steps := [lowerStep p ⟨s, dev, set⟩ stack calls]) at_
+    ((laws.lowerStep (before := ⟨s, dev, set⟩) run here.settled m at_).weaken (fun _ h => h)
+      fun _ base _ sent => ⟨⟨here.keep rfl base, laws.lower_settled (before := ⟨s, dev, set⟩) run at_ here.settled⟩, ?_, sent.2⟩)
+      (by rw [ipCallsOf_one]; exact chain) rfl
+    (fun _ _ h => ⟨⟨⟨h.1.synced, h.1.medium⟩, h.1.settled⟩, h.2⟩)
+    fun saw unasked sent => ⟨_, rfl, .one saw.follows
+      { starts := fun _ is_ => by cases is_; exact ⟨dev, at_⟩
+        transport := fun _ is_ => by cases is_
+        alone := fun _ is_ => by cases is_
+        inside := fun _ is_ => by cases is_
+        settled := fun _ is_ => by cases is_; exact here.settled
+        sent
+        took := fun _ _ is_ => by cases is_
+        still := fun plain => by cases plain
+        unasked := fun _ => unasked }
+      (.inl (NoFrameCame.sent.unread saw.device saw.frames)),
+      .none (by rw [List.map_singleton, unasked.units, none_, List.append_nil])
+        (by rw [saw.follows.ended]; exact List.prefix_append ..)
         (at_.accepted_grows saw.there saw.follows) (at_.none_sent saw.there saw.follows unasked.units) (by simp)⟩⟩
   unfold PublicSentBy
   rw [ipCallsOf_one]
@@ -77,10 +103,10 @@ private theorem lower_step_sent {s : p.Iface} {dev dev' : p.D} {set : p.Sockets}
 private theorem lower_drain_sent {s : p.Iface} {stack stack' : stackOn! p.link p.ip} {dev dev' : p.D} {set : p.Sockets}
     {marked continues changed : Bool} (run : LowerDrain p.driver now stack dev marked stack' dev' continues changed)
     {m : PublicModel p} (at_ : PublicPollAt p ⟨{ s with stack }, dev, set⟩ m)
-    (here : PublicInLoop p isIp ⟨{ s with stack }, dev, set⟩ m) :
+    (here : PublicInPhase p isIp ⟨{ s with stack }, dev, set⟩ m) :
     PublicSent p now ⟨{ s with stack }, dev, set⟩ ⟨{ s with stack := stack' }, dev', set⟩ m
       (LowerSteps p now ⟨{ s with stack }, dev, set⟩)
-      (PublicInLoop p isIp ⟨{ s with stack := stack' }, dev', set⟩) := by
+      (PublicInPhase p isIp ⟨{ s with stack := stack' }, dev', set⟩) := by
   induction run generalizing m with
   | idle step | retry step | blocked step =>
     obtain ⟨_, made, ran⟩ := lower_step_sent laws (s := { s with stack := _ }) step at_ here
@@ -94,12 +120,12 @@ private theorem lower_drain_sent {s : p.Iface} {stack stack' : stackOn! p.link p
 /-- A drain that goes on is ready for a turn. -/
 private theorem lower_drain_ready {start : p.State} {stack : stackOn! p.link p.ip} {dev : p.D} {marked changed : Bool}
     (run : LowerDrain p.driver now start.ifaceState.stack start.dev marked stack dev true changed)
-    {m : PublicModel p} (at_ : PublicPollAt p start m) (here : PublicInLoop p isIp start m) :
+    {m : PublicModel p} (at_ : PublicPollAt p start m) (here : PublicInPhase p isIp start m) :
     PublicSent p now start ⟨{ start.ifaceState with stack }, dev, start.sockets⟩ m
       (LowerSteps p now start)
       (PublicAtTurn p isIp ⟨{ start.ifaceState with stack }, dev, start.sockets⟩) :=
   (lower_drain_sent laws (s := start.ifaceState) (set := start.sockets) run at_ here).weaken (fun _ h => h)
-    fun _ _ after here => ⟨here.synced, laws.drainReady at_.lower.ready at_.lower.maxTime run after, here.medium⟩
+    fun _ _ after phase => ⟨phase.synced, laws.drain_ready run at_ here.settled after, phase.medium⟩
 
 private theorem pull_quiet {start : p.State} {tick : U64} {next : p.UdpTable}
     (clock : Stack.impl.last_now p.link.mem p.ip.mem start.ifaceState.stack = ok tick)
@@ -126,8 +152,9 @@ private theorem settle_sent {start out : p.State} {ended : EgressEnd} {marked : 
     ((laws.settle run m at_ here.synced).weaken (fun _ h => h)
     fun _ base _ h => ⟨⟨h.1, by rw [base]; exact here.medium⟩, h.2⟩)
     (by rw [ipCallsOf_one]; exact ran) (by rw [ipCallsOf_one]; exact settle_idle listed) ⟨_, listed, rfl⟩
-    (fun _ _ h => ⟨h.synced, h.medium⟩) fun saw _ unasked units unsent => ⟨_, rfl, .one saw.follows (lookups_stand at_ unasked)
-      (NoFrameCame.noDevice.unread saw.device saw.frames),
+    (fun _ _ h => ⟨h.synced, h.medium⟩) fun saw _ unasked units sent unsent => ⟨_, rfl,
+      .one saw.follows (state_stands at_ rfl rfl (fun _ is_ => by cases is_) sent unasked)
+      (.inl (NoFrameCame.noDevice.unread saw.device saw.frames)),
       .none units (by rw [saw.follows.ended]; exact List.prefix_append ..) (at_.accepted_grows saw.there saw.follows) unsent
         (by simp)⟩)
 
@@ -148,18 +175,22 @@ private theorem retry_pull_sent {start : p.State} {set : p.Sockets} (run : pullA
   · exact .quiet (PublicPollMade.tells (.still at_ here) fun _ => trivial)
   · exact pulled_sent laws pulled at_ here
 
-private theorem expire_sent {start : p.State} {ip : StackEffect.StackIp p.ip}
-    (ended : fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem p.ip) start.ifaceState.stack.ip
-      start.ifaceState.stack.last_now = ok ip) {m : PublicModel p}
+/-- What IP owes the host itself, settled at the head of a phase. -/
+private theorem inside_sent {start settled : p.State} (run : PhaseSettles p.tcp p.udp start settled) {m : PublicModel p}
     (at_ : PublicPollAt p start m) (here : PublicInLoop p isIp start m) :
-    PublicSent p now start (start.withIp ip) m
-      (· = [⟨.expire, [⟨.expire, start.ifaceState.stack.last_now, start.ifaceState.stack.ip, ip⟩]⟩])
-      (PublicInLoop p isIp (start.withIp ip)) := by
-  refine .quiet (PublicPollRan.still_ at_ ((laws.expire ended m at_).weaken (fun _ h => h)
-    fun _ base _ sent => ⟨here.keep rfl base, sent⟩) (by rw [ipCallsOf_one]; exact .one (.expire ended)) ?_ rfl
-    fun _ _ h => ⟨h.synced, h.medium⟩)
+    PublicSent p now start settled m (· = [settleStep p start settled]) (PublicInPhase p isIp settled) := by
+  have chain : IpCallsRan (ipCallsOf [settleStep p start settled]) start.ifaceState.stack.ip settled.ifaceState.stack.ip := by
+    cases run with
+    | mk call => rw [ipCallsOf_one]; exact .one (.settles call)
+  refine .quiet (PublicPollRan.idle_ at_ ((laws.inside run m at_ here.synced).weaken (fun _ h => h)
+    fun _ base _ h => ⟨⟨⟨h.1, by rw [base]; exact here.medium⟩, h.2.2.1⟩, h.2.1.toPublicNoneSent⟩) chain ?_ rfl
+    (fun _ _ h => ⟨⟨h.synced, h.medium⟩, h.settled⟩) fun saw _ unasked units sent unsent => ⟨_, rfl,
+      .one saw.follows (state_stands at_ rfl rfl (fun _ is_ => by cases is_) sent unasked)
+      (.inl (NoFrameCame.noDevice.unread saw.device saw.frames)),
+      .none units (by rw [saw.follows.ended]; exact List.prefix_append ..) (at_.accepted_grows saw.there saw.follows) unsent
+        (by simp)⟩)
+  rw [ipCallsOf_one]
   intro call listed
-  rw [ipCallsOf_one] at listed
   obtain rfl := List.mem_singleton.mp listed
   exact IpOp.plain.idle trivial
 
@@ -195,7 +226,7 @@ private theorem round_sent {start : p.State} {prior : Bool} {result : EgressAdva
   let clockedState := start.withTcp { start.sockets.tcp with now := start.ifaceState.stack.last_now }
   have clocked : PublicSent p now start clockedState m (PublicNoSteps p) (PublicAtTurn p isIp clockedState) :=
     .quiet (at_.tcpFacade_ran (next := { start.sockets.tcp with now := start.ifaceState.stack.last_now }) rfl
-      ⟨turn.synced, turn.ready, turn.medium⟩)
+      ⟨turn.synced, { turn.ready with }, turn.medium⟩)
   by_cases active : (due || waits) = true
   · rw [ite_eq_left active] at run
     obtain ⟨⟨went, iface1, dev1, sockets1, _⟩, turned, run⟩ := Library.bind_ok_inv run
@@ -205,8 +236,8 @@ private theorem round_sent {start : p.State} {prior : Bool} {result : EgressAdva
       clocked.noneThen fun _ _ at_ turn =>
         public_turn_sent laws (start := clockedState) (after := ⟨iface1, dev1, sockets1⟩) turned at_ turn
     have stopped : PublicSent p now start ⟨iface1, dev1, sockets1⟩ m (TurnSteps p isIp now due waits prior clockedState)
-        (PublicInLoop p isIp ⟨iface1, dev1, sockets1⟩) :=
-      afterTurn.weaken (fun _ h => h) fun _ _ _ h => h.inLoop
+        (PublicInPhase p isIp ⟨iface1, dev1, sockets1⟩) :=
+      afterTurn.weaken (fun _ h => h) fun _ _ _ h => h.inPhase
     have alone (no : went ≠ .Retry) (steps : List (IpStepMade p.ip p.TransportTurn))
         (made : TurnSteps p isIp now due waits prior clockedState steps) :
         RoundSteps p isIp udpEmpty tcpIdle now start prior steps := by
@@ -215,7 +246,8 @@ private theorem round_sent {start : p.State} {prior : Bool} {result : EgressAdva
       rwa [List.append_nil] at whole
     cases went with
     | Sent => cases Library.ok_inj run; exact (afterTurn.map (alone (by exact nofun))).tells .inl
-    | Full | Nothing => cases Library.ok_inj run; exact (stopped.map (alone (by exact nofun))).tells .inl
+    | Full | Nothing => cases Library.ok_inj run; exact ((stopped.weaken (fun _ h => h) fun _ _ _ h => h.toPublicInLoop).map
+      (alone (by exact nofun))).tells .inl
     | Retry =>
       have joined (x y : List (IpStepMade p.ip p.TransportTurn)) (made : TurnSteps p isIp now due waits prior clockedState x)
           (low : LowerSteps p now ⟨iface1, dev1, sockets1⟩ y) : RoundSteps p isIp udpEmpty tcpIdle now start prior (x ++ y) :=
@@ -227,13 +259,14 @@ private theorem round_sent {start : p.State} {prior : Bool} {result : EgressAdva
         cases Library.ok_inj run
         refine (stopped.then (made₂ := LowerSteps p now ⟨iface1, dev1, sockets1⟩) (fun _ _ at_ here => ?_) joined).tells .inl
         obtain ⟨_, made, ran⟩ := lower_step_sent laws (s := iface1) lowerRun at_ here
-        exact ran.map fun _ h => h ▸ .last lowerRun (by exact nofun) made
+        exact (ran.weaken (fun _ h => h) fun _ _ _ => PublicInPhase.toPublicInLoop).map fun _ h => h ▸ .last lowerRun
+          (by exact nofun) made
       | Full =>
         obtain ⟨_, pulled, run⟩ := Library.bind_ok_inv run
         cases Library.ok_inj run
         refine ((stopped.then (told := SocketsMarked sockets1) (made₂ := LowerSteps p now ⟨iface1, dev1, sockets1⟩)
           (fun _ _ at_ here => ?_) joined).thenNone
-          fun _ _ at_ here => retry_pull_sent laws pulled at_ here).tells fun _ => .inr rfl
+          fun _ _ at_ here => retry_pull_sent laws pulled at_ (PublicInPhase.toPublicInLoop here)).tells fun _ => .inr rfl
         obtain ⟨_, made, ran⟩ := lower_step_sent laws (s := iface1) lowerRun at_ here
         exact ran.map fun _ h => h ▸ .last lowerRun (by exact nofun) made
       | Sent =>
@@ -246,15 +279,20 @@ private theorem round_sent {start : p.State} {prior : Bool} {result : EgressAdva
           exact congrArg (fun r => r.2.1) eq
         have afterLower : PublicSent p now start ⟨{ iface1 with stack := stack2 }, dev2, sockets1⟩ m
             (fun steps => ∃ x calls, TurnSteps p isIp now due waits prior clockedState x ∧
-              lowerStepCalls p.driver now iface1.stack dev1 = ok calls ∧ steps = x ++ [lowerStep p ⟨iface1, dev1, sockets1⟩ stack2 calls])
-            (PublicInLoop p isIp ⟨{ iface1 with stack := stack2 }, dev2, sockets1⟩) := by
+              lowerStepCalls p.driver now iface1.stack dev1 = ok calls ∧
+                steps = x ++ [lowerStep p ⟨iface1, dev1, sockets1⟩ stack2 calls])
+            (PublicInPhase p isIp ⟨{ iface1 with stack := stack2 }, dev2, sockets1⟩) := by
           refine stopped.then (made₂ := fun y => ∃ calls, lowerStepCalls p.driver now iface1.stack dev1 = ok calls ∧
-            y = [lowerStep p ⟨iface1, dev1, sockets1⟩ stack2 calls]) (fun _ _ at_ here => ?_) fun x _ made ⟨calls, listed, same⟩ => ⟨x, calls, made, listed, by rw [same]⟩
+            y = [lowerStep p ⟨iface1, dev1, sockets1⟩ stack2 calls]) (fun _ _ at_ here => ?_) fun x _ made ⟨calls, listed, same⟩ =>
+              ⟨x, calls, made, listed, by rw [same]⟩
           obtain ⟨calls, made, ran⟩ := lower_step_sent laws (s := iface1) lowerRun at_ here
           exact ran.map fun _ h => ⟨calls, made, h⟩
-        have whole (x y : List (IpStepMade p.ip p.TransportTurn)) : (∃ t calls, TurnSteps p isIp now due waits prior clockedState t ∧
-              lowerStepCalls p.driver now iface1.stack dev1 = ok calls ∧ x = t ++ [lowerStep p ⟨iface1, dev1, sockets1⟩ stack2 calls]) →
-            LowerSteps p now ⟨{ iface1 with stack := stack2 }, dev2, sockets1⟩ y → RoundSteps p isIp udpEmpty tcpIdle now start prior (x ++ y) := by
+        have whole (x y : List (IpStepMade p.ip p.TransportTurn)) :
+          (∃ t calls, TurnSteps p isIp now due waits prior clockedState t ∧
+              lowerStepCalls p.driver now iface1.stack dev1 = ok calls ∧
+              x = t ++ [lowerStep p ⟨iface1, dev1, sockets1⟩ stack2 calls]) →
+            LowerSteps p now ⟨{ iface1 with stack := stack2 }, dev2, sockets1⟩ y →
+            RoundSteps p isIp udpEmpty tcpIdle now start prior (x ++ y) := by
           rintro ⟨t, calls, made, listed, rfl⟩ rest
           rw [List.append_assoc]
           exact joined _ _ made (.sent lowerRun listed rest)
@@ -264,30 +302,32 @@ private theorem round_sent {start : p.State} {prior : Bool} {result : EgressAdva
           cases Library.ok_inj run
           have done := afterLower.then (fun _ _ at_ here => lower_drain_sent laws (s := iface1) native at_ here) whole
           rw [frame] at done
-          exact (done.thenNone fun _ _ at_ here => retry_pull_sent laws pulled at_ here).tells fun _ => .inr bit
+          exact (done.thenNone fun _ _ at_ here => retry_pull_sent laws pulled at_ (PublicInPhase.toPublicInLoop here)).tells
+            fun _ => .inr bit
         | true =>
           cases Library.ok_inj run
           have ready := afterLower.then (fun _ _ at_ here =>
             lower_drain_ready laws (start := ⟨{ iface1 with stack := stack2 }, dev2, sockets1⟩) native at_ here) whole
           rw [show ({ ({ iface1 with stack := stack2 } : p.Iface) with stack := iface3.stack } : p.Iface) = iface3 from
             frame] at ready
-          obtain ⟨stackReady, maxTime⟩ : LowerStackReady stack2 ∧ stack2.last_now ≤ facade.MAX_INSTANT_MS := by
-            obtain ⟨_, _, _, _, ⟨_, _, _, _, _, _, _, _, _, there⟩, _⟩ := afterLower
-            exact ⟨there.lower.ready, there.lower.maxTime⟩
+          obtain ⟨start, there, settled⟩ : ∃ start, PublicPollAt p ⟨{ iface1 with stack := stack2 }, dev2, sockets1⟩ start ∧
+              InsideSettled stack2 := by
+            obtain ⟨_, _, _, _, ⟨_, _, _, _, _, _, _, _, _, there⟩, here, _⟩ := afterLower
+            exact ⟨_, there, here.settled⟩
           rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, _, after, _, clock, pull, rfl⟩
           · exact ready.tells .inl
           · refine (ready.thenNone fun _ _ at_ turn => pull_quiet laws (start := ⟨iface3, dev3, sockets1⟩) clock pull
-              at_ turn.inLoop fun next _ at_ here => ⟨here.synced, ?_, here.medium⟩).tells fun _ => .inr bit
+              at_ turn.inPhase.toPublicInLoop fun next _ at_ here => ⟨here.synced, ?_, here.medium⟩).tells fun _ =>
+                .inr bit
             have state : (⟨{ iface1 with stack := iface3.stack }, dev3, { sockets1 with udp := after }⟩ : p.State) =
                 ⟨iface3, dev3, { sockets1 with udp := after }⟩ := by rw [frame]
-            have ready := laws.drainReady (m := next)
-              (before := ⟨{ iface1 with stack := stack2 }, dev2, { sockets1 with udp := after }⟩) stackReady
-              maxTime native (state ▸ at_)
+            have ready := laws.drain_ready (m := next) (before := ⟨{ iface1 with stack := stack2 }, dev2, sockets1⟩)
+              (set := { sockets1 with udp := after }) native there settled (state ▸ at_)
             exact state ▸ ready
   · rw [ite_eq_right active] at run
     cases Library.ok_inj run
     obtain ⟨rfl, rfl⟩ : due = false ∧ waits = false := by simpa using active
-    exact ((clocked.weaken (fun _ h => h) fun _ _ _ h => h.inLoop).map fun _ none_ =>
+    exact ((clocked.weaken (fun _ h => h) fun _ _ _ h => h.inPhase.toPublicInLoop).map fun _ none_ =>
       (show _ = [] from none_) ▸ .idle asks).tells .inl
 
 private theorem rounds_sent {start out : p.State} {before changed : Bool} {ended : EgressEnd}
@@ -306,18 +346,25 @@ private theorem phase_sent {start out : p.State} {before changed resume : Bool}
     {m : PublicModel p} (at_ : PublicPollAt p start m) (here : PublicInLoop p isIp start m) :
     PublicSent (told := SocketsMarked out.sockets ∨ changed = true) p now start out m
       (PhaseSteps p isIp udpEmpty tcpIdle now start before) (PublicInLoop p isIp out) := by
-  obtain ⟨mid, marked, ended, run, settled⟩ := run
+  obtain ⟨settled, mid, marked, ended, settles, run, ends⟩ := run
   have marks : marked = true → changed = true := by
-    obtain ⟨-, same⟩ | same := EgressEnd.settle_answer settled <;> cases same <;> simp
-  suffices first : PublicSent (told := SocketsMarked mid.sockets ∨ marked = true) p now start mid m
-      (UntilBlockedSteps p isIp udpEmpty tcpIdle now start before) (PublicInLoop p isIp mid) by
-    exact first.then (fun _ _ at_ here => (settle_sent laws settled at_ here).tells .inl)
-      (fun _ _ made ⟨_, listed, same⟩ => ⟨_, _, _, _, _, _, _, run, made, settled, listed, by rw [same]⟩)
-      (Or.imp_right fun bit => .inr (marks bit))
+    obtain ⟨-, same⟩ | same := EgressEnd.settle_answer ends <;> cases same <;> simp
+  suffices first : ∀ {m : PublicModel p}, PublicPollAt p settled m → PublicInPhase p isIp settled m →
+      PublicSent (told := SocketsMarked mid.sockets ∨ marked = true) p now settled mid m
+        (UntilBlockedSteps p isIp udpEmpty tcpIdle now settled before) (PublicInLoop p isIp mid) by
+    exact (inside_sent laws settles at_ here).then (made₂ := fun steps => ∃ first calls,
+        UntilBlockedSteps p isIp udpEmpty tcpIdle now settled before first ∧ ended.ipCalls p.udp mid = ok calls ∧
+        steps = first ++ [⟨.lookups ⟨mid.ifaceState, mid.sockets, out.ifaceState, out.sockets⟩, calls⟩])
+      (fun _ _ at_ here => (first at_ here).then (fun _ _ at_ here => (settle_sent laws ends at_ here).tells .inl)
+        (fun x _ made ⟨calls, listed, same⟩ => ⟨x, calls, made, listed, by rw [same]⟩)
+        (Or.imp_right fun bit => .inr (marks bit)))
+      (fun _ _ one ⟨_, _, made, listed, same⟩ =>
+        ⟨_, _, _, _, _, _, _, _, settles, run, made, ends, listed, by rw [one, same]; rfl⟩)
+  intro m at_ here
   cases run with
-  | full drain ended =>
-    exact ((lower_drain_sent laws (s := start.ifaceState) drain at_ here).then
-      (fun _ _ at_ here => expire_sent laws ended at_ here) fun _ _ a b => b ▸ .full drain a ended).tells .inl
+  | full drain =>
+    exact (((lower_drain_sent laws (s := settled.ifaceState) drain at_ here).weaken (fun _ h => h)
+      fun _ _ _ h => h.toPublicInLoop).map fun _ made => .full drain made).tells .inl
   | ready drain turns =>
     exact (lower_drain_ready laws drain at_ here).then (fun _ _ at_ turn => rounds_sent laws turns at_ turn)
       fun _ _ a b => .ready drain a b
@@ -353,7 +400,11 @@ theorem public_egress_loop_ran {before after : p.State} {marked changed : Bool}
       (EgressSteps p isIp udpEmpty now before marked) (PublicSynced p after) := by
   have here : PublicInLoop p isIp before m := ⟨synced, medium.trans (by rw [at_.lower.medium])⟩
   obtain ⟨idle, middle, resume, choice, phase, rest⟩ := run
-  have first := phase_sent laws phase at_ here
+  have begun : PublicSent p now before before.begun m (PublicNoSteps p) (PublicInLoop p isIp before.begun) :=
+    .quiet (PublicPollRan.madeNone at_ ⟨m, [], .refl m, ⟨rfl, rfl⟩, rfl, (fun _ here => nomatch here),
+      (fun _ here => nomatch here), (fun _ here => nomatch here), rfl, .of_none rfl rfl (.refl _), .same rfl rfl rfl rfl,
+      at_.withTurns _, ⟨here.synced, here.medium⟩, .same⟩)
+  have first := begun.noneThen fun _ _ at_ here => phase_sent laws phase at_ here
   have whole : PublicSent (told := SocketsMarked after.sockets ∨ changed = true) p now before after m
       (EgressSteps p isIp udpEmpty now before marked) (PublicInLoop p isIp after) := by
     cases resume with

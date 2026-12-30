@@ -47,27 +47,30 @@ inductive RoundsSteps : p.State → Bool → Steps → Prop
       (made : RoundSteps p isIp udpEmpty tcpIdle now start before steps) (then_ : RoundsSteps mid after rest) :
       RoundsSteps start before (steps ++ rest)
 
-/-- `egress_until_blocked` up to its last call: the lower drain, then the rounds, or the end of the overdue
-reassemblies when the device was full. -/
+/-- `egress_until_blocked` between its first call and its last: the lower drain, then the rounds when the device was not full. -/
 inductive UntilBlockedSteps (start : p.State) (before : Bool) : Steps → Prop
-  | full {stack : stackOn! p.link p.ip} {ip : StackEffect.StackIp p.ip} {dev : p.D} {changed : Bool} {lower : Steps}
+  | full {stack : stackOn! p.link p.ip} {dev : p.D} {changed : Bool} {lower : Steps}
       (drained : LowerDrain p.driver now start.ifaceState.stack start.dev before stack dev false changed)
-      (made : LowerSteps p now start lower)
-      (ended : fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem p.ip) stack.ip stack.last_now = ok ip) :
-      UntilBlockedSteps start before (lower ++ [⟨.expire, [⟨.expire, stack.last_now, stack.ip, ip⟩]⟩])
+      (made : LowerSteps p now start lower) : UntilBlockedSteps start before lower
   | ready {stack : stackOn! p.link p.ip} {dev : p.D} {changed : Bool} {lower rounds : Steps}
       (drained : LowerDrain p.driver now start.ifaceState.stack start.dev before stack dev true changed)
       (made : LowerSteps p now start lower)
       (then_ : RoundsSteps p isIp udpEmpty tcpIdle now ⟨{ start.ifaceState with stack }, dev, start.sockets⟩ changed
         rounds) : UntilBlockedSteps start before (lower ++ rounds)
 
-/-- `egress_until_blocked`, with the turn of the lookups that ends it. -/
+/-- The step that settles what IP owes the host itself. -/
+abbrev settleStep (start settled : p.State) : IpStepMade p.ip p.TransportTurn :=
+  ⟨.settle ⟨start.ifaceState, start.sockets, settled.ifaceState, settled.sockets⟩,
+    [stackCall .settles start.ifaceState.stack settled.ifaceState.stack]⟩
+
+/-- `egress_until_blocked`, with what it settles first and the turn of the lookups that ends it. -/
 def PhaseSteps (start : p.State) (before : Bool) (steps : Steps) : Prop :=
-  ∃ mid marked ended answer out first calls,
-    UntilBlockedRun p.driver now p.tcp p.udp isIp udpEmpty tcpIdle start before mid marked ended ∧
-    UntilBlockedSteps p isIp udpEmpty tcpIdle now start before first ∧
+  ∃ settled mid marked ended answer out first calls,
+    PhaseSettles p.tcp p.udp start settled ∧
+    UntilBlockedRun p.driver now p.tcp p.udp isIp udpEmpty tcpIdle settled before mid marked ended ∧
+    UntilBlockedSteps p isIp udpEmpty tcpIdle now settled before first ∧
     ended.settle p.tcp p.udp mid marked = ok (answer, out) ∧ ended.ipCalls p.udp mid = ok calls ∧
-    steps = first ++ [⟨.lookups ⟨mid.ifaceState, mid.sockets, out.ifaceState, out.sockets⟩, calls⟩]
+    steps = settleStep p start settled :: first ++ [⟨.lookups ⟨mid.ifaceState, mid.sockets, out.ifaceState, out.sockets⟩, calls⟩]
 
 /-- `resume_egress`: a pull phase and a phase over all queues, for as long as one ends with something to do. -/
 inductive ResumeSteps : p.State → Steps → Prop
@@ -86,8 +89,8 @@ inductive ResumeSteps : p.State → Steps → Prop
 /-- `egress_loop`. -/
 def EgressSteps (start : p.State) (before : Bool) (steps : Steps) : Prop :=
   ∃ idle mid changed resume first rest, EgressQueueChoice p.tcp start udpEmpty idle ∧
-    PhaseRun p.driver now p.tcp p.udp isIp udpEmpty idle start before mid changed resume ∧
-    PhaseSteps p isIp udpEmpty idle now start before first ∧
+    PhaseRun p.driver now p.tcp p.udp isIp udpEmpty idle start.begun before mid changed resume ∧
+    PhaseSteps p isIp udpEmpty idle now start.begun before first ∧
     StepsWhen (resume = true) (ResumeSteps p isIp now mid) rest ∧ steps = first ++ rest
 
 end StackGlue.Poll

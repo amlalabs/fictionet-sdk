@@ -91,11 +91,32 @@ private theorem wholeStep_floor4 {cfg : HostConfig} {q q' : Whole.State} {e : Wh
       all_goals first | rfl | (rename_i branch; rw [branch.2])
     exact same ▸ held
 
+private theorem takenStep_floor4 {wide cfg : HostConfig} {q q' : Whole.State} {e : Whole.Ev}
+    (step : TakenStep wide cfg IpLayerHost.ipChoices q e q') (held : KeepsFloor4 wide.mtu4 q.pmtu4) :
+    KeepsFloor4 wide.mtu4 q'.pmtu4 := by
+  cases error : sendsError6 e with
+  | false => exact wholeStep_floor4 (takenStep_plain error step) held
+  | true =>
+    cases e with
+    | reject6 _ _ _ _ owe | handBack6 _ _ _ _ owe => obtain ⟨_, rfl⟩ := step; cases owe <;> exact held
+    | completeReasmReject6 => obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := step; exact held
+    | _ => cases error
+
 theorem ipNativeRoutedStep_floor4 {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRoutedEv}
     (step : IpNativeRoutedStep c₀ st e st') (held : KeepsFloor4 c₀.mtu.val st.q.pmtu4) :
     KeepsFloor4 c₀.mtu.val st'.q.pmtu4 := by
   cases e with
   | orderedExpire4 => obtain ⟨_, _, _, _, _, _, rfl⟩ := step; exact held
+  | inHost _ ev =>
+    obtain ⟨_, _, move, rfl⟩ := step.inside
+    have step := move.step
+    cases ev with
+    | out =>
+      obtain ⟨_, _, _, _, _, _, _, _, after⟩ := takenStep_plain rfl step
+      split at after
+      · subst after; exact held
+      · obtain ⟨_, _, _, rfl⟩ := after; exact held
+    | _ => exact (takenStep_floor4 step held :)
   | routedRedirect4 _ k =>
     cases k with
     | none => obtain ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩ := step; exact held
@@ -115,15 +136,9 @@ theorem ipNativeRoutedStep_floor4 {c₀ : Config} {st st' : IpEvolvedState} {e :
     | routed =>
       obtain ⟨_, _, _, _, _, _, ⟨_, one, rfl⟩, rfl⟩ := step
       exact (wholeStep_floor4 (q := { st.q with sent4 := [] }) one held :)
-    | taken ev =>
+    | taken =>
       obtain ⟨_, _, _, _, _, _, _, ⟨_, one, rfl⟩, rfl⟩ := step
-      cases error : sendsError6 ev with
-      | false => exact (wholeStep_floor4 (q := { st.q with sent4 := [] }) (takenStep_plain error one) held :)
-      | true =>
-        cases ev with
-        | reject6 _ _ _ _ owe | handBack6 _ _ _ _ owe => obtain ⟨_, rfl⟩ := one; cases owe <;> exact held
-        | completeReasmReject6 => obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := one; exact held
-        | _ => cases error
+      exact (takenStep_floor4 (q := { st.q with sent4 := [] }) one held :)
     | routedWrap4 =>
       obtain ⟨_, _, _, _, _, _, _, rfl, _, _, _, _, ⟨_, ⟨_, one, rfl⟩, rfl⟩, rfl⟩ := step
       exact (wholeStep_floor4 (q := { st.q with sent4 := [], paths := _ }) one held :)
@@ -136,7 +151,7 @@ theorem ipNativeRoutedStep_floor4 {c₀ : Config} {st st' : IpEvolvedState} {e :
       | anyIp => obtain ⟨_, rfl⟩ := step; exact held
       | group => obtain ⟨_, _, _, rfl⟩ := step; exact held
       | timeout => obtain ⟨_, rfl⟩ := IpSettingStep.timeout_iff.mp step; split <;> exact held
-    | configuredOut => obtain ⟨_, _, _, _, _, rfl⟩ := step; exact held
+    | configuredOut => obtain ⟨_, _, _, _, _, _, rfl⟩ := step; exact held
     | configuredOutUnsent => obtain ⟨_, _, _, _, rfl⟩ := step; exact held
     | configuredExpire4 => obtain ⟨_, _, _, _, _, _, rfl⟩ := step; exact held
     | configuredReconfig6 =>

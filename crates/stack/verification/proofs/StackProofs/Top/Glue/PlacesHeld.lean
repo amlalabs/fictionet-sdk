@@ -115,7 +115,7 @@ private theorem lower {i : p.Iface} {m : PublicModel p} {stack : stackOn! p.link
 
 /-- What each part of a phase does. -/
 private theorem places_kept (medium : fictionet_layer_link.Medium) :
-    PhaseKept p medium LowerRest fun a _ => PlacesHeld start clock a where
+    PhaseKept p medium LowerRest fun s => PlacesHeld start clock s.ifaceState.stack where
   rest := lower_rest_kept
   tcp _ rest held ran := ⟨(tcp_step_lookups_left ran).not_now held.turn,
     tcp_step_leads_link sends (fun _ => held.turn) ran ⟨rest.1, held.link⟩,
@@ -123,9 +123,13 @@ private theorem places_kept (medium : fictionet_layer_link.Medium) :
   udp _ rest held ran := ⟨(udp_step_lookups_left ran).not_now held.turn,
     udp_step_leads_link sends (fun _ => held.turn) ran ⟨rest.1, held.link⟩,
     (udp_step_keeps_ip_property NonePutOff.keeper.toIpSendKeeper _ _ _ _ ran).1 held.ip⟩
-  table held _ := held
+  withTcp held _ := held
   lower _ reached held ran := lower held reached ran
-  expire held ended := ⟨held.turn, held.link, held.ip.kept (.expire StackDriven.ipMem_laws ended)⟩
+  inside := fun _ held ⟨call⟩ => by
+    have settles := StackEffect.Tx.SettlesInside.of_due call
+    have ip := NonePutOff.keeper.toIpQuietKeeper.settles settles held.ip
+    rw [settles.beside]
+    exact ⟨held.turn, held.link, ip⟩
   pulled held _ := held
 
 /-- **The loop keeps the places** up to where it first has nothing more to send. -/

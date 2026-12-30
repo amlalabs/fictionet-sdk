@@ -178,7 +178,7 @@ theorem routed_v4_fragment_arrival
         · exact ⟨[], .nil (st := { st with q := qa }), .nil⟩
         · exact ⟨_, .aged (st := { st with q := q1 }) rfl ages, .one rfl rfl rfl rfl⟩
       obtain ⟨_, dropped, dropsObs⟩ := RoutedV4Suffix.drops (st := { st with q := qa }) (t := t)
-        (i0 := { hostIds s1.host with now := t }) hostA room.owed room.long (.refl _) (fun _ => rfl) fun _ => rfl
+        (i0 := { hostIds s1.host with now := t }) hostA room.went (.refl _) (fun _ => rfl) fun _ => rfl
       have step2 := silent.step { st with q := { qa with owed := left } } hostA anyIp base.addrs4Eq base.routes4Eq base.routes6Eq rfl
       refine finish (((suffix1.append suffixA).append dropped).append
           (.one (st := { st with q := { qa with owed := left } }) step2 (silent.ids base.idKey _ rfl) rfl clock

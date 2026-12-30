@@ -38,7 +38,7 @@ structure EndSlot6Post
   prefix_run : Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
     (drops.map (Whole.Ev.outTooBig eff.val)) left
   retained : left = { q with owed := left.owed }
-  ordered : q.owed = drops ++ left.owed
+  went : WholeDrops (outgrown (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths ·) q.owed drops left.owed
   step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices left
         (.expireReasm6 eff.val (keyOf (ss.val[atIdx.val]'hvl).key) owe)
         { left.owe left.paths owe with
@@ -84,7 +84,7 @@ structure EndedSlot6
   size : h1.icmp.size = s.host.icmp.size
   limit : LimitInv h1.limit (left.errors6 ++ (owe.map (fun _ => eff.val)).toList)
   sent : ∀ f, owe = some f → f.bytes.length ≤ 1280 ∧ f.bytes.length ≤ c.mtu.val ∧
-    ∃ dst, Goes6 e6 (router6 c r6 dst eff) dst f
+    ∃ dst, Goes6 (hop6Of (router6 c r6 dst eff) e6 dst) dst f
   quiet : owe = none → QuietEnd6 (hostOf c e4 e6 g4 g6) r4 r6 left eff.val r
 
 /-- `Ip::end_slot` on an active slot with an IPv6 key whose reassembly `r_ent` is unfinished and past its
@@ -168,7 +168,7 @@ theorem EndedSlot6.routed_inv {tableCfg : HostConfig}
     (by rw [show (hostOwed h1).2.2.2.2 = s.host.ident6 from ended.core.ident6]; exact settled.counts6)
     (fun f same => by
       obtain ⟨_, fits, _, goes⟩ := ended.sent f (by simpa using same)
-      exact ⟨fits, goes.tos, goes.header4⟩)
+      exact ⟨fits, goes.tos, goes.header⟩)
   rw [← ended.kept] at at_
   exact at_.ending (by simpa only [same] using ended.table) (fun _ member => (List.mem_filter.mp member).1)
     ended.count ended.data_max ended.holding
@@ -217,12 +217,11 @@ theorem EndedSlot6.inv
   have at_ := ipInv_of_hostSameCore
     (q' := { left.owe left.paths owe with errors6 := left.errors6 ++ (owe.map (fun _ => eff.val)).toList })
     settled h1 core rfl rfl rfl ended.owes (ended.size.trans prefix_.size.symm)
-    (fun f member => by
+    (by
       rw [hostSameCore_redirOf ended.core]
-      rcases List.mem_append.mp member with old | new
-      · exact settled.owedOk f old
-      · obtain ⟨_, fits, dst, goes⟩ := ended.sent f (by simpa using new)
-        exact goes.owed_ok e4 g4 g6 _ fits) ended.limit (by rw [ended.core.now_eq]; exact ended.last)
+      refine settled.owedOk.append settled.paths fun f new => ?_
+      obtain ⟨_, fits, dst, goes⟩ := ended.sent f (by simpa using new)
+      exact goes.owed_ok e4 g4 g6 _ fits) ended.limit (by rw [ended.core.now_eq]; exact ended.last)
   refine IpInvFrame.inv_frame at_ [.reasmMemory, .reasmSlots, .reasmEarliest] [.reasm]
     (by ip_frame_same [ended.count, ended.data_max, ended.holding]) (by ip_frame_same) (by
       ip_frame_rest
@@ -265,7 +264,7 @@ theorem end_slot6_spec
     { end_slot_ok := ended.run
       prefix_run := prefix_.runs
       retained := prefix_.state
-      ordered := prefix_.ordered
+      went := prefix_.went
       step := ended.step
       inv := ended.inv hinv heff_ge heff_lt
       count := ended.count

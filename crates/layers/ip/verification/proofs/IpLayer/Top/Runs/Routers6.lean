@@ -1,3 +1,4 @@
+import IpLayer.Top.Form.InsideMove
 import IpLayer.Top.Form.TableMoves
 import IpLayer.Top.Runs.LinkRefused
 import IpLayer.Top.Runs.RoutesToward
@@ -58,6 +59,12 @@ private theorem Routers6.gateways (known : Routers6 R st) : Gateways true R (st.
   | none => rw [is] at named; exact known.link g named
   | some => rw [is] at named; exact known.gateway g (is.trans named)
 
+/-- So it is of the host for a packet that stays inside. -/
+private theorem Gateways.inside (gateways : Gateways true R (st.hostConfig c)) {ev : Whole.Ev} {taken : TakenAddress} :
+    Gateways true R (owedInside ev (insideHost (hostConfigTaking (st.hostConfig c) taken))) := by
+  unfold owedInside
+  split <;> exact gateways
+
 private theorem Routers6.withStatic (known : Routers6 R st) {now : Nat} {sg4 : Option U32} {sg6 : Option U128}
     (chosen : ∀ gw, sg6 = some gw → ∃ to_, LongestPrefixRoute6 (st.routes6.map toSpecRoute6) to_ now (some gw.bv)) :
     Gateways true R (hostConfigWithStatic (st.hostConfig c) sg4 sg6) := by
@@ -96,6 +103,10 @@ theorem Routers6.step (known : Routers6 R st) (names : NamesRouters c R e) (step
     fun e inside six => known.routes e (kept e inside six) six
   cases e with
   | orderedExpire4 => obtain ⟨_, -, -, -, -, -, rfl⟩ := step; exact { known with }
+  | inHost =>
+    obtain ⟨_, _, move, rfl⟩ := step.inside
+    exact known.kept (takenStep_six move.step :) rfl (takenStep_toward move.step (known.gateways (c := c)).inside nofun
+        known.routes :)
   | routedRedirect4 _ k =>
     cases k with
     | none => obtain ⟨-, -, -, -, -, _, _, -, -, kept, rfl⟩ := step; exact { known with routes := kept6 kept }
@@ -143,7 +154,7 @@ theorem Routers6.step (known : Routers6 R st) (names : NamesRouters c R e) (step
       | anyIp => obtain ⟨-, rfl⟩ := step; exact { known with }
       | group => obtain ⟨-, -, -, rfl⟩ := step; exact { known with }
       | timeout _ ok => obtain ⟨-, rfl⟩ := IpSettingStep.timeout_iff.1 step; cases ok <;> exact { known with }
-    | configuredOut => obtain ⟨_, -, -, -, -, rfl⟩ := step; exact { known with }
+    | configuredOut => obtain ⟨_, -, -, -, -, -, rfl⟩ := step; exact { known with }
     | configuredOutUnsent => obtain ⟨_, -, -, -, rfl⟩ := step; exact { known with }
     | configuredExpire4 => obtain ⟨_, -, -, -, -, -, rfl⟩ := step; exact { known with }
 
@@ -198,6 +209,7 @@ theorem Routers6.asked (known : Routers6 R st) (step : IpNativeRoutedStep c st e
     | routedWrap6 => obtain ⟨_, _, _, _, rfl, -⟩ := step; exact absurd (List.mem_singleton.mp asked) nofun
     | setting => cases gave
     | _ => cases asked
+  | inHost => cases gave
   | _ => cases asked
 
 end IpLayerTop

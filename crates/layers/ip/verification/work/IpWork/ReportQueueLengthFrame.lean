@@ -4,7 +4,7 @@ import IpWork.SettlementCapacityFrame
 import FictionetLayerIpCounted.v6_multicast
 import FictionetLayerIpCounted.v4_broadcast_of
 import FictionetLayerIpCounted.reasm_Reassembly_slot
-import FictionetLayerIpCounted.v6_report
+import FictionetLayerIpCounted.v6_Report6
 import FictionetLayerIpCounted.v6_timed_out
 import FictionetLayerIp.Groups.v4_timed_out
 import FictionetLayerIpCounted.v4_timed_out
@@ -16,14 +16,6 @@ open Aeneas Aeneas.Std Result Counted
 set_option autoImplicit false
 
 namespace fictionet_layer_ip.Counted
-
-private theorem run_ite_result {α : Type _} {p : Prop} [Decidable p]
-    {yes no : C α} {out : α} {cost : Nat}
-    (h : (if p then yes else no).run = ok (out, cost)) :
-    yes.run = ok (out, cost) ∨ no.run = ok (out, cost) := by
-  split at h
-  · exact Or.inl h
-  · exact Or.inr h
 
 private theorem room_length
     {M : Type _} {A4 : Type _} {A6 : Type _} {R4 : Type _} {R6 : Type _}
@@ -49,7 +41,7 @@ theorem v4.report_queue_len_le
   (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)
-  (cast : fictionet_interface_packets.LinkCast)
+  (cast : fictionet_interface_packets.LinkCast × Bool)
   (h : fictionet_proto_ip.ipv4.Header) (d : Slice Std.U8)
   (error : fictionet_proto_ip.icmp.Message) (out : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (cost : Nat)
     (hRun : (v4.report memoryMemoryInst host now cast h d error).run = ok (out, cost)) :
@@ -57,10 +49,10 @@ theorem v4.report_queue_len_le
   rcases v4.report_ran _ _ _ _ _ _ _ _ _ hRun with rfl | ⟨_, _, _, checked, answer⟩
   · exact Nat.le_succ _
   have length := room_length checked
-  rcases answer with ⟨_, rfl⟩ | ⟨_, _, _, _, _, ⟨_, rfl⟩ | ⟨_, _, _, sent⟩⟩
+  rcases answer with rfl | ⟨_, rfl | ⟨_, _, _, sent⟩⟩
   · exact length.trans (Nat.le_succ _)
   · exact length.trans (Nat.le_succ _)
-  · exact (v4.send_queue_len_le _ _ _ _ _ _ _ sent).trans (Nat.add_le_add_right length 1)
+  · exact (v4.reply_to_queue_len_le _ _ _ _ _ _ _ _ sent).trans (Nat.add_le_add_right length 1)
 
 theorem v6.report_queue_len_le
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

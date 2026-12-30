@@ -4,7 +4,7 @@ import IpWork.NestedAddressCalls
 import IpWork.ReadV6Helpers
 import IpWork.RefusedDecode
 import FictionetLayerIpCounted.v6_multicast
-import FictionetLayerIpCounted.v6_report
+import FictionetLayerIpCounted.v6_Report6
 
 /-! # Report work from the checked storage work -/
 

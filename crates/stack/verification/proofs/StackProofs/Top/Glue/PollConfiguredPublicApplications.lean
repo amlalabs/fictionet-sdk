@@ -33,7 +33,7 @@ theorem compile_time_applications_small_arenas_rejected {im : IpMemory} {ipArena
   intro made
   obtain ⟨_, ⟨_, suits⟩, _⟩ := interface_new_some made
   have least := suits.room.reassembled
-  have data : StackDifftest.arenaData ipArenas = 112 := by rw [StackDifftest.arenaData, small]; decide
+  have data : StackDifftest.arenaData ipArenas = 64 := by rw [StackDifftest.arenaData, small]; decide
   omega
 
 end ConcreteCompileTimeApplications

@@ -1,5 +1,4 @@
-import IpLayer.Top.Runs.Places4
-import LayerIpAcceptance.Runs.Form
+import IpLayer.Top.Runs.OneWayHost
 
 /-! # Every message the running host owes has the place of its own draw
 
@@ -20,83 +19,123 @@ variable {c₀ : Config} {pick : RoutePick} {asked : Clauses} {room : Room} {st 
 def PlacedHost4 (st : IpHost) (a : Draws4) : Prop :=
   st.picked.length = st.q.owed.length ∧ Places4 ipChoices st.q a
 
-/-- Messages dropped by a rule on the message leave with their clocks and places. -/
-private theorem placed_filter {drawn : List Ipv4Datagram} {owed : List StackBoundary.Frame} {picked : List (Option Nat)}
-    {waiting : List (Option Nat)} (stays : StackBoundary.Frame → Prop) [DecidablePred stays]
-    (sizes : picked.length = owed.length) (inv : List.Forall₂ (Placed4 ipChoices drawn) owed waiting) :
-    let left := (owed.zip picked).filter fun e => decide (stays e.1)
-    (left.map Prod.snd).length = (left.map Prod.fst).length ∧
-      List.Forall₂ (Placed4 ipChoices drawn) (left.map Prod.fst) (keptWaiting stays owed waiting) := by
-  refine ⟨by simp, ?_⟩
-  induction inv generalizing picked with
-  | nil => exact .nil
-  | @cons f _ _ _ placed _ ih =>
-    cases picked with
-    | nil => cases sizes
-    | cons _ picked =>
-      have ih := ih (Nat.succ.inj sizes)
-      by_cases passes : stays f
-      · rw [keptWaiting_cons_pos passes]; simpa [passes] using List.Forall₂.cons placed ih
-      · rw [keptWaiting_cons_neg passes]; simpa [passes] using ih
-
-/-- A check of the owed messages keeps the places of those it passes. -/
-private theorem placed_rechecked {drawn : List Ipv4Datagram} {which : Bool → Bool} {owed owed' : List StackBoundary.Frame}
-    {picked picked' : List (Option Nat)} (checked : Rechecked c₀ pick st which owed picked owed' picked') :
+/-- Each message owed that a check passes keeps its octets, and so its place. -/
+private theorem placed_rechecked {drawn : List Ipv4Datagram} {which : Bool → Bool} {begun : Bool}
+    {owed owed' : List StackBoundary.Frame}
+    {picked picked' : List (Option Nat)} (checked : Rechecked c₀ pick st which begun owed picked owed' picked') :
     ∀ {waiting}, List.Forall₂ (Placed4 ipChoices drawn) owed waiting →
       picked'.length = owed'.length ∧ List.Forall₂ (Placed4 ipChoices drawn) owed'
-        (keptWaiting (fun f => which (frameKey f).ipv6 = true →
-          st.SourceKept c₀ pick st.clock f ∧ ∃ hop, st.FirstHopAt c₀ pick st.clock (frameKey f) hop) owed waiting) := by
+        (keptWaiting (fun f => which (frameKey f).ipv6 = true → st.SourceKept c₀ pick st.clock f ∧
+          ∃ hop, OwedHop (st.hostConfig c₀) (st.FirstHopAt c₀ pick st.clock (frameKey f)) begun f hop) owed waiting) := by
   induction checked with
   | nil => rintro _ ⟨⟩; exact ⟨rfl, .nil⟩
   | other not _ ih =>
     rintro _ (_ | ⟨placed, rest⟩)
     rw [keptWaiting_cons_pos (by simp [not])]
     exact ⟨congrArg (· + 1) (ih rest).1, .cons placed (ih rest).2⟩
-  | goes _ source first _ ih =>
+  | goes _ source hops _ ih =>
     rintro _ (_ | ⟨placed, rest⟩)
-    rw [keptWaiting_cons_pos fun _ => ⟨source, _, first⟩]
+    rw [keptWaiting_cons_pos fun _ => ⟨source, _, hops⟩]
     exact ⟨congrArg (· + 1) (ih rest).1, .cons (placed4_bytes rfl placed) (ih rest).2⟩
   | ends is gone _ ih =>
     rintro _ (_ | ⟨_, rest⟩)
     rw [keptWaiting_cons_neg fun stays => gone.elim (· (stays is).1) (· (stays is).2)]
     exact ih rest
 
+/-- A check of all the owed messages keeps the places of those it passes. -/
+private theorem placed_recheckedAll {drawn : List Ipv4Datagram} {which : Bool → Bool} {owed owed' : List StackBoundary.Frame}
+    {picked picked' : List (Option Nat)} (checked : RecheckedAll c₀ pick st which owed picked owed' picked')
+        {waiting : List (Option Nat)}
+    (inv : List.Forall₂ (Placed4 ipChoices drawn) owed waiting) :
+    picked'.length = owed'.length ∧ List.Forall₂ (Placed4 ipChoices drawn) owed'
+      (eachWaiting (fun begun f => which (frameKey f).ipv6 = true → st.SourceKept c₀ pick st.clock f ∧
+        ∃ hop, OwedHop (st.hostConfig c₀) (st.FirstHopAt c₀ pick st.clock (frameKey f)) begun f hop) owed waiting) := by
+  obtain ⟨_, _, _, _, front, behind, rfl, rfl⟩ := checked
+  rw [← List.takeWhile_append_dropWhile (p := laterFragment) (l := owed)] at inv
+  have one := placed_rechecked front (List.forall₂_take_append _ _ _ inv.flip).flip
+  have two := placed_rechecked behind (List.forall₂_drop_append _ _ _ inv.flip).flip
+  exact ⟨by simp [one.1, two.1], List.rel_append one.2 two.2⟩
+
+private theorem keptWaiting_append {P : StackBoundary.Frame → Prop} {front behind : List StackBoundary.Frame}
+    {first rest : List (Option Nat)} (sizes : first.length = front.length) :
+    keptWaiting P (front ++ behind) (first ++ rest) = keptWaiting P front first ++ keptWaiting P behind rest := by
+  simp [keptWaiting, List.zip_append sizes.symm]
+
 /-- Two rules one after the other keep what both keep. -/
-private theorem keptWaiting_and (P Q : StackBoundary.Frame → Prop) [DecidablePred P] :
-    ∀ (owed : List StackBoundary.Frame) (picked waiting : List (Option Nat)), picked.length = owed.length →
-      waiting.length = owed.length →
-      keptWaiting Q (((owed.zip picked).filter fun e => decide (P e.1)).map Prod.fst) (keptWaiting P owed waiting) =
-        keptWaiting (fun f => P f ∧ Q f) owed waiting
-  | [], _, _, _, _ => by simp [keptWaiting]
-  | f :: owed, _ :: picked, _ :: waiting, clocks, places => by
-    have ih := keptWaiting_and P Q owed picked waiting (Nat.succ.inj clocks) (Nat.succ.inj places)
-    by_cases first : P f
-    · by_cases second : Q f
-      · simp only [List.zip_cons_cons, List.filter_cons, first, decide_true, ↓reduceIte, List.map_cons,
-          keptWaiting_cons_pos first, keptWaiting_cons_pos second,
-          keptWaiting_cons_pos (P := fun f => P f ∧ Q f) ⟨first, second⟩, ih]
-      · simp only [List.zip_cons_cons, List.filter_cons, first, decide_true, ↓reduceIte, List.map_cons,
-          keptWaiting_cons_pos first, keptWaiting_cons_neg second,
-          keptWaiting_cons_neg (P := fun f => P f ∧ Q f) (fun both => second both.2), ih]
-    · simpa [first, keptWaiting_cons_neg first,
-        keptWaiting_cons_neg (P := fun f => P f ∧ Q f) (fun both => first both.1)] using ih
+private theorem keptWaiting_and (P : StackBoundary.Frame → Bool) (Q : StackBoundary.Frame → Prop) :
+    ∀ (owed : List StackBoundary.Frame) (waiting : List (Option Nat)), waiting.length = owed.length →
+      (keptWaiting (P · = true) owed waiting).length = (owed.filter P).length ∧
+      keptWaiting Q (owed.filter P) (keptWaiting (P · = true) owed waiting) = keptWaiting (fun f => P f = true ∧ Q f) owed waiting
+  | [], _, _ => by simp [keptWaiting]
+  | f :: owed, _ :: waiting, sizes => by
+    have ⟨long, same⟩ := keptWaiting_and P Q owed waiting (Nat.succ.inj sizes)
+    by_cases first : P f = true
+    · rw [keptWaiting_cons_pos first, List.filter_cons_of_pos first]
+      refine ⟨congrArg (· + 1) long, ?_⟩
+      by_cases second : Q f
+      · rw [keptWaiting_cons_pos second, keptWaiting_cons_pos ⟨first, second⟩, same]
+      · rw [keptWaiting_cons_neg second, keptWaiting_cons_neg fun both => second both.2, same]
+    · rw [keptWaiting_cons_neg first, List.filter_cons_of_neg first, keptWaiting_cons_neg fun both => first both.1]
+      exact ⟨long, same⟩
+
+/-- A rule on the way of a message, and then a check of all that are left, keep what both keep. -/
+private theorem eachWaiting_and {owed : List StackBoundary.Frame} (way : OneWay owed) {P : StackBoundary.Frame → Bool}
+    (alike : ∀ f g, wayOf f = wayOf g → P f = P g) (Q : Bool → StackBoundary.Frame → Prop) {waiting : List (Option Nat)}
+    (sizes : waiting.length = owed.length) :
+    eachWaiting Q (owed.filter P) (keptWaiting (P · = true) owed waiting) = eachWaiting (fun begun f => P f = true ∧ Q begun f) owed
+        waiting := by
+  obtain ⟨front, behind⟩ := way.filter_front alike
+  have cut := List.takeWhile_append_dropWhile (p := laterFragment) (l := owed)
+  have total := congrArg List.length cut
+  rw [List.length_append] at total
+  have one := keptWaiting_and P (Q true) (owed.takeWhile laterFragment) (waiting.take (owed.takeWhile laterFragment).length)
+    (by rw [List.length_take]; omega)
+  have two := keptWaiting_and P (Q false) (owed.dropWhile laterFragment) (waiting.drop (owed.takeWhile laterFragment).length)
+    (by rw [List.length_drop]; omega)
+  have split := keptWaiting_append (P := (P · = true)) (front := owed.takeWhile laterFragment)
+      (behind := owed.dropWhile laterFragment)
+    (first := waiting.take (owed.takeWhile laterFragment).length) (rest := waiting.drop (owed.takeWhile laterFragment).length)
+    (by rw [List.length_take]; omega)
+  rw [cut, List.take_append_drop] at split
+  unfold eachWaiting
+  dsimp only
+  rw [front, behind, split, List.take_left' one.1, List.drop_left' one.1, one.2, two.2]
+
+/-- One rule for every message keeps the same, begun or not. -/
+private theorem eachWaiting_same {P : StackBoundary.Frame → Prop} {owed : List StackBoundary.Frame} {waiting : List (Option Nat)}
+    (sizes : waiting.length = owed.length) : eachWaiting (fun _ => P) owed waiting = keptWaiting P owed waiting := by
+  have cut := List.takeWhile_append_dropWhile (p := laterFragment) (l := owed)
+  have total := congrArg List.length cut
+  rw [List.length_append] at total
+  conv_rhs => rw [← cut, ← List.take_append_drop (owed.takeWhile laterFragment).length waiting]
+  exact (keptWaiting_append (by rw [List.length_take]; omega)).symm
 
 private theorem keptWaiting_all {P : StackBoundary.Frame → Prop} (all : ∀ f, P f) {owed : List StackBoundary.Frame}
     {waiting : List (Option Nat)} (places : owed.length = waiting.length) : keptWaiting P owed waiting = waiting := by
   simp [keptWaiting, all, List.map_snd_zip places.ge]
 
+/-- The clock moves, and the messages it leaves keep their places. -/
+private theorem placed_clock {now : Nat} (moved : ClockMoved c₀ pick st now st') (sizes : st.picked.length = st.q.owed.length)
+    (inv : List.Forall₂ (Placed4 ipChoices a.drawn) st.q.owed a.waiting) : st'.picked.length = st'.q.owed.length ∧
+      List.Forall₂ (Placed4 ipChoices a.drawn) st'.q.owed (keptWaiting (st.SourceKept c₀ pick st'.clock) st.q.owed a.waiting) := by
+  exact ⟨by subst moved; simp, places4_filter _ (moved.owed sizes) inv⟩
+
 /-- A clock that moved, and then a check of every message owed. -/
-private theorem placed_moved {st₁ : IpHost} {now : Nat} {owed : List StackBoundary.Frame} {picked : List (Option Nat)}
-    (inv : PlacedHost4 st a) (moved : ClockMoved c₀ pick st now st₁) {st₂ : IpHost}
-    (checked : Rechecked c₀ pick st₂ (fun _ => true) st₁.q.owed st₁.picked owed picked) :
+private theorem placed_moved {st₁ st₂ : IpHost} {now : Nat} {owed : List StackBoundary.Frame} {picked : List (Option Nat)}
+    (inv : PlacedHost4 st a) (way : OneWay st.q.owed) (moved : ClockMoved c₀ pick st now st₁)
+    (checked : RecheckedAll c₀ pick st₂ (fun _ => true) st₁.q.owed st₁.picked owed picked) :
     picked.length = owed.length ∧ List.Forall₂ (Placed4 ipChoices a.drawn) owed
-      (keptWaiting (fun f => st.SourceKept c₀ pick st₁.clock f ∧ st₂.SourceKept c₀ pick st₂.clock f ∧
-        ∃ hop, st₂.FirstHopAt c₀ pick st₂.clock (frameKey f) hop) st.q.owed a.waiting) := by
+      (eachWaiting (fun begun f => st.SourceKept c₀ pick st₁.clock f ∧ st₂.SourceKept c₀ pick st₂.clock f ∧
+        ∃ hop, OwedHop (st₂.hostConfig c₀) (st₂.FirstHopAt c₀ pick st₂.clock (frameKey f)) begun f hop) st.q.owed a.waiting) := by
   classical
-  subst moved
-  have checked := placed_rechecked checked (placed_filter _ inv.1 inv.2).2
-  rw [keptWaiting_and _ _ _ _ _ inv.1 inv.2.length_eq.symm] at checked
-  simpa only [forall_const] using checked
+  have checked := placed_recheckedAll checked (placed_clock moved inv.1 inv.2).2
+  have both := eachWaiting_and way (P := fun f => decide (st.SourceKept c₀ pick st₁.clock f))
+      (fun f g path => by simp [sourceKept_way path])
+    (fun begun f => st₂.SourceKept c₀ pick st₂.clock f ∧
+      ∃ hop, OwedHop (st₂.hostConfig c₀) (st₂.FirstHopAt c₀ pick st₂.clock (frameKey f)) begun f hop) inv.2.length_eq.symm
+  simp only [decide_eq_true_eq] at both
+  rw [moved.owed inv.1] at checked
+  simpa only [forall_const, both] using checked
 
 /-- The other events owe nothing: the messages that go take their clocks with them. -/
 private theorem otherStep_sizes {ev : Whole.Ev} (sizes : st.picked.length = st.q.owed.length)
@@ -104,9 +143,12 @@ private theorem otherStep_sizes {ev : Whole.Ev} (sizes : st.picked.length = st.q
     st'.picked.length = st'.q.owed.length := by
   obtain ⟨settings, ordinary, _, none_, may, q', step, rfl⟩ := step
   cases ev with
-  | outTooBig => obtain ⟨_, queue, _, _, rfl⟩ := step; simp [queue, sizes]
+  | outTooBig =>
+    obtain ⟨_, queue, _, _, rfl⟩ := step
+    have fewer := (List.dropWhile_suffix laterFragment (l := ‹List StackBoundary.Frame›)).length_le
+    simp [queue, sizes]; omega
   | linkUnreachable hop =>
-    obtain ⟨_, _, rfl⟩ := step
+    obtain ⟨-, _, -, rfl⟩ := step
     conv_rhs => rw [← List.map_fst_zip (l₁ := st.q.owed) (l₂ := st.picked) sizes.ge]
     simp [List.filter_map, Function.comp_def]
   | linkMtu | linkAddress | setGateway4 => exact absurd trivial ordinary
@@ -117,25 +159,17 @@ private theorem otherStep_sizes {ev : Whole.Ev} (sizes : st.picked.length = st.q
     | (cases none_; done)
     | (simp only [Whole.Step, Whole.Aged] at step; grind)
 
-/-- A Redirect moves the messages of its paths to another hop, and no octet changes. -/
-private theorem redirectMoves_bytes {old : List RouteEntry} {k : PathKey} {gateway : List UInt8}
-    {before after : StackBoundary.Frame × Option Nat} (moves : RedirectMoves c₀ pick st old k gateway before after) :
-    after.1.bytes = before.1.bytes := by
-  unfold RedirectMoves at moves
-  dsimp only at moves
-  split at moves
-  · rw [moves]
-  · split at moves
-    · rcases moves with ⟨_, _, moves⟩ | ⟨_, moves⟩ <;> rw [moves]
-    · rw [moves]
-
 /-- **Every step of the running host keeps the places.** -/
-theorem placesHost4_step {ev : Event} (step : Step asked c₀ pick st ev st') (inv : PlacedHost4 st a) :
+theorem placesHost4_step {ev : Event} (step : Step asked c₀ pick st ev st') (inv : PlacedHost4 st a) (way : OneWay st.q.owed) :
     PlacedHost4 st' (st.draws4 c₀ pick ev st' a) := by
   classical
   obtain ⟨sizes, places⟩ := inv
   cases ev with
-  | clock => subst step; exact placed_filter _ sizes places
+  | clock =>
+    have moved := placed_clock step sizes places
+    refine ⟨moved.1, ?_⟩
+    simp only [Places4, IpHost.draws4, eachWaiting_same places.length_eq.symm]
+    exact moved.2
   | host ev =>
     rcases step with ⟨_, _, _, ⟨step, _⟩ | ⟨_, _, q', _, mended, rfl⟩⟩ | step
     · obtain ⟨_, ordinary, _, _, q', _, _, _, _, rule, rfl, owes, clocks, _⟩ := step
@@ -168,28 +202,34 @@ theorem placesHost4_step {ev : Event} (step : Step asked c₀ pick st ev st') (i
       rcases took with ⟨_, _, _, moved, moves, rfl⟩ | ⟨_, rfl⟩
       · refine ⟨by simp, places4_bytes places ?_⟩
         have same : List.Forall₂ (fun f g => g.bytes = f.bytes) ((st.q.owed.zip st.picked).map Prod.fst)
-            (moved.map Prod.fst) :=
-          List.forall₂_map_left_iff.mpr (List.forall₂_map_right_iff.mpr (moves.imp fun _ _ => redirectMoves_bytes))
+            (((st.q.owed.zip st.picked).takeWhile (laterFragment ·.1) ++ moved).map Prod.fst) := by
+          conv => enter [2, 2]; rw [← List.takeWhile_append_dropWhile (p := (laterFragment ·.1)) (l := st.q.owed.zip st.picked)]
+          refine List.forall₂_map_left_iff.mpr (List.forall₂_map_right_iff.mpr ?_)
+          exact List.rel_append (R := fun before after : StackBoundary.Frame × Option Nat => after.1.bytes = before.1.bytes)
+              (List.forall₂_same.mpr fun _ _ => rfl)
+            (moves.imp fun _ _ => redirectMoves_bytes)
         rwa [List.map_fst_zip sizes.ge] at same
       · exact ⟨sizes, places⟩
     cases k <;> exact same
   | left =>
-    obtain ⟨_, _, _, _, queue, clocks, _, _, _, _, _, _, _, rfl⟩ := step
-    exact ⟨by simpa [queue, clocks] using sizes,
-      places4_tail queue (draws4_out_prefix _ _).1 (draws4_out_waiting _ _) places⟩
+    obtain ⟨_, _, _, _, queue, clocks, _, _, _, _, _, _, _, _, rfl⟩ := step
+    exact ⟨by simpa [queue, clocks] using sizes, places4_tail queue (draws4_out_prefix _ _).1 (draws4_out_waiting _ _) places⟩
   | leftUnsent =>
-    obtain ⟨_, _, _, _, queue, clocks, _, _, _, _, _, _, _, rfl⟩ := step
-    exact ⟨by simpa [queue, clocks] using sizes, places4_tail (a := a) queue (List.prefix_refl _) rfl places⟩
+    obtain ⟨_, _, _, _, queue, clocks, _, _, _, _, _, _, _, _, rfl⟩ := step
+    refine ⟨?_, places4_drop (a := a) ⟨_, queue, rfl⟩ places⟩
+    have fewer := (List.dropWhile_suffix laterFragment (l := ‹List StackBoundary.Frame›)).length_le
+    simp [queue, clocks] at sizes ⊢
+    omega
   | ends4 =>
     obtain ⟨_, _, _, _, _, _, _, rfl⟩ := step
     exact ⟨by simp [sizes], places4_owe rfl places⟩
   | reported =>
     obtain ⟨_, ⟨quiet, rfl⟩ | ⟨six, _, _, reports, checked, rfl⟩⟩ := step
     · refine ⟨sizes, ?_⟩
-      simp only [Places4, IpHost.draws4]
-      rw [keptWaiting_all (fun _ six => absurd six quiet) places.length_eq]
+      simp only [Places4, IpHost.draws4, quiet, false_implies]
+      rw [eachWaiting_same places.length_eq.symm, keptWaiting_all (fun _ => trivial) places.length_eq]
       exact places
-    · have checked := placed_rechecked checked places
+    · have checked := placed_recheckedAll checked places
       refine ⟨checked.1, ?_⟩
       simp only [Places4, IpHost.draws4]
       simp only [show (∃ six, ReportedSix st.q.six _ six) = True from eq_true ⟨six, reports⟩, forall_const]
@@ -199,11 +239,11 @@ theorem placesHost4_step {ev : Event} (step : Step asked c₀ pick st ev st') (i
     cases ev with
     | configure =>
       obtain ⟨_, _, _, moved, _, _, _, _, _, checked, rfl⟩ := step
-      have kept := placed_moved ⟨sizes, places⟩ moved checked
+      have kept := placed_moved ⟨sizes, places⟩ way moved checked
       exact kept
     | anyIp =>
       obtain ⟨_, _, _, moved, checked, rfl⟩ := step
-      have kept := placed_moved ⟨sizes, places⟩ moved checked
+      have kept := placed_moved ⟨sizes, places⟩ way moved checked
       exact kept
     | group =>
       obtain ⟨_, _, new, _, _, _, _, ⟨_, clocks, _⟩, same⟩ := step
@@ -217,12 +257,13 @@ theorem placesHost4_step {ev : Event} (step : Step asked c₀ pick st ev st') (i
 /-- **After every run of the running host** each message owed has its place: an IPv4 one that of its own draw. -/
 theorem placesHost4_runs {log : List Event} {p : IpHost × Draws4}
     (runs : Rfc.Runs (StartsDraws4 c₀ room) (StepDraws4 asked c₀ pick) log p) : PlacedHost4 p.1 p.2 := by
+  suffices kept : PlacedHost4 p.1 p.2 ∧ OneWay p.1.q.owed from kept.1
   induction runs with
   | nil start =>
     obtain ⟨⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, clocks, initial, _⟩, none_⟩ := start
     unfold PlacedHost4 Places4
     rw [clocks, initial.2.1, none_]
-    exact ⟨rfl, .nil⟩
-  | snoc _ step ih => exact step.2.1 ▸ placesHost4_step step.1 ih
+    exact ⟨⟨rfl, .nil⟩, List.isChain_nil⟩
+  | snoc _ step ih => exact ⟨step.2.1 ▸ placesHost4_step step.1 ih.1 ih.2, oneWay_step step.1 ih.1.1 ih.2⟩
 
 end IpLayerAcceptance.Runs

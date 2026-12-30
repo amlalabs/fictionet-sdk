@@ -87,8 +87,9 @@ theorem is_direct4_taken_spec
     exact Nat.mod_eq_of_lt (by omega)
   have hland : ∀ (x : U32) (m : BitVec 32), x.val.land m.toNat = (x.bv &&& m).toNat := by
     intro x m; rw [BitVec.toNat_and]; rfl
-  have hsrc : ∀ e : Cidr4, (natBytes 4 src.val == natBytes 4 e.address.val) = decide (e.address = src) := by
-    intro e
+  have hsame : ∀ (x : U32) (e : Cidr4),
+      (natBytes 4 x.val == natBytes 4 e.address.val) = decide (e.address = x) := by
+    intro x e
     rw [Bool.eq_iff_iff]; simp only [beq_iff_eq, decide_eq_true_eq]
     constructor
     · intro h1; exact (UScalar.eq_of_val_eq (natBytes4_inj _ _ (u32_lt _) (u32_lt _) h1)).symm
@@ -98,7 +99,7 @@ theorem is_direct4_taken_spec
         decide ((e.address.bv &&& maskOf e.«prefix».val) = (dst.bv &&& maskOf e.«prefix».val))) := by
     unfold sameNet4
     rw [hostOf_local4, hostOf_masks4, hbe32, hbe32, List.any_map, List.any_filter]
-    simp only [Function.comp_apply, hsrc]
+    simp only [Function.comp_apply, hsame]
     rw [Bool.eq_iff_iff]
     simp only [Bool.and_eq_true, List.any_eq_true, decide_eq_true_eq, beq_iff_eq]
     constructor
@@ -109,17 +110,22 @@ theorem is_direct4_taken_spec
     · rintro ⟨e, inside, same, net⟩
       refine ⟨⟨e, inside, same⟩, e, inside, same, ?_⟩
       rw [hland, hland, ← same]; exact congrArg BitVec.toNat net.symm
+  have hown : cfg.local4 (natBytes 4 dst.val) = e4.any (fun e => decide (e.address = dst)) := by
+    rw [hostOf_local4]
+    simp only [hsame]
   have hdirect_eq : direct4 cfg (natBytes 4 src.val) (natBytes 4 dst.val) =
       (decide (src.val / 2 ^ 16 = 0xa9fe) || decide (dst.val / 2 ^ 16 = 0xa9fe) ||
        decide (dst = core.num.U32.MAX) || decide (dst = 0#u32) || decide (dst.val / 2 ^ 28 = 14) ||
        e4.any (isDirect4Hit src dst)) := by
     unfold direct4 connected4 broadcastTo4
-    rw [hls, hld, hlim, hz4, hmc4, hbc4, hsameNet]
+    rw [hls, hld, hown, hlim, hz4, hmc4, hbc4, hsameNet]
     have split_ : e4.any (isDirect4Hit src dst) =
         (e4.any (fun e => decide (e.«prefix».val < 31) && decide (directed e = dst.bv)) ||
           e4.any (fun e => decide (e.address = src) &&
-            decide ((e.address.bv &&& maskOf e.«prefix».val) = (dst.bv &&& maskOf e.«prefix».val)))) := by
-      unfold isDirect4Hit; exact any_or_split _ _ _
+            decide ((e.address.bv &&& maskOf e.«prefix».val) = (dst.bv &&& maskOf e.«prefix».val))) ||
+          e4.any (fun e => decide (e.address = dst))) := by
+      unfold isDirect4Hit
+      rw [← any_or_split, ← any_or_split]
     rw [split_]
     cases decide (src.val / 2 ^ 16 = 0xa9fe) <;>
     cases decide (dst.val / 2 ^ 16 = 0xa9fe) <;>
@@ -127,6 +133,7 @@ theorem is_direct4_taken_spec
     cases decide (dst = 0#u32) <;>
     cases decide (dst.val / 2 ^ 28 = 14) <;>
     cases e4.any (fun e => decide (e.«prefix».val < 31) && decide (directed e = dst.bv)) <;>
+    cases e4.any (fun e => decide (e.address = dst)) <;>
     simp only [Bool.false_or, Bool.or_false, Bool.true_or, Bool.or_true]
   rw [hdirect_eq]
   unfold v4.Host.any_ip_ours4 at ours
@@ -651,9 +658,6 @@ theorem firstHop6_of_hop6 (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
       let k : PathKey := ⟨true, src, natBytes 16 dst.val, tos⟩
       have hrep : ∀ g, ¬ Replaceable (hostOf c e4 e6 g4 g6) st true g := by
         intro g hr; exact Bool.noConfusion hr.1
-      -- IPv6 has no broadcast: every hop is one RFC 1122 3.3.6 allows
-      have legal6 : ∀ g, LinkBroadcastLegal (hostOf c e4 e6 g4 g6) k g := fun _ => by
-        simp [LinkBroadcastLegal, linkBroadcastLegal, linkBroadcastHop, k]
       have plain : ∀ e, st.route k = some e → e = ⟨k, natBytes 16 c.gateway6.val, none⟩ := fun e hlook => by
         have hpred : e.key = k := by simpa using List.find?_some hlook
         have := (hrt e (List.mem_of_find?_eq_some hlook)).1 (by rw [hpred])
@@ -662,10 +666,10 @@ theorem firstHop6_of_hop6 (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
         cases hlook : st.route k with
         | some e =>
           cases plain e hlook
-          exact FirstHop.cached _ hdf hlook (stands _ _ hlook) (hrep _) (legal6 _)
+          exact FirstHop.cached _ hdf hlook (stands _ _ hlook) (hrep _) (legal6 rfl _)
         | none =>
           refine FirstHop.byDefault (natBytes 16 c.gateway6.val) hdf
-            (fun e he => by simp [hlook] at he) ?_ (hrep _) (legal6 _)
+            (fun e he => by simp [hlook] at he) ?_ (hrep _) (legal6 rfl _)
           simp [defaultGateways, hostOf, RfcFormIpReading.ipHostOf, hg, k]
       let st' : HostPaths := { st with routes := ⟨k, natBytes 16 c.gateway6.val, none⟩ :: st.routes }
       refine ⟨hfh, st', cacheAfterSend_put plain,

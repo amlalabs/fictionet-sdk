@@ -110,6 +110,15 @@ theorem IpNativeRoutedStep.link_refused {c : fictionet_layer_ip.Config} {st st' 
       | timeout ms ok => cases ok <;> simp [ipNativeRoutedUp, ipEvolvedUp, Whole.whole, Rfc.ofSteps] at up
       | _ => cases up
     | _ => cases up
+  | inHost _ e =>
+    obtain ⟨-, -, -, ⟨_, -, about⟩, _, _, _, -, ⟨_, step, -⟩, -⟩ := step
+    have some_ := of_refused up
+    obtain ⟨req, hop, bytes, tos, asked, gave, -⟩ : ∃ req hop bytes tos, ipEvolvedAbove c (.normal e) = [.request req] ∧
+        ipEvolvedDown c (.normal e) = [.request hop bytes tos] ∧ ipEvolvedBelow c (.normal e) = [.unsent why] := by
+      cases e <;> first | exact some_.elim | exact whole_link_refused link step up
+    have asked : .request req ∈ ipEvolvedAbove c (.normal e) := by rw [asked]; exact .head _
+    have gave : .request hop bytes tos ∈ ipEvolvedDown c (.normal e) := by rw [gave]; exact .head _
+    rcases unsent_event asked gave with ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> simp [sentTo, cameTo] at about
   | _ => cases up
 
 #print axioms IpNativeRoutedStep.link_refused

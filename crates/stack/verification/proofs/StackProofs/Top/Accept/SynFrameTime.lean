@@ -21,15 +21,16 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {before after : p.State} {
   {m next : PublicModel p} {seen : List (PublicObservation p)} {entries : List (PublicDeviceEntry p.D)}
   {calls : List (PublicDeviceCall p.D)} {items : List UdpItem} {g : Program} {r : Records} {step : Step}
 
-/-- A transmitted frame has the poll's time, rounded as TCP reads it. -/
+/-- A segment that went has the poll's time, rounded as TCP reads it. -/
 theorem CallRan.went_at (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
     {nm : Nat} {pair : Lookup.Pair Address} {x : Tagged fictionet_interface_datagrams.IcmpMessage} {tx : Tx} {more : SendMore}
     (entry : .conn nm x ∈ toHostLog (project (PublicObservation.tcpSteps seen)))
-    (sent : x.ev = .entry (.sent tx more)) (ends : x.pair = some pair) : (∃ frame ∈ step.wrote, ∃ request octets, UnitOf pair request octets tx.bytes ∧
-        CarriesUnit s.medium request octets frame ∧ tx.t = msOf step.now) ∨
+    (sent : x.ev = .entry (.sent tx more)) (ends : x.pair = some pair) :
+    (∃ request octets, UnitOf pair request octets tx.bytes ∧
+        UnitWent s.medium step.wrote (PublicObservation.ipSteps seen) request octets ∧ tx.t = msOf step.now) ∨
       Withheld nm pair tx (PublicObservation.tcpSteps seen) := by
   rcases went_of_sent_event c.stood.with_.reached c.there c.saw c.ordered c.ran entry sent ends with
-    ⟨event, up, frame, wrote, _, _, unit, carries⟩ | back
+    ⟨event, up, _, _, unit, went⟩ | back
   · have before := c.stood.tcp_clock
     have grows := last_now_grows c.stood.with_.reached call
     have maxTime : after.ifaceState.stack.last_now.val = msOf step.now :=
@@ -42,7 +43,7 @@ theorem CallRan.went_at (c : CallRan codeOffsets s n call m next seen entries ca
     have exactTime : tx.t = msOf step.now := stamp _ event _ (by
       change CallsEv.time (.host (.conn nm x)) = some tx.t
       simp [CallsEv.time, HostEv.time, sent, Ev.time, Entry.time])
-    exact .inl ⟨frame, wrote, _, _, unit, c.stood.with_.holds.medium ▸ carries, exactTime⟩
+    exact .inl ⟨_, _, unit, c.stood.with_.holds.medium ▸ went, exactTime⟩
   · exact .inr back
 
 /-- Adding a call records its frames in order and dates its transmitted segments. -/
@@ -80,9 +81,11 @@ theorem CallRan.frameClocksAfter (c : CallRan codeOffsets s n call m next seen e
     rw [recordOf_and] at inside
     rcases List.mem_append.mp inside with old | now
     · have prior := was.resolve_right fun ⟨_, _, none_⟩ => by rw [none_] at old; cases old
-      rcases kept.sent d prior x old tx more sent with ⟨frame, wrote, request, octets, unit, carries, at_⟩ | back
+      rcases kept.sent d prior x old tx more sent with
+        ⟨frame, wrote, request, octets, unit, carries, at_⟩ | ⟨clock, request, octets, packet, went, rest⟩ | back
       · exact .inl ⟨frame, List.mem_append_left _ wrote, request, octets, unit, carries, at_⟩
-      · exact .inr (back.mono (List.subset_append_left ..))
+      · exact .inr (.inl ⟨clock, request, octets, packet, went.mono (List.subset_append_left ..), rest⟩)
+      · exact .inr (.inr (back.mono (List.subset_append_left ..)))
     · have syns := c.stood.with_.syns.step c.stood.with_.dials c.stood.with_.records c.stood.with_.holds.medium
         c.saw c.ordered c.ran tells (CallRan.tcpNow g step)
       obtain ⟨_, later, split, quiet, -⟩ := syns d dialled
@@ -92,10 +95,14 @@ theorem CallRan.frameClocksAfter (c : CallRan codeOffsets s n call m next seen e
       have onRecord := List.mem_append_left (toHostLog (project later)) opened
       rw [← toHostLog_append, ← TcpLayerTopJoin.project_append, ← split] at onRecord
       rcases c.went_at (Uniq.mem_subLog now) sent (TcpTop.sent_pair rel onRecord entry sent) with
-        ⟨frame, wrote, request, octets, unit, carries, at_⟩ | back
-      · exact .inl ⟨(step.now, frame), List.mem_append_right _ (List.mem_map_of_mem wrote),
+        ⟨request, octets, unit, ⟨wrote, carries⟩ | ⟨went, carries⟩, at_⟩ | back
+      · exact .inl ⟨(step.now, _), List.mem_append_right _ (List.mem_map_of_mem wrote),
           request, octets, unit, carries, at_⟩
-      · exact .inr (back.mono (List.subset_append_right ..))
+      · have by_ := c.stood.with_.dated.after tells time d dialled
+        obtain ⟨_, _, _, among, -⟩ := id went
+        exact .inr (.inl ⟨_, request, octets, _, went.mono (List.subset_append_right ..), unit, carries,
+          at_.trans (c.ipTimes _ among _ rfl).symm, at_ ▸ msOf_mono by_⟩)
+      · exact .inr (.inr (back.mono (List.subset_append_right ..)))
 
 #print axioms CallRan.went_at
 

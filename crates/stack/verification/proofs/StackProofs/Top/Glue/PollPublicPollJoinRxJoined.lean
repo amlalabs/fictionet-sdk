@@ -81,10 +81,11 @@ theorem publicJoined_arrive {s next : Layers} {H} {frame : Slice U8} {result}
       HandsOn (networkTakes p.link p.ip) (transportsTakes PTcp PUdp) s.lower s.upper T { bytes := frame } (outs more) := by
   have settled := iface_arrive_ne_held PTcp PUdp ran
   obtain ⟨a, written, native, _, kept⟩ :=
-    chain_arrive_handed (publicOuter_lessons spec cap udpLaws).toHeldLessons
+    chain_arrive_handed (publicOuter_lessons udpLaws (publicIp_told spec cap)).toHeldLessons
       (publicNet_lawful spec linkMtu cap).unlessoned (publicNet_answers spec linkMtu cap).unlessoned
       (publicTransports_lawful udpLaws) T rfl { bytes := frame } trivial
-      (fun handed inv here => ⟨(publicNet_hands linked).unlessoned _ _ _ inv here, hears handed⟩) at_
+      (fun handed inv here => ⟨(publicNet_hands publicIp_reads linked PublicLinkSince.related).unlessoned _ _ _ inv here, hears
+          handed⟩) at_
   change StackGlue.ifaceArrive PTcp PUdp p.link p.ip s T { bytes := frame } = ok (a, written) at native
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (native.symm.trans ran)
   rcases kept with ⟨ls, made, reached, _⟩ | ⟨_, made, reached⟩
@@ -104,7 +105,7 @@ theorem publicJoined_pull {s next : Layers} {H} {net}
       (transportsLearns PTcp PUdp)).pull s T = ok (.Taken, next)) :
     PublicJoinedSince m host T (PublicAtMost p T) heard takes next H := by
   obtain ⟨answer, written, native, kept⟩ :=
-    chain_pull_handed (publicOuter_lessons spec cap udpLaws).toHeldLessons.toLessons
+    chain_pull_handed (publicOuter_lessons udpLaws (publicIp_told spec cap)).toHeldLessons.toLessons
       ((publicOuter_lookups spec udpLaws).unlessoned ipLessonCall ipLessonAnswer)
       (publicNet_lawful spec linkMtu cap).unlessoned (publicNet_answers spec linkMtu cap).unlessoned
       (publicTransports_lawful udpLaws) T rfl
@@ -118,10 +119,12 @@ theorem publicJoined_pull {s next : Layers} {H} {net}
 omit linked spec linkMtu cap
 
 /-- The sockets are told that they may try again. -/
-theorem publicJoined_told {lower : Network p.link p.ip} {before after : p.Sockets} {turn holder outer} {H}
-    (at_ : PublicJoinedSince m host T (PublicAtMost p T) heard takes (⟨lower, socketPair before turn holder, outer⟩ : Layers) H)
+theorem publicJoined_told {links : p.link.State → List PollLinkEv → Prop}
+    {ips : StackDriven.IpState p.ip → List PollIpEv → Prop} {lower : Network p.link p.ip} {before after : p.Sockets}
+    {turn holder outer} {H} (at_ : PublicJoinedAs links ips m host T heard (⟨lower, socketPair before turn holder, outer⟩ : Layers)
+        H)
     (told : (socketUpper p.tcp p.udp).unblocked before = ok after) :
-    PublicJoinedSince m host T (PublicAtMost p T) heard takes (⟨lower, socketPair after turn holder, outer⟩ : Layers) H := by
+    PublicJoinedAs links ips m host T heard (⟨lower, socketPair after turn holder, outer⟩ : Layers) H := by
   obtain ⟨h₁, h₂, net, transport, frame⟩ := at_
   obtain ⟨_, ran, reached⟩ := (publicTransports_lawful udpLaws).unblocked transport
   obtain rfl := Library.ok_inj (ran.symm.trans (pair_unblocked_socket_eq p.tcp p.udp turn holder told).1)
@@ -254,7 +257,7 @@ theorem publicJoined_drain {s : p.Iface} {next : stackOn! p.link p.ip} {after : 
       (publicJoined_failed spec linkMtu cap udpLaws from_ synced)
   have native := network_pull_nothing_of_link_pull (ip := next.ip) (inner := control.networkPending) stopped
   refine ⟨H, ?_, none_, told⟩
-  unfold PublicJoinedSince at chain ⊢
+  unfold PublicJoinedSince PublicJoinedOver PublicJoinedAs at chain ⊢
   exact chain_lower_pull_none_at ((publicNet_lawful spec linkMtu cap).unlessoned.pull _ rfl) chain native
 
 end Calls

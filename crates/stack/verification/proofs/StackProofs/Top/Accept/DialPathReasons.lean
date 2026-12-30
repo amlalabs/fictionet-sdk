@@ -53,10 +53,10 @@ theorem source_unsent (stood : Stood codeOffsets s n state m g r) {a : addresses
 
 /-- **A remote with no first hop** is on no network of the source: there it is its own first hop. -/
 theorem no_hop_unsent (stood : Stood codeOffsets s n state m g r) (family : isV6 d.source = isV6 d.remote.address)
-    (no : ¬ ∃ hop, GoesTo s r now (d.path r) hop) :
+    (leaves : ¬ StaysHere s r now (d.path r).destination) (no : ¬ ∃ hop, GoesTo s r now (d.path r) hop) :
     ¬ OnNetworkFrom state.ifaceState.cx.addressing d.source d.remote.address := by
   obtain ⟨st, run, -⟩ := StackAcceptJoin.ip_controlled stood.with_.reached stood.with_.records stood.with_.holds
-  exact fun near => no ⟨_, st, run,
+  exact fun near => no ⟨_, st, run, fun keeps => leaves ⟨st, run, keeps⟩,
     .onLink (near_direct stood.with_.reached stood.with_.holds.ip stood.with_.records.ipLog run family near)⟩
 
 /-- The ends of a connection on record are of one family. -/

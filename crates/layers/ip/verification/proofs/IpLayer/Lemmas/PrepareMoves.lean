@@ -82,9 +82,9 @@ theorem prepare_wake_of_armed (laws : MemLaws mem) (routes : IpEffect.RoutesRead
     ∃ w, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem next = ok w ∧ w.val ≠ U64.max := by
   obtain ⟨want, start, post, set, moves, readable⟩ := prepare_moves laws run
   have kept : next.host.want_wake = want := by
-    refine (congrArg (·.2.2.2.2.2.2.2.2.2) moves.settings).trans ?_
+    refine (congrArg (·.2.2.2.2.2.2.2.2.2.1) moves.settings).trans ?_
     split at set
-    · exact congrArg (·.2.2.2.2.2.2.2.2.2) (host_set_now_moves set).settings
+    · exact congrArg (·.2.2.2.2.2.2.2.2.2.1) (host_set_now_moves set).settings
     · cases Library.ok_inj set; rfl
   refine IpEffect.ip_wake_finite_when_armed mem next routes readable (eff := 0) (.inr ⟨?_, ?_⟩) <;> rw [kept]
   · exact post.ne_max armed

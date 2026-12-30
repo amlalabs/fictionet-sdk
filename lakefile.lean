@@ -468,7 +468,8 @@ input_file layerIpAcceptanceReassemblyPins where
     `IpHostEmptyFragmentWitnesses, `IpHostQuoteCutWitnesses, `RfcFormRouter,
     `RfcFormIpAcquisitionCompletion, `RfcFormIpCalls.Memory,
     `RfcFormIpHostAnyIds4, `RfcFormIpHostDraws4, `RfcFormIpHostDraws4Whole, `RfcFormIpHostDraws4Refuses,
-    `RfcFormIpHostDraws4Prefix, `RfcFormIpHostDraws4Owed, `RfcFormIpHostDraws4Places]
+    `RfcFormIpHostDraws4Prefix, `RfcFormIpHostDraws4Owed, `RfcFormIpHostDraws4Places, `RfcFormIpHostOwedFirst,
+    `RfcFormIpHostOwedHop]
   leanOptions := #[⟨`autoImplicit, false⟩]
   plugins := #[`@fictionet/lintPlugin]
 

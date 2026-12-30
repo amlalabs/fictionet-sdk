@@ -127,7 +127,7 @@ theorem v4_held_routed_release
         IpLayerId4.IdsOwe c left.owed (IpLayerId4.hostIds s.host) owe (IpLayerId4.hostIds s'.host) ∧
         (r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths →
           RefusedMessage4 (hostTaking4 c e4 e6 g4 g6 { s.host with now := s'.host.now } (wire hd.unit.val)) r4 r6 left
-            s'.host.now.val (wire hd.unit.val) (castOf hd.cast) s.host.limit4 s'.host.limit4 owe)) := by
+            s'.host.now.val (wire hd.unit.val) (castOf hd.cast) false s.host.limit4 s'.host.limit4 owe)) := by
   intro qRel
   let mem := ipMem im
   obtain ⟨ss, _, hsl⟩ := hd.heldInv.wf.memSlices
@@ -146,7 +146,7 @@ theorem v4_held_routed_release
          | none => ok s.host
          | some which => do
              let (now1, h1) ← Host.tick mem s.host now
-             v4.refused mem h1 now1 hd.cast hd.unit which) = ok h_out →
+             v4.refused mem h1 now1 hd.cast false hd.unit which) = ok h_out →
       (ipTakes im).HoldsInst.release s now refused = ok { s with host := h_out, reasm := r' } := by
     intro h_out hmatch
     change Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release mem s now refused = _
@@ -186,7 +186,7 @@ theorem v4_held_routed_release
       have hinv_t : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := { s.host with now := eff }, reasm := r' } qRel :=
         hinv_rel.with_now heff_ge heff_lt
       obtain ⟨h', owe, left, drops, href⟩ := native_v4_refused_routed hinv_t eff rfl hd.cast hd.unit which
-      have hmatch : (do let (now1, h1) ← Host.tick mem s.host now; v4.refused mem h1 now1 hd.cast hd.unit which) = ok h' := by
+      have hmatch : (do let (now1, h1) ← Host.tick mem s.host now; v4.refused mem h1 now1 hd.cast false hd.unit which) = ok h' := by
         rw [htp.run, bind_ok]; exact href.run
       have hnow_h' : h'.now.val = max (min now.val (U64.max - 1)) s.host.now.val := by rw [href.now_kept]; exact heff_val
       refine ⟨{ s with host := h', reasm := r' }, owe, left, drops, hrel_run h' hmatch, href.inv, href.retained,

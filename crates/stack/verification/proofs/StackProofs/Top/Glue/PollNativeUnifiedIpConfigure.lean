@@ -43,7 +43,7 @@ theorem IpNativeUnifiedAt.after_clock {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ cto
   have settled : SameSettled before.ip (clocked before).ip :=
     (SameFitted.of (set_now_reads StackDriven.ipMem_laws (IpLayerHost.set_now_route_cache_eq _ _ _))).settled
   exact ⟨keep4, keep6, q, by
-    simpa using atSt.of_routed_suffix (xs := []) run (atSt.hops_after run.runs) inv settled rfl rfl (by rw [shape])
+    simpa using atSt.of_unjudged_suffix (xs := []) run (atSt.hops_after run.runs) inv settled rfl rfl (by rw [shape])
       (by rw [shape]; exact atSt.v6_entries)
       (by rw [IpLayerTop.latest_append, latest_singleton_some _ _ _ rfl, ← atSt.now_eq]
           exact (Nat.max_eq_right onward).symm)
@@ -97,15 +97,15 @@ theorem IpNativeUnifiedAt.commit_staged
     clean6 := fun _ _ member => redirectRoutes_ipv4 member
     v6_entries := atSt.v6_entries
     kept := kept_native_routed_silent runs atSt.kept (List.forall_mem_singleton.mpr ⟨rfl, rfl, rfl, rfl⟩)
-    control := atSt.control.step step
-    left := atSt.left.append_log
-    noRedirect := atSt.noRedirect_after fun none_ => post.redirect.elim (fun unset => by simp [redirOf, unset]) (·.trans none_)
+    control := atSt.control.set step atSt.inv.owed.clean_parts rfl
+    passed := atSt.passed.append_log
+    redirects := atSt.redirects_after fun _ is => post.redirect.elim (fun unset => by simp [redirOf, unset] at is) (·.symm.trans is)
     hops := fun plain =>
       have old := (List.forall_mem_append.mp plain).1
       (atSt.hops old).again (view := change.view (st.settings c₀) (redirOf out.ip.host)) rfl
         (atSt.time_le (later := before.last_now)) (by rw [redirect]; rfl) rfl rfl
         (show redirOf out.ip.host = none from
-          post.redirect.elim (fun unset => by simp [redirOf, unset]) (·.trans (atSt.noRedirect old))) rfl
+          post.redirect.elim (fun unset => by simp [redirOf, unset]) (·.trans (atSt.redirects.none_ old))) rfl
     errors := atSt.errors_after post.aux.limit4Eq
     now_eq := by
       rw [now, atSt.now_eq, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero]

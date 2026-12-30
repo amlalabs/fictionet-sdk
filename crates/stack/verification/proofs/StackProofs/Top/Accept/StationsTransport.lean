@@ -29,7 +29,7 @@ theorem nativeWrap4_right {c : Config} {e4 : List Cidr4} {own : List fictionet_c
     (held : e4.any (fun e => e.address == core.num.U32.from_be_bytes sa) = true) :
     let src := core.num.U32.from_be_bytes sa
     let dst := core.num.U32.from_be_bytes da
-    if Straight (netsOf e4) src.val dst.val ∨ dst.val = 0 ∨ ToAll (netsOf e4) dst.val ∨ dst.val / 2 ^ 28 = 14 then
+    if GoesDirect (netsOf e4) src.val dst.val then
       hop = dst
     else NextHop (netsOf e4) rs clock src.val dst.val hop.val ∧ bcastHop4 e4 hop = false := by
   obtain ⟨sa', da', hop', source', destination', row, ran, goes'⟩ := chosen

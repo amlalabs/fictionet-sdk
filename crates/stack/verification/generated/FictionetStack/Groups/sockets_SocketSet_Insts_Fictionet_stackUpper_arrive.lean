@@ -14,7 +14,12 @@ public import FictionetLayerUdp.Groups.PROTOCOL
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_ListenEndpoint
+public import FictionetStack.Groups.Upper
+public import FictionetStack.Groups.sockets_SocketSet_Insts_Fictionet_stackUpper_pull
+public import FictionetStack.Groups.sockets_SocketSet_Insts_Fictionet_stackUpper_failed_v6
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_mark_input
+public import FictionetStack.Groups.sockets_SocketSet_Insts_Fictionet_stackUpper_unblocked
+public import FictionetStack.Groups.sockets_SocketSet_Insts_Fictionet_stackUpper_too_big_taken
 public import FictionetStack.Groups.sockets_upper_SocketSet_arrive_udp
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -110,5 +115,34 @@ def sockets.SocketSet.Insts.Fictionet_stackUpper.arrive
       sockets.upper.SocketSet.arrive_udp TcpMemoryInst UdpMemoryInst self now
         above
     else ok (some (fictionet_core.layer.PairRefusal.Neither above), self)
+
+/-- Trait implementation: [fictionet_stack::sockets::upper::{impl fictionet_stack::Upper for fictionet_stack::sockets::SocketSet<TM, UM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed, Clause1_Entries, Clause1_Clause0_Meta, Clause1_Clause0_Payload, Clause1_Clause0_Rows, Clause1_Clause0_Addresses>}]
+    Source: 'crates/stack/src/sockets/upper.rs' -/
+@[expose, reducible]
+def sockets.SocketSet.Insts.Fictionet_stackUpper {TM : Type _} {UM : Type _}
+  {Clause0_Entries : Type _} {Clause0_Clause0_Buffer : Type _}
+  {Clause0_Clause0_Runs : Type _} {Clause0_Clause0_Rows : Type _}
+  {Clause0_Clause0_Owed : Type _} {Clause1_Entries : Type _}
+  {Clause1_Clause0_Meta : Type _} {Clause1_Clause0_Payload : Type _}
+  {Clause1_Clause0_Rows : Type _} {Clause1_Clause0_Addresses : Type _}
+  (TcpMemoryInst : sockets.TcpMemory TM Clause0_Entries Clause0_Clause0_Buffer
+  Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed)
+  (UdpMemoryInst : sockets.UdpMemory UM Clause1_Entries Clause1_Clause0_Meta
+  Clause1_Clause0_Payload Clause1_Clause0_Rows Clause1_Clause0_Addresses) :
+  Upper (sockets.SocketSet TM UM Clause0_Entries Clause0_Clause0_Buffer
+  Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed
+  Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
+  Clause1_Clause0_Rows Clause1_Clause0_Addresses) := {
+  arrive := sockets.SocketSet.Insts.Fictionet_stackUpper.arrive TcpMemoryInst
+    UdpMemoryInst
+  unblocked := sockets.SocketSet.Insts.Fictionet_stackUpper.unblocked
+    TcpMemoryInst UdpMemoryInst
+  failed_v6 := sockets.SocketSet.Insts.Fictionet_stackUpper.failed_v6
+    TcpMemoryInst UdpMemoryInst
+  too_big_taken := sockets.SocketSet.Insts.Fictionet_stackUpper.too_big_taken
+    TcpMemoryInst UdpMemoryInst
+  pull := sockets.SocketSet.Insts.Fictionet_stackUpper.pull TcpMemoryInst
+    UdpMemoryInst
+}
 
 end fictionet_stack

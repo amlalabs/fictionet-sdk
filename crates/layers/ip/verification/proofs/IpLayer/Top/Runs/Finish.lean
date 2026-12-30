@@ -1,8 +1,10 @@
+import IpLayer.Lemmas.Queue.SameWay
 import IpLayer.Top.Form.RunsBeside
 import IpLayer.Top.Runs.Counted4
 import IpLayer.Top.Runs.EndOwes4
 import IpLayer.Top.Runs.Routed
 import IpLayer.Top.Runs.UndrawnEnd4
+import RfcFormIpHostOwedFirst
 
 /-! A log of IP's rules with no reassembly overdue can be finished in time, by events that are no
 call: the open reassemblies end one after another as each is due, then the owed messages go. A reassembly that ends
@@ -30,6 +32,20 @@ def IpNativeRoutedEv.finishes : IpNativeRoutedEv → Bool
   | .orderedExpire4 .. | .evolved (.taken (.expireReasm4 ..) ..) | .evolved (.normal (.expireReasm6 ..))
   | .evolved (.configuredOut ..) | .evolved (.normal (.outTooBig ..)) => true
   | _ => false
+
+/-- The messages owed fit the MTU and ask no type of service, and the fragments of one datagram go one way: each can leave in its
+turn. -/
+structure OwedFits (c₀ : Config) (owed : List StackBoundary.Frame) : Prop where
+  wire : ∀ f ∈ owed, f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0
+  way : Whole.SameWay owed
+
+theorem OwedFits.nil {c₀ : Config} : OwedFits c₀ [] := ⟨nofun, .nil⟩
+
+/-- One more message may stand behind them. -/
+private theorem OwedFits.more {owed : List StackBoundary.Frame} {f : StackBoundary.Frame} (fits : OwedFits c₀ owed)
+    (wire : f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0) (first : Whole.FirstWhole [f]) : OwedFits c₀ (owed ++ [f]) :=
+  ⟨fun g inside => (List.mem_append.mp inside).elim (fits.wire g) fun new => List.mem_singleton.mp new ▸ wire,
+    fits.way.append_whole (by simpa [Whole.FirstWhole] using first)⟩
 
 /-- A list that is not empty has an entry that is due first. -/
 private theorem min_deadline_entry (due : Key × Reassembly → Nat) :
@@ -60,7 +76,7 @@ private theorem drain_routed_reasm (floor : 68 ≤ c₀.mtu.val) :
       RoutedDrawsRun c₀ e4₀ g4 g6 six₀ ctor i l st →
       RoutedOnTimeLog c₀ e4₀ g4 g6 six₀ l →
       st.q.held = none →
-      (∀ f ∈ st.q.owed, f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0) →
+      OwedFits c₀ st.q.owed →
       (∀ e ∈ st.q.reasm, t ≤ e.2.deadline) →
       ∃ ext st' T, t ≤ T ∧
         RoutedDrawsRun c₀ e4₀ g4 g6 six₀ ctor i (l ++ ext) st' ∧
@@ -68,7 +84,7 @@ private theorem drain_routed_reasm (floor : 68 ≤ c₀.mtu.val) :
         (∀ e ∈ ext, (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).Own e ∧ e.finishes = true) ∧
         (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).From t ext ∧
         st'.q.reasm = [] ∧ st'.q.held = none ∧
-        (∀ f ∈ st'.q.owed, f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0) := by
+        OwedFits c₀ st'.q.owed := by
   intro n
   induction n using Nat.strong_induction_on with
   | h n ih =>
@@ -89,7 +105,7 @@ private theorem drain_routed_reasm (floor : 68 ≤ c₀.mtu.val) :
           ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).Own ev ∧ ev.finishes = true) ∧
           ipNativeRoutedTime c₀ ev = some d ∧
           st1.q.reasm = st.q.reasm.filter (fun p => decide (p.1 ≠ k)) ∧
-          st1.q.held = none ∧ (∀ f ∈ st1.q.owed, f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0) := by
+          st1.q.held = none ∧ OwedFits c₀ st1.q.owed := by
         cases hk : k with
         | v6 s dst id =>
           have hStep6 : Whole.Step (st.hostConfig c₀) ipChoices st.q
@@ -107,7 +123,7 @@ private theorem drain_routed_reasm (floor : 68 ≤ c₀.mtu.val) :
               IpNativeRoutedStep c₀ st ev st1 ∧ RoutedIds c₀ st i ev st1 i ∧
               ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).Own ev ∧ ev.finishes = true) ∧
               ipNativeRoutedTime c₀ ev = some d ∧ st1.q.reasm = st.q.reasm.filter (fun p => decide (p.1 ≠ k)) ∧
-              st1.q.held = none ∧ (∀ f ∈ st1.q.owed, f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0) :=
+              st1.q.held = none ∧ OwedFits c₀ st1.q.owed :=
             ⟨.orderedExpire4 d k [], _,
               ⟨r, hmem, ⟨s, dst, pr, id, hk⟩, le_refl _, hunf (k, r) hmem, Or.inl ⟨rfl, quiet⟩, rfl⟩,
               undrawn_ids (fun _ none_ => by cases none_),
@@ -129,10 +145,10 @@ private theorem drain_routed_reasm (floor : 68 ≤ c₀.mtu.val) :
               obtain ⟨g, undrawn, reply⟩ := reply.undrawn floor
               refine ⟨_, _, expire4_owes_step hmem ⟨s, dst, pr, id, hk⟩ (by omega) (hunf (k, r) hmem)
                 hz hab taken reply, undrawn_ids undrawn, ⟨⟨rfl, rfl⟩, rfl⟩, congrArg some isD, rfl,
-                by simp [hheld], fun f inside => ?_⟩
-              rcases List.mem_append.mp inside with old | new
-              · exact howed f old
-              · obtain ⟨_, _, _, _, _, _, _, _, sizes⟩ := reply; exact ⟨(sizes f new).1, (sizes f new).2.1⟩
+                by simp [hheld], ?_⟩
+              obtain ⟨-, -, _, _, _, error, cut, carries, sizes⟩ := reply
+              have size := sizes g List.mem_cons_self
+              exact howed.more ⟨size.1, size.2.1⟩ (Whole.reply_error4 cut carries error).first
             · exact silent (Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inl ⟨at_, isD, taken, reply⟩)⟩)))
           · have free : ∀ at_ : U64, at_.val = d → (st.takenFor4 at_ z.invoking).v4 = none := fun at_ isD =>
               Option.not_isSome_iff_eq_none.mp fun some_ => taken ⟨at_, isD, some_⟩
@@ -145,10 +161,10 @@ private theorem drain_routed_reasm (floor : 68 ≤ c₀.mtu.val) :
                 refine ⟨.orderedExpire4 d k [g], _,
                   ⟨r, hmem, ⟨s, dst, pr, id, hk⟩, le_refl _, hunf (k, r) hmem,
                     Or.inr ⟨z, hz, hab, by omega, hloc, reply⟩, rfl⟩, undrawn_ids undrawn,
-                  ⟨⟨rfl, rfl⟩, rfl⟩, rfl, rfl, by simp [hheld], fun f inside => ?_⟩
-                rcases List.mem_append.mp inside with old | new
-                · exact howed f old
-                · obtain ⟨_, _, _, _, _, _, _, _, sizes⟩ := reply; exact ⟨(sizes f new).1, (sizes f new).2.1⟩
+                  ⟨⟨rfl, rfl⟩, rfl⟩, rfl, rfl, by simp [hheld], ?_⟩
+                obtain ⟨-, -, _, _, _, error, cut, carries, sizes⟩ := reply
+                have size := sizes g List.mem_cons_self
+                exact howed.more ⟨size.1, size.2.1⟩ (Whole.reply_error4 cut carries error).first
               · exact silent (Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inr ⟨free, Or.inr reply⟩)⟩)))
       obtain ⟨ev, st1, hst1, ids1, hown1, htm1, hre1, hhe1, how1⟩ := hstepEx
       have hrun1 := hrun.snoc hst1 ids1
@@ -171,7 +187,7 @@ private theorem drain_routed_reasm (floor : 68 ≤ c₀.mtu.val) :
 private theorem drain_routed_owed :
     ∀ (fs : List StackBoundary.Frame) (i : Whole.Ids4) (l : List IpNativeRoutedEv) (st : IpEvolvedState) (T : Nat),
       st.q.owed = fs → st.q.reasm = [] → st.q.held = none →
-      (∀ f ∈ fs, f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0) →
+      OwedFits c₀ fs →
       RoutedDrawsRun c₀ e4₀ g4 g6 six₀ ctor i l st → i.now ≤ T →
       RoutedOnTimeLog c₀ e4₀ g4 g6 six₀ l →
       ∃ ext st' i',
@@ -181,30 +197,32 @@ private theorem drain_routed_owed :
         (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).From T ext ∧
         st'.q.owed = [] ∧ st'.q.reasm = [] ∧ st'.q.held = none := by
   intro fs
-  induction fs with
+  induction size : fs.length using Nat.strong_induction_on generalizing fs with
+  | _ _ ih =>
+  cases fs with
   | nil =>
     intro i l st T how hre hhe _ hrun _ hlog
     exact ⟨[], st, i, by simpa using hrun, by simpa using hlog,
       fun _ h => by simp at h, fun _ h => by simp at h, how, hre, hhe⟩
-  | cons f rest ih =>
+  | cons f rest =>
     intro i l st T hcons hre hhe hwire hrun early hlog
     set cfg := st.hostConfig c₀
     set is6 := decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6)
-    have hfW := hwire f List.mem_cons_self
-    have hstepEx : ∃ ev st1 i1,
+    have hfW := hwire.wire f List.mem_cons_self
+    have hstepEx : ∃ ev st1 i1 left, left <:+ rest ∧
         IpNativeRoutedStep c₀ st ev st1 ∧ RoutedIds c₀ st i ev st1 i1 ∧ i1.now ≤ T ∧
         ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).Own ev ∧ ev.finishes = true) ∧
         ipNativeRoutedTime c₀ ev = some T ∧
-        st1.q.owed = rest ∧ st1.q.reasm = [] ∧ st1.q.held = none := by
+        st1.q.owed = left ∧ st1.q.reasm = [] ∧ st1.q.held = none := by
       by_cases hBig : is6 = true ∧
           min (st.q.cfg6 cfg).mtu6 (st.q.paths.sendLimit (st.q.cfg6 cfg) (Whole.key6 f.bytes)) <
             f.bytes.length
-      · exact ⟨.evolved (.normal (.outTooBig T f)), { st with q := { st.q with owed := rest } }, i,
+      · exact ⟨.evolved (.normal (.outTooBig T f)), _, i, _, List.dropWhile_suffix _,
           ⟨(IpEvolvedStep.normal id _ (by intro h; cases h) ⟨rest, hcons, hBig.1, hBig.2, rfl⟩), IpEvolvedEv.noEnd4 rfl⟩,
           .still (by rfl), early,
           ⟨⟨rfl, rfl⟩, rfl⟩, rfl, rfl, hre, hhe⟩
-      · refine ⟨.evolved (.configuredOut T f), _, ⟨i.counters, max i.left (T + (st.hostConfig c₀).mdl), T⟩,
-          ⟨⟨rest, hcons, hfW.1, hfW.2, fun h6 => ?_, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩,
+      · refine ⟨.evolved (.configuredOut T f), _, ⟨i.counters, max i.left (T + (st.hostConfig c₀).mdl), T⟩, rest, List.suffix_rfl,
+          ⟨⟨rest, hcons, hfW.1, hfW.2, hcons ▸ hwire.way, fun h6 => ?_, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩,
           ⟨early, rfl, le_max_left _ _, fun t life d sent => ?_⟩, le_rfl, ⟨⟨rfl, rfl⟩, rfl⟩, rfl, rfl, hre, hhe⟩
         · have hle : f.bytes.length ≤ min (st.q.cfg6 cfg).mtu6
               (st.q.paths.sendLimit (st.q.cfg6 cfg) (Whole.key6 f.bytes)) := by
@@ -213,12 +231,13 @@ private theorem drain_routed_owed :
         · obtain ⟨_, _, same⟩ := List.mem_map.mp sent
           cases same
           exact ⟨rfl, lt_max_of_lt_left (show 0 < 120000 by decide), (Nat.min_le_left _ _).trans (le_max_right _ _)⟩
-    obtain ⟨ev, st1, i1, hst1, ids1, early1, hown1, htm1, ho1, hr1, hh1⟩ := hstepEx
+    obtain ⟨ev, st1, i1, left, behind, hst1, ids1, early1, hown1, htm1, ho1, hr1, hh1⟩ := hstepEx
     have hrun1 := hrun.snoc hst1 ids1
     have hlog1 : RoutedOnTimeLog c₀ e4₀ g4 g6 six₀ (l ++ [ev]) :=
       ipNativeRouted_onTimeLog_snoc hlog hrun.runsAny (fun _ _ ⟨_, _, hm, _⟩ => by rw [hre] at hm; cases hm)
     obtain ⟨ext2, st', i', hrun2, hlog2, hown2, hfrom2, ho2, hr2, hh2⟩ :=
-      ih i1 (l ++ [ev]) st1 T ho1 hr1 hh1 (fun x hx => hwire x (List.mem_cons_of_mem _ hx)) hrun1 early1 hlog1
+      ih left.length (by rw [← size]; exact Nat.lt_succ_of_le behind.length_le) left rfl i1 (l ++ [ev]) st1 T ho1 hr1 hh1
+        ⟨fun x hx => hwire.wire x (List.mem_cons_of_mem _ (behind.subset hx)), hwire.way.tail.suffix behind⟩ hrun1 early1 hlog1
     refine ⟨ev :: ext2, st', i', by simpa [List.append_assoc] using hrun2,
       by simpa [List.append_assoc] using hlog2, ?_, ?_, ho2, hr2, hh2⟩
     · intro x hx; rcases List.mem_cons.mp hx with rfl | hx'; exact hown1; exact hown2 x hx'
@@ -242,7 +261,7 @@ theorem ipNativeRouted_finishes_of_not_overdue {l : List IpNativeRoutedEv} {st :
     (floor : 68 ≤ c₀.mtu.val) (hrun : RoutedDrawsRun c₀ e4₀ g4 g6 six₀ ctor i l st)
     (hlog : RoutedOnTimeLog c₀ e4₀ g4 g6 six₀ l)
     (hheld : st.q.held = none)
-    (howed : ∀ f ∈ st.q.owed, f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0)
+    (howed : OwedFits c₀ st.q.owed)
     (t : Nat) (hno : ¬ st.q.Overdue t) :
     ∃ ext, (∀ e ∈ ext, (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).Own e ∧ e.finishes = true) ∧
       (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).From t ext ∧
@@ -283,7 +302,7 @@ theorem ipNativeRouted_recoverable_of_not_overdue {l : List IpNativeRoutedEv} {s
     (floor : 68 ≤ c₀.mtu.val) (hrun : RoutedDrawsRun c₀ e4₀ g4 g6 six₀ ctor i l st)
     (hlog : RoutedOnTimeLog c₀ e4₀ g4 g6 six₀ l)
     (hheld : st.q.held = none)
-    (howed : ∀ f ∈ st.q.owed, f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0)
+    (howed : OwedFits c₀ st.q.owed)
     (t : Nat) (hno : ¬ st.q.Overdue t) :
     (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).Recoverable l t :=
   let ⟨ext, own, from_, finished⟩ := ipNativeRouted_finishes_of_not_overdue floor hrun hlog hheld howed t hno

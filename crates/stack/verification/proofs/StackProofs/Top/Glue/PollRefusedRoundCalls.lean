@@ -5,7 +5,7 @@ import StackProofs.Top.Glue.PollPublicPollJoinDeviceOrderLoop
 /-! # The device calls of one round, with what its steps answered
 
 Every native round has its `EgressRoundAnswered`, and none of its device calls is `.noRoom`
-exactly when that says no step answered Full. -/
+exactly when that says so. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open _root_.Ip.Calls (IpMemory)
@@ -58,31 +58,32 @@ theorem egress_round_answered {start : State} {prior : Bool} {result : EgressAdv
     cases went with
     | Nothing =>
       cases Library.ok_inj returned
-      exact ⟨true, .nothing reads enabled turn, turned.imp ⟨fun _ => rfl, fun _ h => (nomatch h)⟩
+      exact ⟨true, .nothing reads enabled turn, (turned.unrefused nofun).imp ⟨fun _ => rfl, fun _ => trivial⟩
         fun _ _ again => by simp only [again, Std.bind_ok, uncurry_apply_pair]⟩
     | Sent =>
       cases Library.ok_inj returned
-      exact ⟨true, .sent reads enabled turn, turned.imp ⟨fun _ => rfl, fun _ h => (nomatch h)⟩
+      exact ⟨true, .sent reads enabled turn, (turned.unrefused nofun).imp ⟨fun _ => rfl, fun _ => trivial⟩
         fun _ _ again => by simp only [again, Std.bind_ok, uncurry_apply_pair]⟩
     | Full =>
       cases Library.ok_inj returned
-      exact ⟨false, .full reads enabled turn, turned.imp ⟨fun no => (no rfl).elim, fun h => (nomatch h)⟩
+      obtain ⟨noFull, -, place, turned⟩ := turned
+      exact ⟨noFull, .full reads enabled turn (place · rfl), turned.imp Iff.rfl
         fun _ _ again => by simp only [again, Std.bind_ok, uncurry_apply_pair]⟩
     | Retry =>
       obtain ⟨⟨lower, _, _⟩, step, returned⟩ := Library.bind_ok_inv returned
-      have lowered := turned.then (whole := fun x z => ∃ y, _ ∧ _) (lower_step_answered step) Iff.rfl
+      have lowered := (turned.unrefused nofun).then (whole := fun x z => ∃ y, _ ∧ _) (lower_step_answered step) Iff.rfl
         fun _ y _ first second => ⟨y, first, second⟩
       simp only [uncurry_apply_pair] at returned
       cases lower with
       | Nothing =>
         cases Library.ok_inj returned
         exact ⟨true, .retryIdle reads enabled turn step (.inl rfl),
-          lowered.imp ⟨fun _ => rfl, fun _ => ⟨fun h => (nomatch h), fun h => (nomatch h)⟩⟩
+          lowered.imp ⟨fun _ => rfl, fun _ => ⟨trivial, nofun⟩⟩
             fun _ _ ⟨_, first, second⟩ => by simp only [first, second, Std.bind_ok, uncurry_apply_pair]⟩
       | Retry =>
         cases Library.ok_inj returned
         exact ⟨true, .retryIdle reads enabled turn step (.inr rfl),
-          lowered.imp ⟨fun _ => rfl, fun _ => ⟨fun h => (nomatch h), fun h => (nomatch h)⟩⟩
+          lowered.imp ⟨fun _ => rfl, fun _ => ⟨trivial, nofun⟩⟩
             fun _ _ ⟨_, first, second⟩ => by simp only [first, second, Std.bind_ok, uncurry_apply_pair]⟩
       | Full =>
         obtain ⟨_, pulled, returned⟩ := Library.bind_ok_inv returned
@@ -111,7 +112,7 @@ theorem egress_round_answered {start : State} {prior : Bool} {result : EgressAdv
         | true =>
           cases Library.ok_inj returned
           refine ⟨true, ?_, lowered.then drained
-            ⟨fun _ => rfl, fun _ => ⟨⟨fun h => (nomatch h), fun h => (nomatch h)⟩, rfl⟩⟩
+            ⟨fun _ => rfl, fun _ => ⟨⟨trivial, nofun⟩, rfl⟩⟩
             fun _ _ _ ⟨_, first, second⟩ third => by
               simp only [first, second, third, Std.bind_ok, uncurry_apply_pair]
               exact pullAfterRetry_then pulled rfl⟩

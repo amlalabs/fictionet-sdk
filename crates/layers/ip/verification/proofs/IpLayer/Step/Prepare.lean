@@ -31,6 +31,14 @@ def RetryPending
   | .At target => max (callNow now).val s.host.now.val < target.val
   | .OnLowerProgress => True
 
+/-- The first message owed, `unit`, waits at `now`: the retry held is for its next hop and is not over, or with none it
+was put off at the clock of the call. -/
+def FrontWaits (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64)
+    (unit : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)) : Prop :=
+  match s.retry with
+  | none => s.deferred_at.val = max (callNow now).val s.host.now.val
+  | some (hop, retry) => addrOf hop = addrOf unit.requested.next_hop ∧ RetryPending s now retry
+
 /-- The facts `ip_prepare_out` gives about `Ip.prepare` from `s` and `q` at `now`, answering `o` and leaving
 `s'` and `q'`, with the events `ag`, `ds` and `es`. -/
 structure PreparePost
@@ -287,7 +295,7 @@ theorem ip_prepare_out
   -- The settle part.
   obtain ⟨h1, q1, ds, hsettlePost⟩ := prepare_settle_part mem c e4 e6 g4 g6 s qa (callNow now) h0c hinvc hqa_aged
   have hset := hsettlePost.run; have hinv1 := hsettlePost.inv; have hruns1 := hsettlePost.runs
-  have hq1eq := hsettlePost.state_eq; have hq1rest := hsettlePost.rest
+  have hq1eq := hsettlePost.state_eq
   have hww_h1 := hsettlePost.want_wake_eq; have hcnt_h1 := hsettlePost.icmp_count_eq
   have hlen_h1 := hsettlePost.owed_len; have hnow_nil1 := hsettlePost.now_kept
   have hnow_cons1 := hsettlePost.now_eq; have hfits1 := hsettlePost.fits
@@ -548,7 +556,7 @@ theorem ip_prepare_out
     obtain ⟨hd, hsome, hl, hnh, hby, htos, hleast⟩ := hcons_o f rest hq2
     rw [← ho_live hdn] at hsome
     have hfmem : f ∈ q2.owed := by rw [hq2]; exact List.mem_cons_self
-    have hflen : f.bytes.length ≤ c.mtu.val := (hinv2.owedOk f hfmem).1
+    have hflen : f.bytes.length ≤ c.mtu.val := (hinv2.owedOk.wire f hfmem).fits
     refine ⟨hd, hsome, hl, by omega, hnh, hby, htos, hleast, fun h6 => ?_⟩
     cases hq1o : q1.owed with
     | nil =>
@@ -573,50 +581,49 @@ theorem ip_prepare_out
     rw [← ht1]
     exact hndue2 kr hkr
 
-/-- When `Ip.prepare` answers nothing, no message is owed or the first is deferred. It holds of every
+/-- When `Ip.prepare` answers nothing, no message is owed or the first waits. It holds of every
 state, with no invariant asked. -/
 theorem ip_prepare_none {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
     (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem s now = ok (none, s')) :
-    s'.host.icmp.len.val = 0 ∨ DeferredNow s' now := by
+    ∃ front, icmp.Icmp.front mem s'.host.icmp = ok front ∧ ∀ unit, front = some unit → FrontWaits s' now unit := by
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare at run
   rw [call_time_eq, bind_ok] at run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  iterate 5 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨aged, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨front, asked, run⟩ := Library.bind_ok_inv run
   cases front with
-  | none => cases Library.ok_inj run; exact .inl (front_none_len asked)
+  | none => cases Library.ok_inj run; exact ⟨_, asked, nofun⟩
   | some unit =>
-    refine .inr ?_
     obtain ⟨eff, clock, run⟩ := Library.bind_ok_inv run
-    cases waits : aged.retry with
+    have value : eff.val = max (callNow now).val aged.host.now.val := by
+      rw [← Library.ok_inj clock, core.cmp.impls.OrdU64.max_val]
+    suffices aged = s' ∧ FrontWaits aged now unit by
+      obtain ⟨rfl, waits⟩ := this
+      exact ⟨_, asked, by rintro _ ⟨⟩; exact waits⟩
+    unfold FrontWaits
+    cases held : aged.retry with
     | none =>
-      simp only [waits] at run
-      split at run
-      · rename_i off
-        cases Library.ok_inj run
-        exact .inr (by rw [off, ← Library.ok_inj clock, core.cmp.impls.OrdU64.max_val])
-      · cases Library.ok_inj run
+      simp only [held] at run
+      split at run <;> cases Library.ok_inj run
+      rename_i off
+      exact ⟨rfl, by rw [off, value]⟩
     | some waiting =>
       obtain ⟨hop, retry⟩ := waiting
-      have held : aged.retry ≠ none := by rw [waits]; exact Option.some_ne_none _
-      simp only [waits] at run
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+      simp only [held, Std.uncurry_apply_pair, IpLayerDropTo.same_hop_spec, bind_ok, decide_eq_true_eq,
+        IpEffect.ip_unblocked_effect] at run
       split at run
-      · cases retry with
-        | At _ =>
+      · rename_i same
+        cases retry with
+        | At target =>
           dsimp only at run
-          split at run
-          · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+          by_cases due : eff ≥ target
+          · rw [ite_eq_left due] at run; cases Library.ok_inj run
+          · rw [ite_eq_right due] at run
             cases Library.ok_inj run
-          · cases Library.ok_inj run; exact .inl held
-        | OnLowerProgress => cases Library.ok_inj run; exact .inl held
-      · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-        cases Library.ok_inj run
+            exact ⟨rfl, same, show max _ _ < _ from value ▸ Nat.lt_of_not_le due⟩
+        | OnLowerProgress => cases Library.ok_inj run; exact ⟨rfl, same, trivial⟩
+      · cases Library.ok_inj run
 
 /-- `ip_prepare_out` read at a known answer `o` and state `s'` of `Ip.prepare`. -/
 theorem ip_prepare_spec_at

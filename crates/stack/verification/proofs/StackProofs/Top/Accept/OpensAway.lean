@@ -1,13 +1,14 @@
 import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Accept.TcpCallsBridge
 import StackProofs.Top.Accept.TcpConnectRefused
+import StackProofs.Top.Accept.TellsOpens
 import StackProofs.Top.Glue.PathWaits6
 import StackProofs.Top.Glue.PollNetTraceSaw
 import TcpLayer.Top.Calls.OpenedNames
 
 /-! # An active OPEN on TCP's record goes to a host that can be reached
 
-`connect` opens to no address of "this network", no loopback address and no group (RFC 1122 3.2.1.3 (b) and (g)). So
+`connect` opens to no address of "this network", no loopback address, no group (RFC 1122 3.2.1.3 (b) and (g)) and no port 0. So
 no active OPEN on TCP's log names one (`OpensAway`), and every call keeps that (`OpensAway.step`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -23,11 +24,11 @@ variable {p : PublicProfile} {before after : p.State} {m next : PublicModel p} {
   {call : PublicCall p before after} {o : Offsets} {s : Settings} {n : Nat} {r more : Records} {items : List UdpItem}
   {g told : Program}
 
-/-- Each active OPEN on TCP's log is to an address that `connect` lets pass. -/
+/-- Each active OPEN on TCP's log is to an address and a port that `connect` lets pass. -/
 def OpensAway (r : Records) : Prop :=
   ∀ id, ∀ x ∈ subLog id (toHostLog (TcpLayerTopJoin.project r.tcpLog)), ∀ port remote t here b route,
     x.opens = some (.active port remote) → x.ev = .entry (.user t (.openActive here b route)) →
-      ∃ a, remote.address = tcpToAddr a ∧ sockets.tcp_calls.bad_remote a = ok false
+      ∃ a, remote.address = tcpToAddr a ∧ sockets.tcp_calls.bad_remote a = ok false ∧ remote.port ≠ 0
 
 /-- Over IPv4, such an address is of a host outside. -/
 theorem away4_of_good {octets : Std.Array U8 4#usize} (good : sockets.tcp_calls.bad_remote (.V4 octets) = ok false) :
@@ -50,85 +51,6 @@ theorem away6_of_good {octets : Std.Array U8 16#usize} (good : sockets.tcp_calls
   omega
 
 theorem OpensAway.start : OpensAway {} := fun _ _ inside => nomatch inside
-
-/-- `call` is no active OPEN that gave a name. -/
-private def NoDial (call : UserCall) : Prop := ∀ row la lp ra rp nm, call ≠ .opened (.OpenActive row la lp ra rp) nm
-
-private theorem AroundOpen.no_dial {old new : Option fictionet_interface_streams.tcp.TcpName} {call : UserCall}
-    (around : AroundOpen old new call) : NoDial call := by
-  rintro _ _ _ _ _ _ rfl; exact around
-
-private theorem Refusals.no_dial {calls : List UserCall} (refused : Refusals calls) : ∀ c ∈ calls, NoDial c := by
-  intro c inside _ _ _ _ _ _ is
-  obtain ⟨_, _, rfl⟩ := refused c inside
-  cases is
-
-private theorem Ends.no_dial {calls : List UserCall} {nm : Option fictionet_interface_streams.tcp.TcpName}
-    (ends_ : Ends o s r calls nm .aborted) : ∀ c ∈ calls, NoDial c := by
-  unfold Ends at ends_
-  split at ends_
-  · exact ends_.no_dial
-  · rcases ends_ with rfl | ⟨refused, -⟩
-    · simp [NoDial]
-    · exact refused.no_dial
-
-private theorem SendsOf.no_dial {calls : List UserCall} {nm octets} (sends : SendsOf calls nm octets) :
-    ∀ c ∈ calls, NoDial c := by
-  obtain ⟨_, rfl, -⟩ := sends; simp [NoDial]
-
-private theorem ReceivesOf.no_dial {calls : List UserCall} {nm octets} (receives : ReceivesOf calls nm octets) :
-    ∀ c ∈ calls, NoDial c := by
-  obtain ⟨_, rfl, -⟩ := receives; simp [NoDial]
-
-private theorem OpensOnce.no_dial {calls : List UserCall} {old call nm at_} (once : OpensOnce calls old call nm)
-    (listens : ListensAt at_ call) : ∀ c ∈ calls, NoDial c := by
-  rintro c inside row la lp ra rp nm' rfl
-  obtain ⟨-, _, _, is, -⟩ := listens
-  cases is.symm.trans (once.eq_of_mem inside).1
-
-private theorem NextRow.no_dial {calls : List UserCall} {listener kept} (next : NextRow calls g told s r listener kept) :
-    ∀ c ∈ calls, NoDial c := by
-  rcases next with ⟨-, refused, -⟩ | ⟨_, -, -, -, _, _, once, listens, -⟩
-  · exact refused.no_dial
-  · exact once.no_dial listens
-
-/-- Only `connect` opens actively, to the remote it was given. -/
-private theorem Tells.connects {step : Step} (tells : Tells o s r more g told step) {row la lp ra rp nm}
-    (opened : .opened (.OpenActive row la lp ra rp) nm ∈ userCalls more.tcpEvents) :
-    ∃ h remote from_, step.call = .tcpConnect h remote from_ (.Ok ()) ∧ remote.address = ra := by
-  obtain ⟨tcp, -, -⟩ := tells
-  by_contra no
-  refine (?_ : ∀ c ∈ userCalls more.tcpEvents, NoDial c) _ opened _ _ _ _ _ _ rfl
-  generalize step.call = call at tcp no
-  cases call
-  case tcpConnect _ _ _ answer =>
-    rcases answer with ⟨⟨⟩⟩ | _
-    · obtain ⟨-, _, _, _, _, once, -, -, ⟨_, rfl⟩, -⟩ := tcp
-      cases (once.eq_of_mem opened).1
-      exact (no ⟨_, _, _, rfl, rfl⟩).elim
-    · exact fun c inside => (tcp.1 c inside).no_dial
-  case tcpAccept listener answer _ =>
-    rcases answer with (_ | _) | _
-    · obtain ⟨-, -, next⟩ := tcp
-      split at next
-      · exact next.no_dial
-      · rcases next.2 with ⟨none_, -⟩ | ⟨_, _, once, listens, -⟩
-        · simp [none_]
-        · exact once.no_dial listens
-    · exact tcp.2.2.2.1.no_dial
-    · exact fun c inside => (tcp.1 c inside).no_dial
-  case tcpListen _ _ answer =>
-    rcases answer with ⟨⟨⟩⟩ | _
-    · obtain ⟨-, _, _, once, listens, -⟩ := tcp
-      exact once.no_dial listens
-    · exact fun c inside => (tcp.1 c inside).no_dial
-  case other | routesApplied =>
-    change userCalls more.tcpEvents = [] at tcp
-    simp [tcp]
-  all_goals
-    rename_i answer
-    cases answer <;> dsimp only [TellsTcp] at tcp <;>
-      grind [NoDial, → Refusals.no_dial, → Ends.no_dial, → SendsOf.no_dial, → ReceivesOf.no_dial]
 
 /-- A call has its host calls on TCP's record, each with its answer right behind it, or none. -/
 private theorem answered_or_none {step : Step} (saw : call.Saw m next seen) (shown : StepOf call step)
@@ -164,19 +86,22 @@ theorem OpensAway.step {step : Step} (away : OpensAway r) (reached : PublicReach
   cases is
   have answered := (answered_or_none saw shown tells).resolve_right fun none_ =>
     TcpTop.TcpRel.unopened_of_no_call rel rel' (no_call_of_userCalls none_) id ⟨_, new, rfl⟩
-  obtain ⟨_, _, _, _, _, a, _, _, _, _, crossed, -, -, names⟩ :=
+  obtain ⟨_, _, _, _, _, a, rp, _, _, _, crossed, -, -, names⟩ :=
     TcpTop.TcpRel.active_entry_crossed rel rel' answered new
-  refine ⟨a, names _ _ opens, ?_⟩
-  obtain ⟨_, _, _, connect, rfl⟩ := tells.connects (by
+  obtain rfl := names _ _ opens
+  refine ⟨a, rfl, ?_⟩
+  obtain ⟨_, _, _, _, _, _, connect, is⟩ | ⟨-, _, -, _, _, is, -⟩ := tells.opens (by
     rw [crossed, userCalls_append_of_start (by rintro _ ⟨⟩)]
-    exact List.mem_append_right _ (List.mem_cons_self ..))
+    exact List.mem_append_right _ (List.mem_cons_self ..)) <;> cases is
   rw [shown.said] at connect
   cases call <;> cases connect
   rename_i ran
   obtain ⟨_, chosen⟩ : ∃ ends, sockets.tcp_calls.active_ends p.link.mem p.ip.mem before.ifaceState.cx before.ifaceState.stack _ _ = ok (.Ok ends) := by
     cases StackEffect.tcpSockets_connect_ran (StackEffect.tcp_view_connect _ ▸ ran) with
     | asked _ _ _ chosen => exact ⟨_, chosen⟩
-  exact (active_ends_pair chosen).2
+  obtain ⟨port_, good⟩ := active_ends_pair chosen
+  exact ⟨good, fun zero => port_ (UScalar.eq_of_val_eq
+      (by simpa [Nat.mod_eq_of_lt (UScalar.hBounds (_ : U16))] using congrArg UInt16.toNat zero))⟩
 
 #print axioms OpensAway.step
 

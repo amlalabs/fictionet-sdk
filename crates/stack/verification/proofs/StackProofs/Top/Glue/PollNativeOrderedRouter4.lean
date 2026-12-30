@@ -20,11 +20,11 @@ variable {im : IpMemory} {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : 
   {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {s : StackDriven.IpState im}
   {q : Whole.State}
 
-/-- The native next hop to the source of the IPv4 datagram `p`, from an address the host holds or
+/-- The native next hop to the source of the IPv4 datagram `p`, from its destination, which the host holds or
 takes in for `p`, is the first hop the rules of the ordered table give. -/
 theorem hostTaking4_orderedFirstHop (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths) {p : List UInt8} {from_ to_ : U32} {tos : U8}
-    {hop : List UInt8} (asked : to_ = wireSource4 p)
+    {hop : List UInt8} (asked : to_ = wireSource4 p) (from_is : from_ = wireDestination4 p)
     (own : (hostTaking4 c e4 e6 g4 g6 s.host p).local4 (natBytes 4 from_.val) = true) :
     OrderedFirstHopWithStatic (hostTaking4 c e4 e6 g4 g6 s.host p) r4 r6 q.paths s.host.now.val
       ⟨false, natBytes 4 from_.val, natBytes 4 to_.val, tos.val⟩ hop ↔
@@ -34,6 +34,7 @@ theorem hostTaking4_orderedFirstHop (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6
   rw [← IpAdmissionView.arrivesFor4_inOrder, inv.view_eq] at own ⊢
   rw [← IpAdmissionView.nextHop4_inOrder, inv.view_eq]
   exact (orderedFirstHop4_iff inv.paths.failed (by rw [addr4_natBytes]; exact selectRoute4_ordered r4 _ _)).trans
-    (inv.routed.first_hop4 noStale ((IpAdmissionView.taking_local4 (hostView c e4 e6 r4 r6 s.host) e6 g4 g6 _ _ _).mp own))
+    (inv.routed.first_hop4 noStale ((IpAdmissionView.taking_local4 (hostView c e4 e6 r4 r6 s.host) e6 g4 g6 _ _ _).mp own)
+      fun _ => from_is)
 
 end StackGlue.Poll

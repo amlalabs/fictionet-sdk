@@ -3,8 +3,8 @@ module
 public import FictionetLayerIp.Groups.v4_echo
 import all FictionetLayerIp.Groups.v4_echo
 public import FictionetLayerIpCounted.Host_sends_from4
-public import FictionetLayerIpCounted.v4_ICMP
 public import FictionetLayerIpCounted.v4_reply_target_forbidden_loop
+public import FictionetLayerIpCounted.v4_send
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

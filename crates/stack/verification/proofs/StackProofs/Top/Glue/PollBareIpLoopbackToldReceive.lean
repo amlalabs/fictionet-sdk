@@ -37,7 +37,7 @@ structure LoopbackDelivered (queued delivered : AppVecSockets) (portA : U16) (da
   octets : UdpQueue.octetsOf pay.val m = data.val
 
 theorem bare_ip_loopback_told_receive {im : IpMemory} {s next : ifaceOn! lm im} {stamp : time.Instant}
-    (ready : LoopbackReady next stamp) (same_ : next.stack.config_gen = s.stack.config_gen)
+    (ready : LoopbackReady next stamp) (begun : next.local_turns = 0#u8) (same_ : next.stack.config_gen = s.stack.config_gen)
     (clock : next.stack.last_now = s.stack.last_now) (read : next.now = s.now)
     {bound told queued emitted : AppVecSockets}
     {a b : sockets.UdpHandle} {portA portB : U16} (nonzeroB : portB ≠ 0#u16) (apart : portA ≠ portB)
@@ -77,6 +77,8 @@ theorem bare_ip_loopback_told_receive {im : IpMemory} {s next : ifaceOn! lm im} 
     (by change emitted.tcp.pending = _; rw [went.tcp, sent.tcp]; exact sent.idle.tcpFacade.1)
     (by change emitted.tcp.room_given = _; rw [went.tcp, sent.tcp]; exact sent.idle.tcpFacade.2) reports
   simp only [pulled, Std.bind_ok, Std.uncurry_apply_pair] at poll
+  have count : { next with local_turns := 0#u8 } = next := by rw [← begun]
+  rw [count] at finish
   exact ⟨_, receiver, m', met', pay', poll.trans finish,
     { entries := went.entries, rows, silent := by rw [went.row]; exact sent.emptyA, view, loc, remote, fromPort
       entry := ⟨_, check, entry⟩, octets }⟩

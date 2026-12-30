@@ -66,7 +66,7 @@ def IpAnyIpReading.state (reading : IpAnyIpReading) (c₀ : Config) (st : IpEvol
   { st with
     anyIp := on
     q := { st.q with
-      owed := st.q.owed.filterMap ((reading.view c₀ st on).recheckBoth reading.clock) } }
+      owed := recheckAll ((reading.view c₀ st on).recheckBoth reading.clock) st.q.owed } }
 
 /-- A group call: its answer, the tables after it, the IPv6 addresses held (native values),
 which give the source of an MLD message, and the message it left owed, if any. A call that

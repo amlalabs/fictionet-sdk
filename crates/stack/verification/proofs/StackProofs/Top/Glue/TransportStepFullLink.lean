@@ -48,6 +48,11 @@ theorem tcp_step_full_link
       cases StackEffect.Tx.SendTcpIp.of_run send with
       | refused => cases Library.ok_inj rest; exact ⟨rfl, rfl, .inl rfl⟩
       | sent => cases Library.ok_inj rest
+    | inside =>
+      obtain ⟨⟨_, _, _⟩, turned, rest⟩ := Library.bind_ok_inv rest
+      cases Library.ok_inj rest
+      cases StackEffect.Iface.TurnBackTcp.of_run turned
+      exact ⟨rfl, rfl, .inl rfl⟩
     | idle | later | never => cases Library.ok_inj rest
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at step
@@ -59,6 +64,11 @@ theorem tcp_step_full_link
       cases StackEffect.Tx.SendTcpEth.of_run send with
       | refused => cases Library.ok_inj rest; exact ⟨rfl, rfl, .inr ⟨_, _, hop⟩⟩
       | sent => cases Library.ok_inj rest
+    | inside =>
+      obtain ⟨⟨_, _, _⟩, turned, rest⟩ := Library.bind_ok_inv rest
+      cases Library.ok_inj rest
+      cases StackEffect.Iface.TurnBackTcp.of_run turned
+      exact ⟨rfl, rfl, .inl rfl⟩
     | idle | later | never | refused | unresolved => cases Library.ok_inj rest
 
 theorem udp_step_full_link
@@ -76,6 +86,11 @@ theorem udp_step_full_link
       cases StackEffect.Tx.SendUdpIp.of_run send with
       | refused => cases Library.ok_inj rest; exact ⟨rfl, rfl, .inl rfl⟩
       | sent => cases Library.ok_inj rest
+    | inside =>
+      obtain ⟨⟨_, _, _⟩, turned, rest⟩ := Library.bind_ok_inv rest
+      cases Library.ok_inj rest
+      cases StackEffect.Iface.TurnBackUdp.of_run turned
+      exact ⟨rfl, rfl, .inl rfl⟩
     | idle | later | never => cases Library.ok_inj rest
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at step
@@ -87,6 +102,11 @@ theorem udp_step_full_link
       cases StackEffect.Tx.SendUdpEth.of_run send with
       | refused => cases Library.ok_inj rest; exact ⟨rfl, udp_ip_header_keeps_state header, .inr ⟨_, _, hop⟩⟩
       | sent => cases Library.ok_inj rest
+    | inside =>
+      obtain ⟨⟨_, _, _⟩, turned, rest⟩ := Library.bind_ok_inv rest
+      cases Library.ok_inj rest
+      cases StackEffect.Iface.TurnBackUdp.of_run turned
+      exact ⟨rfl, rfl, .inl rfl⟩
     | idle | later | never | refused | unresolved => cases Library.ok_inj rest
 
 end StackGlue.Poll

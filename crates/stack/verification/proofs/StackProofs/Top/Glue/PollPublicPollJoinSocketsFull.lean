@@ -39,7 +39,7 @@ theorem PublicPollAt.tcpAlone {before : p.State} {m : PublicModel p} (at_ : Publ
   have kept := (at_.tcpLive synced).passes (steps := es) (items := []) (by rwa [List.append_nil])
     (dials.quiet (by simp [NoneDown])) (List.forall_mem_nil _)
   exact (at_.tcpStep mtu (List.forall_mem_nil _) (List.forall_mem_nil _) kept stamped
-    (fun told => marks (told.resolve_right nofun)) (.of_entries entries)
+    (fun told => marks (told.resolve_right (by simp))) (.of_entries entries)
     (.since mtu (by rw [synced.tcp_at_mtu]; exact stood.later _)
       (by
         rw [synced.tcp_at_mtu]

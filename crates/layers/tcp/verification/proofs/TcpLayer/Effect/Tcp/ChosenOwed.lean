@@ -83,14 +83,4 @@ theorem chosenOwed_deferred {s s' : Tcp M Bf Rn Rw Ow}
     (chosenOwed s').val = (chosenOwed s).val + 1 := by
   rw [chosenOwed_behind (mask ▸ owed_bit_set _) (behind ▸ room), behind]
 
-/-- Passing over the chosen reply chooses no earlier one. -/
-theorem chosenOwed_le_next (s : Tcp M Bf Rn Rw Ow) :
-    (chosenOwed s).val ≤ (chosenOwed ({ s with owed_behind := chosenOwed s } : Tcp M Bf Rn Rw Ow)).val := by
-  by_cases clear : s.deferred_mask &&& DEFERRED_OWED = 0#u8
-  · rw [chosenOwed_first clear]; exact Nat.zero_le _
-  · change _ ≤ (ite _ _ (core.num.Usize.saturating_add (chosenOwed s) 1#usize)).val
-    rw [ite_eq_right clear, core.num.Usize.saturating_add_val_eq, UScalar.max_USize_eq]
-    have := (chosenOwed s).hBounds
-    scalar_tac
-
 end TcpEffect

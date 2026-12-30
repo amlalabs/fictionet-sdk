@@ -166,7 +166,7 @@ theorem v4_fragment_free_drop
       mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r_x.slots = ok ss1 ∧
       mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r_x.memory = ok bs1 ∧
       ∃ (hcnt1 : r_x.count.val ≤ ss1.length),
-        r_x.count.val * slotBytesNat r_x.data_max.val ≤ bs1.length ∧
+        r_x.count.val * slotBytesNat r_x.data_max.val + slotBytesNat r_x.data_max.val ≤ bs1.length ∧
         (∀ (i : Nat) (hi : i < r_x.count.val),
           SlotWf r_x.data_max.val bs1 i (ss1.val[i]'(by simp only [Slice.length] at hcnt1; omega))) ∧
         (∀ (i : Nat) (hi : i < r_x.count.val), i ≠ atIdx.val →

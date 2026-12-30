@@ -32,8 +32,8 @@ theorem syn_in_turn (models : PublicStepRows p rows m seen next) (reached : Publ
       ¬ SynOn (PublicObservation.tcpSteps seen) nm tx :=
     TcpTop.no_syn_of_quiet from_.tcp.1 (rel_follows there follows) (tcp_none_down from_ there follows unasked)
   induction models generalizing start state part with
-  | done follows _ _ unasked => exact (silent reached there (first.trans follows) (quiet.trans unasked) syn).elim
-  | @step row _ _ _ until_ during later follows made stands _ _ unasked _ ih =>
+  | done follows _ _ _ unasked => exact (silent reached there (first.trans follows) (quiet.trans unasked) syn).elim
+  | @step row _ _ _ until_ during later follows made stands _ _ _ _ unasked _ ih =>
     cases kind : row.step.kind.turn with
     | none =>
       have grown : part ++ (until_ ++ (during ++ later)) = part ++ (until_ ++ during) ++ later := by

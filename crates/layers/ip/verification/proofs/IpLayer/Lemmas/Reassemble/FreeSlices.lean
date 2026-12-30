@@ -61,7 +61,7 @@ structure FreeSlicesExc (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   slots_ref : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss
   memory_ref : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs
   count_le : r.count.val ≤ ss.length
-  memory_fit : r.count.val * slotBytesNat r.data_max.val ≤ bs.length
+  memory_fit : r.count.val * slotBytesNat r.data_max.val + slotBytesNat r.data_max.val ≤ bs.length
   slot_wf : ∀ (i : Nat) (hi : i < r.count.val),
       SlotWfExc idx.val r.data_max.val bs i (ss.val[i]'(by simp only [Slice.length] at count_le; omega))
   held_iff_other : ∀ (i : Nat) (hi : i < r.count.val), i ≠ idx.val →
@@ -82,7 +82,7 @@ theorem FreeSlicesExc.of {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
       mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss ∧
       mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs ∧
       ∃ (hcnt : r.count.val ≤ ss.length),
-        r.count.val * slotBytesNat r.data_max.val ≤ bs.length ∧
+        r.count.val * slotBytesNat r.data_max.val + slotBytesNat r.data_max.val ≤ bs.length ∧
         (∀ (i : Nat) (hi : i < r.count.val),
           SlotWfExc idx.val r.data_max.val bs i (ss.val[i]'(by simp only [Slice.length] at hcnt; omega))) ∧
         (∀ (i : Nat) (hi : i < r.count.val), i ≠ idx.val →
@@ -107,7 +107,7 @@ theorem FreeSlicesExc.slices {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P
       mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss ∧
       mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs ∧
       ∃ (hcnt : r.count.val ≤ ss.length),
-        r.count.val * slotBytesNat r.data_max.val ≤ bs.length ∧
+        r.count.val * slotBytesNat r.data_max.val + slotBytesNat r.data_max.val ≤ bs.length ∧
         (∀ (i : Nat) (hi : i < r.count.val),
           SlotWfExc idx.val r.data_max.val bs i (ss.val[i]'(by simp only [Slice.length] at hcnt; omega))) ∧
         (∀ (i : Nat) (hi : i < r.count.val), i ≠ idx.val →
@@ -129,7 +129,7 @@ structure FreeSlices (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   slots_ref : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss
   memory_ref : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs
   count_le : r.count.val ≤ ss.length
-  memory_fit : r.count.val * slotBytesNat r.data_max.val ≤ bs.length
+  memory_fit : r.count.val * slotBytesNat r.data_max.val + slotBytesNat r.data_max.val ≤ bs.length
   slot_wf : ∀ (i : Nat) (hi : i < r.count.val),
       SlotWf r.data_max.val bs i (ss.val[i]'(by simp only [Slice.length] at count_le; omega))
   held_iff_other : ∀ (i : Nat) (hi : i < r.count.val), i ≠ idx.val →
@@ -150,7 +150,7 @@ theorem FreeSlices.of {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
       mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss ∧
       mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs ∧
       ∃ (hcnt : r.count.val ≤ ss.length),
-        r.count.val * slotBytesNat r.data_max.val ≤ bs.length ∧
+        r.count.val * slotBytesNat r.data_max.val + slotBytesNat r.data_max.val ≤ bs.length ∧
         (∀ (i : Nat) (hi : i < r.count.val),
           SlotWf r.data_max.val bs i (ss.val[i]'(by simp only [Slice.length] at hcnt; omega))) ∧
         (∀ (i : Nat) (hi : i < r.count.val), i ≠ idx.val →
@@ -175,7 +175,7 @@ theorem FreeSlices.slices {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
       mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss ∧
       mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs ∧
       ∃ (hcnt : r.count.val ≤ ss.length),
-        r.count.val * slotBytesNat r.data_max.val ≤ bs.length ∧
+        r.count.val * slotBytesNat r.data_max.val + slotBytesNat r.data_max.val ≤ bs.length ∧
         (∀ (i : Nat) (hi : i < r.count.val),
           SlotWf r.data_max.val bs i (ss.val[i]'(by simp only [Slice.length] at hcnt; omega))) ∧
         (∀ (i : Nat) (hi : i < r.count.val), i ≠ idx.val →
@@ -197,7 +197,7 @@ structure FreeOtherSlicesExc (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P
   slots_ref : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss
   memory_ref : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs
   count_le : r.count.val ≤ ss.length
-  memory_fit : r.count.val * slotBytesNat r.data_max.val ≤ bs.length
+  memory_fit : r.count.val * slotBytesNat r.data_max.val + slotBytesNat r.data_max.val ≤ bs.length
   slot_wf : ∀ (i : Nat) (hi : i < r.count.val),
       SlotWfExc idx.val r.data_max.val bs i (ss.val[i]'(by simp only [Slice.length] at count_le; omega))
   held_iff_other : ∀ (i : Nat) (hi : i < r.count.val), i ≠ idx.val →
@@ -227,7 +227,7 @@ theorem FreeOtherSlicesExc.of {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 
       mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss ∧
       mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs ∧
       ∃ (hcnt : r.count.val ≤ ss.length),
-        r.count.val * slotBytesNat r.data_max.val ≤ bs.length ∧
+        r.count.val * slotBytesNat r.data_max.val + slotBytesNat r.data_max.val ≤ bs.length ∧
         (∀ (i : Nat) (hi : i < r.count.val),
           SlotWfExc idx.val r.data_max.val bs i (ss.val[i]'(by simp only [Slice.length] at hcnt; omega))) ∧
         (∀ (i : Nat) (hi : i < r.count.val), i ≠ idx.val →
@@ -261,7 +261,7 @@ theorem FreeOtherSlicesExc.slices {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb
       mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss ∧
       mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs ∧
       ∃ (hcnt : r.count.val ≤ ss.length),
-        r.count.val * slotBytesNat r.data_max.val ≤ bs.length ∧
+        r.count.val * slotBytesNat r.data_max.val + slotBytesNat r.data_max.val ≤ bs.length ∧
         (∀ (i : Nat) (hi : i < r.count.val),
           SlotWfExc idx.val r.data_max.val bs i (ss.val[i]'(by simp only [Slice.length] at hcnt; omega))) ∧
         (∀ (i : Nat) (hi : i < r.count.val), i ≠ idx.val →
@@ -292,7 +292,7 @@ structure FreeOtherSlices (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) 
   slots_ref : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss
   memory_ref : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs
   count_le : r.count.val ≤ ss.length
-  memory_fit : r.count.val * slotBytesNat r.data_max.val ≤ bs.length
+  memory_fit : r.count.val * slotBytesNat r.data_max.val + slotBytesNat r.data_max.val ≤ bs.length
   slot_wf : ∀ (i : Nat) (hi : i < r.count.val),
       SlotWf r.data_max.val bs i (ss.val[i]'(by simp only [Slice.length] at count_le; omega))
   held_iff_other : ∀ (i : Nat) (hi : i < r.count.val), i ≠ idx.val →
@@ -322,7 +322,7 @@ theorem FreeOtherSlices.of {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
       mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss ∧
       mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs ∧
       ∃ (hcnt : r.count.val ≤ ss.length),
-        r.count.val * slotBytesNat r.data_max.val ≤ bs.length ∧
+        r.count.val * slotBytesNat r.data_max.val + slotBytesNat r.data_max.val ≤ bs.length ∧
         (∀ (i : Nat) (hi : i < r.count.val),
           SlotWf r.data_max.val bs i (ss.val[i]'(by simp only [Slice.length] at hcnt; omega))) ∧
         (∀ (i : Nat) (hi : i < r.count.val), i ≠ idx.val →
@@ -356,7 +356,7 @@ theorem FreeOtherSlices.slices {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4
       mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss ∧
       mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs ∧
       ∃ (hcnt : r.count.val ≤ ss.length),
-        r.count.val * slotBytesNat r.data_max.val ≤ bs.length ∧
+        r.count.val * slotBytesNat r.data_max.val + slotBytesNat r.data_max.val ≤ bs.length ∧
         (∀ (i : Nat) (hi : i < r.count.val),
           SlotWf r.data_max.val bs i (ss.val[i]'(by simp only [Slice.length] at hcnt; omega))) ∧
         (∀ (i : Nat) (hi : i < r.count.val), i ≠ idx.val →

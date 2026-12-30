@@ -37,7 +37,7 @@ theorem PublicUdpCrossing.recorded {old : List PublicUdpSend} {log : PublicUdpLo
     PublicUdpCrossing old (log ++ publicSourceRecordLog refusal why (.IpResult (some row) (.Refused why)))
       (h ++ [.up (.record (.IpResult (some row) (.Refused why)))]) := by
   rcases refusal with _ | ⟨occ, reason⟩
-  · exact before.layer [.up (.record (.IpResult (some row) (.Refused why)))] (by simp)
+  · exact before.layer [.up (.record (.IpResult (some row) (.Refused why)))] (by simp [PublicUdpHistoryItem.layerEvent])
   · obtain rfl : row = occ.slot := owner _ rfl
     cases occ with
     | wildcard o => exact before.passedUp (event := .wildcard (.drainUnsentRefusal o why _)) rfl rfl

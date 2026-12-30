@@ -54,7 +54,7 @@ private theorem not_forbidden : ¬ Icmp6ErrorForbidden
     decide +kernel
 
 private theorem no_quiet (q : Whole.State) (errors : q.errors6 = []) (owed : q.owed = []) (ring : q.ring = 4)
-    (now : Nat) : ¬ StackAccept.QuietError6 settings (hostWith q) now came false := by
+    (now : Nat) : ¬ QuietError6 ((hostWith q).hostConfig settings) (hostWith q) now came false := by
   rintro (forbidden | limit | ring_ | hop | address)
   · exact not_forbidden forbidden
   · apply limit
@@ -96,14 +96,14 @@ private theorem wrong_hop (e : IpNativeRoutedEv) (judged : wholeEvent e ≠ none
     (hop : List UInt8) (other : hop ≠ thereWire) :
     ¬ RoutedOwn settings (hostWith idle) (hostWith { idle with owed := [answer hop] }) e := by
   intro routed
-  obtain ⟨at_, -, goes⟩ := routed judged [answer hop] rfl _ (List.mem_singleton_self _)
+  obtain ⟨at_, -, host, seen, goes⟩ := routed judged [answer hop] rfl _ (List.mem_singleton_self _)
   have six : version (answer hop).bytes = 6 := by show version (answer []).bytes = 6; decide
-  rw [ite_eq_left six, takes] at goes
-  have near : direct (hostConfigTaking ((hostWith idle).hostConfig settings) {}) true
-      (Whole.key6 (answer hop).bytes).source (Whole.key6 (answer hop).bytes).destination = true := by
-    show direct (hostConfigTaking ((hostWith idle).hostConfig settings) {}) true
-      (Whole.key6 (answer []).bytes).source (Whole.key6 (answer []).bytes).destination = true
-    decide
+  rw [ite_eq_left six] at goes
+  rw [takes] at seen
+  have near : direct host true (Whole.key6 (answer hop).bytes).source (Whole.key6 (answer hop).bytes).destination = true := by
+    show direct host true (Whole.key6 (answer []).bytes).source (Whole.key6 (answer []).bytes).destination = true
+    unfold seenBy at seen
+    split at seen <;> obtain rfl | ⟨-, rfl⟩ := seen <;> decide
   have there : (Whole.key6 (answer hop).bytes).destination = thereWire := by
     show (Whole.key6 (answer []).bytes).destination = thereWire
     decide
@@ -225,7 +225,7 @@ theorem clock_controlled (now : Nat) :
       (.evolved (.normal (.age now (fun _ => true) (fun _ => true)))) st' :=
     ⟨_, .normal (by nofun) _ (by nofun) ⟨nofun, nofun, rfl⟩, rfl, trivial⟩
   obtain ⟨st', step⟩ := step
-  exact ⟨st', step, controlled_plain step (fun ev same => by cases same; rfl) rfl⟩
+  exact ⟨st', step, controlled_plain step (fun ev same => by cases same; rfl) ⟨rfl, rfl, nofun⟩⟩
 
 /-- The packet with an option to refuse is covered. -/
 theorem optioned_covered : CoveredEvent settings (.evolved (.normal (.recv6 optioned false .none))) := by
@@ -239,7 +239,7 @@ event is explained. -/
 theorem silent_record6_refused (st : IpEvolvedState) :
     ¬ Controlled settings (· = hostWith idle) [.evolved (.normal (.recv6 optioned false .none))] st := by
   intro controlled
-  have run := (controlled fun e member => List.mem_singleton.1 member ▸ optioned_covered).control
+  have run := (controlled.reasons fun e member => List.mem_singleton.1 member ▸ optioned_covered).control
   generalize one : [IpNativeRoutedEv.evolved (.normal (.recv6 optioned false .none))] = log at run
   cases run with
   | nil => cases one

@@ -94,8 +94,8 @@ theorem receive_frames_loop_iff {D : Type} (IS_IP ACQUIRING : Bool)
         cases Library.ok_inj h
         exact .stop hrecv
       | some frame =>
-        obtain ⟨⟨i, c, b, st₁, ss₁⟩, hdel, h⟩ := Library.bind_ok_inv h
-        have hbranch : i = s.now ∧ c = s.cx ∧ b = s.changed ∧
+        obtain ⟨⟨i, c, b, turns, st₁, ss₁⟩, hdel, h⟩ := Library.bind_ok_inv h
+        have hbranch : i = s.now ∧ c = s.cx ∧ b = s.changed ∧ turns = s.local_turns ∧
             deliverForBranch IS_IP ACQUIRING tcp udp s.stack ss frame = ok (st₁, ss₁) := by
           unfold deliverForBranch
           cases ACQUIRING with
@@ -103,7 +103,7 @@ theorem receive_frames_loop_iff {D : Type} (IS_IP ACQUIRING : Bool)
             simp only [↓reduceIte] at hdel ⊢
             obtain ⟨⟨st', ss'⟩, hd, hret⟩ := Library.bind_ok_inv hdel
             cases Library.ok_inj hret
-            exact ⟨rfl, rfl, rfl, hd⟩
+            exact ⟨rfl, rfl, rfl, rfl, hd⟩
           | false =>
             simp only [Bool.false_eq_true, ↓reduceIte] at hdel ⊢
             cases IS_IP with
@@ -111,13 +111,13 @@ theorem receive_frames_loop_iff {D : Type} (IS_IP ACQUIRING : Bool)
               simp only [↓reduceIte] at hdel ⊢
               obtain ⟨⟨st', ss'⟩, hd, hret⟩ := Library.bind_ok_inv hdel
               cases Library.ok_inj hret
-              exact ⟨rfl, rfl, rfl, hd⟩
+              exact ⟨rfl, rfl, rfl, rfl, hd⟩
             | false =>
               simp only [Bool.false_eq_true, ↓reduceIte] at hdel ⊢
               obtain ⟨⟨st', ss'⟩, hd, hret⟩ := Library.bind_ok_inv hdel
               cases Library.ok_inj hret
-              exact ⟨rfl, rfl, rfl, hd⟩
-        obtain ⟨rfl, rfl, rfl, hdeliv⟩ := hbranch
+              exact ⟨rfl, rfl, rfl, rfl, hd⟩
+        obtain ⟨rfl, rfl, rfl, rfl, hdeliv⟩ := hbranch
         obtain ⟨d₂, hrel, h⟩ := Library.bind_ok_inv h
         exact .step hrecv hdeliv hrel (ih { s with stack := st₁ } d₂ ss₁ true res h)
   · intro run

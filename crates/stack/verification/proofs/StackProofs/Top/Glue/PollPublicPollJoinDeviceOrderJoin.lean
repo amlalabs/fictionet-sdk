@@ -28,20 +28,26 @@ private theorem rows_plain {rows : List (PublicStepRow p.recording)} {m next : P
     {seen : List (PublicObservation p.recording)} (made : PublicStepRows p.recording rows m seen next) :
     PublicStepRows p (rows.map rowPlain) m.plain (seen.map PublicObservation.plain) next.plain := by
   induction made with
-  | @done m _ _ follows unread placed unasked =>
-    exact .done (PublicModel.Follows.plain (start := m.plain) follows) (unread.plain) placed unasked
-  | @step row _ m _ _ _ _ follows made stands unread placed unasked _ ih =>
+  | @done m _ _ follows unread placed silent unasked =>
+    exact .done (PublicModel.Follows.plain (start := m.plain) follows) (unread.plain) placed silent unasked
+  | @step row _ m _ _ _ _ follows made stands unread read placed silent unasked _ ih =>
     rw [List.map_append, List.map_append]
     refine .step (row := rowPlain row) (PublicModel.Follows.plain (start := m.plain) follows)
       (PublicModel.Follows.plain (start := row.before.plain) made)
-      ⟨fun turn is_ => ?_, fun turn is_ => ?_, stands.alone,
-        fun none_ => congrArg PublicModel.plain (stands.still none_), stands.unasked⟩
-      (unread.imp_right fun unread => by rw [← List.map_append]; exact unread.plain) placed unasked ih
+      ⟨fun turn is_ => ?_, fun turn is_ => ?_, stands.alone, stands.inside, stands.settled, stands.sent,
+        fun frame turn is_ => ?_, fun plain => congrArg PublicModel.plain (stands.still plain), stands.unasked⟩
+      unread.plain (read.imp .plain fun ⟨took, one⟩ => ⟨took, by rw [PublicObservation.plain_links]; exact one⟩) placed silent
+      unasked ih
     · obtain ⟨⟨dev, entries⟩, start⟩ := stands.starts turn is_
       exact ⟨dev, PublicReached.plain (p := p) (state := ⟨turn.iface, dev, turn.sockets⟩) (entries := entries) start⟩
     · obtain ⟨synced, clock, link, ⟨dev, entries⟩, finish⟩ := stands.transport turn is_
       exact ⟨synced, clock, link, dev,
         PublicReached.plain (p := p) (state := ⟨turn.nextIface, dev, turn.nextSockets⟩) (entries := entries) finish⟩
+    · obtain ⟨⟨⟨dev, entries⟩, start, synced⟩, ⟨⟨dev', entries'⟩, finish, synced'⟩, placed⟩ := stands.took frame turn is_
+      exact ⟨⟨dev, PublicReached.plain (p := p) (state := ⟨turn.iface, dev, turn.sockets⟩) (entries := entries) start, synced⟩,
+        ⟨dev', PublicReached.plain (p := p) (state := ⟨turn.nextIface, dev', turn.nextSockets⟩) (entries := entries') finish,
+          synced'⟩,
+        placed⟩
 
 /-- What the steps did on the recording device they did on the device itself. -/
 private theorem steps_plain {rows : List (PublicStepRow p.recording)} {m : PublicModel p}
@@ -168,7 +174,8 @@ theorem PublicCall.poll_ordered {before next : p.State} {m : PublicModel p} (rea
   have time : input.now = tick := by cases path <;> rfl
   refine ⟨model.plain, _, whole,
     frames.map (.received input.now before.ifaceState.stack.link.receive_limit) ++ [.nothing input.now] ++ calls,
-    saw_plain rfl quiet timedTcp fun _ no => (rests no).imp_right (.imp_left (refused_plain again)), ⟨validPlain, again, ?_, ?_, ?_, ?_, ?_⟩, there.plain⟩
+    saw_plain rfl quiet timedTcp fun _ no => (rests no).imp_right (.imp_left (refused_plain again)),
+      ⟨validPlain, again, ?_, ?_, ?_, ?_, ?_⟩, there.plain⟩
   · rw [list]; exact rxOrder.append txOrder
   · exact (list ▸ rxOrder.append txOrder : PublicDeviceOrder _ _ whole _ _).run
   · rw [List.filterMap_append, List.filterMap_append, shown, physical_of_events validPlain, seenDevice, List.map_append]
@@ -219,7 +226,8 @@ theorem PublicCall.pollEgress_ordered {before next : p.State} {m : PublicModel p
     ⟨eff, timed, writes.map DeviceTransmitFrame.plain, advance, txNative, rfl⟩ seenDevice fun _ there => by
       obtain ⟨_, own, _⟩ := poll_egress_steps ran
       exact (own.recorded []).one there ▸ own
-  refine ⟨model.plain, _, whole, calls, saw_plain rfl quiet timedTcp fun _ no => (rests no).imp_right (.imp_left (refused_plain again)), ⟨validPlain, again, order, order.run, ?_,
+  refine ⟨model.plain, _, whole, calls, saw_plain rfl quiet timedTcp fun _ no => (rests no).imp_right
+    (.imp_left (refused_plain again)), ⟨validPlain, again, order, order.run, ?_,
     fun call here => ⟨timed, by rw [times call here]; exact advance⟩, fun _ _ _ here => (none_ _ _ _ here).elim⟩,
     there.plain⟩
   rw [shown, physical_of_events validPlain, seenDevice]
@@ -228,7 +236,8 @@ theorem PublicCall.pollEgress_ordered {before next : p.State} {m : PublicModel p
 
 theorem PublicCall.pollIngressSingle_ordered {before next : p.State} {m : PublicModel p}
     (reached : PublicReached p before m) {timestamp : time.Instant} {answer : iface.PollIngressSingleResult}
-    (ran : iface.ingress.InterfaceOf.poll_ingress_single p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
+    (ran : iface.ingress.InterfaceOf.poll_ingress_single p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp
+    before.dev
       before.sockets = ok (answer, next.toTuple)) : ∃ model seen entries calls,
     (PublicCall.pollIngressSingle (p := p) (before := before) timestamp answer next ran).Saw m model seen ∧
       (PublicCall.pollIngressSingle (p := p) (before := before) timestamp answer next ran).Ordered m model seen entries

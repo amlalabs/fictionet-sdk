@@ -9,8 +9,9 @@ public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetProtoIp.Groups.ipv4_Header
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Acquiring
-public import FictionetLayerIp.Groups.v4_Cast4
 public import FictionetLayerIp.Groups.v4_specific
+public import FictionetLayerIp.Groups.v4_Cast4
+public import FictionetLayerIp.Groups.v4_may_report4
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

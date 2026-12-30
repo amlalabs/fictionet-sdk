@@ -1,10 +1,12 @@
 import StackProofs.Top.Glue.LoopQuiet
+import StackProofs.Top.Glue.PollInterfaceApart
 import StackProofs.Top.Glue.PollNetTraceIpOne
 
-/-! # The row that stands where the egress loop first has nothing more to send
+/-! # The row that stands where the rounds of the egress loop first stop
 
-The steps of a loop in which none answered Full start with a step of the layers below, and the turn of the lookups after the
-first rounds that had nothing more to send has a row of its own (`EgressSteps.quiet_row`). -/
+The steps of a loop start with what IP owes the host itself. When the device refused nothing, the turn of the lookups after
+the first rounds that stopped has a row of its own (`EgressSteps.quiet_row`). When turns inside the host are left, those
+rounds had nothing more to send. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -16,17 +18,8 @@ variable {p : PublicProfile} {isIp udpEmpty tcpIdle : Bool} {now : time.Instant}
 
 local notation "Steps" => List (IpStepMade p.ip p.TransportTurn)
 
-/-- The steps of a phase and what follows start with a step of the layers below. -/
-def LowerFirst (s : p.State) (steps : Steps) : Prop := ∃ after calls rest, steps = lowerStep p s after calls :: rest
-
-theorem PhaseSteps.lower_first {s : p.State} {before : Bool} {steps : Steps}
-    (made : PhaseSteps p isIp udpEmpty tcpIdle now s before steps) : LowerFirst s steps := by
-  obtain ⟨_, _, _, _, _, _, _, -, first, -, -, rfl⟩ := made
-  have lower {steps : Steps} (made : LowerSteps p now s steps) : LowerFirst s steps := by
-    cases made with
-    | last | sent => exact ⟨_, _, _, rfl⟩
-  cases first with
-  | full _ made | ready _ made => obtain ⟨_, _, _, rfl⟩ := lower made; exact ⟨_, _, _, rfl⟩
+/-- The steps of a phase and what follows start with what IP owes the host itself. -/
+def SettleFirst (s : p.State) (steps : Steps) : Prop := ∃ settled rest, steps = settleStep p s settled :: rest
 
 /-- The turn of the lookups that started at `mid` stands among the steps. -/
 def LookupsRow (mid : p.State) (steps : Steps) : Prop :=
@@ -37,43 +30,68 @@ private theorem LookupsRow.around {mid : p.State} {steps : Steps} (row : Lookups
   obtain ⟨first, face, set, calls, rest, rfl⟩ := row
   exact ⟨a ++ first, face, set, calls, rest ++ b, by simp only [List.append_assoc, List.cons_append]⟩
 
-/-- A phase had nothing more to send at its end, or another follows. -/
+variable (laws : PublicPollStepLaws p)
+
+private theorem left_before {start out : p.State} (run : ResumeRun p.driver now p.tcp p.udp isIp start out)
+    (left : out.ifaceState.local_turns < iface.egress.LOCAL_TURN_LIMIT) :
+    start.ifaceState.local_turns < iface.egress.LOCAL_TURN_LIMIT :=
+  Nat.lt_of_not_le fun spent => Nat.not_lt.mpr
+    ((turns_grow _ isIp).resume (fun ran held => by obtain ⟨_, rfl⟩ := pull_phase_beside ran; exact held) run spent) left
+
+include laws
+
+/-- The rounds of a phase stopped, or another phase follows. -/
 private theorem phase_row {s out : p.State} {before changed resume : Bool} {steps : Steps}
     (phase : EgressPhaseAnswered p.driver now p.tcp p.udp isIp udpEmpty tcpIdle s before out changed resume true)
-    (made : PhaseSteps p isIp udpEmpty tcpIdle now s before steps) :
-    (∃ mid, LoopQuiet p isIp now udpEmpty tcpIdle s mid ∧ LookupsRow mid steps ∧ ∃ marked asked,
-        (EgressEnd.quiet asked).settle p.tcp p.udp mid marked = ok ((changed, resume), out)) ∨
-      resume = true ∧ ∀ {reported face set mid},
+    (here : PublicLoopState p isIp s) (made : PhaseSteps p isIp udpEmpty tcpIdle now s before steps) :
+    (∃ mid last, LoopQuiet p isIp now last udpEmpty tcpIdle s mid ∧ LookupsRow mid steps ∧
+        (out.ifaceState.local_turns < iface.egress.LOCAL_TURN_LIMIT → ∃ marked asked, last = .quiet asked ∧
+          (EgressEnd.quiet asked).settle p.tcp p.udp mid marked = ok ((changed, resume), out))) ∨
+      resume = true ∧ ∀ {reported face set mid last},
         iface.InterfaceOf.pull_phase p.link.mem p.ip.mem p.tcp p.udp out.ifaceState out.sockets = ok (reported, face, set) →
-        LoopQuiet p isIp now false false ⟨face, out.dev, set⟩ mid → LoopQuiet p isIp now udpEmpty tcpIdle s mid := by
-  obtain ⟨_, _, ended, _, _, _, _, run, -, -, -, rfl⟩ := made
+        LoopQuiet p isIp now last false false ⟨face, out.dev, set⟩ mid → LoopQuiet p isIp now last udpEmpty tcpIdle s mid := by
+  obtain ⟨_, _, _, _, _, _, _, _, ⟨call⟩, run, -, -, -, rfl⟩ := made
   cases phase with
-  | ready lower turns settled =>
+  | ready inside lower turns settled =>
+    obtain ⟨call'⟩ := id inside
+    cases Library.ok_inj (call.symm.trans call')
     obtain ⟨rfl, rfl, rfl⟩ := until_blocked_one run (.ready lower turns.ran)
-    cases ended with
-    | full => exact (turns.not_full rfl rfl).elim
-    | again =>
-      cases Library.ok_inj settled
-      exact .inr ⟨rfl, .later lower turns rfl⟩
-    | quiet asked =>
-      obtain ⟨same, rfl⟩ | off := EgressEnd.quiet_goes settled
+    obtain rfl | ⟨asked, rfl⟩ | ⟨rfl, spent⟩ :=
+      turns.unrefused laws ((here.inside laws inside).drained laws lower)
+    · cases Library.ok_inj settled
+      exact .inr ⟨rfl, .later inside lower turns rfl⟩
+    · obtain ⟨same, rfl⟩ | off := EgressEnd.quiet_goes settled
       · cases same
-        exact .inr ⟨rfl, .later lower turns settled⟩
-      · exact .inl ⟨_, .here lower turns off, ⟨_, _, _, _, _, rfl⟩, _, _, settled⟩
+        exact .inr ⟨rfl, .later inside lower turns settled⟩
+      · exact .inl ⟨_, _, .here inside lower turns (.inl rfl) off, ⟨_ :: _, _, _, _, _, rfl⟩, fun _ => ⟨_, _, rfl, settled⟩⟩
+    · have first (off : StackEffect.goesOn p.udp _ _ false = ok false) := LoopQuiet.here inside lower turns (.inr rfl) off
+      obtain ⟨_, _, told, -⟩ := EgressEnd.settle_iface settled
+      have none_ (left : out.ifaceState.local_turns < iface.egress.LOCAL_TURN_LIMIT) : False :=
+        Nat.not_lt.mpr spent (by rw [told] at left; exact left)
+      obtain ⟨same, goes⟩ | ⟨_, _, stopped, -⟩ := EgressEnd.spent_ran settled
+      · obtain ⟨-, rfl⟩ | off := EgressEnd.quiet_goes goes
+        · cases same
+          exact .inr ⟨rfl, .later inside lower turns settled⟩
+        · exact .inl ⟨_, _, first off, ⟨_ :: _, _, _, _, _, rfl⟩, fun left => (none_ left).elim⟩
+      · exact .inl ⟨_, _, first (EgressEnd.quiet_stops stopped).1, ⟨_ :: _, _, _, _, _, rfl⟩, fun left => (none_ left).elim⟩
 
 private theorem resume_row {s out : p.State} {noFull : Bool} {steps : Steps}
     (run : EgressResumeAnswered p.driver now p.tcp p.udp isIp s out noFull) (none : noFull = true)
-    (made : ResumeSteps p isIp now s steps) : ∃ reported face set mid,
+    (here : PublicLoopState p isIp s) (made : ResumeSteps p isIp now s steps) : ∃ reported face set mid last,
       iface.InterfaceOf.pull_phase p.link.mem p.ip.mem p.tcp p.udp s.ifaceState s.sockets = ok (reported, face, set) ∧
-      LoopQuiet p isIp now false false ⟨face, s.dev, set⟩ mid ∧ LookupsRow mid steps ∧ LoopAfter p isIp now mid out := by
+      LoopQuiet p isIp now last false false ⟨face, s.dev, set⟩ mid ∧ LookupsRow mid steps ∧
+      (out.ifaceState.local_turns < iface.egress.LOCAL_TURN_LIMIT → LoopAfter p isIp now mid out ∧ ∃ asked, last = .quiet
+          asked) := by
   induction run generalizing steps with
   | stop pulled phase =>
     subst none
     cases made with
     | stop pulled' _ _ made =>
       cases Library.ok_inj (pulled.symm.trans pulled')
-      obtain ⟨_, quiet, row, _, _, settled⟩ | ⟨on, -⟩ := phase_row phase made
-      · exact ⟨_, _, _, _, pulled, quiet, by simpa using row.around _ [], .ends settled⟩
+      obtain ⟨_, _, quiet, row, ends⟩ | ⟨on, -⟩ := phase_row laws phase (here.pull_phase laws pulled) made
+      · exact ⟨_, _, _, _, _, pulled, quiet, by simpa using row.around _ [], fun left =>
+          have ⟨_, _, is, settled⟩ := ends left
+          ⟨.ends settled, _, is⟩⟩
       · cases on
     | again pulled' _ phase' =>
       cases Library.ok_inj (pulled.symm.trans pulled')
@@ -87,37 +105,50 @@ private theorem resume_row {s out : p.State} {noFull : Bool} {steps : Steps}
     | again pulled' _ phase' made more =>
       cases Library.ok_inj (pulled.symm.trans pulled')
       obtain ⟨rfl, -, -⟩ := phase.ran.one phase'
-      obtain ⟨_, quiet, row, _, _, settled⟩ | ⟨-, goes⟩ := phase_row phase made
-      · exact ⟨_, _, _, _, pulled, quiet, row.around _ _, .again settled rest⟩
-      · obtain ⟨_, _, _, _, next, quiet, row, ends⟩ := ih rfl more
-        exact ⟨_, _, _, _, pulled, goes next quiet, by simpa using row.around (_ ++ _) [], ends⟩
+      have here := here.pull_phase laws pulled
+      obtain ⟨_, _, quiet, row, ends⟩ | ⟨-, goes⟩ := phase_row laws phase here made
+      · exact ⟨_, _, _, _, _, pulled, quiet, row.around _ _, fun left =>
+          have ⟨_, _, is, settled⟩ := ends (left_before rest.ran left)
+          ⟨.again settled rest, _, is⟩⟩
+      · obtain ⟨_, _, _, _, _, next, quiet, row, ends⟩ := ih rfl (phase.keeps laws .nothing here trivial).1 more
+        exact ⟨_, _, _, _, _, pulled, goes next quiet, by simpa using row.around (_ ++ _) [], ends⟩
 
-/-- **The row where the loop first has nothing more to send**, when no step of the loop answered Full. -/
+/-- **The row where the rounds of the loop first stop**, when the device refused nothing. With turns inside the host left they had
+nothing more to send. -/
 theorem EgressSteps.quiet_row {start out : p.State} {before changed : Bool} {steps : Steps}
     (made : EgressSteps p isIp udpEmpty now start before steps)
-    (run : EgressLoopAnswered p.driver now p.tcp p.udp isIp udpEmpty start out before changed true) :
-    LowerFirst start steps ∧ ∃ tcpIdle mid, EgressQueueChoice p.tcp start udpEmpty tcpIdle ∧
-      LoopQuiet p isIp now udpEmpty tcpIdle start mid ∧ LookupsRow mid steps ∧ LoopAfter p isIp now mid out := by
+    (run : EgressLoopAnswered p.driver now p.tcp p.udp isIp udpEmpty start out before changed true)
+    (here : PublicLoopState p isIp start.begun) :
+    SettleFirst start.begun steps ∧ ∃ tcpIdle mid last, EgressQueueChoice p.tcp start udpEmpty tcpIdle ∧
+      LoopQuiet p isIp now last udpEmpty tcpIdle start.begun mid ∧ LookupsRow mid steps ∧
+      (out.ifaceState.local_turns < iface.egress.LOCAL_TURN_LIMIT → LoopAfter p isIp now mid out ∧ ∃ asked, last = .quiet
+          asked) := by
   obtain ⟨_, _, _, _, _, _, choice, phase', first, rest, rfl⟩ := made
   refine ⟨?_, ?_⟩
-  · obtain ⟨_, _, _, rfl⟩ := first.lower_first
-    exact ⟨_, _, _, rfl⟩
-  generalize none : true = noFull at run
+  · obtain ⟨_, _, _, _, _, _, _, _, -, -, -, -, -, rfl⟩ := first
+    exact ⟨_, _, rfl⟩
+  obtain ⟨_, none, run⟩ : ∃ noFull, true = noFull ∧
+      EgressLoopAnswered p.driver now p.tcp p.udp isIp udpEmpty start out before changed noFull := ⟨_, rfl, run⟩
   cases run with
   | once choice' phase =>
     subst none
     obtain rfl := choice.one choice'
-    obtain ⟨_, quiet, row, _, _, settled⟩ | ⟨on, -⟩ := phase_row phase first
-    · exact ⟨_, _, choice, quiet, by simpa using row.around [] _, .ends settled⟩
+    obtain ⟨_, _, quiet, row, ends⟩ | ⟨on, -⟩ := phase_row laws phase here first
+    · exact ⟨_, _, _, choice, quiet, by simpa using row.around [] _, fun left =>
+        have ⟨_, _, is, settled⟩ := ends left
+        ⟨.ends settled, _, is⟩⟩
     · cases on
   | resumed choice' phase tail =>
     obtain ⟨rfl, rfl⟩ := noFull_and.mpr none.symm
     obtain rfl := choice.one choice'
     obtain ⟨rfl, rfl, -⟩ := phase.ran.one phase'
-    obtain ⟨_, quiet, row, _, _, settled⟩ | ⟨-, goes⟩ := phase_row phase first
-    · exact ⟨_, _, choice, quiet, by simpa using row.around [] _, .again settled tail⟩
-    · obtain ⟨_, _, _, _, pulled, quiet, row, ends⟩ := resume_row tail rfl (rest.1 rfl)
-      exact ⟨_, _, choice, goes pulled quiet, by simpa using row.around _ [], ends⟩
+    obtain ⟨_, _, quiet, row, ends⟩ | ⟨-, goes⟩ := phase_row laws phase here first
+    · exact ⟨_, _, _, choice, quiet, by simpa using row.around [] _, fun left =>
+        have ⟨_, _, is, settled⟩ := ends (left_before tail.ran left)
+        ⟨.again settled tail, _, is⟩⟩
+    · obtain ⟨_, _, _, _, _, pulled, quiet, row, ends⟩ := resume_row laws tail rfl (phase.keeps laws .nothing here trivial).1
+          (rest.1 rfl)
+      exact ⟨_, _, _, choice, goes pulled quiet, by simpa using row.around _ [], ends⟩
 
 #print axioms EgressSteps.quiet_row
 

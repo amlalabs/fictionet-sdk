@@ -75,7 +75,7 @@ theorem keepsProgram_udpRecv (handle : sockets.UdpHandle) (minted : handle.tag �
     (ran : sockets.calls.UdpCallsMutAUdpSockets.recv p.udp before.sockets.udp handle = ok (answer, now)) :
     KeepsProgram o s (PublicCall.udpRecv (p := p) (before := before) handle minted answer now ran) := by
   rw [StackEffect.udp_view_recv] at ran
-  intro n m next seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
+  intro n m next seen g told r step items tcpNow stands saw ⟨_, _, valid, _, _, _⟩ reached ⟨shown, _⟩ read tells placed clock
   have told_ := tells.2.1
   rw [shown.said] at told_
   have native := native_udp_recv_of_run p.storage.udpLayer
@@ -99,7 +99,7 @@ theorem keepsProgram_udpRecvSlice (handle : sockets.UdpHandle) (minted : handle.
     KeepsProgram o s
       (PublicCall.udpRecvSlice (p := p) (before := before) handle minted out answer now filled ran) := by
   rw [StackEffect.udp_view_recv_slice] at ran
-  intro n m next seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
+  intro n m next seen g told r step items tcpNow stands saw ⟨_, _, valid, _, _, _⟩ reached ⟨shown, _⟩ read tells placed clock
   have told_ := tells.2.1
   rw [shown.said] at told_
   have native := native_udp_recv_slice_of_run p.storage.udpLayer

@@ -59,44 +59,41 @@ include laws
 private theorem tcp_one {a b : p.State} {went : iface.Went}
     (ran : iface.egress.InterfaceOf.tcp_step isIp p.link.mem p.ip.mem p.driver p.tcp p.udp a.ifaceState now a.dev a.sockets =
       ok (went, b.toTuple)) (at_ : PublicPollAt p a m) (turn : PublicAtTurn p isIp a m) :
-    ∃ calls, tcpStepCalls p.driver p.tcp isIp now a.ifaceState.stack a.dev a.sockets.tcp.host = ok calls ∧
+    ∃ calls, tcpStepCalls p.driver p.tcp p.udp isIp now a.ifaceState a.dev a.sockets = ok calls ∧
       PublicSent p now a b m (· = [⟨.tcp ⟨a.ifaceState, a.sockets, b.ifaceState, b.sockets⟩, calls⟩]) (PublicAtTurn p isIp b) := by
   obtain ⟨calls, made, chain⟩ := tcpStepCalls_ran ran
-  obtain ⟨cap, _, _⟩ := callTime_eq_val_of_le_max_instant at_.lower.maxTime
-  have still := asks_still cap chain (tcpStepCalls_asks made) at_.lower.ready.ipClock
-  refine ⟨calls, made, PublicPollRan.booked (w := PublicTcpStepMade p calls m) (steps := [⟨.tcp ⟨a.ifaceState, a.sockets, b.ifaceState, b.sockets⟩, calls⟩])
+  refine ⟨calls, made, PublicPollRan.booked (w := PublicTcpStepMade p ⟨a.ifaceState, a.sockets, b.ifaceState, b.sockets⟩ calls m)
+      (steps := [⟨.tcp ⟨a.ifaceState, a.sockets, b.ifaceState, b.sockets⟩, calls⟩])
     at_ ?_ (by rw [ipCallsOf_one]; exact chain) rfl
-    (fun _ _ h => ⟨⟨h.1.synced, h.1.ready, h.1.medium⟩, h.2⟩) fun saw made =>
-      transport_row at_ turn.synced turn.ready saw.there saw.follows rfl (made.ends at_ saw.there saw.follows) (fun _ _ => made.2.2)
+    (fun _ _ h => ⟨{ h.1 with ready := { h.1.ready with } }, h.2⟩) fun saw made sent =>
+      transport_row at_ turn.synced turn.ready saw.there saw.follows rfl (made.ends at_ saw.there saw.follows)
+          (fun _ _ => made.2.2.1) made.2.2.2 sent
         (NoFrameCame.sent.unread saw.device saw.frames)⟩
   obtain ⟨next, seen, follows, dev, frames, bypass, read, over, limit, quiet, timed, there, here, sent, _, _, unit, _,
     gave, native⟩ :=
     laws.tcpStep (turn.medium.trans (by rw [at_.lower.medium])) ran m at_ turn.synced turn.ready
   exact ⟨next, seen, follows, dev, frames, bypass, read, over, limit, quiet, timed, there,
     ⟨here.1, here.2, by rw [follows.base]; exact turn.medium⟩, by
-      unfold PublicSentBy
-      rw [ipCallsOf_one, ipCallsSent_still still, List.append_nil]; exact sent, .of_turn at_ gave native made⟩
+      exact PublicSentStill.by_ sent (by rw [ipCallsOf_one]; exact fun call here => (tcpStepCalls_asks made call here).still), .of_turn at_ gave native made⟩
 
 private theorem udp_one {a b : p.State} {went : iface.Went}
     (ran : iface.egress.InterfaceOf.udp_step isIp p.link.mem p.ip.mem p.driver p.tcp p.udp a.ifaceState now a.dev a.sockets =
       ok (went, b.toTuple)) (at_ : PublicPollAt p a m) (turn : PublicAtTurn p isIp a m) :
-    ∃ calls, udpStepCalls p.driver p.udp isIp now a.ifaceState.stack a.dev a.sockets.udp.udp = ok calls ∧
+    ∃ calls, udpStepCalls p.driver p.tcp p.udp isIp now a.ifaceState a.dev a.sockets = ok calls ∧
       PublicSent p now a b m (· = [⟨.udp ⟨a.ifaceState, a.sockets, b.ifaceState, b.sockets⟩, calls⟩]) (PublicAtTurn p isIp b) := by
   obtain ⟨calls, made, chain⟩ := udpStepCalls_ran ran
-  obtain ⟨cap, _, _⟩ := callTime_eq_val_of_le_max_instant at_.lower.maxTime
-  have still := asks_still cap chain (udpStepCalls_asks made) at_.lower.ready.ipClock
   refine ⟨calls, made, PublicPollRan.booked (w := PublicUdpStepMade p ⟨a.ifaceState, a.sockets, b.ifaceState, b.sockets⟩ calls m) (steps := [⟨.udp ⟨a.ifaceState, a.sockets, b.ifaceState, b.sockets⟩, calls⟩])
     at_ ?_ (by rw [ipCallsOf_one]; exact chain) rfl
-    (fun _ _ h => ⟨⟨h.1.synced, h.1.ready, h.1.medium⟩, h.2⟩) fun saw made =>
-      transport_row at_ turn.synced turn.ready saw.there saw.follows rfl (made.ends at_ saw.there saw.follows) (fun _ is => by cases is)
+    (fun _ _ h => ⟨{ h.1 with ready := { h.1.ready with } }, h.2⟩) fun saw made sent =>
+      transport_row at_ turn.synced turn.ready saw.there saw.follows rfl (made.ends at_ saw.there saw.follows)
+          (fun _ is => by cases is) made.2.2.2 sent
         (NoFrameCame.sent.unread saw.device saw.frames)⟩
   obtain ⟨next, seen, follows, dev, frames, bypass, read, over, limit, quiet, timed, there, here, sent, _, _, unit, _,
     gave, native⟩ :=
     laws.udpStep (turn.medium.trans (by rw [at_.lower.medium])) ran m at_ turn.synced turn.ready
   exact ⟨next, seen, follows, dev, frames, bypass, read, over, limit, quiet, timed, there,
     ⟨here.1, here.2, by rw [follows.base]; exact turn.medium⟩, by
-      unfold PublicSentBy
-      rw [ipCallsOf_one, ipCallsSent_still still, List.append_nil]; exact sent, .of_turn at_ gave native made⟩
+      exact PublicSentStill.by_ sent (by rw [ipCallsOf_one]; exact fun call here => (udpStepCalls_asks made call here).still), .of_turn at_ gave native made⟩
 
 omit laws in
 /-- A write of TCP's table around the layer, at a turn. -/
@@ -105,8 +102,7 @@ private theorem facade_turn {a : p.State} {next : p.TcpTable} (host : next.host 
     (kept : SocketsKept a.sockets (a.withTcp next).sockets := by exact ⟨⟨id, id, id⟩, rfl, rfl⟩) :
     PublicSent p now a (a.withTcp next) m (PublicNoSteps p) (PublicAtTurn p isIp (a.withTcp next)) :=
   .quiet (at_.tcpFacade_ran host
-    ⟨turn.synced.withTcp (congrArg (·.device_mtu) host), turn.ready,
-      turn.medium⟩ kept)
+    ⟨turn.synced.withTcp (congrArg (·.device_mtu) host), { turn.ready with }, turn.medium⟩ kept)
 
 private theorem tcp_run_sent {udpMay sent finalSent : Bool} {s s' : p.Iface} {dev dev' : p.D} {set set' : p.Sockets}
     {went : iface.Went} (run : TcpTurnRun isIp p.driver p.tcp p.udp now udpMay s dev set sent s' dev' set' finalSent went)

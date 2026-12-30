@@ -106,7 +106,7 @@ theorem keepsProgram_pollAt {o : Offsets} {s : Settings} {before : p.State}
     (asked : time.Instant) (due : Option time.Instant) (next : p.Iface)
     (ran : iface.InterfaceOf.poll_at p.link.mem p.ip.mem p.tcp p.udp before.ifaceState asked before.sockets = ok (due, next)) :
     KeepsProgram o s (PublicCall.pollAt (p := p) (before := before) asked due next ran) := by
-  intro n m nx seen g told r step items tcpNow stands saw valid reached ofRun read tells placed clock
+  intro n m nx seen g told r step items tcpNow stands saw ⟨_, _, valid, _, _, _⟩ reached ofRun read tells placed clock
   have shown := ofRun.shown
   obtain ⟨rfl, rfl⟩ := saw.of_free rfl
   obtain rfl := no_items read rfl
@@ -127,7 +127,7 @@ theorem keepsProgram_pollDelay {o : Offsets} {s : Settings} {before : p.State}
     (asked : time.Instant) (wait : Option time.Duration) (next : p.Iface)
     (ran : iface.InterfaceOf.poll_delay p.link.mem p.ip.mem p.tcp p.udp before.ifaceState asked before.sockets = ok (wait, next)) :
     KeepsProgram o s (PublicCall.pollDelay (p := p) (before := before) asked wait next ran) := by
-  intro n m nx seen g told r step items tcpNow stands saw valid reached ofRun read tells placed clock
+  intro n m nx seen g told r step items tcpNow stands saw ⟨_, _, valid, _, _, _⟩ reached ofRun read tells placed clock
   have shown := ofRun.shown
   obtain ⟨rfl, rfl⟩ := saw.of_free rfl
   obtain rfl := no_items read rfl

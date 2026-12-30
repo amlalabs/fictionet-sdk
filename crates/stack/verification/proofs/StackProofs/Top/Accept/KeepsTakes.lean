@@ -67,7 +67,7 @@ theorem keepsProgram_takeTcpIcmpError (handle : sockets.TcpHandle) (minted : han
     (ran : sockets.calls.TcpCallsMutATcpSockets.take_icmp_error p.tcp before.sockets.tcp handle = ok (answer, next)) :
     KeepsProgram o s (PublicCall.takeTcpIcmpError (p := p) (before := before) handle minted answer next ran) := by
   rw [StackEffect.tcp_view_take_icmp_error] at ran
-  intro n m nx seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
+  intro n m nx seen g told r step items tcpNow stands saw ⟨_, _, valid, _, _, _⟩ reached ⟨shown, _⟩ read tells placed clock
   obtain ⟨rfl, rfl⟩ := saw.of_free rfl
   obtain rfl := no_items read rfl
   have said := shown.said
@@ -110,7 +110,7 @@ theorem keepsProgram_takeAbandoned (handle : sockets.TcpHandle) (minted : handle
     (ran : sockets.calls.TcpCallsMutATcpSockets.take_abandoned p.tcp before.sockets.tcp handle = ok (answer, next)) :
     KeepsProgram o s (PublicCall.takeAbandoned (p := p) (before := before) handle minted answer next ran) := by
   rw [StackEffect.tcp_view_take_abandoned] at ran
-  intro n m nx seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
+  intro n m nx seen g told r step items tcpNow stands saw ⟨_, _, valid, _, _, _⟩ reached ⟨shown, _⟩ read tells placed clock
   obtain ⟨rfl, rfl⟩ := saw.of_free rfl
   obtain rfl := no_items read rfl
   have said := shown.said

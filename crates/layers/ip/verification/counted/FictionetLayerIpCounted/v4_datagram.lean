@@ -2,7 +2,7 @@
 module
 public import FictionetLayerIp.Groups.v4_datagram
 import all FictionetLayerIp.Groups.v4_datagram
-public import FictionetLayerIpCounted.v4_Cast4
+public import FictionetLayerIpCounted.v4_may_report4
 public import FictionetLayerIpCounted.v4_specific
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section

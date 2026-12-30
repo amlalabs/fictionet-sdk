@@ -5,11 +5,11 @@ import all FictionetLayerIp.Groups.v4_timed_out
 public import FictionetLayerIpCounted.Host_room_for_error
 public import FictionetLayerIpCounted.reasm_Reassembly_slot
 public import FictionetLayerIpCounted.reasm_Reassembly_unit
-public import FictionetLayerIpCounted.v4_Cast4
-public import FictionetLayerIpCounted.v4_Host_addressed4_loop
-public import FictionetLayerIpCounted.v4_ICMP
+public import FictionetLayerIpCounted.v4_Host_addressed4
 public import FictionetLayerIpCounted.v4_cut_to_fit
 public import FictionetLayerIpCounted.v4_is_icmp_error
+public import FictionetLayerIpCounted.v4_may_report4
+public import FictionetLayerIpCounted.v4_send
 public import FictionetLayerIpCounted.v4_source_for_error4_loop
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section

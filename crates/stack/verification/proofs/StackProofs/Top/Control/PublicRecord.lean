@@ -38,16 +38,17 @@ theorem PublicReached.controlled {p : PublicProfile} {state : p.State} {m : Publ
           state.ifaceState.stack.ip = ok wake →
         t < wake → PutOff state.ifaceState.stack.ip t f.nextHop ∨ PutOffUnnamed state.ifaceState.stack.ip :=
   have ⟨_, _, _, _, _, st, at_⟩ := reached.ipRel.1
-  ⟨st, at_.control reached.covered, fun _ _ _ _ first run later => wake_put_off (first ▸ at_.inv.owed) run later⟩
+  ⟨st, at_.control.reasons reached.covered, fun _ _ _ _ first run later => wake_put_off (first ▸ at_.inv.owed) run later⟩
 
-/-- Every packet IP left alone is one the text lets it leave, at a state that public calls reach. -/
+/-- Every packet IP left alone is one the text lets it leave, at a state that public calls reach, where the times on IP's
+record never go back. -/
 theorem PublicReached.ip_left {p : PublicProfile} {state : p.State} {m : PublicModel p}
-    (reached : PublicReached p state m) :
+    (reached : PublicReached p state m) (rise : TimesRise (ipNativeRoutedRfc m.base.ipCfg [] [] [] publicInitialSix) m.ipLog) :
     LeftOnly (ipNativeRoutedRfc m.base.ipCfg [] [] [] publicInitialSix) RfcFormIpReading.ipReading
       (IpBusy m.base.ipCfg (ipEvolvedStart m.base.ipCfg [] [] [] publicInitialSix fun _ => True))
       m.ipLog m.ipEvents := by
   intro before b after same
-  obtain ⟨done, later, log, kept, control, busy⟩ := reached.ipRel.1.left_only reached.covered before b after same
+  obtain ⟨done, later, log, kept, control, busy⟩ := reached.ipRel.1.left_only reached.covered rise before b after same
   exact ⟨done, later, log, kept, control, busy.any_start⟩
 
 end StackGlue.Poll

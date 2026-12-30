@@ -33,7 +33,7 @@ theorem stopped_late (stood : Stood codeOffsets s n state m g r) (dialled : d �
     TcpTop.stopped_late reads named member calls stopped
   obtain ⟨x, there, is⟩ := stood.dial_entry dialled named reads now inside
     (fun _ _ same => by subst same; exact starts) (fun _ _ _ same => by subst same; exact starts)
-  have := (stood.timed d dialled).2 x there e is starts
+  have := stood.timed d dialled x there e is starts
   unfold msOf at this late
   omega
 

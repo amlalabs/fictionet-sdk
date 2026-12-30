@@ -44,7 +44,7 @@ theorem AccountedLog.runs (run : AccountedLog c₀ start log st) :
 theorem AccountedLog.answers {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
     {ctor : Whole.State → Prop} (run : AccountedLog c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) log st)
     (mtu : 34 ≤ c₀.mtu.val) {before after : List IpNativeRoutedEv} {e : IpNativeRoutedEv}
-    (is_ : log = before ++ e :: after) {f : StackBoundary.Frame} (made : f ∈ owedMade e)
+    (is_ : log = before ++ e :: after) (outside : insideOnly e = false) {f : StackBoundary.Frame} (made : f ∈ owedMade e)
     (version : byteAt f.bytes 0 / 16 = 4) (station : v4Dst f.bytes / 2 ^ 28 ≠ 14) :
     (∃ t, ipNativeRoutedTime c₀ e = some t) ∧
       ∃ p, Came4 ((before ++ [e]).flatMap (ipNativeRoutedBelow c₀)) p ∧ Answers4 p f.bytes := by
@@ -55,14 +55,18 @@ theorem AccountedLog.answers {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U12
   have runs : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ before a :=
     runs_any_start earlier.runs
   refine ⟨owedMade_timed made called, ?_⟩
-  rcases ipNativeRoutedRuns_answers4 runs step answered.block mtu made called (by omega) with
-    came | ⟨now, p, link, why, owe, _, rule, -, reports⟩
-  · exact came
+  rcases ipNativeRoutedStep_answers4 (ipNativeRoutedRuns_began4_below runs earlier.whole) step answered.block mtu made called
+    (by omega) with came | ⟨now, p, link, why, owe, _, rule, -, reports⟩
+  · rw [List.flatMap_append, List.flatMap_singleton]
+    cases e with
+    | inHost => cases outside
+    | _ => exact came
   · have whole : wholeEvent e = some (.handBack4 now p link why owe) := by
       cases e with
       | evolved e => cases e <;> cases rule <;> rfl
+      | inHost => cases rule; rfl
       | _ => cases rule
-    obtain ⟨p₀, ⟨link, came⟩, source, identification⟩ := returned _ p _ _ _ whole
+    obtain ⟨p₀, ⟨link, came⟩, source, identification⟩ := returned outside _ p _ _ _ whole
     exact ⟨p₀, ⟨link, by rw [List.flatMap_append]; exact List.mem_append_left _ came⟩,
       reports.answers source.symm identification.symm⟩
 

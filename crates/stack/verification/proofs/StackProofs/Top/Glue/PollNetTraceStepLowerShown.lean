@@ -32,7 +32,8 @@ def PublicCall.LowerShown {before after : p.State} (call : PublicCall p before a
       (∀ e ∈ PublicObservation.linkSteps seen, LinkEvQuiet e) ∧
       (answer = false → PublicObservation.linkSteps seen = [] ∧ PublicObservation.ipSteps seen = []) ∧
       (answer = true → ∃ (given : p.Iface) (heard : List IpLayerTop.IpNativeRoutedEv),
-        iface.InterfaceOf.give_ip_addrs p.link.mem p.ip.mem before.ifaceState cidrs = ok (true, given) ∧ (∀ e ∈ heard, IpEvQuiet e) ∧
+        iface.InterfaceOf.give_ip_addrs p.link.mem p.ip.mem before.ifaceState cidrs = ok (true, given) ∧
+            (∀ e ∈ heard, IpEvSetsNothing e) ∧
         ((InterfaceHolds before.ifaceState given.cx.addressing ∧ PublicObservation.ipSteps seen = heard) ∨
           (¬ InterfaceHolds before.ifaceState given.cx.addressing ∧ ∃ keep4 keep6, PublicObservation.ipSteps seen =
             (commitEvents before.ifaceState.stack given.stack keep4 keep6).map .evolved ++ heard)))
@@ -154,7 +155,7 @@ theorem PublicCall.Saw.lowerShown {before after : p.State} {call : PublicCall p 
       rw [link, ip]
       exact ⟨(fun _ no => nomatch no), (fun _ no => nomatch no), (fun _ => ⟨rfl, rfl⟩), (fun no => nomatch no)⟩
     · have gaveIp := gave.ipShown gives
-      have quiet : ∀ e ∈ PublicObservation.ipSteps telling, IpEvQuiet e := fun e here =>
+      have quiet : ∀ e ∈ PublicObservation.ipSteps telling, IpEvSetsNothing e := fun e here =>
         ⟨told.kept.noIpSetting e here, fun ch is => nomatch (give_ip_addrs_applies gives).symm.trans
           (told.kept.commitOfRoutes ch (is ▸ here)).1⟩
       refine ⟨fun e here => ?_, fun e here => ?_, nofun, fun _ => ⟨given, PublicObservation.ipSteps telling, gives, quiet, ?_⟩⟩

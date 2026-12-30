@@ -66,12 +66,13 @@ private theorem apart_kept (s : p.Iface) :
   tcp_step ran along := (tcp_step_keeps_apart ran).trans along
   udp_step ran along := (udp_step_keeps_apart ran).trans along
   lookups := fun ⟨_, _, same, _⟩ along => same ▸ along
-  expire _ along := along
+  settle _ along := along
 
 /-- The settings and the clock stay along the loop. -/
 private theorem apart_walk : EgressWalk p isIp now fun a b => apart b.1 = apart a.1 where
   trans first second := second.trans first
   moved _ _ := rfl
+  settles := fun ⟨_⟩ => rfl
   tcp_step := tcp_step_keeps_apart
   udp_step := udp_step_keeps_apart
   tcp_turn ran := (apart_kept _).tcpTurn ran rfl

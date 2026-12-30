@@ -32,6 +32,12 @@ theorem routedEv_rule : (routedEv ev now (st.takenFor6 c₀ now p) router).rule 
   dsimp only
   split <;> rfl
 
+/-- The event that `routedEv` is came from the link or went there, so the host sees it with its own settings. -/
+theorem routedEv_seen (ev : Whole.Ev) (now : U64) (address : TakenAddress) (router : Option U128) (cfg : HostConfig) :
+    (routedEv ev now address router).seen cfg = cfg := by
+  unfold routedEv
+  split <;> [rfl; (cases router <;> rfl)]
+
 /-- `routedEv` shows what the event of the rules shows, whatever is taken in and by whatever router. -/
 theorem routedEv_shows (ev : Whole.Ev) (now : U64) (address : TakenAddress) (router : Option U128) :
     ipNativeRoutedBelow c₀ (routedEv ev now address router) = ipNativeRoutedBelow c₀ (.evolved (.normal ev)) ∧

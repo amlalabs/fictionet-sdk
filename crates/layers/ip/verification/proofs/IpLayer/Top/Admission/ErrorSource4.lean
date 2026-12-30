@@ -195,6 +195,15 @@ private theorem source_for_error4_loop_silent (reads : IpAdmissionReads mem host
       · subst same; rw [← value]; exact hop
       · exact ih next (by omega) run i inside (by omega) to_
 
+/-- The destination asked is picked when the host has a next hop from it. -/
+theorem IpAdmissionReads.source_for_error4_own (reads : IpAdmissionReads mem host view)
+    {source destination picked router : U32} (run : v4.source_for_error4 mem host destination source = ok picked)
+    (hop : view.nextHop4 host.now destination source 0#u8 = some router) : picked = destination := by
+  unfold v4.source_for_error4 Host.next_hop4_for at run
+  rw [reads.next_hop4_run, bind_ok, hop] at run
+  simp only [(addrOf_v4 router).1, bind_ok, core.option.Option.is_some, Option.isSome_some, ↓reduceIte, ok.injEq] at run
+  exact run.symm
+
 /-- If the source it picks has no next hop, then neither the destination asked nor any address
 held has one. -/
 theorem IpAdmissionReads.source_for_error4_silent (reads : IpAdmissionReads mem host view)
@@ -202,17 +211,13 @@ theorem IpAdmissionReads.source_for_error4_silent (reads : IpAdmissionReads mem 
     (none_ : view.nextHop4 host.now picked source 0#u8 = none) (from_ : U32)
     (which : from_ = destination ∨ view.holds4 from_ = true) :
     view.nextHop4 host.now from_ source 0#u8 = none := by
-  unfold v4.source_for_error4 Host.next_hop4_for at run
-  rw [reads.next_hop4_run, bind_ok] at run
   cases hop : view.nextHop4 host.now destination source 0#u8 with
-  | some router =>
-    rw [hop] at run
-    simp only [(addrOf_v4 router).1, bind_ok, core.option.Option.is_some, Option.isSome_some, ↓reduceIte, ok.injEq] at run
-    rw [run, none_] at hop; cases hop
+  | some router => rw [reads.source_for_error4_own run hop, hop] at none_; cases none_
   | none =>
     rcases which with rfl | holds
     · exact hop
-    rw [hop] at run
+    unfold v4.source_for_error4 Host.next_hop4_for at run
+    rw [reads.next_hop4_run, bind_ok, hop] at run
     simp only [bind_ok, core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte] at run
     obtain ⟨slice, read, run⟩ := Library.bind_ok_inv run
     obtain ⟨slice', read', fits, listed⟩ := reads.addresses4

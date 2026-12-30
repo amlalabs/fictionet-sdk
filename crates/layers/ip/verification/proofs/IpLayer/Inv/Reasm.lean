@@ -305,8 +305,8 @@ structure ReasmSlices
   slots_ref : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss
   memory_ref : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs
   count_le : r.count.val ≤ ss.length
-  /-- The octet slice holds `r.count` slots' bytes. -/
-  memory_fit : r.count.val * slotBytesNat r.data_max.val ≤ bs.length
+  /-- The octet slice holds the bytes of `r.count` slots, and of one packet that stays inside the host. -/
+  memory_fit : r.count.val * slotBytesNat r.data_max.val + slotBytesNat r.data_max.val ≤ bs.length
   slot_wf : ∀ (i : Nat) (hi : i < r.count.val),
       SlotWf r.data_max.val bs i (ss.val[i]'(by simp only [Slice.length] at count_le; omega))
   held_iff : ∀ (i : Nat) (hi : i < r.count.val),
@@ -327,8 +327,8 @@ structure ReasmSlicesExc
   slots_ref : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss
   memory_ref : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs
   count_le : r.count.val ≤ ss.length
-  /-- The octet slice holds `r.count` slots' bytes. -/
-  memory_fit : r.count.val * slotBytesNat r.data_max.val ≤ bs.length
+  /-- The octet slice holds the bytes of `r.count` slots, and of one packet that stays inside the host. -/
+  memory_fit : r.count.val * slotBytesNat r.data_max.val + slotBytesNat r.data_max.val ≤ bs.length
   slot_wf : ∀ (i : Nat) (hi : i < r.count.val),
       SlotWfExc x r.data_max.val bs i (ss.val[i]'(by simp only [Slice.length] at count_le; omega))
   held_iff : ∀ (i : Nat) (hi : i < r.count.val),

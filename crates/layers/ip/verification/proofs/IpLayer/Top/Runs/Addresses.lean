@@ -64,7 +64,7 @@ theorem ipNativeRoutedStep_addresses {st st' : IpEvolvedState} {e : IpNativeRout
       have kept := ipEvolvedStep_routedWrap6_frame_fields hs
       exact .inr (same kept.2.1 kept.2.2.2.2.2.2 kept.1)
     | setting _ => exact .inr (same (IpSettingStep.kept hs).addrs4 (IpSettingStep.kept hs).six (IpSettingStep.kept hs).gateway4)
-    | configuredOut _ _ => obtain ⟨_, _, _, _, _, rfl⟩ := hs; exact .inr (same rfl rfl)
+    | configuredOut _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; exact .inr (same rfl rfl)
     | configuredOutUnsent _ _ => obtain ⟨_, _, _, _, rfl⟩ := hs; exact .inr (same rfl rfl)
     | configuredExpire4 _ _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; exact .inr (same rfl rfl)
     | configuredReconfig6 ev _ _ _ six' =>
@@ -73,6 +73,7 @@ theorem ipNativeRoutedStep_addresses {st st' : IpEvolvedState} {e : IpNativeRout
         rw [after]; exact sixAfterReport_cidrs _ _
       rcases moved with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact .inr ⟨rfl, cidrs, rfl⟩
   | orderedExpire4 _ _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := step; exact .inr (same rfl rfl)
+  | inHost => obtain ⟨_, _, move, rfl⟩ := step.inside; exact .inr (same rfl (takenStep_six move.step :))
   | routedRedirect4 _ k =>
     cases k with
     | none => obtain ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩ := step; exact .inr (same rfl rfl)

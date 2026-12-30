@@ -121,6 +121,16 @@ theorem EgressEnd.settle_recorded {mid out : State} {ended : EgressEnd} {marked 
     obtain ⟨_, ran, run⟩ := Library.bind_ok_inv run
     cases Library.ok_inj run
     simp only [EgressEnd.settle, EgressState.recorded, ran, Std.bind_ok]
+  | spent =>
+    obtain ⟨⟨⟨_, goes⟩, _, _⟩, quiet, run⟩ := Library.bind_ok_inv run
+    cases goes with
+    | true =>
+      cases Library.ok_inj run
+      simp only [EgressEnd.settle, EgressState.recorded, quiet, Std.bind_ok, ↓reduceIte]
+    | false =>
+      obtain ⟨_, full, run⟩ := Library.bind_ok_inv run
+      cases Library.ok_inj run
+      simp only [EgressEnd.settle, EgressState.recorded, quiet, full, Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
 
 theorem until_blocked_run_recorded {start mid : State} {before marked : Bool} {ended : EgressEnd}
     (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle start before mid marked ended) :
@@ -128,7 +138,7 @@ theorem until_blocked_run_recorded {start mid : State} {before marked : Bool} {e
       UntilBlockedRun (recordingDevice driver) now tcp udp isIp udpEmpty tcpIdle (start.recorded a) before
         (mid.recorded b) marked ended := by
   cases run with
-  | full lower ended => exact (lower_drain_recorded lower).imp fun a _ again => .full (start := start.recorded a) again ended
+  | full lower => exact (lower_drain_recorded lower).imp fun a _ again => .full (start := start.recorded a) again
   | ready lower turns =>
     exact (lower_drain_recorded lower).then (egress_rounds_recorded turns) fun a _ _ again rest =>
       .ready (start := start.recorded a) again rest
@@ -138,9 +148,10 @@ theorem until_blocked_recorded {start out : State} {before changed resume : Bool
     PublicRecordedRun driver now start.dev out.dev fun a b =>
       PhaseRun (recordingDevice driver) now tcp udp isIp udpEmpty tcpIdle (start.recorded a) before
         (out.recorded b) changed resume := by
-  obtain ⟨mid, marked, ended, run, settled⟩ := run
+  obtain ⟨_, mid, marked, ended, ⟨call⟩, run, settled⟩ := run
   rw [EgressEnd.settle_dev settled]
-  exact (until_blocked_run_recorded run).imp fun _ b again => ⟨_, _, _, again, EgressEnd.settle_recorded settled b⟩
+  exact (until_blocked_run_recorded run).imp fun a b again =>
+    ⟨_, _, _, _, .mk (start := start.recorded a) call, again, EgressEnd.settle_recorded settled b⟩
 
 theorem resume_recorded {start out : State} (run : ResumeRun driver now tcp udp isIp start out) :
     PublicRecordedRun driver now start.dev out.dev fun a b =>

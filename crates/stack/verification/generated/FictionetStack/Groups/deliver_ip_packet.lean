@@ -9,10 +9,10 @@ public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerTakesAToIpShar
 public import FictionetLayerIp.Groups.Ip_route_ends
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetStack.Groups.Upper
+public import FictionetStack.Groups.is_error
 public import FictionetStack.Groups.answer_ip_refusal
 public import FictionetStack.Groups.error_taken
 public import FictionetStack.Groups.deliver_ip_held
-public import FictionetStack.Groups.is_error
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

@@ -36,7 +36,7 @@ private theorem poll_walked {start out : p.State} {timestamp : time.Instant} {an
   obtain ⟨same, entered⟩ := poll_before_egress_walked prepared advance owed entry routes_ receive_
   have kinds := pollBeforeEgress_medium_and_isIp prepared
   rw [same] at loop egress_
-  have looped := egress_loop_walked loop (by rw [kinds.1]; exact kinds.2.1) egress_
+  have looped := (egress_loop_walked loop (by rw [kinds.1]; exact kinds.2.1) egress_).1
   refine ⟨eff, timed, advance, entered.then (sameDev ▸ looped) fun a b c first second => ?_⟩
   exact (public_poll_run_iff (recordingDevice p.driver) p.tcp p.udp (start.recorded a) (out.recorded c) timestamp
     answer).2 ⟨input.recorded b, mid.recorded c, changed, swept, first, by rw [← same] at second; exact second, sweep,
@@ -57,7 +57,7 @@ private theorem poll_egress_walked {start out : p.State} {timestamp : time.Insta
   obtain rfl := EgressState.toTuple_inj again
   have medium : isIp = isIpMediumBool entry.ifaceState.stack.link.medium :=
     Library.ok_inj (run.medium.symm.trans (stack_is_ip_medium_spec _).1)
-  have loop := egress_loop_walked run.loop medium egress_
+  have loop := (egress_loop_walked run.loop medium egress_).1
   have same : out.dev = mid.dev := by rw [run.final]
   rw [run.device, ← same] at loop
   have still : StillSteps (routes ++ pull) := fun dev now =>
@@ -88,7 +88,7 @@ private theorem single_walked {acquiring active : Bool} {eff : time.Instant} {re
   | frame receive total enter deliver leave release pull' finish totalAfter =>
     cases made with
     | empty receive' => cases (Library.ok_pair_inj (receive'.symm.trans receive)).1
-    | @frame frame' _ entered' delivered' cleared' _ calls pull receive' enter' made' _ _ pulled =>
+    | @frame frame' _ entered' delivered' cleared' arrived' calls pull receive' enter' made' _ _ pulled =>
       obtain ⟨same, _⟩ := Library.ok_pair_inj (receive.symm.trans receive')
       cases same
       have marks (on : Bool) (x y : stackOn! p.link p.ip) :
@@ -98,7 +98,8 @@ private theorem single_walked {acquiring active : Bool} {eff : time.Instant} {re
         | false => exact StillSteps.nil
       have back : StillSteps ((if acquiring then [acquiringStep p false delivered' cleared'] else []) ++ pull) :=
         fun dev now => (marks false delivered' cleared' dev now).append (pulled.no_device dev now)
-      have one := (frame_walked receive release (frameCalls_quiet made')).within
+      have one := (frame_walked (turn := ⟨{ ready.ifaceState with stack := entered' }, ready.sockets,
+        { ready.ifaceState with stack := delivered' }, arrived'⟩) receive release (frameCalls_quiet made')).within
         (marks active ready.ifaceState.stack entered') back
       rw [List.append_assoc, List.singleton_append] at one
       rw [List.append_assoc, List.cons_append]

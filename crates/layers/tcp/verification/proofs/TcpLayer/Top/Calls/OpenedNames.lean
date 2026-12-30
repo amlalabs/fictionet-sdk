@@ -43,7 +43,7 @@ theorem base_of_project {es : List TcpSettleEv} {e : CallsEv Msg} (inside : e �
 /-- A setting reads as no OPEN and no SEND. -/
 theorem asked_of_setting (setting : fictionet_interface_streams.tcp.TcpSetting) :
     match tcpSettingAsk setting with
-    | .openActive .. | .send .. => False
+    | .openActive .. | .openPassive .. | .send .. => False
     | _ => True := by
   cases setting with
   | HopLimit limit =>
@@ -144,19 +144,68 @@ theorem TcpRel.opened_before (rel' : TcpRel mem laws config key cookieKey device
   have none_ := rel'.record_starts added (by rw [is]; rfl)
   exact (subLog_ne_nil _ known none_).elim
 
-/-- What reads as an active OPEN is one. -/
-private theorem active_of_read {c : TcpHostCall} {data : Slice U8} {id : Nat} {la b r}
-    (is : tcpReading.above [] (.call (c, data)) = .call id (.openActive la b r) ∨
-      ∃ o, tcpReading.above [] (.call (c, data)) = .opens o (.openActive la b r)) :
-    ∃ row la lp ra rp, c = .OpenActive row la lp ra rp := by
+/-- What reads as an OPEN is one. -/
+private theorem open_of_read {c : TcpHostCall} {data : Slice U8} {id t : Nat} {user : UserCall}
+    (opens : (Ev.entry (.user t user) : TcpProtoSpec.Ev Msg).isOpen = true)
+    (is : tcpReading.above [] (.call (c, data)) = .call id user.toAsk ∨ ∃ o, tcpReading.above [] (.call (c, data)) = .opens o
+        user.toAsk) :
+    (∃ row la lp ra rp, c = .OpenActive row la lp ra rp) ∨ ∃ row port bound, c = .OpenPassive row port bound := by
   cases c with
-  | OpenActive row la lp ra rp => exact ⟨row, la, lp, ra, rp, rfl⟩
+  | OpenActive row la lp ra rp => exact .inl ⟨row, la, lp, ra, rp, rfl⟩
+  | OpenPassive row port bound => exact .inr ⟨row, port, bound, rfl⟩
   | Set _ setting =>
     rcases is with is | ⟨_, is⟩
     · injection is with _ is
-      exact (is ▸ asked_of_setting setting).elim
+      have no := asked_of_setting setting
+      rw [is] at no
+      cases user <;> first | exact no.elim | cases opens
     · cases is
-  | _ => rcases is with is | ⟨_, is⟩ <;> cases is
+  | _ => cases user <;> first | (cases opens; done) | (rcases is with is | ⟨_, is⟩ <;> cases is)
+
+/-- **An OPEN on the log of a step is a call that crossed in it** and was answered with the name, and it reads as that call. -/
+theorem open_crossed {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {sackRuns : Nat → Nat} {cookies : Option Cookie.Tag} {done : List LayerEvSettle} (answered : CallsAnswered xs)
+    (above : es.flatMap (formWithSettle fun settled => formWithResolution Msg cfgOf secret tolPpm cfg sackRuns cookies
+        settled).above =
+      tookAbove tcpReadingWithSettle done xs)
+    (up : List.Forall₂ tcpReadingWithSettle.up (ups xs)
+      (es.flatMap (formWithSettle fun settled => formWithResolution Msg cfgOf secret tolPpm cfg sackRuns cookies settled).up))
+    {id t : Nat} {pair opens} {user : UserCall} (inside : ⟨pair, opens, .entry (.user t user)⟩ ∈ subLog id (toHostLog (project es)))
+    (isOpen : (Ev.entry (.user t user) : TcpProtoSpec.Ev Msg).isOpen = true) :
+    ∃ before after c, ∃ data : Slice U8, ∃ nm out,
+      xs = before ++ .above (.call (.inl (c, data))) :: .up (.answer (.inl (.Named nm, out))) :: after ∧ id = tcpNameId nm ∧
+      ((∃ row la lp ra rp, c = .OpenActive row la lp ra rp) ∨ ∃ row port bound, c = .OpenPassive row port bound) ∧
+      tcpReading.above [] (.call (c, data)) = opens.elim (.call id user.toAsk) (.opens · user.toAsk) := by
+  have inside := host_of_open inside isOpen
+  have asks : CallsEv.above (.host (.conn id ⟨pair, opens, .entry (.user t user)⟩) : CallsEv Msg) =
+      [opens.elim (.call id user.toAsk) (.opens · user.toAsk)] := by cases opens <;> rfl
+  have tells : CallsEv.up (.host (.conn id ⟨pair, opens, .entry (.user t user)⟩) : CallsEv Msg) = [.named id] := by
+    cases user <;> first | rfl | cases isOpen
+  obtain ⟨before, ⟨c, data⟩, ⟨x, out⟩, after, rfl, reads, told⟩ :=
+    answer_of_call answered above up (base_of_project inside asks) asks tells
+  obtain ⟨nm, rfl, same⟩ : ∃ nm, x = .Named nm ∧ id = tcpNameId nm := by
+    cases x with
+    | Named nm => injection told with same; exact ⟨nm, rfl, same⟩
+    | Refused _ => rcases told with ⟨_, _, same⟩ | ⟨_, _, _, same⟩ <;> cases same
+    | _ => obtain ⟨_, same⟩ := told; cases same
+  refine ⟨before, after, c, data, nm, out, rfl, same, open_of_read isOpen (data := data) (id := id) ?_, reads⟩
+  cases opens <;> [exact .inl reads; exact .inr ⟨_, reads⟩]
+
+/-- Where no call of the program crossed, the log of the step has no OPEN. -/
+theorem no_open {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {sackRuns : Nat → Nat} {cookies : Option Cookie.Tag} {done : List LayerEvSettle} (none_ : ∀ q, .above (.call (.inl q)) ∉ xs)
+    (above : es.flatMap (formWithSettle fun settled => formWithResolution Msg cfgOf secret tolPpm cfg sackRuns cookies
+        settled).above =
+      tookAbove tcpReadingWithSettle done xs)
+    {id t : Nat} {pair opens} {user : UserCall} (inside : ⟨pair, opens, .entry (.user t user)⟩ ∈ subLog id
+        (toHostLog (project es))) :
+    (Ev.entry (.user t user) : TcpProtoSpec.Ev Msg).isOpen = false := by
+  by_contra isOpen
+  have isOpen := Bool.eq_true_of_not_eq_false isOpen
+  obtain ⟨q, crossed, -⟩ | is := crossed_of_above above (w := opens.elim (.call id user.toAsk) (.opens · user.toAsk))
+    (List.mem_flatMap.mpr ⟨_, host_of_open inside isOpen, by cases opens <;> exact List.mem_singleton_self _⟩)
+  · exact none_ q crossed
+  · cases user <;> cases opens <;> first | (cases isOpen; done) | cases is
 
 /-- An active OPEN on the log of a step is a call from that local address and to that remote
 that crossed in it and was answered with the name. -/
@@ -168,33 +217,11 @@ theorem TcpRel.active_entry_crossed (rel : TcpRel mem laws config key cookieKey 
       xs = before ++ .above (.call (.inl (.OpenActive row la lp ra rp, data))) ::
         .up (.answer (.inl (.Named nm, out))) :: after ∧ id = tcpNameId nm ∧
       here = some (tcpToAddr la) ∧
-      ∀ port remote, opens = some (.active port remote) → remote.address = tcpToAddr ra := by
-  have inside := host_of_open inside rfl
+      ∀ port remote, opens = some (.active port remote) → remote = ⟨tcpToAddr ra, .ofNat rp.val⟩ := by
   obtain ⟨above, up⟩ := crossed rel rel'
-  obtain ⟨ask, asks, isActive⟩ : ∃ ask, CallsEv.above (.host (.conn id ⟨pair, opens, .entry (.user t
-      (.openActive here b r))⟩) : CallsEv Msg) = [ask] ∧
-      (opens = none ∧ ask = .call id (.openActive here b r) ∨ ∃ o, opens = some o ∧ ask = .opens o (.openActive here b r)) := by
-    cases opens with
-    | none => exact ⟨_, rfl, .inl ⟨rfl, rfl⟩⟩
-    | some o => exact ⟨_, rfl, .inr ⟨o, rfl, rfl⟩⟩
-  obtain ⟨before, ⟨c, data⟩, ⟨x, out⟩, after, rfl, reads, told⟩ :=
-    answer_of_call answered above up (base_of_project inside asks) asks rfl
-  have asked : ask = .call id (.openActive here b r) ∨ ∃ o, ask = .opens o (.openActive here b r) :=
-    isActive.imp And.right (Exists.imp fun _ => And.right)
-  obtain ⟨row, la', lp, ra, rp, rfl⟩ := active_of_read (reads ▸ asked)
-  obtain ⟨nm, rfl, same⟩ : ∃ nm, x = .Named nm ∧ id = tcpNameId nm := by
-    cases x with
-    | Named nm => injection told with same; exact ⟨nm, rfl, same⟩
-    | Refused _ => rcases told with ⟨_, _, same⟩ | ⟨_, _, _, same⟩ <;> cases same
-    | _ => obtain ⟨_, same⟩ := told; cases same
-  refine ⟨before, after, row, la', lp, ra, rp, data, nm, out, rfl, same, ?_, fun port remote is => ?_⟩
-  · rcases isActive with ⟨-, is⟩ | ⟨_, -, is⟩
-    · rw [is] at reads; cases reads
-    · rw [is] at reads; cases reads; rfl
-  · subst is
-    rcases isActive with ⟨is, -⟩ | ⟨_, is, rfl⟩
-    · cases is
-    · cases is; cases reads; rfl
+  obtain ⟨before, after, _, data, nm, out, rfl, same, ⟨row, la, lp, ra, rp, rfl⟩ | ⟨_, _, _, rfl⟩, reads⟩ :=
+    open_crossed answered above up inside rfl <;> cases opens <;> cases reads
+  exact ⟨before, after, row, la, lp, ra, rp, data, nm, out, rfl, same, rfl, fun port remote is => by cases is; rfl⟩
 
 theorem TcpRel.active_open_crossed (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ xs)) (answered : CallsAnswered xs)

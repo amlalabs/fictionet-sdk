@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollTcpFallbackPrep
 import StackProofs.Top.Glue.PollReach
 import StackProofs.Top.Glue.PollTcpAfterIdleRetry
 import StackProofs.Top.Glue.PollTurnDispatch
+import StackProofs.Effect.Iface.TurnBack
 import StackProofs.Effect.Tx.PrepareTcpIp
 import StackProofs.Effect.Tx.PrepareTcpEth
 
@@ -66,6 +67,10 @@ theorem tcp_step_nothing_inv {isIp : Bool}
       obtain ⟨rfl, hIdle⟩ := prepare_tcp_ip_none_inv hPrep
       exact ⟨by cases s; rfl, rfl, t1, hIdle, rfl⟩
     | Retry => cases (Prod.mk.inj (Library.ok_inj ran)).1
+    | Local _ =>
+      obtain ⟨⟨_, _, _⟩, turned, ran⟩ := Library.bind_ok_inv ran
+      cases Library.ok_inj ran
+      rcases (StackEffect.Iface.TurnBackTcp.of_run turned).counts with ⟨no, -⟩ | ⟨⟨no, -⟩, -⟩ <;> cases no
     | Emit _ =>
       obtain ⟨⟨_, _, _, _⟩, -, ran⟩ := Library.bind_ok_inv ran
       simp only [Std.uncurry_apply_pair] at ran
@@ -80,6 +85,10 @@ theorem tcp_step_nothing_inv {isIp : Bool}
       obtain ⟨rfl, hIdle⟩ := prepare_tcp_eth_none_inv hPrep
       exact ⟨by cases s; rfl, rfl, t1, hIdle, rfl⟩
     | Retry => cases (Prod.mk.inj (Library.ok_inj ran)).1
+    | Local _ =>
+      obtain ⟨⟨_, _, _⟩, turned, ran⟩ := Library.bind_ok_inv ran
+      cases Library.ok_inj ran
+      rcases (StackEffect.Iface.TurnBackTcp.of_run turned).counts with ⟨no, -⟩ | ⟨⟨no, -⟩, -⟩ <;> cases no
     | Emit _ =>
       obtain ⟨⟨_, _, _, _⟩, -, ran⟩ := Library.bind_ok_inv ran
       simp only [Std.uncurry_apply_pair] at ran

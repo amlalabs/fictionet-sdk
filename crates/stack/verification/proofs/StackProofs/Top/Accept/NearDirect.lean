@@ -81,7 +81,7 @@ theorem near_direct (reached : PublicReached p state m) (ip : s.ip = m.base.ipCf
       have sizes : ∀ e ∈ st.addrs4, e.«prefix».val ≤ 32 := fun e there => Nat.le_of_not_lt fun long =>
         reached.lower.held.context.valid e (shown ▸ there) (.inl long)
       rw [path_v4]
-      exact (direct4_iff s.ip sizes _ _).mpr (.inr (.inr (.inr (.inr (.inr (.inr
-        ⟨cidr, shown ▸ among, own rfl, shares⟩))))))
+      exact (direct4_iff s.ip sizes _ _).mpr (.inr (.inr (.inr (.inr (.inr (.inr (.inr
+        ⟨cidr, shown ▸ among, own rfl, shares⟩)))))))
 
 end StackAccept

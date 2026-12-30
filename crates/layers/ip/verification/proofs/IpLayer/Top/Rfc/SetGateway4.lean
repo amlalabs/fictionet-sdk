@@ -21,8 +21,8 @@ namespace IpLayerTop
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- The owed messages the formal host keeps when the gateway changes go from addresses it held. -/
-theorem revalidated4_owedSource {cfg cfg' : HostConfig} {st : HostPaths}
-    {fs fs' : List StackBoundary.Frame} (kept : Whole.Revalidated4 cfg' st fs fs') :
+theorem revalidated4_owedSource {cfg cfg' : HostConfig} {st : HostPaths} {begun : Bool}
+    {fs fs' : List StackBoundary.Frame} (kept : Whole.Revalidated4 cfg' st begun fs fs') :
     (∀ f ∈ fs, IpLayerOwedSource.OwedSourceHeld cfg f) →
       ∀ f ∈ fs', IpLayerOwedSource.OwedSourceHeld cfg f := by
   induction kept with
@@ -71,7 +71,7 @@ theorem ipRelHosts_set_gateway4
     live.runs.snoc (Whole.hostStepAnyIds4_of_hostStep post.step) (IpLayerId4.IdsStep.kept rfl post.ident4_eq post.clock)
   have host : HostIs hosts q' (hostOf { c with gateway4 := g } e4 e6 g4 g6) :=
     ⟨hostsOf_now configured gw' post.inv.six post.inv.gateway4 post.inv.loopback post.inv.timeout4,
-      by rw [next]; exact revalidated4_owedSource revalidated live.host.owed⟩
+      by rw [next]; exact eachOwed_all revalidated revalidated4_owedSource live.host.owed⟩
   have kept := kept_step
     (xs := [.above (.call (.gateway4 g (learned.map redirect4Fields)))])
     (runs.runs) live.kept

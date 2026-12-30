@@ -108,7 +108,7 @@ structure V4ReassembledWholeRouted
   kind : ev.AtArrival4 := by exact trivial
   kept : Asks4 ev → q'.owed = q.owed ++ owedMadeBy ev := by keeps_owed4
   /-- Its answer goes to a first hop of its own path. -/
-  routed : RoutedOwe4 (hostConfigTaking (hostOf c e4 e6 g4 g6) address) r4 r6 q.paths s.host.now.val (answer4 ev) := by exact .nil
+  routed : RoutedOwe4 (hostOf c e4 e6 g4 g6) address r4 r6 q.paths s.host.now.val (answer4 ev) := by exact .nil
   step : TakenStep (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none) address)
     (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none) ipChoices { q with held := some k } ev q'
   below_nil : (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below ev = []
@@ -418,7 +418,7 @@ theorem v4_reassembled_routed
   let body := wire (slotDataBytes bs s.reasm.data_max.val atIdx.val sl.total.val)
   have hlen_bs : slotBase s.reasm.data_max.val atIdx.val + 128 + sl.total.val ≤ bs.val.length := by
     have hsb : (atIdx.val + 1) * slotBytesNat s.reasm.data_max.val ≤ bs.length :=
-      Nat.le_trans (Nat.mul_le_mul_right _ hat) hsl0.memory_fit
+      Nat.le_trans (Nat.mul_le_mul_right _ hat) (Nat.le_of_add_right_le hsl0.memory_fit)
     have hceil : ceilDiv8 s.reasm.data_max.val = s.reasm.data_max.val / 8 := by unfold ceilDiv8; have := hwf_s.dataMaxAligned; omega
     unfold slotBase slotBytesNat at hsb ⊢; rw [Nat.add_mul, Nat.one_mul, hceil] at hsb; rw [hceil]
     simpa [Slice.length] using (show _ ≤ bs.length by omega)
@@ -533,7 +533,8 @@ theorem v4_reassembled_routed
       refine ⟨q0, List.mem_filter.mpr ⟨hm0, decide_eq_true hkne⟩, ?_⟩
       rw [hdm_m]
       have hblen_i : slotBase s.reasm.data_max.val (i + 1) ≤ bs.val.length := by
-        have := hsl0.memory_fit; simp only [Slice.length] at this; exact Nat.le_trans (Nat.mul_le_mul_right _ hi) this
+        have := hsl0.memory_fit; simp only [Slice.length] at this; exact Nat.le_trans (Nat.mul_le_mul_right _ hi)
+            (Nat.le_of_add_right_le this)
       exact slotMatches_of_mem_eq hwf_s.dataMaxAligned hblen_i hbs_ml (hother_m i hne) hmt0
     · intro k0 q0 hm0; simp only [qrRest, List.mem_filter, decide_eq_true_eq] at hm0
       obtain ⟨i, hi, hilen, hact, hmt0⟩ := hqr_act k0 q0 hm0.1
@@ -541,7 +542,8 @@ theorem v4_reassembled_routed
       refine ⟨i, by rw [hcnt_m]; exact hi, hilen, hne, hact, ?_⟩
       rw [hdm_m]
       have hblen_i : slotBase s.reasm.data_max.val (i + 1) ≤ bs.val.length := by
-        have := hsl0.memory_fit; simp only [Slice.length] at this; exact Nat.le_trans (Nat.mul_le_mul_right _ hi) this
+        have := hsl0.memory_fit; simp only [Slice.length] at this; exact Nat.le_trans (Nat.mul_le_mul_right _ hi)
+            (Nat.le_of_add_right_le this)
       exact slotMatches_of_mem_eq hwf_s.dataMaxAligned hblen_i hbs_ml (hother_m i hne) hmt0
   cases ou with
   | some u =>
@@ -894,8 +896,8 @@ theorem v4_reassembled_routed
                           fun gw is => (selected gw is).imp fun _ best => longest4_set (routes4 ▸ best), answer, by rw [start]; exact moved, by rw [start]; exact keeps6, ?_⟩
                         rw [start]; simp [qrRest, hinv.heldNone]
                       rule := fun _ _ _ _ start =>
-                        ⟨fun _ stored _ => stored.joined (by rw [start]; exact hmem) hk_v4 hfin hreasm_body hfull_eq
-                          (isRedirect4_of_payload hp1v ht5), fun _ _ no => nomatch no⟩
+                        ⟨⟨rfl, rfl, fun _ stored _ => stored.joined (by rw [start]; exact hmem) hk_v4 hfin hreasm_body hfull_eq
+                          (isRedirect4_of_payload hp1v ht5)⟩, fun _ _ no => nomatch no⟩
                       below_nil := rfl, above_nil := rfl, up_nil := rfl, down_nil := rfl
                       time_ok := Or.inr rfl, keepsSix := trivial
                       ids := fun _ _ _ => by rw [hostIds_same idsKept nowKept, ← atTime]; exact ⟨le_rfl, rfl, rfl⟩

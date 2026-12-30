@@ -308,8 +308,8 @@ theorem Stack.configure_fixed_work {im : IpMemory} (self : stackOn! lm im)
         (.Install address false none none)) R)
     (withdrawCost : ∀ link limit, limit.val ≤ 8 →
       Bounded (Stack.configure_loop2 lm.mem addrs6 self.last_now limit link 0#usize) Q)
-    (hCap : ∀ q bytes, (ipMem im).coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref q =
-      ok bytes → ∀ j m, bytes.index_usize j = ok m → m.len.val ≤ N) :
+    (hCap : ∀ a bytes, (ipMem im).coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref a =
+      ok bytes → bytes.length ≤ N) :
     Bounded (Stack.configure lm.mem im.mem self addrs4 len4 addrs6 len6 routing)
       (1 + (address_count.cost + (address_count.cost +
         (153 + (fictionet_layer_ip.Counted.Host.set_now.cost + (fictionet_layer_ip.Counted.takeRedirectCost self.ip.host.v4_len.val

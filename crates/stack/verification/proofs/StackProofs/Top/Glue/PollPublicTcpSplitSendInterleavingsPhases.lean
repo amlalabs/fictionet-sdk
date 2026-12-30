@@ -1,10 +1,8 @@
 import StackProofs.Effect.Ingress.RouteTold
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsPull
-import StackProofs.Top.Glue.PollUdpTcpFrame
+import StackProofs.Top.Glue.InsideTurns
 import StackProofs.Top.Glue.PollEgressPhase
 import StackProofs.Top.Glue.PollReceiveLoop
-import StackProofs.Effect.Tx.SendTcpIp
-import StackProofs.Effect.Tx.SendTcpEth
 
 /-! # What the frames of a poll do to the marks of a room
 
@@ -116,6 +114,16 @@ theorem socketSet_learned_marks {before after : Socks} {lesson}
     fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLearnsTooBig.learned at run
   simp only [Std.bind_ok, Std.uncurry_apply_pair] at run
   split at run <;> (cases (Library.ok_pair_inj run).2; exact ⟨rfl, rfl, rfl, id⟩)
+
+/-- What the sockets hear of a packet moves no mark of a room. -/
+theorem socketSet_heard_marks {before after : Socks} {tick : U64} (run : ReceiveUpperRun (socketUpper tcp udp) tick before after) :
+    TcpRoomMarksSame before.tcp after.tcp := by
+  induction run with
+  | same => exact .refl _
+  | unblock run => exact socketSet_unblocked_marks run
+  | arrive run => exact socketSet_arrive_marks run
+  | learn run => exact socketSet_learned_marks run
+  | trans _ _ first next => exact first.trans next
 
 theorem deliver_ip_packet_marks {i i' : StackDriven.IpState im} {tick p answer} {before after : Socks}
     (run : deliver_ip_packet (socketUpper tcp udp) im.mem i before tick p = ok (answer, i', after)) :
@@ -294,45 +302,9 @@ theorem tcp_step_marks {isIp : Bool} {s s' : ifaceOn! lm im} {ts : time.Instant}
     {set set' : Socks} {went : iface.Went}
     (step : iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp s ts dev set = ok (went, s', dev', set')) :
     TcpRoomMarksSame set.tcp set'.tcp := by
-  unfold iface.egress.InterfaceOf.tcp_step at step
-  cases isIp with
-  | true =>
-    simp only [↓reduceIte] at step
-    obtain ⟨⟨plan, _, _⟩, _, step⟩ := Library.bind_ok_inv step
-    simp only [Std.uncurry_apply_pair] at step
-    cases plan with
-    | None | Retry =>
-      simp only [ok.injEq, Prod.mk.injEq] at step
-      obtain ⟨_, _, _, rfl⟩ := step
-      exact ⟨rfl, rfl, rfl, id⟩
-    | Emit _ =>
-      obtain ⟨⟨sent, _, set1, _⟩, send, step⟩ := Library.bind_ok_inv step
-      simp only [Std.uncurry_apply_pair] at step
-      have first : TcpRoomMarksSame set.tcp set1.tcp := by
-        cases StackEffect.Tx.SendTcpIp.of_run send with
-        | refused _ =>
-          exact ⟨rfl, rfl, rfl, id⟩
-        | sent _ _ _ =>
-          exact ⟨rfl, rfl, rfl, id⟩
-      split at step <;>
-        (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨_, _, _, rfl⟩ := step; exact first)
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at step
-    obtain ⟨⟨plan, _, _⟩, _, step⟩ := Library.bind_ok_inv step
-    simp only [Std.uncurry_apply_pair] at step
-    cases plan with
-    | None | Retry =>
-      simp only [ok.injEq, Prod.mk.injEq] at step
-      obtain ⟨_, _, _, rfl⟩ := step
-      exact ⟨rfl, rfl, rfl, id⟩
-    | Emit _ =>
-      obtain ⟨⟨sent, _, set1, _⟩, send, step⟩ := Library.bind_ok_inv step
-      simp only [Std.uncurry_apply_pair] at step
-      have first : TcpRoomMarksSame set.tcp set1.tcp := by
-        cases StackEffect.Tx.SendTcpEth.of_run send with
-        | refused _ | sent _ _ _ => exact ⟨rfl, rfl, rfl, id⟩
-      split at step <;>
-        (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨_, _, _, rfl⟩ := step; exact first)
+  obtain ⟨_, heard⟩ := tcp_step_sockets step
+  have kept := socketSet_heard_marks heard
+  exact ⟨kept.entries, kept.epoch, kept.given, kept.touched⟩
 
 theorem turn_marks {isIp : Bool} {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
     {set set' : Socks} {tcpDue udpMay changed marked : Bool} {went : iface.Went}
@@ -363,21 +335,13 @@ theorem turn_marks {isIp : Bool} {s s' : ifaceOn! lm im} {ts : time.Instant} {de
     · obtain ⟨_, _, done⟩ := Library.bind_ok_inv done
       obtain rfl := Library.ok_inj done
       exact ⟨rfl, rfl, rfl, fun _ => rfl⟩
-  have udpRun : ∀ {tcpDue' : Bool} {s0 s1 : ifaceOn! lm im} {dev0 dev1 : D} {set0 set1 : Socks}
-      {sent0 sent1 : Bool} {w : iface.Went},
-      UdpTurnRun isIp driver tcp udp ts tcpDue' s0 dev0 set0 sent0 s1 dev1 set1 sent1 w → set1.tcp = set0.tcp := by
-    intro _ _ _ _ _ _ _ _ _ _ walk
-    induction walk with
-    | stop _ step | sentYield step _ => exact udp_step_tcp_eq _ step
-    | sentMore step _ _ ih => exact ih.trans (udp_step_tcp_eq _ step)
   have udpTurn : ∀ {tcpDue' changed0 changed1 : Bool} {s0 s1 : ifaceOn! lm im} {dev0 dev1 : D}
       {set0 set1 : Socks} {w : iface.Went},
       iface.egress.InterfaceOf.udp_turn isIp lm.mem im.mem driver tcp udp s0 ts dev0 set0 tcpDue' changed0 =
         ok (w, s1, dev1, set1, changed1) → TcpRoomMarksSame set0.tcp set1.tcp := by
     intro _ _ _ _ _ _ _ _ _ _ turned
-    obtain ⟨_, walk, _⟩ := udp_turn_to_run turned
-    rw [udpRun walk]
-    exact .refl _
+    exact udp_turn_keeps_tcp (Kept := TcpRoomMarksSame _) (fun heard kept => kept.trans (socketSet_heard_marks heard))
+      turned (.refl _)
   unfold iface.egress.InterfaceOf.turn at run
   obtain ⟨firstTcp, _, run⟩ := Library.bind_ok_inv run
   cases firstTcp with

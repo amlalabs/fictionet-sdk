@@ -56,7 +56,7 @@ def Fld.holds (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
   | .slotsRef, r, ss, _ => mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss
   | .memoryRef, r, _, bs => mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs
   | .countLe, r, ss, _ => r.count.val ≤ ss.length
-  | .memoryFit, r, _, bs => r.count.val * slotBytesNat r.data_max.val ≤ bs.length
+  | .memoryFit, r, _, bs => r.count.val * slotBytesNat r.data_max.val + slotBytesNat r.data_max.val ≤ bs.length
   | .slotWf, r, ss, bs => ∀ (i : Nat) (_ : i < r.count.val) (hl : i < ss.val.length),
       SlotWf r.data_max.val bs i (ss.val[i]'hl)
   | .heldIff, r, ss, _ => ∀ (i : Nat) (_ : i < r.count.val) (hl : i < ss.val.length),

@@ -101,38 +101,4 @@ theorem NativeInterfaceConfigureRun.installed_routes
   rw [addressing, limits]
   exact ⟨v4Len, v6Len, v4Table, v6Table⟩
 
-/-- Ordered owed packet occurrences at the actual public configuration return.
-A refused configuration retains the original queue. An accepted configuration
-carries the real IPv4 intermediate list and the returned IPv6 survivors. -/
-theorem NativeInterfaceConfigureRun.owed
-    {Id : Type} {before after : ifaceOn! lm im} {requested : iface.Addressing}
-    {deferred accepted : Bool} (step : NativeInterfaceConfigureRun before after requested deferred accepted)
-    (laws : MemLaws (ipMem im)) (pending : List (Id × StackBoundary.Frame))
-    (owed : Owes (ipMem im) before.stack.ip.host.icmp (pending.map Prod.snd))
-    (countBound : before.stack.ip.host.icmp.count.val + before.stack.ip.host.icmp.count.val ≤ Usize.max) :
-    ∃ survivors, Owes (ipMem im) after.stack.ip.host.icmp (survivors.map Prod.snd) ∧
-      if accepted then
-        ∃ (stages : NativeStackConfigureStages (clocked before.stack) requested.v4 requested.n4
-            requested.v6 requested.n6 requested.routing after.stack),
-        let afterV4 := nativeOwedSurvivors
-          (nativeObservedHop (ipMem im) stages.gw.kept .V4
-            (core.cmp.impls.OrdU64.max before.stack.last_now stages.gw.kept.now)) pending
-        Owes (ipMem im) stages.gatewaySet.host.icmp (afterV4.map Prod.snd) ∧
-        ((stages.gatewaySet.host.icmp.len = 0#usize ∧ survivors = afterV4) ∨
-          ∃ routed rechecked : StackDifftest.StackHost im,
-            routed.icmp = stages.gatewaySet.host.icmp ∧ routed.icmp.len ≠ 0#usize ∧
-            Host.revalidate_owed (ipMem im) routed before.stack.last_now .V6 = ok rechecked ∧
-            after.stack.ip.host.icmp = rechecked.icmp ∧
-            survivors = nativeOwedSurvivors (nativeObservedHop (ipMem im) routed .V6
-              (core.cmp.impls.OrdU64.max before.stack.last_now routed.now)) afterV4)
-      else survivors = pending := by
-  cases accepted with
-  | false =>
-    have unchanged := (stack_configure_native_refused step.native).1
-    exact ⟨pending, by rw [unchanged]; exact owed, rfl⟩
-  | true =>
-    obtain ⟨stages, survivors, afterV4, afterV6, readback⟩ :=
-      stack_configure_owed_occurrences_of_run laws pending owed countBound step.native
-    exact ⟨survivors, afterV6, stages, afterV4, readback⟩
-
 end StackGlue.Poll

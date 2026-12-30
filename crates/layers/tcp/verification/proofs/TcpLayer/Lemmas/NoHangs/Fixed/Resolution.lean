@@ -32,7 +32,7 @@ theorem HostKept.of_failed (laws : TcpStorageLaws mem) (kept : HostKept mem scop
   obtain rfl := Library.ok_inj (run.symm.trans again)
   have counts := same.trans counted.symm
   refine kept.of_frame ⟨counts, placeTicks_congr counts fun _ _ place _ => ?_, funext fun place => ?_, fun i row' read => ?_⟩
-    (by rw [frame]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, le_rfl⟩)
+    (by rw [frame]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, le_rfl⟩)
   · obtain ⟨row, _, read, -⟩ := laws.rows.1 s.rows place
     refine ⟨row, _, read, (reads place).trans (by rw [read, bind_ok]), ?_⟩
     cases row with

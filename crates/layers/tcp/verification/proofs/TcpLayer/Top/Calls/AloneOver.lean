@@ -23,11 +23,12 @@ structure IsAnswer (x : Rx) : Prop where
   processed : x.d.action = .process
   active : x.d.activeOpen = true
 
-/-- An entry of a connection that hears no more than the answer to its SYN, and that no call closes, gives up or sets
-R2 of. -/
+/-- An entry of a connection that hears no more than soft ICMP errors and the answer to its SYN, and that no call closes, gives up
+or sets R2 of. -/
 def Alone : Entry Message → Prop
   | .received x _ => IsAnswer x
-  | .wire (.received _) | .icmp .. | .optionReset .. | .reclaimed _ => False
+  | .icmp _ e => e.hard = false
+  | .wire (.received _) | .optionReset .. | .reclaimed _ => False
   | .user _ c => c ≠ .close ∧ c ≠ .release ∧ c ≠ .abort ∧ ∀ r2, c ≠ .setR2 r2
   | _ => True
 
@@ -232,11 +233,11 @@ theorem closed_alone {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : 
     exact ((old (by omega) found).1 rfl).elim
   | abort =>
     rcases aborts pre.length t here with
-      ⟨j, inside, _, found⟩ | ⟨j, inside, _, _, _, found, _⟩ | ⟨j, inside, _, _, found, _⟩ | ⟨j, inside, _, found, _⟩ |
+      ⟨j, inside, _, found⟩ | ⟨j, inside, _, _, _, found, _⟩ | ⟨j, inside, _, _, found, hard, _⟩ | ⟨j, inside, _, found, _⟩ |
       ⟨j, inside, _, found⟩ | ⟨j, response, _, _, found, refused⟩ | ⟨_, is, j, _, response, _, _, on, _, two, _⟩
     · exact ((old inside found).2.2.1 rfl).elim
     · exact (old inside found).elim
-    · exact (old inside found).elim
+    · exact absurd hard (Bool.eq_false_iff.mp (old inside found))
     · exact ((old inside found).1 rfl).elim
     · exact (old inside found).elim
     · have := (old (lt_of_inResponse response) found).processed

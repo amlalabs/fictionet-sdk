@@ -1,4 +1,9 @@
 import LinkLayer.Top.SendTo
+import StackProofs.Effect.Iface.Stayed
+import StackProofs.Effect.Tx.PrepareUdpEth
+import StackProofs.Effect.Tx.PrepareUdpIp
+import StackProofs.Effect.Tx.SendUdpEth
+import StackProofs.Effect.Tx.SendUdpIp
 import StackProofs.Top.Glue.PollUdpSentOperationLeaves
 import StackProofs.Top.Glue.PollLowerMatch
 import StackProofs.Top.Glue.PollTxTrace
@@ -76,6 +81,7 @@ theorem udp_ip_step_full_operations
     {set set' : UdpFullSockets TM UM TE UE B G C O U P Rows Addr}
     (step : iface.egress.InterfaceOf.udp_step true lm.mem im.mem driver tcp udp s ts dev set =
       ok (.Full, s', dev', set')) :
+    StackEffect.Iface.UdpStayed tcp udp s set .Full s' set' ∧ dev' = dev ∨
     ∃ (unit : layer.Header (IpSend U32 Unit))
       (header : layer.Header (Frame U32))
       (total : Usize)
@@ -112,6 +118,10 @@ theorem udp_ip_step_full_operations
   simp only [uncurry_apply_pair] at step
   cases offer with
   | None | Retry => cases (Prod.mk.inj (Library.ok_inj step)).1
+  | Local plan =>
+    obtain ⟨⟨_, _, _⟩, turned, step⟩ := Library.bind_ok_inv step
+    cases Library.ok_inj step
+    exact .inl ⟨.of_prepare_ip ranPrepare turned, rfl⟩
   | Emit plan =>
     obtain ⟨⟨sent, s1, set1, dev1⟩, sendRun, step⟩ := Library.bind_ok_inv step
     simp only [uncurry_apply_pair] at step
@@ -123,48 +133,19 @@ theorem udp_ip_step_full_operations
       simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at step
       obtain ⟨-, rfl, rfl, rfl⟩ := step
       have hPrepSave := ranPrepare
-      unfold tx.Stack.prepare_udp_ip at ranPrepare
-      obtain ⟨⟨found, next⟩, udpOffer, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-      simp only [uncurry_apply_pair] at ranPrepare
-      cases found with
-      | none => cases (Prod.mk.inj (Library.ok_inj ranPrepare)).1
-      | some unit =>
-        obtain ⟨answer, fastHeader, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-        cases answer with
-        | Later =>
-          iterate 2 obtain ⟨_, _, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-          cases (Prod.mk.inj (Library.ok_inj ranPrepare)).1
-        | Never _ =>
-          obtain ⟨_, _, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-          cases (Prod.mk.inj (Library.ok_inj ranPrepare)).1
-        | Now header =>
-          obtain ⟨total, size, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-          simp only [ok.injEq, Prod.mk.injEq] at ranPrepare
-          obtain ⟨planEq, rfl, rfl⟩ := ranPrepare
-          cases planEq
-          unfold iface.egress.InterfaceOf.send_udp_ip at sendRun
-          obtain ⟨⟨loan, lentBack⟩, lent, sendRun⟩ := Library.bind_ok_inv sendRun
-          simp only [uncurry_apply_pair] at sendRun
-          cases loan with
-          | some grant =>
-            obtain ⟨⟨_, _, _⟩, _, sendRun⟩ := Library.bind_ok_inv sendRun
-            simp only [uncurry_apply_pair] at sendRun
-            obtain ⟨_, _, sendRun⟩ := Library.bind_ok_inv sendRun
-            cases (Prod.mk.inj (Library.ok_inj sendRun)).1
-          | none =>
-            simp only [ok.injEq, Prod.mk.injEq] at sendRun
-            obtain ⟨-, rfl, rfl, rfl⟩ := sendRun
-            have hUdpLeast := UdpLayerTop.udp_prepare_least udpOffer
-            obtain ⟨hCarried, hIpHdr⟩ := StackGlue.tx_ip_header_now_inv fastHeader
-            have hLeast := (ip_ready_header_state hIpHdr).2
-            have hEnabled := ip_ready_next_hop_enabled hCarried hIpHdr
-            obtain ⟨raw, rawBack, hRec, hTx, hUnavail, hBackEq, hTrace, hOut⟩ :=
-              lent_none_extract lent
-            have hDevEq : lentBack none = rawBack raw := congrFun hBackEq none
-            refine ⟨unit, header, total, next, lentBack, raw, rawBack,
-              udpOffer, hUdpLeast, fastHeader, hCarried, hIpHdr, hLeast, hEnabled,
-              size, hPrepSave, lent, hRec, hTx, hUnavail, hBackEq, hDevEq,
-              hTrace, hOut, rfl, rfl⟩
+      cases StackEffect.Tx.PrepareUdpIp.of_run ranPrepare with
+      | @emit _ unit header total udpOffer fastHeader size =>
+        cases StackEffect.Tx.SendUdpIp.of_run sendRun with
+        | refused lent =>
+          have hUdpLeast := UdpLayerTop.udp_prepare_least udpOffer
+          obtain ⟨hCarried, hIpHdr⟩ := StackGlue.tx_ip_header_now_inv fastHeader
+          have hLeast := (ip_ready_header_state hIpHdr).2
+          have hEnabled := ip_ready_next_hop_enabled hCarried hIpHdr
+          obtain ⟨raw, rawBack, hRec, hTx, hUnavail, hBackEq, hTrace, hOut⟩ := lent_none_extract lent
+          exact .inr ⟨unit, header, total, prepared, _, raw, rawBack,
+            udpOffer, hUdpLeast, fastHeader, hCarried, hIpHdr, hLeast, hEnabled,
+            size, hPrepSave, lent, hRec, hTx, hUnavail, hBackEq, congrFun hBackEq none,
+            hTrace, hOut, rfl, rfl⟩
 
 /-- Exact operation extraction for a native Ethernet `InterfaceOf.udp_step`
 returning `.Full` (zero extra same-tick lower prepare, quiet, Link medium, or
@@ -178,6 +159,7 @@ theorem udp_eth_step_full_operations
     {set set' : UdpFullSockets TM UM TE UE B G C O U P Rows Addr}
     (step : iface.egress.InterfaceOf.udp_step false lm.mem im.mem driver tcp udp s ts dev set =
       ok (.Full, s', dev', set')) :
+    StackEffect.Iface.UdpStayed tcp udp s set .Full s' set' ∧ dev' = dev ∨
     ∃ (unit : layer.Header (IpSend U32 Unit))
       (header : layer.Header (Frame U32))
       (mac : Std.Array U8 6#usize)
@@ -222,6 +204,10 @@ theorem udp_eth_step_full_operations
   simp only [uncurry_apply_pair] at step
   cases offer with
   | None | Retry => cases (Prod.mk.inj (Library.ok_inj step)).1
+  | Local plan =>
+    obtain ⟨⟨_, _, _⟩, turned, step⟩ := Library.bind_ok_inv step
+    cases Library.ok_inj step
+    exact .inl ⟨.of_prepare_eth ranPrepare turned, rfl⟩
   | Emit plan =>
     obtain ⟨⟨sent, s1, set1, dev1⟩, sendRun, step⟩ := Library.bind_ok_inv step
     simp only [uncurry_apply_pair] at step
@@ -233,76 +219,20 @@ theorem udp_eth_step_full_operations
       simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at step
       obtain ⟨-, rfl, rfl, rfl⟩ := step
       have hPrepSave := ranPrepare
-      unfold tx.Stack.prepare_udp_eth at ranPrepare
-      obtain ⟨⟨found, next⟩, udpOffer, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-      simp only [uncurry_apply_pair] at ranPrepare
-      cases found with
-      | none => cases (Prod.mk.inj (Library.ok_inj ranPrepare)).1
-      | some unit =>
-        unfold tx.Stack.prepare_udp_eth_unit at ranPrepare
-        obtain ⟨⟨ipAns, ip1⟩, ipHdrRun, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-        simp only [uncurry_apply_pair] at ranPrepare
-        have hIpEq : ip1 = s.stack.ip := ip_header_eq_self ipHdrRun
-        subst hIpEq
-        cases ipAns with
-        | Later =>
-          iterate 2 obtain ⟨_, _, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-          cases (Prod.mk.inj (Library.ok_inj ranPrepare)).1
-        | Never _ =>
-          obtain ⟨_, _, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-          cases (Prod.mk.inj (Library.ok_inj ranPrepare)).1
-        | Now header =>
-          obtain ⟨⟨stLink, linkNext⟩, sendToRun, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-          simp only [uncurry_apply_pair] at ranPrepare
-          cases stLink with
-          | Later =>
-            obtain ⟨⟨_, _⟩, _, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-            simp only [uncurry_apply_pair] at ranPrepare
-            cases (Prod.mk.inj (Library.ok_inj ranPrepare)).1
-          | Never _ =>
-            iterate 2 obtain ⟨_, _, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-            cases (Prod.mk.inj (Library.ok_inj ranPrepare)).1
-          | Now mac =>
-            obtain ⟨hdrLen, hHdrSum, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-            obtain ⟨total, hTotSum, ranPrepare⟩ := Library.bind_ok_inv ranPrepare
-            let frameLen := if total < MIN_FRAME then MIN_FRAME else total
-            have hPlanAndStaged :
-                plan = ⟨hdrLen, total, frameLen, mac, unit.requested, header.requested⟩ ∧
-                staged = { s.stack with link := linkNext, turn := layer.Turn.Second } ∧
-                prepared = next := by
-              by_cases hPad : total < MIN_FRAME
-              · simp only [hPad, ↓reduceIte, ok.injEq, Prod.mk.injEq] at ranPrepare
-                obtain ⟨hP, hS, hU⟩ := ranPrepare
-                cases hP
-                exact ⟨by simp only [frameLen, hPad, ↓reduceIte], hS.symm, hU.symm⟩
-              · simp only [hPad, ↓reduceIte, ok.injEq, Prod.mk.injEq] at ranPrepare
-                obtain ⟨hP, hS, hU⟩ := ranPrepare
-                cases hP
-                exact ⟨by simp only [frameLen, hPad, ↓reduceIte], hS.symm, hU.symm⟩
-            obtain ⟨rfl, rfl, rfl⟩ := hPlanAndStaged
-            unfold iface.egress.InterfaceOf.send_udp_eth at sendRun
-            obtain ⟨⟨loan, lentBack⟩, lent, sendRun⟩ := Library.bind_ok_inv sendRun
-            simp only [uncurry_apply_pair] at sendRun
-            cases loan with
-            | some grant =>
-              obtain ⟨⟨_, _, _⟩, _, sendRun⟩ := Library.bind_ok_inv sendRun
-              simp only [uncurry_apply_pair] at sendRun
-              obtain ⟨_, _, sendRun⟩ := Library.bind_ok_inv sendRun
-              cases (Prod.mk.inj (Library.ok_inj sendRun)).1
-            | none =>
-              simp only [ok.injEq, Prod.mk.injEq] at sendRun
-              obtain ⟨-, rfl, rfl, rfl⟩ := sendRun
-              have hUdpLeast := UdpLayerTop.udp_prepare_least udpOffer
-              have hLeast := (ip_ready_header_state ipHdrRun).2
-              obtain ⟨linkLen, linkLeast, hPrepHdr, hLinkHdr⟩ := LinkLayerTop.send_to_prepared sendToRun
-              have hLinkFrame := LinkEffect.prepare_header_frame lm.mem _ _ _ _ hPrepHdr
-              obtain ⟨raw, rawBack, hRec, hTx, hUnavail, hBackEq, hTrace, hOut⟩ :=
-                lent_none_extract lent
-              have hDevEq : lentBack none = rawBack raw := congrFun hBackEq none
-              refine ⟨unit, header, mac, linkNext, hdrLen, total, prepared, lentBack, raw, rawBack,
-                linkLen, linkLeast, udpOffer, hUdpLeast, ipHdrRun, hLeast, sendToRun, hPrepHdr,
-                hLinkHdr, hLinkFrame, hHdrSum, hTotSum, hPrepSave, lent, hRec, hTx, hUnavail,
-                hBackEq, hDevEq, hTrace, hOut, rfl, rfl⟩
+      cases StackEffect.Tx.PrepareUdpEth.of_run ranPrepare with
+      | @emit _ unit header _ mac linkNext hdrLen total udpOffer ipHdrRun sendToRun hHdrSum hTotSum =>
+        obtain rfl := ip_header_eq_self ipHdrRun
+        cases StackEffect.Tx.SendUdpEth.of_run sendRun with
+        | refused lent =>
+          have hUdpLeast := UdpLayerTop.udp_prepare_least udpOffer
+          have hLeast := (ip_ready_header_state ipHdrRun).2
+          obtain ⟨linkLen, linkLeast, hPrepHdr, hLinkHdr⟩ := LinkLayerTop.send_to_prepared sendToRun
+          have hLinkFrame := LinkEffect.prepare_header_frame lm.mem _ _ _ _ hPrepHdr
+          obtain ⟨raw, rawBack, hRec, hTx, hUnavail, hBackEq, hTrace, hOut⟩ := lent_none_extract lent
+          exact .inr ⟨unit, header, mac, linkNext, hdrLen, total, prepared, _, raw, rawBack,
+            linkLen, linkLeast, udpOffer, hUdpLeast, ipHdrRun, hLeast, sendToRun, hPrepHdr,
+            hLinkHdr, hLinkFrame, hHdrSum, hTotSum, hPrepSave, lent, hRec, hTx, hUnavail,
+            hBackEq, congrFun hBackEq none, hTrace, hOut, rfl, rfl⟩
 
 /-! ## Section 3: Unified `UdpFullOps`, network-header adapters, bootstrap, and framing -/
 
@@ -314,6 +244,9 @@ inductive UdpFullOps
     (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (isIp : Bool) (s s' : ifaceOn! lm im) (ts : time.Instant) (dev dev' : D)
     (set set' : UdpFullSockets TM UM TE UE B G C O U P Rows Addr) : Prop where
+  /-- The datagram is for the host itself and waits for the next poll. -/
+  | inside (stays : StackEffect.Iface.UdpStayed tcp udp s set .Full s' set') (same : dev' = dev) :
+      UdpFullOps driver tcp udp isIp s s' ts dev dev' set set'
   | bareIp
       (hIsIp : isIp = true)
       (unit : layer.Header (IpSend U32 Unit))
@@ -405,21 +338,23 @@ theorem udp_step_full_operations
     UdpFullOps driver tcp udp isIp s s' ts dev dev' set set' := by
   cases isIp with
   | true =>
-    obtain ⟨unit, header, total, prepared, lentBack, raw, rawBack,
+    obtain ⟨stays, same⟩ | ⟨unit, header, total, prepared, lentBack, raw, rawBack,
       udpOffer, unitLeast, fastHeader, carried, ipHeader, ipLeast, enabled, totalSum,
       nativePrep, lent, receipt, transmit, unavailable, lentBackEq, devWrite, txTrace,
       outcome, stateWrite, socketsWrite⟩ :=
       udp_ip_step_full_operations driver tcp udp step
+    · exact .inside stays same
     exact .bareIp rfl unit header total prepared lentBack raw rawBack
       udpOffer unitLeast fastHeader carried ipHeader ipLeast enabled totalSum
       nativePrep lent receipt transmit unavailable lentBackEq devWrite txTrace
       outcome stateWrite socketsWrite
   | false =>
-    obtain ⟨unit, header, mac, linkNext, hdrLen, total, prepared, lentBack, raw, rawBack,
+    obtain ⟨stays, same⟩ | ⟨unit, header, mac, linkNext, hdrLen, total, prepared, lentBack, raw, rawBack,
       linkLen, linkLeast, udpOffer, unitLeast, ipHeader, ipLeast, sendTo, linkPrepHdr,
       linkHeader, linkFrame, hdrSum, totalSum, nativePrep, lent, receipt, transmit,
       unavailable, lentBackEq, devWrite, txTrace, outcome, stateWrite, socketsWrite⟩ :=
       udp_eth_step_full_operations driver tcp udp step
+    · exact .inside stays same
     exact .ethernet rfl unit header mac linkNext hdrLen total prepared lentBack raw rawBack
       linkLen linkLeast udpOffer unitLeast ipHeader ipLeast sendTo linkPrepHdr
       linkHeader linkFrame hdrSum totalSum nativePrep lent receipt transmit

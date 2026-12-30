@@ -43,11 +43,12 @@ theorem IpEvolvedState.takes4_view {st : IpEvolvedState} {view : IpAdmissionView
   rfl
 
 open IpEvolvedState in
+/-- And the same IPv6 addresses. -/
 theorem IpEvolvedState.takes6_view {st : IpEvolvedState} {view : IpAdmissionView}
     (anyIp : view.config.any_ip = st.anyIp)
     (addresses : st.q.six.held = view.addresses6.held.map cidr6Of)
     (routes : view.tried6 = st.tried6) (address : U128) :
-    (view.holds6 address || st.takes6 view.stored address) = view.sends6 address := by
+    st.takes6 view.stored address = view.takes6 address := by
   have fits (a : U128) : a.val < 256 ^ 16 := by have := u128_lt a; norm_num at *; omega
   have names (router : U128) : (st.q.six.held.any fun held => held.1 == natBytes 16 router.val) =
       view.holds6 router := by
@@ -60,7 +61,7 @@ theorem IpEvolvedState.takes6_view {st : IpEvolvedState} {view : IpAdmissionView
     show (natBytes 16 cidr.address.val == natBytes 16 router.val) = decide (cidr.address = router)
     rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_eq]
     exact key
-  unfold takes6 IpAdmissionView.sends6
+  unfold takes6 IpAdmissionView.takes6
   rw [anyIp, routes]
   simp only [names]
 

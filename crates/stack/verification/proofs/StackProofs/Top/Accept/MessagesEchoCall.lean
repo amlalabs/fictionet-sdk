@@ -73,7 +73,7 @@ theorem echo_call (base : RoutedV4Base c₀ c e4 r4 r6 st)
     cases lost
   have atCall : max (callNow now).val host.now.val = host'.now.val := by rw [same, atTime]
   obtain ⟨_, _, answer⟩ := step_icmp4_facts step
-  rw [hostTaking4, still, hostConfigTaking_none, atCall] at hops
+  rw [still, atCall] at hops
   rw [still, hostConfigTaking_none, from_, ← same] at answer
   have stale : r4 = [] ∨ NoStaleRoute4 (redirOf host') qa.paths := by
     unfold NoStaleRoute4
@@ -94,8 +94,9 @@ theorem echo_call (base : RoutedV4Base c₀ c e4 r4 r6 st)
       omega)
     (fun f member => by
       obtain ⟨-, tos, header⟩ := inv'.owedWire f (List.mem_append_right _ member)
-      exact ⟨tos, header (hops f member).1⟩) with ⟨f, rfl, answers⟩ | ⟨rfl, tos, away⟩
-  · exact .inl ⟨f, rfl, answers, hopBack_of_routed inv' stale plain answers (fun b is => ⟨is.1, by have := is.2.2.1; omega⟩) hops⟩
+      exact ⟨tos, header.four (hops f member).1⟩) with ⟨f, rfl, answers⟩ | ⟨rfl, tos, away⟩
+  · exact .inl ⟨f, rfl, answers, hopBack_of_routed inv' stale plain answers (fun b is => ⟨is.1, by have := is.2.2.1; omega⟩)
+      (by have hop := (hops f (.head _)).2.2; rwa [hostConfigTaking_none] at hop)⟩
   · refine .inr ⟨List.append_nil _, tos, Option.eq_none_iff_forall_ne_some.mpr fun hop is => away ?_⟩
     exact ((firstHop_back inv' stale plain tos).1).mpr ⟨hop, is⟩
 

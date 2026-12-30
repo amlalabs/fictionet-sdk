@@ -83,7 +83,7 @@ def RoutedFld.holds (f : RoutedFld)
       RoutedRedirect c e4 r4 s.host.redirect4_src s.host.redirect4_dst s.host.redirect4_gw s.host.redirect4_router
   | .routeCache => RoutedCache c e6 r4 r6 s.host
   | .reasm => ∃ cfg : HostConfig, IpLayerReassemble.ReasmInv mem cfg s.reasm q.reasm
-  | .owedWire => ∀ f ∈ q.owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ (byteAt f.bytes 0 / 16 = 4 → OwedHeader4 f.bytes)
+  | .owedWire => ∀ f ∈ q.owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ OwedHeader f.bytes
   | .paths => RoutedPaths c (redirOf s.host) s.host.redirect4_router q.paths
   | .routes4Take => ∃ rows, mem.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref s.host.routes4 = ok rows ∧
       s.host.routes4_len.val ≤ rows.length ∧
@@ -325,7 +325,7 @@ theorem RoutedInv.owing (h : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
     (limit4 : o.2.1.tokens.val ≤ 10)
     {fragmented : List (Nat × BitVec 128 × BitVec 128 × BitVec 32 × Bytes)}
     (counts : IpLayerId6.Counts6 o.2.2.2.2 fragmented)
-    (wire : ∀ f ∈ frames, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ (byteAt f.bytes 0 / 16 = 4 → OwedHeader4 f.bytes)) :
+    (wire : ∀ f ∈ frames, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ OwedHeader f.bytes) :
     RoutedInv mem c e4 e6 r4 r6 g4 g6 { s with host := withOwed s.host o }
       { q with owed := q.owed ++ frames, errors6 := q.errors6 ++ more, sent6Frag := fragmented } :=
   routedInv_frame h [.limit, .limit4, .icmpQueue, .icmpBytes, .icmpStart, .icmpLen, .ident4, .ident6]

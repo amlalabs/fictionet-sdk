@@ -27,7 +27,7 @@ theorem Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release_capacity_work
   (refused : Option (Option Refused)) (N R4 R6 : Nat)
     (hSize : ∀ bytes back, memoryMemoryInst.coreconvertAsMutSelf_ReassemblySliceU8Inst.as_mut
       self.reasm.memory = ok (bytes, back) → bytes.length ≤ N)
-    (h4 : ∀ host t cast p why, Bounded (v4.refused memoryMemoryInst host t cast p why) R4)
+    (h4 : ∀ host t cast own p why, Bounded (v4.refused memoryMemoryInst host t cast own p why) R4)
     (h6 : ∀ host t cast p why, Bounded (v6.refused memoryMemoryInst host t cast p why) R6) :
     Bounded (Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release memoryMemoryInst self now refused)
       (60 + N + self.reasm.count.val + R4 + R6) := by

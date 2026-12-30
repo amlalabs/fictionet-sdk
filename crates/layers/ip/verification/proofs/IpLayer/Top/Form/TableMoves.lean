@@ -86,7 +86,7 @@ theorem IpEvolvedMove.keeps_table {st st' : IpEvolvedState} {ev : IpEvolvedEv}
     | timeout =>
       obtain ⟨_, step, rfl⟩ := move
       exact ⟨Whole.step_six ((Whole.hostStep_iff id).1 step), rfl⟩
-  | configuredOut => obtain ⟨_, _, _, _, _, rfl⟩ := move; exact ⟨rfl, rfl⟩
+  | configuredOut => obtain ⟨_, _, _, _, _, _, rfl⟩ := move; exact ⟨rfl, rfl⟩
   | configuredOutUnsent => obtain ⟨_, _, _, _, rfl⟩ := move; exact ⟨rfl, rfl⟩
   | configuredExpire4 => obtain ⟨_, _, _, _, _, _, rfl⟩ := move; exact ⟨rfl, rfl⟩
 
@@ -114,12 +114,21 @@ theorem IpEvolvedStep.beside {a b a' b' : IpEvolvedState} {ev : IpEvolvedEv} (al
       ((IpEvolvedStep.move first).keeps_table (by simp) (by simp) (by simp))
       (second.keeps_table (by simp) (by simp) (by simp))⟩
 
+/-- What the host does with a datagram for itself leaves the table. -/
+theorem IpEvolvedState.InsideStep.keeps_table {st st' : IpEvolvedState} {now : Nat} {ev : Whole.Ev} {taken : TakenAddress}
+    (step : st.InsideStep c₀ now ev taken st') : TableAlike st' st := by
+  obtain ⟨-, -, -, -, q, _, _, first, ⟨_, step, rfl⟩, -, rfl⟩ := step
+  have same : q.six = st.q.six := by
+    cases ev <;> first | (obtain ⟨rfl, -⟩ := first; rfl) | (obtain ⟨_, _, _, _, _, _, _, rfl, -⟩ := first; rfl)
+  exact ⟨(takenStep_six step).trans same, rfl⟩
+
 theorem RoutedOver.weaker {st st' : IpEvolvedState} {ev : IpNativeRoutedEv} (step : IpNativeRoutedStep c₀ st ev st') :
     RoutedOver (IpEvolvedMove c₀) c₀ st ev st' := by
   cases ev with
   | evolved => exact ⟨step.1.move, step.2⟩
   | orderedExpire4 => exact step
   | routedRedirect4 _ k => cases k <;> exact step
+  | inHost => exact step
 
 theorem RoutedOver.beside {a b a' b' : IpEvolvedState} {ev : IpNativeRoutedEv} (alike : TableAlike a b)
     (first : IpNativeRoutedStep c₀ a ev a')
@@ -146,6 +155,7 @@ theorem RoutedOver.beside {a b a' b' : IpEvolvedState} {ev : IpNativeRoutedEv} (
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := first
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := second
       exact alike
+  | inHost => exact ⟨second, alike.of_kept first.keeps_table second.keeps_table⟩
 
 /-- The runs of the moves, whatever table a report leads to. -/
 abbrev IpNativeRoutedMoves (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)

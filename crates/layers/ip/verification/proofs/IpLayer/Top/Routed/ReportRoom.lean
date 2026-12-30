@@ -34,11 +34,9 @@ theorem RoutedInv.report_room_at_clock (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 
       unfold Host.room_for_error
       rw [ite_eq_left full, settled.run, bind_ok]
     have events : Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
-        (drops.map (Whole.Ev.outTooBig t)) after := by
-      have run := drops_run (S := Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
-        (fun owed => { q with owed }) (Whole.Ev.outTooBig t) left drops fun f member rest => by
-          exact outTooBig_step (q := { q with owed := f :: rest }) rfl (settled.long f member) t
-      rwa [← settled.owed] at run
+        (drops.map (Whole.Ev.outTooBig t)) after :=
+      settled.went.run (fun owed => { q with owed }) (Whole.Ev.outTooBig t) fun f long rest =>
+        outTooBig_step (q := { q with owed := f :: rest }) rfl long t
     have read : decide (host.icmp.len < host.icmp.count) = decide (after.messages < after.ring) := by
       have counts := settled.inv.ringFrozen
       have length := settled.inv.messages
@@ -49,7 +47,7 @@ theorem RoutedInv.report_room_at_clock (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 
       UScalar.eq_of_val_eq (settled.inv.icmpSizeData.trans inv.icmpSizeData.symm)
     refine ⟨host.icmp, after, drops, decide (host.icmp.len < host.icmp.count), ?_⟩
     rw [← frame]
-    refine ⟨run, settled.rest, ?_, rfl, settled.owed, read, settled.count, size, settled.inv.owed, events, ?_⟩
+    refine ⟨run, settled.rest, ?_, rfl, settled.went, read, settled.count, size, settled.inv.owed, events, ?_⟩
     · rw [same]
       split
       · rfl
@@ -62,7 +60,7 @@ theorem RoutedInv.report_room_at_clock (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 
         ok (decide (s.host.icmp.len < s.host.icmp.count), s.host) := by
       unfold Host.room_for_error
       rw [ite_eq_right full, bind_ok]
-    refine ⟨s.host.icmp, q, [], _, run, rfl, rfl, by cases q; rfl, rfl, ?_, rfl, rfl, inv.owed,
+    refine ⟨s.host.icmp, q, [], _, run, rfl, rfl, by cases q; rfl, .nil, ?_, rfl, rfl, inv.owed,
       .nil rfl, fun _ => rfl⟩
     rw [inv.ringFrozen, inv.messages]
     rfl
@@ -87,9 +85,7 @@ theorem _root_.IpLayerFrontFitting.ReportPrefix.room_made
     change ring' = ring at same
     have suffix := kept.owed.unique (same.symm ▸ read.owes)
     change rest = left.owed at suffix
-    have order := fit.owed.symm.trans read.ordered
-    rw [suffix] at order
-    obtain rfl := List.append_cancel_right order
+    obtain rfl := (suffix ▸ fit.went).same_goes read.went
     simpa only [suffix] using fit.frame False.elim
 
 end IpLayerTop

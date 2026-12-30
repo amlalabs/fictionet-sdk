@@ -1,5 +1,8 @@
+import IpLayer.Top.Wrap
 import IpLayer.Top.Join.Retries
+import IpLayer.Top.LocalCall
 import IpLayer.Top.Rfc.NoticeDone
+import IpLayer.Top.Routed.HeadReady
 import StackProofs.Top.Glue.IpWrapReading
 import StackProofs.Top.Glue.PollNativeRoute6OperativeWrap
 import StackProofs.Top.Glue.PollEntryIpNativeHeaderRefusalsV6
@@ -34,6 +37,10 @@ structure IpEgressClockReadyAt (tick : U64) (s : StackDriven.IpState im) : Prop 
   ceiling : s.host.now.val ≤ callTime tick
   settled : HasRoutes s → s.host.now.val = callTime tick
   fresh : IpSendLast6Fresh (triedRoutes6 s) s
+
+/-- IP is ready for a turn of the transports: at the tick, and a report that it makes now finds its place without a drop. -/
+structure IpTurnReadyAt (tick : U64) (s : StackDriven.IpState im) : Prop extends IpEgressClockReadyAt tick s where
+  head : HeadReady (ipMem im) (callTime tick) s.host
 
 theorem IpPollClockReady.toIpEgressClockReadyAt {stack : stackOn! lm im} (h : IpPollClockReady stack) :
     IpEgressClockReadyAt stack.last_now stack.ip :=
@@ -82,6 +89,29 @@ theorem IpEgressClockReadyAt.of_wrap {tick : U64} {s next : StackDriven.IpState 
   · intro nonempty
     exact (ipNative_wrap_preserves_last6Fresh_at_poll_clock
       (h.settled (.of_routes6 (routes.has_routes6 nonempty))).symm h.fresh ran).2.2 nonempty
+
+/-- A call for a packet that stays inside the host keeps IP ready, whatever it writes beside the host. -/
+theorem IpEgressClockReadyAt.of_local {tick : U64} {ip : StackDriven.IpState im} (h : IpEgressClockReadyAt tick ip)
+    (bounded : tick.val < U64.max) {host memory} (call : LocalCall (ipMem im) tick ip.host host) :
+    IpEgressClockReadyAt tick { ip with host, reasm := { ip.reasm with memory } } := by
+  have same := callTime_eq_val_of_lt_max bounded
+  have most := h.ceiling
+  obtain ⟨_, _, _, run⟩ | rests := call.wraps_or_rests
+  · have ready := h.of_wrap bounded (IpLayerTop.wrap_iff.mpr ⟨_, rfl, run⟩)
+    exact ⟨ready.ceiling, ready.settled, ready.fresh⟩
+  · have late := rests.late
+    have routes : SameSettled ip { ip with host, reasm := { ip.reasm with memory } } :=
+      .of (IpLayerTop.local_reads StackDriven.ipMem_laws call)
+    have stands (live : HasRoutes ip) : host.now = ip.host.now :=
+      UScalar.eq_of_val_eq (by have := h.settled live; have := rests.clock; omega)
+    refine ⟨by dsimp only; omega, fun live => ?_, fun nonempty => ?_⟩
+    · have was : HasRoutes ip := .of_lens routes.routeLens.1 routes.routeLens.2 live
+      exact (congrArg (·.val) (stands was)).trans (h.settled was)
+    · replace nonempty := routes.has_routes6 nonempty
+      refine rests.last6.elim (fun ⟨last, until_⟩ => ?_) .inl
+      dsimp only
+      rw [last, until_, stands (.of_routes6 nonempty)]
+      exact h.fresh nonempty
 
 theorem IpEgressClockReadyAt.of_want {tick : U64} {s next : StackDriven.IpState im}
     {rq : IpSend U32 Unit} (h : IpEgressClockReadyAt tick s)
@@ -267,7 +297,7 @@ theorem IpEgressClockReadyAt.of_refused {tick : U64} {s next : StackDriven.IpSta
           (by rw [Machines.callNow_val]; exact Nat.min_le_left _ _)) answered
       · obtain ⟨_, answered, ran⟩ := Library.bind_ok_inv ran
         cases Library.ok_inj ran
-        exact owed_only_keeps_clock_cache (IpLayerTop.v4_refused_owed (ipMem im) s.host s.host.now d.link d.packet which
+        exact owed_only_keeps_clock_cache (IpLayerTop.v4_refused_owed (ipMem im) s.host s.host.now d.link false d.packet which
           (by rw [Machines.callNow_val]; exact Nat.min_le_left _ _)) answered
   exact h.of_kept routes (same.symm ▸ ip_refused_clock_le ran (same ▸ h.ceiling) le_rfl) clockCache
 
@@ -302,7 +332,7 @@ theorem IpEgressClockReadyAt.of_release {tick : U64} {s next : StackDriven.IpSta
           | V4 =>
             simp only [version] at host
             exact owed_only_keeps_clock_cache
-              (IpLayerTop.v4_refused_owed (ipMem im) s.host s.host.now slot.cast unit which
+              (IpLayerTop.v4_refused_owed (ipMem im) s.host s.host.now slot.cast false unit which
                 (by rw [Machines.callNow_val]; exact Nat.min_le_left _ _)) host
           | V6 =>
             simp only [version] at host
@@ -315,6 +345,7 @@ theorem IpEgressClockReadyAt.of_release {tick : U64} {s next : StackDriven.IpSta
 #print axioms IpPollClockReady.toIpEgressClockReadyAt
 #print axioms IpEgressClockReadyAt.of_prepare
 #print axioms IpEgressClockReadyAt.of_wrap
+#print axioms IpEgressClockReadyAt.of_local
 #print axioms IpEgressClockReadyAt.of_want
 #print axioms IpEgressClockReadyAt.of_path_too_big
 #print axioms IpEgressClockReadyAt.of_transport_call

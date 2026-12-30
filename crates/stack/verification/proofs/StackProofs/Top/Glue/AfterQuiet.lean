@@ -41,14 +41,39 @@ private theorem drained {im : IpMemory} {V : Type} {upper : Upper V} {now : U64}
 
 variable {mid : stackOn! p.link p.ip}
 
+/-- What leaves Link, the clock and the routing as they are keeps all of it. -/
+private theorem Settles.of_routing {a b : stackOn! p.link p.ip} (held : Settles mid a) (link : b.link = a.link)
+    (clock : b.last_now = a.last_now) (routed : routing b.ip.host = routing a.ip.host) : Settles mid b where
+  link := by rw [link, clock]; exact held.link
+  hops := held.hops.trans (keeps_routed StackDriven.ipMem_laws routed)
+  six := (congrArg (·.2.2.2.2.2.1) routed).trans held.six
+  clock := clock.trans held.clock
+
 /-- What each part of a phase does. A fact that reads `Settles mid` at every step is walked beside it. -/
-theorem Settles.phase (medium : fictionet_layer_link.Medium) : PhaseKept p medium LowerRest fun s _ => Settles mid s where
+theorem Settles.phase (medium : fictionet_layer_link.Medium) : PhaseKept p medium LowerRest fun s => Settles mid s.ifaceState.stack
+    where
   rest := lower_rest_kept
-  tcp := fun ⟨_, at_, _⟩ _ held ran => (Untold.tcp_step at_.lower.ready ran).settles held
-  udp := fun ⟨_, at_, _⟩ _ held ran => (Untold.udp_step at_.lower.ready ran).settles held
-  table held _ := held
+  tcp := fun ⟨_, at_, turn⟩ _ held ran =>
+    (Untold.tcp_step at_.lower.ready ran).elim (·.settles held) fun ⟨_, stayed⟩ => by
+      obtain ⟨link, -, clock⟩ := stayed.link
+      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, native⟩ :=
+        (public_poll_step_laws p).tcpStep (turn.medium.trans (congrArg _ turn.ready.lowerAt.medium.symm)) ran _ at_ turn.synced
+            turn.ready
+      exact held.of_routing link clock native.routed
+  udp := fun ⟨_, at_, turn⟩ _ held ran =>
+    (Untold.udp_step at_.lower.ready ran).elim (·.settles held) fun ⟨_, stayed⟩ => by
+      obtain ⟨link, -, clock⟩ := stayed.link
+      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, native⟩ :=
+        (public_poll_step_laws p).udpStep (turn.medium.trans (congrArg _ turn.ready.lowerAt.medium.symm)) ran _ at_ turn.synced
+            turn.ready
+      exact held.of_routing link clock native.routed
+  withTcp held _ := held
   lower _ reached held ran := (Untold.lower_step reached ran).settles held
-  expire held ran := (Untold.expire ran).settles held
+  inside := fun ⟨_, at_, synced, _⟩ held settles => by
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, routed, -⟩ := (public_poll_step_laws p).inside settles _ at_ synced
+    obtain ⟨call⟩ := settles
+    exact held.of_routing (by rw [(StackEffect.Tx.SettlesInside.of_due call).beside])
+        (by rw [(StackEffect.Tx.SettlesInside.of_due call).beside]) routed
   pulled held _ := held
 
 /-- The one walk: phases, the turn of the lookups between them, and the pulls. -/
@@ -61,8 +86,7 @@ theorem Settles.carries {medium : fictionet_layer_link.Medium} {isIp : Bool} {no
     obtain ⟨_, _, same, told⟩ := EgressEnd.settle_iface run
     rw [same]
     have ip : routing _ = routing _ := told.elim (congrArg (routing ·.host)) fun told => by rw [unblocked_shape told]
-    exact ⟨held.link, held.hops.trans (keeps_routed StackDriven.ipMem_laws ip), (congrArg (·.2.2.2.2.2.1) ip).trans held.six,
-      held.clock⟩
+    exact held.of_routing rfl rfl ip
   again _ held pulled := by
     obtain ⟨_, _, maintained⟩ := pull_phase_maintained pulled
     obtain ⟨_, _, _, pull, _, ip, clock⟩ := maintenance_now_pulls maintained
@@ -80,7 +104,7 @@ variable {m next : PublicModel p} {seen received quiet rest : List (PublicObserv
 /-- **Where nothing more could go**, Link is in order with nothing due, so what follows can be measured from there. -/
 theorem QuietAt.settles (at_ : QuietAt m next seen begun mid after mb mm received quiet rest) :
     Settles mid.ifaceState.stack mid.ifaceState.stack :=
-  .start at_.reached.lower at_.lower.1 (by simpa using (Bool.or_eq_false_iff.mp at_.owes).2)
+  .start at_.reached.lower at_.lower.1 (by rw [(StackEffect.of_owes_nothing at_.owes).2]; rfl)
 
 /-- **From there to the end of the poll** the clock is the same, IP picks the same next hops, and what waited for a lookup
 waits. -/

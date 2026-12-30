@@ -2,8 +2,8 @@
 module
 public import FictionetLayerIp.Groups.v6_Problem
 import all FictionetLayerIp.Groups.v6_Problem
+public import FictionetLayerIpCounted.v6_Report6
 public import FictionetLayerIpCounted.v6_packet_payload_len_loop
-public import FictionetLayerIpCounted.v6_report
 public import FictionetProtoIpCounted.ipv6_fixed
 public import FictionetProtoIpCounted.ipv6_upper_skipping_ah
 public import CoreProofs.Lemmas.CountedBound

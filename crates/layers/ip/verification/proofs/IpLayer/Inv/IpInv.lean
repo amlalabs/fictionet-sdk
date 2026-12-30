@@ -8,7 +8,7 @@ import IpLayer.Lemmas.Reassemble.ReasmUnitMut
 import IpLayer.Lemmas.Runs
 import IpLayer.Lemmas.Pmtu
 import IpLayer.Lemmas.PmtuHeld
-import IpLayer.Lemmas.Host.IsDirect4
+import IpLayer.Inv.OwedOk
 import IpLayer.Lemmas.Host.NoRoutes
 import IpLayer.Lemmas.Host.RedirStands
 import IpLayer.Inv.Six
@@ -19,7 +19,7 @@ import IpLayer.Inv.Counts6
 `IpInv0` links a translated `Ip` state `s` to the RFC host state `q`
 (`RfcFormIpHost.Whole.State`) on memory `mem` and host configuration
 `(c, e4, e6, g4, g6)`, one fact per field. `IpInv` adds that no reassembly
-slot is held. `OwedFrameOk` (an owed ICMP frame is ready to go) and
+slot is held. `OwedOk` (the owed ICMP frames are ready to go) and
 `PayloadMax` (the host's payload limits) are facts the invariant states.
 
 The frame lemmas are in `Inv/IpInv/Frame.lean`. -/
@@ -33,38 +33,11 @@ namespace IpLayerSend
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
-/-- The header of an ICMPv4 message that the host owes has no options: its first octet is 0x45. A fragment that is not the
-last holds no fewer than the 48 octets of data that every path takes (RFC 791 3.2). -/
-def OwedHeader4 (b : List UInt8) : Prop :=
-  v4Protocol b = 1 → byteAt b 0 = 69 ∧ (v4MF b = true → 48 ≤ (payload4 b).length)
-
-/-- An owed ICMP frame `f` is ready for `Whole.Step.out`: within the host's
-link MTU `c.mtu` (an IPv6 one must also fit its path when it goes, `out`, or is
-dropped, `outTooBig`), with TOS 0,
-carrying an IPv4 datagram, whole or a fragment of one, with no wrong option
-(`Clean4`) and an `OwedHeader4` when IPv4,
-and its next hop is a valid `FirstHop` with `CacheAfterSend` preserving
-`PathsInv c redir` from any `PathsInv c redir` state. -/
-def OwedFrameOk (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
-    (g4 : List U32) (g6 : List U128) (redir : Option (U32 × U32 × U8 × U32))
-    (f : StackBoundary.Frame) : Prop :=
-  let is6 := decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6)
-  let k := if is6 then Whole.key6 f.bytes else Whole.key4 f.bytes
-  f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧
-  (is6 = false → (∃ d, ipv4Meaning f.bytes false true = some d) ∧
-    byteAt f.bytes 0 / 16 = 4 ∧ Clean4 f.bytes ∧ OwedHeader4 f.bytes) ∧
-  ∀ st, PathsInv c redir st → FirstHop (hostOf c e4 e6 g4 g6) st k f.nextHop ∧
-    ∃ st', CacheAfterSend (hostOf c e4 e6 g4 g6) st k f.nextHop st' ∧ PathsInv c redir st'
-
-/-- An owed frame the RFC host may add when it comes to rest without the code: it draws no Identification. -/
+/-- An owed frame the RFC host may add when it comes to rest without the code: it draws no Identification, and it is whole. -/
 def RestFrameOk (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (redir : Option (U32 × U32 × U8 × U32)) (f : StackBoundary.Frame) : Prop :=
-  OwedFrameOk c e4 e6 g4 g6 redir f ∧ ∀ d, Whole.owedDatagram4 ipChoices f = some d → Ipv4Atomic d
-
-theorem OwedFrameOk.header4 {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
-    {redir : Option (U32 × U32 × U8 × U32)} {f : StackBoundary.Frame} (ok : OwedFrameOk c e4 e6 g4 g6 redir f)
-    (version : byteAt f.bytes 0 / 16 = 4) : OwedHeader4 f.bytes :=
-  (ok.2.2.1 (decide_eq_false fun six => by omega)).2.2.2
+  OwedFrameOk c e4 e6 g4 g6 redir f ∧ (∀ d, Whole.owedDatagram4 ipChoices f = some d → Ipv4Atomic d) ∧
+    Whole.laterFragment f = false
 
 /-- The host's payload limits and its IPv6 link MTU: the IPv4 payload limit is the link MTU less
 the 20-octet header; the IPv6 one is the records' IPv6 MTU less the 40-octet header, at most
@@ -167,7 +140,7 @@ structure IpInv0
   icmpCountHalf : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max
   /-- A ring slot holds the reply to every request that reassembly puts together. -/
   icmpSizeData : s.host.icmp.size.val = s.reasm.data_max.val + 40
-  owedOk : ∀ f ∈ q.owed, OwedFrameOk c e4 e6 g4 g6 (redirOf s.host) f
+  owedOk : OwedOk c e4 e6 g4 g6 (redirOf s.host) q.owed
   limit : LimitInv s.host.limit q.errors6
   limit4 : s.host.limit4.tokens.val ≤ 10
   /-- The ICMP limiter's last time is no later than the host clock (every call reads its time

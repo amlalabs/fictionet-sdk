@@ -38,6 +38,7 @@ theorem IpNativeRoutedEv.plainAnswer4_of_end {st : IpEvolvedState} {e : IpNative
   | completeReasmIcmp4 | icmp4 =>
     cases e with
     | evolved e => cases e <;> cases is_ <;> cases named
+    | inHost => cases is_; cases named
     | _ => cases is_
   | _ => trivial
 

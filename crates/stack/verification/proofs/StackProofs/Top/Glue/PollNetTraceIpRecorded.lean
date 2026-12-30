@@ -48,9 +48,9 @@ theorem lowerStepCalls_recorded {s : stackOn! p.link p.ip} {dev : p.D} {calls : 
     · obtain ⟨_, again, _⟩ := all l
       rw [again, bind_ok]; exact made
 
-theorem tcpStepCalls_recorded {s : stackOn! p.link p.ip} {dev : p.D} {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O}
-    {calls : List (IpCallAt p.ip)} (made : tcpStepCalls p.driver p.tcp isIp now s dev host = ok calls) (l : Entries) :
-    tcpStepCalls (recordingDevice p.driver) p.tcp isIp now s (dev, l) host = ok calls := by
+theorem tcpStepCalls_recorded {s : p.Iface} {dev : p.D} {set : p.Sockets}
+    {calls : List (IpCallAt p.ip)} (made : tcpStepCalls p.driver p.tcp p.udp isIp now s dev set = ok calls) (l : Entries) :
+    tcpStepCalls (recordingDevice p.driver) p.tcp p.udp isIp now s (dev, l) set = ok calls := by
   unfold tcpStepCalls at made ⊢
   obtain ⟨⟨offered, _⟩, prepared, made⟩ := Library.bind_ok_inv made
   simp only [uncurry_apply_pair] at made
@@ -85,9 +85,9 @@ theorem tcpStepCalls_recorded {s : stackOn! p.link p.ip} {dev : p.D} {host : fic
         rw [again, bind_ok]; exact made
     | _ => exact made
 
-theorem udpStepCalls_recorded {s : stackOn! p.link p.ip} {dev : p.D} {host : fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr}
-    {calls : List (IpCallAt p.ip)} (made : udpStepCalls p.driver p.udp isIp now s dev host = ok calls) (l : Entries) :
-    udpStepCalls (recordingDevice p.driver) p.udp isIp now s (dev, l) host = ok calls := by
+theorem udpStepCalls_recorded {s : p.Iface} {dev : p.D} {set : p.Sockets}
+    {calls : List (IpCallAt p.ip)} (made : udpStepCalls p.driver p.tcp p.udp isIp now s dev set = ok calls) (l : Entries) :
+    udpStepCalls (recordingDevice p.driver) p.tcp p.udp isIp now s (dev, l) set = ok calls := by
   unfold udpStepCalls at made ⊢
   obtain ⟨⟨offered, _⟩, prepared, made⟩ := Library.bind_ok_inv made
   rw [prepared, bind_ok]
@@ -138,10 +138,10 @@ theorem TcpTurnSteps.recorded {may : Bool} {s : p.State} {steps : List (IpStepMa
     TcpTurnSteps p.recording isIp now may (PublicProfile.withEntries s l) steps := by
   induction made generalizing l with
   | @last s after _ _ ran made ends =>
-    obtain ⟨_, _, _, all⟩ := tcp_step_recorded ran
+    obtain ⟨_, _, _, -, all⟩ := tcp_step_recorded ran
     exact .last (after := PublicProfile.withEntries after _) (all l) (tcpStepCalls_recorded made l) ends
   | @sent s after wake _ _ ran made idle due alone _ ih =>
-    obtain ⟨entries, _, _, all⟩ := tcp_step_recorded ran
+    obtain ⟨entries, _, _, -, all⟩ := tcp_step_recorded ran
     refine .sent (after := PublicProfile.withEntries after (l ++ entries)) (all l) (tcpStepCalls_recorded made l) idle due alone ?_
     have next := ih (l ++ entries)
     by_cases none_ : wake = 0#u64
@@ -153,10 +153,10 @@ theorem UdpTurnSteps.recorded {due : Bool} {s : p.State} {steps : List (IpStepMa
     UdpTurnSteps p.recording isIp now due (PublicProfile.withEntries s l) steps := by
   induction made generalizing l with
   | @last s after _ _ ran made ends =>
-    obtain ⟨_, _, _, all⟩ := udp_step_recorded ran
+    obtain ⟨_, _, _, -, all⟩ := udp_step_recorded ran
     exact .last (after := PublicProfile.withEntries after _) (all l) (udpStepCalls_recorded made l) ends
   | @sent s after _ _ ran made alone _ ih =>
-    obtain ⟨entries, _, _, all⟩ := udp_step_recorded ran
+    obtain ⟨entries, _, _, -, all⟩ := udp_step_recorded ran
     exact .sent (after := PublicProfile.withEntries after (l ++ entries)) (all l) (udpStepCalls_recorded made l) alone
       (ih (l ++ entries))
 
@@ -201,9 +201,9 @@ theorem UntilBlockedSteps.recorded {s : p.State} {before : Bool} {steps : List (
     (made : UntilBlockedSteps p isIp udpEmpty tcpIdle now s before steps) (l : Entries) :
     UntilBlockedSteps p.recording isIp udpEmpty tcpIdle now (PublicProfile.withEntries s l) before steps := by
   cases made with
-  | full drained made ended =>
+  | full drained made =>
     obtain ⟨_, again⟩ := (lower_drain_recorded drained).from l
-    exact .full again (made.recorded l) ended
+    exact .full again (made.recorded l)
   | ready drained made then_ =>
     obtain ⟨after, again⟩ := (lower_drain_recorded drained).from l
     exact .ready again (made.recorded l) (then_.recorded after)
@@ -211,10 +211,10 @@ theorem UntilBlockedSteps.recorded {s : p.State} {before : Bool} {steps : List (
 theorem PhaseSteps.recorded {s : p.State} {before : Bool} {steps : List (IpStepMade p.ip p.TransportTurn)}
     (made : PhaseSteps p isIp udpEmpty tcpIdle now s before steps) (l : Entries) :
     PhaseSteps p.recording isIp udpEmpty tcpIdle now (PublicProfile.withEntries s l) before steps := by
-  obtain ⟨mid, _, _, _, _, _, _, run, first, settled, calls, rfl⟩ := made
+  obtain ⟨settled, mid, _, _, _, _, _, _, ⟨call⟩, run, first, ends, calls, rfl⟩ := made
   obtain ⟨after, again⟩ := (until_blocked_run_recorded run).from l
-  exact ⟨PublicProfile.withEntries mid after, _, _, _, _, _, _, again, first.recorded l,
-    EgressEnd.settle_recorded settled after, calls, rfl⟩
+  exact ⟨_, PublicProfile.withEntries mid after, _, _, _, _, _, _, .mk call, again, first.recorded l,
+    EgressEnd.settle_recorded ends after, calls, rfl⟩
 
 theorem ResumeSteps.recorded {s : p.State} {steps : List (IpStepMade p.ip p.TransportTurn)}
     (made : ResumeSteps p isIp now s steps) (l : Entries) :

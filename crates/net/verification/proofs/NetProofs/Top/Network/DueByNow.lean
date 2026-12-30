@@ -56,7 +56,7 @@ theorem due_by_now {s : Settings} {k : Nat} {m : PublicModel p} {g : Program} {r
   refine ⟨due, n, ?_, same.trans_le (counted_from_now ⟨m, reached⟩ after)⟩
   change iface.InterfaceOf.poll_at p.link.mem p.ip.mem p.tcp p.udp n.iface.core now n.sockets = _ at run
   change fictionet_net.net.Net.poll_at p.tcp p.udp p.link.mem p.ip.mem n now = _
-  rw [poll_at_eq, run, Std.bind_ok]
+  rw [NetCalls.poll_at_eq, run, Std.bind_ok]
   rfl
 
 #print axioms due_by_now

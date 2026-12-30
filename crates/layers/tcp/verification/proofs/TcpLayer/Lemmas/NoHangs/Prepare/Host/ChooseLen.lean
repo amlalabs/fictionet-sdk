@@ -112,7 +112,7 @@ theorem choose_len_silent_le (laws : TcpStorageLaws mem)
     have heff2 : eff.val < seq.FAR.val := by rw [← hclk2]; exact hfar2
     split at h
     · refine (TcpEffect.Tcp.chooseOwing_run h).keeps (P := fun t => nhSilent mem now t ≤ nhSilent mem now s)
-        (fun _ _ _ ahead le => (nhSilent_le_of_ahead ahead).trans le)
+        (fun _ _ _ passed le => (nhSilent_le_of_ahead passed.ahead).trans le)
         (fun t row s3 le rows clock hc3 => ?_) hb2
       have hcnt3 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t.rows = ok n := rows ▸ hcnt2
       have hclkt : t.clock = eff := clock.trans hclk2

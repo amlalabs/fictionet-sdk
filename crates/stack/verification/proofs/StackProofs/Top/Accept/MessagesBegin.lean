@@ -1,6 +1,7 @@
 import StackProofs.Top.Accept.CountsFrom
 import StackProofs.Top.Accept.GivenHeld
 import StackProofs.Top.Accept.MessagesAt
+import StackProofs.Top.Accept.FramesTell
 import StackProofs.Top.Accept.MessagesBrought
 import StackProofs.Top.Accept.RoutesInForce
 
@@ -26,6 +27,7 @@ structure Rested (g : Program) (most : Nat) (state : p.State) (m : PublicModel p
   ring : ∀ q, m.base.ipStart q → 4 ≤ q.ring
   applied : state.ifaceState.changed = false
   given : GivenHeld state.ifaceState.cx g
+  came : ∀ frame, .below frame ∈ m.linkEvents → frame.bytes.val ∈ g.got.map (·.2)
   frames : FramesTell (g.got.map (·.2)) state.ifaceState.stack.ip
   whole : ∀ f ∈ g.got, word f.2 6 % 16384 = 0
   limit : most ≤ state.ifaceState.stack.link.receive_limit.val
@@ -41,7 +43,8 @@ private theorem Rested.answering (rest : Rested g most start m) {timestamp eff :
       (g.got.map (·.2)) [] timed.stack start.sockets := by
   obtain ⟨-, -, ip⟩ := advance_time_fields advance
   have link : timed.stack.link = start.ifaceState.stack.link := by cases maintenanceClock_iff.mp ⟨eff, advance⟩ <;> rfl
-  obtain ⟨errors, brought, -⟩ := rest.frames (List.forall_mem_map.mpr rest.whole)
+  have whole : ∀ b ∈ g.got.map (·.2), word b 6 % 16384 = 0 := List.forall_mem_map.mpr rest.whole
+  obtain ⟨errors, -⟩ := rest.frames whole
   have before := rest.reached.lower
   obtain ⟨addresses, rows, gateway⟩ := before.routes_in_force rest.applied
   rw [routingOf, rest.given.routes] at rows gateway
@@ -61,7 +64,7 @@ private theorem Rested.answering (rest : Rested g most start m) {timestamp eff :
       now := by unfold msOf at clock; omega
       rows := ⟨_, rows, gateway⟩
       redirect := fun r is => by
-        obtain ⟨_, member, to_⟩ := brought.redirect r is
+        obtain ⟨_, member, to_⟩ := PublicReached.redirect_came rest.reached rest.bare rest.came whole is
         obtain ⟨f, inside, rfl⟩ := List.mem_map.mp member
         exact ⟨f, inside, to_⟩ }
 
@@ -85,7 +88,9 @@ theorem Rested.begun (rest : Rested g most start m) {timestamp eff : time.Instan
         ⟨timed, start.dev, set⟩ next := by
     obtain ⟨_, next, _, _, saw, synced, _⟩ := ran
     have base := saw.follows.base.trans seen.follows.base
-    exact ⟨next, saw.there, synced, base ▸ rest.bare, base ▸ rest.ring,
+    exact ⟨next, saw.there, synced, base ▸ rest.bare, base ▸ rest.ring, fun frame there => rest.came frame <|
+        ((seen.follows.came seen.frames ((saw.follows.came saw.frames there).resolve_right fun ⟨_, new, _⟩ => by
+          rw [saw.device.1] at new; cases new)).resolve_right fun ⟨_, new, _⟩ => by rw [seen.device.1] at new; cases new),
       { answering with ports := fun port none_ => (answering.ports port none_).aged p.storage.udpLayer.rows rows.rows }, silent⟩
   cases sync with
   | matched same => exact first (.still there (there.synced_of_settled (.inr same))) (.refl _)

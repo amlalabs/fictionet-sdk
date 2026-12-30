@@ -82,14 +82,15 @@ private theorem swept_tcp_wakes_later {mid : p.State} {m : PublicModel p} {next 
 private theorem loop_tcp_wakes_later {start mid : p.State} {next : p.Sockets} {now : time.Instant}
     {isIp udpEmpty received changed swept : Bool}
     (loop : EgressLoopAnswered p.driver now p.tcp p.udp isIp udpEmpty start mid received changed true)
+    (left : mid.ifaceState.local_turns < iface.egress.LOCAL_TURN_LIMIT)
     (sweep : sockets.upper.SocketSet.end_egress_poll p.tcp p.udp mid.sockets mid.ifaceState.stack.last_now = ok (swept, next))
     (start_ : PublicLoopState p isIp start ∧ TcpDueCovers p start.sockets.tcp start.ifaceState.stack.last_now)
     {wake : U64} (read : tcpHostWake p.tcp next = ok wake) :
     mid.ifaceState.stack.last_now.val < wake.val := by
   have laws := public_poll_step_laws p
   obtain ⟨here, covers⟩ := start_
-  obtain ⟨_, at_, synced, _⟩ := (loop.last_round laws rfl here .nothing fun _ _ => trivial).1
-  exact swept_tcp_wakes_later at_ synced (egress_loop_tcp_rests laws loop rfl here covers) sweep read
+  obtain ⟨_, at_, synced, _⟩ := (loop.last_round laws rfl left here .nothing fun _ _ => trivial).1
+  exact swept_tcp_wakes_later at_ synced (egress_loop_tcp_rests laws loop rfl left here covers) sweep read
 
 private theorem loop_tcp_after {start mid : p.State} {next : p.Sockets} {now : time.Instant}
     {isIp udpEmpty received changed swept noFull : Bool}
@@ -111,10 +112,12 @@ private theorem loop_tcp_after {start mid : p.State} {next : p.Sockets} {now : t
     exact .inr (sweep_tcp_keeps at_ synced (fun rel none_ pull => none_.of_pull rel pull)
         (fun rel none_ settle => none_.of_settle rel settle) sweep (same.symm.trans time) none_).1
 
-/-- The returned TCP table wakes after the clock of a sending poll whose frames were all taken. -/
+/-- The returned TCP table wakes after the clock of a sending poll whose frames were all taken, and which has turns inside the
+host left. -/
 theorem tcp_wake_after_sending_poll {m n : PublicModel p} {call : PublicCall p before after} {step : Step}
     (kept : TcpDueKept before) (reached : PublicReached p before m) (there : PublicReached p after n)
     (run : RunStepOf call step) (sending : sends step.call = true) (took : step.refused = [])
+    (left : after.ifaceState.local_turns < iface.egress.LOCAL_TURN_LIMIT)
     {wake : U64} (read : tcpHostWake p.tcp after.sockets = ok wake) :
     after.ifaceState.stack.last_now.val < wake.val := by
   rw [run.shown.said] at sending
@@ -123,14 +126,14 @@ theorem tcp_wake_after_sending_poll {m n : PublicModel p} {call : PublicCall p b
     obtain ⟨_, _, _, _, _, clear, entry, loop, answered, sweep, same⟩ := answered_loop_after_poll run
     obtain rfl := clear.mp took
     have iface := congrArg (·.ifaceState) same
-    rw [← iface]
-    exact loop_tcp_wakes_later answered sweep (kept.at_loop reached there ran entry loop same) read
+    rw [← iface] at left ⊢
+    exact loop_tcp_wakes_later answered left sweep (kept.at_loop reached there ran entry loop same) read
   | pollEgress _ _ _ ran =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, clear, egress, answered⟩ := answered_loop_after_poll_egress run
     obtain rfl := clear.mp took
     have iface := congrArg (·.ifaceState) egress.final
-    rw [iface]
-    exact loop_tcp_wakes_later answered egress.sweep (kept.at_egress_loop reached there egress) read
+    rw [iface] at left ⊢
+    exact loop_tcp_wakes_later answered left egress.sweep (kept.at_egress_loop reached there egress) read
   | _ => cases sending
 
 /-- **After a poll that sends**, TCP wakes later than the poll, or no connection is over at it. -/

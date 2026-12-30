@@ -20,7 +20,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
   {link : fictionet_interface_packets.LinkCast}
 
 /-- `v6::deliver` of a packet for a transport. -/
-private theorem deliver_transport6 {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
+theorem deliver_transport6 {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
     (upper : header.tail = .Upper protocol offset) (other : protocol ≠ 58#u8) :
     v6.deliver mem host now header link false p =
       if U32.max < header.end.val then ok (fictionet_core.layer.Arrival.Done, host)
@@ -35,7 +35,7 @@ private theorem deliver_transport6 {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   rw [ite_eq_right (show ¬ protocol = v6.ICMP6 by unfold v6.ICMP6 fictionet_proto_ip.ipv6.ICMPV6; exact other)]
 
 /-- `v6::transport` of a packet the host accepts with an address taken in. The datagram is the packet up to its end. -/
-private theorem transport_taking {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
+theorem transport_taking {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     (ok_ : RoutedConfigOk c e4 e6 g4 g6) {taken : TakenAddress} (unicast : ∀ d, taken.v6 = some d → unicastSource6 d = true)
     (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
       ok (.Ok header)) (upper : header.tail = .Upper protocol offset) (other : protocol ≠ 58#u8)
@@ -45,6 +45,7 @@ private theorem transport_taking {c : Config} {e4 : List Cidr4} {e6 : Addresses6
       Recv6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val) (link != .Unicast)
         (.transport protocol.val record) ∧
       ReadUp6 (.Upward (.Transport protocol d)) (.upward (.transport protocol.val record)) ∧
+      (d.link = link ∧ wire d.packet.val = (wire p.val).take (limit6 (wire p.val))) ∧
       destination6 (wire d.packet.val) = destination6 (wire p.val) ∧
       ∃ position, Accepted6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire d.packet.val)
         protocol.val position := by
@@ -66,10 +67,14 @@ private theorem transport_taking {c : Config} {e4 : List Cidr4} {e6 : Addresses6
   have there : destination6 (wire d.packet.val) = destination6 (wire p.val) := by
     unfold destination6
     rw [delivered.packet_eq, IpLayerWireFacts.slice_take _ _ 24 16 (by omega)]
+  have from_ : source6 (wire d.packet.val) = source6 (wire p.val) := by
+    unfold source6
+    rw [delivered.packet_eq, IpLayerWireFacts.slice_take _ _ 8 16 (by omega)]
   have still : Addressed6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire d.packet.val) := by
-    unfold Addressed6 source6 at addressed ⊢
-    rwa [there, delivered.packet_eq, IpLayerWireFacts.slice_take _ _ 8 16 (by omega)]
-  exact ⟨d, record, sent.transport_ok, recv6_withTaken6 (c' := c1) addressed rfl sent.recv, sent.read_up, there, _,
+    unfold Addressed6 at addressed ⊢
+    rwa [there, from_]
+  exact ⟨d, record, sent.transport_ok, recv6_withTaken6 (c' := c1) addressed rfl sent.recv, sent.read_up,
+      ⟨delivered.link_eq, delivered.packet_eq⟩, there, _,
     (accepted6_withTaken6 (c' := c1) still rfl).1 delivered.accepted⟩
 
 /-- **A whole IPv6 packet for a transport arrives, or one with no next header.** It is dropped, or the call hands it up: the
@@ -121,7 +126,7 @@ theorem arrive_transport6 {c₀ : Config} {h : Hosted}
   rw [ite_eq_right long] at called
   have accepted : Accepted6 (hostConfigTaking h.host taken) (wire p.val) protocol.val offset.val :=
     accepted6_taking.mpr ⟨whole, addressed, walked_of_decode decode upper⟩
-  obtain ⟨d, record, run, received, read, kept⟩ := transport_taking (link := if group then .Multicast else .Unicast)
+  obtain ⟨d, record, run, received, read, -, kept⟩ := transport_taking (link := if group then .Multicast else .Unicast)
     at_.inv.cfgOk (fun d named => (names d named).2) decode upper other (by omega) accepted
   rw [run, bind_ok, bind_ok] at called
   have grouped : ((if group then .Multicast else .Unicast : fictionet_interface_packets.LinkCast) != .Unicast) = group := by

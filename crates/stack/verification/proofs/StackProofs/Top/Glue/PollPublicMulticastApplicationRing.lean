@@ -29,15 +29,15 @@ theorem control_append {ip : StackDriven.IpState im} {frames : List StackBoundar
         (hop : fictionet_core.addresses.Address),
         n.val = octets.length → octets.length ≤ ip.host.icmp.size.val →
         IpLayerMulticast.PacketWritten octets place written →
-        Host.Whole.endsMessage ⟨addrOf hop, octets, 0⟩ = true →
+        Host.Whole.endsMessage ⟨addrOf hop, octets, 0⟩ = true → IpLayerTop.HostMessage octets →
         ∃ ring, icmp.Icmp.push (ipMem im) (back (some written)) n hop = ok ring ∧
           Owes (ipMem im) ring (frames ++ [⟨addrOf hop, octets, 0⟩]) ∧
           ring.count = ip.host.icmp.count ∧ ring.size = ip.host.icmp.size := by
   obtain ⟨place, back, post⟩ := slot_push (ipMem im) StackDriven.ipMem_laws ip.host.icmp frames owes half room
-  refine ⟨place, back, post.run, post.slot_length, fun octets written n hop length fits put ends => ?_⟩
+  refine ⟨place, back, post.run, post.slot_length, fun octets written n hop length fits put ends own => ?_⟩
   have front : wire (written.val.take n.val) = octets := by rw [length]; exact put.front
   obtain ⟨ring, pushed⟩ := (post.write_back written (put.length_eq.trans post.slot_length)).push n hop (by omega)
-    (by rwa [front])
+    (by rwa [front]) (by rwa [front])
   exact ⟨ring, pushed.run, front ▸ pushed.owes, pushed.count_eq, pushed.size_eq⟩
 
 end StackGlue.Poll

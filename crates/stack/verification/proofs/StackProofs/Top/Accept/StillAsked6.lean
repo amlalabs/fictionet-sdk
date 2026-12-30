@@ -23,13 +23,13 @@ open StackGlue.Poll StackAcceptJoin
 variable {p : PublicProfile} {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p}
   {g : Program} {r : Records} {t : U64}
 
-theorem still_asked6 (stood : Stood o s n state m g r) (rest : AtRest state t.val) (small : t.val < U64.max)
+theorem still_asked6 (stood : Stood o s n state m g r) (rest : LowerAtRest state t.val) (small : t.val < U64.max)
     (ethernet : state.ifaceState.stack.link.medium = .Ethernet) {hop : U128}
     (asks : StillAsks6 state.ifaceState.stack.link hop state.ifaceState.stack.last_now) :
     NoneAssigned6 state.ifaceState.stack.link ∨ LinkWaits s r (bytes16 hop) ∨ NoRequestYet s r t.val (bytes16 hop) := by
   have reached := stood.with_.reached
   have medium : m.base.medium = .Ethernet := reached.lower.medium.symm.trans ethernet
-  obtain ⟨_, _, wakes, past, -⟩ := rest.lower_layers reached stood.with_.table.ready
+  obtain ⟨_, _, wakes, past, -⟩ := rest.layers reached
   obtain ⟨-, told, -, due⟩ := link_quiet (by rw [stood.link.called.never_deferred]; exact nofun) wakes
     (past.elim (small.trans_eq ·.symm) id)
   obtain ⟨_, early, stage, -⟩ := reached.arp_stage medium

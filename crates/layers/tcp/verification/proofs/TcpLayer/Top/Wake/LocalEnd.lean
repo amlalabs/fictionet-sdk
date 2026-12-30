@@ -168,11 +168,9 @@ private theorem local_end_of_start
     let ⟨_, _, _, _, there⟩ := active_mem active
     passive _ _ _ _ there
   have none_ := noSegments_of_unheard own inside (List.mem_of_getElem? place)
-    (by rw [Uniq.carried_proj_nil (own.1 nm inside) clean place start]; exact fun _ no => nomatch no) passive
-    (fun _ x there r m pair is =>
-      (unnamed (.inr (unicast_of_received rel own there pair is))).elim)
-    c.own.length
-  rwa [List.take_length] at none_
+    (by rw [Uniq.carried_proj_nil (own.1 nm inside) clean place start]; exact fun _ no => nomatch no) c.own.length
+  rw [List.take_length] at none_
+  exact none_ passive fun _ x there r m pair is => (unnamed (.inr (unicast_of_received rel own there pair is))).elim
 
 /-- Any connection log on a record that has a segment or an active OPEN got its local address
 from an active OPEN on its record or from a unicast datagram IP handed up. -/

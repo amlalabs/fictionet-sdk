@@ -68,7 +68,7 @@ theorem ColdWildcardLowerPrepared.front {s mid : stackOn! lm im} {plan : tx.IpOn
   cases prepared with
   | idle | link => cases is
   | @refused _ _ _ _ _ next | @deferred _ _ _ _ _ _ _ next => cases next <;> cases is
-  | ip _ ready => cases is; exact ⟨_, ip_prepare_some_front ready, rfl⟩
+  | ip _ ready => cases is; exact ⟨_, ip_prepare_some_front StackDriven.ipMem_laws ready, rfl⟩
 
 theorem ColdWildcardLowerPrepared.silent {s mid : stackOn! lm im} {plan : Option tx.LowerStep} {lhe : List PollLinkEv}
     {ihe : List IpEv} (prepared : ColdWildcardLowerPrepared s mid plan lhe ihe) :

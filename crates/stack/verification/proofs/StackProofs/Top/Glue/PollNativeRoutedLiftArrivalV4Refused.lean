@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollAnyIpV4Arrival
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4Suffix
 import StackProofs.Top.Glue.PollNativeHanded4
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4GatherHeld
@@ -126,14 +127,14 @@ theorem routed_v4_refused_datagram
     · exact tickIds
     · exact .refl _
   obtain ⟨pre, dropped, dropObs⟩ := RoutedV4Suffix.drops (st := { st with q := q }) (t := eff.val)
-    host refused.room.owed refused.room.long dropIds (by intro empty; simp [after, empty])
+    host refused.room.went dropIds (by intro empty; simp [after, empty])
     (by intro nonempty; simp [after, nonempty, ticked, hostIds])
   rw [← refused.retained] at dropped
   have one := dropped.append (RoutedV4Suffix.at_clock (st := { st with q := left }) (t := eff.val) native
     (arrivalEv4_ids _ _ _ ((refused.ids.after handIds).of_key base.idKey)) clock
     (arrivalEv4_preservesSix ordinary _ _ _) (reads4.2.2.2.2.trans rfl))
   have paths : left.paths = q.paths := by rw [refused.retained]
-  obtain ⟨tail, q', suffix, tailObs, ready', aging⟩ := RoutedV4Suffix.close (s' := s') (base.at_state q) one refused.inv
+  obtain ⟨tail, q', suffix, tailObs, ready', aging, -⟩ := RoutedV4Suffix.close (s' := s') (base.at_state q) one refused.inv
     (by rw [refused.retained]; exact ready.v6_entries) (by rw [paths, refused.redirect]; exact ready.noStale)
     (by rw [paths]; exact ready.clean6) (Or.inr clock)
   refine ⟨s', pre ++ [ev] ++ tail, q',

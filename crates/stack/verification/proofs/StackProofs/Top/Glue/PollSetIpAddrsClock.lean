@@ -18,6 +18,17 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
+/-- Taking the list leaves the interface's clock. -/
+theorem give_ip_addrs_now {im : IpMemory} {before given : ifaceOn! lm im} {cidrs : Slice fictionet_core.addresses.Cidr}
+    {answer : Bool}
+    (gives : iface.InterfaceOf.give_ip_addrs lm.mem im.mem before cidrs = ok (answer, given)) : given.now = before.now := by
+  rcases set_ip_addrs_run gives with
+    ⟨-, rfl⟩ | ⟨-, _, configured⟩ | ⟨-, _, _, _, configured, -, rfl⟩ | ⟨-, -, _, rfl⟩
+  · rfl
+  · exact StackEffect.iface_configure_keeps_now configured
+  · exact (StackEffect.iface_configure_keeps_now configured :)
+  · rfl
+
 /-- **`set_ip_addrs`** leaves the interface's clock. -/
 theorem set_ip_addrs_now {im : IpMemory} {TM UM TE UE B G C O U P Rows Addr : Type}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
@@ -31,13 +42,7 @@ theorem set_ip_addrs_now {im : IpMemory} {TM UM TE UE B G C O U P Rows Addr : Ty
     · obtain ⟨_, _, -, pull⟩ := tell_ip_addrs_ran tells
       obtain ⟨_, _, _, _, _, calls⟩ := pull_phase_calls pull
       rw [calls.returned]
-  refine heard.trans ?_
-  rcases set_ip_addrs_run gives with
-    ⟨-, rfl⟩ | ⟨-, _, configured⟩ | ⟨-, _, _, _, configured, -, rfl⟩ | ⟨-, -, _, rfl⟩
-  · rfl
-  · exact StackEffect.iface_configure_keeps_now configured
-  · exact (StackEffect.iface_configure_keeps_now configured :)
-  · rfl
+  exact heard.trans (give_ip_addrs_now gives)
 
 /-- Taking the list leaves the stack's. -/
 theorem PublicReached.give_ip_addrs_clock {p : PublicProfile} {before : p.State} {m : PublicModel p}
@@ -54,6 +59,7 @@ theorem PublicReached.give_ip_addrs_clock {p : PublicProfile} {before : p.State}
     rw [← fields.clock]
     split <;> rfl
 
+#print axioms give_ip_addrs_now
 #print axioms set_ip_addrs_now
 #print axioms PublicReached.give_ip_addrs_clock
 

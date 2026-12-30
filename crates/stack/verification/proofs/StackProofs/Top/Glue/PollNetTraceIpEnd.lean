@@ -24,6 +24,7 @@ def EgressEnd.ipCalls (udp : sockets.UdpMemory UM UE U P Rows Addr)
   let goes ← match ended with
     | .full => ok false
     | .again => ok true
+    | .spent => StackEffect.goesOn udp s.ifaceState.stack s.sockets.udp.udp false
     | .quiet asked => StackEffect.goesOn udp s.ifaceState.stack s.sockets.udp.udp asked
   if goes = false ∧ s.ifaceState.stack.lookups = .PutOff then
     let ip ← (StackDriven.ipTakes im).LayerInst.unblocked s.ifaceState.stack.ip
@@ -39,37 +40,55 @@ theorem EgressEnd.ipCalls_told {ended : EgressEnd} {calls : List (IpCallAt im)} 
     exact .inr ⟨ip, (Library.ok_inj made).symm⟩
   · exact .inl (Library.ok_inj made).symm
 
+private theorem told_calls {lookups : Lookups} {stack : stackOn! lm im} {set}
+    (took : Stack.link_took lm.mem im.mem (sockets.SocketSet.Insts.Fictionet_stackUpper tcp udp)
+      { s.ifaceState.stack with lookups } s.sockets = ok (stack, set)) :
+    ∃ calls, (do
+      let ip ← (StackDriven.ipTakes im).LayerInst.unblocked s.ifaceState.stack.ip
+      ok [⟨.unblocked, s.ifaceState.stack.last_now, s.ifaceState.stack.ip, ip⟩] : Result (List (IpCallAt im))) =
+        ok calls ∧ IpCallsRan calls s.ifaceState.stack.ip stack.ip := by
+  obtain ⟨ip, heard, _, rfl⟩ := StackEffect.link_took_ran took
+  have heard : (StackDriven.ipTakes im).LayerInst.unblocked s.ifaceState.stack.ip = ok ip := heard
+  exact ⟨_, by rw [heard, Std.bind_ok], .one (.unblocked heard)⟩
+
+private theorem quiet_calls {asked marked : Bool} {answer : Bool × Bool}
+    (run : (EgressEnd.quiet asked).settle tcp udp s marked = ok (answer, out)) :
+    ∃ calls, (EgressEnd.quiet asked).ipCalls udp s = ok calls ∧
+      IpCallsRan calls s.ifaceState.stack.ip out.ifaceState.stack.ip := by
+  obtain ⟨⟨_, _, _⟩, ran, run⟩ := Library.bind_ok_inv run
+  cases Library.ok_inj run
+  obtain ⟨on, -, rfl, rfl⟩ | ⟨on, off, _, took, -, rfl⟩ | ⟨on, off, -, rfl, rfl⟩ := StackEffect.quiet_ran ran
+  · exact ⟨[], by simp [EgressEnd.ipCalls, on], .none _⟩
+  · simpa [EgressEnd.ipCalls, on, off] using told_calls took
+  · exact ⟨[], by simp [EgressEnd.ipCalls, on, off], .none _⟩
+
+private theorem full_calls {marked : Bool} {answer : Bool × Bool}
+    (run : EgressEnd.full.settle tcp udp s marked = ok (answer, out)) :
+    ∃ calls, EgressEnd.full.ipCalls udp s = ok calls ∧
+      IpCallsRan calls s.ifaceState.stack.ip out.ifaceState.stack.ip := by
+  obtain ⟨⟨_, _, _⟩, ran, run⟩ := Library.bind_ok_inv run
+  cases Library.ok_inj run
+  rw [StackEffect.full_eq] at ran
+  obtain ⟨⟨stack, _⟩, took, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
+  cases Library.ok_inj ran
+  split at took
+  · rename_i off; simpa [EgressEnd.ipCalls, off] using told_calls took
+  · rename_i on; cases Library.ok_inj took; exact ⟨[], by simp [EgressEnd.ipCalls, on], .none _⟩
+
 theorem EgressEnd.settle_calls {ended : EgressEnd} {marked : Bool} {answer : Bool × Bool}
     (run : ended.settle tcp udp s marked = ok (answer, out)) :
     ∃ calls, ended.ipCalls udp s = ok calls ∧ IpCallsRan calls s.ifaceState.stack.ip out.ifaceState.stack.ip := by
-  have told {lookups : Lookups} {stack : stackOn! lm im} {set}
-      (took : Stack.link_took lm.mem im.mem (sockets.SocketSet.Insts.Fictionet_stackUpper tcp udp)
-        { s.ifaceState.stack with lookups } s.sockets = ok (stack, set)) :
-      ∃ calls, (do
-        let ip ← (StackDriven.ipTakes im).LayerInst.unblocked s.ifaceState.stack.ip
-        ok [⟨.unblocked, s.ifaceState.stack.last_now, s.ifaceState.stack.ip, ip⟩] : Result (List (IpCallAt im))) =
-          ok calls ∧ IpCallsRan calls s.ifaceState.stack.ip stack.ip := by
-    obtain ⟨ip, heard, _, rfl⟩ := StackEffect.link_took_ran took
-    have heard : (StackDriven.ipTakes im).LayerInst.unblocked s.ifaceState.stack.ip = ok ip := heard
-    exact ⟨_, by rw [heard, Std.bind_ok], .one (.unblocked heard)⟩
   cases ended with
   | again => cases Library.ok_inj run; exact ⟨[], by simp [ipCalls], .none _⟩
-  | quiet asked =>
-    obtain ⟨⟨_, _, _⟩, ran, run⟩ := Library.bind_ok_inv run
-    cases Library.ok_inj run
-    obtain ⟨on, -, rfl, rfl⟩ | ⟨on, off, _, took, -, rfl⟩ | ⟨on, off, -, rfl, rfl⟩ := StackEffect.quiet_ran ran
-    · exact ⟨[], by simp [ipCalls, on], .none _⟩
-    · simpa [ipCalls, on, off] using told took
-    · exact ⟨[], by simp [ipCalls, on, off], .none _⟩
-  | full =>
-    obtain ⟨⟨_, _, _⟩, ran, run⟩ := Library.bind_ok_inv run
-    cases Library.ok_inj run
-    rw [StackEffect.full_eq] at ran
-    obtain ⟨⟨stack, _⟩, took, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
-    cases Library.ok_inj ran
-    split at took
-    · rename_i off; simpa [ipCalls, off] using told took
-    · rename_i on; cases Library.ok_inj took; exact ⟨[], by simp [ipCalls, on], .none _⟩
+  | quiet => exact quiet_calls run
+  | full => exact full_calls run
+  | spent =>
+    obtain ⟨-, goes⟩ | ⟨_, _, stops, run⟩ := spent_ran run
+    · exact quiet_calls goes
+    obtain ⟨off, on, rfl⟩ := quiet_stops stops
+    obtain ⟨calls, listed, ran⟩ := full_calls run
+    obtain rfl : calls = [] := by simpa [ipCalls] using listed.symm
+    exact ⟨[], by simp [ipCalls, off, on], ran⟩
 
 end StackGlue.Poll

@@ -2,18 +2,14 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetCore.Groups.addresses_Address_v6
 public import FictionetCore.Groups.layer_Header
 public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetInterfacePackets.Groups.Frame
 public import FictionetLayerIp.Groups.Df
-public import FictionetLayerIp.Groups.initialization6
 public import FictionetLayerIp.Groups.Acquiring
-public import FictionetLayerIp.Groups.v6_Host_any_ip_ours6
-public import FictionetLayerIp.Groups.Host_holds6_loop
 public import FictionetLayerIp.Groups.Host_next_hop6
-public import FictionetLayerIp.Groups.Host_testing6_loop
+public import FictionetLayerIp.Groups.Host_check_send6
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -51,106 +47,14 @@ def Host.route6_for
     (fictionet_core.layer.Sending (fictionet_interface_packets.Frame Std.U32)
     fictionet_interface_datagrams.SendRefusal))
   := do
-  match send.source with
-  | fictionet_core.addresses.Address.V4 _ =>
-    ok (core.result.Result.Err (fictionet_core.layer.Sending.Never
-      fictionet_interface_datagrams.SendRefusal.Arguments))
-  | fictionet_core.addresses.Address.V6 s =>
-    let b ←
-      match send.protocol with
-      | 0#uscalar => ok true
-      | 43#uscalar => ok true
-      | 44#uscalar => ok true
-      | 46#uscalar => ok true
-      | 50#uscalar => ok true
-      | 51#uscalar => ok true
-      | 59#uscalar => ok true
-      | 60#uscalar => ok true
-      | _ => ok false
-    if b
-    then
-      ok (core.result.Result.Err (fictionet_core.layer.Sending.Never
-        fictionet_interface_datagrams.SendRefusal.Arguments))
-    else
-      let i ← destination >>> 112#i32
-      let i1 ← lift (UScalar.cast .U8 i)
-      let scope ← lift (i1 &&& 15#u8)
-      let i2 ← destination >>> 120#i32
-      if ((destination = 0#u128) || (destination = 1#u128)) || ((i2 = 255#u128)
-        && ((scope = 0#u8) || ((scope = 1#u8) && (¬ self.config.loopback))))
-      then
-        ok (core.result.Result.Err (fictionet_core.layer.Sending.Never
-          fictionet_interface_datagrams.SendRefusal.Arguments))
-      else
-        let source ← lift (core.num.U128.from_be_bytes s)
-        let i3 ← source >>> 120#i32
-        if (source = 1#u128) || (i3 = 255#u128)
-        then
-          ok (core.result.Result.Err (fictionet_core.layer.Sending.Never
-            fictionet_interface_datagrams.SendRefusal.Arguments))
-        else
-          if source = 0#u128
-          then
-            let b1 ← initialization6 { send with options := () } destination
-            if b1
-            then
-              let o ← Host.next_hop6 memoryMemoryInst self destination
-              ok (core.result.Result.Ok o)
-            else
-              ok (core.result.Result.Err (fictionet_core.layer.Sending.Never
-                fictionet_interface_datagrams.SendRefusal.Arguments))
-          else
-            let (i4, i5, o) := self.last6
-            match o with
-            | none =>
-              let b1 ← Host.holds6 memoryMemoryInst self source
-              if b1
-              then
-                let o1 ← Host.next_hop6 memoryMemoryInst self destination
-                ok (core.result.Result.Ok o1)
-              else
-                let b2 ← v6.Host.any_ip_ours6 memoryMemoryInst self source
-                if b2
-                then
-                  let o1 ← Host.next_hop6 memoryMemoryInst self destination
-                  ok (core.result.Result.Ok o1)
-                else
-                  let b3 ← Host.testing6 memoryMemoryInst self source
-                  if b3
-                  then
-                    ok (core.result.Result.Err
-                      fictionet_core.layer.Sending.Later)
-                  else
-                    ok (core.result.Result.Err
-                      (fictionet_core.layer.Sending.Never
-                      fictionet_interface_datagrams.SendRefusal.Arguments))
-            | some hop =>
-              if ((i4 = source) && (i5 = destination)) && (self.now <
-                self.last6_until)
-              then
-                let a ← fictionet_core.addresses.Address.v6 hop
-                ok (core.result.Result.Ok (some a))
-              else
-                let b1 ← Host.holds6 memoryMemoryInst self source
-                if b1
-                then
-                  let o1 ← Host.next_hop6 memoryMemoryInst self destination
-                  ok (core.result.Result.Ok o1)
-                else
-                  let b2 ← v6.Host.any_ip_ours6 memoryMemoryInst self source
-                  if b2
-                  then
-                    let o1 ← Host.next_hop6 memoryMemoryInst self destination
-                    ok (core.result.Result.Ok o1)
-                  else
-                    let b3 ← Host.testing6 memoryMemoryInst self source
-                    if b3
-                    then
-                      ok (core.result.Result.Err
-                        fictionet_core.layer.Sending.Later)
-                    else
-                      ok (core.result.Result.Err
-                        (fictionet_core.layer.Sending.Never
-                        fictionet_interface_datagrams.SendRefusal.Arguments))
+  let r ← Host.check_send6 memoryMemoryInst self send destination true
+  match r with
+  | core.result.Result.Ok o =>
+    match o with
+    | none =>
+      let o1 ← Host.next_hop6 memoryMemoryInst self destination
+      ok (core.result.Result.Ok o1)
+    | some _ => ok r
+  | core.result.Result.Err _ => ok r
 
 end fictionet_layer_ip

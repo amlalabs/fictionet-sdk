@@ -9,88 +9,85 @@ import Library
 
 /-! # Whether IP has a message to send now: `Ip::ready`
 
-`ready` tells whether a message is owed that waits for nothing: no retry holds it, and it was not
-put off at the clock of the call, the later of the time given and the one of IP. After a `prepare` that offers nothing, and after
-`deferred_for`, no message is ready. -/
+`ready` tells whether a message is owed that waits for nothing: the first one is not held by a retry for its next hop,
+and it was not put off at the clock of the call, the later of the time given and the one of IP. After a `prepare` that
+offers nothing, and after `deferred_for` with a retry that is not over, no message is ready. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_layer_ip Machines
+open fictionet_layer_ip IpLayerExpire Machines
 
 set_option autoImplicit false
 
 namespace IpEffect
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+  {s done : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
 
-/-- A message is owed that waits for nothing at `now`. -/
-def ipReady (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) : Bool :=
-  decide (s.host.icmp.len.val ≠ 0) && (s.retry.isNone &&
-    decide (s.deferred_at.val ≠ max (callNow now).val s.host.now.val))
+/-- No message is ready exactly when none is owed or the first waits. -/
+theorem not_ready_iff {front} (read : icmp.Icmp.front mem s.host.icmp = ok front) :
+    Ip.ready mem s now = ok false ↔ ∀ unit, front = some unit → FrontWaits s now unit := by
+  unfold Ip.ready FrontWaits
+  rw [read, bind_ok]
+  cases front with
+  | none => simp
+  | some unit =>
+    have value := core.cmp.impls.OrdU64.max_val (callNow now) s.host.now
+    simp only [call_time_eq, lift, bind_ok, Option.some.injEq, forall_eq', ← value]
+    cases s.retry with
+    | none => simp [UScalar.eq_equiv]
+    | some held =>
+      obtain ⟨hop, retry⟩ := held
+      simp only [Std.uncurry_apply_pair, IpLayerDropTo.same_hop_spec, bind_ok, decide_eq_true_eq, RetryPending, ← value]
+      by_cases same : IpLayerWire.addrOf hop = IpLayerWire.addrOf unit.requested.next_hop
+      · cases retry <;> simp [same]
+      · simp [same]
 
-theorem ip_ready_effect (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) : Ip.ready mem s now = ok (ipReady s now) := by
-  obtain ⟨eff, effRun, effVal⟩ : ∃ eff : U64, (if callNow now > s.host.now then ok (callNow now) else ok s.host.now) = ok eff ∧
-      eff.val = max (callNow now).val s.host.now.val := by
-    by_cases later : callNow now > s.host.now
-    · exact ⟨_, by rw [ite_eq_left later], by scalar_tac⟩
-    · exact ⟨_, by rw [ite_eq_right later], by scalar_tac⟩
-  unfold Ip.ready ipReady
-  by_cases empty : s.host.icmp.len = 0#usize
-  · simp [empty]
-  · have some_ : s.host.icmp.len.val ≠ 0 := fun zero => empty (UScalar.eq_of_val_eq zero)
-    cases waits : s.retry with
-    | some _ => simp [empty, core.option.Option.is_some]
-    | none =>
-      have same : s.deferred_at = eff ↔ s.deferred_at.val = eff.val :=
-        ⟨fun h => by rw [h], fun h => UScalar.eq_of_val_eq h⟩
-      simp only [empty, ↓reduceIte, core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true,
-        call_time_eq, bind_ok, effRun, ok.injEq, some_, ne_eq, not_false_eq_true, decide_true, Bool.true_and,
-        Option.isNone_none, ← effVal, ← same]
-      by_cases h : s.deferred_at = eff <;> simp [h]
+/-- `ready` answers where the first message can be read. -/
+theorem ready_runs {front} (read : icmp.Icmp.front mem s.host.icmp = ok front) : ∃ b, Ip.ready mem s now = ok b := by
+  unfold Ip.ready
+  rw [read, bind_ok, call_time_eq]
+  cases front with
+  | none => exact ⟨_, rfl⟩
+  | some unit =>
+    simp only [lift, bind_ok]
+    cases s.retry with
+    | none => exact ⟨_, rfl⟩
+    | some held =>
+      obtain ⟨hop, retry⟩ := held
+      simp only [Std.uncurry_apply_pair, IpLayerDropTo.same_hop_spec, bind_ok]
+      cases retry <;> dsimp only <;> repeat' split
+      all_goals exact ⟨_, rfl⟩
 
-theorem ipReady_empty {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64} (empty : s.host.icmp.len.val = 0) :
-    ipReady s now = false := by
-  simp [ipReady, empty]
+/-- When no message is ready, none is owed or the first waits. -/
+theorem of_not_ready (quiet : Ip.ready mem s now = ok false) :
+    ∃ front, icmp.Icmp.front mem s.host.icmp = ok front ∧ ∀ unit, front = some unit → FrontWaits s now unit := by
+  obtain ⟨front, read, -⟩ := Library.bind_ok_inv (by unfold Ip.ready at quiet; exact quiet)
+  exact ⟨front, read, (not_ready_iff read).mp quiet⟩
 
-theorem ipReady_retry {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64} {wait} (waits : s.retry = some wait) :
-    ipReady s now = false := by
-  simp [ipReady, waits]
-
-theorem ipReady_deferred {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
-    (off : s.deferred_at.val = max (callNow now).val s.host.now.val) : ipReady s now = false := by
-  simp [ipReady, off]
-
-/-- When no message is ready, none is owed, a retry holds the first, or it was put off at the
-clock of the call. -/
-theorem of_ipReady_false {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64} (quiet : ipReady s now = false) :
-    s.host.icmp.len.val = 0 ∨ s.retry.isSome = true ∨ s.deferred_at.val = max (callNow now).val s.host.now.val := by
-  unfold ipReady at quiet
-  cases waits : s.retry with
-  | some _ => exact .inr (.inl rfl)
-  | none =>
-    simp only [waits, Option.isNone_none, Bool.true_and, Bool.and_eq_false_iff, decide_eq_false_iff_not, not_not] at quiet
-    exact quiet.imp_right .inr
+theorem not_ready_empty (empty : s.host.icmp.len = 0#usize) : Ip.ready mem s now = ok false :=
+  (not_ready_iff (front := none) (by unfold icmp.Icmp.front; rw [ite_eq_left empty])).mpr nofun
 
 /-- When `prepare` offers nothing, no owed message can be sent at that time. -/
-theorem prepare_none_not_ready {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {s done : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
+theorem prepare_none_not_ready
     (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem s now = ok (none, done)) :
-    ipReady done now = false := by
-  rcases IpLayerExpire.ip_prepare_none run with empty | held | off
-  · exact ipReady_empty empty
-  · obtain ⟨_, waits⟩ := Option.ne_none_iff_exists'.mp held
-    exact ipReady_retry waits
-  · exact ipReady_deferred off
+    Ip.ready mem done now = ok false := by
+  obtain ⟨_, read, waits⟩ := ip_prepare_none run
+  exact (not_ready_iff read).mpr waits
 
-/-- A message put off at a time cannot be sent at that time. -/
-theorem deferred_for_not_ready {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {s done : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64} {retry : fictionet_core.layer.Retry}
+/-- A message put off to a later time cannot be sent now. -/
+theorem deferred_for_not_ready {retry : fictionet_core.layer.Retry}
+    (later : ∀ target, retry = .At target → max (callNow now).val s.host.now.val < target.val)
     (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for mem s now retry = ok done) :
-    ipReady done now = false := by
-  obtain ⟨_, _, put, rfl⟩ := IpLayerTop.deferred_for_state run
-  obtain ⟨_, ran, at_⟩ := ip_deferred_effect mem s now
+    Ip.ready mem done now = ok false := by
+  obtain ⟨_, _, put, read, rfl⟩ := ip_deferred_for_effect run
+  obtain ⟨_, ran, -⟩ := ip_deferred_effect mem s now
   cases Library.ok_inj (put.symm.trans ran)
-  exact ipReady_deferred (by rw [callNow_val]; exact at_)
+  refine (not_ready_iff (by exact read)).mpr ?_
+  rintro unit rfl
+  refine ⟨rfl, ?_⟩
+  cases retry with
+  | At target => exact later target rfl
+  | OnLowerProgress => trivial
 
 /-- The clock of the learned path sizes keeps the owed messages. -/
 theorem path_mtu_clock_keeps_icmp {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}

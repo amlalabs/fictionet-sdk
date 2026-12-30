@@ -133,22 +133,26 @@ theorem IpAdmissionReads.sends4_run {mem : Mem} {host : HostState} {view : IpAdm
   simp only [reads.holds4_run, reads.takes4_run, reads.broadcast4_run, bind_ok]
   cases view.holds4 source <;> cases view.takes4 source <;> simp
 
+/-- `Host::holds6` answers what the reading says. -/
+theorem IpAdmissionReads6.holds6_run {mem : Mem} {host : HostState} {view : IpAdmissionView}
+    (reads : IpAdmissionReads6 mem host view) (address : U128) :
+    Host.holds6 mem host address = ok (view.holds6 address) := by
+  obtain ⟨addresses, readAddresses, fits, sameAddresses⟩ := reads.addresses6
+  obtain ⟨answer, run, meaning⟩ := ok_of_spec (holds6_spec mem host addresses readAddresses fits address)
+  rw [run, meaning, IpAdmissionView.holds6, sameAddresses]
+
 /-- `Host::sends_from6` answers what the reading says. -/
 theorem IpAdmissionReads6.sends6_run {mem : Mem} {host : HostState} {view : IpAdmissionView}
     (reads : IpAdmissionReads6 mem host view) (source : U128) :
     Host.sends_from6 mem host source = ok (view.sends6 source) := by
   obtain ⟨addresses, readAddresses, fits, sameAddresses⟩ := reads.addresses6
   obtain ⟨table, readTable, sameTable⟩ := reads.routes6
-  have holds (address : U128) : Host.holds6 mem host address = ok (view.holds6 address) := by
-    obtain ⟨answer, run, meaning⟩ :=
-      ok_of_spec (holds6_spec mem host addresses readAddresses fits address)
-    rw [run, meaning, IpAdmissionView.holds6, sameAddresses]
   have owns (address : U128) : v6.Host.own6 mem host address = ok (view.holds6 address) := by
     obtain ⟨answer, run, meaning⟩ :=
       ok_of_spec (own6_spec mem host addresses readAddresses fits address)
     rw [run, meaning, IpAdmissionView.holds6, sameAddresses]
   unfold Host.sends_from6
-  rw [holds, bind_ok]
+  rw [reads.holds6_run, bind_ok]
   cases held : view.holds6 source with
   | true => simp [IpAdmissionView.sends6, held]
   | false =>

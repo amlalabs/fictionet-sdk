@@ -14,14 +14,14 @@ namespace StackGlue.Poll
 
 variable {L U Bl Ab Ab' Rq Rq' Rd Rf Ur Ur' Q A Q' A' N KL KU : Type}
 
-/-- The calls of such a step, and the state that they leave. -/
-inductive UpperRetry (lower : layer.Layer L Rq Rd N) (upper : layer.Layer U Rq' Rq N) (s : layer.Chain L U Rq' Rq N)
-    (tick : U64) : layer.Chain L U Rq' Rq N → Prop
+/-- The calls of such a step, and the state that they leave. What is known of a request that the lower layer refuses is `goes`. -/
+inductive UpperRetry (lower : layer.Layer L Rq Rd N) (upper : layer.Layer U Rq' Rq N) (goes : Rq → Prop)
+    (s : layer.Chain L U Rq' Rq N) (tick : U64) : layer.Chain L U Rq' Rq N → Prop
   | refused {unit : layer.Header Rq} {why : N} {offered written : U} {resolved : L}
       (prepared : upper.prepare s.upper tick = ok (some unit, offered))
       (header : lower.header s.lower unit.requested = ok (.Never why, resolved))
-      (unsent : upper.unsent offered tick why = ok written) :
-      UpperRetry lower upper s tick ⟨resolved, written, .Nothing⟩
+      (unsent : upper.unsent offered tick why = ok written) (goes_ : goes unit.requested) :
+      UpperRetry lower upper goes s tick ⟨resolved, written, .Nothing⟩
   | waited {unit : layer.Header Rq} {token : Option U128} {offered waiting written : U} {resolved asked left : L}
       (prepared : upper.prepare s.upper tick = ok (some unit, offered))
       (header : lower.header s.lower unit.requested = ok (.Later, resolved))
@@ -31,7 +31,7 @@ inductive UpperRetry (lower : layer.Layer L Rq Rd N) (upper : layer.Layer U Rq' 
         | none => ok offered
         | some t => upper.waiting_for_v6 offered t) = ok waiting)
       (deferred : upper.deferred waiting tick = ok written) :
-      UpperRetry lower upper s tick ⟨left, written, .Nothing⟩
+      UpperRetry lower upper goes s tick ⟨left, written, .Nothing⟩
 
 variable {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL} {up : layer.Takes U Ab Ab' Ur Ur' Rq' Rq N KU}
 variable {api₁ : Api L Q A} {api₂ : Api U Q' A'} {b₁ b₂ : Nat}
@@ -49,9 +49,9 @@ theorem UpperRetry.histories
     (res : JoinResolution lo up lowerInv upperInv okT) {s after : layer.Chain L U Rq' Rq N} {tick : U64}
     {below : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} {above : List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N)} (timeOk : okT tick)
     (lowerLive : lowerInv s.lower below) (upperLive : upperInv s.upper above)
-    (retry : UpperRetry lo.LayerInst up.LayerInst s tick after) :
+    {goes : Rq → Prop} (retry : UpperRetry lo.LayerInst up.LayerInst goes s tick after) :
     ∃ offered, GrownOnly (insideUpper s.upper tick) (callTime tick) above offered ∧
-      ((∃ rq why next, lo.LayerInst.header s.lower rq = ok (.Never why, next) ∧
+      ((∃ rq why next, goes rq ∧ lo.LayerInst.header s.lower rq = ok (.Never why, next) ∧
           lowerInv after.lower (below ++ [.above (.request rq), .up (.never why)]) ∧
           upperInv after.upper (offered ++ [.down (.request rq), .unsent why])) ∨
         ∃ token : Option U128, lowerInv after.lower (below ++ token.toList.map fun t => .resolving t.val) ∧
@@ -60,14 +60,14 @@ theorem UpperRetry.histories
   obtain ⟨_, _, offered, prepares, grew, keptUpper, outputs⟩ := upperLaws.prepare tick timeOk upperLive
   refine ⟨offered, grew, ?_⟩
   cases retry with
-  | @refused unit why _ _ _ prepared header unsent =>
+  | @refused unit why _ _ _ prepared header unsent goes =>
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (prepares.symm.trans prepared)
     obtain ⟨_, _, heads, _, _, _, refuses⟩ := lowerLaws.header unit.requested lowerLive
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (heads.symm.trans header)
     obtain ⟨_, _, _, refused, _⟩ := outputs unit rfl
     obtain ⟨_, ran, kept⟩ := refused why
     cases Library.ok_inj (ran.symm.trans unsent)
-    exact .inl ⟨_, why, _, header, refuses why rfl tick timeOk, kept⟩
+    exact .inl ⟨_, why, _, goes, header, refuses why rfl tick timeOk, kept⟩
   | @waited unit _ _ _ _ _ _ _ prepared header asks resolving wait deferred =>
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (prepares.symm.trans prepared)
     obtain ⟨_, _, heads, keptLower, _⟩ := lowerLaws.header unit.requested lowerLive

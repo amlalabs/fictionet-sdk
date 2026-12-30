@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollNativeLowerDrainCache
+import StackProofs.Top.Glue.PollEntryIpNativeCacheClock
 import StackProofs.Top.Glue.PollTcpSentIpQuietLeaves
 import StackProofs.Top.Glue.PollUdpSentOperationLeaves
 import StackProofs.Effect.Tx.PrepareUdpIp
@@ -35,8 +36,6 @@ local macro "pop" h:ident : tactic =>
 
 variable {im : IpMemory}
 variable {D : Type}
-
-/-! ## Section 1: Combined poll-clock readiness and native header read sites -/
 
 /-- Complete stack readiness at the reached cursor after a continuing lower
 drain: native lower readiness, strict `< U64.max` clock bound, and fresh IPv6
@@ -129,19 +128,11 @@ theorem ip_want_keeps_cache_fields
     ip'.host.routes6_len = ip.host.routes6_len ∧
     ip'.host.last6 = ip.host.last6 ∧ ip'.host.last6_until = ip.host.last6_until ∧
     ip'.host.routes4_len = ip.host.routes4_len := by
+  obtain ⟨_, same⟩ := IpEffect.want_only_updates_wake (ipMem im) hw
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want at hw
   obtain ⟨_, _, hw⟩ := Library.bind_ok_inv hw
-  obtain ⟨ans, hHdr, hw⟩ := Library.bind_ok_inv hw
-  refine ⟨⟨ans, hHdr⟩, ?_⟩
-  pop hw
-  split at hw
-  · pop hw; pop hw
-    split at hw
-    · pop hw; cases Library.ok_inj hw; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-    · cases Library.ok_inj hw; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · cases Library.ok_inj hw; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-
-/-! ## Section 4: Complete `tcp_step` and `udp_step` theorems (all 4 `Went` outcomes) -/
+  obtain ⟨ans, hHdr, _⟩ := Library.bind_ok_inv hw
+  exact ⟨⟨ans, hHdr⟩, by rw [same]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
 
 #print axioms IpPollClockReady.of_lower_drain_run_true
 #print axioms IpPollClockReady.of_lower_drain_true

@@ -195,7 +195,8 @@ theorem refused_settled {mem : Mem} {ip next : IpState} {now : U64} {why}
       exact first.trans (.of_owed (IpLayerTop.v6_refused_owed mem host clock datagram.link datagram.packet which (IpLayerMoves.host_tick_reached tick)) told)
     · obtain ⟨_, told, run⟩ := Library.bind_ok_inv run
       cases Library.ok_inj run
-      exact first.trans (.of_owed (IpLayerTop.v4_refused_owed mem host clock datagram.link datagram.packet which (IpLayerMoves.host_tick_reached tick)) told)
+      exact first.trans (.of_owed (IpLayerTop.v4_refused_owed mem host clock datagram.link false datagram.packet which
+          (IpLayerMoves.host_tick_reached tick)) told)
 
 theorem release_settled {mem : Mem} {ip next : IpState} {now : U64} {refused : Option (Option Refused)}
     (run : Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release mem ip now refused = ok next) :
@@ -218,7 +219,8 @@ theorem release_settled {mem : Mem} {ip next : IpState} {now : U64} {refused : O
         cases family : slot.key.version with
         | V4 =>
           simp only [family] at told
-          exact first.trans (.of_owed (IpLayerTop.v4_refused_owed mem ticked clock slot.cast octets which (IpLayerMoves.host_tick_reached tick)) told)
+          exact first.trans (.of_owed (IpLayerTop.v4_refused_owed mem ticked clock slot.cast false octets which
+              (IpLayerMoves.host_tick_reached tick)) told)
         | V6 =>
           simp only [family] at told
           exact first.trans (.of_owed (IpLayerTop.v6_refused_owed mem ticked clock slot.cast octets which (IpLayerMoves.host_tick_reached tick)) told)

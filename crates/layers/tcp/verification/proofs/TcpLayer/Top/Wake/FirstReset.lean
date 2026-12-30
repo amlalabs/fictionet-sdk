@@ -78,7 +78,7 @@ theorem PutOffOnly.first_reset (all : PutOffOnly mem s.clock.val Q s)
     (state : owedState (project l) = some st) {q : QueuedReply} {rest : List QueuedReply}
     (first : st.replies ++ st.aborts.map Prod.snd = q :: rest) :
     ∃ owed, GoesOver owed.ends.network owed.tos q ∧ Q (some owed) owed.ends.network owed.tos := by
-  obtain ⟨owed, owes, holds⟩ := all.reset put.2 ⟨mask_of_owed put.2, congrArg _ put.1.symm, le_rfl⟩
+  obtain ⟨owed, owes, holds⟩ := all.first laws put.2 ⟨mask_of_owed put.2, congrArg _ put.1.symm, le_rfl⟩
   exact ⟨_, rel.first_reply_path owes (all.plain.owed _ owes.owes).1 state first, holds⟩
 
 end TcpTop

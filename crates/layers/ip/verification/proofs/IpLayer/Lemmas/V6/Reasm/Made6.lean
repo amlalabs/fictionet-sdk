@@ -84,7 +84,8 @@ private theorem others_match (inv : ReasmInv mem tables r entries)
       SlotMatches tables r.data_max.val octets j (slots.val[j]'at_) k0 q →
       SlotMatches tables r.data_max.val octets1 j (slots.val[j]'at_) k0 q := fun below _ apart matches_ =>
     slotMatches_of_mem_eq inv.wf.dataMaxAligned
-      ((Nat.mul_le_mul_right _ below).trans slices.memory_fit) kept.len_eq (kept.others_same _ apart) matches_
+      ((Nat.mul_le_mul_right _ below).trans (Nat.le_of_add_right_le slices.memory_fit)) kept.len_eq (kept.others_same _ apart)
+          matches_
   refine ⟨fun j below at_ apart live => ?_, fun k0 q member => ?_⟩
   · obtain ⟨q, member, matches_⟩ := match_ j below at_ live
     have hkne : keyOf (slots.val[j]'at_).key ≠ k := fun key =>
@@ -186,7 +187,7 @@ theorem Table6.made (table : Table6 mem tables r entries) (stored_mem : (k, entr
   -- The unit is the headers kept and the data.
   have aligned : ceilDiv8 r.data_max.val = r.data_max.val / 8 := by unfold ceilDiv8; have := wf.dataMaxAligned; omega
   have fits : slotBase r.data_max.val i.val + 128 + slot.total.val ≤ octets.val.length := by
-    have := (Nat.mul_le_mul_right (slotBytesNat r.data_max.val) inside).trans slices.memory_fit
+    have := (Nat.mul_le_mul_right (slotBytesNat r.data_max.val) inside).trans (Nat.le_of_add_right_le slices.memory_fit)
     unfold slotBase slotBytesNat at *
     rw [Nat.succ_mul, aligned] at this
     rw [aligned]

@@ -1,4 +1,5 @@
 import StackProofs.Effect.Sockets.PullTransports
+import StackProofs.Top.Glue.InsideTurns
 import StackProofs.Top.Glue.PollPublicMixedLifecyclePollFrameBase
 import StackProofs.Effect.Tx.PrepareUdpIp
 import StackProofs.Effect.Tx.SendUdpIp
@@ -30,6 +31,7 @@ section PollPhaseFrames
 variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
 
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
+local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
 local notation "Udp" => fictionet_layer_udp.Udp UM U P Rows Addr
 
 /-- `Stack.poll_maintenance_now` preserves `UdpSocketsPollFrame`. -/
@@ -104,42 +106,13 @@ theorem pull_phase_pollFrame
       obtain ⟨_, _, rfl⟩ := run
       exact hMidFr.trans (sync_sockets_slow_pollFrame udpRows hsync)
 
-private theorem tcp_step_keeps_udp_eq {isIp : Bool}
-    {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O}
-    {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
-    {set set' : Socks} {went : iface.Went}
-    (step : iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp s ts dev set =
-      ok (went, s', dev', set')) :
-    set'.udp = set.udp := by
-  unfold iface.egress.InterfaceOf.tcp_step at step
-  cases isIp with
-  | true =>
-    simp only [↓reduceIte] at step
-    obtain ⟨⟨tis, _, _⟩, -, step⟩ := Library.bind_ok_inv step; simp only [Std.uncurry_apply_pair] at step
-    cases tis with
-    | None | Retry => simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step; rfl
-    | Emit _ =>
-      obtain ⟨⟨_, _, _, _⟩, hs, step⟩ := Library.bind_ok_inv step; simp only [Std.uncurry_apply_pair] at step
-      have hU := (send_tcp_ip_calls driver tcp udp hs).2
-      split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step; exact hU)
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at step
-    obtain ⟨⟨tes, _, _⟩, -, step⟩ := Library.bind_ok_inv step; simp only [Std.uncurry_apply_pair] at step
-    cases tes with
-    | None | Retry => simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step; rfl
-    | Emit _ =>
-      obtain ⟨⟨_, _, _, _⟩, hs, step⟩ := Library.bind_ok_inv step; simp only [Std.uncurry_apply_pair] at step
-      have hU := (send_tcp_eth_calls driver tcp udp hs).2
-      split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step; exact hU)
-
 private theorem prepare_udp_ip_txMonotone {mem : memory.Memory UM U P Rows Addr}
     (law : RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     {st st' : stackOn! lm im} {u u' : Udp} {step : tx.UdpIpStep}
     (h : tx.Stack.prepare_udp_ip lm.mem im.mem mem st u = ok (step, st', u')) :
     UdpRowsTxEmptyMonotone mem u u' := by
   cases StackEffect.Tx.PrepareUdpIp.of_run h with
-  | idle offered | emit offered _ _ => exact (prepare_aged law offered).1.rows.txMonotone law
+  | idle offered | emit offered | inside offered => exact (prepare_aged law offered).1.rows.txMonotone law
   | later offered _ _ deferred => exact ((prepare_aged law offered).1.rows.txMonotone law).trans ((deferred_aged law deferred).rows.txMonotone law)
   | never offered _ unsent => exact ((prepare_aged law offered).1.rows.txMonotone law).trans ((unsent_rows_aged law unsent).txMonotone law)
 
@@ -160,7 +133,7 @@ private theorem prepare_udp_eth_txMonotone {mem : memory.Memory UM U P Rows Addr
         | some _ => exact (waiting_for_v6_aged law hw).rows.txMonotone law
       exact h1.trans ((deferred_aged law hdef).rows.txMonotone law)
   cases StackEffect.Tx.PrepareUdpEth.of_run h with
-  | idle hprep | emit hprep _ _ _ _ => exact (prepare_aged law hprep).1.rows.txMonotone law
+  | idle hprep | emit hprep | inside hprep => exact (prepare_aged law hprep).1.rows.txMonotone law
   | unresolved hprep _ _ hdef =>
     have h1 := (prepare_aged law hprep).1.rows.txMonotone law
     exact h1.trans (hUnres hdef.run)
@@ -171,114 +144,111 @@ private theorem prepare_udp_eth_txMonotone {mem : memory.Memory UM U P Rows Addr
     have h1 := (prepare_aged law hprep).1.rows.txMonotone law
     exact h1.trans ((deferred_aged law hdef).rows.txMonotone law)
 
+private theorem emit_udp_ip_txMonotone {mem : memory.Memory UM U P Rows Addr}
+    (law : RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst) {st st' : stackOn! lm im} {u u' : Udp} {plan buf out}
+    (run : tx.Stack.emit_udp_ip lm.mem im.mem mem st u plan buf = ok (st', u', out)) : UdpRowsTxEmptyMonotone mem u u' := by
+  unfold tx.Stack.emit_udp_ip at run
+  dsimp only at run
+  split at run
+  · pop2 run
+    obtain ⟨⟨_, _⟩, emitted, run⟩ := Library.bind_ok_inv run
+    simp only [Std.uncurry_apply_pair] at run
+    pop2 run; pop2 run
+    cases Library.ok_inj run
+    exact (emit_aged law emitted).rows.txMonotone law
+  · cases Library.ok_inj run; exact .refl _
+
+private theorem emit_udp_eth_txMonotone {mem : memory.Memory UM U P Rows Addr}
+    (law : RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst) {st st' : stackOn! lm im} {u u' : Udp} {plan buf out}
+    (run : tx.Stack.emit_udp_eth lm.mem im.mem mem st u plan buf = ok (st', u', out)) : UdpRowsTxEmptyMonotone mem u u' := by
+  unfold tx.Stack.emit_udp_eth at run
+  dsimp only at run
+  split at run
+  · pop2 run
+    obtain ⟨⟨_, _⟩, emitted, run⟩ := Library.bind_ok_inv run
+    simp only [Std.uncurry_apply_pair] at run
+    pop2 run; pop2 run; pop2 run; pop2 run; pop2 run; pop run
+    split at run
+    · pop2 run; pop run
+      cases Library.ok_inj run
+      exact (emit_aged law emitted).rows.txMonotone law
+    · cases Library.ok_inj run; exact (emit_aged law emitted).rows.txMonotone law
+  · cases Library.ok_inj run; exact .refl _
+
+private theorem UdpSocketsPollFrame.of_host {udp : sockets.UdpMemory UM UE U P Rows Addr} {us : UdpSocks} {host : Udp}
+    (rows : UdpRowsTxEmptyMonotone (udpMemOf udp) us.udp host) : UdpSocketsPollFrame udp us { us with udp := host } :=
+  .of_rows rfl rfl rfl rows
+
 private theorem udp_step_pollFrame {isIp : Bool}
     {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O}
     {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (udpRows : RowsLawful (udpRowsOf udp))
+    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
     {set set' : Socks} {went : iface.Went}
     (step : iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp s ts dev set =
       ok (went, s', dev', set')) :
     UdpSocketsPollFrame udp set.udp set'.udp := by
-  have hEmitIp : ∀ {st st' : stackOn! lm im} {u u' : Udp} {plan buf out'},
-      tx.Stack.emit_udp_ip lm.mem im.mem (udpMemOf udp) st u plan buf = ok (st', u', out') →
-      UdpRowsTxEmptyMonotone (udpMemOf udp) u u' := by
-    intro st st' u u' plan buf out' h
-    unfold tx.Stack.emit_udp_ip at h; dsimp only at h; split at h
-    · pop2 h; obtain ⟨⟨u1, _⟩, hemit, h⟩ := Library.bind_ok_inv h
-      simp only [Std.uncurry_apply_pair] at h; pop2 h; pop2 h
-      simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl, -⟩ := h
-      exact (emit_aged udpRows hemit).rows.txMonotone udpRows
-    · simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl, -⟩ := h; exact .refl _
-  have hEmitEth : ∀ {st st' : stackOn! lm im} {u u' : Udp} {plan buf out'},
-      tx.Stack.emit_udp_eth lm.mem im.mem (udpMemOf udp) st u plan buf = ok (st', u', out') →
-      UdpRowsTxEmptyMonotone (udpMemOf udp) u u' := by
-    intro st st' u u' plan buf out' h
-    unfold tx.Stack.emit_udp_eth at h; dsimp only at h; split at h
-    · pop2 h; obtain ⟨⟨u1, _⟩, hemit, h⟩ := Library.bind_ok_inv h
-      simp only [Std.uncurry_apply_pair] at h; pop2 h; pop2 h; pop2 h; pop2 h; pop2 h; pop h
-      split at h
-      · pop2 h; pop h; simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl, -⟩ := h
-        exact (emit_aged udpRows hemit).rows.txMonotone udpRows
-      · simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl, -⟩ := h
-        exact (emit_aged udpRows hemit).rows.txMonotone udpRows
-    · simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, rfl, -⟩ := h; exact .refl _
-  have hSendIp : ∀ {st st' : stackOn! lm im} {b b' : Socks} {plan} {d d' : D} {sent : Bool},
-      iface.egress.InterfaceOf.send_udp_ip lm.mem im.mem driver tcp udp st b plan ts d =
-        ok (sent, st', b', d') → UdpSocketsPollFrame udp b.udp b'.udp := by
-    intro st st' b b' plan d d' sent hs
-    cases StackEffect.Tx.SendUdpIp.of_run hs with
-    | refused _ =>
-      exact .refl _
-    | @sent _ _ _ u' _ _ _ hemit _ =>
-      exact ⟨rfl, rfl, fun es hRef => ⟨es, hRef, rfl, fun _ _ _ h1 h2 => by
-        cases Option.some.inj (h1.symm.trans h2)
-        exact ⟨rfl, rfl, rfl⟩⟩, hEmitIp hemit⟩
-  have hSendEth : ∀ {st st' : stackOn! lm im} {b b' : Socks} {plan} {d d' : D} {sent : Bool},
-      iface.egress.InterfaceOf.send_udp_eth lm.mem im.mem driver tcp udp st b plan ts d =
-        ok (sent, st', b', d') → UdpSocketsPollFrame udp b.udp b'.udp := by
-    intro st st' b b' plan d d' sent hs
-    cases StackEffect.Tx.SendUdpEth.of_run hs with
-    | refused _ => exact .refl _
-    | sent _ hemit _ =>
-      exact ⟨rfl, rfl, fun es hRef => ⟨es, hRef, rfl, fun _ _ _ h1 h2 => by
-        cases Option.some.inj (h1.symm.trans h2); exact ⟨rfl, rfl, rfl⟩⟩, hEmitEth hemit⟩
   unfold iface.egress.InterfaceOf.udp_step at step
-  cases isIp with
-  | true =>
-    simp only [↓reduceIte] at step
-    obtain ⟨⟨uis, _, u1⟩, hprep, step⟩ := Library.bind_ok_inv step; simp only [Std.uncurry_apply_pair] at step
-    have hFr1 : UdpSocketsPollFrame udp set.udp { set.udp with udp := u1 } :=
-      ⟨rfl, rfl, fun es hRef => ⟨es, hRef, rfl, fun _ _ _ h1 h2 => by
-        cases Option.some.inj (h1.symm.trans h2); exact ⟨rfl, rfl, rfl⟩⟩,
-        prepare_udp_ip_txMonotone udpRows hprep⟩
-    cases uis with
-    | None | Retry => simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step; exact hFr1
+  cases isIp <;> simp only [Bool.false_eq_true, ↓reduceIte] at step
+  all_goals
+    obtain ⟨⟨plan, _, _⟩, prepared, step⟩ := Library.bind_ok_inv step
+    have offered := UdpSocketsPollFrame.of_host (udp := udp) (us := set.udp) (by first
+      | exact prepare_udp_ip_txMonotone udpRows prepared
+      | exact prepare_udp_eth_txMonotone udpRows prepared)
+    cases plan with
+    | None | Retry => cases Library.ok_inj step; exact offered
+    | Local _ =>
+      obtain ⟨⟨_, _, _⟩, turned, step⟩ := Library.bind_ok_inv step
+      cases Library.ok_inj step
+      cases StackEffect.Iface.TurnBackUdp.of_run turned with
+      | full => exact offered
+      | sent _ _ emitted delivered rest =>
+        cases emitted with
+        | wrote _ _ emitted =>
+          have wrote := offered.trans (.of_host ((emit_aged udpRows emitted).rows.txMonotone udpRows))
+          have heard := InsideRun.sockets ((StackEffect.Tx.deliver_local_packet_run delivered).trans rest.run)
+          exact wrote.trans (heard_pollFrame udpRows entries heard)
     | Emit _ =>
-      obtain ⟨⟨_, _, _, _⟩, hs, step⟩ := Library.bind_ok_inv step; simp only [Std.uncurry_apply_pair] at step
-      have hFr2 := hSendIp hs
-      split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step; exact hFr1.trans hFr2)
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at step
-    obtain ⟨⟨ues, _, u1⟩, hprep, step⟩ := Library.bind_ok_inv step; simp only [Std.uncurry_apply_pair] at step
-    have hFr1 : UdpSocketsPollFrame udp set.udp { set.udp with udp := u1 } :=
-      ⟨rfl, rfl, fun es hRef => ⟨es, hRef, rfl, fun _ _ _ h1 h2 => by
-        cases Option.some.inj (h1.symm.trans h2); exact ⟨rfl, rfl, rfl⟩⟩,
-        prepare_udp_eth_txMonotone udpRows hprep⟩
-    cases ues with
-    | None | Retry => simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step; exact hFr1
-    | Emit _ =>
-      obtain ⟨⟨_, _, _, _⟩, hs, step⟩ := Library.bind_ok_inv step; simp only [Std.uncurry_apply_pair] at step
-      have hFr2 := hSendEth hs
-      split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step; exact hFr1.trans hFr2)
+      obtain ⟨⟨_, _, _, _⟩, send, step⟩ := Library.bind_ok_inv step
+      have sent := by first
+        | exact StackEffect.Tx.SendUdpIp.of_run send
+        | exact StackEffect.Tx.SendUdpEth.of_run send
+      cases sent with
+      | refused => cases Library.ok_inj step; exact offered
+      | sent _ emitted =>
+        cases Library.ok_inj step
+        exact offered.trans (.of_host (by first
+          | exact emit_udp_ip_txMonotone udpRows emitted
+          | exact emit_udp_eth_txMonotone udpRows emitted))
 
 theorem turn_pollFrame {isIp : Bool}
     {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O}
     {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (udpRows : RowsLawful (udpRowsOf udp))
+    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
     {set set' : Socks} {tcpDue udpMay changed marked : Bool} {went : iface.Went}
     (hTurn : iface.egress.InterfaceOf.turn isIp lm.mem im.mem driver tcp udp s ts dev set (tcpDue, udpMay) changed =
       ok (went, s', dev', set', marked)) :
     UdpSocketsPollFrame udp set.udp set'.udp := by
-  have hTcpRun : ∀ {udpMay' : Bool} {s0 s1 : ifaceOn! lm im} {dev0 dev1 : D}
-      {set0 set1 : Socks} {sent0 sent1 : Bool} {w : iface.Went},
-      TcpTurnRun isIp driver tcp udp ts udpMay' s0 dev0 set0 sent0 s1 dev1 set1 sent1 w →
-      set1.udp = set0.udp := by
-    intro _ _ _ _ _ _ _ _ _ _ hr
-    induction hr with
-    | stop _ step | sentYield step _ _ => exact tcp_step_keeps_udp_eq step
-    | sentIdle step _ _ _ | sentYieldWake step _ _ _ _ => dsimp only; exact tcp_step_keeps_udp_eq step
-    | sentMore step _ _ _ ih => exact ih.trans (tcp_step_keeps_udp_eq step)
-    | sentMoreWake step _ _ _ _ _ ih => dsimp only at ih ⊢; exact ih.trans (tcp_step_keeps_udp_eq step)
+  have hTcpTurn : ∀ {udpMay' before after : Bool} {s0 s1 : ifaceOn! lm im} {dev0 dev1 : D} {set0 set1 : Socks}
+      {w : iface.Went},
+      iface.egress.InterfaceOf.tcp_turn isIp lm.mem im.mem driver tcp udp s0 ts dev0 set0 udpMay' before = ok
+          (w, s1, dev1, set1, after) →
+      UdpSocketsPollFrame udp set.udp set0.udp → UdpSocketsPollFrame udp set.udp set1.udp :=
+    fun ran held => tcp_turn_keeps_udp (Kept := UdpSocketsPollFrame udp set.udp)
+      (fun heard kept => kept.trans (heard_pollFrame udpRows entries heard)) ran held
   have hUdpRun : ∀ {tcpDue' : Bool} {s0 s1 : ifaceOn! lm im} {dev0 dev1 : D}
       {set0 set1 : Socks} {sent0 sent1 : Bool} {w : iface.Went},
       UdpTurnRun isIp driver tcp udp ts tcpDue' s0 dev0 set0 sent0 s1 dev1 set1 sent1 w →
       UdpSocketsPollFrame udp set0.udp set1.udp := by
     intro _ _ _ _ _ _ _ _ _ _ hr
     induction hr with
-    | stop _ step | sentYield step _ => exact udp_step_pollFrame udpRows step
-    | sentMore step _ _ ih => exact (udp_step_pollFrame udpRows step).trans ih
+    | stop _ step | sentYield step _ => exact udp_step_pollFrame udpRows entries step
+    | sentMore step _ _ ih => exact (udp_step_pollFrame udpRows entries step).trans ih
   unfold iface.egress.InterfaceOf.turn at hTurn
   obtain ⟨firstTcp, -, hTurn⟩ := Library.bind_ok_inv hTurn
   cases firstTcp with
@@ -286,32 +256,30 @@ theorem turn_pollFrame {isIp : Bool}
     simp only [↓reduceIte] at hTurn
     obtain ⟨⟨s1, dev1, set1, _, w1⟩, hFirst, hTurn⟩ := Library.bind_ok_inv hTurn
     simp only [Std.uncurry_apply_pair] at hTurn
-    have h1 : set1.udp = set.udp := by
+    have h1 : UdpSocketsPollFrame udp set.udp set1.udp := by
       cases tcpDue with
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hFirst
-        obtain ⟨-, -, rfl, -⟩ := hFirst; rfl
+        obtain ⟨-, -, rfl, -⟩ := hFirst; exact .refl _
       | true =>
         simp only [↓reduceIte] at hFirst
         obtain ⟨⟨w', s2, dev2, set2, _⟩, hrun, hFirst⟩ := Library.bind_ok_inv hFirst
         simp only [Std.uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at hFirst
         obtain ⟨-, -, rfl, -⟩ := hFirst
-        obtain ⟨_, _, _, hRun, _, rfl, -⟩ := tcp_turn_to_run hrun
-        dsimp only; exact hTcpRun hRun
+        exact hTcpTurn hrun (.refl _)
     cases w1 with
     | Sent | Retry | Full =>
       simp only [ok.injEq, Prod.mk.injEq] at hTurn; obtain ⟨-, -, -, rfl, -⟩ := hTurn
-      rw [h1]; exact .refl _
+      exact h1
     | Nothing =>
       cases udpMay with
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hTurn
-        obtain ⟨-, -, -, rfl, -⟩ := hTurn; rw [h1]; exact .refl _
+        obtain ⟨-, -, -, rfl, -⟩ := hTurn; exact h1
       | true =>
         simp only [↓reduceIte] at hTurn
         obtain ⟨_, hRun, _⟩ := udp_turn_to_run hTurn
-        have hFr := hUdpRun hRun
-        rw [h1] at hFr; exact hFr
+        exact h1.trans (hUdpRun hRun)
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at hTurn
     obtain ⟨⟨s1, dev1, set1, _, w1⟩, hFirst, hTurn⟩ := Library.bind_ok_inv hTurn
@@ -338,9 +306,7 @@ theorem turn_pollFrame {isIp : Bool}
         obtain ⟨-, -, -, rfl, -⟩ := hTurn; exact h1
       | true =>
         simp only [↓reduceIte] at hTurn
-        obtain ⟨_, _, _, hRun, _, rfl, -⟩ := tcp_turn_to_run hTurn
-        have hEq := hTcpRun hRun
-        rw [hEq]; exact h1
+        exact hTcpTurn hTurn h1
 
 end PollPhaseFrames
 

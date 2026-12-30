@@ -124,6 +124,16 @@ theorem lower_step_sent_rank_lt
         rw [hN, hMidN, hL, hI]
         exact ⟨Nat.add_lt_add_of_lt_of_le hIpLt hLinkLe, Nat.le_of_lt hIpLt⟩
 
+/-- `live` holds of every state between two lower steps, and gives what a step needs. -/
+structure EveryLowerStep {im : IpMemory} {D : Type} (driver : device.Device D) (now : time.Instant)
+    (live : stackOn! lm im → D → Prop) : Prop where
+  called : ∀ {s dev}, live s dev → LinkCalled .DEFAULT False s.link
+  reached : ∀ {s dev}, live s dev → IpReached s.ip s.last_now
+  ready : ∀ {s dev}, live s dev → LowerStackReady s
+  small : ∀ {s dev}, live s dev → s.last_now.val < U64.max
+  keeps : ∀ {s dev went next nextDev},
+    iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s now dev = ok (went, next, nextDev) → live s dev → live next nextDev
+
 /-- Discharge `LowerDrain` from one-step `lower_step` totality and preservation
 using well-founded induction on `lowerDrainRank`. -/
 theorem lower_drain_of_step_progress

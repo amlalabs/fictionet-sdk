@@ -53,9 +53,9 @@ theorem StandsWith.tcpTable_polled (stands : StandsWith codeOffsets s n before m
         (e.room ≠ 0#usize → e.room_epoch.val ≤ after.sockets.tcp.epoch.val)) →
     (∀ row e, TcpEntryAt after.sockets row e → e.state = .Leaving →
       ∃ x ∈ g'.leaving, x.1 = row ∧ LeftRow after.sockets.tcp x) →
-    (∀ h, (∃ d ∈ g.dials, d.handle = h ∧ ResetCame s g step d) → ∀ nm, g.nm h = some nm →
+    (∀ h, (∃ d ∈ g.dials, d.handle = h ∧ ResetCame s g step (r.and (recordsSeen seen items)) d) → ∀ nm, g.nm h = some nm →
       ConnectionNow codeOffsets s (r.and (recordsSeen seen items)) nm fun _ log => OverAs .reset log) →
-    (∀ h, (∃ d ∈ g.dials, d.handle = h ∧ OctetsCame s g step d) →
+    (∀ h, (∃ d ∈ g.dials, d.handle = h ∧ OctetsCame s g step (r.and (recordsSeen seen items)) d) →
       ShownWaits codeOffsets s (r.and (recordsSeen seen items)) (g.nm h) ((step.read.getLast?.getD []).drop 40) ∧
         ∀ nm, g.nm h = some nm → TcpTop.RunHolds p.tcp.fictionet_layer_tcpmemoryMemoryInst s.tcp after.sockets.tcp.host nm.row
           s.tcp.receive_bytes.val) →
@@ -80,16 +80,16 @@ theorem StandsWith.tcpTable_polled (stands : StandsWith codeOffsets s n before m
     have is := (stands.program.tcp h old was).reported (set' := before.sockets) rfl (PublicObservation.tcps seen)
     exact ⟨is.named, is.nm, is.listens, is.icmp, is.abandoned, is.options, (room h _ named).1,
       (room h _ named).2⟩
-  · by_cases came : ∃ d ∈ g.dials, d.handle = h ∧ ResetCame s g step d
+  · by_cases came : ∃ d ∈ g.dials, d.handle = h ∧ ResetCame s g step (r.and (recordsSeen seen items)) d
     · obtain rfl : .reset = how := Option.some.inj ((ite_eq_left came).symm.trans over)
       exact reset h came nm has
     · exact stands.over_polled up valid reached read ((ite_eq_right came).symm.trans over) has
-  · by_cases came : ∃ d ∈ g.dials, d.handle = h ∧ OctetsCame s g step d
+  · by_cases came : ∃ d ∈ g.dials, d.handle = h ∧ OctetsCame s g step (r.and (recordsSeen seen items)) d
     · rw [show g'.shown h = _ from ite_eq_left came]
       exact (octets h came).1
     · rw [show g'.shown h = _ from ite_eq_right came]
       exact stands.shown_polled up valid reached read (fun _ => noCall.calls _) h
-  · by_cases came : ∃ d ∈ g.dials, d.handle = h ∧ OctetsCame s g step d
+  · by_cases came : ∃ d ∈ g.dials, d.handle = h ∧ OctetsCame s g step (r.and (recordsSeen seen items)) d
     · exact .of_whole ((octets h came).2 nm has)
     · rw [show g'.shown h = _ from ite_eq_right came]
       obtain ⟨old, was, _, rfl⟩ := stands.program.tcp_told up kept.tcpReports named

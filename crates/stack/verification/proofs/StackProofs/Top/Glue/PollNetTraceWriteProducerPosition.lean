@@ -50,11 +50,6 @@ private theorem writing_one {im : IpMemory} {calls : List (IpCallAt im)} {call :
     (one : ipCallsWriting calls = [call]) : ipCallsWriting [call] = [call] := by
   rw [← one]; exact writing_again calls
 
-private theorem writing_true {im : IpMemory} {calls : List (IpCallAt im)} {call : IpCallAt im}
-    (one : ipCallsWriting calls = [call]) : call.op.writes = true := by
-  have here : call ∈ ipCallsWriting calls := by rw [one]; exact .head _
-  exact (List.mem_filter.mp here).2
-
 /-- The leaf reads the calls of its step only through those that write. -/
 private theorem LowerProduced.only {D : Type} {s s' : stackOn! p.link p.ip} {calls : List (IpCallAt p.ip)}
     {went : iface.Went} {device : List (PublicDeviceCall D)} {call : IpCallAt p.ip}
@@ -69,64 +64,69 @@ private theorem LowerProduced.only {D : Type} {s s' : stackOn! p.link p.ip} {cal
     exact .ip prepared (by rw [same, ← one]; exact wrote) used fits ran behind wrapped header carries extent frame
 
 private theorem TurnProduced.only {D : Type} {isIp : Bool} {s s' : stackOn! p.link p.ip} {calls : List (IpCallAt p.ip)}
-    {prepared : _ → Prop} {writer : _ → _ → Prop} {went : iface.Went} {device : List (PublicDeviceCall D)}
-    {call : IpCallAt p.ip} (made : TurnProduced isIp s s' now calls prepared writer went device)
-    (one : ipCallsWriting calls = [call]) : TurnProduced isIp s s' now [call] prepared writer went device := by
+    {Host : Type} {prepared : _ → Prop} {writer : _ → Result (Host × _)} {left : Host} {went : iface.Went}
+        {device : List (PublicDeviceCall D)}
+    {call : IpCallAt p.ip} (made : TurnProduced isIp s s' now calls prepared writer left went device)
+    (one : ipCallsWriting calls = [call]) : TurnProduced isIp s s' now [call] prepared writer left went device := by
   have same := writing_one one
   cases made with
   | unwritten _ none_ => rw [one] at none_; cases none_
-  | wrap asked header used length wrote sized single ran unitOf frame =>
-    exact .wrap asked header used length wrote sized (by rw [same, ← one]; exact single) ran unitOf frame
+  | wrap asked header used length wrote sized single ran unitOf frame away =>
+    exact .wrap asked header used length wrote sized (by rw [same, ← one]; exact single) ran unitOf frame away
+  | crossed asked header length wrote single unitOf =>
+    exact .crossed asked header length wrote (by rw [same, ← one]; exact single) unitOf
 
 private theorem unsent_writes {D : Type} {driver : device.Device D} {bare : Bool} {dev dev' : D} {went : iface.Went}
     {entries : List (PublicDeviceEntry D)} {device : List (PublicDeviceCall D)}
     (order : PublicStepOrder driver now bare dev went entries device dev') (unsent : went ≠ .Sent) :
     deviceWrites device = [] := by
   cases order with
-  | idle | full => rfl
-  | sent => exact (unsent rfl).elim
+  | idle | later | full => rfl
+  | inside | sent => exact (unsent rfl).elim
 
-/-- A step that writes nothing left no frame, and one that writes left one, of its one writing call. -/
+/-- A step whose packets are in no frame left none, and one that wrote a frame left one, of its one call. -/
 theorem StepProduced.writes {step : IpStepMade p.ip p.TransportTurn} {dev next : p.D} {entries : List (PublicDeviceEntry p.D)}
     {device : List (PublicDeviceCall p.D)} (made : StepProduced p now step dev entries device next) :
     List.Forall₂ (fun by_ frame => frame.1 = now ∧ WroteBy p now by_ frame.2)
-      ((ipCallsWriting step.calls).map (step.kind, ·)) (deviceWrites device) := by
+      ((ipCallsFraming step.calls).map (step.kind, ·)) (deviceWrites device) := by
   have none_ {a : List (IpStepKind p.TransportTurn × IpCallAt p.ip)} {b : List (time.Instant × DeviceTransmitFrame p.D)}
       (x : a = []) (y : b = []) :
       List.Forall₂ (fun by_ frame => frame.1 = now ∧ WroteBy p now by_ frame.2) a b := by rw [x, y]; exact .nil
   cases made with
-  | still _ _ quiet => exact none_ (by rw [quiet]; rfl) rfl
-  | frame _ _ quiet => exact none_ (by rw [quiet]; rfl) rfl
+  | still _ _ quiet => exact none_ (by rw [ipCallsFraming, quiet]; rfl) rfl
+  | frame _ _ quiet => exact none_ (by rw [ipCallsFraming, quiet]; rfl) rfl
   | lower ran order made =>
     have keep := made
     cases made with
-    | unwritten unsent quiet => exact none_ (by rw [quiet]; rfl) (unsent_writes order unsent)
+    | unwritten unsent quiet => exact none_ (by rw [ipCallsFraming, quiet]; rfl) (unsent_writes order unsent)
     | link prepared wrote ran' used emit extent frame =>
       have made := LowerProduced.only keep wrote
-      rw [wrote]
-      exact .cons ⟨rfl, writing_true wrote, _, _, _, .lower ran order made⟩ .nil
+      rw [ipCallsFraming_one wrote rfl]
+      exact .cons ⟨rfl, rfl, _, _, _, .lower ran order made⟩ .nil
     | ip prepared wrote used fits ran' behind wrapped header carries extent frame =>
       have made := LowerProduced.only keep wrote
-      rw [wrote]
-      exact .cons ⟨rfl, writing_true wrote, _, _, _, .lower ran order made⟩ .nil
+      rw [ipCallsFraming_one wrote rfl]
+      exact .cons ⟨rfl, rfl, _, _, _, .lower ran order made⟩ .nil
   | transport made =>
     cases made with
     | tcp medium ran order made =>
       have keep := made
       cases made with
-      | unwritten unsent quiet => exact none_ (by rw [quiet]; rfl) (unsent_writes order unsent)
+      | unwritten unsent quiet => exact none_ (by rw [ipCallsFraming, quiet]; rfl) (unsent_writes order unsent)
       | wrap asked header used length wrote sized single ran' unitOf frame =>
         have made := TurnProduced.only keep single
-        rw [single]
-        exact .cons ⟨rfl, writing_true single, _, _, _, .transport (.tcp medium ran order made)⟩ .nil
+        rw [ipCallsFraming_one single rfl]
+        exact .cons ⟨rfl, rfl, _, _, _, .transport (.tcp medium ran order made)⟩ .nil
+      | crossed _ _ _ _ single => exact none_ (by rw [ipCallsFraming, single]; rfl) rfl
     | udp medium ran order made =>
       have keep := made
       cases made with
-      | unwritten unsent quiet => exact none_ (by rw [quiet]; rfl) (unsent_writes order unsent)
+      | unwritten unsent quiet => exact none_ (by rw [ipCallsFraming, quiet]; rfl) (unsent_writes order unsent)
       | wrap asked header used length wrote sized single ran' unitOf frame =>
         have made := TurnProduced.only keep single
-        rw [single]
-        exact .cons ⟨rfl, writing_true single, _, _, _, .transport (.udp medium ran order made)⟩ .nil
+        rw [ipCallsFraming_one single rfl]
+        exact .cons ⟨rfl, rfl, _, _, _, .transport (.udp medium ran order made)⟩ .nil
+      | crossed _ _ _ _ single => exact none_ (by rw [ipCallsFraming, single]; rfl) rfl
 
 /-- **Each frame has exactly one producer and each producer exactly one frame**, at the same index. -/
 theorem StepsProduced.writes {steps : List (IpStepMade p.ip p.TransportTurn)} {dev next : p.D}

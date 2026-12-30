@@ -52,12 +52,12 @@ def iface.egress.InterfaceOf.lower_drain_loop
   Clause1_Routes4 Clause1_Routes6 Clause1_Slots Clause1_Reassembly
   Clause1_Messages Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6)
   (timestamp : time.Instant) (changed : Bool) :
-  Result (Bool × time.Instant × iface.context.Context × Bool × (Stack LM IM
-    Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-    Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp
-    Clause1_Addresses4 Clause1_Addresses6 Clause1_Routes4 Clause1_Routes6
-    Clause1_Slots Clause1_Reassembly Clause1_Messages Clause1_MessageBytes
-    Clause1_PathMtu4 Clause1_PathMtu6) × D × Bool)
+  Result (Bool × time.Instant × iface.context.Context × Bool × Std.U8 ×
+    (Stack LM IM Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp Clause1_Addresses4 Clause1_Addresses6 Clause1_Routes4
+    Clause1_Routes6 Clause1_Slots Clause1_Reassembly Clause1_Messages
+    Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6) × D × Bool)
   := do
   let (w, s, device1) ←
     iface.egress.InterfaceOf.lower_step fictionet_layer_linkmemoryMemoryInst
@@ -69,11 +69,14 @@ def iface.egress.InterfaceOf.lower_drain_loop
       fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst
       deviceDeviceInst device1 { self with stack := s } timestamp true
   | iface.Went.Retry =>
-    ok (true, self.now, self.cx, self.changed, s, device1, changed)
+    ok (true, self.now, self.cx, self.changed, self.local_turns, s, device1,
+      changed)
   | iface.Went.Nothing =>
-    ok (true, self.now, self.cx, self.changed, s, device1, changed)
+    ok (true, self.now, self.cx, self.changed, self.local_turns, s, device1,
+      changed)
   | iface.Went.Full =>
-    ok (false, self.now, self.cx, self.changed, s, device1, changed)
+    ok (false, self.now, self.cx, self.changed, self.local_turns, s, device1,
+      changed)
 partial_fixpoint
 
 /-- [fictionet_stack::iface::egress::{fictionet_stack::iface::InterfaceOf<LM, IM, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp, Clause1_Addresses4, Clause1_Addresses6, Clause1_Routes4, Clause1_Routes6, Clause1_Slots, Clause1_Reassembly, Clause1_Messages, Clause1_MessageBytes, Clause1_PathMtu4, Clause1_PathMtu6>}::lower_drain]:
@@ -107,10 +110,11 @@ def iface.egress.InterfaceOf.lower_drain
     Clause1_Messages Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6) ×
     D × Bool)
   := do
-  let (b, i, c, b1, s, device1, changed1) ←
+  let (b, i, c, b1, i1, s, device1, changed1) ←
     iface.egress.InterfaceOf.lower_drain_loop
       fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst
       deviceDeviceInst device self timestamp changed
-  ok (b, { now := i, cx := c, changed := b1, stack := s }, device1, changed1)
+  ok (b, { now := i, cx := c, changed := b1, local_turns := i1, stack := s },
+    device1, changed1)
 
 end fictionet_stack

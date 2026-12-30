@@ -97,6 +97,8 @@ pub struct InterfaceOf<LM: LinkMemory, IM: IpMemory> {
     pub(crate) cx: Context,
     /// The addresses changed since the stack last took them.
     pub(crate) changed: bool,
+    /// Local TCP segments turned back during the current egress cycle.
+    pub(crate) local_turns: u8,
     pub(crate) stack: Stack<LM, IM>,
 }
 
@@ -109,6 +111,7 @@ where
             now: self.now,
             cx: self.cx.clone(),
             changed: self.changed,
+            local_turns: self.local_turns,
             stack: self.stack.clone(),
         }
     }
@@ -235,6 +238,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
                 given_routes: GivenRoutes::NONE,
             },
             changed: false,
+            local_turns: 0,
             stack,
         })
     }

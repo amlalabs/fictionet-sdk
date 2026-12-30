@@ -4,6 +4,7 @@ import IpLayer.Top.Rfc.Hosts
 import IpLayer.Top.Rfc.IpRelDeferred
 import IpLayer.Step.Send
 import IpLayer.Lemmas.Reconfig.Inv
+import IpLayer.Top.SameWay
 
 /-! # A link notice that reconfigures IP meets `rfc/ip`'s host
 
@@ -79,10 +80,10 @@ theorem reconfigured_arrives (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P
     unfold GatewayOf at hc ⊢
     conv_lhs => rw [hc]
   have hH3 := hostsOf_now hH hgw hinv3.six hinv3.gateway4 hinv3.loopback hinv3.timeout4
-  have hkept := IpLayerDropTo.revalidated6_filterMap { c with gateway6 := IpLayerSix.gatewayOf six1 } e4
+  have hkept := IpLayerDropTo.revalidated6_owed { c with gateway6 := IpLayerSix.gatewayOf six1 } e4
     ⟨IpLayerSix.assignedFrom six1 0, IpLayerHost.configuredCidrs six1⟩ g4 g6 _ _
     (IpLayerReconfig.pathsInv_strip6 (c := c) (c' := { c with gateway6 := IpLayerSix.gatewayOf six1 })
-      rfl rfl hinv1.paths) q1.owed
+      rfl rfl hinv1.paths) hinv1.owed.sameWay
   have hstep := step _ ⟨_, by
     rw [show H.now { q1 with six := { v with held := v.assigned } } = _ from hH3]
     exact hkept, rfl⟩

@@ -8,6 +8,7 @@ import StackProofs.Effect.Tx.DeferTcpEth
 import StackProofs.Effect.Tx.SendTcpEth
 import StackProofs.Effect.Tx.PaddedLen
 import StackProofs.Effect.Tx.PrepareTcpEth
+import StackProofs.Effect.Iface.TurnBack
 
 /-! # Same-clock TCP egress rank across native steps
 
@@ -18,6 +19,7 @@ open Aeneas Aeneas.Std Result
 open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack
 open TcpLayerTopInv (TcpStorageLaws tcpTakes)
+open StackEffect.Iface (InsideTurn)
 
 set_option autoImplicit false
 
@@ -167,9 +169,8 @@ section TcpRank
 variable {D : Type} {im : IpMemory}
 variable {TM UM TE UE B G C O U P Rows Addr : Type}
 
-/-- Every returned `InterfaceOf.tcp_step` preserves `TcpLive`, never raises
-`tcpEgressWork`, strictly lowers `tcpEgressWork` on `Sent` and `Retry`, leaves
-`sockets.udp` untouched, and preserves `stack.last_now`. -/
+/-- A step of TCP keeps the clock. Unless it takes a segment of the host in, it never raises `tcpEgressWork`, lowers it
+on `Sent` and `Retry`, and leaves UDP as it was. -/
 theorem tcp_step_egressWork
     (IS_IP : Bool) (driver : device.Device D)
     (tcpMem : sockets.TcpMemory TM TE B G C O)
@@ -184,15 +185,13 @@ theorem tcp_step_egressWork
       set.tcp.host)
     (step : iface.egress.InterfaceOf.tcp_step IS_IP lm.mem im.mem driver tcpMem udpMem s ts dev set =
       ok (went, s', dev', set')) :
-    TcpLive tcpMem.fictionet_layer_tcpmemoryMemoryInst laws config key cookieKey deviceMtu
-      set'.tcp.host ∧
-    tcpEgressWork tcpMem.fictionet_layer_tcpmemoryMemoryInst set'.tcp.host ≤
-      tcpEgressWork tcpMem.fictionet_layer_tcpmemoryMemoryInst set.tcp.host ∧
-    ((went = .Sent ∨ went = .Retry) →
-      tcpEgressWork tcpMem.fictionet_layer_tcpmemoryMemoryInst set'.tcp.host <
-        tcpEgressWork tcpMem.fictionet_layer_tcpmemoryMemoryInst set.tcp.host) ∧
-    set'.udp = set.udp ∧
-    s'.stack.last_now = s.stack.last_now := by
+    s'.stack.last_now = s.stack.last_now ∧ (InsideTurn went s s' ∨
+      s'.local_turns = s.local_turns ∧ set'.udp = set.udp ∧
+      tcpEgressWork tcpMem.fictionet_layer_tcpmemoryMemoryInst set'.tcp.host ≤
+        tcpEgressWork tcpMem.fictionet_layer_tcpmemoryMemoryInst set.tcp.host ∧
+      ((went = .Sent ∨ went = .Retry) →
+        tcpEgressWork tcpMem.fictionet_layer_tcpmemoryMemoryInst set'.tcp.host <
+          tcpEgressWork tcpMem.fictionet_layer_tcpmemoryMemoryInst set.tcp.host)) := by
   let mem := tcpMem.fictionet_layer_tcpmemoryMemoryInst
   unfold iface.egress.InterfaceOf.tcp_step at step
   cases IS_IP with
@@ -203,8 +202,8 @@ theorem tcp_step_egressWork
     cases StackEffect.Tx.PrepareTcpIp.of_run hPrep with
     | idle hTcpPrep =>
       obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
-      obtain ⟨hle, hlive'⟩ := tcp_prepare_none_egressWork_le live hTcpPrep
-      exact ⟨hlive', hle, (fun h => by rcases h with h | h <;> cases h), rfl, rfl⟩
+      obtain ⟨hle, -⟩ := tcp_prepare_none_egressWork_le live hTcpPrep
+      exact ⟨rfl, .inr ⟨rfl, rfl, hle, (fun h => by rcases h with h | h <;> cases h)⟩⟩
     | @emit _ unit ipHdr tot hTcpPrep _ hAdd =>
       obtain ⟨hleP, hliveP⟩ := tcp_prepare_some_egressWork_le live hTcpPrep
       obtain ⟨hHdrLe, hSub⟩ := usize_add_le_and_sub hAdd
@@ -214,7 +213,7 @@ theorem tcp_step_egressWork
       | refused _ =>
         simp only [Bool.false_eq_true, ↓reduceIte] at rest
         obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
-        exact ⟨hliveP, hleP, (fun h => by rcases h with h | h <;> cases h), rfl, rfl⟩
+        exact ⟨rfl, .inr ⟨rfl, rfl, hleP, (fun h => by rcases h with h | h <;> cases h)⟩⟩
       | @sent _ buf _ _ _ _ hLent hEmit _ =>
         have hTotLe : tot ≤ buf.len := lent_some_le hLent
         simp only [↓reduceIte] at rest
@@ -237,16 +236,22 @@ theorem tcp_step_egressWork
         obtain ⟨rfl, rfl, _⟩ := Prod.mk.inj (Library.ok_inj hEmit)
         have hPayLen : payload.length = unit.len.val :=
           (slice_range_len hHdrLe (hPktLen ▸ le_refl tot) hPay).trans hSub
-        obtain ⟨hlt, hlive'⟩ := tcp_emit_egressWork_lt live hTcpPrep hPayLen hTcpEmit
-        exact ⟨hlive', Nat.le_of_lt hlt, fun _ => hlt, rfl, rfl⟩
+        obtain ⟨hlt, -⟩ := tcp_emit_egressWork_lt live hTcpPrep hPayLen hTcpEmit
+        exact ⟨rfl, .inr ⟨rfl, rfl, Nat.le_of_lt hlt, fun _ => hlt⟩⟩
+    | inside hTcpPrep =>
+      obtain ⟨⟨_, _, _⟩, turned, rest⟩ := Library.bind_ok_inv rest
+      obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
+      rcases (StackEffect.Iface.TurnBackTcp.of_run turned).counts with ⟨rfl, rfl, rfl⟩ | ⟨inside, clock⟩
+      · exact ⟨rfl, .inr ⟨rfl, rfl, (tcp_prepare_some_egressWork_le live hTcpPrep).1, nofun⟩⟩
+      · exact ⟨clock, .inl ⟨inside.sent, inside.room, inside.counted⟩⟩
     | later hTcpPrep _ _ hDef =>
       obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
-      obtain ⟨hlt, hlive'⟩ := tcp_deferred_egressWork_lt live hTcpPrep hDef
-      exact ⟨hlive', Nat.le_of_lt hlt, fun _ => hlt, rfl, rfl⟩
+      obtain ⟨hlt, -⟩ := tcp_deferred_egressWork_lt live hTcpPrep hDef
+      exact ⟨rfl, .inr ⟨rfl, rfl, Nat.le_of_lt hlt, fun _ => hlt⟩⟩
     | never hTcpPrep _ hUnsent =>
       obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
-      obtain ⟨hlt, hlive'⟩ := tcp_unsent_egressWork_lt live hTcpPrep hUnsent
-      exact ⟨hlive', Nat.le_of_lt hlt, fun _ => hlt, rfl, rfl⟩
+      obtain ⟨hlt, -⟩ := tcp_unsent_egressWork_lt live hTcpPrep hUnsent
+      exact ⟨rfl, .inr ⟨rfl, rfl, Nat.le_of_lt hlt, fun _ => hlt⟩⟩
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at step
     obtain ⟨⟨pstep, stack1, tcp1⟩, hPrep, rest⟩ := Library.bind_ok_inv step
@@ -254,16 +259,22 @@ theorem tcp_step_egressWork
     cases StackEffect.Tx.PrepareTcpEth.of_run hPrep with
     | idle hTcpPrep =>
       obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
-      obtain ⟨hle, hlive'⟩ := tcp_prepare_none_egressWork_le live hTcpPrep
-      exact ⟨hlive', hle, (fun h => by rcases h with h | h <;> cases h), rfl, rfl⟩
+      obtain ⟨hle, -⟩ := tcp_prepare_none_egressWork_le live hTcpPrep
+      exact ⟨rfl, .inr ⟨rfl, rfl, hle, (fun h => by rcases h with h | h <;> cases h)⟩⟩
+    | inside hTcpPrep =>
+      obtain ⟨⟨_, _, _⟩, turned, rest⟩ := Library.bind_ok_inv rest
+      obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
+      rcases (StackEffect.Iface.TurnBackTcp.of_run turned).counts with ⟨rfl, rfl, rfl⟩ | ⟨inside, clock⟩
+      · exact ⟨rfl, .inr ⟨rfl, rfl, (tcp_prepare_some_egressWork_le live hTcpPrep).1, nofun⟩⟩
+      · exact ⟨clock, .inl ⟨inside.sent, inside.room, inside.counted⟩⟩
     | later hTcpPrep _ _ hDef =>
       obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
-      obtain ⟨hlt, hlive'⟩ := tcp_deferred_egressWork_lt live hTcpPrep hDef
-      exact ⟨hlive', Nat.le_of_lt hlt, fun _ => hlt, rfl, rfl⟩
+      obtain ⟨hlt, -⟩ := tcp_deferred_egressWork_lt live hTcpPrep hDef
+      exact ⟨rfl, .inr ⟨rfl, rfl, Nat.le_of_lt hlt, fun _ => hlt⟩⟩
     | never hTcpPrep _ hUnsent | refused hTcpPrep _ _ _ hUnsent =>
       obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
-      obtain ⟨hlt, hlive'⟩ := tcp_unsent_egressWork_lt live hTcpPrep hUnsent
-      exact ⟨hlive', Nat.le_of_lt hlt, fun _ => hlt, rfl, rfl⟩
+      obtain ⟨hlt, -⟩ := tcp_unsent_egressWork_lt live hTcpPrep hUnsent
+      exact ⟨rfl, .inr ⟨rfl, rfl, Nat.le_of_lt hlt, fun _ => hlt⟩⟩
     | unresolved hTcpPrep _ _ hDefer =>
       obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
       cases hDefer with
@@ -273,11 +284,11 @@ theorem tcp_step_egressWork
         cases otok with
         | none =>
           obtain rfl := Library.ok_inj hWait
-          obtain ⟨hlt, hlive'⟩ := tcp_deferred_egressWork_lt live hTcpPrep hDef
-          exact ⟨hlive', Nat.le_of_lt hlt, fun _ => hlt, rfl, hNow⟩
+          obtain ⟨hlt, -⟩ := tcp_deferred_egressWork_lt live hTcpPrep hDef
+          exact ⟨hNow, .inr ⟨rfl, rfl, Nat.le_of_lt hlt, fun _ => hlt⟩⟩
         | some hop =>
-          obtain ⟨hlt, hlive'⟩ := tcp_waiting_v6_deferred_egressWork_lt live hTcpPrep hWait hDef
-          exact ⟨hlive', Nat.le_of_lt hlt, fun _ => hlt, rfl, hNow⟩
+          obtain ⟨hlt, -⟩ := tcp_waiting_v6_deferred_egressWork_lt live hTcpPrep hWait hDef
+          exact ⟨hNow, .inr ⟨rfl, rfl, Nat.le_of_lt hlt, fun _ => hlt⟩⟩
     | emit hTcpPrep _ _ hAdd1 hAdd2 =>
       obtain ⟨hLinkLe, _⟩ := usize_add_le_and_sub hAdd1
       obtain ⟨hHdrLe, hSub⟩ := usize_add_le_and_sub hAdd2
@@ -288,15 +299,15 @@ theorem tcp_step_egressWork
       | refused _ =>
         simp only [Bool.false_eq_true, ↓reduceIte] at rest
         obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
-        exact ⟨hliveP, hleP, (fun h => by rcases h with h | h <;> cases h), rfl, rfl⟩
+        exact ⟨rfl, .inr ⟨rfl, rfl, hleP, (fun h => by rcases h with h | h <;> cases h)⟩⟩
       | @sent _ buf _ _ _ _ hLent hEmit _ =>
         simp only [↓reduceIte] at rest
         obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)
         obtain ⟨payload, body, hPayLen, hTcpEmit, hNow⟩ :=
           emit_tcp_eth_tail_last_now hLinkLe hHdrLe (StackEffect.Tx.le_padded ..) (lent_some_le hLent) hEmit
         replace hPayLen := hPayLen.trans hSub
-        obtain ⟨hlt, hlive'⟩ := tcp_emit_egressWork_lt live hTcpPrep hPayLen hTcpEmit
-        exact ⟨hlive', Nat.le_of_lt hlt, fun _ => hlt, rfl, hNow⟩
+        obtain ⟨hlt, -⟩ := tcp_emit_egressWork_lt live hTcpPrep hPayLen hTcpEmit
+        exact ⟨hNow, .inr ⟨rfl, rfl, Nat.le_of_lt hlt, fun _ => hlt⟩⟩
 
 /-- A step of TCP that has nothing to send leaves the stack as it was. -/
 theorem tcp_step_nothing_keeps_stack
@@ -316,6 +327,9 @@ theorem tcp_step_nothing_keeps_stack
     | emit _ _ _ =>
       obtain ⟨⟨sent, _, _, _⟩, _, rest⟩ := Library.bind_ok_inv rest
       cases sent <;> cases Library.ok_inj rest
+    | inside _ _ _ =>
+      obtain ⟨⟨_, _, _⟩, turned, rest⟩ := Library.bind_ok_inv rest
+      cases StackEffect.Iface.TurnBackTcp.of_run turned <;> cases Library.ok_inj rest
     | later _ _ _ _ | never _ _ _ => cases Library.ok_inj rest
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at step
@@ -326,54 +340,13 @@ theorem tcp_step_nothing_keeps_stack
     | emit _ _ _ _ _ =>
       obtain ⟨⟨sent, _, _, _⟩, _, rest⟩ := Library.bind_ok_inv rest
       cases sent <;> cases Library.ok_inj rest
+    | inside _ _ _ =>
+      obtain ⟨⟨_, _, _⟩, turned, rest⟩ := Library.bind_ok_inv rest
+      cases StackEffect.Iface.TurnBackTcp.of_run turned <;> cases Library.ok_inj rest
     | later _ _ _ _ | never _ _ _ | refused _ _ _ _ _ | unresolved _ _ _ _ => cases Library.ok_inj rest
-
-/-- `InterfaceOf.udp_step` leaves `sockets.tcp` untouched. -/
-theorem udp_step_keeps_tcp
-    (IS_IP : Bool) (driver : device.Device D)
-    (tcpMem : sockets.TcpMemory TM TE B G C O)
-    (udpMem : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
-    {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    {went : iface.Went}
-    (step : iface.egress.InterfaceOf.udp_step IS_IP lm.mem im.mem driver tcpMem udpMem s ts dev set =
-      ok (went, s', dev', set')) :
-    set'.tcp = set.tcp :=
-  udp_step_tcp_eq IS_IP step
-
-private theorem udp_turn_run_keeps_tcp
-    {IS_IP : Bool} {driver : device.Device D}
-    {tcpMem : sockets.TcpMemory TM TE B G C O}
-    {udpMem : sockets.UdpMemory UM UE U P Rows Addr}
-    {ts : time.Instant} {tcpDue : Bool}
-    {s s' : ifaceOn! lm im} {dev dev' : D}
-    {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    {sent finalSent : Bool} {went : iface.Went}
-    (run : UdpTurnRun IS_IP driver tcpMem udpMem ts tcpDue s dev set sent s' dev' set' finalSent went) :
-    set'.tcp = set.tcp := by
-  induction run with
-  | stop _ step => exact udp_step_keeps_tcp IS_IP driver tcpMem udpMem step
-  | sentYield step _ => exact udp_step_keeps_tcp IS_IP driver tcpMem udpMem step
-  | sentMore step _ _ ih => exact ih.trans (udp_step_keeps_tcp IS_IP driver tcpMem udpMem step)
-
-/-- `InterfaceOf.udp_turn` leaves `sockets.tcp` untouched. -/
-theorem udp_turn_keeps_tcp
-    (IS_IP : Bool) (driver : device.Device D)
-    (tcpMem : sockets.TcpMemory TM TE B G C O)
-    (udpMem : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
-    {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    {tcpDue changed changed' : Bool} {went : iface.Went}
-    (returned : iface.egress.InterfaceOf.udp_turn IS_IP lm.mem im.mem driver tcpMem udpMem s ts dev set
-      tcpDue changed = ok (went, s', dev', set', changed')) :
-    set'.tcp = set.tcp := by
-  obtain ⟨_, run, _⟩ := udp_turn_to_run returned
-  exact udp_turn_run_keeps_tcp run
 
 end TcpRank
 
 #print axioms tcp_step_egressWork
-#print axioms udp_step_keeps_tcp
-#print axioms udp_turn_keeps_tcp
 
 end StackGlue.Poll

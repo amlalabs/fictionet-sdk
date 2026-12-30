@@ -125,11 +125,11 @@ theorem Program.after_tcp (o : Offsets) (s : Settings) (g : Program) (step : Ste
     (tcpNow : Nat) (noPoll : step.noPoll) (read : step.read = []) :
     Program.SameTcp (g.reported more.tcpEvents) (g.after o s step r more tcpNow) := by
   unfold Step.noPoll at noPoll
-  have noReset : ∀ d, ¬ ResetCame s g step d := by
-    rintro d ⟨_, _, _, _, _, _, _, _, _, came, _⟩
+  have noReset : ∀ d, ¬ ResetCame s g step r d := by
+    rintro d ⟨-, -, -, _, _, _, _, _, -, came, -⟩
     rw [read] at came
     cases came
-  have noOctets : ∀ d, ¬ OctetsCame s g step d := by
+  have noOctets : ∀ d, ¬ OctetsCame s g step r d := by
     rintro d ⟨_, some, _⟩
     exact some read
   refine { Program.SameTcp.refl (g.reported more.tcpEvents) with

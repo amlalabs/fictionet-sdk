@@ -1,6 +1,8 @@
 import StackProofs.Top.Glue.PollEntryIpNativeStepSettings
 import StackProofs.Top.Glue.PollNativeRoutedLiftBase
+import IpLayer.Top.Form.InsideMove
 import IpLayer.Top.Runs.Finish
+import IpLayer.Top.Runs.TakenStep
 import StackProofs.Top.Glue.PollEntryIpOpenedRuns
 
 /-! Runs of IP's rules (`ipNativeRoutedRfc`), beside `IpLayer.Top.Runs`: what an event with a time
@@ -53,6 +55,14 @@ theorem ipNativeRoutedStep_keeps_settings {st st' : IpEvolvedState} {e : IpNativ
     | some _ =>
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := hs
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  | inHost _ ev _ =>
+    obtain ⟨_, _, move, rfl⟩ := hs.inside
+    obtain ⟨loopback, timeout⟩ := ipEvolved_takenStep_lbto move.step
+    have about := move.about
+    have same : ev.loopbackAfter st.q.loopback = st.q.loopback ∧ ev.timeout4After st.q.timeout4 = st.q.timeout4 := by
+      cases ev <;> first | exact ⟨rfl, rfl⟩ | exact False.elim (about.elim (absurd rfl) (absurd rfl))
+    exact ⟨rfl, rfl, rfl, rfl, rfl, loopback.trans same.1, timeout.trans same.2,
+      (ipEvolved_takenStep_gateway4 move.step :)⟩
 
 theorem ipNativeRouted_overdue_mono {st st' : IpEvolvedState} {e : IpNativeRoutedEv} {t : Nat}
     (hs : IpNativeRoutedStep c₀ st e st')
@@ -72,6 +82,17 @@ theorem ipNativeRouted_overdue_mono {st st' : IpEvolvedState} {e : IpNativeRoute
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := hs
       obtain ⟨k, r, hm, hu, hl⟩ := hov
       exact ⟨k, r, (List.mem_filter.mp hm).1, hu, hl⟩
+  | inHost now ev taken =>
+    have timed := hs.2.1
+    obtain ⟨start, q, move, rfl⟩ := hs.inside
+    obtain none_ | same := ht
+    · cases none_
+    rw [← Option.some.inj same] at hov ⊢
+    have late := takenStep_overdue (t := now) move.step ?_ hov
+    · exact late
+    cases time : ipEvolvedTime c₀ (.normal ev) with
+    | none => exact .inl time
+    | some u => exact .inr (time.trans (congrArg some (timed u time)))
 
 theorem ipNativeRouted_step_keeps_entry {st st' : IpEvolvedState} {e : IpNativeRoutedEv}
     {k : Key} {r : Reassembly} {t : Nat}
@@ -88,7 +109,7 @@ theorem ipNativeRouted_step_keeps_entry {st st' : IpEvolvedState} {e : IpNativeR
   cases e with
   | evolved ev => exact ipEvolvedStep_untimed_keeps hinv hs.1 hmem hun hsound untimed
   | orderedExpire4 _ _ _ => cases untimed
-  | routedRedirect4 => cases untimed
+  | routedRedirect4 | inHost => cases untimed
 
 /-- A log with an overdue datagram cannot be finished: only the timer ends the reassembly, and its time is over. -/
 theorem ipNativeRouted_overdue_not_recoverable {l : List IpNativeRoutedEv} {st0 : IpEvolvedState} {t : Nat}
@@ -122,9 +143,9 @@ theorem ipNativeRouted_onTime_of_runs {l es : List IpNativeRoutedEv} {st0 st : I
     (hsound0 : ∀ k r, (k, r) ∈ st0.q.reasm → (¬ ∃ n z, Finished r n z) → IpLayerRuns.Sound r)
     (hrun : RoutedDrawsRun c₀ e4₀ g4 g6 six₀ ctor i (l ++ es) st)
     (hheld : st.q.held = none)
-    (howed : ∀ f ∈ st.q.owed, f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0)
+    (howed : OwedFits c₀ st.q.owed)
     (hat : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At t es) :
-    OnTime (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) l es t t := by
+    OnTime (ipOwnClockRfc c₀ e4₀ g4 g6 six₀) l es t t := ipOwnClock_onTime.2 <| by
   intro hrec0
   obtain ⟨ext0, _, _, finished⟩ := id hrec0
   have hlog0 := RoutedOnTimeLog.of_finishes finished
@@ -161,16 +182,16 @@ theorem ipNativeRouted_onTime_from_of_runs {l es : List IpNativeRoutedEv} {st0 s
     (hsound0 : ∀ k r, (k, r) ∈ st0.q.reasm → (¬ ∃ n z, Finished r n z) → IpLayerRuns.Sound r)
     (hrun : RoutedDrawsRun c₀ e4₀ g4 g6 six₀ ctor i (l ++ es) st)
     (hheld : st.q.held = none)
-    (howed : ∀ f ∈ st.q.owed, f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0)
+    (howed : OwedFits c₀ st.q.owed)
     (hat : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At at_ es)
     (kept : st.q.reasm = st0.q.reasm) {t : Nat} (later : at_ ≤ t) :
-    OnTime (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) l es t t := by
+    OnTime (ipOwnClockRfc c₀ e4₀ g4 g6 six₀) l es t t := ipOwnClock_onTime.2 <| by
   intro finishable
   have settled : ¬ st.q.Overdue t := fun over =>
     ipNativeRouted_overdue_not_recoverable hrun0 hsound0
       (by unfold Whole.State.Overdue at over ⊢; rwa [kept] at over) finishable
   obtain ⟨ext, _, _, finished⟩ :=
-    ipNativeRouted_onTime_of_runs floor hrun0 hsound0 hrun hheld howed hat (finishable.mono later)
+    ipOwnClock_onTime.1 (ipNativeRouted_onTime_of_runs floor hrun0 hsound0 hrun hheld howed hat) (finishable.mono later)
   exact ipNativeRouted_recoverable_of_not_overdue floor hrun (.of_finishes finished) hheld howed t settled
 
 end RoutedRunTheory

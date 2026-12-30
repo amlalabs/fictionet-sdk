@@ -1,16 +1,12 @@
+import IpLayer.Top.HeaderForm
+import IpLayer.Top.HeaderReady
 import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.SendTo
 import StackProofs.Top.Glue.LookupRetry
 import StackProofs.Top.Glue.TcpPrepare
 import StackProofs.Effect.Stack.SyncLinkDue
-import IpLayer.Effect.Host.HeaderFor
-import IpLayer.Effect.Host.Hop6For
-import IpLayer.Effect.Host.Route6For
-import IpLayer.Effect.HeaderTo
-import IpLayer.Effect.PayloadMax4
 import StackProofs.Effect.Tx.PrepareTcpIp
 import StackProofs.Effect.Tx.PrepareTcpEth
-import IpLayer.Top.NotOwnAnswer6
 
 /-! # The bare IP Link decision
 
@@ -36,36 +32,6 @@ variable {im : IpMemory} {T B G C O X U P D A : Type}
 variable (tcp : fictionet_layer_tcp.memory.Memory T B G C O)
 variable (udp : fictionet_layer_udp.memory.Memory X U P D A)
 
-private theorem header_to_bytes_le {send : IpSend U32 Unit} {len : Usize}
-    {most : U32} {hop : Option addresses.Address} {header : layer.Header (Frame U32)}
-    (ready : fictionet_layer_ip.header_to send len most hop = ok (.Now header)) :
-    header.requested.bytes.val ≤ len.val + most.val := by
-  cases IpEffect.header_to_to_run ready with
-  | @now _ headerBytes bytes within length sum =>
-    obtain ⟨len32, length', value⟩ := DatagramsEffect.length_val len
-    have same := Library.ok_inj (length.symm.trans length')
-    have added := UScalar.add_equiv headerBytes send.payload
-    rw [sum] at added
-    have val : bytes.val = headerBytes.val + send.payload.val := added.2.1
-    have payload : send.payload.val ≤ most.val := not_lt.mp within
-    rw [same, value] at val
-    change bytes.val ≤ len.val + most.val
-    omega
-
-private theorem ip_header4_bytes_le (s : stackOn! lm im) (send : IpSend U32 Unit)
-    {dst : U32} {hop : Option addresses.Address} {header : layer.Header (Frame U32)}
-    (run : fictionet_layer_ip.Host.header4 (StackEffect.Tx.ipMem im) s.ip.host send dst hop =
-      ok (.Now header)) :
-    header.requested.bytes.val ≤ 20 + s.ip.host.payload_max.1.val := by
-  obtain ⟨most, cap, read⟩ := IpEffect.header4_run (StackEffect.Tx.ipMem im) run
-  have bytes := header_to_bytes_le read
-  have maximum := IpLayerPmtu.payload_max4_le cap
-  have length : fictionet_layer_ip.v4.HEADER.val = 20 := by
-    unfold fictionet_layer_ip.v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN
-    rfl
-  rw [length] at bytes
-  omega
-
 /-- IP's ready packet is bounded by the outgoing family's cached payload limit
 plus the IP header. Path-specific reductions can only lower that bound. -/
 theorem ip_ready_bytes_le (s : stackOn! lm im) (request : IpSend U32 Unit) (header : layer.Header (Frame U32))
@@ -73,35 +39,8 @@ theorem ip_ready_bytes_le (s : stackOn! lm im) (request : IpSend U32 Unit) (head
     header.requested.bytes.val ≤ match request.destination with
       | .V4 _ => 20 + s.ip.host.payload_max.1.val
       | .V6 _ => 40 + s.ip.host.payload_max.2.val := by
-  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-    (StackEffect.Tx.ipMem im) s.ip request = _ at ready
-  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header at ready
-  obtain ⟨answer, read, returned⟩ := Library.bind_ok_inv ready
-  obtain ⟨rfl, -⟩ := Library.ok_pair_inj returned
-  cases (IpEffect.header_for_effect (StackEffect.Tx.ipMem im) _ _ _).mp read with
-  | unspecified destination _ _ _ _ _ route
-  | held destination _ _ _ _ _ route =>
-    rw [destination]
-    cases route with
-    | routed _ _ _ _ _ result => exact ip_header4_bytes_le s request result
-  | anyIp destination _ _ _ _ _ _ result =>
-    rw [destination]
-    cases (IpEffect.header_any_ip4_effect (StackEffect.Tx.ipMem im) _ _ _ _ _).mp result with
-    | routed _ _ _ _ _ result => exact ip_header4_bytes_le s request result
-  | v6 destination _ result =>
-    rw [destination]
-    have bytes := header_to_bytes_le result
-    have length : fictionet_layer_ip.v6.HEADER.val = 40 := by
-      unfold fictionet_layer_ip.v6.HEADER fictionet_proto_ip.ipv6.HEADER
-      rfl
-    simpa only [length] using bytes
-  | v6Refused _ found =>
-    cases (IpEffect.hop6_for_effect (StackEffect.Tx.ipMem im) _ _ _ _).mp found with
-    | refused route =>
-      cases (IpEffect.route6_for_effect (StackEffect.Tx.ipMem im) _ _ _ _).mp route with
-      | checked _ _ _ _ _ _ _ pick =>
-        cases pick with
-        | lookup _ _ lookup => cases lookup with | later _ _ turned => exact absurd turned IpLayerTop.notOwnAnswer6_ne_now
+  have form := IpLayerTop.header_form (IpLayerTop.header_ready.mp ready).1
+  cases family : request.destination <;> rw [IpLayerTop.FormOf, family] at form <;> exact form.2.2.2
 
 /-- With the IP payload limit and Link MTU aligned, a supported bare
 next hop adds a zero-length header to an IP-ready packet. -/
@@ -118,51 +57,5 @@ theorem bare_ip_ready_header (s : stackOn! lm im) (pending : layer.Pending (Fram
   bare_network_header s pending request header medium ipReady enabled
     (not_lt.mpr (Nat.le_trans (ip_ready_bytes_le s request header ipReady) aligned))
 
-private theorem network_link_refused (s : stackOn! lm im) (pending : layer.Pending (Frame U32))
-    (request : IpSend U32 Unit) (header : layer.Header (Frame U32)) (why reported : SendRefusal)
-    (ipReady : (ipLayer im).header s.ip request = ok (.Now header, s.ip))
-    (linkRefused : LinkEffect.HeaderRun lm.mem s.link header.requested (.Never why))
-    (limit : header.len.val ≤ U32.max)
-    (converted : tx.transport_refusal why header.len = ok reported) :
-    (networkTakes lm im).LayerInst.header ⟨s.link, s.ip, pending⟩ request =
-      ok (.Never reported, ⟨s.link, s.ip, pending⟩) := by
-  have called := LinkLayerTop.header_refused linkRefused
-  have converts := ip_prepared_refusal_eq s.ip why header.len limit
-  rw [converted] at converts
-  change layer.Chain.Insts.Fictionet_coreLayerLayer.header (ipTakes im) (ipLayer im)
-    lm.takes linkTold (ipLearns im) ⟨s.link, s.ip, pending⟩ request = _
-  unfold layer.Chain.Insts.Fictionet_coreLayerLayer.header layer.header_through
-  rw [ipReady, bind_ok]
-  simp only [called, converts, bind_ok, uncurry_apply_pair]
-
-/-- If IP admits a packet larger than the Link MTU, the bare IP fast path
-returns an emit plan while the joined header refuses it. A comparison
-of reachable sends must establish agreement between the two limits. -/
-theorem prepare_tcp_bare_over_link_mtu (s : stackOn! lm im)
-    (t offered : fictionet_layer_tcp.Tcp T B G C O) (pending : layer.Pending (Frame U32))
-    (offer : layer.Header (IpSend U32 Unit)) (header : layer.Header (Frame U32))
-    (total : Usize) (reported : SendRefusal)
-    (tcpReady : (tcpLayer tcp).prepare t s.last_now = ok (some offer, offered))
-    (carried : Link.supports_family lm.mem s.link offer.requested.destination = ok true)
-    (ipReady : (ipLayer im).header s.ip offer.requested = ok (.Now header, s.ip))
-    (enabled : ¬ LinkEffect.v6DisabledHop s.link header.requested.next_hop)
-    (over : header.requested.bytes > LinkEffect.sendMtu s.link header.requested.next_hop)
-    (size : header.len + offer.len = ok total)
-    (headerBound : header.len.val ≤ U32.max)
-    (refusal : tx.transport_refusal (.TooLarge (LinkEffect.sendMtu s.link header.requested.next_hop))
-      header.len = ok reported) :
-    tx.Stack.prepare_tcp_ip lm.mem im.mem tcp s t =
-      ok (.Emit ⟨header.len, total, offer.requested⟩, { s with turn := .First }, offered) ∧
-    (networkTakes lm im).LayerInst.header ⟨s.link, s.ip, pending⟩ offer.requested =
-      ok (.Never reported, ⟨s.link, s.ip, pending⟩) := by
-  refine ⟨?_, network_link_refused s pending offer.requested header _ reported
-    ipReady (.tooLarge enabled over) headerBound refusal⟩
-  have fast := tx_ip_header_now s offer.requested header carried ipReady
-  change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-    tcp t s.last_now = _ at tcpReady
-  exact (StackEffect.Tx.PrepareTcpIp.emit tcpReady ((StackEffect.Tx.tx_ip_header_turn _ .First _).symm.trans fast) size).run
-
 #print axioms bare_ip_ready_header
-#print axioms prepare_tcp_bare_over_link_mtu
-
 end StackGlue

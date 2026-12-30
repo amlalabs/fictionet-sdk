@@ -247,16 +247,20 @@ theorem no_router (few : rs.length ≤ 8) (soon : clock.toNat / 1000 < U64.max)
 
 /-! ## The hop -/
 
-/-- A packet goes straight to its destination when that is on the link, a broadcast address or a group. -/
+/-- A packet from `src` needs no router: `dst` is on the link, a broadcast address, a group or an address of the host. -/
+def GoesDirect (held : List (Nat × Nat)) (src dst : Nat) : Prop :=
+  Straight held src dst ∨ dst = 0 ∨ ToAll held dst ∨ dst / 2 ^ 28 = 14 ∨ dst ∈ held.map Prod.fst
+
+/-- IP sends the packets straight to their destination that need no router. -/
 theorem direct_iff {c : Config} {e4 : List Cidr4} (sizes : ∀ e ∈ e4, e.«prefix».val ≤ 32) (src dst : U32) :
     direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = true ↔
-      Straight (netsOf e4) src.val dst.val ∨ dst.val = 0 ∨ ToAll (netsOf e4) dst.val ∨ dst.val / 2 ^ 28 = 14 := by
-  rw [direct4_iff c sizes, toAll_iff]
+      GoesDirect (netsOf e4) src.val dst.val := by
+  rw [direct4_iff c sizes, GoesDirect, toAll_iff]
   simp only [Straight, Shares, widthOf, List.mem_map, exists_exists_and_eq_and, Bool.false_eq_true, ↓reduceIte]
   grind
 
 open Classical in
-/-- With no Redirect, a packet goes to its destination when it is on the link, a broadcast address or a group, and
+/-- With no Redirect, a packet goes to its destination when it needs no router, and
 any other to a router of the best route that leads there at `clock`, which is no broadcast address. -/
 theorem hop4_right {c : Config} {e4 : List Cidr4} {src hop : U32} {tos : U8}
     (few : rs.length ≤ 8) (sizes : ∀ e ∈ e4, e.«prefix».val ≤ 32) (soon : clock.toNat / 1000 < U64.max)
@@ -264,7 +268,7 @@ theorem hop4_right {c : Config} {e4 : List Cidr4} {src hop : U32} {tos : U8}
     (chosen : LongestPrefixRoute4 ((rowsOf (rs.foldl (IpGiven.routeStep own rs) given.Routing.NONE)).map toSpecRoute4)
       dst.bv (clock.toNat / 1000) (selected.map UScalar.bv))
     (ran : hop4WithStatic c e4 none selected src dst tos = some hop) :
-    if Straight (netsOf e4) src.val dst.val ∨ dst.val = 0 ∨ ToAll (netsOf e4) dst.val ∨ dst.val / 2 ^ 28 = 14 then
+    if GoesDirect (netsOf e4) src.val dst.val then
       hop = dst
     else NextHop (netsOf e4) rs clock src.val dst.val hop.val ∧ bcastHop4 e4 hop = false := by
   rw [hop4WithStatic_iff] at ran

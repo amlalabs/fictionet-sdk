@@ -28,7 +28,7 @@ theorem iface_new_some_iff {D : Type} {driver : device.Device D} {arenas : lm.Ar
         iface.instant_to_ms now = ok clock ∧
         Stack.new lm.mem im.mem arenas ipArenas medium mac used sources ipv4Ids clock = ok (some stack) ∧
         Stack.set_loopback lm.mem im.mem stack caps.loopback = ok looped ∧ ports.into_stream = ok stream ∧
-        s = { now, changed := false, stack := looped
+        s = { now, changed := false, stack := looped, local_turns := 0#u8
               cx := { addressing := iface.Addressing.NONE, device_ip_mtu := UScalar.cast .U32 used, ports := stream
                       given_addrs := fictionet_layer_ip.given.GivenAddrs.NONE
                       given_routes := fictionet_layer_ip.given.GivenRoutes.NONE } } ∧

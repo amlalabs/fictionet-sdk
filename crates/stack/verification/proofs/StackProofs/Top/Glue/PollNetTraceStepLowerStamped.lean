@@ -75,7 +75,7 @@ theorem PublicCall.Saw.lowerStamped {before after : p.State} {call : PublicCall 
     {seen : List (PublicObservation p)} (saw : call.Saw m next seen) (noPoll : call.isPoll = false)
     (follows : m.Follows seen next) (reached : PublicReached p before m) (there : PublicReached p after next) :
     Stamped m.linkRules m.linkLog before.ifaceState.stack.last_now next.linkLog ∧
-      Stamped m.ipRules m.ipLog before.ifaceState.stack.last_now next.ipLog := by
+      PublicIpAt m before.ifaceState.stack.last_now next.ipLog := by
   cases up : call.handsUp with
   | false =>
     obtain ⟨link, ip, starts⟩ := saw.lower_settings up reached
@@ -90,10 +90,8 @@ theorem PublicCall.Saw.lowerStamped {before after : p.State} {call : PublicCall 
       have timed := told.timed
       rw [show (before.withIface _).ifaceState.stack.last_now = _ from reached.give_ip_addrs_clock gives] at timed
       have link' := timed.link
-      have ip' := timed.ip
       rw [PublicModel.linkRules, gave.follows.base] at link'
-      rw [PublicModel.ipRules, gave.follows.base] at ip'
-      exact ⟨link.trans link', ip.trans ip'⟩
+      exact ⟨link.trans link', ip.trans gave.follows.base timed.ip⟩
     | poll | pollEgress | pollIngressSingle => cases noPoll
     | _ => cases up
 

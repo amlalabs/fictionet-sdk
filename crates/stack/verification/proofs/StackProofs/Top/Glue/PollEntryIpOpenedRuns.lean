@@ -43,7 +43,7 @@ theorem ipEvolvedStep_untimed_keeps {st st' : IpEvolvedState} {e : IpEvolvedEv}
   | routedWrap6 _ _ _ => rw [(ipEvolvedStep_routedWrap6_frame_fields hs).2.2.2.2.1]; exact hmem
   | commit _ => obtain ⟨_, rfl⟩ := hs; exact hmem
   | setting _ => rw [(IpSettingStep.kept hs).reasm]; exact hmem
-  | configuredOut _ _ => obtain ⟨_, _, _, _, _, rfl⟩ := hs; exact hmem
+  | configuredOut _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; exact hmem
   | configuredOutUnsent _ _ => obtain ⟨_, _, _, _, rfl⟩ := hs; exact hmem
   | configuredExpire4 _ _ _ => cases untimed
   | configuredReconfig6 _ _ _ _ _ =>

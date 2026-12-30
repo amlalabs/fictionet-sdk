@@ -30,10 +30,11 @@ def anyIpReadingOf (before : stackOn! lm im) : IpAnyIpReading where
   now := before.last_now
   stored := before.ip.host.now
 
-/-- IP after `set_any_ip` is IP before it but for the setting and the owed messages. -/
+/-- IP after `set_any_ip` is IP before it but for the setting and the owed messages, and waits for nothing. -/
 structure AnyIpKept (before out : stackOn! lm im) (on : Bool) : Prop where
-  ip : out.ip = { before.ip with host := { before.ip.host with
-    config := { before.ip.host.config with any_ip := on }, icmp := out.ip.host.icmp } }
+  ip : out.ip = { before.ip with
+    host := { before.ip.host with config := { before.ip.host.config with any_ip := on }, icmp := out.ip.host.icmp }
+    deferred_at := core.num.U64.MAX, retry := none }
   count : out.ip.host.icmp.count = before.ip.host.icmp.count
   size : out.ip.host.icmp.size = before.ip.host.icmp.size
   clock : out.last_now = before.last_now
@@ -46,10 +47,9 @@ theorem stack_set_any_ip_kept {before out : stackOn! lm im} {on : Bool} {floor :
     { before.ip.host with config := { before.ip.host.config with any_ip := on } }
   have reads := ipAdmissionView_reads host bounds.v4Len bounds.v6Len
   obtain ⟨host4, run4, frame4, count4, size4, _, owes4, reads4⟩ :=
-    reads.recheck_run bounds.memLaws before.last_now .V4 (frames.map fun frame => ((), frame))
-      (by simpa [Function.comp_def] using owed) bounds.icmpCountHalf
+    reads.recheck_run bounds.memLaws before.last_now .V4 owed bounds.icmpCountHalf
   obtain ⟨host6, run6, frame6, count6, size6, _, _, _⟩ :=
-    reads4.recheck_run bounds.memLaws before.last_now .V6 _ owes4
+    reads4.recheck_run bounds.memLaws before.last_now .V6 owes4
       (by rw [count4]; exact bounds.icmpCountHalf)
   unfold Stack.set_any_ip fictionet_layer_ip.Ip.set_any_ip at run
   obtain ⟨_, passes, run⟩ := Library.bind_ok_inv run
@@ -57,8 +57,10 @@ theorem stack_set_any_ip_kept {before out : stackOn! lm im} {on : Bool} {floor :
   obtain rfl := Library.ok_inj (run4.symm.trans ran4)
   obtain ⟨_, ran6, passes⟩ := Library.bind_ok_inv passes
   obtain rfl := Library.ok_inj (run6.symm.trans ran6)
+  rw [IpEffect.ip_unblocked_effect] at passes
   obtain rfl := Library.ok_inj passes
-  have kept : out.ip = { before.ip with host := host6 } ∧ out.last_now = before.last_now := by
+  have kept : out.ip = { before.ip with host := host6, deferred_at := core.num.U64.MAX, retry := none } ∧ out.last_now =
+      before.last_now := by
     unfold Stack.copied at run
     iterate 8 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     rw [← Library.ok_inj run]
@@ -67,8 +69,8 @@ theorem stack_set_any_ip_kept {before out : stackOn! lm im} {on : Bool} {floor :
     conv_lhs => rw [frame6, frame4]
   refine ⟨?_, ?_, ?_, kept.2⟩
   · rw [kept.1]
-    show ({ before.ip with host := host6 } : StackDriven.IpState im) =
-      { before.ip with host := { host with icmp := host6.icmp } }
+    show ({ before.ip with host := host6, deferred_at := core.num.U64.MAX, retry := none } : StackDriven.IpState im) =
+      { before.ip with host := { host with icmp := host6.icmp }, deferred_at := core.num.U64.MAX, retry := none }
     rw [← same]
   · rw [kept.1]; exact count6.trans count4
   · rw [kept.1]; exact size6.trans size4
@@ -98,7 +100,7 @@ theorem stack_set_any_ip_native {before out : stackOn! lm im} {on : Bool} {c₀ 
     Owes (ipMem im) out.ip.host.icmp ((anyIpReadingOf before).state c₀ st on).q.owed := by
   have kept := stack_set_any_ip_kept bounds owed run
   obtain ⟨_, _, left⟩ := stack_set_any_ip_admission bounds.memLaws bounds.v4Len bounds.v6Len
-    (st.q.owed.map fun frame => ((), frame)) (by simpa [Function.comp_def] using owed)
+    owed
     bounds.icmpCountHalf run
   have view : (ipAdmissionView out.ip.host).inOrder = { ((anyIpReadingOf before).view c₀ st on).inOrder with
       config := { ((anyIpReadingOf before).view c₀ st on).config with reassembly_timeout_ms := stored } } := by
@@ -124,11 +126,7 @@ theorem stack_set_any_ip_native {before out : stackOn! lm im} {on : Bool} {c₀ 
   · have checks : (ipAdmissionView out.ip.host).recheckBoth = ((anyIpReadingOf before).view c₀ st on).recheckBoth :=
       (IpAdmissionView.recheckBoth_inOrder _).symm.trans ((congrArg IpAdmissionView.recheckBoth view).trans
         ((IpAdmissionView.recheckBoth_timeout _ stored).trans (IpAdmissionView.recheckBoth_inOrder _)))
-    rw [IpAdmissionView.survivors_frames, checks, List.map_map] at left
-    show Owes (ipMem im) out.ip.host.icmp (st.q.owed.filterMap
-      (((anyIpReadingOf before).view c₀ st on).recheckBoth
-        (core.cmp.impls.OrdU64.max before.last_now before.ip.host.now)))
-    simpa [Function.comp_def] using left
+    rw [checks] at left; exact left
 
 open IpLayerTop.MulticastCall in
 theorem _root_.IpLayerTop.MulticastCall.frameFrom_live (call : MulticastCall) (ip : StackDriven.IpState im) :

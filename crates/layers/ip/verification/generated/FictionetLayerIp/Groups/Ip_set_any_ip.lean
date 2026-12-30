@@ -5,6 +5,7 @@ public import FictionetLayerIp.Groups.reasm_Version
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Host_revalidate_owed_loop
 public import FictionetLayerIp.Groups.reasm_Reassembly
+public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_unblocked
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -47,6 +48,7 @@ def Ip.set_any_ip
       { self.host with config := { self.host.config with any_ip } } now
       reasm.Version.V4
   let h1 ← Host.revalidate_owed memoryMemoryInst h now reasm.Version.V6
-  ok { self with host := h1 }
+  Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked
+    memoryMemoryInst { self with host := h1 }
 
 end fictionet_layer_ip

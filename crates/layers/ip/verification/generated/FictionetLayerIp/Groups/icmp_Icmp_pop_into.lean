@@ -6,7 +6,7 @@ public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.icmp_Icmp
 public import FictionetLayerIp.Groups.icmp_Icmp_first_bytes
 public import FictionetLayerIp.Groups.icmp_write_fragment
-public import FictionetLayerIp.Groups.icmp_Icmp_pop
+public import FictionetLayerIp.Groups.icmp_Icmp_advance
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -66,7 +66,7 @@ def icmp.Icmp.pop_into
           let s1 ← icmp.Icmp.first_bytes memoryMemoryInst self
           icmp.write_fragment m s1 out
       else ok out
-    let self1 ← icmp.Icmp.pop memoryMemoryInst self
+    let self1 ← icmp.Icmp.advance memoryMemoryInst self
     ok (self1, out1)
 
 end fictionet_layer_ip

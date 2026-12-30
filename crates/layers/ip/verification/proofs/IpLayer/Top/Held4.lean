@@ -1,3 +1,4 @@
+import IpLayer.Effect.Ip.Wrap
 import IpLayer.Effect.Host.CacheHop4
 import IpLayer.Effect.Ip.Deferred
 import IpLayer.Effect.Ip.Unblocked
@@ -71,7 +72,7 @@ theorem refused_held4 {why}
   answer_steps
   · rfl
   · exact (owed_only ‹_› (v6_refused_owed _ _ _ _ _ _ (IpLayerMoves.host_tick_reached (by assumption)))).trans (ticked ‹_›)
-  · exact (owed_only ‹_› (v4_refused_owed _ _ _ _ _ _ (IpLayerMoves.host_tick_reached (by assumption)))).trans (ticked ‹_›)
+  · exact (owed_only ‹_› (v4_refused_owed _ _ _ _ _ _ _ (IpLayerMoves.host_tick_reached (by assumption)))).trans (ticked ‹_›)
 
 theorem release_held4 {why : Option (Option Refused)}
     (ran : Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release mem ip now why = ok ip') :
@@ -83,7 +84,7 @@ theorem release_held4 {why : Option (Option Refused)}
   answer_steps
   all_goals first
     | rfl
-    | exact fun _ ran => (owed_only ran (v4_refused_owed _ _ _ _ _ _ (IpLayerMoves.host_tick_reached (by assumption)))).trans (ticked ‹_›)
+    | exact fun _ ran => (owed_only ran (v4_refused_owed _ _ _ _ _ _ _ (IpLayerMoves.host_tick_reached (by assumption)))).trans (ticked ‹_›)
     | exact fun _ ran => (owed_only ran (v6_refused_owed _ _ _ _ _ _ (IpLayerMoves.host_tick_reached (by assumption)))).trans (ticked ‹_›)
 
 /-- The end of the reassemblies past their deadline changes no setting and no Redirect. -/
@@ -133,37 +134,9 @@ private theorem wrap6_held4 {tos protocol hops : U8} {source destination : Array
 theorem wrap_held4 {request room out}
     (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap mem ip now request room = ok out) :
     held4 out.1.host = held4 ip.host := by
-  walk ran out
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
-  refine answers_bind fun _ _ => answers_bind fun _ _ => answers_fst (a := ip.host.config) ?_ fun _ => ?_
-  · split <;> exact answers_ok rfl
-  split <;> split
-  · refine answers_bind fun _ _ => answers_bind fun _ _ => answers_bind fun host cached => ?_
-    have caches : held4 host = held4 ip.host := by
-      walk cached host
-      answer_steps
-      · intro _ ran
-        obtain ⟨_, _, rfl⟩ := IpEffect.cache_hop4_writes ran
-        rfl
-      · rfl
-    refine answers_bind fun _ _ => answers_bind_pair fun numbered _ number => ?_
-    have numbers : held4 numbered = held4 ip.host := by
-      split at number
-      · cases Library.ok_inj number; exact caches
-      · obtain ⟨_, _, number⟩ := Library.bind_ok_inv number
-        obtain ⟨⟨_, _⟩, _, number⟩ := Library.bind_ok_inv number
-        cases Library.ok_inj number
-        exact caches
-    answer_steps
-    exact numbers
-  · exact answers_ok rfl
-  · exact answers_ok rfl
-  · refine answers_bind fun host clock => answers_bind_pair fun _ _ written => answers_ok ((wrap6_held4 written).trans ?_)
-    clear written
-    walk clock host
-    answer_steps
-    · exact fun _ ran => (moved_held4 (host_set_now_moves ran) :)
-    · rfl
+  obtain ⟨after, written⟩ := out
+  obtain ⟨_, _, _, _, _, _, -, -, rfl⟩ := IpEffect.wrap_writes ran
+  rfl
 
 theorem want_held4 {request}
     (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want mem ip now request = ok ip') :

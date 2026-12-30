@@ -7,9 +7,10 @@ import IpLayer.Top.ReplyBytes
 
 `layout` sizes the arenas a layer's limits ask for. The reassembly data room
 is the configured one, at most `reasm::DATA_MAX` (`cappedDataMax`), rounded
-down to a multiple of 8; the reassembly arena holds that many slots of
-`reasm::slot_bytes` octets each, and the ICMP byte arena that many messages
-of `reply_bytes` octets, the longest datagram a slot puts back together. The address, route, slot and message counts pass
+down to a multiple of 8; the reassembly arena holds `reasm::slot_bytes`
+octets for each slot and for one packet that stays inside the host, and the ICMP
+byte arena that many messages of `reply_bytes` octets, the longest datagram a slot puts back together. The address, route, slot
+and message counts pass
 through. A product that does not fit is `usize::MAX`.
 
 `layout_effect` states a run as `LayoutRun`, with the values it computes on
@@ -51,7 +52,8 @@ structure LayoutRun (limits : memory.Limits) (out : memory.Layout) (w : LayoutWi
   eighthsCall : cappedDataMax limits / 8#usize = ok w.eighths
   dataMaxCall : w.eighths * 8#usize = ok out.data_max
   slotBytesCall : reasm.slot_bytes out.data_max = ok w.slotBytes
-  reassemblyBytesEq : out.reassembly_bytes = CoreEffect.satMul limits.slots w.slotBytes
+  reassemblyBytesEq : out.reassembly_bytes =
+    CoreEffect.satMul (core.num.Usize.saturating_add limits.slots 1#usize) w.slotBytes
   messagesBytesEq : out.messages_bytes = CoreEffect.satMul limits.messages out.message_bytes
   addresses4Eq : out.addresses4 = limits.addresses4
   addresses6Eq : out.addresses6 = limits.addresses6
@@ -74,6 +76,7 @@ theorem layout_to_run (limits : memory.Limits) (out : memory.Layout)
   rw [capped_ok, Std.bind_ok] at h
   obtain ⟨eighths, heighths, h⟩ := CodecMeaning.bind_eq_ok h
   obtain ⟨dataMax, hdataMax, h⟩ := CodecMeaning.bind_eq_ok h
+  rw [lift, Std.bind_ok] at h
   obtain ⟨slotBytes, hslotBytes, h⟩ := CodecMeaning.bind_eq_ok h
   rw [CoreEffect.sat_mul_usize_eq, Std.bind_ok] at h
   obtain ⟨place, hplace, h⟩ := CodecMeaning.bind_eq_ok h
@@ -98,7 +101,7 @@ theorem layout_of_run (limits : memory.Limits) (out : memory.Layout) {w : Layout
     (r : LayoutRun limits out w) : memory.layout limits = ok out := by
   unfold memory.layout
   rw [capped_ok, Std.bind_ok, r.eighthsCall, Std.bind_ok, r.dataMaxCall, Std.bind_ok,
-    r.slotBytesCall, Std.bind_ok, CoreEffect.sat_mul_usize_eq, Std.bind_ok, r.messageBytesCall, Std.bind_ok,
+    lift, Std.bind_ok, r.slotBytesCall, Std.bind_ok, CoreEffect.sat_mul_usize_eq, Std.bind_ok, r.messageBytesCall, Std.bind_ok,
     CoreEffect.sat_mul_usize_eq, Std.bind_ok]
   cases out
   have h1 := r.addresses4Eq; have h2 := r.addresses6Eq; have h3 := r.routes4Eq
@@ -108,6 +111,11 @@ theorem layout_of_run (limits : memory.Limits) (out : memory.Layout) {w : Layout
   dsimp only at h1 h2 h3 h4 h5 h6 h7 h8 pathMtuEntries
   subst h1 h2 h3 h4 h5 h6 h7 h8 pathMtuEntries
   rfl
+
+/-- The places for `slots` slots and for one packet that stays inside the host. -/
+theorem places_val (slots : Usize) :
+    (core.num.Usize.saturating_add slots 1#usize).val = min (slots.val + 1) Usize.max := by
+  rw [core.num.Usize.saturating_add_val_eq, UScalar.max_USize_eq, Nat.min_comm]; rfl
 
 /-- Characterization of `memory::layout` in terms of `LayoutRun`. -/
 theorem layout_effect (limits : memory.Limits) (out : memory.Layout) :

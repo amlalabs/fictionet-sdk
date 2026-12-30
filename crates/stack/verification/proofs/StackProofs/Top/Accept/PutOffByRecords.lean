@@ -56,7 +56,7 @@ private theorem rows_due (reached : PublicReached p state m) : RowsDue state.ifa
     exact due
 
 /-- A lookup that waits at the time of the rest waits by Link's record. -/
-theorem waits_by_record (stood : Stood o s n state m g r) (rest : AtRest state t.val) {address : U32}
+theorem waits_by_record (stood : Stood o s n state m g r) (rest : LowerAtRest state t.val) {address : U32}
     (waits : Waits4 state.ifaceState.stack.link address t) :
     LinkWaits s r (bytes4 address) ∨ NoRequestYet s r t.val (bytes4 address) := by
   have ⟨reached, holds⟩ := And.intro stood.with_.reached stood.with_.holds
@@ -70,25 +70,25 @@ theorem waits_by_record (stood : Stood o s n state m g r) (rest : AtRest state t
         kept.imp_right stood.sizes.neighbours.ge.trans⟩)
 
 /-- A hop Link still asks for has a lookup that waits at rest. -/
-theorem still_asked_waits (stood : Stood o s n state m g r) (rest : AtRest state t.val) {address : U32}
+theorem still_asked_waits (stood : Stood o s n state m g r) (rest : LowerAtRest state t.val) {address : U32}
     (asks : StillAsks state.ifaceState.stack.link address t) :
     Waits4 state.ifaceState.stack.link address t := by
   have reached := stood.with_.reached
   rcases asks with none_ | owed
   · exact none_.waits (reached.lower.ready.linkClock.trans rest.clock)
-  · obtain ⟨_, _, wakes, past, -⟩ := rest.lower_layers reached stood.with_.table.ready
+  · obtain ⟨_, _, wakes, past, -⟩ := rest.layers reached
     have due := rows_due reached
     have free : state.ifaceState.stack.link.deferred ≠ .At state.ifaceState.stack.link.now := by
       rw [stood.link.called.never_deferred]; exact nofun
     exact owed.waits due free wakes (past.resolve_left (owed.wakes due free wakes).ne)
 
 /-- So does one that Link still asks for. -/
-theorem still_asked (stood : Stood o s n state m g r) (rest : AtRest state t.val) {address : U32}
+theorem still_asked (stood : Stood o s n state m g r) (rest : LowerAtRest state t.val) {address : U32}
     (asks : StillAsks state.ifaceState.stack.link address t) :
     LinkWaits s r (bytes4 address) ∨ NoRequestYet s r t.val (bytes4 address) :=
   waits_by_record stood rest (still_asked_waits stood rest asks)
 
-theorem put_off_waits4 (stood : Stood o s n state m g r) (rest : AtRest state t.val)
+theorem put_off_waits4 (stood : Stood o s n state m g r) (rest : LowerAtRest state t.val)
     {hop : Std.Array U8 4#usize} (put : PutOff state.ifaceState.stack.ip t (addrOf (.V4 hop))) :
     LinkWaits s r (addrOf (.V4 hop)) ∨ NoRequestYet s r t.val (addrOf (.V4 hop)) := by
   rw [show addrOf (.V4 hop) = bytes4 (core.num.U32.from_be_bytes hop) from

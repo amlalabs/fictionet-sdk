@@ -16,7 +16,8 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 /-- The message of place `i` now goes as `r'` says; its octets stay. -/
 theorem Holds.set (laws : MemLaws mem) (holds : Holds mem q held) (slices : HoldsSlices mem q held ms bs)
     {i : Nat} (inside : i < held.length) {place : Usize} (at_ : place.val = (q.start.val + i) % q.count.val)
-    {r' : icmp.Message} (size : r'.len.val ≤ q.size.val) (sound : (messageAt r' bs q.size.val place.val).Sound) :
+    {r' : icmp.Message} (size : r'.len.val ≤ q.size.val) (sound : (messageAt r' bs q.size.val place.val).Sound)
+    (begun : i ≠ 0 → r'.gone.val = 0) :
     ∃ queue, (do
         let (s, back) ← mem.coreconvertAsMutSelf_MessagesSliceMessageInst.as_mut q.queue
         let s ← Slice.update s place r'
@@ -33,6 +34,14 @@ theorem Holds.set (laws : MemLaws mem) (holds : Holds mem q held) (slices : Hold
   refine ⟨back written, by simp only [lend, bind_ok, uncurry_apply_pair, write], { holds with
     held_len := by rw [List.length_set]; exact length
     sound := fun m mem_ => (List.mem_or_eq_of_mem_set mem_).elim (holds.sound m) (· ▸ sound)
+    begun := by
+      cases held with
+      | nil => exact holds.begun
+      | cons first rest =>
+        cases i with
+        | zero => exact holds.begun
+        | succ i =>
+          exact fun m there => (List.mem_or_eq_of_mem_set there).elim (holds.begun m) (· ▸ begun (Nat.succ_ne_zero i))
     slices := ⟨written, bs, { slices with
       queue_ref := readBack written same
       message_room := same ▸ slices.message_room

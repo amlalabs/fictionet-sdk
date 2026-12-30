@@ -2,14 +2,15 @@
 module
 public import FictionetLayerIp.Groups.v4_report
 import all FictionetLayerIp.Groups.v4_report
+public import FictionetCoreCounted.addresses_Address_v4
 public import FictionetLayerIpCounted.Host_next_hop4_for
 public import FictionetLayerIpCounted.Host_room_for_error
 public import FictionetLayerIpCounted.icmp_Limit_take
-public import FictionetLayerIpCounted.v4_Cast4
-public import FictionetLayerIpCounted.v4_Host_addressed4_loop
+public import FictionetLayerIpCounted.v4_Host_addressed4_from_loop
 public import FictionetLayerIpCounted.v4_ICMP
 public import FictionetLayerIpCounted.v4_cut_to_fit
 public import FictionetLayerIpCounted.v4_is_icmp_error
+public import FictionetLayerIpCounted.v4_may_report4
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -34,7 +35,7 @@ def v4.report
   (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)
-  (cast : fictionet_interface_packets.LinkCast)
+  (p : (fictionet_interface_packets.LinkCast × Bool))
   (h : fictionet_proto_ip.ipv4.Header) (d : Slice Std.U8)
   (error : fictionet_proto_ip.icmp.Message) :
   C (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
@@ -42,13 +43,19 @@ def v4.report
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   := counted_do
   _root_.Counted.tick.{0}
+  let (cast, own) := p
+  let (host1, own_source) ←
+    if own
+    then _root_.Counted.C.pure (host, true)
+    else _root_.Counted.C.pure (host, host.config.loopback)
   let addr_cast ←
-    v4.Host.addressed4 memoryMemoryInst host h.source h.destination cast
+    v4.Host.addressed4_from memoryMemoryInst host1 h.source h.destination cast
+      own_source
   let b ← v4.may_report4 h.source addr_cast cast
   if b
   then
     if h.fragment_offset != 0#u16
-    then _root_.Counted.C.pure host
+    then _root_.Counted.C.pure host1
     else
       if h.protocol = v4.ICMP
       then
@@ -58,49 +65,68 @@ def v4.report
             { start := h.header_len })
         let b1 ← v4.is_icmp_error s
         if b1
-        then _root_.Counted.C.pure host
+        then _root_.Counted.C.pure host1
         else
-          let o ←
-            Host.next_hop4_for memoryMemoryInst host h.destination h.source
-              0#u8
-          let b2 := core.option.Option.is_none o
-          if b2
-          then _root_.Counted.C.pure host
-          else
-            let (b3, host1) ← Host.room_for_error memoryMemoryInst host now
-            if b3
+          let hop ←
+            if own
             then
-              let (b4, l) ← icmp.Limit.take host1.limit4 now
-              if b4
+              counted_do
+              let a ← fictionet_core.Counted.addresses.Address.v4 h.source
+              _root_.Counted.C.pure (some a)
+            else
+              Host.next_hop4_for memoryMemoryInst host1 h.destination 
+                h.source 0#u8
+          match hop with
+          | none => _root_.Counted.C.pure host1
+          | some hop1 =>
+            let (b2, host2) ← Host.room_for_error memoryMemoryInst host1 now
+            if b2
+            then
+              let (host3, allowed) ←
+                if own
+                then _root_.Counted.C.pure (host2, true)
+                else
+                  counted_do
+                  let (allowed1, l) ← icmp.Limit.take host2.limit4 now
+                  _root_.Counted.C.pure ({ host2 with limit4 := l }, allowed1)
+              if allowed
               then
-                let quote ←
-                  v4.cut_to_fit memoryMemoryInst { host1 with limit4 := l }
-                    h.source d
-                v4.send memoryMemoryInst { host1 with limit4 := l }
-                  (h.destination, h.source) error quote
-              else _root_.Counted.C.pure { host1 with limit4 := l }
-            else _root_.Counted.C.pure host1
+                let quote ← v4.cut_to_fit memoryMemoryInst host3 h.source d
+                v4.reply_to memoryMemoryInst host3 (h.destination, h.source)
+                  hop1 error quote
+              else _root_.Counted.C.pure host3
+            else _root_.Counted.C.pure host2
       else
-        let o ←
-          Host.next_hop4_for memoryMemoryInst host h.destination h.source 0#u8
-        let b1 := core.option.Option.is_none o
-        if b1
-        then _root_.Counted.C.pure host
-        else
-          let (b2, host1) ← Host.room_for_error memoryMemoryInst host now
-          if b2
+        let hop ←
+          if own
           then
-            let (b3, l) ← icmp.Limit.take host1.limit4 now
-            if b3
+            counted_do
+            let a ← fictionet_core.Counted.addresses.Address.v4 h.source
+            _root_.Counted.C.pure (some a)
+          else
+            Host.next_hop4_for memoryMemoryInst host1 h.destination h.source
+              0#u8
+        match hop with
+        | none => _root_.Counted.C.pure host1
+        | some hop1 =>
+          let (b1, host2) ← Host.room_for_error memoryMemoryInst host1 now
+          if b1
+          then
+            let (host3, allowed) ←
+              if own
+              then _root_.Counted.C.pure (host2, true)
+              else
+                counted_do
+                let (allowed1, l) ← icmp.Limit.take host2.limit4 now
+                _root_.Counted.C.pure ({ host2 with limit4 := l }, allowed1)
+            if allowed
             then
-              let quote ←
-                v4.cut_to_fit memoryMemoryInst { host1 with limit4 := l }
-                  h.source d
-              v4.send memoryMemoryInst { host1 with limit4 := l }
-                (h.destination, h.source) error quote
-            else _root_.Counted.C.pure { host1 with limit4 := l }
-          else _root_.Counted.C.pure host1
-  else _root_.Counted.C.pure host
+              let quote ← v4.cut_to_fit memoryMemoryInst host3 h.source d
+              v4.reply_to memoryMemoryInst host3 (h.destination, h.source) hop1
+                error quote
+            else _root_.Counted.C.pure host3
+          else _root_.Counted.C.pure host2
+  else _root_.Counted.C.pure host1
 
 theorem v4.report.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -114,18 +140,19 @@ theorem v4.report.up
   (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)
-  (cast : fictionet_interface_packets.LinkCast)
+  (p : (fictionet_interface_packets.LinkCast × Bool))
   (h : fictionet_proto_ip.ipv4.Header) (d : Slice Std.U8)
   (error : fictionet_proto_ip.icmp.Message)  :
-    Up (fictionet_layer_ip.v4.report memoryMemoryInst host now cast h d error) (v4.report memoryMemoryInst host now cast h d error) := by
-  have := @fictionet_layer_ip.Counted.v4.Host.addressed4.up
+    Up (fictionet_layer_ip.v4.report memoryMemoryInst host now p h d error) (v4.report memoryMemoryInst host now p h d error) := by
+  have := @fictionet_layer_ip.Counted.v4.Host.addressed4_from.up
   have := @fictionet_layer_ip.Counted.v4.may_report4.up
   have := @fictionet_layer_ip.Counted.v4.is_icmp_error.up
+  have := @fictionet_core.Counted.addresses.Address.v4.up
   have := @fictionet_layer_ip.Counted.Host.next_hop4_for.up
   have := @fictionet_layer_ip.Counted.Host.room_for_error.up
   have := @fictionet_layer_ip.Counted.icmp.Limit.take.up
   have := @fictionet_layer_ip.Counted.v4.cut_to_fit.up
-  have := @fictionet_layer_ip.Counted.v4.send.up
+  have := @fictionet_layer_ip.Counted.v4.reply_to.up
   unfold fictionet_layer_ip.v4.report v4.report
   count_walk
 
@@ -141,18 +168,19 @@ theorem v4.report.down
   (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)
-  (cast : fictionet_interface_packets.LinkCast)
+  (p : (fictionet_interface_packets.LinkCast × Bool))
   (h : fictionet_proto_ip.ipv4.Header) (d : Slice Std.U8)
   (error : fictionet_proto_ip.icmp.Message)  :
-    Down (fictionet_layer_ip.v4.report memoryMemoryInst host now cast h d error) (v4.report memoryMemoryInst host now cast h d error) := by
-  have := @fictionet_layer_ip.Counted.v4.Host.addressed4.down
+    Down (fictionet_layer_ip.v4.report memoryMemoryInst host now p h d error) (v4.report memoryMemoryInst host now p h d error) := by
+  have := @fictionet_layer_ip.Counted.v4.Host.addressed4_from.down
   have := @fictionet_layer_ip.Counted.v4.may_report4.down
   have := @fictionet_layer_ip.Counted.v4.is_icmp_error.down
+  have := @fictionet_core.Counted.addresses.Address.v4.down
   have := @fictionet_layer_ip.Counted.Host.next_hop4_for.down
   have := @fictionet_layer_ip.Counted.Host.room_for_error.down
   have := @fictionet_layer_ip.Counted.icmp.Limit.take.down
   have := @fictionet_layer_ip.Counted.v4.cut_to_fit.down
-  have := @fictionet_layer_ip.Counted.v4.send.down
+  have := @fictionet_layer_ip.Counted.v4.reply_to.down
   unfold fictionet_layer_ip.v4.report v4.report
   count_walk
 
@@ -168,10 +196,10 @@ theorem v4.report.erase
   (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)
-  (cast : fictionet_interface_packets.LinkCast)
+  (p : (fictionet_interface_packets.LinkCast × Bool))
   (h : fictionet_proto_ip.ipv4.Header) (d : Slice Std.U8)
   (error : fictionet_proto_ip.icmp.Message)  :
-    Erases (fictionet_layer_ip.v4.report memoryMemoryInst host now cast h d error) (v4.report memoryMemoryInst host now cast h d error) :=
-  Erases.of (v4.report.up memoryMemoryInst host now cast h d error) (v4.report.down memoryMemoryInst host now cast h d error)
+    Erases (fictionet_layer_ip.v4.report memoryMemoryInst host now p h d error) (v4.report memoryMemoryInst host now p h d error) :=
+  Erases.of (v4.report.up memoryMemoryInst host now p h d error) (v4.report.down memoryMemoryInst host now p h d error)
 
 end fictionet_layer_ip.Counted

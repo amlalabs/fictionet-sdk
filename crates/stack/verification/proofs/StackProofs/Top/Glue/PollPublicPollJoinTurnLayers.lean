@@ -1,5 +1,6 @@
 import IpLayer.Top.Join.Retries
 import StackProofs.Top.Glue.PollPublicPollJoinRxLayers
+import StackProofs.Top.Glue.PollPublicPollJoinSending
 import StackProofs.Top.Glue.PollPublicPollJoinTurnIp
 import StackProofs.Top.Glue.PollUpperRetry
 
@@ -9,6 +10,8 @@ As `PollPublicPollJoinRxLayers`, with IP's route cache at the clock of the poll.
 header that a transport asks for is a law here too. TCP and UDP are as there. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open _root_.Ip.Calls (IpMemory)
+open _root_.Link.Calls (LinkMemory)
 open Machines Machines.Calls
 open StackHeadlineJoin StackIpTold StackIpLessons StackTcpQuiet
 open StackEffect.Tx (ipMem)
@@ -27,22 +30,31 @@ abbrev PublicAtClock (p : PublicProfile) (T : U64) (ip : StackDriven.IpState p.i
 
 /-- IP since the turn began, with its clock and route cache at `T`. -/
 abbrev PublicIpTurn : StackDriven.IpState p.ip → List PollIpEv → Prop :=
-  IpTurnSince m.ipRules (PublicIpKept m) m.ipLog m.ipEvents T
+  IpTurnSince m.ipClockRules (PublicIpKept m) m.ipLog m.ipEvents T
+
+/-- Link since the turn began. It handed no record up. -/
+abbrev PublicLinkTurn : p.link.State → List PollLinkEv → Prop :=
+  fun s h => PublicLinkSince m T False s h ∧ NoRecordUp h
+
+/-- Link, which only sends, with IP that has no packet of its own. -/
+abbrev networkSending (lm : LinkMemory) (im : IpMemory) :=
+  layer.Chain.Insts.Fictionet_coreLayerTakes (ipStill im) (ipStill im).LayerInst (sending lm.takes) linkTold
+    (StackDriven.Prepare.ipLearns im)
 
 local notation "PTcp" => p.tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "PUdp" => p.udp.fictionet_layer_udpmemoryMemoryInst
-local notation "NetInv" => ChainInv p.link.takes (ipStill p.ip) (PublicLinkSince m T False) (PublicIpTurn m T)
+local notation "NetInv" => ChainInv (sending p.link.takes) (ipStill p.ip) (PublicLinkTurn m T) (PublicIpTurn m T)
 local notation "TransportInv" => fun pair h =>
   PairInv ipUpRouted (PublicTcpSince m host T) (PublicUdpSince m) pair h ∧ FromBelow (TcpHears heard) h
 
 variable {m T}
 
 /-- A retry asks the layers below for no output of their own. -/
-theorem UpperRetry.still {U Rq' : Type} {upper : layer.Layer U Rq' _ _} {s after} {tick : U64}
-    (retry : UpperRetry (networkTakes p.link p.ip).LayerInst upper s tick after) :
-    UpperRetry (networkStill p.link p.ip).LayerInst upper s tick after := by
+theorem UpperRetry.still {U Rq' : Type} {upper : layer.Layer U Rq' _ _} {goes} {s after} {tick : U64}
+    (retry : UpperRetry (networkTakes p.link p.ip).LayerInst upper goes s tick after) :
+    UpperRetry (networkSending p.link p.ip).LayerInst upper goes s tick after := by
   cases retry with
-  | refused prepared header unsent => exact .refused prepared header unsent
+  | refused prepared header unsent goes => exact .refused prepared header unsent goes
   | waited prepared header asks resolving wait deferred =>
     exact .waited prepared header asks resolving wait deferred
 
@@ -57,14 +69,14 @@ theorem turnInner_calls : JoinCalls p.link.takes.LayerInst (ipStill p.ip).LayerI
     obtain ⟨v, run, kept⟩ := (publicIpBoundary m).still.lowerProgress rel
     exact ⟨v, run, ⟨l, kept, st⟩, clock.of_lower_progress run⟩
 
-theorem turnInner_lookups : JoinResolution p.link.takes (ipStill p.ip) (PublicLinkSince m T False) (PublicIpTurn m T)
+theorem turnInner_lookups : JoinResolution (sending p.link.takes) (ipStill p.ip) (PublicLinkTurn m T) (PublicIpTurn m T)
     (fun now => now = T) where
   takeFailed rel := ⟨none, _, rfl, by simpa using rel⟩
   failed token _ _ _ := fun ⟨⟨l, rel, st⟩, clock⟩ =>
     ⟨_, rfl, ⟨l, by simpa only [List.append_assoc] using (publicIpBoundary m).still.recordFailed token rel, st⟩, clock⟩
   resolving rq := fun rel => by
-    obtain ⟨token, run, kept⟩ := publicLink_resolving rq rel
-    exact ⟨token, _, run, kept⟩
+    obtain ⟨token, run, kept⟩ := publicLink_resolving rq rel.1
+    exact ⟨token, _, run, kept, rel.2.append (by simp [NoRecordUp])⟩
   waiting token _ _ _ deferred := fun ⟨⟨l, rel, st⟩, clock⟩ _ _ _ =>
     ⟨_, _, rfl, deferred, ⟨l, by
       rw [← List.append_assoc] at rel ⊢
@@ -79,38 +91,41 @@ theorem turnIp_lawful : Lawful (ipStill p.ip) (ipApi (ipMem p.ip)) RfcFormIpRead
     RfcFormIpReading.ipBack (pairBack TcpProtoSpec.HostCalls.tcpBack) (PublicIpTurn m T)
     (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized (fun now => now = T) (fun _ _ => False)
     (evidenceOk (some (linkSixNoticeMtuOk m.base.mtu))) := by
-  have laws := lawful_still (out := ipOwedOutputs m.ipLog) (spec m).kept (fun _ _ => (spec m).lawful_turn T cap) m.ipLog m.ipEvents
+  have laws := lawful_still (out := ipOffTurn m.ipLog) (fun rel => rel.1.kept) (fun _ _ => (spec m).lawful_turn T cap)
+    (publicIp_wraps (·.ceiling)) publicIp_refuses m.ipLog m.ipEvents
   rwa [ipBackUp_eq_pairBack] at laws
 
-include spec linkMtu cap in
+include spec cap in
 /-- Link with IP, and the header of a transport's unit. -/
 theorem turnNet_lawful (small : m.base.mtu.val ≤ 65535) :
-    Lawful (networkStill p.link p.ip) (chainApi (ipApi (ipMem p.ip)))
+    Lawful (networkSending p.link p.ip) (chainApi (ipApi (ipMem p.ip)))
     (_root_.Link.Calls.linkMaxFrameFor m.base.mtu + RfcFormIpReading.ipMaxPacketLen) (fun _ _ => True)
     (pairBack TcpProtoSpec.HostCalls.tcpBack) NetInv (fun rq n => n = rq.payload.val)
     (_root_.Link.Calls.linkSizedDownFor m.base.mtu) (fun now => now = T)
-    (ChainInside p.link.takes (ipStill p.ip) (fun _ _ => False) (fun _ _ => False)) :=
+    (ChainInside (sending p.link.takes) (ipStill p.ip) (fun _ _ => False) (fun _ _ => False)) (fun _ => False) :=
   chain_lawful (tells := linkTold) (learns := ipLearns (ipMem p.ip))
-    (JoinLessons.of_stutter (lo := p.link.takes) (backM := RfcFormIpReading.ipBack) (ipLearns_stutter (ipMem p.ip))).toHeldLessons
+    (JoinLessons.of_stutter (lo := sending p.link.takes) (backM := RfcFormIpReading.ipBack)
+    (ipLearns_stutter (ipMem p.ip))).toHeldLessons
     turnInner_calls turnInner_lookups
-    publicLink_lawful publicLink_answers
+    (sending_lawful publicLink_lawful) sending_answers
     (turnIp_lawful spec cap) (fun s s' rq hd _ run => IpLayerPads.pads_nothing (ipMem p.ip) s s' rq hd trivial run)
-    ((Nat.le_add_right _ _).trans (iface_bounds_le_usize_max m.base.mtu small)) (publicLink_hands linkMtu)
+    ((Nat.le_add_right _ _).trans (iface_bounds_le_usize_max m.base.mtu small)) (fun _ _ x live here => (live.2 x here).elim)
 
 theorem turnNet_take_failed {s : Network p.link p.ip} {H} (related : NetInv s H) :
-    ∃ token next, (networkStill p.link p.ip).LayerInst.take_failed_v6 s = ok (token, next) ∧
+    ∃ token next, (networkSending p.link p.ip).LayerInst.take_failed_v6 s = ok (token, next) ∧
       NetInv next (H ++ token.toList.map fun t => Ev.failedUp t.val) :=
   chain_take_failed (tells := linkTold) (learns := ipLearns (ipMem p.ip))
     (fun ⟨⟨l, rel, st⟩, clock⟩ => by
       obtain ⟨token, next, took, kept⟩ := (publicIpBoundary m).still.takeFailedV6 rel
-      exact ⟨token, next, took, ⟨l, by simpa only [List.append_assoc] using kept, st⟩, clock.of_same_host (ip_take_failed_v6_keeps_now took)⟩)
+      exact ⟨token, next, took, ⟨l, by simpa only [List.append_assoc] using kept, st⟩, clock.of_same_host
+        (ip_take_failed_v6_keeps_now took)⟩)
     related
 
 include spec in
 theorem turnNet_resolving {s : Network p.link p.ip} {H} (rq : IpSend U32 Unit) (related : NetInv s H) :
-    ∃ token next, (networkStill p.link p.ip).LayerInst.resolving_v6 s rq = ok (token, next) ∧
+    ∃ token next, (networkSending p.link p.ip).LayerInst.resolving_v6 s rq = ok (token, next) ∧
       NetInv next (H ++ token.toList.map fun t => Ev.resolving t.val) := by
-  obtain ⟨h₁, h₂, r₁, r₂, lk, eb, ev, ed, eu, ea, eh, dk⟩ := related
+  obtain ⟨h₁, h₂, ⟨r₁, quiet⟩, r₂, lk, eb, ev, ed, eu, ea, eh, dk⟩ := related
   obtain ⟨so, ehd⟩ : ∃ so, (ipStill p.ip).LayerInst.header s.upper rq = ok (so, s.upper) := by
     exact (spec m).header_since rq r₂.1.choose_spec.1.1
   change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
@@ -120,7 +135,7 @@ theorem turnNet_resolving {s : Network p.link p.ip} {H} (rq : IpSend U32 Unit) (
     obtain ⟨o, er, after⟩ := publicLink_resolving inner.requested r₁
     change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6
       p.link.mem s.lower inner.requested = ok (o, s.lower) at er
-    refine ⟨o, { s with lower := s.lower, upper := s.upper }, ?_, _, h₂, after, r₂, ?_⟩
+    refine ⟨o, { s with lower := s.lower, upper := s.upper }, ?_, _, h₂, ⟨after, quiet.append (by simp [NoRecordUp])⟩, r₂, ?_⟩
     · simp only [layer.Chain.Insts.Fictionet_coreLayerLayer.resolving_v6, ehd, er, bind_ok, uncurry_apply_pair]
     cases o with
     | none => simpa using (⟨lk, eb, ev, ed, eu, ea, eh, dk⟩ : _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _)
@@ -134,19 +149,19 @@ theorem turnNet_resolving {s : Network p.link p.ip} {H} (rq : IpSend U32 Unit) (
         · simp
       all_goals simp [lk.up, lk.down, lk.failed, eb, ev, ed, eu, ea, eh, dk.lower, dk.upper, dk.failed]
   | Later =>
-    refine ⟨none, s, ?_, h₁, h₂, r₁, r₂, ?_⟩
+    refine ⟨none, s, ?_, h₁, h₂, ⟨r₁, quiet⟩, r₂, ?_⟩
     · simp only [layer.Chain.Insts.Fictionet_coreLayerLayer.resolving_v6, ehd,
         layer.Layer.resolving_v6.default, bind_ok, uncurry_apply_pair]
     · simpa using (⟨lk, eb, ev, ed, eu, ea, eh, dk⟩ : _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _)
   | Never _ =>
-    refine ⟨none, s, ?_, h₁, h₂, r₁, r₂, ?_⟩
+    refine ⟨none, s, ?_, h₁, h₂, ⟨r₁, quiet⟩, r₂, ?_⟩
     · simp only [layer.Chain.Insts.Fictionet_coreLayerLayer.resolving_v6, ehd, bind_ok, uncurry_apply_pair]
     · simpa using (⟨lk, eb, ev, ed, eu, ea, eh, dk⟩ : _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _)
 
 variable (udpLaws : PublicUdpLawfulSince p)
 
 include spec udpLaws in
-theorem turnOuter_lookups : JoinResolution (networkStill p.link p.ip) (transportsTakes PTcp PUdp) NetInv TransportInv
+theorem turnOuter_lookups : JoinResolution (networkSending p.link p.ip) (transportsTakes PTcp PUdp) NetInv TransportInv
     (fun now => now = T) := by
   refine JoinResolution.upperFromBelow ?_
   apply JoinResolution.pairUpperResolving

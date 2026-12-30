@@ -240,6 +240,27 @@ pub fn arrive<'a, M: Memory>(
     deliver(&mut ip.host, now, &h, link, false, p)
 }
 
+/// A whole IPv6 packet the host sent to one of its own addresses, delivered
+/// inside the host without going to the link.
+#[cold]
+#[inline(never)]
+pub fn arrive_local<'a, M: Memory>(
+    host: &mut Host<M>,
+    now: u64,
+    p: &'a [u8],
+) -> Arrival<Above<'a>, Taken> {
+    let Ok(h) = ipv6::decode::<ipv6::Receiver>(p) else {
+        return Arrival::Done;
+    };
+    if !source_ok(h.source) || !host.for_us6(h.destination) {
+        return Arrival::Done;
+    }
+    if matches!(h.tail, Tail::Fragment { .. }) {
+        return Arrival::Done;
+    }
+    deliver(host, now, &h, LinkCast::Unicast, false, p)
+}
+
 /// A whole packet `d` for this node: `ICMPv6` answered here, an `ICMPv6`
 /// error handed to the transport it quotes, anything else handed up.
 // Called by the datagram path and by reassembly: inlined into both, so

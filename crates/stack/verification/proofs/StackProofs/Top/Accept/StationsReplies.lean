@@ -39,11 +39,15 @@ theorem octet_carried {frame : List U8} {f pad : List UInt8} (carries : ipWire (
     (inside : i < f.length) : octet frame (14 + i) = byteAt f i := by
   rw [← octet_drop14, carries, byteAt, byteAt, List.getElem?_append_left inside]
 
+theorem word_carried {frame : List U8} {f pad : List UInt8} (carries : ipWire (frame.drop 14) = f ++ pad) {i : Nat}
+    (inside : i + 2 ≤ f.length) : word frame (14 + i) = be16 f i :=
+  (word_drop14 frame i).symm.trans (number_carried carries inside)
+
 theorem long_carried {frame : List U8} {f pad : List UInt8} (carries : ipWire (frame.drop 14) = f ++ pad) {i : Nat}
     (inside : i + 4 ≤ f.length) : long frame (14 + i) = be32 f i :=
   (long_drop14 frame i).symm.trans (number_carried carries inside)
 
-private theorem be32_slice (b : List UInt8) (i : Nat) : be32 b i = beNat (slice b i 4) 0 4 := by
+theorem be32_slice (b : List UInt8) (i : Nat) : be32 b i = beNat (slice b i 4) 0 4 := by
   unfold be32 beNat
   refine List.foldl_ext _ _ _ fun acc k small => ?_
   rw [byteAt, byteAt, slice, List.getElem?_take_of_lt (by have := List.mem_range.mp small; omega),
@@ -54,19 +58,17 @@ fragment that others follow holds what the text reads. -/
 theorem repliesTo_of_answers {came frame : List U8} {p f pad : List UInt8}
     (came_ : _root_.Link.Eth.carried (came.map _root_.Link.ofWire) = some (_root_.Link.Eth.etherTypeIPv4, p))
     (carries : ipWire (frame.drop 14) = f ++ pad) (header : 20 ≤ f.length)
-    (long : v4MF f = true → 48 ≤ (payload4 f).length)
+    (long : v4MF f = true → 48 ≤ (payload4 f).length) (zero : v4FragmentOffset f = 0)
     (answers : IpLayerTop.Answers4 p f) : RepliesTo came frame := by
   have octets {i : Nat} (inside : i < f.length) := octet_carried carries inside
-  have words {i : Nat} (inside : i + 2 ≤ f.length) : word frame (14 + i) = be16 f i :=
-    (word_drop14 frame i).symm.trans (number_carried carries inside)
+  have words {i : Nat} (inside : i + 2 ≤ f.length) := word_carried carries inside
   have longs {i : Nat} (inside : i + 4 ≤ f.length) := long_carried carries inside
   obtain ⟨⟨-, -, whole⟩, sender, first⟩ := answers
   have length : octet frame 14 % 16 * 4 = v4HeaderLen f := by rw [octets (i := 0) (by omega)]; rfl
-  refine ⟨p, came_, ?_, fun zero => ?_⟩
+  refine ⟨p, came_, ?_, ?_⟩
   · rw [link_be32At, longs (i := 16) (by omega), be32_slice, be32_slice]
     exact congrArg (beNat · 0 4) sender.symm
-  · rw [words (i := 6) (by omega)] at zero
-    have fits : (if byteAt f (v4HeaderLen f) = 0 then 8 else 14) ≤ (payload4 f).length := by
+  · have fits : (if byteAt f (v4HeaderLen f) = 0 then 8 else 14) ≤ (payload4 f).length := by
       cases more : v4MF f with
       | false => exact whole more zero
       | true => exact le_trans (by split_ifs <;> decide) (long more)

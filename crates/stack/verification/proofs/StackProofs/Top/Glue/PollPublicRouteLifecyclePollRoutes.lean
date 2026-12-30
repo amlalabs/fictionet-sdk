@@ -172,13 +172,14 @@ theorem egress_loop_keeps_installed_routes {isIp udpEmpty : Bool}
         | .told _ heard _ =>
           ⟨kept.1.trans (SameFitted.of_reads fun _ => IpLayerTop.unblocked_reads heard).settled, kept.2⟩
       textWaits := fun _ kept => kept
-      runTimers := fun _ kept => kept } fun hp => ?_
+      runTimers := fun _ kept => kept } fun settles hp => ?_
+    obtain ⟨call⟩ := settles
+    have inside := (settledKeeper s0.ifaceState.stack.ip).settles (StackEffect.Tx.SettlesInside.of_due call) (.refl _)
     cases hp with
-    | full lower ended =>
-      exact ⟨(lower_drain_keeps_installed_routes lower).trans (SameFitted.of (IpLayerTop.expire_reads StackDriven.ipMem_laws ended)).settled, rfl, rfl⟩
+    | full lower => exact ⟨inside.trans (lower_drain_keeps_installed_routes lower), rfl, rfl⟩
     | ready lower turns =>
       obtain ⟨hr2, hcx2, hch2⟩ := hUntil turns
-      exact ⟨(lower_drain_keeps_installed_routes lower).trans hr2, hcx2, hch2⟩
+      exact ⟨inside.trans ((lower_drain_keeps_installed_routes lower).trans hr2), hcx2, hch2⟩
   exact run.keeps (Rel := fun a b : State => SameSettled a.ifaceState.stack.ip b.ifaceState.stack.ip ∧
       b.ifaceState.cx = a.ifaceState.cx ∧ b.ifaceState.changed = a.ifaceState.changed)
     (fun first rest => ⟨first.1.trans rest.1, rest.2.1.trans first.2.1, rest.2.2.trans first.2.2⟩)

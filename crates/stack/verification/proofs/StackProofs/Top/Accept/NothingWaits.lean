@@ -28,7 +28,7 @@ theorem nothing_waits (reached : PublicReached p state m) (bare : state.ifaceSta
   obtain ⟨wake, selected, -⟩ := reached.wake_in_time table
   have past := later wake selected
   obtain ⟨ip, ipRan, -⟩ := reached.ip_wake_before
-  have least := selected_le_lower selected (PublicLowerReached.bare_link reached.lower bare).quiet.wake ipRan
+  have least := selected_le_lower reached selected (PublicLowerReached.bare_link reached.lower bare).quiet.wake ipRan
   constructor
   · by_contra some_
     have none_ := least.1

@@ -21,7 +21,7 @@ theorem ipNativeRoutedStep_handsUp4 {c₀ : fictionet_layer_ip.Config} {st st' :
     {ev : Whole.Ev} {address : TakenAddress} {p : List UInt8} (step : IpNativeRoutedStep c₀ st e st')
     (is_ : e.rule = some (ev, address)) (up : handsUp4 ev = some p) :
     (∃ cfg q', Whole.Step cfg IpLayerHost.ipChoices st.q ev q') ∧
-      ipNativeRoutedBelow c₀ e = ipEvolvedBelow c₀ (.normal ev) := by
+      ipNativeRoutedTakes c₀ e = ipEvolvedBelow c₀ (.normal ev) := by
   have silent : ev.readsIds4 = false := by cases ev <;> first | rfl | cases up
   cases e with
   | evolved e =>
@@ -41,6 +41,13 @@ theorem ipNativeRoutedStep_handsUp4 {c₀ : fictionet_layer_ip.Config} {st st' :
     | routedWrap6 => cases is_; obtain ⟨_, _, _, _, rfl, _⟩ := step; cases up
     | configuredReconfig6 => cases is_; obtain ⟨_, _, _, _, ⟨_, rfl, _⟩ | ⟨_, rfl, _⟩⟩ := step <;> cases up
     | _ => cases is_
+  | inHost _ ev =>
+    cases is_
+    obtain ⟨-, -, -, -, start, q', _, first, counted, -⟩ := step
+    cases ev <;> first
+      | cases up
+      | cases (show start = st.q from first.1)
+        exact ⟨⟨_, q', (counted.plain rfl).silentStep id silent⟩, rfl⟩
   | _ => cases is_
 
 /-- A packet came with the sender and the Identification of `p`. -/
@@ -63,23 +70,13 @@ theorem wholeStep_handsUp4 {cfg : HostConfig} {came : List Whole.Below} {q q' : 
     exact ⟨p₀, ⟨link, List.mem_append_left _ input⟩, source.symm, number.symm⟩
   | _ => cases up
 
-/-- In every run, each IPv4 datagram that an event hands to a transport has the sender and the Identification of a
-packet that came. -/
-theorem ipNativeRoutedRuns_handsUp4 {c₀ : fictionet_layer_ip.Config} {e4₀ : List fictionet_layer_ip.Cidr4}
-    {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {log : List IpNativeRoutedEv} {st : IpEvolvedState}
-    {e : IpNativeRoutedEv} {ev : Whole.Ev} {address : TakenAddress} {p : List UInt8}
-    (runs : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ log st) (inside : e ∈ log) (is_ : e.rule = some (ev, address))
-    (up : handsUp4 ev = some p) : SenderCame4 (log.flatMap (ipNativeRoutedBelow c₀)) p := by
-  induction runs with
-  | nil => cases inside
-  | snoc before step ih =>
-    rw [List.flatMap_append, List.flatMap_singleton]
-    rcases List.mem_append.mp inside with old | new
-    · obtain ⟨p₀, ⟨link, input⟩, same⟩ := ih old
-      exact ⟨p₀, ⟨link, List.mem_append_left _ input⟩, same⟩
-    · obtain rfl := List.mem_singleton.mp new
-      obtain ⟨⟨_, _, host⟩, below⟩ := ipNativeRoutedStep_handsUp4 step is_ up
-      rw [below]
-      exact wholeStep_handsUp4 (ipNativeRoutedRuns_began4 before) host up c₀
+/-- Each IPv4 datagram that an event hands to a transport has the sender and the Identification of a packet that came. -/
+theorem ipNativeRoutedStep_sender4 {c₀ : fictionet_layer_ip.Config} {came : List Whole.Below} {st st' : IpEvolvedState}
+    {e : IpNativeRoutedEv} {ev : Whole.Ev} {address : TakenAddress} {p : List UInt8} (began : Began4 came st.q)
+    (step : IpNativeRoutedStep c₀ st e st') (is_ : e.rule = some (ev, address)) (up : handsUp4 ev = some p) :
+    SenderCame4 (came ++ ipNativeRoutedTakes c₀ e) p := by
+  obtain ⟨⟨_, _, host⟩, takes⟩ := ipNativeRoutedStep_handsUp4 step is_ up
+  rw [takes]
+  exact wholeStep_handsUp4 began host up c₀
 
 end IpLayerTop

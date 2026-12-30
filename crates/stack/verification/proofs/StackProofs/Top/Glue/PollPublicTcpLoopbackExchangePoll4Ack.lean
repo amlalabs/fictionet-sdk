@@ -74,7 +74,7 @@ structure BareIpLoopbackPoll4AckOutcome
   poll4 :
     iface.InterfaceOf.poll lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem p3.iface3
       loopbackZeroInstant ⟨[p3.ackFrame], none⟩ p3.ss3 =
-      ok (.SocketStateChanged, p3.iface3, ⟨[], none⟩, ss4)
+      ok (.SocketStateChanged, { p3.iface3 with local_turns := 0#u8 }, ⟨[], none⟩, ss4)
   tcpHost : ss4.tcp.host = ackedHost
   tcpSet : ss4.tcp.set = p3.ss3.tcp.set
   tcpEntries : ss4.tcp.entries = p3.ss3.tcp.entries
@@ -141,8 +141,8 @@ theorem bare_ip_loopback_tcp_poll4_after_ack
     noReports quietPrepare swept
   have poll : iface.InterfaceOf.poll lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem p3.iface3
       loopbackZeroInstant ⟨[p3.ackFrame], none⟩ p3.ss3 =
-      ok (.SocketStateChanged, p3.iface3, ⟨[], none⟩, finalSockets) :=
-    bare_ip_loopback_poll_synced p3.iface3 p3.iface3 p3.iface3 p3.iface3
+      ok (.SocketStateChanged, { p3.iface3 with local_turns := 0#u8 }, ⟨[], none⟩, finalSockets) :=
+    bare_ip_loopback_poll_synced p3.iface3 p3.iface3 p3.iface3 _
       ⟨[p3.ackFrame], none⟩ ⟨[], none⟩ ⟨[], none⟩ p3.ss3 { tableClocked p3.ss3 0#u64 with udp_quiet := true }
       { receivedSockets with udp_quiet := true } pulledSockets finalSockets
       true true .SocketStateChanged p3.quiet3 p3.iface3Now p3.iface3Changed p3.ss3ConfigGen

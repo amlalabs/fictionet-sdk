@@ -8,7 +8,7 @@ public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetInterfacePackets.Groups.Frame
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Acquiring
-public import FictionetLayerIp.Groups.Host_payload_max6
+public import FictionetLayerIp.Groups.Host_finish_hop6
 public import FictionetLayerIp.Groups.Host_route6_for
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -50,16 +50,7 @@ def Host.hop6_for
   let r ← Host.route6_for memoryMemoryInst self send destination
   match r with
   | core.result.Result.Ok hop =>
-    let most ← Host.payload_max6 memoryMemoryInst self destination
-    let b := core.option.Option.is_some hop
-    if b
-    then
-      if send.payload > most
-      then
-        ok (core.result.Result.Err (fictionet_core.layer.Sending.Never
-          (fictionet_interface_datagrams.SendRefusal.TooLarge most)))
-      else ok r
-    else ok r
+    Host.finish_hop6 memoryMemoryInst self send destination hop
   | core.result.Result.Err _ => ok r
 
 end fictionet_layer_ip

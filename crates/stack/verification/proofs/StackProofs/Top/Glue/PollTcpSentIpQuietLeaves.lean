@@ -1,8 +1,5 @@
+import StackProofs.Top.Glue.PollTcpSentOperationLeaves
 import StackProofs.Top.Glue.PollTcpSentIpWrapFields
-import StackProofs.Effect.Tx.PrepareTcpIp
-import StackProofs.Effect.Tx.SendTcpIp
-import StackProofs.Effect.Tx.PrepareTcpEth
-import StackProofs.Effect.Tx.SendTcpEth
 
 /-! Unconditional same-tick IP quiet-prepare transfer across native TCP `.Sent`
 steps (`InterfaceOf.tcp_step`) on both bare-IP and Ethernet media.
@@ -25,9 +22,8 @@ variable {im : IpMemory}
 
 /-! ## Section 4: Native TCP `.Sent` / `.Full` IP transition and quiet transfer -/
 
-/-- On `went = .Sent` (both `isIp = true` and `isIp = false`), `InterfaceOf.tcp_step`
-preserves `last_now` and either leaves `ip` unchanged or updates it solely via
-`(ipLayer im).wrap s.stack.ip s.stack.last_now req buf`. -/
+/-- A step of TCP that sent kept its segment inside the host, or left the clock of the stack, and IP as it was or after
+one `wrap`. -/
 theorem tcp_step_sent_ip_step
     {D TM UM TE UE B G C O U P Rows Addr : Type}
     {driver : device.Device D} {now : time.Instant}
@@ -36,116 +32,72 @@ theorem tcp_step_sent_ip_step
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     (step : iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp s now dev set =
       ok (.Sent, s', dev', set')) :
+    StackEffect.Iface.TcpStayed tcp udp s set .Sent s' set' ∧ dev' = dev ∨
     s'.stack.last_now = s.stack.last_now ∧
     (s'.stack.ip = s.stack.ip ∨
       ∃ req buf buf', (ipLayer im).wrap s.stack.ip s.stack.last_now req buf = ok (s'.stack.ip, buf')) := by
-  unfold iface.egress.InterfaceOf.tcp_step at step
   cases isIp with
   | true =>
-    simp only [↓reduceIte] at step
-    obtain ⟨⟨tis, st1, t1⟩, hprep, step⟩ := Library.bind_ok_inv step
-    simp only [uncurry_apply_pair] at step
-    cases tis with
-    | None => cases (Library.ok_pair_inj step).1
-    | Retry => cases (Library.ok_pair_inj step).1
-    | Emit plan =>
-      have hprepIp : st1.ip = s.stack.ip ∧ st1.last_now = s.stack.last_now := by
-        cases StackEffect.Tx.PrepareTcpIp.of_run hprep; exact ⟨rfl, rfl⟩
-      obtain ⟨⟨sent, st2, _, _⟩, hsend, step⟩ := Library.bind_ok_inv step
-      simp only [uncurry_apply_pair] at step
-      cases sent with
-      | false => simp only [Bool.false_eq_true, ↓reduceIte] at step; cases (Library.ok_pair_inj step).1
-      | true =>
-        simp only [↓reduceIte, ok.injEq, Prod.mk.injEq] at step
-        obtain ⟨-, hs', -, -⟩ := step
-        have hstEq : s'.stack = st2 := by rw [← hs']
-        rw [hstEq]
-        cases StackEffect.Tx.SendTcpIp.of_run hsend with
-        | sent _ hemit _ =>
-          unfold tx.Stack.emit_tcp_ip at hemit
-          dsimp only at hemit
-          split at hemit
-          · obtain ⟨⟨_, _⟩, _, hemit⟩ := Library.bind_ok_inv hemit; simp only [uncurry_apply_pair] at hemit
-            split at hemit
-            · obtain ⟨⟨_, _⟩, _, hemit⟩ := Library.bind_ok_inv hemit; simp only [uncurry_apply_pair] at hemit
-              obtain ⟨⟨_, _⟩, _, hemit⟩ := Library.bind_ok_inv hemit; simp only [uncurry_apply_pair] at hemit
-              obtain ⟨⟨s2, _⟩, _, hemit⟩ := Library.bind_ok_inv hemit; simp only [uncurry_apply_pair] at hemit
-              obtain ⟨⟨ip2, s3⟩, hwrap, hemit⟩ := Library.bind_ok_inv hemit; simp only [uncurry_apply_pair] at hemit
-              simp only [ok.injEq, Prod.mk.injEq] at hemit
-              obtain ⟨rfl, -, -⟩ := hemit
-              refine ⟨hprepIp.2, Or.inr ⟨plan.request, s2, s3, ?_⟩⟩
-              rw [← hprepIp.1, ← hprepIp.2]; exact hwrap
-            · simp only [ok.injEq, Prod.mk.injEq] at hemit
-              obtain ⟨rfl, -, -⟩ := hemit; exact ⟨hprepIp.2, Or.inl hprepIp.1⟩
-          · simp only [ok.injEq, Prod.mk.injEq] at hemit
-            obtain ⟨rfl, -, -⟩ := hemit; exact ⟨hprepIp.2, Or.inl hprepIp.1⟩
+    obtain stayed | ⟨_, _, _, _, _, _, _, _, _, _, _, emitted, _⟩ := tcp_ip_step_sent_operations driver tcp udp step
+    · exact .inl stayed
+    refine .inr ?_
+    generalize s'.stack = out at emitted ⊢
+    unfold tx.Stack.emit_tcp_ip at emitted
+    dsimp only at emitted
+    split at emitted
+    · obtain ⟨⟨_, _⟩, _, emitted⟩ := Library.bind_ok_inv emitted
+      simp only [uncurry_apply_pair] at emitted
+      split at emitted
+      · iterate 2 obtain ⟨⟨_, _⟩, _, emitted⟩ := Library.bind_ok_inv emitted
+        obtain ⟨⟨input, _⟩, _, emitted⟩ := Library.bind_ok_inv emitted
+        obtain ⟨⟨_, written⟩, wraps, emitted⟩ := Library.bind_ok_inv emitted
+        cases (Library.ok_pair_inj emitted).1
+        exact ⟨rfl, .inr ⟨_, input, written, wraps⟩⟩
+      · cases (Library.ok_pair_inj emitted).1; exact ⟨rfl, .inl rfl⟩
+    · cases (Library.ok_pair_inj emitted).1; exact ⟨rfl, .inl rfl⟩
   | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at step
-    obtain ⟨⟨tes, st1, t1⟩, hprep, step⟩ := Library.bind_ok_inv step
-    simp only [uncurry_apply_pair] at step
-    cases tes with
-    | None => cases (Library.ok_pair_inj step).1
-    | Retry => cases (Library.ok_pair_inj step).1
-    | Emit plan =>
-      have hprepIp : st1.ip = s.stack.ip ∧ st1.last_now = s.stack.last_now := by
-        cases StackEffect.Tx.PrepareTcpEth.of_run hprep with
-        | emit _ _ _ _ _ => exact ⟨rfl, rfl⟩
-      obtain ⟨⟨sent, st2, _, _⟩, hsend, step⟩ := Library.bind_ok_inv step
-      simp only [uncurry_apply_pair] at step
-      cases sent with
-      | false => simp only [Bool.false_eq_true, ↓reduceIte] at step; cases (Library.ok_pair_inj step).1
-      | true =>
-        simp only [↓reduceIte, ok.injEq, Prod.mk.injEq] at step
-        obtain ⟨-, hs', -, -⟩ := step
-        have hstEq : s'.stack = st2 := by rw [← hs']
-        rw [hstEq]
-        cases StackEffect.Tx.SendTcpEth.of_run hsend with
-        | sent _ hemit _ =>
-          unfold tx.Stack.emit_tcp_eth at hemit
-          dsimp only at hemit
-          split at hemit
-          · obtain ⟨⟨_, _⟩, _, hemit⟩ := Library.bind_ok_inv hemit
-            simp only [uncurry_apply_pair] at hemit
-            obtain ⟨⟨_, _⟩, _, hemit⟩ := Library.bind_ok_inv hemit; simp only [uncurry_apply_pair] at hemit
-            obtain ⟨⟨_, _⟩, _, hemit⟩ := Library.bind_ok_inv hemit; simp only [uncurry_apply_pair] at hemit
-            obtain ⟨⟨s2, _⟩, _, hemit⟩ := Library.bind_ok_inv hemit; simp only [uncurry_apply_pair] at hemit
-            obtain ⟨⟨ip2, s3⟩, hwrap, hemit⟩ := Library.bind_ok_inv hemit; simp only [uncurry_apply_pair] at hemit
-            obtain ⟨⟨st4, _⟩, hnh, hemit⟩ := Library.bind_ok_inv hemit; simp only [uncurry_apply_pair] at hemit
-            have hst4 : st4.ip = ip2 ∧ st4.last_now = st1.last_now := by
-              cases hnext : plan.link_request.next_hop with
-              | V4 _ =>
-                simp only [hnext] at hnh
-                obtain ⟨⟨_, _⟩, _, hnh⟩ := Library.bind_ok_inv hnh; simp only [uncurry_apply_pair] at hnh
-                obtain ⟨_, _, hnh⟩ := Library.bind_ok_inv hnh
-                obtain ⟨_, _, hnh⟩ := Library.bind_ok_inv hnh
-                obtain ⟨⟨_, _⟩, _, hnh⟩ := Library.bind_ok_inv hnh; simp only [uncurry_apply_pair] at hnh
-                obtain ⟨_, _, hnh⟩ := Library.bind_ok_inv hnh
-                obtain ⟨_, _, hnh⟩ := Library.bind_ok_inv hnh
-                obtain ⟨⟨_, _⟩, _, hnh⟩ := Library.bind_ok_inv hnh; simp only [uncurry_apply_pair] at hnh
-                obtain ⟨_, _, hnh⟩ := Library.bind_ok_inv hnh
-                obtain ⟨_, _, hnh⟩ := Library.bind_ok_inv hnh
-                obtain ⟨rfl, -⟩ := Library.ok_pair_inj hnh; exact ⟨rfl, rfl⟩
-              | V6 _ =>
-                simp only [hnext] at hnh
-                obtain ⟨⟨_, _⟩, _, hnh⟩ := Library.bind_ok_inv hnh; simp only [uncurry_apply_pair] at hnh
-                obtain ⟨⟨_, _⟩, _, hnh⟩ := Library.bind_ok_inv hnh; simp only [uncurry_apply_pair] at hnh
-                obtain ⟨st5, hsync, hnh⟩ := Library.bind_ok_inv hnh
-                obtain ⟨rfl, -⟩ := Library.ok_pair_inj hnh
-                unfold Stack.sync_link_due at hsync
-                split at hsync <;> (cases Library.ok_inj hsync; exact ⟨rfl, rfl⟩)
-            split at hemit
-            · obtain ⟨⟨_, _⟩, _, hemit⟩ := Library.bind_ok_inv hemit; simp only [uncurry_apply_pair] at hemit
-              obtain ⟨_, _, hemit⟩ := Library.bind_ok_inv hemit
-              simp only [ok.injEq, Prod.mk.injEq] at hemit
-              obtain ⟨rfl, -, -⟩ := hemit
-              refine ⟨hst4.2.trans hprepIp.2, Or.inr ⟨plan.ip_request, s2, s3, ?_⟩⟩
-              rw [hst4.1, ← hprepIp.1, ← hprepIp.2]; exact hwrap
-            · simp only [ok.injEq, Prod.mk.injEq] at hemit
-              obtain ⟨rfl, -, -⟩ := hemit
-              refine ⟨hst4.2.trans hprepIp.2, Or.inr ⟨plan.ip_request, s2, s3, ?_⟩⟩
-              rw [hst4.1, ← hprepIp.1, ← hprepIp.2]; exact hwrap
-          · simp only [ok.injEq, Prod.mk.injEq] at hemit
-            obtain ⟨rfl, -, -⟩ := hemit; exact ⟨hprepIp.2, Or.inl hprepIp.1⟩
+    obtain stayed | ⟨_, header, _, _, _, total, _, _, _, _, _, _, _, _, _, _, emitted, _⟩ :=
+      tcp_eth_step_sent_operations driver tcp udp step
+    · exact .inl stayed
+    refine .inr ?_
+    generalize s'.stack = out at emitted ⊢
+    generalize (if total < fictionet_layer_link.MIN_FRAME then fictionet_layer_link.MIN_FRAME else total) = long
+      at emitted
+    unfold tx.Stack.emit_tcp_eth at emitted
+    dsimp only at emitted
+    split at emitted
+    · iterate 3 obtain ⟨⟨_, _⟩, _, emitted⟩ := Library.bind_ok_inv emitted
+      obtain ⟨⟨input, _⟩, _, emitted⟩ := Library.bind_ok_inv emitted
+      obtain ⟨⟨ip, written⟩, wraps, emitted⟩ := Library.bind_ok_inv emitted
+      obtain ⟨⟨linked, _⟩, link, emitted⟩ := Library.bind_ok_inv emitted
+      simp only [uncurry_apply_pair] at emitted link
+      have kept : linked.ip = ip ∧ linked.last_now = s.stack.last_now := by
+        cases hop : header.requested.next_hop with
+        | V4 _ =>
+          simp only [hop] at link
+          obtain ⟨⟨_, _⟩, _, link⟩ := Library.bind_ok_inv link
+          iterate 2 obtain ⟨_, _, link⟩ := Library.bind_ok_inv link
+          obtain ⟨⟨_, _⟩, _, link⟩ := Library.bind_ok_inv link
+          iterate 2 obtain ⟨_, _, link⟩ := Library.bind_ok_inv link
+          obtain ⟨⟨_, _⟩, _, link⟩ := Library.bind_ok_inv link
+          iterate 2 obtain ⟨_, _, link⟩ := Library.bind_ok_inv link
+          cases (Library.ok_pair_inj link).1
+          exact ⟨rfl, rfl⟩
+        | V6 _ =>
+          simp only [hop] at link
+          iterate 2 obtain ⟨⟨_, _⟩, _, link⟩ := Library.bind_ok_inv link
+          obtain ⟨_, sync, link⟩ := Library.bind_ok_inv link
+          cases (Library.ok_pair_inj link).1
+          rw [StackEffect.sync_link_due_run] at sync
+          cases Library.ok_inj sync
+          exact ⟨rfl, rfl⟩
+      have ended : out.ip = linked.ip ∧ out.last_now = linked.last_now := by
+        split at emitted
+        · obtain ⟨⟨_, _⟩, _, emitted⟩ := Library.bind_ok_inv emitted
+          obtain ⟨_, _, emitted⟩ := Library.bind_ok_inv emitted
+          cases (Library.ok_pair_inj emitted).1; exact ⟨rfl, rfl⟩
+        · cases (Library.ok_pair_inj emitted).1; exact ⟨rfl, rfl⟩
+      exact ⟨ended.2.trans kept.2, .inr ⟨_, input, written, by rw [ended.1, kept.1]; exact wraps⟩⟩
+    · cases (Library.ok_pair_inj emitted).1; exact ⟨rfl, .inl rfl⟩
 
-#print axioms tcp_step_sent_ip_step
 end StackGlue.Poll

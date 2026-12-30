@@ -36,7 +36,7 @@ private theorem finishUdpArrival_told {now : U64} {record answer next refusal}
       .noted noted fun slot => by by_cases same_ : row = slot <;> simp [StackAccept.errorsOn, same_]⟩
 
 /-- A record given to the sockets: what the pair of the transports hands up for it is in the entries. -/
-private theorem socket_arrive_told {now : U64} {record refusal turn holder answer pair}
+theorem socket_arrive_told {now : U64} {record refusal turn holder answer pair}
     (run : (socketUpper p.tcp p.udp).arrive before now record = ok (refusal, after))
     (ran : (transportsTakes PTcp PUdp).arrive (socketPair before turn holder) now record = ok (answer, pair)) :
     EntriesTold (A := A) (N := N) mtu before after (handedUp answer) := by

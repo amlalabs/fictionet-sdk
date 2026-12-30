@@ -11,19 +11,19 @@ public import FictionetProtoIp.Groups.ipv4_rejoin
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.v4_taken
 public import FictionetLayerIp.Groups.Host_settle_owed
+public import FictionetLayerIp.Groups.v4_ICMP
+public import FictionetLayerIp.Groups.v4_echo
+public import FictionetLayerIp.Groups.v4_Cast4
+public import FictionetLayerIp.Groups.v4_handle_redirect
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_Reassembly_unit
 public import FictionetLayerIp.Groups.reasm_Reassembly_slot
-public import FictionetLayerIp.Groups.v4_ICMP
-public import FictionetLayerIp.Groups.v4_Cast4
-public import FictionetLayerIp.Groups.v4_Host_addressed4_loop
+public import FictionetLayerIp.Groups.v4_Host_addressed4
 public import FictionetLayerIp.Groups.reasm_Reassembly_free
 public import FictionetLayerIp.Groups.v4_held
 public import FictionetLayerIp.Groups.reasm_ecn_of
 public import FictionetLayerIp.Groups.reasm_Reassembly_hold
 public import FictionetLayerIp.Groups.reasm_Reassembly_unit_mut
-public import FictionetLayerIp.Groups.v4_echo
-public import FictionetLayerIp.Groups.v4_handle_redirect
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

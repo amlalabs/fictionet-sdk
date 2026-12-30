@@ -152,7 +152,7 @@ theorem row_closes_runs : RowClosesRuns := by
     ((congrArg (fun u => u.udp.send_error) (fourth.udp.trans third.udp)).trans table.udpError)
     ((congrArg (fun u => u.count) (fourth.udp.trans third.udp)).trans table.udpCount) arrived
   have serverRing : closed.recv_buffer = a.serverRow.recv_buffer := kept.recvRing.trans (keeps (·.recv_buffer))
-  refine ⟨fourth.ifcAfter, _, ⟨{
+  refine ⟨{ fourth.ifcAfter with local_turns := 0#u8 }, _, ⟨{
     iface7 := third.ifcAfter, iface8 := fourth.ifcAfter, s₇ := third.socketsAfter, s₈ := fourth.socketsAfter
     serverClosed := closedSockets.tcp, lastFin := third.frame, lastAck := fourth.frame
     closeServer := close, poll₇ := third.poll, poll₈ := fourth.poll, poll₉ := poll }⟩, ⟨{

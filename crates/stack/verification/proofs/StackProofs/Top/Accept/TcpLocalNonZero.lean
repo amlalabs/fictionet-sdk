@@ -1,4 +1,5 @@
 import StackProofs.Top.Accept.FinalStands
+import StackProofs.Top.Accept.HeardInside
 import StackProofs.Top.Accept.TcpAtRest
 import StackProofs.Top.Accept.TcpDestination
 import TcpLayer.Top.Calls.SegmentOnRecord
@@ -21,12 +22,6 @@ set_option autoImplicit false
 namespace StackAccept
 
 open StackGlue.Poll
-
-private theorem wireOf_tcpToAddr (a : addresses.Address) :
-    wireOf (tcpToAddr a) = RfcFormIpReading.ipAddrOf a := by
-  cases a with
-  | V4 octets => exact IpLayerWire.u32_from_be_bytes_wire octets
-  | V6 octets => exact IpLayerWire.u128_from_be_bytes_wire octets
 
 section Sources
 

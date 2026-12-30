@@ -128,7 +128,7 @@ theorem released_end (run : LoopbackTcpReleasedCloseRun (spare := spare) release
   let e : ReleasedEnd server client hello out echo.fourth.ifcAfter echo.fifth.socketsAfter := {
     mintedServer, mintedClient
     iface1 := two.first.ifcAfter, iface2 := two.second.ifcAfter, iface3 := run.third.ifcAfter
-    iface4 := run.fourth.ifcAfter, iface5 := run.fourth.ifcAfter
+    iface4 := run.fourth.ifcAfter, iface5 := { run.fourth.ifcAfter with local_turns := 0#u8 }
     s₁ := two.first.socketsAfter, s₂ := two.second.socketsAfter, s₃ := run.third.socketsAfter
     s₄ := run.fourth.socketsAfter, s₅ := fifth.reuse.swept, released := released.release.released
     clientClosed := two.first.closed.tcp

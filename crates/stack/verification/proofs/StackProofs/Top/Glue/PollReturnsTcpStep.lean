@@ -1,6 +1,7 @@
 import LinkLayer.Top.Called.TakesKnown
 import LinkLayer.Top.ReceiveLimit
 import StackProofs.Top.Glue.PollReturnsStepParts
+import StackProofs.Top.Glue.PollReturnsTurnBack
 import StackProofs.Top.Glue.PollPublicPollJoinTurnLimit
 import StackProofs.Effect.Tx.PrepareTcpIp
 import StackProofs.Effect.Tx.SendTcpIp
@@ -57,25 +58,33 @@ private theorem prepare_tcp_ip_returns {s : stackOn! p.link p.ip} (at_ : LowerAt
     obtain ⟨answer, carries⟩ := at_.ip_carries unit.requested
     obtain ⟨sending, header, which⟩ := carries.stack_header .First
     rw [StackEffect.Tx.tx_ip_header_turn] at header
-    cases sending with
+    obtain ⟨home, answer, found⟩ := at_.header_found unit.requested (outside := sending)
+    rw [← header] at found
+    cases answer with
     | Now hd =>
+      have size := sends.size
+      cases found with
+      | stays inside home =>
+        obtain ⟨_, total⟩ := inside_total inside size
+        exact ⟨_, _, _, (StackEffect.Tx.PrepareTcpIp.inside run (.stays inside home) total).run, nofun⟩
+      | leaves now away =>
+      cases Library.ok_inj (header.symm.trans now)
       obtain rfl | ⟨_, no⟩ := which
       swap
       · cases no
       obtain ⟨short, bytes, fits⟩ := carries.short hd rfl
-      have size := sends.size
       obtain ⟨total, adds, totalIs⟩ := Library.ok_of_spec
         (Usize.add_spec (x := hd.len) (y := unit.len) (by have := at_.mtu_small; scalar_tac))
-      exact ⟨_, _, _, (StackEffect.Tx.PrepareTcpIp.emit run header adds).run, fun plan is => by
+      exact ⟨_, _, _, (StackEffect.Tx.PrepareTcpIp.emit run header adds away).run, fun plan is => by
         obtain rfl := tx.TcpIpStep.Emit.inj is
         exact ⟨rfl, rfl, unit, hd, sends, carries, rfl, rfl, totalIs⟩⟩
     | Later =>
       obtain ⟨ip, wants⟩ := carries.wants
       obtain ⟨u', defers⟩ := sends.deferred
-      exact ⟨_, _, _, (StackEffect.Tx.PrepareTcpIp.later run header wants defers).run, nofun⟩
+      exact ⟨_, _, _, (StackEffect.Tx.PrepareTcpIp.later run found wants defers).run, nofun⟩
     | Never why =>
       obtain ⟨u', refuses⟩ := sends.unsent why
-      exact ⟨_, _, _, (StackEffect.Tx.PrepareTcpIp.never run header refuses).run, nofun⟩
+      exact ⟨_, _, _, (StackEffect.Tx.PrepareTcpIp.never run found refuses).run, nofun⟩
 
 private theorem emit_tcp_ip_returns {s s' : stackOn! p.link p.ip} {u : TcpState} {plan : tx.IpPlan}
     (planned : IpPlanned m s s' u plan) (out : Slice U8) (room : plan.total.val ≤ out.length) :
@@ -141,20 +150,28 @@ private theorem prepare_tcp_eth_returns {s : stackOn! p.link p.ip} (at_ : LowerA
     obtain ⟨answer, carries⟩ := at_.ip_carries unit.requested
     obtain ⟨sending, header, which⟩ := carries.stack_header .First
     replace header := (StackEffect.Tx.tx_ip_header_turn _ .First _).symm.trans header
-    cases sending with
+    obtain ⟨home, answer, found⟩ := at_.header_found unit.requested (outside := sending)
+    rw [← header] at found
+    cases answer with
     | Later =>
       obtain ⟨ip, wants⟩ := carries.wants
       obtain ⟨u', defers⟩ := sends.deferred
-      exact ⟨_, _, _, (StackEffect.Tx.PrepareTcpEth.later run header wants defers).run, nofun⟩
+      exact ⟨_, _, _, (StackEffect.Tx.PrepareTcpEth.later run found wants defers).run, nofun⟩
     | Never why =>
       obtain ⟨u', refuses⟩ := sends.unsent why
-      exact ⟨_, _, _, (StackEffect.Tx.PrepareTcpEth.never run header refuses).run, nofun⟩
+      exact ⟨_, _, _, (StackEffect.Tx.PrepareTcpEth.never run found refuses).run, nofun⟩
     | Now hd =>
+      have size := sends.size
+      cases found with
+      | stays inside home =>
+        obtain ⟨_, total⟩ := inside_total inside size
+        exact ⟨_, _, _, (StackEffect.Tx.PrepareTcpEth.inside run (.stays inside home) total).run, nofun⟩
+      | leaves now away =>
+      cases Library.ok_inj (header.symm.trans now)
       obtain rfl | ⟨_, no⟩ := which
       swap
       · cases no
       obtain ⟨short, bytes, fits⟩ := carries.short hd rfl
-      have size := sends.size
       obtain ⟨said, link, link_⟩ := at_.link_carries medium s.last_now hd.requested
       have whole := link_
       cases link_ with
@@ -162,7 +179,7 @@ private theorem prepare_tcp_eth_returns {s : stackOn! p.link p.ip} (at_ : LowerA
         rename_i why
         obtain ⟨said, answers⟩ := transport_refusal_returns why hd.len
         obtain ⟨u', refuses⟩ := sends.unsent said
-        exact ⟨_, _, _, (StackEffect.Tx.PrepareTcpEth.refused run header sendTo answers refuses).run, nofun⟩
+        exact ⟨_, _, _, (StackEffect.Tx.PrepareTcpEth.refused run header sendTo answers refuses away).run, nofun⟩
       | later sendTo wants =>
         obtain ⟨_, asks⟩ := StackEffect.Tx.ask_returns (s := { s with link := link, turn := .First })
           ((called.send_to sendTo).takes_known_returns hd.requested.next_hop) wants
@@ -174,11 +191,11 @@ private theorem prepare_tcp_eth_returns {s : stackOn! p.link p.ip} (at_ : LowerA
               carries.header
             rw [hop4] at six
             cases six
-        exact ⟨_, _, _, (StackEffect.Tx.PrepareTcpEth.unresolved run header sendTo defers).run, nofun⟩
+        exact ⟨_, _, _, (StackEffect.Tx.PrepareTcpEth.unresolved run header sendTo defers away).run, nofun⟩
       | now sendTo _ =>
         obtain ⟨first, total, adds, sums, low, high⟩ :=
           eth_lengths m.base at_.mtu_small (header := hd.len) (unit := unit.len) short (by omega)
-        refine ⟨_, _, _, (StackEffect.Tx.PrepareTcpEth.emit run header sendTo adds sums).run, fun plan is => ?_⟩
+        refine ⟨_, _, _, (StackEffect.Tx.PrepareTcpEth.emit run header sendTo adds sums away).run, fun plan is => ?_⟩
         obtain rfl := tx.TcpEthStep.Emit.inj is
         refine ⟨rfl, rfl, unit, hd, sends, carries, rfl, rfl, whole, ?_⟩
         dsimp only
@@ -301,7 +318,8 @@ private theorem unlimited_step_returns (device : DeviceSends p.driver Holds m.ba
     {dev : p.D} (at_ : LowerAt m i.stack)
     (called : LinkLayerTop.LinkCalled .DEFAULT False i.stack.link)
     (prepares : TcpPrepares ss.tcp.host i.stack.last_now) (now : time.Instant)
-    (holds : Holds dev) :
+    (holds : Holds dev)
+    (stays : TcpTurnsBack i ss) :
     ∃ r, iface.egress.InterfaceOf.tcp_step (isIpMediumBool i.stack.link.medium) p.link.mem p.ip.mem p.driver p.tcp p.udp i now dev ss = ok r ∧
       Holds r.2.2.1 := by
   have medium := at_.medium
@@ -326,6 +344,11 @@ private theorem unlimited_step_returns (device : DeviceSends p.driver Holds m.ba
       rw [Std.bind_ok]
       simp only [uncurry_apply_pair]
       cases sent <;> exact ⟨_, rfl, holds'⟩
+    | Local plan =>
+      obtain ⟨_, back⟩ := stays.ip run
+      simp only [uncurry_apply_pair]
+      rw [back, Std.bind_ok]
+      exact ⟨_, rfl, holds⟩
   | Ethernet =>
     obtain ⟨step, s', u', run, plans⟩ := prepare_tcp_eth_returns at_ kind called prepares
     simp only [isIpMediumBool, Bool.false_eq_true, ↓reduceIte]
@@ -346,6 +369,11 @@ private theorem unlimited_step_returns (device : DeviceSends p.driver Holds m.ba
       rw [Std.bind_ok]
       simp only [uncurry_apply_pair]
       cases sent <;> exact ⟨_, rfl, holds'⟩
+    | Local plan =>
+      obtain ⟨_, back⟩ := stays.eth run
+      simp only [uncurry_apply_pair]
+      rw [back, Std.bind_ok]
+      exact ⟨_, rfl, holds⟩
 
 theorem tcp_step_returns (p : PublicProfile) : TcpStepReturns p := fun {Holds before m} now device holds reached synced ready => by
   let free : p.Iface := { before.ifaceState with stack := unlimitedStack before.ifaceState.stack }
@@ -353,6 +381,7 @@ theorem tcp_step_returns (p : PublicProfile) : TcpStepReturns p := fun {Holds be
     ready.lowerAt
     (reached.lower.called.set_receive_limit (LinkLayerTop.set_receive_limit_eq p.link.mem _ _))
     (reached.tcp_prepares synced.1 before.ifaceState.stack.last_now) now holds
+    (tcp_turns_back reached synced ready)
   have own := TurnLimit.tcp_step_free p.driver p.tcp p.udp (isIpMediumBool before.ifaceState.stack.link.medium) free
     (before.ifaceState.stack.link.receive_limit, before.ifaceState.stack.config_gen) now before.dev before.sockets
   rw [show iface.egress.InterfaceOf.tcp_step (isIpMediumBool before.ifaceState.stack.link.medium) p.link.mem p.ip.mem p.driver p.tcp p.udp free

@@ -117,8 +117,13 @@ theorem takenStep_toward (step : TakenStep wide cfg ipChoices q ev q') (gateways
         List.mem_iff_getElem.mpr ⟨0, by rw [List.length_zip, count]; omega, List.getElem_zip⟩
       exact HandsLink6.routes (each _ pair).2.2 gateways routes
   | out now f =>
-    obtain ⟨_, paths, -, -, -, first, cached, after⟩ := step
-    have new : Routes six R paths := routes.after cached.2.2.2.1 (firstHop_toward first gateways routes)
+    obtain ⟨_, paths, -, -, -, first, -, cached, after⟩ := step
+    have new : Routes six R paths := by
+      split at cached
+      · exact cached ▸ routes
+      · rename_i begins
+        rw [OwedHop, ite_eq_right begins] at first
+        exact routes.after cached.2.2.2.1 (firstHop_toward first gateways routes)
     split at after
     · subst after; exact new
     · obtain ⟨_, _, _, rfl⟩ := after; exact new

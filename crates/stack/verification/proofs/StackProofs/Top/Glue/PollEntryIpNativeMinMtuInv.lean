@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedInv
 import StackProofs.Top.Glue.PollEntryIpConfiguredMtu
+import IpLayer.Top.SameWay
 
 /-! # Native IP minimum MTU (`68..65535`) separation from reassembly capacity (`EMTU_R ≥ 576`)
 
@@ -223,7 +224,7 @@ structure IpNativeEvolvedInv
   owed : Owes (ipMem im) s.host.icmp q.owed
   icmpCountHalf : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max
   icmpSizeData : s.host.icmp.size.val = s.reasm.data_max.val + 40
-  owedWire : ∀ f ∈ q.owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ (byteAt f.bytes 0 / 16 = 4 → IpLayerSend.OwedHeader4 f.bytes)
+  owedWire : ∀ f ∈ q.owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧ IpLayerSend.OwedHeader f.bytes
   limit : LimitInv s.host.limit q.errors6
   limit4 : s.host.limit4.tokens.val ≤ 10
   limitLeNow : s.host.limit.last.val ≤ s.host.now.val
@@ -264,11 +265,11 @@ theorem IpNativeEvolvedInv.icmpSizeMtu {c e4 e6 r4 r6 g4 g6 s q}
     (h : IpNativeEvolvedInv (im := im) c e4 e6 r4 r6 g4 g6 s q) : c.mtu.val ≤ s.host.icmp.size.val :=
   IpLayerSend.mtu_le_place h.cfgOk.mtu_le h.dataRoom.1 h.icmpSizeData
 
-/-- The owed messages fit the MTU, and ask no type of service. -/
+/-- Each message owed can leave in its turn. -/
 theorem IpNativeEvolvedInv.owedFits {c c₀ : Config} {e4 e6 r4 r6 g4 g6 s q}
     (h : IpNativeEvolvedInv (im := im) c e4 e6 r4 r6 g4 g6 s q) (mtu : c.mtu = c₀.mtu) :
-    ∀ f ∈ q.owed, f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0 :=
-  fun f member => mtu ▸ ⟨(h.owedWire f member).1, (h.owedWire f member).2.1⟩
+    IpLayerTop.OwedFits c₀ q.owed :=
+  ⟨fun f member => mtu ▸ ⟨(h.owedWire f member).1, (h.owedWire f member).2.1⟩, h.owed.sameWay⟩
 
 theorem IpNativeEvolvedInv.expiryEq {c e4 e6 r4 r6 g4 g6 s q}
     (h : IpNativeEvolvedInv (im := im) c e4 e6 r4 r6 g4 g6 s q) :

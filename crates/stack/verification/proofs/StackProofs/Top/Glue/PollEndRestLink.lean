@@ -14,7 +14,7 @@ import StackProofs.Top.Glue.TransportStepFullLink
 /-! # What Link has left to do where the egress loop ends
 
 A step below the transports that sends nothing asks Link last for a frame of its own, or for the header of IP's frame
-(`PublicLoopState.lower_unsent_link`). With nothing to send that is a `prepare` with nothing to send, and what the
+(`PublicLowerState.lower_unsent_link`). With nothing to send that is a `prepare` with nothing to send, and what the
 transports send after it keeps what that `prepare` left. So when no step of the loop answered Full, no timer of
 Neighbor Discovery is due at the clock of the stack in the state the loop left (`egress_loop_link_rests`), and Link's
 wake is after that clock (`egress_loop_link_later`). The loop stops only when Link has no notice for IP. -/
@@ -83,14 +83,14 @@ def LinkPreparedAt (answer : Option (layer.Header fictionet_interface_frames.Dev
       BareIpLogRel True c link l h ∧ after.medium = .Ip)
 
 /-- A step below the transports that sent nothing: it had nothing to send, or the device took no frame. -/
-theorem PublicLoopState.lower_unsent_link (laws : PublicPollStepLaws p) {s : p.Iface} {dev dev' : p.D}
-    {set : p.Sockets} {stack : stackOn! p.link p.ip} {went : iface.Went} (here : PublicLoopState p isIp ⟨s, dev, set⟩)
+theorem PublicLowerState.lower_unsent_link (laws : PublicPollStepLaws p) {s : p.Iface} {dev dev' : p.D}
+    {set : p.Sockets} {stack : stackOn! p.link p.ip} {went : iface.Went} (here : PublicLowerState p isIp ⟨s, dev, set⟩)
     (run : iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver s.stack now dev = ok (went, stack, dev')) (unsent : went ≠ .Sent) :
     (∃ answer after, LinkPreparedAt answer after stack.last_now ∧
       LeftByPrepare answer after (unlimitedStack stack).link (went = .Nothing)) ∧ stack.link.deferred = .Never ∧
       stack.link.now.val ≤ stack.last_now.val ∧ stack.last_now.val < U64.max / 2 := by
-  obtain ⟨m, at_, _⟩ := here
-  obtain ⟨_, _, follows, _, _, _, _, _, _, _, _, there, _⟩ := laws.lowerStep (before := ⟨s, dev, set⟩) run m at_
+  obtain ⟨⟨m, at_, _⟩, settled⟩ := here
+  obtain ⟨_, _, follows, _, _, _, _, _, _, _, _, there, _⟩ := laws.lowerStep (before := ⟨s, dev, set⟩) run settled m at_
   refine ⟨?_, there.lower.called.never_deferred, there.lower.ready.linkClock, there.clock_early⟩
   have medium := there.lower.medium
   have mtu := (PublicBase.device_mtus _ there.lower.lower).2
@@ -147,8 +147,10 @@ theorem link_kept (laws : PublicPollStepLaws p) {Kept : p.link.State → U64 →
       obtain ⟨link, _, clock⟩ := tcp_step_sent_bareIp_link_eq p.driver p.tcp p.udp step
       rwa [link, clock]
     | false =>
-      obtain ⟨clock, _, _, chosen, ⟨link, _⟩ | ⟨_, _, _, _, wrapped, _⟩⟩ :=
+      obtain ⟨stayed, -⟩ | ⟨clock, _, _, chosen, ⟨link, _⟩ | ⟨_, _, _, _, wrapped, _⟩⟩ :=
         tcp_step_sent_eth_link_decomp p.driver p.tcp p.udp step
+      · obtain ⟨link, -, clock⟩ := stayed.link
+        rwa [link, clock]
       · rw [link, clock]; exact send_to rests chosen
       · rw [clock]; exact wrap_resolved rests chosen wrapped
   udp := fun rests on step => by
@@ -157,7 +159,9 @@ theorem link_kept (laws : PublicPollStepLaws p) {Kept : p.link.State → U64 →
       obtain ⟨clock, -, same | ⟨_, _, chosen⟩⟩ := udp_step_full_link step
       · rwa [same, clock]
       · rw [clock]; exact send_to rests chosen
-    obtain ⟨⟨_, ops⟩, _, clock, _⟩ := udp_step_sent_lower_ops isIp p.driver p.tcp p.udp step
+    obtain ⟨stayed, -⟩ | ⟨⟨_, ops⟩, _, clock, _⟩ := udp_step_sent_lower_ops isIp p.driver p.tcp p.udp step
+    · obtain ⟨link, -, clock⟩ := stayed.link
+      rwa [link, clock]
     rw [clock]
     cases ops with
     | bareIpShort _ _ _ _ link | bareIpWrap _ _ _ _ _ _ _ link => rwa [link]
@@ -198,6 +202,6 @@ theorem egress_loop_link_later (laws : PublicPollStepLaws p)
     (woke : p.link.takes.LayerInst.wake out.ifaceState.stack.link = ok wake) :
     out.ifaceState.stack.last_now.val < wake.val := by
   obtain ⟨-, quiet, rests⟩ := run.rests (link_none_due_kept laws) laws none here
-  exact rests.wake_later (by have := (Bool.or_eq_false_iff.mp quiet).2; scalar_tac) woke
+  exact rests.wake_later (StackEffect.of_owes_nothing quiet).2 woke
 
 end StackGlue.Poll

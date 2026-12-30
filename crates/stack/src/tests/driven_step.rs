@@ -368,6 +368,7 @@ fn the_link_frame_survives_the_pulls_before_its_emit() {
             }
             for _ in 0..8 {
                 match s.prepare_udp_eth(&mut up.udp.udp) {
+                    UdpEthStep::Local(_) => panic!("nothing here goes to the host itself"),
                     UdpEthStep::Emit(plan) => {
                         let mut frame = vec![0; plan.frame_len];
                         s.emit_udp_eth(&mut up.udp.udp, &plan, &mut frame);
@@ -405,6 +406,7 @@ fn a_failed_neighbour_is_pulled_between_a_plan_and_its_emit() {
                 }
                 for _ in 0..4 {
                     match s.prepare_udp_eth(&mut up.udp.udp) {
+                        UdpEthStep::Local(_) => panic!("nothing here goes to the host itself"),
                         UdpEthStep::Emit(plan) => {
                             let mut frame = vec![0; plan.frame_len];
                             s.emit_udp_eth(&mut up.udp.udp, &plan, &mut frame);

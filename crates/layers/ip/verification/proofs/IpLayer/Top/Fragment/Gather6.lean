@@ -74,7 +74,7 @@ private theorem RoutedAt.keeps6 (at_ : RoutedAt mem c₀ h s st) (again : callNo
         (st.takenFor6 c₀ now (wire p.val)) none) { st with q := q1 } := fun step owed =>
     reasonedStep6 to_ aged (by not_sets_host) id rfl rfl (by rw [at_.host]; exact step) owed (by
       unfold Reasoned6
-      rw [routedEv_rule, at_.host]
+      simp only [routedEv_rule, routedEv_seen, at_.host]
       exact frag6_told step at_.inv.loopback some_ near (room ▸ fits))
   cases keeps with
   | waits step next open_ =>

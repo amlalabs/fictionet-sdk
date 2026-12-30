@@ -3,6 +3,7 @@ import IpLayer.Top.Runs.EvolvedStep
 import IpLayer.Lemmas.Queue.Front
 import IpLayer.Top.Routed.Aged
 import IpLayer.Top.Routed.Readied
+import IpLayer.Top.Routed.RoomFits
 import IpLayer.Top.Routed.SettleOwed
 import IpLayer.Lemmas.Prepare
 import IpLayer.Effect.Ip.Unblocked
@@ -35,6 +36,8 @@ structure Prepared (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c₀ :
   left : LeftOwed mem s.host call → st'.q.owed ≠ []
   /-- The first message owed fits its path. -/
   fits : ∀ f rest, st'.q.owed = f :: rest → FitsPath6 mem s'.host f ∨ f.bytes.length ≤ 1280
+  /-- What was learned about IPv6 paths is as old as the call. -/
+  aged : s'.host.has_pmtu6 = true → s'.host.now = call
   /-- It offers a message only when one is owed, -/
   offers : st'.q.owed = [] → o = none
   /-- and it does when none was put off. -/
@@ -68,7 +71,7 @@ private theorem expiry_appends {st st' : IpEvolvedState} {e : IpNativeRoutedEv} 
   | orderedExpire4 =>
     obtain ⟨_, _, _, _, _, _, rfl⟩ := step
     exact ⟨_, rfl, rfl, rfl⟩
-  | routedRedirect4 => cases ended
+  | routedRedirect4 | inHost => cases ended
   | evolved ev =>
     obtain ⟨move, not4, _⟩ := step
     cases ev with
@@ -118,27 +121,6 @@ private theorem expiry_keeps_head {st st' : IpEvolvedState} {es : List IpNativeR
       exact (fits drop.too_big).elim
     · obtain ⟨more, appended, paths, cfg⟩ := expiry_appends step.1 ended
       exact ⟨⟨rest ++ more, by rw [appended, head]; rfl⟩, by rw [cfg, paths]; exact fits⟩
-
-private theorem fits_in_record (at_ : RoutedAt mem c₀ h s st)
-    (aged : s.host.has_pmtu6 = true → st.q.aged = s.host.now.val)
-    {f : StackBoundary.Frame} (fits : FitsPath6 mem s.host f) :
-    outgrown (st.q.cfg6 (st.hostConfig c₀)) st.q.paths f = false := by
-  unfold outgrown
-  by_cases six : 40 ≤ f.bytes.length ∧ byteAt f.bytes 0 / 16 = 6
-  · rw [decide_eq_true six, Bool.true_and, decide_eq_false_iff_not]
-    obtain ⟨destination, _, to_, read, within⟩ := fits six.1 six.2
-    have least : 68 ≤ h.config.mtu.val := by
-      have bound := at_.inv.cfgOk.mtu_ge
-      split_ifs at bound <;> omega
-    obtain ⟨_, again, limit⟩ := IpLayerSend.payload_max6_read mem _ _ _ _ _ s st.q at_.inv.pmtu at_.inv.pmax
-      least s.host.now aged destination (source6 f.bytes) (trafficClass6 f.bytes)
-    cases Library.ok_inj (read.symm.trans again)
-    rw [← to_] at limit
-    rw [at_.host]
-    change ¬ min (st.q.cfg6 h.host).mtu6
-      (st.q.paths.sendLimit (st.q.cfg6 h.host) (Whole.key6 f.bytes)) < f.bytes.length
-    exact Nat.not_lt.mpr ((within.trans_eq limit).trans (Nat.min_le_right _ _))
-  · simp [six]
 
 section Stages
 
@@ -216,15 +198,18 @@ private theorem RoutedAt.prepare_ends
       else ok s) = ok s1 ∧
       Readied mem c₀ h (callNow now) s st es s1 st1 ∧ s1.deferred_at = s.deferred_at ∧ s1.retry = s.retry ∧
       (∀ e ∈ st1.q.reasm, (callNow now).val < e.2.deadline) ∧ (st.q.owed ≠ [] → st1.q.owed ≠ []) ∧
+      (s1.host.has_pmtu6 = true → (callNow now).val ≤ s1.host.now.val) ∧
       ∀ f rest, st1.q.owed = f :: rest → FitsPath6 mem s1.host f ∨ f.bytes.length ≤ 1280 := by
   have still (later : (callNow now).val < s.reasm.earliest.val) :
       ∃ s1 es st1, (ok s : Result (Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)) = ok s1 ∧
         Readied mem c₀ h (callNow now) s st es s1 st1 ∧ s1.deferred_at = s.deferred_at ∧ s1.retry = s.retry ∧
         (∀ e ∈ st1.q.reasm, (callNow now).val < e.2.deadline) ∧ (st.q.owed ≠ [] → st1.q.owed ≠ []) ∧
+        (s1.host.has_pmtu6 = true → (callNow now).val ≤ s1.host.now.val) ∧
         ∀ f rest, st1.q.owed = f :: rest → FitsPath6 mem s1.host f ∨ f.bytes.length ≤ 1280 := by
     obtain ⟨_, table⟩ := at_.inv.reasm
     exact ⟨s, [], st, rfl, .still at_ (.refl _) rfl (.inl rfl), rfl, rfl,
-      fun e member => later.trans_le (table.earliest_le e member).1, id, fun f rest first => .inl (fits f rest first)⟩
+      fun e member => later.trans_le (table.earliest_le e member).1, id, fun some_ => (learned some_).1,
+      fun f rest first => .inl (fits f rest first)⟩
   have clock : (if callNow now > s.host.now then ok (callNow now) else ok s.host.now : Result U64) =
       ok (callNow now) := by
     split
@@ -251,12 +236,15 @@ private theorem RoutedAt.prepare_ends
             (learned some_).2.trans ((learned some_).1.antisymm forward)
           obtain ⟨⟨rest, first⟩, _⟩ := expiry_keeps_head ended.run.runs
             (fun e member => (ended.ends e member).imp_right fun ⟨k, _, named, _, _⟩ => ⟨k, named⟩)
-            source (fits_in_record at_ aged old)
+            source (by rw [at_.host]; exact at_.inv.fits_record aged old)
           refine ⟨fun _ => first ▸ List.cons_ne_nil _ _, fun g rest other => ?_⟩
           obtain rfl := (List.cons.inj (first.symm.trans other)).1
-          exact .inl (old.same ended.host fun some_ => ready.clock.elim id fun late =>
+          exact .inl (old.same (congrArg paths6 ended.host :) fun some_ => ready.clock.elim id fun late =>
             late.trans (UScalar.eq_of_val_eq ((learned some_).1.antisymm forward)))
-      exact ⟨s1, es, st1, run, ready, ended.deferral.1, ended.deferral.2, ended.none_due, queue.1, queue.2⟩
+      refine ⟨s1, es, st1, run, ready, ended.deferral.1, ended.deferral.2, ended.none_due, queue.1, fun some_ => ?_, queue.2⟩
+      rcases ready.clock with same | late
+      · rw [same]; exact (learned (by rw [ended.host] at some_; exact some_)).1
+      · rw [late]
     · rename_i later
       exact still (Nat.lt_of_not_le later)
   · rename_i never
@@ -282,7 +270,7 @@ theorem RoutedAt.prepares (at_ : RoutedAt mem c₀ h s st) (forward : s.host.now
   obtain ⟨h2, es2, st2, run2, ready2, left2, fits, learned⟩ := ready1.at_.prepare_owed (now := now)
       (ready1.by_call forward) learned
   have ready2 := ready1.trans ready2
-  obtain ⟨s3, es3, st3, run3, ready3, deferred, retry, none_due, stay, fits⟩ :=
+  obtain ⟨s3, es3, st3, run3, ready3, deferred, retry, none_due, stay, aged, fits⟩ :=
     ready2.at_.prepare_ends (now := now) (ready2.by_call forward) learned fits
   have ready := ready2.trans ready3
   obtain ⟨front, read, empty, first⟩ := front_spec mem _ _ ready.at_.inv.owed
@@ -300,6 +288,8 @@ theorem RoutedAt.prepares (at_ : RoutedAt mem c₀ h s st) (forward : s.host.now
       none_due
       left := fun some_ => stay (left2 (left1.mpr (left0.mpr ((LeftOwed.same rfl rfl).mpr some_))))
       fits := by rcases same with rfl | rfl <;> exact fits
+      aged := fun some_ => UScalar.eq_of_val_eq (by
+        rcases same with rfl | rfl <;> exact (ready.by_call forward).antisymm (aged some_))
       offers := fun none_ => offers (empty none_)
       goes := fun open_ free some_ => goes (deferred.trans open_) (retry.trans free) (by
         obtain ⟨f, rest, owed⟩ := List.exists_cons_of_ne_nil some_

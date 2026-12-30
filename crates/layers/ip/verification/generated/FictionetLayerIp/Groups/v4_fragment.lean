@@ -9,6 +9,7 @@ public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetInterfacePackets.Groups.Taken
 public import FictionetLayerIp.Groups.reasm_Version
 public import FictionetLayerIp.Groups.Df
+public import FictionetLayerIp.Groups.v4_taken_ingress
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_Reassembly_free
 public import FictionetLayerIp.Groups.reasm_Reassembly_find_loop
@@ -20,7 +21,6 @@ public import FictionetLayerIp.Groups.reasm_Reassembly_keep_headers
 public import FictionetLayerIp.Groups.reasm_Placed
 public import FictionetLayerIp.Groups.v4_slot_for
 public import FictionetLayerIp.Groups.v4_reassembled
-public import FictionetLayerIp.Groups.v4_taken_ingress
 public import FictionetLayerIp.Groups.reasm_Reassembly_place_ipv4
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

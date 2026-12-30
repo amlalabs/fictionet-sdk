@@ -32,7 +32,7 @@ theorem own_of_incAt {e : Ev Message} {c : Inc Message} : ∀ {zs : List (Inc Me
       exact own_of_incAt at_ in_
 
 /-- The event at a place of a record is of one of its connection logs, and has that log's pair. -/
-private theorem log_at {cfg : EndpointConfig} {tl : List (Tagged Message)} {zs : List (Inc Message)}
+theorem log_at {cfg : EndpointConfig} {tl : List (Tagged Message)} {zs : List (Inc Message)}
     {stale : Inc Message → Nat → List (Option Bool)} {handed : Inc Message → Bool}
     (record : RecReads cfgOf secret tolPpm cfg tl zs stale handed) {y : Tagged Message} {i : Nat}
     (at_ : tl[i]? = some y) : ∃ (k : Nat) (c : Inc Message), zs[k]? = some c ∧ y.ev ∈ c.own ∧ TagOk c.pair y := by

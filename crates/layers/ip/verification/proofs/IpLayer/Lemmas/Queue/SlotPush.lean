@@ -124,10 +124,11 @@ theorem SlotWrittenBack.push {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P
     {back : Option (Slice U8) → icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {s' : Slice U8}
     (post : SlotWrittenBack mem q fs back s') (n : Usize) (hop : fictionet_core.addresses.Address)
     (fits : n.val ≤ q.size.val)
-    (ends : Whole.endsMessage ⟨addrOf hop, wire (s'.val.take n.val), 0⟩ = true) :
+    (ends : Whole.endsMessage ⟨addrOf hop, wire (s'.val.take n.val), 0⟩ = true)
+    (own : IpLayerTop.HostMessage (wire (s'.val.take n.val))) :
     ∃ q', SlotPushed mem q fs back s' n hop q' := by
   obtain ⟨q', pushed⟩ := post.push_fragmented n hop 0#usize 0#u32 fits
-    (by simpa [OwedMessage.Sound, written] using ends)
+    ⟨⟨ends, rfl⟩, rfl, own⟩
   have owes := pushed.owes
   rw [OwedMessage.frames_whole rfl] at owes
   exact ⟨q', pushed.run, owes, pushed.count_eq, pushed.size_eq⟩
@@ -281,7 +282,7 @@ theorem slot_push
       omega
   have howes_back : Holds mem (slotBack (some s')) held := by
     refine { count_pos := hc, start_lt := hs, len_le := hl, arena_bound := hcs,
-                             size_ge := h.size_ge, size_le := hsz_hi, held_len := hlen, sound := h.sound,
+                             size_ge := h.size_ge, size_le := hsz_hi, held_len := hlen, sound := h.sound, begun := h.begun,
                              slices := ⟨ms, bs', { queue_ref := hms, bytes_ref := hbs'_ref, message_room := hmsl,
                                                    byte_room := by rw [hbs'_len]; exact hbsl, slots := ?_ }⟩ }
     intro i hi
@@ -335,6 +336,11 @@ theorem slot_push
                            arena_bound := hcs, size_ge := h.size_ge, size_le := hsz_hi,
                            held_len := by show (held ++ [_]).length = l1.val; simp [hlen, hl1v'],
                            sound := by simpa [or_imp, forall_and] using ⟨h.sound, sound⟩,
+                           begun := by
+                             have before := h.begun
+                             cases held with
+                             | nil => nofun
+                             | cons => simpa [or_imp, forall_and, written] using before,
                            slices := ⟨ms', bs', { queue_ref := hms'_ref, bytes_ref := hbs'_ref,
                                                   message_room := by rw [hms'_len]; exact hmsl, byte_room := by rw [hbs'_len]; exact hbsl,
                                                   slots := ?_ }⟩ }

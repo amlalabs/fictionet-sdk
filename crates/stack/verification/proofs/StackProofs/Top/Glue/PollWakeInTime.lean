@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.LowerWakeReached
 import StackProofs.Top.Glue.PollNetTraceReached
 import StackProofs.Top.Glue.PollPublicClockContextObservationsWakeReached
 import StackProofs.Top.Glue.PollReturnsWake
@@ -63,9 +64,8 @@ theorem PublicReached.link_wake_before (reached : PublicReached p state m) :
 theorem PublicReached.ip_wake_before (reached : PublicReached p state m) :
     ∃ w, (StackDriven.Prepare.ipTakes p.ip).LayerInst.wake state.ifaceState.stack.ip = ok w ∧
       WakeBefore (ipNativeRoutedRfc m.base.ipCfg [] [] [] publicInitialSix) m.ipLog w := by
-  rcases reached.lower.lower with staged | aligned
-  · exact ipNativeUnifiedRel_wake_spec staged.ip
-  · exact ipNativeUnifiedRel_wake_spec aligned.ip
+  obtain ⟨wake, run, before⟩ := ipNativeUnifiedRel_wake_spec reached.lower.lower.ip
+  exact ⟨wake, run, ipOwnClock_wakeBefore before⟩
 
 /-- TCP's wake, before every deadline of its log. -/
 theorem PublicReached.tcp_wake_before (reached : PublicReached p state m) :
@@ -76,8 +76,8 @@ theorem PublicReached.tcp_wake_before (reached : PublicReached p state m) :
   exact ⟨w, (TcpLayerTop.wake_mtu _ m.base.mtu).symm.trans run, before⟩
 
 /-- **The wake both calls answer from.** At a reached state whose TCP table is ready it is the
-least of the four layers' wakes, `poll_at` and `poll_delay` answer from it at every timestamp, and
-it is in time for each layer. -/
+least of the layers' wakes, now while IP owes the host itself a message, `poll_at` and `poll_delay` answer from it at every
+timestamp, and it is in time for each layer. -/
 theorem PublicReached.wake_in_time (reached : PublicReached p state m)
     (table : TcpTableReady p.tcp state.sockets.tcp) :
     ∃ wake, PublicWakeSelected p.tcp p.udp state.ifaceState state.sockets wake ∧
@@ -90,25 +90,16 @@ theorem PublicReached.wake_in_time (reached : PublicReached p state m)
   have udpRows := p.storage.udpLayer.rows
   obtain ⟨udp, udpRun⟩ := udp_wake_returns udpRows udpCount
   change udpLayerWake p.udp state.sockets = ok udp at udpRun
-  obtain ⟨lower, lowerRun, lowerVal⟩ : ∃ w, Stack.lower_wake p.link.mem p.ip.mem state.ifaceState.stack = ok w ∧
-      w.val = min link.val ip.val := by
-    refine ⟨if link < ip then link else ip, ?_, wake_min_val _ _⟩
-    have linkRead : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake _
-        state.ifaceState.stack.link = ok link := linkRun
-    have ipRead : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
-        p.ip.mem
-        state.ifaceState.stack.ip = ok ip := ipRun
-    rw [StackEffect.lower_wake_eq, linkRead, Std.bind_ok, ipRead, Std.bind_ok]
-    split <;> rfl
+  obtain ⟨_, lower, -, -, lowerRun, lowerVal⟩ := reached.lower_wake linkRun ipRun
+  have below : lower.val ≤ min link.val ip.val := by rw [lowerVal]; split <;> omega
   have ready : PublicWakeReady p.tcp p.udp state.sockets := ⟨table.resting, fun none =>
     udp_idle_wake_of_no_named_empty p.udp udpRows udpCount
       reached.udp.carrier.table.toUdpNoNamedEmpty none⟩
-  obtain ⟨wake, _, selected, reads⟩ := public_wake_observed ready ⟨lower, tcp, udp, lowerRun, tcpRun, udpRun⟩
-  have least : wake.val = min (min link.val ip.val) (min tcp.val udp.val) := by
+  obtain ⟨wake, selected, reads⟩ := public_wake_observed ready lowerRun tcpRun udpRun
+  have least : wake.val = min lower.val (min tcp.val udp.val) := by
     obtain ⟨_, _, _, _, l, t, u, _, _, value⟩ := selected
-    rw [← Library.ok_inj (lowerRun.symm.trans l), ← Library.ok_inj (tcpRun.symm.trans t),
-      ← Library.ok_inj (udpRun.symm.trans u), lowerVal] at value
-    exact value
+    rwa [← Library.ok_inj (lowerRun.symm.trans l), ← Library.ok_inj (tcpRun.symm.trans t),
+      ← Library.ok_inj (udpRun.symm.trans u)] at value
   refine ⟨wake, selected, reads, linkBefore.le (by omega), ipBefore.le (by omega), tcpBefore.le (by omega),
     fun i sock busy free => ?_⟩
   have now := UdpLayerTop.wake_ready _ udpRows udpCount busy free

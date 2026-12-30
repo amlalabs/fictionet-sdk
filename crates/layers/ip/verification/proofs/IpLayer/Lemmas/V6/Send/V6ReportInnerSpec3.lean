@@ -123,7 +123,7 @@ theorem v6_report_inner_spec_3
           ¬ Icmp6RateLimited 9 1 ((q.errors6 ++ [now.val]).map (· / 100))
       | some f =>
           Icmp6RateLimited 9 1 ((q.errors6 ++ [now.val]).map (· / 100)) ∧
-          f.bytes.length ≤ 1280 ∧ f.bytes.length ≤ c.mtu.val ∧ Goes6 e6 gw fixed.source f ∧
+          f.bytes.length ≤ 1280 ∧ f.bytes.length ≤ c.mtu.val ∧ Goes6 (hop6Of gw e6 fixed.source) fixed.source f ∧
           Icmp6SourceAddress (nodeAddresses (hostOf c e4 e6 g4 g6)) fixed.destination.bv (BitVec.ofNat 128 (v6Src f.bytes)) ∧
           ∃ pk x,
             (match rep.error with
@@ -187,7 +187,7 @@ theorem v6_report_inner_spec_3
             ¬ Icmp6RateLimited 9 1 ((q.errors6 ++ [now.val]).map (· / 100))
         | some f =>
             Icmp6RateLimited 9 1 ((q.errors6 ++ [now.val]).map (· / 100)) ∧
-            f.bytes.length ≤ 1280 ∧ f.bytes.length ≤ c.mtu.val ∧ Goes6 e6 gw fixed.source f ∧
+            f.bytes.length ≤ 1280 ∧ f.bytes.length ≤ c.mtu.val ∧ Goes6 (hop6Of gw e6 fixed.source) fixed.source f ∧
             Icmp6SourceAddress (nodeAddresses (hostOf c e4 e6 g4 g6)) fixed.destination.bv (BitVec.ofNat 128 (v6Src f.bytes)) ∧
             ∃ pk x,
               (match rep.error with
@@ -308,9 +308,9 @@ theorem v6_report_inner_spec_3
             change Host.payload_max6 mem { host with icmp := ring } fixed.source = ok path
             rw [IpLayerPmtu.payload_max6_with_icmp, readPath]
           obtain ⟨h', sent, hsend⟩ :=
-            v6_send_spec_3 mem c e6 gw { settled with limit := lim' } left hml hcfg owes hcap
+            v6_send_spec_3 mem c (hop6Of gw e6 fixed.source) { settled with limit := lim' } left.owed hml hcfg owes hcap
               fixed.source from_ ((next_hop6_reads mem (b := host) (by constructor <;> rfl) _).trans hsend6)
-              rep.error x first second third (by scalar_tac) settledPath (by omega) hmsg_ok
+              rep.error x first second third (by scalar_tac) settledPath (by omega) hmsg_ok fun _ _ _ => by omega
           obtain ⟨hident, hframes⟩ := hsend.whole (by omega)
           have hsend_ok := hsend.send_ok
           have hcore' := hsend.core
@@ -373,7 +373,7 @@ theorem v6_report_inner_spec_3
             have goes := hsent.goes; have hfdst := goes.destination
             obtain ⟨pk, hsentp⟩ := hsent.packet
             have henc_all := hsentp.encodes; have hpsrc := hsentp.src_eq; have hpdst := hsentp.dst_eq
-            have hpexts := hsentp.exts_eq; have hptail := hsentp.tail_eq; have henc_i := hsentp.body_encodes
+            have hpexts := hsentp.exts; have hptail := hsentp.tail; have henc_i := hsentp.body_encodes
             obtain ⟨_, hf_nm, hf_nz, hf_nl⟩ := hok.addrs6_ok ef hef_mem
             rw [hef_eq] at hf_nm hf_nz hf_nl
             have hsrc_bv : BitVec.ofNat 128 (v6Src f.bytes) = from_.bv := by
@@ -408,7 +408,7 @@ theorem v6_report_inner_spec_3
               rcases hrep_msg with ⟨code, _, hre⟩ | ⟨code, _, hre⟩ | ⟨code, ptr, _, hre⟩ <;> simp only [hre, x, hcat_eq]
             refine ⟨h', some f, ring, left, drops, hbody_eq, prefix_, { hcore' with icmp_count := hcnt'.trans count, ident6 := hident }, by rw [hlim_eq']; exact hlast_le,
               by simpa using howes', hcnt'.trans count, hsz'.trans size, by rw [hlim_eq']; simpa using hlim_app,
-              hrl_app, hflen1280, le_trans hflen1280 hmtu6, goes, hsrc_addr,
+              hrl_app, hflen1280, le_trans hflen1280 hmtu6, hcase ▸ goes, hsrc_addr,
               pk, x, hx_take, fun cfg6 _ => henc_all cfg6, hmay_send, hpexts, hptail, by rw [hsrc_bv, hdst_bv]; exact henc_i⟩
   -- Dispatch on `b_own`:
   by_cases hown : b_own = true
@@ -507,7 +507,8 @@ theorem v6_report_spec_3
           v6IsMulticast (v6Src (wire inv0.val)) = false ∧
           ((v6IsMulticast (v6Dst (wire inv0.val)) = false ∧ cast = .Unicast) ∨ rep.group = true) ∧
           Icmp6RateLimited 9 1 ((q.errors6 ++ [now.val]).map (· / 100)) ∧
-          f.bytes.length ≤ 1280 ∧ f.bytes.length ≤ c.mtu.val ∧ (∃ src_ : U128, src_.val = v6Src (wire inv0.val) ∧ Goes6 e6 gw src_ f) ∧
+          f.bytes.length ≤ 1280 ∧ f.bytes.length ≤ c.mtu.val ∧ (∃ src_ : U128, src_.val = v6Src (wire inv0.val) ∧ Goes6
+              (hop6Of gw e6 src_) src_ f) ∧
           Icmp6SourceAddress (nodeAddresses (hostOf c e4 e6 g4 g6)) (BitVec.ofNat 128 (v6Dst (wire inv0.val))) (BitVec.ofNat 128 (v6Src f.bytes)) ∧
           ∃ pk x,
             (match rep.error with
@@ -661,7 +662,8 @@ theorem v6_report_spec_3
                 v6IsMulticast (v6Src (wire inv0.val)) = false ∧
                 ((v6IsMulticast (v6Dst (wire inv0.val)) = false ∧ cast = .Unicast) ∨ rep.group = true) ∧
                 Icmp6RateLimited 9 1 ((q.errors6 ++ [now.val]).map (· / 100)) ∧
-                f.bytes.length ≤ 1280 ∧ f.bytes.length ≤ c.mtu.val ∧ (∃ src_ : U128, src_.val = v6Src (wire inv0.val) ∧ Goes6 e6 gw src_ f) ∧
+                f.bytes.length ≤ 1280 ∧ f.bytes.length ≤ c.mtu.val ∧ (∃ src_ : U128, src_.val = v6Src (wire inv0.val) ∧ Goes6
+                    (hop6Of gw e6 src_) src_ f) ∧
                 Icmp6SourceAddress (nodeAddresses (hostOf c e4 e6 g4 g6)) (BitVec.ofNat 128 (v6Dst (wire inv0.val))) (BitVec.ofNat 128 (v6Src f.bytes)) ∧
                 ∃ pk x,
                   (match rep.error with
@@ -775,7 +777,8 @@ theorem v6_report_spec
           v6IsMulticast (v6Src (wire inv0.val)) = false ∧
           ((v6IsMulticast (v6Dst (wire inv0.val)) = false ∧ cast = .Unicast) ∨ rep.group = true) ∧
           Icmp6RateLimited 9 1 ((q.errors6 ++ [now.val]).map (· / 100)) ∧
-          f.bytes.length ≤ 1280 ∧ f.bytes.length ≤ c.mtu.val ∧ (∃ src_ : U128, src_.val = v6Src (wire inv0.val) ∧ Goes6 e6 gw src_ f) ∧
+          f.bytes.length ≤ 1280 ∧ f.bytes.length ≤ c.mtu.val ∧ (∃ src_ : U128, src_.val = v6Src (wire inv0.val) ∧ Goes6
+              (hop6Of gw e6 src_) src_ f) ∧
           Icmp6SourceAddress (nodeAddresses (hostOf c e4 e6 g4 g6)) (BitVec.ofNat 128 (v6Dst (wire inv0.val))) (BitVec.ofNat 128 (v6Src f.bytes)) ∧
           ∃ pk x,
             (match rep.error with

@@ -18,7 +18,7 @@ structure LoopbackTcpEchoFifthPoll (ifc : ifaceOn! lm im) (ss : AppVecSockets) (
     (hostRx : AppVecTcpHost) (server client : LoopbackTcpRow) (extra : Option LoopbackTcpRow) where
   socketsAfter : AppVecSockets
   poll : iface.InterfaceOf.poll lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
-    ifc loopbackZeroInstant ⟨[pkt], none⟩ ss = ok (.SocketStateChanged, ifc, ⟨[], none⟩, socketsAfter)
+    ifc loopbackZeroInstant ⟨[pkt], none⟩ ss = ok (.SocketStateChanged, { ifc with local_turns := 0#u8 }, ⟨[], none⟩, socketsAfter)
   quiet : BareIpLoopbackStackQuiet ifc.stack
   readback : LoopbackTcpEchoPollReadback ifc ifc ss socketsAfter hostRx
   host : socketsAfter.tcp.host = hostRx
@@ -90,7 +90,7 @@ theorem bare_ip_loopback_tcp_echo_quiet_poll
   have finish := finish_egress_poll_no_pending beforeFinish rfl room pending
   have egress := bare_ip_loopback_egress_quiet_multi ack.ifcAfter pulled socketsAfter
     (beforeFinish.arrived_changed || (beforeFinish.tcp.called || beforeFinish.tcp.reported)) ack.quiet rfl rfl reports postQuiet finish
-  have poll := bare_ip_loopback_poll_synced ack.ifcAfter ack.ifcAfter ack.ifcAfter ack.ifcAfter
+  have poll := bare_ip_loopback_poll_synced ack.ifcAfter ack.ifcAfter ack.ifcAfter _
     ⟨[ack.frame], none⟩ ⟨[], none⟩ ⟨[], none⟩ ss { tableClocked ss 0#u64 with udp_quiet := true }
     { received with udp_quiet := true } pulled socketsAfter true true
     .SocketStateChanged ack.quiet now unchanged

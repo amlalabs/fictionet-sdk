@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollEgressIdle
 import StackProofs.Effect.Sockets.PullTransports
 import StackProofs.Effect.Iface.Quiet
 import StackProofs.Top.Glue.PollBareIpLoopbackEgress
@@ -77,21 +78,24 @@ theorem bare_ip_loopback_pull_after_receive {im : IpMemory} (s : ifaceOn! lm im)
 
 /-- With UDP send queues empty, the second poll runs the idle TCP turn,
 installs its distant wake and returns the receive change. -/
-theorem bare_ip_loopback_finish_after_receive {im : IpMemory} (s : ifaceOn! lm im)
-    (ss : AppVecSockets) (stamp : time.Instant) (lower : BareIpLoopbackLowerIdle s.stack)
-    (first : s.stack.turn = .First) (idle : OwnedTcpIdle ss.tcp.host)
+theorem bare_ip_loopback_finish_after_receive {im : IpMemory} (start : ifaceOn! lm im)
+    (ss : AppVecSockets) (stamp : time.Instant) (lower : BareIpLoopbackLowerIdle start.stack)
+    (first : start.stack.turn = .First) (idle : OwnedTcpIdle ss.tcp.host)
     (due : ss.tcp.due_at = 0#u64) (input : ss.tcp.input = false)
     (pending : ss.tcp.pending = false) (room : ss.tcp.room_given = false)
     (noReports : ss.tcp.host.reports_owed = false) :
     iface.InterfaceOf.finish_frame_cycle true lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
-      s stamp ⟨[], none⟩ ss true true = ok (.SocketStateChanged, s, ⟨[], none⟩,
+      start stamp ⟨[], none⟩ ss true true = ok (.SocketStateChanged, { start with local_turns := 0#u8 }, ⟨[], none⟩,
         { ss with tcp := { ss.tcp with
-          now := s.stack.last_now
+          now := start.stack.last_now
           due_at := fictionet_layer_tcp.seq.FAR
           input := false
           touched := false
           called := false
           reported := false }, arrived_changed := false }) := by
+  generalize begun : { start with local_turns := 0#u8 } = s
+  have same : s.stack = start.stack := by rw [← begun]
+  rw [← same] at lower first ⊢
   let clocked : AppVecSockets := { ss with tcp := { ss.tcp with now := s.stack.last_now } }
   let tcpAfter := { clocked.tcp with due_at := fictionet_layer_tcp.seq.FAR, input := false, touched := true }
   have dueAtClock : sockets.tcp.TcpSockets.egress_due vecTcpSocketsMemory clocked.tcp s.stack.last_now = ok true := by
@@ -121,13 +125,13 @@ theorem bare_ip_loopback_finish_after_receive {im : IpMemory} (s : ifaceOn! lm i
         s stamp ⟨[], none⟩ { ss with tcp := clocked.tcp, udp := ss.udp } (true, false) true =
         ok (.Nothing, s, ⟨[], none⟩, { ss with tcp := tcpAfter }, true) := turnRun
     rw [iface.egress.InterfaceOf.egress_until_blocked_loop.eq_def]
-    have owes : StackEffect.owesNow s.stack = false :=
+    have owes : StackEffect.owesNow s.stack = ok false :=
       StackEffect.owesNow_empty lower.icmpEmpty lower.noNotices
     simp [readTime, dueAtClock, clocked, exactTurn, StackEffect.quiet_unasked lower.lookups owes]
-  have drain := lower.drain bareIpLoopbackDevice s stamp ⟨[], none⟩ true
-  simp [iface.InterfaceOf.finish_frame_cycle, iface.egress.InterfaceOf.egress_loop,
-    iface.egress.InterfaceOf.egress_for_queues, iface.egress.InterfaceOf.egress_until_blocked,
-    drain, scheduled, tcpAfter, clocked, StackEffect.last_now_eq, end_egress_poll_quiet, noReports, idle.deferred,
-    sockets.upper.SocketSet.finish_egress_poll, pending, room, StackEffect.poll_result_of_eq]
+  have phase := (egress_until_blocked_idle lower.inside
+    (lower.drain bareIpLoopbackDevice s stamp ⟨[], none⟩ true)).trans scheduled
+  simp [iface.InterfaceOf.finish_frame_cycle, iface.egress.InterfaceOf.egress_loop, begun,
+    iface.egress.InterfaceOf.egress_for_queues, phase, tcpAfter, clocked, StackEffect.last_now_eq, end_egress_poll_quiet,
+    noReports, idle.deferred, sockets.upper.SocketSet.finish_egress_poll, pending, room, StackEffect.poll_result_of_eq]
 
 end StackGlue.Poll

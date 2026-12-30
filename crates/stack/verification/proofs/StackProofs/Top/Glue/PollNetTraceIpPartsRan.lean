@@ -124,7 +124,7 @@ theorem receive_frames_steps {isIp acquiring received : Bool} {now : time.Instan
     obtain ⟨rest, then_, after_⟩ := ih fun plain => by
       change isIp = isIpMediumBool stack.link.medium
       rw [kept]; exact medium plain
-    exact ⟨_, .frame taken made delivered released then_, (ran.step (kind := .frame frame)).steps after_⟩
+    exact ⟨_, .frame taken made delivered released then_, (ran.step (kind := .frame _ _)).steps after_⟩
 
 #print axioms pull_phase_steps
 #print axioms routes_steps

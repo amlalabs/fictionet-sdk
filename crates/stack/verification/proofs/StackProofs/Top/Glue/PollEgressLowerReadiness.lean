@@ -258,11 +258,6 @@ theorem LowerStackReady.ip_call_clock {s : stackOn! lm im} (ready : LowerStackRe
   unfold Machines.callTime
   omega
 
-theorem boundedReady_expires :
-    StackReadyExpires (im := im)
-      (fun stack => LowerStackReady (lm := lm) stack ∧ stack.last_now ≤ facade.MAX_INSTANT_MS) :=
-  fun ready ended => ⟨ready.1.ip_call_clock ready.2, ready.1.expire ended, ready.2⟩
-
 /-- A phase up to its last call keeps the lower stack ready, and both clocks. -/
 theorem until_blocked_run_keeps_ready {isIp udpEmpty tcpIdle : Bool}
     {driver : device.Device D} {now : time.Instant}
@@ -274,9 +269,9 @@ theorem until_blocked_run_keeps_ready {isIp udpEmpty tcpIdle : Bool}
     mid.ifaceState.now = start.ifaceState.now ∧
     mid.ifaceState.stack.last_now = start.ifaceState.stack.last_now := by
   cases run with
-  | full lower ended =>
+  | full lower =>
     obtain ⟨hr1, hl1⟩ := lower_drain_keeps_ready lower hr
-    exact ⟨hr1.expire ended, rfl, hl1⟩
+    exact ⟨hr1, rfl, hl1⟩
   | ready lower turns =>
     obtain ⟨hr1, hl1⟩ := lower_drain_keeps_ready lower hr
     obtain ⟨hr2, hn2, hl2⟩ := until_run_keeps_ready turns hr1
@@ -293,13 +288,14 @@ theorem until_blocked_keeps_ready {isIp udpEmpty tcpIdle : Bool}
     LowerStackReady out.ifaceState.stack ∧
     out.ifaceState.now = start.ifaceState.now ∧
     out.ifaceState.stack.last_now = start.ifaceState.stack.last_now := by
-  obtain ⟨mid, _, _, run, settled⟩ := run
+  obtain ⟨_, mid, _, _, ⟨call⟩, run, settled⟩ := run
+  obtain ⟨hr, clock⟩ := hr.settles (.of_due call)
   have told := EgressEnd.settle_iface settled
   have host := told.host
   obtain ⟨_, _, same, _⟩ := told
   rw [same] at host ⊢
-  exact (until_blocked_run_keeps_ready run hr).imp_left fun ready =>
-    ⟨ready.linkDue, ready.linkClock, (congrArg (·.now.val) host).trans_le ready.ipClock⟩
+  obtain ⟨ready, now_, last⟩ := until_blocked_run_keeps_ready run hr
+  exact ⟨⟨ready.linkDue, ready.linkClock, (congrArg (·.now.val) host).trans_le ready.ipClock⟩, now_, last.trans clock⟩
 
 /-- Every returned `EgressLoopRun` preserves `LowerStackReady`, `now`, and
 `stack.last_now` unconditionally. -/

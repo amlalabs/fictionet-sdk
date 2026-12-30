@@ -22,6 +22,13 @@ namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
+theorem v4_reply_to_owed (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (e : U32 × U32) (hop : fictionet_core.addresses.Address)
+    (m : fictionet_proto_ip.icmp.Message) (d : Slice U8) :
+    v4.reply_to mem h e hop m d = Std.bind (v4.reply_to mem h e hop m d) (fun r => ok (withOwed h (hostOwed r))) := by
+  unfold v4.reply_to
+  frame_steps
+
 /-- A refusal uses the time of the tick that dispatched it. -/
 theorem _root_.IpLayerMoves.host_tick_reached
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
@@ -35,25 +42,28 @@ theorem v4_send_owed (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (m : fictionet_proto_ip.icmp.Message) (d : Slice U8) :
     v4.send mem h e m d = Std.bind (v4.send mem h e m d) (fun r => ok (withOwed h (hostOwed r))) := by
   unfold v4.send
-  frame_steps
+  frame_steps closing (v4_reply_to_owed _ _ _ _ _ _)
 
 theorem v4_report_owed (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64)
-    (cast : fictionet_interface_packets.LinkCast) (hd : fictionet_proto_ip.ipv4.Header)
+    (cast : fictionet_interface_packets.LinkCast × Bool) (hd : fictionet_proto_ip.ipv4.Header)
     (d : Slice U8) (error : fictionet_proto_ip.icmp.Message)
     (clock : (callNow now).val ≤ h.now.val) :
     v4.report mem h now cast hd d error =
       Std.bind (v4.report mem h now cast hd d error) (fun r => ok (withOwed h (hostOwed r))) := by
   unfold v4.report
-  rw [IpLayerMoves.room_for_error_readback_at_clock (mem := mem) h now clock]
-  frame_steps closing (v4_send_owed _ _ _ _ _)
+  obtain ⟨cast, _ | _⟩ := cast
+  all_goals
+    simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, Std.uncurry_apply_pair]
+    rw [IpLayerMoves.room_for_error_readback_at_clock (mem := mem) h now clock]
+    frame_steps closing (v4_reply_to_owed _ _ _ _ _ _)
 
 theorem v4_refused_owed (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64)
-    (cast : fictionet_interface_packets.LinkCast) (pk : Slice U8) (why : Refused)
+    (cast : fictionet_interface_packets.LinkCast) (own : Bool) (pk : Slice U8) (why : Refused)
     (clock : (callNow now).val ≤ h.now.val) :
-    v4.refused mem h now cast pk why =
-      Std.bind (v4.refused mem h now cast pk why) (fun r => ok (withOwed h (hostOwed r))) := by
+    v4.refused mem h now cast own pk why =
+      Std.bind (v4.refused mem h now cast own pk why) (fun r => ok (withOwed h (hostOwed r))) := by
   unfold v4.refused
   frame_steps closing (v4_report_owed _ _ _ _ _ _ _ clock)
 

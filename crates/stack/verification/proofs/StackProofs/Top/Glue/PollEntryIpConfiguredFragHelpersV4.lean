@@ -112,7 +112,8 @@ theorem reasm_inv_update_at
         · dsimp only; split_ifs with h1; exact absurd h1 hkne; rfl
         · rw [hdm_c]
           have hblen_i : slotBase r0.data_max.val (i + 1) ≤ bs0.val.length := by
-            have := hsl0.memory_fit; simp only [Slice.length] at this; exact Nat.le_trans (Nat.mul_le_mul_right _ hi) this
+            have := hsl0.memory_fit; simp only [Slice.length] at this; exact Nat.le_trans (Nat.mul_le_mul_right _ hi)
+                (Nat.le_of_add_right_le this)
           exact slotMatches_of_mem_eq hrinv0.wf.dataMaxAligned hblen_i hbscl (hother_b i heq) hmt0
     · intro k0 q0 hm0
       obtain ⟨⟨k', q'⟩, hmem_qr0, hmap⟩ := List.mem_map.mp hm0
@@ -129,7 +130,8 @@ theorem reasm_inv_update_at
         refine ⟨i, by rw [hcnt_c]; exact hi, hic, by rw [hother_s i hic hne]; exact hact, ?_⟩
         rw [hdm_c, hother_s i hic hne]
         have hblen_i : slotBase r0.data_max.val (i + 1) ≤ bs0.val.length := by
-          have := hsl0.memory_fit; simp only [Slice.length] at this; exact Nat.le_trans (Nat.mul_le_mul_right _ hi) this
+          have := hsl0.memory_fit; simp only [Slice.length] at this; exact Nat.le_trans (Nat.mul_le_mul_right _ hi)
+              (Nat.le_of_add_right_le this)
         exact slotMatches_of_mem_eq hrinv0.wf.dataMaxAligned hblen_i hbscl (hother_b i hne) hmt0
   · rw [hssc, Result.ok.injEq] at hss1; subst hss1
     rw [hcnt_c]

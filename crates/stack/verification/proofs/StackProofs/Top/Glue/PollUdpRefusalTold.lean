@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollUdpRefusalToldPulls
 import StackProofs.Top.Glue.PollUdpSourceCacheEgress
 import StackProofs.Top.Glue.PollRankUdpFrame
+import StackProofs.Top.Glue.InsideTurns
 import StackProofs.Top.Glue.PollEgressPhase
 import StackProofs.Top.Glue.PollTurnDispatch
 import StackProofs.Effect.Tx.TcpFirst
@@ -44,7 +45,7 @@ private theorem prepare_ip_told {s s' : stackOn! lm im} {u u' : fictionet_layer_
     {step : tx.UdpIpStep} (run : tx.Stack.prepare_udp_ip lm.mem im.mem UdpMem s u = ok (step, s', u')) (told : u.send_error = none) :
     u'.send_error = none ∨ (step = .Retry ∧ s'.turn = .First) := by
   cases StackEffect.Tx.PrepareUdpIp.of_run run with
-  | idle offered | emit offered _ _ => exact .inl ((UdpLayerTop.prepare_keeps_send_error _ offered).trans told)
+  | idle offered | emit offered _ _ | inside offered _ _ => exact .inl ((UdpLayerTop.prepare_keeps_send_error _ offered).trans told)
   | later offered _ _ deferred =>
     exact .inl (((UdpLayerTop.deferred_keeps_send_error _ deferred).trans
       (UdpLayerTop.prepare_keeps_send_error _ offered)).trans told)
@@ -54,7 +55,8 @@ private theorem prepare_eth_told {s s' : stackOn! lm im} {u u' : fictionet_layer
     {step : tx.UdpEthStep} (run : tx.Stack.prepare_udp_eth lm.mem im.mem UdpMem s u = ok (step, s', u')) (told : u.send_error = none) :
     u'.send_error = none ∨ (step = .Retry ∧ s'.turn = .First) := by
   cases StackEffect.Tx.PrepareUdpEth.of_run run with
-  | idle offered | emit offered _ _ _ _ => exact .inl ((UdpLayerTop.prepare_keeps_send_error _ offered).trans told)
+  | idle offered | emit offered _ _ _ _ | inside offered _ _ =>
+    exact .inl ((UdpLayerTop.prepare_keeps_send_error _ offered).trans told)
   | unresolved offered _ _ waits =>
     cases waits with
     | @waits _ _ o _ _ _ _ _ marked _ deferred =>
@@ -107,6 +109,17 @@ private theorem emit_eth_told {s s' : stackOn! lm im} {u u' : fictionet_layer_ud
 private theorem udp_step_told {isIp : Bool} {s s' : ifaceOn! lm im} {dev dev' : D} {ss ss' : Socks}
     {went : iface.Went} (run : iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp s now dev ss = ok (went, s', dev', ss'))
     (told : ss.udp.udp.send_error = none) : ToldOrNoted went s'.stack ss' := by
+  have inside {plan : tx.IpPlan} {t t' : ifaceOn! lm im} {set set' : Socks} {one : iface.Went}
+      (turned : iface.egress.InterfaceOf.turn_back_udp lm.mem im.mem tcp udp t set plan = ok (one, t', set'))
+      (clear : set.udp.udp.send_error = none) : set'.udp.udp.send_error = none := by
+    cases StackEffect.Iface.TurnBackUdp.of_run turned with
+    | full => exact clear
+    | sent _ _ emitted delivered rest =>
+      cases emitted with
+      | wrote _ _ emit _ _ =>
+        exact (heard_told (InsideRun.sockets
+          ((StackEffect.Tx.deliver_local_packet_run delivered).trans rest.run))).trans
+          ((UdpLayerTop.emit_keeps_send_error _ emit).trans clear)
   unfold iface.egress.InterfaceOf.udp_step at run
   cases isIp with
   | false =>
@@ -116,6 +129,10 @@ private theorem udp_step_told {isIp : Bool} {s s' : ifaceOn! lm im} {dev dev' : 
     cases plan with
     | None => cases Library.ok_inj run; exact .inl (first.resolve_right fun bad => nomatch bad.1)
     | Retry => cases Library.ok_inj run; exact first.imp id fun noted => ⟨rfl, noted.2⟩
+    | Local _ =>
+      obtain ⟨⟨_, _, _⟩, turned, run⟩ := Library.bind_ok_inv run
+      cases Library.ok_inj run
+      exact .inl (inside turned (first.resolve_right fun bad => nomatch bad.1))
     | Emit _ =>
       obtain ⟨⟨sent, _, _, _⟩, send, run⟩ := Library.bind_ok_inv run
       have first := first.resolve_right fun bad => nomatch bad.1
@@ -129,6 +146,10 @@ private theorem udp_step_told {isIp : Bool} {s s' : ifaceOn! lm im} {dev dev' : 
     cases plan with
     | None => cases Library.ok_inj run; exact .inl (first.resolve_right fun bad => nomatch bad.1)
     | Retry => cases Library.ok_inj run; exact first.imp id fun noted => ⟨rfl, noted.2⟩
+    | Local _ =>
+      obtain ⟨⟨_, _, _⟩, turned, run⟩ := Library.bind_ok_inv run
+      cases Library.ok_inj run
+      exact .inl (inside turned (first.resolve_right fun bad => nomatch bad.1))
     | Emit _ =>
       obtain ⟨⟨sent, _, _, _⟩, send, run⟩ := Library.bind_ok_inv run
       have first := first.resolve_right fun bad => nomatch bad.1
@@ -159,7 +180,7 @@ private theorem tcp_leg_told {isIp may udpMay before marked : Bool} {s s' : ifac
     (told : ss.udp.udp.send_error = none) : ss'.udp.udp.send_error = none := by
   cases may with
   | false => cases Library.ok_inj run; exact told
-  | true => rw [(tcp_turn_keeps_udp _ _ _ _ run).1]; exact told
+  | true => exact tcp_turn_keeps_udp (Kept := (·.udp.send_error = none)) (fun heard clear => (heard_told heard).trans clear) run told
 
 private theorem turn_told {isIp due waits before marked : Bool} {s s' : ifaceOn! lm im} {dev dev' : D}
     {ss ss' : Socks} {went : iface.Went}
@@ -257,10 +278,11 @@ private theorem until_blocked_told {isIp udpEmpty tcpIdle : Bool} {s out : State
     (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle s before out changed resume)
     (told : s.sockets.udp.udp.send_error = none) :
     out.sockets.udp.udp.send_error = none ∨ resume = true := by
-  obtain ⟨mid, _, ended, run, settled⟩ := run
+  obtain ⟨_, mid, _, ended, ⟨call⟩, run, settled⟩ := run
+  have told := (heard_told (StackEffect.Tx.SettlesInside.of_due call).heard).trans told
   have clear : mid.sockets.udp.udp.send_error = none ∨ ended = .again := by
     cases run with
-    | full _ _ => exact .inl told
+    | full _ => exact .inl told
     | ready _ turns => exact rounds_told turns told
   obtain clear | rfl := clear
   · refine .inl (EgressEnd.settle_keeps (Holds := fun s => s.sockets.udp.udp.send_error = none) {

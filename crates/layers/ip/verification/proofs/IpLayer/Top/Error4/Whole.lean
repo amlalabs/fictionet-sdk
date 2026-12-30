@@ -1,3 +1,5 @@
+import IpLayer.Lemmas.V4.Base.ChecksumOctets
+import IpLayer.Lemmas.V4.Base.Icmp4Cases
 import IpLayer.Lemmas.V4.Base.V4IcmpWriteOk
 import RfcFormIpHost.State
 import IpLayer.Top.Error4.Cut
@@ -89,21 +91,45 @@ private theorem header_of_same {a b : Ipv4Header} (ihl : a.ihl = b.ihl) (tos : a
     a = { b with totalLength := a.totalLength, checksum := a.checksum } := by
   cases a; cases b; simp_all
 
+/-- The message `msg` that `v4.reply_to` writes with the octets `whole` says `meaning`: an Echo Reply, a Destination
+Unreachable of a transport, or a Time Exceeded of a reassembly. -/
+abbrev Says4 (msg : fictionet_proto_ip.icmp.Message) (whole : Slice U8) (meaning : Icmp4Message) : Prop :=
+  match msg with
+  | .V4EchoReply e => meaning = .echoReply 0 e.identifier.bv e.sequence.bv (wire whole.val)
+  | .V4DestinationUnreachable code .Unused => (code.val = 2 ∨ code.val = 3) ∧
+      meaning = .destinationUnreachable code.bv none (wire whole.val)
+  | .V4TimeExceeded code => code.val = 1 ∧ meaning = .timeExceeded code.bv (wire whole.val)
+  | _ => False
+
+/-- Such a message is none that a host may not send of its own. -/
+theorem Says4.own {msg : fictionet_proto_ip.icmp.Message} {whole : Slice U8} {meaning : Icmp4Message}
+    (said : Says4 msg whole meaning) {octets : List UInt8} (read : icmp4Meaning octets = some meaning) :
+    OwnMessage4 octets := by
+  have cases_ := (IpLayerV4.icmp4Meaning_cases _ _ read).2
+  unfold OwnMessage4
+  unfold Says4 at said
+  split at said
+  · subst said; dsimp only at cases_; omega
+  · obtain ⟨code, rfl⟩ := said
+    dsimp only at cases_
+    rw [UScalar.bv_toNat] at cases_
+    omega
+  · obtain ⟨-, rfl⟩ := said; dsimp only at cases_; omega
+  · exact said.elim
+
+/-- The octets `whole` that an error `msg` quotes begin with a whole IPv4 header. -/
+abbrev Quotes4 (msg : fictionet_proto_ip.icmp.Message) (whole : Slice U8) : Prop :=
+  match msg with
+  | .V4DestinationUnreachable _ _ | .V4TimeExceeded _ =>
+    (wire whole.val).length ≥ 20 ∧ v4Version (wire whole.val) = 4 ∧
+      v4Ihl (wire whole.val) ≥ 5 ∧ (wire whole.val).length ≥ v4HeaderLen (wire whole.val)
+  | _ => True
+
 /-- The octets a message slice holds after writing and sealing encode its meaning over `quote`, the
 octets after its first eight. -/
 private theorem icmp4_message_encodes {msg : fictionet_proto_ip.icmp.Message} {quote : Slice U8}
     {meaning : Icmp4Message}
-    (message : match msg with
-      | .V4EchoReply e => meaning = .echoReply 0 e.identifier.bv e.sequence.bv (wire quote.val)
-      | .V4DestinationUnreachable code .Unused => (code.val = 2 ∨ code.val = 3) ∧
-          meaning = .destinationUnreachable code.bv none (wire quote.val)
-      | .V4TimeExceeded code => code.val = 1 ∧ meaning = .timeExceeded code.bv (wire quote.val)
-      | _ => False)
-    (quotable : match msg with
-      | .V4DestinationUnreachable _ _ | .V4TimeExceeded _ =>
-          (wire quote.val).length ≥ 20 ∧ v4Version (wire quote.val) = 4 ∧
-            v4Ihl (wire quote.val) ≥ 5 ∧ (wire quote.val).length ≥ v4HeaderLen (wire quote.val)
-      | _ => True)
+    (message : Says4 msg quote meaning) (quotable : Quotes4 msg quote)
     {room written sealed : Slice U8} {flag : Bool} (rest : room.val.drop 8 = quote.val)
     (wrote : fictionet_proto_ip.icmp.write { checksum := 0#u16, message := msg } room =
       ok ((core.result.Result.Ok 8#usize : core.result.Result Usize fictionet_proto_ip.icmp.Error), written))
@@ -135,18 +161,18 @@ private theorem icmp4_message_encodes {msg : fictionet_proto_ip.icmp.Message} {q
   have bits16 : ∀ u : U16, BitVec.ofNat 16 u.val = u.bv := fun u => BitVec.eq_of_toNat_eq (by simp)
   cases msg with
   | V4EchoReply e =>
-    simp only at message; subst message
+    obtain rfl := message
     simpa [wire, quoted, bits16] using encodes
   | V4DestinationUnreachable code mtu =>
     cases mtu with
     | Unused =>
       obtain ⟨_, same⟩ := message; subst same
       simpa [wire, quoted, bits8] using encodes
-    | Mtu _ => simp at message
+    | Mtu _ => exact message.elim
   | V4TimeExceeded code =>
     obtain ⟨_, same⟩ := message; subst same
     simpa [wire, quoted, bits8] using encodes
-  | _ => simp at message
+  | _ => exact message.elim
 
 /-- What `icmp::seal4` leaves of a message long enough to hold a checksum: the same octets, but for a
 checksum that is right. -/
@@ -215,17 +241,7 @@ over the whole quote: it has the header `out` has but for the length and checksu
 sent. -/
 theorem sent_error_whole {mtu : Nat} (mtu_ge : 28 ≤ mtu) {msg : fictionet_proto_ip.icmp.Message}
     {whole data : Slice U8} (sent : QuoteSent mtu whole data) {meaning : Icmp4Message}
-    (message : match msg with
-      | .V4EchoReply e => meaning = .echoReply 0 e.identifier.bv e.sequence.bv (wire whole.val)
-      | .V4DestinationUnreachable code .Unused => (code.val = 2 ∨ code.val = 3) ∧
-          meaning = .destinationUnreachable code.bv none (wire whole.val)
-      | .V4TimeExceeded code => code.val = 1 ∧ meaning = .timeExceeded code.bv (wire whole.val)
-      | _ => False)
-    (quotable : match msg with
-      | .V4DestinationUnreachable _ _ | .V4TimeExceeded _ =>
-          (wire whole.val).length ≥ 20 ∧ v4Version (wire whole.val) = 4 ∧
-            v4Ihl (wire whole.val) ≥ 5 ∧ (wire whole.val).length ≥ v4HeaderLen (wire whole.val)
-      | _ => True)
+    (message : Says4 msg whole meaning) (quotable : Quotes4 msg whole)
     {room written sealed packet packet' : Slice U8} {flag : Bool}
     {og : fictionet_proto_ip.ipv4.Outgoing} {out : Ipv4Datagram}
     (rest : room.val.drop 8 = data.val) (length : room.length = 8 + data.length)

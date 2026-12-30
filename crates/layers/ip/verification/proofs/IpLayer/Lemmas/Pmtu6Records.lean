@@ -188,6 +188,12 @@ theorem slot_mem {t : List Pmtu6} {i : Nat} (hi : i < t.length) : slot t i ∈ t
   rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi]
   exact List.getElem_mem hi
 
+/-- An estimate that is read stands in the table. -/
+theorem slot_learned {t : List Pmtu6} {i : Nat} (learned : (slot t i).mtu.val ≠ 0) : slot t i ∈ t := by
+  by_cases inside : i < t.length
+  · exact slot_mem inside
+  · exact absurd (by rw [slot, List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)]; rfl) learned
+
 theorem shape_of_table {mtu : Nat} {t : List Pmtu6} (ok : TableOk mtu t) :
     PmtuShape mtu (pmtuPaths t) := by
   intro x hx

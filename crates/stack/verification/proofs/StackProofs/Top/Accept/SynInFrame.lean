@@ -95,7 +95,7 @@ theorem CarriesUnit.syn {medium : fictionet_layer_link.Medium} {request : IpSend
       request.destination = flow.remote.address := by
     cases six : isV6 flow.remote.address <;>
       simp only [six, Bool.false_eq_true, ↓reduceIte] at header names family
-    · obtain ⟨-, -, protocol, from_, to_⟩ := header
+    · obtain ⟨-, -, protocol, -, from_, to_⟩ := header
       obtain ⟨-, -, protocol', from', to'⟩ := names
       have far : 20 ≤ packet.length := by
         cases there : request.destination <;> rw [there] at family to_ <;> cases family

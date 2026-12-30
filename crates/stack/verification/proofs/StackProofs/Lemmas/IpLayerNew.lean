@@ -106,9 +106,10 @@ private theorem configValid_eq (mtu : Usize) (ipv4Key : Std.Array U8 32#usize) :
   simp
   exact fun _ => big
 
-/-- Four slots of the data that a memory's octets hold are in those octets, if there is any data. -/
+/-- Four slots of the data that a memory's octets hold, and a place for one packet that stays inside the host, are in
+those octets, if there is any data. -/
 private theorem slots_held {arena : Nat} (any : IpEffect.dataIn arena ≠ 0) :
-    4 * (128 + IpEffect.dataIn arena + (IpEffect.dataIn arena + 7) / 8) ≤ arena := by
+    5 * (128 + IpEffect.dataIn arena + (IpEffect.dataIn arena + 7) / 8) ≤ arena := by
   unfold IpEffect.dataIn at *
   omega
 
@@ -139,11 +140,13 @@ private theorem ip_checks {im : IpMemory} (arenas : im.Arenas) (mtu : Usize) :
     have whole : arenaData arenas % 8 = 0 := IpEffect.dataIn_whole _
     have small : arenaData arenas ≤ 65536 := IpEffect.dataIn_le _
     have data : layout.data_max.val = arenaData arenas := by rw [sizes.data_max, asked.data]; omega
-    have slots : 4 * (128 + arenaData arenas + (arenaData arenas + 7) / 8) ≤ octets.length :=
+    have slots : 5 * (128 + arenaData arenas + (arenaData arenas + 7) / 8) ≤ octets.length :=
       (slots_held (by have := room.reassembled; unfold arenaData at this; omega)).trans_eq held
     have whole : (arenaMessages arenas * (arenaData arenas + 40)) % 8 = 0 := by
       rw [Nat.mul_mod, show (arenaData arenas + 40) % 8 = 0 by omega, Nat.mul_zero, Nat.zero_mod]
     have most : octets.length ≤ Usize.max := octets.property
+    have wide : 400000 < Usize.max := by
+      rcases System.Platform.numBits_eq with bits | bits <;> simp [Usize.max, Usize.numBits, bits]
     have most' : bytes.length ≤ Usize.max := bytes.property
     rw [fitIff, sizes.addresses4, sizes.addresses6, sizes.routes4, sizes.routes6, sizes.slots, sizes.path_mtu_entries,
       sizes.reassembly_bytes, sizes.messages, sizes.messages_bytes, sizes.message_bytes, data, asked.addresses4,

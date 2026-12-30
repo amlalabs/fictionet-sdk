@@ -1,4 +1,5 @@
-import StackProofs.Acceptance.OnMemory
+import StackProofs.Effect.Tx.PrepareUdpEth
+import StackProofs.Effect.Tx.PrepareUdpIp
 import StackProofs.Top.Glue.PollUdpTurn
 import StackProofs.Top.Glue.PollTurnTrace
 
@@ -66,11 +67,11 @@ private theorem send_udp_eth_with_tcp
     obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj send)
     simp only [emit, bind_ok, uncurry_apply_pair, sent]
 
-/-- Changing the TCP socket state does not change what UDP writes, the
-device calls, or the returned decision in either medium. -/
+/-- On an interface whose packets all leave by the device, changing the TCP socket state does not change what UDP
+writes, the device calls, or the returned decision in either medium. -/
 theorem udp_step_with_tcp
     (isIp : Bool) {s s' : ifaceOn! lm im} {dev dev' : D} {set set' : Socks}
-    {went : iface.Went}
+    {went : iface.Went} (away : ∀ address, tx.Stack.turns_back lm.mem im.mem s.stack address = ok false)
     (step : iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp s now dev set =
       ok (went, s', dev', set')) (replacement : TcpSockets) :
     iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp s now dev { set with tcp := replacement } =
@@ -85,6 +86,12 @@ theorem udp_step_with_tcp
     | None | Retry =>
       obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj step)
       rfl
+    | Local _ =>
+      first
+      | cases StackEffect.Tx.PrepareUdpIp.of_run prepared with
+        | inside _ found _ => cases found with | stays _ home => cases Library.ok_inj ((away _).symm.trans home)
+      | cases StackEffect.Tx.PrepareUdpEth.of_run prepared with
+        | inside _ found _ => cases found with | stays _ home => cases Library.ok_inj ((away _).symm.trans home)
     | Emit _ =>
       obtain ⟨⟨sent, _, _, _⟩, sentRun, step⟩ := Library.bind_ok_inv step
       simp only [uncurry_apply_pair] at step
@@ -101,17 +108,5 @@ theorem udp_step_with_tcp
          obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj step)
          rfl)
 
-theorem udp_step_tcp_eq
-    (isIp : Bool) {s s' : ifaceOn! lm im} {dev dev' : D} {set set' : Socks}
-    {went : iface.Went}
-    (step : iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp s now dev set =
-      ok (went, s', dev', set')) : set'.tcp = set.tcp := by
-  have kept := udp_step_with_tcp isIp step set.tcp
-  change iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp s now dev set =
-    ok (went, s', dev', { set' with tcp := set.tcp }) at kept
-  exact congrArg (fun result : iface.Went × ifaceOn! lm im × D × Socks => result.2.2.2.tcp)
-    (Library.ok_inj (step.symm.trans kept))
-
 #print axioms udp_step_with_tcp
-#print axioms udp_step_tcp_eq
 end StackGlue.Poll

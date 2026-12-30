@@ -1,6 +1,7 @@
 import StackProofs.Top.Accept.CountsFrom
 import StackProofs.Top.Accept.EcnHeldOfHold
 import StackProofs.Top.Accept.StoppedLate
+import StackProofs.Top.Accept.FinalStands
 import StackProofs.Top.Accept.SynLastFrame
 import TcpLayer.Top.Calls.SynRetry
 import TcpLayer.Top.Calls.UnheardOver
@@ -33,17 +34,24 @@ def SynRetryDeferred (state : p.State) (m : PublicModel p) (r : Records) (d : Di
 
 open Classical in
 private theorem last_syn_fits (stood : Stood codeOffsets s n state m g r)
-    (went : (synTimes g s.medium d).getLast? = some last) : last ≤ 9223372036854775807 := by
-  obtain ⟨frame, inside, rfl⟩ := List.mem_map.mp (List.mem_of_getLast? went)
-  have old := stood.frameClocks.before frame (List.mem_of_mem_drop (List.mem_filter.mp inside).1)
-  obtain ⟨now, _, h⟩ := stood.with_.program.now
-  rw [h] at old
-  exact old.trans (by scalar_tac)
+    (went : (synTimes s r g d).max? = some last) : last ≤ 9223372036854775807 := by
+  obtain ⟨now, _, known⟩ := stood.with_.program.now
+  have most : g.now ≤ 9223372036854775807 := known ▸ by scalar_tac
+  rcases List.mem_append.mp (List.max?_eq_some_iff.mp went).1 with framed | inside
+  · obtain ⟨frame, among, rfl⟩ := List.mem_map.mp framed
+    exact (stood.frameClocks.before frame (List.mem_of_mem_drop (List.mem_filter.mp among).1)).trans most
+  · obtain ⟨ms, among, rfl⟩ := List.mem_map.mp inside
+    simp only [List.bind_eq_flatMap, List.pure_def, List.mem_flatMap, List.mem_singleton, List.mem_filterMap,
+        List.mem_filter] at among
+    obtain ⟨ms, ⟨event, ⟨among, -⟩, time⟩, rfl⟩ := among
+    have old := (IpLayerTop.le_latest_of_mem (ipRules s) ms r.ipLog ⟨event, among, time⟩).trans stood.with_.ipTimes.latest
+    unfold msOf at old
+    omega
 
 /-- The last sent SYN is still timed, unless R2 stopped the dial or TCP has a deferral. -/
 theorem again_due_sent (stood : Stood codeOffsets s n state m g r) (rest : AtRest state (msOf clock))
-    (dialled : d ∈ g.dials) (quiet : g.got.length = d.got) (runs : ¬ Over codeOffsets s r d.nm)
-    (went : (synTimes g s.medium d).getLast? = some last) (sent : LastSynSent s r d) :
+    (dialled : d ∈ g.dials) (quiet : g.got.length = d.got) (outside : Outside s r d) (runs : ¬ Over codeOffsets s r d.nm)
+    (went : (synTimes s r g d).max? = some last) (sent : LastSynSent s r d) :
     BackedOff codeOffsets s r clock (max last 0) d ∨
       NoSyn codeOffsets s r g False state.ifaceState.cx.addressing clock d ∨
       SynRetryDeferred state m r d := by
@@ -52,10 +60,10 @@ theorem again_due_sent (stood : Stood codeOffsets s n state m g r) (rest : AtRes
       List (TcpProtoSpec.Ev fictionet_interface_datagrams.IcmpMessage) → Prop} (holds : P c log) :
       ConnectionNow codeOffsets s r d.nm P := ⟨cs, c, log, named, reads, now, took, holds⟩
   have live := Bool.eq_false_iff.mpr (fun ended => runs (current ended))
-  obtain ⟨frame, _, _, ms, le⟩ := last_recorded_syn_frame stood dialled went (current last_) notHeld
+  obtain ⟨_, le, ms⟩ := last_recorded_syn stood dialled went (current last_) notHeld
   have byWire : x.t ≤ msOf last := ms ▸ msOf_mono le
   have unheard : ∀ e ∈ recordOf r (tcpNameId d.nm), ¬ TcpTop.Heard e.ev := by
-    have few := stood.with_.heard d dialled
+    have few := stood.with_.heard d dialled outside
     simpa using List.countP_eq_zero.mp (show (recordOf r (tcpNameId d.nm)).countP (TcpTop.Heard ·.ev) = 0 by omega)
   have ⟨named', reads', now'⟩ := reads_at_model stood.with_.holds stood.with_.records named reads now
   have count := List.mem_filter.mp (List.mem_of_getLast? last_)
@@ -76,7 +84,7 @@ theorem again_due_sent (stood : Stood codeOffsets s n state m g r) (rest : AtRes
     intro e inside begins
     rw [same] at inside
     obtain ⟨event, here, is⟩ := TcpTop.entry_of_unheard reads named unheard at_ inside
-    exact (stood.timed d dialled).2 event here e is begins
+    exact stood.timed d dialled event here e is begins
   obtain ⟨w, run, later⟩ := rest.tcp_wake_past stood.with_.reached stood.with_.table.ready
   rcases TcpTop.syn_retry_before_wake stood.with_.reached.tcp.1 run
       (stood.tcp_form_clock rest).1 later reads' named' now' live young someSyn

@@ -5,7 +5,7 @@ import TcpLayer.Top.Calls.SegmentOnRecord
 
 /-! # The reset that answers the SYN of an active OPEN leaves its connection over
 
-`reset_over`: the first segment that comes for the two sockets of an active OPEN acknowledges its SYN and is a reset.
+`reset_over`: a segment for the two sockets of an active OPEN, before which no SYN came, acknowledges its SYN and is a reset.
 The record held the pair (`held_since_open`), so the segment is on it (`segment_on_record`), in SYN-SENT (`first_came`),
 and the connection enters CLOSED (`reset_ends`). A record in CLOSED takes up no connection by itself, so the last one
 is over. -/
@@ -30,7 +30,7 @@ theorem reset_over (reads : HostReads cfgOf secret tolPpm tcpEndpointConfig log 
     {z : Inc Message} (last : (cs nm).getLast? = some z)
     (loud : ¬ (NoSegments z.proto ∧ (entries z.log).any Entry.openCall = false))
     {j : Nat} (after : i < j) {e : HostEv Message} (at_ : log[j]? = some e)
-    (unheard : ∀ x ∈ subLog nm (log.take j), ∀ r m, x.ev ≠ .entry (.received r m))
+    (noSyn_ : ∀ x ∈ subLog nm (log.take j), ∀ r m, x.ev = .entry (.received r m) → r.seg.isSyn = false)
     {src dst : Address} {s : SegmentIn} (came : .segment src dst s ∈ e.below)
     (pairIs : arrivedFor src dst s.bytes = ⟨⟨here, port⟩, remote⟩)
     {net : Network} (over : network (arrivedFor src dst s.bytes) = some net) {seg : Segment}
@@ -54,7 +54,7 @@ theorem reset_over (reads : HostReads cfgOf secret tolPpm tcpEndpointConfig log 
     rw [List.take_append_drop] at split
     rw [split, List.take_left]
   obtain ⟨c, _, q, first, carried, -, -, proto, events, recv, waits, selected⟩ := first_came reads openFirst clean dialled
-    notRebuilt place ev (early.symm ▸ unheard) (early.symm ▸ went) sent syn
+    notRebuilt place ev (early.symm ▸ noSyn_) (early.symm ▸ went) sent syn
   have member := List.mem_of_getElem? first
   obtain ⟨_, -, -, trace⟩ := record.2.2.2.2.2.2.2.2 c member
   have valid := trace.2.2.2.2.1

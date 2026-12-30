@@ -54,6 +54,6 @@ theorem NameAnswered.heard (answered : NameAnswered mem s nm irs edge window)
   obtain ⟨_, own, rows, -⟩ := base.witness
   exact ⟨x, m, is, syn, processed, first_active own (base.opened.first _)
     (rows.rows.listen_start_clean _ on.named) (mem_subLog_of_entry opened) (fun w inside => (shaped w inside).1) at_ is
-    (fun w inside _ _ came => first w inside (came ▸ trivial)) syn processed⟩
+    (fun w inside _ _ came => (first w inside (came ▸ trivial)).elim) syn processed⟩
 
 end TcpTop

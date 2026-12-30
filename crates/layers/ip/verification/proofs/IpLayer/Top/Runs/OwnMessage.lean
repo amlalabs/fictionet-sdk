@@ -2,14 +2,14 @@ import IpLayer.Top.Form.Draws4
 import IpLayer.Top.Join.V6UpFromBelow
 import IpLayer.Top.Multicast.WriteMldPacket
 import IpLayer.Top.Rfc.RunsLatestKept
-import IpLayer.Top.Runs.Routed
+import IpLayer.Top.Runs.Places4
+import RfcFormIpHostOwedFirst
 
-/-! # What a host owes that no packet asked for
+/-! # What a host owes that no packet from the link asked for
 
-With no packet from the link a host opens no reassembly and hands up no datagram and no error. While none
-is handed back either, it owes only its group messages: IGMPv2 ones of 32 octets and MLDv2 reports of one
-record, 76 octets. So a longer owed message says that a packet came, or that the layer above handed back
-one it never got. -/
+With no packet from the link a host opens no reassembly. While no datagram is handed back either, it owes only its group messages:
+IGMPv2 ones of 32 octets and MLDv2 reports of one record, 76 octets. So a longer owed message says that a packet came from the link,
+or that it is about a datagram that stayed inside the host (`OwnUntilCame`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_layer_ip
@@ -21,173 +21,174 @@ set_option autoImplicit false
 
 namespace IpLayerTop
 
-/-- No packet and no failure of the link is among `below`. If `kept`, no packet handed back is among
-`above`. -/
-structure NoPacket (kept : Prop) (below : List Whole.Below) (above : List Whole.FromTransport) : Prop where
+/-- No packet is among `below`, what was taken in, and none handed back is among `above`. -/
+structure NoPacket (below : List Whole.Below) (above : List Whole.FromTransport) : Prop where
   input : ∀ i, .input i ∉ below
-  handBack : kept → ∀ p link why, .handBack p link why ∉ above
+  handBack : ∀ p link why, .handBack p link why ∉ above
 
-/-- The host has no reassembly open. If `kept`, it owes no message longer than an MLDv2 report of one
-record. -/
-structure OwesOwn (kept : Prop) (q : Whole.State) : Prop where
+/-- The message is no longer than an MLDv2 report of one record, and no later fragment. -/
+structure Report (f : StackBoundary.Frame) : Prop where
+  short : f.bytes.length ≤ 76
+  whole : laterFragment f = false
+
+/-- The host has no reassembly open, and owes only such messages and those with the octets `but`. None has begun to leave. -/
+structure OwesOwn (but : List UInt8 → Prop) (q : Whole.State) : Prop where
   reasm : q.reasm = []
-  short : kept → ∀ f ∈ q.owed, f.bytes.length ≤ 76
+  owed : ∀ f ∈ q.owed, but f.bytes ∨ Report f
+  front : q.owed.takeWhile laterFragment = []
+
+/-- The same with no other message. -/
+private abbrev OwesReports (q : Whole.State) : Prop := OwesOwn (fun _ => False) q
+
+private theorem owesReports {q : Whole.State} (reasm : q.reasm = []) (owed : ∀ f ∈ q.owed, Report f) : OwesReports q where
+  reasm
+  owed f inside := .inr (owed f inside)
+  front := by
+    cases is : q.owed with
+    | nil => rfl
+    | cons f _ => exact List.takeWhile_cons_of_neg (by simp [(owed f (is ▸ List.mem_cons_self)).whole])
+
+private theorem OwesOwn.reports {q : Whole.State} (own : OwesReports q) : ∀ f ∈ q.owed, Report f :=
+  fun f inside => (own.owed f inside).resolve_left id
 
 /-- The octets of the messages owed. -/
 private abbrev octets (owed : List StackBoundary.Frame) : List (List UInt8) := owed.map (·.bytes)
 
-private theorem OwesOwn.same {kept : Prop} {q q' : Whole.State} (own : OwesOwn kept q) (reasm : q'.reasm = q.reasm)
-    (same : octets q'.owed ⊆ octets q.owed) : OwesOwn kept q' where
-  reasm := reasm.trans own.reasm
-  short := fun kept f member => by
+variable {but : List UInt8 → Prop}
+
+private theorem OwesOwn.same {q q' : Whole.State} (own : OwesReports q) (reasm : q'.reasm = q.reasm)
+    (same : octets q'.owed ⊆ octets q.owed) : OwesReports q' :=
+  owesReports (reasm.trans own.reasm) fun f member => by
     obtain ⟨g, old, bytes⟩ := List.mem_map.mp (same (List.mem_map_of_mem member))
-    exact bytes ▸ own.short kept g old
+    have report := own.reports g old
+    exact ⟨bytes ▸ report.short, (laterFragment_bytes bytes.symm).trans report.whole⟩
+
+private theorem octets_of_wire {owed owed' : List StackBoundary.Frame}
+    (same : (owed'.map owedWire).Sublist (owed.map owedWire)) : octets owed' ⊆ octets owed := by
+  simpa [octets, List.map_map, Function.comp_def, owedWire] using (same.map Prod.fst).subset
 
 /-- The first message left, and nothing else changed. -/
-private theorem OwesOwn.tail {kept : Prop} {q q' : Whole.State} {f : StackBoundary.Frame} (own : OwesOwn kept q)
-    (front : q.owed = f :: q'.owed) (reasm : q'.reasm = q.reasm) : OwesOwn kept q' :=
+private theorem OwesOwn.tail {q q' : Whole.State} {f : StackBoundary.Frame} (own : OwesReports q)
+    (front : q.owed = f :: q'.owed) (reasm : q'.reasm = q.reasm) : OwesReports q' :=
   own.same reasm (by rw [front]; exact List.subset_cons_self _ _)
 
-private theorem revalidated6_octets {cfg : HostConfig} {st : HostPaths} {owed owed' : List StackBoundary.Frame}
-    (kept : Revalidated6 cfg st owed owed') : octets owed' ⊆ octets owed := by
-  induction kept with
-  | nil => exact List.Subset.refl _
-  | keep4 _ _ ih | keep6 _ _ _ _ _ ih => exact List.cons_subset_cons _ ih
-  | drop6 _ _ _ ih => exact List.subset_cons_of_subset _ ih
+/-- The first message went, with the rest of its datagram. -/
+private theorem OwesOwn.dropped {q q' : Whole.State} {f : StackBoundary.Frame} {rest : List StackBoundary.Frame}
+    (own : OwesReports q)
+    (front : q.owed = f :: rest) (left : q'.owed = rest.dropWhile laterFragment) (reasm : q'.reasm = q.reasm) : OwesReports q' :=
+  own.same reasm (by rw [front, left]; exact (((List.dropWhile_sublist _).cons _).map _).subset)
 
-private theorem revalidated4_octets {cfg : HostConfig} {st : HostPaths} {owed owed' : List StackBoundary.Frame}
-    (kept : Revalidated4 cfg st owed owed') : octets owed' ⊆ octets owed := by
-  induction kept with
-  | nil => exact List.Subset.refl _
-  | keep6 _ _ ih | keep4 _ _ _ _ ih => exact List.cons_subset_cons _ ih
-  | drop4 _ _ _ ih => exact List.subset_cons_of_subset _ ih
+/-- The message of a group call is no later fragment. -/
+theorem MulticastCall.frameFrom_whole (call : MulticastCall) (addrs4 : List Cidr4) (addrs6 : List Cidr6) :
+    laterFragment (call.frameFrom addrs4 addrs6) = false := by
+  cases call with
+  | join4 | leave4 =>
+    rw [laterFragment, frameKey4 (IpLayerMulticast.igmpPacket_version ..)]
+    simp only [Whole.key4, Bool.false_eq_true, ↓reduceIte, MulticastCall.frameFrom, MulticastCall.octetsFrom]
+    rw [IpLayerMulticast.igmpPacket_eq, v4FragmentOffset, Ipv4Decode.be16_eq, show byteAt _ 6 = 64 from rfl, show byteAt _ (6 + 1) =
+        0 from rfl]
+    rfl
+  | join6 | leave6 =>
+    rw [laterFragment, frameKey6 (by simp [MulticastCall.frameFrom, MulticastCall.octetsFrom, IpLayerMulticast.mldPacket_length])
+      (by simp [MulticastCall.frameFrom, MulticastCall.octetsFrom, mldPacket, byteAt])]
+    simp [Whole.key6, MulticastCall.frameFrom, MulticastCall.octetsFrom, mldPacket, byteAt, v6NextHeader]
 
-/-- A check that keeps the octets of what it keeps. -/
-private theorem filterMap_octets {check : StackBoundary.Frame → Option StackBoundary.Frame}
-    (keeps : ∀ f f', check f = some f' → f'.bytes = f.bytes) (owed : List StackBoundary.Frame) :
-    octets (owed.filterMap check) ⊆ octets owed := by
-  intro _ member
-  obtain ⟨f', kept, rfl⟩ := List.mem_map.mp member
-  obtain ⟨f, old, checked⟩ := List.mem_filterMap.mp kept
-  exact List.mem_map.mpr ⟨f, old, (keeps f f' checked).symm⟩
+/-- The message of a group call is a report. -/
+private theorem MulticastCall.frameFrom_report (call : MulticastCall) (addrs4 : List Cidr4) (addrs6 : List Cidr6) :
+    Report (call.frameFrom addrs4 addrs6) where
+  short := by
+    cases call <;>
+      simp [MulticastCall.frameFrom, MulticastCall.octetsFrom, IpLayerMulticast.igmpPacket_length,
+        IpLayerMulticast.mldPacket_length]
+  whole := call.frameFrom_whole addrs4 addrs6
 
-private theorem recheck_octets (view : IpAdmissionView) (version : reasm.Version) (clock : U64) (f f' : StackBoundary.Frame)
-    (kept : view.recheck version clock f = some f') : f'.bytes = f.bytes := by
-  cases version <;> grind [IpAdmissionView.recheck, IpAdmissionView.recheck4, IpAdmissionView.recheck6, Option.map_eq_some_iff]
-
-private theorem recheckBoth_octets (view : IpAdmissionView) (clock : U64) (f f' : StackBoundary.Frame)
-    (kept : view.recheckBoth clock f = some f') : f'.bytes = f.bytes := by
-  grind [IpAdmissionView.recheckBoth, IpAdmissionView.recheck4, IpAdmissionView.recheck6, Option.map_eq_some_iff]
-
-/-- The message of a group call has at most 76 octets. -/
-private theorem MulticastCall.frameFrom_short (call : MulticastCall) (addrs4 : List Cidr4) (addrs6 : List Cidr6) :
-    (call.frameFrom addrs4 addrs6).bytes.length ≤ 76 := by
-  cases call <;>
-    simp [MulticastCall.frameFrom, MulticastCall.octetsFrom, IpLayerMulticast.igmpPacket_length,
-      IpLayerMulticast.mldPacket_length]
-
-variable {H : Whole.Hosts} {kept : Prop}
+variable {H : Whole.Hosts}
 
 private abbrev rules (H : Whole.Hosts) := Whole.whole H ipChoices
 
 private theorem step_owesOwn {cfg : HostConfig} {q q' : Whole.State} {ev : Whole.Ev} (step : Whole.Step cfg ipChoices q ev q')
-    (none_ : NoPacket kept ((rules H).below ev) ((rules H).above ev)) (own : OwesOwn kept q) :
-    OwesOwn kept q' ∧ ∀ u, .upward u ∉ (rules H).up ev := by
+    (none_ : NoPacket ((rules H).below ev) ((rules H).above ev)) (own : OwesReports q) : OwesReports q' := by
   have reasm := own.reasm
   cases ev
   case out =>
-    obtain ⟨rest, _, front, _, _, _, _, after⟩ := step
-    refine ⟨?_, fun _ => List.not_mem_nil⟩
+    obtain ⟨rest, _, front, _, _, _, _, _, after⟩ := step
     split at after
     · subst after; exact own.tail front rfl
     · obtain ⟨_, _, _, rfl⟩ := after; exact own.tail front rfl
   case outUnsent =>
     obtain ⟨rest, front, _, rfl⟩ := step
-    exact ⟨own.tail front rfl, fun _ => List.not_mem_nil⟩
+    exact own.dropped front rfl rfl
   case outTooBig =>
     obtain ⟨rest, front, _, _, rfl⟩ := step
-    exact ⟨own.tail front rfl, fun _ => List.not_mem_nil⟩
+    exact own.dropped front rfl rfl
   case linkUnreachable =>
-    obtain ⟨_, _, rfl⟩ := step
-    exact ⟨own.same rfl (List.map_subset _ fun _ member => (List.mem_filter.mp member).1), fun _ => List.not_mem_nil⟩
+    obtain ⟨-, _, -, rfl⟩ := step
+    exact own.same rfl (List.map_subset _ fun _ member => (List.mem_filter.mp member).1)
   case releaseHeld =>
     obtain ⟨_, _, _, _, _, _, member, _⟩ := step
     rw [reasm] at member
     cases member
-  case handBack4 =>
-    obtain ⟨_, rfl⟩ := step
-    exact ⟨⟨reasm, fun kept => (none_.handBack kept _ _ _ (List.mem_singleton_self _)).elim⟩,
-      fun _ => List.not_mem_nil⟩
-  case handBack6 owe =>
-    obtain ⟨_, rfl⟩ := step
-    exact ⟨⟨by cases owe <;> exact reasm, fun kept => (none_.handBack kept _ _ _ (List.mem_singleton_self _)).elim⟩,
-      fun _ => List.not_mem_nil⟩
+  case handBack4 | handBack6 => exact (none_.handBack _ _ _ (List.mem_singleton_self _)).elim
   all_goals first
     | exact (none_.input _ (List.mem_singleton_self _)).elim
     | (simp only [Whole.Step, reasm, List.not_mem_nil, false_and, exists_false] at step; done)
-    | (refine ⟨?_, ?_⟩
-       · simp only [Whole.Step, Aged] at step
-         repeat' (first | subst q' | (obtain ⟨_, step⟩ := step) | (rcases step with step | step))
-         all_goals first
-           | exact ⟨own.reasm, own.short⟩
-           | (rename_i branch; rw [branch.2]; exact ⟨own.reasm, own.short⟩)
-       · intro u member
-         simp only [rules, Whole.whole, Rfc.ofSteps] at member
-         first
-           | simp at member
-           | (split at member <;> contradiction))
+    | (simp only [Whole.Step, Aged] at step
+       repeat' (first | subst q' | (obtain ⟨_, step⟩ := step) | (rcases step with step | step))
+       all_goals first
+         | exact ⟨own.reasm, own.owed, own.front⟩
+         | (rename_i branch; rw [branch.2]; exact ⟨own.reasm, own.owed, own.front⟩))
 
 private theorem hostStep_owesOwn {q q' : Whole.State} {ev : Whole.Ev} (step : Whole.HostStep H ipChoices q ev q')
-    (none_ : NoPacket kept ((rules H).below ev) ((rules H).above ev)) (own : OwesOwn kept q) :
-    OwesOwn kept q' ∧ ∀ u, .upward u ∉ (rules H).up ev := by
+    (none_ : NoPacket ((rules H).below ev) ((rules H).above ev)) (own : OwesReports q) : OwesReports q' := by
   cases ev
   case linkMtu =>
-    refine ⟨?_, fun _ => List.not_mem_nil⟩
     rcases step with ⟨_, rfl⟩ | ⟨_, owed', kept, rfl⟩
-    · exact ⟨own.reasm, own.short⟩
-    · exact own.same rfl (revalidated6_octets kept)
+    · exact ⟨own.reasm, own.owed, own.front⟩
+    · exact own.same rfl (octets_of_wire (eachOwed_owedWire revalidated6_owedWire kept))
   case linkAddress =>
-    refine ⟨?_, fun _ => List.not_mem_nil⟩
     rcases step with ⟨_, rfl⟩ | ⟨_, owed', kept, rfl⟩
     · exact own
-    · exact own.same rfl (revalidated6_octets kept)
+    · exact own.same rfl (octets_of_wire (eachOwed_owedWire revalidated6_owedWire kept))
   case setGateway4 =>
     obtain ⟨_, _, _, kept, rfl⟩ := step
-    exact ⟨own.same rfl (revalidated4_octets kept), fun _ => List.not_mem_nil⟩
-  all_goals exact step_owesOwn (cfg := H.now q) step none_ own
+    exact own.same rfl (octets_of_wire (eachOwed_owedWire revalidated4_owedWire kept))
+  all_goals (refine step_owesOwn (cfg := H.now q) (H := H) ?_ none_ own; exact step)
 
 private theorem takenStep_owesOwn {wide cfg : HostConfig} {q q' : Whole.State} {ev : Whole.Ev}
     (step : TakenStep wide cfg ipChoices q ev q')
-    (none_ : NoPacket kept ((rules H).below ev) ((rules H).above ev)) (own : OwesOwn kept q) :
-    OwesOwn kept q' ∧ ∀ u, .upward u ∉ (rules H).up ev := by
+    (none_ : NoPacket ((rules H).below ev) ((rules H).above ev)) (own : OwesReports q) : OwesReports q' := by
   cases ev
   case reject6 => exact (none_.input _ (List.mem_singleton_self _)).elim
-  case handBack6 owe =>
-    obtain ⟨_, rfl⟩ := step
-    exact ⟨⟨by cases owe <;> exact own.reasm,
-      fun kept => (none_.handBack kept _ _ _ (List.mem_singleton_self _)).elim⟩, fun _ => List.not_mem_nil⟩
+  case handBack6 => exact (none_.handBack _ _ _ (List.mem_singleton_self _)).elim
   case completeReasmReject6 =>
     simp only [TakenStep, own.reasm, List.not_mem_nil, false_and, exists_false] at step
-  all_goals exact step_owesOwn (cfg := wide) step none_ own
+  all_goals (refine step_owesOwn (cfg := wide) (H := H) ?_ none_ own; exact step)
 
 /-- The rule for the IPv4 Identifications reads neither the reassemblies nor the messages owed. -/
-private theorem anyIds4_owesOwn {move : Whole.State → Whole.Ev → Whole.State → Prop} {P : Prop}
-    {q q' : Whole.State} {ev : Whole.Ev}
-    (moves : ∀ {q q'}, move q ev q' → OwesOwn kept q → OwesOwn kept q' ∧ P)
-    (step : AnyIds4 move q ev q') (own : OwesOwn kept q) : OwesOwn kept q' ∧ P := by
+private theorem anyIds4_owesOwn {move : Whole.State → Whole.Ev → Whole.State → Prop}
+    {q q' : Whole.State} {ev : Whole.Ev} (moves : ∀ {q q'}, move q ev q' → OwesReports q → OwesReports q')
+    (step : AnyIds4 move q ev q') (own : OwesReports q) : OwesReports q' := by
   obtain ⟨_, one, rfl⟩ := step
-  exact (moves one ⟨own.reasm, own.short⟩).imp_left fun next => ⟨next.reasm, next.short⟩
+  have next := moves one ⟨own.reasm, own.owed, own.front⟩
+  exact ⟨next.reasm, next.owed, next.front⟩
 
-/-- An event with no packet leaves the host owing only messages of its own while none is handed back, and
-hands up no datagram and no error. -/
-private theorem ipNativeRoutedStep_owesOwn {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRoutedEv}
-    (step : IpNativeRoutedStep c₀ st e st')
-    (none_ : NoPacket kept (ipNativeRoutedBelow c₀ e) (ipNativeRoutedAbove c₀ e)) (own : OwesOwn kept st.q) :
-    OwesOwn kept st'.q ∧ ∀ u, .upward u ∉ ipNativeRoutedUp c₀ e := by
+variable {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRoutedEv} {l es : List IpNativeRoutedEv} {q : Whole.State}
+
+/-- The event hands no datagram back. -/
+def HandsNoneBack (c₀ : Config) (e : IpNativeRoutedEv) : Prop :=
+  ∀ p link why, .handBack p link why ∉ ipNativeRoutedAbove c₀ e
+
+theorem handsNone_of_silent (silent : ipNativeRoutedAbove c₀ e = []) : HandsNoneBack c₀ e :=
+  fun _ _ _ shown => by rw [silent] at shown; cases shown
+
+/-- An event of the link with no packet leaves the host owing only messages of its own. -/
+private theorem ipNativeRoutedStep_owesOwn (step : IpNativeRoutedStep c₀ st e st') (link : ∀ now ev taken, e ≠ .inHost now ev taken)
+    (none_ : NoPacket (ipNativeRoutedBelow c₀ e) (ipNativeRoutedAbove c₀ e)) (own : OwesReports st.q) : OwesReports st'.q := by
   have reasm := own.reasm
   cases e with
   | orderedExpire4 =>
     simp only [IpNativeRoutedStep, RoutedOver, reasm, List.not_mem_nil, false_and, exists_false] at step
+  | inHost => exact (link _ _ _ rfl).elim
   | routedRedirect4 now k =>
     cases k with
     | none => exact (none_.input _ (List.mem_singleton_self _)).elim
@@ -206,140 +207,132 @@ private theorem ipNativeRoutedStep_owesOwn {c₀ : Config} {st st' : IpEvolvedSt
       exact anyIds4_owesOwn (takenStep_owesOwn (H := st.hosts c₀) · none_) step own
     | routedWrap4 =>
       obtain ⟨_, _, _, _, _, _, _, rfl, _, _, _, _, ⟨transient, step, rfl⟩, rfl⟩ := step
-      obtain ⟨next, up⟩ := anyIds4_owesOwn (step_owesOwn (H := st.hosts c₀) · none_) step ⟨own.reasm, own.short⟩
-      exact ⟨⟨next.reasm, next.short⟩, up⟩
+      suffices next : OwesReports transient from ⟨next.reasm, next.owed, next.front⟩
+      refine anyIds4_owesOwn ?_ step ⟨own.reasm, own.owed, own.front⟩
+      exact (step_owesOwn (H := st.hosts c₀) · none_)
     | routedWrap6 =>
       obtain ⟨_, _, _, _, rfl, _, _, _, ⟨transient, step, rfl⟩, rfl⟩ := step
-      obtain ⟨next, up⟩ := step_owesOwn (H := st.hosts c₀) step none_ ⟨own.reasm, own.short⟩
-      exact ⟨⟨next.reasm, next.short⟩, up⟩
+      have next := step_owesOwn (H := st.hosts c₀) step none_ ⟨own.reasm, own.owed, own.front⟩
+      exact ⟨next.reasm, next.owed, next.front⟩
     | commit =>
       obtain ⟨_, rfl⟩ := step
-      exact ⟨own.same rfl (filterMap_octets (recheckBoth_octets _ _) _), fun _ => List.not_mem_nil⟩
+      exact own.same rfl (octets_of_wire (recheckAll_owedWire (by exact fun _ _ _ => recheckBoth_owedWire) _))
     | setting ev =>
       cases ev with
       | anyIp =>
         obtain ⟨_, rfl⟩ := step
-        exact ⟨own.same rfl (filterMap_octets (recheckBoth_octets _ _) _), fun _ => List.not_mem_nil⟩
+        exact own.same rfl (octets_of_wire (recheckAll_owedWire (by exact fun _ _ _ => recheckBoth_owedWire) _))
       | group change =>
         obtain ⟨_, _, _, rfl⟩ := step
-        refine ⟨⟨own.reasm, fun kept f member => ?_⟩, fun _ => List.not_mem_nil⟩
+        refine owesReports own.reasm fun f member => ?_
         rcases List.mem_append.mp member with old | new
-        · exact own.short kept f old
+        · exact own.reports f old
         · split at new
-          · rw [List.mem_singleton.mp new]; exact change.call.frameFrom_short _ _
+          · rw [List.mem_singleton.mp new]; exact change.call.frameFrom_report _ _
           · cases new
-      | timeout ms ok =>
+      | timeout =>
         obtain ⟨q', step, rfl⟩ := step
-        obtain ⟨next, up⟩ := hostStep_owesOwn (H := st.hosts c₀) step none_ own
-        exact ⟨next, by cases ok <;> exact up⟩
+        exact hostStep_owesOwn (H := st.hosts c₀) step none_ own
     | configuredOut =>
-      obtain ⟨rest, front, _, _, _, rfl⟩ := step
-      exact ⟨own.tail front rfl, fun _ => List.not_mem_nil⟩
+      obtain ⟨rest, front, _, _, _, _, rfl⟩ := step
+      exact own.tail front rfl
     | configuredOutUnsent =>
       obtain ⟨rest, front, _, _, rfl⟩ := step
-      exact ⟨own.tail front rfl, fun _ => List.not_mem_nil⟩
+      exact own.dropped front rfl rfl
     | configuredExpire4 =>
       obtain ⟨_, member, _⟩ := step
       rw [reasm] at member
       cases member
     | configuredReconfig6 =>
       obtain ⟨-, -, -, -, step⟩ := step
-      rcases step with ⟨_, rfl, rfl⟩ | ⟨_, rfl, rfl⟩ <;>
-        exact ⟨own.same rfl (filterMap_octets (recheck_octets _ _ _) _), fun _ => List.not_mem_nil⟩
+      rcases step with ⟨_, rfl, rfl⟩ | ⟨_, rfl, rfl⟩ <;> exact own.same rfl
+          (octets_of_wire (recheckAll_owedWire (by exact fun _ _ _ => recheck_six_owedWire) _))
 
-variable {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
+/-- A packet came from the link. -/
+def Came (c₀ : Config) (l : List IpNativeRoutedEv) : Prop := ∃ i, .input i ∈ l.flatMap (ipNativeRoutedBelow c₀)
 
-/-- A run with no packet leaves the host owing only messages of its own while none is handed back, and hands
-up no datagram and no error. -/
-theorem ipNativeRoutedRuns_owesOwn {l : List IpNativeRoutedEv} {st : IpEvolvedState}
-    (run : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ l st)
-    (none_ : NoPacket kept (l.flatMap (ipNativeRoutedBelow c₀)) (l.flatMap (ipNativeRoutedAbove c₀))) :
-    OwesOwn kept st.q ∧ ∀ u, .upward u ∉ l.flatMap (ipNativeRoutedUp c₀) := by
+theorem Came.grow (came : Came c₀ l) : Came c₀ (l ++ es) := by
+  obtain ⟨i, member⟩ := came
+  exact ⟨i, by rw [List.flatMap_append]; exact List.mem_append_left _ member⟩
+
+theorem Came.behind (came : Came c₀ es) : Came c₀ (l ++ es) := by
+  obtain ⟨i, member⟩ := came
+  exact ⟨i, by rw [List.flatMap_append]; exact List.mem_append_right _ member⟩
+
+/-- While no packet came from the link, the host owes only messages of its own and those with the octets `but`. -/
+def OwnUntilCame (c₀ : Config) (l : List IpNativeRoutedEv) (q : Whole.State) (but : List UInt8 → Prop) : Prop :=
+  Came c₀ l ∨ OwesOwn but q
+
+/-- A run of the link's events keeps that, when nothing owed is for the host itself and none of them hands a datagram back before a
+packet came. -/
+theorem OwnUntilCame.run (before : OwnUntilCame c₀ l st.q fun _ => False)
+    (run : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es st') (link : ∀ e ∈ es, ∀ now ev taken, e ≠ .inHost now ev taken)
+    (back : (∀ e ∈ es, HandsNoneBack c₀ e) ∨ Came c₀ (l ++ es)) : OwnUntilCame c₀ (l ++ es) st'.q fun _ => False := by
+  refine or_iff_not_imp_left.mpr fun none_ => ?_
+  have own := before.resolve_left fun came => none_ came.grow
+  replace back := back.resolve_right none_
+  replace none_ : ∀ e ∈ es, ∀ i, .input i ∉ ipNativeRoutedBelow c₀ e :=
+    fun e inside i takes => none_ (.behind ⟨i, List.mem_flatMap_of_mem inside takes⟩)
+  clear before
   induction run with
-  | nil start =>
-    have initial := start.2.2.2.2.2.2.1.fields
-    exact ⟨⟨initial.reasm_nil, by rw [start.2.2.2.2.2.2.1.2.1]; exact fun _ _ member => absurd member List.not_mem_nil⟩,
-      fun _ => List.not_mem_nil⟩
-  | @snoc log st e st' run step ih =>
-    simp only [List.flatMap_append, List.flatMap_cons, List.flatMap_nil, List.append_nil] at none_ ⊢
-    obtain ⟨own, before⟩ := ih ⟨fun i member => none_.input i (List.mem_append_left _ member),
-      fun kept p link why member => none_.handBack kept p link why (List.mem_append_left _ member)⟩
-    obtain ⟨next, up⟩ := ipNativeRoutedStep_owesOwn step
-      ⟨fun i member => none_.input i (List.mem_append_right _ member),
-        fun kept p link why member => none_.handBack kept p link why (List.mem_append_right _ member)⟩ own
-    exact ⟨next, fun u member => (List.mem_append.mp member).elim (before u) (up u)⟩
+  | nil same => exact same ▸ own
+  | snoc _ step ih =>
+    obtain ⟨links, link⟩ := List.forall_mem_append.mp link
+    obtain ⟨backs, back⟩ := List.forall_mem_append.mp back
+    obtain ⟨nones, none_⟩ := List.forall_mem_append.mp none_
+    exact ipNativeRoutedStep_owesOwn step (link _ (.head _)) ⟨none_ _ (.head _), back _ (.head _)⟩ (ih links backs nones)
 
-/-- A packet refused by the layer above: its datagram had no transport, or no port. -/
-def RefusesDatagram : fictionet_core.layer.PairRefusal
-    (fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
-      (fictionet_interface_datagrams.Errored (Slice U8)))
-    (fictionet_interface_datagrams.PortUnreachable (fictionet_interface_datagrams.Datagram (Slice U8))) → Prop
-  | .Neither (.Upward (.Transport _ _)) => True
-  | .Refused _ => True
-  | _ => False
+/-- An event that opens no reassembly keeps that, when the messages it makes have the octets `but`. -/
+theorem OwnUntilCame.next (before : OwnUntilCame c₀ l st.q but) (step : IpNativeRoutedStep c₀ st e st')
+    (reasm : st'.q.reasm = st.q.reasm) (made : ∀ f ∈ owedMade e, but f.bytes)
+    (front : st.q.owed.takeWhile laterFragment = [] → st'.q.owed.takeWhile laterFragment = []) :
+    OwnUntilCame c₀ (l ++ [e]) st'.q but :=
+  before.imp (·.grow) fun own => ⟨reasm.trans own.reasm, fun f inside => by
+    obtain ⟨g, member, wire⟩ := List.mem_map.mp ((ipNativeRoutedStep_stays step).subset (List.mem_map_of_mem inside))
+    have bytes : g.bytes = f.bytes := congrArg Prod.fst wire
+    rcases List.mem_append.mp member with old | new
+    · exact bytes ▸ (own.owed g old).imp_right fun report => ⟨bytes ▸ report.short, (laterFragment_bytes bytes.symm).trans
+          report.whole⟩
+    · exact .inl (bytes ▸ made g new), front own.front⟩
 
-private theorem tookBelow_packet {h : List IpEv} {i : StackBoundary.IpInput (List UInt8)} : ∀ {done : List IpEv},
-    .input i ∈ tookBelow RfcFormIpReading.ipReading done h → ∃ p, .below (.Packet p) ∈ h := by
-  induction h with
-  | nil => intro _ member; cases member
-  | cons e rest ih =>
-    intro done member
-    rcases List.mem_append.mp member with first | later
-    · cases e with
-      | below b =>
-        cases b with
-        | Packet p => exact ⟨p, List.mem_cons_self⟩
-        | _ => simp [RfcFormIpReading.ipReading] at first
-      | _ => simp [RfcFormIpReading.ipReading] at first
-    · obtain ⟨p, inside⟩ := ih later
-      exact ⟨p, List.mem_cons_of_mem _ inside⟩
+/-- Events that open no reassembly and make no message keep that. -/
+theorem OwnUntilCame.still {q' : Whole.State} (before : OwnUntilCame c₀ l q but) (reasm : q'.reasm = q.reasm := by rfl)
+    (owed : q'.owed ⊆ q.owed := by exact List.Subset.refl _)
+    (front : q.owed.takeWhile laterFragment = [] → q'.owed.takeWhile laterFragment = [] := by exact id) :
+    OwnUntilCame c₀ (l ++ es) q' but :=
+  before.imp (·.grow) fun own => ⟨reasm.trans own.reasm, fun f member => own.owed f (owed member), front own.front⟩
 
-private theorem tookAbove_refused {h : List IpEv} {p : List UInt8} {link : StackBoundary.LinkCast}
-    {why : Whole.HandBack} : ∀ {done : List IpEv},
-    .handBack p link why ∈ tookAbove RfcFormIpReading.ipReading done h →
-      ∃ r, .above (.refusal r) ∈ h ∧ RefusesDatagram r := by
-  induction h with
-  | nil => intro _ member; cases member
-  | cons e rest ih =>
-    intro done member
-    rcases List.mem_append.mp member with first | later
-    · cases e with
-      | above w =>
-        cases w with
-        | refusal r =>
-          refine ⟨r, List.mem_cons_self, ?_⟩
-          rcases r with (_ | _) | _
-          · rename_i up; cases up <;> simp_all [RfcFormIpReading.ipReading, RefusesDatagram]
-          all_goals simp_all [RfcFormIpReading.ipReading, RefusesDatagram]
-        | call q => cases q <;> simp [RfcFormIpReading.ipReading] at first
-        | _ => simp [RfcFormIpReading.ipReading] at first
-      | _ => simp [RfcFormIpReading.ipReading] at first
-    · obtain ⟨r, inside, refuses⟩ := ih later
-      exact ⟨r, List.mem_cons_of_mem _ inside, refuses⟩
+theorem OwnUntilCame.imp {but' : List UInt8 → Prop} (before : OwnUntilCame c₀ l q but)
+    (more : ∀ f ∈ q.owed.dropWhile laterFragment, but f.bytes → but' f.bytes) : OwnUntilCame c₀ l q but' :=
+  before.imp_right fun own => ⟨own.reasm, fun f member => (own.owed f member).imp_left (more f (by
+    rwa [← List.takeWhile_append_dropWhile (p := laterFragment) (l := q.owed), own.front] at member)), own.front⟩
 
-private theorem reads_record {x : fictionet_interface_datagrams.Up
-      (fictionet_interface_datagrams.Datagram (Slice U8)) (fictionet_interface_datagrams.Errored (Slice U8))}
-    {u : Whole.Up} (reads : RfcFormIpReading.ipReading.up (.record x) u) : ∃ v, u = .upward v := by
-  cases u with
-  | upward v => exact ⟨v, rfl⟩
-  | _ => rcases x with (_ | _) | _ <;> exact reads.elim
+/-! ## A datagram handed back inside the host -/
 
-/-- A host that owes a message longer than its own took a packet from the link. Or the layer above handed
-back a datagram though IP had handed it nothing. -/
-theorem packet_of_long_owed {l : List IpNativeRoutedEv} {st : IpEvolvedState} {h : List IpEv}
-    (run : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ l st)
-    (kept : Kept (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h)
-    {f : StackBoundary.Frame} (owed : f ∈ st.q.owed) (long : 76 < f.bytes.length) :
-    (∃ p, .below (.Packet p) ∈ h) ∨
-      (∃ r, .above (.refusal r) ∈ h ∧ RefusesDatagram r) ∧ ∀ x, .up (.record x) ∉ h := by
-  by_cases came : ∃ p, .below (.Packet p) ∈ h
-  · exact .inl came
-  obtain ⟨own, up⟩ := ipNativeRoutedRuns_owesOwn (kept := ¬ ∃ r, .above (.refusal r) ∈ h ∧ RefusesDatagram r) run
-    ⟨fun i member => came (tookBelow_packet (kept.below ▸ member)),
-      fun none_ p link why member => none_ (tookAbove_refused (kept.above ▸ member))⟩
-  refine .inr ⟨by_contra fun none_ => absurd (own.short none_ f owed) (by omega), fun x member => ?_⟩
-  obtain ⟨u, made, reads⟩ := forall₂_left_mem kept.up (List.mem_filterMap.mpr ⟨_, member, rfl⟩)
-  obtain ⟨v, rfl⟩ := reads_record reads
-  exact up v made
+/-- The error about a datagram handed back comes behind what is owed, and is no later fragment. -/
+theorem IpNativeRoutedStep.back4 {t now : Nat} {p link why owe} {taken : TakenAddress}
+    (step : IpNativeRoutedStep c₀ st (.inHost t (.handBack4 now p link why owe) taken) st') :
+    st'.q.owed = st.q.owed ++ owe ∧ FirstWhole owe := by
+  obtain ⟨start, q, move, rfl⟩ := step.inside
+  obtain ⟨same, none_⟩ := move.arrives rfl
+  obtain ⟨_, one, -⟩ := (StepAnyIds4.of_empty (q := start.state st.q) (takenStep_plain rfl move.step)).hostFixed id
+  refine ⟨?_, owes_first one⟩
+  obtain ⟨-, rfl⟩ := move.step
+  dsimp only
+  rw [none_, List.append_nil, ← show start.owed = st.q.owed from congrArg Whole.State.owed same]
+
+theorem IpNativeRoutedStep.back6 {t now : Nat} {p link why owe} {taken : TakenAddress}
+    (step : IpNativeRoutedStep c₀ st (.inHost t (.handBack6 now p link why owe) taken) st') :
+    st'.q.owed = st.q.owed ++ owe.toList ∧ FirstWhole owe.toList := by
+  obtain ⟨start, q, move, rfl⟩ := step.inside
+  obtain ⟨same, none_⟩ := move.arrives rfl
+  constructor
+  · dsimp only
+    rw [none_, List.append_nil, takenStep_error_owed rfl move.step, ← show start.owed = st.q.owed from congrArg Whole.State.owed
+        same]
+    rfl
+  · obtain ⟨⟨_, _, _, _, _, _, _, sent, shape⟩ | ⟨rfl, _⟩, _⟩ := move.step
+    · exact (reply_error6 (cfg := st.hostConfig c₀) shape sent).first
+    · exact nofun
 
 end IpLayerTop

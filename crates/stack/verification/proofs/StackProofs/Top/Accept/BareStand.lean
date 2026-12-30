@@ -96,8 +96,9 @@ private theorem report_taken (reached : PublicReached p before m) (there : Publi
   · exact took
   · cases is
     obtain ⟨past, later, split⟩ := List.append_of_mem left
-    obtain ⟨_, _, -, kept, control, -⟩ := there.ip_left past _ later split
-    obtain ⟨_, _, _, _, no⟩ := control _ kept.allowed.choose_spec
+    obtain ⟨_, _, _, _, _, _, at_⟩ := there.ipRel.1
+    obtain ⟨_, _, log, -, -, busy⟩ := at_.passed.left past _ later split
+    obtain ⟨_, _, _, no⟩ := busy fun e inside => there.covered e (log ▸ List.mem_append_left _ inside)
     cases no
 
 /-- On such a link every report that IP takes is that an address is assigned. -/
@@ -253,7 +254,7 @@ theorem BareStand.has (stand : BareStand state m) (reached : PublicReached p sta
     (shown : HoldsNow state.ifaceState.cx.addressing (.V6 address)) : IpHas state.ifaceState.stack.ip (.V6 address) := by
   obtain ⟨st, run, -⟩ := reached.controlled
   have run : ControlRun s.ip (ipStart s) m.ipLog st := by unfold ipStart; rw [ip]; exact run.control.any_start
-  have runs := ip ▸ controlRun_runs run
+  have runs := ip ▸ ControlRun.runs run
   obtain ⟨_, _, _, _, _, _, at_⟩ := reached_ip reached
   obtain ⟨-, -, -, -, -, -, six⟩ := ipNativeRoutedRuns_det runs at_.runsInit
   have cidrs := ((reached_ip reached).in_force runs).addresses6.trans reached.lower.held.configured6

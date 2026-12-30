@@ -27,6 +27,7 @@ abbrev RoutedIds (c₀ : Config) (st : IpEvolvedState) (i : Ids4) (ev : IpNative
       ((owedDatagram4 ipChoices f).toList.map fun d => (now, (st.hostConfig c₀).mdl, d)) (.out now f) i'
   | .evolved (.configuredExpire4 _ _ owe) | .orderedExpire4 _ _ owe => IdsOwe c₀ st.q.owed i owe i'
   | .evolved (.setting (.group change)) => IdsOwe c₀ st.q.owed i (change.bornIn st).toList i'
+  | .inHost _ ev _ => IdsStep c₀ st.q i ev st'.q i'
   | _ => i.Idle i'
 
 /-- A host that owes nothing has no place that waits. -/
@@ -42,8 +43,21 @@ private theorem counted_plain {H : Hosts} {cfg : HostConfig} {e : Ev} (ordinary 
     (h : i.Counted clockCap (counterOf c₀) a) :
     i'.Counted clockCap (counterOf c₀) (a.next H ipChoices q e q') := by
   let fixed (q : State) : State := { q with six := (Hosts.fixed cfg).six₀ }
-  rw [← draws4_next_plain (H := .fixed cfg) (q := q) (q' := q') (q₁ := fixed q) (q₁' := fixed q') ordinary rfl rfl rfl]
+  rw [← draws4_next_plain (H := .fixed cfg) (q := q) (q' := q') (q₁ := fixed q) (q₁' := fixed q') ordinary rfl rfl rfl rfl]
   exact h.step places (step.hostFixed ordinary) ids
+
+/-- So does one with an address the host only takes in. -/
+private theorem counted_taken {H : Hosts} {wide cfg : HostConfig} {e : Ev} {q₁ : State} (ordinary : ¬ e.Reconfig)
+    (step : TakenStep wide cfg ipChoices { q with sent4 := [] } e q₁) (places : Places4 ipChoices q a)
+    (ids : IdsStep c₀ q i e { q₁ with sent4 := q.sent4 ++ q₁.sent4 } i') (h : i.Counted clockCap (counterOf c₀) a) :
+    i'.Counted clockCap (counterOf c₀) (a.next H ipChoices q e { q₁ with sent4 := q.sent4 ++ q₁.sent4 }) := by
+  cases error : sendsError6 e with
+  | false => exact counted_plain ordinary (.of_empty (takenStep_plain error step)) places ids h
+  | true =>
+    rw [draws4_next_error error]
+    cases e with
+    | reject6 | handBack6 | completeReasmReject6 => exact ids.2.2.counted ids.1 ids.2.1 (owed_of_waiting places) h
+    | _ => cases error
 
 /-- **Every step of the routed host keeps what the counters owe to the datagrams drawn.** -/
 theorem RoutedIds.counted {ev : IpNativeRoutedEv} (ids : RoutedIds c₀ st i ev st' i')
@@ -54,12 +68,29 @@ theorem RoutedIds.counted {ev : IpNativeRoutedEv} (ids : RoutedIds c₀ st i ev 
     one.2.2.counted one.1 one.2.1 (owed_of_waiting places) h
   have idle (same : i.Idle i') : i'.Counted clockCap (counterOf c₀) a := by
     rw [Ids4.Counted, same.counters, same.left]; exact h.advance same.now
-  have kept (same : i.Idle i') {stays : StackBoundary.Frame → Prop} :
-      i'.Counted clockCap (counterOf c₀) { a with waiting := keptWaiting stays st.q.owed a.waiting } :=
-    (idle same).forget (kept_sublist (fun p => @decide (stays p.1) (Classical.propDecidable _)) st.q.owed a.waiting)
+  have kept (same : i.Idle i') {stays : Bool → StackBoundary.Frame → Prop} :
+      i'.Counted clockCap (counterOf c₀) { a with waiting := eachWaiting stays st.q.owed a.waiting } :=
+    (idle same).forget (eachWaiting_sublist stays st.q.owed a.waiting)
   cases ev with
   | orderedExpire4 => exact owes ids
   | routedRedirect4 => exact idle ids
+  | inHost now ev =>
+    obtain ⟨start, q, move, is⟩ := step.inside
+    by_cases out : ∃ t f, ev = .out t f
+    · obtain ⟨t, f, rfl⟩ := out
+      obtain ⟨before, w, mid, after, waiting, first, -⟩ := move.place places (st' := st') (by rw [is])
+      change i'.Counted _ _ ((st.insideFirst c₀ now _ a).out _)
+      subst is
+      rw [first]
+      exact h.leaves waiting (by rw [List.drop_left]; exact takenStep_out_sent move.step) ids
+    · obtain ⟨same, none_⟩ := move.stays fun t f is => out ⟨t, f, is⟩
+      rw [routedDraws4_inHost fun t f is => out ⟨t, f, is⟩, draws4_next_plain (H' := st.hosts c₀) (q := st.q)
+        (q₁' := st'.q) (q' := { q with sent4 := st.q.sent4 ++ q.sent4 }) move.ordinary rfl rfl
+        (by rw [is, none_, List.append_nil]) (by rw [is])]
+      subst is
+      have one := move.step
+      rw [same] at one
+      exact counted_taken move.ordinary one places ids h
   | evolved ev =>
     replace step := step.1
     cases ev with
@@ -69,14 +100,7 @@ theorem RoutedIds.counted {ev : IpNativeRoutedEv} (ids : RoutedIds c₀ st i ev 
       exact counted_plain ordinary (anyIds4_iff.1 one) places ids h
     | taken ev =>
       obtain ⟨_, ordinary, _, _, _, _, _, ⟨_, one, rfl⟩, rfl⟩ := step
-      cases error : sendsError6 ev with
-      | false => exact counted_plain ordinary (.of_empty (takenStep_plain error one)) places ids h
-      | true =>
-        change i'.Counted _ _ (a.next _ _ _ _ _)
-        rw [draws4_next_error error]
-        cases ev with
-        | reject6 | handBack6 | completeReasmReject6 => exact owes ids
-        | _ => cases error
+      exact counted_taken ordinary one places ids h
     | routedWrap4 =>
       obtain ⟨_, _, _, _, _, _, _, rfl, _, _, _, _, ⟨_, one, rfl⟩, rfl⟩ := step
       have kept := counted_plain (H := st.hosts c₀) id (anyIds4_iff.1 one) places ids h
@@ -91,9 +115,9 @@ theorem RoutedIds.counted {ev : IpNativeRoutedEv} (ids : RoutedIds c₀ st i ev 
       | group => exact owes ids
       | timeout => exact idle ids
     | configuredOut now f =>
-      obtain ⟨_, queue, _, _, _, rfl⟩ := step
+      obtain ⟨_, queue, _, _, _, _, rfl⟩ := step
       exact h.out (waits := st.q.owed ≠ []) places queue ids
-    | configuredOutUnsent => exact (idle ids).forget (List.tail_sublist _)
+    | configuredOutUnsent => exact (idle ids).forget (List.drop_sublist _ _)
     | configuredExpire4 => exact owes ids
     | commit | configuredReconfig6 => exact kept ids
 

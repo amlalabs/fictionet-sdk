@@ -1,4 +1,4 @@
-import StackProofs.Acceptance.OnMemory
+import StackProofs.Top.Glue.PollReceiveUpperEffects
 import StackProofs.Effect.Sockets.PullTransports
 import StackProofs.Effect.Ingress.RouteTold
 import StackProofs.Effect.Sockets.RoomsEnded
@@ -64,11 +64,12 @@ structure TcpPhaseFrame (tcp : sockets.TcpMemory TM TE B G C O) (I : TcpSocks �
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 variable {I : sockets.tcp.TcpSockets TM TE B G C O → Prop}
 
-/-- What is handed to the sockets leaves TCP's table, or TCP takes it and the table is due. -/
+/-- What is handed to the sockets leaves TCP's table, or it is for TCP, TCP takes it and the table is due. -/
 theorem socket_arrive_tcp {ss after : Socks} {tick : U64} {record answer}
     (run : (socketUpper tcp udp).arrive ss tick record = ok (answer, after)) :
     after.tcp = ss.tcp ∨ (∃ took, (tcpTakesOf tcp.fictionet_layer_tcpmemoryMemoryInst).arrive ss.tcp.host tick record =
-      ok (took, after.tcp.host)) ∧ TcpEntriesSame after.tcp ss.tcp ∧ after.tcp.due_at = 0#u64 := by
+      ok (took, after.tcp.host)) ∧ TcpEntriesSame after.tcp ss.tcp ∧ after.tcp.due_at = 0#u64 ∧
+      fictionet_interface_datagrams.Up.Insts.Fictionet_coreLayerRouted.protocol record = ok fictionet_layer_tcp.PROTOCOL := by
   have cold : ∀ {u1 : Socks} {rec1 ans1},
       sockets.upper.SocketSet.arrive_udp_cold tcp udp ss tick rec1 = ok (ans1, u1) → u1.tcp = ss.tcp := by
     intro u1 rec1 ans1 run
@@ -83,12 +84,14 @@ theorem socket_arrive_tcp {ss after : Socks} {tick : U64} {record answer}
       rfl
   change sockets.SocketSet.Insts.Fictionet_stackUpper.arrive tcp udp ss tick record = ok (answer, after) at run
   unfold sockets.SocketSet.Insts.Fictionet_stackUpper.arrive at run
-  pop run; split at run
-  · unfold sockets.tcp.TcpSockets.mark_input at run
+  obtain ⟨_, named, run⟩ := Library.bind_ok_inv run
+  split at run
+  · rename_i is
+    unfold sockets.tcp.TcpSockets.mark_input at run
     rw [Std.bind_ok] at run
     pop run
     obtain ⟨⟨a, _⟩, took, run⟩ := Library.bind_ok_inv run
-    cases a <;> (cases (Library.ok_pair_inj run).2; exact .inr ⟨⟨_, took⟩, ⟨rfl, rfl, rfl⟩, rfl⟩)
+    cases a <;> (cases (Library.ok_pair_inj run).2; exact .inr ⟨⟨_, took⟩, ⟨rfl, rfl, rfl⟩, rfl, is ▸ named⟩)
   · split at run
     · cases record with
       | ProbeDue => exact .inl (cold run)
@@ -157,7 +160,7 @@ theorem prepare_sockets_bootstrap (frame : TcpPhaseFrame tcp I) {s : ifaceOn! lm
 
 theorem arrive (frame : TcpPhaseFrame tcp I) {ss after : Socks} {tick : U64} {record answer}
     (run : (socketUpper tcp udp).arrive ss tick record = ok (answer, after)) (start : I ss.tcp) : I after.tcp := by
-  rcases socket_arrive_tcp run with same | ⟨-, entries, due⟩
+  rcases socket_arrive_tcp run with same | ⟨-, entries, due, -⟩
   · rw [same]; exact start
   · exact frame.marked start entries due
 
@@ -175,6 +178,16 @@ theorem too_big_taken (frame : TcpPhaseFrame tcp I) {ss after : Socks} {lesson}
   | none =>
     obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
     cases (Library.ok_pair_inj run).2; exact frame.learned start read
+
+/-- Whatever the sockets hear of a packet, the frame keeps `I`. -/
+theorem heard (frame : TcpPhaseFrame tcp I) {ss after : Socks}
+    {tick : U64} (run : ReceiveUpperRun (socketUpper tcp udp) tick ss after) (start : I ss.tcp) : I after.tcp := by
+  induction run with
+  | same => exact start
+  | unblock run => exact frame.unblocked run start
+  | arrive run => exact frame.arrive run start
+  | learn run => exact frame.too_big_taken run start
+  | trans _ _ first next => exact next (first start)
 
 /-- The IPv6 failure notice changes only the TCP host in its table. -/
 theorem failed_v6_host {ss after : Socks} {now : U64} {hop : U128}

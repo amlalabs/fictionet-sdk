@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollPublicPollJoinIpLog
 import StackProofs.Top.Glue.PollNativeUnifiedIpWrap6
 import StackProofs.Top.Glue.PollAnyIpSend6Unified
 import IpLayer.Top.Routed.PathsHop
@@ -16,6 +17,8 @@ open StackDriven.Prepare (ipLayer)
 set_option autoImplicit false
 
 namespace StackGlue.Poll
+
+variable {apart : Prop}
 
 variable {im : IpMemory}
 
@@ -53,16 +56,17 @@ theorem IpNativeUnifiedAt.headerRefusal_v6_quiet
     {s : StackDriven.IpState im} {l₀ l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {da : Array U8 16#usize} {hd : layer.Header (Frame U32)}
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (htail : EventTailFrom IpEvQuiet l₀ l)
+    (htail : EventTailFrom (IpEvQuiet apart) l₀ l)
     (destination : rq.destination = .V6 da)
     (header : Host.header_for (ipMem im) s.host rq = ok (.Now hd))
     (f : SendRefusal) (selectedLink : Bool) :
-    let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
+    let r := ipOwnClockRfc c₀ e4₀ g4 g6 six₀
     ∃ g, headerRefusal (ipLayer im) s hd.len selectedLink f = ok g ∧
       sendRefusalOf g = sendRefusalOf f ∧
       ∀ now : U64, ∃ es,
-        IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s (l ++ es)
+        IpQuietFrom apart (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s (l ++ es)
           (h ++ [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never g)]) ∧
+        ipOffTurn es = [] ∧
         r.At (r.clock l now) es ∧ ∀ t, r.clock l now ≤ t → OnTime r l es t t := by
   let sClear : StackDriven.IpState im :=
     { s with host := { s.host with redirect4_set := false, last4 := (0#u32, none) } }
@@ -73,7 +77,7 @@ theorem IpNativeUnifiedAt.headerRefusal_v6_quiet
     atSt.aged destination headerClear
   obtain ⟨g, refused, reason⟩ := configured_headerRefusal_ok s hd.len f selectedLink
   refine ⟨g, refused, reason, fun now => ?_⟩
-  let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
+  let r := ipOwnClockRfc c₀ e4₀ g4 g6 six₀
   let ev : IpNativeRoutedEv := .evolved (sendEv (.send6Unsent (r.clock l now) (RfcFormIpReading.ipRequestOf rq)
     (sendRefusalOf f) (addrOf hd.requested.next_hop) hd.requested.bytes.val hd.requested.tos.val)
     s.host.now (senderOf c e4 e6 r4 r6 s.host.now rq) none selected)
@@ -85,7 +89,7 @@ theorem IpNativeUnifiedAt.headerRefusal_v6_quiet
     ⟨refused6 (r.clock l now) (sendRefusalOf f), IpEvolvedEv.noEnd4 (IpEvolvedEv.endsReasm4_of_above (readAbove.trans rfl))⟩
   have localRun := CountedRun.one (c₀ := c₀) (i' := IpLayerId4.hostIds s.host) step (sendEv_ids (.still rfl))
   let xs : List IpEv := [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never g)]
-  have reached := atSt.of_routed_suffix (xs := xs) localRun
+  have reached := atSt.of_unjudged_suffix (xs := xs) localRun
     (atSt.hops_after localRun.runs (touchesHops4_of_request (readAbove.trans rfl))) atSt.inv (.refl s) rfl rfl rfl atSt.v6_entries
     (by rw [IpLayerTop.latest_append, latest_singleton_none _ _ untimed, Nat.max_zero]; exact atSt.now_eq)
     atSt.aged
@@ -100,12 +104,15 @@ theorem IpNativeUnifiedAt.headerRefusal_v6_quiet
     (by rw [List.flatMap_singleton, show ipNativeRoutedDown c₀ ev = _ from readDown]
         exact .cons (by simp [RfcFormIpReading.ipReading, ipAddrOf_eq]) .nil)
     (errorTimes4_request step (readAbove.trans rfl))
-    (.inl (unjudged_of_request (readAbove.trans rfl))) (by simp [xs])
-  have timed : r.At (r.clock l now) [ev] := by
+    (unjudged_of_request (readAbove.trans rfl)) (by simp [xs])
+  have timed : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At (r.clock l now) [ev] := by
     intro e member t time
-    rw [List.mem_singleton.mp member, show r.time ev = none from untimed] at time
+    rw [List.mem_singleton.mp member, show (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).time ev = none from untimed] at time
     cases time
-  exact ⟨[ev], ⟨⟨c, e4, e6, r4, r6, _, reached⟩, htail.snoc (ipEvQuiet_of_evolved_preservesSix sendEv_preservesSix)⟩, timed,
+  exact ⟨[ev], ⟨⟨c, e4, e6, r4, r6, _, reached⟩, htail.snoc (ipEvQuiet_of_evolved_preservesSix sendEv_preservesSix)⟩, by
+      simp [ipOffTurn, offTurn_of_asked (c₀ := c₀) (ev := ev)
+        (.inr ⟨RfcFormIpReading.ipRequestOf rq, by rw [show ipNativeRoutedAbove c₀ ev = _ from readAbove]; exact List.mem_singleton_self _⟩)],
+    ipOwnClock_at timed,
     fun _ => atSt.onTime_from reached timed rfl⟩
 
 /-- A selected IPv6 header that is refused below records its exact request,
@@ -120,16 +127,16 @@ theorem IpNativeUnifiedAt.headerRefusal_v6
     (destination : rq.destination = .V6 da)
     (header : Host.header_for (ipMem im) s.host rq = ok (.Now hd))
     (f : SendRefusal) (selectedLink : Bool) :
-    let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
+    let r := ipOwnClockRfc c₀ e4₀ g4 g6 six₀
     ∃ g, headerRefusal (ipLayer im) s hd.len selectedLink f = ok g ∧
       sendRefusalOf g = sendRefusalOf f ∧
       ∀ now : U64, ∃ es,
         IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s (l ++ es)
           (h ++ [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never g)]) ∧
         r.At (r.clock l now) es ∧ ∀ t, r.clock l now ≤ t → OnTime r l es t t := by
-  obtain ⟨g, refused, reason, rest⟩ := atSt.headerRefusal_v6_quiet .refl destination header f selectedLink
+  obtain ⟨g, refused, reason, rest⟩ := atSt.headerRefusal_v6_quiet (apart := True) .refl destination header f selectedLink
   refine ⟨g, refused, reason, fun now => ?_⟩
-  obtain ⟨es, hrel, timed, onTime⟩ := rest now
+  obtain ⟨es, hrel, -, timed, onTime⟩ := rest now
   exact ⟨es, hrel.1, timed, onTime⟩
 
 #print axioms IpNativeUnifiedAt.headerRefusal_v6_quiet

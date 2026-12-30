@@ -25,10 +25,11 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
   {ip next : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
 
 /-- Every field the choice of a route or a source reads, but the clock, is after a call what it was
-before, and so is what the link reported of the IPv6 addresses. -/
+before, and so are what the link reported of the IPv6 addresses and the limits on a payload. -/
 structure KeepsRouting (before after : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop
     extends SameRouting after { before with now := after.now } where
   six : after.six = before.six
+  payload : after.payload_max = before.payload_max
 
 /-- What the reading of IP has of the routing: the addresses, the routes and the Redirect in force, with
 the router in whose place it stands. -/
@@ -37,7 +38,11 @@ def routing (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :=
     (host.routes6, host.routes6_len, host.default6), host.six, redirOf host,
     host.redirect4_router)
 
-local macro "same_routing" : tactic => `(tactic| exact ⟨by constructor <;> rfl, rfl⟩)
+/-- The same routing has the same Redirect in force. -/
+theorem redirOf_of_routing {host after : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (same : routing after = routing host) :
+    redirOf after = redirOf host := congrArg (·.2.2.2.2.2.2.1) same
+
+local macro "same_routing" : tactic => `(tactic| exact ⟨by constructor <;> rfl, rfl, rfl⟩)
 
 namespace KeepsRouting
 
@@ -65,6 +70,7 @@ theorem trans (first : KeepsRouting a b) (second : KeepsRouting b c) : KeepsRout
   redirect4_router := second.redirect4_router.trans first.redirect4_router
   networks := second.networks.trans first.networks
   six := second.six.trans first.six
+  payload := second.payload.trans first.payload
 
 /-- What the reading of IP has of the routing is as it was. -/
 theorem routing (same : KeepsRouting a b) : IpLayerTop.routing b = IpLayerTop.routing a := by
@@ -82,7 +88,8 @@ theorem of_owed {x : Result (Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)}
 
 end KeepsRouting
 
-private theorem set_now_keeps (ran : Host.set_now mem host now = ok after) : KeepsRouting host after := by
+/-- The clock moved, and the cached routes whose time is over forgotten, keep the routing. -/
+theorem set_now_keeps_routing (ran : Host.set_now mem host now = ok after) : KeepsRouting host after := by
   rw [set_now_route_cache_eq] at ran
   cases Library.ok_inj ran
   same_routing
@@ -222,7 +229,7 @@ theorem prepare_keeps_routing {owed : Option (fictionet_core.layer.Header (ficti
   obtain ⟨ended, expire, run⟩ := Library.bind_ok_inv run
   have moves : KeepsRouting ip.host moved := by
     split at move
-    · exact .trans (by same_routing) (set_now_keeps move)
+    · exact .trans (by same_routing) (set_now_keeps_routing move)
     · cases Library.ok_inj move; same_routing
   have ticks : KeepsRouting ip.host settled := by
     refine (moves.trans (path_mtu_clock_keeps_routing clock)).trans ?_

@@ -1,11 +1,11 @@
 import IpLayer.Lemmas.NativeReportRoom
 import IpLayer.Top.Join.HostParts
-import FictionetLayerIp.Groups.v4_ICMP
+import FictionetLayerIp.Groups.v4_send
 import FictionetLayerIp.Groups.v6_refused
 
 /-! # What sends an ICMP message and leaves the IPv4 error rate limit
 
-`v4::send`, `v6::send`, `v6::report` and `v6::refused` (`crates/layers/ip/src/v4.rs`, `v6.rs`)
+`v4::reply_to`, `v4::send`, `v6::send`, `v6::report` and `v6::refused` (`crates/layers/ip/src/v4.rs`, `v6.rs`)
 write the ICMPv6 error rate limit, the queue of ICMP messages owed and its identification counters.
 Checking for room can advance the host clock. Only `v4::report` counts in `limit4`. -/
 
@@ -17,12 +17,20 @@ namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
+theorem v4_reply_to_same_limit4 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (e : U32 × U32) (hop : fictionet_core.addresses.Address)
+    (m : fictionet_proto_ip.icmp.Message) (d : Slice U8) :
+    v4.reply_to mem h e hop m d =
+      Std.bind (v4.reply_to mem h e hop m d) (fun r => ok (withOwedSameLimit4 h r)) := by
+  unfold v4.reply_to
+  frame_steps
+
 theorem v4_send_same_limit4 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (e : U32 × U32)
     (m : fictionet_proto_ip.icmp.Message) (d : Slice U8) :
     v4.send mem h e m d = Std.bind (v4.send mem h e m d) (fun r => ok (withOwedSameLimit4 h r)) := by
   unfold v4.send
-  frame_steps
+  frame_steps closing (v4_reply_to_same_limit4 _ _ _ _ _ _)
 
 theorem v6_send_same_limit4 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (e : U128 × U128)

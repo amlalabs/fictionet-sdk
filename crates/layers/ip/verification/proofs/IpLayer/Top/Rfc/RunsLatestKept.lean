@@ -236,7 +236,10 @@ theorem runs_reasm_first_le_latest (H : Whole.Hosts) (ch : Whole.Choices) :
       intro kr hm; rw [hstep] at hm; exact le_trans (ih kr hm) hle_prev
     | setReassemblyTimeout _ _ =>
       intro kr hm; rw [FictionetSpec.Ip.Host.Whole.step_setReassemblyTimeout hstep] at hm; exact le_trans (ih kr hm) hle_prev
-    | linkUnreachable _ _ | advice _ _ | linkFailure _ | raise _ _ _ | forget _ _ =>
+    | linkUnreachable _ _ =>
+      obtain ⟨-, _, -, hq1⟩ := hstep
+      intro kr hm; rw [hq1] at hm; exact le_trans (ih kr hm) hle_prev
+    | advice _ _ | linkFailure _ | raise _ _ _ | forget _ _ =>
       obtain ⟨_, _, hq1⟩ := hstep
       intro kr hm; rw [hq1] at hm; exact le_trans (ih kr hm) hle_prev
     | pathTooBig _ _ =>

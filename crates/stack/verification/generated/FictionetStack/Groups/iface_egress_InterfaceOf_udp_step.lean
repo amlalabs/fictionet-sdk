@@ -14,6 +14,7 @@ public import FictionetStack.Groups.iface_InterfaceOf
 public import FictionetStack.Groups.tx_UdpEthStep
 public import FictionetStack.Groups.tx_Stack_prepare_udp_eth
 public import FictionetStack.Groups.tx_UdpIpStep
+public import FictionetStack.Groups.iface_egress_InterfaceOf_turn_back_udp
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -107,6 +108,14 @@ def iface.egress.InterfaceOf.udp_step
         ok (iface.Went.Sent, { self with stack := s1 }, device1, socket_set1)
       else
         ok (iface.Went.Full, { self with stack := s1 }, device1, socket_set1)
+    | tx.UdpIpStep.Local plan =>
+      let (w, self1, socket_set1) ←
+        iface.egress.InterfaceOf.turn_back_udp
+          fictionet_layer_linkmemoryMemoryInst
+          fictionet_layer_ipmemoryMemoryInst socketsTcpMemoryInst
+          socketsUdpMemoryInst { self with stack := s }
+          { socket_set with udp := { socket_set.udp with udp := u } } plan
+      ok (w, self1, device, socket_set1)
   else
     let (ues, s, u) ←
       tx.Stack.prepare_udp_eth fictionet_layer_linkmemoryMemoryInst
@@ -133,5 +142,13 @@ def iface.egress.InterfaceOf.udp_step
         ok (iface.Went.Sent, { self with stack := s1 }, device1, socket_set1)
       else
         ok (iface.Went.Full, { self with stack := s1 }, device1, socket_set1)
+    | tx.UdpEthStep.Local plan =>
+      let (w, self1, socket_set1) ←
+        iface.egress.InterfaceOf.turn_back_udp
+          fictionet_layer_linkmemoryMemoryInst
+          fictionet_layer_ipmemoryMemoryInst socketsTcpMemoryInst
+          socketsUdpMemoryInst { self with stack := s }
+          { socket_set with udp := { socket_set.udp with udp := u } } plan
+      ok (w, self1, device, socket_set1)
 
 end fictionet_stack

@@ -29,24 +29,18 @@ structure IpCalledInTime (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g
     (ctor : Whole.State → Prop) (s : StackDriven.IpState im) (l es : List IpNativeRoutedEv) (h : List IpEv)
     (t : Nat) : Prop where
   rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s (l ++ es) h
-  «at» : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At t es
-  onTime : OnTime (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) l es t t
+  «at» : (ipOwnClockRfc c₀ e4₀ g4 g6 six₀).At t es
+  onTime : OnTime (ipOwnClockRfc c₀ e4₀ g4 g6 six₀) l es t t
 
 /-- Events that lead from one state of IP to another at `t` miss no deadline. -/
 theorem IpNativeUnifiedRel.calledInTime {s s' : StackDriven.IpState im} {es : List IpNativeRoutedEv}
     {h' : List IpEv} {t : Nat} (before : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h)
     (after : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es) h')
     (at_ : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At t es) : IpCalledInTime c₀ e4₀ g4 g6 six₀ ctor s' l es h' t := by
-  refine ⟨after, at_, ?_⟩
+  refine ⟨after, ipOwnClock_at at_, ?_⟩
   obtain ⟨_, _, _, _, _, _, was⟩ := before
   obtain ⟨_, _, _, _, _, _, is⟩ := after
   exact was.onTime is at_
-
-/-- What such a call logged is on the clock of the calls at `T`. -/
-theorem IpCalledInTime.stamped {s : StackDriven.IpState im} {es : List IpNativeRoutedEv} {T : U64}
-    (called : IpCalledInTime c₀ e4₀ g4 g6 six₀ ctor s l es h ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l T)) :
-    Stamped (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) l T (l ++ es) :=
-  ⟨es, rfl, called.at, called.onTime⟩
 
 /-- One event with no time of its own is at every time. -/
 theorem ipNativeRouted_at_untimed {e : IpNativeRoutedEv} (untimed : ipNativeRoutedTime c₀ e = none) (t : Nat) :
@@ -106,7 +100,7 @@ theorem configure_inTime {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize} {add
     (run : Stack.configure lm.mem im.mem before addrs4 addrs4Len addrs6 addrs6Len routing = ok (answer, out)) :
     ∃ keep4 keep6, IpCalledInTime c₀ e4₀ g4 g6 six₀ ctor out.ip l
       (if answer then (commitEvents before out keep4 keep6).map .evolved else []) h
-      ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l before.last_now) := by
+      ((ipOwnClockRfc c₀ e4₀ g4 g6 six₀).clock l before.last_now) := by
   cases answer with
   | false =>
     cases stack_configure_false_eq run
@@ -116,7 +110,7 @@ theorem configure_inTime {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize} {add
     obtain ⟨_, _, _, _, _, _, at_⟩ := id rel
     refine ⟨keep4, keep6, rel.calledInTime after ?_⟩
     have clock : (clocked before).ip.host.now.val =
-        (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l before.last_now := by
+        (ipOwnClockRfc c₀ e4₀ g4 g6 six₀).clock l before.last_now := by
       rw [clocked_now, at_.now_eq, Machines.callNow_val, Nat.max_comm]; rfl
     rintro e inside t time
     rcases List.mem_cons.mp inside with rfl | inside

@@ -81,7 +81,7 @@ theorem looped_fragment_deliver {im : IpMemory} {U : Type} (upper : Upper U) (s 
 
 /-- What `poll_ingress_single` leaves: IP waits, and nothing else does. -/
 structure WaitsForRest (s : Lo.State) : Prop where
-  clock : s.ifaceState.stack.ip.host.now = 0#u64
+  clock : s.ifaceState.stack.last_now = 0#u64
   waits : s.ifaceState.stack.ip.reasm.earliest ≠ core.num.U64.MAX
   link : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake Lo.link.mem
     s.ifaceState.stack.link = ok core.num.U64.MAX
@@ -152,16 +152,12 @@ theorem looped_fragment_poll {arenas : Lo.link.Arenas} {ipArenas : Lo.ip.Arenas}
     (Machines.callNow next.stack.last_now) .Unicast
   have here := bare_ip_loopback_classify_ipv4 next.stack.ip.host one head (by rw [ready.config]; rfl)
   rw [← fragment.arrive (by rw [from_, dest]; exact here)] at taken
-  obtain ⟨ip, kept, clock, six, waits⟩ : ∃ ip : StackEffect.StackIp Lo.ip,
+  obtain ⟨ip, kept, six, waits⟩ : ∃ ip : StackEffect.StackIp Lo.ip,
       v4.arrive (ipMem Lo.ip) next.stack.ip (Machines.callNow next.stack.last_now) .Unicast
         IpLayerTop.loopedFragment = ok (.Done, ip) ∧
-      ip.host.now = 0#u64 ∧ ip.host.six = next.stack.ip.host.six ∧ ip.reasm.earliest ≠ core.num.U64.MAX := by
+      ip.host.six = next.stack.ip.host.six ∧ ip.reasm.earliest ≠ core.num.U64.MAX := by
     obtain ⟨_, kept, waits⟩ := taken
-    refine ⟨_, kept, ?_, rfl, waits⟩
-    change (if Machines.callNow next.stack.last_now > next.stack.ip.host.now then _ else _) = _
-    rw [quiet.lastNow, quiet.ipHostNow]
-    rw [Machines.callNow_of_lt (by simp [U64.max, U64.numBits])]
-    simp
+    exact ⟨_, kept, rfl, waits⟩
   -- the call returns, so each of its steps is the one that runs
   obtain ⟨answer, out, run⟩ : ∃ (answer : iface.PollIngressSingleResult) (out : Lo.State),
       iface.ingress.InterfaceOf.poll_ingress_single Lo.link.mem Lo.ip.mem Lo.driver Lo.tcp Lo.udp next ⟨0#i64⟩ loopedDevice told =
@@ -209,7 +205,7 @@ theorem looped_fragment_poll {arenas : Lo.link.Arenas} {ipArenas : Lo.ip.Arenas}
       unfold sockets.upper.SocketSet.finish_egress_poll at finish
       simp only [idle.tcpFacade.1, idle.tcpFacade.2, Bool.false_eq_true, ↓reduceIte, Std.bind_ok, Std.uncurry_apply_pair] at finish
       obtain ⟨-, rfl⟩ := Library.ok_pair_inj finish
-      refine ⟨clock, waits, ?_, ?_, idle.udpCount⟩
+      refine ⟨quiet.lastNow, waits, ?_, ?_, idle.udpCount⟩
       · exact LinkLayerTop.wake_never Lo.link.mem quiet.linkOwedLen quiet.linkOwedUpLen quiet.linkDueField quiet.linkArpDue
           (by rw [quiet.linkNow]; decide)
       · exact { idle.tcpIdle with }

@@ -22,6 +22,13 @@ def NoUnitAbove (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) : Prop :=
   (∀ asked octets, (.above (.unit asked octets) : Ev Bl Ab Rq Ur Rd Rf Q A N) ∉ h) ∧
     ∀ asked, (.above (.request asked) : Ev Bl Ab Rq Ur Rd Rf Q A N) ∉ h
 
+/-- What came from above asked for a unit to `asked`: the unit itself, or only the question for its header. -/
+def RequestIn (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) (asked : Rq) : Prop :=
+  (∃ octets, .above (.unit asked octets) ∈ h) ∨ .above (.request asked) ∈ h
+
+theorem NoUnitAbove.not_asked {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} (none_ : NoUnitAbove h) {asked : Rq} : ¬ RequestIn h asked :=
+  fun is => is.elim (fun ⟨_, here⟩ => none_.1 _ _ here) (none_.2 _)
+
 theorem NoUnitAbove.nil : NoUnitAbove ([] : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) :=
   ⟨(fun _ _ no => nomatch no), fun _ no => nomatch no⟩
 
@@ -29,6 +36,12 @@ theorem NoUnitAbove.append {a b : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} (first : No
     NoUnitAbove (a ++ b) :=
   ⟨fun asked octets here => (List.mem_append.mp here).elim (first.1 asked octets) (next.1 asked octets),
     fun asked here => (List.mem_append.mp here).elim (first.2 asked) (next.2 asked)⟩
+
+/-- Nor with the lessons taken out. -/
+theorem NoUnitAbove.unlesson {ci : Q → Bool} {ai : A → Bool} {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} (none_ : NoUnitAbove h) :
+    NoUnitAbove (unlesson ci ai h) :=
+  ⟨fun asked octets here => none_.1 asked octets (List.mem_of_mem_filter here),
+    fun asked here => none_.2 asked (List.mem_of_mem_filter here)⟩
 
 /-- So no unit is among those written from above. -/
 theorem NoUnitAbove.written {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} (none_ : NoUnitAbove h) :

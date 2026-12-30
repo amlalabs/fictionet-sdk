@@ -27,14 +27,26 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile}
 
+/-- The device does not bring every packet back, so the host takes in itself what it sends to itself. -/
+def PublicModel.Apart (m : PublicModel p) : Prop := ¬ (m.base.medium = .Ip ∧ m.base.ipCfg.loopback = true)
+
 /-- IP at its relation, tracking that every IP event appended after `m.ipLog` is quiet. -/
 def PublicIpRel (m : PublicModel p) (ip : StackDriven.IpState p.ip) (l : List IpNativeRoutedEv)
     (h : List IpEv) : Prop :=
-  IpQuietFrom (IpNativeUnifiedRel m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart) m.ipLog ip l h
+  IpQuietFrom m.Apart (IpNativeUnifiedRel m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart) m.ipLog ip l h
 
 /-- The same, where the log has sent no owed message since `m`. -/
 abbrev PublicIpKept (m : PublicModel p) : StackDriven.IpState p.ip → List IpNativeRoutedEv → List IpEv → Prop :=
-  IpOwedSent (PublicIpRel m) (ipOwedOutputs m.ipLog)
+  IpOwedSent (PublicIpRel m) (ipOffTurn m.ipLog)
+
+/-- The same, where a datagram may have been refused inside the host. Nothing was set. -/
+def PublicIpStayed (m : PublicModel p) : StackDriven.IpState p.ip → List IpNativeRoutedEv → List IpEv → Prop :=
+  IpOwedSent (RelTailFrom IpEvSetsNothing (IpNativeUnifiedRel m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart) m.ipLog)
+    (ipOffTurn m.ipLog)
+
+theorem PublicIpKept.stayed {m : PublicModel p} {ip : StackDriven.IpState p.ip} {l : List IpNativeRoutedEv} {h : List IpEv}
+    (kept : PublicIpKept m ip l h) : PublicIpStayed m ip l h :=
+  ⟨⟨kept.1.1, fun from_ e inside => (kept.1.2 from_ e inside).1⟩, kept.2⟩
 
 /-- UDP's run went on from that of `m`, and the settings written since have the payload sizes of the interface's MTU. -/
 def UdpRunOn (m : PublicModel p) (next : PublicSourceHistory) : Prop :=
@@ -120,7 +132,7 @@ def publicUdpPollApi (p : PublicProfile) :
 
 /-- What the composition asks of IP: the admitted-clock laws it has. -/
 def PublicIpSpec (p : PublicProfile) : Prop := ∀ m : PublicModel p,
-  IpAdmittedClockSpec p.ip m.ipRules RfcFormIpReading.ipReading
+  IpAdmittedClockSpec p.ip m.ipClockRules RfcFormIpReading.ipReading
     RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp (PublicIpRel m)
     (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized true (some (linkSixNoticeMtuOk m.base.mtu))
 
@@ -150,14 +162,10 @@ abbrev TcpHears (heard : Prop) (record : fictionet_interface_datagrams.Up
     (fictionet_interface_datagrams.Datagram (Slice U8)) (fictionet_interface_datagrams.Errored (Slice U8))) : Prop :=
   ipUpRouted.protocol record = ok fictionet_layer_tcp.PROTOCOL → heard
 
-/-- The four layers of the joined state `s`, from the model `m` and the TCP host `host` where the step began,
-with what passed between them since, and the events of Link, IP and TCP on the clock `T`. No step that joins the
-transports calls IP's `prepare`, so IP is the one with no packet of its own, and its log sends no owed message. `clock` is what the step has of IP's clock and
-route cache, and of what passed at IP: the ceiling for an arrival or a lower step, the fresh cache for a turn. TCP got a
-record only where `heard`, and where the step only `takes` a frame Link gave places away as `LinkPlaced` says. `H` is what passed below Link and above TCP and UDP. -/
-def PublicJoinedSince (m : PublicModel p) (host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O) (T : U64)
-    (clock : StackDriven.IpState p.ip → List IpEv → Prop)
-    (heard takes : Prop) (s : Joined p.link p.ip p.TM p.UM p.B p.G p.C p.O p.U p.P p.Rows p.Addr)
+/-- The four layers of the joined state `s` since a step began, where Link is as `links` says and IP as `ips` says. -/
+def PublicJoinedAs (links : p.link.State → List PollLinkEv → Prop) (ips : StackDriven.IpState p.ip → List IpEv → Prop)
+    (m : PublicModel p) (host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O) (T : U64)
+    (heard : Prop) (s : Joined p.link p.ip p.TM p.UM p.B p.G p.C p.O p.U p.P p.Rows p.Addr)
     (H : List (StackEv (fictionet_interface_frames.Wire (Slice U8))
       (fictionet_interface_streams.Notice fictionet_interface_streams.tcp.TcpRowReport
         fictionet_interface_streams.tcp.TcpError)
@@ -170,16 +178,31 @@ def PublicJoinedSince (m : PublicModel p) (host : fictionet_layer_tcp.Tcp p.TM p
     (transportsTakes p.tcp.fictionet_layer_tcpmemoryMemoryInst p.udp.fictionet_layer_udpmemoryMemoryInst)
     (Unlessoned ipLessonCall ipLessonAnswer
       (ChainInv p.link.takes (ipStill p.ip)
-        (PublicLinkSince m T takes)
-        (fun ip h => LayerTimed (PublicIpKept m) m.ipRules T m.ipLog m.ipEvents ip h ∧ clock ip h)))
+        links ips))
     (fun pair h => PairInv ipUpRouted (PublicTcpSince m host T) (PublicUdpSince m) pair h ∧
       FromBelow (TcpHears heard) h) s H
 
+/-- The four layers of the joined state `s`, from the model `m` and the TCP host `host` where the step began,
+with what passed between them since, and the events of Link, IP and TCP on the clock `T`. No step that joins the
+transports calls IP's `prepare`, so IP is the one with no packet of its own, and its log sends no owed message. `clock` is what the
+step has of IP's clock and route cache, and of what passed at IP: the ceiling for an arrival or a lower step, the fresh cache for a
+turn. `links` is what it has of Link. TCP got a record only where `heard`. `H` is what passed below Link and above TCP and UDP. -/
+def PublicJoinedOver (links : p.link.State → List PollLinkEv → Prop) (m : PublicModel p)
+    (host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O) (T : U64) (clock : StackDriven.IpState p.ip → List IpEv → Prop) :=
+  PublicJoinedAs links (fun ip h => LayerTimed (PublicIpKept m) m.ipClockRules T m.ipLog m.ipEvents ip h ∧ clock ip h) m host T
+
+/-- The same where Link is as since the step began. Where the step only `takes` a frame, Link gave places away as `LinkPlaced`
+says. -/
+abbrev PublicJoinedSince (m : PublicModel p) (host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O) (T : U64)
+    (clock : StackDriven.IpState p.ip → List IpEv → Prop) (heard takes : Prop) :=
+  PublicJoinedOver (PublicLinkSince m T takes) m host T clock heard
+
 /-- UDP keeps the payload sizes it had where the step began. -/
-theorem PublicJoinedSince.sizes {m : PublicModel p} {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O} {T : U64}
+theorem PublicJoinedOver.sizes {links : p.link.State → List PollLinkEv → Prop} {m : PublicModel p}
+    {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O} {T : U64}
     {clock : StackDriven.IpState p.ip → List IpEv → Prop}
-    {heard takes : Prop} {s : Joined p.link p.ip p.TM p.UM p.B p.G p.C p.O p.U p.P p.Rows p.Addr} {H}
-    (joined : PublicJoinedSince m host T clock heard takes s H) {state : p.State} (at_ : PublicPollAt p state m)
+    {heard : Prop} {s : Joined p.link p.ip p.TM p.UM p.B p.G p.C p.O p.U p.P p.Rows p.Addr} {H}
+    (joined : PublicJoinedOver links m host T clock heard s H) {state : p.State} (at_ : PublicPollAt p state m)
     (was : PayloadsAt m.base.mtu.val (udpSizes state.sockets.udp.udp)) :
     PayloadsAt m.base.mtu.val (udpSizes s.upper.second) := by
   obtain ⟨_, _, _, ⟨⟨_, _, _, ⟨⟨_, _, _, _, _, _, _, since⟩, _⟩, _⟩, _⟩, _⟩ := joined

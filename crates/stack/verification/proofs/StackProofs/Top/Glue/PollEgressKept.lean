@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.InsideSettled
 import StackProofs.Top.Glue.PollEgressPhase
 import StackProofs.Top.Glue.PollTcpTurn
 import StackProofs.Top.Glue.PollTurnDispatch
@@ -5,8 +6,8 @@ import StackProofs.Top.Glue.PollUdpTurn
 
 /-! # What each step of an egress loop keeps, the loop keeps
 
-The one walk of the loop for a fact about its states. `Here` holds between any two steps, `Turn` besides
-where a transport may go next: after a drain of Link and IP that goes on, and after a transport's step. -/
+The one walk of the loop for a fact about its states. `Here` holds between any two steps, `Below` where Link and IP send,
+and `Turn` where a transport may go next: after a drain of Link and IP that goes on, and after a transport's step. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open _root_.Ip.Calls (IpMemory)
@@ -27,19 +28,19 @@ local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
 
 /-- `Here` and `Turn` hold after each native step of an egress loop when they hold before it. -/
 structure EgressKept (driver : device.Device D) (now : time.Instant) (tcp : sockets.TcpMemory TM TE B G C O)
-    (udp : sockets.UdpMemory UM UE U P Rows Addr) (isIp : Bool) (Here Turn : State → Prop) : Prop where
-  lower : ∀ {s : State} {went stack dev}, Here s →
+    (udp : sockets.UdpMemory UM UE U P Rows Addr) (isIp : Bool) (Here Below Turn : State → Prop) : Prop where
+  lower : ∀ {s : State} {went stack dev}, Below s →
     iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s.ifaceState.stack now s.dev = ok (went, stack, dev) →
-    Here ⟨{ s.ifaceState with stack }, dev, s.sockets⟩
+    Below ⟨{ s.ifaceState with stack }, dev, s.sockets⟩
   /-- After a drain that goes on, with whatever UDP was handed since. -/
-  drained : ∀ {s : State} {stack dev marked changed} {set : Socks}, Here s →
+  drained : ∀ {s : State} {stack dev marked changed} {set : Socks}, Below s →
     LowerDrain driver now s.ifaceState.stack s.dev marked stack dev true changed →
-    Here ⟨{ s.ifaceState with stack }, dev, set⟩ → Turn ⟨{ s.ifaceState with stack }, dev, set⟩
-  /-- The end of the reassemblies past their deadline, where a drain stops at a full device. -/
-  expire : ∀ {s : State} {ip}, Here s →
-    fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem im) s.ifaceState.stack.ip s.ifaceState.stack.last_now = ok ip →
-    Here { s with ifaceState := { s.ifaceState with stack := { s.ifaceState.stack with ip } } }
-  here : ∀ {s}, Turn s → Here s
+    InsideSettled stack → Here ⟨{ s.ifaceState with stack }, dev, set⟩ → Turn ⟨{ s.ifaceState with stack }, dev, set⟩
+  /-- What IP owes the host itself, at the head of a phase. -/
+  settles : ∀ {s settled : State}, Here s → PhaseSettles tcp udp s settled → Below settled
+  here : ∀ {s}, Below s → Here s
+  settled : ∀ {s}, Below s → InsideSettled s.ifaceState.stack
+  below : ∀ {s}, Turn s → Below s
   tcpStep : ∀ {s out : State} {went}, Turn s →
     iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp s.ifaceState now s.dev s.sockets = ok (went, out.toTuple) →
       Turn out
@@ -58,14 +59,14 @@ structure EgressKept (driver : device.Device D) (now : time.Instant) (tcp : sock
 
 namespace EgressKept
 
-variable {Here Turn : EgressState lm im D TM UM TE UE B G C O U P Rows Addr → Prop}
-  (kept : EgressKept driver now tcp udp isIp Here Turn)
+variable {Here Below Turn : EgressState lm im D TM UM TE UE B G C O U P Rows Addr → Prop}
+  (kept : EgressKept driver now tcp udp isIp Here Below Turn)
 
 include kept
 
 private theorem drain {face : ifaceOn! lm im} {set : Socks} {a b : stackOn! lm im} {x y : D}
     {marked continues changed : Bool} (run : LowerDrain driver now a x marked b y continues changed) :
-    Here ⟨{ face with stack := a }, x, set⟩ → Here ⟨{ face with stack := b }, y, set⟩ := by
+    Below ⟨{ face with stack := a }, x, set⟩ → Below ⟨{ face with stack := b }, y, set⟩ := by
   induction run with
   | idle step | retry step | blocked step => exact fun at_ => kept.lower at_ step
   | sent step _ ih => exact fun at_ => ih (kept.lower at_ step)
@@ -176,17 +177,17 @@ private theorem round {s : State} {prior : Bool} {went : EgressAdvance State} (a
     simp only [uncurry_apply_pair] at run
     cases went with
     | Sent => cases Library.ok_inj run; exact after
-    | Full | Nothing => cases Library.ok_inj run; exact kept.here after
+    | Full | Nothing => cases Library.ok_inj run; exact kept.here (kept.below after)
     | Retry =>
       obtain ⟨⟨lower, stack, dev'⟩, step, run⟩ := Library.bind_ok_inv run
-      have low := kept.lower (kept.here after) step
+      have low := kept.lower (kept.below after) step
       simp only [uncurry_apply_pair] at run
       cases lower with
-      | Retry | Nothing => cases Library.ok_inj run; exact low
+      | Retry | Nothing => cases Library.ok_inj run; exact kept.here low
       | Full =>
         obtain ⟨_, pulled, run⟩ := Library.bind_ok_inv run
         cases Library.ok_inj run
-        exact kept.retry_pull low pulled
+        exact kept.retry_pull (kept.here low) pulled
       | Sent =>
         obtain ⟨⟨continues, face', dev'', _⟩, drained, run⟩ := Library.bind_ok_inv run
         have native := lower_drain_to_run drained
@@ -194,11 +195,12 @@ private theorem round {s : State} {prior : Bool} {went : EgressAdvance State} (a
           ⟨face'.stack, congrArg (fun r => r.2.1) (Library.ok_inj ((lower_drain_of_run native).symm.trans drained))⟩
         simp only [uncurry_apply_pair] at run
         obtain ⟨_, pulled, run⟩ := Library.bind_ok_inv run
-        have done := kept.retry_pull (s := ⟨_, dev'', set⟩) (kept.drain (face := face) native low) pulled
+        have below := kept.drain (face := face) native low
+        have done := kept.retry_pull (s := ⟨_, dev'', set⟩) (kept.here below) pulled
         cases continues with
         | false => cases Library.ok_inj run; exact done
-        | true => cases Library.ok_inj run; exact kept.drained low native done
-  · cases Library.ok_inj run; exact kept.here clocked
+        | true => cases Library.ok_inj run; exact kept.drained low native (kept.settled below) done
+  · cases Library.ok_inj run; exact kept.here (kept.below clocked)
 
 private theorem phase {s out : State} {before changed resume : Bool} (at_ : Here s)
     (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle s before out changed resume) : Here out := by
@@ -207,13 +209,16 @@ private theorem phase {s out : State} {before changed resume : Bool} (at_ : Here
     induction run with
     | stop ran => exact fun at_ => kept.round at_ ran
     | next ran _ ih => exact fun at_ => ih (kept.round at_ ran)
-  refine run.keeps kept.ends fun run => ?_
+  refine run.keeps kept.ends fun {settled _ _ _} settles run => ?_
+  have at_ := kept.settles at_ settles
   cases run with
-  | full lower ended => exact kept.expire (kept.drain (face := s.ifaceState) lower at_) ended
-  | ready lower turns => exact rounds turns (kept.drained at_ lower (kept.drain (face := s.ifaceState) lower at_))
+  | full lower => exact kept.here (kept.drain (face := settled.ifaceState) lower at_)
+  | ready lower turns =>
+    have below := kept.drain (face := settled.ifaceState) lower at_
+    exact rounds turns (kept.drained at_ lower (kept.settled below) (kept.here below))
 
 /-- **The whole egress loop**, with the drain it starts with and the phases it resumes. -/
-theorem loop {s out : State} {before changed : Bool} (at_ : Here s)
+theorem loop {s out : State} {before changed : Bool} (at_ : Here s.begun)
     (run : EgressLoopRun driver now tcp udp isIp udpEmpty s out before changed) : Here out :=
   run.keeps (Rel := fun a b => Here a → Here b) (fun first rest at_ => rest (first at_))
     (fun pulled at_ => kept.pullPhase at_ pulled) (fun ran at_ => kept.phase at_ ran) at_

@@ -7,6 +7,7 @@ fictionet_layer_ip.Host.addresses4
 fictionet_layer_ip.Host.addresses6
 fictionet_layer_ip.Host.clear_routes4
 fictionet_layer_ip.Host.clear_routes6
+fictionet_layer_ip.Host.emit_icmp_at
 fictionet_layer_ip.Host.has_group4
 fictionet_layer_ip.Host.has_group6
 fictionet_layer_ip.Host.holds4

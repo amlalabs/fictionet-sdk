@@ -252,6 +252,7 @@ fn udp_to_ipv6_on_a_link_without_ipv6_asks_ip_first() {
     let mut udp = udp(&fused);
     udp_send(&mut udp, now, Address::v6(ME6), Address::v6(YOU6), 52);
     let got = match fused.prepare_udp_ip(&mut udp) {
+        UdpIpStep::Local(_) => panic!("nothing here goes to the host itself"),
         UdpIpStep::Emit(_) => Class::Now,
         // A unit that did not go: UDP was told it waits (`Later`), or it
         // keeps the refusal (`Never`).
@@ -276,6 +277,7 @@ fn tcp_to_ipv6_on_a_link_without_ipv6_asks_ip_first() {
     let mut fused = bare_without_ipv6();
     let mut tcp = tcp_opening(now, Address::v6(ME6), Address::v6(YOU6));
     let got = match fused.prepare_tcp_ip(&mut tcp) {
+        TcpIpStep::Local(_) => panic!("nothing here goes to the host itself"),
         TcpIpStep::Emit(_) => Class::Now,
         // A segment that did not go: IP was asked to start what lets it go
         // (`Later`: IP's `want`), or TCP took the refusal (`Never`).

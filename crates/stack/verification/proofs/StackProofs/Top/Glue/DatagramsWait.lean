@@ -1,3 +1,6 @@
+import IpLayer.Top.HeaderReady
+import IpLayer.Top.HeaderReplay6
+import StackProofs.Top.Glue.DatagramLeaves
 import StackProofs.Top.Glue.DatagramPathWaits6
 import StackProofs.Top.Glue.DatagramTakenWait4
 import StackProofs.Top.Glue.DatagramsOffered
@@ -51,6 +54,7 @@ structure DatagramPathWaits {im : IpMemory} (a : stackOn! lm im) (t : U64) (sour
   held4 : DatagramWaits a t source destination tos
   taken4 : DatagramTakenWaits4 a t source destination tos
   six : DatagramDelays6 a t source destination
+  leaves : DatagramLeaves a source destination
   /-- What goes to every station on the link waits for nothing. -/
   not_limited : destination ≠ .V4 (core.num.U32.to_be_bytes core.num.U32.MAX)
 
@@ -90,6 +94,7 @@ theorem DatagramPathWaits.untold {t : U64} {source destination tos}
   { held4 := waits.held4.untold untold
     taken4 := fun _ _ from_ to_ named => (waits.taken4 _ _ from_ to_ named).untold untold
     six := fun _ _ from_ to_ named => (waits.six _ _ from_ to_ named).untold untold
+    leaves := waits.leaves.untold untold
     not_limited := waits.not_limited }
 
 theorem DatagramWaitsNow.untold {t : U64} {source destination tos} (waits : DatagramWaitsNow a t source destination tos)
@@ -127,18 +132,37 @@ private theorem emit_udp_eth_host {s after : stackOn! p.link p.ip} {u u' : ficti
     · cases Library.ok_inj ran; exact .inr ⟨s.last_now, _, _, emit⟩
   · cases Library.ok_inj ran; exact .inl rfl
 
-/-- **One step of UDP**, where Link and IP have nothing more to send. -/
+/-- UDP writes the datagram it has ready. -/
+private theorem wrote_kept {host last header at_ now room out} {u : fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr}
+    (offered : (udpLayer udpMem).prepare u at_ = ok (some header, host))
+    (wrote : (udpLayer udpMem).emit host now room = ok (last, out)) : SendsKept udpMem u last :=
+  (prepare_kept (udpRowsOkOfLawful p.storage.udpLayer.rows) offered).trans (emit_kept (now := now)
+    (UdpLayerRfc.Lawful.of_chain p.storage.udpLayer.metas) (UdpLayerRfc.Lawful.of_chain p.storage.udpLayer.payload)
+    (udpRowsOkOfLawful p.storage.udpLayer.rows) wrote)
+
+/-- A datagram that stays inside is written: what was put off waits. -/
+theorem DatagramsWait.wrote {s : p.State} (waits : DatagramsWait p s.ifaceState.stack s.sockets)
+    {header host room last out}
+    (offered : (udpLayer udpMem).prepare s.sockets.udp.udp s.ifaceState.stack.last_now = ok (some header, host))
+    (wrote : (udpLayer udpMem).emit host s.ifaceState.stack.last_now room = ok (last, out)) :
+    DatagramsWait p s.ifaceState.stack { s.sockets with udp := { s.sockets.udp with udp := last } } := fun t =>
+  (waits t).kept rfl (wrote_kept offered wrote)
+
+/-- **One step of UDP**, where Link and IP have nothing more to send and the datagram does not stay inside. -/
 theorem DatagramsWait.udp_step {s after : p.State} {isIp : Bool} {now : time.Instant} {went : iface.Went}
     (here : PublicTurnState p isIp s) (none_ : LinkLayerForm.NoneDue s.ifaceState.stack.link s.ifaceState.stack.last_now)
     (routes : IpRoutesNow s.ifaceState.stack) (waits : DatagramsWait p s.ifaceState.stack s.sockets)
     (ran : iface.egress.InterfaceOf.udp_step isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
-      ok (went, after.toTuple)) : DatagramsWait p after.ifaceState.stack after.sockets := by
+      ok (went, after.toTuple))
+    (away : ¬(went = .Sent ∧ StackEffect.Iface.UdpStayed p.tcp p.udp s.ifaceState s.sockets .Sent after.ifaceState after.sockets)) :
+    DatagramsWait p after.ifaceState.stack after.sockets := by
   intro t
   obtain ⟨m, there, turn⟩ := here
   have metas := UdpLayerRfc.Lawful.of_chain p.storage.udpLayer.metas
   have payloads := UdpLayerRfc.Lawful.of_chain p.storage.udpLayer.payload
   have laws := udpRowsOkOfLawful p.storage.udpLayer.rows
-  have untold : Untold s.ifaceState.stack after.ifaceState.stack := .udp_step there.lower.ready ran
+  have untold : Untold s.ifaceState.stack after.ifaceState.stack :=
+    (Untold.udp_step there.lower.ready ran).resolve_right away
   have later : DatagramsPutOff p t.val (DatagramWaitsNow after.ifaceState.stack t) s.sockets.udp :=
     (waits t).weaker fun _ _ _ waits => waits.untold untold
   have timed := (waits t).timed
@@ -157,9 +181,9 @@ theorem DatagramsWait.udp_step {s after : p.State} {isIp : Bool} {now : time.Ins
       (wrote : after.sockets.udp.udp = host ∨ ∃ now room out,
         (udpLayer udpMem).emit host now room = ok (after.sockets.udp.udp, out)) :
       SendsKept udpMem s.sockets.udp.udp after.sockets.udp.udp := by
-    rcases wrote with same | ⟨tick, _, _, emit⟩
+    rcases wrote with same | ⟨_, _, _, emit⟩
     · exact same ▸ prepared prepare
-    · exact (prepared prepare).trans (emit_kept (now := tick) metas payloads laws emit)
+    · exact wrote_kept prepare emit
   -- The datagram has to wait for a lookup.
   have put_off {header host token marked last answer ip}
       (prepare : (udpLayer udpMem).prepare s.sockets.udp.udp s.ifaceState.stack.last_now = ok (some header, host))
@@ -179,7 +203,10 @@ theorem DatagramsWait.udp_step {s after : p.State} {isIp : Bool} {now : time.Ins
         header.requested.destination = .V6 (core.num.U128.to_be_bytes to_) → from_ ≠ 0#u128 →
         DatagramDelay6 after.ifaceState.stack s.ifaceState.stack.last_now from_ to_)
       (taken4 : ∀ {from_ to_ tos}, AsksPath4 from_ to_ tos header.requested → from_ ≠ 0#u32 →
-        DatagramTakenWait4 after.ifaceState.stack s.ifaceState.stack.last_now from_ to_ tos) :
+        DatagramTakenWait4 after.ifaceState.stack s.ifaceState.stack.last_now from_ to_ tos)
+      (leaves : tx.Stack.turns_back p.link.mem p.ip.mem s.ifaceState.stack header.requested.destination = ok false ∨
+        (∃ octets, header.requested.destination = .V6 octets) ∧
+          ∀ own : U128, header.requested.source = .V6 (core.num.U128.to_be_bytes own) → UnderTest s.ifaceState.stack own) :
       DatagramsPutOff p t.val (DatagramWaitsNow after.ifaceState.stack t) after.sockets.udp := by
     obtain ⟨some_, source, destination, tos, offers, to_, octet, from4, from6⟩ := there.udp.offers timed prepare
     have put := PutOffOnly.kept later (prepared prepare).putsOffNone
@@ -198,6 +225,8 @@ theorem DatagramsWait.udp_step {s after : p.State} {isIp : Bool} {now : time.Ins
           taken4 := fun a b named goes specified => taken4 (asks4 a b named goes specified) specified
           six := fun a _ named goes specified =>
             waits6 ((from6 a named specified).trans named) (to_.trans goes) specified
+          leaves := LeavesAt.since (start := s.ifaceState.stack) ⟨⟨_, _, _, _, _, _, _, _, turn.ready.lowerAt.ip⟩, routes,
+              to_ ▸ leaves.imp_right (.imp_right fun test a named some_ => test a ((from6 a named some_).trans named))⟩ untold
           not_limited := to_ ▸ waits_not_limited turn.ready.lowerAt carried takes below }⟩
     unfold DatagramsPutOff
     rw [same]
@@ -206,37 +235,62 @@ theorem DatagramsWait.udp_step {s after : p.State} {isIp : Bool} {now : time.Ins
     | some =>
       obtain ⟨kept, still⟩ := waiting_kept metas laws told
       exact PutOffOnly.deferred laws (put.kept kept.putsOffNone) (still offers) holds deferred
+  have ip_later {header host last ip}
+      (prepare : (udpLayer udpMem).prepare s.sockets.udp.udp s.ifaceState.stack.last_now = ok (some header, host))
+      (later : (ipTakes p.ip).LayerInst.header s.ifaceState.stack.ip header.requested = ok (.Later, ip))
+      (deferred : (udpLayer udpMem).deferred host s.ifaceState.stack.last_now = ok last)
+      (same : after.sockets = { s.sockets with udp := { s.sockets.udp with udp := last } }) :=
+    put_off (token := none) prepare later nofun nofun rfl deferred same
+      (fun asks => (PathWaits4.no_hop turn.ready.lowerAt routes asks later (.inl nofun) nofun nofun).untold untold)
+      (fun from_ to_ _ => (DatagramDelay6.of_ip_later turn.ready.lowerAt from_ to_ later).untold untold)
+      (fun asks named => (DatagramTakenWait4.of_ip_later turn.ready.lowerAt asks named later).untold untold)
+      (by
+        obtain ⟨headed, rfl⟩ := IpLayerTop.header_ready.mp later
+        obtain ⟨_, six, _⟩ := IpLayerTop.header_later headed
+        obtain ⟨_, _, _, _, _, _, atSt⟩ := turn.ready.lowerAt.ip
+        exact .inr ⟨⟨_, six⟩, fun own from_ view reads => by
+          simpa only [AddressOctets.u128_from_to] using atSt.inv.routed.header_later_source6 reads from_ six headed⟩)
   cases went with
   | Sent =>
     cases isIp with
     | true =>
-      obtain ⟨_, _, _, _, _, _, _, prepare, -, -, -, emit, -, -, same⟩ := udp_ip_step_sent_operations p.driver p.tcp p.udp ran
+      obtain ⟨_, _, _, _, _, _, _, prepare, -, -, -, emit, -, -, same⟩ :=
+        (udp_ip_step_sent_operations p.driver p.tcp p.udp ran).resolve_left fun stays => away ⟨rfl, stays.1⟩
       exact wrote same (sent prepare (emit_udp_ip_host emit))
     | false =>
       obtain ⟨_, _, _, _, _, _, _, _, _, _, prepare, -, -, -, -, -, emit, -, -, same⟩ :=
-        udp_eth_step_sent_operations p.driver p.tcp p.udp ran
+        (udp_eth_step_sent_operations p.driver p.tcp p.udp ran).resolve_left fun stays => away ⟨rfl, stays.1⟩
       exact wrote same (sent prepare (emit_udp_eth_host emit))
   | Nothing =>
     obtain ⟨-, -, _, prepare, same⟩ := udp_step_nothing_inv ran
     exact wrote same (prepared prepare)
   | Full =>
     cases udp_step_full_operations isIp p.driver p.tcp p.udp ran with
+    | inside stays =>
+      obtain ⟨prepare, -, -, -, back⟩ := stays
+      cases after
+      cases back
+      exact wrote rfl (prepared prepare)
     | bareIp => exact wrote (by assumption) (prepared (by assumption))
     | ethernet => exact wrote (by assumption) (prepared (by assumption))
   | Retry =>
     cases udp_step_retry_operations isIp p.driver p.tcp p.udp ran with
-    | ipWait unit _ _ _ udpOffer ipHeader _ udpDeferred _ _ _ _ socketsWrite =>
-      exact put_off (token := none) udpOffer ipHeader nofun nofun rfl udpDeferred socketsWrite (fun asks =>
-        (PathWaits4.no_hop turn.ready.lowerAt routes asks ipHeader (.inl nofun) nofun nofun).untold untold)
-        (fun from_ to_ _ => (DatagramDelay6.of_ip_later turn.ready.lowerAt from_ to_ ipHeader).untold untold)
-        (fun asks named => (DatagramTakenWait4.of_ip_later turn.ready.lowerAt asks named ipHeader).untold untold)
+    | inside unheaded =>
+      cases after
+      cases unheaded with
+      | waits prepare headed _ _ deferred =>
+        exact ip_later prepare (turn.ready.lowerAt.header_of_local headed) deferred rfl
+      | refused prepare _ _ unsent => exact wrote rfl (refused prepare unsent)
+    | ipWait _ _ _ _ udpOffer ipHeader _ udpDeferred _ _ _ _ socketsWrite =>
+      exact ip_later udpOffer ipHeader udpDeferred socketsWrite
     | ipRefused _ _ _ _ udpOffer _ udpUnsent _ _ _ _ socketsWrite => exact wrote socketsWrite (refused udpOffer udpUnsent)
     | bareDisabled _ _ _ _ _ udpOffer _ _ _ _ _ udpUnsent _ _ _ _ socketsWrite =>
       exact wrote socketsWrite (refused udpOffer udpUnsent)
     | ethLinkRefused _ _ _ _ _ _ _ udpOffer _ _ _ _ _ udpUnsent _ _ _ _ socketsWrite =>
       exact wrote socketsWrite (refused udpOffer udpUnsent)
-    | ethLinkWait _ _ _ _ _ _ _ _ udpOffer ipHeader _ _ linkHeader linkWant resolving waitV6 udpDeferred _ _ _ stateWrite socketsWrite =>
-      refine put_off udpOffer ipHeader nofun (fun | _, rfl => ⟨_, linkHeader⟩) waitV6 udpDeferred socketsWrite ?_ ?_ ?_
+    | ethLinkWait _ _ _ _ _ _ _ _ udpOffer ipHeader _ _ linkHeader linkWant resolving waitV6 udpDeferred _ _ _ stateWrite
+        socketsWrite away =>
+      refine put_off udpOffer ipHeader nofun (fun | _, rfl => ⟨_, linkHeader⟩) waitV6 udpDeferred socketsWrite ?_ ?_ ?_ (.inl away)
       · intro _ _ _ asks
         rw [show after.ifaceState = _ from stateWrite]
         exact .refused there.lower turn.ready.lowerAt none_ routes asks ipHeader linkHeader linkWant resolving ⟨rfl, rfl⟩
@@ -248,8 +302,9 @@ theorem DatagramsWait.udp_step {s after : p.State} {isIp : Bool} {now : time.Ins
         rw [show after.ifaceState = _ from stateWrite]
         exact .of_link_later there.lower turn.ready.lowerAt none_ routes asks named ipHeader linkHeader linkWant resolving
           ⟨rfl, rfl⟩
-    | ethLookupPutOff _ _ _ _ _ _ _ udpOffer ipHeader _ _ linkHeader resolving waitV6 udpDeferred _ _ _ stateWrite _ socketsWrite =>
-      refine put_off udpOffer ipHeader nofun (fun | _, rfl => ⟨_, linkHeader⟩) waitV6 udpDeferred socketsWrite ?_ ?_ ?_
+    | ethLookupPutOff _ _ _ _ _ _ _ udpOffer ipHeader _ _ linkHeader resolving waitV6 udpDeferred _ _ _ stateWrite _ socketsWrite
+        away =>
+      refine put_off udpOffer ipHeader nofun (fun | _, rfl => ⟨_, linkHeader⟩) waitV6 udpDeferred socketsWrite ?_ ?_ ?_ (.inl away)
       · intro _ _ _ _
         rw [show after.ifaceState = _ from stateWrite]
         exact fun _ _ _ _ _ => .inr rfl

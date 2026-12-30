@@ -22,7 +22,7 @@ local notation "Entries" => List (PublicDeviceEntry p.D)
 local notation "DeviceCalls" => List (PublicDeviceCall p.D)
 
 /-- A step of a transport on the interface `state`, with the sockets `set`: its run, the raw calls it
-made, and its one `wrap` beside the frame. -/
+made, and the one call with its packet, beside the frame if there is one. -/
 inductive TransportProduced (now : time.Instant) (calls : List (IpCallAt p.ip)) (dev : p.D) :
     IpStepKind p.TransportTurn → iface.Went → Entries → DeviceCalls → p.D → Prop
   | tcp {isIp : Bool} {state state' : p.Iface} {set set' : p.Sockets} {went : iface.Went} {entries : Entries}
@@ -34,8 +34,8 @@ inductive TransportProduced (now : time.Instant) (calls : List (IpCallAt p.ip)) 
       (made : TurnProduced isIp state.stack state'.stack now calls
         (fun unit => (tcpTakes p.tcp.fictionet_layer_tcpmemoryMemoryInst).LayerInst.prepare set.tcp.host
           state.stack.last_now = ok (some unit, host))
-        (fun lent body => (tcpTakes p.tcp.fictionet_layer_tcpmemoryMemoryInst).LayerInst.emit host
-          state.stack.last_now lent = ok (set'.tcp.host, body)) went device) :
+        ((tcpTakes p.tcp.fictionet_layer_tcpmemoryMemoryInst).LayerInst.emit host state.stack.last_now) set'.tcp.host
+        went device) :
       TransportProduced now calls dev (.tcp ⟨state, set, state', set'⟩) went entries device dev'
   | udp {isIp : Bool} {state state' : p.Iface} {set set' : p.Sockets} {went : iface.Went} {entries : Entries}
       {device : DeviceCalls} {dev' : p.D} {host : fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr}
@@ -46,22 +46,22 @@ inductive TransportProduced (now : time.Instant) (calls : List (IpCallAt p.ip)) 
       (made : TurnProduced isIp state.stack state'.stack now calls
         (fun unit => (udpTakes p.udp.fictionet_layer_udpmemoryMemoryInst).LayerInst.prepare set.udp.udp
           state.stack.last_now = ok (some unit, host))
-        (fun lent body => (udpTakes p.udp.fictionet_layer_udpmemoryMemoryInst).LayerInst.emit host
-          state.stack.last_now lent = ok (set'.udp.udp, body)) went device) :
+        ((udpTakes p.udp.fictionet_layer_udpmemoryMemoryInst).LayerInst.emit host state.stack.last_now) set'.udp.udp
+        went device) :
       TransportProduced now calls dev (.udp ⟨state, set, state', set'⟩) went entries device dev'
 
 /-- What one step left on the device, from the device before it to the one after. -/
 inductive StepProduced (now : time.Instant) : IpStepMade p.ip p.TransportTurn → p.D → Entries → DeviceCalls → p.D → Prop
-  /-- A configure, an acquisition, a pull, a setter, the end of a reassembly and the turn of the lookups
+  /-- A configure, an acquisition, a pull, a setter, the settling of what the host owes itself and the turn of the lookups
   do not touch the device. -/
   | still {kind : IpStepKind p.TransportTurn} {calls : List (IpCallAt p.ip)} (dev : p.D)
-      (kind_ : kind = .own ∨ kind = .routes ∨ (∃ on, kind = .acquiring on) ∨ kind = .pull ∨ kind = .expire ∨
+      (kind_ : kind = .own ∨ kind = .routes ∨ (∃ on, kind = .acquiring on) ∨ kind = .pull ∨ (∃ turn, kind = .settle turn) ∨
         ∃ turn, kind = .lookups turn)
       (none_ : ipCallsWriting calls = []) : StepProduced now ⟨kind, calls⟩ dev [] [] dev
-  | frame {frame : Slice U8} {calls : List (IpCallAt p.ip)} {dev lent next : p.D} {limit : Usize}
+  | frame {frame : Slice U8} {turn : p.TransportTurn} {calls : List (IpCallAt p.ip)} {dev lent next : p.D} {limit : Usize}
       (receive : p.driver.receive dev now = ok (some frame, lent)) (release : p.driver.release lent = ok next)
       (none_ : ipCallsWriting calls = []) :
-      StepProduced now ⟨.frame frame, calls⟩ dev [.received now dev (some frame) lent, .released lent next]
+      StepProduced now ⟨.frame frame turn, calls⟩ dev [.received now dev (some frame) lent, .released lent next]
         [.received now limit frame] next
   | lower {calls : List (IpCallAt p.ip)} {turn : p.TransportTurn} {dev dev' : p.D} {went : iface.Went}
       {entries : Entries} {device : DeviceCalls}
@@ -88,9 +88,9 @@ inductive StepsProduced (now : time.Instant) : List (IpStepMade p.ip p.Transport
 
 /-! ## Read by position -/
 
-/-- The calls that wrote, each under the kind of the step that made it. -/
+/-- The calls that wrote a frame, each under the kind of the step that made it. -/
 def stepsWriting {im : IpMemory} {T : Type} (steps : List (IpStepMade im T)) : List (IpStepKind T × IpCallAt im) :=
-  steps.flatMap fun step => (ipCallsWriting step.calls).map (step.kind, ·)
+  steps.flatMap fun step => (ipCallsFraming step.calls).map (step.kind, ·)
 
 /-- The frames that went out, with their time. -/
 def deviceWrites {D : Type} (device : List (PublicDeviceCall D)) : List (time.Instant × DeviceTransmitFrame D) :=
@@ -99,7 +99,7 @@ def deviceWrites {D : Type} (device : List (PublicDeviceCall D)) : List (time.In
 /-- What a writing call wrote, and under which step: Link's own frame after `lowerProgress` and IP's own
 message under a lower step, a transport's unit under its own step. -/
 def WroteBy (now : time.Instant) (by_ : IpStepKind p.TransportTurn × IpCallAt p.ip) (write : DeviceTransmitFrame p.D) : Prop :=
-  by_.2.op.writes = true ∧
+  by_.2.op.frames = true ∧
     ∃ entries dev dev', StepProduced p now ⟨by_.1, [by_.2]⟩ dev entries [.wrote now write] dev'
 
 end StackGlue.Poll

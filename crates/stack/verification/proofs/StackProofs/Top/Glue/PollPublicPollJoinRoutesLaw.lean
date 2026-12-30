@@ -67,10 +67,7 @@ theorem public_routes_law (p : PublicProfile) : PublicRoutesLaw p := by
     (fun _ here => by rw [over] at here; cases here),
     (stack_configure_unbounded run.native).2, quiet.kept tcpStep tcpRead udpRead rfl rfl,
       ⟨clock, rfl, stamps.1, stamps.2, .refl _ _⟩, after, ?_⟩
-  have none_ := ipOwed_quiet (es := ip) (more := []) reached.lower.lower.ip (by rw [List.append_nil]; exact after.lower.lower.ip) rfl
-  refine ⟨⟨?_, .same rfl⟩, rfl, .settings adds.settingAt rfl⟩
-  change ipOwedOutputs (m.ipLog ++ ip) = _
-  rw [ipOwedOutputs_append, none_, List.append_nil]
+  exact ⟨⟨.more rfl adds.silent, .same rfl⟩, rfl, .settings adds.settingAt rfl⟩
 
 #print axioms PublicReached.routes_configured
 #print axioms public_routes_law

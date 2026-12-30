@@ -1,8 +1,10 @@
+import IpLayer.Top.HostWrap
+import IpLayer.Top.HeaderForm
+import IpLayer.Top.HeaderReady
 import StackProofs.Top.Glue.PollDeviceGrantLengths
 import StackProofs.Top.Glue.PollUdpColdWildcardPublicEgressTcpLowerPayload
 import Ipv4Write
 import Ipv6Write
-import IpLayer.Top.NotOwnAnswer6
 
 /-! # IP's `wrap` writes its own header and nothing behind it
 
@@ -73,11 +75,11 @@ private theorem ipv6_write_behind {out out' : Slice U8} {hdr : fictionet_proto_i
         rw [(Library.ok_pair_inj run).2]
 
 /-- **IP's `wrap` keeps every octet behind its header.** -/
-theorem ip_wrap_behind {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64} {req : IpSend U32 Unit} {out out' : Slice U8}
-    (h : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap mem ip now req out = ok (ip', out'))
+theorem host_wrap_behind {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {host host' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64} {req : IpSend U32 Unit} {out out' : Slice U8}
+    (h : Host.wrap mem host now req out = ok (host', out'))
     {n : Nat} (least : 20 ≤ n) (six : ∀ d, req.destination = .V6 d → 40 ≤ n) : out'.val.drop n = out.val.drop n := by
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap at h
+  unfold fictionet_layer_ip.Host.wrap at h
   iterate 2 obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
   obtain ⟨⟨_, _⟩, _, h⟩ := Library.bind_ok_inv h
   simp only [uncurry_apply_pair] at h
@@ -105,34 +107,22 @@ theorem ip_wrap_behind {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Me
     | V6 _ =>
       simp only [hSrc, hDst] at h
       obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨⟨_, _⟩, hW6, h⟩ := Library.bind_ok_inv h
+      unfold wrap6 at h
+      iterate 2 obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
+      obtain ⟨⟨_, _, _, _⟩, _, h⟩ := Library.bind_ok_inv h
+      simp only [uncurry_apply_pair] at h
+      obtain ⟨⟨_, _⟩, hw, h⟩ := Library.bind_ok_inv h
       cases (Library.ok_pair_inj h).2
-      unfold wrap6 at hW6
-      iterate 2 obtain ⟨_, _, hW6⟩ := Library.bind_ok_inv hW6
-      obtain ⟨⟨_, _, _, _⟩, _, hW6⟩ := Library.bind_ok_inv hW6
-      simp only [uncurry_apply_pair] at hW6
-      obtain ⟨⟨_, _⟩, hw, hW6⟩ := Library.bind_ok_inv hW6
-      cases (Library.ok_pair_inj hW6).2
       exact drop_more (ipv6_write_behind hw) (six _ hDst)
 
-variable {im : IpMemory}
+theorem ip_wrap_behind {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64} {req : IpSend U32 Unit} {out out' : Slice U8}
+    (h : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap mem ip now req out = ok (ip', out'))
+    {n : Nat} (least : 20 ≤ n) (six : ∀ d, req.destination = .V6 d → 40 ≤ n) : out'.val.drop n = out.val.drop n := by
+  obtain ⟨_, _, wrote⟩ := IpLayerTop.wrap_iff.mp h
+  exact host_wrap_behind wrote least six
 
-/-- A ready header toward an IPv6 address has the 40 octets of IPv6's. -/
-theorem ip_ready_header_six {host : _} {rq : IpSend U32 Unit} {hd : layer.Header (Frame U32)}
-    (ready : Host.header_for (ipMem im) host rq = ok (.Now hd)) {d : Std.Array U8 16#usize}
-    (six : rq.destination = .V6 d) : 40 ≤ hd.len.val := by
-  cases (IpEffect.header_for_effect (ipMem im) _ _ _).mp ready with
-  | v6 _ _ header =>
-    cases (IpEffect.header_to_effect _ _ _ _ _).mp header with
-    | now => change 40 ≤ (v6.HEADER : Usize).val; unfold v6.HEADER fictionet_proto_ip.ipv6.HEADER; scalar_tac
-  | v6Refused _ found =>
-    cases (IpEffect.hop6_for_effect (ipMem im) _ _ _ _).mp found with
-    | refused route =>
-      cases (IpEffect.route6_for_effect (ipMem im) _ _ _ _).mp route with
-      | checked _ _ _ _ _ _ _ pick =>
-        cases pick with
-        | lookup _ _ lookup => cases lookup with | later _ _ turned => exact absurd turned IpLayerTop.notOwnAnswer6_ne_now
-  | _ => simp_all
+variable {im : IpMemory}
 
 /-- A header the layer gives now is the host's own answer. -/
 theorem ip_header_ready {ip : _} {rq : IpSend U32 Unit} {head : layer.Header (Frame U32)}
@@ -150,7 +140,7 @@ theorem ip_wrap_keeps_body {ip ip' : _} {now : U64} {rq : IpSend U32 Unit} {out 
     (ran : (StackDriven.Prepare.ipTakes im).LayerInst.wrap ip now rq out = ok (ip', out')) :
     out'.val.drop head.len.val = out.val.drop head.len.val := by
   have read := ip_header_ready header
-  exact ip_wrap_behind ran (ip_ready_header_least_length read) fun _ six => ip_ready_header_six read six
+  exact ip_wrap_behind ran (IpLayerTop.header_least read) fun _ six => (IpLayerTop.header_six read six).ge
 
 #print axioms ip_wrap_behind
 #print axioms ip_wrap_keeps_body

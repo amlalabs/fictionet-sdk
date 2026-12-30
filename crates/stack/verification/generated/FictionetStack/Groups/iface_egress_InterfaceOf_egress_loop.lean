@@ -83,8 +83,9 @@ def iface.egress.InterfaceOf.egress_loop
   then
     iface.egress.InterfaceOf.egress_for_queues IS_IP true false
       fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst
-      deviceDeviceInst socketsTcpMemoryInst socketsUdpMemoryInst self timestamp
-      device socket_set already_changed
+      deviceDeviceInst socketsTcpMemoryInst socketsUdpMemoryInst
+      { self with local_turns := 0#u8 } timestamp device socket_set
+      already_changed
   else
     let i ←
       Stack.impl.last_now fictionet_layer_linkmemoryMemoryInst
@@ -95,12 +96,14 @@ def iface.egress.InterfaceOf.egress_loop
     then
       iface.egress.InterfaceOf.egress_with_udp IS_IP
         fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst
-        deviceDeviceInst socketsTcpMemoryInst socketsUdpMemoryInst self
-        timestamp device socket_set already_changed
+        deviceDeviceInst socketsTcpMemoryInst socketsUdpMemoryInst
+        { self with local_turns := 0#u8 } timestamp device socket_set
+        already_changed
     else
       iface.egress.InterfaceOf.egress_for_queues IS_IP false true
         fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst
-        deviceDeviceInst socketsTcpMemoryInst socketsUdpMemoryInst self
-        timestamp device socket_set already_changed
+        deviceDeviceInst socketsTcpMemoryInst socketsUdpMemoryInst
+        { self with local_turns := 0#u8 } timestamp device socket_set
+        already_changed
 
 end fictionet_stack

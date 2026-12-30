@@ -105,6 +105,7 @@ def iface.InterfaceOf.new
               given_routes := fictionet_layer_ip.given.GivenRoutes.NONE
             },
           changed := false,
+          local_turns := 0#u8,
           stack := stack1
         }, device)
 

@@ -1,19 +1,20 @@
+import IpLayer.Lemmas.Queue.Begun
 import IpLayer.Lemmas.Queue.Head
 import IpLayer.Lemmas.Queue.PhysicalMessage
 import IpLayer.Lemmas.Queue.SetMessage
 
-/-! # `icmp::Icmp::pop` and `pop_into`: the packet that goes next leaves the ring -/
+/-! # The packet that goes next leaves the ring (`icmp::Icmp::pop_into`), or its message does (`icmp::Icmp::pop`) -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire
-open FictionetSpec.Ip FictionetSpec.Ip.Host
+open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
 
 namespace IpLayerQueue
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
-/-- What `Icmp.pop` leaves: the ring `q'` owes `rest`, with the same `count` and `size`. -/
+/-- What `Icmp.pop` leaves: the ring `q'` owes `rest`, with the same `count` and `size`, and holds fewer messages. -/
 structure PopPost
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (rest : List StackBoundary.Frame)
@@ -22,6 +23,7 @@ structure PopPost
   owes : Owes mem q' rest
   count_eq : q'.count = q.count
   size_eq : q'.size = q.size
+  fewer : q'.len.val < q.len.val
 
 /-- `Icmp.drop_message` frees the first place. -/
 theorem Holds.drop_message {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
@@ -47,17 +49,37 @@ theorem Holds.drop_message {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     len_le := by scalar_tac
     held_len := by scalar_tac
     sound := fun m there => holds.sound m (List.mem_cons_of_mem _ there)
+    begun := fun m there => holds.begun m (List.mem_of_mem_tail there)
     slices := ⟨ms, bs, { slices with
       slots := fun i hi => by
         have := slices.slots (i + 1) (by simpa using hi)
         simpa [next_val, Nat.mod_add_mod, Nat.add_assoc, Nat.add_comm 1 i] using this }⟩ }
 
-/-- `Icmp.pop` drops the head frame from `Owes`. -/
+/-- `Icmp.pop` drops the first message: the frame that goes next, and with it the rest of its datagram. -/
 theorem pop_spec
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (f : StackBoundary.Frame) (rest : List StackBoundary.Frame)
+    (h : Owes mem q (f :: rest)) :
+    ∃ q', PopPost mem q (rest.dropWhile laterFragment) q' := by
+  obtain ⟨held, holds, frames⟩ := h
+  cases held with
+  | nil => simp at frames
+  | cons m held =>
+    obtain ⟨_, _, _, slices, place⟩ := holds.head
+    rw [List.flatMap_cons, m.frames_cons, List.cons_append, List.cons.injEq] at frames
+    obtain ⟨rfl, rfl⟩ := frames
+    obtain ⟨q', step, left, count, size⟩ := holds.drop_message slices
+    have some_ : q.len > 0#usize := by have := place.some_; scalar_tac
+    exact ⟨q', by rw [icmp.Icmp.pop, ite_eq_left some_, step],
+      ⟨held, left, OwedMessage.drop_rest holds.sound holds.begun⟩, count, size,
+      by rw [← left.held_len, ← holds.held_len]; exact Nat.lt_succ_self _⟩
+
+/-- `Icmp.advance` takes the frame that went off the ring. -/
+private theorem advance_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (laws : MemLaws mem)
     (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (f : StackBoundary.Frame) (rest : List StackBoundary.Frame)
     (h : Owes mem q (f :: rest)) :
-    ∃ q', PopPost mem q rest q' := by
+    ∃ q', icmp.Icmp.advance mem q = ok q' ∧ Owes mem q' rest ∧ q'.count = q.count ∧ q'.size = q.size := by
   obtain ⟨held, holds, frames⟩ := h
   cases held with
   | nil => simp at frames
@@ -69,11 +91,12 @@ theorem pop_spec
     obtain ⟨q', step, left, count, size⟩ := holds.drop_message slices
     by_cases whole : r.piece = 0#usize
     · have piece : m.piece = 0 := by rw [place.message]; exact congrArg UScalar.val whole
-      refine ⟨q', ⟨?_, ⟨held, left, by simp [OwedMessage.after, piece]⟩, count, size⟩⟩
+      refine ⟨q', ?_, ⟨held, left, by simp [OwedMessage.after, piece]⟩, count, size⟩
       rw [← step]
-      simp [icmp.Icmp.pop, place.some_, slices.queue_ref, place.read, whole]
+      simp [icmp.Icmp.advance, slices.queue_ref, place.read, whole]
     · have piece : m.piece ≠ 0 := by rw [place.message]; exact fun zero => whole (UScalar.eq_of_val_eq zero)
-      unfold OwedMessage.Sound at sound
+      have kept := sound
+      replace sound := sound.way
       rw [ite_eq_right piece] at sound
       have waiting := sound.waiting
       have most := sound.most.trans m.longest_le
@@ -85,16 +108,15 @@ theorem pop_spec
       have length := place.long
       obtain ⟨gone, add, sum⟩ := ok_of_spec (Usize.add_spec (x := r.gone) (y := data) (by scalar_tac))
       obtain ⟨stop, add', sum'⟩ := ok_of_spec (Usize.add_spec (x := header) (y := gone) (by scalar_tac))
-      have start : icmp.Icmp.pop mem q = if stop < r.len then (do
+      have start : icmp.Icmp.advance mem q = if stop < r.len then (do
             let (s, back) ← mem.coreconvertAsMutSelf_MessagesSliceMessageInst.as_mut q.queue
             let s ← Slice.update s q.start { r with gone := gone }
             ok { q with queue := back s }) else ok q' := by
         rw [← step]
-        simp only [icmp.Icmp.pop, place.some_, ↓reduceIte, slices.queue_ref, bind_ok, place.read, run,
-            uncurry_apply_pair,
-          add, add', bne_iff_ne, ne_eq, whole, not_false_eq_true]
+        simp only [icmp.Icmp.advance, slices.queue_ref, bind_ok, place.read, run,
+          add, add', bne_iff_ne, ne_eq, whole, not_false_eq_true, ↓reduceIte, uncurry]
       by_cases last : m.left ≤ m.piece
-      · refine ⟨q', ⟨?_, ⟨held, left, by simp [OwedMessage.after, last]⟩, count, size⟩⟩
+      · refine ⟨q', ?_, ⟨held, left, by simp [OwedMessage.after, last]⟩, count, size⟩
         rw [start, ite_eq_right (by scalar_tac)]
       · have rest : messageAt { r with gone := gone } bs q.size.val q.start.val = m.rest := by
           have moved : gone.val = m.gone + m.piece := by omega
@@ -104,8 +126,8 @@ theorem pop_spec
           rfl
         obtain ⟨queue, write, holds'⟩ := holds.set laws slices (i := 0) (by simp) (place := q.start)
           (by rw [Nat.add_zero, Nat.mod_eq_of_lt holds.start_lt]) (r' := { r with gone := gone }) place.size
-          (by rw [rest, OwedMessage.Sound]; exact (ite_eq_right piece).symm ▸ sound.rest last)
-        refine ⟨{ q with queue := queue }, ⟨?_, ⟨_, holds', ?_⟩, rfl, rfl⟩⟩
+          (by rw [rest]; exact kept.after _ (by simp [OwedMessage.after, piece, last])) nofun
+        refine ⟨{ q with queue := queue }, ?_, ⟨_, holds', ?_⟩, rfl, rfl⟩
         · rw [start, ite_eq_left (by scalar_tac)]
           obtain ⟨_, lend, write⟩ := Library.bind_ok_inv write
           obtain ⟨_, update, write⟩ := Library.bind_ok_inv write
@@ -198,7 +220,7 @@ theorem pop_into_spec
     (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (f : StackBoundary.Frame) (rest : List StackBoundary.Frame)
     (out : Slice U8) (h : Owes mem q (f :: rest)) (hout : out.length = f.bytes.length) :
     ∃ q' out', PopIntoPost mem q f rest out q' out' := by
-  obtain ⟨q', popped⟩ := pop_spec mem laws q f rest h
+  obtain ⟨q', step, owes, count_eq, size_eq⟩ := advance_spec mem laws q f rest h
   obtain ⟨held, holds, frames⟩ := h
   cases held with
   | nil => simp at frames
@@ -225,15 +247,29 @@ theorem pop_into_spec
           (by rw [hout, ← octets, wire_length]))
         exact ⟨_, by rw [ite_eq_left same]; exact copy, octets⟩
       · have piece : m.piece ≠ 0 := by rw [place.message]; exact fun zero => same (UScalar.eq_of_val_eq zero)
-        unfold OwedMessage.Sound at sound
+        replace sound := sound.way
         rw [ite_eq_right piece] at sound
         rw [OwedMessage.first, ite_eq_right piece] at hout ⊢
         have long := place.long
         rw [ite_eq_right same]
         rw [place.message] at sound octets hout long ⊢
         exact write_fragment_spec sound octets long hout
-    refine ⟨q', out', { popped with run := ?_, out_length := by rw [← wrote_wire, wire_length], out_wire := wrote_wire }⟩
+    refine ⟨q', out', ?_, by rw [← wrote_wire, wire_length], wrote_wire, owes, count_eq, size_eq⟩
     simp only [icmp.Icmp.pop_into, place.some_, ↓reduceIte, slices.queue_ref, bind_ok, place.read, next, fits, wrote,
-      popped.run]
+      step]
+
+/-- However long `out` is, the frame that went is off the ring. -/
+theorem pop_into_ran {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (laws : MemLaws mem)
+    {q q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {f : StackBoundary.Frame} {rest : List StackBoundary.Frame}
+    {out out' : Slice U8} (h : Owes mem q (f :: rest)) (ran : icmp.Icmp.pop_into mem q out = ok (q', out')) :
+    Owes mem q' rest := by
+  obtain ⟨_, step, owes, -⟩ := advance_spec mem laws q f rest h
+  have some_ : q.len ≠ 0#usize := fun none =>
+    List.cons_ne_nil f rest (h.nil_iff.mpr (congrArg UScalar.val none))
+  rw [icmp.Icmp.pop_into, ite_eq_right some_] at ran
+  iterate 4 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨_, moved, ran⟩ := Library.bind_ok_inv ran
+  cases Library.ok_inj ran
+  exact Library.ok_inj (step.symm.trans moved) ▸ owes
 
 end IpLayerQueue

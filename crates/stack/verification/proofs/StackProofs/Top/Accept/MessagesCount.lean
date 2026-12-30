@@ -1,3 +1,4 @@
+import IpLayer.Top.LocalCounts
 import IpLayer.Top.PacketCounts
 import IpLayer.Top.RefusedCounts
 import LinkLayer.Top.BareArrive
@@ -51,7 +52,8 @@ theorem quiet_errors (n : Nat) :
     take_failed_v6 := fun ran held => by
       dsimp only at held ⊢
       rw [show _ = _ from congrArg fictionet_layer_ip.Host.limit4 (ip_take_failed_v6_keeps_now ran)]; exact held
-    path_mtu_clock := fun ran => kept (SameFitted.of (IpLayerTop.path_mtu_clock_reads StackDriven.ipMem_laws ran)) }
+    path_mtu_clock := fun ran => kept (SameFitted.of (IpLayerTop.path_mtu_clock_reads StackDriven.ipMem_laws ran))
+    inside := fun call => call.counts }
 
 section Frame
 

@@ -87,7 +87,7 @@ theorem keepsProgram_udpSendRoom (handle : sockets.UdpHandle) (minted : handle.t
     KeepsProgram o s
       (PublicCall.udpSendRoom (p := p) (before := before) handle minted len to_ answer back written ran length) := by
   rw [StackEffect.udp_view_send_room] at ran
-  intro n m next seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
+  intro n m next seen g told r step items tcpNow stands saw ⟨_, _, valid, _, _, _⟩ reached ⟨shown, _⟩ read tells placed clock
   refine stands.keeps_send saw shown rfl read tells clock rfl fun table => ?_
   have told_ := tells.2.1
   rw [shown.said] at told_ placed
@@ -119,7 +119,7 @@ theorem keepsProgram_udpSendWritten (handle : sockets.UdpHandle) (minted : handl
       ok (answer, now)) :
     KeepsProgram o s (PublicCall.udpSendWritten (p := p) (before := before) handle minted answer now ran) := by
   rw [StackEffect.udp_view_send_written] at ran
-  intro n m next seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
+  intro n m next seen g told r step items tcpNow stands saw ⟨_, _, valid, _, _, _⟩ reached ⟨shown, _⟩ read tells placed clock
   refine stands.keeps_send saw shown rfl read tells clock rfl fun table => ?_
   have told_ := tells.2.1
   rw [shown.said] at told_
@@ -146,7 +146,7 @@ theorem keepsProgram_giveUpUdpRoom (handle : sockets.UdpHandle) (minted : handle
     (ran : sockets.calls.UdpCallsMutAUdpSockets.give_up_room p.udp before.sockets.udp handle = ok (answer, now)) :
     KeepsProgram o s (PublicCall.giveUpUdpRoom (p := p) (before := before) handle minted answer now ran) := by
   rw [StackEffect.udp_view_give_up_room] at ran
-  intro n m next seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
+  intro n m next seen g told r step items tcpNow stands saw ⟨_, _, valid, _, _, _⟩ reached ⟨shown, _⟩ read tells placed clock
   refine stands.keeps_send saw shown rfl read tells clock rfl fun table => ?_
   have told_ := tells.2.1
   rw [shown.said] at told_
@@ -168,7 +168,7 @@ theorem keepsProgram_udpSendSlice (handle : sockets.UdpHandle) (minted : handle.
     KeepsProgram o s
       (PublicCall.udpSendSlice (p := p) (before := before) handle minted data to_ answer now ran) := by
   rw [StackEffect.udp_view_send_slice] at ran
-  intro n m next seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
+  intro n m next seen g told r step items tcpNow stands saw ⟨_, _, valid, _, _, _⟩ reached ⟨shown, _⟩ read tells placed clock
   refine stands.keeps_send saw shown rfl read tells clock rfl fun table => ?_
   have told_ := tells.2.1
   rw [shown.said] at told_ placed

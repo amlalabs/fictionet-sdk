@@ -1,4 +1,4 @@
-import StackProofs.Top.Accept.PutOffLeftBehind
+import StackProofs.Top.Accept.OwedLater
 import StackProofs.Top.Accept.TcpLocalNonZero
 import StackProofs.Top.Accept.WakeSpacedTcp4
 
@@ -20,7 +20,6 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {begun mid after : p.State
 
 /-- **A segment that Link's lookups left behind had no link address to go to** where the poll had nothing more to send. -/
 theorem segment_left_behind (at_ : QuietAt m next seen begun mid after mb mm received quiet rest)
-    (hops : HopsKept mid.ifaceState.stack.ip after.ifaceState.stack.ip)
     (stood : Stood codeOffsets s n after next g (before.and more)) (settled : AtRest after (msOf clock))
     (time : after.ifaceState.stack.last_now.val = msOf clock) {addressing : iface.Addressing} {a : _root_.Link.Nd.Ip6}
     {nm : fictionet_interface_streams.tcp.TcpName}
@@ -38,6 +37,6 @@ theorem segment_left_behind (at_ : QuietAt m next seen begun mid after mb mm rec
     have unique hop goes' := left.noOther hop
       (.segment nm ⟨cs, c, log, named, reads, now_, took, mayGo, noTick, noHold, source, goes'⟩)
     rw [← time] at goes unique
-    exact at_.put_off_lacks hops stood current put held goes unique
+    exact at_.put_off_lacks stood current put held goes unique
 
 end StackAccept

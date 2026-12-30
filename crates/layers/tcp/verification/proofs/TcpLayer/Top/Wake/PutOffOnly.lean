@@ -4,7 +4,7 @@ import TcpLayer.Top.Wake.OwedRequest
 /-! # What the layers below put off
 
 `PutOffOnly mem t Q s`: `Q` holds of the addresses and the type of service octet of every row's segment put
-off at `t`, and of the first reset put off then, as long as TCP's clock stands there: at a later clock TCP offers the
+off at `t`, and of each reset put off then, as long as TCP's clock stands there: at a later clock TCP offers the
 segment again.
 Every call but `deferred` and the setting that offers ECN keeps it (`PutOffOnly.kept`, from `HostKept`).
 
@@ -24,21 +24,24 @@ variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 /-- The type of service octet of a row's segments, without the ECN field. -/
 def rowTos (row : conn.Conn Bf Rn) : U8 := row.settings.tos &&& 252#u8
 
+/-- The queue of the resets owed stands, and `Q` holds of each that the layers below put off. It says nothing of one behind
+another to its address: that one was not offered. -/
+def ResetsPutOff (Q : Option Owed → fictionet_proto_tcp.segment.Network → U8 → Prop) (s : Tcp M Bf Rn Rw Ow) : Prop :=
+  QueueStands mem s ∧ ∀ owed, PutOffReset mem s owed → Q (some owed) owed.ends.network owed.tos
+
 /-- `Q` holds of the addresses and the type of service octet of the segments the layers below put off at `t`, the
-clock: of every row's, which does not listen (`Q none`), and of the first reset TCP owes (`Q (some owed)`). It says
-nothing of a reset put off behind the first one. TCP's table can be counted, and TCP is plain: no segment of it has a
-mark of ECN in that octet, or a hop limit of zero. -/
+clock: of every row's, which does not listen (`Q none`), and of the resets' (`Q (some owed)`). TCP's table can be counted, and TCP
+is plain: no segment of it has a mark of ECN in that octet, or a hop limit of zero. -/
 structure PutOffOnly (t : Nat) (Q : Option Owed → fictionet_proto_tcp.segment.Network → U8 → Prop) (s : Tcp M Bf Rn Rw Ow) : Prop where
   counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n
   rows : PutOffAt t s → ∀ {i row},
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) →
       Marked row → row.incarnation.state ≠ .Listen ∧ Q none row.incarnation.ends.network (rowTos row)
-  reset : (s.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8 → PutOffAt t s →
-    ∃ owed, FirstOwed mem s owed ∧ Q (some owed) owed.ends.network owed.tos
+  reset : (s.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8 → PutOffAt t s → ResetsPutOff mem Q s
   plain : PlainHost mem s
 
-/-- At `now` TCP offers a segment from and to the addresses `network`, with the octet `tos`: a row's, or the reset `who`. What is
-put off was put off then. -/
+/-- At `now` TCP offers a segment from and to the addresses `network`, with the octet `tos`: that of a row with both its ends, or
+the reset `who`. What is put off was put off then. -/
 structure Offers (now : U64) (who : Option Owed) (network : fictionet_proto_tcp.segment.Network) (tos : U8) (s : Tcp M Bf Rn Rw Ow) : Prop where
   fresh : s.deferred_mask ≠ 0#u8 → callTime now ≤ s.clock.val ∧ s.deferred_at = s.clock
   known : ∀ {i row}, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) →
@@ -47,7 +50,7 @@ structure Offers (now : U64) (who : Option Owed) (network : fictionet_proto_tcp.
     | .Nothing => False
     | .Reset => ∃ owed, ChosenOwed mem s owed ∧ who = some owed ∧ owed.ends.network = network ∧ owed.tos = tos
     | .Row i => ∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) ∧
-        row.incarnation.state ≠ .Listen ∧ who = none ∧ row.incarnation.ends.network = network ∧ rowTos row = tos
+        HasFourTuple row.incarnation.state ∧ who = none ∧ row.incarnation.ends.network = network ∧ rowTos row = tos
 
 /-- `request` asks IP to carry a segment between the addresses `network`, with the octet `tos`. That for the reset `who`
 depends on the reset alone. -/
@@ -76,6 +79,22 @@ theorem Offers.of_row {now : U64} {who network tos} (offers : Offers mem now who
 theorem mask_of_owed (on : (s.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8) : s.deferred_mask ≠ 0#u8 :=
   fun none_ => on (by rw [none_, DEFERRED_OWED_eq]; decide)
 
+theorem ResetsPutOff.kept (put : ResetsPutOff mem Q s) (kept : ResetsKept mem s s') : ResetsPutOff mem Q s' :=
+  have ⟨stands, was⟩ := kept put.1
+  ⟨stands, fun owed => put.2 owed ∘ was owed⟩
+
+/-- The first reset is put off if one is. -/
+theorem PutOffOnly.first (put : PutOffOnly mem t Q s) (laws : TcpStorageLaws mem)
+    (on : (s.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8) (now_ : PutOffAt t s) :
+    ∃ owed, FirstOwed mem s owed ∧ Q (some owed) owed.ends.network owed.tos := by
+  have ⟨stands, holds⟩ := put.reset on now_
+  have before := TcpEffect.chosenOwed_pos on
+  have ring := stands.ring (owedLaw laws)
+  obtain ⟨owed, first⟩ := ring.some 0
+  refine ⟨owed, ⟨before.trans_le stands.chosen, _, (owedLaw laws).as_ref _, ?_⟩,
+    holds owed ⟨0, before, (owedNth_iff (owedLaw laws)).mpr first, nofun⟩⟩
+  rwa [owedAt, ringAt, Nat.add_zero, Nat.mod_eq_of_lt ring.start_lt] at first
+
 /-- What a call that keeps the host keeps. -/
 theorem PutOffOnly.kept (put : PutOffOnly mem t Q s) (kept : HostKept mem .any s s') : PutOffOnly mem t Q s' where
   counted := put.counted.imp fun _ => kept.table.count.trans
@@ -86,9 +105,8 @@ theorem PutOffOnly.kept (put : PutOffOnly mem t Q s) (kept : HostKept mem .any s
     unfold rowTos
     exact ⟨connects ∘ listens, ends ▸ tos ▸ holds⟩
   reset on now_ := by
-    obtain ⟨was, first⟩ := kept.reset on
-    obtain ⟨owed, before, holds⟩ := put.reset was (kept.time now_)
-    exact ⟨owed, first _ before, holds⟩
+    obtain ⟨was, resets⟩ := kept.reset on
+    exact (put.reset was (kept.time now_)).kept resets
   plain := kept.plain put.plain
 
 /-- The reset that was offered leaves. -/
@@ -104,7 +122,7 @@ theorem PutOffOnly.weaker (put : PutOffOnly mem t Q s) (weaker : ∀ who network
     PutOffOnly mem t Q' s where
   counted := put.counted
   rows now_ _ _ read marked := (put.rows now_ read marked).imp_right (weaker _ _ _)
-  reset on now_ := (put.reset on now_).imp fun _ => And.imp_right (weaker _ _ _)
+  reset on now_ := (put.reset on now_).imp_right fun holds owed => weaker _ _ _ ∘ holds owed
   plain := put.plain
 
 /-- Nothing is put off at `t'`. -/

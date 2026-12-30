@@ -2,21 +2,24 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.Df
-public import FictionetLayerIp.Groups.Ip_expire_loop
 public import FictionetLayerLink.Groups.Kept
 public import FictionetStack.Groups.time_Instant
+public import FictionetStack.Groups.iface_egress_LOCAL_TURN_LIMIT
 public import FictionetStack.Groups.iface_Went
 public import FictionetStack.Groups.iface_egress_InterfaceOf_lower_step
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.iface_InterfaceOf
+public import FictionetStack.Groups.sockets_udp_UdpSockets_pull_all
+public import FictionetStack.Groups.sockets_udp_UdpSockets_waiting
+public import FictionetStack.Groups.sockets_SocketSet_Insts_Fictionet_stackUpper_arrive
 public import FictionetStack.Groups.iface_egress_InterfaceOf_lower_drain_loop
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_egress_due
 public import FictionetStack.Groups.Stack_impl_last_now
-public import FictionetStack.Groups.sockets_udp_UdpSockets_pull_all
-public import FictionetStack.Groups.sockets_udp_UdpSockets_waiting
 public import FictionetStack.Groups.tx_Stack_tcp_first
+public import FictionetStack.Groups.tx_Stack_settle_inside
+public import FictionetStack.Groups.tx_Stack_inside_due
 public import FictionetStack.Groups.iface_egress_InterfaceOf_quiet
 public import FictionetStack.Groups.iface_egress_InterfaceOf_full
 public import FictionetStack.Groups.iface_egress_InterfaceOf_turn
@@ -195,11 +198,26 @@ def iface.egress.InterfaceOf.egress_until_blocked_loop
           socketsUdpMemoryInst self1 socket_set1 udp_may changed1
       ok (p, self2, device1, socket_set2)
     | iface.Went.Full =>
-      let (p, self2, socket_set2) ←
-        iface.egress.InterfaceOf.full fictionet_layer_linkmemoryMemoryInst
-          fictionet_layer_ipmemoryMemoryInst socketsTcpMemoryInst
-          socketsUdpMemoryInst self1 socket_set1 changed1
-      ok (p, self2, device1, socket_set2)
+      if self1.local_turns >= iface.egress.LOCAL_TURN_LIMIT
+      then
+        let ((_, b), self2, socket_set2) ←
+          iface.egress.InterfaceOf.quiet fictionet_layer_linkmemoryMemoryInst
+            fictionet_layer_ipmemoryMemoryInst socketsTcpMemoryInst
+            socketsUdpMemoryInst self1 socket_set1 false changed1
+        if b
+        then ok ((true, true), self2, device1, socket_set2)
+        else
+          let (p, self3, socket_set3) ←
+            iface.egress.InterfaceOf.full fictionet_layer_linkmemoryMemoryInst
+              fictionet_layer_ipmemoryMemoryInst socketsTcpMemoryInst
+              socketsUdpMemoryInst self2 socket_set2 changed1
+          ok (p, self3, device1, socket_set3)
+      else
+        let (p, self2, socket_set2) ←
+          iface.egress.InterfaceOf.full fictionet_layer_linkmemoryMemoryInst
+            fictionet_layer_ipmemoryMemoryInst socketsTcpMemoryInst
+            socketsUdpMemoryInst self1 socket_set1 changed1
+        ok (p, self2, device1, socket_set2)
   else
     if udp_may
     then
@@ -291,11 +309,27 @@ def iface.egress.InterfaceOf.egress_until_blocked_loop
             socketsUdpMemoryInst self1 socket_set1 udp_may changed1
         ok (p, self2, device1, socket_set2)
       | iface.Went.Full =>
-        let (p, self2, socket_set2) ←
-          iface.egress.InterfaceOf.full fictionet_layer_linkmemoryMemoryInst
-            fictionet_layer_ipmemoryMemoryInst socketsTcpMemoryInst
-            socketsUdpMemoryInst self1 socket_set1 changed1
-        ok (p, self2, device1, socket_set2)
+        if self1.local_turns >= iface.egress.LOCAL_TURN_LIMIT
+        then
+          let ((_, b), self2, socket_set2) ←
+            iface.egress.InterfaceOf.quiet fictionet_layer_linkmemoryMemoryInst
+              fictionet_layer_ipmemoryMemoryInst socketsTcpMemoryInst
+              socketsUdpMemoryInst self1 socket_set1 false changed1
+          if b
+          then ok ((true, true), self2, device1, socket_set2)
+          else
+            let (p, self3, socket_set3) ←
+              iface.egress.InterfaceOf.full
+                fictionet_layer_linkmemoryMemoryInst
+                fictionet_layer_ipmemoryMemoryInst socketsTcpMemoryInst
+                socketsUdpMemoryInst self2 socket_set2 changed1
+            ok (p, self3, device1, socket_set3)
+        else
+          let (p, self2, socket_set2) ←
+            iface.egress.InterfaceOf.full fictionet_layer_linkmemoryMemoryInst
+              fictionet_layer_ipmemoryMemoryInst socketsTcpMemoryInst
+              socketsUdpMemoryInst self1 socket_set1 changed1
+          ok (p, self2, device1, socket_set2)
     else
       let (p, self1, socket_set1) ←
         iface.egress.InterfaceOf.quiet fictionet_layer_linkmemoryMemoryInst
@@ -355,26 +389,32 @@ def iface.egress.InterfaceOf.egress_until_blocked
     Clause3_Clause0_Owed Clause4_Entries Clause4_Clause0_Meta
     Clause4_Clause0_Payload Clause4_Clause0_Rows Clause4_Clause0_Addresses))
   := do
-  let (b, self1, device1, already_changed1) ←
+  let b ←
+    tx.Stack.inside_due fictionet_layer_linkmemoryMemoryInst
+      fictionet_layer_ipmemoryMemoryInst self.stack
+  let (s, socket_set1) ←
+    if b
+    then
+      tx.Stack.settle_inside fictionet_layer_linkmemoryMemoryInst
+        fictionet_layer_ipmemoryMemoryInst
+        (sockets.SocketSet.Insts.Fictionet_stackUpper socketsTcpMemoryInst
+        socketsUdpMemoryInst) self.stack socket_set
+    else ok (self.stack, socket_set)
+  let (b1, self1, device1, already_changed1) ←
     iface.egress.InterfaceOf.lower_drain fictionet_layer_linkmemoryMemoryInst
-      fictionet_layer_ipmemoryMemoryInst deviceDeviceInst self timestamp device
-      already_changed
-  if b
+      fictionet_layer_ipmemoryMemoryInst deviceDeviceInst
+      { self with stack := s } timestamp device already_changed
+  if b1
   then
     iface.egress.InterfaceOf.egress_until_blocked_loop IS_IP UDP_EMPTY TCP_IDLE
       fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst
       deviceDeviceInst socketsTcpMemoryInst socketsUdpMemoryInst self1
-      timestamp device1 socket_set already_changed1
+      timestamp device1 socket_set1 already_changed1
   else
-    let i ←
-      fictionet_layer_ip.Ip.expire fictionet_layer_ipmemoryMemoryInst
-        self1.stack.ip self1.stack.last_now
-    let (p, self2, socket_set1) ←
+    let (p, self2, socket_set2) ←
       iface.egress.InterfaceOf.full fictionet_layer_linkmemoryMemoryInst
         fictionet_layer_ipmemoryMemoryInst socketsTcpMemoryInst
-        socketsUdpMemoryInst
-        { self1 with stack := { self1.stack with ip := i } } socket_set
-        already_changed1
-    ok (p, self2, device1, socket_set1)
+        socketsUdpMemoryInst self1 socket_set1 already_changed1
+    ok (p, self2, device1, socket_set2)
 
 end fictionet_stack

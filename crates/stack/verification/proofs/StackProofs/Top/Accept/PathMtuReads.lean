@@ -46,7 +46,7 @@ theorem pathMtu_reads (reached : PublicReached p state m) (ip : s.ip = m.base.ip
       (isV6 to_ = true → min state.ifaceState.stack.ip.host.config.mtu.val 1280 ≤ mtu.val) := by
   obtain ⟨c, _, _, _, _, st, at_⟩ := reached_ip reached
   have run_ : ControlRun s.ip (ipStart s) m.ipLog st := by
-    unfold ipStart; rw [ip]; exact (at_.control reached.covered).control.any_start
+    unfold ipStart; rw [ip]; exact (at_.control.reasons reached.covered).control.any_start
   have inv := at_.inv
   have config := at_.hostConfig_eq
   rw [← ip] at config
@@ -61,7 +61,7 @@ theorem pathMtu_reads (reached : PublicReached p state m) (ip : s.ip = m.base.ip
     have less := IpLayerPmtu.payload_max4_le read
     obtain ⟨mtu, added, is_⟩ := Library.ok_of_spec (U32.add_spec (x := payload)
       (y := UScalar.cast .U32 fictionet_layer_ip.v4.HEADER) (by scalar_tac))
-    refine ⟨st, mtu, controlRun_runs run_, ?_, fun from_ => ?_, ?_⟩
+    refine ⟨st, mtu, ControlRun.runs run_, ?_, fun from_ => ?_, ?_⟩
     · simp only [lift, Std.bind_ok]
       erw [read, Std.bind_ok]
       exact added
@@ -77,7 +77,7 @@ theorem pathMtu_reads (reached : PublicReached p state m) (ip : s.ip = m.base.ip
     obtain ⟨payload, read, value⟩ := reads [] 0
     obtain ⟨mtu, added, is_⟩ := Library.ok_of_spec (U32.add_spec (x := payload)
       (y := UScalar.cast .U32 fictionet_layer_ip.v6.HEADER) (by scalar_tac))
-    refine ⟨st, mtu, controlRun_runs run_, ?_, fun from_ => ?_, ?_⟩
+    refine ⟨st, mtu, ControlRun.runs run_, ?_, fun from_ => ?_, ?_⟩
     · simp only [lift, Std.bind_ok]
       erw [read, Std.bind_ok]
       exact added

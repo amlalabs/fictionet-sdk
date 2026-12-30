@@ -38,6 +38,10 @@ theorem Fragmented.rest (cut : m.Fragmented) (more : ¬ m.left ≤ m.piece) : m.
     simp only [left] at more
     show m.header + (m.gone + m.piece) < m.bytes.length
     omega
+  two := cut.two
+  large := cut.large
+  undelivered := cut.undelivered
+  numbered := cut.numbered
   most := cut.most
   datagram := cut.datagram
 
@@ -58,7 +62,7 @@ theorem Fragmented.fragment_length (cut : m.Fragmented) :
 
 /-- No packet that goes next is much longer than its message. -/
 theorem Sound.first_length (sound : m.Sound) : m.first.bytes.length ≤ max m.bytes.length 65583 := by
-  unfold Sound at sound
+  replace sound := sound.way
   unfold first
   split
   next whole => exact le_max_left _ _
@@ -126,15 +130,14 @@ theorem Sound.after (sound : m.Sound) : ∀ next ∈ m.after, next.Sound := by
   next => simp
   next more =>
     rw [not_or] at more
-    unfold Sound at sound
-    rw [ite_eq_right more.1] at sound
+    have way := sound.way
+    rw [ite_eq_right more.1] at way
     simp only [List.mem_singleton, forall_eq]
-    unfold Sound
-    exact (ite_eq_right more.1).symm ▸ sound.rest more.2
+    exact ⟨(ite_eq_right more.1).symm ▸ way.rest more.2, sound.service, sound.own⟩
 
 /-- A message is counted once, however many frames it leaves in. -/
 theorem Sound.ends (sound : m.Sound) : (m.frames.filter endsMessage).length = 1 := by
-  unfold Sound at sound
+  replace sound := sound.way
   split at sound
   next whole => simp [frames_whole whole, sound]
   next cut => exact frames_ends sound cut

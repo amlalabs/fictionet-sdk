@@ -12,6 +12,9 @@ use crate::{
     EthPlan, IpPlan, LinkMemory, LowerStep, Stack, TcpEthStep, TcpIpStep, UdpEthStep, UdpIpStep,
 };
 
+/// Maximum local transport packets turned back in one egress cycle.
+const LOCAL_TURN_LIMIT: u8 = 64;
+
 /// The `len` octets the device lends for a frame, or `None` when it lends
 /// none or fewer: a frame not sent.
 #[inline]
@@ -173,6 +176,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
                         Went::Full
                     }
                 }
+                TcpIpStep::Local(plan) => self.turn_back_tcp(socket_set, &plan),
             }
         } else {
             match self.stack.prepare_tcp_eth(&mut socket_set.tcp.host) {
@@ -185,6 +189,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
                         Went::Full
                     }
                 }
+                TcpEthStep::Local(plan) => self.turn_back_tcp(socket_set, &plan),
             }
         }
     }
@@ -254,6 +259,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
                         Went::Full
                     }
                 }
+                UdpIpStep::Local(plan) => self.turn_back_udp(socket_set, &plan),
             }
         } else {
             match self.stack.prepare_udp_eth(&mut socket_set.udp.udp) {
@@ -266,6 +272,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
                         Went::Full
                     }
                 }
+                UdpEthStep::Local(plan) => self.turn_back_udp(socket_set, &plan),
             }
         }
     }
@@ -330,6 +337,54 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
         }
     }
 
+    /// Delivers the TCP segment of `plan` to the host itself, while this egress has
+    /// turns left.
+    #[cold]
+    #[inline(never)]
+    fn turn_back_tcp<TM: TcpMemory, UM: UdpMemory>(
+        &mut self,
+        socket_set: &mut SocketSet<TM, UM>,
+        plan: &IpPlan,
+    ) -> Went {
+        if self.local_turns >= LOCAL_TURN_LIMIT {
+            return Went::Full;
+        }
+        let Some(from) = self
+            .stack
+            .emit_local_tcp_into(&mut socket_set.tcp.host, plan)
+        else {
+            return Went::Full;
+        };
+        self.local_turns += 1;
+        self.stack
+            .deliver_local_scratch(socket_set, from, plan.total);
+        Went::Sent
+    }
+
+    /// Delivers the UDP datagram of `plan` to the host itself, while this egress has
+    /// turns left.
+    #[cold]
+    #[inline(never)]
+    fn turn_back_udp<TM: TcpMemory, UM: UdpMemory>(
+        &mut self,
+        socket_set: &mut SocketSet<TM, UM>,
+        plan: &IpPlan,
+    ) -> Went {
+        if self.local_turns >= LOCAL_TURN_LIMIT {
+            return Went::Full;
+        }
+        let Some(from) = self
+            .stack
+            .emit_local_udp_into(&mut socket_set.udp.udp, plan)
+        else {
+            return Went::Full;
+        };
+        self.local_turns += 1;
+        self.stack
+            .deliver_local_scratch(socket_set, from, plan.total);
+        Went::Sent
+    }
+
     /// The egress of one poll, in the order core's
     /// `Chain<Chain<Link, Ip>, Pair<Tcp, Udp>>` prepares its frames: the
     /// link's and IP's own output first, then the transport whose turn it
@@ -356,8 +411,10 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
         already_changed: bool,
         udp_tx_empty: bool,
     ) -> bool {
+        self.local_turns = 0;
         // Ingress and maintenance are complete. Egress cannot enqueue a UDP
-        // datagram or make a quiet TCP layer due at this timestamp.
+        // datagram. A quiet TCP layer can hear only an ICMP error of the
+        // host's own in it; the poll's end takes up what TCP reports of it.
         if udp_tx_empty {
             self.egress_for_queues::<D, TM, UM, IS_IP, true, false>(
                 timestamp,
@@ -472,6 +529,8 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
         }
     }
 
+    /// Delivers what IP owes this host itself, so that none of it is offered to
+    /// the device, and then sends until the device or the transports stop.
     /// Whether anything changed, and whether egress is to be resumed: after
     /// a retry when the lower layers had no frame to send, and at the end
     /// when IP or UDP can go on ([`Self::quiet`]).
@@ -494,11 +553,11 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
         socket_set: &mut SocketSet<TM, UM>,
         already_changed: bool,
     ) -> (bool, bool) {
+        if self.stack.inside_due() {
+            self.stack.settle_inside(socket_set);
+        }
         let mut changed = already_changed;
         if !self.lower_drain(timestamp, device, &mut changed) {
-            // IP is not asked when the refused frame is the link's own: a
-            // reassembly ends at its deadline all the same.
-            self.stack.ip.expire(self.stack.last_now);
             return self.full(socket_set, changed);
         }
         loop {
@@ -536,7 +595,16 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
                     }
                 }
                 Went::Nothing => return self.quiet(socket_set, udp_may, changed),
-                Went::Full => return self.full(socket_set, changed),
+                Went::Full => {
+                    // The limit of the turns inside the host is no full
+                    // device: what the layers below can send still goes.
+                    if self.local_turns >= LOCAL_TURN_LIMIT
+                        && self.quiet(socket_set, false, changed).1
+                    {
+                        return (true, true);
+                    }
+                    return self.full(socket_set, changed);
+                }
             }
         }
     }

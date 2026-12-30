@@ -184,7 +184,7 @@ theorem PublicUdpOn.pull {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List PublicUd
       (left.map _ (fun o => (rechecked_keeps c i o).1) ((KeepsBootstraps.rechecked _ _ _).onRow _)) row
       (toAddress_inj (destination.trans (by rw [request]; rfl))) rfl rfl quiet
       ?_ emptied ?_ (q' := q') ?_ (aligned.of_source_map (after := after) _ rfl rfl rfl) ?_
-    · have crossed := (at_.crossing.layer items (by simp [items, pulled])).rechecks c (indexLeft k)
+    · have crossed := (at_.crossing.layer items (by simp [items, pulled, PublicUdpHistoryItem.layerEvent])).rechecks c (indexLeft k)
         (publicSourceOthers next.entries i k)
       rwa [List.append_assoc] at crossed
     · change PublicSourceLookupsLogged _ (PublicUdpLog.lookups (next.log ++ added))

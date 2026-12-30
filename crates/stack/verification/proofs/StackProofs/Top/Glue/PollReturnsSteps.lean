@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollPublicPollJoinLaws
 import StackProofs.Top.Glue.PollReturnsDevice
 import StackProofs.Top.Glue.PollReturnsPulled
 import StackProofs.Top.Glue.PollReturnsSyncSockets
+import StackProofs.Effect.Iface.TurnBack
 
 /-! # The steps of a poll that the loops ask to return
 
@@ -78,14 +79,16 @@ theorem udpWork_eq {rows : Usize} {us : p.UdpTable} (tick : U64) (count : (udpRo
   have counted : ∃ rows, (udpRowsOf p.udp).count us.udp.rows = ok rows := ⟨rows, count⟩
   rw [udpWork, dite_eq_left counted, Library.ok_inj (counted.choose_spec.symm.trans count)]
 
-/-- A step of UDP leaves it no more to do at the clock of the stack, and less when the egress goes on after it. -/
+/-- A step of UDP keeps the clock of the stack. Unless it takes a datagram of the host in, it leaves UDP no more to do
+then, and less when the egress goes on after it, and TCP as it was. -/
 def UdpStepWorkFalls : Prop := ∀ {rows : Usize} {isIp : Bool} {now : time.Instant} {s s' : p.Iface} {dev dev' : p.D}
     {set set' : p.Sockets} {went : iface.Went}, s.stack.last_now.val < U64.max →
   UdpLayerTop.TableReads p.udp.fictionet_layer_udpmemoryMemoryInst rows set.udp.udp →
   iface.egress.InterfaceOf.udp_step isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s now dev set = ok (went, s', dev', set') →
-    udpWork p s.stack.last_now set'.udp ≤ udpWork p s.stack.last_now set.udp ∧
-    ((went = .Sent ∨ went = .Retry) → udpWork p s.stack.last_now set'.udp < udpWork p s.stack.last_now set.udp) ∧
-    set'.tcp = set.tcp ∧ s'.stack.last_now = s.stack.last_now
+    s'.stack.last_now = s.stack.last_now ∧ (StackEffect.Iface.InsideTurn went s s' ∨
+      s'.local_turns = s.local_turns ∧ set'.tcp = set.tcp ∧ udpWork p s.stack.last_now set'.udp ≤ udpWork p s.stack.last_now set.udp
+          ∧
+      ((went = .Sent ∨ went = .Retry) → udpWork p s.stack.last_now set'.udp < udpWork p s.stack.last_now set.udp))
 
 /-- The pull of UDP's reports at one clock leaves it no more to do, and what UDP then gives can go
 or UDP wants no poll now. -/

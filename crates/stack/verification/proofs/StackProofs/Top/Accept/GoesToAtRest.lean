@@ -1,3 +1,4 @@
+import IpLayer.Top.Inside.SelfRest
 import IpLayer.Top.RoutesRest
 import StackProofs.Top.Accept.AtRestLower
 import StackProofs.Top.Accept.RecordHop
@@ -120,7 +121,7 @@ theorem goesTo_at_rest_iff (stood : Stood o s n state m g r)
     (later : start.val ≤ u.val) (rest : AtRest state u.val) (small : u.val < U64.max)
     {path : PathKey} {hop : List UInt8} :
     GoesTo s r u.val path hop ↔ GoesTo s r start.val path hop := by
-  obtain ⟨_, _, _, _, ipRun, ipPast⟩ := rest.lower_layers stood.with_.reached stood.with_.table.ready
+  obtain ⟨_, _, _, _, ipRun, ipPast⟩ := (rest.lower stood.with_.reached stood.with_.table.ready).layers stood.with_.reached
   have routes := RoutesRest.of_wake ipRun (ipPast.elim (small.trans_eq ·.symm) id)
   obtain ⟨view, reads⟩ := IpReads.exists StackDriven.ipMem_laws state.ifaceState.stack.ip
   obtain ⟨rest4, rest6⟩ := routes view reads
@@ -130,7 +131,7 @@ theorem goesTo_at_rest_iff (stood : Stood o s n state m g r)
   obtain ⟨_, _, _, _, _, _, at_⟩ := stood.with_.reached.ipRel.1
   have sameRoutes {st : IpEvolvedState} (run : ControlRun s.ip (ipStart s) r.ipLog st) :
       st.tried4 = view.tried4 ∧ st.tried6 = view.tried6 := by
-    have runs := controlRun_runs run
+    have runs := ControlRun.runs run
     rw [stood.with_.holds.ip, stood.with_.records.ipLog] at runs
     obtain ⟨r4Eq, r6Eq⟩ := ipNativeRoutedRuns_tried_det runs at_.runsInit
     exact ⟨r4Eq.trans (at_.routes4Eq.trans (at_.inv.routed.reads4 reads).2.2.symm),
@@ -146,9 +147,14 @@ theorem goesTo_at_rest_iff (stood : Stood o s n state m g r)
     have held : route ∈ st.tried6 := mem_triedOrder.mpr mem
     rw [(sameRoutes run).2] at held
     exact ⟨later.trans_lt, fun after => rest6 route (mem_triedOrder.mp held) (ipClock.trans_lt after)⟩
-  exact ⟨fun ⟨st, run, first⟩ =>
-      ⟨st, run, (orderedFirstHopWithStatic_iff_of_expires (exp4 run) (exp6 run)).mp first⟩,
-    fun ⟨st, run, first⟩ =>
-      ⟨st, run, (orderedFirstHopWithStatic_iff_of_expires (exp4 run) (exp6 run)).mpr first⟩⟩
+  have inside {st : IpEvolvedState} (run : ControlRun s.ip (ipStart s) r.ipLog st) (address : List UInt8) :
+      st.ToSelf s.ip u.val address ↔ st.ToSelf s.ip start.val address :=
+    st.toSelf_same (fun route listed => exp4 run route listed) (fun route listed => exp6 run route (mem_triedOrder.mp listed))
+        address
+  exact ⟨fun ⟨st, run, leaves, first⟩ =>
+      ⟨st, run, fun keeps => leaves (keeps.imp_right (inside run _).mpr), (orderedFirstHopWithStatic_iff_of_expires (exp4 run)
+          (exp6 run)).mp first⟩,
+    fun ⟨st, run, leaves, first⟩ =>
+      ⟨st, run, fun keeps => leaves (keeps.imp_right (inside run _).mp), (orderedFirstHopWithStatic_iff_of_expires (exp4 run) (exp6 run)).mpr first⟩⟩
 
 end StackAccept

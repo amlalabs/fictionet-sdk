@@ -17,6 +17,8 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
+variable {apart : Prop}
+
 variable {im : IpMemory}
 
 private theorem arrive_address
@@ -37,12 +39,12 @@ private theorem IpNativeUnifiedAt.address_unchanged_quiet
     {c₀ e4₀ g4 g6 six₀ ctor l₀ c e4 e6 r4 r6 s l h st}
     (now : U64) (r_ : fictionet_interface_packets.AddressReport)
     (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (htail : EventTailFrom IpEvQuiet l₀ l)
+    (htail : EventTailFrom (IpEvQuiet apart) l₀ l)
     (refused : Array Bool 8#usize)
     (report : Ip.address6 (ipMem im) s (callNow now) r_ =
       ok { s with host := { s.host with six := { s.host.six with refused } } })
     (same : (st.q.six.report (RfcFormIpReading.ipAddressReportOf r_)).configured = st.q.six.configured) :
-    IpNativeUnifiedArrivesQuiet c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now (.Address r_) := by
+    IpNativeUnifiedArrivesQuiet apart c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now (.Address r_) := by
   obtain ⟨s', lower, hhost, inv'⟩ := (atSt.inv.with_refused refused).lower_progress
   let rep := RfcFormIpReading.ipAddressReportOf r_
   have step : IpNativeRoutedStep c₀ st (.evolved (.normal (.linkAddress rep))) st :=
@@ -58,8 +60,8 @@ private theorem IpNativeUnifiedAt.address_unchanged_quiet
       kept := kept_native_routed_append runs atSt.kept
         rfl rfl .nil .nil
       control := atSt.control.step step
-      left := atSt.left.append (by simp)
-      noRedirect := atSt.noRedirect_after (by rw [hhost]; exact id)
+      passed := atSt.passed.append (by simp [answer])
+      redirects := atSt.redirects_after (by rw [hhost]; exact fun _ => id)
       hops := atSt.hops_step step
       errors := atSt.errors_after (by rw [hhost])
       now_eq := by rw [hhost, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, ← atSt.now_eq, Nat.max_zero]
@@ -70,7 +72,7 @@ private theorem IpNativeUnifiedAt.address_changed_quiet
     {c₀ e4₀ g4 g6 six₀ ctor l₀ c e4 e6 r4 r6 s l h st}
     (now : U64) (r_ : fictionet_interface_packets.AddressReport)
     (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (htail : EventTailFrom IpEvQuiet l₀ l)
+    (htail : EventTailFrom (IpEvQuiet apart) l₀ l)
     (h1280 : 1280 ≤ c₀.mtu.val) (six1 : Configured6)
     (haddr : six1.addresses = s.host.six.addresses) (hlen : six1.len = s.host.six.len)
     (hgw : six1.gateway = s.host.six.gateway) (hrt : six1.router = s.host.six.router)
@@ -78,7 +80,7 @@ private theorem IpNativeUnifiedAt.address_changed_quiet
     (moved : (st.q.six.report (RfcFormIpReading.ipAddressReportOf r_)).configured ≠ st.q.six.configured)
     (report : Ip.address6 (ipMem im) s (callNow now) r_ =
       Ip.apply6 (ipMem im) { s with host := { s.host with six := six1 } } (callNow now)) :
-    IpNativeUnifiedArrivesQuiet c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now (.Address r_) := by
+    IpNativeUnifiedArrivesQuiet apart c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now (.Address r_) := by
   obtain ⟨s2, post⟩ := apply6_static_trunc_spec { s with host := { s.host with six := six1 } } (callNow now) r6
     atSt.inv.memLaws (by rw [hlen]; exact atSt.inv.sixLen)
     (by show ∀ e ∈ six1.addresses.val.take six1.len.val, _; rw [haddr, hlen]; exact atSt.inv.sixValid)
@@ -100,8 +102,8 @@ theorem ipNativeUnifiedRel_notice_address_quiet
     {c₀ e4₀ g4 g6 six₀ ctor l₀ s l h}
     (now : U64) (r_ : fictionet_interface_packets.AddressReport)
     (h1280 : 1280 ≤ c₀.mtu.val)
-    (rel : IpQuietFrom (IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h) :
-    IpNativeUnifiedArrivesQuiet c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now (.Address r_) := by
+    (rel : IpQuietFrom apart (IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h) :
+    IpNativeUnifiedArrivesQuiet apart c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now (.Address r_) := by
   obtain ⟨⟨c, e4, e6, r4, r6, st, atSt⟩, htail⟩ := rel
   obtain ⟨six1, ch, done⟩ := address6_report (ipMem im) s (callNow now) r_ atSt.inv.sixLen
   have reads := done.reads st.q.six atSt.inv.six.configured
@@ -123,6 +125,6 @@ theorem ipNativeUnifiedRel_notice_address
     (h1280 : 1280 ≤ c₀.mtu.val)
     (rel : IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor s l h) :
     IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Address r_) :=
-  (ipNativeUnifiedRel_notice_address_quiet (l₀ := l) now r_ h1280 ⟨rel, .refl⟩).imp (·.1)
+  (ipNativeUnifiedRel_notice_address_quiet (apart := True) (l₀ := l) now r_ h1280 ⟨rel, .refl⟩).imp (·.1)
 
 end StackGlue.Poll

@@ -28,7 +28,8 @@ theorem direct4_takingSource (cfg : HostConfig) {source destination : U32} (conn
     direct4 (hostConfigTaking cfg { v4 := some source, connected }) (natBytes 4 source.val)
         (natBytes 4 destination.val) =
       (linkLocal4 (natBytes 4 source.val) || linkLocal4 (natBytes 4 destination.val) ||
-        limited4 (natBytes 4 destination.val) || multicast4 (natBytes 4 destination.val) ||
+        cfg.local4 (natBytes 4 destination.val) || limited4 (natBytes 4 destination.val) ||
+        multicast4 (natBytes 4 destination.val) ||
         (connected || decide (source = destination) || broadcastTo4 cfg (natBytes 4 destination.val))) := by
   have word (x : U32) : be32 (natBytes 4 x.val) 0 = x.val := by
     unfold be32; rw [beNat_natBytes]; exact Nat.mod_eq_of_lt (by simpa using u32_lt x)
@@ -51,9 +52,15 @@ theorem direct4_takingSource (cfg : HostConfig) {source destination : U32} (conn
       simp only [Bool.false_eq_true, ↓reduceIte, whole, Bool.false_or]
       rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_eq]
       exact ⟨fun h => UScalar.eq_of_val_eq h.symm, fun h => by rw [h]⟩
+  have held : (hostConfigTaking cfg { v4 := some source, connected }).local4 (natBytes 4 destination.val) =
+      (cfg.local4 (natBytes 4 destination.val) || decide (source = destination)) := by
+    show (_ || natBytes 4 destination.val == natBytes 4 source.val) = _
+    rw [beq_eq_decide, decide_eq_decide.mpr (natBytes4_eq.trans eq_comm)]
+  have broadcasts : broadcastTo4 (hostConfigTaking cfg { v4 := some source, connected })
+      (natBytes 4 destination.val) = broadcastTo4 cfg (natBytes 4 destination.val) := rfl
   unfold direct4 connected4
-  rw [own, net, Bool.true_and]
-  rfl
+  rw [own, net, held, broadcasts]
+  cases decide (source = destination) <;> simp
 
 /-- The first hop of an IPv4 path asks of the host only what is on-link, its routers and
 which addresses are broadcasts. -/
@@ -71,7 +78,7 @@ theorem firstHop4_congr {cfg cfg' : HostConfig} {paths : HostPaths} {source dest
       unfold Replaceable; rw [routers]
     have legal (router : List UInt8) : LinkBroadcastLegal b ⟨false, source, destination, tos⟩ router ↔
         LinkBroadcastLegal a ⟨false, source, destination, tos⟩ router := by
-      unfold LinkBroadcastLegal linkBroadcastLegal linkBroadcastHop broadcastTo4; rw [broadcasts]
+      unfold LinkBroadcastLegal linkBroadcastLegal linkBroadcastHop; rw [broadcasts]
     have stands_iff {e : RouteEntry} (found : paths.route ⟨false, source, destination, tos⟩ = some e) :
         e.Stands b ↔ e.Stands a := by
       have key : e.key = ⟨false, source, destination, tos⟩ := by simpa using List.find?_some found
@@ -155,10 +162,11 @@ theorem nextHop4_firstHop {view : IpAdmissionView} {e6 : Addresses6} {g4 : List 
     rw [notOwn]
     simp [other]
 
-/-- The source of a message to `destination` that a step with `address` sends: one the host holds, or the address it
-takes in, on-link where the host is. -/
+/-- The source of a message to `destination` that a step with `address` sends: one the host holds, for a destination
+that is not `address`, or `address`, on-link where the host is. -/
 def IpAdmissionView.SendsFrom4 (view : IpAdmissionView) (address : TakenAddress) (source destination : U32) : Prop :=
-  (view.holds4 source = true ∧ address.names4 (natBytes 4 source.val) = false) ∨
+  (view.holds4 source = true ∧ address.names4 (natBytes 4 source.val) = false ∧
+      address.names4 (natBytes 4 destination.val) = false) ∨
     (address.v4 = some source ∧ view.takes4 source = true ∧ view.holds4 source = false ∧
       address.connected = takenDirect4 view.addresses4 source destination)
 
@@ -181,11 +189,11 @@ theorem nextHop4_firstHop_taking {view : IpAdmissionView} {e6 : Addresses6} {g4 
     direct4 (hostConfigTaking (hostConfigWithStatic (hostOf view.config view.addresses4 e6 g4 g6)
       (selectRoute4 view.tried4 destination clock) none) (view.takenFrom4 source destination))
       (natBytes 4 source.val) (natBytes 4 destination.val) := by
-    rcases from_ with ⟨holds, other⟩ | ⟨named, takes, holds, connected⟩
+    rcases from_ with ⟨holds, other, away⟩ | ⟨named, takes, holds, connected⟩
     · have nothing : view.takenFrom4 source destination = {} := by simp [IpAdmissionView.takenFrom4, holds]
       rw [nothing, hostConfigTaking_none]
       unfold direct4 connected4 sameNet4
-      simp only [hostConfigTaking, other, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
+      simp only [hostConfigTaking, other, away, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
       rfl
     · obtain ⟨v4, _, v6⟩ := address
       cases named

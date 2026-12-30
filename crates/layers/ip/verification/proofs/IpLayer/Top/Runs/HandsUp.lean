@@ -15,7 +15,7 @@ set_option autoImplicit false
 
 namespace IpLayerTop
 
-/-- The link handed IP a packet. -/
+/-- IP took a packet. -/
 def isPacket : Whole.Below → Bool
   | .input (.ipv4 ..) | .input (.ipv6 ..) => true
   | _ => false
@@ -126,7 +126,7 @@ theorem ipEvolvedStep_paid {e : IpEvolvedEv} (inv : IpLayerRuns.SpecInv st.q) (s
     cases change with
     | timeout _ ok => cases ok <;> simp [Paid, ipEvolvedUp, ipEvolvedBelow, Whole.whole, Rfc.ofSteps, isUpward, held]
     | _ => exact .of_held held
-  | configuredOut => obtain ⟨_, _, _, _, _, rfl⟩ := step; exact .of_held rfl
+  | configuredOut => obtain ⟨_, _, _, _, _, _, rfl⟩ := step; exact .of_held rfl
   | configuredOutUnsent => obtain ⟨_, _, _, _, rfl⟩ := step; simp [Paid, ipEvolvedUp, ipEvolvedBelow]
   | configuredExpire4 =>
     obtain ⟨_, _, _, _, _, _, rfl⟩ := step
@@ -137,20 +137,23 @@ theorem ipEvolvedStep_paid {e : IpEvolvedEv} (inv : IpLayerRuns.SpecInv st.q) (s
 
 theorem ipNativeRoutedStep_paid {e : IpNativeRoutedEv} (inv : IpLayerRuns.SpecInv st.q)
     (step : IpNativeRoutedStep c₀ st e st') :
-    Paid st.q st'.q (ipNativeRoutedUp c₀ e) (ipNativeRoutedBelow c₀ e) := by
+    Paid st.q st'.q (ipNativeRoutedUp c₀ e) (ipNativeRoutedTakes c₀ e) := by
   cases e with
   | evolved => exact ipEvolvedStep_paid inv step.1
+  | inHost =>
+    obtain ⟨start, _, move, rfl⟩ := step.inside
+    exact (takenStep_paid (q := { start.state st.q with sent4 := [] }) inv move.step :)
   | orderedExpire4 =>
     obtain ⟨_, _, _, _, _, _, rfl⟩ := step
-    simp only [Paid, ipNativeRoutedUp, ipNativeRoutedBelow, List.countP_nil, Nat.zero_add]
+    simp only [Paid, ipNativeRoutedUp, ipNativeRoutedTakes, ipNativeRoutedBelow, List.countP_nil, Nat.zero_add]
     split <;> simp
   | routedRedirect4 _ k =>
     have most := Bool.toNat_le st'.q.held.isSome
     cases k with
-    | none => simp [Paid, ipNativeRoutedUp, ipNativeRoutedBelow, isPacket]; omega
+    | none => simp [Paid, ipNativeRoutedUp, ipNativeRoutedTakes, ipNativeRoutedBelow, isPacket]; omega
     | some =>
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := step
-      simp only [Paid, ipNativeRoutedUp, ipNativeRoutedBelow, List.countP_nil, Nat.zero_add]
+      simp only [Paid, ipNativeRoutedUp, ipNativeRoutedTakes, ipNativeRoutedBelow, List.countP_nil, Nat.zero_add]
       split <;> simp
 
 /-- **What went up to a transport came in packets**, one each, among the events `more` that a log goes on with
@@ -158,8 +161,8 @@ from a state in which IP holds no completed datagram. -/
 theorem upwards_le_packets {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
     {log more : List IpNativeRoutedEv} (before : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ log st) (rest : st.q.held = none)
     (after : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (log ++ more) st') :
-    (more.flatMap (ipNativeRoutedUp c₀)).countP isUpward ≤ (more.flatMap (ipNativeRoutedBelow c₀)).countP isPacket := by
-  suffices all : Paid st.q st'.q (more.flatMap (ipNativeRoutedUp c₀)) (more.flatMap (ipNativeRoutedBelow c₀)) by
+    (more.flatMap (ipNativeRoutedUp c₀)).countP isUpward ≤ (more.flatMap (ipNativeRoutedTakes c₀)).countP isPacket := by
+  suffices all : Paid st.q st'.q (more.flatMap (ipNativeRoutedUp c₀)) (more.flatMap (ipNativeRoutedTakes c₀)) by
     unfold Paid at all
     rw [rest] at all
     exact (Nat.le_add_right _ _).trans all

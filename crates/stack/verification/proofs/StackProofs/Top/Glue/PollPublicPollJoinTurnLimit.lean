@@ -12,6 +12,7 @@ import StackProofs.Effect.Tx.PrepareUdpEth
 import StackProofs.Effect.Tx.PrepareTcpEth
 import StackProofs.Effect.Tx.SendUdpEth
 import StackProofs.Effect.Tx.SendTcpEth
+import StackProofs.Effect.Iface.TurnBack
 
 /-! # A transport turn reads neither the receive limit nor the generation
 
@@ -124,7 +125,7 @@ theorem defer_tcp_eth_free (s : stackOn! lm im) (d : Usize × U64) (tcp : fictio
 theorem prepare_tcp_eth_free (s : stackOn! lm im) (d : Usize × U64) (tcp : fictionet_layer_tcp.Tcp M B G C O) :
     tx.Stack.prepare_tcp_eth lm.mem im.mem mem (limited d s) tcp =
       (tx.Stack.prepare_tcp_eth lm.mem im.mem mem s tcp >>= fun r => ok (putSnd d r)) := by
-  refine StackEffect.Tx.prepare_tcp_eth_link (withLimit d.1) d.2 (fun request => ?_) (fun _ => send_to_free ..)
+  refine StackEffect.Tx.prepare_tcp_eth_link (withLimit d.1) d.2 rfl (fun request => ?_) (fun _ => send_to_free ..)
     fun link host request => defer_tcp_eth_free mem { s with link := link, turn := .First } d host s.last_now request
   unfold tx.Stack.tx_ip_header
   turn_free [fictionet_layer_link.Link.supports_family]
@@ -132,7 +133,7 @@ theorem prepare_tcp_eth_free (s : stackOn! lm im) (d : Usize × U64) (tcp : fict
 theorem prepare_tcp_ip_free (s : stackOn! lm im) (d : Usize × U64) (tcp : fictionet_layer_tcp.Tcp M B G C O) :
     tx.Stack.prepare_tcp_ip lm.mem im.mem mem (limited d s) tcp =
       (tx.Stack.prepare_tcp_ip lm.mem im.mem mem s tcp >>= fun r => ok (putSnd d r)) := by
-  refine StackEffect.Tx.prepare_tcp_ip_link (withLimit d.1) d.2 fun request => ?_
+  refine StackEffect.Tx.prepare_tcp_ip_link (withLimit d.1) d.2 rfl fun request => ?_
   unfold tx.Stack.tx_ip_header
   turn_free [fictionet_layer_link.Link.supports_family]
 
@@ -164,14 +165,14 @@ theorem prepare_udp_unresolved_eth_free (s : stackOn! lm im) (d : Usize × U64) 
 theorem prepare_udp_eth_free (s : stackOn! lm im) (d : Usize × U64) (udp : fictionet_layer_udp.Udp M Me Pa Ro Ad) :
     tx.Stack.prepare_udp_eth lm.mem im.mem mem (limited d s) udp =
       (tx.Stack.prepare_udp_eth lm.mem im.mem mem s udp >>= fun r => ok (putSnd d r)) := by
-  exact StackEffect.Tx.prepare_udp_eth_link (withLimit d.1) d.2 (fun _ => send_to_free ..)
+  exact StackEffect.Tx.prepare_udp_eth_link (withLimit d.1) d.2 rfl (fun _ => send_to_free ..)
     fun link ip host request =>
       prepare_udp_unresolved_eth_free mem { s with link := link, ip := ip, turn := .Second } d host s.last_now request
 
 theorem prepare_udp_ip_free (s : stackOn! lm im) (d : Usize × U64) (udp : fictionet_layer_udp.Udp M Me Pa Ro Ad) :
     tx.Stack.prepare_udp_ip lm.mem im.mem mem (limited d s) udp =
       (tx.Stack.prepare_udp_ip lm.mem im.mem mem s udp >>= fun r => ok (putSnd d r)) := by
-  refine StackEffect.Tx.prepare_udp_ip_link (withLimit d.1) d.2 fun request => ?_
+  refine StackEffect.Tx.prepare_udp_ip_link (withLimit d.1) d.2 rfl fun request => ?_
   unfold tx.Stack.tx_ip_header
   turn_free [fictionet_layer_link.Link.supports_family]
 
@@ -226,19 +227,38 @@ theorem send_udp_ip_free (s : stackOn! lm im) (d : Usize × U64) (set : Sockets)
       (iface.egress.InterfaceOf.send_udp_ip lm.mem im.mem driver tcp udp s set plan now dev >>= fun r => ok (putSnd d r)) := by
   exact StackEffect.Tx.send_udp_ip_change (limited d) fun _ => emit_udp_ip_free ..
 
+/-- Stated on the fields, so that it rewrites the call in any body. -/
+theorem turn_back_tcp_free (at_ : time.Instant) (cx : iface.context.Context) (changed : Bool) (turns : U8) (s : stackOn! lm im)
+    (d : Usize × U64) (set : Sockets) (plan : tx.IpPlan) :
+    iface.egress.InterfaceOf.turn_back_tcp lm.mem im.mem tcp udp ⟨at_, cx, changed, turns, limited d s⟩ set plan =
+      (iface.egress.InterfaceOf.turn_back_tcp lm.mem im.mem tcp udp ⟨at_, cx, changed, turns, s⟩ set plan >>= fun r =>
+        ok (r.1, { r.2.1 with stack := limited d r.2.1.stack }, r.2.2)) :=
+  StackEffect.Iface.turn_back_tcp_link (self := ⟨at_, cx, changed, turns, s⟩) (withLimit d.1) d.2 fun _ => rfl
+
+theorem turn_back_udp_free (at_ : time.Instant) (cx : iface.context.Context) (changed : Bool) (turns : U8) (s : stackOn! lm im)
+    (d : Usize × U64) (set : Sockets) (plan : tx.IpPlan) :
+    iface.egress.InterfaceOf.turn_back_udp lm.mem im.mem tcp udp ⟨at_, cx, changed, turns, limited d s⟩ set plan =
+      (iface.egress.InterfaceOf.turn_back_udp lm.mem im.mem tcp udp ⟨at_, cx, changed, turns, s⟩ set plan >>= fun r =>
+        ok (r.1, { r.2.1 with stack := limited d r.2.1.stack }, r.2.2)) :=
+  StackEffect.Iface.turn_back_udp_link (self := ⟨at_, cx, changed, turns, s⟩) (withLimit d.1) d.2 fun _ => rfl
+
 /-- One TCP step with other settings. -/
 theorem tcp_step_free (isIp : Bool) (s : ifaceOn! lm im) (d : Usize × U64) (now : time.Instant) (dev : D) (set : Sockets) :
     iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp { s with stack := limited d s.stack } now dev set =
       (iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp s now dev set >>= fun r => ok (putStep d r)) := by
   unfold iface.egress.InterfaceOf.tcp_step
-  cases isIp <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> turn_passes [prepare_tcp_eth_free, prepare_tcp_ip_free, send_tcp_eth_free, send_tcp_ip_free]
+  cases isIp <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> turn_passes [prepare_tcp_eth_free, prepare_tcp_ip_free,
+      send_tcp_eth_free,
+    send_tcp_ip_free, turn_back_tcp_free]
 
 /-- One UDP step with other settings. -/
 theorem udp_step_free (isIp : Bool) (s : ifaceOn! lm im) (d : Usize × U64) (now : time.Instant) (dev : D) (set : Sockets) :
     iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp { s with stack := limited d s.stack } now dev set =
       (iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp s now dev set >>= fun r => ok (putStep d r)) := by
   unfold iface.egress.InterfaceOf.udp_step
-  cases isIp <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> turn_passes [prepare_udp_eth_free, prepare_udp_ip_free, send_udp_eth_free, send_udp_ip_free]
+  cases isIp <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> turn_passes [prepare_udp_eth_free, prepare_udp_ip_free,
+      send_udp_eth_free,
+    send_udp_ip_free, turn_back_udp_free]
 
 /-- What a step returns, on the Link without the limit; the two settings stay. -/
 private theorem unlimited_of_free {went : iface.Went} {s s' : ifaceOn! lm im} {dev' : D} {set' : Sockets}

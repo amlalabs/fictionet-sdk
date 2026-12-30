@@ -1,10 +1,11 @@
 import StackProofs.OnePair.Trail
 import StackProofs.Top.Accept.DialClockCalls
-import StackProofs.Top.Accept.DialsHeard
 import StackProofs.Top.Accept.FinalStands
 import StackProofs.Top.Accept.HeardInFrames
+import StackProofs.Top.Accept.OptionsOnRecord
 import StackProofs.Top.Accept.TcpFollows
 import StackProofs.Top.Glue.PollNetTraceSawTexts
+import StackProofs.Top.Glue.PollSetIpAddrsClock
 
 /-! # The numbers of the connections of a program's listeners
 
@@ -56,27 +57,52 @@ variable {before after : p.State} {call : PublicCall p before after} {m next : P
   {seen : List (PublicObservation p)} {device : List (PublicDeviceEntry p.D)} {calls : List (PublicDeviceCall p.D)}
   {items : List UdpItem} {g told : Program} {r : Records} {done : List Step}
 
-/-- Only a poll reads. -/
-private theorem polls_of_read {step : Step} (shown : StepOf call step) (read : step.read ≠ []) : call.isPoll = true := by
-  obtain ⟨_, -, -, device⟩ := shown.device
-  cases call <;> first | rfl | exact (read device.1).elim
+/-- A call in which the layers hand nothing up puts no segment that came on the record. -/
+private theorem hands_up_of_received (stood : Stood codeOffsets s n before m g r) (there : PublicReached p after next)
+    (follows : m.Follows seen next) (saw : call.Saw m next seen) {nm : Nat} {x} {rx more}
+    (inside : x ∈ subLog nm (toHostLog (project (PublicObservation.tcpSteps seen)))) (is : x.ev = .entry (.received rx more)) :
+    call.handsUp = true := by
+  by_contra still
+  have reached := stood.with_.reached
+  obtain ⟨made, events, -⟩ := saw.madeCalls (Bool.eq_false_of_not_eq_true still) reached stood.with_.table
+  have kept := there.crossed.tcp
+  rw [follows.base, follows.tcpLog, follows.tcpEvents, events] at kept
+  have none_ : Machines.Calls.belows (tcpHostEvents made) = [] := by
+    simp [Machines.Calls.belows, tcpHostEvents, List.filterMap_flatMap, Machines.Calls.Ev.asBelow]
+  have few := TcpTop.heard_in_call reached.crossed.tcp.below kept nm
+  rw [none_, List.countP_nil, Nat.le_zero, List.countP_eq_zero] at few
+  exact few x inside (by simp [is, Heard])
 
-/-- A segment that is on record in a call came in a poll, and the clock of the numbers shows the time of that call. -/
+/-- Where the layers hand up what they owe, TCP's clock beside the milliseconds is the interface's. -/
+private theorem micros_after (reached : PublicReached p before m) (saw : call.Saw m next seen) (up : call.handsUp = true) :
+    after.sockets.tcp.host.micros = after.ifaceState.clockMicros := by
+  have no (still : call.handsUp = false) : False := nomatch still.symm.trans up
+  cases saw with
+  | poll _ polls =>
+    have counted := TcpTop.rows_counted reached.tcp.1
+    exact ((reached.polled_at _ polls).chosen p.storage.tcpLayer p.storage.tcpEntries counted).micros
+  | taken _ ran gives _ tells =>
+    have now := (give_ip_addrs_now gives).trans (set_ip_addrs_now ran).symm
+    exact tells.timed.micros.trans (congrArg (fun now : time.Instant =>
+      if now.micros < 0#i64 then 0#u64 else IScalar.hcast .U64 now.micros) now)
+  | nothing _ free => exact (no (PublicCall.layerFree_hands_nothing_up free)).elim
+  | receiveLimit => cases up
+  | tcp _ _ named => exact (no named.hands_nothing_up).elim
+  | udp _ _ _ named => exact (no named.hands_nothing_up).elim
+  | made _ _ _ _ named => exact (no named.hands_nothing_up).elim
+  | setting _ _ _ _ named => exact (no named.hands_nothing_up).elim
+
+/-- When a segment came in a call, the clock of the numbers shows the time of that call. -/
 private theorem clock_of_call {step : Step} (c : CallRan codeOffsets s n call m next seen device calls items g r step)
     (early : after.sockets.tcp.host.clock.val ≤ after.ifaceState.stack.last_now.val) {nm : Nat} {x} {rx more}
     (inside : x ∈ subLog nm (toHostLog (project (PublicObservation.tcpSteps seen)))) (is : x.ev = .entry (.received rx more)) :
     numberClock rx.t after.sockets.tcp.host.micros = step.now.toNat := by
   have reached := c.stood.with_.reached
   have follows := c.ordered.valid.follows
-  have polling : call.isPoll = true := polls_of_read c.ran.shown fun none_ => by
-    have few := heard_in_call (items := items) reached c.ordered c.there c.stood.with_.settings.limit c.ran nm
-    rw [none_, List.length_nil, Nat.le_zero, List.countP_eq_zero] at few
-    exact few x inside (by simp [is, Heard])
-  have counted := TcpTop.rows_counted reached.tcp.1
-  have micros : after.sockets.tcp.host.micros = after.ifaceState.clockMicros :=
-    ((reached.polled_at call polling).chosen p.storage.tcpLayer p.storage.tcpEntries counted).micros
+  have up := hands_up_of_received c.stood c.there follows c.saw inside is
+  have micros := micros_after reached c.saw up
   have rel' := rel_follows c.there follows
-  obtain ⟨_, same, at_, -⟩ := (c.saw.handed_up (PublicCall.handsUp_of_poll polling)).2
+  obtain ⟨_, same, at_, -⟩ := (c.saw.handed_up up).2
   obtain rfl := List.append_cancel_left (same.symm.trans follows.tcpLog)
   have rx_ := TcpTop.received_in_call rel' at_ inside is
   have last : _ = after.sockets.tcp.host.clock.val := (TcpTop.latest_eq_host_clock rel' :)
