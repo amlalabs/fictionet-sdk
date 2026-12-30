@@ -2593,15 +2593,24 @@ impl<
         let Some(duration) = self.config.idle_timeout else {
             return None;
         };
-        if !self.room(RULE_EVENTS, self.stop_writes()) || !self.may_close_locally() {
+        if !self.room(RULE_EVENTS, self.stop_writes()) {
             return None;
         }
-        if self.server
-            && self.front.is_none()
-            && (matches!(self.write, Write::Body(_))
-                || matches!(self.rules.oldest(), Some(request) if request.received))
-        {
-            return None;
+        // A ready error goes first in own_work. An error behind a stalled
+        // response cannot suspend the deadline for that response or the
+        // wait for the peer to close after we have finished writing.
+        if self.server && self.front.is_none() {
+            let waiting = match self.write {
+                Write::Ended => false,
+                Write::Body(_) => true,
+                Write::Ready => {
+                    !self.rules.may_close()
+                        || matches!(self.rules.oldest(), Some(request) if request.received)
+                }
+            };
+            if waiting {
+                return None;
+            }
         }
         later(self.last_activity, duration)
     }

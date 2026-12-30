@@ -144,7 +144,6 @@ public import FictionetEngineHttp1.Groups.rules_Http1_send_error
 public import FictionetEngineHttp1.Groups.rules_Http1_continue_now
 public import FictionetEngineHttp1.Groups.rules_Http1_tick
 public import FictionetEngineHttp1.Groups.rules_Http1_stop_writes
-public import FictionetEngineHttp1.Groups.rules_Http1_may_close_locally
 public import FictionetEngineHttp1.Groups.rules_later
 public import FictionetEngineHttp1.Groups.rules_Http1_idle_deadline
 public import FictionetEngineHttp1.Groups.rules_Http1_timed_out
@@ -209,6 +208,7 @@ public import FictionetEngineHttp1.Groups.rules_Http1_receive_stream
 public import FictionetEngineHttp1.Groups.Http1_take_below
 public import FictionetEngineHttp1.Groups.rules_Http1_takes_command
 public import FictionetEngineHttp1.Groups.rules_Http1_room_above
+public import FictionetEngineHttp1.Groups.rules_Http1_may_close_locally
 public import FictionetEngineHttp1.Groups.rules_Http1_application_close
 public import FictionetEngineHttp1.Groups.rules_Http1_processed
 public import FictionetEngineHttp1.Groups.rules_Http1_process

@@ -46,7 +46,7 @@ theorem wake_idle :
   obtain ⟨n, count⟩ := stops
   obtain ⟨_, space⟩ := wake_room aR aM cB hH kK cC s rules.RULE_EVENTS n
   obtain ⟨_, oldest⟩ := (wake_row s.rules).1
-  simp only [rules.Http1.idle_deadline, count, space, may_close_locally_eq, rules_may_close_eq,
+  simp only [rules.Http1.idle_deadline, count, space, rules_may_close_eq,
     bind_ok, oldest, rules.later]
   repeat' first | exact ⟨_, rfl⟩ | simp only [bind_ok] | split
 

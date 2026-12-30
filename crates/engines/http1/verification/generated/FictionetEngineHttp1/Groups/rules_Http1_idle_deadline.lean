@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
+public import FictionetEngineHttp1.Groups.connection_Rules_may_close
 public import FictionetEngineHttp1.Groups.connection_Rules_oldest
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
@@ -10,7 +11,6 @@ public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_Http1_room
 public import FictionetEngineHttp1.Groups.rules_RULE_EVENTS
 public import FictionetEngineHttp1.Groups.rules_Http1_stop_writes
-public import FictionetEngineHttp1.Groups.rules_Http1_may_close_locally
 public import FictionetEngineHttp1.Groups.rules_later
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -56,39 +56,33 @@ def rules.Http1.idle_deadline
         rules.RULE_EVENTS i
     if b
     then
-      let b1 ←
-        rules.Http1.may_close_locally coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-          fictionet_proto_http1http1sendKnowledgeInst ClockInst self
-      if b1
+      if self.server
       then
-        if self.server
+        let b1 := core.option.Option.is_none self.front
+        if b1
         then
-          let b2 := core.option.Option.is_none self.front
-          if b2
-          then
-            let b3 ←
-              match self.write with
-              | Write.Ready => ok false
-              | Write.Body _ => ok true
-              | Write.Ended => ok false
-            if b3
-            then ok none
-            else
-              let o ← connection.Rules.oldest self.rules
-              let b4 ←
+          let waiting ←
+            match self.write with
+            | Write.Ready =>
+              do
+              let b2 ← connection.Rules.may_close self.rules
+              if b2
+              then
+                let o ← connection.Rules.oldest self.rules
                 match o with
                 | none => ok false
                 | some request =>
                   if request.received
                   then ok true
                   else ok false
-              if b4
-              then ok none
-              else rules.later self.last_activity duration
+              else ok true
+            | Write.Body _ => ok true
+            | Write.Ended => ok false
+          if waiting
+          then ok none
           else rules.later self.last_activity duration
         else rules.later self.last_activity duration
-      else ok none
+      else rules.later self.last_activity duration
     else ok none
 
 end fictionet_engine_http1
