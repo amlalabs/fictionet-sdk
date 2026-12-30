@@ -86,7 +86,7 @@ theorem wake_rfc (mem : resolver.Memory M L S T C R D P) (lawful : MemoryLawful 
     | none => exact ⟨_, by simp only [resolver.Resolver.take_above, held]; rfl⟩
     | some =>
       have before := (wake_ok tables wakes shape.now.2).2 ⟨fun slot x at_ live => ?_,
-        fun conn mem => (agrees.connections conn mem).opening⟩
+        fun conn mem => (agrees.connections.each conn mem).opening⟩
       · exact absurd (fun time is_ => now_ ▸ before time is_) late
       exact ⟨(goes slot x at_ (by simp [live])).2.1, id, fun _ none_ => nomatch held.symm.trans none_⟩
 

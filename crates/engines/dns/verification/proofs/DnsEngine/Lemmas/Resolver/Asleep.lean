@@ -143,7 +143,7 @@ theorem Asleep.give (asleep : Asleep early r t) (lawful : MemoryLawful mem)
   | Close key =>
     obtain ⟨-, -, -, conn, mem, why⟩ := gave
     obtain ⟨-, shut, serves⟩ := asleep.links conn mem
-    rcases why with link | ⟨link, unused, unserved | ⟨slot, x, at_, live, due, none_⟩⟩
+    rcases why with link | ⟨link, unused, unserved | ⟨-, slot, x, at_, live, -, due, -, none_⟩⟩
     · exact shut key link
     · exact unserved (serves key link)
     · obtain ⟨-, -, -, ⟨k, s, chosen, way⟩ | full⟩ := blocked slot x at_ live due
@@ -154,10 +154,11 @@ theorem Asleep.give (asleep : Asleep early r t) (lawful : MemoryLawful mem)
     obtain ⟨-, ⟨k, s, chosen⟩, -⟩ := blocked slot x at_ live due
     exact none_ k s chosen
   | Connect _ _ _ =>
-    obtain ⟨slot, x, _, at_, live, due, -, -, -, -, -, none_, ⟨conn, mem, free⟩, -⟩ := gave
+    obtain ⟨slot, x, _, at_, live, due, -, -, -, -, -, none_, ⟨conn, _, free, -, puts⟩,
+      -⟩ := gave
     obtain ⟨-, -, -, ⟨k, s, chosen, way⟩ | full⟩ := blocked slot x at_ live due
     · exact none_.opening chosen way
-    · exact (full conn mem).1 free
+    · exact (full conn puts.mem).1 free
   | Query _ route _ _ _ =>
     obtain ⟨slot, x, _, at_, live, due, -, s, flight, wait, may, -⟩ := gave
     obtain ⟨tcp, -, shut, -⟩ := blocked slot x at_ live due

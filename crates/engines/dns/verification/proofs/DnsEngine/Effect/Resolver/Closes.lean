@@ -1,4 +1,5 @@
 import DnsEngine.Effect.Resolver.Rows
+import DnsEngine.Record.Resolver.Held
 import DnsEngine.Record.Resolver.Memory
 
 /-! # The connection that `next_close` closes -/
@@ -29,7 +30,7 @@ private theorem next_close_loop_ok (tables : TablesOf mem r t) {out : Option Out
     (∃ key, ∃ conn ∈ t.connections.val, out = some (.Close key) ∧ Closes mem r conn (some key) ∧
       (MemoryLawful mem → ∃ links conns, r' = { r with connections := links } ∧
         TablesOf mem r' { t with connections := conns } ∧
-        ∀ other ∈ conns.val, other ∈ t.connections.val ∨ other.link = .Free)) ∨
+        Puts t.connections.val conns.val conn { conn with link := .Free })) ∨
     out = none ∧ r' = r ∧ ∀ j conn, i.val ≤ j → t.connections.val[j]? = some conn →
       Closes mem r conn none := by
   rw [resolver.Resolver.next_close_loop.eq_def] at run
@@ -53,11 +54,10 @@ private theorem next_close_loop_ok (tables : TablesOf mem r t) {out : Option Out
       obtain ⟨⟩ := r'
       cases ok_inj run
       refine .inl ⟨key, conn, member, rfl, here, fun lawful => ?_⟩
-      obtain ⟨-, writes⟩ := row_put lawful.connections tables.connections takes place
-      refine ⟨_, puts { conn' with link := .Free }, rfl,
-        { tables with connections := (writes _).1 }, fun other member => ?_⟩
-      rw [(writes _).2] at member
-      exact (List.mem_or_eq_of_mem_set member).imp_right fun is_ => by rw [is_]
+      obtain ⟨at_', writes⟩ := row_put lawful.connections tables.connections takes place
+      cases at_'.symm.trans at_
+      exact ⟨_, puts { conn with link := .Free }, rfl,
+        { tables with connections := (writes _).1 }, _, at_, (writes _).2⟩
     | none =>
       obtain ⟨next, step, run⟩ := bind_ok_inv run
       have step : next.val = i.val + 1 := by simpa using add_val step
@@ -84,7 +84,7 @@ theorem next_close_ok (tables : TablesOf mem r t) {out : Option Output}
     (∃ key, ∃ conn ∈ t.connections.val, out = some (.Close key) ∧ Closes mem r conn (some key) ∧
       (MemoryLawful mem → ∃ links conns, r' = { r with connections := links } ∧
         TablesOf mem r' { t with connections := conns } ∧
-        ∀ other ∈ conns.val, other ∈ t.connections.val ∨ other.link = .Free)) ∨
+        Puts t.connections.val conns.val conn { conn with link := .Free })) ∨
     out = none ∧ r' = r ∧ ∀ conn ∈ t.connections.val, Closes mem r conn none := by
   obtain ⟨_, loops, run⟩ := bind_ok_inv run
   cases ok_inj run

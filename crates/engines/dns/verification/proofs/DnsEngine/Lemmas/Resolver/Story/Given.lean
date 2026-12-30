@@ -24,7 +24,7 @@ private theorem Agrees.waits (agrees : Agrees b ok_ r t run none) (waits : Waits
     (agrees.book.tables (waits.held.imp fun _ _ _ _ later => .of later.stays fun _ _ _ _ => id)
       (agrees.book.ways.fewer (waits.held.imp fun _ _ _ _ ⟨_, _, _, is_⟩ => by
         subst is_; exact .refl _)) nofun)
-    (fun _ mem => .inl (waits.connections ▸ mem))
+    (waits.connections ▸ agrees.connections)
     (fun _ is_ => waits.draw.elim (fun same => same ▸ is_) fun none_ => by rw [none_.1] at is_; cases is_)
     (waits.held.keep agrees.sound fun _ _ later used =>
       ⟨by obtain ⟨_, _, _, rfl⟩ := later; exact used, fun sound => sound.later later⟩)
@@ -50,7 +50,7 @@ theorem Agrees.gives (agrees : Agrees b ok_ r t run none) (lawful : MemoryLawful
   | none =>
     obtain ⟨rfl, -⟩ := gave
     cases tables₁.unique tables'
-    exact ⟨_, rfl, agrees₁.alike keeps rfl rfl (fun _ => .inl) (by simp) (by simp)
+    exact ⟨_, rfl, agrees₁.alike keeps rfl rfl (agrees₁.connections.passes (by simp)) (by simp)
       (agrees₁.book.passes (fun _ => ⟨by simp, by simp, by simp, by simp [Frees]⟩) (by simp)
         ⟨fun _ => inTime, fun _ _ _ _ _ _ _ _ _ _ got => (nomatch got), by simp [timeAt_snoc]⟩
         agrees₁.time (.refl .refl)
@@ -58,11 +58,19 @@ theorem Agrees.gives (agrees : Agrees b ok_ r t run none) (lawful : MemoryLawful
   | some out =>
   cases out with
   | Close key =>
-    obtain ⟨draw, opened, forgot, conn, mem, why⟩ := gave
-    have ok := agrees₁.connections conn mem
-    have closed := (agrees₁.tells (key := key.val) (.inr ⟨rfl, why.imp (ok.aborted key) fun ⟨link, unused, _⟩ =>
-      agrees₁.idle shape₁ (ok.goes key link) inTime unused⟩)).closed keeps now draw
-        (fun conn mem => (opened conn mem).imp_right .free) forgot
+    obtain ⟨draw, frees, forgot, conn, mem, why⟩ := gave
+    obtain ⟨own, has, puts⟩ := frees agrees₁.connections.distinct
+    have ok := agrees₁.connections.each conn mem
+    have links := agrees₁.connections.frees puts
+    have gone := agrees₁.connections.gone puts has
+    have links' := links.snoc (e := .close key.val) fun other mem own => ⟨fun _ => by simp,
+      fun link => ⟨fun same => gone other mem
+        (UScalar.eq_of_val_eq (Event.close.inj same) ▸ .inr link), by simp⟩⟩
+    have may : Closable (settingsOf b ok_) run key.val :=
+      why.imp (ok.aborted key) fun ⟨link, unused, _⟩ =>
+        ⟨ok.opened key link, agrees₁.idle shape₁ (ok.goes key link) inTime unused⟩
+    have closed := (agrees₁.tells links' (.inr ⟨rfl, may⟩)).closed (t' := t') { keeps with } now draw
+      links' (fun other mem link => gone other mem (.inl link)) forgot
     exact ⟨_, rfl, by simpa using closed⟩
   | Failed handle why =>
     obtain ⟨slot, x, _, at_, live, due, alone, rfl, rfl, none_, rfl, draw, conns⟩ := gave
@@ -72,14 +80,14 @@ theorem Agrees.gives (agrees : Agrees b ok_ r t run none) (lawful : MemoryLawful
     simp only [Tables.serversOf, List.length_take, List.length_drop]
     omega
   | Connect handle _ _ =>
-    obtain ⟨slot, x, _, at_, live, due, alone, rfl, draw, tcp, ⟨k, s, chosen, rfl⟩, -, -, opens, left,
-      less, rfl⟩ := gave
-    refine ⟨_, rfl, agrees₁.spends keeps now draw (fun conn mem => (opens conn mem).imp_right ?_) at_
+    obtain ⟨slot, x, _, at_, live, due, alone, rfl, draw, tcp, ⟨k, s, chosen, rfl⟩, -,
+      ⟨conn, deadline, -, late, puts⟩, left, less, rfl⟩ := gave
+    refine ⟨_, rfl, agrees₁.spends keeps now draw ((agrees₁.connections.passes (by simp)).puts puts
+      (by simp [HasKey]) ?_) at_
       live less le_rfl alone (.inl ⟨⟨_, rfl, (stillAsks_iff agrees₁.built.fits.sends
         (shape₁.apart at_)).2 ⟨tcp, k, s, chosen, rfl⟩⟩, ?_⟩) fun _ => inTime⟩
-    · rintro ⟨deadline, link, late⟩
-      have := shape₁.settings.tcpWait.1
-      constructor <;> simp only [link, reduceCtorEq, false_implies, implies_true,
+    · have := shape₁.settings.tcpWait.1
+      constructor <;> simp only [reduceCtorEq, false_implies, implies_true,
         connections.Link.Opening.injEq]
       rintro _ rfl
       omega

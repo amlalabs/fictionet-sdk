@@ -63,26 +63,14 @@ private theorem nothing (lawful : MemoryLawful mem) (tables : TablesOf mem r t) 
     obtain ⟨slot, x, _, at_, live, -, -, _, _, _, ⟨drawn, -⟩, -⟩ := gave
     cases (waiting slot x at_ live).2.2.symm.trans drawn
 
-/-- The address of the host asks the server. -/
-private theorem reaches : ∃ own, resolver.local_for (table (Witness.address 1#u8) 1#usize)
-    { remote := ⟨Witness.address 53#u8, 53#u16⟩, «local» := none } = ok (some own) := by
-  obtain ⟨own, call, fits⟩ := local_rfc (table (Witness.address 1#u8) 1#usize)
-    { remote := ⟨Witness.address 53#u8, 53#u16⟩, «local» := none }
-  cases own with
-  | some own => exact ⟨own, call⟩
-  | none =>
-    refine absurd ⟨fun port => ?_, nofun⟩ (fits (Witness.address 1#u8) (by simp [table]))
-    exact (DnsEngineConfig.same_family_iff ⟨Witness.address 1#u8, port⟩
-      ⟨Witness.address 53#u8, 53#u16⟩).2 rfl
-
 /-- A `wake` that always says never lets a program sleep past a deadline. -/
 theorem never_refuted : ¬ Sleeps sliceMemory Witness.builder fun _ => ok none := by
   intro sleeps
   have lawful := sliceMemory_lawful
   obtain ⟨r, built⟩ := Witness.made
-  obtain ⟨r₀, takes⟩ := Witness.taken built
+  obtain ⟨r₀, takes⟩ := Witness.taken (.inl rfl) built
   obtain ⟨t, tables, shape⟩ := build_in_shaped lawful _ _ _ built
-  obtain ⟨opened, now, drawn, t', tables', -, addresses, -, free, empty⟩ := built_ok lawful built
+  obtain ⟨opened, now, drawn, t', tables', -, addresses, -, free, -, empty⟩ := built_ok lawful built
   cases tables.unique tables'
   have settings := (built_rfc _ _ _ _ _ built).2
   have named : ∀ asked, Application.Lookup Witness.asked = .Lookup asked →
@@ -104,7 +92,7 @@ theorem never_refuted : ¬ Sleeps sliceMemory Witness.builder fun _ => ok none :
     rw [now₀, now, until_, opened, now, work, settings]
     simp [Witness.asked, Witness.builder])
   have asks : ∃ k s, x.Asks r₀.settings k s := by
-    obtain ⟨own, reach⟩ := reaches
+    obtain ⟨own, reach⟩ := Witness.reaches 53#u8
     rw [addresses] at servers
     obtain ⟨_, _, ⟨_, call, rfl⟩, -, is_⟩ := List.forall₂_cons_left_iff.1 servers
     cases ok_inj (reach.symm.trans call)
@@ -154,7 +142,7 @@ theorem always_now_refuted : ¬ Sleeps sliceMemory Witness.builder fun r =>
   have lawful := sliceMemory_lawful
   obtain ⟨r, built⟩ := Witness.made
   obtain ⟨t, tables, shape⟩ := build_in_shaped lawful _ _ _ built
-  obtain ⟨-, -, none_, t', tables', -, -, -, free, empty⟩ := built_ok lawful built
+  obtain ⟨-, -, none_, t', tables', -, -, -, free, -, empty⟩ := built_ok lawful built
   cases tables.unique tables'
   let draw : Draw := { id := 0#u16, port := 4096#u16, case := Array.repeat 32#usize 0#u8 }
   have takes : resolver.Resolver.take_above sliceMemory r (.Entropy draw) =
@@ -163,7 +151,7 @@ theorem always_now_refuted : ¬ Sleeps sliceMemory Witness.builder fun r =>
   obtain ⟨r₁, t₁, gives, tables₁, shape₁, waits⟩ := nothing (r := { r with draw := some draw })
     lawful { tables with } { shape with } free fun slot x at_ used => absurd (empty slot x at_) used
   obtain ⟨now, reads⟩ := now_returns ⟨t₁, tables₁, shape₁⟩
-  have held : r₁.draw = some draw := waits.draw.resolve_right fun ⟨_, slot, x, at_, live⟩ => by
+  have held : r₁.draw = some draw := waits.draw.resolve_right fun ⟨_, slot, x, at_, live, _⟩ => by
     cases (empty slot x at_).symm.trans live
   obtain ⟨_, busy⟩ := (sleeps _ _ r₁ now (some now)
     (.call _ _ _ _ (.built _ _ _ built) (.above _ _ takes)) (fun _ _ mem => by simp at mem) gives

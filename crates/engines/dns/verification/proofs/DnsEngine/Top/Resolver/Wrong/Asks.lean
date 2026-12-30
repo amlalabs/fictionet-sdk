@@ -34,7 +34,7 @@ def takesTransfers (r : Sample) (above : Application) : Result (Answer × Sample
 theorem transfer_refuted : ¬ TakesIn sliceMemory takesTransfers := by
   intro meets
   obtain ⟨r, built⟩ := Witness.made
-  obtain ⟨r', run⟩ := Witness.taken built
+  obtain ⟨r', run⟩ := Witness.taken (.inl rfl) built
   let asked := { Witness.asked with question := { Witness.asked.question with qtype := 252#u16 } }
   obtain ⟨r₁, took⟩ : ∃ r₁, takesTransfers r (.Lookup asked) = ok (.Consumed, r₁) :=
     ⟨_, by rw [takesTransfers, ite_eq_left rfl]; erw [run, bind_ok]; rfl⟩

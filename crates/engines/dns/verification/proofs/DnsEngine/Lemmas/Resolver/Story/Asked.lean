@@ -103,9 +103,7 @@ theorem Agrees.sent (agrees : Agrees b ok_ r t run none) (shape : Shape r t)
       (fun other y at' used' _ apart a request stands => passes.stands agrees.time at' used'
         ⟨by simp [Ne.symm apart], by simp, by simp, by simp [Frees]⟩ stands)
       (agrees.book.ways.sent at_ live alone attempts differs) nofun)
-    (fun conn mem => by
-      have ok := agrees.connections conn (connections ▸ mem)
-      exact ok.snoc (by simp) (now ▸ ok.opening))
+    (by rw [connections, now]; exact agrees.connections.passes (by simp))
     (fun _ is_ => by rw [draw] at is_; cases is_)
     (now ▸ EachSlot.keep (.only at_ alone (Changed := fun y y' => y.row.state ≠ .Free ∧
         (Sound (hostOf b) r.settings r.now y →
@@ -128,7 +126,7 @@ theorem Agrees.sent (agrees : Agrees b ok_ r t run none) (shape : Shape r t)
     · obtain ⟨udp, -, rfl, -, long⟩ := way
       exact ⟨by simp [udp], waits.udpWait.le.trans long, rfl⟩
     · obtain ⟨tcp, rfl, ⟨conn, mem, link, remote⟩, -⟩ := way
-      exact ⟨by simp [tcp], waits.tcpWait.le, remote ▸ (agrees.connections conn mem).goes _ link⟩
+      exact ⟨by simp [tcp], waits.tcpWait.le, remote ▸ (agrees.connections.each conn mem).goes _ link⟩
   obtain ⟨kept, going⟩ := going.sends kept sent waits.sends next goes apart by_ (sent_ ▸ agrees.time)
     ways.2.2 ways.1 (by rw [opt]; cases x.row.edns <;> rfl) ways.2.1 fun _ over => by
       have := (going.bounds.over agrees.time).1 over

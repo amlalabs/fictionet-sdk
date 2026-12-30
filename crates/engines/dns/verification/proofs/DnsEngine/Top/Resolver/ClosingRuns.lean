@@ -9,7 +9,9 @@ the program aborted it (`aborted_ok`). A wrong resolver closes it
 * with a query on it inside its wait (`early_close_refuted`);
 * before the lookup that asked for it sent its query (`unsent_close_refuted`), also when a query
   over UDP came before (`cut_short_close_refuted`) or after (`udp_after_close_refuted`);
-* because of an abort of an older connection with the same key (`old_abort_refuted`). -/
+* because of an abort of an older connection with the same key (`old_abort_refuted`);
+* a second time after one abort (`second_close_refuted`);
+* after the program said that it is closed (`gone_close_refuted`). -/
 
 set_option autoImplicit false
 
@@ -26,7 +28,10 @@ theorem aborted_ok : ClosesOk settings (opened
     [.sent 1 (.tcp 1) (query qN), .aborted 1, .closed 1, .close 1]) := by
   intro i key at_
   rcases i with _ | _ | _ | _ | _ | _ | _ | i <;> cases at_
-  refine .inl ⟨4, by decide, rfl, fun k other after before => ?_⟩
+  refine .inl ⟨4, by decide, rfl, ⟨2, _, by decide, rfl, fun k after before => ?_⟩,
+    fun k after before => ?_⟩
+  · obtain rfl : k = 3 := by omega
+    simp [opened]
   obtain rfl : k = 5 := by omega
   simp [opened]
 
@@ -52,7 +57,7 @@ private theorem pending_refuted {asks : Request} (close : events[i]? = some (.cl
     (none_ : ∀ e ∈ events.drop c, (∀ route m octets, e ≠ .received route m octets) ∧
       ∀ own s, e ≠ .sent 1 (.tcp own) s) : ¬ ClosesOk settings events := by
   intro closes
-  obtain ⟨-, pending⟩ := (closes i 1 close).resolve_left kept
+  obtain ⟨-, -, pending⟩ := (closes i 1 close).resolve_left kept
   rcases pending 0 1 asks c server asked ⟨after.trans before, fun k e _ _ at_ =>
     live e (List.mem_of_getElem? at_)⟩ after before connect goes with
     ⟨k, own, s, low, -, sent, -⟩ | moved | ⟨_, j, route, _, r, low, -, ⟨-, -, -, ⟨_, got, -⟩, -⟩, -⟩
@@ -63,11 +68,19 @@ private theorem pending_refuted {asks : Request} (close : events[i]? = some (.cl
 private theorem no_abort (none_ : ∀ e ∈ events, e ≠ .aborted 1) : ¬ Aborted events i 1 :=
   fun ⟨_, _, at_, _⟩ => none_ _ (List.mem_of_getElem? at_) rfl
 
+/-- The connection was closed at `k`, and did not open again. -/
+private theorem not_open {k : Nat} (closed : events[k]? = some (.closed 1)) (before : k < i)
+    (none_ : ∀ e ∈ events.drop k, ∀ server, e ≠ .connected 1 server) : ¬ IsOpen events i 1 := by
+  rintro ⟨j, server, -, at_, last⟩
+  rcases Nat.lt_or_ge j k with low | past_
+  · exact last k low before closed
+  · exact none_ _ (past past_ at_) _ rfl
+
 /-- The connection is closed with a query on it inside its wait. -/
 theorem early_close_refuted :
     ¬ ClosesOk settings (opened [.sent 1 (.tcp 1) (query qN), .clock 10, .close 1]) := by
   intro closes
-  obtain ⟨outstanding, -⟩ := (closes 5 1 rfl).resolve_left (no_abort (by simp [opened]))
+  obtain ⟨-, outstanding, -⟩ := (closes 5 1 rfl).resolve_left (no_abort (by simp [opened]))
   have live : ∀ e ∈ opened [.sent 1 (.tcp 1) (query qN), .clock 10, .close 1], ¬ Frees 1 e := by
     simp [opened, Frees]
   rcases outstanding 0 1 _ 3 _ rfl ⟨by decide, fun k e _ _ at_ =>
@@ -106,8 +119,23 @@ theorem old_abort_refuted : ¬ ClosesOk settings (opened
     [.aborted 1, .closed 1, .connect 1 server, .connected 1 server, .close 1]) := by
   refine pending_refuted (i := 7) (c := 5) rfl ?_ rfl (by simp [opened, Frees]) (by decide)
     (by decide) rfl ⟨6, by decide, rfl, fun _ _ _ _ => by omega⟩ (by simp [opened])
-  rintro ⟨j, before, at_, last⟩
-  refine last 6 server ?_ (by decide) rfl
+  rintro ⟨j, before, at_, -, last⟩
+  refine (last 6 ?_ (by decide)).2 server rfl
   rcases j with _ | _ | _ | _ | _ | _ | _ | j <;> first | omega | cases at_
+
+/-- One abort allows one close. -/
+theorem second_close_refuted : ¬ ClosesOk settings (opened
+    [.sent 1 (.tcp 1) (query qN), .aborted 1, .closed 1, .close 1, .closed 1, .close 1]) := by
+  intro closes
+  rcases closes 8 1 rfl with ⟨j, before, at_, -, last⟩ | ⟨open_, -⟩
+  · refine (last 6 ?_ (by decide)).1 rfl
+    rcases j with _ | _ | _ | _ | _ | _ | _ | _ | j <;> first | omega | cases at_
+  · exact not_open (k := 7) rfl (by decide) (by simp [opened]) open_
+
+/-- A connection that the program said is closed is not closed again. -/
+theorem gone_close_refuted : ¬ ClosesOk settings (opened
+    [.sent 1 (.tcp 1) (query qN), .closed 1, .close 1]) := fun closes =>
+  (closes 5 1 rfl).elim (no_abort (by simp [opened])) fun ⟨open_, _⟩ =>
+    not_open (k := 4) rfl (by decide) (by simp [opened]) open_
 
 end DnsResolver.Witness

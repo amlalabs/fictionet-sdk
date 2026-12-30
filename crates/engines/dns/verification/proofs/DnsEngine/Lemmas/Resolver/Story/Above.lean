@@ -74,7 +74,7 @@ private theorem Agrees.lookup (agrees : Agrees b ok_ r t run none) {asked : Look
     rw [row]; exact ⟨rfl, rfl⟩
   have stands := begun.stands (agrees.built.fits (ok_ := ok_)) agrees.time (agrees.built.addresses ▸ asks)
   rw [← handle] at stands ⊢
-  refine agrees.alike keeps now draw (fun _ mem => .inl (connections ▸ mem)) (by simp) (by simp)
+  refine agrees.alike keeps now draw (connections ▸ agrees.connections.passes (by simp)) (by simp)
     (agrees.book.asks at_ free alone (by simp [live]) begun.1
       (fun other y at' used => handle ▸ new other y at' used) agrees.time stands) ?_ (by simp)
   intro other y at' used
@@ -99,8 +99,7 @@ private theorem Agrees.cancel (agrees : Agrees b ok_ r t run none) (keeps : Keep
 /-- The lookup at `slot` spends a unit of its work on something that is no query. -/
 theorem Agrees.spends (agrees : Agrees b ok_ r t run none) (keeps : Keeps r r' t t')
     (now : r'.now = r.now) (draw : r'.draw = r.draw) {e : Event}
-    (connections : ∀ conn ∈ t'.connections.val, conn ∈ t.connections.val ∨
-      LinkOk (run ++ [e]) r.now conn)
+    (connections : LinksOk (run ++ [e]) r.now t'.connections.val)
     {slot : Usize} {x : Held} (at_ : t.held r.settings slot = some x)
     (live : x.row.state = .Live) {left : Usize} {udp_bytes : U16}
     (less : left.val = x.row.remaining.val - 1) (few : udp_bytes.val ≤ x.row.udp_bytes.val)
@@ -114,12 +113,12 @@ theorem Agrees.spends (agrees : Agrees b ok_ r t run none) (keeps : Keeps r r' t
     Agrees b ok_ r' t' (run ++ [e]) none := by
   have other : ∀ h, h ≠ x.row.handle.val → Other h e := fun h apart => by
     rcases is_ with ⟨⟨_, rfl, -⟩, -⟩ | rfl <;> constructor <;> simp [Frees, Ne.symm apart]
-  have quiet : (∀ now, e ≠ .clock now) ∧ (∀ key other, e ≠ .connected key other) ∧
+  have quiet : (∀ now, e ≠ .clock now) ∧
       (∀ h route s, e ≠ .sent h route s) ∧ (∀ h request, e ≠ .asked h request) ∧
       (∀ route m octets, e ≠ .received route m octets) ∧ (∀ h, ¬ Frees h e) ∧
       ∀ key, e ≠ .close key := by
     rcases is_ with ⟨⟨_, rfl, -⟩, -⟩ | rfl <;> simp [Frees]
-  obtain ⟨clock, opens, sends, asks, got, frees, closes⟩ := quiet
+  obtain ⟨clock, sends, asks, got, frees, closes⟩ := quiet
   have passes : Passes (run := run) (e := e) (held := t.held r.settings) r.now := {
     goes, unheard := fun _ _ _ _ _ _ _ _ _ _ is_ => absurd is_ (got _ _ _)
     later := by
@@ -128,7 +127,7 @@ theorem Agrees.spends (agrees : Agrees b ok_ r t run none) (keeps : Keeps r r' t
       · exact absurd rfl (clock _)
       · exact le_rfl }
   have used : x.row.state ≠ .Free := by simp [live]
-  refine agrees.alike keeps now draw connections clock opens
+  refine agrees.alike keeps now draw connections clock
     (agrees.book.acts at_ used alone frees asks (fun h route s is_ => absurd is_ (sends h route s))
       (.stays used used rfl fun a request stands => ?_)
       (fun other_ y at' used' _ apart a request stands =>
@@ -180,46 +179,50 @@ theorem Agrees.above (agrees : Agrees b ok_ r t run none) (lawful : MemoryLawful
       exact ⟨_, rfl, agrees.cancel keeps now draw conns at_ used alone⟩
     | ReduceUdp handle bytes =>
       obtain ⟨draw, conns, slot, x, left, at_, live, rfl, few, less, alone⟩ := did
-      exact ⟨_, rfl, agrees.spends keeps now draw (fun _ mem => .inl (conns ▸ mem)) at_ live less few
-        alone (.inr rfl) fun goes => by simp [GoesOn] at goes⟩
+      exact ⟨_, rfl, agrees.spends keeps now draw
+        (conns ▸ agrees.connections.passes (by simp)) at_ live less few alone (.inr rfl)
+        fun goes => by simp [GoesOn] at goes⟩
     | Entropy draw =>
       obtain ⟨-, held, conns, same⟩ := did
       refine ⟨_, rfl, agrees.next keeps (by simp [timeAt_snoc, now, agrees.time])
         (alike (fun _ => ⟨by simp, by simp, by simp, by simp [Frees]⟩) (by simp)
           (by simp [GoesOn]) (by simp) (by simp) same)
-        (fun conn mem => by
-          have ok := agrees.connections conn (conns ▸ mem)
-          exact ok.snoc (by simp) (now ▸ ok.opening))
+        (by rw [conns, now]; exact agrees.connections.passes (by simp))
         (fun d is_ => .inr (by cases held.symm.trans is_; rfl)) (by rw [now, same]; exact agrees.sound) (by simp)⟩
-    | Connected key _ remote =>
-      obtain ⟨draw, same, new, conns⟩ := did
+    | Connected key host remote =>
+      obtain ⟨draw, same, new, conn, ⟨-, -, rfl⟩, puts⟩ := did
       refine ⟨_, rfl, agrees.next keeps (by simp [timeAt_snoc, now, agrees.time])
         (alike (fun _ => ⟨by simp, by simp, by simp, by simp [Frees]⟩) (by simp)
-          (by simp [GoesOn]) (by simp) (by simp) same) (fun conn mem => ?_)
+          (by simp [GoesOn]) (by simp) (by simp) same)
+        (now ▸ (agrees.connections.snoc fun other mem own => ?_).puts puts ?_
+          (.connected (conn := { conn with link := .Open key }) rfl))
         (fun d is_ => .inl (draw ▸ is_)) (by rw [now, same]; exact agrees.sound) (by simp)⟩
-      rcases conns conn mem with old | ⟨link, rfl⟩
-      · have ok := agrees.connections conn old
-        refine ok.snoc (fun own link other is_ => new conn old ?_) (now ▸ ok.opening)
-        rwa [UScalar.eq_of_val_eq (Event.connected.inj is_).1]
-      · constructor <;> simp only [link, reduceCtorEq, false_implies, implies_true,
-          connections.Link.Open.injEq]
-        rintro _ rfl
-        exact ⟨run.length, by simp, by simp, fun m other after before => by simp at before; omega⟩
+      · have apart : HasKey own other → ∀ server, Event.connected key.val epOf(conn.remote) ≠
+            .connected own.val server := fun has server same => new other mem
+          (UScalar.eq_of_val_eq (Event.connected.inj same).1 ▸ has)
+        exact ⟨fun link => ⟨by simp, apart (.inl link)⟩, fun link => ⟨by simp, apart (.inr link)⟩⟩
+      · rintro own (link | link) <;> cases link
+        exact .inr new
     | ConnectFailed _ _ =>
-      obtain ⟨draw, same, opened⟩ := did
+      obtain ⟨draw, same, conn, -, puts⟩ := did
       refine ⟨[], rfl, ?_⟩
       rw [List.append_nil]
-      exact agrees.same keeps now (same ▸ agrees.book) opened (fun _ is_ => draw ▸ is_)
-        (same ▸ agrees.sound)
+      exact agrees.same keeps now (same ▸ agrees.book) (agrees.connections.frees puts)
+        (fun _ is_ => draw ▸ is_) (same ▸ agrees.sound)
     | Closed key =>
-      obtain ⟨draw, forgot, opened⟩ := did
-      exact ⟨_, rfl, agrees.closed keeps now draw
-        (fun conn mem => (opened conn mem).imp_right .free) (.inr forgot)⟩
+      obtain ⟨draw, forgot, conn, link, puts⟩ := did
+      exact ⟨_, rfl, agrees.closed keeps now draw (agrees.connections.frees puts)
+        (fun other mem link' => agrees.connections.gone puts (.inl link) other mem (.inl link'))
+        (.inr forgot)⟩
     | Abort key =>
-      obtain ⟨draw, forgot, conns⟩ := did
-      have closed := (agrees.tells (key := key.val) (.inl rfl)).closed keeps now draw
-        (fun conn mem => (conns conn mem).imp_right (.closing · (Aborted.last.snoc (by simp))))
-        (.inr forgot)
+      obtain ⟨draw, forgot, conn, link, puts⟩ := did
+      have open_ := (agrees.connections.each conn puts.mem).opened key link
+      have links := (agrees.connections.passes (e := .aborted key.val) (by simp)).puts puts
+        (fun own has => .inl (.inl (by rcases has with link' | link' <;> cases link'; exact link)))
+        (.closing rfl (.last open_))
+      have closed := (agrees.tells links (.inl rfl)).closed (t' := t') { keeps with } now draw links
+        (fun other mem link' => (puts.others agrees.connections.distinct (.inl link) mem).elim
+          (by rintro rfl; cases link') (· (.inl link'))) (.inr forgot)
       exact ⟨_, rfl, by simpa using closed⟩
   · have same : r'.opened = r.opened ∧ r'.settings = r.settings ∧ r'.now = r.now ∧
         r'.draw = r.draw ∧ t' = t := by
@@ -230,10 +233,10 @@ theorem Agrees.above (agrees : Agrees b ok_ r t run none) (lawful : MemoryLawful
     obtain ⟨opened, settings, now, draw, rfl⟩ := same
     have keeps : Keeps r r' t' t' := ⟨opened, settings, rfl, rfl⟩
     have stays : Agrees b ok_ r' t' run none := agrees.same keeps now agrees.book
-      (fun _ => .inl) (fun _ is_ => draw ▸ is_) agrees.sound
+      agrees.connections (fun _ is_ => draw ▸ is_) agrees.sound
     by_cases busy : (∃ draw, input = .Entropy draw) ∧ answer = .Busy
     · obtain ⟨⟨_, rfl⟩, rfl⟩ := busy
-      exact ⟨_, rfl, agrees.alike keeps now draw (fun _ => .inl) (by simp) (by simp)
+      exact ⟨_, rfl, agrees.alike keeps now draw (agrees.connections.passes (by simp)) (by simp)
         (alike (fun _ => ⟨by simp, by simp, by simp, by simp [Frees]⟩) (by simp)
           (by simp [GoesOn]) (by simp) (by simp) rfl) agrees.sound (by simp)⟩
     · refine ⟨[], ?_, by rw [List.append_nil]; exact stays⟩

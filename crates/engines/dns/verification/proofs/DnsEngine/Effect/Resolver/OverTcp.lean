@@ -125,8 +125,9 @@ theorem connect_ok (lawful : MemoryLawful mem) (tables : TablesOf mem r t) {slot
       left.val = row.remaining.val - 1 ∧ out = .Connect row.handle s.local s.remote ∧
       Changes mem { r with connections := links } r' { t with connections := conns } t' slot row
         { row with remaining := left } ∧ t'.servers = t.servers ∧ t'.attempts = t.attempts ∧
-      ∀ conn ∈ conns.val, conn ∈ t.connections.val ∨ ∃ deadline, conn.link = .Opening deadline ∧
-        deadline.val = r.now.val + r.settings.tcp_wait_ms.val := by
+      ∃ deadline : U64, deadline.val = r.now.val + r.settings.tcp_wait_ms.val ∧
+        conns.val = t.connections.val.set place.val
+          { link := .Opening deadline, «local» := s.local, remote := s.remote } := by
   obtain ⟨_, gives, run⟩ := bind_ok_inv run
   obtain ⟨_, reads, run⟩ := bind_ok_inv run
   obtain ⟨_, plus, run⟩ := bind_ok_inv run
@@ -141,8 +142,6 @@ theorem connect_ok (lawful : MemoryLawful mem) (tables : TablesOf mem r t) {slot
     lawful { tables with connections := stored } here spends
   simp only [c.tables.lookups, bind_ok, (slice_index_iff _ _ _).2 c.at_] at run
   cases ok_inj run
-  refine ⟨_, conns, t', left, less, rfl, c, servers, attempts, fun conn member => ?_⟩
-  rw [set] at member
-  exact (List.mem_or_eq_of_mem_set member).imp_right fun is_ => ⟨_, by rw [is_], add_val plus⟩
+  exact ⟨_, conns, t', left, less, rfl, c, servers, attempts, _, add_val plus, set⟩
 
 end DnsResolver

@@ -3,7 +3,9 @@ import DnsEngine.Effect.Resolver.SendsOne
 import DnsEngine.Effect.Resolver.TcpWays
 import DnsEngine.Effect.Resolver.UdpWays
 import DnsEngine.Lemmas.Resolver.EachSlot
+import DnsEngine.Lemmas.Resolver.Puts
 import DnsEngine.Lemmas.Resolver.Shape
+import DnsEngine.Record.Resolver.Blocked
 
 /-! # What a lookup that is due does -/
 
@@ -17,13 +19,14 @@ variable {M L S T C R D P : Type} {mem : resolver.Memory M L S T C R D P}
   {r r' r'' : resolver.Resolver M L S T C R D P} {t t' t'' : Tables}
 
 /-- Lookups that had nothing to do yet wait on, and a draw that could not be used is
-dropped. -/
+dropped. Over TCP its ID may be that of a query on the same connection. -/
 structure Waits (r r' : resolver.Resolver M L S T C R D P) (t t' : Tables) : Prop
     extends Keeps r r' t t' where
   now : r'.now = r.now
   connections : t'.connections = t.connections
   draw : r'.draw = r.draw ∨ r'.draw = none ∧
-    ∃ slot x, t.held r.settings slot = some x ∧ x.row.state = .Live
+    ∃ slot x, t.held r.settings slot = some x ∧ x.row.state = .Live ∧
+      (x.row.tcp = true → Shared r.settings t x)
   held : Each r.settings t t' Held.Later
 
 /-- The query `a`, with its wait, can go now from the lookup `x` to its server `s`. -/
@@ -40,34 +43,28 @@ def MaySend (r : resolver.Resolver M L S T C R D P) (t : Tables) (x : Held)
       ∀ slot y, t.held r.settings slot = some y → y.row.state = .Live →
         ∀ b ∈ y.attempts, b.route = .Tcp key → b.draw.id ≠ a.draw.id
 
-/-- Why the resolver may close the connection `key`: it was aborted, or it is not in use, and serves
-no lookup or a lookup that is due needs its place. -/
-def MayClose (r : resolver.Resolver M L S T C R D P) (t : Tables) (key : U64) : Prop :=
-  ∃ conn ∈ t.connections.val, conn.link = .Closing key ∨
-    conn.link = .Open key ∧ ¬ InUse r.settings t r.now key conn.remote ∧
-      (¬ Serves r.settings t key conn.remote ∨ ∃ slot x, t.held r.settings slot = some x ∧
-        x.row.state = .Live ∧ x.row.next.val ≤ r.now.val ∧ Unconnected r.settings t x)
-
 /-- What the resolver changes when it gives `out`: it closes a connection, or one lookup that
 is due acts. -/
 def Gave (r r' : resolver.Resolver M L S T C R D P) (t t' : Tables) (out : Output) : Prop :=
   match out with
-  | .Close key => r'.draw = r.draw ∧ NoneOpened t t' ∧
+  | .Close key => r'.draw = r.draw ∧
+      (Distinct t.connections.val → ∃ conn, HasKey key conn ∧
+        Puts t.connections.val t'.connections.val conn { conn with link := .Free }) ∧
       (t'.held r.settings = t.held r.settings ∨
         Each r.settings t t' (Held.Forgot r.now · · key)) ∧
-      MayClose r t key
+      MayClose r.settings t r.now key
   | out => ∃ slot x x', t.held r.settings slot = some x ∧ x.row.state = .Live ∧
       x.row.next.val ≤ r.now.val ∧ OnlyAt r.settings t t' slot x' ∧
       match out with
       | .Failed handle why => handle = x.row.handle ∧ why = .NoServers ∧
           (∀ k s, ¬ Next x.row x.servers r.settings.sends_per_server k s) ∧
           x' = x.become .Free ∧ r'.draw = r.draw ∧ t'.connections = t.connections
-      | .Connect handle _ remote => handle = x.row.handle ∧ r'.draw = r.draw ∧
+      | .Connect handle host remote => handle = x.row.handle ∧ r'.draw = r.draw ∧
           x.row.tcp = true ∧ (∃ k s, x.Asks r.settings k s ∧ s.remote = remote) ∧
-          Unconnected r.settings t x ∧ (∃ conn ∈ t.connections.val, conn.link = .Free) ∧
-          (∀ conn ∈ t'.connections.val, conn ∈ t.connections.val ∨ ∃ deadline,
-            conn.link = .Opening deadline ∧
-              deadline.val = r.now.val + r.settings.tcp_wait_ms.val) ∧
+          Unconnected r.settings t x ∧ (∃ conn deadline, conn.link = .Free ∧
+            deadline.val = r.now.val + r.settings.tcp_wait_ms.val ∧
+            Puts t.connections.val t'.connections.val conn
+              { link := .Opening deadline, «local» := host, remote }) ∧
           ∃ left : Usize, left.val = x.row.remaining.val - 1 ∧
             x' = { x with row := { x.row with remaining := left } }
       | .Query handle route id question opt => ∃ s a wait, MaySend r t x s a wait ∧
@@ -96,9 +93,13 @@ theorem Waits.trans (one : Waits r r' t t') (two : Waits r' r'' t' t'') : Waits 
   ports := two.ports.trans one.ports
   now := two.now.trans one.now
   connections := two.connections.trans one.connections
-  draw := two.draw.elim (fun same => same ▸ one.draw) fun ⟨none_, slot, y, at_, live⟩ =>
-    let ⟨x, was, _, _, _, is_⟩ := one.held.back (one.settings ▸ at_)
-    .inr ⟨none_, slot, x, was, by rw [is_] at live; exact live⟩
+  draw := two.draw.elim (fun same => same ▸ one.draw) fun ⟨none_, slot, y, at_, live, shares⟩ => by
+    simp only [Shared, one.settings, one.connections] at at_ shares
+    obtain ⟨x, was, _, -, -, rfl⟩ := one.held.back at_
+    refine .inr ⟨none_, slot, x, was, live, fun tcp => ?_⟩
+    obtain ⟨k, s, key, asks, way, other, z, at', on⟩ := shares tcp
+    obtain ⟨_, was', _, -, -, rfl⟩ := one.held.back at'
+    exact ⟨k, s, key, asks, way, other, _, was', on⟩
   held slot := by
     have first := one.held slot
     have second := two.held slot
@@ -160,8 +161,9 @@ theorem act_ok (lawful : MemoryLawful mem) (tables : TablesOf mem r t) (shape : 
     | waits why =>
       exact ⟨t, tables, .refl, shape, rfl, fun x is_ _ => by
         cases held.symm.trans is_; exact .inr why⟩
-    | drops =>
-      exact ⟨t, { tables with }, { Waits.refl (r := r) (t := t) with draw := .inr ⟨rfl, slot, _, held, live⟩ },
+    | drops shared =>
+      exact ⟨t, { tables with }, { Waits.refl (r := r) (t := t) with
+          draw := .inr ⟨rfl, slot, _, held, live, fun _ => shared⟩ },
         { shape with }, rfl, fun _ _ _ => .inr (.inl rfl)⟩
     | sends k s draw key chosen holds way free sent =>
       obtain ⟨t', x', question, rfl, cased, is_, tables', keeps, now, draw', connections, changed,
@@ -175,19 +177,22 @@ theorem act_ok (lawful : MemoryLawful mem) (tables : TablesOf mem r t) (shape : 
       exact Bool.false_ne_true
         ((id_taken_ok tables free).2 ⟨other, row', ⟨at_', live'⟩, b, flies, on, same⟩)
     | connects server place s chosen none_ free asks =>
-      obtain ⟨_, conns, t', left, less, rfl, c, servers, attempts, opens⟩ :=
+      obtain ⟨conn, there, free⟩ := free
+      obtain ⟨_, conns, t', left, less, rfl, c, servers, attempts, deadline, late, set⟩ :=
         connect_ok lawful tables at_ chosen.1 asks
       obtain ⟨keeps, now, draw, connections⟩ := c.keeps
       exact ⟨t', c.tables, ⟨keeps.1, keeps.2, keeps.3, keeps.4⟩, now, slot, _, _, held, live, due,
-        c.onlyRow shape.rows servers attempts rfl, rfl, draw, tcp, ⟨_, s, chosen, rfl⟩, none_, free,
-        connections ▸ opens, left, less, rfl⟩
-    | closes key answer conn member link unused none_ closed =>
-      have why : MayClose r t key :=
-        ⟨conn, member, .inr ⟨link, unused, .inr ⟨slot, _, held, live, due, none_⟩⟩⟩
-      obtain ⟨-, rfl⟩ | ⟨-, t', tables', keeps, now, draw, forgot, conns⟩ :=
+        c.onlyRow shape.rows servers attempts rfl, rfl, draw, tcp, ⟨_, s, chosen, rfl⟩, none_,
+        ⟨conn, deadline, free, late, _, there, connections ▸ set⟩, left, less, rfl⟩
+    | closes key answer conn member link unused none_ full closed =>
+      have why : MayClose r.settings t r.now key := ⟨conn, member, .inr ⟨link, unused, .inr
+        ⟨full, slot, _, held, live, tcp, due, some_, none_⟩⟩⟩
+      obtain ⟨-, rfl, two⟩ | ⟨-, t', tables', keeps, now, draw, forgot, conn, link, puts⟩ :=
         closed_ok lawful tables shape closed
-      · exact ⟨t, tables, Waits.refl.toKeeps, rfl, rfl, fun _ => .inl, .inl rfl, why⟩
-      · exact ⟨t', tables', keeps, now, draw, conns, .inr forgot, why⟩
+      · refine ⟨t, tables, Waits.refl.toKeeps, rfl, rfl, fun distinct => ?_, .inl rfl, why⟩
+        obtain ⟨other, member', link'⟩ := two conn member link
+        cases link.symm.trans (distinct.one member member' (.inl link) (.inr link') ▸ link')
+      · exact ⟨t', tables', keeps, now, draw, fun _ => ⟨conn, .inl link, puts⟩, .inr forgot, why⟩
   · cases udp_ways lawful tables at_ fits.apart gives round some_ run with
     | @waits _ t' next later none_ c servers attempts =>
       obtain ⟨keeps, now, draw, connections⟩ := c.keeps
@@ -212,7 +217,8 @@ theorem act_ok (lawful : MemoryLawful mem) (tables : TablesOf mem r t) (shape : 
     | noDraw _ _ _ _ none_ =>
       exact ⟨t, tables, .refl, shape, rfl, fun _ _ _ => .inr (.inl none_)⟩
     | drops =>
-      exact ⟨t, { tables with }, { Waits.refl (r := r) (t := t) with draw := .inr ⟨rfl, slot, _, held, live⟩ },
+      exact ⟨t, { tables with }, { Waits.refl (r := r) (t := t) with
+          draw := .inr ⟨rfl, slot, _, held, live, fun is_ => absurd is_ tcp⟩ },
         { shape with }, rfl, fun _ _ _ => .inr (.inl rfl)⟩
     | sends k s draw mean wait chosen _ holds fit _ waits sent =>
       obtain ⟨t', x', question, rfl, cased, is_, tables', keeps, now, draw', connections, changed,

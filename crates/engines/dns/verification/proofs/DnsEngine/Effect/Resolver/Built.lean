@@ -31,6 +31,8 @@ theorem built_ok {A : Type} (lawful : MemoryLawful mem) {b : builder.Builder A}
     r.opened = now ∧ r.now = 0#u64 ∧ r.draw = none ∧ ∃ t, TablesOf mem r t ∧
       t.lookups.len = b.limits.lookups ∧ t.addresses = b.addresses ∧ t.ports = b.excluded_ports ∧
       (∀ conn ∈ t.connections.val, conn.link = .Free) ∧
+      (∀ rows, mem.coreconvertAsRefSelf_ConnectionsSliceConnectionRowInst.as_ref
+        arenas.connections = ok rows → t.connections.val.length = rows.val.length) ∧
       ∀ slot x, t.held r.settings slot = some x → x.row.state = .Free := by
   obtain ⟨_, -, sized, -, ⟨⟨_, brought, many⟩, -⟩, new⟩ := build_in_ok run
   obtain ⟨⟨_, back⟩, takes, new⟩ := bind_ok_inv new
@@ -57,12 +59,14 @@ theorem built_ok {A : Type} (lawful : MemoryLawful mem) {b : builder.Builder A}
     connections := stored lawful.connections takes₁ (by simp [conns_])
     roundTrips := stored lawful.roundTrips takes₂ (by simp [fill_ok fills₂])
     addresses := stored lawful.addresses takes₃ same₃
-    ports := stored lawful.ports takes₄ same₄ }, ?_, rfl, rfl, ?_, ?_⟩
+    ports := stored lawful.ports takes₄ same₄ }, ?_, rfl, rfl, ?_, fun rows brought => ?_, ?_⟩
   · obtain ⟨rfl, -⟩ := viewed lawful.lookups brought takes
     exact sized.lookups ▸ many ▸ UScalar.eq_of_val_eq (by simp [rows_])
   · intro conn member
     obtain ⟨_, -, rfl⟩ := List.mem_map.1 (conns_ ▸ member)
     simp [connections.ConnectionRow.EMPTY]
+  · obtain ⟨rfl, -⟩ := viewed lawful.connections brought takes₁
+    simp [conns_]
   · intro slot x held
     obtain ⟨row, at_, rfl⟩ := Option.map_eq_some_iff.1 held
     obtain ⟨_, -, rfl⟩ := List.mem_map.1 (rows_ ▸ List.mem_of_getElem? at_)

@@ -16,7 +16,7 @@ theorem agrees_new (lawful : MemoryLawful mem) {now : fictionet_core.Time}
     {arenas : resolver.Arenas M L S T C R D P}
     (call : builder.Builder.build_in mem b now arenas = ok (.Ok r)) {t : Tables}
     (tables : TablesOf mem r t) : Agrees b ok_ r t [.clock now.val] none := by
-  obtain ⟨rfl, now_, draw, _, tables', -, addresses, ports, conns, free⟩ := built_ok lawful call
+  obtain ⟨rfl, now_, draw, _, tables', -, addresses, ports, conns, -, free⟩ := built_ok lawful call
   cases tables.unique tables'
   have first : ∀ (i : Nat) e, [Event.clock r.opened.val][i]? = some e → e = .clock r.opened.val :=
     fun i e at_ => by simpa using List.mem_of_getElem? at_
@@ -33,7 +33,8 @@ theorem agrees_new (lawful : MemoryLawful mem) {now : fictionet_core.Time}
     · constructor
       · exact fun slot x at_ live => nomatch (free slot x at_).symm.trans live
       · exact fun slot _ x _ _ at_ _ live => nomatch (free slot x at_).symm.trans live
-  · exact fun conn mem => .free (conns conn mem)
+  · refine ⟨fun i j one two key at_ _ has => ?_, fun conn mem => .free (conns conn mem)⟩
+    simp [HasKey, conns one (List.mem_of_getElem? at_)] at has
   · exact fun _ is_ => nomatch draw.symm.trans is_
   · exact fun i key at_ => nomatch first i _ at_
   · exact fun slot x at_ used => absurd (free slot x at_) used

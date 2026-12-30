@@ -160,11 +160,17 @@ theorem served (same : Same n run run') {c i : Nat} {server : Endpoint} (low : i
     exact ⟨p, j, route, s, r, after, before, same.firstReply (by omega) first,
       same.goesTo (by have := first.2.1; omega) goes, fault⟩
 
+theorem isOpen (same : Same n run run') {i key : Nat} (low : i ≤ n) (open_ : IsOpen run i key) :
+    IsOpen run' i key := by
+  obtain ⟨j, server, before, at_, last⟩ := open_
+  exact ⟨j, server, before, (same j (by omega)).trans at_,
+    fun k after before' => same k (by omega) ▸ last k after before'⟩
+
 theorem aborted (same : Same n run run') {i key : Nat} (low : i ≤ n)
     (aborted : Aborted run i key) : Aborted run' i key := by
-  obtain ⟨j, before, at_, last⟩ := aborted
-  exact ⟨j, before, (same j (by omega)).trans at_,
-    fun k server after before' => same k (by omega) ▸ last k server after before'⟩
+  obtain ⟨j, before, at_, open_, last⟩ := aborted
+  exact ⟨j, before, (same j (by omega)).trans at_, same.isOpen (by omega) open_,
+    fun k after before' => same k (by omega) ▸ last k after before'⟩
 
 theorem noneOutstanding (same : Same n run run') {i key : Nat} (low : i ≤ n)
     (none_ : NoneOutstanding set run i key) : NoneOutstanding set run' i key := by

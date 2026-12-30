@@ -126,9 +126,10 @@ private theorem give_loop_ok {r r' : resolver.Resolver M L S T C R D P} {t : Tab
         exact .inl (by simpa [UScalar.le_equiv] using acts)
   · simp only [show ¬ i < Slice.len t.lookups by simpa using below, ↓reduceIte] at run
     obtain ⟨key, conn, member, rfl, why, closes⟩ | ⟨rfl, rfl, idle⟩ := next_close_ok tables run
-    · obtain ⟨_, conns, rfl, tables', closed⟩ := closes lawful
+    · obtain ⟨_, conns, rfl, tables', puts⟩ := closes lawful
       refine ⟨_, tables', r, t, tables, shape, .refl, ⟨rfl, rfl, rfl, rfl⟩, rfl, rfl,
-        closed, .inl rfl, conn, member, why.imp_right (.imp_right fun serves => ?_)⟩
+        fun _ => ⟨conn, why.symm.imp_left And.left, puts⟩, .inl rfl, conn, member,
+        why.imp_right (.imp_right fun serves => ?_)⟩
       have unserved : ¬ Serves r.settings t key conn.remote := fun is_ =>
         nomatch (serves_iff tables serves).2 is_
       exact ⟨fun used => unserved used.serves, .inl unserved⟩

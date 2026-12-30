@@ -30,7 +30,7 @@ theorem Heard.told (going : Going set opened run h a request path x ps)
     exact ⟨last, right⟩
 
 /-- What the program is given for a lookup, in the run. -/
-def GivesData (set : Settings) (run : List Event) (h a : Nat) (request : Request)
+def DataFor (set : Settings) (run : List Event) (h a : Nat) (request : Request)
     (m : Dns.Message) (new : names.Name) : Prop :=
   ∃ path owner, Kept set run h a request path ∧ Known run h a request path ∧
     DnsResponderRun.IsName new owner ∧
@@ -47,7 +47,7 @@ theorem Heard.replied (kept : Kept set run h a request path)
     (did : x.Replied now sends flight place m msg taken x') :
     match taken with
     | .Answer handle new => handle = x.row.handle ∧ x' = x.become .Free ∧
-        GivesData set (run ++ [e]) h a request m new
+        DataFor set (run ++ [e]) h a request m new
     | _ => Stands set opened (run ++ [e]) h a request x' := by
   have known := going.known
   have first := heard.first going

@@ -14,6 +14,11 @@ namespace DnsResolver
 variable {M L S T C R D P : Type} {mem : resolver.Memory M L S T C R D P}
   {r r' : resolver.Resolver M L S T C R D P} {t : Tables} {slot : Usize} {row : lookup.LookupRow}
 
+/-- The lookup `x` can ask a server on an open connection, and that has a query already. -/
+def Shared (set : resolver.Settings) (t : Tables) (x : Held) : Prop :=
+  ∃ k s key, x.Asks set k s ∧ WayTo s.remote t.connections.val (.Open key) ∧
+    ∃ slot y, t.held set slot = some y ∧ y.row.state = .Live ∧ ∃ a ∈ y.attempts, a.route = .Tcp key
+
 /-- What `act_tcp` does for the lookup `row` at `slot`: it waits for a connection or a draw,
 drops a draw whose ID is taken, sends a query on an open connection, or asks for a connection, or
 for a place to open one. -/
@@ -23,9 +28,8 @@ inductive TcpWay (mem : resolver.Memory M L S T C R D P) (r : resolver.Resolver 
   | waits (why : r.draw = none ∨ Blocked r.settings t r.now
       ⟨row, t.serversOf r.settings slot row, t.attemptsOf r.settings slot row⟩) :
       TcpWay mem r t slot row none r
-  | drops (k : Usize) (s : lookup.ServerRow) (key : U64)
-      (chosen : Next row (t.serversOf r.settings slot row) r.settings.sends_per_server k s)
-      (way : WayTo s.remote t.connections.val (.Open key)) :
+  | drops (shared : Shared r.settings t
+      ⟨row, t.serversOf r.settings slot row, t.attemptsOf r.settings slot row⟩) :
       TcpWay mem r t slot row none { r with draw := none }
   | sends {r' : resolver.Resolver M L S T C R D P} {out : Output} (k : Usize)
       (s : lookup.ServerRow) (draw : Draw) (key : U64)
@@ -39,7 +43,7 @@ inductive TcpWay (mem : resolver.Memory M L S T C R D P) (r : resolver.Resolver 
       (chosen : Next row (t.serversOf r.settings slot row) r.settings.sends_per_server server s)
       (none_ : ∀ k s, Next row (t.serversOf r.settings slot row) r.settings.sends_per_server k s →
         WayTo s.remote t.connections.val .None)
-      (free : ∃ conn ∈ t.connections.val, conn.link = .Free)
+      (free : ∃ conn, t.connections.val[place.val]? = some conn ∧ conn.link = .Free)
       (asks : resolver.Resolver.connect mem r slot server place = ok (out, r')) :
       TcpWay mem r t slot row (some out) r'
   | closes {r' : resolver.Resolver M L S T C R D P} (key : U64) (answer : Answer)
@@ -47,6 +51,7 @@ inductive TcpWay (mem : resolver.Memory M L S T C R D P) (r : resolver.Resolver 
       (link : conn.link = .Open key) (unused : ¬ InUse r.settings t r.now key conn.remote)
       (none_ : ∀ k s, Next row (t.serversOf r.settings slot row) r.settings.sends_per_server k s →
         WayTo s.remote t.connections.val .None)
+      (full : ∀ other ∈ t.connections.val, other.link ≠ .Free)
       (closed : resolver.Resolver.closed mem r key .Free = ok (answer, r')) :
       TcpWay mem r t slot row (some (.Close key)) r'
 
@@ -128,7 +133,11 @@ private theorem act_tcp_loop_ok (tables : TablesOf mem r t)
     rw [← drawn] at run
     obtain ⟨taken, takes, run⟩ := bind_ok_inv run
     cases taken with
-    | true => cases ok_inj run; exact .drops i s key (is_ ▸ chosen) way_
+    | true =>
+      cases ok_inj run
+      obtain ⟨other, row', going, a, flies, on, -⟩ := (id_taken_ok tables takes).1 rfl
+      exact .drops ⟨i, s, key, is_ ▸ chosen, way_, other, _, going.held, going.2, a, flies,
+        on⟩
     | false =>
       obtain ⟨_, sends, run⟩ := bind_ok_inv run
       cases ok_inj run
@@ -155,7 +164,7 @@ private theorem act_tcp_loop_ok (tables : TablesOf mem r t)
     obtain ⟨place, conn, rfl, at_, link⟩ | ⟨rfl, full⟩ := free_ok frees
     · obtain ⟨_, asks, run⟩ := bind_ok_inv run
       cases ok_inj run
-      exact .connects server place s (is_ ▸ chosen) none_ ⟨conn, List.mem_of_getElem? at_, link⟩ asks
+      exact .connects server place s (is_ ▸ chosen) none_ ⟨conn, at_, link⟩ asks
     obtain ⟨key, unused, run⟩ := bind_ok_inv run
     have unused := out_of_use_ok (r := r) tables apart unused
     cases key with
@@ -167,7 +176,7 @@ private theorem act_tcp_loop_ok (tables : TablesOf mem r t)
       obtain ⟨_, closed, run⟩ := bind_ok_inv run
       cases ok_inj run
       obtain ⟨conn, member, link, unused⟩ := unused
-      exact .closes key _ conn member link unused none_ closed
+      exact .closes key _ conn member link unused none_ full closed
 termination_by servers.val.length - i.val
 decreasing_by omega
 

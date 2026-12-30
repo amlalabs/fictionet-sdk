@@ -53,9 +53,18 @@ structure Keeps (r r' : resolver.Resolver M L S T C R D P) (t t' : Tables) : Pro
   addresses : t'.addresses = t.addresses
   ports : t'.ports = t.ports
 
-/-- Every connection was one before. -/
-def NoneOpened (t t' : Tables) : Prop :=
-  ∀ conn ∈ t'.connections.val, conn ∈ t.connections.val ∨ conn.link = .Free
+/-- The program calls the connection `key`: it is open, or it is to be closed. -/
+def HasKey (key : U64) (conn : connections.ConnectionRow) : Prop :=
+  conn.link = .Open key ∨ conn.link = .Closing key
+
+/-- No two connections have one key. -/
+def Distinct (conns : List connections.ConnectionRow) : Prop :=
+  ∀ (i j : Nat) one two key, conns[i]? = some one → conns[j]? = some two →
+    HasKey key one → HasKey key two → i = j
+
+/-- In place of the connection `conn` there is `new`. -/
+def Puts (was now : List connections.ConnectionRow) (conn new : connections.ConnectionRow) : Prop :=
+  ∃ i, was[i]? = some conn ∧ now = was.set i new
 
 /-- What the clock at `now` makes of a connection: it is as it was, or it had until then to open
 and its place is free. -/

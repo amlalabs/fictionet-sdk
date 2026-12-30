@@ -23,7 +23,7 @@ def address (last : U8) : fictionet_core.addresses.Address :=
   .V4 (Array.make 4#usize [192#u8, 0#u8, 2#u8, last])
 
 def builder : builder.Builder Unit where
-  limits := { lookups := 1#usize, servers := 1#usize, work := 1#usize, connections := 1#usize }
+  limits := { lookups := 1#usize, servers := 2#usize, work := 3#usize, connections := 2#usize }
   addresses := table (address 1#u8) 1#usize
   udp_reply_bytes := 1232#u16
   retry_least_ms := 2000#u64
@@ -44,9 +44,9 @@ def tables : resolver.Arenas Unit (Slice lookup.LookupRow) (Slice lookup.ServerR
     (Slice lookup.Attempt) (Slice connections.ConnectionRow) (Slice round_trips.RoundTrip)
     (Slice fictionet_core.addresses.Address) (Slice U16) where
   lookups := table .EMPTY 1#usize
-  servers := table .EMPTY 1#usize
-  attempts := table .EMPTY 1#usize
-  connections := table .EMPTY 1#usize
+  servers := table .EMPTY 2#usize
+  attempts := table .EMPTY 3#usize
+  connections := table .EMPTY 2#usize
   round_trips := table .EMPTY round_trips.ROUND_TRIPS
   addresses := table (address 1#u8) 1#usize
   ports := table 53#u16 1#usize
@@ -67,30 +67,52 @@ theorem made : ∃ r, builder.Builder.build_in sliceMemory builder 0#u64 tables 
       exact (table_len ..).trans (UScalar.eq_of_val_eq (by simp_all [builder, table]))⟩
   exact ⟨r, run⟩
 
+/-- The server 192.0.2.`last`. -/
+def serverAt (last : U8) : Server := { remote := ⟨address last, 53#u16⟩, «local» := none }
+
+/-- The address of the host asks each server. -/
+theorem reaches (last : U8) :
+    ∃ own, resolver.local_for (table (address 1#u8) 1#usize) (serverAt last) = ok (some own) := by
+  obtain ⟨own, call, fits⟩ := local_rfc (table (address 1#u8) 1#usize) (serverAt last)
+  cases own with
+  | some own => exact ⟨own, call⟩
+  | none =>
+    refine absurd ⟨fun port => ?_, nofun⟩ (fits (address 1#u8) (by simp [table]))
+    exact (DnsEngineConfig.same_family_iff ⟨address 1#u8, port⟩ ⟨address last, 53#u16⟩).2 rfl
+
 /-- The program asks the server 192.0.2.53 for the addresses of `a.`. -/
 def asked : fictionet_engine_dns.Lookup where
   handle := 1#u64
   question := { «name» := DnsLoaded.Example.origin, qtype := 1#u16, qclass := 1#u16 }
-  servers := table { remote := ⟨address 53#u8, 53#u16⟩, «local» := none } 1#usize
+  servers := table (serverAt 53#u8) 1#usize
   deadline := 10000#u64
   edns := .Optional
   tcp_first := false
 
+/-- The program asks two servers, over TCP. -/
+def askedBoth : fictionet_engine_dns.Lookup :=
+  { asked with
+    servers := (Array.make 2#usize [serverAt 53#u8, serverAt 54#u8]).to_slice, tcp_first := true }
+
 /-- A new resolver takes the lookup in. -/
-theorem taken {r} (run : builder.Builder.build_in sliceMemory builder 0#u64 tables = ok (.Ok r)) :
+theorem taken {r} {asked : fictionet_engine_dns.Lookup}
+    (which : asked = Witness.asked ∨ asked = askedBoth)
+    (run : builder.Builder.build_in sliceMemory builder 0#u64 tables = ok (.Ok r)) :
     ∃ r', resolver.Resolver.take_above sliceMemory r (.Lookup asked) = ok (.Consumed, r') := by
   have shaped := build_in_shaped sliceMemory_lawful _ _ _ run
-  obtain ⟨-, -, -, t, tables, many, -, -, -, free⟩ := built_ok sliceMemory_lawful run
+  obtain ⟨-, -, -, t, tables, many, -, -, -, -, free⟩ := built_ok sliceMemory_lawful run
   obtain ⟨answer, r', call, t', tables', -⟩ := take_above_returns sliceMemory_lawful shaped
-    (.Lookup asked) fun _ is_ => by cases is_; exact DnsLoaded.Example.origin_ok
+    (.Lookup asked) fun _ is_ => by
+      cases is_; rcases which with rfl | rfl <;> exact DnsLoaded.Example.origin_ok
   obtain ⟨refused, busy, -⟩ := lookup_rfc _ sliceMemory_lawful r r' t t' tables tables' asked answer call
   have settings := (built_rfc _ _ _ _ _ run).2
   have askable : Askable r.settings asked := by
     rw [settings]
-    refine ⟨fun _ _ _ _ transfer => ?_, by simp [asked], by simp [asked, table],
-      by simp [asked, table, builder], ?_, by simp [asked, table]⟩
-    · simp [DnsQueryWire.queryMessage, DnsQueryWire.u16Fin, asked, Dns.RRType.axfr] at transfer
-    · simp [asked, table, address, Dns.Endpoint.Valid]
+    rcases which with rfl | rfl <;>
+      refine ⟨fun _ _ _ _ transfer => ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+      simp_all [askedBoth, asked, table, builder, serverAt, address, Dns.Endpoint.Valid,
+        DnsQueryWire.queryMessage, DnsQueryWire.u16Fin, Dns.RRType.axfr]
+    decide
   have empty : ∀ row ∈ t.lookups.val, row.state = .Free := fun row mem => by
     obtain ⟨slot, at_⟩ := List.mem_iff_getElem?.1 mem
     obtain ⟨below, -⟩ := List.getElem?_eq_some_iff.1 at_
@@ -110,7 +132,7 @@ theorem taken {r} (run : builder.Builder.build_in sliceMemory builder 0#u64 tabl
 
 theorem ran : ∃ r, Ran sliceMemory builder [.built 0#u64, .above (.Lookup asked) .Consumed] r := by
   obtain ⟨r, run⟩ := made
-  obtain ⟨r', call⟩ := taken run
+  obtain ⟨r', call⟩ := taken (.inl rfl) run
   exact ⟨r', .call _ _ _ _ (.built _ _ _ run) (.above _ _ call)⟩
 
 /-- Its run is one of `resolver_rfc`, and holds the lookup. -/

@@ -27,11 +27,17 @@ structure BuiltBy (b : builder.Builder A) (r : resolver.Resolver M L S T C R D P
   ports : t.ports = b.excluded_ports
 
 /-- What the run says of a connection at `now`: one that is being opened has time left, one that is
-open goes to its server, and one that is to be closed was aborted. -/
+open went to its server and was not closed, and one that is to be closed was aborted. -/
 structure LinkOk (run : List Event) (now : U64) (conn : connections.ConnectionRow) : Prop where
   opening : ∀ deadline, conn.link = .Opening deadline → now.val < deadline.val
   goes : ∀ key, conn.link = .Open key → GoesTo run run.length epOf(conn.remote) (.tcp key.val)
+  opened : ∀ key, conn.link = .Open key → IsOpen run run.length key.val
   aborted : ∀ key, conn.link = .Closing key → Aborted run run.length key.val
+
+/-- What the run says of all connections. -/
+structure LinksOk (run : List Event) (now : U64) (conns : List connections.ConnectionRow) : Prop where
+  distinct : Distinct conns
+  each : ∀ conn ∈ conns, LinkOk run now conn
 
 /-- `out` is a lookup that left the tables and whose end is still to come. -/
 structure Agrees (b : builder.Builder A) (sound : SettingsOk b)
@@ -40,7 +46,7 @@ structure Agrees (b : builder.Builder A) (sound : SettingsOk b)
   built : BuiltBy b r t
   time : timeAt run run.length = r.opened.val + r.now.val
   book : Book (settingsOf b sound) r.opened.val run (t.held r.settings) out
-  connections : ∀ conn ∈ t.connections.val, LinkOk run r.now conn
+  connections : LinksOk run r.now t.connections.val
   draw : ∀ draw, r.draw = some draw → Event.draw draw.id draw.port ∈ run
   closes : ClosesOk (settingsOf b sound) run
   sound : ∀ slot x, t.held r.settings slot = some x → x.row.state ≠ .Free →

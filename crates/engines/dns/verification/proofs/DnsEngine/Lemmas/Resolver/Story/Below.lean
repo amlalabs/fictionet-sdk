@@ -36,14 +36,14 @@ theorem Agrees.clock (agrees : Agrees b ok_ r t run none) (lawful : MemoryLawful
       ⟨fun goes => by simp [GoesOn] at goes, fun _ _ _ _ _ _ _ _ _ _ is_ => (nomatch is_),
         by rw [time, agrees.time]; omega⟩ agrees.time (aged.imp fun _ _ _ _ aged => aged.stays time)
       (agrees.book.ways.fewer (aged.imp fun _ _ _ _ aged live => ?_)))
-    (fun conn there => ?_)
+    ⟨agrees.connections.distinct.timed opened, fun conn there => ?_⟩
     (fun _ is_ => .inl (draw ▸ is_))
     (aged.keep agrees.sound fun _ _ aged used => ⟨?_, fun sound => sound.aged (by omega) aged⟩) (by simp)
   · obtain ⟨_ | _, -, rfl⟩ := aged
     · exact .inr ⟨live, .refl _⟩
     · cases live
   · obtain ⟨_, there, ⟨rfl, late⟩ | ⟨free, -⟩⟩ := pairs_mem opened.flip there
-    · exact (agrees.connections _ there).snoc (by simp) late
+    · exact (agrees.connections.each _ there).snoc (by simp [Silent]) late
     · exact .free free
   · intro free
     obtain ⟨over, is_, rfl⟩ := aged
@@ -104,7 +104,7 @@ private theorem replied_keeps {x x' : Held} {now : U64} {sends : U32} {flight : 
 /-- The program is given the data of the lookup that left. -/
 private theorem Agrees.answers {h a : Nat} {request : Request} {m : Dns.Message}
     {new : names.Name} (agrees : Agrees b ok_ r t run (some h))
-    (gives : GivesData (settingsOf b ok_) run h a request m new) :
+    (gives : DataFor (settingsOf b ok_) run h a request m new) :
     ∃ owner rs, DnsResponderRun.IsName new owner ∧
       (∀ record, record ∈ rs ↔ record ∈ m.answer ∧ Dns.Name.Equiv record.name owner ∧
         (request.question.qclass.val = Dns.RRClass.any ∨
@@ -138,8 +138,9 @@ private theorem Agrees.received (agrees : Agrees b ok_ r t run none) (lawful : M
       (run ++ [Event.received (wayOf route) m octets.val.length]).length := by simp [timeAt_snoc]
   rcases call with ⟨rfl, rfl, rfl⟩ | ⟨slot, place, rfl, call⟩
   · cases tables.unique tables'
-    refine ⟨[], rfl, agrees.alike ⟨rfl, rfl, rfl, rfl⟩ rfl rfl (fun _ => .inl) (by simp)
-      (by simp) (agrees.book.passes other (by simp) ⟨fun goes => by simp [GoesOn] at goes, ?_, time⟩
+    refine ⟨[], rfl, agrees.alike ⟨rfl, rfl, rfl, rfl⟩ rfl rfl
+      (agrees.connections.passes (by simp)) (by simp) (agrees.book.passes other (by simp)
+        ⟨fun goes => by simp [GoesOn] at goes, ?_, time⟩
         agrees.time (.refl .refl)
         agrees.book.ways) agrees.sound (by simp)⟩
     intro slot x at_ live flight mem s r octets' by_ got answers
@@ -162,7 +163,7 @@ private theorem Agrees.received (agrees : Agrees b ok_ r t run none) (lawful : M
     have story : ∀ a request, Stands (settingsOf b ok_) r.opened.val run x.row.handle.val a request x →
         match (generalizing := false) taken with
         | .Answer handle new => handle = x.row.handle ∧ x' = x.become .Free ∧
-            GivesData (settingsOf b ok_) (run ++ [.received (wayOf flight.route) m octets.val.length])
+            DataFor (settingsOf b ok_) (run ++ [.received (wayOf flight.route) m octets.val.length])
               x.row.handle.val a request m new
         | _ => Stands (settingsOf b ok_) r.opened.val
             (run ++ [.received (wayOf flight.route) m octets.val.length]) x.row.handle.val a request
@@ -187,8 +188,9 @@ private theorem Agrees.received (agrees : Agrees b ok_ r t run none) (lawful : M
         (run ++ [.received (wayOf flight.route) m octets.val.length]) out x x' →
         (∀ h, out = some h → h = x.row.handle.val ∧ x'.row.state = .Free) →
         Agrees b ok_ r' t' (run ++ [.received (wayOf flight.route) m octets.val.length]) out :=
-      fun out turn left => agrees.alike keeps now draw (fun _ mem => .inl (conns ▸ mem)) (by simp)
-        (by simp) (agrees.book.acts held used alone (fun h => (other h).frees) (by simp) (by simp)
+      fun out turn left => agrees.alike keeps now draw
+        (conns ▸ agrees.connections.passes (by simp)) (by simp)
+        (agrees.book.acts held used alone (fun h => (other h).frees) (by simp) (by simp)
           turn (fun other_ y at' used' apart _ a request stands => stands.other (other _)
             agrees.time (fun goes => by simp [GoesOn] at goes) (fun live' flight' mem' =>
               unheard_of_differ (agrees.book.ways.others other_ slot y x apart at' held live' live

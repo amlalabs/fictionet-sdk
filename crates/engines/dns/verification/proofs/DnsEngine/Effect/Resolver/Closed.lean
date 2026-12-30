@@ -85,52 +85,60 @@ variable {r r' : resolver.Resolver M L S T C R D P} {t : Tables}
 theorem closed_ok (lawful : MemoryLawful mem) (tables : TablesOf mem r t) (shape : Shape r t)
     {key : U64} {link : connections.Link} {answer : Answer}
     (run : resolver.Resolver.closed mem r key link = ok (answer, r')) :
-    answer = .Refused ∧ r' = r ∨ answer = .Consumed ∧ ∃ t', TablesOf mem r' t' ∧
+    (answer = .Refused ∧ r' = r ∧ ∀ conn ∈ t.connections.val, conn.link = .Open key →
+        ∃ other ∈ t.connections.val, other.link = .Closing key) ∨
+      answer = .Consumed ∧ ∃ t', TablesOf mem r' t' ∧
       Keeps r r' t t' ∧ r'.now = r.now ∧ r'.draw = r.draw ∧
       Each r.settings t t' (Held.Forgot r.now · · key) ∧
-      ∀ conn ∈ t'.connections.val, conn ∈ t.connections.val ∨ conn.link = link := by
+      ∃ conn, conn.link = .Open key ∧
+        Puts t.connections.val t'.connections.val conn { conn with link } := by
   simp only [resolver.Resolver.closed, tables.connections, bind_ok] at run
   obtain ⟨found, finds, run⟩ := bind_ok_inv run
-  cases found with
-  | none => cases ok_inj run; exact .inl ⟨rfl, rfl⟩
-  | some place =>
-    obtain ⟨_, -, run⟩ := bind_ok_inv run
-    obtain ⟨_, -, run⟩ := bind_ok_inv run
-    split at run
-    · cases ok_inj run; exact .inl ⟨rfl, rfl⟩
+  rcases with_key_ok finds with ⟨place, conn', rfl, at_', has⟩ | ⟨rfl, none_⟩
+  swap
+  · cases ok_inj run
+    exact .inl ⟨rfl, rfl, fun conn member link => absurd (.inl link) (none_ conn member)⟩
+  · obtain ⟨_, reads, run⟩ := bind_ok_inv run
+    cases (slice_index_iff _ _ _).1 reads |>.symm.trans at_'
+    obtain ⟨_, opens, run⟩ := bind_ok_inv run
+    rcases has with is_ | is_ <;> rw [connections.ConnectionRow.open, is_] at opens <;>
+      cases ok_inj opens
+    swap
+    · cases ok_inj run
+      exact .inl ⟨rfl, rfl, fun _ _ _ => ⟨conn', List.mem_of_getElem? at_', is_⟩⟩
+    simp only [core.option.Option.is_none] at run
     obtain ⟨⟨_, back⟩, takes, run⟩ := bind_ok_inv run
     obtain ⟨⟨conn, puts⟩, there, run⟩ := bind_ok_inv run
     obtain ⟨⟨_, back'⟩, takes', run⟩ := bind_ok_inv run
     obtain ⟨⟨_, attempts, rows⟩, loops, run⟩ := bind_ok_inv run
     cases ok_inj run
-    obtain ⟨-, writes⟩ := row_put lawful.connections tables.connections takes there
+    obtain ⟨at_, writes⟩ := row_put lawful.connections tables.connections takes there
+    cases at_.symm.trans at_'
     obtain ⟨rfl, stored⟩ := viewed lawful.lookups tables.lookups takes'
-    obtain ⟨rfl, size, all, is_, each⟩ := closed_loop_ok lawful tables.attempts _
+    obtain ⟨rfl, size, all, attempts_, each⟩ := closed_loop_ok lawful tables.attempts _
       (fun j row at_ => by
         obtain ⟨slot, rfl⟩ := usize_of_le (n := j) (m := Slice.len t.lookups)
           (by simpa using (List.getElem?_eq_some_iff.mp at_).1.le)
         have := (shape.rows slot row at_).work; omega) loops
     refine .inr ⟨rfl, { t with
-        lookups := rows, attempts := all, connections := puts { conn with link } },
+        lookups := rows, attempts := all, connections := puts { conn' with link } },
       { tables with
-        lookups := stored rows size, attempts := is_, connections := (writes _).1 },
-      ⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, fun slot => ?_, fun other member => ?_⟩
-    · simp only [Tables.held]
-      cases at_ : t.lookups.val[slot.val]? with
-      | none =>
-        have := List.getElem?_eq_none_iff.1 at_
-        simp [show rows.val[slot.val]? = none from List.getElem?_eq_none (by omega)]
-      | some row =>
-        obtain ⟨row', now_, forgot⟩ := each slot.val row at_
-        have forgot := (ite_eq_left (by simp)).mp forgot (t.serversOf r.settings slot row)
-        refine ⟨_, by rw [now_]; rfl, ?_⟩
-        obtain ⟨count, next, is_, -⟩ := id forgot
-        have same : t.serversOf r.settings slot row' = t.serversOf r.settings slot row := by
-          rw [Tables.serversOf, (Held.mk.inj is_).1]; rfl
-        change Held.Forgot _ _ ⟨row', t.serversOf r.settings slot row', _⟩ _
-        rw [same]
-        exact forgot
-    · rw [(writes _).2] at member
-      exact (List.mem_or_eq_of_mem_set member).imp_right fun is_ => by rw [is_]
+        lookups := stored rows size, attempts := attempts_, connections := (writes _).1 },
+      ⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, fun slot => ?_, conn', is_, _, at_, (writes _).2⟩
+    simp only [Tables.held]
+    cases at_ : t.lookups.val[slot.val]? with
+    | none =>
+      have := List.getElem?_eq_none_iff.1 at_
+      simp [show rows.val[slot.val]? = none from List.getElem?_eq_none (by omega)]
+    | some row =>
+      obtain ⟨row', now_, forgot⟩ := each slot.val row at_
+      have forgot := (ite_eq_left (by simp)).mp forgot (t.serversOf r.settings slot row)
+      refine ⟨_, by rw [now_]; rfl, ?_⟩
+      obtain ⟨count, next, is_, -⟩ := id forgot
+      have same : t.serversOf r.settings slot row' = t.serversOf r.settings slot row := by
+        rw [Tables.serversOf, (Held.mk.inj is_).1]; rfl
+      change Held.Forgot _ _ ⟨row', t.serversOf r.settings slot row', _⟩ _
+      rw [same]
+      exact forgot
 
 end DnsResolver
