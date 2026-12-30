@@ -1,8 +1,9 @@
+import RouterProofs.Top.Solicitation
 import RouterProofs.Top.GluePlacesArp
 
-/-! # Router `RouterLink` ND receive (`ndwire::read`, `discovery`) totality and invariant
+/-! # Router `RouterLink` ND receive (`ndwire::read_as`, `discovery`) totality and invariant
 
-Proves totality, `PlacesLinkInv`, and clock preservation for `ndwire::read`,
+Proves totality, `PlacesLinkInv`, and clock preservation for `ndwire::read_as`,
 `nd::Nd::listens`, `discovery::Link::{found_duplicate,owe_nd,discovery}`
 on `RouterLink` arenas (`IS_ROUTER = true`). -/
 
@@ -16,15 +17,15 @@ set_option autoImplicit false
 
 namespace RouterProofs.Top
 
-/-! ## 2. `ndwire::read`, `nd::Nd::listens`, and `discovery::Link::discovery` -/
+/-! ## 2. `ndwire::read_as`, `nd::Nd::listens`, and `discovery::Link::discovery` -/
 
 private theorem places_ndwire_read_ok (p : Slice U8) (env : ndwire.Envelope)
     (ownSl : Slice nd.Own) (dests : Slice nd.Dest6) (cache : Slice nd.Neighbour6)
     (routers : Slice nd.Router6) (maxMtu : U32)
     (hstart : 40 ≤ env.start.val) (hlt : env.start.val < env.end.val)
     (hend : env.end.val ≤ p.val.length) (hsize : env.end.val - env.start.val ≤ 65535) :
-    ∃ r, ndwire.read p env ownSl dests cache routers maxMtu = ok r := by
-  let v : ndwire.View := { max_mtu := maxMtu, own := ownSl, dests, cache, routers }
+    ∃ r, ndwire.read_as p env { role := .Router, max_mtu := maxMtu, own := ownSl, dests, cache, routers } = ok r := by
+  let v : ndwire.View := { role := .Router, max_mtu := maxMtu, own := ownSl, dests, cache, routers }
   have hown_in_ok : ∀ (a : U128) (st : nd.OwnState), ∃ b, nd.own_in ownSl a st = ok b := by
     intro a st; unfold nd.own_in nd.own_place_in
     obtain ⟨idx, hp⟩ := LinkLayerNdCore.own_place_in_loop_spec ownSl a ownSl.val.length 0#usize rfl (Nat.zero_le _)
@@ -59,7 +60,7 @@ private theorem places_ndwire_read_ok (p : Slice U8) (env : ndwire.Envelope)
     change Wire.beNat ((LinkWire.ip6 a.val).toList.map _root_.Link.toWire) = a.val
     exact LinkWire.ip6_value a.val (by have := a.hBounds; simp [UScalarTy.numBits] at this; exact this)
   let rx : _root_.Link.Nd.Receiver :=
-    { role := .host
+    { role := .router
       valid := fun ip => Classical.choose (hown_in_ok (u128Of ip) .Assigned)
       proxied := fun _ => false
       tentative := fun ip => Classical.choose (hown_in_ok (u128Of ip) .Tentative)
@@ -106,7 +107,7 @@ private theorem places_ndwire_read_ok (p : Slice U8) (env : ndwire.Envelope)
     codec ip rfl rfl rfl hsource hdestination icmpU8 hmax_len
   unfold LinkNdDrive.received at hr_drive
   obtain ⟨r0, hr0, hr_after⟩ := Library.bind_ok_inv hr_drive
-  unfold ndwire.read
+  unfold ndwire.read_as
   simp only [LinkEffect.ipv6_header_eq, hext_ok, Std.bind_ok]
   change ∃ res, (do
     let r' ← fictionet_proto_link.ndp.Message.receiving
@@ -302,46 +303,6 @@ private theorem places_found_duplicate_ok_inv_now (s : PLink) (at_ : Usize)
       lift, howe, hdue, Std.bind_ok, Std.uncurry_apply_pair],
     placesLinkInv_copy h1inv, h1now⟩
 
-private theorem places_nd_entry_ok (s : PLink) (addr : U128) :
-    ∃ o, nd.Nd.entry Effect.Places.placesMem s.nd addr = ok o := by
-  have h8 : s.nd.cache.to_slice.length = 8 := by simp [Slice.length, Array.val_to_slice, s.nd.cache.property]
-  obtain ⟨at_, hat, hatle⟩ : ∃ at_, nd.Nd.place Effect.Places.placesMem s.nd addr = ok at_ ∧ at_.val ≤ 8 := by
-    unfold nd.Nd.place
-    change ∃ at_, (do
-      let cache ← Array.Insts.CoreConvertAsRefSlice.as_ref s.nd.cache
-      if addr = 0#u128 then ok (Slice.len cache) else nd.Nd.place_loop addr cache 0#usize) = ok at_ ∧ at_.val ≤ 8
-    simp only [LinkLayerState.array_as_ref_eq, Std.bind_ok]
-    by_cases h0 : addr = 0#u128
-    · exact ⟨Slice.len s.nd.cache.to_slice, by simp [h0], by rw [Slice.len_val, h8]⟩
-    · have hl : ∀ (m : Nat) (j : Usize), 8 - j.val = m → j.val ≤ 8 →
-          ∃ idx, nd.Nd.place_loop addr s.nd.cache.to_slice j = ok idx ∧ idx.val ≤ 8 := by
-        intro m; induction m with
-        | zero => intro j _ _; exact ⟨Slice.len s.nd.cache.to_slice, by rw [nd.Nd.place_loop.eq_1, ite_eq_right (by have := Slice.len_val s.nd.cache.to_slice; scalar_tac)], by rw [Slice.len_val, h8]⟩
-        | succ m ih =>
-          intro j hm hj
-          have hlt : j < Slice.len s.nd.cache.to_slice := by have := Slice.len_val s.nd.cache.to_slice; scalar_tac
-          obtain ⟨e, he, _⟩ := LinkStationSend.ok_of_spec (Slice.index_usize_spec s.nd.cache.to_slice j (by omega))
-          by_cases heq : e.address = addr
-          · exact ⟨j, by rw [nd.Nd.place_loop.eq_1, ite_eq_left hlt, he, Std.bind_ok, ite_eq_left heq], hj⟩
-          · obtain ⟨j1, hj1, _⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := j) (y := 1#usize) (by scalar_tac))
-            obtain ⟨idx, hidx, hidxle⟩ := ih j1 (by scalar_tac) (by scalar_tac)
-            exact ⟨idx, by rw [nd.Nd.place_loop.eq_1, ite_eq_left hlt, he, Std.bind_ok, ite_eq_right heq, hj1, Std.bind_ok]; exact hidx, hidxle⟩
-      simp only [h0, ↓reduceIte]; exact hl 8 0#usize rfl (by decide)
-  unfold nd.Nd.entry
-  change ∃ o, (do
-    let at1 ← nd.Nd.place Effect.Places.placesMem s.nd addr
-    let cache ← Array.Insts.CoreConvertAsRefSlice.as_ref s.nd.cache
-    if at1 = Slice.len cache then ok none
-    else do let en ← Slice.index_usize cache at1; if en.failed then ok none else ok (some en.entry)) = ok o
-  simp only [hat, LinkLayerState.array_as_ref_eq, Std.bind_ok]
-  by_cases he : at_ = Slice.len s.nd.cache.to_slice
-  · exact ⟨none, by simp [he]⟩
-  · have hlt : at_.val < 8 := by
-      have hne : at_.val ≠ 8 := fun h => he (UScalar.eq_of_val_eq (by rw [Slice.len_val, h8]; exact h))
-      omega
-    obtain ⟨en, hen, _⟩ := LinkStationSend.ok_of_spec (Slice.index_usize_spec s.nd.cache.to_slice at_ (by omega))
-    simp only [he, ↓reduceIte, hen, Std.bind_ok]; split <;> exact ⟨_, rfl⟩
-
 private theorem places_owe_nd_ok_inv_now (s : PLink) (out : ndwire.NdOut) (hinv : PlacesLinkInv s) :
     ∃ b s', discovery.Link.owe_nd Effect.Places.placesMem s out = ok (b, s') ∧
       PlacesLinkInv s' ∧ s'.now = s.now := by
@@ -382,6 +343,7 @@ theorem places_discovery_ok_inv_now (s : PLink) (now : U64) (from_ : Std.Array U
   have hna_upd : ∀ r s_ o tlla e, ∃ res, nd.na_update r s_ o tlla e = ok res := fun r s_ o tlla e =>
     let ⟨res, hres, _⟩ := LinkStationSend.ok_of_spec (LinkNdHostRfc.na_update_rfc r s_ o tlla e); ⟨res, hres⟩
   unfold discovery.Link.discovery
+  rw [Effect.Interface.places_is_router]
   have hdis : ∃ b, Link.ipv6_disabled Effect.Places.placesMem s = ok b := by unfold Link.ipv6_disabled; exact ⟨_, rfl⟩
   obtain ⟨dis, hdis⟩ := hdis
   rw [hdis, Std.bind_ok]
@@ -404,8 +366,20 @@ theorem places_discovery_ok_inv_now (s : PLink) (now : U64) (from_ : Std.Array U
         · exact ⟨s, rfl, hinv, rfl⟩
       obtain ⟨bl, hbl⟩ := places_nd_listens_ok s1 env.destination h1inv
       obtain ⟨bm, hbm⟩ := hmcast env.source
-      rw [hs1, Std.bind_ok, hbl, Std.bind_ok, hbm, Std.bind_ok]
-      by_cases hdrop : ((decide (¬ bl = true) || decide (env.source = 1#u128)) || bm) = true
+      obtain ⟨kind, hk, _⟩ := LinkStationSend.ok_of_spec
+        (Slice.index_usize_spec p env.start (by change env.start.val < p.val.length; omega))
+      rw [hs1, Std.bind_ok, Std.bind_ok]
+      let group := decide (env.destination = nd.ALL_ROUTERS) &&
+        decide (kind = fictionet_proto_link.ndp.kind.ROUTER_SOLICITATION)
+      have hg : (if env.destination = nd.ALL_ROUTERS then do
+          let k ← Slice.index_usize p env.start
+          ok (decide (k = fictionet_proto_link.ndp.kind.ROUTER_SOLICITATION))
+        else ok false) = ok group := by
+        unfold group
+        split <;> rename_i eq <;> simp [eq, hk, Std.bind_ok]
+      simp only [↓reduceIte]
+      rw [hg, Std.bind_ok, Library.bind_ok_pair, hbl, Std.bind_ok, hbm, Std.bind_ok]
+      by_cases hdrop : ((decide (¬ (bl || group) = true) || decide (env.source = 1#u128)) || bm) = true
       · exact ⟨true, s1, by rw [ite_eq_left hdrop], h1inv, h1now⟩
       · rw [ite_eq_right hdrop]
         obtain ⟨owned, howned, _⟩ := places_nd_owned_ok s1.nd h1inv.own_len_le
@@ -424,7 +398,9 @@ theorem places_discovery_ok_inv_now (s : PLink) (now : U64) (from_ : Std.Array U
             · exact ⟨s1, rfl, h1inv, rfl⟩
           rw [hs2, Std.bind_ok]
           cases read.header with
-          | RouterSolicitation => exact ⟨true, s2, rfl, h2inv, h2now.trans h1now⟩
+          | RouterSolicitation =>
+            obtain ⟨s3, ran, inv, clock, _⟩ := Solicitation.learn s2 now env.source read.slla h2inv
+            exact ⟨true, s3, by simp only [ran, Std.bind_ok], inv, clock.trans (h2now.trans h1now)⟩
           | RouterAdvertisement _ _ _ _ _ _ =>
             dsimp only
             have hra : discovery.Link.router_advertised Effect.Places.placesMem s2 now env read = ok s2 := by
@@ -483,7 +459,7 @@ theorem places_discovery_ok_inv_now (s : PLink) (now : U64) (from_ : Std.Array U
                   | false => exact ⟨s2a, rfl, h2ainv, h2anow⟩
                   | true =>
                     simp only [↓reduceIte]
-                    obtain ⟨eo, heo⟩ := places_nd_entry_ok s2a env.source
+                    obtain ⟨eo, heo⟩ := Solicitation.entry_returns s2a env.source
                     obtain ⟨af1, haf1⟩ := hns_learn env.source read.slla eo
                     obtain ⟨s2b, happ, h2binv, h2bnow⟩ := places_apply6_ok_inv_now s2a now env.source af1 nd.NO_ACTIONS .No h2ainv
                     obtain ⟨rep, hrep, _⟩ := LinkStationSend.ok_of_spec
@@ -545,7 +521,7 @@ theorem places_discovery_ok_inv_now (s : PLink) (now : U64) (from_ : Std.Array U
                   let confirmed ← if so then ok discovery.Confirmed.Yes else ok discovery.Confirmed.No
                   discovery.Link.apply6 Effect.Places.placesMem s2 now target after1 actions confirmed) = ok s3 ∧
                   PlacesLinkInv s3 ∧ s3.now = s2.now := by
-                obtain ⟨bef, hbef⟩ := places_nd_entry_ok s2 target
+                obtain ⟨bef, hbef⟩ := Solicitation.entry_returns s2 target
                 obtain ⟨⟨af1, acts⟩, hup⟩ := hna_upd r so ov read.tlla bef
                 set cf : discovery.Confirmed := if so then .Yes else .No
                 have hcf : (if so then ok discovery.Confirmed.Yes else ok discovery.Confirmed.No) = ok cf := by

@@ -163,6 +163,23 @@ private theorem places_advertised_work (self : PLink) (now : U64) (target : U128
       · refine hdo.mono ?_; omega
   · refine hdo.mono ?_; omega
 
+private theorem places_router_solicited_work (self : PLink) (now : U64) (src : U128)
+    (slla : Option (Array U8 6#usize)) (inv : PlacesLinkInv self) :
+    Bounded (fictionet_layer_link.Counted.discovery.Link.router_solicited Effect.Places.placesMem
+      self now src slla) 820 := by
+  have learn : fictionet_layer_link.Counted.nd.ns_learn.cost ≤ 4 := by cost_norm; omega
+  unfold fictionet_layer_link.Counted.discovery.Link.router_solicited
+  refine Bounded.bind_tick_sub ?_ (by omega)
+  refine Bounded.bind_storage_sub (fun _ _ => ?_) (by omega)
+  bound_ite
+  · exact Bounded.pure_le _ _
+  · refine Bounded.bind_sub (places_nd_entry_work self.nd src) (fun old _ _ => ?_) (by omega)
+    refine Bounded.bind_sub ((fictionet_layer_link.Counted.nd.ns_learn.bounded src slla old).mono learn)
+      (fun after _ _ => ?_) (by omega)
+    cases after with
+    | none => exact Bounded.pure_le _ _
+    | some e => exact (places_apply6_work self now src (some { e with router := .No }) nd.NO_ACTIONS .No inv).mono (by omega)
+
 private theorem places_router_advertised_work (self : PLink) (now : U64) (env : ndwire.Envelope)
     (read : ndwire.Read) :
     Bounded (fictionet_layer_link.Counted.discovery.Link.router_advertised Effect.Places.placesMem
@@ -224,17 +241,28 @@ private theorem places_discovery_work (self : PLink) (now : U64) (from_ : Array 
               ((fictionet_layer_link.Counted.discovery.Link.timers.erase
                 Effect.Places.placesMem self now s1).mpr ⟨cs1, hs1⟩)).1
           · obtain ⟨rfl, _⟩ := _root_.Counted.run_pure_value_ok hs1; exact hinv
-        refine Bounded.bind_sub (places_nd_listens_work s1.nd env.destination) (fun _ _ _ => ?_) (by omega)
-        refine Bounded.bind_sub ((fictionet_layer_link.Counted.nd.is_multicast.bounded env.source).mono hmc)
+        refine Bounded.bind_storage_sub (fun router role => ?_) (by omega)
+        obtain rfl := Library.ok_inj (role.symm.trans Effect.Interface.places_is_router)
+        simp only [↓reduceIte]
+        refine Bounded.bind_sub (K₁ := 0) ?_ (fun pair _ _ => ?_) (by omega)
+        · refine Bounded.bind_sub (K₁ := 0) ?_ (fun _ _ _ => Bounded.pure_le _ _) (by omega)
+          bound_ite
+          · apply Bounded.bind_lift; intro _ _; exact Bounded.pure_le _ _
+          · exact Bounded.pure_le _ _
+        rcases pair with ⟨envelope, _⟩
+        dsimp only
+        refine Bounded.bind_sub (places_nd_listens_work s1.nd envelope.destination) (fun _ _ _ => ?_) (by omega)
+        refine Bounded.bind_sub ((fictionet_layer_link.Counted.nd.is_multicast.bounded envelope.source).mono hmc)
           (fun _ _ _ => ?_) (by omega)
         bound_ite
         · exact Bounded.pure_le _ _
-        · refine Bounded.bind_sub ((fictionet_layer_link.Counted.nd.Nd.owned.bounded Effect.Places.placesMem s1.nd).mono hownC)
+        · refine Bounded.bind_sub (Bounded.pure _) (fun role _ _ => ?_) (by omega)
+          refine Bounded.bind_sub ((fictionet_layer_link.Counted.nd.Nd.owned.bounded Effect.Places.placesMem s1.nd).mono hownC)
             (fun s _ _ => ?_) (by omega)
           refine Bounded.bind_storage_sub (fun sl1 _ => ?_) (by omega)
           refine Bounded.bind_storage_sub (fun sl2 _ => ?_) (by omega)
           refine Bounded.bind_storage_sub (fun sl3 _ => ?_) (by omega)
-          refine Bounded.bind_sub (places_ndwire_read_work p env s sl1 sl2 sl3 s1.device_mtu) (fun o1 _ _ => ?_) (by omega)
+          refine Bounded.bind_sub (places_ndwire_read_work role p envelope s sl1 sl2 sl3 s1.device_mtu) (fun o1 _ _ => ?_) (by omega)
           cases o1 with
           | none => exact Bounded.pure_le _ _
           | some read =>
@@ -248,11 +276,13 @@ private theorem places_discovery_work (self : PLink) (now : U64) (from_ : Array 
                     Effect.Places.placesMem s1 now s2).mpr ⟨cs2, hs2⟩)).1
               · obtain ⟨rfl, _⟩ := _root_.Counted.run_pure_value_ok hs2; exact hs1inv
             cases read.header with
-            | RouterSolicitation => exact Bounded.pure_le _ _
+            | RouterSolicitation =>
+              refine (Bounded.bind (K₂ := 0) (places_router_solicited_work s2 now envelope.source read.slla hs2inv)
+                fun _ => Bounded.pure _).mono ?_; omega
             | RouterAdvertisement _ _ _ _ _ _ =>
-              refine (Bounded.bind (K₂ := 0) (places_router_advertised_work s2 now env read) fun _ => Bounded.pure _).mono ?_; omega
+              refine (Bounded.bind (K₂ := 0) (places_router_advertised_work s2 now envelope read) fun _ => Bounded.pure _).mono ?_; omega
             | NeighborSolicitation target =>
-              refine (Bounded.bind (K₂ := 0) (places_solicited_work s2 now env target read hs2inv) fun _ => Bounded.pure _).mono ?_; omega
+              refine (Bounded.bind (K₂ := 0) (places_solicited_work s2 now envelope target read hs2inv) fun _ => Bounded.pure _).mono ?_; omega
             | NeighborAdvertisement r s o tgt =>
               refine (Bounded.bind (K₂ := 0) (places_advertised_work s2 now tgt (r, s, o) read.tlla hs2inv) fun _ => Bounded.pure _).mono ?_; omega
             | Redirect tgt dst =>
@@ -260,10 +290,13 @@ private theorem places_discovery_work (self : PLink) (now : U64) (from_ : Array 
       have hbt : b = true := by
         obtain ⟨_, _, _, _, hrun, _⟩ := _root_.Counted.run_bind_inv_explicit hrun
         obtain ⟨_, _, _, _, hrun, _⟩ := _root_.Counted.run_bind_inv_explicit hrun
+        obtain ⟨⟨_, _⟩, _, _, _, hrun, _⟩ := _root_.Counted.run_bind_inv_explicit hrun
+        obtain ⟨_, _, _, _, hrun, _⟩ := _root_.Counted.run_bind_inv_explicit hrun
         obtain ⟨_, _, _, _, hrun, _⟩ := _root_.Counted.run_bind_inv_explicit hrun
         split at hrun
         · exact (Prod.mk.inj (_root_.Counted.run_pure_value_ok hrun).1).1
         · obtain ⟨_, _, _, _, hrun, _⟩ := _root_.Counted.run_bind_inv_explicit hrun
+          obtain ⟨_, _, _, _, hrun, _⟩ := _root_.Counted.run_bind_inv_explicit hrun
           obtain ⟨_, _, _, _, hrun, _⟩ := _root_.Counted.run_bind_inv_explicit hrun
           obtain ⟨_, _, _, _, hrun, _⟩ := _root_.Counted.run_bind_inv_explicit hrun
           obtain ⟨_, _, _, _, hrun, _⟩ := _root_.Counted.run_bind_inv_explicit hrun
@@ -273,9 +306,7 @@ private theorem places_discovery_work (self : PLink) (now : U64) (from_ : Array 
           | some read =>
             obtain ⟨_, _, _, _, hrun, _⟩ := _root_.Counted.run_bind_inv_explicit hrun
             cases hrh : read.header with
-            | RouterSolicitation =>
-              rw [hrh] at hrun; exact (Prod.mk.inj (_root_.Counted.run_pure_value_ok hrun).1).1
-            | RouterAdvertisement _ _ _ _ _ _ | NeighborSolicitation _ | NeighborAdvertisement _ _ _ _ | Redirect _ _ =>
+            | RouterSolicitation | RouterAdvertisement _ _ _ _ _ _ | NeighborSolicitation _ | NeighborAdvertisement _ _ _ _ | Redirect _ _ =>
               rw [hrh] at hrun
               obtain ⟨_, _, _, _, hrun, _⟩ := _root_.Counted.run_bind_inv_explicit hrun
               exact (Prod.mk.inj (_root_.Counted.run_pure_value_ok hrun).1).1

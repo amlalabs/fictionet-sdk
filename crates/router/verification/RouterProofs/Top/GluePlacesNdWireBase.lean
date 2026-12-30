@@ -2,7 +2,7 @@ import RouterProofs.Work.Message.NdpWork
 import LinkWork.Loops.OptionScan
 import LinkLayer.Lemmas.Receive.Feed
 import FictionetLayerLinkCounted.ndwire_envelope_loop
-import FictionetLayerLinkCounted.ndwire_read_loop
+import FictionetLayerLinkCounted.ndwire_read_as_loop
 import FictionetLayerLinkCounted.ndwire_writable
 import FictionetLayerLinkCounted.ndwire_option_octets
 import FictionetLayerLinkCounted.ndwire_sent_envelope

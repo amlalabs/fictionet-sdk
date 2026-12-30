@@ -318,10 +318,13 @@ private theorem places_discovery_extra_inv {s s' : PLink} {now : U64}
           exact ⟨(places_timers_inv hinv hs1).1, hx1, hmed1.symm ▸ hmed⟩
         · obtain rfl := Library.ok_inj hs1; exact ⟨hinv, hextra, hmed⟩
       obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
+      obtain ⟨⟨_, _⟩, _, h⟩ := Library.bind_ok_inv h
+      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
       obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
       split at h
       · obtain ⟨_, rfl⟩ := Library.ok_pair_inj h; exact h1.2.1
       · obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
+        obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
         obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
         obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
         obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
@@ -338,7 +341,20 @@ private theorem places_discovery_extra_inv {s s' : PLink} {now : U64}
           cases hrh : rd.header with
           | RouterSolicitation =>
             rw [hrh] at h; dsimp only at h
-            obtain ⟨_, rfl⟩ := Library.ok_pair_inj h; exact h2.2.1
+            obtain ⟨_, hs, h⟩ := Library.bind_ok_inv h
+            obtain ⟨_, rfl⟩ := Library.ok_pair_inj h
+            unfold discovery.Link.router_solicited at hs
+            obtain ⟨_, _, hs⟩ := Library.bind_ok_inv hs
+            split at hs
+            · obtain rfl := Library.ok_inj hs; exact h2.2.1
+            obtain ⟨_, _, hs⟩ := Library.bind_ok_inv hs
+            obtain ⟨entry, _, hs⟩ := Library.bind_ok_inv hs
+            cases entry with
+            | none => obtain rfl := Library.ok_inj hs; exact h2.2.1
+            | some _ =>
+              exact (places_apply6_extra_inv h2.2.1 h2.2.2
+                (fun hc => by simp [LinkEffect.no_actions_eq] at hc)
+                (fun hc => by simp [LinkEffect.no_actions_eq] at hc) hs).1
           | RouterAdvertisement _ _ _ _ _ _ =>
             rw [hrh] at h; dsimp only at h
             obtain ⟨s3, hra, h⟩ := Library.bind_ok_inv h; obtain ⟨_, rfl⟩ := Library.ok_pair_inj h

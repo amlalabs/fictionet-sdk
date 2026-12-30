@@ -110,10 +110,10 @@ private theorem feed_start_le_end {T B : Type} (bw : fictionet_codec.parse.Bytew
   obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
   exact hloop s input false _ res h hle
 
-theorem places_ndwire_read_work (p : Slice U8) (env : ndwire.Envelope)
+theorem places_ndwire_read_work (role : fictionet_proto_link.ndp.Role) (p : Slice U8) (env : ndwire.Envelope)
     (own : Slice nd.Own) (dests : Slice nd.Dest6) (cache : Slice nd.Neighbour6)
     (routers : Slice nd.Router6) (max_mtu : U32) :
-    Bounded (fictionet_layer_link.Counted.ndwire.read p env own dests cache routers max_mtu)
+    Bounded (fictionet_layer_link.Counted.ndwire.read_as p env { role, own, dests, cache, routers, max_mtu })
       (850 + 32 * p.length) := by
   have hfeedC : Work.Message.feedStepCost ≤ 16 := by
     unfold Work.Message.feedStepCost; cost_norm; omega
@@ -127,14 +127,14 @@ theorem places_ndwire_read_work (p : Slice U8) (env : ndwire.Envelope)
       (input : fictionet_core.piece.Piece (Slice U8)) (got : ndwire.Gathered) (valid : Bool),
       input.end.val ≤ input.bytes.length →
       (valid = true → parser.done = false ∧ parser.out = none ∧ parser.ended = false) →
-      Bounded (fictionet_layer_link.Counted.ndwire.read_loop parser input got valid)
+      Bounded (fictionet_layer_link.Counted.ndwire.read_as_loop parser input got valid)
         (12 + 32 * (input.end.val - input.start.val)) := by
     intro parser input got valid hinv hp
     generalize hk : (if valid then input.end.val - input.start.val + 1 else 0) = k
     induction k using Nat.strong_induction_on generalizing parser input got valid with
     | _ k ih =>
       subst hk
-      rw [fictionet_layer_link.Counted.ndwire.read_loop]
+      rw [fictionet_layer_link.Counted.ndwire.read_as_loop]
       refine (Bounded.bind_dep (K₁ := 2) (K₂ := 10 + 32 * (input.end.val - input.start.val))
         ((fictionet_core.Counted.piece.Piece.is_empty.bounded
           fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8 input).mono hempC) ?_).mono (by omega)
@@ -237,7 +237,7 @@ theorem places_ndwire_read_work (p : Slice U8) (env : ndwire.Envelope)
             have hr := (ih _ hdec p2 inp1 got1 v1 hinv1 hv1p rfl).run_le hRest
             rw [hend1] at hr; exact hr
           · rw [ite_eq_right hlt1]
-            rw [fictionet_layer_link.Counted.ndwire.read_loop.eq_def] at hRest
+            rw [fictionet_layer_link.Counted.ndwire.read_as_loop.eq_def] at hRest
             obtain ⟨b2, cb2, cR2, hb2, hRest2, hcR1⟩ := _root_.Counted.run_bind_inv_explicit hRest
             have hcb2 : cb2 ≤ 2 :=
               ((fictionet_core.Counted.piece.Piece.is_empty.bounded
@@ -288,7 +288,7 @@ theorem places_ndwire_read_work (p : Slice U8) (env : ndwire.Envelope)
             | Continue _ => dsimp only; bound_ite <;> exact Bounded.pure_le _ _
             | Break _ => apply Bounded.bind_lift; intro _ _; exact Bounded.pure_le _ _
       · exact Bounded.pure_le _ _
-  unfold fictionet_layer_link.Counted.ndwire.read
+  unfold fictionet_layer_link.Counted.ndwire.read_as
   refine Bounded.bind_tick_sub ?_ (by omega)
   apply Bounded.bind_lift; intro _ _
   refine Bounded.bind_sub (hrec_w _ _) (fun r cr hr => ?_) (by omega)
