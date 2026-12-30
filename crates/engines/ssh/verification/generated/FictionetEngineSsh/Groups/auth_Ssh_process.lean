@@ -8,8 +8,8 @@ public import FictionetEngineSsh.Groups.engine_Strict
 public import FictionetEngineSsh.Groups.ring_Ring_pop
 public import FictionetEngineSsh.Groups.engine_Ssh_disconnect
 public import FictionetEngineSsh.Groups.engine_PROTOCOL_ERROR
+public import FictionetEngineSsh.Groups.auth_Ssh_precedes_service
 public import FictionetEngineSsh.Groups.types_number_DISCONNECT
-public import FictionetEngineSsh.Groups.engine_Ssh_active_is_none
 public import FictionetEngineSsh.Groups.engine_Ssh_take_arrival
 public import FictionetEngineSsh.Groups.engine_Ssh_kept_taken
 public import FictionetEngineSsh.Groups.engine_Ssh_oldest_is_kept
@@ -54,31 +54,13 @@ def auth.Ssh.process
         engine.Ssh.kept_taken worldBytesInst worldWorldInst worldAccountsInst
           { self with inbox := r }
       let number ← types.Msg.number p.message
-      if number >= 80#u8
+      let b1 ←
+        auth.Ssh.precedes_service worldBytesInst worldWorldInst
+          worldAccountsInst self1 number
+      if b1
       then
-        let b1 ←
-          engine.Ssh.active_is_none worldBytesInst worldWorldInst
-            worldAccountsInst self1
-        if b1
-        then
-          engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst
-            self1 engine.PROTOCOL_ERROR
-        else
-          if self1.auth.accepted
-          then
-            if number >= 50#u8
-            then
-              if number <= 79#u8
-              then ok self1
-              else
-                auth.Ssh.process_message worldBytesInst worldWorldInst
-                  worldAccountsInst self1 p number
-            else
-              auth.Ssh.process_message worldBytesInst worldWorldInst
-                worldAccountsInst self1 p number
-          else
-            auth.Ssh.process_message worldBytesInst worldWorldInst
-              worldAccountsInst self1 p number
+        engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst
+          self1 engine.PROTOCOL_ERROR
       else
         if self1.auth.accepted
         then

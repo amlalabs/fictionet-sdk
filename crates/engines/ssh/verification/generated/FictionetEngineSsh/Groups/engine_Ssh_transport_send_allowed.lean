@@ -8,8 +8,8 @@ public import FictionetEngineSsh.Groups.engine_Strict
 public import FictionetEngineSsh.Groups.types_number_KEXDH_REPLY
 public import FictionetEngineSsh.Groups.types_number_KEXINIT
 public import FictionetEngineSsh.Groups.types_number_DISCONNECT
-public import FictionetEngineSsh.Groups.engine_Ssh_strict_sending
 public import FictionetEngineSsh.Groups.engine_initial_kex_message
+public import FictionetEngineSsh.Groups.engine_Ssh_strict_sending
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

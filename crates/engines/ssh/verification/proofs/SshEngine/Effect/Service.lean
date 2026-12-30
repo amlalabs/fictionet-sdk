@@ -1,4 +1,5 @@
 import SshEngine.Effect.Connection
+import FictionetEngineSsh.Groups.step_is_unsupported
 
 /-! # Processing service packets during the first exchange -/
 
@@ -33,45 +34,42 @@ theorem service_auth {request allowed}
   service_cases h
   exact (frame_authenticate h).service
 
+/-- Only UNIMPLEMENTED goes to the transport queue. -/
+theorem served {p number} (run : auth.Ssh.process_message buf w a s p number = ok next) :
+    Service s next ∨ (step.is_unsupported p.message = ok true ∧
+      ∃ seq, auth.Ssh.unimplemented buf w a s seq = ok next) := by
+  rw [auth.Ssh.process_message.eq_def] at run
+  split at run
+  all_goals
+    rename_i kind
+    local_frame run
+    all_goals first
+      | exact .inl (Frame.service ⟨rfl, rfl, rfl⟩)
+      | exact .inl (.close run)
+      | exact .inl (service_connection_message run)
+      | exact .inl (service_request run)
+      | exact .inl (service_auth run)
+      | exact .inr ⟨by rw [kind]; rfl, _, run⟩
+
 variable (hr : ∀ b, buf.coreconvertAsRefSelfSliceU8Inst.as_ref b = ok (read b))
 
 include hr in
 theorem Seen.unimplemented (h : Seen read peer chosen first s outs) (known : chosen ≠ none)
+    (allowed : engine.Ssh.strict_sending buf w a s = ok false)
     {seq} (run : auth.Ssh.unimplemented buf w a s seq = ok next) :
     Seen read peer chosen first next outs := by
   rw [auth.Ssh.unimplemented] at run
-  obtain ⟨guard, checked, act⟩ := bind_ok_inv run
-  cases guard with
-  | true => exact (frame_hold (buf := buf) (w := w) (a := a) act).keep h
-  | false =>
-    obtain ⟨added, q, push, done⟩ := pair_ok act
-    cases Result.ok.injEq.mp done
-    by_cases id : s.identification_sent = true
-    · exact h.generic hr id checked (by trivial) push
-    obtain ⟨_, out, stage⟩ := h
-    refine ⟨_, out.frame rfl rfl, ?_⟩
-    cases stage with
-    | cold => contradiction
-    | lists _ got => exact absurd got id
-    | talking _ talk => exact absurd talk.identified id
-    | free safe => exact .free safe
-    | stopped closed safe => exact .stopped closed safe
-
-include hr in
-theorem Seen.process_message (h : Seen read peer chosen first s outs)
-    (live : s.closed = false) (known : chosen ≠ none) {p number}
-    (run : auth.Ssh.process_message buf w a s p number = ok next) :
-    Seen read peer chosen first next outs := by
-  rw [auth.Ssh.process_message.eq_def] at run
-  split at run
-  all_goals
-    local_frame run
-    all_goals first
-      | exact h.frame rfl rfl rfl
-      | exact h.disconnect live run
-      | exact service_connection_message run live h
-      | exact h.unimplemented hr known run
-      | exact service_request run live h
-      | exact service_auth run live h
+  obtain ⟨added, q, push, done⟩ := pair_ok run
+  cases Result.ok.injEq.mp done
+  by_cases id : s.identification_sent = true
+  · exact h.generic hr id allowed (by trivial) push
+  obtain ⟨_, out, stage⟩ := h
+  refine ⟨_, out.frame rfl rfl, ?_⟩
+  cases stage with
+  | cold => contradiction
+  | lists _ got => exact absurd got id
+  | talking _ talk => exact absurd talk.identified id
+  | free safe => exact .free safe
+  | stopped closed safe => exact .stopped closed safe
 
 end SshEngine.StrictRun

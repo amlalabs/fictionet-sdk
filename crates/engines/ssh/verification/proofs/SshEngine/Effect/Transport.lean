@@ -1,9 +1,8 @@
 import SshEngine.Effect.Packets
 import FictionetEngineSsh.Groups.step_Ssh_take_above
-import FictionetEngineSsh.Groups.auth_Ssh_unimplemented
 import FictionetEngineSsh.Groups.step_Ssh_flush_plan
 
-/-! The application command, automatic replies and transport queue. -/
+/-! The application command and transport queue. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_ssh
@@ -28,12 +27,6 @@ theorem generic (hs : engine.Ssh.strict_sending buf w a s = ok true)
   simp only [step.Ssh.take_above, step.Ssh.command_room, step.Ssh.transport_room,
     ring.Ring.impl.len, bind_ok, step.Ssh.command, refused, decide_eq_true_eq]
   split <;> rfl
-
-theorem defer (hs : engine.Ssh.strict_sending buf w a s = ok true) (seq : U32) :
-    auth.Ssh.unimplemented buf w a s seq =
-      engine.Ssh.hold buf w a s (.Unimplemented seq) := by
-  rw [auth.Ssh.unimplemented, hs, bind_ok]
-  rfl
 
 def aborts : step.Flush B N → Prop
   | .Disconnect _ => True

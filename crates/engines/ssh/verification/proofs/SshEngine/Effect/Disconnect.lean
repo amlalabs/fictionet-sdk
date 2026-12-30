@@ -17,6 +17,16 @@ variable {read : B → Slice U8} {peer own msg : types.KexInit B}
 
 open ReceiveBufferProofs (bind_ok_inv)
 
+theorem disconnect_closed {reason} (run : engine.Ssh.disconnect buf w a s reason = ok next) :
+    next.closed = true := by
+  rw [engine.Ssh.disconnect] at run
+  obtain ⟨_, -, stop⟩ := bind_ok_inv run
+  rw [engine.Ssh.stop] at stop
+  iterate 5 obtain ⟨_, -, stop⟩ := bind_ok_inv stop
+  iterate 2 obtain ⟨⟨_, _⟩, -, stop⟩ := bind_ok_inv stop
+  cases Result.ok.injEq.mp stop
+  rfl
+
 theorem Output.emit (h : Output s outs sent) {item}
     (run : engine.Ssh.emit buf w a s item = ok next) :
     view next = view s ∧ (Output next outs (sent ++ [item]) ∨

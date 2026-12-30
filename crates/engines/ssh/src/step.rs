@@ -243,6 +243,21 @@ fn is_data<B, N>(m: &Msg<B, N>) -> bool {
     }
 }
 
+/// RFC 4253 section 11.4: whether a server can answer a received message
+/// with UNIMPLEMENTED.
+fn is_unsupported<B, N>(m: &Msg<B, N>) -> bool {
+    match m {
+        Msg::Unrecognized { .. }
+        | Msg::UserauthFailure { .. }
+        | Msg::UserauthFailureMethods { .. }
+        | Msg::UserauthSuccess
+        | Msg::UserauthBanner { .. }
+        | Msg::UserauthPkOk { .. }
+        | Msg::UserauthPasswdChangereq { .. } => true,
+        _ => false,
+    }
+}
+
 /// RFC 4254 section 5.2: the octets of CHANNEL_EXTENDED_DATA besides its data
 /// (message number, recipient, code and the data's length); ordinary data
 /// has fewer (`SshSpec.Config.DataBounds`).
@@ -368,6 +383,19 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             Msg::ServiceRequest { .. } => !self.held_room(),
             Msg::UserauthRequest(_) => !self.held_room(),
             _ => false,
+        }
+    }
+
+    /// Strict KEX section 3.2: whether the oldest packet needs an
+    /// UNIMPLEMENTED that must not be sent yet. The packet waits, so the
+    /// answers keep the order of the messages (RFC 4253 section 11.4).
+    fn answer_waits(&self) -> bool {
+        if !self.strict_sending() {
+            return false;
+        }
+        match self.oldest_kept() {
+            Some(p) => is_unsupported(&p.message) && !self.precedes_service(p.message.number()),
+            None => false,
         }
     }
 
@@ -666,6 +694,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             & !self.buffer_full()
             & !self.request_full()
             & !self.held_full()
+            & !self.answer_waits()
         {
             Some(Process::Packet)
         } else if self.excess_head() {

@@ -7,8 +7,6 @@ public import FictionetEngineSsh.Groups.types_Ident
 public import FictionetEngineSsh.Groups.world_Bytes
 public import FictionetEngineSsh.Groups.engine_Strict
 public import FictionetEngineSsh.Groups.ring_Ring_push
-public import FictionetEngineSsh.Groups.engine_Ssh_hold
-public import FictionetEngineSsh.Groups.engine_Ssh_strict_sending
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -36,16 +34,8 @@ def auth.Ssh.unimplemented
   (sequence : Std.U32) :
   Result (engine.Ssh B W A Clause1_Num Clause1_Material)
   := do
-  let b ←
-    engine.Ssh.strict_sending worldBytesInst worldWorldInst worldAccountsInst
-      self
-  if b
-  then
-    engine.Ssh.hold worldBytesInst worldWorldInst worldAccountsInst self
-      (types.Msg.Unimplemented sequence)
-  else
-    let (_, r) ←
-      ring.Ring.push self.transport_ready (types.Msg.Unimplemented sequence)
-    ok { self with transport_ready := r }
+  let (_, r) ←
+    ring.Ring.push self.transport_ready (types.Msg.Unimplemented sequence)
+  ok { self with transport_ready := r }
 
 end fictionet_engine_ssh

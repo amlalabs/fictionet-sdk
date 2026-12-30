@@ -13,6 +13,7 @@ public import FictionetEngineSsh.Groups.step_Process
 public import FictionetEngineSsh.Groups.step_Ssh_notice_room
 public import FictionetEngineSsh.Groups.step_Ssh_ready_batch_room
 public import FictionetEngineSsh.Groups.step_Ssh_held_full
+public import FictionetEngineSsh.Groups.step_Ssh_answer_waits
 public import FictionetEngineSsh.Groups.step_Ssh_transport_room
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -69,13 +70,16 @@ def step.Ssh.next_process
         let b5 ←
           step.Ssh.held_full worldBytesInst worldWorldInst worldAccountsInst
             self
-        if ((((b && b1) && b2) && (¬ b3)) && (¬ b4)) && (¬ b5)
+        let b6 ←
+          step.Ssh.answer_waits worldBytesInst worldWorldInst worldAccountsInst
+            self
+        if (((((b && b1) && b2) && (¬ b3)) && (¬ b4)) && (¬ b5)) && (¬ b6)
         then ok (some step.Process.Packet)
         else
-          let b6 ←
+          let b7 ←
             connection.Ssh.excess_head worldBytesInst worldWorldInst
               worldAccountsInst self
-          if b6
+          if b7
           then ok (some step.Process.ExcessData)
           else ok none
 

@@ -94,6 +94,16 @@ pub struct Settings {
     pub inbox_limit: usize,
     /// `Config.keptLimit`: of the waiting received packets, those kept
     /// whole (`Inbound`): every message but a USERAUTH_REQUEST.
+    ///
+    /// RFC 4253 section 11.4 says that an unknown message MUST be answered,
+    /// not when. Strict key exchange (draft-miller-sshm-strict-kex-01)
+    /// allows no such answer in the first exchange. So when our first
+    /// KEXINIT offers it, an unknown message that arrives before the
+    /// client's KEXINIT waits here, and so do the packets behind it. If
+    /// that KEXINIT rules strict exchange out, they are processed at once,
+    /// in order; if it agrees to it, the connection ends. With `kept_limit`
+    /// waiting, the KEXINIT itself is not taken and only `auth_timeout`
+    /// ends the connection.
     pub kept_limit: usize,
     /// `Config.inboxPayloadLimit`: the payload octets of the waiting
     /// authentication requests (`Arrival`). A record holds parts of its

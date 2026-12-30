@@ -1,5 +1,5 @@
 import SshEngine.Effect.Below
-import SshEngine.Top.Strict
+import SshEngine.Effect.Transport
 
 /-! # Output after the initial exchange is settled -/
 

@@ -18,21 +18,39 @@ variable {read : B → Slice U8} {peer own msg : types.KexInit B}
 
 open ReceiveBufferProofs (bind_ok_inv)
 
-def Service (s next : engine.Ssh B W A N M) : Prop :=
-  ∀ ⦃read : B → Slice U8⦄ ⦃peer chosen first outs⦄, s.closed = false →
-    Seen read peer chosen first s outs → Seen read peer chosen first next outs
+/-- A service message keeps the transport's fields, or ends the connection. -/
+inductive Service (s next : engine.Ssh B W A N M) : Prop where
+  | kept (same : Frame s next)
+  | ended {mid buf w a reason} (same : Frame s mid)
+      (run : engine.Ssh.disconnect buf w a mid reason = ok next)
 
-theorem Frame.service (same : Frame s next) : Service s next :=
-  by intro read peer chosen first outs live h; exact same.keep h
+theorem Service.keep (act : Service s next) (live : s.closed = false)
+    (h : Seen read peer chosen first s outs) : Seen read peer chosen first next outs := by
+  cases act with
+  | kept same => exact same.keep h
+  | ended same run => exact (same.keep h).disconnect ((congrArg View.closed same.1).trans live) run
+
+theorem Service.queue (act : Service s next) :
+    next.transport_ready = s.transport_ready ∨ next.closed = true := by
+  cases act with
+  | kept same => exact .inl (congrArg View.queue same.1)
+  | ended _ run => exact .inr (disconnect_closed run)
+
+theorem Frame.service (same : Frame s next) : Service s next := .kept same
+
+theorem Frame.trans {t : engine.Ssh B W A N M} (one : Frame s t) (two : Frame t next) :
+    Frame s next :=
+  ⟨two.1.trans one.1, two.2.1.trans one.2.1, two.2.2.trans one.2.2⟩
 
 theorem Service.before {t : engine.Ssh B W A N M} (act : Service t next)
     (same : Frame s t) : Service s next := by
-  intro read peer chosen first outs live h
-  exact act ((congrArg View.closed same.1).trans live) (same.keep h)
+  cases act with
+  | kept more => exact .kept (same.trans more)
+  | ended more run => exact .ended (same.trans more) run
 
 theorem Service.close {reason}
     (run : engine.Ssh.disconnect buf w a s reason = ok next) : Service s next :=
-  by intro read peer chosen first outs live h; exact h.disconnect live run
+  .ended ⟨rfl, rfl, rfl⟩ run
 
 macro "service_cases " h:ident : tactic =>
   `(tactic|

@@ -2,6 +2,7 @@ import FictionetEngineSsh.Groups.ring_Ring_clear_loop
 import FictionetEngineSsh.Groups.ring_Ring_new
 import FictionetEngineSsh.Groups.ring_Ring_push
 import FictionetEngineSsh.Groups.ring_Ring_pop
+import FictionetEngineSsh.Groups.ring_Ring_front
 import ReceiveBufferProofs.Core
 import ReceiveBufferFacts
 
@@ -113,6 +114,27 @@ theorem push {t : T} {accepted : Bool} (h : Holds q n xs)
       rw [place]
       exact fun eq => last (pos_inj (by omega) (by omega) eq.symm)
     rw [List.getElem?_set_ne ne, h.item k (by omega), List.getElem_append_left]
+
+theorem front_of_pop {x : T} (run : ring.Ring.pop q = ok (some x, q')) :
+    ring.Ring.front q = ok (some x) := by
+  rw [ring.Ring.pop] at run
+  split at run
+  · simp at run
+  rename_i filled
+  dsimp only at run
+  split at run
+  · simp at run
+  rename_i inside
+  have inside : q.head.val < q.slots.val.length := by scalar_tac
+  obtain ⟨⟨val, back⟩, read, spec⟩ := ok_of_spec
+    (alloc.vec.Vec.index_mut_usize_spec q.slots q.head inside)
+  rw [alloc.vec.Vec.index_mut_slice_index, read, bind_ok] at run
+  obtain ⟨_, -, run⟩ := bind_ok_inv run
+  obtain ⟨_, -, run⟩ := bind_ok_inv run
+  obtain ⟨_, -, done⟩ := bind_ok_inv run
+  have oldest : q.slots.val[q.head.val] = some x := spec.1.symm.trans (Prod.mk.inj (Result.ok.injEq.mp done)).1
+  simp [ring.Ring.front, filled, core.slice.Slice.get, core.slice.index.Usize.get,
+    alloc.vec.Vec.deref, List.getElem?_eq_getElem inside, oldest]
 
 theorem pop_nil (h : Holds q n []) : ring.Ring.pop q = ok (none, q) := by
   rw [ring.Ring.pop, ite_eq_left (UScalar.eq_of_val_eq h.count)]

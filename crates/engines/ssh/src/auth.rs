@@ -412,6 +412,12 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         }
     }
 
+    /// RFC 4253 section 10: whether a message of a service arrives before
+    /// any service but "ssh-userauth" is active.
+    pub(crate) fn precedes_service(&self, number: u8) -> bool {
+        number >= 80 && self.active_is_none()
+    }
+
     /// RFC 4253 sections 10-11, RFC 4252 sections 5-6 (`SshSpec.process`):
     /// process the oldest received service packet.
     pub(crate) fn process(&mut self) {
@@ -432,7 +438,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         };
         self.kept_taken();
         let number = p.message.number();
-        if number >= 80 && self.active_is_none() {
+        if self.precedes_service(number) {
             self.disconnect(PROTOCOL_ERROR);
             return;
         }
@@ -452,16 +458,10 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         }
     }
 
-    /// An early reply must neither precede KEXINIT nor block it in the
-    /// transport queue. Processing has reserved space to hold it with
-    /// the messages that can leave after our NEWKEYS.
+    /// RFC 4253 section 11.4. A packet answered so is not processed while
+    /// strict key exchange forbids the answer (`Ssh::answer_waits`).
     fn unimplemented(&mut self, sequence: u32) {
-        let reply = Msg::Unimplemented { sequence };
-        if self.strict_sending() {
-            self.hold(reply);
-        } else {
-            let _ = self.transport_ready.push(reply);
-        }
+        let _ = self.transport_ready.push(Msg::Unimplemented { sequence });
     }
 
     fn process_message(&mut self, p: Inbound<B, W::Num>, number: u8) {

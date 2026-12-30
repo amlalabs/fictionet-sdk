@@ -1,3 +1,4 @@
+import SshEngine.Effect.Process
 import SshEngine.Effect.Transport
 
 /-! Outbound strict key exchange in the server. The first offer fixes
@@ -40,7 +41,8 @@ theorem strict_send (read : B → Slice U8)
     cases hs with
     | waiting own client ho hc => exact before_peer buf w a s read hr hm own ho client hc
     | agreed x hx hp hon => rw [after_peer buf w a s hm x hx hp, hon]
-  refine ⟨generic buf w a s guard, defer buf w a s guard, ?_⟩
+  refine ⟨generic buf w a s guard, fun _ _ => StrictRun.process_quiet guard,
+    fun _ _ _ oldest kind low _ _ => StrictRun.process_waits guard oldest kind low, ?_⟩
   intro plan h live
   obtain ⟨ht, -⟩ := transport_only buf w a s hm plan live h
   have selection := selected buf w a s true plan live ht
