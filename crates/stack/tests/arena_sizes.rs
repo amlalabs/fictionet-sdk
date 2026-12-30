@@ -8,7 +8,7 @@ use fictionet_stack::{message_arena, reassembly_arena};
 fn the_arenas_of_the_largest_datagram_are_exact() {
     assert_eq!(message_arena(65_535, 4), 262_240);
     assert_eq!(message_arena(65_535, 16), 1_048_960);
-    assert_eq!(reassembly_arena(65_535), 295_352);
+    assert_eq!(reassembly_arena(65_535), 369_190);
 }
 
 /// An arena whose octets do not fit a `usize` is `usize::MAX` octets, which

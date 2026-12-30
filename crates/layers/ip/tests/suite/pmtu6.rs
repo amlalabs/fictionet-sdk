@@ -323,6 +323,23 @@ fn an_owed_reply_that_outgrew_its_path_is_dropped() {
     assert_eq!(ip.host.now, 30);
 }
 
+/// A reply in fragments of which one no longer fits the path is dropped whole,
+/// the shorter last fragment with it: no receiver can put the rest together.
+#[test]
+fn a_reply_in_fragments_that_outgrew_its_path_is_dropped_whole() {
+    for sent in [0, 1] {
+        let mut ip = build();
+        assert!(taken(&mut ip, 10, &too_big(PEER6, 1400)));
+        let _ = arrive(&mut ip, 20, &echo_request(1400));
+        for _ in 0..sent {
+            ip.emit(20, &mut [0u8; 1400]);
+        }
+        assert!(taken(&mut ip, 20, &too_big(PEER6, 1300)));
+        let left = ip.prepare(30).map(|h| h.len);
+        assert_eq!(left, (sent == 1).then_some(104), "{sent} sent");
+    }
+}
+
 #[test]
 fn packet_too_big_quoting_no_transport_changes_no_path() {
     let mut ip = build();

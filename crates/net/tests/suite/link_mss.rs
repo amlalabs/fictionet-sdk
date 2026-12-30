@@ -91,8 +91,8 @@ struct Opts {
 }
 
 struct World {
-    a: OwnedNet,
-    b: OwnedNet,
+    a: Box<OwnedNet>,
+    b: Box<OwnedNet>,
     da: Pipe,
     db: Pipe,
     client: TcpStream,
@@ -152,8 +152,8 @@ impl World {
             mtu,
             sent: n,
         };
-        let mut a = net(&mut da, 1, v6, packets);
-        let mut b = net(&mut db, 2, v6, packets);
+        let mut a = Box::new(net(&mut da, 1, v6, packets));
+        let mut b = Box::new(net(&mut db, 2, v6, packets));
         let listener = b
             .listen_with(80, TcpOptions::new().ack_delay(None))
             .unwrap();

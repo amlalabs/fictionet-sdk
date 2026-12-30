@@ -6,7 +6,7 @@
 use fictionet_codec::checksum::internet;
 use fictionet_core::Address;
 use fictionet_core::endpoints::{ipv4_id_bucket, ipv4_id_start};
-use fictionet_core::layer::{Arrival, Header, Holds, Layer, PairRefusal, Sending, Takes};
+use fictionet_core::layer::{Arrival, Header, Holds, Layer, PairRefusal, Retry, Sending, Takes};
 use fictionet_interface_datagrams::{DfMode, IpSend, PortUnreachable, SendRefusal, Up, Upward};
 use fictionet_interface_packets::{AddressUnreachable, Frame, IpInput, LinkCast, ToIp};
 use fictionet_layer_ip::{
@@ -459,6 +459,57 @@ fn an_echo_is_answered_with_its_data() {
     );
 }
 
+/// An address of the host is its own first hop, whatever router the host has,
+/// as in Linux, whose `local` table comes before any other. An answer to one
+/// keeps that hop when the owed messages are checked again.
+#[test]
+fn an_answer_to_another_address_of_the_host_goes_to_that_address() {
+    let other = 0x0a01_0001;
+    let mut l = layer_with(Config {
+        loopback: true,
+        gateway4: 0x0a00_00fe,
+        ..Config::new(1500)
+    });
+    assert!(l.host.add4(Cidr4 {
+        address: other,
+        prefix: 24,
+    }));
+    let request = v4(1, other, ME, &echo_request(b"ping"));
+    assert!(matches!(arrive4(&mut l, &request), Arrival::Done));
+    let hop = |l: &mut Ip<Heap>| l.prepare(0).map(|unit| unit.requested.next_hop);
+    let written = hop(&mut l);
+    l.set_any_ip(0, false);
+    assert_eq!(
+        (written, hop(&mut l)),
+        (Some(Address::v4(other)), Some(Address::v4(other)))
+    );
+}
+
+/// A wait for one hop holds back only messages to that hop. When the message
+/// that waited is dropped, the one behind it is ready, as `wake` and
+/// `prepare` say too.
+#[test]
+fn a_message_behind_a_dropped_one_that_waited_is_ready() {
+    let far = 0x0808_0808;
+    let mut l = layer_with(Config {
+        gateway4: 0x0a00_00fe,
+        ..Config::new(1500)
+    });
+    for from in [far, YOU] {
+        let request = v4(1, from, ME, &echo_request(b"ping"));
+        assert!(matches!(arrive4(&mut l, &request), Arrival::Done));
+    }
+    let first = l.prepare(0).expect("the reply to the far host");
+    assert_eq!(first.requested.next_hop, Address::v4(0x0a00_00fe));
+    l.deferred_for(0, Retry::OnLowerProgress);
+    assert!(!l.ready(0), "it waits for the link");
+    l.set_gateway4(0, 0, None);
+    assert_eq!((l.host.icmp.len, l.wake()), (1, 0), "one reply is due now");
+    assert!(l.ready(0), "and it is ready");
+    let second = l.prepare(0).expect("the reply on the link");
+    assert_eq!(second.requested.next_hop, Address::v4(YOU));
+}
+
 /// An Echo Request of any code is answered, as Linux answers it: RFC 792
 /// gives the request code 0 and says nothing of another. The Echo Reply has
 /// code 0, the one RFC 792 gives it.
@@ -664,25 +715,127 @@ fn an_echo_too_long_to_send_whole_is_answered_in_fragments() {
     assert_eq!(internet(&reply), 0);
 }
 
-#[test]
-fn the_fragments_of_a_reply_are_refused_one_at_a_time() {
-    // At most 8192 fragments carry one datagram, so a refusing layer below
-    // comes to the end of what is owed.
+/// A host on a link with an MTU of 68 that owes a reply in 21 fragments and
+/// then a short one.
+fn a_long_and_a_short_reply() -> Ip<Heap> {
     let limits = Limits::new(1504);
     let mut l = Ip::new(Config::new(68), &limits, heap(&limits)).expect("the arenas fit");
     assert!(l.host.add4(Cidr4 {
         address: ME,
         prefix: 24,
     }));
-    let p = v4(1, YOU, ME, &echo_request(&[7; 1432]));
-    assert!(matches!(arrive4(&mut l, &p), Arrival::Done));
+    for data in [&[7; 1000][..], &[9; 8]] {
+        let p = v4(1, YOU, ME, &echo_request(data));
+        assert!(matches!(arrive4(&mut l, &p), Arrival::Done));
+    }
+    l
+}
+
+/// Sends what goes next, and answers its data and where they start.
+fn sent_next(l: &mut Ip<Heap>, now: u64) -> Option<(usize, Vec<u8>)> {
+    let mut out = vec![0; l.prepare(now)?.len];
+    l.emit(now, &mut out);
+    let h = header4(&out).expect("a well-formed packet");
+    Some((usize::from(h.fragment_offset) * 8, out[20..].to_vec()))
+}
+
+/// No receiver can put a datagram together when a fragment of it can never
+/// go, so the rest goes with that one, and the next message has its turn.
+#[test]
+fn a_reply_in_fragments_is_refused_once() {
+    for before in [0, 1, 10, 20] {
+        let mut l = a_long_and_a_short_reply();
+        for i in 0..before {
+            let (at, data) = sent_next(&mut l, 0).expect("a fragment");
+            assert_eq!((at, data.len()), (i * 48, 48));
+        }
+        assert!(l.prepare(0).is_some());
+        l.unsent(0, SendRefusal::NoRoute);
+        let (at, data) = sent_next(&mut l, 0).expect("the short reply");
+        assert_eq!((at, &data[8..]), (0, &[9; 8][..]), "{before} went");
+        assert!(l.prepare(0).is_none(), "nothing is owed any more");
+    }
+    let mut l = a_long_and_a_short_reply();
     let mut refused = 0;
     while l.prepare(0).is_some() {
         l.unsent(0, SendRefusal::NoRoute);
         refused += 1;
     }
-    assert_eq!(refused, 1440 / 48);
-    assert!(refused > l.reasm.count + l.host.icmp.count + 1);
+    assert_eq!(refused, 2, "one refusal for each message");
+}
+
+/// A layer below that has no room yet refuses nothing: the fragment waits,
+/// and the datagram goes on with it.
+#[test]
+fn a_fragment_that_is_put_off_still_goes() {
+    let mut l = a_long_and_a_short_reply();
+    for i in 0..21 {
+        let now = i as u64;
+        assert!(l.prepare(now).is_some());
+        l.deferred(now);
+        assert!(l.prepare(now).is_none(), "nothing more at this time");
+        let (at, data) = sent_next(&mut l, now + 1).expect("the same fragment");
+        assert_eq!((at, data.len()), (i * 48, 48));
+    }
+    let (at, data) = sent_next(&mut l, 21).expect("the short reply");
+    assert_eq!((at, &data[8..]), (0, &[9; 8][..]));
+    assert!(l.prepare(21).is_none());
+}
+
+/// The router of a reply becomes the host itself. "The IP layer chooses the
+/// correct next hop for each datagram it sends" (RFC 1122 3.3.1), so a reply
+/// that waits turns to the host. The rest of one of which a fragment has left
+/// keeps its router, as in Linux, which routes a datagram once.
+#[test]
+fn the_rest_of_a_reply_keeps_a_router_that_becomes_the_hosts_own_address() {
+    let router = |router| {
+        ToIp::Parameters(fictionet_interface_packets::LinkParameters {
+            link_mtu: 1280,
+            cur_hop_limit: 0,
+            router,
+        })
+    };
+    for (six, begun) in [(false, false), (false, true), (true, false), (true, true)] {
+        let mut l = layer_with(Config {
+            gateway4: G1,
+            ..Config::new(1280)
+        });
+        l.configure6(
+            0,
+            &[Cidr6 {
+                address: GLOBAL6,
+                prefix: 64,
+            }],
+            0,
+        );
+        let assigned = fictionet_interface_packets::AddressReport::Assigned(GLOBAL6);
+        let _ = l.arrive(0, ToIp::Address(assigned));
+        let _ = l.arrive(0, router(YOU6));
+        let mut echo = echo_request(&[7; 1400]);
+        let (was, own) = if six {
+            echo[0] = 128;
+            echo[2..4].fill(0);
+            let sum = fictionet_proto_ip::icmp::checksum6(FAR6, GLOBAL6, &echo);
+            echo[2..4].copy_from_slice(&sum.to_be_bytes());
+            let request = v6(58, FAR6, GLOBAL6, &echo);
+            assert!(matches!(arrive6(&mut l, &request), Arrival::Done));
+            (Address::v6(YOU6), Address::v6(GLOBAL6))
+        } else {
+            let request = v4(1, FAR, ME, &echo);
+            assert!(matches!(arrive4(&mut l, &request), Arrival::Done));
+            (Address::v4(G1), Address::v4(ME))
+        };
+        if begun {
+            let first = l.prepare(0).expect("a reply is owed");
+            assert_eq!(first.requested.next_hop, was);
+            l.emit(0, &mut vec![0; first.len]);
+        }
+        l.set_gateway4(0, ME, None);
+        let _ = l.arrive(0, router(GLOBAL6));
+        let hop = owed(&l).first().expect("the reply is still owed").0;
+        let expected = if begun { was } else { own };
+        assert_eq!(hop, expected, "IPv6: {six}, begun: {begun}");
+    }
 }
 
 #[test]
@@ -1878,7 +2031,7 @@ fn arenas_smaller_than_the_layout_are_refused() {
     assert_eq!(need.data_max, 1000);
     assert_eq!(
         need.reassembly_bytes,
-        3 * fictionet_layer_ip::slot_bytes(1000)
+        4 * fictionet_layer_ip::slot_bytes(1000)
     );
     assert_eq!(need.messages_bytes, 2 * 1040);
     let make = |a: Arenas<Heap>| Ip::new(Config::new(1000), &limits, a).is_some();

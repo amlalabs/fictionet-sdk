@@ -240,3 +240,72 @@ fn an_owed_message_goes_by_its_own_route_once_its_redirect_is_replaced() {
     assert_eq!(send_hop(&mut l, FAR_B), Address::v4(G2));
     assert_eq!(hops(&mut l), [Address::v4(GATEWAY_A)]);
 }
+
+/// A route by one of the host's own addresses makes `FAR_A` the host's own under `any_ip`. The host's datagrams to it
+/// go to no gateway, so a Redirect that names one for them changes nothing (RFC 1122 section 3.2.2.2).
+#[test]
+fn a_redirect_for_an_address_the_host_takes_in_is_not_followed() {
+    let mut l = layer();
+    icmp_in(
+        &mut l,
+        (G1, ME),
+        LinkCast::Unicast,
+        None,
+        &redirect(FAR_A, G2),
+    );
+    l.set_any_ip(0, true);
+    assert!(l.host.add_route4(
+        0,
+        Route4 {
+            prefix: FAR_A,
+            prefix_len: 32,
+            gateway: ME,
+            expires_at: u64::MAX,
+        }
+    ));
+    let before = send_hop(&mut l, FAR_A);
+    icmp_in(
+        &mut l,
+        (G2, FAR_A),
+        LinkCast::Unicast,
+        None,
+        &redirect(FAR_A, GATEWAY_A),
+    );
+    assert_eq!(send_hop(&mut l, FAR_A), before);
+}
+
+/// On a loopback link a datagram may come from one of the host's own addresses. A Redirect from there, for an address
+/// that a route by it makes the host's own under `any_ip`, changes nothing either.
+#[test]
+fn a_redirect_from_the_host_itself_for_an_address_it_takes_in_is_not_followed() {
+    let limits = Limits::new(1504);
+    let mut config = Config::new(1500);
+    config.loopback = true;
+    let addresses = [Cidr4 {
+        address: ME,
+        prefix: 24,
+    }];
+    let mut l = Ip::<Heap>::build(config, &limits, heap(&limits), &addresses, &[], &[], &[])
+        .expect("built");
+    l.set_any_ip(0, true);
+    assert!(l.host.add_route4(
+        0,
+        Route4 {
+            prefix: FAR_A,
+            prefix_len: 32,
+            gateway: ME,
+            expires_at: u64::MAX,
+        }
+    ));
+    let before = send_hop(&mut l, FAR_A);
+    for to in [ME, FAR_A] {
+        icmp_in(
+            &mut l,
+            (ME, to),
+            LinkCast::Unicast,
+            None,
+            &redirect(FAR_A, GATEWAY_A),
+        );
+        assert_eq!(send_hop(&mut l, FAR_A), before, "sent to {to:#x}");
+    }
+}

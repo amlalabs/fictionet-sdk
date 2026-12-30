@@ -77,8 +77,8 @@ impl Link {
             Limits::new()
                 .neighbors(places)
                 .udp_sockets(16)
-                .udp_datagrams(4)
-                .udp_queue_bytes(2048),
+                .udp_datagrams(128)
+                .udp_queue_bytes(8192),
         )
         .build(&mut port, Instant::ZERO)
         .unwrap();
@@ -584,6 +584,20 @@ fn a_lookup_put_off_for_an_echo_reply_is_no_change_of_a_socket() {
         link.net.poll_ingress_single(now, &mut link.port),
         PollIngressSingleResult::None
     );
+}
+
+/// An echo reply waits for a new neighbour, and more datagrams for the host
+/// itself wait than one poll delivers. They cross no link, so they do not hold
+/// up the lookup.
+#[test]
+fn datagrams_inside_the_host_do_not_hold_up_a_lookup_put_off() {
+    let mut link = Link::new();
+    link.meet_all(&[11, 12, 13, 14, 15, 16, 17, 18]);
+    (0..100).for_each(|_| link.queue(1));
+    let echo = vec![128, 0, 0, 0, 0, 1, 0, 1];
+    let frame = eth_icmpv6(OUR_MAC, mac(19), address(19), address(1), echo);
+    put(&mut link.wire, &frame);
+    assert_eq!(link.poll(6000), [Sent::Lookup(19)]);
 }
 
 /// RFC 4861 section 7.3.3: "Neighbor Solicitations are rate-limited on a

@@ -506,8 +506,8 @@ fn silent_run(ip: &mut Ip<Heap>, now: u64, policy: u64, rnd: &mut impl FnMut(u64
 /// The longest silent run at one time with every reassembly slot open
 /// (first fragments, so each owes a Time Exceeded when it runs out), the
 /// ICMP queue full of echo replies, and the layer below refusing or
-/// deferring. No message here is longer than its path, so each is refused
-/// in one move and the bound is `slots + messages + 1`.
+/// deferring. Each message is refused in one move, so the bound is
+/// `slots + messages + 1`.
 #[test]
 fn worst_silent_run_with_full_slots_and_queue() {
     for messages in [1usize, 2, 4, 8] {
@@ -591,10 +591,10 @@ fn worst_silent_run_with_full_slots_and_queue() {
     }
 }
 
-/// The layer below refuses each fragment of a message by itself, so the
-/// silent moves of a full queue are more than one for each message.
+/// A message in fragments is refused once, as one that goes whole, so the
+/// silent moves of a full queue are one for each message.
 #[test]
-fn a_message_in_fragments_is_refused_frame_by_frame() {
+fn a_message_in_fragments_is_refused_in_one_move() {
     let mut ip = built(4);
     ip.path_too_big(
         0,
@@ -614,5 +614,6 @@ fn a_message_in_fragments_is_refused_frame_by_frame() {
         );
     }
     // 1408 octets go in three fragments of at most 528.
-    assert_eq!(silent_run(&mut ip, 0, 0, &mut |_| 0), 12);
+    assert_eq!(silent_run(&mut ip, 0, 0, &mut |_| 0), 4);
+    assert!(ip.prepare(0).is_none(), "nothing is owed any more");
 }
