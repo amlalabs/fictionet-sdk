@@ -142,18 +142,72 @@ fn strict_exchange_keeps_generic_packets_out_until_our_newkeys() {
 #[test]
 fn strict_offer_keeps_automatic_replies_behind_kexinit() {
     let mut e = strict_server();
-    process(
-        &mut e,
-        Msg::Unrecognized {
-            number: 19,
-            body: b(b""),
-        },
-    );
+    receive(&mut e, unknown());
     accepted(&mut e, Command::Rekey);
     assert_eq!(sequences(&flush(&mut e)), [(number::KEXINIT, 0)]);
     let out = exchange(&mut e, offer());
     assert!(out.iter().any(|o| matches!(o, TransportOutput::Packet(p)
         if matches!(p.message, Msg::Unimplemented { sequence: 0 }))));
+}
+
+/// A transport message whose number no RFC assigns.
+fn unknown() -> Msg<Buf, u64> {
+    Msg::Unrecognized {
+        number: 15,
+        body: b(b""),
+    }
+}
+
+/// RFC 4253 section 11.4: unknown messages MUST be answered, in the order
+/// they came. Without the client's strict marker nothing keeps the answers
+/// back any longer, and a client may never finish the exchange.
+#[test]
+fn early_unknown_messages_are_answered_when_strict_exchange_is_ruled_out() {
+    let mut e = strict_server();
+    receive(&mut e, unknown());
+    assert!(flush(&mut e).is_empty());
+    receive(&mut e, Msg::Kexinit(Box::new(offer())));
+    receive(&mut e, unknown());
+    let out = flush(&mut e);
+    let answered: Vec<u32> = out
+        .iter()
+        .filter_map(|o| match o {
+            TransportOutput::Packet(p) => match p.message {
+                Msg::Unimplemented { sequence } => Some(sequence),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect();
+    assert_eq!(sequences(&out)[0], (number::KEXINIT, 0));
+    assert_eq!(answered, [0, 2]);
+}
+
+/// RFC 4253 section 10: a message of a service that is not active yet ends
+/// the connection without waiting for the client's KEXINIT.
+#[test]
+fn an_early_service_message_ends_the_connection_at_once() {
+    let mut e = strict_server();
+    receive(
+        &mut e,
+        Msg::Unrecognized {
+            number: 192,
+            body: b(b""),
+        },
+    );
+    assert_eq!(sequences(&flush(&mut e)), [(number::DISCONNECT, 0)]);
+}
+
+/// Strict KEX section 3.2: with strict KEX on, an unknown message before the
+/// client's KEXINIT ends the connection at that KEXINIT and gets no answer.
+#[test]
+fn an_early_unknown_message_gets_no_answer_under_strict_exchange() {
+    let mut e = strict_server();
+    receive(&mut e, unknown());
+    assert!(flush(&mut e).is_empty());
+    receive(&mut e, Msg::Kexinit(Box::new(strict_client_offer())));
+    assert_eq!(sequences(&flush(&mut e)), [(number::DISCONNECT, 0)]);
+    assert!(e.is_closed());
 }
 
 #[test]
