@@ -32,8 +32,9 @@ def mutStep {B M E O Q V W S : Type}
     (_entropy : E) (_a : Action B) : Result (Observation B × Client B M O Q V W S) :=
   ok (.Consumed, c)
 
-/-- A drain consumed with no output is no cut of the code's stages: the
-statement fails for `mutStep` on the one-call run from the client built. -/
+/-- `clRunsRfc`, the text of `client_meets_rfc_rfc`, refuses a client whose
+`step` is `mutStep`: in a run of one call from the client built, a drain
+consumed with no output is no cut of the code's stages. -/
 theorem refutes_drain : ¬ (clRunsRfc @mutStep) := by
   intro h
   obtain ⟨c0, made, -⟩ := build_ok 2#u8
