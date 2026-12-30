@@ -3185,6 +3185,37 @@ fn http_defines_its_own_fields_whatever_the_application_says_of_them() {
     );
 }
 
+#[test]
+fn a_field_the_application_contradicts_itself_on_is_refused() {
+    type Client = Http1<Buf, Parts, HEAD, LINES, PENDING, USER, WIRE, Contradicts, NoClock>;
+    let knowledge = Contradicts(b"X-Both");
+    let mut client = Client::new(Time(0), config(), false, knowledge, NoClock).unwrap();
+    // The first answer asks for the option that the second one forbids.
+    let field = ("X-Both", "a");
+    for fields in [
+        &[("Host", "h"), field][..],
+        &[("Host", "h"), field, ("Connection", "X-Both")],
+    ] {
+        let command = request("GET", "/", &pairs(fields), &Body::None, false);
+        assert!(client.take_above(Time(0), command).is_ok());
+        assert!(matches!(
+            client.give_above(),
+            Some(Event::Refused {
+                reason: Refusal::Invalid
+            })
+        ));
+        assert!(client.give_below().is_none());
+    }
+    let command = request("GET", "/", &pairs(&[("Host", "h")]), &Body::None, false);
+    assert!(client.take_above(Time(0), command).is_ok());
+    assert!(client.give_above().is_none());
+    assert!(matches!(
+        client.give_below(),
+        Some(StreamCommand::Write { .. })
+    ));
+    assert!(client.live() && !client.overrun());
+}
+
 /// Unread refusals cannot take the places needed to time out and close.
 #[test]
 fn unread_refusals_do_not_hide_the_idle_timeout() {
