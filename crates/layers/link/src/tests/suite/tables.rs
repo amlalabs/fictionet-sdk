@@ -342,3 +342,20 @@ fn a_request_for_an_address_does_what_rfc_4862_says() {
     );
     assert!(seen.iter().all(|&n| n > 20));
 }
+
+/// `u64::MAX` stands for no time: a call made at it runs at the number before,
+/// where the lock time holds as at any other.
+#[test]
+fn a_pair_updated_within_the_second_stays_at_the_last_number_of_the_clock() {
+    let (old, new) = ([2, 0, 0, 0, 0, 2], [2, 0, 0, 0, 0, 3]);
+    for (updated, now, kept) in [
+        (u64::MAX - 500, u64::MAX - 1, old),
+        (u64::MAX - 500, u64::MAX, old),
+        (u64::MAX - 1001, u64::MAX, new),
+    ] {
+        let mut l = made(Medium::Ethernet, 1500, 1);
+        l.learn(0x0a00_0002, old, updated, Insert::Yes, Announced::No);
+        assert!(l.learn(0x0a00_0002, new, now, Insert::Yes, Announced::No));
+        assert_eq!(l.lookup(0x0a00_0002, u64::MAX - 1), Some(kept));
+    }
+}
