@@ -1,0 +1,39 @@
+import DhcpEngine.Top.Client.Build
+import DnsEngine.Top.Responder.Build
+import RestsOnFoundations
+import StatementPin
+
+/-! What `Builder::build` of the DHCP client and of the DNS server gives when it returns, on memory from an allocator. Each theorem rests
+on Lean's foundations alone (`RestsOnFoundations`). Its pin has, for each file with a part of the statement, the hash of the definitions
+it rests on there, outside the translation of the Rust. A change to one of them fails this file, and the new pin goes in with the commit
+that changes the text. -/
+
+#rests_on_foundations
+  DhcpEffect.build_cases
+  DhcpEngineRfc.build_starts
+  DnsEffect.Responder.build_cases
+  DnsResponderRun.build_starts
+
+/--
+info: DhcpEngine.Effect.Builder.Build 8040336170290556358
+-/
+#guard_msgs in
+#statement_pin DhcpEffect.build_cases
+
+/--
+info: DhcpEngine.Top.Client.Build 1688939283227784995
+-/
+#guard_msgs in
+#statement_pin DhcpEngineRfc.build_starts
+
+/--
+info: DnsEngine.Effect.Responder.Build 9634070078087104967
+-/
+#guard_msgs in
+#statement_pin DnsEffect.Responder.build_cases
+
+/--
+info: DnsEngine.Top.Responder.Build 3616870945114781437
+-/
+#guard_msgs in
+#statement_pin DnsResponderRun.build_starts
