@@ -1,4 +1,5 @@
 import LinkLayer.Effect.Entry.Deferred
+import LinkLayer.Effect.Learn
 import LinkLayer.Effect.Refused
 import LinkLayer.Effect.SetReceiveLimit
 import LinkLayer.Lemmas.Arp.Clock
@@ -83,7 +84,7 @@ theorem wrap_resolved {request mac} (ran : Link.wrap_resolved lm.mem a now reque
 
 theorem learn {address mac insert announced merged}
     (ran : Link.learn lm.mem a address mac now insert announced = ok (merged, b)) : addressParts b = addressParts a :=
-  addresses_of_clockParts (learn_clockParts ran)
+  addresses_of_clockParts (merge_clockParts (merge_of_learn ran))
 
 theorem request {request} (ran : discovery.Link.request lm.mem a now request = ok b) : addressParts b = addressParts a :=
   of_keeper fun K held => K.step held (request_step_kept ran)

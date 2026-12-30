@@ -1,5 +1,6 @@
+import LinkLayer.Effect.Learn
 import LinkLayer.Step.DisabledV6Eth.Arrive
-import LinkLayer.Lemmas.Arp.LearnClock
+import LinkLayer.Lemmas.Arp.MergeClock
 import LinkLayer.Lemmas.Arp.Clock
 import LinkLayer.Step.Arp.Learned
 import LinkLayer.Step.DisabledV6Eth.Mtu
@@ -32,7 +33,7 @@ theorem learn_neighbour4_frame {s next : lm.State} {address : U32} {mac : Std.Ar
       neighbours_used := next.neighbours_used
       neighbour_hint := next.neighbour_hint
       arp_due := next.arp_due } :=
-  ((LinkEffect.learn_effect lm.mem _ _ _ _ _ _ _ _).mp ran).frame
+  ((LinkEffect.merge_effect lm.mem _ _ _ _ _ _ _ _).mp (merge_of_learn ran)).frame
 
 attribute [local instance] LinkLayerArp.instDecidableEqKept_linkLayer
 
@@ -112,8 +113,8 @@ private theorem unchanged_of_rows {out : lm.State} {address : U32} {mac : Std.Ar
   rw [learned.rest, rows, used, hint, due]
 
 /-- Ethernet with IPv6. -/
-theorem LinkClockRel.learn_step (rel : LinkClockRel c₀ s t l h) (address : U32) (mac : Std.Array U8 6#usize) :
-    LearnStep (LinkClockRel c₀) s t l h address mac := by
+theorem LinkClockRel.learn_step (rel : LinkClockRel c₀ s t l h) (early : t.val < U64.max) (address : U32)
+    (mac : Std.Array U8 6#usize) : LearnStep (LinkClockRel c₀) s t l h address mac := by
   obtain ⟨cs, body⟩ := rel
   have facts := body.at_target
   have rows := LinkCoherent.of_stateInv facts.inv
@@ -122,8 +123,8 @@ theorem LinkClockRel.learn_step (rel : LinkClockRel c₀ s t l h) (address : U32
   obtain ⟨held, out, ran, outcome⟩ := LinkLearn.learned_of_table table t address mac
   have same := outcome.rest
   have clock : out.now = s.now := by rw [same]
-  refine ⟨held, out, ran, clock, outcome, ?_⟩
-  rcases (stateInv_learn_neighbour4 facts.inv facts.cap_fresh.2 (learn_at_clock t ran)).2 with
+  refine ⟨held, out, (learn_early early).trans ran, clock, outcome, ?_⟩
+  rcases (stateInv_learn_neighbour4 facts.inv facts.cap_fresh.2 (merge_at_clock t ran)).2 with
     unchanged | inv
   · have rows := congrArg (fun x : lm.State => (x.neighbours, x.neighbours_used, x.neighbour_hint, x.arp_due)) unchanged
     simp only [Prod.mk.injEq] at rows
@@ -155,8 +156,8 @@ theorem DisabledV6EthClockRel.learn_step (rel : DisabledV6EthClockRel c₀ s t l
   obtain ⟨held, out, ran, outcome⟩ := LinkLearn.learned_of_table table t address mac
   have same := outcome.rest
   have clock : out.now = s.now := by rw [same]
-  refine ⟨held, out, ran, clock, outcome, ?_⟩
-  have shadowed := (learn_withMtu 1500#u32 _ _ _ _ _ _ _ _ (learn_at_clock t ran)).1
+  refine ⟨held, out, (learn_early inv.now_lt_max).trans ran, clock, outcome, ?_⟩
+  have shadowed := (merge_withMtu 1500#u32 _ _ _ _ _ _ _ _ (merge_at_clock t ran)).1
   rcases (stateInv_learn_neighbour4 inv.shadow inv.fresh shadowed).2 with unchanged | shadow
   · have rows := congrArg (fun x : lm.State => (x.neighbours, x.neighbours_used, x.neighbour_hint, x.arp_due)) unchanged
     simp only [shadowLink, withMtu, Prod.mk.injEq] at rows
@@ -265,11 +266,11 @@ private theorem LinkConfigRelBody.forget_displaced {after : lm.State} {cs : Link
     exact prior.read body.runs row member at_ asked
 
 /-- An Ethernet teaching records the pairs displaced by the native write. -/
-theorem LinkClockRel.learn_step_with_forget (rel : LinkClockRel c₀ s t l h)
+theorem LinkClockRel.learn_step_with_forget (rel : LinkClockRel c₀ s t l h) (early : t.val < U64.max)
     (address : U32) (mac : Std.Array U8 6#usize) :
     LearnStepWithForget (c₀ := c₀) (LinkClockRel c₀) s t l h address mac := by
   have prior := rel.choose_spec.at_target.inv
-  obtain ⟨held, out, ran, clock, native, taught | same⟩ := rel.learn_step address mac
+  obtain ⟨held, out, ran, clock, native, taught | same⟩ := rel.learn_step early address mac
   · by_cases equal : out = s
     · exact ⟨held, out, [], ran, clock, native, .inl ⟨equal, rfl⟩, fun recorded => by
         simpa [equal] using recorded, fun requests => by simpa [equal] using requests⟩
@@ -290,7 +291,8 @@ theorem LinkClockRel.learn_step_with_forget (rel : LinkClockRel c₀ s t l h)
         have rows := LinkCoherent.of_stateInv prior
         have table : LinkCoherent s ∧ Distinct s :=
           ⟨⟨rows.used_le, rows.tail_empty, rows.hint_valid⟩, prior.nb_nodup⟩
-        exact keepRequests (taught_requests_recorded typed.at_target.runs (neighbourLearned_of_run table ran) requests)
+        exact keepRequests (taught_requests_recorded typed.at_target.runs
+          (neighbourLearned_of_run table ((learn_early early).symm.trans ran)) requests)
   · exact ⟨held, out, [], ran, clock, native, .inl ⟨same, rfl⟩, fun recorded => by
       simpa [same] using recorded, fun requests => by simpa [same] using requests⟩
 
@@ -369,7 +371,8 @@ theorem DisabledV6EthClockRel.learn_step_with_forget (rel : DisabledV6EthClockRe
         have rows := LinkCoherent.of_stateInv prior
         have table : LinkCoherent s ∧ Distinct s :=
           ⟨⟨rows.used_le, rows.tail_empty, rows.hint_valid⟩, prior.nb_nodup⟩
-        exact keepRequests (taught_requests_recorded typed.runs (neighbourLearned_of_run table ran) requests)
+        exact keepRequests (taught_requests_recorded typed.runs
+          (neighbourLearned_of_run table ((learn_early rel.at_target.choose_spec.inv.now_lt_max).symm.trans ran)) requests)
   · exact ⟨held, out, [], ran, clock, native, .inl ⟨same, rfl⟩, fun recorded => by
       simpa [same] using recorded, fun requests => by simpa [same] using requests⟩
 

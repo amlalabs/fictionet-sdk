@@ -4,7 +4,7 @@ import LinkLayer.Effect.Arp
 import LinkLayer.Effect.AskAt
 import LinkLayer.Effect.DestinationForSend
 import LinkLayer.Effect.FailDueArp
-import LinkLayer.Effect.Learn
+import LinkLayer.Effect.Merge
 import LinkLayer.Effect.MarkKept.Base
 import LinkLayer.Effect.Owe
 import LinkLayer.Effect.PopOwed
@@ -69,10 +69,10 @@ theorem forget_failure_mark {address} {r}
     (run : Link.forget_failure mem s address = ok r) : r.deferred = s.deferred := by
   rw [((LinkEffect.forget_failure_effect mem ..).mp run).frame]
 
-theorem learn_mark {address} {link} {now} {insert} {announced} {r}
-    (run : Link.learn mem s address link now insert announced = ok r) : r.2.deferred = s.deferred := by
+theorem merge_mark {address} {link} {now} {insert} {announced} {r}
+    (run : Link.merge mem s address link now insert announced = ok r) : r.2.deferred = s.deferred := by
   obtain ⟨_, _⟩ := r
-  cases (LinkEffect.learn_effect mem ..).mp run
+  cases (LinkEffect.merge_effect mem ..).mp run
   all_goals first | rfl | grind [→ remember_neighbour_mark, → forget_failure_mark]
 
 theorem owe_mark {owed} {r}
@@ -83,15 +83,15 @@ theorem arp_mark {now} {p} {r}
     (run : Link.arp mem s now p = ok r) : r.deferred = s.deferred := by
   cases (LinkEffect.arp_effect mem ..).mp run with
   | toUs _ _ _ _ _ _ merge _ add answer =>
-    have first_ := learn_mark mem merge
+    have first_ := merge_mark mem merge
     cases add with
     | merged => cases answer with
       | request _ owe => exact (owe_mark mem owe).trans first_
       | other => exact first_
     | added learn => cases answer with
-      | request _ owe => exact ((owe_mark mem owe).trans (learn_mark mem learn)).trans first_
-      | other => exact (learn_mark mem learn).trans first_
-  | _ => first | rfl | exact learn_mark mem ‹_›
+      | request _ owe => exact ((owe_mark mem owe).trans (merge_mark mem learn)).trans first_
+      | other => exact (merge_mark mem learn).trans first_
+  | _ => first | rfl | exact merge_mark mem ‹_›
 
 theorem write_request_mark {out} {r}
     (run : Link.write_request mem s out = ok r) : r.1.deferred = s.deferred := by

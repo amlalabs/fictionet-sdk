@@ -323,20 +323,20 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.
           by_cases hc : (2048, bytes4 target) ∈ (q1.station c).st.addrs
           · by_cases hop : pkt.op = 1 <;> simp [hc, hop, List.any_eq_true]
           · simp [hc]
-        -- Step 1: `learn(..., Insert.No)`
-        obtain ⟨merged, s1, learn_no_spec_post⟩ :=
-          learn_no_spec s sender sender_link (LinkEffect.arpAnnounced sender target) ordinary
+        -- Step 1: `merge(..., Insert.No)`
+        obtain ⟨merged, s1, merge_no_spec_post⟩ :=
+          merge_no_spec s sender sender_link (LinkEffect.arpAnnounced sender target) ordinary
             inv1.nb_nodup inv1.nb_used_bound inv1.nb_hint_valid
-        have hlearn1 := learn_no_spec_post.run
-        have hs1_f := learn_no_spec_post.frame
-        have hmerge_f := learn_no_spec_post.merge_false
-        have hmerge_t := learn_no_spec_post.merge_true
+        have hlearn1 := merge_no_spec_post.run
+        have hs1_f := merge_no_spec_post.frame
+        have hmerge_f := merge_no_spec_post.merge_false
+        have hmerge_t := merge_no_spec_post.merge_true
         have hs1_now : s1.now = s.now := by rw [hs1_f]
         have hs1_keep : s1.keep_ms = s.keep_ms := by rw [hs1_f]
         have hs1_addrs : s1.addresses = s.addresses ∧ s1.addresses_len = s.addresses_len := ⟨by rw [hs1_f], by rw [hs1_f]⟩
         have hs1_owed : s1.owed = s.owed ∧ s1.owed_start = s.owed_start ∧ s1.owed_len = s.owed_len :=
           ⟨by rw [hs1_f], by rw [hs1_f], by rw [hs1_f]⟩
-        -- The state after `learn(..., Insert.No)`
+        -- The state after `merge(..., Insert.No)`
         let s2 : lm.State := s1
         have hs2_nb : s2.neighbours = s1.neighbours := rfl
         have requests2 (before : ArpRequestsRecorded s q) : ArpRequestsRecorded s2 q1 := by
@@ -348,7 +348,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.
             exact kept
           | true =>
             obtain ⟨_, row, held⟩ := hmerge_t rfl
-            cases locked : learnLocks (LinkEffect.arpAnnounced sender target) row sender_link s.now with
+            cases locked : mergeLocks (LinkEffect.arpAnnounced sender target) row sender_link s.now with
             | true =>
               rw [held.locked locked]
               exact kept
@@ -400,7 +400,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.
           obtain ⟨old, there, same⟩ := lockMerge_spa ea member
           exact unpaired separate old there (same.symm.trans named)
         have hinv_s2 : StateInv c s2 q1_tbl1 :=
-          merge_keeps_inv inv1 hfresh1 hunheld hq1_clk hsha_eq hspa_eq htpa_eq learn_no_spec_post
+          merge_keeps_inv inv1 hfresh1 hunheld hq1_clk hsha_eq hspa_eq htpa_eq merge_no_spec_post
         let failedAfter (table : _root_.Link.Arp.TimedTable) :=
           if q1.arp.learns (bytes4 sender) s.now.val table then
             q1.failed4.filter (fun row => row.1 != bytes4 sender)
@@ -450,7 +450,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.
               table := table2, clock := s.now.val
               unanswered := q1.arp.unansweredAfter (bytes4 sender) s.now.val table2 }
             failed4 := failedAfter table2 }
-          -- Step 3: `if merged then ok s2 else learn(s2, sender, sender_link, now, Insert.Peer)`
+          -- Step 3: `if merged then ok s2 else merge(s2, sender, sender_link, now, Insert.Peer)`
           have hs3_step : ∃ s3,
               LinkEffect.ArpAdd lm.mem s2 s.now sender sender_link (LinkEffect.arpAnnounced sender target) merged s3 ∧
               s3.owed = s.owed ∧ s3.owed_start = s.owed_start ∧ s3.owed_len = s.owed_len ∧

@@ -1228,6 +1228,19 @@ impl<M: Memory> Link<M> {
         }
     }
 
+    /// Merges the IPv4 pair <`address`, `link`> at `now`, as the pair of an ARP
+    /// packet is ([`Link::merge`]). Answers whether `address` was held.
+    pub fn learn(
+        &mut self,
+        address: u32,
+        link: [u8; 6],
+        now: u64,
+        insert: Insert,
+        announced: Announced,
+    ) -> bool {
+        self.merge(address, link, call_time(now), insert, announced)
+    }
+
     /// RFC 826's merge at `now`: when `address` is held, its link address
     /// becomes `link` and its timeout restarts (RFC 1122 section 2.3.2.1),
     /// unless it was updated less than [`LOCK_MS`] ago and `link` is
@@ -1239,7 +1252,7 @@ impl<M: Memory> Link<M> {
     /// least recently updated ([`Link::place_to_add`]). With no such place it
     /// is not kept: a peer's packet never takes the place of an address
     /// this host resolves. Answers whether it was held (the merge flag).
-    pub fn learn(
+    fn merge(
         &mut self,
         address: u32,
         link: [u8; 6],
@@ -1401,12 +1414,12 @@ impl<M: Memory> Link<M> {
         } else {
             Announced::No
         };
-        let merged = self.learn(sender, sender_link, now, Insert::No, announced);
+        let merged = self.merge(sender, sender_link, now, Insert::No, announced);
         if !self.ours(target) {
             return;
         }
         if !merged {
-            let _ = self.learn(sender, sender_link, now, Insert::Peer, announced);
+            let _ = self.merge(sender, sender_link, now, Insert::Peer, announced);
         }
         if decoded.header.operation.get() == 1 {
             let _ = self.owe(Owed::Arp(ArpOut {

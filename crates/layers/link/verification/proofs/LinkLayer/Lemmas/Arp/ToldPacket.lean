@@ -104,7 +104,7 @@ theorem ToldRows.arp {told : List (Nat × List U8)} {a b : lm.State} {now : U64}
     have second : ToldRows told s2 := by
       cases add with
       | merged => exact first
-      | added more => exact first.learn (learn_table ready merge) pair more
+      | added more => exact first.learn (merge_table ready merge) pair more
     cases answer with
     | other _ _ => exact second
     | request _ owe =>

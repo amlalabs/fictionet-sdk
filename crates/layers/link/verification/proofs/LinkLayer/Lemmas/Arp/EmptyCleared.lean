@@ -1,7 +1,7 @@
 import LinkLayer.Effect.Emptied
 import LinkLayer.Lemmas.Arp.Held
 import LinkLayer.Effect.ArpKept
-import LinkLayer.Effect.Learn
+import LinkLayer.Effect.Merge
 import LinkLayer.Effect.Resolve4
 import LinkLayer.Effect.Arp
 import LinkLayer.Effect.RequestHeader
@@ -56,8 +56,8 @@ private theorem remember_same {i : Usize} (ran : Link.remember_neighbour lm.mem 
 
 theorem learn {address : U32} {mac : Std.Array U8 6#usize} {now : U64} {insert : Insert}
     {announced : Announced} {merged : Bool} (h : EmptyCleared a.neighbours)
-    (ran : Link.learn lm.mem a address mac now insert announced = ok (merged, b)) : EmptyCleared b.neighbours := by
-  cases (learn_effect lm.mem a address mac now insert announced merged b).mp ran with
+    (ran : Link.merge lm.mem a address mac now insert announced = ok (merged, b)) : EmptyCleared b.neighbours := by
+  cases (merge_effect lm.mem a address mac now insert announced merged b).mp ran with
   | group _ | refused _ _ _ _ _ | locked _ _ _ _ _ _ _ => exact h
   | full _ _ _ _ _ forget _ _ => exact h.forgotten (.of_run forget)
   | @merged _ i _ _ _ _ n put _ _ _ _ held _ _ _ asMut write remember =>

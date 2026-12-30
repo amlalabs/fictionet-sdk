@@ -49,7 +49,7 @@ theorem stateInv_learn_neighbour4 {c : _root_.Link.Calls.Config} {s out : lm.Sta
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (fresh : ∀ entry ∈ q.arp.table, q.arp.clock < entry.2 + c.station.timeout)
     {address : U32} {mac : Std.Array U8 6#usize} {merged : Bool}
-    (ran : Link.learn lm.mem s address mac s.now .Yes .No = ok (merged, out)) :
+    (ran : Link.merge lm.mem s address mac s.now .Yes .No = ok (merged, out)) :
     LinkLearn.Learned s s.now address mac out ∧ (out = s ∨ StateInv c out (taughtState q address mac s.now)) := by
   obtain ⟨_, _, returned, learned⟩ :=
     LinkLearn.learned_of_table ⟨LinkCoherent.of_stateInv inv, inv.nb_nodup⟩ s.now address mac
@@ -59,7 +59,7 @@ theorem stateInv_learn_neighbour4 {c : _root_.Link.Calls.Config} {s out : lm.Sta
     (LinkStationSend.arp_group4_spec lm.mem s s.ipv4_broadcasts.to_slice rfl address)
   cases isGroup with
   | true =>
-    have group := (learn_effect lm.mem s address mac s.now .Yes .No false s).mpr (.group read)
+    have group := (merge_effect lm.mem s address mac s.now .Yes .No false s).mpr (.group read)
     exact .inl (Library.ok_pair_inj (ran.symm.trans group)).2
   | false =>
   by_cases held : ∀ n ∈ s.neighbours.val, n.address = address → ¬ (n.kept = .Resolved ∧ s.now.val < n.until.val)
@@ -83,19 +83,19 @@ theorem stateInv_learn_neighbour4 {c : _root_.Link.Calls.Config} {s out : lm.Sta
       · exact ⟨1#u32, by rw [zero]; decide⟩
       · exact ⟨0#u32, zero⟩
     have quiet : arpAnnounced address target = .No := by unfold arpAnnounced; rw [ite_eq_right other]
-    obtain ⟨found, next, post⟩ := learn_no_spec s address mac .No read inv.nb_nodup inv.nb_used_bound inv.nb_hint_valid
-    have yes : Link.learn lm.mem s address mac s.now .Yes .No = ok (found, next) ∧ found = true := by
+    obtain ⟨found, next, post⟩ := merge_no_spec s address mac .No read inv.nb_nodup inv.nb_used_bound inv.nb_hint_valid
+    have yes : Link.merge lm.mem s address mac s.now .Yes .No = ok (found, next) ∧ found = true := by
       cases found with
       | false => exact absurd ⟨resolved, lives⟩ ((post.merge_false rfl).2 row member named)
       | true =>
-        refine ⟨(learn_effect lm.mem s address mac s.now .Yes .No true next).mpr ?_, rfl⟩
-        cases (learn_effect lm.mem s address mac s.now .No .No true next).mp post.run with
+        refine ⟨(merge_effect lm.mem s address mac s.now .Yes .No true next).mpr ?_, rfl⟩
+        cases (merge_effect lm.mem s address mac s.now .No .No true next).mp post.run with
         | merged a b c d e f g h i j => exact .merged a b c d e f g h i j
         | locked a b c d e f g => exact .locked a b c d e f g
     obtain ⟨yes, rfl⟩ := yes
     cases (Library.ok_pair_inj (yes.symm.trans ran)).2
     obtain ⟨idx, n, held⟩ := post.merge_true rfl
-    cases lock : learnLocks .No n mac s.now with
+    cases lock : mergeLocks .No n mac s.now with
     | true => exact .inl (held.locked lock)
     | false =>
     right

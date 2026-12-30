@@ -31,8 +31,8 @@ private theorem peer_givesWay {n : Neighbour} (gives : GivesWay n t) :
 
 private theorem unasked_iff {n : Neighbour} : MayForget n t ↔ Unasked n t := and_congr_right fun _ => spaced_iff
 
-/-- The lock of `Link::learn`: another address, and less than a second since the last update. -/
-private theorem locks_iff {n : Neighbour} : learnLocks .No n mac t = true ↔
+/-- The lock of `Link::merge`: another address, and less than a second since the last update. -/
+private theorem locks_iff {n : Neighbour} : mergeLocks .No n mac t = true ↔
     n.link ≠ mac ∧ t.val < min (n.updated.val + 1000) U64.max := by
   have second : LOCK_MS.val = 1000 := by simp [LOCK_MS]
   have until_ : (core.num.U64.saturating_add n.updated LOCK_MS).val =
@@ -41,11 +41,11 @@ private theorem locks_iff {n : Neighbour} : learnLocks .No n mac t = true ↔
     simp [U64.max, U64.numBits, UScalarTy.numBits]
   have same : n.link.val = mac.val ↔ n.link = mac :=
     ⟨fun eq => Std.Array.ext _ _ eq, fun eq => by rw [eq]⟩
-  unfold learnLocks
+  unfold mergeLocks
   simp only [Bool.true_and, Bool.and_eq_true, bne_iff_ne, ne_eq, decide_eq_true_eq, UScalar.lt_equiv, until_,
     same]
 
-/-- Every outcome of `Link::learn` is one `Table` names. -/
+/-- Every outcome of `Link::merge` is one `Table` names. -/
 private theorem table_of_learned (learned : NeighbourLearned s t address mac out) :
     Table s t address mac (rows out) := by
   cases learned with
@@ -99,14 +99,14 @@ private theorem table_of_learned (learned : NeighbourLearned s t address mac out
     · exact absurd free (noneFree m held)
     · exact (least _ (inside held)).2 peer
 
-/-- Where the used prefix and the hint agree with the rows and no address has two rows, `Link::learn` returns and does
+/-- Where the used prefix and the hint agree with the rows and no address has two rows, `Link::merge` returns and does
 what `Learned` says, at every clock. -/
 theorem learned_of_table (table : LinkCoherent s ∧ Distinct s) (t : U64) (address : U32)
     (mac : Std.Array U8 6#usize) :
-    ∃ merged s', Link.learn lm.mem s address mac t .Yes .No = ok (merged, s') ∧ Learned s t address mac s' := by
+    ∃ merged s', Link.merge lm.mem s address mac t .Yes .No = ok (merged, s') ∧ Learned s t address mac s' := by
   obtain ⟨merged, s', ran⟩ := neighbour_learn_returns table t address mac
   have learned := neighbourLearned_of_run table ran
   exact ⟨merged, s', ran, table_of_learned learned,
-    fun other => lookup_table (learn_table table ran) other t, learned.frame, learned.sooner⟩
+    fun other => lookup_table (merge_table table ran) other t, learned.frame, learned.sooner⟩
 
 end LinkLearn

@@ -121,18 +121,18 @@ theorem Distinct.forgotten {l out : lm.State} {address : U32} (apart : Distinct 
   obtain ⟨n, there, rfl⟩ := Option.map_eq_some_iff.mp at_
   exact ⟨n, there, kept, rfl⟩
 
-private theorem learn_distinct {l out : lm.State} {address : U32} {mac : Std.Array U8 6#usize} {now : U64}
+private theorem merge_distinct {l out : lm.State} {address : U32} {mac : Std.Array U8 6#usize} {now : U64}
     {insert : Insert} {announced : Announced} {merged : Bool} (ready : LinkCoherent l ∧ Distinct l)
-    (ran : Link.learn lm.mem l address mac now insert announced = ok (merged, out)) : Distinct out := by
+    (ran : Link.merge lm.mem l address mac now insert announced = ok (merged, out)) : Distinct out := by
   have apart : Distinct l := ready.2
-  cases (learn_effect lm.mem l address mac now insert announced merged out).mp ran with
+  cases (merge_effect lm.mem l address mac now insert announced merged out).mp ran with
   | group _ | refused _ _ _ _ _ | locked _ _ _ _ _ _ _ => exact apart
   | full _ _ _ _ _ forget _ _ => exact apart.forgotten (.of_run forget)
   | @merged _ i _ _ _ _ n put _ _ _ _ _ _ _ _ asMut write remember =>
     rw [mem_nb_mut, ok.injEq, Prod.mk.injEq] at asMut
     obtain ⟨rfl, rfl⟩ := asMut
     obtain ⟨_, here, written⟩ := nb_index_mut_bounds l.neighbours i n put write
-    exact apart.renamed (row := { n with link := mac, «until» := learnUntil now l.keep_ms, updated := now }) here
+    exact apart.renamed (row := { n with link := mac, «until» := mergeUntil now l.keep_ms, updated := now }) here
       (by rw [remember_rows remember]; exact written _) rfl id
   | @added count i at1 used1 before rows back n put s₁ _ _ len place _ _ forget _ taken _ _ asMut write remember =>
     obtain rfl := Library.ok_inj (len.symm.trans (neighbours_len_eq l))
@@ -149,9 +149,9 @@ private theorem learn_distinct {l out : lm.State} {address : U32} {mac : Std.Arr
     | own _ => rfl
     | peer lacks _ _ | taught lacks _ _ => exact absurd lacks has
 
-theorem learn_table {l out : lm.State} {address mac now insert announced merged} (ready : LinkCoherent l ∧ Distinct l)
-    (ran : Link.learn lm.mem l address mac now insert announced = ok (merged, out)) : LinkCoherent out ∧ Distinct out :=
-  ⟨learn_preserves_coherent ready.1 ran, learn_distinct ready ran⟩
+theorem merge_table {l out : lm.State} {address mac now insert announced merged} (ready : LinkCoherent l ∧ Distinct l)
+    (ran : Link.merge lm.mem l address mac now insert announced = ok (merged, out)) : LinkCoherent out ∧ Distinct out :=
+  ⟨merge_preserves_coherent ready.1 ran, merge_distinct ready ran⟩
 
 private theorem resolve4_distinct {l out : lm.State} {now : U64} {address : U32} (ready : LinkCoherent l ∧ Distinct l)
     (ran : Link.resolve4 lm.mem l now address = ok out) : Distinct out := by
@@ -196,13 +196,13 @@ private theorem arp_distinct {l out : lm.State} {now : U64} {p : Slice U8} (read
   cases (arp_effect lm.mem l now p out).mp ran with
   | undecoded _ | refused _ _ _ _ | unaddressed _ _ _ _ _ | badSender _ _ | groupSender _ _ _ _ _
   | groupTarget _ _ _ _ _ _ => exact ready.2
-  | elsewhere _ _ _ _ _ _ merge _ => exact learn_distinct ready merge
+  | elsewhere _ _ _ _ _ _ merge _ => exact merge_distinct ready merge
   | @toUs _ _ _ _ _ _ _ s1 s2 _ _ _ _ _ _ _ merge _ add answer =>
-    have first := learn_table ready merge
+    have first := merge_table ready merge
     have second : LinkCoherent s2 ∧ Distinct s2 := by
       cases add with
       | merged => exact first
-      | added more => exact learn_table first more
+      | added more => exact merge_table first more
     cases answer with
     | other _ _ => exact second.2
     | request _ owe => exact second.2 |> fun d => Distinct.same d (owe_step_kept owe).unchanged.1
@@ -279,15 +279,15 @@ theorem UnresolvedRequestsSent.forgotten {link next : lm.State} {address : U32} 
 
 theorem UnresolvedRequestsSent.learn {l out : lm.State} {address mac now insert announced merged}
     (sent : UnresolvedRequestsSent l)
-    (ran : Link.learn lm.mem l address mac now insert announced = ok (merged, out)) : UnresolvedRequestsSent out := by
-  cases (learn_effect lm.mem l address mac now insert announced merged out).mp ran with
+    (ran : Link.merge lm.mem l address mac now insert announced = ok (merged, out)) : UnresolvedRequestsSent out := by
+  cases (merge_effect lm.mem l address mac now insert announced merged out).mp ran with
   | group _ | refused _ _ _ _ _ | locked _ _ _ _ _ _ _ => exact sent
   | full _ _ _ _ _ forget _ _ => exact sent.forgotten (.of_run forget)
   | @merged _ i _ _ _ _ n put _ _ _ _ _ _ _ _ asMut write remember =>
     rw [mem_nb_mut, ok.injEq, Prod.mk.injEq] at asMut
     obtain ⟨rfl, rfl⟩ := asMut
     obtain ⟨_, here, rows⟩ := nb_index_mut_bounds l.neighbours i n put write
-    refine sent.written (row := { n with link := mac, «until» := learnUntil now l.keep_ms, updated := now })
+    refine sent.written (row := { n with link := mac, «until» := mergeUntil now l.keep_ms, updated := now })
       (by rw [remember_rows remember]; exact rows _) (sent n (List.mem_of_getElem? here))
   | @added count i at1 used1 before rows back n put s₁ _ _ _ _ _ _ forget _ _ _ _ asMut write remember =>
     rw [mem_nb_mut, ok.injEq, Prod.mk.injEq] at asMut

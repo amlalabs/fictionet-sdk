@@ -1,13 +1,13 @@
 import RouterProofs.Top.GlueSettlePresOps
 import LinkLayer.Effect.ForgetFailure
-import LinkLayer.Effect.Learn
+import LinkLayer.Effect.Merge
 import LinkLayer.Effect.Owe
 import LinkLayer.Effect.Arrive
 import LinkLayer.Effect.Discovery.AdmitSolicited
 
 /-! # `ExtraSettleInv` preservation for `Link::arrive` on `RouterLink`
 
-Proves `ExtraSettleInv` preservation across `forget_failure`, `learn`,
+Proves `ExtraSettleInv` preservation across `forget_failure`, `merge`,
 `found_duplicate`, `discovery`, and `Link::arrive` on `RouterLink`. -/
 
 open Aeneas Aeneas.Std Result fictionet_router fictionet_layer_link
@@ -108,12 +108,12 @@ private theorem places_forget_failure_extra_inv {s s' : PLink} {address : U32}
           (Nat.le_trans (places_next_arp_le_pending (s := sMid) haddr hnext j hj n hget hp hw)
             (Nat.le_max_right _ _)) }
 
-private theorem places_learn_extra_inv {s s' : PLink} {address : U32} {link : Std.Array U8 6#usize}
+private theorem places_merge_extra_inv {s s' : PLink} {address : U32} {link : Std.Array U8 6#usize}
     {now : U64} {ins : Insert} {ann : Announced} {b : Bool}
     (hextra : ExtraSettleInv s)
-    (h : Link.learn Effect.Places.placesMem s address link now ins ann = ok (b, s')) :
+    (h : Link.merge Effect.Places.placesMem s address link now ins ann = ok (b, s')) :
     ExtraSettleInv s' := by
-  cases (LinkEffect.learn_effect Effect.Places.placesMem ..).mp h with
+  cases (LinkEffect.merge_effect Effect.Places.placesMem ..).mp h with
   | group | locked | refused => exact hextra
   | @merged _ at_ _ _ _ _ n put _ _ _ _ _ _ _ _ hmut himut hrem =>
     change Array.Insts.CoreConvertAsMutSlice.as_mut s.neighbours = ok _ at hmut
@@ -162,7 +162,7 @@ private theorem places_learn_extra_inv {s s' : PLink} {address : U32} {link : St
             exact hextra.arp_due_le_pending haddr at_.val hj n hn_get hp hw
           · rw [List.getElem?_set_ne (Ne.symm hja)] at hget; exact hextra.arp_due_le_pending haddr j hj r hget hp hw }
     exact places_remember_neighbour_extra_inv
-      (hupd { n with link := link, «until» := LinkEffect.learnUntil now s.keep_ms, updated := now }
+      (hupd { n with link := link, «until» := LinkEffect.mergeUntil now s.keep_ms, updated := now }
         rfl rfl rfl rfl rfl) hrem
   | full _ _ _ _ _ hff => exact places_forget_failure_extra_inv hextra hff
   | @added _ _ at1 used1 before _ _ n put s1 _ _ _ _ _ _ hff _ _ _ _ hmut himut hrem =>
@@ -179,7 +179,7 @@ private theorem places_learn_extra_inv {s s' : PLink} {address : U32} {link : St
       have hputval : (put x).val = s1.neighbours.val.set at1.val x := by
         rw [hput'v]; simp [Slice.set, Slice.setAtNat, Array.val_to_slice]
       rw [LinkLayerState.arrayMutBack_val _ _ (by rw [hputval, List.length_set]; exact s1.neighbours.property), hputval]
-    let newRow := LinkEffect.learnedRow n address link (LinkEffect.learnUntil now s.keep_ms) now before.1 before.2
+    let newRow := LinkEffect.mergedRow n address link (LinkEffect.mergeUntil now s.keep_ms) now before.1 before.2
     have hxMid : ExtraSettleInv
         { s1 with
           neighbours := LinkLayerState.arrayMutBack s1.neighbours (put newRow)
@@ -189,19 +189,19 @@ private theorem places_learn_extra_inv {s s' : PLink} {address : U32} {link : St
           intro j hj r hget; rw [hback] at hget
           by_cases hja : j = at1.val
           · subst hja; rw [List.getElem?_set_self (by simpa [Slice.length, Array.val_to_slice] using hlt)] at hget
-            obtain rfl := Option.some.inj hget; dsimp only [newRow, LinkEffect.learnedRow]; decide
+            obtain rfl := Option.some.inj hget; dsimp only [newRow, LinkEffect.mergedRow]; decide
           · rw [List.getElem?_set_ne (Ne.symm hja)] at hget; exact hx1.arp_sent_le j hj r hget
         arp_sent_want := by
           intro j hj r hget hp hpos; rw [hback] at hget
           by_cases hja : j = at1.val
           · subst hja; rw [List.getElem?_set_self (by simpa [Slice.length, Array.val_to_slice] using hlt)] at hget
-            obtain rfl := Option.some.inj hget; dsimp only [newRow, LinkEffect.learnedRow] at hp; simp [LinkEffect.isPending] at hp
+            obtain rfl := Option.some.inj hget; dsimp only [newRow, LinkEffect.mergedRow] at hp; simp [LinkEffect.isPending] at hp
           · rw [List.getElem?_set_ne (Ne.symm hja)] at hget; exact hx1.arp_sent_want j hj r hget hp hpos
         arp_due_le_pending := by
           intro haddr j hj r hget hp hw; rw [hback] at hget
           by_cases hja : j = at1.val
           · subst hja; rw [List.getElem?_set_self (by simpa [Slice.length, Array.val_to_slice] using hlt)] at hget
-            obtain rfl := Option.some.inj hget; dsimp only [newRow, LinkEffect.learnedRow] at hp; simp [LinkEffect.isPending] at hp
+            obtain rfl := Option.some.inj hget; dsimp only [newRow, LinkEffect.mergedRow] at hp; simp [LinkEffect.isPending] at hp
           · rw [List.getElem?_set_ne (Ne.symm hja)] at hget; exact hx1.arp_due_le_pending haddr j hj r hget hp hw }
     exact places_remember_neighbour_extra_inv hxMid hrem
 
@@ -501,7 +501,7 @@ theorem places_arrive_extra_inv {s s' : PLink} {now : U64}
               · obtain rfl := Library.ok_inj harp; exact hxt
               · obtain ⟨_, _, harp⟩ := Library.bind_ok_inv harp
                 obtain ⟨⟨_, t1⟩, hl1, harp⟩ := Library.bind_ok_inv harp; simp only [Std.uncurry_apply_pair] at harp
-                have hxt1 := places_learn_extra_inv hxt hl1
+                have hxt1 := places_merge_extra_inv hxt hl1
                 obtain ⟨_, _, harp⟩ := Library.bind_ok_inv harp
                 split at harp
                 · obtain ⟨t2, ht2, harp⟩ := Library.bind_ok_inv harp
@@ -509,7 +509,7 @@ theorem places_arrive_extra_inv {s s' : PLink} {now : U64}
                     split at ht2
                     · obtain rfl := Library.ok_inj ht2; exact hxt1
                     · obtain ⟨⟨_, t3⟩, hl2, ht2⟩ := Library.bind_ok_inv ht2; simp only [Std.uncurry_apply_pair] at ht2
-                      obtain rfl := Library.ok_inj ht2; exact places_learn_extra_inv hxt1 hl2
+                      obtain rfl := Library.ok_inj ht2; exact places_merge_extra_inv hxt1 hl2
                   obtain ⟨_, _, harp⟩ := Library.bind_ok_inv harp
                   split at harp
                   · obtain ⟨⟨_, t3⟩, howe, harp⟩ := Library.bind_ok_inv harp; simp only [Std.uncurry_apply_pair] at harp

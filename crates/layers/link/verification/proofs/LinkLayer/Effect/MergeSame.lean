@@ -1,12 +1,12 @@
-import LinkLayer.Effect.Learn
+import LinkLayer.Effect.Merge
 import LinkLayer.Effect.PlaceToAdd
 import LinkLayer.Effect.PlaceToTeach
 import LinkLayer.Lemmas.Arp.NextArp
 
-/-! # What `Link::learn` reads
+/-! # What `Link::merge` reads
 
 Two links with the same ARP table and next ARP work, the same time a pair is kept, the same group addresses and the
-same addresses learn alike (`learn_same`), whatever else differs: the MTU, the receive limit, the clock. -/
+same addresses learn alike (`merge_same`), whatever else differs: the MTU, the receive limit, the clock. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link LinkLayerState
@@ -28,17 +28,17 @@ private theorem forget_failure_same {s t s₁ : lm.State} {address : U32} (rows 
     rw [← due]
     exact .ran (by rw [rows]; exact asMut) forgets (by rw [← next]; exact LinkLayerArp.next_arp_same rfl count)
 
-/-- `learn` reads the ARP cache, its usage and hint, how long a pair is kept, which addresses are a
+/-- `merge` reads the ARP cache, its usage and hint, how long a pair is kept, which addresses are a
 group's, the link's own addresses, and when its next ARP work is due: where these are the same it does the
 same. -/
-theorem learn_same {s t s' : lm.State} {address : U32} {link : Std.Array U8 6#usize}
+theorem merge_same {s t s' : lm.State} {address : U32} {link : Std.Array U8 6#usize}
     {now : U64} {insert : Insert} {announced : Announced} {merged : Bool}
     (rows : t.neighbours = s.neighbours) (used : t.neighbours_used = s.neighbours_used)
     (hint : t.neighbour_hint = s.neighbour_hint) (keep : t.keep_ms = s.keep_ms)
     (table : t.addresses = s.addresses) (count : t.addresses_len = s.addresses_len) (due : t.arp_due = s.arp_due)
     (group : Link.arp_group4 lm.mem t address = Link.arp_group4 lm.mem s address)
-    (ran : Link.learn lm.mem s address link now insert announced = ok (merged, s')) :
-    Link.learn lm.mem t address link now insert announced = ok (merged, { t with
+    (ran : Link.merge lm.mem s address link now insert announced = ok (merged, s')) :
+    Link.merge lm.mem t address link now insert announced = ok (merged, { t with
       neighbours := s'.neighbours
       neighbours_used := s'.neighbours_used
       neighbour_hint := s'.neighbour_hint
@@ -49,14 +49,14 @@ theorem learn_same {s t s' : lm.State} {address : U32} {link : Std.Array U8 6#us
   have held : ∀ i, Link.held lm.mem t i now = Link.held lm.mem s i now := fun i => by
     unfold Link.held; rw [rows]
   have before {s t : lm.State} {i count : Usize} {b : When × Origin} (rows : t.neighbours = s.neighbours)
-      (h : LearnBefore lm.mem s i count b) : LearnBefore lm.mem t i count b := by
+      (h : MergeBefore lm.mem s i count b) : MergeBefore lm.mem t i count b := by
     cases h with
     | own inside asRef read => exact .own inside (by rw [rows]; exact asRef) read
     | none outside => exact .none outside
   have takes {s t : lm.State} {i count p : Usize} (rows : t.neighbours = s.neighbours)
       (table : t.addresses = s.addresses) (len : t.addresses_len = s.addresses_len)
-      (h : LearnPlace lm.mem s address now insert i count p) :
-      LearnPlace lm.mem t address now insert i count p := by
+      (h : MergePlace lm.mem s address now insert i count p) :
+      MergePlace lm.mem t address now insert i count p := by
     cases h with
     | own has => exact .own has
     | peer lacks untaught offered =>
@@ -69,8 +69,8 @@ theorem learn_same {s t s' : lm.State} {address : U32} {link : Std.Array U8 6#us
     cases (remember_neighbour_effect lm.mem a x i).mp h with
     | ok asRef read =>
       exact ⟨rfl, rfl, rfl, (remember_neighbour_effect lm.mem b _ i).mpr (.ok (by rw [same]; exact asRef) read)⟩
-  refine (learn_effect lm.mem t address link now insert announced merged _).mpr ?_
-  cases (learn_effect lm.mem s address link now insert announced merged s').mp ran with
+  refine (merge_effect lm.mem t address link now insert announced merged _).mpr ?_
+  cases (merge_effect lm.mem s address link now insert announced merged s').mp ran with
   | group isGroup => rw [← rows, ← used, ← hint, ← due]; exact .group (group.trans isGroup)
   | refused ordinary count at_ none refuse =>
     rw [← rows, ← used, ← hint, ← due]
@@ -87,7 +87,7 @@ theorem learn_same {s t s' : lm.State} {address : U32} {link : Std.Array U8 6#us
       (by rw [rows]; exact asRef) look lock
   | @merged _ _ _ _ back _ n put _ ordinary count at_ live asRef look unlocked asMut write remember =>
     obtain ⟨sameRows, sameUsed, sameDue, ran⟩ := remembers (b := { t with
-      neighbours := back (put { n with link := link, «until» := learnUntil now t.keep_ms, updated := now }) })
+      neighbours := back (put { n with link := link, «until» := mergeUntil now t.keep_ms, updated := now }) })
       (by dsimp only; rw [keep]) remember
     rw [sameRows, sameUsed, sameDue]
     dsimp only
@@ -98,7 +98,7 @@ theorem learn_same {s t s' : lm.State} {address : U32} {link : Std.Array U8 6#us
       remember =>
     have frame := ((forget_failure_effect lm.mem s s₁ address).mp forget).frame
     obtain ⟨sameRows, sameUsed, sameDue, ran⟩ := remembers (b := { t with
-      neighbours := back (put (learnedRow n address link (learnUntil now t.keep_ms) now pair.1 pair.2))
+      neighbours := back (put (mergedRow n address link (mergeUntil now t.keep_ms) now pair.1 pair.2))
       neighbours_used := grownUsed t.neighbours_used used1
       arp_due := s₁.arp_due }) (by dsimp only; rw [keep]) remember
     rw [sameRows, sameUsed, sameDue]

@@ -1,5 +1,6 @@
+import LinkLayer.Effect.Learn
 import LinkLayer.Effect.New
-import LinkLayer.Effect.ReceiveLimit.Learn
+import LinkLayer.Effect.ReceiveLimit.Merge
 import LinkLayer.Effect.ReceiveLimitRead
 import LinkLayer.Effect.SetReceiveLimit
 
@@ -39,7 +40,8 @@ theorem learn_any_receive_limit (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (s 
     (announced : Announced) :
     Link.learn mem { s with receive_limit := limit } address mac now insert announced =
       Link.learn mem s address mac now insert announced >>= fun r => ok (r.1, { r.2 with receive_limit := limit }) :=
-  LinkReceiveLimit.learn_withLimit mem limit s address mac now insert announced
+  LinkEffect.learn_eq.trans ((LinkReceiveLimit.merge_withLimit mem limit s address mac (Machines.callNow now) insert announced).trans
+    (by rw [LinkEffect.learn_eq]; rfl))
 
 #print axioms receive_limit_eq
 #print axioms set_receive_limit_eq

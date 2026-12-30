@@ -1,6 +1,6 @@
 import LinkLayer.Effect.Header
 import LinkLayer.Effect.RequestHeader
-import LinkLayer.Effect.Learn
+import LinkLayer.Effect.Merge
 import LinkLayer.Lemmas.Arp.Teach
 import LinkLayer.Effect.Wanted
 import LinkLayer.Inv.State.FrameTactic
@@ -19,7 +19,7 @@ import LinkLayer.Effect.Constants
 
 /-! # ARP, IPv4 address management, and IPv4 send/receive proofs for `Link`
 
-This file: `held_eq_spec`, `wanted_spec`, `request_header_after_scan_spec`, `learn_insert_spec`, `header_v4_spec`, and more. -/
+This file: `held_eq_spec`, `wanted_spec`, `request_header_after_scan_spec`, `merge_insert_spec`, `header_v4_spec`, and more. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link
@@ -285,7 +285,7 @@ theorem request_header_after_scan_spec
                                                 header_none := (fun h => by cases h) }⟩
     exact .ready hidx (neighbours_len_eq s) h8
 
-theorem learn_insert_spec (s : lm.State) (addr : U32) (link : Std.Array U8 6#usize)
+theorem merge_insert_spec (s : lm.State) (addr : U32) (link : Std.Array U8 6#usize)
     (insert : Insert) (announced : Announced) (adds : insert ≠ .No)
     (ordinary : fictionet_layer_link.Link.arp_group4 lm.mem s addr = ok false) (few : s.addresses_len.val ≤ 4)
     (hnot_held : ∀ n ∈ s.neighbours.val, n.address = addr → ¬ (n.kept = .Resolved ∧ s.now.val < n.until.val))
@@ -300,7 +300,7 @@ theorem learn_insert_spec (s : lm.State) (addr : U32) (link : Std.Array U8 6#usi
       ∃ n, s.neighbours.val[s.neighbour_hint.at.val]? = some n ∧
         n.kept = .Resolved ∧ n.address = s.neighbour_hint.address ∧
         n.link = s.neighbour_hint.link ∧ n.until = s.neighbour_hint.until) :
-    ∃ s₁, FailureForgotten s addr s₁ ∧ ∃ s', fictionet_layer_link.Link.learn lm.mem s addr link s.now insert announced = ok (false, s') ∧
+    ∃ s₁, FailureForgotten s addr s₁ ∧ ∃ s', fictionet_layer_link.Link.merge lm.mem s addr link s.now insert announced = ok (false, s') ∧
       s' = { s₁ with
         neighbours := s'.neighbours
         neighbours_used := s'.neighbours_used
@@ -323,7 +323,7 @@ theorem learn_insert_spec (s : lm.State) (addr : U32) (link : Std.Array U8 6#usi
           (¬ (old.kept ≠ .Empty ∧ old.address = addr) → asked = .Never ∧ origin = .Peer ∧
             ∀ m ∈ s₁.neighbours.val, m.kept ≠ .Empty → m.address ≠ addr) ∧
           s'.neighbours.val = s₁.neighbours.val.set idx
-            (learnedRow old addr link (learnUntil s₁.now s₁.keep_ms) s₁.now asked origin))) := by
+            (mergedRow old addr link (mergeUntil s₁.now s₁.keep_ms) s₁.now asked origin))) := by
   obtain ⟨idx, place_of_post⟩ := place_of_spec s addr hnodup hused hhint
   have hidx := place_of_post.run
   have hidx_le := place_of_post.idx_le
@@ -369,14 +369,14 @@ theorem learn_insert_spec (s : lm.State) (addr : U32) (link : Std.Array U8 6#usi
         Link.remember_neighbour lm.mem
           { s₁ with
             neighbours := s₁.neighbours.back
-              (put (learnedRow old addr link (learnUntil s.now s.keep_ms) s.now asked origin))
+              (put (mergedRow old addr link (mergeUntil s.now s.keep_ms) s.now asked origin))
             neighbours_used := grownUsed s₁.neighbours_used used1 } at1 = ok s' ∧
         s' = { s₁ with
           neighbours := s'.neighbours
           neighbours_used := s'.neighbours_used
           neighbour_hint := s'.neighbour_hint } ∧
         s'.neighbours.val = s₁.neighbours.val.set at1.val
-          (learnedRow old addr link (learnUntil s.now s.keep_ms) s.now asked origin) ∧
+          (mergedRow old addr link (mergeUntil s.now s.keep_ms) s.now asked origin) ∧
         (s'.neighbours_used.val ≤ s'.neighbours.val.length ∧
           ∀ j, s'.neighbours_used.val ≤ j → j < s₁.neighbours.val.length → ∀ n, s'.neighbours.val[j]? = some n →
             n.kept = .Empty ∧ n.failed.until = 0#u64) ∧
@@ -386,7 +386,7 @@ theorem learn_insert_spec (s : lm.State) (addr : U32) (link : Std.Array U8 6#usi
             n.kept = .Resolved ∧ n.address = s'.neighbour_hint.address ∧
             n.link = s'.neighbour_hint.link ∧ n.until = s'.neighbour_hint.until) := by
     intro at1 old asked origin hat1_lt oldAt
-    let row := learnedRow old addr link (learnUntil s.now s.keep_ms) s.now asked origin
+    let row := mergedRow old addr link (mergeUntil s.now s.keep_ms) s.now asked origin
     obtain ⟨used1, hused1, hused1_val⟩ := LinkStationSend.ok_of_spec
       (Usize.add_spec (x := at1) (y := 1#usize) (by scalar_tac))
     have h1v : (1#usize : Usize).val = 1 := rfl
@@ -461,7 +461,7 @@ theorem learn_insert_spec (s : lm.State) (addr : U32) (link : Std.Array U8 6#usi
       hwrite idx n0 n0.asked n0.origin hlt8 hold_get
     simp only [now₁, keep₁] at hframe
     refine ⟨s',
-      (learn_effect lm.mem s addr link s.now insert announced false s').mpr
+      (merge_effect lm.mem s addr link s.now insert announced false s').mpr
         (.added ordinary hlen hidx notHeld adds forget (.own hlt_u (mem_nb_ref s₁.neighbours) hn0) (.own hne_u)
           hne_u hused1 asMut write hrem), hframe, hused', hhint',
       Or.inr ⟨idx.val, hlt8, n0, n0.asked, n0.origin, hold_get, Or.inr (Or.inl hold_addr),
@@ -475,8 +475,8 @@ theorem learn_insert_spec (s : lm.State) (addr : U32) (link : Std.Array U8 6#usi
       obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hm
       have hj8 : j < s₁.neighbours.val.length := hj
       exact hidx_prev j (by rw [hidx8, nb_slice_len]; omega) _ (List.getElem?_eq_getElem hj) hmk
-    have picks : LearnPlace lm.mem s₁ addr s.now insert idx s.neighbours.to_slice.len s.neighbours.to_slice.len ∨ ∃ (at1 : Usize) (old : Neighbour),
-        at1.val < s₁.neighbours.val.length ∧ LearnPlace lm.mem s₁ addr s.now insert idx s.neighbours.to_slice.len at1 ∧
+    have picks : MergePlace lm.mem s₁ addr s.now insert idx s.neighbours.to_slice.len s.neighbours.to_slice.len ∨ ∃ (at1 : Usize) (old : Neighbour),
+        at1.val < s₁.neighbours.val.length ∧ MergePlace lm.mem s₁ addr s.now insert idx s.neighbours.to_slice.len at1 ∧
         s₁.neighbours.val[at1.val]? = some old ∧
         (old.kept = .Empty ∨ (isPending old.kept → insert = .Yes ∧ old.kept = .Wanted) ∧
           (match old.asked with | .Never => True | .At t => t.val + 1000 ≤ s.now.val)) := by
@@ -493,7 +493,7 @@ theorem learn_insert_spec (s : lm.State) (addr : U32) (link : Std.Array U8 6#usi
           exact .inr ⟨fun waits => (by rw [resolved] at waits; cases waits), (spacedNow_iff _ _).mp spaced⟩
       by_cases yes : insert = .Yes
       · obtain ⟨at1, teach⟩ := place_to_teach_spec s₁ s.now
-        have taken := LearnPlace.taught (address := addr) hidx8 yes teach.run
+        have taken := MergePlace.taught (address := addr) hidx8 yes teach.run
         by_cases low : at1.val < s₁.neighbours.val.length
         · obtain ⟨old, hold_get, unused | ⟨-, may | ⟨gives, -⟩⟩⟩ := teach.found low
           · exact .inr ⟨at1, old, low, taken, hold_get, gone (.inl unused)⟩
@@ -509,7 +509,7 @@ theorem learn_insert_spec (s : lm.State) (addr : U32) (link : Std.Array U8 6#usi
         · have same : s₁.neighbours.to_slice.len = s.neighbours.to_slice.len :=
             UScalar.eq_of_val_eq (by rw [nb_slice_len, nb_slice_len, forgotten.size])
           exact .inl (.peer hidx8 yes (none_.trans (congrArg ok same)))
-        have taken := LearnPlace.peer hidx8 yes offered
+        have taken := MergePlace.peer hidx8 yes offered
         by_cases low : fp.val < s₁.neighbours.val.length
         · obtain ⟨old, hold_get, unused | gives | ⟨ours, -⟩⟩ := place_post.found low
           · exact .inr ⟨fp, old, low, taken, hold_get, gone (.inl unused)⟩
@@ -521,14 +521,14 @@ theorem learn_insert_spec (s : lm.State) (addr : U32) (link : Std.Array U8 6#usi
             omega)
           exact .inl taken
     rcases picks with none_ | ⟨at1, old, low, taken, hold_get, goes⟩
-    · exact ⟨s₁, (learn_effect lm.mem s addr link s.now insert announced false _).mpr
+    · exact ⟨s₁, (merge_effect lm.mem s addr link s.now insert announced false _).mpr
           (.full ordinary hlen hidx notHeld adds forget (.none hnot_lt) none_),
         by rw [← now₁, ← keep₁], hused, hhint, Or.inl ⟨rfl, hall_ne⟩⟩
     · obtain ⟨used1, put, s', hused1, write, hrem, hframe, hnb_val, hused', hhint'⟩ :=
         hwrite at1 old .Never .Peer low hold_get
       simp only [now₁, keep₁] at hframe
       exact ⟨s',
-        (learn_effect lm.mem s addr link s.now insert announced false s').mpr
+        (merge_effect lm.mem s addr link s.now insert announced false s').mpr
           (.added ordinary hlen hidx notHeld adds forget (.none hnot_lt) taken
             (fun eq => by rw [eq, nb_slice_len] at low; omega) hused1 asMut write hrem),
         hframe, hused', hhint',

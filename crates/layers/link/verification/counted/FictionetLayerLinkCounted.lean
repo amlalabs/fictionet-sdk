@@ -54,9 +54,9 @@ public import FictionetLayerLinkCounted.Link_hardware_addr
 public import FictionetLayerLinkCounted.Link_has_ipv4_broadcasts_loop
 public import FictionetLayerLinkCounted.Link_has_resolution_credit_loop0
 public import FictionetLayerLinkCounted.Link_held
-public import FictionetLayerLinkCounted.Link_learn
 public import FictionetLayerLinkCounted.Link_longest
 public import FictionetLayerLinkCounted.Link_lookup_slot
+public import FictionetLayerLinkCounted.Link_merge
 public import FictionetLayerLinkCounted.Link_mtu_for
 public import FictionetLayerLinkCounted.Link_neighbours_len
 public import FictionetLayerLinkCounted.Link_new

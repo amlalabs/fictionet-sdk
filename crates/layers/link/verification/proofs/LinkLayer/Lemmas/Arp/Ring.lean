@@ -14,7 +14,7 @@ Proves every IPv4 and ARP operation of `lm.State` (`Link lm.mem`) against
 3. ARP cache queries and timers (`place_of`, `held`, `free`, `first_empty`, `first_free`,
    `free_place`, `freed_at`, `unheld`, `unheld_live`, `ready_at`, `ask_at`, `wanted`, `next_arp`).
 4. ARP wire framing (`write_arp`, `emit` for owed ARP replies, `request_header`, `write_request`).
-5. ARP reception (`learn`, `arp`, `arp_frame`) against `Link.Arp.receive` and `Link.Station.Step.arp`.
+5. ARP reception (`merge`, `arp`, `arp_frame`) against `Link.Arp.receive` and `Link.Station.Step.arp`.
 6. IPv4 resolution (`resolve4`), `header`, and `wrap` (reusing `LinkStationSend.wrap_sends`).
 
 This file: `addrs_len_4`, `owed_len_8`, `nat_mul_pow_or_add`, `slice_set_val`, `list_take_append_set`, and more. -/

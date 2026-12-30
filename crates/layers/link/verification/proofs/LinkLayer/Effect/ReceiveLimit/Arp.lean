@@ -1,6 +1,7 @@
+import LinkLayer.Effect.Learn
 import LinkLayer.Effect.ReceiveLimit.Receive
 import LinkLayer.Effect.ArpFrame
-import LinkLayer.Effect.ReceiveLimit.Learn
+import LinkLayer.Effect.ReceiveLimit.Merge
 import LinkLayer.Effect.Arp
 
 /-! ARP work after the native receive-limit check. -/
@@ -37,14 +38,23 @@ private theorem unbounded_owe {link out : lm.State} {item : Owed} {placed : Bool
   · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
     exact ⟨rfl, rfl⟩
 
+private theorem unbounded_receive_merge
+    {link out : lm.State} {peer : U32} {mac : Std.Array U8 6#usize}
+    {now : U64} {insert : Insert} {announced : Announced} {merged : Bool}
+    (run : Link.merge lm.mem link peer mac now insert announced = ok (merged, out)) :
+    Link.merge lm.mem (withLimit limit link) peer mac now insert announced =
+      ok (merged, withLimit limit out) ∧ out.receive_limit = link.receive_limit := by
+  exact ⟨by rw [merge_withLimit, run, bind_tc_ok]; rfl,
+    congrArg (·.receive_limit) ((merge_effect lm.mem link peer mac now insert announced merged out).mp run).frame⟩
+
 theorem unbounded_receive_learn_neighbour
     {link out : lm.State} {peer : U32} {mac : Std.Array U8 6#usize}
     {now : U64} {insert : Insert} {announced : Announced} {merged : Bool}
     (run : Link.learn lm.mem link peer mac now insert announced = ok (merged, out)) :
     Link.learn lm.mem (withLimit limit link) peer mac now insert announced =
       ok (merged, withLimit limit out) ∧ out.receive_limit = link.receive_limit := by
-  exact ⟨by rw [learn_withLimit, run, bind_tc_ok]; rfl,
-    congrArg (·.receive_limit) ((learn_effect lm.mem link peer mac now insert announced merged out).mp run).frame⟩
+  rw [learn_eq] at run ⊢
+  exact unbounded_receive_merge limit run
 
 theorem unbounded_receive_arp {link out : lm.State} {bytes : Slice U8} {now : U64}
     (run : Link.arp lm.mem link now bytes = ok out) :
@@ -64,18 +74,18 @@ theorem unbounded_receive_arp {link out : lm.State} {bytes : Slice U8} {now : U6
   | groupTarget header good source target unicast group =>
     exact ⟨project (.groupTarget { header with } good source target unicast group), rfl⟩
   | elsewhere header good source target sg tg learned ours =>
-    obtain ⟨step, same⟩ := unbounded_receive_learn_neighbour limit learned
+    obtain ⟨step, same⟩ := unbounded_receive_merge limit learned
     exact ⟨project (.elsewhere { header with } good source target sg tg step ours), same⟩
   | @toUs decoded hardware protocol senderMac sender target merged first second final
       header good src dst sg tg learned ours add answer =>
-    obtain ⟨step, one⟩ := unbounded_receive_learn_neighbour limit learned
+    obtain ⟨step, one⟩ := unbounded_receive_merge limit learned
     have added : ArpAdd lm.mem (withLimit limit first) now sender senderMac
         (arpAnnounced sender target) merged (withLimit limit second) ∧
         second.receive_limit = first.receive_limit := by
       cases add with
       | merged => exact ⟨.merged, rfl⟩
       | added learn =>
-        obtain ⟨more, same⟩ := unbounded_receive_learn_neighbour limit learn
+        obtain ⟨more, same⟩ := unbounded_receive_merge limit learn
         exact ⟨.added more, same⟩
     cases answer with
     | request opcode owe =>

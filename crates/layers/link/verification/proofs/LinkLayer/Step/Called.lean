@@ -1,4 +1,5 @@
 import LinkLayer.Effect.Entry.Deferred
+import LinkLayer.Effect.Learn
 import LinkLayer.Effect.New
 import LinkLayer.Effect.Refused
 import LinkLayer.Effect.SetReceiveLimit
@@ -77,9 +78,10 @@ private theorem LinkCalled.ready_and_requests {config : memory.Config} {defers :
   | send_to _ ran ih => exact hintOnly ih (header_of_send_to lm.mem _ _ _ _ ran).choose_spec
   | wrap_resolved _ ran ih => exact wrap_resolved_preserves K.sending ih ran
   | learn _ ran ih =>
+    have ran := merge_of_learn ran
     obtain ⟨⟨ready, table, cleared, clock, held⟩, sent⟩ := ih
-    exact ⟨⟨learn_ready ready ran, learn_table table ran, cleared.learn ran,
-      clock_of_clockParts (learn_clockParts ran) ▸ clock, .held (held_of_clockParts (learn_clockParts ran)) held⟩,
+    exact ⟨⟨merge_ready ready ran, merge_table table ran, cleared.learn ran,
+      clock_of_clockParts (merge_clockParts ran) ▸ clock, .held (held_of_clockParts (merge_clockParts ran)) held⟩,
       sent.learn ran⟩
   | call _ ran ih => exact call_preserves K ih ran
   | address4 _ ran ih => exact K.step ih (address4_step_kept ran) id

@@ -3,7 +3,7 @@ module
 public import FictionetLayerLink.Groups.Link_arp
 import all FictionetLayerLink.Groups.Link_arp
 public import FictionetLayerLinkCounted.Link_arp_group4
-public import FictionetLayerLinkCounted.Link_learn
+public import FictionetLayerLinkCounted.Link_merge
 public import FictionetLayerLinkCounted.Link_ours_loop
 public import FictionetLayerLinkCounted.Link_owe
 public import FictionetLayerLinkCounted.be32
@@ -78,7 +78,7 @@ def Link.arp
                 then _root_.Counted.C.pure Announced.Yes
                 else _root_.Counted.C.pure Announced.No
               let (merged, self1) ←
-                Link.learn memoryMemoryInst self sender sender_link now
+                Link.merge memoryMemoryInst self sender sender_link now
                   Insert.No announced
               let b4 ← Link.ours memoryMemoryInst self1 target
               if b4
@@ -89,7 +89,7 @@ def Link.arp
                   else
                     counted_do
                     let (_, self3) ←
-                      Link.learn memoryMemoryInst self1 sender sender_link now
+                      Link.merge memoryMemoryInst self1 sender sender_link now
                         Insert.Peer announced
                     _root_.Counted.C.pure self3
                 let i4 ←
@@ -125,7 +125,7 @@ theorem Link.arp.up
   have := @fictionet_layer_link.Counted.six.up
   have := @fictionet_layer_link.Counted.be32.up
   have := @fictionet_layer_link.Counted.Link.arp_group4.up
-  have := @fictionet_layer_link.Counted.Link.learn.up
+  have := @fictionet_layer_link.Counted.Link.merge.up
   have := @fictionet_layer_link.Counted.Link.ours.up
   have := @fictionet_layer_link.Counted.Link.owe.up
   unfold fictionet_layer_link.Link.arp Link.arp
@@ -147,7 +147,7 @@ theorem Link.arp.down
   have := @fictionet_layer_link.Counted.six.down
   have := @fictionet_layer_link.Counted.be32.down
   have := @fictionet_layer_link.Counted.Link.arp_group4.down
-  have := @fictionet_layer_link.Counted.Link.learn.down
+  have := @fictionet_layer_link.Counted.Link.merge.down
   have := @fictionet_layer_link.Counted.Link.ours.down
   have := @fictionet_layer_link.Counted.Link.owe.down
   unfold fictionet_layer_link.Link.arp Link.arp

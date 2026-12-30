@@ -1,7 +1,7 @@
 import LinkLayer.Lemmas.Arp.Hint.Witness
 import LinkLayer.Lemmas.Arp.Hint.Coherent
 import LinkLayer.Lemmas.Arp.Hint.Broadcasts
-import LinkLayer.Lemmas.Arp.Hint.Learn
+import LinkLayer.Lemmas.Arp.Hint.Merge
 import LinkLayer.Lemmas.Arp.Hint.Request
 import LinkLayer.Lemmas.Arp.Hint.Calls
 

@@ -170,7 +170,7 @@ theorem stack_learn_neighbour4_stage_with_forget {cfg : _root_.Link.Calls.Config
     · rw [configuredLinkStage_ethernet six] at stage ⊢
       obtain ⟨_, time, now_, clockTable⟩ := stage.1.later_with_arp_table early cap
       obtain ⟨events, shown, rel, taughtTable, taughtRequests⟩ := stack_learn_neighbour4_with_forget now_
-        (now_.learn_step_with_forget address mac) ran
+        (now_.learn_step_with_forget cap address mac) ran
       refine ⟨_, .of_taught time shown, ⟨?_, limit.trans stage.2⟩, ?_, ?_⟩
       · rw [← List.append_assoc]
         exact rel

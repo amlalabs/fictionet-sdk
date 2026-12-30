@@ -14,7 +14,7 @@ public import FictionetLayerLink.Groups.Link_arp_group4
 public import FictionetLayerLink.Groups.Link_ours_loop
 public import FictionetLayerLink.Groups.Announced
 public import FictionetLayerLink.Groups.Insert
-public import FictionetLayerLink.Groups.Link_learn
+public import FictionetLayerLink.Groups.Link_merge
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -89,7 +89,7 @@ def Link.arp
                 then ok Announced.Yes
                 else ok Announced.No
               let (merged, self1) ←
-                Link.learn memoryMemoryInst self sender sender_link now
+                Link.merge memoryMemoryInst self sender sender_link now
                   Insert.No announced
               let b4 ← Link.ours memoryMemoryInst self1 target
               if b4
@@ -100,7 +100,7 @@ def Link.arp
                   else
                     do
                     let (_, self3) ←
-                      Link.learn memoryMemoryInst self1 sender sender_link now
+                      Link.merge memoryMemoryInst self1 sender sender_link now
                         Insert.Peer announced
                     ok self3
                 let i4 ←

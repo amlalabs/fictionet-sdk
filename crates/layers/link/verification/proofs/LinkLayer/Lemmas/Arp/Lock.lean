@@ -1,11 +1,11 @@
-import LinkLayer.Effect.Learn
+import LinkLayer.Effect.Merge
 import LinkLayer.Effect.Arp
 import LinkLayer.Inv.State.Memory
 import RfcFormLinkStation
 
 /-! # The one-second lock of the ARP merge (call 7), native against the spec
 
-`Link::learn` keeps a held row's link address when `learnLocks` holds: the
+`Link::merge` keeps a held row's link address when `mergeLocks` holds: the
 packet is not an announcement, the link address is another, and the row was
 updated less than `LOCK_MS` ago. `Arp.receiveWithLock` (rfc/link) keeps an
 entry's hardware address when `Arp.mergeOverrides` is false, over the time
@@ -64,17 +64,17 @@ private theorem locked_window {n : Neighbour} {now : U64} {t : Nat}
       rw [lt_iff, sum]; omega
     simp [this, h]
 
-/-- When `learn`'s lock does not hold for the held row `n`, the spec's merge
+/-- When `merge`'s lock does not hold for the held row `n`, the spec's merge
 overrides the row's entry (merged or added at `t`, its update time). -/
 theorem mergeOverrides_of_unlocked {announced : Announced} {n : Neighbour}
     {link : Std.Array U8 6#usize} {now : U64} {t : Nat} {p : _root_.Link.Arp.Packet}
-    (unlocked : LinkEffect.learnLocks announced n link now = false)
+    (unlocked : LinkEffect.mergeLocks announced n link now = false)
     (updated : n.updated.val = t) (live : now.val < n.until.val)
     (announcement : announced = .Yes → _root_.Link.Arp.isGratuitous p = true)
     (sha : p.sha = link.val.map _root_.Link.ofWire) :
     _root_.Link.Arp.mergeOverrides _root_.Link.Station.lockMs now.val t
       (n.link.val.map _root_.Link.ofWire) p = true := by
-  unfold LinkEffect.learnLocks at unlocked
+  unfold LinkEffect.mergeLocks at unlocked
   rw [locked_window updated live] at unlocked
   unfold _root_.Link.Arp.mergeOverrides
   cases announced with
@@ -86,17 +86,17 @@ theorem mergeOverrides_of_unlocked {announced : Announced} {n : Neighbour}
         simpa [same] using unlocked
       simp [expired]
 
-/-- When `learn`'s lock holds for the held row `n`, the spec's merge does not
+/-- When `merge`'s lock holds for the held row `n`, the spec's merge does not
 override the row's entry (merged or added at `t`, its update time). -/
 theorem mergeOverrides_of_locked {announced : Announced} {n : Neighbour}
     {link : Std.Array U8 6#usize} {now : U64} {t : Nat} {p : _root_.Link.Arp.Packet}
-    (lock : LinkEffect.learnLocks announced n link now = true)
+    (lock : LinkEffect.mergeLocks announced n link now = true)
     (updated : n.updated.val = t) (live : now.val < n.until.val)
     (announcement : _root_.Link.Arp.isGratuitous p = true → announced = .Yes)
     (sha : p.sha = link.val.map _root_.Link.ofWire) :
     _root_.Link.Arp.mergeOverrides _root_.Link.Station.lockMs now.val t
       (n.link.val.map _root_.Link.ofWire) p = false := by
-  unfold LinkEffect.learnLocks at lock
+  unfold LinkEffect.mergeLocks at lock
   rw [locked_window updated live] at lock
   cases announced with
   | Yes => simp at lock

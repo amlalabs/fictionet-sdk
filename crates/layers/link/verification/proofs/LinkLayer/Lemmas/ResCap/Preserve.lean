@@ -4,7 +4,7 @@ import LinkLayer.Effect.ArpKept
 import LinkLayer.Effect.Arrive
 import LinkLayer.Effect.Arp
 import LinkLayer.Effect.Resolve4
-import LinkLayer.Effect.Learn
+import LinkLayer.Effect.Merge
 import LinkLayer.Effect.WriteRequest
 import LinkLayer.Effect.ForgetNeighbourHint
 import LinkLayer.Inv.State.Invariant
@@ -213,11 +213,11 @@ private theorem forgotten_preserves_resCapInv {s s₁ : lm.State} {address : U32
     exact cap
   · exact tablePlaces_eq.mpr ⟨by rw [forgotten.rows, List.length_map], by rw [forgotten.rest], by rw [forgotten.rest]⟩
 
-private theorem learn_preserves_resCapInv {s s' : lm.State} {addr : U32}
+private theorem merge_preserves_resCapInv {s s' : lm.State} {addr : U32}
     {link : Std.Array U8 6#usize} {now : U64} {ins : Insert} {ann : Announced} {b : Bool}
-    (hr : ResCapInv s) (h : Link.learn lm.mem s addr link now ins ann = ok (b, s')) :
+    (hr : ResCapInv s) (h : Link.merge lm.mem s addr link now ins ann = ok (b, s')) :
     ResCapInv s' := by
-  cases (LinkEffect.learn_effect lm.mem s addr link now ins ann b s').mp h with
+  cases (LinkEffect.merge_effect lm.mem s addr link now ins ann b s').mp h with
   | group _ => exact hr
   | @merged _ at_ _ _ _ _ n put _ _ _ _ _ _ _ _ asMut write rem =>
     rw [mem_nb_mut] at asMut
@@ -238,7 +238,7 @@ private theorem learn_preserves_resCapInv {s s' : lm.State} {addr : U32}
     rw [hrem]
     obtain ⟨cap, nodup, places⟩ := forgotten_preserves_resCapInv hr (.of_run forget)
     exact ⟨cap.replace_arp here (hset _) rfl
-      (by simp [isPendingArp, LinkEffect.learnedRow]), nodup,
+      (by simp [isPendingArp, LinkEffect.mergedRow]), nodup,
       places.same (tablePlaces_eq.mpr ⟨by rw [hset, List.length_set], rfl, rfl⟩)⟩
 
 theorem arp_preserves_resCapInv {s s' : lm.State} {now : U64} {p : Slice U8}
@@ -251,13 +251,13 @@ theorem arp_preserves_resCapInv {s s' : lm.State} {now : U64} {p : Slice U8}
   | badSender _ _ => exact hr
   | groupSender _ _ _ _ _ => exact hr
   | groupTarget _ _ _ _ _ _ => exact hr
-  | elsewhere _ _ _ _ _ _ merge _ => exact learn_preserves_resCapInv hr merge
+  | elsewhere _ _ _ _ _ _ merge _ => exact merge_preserves_resCapInv hr merge
   | @toUs _ _ _ _ _ _ _ _ s2 _ _ _ _ _ _ _ merge _ add answer =>
-    have hr1 := learn_preserves_resCapInv hr merge
+    have hr1 := merge_preserves_resCapInv hr merge
     have hr2 : ResCapInv s2 := by
       cases add with
       | merged => exact hr1
-      | added learn => exact learn_preserves_resCapInv hr1 learn
+      | added learn => exact merge_preserves_resCapInv hr1 learn
     cases answer with
     | request _ owe =>
       have ho := owe_fields owe

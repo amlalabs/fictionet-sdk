@@ -183,7 +183,7 @@ theorem LinkClockRel.not_taken (rel : LinkClockRel c₀ s t l h) (early : t.val 
     (ran : Link.learn lm.mem s address mac t .Yes .No = ok (held, s)) :
     ∃ cs, Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs ∧
       NotTaken (effectiveConfig c₀ cs) cs.state s t address mac := by
-  obtain ⟨_, out, native, _, learned, _⟩ := rel.learn_step address mac
+  obtain ⟨_, out, native, _, learned, _⟩ := rel.learn_step early address mac
   rw [ran, ok.injEq, Prod.mk.injEq] at native
   obtain ⟨_, rfl⟩ := native
   obtain ⟨cs, body⟩ := rel

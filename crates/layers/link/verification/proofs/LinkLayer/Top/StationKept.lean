@@ -1,6 +1,7 @@
 import LinkLayer.Effect.Entry.Deferred
 import LinkLayer.Effect.Header
 import LinkLayer.Effect.HeaderFrame
+import LinkLayer.Effect.Learn
 import LinkLayer.Effect.MtuFor
 import LinkLayer.Effect.Refused
 import LinkLayer.Lemmas.Arp.Clock
@@ -120,7 +121,7 @@ theorem set_receive_limit {limit} (ran : Link.set_receive_limit lm.mem a limit =
 
 theorem learn {address mac insert announced merged}
     (ran : Link.learn lm.mem a address mac now insert announced = ok (merged, b)) : StationLater a b := by
-  rw [((learn_effect lm.mem _ _ _ _ _ _ _ _).mp ran).frame]; exact .refl a
+  rw [((merge_effect lm.mem _ _ _ _ _ _ _ _).mp (merge_of_learn ran)).frame]; exact .refl a
 
 end StationLater
 

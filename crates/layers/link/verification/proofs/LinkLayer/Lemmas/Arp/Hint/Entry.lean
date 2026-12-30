@@ -1,5 +1,5 @@
 import LinkLayer.Lemmas.Arp.Hint.Nd
-import LinkLayer.Lemmas.Arp.Hint.Learn
+import LinkLayer.Lemmas.Arp.Hint.Merge
 import LinkLayer.Lemmas.Arp.Hint.Request
 import LinkLayer.Effect.Entry
 

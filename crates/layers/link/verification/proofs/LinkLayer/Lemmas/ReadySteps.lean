@@ -28,10 +28,10 @@ theorem remember_ready {a b : lm.State} {slot : Usize} (ready : LinkReady a)
   rw [((remember_neighbour_effect lm.mem _ _ _).mp run).frame]
   exact ready.unread
 
-theorem learn_ready {a b : lm.State} {address : U32} {neighbour : Std.Array U8 6#usize} {now : U64}
+theorem merge_ready {a b : lm.State} {address : U32} {neighbour : Std.Array U8 6#usize} {now : U64}
     {insert : Insert} {announced : Announced} {merged : Bool} (ready : LinkReady a)
-    (run : Link.learn lm.mem a address neighbour now insert announced = ok (merged, b)) : LinkReady b :=
-  ready.table (learn_places run) (by rw [((learn_effect lm.mem _ _ _ _ _ _ _ _).mp run).frame]; rfl)
+    (run : Link.merge lm.mem a address neighbour now insert announced = ok (merged, b)) : LinkReady b :=
+  ready.table (merge_places run) (by rw [((merge_effect lm.mem _ _ _ _ _ _ _ _).mp run).frame]; rfl)
 
 theorem destination_for_send_ready {a b : lm.State} {hop : fictionet_core.addresses.Address}
     {o : Option (Std.Array U8 6#usize)} (ready : LinkReady a)
@@ -90,12 +90,12 @@ theorem arp_ready {a b : lm.State} {now : U64} {p : Slice U8} (ready : LinkReady
     (run : Link.arp lm.mem a now p = ok b) : LinkReady b := by
   cases (arp_effect lm.mem _ _ _ _).mp run with
   | undecoded | refused | unaddressed | badSender | groupSender | groupTarget => exact ready
-  | elsewhere _ _ _ _ _ _ merge _ => exact learn_ready ready merge
+  | elsewhere _ _ _ _ _ _ merge _ => exact merge_ready ready merge
   | toUs _ _ _ _ _ _ merge _ add answer =>
-    have merged := learn_ready ready merge
+    have merged := merge_ready ready merge
     cases add with
     | merged => exact answer_ready merged answer
-    | added learn => exact answer_ready (learn_ready merged learn) answer
+    | added learn => exact answer_ready (merge_ready merged learn) answer
 
 /-- Every step leaves a ready link ready. -/
 theorem linkReadyKeeper : Keeper (lm := lm) LinkReady where

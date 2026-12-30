@@ -49,14 +49,14 @@ theorem _root_.LinkLayerState.StateInv.hold_ended {c : _root_.Link.Calls.Config}
       · exact .inr ⟨arpAttempts_congr rfl (kept same), fun row member _ _ => ⟨row, member, rfl, rfl, rfl, rfl⟩⟩
     case nbArpCooldown => exact inv.arp_cooldown_filter address over)
 
-/-- `learn` at an address no live row has, while the rule's table has no pair for it either. The
+/-- `merge` at an address no live row has, while the rule's table has no pair for it either. The
 table takes the new pair whether or not the cache had a place, and the requests for its address and the hold on it end. -/
 theorem insert_keeps_stateInv {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (sender : U32) (sender_link : Std.Array U8 6#usize) {insert : Insert}
     (adds : insert ≠ .No) (announced : Announced) (ordinary : Link.arp_group4 lm.mem s sender = ok false)
     (notHeld : ∀ n ∈ s.neighbours.val, n.address = sender → ¬ (n.kept = .Resolved ∧ s.now.val < n.until.val))
     (unpaired : ∀ ea ∈ q.arp.table, ea.1.spa ≠ bytes4 sender) :
-    ∃ out, Link.learn lm.mem s sender sender_link s.now insert announced = ok (false, out) ∧
+    ∃ out, Link.merge lm.mem s sender sender_link s.now insert announced = ok (false, out) ∧
       out = { s with
         neighbours := out.neighbours
         neighbours_used := out.neighbours_used
@@ -69,7 +69,7 @@ theorem insert_keeps_stateInv {c : _root_.Link.Calls.Config} {s : lm.State} {q :
         failed4 := q.failed4.filter (fun row => row.1 != bytes4 sender) } ∧
       (ArpRequestsRecorded s q → ArpRequestsRecorded out q) := by
   obtain ⟨s₁, forgotten, s3, learned, frame, used3, hint3, cases3⟩ :=
-    learn_insert_spec s sender sender_link insert announced adds ordinary inv.addrs4_len notHeld inv.nb_nodup inv.nb_used_bound
+    merge_insert_spec s sender sender_link insert announced adds ordinary inv.addrs4_len notHeld inv.nb_nodup inv.nb_used_bound
       inv.nb_hint_valid
   have rest := forgotten.rest
   have now₁ : s₁.now = s.now := by rw [rest]
@@ -131,7 +131,7 @@ theorem insert_keeps_stateInv {c : _root_.Link.Calls.Config} {s : lm.State} {q :
   · -- Inserted at slot `idx` in `s3.neighbours`
     replace hidx8 : idx < s₁.neighbours.val.length := by rw [forgotten.size]; exact hidx8
     let n_ins : Neighbour :=
-      LinkEffect.learnedRow old sender sender_link (LinkEffect.learnUntil s₁.now s₁.keep_ms) s₁.now asked origin
+      LinkEffect.mergedRow old sender sender_link (LinkEffect.mergeUntil s₁.now s₁.keep_ms) s₁.now asked origin
     have hs3_now : s3.now = s₁.now := by rw [frame]
     have hs3_keep : s3.keep_ms = s₁.keep_ms := by rw [frame]
     have hask_le : ∀ a : U64, asked = .At a → a.val ≤ s₁.now.val := by
@@ -201,7 +201,7 @@ theorem insert_keeps_stateInv {c : _root_.Link.Calls.Config} {s : lm.State} {q :
                 by_cases hji : j = idx
                 · subst hji; rw [List.getElem_set_self] at hmr hmu ⊢
                   refine ⟨s₁.now.val, { mem := List.mem_append_right _ (List.mem_singleton_self _), until_eq := ?_, updated_eq := rfl }⟩
-                  simp only [LinkEffect.learnedRow, LinkEffect.learnUntil]
+                  simp only [LinkEffect.mergedRow, LinkEffect.mergeUntil]
                   rw [Library.u64_saturating_add_val, hs3_keep]
                 · rw [List.getElem_set_ne (Ne.symm hji)] at hmr hmu ⊢
                   have hj0 : j < s₁.neighbours.val.length := by rw [List.length_set] at hj; exact hj
@@ -229,7 +229,7 @@ theorem insert_keeps_stateInv {c : _root_.Link.Calls.Config} {s : lm.State} {q :
                     · exact absurd hke hmk
                     · left
                       obtain ⟨hask_eq, -⟩ := hask_same ⟨hmk, haddr⟩
-                      refine ⟨n_ins, ?_, by simp [n_ins, LinkEffect.learnedRow], by dsimp [n_ins, LinkEffect.learnedRow]; rw [← haddr]; exact hma, a, by dsimp [n_ins, LinkEffect.learnedRow]; rw [hask_eq]; exact hmask, hpa⟩
+                      refine ⟨n_ins, ?_, by simp [n_ins, LinkEffect.mergedRow], by dsimp [n_ins, LinkEffect.mergedRow]; rw [← haddr]; exact hma, a, by dsimp [n_ins, LinkEffect.mergedRow]; rw [hask_eq]; exact hmask, hpa⟩
                       rw [hs3_nb_val]
                       have hmem' : (s₁.neighbours.val.set j n_ins)[j]'(by rw [List.length_set]; exact hj) ∈ _ := List.getElem_mem _
                       rwa [List.getElem_set_self] at hmem'
@@ -311,8 +311,8 @@ theorem insert_keeps_stateInv {c : _root_.Link.Calls.Config} {s : lm.State} {q :
             intro address expiry live
             rw [hs3_now] at live
             rw [hs3_nb_val]
-            exact inv₁.arp_cooldown_set (replacement := learnedRow old sender sender_link
-              (learnUntil s₁.now s₁.keep_ms) s₁.now asked origin) hold_get rfl address expiry live
+            exact inv₁.arp_cooldown_set (replacement := mergedRow old sender sender_link
+              (mergeUntil s₁.now s₁.keep_ms) s₁.now asked origin) hold_get rfl address expiry live
           case nbUsedBound =>
             exact ⟨used3.1, fun j low high => used3.2 j low (by rwa [hs3_nb_val, List.length_set, forgotten.size] at high)⟩
           case nbHintValid => exact hint3)

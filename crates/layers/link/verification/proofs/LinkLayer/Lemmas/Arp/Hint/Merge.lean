@@ -1,6 +1,6 @@
 import LinkLayer.Lemmas.Arp.Hint.Coherent
 import LinkLayer.Effect.Arp
-import LinkLayer.Effect.Learn
+import LinkLayer.Effect.Merge
 import LinkLayer.Effect.RememberNeighbour
 import LinkLayer.Effect.Resolve4
 import LinkLayer.Effect.ForgetNeighbourHint
@@ -13,7 +13,7 @@ import LinkLayer.Lemmas.ResCap.Helpers
 
 /-! # IPv4 neighbour-hint coherence across learning, resolving and sending
 
-`Link::learn` (merge, lock, insert, eviction), `Link::arp`, `Link::owe`,
+`Link::merge` (merge, lock, insert, eviction), `Link::arp`, `Link::owe`,
 `Link::ask_at`, `Link::resolve4` and `Link::destination_for_send` keep
 `LinkCoherent`. -/
 
@@ -53,19 +53,19 @@ private theorem remember_neighbour_preserves_coherent {s s' : lm.State} {at_ : U
       exact And.intro hat_lt (Exists.intro n (And.intro (by simpa [nb_slice_val, hintOf] using hget)
         ⟨hres n hget, rfl, rfl, rfl⟩))
 
-/-- `Link::learn` preserves `LinkCoherent` across merge, lock, insert, and eviction. -/
-theorem learn_preserves_coherent {s s' : lm.State} {address : U32}
+/-- `Link::merge` preserves `LinkCoherent` across merge, lock, insert, and eviction. -/
+theorem merge_preserves_coherent {s s' : lm.State} {address : U32}
     {link : Std.Array U8 6#usize} {now : U64} {insert : Insert}
     {announced : Announced} {merged : Bool}
     (coh : LinkCoherent s)
-    (h : Link.learn lm.mem s address link now insert announced = ok (merged, s')) :
+    (h : Link.merge lm.mem s address link now insert announced = ok (merged, s')) :
     LinkCoherent s' := by
   have hused_le : s.neighbours_used.val ≤ s.neighbours.val.length := by have := coh.used_le; rwa [table_len] at this
   have htail : ∀ j, s.neighbours_used.val ≤ j → j < s.neighbours.val.length →
       ∀ n, s.neighbours.val[j]? = some n → n.kept = .Empty ∧ n.failed.until = 0#u64 :=
     fun j hge hlt n hn => coh.tail_empty j hge (by rw [table_len]; exact hlt) n
       (by rw [slice_getElem_eq_array]; exact hn)
-  cases (learn_effect lm.mem s address link now insert announced merged s').mp h with
+  cases (merge_effect lm.mem s address link now insert announced merged s').mp h with
   | group _ => exact coh
   | refused _ _ _ _ _ | locked _ _ _ _ _ _ _ => exact coh
   | full _ _ _ _ _ forget _ _ => exact (FailureForgotten.of_run forget).coherent coh
@@ -78,7 +78,7 @@ theorem learn_preserves_coherent {s s' : lm.State} {address : U32}
       by_contra hge
       have hempty := (htail at_.val (by omega) hlt8 n hn_get).1
       rw [held.1] at hempty; cases hempty
-    let n_upd : Neighbour := { n with link := link, «until» := learnUntil now s.keep_ms, updated := now }
+    let n_upd : Neighbour := { n with link := link, «until» := mergeUntil now s.keep_ms, updated := now }
     refine remember_neighbour_preserves_coherent ?_ ?_ ?_ ?_ rem
     · dsimp only
       rw [hback n_upd, List.length_set]; exact hused_le
@@ -115,7 +115,7 @@ theorem learn_preserves_coherent {s s' : lm.State} {address : U32}
       unfold grownUsed; split
       · omega
       · rename_i hle; have : ¬ (s₁.neighbours_used.val < u1.val) := hle; omega
-    let row := learnedRow n address link (learnUntil now s.keep_ms) now before.1 before.2
+    let row := mergedRow n address link (mergeUntil now s.keep_ms) now before.1 before.2
     have hnb_val : (s₁.neighbours.back (put row)).val = s₁.neighbours.val.set at1.val row :=
       hrows_val row
     refine remember_neighbour_preserves_coherent ?_ ?_ ?_ ?_ rem
@@ -150,13 +150,13 @@ theorem arp_preserves_coherent {s s' : lm.State} {now : U64} {p : Slice U8}
   | badSender _ _ => exact coh
   | groupSender _ _ _ _ _ => exact coh
   | groupTarget _ _ _ _ _ _ => exact coh
-  | elsewhere _ _ _ _ _ _ merge _ => exact learn_preserves_coherent coh merge
+  | elsewhere _ _ _ _ _ _ merge _ => exact merge_preserves_coherent coh merge
   | @toUs _ _ _ _ _ _ _ s1 s2 _ _ _ _ _ _ _ merge _ add answer =>
-    have coh1 : LinkCoherent s1 := learn_preserves_coherent coh merge
+    have coh1 : LinkCoherent s1 := merge_preserves_coherent coh merge
     have coh2 : LinkCoherent s2 := by
       cases add with
       | merged => exact coh1
-      | added hadd => exact learn_preserves_coherent coh1 hadd
+      | added hadd => exact merge_preserves_coherent coh1 hadd
     cases answer with
     | other _ _ => exact coh2
     | request _ howe => exact owe_preserves_coherent coh2 howe

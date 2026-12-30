@@ -459,7 +459,7 @@ theorem request_spacing_append (l : List Nat) (t : Nat)
   subst hy
   exact h x hx
 
-/-! ## Part 6: ARP request emission, `learn`, and `arp` reception -/
+/-! ## Part 6: ARP request emission, `merge`, and `arp` reception -/
 
 theorem bytes4_ne_broadcast {a : U32} (h : a ≠ core.num.U32.MAX) :
     bytes4 a ≠ [255, 255, 255, 255] := by

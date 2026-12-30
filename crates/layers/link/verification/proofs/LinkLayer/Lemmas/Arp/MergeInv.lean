@@ -8,7 +8,7 @@ import Library
 
 /-! # The ARP merge of `Link::arp` keeps the state invariant
 
-`merge_keeps_inv`: after `learn(..., Insert.No)` on a packet from `sender`,
+`merge_keeps_inv`: after `merge(..., Insert.No)` on a packet from `sender`,
 the cache and the timed table merged under the lock (call 7) still satisfy
 `StateInv`. -/
 
@@ -36,7 +36,7 @@ theorem merge_keeps_inv {c : _root_.Link.Calls.Config} {s s1 : lm.State} {q1 : _
     (hq1_clk : q1.arp.clock = s.now.val)
     (hsha_eq : pkt.sha = sender_link.val.map _root_.Link.ofWire)
     (hspa_eq : pkt.spa = bytes4 sender) (htpa_eq : pkt.tpa = bytes4 target)
-    (learn_no_spec_post : LearnNoSpecPost s sender sender_link (LinkEffect.arpAnnounced sender target) merged s1) :
+    (merge_no_spec_post : MergeNoSpecPost s sender sender_link (LinkEffect.arpAnnounced sender target) merged s1) :
     StateInv c s1 { q1 with arp := { q1.arp with
       table := q1.arp.table.map fun ea =>
         if ea.1.pro == 0x0800 && ea.1.spa == bytes4 sender then
@@ -45,13 +45,13 @@ theorem merge_keeps_inv {c : _root_.Link.Calls.Config} {s s1 : lm.State} {q1 : _
           else ea
         else ea,
       clock := s.now.val } } := by
-  have hs1_f := learn_no_spec_post.frame
-  have hmerge_f := learn_no_spec_post.merge_false
-  have hmerge_t := learn_no_spec_post.merge_true
+  have hs1_f := merge_no_spec_post.frame
+  have hmerge_f := merge_no_spec_post.merge_false
+  have hmerge_t := merge_no_spec_post.merge_true
   have hs1_now : s1.now = s.now := by rw [hs1_f]
   have hs1_keep : s1.keep_ms = s.keep_ms := by rw [hs1_f]
   have hs1_addrs : s1.addresses = s.addresses ∧ s1.addresses_len = s.addresses_len := ⟨by rw [hs1_f], by rw [hs1_f]⟩
-  -- The state after `learn(..., Insert.No)`
+  -- The state after `merge(..., Insert.No)`
   let s2 : lm.State := s1
   have hs2_nb : s2.neighbours = s1.neighbours := rfl
   have hs2_now : s2.now = s.now := hs1_now
@@ -114,7 +114,7 @@ theorem merge_keeps_inv {c : _root_.Link.Calls.Config} {s s1 : lm.State} {q1 : _
         ea = (⟨0x0800, bytes4 n.address, n.link.val.map _root_.Link.ofWire⟩, t0) := by
       intro ea member same
       exact List.inj_on_of_nodup_map inv1.table_nodup member t0_held.mem (by rw [same, hnaddr])
-    cases lock : LinkEffect.learnLocks (LinkEffect.arpAnnounced sender target) n sender_link s.now with
+    cases lock : LinkEffect.mergeLocks (LinkEffect.arpAnnounced sender target) n sender_link s.now with
     | true =>
       -- The lock holds: neither the cache nor the table changes
       have hs1_eq : s1 = s := row.locked lock

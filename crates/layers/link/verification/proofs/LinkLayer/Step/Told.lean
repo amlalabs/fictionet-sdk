@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Learn
 import LinkLayer.Lemmas.Arp.ArriveHeard
 import LinkLayer.Lemmas.Arp.ToldPacket
 import LinkLayer.Step.Called
@@ -105,7 +106,7 @@ theorem LinkTold.rows {told : List (Nat × List U8)} {s : lm.State} (h : LinkTol
     rw [List.eq_of_mem_replicate member, LinkEffect.no_neighbour_eq] at live
     cases live.1
   | learn before ran ih =>
-    exact (ih.more (List.subset_cons_self _ _)).learn before.called.choose_spec.ready.2.1 List.mem_cons_self ran
+    exact (ih.more (List.subset_cons_self _ _)).learn before.called.choose_spec.ready.2.1 List.mem_cons_self (merge_of_learn ran)
   | @arrive told s now frame answer s_ before ran ih =>
     refine (arrive_heard (toldKeeper _) ⟨before.called.choose_spec.ready.2.1, ih.more (List.subset_append_right _ _)⟩
       (fun p carries => List.mem_append_left _ ?_) ran).2

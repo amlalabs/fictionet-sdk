@@ -2,6 +2,7 @@ import LinkLayer.Effect.Arp
 import LinkLayer.Effect.DestinationForSend
 import LinkLayer.Effect.Entry
 import LinkLayer.Effect.FailDueArp
+import LinkLayer.Effect.Learn
 import LinkLayer.Effect.RequestHeader
 import LinkLayer.Effect.Resolve4
 import LinkLayer.Effect.WriteRequest
@@ -26,10 +27,10 @@ theorem row_written_places {at_ : Usize} {row : Neighbour} {put : Neighbour → 
   tablePlaces_eq.mpr
     ⟨(congrArg List.length ((nb_index_mut_bounds _ _ _ _ write).2.2 new)).trans List.length_set, rfl, rfl⟩
 
-theorem learn_places {address : U32} {mac : Std.Array U8 6#usize} {now : U64} {insert : Insert} {announced : Announced}
-    {merged : Bool} (run : Link.learn lm.mem a address mac now insert announced = ok (merged, b)) :
+theorem merge_places {address : U32} {mac : Std.Array U8 6#usize} {now : U64} {insert : Insert} {announced : Announced}
+    {merged : Bool} (run : Link.merge lm.mem a address mac now insert announced = ok (merged, b)) :
     tablePlaces b = tablePlaces a := by
-  cases (learn_effect lm.mem _ _ _ _ _ _ _ _).mp run with
+  cases (merge_effect lm.mem _ _ _ _ _ _ _ _).mp run with
   | group | refused | locked => rfl
   | full _ _ _ _ _ forget =>
     have forgotten := FailureForgotten.of_run forget
@@ -44,6 +45,11 @@ theorem learn_places {address : U32} {mac : Std.Array U8 6#usize} {now : U64} {i
     rw [((remember_neighbour_effect lm.mem _ _ _).mp remember).frame]
     exact (row_written_places write _).trans
       (tablePlaces_eq.mpr ⟨forgotten.size, by rw [forgotten.rest], by rw [forgotten.rest]⟩)
+
+theorem learn_places {address : U32} {mac : Std.Array U8 6#usize} {now : U64} {insert : Insert} {announced : Announced}
+    {merged : Bool} (run : Link.learn lm.mem a address mac now insert announced = ok (merged, b)) :
+    tablePlaces b = tablePlaces a :=
+  merge_places (merge_of_learn run)
 
 theorem resolve4_places {now : U64} {address : U32} (run : Link.resolve4 lm.mem a now address = ok b) :
     tablePlaces b = tablePlaces a := by
@@ -78,12 +84,12 @@ theorem arp_places {now : U64} {p : Slice U8} (run : Link.arp lm.mem a now p = o
     tablePlaces b = tablePlaces a := by
   cases (arp_effect lm.mem _ _ _ _).mp run with
   | undecoded | refused | unaddressed | badSender | groupSender | groupTarget => rfl
-  | elsewhere _ _ _ _ _ _ merge _ => exact learn_places merge
+  | elsewhere _ _ _ _ _ _ merge _ => exact merge_places merge
   | @toUs _ _ _ _ _ _ _ _ s₂ _ _ _ _ _ _ _ merge _ add answer =>
     have added : tablePlaces s₂ = tablePlaces a := by
       cases add with
-      | merged => exact learn_places merge
-      | added more => exact (learn_places more).trans (learn_places merge)
+      | merged => exact merge_places merge
+      | added more => exact (merge_places more).trans (merge_places merge)
     cases answer with
     | other => exact added
     | request _ owe => exact (owe_step_kept owe).places.trans added

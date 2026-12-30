@@ -1,7 +1,7 @@
 import LinkLayer.Effect.FailDueArp
 import LinkLayer.Effect.ArpFrame
 import LinkLayer.Effect.Arrive
-import LinkLayer.Effect.Learn
+import LinkLayer.Effect.Merge
 import LinkLayer.Effect.RequestHeader
 import LinkLayer.Effect.Arp
 import LinkLayer.Inv.State.Invariant
@@ -147,9 +147,9 @@ theorem arrive_preserves_solicitAtInv {s s' : lm.State} {now : U64}
     SolicitAtInv s' := by
   have hlearn_rs : ∀ (st st' : lm.State) (addr : U32) (lk : Std.Array U8 6#usize) (t : U64)
       (ins : Insert) (ann : Announced) (b : Bool),
-      Link.learn lm.mem st addr lk t ins ann = ok (b, st') → rsFields st'.nd = rsFields st.nd := by
+      Link.merge lm.mem st addr lk t ins ann = ok (b, st') → rsFields st'.nd = rsFields st.nd := by
     intro st st' addr lk t ins ann b hl
-    rw [((LinkEffect.learn_effect lm.mem st addr lk t ins ann b st').mp hl).frame]
+    rw [((LinkEffect.merge_effect lm.mem st addr lk t ins ann b st').mp hl).frame]
   have harp_rs : ∀ (st st' : lm.State) (t : U64) (p : Slice U8),
       Link.arp lm.mem st t p = ok st' → rsFields st'.nd = rsFields st.nd := by
     intro st st' t p ha

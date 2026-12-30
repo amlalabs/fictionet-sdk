@@ -338,6 +338,7 @@ public import FictionetLayerLink.Groups.Link_lookup
 public import FictionetLayerLink.Groups.Announced
 public import FictionetLayerLink.Groups.Insert
 public import FictionetLayerLink.Groups.Link_forget_failure_loop
+public import FictionetLayerLink.Groups.Link_merge
 public import FictionetLayerLink.Groups.Link_learn
 public import FictionetLayerLink.Groups.Link_arp
 public import FictionetLayerLink.Groups.Link_failed4_loop

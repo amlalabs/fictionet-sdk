@@ -1,7 +1,7 @@
 import LinkLayer.Lemmas.Arp.Table
 import LinkLayer.Lemmas.Arp.Teach
 
-/-! # Each outcome of `Link::learn` for a pair the user teaches
+/-! # Each outcome of `Link::merge` for a pair the user teaches
 
 At any clock, the ignored pairs included. On a ready table the call returns. -/
 
@@ -37,15 +37,15 @@ inductive NeighbourLearned (l : lm.State) (now : U64) (address : U32)
   | locked {i : Usize} {row : Neighbour} (ordinary : Link.arp_group4 lm.mem l address = ok false)
       (at_ : l.neighbours.val[i.val]? = some row) (resolved : row.kept = .Resolved)
       (named : row.address = address) (live : now.val < row.until.val)
-      (locks : learnLocks .No row mac now = true) : NeighbourLearned l now address mac l
+      (locks : mergeLocks .No row mac now = true) : NeighbourLearned l now address mac l
   /-- A live row takes the new address and a new expiry. -/
   | merged {i : Usize} {row : Neighbour} {out : lm.State}
       (ordinary : Link.arp_group4 lm.mem l address = ok false)
       (at_ : l.neighbours.val[i.val]? = some row) (resolved : row.kept = .Resolved)
       (named : row.address = address) (live : now.val < row.until.val)
-      (unlocked : learnLocks .No row mac now = false)
+      (unlocked : mergeLocks .No row mac now = false)
       (written : NeighbourWritten l i
-        { row with link := mac, «until» := learnUntil now l.keep_ms, updated := now } out) :
+        { row with link := mac, «until» := mergeUntil now l.keep_ms, updated := now } out) :
       NeighbourLearned l now address mac out
   /-- No row has the address and none may be given up: ignored, and the hold on the address ends. -/
   | full {out : lm.State} (ordinary : Link.arp_group4 lm.mem l address = ok false)
@@ -58,7 +58,7 @@ inductive NeighbourLearned (l : lm.State) (now : U64) (address : U32)
       (at_ : l₁.neighbours.val[i.val]? = some row) (kept : row.kept ≠ .Empty)
       (named : row.address = address) (stale : ¬ (row.kept = .Resolved ∧ now.val < row.until.val))
       (written : NeighbourWritten l₁ i
-        (learnedRow row address mac (learnUntil now l.keep_ms) now row.asked row.origin) out) :
+        (mergedRow row address mac (mergeUntil now l.keep_ms) now row.asked row.origin) out) :
       NeighbourLearned l now address mac out
   /-- A new address takes the place `place_to_teach` answers once the hold is over. -/
   | added {i : Usize} {row : Neighbour} {l₁ out : lm.State} (ordinary : Link.arp_group4 lm.mem l address = ok false)
@@ -67,7 +67,7 @@ inductive NeighbourLearned (l : lm.State) (now : U64) (address : U32)
       (at_ : l₁.neighbours.val[i.val]? = some row)
       (chosen : Link.place_to_teach lm.mem l₁ now = ok i)
       (written : NeighbourWritten l₁ i
-        (learnedRow row address mac (learnUntil now l.keep_ms) now .Never .Peer) out) :
+        (mergedRow row address mac (mergeUntil now l.keep_ms) now .Never .Peer) out) :
       NeighbourLearned l now address mac out
 
 /-- A native teaching keeps the request time of the same address, or starts a fresh row. -/
@@ -114,10 +114,10 @@ private theorem table_tail {l : lm.State} (ready : LinkCoherent l ∧ Distinct l
   ready.1.tail_empty j low (by rw [table_len]; exact high) n
     (by rw [slice_getElem_eq_array]; exact at_)
 
-/-- `Link.learn` in the form the public call makes it, at any clock, is one of the outcomes. -/
+/-- `Link.merge` in the form the public call makes it, at any clock, is one of the outcomes. -/
 theorem neighbourLearned_of_run {l out : lm.State} {now : U64} {address : U32}
     {mac : Std.Array U8 6#usize} {merged : Bool} (ready : LinkCoherent l ∧ Distinct l)
-    (ran : Link.learn lm.mem l address mac now .Yes .No = ok (merged, out)) :
+    (ran : Link.merge lm.mem l address mac now .Yes .No = ok (merged, out)) :
     NeighbourLearned l now address mac out := by
   obtain ⟨found, foundAt⟩ := neighbour_place ready address
   have tail := table_tail ready
@@ -146,7 +146,7 @@ theorem neighbourLearned_of_run {l out : lm.State} {now : U64} {address : U32}
     intro n member
     obtain ⟨j, inside, rfl⟩ := List.getElem_of_mem member
     exact foundAt.none_before j (by rw [none_, nb_slice_len]; exact inside) _ (List.getElem?_eq_getElem inside)
-  cases (learn_effect lm.mem l address mac now .Yes .No merged out).mp ran with
+  cases (merge_effect lm.mem l address mac now .Yes .No merged out).mp ran with
   | group isGroup => exact .group isGroup
   | refused _ _ _ _ refuse => cases refuse
   | @locked _ i _ row ordinary len place held asRef look lock =>
@@ -226,14 +226,14 @@ private theorem remember_returns (l : lm.State) (i : Usize) (low : i.val < l.nei
       (by simp [Slice.length, nb_slice_val]; exact low))
   exact ⟨_, (remember_neighbour_effect lm.mem l _ i).mpr (.ok (mem_nb_ref l.neighbours) read)⟩
 
-/-- `Link.learn` returns at every ready table. -/
+/-- `Link.merge` returns at every ready table. -/
 theorem neighbour_learn_returns {l : lm.State} (ready : LinkCoherent l ∧ Distinct l) (now : U64)
     (address : U32) (mac : Std.Array U8 6#usize) :
-    ∃ merged out, Link.learn lm.mem l address mac now .Yes .No = ok (merged, out) := by
+    ∃ merged out, Link.merge lm.mem l address mac now .Yes .No = ok (merged, out) := by
   obtain ⟨isGroup, group, _⟩ := LinkStationSend.ok_of_spec
     (LinkStationSend.arp_group4_spec lm.mem l l.ipv4_broadcasts.to_slice rfl address)
   cases isGroup with
-  | true => exact ⟨_, _, (learn_effect lm.mem l address mac now .Yes .No _ _).mpr (.group group)⟩
+  | true => exact ⟨_, _, (merge_effect lm.mem l address mac now .Yes .No _ _).mpr (.group group)⟩
   | false =>
   obtain ⟨found, foundAt⟩ := neighbour_place ready address
   have len := neighbours_len_eq l
@@ -242,8 +242,8 @@ theorem neighbour_learn_returns {l : lm.State} (ready : LinkCoherent l ∧ Disti
   obtain ⟨l₁, forget, forgotten⟩ := forget_failure_spec l address
   have length₁ : l₁.neighbours.to_slice.length = l.neighbours.val.length := (table_len l₁).trans forgotten.size
   have write : ∀ (at1 : Usize) (before : When × Origin), at1.val < l.neighbours.val.length →
-      LearnBefore lm.mem l₁ found l.neighbours.to_slice.len before → LearnPlace lm.mem l₁ address now .Yes found l.neighbours.to_slice.len at1 →
-      isHeld = false → ∃ merged out, Link.learn lm.mem l address mac now .Yes .No = ok (merged, out) := by
+      MergeBefore lm.mem l₁ found l.neighbours.to_slice.len before → MergePlace lm.mem l₁ address now .Yes found l.neighbours.to_slice.len at1 →
+      isHeld = false → ∃ merged out, Link.merge lm.mem l address mac now .Yes .No = ok (merged, out) := by
     rintro at1 before low kept taken rfl
     obtain ⟨used, next, _⟩ := LinkStationSend.ok_of_spec
       (Usize.add_spec (x := at1) (y := 1#usize) (by scalar_tac))
@@ -251,10 +251,10 @@ theorem neighbour_learn_returns {l : lm.State} (ready : LinkCoherent l ∧ Disti
       (Slice.index_mut_usize_spec l₁.neighbours.to_slice at1 (by rw [length₁]; exact low))
     obtain ⟨out, remember⟩ := remember_returns
       { l₁ with neighbours := l₁.neighbours.back
-                 (put (learnedRow n address mac (learnUntil now l.keep_ms) now before.1 before.2))
+                 (put (mergedRow n address mac (mergeUntil now l.keep_ms) now before.1 before.2))
                 neighbours_used := grownUsed l₁.neighbours_used used } at1
       (by rw [(nb_index_mut_bounds _ _ _ _ index).2.2, List.length_set, forgotten.size]; exact low)
-    exact ⟨_, out, (learn_effect lm.mem l address mac now .Yes .No _ _).mpr
+    exact ⟨_, out, (merge_effect lm.mem l address mac now .Yes .No _ _).mpr
       (.added group len foundAt.run held nofun forget kept taken
         (fun eq => by subst eq; simp at low) next (by rw [mem_nb_mut]) index remember)⟩
   by_cases low : found.val < l.neighbours.val.length
@@ -267,18 +267,18 @@ theorem neighbour_learn_returns {l : lm.State} (ready : LinkCoherent l ∧ Disti
     | true =>
       obtain ⟨row, look, _⟩ := LinkStationSend.ok_of_spec
         (Slice.index_usize_spec l.neighbours.to_slice found (by rw [length]; exact low))
-      cases lock : learnLocks .No row mac now with
+      cases lock : mergeLocks .No row mac now with
       | true =>
-        exact ⟨_, _, (learn_effect lm.mem l address mac now .Yes .No _ _).mpr
+        exact ⟨_, _, (merge_effect lm.mem l address mac now .Yes .No _ _).mpr
           (.locked group len foundAt.run held (mem_nb_ref l.neighbours) look lock)⟩
       | false =>
         obtain ⟨⟨n, put⟩, index, _⟩ := LinkStationSend.ok_of_spec
           (Slice.index_mut_usize_spec l.neighbours.to_slice found (by rw [length]; exact low))
         obtain ⟨out, remember⟩ := remember_returns
           { l with neighbours := l.neighbours.back (put
-            { n with link := mac, «until» := learnUntil now l.keep_ms, updated := now }) } found
+            { n with link := mac, «until» := mergeUntil now l.keep_ms, updated := now }) } found
           (by rw [(nb_index_mut_bounds _ _ _ _ index).2.2, List.length_set]; exact low)
-        exact ⟨_, out, (learn_effect lm.mem l address mac now .Yes .No _ _).mpr
+        exact ⟨_, out, (merge_effect lm.mem l address mac now .Yes .No _ _).mpr
           (.merged group len foundAt.run held (mem_nb_ref l.neighbours) look lock (mem_nb_mut l.neighbours) index remember)⟩
   · obtain rfl : found = l.neighbours.to_slice.len := UScalar.eq_of_val_eq (by
       have := foundAt.idx_le
@@ -289,7 +289,7 @@ theorem neighbour_learn_returns {l : lm.State} (ready : LinkCoherent l ∧ Disti
       rw [held_eq_spec, List.getElem?_eq_none (by simp)] at held
       exact (Library.ok_inj held).symm
     obtain ⟨given, place⟩ := place_to_teach_spec l₁ now
-    have taken : LearnPlace lm.mem l₁ address now .Yes l.neighbours.to_slice.len l.neighbours.to_slice.len given := .taught rfl rfl place.run
+    have taken : MergePlace lm.mem l₁ address now .Yes l.neighbours.to_slice.len l.neighbours.to_slice.len given := .taught rfl rfl place.run
     by_cases room : given.val < l.neighbours.val.length
     · exact write given _ room (.none past) taken rfl
     · obtain rfl : given = l.neighbours.to_slice.len := UScalar.eq_of_val_eq (by
@@ -297,7 +297,7 @@ theorem neighbour_learn_returns {l : lm.State} (ready : LinkCoherent l ∧ Disti
         rw [forgotten.size] at this
         rw [nb_slice_len]
         omega)
-      exact ⟨_, _, (learn_effect lm.mem l address mac now .Yes .No _ _).mpr
+      exact ⟨_, _, (merge_effect lm.mem l address mac now .Yes .No _ _).mpr
         (.full group len foundAt.run held nofun forget (.none past) taken)⟩
 
 /-- Every outcome changes the ARP table, its used prefix, its hint and when its next work is due alone. -/

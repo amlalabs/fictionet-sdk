@@ -6,7 +6,7 @@ import LinkLayer.Lemmas.Arp.Table
 
 `ToldRows told s`: each row in date at the time of the link is of an address that is no group and no
 broadcast, and `told` has its pair. Each step of the ARP table keeps it; the ones that take a new
-pair, `Link::learn` and `Link::arp`, keep it when `told` has that pair. -/
+pair, `Link::merge` and `Link::arp`, keep it when `told` has that pair. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkEffect LinkLayerState LinkLearn
@@ -74,9 +74,9 @@ theorem ToldRows.forgotten {address : U32} (h : ToldRows told a) (forgotten : Fa
 theorem ToldRows.learn {address : U32} {mac : Std.Array U8 6#usize} {now : U64} {insert : Insert}
     {announced : Announced} {merged : Bool} (h : ToldRows told a) (ready : LinkCoherent a ∧ Distinct a)
     (named : (address.val, mac.val) ∈ told)
-    (ran : Link.learn lm.mem a address mac now insert announced = ok (merged, b)) : ToldRows told b := by
-  have parts := learn_clockParts ran
-  cases (learn_effect lm.mem a address mac now insert announced merged b).mp ran with
+    (ran : Link.merge lm.mem a address mac now insert announced = ok (merged, b)) : ToldRows told b := by
+  have parts := merge_clockParts ran
+  cases (merge_effect lm.mem a address mac now insert announced merged b).mp ran with
   | group _ | refused _ _ _ _ _ | locked _ _ _ _ _ _ _ => exact h
   | full _ _ _ _ _ forget _ _ => exact h.forgotten (.of_run forget)
   | @merged _ i _ _ _ _ n put _ ordinary _ place held _ _ _ asMut write remember =>
@@ -87,7 +87,7 @@ theorem ToldRows.learn {address : U32} {mac : Std.Array U8 6#usize} {now : U64} 
     obtain rfl := Library.ok_inj (post.run.symm.trans place)
     obtain ⟨m, there, _, is⟩ := post.found inside
     obtain rfl := Option.some.inj (there.symm.trans here)
-    refine h.written (row := { m with link := mac, «until» := learnUntil now a.keep_ms, updated := now }) parts
+    refine h.written (row := { m with link := mac, «until» := mergeUntil now a.keep_ms, updated := now }) parts
       (by rw [remember_rows remember]; exact wrote _) fun _ => ?_
     exact ⟨is ▸ not_group ordinary, is ▸ named⟩
   | @added count i at1 used1 before rows back n put s₁ _ ordinary _ _ _ _ forget _ _ _ _ asMut write remember =>
@@ -97,7 +97,7 @@ theorem ToldRows.learn {address : U32} {mac : Std.Array U8 6#usize} {now : U64} 
     have forgotten := FailureForgotten.of_run forget
     have lists : broadcastParts s₁ = broadcastParts a := by rw [forgotten.rest]; rfl
     have base : clockParts b = clockParts s₁ := parts.trans (by rw [forgotten.rest]; rfl)
-    exact (h.forgotten forgotten).written (row := learnedRow n address mac (learnUntil now a.keep_ms) now before.1 before.2)
+    exact (h.forgotten forgotten).written (row := mergedRow n address mac (mergeUntil now a.keep_ms) now before.1 before.2)
       base (by rw [remember_rows remember]; exact wrote _) fun _ => ⟨mt (group_same lists _).mp (not_group ordinary), named⟩
 
 theorem ToldRows.resolve4 {now : U64} {address : U32} (h : ToldRows told a)

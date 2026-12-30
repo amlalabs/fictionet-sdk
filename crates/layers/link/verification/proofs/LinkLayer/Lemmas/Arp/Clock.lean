@@ -52,10 +52,10 @@ private theorem remember_clockParts {i : Usize} (ran : Link.remember_neighbour l
   cases (remember_neighbour_effect lm.mem a b i).mp ran
   rfl
 
-theorem learn_clockParts {address : U32} {mac : Std.Array U8 6#usize} {now : U64} {insert : Insert}
+theorem merge_clockParts {address : U32} {mac : Std.Array U8 6#usize} {now : U64} {insert : Insert}
     {announced : Announced} {merged : Bool}
-    (ran : Link.learn lm.mem a address mac now insert announced = ok (merged, b)) : clockParts b = clockParts a := by
-  cases (learn_effect lm.mem a address mac now insert announced merged b).mp ran with
+    (ran : Link.merge lm.mem a address mac now insert announced = ok (merged, b)) : clockParts b = clockParts a := by
+  cases (merge_effect lm.mem a address mac now insert announced merged b).mp ran with
   | group _ | refused _ _ _ _ _ | locked _ _ _ _ _ _ _ => rfl
   | full _ _ _ _ _ forget _ _ => rw [((forget_failure_effect lm.mem _ _ _).mp forget).frame]; rfl
   | merged _ _ _ _ _ _ _ _ _ remember => exact (remember_clockParts remember :)
@@ -81,12 +81,12 @@ theorem arp_clockParts {now : U64} {p : Slice U8} (ran : Link.arp lm.mem a now p
   cases (arp_effect lm.mem a now p b).mp ran with
   | undecoded _ | refused _ _ _ _ | unaddressed _ _ _ _ _ | badSender _ _ | groupSender _ _ _ _ _
   | groupTarget _ _ _ _ _ _ => rfl
-  | elsewhere _ _ _ _ _ _ merge _ => exact learn_clockParts merge
+  | elsewhere _ _ _ _ _ _ merge _ => exact merge_clockParts merge
   | @toUs _ _ _ _ _ _ _ s1 s2 _ _ _ _ _ _ _ merge _ add answer =>
     have second : clockParts s2 = clockParts a := by
       cases add with
-      | merged => exact learn_clockParts merge
-      | added more => exact (learn_clockParts more).trans (learn_clockParts merge)
+      | merged => exact merge_clockParts merge
+      | added more => exact (merge_clockParts more).trans (merge_clockParts merge)
     cases answer with
     | other _ _ => exact second
     | request _ owe => exact (clockParts_kept (owe_keeps_parts lm.mem owe)).trans second

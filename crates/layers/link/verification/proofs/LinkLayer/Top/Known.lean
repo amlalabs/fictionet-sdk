@@ -26,6 +26,7 @@ theorem LinkCalled.now_known {config : memory.Config} {defers : Prop} {s s' : lm
     Link.lookup lm.mem s' address t = ok (some mac) := by
   obtain ⟨_, _, returned, learned⟩ := called.learned t address mac
   cases Library.ok_inj (returned.symm.trans ran)
+  rw [Machines.callNow_of_lt late] at learned
   have dead : ∀ n ∈ LinkLearn.rows s, n.address = address → ¬ LinkLearn.Live n t := by
     intro n member named live
     obtain ⟨found, read, all⟩ := LinkLayerArp.lookup_table called.ready.2.1 address t

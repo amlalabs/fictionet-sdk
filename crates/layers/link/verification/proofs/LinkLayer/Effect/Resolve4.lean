@@ -1,7 +1,7 @@
 import LinkLayer.Effect.Pending
 import LinkLayer.Effect.WhenReadyAt
 import LinkLayer.Effect.Emptied
-import LinkLayer.Effect.Learn
+import LinkLayer.Effect.Merge
 import Library
 
 /-! # `Link::resolve4`, the one place proofs read it

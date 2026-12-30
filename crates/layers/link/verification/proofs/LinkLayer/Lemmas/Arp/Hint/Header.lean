@@ -1,6 +1,6 @@
 import LinkLayer.Effect.HeaderFrame
 import LinkLayer.Lemmas.StationSend.DestinationSlot
-import LinkLayer.Lemmas.Arp.Hint.Learn
+import LinkLayer.Lemmas.Arp.Hint.Merge
 
 /-! # Link preparation reads back the same answer after warming the hint -/
 

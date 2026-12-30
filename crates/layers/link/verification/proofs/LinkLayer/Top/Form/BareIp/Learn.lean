@@ -1,4 +1,5 @@
 import LinkLayer.Effect.Learn
+import LinkLayer.Effect.Merge
 import LinkLayer.Lemmas.Arp.ForgetFailure
 import LinkLayer.Lemmas.PlacesKeeper
 import LinkLayer.Top.Form.BareIp.Rel
@@ -33,7 +34,7 @@ theorem idle_after_learn {s out : lm.State} {address : U32} {mac : Std.Array U8 
     (used : s.neighbours_used.val ≤ s.neighbours.val.length)
     (ran : Link.learn lm.mem s address mac now insert announced = ok (merged, out)) :
     RowsIdle out ∧ out.neighbours_used.val ≤ out.neighbours.val.length := by
-  cases (learn_effect lm.mem s address mac now insert announced merged out).mp ran with
+  cases (merge_effect lm.mem _ _ _ _ _ _ _ _).mp (merge_of_learn ran) with
   | group | refused | locked => exact ⟨idle, used⟩
   | full _ _ _ _ _ forget _ _ =>
     have forgotten := FailureForgotten.of_run forget
@@ -63,7 +64,7 @@ theorem idle_after_learn {s out : lm.State} {address : U32} {mac : Std.Array U8 
       rw [put] at member
       rcases List.mem_or_eq_of_mem_set member with old | rfl
       · exact idle₁ n old
-      · refine ⟨by simp [learnedRow], rfl, ?_⟩
+      · refine ⟨by simp [mergedRow], rfl, ?_⟩
         cases kept with
         | none => rfl
         | own _ asRef read =>
@@ -89,7 +90,7 @@ private theorem arp_due_after_learn {s out : lm.State} {address : U32} {mac : St
     | ran _ _ next =>
       cases Result.ok_injective ((next_arp_idle (s := { s with neighbours := _ }) left).symm.trans next)
       exact ite_eq_right (Nat.not_lt.mpr (by rw [u64_max_val]; scalar_tac))
-  cases (learn_effect lm.mem s address mac now insert announced merged out).mp ran with
+  cases (merge_effect lm.mem _ _ _ _ _ _ _ _).mp (merge_of_learn ran) with
   | full _ _ _ _ _ forget _ _ => exact forgets forget
   | merged _ _ _ _ _ _ _ _ _ remember => rw [((remember_neighbour_effect lm.mem _ _ _).mp remember).frame]
   | added _ _ _ _ _ forget _ _ _ _ _ _ remember =>
@@ -101,7 +102,7 @@ private theorem arp_due_after_learn {s out : lm.State} {address : U32} {mac : St
 theorem learn_same_but_neighbours {s out : lm.State} {address : U32} {mac : Std.Array U8 6#usize} {now : U64}
     {insert : Insert} {announced : Announced} {merged : Bool} (idle : RowsIdle s)
     (ran : Link.learn lm.mem s address mac now insert announced = ok (merged, out)) : SameButNeighbours s out := by
-  have frame := ((learn_effect lm.mem _ _ _ _ _ _ _ _).mp ran).frame
+  have frame := ((merge_effect lm.mem _ _ _ _ _ _ _ _).mp (merge_of_learn ran)).frame
   rwa [arp_due_after_learn idle ran] at frame
 
 /-- The relation goes on with the same history. The two links differ in the ARP table alone. -/

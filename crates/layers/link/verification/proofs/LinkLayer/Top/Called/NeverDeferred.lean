@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Learn
 import LinkLayer.Effect.MarkKept.EveryCall
 import LinkLayer.Effect.New
 import LinkLayer.Effect.Unblocked
@@ -33,7 +34,7 @@ theorem LinkCalled.never_deferred {config : fictionet_layer_link.memory.Config} 
   | wrap _ ran ih => exact (wrap_mark _ ran).trans ih
   | send_to _ ran ih => exact (send_to_mark _ ran).trans ih
   | wrap_resolved _ ran ih => exact (wrap_resolved_mark _ ran).trans ih
-  | learn _ ran ih => exact (learn_mark _ ran).trans ih
+  | learn _ ran ih => exact (merge_mark _ (merge_of_learn ran)).trans ih
   | call _ ran ih => exact (call_mark _ ran).trans ih
   | address4 _ ran ih => exact (address4_mark _ ran).trans ih
   | request _ ran ih => exact (request_mark _ ran).trans ih

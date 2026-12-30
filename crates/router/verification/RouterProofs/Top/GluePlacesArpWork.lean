@@ -4,7 +4,7 @@ import RouterProofs.Top.GluePollWork
 import FictionetLayerLinkCounted.Link_resolve4
 import FictionetLayerLinkCounted.Link_arp_frame
 import FictionetLayerLinkCounted.Link_arp
-import FictionetLayerLinkCounted.Link_learn
+import FictionetLayerLinkCounted.Link_merge
 import FictionetLayerLinkCounted.Link_ours_loop
 import FictionetLayerLinkCounted.Link_owe
 import FictionetLayerLinkCounted.Link_arp_group4
@@ -431,13 +431,13 @@ private theorem places_place_to_add_work (self : PLink) (addr : U32) (now : U64)
     · exact (fictionet_layer_link.Counted.Link.neighbours_len.bounded Effect.Places.placesMem self).mono (by omega)
     · exact (places_place_for_work self now Origin.Peer).mono (by omega)
 
-private theorem places_learn_work (self : PLink) (addr : U32) (mac : Array U8 6#usize)
+private theorem places_merge_work (self : PLink) (addr : U32) (mac : Array U8 6#usize)
     (now : U64) (ins : Insert) (ann : Announced) (hinv : PlacesLinkInv self)
     (hins : ins ≠ Insert.Yes) :
-    Bounded (fictionet_layer_link.Counted.Link.learn Effect.Places.placesMem self addr mac now ins ann) 300 := by
+    Bounded (fictionet_layer_link.Counted.Link.merge Effect.Places.placesMem self addr mac now ins ann) 300 := by
   have hmisc : fictionet_layer_link.Counted.Link.neighbours_len.cost +
       fictionet_layer_link.Counted.Link.held.cost ≤ 12 := by cost_norm; omega
-  unfold fictionet_layer_link.Counted.Link.learn
+  unfold fictionet_layer_link.Counted.Link.merge
   refine Bounded.bind_tick_sub ?_ (by omega)
   refine Bounded.bind_sub (places_arp_group4_work self addr hinv.broadcasts_len_le) (fun _ _ _ => ?_) (by omega)
   bound_ite; · exact Bounded.pure_le _ _
@@ -532,12 +532,12 @@ private theorem places_arp_work (self : PLink) (now : U64) (p : Slice U8) (hinv 
     bound_ite; · exact Bounded.pure_le _ _
     refine Bounded.bind_sub (K₁ := 0) (Bounded.ite_same (fun _ => Bounded.pure_le _ 0)
       (fun _ => Bounded.pure_le _ 0)) (fun ann _ _ => ?_) (by omega)
-    refine Bounded.bind_sub (places_learn_work self sender sl now Insert.No ann hinv (by intro h; cases h)) (fun p1 c1 h1 => ?_) (by omega)
+    refine Bounded.bind_sub (places_merge_work self sender sl now Insert.No ann hinv (by intro h; cases h)) (fun p1 c1 h1 => ?_) (by omega)
     rcases p1 with ⟨merged, s1⟩; dsimp only
     have hs1inv : PlacesLinkInv s1 := by
-      have hn := (fictionet_layer_link.Counted.Link.learn.erase Effect.Places.placesMem
+      have hn := (fictionet_layer_link.Counted.Link.merge.erase Effect.Places.placesMem
         self sender sl now Insert.No ann (merged, s1)).mpr ⟨c1, h1⟩
-      cases (LinkEffect.learn_effect Effect.Places.placesMem ..).mp hn with
+      cases (LinkEffect.merge_effect Effect.Places.placesMem ..).mp hn with
       | group | locked | refused => exact hinv
       | full _ _ _ _ add | added _ _ _ _ add => exact absurd rfl add
       | merged _ _ _ _ _ _ _ _ _ remember =>
@@ -547,7 +547,7 @@ private theorem places_arp_work (self : PLink) (now : U64) (p : Slice U8) (hinv 
     bound_ite
     · refine Bounded.bind_sub (K₁ := 300) (Bounded.ite_same
         (fun _ => Bounded.pure_le _ _)
-        (fun _ => Bounded.bind (K₂ := 0) (places_learn_work s1 sender sl now Insert.Peer ann hs1inv (by intro h; cases h))
+        (fun _ => Bounded.bind (K₂ := 0) (places_merge_work s1 sender sl now Insert.Peer ann hs1inv (by intro h; cases h))
           fun p2 => by rcases p2 with ⟨_, _⟩; exact Bounded.pure _))
         (fun _ _ _ => ?_) (by omega)
       refine Bounded.bind_sub (fictionet_pz.Counted.byteorder.U16.get.bounded dec.header.operation)
