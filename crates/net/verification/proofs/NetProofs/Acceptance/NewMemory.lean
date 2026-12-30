@@ -74,9 +74,10 @@ section 5). -/
 def dataFor (limits : NetLimits) : Nat :=
   (max (max limits.packet_bytes.val 576 - 20) (if 1280 ≤ limits.packet_bytes.val then 1500 - 40 else 0) + 7) / 8 * 8
 
-/-- The octets for four datagrams at once. Each has a head of 128 octets, its data, and a bit for each eight octets of
-data. -/
-def reassemblyFor (limits : NetLimits) : Nat := 4 * (128 + dataFor limits + dataFor limits / 8)
+/-- The octets for four datagrams that are put together at once (`reasm.SLOTS`), and as many again as one of them has for a
+packet that the host sends to an address of its own: it does not go to the device, so the host writes it here and takes it in
+from here, while the four may be in use. Each has a head of 128 octets, its data, and a bit for each eight octets of data. -/
+def reassemblyFor (limits : NetLimits) : Nat := 5 * (128 + dataFor limits + dataFor limits / 8)
 
 /-- The octets of the ICMP messages: each of them can be the Echo Reply to the longest datagram, with the IPv6 header. -/
 def messageBytesFor (limits : NetLimits) : Nat := limits.icmp_messages.val * (dataFor limits + 40)
