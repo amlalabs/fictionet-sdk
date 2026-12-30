@@ -172,6 +172,23 @@ fn text_beside_an_ack_put_off_is_timed_from_the_next_millisecond() {
     assert_eq!(p.end.wake(), NOW + 1 + 1000);
 }
 
+/// Text waited for the next millisecond, and in that one and those after it the
+/// layer below puts it off. The host does not ask to be called in every one of
+/// them: the retransmission timer runs for the text, from the first time it was
+/// put off (RFC 6298 section 5.1).
+#[test]
+fn text_put_off_after_its_wait_asks_for_the_retransmission_timer() {
+    let (mut p, _) = spent_but(0);
+    p.end.send(&[7; 50]);
+    p.hears_nothing(NOW);
+    for late in 1..5 {
+        p.end.puts_off(NOW + late);
+        assert_eq!(p.end.wake(), NOW + 1 + 1000, "put off {late} ms later");
+    }
+    p.end.unblocks();
+    assert_eq!(p.hears_one(NOW + 5).text, 50);
+}
+
 /// Text waits for the next millisecond, and STATUS comes at a later one. The
 /// device then takes nothing, and the time given is an earlier one. The host's
 /// clock doesn't go back: the text may go, and its retransmission timer runs
