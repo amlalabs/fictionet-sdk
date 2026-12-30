@@ -12,7 +12,7 @@ Dns.Spec.ProtoSpec 112870267271399024
 Dns.Spec.Satisfiable 17306409395897077189
 DnsEngine.Effect.Names.NameBytes 8861951970449376592
 DnsEngine.Inv.Responder.Run 11476553919079921320
-DnsEngine.Top.Loaded.Answer 9711970548537457440
+DnsEngine.Top.Loaded.Answer 7125664920662098290
 DnsEngine.Top.Loaded.Calls 1416007948118719585
 -/
 #guard_msgs in
