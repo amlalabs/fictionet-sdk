@@ -34,6 +34,23 @@ Kinds:
   preserving full `ANY` answers over TCP.
 - **Goes away:** no.
 
+## NOTIMP comes before what an unknown OPCODE's message holds
+
+- **Does:** a message with an OPCODE other than QUERY gets NOTIMP, also when
+  what follows its header would be two OPT records in a query. A QUERY with
+  two OPT records gets FORMERR.
+- **RFC 6891 section 6.1.1:** "If a query message with more than one OPT RR is
+  received, a FORMERR (RCODE=1) MUST be returned."
+- **RFC 8906 section 3.1.4:** "NOTIMP is the expected rcode to an unknown or
+  unimplemented opcode", and "there is no requirement that anything other than
+  the DNS header match".
+- **Kind:** Reads (with an OPCODE the server does not know, it cannot know that
+  the rest of the message holds OPT records; the spec's `UndecodedReply` and
+  the implementation share this reading).
+- **Why:** NOTIMP tells the sender what is wrong. NSD answers so too; BIND and
+  Knot read the records first and answer FORMERR.
+- **Goes away:** no.
+
 ## The CD bit is copied into an authoritative response
 
 - **Does:** every response has the CD bit of its query, authoritative ones too.
