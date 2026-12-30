@@ -19,13 +19,22 @@ Kinds:
 
 - **Does:** when a `QTYPE = ANY` query arrives over UDP and reaches a terminal
   in-zone name or wildcard that owns records, the responder returns one
-  complete RRset (the first held at that name) rather than every RRset owned by
-  the name. Over TCP it still returns every RRset.
+  complete RRset rather than every RRset owned by the name. It is the first
+  held at that name. When a reply with it would have more records than a reply
+  may have, counting the records that the rules require beside it, the
+  responder tries the name's RRsets from the lowest TYPE up and returns the
+  first that fits. When it has tried every TYPE that it holds and found no room,
+  the reply is SERVFAIL. Over TCP it still returns every RRset.
 - **RFC 8482 section 4.1 and section 4.4:** RFC 1034 section 4.3.2 step 3a
   copies every RR matching `QTYPE`. RFC 8482 section 4.1 explicitly allows a
   responder to answer `QTYPE = ANY` with a subset of at least one RRset
   (matching BIND's `minimal-any`), and RFC 8482 section 4.4 allows responders
-  to behave differently over TCP by returning the full set.
+  to behave differently over TCP by returning the full set. Section 4.1 also
+  says: "Where multiple RRsets exist, the responder SHOULD choose a small
+  subset of those available to reduce the amplification potential of the
+  response." One RRset is a small subset, but the responder does not look for
+  the smallest one. BIND's `minimal-any` does not either: it returns the first
+  RRset that it finds.
 - **Kind:** Chooses (RFC 8482 updates `QTYPE = ANY` handling to permit minimal
   responses; the spec parameterizes `ZoneAnswerComplete` and
   `ZoneWildcardRules` with `minimalAny`, enabled only over UDP when
