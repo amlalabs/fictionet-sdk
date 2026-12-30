@@ -41,26 +41,27 @@ structure BodyStarted (s next : Engine) (number : U64) (wait : Bool) : Prop wher
   config : next.config = s.config
   stamp : next.last_activity = s.last_activity
   body : ∃ w, next.write = .Body w ∧ w.number = number ∧
-    (wait = true → w.waiting = U64.checked_add s.now s.config.continue_wait)
+    (w.waiting = if wait then U64.checked_add s.now s.config.continue_wait else none)
 
 theorem begin_wait {number kind wait expects}
     (run : rules.Http1.start_request_body aR aM cB hH kK cC s number kind wait expects = ok next) :
     BodyStarted s next number wait := by
   cases (start_request_body_iff aR aM cB hH kK cC _ _ _ _ _ _).mp run with
-  | wait _ _ later w fields eq =>
+  | wait yes _ later w fields eq =>
     subst next
     refine { config := rfl, stamp := rfl, body := ?_ }
-    exact ⟨w, rfl, fields.number_eq, fun _ =>
-      fields.waiting_eq.trans (Result.ok_injective later).symm⟩
+    exact ⟨w, rfl, fields.number_eq, by
+      rw [yes]
+      exact fields.waiting_eq.trans (Result.ok_injective later).symm⟩
   | noWait off w fields eq =>
     subst next
     refine { config := rfl, stamp := rfl, body := ?_ }
-    exact ⟨w, rfl, fields.number_eq, by simp [off]⟩
+    exact ⟨w, rfl, fields.number_eq, by rw [off]; exact fields.waiting_eq⟩
 
 private def Sent (s next : Engine) (wait : Bool) : Prop :=
   s.write = .Ready → ∀ w, next.write = .Body w →
     next.config = s.config ∧ next.last_activity = s.now ∧
-    (wait = true → w.waiting = U64.checked_add s.now s.config.continue_wait)
+    (w.waiting = if wait then U64.checked_add s.now s.config.continue_wait else none)
 
 private theorem request_sent {head line room kind wait ctx done}
     (run : rules.Http1.client_request aR aM cB hH kK cC s head line room kind wait ctx =
@@ -92,7 +93,7 @@ theorem request_clock {head context method target version room kind wait now w}
       (.Request head context method target version room kind wait) = ok (.Ok (), next))
     (body : next.write = .Body w) :
     next.config = s.config ∧ next.last_activity = max s.now now ∧
-      (wait = true → w.waiting = U64.checked_add (max s.now now) s.config.continue_wait) := by
+      (w.waiting = if wait then U64.checked_add (max s.now now) s.config.continue_wait else none) := by
   unfold Http1.take_above at run
   obtain ⟨space, _, run⟩ := bind_eq_ok.mp run
   cases space

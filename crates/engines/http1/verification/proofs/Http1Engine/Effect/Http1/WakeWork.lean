@@ -38,8 +38,10 @@ private theorem wake_row (r : connection.Rules PENDING) :
 
 variable (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
 
-theorem wake_idle :
-    ∃ idle, rules.Http1.idle_deadline aR aM cB hH kK cC s = ok idle := by
+theorem wake_idle_origin :
+    ∃ idle, rules.Http1.idle_deadline aR aM cB hH kK cC s = ok idle ∧
+      (idle = none ∨ ∃ duration, s.config.idle_timeout = some duration ∧
+        idle = U64.checked_add s.last_activity duration) := by
   have stops : ∃ n, rules.Http1.stop_writes aR aM cB hH kK cC s = ok n := by
     cases write : s.write <;> cases peer : s.connection.peer_ended <;>
       simp [rules.Http1.stop_writes, write, peer]
@@ -48,7 +50,16 @@ theorem wake_idle :
   obtain ⟨_, oldest⟩ := (wake_row s.rules).1
   simp only [rules.Http1.idle_deadline, count, space, rules_may_close_eq,
     bind_ok, oldest, rules.later]
-  repeat' first | exact ⟨_, rfl⟩ | simp only [bind_ok] | split
+  repeat' first
+    | exact ⟨_, rfl, .inl rfl⟩
+    | exact ⟨_, rfl, .inr ⟨_, by assumption, rfl⟩⟩
+    | simp only [bind_ok]
+    | split
+
+theorem wake_idle :
+    ∃ idle, rules.Http1.idle_deadline aR aM cB hH kK cC s = ok idle := by
+  obtain ⟨_, run, _⟩ := wake_idle_origin aR aM cB hH kK cC s
+  exact ⟨_, run⟩
 
 theorem wake_own_work :
     ∃ work, rules.Http1.own_work aR aM cB hH kK cC s = ok work := by

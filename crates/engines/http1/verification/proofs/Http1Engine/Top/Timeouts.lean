@@ -1,3 +1,4 @@
+import Http1Engine.Effect.Http1.TimeoutHistory
 import Http1Engine.Effect.Http1.TimeoutIdle
 import Http1Engine.Top.Wake
 
@@ -22,13 +23,25 @@ theorem http1_timeout_bounds {s : Http1 B H K C HEAD LINES PENDING USER WIRE}
     s.rules.pending.val + 2 ≤ Usize.max ∧ RetryQueues s :=
   ⟨wake_budget aR aM cB hH kK cC reached, retry_queues_of_reached aR aM cB hH kK cC reached⟩
 
+/-- Every sequence of returned public calls has clock origins at every prefix. -/
+theorem http1_timeout_history {cfg opened turns s} (run : Run driver cfg opened turns s) :
+    ∃ m, History aR cfg opened turns s m := by
+  obtain ⟨m, history, _⟩ := (history_of_run aR aM cB hH kK cC run).2.2
+  exact ⟨m, history⟩
+
 /-- Wake covers each configured interval. A step at or past its end
 runs the corresponding timeout rule, releasing a waiting body first
 if both times have passed. -/
 theorem http1_timeouts : Timeouts driver := by
-  intro cfg last head s trace live budget users writes
-  have held : RetryQueues s := ⟨users, writes⟩
-  obtain ⟨settings, stamp, waiting⟩ := recorded aR aM cB hH kK cC trace
+  intro cfg opened turns s run
+  obtain ⟨safe, capacity, trace⟩ := history_of_run aR aM cB hH kK cC run
+  obtain ⟨m, history, record⟩ := trace
+  refine ⟨m, history, ?_⟩
+  intro live
+  have held := safe.1
+  have pending : s.rules.pending.val ≤ PENDING.val := safe.2.1.2
+  have budget : s.rules.pending.val + 2 ≤ Usize.max := by scalar_tac
+  obtain ⟨settings, _, stamp, waiting⟩ := record
   obtain ⟨wake, ran⟩ := wake_returns aR aM cB hH kK cC s budget
   have covers {due} (deadline : Deadline aR aM cB hH kK cC s due) : WakesBy driver s due := by
     obtain ⟨t, eq, early⟩ := wake_covers aR aM cB hH kK cC ran deadline
@@ -43,7 +56,8 @@ theorem http1_timeouts : Timeouts driver := by
     intro now late below turn
     exact idle_action aR aM cB hH kK cC live below held enabled turn set sum late
   · intro number sent due headSent sum space
-    obtain ⟨w, body, numberEq, wait⟩ := waiting number sent headSent
+    rw [headSent, Alarm] at waiting
+    obtain ⟨w, body, numberEq, wait⟩ := waiting
     have stored : w.waiting = some due := wait.trans (sum_eq sum)
     have room := (regular_room aR aM cB hH kK cC).mpr space
     have ticking : ∃ bodyState, s.write = .Body bodyState ∧ bodyState.waiting = some due ∧

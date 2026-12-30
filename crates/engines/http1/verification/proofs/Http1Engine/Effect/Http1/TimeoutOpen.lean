@@ -50,8 +50,8 @@ theorem open_client {cfg : Config} (time : Time) (knowledge : K) (clock : C)
 
 /-- Starting a nonempty fixed length body installs exactly the requested alarm. -/
 theorem start_length (s : Engine) (number length : U64) (wait : Bool) :
-    ∃ w, (driver).beginBody s number (.Length length) wait true = ok { s with write := .Body w } ∧
+    ∃ w, rules.Http1.start_request_body aR aM cB hH kK cC s number (.Length length) wait true = ok { s with write := .Body w } ∧
       w.waiting = if wait then U64.checked_add s.now s.config.continue_wait else none := by
-  cases wait <;> simp [native, rules.Http1.start_request_body, rules.later]
+  cases wait <;> simp [rules.Http1.start_request_body, rules.later]
 
 end Http1Timeout

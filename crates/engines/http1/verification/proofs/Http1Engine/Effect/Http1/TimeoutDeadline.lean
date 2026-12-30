@@ -1,4 +1,4 @@
-import Http1Engine.Effect.Http1.TimeoutHistory
+import Http1Engine.Effect.Http1.TimeoutQuiet
 import Http1Engine.Effect.Http1.WakeReturns
 import Http1Engine.Effect.Rules.Owed
 

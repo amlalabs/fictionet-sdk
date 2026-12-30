@@ -1,4 +1,7 @@
-import Http1Engine.Effect.Http1.TimeoutRequest
+import Http1Engine.Effect.Http1.WakeReturns
+import Http1Engine.Effect.Http1.TimeoutReceive
+import Http1Engine.Effect.Http1.TimeoutCommand
+import Http1Engine.Top.RetryReached
 import Http1Engine.Effect.Http1.PortIntake
 import Http1Engine.Effect.Http1.RetryRest
 
@@ -22,23 +25,14 @@ local notation "driver" => native (HEAD := HEAD) (LINES := LINES) (PENDING := PE
 
 variable {s next : Http1 B H K C HEAD LINES PENDING USER WIRE}
 
-def Recorded (cfg : Config) (last : Time) (head : Option (U64 × Time)) (s : Engine) : Prop :=
-  s.config = cfg ∧ s.last_activity = last ∧
-  ∀ n sent, head = some (n, sent) → ∃ w, s.write = .Body w ∧ w.number = n ∧
-    w.waiting = U64.checked_add sent cfg.continue_wait
-
-variable {cfg : Config} {last : Time} {head : Option (U64 × Time)}
-
-theorem Recorded.kept (record : Recorded cfg last head s) (frame : Unchanged s next) :
-    Recorded cfg last head next := by
-  rwa [Recorded, frame.1, frame.2.1, frame.2.2]
+variable {cfg : Config} {old : Times}
 
 private theorem unpark (run : rules.Http1.unpark aR aM cB hH kK cC s = ok next) :
-    Unchanged s next := by
-  cases (unpark_iff aR aM cB hH kK cC _ _).mp run <;> subst next <;> exact ⟨rfl, rfl, rfl⟩
+    Unchanged s next ∧ next.now = s.now := by
+  cases (unpark_iff aR aM cB hH kK cC _ _).mp run <;> subst next <;> exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
 
 private theorem drain {ev} (run : Http1.give_above aR aM cB hH kK cC s = ok (ev, next)) :
-    Unchanged s next := by
+    Unchanged s next ∧ next.now = s.now := by
   unfold Http1.give_above at run
   obtain ⟨⟨item, q⟩, _, run⟩ := bind_eq_ok.mp run
   cases item with
@@ -49,72 +43,87 @@ private theorem drain {ev} (run : Http1.give_above aR aM cB hH kK cC s = ok (ev,
     all_goals grind only [Unchanged, → unpark]
 
 private theorem drained {out} (run : Http1.give_below aR aM cB hH kK cC s = ok (out, next)) :
-    next.config = s.config ∧ next.write = s.write ∧
+    next.now = s.now ∧ next.config = s.config ∧ next.write = s.write ∧
       next.last_activity = (match out with
         | some (.Write _) => if s.server then s.now else s.last_activity
         | _ => s.last_activity) := by
   cases (give_down_iff aR aM cB hH kK cC _ _ _).mp run <;> subst next <;> subst out <;>
-    exact ⟨rfl, rfl, rfl⟩
-
-private theorem active {before after : Engine}
-    (run : (driver).activity before = ok after) :
-    after = { before with last_activity := before.now } :=
-  (Result.ok_injective run).symm
+    exact ⟨rfl, rfl, rfl, rfl⟩
 
 open Http1EnginePortIntake
 
-/-- The origins in the history determine the stored clock and the wait.
-No timer field is a condition on a history. -/
-theorem recorded (trace : Since driver cfg last head s) : Recorded cfg last head s := by
-  induction trace with
-  | opened made =>
+private theorem update {a : Call B H} (record : Recorded cfg old s) (safe : WriterSafe s)
+    (ran : Returned driver s a next) :
+    ∃ m, Update aR cfg s next old a m ∧ Recorded cfg m next := by
+  cases a with
+  | above => exact command_update aR aM cB hH kK cC record safe ran
+  | below => exact receive_update aR aM cB hH kK cC record safe ran
+  | step => exact step_update aR aM cB hH kK cC record safe ran
+  | giveAbove =>
+    obtain ⟨frame, clock⟩ := drain aR aM cB hH kK cC ran
+    refine ⟨old, rfl, ?_⟩
+    exact ⟨frame.1.trans record.settings, clock.trans record.clock, frame.2.2.trans record.stamp,
+      frame.2.1.symm ▸ record.alarm⟩
+  | giveBelow item =>
+    obtain ⟨clock, config, write, stamp⟩ := drained aR aM cB hH kK cC ran
+    rw [record.clock, record.stamp] at stamp
+    rcases item with _ | (_ | _ | _) <;>
+      exact ⟨_, rfl, {
+        settings := config.trans record.settings
+        clock := clock.trans record.clock
+        stamp
+        alarm := write.symm ▸ record.alarm }⟩
+  | rest =>
+    rw [rest_frame aR aM cB hH kK cC ran]
+    refine ⟨old, rfl, ?_⟩
+    split <;> exact ⟨record.settings, record.clock, record.stamp, record.alarm⟩
+  | refusedAbove =>
+    rw [(take_above_refused aR aM cB hH kK cC ran).1]
+    exact ⟨old, rfl, record⟩
+  | refusedBelow =>
+    rw [(take_below_refused aR aM cB hH kK cC ran).2]
+    exact ⟨old, rfl, record⟩
+
+private theorem safe_next {a : Call B H} (held : RetryQueues s ∧ WriterSafe s)
+    (ran : Returned driver s a next) : RetryQueues next ∧ WriterSafe next := by
+  cases a with
+  | above | refusedAbove =>
+    exact ⟨take_above_retryQueues aR aM cB hH kK cC held.1 ran,
+      WriterSafe.input aR aM cB hH kK cC (.above ran) held.2⟩
+  | below | refusedBelow =>
+    exact ⟨take_below_retryQueues aR aM cB hH kK cC held.1 ran,
+      WriterSafe.input aR aM cB hH kK cC (.below ran) held.2⟩
+  | step =>
+    exact ⟨step_retryQueues aR aM cB hH kK cC held.1 ran,
+      WriterSafe.input aR aM cB hH kK cC (.step ran) held.2⟩
+  | giveAbove =>
+    exact ⟨give_above_retryQueues aR aM cB hH kK cC held.1 ran,
+      WriterSafe.giveAbove aR aM cB hH kK cC ran held.2⟩
+  | giveBelow =>
+    exact ⟨give_below_retryQueues aR aM cB hH kK cC held.1 ran,
+      WriterSafe.giveBelow aR aM cB hH kK cC ran held.2⟩
+  | rest => exact rest_keeps aR aM cB hH kK cC ran held
+
+theorem history_of_run {opened turns} (run : Run driver cfg opened turns s) :
+    (RetryQueues s ∧ WriterSafe s) ∧ PENDING.val + 5 ≤ USER.val ∧
+      ∃ m, History aR cfg opened turns s m ∧ Recorded cfg m s := by
+  induction run with
+  | start made =>
+    refine ⟨⟨new_retryQueues aR aM cB hH kK cC made, WriterSafe.initial aR aM cB hH kK cC made⟩,
+      wake_capacity aR aM cB hH kK cC made, initial opened, ?_⟩
+    suffices record : Recorded cfg (initial opened) _ by exact ⟨.start record, record⟩
     cases (http1_new_iff aR aM cB hH kK cC _ _ _ _ _ _).mp made with
     | unfit _ eq | noDecoder _ _ eq => cases eq
     | created =>
       rename_i eq fields
       cases Option.some.inj eq
-      exact ⟨fields.config_eq, fields.last_activity_eq, by simp⟩
-  | active run =>
-    rw [active aR aM cB hH kK cC run]
-    exact ⟨rfl, rfl, by simp⟩
-  | serverWrite server sent =>
-    obtain ⟨config, _, stamp⟩ := drained aR aM cB hH kK cC sent
-    exact ⟨config, by simpa [server] using stamp, by simp⟩
-  | request ready sent started =>
-    obtain ⟨config, stamp, marked⟩ := request_clock aR aM cB hH kK cC ready sent started
-    refine ⟨config, stamp, ?_⟩
-    split
-    · rename_i yes
-      intro n atTime eq
-      cases Option.some.inj eq
-      exact ⟨_, started, rfl, marked yes⟩
-    · simp
-  | waiting sent run =>
-    have started := begin_wait aR aM cB hH kK cC run
-    rw [active aR aM cB hH kK cC sent] at started
-    obtain ⟨w, body, number, due⟩ := started.body
-    refine ⟨started.config, started.stamp, ?_⟩
-    intro n atTime eq
-    cases Option.some.inj eq
-    exact ⟨_, body, number, due rfl⟩
-  | more _ run ih =>
-    rw [active aR aM cB hH kK cC run]
-    exact ⟨ih.1, rfl, ih.2.2⟩
-  | read _ run ih => exact ih.kept (drain aR aM cB hH kK cC run)
-  | @write cfg last head before after output prior run ih =>
-    obtain ⟨config, write, stamp⟩ := drained aR aM cB hH kK cC run
-    rw [Recorded, config, write, stamp, ih.2.1]
-    rcases output with _ | (_ | _ | _) <;>
-    exact ⟨ih.1, rfl, ih.2.2⟩
-  | rest _ run ih =>
-    rw [rest_frame aR aM cB hH kK cC run]
-    split <;> exact ih
-  | refusedAbove _ run ih =>
-    rw [(take_above_refused aR aM cB hH kK cC run).1]
-    exact ih
-  | refusedBelow _ run ih =>
-    rw [(take_below_refused aR aM cB hH kK cC run).2]
-    exact ih
-  | quiet _ run ih => exact ih.kept (quiet aR aM cB hH kK cC run)
+      exact ⟨fields.config_eq, fields.now_eq, fields.last_activity_eq, by
+        simp [initial, fields.write_eq, Alarm]⟩
+  | more _ ran ih =>
+    obtain ⟨held, bound, rest⟩ := ih
+    obtain ⟨_, history, record⟩ := rest
+    obtain ⟨m, turn, saved⟩ := update aR aM cB hH kK cC record held.2 ran
+    refine ⟨safe_next aR aM cB hH kK cC held ran, bound, ?_⟩
+    exact ⟨m, .more history turn saved, saved⟩
 
 end Http1Timeout
