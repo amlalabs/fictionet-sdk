@@ -12,6 +12,7 @@ mod making;
 mod options;
 mod programs;
 mod rule;
+mod solicitation;
 
 use std::collections::VecDeque;
 
