@@ -72,6 +72,7 @@ const SOA: u16 = 6;
 const MX: u16 = 15;
 const TXT: u16 = 16;
 const AAAA: u16 = 28;
+const NXT: u16 = 30;
 const SRV: u16 = 33;
 const DNAME: u16 = 39;
 const DS: u16 = 43;
@@ -894,6 +895,83 @@ fn zone_rules_are_kept() {
     s.add_record(z, &rec(&www, A, 600, &[192, 0, 2, 80]))
         .unwrap();
     assert_eq!(s.records(), before);
+}
+
+/// "It is meaningless for two records to ever have label, class, type and
+/// data all equal - servers should suppress such duplicates if encountered"
+/// (RFC 2181 section 5). So the types that a name has one record of are taken
+/// twice too, and held once.
+#[test]
+fn the_same_record_is_taken_again_for_every_type() {
+    let mut s = server();
+    let origin = name("example.");
+    let z = s.add_zone(&zone(&origin, &origin, 600, 300)).unwrap();
+    let owner = name("x.example.");
+    let nxt = [origin.wire(), &[0x40, 0, 0, 2]].concat();
+    for (owner, kind, data) in [
+        (&name("alias.example."), CNAME, owner.wire()),
+        (&name("d.example."), DNAME, owner.wire()),
+        (&owner, NXT, &nxt[..]),
+    ] {
+        assert_eq!(s.add_record(z, &rec(owner, kind, 600, data)), Ok(()));
+        let held = s.records();
+        assert_eq!(s.add_record(z, &rec(owner, kind, 600, data)), Ok(()));
+        assert_eq!(s.records(), held, "TYPE {kind}");
+        assert_eq!(
+            s.add_record(z, &rec(owner, kind, 601, data)),
+            Err(Refusal::Ttl),
+            "TYPE {kind}"
+        );
+    }
+}
+
+/// The classes from 256 on may be assigned to data, and 65,280 to 65,534 are
+/// for private use. Only 0 and 65,535 are reserved, and 254 and 255 are NONE
+/// and ANY (RFC 6895 section 3.2).
+#[test]
+fn a_zone_has_any_class_of_data() {
+    let origin = name("example.");
+    for class in [1, 253, 256, 65_280, 65_534] {
+        let mut s = server();
+        let mut z = zone(&origin, &origin, 600, 300);
+        z.class = Class(class);
+        let z = s.add_zone(&z).expect("the zone");
+        s.add_record(z, &rec(&name("t.example."), TXT, 600, b"\x01x"))
+            .expect("the record");
+        let mut q = query(7, "t.example.", TXT, None);
+        let end = q.len();
+        q[end - 2..].copy_from_slice(&class.to_be_bytes());
+        let reply = ask(&mut s, Transport::Udp, &q);
+        assert_eq!((reply.rcode(), reply.answer.len()), (0, 1), "CLASS {class}");
+    }
+    for class in [0, 254, 255, 65_535] {
+        let mut z = zone(&origin, &origin, 600, 300);
+        z.class = Class(class);
+        assert_eq!(server().add_zone(&z), Err(Refusal::Data), "CLASS {class}");
+    }
+}
+
+/// The NXT records on the two sides of a cut are two RRsets (RFC 2181 section
+/// 5.3.2), so they may have two TTLs. Another TTL is no reason to refuse one.
+/// The parent zone refuses it because the name is the child's.
+#[test]
+fn a_nxt_record_of_the_child_is_outside_the_parent_with_any_ttl() {
+    let mut s = server();
+    let (parent, child) = (name("example."), name("c.example."));
+    let p = s.add_zone(&zone(&parent, &parent, 600, 300)).unwrap();
+    s.add_record(p, &rec(&child, NS, 600, child.wire()))
+        .unwrap();
+    let c = s.add_zone(&zone(&child, &child, 600, 300)).unwrap();
+    let nxt = |next: &Name| [next.wire(), &[0x40, 0, 0, 2]].concat();
+    s.add_record(c, &rec(&child, NXT, 600, &nxt(&parent)))
+        .unwrap();
+    for ttl in [600, 601] {
+        assert_eq!(
+            s.add_record(p, &rec(&child, NXT, ttl, &nxt(&child))),
+            Err(Refusal::Outside),
+            "TTL {ttl}"
+        );
+    }
 }
 
 /// RFC 6672 section 2.3: "DNAME RRs MUST NOT appear at the same owner name
