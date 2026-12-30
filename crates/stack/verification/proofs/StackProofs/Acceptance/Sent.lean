@@ -38,6 +38,9 @@ in which the device refused nothing has no such reason, whatever room the device
 in which it refused a frame: the refusal counts in its own poll alone (`WrongRefusal.lean`), and never for the
 answer of `poll_at` (`WakesFor`).
 
+What the transports have to send may also stay when 64 of their packets went inside the host in the very poll (`InsideFull`). The
+poll ends there, so a packet for another host may stay too. The next poll is due at once (`WakesFor.now`).
+
 These are duties of one poll. That what waits goes in the end is not said, and it is not so under one
 condition of the program and its network, which no answer of the device is: the device takes one frame a
 poll, and IP owes a message at every poll, as when the program joins or leaves a group before each. IP's
@@ -496,17 +499,18 @@ structure LeftBehind (more : Records) (addressing : iface.Addressing) (now : Nat
   noOther : ∀ hop, Wants o s (r.and more) g addressing now hop who → hop = a.toList
   none_ : ¬ Went o s r more a who
 
-/-- Nothing that may go is left, at the time `clock`; with `noRoom`, the device refused a frame. -/
-structure NothingLeft (addressing : iface.Addressing) (clock : Int) : Prop where
-  syns : ∀ d ∈ g.dials, SynGone o s r g noRoom addressing clock d ∧ SynAgain o s r g noRoom addressing clock d
-  stream : ∀ d ∈ g.dials, StreamGone o s r g noRoom addressing clock d
+/-- Nothing that may go is left, at the time `clock`; with `noRoom`, the device refused a frame, and with `full`, the
+poll sent all it has to inside the host (`InsideFull`), which excuses only what the transports have to send. -/
+structure NothingLeft (full : Prop) (addressing : iface.Addressing) (clock : Int) : Prop where
+  syns : ∀ d ∈ g.dials, SynGone o s r g (noRoom ∨ full) addressing clock d ∧ SynAgain o s r g (noRoom ∨ full) addressing clock d
+  stream : ∀ d ∈ g.dials, StreamGone o s r g (noRoom ∨ full) addressing clock d
   connections : ∀ nm, ¬ ConnectionNow o s r nm fun c log => MayGo c log ∧
     ¬ (0 < queued c.agreed (entries log) ∧ AwaitsTick c.agreed (entries log) (msOf clock)) ∧
-    ¬ EcnHeld c.agreed (entries log) (msOf clock) ∧ ¬ Held s r noRoom (msOf clock) (connectionPath r nm c)
+    ¬ EcnHeld c.agreed (entries log) (msOf clock) ∧ ¬ Held s r (noRoom ∨ full) (msOf clock) (connectionPath r nm c)
   /-- Resets leave in order: the first one left cannot go. -/
   resets : ∀ st, owedState (TcpLayerTopJoin.project r.tcpLog) = some st →
     ∀ q rest, st.replies ++ st.aborts.map Prod.snd = q :: rest →
-      Held s r noRoom (msOf clock) (pathOf (endsOf q).1 (endsOf q).2 (serviceOf q))
+      Held s r (noRoom ∨ full) (msOf clock) (pathOf (endsOf q).1 (endsOf q).2 (serviceOf q))
   /-- So do the datagrams of a socket. One waits while its source is under test, or every IPv6
   address of the interface when the source was left to it. One from an IPv4 source that the host has only
   through `any_ip` waits for the hop from there (`WaitsByAnyIp`). One whose source the host lost is
@@ -515,7 +519,7 @@ structure NothingLeft (addressing : iface.Addressing) (clock : Int) : Prop where
   datagrams : ∀ slot x rest, waiting r slot = x :: rest →
     (∃ from_, GoesFrom s r addressing x.2 from_ ∧ WaitsForHop s r (msOf clock)
         (pathOf (RfcFormIpReading.ipAddrOf from_) (RfcFormIpReading.ipAddrOf x.2.to_.remote.address) 0)) ∨
-      noRoom ∨ Tentative s r addressing x.2.source ∨
+      (noRoom ∨ full) ∨ Tentative s r addressing x.2.source ∨
       (isV6 x.2.source = true ∧ Unspecified x.2.source ∧ (heldBy addressing true) ≠ [] ∧
         ∀ c ∈ heldBy addressing true, NotHeld s r (FictionetSpec.Ip.natBytes 16 c.1)) ∨
       WaitsByAnyIp s r (msOf clock) x.2

@@ -113,11 +113,12 @@ structure Program where
   stale : List Nat := []
   /-- It set routes, and no poll came since. -/
   routesSet : Bool := false
-  /-- The clock of the last poll that sends, if the device took all it was given and nothing was done
-  since. -/
+  /-- The clock of the last poll that sends, if the device took all it was given, fewer packets went inside the host than one
+  poll has to send there (`InsideFull`), and nothing was done since. -/
   settledAt : Option Int := none
   /-- The last call that is more than a question was a poll that sends, in which no frame came or went and the
-  device refused none: the host owes nothing. -/
+  device refused none, and which did not end at the most packets that one poll has to send inside the host (`InsideFull`): the
+  host owes nothing. -/
   idle : Bool := false
   /-- The longest frame it takes from the device. -/
   limit : Usize
@@ -411,6 +412,18 @@ def groupsAfter (groups : List (Bool × Nat)) : ProgramCall → List (Bool × Na
   | .group (.leave6 group) true => groups.filter (· ≠ (true, group.val))
   | _ => groups
 
+/-- A packet of a transport went to an address of the host in this event of IP. One that went in fragments is one event. A message
+of IP itself is none. -/
+def SentInside : IpLayerTop.IpNativeRoutedEv → Prop
+  | .inHost _ (.send4 _ _ _ _ frames _) _ | .inHost _ (.send6 _ _ frames _) _ => frames ≠ []
+  | _ => False
+
+open Classical in
+/-- The poll that added `more` sent as many packets of the transports inside the host as one poll has to: 64. Two sockets of one
+host may answer each other without end, so a poll has to stop, and no RFC says where. In Linux what a host sends to itself waits in
+a queue, of which 64 packets are taken at once (`int weight_p __read_mostly = 64`, net/core/dev.c, v6.12). -/
+def InsideFull (more : Records) : Prop := 64 ≤ more.ipLog.countP fun e => SentInside e
+
 open Classical in
 /-- The program after a call in which `more` came on record; `r` is the record with it. -/
 def Program.after (o : Offsets) (s : Settings) (g : Program) (step : Step) (r more : Records) (tcpNow : Nat) : Program :=
@@ -458,11 +471,11 @@ def Program.after (o : Offsets) (s : Settings) (g : Program) (step : Step) (r mo
       | .addresses _ true | .routesApplied => false
       | _ => if polled then false else g.routesSet
     settledAt := match step.call with
-      | .poll .. | .pollEgress .. => if step.refused = [] then some step.now else none
+      | .poll .. | .pollEgress .. => if step.refused = [] ∧ ¬ InsideFull more then some step.now else none
       | .wakeAt .. | .wakeIn .. | .reads _ | .other => g.settledAt
       | _ => none
     idle := match step.call with
-      | .poll .. | .pollEgress .. => step.read = [] ∧ step.wrote = [] ∧ step.refused = []
+      | .poll .. | .pollEgress .. => step.read = [] ∧ step.wrote = [] ∧ step.refused = [] ∧ ¬ InsideFull more
       | .wakeAt .. | .wakeIn .. | .reads _ | .other => g.idle
       | _ => false
     addrs := heldBy step.addressing, now := step.now

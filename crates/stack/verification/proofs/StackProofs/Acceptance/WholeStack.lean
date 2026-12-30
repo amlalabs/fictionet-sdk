@@ -29,7 +29,8 @@ link, IP, UDP and TCP that start empty and for which, after every call:
 * a poll that sends does all that is due at its time, however late the program polls and whatever was
   missed before, for every connection, also one the program gave up (`Late`), and leaves nothing that
   may go (`NothingLeft`), but in a poll in which the device refused a frame (`Step.noRoom`): what stands behind
-  the refused one may stay until the next poll (`Sent.lean` says why). In a poll without a refusal
+  the refused one may stay until the next poll (`Sent.lean` says why). What TCP and UDP
+  have to send may stay too when 64 of their packets went inside the host in it (`InsideFull`). In any other poll
   nothing is excused, and no refused length counts that no frame could have there (`CallShows.asked`, `cause`);
 * a setting changes only by the call that asks for it, and is in force after it (`SettingsAsked`,
   `InForce`);
@@ -292,8 +293,8 @@ structure WakesFor (o : Offsets) (s : Settings) (r : Records) (g : Program) (ste
   tcp : ∀ t, Deadline (tcpRules o s) r.tcpLog t → Before from_ due t
   /-- What was late before `from_`, and at `from_` waits for something else or was given up, asks for no poll: none could
   send it. -/
-  late : ∀ t, msOf from_ ≤ t → Late o s r (g.polledAt ++ [(msOf from_, r)]) False t → Before from_ due (t + 1)
-  now : due = some from_ ∨ NothingLeft o s r g False step.addressing from_
+  late : ∀ t, msOf from_ ≤ t → Late o s r (g.polledAt ++ [(msOf from_, r)]) False False t → Before from_ due (t + 1)
+  now : due = some from_ ∨ NothingLeft o s r g False False step.addressing from_
   /-- A packet that waits because no request for its hop may go yet is asked for as soon as one may. Where the host may choose
   among several hops, that is asked only while Link looks up none of them, and for the time from which each may be asked for:
   the records do not say which the host took. -/
@@ -578,12 +579,12 @@ structure CallShows (o : Offsets) (s : Settings) (g : Program) (r more : Records
   reads : ∀ what, step.call = .reads what → ReadsTrue o s (r.and more) g step what
 
 /-- A poll that sends did all that was due and all that could go, but for what stayed because the device
-refused a frame in it. `g` is what the program knows after it. -/
+refused a frame in it, or because it sent all it has to inside the host. `g` is what the program knows after it. -/
 structure PollDoes (o : Offsets) (s : Settings) (g : Program) (r more : Records) (step : Step) : Prop where
-  late : ¬ Late o s (r.and more) g.polledAt step.noRoom (msOf step.now)
-  left : NothingLeft o s (r.and more) g step.noRoom step.addressing step.now
+  late : ¬ Late o s (r.and more) g.polledAt step.noRoom (InsideFull more) (msOf step.now)
+  left : NothingLeft o s (r.and more) g step.noRoom (InsideFull more) step.addressing step.now
   /-- What could go to a neighbor went before Link gave its place to a lookup. -/
-  answered : ¬ step.noRoom → ∀ a who, ¬ LeftBehind o s r g more step.addressing (msOf step.now) a who
+  answered : ¬ (step.noRoom ∨ InsideFull more) → ∀ a who, ¬ LeftBehind o s r g more step.addressing (msOf step.now) a who
   /-- The same for IP: when Link gave up the place of `a`, there was a time in that poll at which the first message IP owed, if it
   owed one, was not for `a`. So none that could go stood first all through the poll. -/
   answeredMessage : ¬ step.noRoom → ∀ a, GaveUp s r more a → ∃ part, part <+: more.ipLog ∧
@@ -592,7 +593,7 @@ structure PollDoes (o : Offsets) (s : Settings) (g : Program) (r more : Records)
     AllDone (linkDuties s) r.linkLog more.linkLog (msOf step.now)
   ip : step.refused = [] → AllDone (ipRules s) r.ipLog more.ipLog (msOf step.now) ∧
     AllDone (ipDuties s) r.ipLog more.ipLog (msOf step.now)
-  tcp : step.refused = [] → ConnectionRuns g → AllDone (tcpRules o s) r.tcpLog more.tcpLog (msOf step.now)
+  tcp : step.refused = [] → ¬ InsideFull more → ConnectionRuns g → AllDone (tcpRules o s) r.tcpLog more.tcpLog (msOf step.now)
 
 /-! ## The sequence of calls -/
 

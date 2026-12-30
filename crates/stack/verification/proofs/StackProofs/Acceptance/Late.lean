@@ -173,8 +173,8 @@ def SolicitationLate (q : LinkHost) (now : Nat) : Prop :=
 /-! ## All -/
 
 /-- Something the records owe was due at `now` and is not done, and what kept it is no refusal of a frame
-(`noRoom`). -/
-inductive Late (now : Nat) : Prop where
+(`noRoom`), nor, for TCP, that the poll sent all it has to inside the host (`full`, `InsideFull`). -/
+inductive Late (full : Prop) (now : Nat) : Prop where
   | link (late : LinkNow s r fun q => NdLate s noRoom q now)
   | solicitation (late : LinkNow s r fun q => SolicitationLate noRoom q now)
   | ip (late : IpNow s r fun st => st.q.Overdue (now + 1))
@@ -182,7 +182,7 @@ inductive Late (now : Nat) : Prop where
       ended (proj (entries log)) = false ∧
         TcpLate (fun t past => ∃ before, (t, before) ∈ polledAt ∧
           ConnectionNow o s before nm fun _ then_ => entries then_ = past) c (entries log) now ∧
-        ¬ Held s r noRoom now (connectionPath r nm c))
+        ¬ Held s r (noRoom ∨ full) now (connectionPath r nm c))
   | ended (nm : fictionet_interface_streams.tcp.TcpName) (late : ConnectionNow o s r nm fun c log =>
       TcpProtoSpec.ended (proj (entries log)) = false ∧ ShouldEnd c (entries log) now)
 
