@@ -9785,7 +9785,7 @@ def ZoneAnswerComplete (z : Zone) (cls : Fin (2 ^ 16)) (configured : List RR)
   -- RFC 1034 4.3.2 step 3a: if a reached in-zone node owns a CNAME and QTYPE
   -- is neither CNAME nor ANY, copy that CNAME RR into the answer section,
   -- unless the node's data is not only a CNAME for QTYPE ("Otherwise").
-  ((full.rcode = Rcode.noError ∨ full.rcode = Rcode.nxDomain) →
+  ((full.rcode = Rcode.noError ∨ full.rcode = Rcode.nxDomain ∨ full.rcode = Rcode.yxDomain) →
     ∀ qn ∈ q.question, (qn.qclass = cls ∨ qn.qclass.val = RRClass.any) →
       qn.qtype.val ≠ RRType.cname → qn.qtype.val ≠ RRType.any →
       ∀ n, AnswerName qn full.answer cls n → (z.Contains n ∧ ¬ (parentDs ∧ Name.Equiv n z.origin)) →
@@ -10150,7 +10150,7 @@ answer's CNAME chain (`AnswerName qn full.answer cls n`):
 * when `n` does not exist and no DNAME matches:
   - if `WildcardSource` matches `src`, non-CNAME wildcard matches forbid
     `NXDOMAIN` and `YXDOMAIN`, NOERROR answers synthesize every matching RR (and wildcard CNAMEs)
-    at `n`, and even an `NXDOMAIN` after a wildcard CNAME must include the
+    at `n`, and even an `NXDOMAIN` or `YXDOMAIN` after a wildcard CNAME must include the
     synthesized CNAME; when the QTYPE's RRset is beside the wildcard's CNAME
     (`BesideCnameAnswers`, RFC 4592 3.3.3), the CNAME is neither synthesized
     nor followed;
@@ -10221,7 +10221,8 @@ def ZoneWildcardRules (z : Zone) (cls : Fin (2 ^ 16)) (configured : List RR)
         (∀ src, WildcardSource z cls configured n src → full.rcode = Rcode.noError →
           BesideCnameAnswers cls configured qn.qtype.val src →
           ∀ x ∈ full.answer, x.rclass = cls → Name.Equiv x.name n → x.type.val ≠ RRType.cname) ∧
-        (∀ src, WildcardSource z cls configured n src → full.rcode = Rcode.nxDomain →
+        (∀ src, WildcardSource z cls configured n src →
+          full.rcode = Rcode.nxDomain ∨ full.rcode = Rcode.yxDomain →
           qn.qtype.val ≠ RRType.cname → qn.qtype.val ≠ RRType.any →
           ∀ c ∈ configured, c.rclass = cls → Name.Equiv c.name src →
             c.type.val = RRType.cname →
