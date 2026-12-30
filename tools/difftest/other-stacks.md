@@ -26,6 +26,21 @@ exceptions. In `ack-of-unsent` it drops the data too, but sends no ACK. In
 shrunk. The cases of `tcp`, the seeds and `nd-unanswered` were not run on Linux for
 this list.
 
+The probe `time-wait-rst-tsval` finds one more on Linux, and only when the run
+sets `net.ipv4.tcp_rfc1337=1`. Across Linux 5.10.180 through 7.3.9 (including
+Ubuntu 6.8 and 7.0, Debian 6.12, Fedora 7.3.9 and Arch 7.3.9), with that setting, an
+in-sequence `RST` (`SEQ == RCV.NXT`, with or without `ACK`) arriving in
+`TIME-WAIT` does not close the socket, as RFC 1337 asks, but still updates
+`TS.Recent` (`tw_ts_recent`) from the `RST`'s `TSval`, including jumps up to
+nearly `2^31`. A legitimate `SYN` sent afterward to reopen the same 4-tuple from
+`TIME-WAIT` then fails PAWS and gets an `ACK` echoing the `RST`'s `TSval`
+instead of a `SYN,ACK`, blocking fast reuse of that 4-tuple for the remainder of
+`TIME-WAIT`. `RST` segments at other sequence numbers (`RCV.NXT - 10`, `-1`,
+`+1`, `+10`) do not update `TS.Recent`, and with `tcp_rfc1337=0` the `RST` ends
+`TIME-WAIT` so the `SYN` reopens. This requires `tcp_rfc1337=1`, the 4-tuple and
+exact `RCV.NXT`, so it is a low-severity reconnection stall and timestamp echo
+oracle rather than a memory-safety issue.
+
 ## smoltcp
 
 Main branch, commit `7de37764f7`; feature `smoltcp-main`. The issues we filed are
