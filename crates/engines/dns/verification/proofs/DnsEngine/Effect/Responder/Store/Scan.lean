@@ -233,6 +233,18 @@ inductive Fold {σ α : Type} (n : Nat) (step : Usize → σ → σ → Prop) (o
       (succ : i1.val = i.val + 1) (rest : Fold n step out i1 acc' r) : Fold n step out i acc r
   | done {i : Usize} {acc : σ} (ge : n ≤ i.val) : Fold n step out i acc (out acc)
 
+/-- A walk ends if there is a step at every index. -/
+theorem Fold.returns {σ α : Type} {n : Nat} {step : Usize → σ → σ → Prop} {out : σ → α} (hn : n ≤ Usize.max)
+    (steps : ∀ (i : Usize) acc, i.val < n → ∃ acc', step i acc acc') : ∀ k (i : Usize) acc, n - i.val ≤ k → ∃ r, Fold n step out i acc r
+  | 0, _, _, left => ⟨_, .done (by omega)⟩
+  | k + 1, i, acc, left => by
+    by_cases lt : i.val < n
+    · obtain ⟨acc', move⟩ := steps i acc lt
+      obtain ⟨next, -, succ⟩ := usize_succ i (by omega)
+      obtain ⟨r, rest⟩ := Fold.returns hn steps k next acc' (by omega)
+      exact ⟨r, .next lt move succ rest⟩
+    · exact ⟨_, .done (by omega)⟩
+
 /-- A walk whose every step keeps `acc` ends with it. -/
 theorem Fold.of_all {σ α : Type} {n : Nat} {step : Usize → σ → σ → Prop} {out : σ → α} {acc : σ} (hn : n ≤ Usize.max)
     (hall : ∀ j : Usize, j.val < n → step j acc acc) : ∀ k (i : Usize), n - i.val ≤ k → Fold n step out i acc (out acc)
