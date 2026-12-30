@@ -32,7 +32,7 @@ theorem send_returns (held : RetryQueues s) (w : Wire B) :
   · rw [push, bind_ok]
     cases answer <;> exact ⟨_, rfl⟩
 
-private theorem emit_returns (held : RetryQueues s) (ev : Event B)
+theorem emit_returns (held : RetryQueues s) (ev : Event B)
     (empty : emitOctets aR ev = ok 0#usize) (free : emitParks ev = false) :
     ∃ next, rules.Http1.emit aR aM cB hH kK cC s ev = ok next := by
   obtain ⟨items, valid⟩ := held.1

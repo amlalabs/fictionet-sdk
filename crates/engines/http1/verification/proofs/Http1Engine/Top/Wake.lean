@@ -15,7 +15,7 @@ variable (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slic
   (kK : fictionet_proto_http1.http1.send.Knowledge K) (cC : Clock C)
   {s : Http1 B H K C HEAD LINES PENDING USER WIRE}
 
-private theorem wake_budget (reached : RetryReached aR aM cB hH kK cC s) :
+theorem wake_budget (reached : RetryReached aR aM cB hH kK cC s) :
     s.rules.pending.val + 2 ≤ Usize.max := by
   have pending : s.rules.pending.val ≤ PENDING.val :=
     (WriterSafe.of_reached aR aM cB hH kK cC reached).1.2
