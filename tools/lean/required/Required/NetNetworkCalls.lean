@@ -2,11 +2,24 @@ import RestsOnFoundations
 import NetProofs.Acceptance.NetworkCallsWrong
 import NetProofs.Acceptance.NetworkCallsWrongEthernet
 import NetProofs.Acceptance.NetworkCallsWrongUse
+import NetProofs.Top.Network.Lists
+import NetProofs.Top.Network.Neighbour
+import NetProofs.Top.Network.Polls
+import NetProofs.Top.Network.Reads
+import NetProofs.Top.Network.Settings
 import NetProofs.Top.RoutesPut
 
 /-! The wrong calls that `NetAccept.NetworkCallsMeet` refuses, a run of the real ones, and what is proved of the statement
-for the calls that run: the four clauses of `ListsMeet` on `set_routes` below. The whole statement,
-`NetAccept.NetworkCallsAreTheStacks`, is not proved. Each theorem here rests on Lean's foundations alone (`RestsOnFoundations`). -/
+for the calls that run: five of its six parts, below. The part `AddressesMeetTheirUse` is not proved, so the whole
+statement, `NetAccept.NetworkCallsAreTheStacks`, is not either. Each theorem here rests on Lean's foundations alone
+(`RestsOnFoundations`). -/
+
+#rests_on_foundations
+  NetAccept.polls_meet
+  NetAccept.lists_meet
+  NetAccept.settings_meet
+  NetAccept.interface_reads_meet
+  NetAccept.neighbour_meets_its_use
 
 #rests_on_foundations
   NetAccept.set_routes_runs
