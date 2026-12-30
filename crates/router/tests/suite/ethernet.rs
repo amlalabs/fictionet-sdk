@@ -338,3 +338,237 @@ fn a_solicitation_for_the_subnet_router_address_is_answered() {
     // A router, asked, whose answer does not override another's.
     assert_eq!(told[58], 0xc0);
 }
+
+#[test]
+fn an_ipv6_lookup_with_no_usable_source_reports_address_unreachable() {
+    let far = ula(9, 5);
+    let by = route(1, cidr(v6(far), 64), v6(B6));
+    let mut r = rig(&[IP, ETHERNET], vec![by]);
+    let now = settled(&mut r);
+
+    // Queue an IPv4 packet on port 1 (triggers ARP) and an IPv6 packet for B6
+    // (triggers an IPv6 neighbor lookup).
+    let v4_pkt = packet4(A, B, 100, 0, 64);
+    r.give(now, 0, &v4_pkt);
+    let _ = r.give(now + 1, 0, &packet6(A6, far, 100, 64));
+
+    // Block port 1's device and answer ARP for B: poll leaves port 1 blocked
+    // on the IPv4 packet and keeps the IPv6 packet waiting behind it.
+    r.wire(1).room = 0;
+    r.wire(1).received.push_back(tells_its_address(1));
+    r.router.poll(at_ms(now + 2));
+
+    // Replace port 1's IPv6 address with a tentative /128 address so no
+    // assigned IPv6 address remains while the tentative address is under test.
+    let v4_own = cidr(v4([10, 0, 1, 1]), 24);
+    let tentative = ula(1, 2);
+    r.router
+        .set_ip_addrs(1, &[v4_own, cidr(v6(tentative), 128)])
+        .unwrap();
+
+    // At now + 1001, the tentative address fails duplicate address detection
+    // while port 1 is still blocked on the IPv4 packet, leaving port 1 with no
+    // usable or tentative IPv6 source.
+    let all_nodes: u128 = (0xff02 << 112) | 1;
+    let mut na = vec![136, 0, 0, 0, 0x20, 0, 0, 0];
+    na.extend(tentative.to_be_bytes());
+    na.extend([2, 1]);
+    na.extend(HOST);
+    let sum = checksum6(&tentative.to_be_bytes(), &all_nodes.to_be_bytes(), &na);
+    na[2..4].copy_from_slice(&sum.to_be_bytes());
+    let mut ip6 = vec![0x60, 0, 0, 0, 0, 32, 58, 255];
+    ip6.extend(tentative.to_be_bytes());
+    ip6.extend(all_nodes.to_be_bytes());
+    ip6.extend(na);
+    let na_frame = frame([0x33, 0x33, 0, 0, 0, 1], HOST, 0x86dd, &ip6);
+    r.wire(1).received.push_back(na_frame);
+    r.router.poll(at_ms(now + 1_001));
+    let mut sent: Vec<(usize, Vec<u8>)> = r.wire(0).sent.drain(..).map(|f| (0, f)).collect();
+
+    // Restore device room without adding a new IPv6 address: port 1 still has
+    // no usable IPv6 source, so the next poll ends the queued IPv6 packet with
+    // ICMPv6 Destination Unreachable, code 3 (Address Unreachable).
+    r.wire(1).room = usize::MAX;
+    sent.extend(r.poll(now + 1_002));
+
+    assert!(
+        sent.iter().any(|(port, pkt)| *port == 0
+            && pkt.len() >= 48
+            && pkt[0] >> 4 == 6
+            && pkt[6] == 58
+            && pkt[40] == 1
+            && pkt[41] == 3),
+        "lookup ended with no usable IPv6 source must emit ICMPv6 Address Unreachable, got {sent:x?}"
+    );
+}
+
+#[test]
+fn a_no_source_notice_is_quiet_once_a_new_address_is_set() {
+    let far = ula(9, 5);
+    let by = route(1, cidr(v6(far), 64), v6(B6));
+    let mut r = rig(&[IP, ETHERNET], vec![by]);
+    let now = settled(&mut r);
+
+    let v4_pkt = packet4(A, B, 100, 0, 64);
+    r.give(now, 0, &v4_pkt);
+    let _ = r.give(now + 1, 0, &packet6(A6, far, 100, 64));
+
+    r.wire(1).room = 0;
+    r.wire(1).received.push_back(tells_its_address(1));
+    r.router.poll(at_ms(now + 2));
+
+    let v4_own = cidr(v4([10, 0, 1, 1]), 24);
+    let tentative = ula(1, 2);
+    r.router
+        .set_ip_addrs(1, &[v4_own, cidr(v6(tentative), 128)])
+        .unwrap();
+
+    let all_nodes: u128 = (0xff02 << 112) | 1;
+    let mut na = vec![136, 0, 0, 0, 0x20, 0, 0, 0];
+    na.extend(tentative.to_be_bytes());
+    na.extend([2, 1]);
+    na.extend(HOST);
+    let sum = checksum6(&tentative.to_be_bytes(), &all_nodes.to_be_bytes(), &na);
+    na[2..4].copy_from_slice(&sum.to_be_bytes());
+    let mut ip6 = vec![0x60, 0, 0, 0, 0, 32, 58, 255];
+    ip6.extend(tentative.to_be_bytes());
+    ip6.extend(all_nodes.to_be_bytes());
+    ip6.extend(na);
+    let na_frame = frame([0x33, 0x33, 0, 0, 0, 1], HOST, 0x86dd, &ip6);
+    r.wire(1).received.push_back(na_frame);
+    r.router.poll(at_ms(now + 1_001));
+    let mut sent: Vec<(usize, Vec<u8>)> = r.wire(0).sent.drain(..).map(|f| (0, f)).collect();
+
+    r.wire(1).room = usize::MAX;
+    r.router
+        .set_ip_addrs(1, &[v4_own, cidr(v6(ula(1, 3)), 64)])
+        .unwrap();
+    sent.extend(r.poll(now + 1_002));
+
+    assert!(
+        !sent.iter().any(|(port, _)| *port == 0),
+        "no-source notice must not emit Address Unreachable after a new IPv6 address is set, got {sent:x?}"
+    );
+}
+
+fn nd_frame(dst_mac: [u8; 6], src: u128, dst: u128, icmp: &[u8]) -> Vec<u8> {
+    let mut body = icmp.to_vec();
+    let sum = checksum6(&src.to_be_bytes(), &dst.to_be_bytes(), &body);
+    body[2..4].copy_from_slice(&sum.to_be_bytes());
+    let mut ip6 = vec![0x60, 0, 0, 0, 0, 32, 58, 255];
+    ip6.extend(src.to_be_bytes());
+    ip6.extend(dst.to_be_bytes());
+    ip6.extend(body);
+    frame(dst_mac, HOST, 0x86dd, &ip6)
+}
+
+#[test]
+fn a_no_source_notice_is_quiet_once_neighbor_is_learned_from_solicitation() {
+    let far = ula(9, 5);
+    let by = route(1, cidr(v6(far), 64), v6(B6));
+    let mut r = rig(&[IP, ETHERNET], vec![by]);
+    let now = settled(&mut r);
+
+    // Queue two IPv6 packets waiting for B6 on port 1.
+    let _ = r.give(now + 1, 0, &packet6(A6, far, 100, 64));
+    let _ = r.give(now + 1, 0, &packet6(A6, far, 100, 64));
+
+    // Replace port 1's IPv6 address with a tentative /64 unicast address,
+    // whose subnet-router anycast address ula(1, 0) is assigned immediately.
+    let v4_own = cidr(v4([10, 0, 1, 1]), 24);
+    let tentative = ula(1, 2);
+    let anycast = ula(1, 0);
+    r.router
+        .set_ip_addrs(1, &[v4_own, cidr(v6(tentative), 64)])
+        .unwrap();
+
+    // Frame 1: DAD conflict NA for `tentative` -> unicast becomes Duplicate,
+    // leaving no assigned or tentative unicast source while `anycast` stays assigned.
+    let all_nodes: u128 = (0xff02 << 112) | 1;
+    let mut na = vec![136, 0, 0, 0, 0x20, 0, 0, 0];
+    na.extend(tentative.to_be_bytes());
+    na.extend([2, 1]);
+    na.extend(HOST);
+    let conflict_frame = nd_frame([0x33, 0x33, 0, 0, 0, 1], tentative, all_nodes, &na);
+
+    // Frame 2: NS from B6 with SLLA targeting the surviving anycast address.
+    // Its timer check runs unsendable6 (queuing a no-source failure for B6),
+    // and then solicited learns B6's link-layer address from the SLLA option.
+    let mut ns = vec![135, 0, 0, 0, 0, 0, 0, 0];
+    ns.extend(anycast.to_be_bytes());
+    ns.extend([1, 1]);
+    ns.extend(HOST);
+    let solicit_frame = nd_frame(station(1), B6, anycast, &ns);
+
+    // Allow only 1 frame out of port 1 during this poll so the first queued
+    // IPv6 packet is forwarded using the newly learned neighbor entry while
+    // the second remains queued until the next poll pops the stale notice.
+    r.wire(1).room = 1;
+    r.wire(1).received.push_back(conflict_frame);
+    r.wire(1).received.push_back(solicit_frame);
+    r.router.poll(at_ms(now + 1_001));
+    let first_forwarded = r.wire(1).sent.drain(..).count();
+    let mut sent: Vec<(usize, Vec<u8>)> = r.wire(0).sent.drain(..).map(|f| (0, f)).collect();
+
+    r.wire(1).room = usize::MAX;
+    sent.extend(r.poll(now + 1_002));
+
+    assert!(
+        !sent.iter().any(|(port, pkt)| *port == 0
+            && pkt.len() >= 48
+            && pkt[0] >> 4 == 6
+            && pkt[6] == 58
+            && pkt[40] == 1
+            && pkt[41] == 3),
+        "learning the neighbor from a solicitation must not still report Address Unreachable, got {sent:x?}"
+    );
+    let forwarded_after = sent
+        .iter()
+        .filter(|(port, frame)| {
+            *port == 1
+                && frame.len() >= 54
+                && frame[12..14] == [0x86, 0xdd]
+                && frame[14] >> 4 == 6
+                && frame[20] == 17
+        })
+        .count();
+    assert_eq!(
+        first_forwarded, 1,
+        "first queued packet must go out at once"
+    );
+    assert_eq!(
+        forwarded_after, 1,
+        "second queued packet must be forwarded once the neighbor is known, got {sent:x?}"
+    );
+    let counts = r.router.counts(0).unwrap();
+    assert_eq!(counts.forwarded, 2);
+    assert_eq!(counts.no_answer, 0);
+}
+
+#[test]
+fn a_full_ipv6_neighbor_table_drops_silently_without_address_unreachable() {
+    let mut r = rig(&[IP, ETHERNET], vec![]);
+    let now = settled(&mut r);
+
+    // Fill all eight IPv6 neighbor cache entries on port 1 with ongoing lookups.
+    for host in 2u64..10 {
+        let _ = r.give(now + 1, 0, &packet6(A6, ula(1, host), 100, 64));
+    }
+    assert_eq!(r.router.counts(0).unwrap().full, 0);
+
+    // A packet for a ninth unresolved neighbor has no cache place and must be
+    // dropped silently without sending ICMPv6 Address Unreachable.
+    let sent = r.give(now + 2, 0, &packet6(A6, ula(1, 10), 100, 64));
+    assert!(
+        !sent.iter().any(|(port, pkt)| *port == 0
+            && pkt.len() >= 48
+            && pkt[0] >> 4 == 6
+            && pkt[6] == 58
+            && pkt[40] == 1
+            && pkt[41] == 3),
+        "a full neighbor table must not report Address Unreachable, got {sent:x?}"
+    );
+    let counts = r.router.counts(0).unwrap();
+    assert_eq!(counts.full, 1);
+    assert_eq!(counts.no_answer, 0);
+}
