@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpRestOps
+import TcpLayer.Effect.Tcp.ChooseLen
 
 /-! # A resting TCP host offers no segment
 

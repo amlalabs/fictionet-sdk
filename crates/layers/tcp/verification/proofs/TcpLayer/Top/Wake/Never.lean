@@ -1,7 +1,5 @@
 import CoreProofs.Lemmas.Loop.For
-import CoreProofs.Lemmas.RowsAgree
-import FictionetStack
-import StackProofs.Top.Glue.PollCachedGuardsCore
+import FictionetLayerTcp
 import TcpLayer.Effect.Alive.IdleOn
 import TcpLayer.Effect.Conn.AfterPutOff
 import TcpLayer.Effect.Tcp.Earliest
@@ -16,16 +14,15 @@ import TcpLayer.Top.Wake.RowSound
 
 /-! # A TCP host whose deadline is never
 
-`tcp_wake_max_iff` reads the native deadline: it is the no-deadline value exactly
-when the host owes no reset and every row rests (`TcpHostRest`). The row facts
-are what the poll carries while the socket set holds no TCP socket. -/
+`tcp_wake_max_iff`: `wake` answers never exactly when the host owes no reset
+and every row rests (`TcpHostRest`). -/
 
-open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open Aeneas Aeneas.Std Result fictionet_core
 open fictionet_layer_tcp TcpLayerHostWalks Machines.Storage
 
 set_option autoImplicit false
 
-namespace StackGlue.Poll
+namespace TcpTop
 
 variable {TM B G C O : Type}
 
@@ -66,7 +63,7 @@ structure TcpHostSound (mem : memory.Memory TM B G C O) (host : Tcp TM B G C O) 
   clock : host.clock.val < seq.FAR.val
   ring : ∃ s, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref host.owed = ok s ∧ 0 < s.length
   row : ∀ (i : Usize) row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row host.rows i = ok (some row) →
-    TcpTop.RowSound row
+    RowSound row
   armed : ∀ count (i : Usize) row,
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count host.rows = ok count → i < count →
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row host.rows i = ok (some row) →
@@ -767,4 +764,4 @@ end Walks
 
 #print axioms tcp_wake_max_iff
 
-end StackGlue.Poll
+end TcpTop

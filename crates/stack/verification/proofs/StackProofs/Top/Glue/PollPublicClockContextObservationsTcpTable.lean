@@ -13,6 +13,7 @@ for a new socket set and carries it through the sweep that ends a poll. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines.Storage
+open TcpTop (TcpClockHigh TcpHostSound tcpRowsDeferred tcp_wake_max_iff)
 
 set_option autoImplicit false
 

@@ -11,6 +11,7 @@ import StackProofs.Top.Glue.PollPublicStandaloneEgressRun
 the table still counts its named sockets, and rests when it has none (`TcpTablePolled.ready`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open TcpTop (TcpHostSound)
 
 set_option autoImplicit false
 

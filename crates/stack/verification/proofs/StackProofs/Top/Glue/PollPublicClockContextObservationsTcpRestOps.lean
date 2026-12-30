@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpRest
+import TcpLayer.Top.Wake.Never
 import StackProofs.Top.Glue.PollEntryPrefixPullRuns
 import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
 import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
@@ -16,6 +16,7 @@ answers no segment. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_layer_tcp Machines.Storage
+open TcpTop (TcpClockHigh TcpHostRest TcpHostSound TcpRowRest TcpRowSettled tcpRowsDeferred)
 
 set_option autoImplicit false
 

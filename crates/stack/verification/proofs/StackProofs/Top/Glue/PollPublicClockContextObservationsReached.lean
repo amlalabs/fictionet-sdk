@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpRest
+import TcpLayer.Top.Wake.Never
 import StackProofs.Top.Glue.PollPublicClockContextObservationsWake
 import StackProofs.Top.Glue.PollEntryIpAdmittedClockSpec
 import StackProofs.Top.Glue.PollConfiguredBoundaryLessons
@@ -18,6 +18,7 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_layer_link fictionet_layer_ip fictionet_layer_udp
 open Machines Machines.Calls Machines.Storage
 open TcpLayerTopJoin (TcpSettleCall TcpSettleAnswer)
+open TcpTop (TcpHostSound)
 
 set_option autoImplicit false
 
@@ -45,15 +46,6 @@ theorem tcp_host_sound_of_open_resolution
       rw [hRow] at hNone
       cases Library.ok_inj hNone
     exact TcpTop.row_sound top.toRel ⟨n, hCnt, hLt, hRow⟩
-
-/-- The same facts for a host whose rows read the same. -/
-theorem TcpHostSound.of_rowsAgree {TM B G C O : Type} {mem : fictionet_layer_tcp.memory.Memory TM B G C O}
-    {host : fictionet_layer_tcp.Tcp TM B G C O} {other : C}
-    (same : RowsAgree mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst host.rows other)
-    (sound : TcpHostSound mem { host with rows := other }) : TcpHostSound mem host := by
-  obtain ⟨⟨n, count⟩, clock, ring, rows, armed⟩ := sound
-  exact ⟨⟨n, same.count.trans count⟩, clock, ring, fun i row read => rows i row ((same.row i).symm.trans read),
-    fun n i row counted inside read => armed n i row (same.count.symm.trans counted) inside ((same.row i).symm.trans read)⟩
 
 #print axioms tcp_host_sound_of_open_resolution
 

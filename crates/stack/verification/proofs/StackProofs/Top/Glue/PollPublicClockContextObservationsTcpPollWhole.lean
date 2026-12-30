@@ -12,6 +12,7 @@ import StackProofs.Top.Glue.PollClosingSweep
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open _root_.Ip.Calls (IpMemory)
 open Machines.Storage
+open TcpTop (TcpHostSound tcp_wake_max_iff)
 
 set_option autoImplicit false
 

@@ -12,6 +12,7 @@ it: tags are never zero, and the Rust type has no public constructor. -/
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open _root_.Ip.Calls (IpMemory)
 open Machines.Storage
+open TcpTop (TcpHostSound)
 
 set_option autoImplicit false
 
