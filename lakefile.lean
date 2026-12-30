@@ -552,7 +552,7 @@ input_file layerTcpAcceptanceReleasePins where
     `RfcFormTcpR3Fixtures, `RfcFormTcpR3Traces, `RfcFormTcpR3RecReadsInv,
     `RfcFormTcpR3FourTuple, `RfcFormTcpR3CrossInc, `RfcFormTcpR3Icmp,
     `RfcFormTcpR3Reopened, `RfcFormTcpR3Relisten, `RfcFormTcpR3TimeWaitSyn,
-    `RfcFormTcpR3Handoff, `RfcFormTcpR3Witnesses, `RfcFormTcpInPlace, `CookieWitnesses,
+    `RfcFormTcpR3Handoff, `RfcFormTcpR3Witnesses, `RfcFormTcpInPlace, `CookieWitnesses, `CookieMappedWitness,
     `RfcFormTcpDeferredCeilingWitness, `RfcFormTcpReceiveRefusedWitness, `RfcFormTcpReleaseWitness,
     `RfcFormTcpSettle.Events, `RfcFormTcpSettle.Form]
   leanOptions := #[⟨`autoImplicit, false⟩]

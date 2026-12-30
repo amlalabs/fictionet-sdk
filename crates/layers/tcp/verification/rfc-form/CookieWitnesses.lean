@@ -216,7 +216,7 @@ theorem opens_ok : CookieOpensOk (some tag) openLog (cs other) := by
       (show (recordAt (cs other) (openLog.take 5) 1).listening = [awaits80] by decide +kernel),
       takes80, rfl, rfl,
       ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
-        Or.inl rfl⟩, rfl, rfl, rfl⟩
+        Or.inl rfl⟩, rfl, rfl, rfl, rfl⟩
   · open_at i h
     all_goals (try (simp only [Ev.rebuilt.injEq, reduceCtorEq] at hx))
     · exact Or.inl ⟨_, _, hx.symm⟩

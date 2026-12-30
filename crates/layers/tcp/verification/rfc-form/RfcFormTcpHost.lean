@@ -942,8 +942,9 @@ three events of one record in a row at one time, for one pair: the rebuilt
 no TCB and the record is in LISTEN awaiting it; the <ACK> confirms a cookie;
 the rebuilt segments are the ones the <ACK> determines. The rebuilt <SYN>
 arrives as the <ACK> did: the same arrival (IP's address verdicts, CE, the
-return route) with the rebuilt segment, at the same local address. A rebuilt
-event occurs nowhere else. -/
+return route) with the rebuilt segment, at the same local address. The remote
+address is not an IPv4-mapped IPv6 address: a <SYN> from one opens nothing
+(`DropCause.mappedSyn`). A rebuilt event occurs nowhere else. -/
 def CookieOpensOk (cookies : Option Cookie.Tag) (log : List (HostEv Message))
     (cs : Nat → List (Inc Message)) : Prop :=
   (∀ i nm x r m, log[i]? = some (.conn nm x) → x.ev = .rebuilt (.received r m) →
@@ -958,7 +959,8 @@ def CookieOpensOk (cookies : Option Cookie.Tag) (log : List (HostEv Message))
       r.seg = Cookie.rebuiltSyn net y.seg irs peerMss ∧ r.d.action = .process ∧
       ListenOpens r.arrival ∧
       s.seg = Cookie.rebuiltSynAck net y.seg irs localMss ∧
-      r.arrival = { y.arrival with segment := r.seg } ∧ m = my) ∧
+      r.arrival = { y.arrival with segment := r.seg } ∧ m = my ∧
+      mappedSource p.remoteSocket.address = false) ∧
   (∀ i nm x e, log[i]? = some (.conn nm x) → x.ev = .rebuilt e →
     (∃ r m, e = .received r m) ∨
     (∃ s sm, e = .sent s sm ∧ 0 < i ∧

@@ -326,13 +326,16 @@ Kinds:
   keeps open also sends no cookie for it (`mapped_peer`, `mapped_source`),
   and a TIME-WAIT record does not hand such a SYN off to a listener
   (`may_hand_off_time_wait`).
+  An ACK from such a source opens nothing either, even if it confirms a
+  cookie: a listener answers it with the reset of RFC 9293 section 3.10.7.2.
 - **RFC 9293 section 3.10.7.2:** a listener normally answers a SYN with a
   SYN,ACK. RFC 4291 section 2.5.5.2 defines mapped addresses without
   specifying how TCP handles such a source.
 - **Kind:** Departs.
 - **Why:** a mapped address represents an IPv4 peer. Linux 6.12 rejects
   such a source on the IPv6 wire in `tcp_v6_conn_request`, before
-  `tcp_conn_request` decides whether to send a cookie.
+  `tcp_conn_request` decides whether to send a cookie. For the ACK this is
+  stricter than Linux, whose `cookie_v6_check` does not test the source.
 - **Goes away:** no.
 
 ## A SYN for a pair in TIME-WAIT gets no cookie

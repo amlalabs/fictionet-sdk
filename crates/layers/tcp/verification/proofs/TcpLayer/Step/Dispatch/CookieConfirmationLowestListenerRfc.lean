@@ -111,7 +111,7 @@ theorem cookie_confirmation_lowest_listener_rfc {mem : memory.Memory M Bf Rn Rw 
       cookie.Tcp.cookie_of mem s ends sg now = ok (some (peerMss, peerIsn)) →
       conn.device_mss ends.network (if mtu = 0#u32 then s.cookie_ack_mtu else mtu) = ok route →
       route ≠ 0#u64 →
-      syn_ignored_at syns net = ok false →
+      syn_ignored_at syns net = ok false → mapped_source net = ok false →
       fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem s i net decoded sg syns now mtu = ok s' →
       ∃ (back : Option (conn.Conn Bf Rn) → Rw) (accepted : conn.Conn Bf Rn) (ackOwed : Bool)
         (seatedRow : conn.Conn Bf Rn) (sent : U64),
