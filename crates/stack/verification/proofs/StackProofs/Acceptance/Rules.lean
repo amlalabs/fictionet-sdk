@@ -4,6 +4,7 @@ import StackProofs.Acceptance.Answered
 import StackProofs.Acceptance.ProgramCall
 import StackProofs.Acceptance.LinkRules
 import StackProofs.Acceptance.Datagrams
+import StackProofs.Acceptance.Inside
 
 /-! # The rules of the four layers, with the settings a program gave
 
@@ -277,11 +278,15 @@ def isLessonAnswer : RfcFormIpReading.IpAnswer → Bool
   | _ => true
 
 /-- Each layer's record is allowed by its rules, and what one layer handed the next is what the
-next one took: TCP the datagrams of protocol 6 and UDP those of 17. A unit that IP refused is refused on
+next one took: TCP the datagrams of protocol 6 and UDP those of 17. A datagram that the host sends to itself passes neither side of
+Link. A unit that IP refused is refused on
 the record of the transport that handed it down, and one that went is not. -/
 structure Crossed (o : Offsets) (s : Settings) (r : Records) : Prop where
   lower : Joined (linkRules s) _root_.Link.Calls.linkReading (ipRules s) RfcFormIpReading.ipReading
     r.linkLog r.linkEvents r.ipLog r.ipEvents
+  /-- What the host sends to itself arrives there at once, octet for octet (`TurnedBack`), and that is every datagram to an address
+  of its own and no other (`StaysInside`). -/
+  inside : TurnedBack s.ip r.ipLog ∧ StaysInside s.ip (ipStart s) (s.medium = .Ip) r.ipLog
   tcp : Kept (tcpRules o s) TcpLayerTopJoin.tcpReadingWithSettle r.tcpLog r.tcpEvents
   udp : Kept (udpRules s) udpReading r.udpRun (ordinaryIn r.udpLog)
   datagrams : DatagramsRead r.udpLog r.ended

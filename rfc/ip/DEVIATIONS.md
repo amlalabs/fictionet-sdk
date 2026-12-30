@@ -394,6 +394,24 @@
 - **Goes away** Yes, once a packet put together from fragments drops those
   messages too.
 
+## A full queue may drop an IPv6 Echo Reply to the host itself
+
+- **Does** The host makes room in a full queue of owed ICMP messages by
+  dropping those that stand first and are longer than the link's MTU or the
+  path's estimate now allows. It does so too when such a message is for an
+  address of the host itself, though it would cross no link. Only an IPv6 Echo
+  Reply can be that long, and only when the size was learned after the reply was
+  made. When the queue has room, the reply is delivered whatever its length.
+- **RFC 4443 section 4.2** "Every node MUST implement an ICMPv6 Echo responder
+  function that receives Echo Requests and originates corresponding Echo
+  Replies." It does not say what to do when there is no room for the replies.
+- **Kind** Adds a limit.
+- **Why** The queue has a fixed number of places, and one check serves every
+  message in it. Linux delivers the reply. No program can tell, for none is
+  shown an Echo Reply.
+- **Goes away** Not planned. It would show once a program can send an Echo
+  Request and is shown the reply.
+
 ## A fragment that can't go takes the rest of its datagram with it
 
 - **Does** An owed ICMP message in fragments keeps the next hop of its first

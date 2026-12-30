@@ -1,5 +1,6 @@
 import NetProofs.Acceptance.WakeTimeStart
 import NetProofs.Acceptance.WakeTimeWithout
+import StackProofs.Top.Accept.IpLatest
 import StackProofs.Top.Glue.PollWaitingFragment
 import TcpLayer.Top.Wake.Far
 
@@ -22,7 +23,7 @@ private abbrev Lo := OwnedLoopbackNet
 /-- Public calls reach a state where IP has a deadline and the other layers wait for nothing. -/
 theorem missingRest : ∃ (initial : Lo.State) (n : NetOf Lo) (dev : Lo.D) (_ : PublicNetStart Lo initial)
     (_ : PublicTrace Lo initial (stateOf n dev)),
-      (∀ m, PublicReached Lo (stateOf n dev) m →
+      (∃ m, PublicReached Lo (stateOf n dev) m ∧
         ∃ t, Deadline (ipNativeRoutedRfc m.base.ipCfg [] [] [] publicInitialSix) m.ipLog t) ∧
       linkWake Lo n = ok core.num.U64.MAX ∧ tcpWake Lo n = ok core.num.U64.MAX ∧
       udpWake Lo n = ok core.num.U64.MAX := by
@@ -37,23 +38,24 @@ theorem missingRest : ∃ (initial : Lo.State) (n : NetOf Lo) (dev : Lo.D) (_ : 
     .cons (.setIpAddrs bareIpLoopbackCidrs true next told (by exact configured)) <|
     .cons (.pollIngressSingle ⟨0#i64⟩ answer ⟨core, dev, ss'⟩ (by exact ran)) (.nil _)
   obtain ⟨_, m', _, _, _, _, _, _, there, _⟩ := public_net_trace_correspondence Lo start calls
-  refine ⟨_, { iface := { core }, sockets := ss' }, dev, start, calls, fun m reached => ?_, left.link, ?_, ?_⟩
-  · obtain ⟨now, t, late⟩ := reached.ip_deadline left.clock left.waits
-    exact ⟨t, now, late⟩
+  refine ⟨_, { iface := { core }, sockets := ss' }, dev, start, calls, ?_, left.link, ?_, ?_⟩
+  · obtain ⟨_, made, first⟩ := public_net_constructed_reached start
+    obtain ⟨m, reached, latest⟩ := StackAccept.ip_latest_of_trace calls first (by rw [made.ipLog]; exact Nat.zero_le _)
+    rw [left.clock] at latest
+    obtain ⟨now, t, late⟩ := reached.ip_deadline (Nat.le_zero.mp (latest.trans (Nat.min_le_left _ _))) left.waits
+    exact ⟨m, reached, t, now, late⟩
   · exact left.tcp.wake.trans (congrArg ok TcpLayerTop.far_eq)
   · exact udp_idle_wake_of_no_named_empty Lo.udp Lo.storage.udpLayer.rows there.udp.carrier.table.rowCount
       there.udp.carrier.table.toUdpNoNamedEmpty left.udp
 
 theorem withoutIp_refuted : ¬ WakesMeet withoutIp := by
   intro meets
-  obtain ⟨initial, n, dev, start, calls, due_, link, tcp, udp⟩ := missingRest
-  obtain ⟨_, m, _, _, _, _, _, _, reached, _⟩ := public_net_trace_correspondence Lo start calls
+  obtain ⟨initial, n, dev, start, calls, ⟨m, reached, t, deadline⟩, link, tcp, udp⟩ := missingRest
   obtain ⟨due, delay, run, _, right⟩ := meets Lo n dev start calls m reached ⟨0#i64⟩
   have silent : withoutIp.pollAt Lo n ⟨0#i64⟩ = ok (none, n) :=
     (wakesOf_never (p := Lo) (least := fun p n => first (linkWake p n) (first (tcpWake p n) (udpWake p n)))
       (first_never link (first_never tcp udp)) ⟨0#i64⟩).1
   obtain rfl := (Prod.mk.inj (Library.ok_inj (run.symm.trans silent))).1
-  obtain ⟨t, deadline⟩ := due_ m reached
   obtain ⟨_, none_, _⟩ := right.ip t (ipRoutedExceptIds4_counted .. ▸ deadline)
   cases none_
 

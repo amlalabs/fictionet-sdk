@@ -165,7 +165,7 @@ theorem addrs_one {s : Settings} {r : Records} {step : Step} {asked : time.Insta
     {st : IpEvolvedState} (run : ControlRun s.ip (ipStart s) r.ipLog st) : st.addrs4 = [⟨3221225985#u32, 24#u8⟩] := by
   obtain ⟨set, ran, is⟩ := inForce.settings
   rw [call] at is
-  rw [run_addresses run, ← run_addresses ran, is.1, held_one held]
+  rw [run_addresses run.runs, ← run_addresses ran.runs, is.1, held_one held]
 
 /-- So 192.0.2.1 is an address it holds. -/
 theorem here_held {s : Settings} {r : Records} {step : Step} {asked : time.Instant} {said : iface.PollResult}
@@ -181,7 +181,7 @@ theorem here_held {s : Settings} {r : Records} {step : Step} {asked : time.Insta
 theorem straight_there {s : Settings} {r : Records} {step : Step} {asked : time.Instant} {said : iface.PollResult}
     (inForce : InForce s r step) (call : step.call = .poll asked said) (held : heldBy step.addressing false = [(3221225985, 24)])
     {now : Nat} {hop : List UInt8} (goes : GoesTo s r now (pathOf [192, 0, 2, 1] [192, 0, 2, 7] 0) hop) : hop = [192, 0, 2, 7] := by
-  obtain ⟨st, run, goes⟩ := goes
+  obtain ⟨st, run, -, goes⟩ := goes
   have direct_ := there_direct (c₀ := s.ip) (addrs_one inForce call held run)
   generalize is : pathOf [192, 0, 2, 1] [192, 0, 2, 7] 0 = path at goes
   cases goes with
@@ -293,6 +293,20 @@ theorem asksEight_refuted (sources : fictionet_layer_link.Sources) (ports : entr
     · exact ⟨e₆.1, rfl, by rw [c₆]; show (1000000 : Int) ≤ 3000000; decide⟩
     · exact ⟨e₇.1, rfl, by rw [c₇]; show (2000000 : Int) ≤ 3000000; decide⟩
     · exact ⟨e₈.1, rfl, by rw [c₈]; show (3000000 : Int) ≤ 3000000; decide⟩
+  have outward : ∀ step ∈ [asksEight q₁] ++ [asksEight q₂] ++ [asksEight q₃] ++ [asksEight q₄] ++ [asksEight q₅] ++ [asksEight q₆]
+      ++
+      [asksEight q₇] ++ [asksEight q₈], Outward s.medium step := by
+    refine fun step inside => ⟨?_, by rw [(each step inside).1]; nofun⟩
+    simp only [List.mem_append, List.mem_singleton] at inside
+    rcases inside with (((((((rfl | rfl) | rfl) | rfl) | rfl) | rfl) | rfl) | rfl)
+    · rw [c₁]; trivial
+    · rw [c₂]; exact here_only
+    · rw [c₃]; trivial
+    · rw [c₄]; exact ⟨rfl, by decide⟩
+    · rw [c₅]; trivial
+    · rw [c₆]; trivial
+    · rw [c₇]; trivial
+    · rw [c₈]; trivial
   -- The datagram waits still.
   have waits₄ := waits (o := o) (s := s) (ready c₁ (by rw [c₂]; rfl) c₃) c₄
   have waits₈ := still_waits (still_waits (still_waits (still_waits waits₄ (by rw [c₅]; rfl)) (by rw [c₆]; rfl)) (by rw [c₇]; rfl))
@@ -373,7 +387,7 @@ theorem asksEight_refuted (sources : fictionet_layer_link.Sources) (ports : entr
     · exact (fine (asks runs)).2 some_
     · exact short a is
     · exact short a is
-  · exact no rfl
+  · exact no.elim (absurd rfl) (not_full (replay₈.none_sent_inside (made_plain asked) outward))
   · cases no
   · cases no
   · rw [source, here_octets] at no

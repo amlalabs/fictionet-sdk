@@ -85,7 +85,8 @@ theorem wrongOctets_refuted {octets : List U8} (wrong : octets ∈ wrongs) (sour
     (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) : ¬ Correct (changed (replying (gives octets))) := by
   intro correct
   have plain : Plain (gives octets) := ⟨fun _ => rfl, fun _ => rfl, fun _ _ _ => rfl, fun _ _ => rfl⟩
-  obtain ⟨_, _, start, h, minted, calls, reads⟩ := answered plain withData (fun _ => by simp [withData]) sources ports ipv4Ids
+  obtain ⟨_, _, start, h, minted, calls, reads⟩ := answered plain withData (fun _ => by simp [withData])
+    (fun _ f inside => by rcases List.mem_pair.mp inside with rfl | rfl <;> exact fromPeer_away ..) sources ports ipv4Ids
   obtain ⟨answer, next, filled, ran⟩ := public_net_calls_return start calls (.tcpRecvSlice h minted hello) trivial
   obtain ⟨o, meets⟩ := correct.meets.onOne
   obtain ⟨s, steps, made, all, _, _, replay⟩ :=

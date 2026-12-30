@@ -193,7 +193,8 @@ variable {c₀ : fictionet_layer_ip.Config} {start : IpEvolvedState → Prop} {l
 
 /-- **A host that has the address and drops the jumbogram in silence is refused.** -/
 theorem jumbo_fragment_dropped_refuted {group : Bool} (known : wholeEvent e = some (.recv6 (fragmentJumbo tail) group .none))
-    (here : ∀ st : IpEvolvedState, ControlRun c₀ start log st → ToHost (hostConfigTaking (st.hostConfig c₀) (takenIn e)) (fragmentJumbo tail)) :
+    (here : ∀ st : IpEvolvedState, ControlRun c₀ start log st → ToHost (seenBy e (hostConfigTaking (st.hostConfig c₀) (takenIn e)))
+        (fragmentJumbo tail)) :
     ¬ ControlRun c₀ start (log ++ [e]) st := by
   intro run
   obtain ⟨before, ran, -, arrived⟩ := last_event run

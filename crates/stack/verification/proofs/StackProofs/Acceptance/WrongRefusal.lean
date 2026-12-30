@@ -84,23 +84,26 @@ theorem staleRefusal_refuted (sources : fictionet_layer_link.Sources) (ports : e
   have callP : (staleRefusal p).call = .poll ⟨0#i64⟩ said₁ := by simp only [staleRefusal, sending]; rw [isP.said]; rfl
   have callQ : (staleRefusal q).call = .poll ⟨1000#i64⟩ said₂ := by simp only [staleRefusal, sending]; rw [isQ.said]; rfl
   -- The poll at one millisecond, in which nothing is refused.
-  obtain ⟨g₁, r₁, more₂, n₂, replay₁, rfl, nowQ, heldQ, does, _⟩ := polled replay callQ
+  obtain ⟨g₁, r₁, more₂, n₂, replay₁, rfl, nowQ, heldQ, does, rfl⟩ := polled replay callQ
   obtain ⟨g₀, r₀, more₁, n₁, replay₀, rfl, nowP, heldP, _, _⟩ := polled replay₁ callP
-  obtain ⟨d, k⟩ := known early replay₀
+  obtain ⟨outward, d, k⟩ := known early replay₀
   have nowP : p.now = 0 := by rw [show p.now = _ from nowP, k.fresh.now]; rfl
   have nowQ : q.now = 1000 := (show q.now = _ from nowQ).trans (by show max p.now 1000 = 1000; rw [nowP]; rfl)
   have w := (k.waiting.next (o := o) (s := s) (step := staleRefusal p) (r := r₁) (more := more₁) (n := n₁) (shut_read readP) heldP).next
-    (o := o) (s := s) (step := staleRefusal q) (r := r) (more := more₂) (n := n₂) (shut_read readQ) heldQ
+    (o := o) (s := s) (step := staleRefusal q) (r := r₁.and more₂) (more := more₂) (n := n₂) (shut_read readQ) heldQ
   have took : ¬ (staleRefusal q).noRoom := by
     show ¬ (if q.now = 0 then [44] else []) ≠ []
     rw [ite_eq_right (by rw [nowQ]; decide)]
     exact absurd rfl
-  rcases (does.left.syns d (by rw [w.dials]; exact List.mem_singleton.mpr rfl)).1 with ⟨_, _, _, ⟨_, went, _⟩, _⟩ | why
+  obtain ⟨few, back, inside, -⟩ := w.outside replay bare.plain (List.forall_mem_append.mpr ⟨List.forall_mem_append.mpr ⟨outward,
+    List.forall_mem_singleton.mpr (.quiet callP (shut_read readP))⟩, List.forall_mem_singleton.mpr (.quiet callQ (shut_read readQ))⟩)
+  rcases (does.left.syns d (by rw [w.dials]; exact List.mem_singleton.mpr rfl)).1 with ⟨seq, ⟨_, _, _, went, _⟩ | gone, _⟩ | why
   · have went := List.mem_of_mem_drop went
     change _ ∈ (g₀.sent ++ [].map _) ++ [].map _ at went
     rw [k.fresh.sent] at went
     exact absurd went List.not_mem_nil
-  · exact w.no_excuse bare rfl took (by show q.now < _; rw [nowQ, k.now]; decide) why
+  · exact inside seq gone
+  · exact w.no_excuse bare rfl (not_or.mpr ⟨took, few⟩) back (by show q.now < _; rw [nowQ, k.now]; decide) why
 
 end
 

@@ -69,7 +69,7 @@ theorem untold_refuted (sources : fictionet_layer_link.Sources) (ports : entropy
   have callB : (untold b).call = .poll ⟨0#i64⟩ _ := congrArg sleepsOn isB.said
   have callC : (untold c).call = .addresses hereCidrs.val true := congrArg sleepsOn isC.said
   have callW : (untold w).call = .wakeAt ⟨0#i64⟩ (some ⟨1000000#i64⟩) := congrArg sleepsOn isW.said
-  obtain ⟨g, _, _, _, _, before, _, _, _, shown, _, _⟩ := Replay.last (steps := x ++ [untold a, untold b, untold c])
+  obtain ⟨g, _, _, _, _, before, rfl, _, _, shown, _, _⟩ := Replay.last (steps := x ++ [untold a, untold b, untold c])
     (by simpa using replay)
   obtain ⟨g₀, _, first, dials, timeout, sent, got, zero⟩ := quiet_calls [untold a, untold b, untold c] (by
     simp only [List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true]
@@ -81,7 +81,7 @@ theorem untold_refuted (sources : fictionet_layer_link.Sources) (ports : entropy
     · unfold Clocked at clock; rw [callB] at clock; rw [clock, now]; rfl
     · obtain ⟨_, _, _, device⟩ := isC.device; exact device.1
     · unfold Clocked at clock; rw [callC] at clock; exact clock.trans now) before
-  obtain ⟨d, k⟩ := known early first
+  obtain ⟨outward, d, k⟩ := known early first
   obtain ⟨_, _, _, _, _, _, _, rfl, _, shownC, _, _⟩ := Replay.last (steps := x ++ [untold a, untold b]) (by simpa using before)
   have now : (untold w).now = 0 := by
     have clock := shown.clock
@@ -99,9 +99,19 @@ theorem untold_refuted (sources : fictionet_layer_link.Sources) (ports : entropy
   simp only [callW, now] at wakes
   rcases wakes.now with no | left
   · revert no; decide
-  rcases (left.syns d (by rw [dials, k.dials]; exact List.mem_singleton.mpr rfl)).1 with ⟨_, _, _, ⟨_, went, _⟩, _⟩ | why
+  have quietB : (untold b).read = [] := (peer_poll isB).2.1.trans (by simp [dev])
+  obtain ⟨_, _, _, deviceA⟩ := isA.device
+  obtain ⟨_, _, _, deviceC⟩ := isC.device
+  obtain ⟨_, _, _, deviceW⟩ := isW.device
+  obtain ⟨back, inside, -⟩ := replay.none_went_inside (d := d) bare.plain (List.forall_mem_append.mpr ⟨outward, by
+    simp only [List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true]
+    exact ⟨.quiet callA deviceA.1 ⟨nofun, rfl⟩, .quiet callB quietB, .quiet callC deviceC.1 here_only, .quiet callW deviceW.1⟩⟩)
+    (by rw [k.remote]; rfl)
+  rcases (left.syns d (by rw [dials, k.dials]; exact List.mem_singleton.mpr rfl)).1 with ⟨seq, ⟨_, _, _, went, _⟩ | gone, _⟩ | why
   · rw [sent, k.fresh.sent] at went; simp at went
-  · exact no_excuse bare id held k.remote k.source4 k.source (by rw [got, k.fresh.got, k.got]; rfl) (by rw [k.now]; decide)
+  · exact inside seq gone
+  · exact no_excuse bare (by simp) held k.remote k.source4 k.source (by rw [got, k.fresh.got, k.got]; rfl) back
+        (by rw [k.now]; decide)
       (by rw [timeout, k.handle]; exact k.timeout) why
 
 end

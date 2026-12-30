@@ -96,6 +96,16 @@ def CarriesSyn (medium : fictionet_layer_link.Medium) (frame : List U8) (d : Flo
       (packet.drop 12).take 4 = octetsOf d.source ∧ (packet.drop 16).take 4 = octetsOf d.remote.address) ∧
   word segment 0 = d.port.val ∧ word segment 2 = d.remote.port.val ∧ octet segment 13 / 2 % 2 = 1 ∧ long segment 4 = seq
 
+/-- The packet has a TCP segment of the other end of the flow, for this one. -/
+def ComesBack (packet : List U8) (d : Flow) : Prop :=
+  let v6 := isV6 d.remote.address
+  let segment := segmentIn v6 packet
+  (if v6 then
+    octet packet 6 = 6 ∧ (packet.drop 8).take 16 = octetsOf d.remote.address ∧ (packet.drop 24).take 16 = octetsOf d.source
+  else
+    octet packet 9 = 6 ∧ (packet.drop 12).take 4 = octetsOf d.remote.address ∧ (packet.drop 16).take 4 = octetsOf d.source) ∧
+  word segment 0 = d.remote.port.val ∧ word segment 2 = d.port.val
+
 /-- The frame carries octets of the stream `data` of the flow over IPv4, from its first one on, whose sequence
 number is `seq`: it has an ACK and no reset. What follows the packet's own length is padding. -/
 def CarriesFirst (medium : fictionet_layer_link.Medium) (frame : List U8) (d : Flow) (seq : Nat) (data : List U8) : Prop :=

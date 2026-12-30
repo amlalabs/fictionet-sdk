@@ -18,6 +18,8 @@ link, IP, UDP and TCP that start empty and for which, after every call:
   layer handed the next is what the next one took (`Crossed`); no layer left a packet alone that its
   rules make it take (`LeftOnly`); every ICMP, IGMP and MLD message is owed for an event on record
   (`ControlRun`), and the answers to plain Echo Requests and to packets that nobody takes are read from the frames too (`MessagesAnswered`);
+* a packet that the host sends to an address of its own crosses no link: it arrives at once, as it was sent, and neither the frames
+  nor Link's record have it (`Crossed.inside`; RFC 1122 3.2.1.3). Only a bare IP device that is a loopback carries it;
 * the frames on record are the ones the device gave and took in that very call, and a packet that
   Link took is in a frame that went out (`CallShows.frames`, `carried`);
 * an IPv4 frame on Ethernet goes to the hardware address of the next hop, by the addresses and the routes the

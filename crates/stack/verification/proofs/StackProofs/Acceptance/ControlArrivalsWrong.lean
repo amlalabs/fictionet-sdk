@@ -1,6 +1,7 @@
 import StackProofs.Acceptance.ControlOwed
 import StackAcceptance.IpPackets6
 import Ip.Facts.HeaderWalk
+import IpLayer.Top.Form.InsideMove
 
 /-! # Hosts with six IP bugs are refused
 
@@ -42,8 +43,9 @@ theorem last_event (run : ControlRun c₀ start (log ++ [e]) st) :
     exact ⟨_, run, step, arrived, explained⟩
 
 /-- The host in force at `e` walks a packet's headers as every host of the stack does. -/
-theorem walks (st : IpEvolvedState) (e : IpNativeRoutedEv) : Walks (hostConfigTaking (st.hostConfig c₀) (takenIn e)) :=
-  hostConfig_walks c₀ st _
+theorem walks (st : IpEvolvedState) (e : IpNativeRoutedEv) : Walks
+    (seenBy e (hostConfigTaking (st.hostConfig c₀) (takenIn e))) := by
+  unfold seenBy; split <;> exact ⟨rfl, rfl, rfl⟩
 
 /-- The packet has no reason to be dropped whatever it is, and its options have no error. -/
 structure Sound6 (p : List UInt8) : Prop where
@@ -80,7 +82,8 @@ in silence. -/
 theorem silence_refuted {p : List UInt8} {group : Bool} (known : wholeEvent e = some (.recv6 p group .none)) (sound : Sound6 p)
     (next : walked bare p ≠ .noNext) (whole : ∀ position field, walked bare p ≠ .fragment position field)
     (told : ∀ cfg, Walks cfg → ¬ NeedsNoMessage6 cfg p)
-    (here : ∀ st : IpEvolvedState, ControlRun c₀ start log st → ToHost (hostConfigTaking (st.hostConfig c₀) (takenIn e)) p) :
+    (here : ∀ st : IpEvolvedState, ControlRun c₀ start log st → ToHost (seenBy e (hostConfigTaking (st.hostConfig c₀) (takenIn e)))
+        p) :
     ¬ ControlRun c₀ start (log ++ [e]) st := by
   intro run
   obtain ⟨before, ran, -, arrived, -⟩ := last_event run
@@ -102,7 +105,8 @@ theorem silence_refuted {p : List UInt8} {group : Bool} (known : wholeEvent e = 
 /-- A packet to the host whose headers end at an upper layer is not dropped in silence. -/
 theorem ipsec_dropped_refuted {p : List UInt8} {group : Bool} {protocol position : Nat} (known : wholeEvent e = some (.recv6 p group .none))
     (sound : Sound6 p) (ipsec : walked bare p = .upper protocol position)
-    (here : ∀ st : IpEvolvedState, ControlRun c₀ start log st → ToHost (hostConfigTaking (st.hostConfig c₀) (takenIn e)) p) :
+    (here : ∀ st : IpEvolvedState, ControlRun c₀ start log st → ToHost (seenBy e (hostConfigTaking (st.hostConfig c₀) (takenIn e)))
+        p) :
     ¬ ControlRun c₀ start (log ++ [e]) st :=
   silence_refuted known sound (by simp [ipsec]) (by simp [ipsec]) (fun _ same ⟨_, stops, _⟩ => by
     obtain ⟨_, result, member⟩ := sound.stopped same stops
@@ -113,7 +117,8 @@ theorem ipsec_dropped_refuted {p : List UInt8} {group : Bool} {protocol position
 theorem unrecognized_dropped_refuted {p : List UInt8} {group : Bool} {at_ : Nat} (known : wholeEvent e = some (.recv6 p group .none))
     (sound : Sound6 p) (walk : walked bare p = .problem 1 at_ false) (short : at_ < 2 ^ 32)
     (ends : (ipv6Walk (protocolConfig6 bare) p).result = .error [.nextHeaderUnrecognized at_])
-    (here : ∀ st : IpEvolvedState, ControlRun c₀ start log st → ToHost (hostConfigTaking (st.hostConfig c₀) (takenIn e)) p) :
+    (here : ∀ st : IpEvolvedState, ControlRun c₀ start log st → ToHost (seenBy e (hostConfigTaking (st.hostConfig c₀) (takenIn e)))
+        p) :
     ¬ ControlRun c₀ start (log ++ [e]) st :=
   silence_refuted known sound (by simp [walk]) (by simp [walk]) (fun _ same ⟨_, stops, _, other⟩ => by
     obtain ⟨_, result, member⟩ := sound.stopped same stops
@@ -123,7 +128,7 @@ theorem unrecognized_dropped_refuted {p : List UInt8} {group : Bool} {at_ : Nat}
 /-- A host that names the error and owes no message has one of the reasons of `QuietError6`. -/
 theorem unrecognized_untold_refuted {now at_ : Nat} {p : List UInt8} {group : Bool}
     (known : wholeEvent e = some (.reject6 now p group (.nextHeaderUnrecognized at_) none)) (short : at_ < 2 ^ 32)
-    (may : ∀ st : IpEvolvedState, ControlRun c₀ start log st → ¬ QuietError6 c₀ st now p group) :
+    (may : ∀ st : IpEvolvedState, ControlRun c₀ start log st → ¬ QuietError6 (seenBy e (st.hostConfig c₀)) st now p group) :
     ¬ ControlRun c₀ start (log ++ [e]) st := by
   intro run
   obtain ⟨before, ran, -, -, explained⟩ := last_event run
@@ -134,7 +139,7 @@ theorem unrecognized_untold_refuted {now at_ : Nat} {p : List UInt8} {group : Bo
 theorem dropped_not_told {p : List UInt8} {group : Bool} {protocol : Nat} {d : Received}
     (known : wholeEvent e = some (.recv6 p group (.transport protocol d)))
     (drop : ∀ st : IpEvolvedState, ControlRun c₀ start log st →
-      Dropped6 (hostConfigTaking (st.hostConfig c₀) (takenIn e)) st.q.loopback p) :
+      Dropped6 (seenBy e (hostConfigTaking (st.hostConfig c₀) (takenIn e))) st.q.loopback p) :
     ¬ ControlRun c₀ start (log ++ [e]) st := by
   intro run
   obtain ⟨before, ran, -, arrived, -⟩ := last_event run
@@ -156,7 +161,7 @@ theorem padded_refuted {p : List UInt8} {group : Bool} {protocol : Nat} {d : Rec
 theorem group_echo_refuted {now : Nat} {p : List UInt8} {group : Bool} {out : Host.Upward} {act : Icmp6Action}
     (known : wholeEvent e = some (.icmp6 now p group out act []))
     (asks : ∀ st : IpEvolvedState, ControlRun c₀ start log st →
-      let cfg := hostConfigTaking (st.hostConfig c₀) (takenIn e)
+      let cfg := seenBy e (hostConfigTaking (st.hostConfig c₀) (takenIn e))
       EchoRequest6 cfg p ∧ ¬ EchoDrop6 cfg st.q (Answerable6 st cfg p) p) :
     ¬ ControlRun c₀ start (log ++ [e]) st := by
   intro run
@@ -233,6 +238,11 @@ theorem fragment_keeps_live_reassemblies {ev : Whole.Ev} {now : Nat} {k : Key} (
     case routedWrap4 => obtain ⟨_, _, _, _, _, _, _, rfl, _⟩ := step; exact arrives.elim
     case routedWrap6 => obtain ⟨_, _, _, _, rfl, _⟩ := step; exact arrives.elim
     case configuredReconfig6 => obtain ⟨_, _, _, _, ⟨_, rfl, _⟩ | ⟨_, rfl, _⟩⟩ := step <;> exact arrives.elim
+  | inHost =>
+    cases known
+    obtain ⟨_, _, move, rfl⟩ := IpNativeRoutedStep.inside step
+    have moved := move.step
+    cases ev <;> first | exact arrives.elim | exact (step_keeps_others arrives moved there apart :)
   | _ => cases known
 
 /-- Another than the oldest is given up. -/
@@ -286,7 +296,7 @@ theorem local_packet : interfaceLocal6 (destination6 nodeLocal) = true := by dec
 theorem padded_packet : OverPadded6 bare padded := by unfold OverPadded6; decide +kernel
 /-- Every host of the stack reads it as an Echo Request. -/
 theorem echo_packet (st : IpEvolvedState) (e : IpNativeRoutedEv) :
-    EchoRequest6 (hostConfigTaking (st.hostConfig c₀) (takenIn e)) echo := by
+    EchoRequest6 (seenBy e (hostConfigTaking (st.hostConfig c₀) (takenIn e))) echo := by
   refine ⟨40, ?_, by unfold WellFormed6; decide +kernel, ?_, 0, 1, 1, [], by decide +kernel⟩
   · rw [(walks st e).walked]; decide +kernel
   · intro error; cases error <;> simp only [Icmp6HasError, Icmp6ChecksumVerifies, ChecksumVerifies] <;> decide +kernel

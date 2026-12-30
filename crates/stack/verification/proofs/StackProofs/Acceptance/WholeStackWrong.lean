@@ -272,7 +272,7 @@ theorem tookEverything_refuted (sources : fictionet_layer_link.Sources) (ports :
   simp only [answering] at tcpA tcpB
   rw [callA] at tcpA
   rw [callB] at tcpB
-  obtain ⟨d, k⟩ := known early before₀
+  obtain ⟨-, d, k⟩ := known early before₀
   cases gone with
   | Err _ => exact tcpA.1 k.has
   | Ok _ =>
@@ -300,7 +300,7 @@ theorem closesEvery_refuted (sources : fictionet_layer_link.Sources) (ports : en
   obtain ⟨_, _, known⟩ := reads (answering_obliges (say := closesEvery) (fun _ => rfl) (fun _ => rfl) fun _ _ _ => rfl) made
   obtain ⟨g₁, _, _, _, _, before, _, _, _, _, tellsB, _⟩ := Replay.last replay
   obtain ⟨g₀, _, _, told, _, before₀, _, rfl, _, _, tellsA, _⟩ := Replay.last before
-  obtain ⟨d, k⟩ := known early before₀
+  obtain ⟨-, d, k⟩ := known early before₀
   have callA : closesEvery (obliging a.call) = .tcpAbort h gone := congrArg (closesEvery ∘ obliging) isA.said
   have callB : closesEvery (obliging b.call) = .tcpClose h .closed := congrArg (closesEvery ∘ obliging) isB.said
   have tcpA := tellsA.1
@@ -344,7 +344,8 @@ private theorem soon_refuted {say : ProgramCall → ProgramCall} {soon : time.In
     (obliges : Obliges (answering say)) (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ¬ MeetsRfc (changed (answering say)) := by
   intro meets
-  obtain ⟨_, _, start, h, minted, dial, _, _, reads⟩ := dial_run sources ports ipv4Ids silent idle fromHere (by decide) fromHere_named
+  obtain ⟨_, _, start, h, minted, dial, dev, _, reads⟩ := dial_run sources ports ipv4Ids silent idle fromHere (by decide)
+      fromHere_named
   obtain ⟨said, next₁, ran₁⟩ := peer_poll_returns start dial ⟨0#i64⟩
   obtain ⟨due, next₂, ran₂⟩ :=
     public_net_calls_return start (join dial (.cons (.poll ⟨0#i64⟩ said next₁ ran₁) (.nil _))) (.pollAt ⟨0#i64⟩) trivial
@@ -356,13 +357,13 @@ private theorem soon_refuted {say : ProgramCall → ProgramCall} {soon : time.In
   obtain ⟨_, _, rfl, ⟨b, isB, rfl⟩, all₂⟩ := steps_cons all₁
   obtain rfl := steps_nil all₂
   rw [List.append_cons] at replay
-  obtain ⟨_, _, known⟩ := reads obliges made
-  obtain ⟨called, _, refused, _⟩ := peer_poll isA
+  obtain ⟨bare, _, known⟩ := reads obliges made
+  obtain ⟨called, read, refused, _⟩ := peer_poll isA
   obtain ⟨g₁, r₁, more, _, _, before, _, _, _, shown, _, _⟩ := Replay.last replay
   have callA : (answering say a).call = .poll ⟨0#i64⟩ said := by simp only [answering]; rw [called]; exact poll _ _
   have callB : (answering say b).call = .wakeAt ⟨0#i64⟩ (some soon) := (congrArg (say ∘ obliging) isB.said).trans (wakes _)
-  obtain ⟨g₀, _, _, _, before₀, rfl, now, _, _, _⟩ := polled before callA
-  obtain ⟨d, k⟩ := known early before₀
+  obtain ⟨g₀, _, moreA, _, before₀, rfl, now, _, _, rfl⟩ := polled before callA
+  obtain ⟨outward, d, k⟩ := known early before₀
   have now₁ : (answering say a).now = 0 := by rw [now, k.fresh.now]; rfl
   have clock := shown.clock
   unfold Clocked at clock
@@ -371,11 +372,13 @@ private theorem soon_refuted {say : ProgramCall → ProgramCall} {soon : time.In
   have due_ := shown.polled
   unfold PollSays at due_
   rw [callB, now₂] at due_
-  have settled : ∀ r more n, (Program.after o s g₀ (answering say a) r more n).settledAt = some 0 := by
-    intro r more n
+  have few := not_full (before.none_sent_inside bare.plain (List.forall_mem_append.mpr
+    ⟨outward, List.forall_mem_singleton.mpr (.quiet callA (read.trans (by rw [dev]; rfl)))⟩))
+  have settled : ∀ r n, (Program.after o s g₀ (answering say a) r moreA n).settledAt = some 0 := by
+    intro r n
     simp only [Program.after, callA]
-    rw [ite_eq_left (show (answering say a).refused = [] from refused), now₁]
-  have later := due_.later 0 (settled _ _ _) rfl (by simp [msOf, countsFrom, U64.max_eq]) soon.micros.val rfl
+    rw [ite_eq_left ⟨refused, few⟩, now₁]
+  have later := due_.later 0 (settled _ _) rfl (by simp [msOf, countsFrom, U64.max_eq]) soon.micros.val rfl
   rw [same] at later
   exact Nat.not_lt_zero _ later
 

@@ -1,5 +1,6 @@
 import StackProofs.Acceptance.ControlOwed
 import StackProofs.Acceptance.Tells
+import StackProofs.Acceptance.Inside
 
 /-! # What may go has gone
 
@@ -18,14 +19,16 @@ after a poll that sends:
   (3) or if at least a fraction Fs of the maximum window can be sent, i.e., if: [SND.NXT = SND.UNA
   and] min(D,U) >= Fs * Max(SND.WND)", where "Fs is a fraction whose recommended value is 1/2";
 * the first octets the program sent on a connection it dialled are among those frames, once the peer's
-  answer to the SYN came and let them go (`StreamGone`, read from the octets of the frames);
+  answer to the SYN came and let them go (`StreamGone`, read from the octets of the frames), or went inside the host if
+  the remote address has become its own;
 * no reset, no queued datagram, no ARP reply and no Neighbor Advertisement is left, and no message
   of IP.
 
 What is left has its own reason: the host does not hold the source any more, has no first hop to
 the destination, waits for the link address of that very hop, or the device refused a frame in the very
 call (`Step.noRoom`). The frames go in the order the stack has them, and the one refused ends the poll: what
-stands behind it may stay until the next one, also a shorter frame that the device would have taken. No RFC
+stands behind it may stay until the next one, also a packet to an address of the host, which needs no
+device, and a shorter frame that the device would have taken. No RFC
 asks for the shorter one to go first, and Linux does the same: a driver
 with no room stops the queue as a whole ("Stop upper layers calling the device hard_start_xmit routine. Used
 for flow control when transmit resources are unavailable", `netif_stop_queue`, include/linux/netdevice.h,
@@ -181,10 +184,10 @@ def NoRequestYet (now : Nat) (hop : List UInt8) : Prop :=
 def WaitsForHop (now : Nat) (path : PathKey) : Prop :=
   ∃ hop, GoesTo s r now path hop ∧ (LinkWaits s r hop ∨ NoRequestYet s r now hop)
 
-/-- Why a packet of this path is not sent now. -/
+/-- Why a packet of this path is not sent now. To an address of the host itself a packet needs no hop, and waits for none. -/
 inductive Held (now : Nat) (path : PathKey) : Prop where
   | source (no : NotHeld s r path.source)
-  | noHop (no : ¬ ∃ hop, GoesTo s r now path hop)
+  | noHop (leaves : ¬ StaysHere s r now path.destination) (no : ¬ ∃ hop, GoesTo s r now path hop)
   | waits (no : WaitsForHop s r now path)
   | refused (no : noRoom)
 
@@ -224,7 +227,8 @@ inductive Unsent (addressing : iface.Addressing) (clock : Int) (d : Dial) : Prop
   | source (gone : ¬ HoldsNow addressing d.source)
   /-- Duplicate Address Detection has not ended for the IPv6 source, or found a duplicate. -/
   | tentative (no : Tentative s r addressing d.source)
-  | noRoute (far : ¬ OnNetworkFrom addressing d.source d.remote.address) (no : ¬ ∃ hop, GoesTo s r (msOf clock) (d.path r) hop)
+  | noRoute (far : ¬ OnNetworkFrom addressing d.source d.remote.address)
+      (leaves : ¬ StaysHere s r (msOf clock) (d.path r).destination) (no : ¬ ∃ hop, GoesTo s r (msOf clock) (d.path r) hop)
   /-- The host asked for the link address of the next hop, on the device, and waits for the answer
   or had none since the dial. -/
   | asked (hop : List UInt8) (goes : GoesTo s r (msOf clock) (d.path r) hop)
@@ -388,7 +392,8 @@ host is reached without a router. RFC 1122 3.3.1.1 (b) compares the destination 
 destination (`fib_lookup` in `ip_route_output_key_hash_rcu`, net/ipv4/route.c, v6.12). -/
 def WaitsByAnyIp (now : Nat) (d : Datagram) : Prop :=
   isV6 d.source = false ∧ NotHeld s r (RfcFormIpReading.ipAddrOf d.source) ∧ ∃ hop,
-    (IpNow s r fun st => ∃ (clock : U64) (source destination : U32), clock.val = now ∧ source.val = valueOf d.source ∧
+    (IpNow s r fun st => ¬ st.Keeps s.ip (s.medium = .Ip) now (RfcFormIpReading.ipAddrOf d.to_.remote.address) ∧
+      ∃ (clock : U64) (source destination : U32), clock.val = now ∧ source.val = valueOf d.source ∧
       destination.val = valueOf d.to_.remote.address ∧ st.takes4 clock source = true ∧
       OrderedFirstHopWithStatic (hostConfigTaking (st.hostConfig s.ip) (st.takenFrom4 clock source destination)) st.tried4
         st.routes6 st.q.paths now
@@ -497,9 +502,11 @@ structure NothingLeft (addressing : iface.Addressing) (clock : Int) : Prop where
       (isV6 x.2.source = true ∧ Unspecified x.2.source ∧ (heldBy addressing true) ≠ [] ∧
         ∀ c ∈ heldBy addressing true, NotHeld s r (FictionetSpec.Ip.natBytes 16 c.1)) ∨
       WaitsByAnyIp s r (msOf clock) x.2
-  /-- And the messages of IP. -/
+  /-- And the messages of IP. None of them stays inside the host. The rest of a datagram that has begun to leave waits for the hop
+  of the fragments before it, also when the host holds the address itself by now (`frameDestinations`). -/
   messages : IpNow s r fun st => ∀ f rest, st.q.owed = f :: rest →
-    LinkWaits s r f.nextHop ∨ NoRequestYet s r (msOf clock) f.nextHop ∨ noRoom
+    ((∀ address ∈ frameDestinations f, ¬ st.Keeps s.ip (s.medium = .Ip) (msOf clock) address) ∧
+      (LinkWaits s r f.nextHop ∨ NoRequestYet s r (msOf clock) f.nextHop)) ∨ noRoom
   /-- No ARP reply and no Neighbor Advertisement is owed. -/
   answers : LinkNow s r fun q => (q.state.arp.owed = [] ∨ noRoom) ∧ (q.state.nd.owedNa = [] ∨ noRoom)
 

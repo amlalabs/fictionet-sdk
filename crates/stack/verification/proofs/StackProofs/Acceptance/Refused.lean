@@ -67,6 +67,9 @@ def IpNow (P : IpEvolvedState → Prop) : Prop := ∃ st, ControlRun s.ip (ipSta
 def NotHeld (a : List UInt8) : Prop :=
   IpNow s r fun st => (if a.length = 16 then (st.hostConfig s.ip).own6 a else (st.hostConfig s.ip).local4 a) = false
 
+/-- A packet to `to_` stays inside the host at `now` (`IpEvolvedState.Keeps`). -/
+def StaysHere (now : Nat) (to_ : List UInt8) : Prop := IpNow s r fun st => st.Keeps s.ip (s.medium = .Ip) now to_
+
 /-- The interface was given the IPv6 address, and the host does not have it yet: "an address on which
 the Duplicate Address Detection procedure is applied is said to be tentative until the procedure
 has completed successfully" (RFC 4862 5.4). -/
@@ -85,9 +88,6 @@ def SourceFor (remote : addresses.Address) : Option addresses.Address → Prop
 
 /-! ## Next hops -/
 
-/-- The clock in whole milliseconds. -/
-def msOf (now : Int) : Nat := min (now.toNat / 1000) (U64.max - 1)
-
 def pathOf (from_ to_ : List UInt8) (tos : Nat) : PathKey := ⟨to_.length = 16, from_, to_, tos⟩
 
 /-- `remote` is on a network of the interface for packets from `source`: over IPv4 on that of `source` itself ("If the IP
@@ -98,9 +98,10 @@ def OnNetworkFrom (addressing : iface.Addressing) (source remote : addresses.Add
   ∃ c ∈ heldBy addressing (isV6 remote), (isV6 remote = false → c.1 = valueOf source) ∧
     Shares (isV6 remote) c (valueOf remote)
 
-/-- `hop` is where a packet of this path goes first. -/
+/-- `hop` is where a packet of this path goes first, on the link. One that stays inside the host has no such hop. -/
 def GoesTo (now : Nat) (path : PathKey) (hop : List UInt8) : Prop :=
-  IpNow s r fun st => OrderedFirstHopWithStatic (st.hostConfig s.ip) st.tried4 st.routes6 st.q.paths now path hop
+  IpNow s r fun st => ¬ st.Keeps s.ip (s.medium = .Ip) now path.destination ∧
+    OrderedFirstHopWithStatic (st.hostConfig s.ip) st.tried4 st.routes6 st.q.paths now path hop
 
 /-- IP has nowhere to send a packet from `source` to `remote`: it is on no network of the interface, and no route leads
 there, whatever the type of service. -/

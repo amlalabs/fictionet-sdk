@@ -168,8 +168,8 @@ theorem neverWakes_refuted (sources : fictionet_layer_link.Sources) (ports : ent
       connect := fun is => by simp only []; rw [is]; rfl
       still := fun _ still_ => still_ }
   obtain ⟨bare, _, known⟩ := reads obliges made
-  obtain ⟨g₀, r₀, more, _, _, before, _, _, _, shown, _, _⟩ := Replay.last replay
-  obtain ⟨d, k⟩ := known early before
+  obtain ⟨g₀, r₀, more, _, _, before, rfl, _, _, shown, _, _⟩ := Replay.last replay
+  obtain ⟨outward, d, k⟩ := known early before
   have call : neverWakes (obliging b.call) = .wakeIn ⟨0#i64⟩ none := congrArg (neverWakes ∘ obliging) isB.said
   have clock := shown.clock
   unfold Clocked at clock
@@ -181,11 +181,15 @@ theorem neverWakes_refuted (sources : fictionet_layer_link.Sources) (ports : ent
   rcases wakes.now with no | left
   · cases no
   · have w := k.waiting
-    rcases (left.syns d (by rw [w.dials]; exact List.mem_singleton.mpr rfl)).1 with ⟨_, _, _, ⟨_, went, _⟩, _⟩ | why
+    obtain ⟨_, _, _, device⟩ := isB.device
+    obtain ⟨back, inside, -⟩ := replay.none_went_inside (d := d) bare.plain
+      (List.forall_mem_append.mpr ⟨outward, List.forall_mem_singleton.mpr (.quiet call device.1)⟩) (by rw [w.remote]; rfl)
+    rcases (left.syns d (by rw [w.dials]; exact List.mem_singleton.mpr rfl)).1 with ⟨seq, ⟨_, _, _, went, _⟩ | gone, _⟩ | why
     · rw [k.fresh.sent] at went; simp at went
+    · exact inside seq gone
     · have held := shown.settings.addresses false
       simp only [call] at held
-      exact absurd why (w.no_excuse bare held id (by rw [k.now]; decide))
+      exact absurd why (w.no_excuse bare held (by simp) back (by rw [k.now]; decide))
 
 end
 

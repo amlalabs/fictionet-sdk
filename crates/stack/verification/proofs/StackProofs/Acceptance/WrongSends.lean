@@ -70,14 +70,16 @@ theorem first_poll {frames : Step → List (List U8)}
   obtain rfl := steps_nil last
   obtain ⟨bare, _, known⟩ := reads (sending_obliges none_) made
   obtain ⟨called, read, _, _⟩ := peer_poll isP
-  obtain ⟨g₀, r₀, more, n, before, rfl, now, held, does, _⟩ := polled (t := ⟨0#i64⟩) (answer := said) replay
-    (by simp only [sending]; rw [called]; rfl)
-  obtain ⟨d, k⟩ := known early before
+  have called : (sending frames [] p).call = .poll ⟨0#i64⟩ said := by simp only [sending]; rw [called]; rfl
+  obtain ⟨g₀, r₀, more, n, before, rfl, now, held, does, rfl⟩ := polled replay called
+  obtain ⟨outward, d, k⟩ := known early before
   have now : p.now = 0 := by rw [show p.now = _ from now, k.fresh.now]; rfl
   have quiet : p.read = [] := by rw [read, dev]; rfl
-  have w := k.waiting.next (o := o) (s := s) (step := sending frames [] p) (r := r) (more := more) (n := n) quiet held
+  have w := k.waiting.next (o := o) (s := s) (step := sending frames [] p) (r := r₀.and more) (more := more) (n := n) quiet held
+  obtain ⟨few, back, inside, -⟩ := w.outside replay bare.plain
+    (List.forall_mem_append.mpr ⟨outward, List.forall_mem_singleton.mpr (.quiet called quiet)⟩)
   rcases (does.left.syns d (by rw [w.dials]; exact List.mem_singleton.mpr rfl)).1 with
-    ⟨at_', seq, window, ⟨frame, went, syn, _⟩, _⟩ | why
+    ⟨seq, ⟨at_', window, frame, went, syn, _⟩ | gone, _⟩ | why
   · refine ⟨d, p, seq, now, k.remote, k.source4, k.source, frame, ?_, bare.medium ▸ syn⟩
     have went := List.mem_of_mem_drop went
     change _ ∈ g₀.sent ++ (frames p).map _ at went
@@ -85,7 +87,8 @@ theorem first_poll {frames : Step → List (List U8)}
     obtain ⟨_, mem, eq⟩ := List.mem_map.mp went
     cases eq
     exact mem
-  · exact absurd why (w.no_excuse bare rfl (absurd rfl) (by show p.now < _; rw [now, k.now]; decide))
+  · exact absurd gone (inside seq)
+  · exact absurd why (w.no_excuse bare rfl (not_or.mpr ⟨absurd rfl, few⟩) back (by show p.now < _; rw [now, k.now]; decide))
 
 theorem neverSends_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ¬ MeetsRfc (changed neverSends) := by
@@ -108,7 +111,7 @@ theorem stopsAt_refuted (sources : fictionet_layer_link.Sources) (ports : entrop
   obtain ⟨_, _, known⟩ := reads (sending_obliges fun _ _ => rfl) made
   obtain ⟨_, read, _, _⟩ := peer_poll isP
   obtain ⟨g₀, _, _, _, _, before, _, _, _, shown, _, _⟩ := Replay.last replay
-  obtain ⟨d, k⟩ := known early before
+  obtain ⟨-, d, k⟩ := known early before
   rcases shown.cause 1000 (List.mem_singleton.mpr rfl) (by decide) with got | udp | leaving | ⟨h, gave⟩
   · exact got (by show g₀.got.map _ ++ p.read = []; rw [k.fresh.got, read, dev]; rfl)
   · exact udp k.short.1
@@ -130,7 +133,7 @@ theorem asksTooMuch_refuted (sources : fictionet_layer_link.Sources) (ports : en
   obtain ⟨bare, _, known⟩ := reads (change := asksTooMuch) ⟨obliges.addresses, obliges.add, obliges.connect, obliges.still⟩ made
   obtain ⟨called, _, _, _⟩ := peer_poll isP
   obtain ⟨g₀, _, _, _, _, before, _, _, _, shown, _, _⟩ := Replay.last replay
-  obtain ⟨d, k⟩ := known early before
+  obtain ⟨-, d, k⟩ := known early before
   have now : p.now = 1000 := by
     have clock := shown.clock
     unfold Clocked at clock
@@ -184,30 +187,31 @@ open Classical in
 RFC 6298 gives for the last of `most`, or by twice the time of `last` and a second. -/
 theorem due_again {o : Offsets} {s : Settings} {r : Records} {g : Program} {noRoom : Prop} {addressing : iface.Addressing}
     {clock last : Int} {most : Nat} {d : Dial} (bare : s.medium = .Ip) (got : g.got.length = d.got)
+    (outside : ¬ WentInside s r d (ComesBack · d.toFlow) ∧ synTimes s r g d =
+      ((g.sent.drop d.sent).filter fun sent => ∃ seq, CarriesSyn s.medium sent.2 d.toFlow seq).map Prod.fst)
     (gone : ∃ at_ seq window, SynOf s.medium g d at_ seq window) (few : g.sent.length ≤ most)
     (from0 : 0 ≤ last) (early : ∀ x ∈ g.sent, x.1 ≤ last) (again : SynAgain o s r g noRoom addressing clock d) :
     (clock < last + 1000 * (1000 * 2 ^ (most - 1) + 1) ∨ clock < last + last + 1000 * (1000 + 1)) ∨
       NoSyn o s r g noRoom addressing clock d := by
   obtain ⟨at_, seq, _, frame, went, syn, _⟩ := gone
-  have some_ : synTimes g s.medium d ≠ [] := by
-    refine List.ne_nil_of_mem (a := at_) (List.mem_map.mpr ⟨(at_, frame), List.mem_filter.mpr ⟨went, ?_⟩, rfl⟩)
-    exact decide_eq_true ⟨seq, syn⟩
-  have count : (synTimes g s.medium d).length ≤ most := by
-    unfold synTimes
-    rw [List.length_map]
+  obtain ⟨back, times⟩ := outside
+  have here_ : at_ ∈ synTimes s r g d :=
+    times ▸ List.mem_map.mpr ⟨(at_, frame), List.mem_filter.mpr ⟨went, decide_eq_true ⟨seq, syn⟩⟩, rfl⟩
+  have count : (synTimes s r g d).length ≤ most := by
+    rw [times, List.length_map]
     exact (List.length_filter_le _ _).trans ((List.length_drop ▸ Nat.sub_le _ _).trans few)
-  have at_most : (synTimes g s.medium d).getLast some_ ≤ last := by
-    obtain ⟨x, mem, is⟩ := List.mem_map.mp (List.getLast_mem some_)
-    rw [← is]
+  obtain ⟨newest, is⟩ := Option.isSome_iff_exists.mp (List.isSome_max?_of_mem here_)
+  have at_most : newest ≤ last := by
+    obtain ⟨x, mem, rfl⟩ := List.mem_map.mp (times ▸ List.max?_mem is)
     exact early x (List.mem_of_mem_drop (List.mem_filter.mp mem).1)
   have start := max_le at_most from0
-  rcases again bare got _ (List.getLast?_eq_getLast_of_ne_nil some_) with soon | ⟨soon, -⟩ | no
+  rcases again bare got back _ is with soon | ⟨soon, -⟩ | no
   case inr.inl => exact .inl (.inr (by linarith [le_max_right d.now 0]))
   case inr.inr => exact .inr no
   refine .inl (.inl ?_)
-  have power : 2 ^ ((synTimes g s.medium d).length - 1) ≤ 2 ^ (most - 1) :=
+  have power : 2 ^ ((synTimes s r g d).length - 1) ≤ 2 ^ (most - 1) :=
     Nat.pow_le_pow_right (by decide) (Nat.sub_le_sub_right count 1)
-  have power' : ((2 ^ ((synTimes g s.medium d).length - 1) : Nat) : Int) ≤ ((2 ^ (most - 1) : Nat) : Int) := by exact_mod_cast power
+  have power' : ((2 ^ ((synTimes s r g d).length - 1) : Nat) : Int) ≤ ((2 ^ (most - 1) : Nat) : Int) := by exact_mod_cast power
   push_cast at power'
   linarith
 
@@ -226,19 +230,23 @@ structure OnePoll (s : Settings) (frames : Step → List (List U8)) (d : Dial) (
 theorem one_poll {o : Offsets} {s : Settings} {frames : Step → List (List U8)} {t : time.Instant}
     {said : iface.PollResult} {x : List Step} {p : Step} {g : Program} {r : Records} (bare : OnBareIp s)
     (replay : Replay o s (x ++ [sending frames [] p]) g r) (call : p.call = .poll t said) (quiet : p.read = []) :
-    ∃ g₀ r₀, Replay o s x g₀ r₀ ∧ ∀ d, Waiting g₀ d → g₀.now ≤ t.micros.val → OnePoll s frames d t.micros.val p g₀ g := by
-  obtain ⟨g₀, r₀, more, n, before, rfl, now, held, does, rfl⟩ := polled (t := t) (answer := said) replay
-    (by simp only [sending]; rw [call]; rfl)
-  refine ⟨g₀, r₀, before, fun d w₀ le => ?_⟩
+    ∃ g₀ r₀, Replay o s x g₀ r₀ ∧ ∀ d, (∀ step ∈ x, Outward s.medium step) → Waiting g₀ d → g₀.now ≤ t.micros.val →
+      OnePoll s frames d t.micros.val p g₀ g ∧ ∀ step ∈ x ++ [sending frames [] p], Outward s.medium step := by
+  have call : (sending frames [] p).call = .poll t said := by simp only [sending]; rw [call]; rfl
+  obtain ⟨g₀, r₀, more, n, before, rfl, now, held, does, rfl⟩ := polled replay call
+  refine ⟨g₀, r₀, before, fun d outward w₀ le => ?_⟩
+  have outward := List.forall_mem_append.mpr ⟨outward, List.forall_mem_singleton.mpr (.quiet call quiet)⟩
   have now : p.now = t.micros.val := (show p.now = _ from now).trans (max_eq_right le)
   have w := w₀.next (o := o) (s := s) (step := sending frames [] p) (r := r₀.and more) (more := more) (n := n) quiet held
-  refine ⟨w, ⟨rfl, rfl, rfl⟩, now, now, by show g₀.sent ++ (frames p).map (p.now, ·) = _; rw [now], fun soon => ?_⟩
-  have not_ := w.no_excuse (o := o) (r := r₀.and more) (noRoom := (sending frames [] p).noRoom) (clock := p.now)
-    (addressing := (sending frames [] p).addressing) bare rfl (absurd rfl) (by rw [now]; exact soon)
+  refine ⟨⟨w, ⟨rfl, rfl, rfl⟩, now, now, by show g₀.sent ++ (frames p).map (p.now, ·) = _; rw [now], fun soon => ?_⟩, outward⟩
+  obtain ⟨few, back, inside, times⟩ := w.outside replay bare.plain outward
+  have not_ := w.no_excuse (o := o) (r := r₀.and more) (noRoom := (sending frames [] p).noRoom ∨ InsideFull more) (clock := p.now)
+    (addressing := (sending frames [] p).addressing) bare rfl (not_or.mpr ⟨absurd rfl, few⟩) back (by rw [now]; exact soon)
   obtain ⟨gone, again⟩ := does.left.syns d (by rw [w.dials]; exact List.mem_singleton.mpr rfl)
-  obtain ⟨at_, seq, window, syn, _⟩ := gone.resolve_right not_
+  obtain ⟨seq, sent, -⟩ := gone.resolve_right not_
+  obtain ⟨at_, window, syn⟩ := sent.resolve_right (inside seq)
   refine ⟨⟨at_, seq, window, syn⟩, fun last most few from0 early => ?_⟩
-  have := (due_again bare.medium w.got ⟨at_, seq, window, syn⟩ few from0 early again).resolve_right not_
+  have := (due_again bare.medium w.got ⟨back, times _⟩ ⟨at_, seq, window, syn⟩ few from0 early again).resolve_right not_
   rw [← now]
   exact this
 
@@ -276,9 +284,9 @@ theorem oneSyn_refuted (sources : fictionet_layer_link.Sources) (ports : entropy
   have quietQ : q.read = [] := by rw [readQ, devP, silent_after dev]; rfl
   obtain ⟨g₁, r₁, replay₁, second⟩ := one_poll bare replay callQ quietQ
   obtain ⟨g₀, r₀, replay₀, first⟩ := one_poll bare replay₁ callP quietP
-  obtain ⟨d, k⟩ := known early replay₀
-  have one := first d k.waiting (by rw [k.fresh.now]; decide)
-  have two := second d one.waits (by rw [one.now]; decide)
+  obtain ⟨outward, d, k⟩ := known early replay₀
+  obtain ⟨one, outward⟩ := first d outward k.waiting (by rw [k.fresh.now]; decide)
+  obtain ⟨two, -⟩ := second d outward one.waits (by rw [one.now]; decide)
   have sent : g.sent = (if p.now = 0 then p.wrote.take 1 else []).map (0, ·) := by
     rw [two.sent, one.sent, k.fresh.sent, two.at_]; simp
   have late := (two.gone (by rw [k.now]; decide)).2 0 1 (by rw [sent, List.length_map]; exact take_few _ _) (by decide) (by
@@ -314,10 +322,10 @@ theorem lateForEver_refuted (sources : fictionet_layer_link.Sources) (ports : en
   obtain ⟨g₂, r₂, replay₂, third⟩ := one_poll bare replay callZ quietZ
   obtain ⟨g₁, r₁, replay₁, second⟩ := one_poll bare replay₂ callQ quietQ
   obtain ⟨g₀, r₀, replay₀, first⟩ := one_poll bare replay₁ callP quietP
-  obtain ⟨d, k⟩ := known early replay₀
-  have one := first d k.waiting (by rw [k.fresh.now]; decide)
-  have two := second d one.waits (by rw [one.now]; decide)
-  have three := third d two.waits (by rw [two.now]; decide)
+  obtain ⟨outward, d, k⟩ := known early replay₀
+  obtain ⟨one, outward⟩ := first d outward k.waiting (by rw [k.fresh.now]; decide)
+  obtain ⟨two, outward⟩ := second d outward one.waits (by rw [one.now]; decide)
+  obtain ⟨three, -⟩ := third d outward two.waits (by rw [two.now]; decide)
   have sent : g.sent = (if p.now ≤ 10000000 then p.wrote.take 1 else []).map (0, ·) ++
       (if q.now ≤ 10000000 then q.wrote.take 1 else []).map (10000000, ·) := by
     rw [three.sent, two.sent, one.sent, k.fresh.sent, three.at_]; simp

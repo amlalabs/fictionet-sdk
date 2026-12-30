@@ -25,9 +25,11 @@ set_option autoImplicit false
 
 namespace StackAccept
 
-/-- When the host owed an ICMPv4 error for a datagram TCP and UDP refused. -/
+/-- When the host owed an ICMPv4 error for a datagram from the link that TCP and UDP refused. One for a datagram that
+crossed no link does not count: Linux limits none of those ("No rate limit on loopback", `icmpv4_xrlim_allow`,
+net/ipv4/icmp.c, v6.12). -/
 def errors4 (log : List IpNativeRoutedEv) : List Nat :=
-  log.filterMap fun e => match wholeEvent e with
+  log.filterMap fun e => if insideOnly e then none else match wholeEvent e with
     | some (.handBack4 now _ _ _ (_ :: _)) => some now
     | _ => none
 
@@ -42,40 +44,38 @@ def ErrorLimit (past : List Nat) (now : Nat) : Prop :=
 to a link-layer group, which RFC 1122 does not name and Linux does not answer ("No replies to
 physical multicast/broadcast", `__icmp_send`, net/ipv4/icmp.c, v6.12). The host's own: the
 limit on the rate of errors, the ring of owed messages is full, there is no first hop to the
-source, or the shortest such message is longer than the MTU. -/
-inductive QuietRefusal4 (c₀ : fictionet_layer_ip.Config) (st : IpEvolvedState) (past : List Nat) (at_ : U64)
+source, or the shortest such message is longer than the MTU. `cfg` is the host that took the datagram. -/
+inductive QuietRefusal4 (c₀ : fictionet_layer_ip.Config) (cfg : HostConfig) (st : IpEvolvedState) (past : List Nat) (at_ : U64)
     (p : List UInt8) (link : StackBoundary.LinkCast) : Prop where
-  | forbidden (h : let cfg := hostConfigTaking (st.hostConfig c₀) (st.takenFor4 at_ p)
-      Icmp4ErrorForbidden (errorContext4 cfg cfg.upper4).srcIsBroadcast
+  | forbidden (h : Icmp4ErrorForbidden (errorContext4 cfg cfg.upper4).srcIsBroadcast
           ⟨datagram4 p, link, broadcastTo4 cfg (destination4 p)⟩ ∨
         (errorContext4 cfg cfg.upper4).host.directedBroadcast (addr4 (destination4 p)))
-  | gone (h : (hostConfigTaking (st.hostConfig c₀) (st.takenFor4 at_ p)).local4 (destination4 p) = false)
+  | gone (h : cfg.local4 (destination4 p) = false)
   | groupFrame (h : link = .multicast)
   | limit (h : ErrorLimit past at_.val)
   | ring (h : st.q.ring ≤ st.q.messages)
-  | noHop (h : ¬ ∃ hop, OrderedFirstHopWithStatic
-      (hostConfigTaking (st.hostConfig c₀) (st.takenFor4 at_ p)) st.tried4 st.routes6 st.q.paths at_.val
+  | noHop (h : ¬ ∃ hop, OrderedFirstHopWithStatic cfg st.tried4 st.routes6 st.q.paths at_.val
       ⟨false, destination4 p, source4 p, 0⟩ hop)
   | tooLong (h : c₀.mtu.val < 28 + min (datagram4 p).length (v4HeaderLen p + 8))
 
 /-- The only reasons for no ICMPv6 error about the packet `p`: RFC 4443 2.4 (e) forbids it,
 the limit on the rate of errors (2.4 (f)), the ring of owed messages is full, there is no first
-hop to the source, or the host holds no address to send from. -/
-inductive QuietError6 (c₀ : fictionet_layer_ip.Config) (st : IpEvolvedState) (now : Nat) (p : List UInt8)
+hop to the source, or the host `cfg` holds no address to send from. -/
+inductive QuietError6 (cfg : HostConfig) (st : IpEvolvedState) (now : Nat) (p : List UInt8)
     (group : Bool) : Prop where
-  | forbidden (h : Icmp6ErrorForbidden ⟨p, group, (st.hostConfig c₀).anycast6 (source6 p), false⟩ false)
+  | forbidden (h : Icmp6ErrorForbidden ⟨p, group, cfg.anycast6 (source6 p), false⟩ false)
   | limit (h : ErrorLimit st.q.errors6 now)
   | ring (h : st.q.ring ≤ st.q.messages)
-  | noHop (h : ¬ ∃ hop, OrderedFirstHopWithStatic (st.hostConfig c₀) st.routes4 st.routes6 st.q.paths now
+  | noHop (h : ¬ ∃ hop, OrderedFirstHopWithStatic cfg st.routes4 st.routes6 st.q.paths now
       ⟨true, destination6 p, source6 p, 0⟩ hop)
-  | noAddress (h : ¬ ∃ a, (nodeAddresses (st.hostConfig c₀)).ownUnicast a)
+  | noAddress (h : ¬ ∃ a, (nodeAddresses cfg).ownUnicast a)
 
 /-- The only reasons for no Time Exceeded when the IPv6 reassembly `r` ends (RFC 8200 4.5):
 its first fragment did not come, fragments overlapped, or one of `QuietError6`. -/
 inductive QuietEnd6 (c₀ : fictionet_layer_ip.Config) (st : IpEvolvedState) (now : Nat) (r : Reassembly) : Prop where
   | noFirst (h : r.zero = none)
   | overlap (h : r.abandoned = true)
-  | noError (z : Zero) (first : r.zero = some z) (h : QuietError6 c₀ st now z.invoking z.linkGroup)
+  | noError (z : Zero) (first : r.zero = some z) (h : QuietError6 (st.hostConfig c₀) st now z.invoking z.linkGroup)
 
 /-- The version a packet's first octet names. -/
 def version (p : List UInt8) : Nat := byteAt p 0 / 16
@@ -83,25 +83,31 @@ def version (p : List UInt8) : Nat := byteAt p 0 / 16
 /-- A refused datagram is judged by the rules of its own version, and an event with no message has
 its reason. IP's rules give the message of every other event, and the reason when it has none
 (`Answer4`, `Answer6`, `Reject6`, `QuietEnd4`, `dropReasm4`, `dropReasm6`, `Tables` and `bornIn`
-of a group call). -/
+of a group call). Inside the host every source can be reached (`seenBy`), so there no hop is no reason. -/
 def Explained (c₀ : fictionet_layer_ip.Config) (past : List Nat) (st : IpEvolvedState) (e : IpNativeRoutedEv) : Prop :=
   match wholeEvent e with
   | some (.handBack4 now p link _ owe) => version p = 4 ∧
-      (owe = [] → ∃ at_ : U64, at_.val = now ∧ QuietRefusal4 c₀ st past at_ p link)
-  | some (.handBack6 now p link _ owe) => version p = 6 ∧ (owe = none → QuietError6 c₀ st now p (link != .unicast))
+      (owe = [] → ∃ at_ : U64, at_.val = now ∧
+        QuietRefusal4 c₀ (seenBy e (hostConfigTaking (st.hostConfig c₀) (if insideOnly e then takenIn e else st.takenFor4 at_ p)))
+          st (if insideOnly e then [] else past) at_ p link)
+  | some (.handBack6 now p link _ owe) => version p = 6 ∧
+      (owe = none → QuietError6 (seenBy e (st.hostConfig c₀)) st now p (link != .unicast))
   | some (.expireReasm6 now k none) => ∃ r, (k, r) ∈ st.q.reasm ∧ QuietEnd6 c₀ st now r
-  | some (.reject6 now p group e none) | some (.completeReasmReject6 now _ p group e none) =>
-      Unrecognized6 e → QuietError6 c₀ st now p group
+  | some (.reject6 now p group why none) | some (.completeReasmReject6 now _ p group why none) =>
+      Unrecognized6 why → QuietError6 (seenBy e (st.hostConfig c₀)) st now p group
   | _ => True
 
 /-- A message an event makes owed goes to a first hop of its own path: on the link, by a Redirect,
 by the longest route to its destination, or by the default router (RFC 1122 3.3.1.1, RFC 4861
-5.2), at the time of the event or of the last step. -/
+5.2), at the time of the event or of the last step. A message about a datagram that crossed no link goes to its own destination
+(`seenBy`). An IPv6 one may have the hop of its path instead, which no link sees. -/
 def RoutedOwn (c₀ : fictionet_layer_ip.Config) (st st' : IpEvolvedState) (e : IpNativeRoutedEv) : Prop :=
   wholeEvent e ≠ none → ∀ more, st'.q.owed = st.q.owed ++ more → ∀ f ∈ more,
     ∃ now, (now = st.q.aged ∨ ipNativeRoutedTime c₀ e = some now) ∧
-      OrderedFirstHopWithStatic (hostConfigTaking (st.hostConfig c₀) (takenIn e)) st.tried4 st.routes6 st.q.paths now
-        (if version f.bytes = 6 then key6 f.bytes else key4 f.bytes) f.nextHop
+      let cfg := hostConfigTaking (st.hostConfig c₀) (takenIn e)
+      ∃ host, (host = seenBy e cfg ∨ version f.bytes = 6 ∧ host = cfg) ∧
+        OrderedFirstHopWithStatic host st.tried4 st.routes6 st.q.paths now
+          (if version f.bytes = 6 then key6 f.bytes else key4 f.bytes) f.nextHop
 
 /-- The log is a run of IP's rules to `st` in which every event is explained, what is said of a packet that
 arrived holds of it, and every message goes by its own route. -/

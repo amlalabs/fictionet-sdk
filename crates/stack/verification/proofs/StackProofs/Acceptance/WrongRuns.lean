@@ -1,4 +1,5 @@
 import StackProofs.Acceptance.NotAsked
+import StackProofs.Acceptance.SentElsewhere
 import StackProofs.Acceptance.WrongPeer
 import StackProofs.Lemmas.SampleRoom
 
@@ -272,8 +273,8 @@ theorem dialled {o : Offsets} {s : Settings} {a b c : Step} {g : Program} {r : R
       obtain ⟨x, mem, eq⟩ : HoldsNow c.addressing address := addr
       rw [v4, held, List.mem_singleton] at mem
       rw [← eq, mem]
-  have noFrame : ∀ {g : Program}, (¬ ∃ d ∈ g.dials, d.handle = h ∧ ResetCame s g c d) ∧
-      ¬ ∃ d ∈ g.dials, d.handle = h ∧ OctetsCame s g c d := by
+  have noFrame : ∀ {g : Program} {r : Records}, (¬ ∃ d ∈ g.dials, d.handle = h ∧ ResetCame s g c r d) ∧
+      ¬ ∃ d ∈ g.dials, d.handle = h ∧ OctetsCame s g c r d := by
     refine ⟨?_, ?_⟩
     · rintro ⟨_, _, _, _, _, _, _, _, _, _, _, _, read, _⟩
       rw [stillC.1] at read; cases read
@@ -323,10 +324,10 @@ theorem polled {o : Offsets} {s : Settings} {steps : List Step} {step : Step} {g
     rw [call] at held
     exact held
 
-/-- What a run on bare IP has: the medium, Link's settings for it, and a place for a neighbour. -/
+/-- What a run on bare IP has: the medium, a plain host, and a place for a neighbour. -/
 structure OnBareIp (s : Settings) : Prop where
   medium : s.medium = .Ip
-  link : s.link.bareIp = true
+  plain : PlainHost s
   places : 0 < s.neighbours
 
 /-- On the network of the address, with no question for the next hop on the device and none that has to wait, only a
@@ -354,24 +355,25 @@ theorem no_unsent {o : Offsets} {s : Settings} {r : Records} {g : Program} {noRo
   | lost hop went => exact quiet hop went
   | refused no => exact took no
 
-/-- On bare IP, on the network of the address, with no frame come, no refusal and less than three
-minutes gone, nothing explains a missing SYN. -/
+/-- On bare IP, on the network of the address, with no frame come, nothing of the other end inside the host, no refusal and less
+than three minutes gone, nothing explains a missing SYN. -/
 theorem no_excuse {o : Offsets} {s : Settings} {r : Records} {g : Program} {noRoom : Prop}
     {addressing : iface.Addressing} {clock : Int} {d : Dial} (bare : OnBareIp s)
     (took : ¬ noRoom) (held : heldBy addressing false = [(3221225985, 24)]) (remote : d.remote = there)
     (source4 : isV6 d.source = false) (source : valueOf d.source = 3221225985) (got : g.got.length = d.got)
-    (soon : clock < d.now + 180000000) (timeout : g.timeout d.handle = none) :
+    (outside : ¬ WentInside s r d (ComesBack · d.toFlow)) (soon : clock < d.now + 180000000) (timeout : g.timeout d.handle = none) :
     ¬ NoSyn o s r g noRoom addressing clock d := by
   intro why
   rcases why with ⟨_, cause⟩ | ⟨long, _⟩ | ⟨_, _, ⟨no, _⟩⟩ | why
   · rcases cause with came | ⟨_, no, _⟩ | passed | ⟨_, set, _⟩
-    · exact came got
+    · exact came.elim (· got) outside
     · rw [bare.medium] at no; cases no
     · omega
     · rw [timeout] at set; cases set
   · omega
   · rw [bare.medium] at no; cases no
-  · refine no_unsent ?_ (fun _ _ => bare_never_spaced bare.medium bare.link bare.places) took held remote source4 source why
+  · refine no_unsent ?_ (fun _ _ => bare_never_spaced bare.medium (bare.plain.fits.mpr bare.medium) bare.places)
+      took held remote source4 source why
     rintro _ ⟨_, _, no, _⟩; rw [bare.medium] at no; cases no
 
 /-- The dial `d` is open and no frame came since. -/
@@ -388,6 +390,17 @@ theorem Dialled.waiting {g : Program} {h : sockets.TcpHandle} {at_ : sockets.Lis
     (k : Dialled g h at_ d) : Waiting g d :=
   ⟨k.dials, by rw [k.handle]; exact k.timeout, k.fresh.addrs, by rw [k.fresh.got, k.got]; rfl, k.remote, k.source4, k.source⟩
 
+open Classical in
+/-- **While all goes to other hosts, nothing of the dial goes inside this one**, and no poll stops for that. -/
+theorem Waiting.outside {o : Offsets} {s : Settings} {steps : List Step} {step : Step} {g : Program} {before more : Records}
+    {d : Dial}
+    (w : Waiting g d) (replay : Replay o s (steps ++ [step]) g (before.and more)) (plain : PlainHost s)
+    (each : ∀ x ∈ steps ++ [step], Outward s.medium x) :
+    ¬ InsideFull more ∧ ¬ WentInside s (before.and more) d (ComesBack · d.toFlow) ∧
+      (∀ seq, ¬ SynInside s (before.and more) d seq) ∧ ∀ g : Program, synTimes s (before.and more) g d =
+        ((g.sent.drop d.sent).filter fun sent => ∃ seq, CarriesSyn s.medium sent.2 d.toFlow seq).map Prod.fst :=
+  ⟨not_full (replay.none_sent_inside plain each), replay.none_went_inside plain each (by rw [w.remote]; rfl)⟩
+
 /-- It waits still after a poll that read nothing. -/
 theorem Waiting.next {o : Offsets} {s : Settings} {g : Program} {d : Dial} {step : Step} {r more : Records} {n : Nat}
     (w : Waiting g d) (quiet : step.read = []) (held : heldBy step.addressing false = g.addrs false) :
@@ -402,19 +415,25 @@ theorem Waiting.next {o : Offsets} {s : Settings} {g : Program} {d : Dial} {step
 
 theorem Waiting.no_excuse {o : Offsets} {s : Settings} {r : Records} {g : Program} {noRoom : Prop}
     {addressing : iface.Addressing} {clock : Int} {d : Dial} (w : Waiting g d) (bare : OnBareIp s)
-    (held : heldBy addressing false = g.addrs false) (took : ¬ noRoom) (soon : clock < d.now + 180000000) :
+    (held : heldBy addressing false = g.addrs false) (took : ¬ noRoom)
+    (outside : ¬ WentInside s r d (ComesBack · d.toFlow)) (soon : clock < d.now + 180000000) :
     ¬ NoSyn o s r g noRoom addressing clock d :=
-  StackAccept.no_excuse bare took (held.trans w.addrs) w.remote w.source4 w.source w.got soon w.timeout
+  StackAccept.no_excuse bare took (held.trans w.addrs) w.remote w.source4 w.source w.got outside soon w.timeout
 
-/-- The medium is the device's, and Link is set up for it. -/
+/-- A made stack is plain. -/
+theorem made_plain {p : PublicProfile} {state : p.State} {o : Offsets} {start : PublicNetStart p state} {s : Settings}
+    (made : MadeAsAsked o start s) : PlainHost s := by
+  obtain ⟨_, _, _, _, ip⟩ := made.device
+  obtain ⟨_, _, link, _⟩ := made.link
+  exact ⟨by rw [link]; cases s.medium <;> simp [linkSettings], by rw [ip]⟩
+
+/-- The medium is the device's. -/
 theorem made_bare {p : PublicProfile} {state : p.State} {o : Offsets} {start : PublicNetStart p state} {s : Settings}
     (made : MadeAsAsked o start s) {caps : device.DeviceCapabilities} (says_ : p.driver.capabilities start.device = ok caps)
     (bare : caps.medium = .Ip) : OnBareIp s := by
   obtain ⟨caps', run, medium, _⟩ := made.device
   obtain rfl := Result.ok_injective (says_.symm.trans run)
-  have medium : s.medium = .Ip := by rw [medium, bare]
-  obtain ⟨_, _, link, _⟩ := made.link
-  exact ⟨medium, by rw [link, medium]; rfl, made.has_places⟩
+  exact ⟨by rw [medium, bare], made_plain made, made.has_places⟩
 
 theorem made_mtu {answer : List U8 → List (Slice U8)} {state : (PeerNet bareIp answer).State} {o : Offsets}
     {start : PublicNetStart (PeerNet bareIp answer) state} {s : Settings} (made : MadeAsAsked o start s)
@@ -435,6 +454,11 @@ structure Obliges (change : Step → Step) : Prop where
     (change step).call = .tcpConnect h remote from_ (.Ok ())
   still : ∀ {step}, sends step.call = false → Still step → Still (change step)
 
+theorem here_only : OutwardCall (.addresses hereCidrs.val true) := by
+  refine ⟨by rw [asked_here]; simp, ?_⟩
+  simp only [hereCidrs, Slice.from_val, askedOf]
+  simp [isV6]
+
 /-- With the device `dev`, a program adds a socket, sets the address and dials. -/
 theorem dial_run_on {D : Type} (driver : device.Device D) (dev : D) (address : Option (Std.Array U8 6#usize))
     {arenas : _root_.Link.Calls.LinkMemory.owned.Arenas}
@@ -446,7 +470,8 @@ theorem dial_run_on {D : Type} (driver : device.Device D) (dev : D) (address : O
       (_ : h.tag ≠ 0#u64) (dial : PublicTrace _ initial middle), middle.dev = dev ∧ start.device = dev ∧ start.address = address ∧
       start.packetBytes = 1500#usize ∧
       ∀ {change : Step → Step}, Obliges change → ∀ {o s}, MadeAsAsked o start s → s.started = 0 ∧
-        ∀ {x g r}, StepsOf (changed change _) dial x → Replay o s x g r → ∃ d, Dialled g h at_ d := by
+        ∀ {x g r}, StepsOf (changed change _) dial x → Replay o s x g r →
+          (∀ step ∈ x, Outward s.medium step) ∧ ∃ d, Dialled g h at_ d := by
   obtain ⟨i, ss, old, run, _, _, _, _, began, _⟩ := tcp_loopback_rearmed_runs sources ports ipv4Ids 1#u32
     (Std.Array.repeat 32#usize 0#u8) 80#u16 1024#u16 (by decide) (by decide) (by decide) hello hello (by decide) (by decide)
   obtain ⟨fresh, made⟩ := makes old.linkSources old.ports old.ipv4Ids old.now
@@ -471,11 +496,14 @@ theorem dial_run_on {D : Type} (driver : device.Device D) (dev : D) (address : O
   obtain ⟨_, _, rfl, ⟨b, isB, rfl⟩, all₂⟩ := steps_cons all₁
   obtain ⟨_, _, rfl, ⟨c, isC, rfl⟩, all₃⟩ := steps_cons all₂
   obtain rfl := steps_nil all₃
-  refine dialled replay zero asked.receiveLimit (ob.add isA.said) (ob.addresses isB.said) (ob.connect isC.said)
-    (ob.still (congrArg sends isA.said) ?_) (ob.still (congrArg sends isB.said) ?_) (ob.still (congrArg sends isC.said) ?_) named
-  · obtain ⟨_, _, _, device⟩ := isA.device; exact ⟨device.1, device.2.2⟩
-  · obtain ⟨_, _, _, device⟩ := isB.device; exact ⟨device.1, device.2.2⟩
-  · obtain ⟨_, _, _, device⟩ := isC.device; exact ⟨device.1, device.2.2⟩
+  have stillA := ob.still (congrArg sends isA.said) (by obtain ⟨_, _, _, device⟩ := isA.device; exact ⟨device.1, device.2.2⟩)
+  have stillB := ob.still (congrArg sends isB.said) (by obtain ⟨_, _, _, device⟩ := isB.device; exact ⟨device.1, device.2.2⟩)
+  have stillC := ob.still (congrArg sends isC.said) (by obtain ⟨_, _, _, device⟩ := isC.device; exact ⟨device.1, device.2.2⟩)
+  refine ⟨?_, dialled replay zero asked.receiveLimit (ob.add isA.said) (ob.addresses isB.said) (ob.connect isC.said)
+    stillA stillB stillC named⟩
+  simp only [List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true]
+  exact ⟨.quiet (ob.add isA.said) stillA.1, .quiet (ob.addresses isB.said) stillB.1 here_only,
+    .quiet (ob.connect isC.said) stillC.1 ⟨rfl, by rw [value_there]; decide⟩⟩
 
 /-- The same on bare IP with the peer `dev`. -/
 theorem dial_run (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey)
@@ -484,7 +512,8 @@ theorem dial_run (sources : fictionet_layer_link.Sources) (ports : entropy.PortS
     ∃ (initial middle : (PeerNet bareIp answer).State) (start : PublicNetStart _ initial) (h : sockets.TcpHandle)
       (_ : h.tag ≠ 0#u64) (dial : PublicTrace _ initial middle), middle.dev = dev ∧ start.packetBytes = 1500#usize ∧
       ∀ {change : Step → Step}, Obliges change → ∀ {o s}, MadeAsAsked o start s → OnBareIp s ∧ s.started = 0 ∧
-        ∀ {x g r}, StepsOf (changed change _) dial x → Replay o s x g r → ∃ d, Dialled g h at_ d := by
+        ∀ {x g r}, StepsOf (changed change _) dial x → Replay o s x g r →
+          (∀ step ∈ x, Outward s.medium step) ∧ ∃ d, Dialled g h at_ d := by
   obtain ⟨initial, middle, start, h, minted, dial, at_dev, _, _, long, reads⟩ := dial_run_on (peer bareIp answer) dev none
     (fun links ports ids now => (standard_bare_ip_interface_constructor StackEffect.sampleOwned_room StackEffect.sampleIp_room (peer bareIp answer)
       dev false links ports ids now rfl).imp fun _ => And.left)

@@ -11,7 +11,7 @@ it, and one that asks the link for another type of service. No record explains t
 rest of the frame is. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_ip
-open IpLayerWire IpLayerHost IpLayerTop
+open IpLayerWire IpLayerHost IpLayerTop IpLayerTop.SentTwice
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 open Machines Machines.Calls
 
@@ -37,6 +37,7 @@ def Answer (c₀ : Config) (st : IpEvolvedState) (r : Refusal) (owe : List Stack
 theorem above_one {c₀ : Config} (e : IpNativeRoutedEv) : (ipNativeRoutedAbove c₀ e).length ≤ 1 := by
   cases e with
   | orderedExpire4 | routedRedirect4 => exact Nat.zero_le _
+  | inHost _ ev => cases ev <;> first | exact Nat.zero_le _ | exact Nat.le_refl 1
   | evolved ev =>
     cases ev with
     | commit | configuredOut | configuredOutUnsent | configuredExpire4 | configuredReconfig6 => exact Nat.zero_le _
@@ -55,16 +56,17 @@ theorem asItself {c₀ : Config} {st : IpEvolvedState} {at_ : U64} {taken : Take
 
 /-- The settings an event that hands a datagram back is judged at have the host's own addresses. -/
 theorem handedAnswer {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRoutedEv} {past : List Nat} {r : Refusal}
-    (step : IpNativeRoutedStep c₀ st e st') (above : ipNativeRoutedAbove c₀ e = [r.handed])
+    (step : IpNativeRoutedStep c₀ st e st') (crosses : insideOnly e = false) (above : ipNativeRoutedAbove c₀ e = [r.handed])
     (explained : Explained c₀ past st e) (routed : RoutedOwn c₀ st st' e) (settings : KeepsSettings e)
     (own : st.anyIp = false) (v4 : version r.packet = 4) :
     ∃ owe, Answer c₀ st r owe ∧ ipNativeRoutedDown c₀ e = [] ∧
       st' = { st with q := { st.q with owed := st.q.owed ++ owe } } := by
-  obtain ⟨now, owe, _, known, _, down, rfl⟩ := handedBack step above explained settings v4
+  obtain ⟨now, owe, _, known, _, down, rfl⟩ := handedBack step crosses above explained settings v4
   have none_ : (takenIn e).v4 = none ∧ ∃ cfg, cfg.local4 = (st.hostConfig c₀).local4 ∧
       HandBack4 cfg st.q.paths r.packet r.link r.why owe := by
     cases e with
     | orderedExpire4 | routedRedirect4 => cases known
+    | inHost => cases crosses
     | evolved ev =>
       obtain ⟨step, -, -⟩ := step
       cases ev with
@@ -92,83 +94,65 @@ theorem handedAnswer {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRout
   obtain ⟨none_, cfg, addresses, owes⟩ := none_
   refine ⟨owe, ⟨⟨cfg, addresses, owes⟩, fun f mem => ?_⟩, down, rfl⟩
   have not6 : version f.bytes ≠ 6 := owes4 owes f mem
-  obtain ⟨now, -, hop⟩ := routed (by rw [known]; exact Option.some_ne_none _) owe rfl f mem
-  rw [ite_eq_right not6] at hop
+  obtain ⟨now, -, _, rfl | ⟨six, -⟩, hop⟩ := routed (by rw [known]; exact Option.some_ne_none _) owe rfl f mem
+  swap
+  · exact absurd six not6
+  rw [seenBy, crosses, ite_eq_right Bool.false_ne_true, ite_eq_right not6] at hop
   exact ⟨not6, _, now, none_, hop⟩
 
 /-- A host at rest is handed refused IPv4 datagrams, one after the other: what it sent and what it
 still owes are the answers to them, in that order. -/
-theorem inOrder {c₀ : Config} {st₀ st : IpEvolvedState} {log : List IpNativeRoutedEv} {all : List Refusal}
-    (run : ControlRun c₀ (· = st₀) log st) (owed : st₀.q.owed = []) (none : st₀.q.reasm = [])
+theorem inOrder {c₀ : Config} {st₀ st : IpEvolvedState} {log : List IpNativeRoutedEv} {last : Turning} {all : List Refusal}
+    (run : ControlRun c₀ (· = st₀) log st) (turns : Rfc.Runs (· = Turning.none) (Turn c₀) log last)
+    (foreign : ∀ r ∈ all, ∀ {st}, SameHost st₀ st → ∀ now, ¬ st.ToSelf c₀ now (sender r.packet)) (owed : st₀.q.owed = [])
+        (none : st₀.q.reasm = [])
     (own : st₀.anyIp = false) (v4 : ∀ r ∈ all, version r.packet = 4)
     (below : ∀ e ∈ log, ipNativeRoutedBelow c₀ e = []) (settings : ∀ e ∈ log, KeepsSettings e)
     (above : log.flatMap (ipNativeRoutedAbove c₀) = all.map (·.handed)) :
     SameHost st₀ st ∧ ∃ answers sent,
       List.Forall₂ (fun r owe => ∃ st₁, SameHost st₀ st₁ ∧ Answer c₀ st₁ r owe) all answers ∧
-      log.flatMap (ipNativeRoutedDown c₀) = sent.map .frame ∧ sent ++ st.q.owed = answers.flatten := by
-  induction run generalizing all with
+      log.flatMap (ipNativeRoutedDown c₀) = sent.map .frame ∧ sent ++ st.q.owed = answers.flatten ∧
+      last = .none := by
+  induction run generalizing all last with
   | nil made =>
     subst made
     obtain rfl := List.map_eq_nil_iff.mp above.symm
-    exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, none⟩, [], [], .nil, rfl, by simp [owed]⟩
+    exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, none⟩, [], [], .nil, rfl, by simp [owed], nothing_turns turns⟩
   | @next log st st' e run step explained routed _ ih =>
     have below' := fun e h => below e (List.mem_append_left _ h)
     have settings' := fun e h => settings e (List.mem_append_left _ h)
-    have last := List.mem_append_right log (List.mem_singleton_self e)
+    have here_ := List.mem_append_right log (List.mem_singleton_self e)
+    obtain ⟨_, first, turn⟩ := runs_last turns
     simp only [List.flatMap_append, List.flatMap_cons, List.flatMap_nil, List.append_nil] at above ⊢
     obtain ⟨before, here, rfl, early, now⟩ := List.append_eq_map_iff.mp above
-    obtain ⟨still, answers, sent, each, down, split⟩ :=
-      ih (fun r h => v4 r (List.mem_append_left _ h)) below' settings' early.symm
+    obtain ⟨still, answers, sent, each, down, split, rfl⟩ := ih first (fun r h => foreign r (List.mem_append_left _ h))
+      (fun r h => v4 r (List.mem_append_left _ h)) below' settings' early.symm
+    have owes {f} (mem : f ∈ answers.flatten) : ∃ r ∈ before, version f.bytes ≠ 6 ∧ (frameKey f).destination = sender r.packet := by
+      obtain ⟨owe, isAnswer, mem⟩ := List.mem_flatten.mp mem
+      obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp isAnswer
+      have there : i < before.length := by rw [each.length_eq]; exact hi
+      obtain ⟨_, _, ⟨_, _, owes⟩, each⟩ := each.get there hi
+      exact ⟨_, List.getElem_mem there, (each f mem).1, answer_to owes f mem⟩
+    have away : ∀ f ∈ st.q.owed, ∀ now, ¬ st.ToSelf c₀ now (frameKey f).destination := fun f mem now => by
+      obtain ⟨r, asked, -, to_⟩ := owes (split ▸ List.mem_append_right _ mem)
+      rw [to_]; exact foreign r (List.mem_append_left _ asked) still now
     have short := above_one (c₀ := c₀) e
     rw [← now, List.length_map] at short
     match here, short with
     | [], _ =>
-      obtain ⟨more, moves⟩ := quiet step ⟨below e last, now.symm, settings e last⟩ still.book.reasm
-      have not6 : ∀ f ∈ answers.flatten, byteAt f.bytes 0 / 16 ≠ 6 := by
-        intro f mem
-        obtain ⟨owe, isAnswer, mem⟩ := List.mem_flatten.mp mem
-        obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp isAnswer
-        obtain ⟨_, _, answer⟩ := each.get (i := i) (by rw [each.length_eq]; exact hi) hi
-        exact (answer.2 f mem).1
-      obtain ⟨gone, out, split'⟩ := drained not6 split.symm moves
-      exact ⟨still.trans more, answers, sent ++ gone, by rwa [List.append_nil], by simp [down, out], split'.symm⟩
+      obtain ⟨crosses, over⟩ := on_link step turn away (.inl now.symm)
+      obtain ⟨more, moves⟩ := quiet step crosses ⟨below e here_, now.symm, settings e here_⟩ still.book.reasm
+      obtain ⟨gone, out, split'⟩ := drained (fun f mem => (owes mem).choose_spec.2.1) split.symm moves
+      exact ⟨still.trans more, answers, sent ++ gone, by rwa [List.append_nil], by simp [down, out], split'.symm, over⟩
     | [r], _ =>
       have mine : st.anyIp = false := by rw [still.rest]; exact own
-      obtain ⟨owe, answer, out, rfl⟩ := handedAnswer step now.symm explained routed (settings e last) mine
+      obtain ⟨crosses, over⟩ := on_link step turn away (.inr ⟨_, _, _, now.symm⟩)
+      obtain ⟨owe, answer, out, rfl⟩ := handedAnswer step crosses now.symm explained routed (settings e here_) mine
         (v4 r (List.mem_append_right _ (List.mem_singleton_self r)))
-      refine ⟨⟨?_, still.book.ring, still.book.six, still.book.loopback, still.book.timeout4, still.book.gateway4,
-        still.book.reasm⟩, answers ++ [owe], sent, List.rel_append each (.cons ⟨st, still, answer⟩ .nil),
-        by simp [down, out], by simp [← split]⟩
-      rw [still.rest]
+      exact ⟨still.owing _, answers ++ [owe], sent, List.rel_append each (.cons ⟨st, still, answer⟩ .nil),
+        by simp [down, out], by simp [← split], over⟩
 
 /-! ## What an answer of the host at rest looks like -/
-
-theorem address_read {b : List UInt8} (i : Nat) (long : i + 4 ≤ b.length) :
-    natBytes 4 (BitVec.ofNat 32 (be32 b i)).toNat = slice b i 4 := by
-  have h : addr4 (slice b i 4) = BitVec.ofNat 32 (be32 b i) := by unfold addr4; rw [beNat_slice4]
-  rw [← h]
-  exact natBytes_addr4 _ (by simp [slice]; omega)
-
-/-- What a frame says of the datagram it carries. -/
-theorem carried_reads {d : Ipv4Datagram} {f : StackBoundary.Frame} (h : Carries4 d f) :
-    natBytes 4 d.header.src.toNat = source4 f.bytes ∧ natBytes 4 d.header.dst.toNat = destination4 f.bytes ∧
-      f.tos = v4Tos f.bytes ∧ d.payload = payload4 f.bytes ∧ d.payload.length + 20 ≤ f.bytes.length := by
-  obtain ⟨⟨-, -, -, -, meaning⟩, tos⟩ := h
-  unfold ipv4Meaning at meaning
-  simp only at meaning
-  split at meaning
-  · next ok =>
-    split at meaning
-    · injection meaning with meaning
-      subst meaning
-      refine ⟨address_read 12 (by omega), address_read 16 (by omega), ?_, rfl, ?_⟩
-      · rw [tos]
-        exact Nat.mod_eq_of_lt (FictionetSpec.Ip.Witness.byteAt_lt _ _)
-      · have : v4HeaderLen f.bytes = v4Ihl f.bytes * 4 := rfl
-        simp only [slice, List.length_take, List.length_drop]
-        omega
-    · cases meaning
-  · cases meaning
 
 theorem natBytes_injective {a b : BitVec 32} (h : natBytes 4 a.toNat = natBytes 4 b.toNat) : a = b := by
   have h := congrArg (fun octets => be32 (octets ++ []) 0) h
@@ -186,30 +170,15 @@ theorem answer_frame {c₀ : Config} {st : IpEvolvedState} {r : Refusal} {owe : 
   intro f mem
   obtain ⟨⟨cfg, addresses, owes⟩, hops⟩ := answer
   obtain ⟨-, taken, now, none_, hop⟩ := hops f mem
-  rcases owes with rfl | ⟨full, out, x, cut, carries, response⟩
-  · cases mem
-  obtain ⟨-, -, -, -, ownSource, -, -, -, -, toSender, -⟩ := response
-  have ends : out.header.src = full.header.src ∧ out.header.dst = full.header.dst := by
-    rcases cut with rfl | ⟨-, -, -, header⟩
-    · exact ⟨rfl, rfl⟩
-    · exact ⟨congrArg (·.src) header, congrArg (·.dst) header⟩
-  obtain ⟨d, src, dst, carry⟩ : ∃ d : Ipv4Datagram, d.header.src = out.header.src ∧ d.header.dst = out.header.dst ∧
-      Carries4 d f := by
-    rcases carries with ⟨g, rfl, carry, -⟩ | ⟨-, dgs, parts, len, all⟩
-    · rw [List.mem_singleton] at mem; subst mem; exact ⟨out, rfl, rfl, carry⟩
-    · obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp mem
-      have part := parts.2.2.2.2.2 i (dgs[i]'(len ▸ hi)) (List.getElem?_eq_getElem _)
-      exact ⟨dgs[i]'(len ▸ hi), part.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, part.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-        (all (dgs[i]'(len ▸ hi), owe[i]) (List.mem_iff_getElem.mpr ⟨i, by simp [hi, ← len], by simp⟩)).1⟩
+  obtain ⟨d, carry, held, to_⟩ := answer_carries owes f mem
   obtain ⟨source, destination, tos, -⟩ := carried_reads carry
   have mine : source4 f.bytes = [10, 0, 0, 2] := by
-    have held : cfg.local4 (natBytes 4 full.header.src.toNat) = true := ownSource
-    rw [addresses, still.rest, ← ends.1, ← src, source] at held
+    rw [addresses, still.rest, source] at held
     have : (source4 f.bytes == natBytes 4 (167772162#u32 : U32).val || false) = true := held
     rw [Bool.or_false, beq_iff_eq] at this
     exact this
   have its : destination4 f.bytes = [10, 0, 0, last] := by
-    rw [← destination, dst, ends.2, toSender, from_]
+    rw [← destination, to_, sender, from_]
     exact natBytes_addr4 _ rfl
   refine ⟨mine, its, ?_, tos⟩
   have direct_ : direct (hostConfigTaking (st.hostConfig c₀) taken) false (source4 f.bytes) (destination4 f.bytes) = true := by
@@ -312,10 +281,13 @@ theorem error_octets {orig : List UInt8} {limit : Nat} {full out : Ipv4Datagram}
 /-! ## The wrong hosts -/
 
 theorem answers_of {c₀ : Config} {all : List Refusal} {sent : List StackBoundary.Frame}
-    (recorded : Recorded c₀ host (all.map (·.handed)) sent) (v4 : ∀ r ∈ all, version r.packet = 4) :
+    (recorded : Recorded c₀ host (all.map (·.handed)) sent) (v4 : ∀ r ∈ all, version r.packet = 4)
+    (from_ : ∀ r ∈ all, ∃ last ≠ 2, sender r.packet = [10, 0, 0, last]) :
     ∃ answers, List.Forall₂ (fun r owe => ∃ st, SameHost host st ∧ Answer c₀ st r owe) all answers ∧ sent = answers.flatten := by
-  obtain ⟨log, st, run, below, settings, above, down, empty⟩ := recorded
-  obtain ⟨-, answers, out, each, down', split⟩ := inOrder run rfl rfl rfl v4 below settings above
+  obtain ⟨log, st, run, ⟨_, turns, -⟩, below, settings, above, down, empty⟩ := recorded
+  obtain ⟨-, answers, out, each, down', split, -⟩ := inOrder run turns (fun r mem _ still now => by
+    obtain ⟨last, other, is⟩ := from_ r mem
+    rw [is]; exact not_its_own still other now) rfl rfl rfl v4 below settings above
   rw [down] at down'
   have : sent = out := List.map_injective_iff.mpr (fun a b h => by injection h) down'
   exact ⟨answers, each, by rw [this, ← split, empty, List.append_nil]⟩
@@ -332,7 +304,8 @@ abbrev secondAsked : Refusal where
 theorem swapped_refuted {c₀ : Config} {f g : StackBoundary.Frame} (one : destination4 f.bytes = [10, 0, 0, 9])
     (two : destination4 g.bytes = [10, 0, 0, 8]) : ¬ Recorded c₀ host [firstAsked.handed, secondAsked.handed] [g, f] := by
   intro recorded
-  obtain ⟨answers, each, sent⟩ := answers_of (all := [firstAsked, secondAsked]) recorded (by simp [version, toClosedPort, byteAt])
+  obtain ⟨answers, each, sent⟩ := answers_of (all := [firstAsked, secondAsked]) recorded
+    (by simp [version, toClosedPort, byteAt]) (by simpa using ⟨⟨9, by decide, by decide⟩, 8, by decide, by decide⟩)
   match answers, each with
   | [owe, owe'], .cons ⟨_, still, answer⟩ (.cons ⟨_, still', answer'⟩ .nil) =>
     have here := answer_frame (last := 9) still answer (by decide) (by decide)
@@ -355,6 +328,7 @@ theorem one_answer {c₀ : Config} {f : StackBoundary.Frame} (recorded : Recorde
       f.tos = v4Tos f.bytes) ∧
     payload4 f.bytes = portError (datagram4 toClosedPort) (payload4 f.bytes).length := by
   obtain ⟨answers, each, sent⟩ := answers_of (all := [firstAsked]) recorded (by simp [version, toClosedPort, byteAt])
+    (by simpa using ⟨9, by decide, by decide⟩)
   match answers, each with
   | [owe], .cons ⟨_, still, answer⟩ .nil =>
     simp only [List.flatten_cons, List.flatten_nil, List.append_nil] at sent

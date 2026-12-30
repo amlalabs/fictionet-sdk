@@ -22,10 +22,10 @@ theorem wakes_for_waiting {due : Option Int} {nm : fictionet_interface_streams.t
       ¬ Held s r False (msOf from_ + 1002) (connectionPath r nm c))
     (wakes : WakesFor o s r g step from_ due) :
     ∃ at_, due = some at_ ∧ at_ < max from_ (((msOf from_ + 1003 : Nat) : Int) * 1000) + 1 := by
-  have late : Late o s r (g.polledAt ++ [(msOf from_, r)]) False (msOf from_ + 1002) := by
+  have late : Late o s r (g.polledAt ++ [(msOf from_, r)]) False False (msOf from_ + 1002) := by
     refine .tcp nm ?_
     obtain ⟨cs, c, log, named, reads, now_, took, is, log_is, free⟩ := waiting
-    refine ⟨cs, c, log, named, reads, now_, took, by rw [log_is]; decide +kernel, ?_, free⟩
+    refine ⟨cs, c, log, named, reads, now_, took, by rw [log_is]; decide +kernel, ?_, by rwa [or_self]⟩
     rw [log_is]
     refine .override (msOf from_) 5 (by decide) ?_ (.inl ⟨r, by simp, cs, c, log, named, reads, now_, took, log_is⟩) (by omega)
       (by rw [is]; exact held_free _)

@@ -4,8 +4,7 @@ import StackProofs.Acceptance.WentOut
 /-! # The ARP requests that a program saw on the device
 
 `Replay.asks` reads Link's lists of its requests off the frames that went out, for a program with the one address 192.0.2.1/24
-to which no frame came and whose device refused none. `run_addresses` says that the IPv4 addresses of IP's record are those it
-was given last, whichever run of its rules is looked at. -/
+to which no frame came and whose device refused none. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open IpLayerHost IpLayerTop
@@ -188,53 +187,6 @@ theorem Replay.asks {o : Offsets} {s : Settings} {steps : List Step} {g : Progra
       rfl
     | request => cases down
     | refusal => exact down.elim
-
-/-! ## The addresses of IP -/
-
-/-- The IPv4 addresses that IP was given last. -/
-def givenLast (log : List IpNativeRoutedEv) : List fictionet_layer_ip.Cidr4 :=
-  ((log.filterMap fun
-    | .evolved (.commit change) => some change.addrs4
-    | _ => none).getLast?).getD []
-
-theorem move_addresses {c₀ : fictionet_layer_ip.Config} {st st' : IpEvolvedState} {e : IpEvolvedEv} (step : IpEvolvedMove c₀ st e st') :
-    st'.addrs4 = match e with | .commit change => change.addrs4 | _ => st.addrs4 := by
-  cases e with
-  | normal => obtain ⟨-, _, -, rfl⟩ := step; rfl
-  | routed => obtain ⟨-, -, -, -, -, _, -, rfl⟩ := step; rfl
-  | taken => obtain ⟨-, -, -, -, -, -, _, -, rfl⟩ := step; rfl
-  | routedWrap4 => obtain ⟨_, _, _, _, _, _, _, -, -, -, -, -, -, rfl⟩ := step; rfl
-  | routedWrap6 => obtain ⟨_, _, _, _, -, -, -, -, -, rfl⟩ := step; rfl
-  | commit => obtain ⟨-, rfl⟩ := step; rfl
-  | setting ev =>
-    cases ev with
-    | anyIp => obtain ⟨-, rfl⟩ := step; rfl
-    | group => obtain ⟨-, -, -, rfl⟩ := step; rfl
-    | timeout => obtain ⟨_, -, rfl⟩ := step; rfl
-  | configuredOut => obtain ⟨_, -, -, -, -, rfl⟩ := step; rfl
-  | configuredOutUnsent => obtain ⟨_, -, -, -, rfl⟩ := step; rfl
-  | configuredExpire4 => obtain ⟨_, -, -, -, -, -, rfl⟩ := step; rfl
-  | configuredReconfig6 => obtain ⟨-, -, -, ⟨_, -, rfl⟩ | ⟨_, -, rfl⟩⟩ := step <;> rfl
-
-theorem run_addresses {s : Settings} {log : List IpNativeRoutedEv} {st : IpEvolvedState}
-    (run : ControlRun s.ip (ipStart s) log st) : st.addrs4 = givenLast log := by
-  induction run with
-  | nil made => exact made.2.1
-  | @next log held after e _ step _ _ _ ih =>
-    unfold givenLast at ih ⊢
-    rw [List.filterMap_append]
-    cases e with
-    | evolved ev =>
-      have moved : IpEvolvedMove s.ip held ev after := by
-        have step := step.1
-        cases ev <;> first | exact step.1 | exact step.2 | exact step
-      rw [move_addresses moved]
-      cases ev <;> first | (simp; done) | simpa using ih
-    | orderedExpire4 => obtain ⟨_, -, -, -, -, -, rfl⟩ := step; simpa using ih
-    | routedRedirect4 now k =>
-      cases k with
-      | none => obtain ⟨-, -, -, -, -, _, _, -, -, -, rfl⟩ := step; simpa using ih
-      | some k => obtain ⟨_, _, _, _, _, _, _, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, rfl⟩ := step; simpa using ih
 
 end
 

@@ -1,13 +1,19 @@
+import Ip.Facts.EncodeUnique
+import IpLayer.Top.Runs.FirstFragment
+import IpLayer.Top.Form.InsideMove
+import IpLayer.Top.Runs.SentTwice
 import StackProofs.Acceptance.ControlOwed
+import StackProofs.Acceptance.Inside
 
 /-! # Hosts that lose, repeat or invent a control message do not meet the rules
 
-Five wrong hosts, each beside what a program and the device see: one that sends nothing for a
-datagram to a closed port, one that sends the error twice, one that sends a message for no event,
-one that leaves a packet alone though it owes nothing, and one that leaves a Redirect alone. No record explains them. -/
+Six wrong hosts, each beside what a program and the device see: one that sends nothing for a
+datagram to a closed port, also when it says that errors to itself used up the rate, one that sends the
+error twice, one that sends a message for no event, one that leaves a packet alone though it owes nothing,
+and one that leaves a Redirect alone. No record explains them. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_ip
-open IpLayerWire IpLayerHost IpLayerTop
+open IpLayerWire IpLayerHost IpLayerTop IpLayerTop.SentTwice
 open RfcFormIpReading (ipHostChoices)
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 open Machines Machines.Calls
@@ -46,11 +52,11 @@ theorem Same.sent4 {q q₁ : Whole.State} {before after : List (Nat × Nat × Ip
   ⟨same.ring, same.six, same.loopback, same.timeout4, same.gateway4, same.reasm⟩
 
 /-- What a quiet event does with the owed messages: nothing, or the first one leaves, or it is
-an IPv6 one that became too long for its path. -/
+an IPv6 one that became too long for its path, and goes with the rest of its datagram. -/
 inductive OwedMoves : List StackBoundary.Frame → List StackBoundary.Frame → List Whole.Down → Prop
   | none (owed) : OwedMoves owed owed []
   | sent (f rest) : OwedMoves (f :: rest) rest [.frame f]
-  | tooBig (f rest) (v6 : byteAt f.bytes 0 / 16 = 6) : OwedMoves (f :: rest) rest []
+  | tooBig (f rest) (v6 : byteAt f.bytes 0 / 16 = 6) : OwedMoves (f :: rest) (rest.dropWhile laterFragment) []
 
 abbrev rules (H : Whole.Hosts) := Whole.whole H ipHostChoices
 
@@ -60,7 +66,7 @@ theorem step_quiet {cfg : HostConfig} {H : Whole.Hosts} {q q' : Whole.State} {ev
   cases ev
   case out now f =>
     obtain ⟨rest, paths, owed, step⟩ := step
-    obtain ⟨-, -, -, -, step⟩ := step
+    obtain ⟨-, -, -, -, -, step⟩ := step
     split at step
     · subst step; exact ⟨⟨rfl, rfl, rfl, rfl, rfl, none⟩, by rw [owed]; exact .sent f rest⟩
     · obtain ⟨d, -, -, step⟩ := step
@@ -98,6 +104,12 @@ structure SameHost (st st' : IpEvolvedState) : Prop where
   rest : st' = { st with q := st'.q }
   book : Same st.q st'.q
 
+/-- What it owes is no part of that. -/
+theorem SameHost.owing {a b : IpEvolvedState} (still : SameHost a b) (owed : List StackBoundary.Frame) :
+    SameHost a { b with q := { b.q with owed } } :=
+  ⟨by rw [still.rest], still.book.ring, still.book.six, still.book.loopback, still.book.timeout4, still.book.gateway4,
+    still.book.reasm⟩
+
 theorem SameHost.trans {a b c : IpEvolvedState} (ab : SameHost a b) (bc : SameHost b c) : SameHost a c := by
   refine ⟨?_, ab.book.trans bc.book⟩
   rw [bc.rest, ab.rest]
@@ -107,9 +119,34 @@ theorem after_quiet {H : Whole.Hosts} {st : IpEvolvedState} {ev : Whole.Ev} {q' 
     (below : (rules H).below ev = []) : st.after ev q' = { st with q := q' } := by
   cases ev <;> first | rfl | exact absurd below (List.cons_ne_nil _ _)
 
+/-- When nothing is on its way inside the host, and nothing it owes is for itself, an event that is no send is not about a datagram
+that crosses no link. -/
+theorem on_link {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRoutedEv} {last : Turning}
+    (step : IpNativeRoutedStep c₀ st e st') (turn : Turn c₀ .none e last)
+    (away : ∀ f ∈ st.q.owed, ∀ now, ¬ st.ToSelf c₀ now (frameKey f).destination)
+    (asks : ipNativeRoutedAbove c₀ e = [] ∨ ∃ p link why, ipNativeRoutedAbove c₀ e = [.handBack p link why]) :
+    insideOnly e = false ∧ last = .none := by
+  cases turn with
+  | other _ link =>
+    cases e with
+    | inHost now ev taken => exact absurd rfl (link now ev taken)
+    | _ => exact ⟨rfl, rfl⟩
+  | @refused _ _ ev _ _ _ no =>
+    cases ev <;> simp [ipNativeRoutedAbove, ipEvolvedAbove, ipEvolvedUp, Whole.whole, Rfc.ofSteps] at asks no
+    all_goals split at no <;> cases no
+  | @sent _ _ ev _ _ _ _ went =>
+    cases ev <;> simp [ipNativeRoutedAbove, ipEvolvedAbove, ipEvolvedDown, Whole.whole, Rfc.ofSteps] at asks went
+    case out =>
+      obtain ⟨_, _, move, -⟩ := step.inside
+      obtain ⟨older, _, frames, newer, owed, datagram, -, is, -⟩ := move.first
+      have goes := takenStep_out_owed move.step
+      obtain ⟨rfl, -⟩ := List.cons.inj ((congrArg State.owed is).symm.trans goes)
+      obtain ⟨g, _, rfl, starts⟩ := datagram.first
+      exact (away g (by simp [owed]) _ (starts.key ▸ move.self _ _ rfl)).elim
+
 /-- A quiet event sends at most the first owed message. -/
 theorem quiet {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (step : IpNativeRoutedStep c₀ st e st')
-    (still : Quiet c₀ e) (none : st.q.reasm = []) :
+    (link : insideOnly e = false) (still : Quiet c₀ e) (none : st.q.reasm = []) :
     SameHost st st' ∧ OwedMoves st.q.owed st'.q.owed (ipNativeRoutedDown c₀ e) := by
   obtain ⟨below, above, settings⟩ := still
   cases e with
@@ -118,6 +155,7 @@ theorem quiet {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (
     cases k with
     | none => exact absurd below (List.cons_ne_nil _ _)
     | some k => simp only [IpNativeRoutedStep, RoutedOver, none, List.not_mem_nil, false_and, exists_false] at step
+  | inHost => cases link
   | evolved ev =>
     obtain ⟨step, -, -⟩ := step
     cases ev with
@@ -141,7 +179,7 @@ theorem quiet {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (
       exact absurd above (List.cons_ne_nil _ _)
     | commit | setting => exact settings.elim
     | configuredOut now f =>
-      obtain ⟨rest, owed, -, -, -, rfl⟩ := step
+      obtain ⟨rest, owed, -, -, -, -, rfl⟩ := step
       exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, none⟩, by rw [owed]; exact .sent f rest⟩
     | configuredOutUnsent => exact absurd below (List.cons_ne_nil _ _)
     | configuredExpire4 =>
@@ -156,7 +194,8 @@ theorem quiet {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (
 /-- An event that hands an IPv4 datagram back is IP's own rule for it. -/
 theorem handedBack {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRoutedEv} {past : List Nat} {p : List UInt8}
     {link : StackBoundary.LinkCast} {why : HandBack} (step : IpNativeRoutedStep c₀ st e st')
-    (above : ipNativeRoutedAbove c₀ e = [.handBack p link why]) (explained : Explained c₀ past st e)
+    (crosses : insideOnly e = false) (above : ipNativeRoutedAbove c₀ e = [.handBack p link why])
+        (explained : Explained c₀ past st e)
     (settings : KeepsSettings e) (v4 : version p = 4) :
     ∃ now owe cfg, wholeEvent e = some (.handBack4 now p link why owe) ∧
       HandBack4 cfg st.q.paths p link why owe ∧ ipNativeRoutedDown c₀ e = [] ∧
@@ -167,6 +206,7 @@ theorem handedBack {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRouted
   cases e with
   | orderedExpire4 => exact absurd above.symm (List.cons_ne_nil _ _)
   | routedRedirect4 => exact absurd above.symm (List.cons_ne_nil _ _)
+  | inHost => cases crosses
   | evolved ev =>
     obtain ⟨step, -, -⟩ := step
     cases ev with
@@ -216,16 +256,18 @@ theorem not_error4 {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRouted
     errors4 (past ++ [e]) = errors4 past := by
   rw [errors4, List.filterMap_append, ← errors4]
   suffices h : ∀ now p link why owe, wholeEvent e ≠ some (.handBack4 now p link why owe) by
-    simp only [List.filterMap_cons, List.filterMap_nil]
+    refine (congrArg _ (List.filterMap_cons_none ?_)).trans (List.append_nil _)
     split
-    · simp
-    · next h' =>
-      split at h'
-      · next h'' => exact (h _ _ _ _ _ h'').elim
-      · cases h'
+    · rfl
+    · split
+      · exact (h _ _ _ _ _ ‹_›).elim
+      · rfl
   intro now p link why owe known
   cases e with
   | orderedExpire4 | routedRedirect4 => cases known
+  | inHost =>
+    simp only [wholeEvent, Option.some.injEq] at known
+    subst known; exact absurd above (List.cons_ne_nil _ _)
   | evolved ev =>
     cases ev <;> simp only [wholeEvent, Option.some.injEq, reduceCtorEq] at known
     case configuredReconfig6 =>
@@ -233,22 +275,32 @@ theorem not_error4 {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRouted
       rcases step with ⟨_, report, -⟩ | ⟨_, report, -⟩ <;> rw [report] at known <;> cases known
     all_goals subst known; exact absurd above (List.cons_ne_nil _ _)
 
+theorem nothing_turns {c₀ : Config} {last : Turning} (turns : Rfc.Runs (· = Turning.none) (Turn c₀) [] last) : last = .none := by
+  generalize is : [] = log at turns
+  cases turns with
+  | nil start => exact start
+  | snoc => simp at is
+
 /-- Nothing came to a host at rest: it stays at rest and sends nothing. -/
-theorem idle_run {c₀ : Config} {st₀ st : IpEvolvedState} {log : List IpNativeRoutedEv}
-    (run : ControlRun c₀ (· = st₀) log st) (owed : st₀.q.owed = []) (none : st₀.q.reasm = [])
+theorem idle_run {c₀ : Config} {st₀ st : IpEvolvedState} {log : List IpNativeRoutedEv} {last : Turning}
+    (run : ControlRun c₀ (· = st₀) log st) (turns : Rfc.Runs (· = Turning.none) (Turn c₀) log last)
+    (owed : st₀.q.owed = []) (none : st₀.q.reasm = [])
     (still : ∀ e ∈ log, Quiet c₀ e) :
-    SameHost st₀ st ∧ st.q.owed = [] ∧ log.flatMap (ipNativeRoutedDown c₀) = [] ∧ errors4 log = [] := by
-  induction run with
-  | nil made => subst made; exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, none⟩, owed, rfl, rfl⟩
+    SameHost st₀ st ∧ st.q.owed = [] ∧ log.flatMap (ipNativeRoutedDown c₀) = [] ∧ errors4 log = [] ∧
+      last = .none := by
+  induction run generalizing last with
+  | nil made => subst made; exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, none⟩, owed, rfl, rfl, nothing_turns turns⟩
   | @next log st st' e run step _ _ _ ih =>
-    obtain ⟨same, empty, down, errors⟩ := ih fun e h => still e (List.mem_append_left _ h)
+    obtain ⟨_, before, turn⟩ := runs_last turns
+    obtain ⟨same, empty, down, errors, rfl⟩ := ih before fun e h => still e (List.mem_append_left _ h)
     have here := still e (List.mem_append_right _ (List.mem_singleton_self e))
-    obtain ⟨more, moves⟩ := quiet step here same.book.reasm
+    obtain ⟨link, over⟩ := on_link step turn (by simp [empty]) (.inl here.above)
+    obtain ⟨more, moves⟩ := quiet step link here same.book.reasm
     rw [empty] at moves
     have ⟨left, out⟩ : st'.q.owed = [] ∧ ipNativeRoutedDown c₀ e = [] := by
       generalize st'.q.owed = a, ipNativeRoutedDown c₀ e = b at moves
       cases moves; exact ⟨rfl, rfl⟩
-    exact ⟨same.trans more, left, by simp [down, out], (not_error4 step here.above log).trans errors⟩
+    exact ⟨same.trans more, left, by simp [down, out], (not_error4 step here.above log).trans errors, over⟩
 
 /-- What is left of the messages `owe` after quiet events, and what was sent. -/
 theorem drained {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRoutedEv} {owe sent : List StackBoundary.Frame}
@@ -263,71 +315,130 @@ theorem drained {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRoutedEv}
   | sent f rest => exact ⟨[f], rfl, by simp⟩
   | tooBig f rest v6 => exact absurd v6 (v4 f (by simp))
 
+/-! ## What a frame says of the datagram it carries -/
+
+theorem address_read {b : List UInt8} (i : Nat) (long : i + 4 ≤ b.length) :
+    natBytes 4 (BitVec.ofNat 32 (be32 b i)).toNat = slice b i 4 := by
+  have h : addr4 (slice b i 4) = BitVec.ofNat 32 (be32 b i) := by unfold addr4; rw [beNat_slice4]
+  rw [← h]
+  exact natBytes_addr4 _ (by simp [slice]; omega)
+
+/-- What a frame says of the datagram it carries. -/
+theorem carried_reads {d : Ipv4Datagram} {f : StackBoundary.Frame} (h : Carries4 d f) :
+    natBytes 4 d.header.src.toNat = source4 f.bytes ∧ natBytes 4 d.header.dst.toNat = destination4 f.bytes ∧
+      f.tos = v4Tos f.bytes ∧ d.payload = payload4 f.bytes ∧ d.payload.length + 20 ≤ f.bytes.length := by
+  obtain ⟨⟨-, -, -, -, meaning⟩, tos⟩ := h
+  unfold ipv4Meaning at meaning
+  simp only at meaning
+  split at meaning
+  · next ok =>
+    split at meaning
+    · injection meaning with meaning
+      subst meaning
+      refine ⟨address_read 12 (by omega), address_read 16 (by omega), ?_, rfl, ?_⟩
+      · rw [tos]
+        exact Nat.mod_eq_of_lt (FictionetSpec.Ip.Witness.byteAt_lt _ _)
+      · have : v4HeaderLen f.bytes = v4Ihl f.bytes * 4 := rfl
+        simp only [slice, List.length_take, List.length_drop]
+        omega
+    · cases meaning
+  · cases meaning
+
+/-- The sender of the IPv4 datagram `p`. -/
+abbrev sender (p : List UInt8) : List UInt8 := natBytes 4 (BitVec.ofNat 32 (v4Src (datagram4 p))).toNat
+
+/-- Each frame of an answer to `p` carries a datagram from an address of the host to the sender. -/
+theorem answer_carries {cfg : HostConfig} {paths : HostPaths} {p : List UInt8} {link : StackBoundary.LinkCast} {why : HandBack}
+    {owe : List StackBoundary.Frame} (owes : HandBack4 cfg paths p link why owe) : ∀ f ∈ owe, ∃ d : Ipv4Datagram, Carries4 d f ∧
+      cfg.local4 (natBytes 4 d.header.src.toNat) = true ∧ natBytes 4 d.header.dst.toNat = sender p := by
+  intro f mem
+  rcases owes with rfl | ⟨full, out, _, cut, carries, response⟩
+  · cases mem
+  obtain ⟨-, -, -, -, ownSource, -, -, -, -, toSender, -⟩ := response
+  have ends : out.header.src = full.header.src ∧ out.header.dst = full.header.dst := by
+    rcases cut with rfl | ⟨-, -, -, header⟩
+    · exact ⟨rfl, rfl⟩
+    · exact ⟨congrArg (·.src) header, congrArg (·.dst) header⟩
+  obtain ⟨d, src, dst, carry⟩ : ∃ d : Ipv4Datagram, d.header.src = out.header.src ∧ d.header.dst = out.header.dst ∧
+      Carries4 d f := by
+    rcases carries with ⟨g, rfl, carry, -⟩ | ⟨-, dgs, parts, len, all⟩
+    · rw [List.mem_singleton] at mem; subst mem; exact ⟨out, rfl, rfl, carry⟩
+    · obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp mem
+      have part := parts.2.2.2.2.2 i (dgs[i]'(len ▸ hi)) (List.getElem?_eq_getElem _)
+      exact ⟨dgs[i]'(len ▸ hi), part.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, part.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+        (all (dgs[i]'(len ▸ hi), owe[i]) (List.mem_iff_getElem.mpr ⟨i, by simp [hi, ← len], by simp⟩)).1⟩
+  exact ⟨d, carry, by rw [src, ends.1]; exact ownSource, by rw [dst, ends.2, toSender]⟩
+
 theorem owes4 {cfg : HostConfig} {paths : HostPaths} {p : List UInt8} {link : StackBoundary.LinkCast} {why : HandBack}
     {owe : List StackBoundary.Frame} (owes : HandBack4 cfg paths p link why owe) :
     ∀ f ∈ owe, byteAt f.bytes 0 / 16 ≠ 6 := by
-  have not6 {d : Ipv4Datagram} {b : List UInt8} (h : Ipv4Encodes d b) : byteAt b 0 / 16 ≠ 6 := by
-    intro v6
-    have long : 20 ≤ b.length := by
-      have meaning := h.2.2.2.2
-      unfold ipv4Meaning at meaning
-      simp only at meaning
-      split at meaning
-      · next ok => exact ok.1
-      · cases meaning
-    exact h.1 .badVersion ⟨by omega, by unfold v4Version; omega⟩
+  intro f mem v6
+  obtain ⟨d, ⟨encodes, -⟩, -⟩ := answer_carries owes f mem
+  have long : 20 ≤ f.bytes.length := by
+    have meaning := encodes.2.2.2.2
+    unfold ipv4Meaning at meaning
+    simp only at meaning
+    split at meaning
+    · next ok => exact ok.1
+    · cases meaning
+  exact encodes.1 .badVersion ⟨by omega, by unfold v4Version; omega⟩
+
+/-- An answer goes to the sender. -/
+theorem answer_to {cfg : HostConfig} {paths : HostPaths} {p : List UInt8} {link : StackBoundary.LinkCast} {why : HandBack}
+    {owe : List StackBoundary.Frame} (owes : HandBack4 cfg paths p link why owe) :
+    ∀ f ∈ owe, (frameKey f).destination = sender p := by
   intro f mem
-  rcases owes with rfl | ⟨_, out, _, -, carries, -⟩
-  · cases mem
-  rcases carries with ⟨g, rfl, carry, -⟩ | ⟨-, dgs, -, len, all⟩
-  · rw [List.mem_singleton] at mem
-    subst mem
-    exact not6 carry.1
-  · obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp mem
-    have := all (dgs[i]'(len ▸ hi), owe[i]) (List.mem_iff_getElem.mpr ⟨i, by simp [hi, ← len], by simp⟩)
-    exact not6 this.1.1
+  obtain ⟨d, carry, -, to_⟩ := answer_carries owes f mem
+  rw [frameKey, ite_eq_right (fun six => owes4 owes f mem (of_decide_eq_true six).2)]
+  exact (carried_reads carry).2.1.symm.trans to_
 
 /-- A host at rest is handed one refused IPv4 datagram: what it sends and still owes is one answer
 to it by IP's rule, and no answer has its reason. -/
-theorem answered_run {c₀ : Config} {st₀ st : IpEvolvedState} {log : List IpNativeRoutedEv} {p : List UInt8}
+theorem answered_run {c₀ : Config} {st₀ st : IpEvolvedState} {log : List IpNativeRoutedEv} {last : Turning} {p : List UInt8}
     {link : StackBoundary.LinkCast} {why : HandBack} (run : ControlRun c₀ (· = st₀) log st)
+    (turns : Rfc.Runs (· = Turning.none) (Turn c₀) log last)
+    (foreign : ∀ {st}, SameHost st₀ st → ∀ now, ¬ st.ToSelf c₀ now (sender p))
     (owed : st₀.q.owed = []) (none : st₀.q.reasm = []) (v4 : version p = 4)
     (below : ∀ e ∈ log, ipNativeRoutedBelow c₀ e = []) (settings : ∀ e ∈ log, KeepsSettings e)
     (above : log.flatMap (ipNativeRoutedAbove c₀) = [.handBack p link why]) :
     ∃ st₁ owe sent cfg, SameHost st₀ st₁ ∧ st₁.q.owed = [] ∧ HandBack4 cfg st₁.q.paths p link why owe ∧
-      (owe = [] → ∃ at_ : U64, QuietRefusal4 c₀ st₁ [] at_ p link) ∧ st.q.reasm = [] ∧
-      owe = sent ++ st.q.owed ∧ log.flatMap (ipNativeRoutedDown c₀) = sent.map .frame := by
-  induction run with
+      (owe = [] → ∃ at_ : U64, QuietRefusal4 c₀ (hostConfigTaking (st₁.hostConfig c₀) (st₁.takenFor4 at_ p)) st₁ [] at_ p link) ∧
+      SameHost st₀ st ∧ owe = sent ++ st.q.owed ∧ log.flatMap (ipNativeRoutedDown c₀) = sent.map .frame ∧ last = .none := by
+  induction run generalizing last with
   | nil => cases above
   | @next log st st' e run step explained _ _ ih =>
     have below' := fun e h => below e (List.mem_append_left _ h)
     have settings' := fun e h => settings e (List.mem_append_left _ h)
-    have last := List.mem_append_right log (List.mem_singleton_self e)
+    have here := List.mem_append_right log (List.mem_singleton_self e)
+    obtain ⟨_, early, turn⟩ := runs_last turns
     simp only [List.flatMap_append, List.flatMap_cons, List.flatMap_nil, List.append_nil] at above ⊢
     rcases List.append_eq_singleton_iff.mp above with ⟨before, now⟩ | ⟨before, now⟩
-    · obtain ⟨still, empty, down, errors⟩ := idle_run run owed none fun e h =>
+    · obtain ⟨still, empty, down, errors, rfl⟩ := idle_run run early owed none fun e h =>
         ⟨below' e h, List.flatMap_eq_nil_iff.mp before e h, settings' e h⟩
+      obtain ⟨crosses, over⟩ := on_link step turn (by simp [empty]) (.inr ⟨_, _, _, now⟩)
       rw [errors] at explained
-      obtain ⟨at_, owe, cfg, known, owes, quietly, rfl⟩ := handedBack step now explained (settings e last) v4
-      refine ⟨st, owe, [], cfg, still, empty, owes, ?_, still.book.reasm, by simp [empty],
-        by simp [down, quietly]⟩
+      obtain ⟨at_, owe, cfg, known, owes, quietly, rfl⟩ := handedBack step crosses now explained (settings e here) v4
+      refine ⟨st, owe, [], cfg, still, empty, owes, ?_, still.owing _, by simp [empty], by simp [down, quietly], over⟩
       intro nothing
       rw [Explained, known] at explained
+      simp only [seenBy, crosses, Bool.false_eq_true, ↓reduceIte] at explained
       obtain ⟨clock, -, reason⟩ := explained.2 nothing
       exact ⟨clock, reason⟩
-    · obtain ⟨st₁, owe, sent, cfg, still, empty, owes, reason, open_, split, down⟩ := ih below' settings' before
-      obtain ⟨more, moves⟩ := quiet step ⟨below e last, now, settings e last⟩ open_
+    · obtain ⟨st₁, owe, sent, cfg, still, empty, owes, reason, same, split, down, rfl⟩ := ih early below' settings' before
+      obtain ⟨crosses, over⟩ := on_link step turn
+        (fun f mem at_ => by rw [answer_to owes f (split ▸ List.mem_append_right _ mem)]; exact foreign same at_) (.inl now)
+      obtain ⟨more, moves⟩ := quiet step crosses ⟨below e here, now, settings e here⟩ same.book.reasm
       obtain ⟨gone, out, split'⟩ := drained (owes4 owes) split moves
-      exact ⟨st₁, owe, sent ++ gone, cfg, still, empty, owes, reason, more.book.reasm, split', by simp [down, out]⟩
+      exact ⟨st₁, owe, sent ++ gone, cfg, still, empty, owes, reason, same.trans more, split', by simp [down, out], over⟩
 
 /-! ## The wrong hosts -/
 
 /-- A record explains that the host, at rest in `st₀`, was handed `above` by the transports and
 nothing else, sent `sent`, and is at rest again. `ProgramMeetsRfc` asks for such a record of every
-stretch between two polls that send all (`ControlRun`, `CallShows`, `PollDoes`). -/
+stretch between two polls that send all (`ControlRun`, `TurnedBack`, `CallShows`, `PollDoes`). -/
 def Recorded (c₀ : Config) (st₀ : IpEvolvedState) (above : List Whole.FromTransport)
     (sent : List StackBoundary.Frame) : Prop :=
-  ∃ log st, ControlRun c₀ (· = st₀) log st ∧ (∀ e ∈ log, ipNativeRoutedBelow c₀ e = []) ∧
+  ∃ log st, ControlRun c₀ (· = st₀) log st ∧ TurnedBack c₀ log ∧ (∀ e ∈ log, ipNativeRoutedBelow c₀ e = []) ∧
     (∀ e ∈ log, KeepsSettings e) ∧ log.flatMap (ipNativeRoutedAbove c₀) = above ∧
     log.flatMap (ipNativeRoutedDown c₀) = sent.map .frame ∧ st.q.owed = []
 
@@ -346,6 +457,22 @@ def host : IpEvolvedState where
   default6 := 0
   q := { paths := ⟨[], [], [], []⟩, owed := [], errors6 := [], sent4 := [], sent6 := [], sent6Frag := [], reasm := [],
          slots := 4, ring := 4, timeout4 := 60000 }
+
+/-- 10.0.0.2 is its only address. -/
+theorem not_its_own {c₀ : Config} {st : IpEvolvedState} (still : SameHost host st) {last : UInt8} (other : last ≠ 2) (now : Nat) :
+    ¬ st.ToSelf c₀ now [10, 0, 0, last] := by
+  obtain ⟨rest, -, six, -⟩ := still
+  rw [rest]
+  rintro (own | own | ⟨_, -, ⟨_, -, takes, -⟩ | ⟨_, -, takes, -⟩⟩)
+  · have own : ([10, 0, 0, last] == natBytes 4 (167772162#u32 : U32).val || false) = true := own
+    rw [Bool.or_false, beq_iff_eq] at own
+    have own : [10, 0, 0, last] = [10, 0, 0, 2] := own
+    exact other (by simpa using own)
+  · have own : (st.q.six.held.any fun e => [10, 0, 0, last] == e.1) = true := own
+    rw [six] at own
+    cases own
+  · cases takes
+  · cases takes
 
 /-- A UDP datagram from 10.0.0.9 to 10.0.0.2, to a port that is closed. -/
 def toClosedPort : List UInt8 :=
@@ -382,49 +509,63 @@ theorem may_answer {cfg : HostConfig} (cast : ∀ a, cfg.broadcast4 a = (a == [1
     rw [cast] at h
     exact absurd h (by decide)
 
+/-- One error is within the rate. -/
+theorem one_within_rate (now : Nat) : ¬ ErrorLimit [] now := fun over => over fun t w => by
+  simp only [List.nil_append, List.map_cons, List.map_nil]
+  exact (List.length_filter_le _ _).trans (by simp [ipHostChoices]; omega)
+
 /-- The host has no reason to say nothing about it. -/
 theorem no_reason {c₀ : Config} (mtu : c₀.mtu.val = 1500) {st : IpEvolvedState} (still : SameHost host st)
-    (empty : st.q.owed = []) (at_ : U64) : ¬ QuietRefusal4 c₀ st [] at_ toClosedPort .unicast := by
+    (empty : st.q.owed = []) (at_ : U64) :
+    ¬ QuietRefusal4 c₀ (hostConfigTaking (st.hostConfig c₀) (st.takenFor4 at_ toClosedPort)) st [] at_ toClosedPort .unicast := by
   obtain ⟨rest, ring, six, loopback, timeout, gateway, -⟩ := still
   have wide : st.takenFor4 at_ toClosedPort = {} := by
     rw [rest]
     unfold IpEvolvedState.takenFor4 IpEvolvedState.takes4
     simp [host]
+  rw [wide]
   intro quiet
   cases quiet with
   | forbidden h =>
-    rw [wide, rest] at h
+    rw [rest] at h
     exact may_answer (fun a => by
       show (a == natBytes 4 _ || false) = _
       rw [Bool.or_false]
       exact congrArg (a == ·) (by decide)) h
   | groupFrame h => cases h
-  | gone h => rw [wide, rest] at h; exact Bool.noConfusion (show true = false from h)
-  | limit h =>
-    refine h fun t w => ?_
-    simp only [List.nil_append, List.map_cons, List.map_nil]
-    exact (List.length_filter_le _ _).trans (by simp [ipHostChoices]; omega)
+  | gone h => rw [rest] at h; exact Bool.noConfusion (show true = false from h)
+  | limit h => exact one_within_rate _ h
   | ring h => rw [ring, State.messages, empty] at h; exact absurd h (by decide)
   | noHop h =>
-    rw [wide, rest] at h
+    rw [rest] at h
     exact h ⟨_, .onLink (by rfl)⟩
   | tooLong h => rw [mtu] at h; exact absurd h (by decide)
 
 /-- A host that sends nothing. -/
 theorem dropped_refuted {c₀ : Config} (mtu : c₀.mtu.val = 1500) : ¬ Recorded c₀ host [refused] [] := by
-  rintro ⟨log, st, run, below, settings, above, down, empty⟩
-  obtain ⟨st₁, owe, sent, cfg, still, owed, -, reason, -, split, out⟩ :=
-    answered_run run rfl rfl (by decide) below settings above
+  rintro ⟨log, st, run, ⟨_, turns, -⟩, below, settings, above, down, empty⟩
+  obtain ⟨st₁, owe, sent, cfg, still, owed, -, reason, -, split, out, -⟩ :=
+    answered_run run turns (fun same => not_its_own (last := 9) same (by decide)) rfl rfl (by decide) below settings above
   rw [down] at out
   have : sent = [] := by simpa using out.symm
   obtain ⟨at_, reason⟩ := reason (by rw [split, this, empty]; rfl)
   exact no_reason mtu still owed at_ reason
 
+/-- A host whose errors about datagrams it sent to itself take the places of those for others: nothing but such errors came before,
+and it says that the rate leaves none for a neighbor. -/
+theorem errorsInside_refuted {c₀ : Config} (mtu : c₀.mtu.val = 1500) {log : List IpNativeRoutedEv} {st : IpEvolvedState} {now : Nat}
+    (inside : ∀ e ∈ log, insideOnly e = true) (still : SameHost host st) (empty : st.q.owed = []) :
+    ¬ Explained c₀ (errors4 log) st (.evolved (.normal (.handBack4 now toClosedPort .unicast .noPort []))) := by
+  rintro ⟨-, reason⟩
+  obtain ⟨at_, -, reason⟩ := reason rfl
+  rw [show errors4 log = [] from List.filterMap_eq_nil_iff.mpr fun e mem => ite_eq_left (inside e mem)] at reason
+  exact no_reason mtu still empty at_ reason
+
 /-- A host that sends its answer twice, whatever the answer is. -/
 theorem sendsErrorTwice_refuted {c₀ : Config} (f : StackBoundary.Frame) : ¬ Recorded c₀ host [refused] [f, f] := by
-  rintro ⟨log, st, run, below, settings, above, down, empty⟩
-  obtain ⟨st₁, owe, sent, cfg, still, owed, owes, -, -, split, out⟩ :=
-    answered_run run rfl rfl (by decide) below settings above
+  rintro ⟨log, st, run, ⟨_, turns, -⟩, below, settings, above, down, empty⟩
+  obtain ⟨st₁, owe, sent, cfg, still, owed, owes, -, -, split, out, -⟩ :=
+    answered_run run turns (fun same => not_its_own (last := 9) same (by decide)) rfl rfl (by decide) below settings above
   rw [down] at out
   have : sent = [f, f] := by
     refine (List.map_injective_iff.mpr (fun a b h => ?_) out).symm
@@ -449,8 +590,8 @@ theorem sendsErrorTwice_refuted {c₀ : Config} (f : StackBoundary.Frame) : ¬ R
 
 /-- A host that sends a message for no event. -/
 theorem invented_refuted {c₀ : Config} (f : StackBoundary.Frame) : ¬ Recorded c₀ host [] [f] := by
-  rintro ⟨log, st, run, below, settings, above, down, -⟩
-  obtain ⟨-, -, out, -⟩ := idle_run run rfl rfl fun e h => ⟨below e h, List.flatMap_eq_nil_iff.mp above e h, settings e h⟩
+  rintro ⟨log, st, run, ⟨_, turns, -⟩, below, settings, above, down, -⟩
+  obtain ⟨-, -, out, -⟩ := idle_run run turns rfl rfl fun e h => ⟨below e h, List.flatMap_eq_nil_iff.mp above e h, settings e h⟩
   rw [down] at out
   cases out
 
@@ -459,10 +600,10 @@ def echoRequest : List UInt8 :=
   [0x45, 0, 0, 28, 0, 0, 0, 0, 64, 1, 0x66, 0xd7, 10, 0, 0, 9, 10, 0, 0, 2, 8, 0, 0xf7, 0xf6, 0, 7, 0, 2]
 
 /-- A host that leaves an Echo Request alone though it owes nothing. -/
-theorem ignored_refuted {c₀ : Config} {done : List IpNativeRoutedEv} (still : ∀ e ∈ done, Quiet c₀ e) (link) :
-    ¬ IpBusy c₀ (· = host) done (.input (.ipv4 echoRequest link)) := by
+theorem ignored_refuted {c₀ : Config} {done : List IpNativeRoutedEv} (still : ∀ e ∈ done, Quiet c₀ e)
+    (turned : TurnedBack c₀ done) (link) : ¬ IpBusy c₀ (· = host) done (.input (.ipv4 echoRequest link)) := by
   rintro ⟨st, run, full, -⟩
-  obtain ⟨same, empty, -⟩ := idle_run run rfl rfl still
+  obtain ⟨same, empty, -⟩ := idle_run run turned.choose_spec.1 rfl rfl still
   rw [same.book.ring, State.messages, empty] at full
   exact absurd full (by decide)
 

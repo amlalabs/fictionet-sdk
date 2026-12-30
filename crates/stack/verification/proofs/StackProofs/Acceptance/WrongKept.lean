@@ -1,5 +1,7 @@
 import AddressOctets
+import IpLayer.Top.Form.MarkedAddresses
 import StackProofs.Acceptance.Sent
+import StackProofs.Top.Control.AnyStart
 
 /-! # A datagram kept for no reason
 
@@ -45,6 +47,27 @@ theorem straight {c : fictionet_layer_ip.Config} {st : IpEvolvedState} (one : On
     hostsOfConfig, Whole.Hosts.now, RfcFormIpReading.ipHostAt, one.addrs, List.map, List.any]
   rfl
 
+/-- With no route the host takes in no address that it does not hold. -/
+theorem OneAddress.takes_none {st : IpEvolvedState} (one : OneAddress st) (at_ : U64) (address : U32) : st.takes4 at_ address =
+    false := by
+  rw [IpEvolvedState.takes4, IpEvolvedState.tried4, one.routes, triedOrder_nil, selectRoute4_nil, Option.any_none, Bool.and_false]
+
+/-- So 10.0.0.9 is no address of the host, and a datagram to it leaves the host. -/
+theorem OneAddress.away {st : IpEvolvedState} (one : OneAddress st) (run : ControlRun s.ip (ipStart s) r.ipLog st) {bareIp : Prop}
+    {now : Nat} : ¬ st.Keeps s.ip bareIp now [10, 0, 0, 9] := by
+  rintro ⟨-, own | own | ⟨_, -, ⟨_, -, takes, -⟩ | ⟨_, is, -⟩⟩⟩
+  · obtain ⟨_, inside, is⟩ := List.any_eq_true.mp own
+    obtain ⟨_, there, rfl⟩ := List.mem_map.mp inside
+    rw [one.addrs] at there
+    obtain rfl := List.mem_singleton.mp there
+    exact absurd (beq_iff_eq.mp is) (by decide)
+  · obtain ⟨_, inside, is⟩ := List.any_eq_true.mp own
+    have long := held_sixteen run.runs ⟨rfl, rfl⟩ _ inside
+    rw [← beq_iff_eq.mp is] at long
+    cases long
+  · cases (one.takes_none _ _).symm.trans takes
+  · exact absurd ((congrArg List.length is).trans (IpLayerWire.length_natBytes 16 _)) (by decide)
+
 /-- 10.0.0.1 is the one source the host may choose. -/
 theorem goes_from_ten1 (left : LeftToHost d) (held : heldBy addressing false = [(0x0A000001, 24)]) (from_ : addresses.Address) :
     GoesFrom s r addressing d from_ ↔ from_ = ten1 := by
@@ -66,10 +89,10 @@ theorem kept_refuted {slot : Usize} {n : Nat} {rest : List (Nat × Datagram)}
     (host : ∀ st, ControlRun s.ip (ipStart s) r.ipLog st → OneAddress st) (held : heldBy addressing false = [(0x0A000001, 24)])
     (waits : waiting r slot = (n, d) :: rest) (left : LeftToHost d)
     (idle : ¬ (LinkWaits s r [10, 0, 0, 9] ∨ NoRequestYet s r (msOf clock) [10, 0, 0, 9])) :
-    ¬ NothingLeft o s r g False addressing clock := by
+    ¬ NothingLeft o s r g False False addressing clock := by
   intro nothing
-  rcases nothing.datagrams slot _ rest waits with ⟨from_, goes, hop, ⟨st, run, first⟩, asks⟩ | no | ⟨six, -⟩ | ⟨six, -⟩ |
-    ⟨-, -, _, ⟨st, run, _, _, _, -, -, -, took, -⟩, -⟩
+  rcases nothing.datagrams slot _ rest waits with ⟨from_, goes, hop, ⟨st, run, -, first⟩, asks⟩ | no | ⟨six, -⟩ | ⟨six, -⟩ |
+    ⟨-, -, _, ⟨st, run, -, _, _, _, -, -, -, took, -⟩, -⟩
   · obtain rfl := (goes_from_ten1 left held from_).mp goes
     rw [left.remote] at first
     have near := straight (c := s.ip) (host st run)
@@ -79,20 +102,19 @@ theorem kept_refuted {slot : Usize} {n : Nat} {rest : List (Nat × Datagram)}
     | static4 _ _ far => exact absurd (near.symm.trans far) nofun
     | static6 _ six => cases six
     | byDefault _ far => exact absurd (near.symm.trans far) nofun
-  · exact no
+  · exact no.elim id id
   · rw [left.source] at six; cases six
   · rw [left.source] at six; cases six
-  · rw [IpEvolvedState.takes4, IpEvolvedState.tried4, (host st run).routes, triedOrder_nil] at took
-    exact absurd (Bool.and_eq_true_iff.mp took).2 nofun
+  · cases ((host st run).takes_none _ _).symm.trans took
 
 /-- From any IPv4 source, one taken by `any_ip` too, no datagram is kept by a stack that asks for no neighbour. -/
 theorem asks_none_refuted {slot : Usize} {n : Nat} {rest : List (Nat × Datagram)} (waits : waiting r slot = (n, d) :: rest)
     (four : isV6 d.source = false) (idle : ∀ hop, ¬ (LinkWaits s r hop ∨ NoRequestYet s r (msOf clock) hop)) :
-    ¬ NothingLeft o s r g False addressing clock := by
+    ¬ NothingLeft o s r g False False addressing clock := by
   intro nothing
   rcases nothing.datagrams slot _ rest waits with ⟨_, -, hop, -, asks⟩ | no | ⟨six, -⟩ | ⟨six, -⟩ | ⟨-, -, hop, -, asks⟩
   · exact idle hop asks
-  · exact no
+  · exact no.elim id id
   · cases four.symm.trans six
   · cases four.symm.trans six
   · exact idle hop asks
@@ -102,6 +124,6 @@ theorem waits_for_hop {st : IpEvolvedState} (run : ControlRun s.ip (ipStart s) r
     ∃ from_, GoesFrom s r addressing d from_ ∧ WaitsForHop s r (msOf clock)
       (pathOf (RfcFormIpReading.ipAddrOf from_) (RfcFormIpReading.ipAddrOf d.to_.remote.address) 0) :=
   ⟨ten1, (goes_from_ten1 left held ten1).mpr rfl, [10, 0, 0, 9], by
-    rw [left.remote]; exact ⟨st, run, .onLink (straight one)⟩, .inl asks⟩
+    rw [left.remote]; exact ⟨st, run, one.away run, .onLink (straight one)⟩, .inl asks⟩
 
 end StackAccept

@@ -150,7 +150,8 @@ theorem messages_run (most : Nat) {frames : List (List U8) → List (List U8)} (
   have callC : (reframed frames c).call = .poll ⟨1000#i64⟩ said₂ := by simp only [reframed]; rw [isC.said]; rfl
   obtain ⟨g₂, r₂, more₃, told₃, n₃, before₂, -, -, -, shown₃, -, -⟩ :=
     Replay.last (steps := [reframed frames a, reframed frames b]) replay
-  obtain ⟨g₁, r₁, more₂, told₂, n₂, before₁, -, rfl, -, shown₂, tells₂, -⟩ := Replay.last (steps := [reframed frames a]) before₂
+  obtain ⟨g₁, r₁, more₂, told₂, n₂, before₁, joined₂, rfl, -, shown₂, tells₂, -⟩ := Replay.last (steps := [reframed frames a])
+      before₂
   obtain ⟨g₀, r₀, more₁, told₁, n₁, before₀, -, rfl, -, shown₁, tells₁, -⟩ := Replay.last (steps := []) before₁
   obtain ⟨rfl, rfl⟩ := replay_nil before₀
   obtain rfl := tells₁.2.2 (by rw [callA]; rfl)
@@ -193,8 +194,10 @@ theorem messages_run (most : Nat) {frames : List (List U8) → List (List U8)} (
     exact h₃.trans (h₂.trans h₁)
   have six : askedOf hereCidrs.val true = [] := by simp [hereCidrs, askedOf, isV6]
   have quiet : frames b.read = [] := by rw [readB]; exact none_
+  have few₂ : ¬ InsideFull more₂ := not_full (joined₂ ▸ before₂.none_sent_inside (made_plain asked) (List.forall_mem_cons.mpr
+    ⟨.quiet callA deviceA.1 ⟨by simp [asked_here], six⟩, List.forall_mem_singleton.mpr (.quiet callB readB)⟩))
   have clause := shown₃.messages (by rw [callC]; rfl) bare
-    (by simp only [Program.after, callB]; simp [reframed, readB, none_, refusedB])
+    (by simp only [Program.after, callB]; simp [reframed, readB, none_, refusedB, few₂])
     (by simp only [Program.after, callA, callB]; rfl)
     (by
       have h₁ := shown₁.settings.addresses true
