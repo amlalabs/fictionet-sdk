@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.Time_due
 public import FictionetEngineSsh.Groups.world_Accounts
-public import FictionetEngineSsh.Groups.types_Ident
+public import FictionetEngineSsh.Groups.ring_Ordered
 public import FictionetEngineSsh.Groups.world_Bytes
 public import FictionetEngineSsh.Groups.engine_Strict
 public import FictionetEngineSsh.Groups.engine_Ssh_begin_exchange

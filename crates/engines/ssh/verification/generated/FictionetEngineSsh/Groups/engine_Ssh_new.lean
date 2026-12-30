@@ -6,7 +6,7 @@ public import FictionetEngineSsh.Groups.types_Method
 public import FictionetEngineSsh.Groups.world_Accounts
 public import FictionetEngineSsh.Groups.world_Forward
 public import FictionetEngineSsh.Groups.types_KexInit
-public import FictionetEngineSsh.Groups.types_Ident
+public import FictionetEngineSsh.Groups.ring_Ordered
 public import FictionetEngineSsh.Groups.world_Bytes
 public import FictionetEngineSsh.Groups.types_Dimension
 public import FictionetEngineSsh.Groups.types_Packet

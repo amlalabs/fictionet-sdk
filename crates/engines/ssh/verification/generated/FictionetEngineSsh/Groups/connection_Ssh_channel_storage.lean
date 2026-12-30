@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineSsh.Groups.world_Accounts
-public import FictionetEngineSsh.Groups.types_Ident
+public import FictionetEngineSsh.Groups.ring_Ordered
 public import FictionetEngineSsh.Groups.world_Bytes
 public import FictionetEngineSsh.Groups.engine_Segment
 public import FictionetEngineSsh.Groups.engine_PendingRequest

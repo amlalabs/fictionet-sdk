@@ -8,6 +8,7 @@
 //! indexed, as the spec's `Crypto.cookie` and `Crypto.exponent` are: the
 //! engine counts draws and the world maps a draw to its value.
 
+use crate::ring::Ordered;
 use crate::types::{ChanReq, ChanType, Ident, KexInit, Method, Msg, Negotiated, TerminalMode};
 
 /// The world's owned bytes: in practice a range of a buffer the adapter
@@ -223,8 +224,9 @@ pub trait World<B> {
     /// `Config.listenerMatches (Ssh.bindScope bound) address`.
     fn listener_matches(&self, bound: &B, address: &B) -> bool;
     /// `Config.portAvailable` of the granted listeners' scopes and ports,
-    /// for the scope of `address` and `port`.
-    fn port_available(&self, granted: &[Forward<B>], address: &B, port: u32) -> bool;
+    /// for the scope of `address` and `port`. The engine sets no limit to
+    /// the listeners of a connection. A program that wants one refuses here.
+    fn port_available(&self, granted: &Ordered<Forward<B>>, address: &B, port: u32) -> bool;
 
     // The codec's measurements (RFC 4253 section 6.1, RFC 4254 section 7.1).
 

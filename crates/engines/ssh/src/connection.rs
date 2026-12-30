@@ -667,19 +667,6 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         None
     }
 
-    /// The granted listeners, for `World::port_available`.
-    fn granted(&self) -> alloc::vec::Vec<Forward<B>> {
-        let mut out = alloc::vec::Vec::with_capacity(self.local_forwards.len());
-        let mut pos = 0;
-        while pos < self.local_forwards.len() {
-            if let Some(f) = self.local_forwards.get(pos) {
-                out.push(f.clone());
-            }
-            pos += 1;
-        }
-        out
-    }
-
     /// RFC 4254 section 7.1 (`SshSpec.forwardResult`): the reply to the
     /// request, REQUEST_FAILURE or REQUEST_SUCCESS with its response data.
     pub(crate) fn forward_result(
@@ -712,8 +699,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
                 if refused {
                     return Ready::RequestFailure;
                 }
-                let granted = self.granted();
-                if !self.world.port_available(&granted, addr, actual) {
+                if !(self.world).port_available(&self.local_forwards, addr, actual) {
                     return Ready::RequestFailure;
                 }
                 if self.local_forward(addr, actual).is_some() {

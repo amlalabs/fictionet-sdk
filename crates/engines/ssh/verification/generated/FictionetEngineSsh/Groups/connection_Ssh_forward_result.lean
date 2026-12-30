@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetEngineSsh.Groups.world_Accounts
 public import FictionetEngineSsh.Groups.world_Forward
 public import FictionetEngineSsh.Groups.types_GlobalReq
-public import FictionetEngineSsh.Groups.types_Ident
+public import FictionetEngineSsh.Groups.ring_Ordered
 public import FictionetEngineSsh.Groups.world_Bytes
 public import FictionetEngineSsh.Groups.types_Ready
 public import FictionetEngineSsh.Groups.engine_PendingGlobal
@@ -12,7 +12,6 @@ public import FictionetEngineSsh.Groups.engine_Strict
 public import FictionetEngineSsh.Groups.ring_Ordered_push
 public import FictionetEngineSsh.Groups.connection_Ssh_privileged
 public import FictionetEngineSsh.Groups.connection_Ssh_local_forward_loop
-public import FictionetEngineSsh.Groups.connection_Ssh_granted_loop
 public import FictionetEngineSsh.Groups.connection_Ssh_drop_local_forwards_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -59,11 +58,9 @@ def connection.Ssh.forward_result
         1024#u32))
       then ok (types.Ready.RequestFailure, self)
       else
-        let granted ←
-          connection.Ssh.granted worldBytesInst worldWorldInst
-            worldAccountsInst self
-        let s := alloc.vec.Vec.deref granted
-        let b1 ← worldWorldInst.port_available self.world s addr actual
+        let b1 ←
+          worldWorldInst.port_available self.world self.local_forwards addr
+            actual
         if b1
         then
           let o ←

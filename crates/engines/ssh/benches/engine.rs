@@ -30,8 +30,8 @@ use std::rc::Rc;
 
 use fictionet_engine_ssh::{
     Accounts, AuthMethod, AuthRequest, Below, Bytes, ChanReq, ChanType, Command, Field, Forward,
-    Group, HashAlg, Ident, KexInit, Method, Msg, Negotiated, Notice, Settings, Ssh, TerminalMode,
-    TransportOutput, World,
+    Group, HashAlg, Ident, KexInit, Method, Msg, Negotiated, Notice, Ordered, Settings, Ssh,
+    TerminalMode, TransportOutput, World,
 };
 
 #[derive(Clone)]
@@ -237,7 +237,7 @@ impl World<Buf> for Stand {
     fn listener_matches(&self, _: &Buf, _: &Buf) -> bool {
         false
     }
-    fn port_available(&self, _: &[Forward<Buf>], _: &Buf, _: u32) -> bool {
+    fn port_available(&self, _: &Ordered<Forward<Buf>>, _: &Buf, _: u32) -> bool {
         false
     }
     fn send_valid(&self, _: &Msg<Buf, u64>) -> bool {

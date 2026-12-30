@@ -31,4 +31,12 @@ def world.Forward.Insts.CoreCloneClone.clone
   let i ← lift (core.clone.impls.CloneU32.clone self.port)
   ok { address := t, port := i }
 
+/-- Trait implementation: [fictionet_engine_ssh::world::{impl core::clone::Clone for fictionet_engine_ssh::world::Forward<B>}]
+    Source: 'crates/engines/ssh/src/world.rs' -/
+@[expose, reducible]
+def world.Forward.Insts.CoreCloneClone {B : Type _} (corecloneCloneInst :
+  core.clone.Clone B) : core.clone.Clone (world.Forward B) := {
+  clone := world.Forward.Insts.CoreCloneClone.clone corecloneCloneInst
+}
+
 end fictionet_engine_ssh

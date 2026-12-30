@@ -318,8 +318,8 @@ impl World<Buf> for TestWorld {
     fn listener_matches(&self, bound: &Buf, address: &Buf) -> bool {
         bound.as_ref() == address.as_ref()
     }
-    fn port_available(&self, granted: &[Forward<Buf>], _: &Buf, port: u32) -> bool {
-        granted.iter().all(|f| f.port != port)
+    fn port_available(&self, granted: &Ordered<Forward<Buf>>, _: &Buf, port: u32) -> bool {
+        (0..granted.len()).all(|at| granted.get(at).is_none_or(|f| f.port != port))
     }
     fn send_valid(&self, _: &Msg<Buf, u64>) -> bool {
         true

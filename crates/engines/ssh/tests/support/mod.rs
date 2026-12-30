@@ -9,8 +9,8 @@ pub use send::*;
 pub use fictionet_core::Time;
 pub use fictionet_engine_ssh::{
     Accounts, AuthMethod, AuthRequest, Below, Bytes, ChanReq, ChanType, Command, Field, Forward,
-    GlobalReq, Group, HashAlg, Ident, KexInit, Method, Msg, Negotiated, Notice, Settings, Ssh,
-    TakeError, TerminalMode, TransportOutput, World, number,
+    GlobalReq, Group, HashAlg, Ident, KexInit, Method, Msg, Negotiated, Notice, Ordered, Settings,
+    Ssh, TakeError, TerminalMode, TransportOutput, World, number,
 };
 use std::cell::Cell;
 use std::rc::Rc;
@@ -335,11 +335,11 @@ impl World<Buf> for TestWorld {
     fn listener_matches(&self, bound: &Buf, address: &Buf) -> bool {
         bound.as_ref() == address.as_ref()
     }
-    fn port_available(&self, granted: &[Forward<Buf>], _: &Buf, port: u32) -> bool {
-        if let Some(first) = granted.first() {
+    fn port_available(&self, granted: &Ordered<Forward<Buf>>, _: &Buf, port: u32) -> bool {
+        if let Some(first) = granted.get(0) {
             self.holders.set(Rc::strong_count(&first.address.data));
         }
-        granted.iter().all(|f| f.port != port)
+        (0..granted.len()).all(|at| granted.get(at).is_none_or(|f| f.port != port))
     }
     fn send_valid(&self, _: &Msg<Buf, u64>) -> bool {
         true

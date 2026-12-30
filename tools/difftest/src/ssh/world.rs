@@ -6,7 +6,7 @@ use std::sync::Arc;
 use ed25519_dalek::SigningKey;
 use fictionet_engine_ssh::{
     Accounts, ChanReq, ChanType, Field, Forward, Group, HashAlg, Ident, KexInit, Method, Msg,
-    Negotiated, TerminalMode, World,
+    Negotiated, Ordered, TerminalMode, World,
 };
 use fictionet_proto_ssh::ssh::MAX_PAYLOAD;
 use num_bigint::BigUint;
@@ -309,7 +309,7 @@ impl World<Buf> for Services {
         false
     }
 
-    fn port_available(&self, _: &[Forward<Buf>], _: &Buf, _: u32) -> bool {
+    fn port_available(&self, _: &Ordered<Forward<Buf>>, _: &Buf, _: u32) -> bool {
         false
     }
 

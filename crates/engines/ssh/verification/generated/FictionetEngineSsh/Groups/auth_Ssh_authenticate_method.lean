@@ -5,7 +5,7 @@ public import FictionetEngineSsh.Groups.types_Method
 public import FictionetEngineSsh.Groups.world_Accounts
 public import FictionetEngineSsh.Groups.types_AuthMethod
 public import FictionetEngineSsh.Groups.types_KexInit
-public import FictionetEngineSsh.Groups.types_Ident
+public import FictionetEngineSsh.Groups.ring_Ordered
 public import FictionetEngineSsh.Groups.world_Bytes
 public import FictionetEngineSsh.Groups.engine_Strict
 public import FictionetEngineSsh.Groups.auth_Ssh_auth_complete_loop
