@@ -29,25 +29,12 @@ theorem step_iff_settle {timed : Http1 B H K C HEAD LINES PENDING USER WIRE} {t}
       Returns (Http1.settle_loop aR aM cB hH kK cC timed false) := by
   rw [Http1.step, tick, bind_ok]
 
-theorem step_returns_unless_working (run : Http1Timeout.Run driver cfg opened turns s)
-    (t : fictionet_core.Time)
-    (off : ¬ Working aR aM cB hH kK cC (if t > s.now then { s with now := t } else s)) :
-    Returns (Http1.step aR aM cB hH kK cC s t) := by
-  have tick := http1_time_eq aR aM cB hH kK cC s t
-  exact (step_iff_settle aR aM cB hH kK cC s tick).mpr
-    (settle_unless_working aR aM cB hH kK cC (.step run tick) off)
-
-theorem step_of_obligations
-    (proof : LoopObligations aR aM cB hH kK cC HEAD LINES PENDING USER WIRE)
+theorem step_returns
     (ops : Supplied aR aM cB hH kK cC) (run : Http1Timeout.Run driver cfg opened turns s)
     (t : fictionet_core.Time) : Returns (Http1.step aR aM cB hH kK cC s t) := by
   have tick := http1_time_eq aR aM cB hH kK cC s t
   exact (step_iff_settle aR aM cB hH kK cC s tick).mpr
-    (settle_of_obligations aR aM cB hH kK cC proof ops (.step run tick))
-
-theorem step_returns
-    (ops : Supplied aR aM cB hH kK cC) (run : Http1Timeout.Run driver cfg opened turns s)
-    (t : fictionet_core.Time) : Returns (Http1.step aR aM cB hH kK cC s t) :=
-  step_of_obligations aR aM cB hH kK cC s (selected_returns aR aM cB hH kK cC _ _ _ _ _) ops run t
+    (settle_of_obligations aR aM cB hH kK cC
+      (selected_returns aR aM cB hH kK cC _ _ _ _ _) ops (.step run tick))
 
 end Http1EngineReturns

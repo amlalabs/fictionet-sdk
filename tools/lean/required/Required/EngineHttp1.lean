@@ -33,11 +33,8 @@ import Http1Engine.Top.Returns
   Http1EngineReturns.give_above_returns
   Http1EngineReturns.give_below_returns
   Http1EngineReturns.take_above_returns
-  Http1EngineReturns.step_returns_unless_working
   Http1EngineReturns.take_below_refused
   Http1EngineReturns.take_below_failure_returns
-  Http1EngineReturns.take_below_returns_unless_working
-  Http1EngineReturns.public_returns_iff
   Http1EngineReturns.step_returns
   Http1EngineReturns.take_below_returns
   Http1EngineReturns.public_returns

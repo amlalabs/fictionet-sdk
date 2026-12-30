@@ -30,13 +30,10 @@ variable (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slic
   (cB : core.clone.Clone B) (hH : fields.Head H)
   (kK : fictionet_proto_http1.http1.send.Knowledge K) (cC : Clock C)
 
-/-- Return of all public calls is equivalent to the reader
-obligations on live iterations reached by those calls. -/
-theorem public_returns_iff (HEAD LINES PENDING USER WIRE : Usize) :
-    PublicReturns aR aM cB hH kK cC HEAD LINES PENDING USER WIRE ↔
-    LoopObligations aR aM cB hH kK cC HEAD LINES PENDING USER WIRE := by
-  refine ⟨obligations_of_public aR aM cB hH kK cC, fun proof =>
-    ⟨new_returns aR aM cB hH kK cC HEAD LINES PENDING USER WIRE, ?_⟩⟩
+/-- Construction and every next public call return, even after refusals. -/
+theorem public_returns (HEAD LINES PENDING USER WIRE : Usize) :
+    PublicReturns aR aM cB hH kK cC HEAD LINES PENDING USER WIRE := by
+  refine ⟨new_returns aR aM cB hH kK cC HEAD LINES PENDING USER WIRE, ?_⟩
   intro ops cfg opened turns s run
   exact {
     live := live_returns aR aM cB hH kK cC s
@@ -56,13 +53,7 @@ theorem public_returns_iff (HEAD LINES PENDING USER WIRE : Usize) :
     give_above := give_above_returns aR aM cB hH kK cC s run
     give_below := give_below_returns aR aM cB hH kK cC s ops run
     take_above := take_above_returns aR aM cB hH kK cC s ops run
-    take_below := take_below_of_obligations aR aM cB hH kK cC s proof ops run
-    step := step_of_obligations aR aM cB hH kK cC s proof ops run }
-
-/-- Construction and every next public call return, even after refusals. -/
-theorem public_returns (HEAD LINES PENDING USER WIRE : Usize) :
-    PublicReturns aR aM cB hH kK cC HEAD LINES PENDING USER WIRE :=
-  (public_returns_iff aR aM cB hH kK cC HEAD LINES PENDING USER WIRE).mpr
-    (selected_returns aR aM cB hH kK cC HEAD LINES PENDING USER WIRE)
+    take_below := take_below_returns aR aM cB hH kK cC s ops run
+    step := step_returns aR aM cB hH kK cC s ops run }
 
 end Http1EngineReturns
