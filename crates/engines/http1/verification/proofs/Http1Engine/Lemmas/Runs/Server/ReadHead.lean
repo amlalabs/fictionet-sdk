@@ -1,5 +1,6 @@
 import Http1Engine.Lemmas.Runs.Server.Write
 import Http1Engine.Effect.Refusal.Reports
+import Http1Engine.Effect.Refusal.Reply
 
 /-! # Server head- and body-read step preservation
 
@@ -500,8 +501,12 @@ theorem server_rejected_step {ch : Choices} {config : Config}
             (fun full => Nat.not_le_of_gt room full.1)).2
           rw [hu] at push
           rw [ht.eq]
-          exact ⟨_, push, Or.inr (Exists.intro err (Exists.intro d.reason (Exists.intro d.status
-            ⟨rfl, hd.reason, hd.err_status, rfl⟩)))⟩
+          have reason := Result.ok_injective (hd.reason.symm.trans (reply_agrees err).1)
+          have status := Result.ok_injective (hd.err_status.symm.trans (by
+            rw [reason]; exact (reply_agrees err).2))
+          refine ⟨_, push, .inr ⟨err, rfl, ?_⟩⟩
+          rw [reason, status]
+          rfl
         user_push := ⟨es, hu ▸ hp, by rcases hes with rfl | rfl <;> simp [NoReqHead]⟩
       }⟩
 

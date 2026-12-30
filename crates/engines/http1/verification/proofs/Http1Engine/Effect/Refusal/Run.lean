@@ -1,4 +1,5 @@
 import Http1Engine.Effect.Timeout.Wait
+import Http1Engine.Effect.Refusal.Progress
 import Http1Engine.Effect.Http1.DirectedStep
 
 /-! # A decoder refusal reaches the application queue -/
@@ -22,16 +23,16 @@ local notation "driver" => native (HEAD := HEAD) (LINES := LINES) (PENDING := PE
 
 private theorem advance {did} (inv : RunInv s)
     (ran : rules.Http1.advance aR aM cB hH kK cC s = ok (did, next)) :
-    Rule aR aM cB hH kK cC s next := by
+    Rule aR aM cB hH kK cC driver s next := by
   intro server
   cases inv with
   | server held =>
     obtain ⟨post⟩ := server_advance_step aR aM cB hH kK cC held did ran
-    exact post.report
+    exact ⟨post.report, progress aR aM cB hH kK cC server ran post.report⟩
   | client held => rw [held.is_client] at server; cases server
 
 private theorem turn {did} (moves : Turn driver Checked s did next) (inv : RunInv s) :
-    Turn driver (Rule aR aM cB hH kK cC) s did next := by
+    Turn driver (Rule aR aM cB hH kK cC driver) s did next := by
   induction moves with
   | done stop _ => exact .done stop (advance aR aM cB hH kK cC inv stop)
   | more move _ _ rest =>
@@ -81,7 +82,8 @@ private theorem account {cfg opened turns action}
     rw [rest_frame aR aM cB hH kK cC call]
     split <;> rfl
 
-theorem rejected_heads : RejectedHeads aR aM cB hH kK cC driver := by
+theorem rejected_heads : RejectedHeads aR aM cB hH kK cC driver rules.error_for rules.error_status := by
+  refine ⟨reply_agrees, ?_⟩
   refine ⟨?_, fun _ _ _ _ run _ _ call => account aR aM cB hH kK cC run call, ?_⟩
   · intro opened cfg server knowledge clock s made
     cases (http1_new_iff aR aM cB hH kK cC _ _ _ _ _ _).mp made with
