@@ -112,6 +112,14 @@ def Committed (s next : Engine) (cmd : Command B H) : Option (Bool × U64) :=
   | .Request _ _ _ _ _ _ _ wait, .Ready, .Body body => some (wait, body.number)
   | _, _, _ => none
 
+/-- A request without a new body still counts if it queued a head.
+An invalid request that only queued a refusal leaves the interval alone. -/
+def RequestActivity (s next : Engine) (cmd : Command B H) (old m : Times) : Prop :=
+  match cmd with
+  | .Request .. => next.overrun = false →
+      m.last = if next.front.isSome = s.front.isSome ∧ next.wire.len = s.wire.len then old.last else m.now
+  | _ => True
+
 def Update (storage : core.convert.AsRef B (Slice U8)) (cfg : Config) (s next : Engine)
     (old : Times) (a : Call B H) (m : Times) : Prop :=
   match a with
@@ -120,7 +128,7 @@ def Update (storage : core.convert.AsRef B (Slice U8)) (cfg : Config) (s next : 
     | some (wait, n) =>
       let now := max old.now t
       m = ⟨now, now, if wait then some (n, now) else none⟩
-    | none => Progress s next old t m
+    | none => Progress s next old t m ∧ RequestActivity s next cmd old m
   | .below t ev => Progress s next old t m ∧
       (ArrivalDue storage cfg old t ev → m.last = max old.now t)
   | .step t true => Progress s next old t m
