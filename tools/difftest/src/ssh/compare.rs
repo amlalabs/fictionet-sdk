@@ -83,7 +83,7 @@ impl Login {
 fn ours(login: &Login) -> io::Result<Ours> {
     let user = User {
         name: login.user.clone(),
-        key: keys::blob(&login.key.verifying_key()),
+        keys: vec![keys::blob(&login.key.verifying_key())],
         password: secret()?.to_vec(),
         plans: vec![vec![Method::Publickey], vec![Method::Password]],
     };

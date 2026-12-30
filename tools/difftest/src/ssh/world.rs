@@ -40,8 +40,8 @@ impl Offer {
 #[derive(Clone)]
 pub struct User {
     pub name: String,
-    /// The public key as SSH writes it.
-    pub key: Vec<u8>,
+    /// The public keys as SSH writes them.
+    pub keys: Vec<Vec<u8>>,
     pub password: Vec<u8>,
     /// Each a list of methods that together let the user in.
     pub plans: Vec<Vec<Method>>,
@@ -208,12 +208,22 @@ impl World<Buf> for Services {
         service.as_ref() == b"ssh-connection"
     }
 
-    fn plans(&self, _: &Buf, _: &Buf) -> &[Vec<Method>] {
-        &self.user.plans
+    fn plans(&self, user: &Buf, _: &Buf) -> &[Vec<Method>] {
+        if self.user.known(user) {
+            &self.user.plans
+        } else {
+            &[]
+        }
     }
 
+    /// Small and capital letters are the same in the user's name.
     fn normalize_user(&self, user: &Buf) -> Buf {
-        user.clone()
+        let name = self.user.name.as_bytes();
+        if user.as_ref().eq_ignore_ascii_case(name) {
+            Buf::new(name)
+        } else {
+            user.clone()
+        }
     }
 
     fn normalize_password(&self, password: &Buf) -> Buf {
@@ -268,11 +278,14 @@ impl World<Buf> for Services {
         !matches!(kind, ChanType::Other { .. })
     }
 
-    fn authorize_open(&self, _: &Buf, kind: &ChanType<Buf>) -> bool {
-        matches!(kind, ChanType::Session)
+    fn authorize_open(&self, user: &Buf, kind: &ChanType<Buf>) -> bool {
+        self.user.known(user) && matches!(kind, ChanType::Session)
     }
 
-    fn authorize_request(&self, _: &Buf, request: &ChanReq<Buf>) -> bool {
+    fn authorize_request(&self, user: &Buf, request: &ChanReq<Buf>) -> bool {
+        if !self.user.known(user) {
+            return false;
+        }
         match request {
             ChanReq::X11Req { .. } => false,
             ChanReq::Subsystem { label } => label.as_ref() == b"echo",
@@ -353,7 +366,7 @@ impl Accounts<Buf> for User {
     }
 
     fn key_authorized(&self, _: &Buf, _: &Buf, key: &Buf) -> bool {
-        key.as_ref() == self.key
+        self.keys.iter().any(|own| own == key.as_ref())
     }
 
     fn set_password(&mut self, _: &Buf, password: Buf) {

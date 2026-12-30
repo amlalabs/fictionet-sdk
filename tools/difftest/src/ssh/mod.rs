@@ -73,7 +73,7 @@ fn real_clients(openssh: PathBuf, folder: &Folder) -> io::Result<(String, bool)>
     let mut clients = vec![Client::OpenSsh(openssh)];
     clients.extend(given("DROPBEAR_DIR").map(Client::Dropbear));
     clients.extend(given("GO_SSH_CLIENT").map(Client::Go));
-    for name in ["user", "stranger"] {
+    for name in ["user", "second", "stranger"] {
         folder.key(&keygen, name)?;
         for client in &clients {
             client.convert(folder, name)?;

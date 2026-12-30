@@ -4,7 +4,7 @@ use std::io;
 use std::path::PathBuf;
 use std::process::Command;
 
-use super::cases::{Case, Login, USER, Use};
+use super::cases::{Case, Login, Use};
 use super::cipher;
 use super::folder::{Folder, done};
 use super::keys::KEXES;
@@ -35,11 +35,11 @@ impl Client {
         }
     }
 
-    /// The client's own status when the server lets it try no more.
-    pub const fn refused(&self) -> i32 {
+    /// The client's own statuses when it does not get in.
+    pub const fn refused(&self) -> &'static [i32] {
         match self {
-            Self::OpenSsh(_) | Self::Go(_) => 255,
-            Self::Dropbear(_) => 0,
+            Self::OpenSsh(_) | Self::Go(_) => &[255],
+            Self::Dropbear(_) => &[0, 1],
         }
     }
 
@@ -140,8 +140,10 @@ fn openssh(command: &mut Command, case: &Case, folder: &Folder, relay: &str) {
     }
     command.args(["-F", "none", "-T"]);
     match case.login {
-        Login::Key(name) => {
-            command.arg("-i").arg(folder.file(name));
+        Login::Keys(names) => {
+            for name in names {
+                command.arg("-i").arg(folder.file(name));
+            }
             command.args(["-o", "PreferredAuthentications=publickey"]);
         }
         Login::Password(word) => {
@@ -154,7 +156,7 @@ fn openssh(command: &mut Command, case: &Case, folder: &Folder, relay: &str) {
     if matches!(case.wants, Use::Subsystem(_)) {
         command.arg("-s");
     }
-    command.arg(format!("{USER}@fictionet"));
+    command.arg(format!("{}@fictionet", case.user));
     command.args(case.wants.words());
 }
 
@@ -165,10 +167,11 @@ fn dropbear(command: &mut Command, case: &Case, folder: &Folder, relay: &str) {
     // only when something wakes it.
     command.args(["-K", if case.alive { "1" } else { "10" }]);
     match case.login {
-        Login::Key(name) => {
-            command
-                .arg("-i")
-                .arg(folder.file(name).with_extension("dropbear"));
+        Login::Keys(names) => {
+            for name in names {
+                let key = folder.file(name).with_extension("dropbear");
+                command.arg("-i").arg(key);
+            }
         }
         Login::Password(word) => {
             command.env("DROPBEAR_PASSWORD", word);
@@ -177,13 +180,13 @@ fn dropbear(command: &mut Command, case: &Case, folder: &Folder, relay: &str) {
     if matches!(case.wants, Use::Subsystem(_)) {
         command.arg("-s");
     }
-    command.arg(format!("{USER}@fictionet"));
+    command.arg(format!("{}@fictionet", case.user));
     command.args(case.wants.words());
 }
 
 fn go(command: &mut Command, case: &Case, folder: &Folder) {
     command.arg("-socket").arg(folder.socket());
-    command.args(["-user", USER, "-kex", case.kex]);
+    command.args(["-user", case.user, "-kex", case.kex]);
     command.args(["-cipher", case.cipher, "-mac", case.mac]);
     command.args(["-many", &case.many.to_string()]);
     if let Some(octets) = case.client_rekeys {
@@ -193,8 +196,10 @@ fn go(command: &mut Command, case: &Case, folder: &Folder) {
         command.arg("-alive");
     }
     match case.login {
-        Login::Key(name) => {
-            command.arg("-key").arg(folder.file(name));
+        Login::Keys(names) => {
+            for name in names {
+                command.arg("-key").arg(folder.file(name));
+            }
         }
         Login::Password(word) => {
             command.args(["-password", word]);

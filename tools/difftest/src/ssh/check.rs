@@ -77,9 +77,13 @@ fn config(case: &Case, folder: &Folder) -> io::Result<Config> {
             offer,
             user: User {
                 name: USER.to_owned(),
-                key: folder.public_key("user")?,
+                keys: vec![folder.public_key("user")?, folder.public_key("second")?],
                 password: PASSWORD.into(),
-                plans: vec![vec![Method::Publickey], vec![Method::Password]],
+                plans: if case.two_keys {
+                    vec![vec![Method::Publickey; 2]]
+                } else {
+                    vec![vec![Method::Publickey], vec![Method::Password]]
+                },
             },
             secret: super::secret()?,
         },
@@ -167,18 +171,22 @@ fn client_side(client: &Client, case: &Case, seen: &Seen) -> Vec<String> {
         Client::Go(_) => case.many,
         _ => 1,
     };
-    let (status, stdout, stderr) = match &case.expect {
+    let (statuses, stdout, stderr) = match &case.expect {
         Expect::Exit {
             status,
             stdout,
             stderr,
-        } => (*status, stdout.repeat(times), Some(stderr.repeat(times))),
-        Expect::Killed => (client.killed(), Vec::new(), None),
+        } => (
+            &[*status][..],
+            stdout.repeat(times),
+            Some(stderr.repeat(times)),
+        ),
+        Expect::Killed => (&[client.killed()][..], Vec::new(), None),
         Expect::Refused => (client.refused(), Vec::new(), None),
     };
     let mut wrong = Vec::new();
-    if seen.status != Some(status) {
-        wrong.push(format!("status {:?}, not {status}", seen.status));
+    if !seen.status.is_some_and(|status| statuses.contains(&status)) {
+        wrong.push(format!("status {:?}, not in {statuses:?}", seen.status));
     }
     if seen.stdout != stdout {
         let (got, want) = (brief(&seen.stdout), brief(&stdout));

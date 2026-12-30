@@ -11,8 +11,8 @@ pub const PASSWORD: &str = "a word";
 /// What the client logs in with.
 #[derive(Clone, Copy)]
 pub enum Login {
-    /// The key in the file of this name.
-    Key(&'static str),
+    /// The keys in the files of these names, one after the other.
+    Keys(&'static [&'static str]),
     Password(&'static str),
 }
 
@@ -53,7 +53,11 @@ pub enum Expect {
 )]
 pub struct Case {
     pub name: String,
+    /// The user's name as the client writes it.
+    pub user: &'static str,
     pub login: Login,
+    /// Whether the server asks for two keys.
+    pub two_keys: bool,
     pub wants: Use,
     pub input: Vec<u8>,
     /// How long the client's input stays open after that.
@@ -91,7 +95,9 @@ fn exit(status: i32, stdout: &[u8], stderr: &[u8]) -> Expect {
 fn exec(name: &str, words: &'static str, input: &[u8], expect: Expect) -> Case {
     Case {
         name: name.to_owned(),
-        login: Login::Key("user"),
+        user: USER,
+        two_keys: false,
+        login: Login::Keys(&["user"]),
         wants: Use::Exec(words),
         input: input.to_vec(),
         pause: Duration::ZERO,
@@ -134,9 +140,23 @@ fn uses(much: &[u8]) -> Vec<Case> {
             ..run("wrong password")
         },
         Case {
-            login: Login::Key("stranger"),
+            login: Login::Keys(&["stranger"]),
             expect: Expect::Refused,
             ..run("wrong key")
+        },
+        Case {
+            login: Login::Keys(&["user", "second"]),
+            two_keys: true,
+            ..run("two keys")
+        },
+        Case {
+            two_keys: true,
+            expect: Expect::Refused,
+            ..run("one key for two")
+        },
+        Case {
+            user: "SomeOne",
+            ..run("name in other letters")
         },
         Case {
             wants: Use::Shell,

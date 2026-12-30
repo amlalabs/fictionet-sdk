@@ -20,7 +20,6 @@ import (
 var (
 	socket    = flag.String("socket", "", "the server's Unix socket")
 	user      = flag.String("user", "", "the user to log in as")
-	key       = flag.String("key", "", "the file of the user's private key")
 	password  = flag.String("password", "", "the user's password")
 	kex       = flag.String("kex", "", "the key exchange method")
 	cipher    = flag.String("cipher", "", "the cipher")
@@ -87,7 +86,7 @@ func session(client *ssh.Client, input []byte) (done result) {
 	return done
 }
 
-func login() (*ssh.Client, error) {
+func login(keys []ssh.Signer) (*ssh.Client, error) {
 	config := ssh.ClientConfig{User: *user, HostKeyCallback: ssh.InsecureIgnoreHostKey()}
 	config.KeyExchanges = []string{*kex}
 	config.Ciphers = []string{*cipher}
@@ -96,16 +95,8 @@ func login() (*ssh.Client, error) {
 	if *password != "" {
 		config.Auth = append(config.Auth, ssh.Password(*password))
 	}
-	if *key != "" {
-		text, err := os.ReadFile(*key)
-		if err != nil {
-			return nil, err
-		}
-		signer, err := ssh.ParsePrivateKey(text)
-		if err != nil {
-			return nil, err
-		}
-		config.Auth = append(config.Auth, ssh.PublicKeys(signer))
+	if len(keys) > 0 {
+		config.Auth = append(config.Auth, ssh.PublicKeys(keys...))
 	}
 	stream, err := net.Dial("unix", *socket)
 	if err != nil {
@@ -118,8 +109,8 @@ func login() (*ssh.Client, error) {
 	return ssh.NewClient(conn, channels, requests), nil
 }
 
-func run() (int, error) {
-	client, err := login()
+func run(keys []ssh.Signer) (int, error) {
+	client, err := login(keys)
 	if err != nil {
 		return 255, err
 	}
@@ -155,8 +146,18 @@ func run() (int, error) {
 
 func main() {
 	log.SetFlags(0)
+	var keys []ssh.Signer
+	flag.Func("key", "the file of a private key of the user's; may be given again", func(name string) error {
+		text, err := os.ReadFile(name)
+		if err != nil {
+			return err
+		}
+		signer, err := ssh.ParsePrivateKey(text)
+		keys = append(keys, signer)
+		return err
+	})
 	flag.Parse()
-	status, err := run()
+	status, err := run(keys)
 	if err != nil {
 		log.Print(err)
 	}
