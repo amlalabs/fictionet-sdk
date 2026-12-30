@@ -511,6 +511,54 @@ fn ds_at_a_held_apex_below_an_outer_cut_uses_the_child_soa() {
     assert_eq!(r.authority[0].owner, child.wire());
 }
 
+/// RFC 2181 section 6.1: "servers should ignore data other than NS records,
+/// and necessary A records to locate the servers listed in the NS records,
+/// that may happen to be configured in a zone at a zone cut". An address at
+/// or below a cut goes with no answer and no referral, not even one of
+/// another zone, unless a name server of the cut has it.
+#[test]
+fn an_address_below_a_cut_goes_with_no_other_record() {
+    let mut s = server();
+    let z = example(&mut s);
+    let add = |s: &mut Server<Owned>, z: ZoneId, owner: &str, kind: u16, data: &[u8]| {
+        s.add_record(z, &rec(&name(owner), kind, 3600, data))
+            .expect(owner);
+    };
+    add(&mut s, z, "sub.example.", A, &[192, 0, 2, 60]);
+    add(&mut s, z, "mail.sub.example.", A, &[192, 0, 2, 61]);
+    add(&mut s, z, "mail.sub.example.", AAAA, &[0x20; 16]);
+    for host in ["sub", "mail.sub", "ns.sub", "ns1"] {
+        let exchange = [&[0, 10], name(&format!("{host}.example.")).wire()].concat();
+        add(&mut s, z, "example.", MX, &exchange);
+    }
+    let r = run(&mut s, Transport::Tcp, &Q::new("example.", MX).wire()).expect("reply");
+    assert_eq!(r.answer.len(), 4);
+    let addresses = |r: &Msg| {
+        let mut found: Vec<_> = r
+            .additional
+            .iter()
+            .filter(|x| x.kind != OPT)
+            .map(|x| x.data.clone())
+            .collect();
+        found.sort();
+        found
+    };
+    assert_eq!(addresses(&r), [[192, 0, 2, 53], [192, 0, 2, 54]]);
+
+    let (other, ns1) = (name("other.test."), name("ns1.example."));
+    let other = s.add_zone(&zone(&other, &ns1, 3600, 300)).expect("zone");
+    add(
+        &mut s,
+        other,
+        "cut.other.test.",
+        NS,
+        name("mail.sub.example.").wire(),
+    );
+    let r = run(&mut s, Transport::Tcp, &Q::new("cut.other.test.", A).wire()).expect("reply");
+    assert_eq!(r.authority.len(), 1);
+    assert!(addresses(&r).is_empty());
+}
+
 /// CNAME to a name in no zone held here: the CNAME, NOERROR, AA set.
 #[test]
 fn cname_out_of_zone() {

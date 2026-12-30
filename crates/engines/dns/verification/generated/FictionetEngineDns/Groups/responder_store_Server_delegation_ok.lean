@@ -9,8 +9,8 @@ public import FictionetEngineDns.Groups.responder_store_NS
 public import FictionetEngineDns.Groups.responder_store_Server_octets
 public import FictionetEngineDns.Groups.responder_store_Server_zone
 public import FictionetEngineDns.Groups.responder_store_DS
-public import FictionetEngineDns.Groups.responder_store_Server_ds_below_loop
 public import FictionetEngineDns.Groups.responder_store_Server_is_cut
+public import FictionetEngineDns.Groups.responder_store_Server_ds_below_loop
 public import FictionetEngineDns.Groups.responder_store_Server_dname_at_cut
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -46,7 +46,7 @@ def responder.store.Server.delegation_ok
   if b
   then ok (core.result.Result.Err responder.Refusal.Conflict)
   else
-    let b1 ← responder.store.Server.is_cut MemoryInst self zone x
+    let b1 ← responder.store.Server.is_cut MemoryInst self zone x 0#usize
     if (kind = responder.store.DS) && (¬ b1)
     then ok (core.result.Result.Err responder.Refusal.Outside)
     else

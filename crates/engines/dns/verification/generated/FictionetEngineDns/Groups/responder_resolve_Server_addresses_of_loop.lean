@@ -15,6 +15,7 @@ public import FictionetEngineDns.Groups.responder_store_AAAA
 public import FictionetEngineDns.Groups.responder_store_A
 public import FictionetEngineDns.Groups.responder_resolve_Server_record_in_reply_loop
 public import FictionetEngineDns.Groups.responder_resolve_Server_rrset_in_reply_loop
+public import FictionetEngineDns.Groups.responder_resolve_Server_usable
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -62,26 +63,33 @@ def responder.resolve.Server.addresses_of_loop
       let b ← zones.same_name s row.owner s1 t
       if b
       then
-        let b1 ←
-          responder.resolve.Server.rrset_in_reply MemoryInst self reply row
-        let b2 ←
-          responder.resolve.Server.record_in_reply MemoryInst self reply row
-        if (¬ b1) && (¬ b2)
+        let b1 ← responder.resolve.Server.usable MemoryInst self row
+        if b1
         then
-          let (r, self1, reply1) ←
-            responder.resolve.Server.add MemoryInst self reply part i
-              responder.resolve.Owner.Own
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue _ =>
+          let b2 ←
+            responder.resolve.Server.rrset_in_reply MemoryInst self reply row
+          let b3 ←
+            responder.resolve.Server.record_in_reply MemoryInst self reply row
+          if (¬ b2) && (¬ b3)
+          then
+            let (r, self1, reply1) ←
+              responder.resolve.Server.add MemoryInst self reply part i
+                responder.resolve.Owner.Own
+            let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+            match cf with
+            | core.ops.control_flow.ControlFlow.Continue _ =>
+              let i1 ← i + 1#usize
+              responder.resolve.Server.addresses_of_loop MemoryInst self1
+                reply1 t six «class» part i1
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              let r1 ←
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                  Unit (core.convert.FromSame responder.resolve.Full) residual
+              ok (r1, self1, reply1)
+          else
             let i1 ← i + 1#usize
-            responder.resolve.Server.addresses_of_loop MemoryInst self1 reply1
-              t six «class» part i1
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                Unit (core.convert.FromSame responder.resolve.Full) residual
-            ok (r1, self1, reply1)
+            responder.resolve.Server.addresses_of_loop MemoryInst self reply t
+              six «class» part i1
         else
           let i1 ← i + 1#usize
           responder.resolve.Server.addresses_of_loop MemoryInst self reply t

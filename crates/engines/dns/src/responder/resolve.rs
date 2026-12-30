@@ -815,7 +815,7 @@ impl<M: Memory> Server<M> {
     }
 
     /// The A (and with `six`, AAAA) records held for the name at `t` in the
-    /// stage, in class `class`.
+    /// stage, in class `class`, that their zone may use (`usable`).
     fn addresses_of(
         &mut self,
         reply: &mut Reply,
@@ -830,7 +830,9 @@ impl<M: Memory> Server<M> {
             let row = self.record(i);
             let wanted = (row.kind == A) | (six & (row.kind == AAAA));
             if wanted & (row.class == class) {
-                if zones::same_name(self.octets(), row.owner, self.arenas.stage.as_ref(), t) {
+                if zones::same_name(self.octets(), row.owner, self.arenas.stage.as_ref(), t)
+                    && self.usable(&row)
+                {
                     if !self.rrset_in_reply(reply, &row) & !self.record_in_reply(reply, &row) {
                         self.add(reply, part, i, Owner::Own)?;
                     }
@@ -839,6 +841,31 @@ impl<M: Memory> Server<M> {
             i += 1;
         }
         Ok(())
+    }
+
+    /// Whether zone row `row`, an address record, may be sent: it is above
+    /// its zone's cuts, or a name server of a cut has it. Any other address
+    /// at or below a cut is the child zone's (RFC 2181 section 6.1).
+    fn usable(&self, row: &RecordRow) -> bool {
+        self.cut_of(row.zone, self.octets(), row.owner).is_none() || self.serves_cut(row)
+    }
+
+    /// Whether an NS record at one of the zone's cuts names the owner of
+    /// zone row `row`.
+    fn serves_cut(&self, row: &RecordRow) -> bool {
+        let mut i = 0;
+        while i < self.records_len {
+            let ns = self.record(i);
+            if (ns.zone == row.zone) & (ns.kind == NS) {
+                let o = self.octets();
+                if zones::same_name(o, ns.data, o, row.owner) && self.is_cut(row.zone, o, ns.owner)
+                {
+                    return true;
+                }
+            }
+            i += 1;
+        }
+        false
     }
 
     /// Whether the answer holds a record of zone row `row`'s RRSet: then

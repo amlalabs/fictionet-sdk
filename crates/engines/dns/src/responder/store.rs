@@ -837,7 +837,7 @@ impl<M: Memory> Server<M> {
         if self.dname_at_cut(zone, x, kind) {
             return Err(Refusal::Conflict);
         }
-        if (kind == DS) & !self.is_cut(zone, x) {
+        if (kind == DS) & !self.is_cut(zone, x, 0) {
             return Err(Refusal::Outside);
         }
         if kind == NS {
@@ -866,13 +866,13 @@ impl<M: Memory> Server<M> {
             & self.first_at(zone, x, 0, Some(other)).is_some()
     }
 
-    /// Whether the name `x` is a cut of zone `zone`: the highest NS record
-    /// of the zone strictly below its origin with `x` at or below its owner
-    /// is owned by `x` (`Zone.cuts`, RFC 2181 section 6).
-    fn is_cut(&self, zone: usize, x: &[u8]) -> bool {
-        match self.cut_of(zone, x, 0) {
+    /// Whether the name at `a` in `x` is a cut of zone `zone`: the highest
+    /// NS record of the zone strictly below its origin with the name at or
+    /// below its owner is owned by the name (`Zone.cuts`, RFC 2181 section 6).
+    pub(crate) fn is_cut(&self, zone: usize, x: &[u8], a: usize) -> bool {
+        match self.cut_of(zone, x, a) {
             None => false,
-            Some(i) => self.owned_by(i, x, 0),
+            Some(i) => self.owned_by(i, x, a),
         }
     }
 

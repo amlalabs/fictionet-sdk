@@ -32,12 +32,12 @@ def responder.store.Server.is_cut
   Clause0_Sections)
   (self : responder.Server M Clause0_Zones Clause0_Records Clause0_Blocked
   Clause0_Octets Clause0_Stage Clause0_Sections) (zone : Std.Usize)
-  (x : Slice Std.U8) :
+  (x : Slice Std.U8) (a : Std.Usize) :
   Result Bool
   := do
-  let o ← responder.store.Server.cut_of MemoryInst self zone x 0#usize
+  let o ← responder.store.Server.cut_of MemoryInst self zone x a
   match o with
   | none => ok false
-  | some i => responder.store.Server.owned_by MemoryInst self i x 0#usize
+  | some i => responder.store.Server.owned_by MemoryInst self i x a
 
 end fictionet_engine_dns
