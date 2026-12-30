@@ -46,6 +46,7 @@ mod late_first_solicitation;
 mod learn_without_a_free_place;
 mod limit_ends_after_all_of_it;
 mod link_local_broadcast_gateway;
+mod link_local_broadcast_source;
 mod link_mss;
 mod listen_backlog;
 mod long_echo_reply;
