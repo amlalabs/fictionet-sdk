@@ -3053,52 +3053,136 @@ fn an_unreadable_range_does_not_keep_the_server_reading() {
     assert!(!server.live());
 }
 
-#[test]
-fn an_unwritable_error_response_does_not_keep_the_server_running() {
-    // This application classifies even Content-Length as connection-specific.
-    // The encoder must refuse the automatic response to a missing Host.
-    #[derive(Clone)]
-    struct Conflicting;
-    impl proto::Knowledge for Conflicting {
-        fn connection_specific(&self, name: &[u8]) -> bool {
-            name.eq_ignore_ascii_case(b"Content-Length")
-        }
-        fn list_based(&self, _: &[u8]) -> bool {
-            false
-        }
-        fn end_to_end(&self, _: &[u8]) -> bool {
-            false
-        }
-        fn trailer_allowed(&self, _: &[u8]) -> bool {
-            false
-        }
-        fn sensitive_field(&self, _: &[u8], _: &[u8]) -> bool {
-            false
-        }
-        fn other_default_port(&self, _: &[u8]) -> Option<&[u8]> {
-            None
-        }
-        fn layer_below(&self, _: &[u8], _: &[u8]) -> bool {
-            false
-        }
-        fn prefers(&self, _: &[u8], _: &[u8]) -> bool {
-            false
-        }
-        fn honors_request(&self, _: &[u8]) -> bool {
-            false
+/// An application that calls one name both connection-specific and
+/// end-to-end.
+#[derive(Clone)]
+struct Contradicts(&'static [u8]);
+
+impl proto::Knowledge for Contradicts {
+    fn connection_specific(&self, name: &[u8]) -> bool {
+        name.eq_ignore_ascii_case(self.0)
+    }
+    fn end_to_end(&self, name: &[u8]) -> bool {
+        name.eq_ignore_ascii_case(self.0)
+    }
+    fn list_based(&self, _: &[u8]) -> bool {
+        false
+    }
+    fn trailer_allowed(&self, _: &[u8]) -> bool {
+        false
+    }
+    fn sensitive_field(&self, _: &[u8], _: &[u8]) -> bool {
+        false
+    }
+    fn other_default_port(&self, _: &[u8]) -> Option<&[u8]> {
+        None
+    }
+    fn layer_below(&self, _: &[u8], _: &[u8]) -> bool {
+        false
+    }
+    fn prefers(&self, _: &[u8], _: &[u8]) -> bool {
+        false
+    }
+    fn honors_request(&self, _: &[u8]) -> bool {
+        false
+    }
+}
+
+/// HTTP defines the fields of an automatic response, so what the
+/// application says of them cannot keep it from the client.
+fn sends_400_whatever_the_application_says_of(name: &'static [u8]) {
+    struct Noon;
+    impl crate::Clock for Noon {
+        fn date(&self, _: Time) -> Option<[u8; 29]> {
+            Some(*b"Sun, 06 Nov 1994 12:00:00 GMT")
         }
     }
-    type Server = Http1<Buf, Parts, HEAD, LINES, PENDING, USER, WIRE, Conflicting, NoClock>;
-    let mut server = Server::new(Time(0), config(), true, Conflicting, NoClock).unwrap();
+    type Server = Http1<Buf, Parts, HEAD, LINES, PENDING, USER, WIRE, Contradicts, Noon>;
+    let mut server = Server::new(Time(0), config(), true, Contradicts(name), Noon).unwrap();
     let span = Octets::new(Buf::of(b"GET / HTTP/1.1\r\n\r\n"));
     assert!(
         server
             .take_below(Time(1), StreamEvent::Data { span })
             .is_ok()
     );
-    assert!(server.overrun());
-    assert!(!server.live());
-    assert!(matches!(server.give_below(), Some(StreamCommand::Close)));
+    let mut sent = Vec::new();
+    while let Some(command) = server.give_below() {
+        if let StreamCommand::Write { span, .. } = command {
+            sent.extend_from_slice(span.bytes());
+        }
+    }
+    assert!(!server.overrun());
+    assert_eq!(
+        sent,
+        b"HTTP/1.1 400 \r\nContent-Length: 0\r\nDate: Sun, 06 Nov 1994 12:00:00 GMT\r\n\
+          Connection: close\r\n\r\n"
+    );
+}
+
+#[test]
+fn content_length_is_not_for_the_application_to_define() {
+    sends_400_whatever_the_application_says_of(b"Content-Length");
+}
+
+#[test]
+fn date_is_not_for_the_application_to_define() {
+    sends_400_whatever_the_application_says_of(b"Date");
+}
+
+#[test]
+fn close_is_not_for_the_application_to_define() {
+    sends_400_whatever_the_application_says_of(b"close");
+}
+
+#[test]
+fn http_defines_its_own_fields_whatever_the_application_says_of_them() {
+    type Client = Http1<Buf, Parts, HEAD, LINES, PENDING, USER, WIRE, Contradicts, NoClock>;
+    let sends = |name: &'static str, fields: &[(&str, &str)], body: &Body| {
+        let knowledge = Contradicts(name.as_bytes());
+        let mut client = Client::new(Time(0), config(), false, knowledge, NoClock).unwrap();
+        let mut all = vec![("Host", "h")];
+        all.extend_from_slice(fields);
+        let command = request("POST", "/", &pairs(&all), body, false);
+        assert!(client.take_above(Time(0), command).is_ok());
+        assert!(
+            matches!(client.give_below(), Some(StreamCommand::Write { .. })),
+            "{name}"
+        );
+    };
+    // Fields for every recipient need no connection option.
+    let five = Body::Fixed(vec![b"hello".to_vec()]);
+    for name in ["Host", "Content-Length"] {
+        sends(name, &[], &five);
+    }
+    for (name, value) in [
+        ("Cache-Control", "no-cache"),
+        ("Content-Type", "text/plain"),
+        ("Content-Encoding", "gzip"),
+        ("Content-Language", "en"),
+        ("Content-Location", "/a"),
+        ("Date", "Sun, 06 Nov 1994 08:49:37 GMT"),
+        ("Expect", "100-continue"),
+    ] {
+        sends(name, &[(name, value)], &five);
+    }
+    // Neither does the coding of the message, nor its Trailer field.
+    let chunked = Body::Chunked(vec![b"hello".to_vec()], Vec::new());
+    sends("Transfer-Encoding", &[], &chunked);
+    sends("Trailer", &[("Trailer", "A")], &chunked);
+    // Fields for the next recipient may be named as options.
+    for (name, value) in [
+        ("TE", "trailers"),
+        ("Upgrade", "irc/6.9"),
+        ("Keep-Alive", "timeout=5"),
+        ("Proxy-Connection", "keep-alive"),
+    ] {
+        sends(name, &[(name, value), ("Connection", name)], &five);
+    }
+    sends(
+        "Transfer-Encoding",
+        &[("Connection", "Transfer-Encoding")],
+        &chunked,
+    );
 }
 
 /// Unread refusals cannot take the places needed to time out and close.
