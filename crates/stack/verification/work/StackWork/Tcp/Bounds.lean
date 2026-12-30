@@ -99,9 +99,9 @@ within the send buffer's `S` octets, SYN and FIN of SND.UNA), each over the
 `F` flight groups and the `R` runs. -/
 def planBound (R F S : Nat) : Nat := 165 + 12 * R + (S + 3) * (13 + 15 * F + 2 * R)
 
-/-- `wake`: one walk over the `n` rows, a row that owes a segment planned once
-(`planBound`), and one more walk at the clock's ceiling. -/
-def wakeBound (n R F S : Nat) : Nat := 13 + n * (2 + planBound R F S) + 3 * n
+/-- `wake`: one walk over the `n` rows, a row's deadline read and a row that owes a
+segment planned once (`planBound`), and one more walk at the clock's ceiling. -/
+def wakeBound (n R F S : Nat) : Nat := 13 + n * (9 + planBound R F S) + 3 * n
 
 /-! ## Calls lane -/
 
