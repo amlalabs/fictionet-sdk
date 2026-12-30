@@ -1,3 +1,4 @@
+import DnsEngine.Lemmas.Responder.Lookup.Start
 import DnsEngine.Top.Loaded.BuildReturns
 import DnsEngine.Top.Loaded.EngineReplies
 import DnsEngine.Top.Loaded.EngineReturns
@@ -22,7 +23,10 @@ import RestsOnFoundations
 the seven statements refuse. Each rests on Lean's foundations alone (`RestsOnFoundations`).
 
 `engine_loads` asks two things of the memory that a program gives the server: that it is lawful (`MemoryLawful`), and that its table of records
-is one that Rust can hold (`engineInRust`). -/
+is one that Rust can hold (`engineInRust`).
+
+`any_tries_every_type` is about the lookup within `answer`: when one RRset is to answer QTYPE ANY and none that it tried has room, it has
+tried every TYPE that the server holds. -/
 
 #rests_on_foundations
   DnsLoaded.engine_answers
@@ -35,6 +39,7 @@ is one that Rust can hold (`engineInRust`). -/
   DnsLoaded.engine_truncates
   DnsLoaded.build_in_returns
   DnsLoaded.Witness.answered
+  DnsResponderLookupDone.QuestionTaken.any_tries_every_type
 
 #rests_on_foundations
   DnsLoaded.WrongAnswer.other_address_refuted
