@@ -759,7 +759,8 @@ def HardIcmpCloseOk (cs : Nat → List (Inc Message)) (pre : List (HostEv Messag
 
 /-- The host rules of one event after the events `pre`: a segment a record
 received went there by `Lookup.Dispatch`, and if it went to a record in
-LISTEN what the record did meets `ListenOk` (`ListenLogged`); an ICMP error
+LISTEN what the record did meets `ListenOk` (`ListenLogged`), and it does not
+come from an IPv4-mapped source (`DropCause.mappedSyn`); an ICMP error
 delivered to a record quotes a TCP packet whose 4-tuple matches a live TCB
 held by that record (RFC 9293 §3.9.2.2 MUST-54); octets a record dropped or
 reset went to the TCB of their pair; a segment processed in CLOSED went there
@@ -777,7 +778,7 @@ def EvOk (mmsS : IpVersion → Nat) (cs : Nat → List (Inc Message)) (pre : Lis
     match x.ev, x.pair with
     | .entry (.received r _), some p =>
       ∃ w, Dispatch (held cs pre) (pairOf p r) r.arrival w ∧ Holds cs pre nm w ∧
-        ∀ l, w = .listen l → ListenLogged r dropSynFin
+        ∀ l, w = .listen l → ListenLogged r dropSynFin ∧ mappedSource p.remoteSocket.address = false
     | .entry (.icmp _ e), _ =>
       ∃ p, e.protocol = 6 ∧ icmpQuotedPair e = some p ∧ Holds cs pre nm (.tcb p) ∧
         (∀ q, x.pair = some q → q = p)
