@@ -67,8 +67,8 @@
 //! by name. Under `cargo test --benches` it runs a short transfer per row.
 //!
 //! These rows are one run each, with one seed. What a loss or lwIP's timer hits
-//! differs from seed to seed, so stacks are compared by `--seeds=101`: per
-//! scenario and stack the median goodput of 101 seeds, the lowest and the
+//! differs from seed to seed, so stacks are compared by `--seeds=1001`: per
+//! scenario and stack the median goodput of 1,001 seeds, the lowest and the
 //! highest, and the median count of stalls.
 
 use std::cell::RefCell;

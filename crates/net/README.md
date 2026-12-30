@@ -109,7 +109,7 @@ each of these takes was not measured.
 **Speed.** One connection or one UDP socket at each end, on an AMD Ryzen 9 9900X.
 Instructions count both ends, from the write to the read and, for TCP, the
 acknowledgment. Goodput is that of one 16 MiB transfer over a simulated link, so
-the machine does not change it: the median of 101 transfers with different seeds.
+the machine does not change it: the median of 1,001 transfers with different seeds.
 
 | | Fictionet | smoltcp | lwIP |
 |---|---|---|---|
@@ -117,11 +117,11 @@ the machine does not change it: the median of 101 transfers with different seeds
 | Instructions, 64 bytes over TCP on Ethernet | 4,740 | 5,630 | 4,638 |
 | Instructions, 1,460 bytes over TCP | 5,933 | 7,137 | 6,123 |
 | Instructions, 64 bytes over UDP | 2,126 | 2,230 | 1,770 |
-| Mbit/s, link of 1,000 Mbit/s and 1 ms | 833.6 | 114.6 | 54.9 |
-| Mbit/s, 100 Mbit/s and 50 ms | 67.0 | 63.5 | 72.7 |
-| Mbit/s, the same with 1% loss | 2.67 | 1.69 | 2.45 |
-| Mbit/s, the same with 1% out of order | 4.49 | 4.76 | 4.30 |
-| Mbit/s, 10 Mbit/s and 200 ms | 7.78 | 6.78 | 6.37 |
+| Mbit/s, link of 1,000 Mbit/s and 1 ms | 833.6 | 114.6 | 70.5 |
+| Mbit/s, 100 Mbit/s and 50 ms | 67.0 | 63.5 | 72.9 |
+| Mbit/s, the same with 1% loss | 2.65 | 1.67 | 2.44 |
+| Mbit/s, the same with 1% out of order | 4.44 | 4.72 | 4.32 |
+| Mbit/s, 10 Mbit/s and 200 ms | 7.78 | 6.78 | 6.38 |
 | Mbit/s, the same with 1% loss | 0.68 | 0.48 | 0.66 |
 
 The time after a link is a round trip. All three use their Reno here, which
@@ -161,7 +161,7 @@ speed, with the repository's own release profile and compiler flags
 
 ```sh
 cargo bench -p fictionet-net-bench --features bench-lwip --bench against
-cargo bench -p fictionet-net-bench --features bench-lwip,bench-smoltcp-cc --bench goodput -- --seeds=101
+cargo bench -p fictionet-net-bench --features bench-lwip,bench-smoltcp-cc --bench goodput -- --seeds=1001
 ```
 
 ## More
