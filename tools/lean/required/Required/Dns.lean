@@ -1,5 +1,6 @@
 import DnsEngine.Top.Loaded.BuildReturns
 import DnsEngine.Top.Loaded.EngineReturns
+import DnsEngine.Top.Loaded.Explains
 import DnsEngine.Top.Loaded.FromLoads
 import DnsEngine.Top.Loaded.Keeps
 import DnsEngine.Top.Loaded.LoadsReturn
@@ -9,13 +10,14 @@ import DnsEngine.Top.Loaded.WrongAnswer
 import DnsEngine.Top.Loaded.WrongCut
 import DnsEngine.Top.Loaded.WrongGiven
 import DnsEngine.Top.Loaded.WrongLoads
+import DnsEngine.Top.Loaded.WrongRefused
 import DnsEngine.Top.Loaded.WrongReturns
 import DnsEngine.Top.Loaded.WrongStream
 import DnsEngine.Top.Loaded.WrongTruncated
 import RestsOnFoundations
 
 /-! The release theorems about a DNS server that a program has loaded, with a program that the server passes, and the wrong servers that
-the six statements refuse. Each rests on Lean's foundations alone (`RestsOnFoundations`).
+the seven statements refuse. Each rests on Lean's foundations alone (`RestsOnFoundations`).
 
 `engine_loads` asks two things of the memory that a program gives the server: that it is lawful (`MemoryLawful`), and that its table of records
 is one that Rust can hold (`engineInRust`). -/
@@ -24,6 +26,7 @@ is one that Rust can hold (`engineInRust`). -/
   DnsLoaded.engine_answers
   DnsLoaded.engine_answers_from_loaded
   DnsLoaded.engine_keeps
+  DnsLoaded.engine_refuses_for_a_reason
   DnsLoaded.engine_returns
   DnsLoaded.engine_loads
   DnsLoaded.engine_truncates
@@ -48,6 +51,9 @@ is one that Rust can hold (`engineInRust`). -/
   DnsLoaded.WrongLoads.panic_in_record_refuted
   DnsLoaded.WrongLoads.endless_block_refuted
   DnsLoaded.WrongLoads.panic_in_block_refuted
+  DnsLoaded.WrongRefused.full_refuted
+  DnsLoaded.WrongRefused.conflict_refuted
+  DnsLoaded.WrongRefused.lax_refuted
   DnsLoaded.WrongReturns.dropping_returns
   DnsLoaded.WrongReturns.endless_answer_refuted
   DnsLoaded.WrongReturns.panic_in_answer_refuted
