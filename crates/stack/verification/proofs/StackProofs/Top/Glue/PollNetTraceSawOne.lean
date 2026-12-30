@@ -117,7 +117,7 @@ theorem PublicCall.Saw.of_setting (several : call.oneSetting = false) (still : c
 sends, no timer of Link is late by its record. -/
 theorem PublicCall.Saw.poll_kept (polls : call.isPoll = true) (saw : call.Saw m a seen) :
     PublicPollKept before after seen m call.Tells ∧
-      PublicOnClock after.ifaceState.stack m a after.ifaceState.stack.last_now ∧
+      PublicOnClock after m a (pollClock after) ∧
         (call.sendsFrames = true → LinkRestsOnRecord call.Refused after a) := by
   have no (still : call.handsUp = false) : False := nomatch still.symm.trans (PublicCall.handsUp_of_poll polls)
   cases saw with
@@ -151,7 +151,7 @@ theorem PublicCall.Saw.addresses {cidrs : Slice fictionet_core.addresses.Cidr} {
 
 theorem PublicCall.Saw.of_poll (polls : call.isPoll = true) (saw : call.Saw m a seen) :
     PublicPollQuiet before after seen m.udp.log.sends call.Tells ∧
-      PublicOnClock after.ifaceState.stack m a after.ifaceState.stack.last_now :=
+      PublicOnClock after m a (pollClock after) :=
   let ⟨kept, timed, _⟩ := saw.poll_kept polls
   ⟨kept.toPublicPollQuiet, timed⟩
 

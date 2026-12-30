@@ -248,7 +248,7 @@ theorem PollEnds.answered {irs edge offered : Nat} (ends : PollEnds at_ after) (
     (on : DialOn Memory at_.sockets.tcp.host next.tcpLog nm pair 1 seq window)
     (answered : NameAnswered Memory at_.sockets.tcp.host nm irs edge offered) :
     NameAnswered Memory after.sockets.tcp.host nm irs edge offered := by
-  obtain ⟨_, _, follows, none_, -, there, -, _, moved⟩ := ends _ reached synced
+  obtain ⟨_, _, follows, none_, -, there, -, moved⟩ := ends _ reached synced
   obtain ⟨numbered, -, counted⟩ := TcpTop.named_number (tcp_synced reached synced) on.named
   refine answered_on reached there follows ?_ (moved.name_kept numbered counted) on answered
   exact (heard_le_frames reached there follows _).trans (none_ ▸ Nat.le_refl 0)

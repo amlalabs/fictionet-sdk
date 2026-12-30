@@ -25,6 +25,7 @@ theorem «fictionet_layer_tcp.arrive.Conn.take_text»
     {coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8)}
     {coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice assemble.Run)}
     {coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice assemble.Run)}
+    {seat : Seat}
     {self : conn.Conn B E}
     {seg : arrive.Seg}
     {bytes : Slice Std.U8}
@@ -32,9 +33,9 @@ theorem «fictionet_layer_tcp.arrive.Conn.take_text»
     {x0 : Bool}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.arrive.Conn.take_text coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg bytes position = ok (x0, r)) :
-    RowKept coreconvertAsMutESliceRunInst r self := by
+    RowKept coreconvertAsMutESliceRunInst seat r self := by
   exact _root_.TcpEffect.take_text_keeps
-    (K := fun x y => RowKept coreconvertAsMutESliceRunInst y x)
+    (K := fun x y => RowKept coreconvertAsMutESliceRunInst seat y x)
     (fun first second => second.trans first) (fun _ _ _ _ _ => .same rfl rfl rfl)
     «fictionet_layer_tcp.arrive.Conn.hold_early» «fictionet_layer_tcp.arrive.Conn.write_uncovered»
     «fictionet_layer_tcp.arrive.Conn.join_early_held» «fictionet_layer_tcp.arrive.Conn.text_taken» h

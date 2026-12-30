@@ -27,10 +27,11 @@ theorem «fictionet_layer_tcp.conn.Conn.refresh_cold_mask»
     {coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8)}
     {coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice assemble.Run)}
     {coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice assemble.Run)}
+    {seat : Seat}
     {self : conn.Conn B E}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self = ok r) :
-    RowKept coreconvertAsMutESliceRunInst r self := by
+    RowKept coreconvertAsMutESliceRunInst seat r self := by
   have storage : r.send_buffer.storage = self.send_buffer.storage := by
     kept_read _root_.fictionet_layer_tcp.conn.Conn.refresh_cold_mask_eq
   rw [_root_.fictionet_layer_tcp.conn.Conn.refresh_cold_mask_eq] at h
@@ -39,13 +40,16 @@ theorem «fictionet_layer_tcp.conn.Conn.refresh_cold_mask»
   obtain ⟨⟨_, _⟩, enabled, h⟩ := Library.bind_ok_inv h
   obtain ⟨⟨_, _⟩, agreed, h⟩ := Library.bind_ok_inv h
   obtain ⟨⟨state, _⟩, read, h⟩ := Library.bind_ok_inv h
-  have listens : state = .Listen → self.incarnation.state = .Listen := by listens_by read
+  have listens : state = .Listen → self.incarnation.state = .Listen := by state_by read
+  have dials : state = .SynSent → self.incarnation.state = .SynSent := by state_by read
   iterate 4 obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
   simp only [lift, bind_ok] at h
   obtain ⟨_, shifted, h⟩ := Library.bind_ok_inv h
   have cold := shifted_bit shifted
   obtain rfl := Library.ok_inj h
-  refine ⟨storage, .bits (fun marked => ?_) rfl rfl listens, .same ?_, rfl⟩
+  refine ⟨storage, .bits (fun marked => ?_) rfl rfl listens, .same ?_, rfl, .same rfl dials listens
+    (opening := .imp dials (by state_by read))
+    (lasts := fun _ => .same rfl (.imp dials (by state_by read)))⟩
   rotate_left
   · simp only [plainReads, Prod.mk.injEq, true_and, and_true]
     refine ⟨?_, ?_, ?_⟩

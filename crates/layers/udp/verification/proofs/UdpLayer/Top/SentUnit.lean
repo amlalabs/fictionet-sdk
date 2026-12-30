@@ -278,6 +278,10 @@ theorem flatMap_at {α β : Type} {f : α → List β} (one : ∀ a, (f a).lengt
         exact ⟨a :: before, a', after, rfl, by simp [fa, made], is⟩
     · simp [fa] at this
 
+private theorem down_one (facts₀ : Udp.Host.Facts) (c₀ : Cfg) (e : RetainedUdpEvent) :
+    ((retainedUdpForm facts₀ c₀).down e).length ≤ 1 := by
+  rcases down_cases facts₀ c₀ e with none_ | ⟨_, one⟩ | ⟨_, _, one, -⟩ <;> simp [*]
+
 /-- What stands at a place of one list stands for what is at that place of the other. -/
 theorem forall₂_at {α β : Type} {R : α → β → Prop} {xs ys : List α} {a : α} {zs : List β}
     (all : List.Forall₂ R (xs ++ a :: ys) zs) :
@@ -303,6 +307,22 @@ theorem runs_at {Q E : Type} {init : Q → Prop} {step : Q → E → Q → Prop}
       exact ⟨_, _, run, now⟩
     · rw [List.concat_eq_append, ← List.cons_append, ← List.append_assoc] at at_
       exact ih (List.append_inj' at_ rfl).1
+
+/-- Each send that a run gives to IP has UDP's protocol number. -/
+private theorem made_send_protocol {facts₀ : Udp.Host.Facts} {c₀ : Cfg} {l : List RetainedUdpEvent}
+    (allowed : (retainedUdpForm facts₀ c₀).Allowed l) {o : Udp.Host.IpSend}
+    (made : .send o ∈ (retainedUdpForm facts₀ c₀).madeDown l) : o.protocol = 17 := by
+  obtain ⟨_, _, split⟩ := List.append_of_mem made
+  obtain ⟨_, e, _, rfl, -, gives⟩ := flatMap_at (down_one facts₀ c₀) split
+  obtain ⟨_, run⟩ := allowed
+  obtain ⟨_, _, _, step⟩ := runs_at run rfl
+  rcases down_cases facts₀ c₀ e with none_ | ⟨_, one⟩ | ⟨_, _, -, request⟩
+  · cases none_.symm.trans gives
+  · cases one.symm.trans gives
+  · obtain ⟨_, _, _, _, is, -, -, allowed⟩ := allowed_of_step step request
+    cases is.symm.trans gives
+    obtain ⟨_, allowed⟩ := UdpClause.sent_allowed_iff.1 allowed
+    exact allowed.protocol
 
 section Units
 
@@ -352,8 +372,7 @@ theorem sent_units_as_asked (kept : Kept (retainedUdpForm facts₀ c₀) rd l h)
     rw [handed] at down
     obtain ⟨front, o, back, made, long, item⟩ := forall₂_at down
     rw [reads] at item
-    obtain ⟨before, e, after, rfl, is, gives⟩ := flatMap_at (fun e => by
-      rcases down_cases facts₀ c₀ e with none_ | ⟨_, one⟩ | ⟨_, _, one, -⟩ <;> simp [*]) made
+    obtain ⟨before, e, after, rfl, is, gives⟩ := flatMap_at (down_one facts₀ c₀) made
     obtain ⟨last, run⟩ := kept.allowed
     obtain ⟨q, q', run, step⟩ := runs_at run rfl
     obtain ⟨req, request⟩ : ∃ req, e.sentRequest = some req := by
@@ -425,6 +444,20 @@ theorem sent_units_as_asked (kept : Kept (retainedUdpForm facts₀ c₀) rd l h)
         simp only [Udp.Host.InitializationSend, Bool.and_eq_true] at isInit
         exact isInit.1.2
 
+/-- What UDP asks IP to send, whether IP takes it or not, has UDP's protocol number. -/
+theorem asked_protocol (kept : Kept (retainedUdpForm facts₀ c₀) rd l h) (reads : rd.down = udpPullReading.down)
+    {item : Item Rd Rf} (gave : item ∈ downs h) (is : item = .request unit ∨ item = .unit unit wire) :
+    unit.protocol = 17#u8 := by
+  obtain ⟨_, _, split⟩ := List.append_of_mem gave
+  have down := kept.down
+  rw [split] at down
+  obtain ⟨_, o, _, made, -, stands⟩ := forall₂_at down
+  rw [reads] at stands
+  have stands := (udpReading_down_iff item o).1 stands
+  rcases is with rfl | rfl <;> cases o <;> first
+    | exact UScalar.eq_of_val_eq (stands.protocol.symm.trans (made_send_protocol kept.allowed (by simp [made])))
+    | exact stands.elim
+
 /-- Where every SEND call in the log asks for TOS 0 or names none, each unit asks IP for TOS 0. -/
 theorem sent_units_tos_zero (kept : Kept (retainedUdpForm facts₀ c₀) rd l h)
     (reads : rd.down = udpPullReading.down)
@@ -459,6 +492,7 @@ theorem udp_prepare_payload {X M P R AD : Type} {mem : memory.Memory X M P R AD}
   UdpEffect.prepare_payload prepared
 
 #print axioms sent_units_as_asked
+#print axioms asked_protocol
 #print axioms sent_units_tos_zero
 #print axioms udp_prepare_receiver_limit_none
 #print axioms udp_prepare_payload

@@ -11,10 +11,10 @@ set_option autoImplicit false
 
 namespace TcpLayerNoHangs
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {s₁ s s' : Tcp M Bf Rn Rw Ow} {now : U64}
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {scope : Scope} {s₁ s s' : Tcp M Bf Rn Rw Ow} {now : U64}
 
 private theorem timersAt_kept (laws : TcpStorageLaws mem) {at_ : Usize} (run : TcpEffect.timersAt mem s at_ now = ok s')
-    (kept : HostKept mem s₁ s) : HostKept mem s₁ s' := by
+    (kept : HostKept mem scope s₁ s) : HostKept mem scope s₁ s' := by
   unfold TcpEffect.timersAt at run
   obtain ⟨⟨slot, _⟩, read, run⟩ := Library.bind_ok_inv run
   cases slot with
@@ -36,9 +36,9 @@ private theorem timersAt_kept (laws : TcpStorageLaws mem) {at_ : Usize} (run : T
 theorem run_timers_kept (laws : TcpStorageLaws mem) (run : Tcp.run_timers mem s now = ok s') :
     ∃ fresh drained ready, (tcpTakes mem).LayerInst.unblocked s = ok fresh ∧
       Tcp.put_off_firsts mem fresh now = ok drained ∧
-      (tcpTakes mem).LayerInst.unblocked drained = ok ready ∧ HostKept mem ready s' := by
+      (tcpTakes mem).LayerInst.unblocked drained = ok ready ∧ HostKept mem scope ready s' := by
   obtain ⟨fresh, drained, ready, _, _, _, free, putOff, told, clock, -, walk⟩ := TcpEffect.run_timers_ran mem run
-  exact ⟨fresh, drained, ready, free, putOff, told, walk (HostKept mem ready) (step_clock_kept clock (.refl _))
+  exact ⟨fresh, drained, ready, free, putOff, told, walk (HostKept mem scope ready) (step_clock_kept clock (.refl _))
     fun _ _ _ _ => timersAt_kept laws⟩
 
 end TcpLayerNoHangs

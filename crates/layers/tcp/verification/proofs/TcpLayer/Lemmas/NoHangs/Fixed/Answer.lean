@@ -27,7 +27,7 @@ set_option autoImplicit false
 
 namespace TcpLayerNoHangs
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {scope : Scope}
 
 /-- A chosen reset behind the first leaves, and the first stays. -/
 theorem FirstOwed.after_taken {s s' : Tcp M Bf Rn Rw Ow} {o reset first : Owed} (here : FirstOwed mem s first)
@@ -47,14 +47,14 @@ theorem FirstOwed.after_taken {s s' : Tcp M Bf Rn Rw Ow} {o reset first : Owed} 
 
 /-- The chosen reset leaves: the others are owed on, in their order. -/
 theorem take_owed_kept {s s' : Tcp M Bf Rn Rw Ow} {o reset : Owed} (chosen : ChosenOwed mem s reset)
-    (h : Tcp.take_owed mem s = ok (o, s')) : HostKept mem s s' := by
+    (h : Tcp.take_owed mem s = ok (o, s')) : HostKept mem scope s s' := by
   have stays := fun on (first : Owed) (here : FirstOwed mem s first) =>
     here.after_taken chosen (TcpEffect.chosenOwed_pos on) h
   obtain ⟨lw, ring, reply⟩ := chosen
   obtain ⟨owed, start, len, run, taken⟩ := TcpEffect.Tcp.take_owed_spec ring reply.below reply.read
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj (run.symm.trans h)
   have fewer := taken.fewer
-  refine ⟨.refl _, by rw [owedPlaces_of_eq mem (lw.as_ref _), owedPlaces_of_eq mem (lw.as_ref _), taken.size],
+  refine ⟨.refl _, ⟨rfl, rfl, rfl, le_rfl⟩, by rw [owedPlaces_of_eq mem (lw.as_ref _), owedPlaces_of_eq mem (lw.as_ref _), taken.size],
     id, fun on => ⟨on, stays on⟩, fun was => ⟨was.rows, fun owes ⟨_, read, k, lt, held⟩ => ?_⟩⟩
   obtain rfl := Library.ok_inj ((lw.as_ref _).symm.trans read)
   exact was.owed owes ⟨_, lw.as_ref _, _, by dsimp only at lt; split <;> omega,
@@ -70,8 +70,8 @@ theorem take_owed_fixed (laws : TcpStorageLaws mem) {s₁ s s' : Tcp M Bf Rn Rw 
 /-! `K` holds after `emit` and `unsent` if it held before, when a kept host keeps it and so does the
 reset taken. -/
 
-variable {K : Tcp M Bf Rn Rw Ow → Prop} (frame : ∀ {a b}, HostKept mem a b → K a → K b)
-include frame
+variable {K : Tcp M Bf Rn Rw Ow → Prop} (frame : ∀ {a b}, HostKept mem scope a b → K a → K b) (sends : scope.sends)
+include frame sends
 
 /-- `unsent_chosen` keeps it. -/
 theorem unsent_chosen_keeps (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
@@ -95,7 +95,7 @@ theorem unsent_chosen_keeps (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw O
     exact frame ((HostKept.refl s2).of_frame (.refl _)) (taken (prepared.trans chosen) h2 p1)
   · obtain ⟨⟨o, back⟩, hmut, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
     obtain ⟨t, ht, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
-    have hc : TableKept mem s1.rows t := by
+    have hc : TableKept mem (callSeat scope s1 s1) s1.rows t := by
       cases o with
       | none =>
         try dsimp only at ht
@@ -125,25 +125,25 @@ theorem too_large_chosen_keeps (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn R
   cases prepared : s.prepared with
   | Nothing | Reset =>
     rw [prepared] at run
-    exact unsent_chosen_keeps frame laws taken p run
+    exact unsent_chosen_keeps frame sends laws taken p run
   | Row row =>
     rw [prepared] at run
     obtain ⟨⟨entry, restore⟩, hmut, run⟩ := TcpLayerScoreboard.bind_ok_inv run
     simp only [Aeneas.Std.uncurry_apply_pair] at run
     cases entry with
     | none =>
-      refine unsent_chosen_keeps frame laws ?_ ?_ run
+      refine unsent_chosen_keeps frame sends laws ?_ ?_ run
       · exact fun reset => nomatch reset
       · exact frame ((HostKept.refl s).of_frame (.none laws hmut)) p
     | some conn =>
       obtain ⟨limited, hlim, run⟩ := TcpLayerScoreboard.bind_ok_inv run
-      have table := TableKept.some laws hmut (TcpRowKept.limit_segment_kept hlim)
+      have table := TableKept.some (seat := callSeat scope s s) laws hmut (TcpRowKept.limit_segment_kept hlim)
       split at run
       · obtain ⟨⟨_, s2⟩, clock, run⟩ := TcpLayerScoreboard.bind_ok_inv run
         simp only [Aeneas.Std.uncurry_apply_pair] at run
         rw [ok.injEq] at run; subst run
         exact frame (step_clock_kept clock ((HostKept.refl s).of_frame table)) p
-      · refine unsent_chosen_keeps frame laws ?_ ?_ run
+      · refine unsent_chosen_keeps frame sends laws ?_ ?_ run
         · exact fun reset => nomatch reset
         · exact frame ((HostKept.refl s).of_frame table) p
 
@@ -172,7 +172,7 @@ theorem emit_keeps (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now :
     rcases wrote with rfl | rfl <;> exact (HostKept.refl _).of_frame (.refl _)
   · obtain ⟨⟨o, back⟩, hmut, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
     obtain ⟨⟨t, _⟩, ht, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
-    have hc : TableKept mem s1.rows t := by
+    have hc : TableKept mem (callSeat scope s1 s1) s1.rows t := by
       cases o with
       | none =>
         try dsimp only at ht
@@ -206,19 +206,19 @@ theorem unsent_keeps (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now
     K s' ∨ (why = .Arguments ∨ why = .NoRoute) ∧ s.prepared ≠ .Reset ∧ Tcp.deferred_chosen mem s now = ok s' := by
   have e' := (TcpEffect.Tcp.layer_unsent_eq mem s now why).symm.trans e
   cases why with
-  | TooLarge limit => exact .inl (too_large_chosen_keeps frame laws taken p e')
-  | LocalNetwork => exact .inl (unsent_chosen_keeps frame laws taken p e')
+  | TooLarge limit => exact .inl (too_large_chosen_keeps frame sends laws taken p e')
+  | LocalNetwork => exact .inl (unsent_chosen_keeps frame sends laws taken p e')
   | Arguments | NoRoute =>
     dsimp only at e'
     split at e'
     · exact .inr ⟨by simp, by simp [*], e'⟩
-    all_goals exact .inl (unsent_chosen_keeps frame laws taken p e')
+    all_goals exact .inl (unsent_chosen_keeps frame sends laws taken p e')
   | AddressUnreachable6 =>
     left
     cases selected : s.prepared with
     | Nothing | Reset =>
       simp only [selected, bind_ok, Aeneas.Std.uncurry_apply_pair] at e'
-      exact unsent_chosen_keeps frame laws (by simpa only [selected] using taken)
+      exact unsent_chosen_keeps frame sends laws (by simpa only [selected] using taken)
         (by simpa only [← selected] using p) e'
     | Row row =>
       simp only [selected] at e'
@@ -228,15 +228,16 @@ theorem unsent_keeps (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now
       | none =>
         simp only [bind_ok, Aeneas.Std.uncurry_apply_pair] at changed
         cases Library.ok_inj changed
-        exact unsent_chosen_keeps frame laws (by rintro ⟨⟩)
+        exact unsent_chosen_keeps frame sends laws (by rintro ⟨⟩)
           (frame (by exact (HostKept.refl s).of_frame (.none laws edited)) p) finish
       | some conn =>
         simp only [TcpEffect.conn_resolution_failed_v6_eq mem, bind_ok, Aeneas.Std.uncurry_apply_pair] at changed
         cases Library.ok_inj changed
-        have failed : TcpRowKept.RowKept mem.coreconvertAsMutSelf_RunsSliceRunInst (TcpEffect.failedResolutionRow conn) conn := by
+        have failed : TcpRowKept.RowKept mem.coreconvertAsMutSelf_RunsSliceRunInst (callSeat scope s s)
+          (TcpEffect.failedResolutionRow conn) conn := by
           unfold TcpEffect.failedResolutionRow
           cases conn.settings.reports <;> exact .same rfl rfl rfl
-        exact unsent_chosen_keeps frame laws (by rintro ⟨⟩)
+        exact unsent_chosen_keeps frame sends laws (by rintro ⟨⟩)
           (frame (by exact (HostKept.refl s).of_frame (.some laws edited failed)) p) finish
 
 end TcpLayerNoHangs

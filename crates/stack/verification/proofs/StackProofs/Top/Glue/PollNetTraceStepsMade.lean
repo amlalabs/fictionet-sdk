@@ -63,20 +63,23 @@ structure PublicStepRow.Stands {p : PublicProfile} (row : PublicStepRow p) : Pro
     row.after.tcpEvents = row.before.tcpEvents ++ [.down (.unit unit.1 unit.2)]
   /-- A step with no native states has one model. -/
   still : row.step.kind.states = Option.none → row.after = row.before
+  /-- Only at its own step does a transport ask IP to send. -/
+  unasked : row.step.kind.turn = Option.none → PublicUnasked row.before row.after
 
 /-- The rows of a run, one for each step, in order. Each model goes on from the one before it by what
 was seen between them, and all of this together, in order, is `seen`. Link read no frame but in a step that
-took one, and between two rows it gave a place away only for a neighbor heard of. -/
+took one, and between two rows it gave a place away only for a neighbor heard of, and no transport asked IP to send. -/
 inductive PublicStepRows (p : PublicProfile) : List (PublicStepRow p) → PublicModel p → List (PublicObservation p) →
     PublicModel p → Prop
   | done {m next : PublicModel p} {seen : List (PublicObservation p)} (follows : m.Follows seen next)
-      (unread : PublicObservation.Unread seen) (placed : LinkPlaced m next.linkLog) :
+      (unread : PublicObservation.Unread seen) (placed : LinkPlaced m next.linkLog) (unasked : PublicUnasked m next) :
       PublicStepRows p [] m seen next
   | step {row : PublicStepRow p} {rows : List (PublicStepRow p)} {m next : PublicModel p}
       {until_ during later : List (PublicObservation p)} (follows : m.Follows until_ row.before)
       (made : row.before.Follows during row.after) (stands : row.Stands)
       (unread : (∃ frame, row.step.kind = .frame frame) ∨ PublicObservation.Unread (until_ ++ during))
-      (placed : LinkPlaced m row.before.linkLog) (rest : PublicStepRows p rows row.after later next) :
+      (placed : LinkPlaced m row.before.linkLog) (unasked : PublicUnasked m row.before)
+      (rest : PublicStepRows p rows row.after later next) :
       PublicStepRows p (row :: rows) m (until_ ++ (during ++ later)) next
 
 /-- The step of `row` is the step of UDP that sent the datagram accepted under number `id`, which ended
@@ -140,41 +143,43 @@ private theorem prefix_get {α : Type} {x y : List α} (first : x <+: y) {k : Na
 theorem PublicStepRows.trans (first : PublicStepRows p a m seen mid) (then_ : PublicStepRows p b mid more next) :
     PublicStepRows p (a ++ b) m (seen ++ more) next := by
   induction first with
-  | done follows unread placed =>
+  | done follows unread placed unasked =>
     cases then_ with
-    | done then_ late placed' => exact .done (follows.trans then_) (unread.append late) (placed.trans follows.base placed')
-    | step then_ made stands late placed' rest =>
+    | done then_ late placed' unasked' =>
+      exact .done (follows.trans then_) (unread.append late) (placed.trans follows.base placed') (unasked.trans unasked')
+    | step then_ made stands late placed' unasked' rest =>
       rw [← List.append_assoc]
       exact .step (follows.trans then_) made stands (late.imp_right fun late => by
-        rw [List.append_assoc]; exact unread.append late) (placed.trans follows.base placed') rest
-  | step follows made stands unread placed _ ih =>
+        rw [List.append_assoc]; exact unread.append late) (placed.trans follows.base placed') (unasked.trans unasked') rest
+  | step follows made stands unread placed unasked _ ih =>
     rw [List.append_assoc, List.append_assoc]
-    exact .step follows made stands unread placed (ih then_)
+    exact .step follows made stands unread placed unasked (ih then_)
 
 /-- The row of one step. -/
 theorem PublicStepRows.one {step : IpStepMade p.ip p.TransportTurn} (follows : m.Follows seen next)
     (stands : PublicStepRow.Stands ⟨step, m, next⟩) (unread : PublicObservation.Unread seen) :
     PublicStepRows p [⟨step, m, next⟩] m seen next := by
   simpa only [List.nil_append, List.append_nil] using
-    PublicStepRows.step (row := ⟨step, m, next⟩) (.refl m) follows stands (.inr unread) (.same rfl)
-      (.done (.refl next) .nil (.same rfl))
+    PublicStepRows.step (row := ⟨step, m, next⟩) (.refl m) follows stands (.inr unread) (.same rfl) (.same rfl)
+      (.done (.refl next) .nil (.same rfl) (.same rfl))
 
 /-- Steps with no native states of their own, with no model between them. Link read no frame in them, or the first took one. -/
 theorem PublicStepRows.plain {steps : List (IpStepMade p.ip p.TransportTurn)} (follows : m.Follows seen next)
     (others : ∀ step ∈ steps, step.kind.states = Option.none)
     (unread : (∃ step ∈ steps.head?, ∃ frame, step.kind = .frame frame) ∨ PublicObservation.Unread seen)
-    (placed : LinkPlaced m next.linkLog) : PublicStepRows p (steps.map fun step => ⟨step, next, next⟩) m seen next := by
+    (placed : LinkPlaced m next.linkLog) (unasked : PublicUnasked m next) :
+    PublicStepRows p (steps.map fun step => ⟨step, next, next⟩) m seen next := by
   induction steps generalizing m seen with
-  | nil => exact .done follows (unread.resolve_left (by rintro ⟨_, first, _⟩; cases first)) placed
+  | nil => exact .done follows (unread.resolve_left (by rintro ⟨_, first, _⟩; cases first)) placed unasked
   | cons step rest ih =>
     have none_ := others step (List.mem_cons_self ..)
     rw [← List.append_nil seen]
     exact .step (during := []) (later := []) (row := ⟨step, next, next⟩) follows (.refl next)
       ⟨fun _ is_ => (nomatch none_.symm.trans is_),
         fun _ is_ => (nomatch none_.symm.trans (IpStepKind.states_of_turn is_)),
-        fun _ is_ => (nomatch none_.symm.trans (congrArg IpStepKind.states is_)), fun _ => rfl⟩
-      (unread.imp (fun ⟨_, first, took⟩ => Option.some.inj first ▸ took) (by rw [List.append_nil]; exact id)) placed
-      (ih (.refl next) (fun one here => others one (List.mem_cons_of_mem _ here)) (.inr .nil) (.same rfl))
+        fun _ is_ => (nomatch none_.symm.trans (congrArg IpStepKind.states is_)), fun _ => rfl, fun _ => .same rfl⟩
+      (unread.imp (fun ⟨_, first, took⟩ => Option.some.inj first ▸ took) (by rw [List.append_nil]; exact id)) placed unasked
+      (ih (.refl next) (fun one here => others one (List.mem_cons_of_mem _ here)) (.inr .nil) (.same rfl) (.same rfl))
 
 /-- No datagram was sent in steps that are not UDP's. -/
 theorem PublicEndsMade.none (units : next.transportUnits = m.transportUnits ++ ipCallsUnits (ipCallsOf (a.map (·.step))))
@@ -246,29 +251,31 @@ theorem PublicStepsMade.trans (first : PublicStepsMade p a m seen mid) (then_ : 
 
 /-- A call without a step. It gives IP no unit and ends no datagram, and leaves IP as it was. -/
 theorem PublicStepsMade.none (follows : m.Follows seen next) (placed : LinkPlaced m next.linkLog) (owed : next.owed = m.owed)
-    (units : next.transportUnits = m.transportUnits) (ended : next.ended = m.ended)
+    (unasked : PublicUnasked m next) (ended : next.ended = m.ended)
     (accepted : m.accepted.map (·.accepted) <+: next.accepted.map (·.accepted))
     (unlinked : PublicObservation.links seen = []) : PublicStepsMade p [] m seen next :=
-  ⟨by rw [owed]; exact .none _, .done follows (.of_links unlinked) placed, .none (by rw [units]; exact (List.append_nil _).symm)
+  ⟨by rw [owed]; exact .none _, .done follows (.of_links unlinked) placed unasked, .none
+    (by rw [unasked.units]; exact (List.append_nil _).symm)
     (ended ▸ List.prefix_rfl) accepted (not_sent_of_ended ended) (by simp)⟩
 
 private theorem own_row {call : IpCallAt p.ip} (follows : m.Follows seen next) (unread : PublicObservation.Unread seen)
-    (placed : LinkPlaced m next.linkLog) : PublicStepRows p [⟨⟨.own, [call]⟩, m, m⟩] m seen next := by
-  have row := PublicStepRows.plain (steps := [⟨.own, [call]⟩]) (.refl m) (by simp) (.inr .nil) (.same rfl)
-  exact row.trans (.done follows unread placed)
+    (placed : LinkPlaced m next.linkLog) (unasked : PublicUnasked m next) :
+    PublicStepRows p [⟨⟨.own, [call]⟩, m, m⟩] m seen next := by
+  have row := PublicStepRows.plain (steps := [⟨.own, [call]⟩]) (.refl m) (by simp) (.inr .nil) (.same rfl) (.same rfl)
+  exact row.trans (.done follows unread placed unasked)
 
 /-- A public call that is one call of IP, which gives it no unit. -/
 theorem PublicStepsMade.own {call : IpCallAt p.ip} (follows : m.Follows seen next) (placed : LinkPlaced m next.linkLog)
     (calls : IpCallsRan [call] m.owed.ip next.owed.ip) (given : ipCallUnit call = Option.none)
-    (units : next.transportUnits = m.transportUnits) (ended : next.ended = m.ended)
+    (unasked : PublicUnasked m next) (ended : next.ended = m.ended)
     (accepted : m.accepted.map (·.accepted) <+: next.accepted.map (·.accepted))
     (unlinked : PublicObservation.links seen = []) : PublicStepsMade p [⟨⟨.own, [call]⟩, m, m⟩] m seen next :=
-  ⟨.own calls, own_row follows (.of_links unlinked) placed, .none (by
+  ⟨.own calls, own_row follows (.of_links unlinked) placed unasked, .none (by
     have quiet : ipCallsUnits (ipCallsOf [(⟨.own, [call]⟩ : IpStepMade p.ip p.TransportTurn)]) = [] := by
       rw [ipCallsOf_one]
       exact ipCallsUnits_none fun one here => by rw [List.mem_singleton.mp here]; exact given
     change _ = _ ++ ipCallsUnits (ipCallsOf [_])
-    rw [units, quiet, List.append_nil]) (ended ▸ List.prefix_rfl) accepted (not_sent_of_ended ended) (by simp)⟩
+    rw [unasked.units, quiet, List.append_nil]) (ended ▸ List.prefix_rfl) accepted (not_sent_of_ended ended) (by simp)⟩
 
 #print axioms PublicStepsMade.trans
 #print axioms PublicStepsMade.own

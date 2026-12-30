@@ -1,6 +1,7 @@
 import RfcFormTcpHeldEveryReading
 import RfcFormTcpHost.Facts2
 import TcpLayer.Lemmas.Cookie.OwnRebuilt
+import TcpLayer.Top.Calls.RecordPlaces
 import TcpLayer.Top.Join.UnopenedTrace
 
 /-! # A record with no OPEN holds nothing and never ends
@@ -42,18 +43,12 @@ theorem place_of_own (reads : HostReads cfgOf secret tolPpm tcpEndpointConfig lo
       current (cs nm) (subLog nm (log.take i)).length = some (c, c.carried ++ c.own.take k) := by
   obtain ⟨before, after, split⟩ := List.append_of_mem member
   have record := reads.1 nm inside
-  have small := (List.getElem?_eq_some_iff.mp own).1
-  have at_ : ((subLog nm log).map Tagged.ev)[(before.map fun c => c.own).flatten.length + k]? = some e := by
-    rw [record.2.2.2.2.2.1, split, List.map_append, List.flatten_append, List.getElem?_append_right (Nat.le_add_right _ _),
-      Nat.add_sub_cancel_left, List.map_cons, List.flatten_cons, List.getElem?_append_left small, own]
-  rw [List.getElem?_map, Option.map_eq_some_iff] at at_
-  obtain ⟨x, place, is⟩ := at_
-  obtain ⟨i, atLog, count⟩ := Uniq.subLog_index place
-  obtain ⟨d, in_, tag⟩ := record.2.2.2.2.2.2.2.1 _ x place
-  have now_ := PrivateHelpers.current_append_add before after c k small
-  rw [foldl_own_length_eq, Nat.zero_add, ← split] at now_
+  obtain ⟨i, x, is, ⟨atLog, -⟩, count⟩ := TcpTop.place_in_log record.ownEvents split own
+  obtain ⟨d, in_, tag⟩ := record.tagAt (TcpTop.in_record atLog)
+  have now_ := PrivateHelpers.current_append_add before after c k (List.getElem?_eq_some_iff.mp own).1
+  rw [foldl_own_length_eq, Nat.zero_add, ← split, ← count] at now_
   obtain rfl := incAt_of_current now_ in_
-  exact ⟨i, x, atLog, is, List.mem_of_getElem? place, tag, count ▸ now_⟩
+  exact ⟨i, x, atLog, is, List.mem_of_getElem? (TcpTop.in_record atLog), tag, now_⟩
 
 /-- A record holds nothing in a connection log with no segment and no OPEN. -/
 theorem holds_nothing {evs : List (Ev Message)} {pre : List (HostEv Message)}

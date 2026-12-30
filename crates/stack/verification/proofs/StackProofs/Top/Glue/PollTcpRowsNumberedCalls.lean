@@ -215,8 +215,8 @@ theorem TcpTableLive.remove_rows (live : TcpTableLive p m one) (free : TcpFreeUn
   have free := free.keep (two := { one with host, called := aborted.getD false || one.called }) entries held.kept
     (TcpEntriesMetaEq.refl p.tcp one) fun _ no => no.elim
   have laws := p.storage.tcpLayer
-  exact ⟨(tcpFreeUnnamed_frame entries laws).free_if_settled laws entries freed (free.leave entries left),
-    (tcpNamedRowsKept_frame entries laws one).free_if_settled laws entries freed
+  exact ⟨(tcpFreeUnnamed_frame (start := 0) entries laws).free_if_settled laws entries freed (free.leave entries left),
+    (tcpNamedRowsKept_frame (start := 0) entries laws one).free_if_settled laws entries freed
       (.leave entries (one := one) (by rfl) (by exact fun i row slot _ => held i row slot id) left)⟩
 
 theorem TcpTableLive.release_rows (live : TcpTableLive p m one) (free : TcpFreeUnnamed p.tcp one) {slot : Usize}

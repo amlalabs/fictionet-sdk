@@ -12,18 +12,18 @@ set_option autoImplicit false
 
 namespace TcpLayerNoHangs
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {s₁ s s' : Tcp M Bf Rn Rw Ow} {now : U64} {hop : U128}
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {scope : Scope} {s₁ s s' : Tcp M Bf Rn Rw Ow} {now : U64} {hop : U128}
 
-theorem HostKept.of_waiting (laws : TcpStorageLaws mem) (kept : HostKept mem s₁ s)
-    (run : (tcpTakes mem).LayerInst.waiting_for_v6 s hop = ok s') : HostKept mem s₁ s' := by
+theorem HostKept.of_waiting (laws : TcpStorageLaws mem) (kept : HostKept mem scope s₁ s)
+    (run : (tcpTakes mem).LayerInst.waiting_for_v6 s hop = ok s') : HostKept mem scope s₁ s' := by
   rcases TcpEffect.waiting_v6_effect mem run with rfl | ⟨slot, row, back, select, rfl⟩
   · exact kept
   · cases row with
     | none => exact kept.of_frame (.none laws select)
     | some row => exact kept.of_frame (.some laws select (.same rfl rfl rfl))
 
-theorem HostKept.of_failed (laws : TcpStorageLaws mem) (kept : HostKept mem s₁ s)
-    (run : (tcpTakes mem).LayerInst.failed_v6 s now hop = ok s') : HostKept mem s₁ s' := by
+theorem HostKept.of_failed (laws : TcpStorageLaws mem) (kept : HostKept mem scope s₁ s)
+    (run : (tcpTakes mem).LayerInst.failed_v6 s now hop = ok s') : HostKept mem scope s₁ s' := by
   by_cases names : hop = 0#u128
   · subst names
     exact Library.ok_inj ((TcpEffect.failed_v6_zero mem s now).symm.trans run) ▸ kept
@@ -32,7 +32,7 @@ theorem HostKept.of_failed (laws : TcpStorageLaws mem) (kept : HostKept mem s₁
   obtain rfl := Library.ok_inj (run.symm.trans again)
   have counts := same.trans counted.symm
   refine kept.of_frame ⟨counts, placeTicks_congr counts fun _ _ place _ => ?_, funext fun place => ?_, fun i row' read => ?_⟩
-    (by rw [frame]; exact ⟨rfl, rfl, rfl, rfl, rfl, le_rfl⟩)
+    (by rw [frame]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, le_rfl⟩)
   · obtain ⟨row, _, read, -⟩ := laws.rows.1 s.rows place
     refine ⟨row, _, read, (reads place).trans (by rw [read, bind_ok]), ?_⟩
     cases row with
@@ -50,6 +50,6 @@ theorem HostKept.of_failed (laws : TcpStorageLaws mem) (kept : HostKept mem s₁
     | none => cases Library.ok_inj read
     | some row =>
       obtain rfl := Option.some.inj (Library.ok_inj read)
-      exact ⟨row, before, by dsimp only; split <;> exact ⟨.same rfl rfl, .same rfl⟩⟩
+      exact ⟨row, before, by dsimp only; split <;> exact ⟨.same rfl rfl, .same rfl, .same rfl⟩⟩
 
 end TcpLayerNoHangs

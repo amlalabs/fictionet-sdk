@@ -34,6 +34,13 @@ variable (mem) in
 def ReadsAs (a b : Rw) : Prop :=
   (rowOps).count b = (rowOps).count a ∧ ∀ i, (rowOps).row b i = (rowOps).row a i
 
+theorem ReadsAs.one {a b : Rw} {net : fictionet_proto_tcp.segment.Network} {sp dp : U16} (reads : ReadsAs mem a b)
+    (one : OneConnection mem a net sp dp) : OneConnection mem b net sp dp := by
+  simpa only [OneConnection, Answers, reads.2] using one
+
+/-- What the host shows of itself to a segment: whether it answers with cookies, the key, and the microseconds. -/
+def shows (host : Tcp M Bf Rn Rw Ow) := (host.cookies, host.key, host.micros)
+
 variable (mem) in
 /-- The lookup `look` gives the place of the segment's connection. -/
 def NamesRow (host : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
@@ -56,12 +63,12 @@ structure ReadWords (bytes : Slice U8) (w0 seqWire ackWire w3 w4 i1 i3 i4 : U32)
   len_ok : UScalar.cast .Usize i3 * 4#usize = ok headerLen
 
 variable (mem) in
-/-- How a segment comes to its row. -/
+/-- How a segment comes to its row, in a call at `now`. -/
 inductive SegmentRoute (before : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (syns : Syns) (now : U64) (after : Tcp M Bf Rn Rw Ow) : Prop
   /-- By the general path. -/
   | general {host final : Tcp M Bf Rn Rw Ow} {looked : Lookup} {ce : Bool} {mtu : U32} {out : Arrived}
-      (start : ReadsAs mem before.rows host.rows)
+      (start : ReadsAs mem before.rows host.rows) (shown : shows host = shows before)
       (named : NamesRow mem host net bytes fun sp dp => lookOf mem host net sp dp looked)
       (run : Tcp.take_general_looked mem host net bytes syns ce now mtu looked = ok (out, final))
       (rows : final.rows = after.rows)
@@ -88,16 +95,17 @@ theorem namesRow_find_for (laws : TcpStorageLaws mem) :
   exact find_for_connection laws.rows one counted below (.inr ⟨row, read, connection.mpr matched ▸ answer⟩)
 
 private theorem of_unlooked (laws : TcpStorageLaws mem) {ce : Bool} {mtu : U32}
-    (start : ReadsAs mem before.rows host.rows)
+    (start : ReadsAs mem before.rows host.rows) (shown : shows host = shows before)
     (run : Tcp.take_general_looked mem host net bytes syns ce now mtu .Unlooked = ok (out, after)) :
     SegmentRoute mem before net bytes syns now after :=
-  .general start (namesRow_find_for laws) run rfl
+  .general start shown (namesRow_find_for laws) run rfl
 
 private theorem of_general (laws : TcpStorageLaws mem) {ce : Bool} {mtu : U32}
     (run : Tcp.take_general_with_mtu mem before net bytes syns ce now mtu = ok (out, after)) :
     SegmentRoute mem before net bytes syns (TcpLayerStepClock.effNow before now) after := by
   rw [TcpLayerTakeGeneralLooked.general_stepped] at run
-  exact of_unlooked laws (by unfold TcpLayerStepClock.stepped; split <;> exact ⟨rfl, fun _ => rfl⟩) run
+  exact of_unlooked laws (by unfold TcpLayerStepClock.stepped; split <;> exact ⟨rfl, fun _ => rfl⟩)
+    (by unfold TcpLayerStepClock.stepped; split <;> rfl) run
 
 /-- The row that header prediction works on, named by the ports it read. -/
 private theorem names_predicted (laws : TcpStorageLaws mem) {i headerLen : Usize}
@@ -117,19 +125,21 @@ private theorem names_predicted (laws : TcpStorageLaws mem) {i headerLen : Usize
 /-- Header prediction declined: the general path works on the same row. -/
 private theorem of_declined (laws : TcpStorageLaws mem) {next : Tcp M Bf Rn Rw Ow} {i headerLen : Usize}
     {seqWire ackWire w3 w4 : U32} {offset : Usize} {flags : U8} {window : U16}
-    (start : ReadsAs mem before.rows host.rows) (named : NamesRow mem host net bytes fun _ _ => ok (some i))
+    (start : ReadsAs mem before.rows host.rows) (shown : shows host = shows before)
+    (named : NamesRow mem host net bytes fun _ _ => ok (some i))
     (declined : Tcp.take_predicted mem host i bytes seqWire ackWire w3 w4 offset headerLen flags window now =
       ok (none, next))
     (run : Tcp.take_general_looked mem next net bytes syns false now 0#u32 (.Found i) = ok (out, after)) :
     SegmentRoute mem before net bytes syns now after := by
-  obtain ⟨-, count, reads⟩ := TcpLayerTakePredictedDeclined.take_predicted_declined_rows mem laws.rows host i bytes
+  obtain ⟨same, count, reads⟩ := TcpLayerTakePredictedDeclined.take_predicted_declined_rows mem laws.rows host i bytes
     seqWire ackWire w3 w4 offset headerLen flags window now next declined
-  refine .general ⟨count.trans start.1, fun j => (reads j).trans (start.2 j)⟩ ?_ run rfl
+  refine .general ⟨count.trans start.1, fun j => (reads j).trans (start.2 j)⟩ ((congrArg shows same).trans shown) ?_ run rfl
   intro d j row decoded one slot matched
   simp only [OneConnection, Answers, SlotSome, count, reads] at one slot
   exact named d j row decoded one slot matched
 
 private theorem of_unfiled (laws : TcpStorageLaws mem) (start : ReadsAs mem before.rows host.rows)
+    (shown : shows host = shows before)
     (run : Tcp.take_unfiled mem host net bytes syns now = ok (out, after)) :
     SegmentRoute mem before net bytes syns now after := by
   rw [TcpEffect.Tcp.take_unfiled_eq] at run
@@ -147,7 +157,7 @@ private theorem of_unfiled (laws : TcpStorageLaws mem) (start : ReadsAs mem befo
   obtain ⟨slot, found, run⟩ := Library.bind_ok_inv run
   cases slot with
   | none =>
-    refine .general start ?_ run rfl
+    refine .general start shown ?_ run rfl
     intro d j row decoded one slot matched
     have named := namesRow_find_for laws d j row decoded one slot matched
     obtain ⟨source, destination, -⟩ := TcpLayerTopDataTakePredictedDecode.predicted_seg net bytes d decoded _ _ _ _ _ _
@@ -159,7 +169,7 @@ private theorem of_unfiled (laws : TcpStorageLaws mem) (start : ReadsAs mem befo
     simp only [uncurry_apply_pair] at run
     have named := names_predicted laws words (.inr found)
     cases predicted with
-    | none => exact of_declined laws start named read run
+    | none => exact of_declined laws start shown named read run
     | some out =>
       refine .predicted start named words read ?_
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
@@ -178,6 +188,8 @@ private theorem of_take (laws : TcpStorageLaws mem)
   simp only [uncurry_apply_pair] at run
   have start : ReadsAs mem before.rows (TcpLayerStepClock.stepped before now).rows := by
     unfold TcpLayerStepClock.stepped; split <;> exact ⟨rfl, fun _ => rfl⟩
+  have shown : shows (TcpLayerStepClock.stepped before now) = shows before := by
+    unfold TcpLayerStepClock.stepped; split <;> rfl
   split at run
   · simp only [lift, bind_ok] at run
     obtain ⟨w0, w0Run, run⟩ := Library.bind_ok_inv run
@@ -192,7 +204,7 @@ private theorem of_take (laws : TcpStorageLaws mem)
     split at run
     · obtain ⟨slot, found, run⟩ := Library.bind_ok_inv run
       cases slot with
-      | none => exact of_unfiled laws start run
+      | none => exact of_unfiled laws start shown run
       | some i =>
         have words : ReadWords bytes _ _ _ _ _ _ _ _ _ :=
           ⟨w0Run, seqRun, ackRun, w3Run, w4Run, i1Run, i3Run, i4Run, lenRun⟩
@@ -200,12 +212,12 @@ private theorem of_take (laws : TcpStorageLaws mem)
         simp only [uncurry_apply_pair] at run
         have named := names_predicted laws words (.inl found)
         cases predicted with
-        | none => exact of_declined laws start named read run
+        | none => exact of_declined laws start shown named read run
         | some out =>
           obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
           exact .predicted start named words read rfl
-    · exact of_unlooked laws start run
-  · exact of_unlooked laws start run
+    · exact of_unlooked laws start shown run
+  · exact of_unlooked laws start shown run
 
 private theorem of_take_with_ce (laws : TcpStorageLaws mem) {ce : Bool}
     (run : Tcp.take_with_ce mem before net bytes syns ce now = ok (out, after)) :
@@ -231,7 +243,7 @@ private theorem of_take_cookie_ack (laws : TcpStorageLaws mem) {ce : Bool} {mtu 
         simp only [uncurry_apply_pair] at run
         obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
         cases of_take laws take with
-        | general start named run rows => exact .general start named run rows
+        | general start shown named run rows => exact .general start shown named run rows
         | predicted start named words run rows => exact .predicted start named words run rows
 
 /-- **Every segment that TCP takes comes to its row by one of the two ways.** -/

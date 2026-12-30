@@ -30,7 +30,9 @@ theorem heldRow_holder {key : Array U8 32#usize} {micros clock : U64} {row next 
     obtain ⟨_, _, shape, -⟩ := TcpEffect.waitedRow_shape (TcpEffect.clockedRow clock row)
     rw [shape]
     exact .of_waiter (by keeps_row)
-  | opens _ _ seat => exact (SameHolder.of_waiter (by keeps_row)).trans (.of_waiter (TcpEffect.seat_syn_iss_waiter seat))
+  | opens _ unsent seat =>
+    have due := ((TcpEffect.synUnsent_true _).mp unsent).1
+    exact (SameHolder.of_waiter (by keeps_row)).trans (.of_waiter (TcpEffect.seat_syn_iss_waiter seat due))
 
 /-- Setting the time of held text and seating its SYN keep the next-hop marker. -/
 theorem heldRow_marker {key : Array U8 32#usize} {micros clock : U64} {row next : conn.Conn Bf Rn}

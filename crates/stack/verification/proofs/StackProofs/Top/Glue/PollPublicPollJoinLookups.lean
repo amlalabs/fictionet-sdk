@@ -63,12 +63,12 @@ private theorem tcp_told {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O}
     PublicSyncedStep p PublicBookStill before
       (before.withTcp { before.sockets.tcp with due_at := 0#u64, input := true, touched := true, host }) := by
   intro m at_ synced
-  obtain ⟨_, ran, after, stood⟩ := (tcp_since_meets_rfc
+  obtain ⟨_, ran, after, stood, listeners⟩ := (tcp_since_meets_rfc
     (laws := p.storage.tcpLayer) (config := m.base.tcpCfg) (key := m.base.tcpKey) (cookieKey := m.base.cookieKey)
-    (deviceMtu := m.base.mtu)).unblocked ⟨at_.tcpLive synced, .refl⟩
+    (deviceMtu := m.base.mtu)).unblocked ⟨at_.tcpLive synced, .refl, .refl (at_.tcpLive synced).1.1⟩
   obtain rfl := Library.ok_inj (run.symm.trans ran)
   exact at_.tcpAlone synced (es := []) (by rw [List.append_nil]; exact after.1)
-    (by rw [List.append_nil]; exact .refl _ _) stood (Or.imp_right (.imp_left fun _ => rfl))
+    (by rw [List.append_nil]; exact .refl _ _) after.2.2.2 stood listeners (Or.imp_right (.imp_left fun _ => rfl))
 
 private theorem udp_told {next : p.UdpTable} (run : sockets.udp.UdpSockets.unblock p.udp before.sockets.udp = ok next) :
     PublicSyncedStep p PublicBookStill before (before.withUdp next) := by

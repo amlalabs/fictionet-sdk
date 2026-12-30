@@ -10,9 +10,10 @@ import StackProofs.Top.Glue.PollReturnsTcpTable
 import StackProofs.Top.Glue.PublicCallSets
 import StackProofs.Top.Glue.PollEntryAddressedConfig
 
-/-! # Text that waited through a call counts its wait as before
+/-! # What stands of TCP through a call
 
-For every public call (`PublicCall.Saw.texts`). A poll, a list of addresses that is taken and a call on the TCP table say so
+Text that waited all along counts its wait as before, and the numbers of the connections of listeners go on, for every public call
+(`PublicCall.Saw.stood`). A poll, a list of addresses that is taken and a call on the TCP table say so
 themselves. Of the others,
 `apply_routes`, `set_any_ip` and `learn_neighbour4` tell TCP that it may send, and the rest leave TCP's host alone. -/
 
@@ -23,11 +24,11 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 variable {p : PublicProfile} {before after : p.State} {call : PublicCall p before after} {m next : PublicModel p}
-  {seen : List (PublicObservation p)} {steps : List TcpLayerTopJoin.TcpSettleEv}
+  {seen : List (PublicObservation p)}
 
-private theorem sync_texts (reached : PublicReached p before m) {s : p.Iface} (mtu : s.cx.device_ip_mtu = m.base.mtu)
+private theorem sync_stood (reached : PublicReached p before m) {s : p.Iface} (mtu : s.cx.device_ip_mtu = m.base.mtu)
     {synced : p.Sockets} (ran : iface.InterfaceOf.sync_sockets p.link.mem p.ip.mem p.tcp p.udp s before.sockets = ok synced) :
-    PublicTextStood m before.sockets.tcp.host synced.tcp.host steps := by
+    PublicTcpStood m before.sockets.tcp.host synced.tcp.host [] := by
   obtain ⟨needs, -, sync⟩ := public_sync_sockets_of_run ran
   cases needs with
   | false =>
@@ -35,20 +36,21 @@ private theorem sync_texts (reached : PublicReached p before m) {s : p.Iface} (m
     exact .same rfl
   | true =>
     obtain ⟨_, _, _, slow⟩ := sync_sockets_slow_factor sync
-    obtain ⟨live, texts⟩ := reached.tcp.synced mtu slow
+    obtain ⟨live, texts, listeners⟩ := reached.tcp.synced mtu slow
     obtain ⟨⟨_, _, top, _⟩, _⟩ := id live
-    rw [List.append_nil] at texts
-    rw [PublicTextStood, tcpAtMtu_self top.clock_inv.device_mtu_eq]
-    exact texts.later steps
+    exact .since top.clock_inv.device_mtu_eq texts listeners
 
-private theorem unblocked_texts (reached : PublicReached p before m) {told : p.Sockets}
+private theorem unblocked_stood (reached : PublicReached p before m) {told : p.Sockets}
     (ran : (socketUpper p.tcp p.udp).unblocked before.sockets = ok told) :
-    PublicTextStood m before.sockets.tcp.host told.tcp.host steps := by
+    PublicTcpStood m before.sockets.tcp.host told.tcp.host [] := by
   obtain ⟨host, _, clears, _, rfl⟩ := StackEffect.socket_unblocked_ran ran
   obtain ⟨_, own, run, -⟩ := tcp_unblocked_at_mtu (one := before.sockets.tcp) reached.tcp.1
   obtain rfl := Library.ok_inj (clears.symm.trans own)
-  exact (TcpTop.TextStood.of_call (fun rel' timed => timed.of_unblocked reached.tcp.1 run rel')
-    fun _ _ from_ => from_.of_unblocked p.storage.tcpLayer run).later steps
+  have counted := TcpTop.rows_counted reached.tcp.1
+  exact ⟨(TcpTop.TextStood.of_call (fun rel' timed => timed.of_unblocked reached.tcp.1 run rel')
+      fun _ _ from_ => from_.of_unblocked p.storage.tcpLayer run).later [],
+    .of_kept (.of_numbers (.of_unblocked p.storage.tcpLayer counted clears)
+      (TcpLayerTopJoin.RunsKept.of_unblocked p.storage.tcpLayer clears).holders)⟩
 
 /-- A call that is no poll and makes no host call of TCP, and does not set the stack, leaves TCP's host. -/
 private theorem PublicCall.host_kept
@@ -88,16 +90,18 @@ private theorem PublicCall.host_kept
     | simp [PublicCall.layerFree, PublicCall.UdpCallsOf, PublicCall.UdpMadeOf, PublicCall.SettingOf] at other
 
 /-- A call that is no poll and makes no host call of TCP. -/
-private theorem PublicCall.texts (reached : PublicReached p before m)
+private theorem PublicCall.stood (reached : PublicReached p before m)
     (other : call.layerFree = true ∨ (∃ record, call.UdpCallsOf m record) ∨ call.UdpMadeOf m next seen ∨
-      call.SettingOf m next seen) : PublicTextStood m before.sockets.tcp.host after.sockets.tcp.host steps := by
+      call.SettingOf m next seen) (silent : PublicObservation.tcpSteps seen = []) :
+    PublicTcpStood m before.sockets.tcp.host after.sockets.tcp.host (PublicObservation.tcpSteps seen) := by
+  rw [silent]
   cases call with
   | setAnyIp _ _ _ ran =>
     obtain ⟨-, same, syncs⟩ := StackEffect.set_any_ip_ran ran
-    exact sync_texts reached ((congrArg (·.cx.device_ip_mtu) same).trans reached.lower.deviceMtu) syncs
+    exact sync_stood reached ((congrArg (·.cx.device_ip_mtu) same).trans reached.lower.deviceMtu) syncs
   | applyRoutes _ _ waits ran =>
     obtain ⟨due, syncs⟩ := StackEffect.apply_routes_ran waits ran
-    exact sync_texts reached ((congrArg (·.device_ip_mtu) (routes_due_keeps_context due)).trans reached.lower.deviceMtu) syncs
+    exact sync_stood reached ((congrArg (·.device_ip_mtu) (routes_due_keeps_context due)).trans reached.lower.deviceMtu) syncs
   | setIpAddrs _ answer _ _ ran =>
     cases answer with
     | true => simp [PublicCall.layerFree, PublicCall.UdpCallsOf, PublicCall.UdpMadeOf, PublicCall.SettingOf] at other
@@ -105,7 +109,7 @@ private theorem PublicCall.texts (reached : PublicReached p before m)
       obtain ⟨_, -, ⟨-, -, rfl⟩ | ⟨no, -⟩⟩ := StackEffect.set_ip_addrs_ran ran
       · exact .same rfl
       · cases no
-  | learnNeighbour4 _ _ _ _ ran => exact unblocked_texts reached (interface_learn_neighbour4_told ran)
+  | learnNeighbour4 _ _ _ _ ran => exact unblocked_stood reached (interface_learn_neighbour4_told ran)
   | _ => first
     | exact .same (PublicCall.host_kept other rfl)
     | exact .same rfl
@@ -127,19 +131,29 @@ theorem PublicCall.Saw.tcp_or_kept (saw : call.Saw m next seen) (still : call.se
   | setting _ _ _ _ named => exact .inr (PublicCall.host_kept (.inr (.inr (.inr named))) still)
 
 /-- **Every call.** -/
-theorem PublicCall.Saw.texts (saw : call.Saw m next seen) (reached : PublicReached p before m) :
-    PublicTextStood m before.sockets.tcp.host after.sockets.tcp.host (PublicObservation.tcpSteps seen) := by
+theorem PublicCall.Saw.stood (saw : call.Saw m next seen) (reached : PublicReached p before m) (there : PublicReached p after next)
+    (follows : m.Follows seen next) :
+    PublicTcpStood m before.sockets.tcp.host after.sockets.tcp.host (PublicObservation.tcpSteps seen) := by
+  have silent (same : next.tcpLog = m.tcpLog) : PublicObservation.tcpSteps seen = [] :=
+    List.append_right_eq_self.mp (follows.tcpLog.symm.trans same)
   cases saw with
-  | tcp _ calls _ steps _ _ _ _ _ texts => rwa [tcpRanSeen_tcpSteps steps calls]
-  | poll _ _ _ _ _ kept => exact kept.texts
-  | taken _ _ _ gave tells => exact (gave.transports tells.kept.transports).texts
+  | tcp _ calls _ steps _ _ _ _ ran texts =>
+    rw [tcpRanSeen_tcpSteps steps calls]
+    exact ⟨texts, fun plain micros shown numbered =>
+      have after := (ran.1.listeners reached.tcp.1 there.tcp.1).stood plain micros shown ⟨numbered.rows, numbered.sent⟩
+      ⟨after.rows, after.sent⟩⟩
+  | poll _ _ _ _ _ kept => exact kept.stood
+  | taken _ _ _ gave tells => exact (gave.transports tells.kept.transports).stood
   | receiveLimit => exact .same rfl
-  | nothing _ free => exact PublicCall.texts (next := m) (seen := []) reached (.inl free)
-  | udp _ _ record named => exact PublicCall.texts (next := m) (seen := []) reached (.inr (.inl ⟨record, named⟩))
-  | made _ _ _ _ named => exact PublicCall.texts reached (.inr (.inr (.inl named)))
-  | setting _ _ _ _ named => exact PublicCall.texts reached (.inr (.inr (.inr named)))
+  | nothing _ free => exact PublicCall.stood (next := m) (seen := []) reached (.inl free) rfl
+  | udp _ _ record named =>
+    have none_ := silent (by cases record <;> rfl)
+    rw [none_]
+    exact PublicCall.stood (next := m) (seen := []) reached (.inr (.inl ⟨record, named⟩)) rfl
+  | made _ _ _ _ named => exact PublicCall.stood reached (.inr (.inr (.inl named))) (silent named.others.1)
+  | setting _ _ _ _ named => exact PublicCall.stood reached (.inr (.inr (.inr named))) (silent named.quiet.tcpLog)
 
-#print axioms PublicCall.Saw.texts
+#print axioms PublicCall.Saw.stood
 #print axioms PublicCall.Saw.tcp_or_kept
 
 end StackGlue.Poll

@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Timers.Rto.Rfc.SndStateWnd
 import TcpLayer.Inv.TopInv.OpenedLog
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Timer.Opened
 
@@ -30,6 +31,22 @@ theorem begun_of_matched {rb : Usize} {key : Std.Array U8 32#usize} {cookies : O
   Uniq.begun_of_live (reads.1 nm named) clean (opened.first nm) (Uniq.passiveFirst_of_hostRules reads.2 nm)
     (Uniq.activeNoPassiveIcmp_of_hostReads reads named (opened.first nm)) last matched.not_ended fun quiet =>
       TcpLayerSizeRefusal.activeOpen_of_start matched four (by rw [quiet]; rfl)
+
+/-- Where our SYN is acknowledged, the record has it. -/
+theorem synWent_of_acked {rb : Usize} {key : Std.Array U8 32#usize} {cookies : Option Cookie.Tag}
+    {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat} {inc : Inc Msg}
+    (reads : HostReads (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs cookies)
+    (clean : Uniq.AllListenStartClean (cs nm)) (last : (cs nm).getLast? = some inc) (named : nm ∈ names (toHostLog l))
+    (live : ended inc.proto = false) (acked : (sndState inc.agreed inc.proto).synAcked = true) :
+    Uniq.SynWent (proj (entries ((subLog nm (toHostLog l)).map Tagged.ev))) := by
+  have sent : ourSyns inc.proto ≠ [] := fun none_ => Bool.false_ne_true
+    ((TcpLayerTopCloseRowEnd.synAcked_of_iss_none _ _ (SendStream.iss_none_of_ourSyns_nil _ none_)).symm.trans acked)
+  obtain ⟨seg, member⟩ := List.exists_mem_of_ne_nil _ sent
+  obtain ⟨from_, syn⟩ := List.mem_filter.mp member
+  obtain ⟨x, tx, rfl⟩ := List.mem_map.mp from_
+  obtain ⟨e, inside, is_⟩ := List.mem_filterMap.mp tx
+  cases e <;> cases is_
+  exact Uniq.synWent_of_live (reads.1 nm named) clean last live inside syn
 
 /-- The same of a connected row the table holds. -/
 theorem begun_of_slot {M Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}

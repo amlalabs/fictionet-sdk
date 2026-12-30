@@ -102,7 +102,7 @@ theorem NameAnswered.none_received (answered : NameAnswered mem s nm irs edge of
   refine (answered row slot same).imp_right fun was => ?_
   obtain ⟨_, _, _, _, opened⟩ := on.opened
   have one := on.ran rel
-  obtain ⟨cs, c, _, dialled, -⟩ := dialledRow_of_open rel opened (.of_one one) slot same was.past.1
+  obtain ⟨cs, c, _, dialled, -⟩ := dialledRow_of_open rel opened slot same was.past.1
   obtain ⟨_, _, answer, -⟩ := was.log dialled one
   have none_ := was.none_received dialled (dialled.ran ▸ answer)
   rwa [dialled.log] at none_
@@ -153,7 +153,7 @@ theorem text_arrives (rel : TcpRel mem laws config key cookieKey deviceMtu s l h
   · exact .inl (onward.spent spent)
   obtain ⟨tx, sent, syn, header, -⟩ := on.sent prior named was.past.1
   rw [← header] at acks
-  obtain ⟨cs, c, _, dialled, paired⟩ := dialledRow_of_open rel opened (.of_one one) prior named was.past.1
+  obtain ⟨cs, c, _, dialled, paired⟩ := dialledRow_of_open rel opened prior named was.past.1
   obtain ⟨y, iss, answer, selected, una, -⟩ := was.log dialled one
   obtain ⟨four, begun⟩ := four_of_synchronized was.past
   have wf := (dialled.active.2.2.1 ▸ dialled.rows.slot_wf _ _ prior).connected four
@@ -217,8 +217,8 @@ theorem text_arrives (rel : TcpRel mem laws config key cookieKey deviceMtu s l h
   obtain ⟨four', begun'⟩ := four_of_synchronized past
   have irsKept : old.incarnation.recv.irs.val = next.incarnation.recv.irs.val := congrArg Prod.fst least_.1
   have irsWas : irs = old.incarnation.recv.irs.val := congrArg Prod.fst was.least.1
-  obtain ⟨es, _, ran, rel', none_, split_, heard, cs', c', _, dialled', -⟩ := dial_took rel opened one
-    brought (by rcases flags with is | is <;> rw [is] <;> rfl) slot same closed
+  obtain ⟨es, _, ran, rel', none_, split_, heard, cs', c', _, dialled', -⟩ := dial_took rel opened brought
+    slot same closed
   have joined := dialled'.ran.trans split_
   have nextIs : next.incarnation.recv.next.val = next.incarnation.recv.irs.val + 1 + (x.bytes.length - 20) := by
     rw [moved, was.next, long, ← irsKept, ← irsWas]

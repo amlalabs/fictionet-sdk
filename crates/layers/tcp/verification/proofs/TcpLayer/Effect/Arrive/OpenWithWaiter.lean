@@ -43,8 +43,8 @@ local elab "read_open_step " h:ident " from " source:ident : tactic => withMainC
   let decl ← getLocalDeclFromUserName h.getId
   let some (_, lhs, _) := decl.type.eq? | throwError "expected a successful receive equation"
   let .const head _ := lhs.consumeMData.getAppFn | throwError "expected a receive operation"
-  let text ← `(tactic| (apply Keeps.of_text $(mkIdent `live) (front := ?_); assumption; rfl; rfl; rfl; rfl
-                        receive_moved; exact (write_start (by assumption)).le))
+  let text ← `(tactic| (apply Keeps.of_text $(mkIdent `live) (front := ?_) (dial := ?_); assumption; rfl; rfl; rfl; rfl
+                        receive_moved; exact (write_start (by assumption)).le; keeps_dial))
   discard <| do
     if head == ``Aeneas.Std.Result.ok then
       evalTactic (← `(tactic| (

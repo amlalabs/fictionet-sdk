@@ -326,11 +326,14 @@ private theorem LoopPoint.facade (cur : LoopPoint p.recording start m₀ read s 
     LoopPoint p.recording start m₀ read { s with sockets := { s.sockets with tcp := next } } m := by
   obtain ⟨_, _, seen⟩ := cur.seen
   exact ⟨cur.synced.withTcp (congrArg (·.device_mtu) same),
-    ⟨_, _, { seen with there := seen.there.tcpFacade same, quiet := { seen.quiet with
-      texts := by rw [same]; exact seen.quiet.texts
-      tcpReports := by
-        rw [← List.append_nil (PublicObservation.tcps _)]
-        exact seen.quiet.tcpReports.trans (.of_entries entries) } }⟩,
+    ⟨_, _, { seen with
+      there := seen.there.tcpFacade same
+      timed := { seen.timed with micros := same ▸ seen.timed.micros }
+      quiet := { seen.quiet with
+        stood := by rw [same]; exact seen.quiet.stood
+        tcpReports := by
+          rw [← List.append_nil (PublicObservation.tcps _)]
+          exact seen.quiet.tcpReports.trans (.of_entries entries) } }⟩,
     cur.rows.trans (.of_rows (congrArg (·.rows) same))⟩
 
 /-- Each thing that the end of a phase may do reads no frame and writes none. -/

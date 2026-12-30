@@ -100,4 +100,9 @@ theorem seat_iss_effect (self : conn.Conn B E) (iss : U32) (r : conn.Conn B E) :
     user.Conn.seat_iss iR iM eR eM self iss = ok r ↔ SeatIssRun self iss r :=
   ⟨seat_iss_to_run iR iM eR eM, seat_iss_of_run iR iM eR eM⟩
 
+variable {iR iM eR eM} in
+theorem seat_iss_seated {self r : conn.Conn B E} {iss : U32} (run : user.Conn.seat_iss iR iM eR eM self iss = ok r) :
+    r.incarnation.isn = .Seated := by
+  cases seat_iss_to_run iR iM eR eM run <;> rfl
+
 end TcpEffect

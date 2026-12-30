@@ -126,7 +126,8 @@ theorem PublicPollAt.tcpStep {next : p.TcpTable} (at_ : PublicPollAt p before mo
     (stamped : Stamped model.tcpRules model.tcpLog before.ifaceState.stack.last_now (model.tcpLog ++ steps))
     {told : Prop} (heard : SocketsMarked before.sockets ∨ (∃ e ∈ items, TellsReport e) → told)
     (reports : TcpReportsKept before.sockets.tcp next items)
-    (texts : PublicTextStood model before.sockets.tcp.host next.host steps) :
+    (stood : PublicTcpStood model before.sockets.tcp.host next.host steps)
+    (micros : next.host.micros = before.sockets.tcp.host.micros) :
     PublicPollRan (told := told) p before (before.withTcp next) model (PublicNoDevice before (before.withTcp next))
       (fun last => last.base = model.base ∧ PublicBookStill model last ∧
         PublicTransportsLogged model last steps items [] []) := by
@@ -142,8 +143,8 @@ theorem PublicPollAt.tcpStep {next : p.TcpTable} (at_ : PublicPollAt p before mo
         .of_entries rfl fun _ => rfl⟩,
       by simpa [PublicObservation.tcpSteps, PublicObservation.tcps, PublicObservation.ipSteps,
         PublicObservation.linkSteps, List.filterMap_map] using at_.tcp_placed above live,
-      by simpa [PublicObservation.tcpSteps, List.filterMap_map] using texts⟩,
-    ⟨rfl, .refl _ _, .refl _ _, stamped⟩,
+      by simpa [PublicObservation.tcpSteps, List.filterMap_map] using stood⟩,
+    ⟨rfl, micros, .refl _ _, .refl _ _, stamped⟩,
     at_.tcpStepped mtu above live, rfl, .same, rfl, rfl, rfl, rfl, (List.append_nil _).symm,
       (List.append_nil _).symm⟩
   · constructor <;> simp [PublicObservation.linkSteps, PublicObservation.links, PublicObservation.ipSteps,

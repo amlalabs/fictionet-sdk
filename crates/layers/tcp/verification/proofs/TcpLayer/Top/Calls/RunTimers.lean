@@ -15,13 +15,15 @@ namespace TcpTop
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {s after : Tcp M Bf Rn Rw Ow} {now : U64}
 
+theorem put_off_firsts_keeps_aside (run : Tcp.put_off_firsts mem s now = ok after) : aside after = aside s :=
+  TcpEffect.put_off_firsts_ran mem (P := (aside · = aside s)) run rfl (fun _ same => same)
+    (fun same offered put => (deferred_keeps_aside mem put).trans ((prepare_keeps_aside mem offered).trans same))
+    fun same offered => (prepare_keeps_aside mem offered).trans same
+
 /-- The lesson about the path that TCP holds for IP stays, and so does the mark of text that no timer runs for. -/
 theorem run_timers_keeps_aside (run : Tcp.run_timers mem s now = ok after) : aside after = aside s := by
   obtain ⟨_, _, _, _, _, _, free, putOff, told, clock, _, walk⟩ := TcpEffect.run_timers_ran mem run
-  have drained := TcpEffect.put_off_firsts_ran mem (P := (aside · = aside s)) putOff (unblocked_keeps_aside mem free)
-    (fun _ same => same)
-    (fun same offered put => (deferred_keeps_aside mem put).trans ((prepare_keeps_aside mem offered).trans same))
-    fun same offered => (prepare_keeps_aside mem offered).trans same
+  have drained := (put_off_firsts_keeps_aside putOff).trans (unblocked_keeps_aside mem free)
   have start := (step_clock_keeps_aside mem clock).trans ((unblocked_keeps_aside mem told).trans drained)
   refine walk (aside · = aside s) start fun _ _ _ _ step held => ?_
   unfold TcpEffect.timersAt at step

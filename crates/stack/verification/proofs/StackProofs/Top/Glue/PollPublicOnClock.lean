@@ -27,41 +27,50 @@ abbrev PublicModel.ipRules (m : PublicModel p) := ipNativeRoutedRfc m.base.ipCfg
 
 abbrev PublicModel.linkRules (m : PublicModel p) := m.base.link.r₁
 
-/-- A step that returned with the stack `stack` ran at the clock `T`: the stack's clock is `T`, and
+/-- The clocks that the calls of a poll run at: the stack's, in milliseconds, and the microseconds that TCP has beside it. -/
+structure PollClock where
+  now : U64
+  micros : U64
+
+abbrev pollClock (state : p.State) : PollClock := ⟨state.ifaceState.stack.last_now, state.sockets.tcp.host.micros⟩
+
+/-- A step that returned with the state `state` ran at the clock `T`: the clocks are those of `T`, and
 what the step added to the logs of Link, IP and TCP is on that clock. -/
-structure PublicOnClock (stack : stackOn! p.link p.ip) (m next : PublicModel p) (T : U64) : Prop where
-  time : stack.last_now = T
-  link : Stamped m.linkRules m.linkLog T next.linkLog
-  ip : Stamped m.ipRules m.ipLog T next.ipLog
-  tcp : Stamped m.tcpRules m.tcpLog T next.tcpLog
+structure PublicOnClock (state : p.State) (m next : PublicModel p) (T : PollClock) : Prop where
+  time : state.ifaceState.stack.last_now = T.now
+  micros : state.sockets.tcp.host.micros = T.micros
+  link : Stamped m.linkRules m.linkLog T.now next.linkLog
+  ip : Stamped m.ipRules m.ipLog T.now next.ipLog
+  tcp : Stamped m.tcpRules m.tcpLog T.now next.tcpLog
 
 /-- A step that left the three logs as they were. -/
-theorem PublicOnClock.same {stack : stackOn! p.link p.ip} {m next : PublicModel p} {T : U64}
-    (time : stack.last_now = T) (link : next.linkLog = m.linkLog) (ip : next.ipLog = m.ipLog)
-    (tcp : next.tcpLog = m.tcpLog) : PublicOnClock stack m next T :=
-  ⟨time, by rw [link]; exact .refl _ _, by rw [ip]; exact .refl _ _, by rw [tcp]; exact .refl _ _⟩
+theorem PublicOnClock.same {state : p.State} {m next : PublicModel p} {T : PollClock}
+    (time : state.ifaceState.stack.last_now = T.now) (link : next.linkLog = m.linkLog) (ip : next.ipLog = m.ipLog)
+    (tcp : next.tcpLog = m.tcpLog)
+    (micros : state.sockets.tcp.host.micros = T.micros := by rfl) : PublicOnClock state m next T :=
+  ⟨time, micros, by rw [link]; exact .refl _ _, by rw [ip]; exact .refl _ _, by rw [tcp]; exact .refl _ _⟩
 
 /-- Two steps, the second at the clock the first left. -/
-theorem PublicOnClock.trans {middle last : stackOn! p.link p.ip} {m mid next : PublicModel p} {T : U64}
-    (first : PublicOnClock middle m mid T) (second : PublicOnClock last mid next middle.last_now)
+theorem PublicOnClock.trans {middle last : p.State} {m mid next : PublicModel p} {T : PollClock}
+    (first : PublicOnClock middle m mid T) (second : PublicOnClock last mid next (pollClock middle))
     (base : mid.base = m.base) : PublicOnClock last m next T := by
-  obtain ⟨time, link, ip, tcp⟩ := second
+  obtain ⟨time, micros, link, ip, tcp⟩ := second
   cases mid
   dsimp only at base
   subst base
-  rw [first.time] at time link ip tcp
-  exact ⟨time, first.link.trans link, first.ip.trans ip, first.tcp.trans tcp⟩
+  rw [pollClock, first.time] at time link ip tcp
+  exact ⟨time, micros.trans first.micros, first.link.trans link, first.ip.trans ip, first.tcp.trans tcp⟩
 
 /-- The clock is the one the step left. -/
-theorem PublicOnClock.atEnd {stack : stackOn! p.link p.ip} {m next : PublicModel p} {T : U64}
-    (timed : PublicOnClock stack m next T) : PublicOnClock stack m next stack.last_now := by
-  rw [timed.time]; exact timed
+theorem PublicOnClock.atEnd {state : p.State} {m next : PublicModel p} {T : PollClock}
+    (timed : PublicOnClock state m next T) : PublicOnClock state m next (pollClock state) := by
+  rw [pollClock, timed.time, timed.micros]; exact timed
 
 /-- The model with another point of IP has the same logs. -/
-theorem PublicOnClock.owed {stack : stackOn! p.link p.ip} {m next : PublicModel p} {T : U64}
-    (timed : PublicOnClock stack m next T) (owed : IpOwedPoint p.ip) :
-    PublicOnClock stack m { next with owed := owed } T :=
-  ⟨timed.time, timed.link, timed.ip, timed.tcp⟩
+theorem PublicOnClock.owed {state : p.State} {m next : PublicModel p} {T : PollClock}
+    (timed : PublicOnClock state m next T) (owed : IpOwedPoint p.ip) :
+    PublicOnClock state m { next with owed := owed } T :=
+  ⟨timed.time, timed.micros, timed.link, timed.ip, timed.tcp⟩
 
 #print axioms PublicOnClock.trans
 

@@ -133,11 +133,10 @@ theorem answer_arrives (rel : TcpRel mem laws config key cookieKey deviceMtu s l
   have unheard := on.unheard rel
   -- The row that waited.
   obtain ⟨old, prior, named, onward⟩ := NameKept.of_holders (RunsKept.of_arrive laws run).holders next slot same
-  have one : (rxs (ranIn (toHostLog (project l)) (tcpNameId nm))).length ≤ 1 := by rw [unheard]; exact Nat.zero_le _
   by_cases open_ : old.incarnation.state = .Closed
-  · exact .inl (onward.spent (spent_of_nothing rel opened (.of_one one) (fun _ => nothing_of_unheard unheard) prior
+  · exact .inl (onward.spent (spent_of_nothing rel opened (fun _ => nothing_of_unheard unheard) prior
       named open_))
-  obtain ⟨cs, c, _, was, paired⟩ := dialledRow_of_open rel opened (.of_one one) prior named open_
+  obtain ⟨cs, c, _, was, paired⟩ := dialledRow_of_open rel opened prior named open_
   obtain ⟨tx, sent, syn, header, rfl⟩ := on.sent prior named open_
   rw [← header] at acks
   obtain ⟨state, began, iss, window⟩ := was.waits unheard sent syn
@@ -188,8 +187,8 @@ theorem answer_arrives (rel : TcpRel mem laws config key cookieKey deviceMtu s l
   have seqIs : (parseHeader x.bytes).seq.toNat = sg.seq.val := by
     rw [← header, arrival.read.seq]; exact UInt32.toNat_ofNat_of_lt' sg.seq.hBounds
   -- The log after it.
-  obtain ⟨es, _, ran, rel', -, split_, heard, cs', c', _, dialled, -⟩ := dial_took rel opened one brought
-    (by rw [flags]; rfl) slot same past.1
+  obtain ⟨es, _, ran, rel', -, split_, heard, cs', c', _, dialled, -⟩ := dial_took rel opened brought
+    slot same past.1
   have joined := dialled.ran.trans split_
   obtain quiet | ⟨r, m, before, later, rfl, early, quiet, rfl, headerIs⟩ := heard
   · have := (received_of_unheard (a := c'.agreed) (p := c'.proto) (by

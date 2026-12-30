@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Timers.Burst.Rows.RefreshColdMaskSpec
 import TcpLayer.Lemmas.Timers.Burst.TakeOwedBurstLt
 import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
 import TcpLayer.Lemmas.Timers.Retransmit.RetransmitRtoWaiting
+import TcpLayer.Lemmas.Timers.Rto.ExpireFloor
 import TcpLayer.Lemmas.Timers.Rto.Specs
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Wake
@@ -87,31 +88,6 @@ theorem retransmit_timeout_burst {B E : Type}
   have deferred : (before.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) =
       (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) :=
     TcpLayerTopTimersTickRto.clearLimitedTransmit_deferred (TcpLayerRetransmitTimeout.retransmitCancelled row)
-  have expiry_floor {config : fictionet_core.rtt.TcpConfig} {est afterExpiry : fictionet_core.rtt.Tcp}
-      {syn : Bool} (valid : (RttProofs.config config).Valid)
-      (bounded : (RttProofs.tcp est).Bounded) (floor : 1000 ≤ config.minimum.val)
-      (expired : fictionet_core.rtt.Tcp.expire config est syn = ok afterExpiry) :
-      1000 ≤ afterExpiry.rto.val := by
-    have estimate := RttProofs.tcp_expire_spec config est syn valid bounded
-    rw [expired] at estimate
-    have readback : RttProofs.tcp afterExpiry =
-        RttSpec.FiniteTcp.expire ⟨RttProofs.config config, valid⟩ (RttProofs.tcp est) syn := by
-      simpa using estimate
-    rw [RttFacts.expire_eq] at readback
-    change 1000 ≤ (RttProofs.tcp afterExpiry).rto
-    rw [readback]
-    dsimp only
-    have floorStable : 1000 ≤ (RttProofs.config config).minimum := floor
-    have clockLimit : 1000 ≤ RttSpec.clockLimit := by unfold RttSpec.clockLimit; decide
-    cases cap : (RttProofs.config config).maximum with
-    | none => simp only [cap]; omega
-    | some value =>
-      simp only [cap]
-      have lower : (RttProofs.config config).minimum ≤ value := by
-        have limits := valid.2.2
-        simp [cap] at limits
-        exact limits.1.trans limits.2.2
-      omega
   have expiry_grows {after : fictionet_core.rtt.Tcp} {syn : Bool}
       (expired : fictionet_core.rtt.Tcp.expire row.rtt_config row.rtt syn = ok after) :
       row.rtt.rto.val ≤ after.rto.val := by
@@ -173,7 +149,7 @@ theorem retransmit_timeout_burst {B E : Type}
       { marked with
         incarnation.rtt := estimate, incarnation.timers.retransmit := deadline,
         incarnation.keep_alive_owed := conn.KeepAlive.No }
-    have floor := expiry_floor hcfg hbnd hmin expired
+    have floor := RttProofs.expire_floor hcfg hbnd hmin expired
     have positive := rto_ms_pos iR iM eR eM _ rto floor readRto
     have retry := timerReached_sat_add_pos now rto positive
     have grows : row.rtt.rto.val ≤ estimate.rto.val := expiry_grows expired
@@ -229,8 +205,8 @@ theorem retransmit_timeout_burst {B E : Type}
     obtain rfl := Library.ok_inj (clear.symm.trans cleared)
     obtain ⟨hm_eq, hcm_def⟩ := refresh_cold_mask_spec iR iM eR eM _ x refresh
     have keep {α : Type} (f : conn.Conn B E → α) := congrArg f hm_eq
-    have ht_ge : 1000 ≤ _ := expiry_floor
-      (config := x.incarnation.rtt_config) (est := x.incarnation.rtt)
+    have ht_ge : 1000 ≤ _ := RttProofs.expire_floor
+      (cfg := x.incarnation.rtt_config) (before := x.incarnation.rtt)
       (by rw [hm_eq]; exact hcfg) (by rw [hm_eq]; exact hbnd) (by rw [hm_eq]; exact hmin) expire
     have hi5_pos := rto_ms_pos iR iM eR eM _ _ ht_ge rtoMs
     have hretx_zero := timerReached_sat_add_pos now rto hi5_pos

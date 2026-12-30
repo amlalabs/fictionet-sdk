@@ -100,8 +100,8 @@ variable (laws : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst)
 include laws
 
 /-- A poll keeps it. -/
-theorem tcpSeated_frame : TcpRowsFrame tcp (TcpSeated tcp) where
-  phase held entries seated := seated.step held.holders.seats (.of_meta tcpEntries entries)
+theorem tcpSeated_frame {start : Nat} : TcpRowsFrame tcp start (TcpSeated tcp) where
+  phase held _ entries seated := seated.step held.holders.seats (.of_meta tcpEntries entries)
   settled := by
     rintro _ _ _ ⟨_, settle, ⟨_, entries⟩ | ⟨_, _, _, lent, wrote⟩⟩ seated
     · exact seated.step (settle_seats laws settle) (.of_entries entries)

@@ -28,15 +28,15 @@ private theorem rows_plain {rows : List (PublicStepRow p.recording)} {m next : P
     {seen : List (PublicObservation p.recording)} (made : PublicStepRows p.recording rows m seen next) :
     PublicStepRows p (rows.map rowPlain) m.plain (seen.map PublicObservation.plain) next.plain := by
   induction made with
-  | @done m _ _ follows unread placed =>
-    exact .done (PublicModel.Follows.plain (start := m.plain) follows) (unread.plain) placed
-  | @step row _ m _ _ _ _ follows made stands unread placed _ ih =>
+  | @done m _ _ follows unread placed unasked =>
+    exact .done (PublicModel.Follows.plain (start := m.plain) follows) (unread.plain) placed unasked
+  | @step row _ m _ _ _ _ follows made stands unread placed unasked _ ih =>
     rw [List.map_append, List.map_append]
     refine .step (row := rowPlain row) (PublicModel.Follows.plain (start := m.plain) follows)
       (PublicModel.Follows.plain (start := row.before.plain) made)
       ⟨fun turn is_ => ?_, fun turn is_ => ?_, stands.alone,
-        fun none_ => congrArg PublicModel.plain (stands.still none_)⟩
-      (unread.imp_right fun unread => by rw [← List.map_append]; exact unread.plain) placed ih
+        fun none_ => congrArg PublicModel.plain (stands.still none_), stands.unasked⟩
+      (unread.imp_right fun unread => by rw [← List.map_append]; exact unread.plain) placed unasked ih
     · obtain ⟨⟨dev, entries⟩, start⟩ := stands.starts turn is_
       exact ⟨dev, PublicReached.plain (p := p) (state := ⟨turn.iface, dev, turn.sockets⟩) (entries := entries) start⟩
     · obtain ⟨synced, clock, link, ⟨dev, entries⟩, finish⟩ := stands.transport turn is_
@@ -122,7 +122,7 @@ private theorem saw_plain {before after : p.State} {one two : List (PublicDevice
     {next : PublicModel p.recording} {seen : List (PublicObservation p.recording)}
     (kept : PublicPollKept (PublicProfile.withEntries before one) (PublicProfile.withEntries after two) seen
       m.recording call.Tells)
-    (timed : PublicOnClock (p := p.recording) after.ifaceState.stack m.recording next after.ifaceState.stack.last_now)
+    (timed : PublicOnClock (PublicProfile.withEntries after two) m.recording next (pollClock (PublicProfile.withEntries after two)))
     (rests : call.sendsFrames = true → LinkRestsOnRecord call.Refused (PublicProfile.withEntries after two) next) :
     call.Saw m next.plain (seen.map PublicObservation.plain) :=
   .poll call polls m _ _ ⟨quiet_plain kept.toPublicPollQuiet,
@@ -130,7 +130,8 @@ private theorem saw_plain {before after : p.State} {one two : List (PublicDevice
     by rw [PublicObservation.plain_udps]; exact kept.udpErrors,
     by rw [PublicObservation.plain_tcpSteps, PublicObservation.plain_tcps, PublicObservation.plain_ipSteps,
         PublicObservation.plain_linkSteps]; exact kept.placed,
-    by rw [PublicObservation.plain_tcpSteps]; exact kept.texts⟩ ⟨timed.time, timed.link, timed.ip, timed.tcp⟩ rests
+    by rw [PublicObservation.plain_tcpSteps]; exact ⟨kept.stood.texts, kept.stood.listeners⟩⟩
+      ⟨timed.time, timed.micros, timed.link, timed.ip, timed.tcp⟩ rests
 
 theorem PublicCall.poll_ordered {before next : p.State} {m : PublicModel p} (reached : PublicReached p before m)
     {timestamp : time.Instant} {answer : iface.PollResult}

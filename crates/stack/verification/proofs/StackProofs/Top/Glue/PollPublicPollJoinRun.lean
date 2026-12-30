@@ -283,7 +283,7 @@ theorem PublicJoinedSince.ran {before after : p.State} {m : PublicModel p}
         (unlimitedStack after.ifaceState.stack) next.linkLog next.linkEvents next.ipLog next.ipEvents ∧
       (takes → LinkPlaced m next.linkLog) := by
   obtain ⟨_, pairCrossed, ⟨netCrossed, ⟨link, ip, ⟨linkLog, ⟨linkRel, arp, placed⟩, linkStamped⟩, ⟨⟨ipLog, ⟨ipRel, sent⟩, ipStamped⟩, passedIp⟩, inner, _, cameLink,
-    downLink, upIp, aboveIp, held, _⟩, rfl⟩, ⟨⟨tcp, udp, ⟨⟨tcpLog, ⟨tcpRel, texts⟩, tcpStamped⟩, noCall⟩,
+    downLink, upIp, aboveIp, held, _⟩, rfl⟩, ⟨⟨tcp, udp, ⟨⟨tcpLog, ⟨tcpRel, texts, listeners⟩, tcpStamped⟩, noCall⟩,
       ⟨udpSince, noUdp⟩, merged⟩, hears⟩,
       outer, _,
       cameNet, downNet, outNet,
@@ -339,8 +339,10 @@ theorem PublicJoinedSince.ran {before after : p.State} {m : PublicModel p}
       by rw [publicStepSeen_tcpSteps dev, publicStepSeen_tcps dev, publicStepSeen_ipSteps dev, publicStepSeen_linkSteps dev]
          exact at_.crossed.segments_placed linkKept ipRel.1.kept tcpRel.1.1 inner.records passed merged noCall.2.refused
            (.inl (unasked passedIp)),
-      by rw [publicStepSeen_tcpSteps dev, PublicTextStood, frame.synced.tcp_at_mtu]; exact texts⟩,
-    ⟨?_, linkStamped, ipStamped, tcpStamped⟩, ?_, frame.synced, ?_⟩
+      by
+        rw [publicStepSeen_tcpSteps dev]
+        exact .since frame.synced.1 texts listeners⟩,
+    ⟨?_, listeners.micros, linkStamped, ipStamped, tcpStamped⟩, ?_, frame.synced, ?_⟩
   · rw [publicStepSeen_device]; exact native
   · rw [publicStepSeen_links dev, publicStepSeen_deviceLink, linkFrames, frames]
   · intro op here

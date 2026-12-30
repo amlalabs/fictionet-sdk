@@ -400,7 +400,7 @@ theorem public_lower_step_law (spec : PublicIpSpec p) : PublicLowerStepLaw p := 
     crossed.no_offered
     ⟨fun sent read => by
       change ipOwedOutputs (m.ipLog ++ ie') = _
-      rw [ipOwedOutputs_append, outputs, crossed.sent ready read], (crossed.alone.unasked rfl).units⟩
+      rw [ipOwedOutputs_append, outputs, crossed.sent ready read], crossed.alone.unasked rfl⟩
 
 #print axioms ColdWildcardLowerCrossed.alone
 #print axioms ColdWildcardLowerCrossed.device_frames

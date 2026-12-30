@@ -77,7 +77,7 @@ theorem mask_of_owed (on : (s.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8) : s.def
   fun none_ => on (by rw [none_, DEFERRED_OWED_eq]; decide)
 
 /-- What a call that keeps the host keeps. -/
-theorem PutOffOnly.kept (put : PutOffOnly mem t Q s) (kept : HostKept mem s s') : PutOffOnly mem t Q s' where
+theorem PutOffOnly.kept (put : PutOffOnly mem t Q s) (kept : HostKept mem .any s s') : PutOffOnly mem t Q s' where
   counted := put.counted.imp fun _ => kept.table.count.trans
   rows now_ _ _ read marked := by
     obtain ⟨old, before, mark, -⟩ := kept.table.rows _ _ read

@@ -1,10 +1,14 @@
+import LinkLayer.Top.Mtu.Ipv6Up
+import StackProofs.Lemmas.TookMem
 import StackProofs.Top.Glue.PollNetTraceIpUnit
 import StackProofs.Top.Glue.PollNetTraceReached
+import StackProofs.Top.Glue.TransportProtocolNumbers
 import UdpLayer.Top.SentUnit
 
 /-! # Which units of IP's are TCP's
 
-IP has the units of TCP and of UDP interleaved, and their protocol numbers tell them apart (`tcp_units`). -/
+IP has the units of TCP and of UDP interleaved, and their protocol numbers tell them apart (`tcp_units`). The same holds of
+the requests that IP refused, so where IP was asked nothing, TCP handed nothing down (`tcp_none_down`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_interface_datagrams (IpSend)
@@ -28,30 +32,45 @@ private theorem filter_first {α : Type} {merged first second : List α} {test :
 
 variable {p : PublicProfile}
 
-/-- What UDP gave IP has UDP's protocol number. -/
+/-- The request of an item: a unit that went, or one that IP refused. -/
+def requestOf {Rd Rf : Type} : Item Rd Rf → Option Rd
+  | .unit request _ | .request request => some request
+  | .refusal _ => none
+
+/-- What UDP asks IP to send has UDP's protocol number. -/
 private theorem udp_protocol {m : PublicModel p} (crossed : PublicCrossed p m) {items : List PublicUdpHistoryItem}
-    (crossing : PublicUdpCrossing [] m.udp.log items) {request : IpSend U32 Unit} {octets : List U8}
-    (gave : .down (.unit request octets) ∈ items) : request.protocol = 17#u8 := by
-  have ordinary : .down (.unit request octets) ∈ m.udp.log.model → request.protocol = 17#u8 := fun here => by
-    obtain ⟨_, _, split⟩ := List.mem_iff_append.mp
-      (List.mem_filterMap.mpr ⟨_, here, rfl⟩ : Item.unit request octets ∈ downs m.udp.log.model)
-    obtain ⟨⟨q, e, req, sent⟩, asked⟩ := UdpLayerTop.sent_units_as_asked crossed.udp rfl split
-    exact (asked q e req sent).protocol
+    (crossing : PublicUdpCrossing [] m.udp.log items) {item : Item (IpSend U32 Unit) UdpLayerSim.Rf}
+    (gave : .down item ∈ items) {request : IpSend U32 Unit} (is : requestOf item = some request) :
+    request.protocol = 17#u8 := by
+  have ordinary : .down item ∈ m.udp.log.model → request.protocol = 17#u8 := fun here => by
+    have gave : item ∈ downs m.udp.log.model := List.mem_filterMap.mpr ⟨_, here, rfl⟩
+    cases item <;> cases is
+    exacts [UdpLayerTop.asked_protocol crossed.udp rfl gave (.inr rfl),
+      UdpLayerTop.asked_protocol (wire := []) crossed.udp rfl gave (.inl rfl)]
   generalize m.udp.log = log at crossing ordinary
+  have number : fictionet_layer_udp.PROTOCOL = 17#u8 := udp_protocol_number
   induction crossing with
   | nil => cases gave
-  | model item _ _ ih =>
+  | model _ _ _ ih =>
     rw [PublicUdpLog.model_append] at ordinary
     rcases List.mem_append.mp gave with old | new
     · exact ih old fun here => ordinary (List.mem_append_left _ here)
     · exact ordinary (List.mem_append_right _ (List.mem_singleton.mpr (List.mem_singleton.mp new)))
-  | wrote _ asks _ _ ih =>
+  | wrote _ asks _ _ ih | refused _ _ asks _ _ ih =>
     rw [PublicUdpLog.model_append] at ordinary
     rcases List.mem_append.mp gave with old | new
     · exact ih old fun here => ordinary (List.mem_append_left _ here)
-    · cases List.mem_singleton.mp new
-      exact asks.protocol.trans (by simp [fictionet_layer_udp.PROTOCOL])
+    · simp only [List.mem_cons, List.not_mem_nil, or_false, reduceCtorEq, Ev.down.injEq] at new
+      subst new; cases is
+      exact asks.protocol.trans number
   | _ => simp_all [PublicUdpLog.model]
+
+/-- What TCP asks IP to send has TCP's protocol number. -/
+private theorem tcp_protocol {m : PublicModel p} (crossed : PublicCrossed p m) {item : Item (IpSend U32 Unit) TcpLayerTop.Rf}
+    (gave : item ∈ downs m.tcpEvents) {request : IpSend U32 Unit} (is : requestOf item = some request) :
+    request.protocol = 6#u8 := by
+  obtain ⟨o, _, reads⟩ := LinkMtu.forall₂_mem_left crossed.tcp.down gave
+  cases item <;> cases is <;> rcases o with ⟨_, _, _ | _⟩ | _ <;> first | exact reads.elim | exact reads.2.2.1
 
 /-- TCP's units are those of IP's that have TCP's protocol number. -/
 theorem tcp_units {m : PublicModel p} (crossed : PublicCrossed p m) :
@@ -59,10 +78,47 @@ theorem tcp_units {m : PublicModel p} (crossed : PublicCrossed p m) :
   obtain ⟨items, _, crossing, _, linked, merged, -⟩ := crossed.upper
   refine (filter_first (linked.written_transport_units merged) (fun (request, octets) gave => ?_)
     (fun (request, octets) gave => ?_)).symm
-  · obtain ⟨o, _, read⟩ := LinkMtu.forall₂_mem_left crossed.tcp.down (mem_writtenUnits.mp gave)
-    rcases o with ⟨_, _, _ | _⟩ | _ <;> first | exact read.elim | exact decide_eq_true read.2.2.1
+  · exact decide_eq_true (tcp_protocol crossed (mem_writtenUnits.mp gave) rfl)
   · obtain ⟨e, inside, is⟩ := List.mem_filterMap.mp (mem_writtenUnits.mp gave)
     cases e <;> cases is
-    simp [udp_protocol crossed crossing inside]
+    simp [udp_protocol crossed crossing inside rfl]
+
+/-- What TCP asks IP to send is what IP was asked for that has TCP's protocol number. -/
+private theorem tcp_asked {m : PublicModel p} (crossed : PublicCrossed p m) :
+    (downs m.tcpEvents).filterMap requestOf =
+      ((aboves (unlesson StackIpTold.ipLessonCall StackIpTold.ipLessonAnswer m.ipEvents)).filterMap fun
+        | .unit request _ | .request request => some request
+        | _ => none).filter (·.protocol = 6#u8) := by
+  obtain ⟨items, _, crossing, _, linked, merged, -⟩ := crossed.upper
+  rw [linked.down, List.filterMap_map]
+  refine (filter_first (merged.downs_interleave (pick := requestOf) (fun item => by cases item <;> rfl) fun _ => rfl)
+    (fun request gave => ?_) (fun request gave => ?_)).symm
+  · obtain ⟨item, inside, is⟩ := List.mem_filterMap.mp gave
+    exact decide_eq_true (tcp_protocol crossed inside is)
+  · obtain ⟨item, inside, is⟩ := List.mem_filterMap.mp gave
+    obtain ⟨e, inside, down⟩ := List.mem_filterMap.mp inside
+    cases e <;> cases down
+    simp [udp_protocol crossed crossing inside is]
+
+/-- **Where no transport asked IP to send**, TCP handed nothing down. -/
+theorem tcp_none_down {before after : p.State} {m next : PublicModel p} {seen : List (PublicObservation p)}
+    (reached : PublicReached p before m) (there : PublicReached p after next) (follows : m.Follows seen next)
+    (unasked : PublicUnasked m next) : NoneDown (PublicObservation.tcps seen) := by
+  obtain ⟨more, events, none_⟩ := unasked
+  have asked := tcp_asked there.crossed
+  rw [events, unlesson_append, aboves_append, List.filterMap_append, List.filter_append, ← tcp_asked reached.crossed,
+    follows.tcpEvents, downs_append, List.filterMap_append, List.append_cancel_left_eq] at asked
+  intro item inside
+  cases is : requestOf item with
+  | none => cases item <;> cases is; exact ⟨_, rfl⟩
+  | some request =>
+    have there : request ∈ _ := asked ▸ List.mem_filterMap.mpr ⟨item, List.mem_filterMap.mpr ⟨_, inside, rfl⟩, is⟩
+    obtain ⟨above, inside, is⟩ := List.mem_filterMap.mp (List.mem_of_mem_filter there)
+    have inside := List.mem_of_mem_filter (mem_aboves.mp inside)
+    cases above <;> cases is
+    · exact (none_.1 _ _ inside).elim
+    · exact (none_.2 _ inside).elim
+
+#print axioms tcp_none_down
 
 end StackAccept

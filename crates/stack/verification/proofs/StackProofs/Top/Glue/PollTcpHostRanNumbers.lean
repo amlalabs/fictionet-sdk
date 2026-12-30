@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollReturnsTcpHost
 import StackProofs.Top.Glue.PollTcpHeldFor
+import StackProofs.Top.Glue.PollTcpHostRanNames
 import StackProofs.Top.Glue.PollTcpRowsAgree
 import TcpLayer.Top.Join.NumbersKept
 import TcpLayer.Top.Join.RowsHeldRel
@@ -43,18 +44,6 @@ theorem related_counted {log : List TcpLayerTopJoin.TcpSettleEv} {events : List 
   obtain ⟨_, _, rows, _, _⟩ := top.witness
   obtain ⟨n, count, _⟩ := rows.1.count_ok
   exact ⟨n, count⟩
-
-/-- The relation after a call the run made. -/
-theorem related_call {log : List TcpLayerTopJoin.TcpSettleEv} {events : List LayerEvSettle}
-    (live : Related host log events) {now : U64} {question answer} {next : fictionet_layer_tcp.Tcp TM B G C O}
-    (admitted : (TcpLayerTopJoin.tcpHostApiWithSettleOn mem deviceMtu).admits host question)
-    (ran : (TcpLayerTopJoin.tcpHostApiWithSettleOn mem deviceMtu).call host now question = ok (answer, next)) :
-    ∃ es more, Related next (log ++ es) (events ++ more) := by
-  obtain ⟨_, _, es, native, after, _, _⟩ :=
-    (TcpLayerTopJoin.tcp_meets_open_resolution_with_settle (laws := laws) (config := config) (key := key)
-      (cookieKey := cookieKey)).call _ _ admitted live
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans native)
-  exact ⟨es, _, after⟩
 
 /-- Each call of the list asks for rows of `opens` alone. -/
 theorem TcpHostRan.within (ran : TcpHostRan mem laws deviceMtu opens now host calls last) :

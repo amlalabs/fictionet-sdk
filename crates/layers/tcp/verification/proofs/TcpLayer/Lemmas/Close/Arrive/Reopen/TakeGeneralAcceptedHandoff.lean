@@ -903,9 +903,8 @@ theorem AcceptedHandoff.floor_at_new_pair
     (newClose : ∀ i n (tag : Tagged Msg) t, (toHostLog l).length ≤ i →
       (toHostLog lf)[i]? = some (.conn n tag) →
       tag.ev = .entry (.wire (.closed t .handOff)) → i = (toHostLog l).length)
-    (donorFloor : UInt32.ofNat ((accepted.reopen.prev_max.val - 1) % 4294967296) =
-      (TcpProtoSpec.sndState receipt.previous.agreed
-        (TcpProtoSpec.proj (TcpProtoSpec.entries receipt.previousLog))).nxt - 1)
+    (donorFloor : LastBefore accepted.reopen.prev_max ((TcpProtoSpec.sndState receipt.previous.agreed
+      (TcpProtoSpec.proj (TcpProtoSpec.entries receipt.previousLog))).nxt - 1))
     (i : Nat) (new : (toHostLog l).length ≤ i) :
     HandoffIsnFloorAt deviceMtu mem laws final after lf i := by
   intro donorName tag t j row inc received active close closes _ paired _ _

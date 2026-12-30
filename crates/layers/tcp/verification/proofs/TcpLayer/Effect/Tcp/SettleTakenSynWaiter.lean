@@ -1,5 +1,6 @@
 import TcpLayer.Effect.Conn.RefreshColdMask
 import TcpLayer.Effect.Tcp.PlanRowWaiter
+import TcpLayer.Effect.Tcp.SeatSynIssNumber
 import TcpLayer.Effect.Tcp.SettleTakenSyn
 
 /-! # What settling a taken SYN leaves of the row
@@ -35,9 +36,9 @@ private theorem handed_over_kept (run : handedOver iR iM eR eM row floor = ok ou
 
 theorem settle_taken_syn_waiter (run : settle_taken_syn iR iM eR eM row before floor key micros now = ok out) :
     Keeps out row := by
-  obtain ⟨_, handed, rfl | ⟨_, _, seat⟩⟩ := settle_taken_syn_run run
+  obtain ⟨_, handed, rfl | ⟨_, unsent, seat⟩⟩ := settle_taken_syn_run run
   · exact (handed_over_kept handed).1
-  · exact (seat_syn_iss_waiter seat).trans (handed_over_kept handed).1
+  · exact (seat_syn_iss_waiter seat ((synUnsent_true _).mp unsent).1).trans (handed_over_kept handed).1
 
 /-- Settling a taken SYN neither ends the row nor changes its lookup marker. -/
 theorem settle_taken_syn_marker (run : settle_taken_syn iR iM eR eM row before floor key micros now = ok out) :
@@ -55,5 +56,23 @@ theorem settle_taken_syn_opening (run : settle_taken_syn iR iM eR eM row before 
     exact same.imp_right fun opening => .inr (state.trans opening)
   · rw [seat_syn_iss_state seat]
     exact .inr ((synUnsent_true _).mp unsent).2.1
+
+/-- A listener that took a SYN has its number afterwards, whatever a TIME-WAIT row handed over. -/
+theorem settle_taken_syn_took (unsent : synUnsent row = true) (taken : row.incarnation.state = .SynReceived)
+    (first : row.incarnation.retrans.first_handoff = .None)
+    (run : settle_taken_syn iR iM eR eM row .Listen floor key micros now = ok out) : TookSyn key micros now out := by
+  rw [settle_taken_syn_eq] at run
+  obtain ⟨kept, handed, run⟩ := Library.bind_ok_inv run
+  have same : synUnsent kept = synUnsent row ∧ kept.incarnation.state = row.incarnation.state ∧
+      kept.incarnation.retrans = row.incarnation.retrans := by
+    unfold handedOver at handed
+    split at handed
+    · exact Library.ok_inj handed ▸ ⟨rfl, rfl, rfl⟩
+    split at handed
+    · obtain ⟨_, shaped⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM _
+      exact Library.ok_inj (shaped.symm.trans handed) ▸ ⟨rfl, rfl, rfl⟩
+    · exact Library.ok_inj handed ▸ ⟨rfl, rfl, rfl⟩
+  simp only [same.1, unsent, ↓reduceIte] at run
+  exact .of_seat run (same.2.1.trans taken) (congrArg _ same.2.2 |>.trans first)
 
 end TcpEffect

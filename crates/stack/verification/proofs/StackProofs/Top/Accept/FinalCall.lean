@@ -91,32 +91,66 @@ theorem CallRan.stoodAfter (c : CallRan codeOffsets s n call m next seen entries
       (tcp.inTime.host_clock with_.program c.there with_.holds with_.records)
     installs := c.stood.installs.step fun a new => (shows.settings.link4 _ new).2 a rfl }
 
-/-- **The law of one call.** -/
-theorem callReplays (s : Settings) (n : Nat) :
-    CallReplays (p := p) codeOffsets s (fun _ _ _ => RunStepOf) (Stands codeOffsets s n) := by
-  intro iface iface' sockets sockets' D driver device left call g r stands
-  obtain ⟨dev, m, stood⟩ := stands
+/-- **What a call from a state that stands replays**: every clause that `Replay.next` asks. -/
+theorem CallRan.replays (c : CallRan codeOffsets s n call m next seen entries calls items g r step) {told : Program}
+    (tells : Tells codeOffsets s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
+    (placed : DraftAsPlaced after.sockets told step.call) :
+    RecordsHold codeOffsets s (r.and (recordsSeen seen items)) ∧
+      CallShows codeOffsets s g r (recordsSeen seen items) step (CallRan.tcpNow g step) ∧
+      (sends step.call = true → PollDoes codeOffsets s (told.after codeOffsets s step (r.and (recordsSeen seen items))
+        (recordsSeen seen items) (CallRan.tcpNow g step)) r (recordsSeen seen items) step) := by
+  have hold := c.recordsHold
+  have stoodAfter := c.stoodAfter (c.callShows hold) tells placed
+  exact ⟨hold, c.callShows hold, fun sending =>
+    { late :=
+        if took : step.refused = [] then stoodAfter.late sending took else c.lateRefused sending took
+      left :=
+        if took : step.refused = [] then stoodAfter.left c.ran.shown sending took else left_of_refused hold took _
+      answered := fun room => c.answered sending tells room _ stoodAfter
+      answeredMessage := c.answeredMessage sending
+      link := c.allDoneLink sending
+      ip := c.allDoneIp sending
+      tcp := fun took _ => c.allDoneTcp sending took }⟩
+
+section
+
+variable {iface iface' : p.Iface} {sockets sockets' : p.Sockets} {D : Type} {driver : device.Device D} {device left : D}
+
+/-- One call from a state that stands, with what the program was told. -/
+theorem Stands.call_ran (stands : Stands codeOffsets s n iface sockets g r)
+    (call : PublicCall (p.on driver) ⟨iface, device, sockets⟩ ⟨iface', left, sockets'⟩) :
+    ∃ m next seen entries calls items step told, CallRan codeOffsets s n call m next seen entries calls items g r step ∧
+      Tells codeOffsets s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step ∧
+      DraftAsPlaced (p := p.on driver) sockets' told step.call := by
+  obtain ⟨_, m, stood⟩ := stands
   have stood' := stood.on driver device
   obtain ⟨next, seen, entries, calls, saw, ordered, there⟩ := public_call_saw stood'.with_.reached call
   obtain ⟨⟨step, ran⟩, -⟩ := run_step call stood'.with_.reached
   obtain ⟨items, read⟩ := call_items saw
-  have c : CallRan codeOffsets s n call (modelOn m driver) next seen entries calls items g r step :=
-    ⟨stood', saw, ordered, saw.lowerShown, there, ran, read⟩
   obtain ⟨told, tells, placed⟩ := tellsCall_joined call stood'.settings.addresses stood'.sizes stood'.with_ saw
     ordered.valid there ran.shown read
-  have hold := c.recordsHold
-  have stoodAfter := c.stoodAfter (c.callShows hold) tells placed
-  exact ⟨step, recordsSeen seen items, told, CallRan.tcpNow g step, ran, hold, c.callShows hold, tells,
-    fun sending =>
-      { late :=
-          if took : step.refused = [] then stoodAfter.late sending took else c.lateRefused sending took
-        left :=
-          if took : step.refused = [] then stoodAfter.left ran.shown sending took else left_of_refused hold took _
-        answered := fun room => c.answered sending tells room _ stoodAfter
-        answeredMessage := c.answeredMessage sending
-        link := c.allDoneLink sending
-        ip := c.allDoneIp sending
-        tcp := fun took _ => c.allDoneTcp sending took },
-    dev, modelBack next, stoodAfter.back dev⟩
+  exact ⟨_, next, seen, entries, calls, items, step, told, ⟨stood', saw, ordered, saw.lowerShown, there, ran, read⟩, tells, placed⟩
+
+/-- What stands after the call. -/
+theorem CallRan.stands {call : PublicCall (p.on driver) ⟨iface, device, sockets⟩ ⟨iface', left, sockets'⟩}
+    {m next : PublicModel (p.on driver)} {seen : List (PublicObservation (p.on driver))}
+    {entries : List (PublicDeviceEntry D)} {calls : List (PublicDeviceCall D)}
+    (c : CallRan codeOffsets s n call m next seen entries calls items g r step) {told : Program}
+    (tells : Tells codeOffsets s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
+    (placed : DraftAsPlaced (p := p.on driver) sockets' told step.call) (dev : p.D) :
+    Stands codeOffsets s n iface' sockets'
+      (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) (CallRan.tcpNow g step))
+      (r.and (recordsSeen seen items)) :=
+  ⟨dev, modelBack next, (c.stoodAfter (c.callShows c.recordsHold) tells placed).back dev⟩
+
+end
+
+/-- **The law of one call.** -/
+theorem callReplays (s : Settings) (n : Nat) :
+    CallReplays (p := p) codeOffsets s (fun _ _ _ => RunStepOf) (Stands codeOffsets s n) := by
+  intro iface iface' sockets sockets' D driver device left call g r stands
+  obtain ⟨_, _, seen, _, _, items, step, told, c, tells, placed⟩ := stands.call_ran call
+  obtain ⟨hold, shows, does⟩ := c.replays tells placed
+  exact ⟨step, recordsSeen seen items, told, _, c.ran, hold, shows, tells, does, c.stands tells placed stands.choose⟩
 
 end StackAccept

@@ -21,13 +21,14 @@ theorem «fictionet_layer_tcp.arrive.Conn.update_window»
     {coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8)}
     {coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice assemble.Run)}
     {coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice assemble.Run)}
+    {seat : Seat}
     {self : conn.Conn B E}
     {position : Std.U64}
     {ack : Std.U64}
     {field : Std.U16}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.arrive.Conn.update_window coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self position ack field = ok r) :
-    RowKept coreconvertAsMutESliceRunInst r self := by
+    RowKept coreconvertAsMutESliceRunInst seat r self := by
   kept_read _root_.TcpEffect.update_window_effect
 
 end TcpRowKept

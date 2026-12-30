@@ -195,9 +195,7 @@ theorem handoff_final_witness
       selection quiet entriesOk passive logged.1 fresh alignedFrame donorAfter listenerAfter
   obtain ⟨unaMax, _, _, _, _, _, _, issued, _⟩ := timeWait_send_facts reads rows timing donorActive timeWait
   rw [unaMax] at issued
-  have floor :
-      UInt32.ofNat ((accepted.reopen.prev_max.val - 1) % 4294967296) =
-        (sndState receipt.previous.agreed (proj (entries receipt.previousLog))).nxt - 1 := by
+  have floor : LastBefore accepted.reopen.prev_max ((sndState receipt.previous.agreed (proj (entries receipt.previousLog))).nxt - 1) := by
     rw [agreedBefore, priorLog]
     exact TcpLayerTopHandshakeSynRecvToListen.handoff_recipient_floor_of_row
       donorActive.matched four issued run.listener_inherits

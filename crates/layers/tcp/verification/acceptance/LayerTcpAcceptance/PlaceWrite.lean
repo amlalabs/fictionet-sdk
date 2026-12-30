@@ -145,7 +145,7 @@ theorem SizedRel.write_made (given : SizedRel mem laws c s l h) (now : U64) (unt
   refine given.made_in_place present ⟨rfl, owned⟩ rfl kept.holders (fun start arenas => ?_)
     ⟨es, OpenResolutionRelWithSettle.of_rowsHeld
       (s := { s with text_untimed := untimed, clock := effNow s now, rows := back' (some next) }) rel last, at_, onTime⟩
-  have kept := TcpRowKept.«fictionet_layer_tcp.user.Conn.send_written_urgent» sent
+  have kept := TcpRowKept.«fictionet_layer_tcp.user.Conn.send_written_urgent» (seat := default) sent
   exact arenas.of_frame (((TableKept.of_rowsHeld laws wrote).trans (.some laws select' kept)).trans
     (.of_rowsHeld laws last)) rfl
 
@@ -193,7 +193,7 @@ theorem SizedRel.writeAt (given : SizedRel mem laws c s l h) (now : U64) (place 
     subst at_
     have owned := given.owns present held
     exact given.made_in_place present owned rfl (RowsKept.of_rowsHeld wrote).holders
-      (fun _ arenas => arenas.of_frame (.of_rowsHeld laws wrote) rfl)
+      (fun _ arenas => arenas.of_frame (.of_rowsHeld (seat := default) laws wrote) rfl)
       (have ⟨es, rel, timed, onTime, _⟩ := send_refused_in_place_open given.1.1 select owned live told ran
        ⟨es, rel, timed, onTime⟩)
   cases refusal : TcpEffect.sendRefusal row with

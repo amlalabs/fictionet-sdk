@@ -120,7 +120,7 @@ theorem PublicReached.any_ip_set {before : p.State} {m : PublicModel p} (reached
     follows := m.configured_follows _ _ [] ip (owed := ⟨out.ip⟩)
     device := quiet, frames := frames
     ipSteps := ⟨[⟨⟨.own, [_]⟩, m, m⟩], rfl,
-      .own (m.configured_follows _ _ [] ip (owed := ⟨out.ip⟩)) (.same (List.append_nil _)) calls rfl rfl rfl List.prefix_rfl
+      .own (m.configured_follows _ _ [] ip (owed := ⟨out.ip⟩)) (.same (List.append_nil _)) calls rfl (.same rfl) rfl List.prefix_rfl
         (configurationSeen_reads [] ip).2.2.1⟩
     bypass := fun _ here => by simp [configurationSeen] at here
     read := fun _ here => by rw [read] at here; cases here

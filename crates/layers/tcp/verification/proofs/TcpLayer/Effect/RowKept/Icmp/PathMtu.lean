@@ -20,13 +20,14 @@ theorem «fictionet_layer_tcp.icmp.Conn.path_mtu»
     {coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8)}
     {coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice assemble.Run)}
     {coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice assemble.Run)}
+    {seat : Seat}
     {self : conn.Conn B E}
     {mtu : Std.U32}
     {quoted_total_len : Std.U16}
     {quoted_ihl_bytes : Std.U16}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.icmp.Conn.path_mtu coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self mtu quoted_total_len quoted_ihl_bytes = ok r) :
-    RowKept coreconvertAsMutESliceRunInst r self := by
+    RowKept coreconvertAsMutESliceRunInst seat r self := by
   kept_read _root_.TcpEffect.path_mtu_effect
 
 end TcpRowKept

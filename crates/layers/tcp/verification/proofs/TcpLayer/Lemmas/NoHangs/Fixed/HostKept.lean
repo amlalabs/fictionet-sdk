@@ -6,9 +6,10 @@ import TcpLayer.Inv.TopInv.OwedRing
 
 /-! # What a call keeps of the host
 
-`HostKept mem s₁ s`: the host `s` has the arena counts of `s₁` (`Fixed`), and what the layer below put
+`HostKept mem scope s₁ s`: the host `s` has the arena counts of `s₁` (`Fixed`), and what the layer below put
 off in `s` was put off in `s₁`, at the same time (`PutOffAt`): a row between the same ends (`RowKept.mark`), and the
-first reset TCP owes. And it is plain (`PlainHost`) if `s₁` was. Every call keeps it but `deferred`, which puts off,
+first reset TCP owes. It is plain (`PlainHost`) if `s₁` was, and a row that has a peer has the initial number it had, or one that
+the call chose by its clock (`callSeat`). Every call keeps it but `deferred`, which puts off,
 and the setting that offers ECN.
 
 * `TableKept`: what a write-back of `row_mut` keeps of the row table, from what the row keeps
@@ -29,15 +30,15 @@ namespace TcpLayerNoHangs
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-- The table `t'` has the places of `t` and the sizes of each, and each of its rows was in its place
-in `t`, put off there if it is now, and plain now if it was there. -/
-structure TableKept (t t' : Rw) : Prop where
+in `t`, put off there if it is now, plain now if it was there, and with the number it had there or one of `seat`. -/
+structure TableKept (seat : Seat) (t t' : Rw) : Prop where
   count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t' =
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t
   ticks : placeTicks mem t' = placeTicks mem t
   runs : tablePlaces mem t' = tablePlaces mem t
   rows : ∀ i row', mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t' i = ok (some row') →
     ∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t i = ok (some row) ∧
-      MarkKept row' row ∧ PlainKept row' row
+      MarkKept row' row ∧ PlainKept row' row ∧ NumberKept seat row' row
 
 /-- `owed` is the first reset TCP owes. -/
 def FirstOwed (s : Tcp M Bf Rn Rw Ow) (owed : Owed) : Prop :=
@@ -96,48 +97,104 @@ structure PlainHost (s : Tcp M Bf Rn Rw Ow) : Prop where
 def PutOffAt (t : Nat) (s : Tcp M Bf Rn Rw Ow) : Prop :=
   s.deferred_mask ≠ 0#u8 ∧ s.deferred_at.val = t ∧ s.clock.val ≤ t
 
-/-- What a call keeps of the host `s₁`. -/
-structure HostKept (s₁ s : Tcp M Bf Rn Rw Ow) : Prop where
-  table : TableKept mem s₁.rows s.rows
+/-- What chooses an initial number is that of `s`, and the clock has not gone back. -/
+structure SameChoice (s s' : Tcp M Bf Rn Rw Ow) : Prop where
+  key : s'.key = s.key
+  micros : s'.micros = s.micros
+  cookies : s'.cookies = s.cookies
+  clock : s.clock.val ≤ s'.clock.val
+
+/-- What a call may do to initial sequence numbers: choose one, no earlier than `start`, open a connection, send a segment, and
+take a SYN. -/
+structure Scope where
+  start : Nat
+  opens : Prop
+  sends : Prop
+  takes : Prop
+
+/-- A call of which nothing is known. -/
+def Scope.any : Scope := ⟨0, True, True, True⟩
+
+/-- The initial numbers a call from `s₁` to `s` may choose: the clock's at a time from its start to the end
+of the call. A host that has a key for cookies may seat the connection of one. -/
+def callSeat (scope : Scope) (s₁ s : Tcp M Bf Rn Rw Ow) : Seat where
+  numbers ends time number := ∃ now, scope.start ≤ now.val ∧ now.val ≤ s.clock.val ∧
+    (Seat.clock s₁.key s₁.micros now).numbers ends time number
+  opens := scope.opens
+  cookies := s₁.cookies ≠ none
+  sends := scope.sends
+  takes := scope.takes
+
+/-- What a call keeps of the host `s₁`, if it does no more to initial numbers than `scope` allows. -/
+structure HostKept (scope : Scope) (s₁ s : Tcp M Bf Rn Rw Ow) : Prop where
+  table : TableKept mem (callSeat scope s₁ s) s₁.rows s.rows
+  choice : SameChoice s₁ s
   owed : owedPlaces mem s = owedPlaces mem s₁
   time : ∀ {t}, PutOffAt t s → PutOffAt t s₁
   reset : (s.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8 → (s₁.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8 ∧
     ∀ owed, FirstOwed mem s₁ owed → FirstOwed mem s owed
   plain : PlainHost mem s₁ → PlainHost mem s
 
-/-- The resets owed and what is put off are those of `s`, and the clock has not gone back. -/
+/-- The resets owed, what is put off and what chooses a number are those of `s`, and the clock has not gone back. -/
 structure SameOwed (s s' : Tcp M Bf Rn Rw Ow) : Prop where
   owed : s'.owed = s.owed
   start : s'.owed_start = s.owed_start
   len : s'.owed_len = s.owed_len
   mask : s'.deferred_mask = s.deferred_mask
   at_ : s'.deferred_at = s.deferred_at
-  clock : s.clock.val ≤ s'.clock.val
+  choice : SameChoice s s'
 
-variable {mem} {t₁ t t' : Rw} {s₁ s s' : Tcp M Bf Rn Rw Ow}
+variable {mem} {seat seat' : Seat} {scope : Scope} {t₁ t t' : Rw} {s₁ s s' : Tcp M Bf Rn Rw Ow}
 
-@[refl] theorem TableKept.refl (t : Rw) : TableKept mem t t := ⟨rfl, rfl, rfl, fun _ row read => ⟨row, read, .same rfl rfl, id⟩⟩
+@[refl] theorem SameChoice.refl (s : Tcp M Bf Rn Rw Ow) : SameChoice s s := ⟨rfl, rfl, rfl, le_rfl⟩
 
-theorem TableKept.trans (h : TableKept mem t₁ t) (k : TableKept mem t t') : TableKept mem t₁ t' where
+theorem SameChoice.trans (h : SameChoice s₁ s) (k : SameChoice s s') : SameChoice s₁ s' :=
+  ⟨k.key.trans h.key, k.micros.trans h.micros, k.cookies.trans h.cookies, h.clock.trans k.clock⟩
+
+/-- A longer call may choose what a part of it may. -/
+theorem callSeat_first (k : SameChoice s s') : (callSeat scope s₁ s).Within (callSeat scope s₁ s') :=
+  ⟨fun _ _ _ ⟨now, from_, upTo, chosen⟩ => ⟨now, from_, upTo.trans k.clock, chosen⟩, id, id, id, id, id⟩
+
+theorem callSeat_last (h : SameChoice s₁ s) : (callSeat scope s s').Within (callSeat scope s₁ s') :=
+  ⟨fun _ _ _ ⟨now, from_, upTo, chosen⟩ => ⟨now, from_, upTo, h.key ▸ h.micros ▸ chosen⟩, id, h.cookies.symm.trans_ne, id, id, id⟩
+
+/-- The clock's number at a time of the call. -/
+theorem callSeat_clock (h : SameChoice s₁ s) {now : U64} (from_ : scope.start ≤ now.val) (upTo : now.val ≤ s'.clock.val) :
+    (Seat.clock s.key s.micros now).Within (callSeat scope s₁ s') :=
+  ⟨fun _ _ _ chosen => ⟨now, from_, upTo, h.key ▸ h.micros ▸ chosen⟩, False.elim, False.elim, False.elim, id, False.elim⟩
+
+/-- The same of an arrival, which may take a SYN. -/
+theorem callSeat_arrives (h : SameChoice s₁ s) {now : U64} (from_ : scope.start ≤ now.val) (upTo : now.val ≤ s'.clock.val)
+    (takes : scope.takes) : (Seat.clock s.key s.micros now).taking.Within (callSeat scope s₁ s') :=
+  { callSeat_clock h from_ upTo with takes := fun _ => takes }
+
+@[refl] theorem TableKept.refl (t : Rw) : TableKept mem seat t t :=
+  ⟨rfl, rfl, rfl, fun _ row read => ⟨row, read, .same rfl rfl, id, .same rfl⟩⟩
+
+theorem TableKept.mono (h : TableKept mem seat t t') (more : seat.Within seat') :
+    TableKept mem seat' t t' := { h with
+  rows i row' read := let ⟨row, before, kept, plain, number⟩ := h.rows i row' read; ⟨row, before, kept, plain, number.mono more⟩ }
+
+theorem TableKept.trans (h : TableKept mem seat t₁ t) (k : TableKept mem seat t t') : TableKept mem seat t₁ t' where
   count := k.count.trans h.count
   ticks := k.ticks.trans h.ticks
   runs := k.runs.trans h.runs
   rows i row' read :=
-    let ⟨row, before, kept, plain⟩ := k.rows i row' read
-    let ⟨row₁, first, keeps, plain₁⟩ := h.rows i row before
-    ⟨row₁, first, kept.trans keeps, plain.trans plain₁⟩
+    let ⟨row, before, kept, plain, number⟩ := k.rows i row' read
+    let ⟨row₁, first, keeps, plain₁, number₁⟩ := h.rows i row before
+    ⟨row₁, first, kept.trans keeps, plain.trans plain₁, number.trans number₁⟩
 
 /-- Nothing written back where `row_mut` read nothing. -/
 theorem TableKept.none (laws : TcpStorageLaws mem) {i : Usize} {back : Option (conn.Conn Bf Rn) → Rw}
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut t i = ok (none, back)) :
-    TableKept mem t (back .none) := by
+    TableKept mem seat t (back .none) := by
   rw [laws.rows.2.2.2 t i back hmut]
 
 /-- A row written back that kept the row `row_mut` read. -/
 theorem TableKept.some (laws : TcpStorageLaws mem) {i : Usize} {row row' : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw}
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut t i = ok (some row, back))
-    (kept : RowKept mem.coreconvertAsMutSelf_RunsSliceRunInst row' row) : TableKept mem t (back (.some row')) where
+    (kept : RowKept mem.coreconvertAsMutSelf_RunsSliceRunInst seat row' row) : TableKept mem seat t (back (.some row')) where
   count := count_some laws hmut row'
   ticks := ticks_some laws hmut kept.storage
   runs := tablePlaces_some laws hmut kept.runs
@@ -148,25 +205,34 @@ theorem TableKept.some (laws : TcpStorageLaws mem) {i : Usize} {row row' : conn.
     split at read
     · next at_ =>
       obtain rfl := Option.some.inj (Library.ok_inj read)
-      exact ⟨row, at_ ▸ before, kept.mark, kept.plain⟩
-    · exact ⟨r, read, .same rfl rfl, id⟩
+      exact ⟨row, at_ ▸ before, kept.mark, kept.plain, kept.number⟩
+    · exact ⟨r, read, .same rfl rfl, id, .same rfl⟩
 
 /-- What `row_mut` read, written back after a call that kept it. -/
 theorem TableKept.back (laws : TcpStorageLaws mem) {i : Usize} {o o' : Option (conn.Conn Bf Rn)}
     {back : Option (conn.Conn Bf Rn) → Rw}
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut t i = ok (o, back))
-    (kept : Option.Rel (fun a b => RowKept mem.coreconvertAsMutSelf_RunsSliceRunInst b a) o o') : TableKept mem t (back o') := by
+    (kept : Option.Rel (fun a b => RowKept mem.coreconvertAsMutSelf_RunsSliceRunInst seat b a) o o') : TableKept mem seat t (back o') := by
   cases kept with
   | none => exact .none laws hmut
   | some kept => exact .some laws hmut kept
 
-theorem HostKept.refl (s : Tcp M Bf Rn Rw Ow) : HostKept mem s s :=
-  ⟨.refl _, rfl, id, fun on => ⟨on, fun _ => id⟩, id⟩
+/-- The place written back as `row_mut` read it. -/
+theorem TableKept.unwritten (laws : TcpStorageLaws mem) {i : Usize} {o : Option (conn.Conn Bf Rn)}
+    {back : Option (conn.Conn Bf Rn) → Rw}
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut t i = ok (o, back)) :
+    TableKept mem seat t (back o) := by
+  cases o with
+  | none => exact .none laws hmut
+  | some => exact .some laws hmut (.same rfl rfl rfl)
+
+theorem HostKept.refl (s : Tcp M Bf Rn Rw Ow) : HostKept mem scope s s :=
+  ⟨.refl _, .refl _, rfl, id, fun on => ⟨on, fun _ => id⟩, id⟩
 
 /-- A host is plain whose table is kept, with the same resets. -/
-theorem PlainHost.kept (plain : PlainHost mem s) (table : TableKept mem s.rows s'.rows) (owed : s'.owed = s.owed)
+theorem PlainHost.kept (plain : PlainHost mem s) (table : TableKept mem seat s.rows s'.rows) (owed : s'.owed = s.owed)
     (start : s'.owed_start = s.owed_start) (len : s'.owed_len = s.owed_len) : PlainHost mem s' where
-  rows i row' read := have ⟨row, before, _, kept⟩ := table.rows i row' read; kept (plain.rows i row before)
+  rows i row' read := have ⟨row, before, _, kept, _⟩ := table.rows i row' read; kept (plain.rows i row before)
   owed := by unfold OwesReset; rw [owed, start, len]; exact plain.owed
 
 /-- The row that `row_mut` hands out is plain. -/
@@ -179,21 +245,23 @@ theorem PlainHost.slot (plain : PlainHost mem s) (laws : TcpStorageLaws mem) {i 
   exact plain.rows i row read
 
 /-- **The frame of `HostKept`**: the table kept, the resets owed and what is put off as they were. -/
-theorem HostKept.of_frame (p : HostKept mem s₁ s) (table : TableKept mem s.rows s'.rows)
+theorem HostKept.of_frame (p : HostKept mem scope s₁ s) (table : TableKept mem (callSeat scope s₁ s') s.rows s'.rows)
     (same : SameOwed s s' := by first
-      | exact ⟨rfl, rfl, rfl, rfl, rfl, le_rfl⟩
-      | exact ⟨rfl, rfl, rfl, rfl, rfl, TcpLayerStepClock.clock_le_effNow _ _⟩
-      | (rw [TcpLayerStepClock.stepped_eq]; exact ⟨rfl, rfl, rfl, rfl, rfl, TcpLayerStepClock.clock_le_effNow _ _⟩)
-      | exact ⟨rfl, rfl, rfl, rfl, rfl, by dsimp only; omega⟩) :
-    HostKept mem s₁ s' where
-  table := p.table.trans table
+      | exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, le_rfl⟩
+      | exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, TcpLayerStepClock.clock_le_effNow _ _⟩
+      | (rw [TcpLayerStepClock.stepped_eq]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, TcpLayerStepClock.clock_le_effNow _ _⟩)
+      | exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by dsimp only; omega⟩) :
+    HostKept mem scope s₁ s' where
+  table := (p.table.mono (callSeat_first same.choice)).trans table
+  choice := p.choice.trans same.choice
   owed := (owedPlaces_congr same.owed).trans p.owed
-  time on := p.time ⟨same.mask ▸ on.1, same.at_ ▸ on.2.1, same.clock.trans on.2.2⟩
+  time on := p.time ⟨same.mask ▸ on.1, same.at_ ▸ on.2.1, same.choice.clock.trans on.2.2⟩
   reset := by unfold FirstOwed; rw [same.mask, same.owed, same.start, same.len]; exact p.reset
   plain was := (p.plain was).kept table same.owed same.start same.len
 
-theorem HostKept.trans (h : HostKept mem s₁ s) (k : HostKept mem s s') : HostKept mem s₁ s' where
-  table := h.table.trans k.table
+theorem HostKept.trans (h : HostKept mem scope s₁ s) (k : HostKept mem scope s s') : HostKept mem scope s₁ s' where
+  table := (h.table.mono (callSeat_first k.choice)).trans (k.table.mono (callSeat_last h.choice))
+  choice := h.choice.trans k.choice
   owed := k.owed.trans h.owed
   time := h.time ∘ k.time
   reset on :=
@@ -203,17 +271,18 @@ theorem HostKept.trans (h : HostKept mem s₁ s) (k : HostKept mem s s') : HostK
   plain := k.plain ∘ h.plain
 
 /-- Nothing is put off now. -/
-theorem HostKept.cleared (table : TableKept mem s₁.rows s.rows) (owed : owedPlaces mem s = owedPlaces mem s₁)
-    (mask : s.deferred_mask = 0#u8) (plain : PlainHost mem s₁ → PlainHost mem s) : HostKept mem s₁ s :=
-  ⟨table, owed, fun on => (on.1 mask).elim, fun on => (on (by rw [mask, DEFERRED_OWED_eq]; decide)).elim, plain⟩
+theorem HostKept.cleared (table : TableKept mem (callSeat scope s₁ s) s₁.rows s.rows) (choice : SameChoice s₁ s)
+    (owed : owedPlaces mem s = owedPlaces mem s₁)
+    (mask : s.deferred_mask = 0#u8) (plain : PlainHost mem s₁ → PlainHost mem s) : HostKept mem scope s₁ s :=
+  ⟨table, choice, owed, fun on => (on.1 mask).elim, fun on => (on (by rw [mask, DEFERRED_OWED_eq]; decide)).elim, plain⟩
 
 /-- **The frame of `Fixed`**: the row table kept, and the owed arena the same. -/
-theorem Fixed.of_frame (p : Fixed mem s₁ s) (table : TableKept mem s.rows s'.rows) (owed : s'.owed = s.owed) :
+theorem Fixed.of_frame (p : Fixed mem s₁ s) (table : TableKept mem seat s.rows s'.rows) (owed : s'.owed = s.owed) :
     Fixed mem s₁ s' :=
   p.of_owed table.count (owedPlaces_congr owed) table.ticks table.runs
 
 /-- A host that is kept has the arena counts. -/
-theorem Fixed.kept (p : Fixed mem s₁ s) (kept : HostKept mem s s') : Fixed mem s₁ s' :=
+theorem Fixed.kept (p : Fixed mem s₁ s) (kept : HostKept mem .any s s') : Fixed mem s₁ s' :=
   p.of_owed kept.table.count kept.owed kept.table.ticks kept.table.runs
 
 end TcpLayerNoHangs

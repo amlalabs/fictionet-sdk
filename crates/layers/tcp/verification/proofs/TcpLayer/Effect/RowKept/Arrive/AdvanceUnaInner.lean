@@ -1,4 +1,5 @@
 import TcpLayer.Effect.RowKept.Walk
+import TcpLayer.Lemmas.Arrive.UnaStepReceiveStorage
 import TcpLayer.Effect.Arrive.AdvanceUnaInner
 import TcpLayer.Effect.RowKept.Arrive.AdvanceUnaCold
 import TcpLayer.Effect.RowKept.Arrive.LeftHandshakeEdge
@@ -27,13 +28,19 @@ theorem «fictionet_layer_tcp.arrive.Conn.advance_una_inner»
     {coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8)}
     {coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice assemble.Run)}
     {coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice assemble.Run)}
+    {seat : Seat}
     {self : conn.Conn B E}
     {ack : Std.U64}
     {stamps : Option (Std.U32 × Std.U32)}
     {ece_block : Bool}
     {r : conn.Conn B E}
-    (h : _root_.fictionet_layer_tcp.arrive.Conn.advance_una_inner coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self ack stamps ece_block = ok r) :
-    RowKept coreconvertAsMutESliceRunInst r self := by
-  kept_read _root_.TcpEffect.advance_una_inner_effect
+    (h : _root_.fictionet_layer_tcp.arrive.Conn.advance_una_inner coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self ack stamps ece_block = ok r)
+      (new : self.incarnation.send.una < ack) :
+    RowKept coreconvertAsMutESliceRunInst seat r self := by
+  have una : r.incarnation.send.una = ack := (TcpLayerArrive.advance_una_inner_frame _ _ _ _ _ _ _ _ _ h).2.2
+  have kept : RowKept coreconvertAsMutESliceRunInst { seat with acks := True } r self := by
+    kept_read _root_.TcpEffect.advance_una_inner_effect
+  exact kept.of_acks fun _ => .inl (una ▸ new)
 
 end TcpRowKept

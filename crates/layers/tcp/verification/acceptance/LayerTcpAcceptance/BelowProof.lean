@@ -52,7 +52,7 @@ theorem below_ok (given : LessonRel mem laws c s l h) :
     exact ⟨s, setDeviceMtu given.1.1.1, given⟩
   · obtain ⟨s', es, run, rows, rel, at_, onTime⟩ := held_text_waits_step given.1.1.1 now
     have gives := given.1.1.of_quiet (es := es) (xs := []) (by rwa [List.append_nil]) rows.holders nofun
-    have kept := given.step (given.1.of_gives gives fun _ arenas => arenas.kept (held_text_waits_kept laws run (.refl _)))
+    have kept := given.step (given.1.of_gives gives fun _ arenas => arenas.kept (held_text_waits_kept laws run (Nat.zero_le _) (.refl _)))
       ((TcpEffect.held_text_waits_effect mem).mp run).too_big
     rw [List.append_nil] at kept
     dsimp only [formOf]

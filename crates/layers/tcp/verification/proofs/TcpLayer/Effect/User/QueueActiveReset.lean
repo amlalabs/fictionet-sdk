@@ -47,6 +47,19 @@ theorem queue_active_reset_eq (row : conn.Conn B E) :
   simp only [empty_seq_eq, bind_ok]
   rfl
 
+omit bufferRef bufferMut runsRef runsMut in
+/-- The reset it queues leaves the type of service octet and what was sent. -/
+theorem queue_active_reset_keeps {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {row queued : conn.Conn B E} (queue : user.Conn.queue_active_reset iR iM eR eM row = ok queued) :
+    queued.settings.tos = row.settings.tos ∧ queued.incarnation.send = row.incarnation.send := by
+  rw [queue_active_reset_eq] at queue
+  iterate 3 obtain ⟨_, -, queue⟩ := Library.bind_ok_inv queue
+  split at queue
+  · obtain ⟨_, -, queue⟩ := Library.bind_ok_inv queue
+    cases Library.ok_inj queue; exact ⟨rfl, rfl⟩
+  · cases Library.ok_inj queue; exact ⟨rfl, rfl⟩
+
 /-- `Conn::queue_active_reset` when timestamps were not agreed. -/
 theorem queue_active_reset_off_eq (row : conn.Conn B E)
     (hoff : row.incarnation.agreed.stamps = .Off) :

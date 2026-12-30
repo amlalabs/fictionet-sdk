@@ -211,9 +211,11 @@ private theorem close_prepared_keeps {row out : conn.Conn B E}
     split at run
     · rw [arm_idle_eq] at run
       obtain rfl := Library.ok_inj run
-      exact ⟨.of_open rfl (by rw [state]; nofun) nofun (fun _ => shut) nofun (by simp_all [Synchronized, received]), fun _ => rfl⟩
+      exact ⟨.of_open rfl (by rw [state]; nofun) nofun (fun _ => shut) nofun (by simp_all [Synchronized, received])
+        (dial := by first | exact .of_same state.symm rfl | keeps_dial), fun _ => rfl⟩
     · obtain rfl := Library.ok_inj run
-      exact ⟨.of_open rfl (by rw [state]; nofun) nofun (fun _ => shut) nofun (by simp_all [Synchronized, received]), fun _ => rfl⟩
+      exact ⟨.of_open rfl (by rw [state]; nofun) nofun (fun _ => shut) nofun (by simp_all [Synchronized, received])
+        (dial := by first | exact .of_same state.symm rfl | keeps_dial), fun _ => rfl⟩
   | _ =>
     simp only [closePrepared, state] at run
     obtain rfl := Library.ok_inj run
@@ -330,6 +332,7 @@ theorem abort_keeps_waiter {row : conn.Conn B E}
     obtain rfl := Library.ok_inj close
     rw [ring_clear_eq] at clear
     obtain rfl := Library.ok_inj clear
+    obtain rfl := abortPayload_send payload
     exact .of_closed rfl rfl rfl rfl fun _ => rfl
 
 /-- ABORT can leave its marker only on the original row. -/

@@ -53,26 +53,64 @@ private theorem actively_stays {before more : List (Entry M)} (none_ : ∀ e ∈
   | user _ call => cases call <;> first | rfl | cases this
   | _ => rfl
 
-private theorem start_snoc {p : List Event} {w : Event} (start : isStartPhase p = true)
-    (unprocessed : ∀ x, w = .received x → x.d.action ≠ .process) (noSyn : ∀ x, w = .sent x → x.seg.isSyn = false) :
-    isStartPhase (p ++ [w]) = true := by
-  have peer : peerSyn (p ++ [w]) = peerSyn p := by
-    unfold peerSyn
-    rw [show rxs (p ++ [w]) = rxs p ++ rxs [w] from List.filterMap_append, List.find?_append,
-      show (rxs [w]).find? _ = none from ?_, Option.or_none]
-    cases w with
-    | received x => simp [rxs, Event.rx?, unprocessed x rfl]
-    | _ => rfl
-  have ours : ourSyns (p ++ [w]) = ourSyns p := by
-    unfold ourSyns
-    rw [show txs (p ++ [w]) = txs p ++ txs [w] from List.filterMap_append, List.map_append, List.filter_append,
-      show ((txs [w]).map (·.seg)).filter (·.isSyn) = [] from ?_, List.append_nil]
-    cases w <;> first | rfl | simp [txs, Event.tx?, noSyn _ rfl]
-  unfold isStartPhase
-  rwa [peer, ours]
+section Step
 
-/-- While no segment is processed and no OPEN passes, a connection that no active OPEN opened sends no SYN: an initial one is sent "for an
-active OPEN" alone, and a <SYN,ACK> answers a SYN (RFC 9293 3.10.1, 3.10.7.2). -/
+variable {net : Network} {a : Agreed} {before after : List (Entry M)} {reopened handedOff cookie : Bool}
+  {staleOffer : Nat → List (Option Bool)}
+
+/-- A connection sends its SYN from the start only after an active OPEN: an initial one is sent "for an active OPEN" alone, and a
+<SYN,ACK> answers a SYN (RFC 9293 3.10.1, 3.10.7.2). -/
+theorem active_of_syn {x : Tx} {m : SendMore}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (before ++ .sent x m :: after) reopened staleOffer handedOff cookie)
+    (start : isStartPhase (proj before) = true) (syn : x.seg.isSyn = true) : openedActively before = true := by
+  have event : (proj before, Event.sent x) ∈ withPrefix (proj (before ++ .sent x m :: after)) := by
+    rw [proj_append]; exact mem_withPrefix_split _ _ _
+  obtain ⟨_, _, _, _, _, synAck, _⟩ := (trace.valid_trace.event_ok event).sent_rules
+  cases ack : x.seg.header.flags.ack with
+  | false => exact trace.syn_requires_open _ (mem_prefixes_split _ _ _) (by simp_all [Segment.isInitialSyn, Segment.isSyn])
+  | true =>
+    have := (synAck syn ack).1
+    simp_all [isStartPhase]
+
+/-- It processes nothing in the start but a SYN without an ACK (RFC 9293 3.10.7.2). -/
+theorem initial_of_processed {x : Rx} {m : RecvMore}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (before ++ .received x m :: after) reopened staleOffer handedOff cookie)
+    (start : isStartPhase (proj before) = true) (process : x.d.action = .process) : x.seg.isInitialSyn = true := by
+  have event : (proj before, Event.received x) ∈ withPrefix (proj (before ++ .received x m :: after)) := by
+    rw [proj_append]; exact mem_withPrefix_split _ _ _
+  have action := (trace.valid_trace.event_ok event).2.2.2.2.2.2.action
+  simp only [ActionOk, beq_iff_eq.mp ((phase_eq_start_iff a _).trans start), process] at action
+  unfold Segment.isInitialSyn
+  grind
+
+/-- So with no active OPEN only a SYN that the connection processes leaves the start. -/
+theorem start_step {e : Entry M}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (before ++ e :: after) reopened staleOffer handedOff cookie)
+    (start : isStartPhase (proj before) = true) (passive : openedActively before = false)
+    (untaken : ∀ x m, e = .received x m → ¬ (x.seg.isInitialSyn = true ∧ x.d.action = .process)) :
+    isStartPhase (proj (before ++ [e])) = true := by
+  have none_ : peerSyn (proj [e]) = none ∧ ourSyns (proj [e]) = [] := by
+    cases e with
+    | received x m =>
+      have := fun process => untaken x m rfl ⟨initial_of_processed trace start process, process⟩
+      exact ⟨by simpa [proj, Entry.event?, peerSyn, rxs, Event.rx?] using fun _ => this, rfl⟩
+    | sent x m =>
+      have := mt (active_of_syn trace start) (Bool.eq_false_iff.mp passive)
+      simpa [proj, Entry.event?, peerSyn, rxs, ourSyns, txs, Event.rx?, Event.tx?] using this
+    | wire v =>
+      have shape := trace.1 _ (List.mem_append_right _ List.mem_cons_self)
+      cases v <;> first | exact shape.elim | exact ⟨rfl, rfl⟩
+    | user t c => cases c <;> exact ⟨rfl, rfl⟩
+    | _ => exact ⟨rfl, rfl⟩
+  have taken : peerSyn (proj before ++ proj [e]) = peerSyn (proj before) := by
+    rw [peerSyn, rxs, List.filterMap_append, List.find?_append, ← rxs, ← rxs, ← peerSyn, ← peerSyn, none_.1, Option.or_none]
+  have sent : ourSyns (proj before ++ proj [e]) = ourSyns (proj before) := by
+    rw [← List.append_nil (ourSyns (proj before)), ← none_.2]; simp [ourSyns, txs]
+  rwa [isStartPhase, proj_append, taken, sent]
+
+end Step
+
+/-- While no segment is processed and no OPEN passes, a connection that no active OPEN opened stays in the start. -/
 theorem start_stays {net : Network} {a : Agreed} {tr before after : List (Entry M)} {reopened handedOff cookie : Bool}
     {staleOffer : Nat → List (Option Bool)}
     (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
@@ -82,45 +120,11 @@ theorem start_stays {net : Network} {a : Agreed} {tr before after : List (Entry 
   induction more using List.reverseRecOn generalizing after with
   | nil => rwa [List.append_nil]
   | append_singleton more e ih =>
-    have old := ih (after := e :: after) (by rw [split]; simp) fun e here => still e (List.mem_append_left _ here)
-    have stays := (actively_stays fun e here => (still e (List.mem_append_left _ here)).1).trans passive
+    have calm : Unbegun more := fun e here => still e (List.mem_append_left _ here)
     have split' : tr = (before ++ more) ++ e :: after := by rw [split]; simp
-    have shaped := trace.1 e (split' ▸ List.mem_append_right _ List.mem_cons_self)
-    have opens := trace.syn_requires_open (before ++ more, e) (split' ▸ mem_prefixes_split _ e after)
-    rw [← List.append_assoc, proj_append]
-    have ok {w : Event} (is : e.event? = some w) : EventOk net (cfgOf secret) a (proj (before ++ more), w) :=
-      trace.events_ok _ (by
-        rw [split', show proj (before ++ more ++ e :: after) = proj (before ++ more) ++ w :: proj after by simp [proj, is]]
-        exact mem_withPrefix_split ..)
-    generalize before ++ more = front at old stays opens ok
-    cases shows : e.event? with
-    | none => rw [show proj [e] = [] by simp [proj, shows], List.append_nil]; exact old
-    | some event =>
-      rw [show proj [e] = [event] by simp [proj, shows]]
-      refine start_snoc old (fun x is => ?_) fun x is => ?_ <;> subst is
-      · cases e with
-        | wire w => cases Option.some.inj shows; exact shaped.elim
-        | received y m =>
-          cases Option.some.inj shows
-          exact (still _ (List.mem_append_right _ List.mem_cons_self)).2 _ m rfl
-        | user t call => cases call <;> cases shows
-        | _ => cases shows
-      · obtain ⟨m, rfl⟩ : ∃ m, e = .sent x m := by
-          cases e with
-          | wire w => cases Option.some.inj shows; exact shaped.elim
-          | sent y m => cases Option.some.inj shows; exact ⟨m, rfl⟩
-          | user t call => cases call <;> cases shows
-          | _ => cases shows
-        by_contra syn
-        have syn := Bool.eq_true_of_not_eq_false syn
-        have rules : SendRules net (cfgOf secret) a (proj front) x := (ok rfl).2.2.2.2.2.2.2.1
-        have noAck : x.seg.header.flags.ack = false := by
-          by_contra ack
-          have early := (rules.2.2.2.2.2.1 syn (Bool.eq_true_of_not_eq_false ack)).1
-          rw [Option.isNone_iff_eq_none.mp ((Bool.and_eq_true _ _).mp old).1] at early
-          cases early
-        have active := opens (by unfold Segment.isInitialSyn; rw [noAck]; simpa [Segment.isSyn] using syn)
-        cases stays.symm.trans active
+    rw [← List.append_assoc]
+    exact start_step (split' ▸ trace) (ih split' calm) ((actively_stays fun e here => (calm e here).1).trans passive)
+      fun x m is taken => (still e (List.mem_append_right _ (List.mem_singleton_self _))).2 x m is taken.2
 
 /-- **A connection that was not opened actively and has not got past the start has no octet** while it processes no segment and no OPEN
 passes. -/

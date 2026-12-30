@@ -17,35 +17,51 @@ variable {Secret M : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {t
   {cfg : EndpointConfig} {tl : List (Tagged M)} {xs ys zs : List (Inc M)}
   {s s₁ s₂ : Inc M → Nat → List (Option Bool)} {h h₁ h₂ : Inc M → Bool}
 
-theorem carried_quiet (reads : RecReads cfgOf secret tolPpm cfg tl zs s h) (stays : Stays tl)
-    (clean : AllListenStartClean zs) {k : Nat} {z : Inc M} (at_ : zs[k]? = some z) : proj (entries z.carried) = [] := by
-  rcases carried_events reads clean at_ with ⟨-, none_⟩ | ⟨again, -⟩
-  · exact none_
-  exfalso
+/-- No log is opened again after one that took over nothing that reopens a connection. -/
+theorem not_reopened_next (reads : RecReads cfgOf secret tolPpm cfg tl zs s h) (stays : Stays tl) {k : Nat} {b z : Inc M}
+    (before : zs[k]? = some b) (at_ : zs[k + 1]? = some z)
+    (carried : ∀ r, .received r ∈ proj (entries b.carried) → r.d.action ≠ .reopen) : z.start ≠ .reopened := fun again => by
+  obtain ⟨_, ⟨-, how, -⟩, -, -⟩ := follows_at none zs k b z reads.2.1 before at_
+  obtain ⟨r, last, act⟩ := nextStart_reopened b.toConn _ (how.elim (·.symm.trans again) fun h => nomatch again.symm.trans h.2)
+  have member : Event.received r ∈ b.proto := List.mem_of_getLast? last
+  rw [proto_eq_carried_append_pevs] at member
+  refine stays r ?_ act
+  rw [reads.2.2.2.2.2.1, proj_entries_flatten]
+  exact List.mem_flatten.mpr ⟨_, List.mem_map.mpr ⟨_, List.mem_of_getElem? before, rfl⟩,
+    (List.mem_append.mp member).resolve_left fun inside => carried r inside act⟩
+
+/-- No log is one that was opened again. -/
+theorem not_reopened (reads : RecReads cfgOf secret tolPpm cfg tl zs s h) (stays : Stays tl)
+    (clean : AllListenStartClean zs) {k : Nat} {z : Inc M} (at_ : zs[k]? = some z) : z.start ≠ .reopened := by
   cases k with
-  | zero => rw [(first_of_recReads reads at_).1] at again; cases again
+  | zero => rw [(first_of_recReads reads at_).1]; nofun
   | succ k =>
-    have inside := (List.getElem?_eq_some_iff.mp at_).1
-    have before : zs[k]? = some zs[k] := List.getElem?_eq_getElem (by omega)
-    obtain ⟨b, ⟨-, how, -⟩, -, -⟩ := follows_at none zs k zs[k] z reads.2.1 before at_
-    have next : nextStart zs[k].toConn b = .reopened := by
-      rcases how with next | ⟨-, fresh⟩
-      · exact next.symm.trans again
-      · rw [show z.toConn.start = .reopened from again] at fresh; cases fresh
-    obtain ⟨r, last, act⟩ := nextStart_reopened zs[k].toConn b next
-    have member : Event.received r ∈ pevs zs[k] := by
-      have := List.mem_of_getLast? last
-      change _ ∈ zs[k].proto at this
-      rw [proto_eq_carried_append_pevs] at this
-      refine (List.mem_append.mp this).resolve_left fun carried => ?_
-      rcases carried_events reads clean before with ⟨-, none_⟩ | ⟨-, y, taken, one⟩
-      · rw [none_] at carried; cases carried
-      · rw [one] at carried
-        cases List.mem_singleton.mp carried
-        rw [taken] at act; cases act
-    refine stays r ?_ act
-    rw [reads.2.2.2.2.2.1, proj_entries_flatten]
-    exact List.mem_flatten.mpr ⟨_, List.mem_map.mpr ⟨_, List.getElem_mem _, rfl⟩, member⟩
+    have before := List.getElem?_eq_getElem (Nat.lt_of_succ_lt (List.getElem?_eq_some_iff.mp at_).1)
+    refine not_reopened_next reads stays before at_ fun r carried act => ?_
+    rcases carried_events reads clean before with ⟨-, none_⟩ | ⟨-, y, taken, one⟩
+    · rw [none_] at carried; cases carried
+    · rw [one] at carried
+      cases List.mem_singleton.mp carried
+      rw [taken] at act; cases act
+
+/-- Every log starts afresh or in LISTEN. -/
+theorem starts_anew (reads : RecReads cfgOf secret tolPpm cfg tl zs s h) (stays : Stays tl)
+    (clean : AllListenStartClean zs) {k : Nat} {z : Inc M} (at_ : zs[k]? = some z) : z.start = .fresh ∨ z.start = .listen := by
+  cases k with
+  | zero => exact .inl (first_of_recReads reads at_).1
+  | succ k =>
+    have again := not_reopened reads stays clean at_
+    obtain ⟨_, ⟨-, -, carried⟩, -⟩ := follows_at none zs k _ z reads.2.1
+      (List.getElem?_eq_getElem (Nat.lt_of_succ_lt (List.getElem?_eq_some_iff.mp at_).1)) at_
+    cases start : z.start with
+    | fresh => exact .inl rfl
+    | listen => exact .inr rfl
+    | reopened => exact (again start).elim
+    | resumed => simp only [start] at carried
+
+theorem carried_quiet (reads : RecReads cfgOf secret tolPpm cfg tl zs s h) (stays : Stays tl)
+    (clean : AllListenStartClean zs) {k : Nat} {z : Inc M} (at_ : zs[k]? = some z) : proj (entries z.carried) = [] :=
+  (carried_events reads clean at_).elim And.right fun ⟨again, _⟩ => (not_reopened reads stays clean at_ again).elim
 
 theorem same_events (left : RecReads cfgOf secret tolPpm cfg tl xs s₁ h₁)
     (right : RecReads cfgOf secret tolPpm cfg tl ys s₂ h₂) (stays : Stays tl) (cleanReopen : AllReopenClean xs)

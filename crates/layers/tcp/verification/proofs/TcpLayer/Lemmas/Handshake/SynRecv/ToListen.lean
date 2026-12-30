@@ -182,11 +182,11 @@ theorem handoff_recipient_floor_of_row {B E : Type}
     (issued : previous.send.iss.val < previous.send.max.val)
     (inherited : recipient.reopen =
       { from_tw := true, prev_max := previous.incarnation.send.max }) :
-    UInt32.ofNat ((recipient.reopen.prev_max.val - 1) % 4294967296) =
-      (sndState inc.agreed inc.proto).nxt - 1 := by
+    LastBefore recipient.reopen.prev_max ((sndState inc.agreed inc.proto).nxt - 1) := by
   obtain ⟨_, _, next, _⟩ := matched.snd_sync connected issued
-  rw [inherited, next, TcpLayerArrive.ofNat_mod,
-    TcpLayerArrive.ofNat_sub_one (by omega : 1 ≤ previous.send.max.val)]
+  have positive : 1 ≤ previous.send.max.val := by omega
+  rw [inherited, next]
+  exact ⟨positive, by rw [TcpLayerArrive.ofNat_mod, TcpLayerArrive.ofNat_sub_one positive]⟩
 
 private theorem hostHandedOff_listen_prefix {M : Type} {log : List (HostEv M)}
     {cs : Nat → List (Inc M)} {nm : Nat} {c : Inc M}

@@ -73,7 +73,7 @@ theorem SizedRel.read_made (given : SizedRel mem laws c s l h) (now : U64) {who 
     (select : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows who.row = ok (some row, back))
     (present : SlotSome mem s who.row row) (owned : TcpEffect.ownsName row who.generation)
     {x : TcpHostAnswer × List U8} (ran : ReadInPlace laws row asked x row') (same : HeldAs row row')
-    (kept : TcpRowKept.RowKept mem.coreconvertAsMutSelf_RunsSliceRunInst row' row) :
+    (kept : TcpRowKept.RowKept mem.coreconvertAsMutSelf_RunsSliceRunInst default row' row) :
     Made mem c (SizedRel mem laws c) l h now (.ReceiveRead who asked, Slice.new U8) x
       { s with clock := effNow s now, rows := back (some row') } :=
   given.made_in_place present owned rfl (.of_write laws select rfl same)

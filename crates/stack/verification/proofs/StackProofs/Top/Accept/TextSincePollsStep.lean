@@ -26,11 +26,11 @@ variable {p : PublicProfile} {before after : p.State} {call : PublicCall p befor
 theorem TextSincePolls.follows (texts : TextSincePolls before m g) (reached : PublicReached p before m)
     (there : PublicReached p after next) (saw : call.Saw m next seen) (follows : m.Follows seen next) :
     TextSincePolls after next g := by
-  have timed := (saw.texts reached).timed (h := next.tcpEvents) (by
+  have stood := (saw.stood reached there follows).texts
+  have timed := stood.timed (h := next.tcpEvents) (by
     rw [← follows.tcpLog, ← follows.base]; exact there.tcp.1) texts.timed
   refine ⟨by rwa [follows.base], fun t past polled => ?_⟩
   obtain ⟨by_, then_, since, log, waits⟩ := texts.polls t past polled
-  have stood := saw.texts reached
   have rel := reached.tcp.1
   have rel' := there.tcp.1
   rw [PublicTextStood, log] at stood

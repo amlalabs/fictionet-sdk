@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.HandshakeWaiter
 import TcpLayer.Effect.RowKept.Walk
 import TcpLayer.Effect.User.AcceptSyn
 import TcpLayer.Effect.RowKept.Arrive.Agree
@@ -31,6 +32,7 @@ theorem «fictionet_layer_tcp.user.Conn.accept_syn_with_mtu»
     {coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8)}
     {coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice assemble.Run)}
     {coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice assemble.Run)}
+    {seat : Seat}
     {self : conn.Conn B E}
     {mss : Option Std.U16}
     {window_scale : Option Std.U8}
@@ -40,14 +42,19 @@ theorem «fictionet_layer_tcp.user.Conn.accept_syn_with_mtu»
     {now : Std.U64}
     {mtu : Std.U32}
     {r : conn.Conn B E}
-    (h : _root_.fictionet_layer_tcp.user.Conn.accept_syn_with_mtu coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self mss window_scale sack_permitted seg ends now mtu = ok r) :
-    RowKept coreconvertAsMutESliceRunInst r self := by
+    (h : _root_.fictionet_layer_tcp.user.Conn.accept_syn_with_mtu coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self mss window_scale sack_permitted seg ends now mtu = ok r)
+    (listening : self.incarnation.state = .Listen) (takes : seat.takes) :
+    RowKept coreconvertAsMutESliceRunInst seat r self := by
   refine ⟨by kept_read _root_.TcpEffect.accept_syn_with_mtu_effect, ?_,
-    by kept_read _root_.TcpEffect.accept_syn_with_mtu_effect, by kept_read _root_.TcpEffect.accept_syn_with_mtu_effect⟩
+    by kept_read _root_.TcpEffect.accept_syn_with_mtu_effect, by kept_read _root_.TcpEffect.accept_syn_with_mtu_effect, ?_⟩
   cases (_root_.TcpEffect.accept_syn_with_mtu_effect _ _ _ _ _ _ _ _ _ _ _ _ _).mp h with
   | accepted _ _ _ _ starts _ _ _ _ agree _ _ refresh offer =>
-    exact fun marked => (start_sending_unmarked starts ((«fictionet_layer_tcp.arrive.Conn.agree» agree).mark
-      ((«fictionet_layer_tcp.conn.Conn.refresh_cold_mask» refresh).mark
-        ((«fictionet_layer_tcp.arrive.Conn.offer_syn_window» offer).mark marked).1).1).1).elim
+    exact fun marked => (start_sending_unmarked starts ((«fictionet_layer_tcp.arrive.Conn.agree» (seat := seat) agree).mark
+      ((«fictionet_layer_tcp.conn.Conn.refresh_cold_mask» (seat := seat) refresh).mark
+        ((«fictionet_layer_tcp.arrive.Conn.offer_syn_window» (seat := seat) offer).mark marked).1).1).1).elim
+  obtain ⟨-, state, -, opened, due⟩ := _root_.TcpEffect.accept_syn_with_mtu_same_waiter h
+  exact .due due (.inl takes) (fun passive active => nomatch active.symm.trans (opened.trans (passive listening))) fun _ now =>
+    nomatch state.symm.trans now
 
 end TcpRowKept

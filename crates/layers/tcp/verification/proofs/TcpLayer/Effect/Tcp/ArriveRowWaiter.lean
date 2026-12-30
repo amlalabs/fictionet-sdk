@@ -56,15 +56,16 @@ theorem arrive_row_with_mtu_waiter_of_states
       exact (keep state).trans tickedWaiter
     · exact (listen_with_mtu_waiter run state).trans tickedWaiter
   | SynSent =>
-    simp only [state] at run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    simp only [state, syn_unsent_eq, bind_ok] at run
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     obtain ⟨seated, seat, run⟩ := Library.bind_ok_inv run
     have seatedWaiter : Keeps seated ticked ∧ seated.incarnation.state = ticked.incarnation.state := by
       split at seat
-      · exact ⟨seat_syn_iss_waiter seat, seat_syn_iss_state seat⟩
+      · rename_i asked
+        simp only [Bool.and_eq_true] at asked
+        exact ⟨seat_syn_iss_waiter seat ((synUnsent_true _).mp asked.1.1.1).1, seat_syn_iss_state seat⟩
       · obtain rfl := Library.ok_inj seat
         exact ⟨.refl _, rfl⟩
     exact (synSent run (seatedWaiter.2.trans state)).trans (seatedWaiter.1.trans tickedWaiter)

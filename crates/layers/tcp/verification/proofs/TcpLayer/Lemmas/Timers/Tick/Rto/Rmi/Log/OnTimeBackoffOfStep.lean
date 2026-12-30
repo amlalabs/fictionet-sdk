@@ -143,7 +143,8 @@ theorem backoff_timer {p : Lookup.Pair AddressesRoutes.Address} {t : Nat} {cong 
     {cr na rep : Bool} {going : Prop} (h : going) :
     TcpLayerTopInv.TimerFirst going
       ((rtoBackoffEntries t cong cr na rep).map (TcpLayerTopTimersTickReads.tickTag p)) :=
-  ⟨by cases cong <;> cases cr <;> cases na <;> cases rep <;> rfl, fun _ => h⟩
+  ⟨by cases cong <;> cases cr <;> cases na <;> cases rep <;> rfl, fun _ => h, by
+    cases cong <;> cases cr <;> cases na <;> cases rep <;> exact nofun⟩
 
 /-- A backoff neither sends nor receives. -/
 theorem backoff_oneWay {before : List Event} {t : Nat} {cong : Option CongestionVars} {cr na rep : Bool} :

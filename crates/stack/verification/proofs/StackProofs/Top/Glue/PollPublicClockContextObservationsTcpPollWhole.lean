@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.ClockedSocketsSelf
+import StackProofs.Top.Glue.ClockedSockets
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpPollPull
 import StackProofs.Effect.Sockets.EndEgressPoll
 import StackProofs.Effect.Sockets.FinishPoll
@@ -51,7 +51,7 @@ theorem routes_due_clock {timed cfg : ifaceOn! lm im}
     | true => exact ⟨(accepted rfl).2.1, (stack_configure_factor configured).2.1.1⟩
   · cases Library.ok_inj run; exact ⟨rfl, rfl⟩
 
-/-- The part of a public poll before egress keeps the TCP sockets, with their clock at the stack's,
+/-- From the clock step on, the part of a public poll before egress keeps the TCP sockets, with their clock at the stack's,
 as a poll does, and leaves the stack's clock where the facade can read it. -/
 theorem poll_before_egress_tcp_polled
     (tcpRows : RowsLawful
@@ -62,18 +62,19 @@ theorem poll_before_egress_tcp_polled
     (bound : start.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS)
     (clock : fictionet_core.clock.micros_to_ms start.ifaceState.now.micros = ok start.ifaceState.stack.last_now)
     (run : pollBeforeEgress driver tcp udp start timestamp = ok input) :
-    TcpSocketsPolled tcp input.state.ifaceState.stack.last_now
-        (tableClocked start.sockets input.state.ifaceState.stack.last_now).tcp input.state.sockets.tcp ∧
+    ∃ eff timed, iface.InterfaceOf.advance_time lm.mem im.mem start.ifaceState timestamp = ok (eff, timed) ∧
+      TcpSocketsPolled tcp input.state.ifaceState.stack.last_now
+        (clockedSockets start.sockets input.state.ifaceState.stack.last_now timed.clockMicros).tcp input.state.sockets.tcp ∧
       input.state.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS := by
   obtain ⟨_, isIpEq, _⟩ := pollBeforeEgress_medium_and_isIp run
   obtain ⟨tick, timed, cfg, synced, advance, routes, first, rest⟩ := pollBeforeEgress_first_socket_phase driver tcp udp run
   obtain ⟨timedBound, timedMedium⟩ := advance_time_bound bound clock start.sockets advance
   obtain ⟨cfgClock, cfgMedium⟩ := routes_due_clock routes
   have cfgBound : cfg.stack.last_now ≤ facade.MAX_INSTANT_MS := by rw [cfgClock]; exact timedBound
-  have sync : TcpSocketsPolled tcp cfg.stack.last_now (tableClocked start.sockets cfg.stack.last_now).tcp
+  refine ⟨tick, timed, advance, ?_⟩
+  have sync : TcpSocketsPolled tcp cfg.stack.last_now (clockedSockets start.sockets cfg.stack.last_now timed.clockMicros).tcp
       synced.tcp := by
     rw [cfgClock]
-    refine (TcpSocketsPolled.clocked (tableClocked start.sockets timed.stack.last_now) timed.clockMicros).trans ?_
     cases first with
     | matched _ => exact .refl _
     | regular _ _ run => exact sync_sockets_slow_tcp_polled tcpRows run
@@ -86,7 +87,8 @@ theorem poll_before_egress_tcp_polled
     obtain ⟨prePulled, preClock⟩ := pull_phase_tcp_polled (reads := cfg.stack.last_now) tcpRows tcpEntries cfgBound firstPull
     have preMed := pull_phase_keeps_medium tcp udp firstPull
     have medium := medium_of_isIpMediumBool (isIpEq.trans (by rw [← timedMedium, ← cfgMedium, ← preMed]))
-    obtain ⟨received, rxClock⟩ := receive_frames_tcp_polled (reads := cfg.stack.last_now) tcpRows (fun _ => ⟨medium.1, medium.2.1⟩) rx
+    obtain ⟨received, rxClock⟩ := receive_frames_tcp_polled (reads := cfg.stack.last_now) tcpRows
+      (fun _ => ⟨medium.1, medium.2.1⟩) preClock.ge rx
     obtain ⟨pulled, pullClock⟩ := pull_phase_tcp_polled (reads := cfg.stack.last_now) tcpRows tcpEntries
       (by rw [rxClock, preClock]; exact cfgBound) pull
     dsimp only
@@ -107,7 +109,7 @@ theorem poll_before_egress_tcp_polled
     obtain ⟨p1, c1⟩ := pull_phase_tcp_polled (reads := cfg.stack.last_now) tcpRows tcpEntries cfgBound firstPull
     have p2 := prepare_sockets_bootstrap_tcp_polled (reads := cfg.stack.last_now) tcpRows prepare
     have c2 := acquiring acquire
-    obtain ⟨p3, c3⟩ := receive_frames_tcp_polled (reads := cfg.stack.last_now) tcpRows (fun h => by cases h) rx
+    obtain ⟨p3, c3⟩ := receive_frames_tcp_polled (reads := cfg.stack.last_now) tcpRows (fun h => by cases h) (c2.trans c1).ge rx
     have c4 := acquiring clear
     obtain ⟨p5, c5⟩ := pull_phase_tcp_polled (reads := cfg.stack.last_now) tcpRows tcpEntries
       (by dsimp only; rw [c4, c3]; dsimp only; rw [c2, c1]; exact cfgBound) lastPull
@@ -149,17 +151,9 @@ theorem TcpTablePolled.finished
     (same : after.tcp = last.tcp := by rfl) : TcpTablePolled tcp udp reads before after :=
   let ⟨host, waits, sweep⟩ := StackEffect.socketSet_finish_poll_iff.mp run
   .swept (kept.trans (.of_host (before := mid.tcp) (after := { mid.tcp with host, now := reads }) rfl rfl rfl
-    (.of_held_text_waits · waits) (fun _ => rfl)
+    (.of_held_text_waits · waits) (fun laws _ => .of_held_text_waits laws le_rfl waits) (fun _ => rfl)
     (fun idle => idle.held_text_waits tcpRows (stack_time_low bound) waits)
     fun laws same => ⟨same, .of_held_text_waits laws waits⟩)) sweep same
-
-/-- The clock step that begins a poll is one of its phases. -/
-theorem TcpTablePolled.from_start {reads : U64} {ss after : Socks}
-    (moved : TcpTablePolled tcp udp reads (tableClocked ss reads).tcp after) :
-    TcpTablePolled tcp udp reads ss.tcp after := by
-  cases moved with
-  | polled kept => exact .polled ((TcpSocketsPolled.clocked ss ss.tcp.host.micros).trans kept)
-  | swept kept sweep same => exact .swept ((TcpSocketsPolled.clocked ss ss.tcp.host.micros).trans kept) sweep same
 
 /-- A table whose clock is at `reads` stays there. -/
 theorem TcpTablePolled.clock {reads : U64} {before : sockets.tcp.TcpSockets TM TE B G C O} {after : Socks}
@@ -198,7 +192,7 @@ theorem TcpTablePolled.ready {reads : U64} {before : sockets.tcp.TcpSockets TM T
     exact ⟨ready.entries.keep (count.trans kept.count) ((TcpTagsKept.of_meta kept.entries).trans tags),
       tcp_finish_egress_poll_idle_wake tcp udp sweep fun _ none quiet => rests kept none quiet⟩
 
-/-- A public poll on a reached state moves the table as a poll does. -/
+/-- From its clock step on, a public poll on a reached state moves the table as a poll does. -/
 theorem public_poll_tcp_table_polled
     (tcpRows : RowsLawful
       tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
@@ -209,14 +203,26 @@ theorem public_poll_tcp_table_polled
     (clock : fictionet_core.clock.micros_to_ms start.ifaceState.now.micros = ok start.ifaceState.stack.last_now)
     (returned : iface.InterfaceOf.poll lm.mem im.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple)) :
-    TcpTablePolled tcp udp out.ifaceState.stack.last_now
-      (tableClocked start.sockets out.ifaceState.stack.last_now).tcp out.sockets := by
+    ∃ eff timed, iface.InterfaceOf.advance_time lm.mem im.mem start.ifaceState timestamp = ok (eff, timed) ∧
+      TcpTablePolled tcp udp out.ifaceState.stack.last_now
+        (clockedSockets start.sockets out.ifaceState.stack.last_now timed.clockMicros).tcp out.sockets := by
   obtain ⟨input, mid, changed, swept, prepared, egress, sweep, _, same, _⟩ :=
     (public_poll_run_iff driver tcp udp start out timestamp answer).1 returned
-  obtain ⟨before, inputBound⟩ := poll_before_egress_tcp_polled tcpRows tcpEntries bound clock prepared
+  obtain ⟨eff, timed, advance, before, inputBound⟩ := poll_before_egress_tcp_polled tcpRows tcpEntries bound clock prepared
   have loop := egress_loop_tcp_polled tcpRows tcpEntries egress
   rw [← same, loop.clock]
-  exact .ended tcpRows tcpEntries (loop.clock ▸ inputBound) (before.trans (loop.tcp inputBound)) sweep
+  exact ⟨eff, timed, advance, .ended tcpRows tcpEntries (loop.clock ▸ inputBound) (before.trans (loop.tcp inputBound)) sweep⟩
+
+/-- The clock step that begins a poll keeps the table ready. -/
+theorem TcpTableReady.clocked
+    (tcpRows : RowsLawful
+      tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    {ss : Socks} (sound : TcpHostSound tcp.fictionet_layer_tcpmemoryMemoryInst ss.tcp.host)
+    (ready : TcpTableReady tcp ss.tcp) (now micros : U64) :
+    TcpTableReady tcp (clockedSockets ss now micros).tcp :=
+  ⟨⟨ready.entries.read⟩, fun none quiet =>
+    have rest := (tcp_wake_max_iff _ tcpRows sound).1 (ready.resting none quiet)
+    (tcp_wake_max_iff _ tcpRows (host := { ss.tcp.host with micros }) { sound with }).2 { rest with }⟩
 
 /-- A public poll on a reached state keeps the TCP table ready. -/
 theorem public_poll_keeps_tcp_table
@@ -232,7 +238,8 @@ theorem public_poll_keeps_tcp_table
     (returned : iface.InterfaceOf.poll lm.mem im.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple)) :
     TcpTableReady tcp out.sockets.tcp :=
-  (public_poll_tcp_table_polled tcpRows tcpEntries bound clock returned).from_start.ready tcpRows tcpEntries sound ready
+  let ⟨_, _, _, moved⟩ := public_poll_tcp_table_polled tcpRows tcpEntries bound clock returned
+  moved.ready tcpRows tcpEntries { sound with } (ready.clocked tcpRows sound _ _)
 
 /-- After a public poll the TCP table's clock is the stack's. -/
 theorem public_poll_sets_tcp_clock
@@ -246,6 +253,7 @@ theorem public_poll_sets_tcp_clock
     (returned : iface.InterfaceOf.poll lm.mem im.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple)) :
     out.sockets.tcp.now = out.ifaceState.stack.last_now :=
-  (public_poll_tcp_table_polled tcpRows tcpEntries bound clock returned).clock tcpRows rfl
+  let ⟨_, _, _, moved⟩ := public_poll_tcp_table_polled tcpRows tcpEntries bound clock returned
+  moved.clock tcpRows rfl
 
 end StackGlue.Poll

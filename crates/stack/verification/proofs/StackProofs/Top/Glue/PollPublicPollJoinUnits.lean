@@ -84,12 +84,12 @@ theorem PublicEndsMade.of_plain {seen : List (PublicObservation p)} {steps : Lis
     (quiet : ∀ {k id wire}, ¬ PublicSentSince m next k id wire)
     (others : ∀ step ∈ steps, step.kind.states = .none)
     (unread : (∃ step ∈ steps.head?, ∃ frame, step.kind = .frame frame) ∨ PublicObservation.Unread seen)
-    (placed : LinkPlaced m next.linkLog) :
+    (placed : LinkPlaced m next.linkLog) (unasked : PublicUnasked m next) :
     ∃ rows : List (PublicStepRow p), rows.map (·.step) = steps ∧ PublicStepRows p rows m seen next ∧
       PublicEndsMade p rows m next := by
   have same : (steps.map fun step => (⟨step, next, next⟩ : PublicStepRow p)).map (·.step) = steps := by
     rw [List.map_map]; exact List.map_id _
-  refine ⟨_, same, .plain follows others unread placed, .none (by rw [same]; exact units)
+  refine ⟨_, same, .plain follows others unread placed unasked, .none (by rw [same]; exact units)
     (by rw [follows.ended]; exact List.prefix_append ..) (at_.accepted_grows there follows) quiet ?_⟩
   intro row here turn is_
   obtain ⟨step, listed, rfl⟩ := List.mem_map.mp here
@@ -202,7 +202,8 @@ theorem transport_row {seen : List (PublicObservation p)} {step : IpStepMade p.i
     ∃ rows : List (PublicStepRow p), rows.map (·.step) = [step] ∧ PublicStepRows p rows m seen next ∧
       PublicEndsMade p rows m next := by
   refine ⟨_, rfl, .one follows ⟨fun turn is_ => ?_, fun turn is_ => ?_, alone,
-    fun none_ => nomatch none_.symm.trans (IpStepKind.states_of_turn kind)⟩ unread, ends⟩
+    fun none_ => (nomatch none_.symm.trans (IpStepKind.states_of_turn kind)),
+    fun none_ => nomatch none_.symm.trans kind⟩ unread, ends⟩
   · cases (IpStepKind.states_of_turn kind).symm.trans is_
     exact ⟨a.dev, at_⟩
   · cases kind.symm.trans is_

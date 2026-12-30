@@ -35,7 +35,7 @@ theorem StandsWith.left_before (stands : StandsWith codeOffsets s n before m g r
     (up : setsTcpClock (shownBy call) = true) {row : U32} {e : sockets.TcpEntry}
     (at_ : TcpEntryAt after.sockets row e) (leaves : e.state = .Leaving) :
     ∃ x ∈ g.leaving, x.1 = row ∧ LeftRow after.sockets.tcp x := by
-  obtain ⟨_, moved⟩ := stands.reached.tcp_polled call up
+  obtain ⟨_, _, moved⟩ := stands.reached.tcp_polled call up
   obtain ⟨es, held, here⟩ := at_
   have slotVal := handleRow_val row
   obtain ⟨was, rows⟩ := moved.leaving_rows p.storage.tcpEntries p.storage.tcpLayer (UScalar.cast .Usize row)

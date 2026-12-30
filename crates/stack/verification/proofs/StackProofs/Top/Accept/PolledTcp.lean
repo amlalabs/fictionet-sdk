@@ -46,21 +46,27 @@ theorem tcp_aged {before after : p.State} (call : PublicCall p before after)
     exact frame.phase.tell_ip_addrs tells start
   | _ => cases up
 
-/-- Each of the three polls, and a list of addresses that is taken, moves the TCP table as a poll does. -/
+/-- From its clock step on, each of the three polls, and a list of addresses that is taken, moves the TCP table as a poll
+does. -/
 theorem _root_.StackGlue.Poll.PublicReached.tcp_polled {before after : p.State} {m : PublicModel p}
     (reached : PublicReached p before m) (call : PublicCall p before after) (up : setsTcpClock (shownBy call) = true) :
-    ∃ reads, TcpTablePolled p.tcp p.udp reads before.sockets.tcp after.sockets := by
+    ∃ reads micros, TcpTablePolled p.tcp p.udp reads (clockedSockets before.sockets reads micros).tcp after.sockets := by
   cases call with
   | poll _ _ _ ran =>
-    exact ⟨_, (public_poll_tcp_table_polled p.storage.tcpLayer.rows p.storage.tcpEntries reached.lower.maxTime
-      reached.lower.timeRead ran).from_start⟩
-  | pollEgress _ _ _ ran => exact ⟨_, (reached.poll_egress_polled ran).from_start⟩
-  | pollIngressSingle _ _ _ ran => exact ⟨_, (reached.poll_ingress_single_polled ran).from_start⟩
+    obtain ⟨_, _, -, moved⟩ := public_poll_tcp_table_polled p.storage.tcpLayer.rows p.storage.tcpEntries
+      reached.lower.maxTime reached.lower.timeRead ran
+    exact ⟨_, _, moved⟩
+  | pollEgress _ _ _ ran =>
+    obtain ⟨_, _, -, moved⟩ := reached.poll_egress_polled ran
+    exact ⟨_, _, moved⟩
+  | pollIngressSingle _ _ _ ran =>
+    obtain ⟨_, _, -, moved⟩ := reached.poll_ingress_single_polled ran
+    exact ⟨_, _, moved⟩
   | setIpAddrs _ answer _ _ ran =>
     obtain rfl : answer = true := up
     obtain ⟨_, gives, tells⟩ := StackEffect.set_ip_addrs_taken ran
     obtain ⟨_, there⟩ := reached.given gives
-    exact ⟨_, (there.tell_ip_addrs_polled tells).from_start⟩
+    exact ⟨_, _, there.tell_ip_addrs_polled _ tells⟩
   | _ => cases up
 
 variable {R : sockets.TcpEntry → sockets.TcpEntry → Prop} {set set' : p.Sockets} {row : U32}
@@ -116,7 +122,7 @@ theorem ProgramOf.tcpPlaces_polled {after : p.State} {m : PublicModel p} (before
     (reached : PublicReached p state m) (call : PublicCall p state after) (up : setsTcpClock (shownBy call) = true) :
     TcpPlaces s after.sockets.tcp := by
   obtain ⟨⟨n, count, places⟩, ⟨es, read, length⟩, bound⟩ := before.tcpPlaces
-  obtain ⟨_, moved⟩ := reached.tcp_polled call up
+  obtain ⟨_, _, moved⟩ := reached.tcp_polled call up
   obtain ⟨es', read', same, -⟩ := tcp_aged call up es read
   exact ⟨⟨n, (moved.rows p.storage.tcpLayer p.storage.tcpEntries).trans count, places⟩,
     ⟨es', read', same.trans length⟩, bound⟩

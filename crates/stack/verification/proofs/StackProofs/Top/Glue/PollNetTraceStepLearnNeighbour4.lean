@@ -128,7 +128,7 @@ theorem PublicCall.learnNeighbour4_steps_with_arp_table {before : p.State} {mode
     case device => exact none_ _ fun _ => rfl
     case ipSteps =>
       exact ⟨[⟨⟨.own, [_]⟩, model, model⟩], rfl,
-        .own follows (.settings (shown.settingAt fun _ => rfl) rfl) calls rfl rfl rfl List.prefix_rfl (none_ _ fun _ => rfl)⟩
+        .own follows (.settings (shown.settingAt fun _ => rfl) rfl) calls rfl (.same rfl) rfl List.prefix_rfl (none_ _ fun _ => rfl)⟩
     case frames =>
       exact (congrArg linkDeviceFrames (none_ _ fun _ => rfl)).trans (none_ _ fun _ => rfl).symm
     case bypass => intro _ found; obtain ⟨_, _, other⟩ := List.mem_map.mp found; cases other
@@ -142,7 +142,7 @@ theorem PublicCall.learnNeighbour4_steps_with_arp_table {before : p.State} {mode
       cases found
   · -- TCP and UDP: each told that it may send, at the history it had.
     obtain ⟨host, us, clears, unblocks, same⟩ := StackEffect.socket_unblocked_ran heard
-    obtain ⟨host', clears', -, tcpNext⟩ := tcp_unblocked_at_mtu (one := before.sockets.tcp) reached.tcp.1
+    obtain ⟨host', clears', told, tcpNext⟩ := tcp_unblocked_at_mtu (one := before.sockets.tcp) reached.tcp.1
     obtain rfl : host' = host := Library.ok_inj (clears'.symm.trans clears)
     have mtu := (tcp_unblocked_keeps_device_mtu p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer.rows
       clears).1
@@ -177,7 +177,7 @@ theorem PublicCall.learnNeighbour4_steps_with_arp_table {before : p.State} {mode
           have exactTick : tick = linkCallClock before.ifaceState.stack := UScalar.eq_of_val_eq (latest.symm.trans returned)
           cases exactTick
           exact ⟨keepsTable eth initial.1, keepsRequests eth initial.2⟩ }
-      tcp := ⟨tcpNext, reached.tcp.2⟩
+      tcp := ⟨tcpNext, reached.tcp.2.1, reached.tcp.2.2.1, reached.tcp.2.2.2.of_unblocked reached.tcp.1 told⟩
       udp := ⟨PublicSourceHistory.OnRows.carrier ⟨udpNext.lookups, q, tagged, udpNext.state⟩ table
           udpNext.aligned.source_positions,
         ⟨q, tagged, udpNext.state, udpNext.aligned⟩, ⟨owing, by simpa using udpNext.ledger, udpNext.owing⟩, rooms, aged.sizes.queues reached.udp.queues,

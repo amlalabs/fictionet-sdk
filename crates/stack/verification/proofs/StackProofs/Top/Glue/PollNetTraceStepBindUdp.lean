@@ -381,7 +381,7 @@ private theorem public_bind_valid {p : PublicProfile} {before : p.State} {model 
     constructor <;> try first | exact ledgerKept | exact UdpRowsMade.same
     all_goals simp only [linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, udpSteps, udps, List.append_nil,
       runEq, logEq]
-  refine ⟨follows, .none follows (.same rfl) rfl rfl rfl grows links,
+  refine ⟨follows, .none follows (.same rfl) rfl (.same rfl) rfl grows links,
     reached.of_same_link rfl rfl rfl { reached.lower with } reached.tcp udp ?_
       (reached.synced.imp_left (·.withUdp sizes))⟩
   · obtain ⟨lower, ip, tcp, _, crossed, H, below, written, linked, merge, answered⟩ := reached.crossed
@@ -425,7 +425,7 @@ private theorem udp_bind_steps {p : PublicProfile} {before : p.State} {model : P
   have stays (unheard : ∀ slot row, ¬ UdpBindEnters p.udp before.sockets.udp handle slot row) :
       ∃ after seen, UdpBindStep before.sockets.udp handle endpoint model after seen ∧ model.Follows seen after ∧
         PublicStepsMade p [] model seen after ∧ PublicReached p (before.withUdp before.sockets.udp) after :=
-    ⟨model, [], .inl ⟨rfl, rfl, unheard⟩, .refl _, .none (.refl _) (.same rfl) rfl rfl rfl List.prefix_rfl rfl, reached⟩
+    ⟨model, [], .inl ⟨rfl, rfl, unheard⟩, .refl _, .none (.refl _) (.same rfl) rfl (.same rfl) rfl List.prefix_rfl rfl, reached⟩
   cases udpSockets_checked_bind_of_run ran with
   | invalidHandle _ lookup => exact stays fun _ _ enters => nomatch Library.ok_inj (lookup.symm.trans enters.1)
   | missingRow _ lookup row =>

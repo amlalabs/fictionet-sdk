@@ -110,7 +110,7 @@ theorem PublicTcpReached.since {table : p.TcpTable} {m : PublicModel p} (tcp : P
     PublicTcpSince m (tcpAtMtu table.host m.base.mtu) T table.host [] := by
   unfold PublicTcpReached at tcp
   rw [show tcpAtMtu table.host m.base.mtu = table.host by rw [← synced]] at tcp ⊢
-  exact ⟨.start ⟨tcp, .refl⟩, .nil⟩
+  exact ⟨.start ⟨tcp, .refl, .refl tcp.1.1⟩, .nil⟩
 
 /-- The public UDP calls are no part of a poll. -/
 def publicUdpPollApi (p : PublicProfile) :

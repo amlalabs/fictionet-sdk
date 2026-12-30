@@ -2,6 +2,8 @@ import TcpLayer.Top.Join.RecordOpened
 
 /-! # The record that sends a SYN holds the pair
 
+`holds_of_begun`: a record holds the pair of its connection while that is past the start and not over.
+
 `holds_of_syn`: a record that sent a SYN held the TCB of the segment's pair just before the SYN or just after it. An
 active OPEN's SYN goes from a TCB that the OPEN made, a SYN,ACK from one that the peer's SYN made (RFC 9293 3.10.1,
 3.10.7.2), and neither segment ends the connection. -/
@@ -29,6 +31,39 @@ theorem split_at {e : Ev Message} : ∀ {zs : List (Inc Message)} {n : Nat},
       refine ⟨c :: before, d, after, j, rfl, ?_, own, by rw [ite_eq_right inside, inc]⟩
       rw [List.map_cons, List.flatten_cons, List.length_append]
       omega
+
+theorem incAt_split : ∀ (before after : List (Inc Message)) (c : Inc Message) {j : Nat}, j < c.own.length →
+    incAt (before ++ c :: after) ((before.map fun z => z.own).flatten.length + j) = some c
+  | [], _, _, _, inside => by simp [incAt, inside]
+  | b :: before, after, c, j, inside => by
+    have := incAt_split before after c inside
+    simp only [List.cons_append, List.map_cons, List.flatten_cons, List.length_append, incAt]
+    rw [ite_eq_right (by omega), Nat.add_assoc, Nat.add_sub_cancel_left, this]
+
+/-- A record holds the pair of its connection where that is past the start and not over. -/
+theorem holds_of_begun (linked : Linked none ((cs nm).map Inc.toConn)) {before after : List (Inc Message)}
+    {c : Inc Message} (split : cs nm = before ++ c :: after) {t : Nat} (inside : t ≤ c.own.length) {upTo : List (HostEv Message)}
+    (count : (subLog nm upTo).length = (before.map fun z => z.own).flatten.length + t)
+    (live : ended (proj (entries (c.carried ++ c.own.take t))) = false)
+    (begun : phase c.agreed (proj (entries (c.carried ++ c.own.take t))) ≠ .start) : (recordAt cs upTo nm).tcbs = [c.pair] := by
+  have now_ : current (cs nm) (subLog nm upTo).length = some (c, c.carried ++ c.own.take t) := by
+    have foldl := foldl_own_length_eq before 0
+    rw [count, split]
+    rcases inside.lt_or_eq with small | rfl
+    · have := PrivateHelpers.current_append_add before after c t small
+      rwa [foldl, Nat.zero_add] at this
+    · rw [List.take_length] at live ⊢
+      cases after with
+      | nil =>
+        have := Uniq.current_last (before ++ [c]) c (by simp)
+        simpa [Conn.log] using this
+      | cons e rest =>
+        obtain ⟨_, ⟨over, -⟩, -⟩ :=
+          follows_at none (cs nm) before.length c e linked (by simp [split]) (by simp [split])
+        exact (Bool.false_ne_true (live.symm.trans over)).elim
+  unfold recordAt stateOf
+  rw [now_]
+  simp [live, begun]
 
 /-- A connection at the start owes no reset that ends it. -/
 theorem calm_at_start {net : Network} {a : Agreed} {p q : List Event}
@@ -71,7 +106,6 @@ theorem holds_of_syn (reads : HostReads cfgOf secret tolPpm tcpEndpointConfig lo
   obtain rfl : c.pair = pair := Option.some.inj ((tag.2.1 (by rw [sent]; rfl)).symm.trans ends)
   obtain ⟨net, -, -, trace⟩ := record.2.2.2.2.2.2.2.2 c (List.mem_of_getElem? (i := before.length) (by simp [split]))
   have small := (List.getElem?_eq_some_iff.mp at_j).1
-  have foldl := foldl_own_length_eq before 0
   -- The connection log up to the SYN, and with it.
   have up : c.own.take (j + 1) = c.own.take j ++ [.entry (.sent tx more)] := by rw [List.take_add_one, at_j]; rfl
   obtain ⟨was, isWas⟩ : ∃ was, was = proj (entries (c.carried ++ c.own.take j)) := ⟨_, rfl⟩
@@ -91,33 +125,11 @@ theorem holds_of_syn (reads : HostReads cfgOf secret tolPpm tcpEndpointConfig lo
     have begun : phase c.agreed (was ++ [.sent tx]) ≠ .start := fun is => by
       have := phase_eq_start_iff c.agreed (was ++ [.sent tx])
       simp [is, isStartPhase, ourSyns, txs, Event.tx?, syn] at this
-    have now_ : current (cs nm) (subLog nm (log.take (i + 1))).length =
-        some (c, c.carried ++ c.own.take (j + 1)) := by
-      rw [more_, List.length_append, count, List.length_singleton, Nat.add_assoc, split]
-      by_cases last : j + 1 < c.own.length
-      · have := PrivateHelpers.current_append_add before after c (j + 1) last
-        rwa [foldl, Nat.zero_add] at this
-      · have full : c.own.take (j + 1) = c.own := List.take_of_length_le (Nat.le_of_not_lt last)
-        cases after with
-        | nil =>
-          have := Uniq.current_last (before ++ [c]) c (by simp)
-          rw [show j + 1 = c.own.length by omega, List.take_length]
-          simpa [Conn.log] using this
-        | cons e rest =>
-          obtain ⟨_, ⟨over, -⟩, -⟩ :=
-            follows_at none (cs nm) before.length c e record.2.1 (by simp [split]) (by simp [split])
-          have : ended (proj (entries (c.carried ++ c.own.take (j + 1)))) = true := by rw [full]; exact over
-          rw [isNow, live] at this
-          cases this
-    unfold recordAt stateOf
-    rw [now_]
-    simp [isNow, live, begun]
+    rw [holds_of_begun record.2.1 split small (by rw [more_, List.length_append, count]; rfl) (isNow ▸ live) (isNow ▸ begun)]
+    exact List.mem_singleton_self _
   · left
-    unfold recordAt stateOf
-    have := PrivateHelpers.current_append_add before after c j small
-    rw [foldl, Nat.zero_add, ← split, ← count] at this
-    rw [this]
-    simp [← isWas, going, start]
+    rw [holds_of_begun record.2.1 split small.le count (isWas ▸ going) (isWas ▸ start)]
+    exact List.mem_singleton_self _
 
 #print axioms holds_of_syn
 

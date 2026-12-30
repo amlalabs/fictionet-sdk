@@ -44,6 +44,34 @@ theorem WaiterKept.of_done {chosen : Prepared} {before after : Tcp M Bf Rn Rw Ow
   · exact ⟨old, slot, same.generation, mark⟩
   · exact (marked gone).elim
 
+/-- An emit of the segment that `prepare` chose at the same time leaves each row, but `sent` writes the row of that segment. -/
+theorem RowsRel.of_emit_sent
+    {config : memory.Config} {key : Array U8 32#usize}
+    {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+    {before prepared after : Tcp M Bf Rn Rw Ow}
+    {events : List (CallsEv Msg)} {history : List LayerEv}
+    {now : U64} {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {out out' : Slice U8}
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu before events history)
+    (prep : (tcpTakes mem).LayerInst.prepare before now = ok (some hd, prepared))
+    (len : out.length = hd.len.val)
+    (run : (tcpTakes mem).LayerInst.emit prepared now out = ok (after, out')) :
+    RowsRel mem (fun i old row => row = old ∨ prepared.prepared = .Row i ∧ ∃ time,
+      output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+        mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst (rowAtClock time old)
+        prepared.built time = ok row) prepared after := by
+  change Tcp.write_chosen mem prepared now out = ok (after, out') at run
+  obtain ⟨_, _, chosen⟩ := prepare_retry_flight_spec now rel prep
+  rcases chosen hd rfl with reset | ⟨i, row, selected, present, ready⟩
+  · exact .of_rows (fun _ _ => .inl rfl) (write_chosen_reset_progress mem prepared after now out out' reset run).rows
+  · obtain ⟨_, _, _, observed⟩ := present
+    obtain ⟨_, sentRow, read, _, sent, _, write, _⟩ :=
+      write_chosen_row_spec mem laws.rows prepared after now out out' i row selected observed
+        (fun written bytes native => write_ok_of_built _ _ _ _ row prepared.built.plan
+          prepared.built out bytes written ready.cold_tx_sound ready.tx_ok ready.built_ok
+          (by rw [len, ready.len_eq]) native) run
+    exact .of_write laws read write (fun _ _ => .inl rfl) (.inr ⟨selected, _, sent⟩)
+
 /-- The rows after an emit of the segment that `prepare` chose at the same time. -/
 theorem RowsRel.of_emit
     {config : memory.Config} {key : Array U8 32#usize}
@@ -56,19 +84,10 @@ theorem RowsRel.of_emit
     (prep : (tcpTakes mem).LayerInst.prepare before now = ok (some hd, prepared))
     (len : out.length = hd.len.val)
     (run : (tcpTakes mem).LayerInst.emit prepared now out = ok (after, out')) :
-    RowsRel mem (SegmentDone prepared.prepared) prepared after := by
-  change Tcp.write_chosen mem prepared now out = ok (after, out') at run
-  obtain ⟨_, _, chosen⟩ := prepare_retry_flight_spec now rel prep
-  rcases chosen hd rfl with reset | ⟨i, row, selected, present, ready⟩
-  · exact .of_rows (fun _ _ => .inl ⟨.refl _, rfl⟩) (write_chosen_reset_progress mem prepared after now out out' reset run).rows
-  · obtain ⟨_, _, _, observed⟩ := present
-    obtain ⟨_, sentRow, read, _, sent, _, write, _⟩ :=
-      write_chosen_row_spec mem laws.rows prepared after now out out' i row selected observed
-        (fun written bytes native => write_ok_of_built _ _ _ _ row prepared.built.plan
-          prepared.built out bytes written ready.cold_tx_sound ready.tx_ok ready.built_ok
-          (by rw [len, ready.len_eq]) native) run
-    refine .of_write laws read write (fun _ _ => .inl ⟨.refl _, rfl⟩) (.inr ⟨selected, ?_⟩)
-    exact ⟨{ (HeldFront.of_sent sent).toHeldAs with }, TcpLayerSentFrame.sent_ends_wait sent⟩
+    RowsRel mem (SegmentDone prepared.prepared) prepared after :=
+  (RowsRel.of_emit_sent rel prep len run).mono fun _ _ _ => .imp (fun same => same ▸ ⟨.refl _, rfl⟩)
+    fun ⟨selected, _, sent⟩ =>
+      ⟨selected, { (HeldFront.of_sent sent).toHeldAs with }, TcpLayerSentFrame.sent_ends_wait sent⟩
 
 /-- What a refusal that loses the segment chosen in `s` makes of each row: nothing, a lower send MSS, or, of the row of that
 segment, the row that `sent` leaves, with the marks of the refusal, taken back as `unsent` takes it back. -/

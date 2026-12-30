@@ -65,26 +65,34 @@ variable {p : PublicProfile} {before after : p.State} {call : PublicCall p befor
   {seen : List (PublicObservation p)} {items : List UdpItem} {o : Offsets} {s : Settings} {n : Nat}
   {g told : Program} {r : Records}
 
-/-- A call that opened a connection for a dial wrote no frame, and right after the OPEN no SYN of the flow waited. -/
-private theorem opened_quiet {step : Step} (saw : call.Saw m next seen) (shown : StepOf call step)
+/-- A call that opened a connection for a dial wrote no frame, put the OPEN on record, and right after it no SYN of the flow
+waited. The OPEN is one of the calls that it made on the TCP table. -/
+theorem opened_quiet {step : Step} (saw : call.Saw m next seen) (shown : StepOf call step)
     (tells : Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
     {row : Usize} {flow : Flow} {nm : fictionet_interface_streams.tcp.TcpName}
     (opened : .opened (.OpenActive row flow.source flow.port flow.remote.address flow.remote.port) nm ∈
       userCalls (recordsSeen seen items).tcpEvents) :
-    step.wrote = [] ∧ ∃ past later, (recordsSeen seen items).tcpLog = past ++ later ∧
-      TcpTop.OpenQuiet (m.tcpLog ++ past) nm flow.pair := by
+    step.wrote = [] ∧ (∃ x, .conn (tcpNameId nm) x ∈ toHostLog (TcpLayerTopJoin.project (recordsSeen seen items).tcpLog) ∧
+      x.ev.isOpen = true) ∧ ∃ past later, (recordsSeen seen items).tcpLog = past ++ later ∧
+      TcpTop.OpenQuiet (m.tcpLog ++ past) nm flow.pair ∧ ∃ opens calls data out,
+        TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens before.sockets.tcp calls after.sockets.tcp ∧
+        (.inl (.OpenActive row flow.source flow.port flow.remote.address flow.remote.port, data),
+          .inl (.Named nm, out)) ∈ calls := by
   have none_ : userCalls (recordsSeen seen items).tcpEvents ≠ [] := List.ne_nil_of_mem opened
   have told_ := tells.1
   rw [shown.said] at told_
   cases saw with
   | nothing | receiveLimit => cases opened
-  | tcp _ calls named steps _ _ onRecord =>
+  | tcp _ calls named steps _ _ onRecord _ ran =>
     have is := recordsSeen_tcpRanSeen (p := p) steps calls
     rw [show (recordsSeen (tcpRanSeen (p := p) steps calls) items).tcpEvents = tcpHostEvents calls from
       congrArg Records.tcpEvents is] at opened
     obtain ⟨_, _, asked⟩ := call_of_opened opened
     obtain ⟨past, later, split, quiet⟩ := onRecord.quiet _ _ _ _ _ _ _ _ asked
-    refine ⟨?_, past, later, (congrArg Records.tcpLog is).trans split, quiet⟩
+    obtain ⟨_, _, user, _, asks, on⟩ := onRecord.opened _ _ _ asked
+    have log : (recordsSeen (tcpRanSeen (p := p) steps calls) items).tcpLog = steps := congrArg Records.tcpLog is
+    refine ⟨?_, ⟨_, by rw [log]; exact on, by cases user <;> first | rfl | cases asks⟩, past, later, log.trans split, quiet, _, _,
+      _, _, ran, asked⟩
     obtain ⟨_, -, -, device⟩ := shown.device
     cases call <;> first | exact (named : False).elim | exact device.2.2
   | poll _ polls => cases call <;> first | exact (none_ told_).elim | cases polls
@@ -116,7 +124,7 @@ theorem DialSyns.step {entries : List (PublicDeviceEntry p.D)} {calls : List (Pu
       · obtain ⟨frame, wrote, rfl⟩ := List.mem_map.mp now
         rw [medium] at carries ⊢
         exact (gave_syn ordered ran wrote carries).imp_left (·.mono (List.subset_append_right ..))
-  · obtain ⟨none_, past, later, split, quiet⟩ := opened_quiet (flow := d.toFlow) saw ran.shown tells opened
+  · obtain ⟨none_, -, past, later, split, quiet, -⟩ := opened_quiet (flow := d.toFlow) saw ran.shown tells opened
     refine ⟨r.tcpLog ++ past, later, ?_, records.tcpLog ▸ quiet, fun x inside => ?_⟩
     · rw [List.append_assoc, ← split]; rfl
     · rw [none_, sent] at inside

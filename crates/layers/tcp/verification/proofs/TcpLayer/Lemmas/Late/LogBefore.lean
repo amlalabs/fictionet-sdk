@@ -70,6 +70,67 @@ private theorem quiet_front (reads : RecReads cfgOf secret tolPpm cfg tl zs s h)
       rw [whole, entries_append, SendStream.sendStream_append] at sends
       exact List.append_cancel_right (sends.trans (List.nil_append _).symm)
 
+/-- The same of the connection `c` at the place that the last of `xs` has, when `tl₁` ends in it. -/
+theorem log_before_at (one : RecReads cfgOf secret tolPpm cfg tl₁ xs s₁ h₁)
+    (two : RecReads cfgOf secret tolPpm cfg (tl₁ ++ tl₂) ys s₂ h₂)
+    (stays₁ : Stays tl₁) (stays : Stays (tl₁ ++ tl₂))
+    (cleanReopen : AllReopenClean xs) (cleanListen : AllListenStartClean xs) (cleanRight : AllListenStartClean ys)
+    (openFirst₁ : OpenFirst tl₁) (openFirst : OpenFirst (tl₁ ++ tl₂))
+    (passiveFirst₁ : PassiveFirst tl₁) (passiveFirst : PassiveFirst (tl₁ ++ tl₂))
+    (noPassiveIcmp₁ : ActiveNoPassiveIcmp tl₁) (noPassiveIcmp : ActiveNoPassiveIcmp (tl₁ ++ tl₂))
+    (timer₁ : TimerOpen tl₁) (timer : TimerOpen (tl₁ ++ tl₂))
+    {c₀ c : Inc M} {k i : Nat} (last₀ : xs.getLast? = some c₀) (size : xs.length = k + 1) (atC : ys[k]? = some c)
+    (taken : tl₁.map Tagged.ev = ((ys.take k).map fun z => z.own).flatten ++ c.own.take i) :
+    ∃ front₁ front₂ tail, c₀.log = front₁ ++ tail ∧ c.carried ++ c.own.take i = front₂ ++ tail ∧
+      (Front (entries front₁) ∧ sendStream (entries front₁) = []) ∧
+      (Front (entries front₂) ∧ sendStream (entries front₂) = []) ∧
+      ∀ j, j ≤ i → c.carried ++ c.own.take j <+: front₂ ∨
+        ∃ q, c.carried ++ c.own.take j = front₂ ++ tail.take q ∧
+          current xs (((ys.take k).map fun z => z.own).flatten.length + j) = some (c₀, front₁ ++ tail.take q) := by
+  obtain ⟨init, rfl⟩ := List.getLast?_eq_some_iff.mp last₀
+  obtain rfl : init.length = k := by simpa using size
+  have at₀ : (init ++ [c₀])[init.length]? = some c₀ := by simp
+  have fronts := front_events one two cleanReopen cleanListen init.length (by simp)
+  rw [← proj_entries_flatten, ← proj_entries_flatten] at fronts
+  have own : ((init.map fun z => z.own).flatten) ++ c₀.own = ((ys.take init.length).map fun z => z.own).flatten ++ c.own.take i := by
+    rw [← taken, one.2.2.2.2.2.1]; simp
+  have left {m rest} := quiet_front (m := m) (rest := rest) one stays₁ cleanListen openFirst₁ passiveFirst₁ noPassiveIcmp₁ timer₁ at₀
+  have right {m rest} := quiet_front (m := m) (rest := rest) two stays cleanRight openFirst passiveFirst noPassiveIcmp timer atC
+  have movedX {before m} := moved_no_send one stays₁ cleanListen (k := init.length) (by simp) (before := before) (m := m)
+  have movedY {before m} := moved_no_send two stays cleanRight (List.getElem?_eq_some_iff.mp atC).1 (before := before)
+    (m := m)
+  rw [List.take_left' rfl] at fronts movedX
+  generalize ((ys.take init.length).map fun z => z.own).flatten = front at *
+  have none_ : (init.length = 0 → ([] : List (Ev M)) = []) ∧
+      ∀ t d u p, Entry.user t (.send d u p) ∉ entries ([] : List (Ev M)) :=
+    ⟨fun _ => rfl, fun _ _ _ _ member => nomatch member⟩
+  rcases List.append_eq_append_iff.mp own with ⟨m, more, taken⟩ | ⟨m, more, taken⟩
+  · -- `xs` counts `m` to the last connection.
+    have quiet : proj (entries m) = [] := by
+      rw [more, entries_append, proj_append] at fronts
+      exact List.append_cancel_left (fronts.symm.trans (List.append_nil _).symm)
+    refine ⟨c₀.carried ++ m, c.carried, c.own.take i, by rw [List.append_assoc, ← taken]; rfl, rfl,
+      left taken quiet (movedY more quiet), by simpa using right (m := []) rfl rfl none_, fun j within => .inr ⟨j, ?_, ?_⟩⟩
+    · rw [List.take_take, Nat.min_eq_left within]
+    · rw [more, List.length_append, Nat.add_assoc, current_in_last, taken, List.take_length_add_append, List.append_assoc]
+  · -- `ys` counts `m` to the last connection.
+    have quiet : proj (entries m) = [] := by
+      rw [more, entries_append, proj_append] at fronts
+      exact List.append_cancel_left (fronts.trans (List.append_nil _).symm)
+    have ownC : c.own = m ++ (c₀.own ++ c.own.drop i) := by
+      rw [← List.append_assoc, ← taken, List.take_append_drop]
+    refine ⟨c₀.carried, c.carried ++ m, c₀.own, rfl, by rw [taken, List.append_assoc],
+      by simpa using left (m := []) rfl rfl none_, right ownC quiet (movedX more quiet), fun j within => ?_⟩
+    have part : c.own.take j = (m ++ c₀.own).take j := by
+      rw [← taken, List.take_take, Nat.min_eq_left within]
+    rcases Nat.le_total j m.length with early | late
+    · exact .inl (by
+        rw [part, List.take_append_of_le_length early]
+        exact (List.prefix_append_right_inj _).mpr (List.take_prefix _ _))
+    · obtain ⟨q, rfl⟩ := Nat.exists_eq_add_of_le late
+      refine .inr ⟨q, by rw [part, List.take_length_add_append, List.append_assoc], ?_⟩
+      rw [← Nat.add_assoc, ← List.length_append, ← more, current_in_last]
+
 theorem log_before (one : RecReads cfgOf secret tolPpm cfg tl₁ xs s₁ h₁)
     (two : RecReads cfgOf secret tolPpm cfg (tl₁ ++ tl₂) ys s₂ h₂)
     (stays₁ : Stays tl₁) (stays : Stays (tl₁ ++ tl₂))
@@ -86,56 +147,19 @@ theorem log_before (one : RecReads cfgOf secret tolPpm cfg tl₁ xs s₁ h₁)
       (Front (entries front₂) ∧ sendStream (entries front₂) = []) ∧
       ∀ n b, n ≤ tl₁.length → current ys n = some (c, b) → b <+: front₂ ∨
         ∃ i, b = front₂ ++ tail.take i ∧ current xs n = some (c₀, front₁ ++ tail.take i) := by
-  obtain ⟨init, rfl⟩ := List.getLast?_eq_some_iff.mp last₀
   obtain ⟨front, rfl⟩ := List.getLast?_eq_some_iff.mp last
   obtain ⟨i, long, rfl⟩ := current_of_live two.2.1 live now_
-  have same : init.length = front.length := by simpa using size
-  have at₀ : (init ++ [c₀])[init.length]? = some c₀ := by simp
-  have atC : (front ++ [c])[init.length]? = some c := by simp [same]
-  have fronts := front_events one two cleanReopen cleanListen init.length (by simp)
-  rw [← proj_entries_flatten, ← proj_entries_flatten] at fronts
-  have own : ((init.map fun z => z.own).flatten) ++ c₀.own = (front.map fun z => z.own).flatten ++ c.own.take i := by
+  have same : (front ++ [c]).take front.length = front := List.take_left' rfl
+  have taken : tl₁.map Tagged.ev = (front.map fun z => z.own).flatten ++ c.own.take i := by
     have := congrArg (List.take tl₁.length) two.2.2.2.2.2.1
     rw [List.map_append, List.take_left' (List.length_map _), long, List.map_append, List.flatten_append,
-      List.take_length_add_append, one.2.2.2.2.2.1] at this
+      List.take_length_add_append] at this
     simpa using this
-  have left {m rest} := quiet_front (m := m) (rest := rest) one stays₁ cleanListen openFirst₁ passiveFirst₁ noPassiveIcmp₁ timer₁ at₀
-  have right {m rest} := quiet_front (m := m) (rest := rest) two stays cleanRight openFirst passiveFirst noPassiveIcmp timer atC
-  have movedX {before m} := moved_no_send one stays₁ cleanListen (k := init.length) (by simp) (before := before) (m := m)
-  have movedY {before m} := moved_no_send two stays cleanRight (k := init.length) (by simp [same]) (before := before)
-    (m := m)
-  rw [List.take_left' rfl] at fronts movedX
-  rw [List.take_left' same.symm] at fronts movedY
-  have none_ : (init.length = 0 → ([] : List (Ev M)) = []) ∧
-      ∀ t d u p, Entry.user t (.send d u p) ∉ entries ([] : List (Ev M)) :=
-    ⟨fun _ => rfl, fun _ _ _ _ member => nomatch member⟩
-  rcases List.append_eq_append_iff.mp own with ⟨m, more, taken⟩ | ⟨m, more, taken⟩
-  · -- `xs` counts `m` to the last connection.
-    have quiet : proj (entries m) = [] := by
-      rw [more, entries_append, proj_append] at fronts
-      exact List.append_cancel_left (fronts.symm.trans (List.append_nil _).symm)
-    refine ⟨c₀.carried ++ m, c.carried, c.own.take i, by rw [List.append_assoc, ← taken]; rfl, rfl,
-      left taken quiet (movedY more quiet), by simpa using right (m := []) rfl rfl none_, fun n b less at_ => .inr ?_⟩
-    obtain ⟨j, rfl, rfl⟩ := current_of_live two.2.1 live at_
-    refine ⟨j, by rw [List.take_take, Nat.min_eq_left (by omega)], ?_⟩
-    rw [more, List.length_append, Nat.add_assoc, current_in_last, taken, List.take_length_add_append, List.append_assoc]
-  · -- `ys` counts `m` to the last connection.
-    have quiet : proj (entries m) = [] := by
-      rw [more, entries_append, proj_append] at fronts
-      exact List.append_cancel_left (fronts.trans (List.append_nil _).symm)
-    have ownC : c.own = m ++ (c₀.own ++ c.own.drop i) := by
-      rw [← List.append_assoc, ← taken, List.take_append_drop]
-    refine ⟨c₀.carried, c.carried ++ m, c₀.own, rfl, by rw [taken, List.append_assoc],
-      by simpa using left (m := []) rfl rfl none_, right ownC quiet (movedX more quiet), fun n b less at_ => ?_⟩
-    obtain ⟨j, rfl, rfl⟩ := current_of_live two.2.1 live at_
-    have part : c.own.take j = (m ++ c₀.own).take j := by
-      rw [← taken, List.take_take, Nat.min_eq_left (by omega)]
-    rcases Nat.le_total j m.length with early | late
-    · exact .inl (by
-        rw [part, List.take_append_of_le_length early]
-        exact (List.prefix_append_right_inj _).mpr (List.take_prefix _ _))
-    · obtain ⟨q, rfl⟩ := Nat.exists_eq_add_of_le late
-      refine .inr ⟨q, by rw [part, List.take_length_add_append, List.append_assoc], ?_⟩
-      rw [← Nat.add_assoc, ← List.length_append, ← more, current_in_last]
+  obtain ⟨front₁, front₂, tail, log, own, left, right, reads⟩ := log_before_at one two stays₁ stays cleanReopen cleanListen
+    cleanRight openFirst₁ openFirst passiveFirst₁ passiveFirst noPassiveIcmp₁ noPassiveIcmp timer₁ timer last₀
+    (k := front.length) (by simpa using size) (by simp) (same.symm ▸ taken)
+  refine ⟨front₁, front₂, tail, log, own, left, right, fun n b less at_ => ?_⟩
+  obtain ⟨j, rfl, rfl⟩ := current_of_live two.2.1 live at_
+  simpa only [same] using reads j (by omega)
 
 end TcpLayerLate

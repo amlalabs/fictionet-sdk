@@ -56,7 +56,7 @@ theorem TextTimed.of_consume_in_place (timed : TextTimed mem s)
     (SameSend.of_consume ran).resting.called) mark rel'
 
 /-- The mark stays through a call of the application. -/
-private theorem call_keeps_mark {q : TcpSettleCall} {a : TcpSettleAnswer}
+theorem call_keeps_mark {q : TcpSettleCall} {a : TcpSettleAnswer}
     (run : (tcpHostApiWithSettleOn mem deviceMtu).call s now q = ok (a, s')) (on : s.text_untimed = true) :
     s'.text_untimed = true := by
   match q with

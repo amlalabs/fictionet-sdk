@@ -20,9 +20,9 @@ theorem TcpTablePolled.run_holds (moved : TcpTablePolled p.tcp p.udp reads table
     (fits : k ≤ config.receive_bytes.val)
     (holds : RunHolds p.tcp.fictionet_layer_tcpmemoryMemoryInst config table.host i k) :
     RunHolds p.tcp.fictionet_layer_tcpmemoryMemoryInst config set.tcp.host i k :=
-  have frame : TcpRowsFrame p.tcp fun now : p.TcpTable =>
+  have frame : TcpRowsFrame p.tcp (Machines.callTime reads) fun now : p.TcpTable =>
       RunHolds p.tcp.fictionet_layer_tcpmemoryMemoryInst config now.host i k :=
-    ⟨fun kept _ holds => holds.of_runs kept, fun ⟨_, settle, _⟩ holds => holds.settle p.storage.tcpLayer fits settle⟩
+    ⟨fun kept _ _ holds => holds.of_runs kept, fun ⟨_, settle, _⟩ holds => holds.settle p.storage.tcpLayer fits settle⟩
   frame.polled p.storage.tcpLayer p.storage.tcpEntries moved holds
 
 #print axioms TcpTablePolled.run_holds

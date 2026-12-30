@@ -1,17 +1,15 @@
 import CoreProofs.Lemmas.RowsAgree
 import TcpLayer.Effect.RowKept.User.Consume
 import TcpLayer.Effect.RowKept.User.SendWrittenUrgent
-import TcpLayer.Effect.Tcp.PutOffFirsts
 import TcpLayer.Lemmas.NoHangs.Fixed.HeldTextWaits
 import TcpLayer.Lemmas.NoHangs.Fixed.Resolution
 import TcpLayer.Lemmas.NoHangs.Fixed.RunTimers
 import TcpLayer.Lemmas.NoHangs.KeepsSettle
-import TcpLayer.Top.Calls.PreparedSteps
 import TcpLayer.Top.Calls.Pull
+import TcpLayer.Top.Calls.PutOffFirsts
 import TcpLayer.Top.Calls.PutOffOnly
 import TcpLayer.Top.Calls.Relation
 import TcpLayer.Top.Calls.UnblockedKept
-import TcpLayer.Top.Calls.WithTurn
 import TcpLayer.Top.Join.Learned
 
 /-! # The calls that put nothing off
@@ -54,7 +52,7 @@ variable (laws : TcpStorageLaws mem) (put : PutOffOnly mem t Q s)
 include laws put
 
 theorem arrive {below answer} (run : (tcpTakes mem).arrive s now below = ok (answer, s')) : PutOffOnly mem t Q s' :=
-  put.kept (arrive_kept laws run (.refl _))
+  put.kept (arrive_kept laws trivial run (Nat.zero_le _) (.refl _))
 
 theorem pull {report} (run : (tcpTakes mem).pull s now = ok (report, s')) : PutOffOnly mem t Q s' :=
   put.kept (pull_kept laws put.counted.choose_spec (.refl _) run)
@@ -69,11 +67,11 @@ theorem settle {at_ : Usize} {settled : Bool} (run : Tcp.settle mem s at_ = ok (
   put.kept (TcpLayerSettle.settle_kept laws run (.refl _))
 
 theorem prepare {offer} (run : (tcpTakes mem).LayerInst.prepare s now = ok (offer, s')) : PutOffOnly mem t Q s' :=
-  put.kept (prepare_kept laws put.counted.choose_spec run (.refl _))
+  put.kept (prepare_kept laws put.counted.choose_spec run (Nat.zero_le _) (.refl _))
 
 theorem emit {before : U64} {who network tos} (offers : Offers mem before who network tos s) {out out' : Slice U8}
     (run : (tcpTakes mem).LayerInst.emit s now out = ok (s', out')) : PutOffOnly mem t Q s' :=
-  emit_keeps (fun kept put => put.kept kept) laws (fun reset {_ _ _} => taken offers reset) put run
+  emit_keeps (scope := .any) (fun kept put => put.kept kept) trivial laws (fun reset {_ _ _} => taken offers reset) put run
 
 theorem waiting_for_v6 {hop : U128} (run : (tcpTakes mem).LayerInst.waiting_for_v6 s hop = ok s') :
     PutOffOnly mem t Q s' := put.kept (.of_waiting laws (.refl _) run)
@@ -82,7 +80,7 @@ theorem failed_v6 {hop : U128} (run : (tcpTakes mem).LayerInst.failed_v6 s now h
   put.kept (.of_failed laws (.refl _) run)
 
 theorem held_text_waits (run : Tcp.held_text_waits mem s now = ok s') : PutOffOnly mem t Q s' :=
-  put.kept (held_text_waits_kept laws run (.refl _))
+  put.kept (held_text_waits_kept laws run (Nat.zero_le _) (.refl _))
 
 /-- TCP put its first segments off, and then was told to go on. So nothing is put off. -/
 theorem run_timers {config : TcpProtoSpec.HostCalls.TcpHostConfig} {key : Std.Array U8 32#usize}
@@ -91,29 +89,20 @@ theorem run_timers {config : TcpProtoSpec.HostCalls.TcpHostConfig} {key : Std.Ar
     {Q' : Option Owed → fictionet_proto_tcp.segment.Network → U8 → Prop} : PutOffOnly mem t' Q' s' := by
   obtain ⟨_, _, _, letGo, putOff, told, kept⟩ := run_timers_kept laws run
   have free := rel.unblocked letGo
-  refine ((TcpEffect.put_off_firsts_ran mem (P := fun host =>
-    (∃ l h, TcpRel mem laws config key cookieKey deviceMtu host l h) ∧ RowsKept mem _ host ∧
-      PutOffOnly mem t (fun _ _ _ => True) host) putOff
-    ⟨⟨_, _, free⟩, .refl _, put.unblocked laws letGo⟩
-    (fun place ⟨⟨_, _, there⟩, rows, put⟩ =>
-      ⟨⟨_, _, free.with_turn there rows.count place⟩, rows.of_same_rows rfl, { put with plain := { put.plain with } }⟩)
-    (fun ⟨⟨_, _, rel⟩, rows, put⟩ offered deferred => ?_)
-    fun ⟨⟨_, _, rel⟩, rows, put⟩ offered => ⟨⟨_, _, (rel.prepare_steps offered).choose_spec.1⟩,
-      rows.of_prepare (laws := laws) offered, put.prepare laws offered⟩).2.2.unblocked laws told).kept kept
-  obtain ⟨_, ready, after, _⟩ := rel.prepare_deferred_steps offered deferred
-  have chosen := put.prepare laws offered
-  obtain ⟨_, _, inv, _⟩ := rel
+  refine ((((rel.unblocked letGo).put_off_firsts (P := PutOffOnly mem t (fun _ _ _ => True)) putOff
+    (put.unblocked laws letGo) (fun put => { put with plain := { put.plain with } }) (fun _ put => put.prepare laws)
+    fun before offered ready chosen deferred => ?_).2).unblocked laws told).kept kept
+  obtain ⟨_, _, inv, _⟩ := before
   obtain ⟨_, _, readyInv, _⟩ := ready
   obtain ⟨_, _, _, offers, -⟩ := prepare_offers inv.toRel readyInv.toRel chosen.plain offered
-  exact ⟨⟨_, _, after⟩, (rows.of_prepare (laws := laws) offered).of_deferred laws deferred,
-    chosen.deferred laws offers (fun _ => trivial) deferred⟩
+  exact chosen.deferred laws offers (fun _ => trivial) deferred
 
 /-- A refused segment is given up, or is put off where it has no route. A refused reset is always given up. -/
 theorem unsent {who network tos} (offers : Offers mem now who network tos s) {why}
     (holds : why = .Arguments ∨ why = .NoRoute → Machines.callTime now ≤ t → who = none → Q who network tos)
     (run : (tcpTakes mem).LayerInst.unsent s now why = ok s') :
     PutOffOnly mem t Q s' :=
-  (unsent_keeps (fun kept put => put.kept kept) laws (fun reset {_ _ _} => taken offers reset) put run).elim id
+  (unsent_keeps (scope := .any) (fun kept put => put.kept kept) trivial laws (fun reset {_ _ _} => taken offers reset) put run).elim id
     fun ⟨none_, row, put_⟩ =>
     TcpLayerLetGo.deferred_chosen_put_off laws put offers
       (fun past => holds none_ past (offers.of_row row)) put_
@@ -121,7 +110,7 @@ theorem unsent {who network tos} (offers : Offers mem now who network tos s) {wh
 /-- The table with a row written back. -/
 private theorem written {row row' : conn.Conn Bf Rn} {i : Usize} {back : Option (conn.Conn Bf Rn) → Rw} {untimed : Bool}
     (place : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back))
-    (kept : RowKept mem.coreconvertAsMutSelf_RunsSliceRunInst row' row) :
+    (kept : RowKept mem.coreconvertAsMutSelf_RunsSliceRunInst (callSeat .any s { s with clock := effNow s now }) row' row) :
     PutOffOnly mem t Q { s with text_untimed := untimed, clock := effNow s now, rows := back (some row') } :=
   put.kept ((HostKept.refl s).of_frame (.some laws place kept))
 
@@ -164,7 +153,7 @@ theorem call {config key cookieKey deviceMtu l h question answer}
     (run : (TcpLayerTopJoin.tcpHostApiWithSettleOn mem deviceMtu).call s now question = ok (answer, s'))
     (noEcn : ∀ call, question = .inl call → ¬ OffersEcn call.1) : PutOffOnly mem t Q s' := by
   obtain ⟨_, _, base, _⟩ := rel
-  exact put.kept (settle_call_kept base run noEcn)
+  exact put.kept (settle_call_kept base run noEcn fun _ _ _ => trivial)
 
 omit put in
 /-- What TCP put off, it put off no later than its clock. -/

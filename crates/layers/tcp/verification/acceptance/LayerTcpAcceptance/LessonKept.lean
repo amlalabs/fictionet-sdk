@@ -87,13 +87,13 @@ theorem lesson_keeps {Rel : HostRel M Bf Rn Rw Ow}
         LessonKept c s' l (h ++ [.below (.Upward (.Error proto e))])) :
     KeepsLog (tcpTakes mem) (tcpHostApiWithSettleOn mem c.deviceMtu.val) (formOf mem c) tcpReadingWithSettle Rel
       (LessonKept c) where
-  grows es xs kept := kept.append es xs
-  arrive {s s' l h now b a} es xs rel kept run := by
+  grows es xs _ _ _ kept := kept.append es xs
+  arrive {s s' l h now b a} es xs rel kept run _ _ _ := by
     by_cases error : ∃ proto e, b = .Upward (.Error proto e)
     · obtain ⟨proto, e, rfl⟩ := error
       simpa using (taught rel kept run).append es xs
     · exact (kept.of_same (quiet_arrive_keeps_lesson (fun proto e is => error ⟨proto, e, is⟩) run)).append _ _
-  offered {s s' l h now b} es rel kept run control := by
+  offered {s s' l h now b} es rel kept run control _ _ := by
     refine (kept.of_same (quiet_arrive_keeps_lesson ?_ run)).append _ _
     rintro proto e rfl
     obtain control | ⟨_, _, -, -, -, control⟩ := control <;> exact control
@@ -110,11 +110,12 @@ theorem lesson_keeps {Rel : HostRel M Bf Rn Rw Ow}
   pull rel kept run := kept.of_same (pull_keeps_lesson mem run)
   header {_ _ _ _ rq _} := nomatch rq
   wrap {_ _ _ _ _ rq _ _} := nomatch rq
+  returned {_ _ _ rq _ _ _} := nomatch rq
   want {_ _ _ _ _ rq} := nomatch rq
   prepare rel kept run := kept.of_same (prepare_keeps_lesson mem run)
-  emit _ _ _ _ kept run := kept.of_same (emit_keeps_lesson mem run)
-  unsent _ _ _ kept run := kept.of_same (unsent_keeps_lesson mem run)
-  deferred rel kept run := kept.of_same (deferred_keeps_lesson mem run)
+  emit es xs _ _ _ _ kept run _ _ := (kept.of_same (emit_keeps_lesson mem run)).append es xs
+  unsent es xs _ _ _ kept run _ _ := (kept.of_same (unsent_keeps_lesson mem run)).append es xs
+  deferred _ _ _ kept run := kept.of_same (deferred_keeps_lesson mem run)
   unblocked rel kept run := kept.of_same (unblocked_keeps_lesson mem run)
   release kept run := by
     obtain rfl := Library.ok_inj ((release_eq mem _ _ _).symm.trans run)

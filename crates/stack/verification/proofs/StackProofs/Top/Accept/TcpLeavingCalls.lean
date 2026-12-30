@@ -173,12 +173,14 @@ theorem _root_.StackGlue.Poll.PublicReached.leaving_kept (reached : PublicReache
     TcpLeavingKept p.tcp after.sockets.tcp := by
   have entries := p.storage.tcpEntries
   have laws := p.storage.tcpLayer
-  have moved {reads : U64} (moved : TcpTablePolled p.tcp p.udp reads before.sockets.tcp after.sockets) :
-      TcpLeavingKept p.tcp after.sockets.tcp :=
+  have moved {reads : U64} {start : p.TcpTable} (moved : TcpTablePolled p.tcp p.udp reads start after.sockets)
+      (kept : TcpLeavingKept p.tcp start) : TcpLeavingKept p.tcp after.sockets.tcp :=
     moved.leaving_kept entries laws (reached.tcpTableKept table call).seated
       (fun off _ _ slot => TcpTop.reports_none later.tcp.1 off slot) kept
   cases up : setsTcpClock (shownBy call) with
-  | true => exact moved (reached.tcp_polled call up).choose_spec
+  | true =>
+    obtain ⟨_, _, polled⟩ := reached.tcp_polled call up
+    exact moved polled { kept with }
   | false =>
     have marks := (StackAcceptJoin.tcpTable_kept call up).marks
     have on {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64)
@@ -188,14 +190,14 @@ theorem _root_.StackGlue.Poll.PublicReached.leaving_kept (reached : PublicReache
       kept.call table.seated table.ready.entries minted entries same marks frame
     cases call with
     | poll | pollIngressSingle | pollEgress => cases up
-    | applyRoutes _ _ waits ran => exact moved (sync_sockets_polled (StackEffect.apply_routes_ran waits ran).2)
-    | setAnyIp _ _ _ ran => exact moved (sync_sockets_polled (StackEffect.set_any_ip_ran ran).2.2)
+    | applyRoutes _ _ waits ran => exact moved (sync_sockets_polled 0#u64 (StackEffect.apply_routes_ran waits ran).2) kept
+    | setAnyIp _ _ _ ran => exact moved (sync_sockets_polled 0#u64 (StackEffect.set_any_ip_ran ran).2.2) kept
     | setIpAddrs _ answer _ _ ran =>
       obtain rfl : answer = false := up
       obtain ⟨_, -, ⟨-, -, rfl⟩ | ⟨no, -⟩⟩ := StackEffect.set_ip_addrs_ran ran
       · exact kept
       · cases no
-    | learnNeighbour4 _ _ _ _ ran => exact moved (unblocked_polled (interface_learn_neighbour4_told ran))
+    | learnNeighbour4 _ _ _ _ ran => exact moved (unblocked_polled 0#u64 (interface_learn_neighbour4_told ran)) kept
     | addTcp _ _ ran => exact kept.add_tcp entries ran
     | removeTcp _ _ _ _ ran => exact kept.remove_tcp ran
     | releaseTcp _ _ _ _ ran => exact kept.release_tcp ran

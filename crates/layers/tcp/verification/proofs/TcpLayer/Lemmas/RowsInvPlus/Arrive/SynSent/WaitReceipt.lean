@@ -61,7 +61,7 @@ private theorem other_of_take_syn_sent {net : fictionet_proto_tcp.segment.Networ
     simp only [TcpLayerFlow.OneConnection, TcpLayerFindFor.Answers, SlotSome, count, reads]
     exact ⟨one, selected⟩
   cases segmentRoute_of_take laws take with
-  | @general host final _ _ _ _ start named took rows =>
+  | @general host final _ _ _ _ start _ named took rows =>
     obtain ⟨one, onSlot⟩ := onHost start
     have lookup := named decoded slot row decode one onSlot matched
     cases looked_to_run mem took with

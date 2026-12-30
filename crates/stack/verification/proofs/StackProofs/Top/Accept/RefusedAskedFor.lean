@@ -49,6 +49,9 @@ theorem refused_asked_for (reached : PublicReached p before m) {call : PublicCal
     obtain ⟨frames', trace', took⟩ := saw.device
     obtain ⟨plain, _, list, rxOrder'⟩ := trace'.entries 0#usize
     obtain ⟨rfl, -⟩ := plain.unique trace
+    obtain ⟨_, _, -, polled, -⟩ := poll_before_egress_tcp_polled p.storage.tcpLayer.rows p.storage.tcpEntries
+      start.lower.maxTime start.lower.timeRead prepared'
+    have held := (polled.numbers p.storage.tcpLayer).holders
     have point : LoopPoint p.recording (PublicProfile.withEntries before []) m.recording step.read _ next :=
       ⟨synced, ⟨_, _, { saw with
         device := fun frame here => by
@@ -56,8 +59,7 @@ theorem refused_asked_for (reached : PublicReached p before m) {call : PublicCal
           obtain ⟨_, inside, same⟩ := List.mem_map.mp here
           cases same; exact given frame inside
         quiet := saw.quiet.tells fun _ => trivial }⟩,
-        ((poll_before_egress_tcp_polled p.storage.tcpLayer.rows p.storage.tcpEntries start.lower.maxTime
-          start.lower.timeRead prepared').1.numbers p.storage.tcpLayer).holders⟩
+        ⟨held.back, held.forth, held.count⟩⟩
     have done := point.loop (fun ask here => ?_) (by
       obtain ⟨kept, selected, _⟩ := pollBeforeEgress_medium_and_isIp prepared
       exact selected.trans (congrArg _ kept.symm)) loop
@@ -69,11 +71,12 @@ theorem refused_asked_for (reached : PublicReached p before m) {call : PublicCal
       (start := PublicProfile.withEntries before []) (out := PublicProfile.withEntries after entries)).1 order
     obtain ⟨_, next, _, _, saw, ⟨synced, _⟩, _⟩ :=
       public_standalone_egress_entered (public_poll_step_laws p.recording) start run
+    have held := ((start.egress_entered_polled run).1.numbers p.storage.tcpLayer).holders
     have point : LoopPoint p.recording (PublicProfile.withEntries before []) m.recording step.read entry next :=
       ⟨synced, ⟨_, _, { saw with
         device := fun frame here => by rw [saw.device.1] at here; cases here
         quiet := saw.quiet.tells fun _ => trivial }⟩,
-        ((start.egress_entered_polled run).1.numbers p.storage.tcpLayer).holders⟩
+        ⟨held.back, held.forth, held.count⟩⟩
     have done := point.loop (fun ask here => by rw [run.device] at here; cases here)
       (public_is_ip_medium run.medium) run.loop
     have last := congrArg (·.dev) run.final

@@ -23,17 +23,17 @@ set_option autoImplicit false
 
 namespace TcpLayerNoHangs
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {s₁ : Tcp M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {scope : Scope} {s₁ : Tcp M Bf Rn Rw Ow}
 
 theorem queue_owed_kept (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow} {o : Owed}
     {r : Bool × Tcp M Bf Rn Rw Ow}
-    (h : Tcp.queue_owed mem s o = ok r) (sends : PlainHost mem s₁ → PlainSend o.tos o.hop_limit) (hq : HostKept mem s₁ s) :
-    HostKept mem s₁ r.2 := by
+    (h : Tcp.queue_owed mem s o = ok r) (sends : PlainHost mem s₁ → PlainSend o.tos o.hop_limit) (hq : HostKept mem scope s₁ s) :
+    HostKept mem scope s₁ r.2 := by
   obtain ⟨places, _, read, again, back⟩ := laws.owed s.owed
   cases (TcpEffect.queue_owed_effect mem s o r).mp h with
   | full asMut _ =>
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (again.symm.trans asMut)
-    refine ⟨hq.table, (owedPlaces_back laws asMut rfl rfl).trans hq.owed, hq.time, fun on =>
+    refine ⟨hq.table, { hq.choice with }, (owedPlaces_back laws asMut rfl rfl).trans hq.owed, hq.time, fun on =>
       ⟨(hq.reset on).1, fun owed first => ?_⟩, fun was => ⟨(hq.plain was).rows, fun reset ⟨_, left, owes⟩ => ?_⟩⟩
     · obtain ⟨some_, _, read', at_⟩ := (hq.reset on).2 owed first
       obtain rfl := Library.ok_inj (read.symm.trans read')
@@ -50,7 +50,7 @@ theorem queue_owed_kept (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow} {o :
       simp at write
     obtain ⟨_, again', rfl⟩ := Library.ok_of_spec (Slice.update_spec places slot o inside)
     obtain rfl := Library.ok_inj (again'.symm.trans write)
-    refine ⟨hq.table, (owedPlaces_back laws asMut length rfl).trans hq.owed, hq.time,
+    refine ⟨hq.table, { hq.choice with }, (owedPlaces_back laws asMut length rfl).trans hq.owed, hq.time,
       fun on => ⟨(hq.reset on).1, fun owed first => ?_⟩, fun was =>
         ⟨(hq.plain was).rows, fun reset ⟨_, left, k, lt, held⟩ => ?_⟩⟩
     · obtain ⟨some_, _, read', at_⟩ := (hq.reset on).2 owed first
@@ -88,8 +88,8 @@ theorem owe_with_ts_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} 
     {reply : arrive.Reply}
     {tos : U8} {hop : Option U8} {tsP : Bool} {tsV tsE : U32}
     (h : Tcp.owe_with_ts mem s ends reply tos hop tsP tsV tsE = ok s') (sends : PlainHost mem s₁ → PlainSend tos hop)
-    (hq : HostKept mem s₁ s) :
-    HostKept mem s₁ s' := by
+    (hq : HostKept mem scope s₁ s) :
+    HostKept mem scope s₁ s' := by
   rcases (TcpEffect.owe_with_ts_effect mem s ends reply tos hop tsP tsV tsE s').mp h with
     _ | _ | ⟨_, q⟩ | ⟨_, q⟩
   · exact hq
@@ -98,22 +98,29 @@ theorem owe_with_ts_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} 
   · exact queue_owed_kept laws ((TcpEffect.queue_owed_effect mem _ _ _).mpr q) sends (hq.of_frame (.refl _))
 
 theorem flush_row_reset_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize}
-    (h : Tcp.flush_row_reset mem s at_ = ok s') (hq : HostKept mem s₁ s) : HostKept mem s₁ s' := by
+    (h : Tcp.flush_row_reset mem s at_ = ok s') (hq : HostKept mem scope s₁ s) : HostKept mem scope s₁ s' := by
   cases (TcpLayerFlushRowReset.flush_row_reset_effect mem s at_ s').mp h with
   | vacant slot => exact hq.of_frame (.none laws slot)
   | quiet slot _ => exact hq.of_frame (.some laws slot (.same rfl rfl rfl))
   | owed slot owedReset owe =>
     exact owe_with_ts_kept laws owe (fun was => by simpa only [owedReset, PlainReset] using ((hq.plain was).slot laws slot).reset)
-      (hq.of_frame (.some laws slot ⟨rfl, .same rfl rfl, fun plain => { plain with reset := .none_ }, rfl⟩))
+      (hq.of_frame (.some laws slot ⟨rfl, .same rfl rfl, fun plain => { plain with reset := .none_ }, rfl, .same rfl⟩))
 
 theorem flush_resets_first_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize} {ends : conn.Ends}
-    (h : Tcp.flush_resets_first mem s at_ ends = ok s') (hq : HostKept mem s₁ s) : HostKept mem s₁ s' :=
-  TcpEffect.flush_resets_first_induct (P := HostKept mem s₁) h (flush_row_reset_kept laws) hq
+    (h : Tcp.flush_resets_first mem s at_ ends = ok s') (hq : HostKept mem scope s₁ s) : HostKept mem scope s₁ s' :=
+  TcpEffect.flush_resets_first_induct (P := HostKept mem scope s₁) h (flush_row_reset_kept laws) hq
 
 theorem step_clock_kept {s s' : Tcp M Bf Rn Rw Ow} {now t : U64}
-    (h : Tcp.step_clock mem s now = ok (t, s')) (hq : HostKept mem s₁ s) : HostKept mem s₁ s' := by
+    (h : Tcp.step_clock mem s now = ok (t, s')) (hq : HostKept mem scope s₁ s) : HostKept mem scope s₁ s' := by
   rw [TcpLayerStepClock.step_clock_eq, TcpLayerStepClock.stepped_eq] at h
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj h
   exact hq.of_frame (.refl _)
+
+/-- The time that `step_clock` answers is no earlier than one before `effNow`, and is the clock. -/
+theorem step_clock_within {s s' : Tcp M Bf Rn Rw Ow} {now eff : U64}
+    (h : Tcp.step_clock mem s now = ok (eff, s')) (from_ : scope.start ≤ (TcpLayerStepClock.effNow s now).val) :
+    scope.start ≤ eff.val ∧ eff.val ≤ s'.clock.val := by
+  obtain ⟨rfl, rfl⟩ := TcpLayerStepClock.step_clock_ok mem h
+  exact ⟨from_, le_rfl⟩
 
 end TcpLayerNoHangs

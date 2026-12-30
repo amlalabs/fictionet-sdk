@@ -61,7 +61,7 @@ theorem rows_stand {rows : List (PublicStepRow p)} (models : PublicStepRows p ro
       row.before.Follows during row.after := by
   induction models with
   | done => exact fun _ no => nomatch no
-  | step follows made stands _ _ _ ih =>
+  | step follows made stands _ _ _ _ ih =>
     intro row inside
     rcases List.mem_cons.mp inside with rfl | later
     · exact ⟨stands, _, _, by rw [← List.append_assoc]; exact List.prefix_append .., follows, made⟩

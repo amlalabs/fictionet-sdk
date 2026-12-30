@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Conn.DialStays
 import TcpLayer.Effect.Seq.Max64
 
 /-! # What a step keeps of who holds a row
@@ -9,8 +10,8 @@ SYN in LISTEN. `Keeps next row` says that a step keeps the first, except that a 
 the row ends its wait for an IPv6 address, never undoes the second, leaves a CLOSED row
 CLOSED, with nothing unread if it had nothing unread, leaves nothing to send on a row in LISTEN
 (`ListenEmpty`), moves neither RCV.NXT nor the right edge of the receive window back once the row is past
-the handshake (`Synchronized`), unless it closes the row, and does not move the start of the receive ring up: only a
-RECEIVE does. -/
+the handshake (`Synchronized`), unless it closes the row, does not move the start of the receive ring up: only a
+RECEIVE does, and leaves a dial the number it has (`DialStays`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 
@@ -88,13 +89,14 @@ theorem received_widened {row : conn.Conn B E} {candidate edge : U64}
   ⟨rfl, le_refl _, (Nat.le_max_left _ _).trans_eq (max64_val run).symm⟩
 
 /-- The fields `Keeps` reads: `waiter`, the state, the FIN, the lengths of the receive and send rings, the receive
-side, and the start of the receive ring. -/
-abbrev Holder : Type := (Nat × U128 × Bool) × conn.State × conn.Fin × Usize × Usize × Received × Usize
+side, the start of the receive ring, and the numbering. -/
+abbrev Holder : Type :=
+  (Nat × U128 × Bool) × conn.State × conn.Fin × Usize × Usize × Received × Usize × Numbering
 
 /-- What `Keeps` reads of a row. -/
 def holder (row : conn.Conn B E) : Holder :=
   (waiter row, row.incarnation.state, row.incarnation.send.fin, row.recv_buffer.len, row.send_buffer.len,
-    received row, row.recv_buffer.start)
+    received row, row.recv_buffer.start, numbering row)
 
 /-- `next` is held as `row` is, its send side is over if it was over on `row`, and it is CLOSED
 if `row` was, with nothing unread if `row` had nothing unread. In LISTEN it has nothing to send if
@@ -114,16 +116,17 @@ structure HolderKept (next row : Holder) : Prop where
   forward : Synchronized row.2.1 →
     next.2.1 = .Closed ∨ Synchronized next.2.1 ∧ row.2.2.2.2.2.1 ≤ next.2.2.2.2.2.1
   /-- The start of the receive ring stays, or the ring was cleared. -/
-  front : next.2.2.2.2.2.2.val ≤ row.2.2.2.2.2.2.val
+  front : next.2.2.2.2.2.2.1.val ≤ row.2.2.2.2.2.2.1.val
   /-- A connection past the handshake keeps its wait until it closes. -/
   active_waits : Synchronized row.2.1 → next.2.1 ≠ .Closed → next.1.2.1 = row.1.2.1
+  dial : DialStays (next.2.1, next.2.2.2.2.2.2.2) (row.2.1, row.2.2.2.2.2.2.2)
 
 /-- A step from `row` to `next` keeps who holds the row, and opens no send side. -/
 abbrev Keeps (next row : conn.Conn B E) : Prop := HolderKept (holder next) (holder row)
 
 theorem HolderKept.refl (row : Holder) : HolderKept row row :=
   ⟨rfl, rfl, .inr rfl, id, id, fun _ => id, id,
-    fun past => .inr ⟨past, le_refl _⟩, le_rfl, fun _ _ => rfl⟩
+    fun past => .inr ⟨past, le_refl _⟩, le_rfl, fun _ _ => rfl, .refl _⟩
 
 theorem HolderKept.trans {last mid row : Holder} (late : HolderKept last mid) (early : HolderKept mid row) :
     HolderKept last row :=
@@ -140,7 +143,8 @@ theorem HolderKept.trans {last mid row : Holder} (late : HolderKept last mid) (e
     active_waits := fun active live =>
       have midLive : mid.2.1 ≠ .Closed := fun gone => live (late.closed gone)
       have midActive := ((early.forward active).resolve_left midLive).1
-      (late.active_waits midActive live).trans (early.active_waits active midLive) }
+      (late.active_waits midActive live).trans (early.active_waits active midLive)
+    dial := late.dial.trans early.dial }
 
 /-- A row that still waits after the step waited for the same address before it. -/
 theorem HolderKept.same_wait {next row : Holder} (kept : HolderKept next row) (waiting : next.1.2.1 ≠ 0#u128) :
@@ -161,10 +165,11 @@ theorem Keeps.of_state {next row : conn.Conn B E} (waiter : waiter next = waiter
     (drained : row.recv_buffer.len = 0#usize → next.recv_buffer.len = 0#usize)
     (sent : row.incarnation.state = .Listen → row.send_buffer.len = 0#usize → next.send_buffer.len = 0#usize)
     (forward : received row ≤ received next)
-    (front : next.recv_buffer.start.val ≤ row.recv_buffer.start.val := by keeps_front) : Keeps next row :=
+    (front : next.recv_buffer.start.val ≤ row.recv_buffer.start.val := by keeps_front)
+    (dial : DialStays (dialOf next) (dialOf row) := by keeps_dial) : Keeps next row :=
   ⟨congrArg (·.1) waiter, congrArg (·.2.2) waiter, .inr (congrArg (·.2.1) waiter), shut, state.trans, fun _ => drained,
     fun empty now => sent (state.symm.trans now) (empty (state.symm.trans now)),
-    fun past => .inr ⟨state.symm.subst (motive := Synchronized) past, forward⟩, front, fun _ _ => congrArg (·.2.1) waiter⟩
+    fun past => .inr ⟨state.symm.subst (motive := Synchronized) past, forward⟩, front, fun _ _ => congrArg (·.2.1) waiter, dial⟩
 
 /-- A step that keeps the state and the FIN. -/
 theorem Keeps.of_same {next row : conn.Conn B E} (waiter : waiter next = waiter row)
@@ -173,8 +178,9 @@ theorem Keeps.of_same {next row : conn.Conn B E} (waiter : waiter next = waiter 
     (drained : row.recv_buffer.len = 0#usize → next.recv_buffer.len = 0#usize)
     (sent : row.incarnation.state = .Listen → row.send_buffer.len = 0#usize → next.send_buffer.len = 0#usize)
     (forward : received row ≤ received next)
-    (front : next.recv_buffer.start.val ≤ row.recv_buffer.start.val := by keeps_front) : Keeps next row :=
-  .of_state waiter state (by unfold SendShut; rw [state, fin]; exact id) drained sent forward front
+    (front : next.recv_buffer.start.val ≤ row.recv_buffer.start.val := by keeps_front)
+    (dial : DialStays (dialOf next) (dialOf row) := by keeps_dial) : Keeps next row :=
+  .of_state waiter state (by unfold SendShut; rw [state, fin]; exact id) drained sent forward front dial
 
 /-- A step that leaves an open row open. -/
 theorem Keeps.of_open {next row : conn.Conn B E} (waiter : waiter next = waiter row)
@@ -182,26 +188,30 @@ theorem Keeps.of_open {next row : conn.Conn B E} (waiter : waiter next = waiter 
     (shut : SendShut row → SendShut next) (listening : ListenEmpty row → ListenEmpty next)
     (forward : Synchronized row.incarnation.state →
       Synchronized next.incarnation.state ∧ received row ≤ received next)
-    (front : next.recv_buffer.start.val ≤ row.recv_buffer.start.val := by keeps_front) : Keeps next row :=
+    (front : next.recv_buffer.start.val ≤ row.recv_buffer.start.val := by keeps_front)
+    (dial : DialStays (dialOf next) (dialOf row) := by keeps_dial) : Keeps next row :=
   ⟨congrArg (·.1) waiter, congrArg (·.2.2) waiter, .inr (congrArg (·.2.1) waiter), shut, fun closed => (live closed).elim,
-    fun closed => (live closed).elim, listening, .inr ∘ forward, front, fun _ _ => congrArg (·.2.1) waiter⟩
+    fun closed => (live closed).elim, listening, .inr ∘ forward, front, fun _ _ => congrArg (·.2.1) waiter, dial⟩
 
 /-- A step from a row before the handshake is over, whose send side is not over. -/
 theorem Keeps.of_unshut {next row : conn.Conn B E} (waiter : waiter next = waiter row)
     (opened : next.incarnation.state ≠ .Closed) (begins : ¬ SendShut row)
     (early : ¬ Synchronized row.incarnation.state) (listening : ListenEmpty next)
-    (front : next.recv_buffer.start.val ≤ row.recv_buffer.start.val := by keeps_front) : Keeps next row :=
+    (front : next.recv_buffer.start.val ≤ row.recv_buffer.start.val := by keeps_front)
+    (dial : DialStays (dialOf next) (dialOf row) := by keeps_dial) : Keeps next row :=
   .of_open waiter (fun closed => begins (.inl closed)) opened (fun over => (begins over).elim) (fun _ => listening)
-    (fun past => (early past).elim) front
+    (fun past => (early past).elim) front dial
 
 /-- A step that closes the row: the wait of its connection ends. -/
 theorem Keeps.of_closed {next row : conn.Conn B E}
     (generation : next.generation.val = row.generation.val) (orphaned : next.orphaned = row.orphaned)
     (closed : next.incarnation.state = .Closed) (gone : next.incarnation.wait_v6 = 0#u128)
     (drained : row.recv_buffer.len = 0#usize → next.recv_buffer.len = 0#usize)
-    (front : next.recv_buffer.start.val ≤ row.recv_buffer.start.val := by keeps_front) : Keeps next row :=
+    (front : next.recv_buffer.start.val ≤ row.recv_buffer.start.val := by keeps_front)
+    (dial : DialStays (dialOf next) (dialOf row) := by keeps_dial) : Keeps next row :=
   ⟨generation, orphaned, .inl gone, fun _ => .inl closed,
-    fun _ => closed, fun _ => drained, fun _ now => (nomatch closed.symm.trans now), fun _ => .inl closed, front, fun _ live => (live closed).elim⟩
+    fun _ => closed, fun _ => drained, fun _ now => (nomatch closed.symm.trans now), fun _ => .inl closed, front,
+    fun _ live => (live closed).elim, dial⟩
 
 /-- A step of a row that is not CLOSED to a state past LISTEN, with its FIN. -/
 theorem Keeps.of_live {next row : conn.Conn B E} (waiter : waiter next = waiter row)
@@ -210,21 +220,23 @@ theorem Keeps.of_live {next row : conn.Conn B E} (waiter : waiter next = waiter 
     (fin : next.incarnation.send.fin = row.incarnation.send.fin)
     (forward : Synchronized row.incarnation.state →
       Synchronized next.incarnation.state ∧ received row ≤ received next)
-    (front : next.recv_buffer.start.val ≤ row.recv_buffer.start.val := by keeps_front) : Keeps next row :=
+    (front : next.recv_buffer.start.val ≤ row.recv_buffer.start.val := by keeps_front)
+    (dial : DialStays (dialOf next) (dialOf row) := by keeps_dial) : Keeps next row :=
   .of_open waiter live opened
     (fun over => .inr ⟨past, fun none => ((over.resolve_left live).2 (fin.symm.trans none))⟩)
-    (fun _ listening => (past listening).elim) forward front
+    (fun _ listening => (past listening).elim) forward front dial
 
 /-- A step of an opening connection that keeps its state and its FIN, wherever its receive side starts. -/
 theorem Keeps.of_opening {next row : conn.Conn B E} (waiter : waiter next = waiter row)
     (state : next.incarnation.state = row.incarnation.state)
     (fin : next.incarnation.send.fin = row.incarnation.send.fin)
     (opening : row.incarnation.state = .SynSent ∨ row.incarnation.state = .SynReceived)
-    (front : next.recv_buffer.start.val ≤ row.recv_buffer.start.val := by keeps_front) : Keeps next row := by
+    (front : next.recv_buffer.start.val ≤ row.recv_buffer.start.val := by keeps_front)
+    (dial : DialStays (dialOf next) (dialOf row) := by keeps_dial) : Keeps next row := by
   have live : row.incarnation.state ≠ .Closed ∧ row.incarnation.state ≠ .Listen := by
     rcases opening with now | now <;> rw [now] <;> exact ⟨nofun, nofun⟩
   exact .of_live waiter live.1 (state ▸ live.1) (state ▸ live.2) fin
-    (fun past => (opening.elim past.2.2.1 past.2.2.2).elim) front
+    (fun past => (opening.elim past.2.2.1 past.2.2.2).elim) front dial
 
 /-- Text for a row that was not CLOSED: what the receive buffer of `next` holds is free. -/
 theorem Keeps.of_text {next mid row : conn.Conn B E} (live : row.incarnation.state ≠ .Closed)
@@ -232,7 +244,8 @@ theorem Keeps.of_text {next mid row : conn.Conn B E} (live : row.incarnation.sta
     (state : next.incarnation.state = mid.incarnation.state)
     (fin : next.incarnation.send.fin = mid.incarnation.send.fin)
     (sent : next.send_buffer.len = mid.send_buffer.len) (forward : received mid ≤ received next)
-    (front : next.recv_buffer.start.val ≤ mid.recv_buffer.start.val := by keeps_front) : Keeps next row where
+    (front : next.recv_buffer.start.val ≤ mid.recv_buffer.start.val := by keeps_front)
+    (dial : DialStays (dialOf next) (dialOf mid) := by keeps_dial) : Keeps next row where
   generation := (congrArg (·.1) same).trans kept.generation
   orphaned := (congrArg (·.2.2) same).trans kept.orphaned
   active_waits active still :=
@@ -250,6 +263,7 @@ theorem Keeps.of_text {next mid row : conn.Conn B E} (live : row.incarnation.sta
   forward past := (kept.forward past).imp state.trans
     (.imp (state.symm.subst (motive := Synchronized)) (le_trans · forward))
   front := front.trans kept.front
+  dial := dial.trans kept.dial
 
 /-- The receive side is where it was, or RCV.NXT moved over the text just added to it. -/
 macro "receive_moved" : tactic =>

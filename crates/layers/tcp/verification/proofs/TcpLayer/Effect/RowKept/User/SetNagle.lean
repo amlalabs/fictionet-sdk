@@ -21,11 +21,12 @@ theorem «fictionet_layer_tcp.user.Conn.set_nagle»
     {coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8)}
     {coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice assemble.Run)}
     {coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice assemble.Run)}
+    {seat : Seat}
     {self : conn.Conn B E}
     {enabled : Bool}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.user.Conn.set_nagle coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self enabled = ok r) :
-    RowKept coreconvertAsMutESliceRunInst r self := by
+    RowKept coreconvertAsMutESliceRunInst seat r self := by
   kept_read _root_.TcpEffect.set_nagle_eq
 
 end TcpRowKept

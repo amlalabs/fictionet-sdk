@@ -887,7 +887,7 @@ theorem too_large_chosen_row_readback
   rw [selected] at run
   simp only [read, bind_ok, uncurry_apply_pair] at run
   obtain ⟨checked, mtu, run⟩ := Library.bind_ok_inv run
-  refine ⟨checked, mtu, (TcpRowKept.limit_segment_kept mtu).storage, ?_⟩
+  refine ⟨checked, mtu, (TcpRowKept.limit_segment_kept (seat := default) mtu).storage, ?_⟩
   simpa only [selected] using run
 
 /-- The existing canonical established guard forces the matched native

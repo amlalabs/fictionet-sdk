@@ -40,13 +40,13 @@ private theorem log_at {cfg : EndpointConfig} {tl : List (Tagged Message)} {zs :
   obtain ⟨k, place⟩ := List.mem_iff_getElem?.mp (incAt_mem _ _ _ inc)
   exact ⟨k, c, place, own_of_incAt (by rw [← record.ownEvents, List.getElem?_map, at_]; rfl) inc, tag⟩
 
-/-- A connection log on the record of an active OPEN that starts afresh after another has no segment and no OPEN. -/
-theorem quiet_of_restart (reads : HostReads cfgOf secret tolPpm tcpEndpointConfig log cs cookies)
-    (openFirst : OpenFirst (subLog nm log)) (clean : AllListenStartClean (cs nm))
+/-- A later connection log on the record of an active OPEN that takes over no segment has none, and no OPEN. -/
+theorem quiet_of_carried (reads : HostReads cfgOf secret tolPpm tcpEndpointConfig log cs cookies)
+    (openFirst : OpenFirst (subLog nm log))
     {pair : Option (Lookup.Pair Address)} {t : Nat} {here : Address} {port : UInt16} {remote : Lookup.Socket Address}
     {b : Bool} {route : Option (List Nat)}
     (opened : ⟨pair, some (.active port remote), .entry (.user t (.openActive (some here) b route))⟩ ∈ subLog nm log)
-    {k : Nat} {c : Inc Message} (place : (cs nm)[k + 1]? = some c) (start : c.start = .fresh ∨ c.start = .listen) :
+    {k : Nat} {c : Inc Message} (place : (cs nm)[k + 1]? = some c) (carried : NoSegments (proj (entries c.carried))) :
     NoSegments c.proto ∧ (entries c.log).any Entry.openCall = false := by
   have inside := mem_names_of_conn_mem (mem_subLog opened)
   have record := reads.1 nm inside
@@ -65,10 +65,20 @@ theorem quiet_of_restart (reads : HostReads cfgOf secret tolPpm tcpEndpointConfi
       exact no_openActive_in_later record openFirst passiveFirst at_ rfl
         (activeNoPassiveIcmp_of_hostReads reads inside openFirst _ _ _ _ _ at_ rfl) _ c place (Nat.le_add_left 1 k) _ _ _ _ inLog
     | _ => cases opens
-  have none_ := noSegments_of_unopened reads inside (List.mem_of_getElem? place)
-    (by rw [carried_proj_nil record clean place start]; exact fun _ no => nomatch no) unopened c.own.length
+  have none_ := noSegments_of_unopened reads inside (List.mem_of_getElem? place) carried unopened c.own.length
   rw [List.take_length] at none_
   exact ⟨none_, unopened⟩
+
+/-- A connection log on the record of an active OPEN that starts afresh after another has no segment and no OPEN. -/
+theorem quiet_of_restart (reads : HostReads cfgOf secret tolPpm tcpEndpointConfig log cs cookies)
+    (openFirst : OpenFirst (subLog nm log)) (clean : AllListenStartClean (cs nm))
+    {pair : Option (Lookup.Pair Address)} {t : Nat} {here : Address} {port : UInt16} {remote : Lookup.Socket Address}
+    {b : Bool} {route : Option (List Nat)}
+    (opened : ⟨pair, some (.active port remote), .entry (.user t (.openActive (some here) b route))⟩ ∈ subLog nm log)
+    {k : Nat} {c : Inc Message} (place : (cs nm)[k + 1]? = some c) (start : c.start = .fresh ∨ c.start = .listen) :
+    NoSegments c.proto ∧ (entries c.log).any Entry.openCall = false :=
+  quiet_of_carried reads openFirst opened place (by
+    rw [carried_proj_nil (reads.1 nm (mem_names_of_conn_mem (mem_subLog opened))) clean place start]; exact fun _ no => nomatch no)
 
 /-- A connection log on the record of an active OPEN is between the two sockets of the OPEN, or it has no segment and
 no OPEN. -/

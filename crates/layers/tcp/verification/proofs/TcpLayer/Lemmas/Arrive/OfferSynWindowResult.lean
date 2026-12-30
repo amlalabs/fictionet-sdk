@@ -17,6 +17,7 @@ import TcpLayer.Effect.Seq.Lt32
 import TcpLayer.Effect.Seq.Wire
 import TcpLayer.Effect.Conn.ReceiveWindow
 import TcpLayer.Effect.Conn.ClearLimitedTransmit
+import TcpLayer.Effect.Conn.DialStays
 import TcpLayer.Effect.Conn.EnterTimeWait
 import TcpLayer.Effect.Conn.SetRetransmit
 import TcpLayer.Effect.Arrive.CrossingSynAck
@@ -285,7 +286,8 @@ abbrev ackReceiveStorageAt {B E : Type} (full : Bool) (row : conn.Conn B E)
     (p : Bool × U64 × conn.Probe × conn.Answered) :=
   (row.incarnation.recv_cold.early_fin, row.recv_buffer, row.early,
     (row.incarnation.retrans.first_handoff, row.incarnation.send_cold.first_syn_ack,
-      row.incarnation.agreed.stamps, row.incarnation.send_cold.ts_bytes_at, row.now),
+      row.incarnation.agreed.stamps, row.incarnation.send_cold.ts_bytes_at, row.now,
+      TcpEffect.numbering row),
     row.incarnation.send_cold.timer_resent,
     row.incarnation.send.fin, row.incarnation.send.max,
     bif full then 0#u64 else row.incarnation.send_cold.largest_flight_segment, p)
@@ -307,10 +309,11 @@ theorem AckKeptButProbe.trans {B E : Type} {full : Bool} {x y d : conn.Conn B E}
     (first : AckKeptButProbe full x y) (second : AckKeptButProbe full y d) :
     AckKeptButProbe full x d := by
   simp only [AckKeptButProbe, ackReceiveStorage, ackReceiveStorageAt, Prod.mk.injEq] at first second ⊢
-  obtain ⟨e1, e2, e3, ⟨e4, e5, e10, e11, e12⟩, e6, e7, e8, e9, -⟩ := first
-  obtain ⟨f1, f2, f3, ⟨f4, f5, f10, f11, f12⟩, f6, f7, f8, f9, -⟩ := second
+  obtain ⟨e1, e2, e3, ⟨e4, e5, e10, e11, e12, e13, e14, e15, e16, e17⟩, e6, e7, e8, e9, -⟩ := first
+  obtain ⟨f1, f2, f3, ⟨f4, f5, f10, f11, f12, f13, f14, f15, f16, f17⟩, f6, f7, f8, f9, -⟩ := second
   exact ⟨f1.trans e1, f2.trans e2, f3.trans e3,
-    ⟨f4.trans e4, f5.trans e5, f10.trans e10, f11.trans e11, f12.trans e12⟩, f6.trans e6,
+    ⟨f4.trans e4, f5.trans e5, f10.trans e10, f11.trans e11, f12.trans e12, f13.trans e13, f14.trans e14, f15.trans e15,
+      f16.trans e16, f17.trans e17⟩, f6.trans e6,
     f7.trans e7, f8.trans e8, f9.trans e9, trivial⟩
 
 theorem AckKeptButProbe.trans_eq {B E : Type} {full : Bool} {x y d : conn.Conn B E}
@@ -323,7 +326,7 @@ structure AckStorageReadback (B E : Type) where
   state : conn.State
   send : conn.Sending
   receiveStorage : U64 × ring.Ring B × assemble.Runs E ×
-    (conn.FirstHandoff × conn.FirstSynAck × conn.Stamps × U64 × U64) × assemble.Run × conn.Fin × U64 × U64 ×
+    (conn.FirstHandoff × conn.FirstSynAck × conn.Stamps × U64 × U64 × TcpEffect.Numbering) × assemble.Run × conn.Fin × U64 × U64 ×
     (Bool × U64 × conn.Probe × conn.Answered)
   sendBuffer : ring.Ring B
   flight : flight.Flight E

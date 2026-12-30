@@ -410,7 +410,7 @@ theorem OpenResolutionRelOf.failed
   refine ⟨next, names, run, told, kept, named.of_quiet lasting base.kept kept.kept kept.only_logged (by simp [tookAbove])
     (rows.mono fun _ _ _ same => same.1.toHeldAs) (named.opened.of_hostless rfl), _, afterTrace, crossing, written, ?_,
     lost.append (by simp [LossesDue, LossDue]), skips.resolution,
-    (rowRuns_of_places laws (TcpLayerNoHangs.HostKept.of_failed laws (.refl s) run).table.runs).trans runs⟩
+    (rowRuns_of_places laws (TcpLayerNoHangs.HostKept.of_failed (scope := .any) laws (.refl s) run).table.runs).trans runs⟩
   -- The marks that are gone are those of the lookup that failed.
   refine held.of_rel (by simp) rows fun _ old _ _ _ ⟨same, mark⟩ _ => ⟨same.toHeldAs, ?_⟩
   by_cases ended : old.incarnation.wait_v6 = token

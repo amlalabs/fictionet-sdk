@@ -136,8 +136,14 @@ theorem closeEvs_only_logged_of_close {nm t : Nat} {p : Lookup.Pair AddressesRou
   rcases closes e member with rfl | ⟨_, rfl⟩ | ⟨_, rfl⟩ | rfl | rfl | rfl <;> rfl
 
 /-- The timer's record comes before the event that closes the connection. -/
-theorem closeEvs_timerFirst {p : Lookup.Pair AddressesRoutes.Address} {es : List (Entry Msg)} {ev : Event}
-    (one : proj es = [ev]) (last : LastEvent es) : Uniq.timerFirst (es.map (tickTag p)) = true := by
+theorem closeEvs_timer {p : Lookup.Pair AddressesRoutes.Address} {es : List (Entry Msg)} {ev : Event} {t : Nat}
+    {going : Prop} (live : going) (closes : ∀ e ∈ es, CloseEntry t e) (one : proj es = [ev]) (last : LastEvent es) :
+    TimerFirst going (es.map (tickTag p)) := by
+  refine ⟨?_, fun _ => live, fun puts => ?_⟩
+  rotate_left
+  · obtain ⟨_, member, text⟩ := List.any_eq_true.mp puts
+    obtain ⟨e, here, rfl⟩ := List.mem_map.mp member
+    rcases closes e here with rfl | ⟨_, rfl⟩ | ⟨_, rfl⟩ | rfl | rfl | rfl <;> cases text
   obtain ⟨before, e, after, rfl, isEvent, ends⟩ := last
   obtain ⟨ev', is_⟩ := Option.isSome_iff_exists.mp isEvent
   have silent : proj before = [] := by
@@ -146,6 +152,7 @@ theorem closeEvs_timerFirst {p : Lookup.Pair AddressesRoutes.Address} {es : List
       List.length_nil] at length
     exact List.length_eq_zero_iff.mp (by unfold proj; omega)
   clear one
+  clear closes
   induction before with
   | nil =>
     have shown : proj (entries [(tickTag p e).ev]) ≠ [] := by simp [proj, entries, tickTag, is_]

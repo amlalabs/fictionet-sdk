@@ -49,9 +49,10 @@ theorem arrive_fin_waiter {row next : conn.Conn B E}
         (waiter : waiter next = waiter refreshed) (past : Synchronized next.incarnation.state)
         (fin : next.incarnation.send.fin = refreshed.incarnation.send.fin)
         (forward : received refreshed ≤ received next)
-        (front : next.recv_buffer.start = refreshed.recv_buffer.start) : Keeps next row :=
-      (Keeps.of_live waiter live past.1 past.2.1 fin (fun _ => ⟨past, forward⟩) (congrArg UScalar.val front).le).trans
-        kept
+        (front : next.recv_buffer.start = refreshed.recv_buffer.start)
+        (numbered : numbering next = numbering refreshed := by rfl) : Keeps next row :=
+      (Keeps.of_live waiter live past.1 past.2.1 fin (fun _ => ⟨past, forward⟩) (congrArg UScalar.val front).le
+        (.of_quiet (congrArg (·.1) numbered) past.2.1 fun _ => numbered)).trans kept
     cases state : refreshed.incarnation.state <;> rw [state] at run
     case SynReceived | Established =>
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run

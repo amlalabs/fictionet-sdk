@@ -40,11 +40,11 @@ theorem StandsWith.taken_shown (stands : StandsWith codeOffsets s n before m g r
   have rel := tcpRel_of_reached reached (stands.records.step valid read) (stands.holds.follows valid.follows reached)
   -- The row of the dial, before the poll, after its last frame and after the poll.
   obtain ⟨numbered, first, there, owned⟩ := stands.program.row_owns stands.table has
-  obtain ⟨_, whole⟩ := stands.reached.tcp_polled call up
+  obtain ⟨_, _, whole⟩ := stands.reached.tcp_polled call up
   obtain ⟨_, row, prior, slot, held⟩ := stands.row_since up has whole
   obtain rfl := Option.some.inj (Library.ok_inj (prior.choose_spec.2.2.symm.trans there))
   have owned := And.intro (held.generation.trans owned.1) (held.orphaned.trans owned.2)
-  obtain ⟨_, _, follows, -, quiet, ended, -, _, moved⟩ := ends _ mid synced
+  obtain ⟨_, _, follows, -, quiet, ended, -, moved⟩ := ends _ mid synced
   obtain ⟨old, _, prior, slot', held⟩ := stands.row_since up has moved
   obtain rfl := TcpLayerTopJoin.SlotSome.unique slot slot'
   have was := And.intro (held.generation.symm.trans owned.1) (held.orphaned.symm.trans owned.2)
@@ -74,21 +74,21 @@ theorem StandsWith.taken_shown (stands : StandsWith codeOffsets s n before m g r
 /-- The whole ring of a dial whose row took the answer alone lies ahead after the poll. -/
 theorem StandsWith.dial_whole (stands : StandsWith codeOffsets s n before m g r) (up : setsTcpClock (shownBy call) = true)
     (dialled : d ∈ g.dials) (here : InPoll before m k at_ last) (synced : PublicSynced p at_ last)
-    (moved : ∃ reads, TcpTablePolled p.tcp p.udp reads at_.sockets.tcp after.sockets)
+    {reads : U64}
+    (moved : TcpTablePolled p.tcp p.udp reads at_.sockets.tcp after.sockets)
     (on : DialOn Memory at_.sockets.tcp.host last.tcpLog d.nm d.toFlow.pair 1 seq window) {irs edge : Nat}
     (answered : NameAnswered Memory at_.sockets.tcp.host d.nm irs edge offered) :
     RunHolds Memory s.tcp after.sockets.tcp.host d.nm.row s.tcp.receive_bytes.val := by
   have has := (stands.dials.each d dialled).nm
   by_cases none_ : receivedOn last.tcpLog d.nm = []
-  · obtain ⟨_, whole⟩ := stands.reached.tcp_polled call up
+  · obtain ⟨_, _, whole⟩ := stands.reached.tcp_polled call up
     obtain ⟨_, named⟩ := (stands.program.tcps _).mp (stands.program.tcpTable.name_row has).1
     obtain ⟨_, follows, _⟩ := here.follows
     rw [follows.tcpLog, ← stands.records.tcpLog, TcpTop.receivedOn_append] at none_
     have fresh := (stands.program.ahead _ _ _ named has).fresh
     rw [(List.append_eq_nil_iff.mp none_).1] at fresh
     exact whole.run_holds le_rfl fresh
-  · obtain ⟨_, moved⟩ := moved
-    obtain ⟨_, first, there, owned⟩ := stands.program.row_owns stands.table has
+  · obtain ⟨_, first, there, owned⟩ := stands.program.row_owns stands.table has
     refine moved.run_holds le_rfl fun row slot open_ => ?_
     obtain ⟨old, prior, held⟩ := here.rows.back _ row slot
     obtain rfl := Option.some.inj (Library.ok_inj (prior.choose_spec.2.2.symm.trans there))

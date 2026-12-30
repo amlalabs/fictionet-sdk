@@ -21,13 +21,14 @@ theorem «fictionet_layer_tcp.arrive.Conn.time_wait_again»
     {coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8)}
     {coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice assemble.Run)}
     {coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice assemble.Run)}
+    {seat : Seat}
     {self : conn.Conn B E}
     {flags : Std.U8}
     {sequence : Std.U32}
     {text : Std.Usize}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.arrive.Conn.time_wait_again coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self flags sequence text = ok r) :
-    RowKept coreconvertAsMutESliceRunInst r self := by
+    RowKept coreconvertAsMutESliceRunInst seat r self := by
   kept_read _root_.TcpEffect.time_wait_again_effect
 
 end TcpRowKept

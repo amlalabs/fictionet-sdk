@@ -84,7 +84,7 @@ theorem PublicReached.grouped {before : p.State} {m : PublicModel p} (reached : 
     follows := m.configured_follows _ _ [] ip (owed := ⟨out.ip⟩)
     device := quiet ▸ device, frames := frames
     ipSteps := ⟨[⟨⟨.own, [_]⟩, m, m⟩], one,
-      .own (m.configured_follows _ _ [] ip (owed := ⟨out.ip⟩)) (.same (List.append_nil _)) calls given rfl
+      .own (m.configured_follows _ _ [] ip (owed := ⟨out.ip⟩)) (.same (List.append_nil _)) calls given (.same rfl)
       rfl List.prefix_rfl (configurationSeen_reads [] ip).2.2.1⟩
     bypass := fun _ here => by simp [configurationSeen] at here
     read := fun _ here => by rw [read] at here; cases here

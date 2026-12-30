@@ -83,7 +83,8 @@ theorem taken_or_left_alone (now : U64) (b : Bl)
       ?_ rows retired places ?_ ?_
     all_goals rcases plain with rfl | rfl | rfl <;> simp [crossedResolution, downs]
   have rows := (RowsKept.refl s).of_arrive (laws := laws) run
-  have last := next after rows (TcpLayerNoHangs.arrive_kept laws run (.refl _)).table.runs retired timed
+  have last := next after rows (TcpLayerNoHangs.arrive_kept (scope := .any) laws trivial run (Nat.zero_le _) (.refl _)).table.runs
+    retired timed
     (by rcases how with rfl | ⟨rfl, -⟩ <;> simp)
   refine ⟨s', es.map .base, liftEv ev, run, step_base kept base last, ?_, ?_, ?_⟩
   · rw [clock]
@@ -96,8 +97,9 @@ theorem taken_or_left_alone (now : U64) (b : Bl)
   have ⟨rows, places⟩ : RowsKept mem s t ∧ TcpLayerSackInv.tablePlaces mem t.rows = TcpLayerSackInv.tablePlaces mem s.rows := by
     rcases left.reached with rfl | ⟨_, _, _, ran⟩
     · exact ⟨.refl _, rfl⟩
-    · exact ⟨ArriveSteps.holders.resets_before_answer laws (RowsKept.refl s) ran,
-        (TcpLayerNoHangs.resets_before_answer_kept laws ran (.refl _)).table.runs⟩
+    · exact ⟨TransportSteps.resets_before_answer laws (ArriveSteps.holders (key := s.key) (micros := s.micros)).toTransportSteps
+        (RowsKept.refl s) ran,
+        (TcpLayerNoHangs.resets_before_answer_kept (scope := .any) laws ran (.refl _)).table.runs⟩
   have mid := step_base kept base (xs := [])
     (next ((List.append_nil hBase).symm ▸ left.rel) rows places left.retired left.at_ (.inl rfl))
   rw [List.map_nil, List.append_nil] at mid

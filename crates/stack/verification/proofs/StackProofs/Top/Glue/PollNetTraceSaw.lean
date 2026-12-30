@@ -104,7 +104,7 @@ structure PublicTold (before after : p.State) (m next : PublicModel p) (seen : L
   reached : PublicReached p before m
   follows : m.Follows seen next
   kept : PublicPollKept before after seen m True
-  timed : PublicOnClock after.ifaceState.stack m next before.ifaceState.stack.last_now
+  timed : PublicOnClock after m next ⟨before.ifaceState.stack.last_now, before.ifaceState.clockMicros⟩
   unasked : PublicUnasked m next
 
 /-- What the native code of the call did to the model, and what it showed. -/
@@ -132,7 +132,7 @@ inductive PublicCall.Saw {p : PublicProfile} : {before after : p.State} → Publ
   | poll {before after : p.State} (call : PublicCall p before after) (polls : call.isPoll = true)
       (model next : PublicModel p) (seen : List (PublicObservation p))
       (kept : PublicPollKept before after seen model call.Tells)
-      (timed : PublicOnClock after.ifaceState.stack model next after.ifaceState.stack.last_now)
+      (timed : PublicOnClock after model next (pollClock after))
       (rests : call.sendsFrames = true → LinkRestsOnRecord call.Refused after next) :
       PublicCall.Saw call model next seen
   /-- A call on the UDP table added the record its native reads name, and no other. -/

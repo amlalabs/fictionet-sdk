@@ -3,7 +3,7 @@ import RfcFormTcpHeldEveryReading
 
 /-! # A hard ICMP error puts no closed connection back in LISTEN
 
-`open_of_hardIcmp`: where one ends a log toward LISTEN, the user has not called CLOSE before (`HardIcmpCloseOk`; RFC
+`quoted_of_hardIcmp`: where one ends a log toward LISTEN, the user has not called CLOSE before (`HardIcmpCloseOk`; RFC
 9293 3.10.4: in SYN-RECEIVED the FIN is queued, so the user has let the connection go). -/
 
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.HostCalls.Uniq
@@ -53,11 +53,13 @@ private theorem current_at : ∀ {zs : List (Inc M)} {k : Nat} {z : Inc M}, zs[k
     congr 1
     omega
 
-theorem open_of_hardIcmp {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+/-- The error quotes a segment in flight, and the user has not called CLOSE. -/
+theorem quoted_of_hardIcmp {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
     {cfg : EndpointConfig} {cookies : Option Cookie.Tag} {log : List (HostEv M)} {cs : Nat → List (Inc M)}
     (reads : HostReads cfgOf secret tolPpm cfg log cs cookies) {nm : Nat} (named : nm ∈ names log) {z : Inc M}
     (inside : z ∈ cs nm) {q : List Event} {t : Nat} (last : z.proto = q ++ [.closed t (.hardIcmp true)])
-    (clean : AllListenStartClean (cs nm)) : closeRequestedIn q = false := by
+    (clean : AllListenStartClean (cs nm)) :
+    (∃ e : IcmpError M, e.seqInFlight z.agreed q = true) ∧ closeRequestedIn q = false := by
   have record := reads.1 nm named
   obtain ⟨k, atZ⟩ := List.mem_iff_getElem?.mp inside
   obtain ⟨net, -, evs, trace⟩ := record.2.2.2.2.2.2.2.2 z inside
@@ -89,10 +91,10 @@ theorem open_of_hardIcmp {Secret : Type} {cfgOf : Secret → LocalConfig} {secre
   obtain rfl := wire_closed (evs v (by rw [split]; simp)) shows
   have rule := reads.2.1 i _ atI
   simp only [EvOk, is] at rule
-  obtain ⟨_, _, c, evs', -, -, now, -, -, -, -, -, passive, -⟩ := rule
+  obtain ⟨_, e, c, evs', -, -, now, -, -, -, -, flight, passive, -⟩ := rule
   rw [len, current_at atZ _ (by rw [split]; simp)] at now
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj now)
-  rw [split, List.take_left, entries_append, proj_append, events, before] at passive
-  simpa using ((Bool.and_eq_true _ _).mp passive).2
+  rw [split, List.take_left, entries_append, proj_append, events, before] at flight passive
+  exact ⟨⟨e, flight⟩, by simpa using ((Bool.and_eq_true _ _).mp passive).2⟩
 
 end TcpLayerHandshakeStays

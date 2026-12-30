@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollTcpHostRanNames
 import StackProofs.Top.Glue.PollTcpHostRanNumbers
 import StackProofs.Top.Glue.PollTcpHostRanRelated
 import TcpLayer.Top.Calls.AbortShuts
@@ -8,7 +9,6 @@ import TcpLayer.Top.Join.HoldersInPlace
 
 /-! # What a run of host calls says of one connection
 
-* `TcpHostRan.nameKept`: a connection that is over stays over, and one that its user ended stays ended.
 * `TcpHostRan.closed_after_abort`: after an ABORT, taken or refused, it is over.
 * `TcpHostRan.shut_after_release`: after a RELEASE, taken or refused, it is over or its user ended it.
 * `TcpHostRan.closed_after_refused_set`: after a SET that was refused, it is over, if the program still holds its row.
@@ -29,34 +29,6 @@ variable {TM B G C O : Type} {mem : fictionet_layer_tcp.memory.Memory TM B G C O
   {now : U64} {host last : fictionet_layer_tcp.Tcp TM B G C O}
   {calls : List (TcpSettleCall × TcpSettleAnswer)} {log : List TcpLayerTopJoin.TcpSettleEv}
   {events : List LayerEvSettle} {nm : TcpName}
-
-theorem named_append {id : Nat} {l es : List TcpLayerTopJoin.TcpSettleEv}
-    (named : id ∈ names (toHostLog (project l))) : id ∈ names (toHostLog (project (l ++ es))) := by
-  unfold TcpLayerTopJoin.project at named ⊢
-  rw [List.flatMap_append, toHostLog_append, Uniq.names_append]
-  exact List.mem_append_left _ named
-
-theorem TcpHostRan.nameKept (ran : TcpHostRan mem laws deviceMtu opens now host calls last)
-    (live : TcpTop.TcpRel mem laws config key cookieKey deviceMtu host log events)
-    (named : tcpNameId nm ∈ names (toHostLog (project log))) : TcpTop.NameKept mem host last nm := by
-  induction ran generalizing log events with
-  | nil _ => exact .refl _
-  | call admitted _ ran _ ih =>
-    obtain ⟨_, _, after⟩ := related_call live admitted ran
-    exact (TcpTop.NameKept.of_api live named ran).trans (ih after (named_append named))
-  | rows same _ ih =>
-    exact (TcpTop.NameKept.of_holders (RowsKept.of_reads same.count fun i => .inl (same.row i)).holders).trans
-      (ih (openResolutionRelWithSettle_of_rowsAgree same live) named)
-  | room held _ ih =>
-    exact (TcpTop.NameKept.of_holders (RowsKept.of_rowsHeld held).holders).trans (ih (live.of_rowsHeld held) named)
-  | sent place owned ran written _ ih =>
-    obtain ⟨_, after, -⟩ := TcpLayerTopJoin.send_in_place_open now _ live place owned ran written
-    exact (TcpTop.NameKept.of_holders
-      (RowsKept.of_write laws place rfl (.of_waiter (TcpEffect.send_written_urgent_keeps_waiter ran))).holders).trans
-      (ih after (named_append named))
-  | @received _ _ _ _ data _ _ _ _ place owned some_ held consumed _ ih =>
-    obtain ⟨_, after, -⟩ := TcpLayerTopJoin.consume_in_place_open now live data place owned some_ held consumed
-    exact (TcpTop.NameKept.of_holders (.of_consume laws place consumed rfl)).trans (ih after (named_append named))
 
 variable {data : Slice U8} {answer : TcpSettleAnswer} {rest : List (TcpSettleCall × TcpSettleAnswer)}
 
@@ -182,7 +154,6 @@ theorem TcpHostRan.not_reported (ran : TcpHostRan mem laws deviceMtu opens now h
       obtain ⟨_, after, -⟩ := TcpLayerTopJoin.consume_in_place_open now live data place owned some_ held consumed
       exact fun question report member => ih rfl after question report ((List.mem_cons.mp member).resolve_left nofun)
 
-#print axioms TcpHostRan.nameKept
 #print axioms TcpHostRan.closed_after_abort
 #print axioms TcpHostRan.shut_after_release
 #print axioms TcpHostRan.closed_after_refused_set

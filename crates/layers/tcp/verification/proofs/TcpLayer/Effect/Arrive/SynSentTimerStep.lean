@@ -41,9 +41,9 @@ private theorem syn_acked_timer {row next : conn.Conn B E} {seg : arrive.Seg}
     obtain ⟨_, shaped⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM (synAckedPreRefresh sampled)
     obtain rfl := Library.ok_inj (refresh.symm.trans shaped)
     obtain ⟨state, now, send, cold, handoff, since, probe, owed, persist, len⟩ := same
-    have clock : set.now = row.now := now.trans (congrArg (·.2.2.2.1.2.2.2.2) storage)
+    have clock : set.now = row.now := now.trans (congrArg (·.2.2.2.1.2.2.2.2.1) storage)
     have una : set.send.una = row.send.una := congrArg conn.Sending.una (send.trans frame.send)
-    have since : set.retrans.una_since = row.now := since.trans (congrArg (·.2.2.2.1.2.2.2.2) storage)
+    have since : set.retrans.una_since = row.now := since.trans (congrArg (·.2.2.2.1.2.2.2.2.1) storage)
     have persist : set.timers.persist = row.timers.persist := persist.trans frame.persist
     have probes : set.retrans.probe_ms = row.retrans.probe_ms ∧ set.retrans.probe_owed = row.retrans.probe_owed :=
       ⟨probe.trans (congrArg (·.2.2.2.2.2.2.2.2.2.1) storage), owed.trans (congrArg (·.2.2.2.2.2.2.2.2.2.2.1) storage)⟩

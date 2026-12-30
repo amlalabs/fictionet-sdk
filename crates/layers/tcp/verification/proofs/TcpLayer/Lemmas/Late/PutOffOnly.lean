@@ -100,7 +100,8 @@ theorem deferred_chosen_put_off (laws : TcpStorageLaws mem) (put : PutOffOnly me
       rw [← tables, (laws.rows.2.1 s.rows at_ row _ edit _).2 i] at read'
       split at read'
       · obtain rfl := Option.some.inj (Library.ok_inj read')
-        refine PlainKept.same (b := armed) ?_ ((«fictionet_layer_tcp.output.Conn.arm_deferred_first» arm).plain (put.plain.rows _ _ read))
+        refine PlainKept.same (b := armed) ?_
+          ((«fictionet_layer_tcp.output.Conn.arm_deferred_first» (seat := default) arm).plain (put.plain.rows _ _ read))
         rfl
       · exact put.plain.rows _ _ read'
     obtain ⟨_, mask, run⟩ := Library.bind_ok_inv run

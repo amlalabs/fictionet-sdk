@@ -11,7 +11,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {p : PublicProfile} {T : U64} {told : Prop}
+variable {p : PublicProfile} {T : PollClock} {told : Prop}
 
 /-- What the sockets heard of arrivals is read by no layer. -/
 theorem PublicPollAt.arrivalMark {state : p.State} {m : PublicModel p} (at_ : PublicPollAt p state m) (mark : Bool) :
@@ -28,7 +28,7 @@ theorem PublicPollRan.arrivalMark {before after : p.State} {m : PublicModel p}
       := by
   obtain ⟨next, seen, follows, events, frames, bypass, read, over, limit, quiet, timed, at_, kept⟩ := ran
   exact ⟨next, seen, follows, events, frames, bypass, read, over, limit,
-    ⟨{ quiet.toPublicPollQuiet with }, quiet.tcpReports, quiet.udpErrors, quiet.placed, quiet.texts⟩, timed,
+    ⟨{ quiet.toPublicPollQuiet with }, quiet.tcpReports, quiet.udpErrors, quiet.placed, quiet.stood⟩, { timed with },
     at_.arrivalMark mark, kept⟩
 
 #print axioms PublicPollAt.arrivalMark

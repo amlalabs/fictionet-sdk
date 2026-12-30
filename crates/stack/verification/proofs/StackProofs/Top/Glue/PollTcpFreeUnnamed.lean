@@ -110,8 +110,8 @@ theorem TcpFreeUnnamed.write (free : TcpFreeUnnamed tcp one)
     · exact .inl ⟨fun e here => unused' e
         (by rw [slice_set_opt_some_getElem?_ne esRef at_ i new (Ne.symm eq)]; exact here), id⟩
 
-theorem tcpFreeUnnamed_frame (laws : TcpLayerTopInv.TcpStorageLaws Mem) : TcpRowsFrame tcp (TcpFreeUnnamed tcp) where
-  phase held entries free := free.keep (opens := fun _ => False) tcpEntries held.holders.numbers entries fun _ no => no.elim
+theorem tcpFreeUnnamed_frame {start : Nat} (laws : TcpLayerTopInv.TcpStorageLaws Mem) : TcpRowsFrame tcp start (TcpFreeUnnamed tcp) where
+  phase held _ entries free := free.keep (opens := fun _ => False) tcpEntries held.holders.numbers entries fun _ no => no.elim
   settled := by
     rintro _ _ _ ⟨_, settle, ⟨rfl, entries⟩ | ⟨rfl, _, _, lent, wrote⟩⟩ free
     · exact free.keep (opens := fun _ => False) tcpEntries (settle_numbers laws settle).1 (.of_entries entries)

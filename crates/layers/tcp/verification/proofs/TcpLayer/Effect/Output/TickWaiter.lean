@@ -28,39 +28,40 @@ variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
 
-/-- A timer step keeps the state and marker, or leaves the row without a connection. -/
+/-- A timer step keeps the state, marker and ends, or leaves the row without a connection. -/
 private def TimerWaiter (out row : conn.Conn B E) : Prop :=
   Keeps out row ∧
-    ((out.incarnation.state = row.incarnation.state ∧ out.incarnation.wait_v6 = row.incarnation.wait_v6) ∨
+    ((out.incarnation.state = row.incarnation.state ∧ out.incarnation.wait_v6 = row.incarnation.wait_v6 ∧
+        out.incarnation.ends = row.incarnation.ends) ∨
       out.incarnation.state = .Closed ∨
       (row.incarnation.state = .SynReceived ∧ out.incarnation.state = .Listen))
 
 private theorem TimerWaiter.trans {a b c : conn.Conn B E}
     (late : TimerWaiter c b) (early : TimerWaiter b a) : TimerWaiter c a := by
   refine ⟨late.1.trans early.1, ?_⟩
-  rcases late.2 with ⟨state, mark⟩ | closed | ⟨opening, listens⟩
-  · rcases early.2 with ⟨oldState, oldMark⟩ | closed | ⟨opening, listens⟩
-    · exact .inl ⟨state.trans oldState, mark.trans oldMark⟩
+  rcases late.2 with ⟨state, mark, ends⟩ | closed | ⟨opening, listens⟩
+  · rcases early.2 with ⟨oldState, oldMark, oldEnds⟩ | closed | ⟨opening, listens⟩
+    · exact .inl ⟨state.trans oldState, mark.trans oldMark, ends.trans oldEnds⟩
     · exact .inr (.inl (state.trans closed))
     · exact .inr (.inr ⟨opening, state.trans listens⟩)
   · exact .inr (.inl closed)
-  · rcases early.2 with ⟨oldState, _⟩ | closed | ⟨_, returned⟩
+  · rcases early.2 with ⟨oldState, -⟩ | closed | ⟨_, returned⟩
     · exact .inr (.inr ⟨oldState.symm.trans opening, listens⟩)
     · cases closed.symm.trans opening
     · cases returned.symm.trans opening
 
 local macro "timer_waiter" : tactic =>
-  `(tactic| exact ⟨by keeps_row, .inl ⟨rfl, rfl⟩⟩)
+  `(tactic| exact ⟨by keeps_row, .inl ⟨rfl, rfl, rfl⟩⟩)
 
 /-- Closing `mid`, which has the name and the receive ring of `row`, whatever it has to send. -/
 theorem close_row_of {row mid out : conn.Conn B E}
     (run : arrive.Conn.close_row iR iM eR eM mid = ok out) (generation : mid.generation = row.generation)
-    (orphaned : mid.orphaned = row.orphaned) (received : mid.recv_buffer = row.recv_buffer) :
-    Keeps out row := by
+    (orphaned : mid.orphaned = row.orphaned) (received : mid.recv_buffer = row.recv_buffer)
+    (numbered : numbering mid = numbering row := by rfl) : Keeps out row := by
   rw [close_row_eq] at run
   obtain rfl := Library.ok_inj run
   exact .of_closed (congrArg UScalar.val generation) orphaned rfl rfl (congrArg (·.len) received).trans
-    (congrArg (·.start.val) received).le
+    (congrArg (·.start.val) received).le (dial := .of_quiet (congrArg (·.1) numbered) nofun fun _ => numbered)
 
 private theorem close_row_timer {row mid out : conn.Conn B E}
     (run : arrive.Conn.close_row iR iM eR eM mid = ok out) (held : Keeps out row) : TimerWaiter out row := by
@@ -151,9 +152,9 @@ private theorem passive_back_to_listen_frame {row out : conn.Conn B E}
     (back : arrive.Conn.returns_to_listen iR iM eR eM row = ok true)
     (opening : row.incarnation.state = .SynSent ∨ row.incarnation.state = .SynReceived) :
     Keeps out row ∧ out.incarnation.state = .Listen := by
-  have noFin : row.incarnation.send.fin = .None := by
+  have ⟨passive, noFin⟩ : row.incarnation.opened = .Passive ∧ row.incarnation.send.fin = .None := by
     rw [TcpLayerReturnsToListen.returns_to_listen_eq] at back
-    exact ((TcpLayerReturnsToListen.returnsToListen_iff row).mp (Library.ok_inj back)).2
+    exact (TcpLayerReturnsToListen.returnsToListen_iff row).mp (Library.ok_inj back)
   have live : row.incarnation.state ≠ .Closed := by
     rcases opening with state | state <;> simp [state]
   cases (TcpLayerPassiveBackToListen.passive_back_to_listen_effect iR iM eR eM row out).mp run with
@@ -172,6 +173,7 @@ private theorem passive_back_to_listen_frame {row out : conn.Conn B E}
       listening := fun _ _ => rfl
       forward := fun past => (opening.elim past.2.2.1 past.2.2.2).elim
       front := Nat.zero_le _
+      dial := .of_passive rfl passive
     }, rfl⟩
 
 theorem passive_back_to_listen_waiter {row out : conn.Conn B E}
@@ -282,14 +284,21 @@ theorem tick_marker {row out : conn.Conn B E} {now : U64}
     (run : output.Conn.tick iR iM eR eM row now = ok out) :
     out.incarnation.wait_v6 = row.incarnation.wait_v6 ∨
       out.incarnation.state = .Closed ∨ out.incarnation.state = .Listen :=
-  (tick_waiter_step run).2.imp And.right (fun ended => ended.imp_right And.right)
+  (tick_waiter_step run).2.imp (·.2.1) (fun ended => ended.imp_right And.right)
+
+/-- A tick keeps the state and the ends unless it closes the connection or returns it to LISTEN. -/
+theorem tick_ends {row out : conn.Conn B E} {now : U64}
+    (run : output.Conn.tick iR iM eR eM row now = ok out) :
+    (out.incarnation.state = row.incarnation.state ∧ out.incarnation.ends = row.incarnation.ends) ∨
+      out.incarnation.state = .Closed ∨ out.incarnation.state = .Listen :=
+  (tick_waiter_step run).2.imp (fun same => ⟨same.1, same.2.2⟩) (·.imp_right And.right)
 
 /-- A tick of an active opening closes it or keeps its state and address lookup. -/
 theorem tick_syn_sent_marker {row out : conn.Conn B E} {now : U64}
     (run : output.Conn.tick iR iM eR eM row now = ok out) (opening : row.incarnation.state = .SynSent) :
     out.incarnation.state = .Closed ∨
       (out.incarnation.state = .SynSent ∧ out.incarnation.wait_v6 = row.incarnation.wait_v6) := by
-  rcases (tick_waiter_step run).2 with ⟨same, marker⟩ | closed | ⟨prior, _⟩
+  rcases (tick_waiter_step run).2 with ⟨same, marker, _⟩ | closed | ⟨prior, _⟩
   · exact .inr ⟨same.trans opening, marker⟩
   · exact .inl closed
   · cases prior.symm.trans opening

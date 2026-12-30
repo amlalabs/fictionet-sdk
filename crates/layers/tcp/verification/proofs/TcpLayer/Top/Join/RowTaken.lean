@@ -78,7 +78,7 @@ private theorem row_found (laws : TcpStorageLaws mem) {h after : Tcp M Bf Rn Rw 
       ticked.incarnation.state ≠ .Listen ∧ ticked.incarnation.state ≠ .TimeWait)
     (run : Found mem h net bytes decoded sg syns ce now mtu (ok (some i)) out after) :
     ∃ next, SlotSome mem after i next ∧ RowTaken mem net bytes syns decoded row next := by
-  obtain ⟨closed, ticked, tick, since⟩ := ArriveSteps.holders.since_tick laws run
+  obtain ⟨closed, ticked, tick, since⟩ := ArriveSteps.holders.since_tick laws nofun rfl run
   obtain ⟨c, there, ran, isClosed⟩ : ∃ c, SlotSome mem ticked i c ∧ TickRun bR bM eR eM row now c ∧
       closed = TcpLayerTickRowForTake.stateClosed c.incarnation.state := by
     cases (TcpLayerTickRowForTake.tick_row_for_take_effect mem h i now closed ticked).mp tick with
@@ -168,7 +168,7 @@ theorem row_taken (laws : TcpStorageLaws mem)
     simp only [OneConnection, TcpLayerFindFor.Answers, SlotSome, count, reads]
     exact ⟨one, slot⟩
   cases segmentRoute_of_take laws run with
-  | @general host final _ _ _ _ start named run rows =>
+  | @general host final _ _ _ _ start _ named run rows =>
     obtain ⟨one, slot⟩ := onHost start
     have look : lookOf mem host net _ _ _ = _ := named decoded i row decode one slot matched
     simp only [SlotSome, ← rows]

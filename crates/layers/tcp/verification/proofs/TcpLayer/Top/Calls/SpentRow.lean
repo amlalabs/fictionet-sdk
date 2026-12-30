@@ -27,7 +27,6 @@ theorem spent_of_nothing (rel : TcpRel mem laws config key cookieKey deviceMtu s
     {b : Bool} {route : Option (List Nat)}
     (opened : .conn (tcpNameId nm) ⟨pair, some (.active port remote),
       .entry (.user t (.openActive (some here) b route))⟩ ∈ toHostLog (project l))
-    (acked : Acked (ranIn (toHostLog (project l)) (tcpNameId nm)))
     (nothing : ∀ a, rcvdData a (ranIn (toHostLog (project l)) (tcpNameId nm)) = 0)
     (slot : SlotSome mem s nm.row row) (same : row.generation = nm.generation)
     (closed : row.incarnation.state = .Closed) : Spent row := by
@@ -52,7 +51,7 @@ theorem spent_of_nothing (rel : TcpRel mem laws config key cookieKey deviceMtu s
         | received => exact (quiet.1 _ inside (.inr ⟨_, rfl⟩)).elim
         | _ => rfl)
     · rw [Conn.proto, sole_log own (base.opened.first _) (rows.rows.listen_start_clean _ named)
-        (TcpLayerCookie.mem_subLog_of_conn_mem' opened) last quiet acked]
+        (TcpLayerCookie.mem_subLog_of_conn_mem' opened) last quiet (rel.record_rules.stays _)]
       exact nothing _
   have empty : peerOctets inc.agreed inc.proto = [] :=
     List.eq_nil_of_length_eq_zero ((TcpLayerTopDataProcRfc.peerOctets_length_eq_rcvdData _ _).trans none_)

@@ -6,9 +6,10 @@ import TcpLayer.Effect.RowKept.Kept
 
 /-! # Closing `RowKept` from the facts in context
 
-`kept_close` closes `RowKept eM after before`, or an equation of two storages or of the places of two tables of runs,
-from the `RowKept` facts and the equations in context: the storage and the scoreboard's places by `storage_close`, the mark (`closeMark`) and what makes the row plain (`closePlain`)
-by a chain of the facts'. A row written in place, or by an effect file's definition, is read field by field, up to
+`kept_close` closes `RowKept eM after before`, or an equation of two storages or of the places of two tables of runs, from
+the `RowKept` facts and the equations in context: the storage and the scoreboard's places by `storage_close`, the mark
+(`closeMark`), what makes the row plain and its initial number (`closePart`) by a chain of the facts'. A row written in place,
+or by an effect file's definition, is read field by field, up to
 unfolding. -/
 
 open Lean Elab Tactic Meta
@@ -191,7 +192,9 @@ partial def TcpRowKept.field (e : Expr) (fs : List Name) : MetaM Expr := do
     let fn := e.getAppFn
     if let .const n _ := fn then
       if [``fictionet_layer_tcp.conn.Incarnation.cold_mask, ``fictionet_layer_tcp.conn.Incarnation.ends,
-          ``fictionet_layer_tcp.conn.Incarnation.state,
+          ``fictionet_layer_tcp.conn.Incarnation.state, ``fictionet_layer_tcp.conn.Incarnation.isn,
+          ``fictionet_layer_tcp.conn.Incarnation.opened,
+          ``fictionet_layer_tcp.conn.Incarnation.send, ``fictionet_layer_tcp.conn.Sending.iss,
           ``fictionet_layer_tcp.conn.Settings.tos, ``fictionet_layer_tcp.conn.Settings.offer_ecn,
           ``fictionet_layer_tcp.conn.Settings.hop_limit, ``fictionet_layer_tcp.conn.EcnState.enabled,
           ``fictionet_layer_tcp.conn.Agreed.ecn].contains n then
@@ -207,37 +210,36 @@ partial def TcpRowKept.field (e : Expr) (fs : List Name) : MetaM Expr := do
         return ← TcpRowKept.field (v.getArg! (info.numParams + info.i)).headBeta rest
     TcpRowKept.field (← mkAppM f #[e]) rest
 
-/-- That the state `x`, answered by a `match` in context, is `Listen` only where the state `y` it reads is. -/
-def TcpRowKept.stateRead (x y : Expr) : MetaM (Option Expr) := do
-  let listen := mkConst ``fictionet_layer_tcp.conn.State.Listen
+/-- That the state `x`, answered by a `match` in context, is `state` only where the state `y` it reads is. -/
+def TcpRowKept.stateRead (state x y : Expr) : MetaM (Option Expr) := do
   for ld in ← getLCtx do
     if ld.isImplementationDetail || !x.isFVar then continue
     let read ← instantiateMVars ld.type
     let some (_, lhs, rhs) := read.eq? | continue
     unless rhs.containsFVar x.fvarId! && (← matchMatcherApp? lhs).isSome do continue
-    let g ← mkFreshExprMVar (← mkArrow read (← mkArrow (← mkEq x listen) (← mkEq y listen)))
-    let some ([], _) ← observing? (runTactic g.mvarId! (← `(tactic| (intro read; listens_by read)))) | continue
+    let g ← mkFreshExprMVar (← mkArrow read (← mkArrow (← mkEq x state) (← mkEq y state)))
+    let some ([], _) ← observing? (runTactic g.mvarId! (← `(tactic| (intro read; state_by read)))) | continue
     return some (mkApp (← instantiateMVars g) ld.toExpr)
   return none
 
-/-- That `a` listens only if `b` does, where the state of `b` was read back or another one written. -/
-def TcpRowKept.listensLeaf (a b : Expr) : MetaM (Option Expr) := do
+/-- That `a` is in the state `at_` only if `b` is, where the state of `b` was read back or another one written. -/
+def TcpRowKept.stateLeaf (at_ : Name) (a b : Expr) : MetaM (Option Expr) := do
   let read := [``fictionet_layer_tcp.conn.Conn.incarnation, ``fictionet_layer_tcp.conn.Incarnation.state]
-  let listen := mkConst ``fictionet_layer_tcp.conn.State.Listen
-  let listens (row : Expr) := do
-    mkEq (← mkAppM read[1]! #[← mkAppM read[0]! #[row]]) listen
+  let state := mkConst at_
+  let stands (row : Expr) := do
+    mkEq (← mkAppM read[1]! #[← mkAppM read[0]! #[row]]) state
   let x ← TcpRowKept.field a read
   let y ← TcpRowKept.field b read
   if ← withReducible (isDefEq x y) then
-    return some (← withLocalDeclD `h (← listens a) fun h => do
-      mkLambdaFVars #[h] (← mkExpectedTypeHint h (← listens b)))
-  let .const state _ := x
-    | return ← (← TcpRowKept.stateRead x y).mapM fun fact => do
-        mkExpectedTypeHint fact (← mkArrow (← listens a) (← listens b))
-  let some (.ctorInfo _) := (← getEnv).find? state | return none
-  if state == listen.constName! then return none
-  return some (← withLocalDeclD `h (← listens a) fun h => do
-    mkLambdaFVars #[h] (← mkNoConfusion (← listens b) (← mkExpectedTypeHint h (← mkEq x listen))))
+    return some (← withLocalDeclD `h (← stands a) fun h => do
+      mkLambdaFVars #[h] (← mkExpectedTypeHint h (← stands b)))
+  let .const written _ := x
+    | return ← (← TcpRowKept.stateRead state x y).mapM fun fact => do
+        mkExpectedTypeHint fact (← mkArrow (← stands a) (← stands b))
+  let some (.ctorInfo _) := (← getEnv).find? written | return none
+  if written == at_ then return none
+  return some (← withLocalDeclD `h (← stands a) fun h => do
+    mkLambdaFVars #[h] (← mkNoConfusion (← stands b) (← mkExpectedTypeHint h (← mkEq x state))))
 
 /-- `MarkKept a b` where `a` was written from `b` with the mark, the ends and the type of service octet read back. -/
 def TcpRowKept.leaf (g : MVarId) (a b : Expr) : MetaM Bool := g.withContext do
@@ -251,7 +253,7 @@ def TcpRowKept.leaf (g : MVarId) (a b : Expr) : MetaM Bool := g.withContext do
   let same ← reads.mapM fun (row, read) => do
     let x ← mkAppM read #[← mkAppM row #[a]]
     mkExpectedTypeHint (← mkEqRefl x) (← mkEq x (← mkAppM read #[← mkAppM row #[b]]))
-  let some listens ← TcpRowKept.listensLeaf a b | return false
+  let some listens ← TcpRowKept.stateLeaf ``fictionet_layer_tcp.conn.State.Listen a b | return false
   g.assign (← mkAppM ``TcpRowKept.MarkKept.same (same.toArray.push listens))
   return true
 
@@ -374,55 +376,152 @@ def TcpRowKept.plainLeaf (g : MVarId) (a b : Expr) : MetaM Bool := g.withContext
     g.assign (← mkLambdaFVars #[was] now)
     return true
 
-/-- Close `PlainKept a b` through the field `plain` of each `RowKept`, and each `PlainKept`, in context. -/
-partial def TcpRowKept.closePlain (fuel : Nat) (used : List Expr) : TacticM Unit := withMainContext do
-  if fuel == 0 then throwError "plain_close: too deep"
+/-- `Lasts _ a b` where `a` was written from `b`: what it reads was read back, or is told of in context. -/
+macro "number_lasts" : tactic => `(tactic| first
+  | with_reducible exact .same rfl id le_rfl
+  | assumption
+  | exact .same rfl (by first | exact id | assumption) (by first | exact le_rfl | assumption)
+  | (refine .past ?_ (by first | exact le_rfl | assumption); rintro (h | h) <;> cases h; done)
+  | (refine ⟨by first | exact le_rfl | assumption, by first | exact id | assumption, ?_⟩
+     first
+     | exact .inl (by assumption)
+     | exact .inr (.inl (by first | assumption | exact trivial))
+     | exact .inr (.inr fun _ => .inl (.inr (by first | assumption | exact Nat.lt_of_not_le (by assumption)))))
+  | fail)
+
+/-- `NumberKept a b` where `a` has the number, the ends and the way it was opened of `b`, or a number still to be chosen, and
+dials only if `b` does or the call may open, and listens only if `b` does or it was opened passively.
+A connection of a listener has no number only if the call may take a SYN. It sent what `b` did, up to unfolding, or the call
+may send more. -/
+def TcpRowKept.numberLeaf (g : MVarId) (a b : Expr) : MetaM Bool := g.withContext do
+  let written ← TcpRowKept.field a [``fictionet_layer_tcp.conn.Conn.incarnation]
+  let from_ ← TcpRowKept.field b [``fictionet_layer_tcp.conn.Conn.incarnation]
+  let reads := [[``fictionet_layer_tcp.conn.Incarnation.isn],
+    [``fictionet_layer_tcp.conn.Incarnation.send, ``fictionet_layer_tcp.conn.Sending.iss],
+    [``fictionet_layer_tcp.conn.Incarnation.isn_chosen_at], [``fictionet_layer_tcp.conn.Incarnation.ends],
+    [``fictionet_layer_tcp.conn.Incarnation.opened]]
+  let due := mkConst ``fictionet_layer_tcp.conn.Isn.Due
+  if ← withReducible (isDefEq (← TcpRowKept.field written reads[0]!) due) then
+    let [is, rest, dial, listens] ← g.apply (← mkConstWithFreshMVarLevels ``TcpRowKept.NumberKept.due) | return false
+    is.assign (← mkEqRefl due)
+    let numbered ← observing? (runTactic rest (← `(tactic| first
+      | exact .inl (by first | assumption | exact trivial)
+      | exact .inr (fun _ => by rintro (h | h) <;> cases h))))
+    let shown ← observing? (runTactic dial (← `(tactic| exact fun _ _ => by first | assumption | exact trivial)))
+    let kept ← observing? (runTactic listens (← `(tactic| first
+      | (intro _ now; cases now; done)
+      | (refine fun _ _ => ?_; dsimp only; assumption)
+      | exact id)))
+    return numbered.isSome && shown.isSome && kept.isSome
+  for read in reads do
+    unless ← withReducible (isDefEq (← TcpRowKept.field written read) (← TcpRowKept.field from_ read)) do return false
+  let some dials ← TcpRowKept.stateLeaf ``fictionet_layer_tcp.conn.State.SynSent a b | return false
+  let listens ← TcpRowKept.stateLeaf ``fictionet_layer_tcp.conn.State.Listen a b
+  let rule := if listens.isSome then ``TcpRowKept.NumberKept.same else ``TcpRowKept.NumberKept.of_reads
+  let [reads, state, listen, openings, sent, lasts] ← g.apply (← mkConstWithFreshMVarLevels rule) | return false
+  let some _ ← observing? (runTactic sent (← `(tactic| first
+      | with_reducible exact fun _ => .inr le_rfl
+      | exact fun _ => .inl (by assumption)
+      | exact fun _ => .inr le_rfl)))
+    | return false
+  let opening ← mkAppM ``TcpRowKept.Opening #[a]
+  let opened ← mkAppM ``TcpRowKept.Opening #[b]
+  let opens ← match ← TcpRowKept.stateLeaf ``fictionet_layer_tcp.conn.State.SynReceived a b with
+    | some crossed => mkExpectedTypeHint (← mkAppM ``Or.imp #[dials, crossed]) (← mkArrow opening opened)
+    | none =>
+      let was ← mkFreshExprMVar opened
+      unless ← was.mvarId!.assumptionCore do return false
+      pure (.lam `opens opening (← instantiateMVars was) .default)
+  openings.assign opens
+  let (_, lasts) ← lasts.note `opens opens
+  let some _ ← observing? (runTactic lasts (← `(tactic| exact fun _ => by number_lasts))) | return false
+  match listens with
+  | some still => listen.assign still
+  | none =>
+    let some _ ← observing? (runTactic listen (← `(tactic| exact fun _ _ => by assumption))) | return false
+  reads.assign (← mkEqRefl (← mkAppM ``TcpRowKept.numberReads #[a]))
+  state.assign dials
+  return true
+
+/-- What is kept of a row, but for the mark: `PlainKept` or `NumberKept`. `leaf` closes it of a row written from another, `field` is
+the field of `RowKept`, and `reads` lead to what it reads. -/
+structure TcpRowKept.Part where
+  kept : Name
+  field : Name
+  trans : Name
+  reads : List Name
+  leaf : MVarId → Expr → Expr → MetaM Bool
+
+def TcpRowKept.plainPart : TcpRowKept.Part where
+  kept := ``TcpRowKept.PlainKept
+  field := ``TcpRowKept.RowKept.plain
+  trans := ``TcpRowKept.PlainKept.trans
+  reads := [``fictionet_layer_tcp.conn.Conn.settings, ``fictionet_layer_tcp.conn.Conn.reset,
+    ``fictionet_layer_tcp.conn.Incarnation.agreed, ``fictionet_layer_tcp.conn.Incarnation.ecn]
+  leaf := TcpRowKept.plainLeaf
+
+def TcpRowKept.numberPart : TcpRowKept.Part where
+  kept := ``TcpRowKept.NumberKept
+  field := ``TcpRowKept.RowKept.number
+  trans := ``TcpRowKept.NumberKept.trans
+  reads := [``fictionet_layer_tcp.conn.Incarnation.isn, ``fictionet_layer_tcp.conn.Incarnation.isn_chosen_at,
+    ``fictionet_layer_tcp.conn.Incarnation.send, ``fictionet_layer_tcp.conn.Incarnation.ends, ``fictionet_layer_tcp.conn.Incarnation.state,
+    ``fictionet_layer_tcp.conn.Incarnation.opened]
+  leaf := TcpRowKept.numberLeaf
+
+/-- Close a part of `a` and `b` through its field of each `RowKept`, and each fact of the part itself, in context. -/
+partial def TcpRowKept.closePart (part : TcpRowKept.Part) (fuel : Nat) (used : List Expr) : TacticM Unit := withMainContext do
+  if fuel == 0 then throwError "kept_close: too deep"
   let g ← getMainGoal
   let ty := (← instantiateMVars (← g.getType)).consumeMData
-  unless ty.isAppOf ``TcpRowKept.PlainKept do throwError "plain_close: not a row: {ty}"
+  unless ty.isAppOf part.kept do throwError "kept_close: not a row: {ty}"
   let a := ty.appFn!.appArg!; let b := ty.appArg!
-  if ← TcpRowKept.plainLeaf g a b then replaceMainGoal []; return
+  let start ← saveState
+  if ← part.leaf g a b then replaceMainGoal []; return
+  start.restore
   for ld in ← getLCtx do
     if ld.isImplementationDetail then continue
     let t := (← instantiateMVars ld.type).consumeMData
-    let fact ← if t.isAppOf ``TcpRowKept.RowKept then mkAppM ``TcpRowKept.RowKept.plain #[ld.toExpr]
-      else if t.isAppOf ``TcpRowKept.PlainKept then pure ld.toExpr
+    let fact ← if t.isAppOf ``TcpRowKept.RowKept then mkAppM part.field #[ld.toExpr]
+      else if t.isAppOf part.kept then pure ld.toExpr
       else continue
     if used.contains fact then continue
     let saved ← saveState
-    let first ← mkFreshExprMVar (← mkAppM ``TcpRowKept.PlainKept #[a, t.appFn!.appArg!])
-    if ← TcpRowKept.plainLeaf first.mvarId! a t.appFn!.appArg! then
-      let step ← Term.exprToSyntax (← mkAppM ``TcpRowKept.PlainKept.trans #[← instantiateMVars first, fact])
-      evalTactic (← `(tactic| refine TcpRowKept.PlainKept.trans $step ?_))
-      TcpRowKept.closePlain (fuel - 1) (fact :: used)
+    let first ← mkFreshExprMVar (mkApp2 ty.appFn!.appFn! a t.appFn!.appArg!)
+    if ← part.leaf first.mvarId! a t.appFn!.appArg! then
+      let step ← Term.exprToSyntax (← mkAppM part.trans #[← instantiateMVars first, fact])
+      evalTactic (← `(tactic| refine $(mkIdent part.trans) $step ?_))
+      TcpRowKept.closePart part (fuel - 1) (fact :: used)
       return
     else saved.restore
   -- a row that ECN is written in has its own lemma, named after its definition
   if let .const d _ := a.getAppFn then
     let known := Name.str `TcpRowKept d.toString
-    if (← getEnv).contains known then
+    if part.kept == ``TcpRowKept.PlainKept && (← getEnv).contains known then
       evalTactic (← `(tactic| refine TcpRowKept.PlainKept.trans $(mkIdent known) ?_))
-      TcpRowKept.closePlain (fuel - 1) used
+      TcpRowKept.closePart part (fuel - 1) used
       return
-  TcpRowKept.openRow a [``TcpRowKept.PlainKept, ``fictionet_layer_tcp.conn.Conn.settings,
-    ``fictionet_layer_tcp.conn.Conn.reset, ``fictionet_layer_tcp.conn.Incarnation.agreed,
-    ``fictionet_layer_tcp.conn.Incarnation.ecn]
+  TcpRowKept.openRow a (part.kept :: part.reads)
   for g in ← getGoals do
-    let rest ← Tactic.run g (TcpRowKept.closePlain (fuel - 1) used)
-    unless rest.isEmpty do throwError "plain_close"
+    let rest ← Tactic.run g (TcpRowKept.closePart part (fuel - 1) used)
+    unless rest.isEmpty do throwError "kept_close"
   replaceMainGoal []
 
 /-- Close `RowKept _ _ _`, `PlainKept _ _`, or an equation that `storage_close` closes, from the facts in context. -/
 elab "kept_close" : tactic => focus do
   let ty := (← instantiateMVars (← (← getMainGoal).getType)).consumeMData
   if ty.isAppOf ``TcpRowKept.RowKept then
-    evalTactic (← `(tactic| refine ⟨by storage_close, ?_, ?_, by storage_close⟩))
-    let [mark, plain] ← getGoals | throwError "kept_close"
+    evalTactic (← `(tactic| refine ⟨by storage_close, ?_, ?_, by storage_close, ?_⟩))
+    let [mark, plain, number] ← getGoals | throwError "kept_close"
     setGoals [mark]
     TcpRowKept.closeMark 24 []
     setGoals [plain]
-    TcpRowKept.closePlain 24 []
+    TcpRowKept.closePart TcpRowKept.plainPart 24 []
+    setGoals [number]
+    TcpRowKept.closePart TcpRowKept.numberPart 24 []
   else if ty.isAppOf ``TcpRowKept.PlainKept then
-    TcpRowKept.closePlain 24 []
+    TcpRowKept.closePart TcpRowKept.plainPart 24 []
+  else if ty.isAppOf ``TcpRowKept.NumberKept then
+    TcpRowKept.closePart TcpRowKept.numberPart 24 []
   else
     evalTactic (← `(tactic| storage_close))

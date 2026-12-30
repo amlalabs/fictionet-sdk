@@ -513,7 +513,8 @@ theorem deferred_return_listen_branch
         rw [endProto]
         exact (hRows.first_values.of_last hnm hcs).sends,
       by rw [hprotoN]; exact .nil⟩)
-    (timer := ⟨by cases fresh <;> cases passiveReturnAbandon row <;> rfl, fun _ => hft⟩)
+    (timer := .of_no_text (by cases fresh <;> cases passiveReturnAbandon row <;> rfl) hft
+      (by cases fresh <;> cases passiveReturnAbandon row <;> rfl))
     (hdtw := fun _ _ hb => absurd (TcpLayerTopHandshakeSynRecvEndNextListenSlot.listenRow_deferred _ rs) hb)
     hRel hR hRows oldNotBefore oldDue
     hslot hup0 raiseFlags_ro raiseFlags_ao hR_gen hR_ends hR_bound hR_reset hst (Or.inl rfl)

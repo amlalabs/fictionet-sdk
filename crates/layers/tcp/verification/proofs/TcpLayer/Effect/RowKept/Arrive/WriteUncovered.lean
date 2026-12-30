@@ -20,12 +20,13 @@ theorem «fictionet_layer_tcp.arrive.Conn.write_uncovered»
     {coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8)}
     {coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice assemble.Run)}
     {coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice assemble.Run)}
+    {seat : Seat}
     {self : conn.Conn B E}
     {start_pos : Std.U64}
     {data : Slice Std.U8}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.arrive.Conn.write_uncovered coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self start_pos data = ok r) :
-    RowKept coreconvertAsMutESliceRunInst r self := by
+    RowKept coreconvertAsMutESliceRunInst seat r self := by
   kept_read _root_.TcpEffect.write_uncovered_effect
 
 end TcpRowKept

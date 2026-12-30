@@ -21,12 +21,14 @@ theorem «fictionet_layer_tcp.arrive.Conn.advance_una»
     {coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8)}
     {coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice assemble.Run)}
     {coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice assemble.Run)}
+    {seat : Seat}
     {self : conn.Conn B E}
     {ack : Std.U64}
     {stamps : Option (Std.U32 × Std.U32)}
     {r : conn.Conn B E}
-    (h : _root_.fictionet_layer_tcp.arrive.Conn.advance_una coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self ack stamps = ok r) :
-    RowKept coreconvertAsMutESliceRunInst r self := by
+    (h : _root_.fictionet_layer_tcp.arrive.Conn.advance_una coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self ack stamps = ok r) (new : self.incarnation.send.una < ack) :
+    RowKept coreconvertAsMutESliceRunInst seat r self := by
   kept_read _root_.TcpEffect.advance_una_eq
 
 end TcpRowKept

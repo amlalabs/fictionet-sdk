@@ -35,7 +35,7 @@ theorem «fictionet_layer_tcp.arrive_row_with»
     {x0 : arrive.Reply}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.arrive_row_with coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self key micros decoded seg bytes network source_port destination_port ce tw_offers now = ok (x0, r)) :
-    RowKept coreconvertAsMutESliceRunInst r self := by
+    RowKept coreconvertAsMutESliceRunInst (Seat.clock key micros now).taking r self := by
   kept_read _root_.TcpEffect.arrive_row_with_eq
 
 end TcpRowKept

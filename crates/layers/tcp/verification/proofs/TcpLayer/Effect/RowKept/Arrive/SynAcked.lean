@@ -24,11 +24,15 @@ theorem «fictionet_layer_tcp.arrive.Conn.syn_acked»
     {coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8)}
     {coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice assemble.Run)}
     {coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice assemble.Run)}
+    {seat : Seat}
     {self : conn.Conn B E}
     {seg : arrive.Seg}
     {r : conn.Conn B E}
-    (h : _root_.fictionet_layer_tcp.arrive.Conn.syn_acked coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg = ok r) :
-    RowKept coreconvertAsMutESliceRunInst r self := by
-  kept_read _root_.TcpEffect.syn_acked_effect
+    (h : _root_.fictionet_layer_tcp.arrive.Conn.syn_acked coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg = ok r) (past : ¬ Opening self) :
+    RowKept coreconvertAsMutESliceRunInst seat r self := by
+  have kept : RowKept coreconvertAsMutESliceRunInst { seat with acks := True } r self := by
+    kept_read _root_.TcpEffect.syn_acked_effect
+  exact kept.of_acks fun opens => (past opens).elim
 
 end TcpRowKept

@@ -35,7 +35,7 @@ theorem PublicCall.pollIngressSingle_made {before : p.State} {model : PublicMode
     {next : p.State}
     (ran : iface.ingress.InterfaceOf.poll_ingress_single p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, next.toTuple)) :
-    PublicPollMade (T := next.ifaceState.stack.last_now) (told := answer ≠ .PacketProcessed) p before next model
+    PublicPollMade (T := pollClock next) (told := answer ≠ .PacketProcessed) p before next model
       (PublicCall.pollIngressSingle (p := p) (before := before) timestamp answer next ran :
         PublicCall p before next).DeviceCalls
       (PublicCall.pollIngressSingle (p := p) (before := before) timestamp answer next ran :
@@ -43,8 +43,8 @@ theorem PublicCall.pollIngressSingle_made {before : p.State} {model : PublicMode
       (fun _ => LinkPulled next.ifaceState) := by
   obtain ⟨eff, timed, cfg, acquiring, active, ready, frame, run⟩ := ingress_single_run_iff.mp ran
   have clocked := public_poll_clock_ran laws run.advance run.routes reached
-  refine PublicPollMade.atEnd (T := timed.stack.last_now) ?_
-  have entered : PublicQuiet (T := timed.stack.last_now) p before ready model (fun steps => ∃ first routes pull,
+  refine PublicPollMade.atEnd (T := ⟨timed.stack.last_now, timed.clockMicros⟩) ?_
+  have entered : PublicQuiet (T := ⟨timed.stack.last_now, timed.clockMicros⟩) p before ready model (fun steps => ∃ first routes pull,
       EntrySockets p cfg (clockedSockets before.sockets timed.stack.last_now timed.clockMicros) acquiring first ∧ RoutesSteps p timed cfg routes ∧ PullSteps p cfg.stack first pull ∧
         steps = routes ++ pull) (PublicPulled p ready) := by
     obtain ⟨iface, dev, set⟩ := ready

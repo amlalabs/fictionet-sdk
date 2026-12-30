@@ -29,7 +29,7 @@ theorem PublicCall.poll_shows {before : p.State} {model : PublicModel p}
         PublicCall p before next).Valid p model after seen ∧
       PublicReached p next after ∧
       PublicPollKept before next seen model (answer ≠ .None) ∧
-      PublicOnClock next.ifaceState.stack model after next.ifaceState.stack.last_now ∧ LinkRestsOnRecord
+      PublicOnClock next model after (pollClock next) ∧ LinkRestsOnRecord
         (PublicCall.poll (p := p) (before := before) timestamp answer next ran : PublicCall p before next).Refused
         next after :=
   let ⟨after, seen, valid, there, quiet, timed, _, rests⟩ :=
@@ -46,7 +46,7 @@ theorem PublicCall.pollEgress_shows {before : p.State} {model : PublicModel p}
         PublicCall p before next).Valid p model after seen ∧
       PublicReached p next after ∧
       PublicPollKept before next seen model (answer ≠ .None) ∧
-      PublicOnClock next.ifaceState.stack model after next.ifaceState.stack.last_now ∧ LinkRestsOnRecord
+      PublicOnClock next model after (pollClock next) ∧ LinkRestsOnRecord
         (PublicCall.pollEgress (p := p) (before := before) timestamp answer next ran : PublicCall p before next).Refused
         next after :=
   let ⟨after, seen, valid, there, quiet, timed, _, rests⟩ :=
@@ -63,7 +63,7 @@ theorem PublicCall.pollIngressSingle_shows {before : p.State} {model : PublicMod
         PublicCall p before next).Valid p model after seen ∧
       PublicReached p next after ∧
       PublicPollKept before next seen model (answer ≠ .PacketProcessed) ∧
-      PublicOnClock next.ifaceState.stack model after next.ifaceState.stack.last_now :=
+      PublicOnClock next model after (pollClock next) :=
   let ⟨after, seen, valid, there, quiet, timed, _⟩ :=
     PublicPollMade.shows_all reached (PublicCall.pollIngressSingle_made (public_poll_step_laws p) reached ran)
   ⟨after, seen, valid, there, quiet, timed⟩

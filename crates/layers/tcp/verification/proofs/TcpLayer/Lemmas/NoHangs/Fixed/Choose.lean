@@ -24,7 +24,7 @@ set_option autoImplicit false
 
 namespace TcpLayerNoHangs
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {s₁ : Tcp M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {scope : Scope} {s₁ : Tcp M Bf Rn Rw Ow}
 
 /-- A second `row_mut` of the slot just written reads the row written there. -/
 theorem row_mut_written (laws : TcpStorageLaws mem) {t : Rw} {i : Usize} {row row1 : conn.Conn Bf Rn}
@@ -62,7 +62,7 @@ theorem plan_again_store {B E : Type}
         let (planned2, row3, b3) ← plan_row bR bM eR eM row1 key micros b1 eff
         ok (b3, row3, planned2)
       else ok (b1, row1, planned)) = ok (b2, row2, planned1)) :
-    TcpRowKept.RowKept eM row2 row := by
+    TcpRowKept.RowKept eM (.clock key micros eff) row2 row := by
   have h1 := TcpRowKept.«fictionet_layer_tcp.plan_row» plan
   split at again
   · obtain ⟨⟨_, row3, _⟩, p2, again⟩ := Library.bind_ok_inv again
@@ -77,14 +77,15 @@ theorem plan_again_store {B E : Type}
 
 /-- The clock a row is planned at is not before the host's. -/
 theorem clock_later {now clock later eff : U64}
-    (h : (if now > clock then ok (now, now) else ok (clock, clock)) = ok (later, eff)) : clock.val ≤ later.val := by
-  split at h <;> obtain ⟨rfl, -⟩ := Library.ok_pair_inj h
-  · exact Nat.le_of_lt ‹_›
-  · exact le_rfl
+    (h : (if now > clock then ok (now, now) else ok (clock, clock)) = ok (later, eff)) :
+    now.val ≤ later.val ∧ clock.val ≤ later.val ∧ eff = later := by
+  split at h <;> obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
+  · exact ⟨le_rfl, Nat.le_of_lt ‹_›, rfl⟩
+  · exact ⟨Nat.le_of_not_lt ‹_›, le_rfl, rfl⟩
 
 theorem offer_reset_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {at' : Usize}
     {now : U64} {o : Option Usize}
-    (h : Tcp.offer_reset mem s at' now = ok (o, s')) (hq : HostKept mem s₁ s) : HostKept mem s₁ s' := by
+    (h : Tcp.offer_reset mem s at' now = ok (o, s')) (hq : HostKept mem scope s₁ s) : HostKept mem scope s₁ s' := by
   simp only [TcpEffect.Tcp.offer_reset_eq] at h
   obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
   split at h
@@ -112,7 +113,10 @@ theorem offer_reset_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} 
         have q1 := owe_with_ts_kept laws h1
           (fun was => by simpa only [owedReset, TcpRowKept.PlainReset] using ((hq.plain was).slot laws hmut).reset)
           (hq.of_frame (.some laws hmut
-            ⟨rfl, .same rfl rfl rfl (by listens_by read), fun plain => { plain with reset := .none_ }, rfl⟩))
+            ⟨rfl, .same rfl rfl rfl (by state_by read), fun plain => { plain with reset := .none_ }, rfl,
+              .same rfl (by state_by read) (by state_by read)
+                (opening := .imp (by state_by read) (by state_by read))
+                (lasts := fun _ => .same (opening := .imp (by state_by read) (by state_by read)))⟩))
         obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
         obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
         obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
@@ -121,8 +125,9 @@ theorem offer_reset_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} 
 
 theorem offer_after_tick_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
     {at' : Usize} {now eff : U64} {o : Option Usize}
-    (h : Tcp.offer_after_tick mem s at' now eff = ok (o, s')) (later : s.clock.val ≤ eff.val) (hq : HostKept mem s₁ s) :
-    HostKept mem s₁ s' := by
+    (h : Tcp.offer_after_tick mem s at' now eff = ok (o, s')) (later : s.clock.val ≤ eff.val)
+    (from_ : scope.start ≤ eff.val) (hq : HostKept mem scope s₁ s) :
+    HostKept mem scope s₁ s' := by
   simp only [TcpEffect.Tcp.offer_after_tick_eq] at h
   obtain ⟨⟨o0, back⟩, hmut, h⟩ := Library.bind_ok_inv h
   simp only [uncurry_apply_pair] at h
@@ -140,8 +145,8 @@ theorem offer_after_tick_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw
     have htb : t = back (some row1) := by
       split at ht <;> exact (Prod.mk.inj (Library.ok_inj ht)).1.symm
     subst htb
-    have hs1 := TcpRowKept.«fictionet_layer_tcp.tick_if_not_deferred» htick
-    have hq : HostKept mem s₁ { s with rows := back (some row1), clock := eff } :=
+    have hs1 := TcpRowKept.«fictionet_layer_tcp.tick_if_not_deferred» (seat := callSeat scope s₁ { s with clock := eff }) htick
+    have hq : HostKept mem scope s₁ { s with rows := back (some row1), clock := eff } :=
       hq.of_frame (.some laws hmut hs1)
     obtain ⟨b1, _, h⟩ := Library.bind_ok_inv h
     obtain ⟨⟨o1, back1⟩, hmut1, h⟩ := Library.bind_ok_inv h
@@ -154,13 +159,14 @@ theorem offer_after_tick_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw
       simp only [uncurry_apply_pair] at h
       split at h
       · obtain ⟨⟨_, _⟩, clock, h⟩ := Library.bind_ok_inv h
-        have := clock_later clock
+        obtain ⟨_, past, rfl⟩ := clock_later clock
         simp only [uncurry_apply_pair] at h
         obtain ⟨⟨planned, row3, b3⟩, plan, h⟩ := Library.bind_ok_inv h
         simp only [uncurry_apply_pair] at h
         obtain ⟨⟨b4, row4, planned1⟩, again, h⟩ := Library.bind_ok_inv h
         simp only [uncurry_apply_pair] at h
-        have hs4 : TcpRowKept.RowKept mem.coreconvertAsMutSelf_RunsSliceRunInst row4 row1 := (plan_again_store plan again).from_written rfl rfl rfl
+        have hs4 := ((plan_again_store plan again).from_written (c := row1) rfl rfl rfl).mono
+          (callSeat_clock (s' := { s with clock := _ }) hq.choice (from_.trans past) le_rfl)
         split at h
         · obtain ⟨-, rfl⟩ := Library.ok_pair_inj h
           exact hq.of_frame (.some laws hmut1 hs4)
@@ -174,7 +180,8 @@ theorem offer_after_tick_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw
 
 theorem offer_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {at' : Usize}
     {now : U64} {o : Option Usize}
-    (h : Tcp.offer mem s at' now = ok (o, s')) (hq : HostKept mem s₁ s) : HostKept mem s₁ s' := by
+    (h : Tcp.offer mem s at' now = ok (o, s')) (from_ : scope.start ≤ now.val) (hq : HostKept mem scope s₁ s) :
+    HostKept mem scope s₁ s' := by
   simp only [TcpEffect.Tcp.offer_eq] at h
   obtain ⟨⟨o0, back⟩, hmut, h⟩ := Library.bind_ok_inv h
   simp only [uncurry_apply_pair] at h
@@ -185,7 +192,7 @@ theorem offer_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {at' :
     exact hq.of_frame (.none laws hmut)
   | some row =>
     dsimp only at h
-    have back_same : HostKept mem s₁ { s with rows := back (some row) } :=
+    have back_same : HostKept mem scope s₁ { s with rows := back (some row) } :=
       hq.of_frame (.some laws hmut (.same rfl rfl rfl))
     have plan_branch : ∀ {o s'},
         (if row.owes then do
@@ -218,7 +225,7 @@ theorem offer_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {at' :
             let t := back (some { row with reset := r })
             Tcp.offer_reset mem { s with rows := t } at' now
         else let t := back (some row); ok (none, { s with rows := t })) = ok (o, s') →
-        HostKept mem s₁ s' := by
+        HostKept mem scope s₁ s' := by
       intro o s' h
       split at h
       · obtain ⟨⟨_, _⟩, read, h⟩ := Library.bind_ok_inv h
@@ -226,13 +233,14 @@ theorem offer_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {at' :
         simp only [uncurry_apply_pair] at h
         split at h
         · obtain ⟨⟨_, _⟩, clock, h⟩ := Library.bind_ok_inv h
-          have := clock_later clock
+          obtain ⟨past, _, rfl⟩ := clock_later clock
           simp only [uncurry_apply_pair] at h
           obtain ⟨⟨planned, row1, b2⟩, plan, h⟩ := Library.bind_ok_inv h
           simp only [uncurry_apply_pair] at h
           obtain ⟨⟨b3, row2, planned1⟩, again, h⟩ := Library.bind_ok_inv h
           simp only [uncurry_apply_pair] at h
-          have hs2 : TcpRowKept.RowKept mem.coreconvertAsMutSelf_RunsSliceRunInst row2 row := (plan_again_store plan again).from_written rfl rfl rfl
+          have hs2 := ((plan_again_store plan again).from_written (c := row) rfl rfl rfl).mono
+            (callSeat_clock (s' := { s with clock := _ }) hq.choice (from_.trans past) le_rfl)
           split at h
           · obtain ⟨-, rfl⟩ := Library.ok_pair_inj h
             exact hq.of_frame (.some laws hmut hs2)
@@ -246,23 +254,24 @@ theorem offer_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {at' :
     by_cases active : TcpLayerTier1.offerWakeActive row = true <;>
       simp only [active, ↓reduceIte] at h
     · obtain ⟨eff, clock, h⟩ := Library.bind_ok_inv h
-      have later : s.clock.val ≤ eff.val := by
+      have ⟨later, past⟩ : s.clock.val ≤ eff.val ∧ now.val ≤ eff.val := by
         split at clock <;> obtain rfl := Library.ok_inj clock
-        · exact le_rfl
-        · exact Nat.le_of_not_lt ‹_›
+        · exact ⟨le_rfl, Nat.le_of_lt ‹_›⟩
+        · exact ⟨Nat.le_of_not_lt ‹_›, le_rfl⟩
       split at h
-      · exact offer_after_tick_kept laws h later back_same
+      · exact offer_after_tick_kept laws h later (from_.trans past) back_same
       · exact plan_branch h
     · exact plan_branch h
 
 theorem clear_deferred_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
     (hcnt : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
-    (h : Tcp.clear_deferred mem s = ok s') (hq : HostKept mem s₁ s) : HostKept mem s₁ s' := by
+    (h : Tcp.clear_deferred mem s = ok s') (hq : HostKept mem scope s₁ s) : HostKept mem scope s₁ s' := by
   obtain ⟨t', hc, hcount, hslot⟩ :=
     TcpLayerTopTimersDeferred.clear_deferred_spec mem laws.rows s (fun _ => hcnt)
   rw [hc, ok.injEq] at h
   subst h
-  suffices table : TableKept mem s.rows t' from .cleared (hq.table.trans table) ((owedPlaces_congr rfl).trans hq.owed) rfl
+  suffices table : TableKept mem (callSeat scope s₁ s) s.rows t' from .cleared (hq.table.trans table) { hq.choice with }
+    ((owedPlaces_congr rfl).trans hq.owed) rfl
     fun was => (hq.plain was).kept table rfl rfl rfl
   obtain ⟨n, counted⟩ := hcnt
   have walked (u : Usize) : ∃ o, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows u = ok o ∧
@@ -314,14 +323,14 @@ theorem clear_deferred_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw O
         · next was =>
           exact ⟨fun _ =>
             ⟨fun none_ => bne_iff_ne.mp was (UScalar.eq_of_val_eq (by rw [UScalar.val_and]; exact none_)), rfl, rfl, id⟩,
-            .same rfl⟩
-        · exact ⟨.same rfl rfl, .same rfl⟩
-      · exact ⟨.same rfl rfl, .same rfl⟩
+            .same rfl, .same rfl⟩
+        · exact ⟨.same rfl rfl, .same rfl, .same rfl⟩
+      · exact ⟨.same rfl rfl, .same rfl, .same rfl⟩
 
 theorem maybe_clear_deferred_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
     {now : U64}
     (hcnt : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
-    (h : Tcp.maybe_clear_deferred mem s now = ok s') (hq : HostKept mem s₁ s) : HostKept mem s₁ s' := by
+    (h : Tcp.maybe_clear_deferred mem s now = ok s') (hq : HostKept mem scope s₁ s) : HostKept mem scope s₁ s' := by
   rw [TcpEffect.Tcp.maybe_clear_deferred_eq] at h
   split at h
   · exact clear_deferred_kept laws hcnt h hq
@@ -331,11 +340,13 @@ theorem maybe_clear_deferred_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf R
 theorem choose_len_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
     {o : Option Usize}
     (hcnt : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
-    (h : Tcp.choose_len mem s now = ok (o, s')) (hq : HostKept mem s₁ s) : HostKept mem s₁ s' := by
-  have stepped : HostKept mem s₁ (TcpLayerStepClock.stepped s now) :=
+    (h : Tcp.choose_len mem s now = ok (o, s')) (from_ : scope.start ≤ Machines.callTime now) (hq : HostKept mem scope s₁ s) :
+    HostKept mem scope s₁ s' := by
+  have stepped : HostKept mem scope s₁ (TcpLayerStepClock.stepped s now) :=
     hq.of_frame (by rw [TcpLayerStepClock.stepped_eq])
-  refine (choose_len_keeps (fun _ _ offer p => offer_kept laws offer p) (fun _ p => p.of_frame (.refl _))
+  refine (choose_len_keeps (fun above _ offer p => offer_kept laws offer (from_.trans ?_) p) (fun _ p => p.of_frame (.refl _))
     (fun clear => ?_) (fun _ => hq) h).1
+  · exact TcpLayerStepClock.clockAt_val now ▸ above
   split at clear
   · exact maybe_clear_deferred_kept laws (by rw [TcpLayerStepClock.stepped_eq]; exact hcnt) clear stepped
   · exact Library.ok_inj clear ▸ stepped

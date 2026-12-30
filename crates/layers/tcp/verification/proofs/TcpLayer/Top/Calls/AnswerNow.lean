@@ -64,7 +64,7 @@ theorem NameAnswered.answers (rel : TcpRel mem laws config key cookieKey deviceM
     Answers c.agreed c.proto (UInt32.ofNat seq) window ∧ c.agreed.tsOk = false := by
   obtain ⟨_, _, _, _, opened⟩ := on.opened
   have named := mem_names_of_conn_mem opened
-  have logged := dial_log rel opened on.heard reads now begun
+  have logged := dial_log rel opened reads now begun
   have member := (open_now reads named now).1
   have one := on.ran rel
   obtain ⟨-, _, base, -⟩ := id rel
@@ -73,7 +73,7 @@ theorem NameAnswered.answers (rel : TcpRel mem laws config key cookieKey deviceM
     named member live (TcpLayerNothingLeft.holds_tcb live begun) first took
   obtain rfl : (⟨at_, row.generation⟩ : TcpName) = nm := tcpNameId_inj record
   have was := (answered row active.1 rfl).resolve_left fun spent => active.2.1 spent.1
-  obtain ⟨_, d, _, dialled, -⟩ := dialledRow_of_open rel opened (.of_one one) active.1 rfl active.2.1
+  obtain ⟨_, d, _, dialled, -⟩ := dialledRow_of_open rel opened active.1 rfl active.2.1
   obtain ⟨_, iss, -, selected, -, answers⟩ := was.log dialled one
   obtain ⟨tx, sent, syn, header, -⟩ := on.sent active.1 rfl active.2.1
   have mine := SendStream.syn_seq_iss _ dialled.events tx

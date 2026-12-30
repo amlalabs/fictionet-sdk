@@ -13,6 +13,6 @@ namespace StackAccept.OnePair
 
 /-- **What one program reads on its connection is the start of what the other wrote on its own.** -/
 theorem pairDelivers : PairDelivers :=
-  ⟨_, fun _ ran => ⟨hosts_on_record ran, fun _ on _ has joined => reads_what_was_written on has joined⟩⟩
+  ⟨_, fun _ ran => ⟨fun e => (hosts_on_record ran e).imp fun _ => And.left, fun _ on _ has joined => reads_what_was_written on has joined⟩⟩
 
 end StackAccept.OnePair

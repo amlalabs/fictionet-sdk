@@ -60,7 +60,8 @@ theorem tcp_resolution_unblocked
     obtain ⟨_, _, shaped⟩ := TcpLayerTopTimersDeferred.walkRow_eq marked row
     rw [shaped]) run)
   refine ⟨next, run, kept, ?_, waits, trace, agrees, accounted.of_rowsKept frame, held.of_same_log frame stable, lost, skips.1,
-    (TcpLayerSackInv.rowRuns_of_places laws (TcpLayerNoHangs.unblocked_kept laws ⟨_, counted⟩ run).table.runs).trans skips.2⟩
+    (TcpLayerSackInv.rowRuns_of_places laws
+      (TcpLayerNoHangs.unblocked_kept (scope := .any) laws ⟨_, counted⟩ run).table.runs).trans skips.2⟩
   simpa only [List.append_nil] using named.of_holders (es := []) lasting (by simp)
     (fun _ => not_nameGiven_nil) (fun _ _ => .nil) (fun _ => NoneGiveUp.nil.unreleased) frame.holders
     (by simpa only [List.append_nil] using named.opened)

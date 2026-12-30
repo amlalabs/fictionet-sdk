@@ -17,7 +17,7 @@ set_option autoImplicit false
 
 namespace TcpLayerNoHangs
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {scope : Scope}
 
 theorem placeTicks_skimmed (laws : TcpStorageLaws mem) {t t' : Rw} {lo hi : Nat}
     (hs : Skimmed mem t t' lo hi) :
@@ -50,8 +50,8 @@ private theorem tablePlaces_skimmed {t t' : Rw} {lo hi : Nat}
   · unfold tablePlaces
     rw [(hs.2 u).2 inside]
 
-theorem TableKept.skimmed (laws : TcpStorageLaws mem) {t t' : Rw} {lo hi : Nat}
-    (hs : Skimmed mem t t' lo hi) : TableKept mem t t' := by
+theorem TableKept.skimmed (laws : TcpStorageLaws mem) {seat : TcpRowKept.Seat} {t t' : Rw} {lo hi : Nat}
+    (hs : Skimmed mem t t' lo hi) : TableKept mem seat t t' := by
   refine ⟨hs.1, placeTicks_skimmed laws hs, tablePlaces_skimmed hs, fun i row' read => ?_⟩
   by_cases inside : lo ≤ i.val ∧ i.val < hi
   · obtain ⟨old, before, -, after⟩ := (hs.2 i).1 inside.1 inside.2
@@ -61,13 +61,13 @@ theorem TableKept.skimmed (laws : TcpStorageLaws mem) {t t' : Rw} {lo hi : Nat}
     | some row =>
       refine ⟨row, before, ?_⟩
       dsimp only [skim] at same
-      split at same <;> (obtain rfl := Option.some.inj same; exact ⟨.same rfl rfl, .same rfl⟩)
-  · exact ⟨row', ((hs.2 i).2 inside).symm.trans read, .same rfl rfl, id⟩
+      split at same <;> (obtain rfl := Option.some.inj same; exact ⟨.same rfl rfl, .same rfl, .same rfl⟩)
+  · exact ⟨row', ((hs.2 i).2 inside).symm.trans read, .same rfl rfl, id, .same rfl⟩
 
-theorem TableKept.loopOut (laws : TcpStorageLaws mem) {t t' : Rw} {b b' : Bool} {count at_ : Usize}
+theorem TableKept.loopOut (laws : TcpStorageLaws mem) {seat : TcpRowKept.Seat} {t t' : Rw} {b b' : Bool} {count at_ : Usize}
     {p : fictionet_core.layer.Pulled (fictionet_interface_streams.Notice
       fictionet_interface_streams.tcp.TcpRowReport fictionet_interface_streams.tcp.TcpError)}
-    (out : LoopOut mem t b count at_ p t' b') : TableKept mem t t' := by
+    (out : LoopOut mem t b count at_ p t' b') : TableKept mem seat t t' := by
   rcases out with ⟨-, -, hs⟩ | ⟨i, r, rep, rs, tr, hlo, hic, hs, hr, -, -, -, hct, hrow', -, -⟩
   · exact .skimmed laws hs
   · have htr : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row tr i = ok (.some r) := by
@@ -89,13 +89,13 @@ theorem TableKept.loopOut (laws : TcpStorageLaws mem) {t t' : Rw} {b b' : Bool} 
       split at read
       · next at_ =>
         obtain rfl := Option.some.inj (Library.ok_inj read)
-        exact ⟨r, at_ ▸ htr, .same rfl rfl, .same rfl⟩
-      · exact ⟨row', read, .same rfl rfl, id⟩
+        exact ⟨r, at_ ▸ htr, .same rfl rfl, .same rfl, .same rfl⟩
+      · exact ⟨row', read, .same rfl rfl, id, .same rfl⟩
 
 /-- **The trait's `pull` keeps the host.** -/
 theorem pull_kept (laws : TcpStorageLaws mem) {s₁ s s' : Tcp M Bf Rn Rw Ow} {now : U64} {n : Usize} {pl}
     (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
-    (p : HostKept mem s₁ s) (e : (tcpTakes mem).pull s now = ok (pl, s')) : HostKept mem s₁ s' := by
+    (p : HostKept mem scope s₁ s) (e : (tcpTakes mem).pull s now = ok (pl, s')) : HostKept mem scope s₁ s' := by
   have spec := TcpLayerTopClosePull.takes_pull_spec mem s now
   change (tcpTakes mem).pull s now = _ at spec
   rw [spec] at e
@@ -107,8 +107,9 @@ theorem pull_kept (laws : TcpStorageLaws mem) {s₁ s s' : Tcp M Bf Rn Rw Ow} {n
     rw [e'] at e
     simp only [ok.injEq, Prod.mk.injEq] at e
     obtain ⟨-, rfl⟩ := e
-    have table := TableKept.loopOut laws out
-    split at table <;> split <;> exact p.of_frame table
+    have table := TableKept.loopOut (seat := default) laws out
+    split at table <;> split <;> exact p.of_frame (table.mono
+      ⟨fun _ _ _ => False.elim, False.elim, False.elim, False.elim, False.elim, False.elim⟩)
   · rw [ok.injEq, Prod.mk.injEq] at e
     obtain ⟨-, rfl⟩ := e
     have := (TcpLayerTopClosePull.quietClock_between s now).1

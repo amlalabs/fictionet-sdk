@@ -148,7 +148,7 @@ theorem tcpHostOpenActive_other (laws : TcpStorageLaws mem) {slot at_ : Usize} {
     (run : Tcp.host_open_active mem host now at_ (la, lp) (ra, rp) mtu = ok (answer, next)) :
     TcpRowSendKept mem slot host next (tcpHostNamed answer) := by
   rcases TcpTop.open_active_rows laws run with
-    ⟨⟨_, rfl⟩, same⟩ | ⟨⟨_, rfl⟩, _, _, _, _, _, _, _, -, -, taken, select, -, written⟩
+    ⟨⟨_, rfl⟩, same⟩ | ⟨⟨_, rfl⟩, _, _, _, _, _, _, _, -, -, taken, select, -, written, -⟩
   · exact .of_rows same
   · exact (TcpRowSendKept.of_taken taken).trans (.of_write laws select written fun here => (other here).elim)
 

@@ -1,6 +1,7 @@
 import TcpLayer.Effect.Tcp.PlanRow
 import TcpLayer.Effect.Tcp.SeatSynIss
 import TcpLayer.Effect.User.SeatIss
+import TcpLayer.Effect.User.SynUnsent
 import TcpLayer.Effect.Output.TickWaiter
 import TcpLayer.Effect.Output.RestartAfterIdle
 import TcpLayer.Effect.Output.Hold
@@ -23,13 +24,14 @@ variable {B E : Type}
 
 theorem seat_syn_iss_waiter {row out : conn.Conn B E}
     {key : Array U8 32#usize} {micros : Std.U64} {now : U64}
-    (run : seat_syn_iss iR iM eR eM row key micros now = ok out) : Keeps out row := by
+    (run : seat_syn_iss iR iM eR eM row key micros now = ok out) (due : row.incarnation.isn = .Due) : Keeps out row := by
   rw [seat_syn_iss_eq] at run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨iss, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨seated, seat, run⟩ := Library.bind_ok_inv run
   obtain rfl := Library.ok_inj run
-  cases (seat_iss_effect iR iM eR eM row iss seated).mp seat <;> keeps_row
+  cases (seat_iss_effect iR iM eR eM row iss seated).mp seat <;>
+    exact .of_same rfl rfl rfl id (fun _ => id) (le_refl _) (dial := .of_due rfl rfl due)
 
 theorem seat_syn_iss_state {row out : conn.Conn B E}
     {key : Array U8 32#usize} {micros : Std.U64} {now : U64}
@@ -41,6 +43,15 @@ theorem seat_syn_iss_state {row out : conn.Conn B E}
   obtain ⟨seated, seat, run⟩ := Library.bind_ok_inv run
   obtain rfl := Library.ok_inj run
   cases (seat_iss_effect iR iM eR eM row iss seated).mp seat <;> rfl
+
+/-- A step that may choose the number leaves the state. -/
+theorem state_of_seated {row out : conn.Conn B E} {asked : Prop} [Decidable asked]
+    {key : Array U8 32#usize} {micros : Std.U64} {now : U64}
+    (run : (if asked then seat_syn_iss iR iM eR eM row key micros now else ok row) = ok out) :
+    out.incarnation.state = row.incarnation.state := by
+  split at run
+  · exact seat_syn_iss_state run
+  · rw [Library.ok_inj run]
 
 theorem seat_syn_iss_marker {row out : conn.Conn B E}
     {key : Array U8 32#usize} {micros : Std.U64} {now : U64}
@@ -117,7 +128,7 @@ private theorem plan_row_keeps {row out : conn.Conn B E} {key : Array U8 32#usiz
     PlanKeeps out row := by
   rw [plan_row_eq] at run
   obtain ⟨clock, readClock, run⟩ := Library.bind_ok_inv run
-  obtain ⟨want, _, seatRun⟩ := Library.bind_ok_inv run
+  obtain ⟨want, asked, seatRun⟩ := Library.bind_ok_inv run
   clear run readClock
   obtain ⟨seated, seat, planRun⟩ := Library.bind_ok_inv seatRun
   clear seatRun
@@ -127,7 +138,7 @@ private theorem plan_row_keeps {row out : conn.Conn B E} {key : Array U8 32#usiz
       obtain rfl := Library.ok_inj seat
       exact ⟨by keeps_row, rfl⟩
     · simp only [↓reduceIte] at seat
-      have kept := seat_syn_iss_waiter seat
+      have kept := seat_syn_iss_waiter seat ((synUnsent_true _).mp (Library.ok_inj ((syn_unsent_eq ..).symm.trans asked))).1
       have marker := seat_syn_iss_marker (row := { row with now := clock }) seat
       exact ⟨kept.trans (by keeps_row), marker⟩
   obtain ⟨resumed, resume, choiceRun⟩ := Library.bind_ok_inv planRun

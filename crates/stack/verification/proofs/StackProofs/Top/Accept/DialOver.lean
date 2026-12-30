@@ -38,8 +38,7 @@ theorem StandsWith.over_iff_closes (stands : StandsWith codeOffsets s n state m 
     obtain ⟨_, _, _, _, opened⟩ := stands.syns.opened dialled
     rw [stands.records.tcpLog] at opened
     obtain ⟨t, cause, is⟩ := closes.closed
-    rw [TcpTop.dial_log stands.reached.tcp.1 opened
-      ((List.countP_eq_zero.mpr fun x there => by simpa using unheard x there).le.trans zero_le_one) reads now begun]
+    rw [TcpTop.dial_log stands.reached.tcp.1 opened reads now begun]
     exact TcpTop.ended_of_closed (List.mem_map.mpr ⟨x, there, is⟩)
 
 theorem StandsWith.closed_by_timeout (stands : StandsWith codeOffsets s n state m g r) (dialled : d ∈ g.dials)

@@ -7,14 +7,17 @@ import TcpLayer.Top.Join.SettleOthers
 
 /-! # The frame of a poll over the rows and the entries of the TCP table
 
-`TcpRowsFrame tcp Q`: `Q` holds of a table after a phase of a poll and after a settlement, if it held before. Then a
-poll keeps it (`TcpRowsFrame.polled`), and so does `free_if_settled`, which ends a call on a socket that its program
-gives back. `TcpTablePolled.rows` is one use: a poll keeps the number of rows. -/
+`TcpRowsFrame tcp start Q`: `Q` holds of a table after a phase of a poll at `start` and after a settlement, if it held
+before. Then a poll keeps it (`TcpRowsFrame.polled`), and so does `free_if_settled`, which ends a call on a socket that
+its program gives back. Two uses: a poll keeps the number of rows (`TcpTablePolled.rows`), and the initial numbers that it
+chooses are the clock's from its time on (`TcpTablePolled.chosen`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open Machines (callTime)
 open Machines.Storage
 open TcpLayerTopInv (TcpStorageLaws)
 open TcpLayerTopJoin (RunsKept)
+open TcpTop (Counted NumbersFrom)
 
 set_option autoImplicit false
 
@@ -34,10 +37,12 @@ def TcpEntrySettled (tcp : sockets.TcpMemory TM TE B G C O) (at_ : Usize) (one t
       did = true ∧ ∃ es back, tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut one.entries = ok (es, back) ∧
         two.entries = back (es.set_opt at_ (es[at_]?.map fun e => { e with state := .Free })))
 
-structure TcpRowsFrame (tcp : sockets.TcpMemory TM TE B G C O) (Q : TcpSocks → Prop) : Prop where
-  /-- A phase of a poll: each row is held as it was, no receive ring starts later, and each entry has the state, the tag
-  and the count it had. -/
+structure TcpRowsFrame (tcp : sockets.TcpMemory TM TE B G C O) (start : Nat) (Q : TcpSocks → Prop) : Prop where
+  /-- A phase of a poll: each row is held as it was, no receive ring starts later, a number that is new is the clock's
+  from `start` on, and each entry has the state, the tag and the count it had. -/
   phase : ∀ {a b : TcpSocks}, RunsKept tcp.fictionet_layer_tcpmemoryMemoryInst a.host b.host →
+    (Counted tcp.fictionet_layer_tcpmemoryMemoryInst a.host →
+      NumbersFrom tcp.fictionet_layer_tcpmemoryMemoryInst start a.host b.host) →
     TcpEntriesMetaEq tcp a b → Q a → Q b
   settled : ∀ {a b : TcpSocks} {at_ : Usize}, TcpEntrySettled tcp at_ a b → Q a → Q b
 
@@ -79,12 +84,12 @@ private theorem finish_egress_poll_tcp (tcpEntries : SliceLawful tcp.coreconvert
 
 section
 
-variable {Q : sockets.tcp.TcpSockets TM TE B G C O → Prop} (frame : TcpRowsFrame tcp Q)
+variable {start : Nat} {Q : sockets.tcp.TcpSockets TM TE B G C O → Prop} (frame : TcpRowsFrame tcp start Q)
 include frame
 
 private theorem TcpRowsFrame.same (host : two.host = one.host) (entries : two.entries = one.entries) (holds : Q one) :
     Q two :=
-  frame.phase (.of_rows (congrArg _ host)) (.of_entries entries) holds
+  frame.phase (.of_rows (congrArg _ host)) (fun _ => host ▸ .refl _) (.of_entries entries) holds
 
 private theorem TcpRowsFrame.walk {rows i : Usize} (walk : StackEffect.Swept tcp rows i one two) (holds : Q one) :
     Q two := by
@@ -101,7 +106,8 @@ include laws tcpEntries
 
 private theorem TcpRowsFrame.pull_reports {now : U64} {pulled : Bool}
     (run : sockets.tcp.TcpSockets.pull_reports tcp one now = ok (pulled, two)) (holds : Q one) : Q two :=
-  frame.phase (tcp_pull_reports_numbered laws run) (tcpSockets_pull_reports_metaEq tcpEntries run).2.2 holds
+  frame.phase (tcp_pull_reports_numbered laws run) ((tcp_pull_reports_to_run tcp run).1.chosen laws)
+    (tcpSockets_pull_reports_metaEq tcpEntries run).2.2 holds
 
 theorem TcpRowsFrame.free_if_settled {slot : Usize}
     (run : sockets.tcp.TcpSockets.free_if_settled tcp one slot = ok two) (holds : Q one) : Q two := by
@@ -111,19 +117,20 @@ theorem TcpRowsFrame.free_if_settled {slot : Usize}
   · exact ⟨_, settle, .inl ⟨rfl, rfl⟩⟩
   · exact ⟨_, settle, .inr ⟨rfl, _, _, lent, rfl⟩⟩
 
+omit frame in
 theorem TcpRowsFrame.polled {after : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {reads : U64}
-    (moved : TcpTablePolled tcp udp reads one after) (holds : Q one) : Q after.tcp := by
+    (frame : TcpRowsFrame tcp (callTime reads) Q) (moved : TcpTablePolled tcp udp reads one after) (holds : Q one) : Q after.tcp := by
   cases moved with
-  | polled kept => exact frame.phase (kept.numbers laws) kept.entries holds
+  | polled kept => exact frame.phase (kept.numbers laws) (kept.chosen laws) kept.entries holds
   | swept kept sweep same_ =>
     rw [same_]
-    have holds := frame.phase (kept.numbers laws) kept.entries holds
+    have holds := frame.phase (kept.numbers laws) (kept.chosen laws) kept.entries holds
     rcases finish_egress_poll_tcp tcpEntries sweep with ⟨host, entries⟩ | ⟨_, host, entries, _, settle⟩
-    · exact frame.phase (.of_rows (congrArg _ host)) entries holds
+    · exact frame.phase (.of_rows (congrArg _ host)) (fun _ => host ▸ .refl _) entries holds
     · obtain ⟨_, _, sweep, _, last⟩ := StackEffect.tcpSockets_settle_pending_iff.mp settle
       obtain ⟨_, _, pull, _, walk⟩ := StackEffect.tcpSockets_sweep_leaving_iff.mp sweep
       have holds := frame.walk walk (frame.pull_reports laws tcpEntries pull
-        (frame.phase (.of_rows (congrArg _ host)) entries holds))
+        (frame.phase (.of_rows (congrArg _ host)) (fun _ => host ▸ .refl _) entries holds))
       rcases last with ⟨_, is⟩ | ⟨_, _, _, _, is⟩ | ⟨_, _, is⟩ <;> exact frame.same (by rw [is]) (by rw [is]) holds
 
 end
@@ -135,8 +142,8 @@ theorem TcpTablePolled.rows {after : sockets.SocketSet TM UM TE B G C O UE U P R
     (tcpEntries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
       tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst) :
     sockets.tcp.TcpSockets.rows tcp after.tcp = sockets.tcp.TcpSockets.rows tcp one := by
-  have frame : TcpRowsFrame tcp fun two => sockets.tcp.TcpSockets.rows tcp two = sockets.tcp.TcpSockets.rows tcp one :=
-    { phase := fun held _ same => by
+  have frame : TcpRowsFrame tcp (callTime reads) fun two => sockets.tcp.TcpSockets.rows tcp two = sockets.tcp.TcpSockets.rows tcp one :=
+    { phase := fun held _ _ same => by
         rw [StackEffect.tcpSockets_rows_eq] at same ⊢
         exact held.count.trans same
       settled := fun ⟨_, settle, _⟩ same => by
@@ -144,7 +151,22 @@ theorem TcpTablePolled.rows {after : sockets.SocketSet TM UM TE B G C O UE U P R
         exact (TcpTop.settle_others laws settle).count.trans same }
   exact frame.polled laws tcpEntries moved rfl
 
+/-- The initial numbers that a poll chooses are the clock's from its time on. -/
+theorem TcpTablePolled.chosen {after : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {reads : U64}
+    (moved : TcpTablePolled tcp udp reads one after)
+    (laws : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst)
+    (tcpEntries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
+      tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
+    (counted : Counted tcp.fictionet_layer_tcpmemoryMemoryInst one.host) :
+    NumbersFrom tcp.fictionet_layer_tcpmemoryMemoryInst (callTime reads) one.host after.tcp.host := by
+  have frame : TcpRowsFrame tcp (callTime reads) fun two =>
+      NumbersFrom tcp.fictionet_layer_tcpmemoryMemoryInst (callTime reads) one.host two.host :=
+    { phase := fun _ chosen _ before => before.trans (chosen (before.counted counted))
+      settled := fun ⟨_, settle, _⟩ before => before.trans (.of_settle laws settle) }
+  exact frame.polled laws tcpEntries moved (.refl _)
+
 #print axioms TcpRowsFrame.polled
 #print axioms TcpTablePolled.rows
+#print axioms TcpTablePolled.chosen
 
 end StackGlue.Poll

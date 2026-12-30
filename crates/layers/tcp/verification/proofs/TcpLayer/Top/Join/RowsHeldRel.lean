@@ -39,6 +39,6 @@ theorem OpenResolutionRelWithSettle.of_rowsHeld
     ⟨after.kept, after.clock_inv, after.host_queue,
       ⟨cs, reads, ⟨inv1, recordsInv_of_rowsHeld held records⟩, notBefore1, due1⟩, top.only_logged, top.opened⟩,
     names.of_same_log same.holders, waits, trace, history, waiting.of_rowsKept same, holds.of_same_log same (.of_stable marks), lost, skips,
-    (TcpLayerSackInv.rowRuns_of_places laws (TcpLayerNoHangs.TableKept.of_rowsHeld laws held).runs).trans runs⟩
+    (TcpLayerSackInv.rowRuns_of_places laws (TcpLayerNoHangs.TableKept.of_rowsHeld (seat := default) laws held).runs).trans runs⟩
 
 end TcpLayerTopJoin

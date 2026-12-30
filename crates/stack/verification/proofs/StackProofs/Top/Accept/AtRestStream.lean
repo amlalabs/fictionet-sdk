@@ -53,7 +53,7 @@ private theorem may_go {cs : Nat → List (Inc fictionet_interface_datagrams.Icm
 
 /-- **What an answered dial was given** on its log is what the program gave. -/
 private theorem Stood.given (stood : Stood codeOffsets s n state m g r) (dialled : d ∈ g.dials)
-    (single : (g.got.drop d.got).length = 1) {cs : Nat → List (Inc fictionet_interface_datagrams.IcmpMessage)}
+    {cs : Nat → List (Inc fictionet_interface_datagrams.IcmpMessage)}
     (reads : HostReads (tcpHost codeOffsets s) s.tcpKey 0 tcpEndpointConfig
       (toHostLog (TcpLayerTopJoin.project r.tcpLog)) cs (s.cookieKey.map codeOffsets.cookie))
     (named : tcpNameId d.nm ∈ names (toHostLog (TcpLayerTopJoin.project r.tcpLog)))
@@ -62,15 +62,10 @@ private theorem Stood.given (stood : Stood codeOffsets s n state m g r) (dialled
     (begun : phase c.agreed c.proto ≠ .start ∨ activeOpen c.log = true) :
     sendStream (entries c.log) = tcpOcts (g.gave d.handle) := by
   obtain ⟨_, _, _, _, opened⟩ := stood.with_.records.tcpLog ▸ stood.with_.syns.opened dialled
-  have heard : (recordOf r (tcpNameId d.nm)).countP (TcpTop.Heard ·.ev) ≤ 1 := by
-    have := stood.with_.heard d dialled
-    rw [List.length_drop] at single
-    omega
-  rw [recordOf, stood.with_.records.tcpLog] at heard
   obtain ⟨-, reads, now⟩ := reads_at_model stood.with_.holds stood.with_.records named reads now
   rw [stood.cause.ledger.gave _ _ (stood.with_.dials.each d dialled).nm, ← stood.cause.sent, sentLogged,
     stood.with_.records.tcpLog]
-  exact TcpTop.dial_given stood.with_.reached.tcp.1 opened heard reads now begun
+  exact TcpTop.dial_given stood.with_.reached.tcp.1 opened reads now begun
 
 /-- **The answer on the record of a dial.** The SYN that was answered went out in a frame, and the answer is the one segment
 that the connection received. -/
@@ -108,7 +103,7 @@ theorem stream_at_rest (stood : Stood codeOffsets s n state m g r) (rest : AtRes
   obtain ⟨member, rfl⟩ := TcpTop.open_now reads named now
   obtain ⟨syn, went, iss, carries, answers, plain⟩ :=
     stood.answer_held dialled answered single reads named now begun live took
-  have given := stood.given dialled single reads named now begun
+  have given := stood.given dialled reads named now begun
   have some_ : sendStream (entries c.log) ≠ [] := given ▸ fun none_ => gave (List.map_eq_nil_iff.mp none_)
   by_cases unsent : sentNew c.agreed (entries c.log) = 0
   · obtain ⟨may, noTick, noHold⟩ := may_go reads named member live answers room some_ unsent plain

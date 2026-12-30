@@ -83,7 +83,7 @@ theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStar
   have linkKept := pack.m₁.kept linkLive
   obtain ⟨_, _, _, _, _, _, ipAt⟩ := ipLive
   have ipKept := ipAt.kept
-  obtain ⟨tcpZero, tcpLive⟩ := initial_socket_set_tcp_at_mtu p.storage.tcpLayer start.tcpNew start.installed
+  obtain ⟨tcpZero, tcpLive, tcpDials⟩ := initial_socket_set_tcp_at_mtu p.storage.tcpLayer start.tcpNew start.installed
     start.socketsNew (initial_iface_device_mtu_range facts)
   have tcpKept := tcpLive.1
   let base : PublicBase p :=
@@ -133,7 +133,7 @@ theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStar
               exact silent.latest.trans (by rw [← linkEq]; exact link_now_of_made facts) }
         link := rfl, ring, ipLog := rfl, ip := rfl, tcpLog := rfl, tcp := rfl, udp := udp.log, udpOrdinary := udp.ordinary
         accepted := rfl, ended := rfl, owed := by rw [ipEq] }
-  · refine ⟨?_, ⟨tcpLive, StackAccept.LeftOnly.nil _, rfl⟩, udpReached, ?_, ?_, StackAccept.LeftOnly.nil _⟩
+  · refine ⟨?_, ⟨tcpLive, StackAccept.LeftOnly.nil _, rfl, tcpDials⟩, udpReached, ?_, ?_, StackAccept.LeftOnly.nil _⟩
     · exact
         { lower := by
             rw [fresh]

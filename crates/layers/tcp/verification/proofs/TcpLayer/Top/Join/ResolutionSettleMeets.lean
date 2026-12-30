@@ -87,7 +87,8 @@ theorem tcp_settle_keeps_open_resolution
   obtain ⟨topInv, named, waits, trace, agrees, accounted, held, lost, skips, runs⟩ := baseRel
   obtain ⟨did, next, es₀, hrun, _, same, hes, topInv', hOT⟩ := TcpLayerSettle.settle_step at_ topInv
   have hwaits' := TcpLayerSettle.settle_waiters_accounted laws accounted hrun
-  have runs' := (TcpLayerSackInv.rowRuns_of_places laws (TcpLayerSettle.settle_kept laws hrun (.refl s)).table.runs).trans runs
+  have runs' := (TcpLayerSackInv.rowRuns_of_places laws
+    (TcpLayerSettle.settle_kept (scope := .any) laws hrun (.refl s)).table.runs).trans runs
   have hlatest :
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest (project log) =
         r.latest log := by

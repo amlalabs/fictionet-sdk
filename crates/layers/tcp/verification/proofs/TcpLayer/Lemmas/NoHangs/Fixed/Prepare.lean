@@ -14,7 +14,7 @@ set_option autoImplicit false
 
 namespace TcpLayerNoHangs
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {s₁ : Tcp M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {scope : Scope} {s₁ : Tcp M Bf Rn Rw Ow}
 
 /-- **`prepare` keeps the arena counts.** -/
 theorem prepare_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
@@ -23,8 +23,8 @@ theorem prepare_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now
     (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (h : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
       ok (o, s'))
-    (hq : HostKept mem s₁ s) : HostKept mem s₁ s' := by
+    (from_ : scope.start ≤ Machines.callTime now) (hq : HostKept mem scope s₁ s) : HostKept mem scope s₁ s' := by
   obtain ⟨_, chosen⟩ := ((TcpEffect.Tcp.prepare_effect mem s now _ _).mp h).chosen_len
-  exact choose_len_kept laws ⟨count, hcnt⟩ chosen hq
+  exact choose_len_kept laws ⟨count, hcnt⟩ chosen from_ hq
 
 end TcpLayerNoHangs

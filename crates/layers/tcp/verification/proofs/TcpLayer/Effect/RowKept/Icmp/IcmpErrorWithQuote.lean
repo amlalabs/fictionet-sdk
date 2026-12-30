@@ -21,6 +21,7 @@ theorem «fictionet_layer_tcp.icmp.Conn.icmp_error_with_quote»
     {coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8)}
     {coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice assemble.Run)}
     {coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice assemble.Run)}
+    {seat : Seat}
     {self : conn.Conn B E}
     {message : fictionet_interface_datagrams.IcmpMessage}
     {v6 : Bool}
@@ -30,7 +31,7 @@ theorem «fictionet_layer_tcp.icmp.Conn.icmp_error_with_quote»
     {x0 : icmp.Effect}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.icmp.Conn.icmp_error_with_quote coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self message v6 quoted_seq quoted_total_len quoted_ihl_bytes = ok (x0, r)) :
-    RowKept coreconvertAsMutESliceRunInst r self := by
+    RowKept coreconvertAsMutESliceRunInst seat r self := by
   kept_read _root_.TcpEffect.icmp_error_with_quote_effect
 
 end TcpRowKept

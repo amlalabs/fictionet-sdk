@@ -36,9 +36,8 @@ theorem StandsWith.reset_polled (stands : StandsWith codeOffsets s n before m g 
   obtain ⟨rst, ack, noSyn, acks⟩ := reset_header resets
   rw [← bytes] at rst ack noSyn acks
   have closed := TcpTop.reset_closes found.rel (found.dial_on (here.dial_on stands.reached on)) brought rst ack noSyn acks
-  obtain ⟨_, moved⟩ := rest.moved
   refine connectionNow_of_log ((TcpTop.unheld_connectionLog (tcpRel_of_reached reached (stands.records.step valid read)
     (stands.holds.follows valid.follows reached)) (named_after rfl (stands.records.tcpLog ▸ on.named))
-    ((stands.name_since finished.setsTcpClock (stands.dials.each d dialled).nm moved).closed closed)).mono fun _ _ => Or.inl)
+    ((stands.name_since finished.setsTcpClock (stands.dials.each d dialled).nm rest.moved).closed closed)).mono fun _ _ => Or.inl)
 
 end StackAccept

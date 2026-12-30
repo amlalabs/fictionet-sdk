@@ -1,5 +1,6 @@
 import StackProofs.Top.Accept.DialInPoll
 import StackProofs.Top.Accept.LastNow
+import StackProofs.Top.Accept.TcpFollows
 import TcpLayer.Top.Calls.AnswerHeld
 import TcpLayer.Top.Calls.AnsweredRun
 import TcpLayer.Top.Calls.DialHeard
@@ -28,24 +29,13 @@ variable {p : PublicProfile} {before after : p.State} {call : PublicCall p befor
 local notation "Memory" => p.tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "record" log:max => subLog (tcpNameId d.nm) (toHostLog (project log))
 
-/-- What TCP's log says after steps from the model `m`. -/
-private theorem rel_after {state : p.State} (there : PublicReached p state next) (follows : m.Follows seen next) :
-    TcpRel Memory p.storage.tcpLayer m.base.tcpCfg m.base.tcpKey m.base.cookieKey m.base.mtu
-      (tcpAtMtu state.sockets.tcp.host m.base.mtu) (m.tcpLog ++ PublicObservation.tcpSteps seen)
-      (m.tcpEvents ++ PublicObservation.tcps seen) := by
-  have rel := there.tcp.1
-  rwa [follows.base, follows.tcpLog, follows.tcpEvents] at rel
-
-private theorem uncalled {events : List TcpLayerTopJoin.LayerEvSettle} (quiet : ∀ e ∈ events, ¬ TcpUserEvent e) :
-    ∀ call, .above (.call (.inl call)) ∉ events := fun _ there => quiet _ there trivial
-
 /-- Steps without a frame or a call bring the dial nothing. -/
 private theorem still_through {state state' : p.State} {m₁ : PublicModel p} (alone : AnsweredOnly (record m₁.tcpLog))
     (reached : PublicReached p state m₁) (there : PublicReached p state' next) (follows : m₁.Follows seen next)
     (named : tcpNameId d.nm ∈ names (toHostLog (project m₁.tcpLog)))
     (few : (arrivals (PublicObservation.links seen)).length ≤ 0) (quiet : ∀ e ∈ PublicObservation.tcps seen, ¬ TcpUserEvent e) :
     AnsweredOnly (record next.tcpLog) := by
-  have rel := rel_after there follows
+  have rel := rel_follows there follows
   rw [follows.tcpLog]
   refine alone.still rel named ?_ ?_
   · rw [TcpTop.OnlySends, TcpTop.no_given_entry reached.tcp.1 rel (uncalled quiet)]; nofun
@@ -111,16 +101,16 @@ theorem StandsWith.answer_heard (stands : StandsWith o s n before m g r) (finish
   have on₃ := here'.dial_on stands.reached on
   have heard₃ := taken.heard (tcp_synced here'.reached synced') on₃ closed
   obtain ⟨_, _, follows₄, none₄, quiet₄, there₄, -⟩ := ends _ here'.reached synced'
-  have alone₄ := still_through (follows₃.tcpLog ▸ alone.quiet rel (rel_after here'.reached follows₃) (uncalled quiet₃)
+  have alone₄ := still_through (follows₃.tcpLog ▸ alone.quiet rel (rel_follows here'.reached follows₃) (uncalled quiet₃)
     (follows₃.tcpLog ▸ heard₃)) here'.reached there₄ follows₄ on₃.named (by simp [none₄]) quiet₄
   have whole := follows₃.trans follows₄
   by_cases closed : NameClosed Memory after.sockets.tcp.host d.nm
-  · refine .inl (waited (rel_after there₄ whole) (fun call inside => ?_) (whole.tcpLog ▸ alone₄) clock' closed)
+  · refine .inl (waited (rel_follows there₄ whole) (fun call inside => ?_) (whole.tcpLog ▸ alone₄) clock' closed)
     rw [PublicObservation.tcps_append] at inside
     exact (List.mem_append.mp inside).elim (uncalled quiet₃ call) (uncalled quiet₄ call)
   · rw [follows.tcpLog] at on' ⊢
     have onMtu : DialOn Memory (tcpAtMtu after.sockets.tcp.host m.base.mtu) _ d.nm _ 1 seq window := { on' with }
-    have rel' := rel_after there follows
+    have rel' := rel_follows there follows
     exact .inr (alone.quiet rel rel' quiet (TcpTop.NameAnswered.heard (s := tcpAtMtu after.sockets.tcp.host m.base.mtu) answered rel' onMtu closed))
 
 end StackAccept

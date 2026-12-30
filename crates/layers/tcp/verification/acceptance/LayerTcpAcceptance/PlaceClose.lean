@@ -94,7 +94,7 @@ theorem SizedRel.refused_call (given : SizedRel mem laws c s l h) (now : U64) {r
   refine ⟨es, ⟨given.1.of_answered (OpenResolutionRelWithSettle.of_rowsHeld rel wrote)
     (given.1.2.unheld.of_holders holders) holders.seats (given.1.2.listens.of_holders holders)
       (fun _ _ is => nomatch is) fun _ _ _ => rfl, start, made, ?_⟩, ?_, ?_⟩
-  · exact kept.of_frame (rowsSame ▸ .of_rowsHeld laws wrote) (by rw [stepped_eq])
+  · exact kept.of_frame (seat := default) (rowsSame ▸ .of_rowsHeld laws wrote) (by rw [stepped_eq])
   · dsimp only [formOf]
     rw [settleForm_clock]
     exact at_

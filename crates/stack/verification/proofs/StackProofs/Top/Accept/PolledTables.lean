@@ -93,7 +93,7 @@ theorem StandsWith.tcpTable_polled (stands : StandsWith codeOffsets s n before m
     · exact .of_whole ((octets h came).2 nm has)
     · rw [show g'.shown h = _ from ite_eq_right came]
       obtain ⟨old, was, _, rfl⟩ := stands.program.tcp_told up kept.tcpReports named
-      obtain ⟨_, moved⟩ := stands.reached.tcp_polled call up
+      obtain ⟨_, _, moved⟩ := stands.reached.tcp_polled call up
       obtain ⟨_, _, marks⟩ := tcpEntryTold_keeps (UScalar.cast .Usize h.row) (PublicObservation.tcps seen) old
       exact (stands.program.ahead h old nm was has).after (fun _ => moved.run_holds) (List.prefix_append _ _)
         (by simp [marks])

@@ -19,7 +19,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {p : PublicProfile} {T : U64} {told : Prop}
+variable {p : PublicProfile} {T : PollClock} {told : Prop}
 
 /-- A run that made the device calls and the list of the steps of IP of a public call is its
 law: the book went on by the calls of that very list. The one step it gives is quiet, and its TCP
@@ -29,7 +29,7 @@ theorem PublicPollMade.shows_all {before after : p.State} {device : List (Public
     {extra : PublicModel p → Prop} (reached : PublicReached p before m)
     (ran : PublicPollMade (T := T) (told := told) p before after m device steps extra) :
     ∃ next seen, PublicStepValid p before device steps m next seen ∧ PublicReached p after next ∧
-      PublicPollKept before after seen m told ∧ PublicOnClock after.ifaceState.stack m next T ∧
+      PublicPollKept before after seen m told ∧ PublicOnClock after m next T ∧
       extra next := by
   obtain ⟨rows, next, seen, made, saw, here, steps⟩ := ran
   exact ⟨next, seen, ⟨saw.follows, saw.device, ⟨rows, made, steps⟩, saw.frames,
@@ -88,7 +88,7 @@ theorem PublicCall.poll_made {before : p.State} {model : PublicModel p} (reached
     {timestamp : time.Instant} {answer : iface.PollResult} {next : p.State}
     (ran : iface.InterfaceOf.poll p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets =
       ok (answer, next.toTuple)) :
-    PublicPollMade (T := next.ifaceState.stack.last_now) (told := answer ≠ .None) p before next model
+    PublicPollMade (T := pollClock next) (told := answer ≠ .None) p before next model
       (PublicCall.poll (p := p) (before := before) timestamp answer next ran : PublicCall p before next).DeviceCalls
       (PublicCall.poll (p := p) (before := before) timestamp answer next ran : PublicCall p before next).IpSteps
       (fun model => PublicSynced p next model ∧ LinkRestsOnRecord
@@ -120,7 +120,7 @@ theorem public_standalone_egress_entered {before next : p.State} {model : Public
     {timestamp eff : time.Instant} {timed cfg : p.Iface} {synced : p.Sockets} {isIp changed swept : Bool} {entry mid : p.State}
     {answer : iface.PollResult} (run : StandaloneEgressRun p.driver p.tcp p.udp timestamp before eff timed cfg synced isIp entry
       mid changed swept answer next) :
-    PublicQuiet (T := timed.stack.last_now) p before entry model (fun steps => ∃ acquiring first routes pull,
+    PublicQuiet (T := ⟨timed.stack.last_now, timed.clockMicros⟩) p before entry model (fun steps => ∃ acquiring first routes pull,
       EntrySockets p cfg (clockedSockets before.sockets timed.stack.last_now timed.clockMicros) acquiring first ∧ RoutesSteps p timed cfg routes ∧ PullSteps p cfg.stack first pull ∧
         steps = routes ++ pull) (PublicPulled p entry) := by
   have clocked := public_poll_clock_ran laws run.advance run.routes reached
@@ -150,7 +150,7 @@ theorem PublicCall.pollEgress_made {before : p.State} {model : PublicModel p} (r
     {timestamp : time.Instant} {answer : iface.PollResult} {next : p.State}
     (ran : iface.egress.InterfaceOf.poll_egress p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, next.toTuple)) :
-    PublicPollMade (T := next.ifaceState.stack.last_now) (told := answer ≠ .None) p before next model
+    PublicPollMade (T := pollClock next) (told := answer ≠ .None) p before next model
       (PublicCall.pollEgress (p := p) (before := before) timestamp answer next ran :
         PublicCall p before next).DeviceCalls
       (PublicCall.pollEgress (p := p) (before := before) timestamp answer next ran :
@@ -180,7 +180,8 @@ what it owes. No transport asks IP to send in them. -/
 theorem public_told_ran {before : p.State} {m : PublicModel p} (at_ : PublicPollAt p before m) {next : p.Iface}
     {told : p.Sockets}
     (ran : iface.InterfaceOf.tell_ip_addrs p.link.mem p.ip.mem p.tcp p.udp before.ifaceState before.sockets = ok (next, told)) :
-    PublicPollMade p before ((before.withIface next).withSockets told) m
+    PublicPollMade (T := ⟨before.ifaceState.stack.last_now, before.ifaceState.clockMicros⟩) p before
+      ((before.withIface next).withSockets told) m
       (PublicNoDevice before ((before.withIface next).withSockets told)) (TellSteps p before.ifaceState before.sockets)
       fun last => PublicPulled p ((before.withIface next).withSockets told) last ∧ PublicUnasked m last := by
   obtain ⟨synced, _, syncs, pull⟩ := tell_ip_addrs_ran ran
@@ -188,7 +189,8 @@ theorem public_told_ran {before : p.State} {m : PublicModel p} (at_ : PublicPoll
   obtain ⟨steps, made, chain⟩ := pull_phase_steps pull
   have device {a b c : p.State} : ∀ x y, PublicNoDevice a b x → PublicNoDevice b c y → PublicNoDevice a c (x ++ y) :=
     fun _ _ ⟨x, d⟩ ⟨y, e⟩ => ⟨by simp [x, y], e.trans d⟩
-  have heard : PublicPollRan p before (before.withSockets synced) m (PublicNoDevice before (before.withSockets synced))
+  have heard : PublicPollRan (T := ⟨before.ifaceState.stack.last_now, before.ifaceState.clockMicros⟩) p before
+      (before.withSockets synced) m (PublicNoDevice before (before.withSockets synced))
       fun last => PublicSynced p (before.withSockets synced) last ∧ PublicBookStill m last := by
     refine (laws.clock (before := before) (advance_time_still rfl) m at_).then (fun m' at' still => ?_) device
     cases needs with

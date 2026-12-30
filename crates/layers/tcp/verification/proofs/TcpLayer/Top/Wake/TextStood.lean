@@ -87,11 +87,11 @@ theorem text_stood_keeps {Rel : Tcp M Bf Rn Rw Ow → List TcpSettleEv → List 
     (tcp : ∀ {s l h}, Rel s l h → TcpRel mem laws config key cookieKey deviceMtu s l h) :
     KeepsLog (tcpTakes mem) (tcpHostApiWithSettleOn mem deviceMtu) (tcpForm config key cookieKey deviceMtu)
       tcpReadingWithSettle Rel fun s l _ => TextStood mem laws config key cookieKey deviceMtu start l₀ s l where
-  grows es _ kept := kept.later es
-  arrive es _ rel kept run :=
+  grows es _ _ _ _ kept := kept.later es
+  arrive es _ rel kept run _ _ _ :=
     (kept.trans (tcp rel) <| .of_call (fun rel' timed => timed.of_arrive (tcp rel) run rel')
       fun rel' waited from_ => from_.of_arrive (tcp rel) run rel' waited).later es
-  offered es rel kept run _ :=
+  offered es rel kept run _ _ _ :=
     (kept.trans (tcp rel) <| .of_call (fun rel' timed => timed.of_arrive (tcp rel) run rel')
       fun rel' waited from_ => from_.of_arrive (tcp rel) run rel' waited).later es
   refused _ kept run := by
@@ -103,16 +103,17 @@ theorem text_stood_keeps {Rel : Tcp M Bf Rn Rw Ow → List TcpSettleEv → List 
     fun _ _ from_ => from_.of_pull laws run
   header {_ _ _ _ rq _} := nomatch rq
   wrap {_ _ _ _ _ rq _ _} := nomatch rq
+  returned {_ _ _ rq _ _ _} := nomatch rq
   want {_ _ _ _ _ rq} := nomatch rq
   prepare rel kept run := kept.trans (tcp rel) <| .of_call (fun rel' timed => timed.of_prepare (tcp rel) run rel')
     fun rel' waited from_ => from_.of_prepare (tcp rel) run rel' waited
-  emit rel₀ prepared len rel kept run := kept.trans (tcp rel) <| .of_call
+  emit es _ rel₀ prepared len rel kept run _ _ := (kept.trans (tcp rel) <| .of_call
     (fun rel' timed => timed.of_emit (tcp rel₀) prepared len run (tcp rel) rel')
-    fun rel' waited from_ => from_.of_emit (tcp rel₀) prepared len run rel' waited
-  unsent rel₀ prepared rel kept run := kept.trans (tcp rel) <| .of_call
+    fun rel' waited from_ => from_.of_emit (tcp rel₀) prepared len run rel' waited).later es
+  unsent es _ rel₀ prepared rel kept run _ _ := (kept.trans (tcp rel) <| .of_call
     (fun rel' timed => timed.of_unsent (tcp rel₀) prepared run (tcp rel) rel')
-    fun rel' waited from_ => from_.of_unsent (tcp rel₀) prepared run rel' waited
-  deferred rel kept run := kept.trans (tcp rel) <| .of_call (fun rel' timed => timed.of_deferred (tcp rel) run rel')
+    fun rel' waited from_ => from_.of_unsent (tcp rel₀) prepared run rel' waited).later es
+  deferred _ _ rel kept run := kept.trans (tcp rel) <| .of_call (fun rel' timed => timed.of_deferred (tcp rel) run rel')
     fun rel' waited from_ => from_.of_deferred (tcp rel) run rel' waited
   unblocked rel kept run := kept.trans (tcp rel) <| .of_call (fun rel' timed => timed.of_unblocked (tcp rel) run rel')
     fun _ _ from_ => from_.of_unblocked laws run

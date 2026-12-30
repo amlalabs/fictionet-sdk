@@ -45,7 +45,7 @@ theorem receive_in_place_open
   have places : TcpLayerSackInv.tablePlaces mem (back (some row')) = TcpLayerSackInv.tablePlaces mem s.rows :=
     TcpLayerSackInv.tablePlaces_some laws place (by
       cases ran with
-      | given _ _ consumed => exact (TcpRowKept.«fictionet_layer_tcp.user.Conn.consume» consumed).runs
+      | given _ _ consumed => exact (TcpRowKept.«fictionet_layer_tcp.user.Conn.consume» (seat := default) consumed).runs
       | nothing | refused => rfl)
   have stable : RowsRel mem (fun _ old row => row.incarnation.wait_v6 = old.incarnation.wait_v6) s
       { s with clock := effNow s now, rows := back (some row') } :=

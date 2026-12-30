@@ -33,7 +33,7 @@ variable (tcpRows : RowsLawful
   tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
 include tcpRows
 
-theorem deliver_frame_tcp_polled {st st' : stackOn! lm im} {ss after : Socks} {frame}
+theorem deliver_frame_tcp_polled {st st' : stackOn! lm im} {ss after : Socks} {frame} (at_ : reads.val ≤ st.last_now.val)
     (run : Stack.deliver_frame lm.mem im.mem (socketUpper tcp udp) st ss frame = ok (st', after)) :
     TcpSocketsPolled tcp reads ss.tcp after.tcp := by
   have hErr : ∀ {i i' : StackDriven.IpState im} {tick} {b a : Socks},
@@ -45,9 +45,9 @@ theorem deliver_frame_tcp_polled {st st' : stackOn! lm im} {ss after : Socks} {f
     cases lesson with
     | none => cases (Library.ok_pair_inj he).2; exact h1
     | some => pop he; cases (Library.ok_pair_inj he).2; exact h1
-  have hHeld : ∀ {i i' : StackDriven.IpState im} {tick} {b a : Socks},
+  have hHeld : ∀ {i i' : StackDriven.IpState im} {tick : U64} {b a : Socks}, reads.val ≤ tick.val →
       deliver_ip_held (socketUpper tcp udp) im.mem i b tick = ok (i', a) → TcpSocketsPolled tcp reads b.tcp a.tcp := by
-    intro i i' tick b a hh
+    intro i i' tick b a at_ hh
     unfold deliver_ip_held at hh
     obtain ⟨held, _, hh⟩ := Library.bind_ok_inv hh
     obtain ⟨⟨mid, _⟩, hoff, hh⟩ := Library.bind_ok_inv hh
@@ -58,12 +58,12 @@ theorem deliver_frame_tcp_polled {st st' : stackOn! lm im} {ss after : Socks} {f
       | some =>
         obtain ⟨⟨_, _⟩, harr, hoff⟩ := Library.bind_ok_inv hoff
         pop hoff; cases (Library.ok_pair_inj hoff).1
-        exact socket_arrive_tcp_polled harr
+        exact socket_arrive_tcp_polled at_ harr
     exact h1.trans (hErr hread)
-  have hPkt : ∀ {i i' : StackDriven.IpState im} {tick p answer} {b a : Socks},
+  have hPkt : ∀ {i i' : StackDriven.IpState im} {tick : U64} {p answer} {b a : Socks}, reads.val ≤ tick.val →
       deliver_ip_packet (socketUpper tcp udp) im.mem i b tick p = ok (answer, i', a) →
       TcpSocketsPolled tcp reads b.tcp a.tcp := by
-    intro i i' tick p answer b a hp
+    intro i i' tick p answer b a at_ hp
     unfold deliver_ip_packet at hp
     obtain ⟨_, told, hp⟩ := StackEffect.RouteTold.of_run hp
     refine (told.keeps (P := fun next => TcpSocketsPolled tcp reads b.tcp next.tcp) (.refl _)
@@ -78,7 +78,7 @@ theorem deliver_frame_tcp_polled {st st' : stackOn! lm im} {ss after : Socks} {f
       obtain ⟨isErr, _, hp⟩ := Library.bind_ok_inv hp
       obtain ⟨⟨_, _⟩, harr, hp⟩ := Library.bind_ok_inv hp
       pop hp
-      have h1 := socket_arrive_tcp_polled (reads := reads) harr
+      have h1 := socket_arrive_tcp_polled (reads := reads) at_ harr
       cases isErr with
       | false => cases (Prod.mk.inj (Library.ok_pair_inj hp).2).2; exact h1
       | true =>
@@ -88,7 +88,7 @@ theorem deliver_frame_tcp_polled {st st' : stackOn! lm im} {ss after : Socks} {f
     | Held =>
       obtain ⟨⟨_, _⟩, hdel, hp⟩ := Library.bind_ok_inv hp
       cases (Prod.mk.inj (Library.ok_pair_inj hp).2).2
-      exact hHeld hdel
+      exact hHeld at_ hdel
     | Refused => cases (Prod.mk.inj (Library.ok_pair_inj hp).2).2; exact .refl _
   unfold Stack.deliver_frame at run
   obtain ⟨⟨a, _⟩, _, run⟩ := Library.bind_ok_inv run
@@ -102,7 +102,7 @@ theorem deliver_frame_tcp_polled {st st' : stackOn! lm im} {ss after : Socks} {f
     exact socket_unblocked_tcp_polled tcpRows hunb
   | Up =>
     obtain ⟨⟨o, _, mid⟩, hdel, step⟩ := Library.bind_ok_inv step
-    have h1 := hPkt hdel
+    have h1 := hPkt at_ hdel
     cases o with
     | none => cases (Library.ok_pair_inj step).2; exact h1
     | some =>
@@ -122,26 +122,26 @@ theorem receive_loop_tcp_polled {isIp acquiring : Bool} {driver : device.Device 
     {res : Bool × ifaceOn! lm im × D × Socks}
     (run : ReceiveLoopRun isIp acquiring driver tcp udp tick s d before received res)
     (medium : acquiring = false → (isIp = true → s.stack.link.medium = .Ip) ∧
-      (isIp = false → s.stack.link.medium = .Ethernet)) :
+      (isIp = false → s.stack.link.medium = .Ethernet)) (at_ : reads.val ≤ s.stack.last_now.val) :
     TcpSocketsPolled tcp reads before.tcp res.2.2.2.tcp ∧ res.2.1.stack.last_now = s.stack.last_now := by
   induction run with
   | stop _ => exact ⟨.refl _, rfl⟩
   | @step s _ _ _ _ before _ _ frame _ _ delivered _ _ ih =>
     rw [deliver_branch_eq isIp acquiring tcp udp s.stack before frame medium] at delivered
     obtain ⟨sameClock, _, sameMedium⟩ := deliver_frame_keeps_fields (socketUpper tcp udp) delivered
-    obtain ⟨tail, clock⟩ := ih (sameMedium ▸ medium)
-    exact ⟨(deliver_frame_tcp_polled tcpRows delivered).trans tail, clock.trans sameClock⟩
+    obtain ⟨tail, clock⟩ := ih (sameMedium ▸ medium) (sameClock ▸ at_)
+    exact ⟨(deliver_frame_tcp_polled tcpRows at_ delivered).trans tail, clock.trans sameClock⟩
 
 /-- Receiving keeps the TCP sockets as a poll does, and the stack's clock. -/
 theorem receive_frames_tcp_polled {isIp acquiring : Bool} {driver : device.Device D}
     {s next : ifaceOn! lm im} {tick : time.Instant} {d d' : D} {before after : Socks} {received : Bool}
     (medium : acquiring = false → (isIp = true → s.stack.link.medium = .Ip) ∧
-      (isIp = false → s.stack.link.medium = .Ethernet))
+      (isIp = false → s.stack.link.medium = .Ethernet)) (at_ : reads.val ≤ s.stack.last_now.val)
     (run : iface.ingress.InterfaceOf.receive_frames isIp acquiring lm.mem im.mem driver tcp udp s tick d before =
       ok (received, next, d', after)) :
     TcpSocketsPolled tcp reads before.tcp after.tcp ∧ next.stack.last_now = s.stack.last_now :=
   receive_loop_tcp_polled tcpRows ((receive_frames_loop_iff isIp acquiring driver tcp udp tick s d before false _).mp
-    run) medium
+    run) medium at_
 
 variable (tcpEntries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
   tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
@@ -154,12 +154,13 @@ theorem pull_tcp_tcp_polled {ss after : Socks} {now : U64} (bound : now ≤ faca
   obtain ⟨_, count, entries⟩ := tcpSockets_pull_reports_metaEq tcpEntries pull
   obtain ⟨_, _, _, _, _, _, clock, pending, touched, _⟩ := tcp_pull_reports_rows tcpRows (.refl _ ss.tcp.host.rows) pull
   refine TcpSocketsPolled.trans
-    ⟨count, entries, (tcp_pull_reports_numbered · pull), fun quiet => pending ▸ quiet, fun _ _ idle =>
+    ⟨count, entries, (tcp_pull_reports_numbered · pull),
+      fun laws counted => (tcp_pull_reports_to_run tcp pull).1.chosen laws counted, fun quiet => pending ▸ quiet, fun _ _ idle =>
       idle.pull_run tcpRows (stack_time_low bound) (tcp_pull_reports_to_run tcp pull).1, clock.trans,
       fun laws same => ⟨touched ▸ same, (tcp_pull_reports_to_run tcp pull).1.over_back laws⟩⟩ ?_
   cases more <;> simp only [Bool.or_false, Bool.or_true]
   · exact .refl _
-  · exact .of_host rfl rfl rfl (fun _ => .refl _) id id fun _ same => nomatch same
+  · exact .of_host rfl rfl rfl (fun _ => .refl _) (fun _ _ => .refl _) id id fun _ same => nomatch same
 
 theorem pull_transports_tcp_polled {ss after : Socks} {now : U64} (bound : now ≤ facade.MAX_INSTANT_MS)
     (run : sockets.upper.SocketSet.pull_transports tcp udp ss now = ok after) :

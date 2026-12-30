@@ -28,17 +28,20 @@ theorem «fictionet_layer_tcp.conn.Conn.set_tos»
     {coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8)}
     {coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice assemble.Run)}
     {coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice assemble.Run)}
+    {seat : Seat}
     {self : conn.Conn B E}
     {tos : Std.U8}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.conn.Conn.set_tos coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self tos = ok r) :
-    RowKept coreconvertAsMutESliceRunInst r self := by
+    RowKept coreconvertAsMutESliceRunInst seat r self := by
   rw [_root_.fictionet_layer_tcp.conn.Conn.set_tos_eq] at h
   obtain ⟨refreshed, refresh, h⟩ := Library.bind_ok_inv h
   obtain rfl := Library.ok_inj h
-  have kept := «fictionet_layer_tcp.conn.Conn.refresh_cold_mask» refresh
+  have kept := «fictionet_layer_tcp.conn.Conn.refresh_cold_mask» (seat := seat) refresh
   obtain ⟨_, _, frame⟩ := TcpEffect.clearDeferredRow_frame refreshed
   exact ⟨frame ▸ kept.storage, fun marked => (cleared_unmarked marked).elim,
-    .trans (.same (by rw [frame]; rfl)) (kept.plain.trans (.same rfl)), by rw [frame]; exact kept.runs⟩
+    .trans (.same (by rw [frame]; rfl)) (kept.plain.trans (.same rfl)), by rw [frame]; exact kept.runs,
+    .trans (.same (by rw [frame]; rfl) (by rw [frame]; exact id) (by rw [frame]; exact id) (by rw [frame]; exact id)
+      (by rw [frame]; exact fun _ => .inr le_rfl) (by rw [frame]; exact fun _ => .same)) (kept.number.trans (.same rfl))⟩
 
 end TcpRowKept

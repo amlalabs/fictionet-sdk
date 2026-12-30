@@ -37,6 +37,7 @@ structure OpenQuiet (log : List TcpSettleEv) (nm : TcpName) (pair : Lookup.Pair 
   quiet : ∃ owed, owedState (project log) = some owed ∧
     ∀ sent ∈ (allOwed owed).map queuedSegment, ¬ SynBetween pair sent
   unicast : Unicast4 pair.remoteSocket.address
+  port : pair.remoteSocket.port ≠ 0
 
 /-- The two sockets that an active OPEN asks for. -/
 def askedPair (la ra : fictionet_core.addresses.Address) (lp rp : U16) : Lookup.Pair Address :=
@@ -62,6 +63,22 @@ private theorem unicast_of_named {place : Usize} {la ra : fictionet_core.address
         simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at single
         constructor <;> scalar_tac
 
+/-- An active OPEN to no port is refused. -/
+private theorem port_of_named {place : Usize} {la ra : fictionet_core.addresses.Address} {lp rp : U16}
+    {nm : TcpName} (said : ActiveSays laws s place la ra lp rp (.Named nm)) : UInt16.ofNat rp.val ≠ 0 := by
+  cases said with
+  | @named _ row _ _ _ _ closed refusal =>
+    unfold TcpEffect.openActiveRefusal at refusal
+    rw [show row.incarnation.state = .Closed from closed] at refusal
+    dsimp only at refusal
+    split at refusal
+    · cases refusal
+    · next some_ =>
+      simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at some_
+      intro none_
+      have is : rp.val % 65536 = 0 := congrArg UInt16.toNat none_
+      exact some_.1 (UScalar.eq_of_val_eq (by scalar_tac))
+
 /-- **After an active OPEN** no SYN between its sockets waits. -/
 theorem OpenQuiet.of_open {log es : List TcpSettleEv} {h : List LayerEvSettle} {now : U64} {place : Usize}
     {la ra : fictionet_core.addresses.Address} {lp rp : U16} {data : Slice U8} {out : List U8} {nm : TcpName}
@@ -76,7 +93,7 @@ theorem OpenQuiet.of_open {log es : List TcpSettleEv} {h : List LayerEvSettle} {
   obtain ⟨said, -, named⟩ := call_open_active_says base.toRel run
   obtain ⟨net, one, none_⟩ := named nm rfl
   obtain ⟨_, reads', -⟩ := base'.witness
-  refine ⟨?_, ?_, unicast_of_named said⟩
+  refine ⟨?_, ?_, unicast_of_named said, port_of_named said⟩
   · obtain rfl : _ = (TcpHostCall.OpenActive place la lp ra rp, data) := by simpa using asked
     cases user <;> cases reads
     exact ⟨ends, t, _, _, by rw [project_append, toHostLog_append]; exact List.mem_append_right _ entry⟩

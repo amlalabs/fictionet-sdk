@@ -1,6 +1,10 @@
 import FictionetLayerTcp.Groups.Tcp_resets_before_answer
 import Library
+import TcpLayer.Effect.Tcp.FlushRowReset
+import TcpLayer.Effect.Tcp.OweWithTs
 import TcpLayer.Effect.Tcp.ResetsFirst
+import TcpLayer.Effect.Tcp.StepClock
+import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Tcp.TransportNetwork
 
 /-! # `Tcp::resets_before_answer`, the one place proofs read it
@@ -113,5 +117,35 @@ theorem resets_before_answer_keeps {P : Tcp M Bf Rn Rw Ow → Prop} (start : P s
   rcases last with rfl | ⟨_, _, ran⟩
   · exact mid
   · exact flush mid ran
+
+/-- The host shows itself as before, and its clock is the one of the call. -/
+theorem resets_before_answer_shows (run : Tcp.resets_before_answer mem s now endpoints bytes = ok (ready, t)) :
+    (t.cookies, t.key, t.micros, t.clock) = (s.cookies, s.key, s.micros, TcpLayerStepClock.effNow s now) := by
+  obtain ⟨_, stepped, found, ticked, step, ticks, last⟩ := resets_before_answer_inv run
+  obtain ⟨rfl, rfl⟩ := TcpLayerStepClock.step_clock_ok mem step
+  have mid : (ticked.cookies, ticked.key, ticked.micros, ticked.clock) =
+      (s.cookies, s.key, s.micros, TcpLayerStepClock.effNow s now) := by
+    cases found with
+    | none => exact Library.ok_inj ticks ▸ rfl
+    | some row =>
+      obtain ⟨⟨_, _⟩, ran, done⟩ := Library.bind_ok_inv ticks
+      obtain rfl := Library.ok_inj done
+      cases (TcpLayerTickRowForTake.tick_row_for_take_effect mem _ _ _ _ _).mp ran <;> rfl
+  rcases last with rfl | ⟨_, _, ran⟩
+  · exact mid
+  · refine flush_resets_first_induct (P := fun t => (t.cookies, t.key, t.micros, t.clock) = _) ran (fun one was => ?_) mid
+    cases (TcpLayerFlushRowReset.flush_row_reset_effect mem _ _ _).mp one with
+    | vacant | quiet => exact was
+    | owed _ _ owe =>
+      obtain ⟨_, _, _, rfl⟩ := owe_with_ts_frame mem owe
+      exact was
+
+/-- The answer runs at the time of the call. -/
+theorem resets_before_answer_clock (run : Tcp.resets_before_answer mem s now endpoints bytes = ok (ready, t)) :
+    TcpLayerStepClock.effNow t now = TcpLayerStepClock.effNow s now := by
+  obtain ⟨-, -, -, clock⟩ := by simpa only [Prod.mk.injEq] using resets_before_answer_shows run
+  apply UScalar.eq_of_val_eq
+  rw [TcpLayerStepClock.effNow_val, clock, TcpLayerStepClock.effNow_val]
+  omega
 
 end TcpEffect

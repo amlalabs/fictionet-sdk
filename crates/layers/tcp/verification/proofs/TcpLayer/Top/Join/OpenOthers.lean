@@ -109,7 +109,7 @@ private theorem closed_of_taken {mid : Tcp M Bf Rn Rw Ow} (taken : ResetsTaken m
     cases Library.ok_inj (now.symm.trans next); exact congrArg some closed
 
 /-- An active OPEN that is refused changes no row. One that is taken found a CLOSED row, and wrote the row it opened
-there after the resets that go first. -/
+there after the resets that go first. The host marks that a poll has work then. -/
 theorem open_active_rows (laws : TcpStorageLaws mem) {now : U64} {la ra : fictionet_core.addresses.Address}
     {lp rp : U16} {mtu : U32}
     (run : Tcp.host_open_active mem before now at_ (la, lp) (ra, rp) mtu = ok (answer, after)) :
@@ -121,7 +121,7 @@ theorem open_active_rows (laws : TcpStorageLaws mem) {now : U64} {la ra : fictio
         user.Conn.open_active_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst row ends now generation mtu = ok (.Ok (), next) ∧
-        after.rows = back (some next) := by
+        after.rows = back (some next) ∧ after.text_untimed = true := by
   rw [TcpEffect.Tcp.host_open_active_eq] at run
   simp only [TcpEffect.open_active_on_device_eq, TcpEffect.open_active_refusal_eq, bind_ok] at run
   obtain ⟨network, _, run⟩ := Library.bind_ok_inv run
@@ -154,7 +154,7 @@ theorem open_active_rows (laws : TcpStorageLaws mem) {now : U64} {la ra : fictio
           | (have opened := ‹user.Conn.open_active_with_mtu _ _ _ _ _ _ _ _ _ = ok _›
              obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
              first
-             | exact .inr ⟨⟨_, rfl⟩, _, _, _, _, _, _, _, slot, closed, taken, select, opened, rfl⟩
+             | exact .inr ⟨⟨_, rfl⟩, _, _, _, _, _, _, _, slot, closed, taken, select, opened, rfl, rfl⟩
              | (cases (TcpEffect.open_active_with_mtu_effect _ _ _ _ _ _ _ _ _ _).mp opened with
                 | refused refusal =>
                   rw [TcpEffect.open_active_refusal_eq] at refusal
@@ -172,7 +172,7 @@ theorem open_active_same (laws : TcpStorageLaws mem) {now : U64} {la ra : fictio
     {lp rp : U16} {mtu : U32}
     (run : Tcp.host_open_active mem before now at_ (la, lp) (ra, rp) mtu = ok (answer, after)) :
     OpenSame mem before after := by
-  rcases open_active_rows laws run with ⟨-, same⟩ | ⟨-, _, _, _, _, _, _, _, slot, closed, taken, select, ran, written⟩
+  rcases open_active_rows laws run with ⟨-, same⟩ | ⟨-, _, _, _, _, _, _, _, slot, closed, taken, select, ran, written, -⟩
   · exact .of_rows (fun _ _ => .inr (.inl rfl)) same
   · exact open_same laws slot closed taken select written fun _ _ => .inr (opening_state ran)
 

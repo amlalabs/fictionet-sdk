@@ -34,11 +34,12 @@ theorem «fictionet_layer_tcp.conn.Conn.apply_setting»
     {coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8)}
     {coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice assemble.Run)}
     {coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice assemble.Run)}
+    {seat : Seat}
     {self : conn.Conn B E}
     {setting : fictionet_interface_streams.tcp.TcpSetting}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.conn.Conn.apply_setting coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self setting = ok r)
-    (noEcn : setting ≠ .Ecn true := by assumption) : RowKept coreconvertAsMutESliceRunInst r self := by
+    (noEcn : setting ≠ .Ecn true := by assumption) : RowKept coreconvertAsMutESliceRunInst seat r self := by
   cases setting with
   | Ecn on =>
     cases on with
@@ -57,7 +58,7 @@ theorem apply_setting_sizes {B E : Type} {iR : core.convert.AsRef B (Slice U8)} 
   · subst ecn
     rw [conn.Conn.apply_setting_eq] at h
     exact set_ecn_sizes h
-  · have kept := «fictionet_layer_tcp.conn.Conn.apply_setting» h ecn
+  · have kept := «fictionet_layer_tcp.conn.Conn.apply_setting» (seat := default) h ecn
     exact ⟨kept.storage, kept.runs⟩
 
 end TcpRowKept

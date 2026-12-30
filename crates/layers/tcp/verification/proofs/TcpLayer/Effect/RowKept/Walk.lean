@@ -1,9 +1,11 @@
+import TcpLayer.Effect.Arrive.ReturnsToListen
 import Library
 import FictionetLayerTcp.Groups.assemble_Runs
 import FictionetLayerTcp.Groups.ring_Ring
 import TcpLayer.Lemmas.Walk
 import TcpLayer.Effect.RowKept.Assemble
 import TcpLayer.Effect.RowKept.Close
+import TcpLayer.Effect.Tcp.PlanRowWaiter
 
 /-! # Walking a translated function for what it keeps of its row
 
@@ -67,8 +69,8 @@ def answered (h : FVarId) : MetaM (List Expr) := do
 instance in context. -/
 def runsInst : TacticM Term := withMainContext do
   let goal ← instantiateMVars (← getMainTarget)
-  if let some at_ := goal.find? fun e => e.isAppOfArity ``RowKept 5 || e.isAppOfArity ``TcpEffect.runsPlaces 3 then
-    return ← Term.exprToSyntax (at_.getAppArgs[at_.getAppNumArgs - (if at_.isAppOf ``RowKept then 3 else 2)]!)
+  if let some at_ := goal.find? fun e => e.isAppOfArity ``RowKept 6 || e.isAppOfArity ``TcpEffect.runsPlaces 3 then
+    return ← Term.exprToSyntax (at_.getAppArgs[at_.getAppNumArgs - (if at_.isAppOf ``RowKept then 4 else 2)]!)
   for ld in ← getLCtx do
     let ty ← instantiateMVars ld.type
     if ty.isAppOfArity ``core.convert.AsMut 2 && (ty.find? (·.isConstOf ``fictionet_layer_tcp.assemble.Run)).isSome then
@@ -77,11 +79,55 @@ def runsInst : TacticM Term := withMainContext do
 
 end TcpRowKept
 
+/-- When a number is chosen, in the goal or in context. -/
+def TcpRowKept.seat? : TacticM (Option Term) := withMainContext do
+  let goal ← instantiateMVars (← getMainTarget)
+  if let some kept := goal.find? (·.isAppOfArity ``TcpRowKept.RowKept 6) then
+    return some (← Term.exprToSyntax (kept.getArg! 3))
+  for ld in ← getLCtx do
+    if (← instantiateMVars ld.type).isConstOf ``TcpRowKept.Seat then return some (← Term.exprToSyntax ld.toExpr)
+  return none
+
+/-- `TcpRowKept.f h` for the lemma `l` of `f`: a row's says when a number is chosen, a ring's does not. One that asks whether the
+call may open is told so by the context, or it is read for what else it says. One that asks for a row opened passively finds
+that in context, or that the row returns to LISTEN. -/
+def TcpRowKept.factOf (l : Name) (h : Term) : TacticM Term := withMainContext do
+  let asks ← forallTelescope (← getConstInfo l).type fun xs _ => xs.mapM fun x => x.fvarId!.getUserName
+  unless asks.contains `seat do return ← `($(mkIdent l) $h)
+  let seat ← match ← TcpRowKept.seat? with
+    | some seat => pure seat
+    | none => `(default)
+  if asks.contains `passive then
+    return ← `($(mkIdent l) (seat := $seat) $h (by first
+      | assumption
+      | exact ((TcpLayerReturnsToListen.returnsToListen_iff _).mp (Library.ok_inj
+          ((TcpLayerReturnsToListen.returns_to_listen_eq _ _ _ _ _).symm.trans (by assumption)))).1
+      | rfl))
+  if asks.contains `listening then
+    return ← `($(mkIdent l) (seat := $seat) $h (by assumption) (by first | assumption | exact trivial))
+  if asks.contains `unsent && asks.contains `within then return ← `($(mkIdent l) (seat := $seat) $h
+    ((Library.ok_inj ((TcpEffect.syn_unsent_eq _ _ _ _ _).symm.trans (by assumption))).trans
+      (by first | rfl | assumption | simp_all only [Bool.and_eq_true]))
+    (by first | exact .refl | exact .taking))
+  if asks.contains `within then return ← `($(mkIdent l) (seat := $seat) $h (by first | exact .refl | exact .taking))
+  if asks.contains `new then return ← `($(mkIdent l) (seat := $seat) $h (by first
+    | assumption
+    | exact of_decide_eq_true (Bool.and_eq_true_iff.mp (by assumption)).1))
+  if asks.contains `dialling then return ← `($(mkIdent l) (seat := $seat) $h (by first
+    | assumption
+    | exact (TcpEffect.state_of_seated (by assumption)).trans (by assumption)))
+  if asks.contains `past then return ← `($(mkIdent l) (seat := $seat) $h (by rintro (h | h) <;> cases h))
+  if asks.contains `sends then return ← `($(mkIdent l) (seat := $seat) $h (by assumption))
+  unless asks.contains `opens do return ← `($(mkIdent l) (seat := $seat) $h)
+  if let some opens ← findLocalDeclWithType? (← Term.elabTerm (← `(TcpRowKept.Seat.opens $seat)) none) then
+    return ← `($(mkIdent l) (seat := $seat) $h $(← Term.exprToSyntax (.fvar opens)))
+  `($(mkIdent l) (seat := TcpRowKept.Seat.opening $seat) $h trivial)
+
 /-- `kept_fact h`: for `h : f … = ok v`, the fact `TcpRowKept.f h`. -/
 elab "kept_fact " h:ident : tactic => withMainContext do
   let ld ← getLocalDeclFromUserName h.getId
   let some l ← TcpRowKept.lemmaOf? ld.type | throwError "kept_fact: no lemma for {ld.type}"
-  evalTactic (← `(tactic| have := $(mkIdent l) $h))
+  evalTactic (← `(tactic| have := $(← TcpRowKept.factOf l h)))
 
 /-- `kept_facts`: the fact `TcpRowKept.f h` of every hypothesis
 `h : f … = ok v` whose `f` has one. -/
@@ -90,7 +136,7 @@ elab "kept_facts" : tactic => withMainContext do
     if ld.isImplementationDetail then continue
     if let some l ← TcpRowKept.lemmaOf? ld.type then
       let t ← Term.exprToSyntax ld.toExpr
-      evalTactic (← `(tactic| have := $(mkIdent l) $t))
+      evalTactic (← `(tactic| have := $(← TcpRowKept.factOf l t)))
 
 syntax "kept_inner" : tactic
 syntax "kept_sub " ident : tactic
@@ -129,9 +175,9 @@ macro_rules
          (try simp only [Prod.mk.injEq] at hp); (try cases_type* And); subst_vars; kept_close)
       | (kept_fact h; kept_close)
       | (with_reducible (have hb := Library.bind_ok_inv h; obtain ⟨_, hv, h⟩ := hb); split_pairs; kept_sub hv)
-      | with_reducible (have hi := TcpLayerWalk.ite_cases h; rcases hi with ⟨-, h⟩ | ⟨-, h⟩)
+      | with_reducible (have hi := TcpLayerWalk.ite_cases h; rcases hi with ⟨_, h⟩ | ⟨_, h⟩)
       | (simp only [Aeneas.Std.uncurry_apply_pair] at h)
-      | (have hi := TcpLayerWalk.ite_cases h; rcases hi with ⟨-, h⟩ | ⟨-, h⟩)
+      | (have hi := TcpLayerWalk.ite_cases h; rcases hi with ⟨_, h⟩ | ⟨_, h⟩)
       | (have hb := Library.bind_ok_inv h; obtain ⟨_, hv, h⟩ := hb; split_pairs; kept_sub hv)
       | (split at h)
       | kept_unfold_h
@@ -152,7 +198,9 @@ elab_rules : tactic
         else if ty.isAppOf ``fictionet_layer_tcp.assemble.Runs then
           `(TcpEffect.runsPlaces $(← TcpRowKept.runsInst) ($vs).rows =
             TcpEffect.runsPlaces $(← TcpRowKept.runsInst) self.sacked.rows)
-        else `(TcpRowKept.RowKept $(← TcpRowKept.runsInst) $vs self)
+        else do
+          let some seat ← TcpRowKept.seat? | throwError "kept_sub: no seat"
+          `(TcpRowKept.RowKept $(← TcpRowKept.runsInst) $seat $vs self)
       let claimE ← Term.withoutErrToSorry <| Term.elabTermAndSynthesize claim (some (mkSort 0))
       let pf ← mkFreshExprMVar claimE
       let saved ← saveState
@@ -332,7 +380,9 @@ elab "kept_rels" : tactic => withMainContext do
     if ← isRing e then `(($s).storage) else `(($s).send_buffer.storage)
   let kept (o p : Expr) : TacticM Term := do
     if (← isRing o) || (← isRing p) then `($(← store o) = $(← store p))
-    else `(TcpRowKept.RowKept $(← TcpRowKept.runsInst) $(← Term.exprToSyntax o) $(← Term.exprToSyntax p))
+    else do
+      let some seat ← TcpRowKept.seat? | throwError "kept_rels: no seat"
+      `(TcpRowKept.RowKept $(← TcpRowKept.runsInst) $seat $(← Term.exprToSyntax o) $(← Term.exprToSyntax p))
   for ld in ← getLCtx do
     if ld.isImplementationDetail then continue
     let ty ← whnfR (← instantiateMVars ld.type)

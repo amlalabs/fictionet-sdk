@@ -82,8 +82,7 @@ theorem handoff_floor_after
     (receipt : HostHandoffAtOffset (toHostLog lf) after (slotRecordId listener accepted)
       (total listenerPre) opened)
     (boundary : receipt.index = (toHostLog l).length)
-    (donorFloor : UInt32.ofNat ((accepted.reopen.prev_max.val - 1) % 4294967296) =
-      (sndState receipt.previous.agreed (proj (entries receipt.previousLog))).nxt - 1) :
+    (donorFloor : LastBefore accepted.reopen.prev_max ((sndState receipt.previous.agreed (proj (entries receipt.previousLog))).nxt - 1)) :
     HandoffIsnFloor deviceMtu mem laws final after lf := by
   have append := frame.log_append
   refine handoffIsnFloor_append_cases rows.handoff_isn_floor rows.handOffs_complete append
@@ -220,8 +219,7 @@ theorem handoff_rows_inv
       (total listenerPre) opened)
     (boundary : receipt.index = (toHostLog l).length)
     (grows : TimerRunsWhileKept after l → TimerRunsWhileKept after lf)
-    (donorFloor : UInt32.ofNat ((accepted.reopen.prev_max.val - 1) % 4294967296) =
-      (sndState receipt.previous.agreed (proj (entries receipt.previousLog))).nxt - 1) :
+    (donorFloor : LastBefore accepted.reopen.prev_max ((sndState receipt.previous.agreed (proj (entries receipt.previousLog))).nxt - 1)) :
     RowsInv mem laws config tcpKey cookieKey deviceMtu final after lf ∧
       ActiveRowOwns deviceMtu mem laws final lf (slotRecordId listener next) opened := by
   let log := toHostLog l

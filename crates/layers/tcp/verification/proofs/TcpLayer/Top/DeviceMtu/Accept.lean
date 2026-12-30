@@ -581,7 +581,7 @@ theorem TcpEventMtuOpenRel.step_listen_syn_accept
               have hcf2 := Prod.mk.inj hcf
               obtain ⟨_, hent⟩ := Prod.mk.inj hcf2.2
               refine ⟨p.1, p.2, by rw [List.take_append_of_le_length (Nat.le_of_lt before)]; exact hcur_new, hftw_old, ?_⟩
-              rw [hfloor_old, hcf2.1, hent] }
+              rwa [hcf2.1, hent] }
     have hrecs' : MtuRecordsInv incMtu' laws s2 cs' := fun j rj hsj => by
       rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨hja, hs_old⟩
       · rw [hrid, hrmtu_nm]; simp only [cs', ↓reduceIte]; exact hlast_new
@@ -605,7 +605,8 @@ theorem TcpEventMtuOpenRel.step_listen_syn_accept
     intro j rj hsj hmarked
     rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨_, hs_old⟩
     · have took : TcpEffect.Keeps taken row := { TcpEffect.accept_syn_with_mtu_waiter hacc hlis with }
-      have kept := SameHolder.of_waiter ((TcpEffect.seat_syn_iss_waiter chosen).trans took)
+      obtain ⟨-, -, -, -, due⟩ := TcpEffect.accept_syn_with_mtu_same_waiter hacc
+      have kept := SameHolder.of_waiter ((TcpEffect.seat_syn_iss_waiter chosen due).trans took)
       exact ⟨row, hslot, kept.generation, kept.same_wait hmarked⟩
     · exact ⟨rj, hs_old, rfl, rfl⟩
   have hres_eq : resolutions (l ++ [ev]) = resolutions l := by simp [resolutions, ev]

@@ -1,8 +1,8 @@
 import IpLayer.Top.Runs.HandsUp
+import LayerRfc.TookArrivals
 import LinkLayer.Top.Form.PacketOfFrame
-import TcpLayer.Top.Calls.HeardOnRecord
+import TcpLayer.Top.Calls.HeardInCall
 import StackProofs.Top.Accept.ReadsStored
-import TcpLayer.Top.Join.ProjectCrossed
 import StackProofs.Top.Glue.PollNetTraceReached
 
 /-! # What TCP hears in a call came in frames
@@ -14,7 +14,7 @@ up is what the next one was offered (`PublicCrossed`): TCP has it from IP, IP fr
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpTop (Heard FromPeer heard_le_took named_of_heard)
+open TcpTop (Heard heard_in_call isUp)
 
 set_option autoImplicit false
 
@@ -22,34 +22,7 @@ namespace StackAccept
 
 section Crossing
 
-variable {B U W D Bl Ab Rq Rd Rf Ur Q A N Ab' Rq' Ur' Q' A' : Type}
-
-/-- A reading takes no more inputs of a kind that only a record gives than records arrived. -/
-theorem took_le_arrivals {rd : Machines.Reading B U W D (Calls.Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf)}
-    {P : B → Prop} [DecidablePred P] {R : Bl → Bool} (record : ∀ d x, P (rd.below d (.record x)) → R x = true)
-    (never : ∀ d f, ¬ P (rd.below d (.never f)))
-    (other : ∀ t, (∀ b ∈ rd.deferred t, ¬ P b) ∧ (∀ b ∈ rd.failed t, ¬ P b) ∧ ∀ b ∈ rd.waiting t, ¬ P b) :
-    ∀ done h : List (Calls.Ev Bl Ab Rq Ur Rd Rf Q A N), (tookBelow rd done h).countP P ≤ (arrivals h).countP R
-  | _, [] => Nat.zero_le _
-  | done, e :: es => by
-    have later := took_le_arrivals record never other (done ++ [e]) es
-    have none_ {o : Option B} (no : ∀ b ∈ o, ¬ P b) : o.toList.countP P = 0 :=
-      List.countP_eq_zero.mpr fun b inside => by simpa using no b (Option.mem_toList.mp inside)
-    have head : tookBelow rd done (e :: es) = tookBelow rd done [e] ++ tookBelow rd (done ++ [e]) es := by
-      cases e <;> simp [tookBelow]
-    rw [head, List.countP_append, show arrivals (e :: es) = arrivals [e] ++ arrivals es from arrivals_append [e] es,
-      List.countP_append]
-    refine Nat.add_le_add ?_ later
-    cases e with
-    | below x =>
-      by_cases kind : P (rd.below (downs done) (.record x))
-      · simp [tookBelow, kind, record _ x kind, arrivals, Ev.asArrival]
-      · simp [tookBelow, kind]
-    | unsent f => simp [tookBelow, never]
-    | deferred t => simp [tookBelow, none_ (other t).1]
-    | failed t => simp [tookBelow, none_ (other t).2.1]
-    | waiting t => simp [tookBelow, none_ (other t).2.2]
-    | _ => exact Nat.zero_le _
+variable {Bl Ab Rq Rd Rf Ur Q A N Ab' Rq' Ur' Q' A' : Type}
 
 /-- The records among what a layer handed up. -/
 def handedUp (h : List (Calls.Ev Bl Ab Rq Ur Rd Rf Q A N)) : List Ab :=
@@ -88,11 +61,6 @@ open StackGlue.Poll
 
 variable {p : PublicProfile} {state state' : p.State} {m next : PublicModel p} {seen : List (PublicObservation p)}
 
-/-- A datagram or an ICMP error for a transport. -/
-def isUp {D E : Type} : fictionet_interface_datagrams.Up D E → Bool
-  | .Upward _ => true
-  | _ => false
-
 /-- A packet for IP. -/
 def isPacketUp {P : Type} : fictionet_interface_packets.ToIp P → Bool
   | .Packet (.Ipv4 ..) | .Packet (.Ipv6 ..) => true
@@ -105,15 +73,7 @@ theorem heard_le_upwards (before : PublicReached p state m) (after : PublicReach
       (handedUp (PublicObservation.ips seen)).countP isUp := by
   have kept := after.crossed.tcp
   rw [follows.base, follows.tcpLog, follows.tcpEvents] at kept
-  obtain ⟨_, reads, -⟩ := kept.allowed.1.1.1
-  refine (heard_le_took fun x inside => named_of_heard reads (by
-    rw [TcpLayerTopJoin.project_append, toHostLog_append]
-    exact List.mem_append_right _ (Uniq.mem_subLog inside))).trans ?_
-  rw [← TcpLayerTopJoin.base_below (config := m.base.tcpCfg) (deviceMtu := m.base.mtu) (key := m.base.tcpKey)
-    (cookieKey := m.base.cookieKey), (before.crossed.tcp.step kept).1]
-  refine (took_le_arrivals (P := FromPeer) (R := isUp) (fun _ up h => by cases up <;> first | rfl | exact h.elim)
-    (fun _ f h => by cases f <;> exact h)
-    (fun t => by refine ⟨fun b is h => ?_, fun b is h => ?_, fun b is h => ?_⟩ <;> cases is <;> exact h) _ _).trans ?_
+  refine ((heard_in_call before.crossed.tcp.below kept nm).trans (belows_le_arrivals _)).trans ?_
   obtain ⟨_, H, _, _, linked, merged, -⟩ := before.crossed.upper
   obtain ⟨_, H', _, _, linked', merged', -⟩ := after.crossed.upper
   have was := merged.arrivals_first
@@ -146,9 +106,9 @@ theorem upwards_le_packets (before : PublicReached p state m) (after : PublicRea
   · change ((PublicObservation.ipSteps seen).flatMap
       (IpLayerTop.ipNativeRoutedRfc m.base.ipCfg [] [] [] publicInitialSix).below).countP IpLayerTop.isPacket ≤ _
     rw [took]
-    refine took_le_arrivals (P := (IpLayerTop.isPacket · = true)) (R := isPacketUp) (fun _ x h => ?_)
+    refine (took_le_belows (P := (IpLayerTop.isPacket · = true)) (R := isPacketUp) (fun _ x h => ?_)
       (fun _ _ h => by cases h)
-      (fun t => by refine ⟨fun b is h => ?_, fun b is h => ?_, fun b is h => ?_⟩ <;> cases is) _ _
+      (fun t => by refine ⟨fun b is h => ?_, fun b is h => ?_, fun b is h => ?_⟩ <;> cases is) _ _).trans (belows_le_arrivals _)
     rcases x with (_ | _ | _) | _ | _ | _ <;> first | rfl | cases h
 
 /-- What Link's rules took off the device in a call, it read in the call. -/
@@ -161,9 +121,9 @@ theorem frames_le_read (before : PublicReached p state m) (after : PublicReached
   rw [follows.base, follows.linkLog, follows.linkEvents] at kept
   rw [m.base.linkRfc] at was kept
   rw [(was.step kept).1]
-  exact (took_le_arrivals (P := (LinkLayerForm.isFrame · = true)) (R := fun _ => true) (fun _ _ _ => rfl)
+  exact ((took_le_belows (P := (LinkLayerForm.isFrame · = true)) (R := fun _ => true) (fun _ _ _ => rfl)
     (fun _ _ h => by cases h)
-    (fun t => by refine ⟨fun b is h => ?_, fun b is => ?_, fun b is => ?_⟩ <;> cases is; cases h) _ _).trans
+    (fun t => by refine ⟨fun b is h => ?_, fun b is => ?_, fun b is => ?_⟩ <;> cases is; cases h) _ _).trans (belows_le_arrivals _)).trans
     List.countP_le_length
 
 /-- The packets Link hands IP in a call came in as many frames that Link took in it. -/

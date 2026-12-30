@@ -37,7 +37,7 @@ theorem advance_una_inner_timer {row next : conn.Conn B E} {ack : U64} {stamps :
   have since : next.retrans.una_since = row.now := advance_una_inner_una_since iR iM eR eM run
   have moved : row.send.una.val < next.send.una.val := una ▸ new
   have persist : next.timers.persist = row.timers.persist := advance_una_inner_persist iR iM eR eM run
-  have now : next.now = row.now := congrArg (·.2.2.2.1.2.2.2.2) storage
+  have now : next.now = row.now := congrArg (·.2.2.2.1.2.2.2.2.1) storage
   refine ⟨⟨now, congrArg (·.2.2.2.1.2.2.2.1) storage, max, iss, moved.le,
     (congrArg (·.2.2.2.1.1) storage).symm.trans, fun runs => .inl ?_, .inr since,
     fun settled finite => ?_, fun same => absurd (congrArg UScalar.val same).symm moved.ne⟩, una, since,

@@ -57,10 +57,12 @@ theorem PublicPollAt.tcpRan {before : p.State} {model : PublicModel p} {next : p
     (reports : TcpReportsKept before.sockets.tcp next (tcpHostEvents calls)) :
     PublicPollRan (told := told) p before (before.withTcp next) model (PublicNoDevice before (before.withTcp next))
       (fun last => PublicSynced p (before.withTcp next) last ∧ PublicBookStill model last ∧ last.linkLog = model.linkLog) := by
-  obtain ⟨steps, after, _, _, texts, stamped⟩ := ran.stepped_left (at_.tcpLive synced)
+  obtain ⟨steps, after, _, _, texts, listeners, stamped⟩ := ran.stepped_left (at_.tcpLive synced)
   obtain ⟨⟨_, _, top, _⟩, _⟩ := id after
   exact (at_.tcpStep top.clock_inv.device_mtu_eq tcpHostEvents_above quiet after (stamped _ (.refl _ _))
-    (heard ∘ Or.imp_right tcpHostEvents_tells) reports (.of_synced synced top.clock_inv.device_mtu_eq texts)).weaken
+    (heard ∘ Or.imp_right tcpHostEvents_tells) reports
+      (.since top.clock_inv.device_mtu_eq (by rwa [synced.tcp_at_mtu]) (by rwa [synced.tcp_at_mtu]))
+    listeners.micros).weaken
     (fun _ h => h)
     fun _ base _ h => ⟨by unfold PublicSynced; rw [base]; exact ⟨top.clock_inv.device_mtu_eq, synced.2⟩, h.2.1, h.2.2.link⟩
 

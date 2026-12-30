@@ -32,7 +32,8 @@ theorem PublicReached.clocked {state : p.State} {m : PublicModel p} (reached : P
     (now micros : U64) :
     PublicReached p (state.withSockets (clockedSockets state.sockets now micros)) m :=
   reached.of_same_link rfl rfl rfl reached.lower
-    ⟨TcpTop.TcpRel.withMicros reached.tcp.1 micros, reached.tcp.2⟩ (reached.udp.clocked now micros) reached.crossed
+    ⟨TcpTop.TcpRel.withMicros reached.tcp.1 micros, reached.tcp.2.1, reached.tcp.2.2.1,
+      reached.tcp.2.2.2.of_rows reached.tcp.1 rfl rfl⟩ (reached.udp.clocked now micros) reached.crossed
       reached.synced
 
 #print axioms PublicReached.clocked

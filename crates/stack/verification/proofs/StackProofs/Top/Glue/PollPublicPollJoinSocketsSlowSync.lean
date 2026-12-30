@@ -41,14 +41,14 @@ theorem PublicTcpReached.synced {s : p.Iface} {ss ss' : p.Sockets} {m : PublicMo
     congrArg (fun x : TransportPair p.TM p.UM p.B p.G p.C p.O p.U p.P p.Rows p.Addr => x.first) (Library.ok_inj pair)
   obtain ⟨host, again, after⟩ := (tcp_since_meets_rfc
     (laws := p.storage.tcpLayer) (config := m.base.tcpCfg) (key := m.base.tcpKey) (cookieKey := m.base.cookieKey)
-    (deviceMtu := s.cx.device_ip_mtu)).unblocked ⟨tcp, .refl⟩
+    (deviceMtu := s.cx.device_ip_mtu)).unblocked ⟨tcp, .refl, .refl tcp.1.1⟩
   obtain rfl : host = ss'.tcp.host := Library.ok_inj (again.symm.trans ran)
   simpa using after
 
 theorem public_slow_sync_law (p : PublicProfile) : PublicSlowSyncLaw p := by
   intro before next run m at_
   obtain ⟨_, _, _, steps⟩ := sync_sockets_slow_factor run
-  obtain ⟨live, texts⟩ := at_.tcp.synced at_.lower.deviceMtu steps
+  obtain ⟨live, texts, listeners⟩ := at_.tcp.synced at_.lower.deviceMtu steps
   have nothing {a b c : p.State} (first : b.dev = a.dev) (second : c.dev = b.dev) (x y : List (PublicDeviceEvent p.D))
       (left : PublicNoDevice a b x) (right : PublicNoDevice b c y) : PublicNoDevice a c (x ++ y) :=
     ⟨by rw [left.1, right.1]; rfl, second.trans first⟩
@@ -60,7 +60,7 @@ theorem public_slow_sync_law (p : PublicProfile) : PublicSlowSyncLaw p := by
     (by rw [List.append_nil]; exact Stamped.refl _ _)
     (told := SocketsMarked (before.withTcp next.tcp).sockets)
     (fun marks => marks.elim (SocketMarksKept.marked ⟨id, kept.touched, kept.reported⟩) fun ⟨_, no, _⟩ =>
-      (List.not_mem_nil no).elim) (.of_entries kept.tcpEntries) (by rwa [PublicTextStood, tcpAtMtu_self mtu])
+      (List.not_mem_nil no).elim) (.of_entries kept.tcpEntries) (.since mtu texts listeners) listeners.micros
   refine tcp.then (fun m₁ at₁ ⟨base₁, same₁, alone₁⟩ => ?_) (nothing (b := before.withTcp next.tcp) rfl rfl)
   obtain ⟨_, _, _, on⟩ := at₁.udpSince
   have took := on.synced (ss := before.sockets) at₁.lower.sourcesValid at₁.lower.sizesCopied run

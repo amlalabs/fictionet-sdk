@@ -1,5 +1,6 @@
+import TcpLayer.Lemmas.ReceiveGives.Answer
 import TcpLayer.Top.Calls.DialledRow
-import TcpLayer.Top.Calls.HeardOnRecord
+import TcpLayer.Top.Calls.HeardInCall
 import TcpLayer.Top.Calls.LeftAlone
 import TcpLayer.Top.Calls.NotRebuilt
 import TcpLayer.Top.Calls.SegmentBrought
@@ -29,19 +30,6 @@ theorem ranIn_append {Message : Type} (log more : List (HostEv Message)) (nm : N
 
 theorem rxs_received (p q : List Event) (r : Rx) : rxs (p ++ .received r :: q) = rxs p ++ r :: rxs q := by
   simp [rxs, Event.rx?]
-
-/-- One segment with an ACK behind one other. -/
-private theorem Acked.of_two {p q : List Event} {r : Rx} (one : (rxs p).length ≤ 1) (adds : rxs q = [r])
-    (ack : r.seg.header.flags.ack = true) : Acked (p ++ q) := fun before x later is some_ => by
-  have all := congrArg rxs is
-  rw [rxs, List.filterMap_append, ← rxs, ← rxs, adds, rxs_received] at all
-  have := congrArg List.length all
-  have := List.length_pos_of_ne_nil some_
-  simp only [List.length_append, List.length_cons, List.length_nil] at *
-  obtain none_ : rxs later = [] := List.length_eq_zero_iff.mp (by omega)
-  rw [none_] at all
-  cases (List.append_inj' all rfl).2
-  exact ack
 
 /-- An event of a record that is neither a rebuilt SYN nor a bare segment runs a segment only when it heard one. -/
 theorem heard_ran {Message : Type} {log : List (HostEv Message)} {nm : Nat}
@@ -74,22 +62,28 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {row : conn.Conn Bf Rn} {pair : Option (Lookup.Pair Address)} {t : Nat} {here : Address} {port : UInt16}
   {remote : Lookup.Socket Address} {c : Bool} {route : Option (List Nat)}
 
+/-- No record has a bare segment. -/
+theorem record_shape (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {n : Nat} :
+    ShapeOk (entries ((subLog n (toHostLog (project l))).map Tagged.ev)) := fun e inside => by
+  obtain ⟨v, there, of_⟩ := TcpLayerReceiveGives.mem_entries.mp inside
+  obtain ⟨x, logged, rfl⟩ := List.mem_map.mp there
+  obtain ⟨-, _, base, -⟩ := rel
+  obtain ⟨_, reads, -, -⟩ := base.witness
+  have record := reads.1 _ (mem_names_of_conn_mem (mem_of_mem_subLog logged))
+  rw [record.ownEvents, List.mem_flatten] at there
+  obtain ⟨_, own, there⟩ := there
+  obtain ⟨d, member, rfl⟩ := List.mem_map.mp own
+  obtain ⟨_, -, -, trace⟩ := record.2.2.2.2.2.2.2.2 d member
+  exact trace.1 e (TcpLayerReceiveGives.mem_entries.mpr ⟨_, List.mem_append_right _ there, of_⟩)
+
 /-- The record of an active OPEN has no rebuilt SYN and no bare segment. -/
 theorem dial_shaped (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     (opened : .conn (tcpNameId nm) ⟨pair, some (.active port remote),
       .entry (.user t (.openActive (some here) c route))⟩ ∈ toHostLog (project l)) :
     ∀ x ∈ subLog (tcpNameId nm) (toHostLog (project l)),
-      (∀ e, x.ev ≠ .rebuilt e) ∧ ∀ r, x.ev ≠ .entry (.wire (.received r)) := fun x inside => by
-  refine ⟨not_rebuilt rel opened (mem_of_mem_subLog inside), fun r is => ?_⟩
-  obtain ⟨-, _, base, -⟩ := rel
-  obtain ⟨_, reads, -, -⟩ := base.witness
-  have record := reads.1 _ (mem_names_of_conn_mem opened)
-  have logged := List.mem_map_of_mem (f := Tagged.ev) inside
-  rw [record.ownEvents, List.mem_flatten] at logged
-  obtain ⟨_, own, logged⟩ := logged
-  obtain ⟨d, member, rfl⟩ := List.mem_map.mp own
-  obtain ⟨_, -, -, trace⟩ := record.2.2.2.2.2.2.2.2 d member
-  exact trace.1 (.wire (.received r)) (mem_entries (.inl is) (List.mem_append_right _ logged))
+      (∀ e, x.ev ≠ .rebuilt e) ∧ ∀ r, x.ev ≠ .entry (.wire (.received r)) := fun _ inside =>
+  ⟨not_rebuilt rel opened (mem_of_mem_subLog inside), fun _ is =>
+    record_shape rel _ (mem_entries (.inl is) (List.mem_map_of_mem inside))⟩
 
 /-- The record of a dial ran no more segments in a call than it heard there. -/
 theorem dial_ran_heard (rel : TcpRel mem laws config key cookieKey deviceMtu s (l ++ es) h)
@@ -101,32 +95,20 @@ theorem dial_ran_heard (rel : TcpRel mem laws config key cookieKey deviceMtu s (
     rw [project_append, toHostLog_append, TcpLayerTopRecoverable.subLog_append]
     exact List.mem_append_right _ inside)
 
-/-- The segments that a dial heard in a call are no more than TCP took. -/
+/-- The segments that a dial ran in a call are no more than TCP took from IP. -/
 theorem dial_ran_le (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ more))
     (opened : .conn (tcpNameId nm) ⟨pair, some (.active port remote),
       .entry (.user t (.openActive (some here) c route))⟩ ∈ toHostLog (project (l ++ es))) :
     (rxs (ranIn (toHostLog (project es)) (tcpNameId nm))).length ≤
-      (tookBelow tcpReadingWithSettle h more).countP (FromPeer ·) := by
-  have ran := dial_ran_heard rel' opened
-  have took := rel'.1.below
-  rw [List.flatMap_append, rel.1.below, tookBelow_append] at took
-  have took := List.append_cancel_left took
-  rw [List.nil_append, base_below] at took
-  rw [← took]
-  obtain ⟨-, _, base, -⟩ := rel'
-  obtain ⟨_, reads, -, -⟩ := base.witness
-  rw [project_append, toHostLog_append] at reads
-  exact ran.trans (heard_le_took fun x inside =>
-    named_of_heard reads (List.mem_append_right _ (mem_of_mem_subLog inside)))
+      (belows more).countP isUp :=
+  (dial_ran_heard rel' opened).trans (heard_in_call rel.1.below rel'.1 _)
 
 /-- **A segment for a dial whose row stays open.** -/
 theorem dial_took (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     (opened : .conn (tcpNameId nm) ⟨pair, some (.active port remote),
       .entry (.user t (.openActive (some here) c route))⟩ ∈ toHostLog (project l))
-    (one : (rxs (ranIn (toHostLog (project l)) (tcpNameId nm))).length ≤ 1)
     {x : SegmentIn} (brought : Brought mem deviceMtu s s' ⟨⟨here, port⟩, remote⟩ x)
-    (ack : (parseHeader x.bytes).flags.ack = true)
     (slot : SlotSome mem s' nm.row row) (same : row.generation = nm.generation)
     (open_ : row.incarnation.state ≠ .Closed) :
     ∃ es more ran, TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ more) ∧
@@ -179,12 +161,9 @@ theorem dial_took (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     rw [adds, rxs_received] at single
     have quiet : rxs (proj (entries (first.map Tagged.ev))) = [] ∧ rxs (proj (entries (rest.map Tagged.ev))) = [] := by
       simp only [List.length_append, List.length_cons, ← List.length_eq_zero_iff] at single ⊢; omega
-    refine ⟨es, _, _, rel', by simp, split_, .inr ⟨r, m, _, _, adds, quiet.1, quiet.2, octets, header⟩,
-      dialledRow_of_open rel' opened' (split_ ▸ .of_two one ?_ (header ▸ ack)) slot same open_⟩
-    rw [adds, rxs_received, quiet.1, quiet.2]; rfl
-  · have none_ : rxs (ranIn (toHostLog (project es)) (tcpNameId nm)) = [] := by simpa [tookBelow] using count
-    exact ⟨es, _, _, rel', by simp, split_, .inl none_, dialledRow_of_open rel' opened'
-      (.of_one (by rw [split_, rxs, List.filterMap_append, ← rxs, ← rxs, none_, List.append_nil]; exact one))
-      slot same open_⟩
+    exact ⟨es, _, _, rel', by simp, split_, .inr ⟨r, m, _, _, adds, quiet.1, quiet.2, octets, header⟩,
+      dialledRow_of_open rel' opened' slot same open_⟩
+  · have none_ : rxs (ranIn (toHostLog (project es)) (tcpNameId nm)) = [] := List.length_eq_zero_iff.mp (Nat.le_zero.mp count)
+    exact ⟨es, _, _, rel', by simp, split_, .inl none_, dialledRow_of_open rel' opened' slot same open_⟩
 
 end TcpTop

@@ -178,7 +178,7 @@ theorem step_resets_before_answer (H : TcpTopInvPlus mem laws config key cookieK
   rw [moved, bind_ok]
   have flushed := RowsRel.of_resetsTaken taken
   have flushKept : RowsKept mem ticked s' := flushed.mono fun _ old _ same =>
-    same.elim (· ▸ SameHolder.refl old) (· ▸ (ArriveSteps.holders (mem := mem)).flushed old)
+    same.elim (· ▸ SameHolder.refl old) (· ▸ .of_waiter (by keeps_row))
   have flushStable : RowsRel mem (fun _ old row => row.incarnation.wait_v6 = old.incarnation.wait_v6)
       ticked s' := flushed.mono fun _ _ _ same => same.elim (fun eq => eq ▸ rfl) (fun eq => eq ▸ rfl)
   refine ⟨_, _, _, rfl, by rwa [List.append_assoc] at H3, at_append at12 fun e there time is => ?_, fun known => by

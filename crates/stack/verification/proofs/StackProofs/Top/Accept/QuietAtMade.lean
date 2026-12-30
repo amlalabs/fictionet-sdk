@@ -60,7 +60,7 @@ theorem CallRan.quiet_at (c : CallRan codeOffsets s n call m next seen entries c
     c.ran.egress_ran sending took made
   obtain ⟨lowerFirst, _, mid, choice, quiet, lookups, ran⟩ := egress.quiet_row loop
   obtain ⟨_, _, _, _, _, parts, before_, between, last, unread, thereBegun, thereMid, placed⟩ :=
-    rows.models.quiet_parts listed none_ (fun step here => (egress.along step here).1) lowerFirst lookups
+    rows.models.quiet_parts listed none_ egress.no_frames lowerFirst lookups
   have ⟨kind, here⟩ := begins.public_ reached
   -- What the calls between two polls left true comes to `begun`, and so to `mid`.
   have waits {Before Waits : stackOn! p.link p.ip → p.Sockets → Prop} (kept : WaitsKept p Before Waits)

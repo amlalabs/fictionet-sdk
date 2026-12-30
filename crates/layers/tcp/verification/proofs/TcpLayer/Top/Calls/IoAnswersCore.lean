@@ -235,6 +235,16 @@ theorem row_named (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {
   unfold slotRecordId at named
   rwa [same] at named
 
+/-- The connections of a name that no open row has ended. -/
+theorem unheld_ended {cs : Nat → List (Inc Msg)} (rows : RowsInv mem laws config key cookieKey deviceMtu s cs (project l))
+    {nm : TcpName} (named : tcpNameId nm ∈ HostForm.names (toHostLog (project l)))
+    (free : ∀ row, SlotSome mem s nm.row row → row.generation = nm.generation → row.incarnation.state = .Closed)
+    {c : Inc Msg} (inside : c ∈ cs (tcpNameId nm)) : ended c.proto = true := by
+  refine (rows.closed_inc_ended _ named c inside ?_).1
+  rintro ⟨i, row, slot, live, same, -⟩
+  obtain rfl := tcpNameId_inj same
+  exact live (free row slot rfl)
+
 /-- A name of the log that no open row has: its connection ended. -/
 theorem unheld_connectionLog (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {nm : TcpName}
     (named : tcpNameId nm ∈ HostForm.names (toHostLog (project l)))
@@ -250,11 +260,8 @@ theorem unheld_connectionLog (rel : TcpRel mem laws config key cookieKey deviceM
       ((cs (tcpNameId nm)).map fun z => z.own).flatten.length := by
     simpa using congrArg List.length record.2.2.2.2.2.1
   have now := length ▸ Uniq.current_last _ _ last
-  refine ⟨cs, c, c.log, named, own, now, takes_first own rows (fun l => l.headD 0) (fun _ _ => rfl) _ named c _ now, ?_⟩
-  refine (rows.1.closed_inc_ended _ named c (List.mem_of_getLast? last) ?_).1
-  rintro ⟨i, row, slot, live, same, -⟩
-  obtain rfl := tcpNameId_inj same
-  exact live (free row slot rfl)
+  refine ⟨cs, c, c.log, named, own, now, takes_first own rows (fun l => l.headD 0) (fun _ _ => rfl) _ named c _ now,
+    unheld_ended rows.1 named free (List.mem_of_getLast? last)⟩
 
 /-- The connection of a CLOSED row ended. -/
 theorem closed_connectionLog (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)

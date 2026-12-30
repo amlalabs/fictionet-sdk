@@ -37,6 +37,7 @@ theorem «fictionet_layer_tcp.arrive.Conn.ingest_sack_blocks»
     {coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8)}
     {coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice assemble.Run)}
     {coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice assemble.Run)}
+    {seat : Seat}
     {self : conn.Conn B E}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
     {sack_len : Std.U8}
@@ -45,7 +46,7 @@ theorem «fictionet_layer_tcp.arrive.Conn.ingest_sack_blocks»
     {x0 : Bool}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.arrive.Conn.ingest_sack_blocks coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self sack sack_len inspect_new new_una = ok (x0, r)) :
-    RowKept coreconvertAsMutESliceRunInst r self := by
+    RowKept coreconvertAsMutESliceRunInst seat r self := by
   cases (_root_.TcpEffect.ingest_sack_blocks_effect _ _ _ _ _ _ _ _ _ _).mp h with
   | run prune fold skip refresh =>
     have table := blocks_places fold

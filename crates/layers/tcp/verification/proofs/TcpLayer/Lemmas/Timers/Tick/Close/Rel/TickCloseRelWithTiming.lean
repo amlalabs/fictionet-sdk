@@ -235,7 +235,7 @@ theorem tick_close_rel_of_entries {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
         rcases (slot_cases hup hslot at_ r).1 present with ⟨_, same⟩ | ⟨moved, _⟩
         · rw [same]; exact hfit.2
         · exact (moved rfl).elim⟩, hfit.1 hRel'.clock_inv hRel'.host_queue hRows'⟩)
-    (rel_of_slot_update_log (timer := ⟨closeEvs_timerFirst hproj lastEvent, fun _ => hft⟩)
+    (rel_of_slot_update_log (timer := closeEvs_timer hft hE hproj lastEvent)
       (quiet := fun e he => CallsEv.sizeQuiet_of_below_nil (hsilent e he).1)
       (callQuiet := fun e he => CallsEv.callQuiet_of_above_nil (hsilent e he).2.1)
       (stillReopen := fun live => (live hst).elim)

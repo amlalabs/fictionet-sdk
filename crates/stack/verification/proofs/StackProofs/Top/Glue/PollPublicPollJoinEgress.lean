@@ -30,12 +30,13 @@ private theorem PublicInLoop.keep {isIp : Bool} {a b : p.State} {m next : Public
 
 /-- The turn of the lookups starts with the model of the state it started from. -/
 private theorem lookups_stand {start : p.State} {face : p.Iface} {set : p.Sockets} {calls : List (IpCallAt p.ip)}
-    {m next : PublicModel p} (at_ : PublicPollAt p start m) :
+    {m next : PublicModel p} (at_ : PublicPollAt p start m) (unasked : PublicUnasked m next) :
     PublicStepRow.Stands ⟨⟨.lookups ⟨start.ifaceState, start.sockets, face, set⟩, calls⟩, m, next⟩ where
   starts _ is_ := Option.some.inj is_ ▸ ⟨start.dev, at_⟩
   transport _ is_ := nomatch is_
   alone _ is_ := nomatch is_
   still := nofun
+  unasked _ := unasked
 
 /-- What the turn of the lookups calls IP with sends nothing and gives it no unit. -/
 private theorem settle_idle {ended : EgressEnd} {start : p.State} {calls : List (IpCallAt p.ip)}
@@ -60,15 +61,15 @@ private theorem lower_step_sent {s : p.Iface} {dev dev' : p.D} {set : p.Sockets}
   obtain ⟨calls, made, chain⟩ := lowerStepCalls_ran run
   have none_ : ipCallsUnits (ipCallsOf [lowerStep p ⟨s, dev, set⟩ stack calls]) = [] := by
     rw [ipCallsOf_one]; exact ipCallsUnits_none fun call here => (lowerStepCalls_fit made call here).2
-  refine ⟨calls, made, PublicPollRan.booked (w := fun next => next.transportUnits = m.transportUnits)
+  refine ⟨calls, made, PublicPollRan.booked (w := PublicUnasked m)
     (steps := [lowerStep p ⟨s, dev, set⟩ stack calls]) at_ ((laws.lowerStep (before := ⟨s, dev, set⟩) run m at_).weaken (fun _ h => h)
       fun _ base _ sent => ⟨here.keep rfl base, ?_, sent.2⟩) (by rw [ipCallsOf_one]; exact chain) rfl
     (fun _ _ h => ⟨⟨h.1.synced, h.1.medium⟩, h.2⟩)
-    fun saw units => ⟨_, rfl, .one saw.follows
-      ⟨fun _ is_ => by cases is_; exact ⟨dev, at_⟩, fun _ is_ => (by cases is_), fun _ is_ => (by cases is_), nofun⟩
+    fun saw unasked => ⟨_, rfl, .one saw.follows
+      ⟨fun _ is_ => by cases is_; exact ⟨dev, at_⟩, fun _ is_ => (by cases is_), fun _ is_ => (by cases is_), nofun, fun _ => unasked⟩
       (NoFrameCame.sent.unread saw.device saw.frames),
-      .none (by rw [List.map_singleton, units, none_, List.append_nil]) (by rw [saw.follows.ended]; exact List.prefix_append ..)
-        (at_.accepted_grows saw.there saw.follows) (at_.none_sent saw.there saw.follows units) (by simp)⟩⟩
+      .none (by rw [List.map_singleton, unasked.units, none_, List.append_nil]) (by rw [saw.follows.ended]; exact List.prefix_append ..)
+        (at_.accepted_grows saw.there saw.follows) (at_.none_sent saw.there saw.follows unasked.units) (by simp)⟩⟩
   unfold PublicSentBy
   rw [ipCallsOf_one]
   exact sent.1 _ (lowerStepCalls_sent made)
@@ -125,7 +126,7 @@ private theorem settle_sent {start out : p.State} {ended : EgressEnd} {marked : 
     ((laws.settle run m at_ here.synced).weaken (fun _ h => h)
     fun _ base _ h => ⟨⟨h.1, by rw [base]; exact here.medium⟩, h.2⟩)
     (by rw [ipCallsOf_one]; exact ran) (by rw [ipCallsOf_one]; exact settle_idle listed) ⟨_, listed, rfl⟩
-    (fun _ _ h => ⟨h.synced, h.medium⟩) fun saw _ units unsent => ⟨_, rfl, .one saw.follows (lookups_stand at_)
+    (fun _ _ h => ⟨h.synced, h.medium⟩) fun saw _ unasked units unsent => ⟨_, rfl, .one saw.follows (lookups_stand at_ unasked)
       (NoFrameCame.noDevice.unread saw.device saw.frames),
       .none units (by rw [saw.follows.ended]; exact List.prefix_append ..) (at_.accepted_grows saw.there saw.follows) unsent
         (by simp)⟩)

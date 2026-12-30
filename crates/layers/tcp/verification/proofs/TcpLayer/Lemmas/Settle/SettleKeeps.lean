@@ -45,7 +45,7 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {scope : TcpLayerNoHangs.Scope}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- `Conn::reset_closed_in_place` always succeeds on any row. -/
@@ -446,23 +446,26 @@ theorem settle_waiter_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow
 private theorem reset_closed_in_place_kept {row row' : conn.Conn Bf Rn}
     (reset : conn.Conn.reset_closed_in_place mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok row') :
-    TcpRowKept.RowKept mem.coreconvertAsMutSelf_RunsSliceRunInst row' row := by
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok row') {seat : TcpRowKept.Seat} :
+    TcpRowKept.RowKept mem.coreconvertAsMutSelf_RunsSliceRunInst seat row' row := by
   obtain ⟨_, _, mask, _, _, _, _, _, _, _, _, _, storage, _, _, _, _, runs, _⟩ := reset_closed_in_place_spec _ _ _ _ row row' reset
-  exact ⟨storage, fun marked => (marked (by change row'.cold_mask.val &&& _ = 0; rw [mask]; exact Nat.zero_and _)).elim, fun _ => by
-    rw [conn.Conn.reset_closed_in_place_eq] at reset
-    obtain ⟨_, empty, reset⟩ := bind_ok_inv reset
-    iterate 5 obtain ⟨_, -, reset⟩ := bind_ok_inv reset
-    obtain rfl := ok_inj reset
-    rw [conn.Incarnation.EMPTY_eq] at empty
-    iterate 2 obtain ⟨_, -, empty⟩ := bind_ok_inv empty
-    obtain rfl := ok_inj empty
-    constructor <;> simp [conn.EcnState.OFF, conn.Settings.DEFAULT, TcpRowKept.PlainReset], congrArg _ runs⟩
+  have unmarked : ¬ TcpRowKept.Marked row' := fun marked => marked (by
+    change row'.cold_mask.val &&& _ = 0; rw [mask]; exact Nat.zero_and _)
+  rw [conn.Conn.reset_closed_in_place_eq] at reset
+  obtain ⟨_, empty, reset⟩ := bind_ok_inv reset
+  iterate 5 obtain ⟨_, -, reset⟩ := bind_ok_inv reset
+  obtain rfl := ok_inj reset
+  rw [conn.Incarnation.EMPTY_eq] at empty
+  iterate 2 obtain ⟨_, -, empty⟩ := bind_ok_inv empty
+  obtain rfl := ok_inj empty
+  exact ⟨storage, fun marked => (unmarked marked).elim,
+    fun _ => by constructor <;> simp [conn.EcnState.OFF, conn.Settings.DEFAULT, TcpRowKept.PlainReset], congrArg _ runs,
+    .peerless (by simp [conn.NO_ENDS]) (by rintro (h | h) <;> cases h) (nomatch ·.1) nofun⟩
 
 /-- `Tcp::settle` keeps the host: the row it resets is closed, and not put off. -/
 theorem settle_kept (laws : TcpStorageLaws mem) {s₁ s s' : Tcp M Bf Rn Rw Ow}
     {at_ : Usize} {settled : Bool} (run : Tcp.settle mem s at_ = ok (settled, s'))
-    (kept : TcpLayerNoHangs.HostKept mem s₁ s) : TcpLayerNoHangs.HostKept mem s₁ s' := by
+    (kept : TcpLayerNoHangs.HostKept mem scope s₁ s) : TcpLayerNoHangs.HostKept mem scope s₁ s' := by
   rw [TcpEffect.Tcp.settle_eq] at run
   obtain ⟨o0, -, run⟩ := bind_ok_inv run
   cases o0 with

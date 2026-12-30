@@ -215,8 +215,7 @@ theorem mtu_fresh_name_handoff_frame {mem : memory.Memory M Bf Rn Rw Ow}
       ∃ twC twEvs,
         current (cs' twNm) (subLog twNm ((toHostLog l').take k)).length = some (twC, twEvs) ∧
         row.reopen.from_tw = true ∧
-        UInt32.ofNat ((row.reopen.prev_max.val - 1) % 4294967296) =
-          (sndState twC.agreed (proj (entries twEvs))).nxt - 1) := by
+        LastBefore row.reopen.prev_max ((sndState twC.agreed (proj (entries twEvs))).nxt - 1)) := by
   have noHandoff : ∀ n x t, HostEv.conn n x ∈ ([.conn nm tg] : List (HostEv Msg)) →
       x.ev ≠ .entry (.wire (.closed t .handOff)) := by
     intro n x t listed

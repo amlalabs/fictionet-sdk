@@ -230,7 +230,9 @@ theorem publicOuter_lessons : JoinLessons (receiving (networkStill p.link p.ip))
     link_ip_lessons_below (ipMem p.ip) (valid := fun _ => True)
       (LearnsQuiet.pair
         (tcp_learns_quiet_of (fun ⟨⟨l, rel, stamped⟩, none_⟩ =>
-          ⟨⟨l, ⟨⟨rel.1.1.with_too_big none, rel.1.2⟩, rel.2.trans rel.1.1 (.of_call (fun _ => id) fun _ _ from_ => from_)⟩,
+          ⟨⟨l, ⟨⟨rel.1.1.with_too_big none, rel.1.2.1, rel.1.2.2.1, rel.1.2.2.2.of_rows rel.1.1 rfl rfl⟩, rel.2.1.trans rel.1.1
+            (.of_call (fun _ => id) fun _ _ from_ => from_),
+              rel.2.2.kept (.of_numbers (.of_rows rfl) (TcpLayerTopJoin.RunsKept.of_rows (by rfl)).holders)⟩,
             stamped⟩, none_⟩) (fun _ _ _ => trivial))
         (configured_udp_learns_quiet PUdp (fun at_ => (udpLaws m).2.2.2.2 at_) (fun _ _ _ => trivial)))
       (by rintro s h now x rfl at_ -; exact publicIp_told spec cap x at_)

@@ -120,8 +120,8 @@ theorem TcpNamedRowsKept.leave {slot : Usize} (entries : two.entries = one.entri
 variable (laws : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst)
 include laws
 
-theorem tcpNamedRowsKept_frame (one : TcpSocks) : TcpRowsFrame tcp (TcpNamedRowsKept tcp one) where
-  phase held entries kept := kept.trans (.of_meta tcpEntries held.holders entries)
+theorem tcpNamedRowsKept_frame {start : Nat} (one : TcpSocks) : TcpRowsFrame tcp start (TcpNamedRowsKept tcp one) where
+  phase held _ entries kept := kept.trans (.of_meta tcpEntries held.holders entries)
   settled := by
     rintro _ _ _ ⟨_, settle, ⟨rfl, entries⟩ | ⟨rfl, _, _, lent, wrote⟩⟩ kept
     · exact kept.trans (.of_entries (fun i row slot _ => (settle_held laws settle).1 i row slot nofun) entries)
@@ -134,8 +134,8 @@ theorem TcpTablePolled.named_rows {after : sockets.SocketSet TM UM TE B G C O UE
     (.of_entries (HoldersKept.refl _).heldBut rfl)
 
 omit tcpEntries in
-private theorem listensEmpty_frame : TcpRowsFrame tcp fun ts : TcpSocks => ListensEmpty Mem ts.host where
-  phase held _ empty := empty.of_holders held.holders
+private theorem listensEmpty_frame {start : Nat} : TcpRowsFrame tcp start fun ts : TcpSocks => ListensEmpty Mem ts.host where
+  phase held _ _ empty := empty.of_holders held.holders
   settled := fun ⟨_, settle, _⟩ empty _ _ slot => empty.of_settle laws
     (slot.imp fun _ held => (TcpTop.settle_others laws settle).count.symm.trans held.1) settle _ _ slot
 

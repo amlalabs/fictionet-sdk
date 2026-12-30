@@ -96,13 +96,15 @@ theorem TextSince.of_failed (laws : TcpStorageLaws mem) (from_ : TextSince mem s
   have ⟨_, _, ⟨_, counted, _⟩, _⟩ := from_
   from_.of_same (.of_failed laws run) (failed_rows laws counted run)
 
+theorem failed_keeps_mark {now : U64} {token : U128} (run : (tcpTakes mem).LayerInst.failed_v6 s now token = ok s') :
+    s'.text_untimed = s.text_untimed :=
+  (congrArg Tcp.text_untimed (Library.ok_inj (run.symm.trans (TcpEffect.failed_v6_reads mem (now := now) rfl rfl run))) :)
+
 theorem TextTimed.of_failed (timed : TextTimed mem s) (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     {now : U64} {token : U128} (run : (tcpTakes mem).LayerInst.failed_v6 s now token = ok s')
     (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) h') : TextTimed mem s' :=
   have ⟨_, counted⟩ := rows_counted rel
-  timed.of_same rel rel' (congrArg Tcp.text_untimed
-    (Library.ok_inj (run.symm.trans (TcpEffect.failed_v6_reads mem (now := now) rfl rfl run))) :)
-    (failed_rows laws counted run)
+  timed.of_same rel rel' (failed_keeps_mark run) (failed_rows laws counted run)
 
 /-- The mark of the lookup that the segment waits for. -/
 theorem marked_rows (laws : TcpStorageLaws mem) {token : U128}

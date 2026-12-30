@@ -27,6 +27,7 @@ theorem «fictionet_layer_tcp.arrive.Conn.advance_una_cold»
     {coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8)}
     {coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice assemble.Run)}
     {coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice assemble.Run)}
+    {seat : Seat}
     {self : conn.Conn B E}
     {una : Std.U64}
     {ack : Std.U64}
@@ -35,7 +36,7 @@ theorem «fictionet_layer_tcp.arrive.Conn.advance_una_cold»
     {ece_block : Bool}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.arrive.Conn.advance_una_cold coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self una ack acked stamps ece_block = ok r) :
-    RowKept coreconvertAsMutESliceRunInst r self := by
+    RowKept coreconvertAsMutESliceRunInst seat r self := by
   kept_read _root_.TcpEffect.advance_una_cold_effect
 
 end TcpRowKept

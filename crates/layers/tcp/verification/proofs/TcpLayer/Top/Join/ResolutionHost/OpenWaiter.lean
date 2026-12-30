@@ -48,7 +48,7 @@ theorem open_active_with_mtu_front {row next : conn.Conn B E} {ends : conn.Ends}
   cases (open_active_with_mtu_effect iR iM eR eM row ends now generation mtu _).mp run with
   | opened _ _ _ _ _ _ startSending _ refresh =>
     exact UScalar.eq_of_val_eq (Nat.le_zero.mp
-      ((refresh_cold_mask_waiter refresh).front.trans (congrArg UScalar.val (start_sending_front startSending)).le))
+      ((refresh_cold_mask_waiter refresh).front.trans (congrArg UScalar.val (start_sending_fresh startSending).1).le))
 
 /-- A passive OPEN leaves nothing to send, and the receive ring clear. -/
 theorem open_passive_listening {row next : conn.Conn B E} {port : U16} {bound : conn.Bound} {generation : U64}

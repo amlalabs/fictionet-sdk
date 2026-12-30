@@ -69,7 +69,8 @@ local elab "predict_step " h:ident " from " source:ident
            rw [← result.2]
            refine PredictedRows.of_write $saveTerm $readTerm rfl ?_ (fun opening => (by contradiction : False).elim)
            first | assumption |
-             (apply Keeps.of_text $(mkIdent `live) (front := ?_); assumption; rfl; rfl; rfl; rfl; receive_moved; exact le_rfl) |
+             (apply Keeps.of_text $(mkIdent `live) (front := ?_) (dial := ?_); assumption; rfl; rfl; rfl; rfl;
+              receive_moved; exact le_rfl; keeps_dial) |
              (exact Keeps.of_text $(mkIdent `live) (.refl _) rfl rfl rfl rfl (by receive_moved)) |
              (refine HolderKept.trans ?_ (by assumption)
               exact Keeps.of_same rfl rfl (by assumption) id (fun _ => id) (by receive_moved)) | keeps_row)))
@@ -89,8 +90,10 @@ local elab "predict_step " h:ident " from " source:ident
           obtain ⟨_, step, $h:ident⟩ := Library.bind_ok_inv $arg
           split_pairs
           have kept := $(mkIdent frameName) step
-          have frame : Keeps _ $sourceTerm := kept.trans (by first | assumption |
-            (apply Keeps.of_text $(mkIdent `live) (front := ?_); assumption; rfl; rfl; rfl; rfl; receive_moved; exact le_rfl) |
+          have frame : Keeps _ $sourceTerm := kept.trans (by
+            first | assumption |
+            (apply Keeps.of_text $(mkIdent `live) (front := ?_) (dial := ?_); assumption; rfl; rfl; rfl; rfl;
+             receive_moved; exact le_rfl; keeps_dial) |
             (exact Keeps.of_text $(mkIdent `live) (.refl _) rfl rfl rfl rfl (by receive_moved)) | keeps_row))))
       else
         let opType ← inferType operation

@@ -70,7 +70,7 @@ theorem crossed_segments (reached : PublicReached p state m) (records : RecordsO
     (downs r.tcpEvents).map isRequest = r.tcpLog.flatMap fun e =>
       ((tcpRules o s).down e).map fun _ => ((tcpRules o s).below e).any isRefusal := by
   rw [rules, config, mtu, key, cookieKey, records.tcpLog, records.tcpEvents]
-  exact reached.tcp.2.2
+  exact reached.tcp.2.2.1
 
 #print axioms crossed_answered
 #print axioms crossed_segments

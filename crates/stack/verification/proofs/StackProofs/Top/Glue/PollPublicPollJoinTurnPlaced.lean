@@ -227,9 +227,10 @@ private theorem passed_ran {before after : p.State} {m : PublicModel p} {T : U64
         (unlimitedStack after.ifaceState.stack) next.linkLog next.linkEvents next.ipLog next.ipEvents ∧
       PublicTurnUnit turn went calls m next unit ∧ PublicSentStill m next ∧
       ∃ ends, next.ended = m.ended ++ ends ∧ keep ends := by
+  subst time
   obtain ⟨_, pairCrossed, tcp, udp, ⟨netCrossed, ⟨link, ip, ⟨linkLog, ⟨linkRel, arp, -⟩, linkStamped⟩,
     ⟨⟨ipLog, ⟨ipRel, sentNone⟩, ipStamped⟩, _⟩, inner, _, cameLink, downLink, upIp, aboveIp, held, _⟩, rfl⟩,
-    ⟨⟨tcpLog, ⟨tcpRel, texts⟩, tcpStamped⟩, noCall⟩, udpSince, merged, outer, cameNet, framesNet, units, tcpUnits, udpUnits,
+    ⟨⟨tcpLog, ⟨tcpRel, texts, listeners⟩, tcpStamped⟩, noCall⟩, udpSince, merged, outer, cameNet, framesNet, units, tcpUnits, udpUnits,
     alone, arrivedNone, upNone, most, answered, udpAnswered⟩ := passed
   obtain ⟨next, log, accepted, ends, owing, q, tagged, ⟨⟨ordinary, nextRun, _⟩, nextLog, quiet, crossing, ledger, owes, read_,
     logged, st, aligned, ledgerKept, noUdpCall⟩, holds⟩ := udpSince
@@ -270,8 +271,10 @@ private theorem passed_ran {before after : p.State} {m : PublicModel p} {T : U64
       by rwa [publicStepSeen_tcps dev], ⟨_, by rwa [publicStepSeen_udps dev], udpErrors⟩,
       by rwa [publicStepSeen_tcpSteps dev, publicStepSeen_tcps dev, publicStepSeen_ipSteps dev,
         publicStepSeen_linkSteps dev],
-      by rw [publicStepSeen_tcpSteps dev, PublicTextStood, frame.synced.tcp_at_mtu]; exact texts⟩,
-    ⟨sameClock, time ▸ linkStamped, time ▸ ipStamped, time ▸ tcpStamped⟩, ?_, frame.synced, ?_, ?_, sentNone, ends, rfl, holds⟩
+      by
+        rw [publicStepSeen_tcpSteps dev]
+        exact .since frame.synced.1 texts listeners⟩,
+    ⟨sameClock, listeners.micros, linkStamped, ipStamped, tcpStamped⟩, ?_, frame.synced, ?_, ?_, sentNone, ends, rfl, holds⟩
   · rw [publicStepSeen_device]
     simpa [shown, PublicObservation.device, List.filterMap_map] using native
   · rw [publicStepSeen_links dev, publicStepSeen_deviceLink, linkFrames, written]

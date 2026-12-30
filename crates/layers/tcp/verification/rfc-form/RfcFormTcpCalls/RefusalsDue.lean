@@ -1,5 +1,4 @@
 import RfcFormTcpCalls.ArrivalEvents
-import RfcFormTcpCalls.OwedResets
 import RfcFormTcpCalls.RefusalReadings
 
 /-! # When the answers to all segments PAWS refused are due

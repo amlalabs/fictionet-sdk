@@ -16,7 +16,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {p : PublicProfile} {T : U64} {told : Prop}
+variable {p : PublicProfile} {T : PollClock} {told : Prop}
 
 /-- IP was not called: it is at the same point, its log is as it was, and no transport asked it
 to send. Nor did Link give a place away but for a neighbor heard of. -/

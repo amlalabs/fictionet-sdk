@@ -30,7 +30,7 @@ theorem PublicPollAt.tcpFacade_ran {state : p.State} {m : PublicModel p} (at_ : 
   PublicPollRan.madeNone at_
     ⟨m, [], .refl m, ⟨rfl, rfl⟩, rfl, (fun _ here => nomatch here), (fun _ here => nomatch here), (fun _ here => nomatch here),
       rfl, .of_none rfl rfl kept (.same host),
-        .same rfl rfl rfl rfl, at_.tcpFacade host, extra, .same⟩
+        .same rfl rfl rfl rfl (congrArg (·.micros) host), at_.tcpFacade host, extra, .same⟩
 
 /-- What holds at a transport turn, besides the state. -/
 structure PublicAtTurn (p : PublicProfile) (isIp : Bool) (state : p.State) (m : PublicModel p) : Prop where

@@ -31,7 +31,7 @@ theorem NameAnswered.heard (answered : NameAnswered mem s nm irs edge window)
   obtain ⟨_, _, _, _, opened⟩ := on.opened
   have one := on.ran rel
   have shaped : Shaped (subLog (tcpNameId nm) (toHostLog (project l))) := dial_shaped rel opened
-  obtain ⟨_, c, _, dialled, -⟩ := dialledRow_of_open rel opened (.of_one one) slot same live
+  obtain ⟨_, c, _, dialled, -⟩ := dialledRow_of_open rel opened slot same live
   obtain ⟨x, _, answer, -, -, answers⟩ := was.log dialled one
   obtain ⟨before, y, later, split, unheard, quiet, -, -, -, processed, syn, -⟩ := answers.split
   obtain ⟨before', later', split', unheard', quiet', -⟩ := answer.split

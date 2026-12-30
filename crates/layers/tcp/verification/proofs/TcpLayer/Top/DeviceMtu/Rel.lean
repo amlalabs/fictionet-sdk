@@ -126,8 +126,7 @@ structure MtuRowsInv (mem : memory.Memory M Bf Rn Rw Ow)
     ∃ twC twEvs,
       current (cs twNm) (subLog twNm ((toHostLog l).take k)).length = some (twC, twEvs) ∧
       row.reopen.from_tw = true ∧
-      UInt32.ofNat ((row.reopen.prev_max.val - 1) % 4294967296) =
-        (sndState twC.agreed (proj (entries twEvs))).nxt - 1
+      LastBefore row.reopen.prev_max ((sndState twC.agreed (proj (entries twEvs))).nxt - 1)
 
 /-- Per-row MTU-indexed `RecordsInv`. -/
 def MtuRecordsInv (incMtu : Nat → Nat → U32) {mem : memory.Memory M Bf Rn Rw Ow}

@@ -38,7 +38,7 @@ set_option autoImplicit false
 namespace TcpLayerNoHangs
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {scope : Scope}
 variable {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- `deferred` keeps the arena counts, on every host. -/
@@ -95,9 +95,9 @@ theorem deferred_fixed (laws : TcpStorageLaws mem) {s₁ s s' : Tcp M Bf Rn Rw O
 /-- Every call of the application that does not offer ECN keeps the host. -/
 theorem call_kept {s s' : Tcp M Bf Rn Rw Ow} {l h now q x}
     (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) (e : (tcpHostApi mem).call s now q = ok (x, s'))
-    (noEcn : ¬ OffersEcn q.1) : HostKept mem s s' := by
+    (noEcn : ¬ OffersEcn q.1) (opens : Dials q.1 → scope.opens) : HostKept mem scope s s' := by
   obtain ⟨_, _, rows, _, _⟩ := rel.toRel.witness
-  refine in_place_call_kept laws e noEcn (.refl _) fun i row read => ?_
+  refine in_place_call_kept laws e noEcn opens (.refl _) fun i row read => ?_
   obtain ⟨n, counted, _⟩ := rows.count_ok
   by_cases inside : i.val < n.val
   · exact (rows.slot_wf i row ⟨n, counted, inside, read⟩).send_ring
@@ -118,12 +118,12 @@ theorem call_fixed {s₁ s s' : Tcp M Bf Rn Rw Ow} {l h now q x}
     rw [TcpEffect.Tcp.host_call_eq] at run
     obtain ⟨⟨_, _⟩, clock, run⟩ := Library.bind_ok_inv run
     exact host_set_fixed laws run (p.kept (step_clock_kept clock (.refl _)))
-  · exact p.kept (call_kept rel e ecn)
+  · exact p.kept (call_kept rel e ecn fun _ => trivial)
 
 /-- The layers below take segments again: the host is kept. -/
 theorem unblocked_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
     (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
-    (e : (tcpTakes mem).LayerInst.unblocked s = ok s') : HostKept mem s s' := by
+    (e : (tcpTakes mem).LayerInst.unblocked s = ok s') : HostKept mem scope s s' := by
   have e := (TcpEffect.Tcp.layer_unblocked_eq mem s).symm.trans e
   split at e
   · exact clear_deferred_kept laws counted e (.refl _)
@@ -133,7 +133,7 @@ theorem unblocked_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
 theorem keeps_fixed (s₁ : Tcp M Bf Rn Rw Ow) :
     Keeps (tcpTakes mem) (tcpHostApi mem)
       (fun s => ∃ l h, TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) (Fixed mem s₁) where
-  arrive _ p e := p.kept (arrive_kept laws e (.refl _))
+  arrive _ p e := p.kept (arrive_kept laws trivial e (Nat.zero_le _) (.refl _))
   refused {s _ now why} _ p e := by
     obtain rfl := Library.ok_inj ((TcpEffect.Tcp.takes_refused_eq mem s now why).symm.trans e)
     exact p
@@ -156,11 +156,11 @@ theorem keeps_fixed (s₁ : Tcp M Bf Rn Rw Ow) :
     let ⟨_, _, rel⟩ := rel
     let ⟨_, _, rows, _, _⟩ := rel.toRel.witness
     let ⟨_, counted, _⟩ := rows.count_ok
-    p.kept (prepare_kept laws counted e (.refl _))
-  emit _ p e := emit_keeps (K := Fixed mem _) (fun kept p => p.kept kept) laws
+    p.kept (prepare_kept laws counted e (Nat.zero_le _) (.refl _))
+  emit _ p e := emit_keeps (K := Fixed mem _) (scope := .any) (fun kept p => p.kept kept) trivial laws
     (fun _ {_ _ _} take p => take_owed_fixed laws p take) p e
   unsent _ p e :=
-    (unsent_keeps (K := Fixed mem _) (fun kept p => p.kept kept) laws
+    (unsent_keeps (K := Fixed mem _) (scope := .any) (fun kept p => p.kept kept) trivial laws
       (fun _ {_ _ _} take p => take_owed_fixed laws p take) p e).elim id
       (deferred_fixed laws p ·.2.2)
   deferred _ p e := deferred_fixed laws p e

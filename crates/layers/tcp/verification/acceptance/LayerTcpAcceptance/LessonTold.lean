@@ -46,7 +46,7 @@ theorem LessonRel.taken (given : LessonRel mem laws c s l h) :
     LessonRel mem laws c { s with too_big := none } l h :=
   let ⟨⟨⟨rel, gives⟩, start, made, same⟩, _⟩ := given
   ⟨⟨⟨rel.with_too_big none, gives.unheld, gives.gone, gives.seated, gives.listens⟩, start, made,
-      same.of_frame (.refl _) rfl⟩,
+      same.of_frame (seat := default) (.refl _) rfl⟩,
     lessonKept_none rfl⟩
 
 /-- What `BelowOk` says of `learned`: it keeps the relation and leaves no lesson, a lesson told was taught by

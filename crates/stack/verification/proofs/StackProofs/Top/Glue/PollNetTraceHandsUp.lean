@@ -25,7 +25,7 @@ structure PublicTransportsKept (before after : p.Sockets) (m : PublicModel p) (s
     UdpErrorsKept m.base.mtu.val before.udp after.udp crossed
   placed : SegmentsPlaced m.base.ipCfg m.base.linkCfg (PublicObservation.tcpSteps seen) (PublicObservation.tcps seen)
     (PublicObservation.ipSteps seen) (PublicObservation.linkSteps seen)
-  texts : PublicTextStood m before.tcp.host after.tcp.host (PublicObservation.tcpSteps seen)
+  stood : PublicTcpStood m before.tcp.host after.tcp.host (PublicObservation.tcpSteps seen)
 
 theorem PublicPollKept.transports {before after : p.State} {seen : List (PublicObservation p)} {m : PublicModel p} {told : Prop}
     (kept : PublicPollKept before after seen m told) : PublicTransportsKept before.sockets after.sockets m seen told :=
@@ -57,7 +57,7 @@ theorem AddressesGiven.transports {before given : p.Iface} {cidrs : Slice fictio
     placed := by
       rw [steps, tcp, PublicObservation.ipSteps_append, PublicObservation.linkSteps_append]
       exact (SegmentsPlaced.of_none (tcp := [])).append kept.placed
-    texts := steps ▸ kept.texts }
+    stood := steps ▸ ⟨kept.stood.texts, kept.stood.listeners⟩ }
 
 /-- **The transports in a call in which the layers hand up what they owe**, and TCP's events are on the clock the stack has
 after it. -/

@@ -175,7 +175,7 @@ theorem NameAnswered.still {es : List TcpSettleEv} {more : List LayerEvSettle}
   obtain ⟨old, prior, named, onward⟩ := kept row slot same
   rcases answered old prior named with spent | was
   · exact .inl (onward.spent spent)
-  obtain ⟨_, before, _, dialled, -⟩ := dialledRow_of_open rel opened (.of_one one) prior named was.past.1
+  obtain ⟨_, before, _, dialled, -⟩ := dialledRow_of_open rel opened prior named was.past.1
   obtain ⟨x, iss, answer, selected, acks, answers⟩ := was.log dialled one
   have joined : ranIn (toHostLog (project (l ++ es))) (tcpNameId nm) =
       ranIn (toHostLog (project l)) (tcpNameId nm) ++ ranIn (toHostLog (project es)) (tcpNameId nm) := by
@@ -183,13 +183,11 @@ theorem NameAnswered.still {es : List TcpSettleEv} {more : List LayerEvSettle}
   have opened' := List.mem_append_left (toHostLog (project es)) opened
   rw [← toHostLog_append, ← project_append] at opened'
   have quiet := List.length_eq_zero_iff.mp (Nat.le_zero.mp (quiet ▸ dial_ran_heard rel' opened'))
-  have sole : Acked (ranIn (toHostLog (project (l ++ es))) (tcpNameId nm)) :=
-    .of_one (by rw [joined, rxs, List.filterMap_append, ← rxs, ← rxs, quiet, List.append_nil]; exact one)
   by_cases closed : row.incarnation.state = .Closed
-  · exact .inl (spent_of_nothing rel' opened' sole
+  · exact .inl (spent_of_nothing rel' opened'
       (fun a => joined ▸ ((answer.still quiet).reads a).1) slot same closed)
   obtain ⟨past, least⟩ := (onward.forward was.past).resolve_left closed
-  obtain ⟨_, c, _, dialled, -⟩ := dialledRow_of_open rel' opened' sole slot same closed
+  obtain ⟨_, c, _, dialled, -⟩ := dialledRow_of_open rel' opened' slot same closed
   have offers := (answers.still quiet).agreed c.agreed
   have reads := una_agreed before.agreed c.agreed (ranIn (toHostLog (project l)) (tcpNameId nm))
   simp only [Prod.mk.injEq, selected, acks] at reads

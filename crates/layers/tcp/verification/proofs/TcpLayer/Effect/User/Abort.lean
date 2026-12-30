@@ -25,6 +25,18 @@ def abortPayload (row : conn.Conn B E) : Result (conn.Agreed × conn.Sending × 
     ok (queued.incarnation.agreed, queued.incarnation.send, queued.settings, queued.reset)
   else ok (row.incarnation.agreed, row.incarnation.send, row.settings, row.reset)
 
+theorem abortPayload_send {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {row : conn.Conn B E} {agreed : conn.Agreed} {send : conn.Sending} {settings : conn.Settings} {reset : conn.Reset}
+    (run : abortPayload iR iM eR eM row = ok (agreed, send, settings, reset)) : send = row.incarnation.send := by
+  unfold abortPayload at run
+  split at run
+  · obtain ⟨_, queue, run⟩ := Library.bind_ok_inv run
+    cases Library.ok_inj run
+    exact (queue_active_reset_keeps queue).2
+  · cases Library.ok_inj run
+    rfl
+
 def abortPrepared (row : conn.Conn B E) (agreed : conn.Agreed) (send : conn.Sending)
     (settings : conn.Settings) (reset : conn.Reset) : conn.Conn B E :=
   { row with incarnation := { row.incarnation with agreed, send }, settings, reset }

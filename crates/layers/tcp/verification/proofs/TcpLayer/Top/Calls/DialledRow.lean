@@ -1,13 +1,13 @@
 import TcpLayer.Top.Calls.AnswerLog
 import TcpLayer.Top.Calls.DialNow
 import TcpLayer.Top.Calls.IoAnswersCore
+import TcpLayer.Top.Calls.RecordRules
 
 /-! # The open row of an active OPEN, and what its connection ran
 
-`ranIn log nm`: the protocol events on the record `nm`. While each segment behind the first one carries an ACK, the
-record has one connection log and it holds these events (`sole_log`): RFC 9293 3.10.7.4 reopens a connection only in
-TIME-WAIT, on a SYN without ACK. `DialledRow`: a row that has the name of an active OPEN and is not CLOSED matches
-that log (`dialledRow_of_open`). -/
+`ranIn log nm`: the protocol events on the record `nm`. This host reopens no connection (`RecordRules.stays`), so the
+record has one connection log and it holds these events (`sole_log`). `DialledRow`: a row that has the name of an
+active OPEN and is not CLOSED matches that log (`dialledRow_of_open`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.HostCalls.Uniq
@@ -27,18 +27,7 @@ section
 variable {Message Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
   {log : List (HostEv Message)} {cs : Nat → List (Inc Message)} {cookies : Option Cookie.Tag} {nm : Nat}
 
-/-- Each segment behind the first one carries an ACK. -/
-def Acked (p : List Event) : Prop :=
-  ∀ before x later, p = before ++ .received x :: later → rxs before ≠ [] → x.seg.header.flags.ack = true
-
-/-- One segment is no segment behind the first one. -/
-theorem Acked.of_one {p : List Event} (one : (rxs p).length ≤ 1) : Acked p := fun before x later is some_ => by
-  have := List.length_pos_of_ne_nil some_
-  rw [is, rxs, List.filterMap_append, List.length_append, ← rxs] at one
-  simp [Event.rx?] at one
-  omega
-
-/-- The record of an active OPEN whose segments behind the first one carry an ACK has one connection log. -/
+/-- The record of an active OPEN that no segment reopens has one connection log. -/
 theorem sole_log (reads : HostReads cfgOf secret tolPpm tcpEndpointConfig log cs cookies)
     (openFirst : OpenFirst (subLog nm log)) (clean : AllListenStartClean (cs nm))
     {pair : Option (Lookup.Pair Address)} {t : Nat} {here : Address} {port : UInt16} {remote : Lookup.Socket Address}
@@ -46,7 +35,7 @@ theorem sole_log (reads : HostReads cfgOf secret tolPpm tcpEndpointConfig log cs
     (opened : ⟨pair, some (.active port remote), .entry (.user t (.openActive (some here) b route))⟩ ∈ subLog nm log)
     {z : Inc Message} (last : (cs nm).getLast? = some z)
     (loud : ¬ (NoSegments z.proto ∧ (entries z.log).any Entry.openCall = false))
-    (acked : Acked (ranIn log nm)) :
+    (stays : TcpLayerReceiveGives.Stays (subLog nm log)) :
     z.log = (subLog nm log).map Tagged.ev := by
   have record := reads.1 nm (mem_names_of_conn_mem (mem_subLog opened))
   have events := record.ownEvents
@@ -64,23 +53,10 @@ theorem sole_log (reads : HostReads cfgOf secret tolPpm tcpEndpointConfig log cs
       obtain ⟨x, m, _, _, ends, -, -, reopens⟩ :=
         reopened_of_going reads openFirst clean opened last loud at0 (e := e) (by rw [logs]; rfl)
       rw [Conn.log, carried, List.nil_append] at ends
-      obtain ⟨_, -, -, trace⟩ := record.2.2.2.2.2.2.2.2 c (List.mem_of_getElem? at0)
-      obtain ⟨before, whole⟩ := List.getLast?_eq_some_iff.mp ends
-      have proto : c.proto = proj (entries before) ++ [.received x] := by
-        rw [Conn.proto, Conn.log, carried, List.nil_append, whole, TcpLayerTopJoin.entries_append, proj_append]; rfl
-      have recv := (trace.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 _
-        (proto ▸ mem_withPrefix_split _ _ [])).recv_ok.action
-      split at recv
-      · exact nomatch reopens.symm.trans recv
-      · obtain ⟨syn, -, -, past⟩ := actionOk_reopen_isInitialSyn _ _ _ _ recv reopens
-        have := acked (proj (entries before)) x _ (by
-          rw [ranIn, events, whole, List.append_assoc, TcpLayerTopJoin.entries_append, proj_append]
-          rfl) fun none_ => by
-          have := (received_of_unheard (a := c.agreed) none_).2
-          simp only [phase, established, this, Option.isSome_none, Bool.false_and, Bool.or_self, Bool.false_eq_true,
-            ↓reduceIte] at past
-          split at past <;> simp at past
-        simp [Segment.isInitialSyn, this] at syn
+      refine (stays x ?_ reopens).elim
+      rw [events, TcpLayerTopJoin.entries_append, proj_append]
+      exact List.mem_append_left _ (List.mem_filterMap.mpr ⟨_, TcpLayerReceiveGives.mem_entries.mpr
+        ⟨_, List.mem_of_getLast? ends, List.mem_singleton_self _⟩, rfl⟩)
 
 end
 
@@ -96,6 +72,7 @@ structure DialledRow (laws : TcpStorageLaws mem) (config : TcpHostConfig) (key :
   active : ActiveRowInc deviceMtu mem laws s cs (project l) nm.row row c
   log : c.log = (subLog (tcpNameId nm) (toHostLog (project l))).map Tagged.ev
   over : network c.pair = some net
+  shape : ShapeOk (entries c.log)
   events : ∀ pe ∈ withPrefix c.proto, EventOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) c.agreed pe
 
 theorem DialledRow.ran {cs : Nat → List (Inc Msg)} {c : Inc Msg} {net : Network}
@@ -107,7 +84,6 @@ theorem dialledRow_of_open (rel : TcpRel mem laws config key cookieKey deviceMtu
     {b : Bool} {route : Option (List Nat)}
     (opened : .conn (tcpNameId nm) ⟨pair, some (.active port remote),
       .entry (.user t (.openActive (some here) b route))⟩ ∈ toHostLog (project l))
-    (acked : Acked (ranIn (toHostLog (project l)) (tcpNameId nm)))
     (slot : SlotSome mem s nm.row row) (same : row.generation = nm.generation)
     (open_ : row.incarnation.state ≠ .Closed) :
     ∃ cs c net, DialledRow laws config key cookieKey deviceMtu s l nm row cs c net ∧
@@ -121,10 +97,10 @@ theorem dialledRow_of_open (rel : TcpRel mem laws config key cookieKey deviceMtu
   have going := active.2.2.2.not_ended
   have inside := TcpLayerCookie.mem_subLog_of_conn_mem' opened
   have loud := fun quiet : _ ∧ _ => quiet_log quiet.1 quiet.2 (now_.resolve_left (Bool.eq_false_iff.mp going))
-  have log := sole_log own openFirst (rows.listen_start_clean _ named) inside last loud acked
+  have log := sole_log own openFirst (rows.listen_start_clean _ named) inside last loud (rel.record_rules.stays _)
   have pairIs := (log_of_active own openFirst (rows.listen_start_clean _ named) inside c
     (List.mem_of_getLast? last)).resolve_right loud
   obtain ⟨net, over, -, trace⟩ := (own.1 _ named).2.2.2.2.2.2.2.2 c (List.mem_of_getLast? last)
-  exact ⟨cs, c, net, ⟨rows, active, log, over, trace.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2⟩, pairIs⟩
+  exact ⟨cs, c, net, ⟨rows, active, log, over, trace.1, trace.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2⟩, pairIs⟩
 
 end TcpTop

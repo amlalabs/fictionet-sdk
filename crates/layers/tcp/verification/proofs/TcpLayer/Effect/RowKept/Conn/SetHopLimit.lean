@@ -21,16 +21,17 @@ theorem «fictionet_layer_tcp.conn.Conn.set_hop_limit»
     {coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8)}
     {coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice assemble.Run)}
     {coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice assemble.Run)}
+    {seat : Seat}
     {self : conn.Conn B E}
     {hop_limit : Option Std.U8}
     {x0 : Bool}
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.conn.Conn.set_hop_limit coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self hop_limit = ok (x0, r)) :
-    RowKept coreconvertAsMutESliceRunInst r self := by
+    RowKept coreconvertAsMutESliceRunInst seat r self := by
   cases (_root_.fictionet_layer_tcp.conn.Conn.set_hop_limit_effect _ _ _ _ _ _ _ _).mp h with
   | zero => exact .same rfl rfl rfl
   | accepted valid refresh =>
     exact («fictionet_layer_tcp.conn.Conn.refresh_cold_mask» refresh).trans
-      ⟨rfl, .same rfl rfl, fun plain => { plain with lives := valid }, rfl⟩
+      ⟨rfl, .same rfl rfl, fun plain => { plain with lives := valid }, rfl, .same rfl⟩
 
 end TcpRowKept

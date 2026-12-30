@@ -50,7 +50,7 @@ theorem public_bootstrap_read_law (p : PublicProfile) : PublicBootstrapReadLaw p
     exact ⟨rfl, rfl⟩
   refine ⟨m, [], .refl m, ⟨rfl, rfl⟩, rfl, (fun _ here => nomatch here), (fun _ here => nomatch here), (fun _ here => nomatch here), rfl,
     .of_none rfl rfl (refresh_ipv4_bootstrap_kept run) (.same (congrArg (·.host) fields.1)),
-      .same rfl rfl rfl rfl, at_.sameTables synced fields.1 fields.2,
+      .same rfl rfl rfl rfl (congrArg (·.host.micros) fields.1), at_.sameTables synced fields.1 fields.2,
       synced.sameTables fields.1 fields.2, .same⟩
 
 #print axioms PublicPollAt.sameTables

@@ -172,9 +172,13 @@ theorem putOffLog_first (rel : TcpTopRel mem laws config key cookieKey deviceMtu
         exact .append rel.only_logged (.entry rfl)
       opened := rel.opened.record (going := True) (nm := slotRecordId at_ row)
         (xs := [⟨some inc.pair, none, .entry (putOffEntry row (effNow s now))⟩]) events
-        (fun x member => by rw [List.mem_singleton.mp member]; rfl) ⟨rfl, fun _ => trivial⟩ fun _ =>
-          begun_of_matched reads (rows.listen_start_clean _ matched.in_names) rel.opened lastSelected matched.in_names matched
-            four
+        (fun x member => by rw [List.mem_singleton.mp member]; rfl)
+        (went := row.send.una ≠ row.send.iss) ⟨rfl, fun _ => trivial, fun puts same => by
+          simp [putOffEntry, Uniq.putsText, same] at puts⟩
+        (fun _ => begun_of_matched reads (rows.listen_start_clean _ matched.in_names) rel.opened lastSelected matched.in_names
+          matched four)
+        fun acked => synWent_of_acked reads (rows.listen_start_clean _ matched.in_names) lastSelected matched.in_names
+          matched.not_ended (Bool.not_eq_false _ ▸ mt said.synAcked.mp acked)
       last := ite_eq_left rfl
       other := fun _ away => ite_eq_right away
       same := ⟨rfl, rfl, rfl, rfl, by

@@ -24,7 +24,7 @@ variable (p : PublicProfile)
 /-- A native call on the stack or the sockets that takes no device. `kept` is what it leaves of
 the messages IP owes: IP and its log where they were, or at least nothing sent. -/
 abbrev PublicQuietStep (kept : PublicModel p → PublicModel p → Prop) (before after : p.State)
-    (T : U64 := before.ifaceState.stack.last_now) : Prop :=
+    (T : PollClock := pollClock before) : Prop :=
   ∀ m, PublicPollAt p before m → PublicPollRan p before after m (PublicNoDevice before after) (kept m) T
 
 /-- The same once TCP has the device MTU. It stays so. -/
@@ -42,7 +42,7 @@ def PublicClockLaw : Prop := ∀ {before : p.State} {timestamp eff : time.Instan
   iface.InterfaceOf.advance_time p.link.mem p.ip.mem before.ifaceState timestamp = ok (eff, timed) →
     PublicQuietStep p PublicBookStill before
       ((before.withIface timed).withSockets (clockedSockets before.sockets timed.stack.last_now timed.clockMicros))
-          timed.stack.last_now
+          ⟨timed.stack.last_now, timed.clockMicros⟩
 
 /-- The configure an interface owes, at the state the clock step left. -/
 def PublicRoutesLaw : Prop := ∀ {before : p.State} {next : p.Iface},
@@ -93,7 +93,7 @@ def PublicLowerStepLaw : Prop := ∀ {before : p.State} {now : time.Instant} {we
     PublicPollRan p before ⟨{ before.ifaceState with stack }, dev, before.sockets⟩ m
       (PublicDeviceSent p now before ⟨{ before.ifaceState with stack }, dev, before.sockets⟩)
       (fun next => (∀ sent, lowerStepSent p.driver now before.ifaceState.stack before.dev = ok sent →
-        ipOwedOutputs next.ipLog = ipOwedOutputs m.ipLog ++ sent) ∧ next.transportUnits = m.transportUnits)
+        ipOwedOutputs next.ipLog = ipOwedOutputs m.ipLog ++ sent) ∧ PublicUnasked m next)
 
 /-- The reassemblies past their deadline end where the device was full. -/
 def PublicExpireLaw : Prop := ∀ {before : p.State} {ip : StackEffect.StackIp p.ip},

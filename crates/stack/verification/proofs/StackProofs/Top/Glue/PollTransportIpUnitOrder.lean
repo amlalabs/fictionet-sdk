@@ -39,21 +39,6 @@ theorem writtenUnitsDown_append {Bl Ab Rq Ur Rd Rf Q A N : Type}
     writtenUnitsDown (xs ++ ys) = writtenUnitsDown xs ++ writtenUnitsDown ys := by
   simp only [writtenUnitsDown, downs_append, List.filterMap_append]
 
-private theorem writtenUnitsDown_failed {Bl Ab Rq Ur Rd Rf Q A N : Type} (token : Nat) :
-    writtenUnitsDown ([.failed token] : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) = [] := rfl
-
-private theorem writtenUnitsDown_lift {Bl Ab Ab' Rq Rq' Ur Ur' Rd Rf Rf' Q Q' A A' N : Type}
-    (fa : Ab → Ab') (fr : Rq → Rq') (fu : Ur → Ur') (ff : Rf → Rf') (fq : Q → Q')
-    (fx : A → A') (events : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) :
-    writtenUnitsDown (events.map (Ev.lift fa fr fu ff fq fx)) = writtenUnitsDown events := by
-  unfold writtenUnitsDown downs
-  simp only [List.filterMap_filterMap, List.filterMap_map]
-  apply List.filterMap_congr
-  intro event _
-  cases event with
-  | down item => cases item <;> rfl
-  | _ => rfl
-
 variable {Bl Ab₁ Ab₂ Rq₁ Rq₂ Ur₁ Ur₂ Rd Rf Q₁ Q₂ X₁ X₂ N : Type}
 variable {n₁ n₂ : U8} {num : layer.Routed Bl}
 variable {first : List (Ev Bl Ab₁ Rq₁ Ur₁ Rd Rf Q₁ X₁ N)}
@@ -61,22 +46,35 @@ variable {second : List (Ev Bl Ab₂ Rq₂ Ur₂ Rd Rf Q₂ X₂ N)}
 variable {paired : List (Ev Bl (layer.Either Ab₁ Ab₂) (layer.Either Rq₁ Rq₂)
   (layer.Either Ur₁ Ur₂) Rd (layer.PairRefusal Bl Rf) (layer.Either Q₁ Q₂) (layer.Either X₁ X₂) N)}
 
-/-- The actual pair merge interleaves its branches' units, including their
-requests and their octets, without reordering the units of either branch. -/
-theorem Merge.written_units_interleave (merge : Merge num n₁ n₂ paired first second) :
-    Interleave (writtenUnitsDown paired) (writtenUnitsDown first) (writtenUnitsDown second) := by
+/-- What a test picks out of the items that a pair handed down interleaves what it picks out of its layers' items, where it
+picks none of the pair's own refusals. -/
+theorem Merge.downs_interleave {α : Type} (merge : Merge num n₁ n₂ paired first second)
+    {pick : Item Rd Rf → Option α} {pickPair : Item Rd (layer.PairRefusal Bl Rf) → Option α}
+    (same : ∀ item, pickPair (item.lift .Refused) = pick item) (neither : ∀ b, pickPair (.refusal (.Neither b)) = none) :
+    Interleave ((downs paired).filterMap pickPair) ((downs first).filterMap pick) ((downs second).filterMap pick) := by
+  have lifted {Ab Ab' Rq Rq' Ur Ur' Q Q' A A' : Type} (fa : Ab → Ab') (fr : Rq → Rq') (fu : Ur → Ur') (fq : Q → Q')
+      (fx : A → A') (events : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) :
+      (downs (events.map (Ev.lift fa fr fu (.Refused (B := Bl)) fq fx))).filterMap pickPair =
+        (downs events).filterMap pick := by
+    simp only [downs, List.filterMap_filterMap, List.filterMap_map]
+    refine List.filterMap_congr fun event _ => ?_
+    cases event <;> first | exact same _ | rfl
   induction merge with
   | nil => exact .nil
   | first events _ _ _ ih =>
-    simpa only [writtenUnitsDown_append, writtenUnitsDown_lift, List.append_nil] using
-      ih.append (Interleave.all_left (writtenUnitsDown events))
+    simpa only [downs_append, List.filterMap_append, lifted, List.append_nil] using
+      ih.append (Interleave.all_left ((downs events).filterMap pick))
   | second events _ _ _ ih =>
-    simpa only [writtenUnitsDown_append, writtenUnitsDown_lift, List.append_nil] using
-      ih.append (Interleave.all_right (writtenUnitsDown events))
-  | neither _ _ _ _ _ _ ih =>
-    rwa [writtenUnitsDown_append, show writtenUnitsDown [_, _] = [] from rfl, List.append_nil]
-  | failed _ _ ih =>
-    simpa only [writtenUnitsDown_append, writtenUnitsDown_failed, List.append_nil] using ih
+    simpa only [downs_append, List.filterMap_append, lifted, List.append_nil] using
+      ih.append (Interleave.all_right ((downs events).filterMap pick))
+  | neither b _ _ _ _ _ ih => simpa [downs, List.filterMap_cons, Ev.asDown, neither b] using ih
+  | failed _ _ ih => simpa [downs, List.filterMap_cons, Ev.asDown] using ih
+
+/-- The actual pair merge interleaves its branches' units, including their
+requests and their octets, without reordering the units of either branch. -/
+theorem Merge.written_units_interleave (merge : Merge num n₁ n₂ paired first second) :
+    Interleave (writtenUnitsDown paired) (writtenUnitsDown first) (writtenUnitsDown second) :=
+  merge.downs_interleave (fun item => by cases item <;> rfl) fun _ => rfl
 
 /-- A joined crossing carries the sequence of written units all the way
 from the upper history to the lower history. -/

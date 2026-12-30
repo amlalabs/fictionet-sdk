@@ -15,9 +15,10 @@ namespace TcpRowKept
 theorem «fictionet_layer_tcp.arrive.Conn.hold_fin» {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {seat : Seat}
     {self : conn.Conn B E} {at_ : U64} {r : conn.Conn B E}
     (h : arrive.Conn.hold_fin iR iM eR eM self at_ = ok r) :
-    RowKept eM r self := by
+    RowKept eM seat r self := by
   rcases TcpLayerTier1.hold_fin_cases iR iM eR eM self r at_ h with
     rfl | ⟨_, _, rfl, -⟩ | ⟨_, _, h, -, -⟩ <;> (kept_facts; kept_close)
 

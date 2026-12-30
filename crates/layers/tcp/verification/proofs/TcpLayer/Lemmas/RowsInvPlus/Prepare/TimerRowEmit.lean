@@ -307,7 +307,7 @@ theorem timer_row_emit_told
         exact different (oldIssued.trans after)
     have active : ActiveRowInc deviceMtu mem laws s' cs (l ++ es) at_ row inc :=
       ⟨hslot, liveBefore, by rw [hcs_nm]; simp, hrm0⟩
-    obtain ⟨oldDonor, oldLog, donorRead, fromTw, floorEq⟩ :=
+    obtain ⟨oldDonor, oldLog, donorRead, fromTw, _, floorEq⟩ :=
       hRows.handoff_isn_floor i donor x time at_ row inc y active close closed
         (List.getElem?_eq_some_iff.mp paired).1 paired selected oldMissing
     rw [before] at donorRead
