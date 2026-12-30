@@ -58,7 +58,7 @@ StorageLaws 2801115541096138724
 /--
 info: CallTime 11396238558034782148
 LayerLinkAcceptance.Calls 14720281526951769114
-LayerLinkAcceptance.Learn 264063538333459944
+LayerLinkAcceptance.Learn 12313367179356525665
 LayerLinkAcceptance.LearnShipped 10405695108073331421
 LinkLayer.Effect.ForgetFailure 14150567860293802423
 LinkLayer.Top.Learned 3738253438134194642

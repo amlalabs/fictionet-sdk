@@ -96,7 +96,7 @@ end TcpLayerAcceptance
       (TcpTop.written_out_iff mem (TcpLayerAcceptance.dropsArrivals mem)
         (TcpLayerTopJoin.tcpHostApiWithSettleOn mem)).mpr
           (claim mem laws.buf laws.runs laws.rows laws.owed counts))
-  (pin := 11222561417336021986)
+  (pin := 10611159076264051020)
 
 /-- `borrow_gives_host`, as `#stack_shape` takes it. -/
 theorem TcpLayerAcceptance.release_starts :

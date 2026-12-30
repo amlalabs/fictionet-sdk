@@ -1049,7 +1049,7 @@ framework RfcFormTcpHost TcpProtoSpec.HostForm.Below 11193483924554710090
 framework RfcFormTcpHost TcpProtoSpec.HostForm.CookieOpensOk 374125737873907687
 framework RfcFormTcpHost TcpProtoSpec.HostForm.Down 16632677896294515436
 framework RfcFormTcpHost TcpProtoSpec.HostForm.DropCause 515202408883476354
-framework RfcFormTcpHost TcpProtoSpec.HostForm.EvOk 13354084629160448391
+framework RfcFormTcpHost TcpProtoSpec.HostForm.EvOk 12309370818460437059
 framework RfcFormTcpHost TcpProtoSpec.HostForm.Fits 9303486029240698546
 framework RfcFormTcpHost TcpProtoSpec.HostForm.HandOffsOk 13914332819024855314
 framework RfcFormTcpHost TcpProtoSpec.HostForm.HardIcmpCloseOk 8712046058096599934
