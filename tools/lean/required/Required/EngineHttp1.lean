@@ -65,3 +65,4 @@ import Http1Engine.Top.Returns
 #rests_on_foundations
   Http1Reports.rejected_heads
   Http1ReportExample.silent_refuted
+  Http1ReportExample.wrong_status_refuted
