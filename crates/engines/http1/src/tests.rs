@@ -3100,3 +3100,223 @@ fn an_unwritable_error_response_does_not_keep_the_server_running() {
     assert!(!server.live());
     assert!(matches!(server.give_below(), Some(StreamCommand::Close)));
 }
+
+/// Unread refusals cannot take the places needed to time out and close.
+#[test]
+fn unread_refusals_do_not_hide_the_idle_timeout() {
+    let mut settings = config();
+    settings.idle_timeout = Some(30);
+    let mut client = Engine::new(Time(0), settings, false, AppKnowledge, NoClock).unwrap();
+    for _ in 0..USER {
+        if !client.room_above() {
+            break;
+        }
+        assert!(client.take_above(Time(0), Command::Finish).is_ok());
+    }
+    assert!(!client.room_above());
+    assert_eq!(client.wake(), Some(Time(30)));
+    assert!(client.step(Time(30)));
+    assert_eq!(client.wake(), Some(Time(60)));
+    assert!(client.step(Time(60)));
+    assert!(!client.live());
+    assert!(matches!(
+        client.give_below(),
+        Some(StreamCommand::FinishWrite)
+    ));
+    assert!(matches!(client.give_below(), Some(StreamCommand::Close)));
+}
+
+/// An unread final response, retry advice and message end leave exactly
+/// three event places. The Continue notice takes one of them.
+#[test]
+fn unread_peer_events_leave_room_to_stop_after_a_continue_notice() {
+    type Small = Http1<Buf, Parts, HEAD, LINES, 1, 6, 6, AppKnowledge, NoClock>;
+    let mut settings = config();
+    settings.idle_timeout = Some(1000);
+    let mut client = Small::new(Time(0), settings, false, AppKnowledge, NoClock).unwrap();
+    let fields = pairs(&[("Host", "h"), ("Expect", "100-continue")]);
+    let body = Body::Fixed(vec![b"data".to_vec()]);
+    let put = request("PUT", "/doc", &fields, &body, true);
+    assert!(client.take_above(Time(0), put).is_ok());
+    assert!(matches!(
+        client.give_below(),
+        Some(StreamCommand::Write { .. })
+    ));
+    let reply = StreamEvent::Data {
+        span: Octets::new(Buf::of(
+            b"HTTP/1.1 417 Expectation Failed\r\nContent-Length: 0\r\n\r\n",
+        )),
+    };
+    assert!(client.take_below(Time(0), reply).is_ok());
+    assert_eq!(client.wake(), Some(Time(1000)));
+    assert!(client.step(Time(1000)));
+    assert_eq!(client.wake(), Some(Time(2000)));
+    assert!(client.step(Time(2000)));
+    assert!(!client.live());
+    assert!(matches!(
+        client.give_below(),
+        Some(StreamCommand::FinishWrite)
+    ));
+    assert!(matches!(client.give_below(), Some(StreamCommand::Close)));
+    assert!(matches!(
+        client.give_above(),
+        Some(Event::ResponseHead { status: 417, .. })
+    ));
+    assert!(matches!(
+        client.give_above(),
+        Some(Event::RepeatWithoutExpect { .. })
+    ));
+    assert!(matches!(
+        client.give_above(),
+        Some(Event::EndMessage { .. })
+    ));
+    assert!(matches!(
+        client.give_above(),
+        Some(Event::BodyMayProceed { .. })
+    ));
+    assert!(matches!(client.give_above(), Some(Event::Recovery { .. })));
+    assert!(matches!(client.give_above(), Some(Event::Closed)));
+}
+
+#[test]
+fn only_representable_waits_wake_at_the_last_tick() {
+    let mut settings = config();
+    settings.idle_timeout = Some(1001);
+    let fields = pairs(&[("Host", "h"), ("Expect", "100-continue")]);
+    let body = Body::Fixed(vec![b"data".to_vec()]);
+    let waiting = |now| {
+        let mut client = Engine::new(now, settings, false, AppKnowledge, NoClock).unwrap();
+        let put = request("PUT", "/doc", &fields, &body, true);
+        assert!(client.take_above(now, put).is_ok());
+        assert!(matches!(
+            client.give_below(),
+            Some(StreamCommand::Write { .. })
+        ));
+        client
+    };
+    let last = Time(u64::MAX);
+    let mut exact = waiting(Time(u64::MAX - 1000));
+    assert_eq!(exact.wake(), Some(last));
+    assert!(!exact.step(Time(u64::MAX - 1)));
+    assert!(exact.step(last));
+    assert!(matches!(
+        exact.give_above(),
+        Some(Event::BodyMayProceed { number: 0 })
+    ));
+    assert_eq!(exact.wake(), None);
+
+    let mut past = waiting(Time(u64::MAX - 999));
+    assert_eq!(past.wake(), None);
+    assert!(!past.step(last));
+    assert!(past.give_above().is_none());
+    assert!(past.give_below().is_none());
+    assert!(past.live());
+}
+
+/// Replay each prefix. A timeout must work even when a parked head has
+/// closed the input port and neither output queue is being drained.
+fn idle_without_pulls<const P: usize, const U: usize, const W: usize>(
+    server: bool,
+    wait: bool,
+    message: &[u8],
+    expects_answer: bool,
+) {
+    let mut settings = config();
+    settings.idle_timeout = Some(settings.continue_wait);
+    for width in [1, message.len()] {
+        for end in (0..message.len()).step_by(width).chain([message.len()]) {
+            let mut http = Box::new(
+                Http1::<Buf, Parts, HEAD, LINES, P, U, W, AppKnowledge, NoClock>::new(
+                    Time(0),
+                    settings,
+                    server,
+                    AppKnowledge,
+                    NoClock,
+                )
+                .unwrap(),
+            );
+            if !server {
+                let fields = pairs(&[("Host", "h"), ("Expect", "100-continue")]);
+                let body = Body::Fixed(vec![b"data".to_vec()]);
+                let cmd = if wait {
+                    request("PUT", "/doc", &fields, &body, true)
+                } else {
+                    request("GET", "/", &pairs(&[("Host", "h")]), &Body::None, false)
+                };
+                assert!(http.take_above(Time(0), cmd).is_ok());
+                assert!(http.holds_down());
+            }
+            for bytes in message[..end].chunks(width) {
+                let data = StreamEvent::Data {
+                    span: Octets::new(Buf::of(bytes)),
+                };
+                if http.take_below(Time(0), data).is_err() {
+                    assert!(!http.room_below());
+                    break;
+                }
+            }
+            if !http.room_below() {
+                assert!(
+                    http.take_below(Time(0), StreamEvent::Ended(ReceiveEnd::Truncated))
+                        .is_err()
+                );
+            }
+            assert!(!http.overrun());
+            if !http.live() {
+                continue;
+            }
+            if expects_answer && end == message.len() {
+                assert_eq!(http.wake(), None);
+                assert!(!http.step(Time(u64::MAX)));
+                assert!(http.live());
+                continue;
+            }
+            assert_eq!(http.wake(), Some(Time(1000)), "prefix {end} of {message:?}");
+            assert!(!http.step(Time(999)));
+            assert!(http.step(Time(1000)));
+            if http.live() {
+                assert_eq!(http.wake(), Some(Time(2000)));
+                assert!(http.step(Time(2000)));
+            }
+            assert!(!http.live());
+            assert!(!http.overrun());
+        }
+    }
+}
+
+#[test]
+fn both_sides_keep_idle_room_at_every_input_prefix() {
+    let requests: &[(&[u8], bool)] = &[
+        (b"GET / HTTP/1.1\r\nHost: h\r\n\r\n", true),
+        (b"CONNECT h:80 HTTP/1.1\r\nHost: h:80\r\n\r\n", true),
+        (
+            b"PUT / HTTP/1.1\r\nHost: h\r\nContent-Length: 4\r\n\r\ndata",
+            false,
+        ),
+        (
+            b"PUT / HTTP/1.1\r\nHost: h\r\nExpect: 100-continue\r\nContent-Length: 4\r\n\r\ndata",
+            false,
+        ),
+        (b"GET / HTTP/1.1\r\n\r\n", false),
+    ];
+    for &(msg, pause) in requests {
+        idle_without_pulls::<1, 6, 6>(true, false, msg, pause);
+        idle_without_pulls::<PENDING, USER, WIRE>(true, false, msg, pause);
+    }
+    let replies: &[&[u8]] = &[
+        b"HTTP/1.1 100 Continue\r\n\r\n",
+        b"HTTP/1.1 103 Early Hints\r\n\r\n",
+        b"HTTP/1.1 417 Expectation Failed\r\nContent-Length: 0\r\n\r\n",
+        b"HTTP/1.1 417 Expectation Failed\r\nContent-Length: 4\r\n\r\ndata",
+        b"HTTP/1.1 417 Expectation Failed\r\nConnection: close\r\n\r\ndata",
+        b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n1\r\na\r\n0\r\n\r\n",
+        b"HTTP/1.1 204 No Content\r\n\r\n",
+        b"HTTP/1.1 invalid\r\n\r\n",
+    ];
+    for &msg in replies {
+        for wait in [false, true] {
+            idle_without_pulls::<1, 6, 6>(false, wait, msg, false);
+            idle_without_pulls::<PENDING, USER, WIRE>(false, wait, msg, false);
+        }
+    }
+}
