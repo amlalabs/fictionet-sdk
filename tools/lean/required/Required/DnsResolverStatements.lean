@@ -11,6 +11,7 @@ import DnsEngine.Top.Resolver.ReadMessage
 import DnsEngine.Top.Resolver.Reply
 import DnsEngine.Top.Resolver.RoundTrip
 import DnsEngine.Top.Resolver.SendUdp
+import DnsEngine.Top.Resolver.Wakes
 import StatementPin
 
 /-! The pins of the release theorems about a DNS resolver: for each file that has a part of their text, the hash of the definitions they rest
@@ -27,17 +28,54 @@ DnsEngine.Lemmas.Resolver.QueryMessage 11020428216700589722
 DnsEngine.Record.Resolver.Memory 15133688867640934719
 DnsEngine.Record.Resolver.Tables 8714075830278717047
 DnsEngine.Record.Responder.Arena 5291432709762058162
-DnsEngine.Top.Resolver.Calls 17559690880406646408
-DnsEngine.Top.Resolver.LookupShows 8798927068142651227
+DnsEngine.Top.Resolver.Calls 12193165519251775992
+DnsEngine.Top.Resolver.Closing 9434561527114367384
+DnsEngine.Top.Resolver.LookupShows 1920497550450536800
 DnsEngine.Top.Resolver.Over 4098928474625913059
-DnsEngine.Top.Resolver.Program 12215823488470472934
-DnsEngine.Top.Resolver.Run 2563773163097045149
+DnsEngine.Top.Resolver.Program 17357614595482837911
+DnsEngine.Top.Resolver.Run 13896153656211785896
 DnsEngine.Top.Resolver.Sends 6026325088931950340
 DnsEngine.Top.Resolver.Settings 770446134786340125
 TimersSpec.TickRate 7261729120127640339
 -/
 #guard_msgs in
 #statement_pin DnsResolver.resolver_rfc
+
+/--
+info: Dns.Spec.ProtoSpec 15485278635637778200
+Dns.Spec.Resolver 14927743000918051229
+DnsEngine.Effect.Names.NameBytes 8861951970449376592
+DnsEngine.Inv.Responder.Run 17355645823649211344
+DnsEngine.Lemmas.Resolver.QueryMessage 2717831372321603159
+DnsEngine.Record.Resolver.Memory 15133688867640934719
+DnsEngine.Record.Resolver.Tables 8714075830278717047
+DnsEngine.Record.Responder.Arena 5291432709762058162
+DnsEngine.Top.Resolver.Calls 5003365270612605866
+DnsEngine.Top.Resolver.Over 4098928474625913059
+DnsEngine.Top.Resolver.Program 16073639575905447538
+DnsEngine.Top.Resolver.Run 4769211175281664222
+DnsEngine.Top.Resolver.Settings 770446134786340125
+TimersSpec.TickRate 7261729120127640339
+-/
+#guard_msgs in
+#statement_pin DnsResolver.now_rfc
+
+/--
+info: Dns.Spec.ProtoSpec 5783553816725200401
+Dns.Spec.Resolver 13679836343501250104
+DnsEngine.Effect.Names.NameBytes 8861951970449376592
+DnsEngine.Inv.Responder.Run 17355645823649211344
+DnsEngine.Record.Resolver.Memory 15133688867640934719
+DnsEngine.Record.Resolver.Tables 11470483744219307020
+DnsEngine.Record.Responder.Arena 5291432709762058162
+DnsEngine.Top.Resolver.Program 415423547432560163
+DnsEngine.Top.Resolver.Settings 770446134786340125
+DnsEngine.Top.Resolver.Sleep 8125969644987249028
+DnsEngine.Top.Resolver.Wakes 1193959756193981262
+TimersSpec.TickRate 7261729120127640339
+-/
+#guard_msgs in
+#statement_pin DnsResolver.wake_rfc
 
 /--
 info: Dns.Spec.ProtoSpec 17228933440740599973
