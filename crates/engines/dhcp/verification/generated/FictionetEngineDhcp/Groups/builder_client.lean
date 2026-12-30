@@ -4,8 +4,9 @@ public import Aeneas
 public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.queue_Ring_new_loop_body
 public import FictionetProtoDhcp.Groups.dhcp_Index_new
+public import FictionetEngineDhcp.Groups.core_net_ip_addr_Ipv4Addr_BROADCAST
 public import FictionetEngineDhcp.Groups.builder_Layout
-public import FictionetEngineDhcp.Groups.Duration
+public import FictionetEngineDhcp.Groups.LeaseTime
 public import FictionetEngineDhcp.Groups.Offer
 public import FictionetEngineDhcp.Groups.Arenas
 public import FictionetEngineDhcp.Groups.Phase
@@ -17,7 +18,6 @@ public import FictionetEngineDhcp.Groups.setup_Settings_store
 public import FictionetEngineDhcp.Groups.fallback_row_loop
 public import FictionetEngineDhcp.Groups.catalog_rows_loop
 public import FictionetEngineDhcp.Groups.span_octets
-public import FictionetEngineDhcp.Groups.BROADCAST
 public import FictionetEngineDhcp.Groups.builder_table
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -89,6 +89,7 @@ def builder.client
             arenas.outputs
         let i5 ← fictionet_proto_dhcp.dhcp.Index.new
         let vendors := as_mut_back1 rows1
+        let ia ← core.net.ip_addr.Ipv4Addr.BROADCAST
         ok (core.result.Result.Ok
           {
             now := 0#u64,
@@ -102,7 +103,7 @@ def builder.client
             started_at := 0#u64,
             request_at := 0#u64,
             discover_secs := 0#u16,
-            discover_destination := BROADCAST,
+            discover_destination := ia,
             known_tried := false,
             discover_sent := false,
             reboot_rejected := false,

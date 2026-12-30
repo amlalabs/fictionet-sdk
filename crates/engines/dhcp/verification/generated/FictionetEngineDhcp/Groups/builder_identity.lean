@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetEngineDhcp.Groups.builder_HARDWARE_MOST
 public import FictionetEngineDhcp.Groups.builder_CLIENT_ID_LEAST
 public import FictionetEngineDhcp.Groups.ClientId
-public import FictionetEngineDhcp.Groups.Duration
+public import FictionetEngineDhcp.Groups.LeaseTime
 public import FictionetEngineDhcp.Groups.builder_Table
 public import FictionetEngineDhcp.Groups.setup_Settings_hardware_octets
 public section

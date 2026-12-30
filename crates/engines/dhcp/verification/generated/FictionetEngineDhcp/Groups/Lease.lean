@@ -3,8 +3,9 @@ module
 public import Aeneas
 public import FictionetCore.Groups.queue_Ring
 public import FictionetProtoDhcp.Groups.dhcp_Index
+public import FictionetEngineDhcp.Groups.core_net_ip_addr_Ipv4Addr
 public import FictionetEngineDhcp.Groups.Codes
-public import FictionetEngineDhcp.Groups.SendType
+public import FictionetEngineDhcp.Groups.Duration
 public import FictionetEngineDhcp.Groups.Offer
 public import FictionetEngineDhcp.Groups.Identifier
 public import FictionetEngineDhcp.Groups.Phase
@@ -30,7 +31,7 @@ namespace fictionet_engine_dhcp
     Visibility: public -/
 structure Lease (B : Type _) where
   configuration : Configuration B
-  server : Std.U32
+  server : core.net.ip_addr.Ipv4Addr
   origin : Std.U64
   t1 : Option Std.U64
   t2 : Option Std.U64
@@ -53,13 +54,13 @@ structure Client (B : Type _) (M : Type _) (Clause0_Offers : Type _)
   started_at : Std.U64
   request_at : Std.U64
   discover_secs : Std.U16
-  discover_destination : Std.U32
+  discover_destination : core.net.ip_addr.Ipv4Addr
   known_tried : Bool
   discover_sent : Bool
   reboot_rejected : Bool
   nak_backoff_ms : Std.U64
-  inform_address : Option Std.U32
-  previous_address : Option Std.U32
+  inform_address : Option core.net.ip_addr.Ipv4Addr
+  previous_address : Option core.net.ip_addr.Ipv4Addr
   offer_count : Std.Usize
   lease : Option (Lease B)
   candidate : Option (Lease B)

@@ -2,12 +2,13 @@
 module
 public import Aeneas
 public import BlockModels.DefaultAllocator
+public import DhcpModels.Duration
 public import FictionetEngineDhcp.Groups.builder_MESSAGE_LEAST
 public import FictionetEngineDhcp.Groups.builder_Limits
 public import FictionetEngineDhcp.Groups.ClientId
 public import FictionetEngineDhcp.Groups.Hardware
 public import FictionetEngineDhcp.Groups.Value
-public import FictionetEngineDhcp.Groups.Duration
+public import FictionetEngineDhcp.Groups.LeaseTime
 public import FictionetEngineDhcp.Groups.HostContext_STANDARD
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -37,6 +38,7 @@ def
   let s ← lift (Array.to_slice (Std.Array.empty (Slice Std.U8)))
   let s1 ← lift (Array.to_slice (Std.Array.empty Parameter))
   let s2 ← lift (Array.to_slice (Std.Array.empty Std.U8))
+  let d ← core.time.Duration.ZERO
   let g ← fictionet_block.allocator.DEFAULT_ALLOCATOR
   ok
     {
@@ -57,7 +59,7 @@ def
           defaults := s1,
           accept_servers := none,
           require_options := s2,
-          lease_least := (Duration.Seconds 0#u32),
+          lease_least := (LeaseTime.Ends d),
           collect_offers := { seconds := 0#u64, nanoseconds := 0#u32 },
           request_attempts := 4#u64,
           reboot_fallback := true,

@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_Index_build
 public import FictionetProtoDhcp.Groups.dhcp_MessageType
+public import FictionetEngineDhcp.Groups.core_net_ip_addr_Ipv4Addr_from_bits
 public import FictionetEngineDhcp.Groups.Received
 public import FictionetEngineDhcp.Groups.Offer
 public import FictionetEngineDhcp.Groups.Phase
@@ -83,8 +84,9 @@ def Client.input
                   corecloneCloneInst MemoryInst self3 message s1 lease
               if b2
               then
+                let ia ← core.net.ip_addr.Ipv4Addr.from_bits s1
                 Client.collect coreconvertAsRefBSliceU8Inst corecloneCloneInst
-                  MemoryInst self4 message s1
+                  MemoryInst self4 message ia
               else ok self4
           else ok self1
         | fictionet_proto_dhcp.dhcp.MessageType.Request => ok self1

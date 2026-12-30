@@ -3,6 +3,7 @@
 use core::alloc::Allocator;
 use core::error::Error;
 use core::fmt;
+use core::net::Ipv4Addr;
 use core::time;
 
 use fictionet_block::{Borrowed, DEFAULT_ALLOCATOR, DefaultAllocator};
@@ -11,8 +12,8 @@ use fictionet_proto_dhcp::dhcp;
 
 use crate::setup::{Coded, Settings, TimeSpan, Waits, address_at};
 use crate::{
-    Arenas, BROADCAST, Client, ClientId, Duration, Hardware, HostContext, LIMIT, MAX_SEND, Memory,
-    Owned, Parameter, Phase, catalog_rows, configuration_code, fallback_row, host_address, owned,
+    Arenas, Client, ClientId, Hardware, HostContext, LIMIT, LeaseTime, MAX_SEND, Memory, Owned,
+    Parameter, Phase, catalog_rows, configuration_code, fallback_row, host_address, owned,
     span_octets,
 };
 
@@ -25,6 +26,9 @@ const MESSAGE_LEAST: u16 = 576;
 /// The least interval of TCP keepalives, two hours (RFC 1122 section
 /// 4.2.3.6).
 const KEEPALIVE_LEAST_S: u32 = 7200;
+/// The longest lease that ends: 0xffffffff means no end (RFC 2132 section
+/// 9.2).
+const LEASE_MOST_S: u32 = u32::MAX - 1;
 /// The least offers a client chooses from.
 const OFFERS_LEAST: usize = 1;
 /// The least outputs that may wait: three of one input, and three of the
@@ -103,7 +107,7 @@ impl Client<&[u8], Owned<Borrowed<'_>>> {
                 defaults: &[],
                 accept_servers: None,
                 require_options: &[],
-                lease_least: Duration::Seconds(0),
+                lease_least: LeaseTime::Ends(time::Duration::ZERO),
                 collect_offers: TimeSpan {
                     seconds: 0,
                     nanoseconds: 0,
@@ -158,20 +162,20 @@ impl<'a, A> Builder<'a, A> {
     }
 
     /// The address to ask for. By default none.
-    pub const fn requested_address(mut self, address: u32) -> Self {
+    pub const fn requested_address(mut self, address: Ipv4Addr) -> Self {
         self.settings.requested_address = Some(address);
         self
     }
 
     /// The lease to ask for, which may have no end. By default none.
-    pub const fn requested_lease(mut self, lease: Duration) -> Self {
+    pub const fn requested_lease(mut self, lease: LeaseTime) -> Self {
         self.settings.requested_lease = Some(lease);
         self
     }
 
     /// A server to ask first, before the client asks all by broadcast (RFC
     /// 2131 section 4.4.4). By default none.
-    pub const fn known_server(mut self, address: u32) -> Self {
+    pub const fn known_server(mut self, address: Ipv4Addr) -> Self {
         self.settings.known_server = Some(address);
         self
     }
@@ -207,7 +211,7 @@ impl<'a, A> Builder<'a, A> {
     }
 
     /// The only servers whose offers the client takes. By default any.
-    pub const fn accept_servers(mut self, addresses: &'a [u32]) -> Self {
+    pub const fn accept_servers(mut self, addresses: &'a [Ipv4Addr]) -> Self {
         self.settings.accept_servers = Some(addresses);
         self
     }
@@ -219,7 +223,7 @@ impl<'a, A> Builder<'a, A> {
     }
 
     /// The shortest lease an offer may give. By default zero seconds.
-    pub const fn lease_least(mut self, lease: Duration) -> Self {
+    pub const fn lease_least(mut self, lease: LeaseTime) -> Self {
         self.settings.lease_least = lease;
         self
     }
@@ -440,7 +444,30 @@ fn waits(settings: &Settings<'_>) -> Result<Waits, BuildError> {
             most: u32::MAX,
         });
     };
+    let requested_lease = match settings.requested_lease {
+        None => None,
+        Some(lease) => match lease.carried() {
+            Ok(lease) => Some(lease),
+            Err(seconds) => {
+                return Err(BuildError::RequestedLease {
+                    seconds,
+                    most: LEASE_MOST_S,
+                });
+            }
+        },
+    };
+    let lease_least = match settings.lease_least.carried() {
+        Ok(lease) => lease,
+        Err(seconds) => {
+            return Err(BuildError::LeaseLeast {
+                seconds,
+                most: LEASE_MOST_S,
+            });
+        }
+    };
     Ok(Waits {
+        requested_lease,
+        lease_least,
         collect_ms,
         nak_backoff_ms,
         lease_s,
@@ -500,7 +527,7 @@ fn client<B, M: Memory<B>>(
         started_at: 0,
         request_at: 0,
         discover_secs: 0,
-        discover_destination: BROADCAST,
+        discover_destination: Ipv4Addr::BROADCAST,
         known_tried: false,
         discover_sent: false,
         reboot_rejected: false,
@@ -573,17 +600,10 @@ fn requests(settings: &Settings<'_>) -> Result<(), BuildError> {
             return Err(BuildError::VendorClass);
         }
     }
-    // 0xffffffff means infinity (RFC 2132 section 9.2).
-    if let Some(Duration::Seconds(u32::MAX)) = settings.requested_lease {
-        return Err(BuildError::RequestedLease {
-            seconds: u32::MAX,
-            most: u32::MAX - 1,
-        });
-    }
     // RFC 2131 section 4.4.4: "the address of a DHCP server", so one a host
     // may have.
     if let Some(address) = settings.known_server {
-        if !host_address(address) {
+        if !host_address(address.to_bits()) {
             return Err(BuildError::KnownServer { address });
         }
     }
@@ -680,7 +700,7 @@ const fn id_octets(id: ClientId<'_>, hardware: usize) -> usize {
 }
 
 /// The octets of option 51.
-const fn lease_octets(lease: Option<Duration>) -> usize {
+const fn lease_octets(lease: Option<LeaseTime>) -> usize {
     match lease {
         Some(_) => 6,
         None => 0,
@@ -732,9 +752,11 @@ pub enum BuildError {
     /// [`Builder::vendor_class`] is empty.
     VendorClass,
     /// [`Builder::requested_lease`] is too long for a lease that ends.
-    RequestedLease { seconds: u32, most: u32 },
+    RequestedLease { seconds: u64, most: u32 },
+    /// [`Builder::lease_least`] is too long for a lease that ends.
+    LeaseLeast { seconds: u64, most: u32 },
     /// [`Builder::known_server`] is an address no host has.
-    KnownServer { address: u32 },
+    KnownServer { address: Ipv4Addr },
     /// [`Builder::message_bytes`] is too small.
     MessageBytes { bytes: u16, least: u16 },
     /// [`Builder::request_attempts`] is zero.
@@ -803,11 +825,13 @@ impl fmt::Display for BuildError {
                 f,
                 "a requested lease of {seconds} seconds, where {most} is the most"
             ),
-            Self::KnownServer { address } => write!(
+            Self::LeaseLeast { seconds, most } => write!(
                 f,
-                "a known server at {}, an address no host has",
-                core::net::Ipv4Addr::from_bits(*address)
+                "a least lease of {seconds} seconds, where {most} is the most"
             ),
+            Self::KnownServer { address } => {
+                write!(f, "a known server at {address}, an address no host has")
+            }
             Self::MessageBytes { bytes, least } => write!(
                 f,
                 "messages of at most {bytes} octets, where {least} is the least"

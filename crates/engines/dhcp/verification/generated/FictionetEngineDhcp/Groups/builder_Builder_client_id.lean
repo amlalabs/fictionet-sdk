@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.ClientId
-public import FictionetEngineDhcp.Groups.Duration
+public import FictionetEngineDhcp.Groups.LeaseTime
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

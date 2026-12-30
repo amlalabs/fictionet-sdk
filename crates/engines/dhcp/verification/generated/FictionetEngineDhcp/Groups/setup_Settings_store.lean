@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
-public import FictionetEngineDhcp.Groups.Duration
+public import FictionetEngineDhcp.Groups.LeaseTime
 public import FictionetEngineDhcp.Groups.server_config_Span
 public import FictionetEngineDhcp.Groups.Identifier
 public import FictionetEngineDhcp.Groups.setup_Waits
@@ -66,7 +66,7 @@ def setup.Settings.store
        prl,
        vendor_class,
        requested_ip := self.requested_address,
-       requested_lease := self.requested_lease,
+       requested_lease := waits.requested_lease,
        known_server := self.known_server,
        maximum_size := self.message_bytes,
        can_receive_unconfigured_unicast := self.hears_unicast_unconfigured,
@@ -74,7 +74,7 @@ def setup.Settings.store
        acceptable_servers,
        required_offer_parameters,
        defaults,
-       minimum_offer_lease := self.lease_least,
+       minimum_offer_lease := waits.lease_least,
        collect_milliseconds := waits.collect_ms,
        request_attempts := self.request_attempts,
        reboot_fallback := self.reboot_fallback,

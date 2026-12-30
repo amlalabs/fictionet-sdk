@@ -2,7 +2,8 @@
 module
 public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_Writer
-public import FictionetEngineDhcp.Groups.u32_bytes
+public import FictionetEngineDhcp.Groups.core_net_ip_addr_Ipv4Addr
+public import FictionetEngineDhcp.Groups.core_net_ip_addr_Ipv4Addr_impl_octets
 public import FictionetEngineDhcp.Groups.put
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -25,13 +26,13 @@ namespace fictionet_engine_dhcp
     Source: 'crates/engines/dhcp/src/lib.rs' -/
 def write_address
   (w : fictionet_proto_dhcp.dhcp.Writer) (code : Std.U8)
-  (address : Option Std.U32) (out : Slice Std.U8) :
+  (address : Option core.net.ip_addr.Ipv4Addr) (out : Slice Std.U8) :
   Result (Bool × fictionet_proto_dhcp.dhcp.Writer × (Slice Std.U8))
   := do
   match address with
   | none => ok (true, w, out)
   | some a =>
-    let a1 ← u32_bytes a
+    let a1 ← core.net.ip_addr.Ipv4Addr.impl.octets a
     let s ← lift (Array.to_slice a1)
     put w code s out
 

@@ -3,7 +3,8 @@ module
 public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_Fixed
 public import FictionetProtoDhcp.Groups.dhcp_Overload
-public import FictionetEngineDhcp.Groups.SendType
+public import FictionetEngineDhcp.Groups.core_net_ip_addr_Ipv4Addr_to_bits
+public import FictionetEngineDhcp.Groups.Duration
 public import FictionetEngineDhcp.Groups.Identifier
 public import FictionetEngineDhcp.Groups.hardware
 public section
@@ -38,48 +39,31 @@ def Send.fixed
       { «end» := hlen }
   let s1 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s hw
   let i ← lift (UScalar.cast .U8 hlen)
-  if self.broadcast
-  then
-    let chaddr1 := index_mut_back s1
-    ok
-      {
-        header :=
-          {
-            op := 1#u8,
-            htype := cfg.htype,
-            hlen := i,
-            hops := 0#u8,
-            xid := self.xid,
-            secs := self.secs,
-            flags := 32768#u16,
-            ciaddr := self.ciaddr,
-            yiaddr := 0#u32,
-            siaddr := 0#u32,
-            giaddr := 0#u32
-          },
-        chaddr := chaddr1,
-        overload := fictionet_proto_dhcp.dhcp.Overload.None
-      }
-  else
-    let chaddr1 := index_mut_back s1
-    ok
-      {
-        header :=
-          {
-            op := 1#u8,
-            htype := cfg.htype,
-            hlen := i,
-            hops := 0#u8,
-            xid := self.xid,
-            secs := self.secs,
-            flags := 0#u16,
-            ciaddr := self.ciaddr,
-            yiaddr := 0#u32,
-            siaddr := 0#u32,
-            giaddr := 0#u32
-          },
-        chaddr := chaddr1,
-        overload := fictionet_proto_dhcp.dhcp.Overload.None
-      }
+  let (chaddr1, i1) ←
+    if self.broadcast
+    then let chaddr2 := index_mut_back s1
+         ok (chaddr2, 32768#u16)
+    else let chaddr2 := index_mut_back s1
+         ok (chaddr2, 0#u16)
+  let i2 ← core.net.ip_addr.Ipv4Addr.to_bits self.ciaddr
+  ok
+    {
+      header :=
+        {
+          op := 1#u8,
+          htype := cfg.htype,
+          hlen := i,
+          hops := 0#u8,
+          xid := self.xid,
+          secs := self.secs,
+          flags := i1,
+          ciaddr := i2,
+          yiaddr := 0#u32,
+          siaddr := 0#u32,
+          giaddr := 0#u32
+        },
+      chaddr := chaddr1,
+      overload := fictionet_proto_dhcp.dhcp.Overload.None
+    }
 
 end fictionet_engine_dhcp

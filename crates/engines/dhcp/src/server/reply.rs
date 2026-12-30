@@ -3,6 +3,8 @@
 //! client's order, RFC 2132 sections 3.3 and 9.8), and its route (RFC 2131
 //! section 4.1, `ReplyDestOk`).
 
+use core::net::Ipv4Addr;
+
 use fictionet_proto_dhcp::dhcp;
 
 use super::budget::REPLY_BYTES_MAX;
@@ -24,9 +26,6 @@ pub(super) enum Answer {
     /// A DHCPNAK to a DHCPREQUEST.
     Nak,
 }
-
-/// The limited broadcast address.
-const BROADCAST: u32 = 0xffff_ffff;
 
 /// The message type octet of `answer` (RFC 2132 section 9.6).
 const fn type_octet(answer: Answer) -> u8 {
@@ -171,8 +170,8 @@ pub(super) fn encode(
 /// To `address` on the client port, resolved by the lower layer.
 const fn to_client(own: u32, address: u32) -> Dest {
     Dest {
-        source: own,
-        destination: address,
+        source: Ipv4Addr::from_bits(own),
+        destination: Ipv4Addr::from_bits(address),
         port: 68,
         link: Link::Resolve,
     }
@@ -181,8 +180,8 @@ const fn to_client(own: u32, address: u32) -> Dest {
 /// To the limited broadcast address on the client port.
 const fn broadcast(own: u32) -> Dest {
     Dest {
-        source: own,
-        destination: BROADCAST,
+        source: Ipv4Addr::from_bits(own),
+        destination: Ipv4Addr::BROADCAST,
         port: 68,
         link: Link::Broadcast,
     }
@@ -194,8 +193,8 @@ fn to_hardware(own: u32, request: &Request, yiaddr: u32) -> Dest {
     let mut address = [0; 16];
     address[..hlen as usize].copy_from_slice(&request.chaddr[..hlen as usize]);
     Dest {
-        source: own,
-        destination: yiaddr,
+        source: Ipv4Addr::from_bits(own),
+        destination: Ipv4Addr::from_bits(yiaddr),
         port: 68,
         link: Link::Hardware {
             length: hlen,
@@ -225,8 +224,8 @@ pub(super) fn destination(
     }
     if request.header.giaddr != 0 {
         return Dest {
-            source: own,
-            destination: request.header.giaddr,
+            source: Ipv4Addr::from_bits(own),
+            destination: Ipv4Addr::from_bits(request.header.giaddr),
             port: 67,
             link: Link::Resolve,
         };

@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.HostContext
-public import FictionetEngineDhcp.Groups.Duration
 public import FictionetEngineDhcp.Groups.server_config_Span
 public import FictionetEngineDhcp.Groups.Codes
+public import FictionetEngineDhcp.Groups.Duration
 public import FictionetEngineDhcp.Groups.server_config_VendorItems
 public import FictionetEngineDhcp.Groups.server_config_Unicast
 public import FictionetEngineDhcp.Groups.server_config_LeaseRequests

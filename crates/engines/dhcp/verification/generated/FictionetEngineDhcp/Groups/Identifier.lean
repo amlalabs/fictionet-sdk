@@ -2,10 +2,11 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
+public import FictionetEngineDhcp.Groups.core_net_ip_addr_Ipv4Addr
 public import FictionetEngineDhcp.Groups.Hardware
 public import FictionetEngineDhcp.Groups.HostContext
-public import FictionetEngineDhcp.Groups.Duration
 public import FictionetEngineDhcp.Groups.server_config_Span
+public import FictionetEngineDhcp.Groups.Duration
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -41,9 +42,9 @@ structure ClientConfig where
   client_id : Identifier
   prl : Option server.config.Span
   vendor_class : Option server.config.Span
-  requested_ip : Option Std.U32
+  requested_ip : Option core.net.ip_addr.Ipv4Addr
   requested_lease : Option Duration
-  known_server : Option Std.U32
+  known_server : Option core.net.ip_addr.Ipv4Addr
   maximum_size : Std.U16
   can_receive_unconfigured_unicast : Bool
   host : HostContext

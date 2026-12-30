@@ -34,17 +34,22 @@ impl<M: Memory> Server<'_, M> {
             places::note(
                 self.arenas.places.as_mut(),
                 pools,
-                b.address,
+                b.address.to_bits(),
                 Mark::Recorded,
             );
             if active(&b, now_s) {
-                places::note(self.arenas.places.as_mut(), pools, b.address, Mark::Live);
+                places::note(
+                    self.arenas.places.as_mut(),
+                    pools,
+                    b.address.to_bits(),
+                    Mark::Live,
+                );
             }
             i += 1;
         }
         let mut j = 0;
         while j < self.declined_len {
-            let a = self.arenas.declined.as_ref()[j].address;
+            let a = self.arenas.declined.as_ref()[j].address.to_bits();
             places::note(self.arenas.places.as_mut(), pools, a, Mark::Declined);
             j += 1;
         }
@@ -58,7 +63,7 @@ impl<M: Memory> Server<'_, M> {
         while i < self.bindings_len {
             let b = self.arenas.bindings.as_ref()[i];
             if active(&b, before_s) & !active(&b, now_s) {
-                self.mark(b.address, Mark::Unlive);
+                self.mark(b.address.to_bits(), Mark::Unlive);
             }
             i += 1;
         }
@@ -70,7 +75,7 @@ impl<M: Memory> Server<'_, M> {
         while i < self.offers_len {
             let o = self.arenas.offers.as_ref()[i];
             if now_ms >= o.held_until_ms {
-                self.mark(o.address, Mark::Unheld);
+                self.mark(o.address.to_bits(), Mark::Unheld);
             }
             i += 1;
         }
@@ -82,7 +87,7 @@ impl<M: Memory> Server<'_, M> {
         while i < self.declined_len {
             let d = self.arenas.declined.as_ref()[i];
             if probation_over(&d, now_s, probation) {
-                self.mark(d.address, Mark::Undeclined);
+                self.mark(d.address.to_bits(), Mark::Undeclined);
             }
             i += 1;
         }
@@ -94,8 +99,8 @@ impl<M: Memory> Server<'_, M> {
         let mut i = 0;
         while i < self.offers_len {
             let o = self.arenas.offers.as_ref()[i];
-            if replaced(&o, offer.pool, &offer.key, offer.address) {
-                self.mark(o.address, Mark::Unheld);
+            if replaced(&o, offer.pool, &offer.key, offer.address.to_bits()) {
+                self.mark(o.address.to_bits(), Mark::Unheld);
             }
             i += 1;
         }
@@ -107,7 +112,7 @@ impl<M: Memory> Server<'_, M> {
         while i < self.offers_len {
             let o = self.arenas.offers.as_ref()[i];
             if table::same_key(&o.key, key) {
-                self.mark(o.address, Mark::Unheld);
+                self.mark(o.address.to_bits(), Mark::Unheld);
             }
             i += 1;
         }
@@ -118,22 +123,22 @@ impl<M: Memory> Server<'_, M> {
     pub(super) fn unmark_live(&mut self, row: usize) {
         let b = self.arenas.bindings.as_ref()[row];
         if active(&b, self.now_s()) {
-            self.mark(b.address, Mark::Unlive);
+            self.mark(b.address.to_bits(), Mark::Unlive);
         }
     }
 
     /// Unmarks binding row `row`'s record of its address, before the row
     /// is written over.
     pub(super) fn unmark_recorded(&mut self, row: usize) {
-        let a = self.arenas.bindings.as_ref()[row].address;
+        let a = self.arenas.bindings.as_ref()[row].address.to_bits();
         self.mark(a, Mark::Unrecorded);
     }
 
     /// Marks `binding`, just written.
     pub(super) fn mark_binding(&mut self, binding: &Binding) {
-        self.mark(binding.address, Mark::Recorded);
+        self.mark(binding.address.to_bits(), Mark::Recorded);
         if active(binding, self.now_s()) {
-            self.mark(binding.address, Mark::Live);
+            self.mark(binding.address.to_bits(), Mark::Live);
         }
     }
 
@@ -158,7 +163,7 @@ fn held_offer(rows: &[Offer], len: usize, now_ms: u64, pool: usize, key: &Key) -
         let o = rows[i];
         if (o.pool == pool) & (now_ms < o.held_until_ms) {
             if table::same_key(&o.key, key) {
-                return Some(o.address);
+                return Some(o.address.to_bits());
             }
         }
         i += 1;

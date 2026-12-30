@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.builder_KEEPALIVE_LEAST_S
-public import FictionetEngineDhcp.Groups.Duration
+public import FictionetEngineDhcp.Groups.LeaseTime
 public import FictionetEngineDhcp.Groups.builder_Table
 public import FictionetEngineDhcp.Groups.Parameter_Insts_Fictionet_engine_dhcpSetupCoded_code
 public import FictionetEngineDhcp.Groups.builder_other_code_loop

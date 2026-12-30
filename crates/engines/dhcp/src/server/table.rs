@@ -4,6 +4,8 @@
 //! (a pool and a key) has at most one binding and at most one held offer,
 //! and an address at most one held offer and one declined row.
 
+use core::net::Ipv4Addr;
+
 use super::config::{
     Config, KeyKind, KeySpan, Pool, VendorItems, leased, octets, on_pool, vendor_value_sound,
 };
@@ -103,7 +105,7 @@ fn bound_to_other(b: &Binding, pool: usize, key: &Key, address: u32, now_s: u64)
     if !active(b, now_s) {
         return false;
     }
-    if b.address != address {
+    if b.address.to_bits() != address {
         return false;
     }
     !is_client(b, pool, key)
@@ -146,7 +148,7 @@ pub(super) fn inactive_row(rows: &[Binding], len: usize, now_s: u64) -> Option<u
 pub(super) fn declined_row(rows: &[Declined], len: usize, address: u32) -> Option<usize> {
     let mut i = 0;
     while i < len {
-        if rows[i].address == address {
+        if rows[i].address.to_bits() == address {
             return Some(i);
         }
         i += 1;
@@ -160,7 +162,7 @@ fn held_for_other(o: &Offer, now_ms: u64, pool: usize, key: &Key, address: u32) 
     if now_ms >= o.held_until_ms {
         return false;
     }
-    if o.address != address {
+    if o.address.to_bits() != address {
         return false;
     }
     if o.pool != pool {
@@ -192,7 +194,7 @@ pub(super) fn offered_elsewhere(
 pub(super) fn offer_of(rows: &[Offer], len: usize, address: u32) -> Option<usize> {
     let mut i = 0;
     while i < len {
-        if rows[i].address == address {
+        if rows[i].address.to_bits() == address {
             return Some(i);
         }
         i += 1;
@@ -202,7 +204,7 @@ pub(super) fn offer_of(rows: &[Offer], len: usize, address: u32) -> Option<usize
 
 /// Whether offer row `o` is for `key` on `pool`, or of `address`.
 pub(super) fn replaced(o: &Offer, pool: usize, key: &Key, address: u32) -> bool {
-    if o.address == address {
+    if o.address.to_bits() == address {
         return true;
     }
     if o.pool != pool {
@@ -253,7 +255,7 @@ pub(super) fn drop_key_offers(rows: &mut [Offer], len: usize, key: &Key) -> usiz
 /// address go, and the new one is kept. The new count; `None` when there
 /// is no room, which happens only when no row went, so nothing changed.
 pub(super) fn hold(rows: &mut [Offer], len: usize, offer: Offer) -> Option<usize> {
-    let kept = drop_client_offers(rows, len, offer.pool, &offer.key, offer.address);
+    let kept = drop_client_offers(rows, len, offer.pool, &offer.key, offer.address.to_bits());
     if kept < rows.len() {
         rows[kept] = offer;
         Some(kept + 1)
@@ -267,7 +269,7 @@ fn is_offer(o: &Offer, pool: usize, key: &Key, address: u32) -> bool {
     if o.pool != pool {
         return false;
     }
-    if o.address != address {
+    if o.address.to_bits() != address {
         return false;
     }
     same_key(&o.key, key)
@@ -382,7 +384,7 @@ pub(super) fn mark_declined(
         None => {
             if len < rows.len() {
                 rows[len] = Declined {
-                    address,
+                    address: Ipv4Addr::from_bits(address),
                     at_s: now_s,
                 };
                 Some(len + 1)
@@ -399,7 +401,7 @@ pub(super) fn outside_rows(rows: &[Declined], len: usize, pools: &[Pool]) -> usi
     let mut count = 0;
     let mut i = 0;
     while i < len {
-        if !leased(pools, rows[i].address) {
+        if !leased(pools, rows[i].address.to_bits()) {
             count += 1;
         }
         i += 1;
@@ -464,7 +466,7 @@ fn binding_sound(config: Config<'_>, b: &Binding, now_s: u64) -> bool {
     if b.hardware.length > 16 {
         return false;
     }
-    if !on_pool(&config.pools[b.pool], b.address) {
+    if !on_pool(&config.pools[b.pool], b.address.to_bits()) {
         return false;
     }
     match b.expires_s {
@@ -568,7 +570,7 @@ pub(super) fn declined_sound(rows: &[Declined], len: usize, now_s: u64) -> bool 
         if d.at_s > now_s {
             return false;
         }
-        match declined_row(rows, i, d.address) {
+        match declined_row(rows, i, d.address.to_bits()) {
             Some(_) => return false,
             None => {}
         }

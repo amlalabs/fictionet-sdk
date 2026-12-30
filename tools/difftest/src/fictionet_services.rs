@@ -215,7 +215,7 @@ struct DhcpClient {
 
 impl DhcpClient {
     fn new(socket: DhcpSocket, mac: [u8; 6], seed: u64, start: u64) -> Self {
-        use dhcp_engine::{Client, ClientId, Command, Duration, Hardware, Limits};
+        use dhcp_engine::{Client, ClientId, Command, Hardware, LeaseTime, Limits};
         let limits = Limits {
             offers: 4,
             outputs: 8,
@@ -224,7 +224,7 @@ impl DhcpClient {
             .client_id(ClientId::Hardware)
             .request_list(&[1, 3, 6])
             .hears_unicast_unconfigured(true)
-            .lease_least(Duration::Seconds(1))
+            .lease_least(LeaseTime::Ends(std::time::Duration::from_secs(1)))
             .build(fictionet_core::Time(start))
             .expect("the DHCP client's settings are good");
         let draws = DhcpDraw(seed);
@@ -278,7 +278,7 @@ impl DhcpClient {
         while let Some(output) = self.engine.give(&self.draws) {
             match output {
                 Output::Send(packet) => {
-                    let acquiring = packet.source == 0;
+                    let acquiring = packet.source.is_unspecified();
                     if !self.set_acquiring(net, acquiring) && acquiring {
                         continue;
                     }
@@ -286,11 +286,8 @@ impl DhcpClient {
                     let Some(count) = self.engine.encode(&packet, &mut wire) else {
                         continue;
                     };
-                    let to = Endpoint::new(
-                        Address::from(std::net::Ipv4Addr::from_bits(packet.destination)),
-                        67,
-                    );
-                    let source = Address::from(std::net::Ipv4Addr::from_bits(packet.source));
+                    let to = Endpoint::new(Address::from(packet.destination), 67);
+                    let source = Address::from(packet.source);
                     let to = UdpMetadata::new(to, Some(source));
                     let data = &wire[..count];
                     sent |= match self.socket.as_ref().expect("the DHCP client's socket") {
@@ -340,13 +337,12 @@ fn lease_of(config: &dhcp_engine::Configuration<Vec<u8>>) -> Lease {
             .map(std::net::Ipv4Addr::from)
             .collect::<Vec<_>>()
     };
-    let address = std::net::Ipv4Addr::from_bits(config.address);
     let mask = read(1).first().map_or_else(
-        || dhcp_engine::unsubnetted_mask(config.address),
+        || dhcp_engine::unsubnetted_mask(config.address.to_bits()),
         |ip| ip.to_bits(),
     );
     Lease {
-        address: (IpAddr::V4(address), mask.leading_ones() as u8),
+        address: (IpAddr::V4(config.address), mask.leading_ones() as u8),
         router: read(3).first().copied().map(IpAddr::V4),
         dns: read(6).into_iter().map(IpAddr::V4).collect(),
     }

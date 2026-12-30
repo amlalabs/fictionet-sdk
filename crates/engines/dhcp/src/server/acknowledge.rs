@@ -11,6 +11,8 @@
 //! subnet gets no reply: "If the DHCP server has no record of this client,
 //! then it MUST remain silent".
 
+use core::net::Ipv4Addr;
+
 use super::config::{Authority, Config, on_pool, own_address, pool_of};
 use super::receive::{
     RequestKind, authority, deadline_s, in_range, net_of, policy_duration, remaining, request_kind,
@@ -92,7 +94,7 @@ impl<M: Memory> Server<'_, M> {
                     return false;
                 }
                 match self.binding_of(pool, key) {
-                    Some(j) => (self.row(j).address == a) & self.available(pool, key, a),
+                    Some(j) => (self.row(j).address.to_bits() == a) & self.available(pool, key, a),
                     None => false,
                 }
             }
@@ -118,7 +120,7 @@ impl<M: Memory> Server<'_, M> {
         match self.binding_of(pool, key) {
             Some(j) => {
                 let b = self.row(j);
-                active(&b, self.now_s()) & (b.address == a)
+                active(&b, self.now_s()) & (b.address.to_bits() == a)
             }
             None => false,
         }
@@ -152,7 +154,7 @@ impl<M: Memory> Server<'_, M> {
                     return true;
                 }
                 match self.binding_of(pool, key) {
-                    Some(j) => self.row(j).address != a,
+                    Some(j) => self.row(j).address.to_bits() != a,
                     None => false,
                 }
             }
@@ -173,7 +175,7 @@ impl<M: Memory> Server<'_, M> {
         if owned_elsewhere(self.config, &b, self.now_s()) {
             return false;
         }
-        if b.address != a {
+        if b.address.to_bits() != a {
             return true;
         }
         let p = self.config.pools[pool];
@@ -186,7 +188,7 @@ impl<M: Memory> Server<'_, M> {
         match row {
             Some(j) => {
                 let b = self.row(j);
-                if active(&b, self.now_s()) & (b.address == a) {
+                if active(&b, self.now_s()) & (b.address.to_bits() == a) {
                     Some(b)
                 } else {
                     None
@@ -358,7 +360,7 @@ impl<M: Memory> Server<'_, M> {
             pool,
             key: *key,
             hardware,
-            address: a,
+            address: Ipv4Addr::from_bits(a),
             expires_s,
             state: LeaseState::Live,
             params: recorded,
@@ -456,7 +458,7 @@ fn acked(
 fn owned_elsewhere(config: Config<'_>, b: &Binding, now_s: u64) -> bool {
     let state = b.state;
     let kept = matches!(state, LeaseState::Live);
-    kept & !active(b, now_s) & !authority(config, b.address)
+    kept & !active(b, now_s) & !authority(config, b.address.to_bits())
 }
 
 /// Whether `request` is a SELECTING request that asks for no lease time

@@ -9,7 +9,7 @@ public import FictionetEngineDhcp.Groups.builder_Layout
 public import FictionetEngineDhcp.Groups.server_config_Span
 public import FictionetEngineDhcp.Groups.owned_EMPTY
 public import FictionetEngineDhcp.Groups.owned_Owned
-public import FictionetEngineDhcp.Groups.SendType
+public import FictionetEngineDhcp.Groups.Duration
 public import FictionetEngineDhcp.Groups.Offer
 public import FictionetEngineDhcp.Groups.Arenas
 public import FictionetEngineDhcp.Groups.Output_Insts_CoreCloneClone_clone

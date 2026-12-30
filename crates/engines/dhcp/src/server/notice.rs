@@ -2,6 +2,8 @@
 //! 4.3.3), DHCPRELEASE (section 4.3.4) and DHCPINFORM (sections 3.4 and
 //! 4.3.5).
 
+use core::net::Ipv4Addr;
+
 use super::config::{leased, own_address, pool_of};
 use super::places::Mark;
 use super::receive::{net_of, parameters_only};
@@ -102,13 +104,16 @@ impl<M: Memory> Server<'_, M> {
                 None => return Outcome::Refused,
             };
         self.mark(address, Mark::Declined);
+        let declined = Outcome::Declined {
+            address: Ipv4Addr::from_bits(address),
+        };
         if let Some(j) = row {
-            if self.row(j).address == address {
+            if self.row(j).address.to_bits() == address {
                 self.unmark_live(j);
                 self.arenas.bindings.as_mut()[j].state = LeaseState::Released;
             }
         }
-        Outcome::Declined { address }
+        declined
     }
 
     /// Whether a declined row can be had for `address`: always for an
@@ -144,13 +149,15 @@ impl<M: Memory> Server<'_, M> {
         };
         let address = request.header.ciaddr;
         let lease = self.row(j);
-        if lease.address != address {
+        if lease.address.to_bits() != address {
             return Outcome::Silent;
         }
         self.unmark_live(j);
         self.arenas.bindings.as_mut()[j].state = LeaseState::Released;
         self.forget_offer(&lease.key);
-        Outcome::Released { address }
+        Outcome::Released {
+            address: Ipv4Addr::from_bits(address),
+        }
     }
 
     /// RFC 2131 sections 3.4 and 4.3.5: a DHCPACK with the parameters of the

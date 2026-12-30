@@ -2,6 +2,8 @@
 module
 public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_MessageType
+public import FictionetEngineDhcp.Groups.core_net_ip_addr_Ipv4Addr
+public import FictionetEngineDhcp.Groups.core_net_ip_addr_Ipv4Addr_to_bits
 public import FictionetEngineDhcp.Groups.server_config_Authority
 public import FictionetEngineDhcp.Groups.server_Link
 public import FictionetEngineDhcp.Groups.server_places_Standing
@@ -38,8 +40,8 @@ def server.Server.receive
   Type _} (MemoryInst : server.Memory M Clause0_Bindings Clause0_Offers
   Clause0_Declined Clause0_Places Clause0_Joined)
   (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined
-  Clause0_Places Clause0_Joined) (payload : Slice Std.U8) (interface : Std.U32)
-  (out : Slice Std.U8) :
+  Clause0_Places Clause0_Joined) (payload : Slice Std.U8)
+  (interface : core.net.ip_addr.Ipv4Addr) (out : Slice Std.U8) :
   Result (server.Outcome × (server.Server M Clause0_Bindings Clause0_Offers
     Clause0_Declined Clause0_Places Clause0_Joined) × (Slice Std.U8))
   := do
@@ -60,24 +62,24 @@ def server.Server.receive
       match r.kind with
       | fictionet_proto_dhcp.dhcp.MessageType.Discover =>
         let t := as_mut_back s1
+        let i1 ← core.net.ip_addr.Ipv4Addr.to_bits interface
         server.receive.Server.discover MemoryInst
-          { self with arenas := { self.arenas with joined := t } } r interface
-          out
+          { self with arenas := { self.arenas with joined := t } } r i1 out
       | fictionet_proto_dhcp.dhcp.MessageType.Offer =>
         let t := as_mut_back s1
         ok (server.Outcome.Silent,
           { self with arenas := { self.arenas with joined := t } }, out)
       | fictionet_proto_dhcp.dhcp.MessageType.Request =>
         let t := as_mut_back s1
+        let i1 ← core.net.ip_addr.Ipv4Addr.to_bits interface
         server.acknowledge.Server.request MemoryInst
-          { self with arenas := { self.arenas with joined := t } } r interface
-          out
+          { self with arenas := { self.arenas with joined := t } } r i1 out
       | fictionet_proto_dhcp.dhcp.MessageType.Decline =>
         let t := as_mut_back s1
+        let i1 ← core.net.ip_addr.Ipv4Addr.to_bits interface
         let (o1, self1) ←
           server.notice.Server.decline MemoryInst
-            { self with arenas := { self.arenas with joined := t } } r
-            interface
+            { self with arenas := { self.arenas with joined := t } } r i1
         ok (o1, self1, out)
       | fictionet_proto_dhcp.dhcp.MessageType.Ack =>
         let t := as_mut_back s1
@@ -89,10 +91,10 @@ def server.Server.receive
           { self with arenas := { self.arenas with joined := t } }, out)
       | fictionet_proto_dhcp.dhcp.MessageType.Release =>
         let t := as_mut_back s1
+        let i1 ← core.net.ip_addr.Ipv4Addr.to_bits interface
         let (o1, self1) ←
           server.notice.Server.release MemoryInst
-            { self with arenas := { self.arenas with joined := t } } r
-            interface
+            { self with arenas := { self.arenas with joined := t } } r i1
         ok (o1, self1, out)
       | fictionet_proto_dhcp.dhcp.MessageType.Inform =>
         let t := as_mut_back s1

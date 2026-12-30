@@ -1,12 +1,14 @@
 //! What a program sets on a [`Builder`](crate::Builder), and its copy in the
 //! memory of the client.
 
+use core::net::Ipv4Addr;
 use core::time;
 use fictionet_core::Time;
 
 use crate::server::Span;
 use crate::{
-    ClientConfig, ClientId, Duration, Hardware, HostContext, Identifier, LIMIT, Parameter, Value,
+    ClientConfig, ClientId, Duration, Hardware, HostContext, Identifier, LIMIT, LeaseTime,
+    Parameter, Value,
 };
 
 /// A span of time, as [`time::Duration`] counts it.
@@ -52,6 +54,24 @@ impl TimeSpan {
     }
 }
 
+impl LeaseTime {
+    /// As a message carries it, or the seconds of a lease that ends too late:
+    /// 0xffffffff means no end (RFC 2132 section 9.2).
+    pub(crate) const fn carried(self) -> Result<Duration, u64> {
+        match self {
+            Self::NoEnd => Ok(Duration::Infinity),
+            Self::Ends(time) => {
+                let seconds = time.as_secs();
+                if seconds < u32::MAX as u64 {
+                    Ok(Duration::Seconds(seconds as u32))
+                } else {
+                    Err(seconds)
+                }
+            }
+        }
+    }
+}
+
 /// The settings, by the names of the builder's methods.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Settings<'a> {
@@ -60,16 +80,16 @@ pub(crate) struct Settings<'a> {
     pub request_list: Option<&'a [u8]>,
     pub vendor_class: Option<&'a [u8]>,
     pub recognized_vendors: &'a [&'a [u8]],
-    pub requested_address: Option<u32>,
-    pub requested_lease: Option<Duration>,
-    pub known_server: Option<u32>,
+    pub requested_address: Option<Ipv4Addr>,
+    pub requested_lease: Option<LeaseTime>,
+    pub known_server: Option<Ipv4Addr>,
     pub message_bytes: u16,
     pub hears_unicast_unconfigured: bool,
     pub host: HostContext,
     pub defaults: &'a [Parameter<'a>],
-    pub accept_servers: Option<&'a [u32]>,
+    pub accept_servers: Option<&'a [Ipv4Addr]>,
     pub require_options: &'a [u8],
-    pub lease_least: Duration,
+    pub lease_least: LeaseTime,
     pub collect_offers: TimeSpan,
     pub request_attempts: u64,
     pub reboot_fallback: bool,
@@ -81,6 +101,8 @@ pub(crate) struct Settings<'a> {
 
 /// The spans of time, in the client's units.
 pub(crate) struct Waits {
+    pub requested_lease: Option<Duration>,
+    pub lease_least: Duration,
     pub collect_ms: u64,
     pub nak_backoff_ms: u64,
     pub lease_s: u32,
@@ -147,7 +169,7 @@ impl Settings<'_> {
             prl,
             vendor_class,
             requested_ip: self.requested_address,
-            requested_lease: self.requested_lease,
+            requested_lease: waits.requested_lease,
             known_server: self.known_server,
             maximum_size: self.message_bytes,
             can_receive_unconfigured_unicast: self.hears_unicast_unconfigured,
@@ -155,7 +177,7 @@ impl Settings<'_> {
             acceptable_servers,
             required_offer_parameters,
             defaults,
-            minimum_offer_lease: self.lease_least,
+            minimum_offer_lease: waits.lease_least,
             collect_milliseconds: waits.collect_ms,
             request_attempts: self.request_attempts,
             reboot_fallback: self.reboot_fallback,
@@ -236,13 +258,13 @@ fn identifier(id: ClientId<'_>, values: &mut [u8]) -> (Identifier, usize) {
 }
 
 /// [`write_maybe`], four big-endian octets for each address.
-fn write_addresses(x: Option<&[u32]>, values: &mut [u8], at: usize) -> (Option<Span>, usize) {
+fn write_addresses(x: Option<&[Ipv4Addr]>, values: &mut [u8], at: usize) -> (Option<Span>, usize) {
     let Some(x) = x else {
         return (None, at);
     };
     let mut i = 0;
     while i < x.len() {
-        let _ = write(&x[i].to_be_bytes(), values, at + 4 * i);
+        let _ = write(&x[i].octets(), values, at + 4 * i);
         i += 1;
     }
     let length = 4 * x.len();
@@ -288,7 +310,7 @@ pub(crate) fn address_at(parameters: &[Parameter<'_>], row: usize) -> Option<u32
     }
     let parameter = parameters[row];
     match parameter.value {
-        Value::Addr(address) => Some(address),
+        Value::Addr(address) => Some(address.to_bits()),
         _ => None,
     }
 }

@@ -4,10 +4,11 @@ public import Aeneas
 public import FictionetBlock.Groups.block_Block
 public import FictionetBlock.Groups.block_Block_Insts_CoreConvertAsMutSlice
 public import FictionetBlock.Groups.block_Block_Insts_CoreConvertAsRefSlice
+public import FictionetEngineDhcp.Groups.core_net_ip_addr_Ipv4Addr
 public import FictionetEngineDhcp.Groups.server_config_Span
 public import FictionetEngineDhcp.Groups.owned_Owned
 public import FictionetEngineDhcp.Groups.Received
-public import FictionetEngineDhcp.Groups.SendType
+public import FictionetEngineDhcp.Groups.Duration
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -30,7 +31,7 @@ namespace fictionet_engine_dhcp
     Visibility: public -/
 structure Offer (B : Type _) where
   message : Received B
-  server : Std.U32
+  server : core.net.ip_addr.Ipv4Addr
 
 /-- Trait declaration: [fictionet_engine_dhcp::Memory]
     Source: 'crates/engines/dhcp/src/lib.rs'

@@ -3,10 +3,10 @@ module
 public import Aeneas
 public import FictionetBlock.Groups.block_Block
 public import FictionetCore.Groups.Time
-public import FictionetEngineDhcp.Groups.Duration
+public import FictionetEngineDhcp.Groups.LeaseTime
 public import FictionetEngineDhcp.Groups.server_config_Span
 public import FictionetEngineDhcp.Groups.owned_Owned
-public import FictionetEngineDhcp.Groups.SendType
+public import FictionetEngineDhcp.Groups.Duration
 public import FictionetEngineDhcp.Groups.Offer
 public import FictionetEngineDhcp.Groups.owned_arenas
 public import FictionetEngineDhcp.Groups.Lease

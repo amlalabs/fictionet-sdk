@@ -58,6 +58,9 @@ pub mod server;
 #[cfg(test)]
 mod tests;
 
+use core::net::Ipv4Addr;
+use core::time;
+
 use fictionet_core::{Ring, Time};
 use fictionet_proto_dhcp::dhcp;
 
@@ -67,18 +70,20 @@ pub use builder::{BuildError, Builder, Layout, Limits, Table};
 pub use owned::Owned;
 pub use values::{configuration_code, valid};
 
-/// The limited broadcast address 255.255.255.255.
-pub const BROADCAST: u32 = 0xffff_ffff;
-
 /// The broadcast address of `address`'s subnet under `mask` (RFC 1122
 /// section 3.3.6). A subnet of one or two addresses has none of its own:
 /// "The limited broadcast MUST be used" (RFC 3021 section 2.2).
 const fn broadcast_address(address: u32, mask: u32) -> u32 {
-    if mask | 1 == BROADCAST {
-        BROADCAST
+    if mask | 1 == u32::MAX {
+        u32::MAX
     } else {
         address | !mask
     }
+}
+
+/// [`broadcast_address`] of a host's address.
+const fn broadcast_of(address: Ipv4Addr, mask: u32) -> Ipv4Addr {
+    Ipv4Addr::from_bits(broadcast_address(address.to_bits(), mask))
 }
 
 /// The largest time since opening, entropy index and try count the client
@@ -92,6 +97,15 @@ pub enum Duration {
     Seconds(u32),
     /// 0xffffffff on the wire.
     Infinity,
+}
+
+/// How long a lease lasts, for the settings of a [`Builder`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LeaseTime {
+    /// At most 4,294,967,294 seconds. A builder refuses a longer lease.
+    Ends(time::Duration),
+    /// For good: the client keeps the address without renewing it.
+    NoEnd,
 }
 
 /// `durLe`: the order of durations, infinity last.
@@ -230,9 +244,9 @@ impl Codes {
 #[derive(Clone, Copy, Debug)]
 pub struct Addresses {
     /// The bound lease's address.
-    pub bound: Option<u32>,
+    pub bound: Option<Ipv4Addr>,
     /// A released address whose DHCPRELEASE is still queued.
-    pub releasing: Option<u32>,
+    pub releasing: Option<Ipv4Addr>,
 }
 
 /// A received DHCP message: the caller's buffer and the codec's reading
@@ -277,9 +291,9 @@ impl<B> Received<B> {
 /// RFC 2132 sections 3 to 9: the value of a parameter.
 #[derive(Clone, Copy, Debug)]
 pub enum Value<'a> {
-    Addr(u32),
-    Addrs(&'a [u32]),
-    AddrPairs(&'a [(u32, u32)]),
+    Addr(Ipv4Addr),
+    Addrs(&'a [Ipv4Addr]),
+    AddrPairs(&'a [(Ipv4Addr, Ipv4Addr)]),
     I32(i32),
     U32(u32),
     U16(u16),
@@ -317,14 +331,14 @@ pub enum Fallback {
 /// `broadcastDefault`).
 #[derive(Debug)]
 pub struct Configuration<B> {
-    pub address: u32,
+    pub address: Ipv4Addr,
     /// The message the parameters, 'siaddr', 'sname' and 'file' come from.
     pub source: Option<Received<B>>,
     /// The vendor class in effect is one the client recognizes, so the
     /// source's vendor-specific information applies (RFC 2132 section 8.4).
     pub vendor: bool,
     pub covered: Codes,
-    pub broadcast: Option<u32>,
+    pub broadcast: Option<Ipv4Addr>,
 }
 
 impl<B: Clone> Clone for Configuration<B> {
@@ -347,7 +361,7 @@ impl<B: Clone> Clone for Configuration<B> {
 #[derive(Debug)]
 pub struct Lease<B> {
     pub configuration: Configuration<B>,
-    pub server: u32,
+    pub server: Ipv4Addr,
     pub origin: u64,
     pub t1: Option<u64>,
     pub t2: Option<u64>,
@@ -372,7 +386,7 @@ impl<B: Clone> Clone for Lease<B> {
 #[derive(Clone, Debug)]
 pub struct Offer<B> {
     pub message: Received<B>,
-    pub server: u32,
+    pub server: Ipv4Addr,
 }
 
 /// RFC 2131 Figure 5 and section 4.4.
@@ -434,15 +448,15 @@ pub struct Send {
     pub xid: u32,
     pub secs: u16,
     pub broadcast: bool,
-    pub ciaddr: u32,
-    pub server_id: Option<u32>,
-    pub requested_ip: Option<u32>,
+    pub ciaddr: Ipv4Addr,
+    pub server_id: Option<Ipv4Addr>,
+    pub requested_ip: Option<Ipv4Addr>,
     pub lease_time: Option<Duration>,
     pub prl: Prl,
     pub extras: bool,
     pub diagnostic: Diagnostic,
-    pub source: u32,
-    pub destination: u32,
+    pub source: Ipv4Addr,
+    pub destination: Ipv4Addr,
     pub link_broadcast: bool,
 }
 
@@ -450,10 +464,10 @@ pub struct Send {
 #[derive(Clone, Debug)]
 pub enum Notice<B> {
     Initialized(Configuration<B>),
-    StopAddress(u32),
+    StopAddress(Ipv4Addr),
     FailedAndRestarting,
     DefaultsForInform(Configuration<B>),
-    AddressChanged(u32, u32),
+    AddressChanged(Ipv4Addr, Ipv4Addr),
     VendorUnavailable,
 }
 
@@ -462,8 +476,8 @@ pub enum Notice<B> {
 #[derive(Clone, Debug)]
 pub enum Output<B> {
     Send(Send),
-    CheckAddress(u32),
-    AnnounceAddress(u32),
+    CheckAddress(Ipv4Addr),
+    AnnounceAddress(Ipv4Addr),
     Notice(Notice<B>),
 }
 
@@ -479,7 +493,7 @@ pub enum ProbeResult {
 pub enum Command<B> {
     Boot(Option<Lease<B>>),
     NetworkChanged,
-    Inform(u32),
+    Inform(Ipv4Addr),
     RenewEarly,
     Release,
 }
@@ -498,7 +512,7 @@ pub enum Answer {
 /// address that the application checked.
 #[derive(Debug)]
 pub enum Application<B> {
-    Probe(u32, ProbeResult),
+    Probe(Ipv4Addr, ProbeResult),
     Command(Command<B>),
 }
 
@@ -586,9 +600,9 @@ struct ClientConfig {
     client_id: Identifier,
     prl: Option<Span>,
     vendor_class: Option<Span>,
-    requested_ip: Option<u32>,
+    requested_ip: Option<Ipv4Addr>,
     requested_lease: Option<Duration>,
-    known_server: Option<u32>,
+    known_server: Option<Ipv4Addr>,
     maximum_size: u16,
     can_receive_unconfigured_unicast: bool,
     host: HostContext,
@@ -660,14 +674,14 @@ enum Timer {
 enum Kind {
     Discover,
     /// The chosen offer's transaction identifier, server and address.
-    Select(u32, u32, u32),
-    Reboot(u32),
+    Select(u32, Ipv4Addr, Ipv4Addr),
+    Reboot(Ipv4Addr),
     /// The lease's address and server.
-    Renew(u32, u32),
-    Rebind(u32),
-    Inform(u32),
-    Decline(u32, u32),
-    Release(u32, u32),
+    Renew(Ipv4Addr, Ipv4Addr),
+    Rebind(Ipv4Addr),
+    Inform(Ipv4Addr),
+    Decline(Ipv4Addr, Ipv4Addr),
+    Release(Ipv4Addr, Ipv4Addr),
 }
 
 /// What a retransmission sends, and how the next one is timed: by the
@@ -695,7 +709,7 @@ struct Facts {
 /// configuration is set.
 #[derive(Clone, Copy)]
 struct Times {
-    server: u32,
+    server: Ipv4Addr,
     t1: Option<u64>,
     t2: Option<u64>,
     expires: Option<u64>,
@@ -744,7 +758,7 @@ pub struct Client<B, M: Memory<B>> {
     started_at: u64,
     request_at: u64,
     discover_secs: u16,
-    discover_destination: u32,
+    discover_destination: Ipv4Addr,
     known_tried: bool,
     discover_sent: bool,
     /// A DHCPNAK has refused a remembered address. It stays set: RFC 2131
@@ -755,8 +769,8 @@ pub struct Client<B, M: Memory<B>> {
     /// The wait, in milliseconds, the next DHCPNAK adds before the client
     /// starts again (dhcpcd's `nakoff`).
     nak_backoff_ms: u64,
-    inform_address: Option<u32>,
-    previous_address: Option<u32>,
+    inform_address: Option<Ipv4Addr>,
+    previous_address: Option<Ipv4Addr>,
     offer_count: usize,
     lease: Option<Lease<B>>,
     candidate: Option<Lease<B>>,
@@ -852,15 +866,15 @@ impl Same for u16 {
     }
 }
 
-impl Same for u32 {
+impl Same for Ipv4Addr {
     fn same(&self, other: &Self) -> bool {
-        *self == *other
+        self.to_bits() == other.to_bits()
     }
 }
 
-impl Same for (u32, u32) {
+impl Same for (Ipv4Addr, Ipv4Addr) {
     fn same(&self, other: &Self) -> bool {
-        (self.0 == other.0) & (self.1 == other.1)
+        self.0.same(&other.0) & self.1.same(&other.1)
     }
 }
 
@@ -1021,9 +1035,9 @@ fn client_default(host: &HostContext, code: u8) -> Option<Value<'static>> {
         32 => {
             if host.router_discovery {
                 if host.multicast {
-                    Some(Value::Addr(0xe000_0002))
+                    Some(Value::Addr(Ipv4Addr::new(224, 0, 0, 2)))
                 } else {
-                    Some(Value::Addr(0xffff_ffff))
+                    Some(Value::Addr(Ipv4Addr::BROADCAST))
                 }
             } else {
                 None
@@ -1089,7 +1103,7 @@ impl<B: AsRef<[u8]> + Clone, M: Memory<B>> Client<B, M> {
     }
 
     /// The address of the lease in use, if any.
-    pub fn address(&self) -> Option<u32> {
+    pub fn address(&self) -> Option<Ipv4Addr> {
         match &self.lease {
             Some(l) => Some(l.configuration.address),
             None => None,
@@ -1255,11 +1269,11 @@ impl<B: AsRef<[u8]> + Clone, M: Memory<B>> Client<B, M> {
         let base_broadcast =
             !self.config.can_receive_unconfigured_unicast | (self.config.hlen == 0);
         let known = if self.known_tried {
-            BROADCAST
+            Ipv4Addr::BROADCAST
         } else {
             match self.config.known_server {
                 Some(s) => s,
-                None => BROADCAST,
+                None => Ipv4Addr::BROADCAST,
             }
         };
         let mut send = Send {
@@ -1267,14 +1281,14 @@ impl<B: AsRef<[u8]> + Clone, M: Memory<B>> Client<B, M> {
             xid: self.xid,
             secs: self.elapsed(),
             broadcast: base_broadcast,
-            ciaddr: 0,
+            ciaddr: Ipv4Addr::UNSPECIFIED,
             server_id: None,
             requested_ip: None,
             lease_time: None,
             prl: Prl::Configured,
             extras: true,
             diagnostic: Diagnostic::None,
-            source: 0,
+            source: Ipv4Addr::UNSPECIFIED,
             destination: known,
             link_broadcast: false,
         };
@@ -1293,7 +1307,7 @@ impl<B: AsRef<[u8]> + Clone, M: Memory<B>> Client<B, M> {
                 send.requested_ip = Some(address);
                 send.lease_time = self.config.requested_lease;
                 send.destination = if (self.tries > 1) & self.known_tried {
-                    BROADCAST
+                    Ipv4Addr::BROADCAST
                 } else {
                     self.discover_destination
                 };
@@ -1314,7 +1328,7 @@ impl<B: AsRef<[u8]> + Clone, M: Memory<B>> Client<B, M> {
                 send.broadcast = false;
                 send.lease_time = self.config.requested_lease;
                 send.source = address;
-                send.destination = BROADCAST;
+                send.destination = Ipv4Addr::BROADCAST;
             }
             Kind::Inform(address) => {
                 send.kind = SendType::Inform;
@@ -1336,7 +1350,7 @@ impl<B: AsRef<[u8]> + Clone, M: Memory<B>> Client<B, M> {
                 send.prl = Prl::Omitted;
                 send.extras = false;
                 send.diagnostic = Diagnostic::InUse;
-                send.destination = BROADCAST;
+                send.destination = Ipv4Addr::BROADCAST;
             }
             Kind::Release(address, server) => {
                 send.kind = SendType::Release;
@@ -1351,7 +1365,7 @@ impl<B: AsRef<[u8]> + Clone, M: Memory<B>> Client<B, M> {
                 send.destination = server;
             }
         }
-        send.link_broadcast = send.destination == BROADCAST;
+        send.link_broadcast = send.destination.to_bits() == u32::MAX;
         send
     }
 
@@ -1455,7 +1469,7 @@ impl<B: AsRef<[u8]> + Clone, M: Memory<B>> Client<B, M> {
     }
 
     /// `expireClient`.
-    fn expire<E: Entropy>(&mut self, entropy: &E, address: u32) {
+    fn expire<E: Entropy>(&mut self, entropy: &E, address: Ipv4Addr) {
         self.previous_address = Some(address);
         self.notice(Notice::StopAddress(address));
         self.restart(entropy, 0);
@@ -1490,7 +1504,7 @@ impl<B: AsRef<[u8]> + Clone, M: Memory<B>> Client<B, M> {
 
     /// The address a start from INIT-REBOOT asks for again: the remembered
     /// lease's, if there is one.
-    fn reboot_address(&self) -> Option<u32> {
+    fn reboot_address(&self) -> Option<Ipv4Addr> {
         match self.phase {
             Phase::InitReboot => match &self.remembered {
                 Some(l) => Some(l.configuration.address),
@@ -1501,10 +1515,10 @@ impl<B: AsRef<[u8]> + Clone, M: Memory<B>> Client<B, M> {
     }
 
     /// The known server, else the limited broadcast address.
-    fn known_or_broadcast(&self) -> u32 {
+    fn known_or_broadcast(&self) -> Ipv4Addr {
         match self.config.known_server {
             Some(s) => s,
-            None => BROADCAST,
+            None => Ipv4Addr::BROADCAST,
         }
     }
 
@@ -1531,9 +1545,9 @@ impl<B: AsRef<[u8]> + Clone, M: Memory<B>> Client<B, M> {
             Some(o) => (
                 o.message.reading.header.xid,
                 o.server,
-                o.message.reading.header.yiaddr,
+                Ipv4Addr::from_bits(o.message.reading.header.yiaddr),
             ),
-            None => (self.xid, 0, 0),
+            None => (self.xid, Ipv4Addr::UNSPECIFIED, Ipv4Addr::UNSPECIFIED),
         };
         self.phase = Phase::Requesting;
         self.chosen = offer;
@@ -1549,7 +1563,7 @@ impl<B: AsRef<[u8]> + Clone, M: Memory<B>> Client<B, M> {
     fn begin_renewal<E: Entropy>(&mut self, entropy: &E, rebinding: bool) {
         let (address, server, t2, expires) = match &self.lease {
             Some(l) => (l.configuration.address, l.server, l.t2, l.expires),
-            None => (0, 0, None, None),
+            None => (Ipv4Addr::UNSPECIFIED, Ipv4Addr::UNSPECIFIED, None, None),
         };
         let keep_start = match self.phase {
             Phase::Renewing => rebinding,
@@ -1643,7 +1657,7 @@ impl<B: AsRef<[u8]> + Clone, M: Memory<B>> Client<B, M> {
                 Some(o) => Resend::Backoff(Kind::Select(
                     o.message.reading.header.xid,
                     o.server,
-                    o.message.reading.header.yiaddr,
+                    Ipv4Addr::from_bits(o.message.reading.header.yiaddr),
                 )),
                 None => Resend::Nothing,
             },
@@ -1678,7 +1692,7 @@ impl<B: AsRef<[u8]> + Clone, M: Memory<B>> Client<B, M> {
             self.clear_offers();
             self.choose_at = None;
         }
-        self.discover_destination = BROADCAST;
+        self.discover_destination = Ipv4Addr::BROADCAST;
     }
 
     /// The send of `retryClient`, by phase.
@@ -1715,11 +1729,11 @@ impl<B: AsRef<[u8]> + Clone, M: Memory<B>> Client<B, M> {
         }
     }
 
-    /// The INFORM address, 0 when none is set.
-    fn inform_or_zero(&self) -> u32 {
+    /// The INFORM address, 0.0.0.0 when none is set.
+    fn inform_or_zero(&self) -> Ipv4Addr {
         match self.inform_address {
             Some(a) => a,
-            None => 0,
+            None => Ipv4Addr::UNSPECIFIED,
         }
     }
 
@@ -1872,7 +1886,7 @@ impl<B: AsRef<[u8]> + Clone, M: Memory<B>> Client<B, M> {
     /// first message of the other exchanges to the known server if any.
     fn broadcast_tried(&self) -> bool {
         let first = match self.phase {
-            Phase::Requesting => self.discover_destination == BROADCAST,
+            Phase::Requesting => self.discover_destination.to_bits() == u32::MAX,
             _ => match self.config.known_server {
                 Some(_) => false,
                 None => true,
@@ -1890,7 +1904,7 @@ impl<B: AsRef<[u8]> + Clone, M: Memory<B>> Client<B, M> {
         };
         let address = match &self.lease {
             Some(l) => l.configuration.address,
-            None => 0,
+            None => Ipv4Addr::UNSPECIFIED,
         };
         match timer {
             Timer::Expire => self.expire(entropy, address),
@@ -2114,7 +2128,7 @@ impl<B: AsRef<[u8]> + Clone, M: Memory<B>> Client<B, M> {
         );
         let origin = self.request_at;
         Some(Times {
-            server,
+            server: Ipv4Addr::from_bits(server),
             t1: after(origin, rel1),
             t2: after(origin, rel2),
             expires: after(origin, rel_end),
@@ -2132,15 +2146,15 @@ impl<B: AsRef<[u8]> + Clone, M: Memory<B>> Client<B, M> {
                 None => false,
             },
             Phase::Rebooting => match &self.remembered {
-                Some(l) => l.configuration.address == yiaddr,
+                Some(l) => l.configuration.address.to_bits() == yiaddr,
                 None => false,
             },
             Phase::Renewing => match &self.lease {
-                Some(l) => l.configuration.address == yiaddr,
+                Some(l) => l.configuration.address.to_bits() == yiaddr,
                 None => false,
             },
             Phase::Rebinding => match &self.lease {
-                Some(l) => l.configuration.address == yiaddr,
+                Some(l) => l.configuration.address.to_bits() == yiaddr,
                 None => false,
             },
             _ => false,
@@ -2148,7 +2162,7 @@ impl<B: AsRef<[u8]> + Clone, M: Memory<B>> Client<B, M> {
     }
 
     /// `configured` for message `m` with address `address`.
-    fn configure(&mut self, m: &Received<B>, address: u32) -> Configuration<B> {
+    fn configure(&mut self, m: &Received<B>, address: Ipv4Addr) -> Configuration<B> {
         let vendor = self.vendor_recognized(m);
         let covered = covered_codes(
             span_octets(self.values.as_ref(), self.config.defaults),
@@ -2162,7 +2176,7 @@ impl<B: AsRef<[u8]> + Clone, M: Memory<B>> Client<B, M> {
         if !self.parameter(m, 28) {
             if !self.fallback_broadcast {
                 broadcast = match self.mask(m) {
-                    Some(mask) => Some(broadcast_address(address, mask)),
+                    Some(mask) => Some(broadcast_of(address, mask)),
                     None => None,
                 };
             }
@@ -2188,12 +2202,12 @@ impl<B: AsRef<[u8]> + Clone, M: Memory<B>> Client<B, M> {
     /// `informDefaults`: every fallback parameter, and a broadcast address
     /// from the fallback mask when no fallback parameter gives one (RFC
     /// 2131 section 4.4.3, RFC 1122 section 3.3.6).
-    fn defaults_configuration(&self, address: u32) -> Configuration<B> {
+    fn defaults_configuration(&self, address: Ipv4Addr) -> Configuration<B> {
         let broadcast = if self.fallback_broadcast {
             None
         } else {
             match self.fallback_mask {
-                Some(mask) => Some(broadcast_address(address, mask)),
+                Some(mask) => Some(broadcast_of(address, mask)),
                 None => None,
             }
         };
@@ -2277,7 +2291,7 @@ impl<B: AsRef<[u8]> + Clone, M: Memory<B>> Client<B, M> {
             return;
         }
         let fuzzed = self.fuzz(entropy, facts, times);
-        let address = message.reading.header.yiaddr;
+        let address = Ipv4Addr::from_bits(message.reading.header.yiaddr);
         let configuration = self.configure(&message, address);
         let lease = Lease {
             configuration,
@@ -2329,7 +2343,7 @@ impl<B: AsRef<[u8]> + Clone, M: Memory<B>> Client<B, M> {
         self.vendor_notices(&message);
         let address = match self.inform_address {
             Some(a) => a,
-            None => 0,
+            None => Ipv4Addr::UNSPECIFIED,
         };
         let configuration = self.configure(&message, address);
         self.notice(Notice::Initialized(configuration));
@@ -2362,7 +2376,7 @@ impl<B: AsRef<[u8]> + Clone, M: Memory<B>> Client<B, M> {
     }
 
     /// `collectOffer`.
-    fn collect(&mut self, message: Received<B>, server: u32) {
+    fn collect(&mut self, message: Received<B>, server: Ipv4Addr) {
         let row = self.offer_count;
         let places = self.offers.as_mut();
         if row < places.len() {
@@ -2405,7 +2419,7 @@ impl<B: AsRef<[u8]> + Clone, M: Memory<B>> Client<B, M> {
                 // An offer the preferences refuse takes no row, so it keeps
                 // no acceptable one out (as in dhclient's `dhcpoffer`).
                 if self.acceptable(&message, server, lease) {
-                    self.collect(message, server);
+                    self.collect(message, Ipv4Addr::from_bits(server));
                 }
             }
             Phase::Informing => match kind {
@@ -2466,7 +2480,7 @@ impl<B: AsRef<[u8]> + Clone, M: Memory<B>> Client<B, M> {
         self.push(Output::AnnounceAddress(address));
         match self.previous_address.take() {
             Some(old) => {
-                if old != address {
+                if old.to_bits() != address.to_bits() {
                     self.notice(Notice::AddressChanged(old, address));
                 }
             }
@@ -2478,7 +2492,7 @@ impl<B: AsRef<[u8]> + Clone, M: Memory<B>> Client<B, M> {
     fn decline<E: Entropy>(&mut self, entropy: &E) {
         let (address, server) = match &self.candidate {
             Some(l) => (l.configuration.address, l.server),
-            None => (0, 0),
+            None => (Ipv4Addr::UNSPECIFIED, Ipv4Addr::UNSPECIFIED),
         };
         let xid = self.select_xid(entropy);
         self.emit_selected(Kind::Decline(address, server), xid);
@@ -2498,7 +2512,9 @@ impl<B: AsRef<[u8]> + Clone, M: Memory<B>> Client<B, M> {
         self.restart(entropy, 0);
         match saved {
             Some(l) => {
-                if times_ok(l.t1, l.t2, l.expires) & host_address(l.server) & !self.reboot_rejected
+                if times_ok(l.t1, l.t2, l.expires)
+                    & host_address(l.server.to_bits())
+                    & !self.reboot_rejected
                 {
                     self.phase = Phase::InitReboot;
                     self.remembered = Some(l);
@@ -2510,7 +2526,7 @@ impl<B: AsRef<[u8]> + Clone, M: Memory<B>> Client<B, M> {
     }
 
     /// `startInform`.
-    fn start_inform<E: Entropy>(&mut self, entropy: &E, address: u32) {
+    fn start_inform<E: Entropy>(&mut self, entropy: &E, address: Ipv4Addr) {
         self.phase = Phase::Informing;
         self.inform_address = Some(address);
         self.started_at = self.now;
@@ -2659,14 +2675,14 @@ impl<B: AsRef<[u8]> + Clone, M: Memory<B>> Client<B, M> {
     fn checked_address<E: Entropy>(
         &mut self,
         entropy: &E,
-        address: u32,
+        address: Ipv4Addr,
         result: ProbeResult,
     ) -> Answer {
         if !self.within() {
             return Answer::Refused;
         }
         let checking = match &self.candidate {
-            Some(l) => l.configuration.address == address,
+            Some(l) => l.configuration.address.to_bits() == address.to_bits(),
             None => false,
         };
         if !checking {
@@ -2736,7 +2752,7 @@ impl<B: AsRef<[u8]> + Clone, M: Memory<B>> Client<B, M> {
             }
             Command::Inform(address) => match self.phase {
                 Phase::Stopped => {
-                    if !host_address(address) {
+                    if !host_address(address.to_bits()) {
                         return Answer::Refused;
                     }
                     self.start_inform(entropy, address);
@@ -3027,9 +3043,14 @@ fn write_client_id(
 }
 
 /// Writes an address option (50 or 54) when there is an address.
-fn write_address(w: &mut dhcp::Writer, code: u8, address: Option<u32>, out: &mut [u8]) -> bool {
+fn write_address(
+    w: &mut dhcp::Writer,
+    code: u8,
+    address: Option<Ipv4Addr>,
+    out: &mut [u8],
+) -> bool {
     match address {
-        Some(a) => put(w, code, &u32_bytes(a), out),
+        Some(a) => put(w, code, &a.octets(), out),
         None => true,
     }
 }
@@ -3140,7 +3161,7 @@ impl Send {
                 xid: self.xid,
                 secs: self.secs,
                 flags: if self.broadcast { 0x8000 } else { 0 },
-                ciaddr: self.ciaddr,
+                ciaddr: self.ciaddr.to_bits(),
                 yiaddr: 0,
                 siaddr: 0,
                 giaddr: 0,

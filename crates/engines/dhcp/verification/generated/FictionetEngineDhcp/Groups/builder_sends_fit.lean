@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_MIN_MESSAGE
-public import FictionetEngineDhcp.Groups.Duration
+public import FictionetEngineDhcp.Groups.LeaseTime
 public import FictionetEngineDhcp.Groups.builder_Table
 public import FictionetEngineDhcp.Groups.setup_Settings_hardware_octets
 public import FictionetEngineDhcp.Groups.MAX_SEND

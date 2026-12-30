@@ -18,9 +18,9 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::server::reply::BROADCAST]
-    Source: 'crates/engines/dhcp/src/server/reply.rs' -/
+/-- [fictionet_engine_dhcp::builder::LEASE_MOST_S]
+    Source: 'crates/engines/dhcp/src/builder.rs' -/
 @[global_simps, irreducible]
-def server.reply.BROADCAST : Std.U32 := 4294967295#u32
+def builder.LEASE_MOST_S : Result Std.U32 := core.num.U32.MAX - 1#u32
 
 end fictionet_engine_dhcp

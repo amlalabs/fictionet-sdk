@@ -57,7 +57,7 @@ def Client.start
     match o with
     | none =>
       do
-      let i ←
+      let ia ←
         Client.known_or_broadcast coreconvertAsRefBSliceU8Inst
           corecloneCloneInst MemoryInst
           {
@@ -73,7 +73,7 @@ def Client.start
             with
             phase := Phase.Selecting,
             discover_secs := 0#u16,
-            discover_destination := i,
+            discover_destination := ia,
             remembered := none
         } Kind.Discover
     | some address =>

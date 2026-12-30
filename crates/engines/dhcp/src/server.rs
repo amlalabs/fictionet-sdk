@@ -42,6 +42,8 @@
 //! whole seconds on the same clock (RFC 2131 section 3.3: "times are to be
 //! represented in units of seconds").
 
+use core::net::Ipv4Addr;
+
 use fictionet_proto_dhcp::dhcp;
 
 use crate::{Duration, LIMIT};
@@ -172,7 +174,7 @@ pub struct Binding {
     pub key: Key,
     /// The hardware address of the message that made the binding.
     pub hardware: Hardware,
-    pub address: u32,
+    pub address: Ipv4Addr,
     /// The second the lease ends, on the server's clock; `None` for an
     /// infinite lease.
     pub expires_s: Option<u64>,
@@ -186,7 +188,7 @@ impl Binding {
         pool: 0,
         key: Key::EMPTY,
         hardware: Hardware::EMPTY,
-        address: 0,
+        address: Ipv4Addr::UNSPECIFIED,
         expires_s: None,
         state: LeaseState::Released,
         params: Params::EMPTY,
@@ -204,7 +206,7 @@ pub struct Offer {
     pub key: Key,
     /// The hardware address of the DHCPDISCOVER.
     pub hardware: Hardware,
-    pub address: u32,
+    pub address: Ipv4Addr,
     /// The 'xid' of the DHCPDISCOVER, which the DHCPOFFER carries (RFC
     /// 2131 Table 3). A retransmission can have a different identifier.
     pub xid: u32,
@@ -222,7 +224,7 @@ impl Offer {
         pool: 0,
         key: Key::EMPTY,
         hardware: Hardware::EMPTY,
-        address: 0,
+        address: Ipv4Addr::UNSPECIFIED,
         xid: 0,
         lease: Duration::Infinity,
         params: Params::EMPTY,
@@ -234,7 +236,7 @@ impl Offer {
 /// seconds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Declined {
-    pub address: u32,
+    pub address: Ipv4Addr,
     pub at_s: u64,
 }
 
@@ -341,8 +343,8 @@ pub struct Restored {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Dest {
     /// The IP source: the server's own address on the client's subnet.
-    pub source: u32,
-    pub destination: u32,
+    pub source: Ipv4Addr,
+    pub destination: Ipv4Addr,
     pub port: u16,
     pub link: Link,
 }
@@ -383,10 +385,10 @@ pub enum Outcome {
     /// `address` is marked not available (RFC 2131 section 4.3.3: the
     /// server "SHOULD notify the local system administrator"). Write the
     /// bindings and declined rows to the store.
-    Declined { address: u32 },
+    Declined { address: Ipv4Addr },
     /// The client gave back `address` (RFC 2131 section 4.3.4). Write the
     /// bindings to the store.
-    Released { address: u32 },
+    Released { address: Ipv4Addr },
 }
 
 /// The server. Hot fields first.
@@ -549,7 +551,7 @@ impl<'c, M: Memory> Server<'c, M> {
     /// For options configurable by vendor class, the request must
     /// independently select the returned value. The expired offer can
     /// no longer tell us whether the client saw the old class values.
-    pub fn receive(&mut self, payload: &[u8], interface: u32, out: &mut [u8]) -> Outcome {
+    pub fn receive(&mut self, payload: &[u8], interface: Ipv4Addr, out: &mut [u8]) -> Outcome {
         if out.len() < REPLY_BYTES_MAX {
             return Outcome::Refused;
         }
@@ -559,10 +561,10 @@ impl<'c, M: Memory> Server<'c, M> {
         };
         let kind = request.kind;
         match kind {
-            dhcp::MessageType::Discover => self.discover(&request, interface, out),
-            dhcp::MessageType::Request => self.request(&request, interface, out),
-            dhcp::MessageType::Decline => self.decline(&request, interface),
-            dhcp::MessageType::Release => self.release(&request, interface),
+            dhcp::MessageType::Discover => self.discover(&request, interface.to_bits(), out),
+            dhcp::MessageType::Request => self.request(&request, interface.to_bits(), out),
+            dhcp::MessageType::Decline => self.decline(&request, interface.to_bits()),
+            dhcp::MessageType::Release => self.release(&request, interface.to_bits()),
             dhcp::MessageType::Inform => self.inform(&request, out),
             _ => Outcome::Silent,
         }

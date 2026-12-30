@@ -11,6 +11,8 @@
 //! silent otherwise (section 4.2: servers "are not required to respond to
 //! every DHCPDISCOVER and DHCPREQUEST message they receive").
 
+use core::net::Ipv4Addr;
+
 use fictionet_proto_dhcp::dhcp;
 
 use super::config::{Authority, Config, LeaseRequests, Pool, on_pool, pool_of};
@@ -721,7 +723,7 @@ impl<M: Memory> Server<'_, M> {
         let held = match row {
             Some(j) => {
                 let b = self.row(j);
-                active(&b, self.now_s()) & (b.address == a)
+                active(&b, self.now_s()) & (b.address.to_bits() == a)
             }
             None => false,
         };
@@ -760,12 +762,13 @@ impl<M: Memory> Server<'_, M> {
         let p = self.config.pools[pool];
         if let Some(j) = row {
             let b = self.row(j);
+            let a = b.address.to_bits();
             if active(&b, self.now_s()) {
-                if on_pool(&p, b.address) & self.may_give(pool, key, b.address) {
-                    return Some(b.address);
+                if on_pool(&p, a) & self.may_give(pool, key, a) {
+                    return Some(a);
                 }
-            } else if in_range(&p, b.address) & self.available(pool, key, b.address) {
-                return Some(b.address);
+            } else if in_range(&p, a) & self.available(pool, key, a) {
+                return Some(a);
             }
         }
         if let Some(a) = asked {
@@ -855,7 +858,7 @@ impl<M: Memory> Server<'_, M> {
             pool,
             key,
             hardware,
-            address,
+            address: Ipv4Addr::from_bits(address),
             xid: request.header.xid,
             lease,
             params: given,
@@ -877,7 +880,7 @@ impl<M: Memory> Server<'_, M> {
             Some(n) => {
                 self.offers_len = n;
                 if self.now_ms < offer.held_until_ms {
-                    self.mark(offer.address, Mark::Held);
+                    self.mark(offer.address.to_bits(), Mark::Held);
                 }
                 true
             }

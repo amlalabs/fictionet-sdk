@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_MAX_MESSAGE
 public import FictionetEngineDhcp.Groups.builder_Layout
-public import FictionetEngineDhcp.Groups.Duration
+public import FictionetEngineDhcp.Groups.LeaseTime
 public import FictionetEngineDhcp.Groups.setup_Settings_octets
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

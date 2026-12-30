@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.queue_Ring_push
-public import FictionetEngineDhcp.Groups.SendType
+public import FictionetEngineDhcp.Groups.Duration
 public import FictionetEngineDhcp.Groups.Offer
 public import FictionetEngineDhcp.Groups.Lease
 public section

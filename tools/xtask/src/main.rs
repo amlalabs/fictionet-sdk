@@ -878,6 +878,8 @@ fn used_files(
 /// `engine-dhcp` and `engine-dns` leave out the settings that take a
 /// `core::time::Duration`: Aeneas has no form for its count of nanoseconds. The
 /// builder keeps the span in a form of its own, and `build_in` goes on from there.
+/// `LeaseTime` of `engine-dhcp` holds one too, and is translated with a model of
+/// it (`MODELED`).
 fn left_out(name: &str) -> Vec<String> {
     let krate = identifier(name);
     let mut items = vec![
@@ -1061,9 +1063,9 @@ fn charon_command(run: &Run<'_>, output: &Path, translation: &Translation, llbc:
             extract.args(["--exclude", &item]);
         }
     }
-    // An address is made from one of `core::net`, and net's calls and the
-    // DNS server's records take those.
-    if name == "core" || name == "net" || name == "engine-dns" {
+    // An address is made from one of `core::net`, and net's calls, the DHCP
+    // engine's and the DNS server's records take those.
+    if ["core", "net", "engine-dhcp", "engine-dns"].contains(&name.as_str()) {
         extract.args(["--include", "core::net::ip_addr"]);
     }
     // SSH clones optional state when taking a snapshot. Read Option's
@@ -1109,7 +1111,7 @@ const TRANSLATED_AS_CORE: [&str; 6] = [
 /// The items a translation takes from a model written by hand, since Aeneas
 /// does not take their code: the crate, the item, and the Lean module with
 /// the model, in the crate's `verification` folder.
-const MODELED: [(&str, &str, &str); 16] = [
+const MODELED: [(&str, &str, &str); 20] = [
     ("block", "room.Room", "BlockModels.Room"),
     ("block", "room.Room.new", "BlockModels.Room"),
     ("block", "room.Room.places", "BlockModels.Room"),
@@ -1137,6 +1139,22 @@ const MODELED: [(&str, &str, &str); 16] = [
         "engine-dhcp",
         "core.option.Option.Insts.CoreCloneClone.clone",
         "DhcpModels.OptionClone",
+    ),
+    ("engine-dhcp", "core.time.Duration", "DhcpModels.Duration"),
+    (
+        "engine-dhcp",
+        "core.time.Duration.ZERO",
+        "DhcpModels.Duration",
+    ),
+    (
+        "engine-dhcp",
+        "core.time.Duration.as_secs",
+        "DhcpModels.Duration",
+    ),
+    (
+        "engine-dhcp",
+        "core.time.Duration.Insts.CoreCmpPartialEqDuration.eq",
+        "DhcpModels.Duration",
     ),
 ];
 
