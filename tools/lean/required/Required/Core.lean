@@ -1,6 +1,7 @@
 import RestsOnFoundations
 import Entropy
 import Queue
+import ReceiveBufferProofs.AllPositions
 import Timers
 
 /-! The release theorems of the library `core`: each rests on Lean's
@@ -15,4 +16,6 @@ foundations alone (`RestsOnFoundations`). -/
   QueueProofs.front_mut_spec
   QueueProofs.discard_spec
   QueueProofs.move_to_back_spec
+  ReceiveBufferProofs.obligations
+  ReceiveBufferProofs.all_positions
   TimersProofs.timers_refines
