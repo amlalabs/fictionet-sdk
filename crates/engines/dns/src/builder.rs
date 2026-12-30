@@ -39,8 +39,12 @@ pub struct Limits {
     /// it waited for a draw or for a place for its connection, or the clock
     /// came late.
     pub work: usize,
-    /// The TCP connections, open and being opened. At the limit a lookup waits
-    /// for a place.
+    /// The TCP connections, open and being opened. At the limit a lookup that
+    /// needs a new one takes the place of an open one that is not in use: each
+    /// query on it has had its whole [`Builder::tcp_wait`], and no lookup can
+    /// ask its server next. Of several, the resolver closes the first in
+    /// [`Arenas::connections`], not the one that is idle longest. While all are
+    /// in use, the lookup waits for a place.
     pub connections: usize,
 }
 
