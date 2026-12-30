@@ -35,15 +35,23 @@ theorem whole_decodes (short : query.val.length + 65600 ≤ Usize.max) (head : R
   subst same
   exact ⟨m, evs, decoded, qr, reads⟩
 
+/-- A whole query with one question asks for a name that the server has read. -/
+theorem question_asked (short : query.val.length + 65600 ≤ Usize.max) {op : U16} {opt : Option responder.read.Opt} {versionOk : Bool}
+    (whole : ReplyTo.Whole query flags Q op opt versionOk) (one : Q.qdcount = 1#u16) :
+    ∃ m evs q asked, Dns.decodeLenient (wireOf query.val) = .ok m ∧ m.header.qr = false ∧ DnsResponderBare.DecodedReadsAt query m Q evs ∧
+      m.question = [q] ∧ DnsResponderEcho.FirstAskedAt query Q q asked := by
+  obtain ⟨m, evs, decoded, qr, reads⟩ := whole_decodes short whole.head whole.whole
+  obtain ⟨q, isOne⟩ := List.length_eq_one_iff.mp (reads.qdcount_val.symm.trans (congrArg UScalar.val one))
+  obtain ⟨asked, first⟩ := DnsResponderEcho.first_asked query m decoded _ _ reads.kept reads.events q [] isOne
+  exact ⟨m, evs, q, asked, decoded, qr, reads, isOne, first⟩
+
 theorem question_taken (hlaw : DnsResponderArena.MemoryLawful MI) (good : DnsResponderStore.StoreGood MI config s)
     (short : query.val.length + 65600 ≤ Usize.max) {op : U16} {opt : Option responder.read.Opt} {versionOk : Bool}
     (whole : ReplyTo.Whole query flags Q op opt versionOk) (version : versionOk = true) {asked : responder.read.Asked} {r : responder.write.Reply}
     {any : responder.write.AnyAnswer} {st st1 : Slice U8} {back : Slice U8 → S} {len : Usize}
     (expanded : ReplyTo.Expanded MI s on query Q asked r any st back st1 (some len)) :
     ∃ m q, QuestionTaken MI config s query m q Q asked (back st1) len st1 := by
-  obtain ⟨m, _, decoded, qr, reads⟩ := whole_decodes short whole.head whole.whole
-  obtain ⟨q, one⟩ := List.length_eq_one_iff.mp (reads.qdcount_val.symm.trans (congrArg UScalar.val expanded.one))
-  obtain ⟨_, first⟩ := DnsResponderEcho.first_asked query m decoded _ _ reads.kept reads.events q [] one
+  obtain ⟨m, _, q, _, decoded, qr, reads, one, first⟩ := question_asked short whole expanded.one
   have same := first.first_eq
   rw [expanded.first, Option.some.injEq] at same
   subst same

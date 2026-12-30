@@ -2,6 +2,7 @@ import DnsEngine.Lemmas.Responder.Finish.Always
 import DnsEngine.Lemmas.Responder.Writes.Ends
 import DnsEngine.Top.Loaded.AnswerReturns
 import DnsEngine.Top.Loaded.EngineReturns
+import DnsEngine.Top.Loaded.Replies
 import DnsEngine.Top.Loaded.Truncated
 
 /-! # The server that runs truncates its own answers
@@ -48,10 +49,12 @@ theorem cutShort_chosen {s : responder.Server M Z R B O S X} {Q : responder.read
 /-- For every query, `answer_truncated` gives the reply of `answer` without the records. -/
 theorem engine_truncates (hlaw : DnsResponderArena.MemoryLawful MI) : TruncatesWhatItAnswers (engine MI) := by
   intro s reached query large out ask isQuery isLarge enough isOut
+  by_cases asks : IsQuery (wireOf query.val)
+  swap
+  · exact ⟨_, _, _, _, _, _, not_query_dropped asks, not_query_dropped asks, .dropped⟩
   obtain ⟨config, good⟩ := reached_good hlaw reached
   obtain ⟨_, _, _, answer⟩ := answer_returns hlaw good .Udp ask isQuery.short isLarge.short
-  cases reply_ends hlaw (DnsResponderLookupMeets.doneContent MI hlaw) good isQuery.short answer with
-  | dropped run => exact ⟨_, _, _, _, _, _, run, run, .dropped⟩
+  cases reply_ends hlaw (DnsResponderLookupMeets.doneContent MI hlaw) good isQuery.short asks answer with
   | missing run => exact ⟨_, _, _, _, _, _, run, run, .missing _⟩
   | @replies s Q rp _ _ _ _ _ sends =>
     have is := sends.sendable

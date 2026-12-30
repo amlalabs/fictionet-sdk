@@ -50,30 +50,29 @@ theorem names_octet_two (query : Slice U8) :
   · simp [h]
   · simp [h]
 
+/-- `Server::answer` drops the octets that have no whole header or have QR set. -/
+theorem shortB_iff {query : Slice U8} {flags : U8} (octet : responder.names.octet query 2#usize = ok flags) :
+    DnsEffect.Responder.Resolve.shortB query flags = true ↔ ¬ (12 ≤ (wireOf query.val).length ∧ Dns.octet (wireOf query.val) 2 < 128) := by
+  rw [names_octet_two, ok.injEq] at octet
+  subst octet
+  rw [octet_two, DnsEffect.Responder.Resolve.shortB, wireOf, List.length_map]
+  split <;> simp only [Bool.or_eq_true, decide_eq_true_eq] <;> scalar_tac
+
 /-- A query of a header's octets with QR clear, read as `Q`, passes the
 header test of `Server::answer`. -/
 theorem head_of_read (query : Slice U8) (Q : responder.read.Query) (hlen : 12 ≤ query.val.length)
     (hqr : Dns.octet (wireOf query.val) 2 < 128) (hread : responder.read.read query = ok Q) :
     DnsEffect.Responder.Resolve.ReplyTo.Head query
-      (if h : 2 < query.val.length then query.val[2]'h else 0#u8) Q := by
-  have h2 : 2 < query.val.length := by omega
-  have hbyte : (query.val[2]'h2).val < 128 := by simpa [octet_two, h2] using hqr
-  have hs : ¬ Slice.len query < 12#usize := by scalar_tac
-  refine { octet := names_octet_two query, kept := ?_, read := hread }
-  simp [DnsEffect.Responder.Resolve.shortB, h2, hs, Nat.not_le.mpr hbyte]
+      (if h : 2 < query.val.length then query.val[2]'h else 0#u8) Q where
+  octet := names_octet_two query
+  kept := Bool.eq_false_iff.mpr fun short => (shortB_iff (names_octet_two query)).mp short ⟨by simpa [wireOf] using hlen, hqr⟩
+  read := hread
 
 /-- Octets that pass the header test of `Server::answer` are a header's, with QR clear. -/
 theorem query_of_head {query : Slice U8} {flags : U8} {Q : responder.read.Query}
     (head : DnsEffect.Responder.Resolve.ReplyTo.Head query flags Q) :
-    12 ≤ (wireOf query.val).length ∧ Dns.octet (wireOf query.val) 2 < 128 := by
-  have isOctet := head.octet
-  rw [names_octet_two, ok.injEq] at isOctet
-  have kept := head.kept
-  simp only [DnsEffect.Responder.Resolve.shortB, Bool.or_eq_false_iff, decide_eq_false_iff_not] at kept
-  have long : 12 ≤ query.val.length := by have := kept.1; scalar_tac
-  have two : 2 < query.val.length := by omega
-  rw [← isOctet, dite_eq_left two] at kept
-  exact ⟨by simpa [wireOf] using long, by rw [octet_two, dite_eq_left two]; have := kept.2; scalar_tac⟩
+    12 ≤ (wireOf query.val).length ∧ Dns.octet (wireOf query.val) 2 < 128 :=
+  not_not.mp (mt (shortB_iff head.octet).mpr (Bool.eq_false_iff.mp head.kept))
 
 /-- The OPT a `Version` names is the query's own, so setting it keeps the query. -/
 theorem with_opt_of_version {Q : responder.read.Query} {o : Option responder.read.Opt} {vok : Bool}
@@ -142,18 +141,8 @@ theorem answer_short_or_response (MI : responder.Memory M Z R B O S X)
           sessionUnavailable := false } := by
   have hlenw : (wireOf query.val).length = query.val.length := by simp [wireOf]
   constructor
-  · refine (DnsEffect.Responder.Resolve.reply_to_effect MI self on .AsNeeded query out ask _).mpr
-      (.dropped (names_octet_two query) ?_)
-    · simp only [DnsEffect.Responder.Resolve.shortB, Bool.or_eq_true, decide_eq_true_eq]
-      rw [octet_two] at h
-      rcases h with h | h
-      · left; scalar_tac
-      · right
-        by_cases h2 : 2 < query.val.length
-        · simp only [h2, ↓reduceDIte] at h ⊢
-          simp only [ge_iff_le, UScalar.le_equiv]
-          exact h
-        · simp only [h2, ↓reduceDIte] at h; omega
+  · exact (DnsEffect.Responder.Resolve.reply_to_effect MI self on .AsNeeded query out ask _).mpr
+      (.dropped (names_octet_two query) ((shortB_iff (names_octet_two query)).mpr (by omega)))
   · intro p t src dst
     have hno : ∀ q, Dns.decodeWith p.opq (wireOf query.val) = .ok q → q.header.qr = false → False := by
       intro q hq hqr

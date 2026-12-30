@@ -5,8 +5,8 @@ import DnsEngine.Lemmas.Responder.Writes.Taken
 
 /-! # How answering a query ends
 
-`reply_to` drops a query, reports a missing name, or sends one reply. Which of them it does, and which reply it sends, does not depend on the
-buffer, nor on whether the reply is to be truncated (`reply_ends`). -/
+For a query, `reply_to` reports a missing name or sends one reply. Which of the two it does, and which reply it sends, does not depend on the
+buffer, nor on whether the reply is to be truncated (`reply_ends`). It drops every message that is no query (`not_query_dropped`). -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun DnsResponderStore DnsResponderFinish DnsResponderEchoed DnsResponderLookupDone DnsEffect.Responder.Resolve
@@ -24,14 +24,12 @@ variable {M Z R B O S X : Type} {MI : responder.Memory M Z R B O S X} {config : 
 /-- How `call` ends, whatever the buffer is and whether the reply is to be truncated or not. -/
 inductive Ends (MI : responder.Memory M Z R B O S X) (on : responder.Transport)
     (call : responder.Truncate → Slice U8 → Result (responder.Outcome × responder.Server M Z R B O S X × Slice U8)) : Prop
-  | dropped {s'} (run : ∀ {truncate out}, call truncate out = ok (.Dropped, s', out)) : Ends MI on call
   | missing {s' unheld} (run : ∀ {truncate out}, call truncate out = ok (.Missing unheld, s', out)) : Ends MI on call
   | replies {s1 Q rp qs an ns glue extra} (sends : Sends MI on call s1 Q rp qs an ns glue extra) : Ends MI on call
 
 theorem Ends.imp {call call' : responder.Truncate → Slice U8 → Result (responder.Outcome × responder.Server M Z R B O S X × Slice U8)}
     (ends : Ends MI on call) (step : ∀ {truncate out res}, call truncate out = ok res → call' truncate out = ok res) : Ends MI on call' :=
   match ends with
-  | .dropped run => .dropped (step run)
   | .missing run => .missing (step run)
   | .replies sends => .replies ⟨sends.sendable, fun finish => step (sends.run finish)⟩
 
@@ -91,10 +89,15 @@ theorem standard_ends (hlaw : DnsResponderArena.MemoryLawful MI) (content : Done
       exact .replies ⟨sendable_of_built hlaw built after.question (fun x isView => by rw [view, ok.injEq] at isView; exact isView ▸ room)
         after.stage_max after.rows_pos rcode is.referral is.fits is.send is.rules, fun finish => sends _ finish⟩
 
+theorem not_query_dropped (not : ¬ (12 ≤ (wireOf query.val).length ∧ Dns.octet (wireOf query.val) 2 < 128)) {truncate : responder.Truncate}
+    {out : Slice U8} : responder.resolve.Server.reply_to MI s on truncate query out ask = ok (.Dropped, s, out) :=
+  (reply_to_effect ..).mpr (.dropped (DnsResponderAnswer.names_octet_two query)
+    ((DnsResponderAnswer.shortB_iff (DnsResponderAnswer.names_octet_two query)).mpr not))
+
 /-- The calls `answer` and `answer_truncated` end alike. -/
 theorem reply_ends (hlaw : DnsResponderArena.MemoryLawful MI) (content : DoneContent MI) (good : StoreGood MI config s)
-    (short : query.val.length + 65600 ≤ Usize.max) {out : Slice U8} {res}
-    (run : responder.resolve.Server.reply_to MI s on .AsNeeded query out ask = ok res) :
+    (short : query.val.length + 65600 ≤ Usize.max) (isQuery : 12 ≤ (wireOf query.val).length ∧ Dns.octet (wireOf query.val) 2 < 128)
+    {out : Slice U8} {res} (run : responder.resolve.Server.reply_to MI s on .AsNeeded query out ask = ok res) :
     Ends MI on (fun truncate out => responder.resolve.Server.reply_to MI s on truncate query out ask) := by
   have again {truncate out res} := (reply_to_effect MI s on truncate query out ask res).mpr
   have badVers {opt : Bool} (some_ : opt = true) : responder.write.BADVERS.val = Dns.Rcode.badVers ∧ opt = true :=
@@ -107,9 +110,19 @@ theorem reply_ends (hlaw : DnsResponderArena.MemoryLawful MI) (content : DoneCon
     exact ⟨⟨n, fin16 asked.kind, fin16 asked.class⟩, sendable_echoed hlaw ((expanded_frame hlaw expanded.view expanded.expand).1.good good) view
       valid isLength atFront rfl rfl allowed⟩
   cases (reply_to_effect MI s on .AsNeeded query out ask res).mp run with
-  | dropped octet short => exact .dropped (again (.dropped octet short))
-  | noQuestion whole one none_ => exact .dropped (again (.noQuestion whole one none_))
-  | unexpanded whole expanded => exact .dropped (again (.unexpanded whole expanded))
+  | dropped octet noQuery => exact ((DnsResponderAnswer.shortB_iff octet).mp noQuery isQuery).elim
+  | noQuestion whole one none_ =>
+    obtain ⟨_, _, _, _, -, -, -, -, first⟩ := question_asked short whole one
+    cases none_.symm.trans first.first_eq
+  | unexpanded whole expanded =>
+    obtain ⟨_, _, _, _, -, -, -, -, first⟩ := question_asked short whole expanded.one
+    obtain rfl := Option.some.inj (expanded.first.symm.trans first.first_eq)
+    obtain ⟨_, view, long, few⟩ := (DnsResponderUndecoded.store_ready MI config s good).stage
+    obtain ⟨_, _, lawful⟩ := hlaw.stage s.arenas.stage
+    obtain rfl := DnsEffect.Lib.ok_inj (view.symm.trans lawful.as_ref)
+    obtain ⟨rfl, -⟩ := Prod.mk.inj (DnsEffect.Lib.ok_inj (expanded.view.symm.trans lawful.as_mut))
+    obtain ⟨_, _, expand, -⟩ := DnsResponderLookup.asked_staged first long few short
+    simpa using expanded.expand.symm.trans expand
   | unsupported head opcode notQuery unsupported =>
     cases (unsupported_effect MI s _ on .AsNeeded out _).mp unsupported with
     | @mk _ versionOk _ _ version empty =>
