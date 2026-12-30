@@ -718,7 +718,8 @@ input_file protoDhcpAcceptancePins where
     `DnsEncLogicSpec, `DnsEncLogic, `DnsEncWalkOctets, `DnsEncEmitEntries, `DnsEncRData,
     `DnsEncCheckRec, `DnsEncCheckLoop, `DnsEncCheck, `DnsEncEmitLoop, `DnsEncEmitCopy,
     `DnsEncEmitNext, `DnsEncEmitElsewhere, `DnsEncWrite, `DnsEncoder, `DnsEncRows, `DnsEncBackWalk, `DnsEncBackFormats,
-    `DnsEncBackDecode, `DnsEncBackPass, `DnsEncBackEmit, `DnsEncBackCursor, `DnsEncOne]
+    `DnsEncBackDecode, `DnsEncBackPass, `DnsEncBackEmit, `DnsEncBackCursor, `DnsEncOne,
+    `DnsEncReturnsName, `DnsEncReturnsData, `DnsEncReturnsEmitter, `DnsEncReturnsEmit]
   plugins := #[`@fictionet/lintPlugin]
 
 input_file protoDnsAcceptanceFieldsPins where
