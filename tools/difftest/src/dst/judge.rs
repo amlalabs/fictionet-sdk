@@ -2847,7 +2847,11 @@ impl UnaTimer {
 /// ACK of data the sender never sent (past SND.MAX and past every ACK
 /// before it) changes nothing (RFC 9293 3.10.7.4: such an ACK is dropped).
 /// Nor does a segment wholly before RCV.NXT (3.10.7.4 first check), or one
-/// with a `TSval` before `TS.Recent` (RFC 7323 5.3 R1): the sender drops it.
+/// with a `TSval` before `TS.Recent` (RFC 7323 5.3 R1), or one that starts
+/// past the furthest right edge the sender offered: the sender drops it. An
+/// empty segment at that edge is dropped by RFC 9293 and taken by Linux and
+/// Fictionet (rfc/tcp/DEVIATIONS.md). The wire does not show which the sender
+/// does, so a finding holds in both readings.
 /// RCV.NXT and `TS.Recent` are the ACK and the `TSecr` it last sent, each
 /// moved on by the segments that came since (for `TS.Recent` RFC 7323 4.3).
 ///
@@ -2863,8 +2867,24 @@ impl UnaTimer {
 /// early, i.e., less than one RTO after the previous transmission of that
 /// segment"), and no longer than that ([`UnaTimer::due`]). The text after it
 /// may go meanwhile.
-#[allow(clippy::too_many_lines, reason = "three findings of one walk")]
 fn refused_probe(
+    segs: &[Segment],
+    ports: (u16, u16),
+    sender: Direction,
+    item: &str,
+    written: &dyn Fn(u32) -> Option<i64>,
+) -> Vec<Finding> {
+    let [mut taken, dropped] =
+        [true, false].map(|at_edge| refused_probe_if(at_edge, segs, ports, sender, item, written));
+    taken.retain(|f| dropped.iter().any(|other| other.rule == f.rule));
+    taken
+}
+
+/// [`refused_probe`] in one reading: whether the sender takes an empty
+/// segment at the right edge.
+#[allow(clippy::too_many_lines, reason = "three findings of one walk")]
+fn refused_probe_if(
+    takes_edge: bool,
     segs: &[Segment],
     (sport, dport): (u16, u16),
     sender: Direction,
@@ -2892,6 +2912,10 @@ fn refused_probe(
     let mut rcv_nxt: Option<u32> = None;
     let mut ahead: Vec<(u32, u32)> = Vec::new();
     let mut ts_recent: Option<u32> = None;
+    // The furthest right edge the sender offered (RFC 7323 2.4), and the
+    // window scales in its SYN and in the peer's.
+    let mut edge: Option<u32> = None;
+    let (mut own_scale, mut peer_scale) = (None, None);
     let (mut unused, mut past) = (false, false);
     // SND.UNA of the last probe that came to the peer, and the peer's
     // segments under way, each with whether it refuses that probe.
@@ -2914,6 +2938,9 @@ fn refused_probe(
                 .iter()
                 .position(|(u, _)| same(u, t))
                 .is_some_and(|k| under_way.remove(k).1);
+            if t.has(flag::SYN) {
+                peer_scale = t.options.wscale;
+            }
             if !t.has(flag::ACK) || t.has(flag::SYN) || t.has(flag::RST) {
                 continue;
             }
@@ -2923,7 +2950,12 @@ fn refused_probe(
             let older = ts_recent
                 .zip(t.options.timestamps)
                 .is_some_and(|(recent, (val, _))| (val.wrapping_sub(recent) as i32) < 0);
-            if below || older {
+            let outside = rcv_nxt != Some(t.seq)
+                && edge.is_some_and(|e| match t.seq.wrapping_sub(e) as i32 {
+                    0 => !(takes_edge && t.is_empty()),
+                    past => past > 0,
+                });
+            if below || older || outside {
                 continue;
             }
             if last_ack.is_some_and(|n| (t.seq.wrapping_sub(n) as i32) <= 0) {
@@ -2987,8 +3019,16 @@ fn refused_probe(
             if snd_max.is_none_or(|m| (end.wrapping_sub(m) as i32) > 0) {
                 snd_max = Some(end);
             }
+            if t.has(flag::SYN) {
+                own_scale = t.options.wscale;
+            }
             if t.has(flag::SYN) || t.has(flag::RST) {
                 continue;
+            }
+            let shift = own_scale.filter(|_| peer_scale.is_some()).unwrap_or(0);
+            let offered = t.ack.wrapping_add(u32::from(t.window) << shift.min(14));
+            if edge.is_none_or(|e| (offered.wrapping_sub(e) as i32) > 0) {
+                edge = Some(offered);
             }
             last_ack = Some(t.ack);
             rcv_nxt = last_ack;
