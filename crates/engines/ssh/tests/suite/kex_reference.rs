@@ -105,6 +105,91 @@ fn local_rekey(e: &mut Engine, client: KexInit<Buf>) {
 // Strict KEX: russh src/tests.rs raw_no_crypto tests and
 // tests/test_rekey_strict_kex.rs; OpenSSH PROTOCOL section 1.10.
 
+fn generic_packets() -> [Msg<Buf, u64>; 2] {
+    [
+        Msg::Ignore { data: b(b"pad") },
+        Msg::Debug {
+            always: false,
+            text: b(b"hello"),
+            lang: b(b""),
+        },
+    ]
+}
+
+#[test]
+fn strict_offer_keeps_packet_zero_for_kexinit() {
+    let mut e = strict_server();
+    let results = generic_packets().map(|m| e.take_above(e.now, Command::SendGeneric(m)));
+    accepted(&mut e, Command::Rekey);
+    assert_eq!(sequences(&flush(&mut e)), [(number::KEXINIT, 0)]);
+    for result in results {
+        assert!(matches!(result, Err(TakeError::Refused)));
+    }
+}
+
+#[test]
+fn strict_exchange_keeps_generic_packets_out_until_our_newkeys() {
+    for (server, client) in [(STRICT_S, STRICT_C), (b"kex-strict-s", b"kex-strict-c")] {
+        let mut own = offer();
+        own.kex.push(b(server));
+        let mut peer = offer();
+        peer.kex.push(b(client));
+        let mut e = identified_offering(own);
+        accepted(&mut e, Command::Rekey);
+        assert_eq!(sequences(&flush(&mut e)), [(number::KEXINIT, 0)]);
+        let pending = generic_packets().map(|m| e.take_above(e.now, Command::SendGeneric(m)));
+        receive(&mut e, Msg::Kexinit(Box::new(peer)));
+        let agreed = generic_packets().map(|m| e.take_above(e.now, Command::SendGeneric(m)));
+        receive(&mut e, Msg::KexdhInit { e: power(2, 12345) });
+        assert_eq!(
+            sequences(&flush(&mut e)),
+            [(number::KEXDH_REPLY, 1), (number::NEWKEYS, 2)]
+        );
+        for result in pending.into_iter().chain(agreed) {
+            assert!(matches!(result, Err(TakeError::Refused)));
+        }
+        // The peer has not sent its NEWKEYS yet.
+        assert_eq!(next_send_sequence(&mut e), 0);
+        receive(&mut e, Msg::Newkeys);
+        accepted(&mut e, Command::Rekey);
+        assert_eq!(sequences(&flush(&mut e)), [(number::KEXINIT, 1)]);
+        assert_eq!(next_send_sequence(&mut e), 2);
+    }
+}
+
+#[test]
+fn strict_offer_keeps_automatic_replies_behind_kexinit() {
+    let mut e = strict_server();
+    process(
+        &mut e,
+        Msg::Unrecognized {
+            number: 19,
+            body: b(b""),
+        },
+    );
+    accepted(&mut e, Command::Rekey);
+    assert_eq!(sequences(&flush(&mut e)), [(number::KEXINIT, 0)]);
+    let out = exchange(&mut e, offer());
+    assert!(out.iter().any(|o| matches!(o, TransportOutput::Packet(p)
+        if matches!(p.message, Msg::Unimplemented { sequence: 0 }))));
+}
+
+#[test]
+fn generic_packets_are_allowed_when_strict_exchange_is_ruled_out() {
+    let mut e = identified();
+    assert_eq!(next_send_sequence(&mut e), 0);
+    let mut e = strict_server();
+    receive(&mut e, Msg::Kexinit(Box::new(offer())));
+    assert_eq!(sequences(&flush(&mut e)), [(number::KEXINIT, 0)]);
+    for m in generic_packets() {
+        accepted(&mut e, Command::SendGeneric(m));
+    }
+    assert_eq!(
+        sequences(&flush(&mut e)),
+        [(number::IGNORE, 1), (number::DEBUG, 2)]
+    );
+}
+
 /// Strict KEX section 3.2: with strict KEX on, the KEXINIT must be the first
 /// packet received, so an IGNORE injected before it (the Terrapin attack's
 /// first step, section 2.2) ends the connection once the KEXINIT shows both
