@@ -670,7 +670,7 @@ open Http1OverPipeAcceptance
     exact absurd ((hrun.2 [.declared 3] .complete [] rfl).1 rfl)
       (by simp [Http1Spec.LengthBodyEvent.received])
   )
-  (pin := 11755996625842445256)
+  (pin := 17135571902989984353)
 
 /-! ## Full HTTP/1.1 server and client engine runs against `Http1Connection`
 
