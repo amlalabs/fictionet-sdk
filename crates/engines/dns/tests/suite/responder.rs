@@ -1413,6 +1413,55 @@ fn any_over_udp_gets_one_rrset_and_over_tcp_every_rrset() {
     assert_eq!(kinds, vec![A, A, AAAA], "every RRset over TCP");
 }
 
+/// One RRset answers a QTYPE ANY query over UDP (RFC 8482 section 4.1). When
+/// the first has more records than a reply may carry, another one that fits
+/// is an answer, and the query is no server failure (RFC 1035 section 4.1.1).
+/// The address of a mail exchanger counts, since the reply needs it (RFC 1035
+/// section 3.3.9). A TYPE that only another name holds changes nothing. Only
+/// when no RRset fits does the server fail.
+#[test]
+fn any_over_udp_gets_an_rrset_that_has_room() {
+    let (origin, www) = (name("example."), "www.example.");
+    let exchanger = mx(10, www);
+    let (first, second) = ([192, 0, 2, 80], [192, 0, 2, 81]);
+    let text = (TXT, &b"\x04text"[..]);
+    let mail = "mail.example.";
+    for (owner, records, kinds) in [
+        (www, vec![(A, &first[..]), (A, &second), text], vec![TXT]),
+        (mail, vec![(MX, &exchanger[..]), text], vec![TXT]),
+        (www, vec![(A, &first[..]), (A, &second)], vec![]),
+    ] {
+        let mut s = Server::builder(Limits {
+            reply_records: 1,
+            ..LIMITS
+        })
+        .build()
+        .unwrap();
+        let z = s.add_zone(&zone(&origin, &origin, 60, 60)).expect("zone");
+        if owner == mail {
+            s.add_record(z, &rec(&name(www), A, 60, &first))
+                .expect("address");
+        }
+        // MG and PTR come before TXT, AAAA after it.
+        for (kind, data) in [
+            (8, &exchanger[2..]),
+            (12, &exchanger[2..]),
+            (AAAA, &[1; 16]),
+        ] {
+            s.add_record(z, &rec(&name("other.example."), kind, 60, data))
+                .expect("another name");
+        }
+        for (kind, data) in records {
+            s.add_record(z, &rec(&name(owner), kind, 60, data))
+                .expect("record");
+        }
+        let r = udp(&mut s, owner, 255);
+        let answered: Vec<u16> = r.answer.iter().map(|x| x.1).collect();
+        assert_eq!(answered, kinds);
+        assert_eq!(r.rcode(), if kinds.is_empty() { 2 } else { 0 });
+    }
+}
+
 fn v6(addr: [u8; 16], port: u16) -> Endpoint {
     Endpoint::new(Address::V6(addr), port)
 }
