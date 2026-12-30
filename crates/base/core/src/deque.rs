@@ -126,9 +126,9 @@ impl<T, const N: usize> Deque<T, N> {
         item
     }
 
-    /// Forgets every item. Slots keep their old values; nothing reads a
-    /// slot outside the held window.
-    pub const fn clear(&mut self) {
+    /// Drops every item, starting at the front.
+    pub fn clear(&mut self) {
+        while self.pop_front().is_some() {}
         self.head = 0;
         self.len = 0;
     }
