@@ -51,7 +51,7 @@ open fictionet_proto_tcp TcpSegmentCheck
     subst hr
     revert hv
     simp [TcpProtoSpec.Received, TcpProtoSpec.HasError, TcpProtoSpec.fixedHeaderLen])
-  (pin := 0)
+  (pin := 3480393964560493233)
 
 -- Prove the refutation for both readers against the same statement.
 #rfc_acceptance TcpSegmentRfc.decode_received_rfc
@@ -77,7 +77,7 @@ open fictionet_proto_tcp TcpSegmentCheck
       subst seg
       change some (1460 : Nat) = none at mss
       cases mss)
-  (pin := 10203213366756180763)
+  (pin := 3788898645807808931)
 
 #rfc_acceptance TcpSegmentRfc.encode_with_rfc
   (witness := ⟨v4, bare, sl [], sl [], [], by simp [sl, TcpProtoSpec.WireRoundTrip.optionBytes], by simp, trivial⟩)
