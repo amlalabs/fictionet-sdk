@@ -245,8 +245,9 @@ that a host acquiring its IPv4 address takes for the acquisition alone: a
 binding of its own acquires the host's address on a link that addresses its
 frames (`acquiring`), the frame came to this interface's own link address
 (`linkUnicast`), and the datagram is UDP, whole (no fragment), to a unicast
-destination (not this network, loopback, multicast, broadcast or Class E),
-from a valid source. RFC 2131 4.1 has the server send exactly that while the
+destination (not this network, loopback, multicast, broadcast or Class E, and
+not 169.254.255.255, "the broadcast address for the Link-Local prefix", RFC 3927
+2.6.2), from a valid source. RFC 2131 4.1 has the server send exactly that while the
 client holds no address. The host hands it to the acquiring binding alone,
 answers it with no ICMP error, and does not take the destination as one of
 its addresses (`Ipv4HostAccepts` is unchanged). -/
@@ -257,7 +258,7 @@ def Ipv4AcquiringTakes (cfg : Ipv4HostConfig) (acquiring linkUnicast : Bool)
   ¬ Ipv4DestinedForHost cfg true d.header.dst ∧
   ¬ v4IsThisNetwork d.header.dst ∧ ¬ v4IsLoopback d.header.dst ∧
   ¬ v4IsMulticast d.header.dst ∧ ¬ v4IsLimitedBroadcast d.header.dst ∧
-  ¬ v4IsClassE d.header.dst ∧
+  ¬ v4IsClassE d.header.dst ∧ d.header.dst ≠ 0xA9FEFFFF#32 ∧
   ¬ Ipv4SourceInvalid cfg true d.header.src
 
 /- RFC text (verbatim):

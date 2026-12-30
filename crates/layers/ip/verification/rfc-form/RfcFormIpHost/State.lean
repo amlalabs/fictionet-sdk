@@ -560,9 +560,10 @@ def reportKey6 (r : PathReport) : PathKey := ⟨true, [], r.destination, 0⟩
 
 /-- Whether an IPv4 address is a unicast one a path can lead to: not on
 "this network" (0/8), not loopback (127/8), not multicast or reserved
-(224/3) (RFC 1122 3.2.1.3). -/
+(224/3) (RFC 1122 3.2.1.3), and not 169.254.255.255, "the broadcast address for
+the Link-Local prefix" (RFC 3927 2.6.2). -/
 def unicast4 (d : BitVec 32) : Prop :=
-  d.toNat / 2 ^ 24 ≠ 0 ∧ d.toNat / 2 ^ 24 ≠ 127 ∧ d.toNat / 2 ^ 28 < 14
+  d.toNat / 2 ^ 24 ≠ 0 ∧ d.toNat / 2 ^ 24 ≠ 127 ∧ d.toNat / 2 ^ 28 < 14 ∧ d ≠ 0xA9FEFFFF#32
 
 instance (d : BitVec 32) : Decidable (unicast4 d) := by unfold unicast4; infer_instance
 
