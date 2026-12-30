@@ -3320,3 +3320,54 @@ fn both_sides_keep_idle_room_at_every_input_prefix() {
         }
     }
 }
+
+fn error_without_pulls<const P: usize, const U: usize, const W: usize>() {
+    let mut settings = config();
+    settings.idle_timeout = Some(30);
+    let bad = b"GET / HTTP/1.1\r\n\r\n";
+    for width in [1, bad.len()] {
+        for refusals in 0..=U - 6 {
+            let mut server = Box::new(
+                Http1::<Buf, Parts, HEAD, LINES, P, U, W, AppKnowledge, NoClock>::new(
+                    Time(0),
+                    settings,
+                    true,
+                    AppKnowledge,
+                    NoClock,
+                )
+                .unwrap(),
+            );
+            for _ in 0..refusals {
+                assert!(server.take_above(Time(0), Command::Finish).is_ok());
+            }
+            for bytes in bad.chunks(width) {
+                let data = StreamEvent::Data {
+                    span: Octets::new(Buf::of(bytes)),
+                };
+                assert!(server.take_below(Time(1), data).is_ok());
+            }
+            assert!(server.holds_down());
+            assert_eq!(server.wake(), Some(Time(31)));
+            assert!(server.step(Time(31)));
+            assert!(!server.live());
+            assert!(!server.overrun());
+            assert!(matches!(
+                server.give_below(),
+                Some(StreamCommand::Write { .. })
+            ));
+            for _ in 0..refusals {
+                assert!(server.give_above().is_some());
+            }
+            assert!(matches!(
+                server.give_above(),
+                Some(Event::RequestRejected { status: 400, .. })
+            ));
+        }
+    }
+}
+
+#[test]
+fn an_error_goes_out_without_pulling_events() {
+    error_without_pulls::<1, 6, 6>();
+    error_without_pulls::<PENDING, USER, WIRE>();
+}

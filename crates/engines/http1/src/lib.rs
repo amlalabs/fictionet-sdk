@@ -102,7 +102,10 @@ pub struct Config {
     /// Close after this long without transport activity, in clock ticks
     /// (RFC 9112 9.5; `idleTimeout`). A server pauses this deadline while
     /// it waits for the application to answer a complete request or to
-    /// finish a response and has no queued output. The peer gets as long
+    /// finish a response and has no queued output. With no queued output
+    /// it also pauses while an error response is owed. Once that request
+    /// is first and the writer is ready, the error goes out on the next
+    /// step without an application pull. The peer gets as long
     /// again to close its side.
     pub idle_timeout: Option<u64>,
     /// How long a client that asked to wait for 100 waits before the body
