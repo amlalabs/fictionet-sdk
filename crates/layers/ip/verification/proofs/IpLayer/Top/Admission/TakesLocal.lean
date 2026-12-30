@@ -64,27 +64,36 @@ private theorem on_prefix6_loop_eq (count : Usize) (address : U128) (table : Sli
       by_cases found : cidr.address &&& mask = address &&& mask <;>
         simp_all [onNet6, onNetwork6, lift]
 
+/-- `Host::routed_here4` answers whether `any_ip` takes in an address that is on none of the host's networks. -/
+private theorem IpAdmissionReads.routed_here4_run {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {view : IpAdmissionView}
+    (reads : IpAdmissionReads mem host view) (address : U32) :
+    Host.routed_here4 mem host address =
+      ok (!onNet4 view.addresses4 address && decide (address.val / 2 ^ 16 ≠ 43518) && view.takes4 address) := by
+  obtain ⟨table, read, fits, same⟩ := reads.addresses4
+  obtain ⟨near, net, nearIs⟩ := ok_of_spec (on_arrival_net_eq mem host table read fits address)
+  obtain ⟨top, shift, value⟩ := ok_of_spec (show address >>> 16#i32 ⦃ r => r.val = address.val / 2 ^ 16 ⦄ by
+    step as ⟨r, h, _⟩; rw [h, Nat.shiftRight_eq_div_pow])
+  have local_ : top = 43518#u32 ↔ address.val / 2 ^ 16 = 43518 := by
+    rw [← value]; exact ⟨fun e => by rw [e]; rfl, fun e => UScalar.eq_of_val_eq e⟩
+  rw [← same] at nearIs
+  unfold Host.routed_here4
+  simp only [bind_ok, net, shift, reads.takes4_run, nearIs, bne_iff_ne, ne_eq, local_]
+  cases onNet4 view.addresses4 address <;> simp
+  split <;> simp_all
+
 /-- `Host::takes_local` answers what the reading says. -/
 theorem IpAdmissionReads.takes_local_run {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {view : IpAdmissionView}
     (reads : IpAdmissionReads mem host view) (address : fictionet_core.addresses.Address) :
     Host.takes_local mem host address = ok (view.takesLocal address) := by
   unfold Host.takes_local IpAdmissionView.takesLocal
+  rw [← reads.config]
   cases address with
   | V4 octets =>
-    obtain ⟨table, read, fits, same⟩ := reads.addresses4
-    obtain ⟨near, net, nearIs⟩ := ok_of_spec
-      (on_arrival_net_eq mem host table read fits (core.num.U32.from_be_bytes octets))
-    obtain ⟨top, shift, value⟩ := ok_of_spec (show core.num.U32.from_be_bytes octets >>> 16#i32 ⦃ r =>
-      r.val = (core.num.U32.from_be_bytes octets).val / 2 ^ 16 ⦄ by
-        step as ⟨r, h, _⟩; rw [h, Nat.shiftRight_eq_div_pow])
-    have local_ : top = 43518#u32 ↔ (core.num.U32.from_be_bytes octets).val / 2 ^ 16 = 43518 := by
-      rw [← value]; exact ⟨fun e => by rw [e]; rfl, fun e => UScalar.eq_of_val_eq e⟩
-    rw [← same] at nearIs
-    simp only [lift, bind_ok, reads.holds4_run, net, shift, reads.takes4_run, nearIs, bne_iff_ne, ne_eq, local_]
-    cases view.holds4 (core.num.U32.from_be_bytes octets) <;>
-      cases onNet4 view.addresses4 (core.num.U32.from_be_bytes octets) <;> simp
-    split <;> simp_all
+    simp only [lift, bind_ok, reads.holds4_run, reads.routed_here4_run]
+    cases view.holds4 (core.num.U32.from_be_bytes octets) <;> cases any : view.config.any_ip <;>
+      simp [IpAdmissionView.takes4_off, any]
   | V6 octets =>
     obtain ⟨table, read, fits, same⟩ := reads.addresses6
     have net : Host.on_prefix6 mem host (core.num.U128.from_be_bytes octets) =
@@ -99,7 +108,8 @@ theorem IpAdmissionReads.takes_local_run {mem : memory.Memory M A4 A6 R4 R6 Sl R
       rw [← value]; exact ⟨fun e => by rw [e]; rfl, fun e => UScalar.eq_of_val_eq e⟩
     simp only [lift, bind_ok, reads.holds6_run, net, shift, reads.takes6_run, bne_iff_ne, ne_eq, local_]
     cases view.holds6 (core.num.U128.from_be_bytes octets) <;>
-      cases onNet6 view.addresses6.networks (core.num.U128.from_be_bytes octets) <;> simp
-    split <;> simp [*]
+      cases onNet6 view.addresses6.networks (core.num.U128.from_be_bytes octets) <;>
+      cases any : view.config.any_ip <;> simp [IpAdmissionView.takes6_off, any]
+    all_goals split <;> simp [*]
 
 end IpLayerTop

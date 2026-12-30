@@ -7,6 +7,7 @@ import FictionetLayerIpCounted.id4_Identifications_new
 import FictionetLayerIpCounted.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_header
 import FictionetLayerIpCounted.Host_decide_header
 import FictionetLayerIpCounted.Host_takes_local
+import FictionetLayerIpCounted.Host_routed_here4
 import FictionetLayerIpCounted.Host_header_local
 import FictionetLayerIpCounted.Host_wrap
 import FictionetLayerIpCounted.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_want
@@ -22,6 +23,7 @@ open Aeneas Aeneas.Std Result Counted
 
 counted_work fictionet_layer_ip.Counted.id4.Identifications.take
 counted_work fictionet_layer_ip.Counted.Host.header4
+counted_work fictionet_layer_ip.Counted.Host.routed_here4
 counted_work fictionet_layer_ip.Counted.Host.takes_local
 counted_work fictionet_layer_ip.Counted.Host.header_any_ip4
 namespace fictionet_layer_ip.Counted

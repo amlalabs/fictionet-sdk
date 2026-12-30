@@ -66,6 +66,7 @@ public import FictionetLayerIpCounted.Host_room_for_answer
 public import FictionetLayerIpCounted.Host_route4_at
 public import FictionetLayerIpCounted.Host_route6_for
 public import FictionetLayerIpCounted.Host_route_end
+public import FictionetLayerIpCounted.Host_routed_here4
 public import FictionetLayerIpCounted.Host_routes4_by
 public import FictionetLayerIpCounted.Host_send_df4
 public import FictionetLayerIpCounted.Host_sends_from4

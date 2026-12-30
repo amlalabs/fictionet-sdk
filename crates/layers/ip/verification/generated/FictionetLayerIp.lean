@@ -305,6 +305,7 @@ public import FictionetLayerIp.Groups.Host_send_df4
 public import FictionetLayerIp.Groups.header_to
 public import FictionetLayerIp.Groups.Host_header4
 public import FictionetLayerIp.Groups.Host_header_any_ip4
+public import FictionetLayerIp.Groups.Host_routed_here4
 public import FictionetLayerIp.Groups.Host_on_prefix6_loop
 public import FictionetLayerIp.Groups.Host_takes_local
 public import FictionetLayerIp.Groups.Host_decide_header

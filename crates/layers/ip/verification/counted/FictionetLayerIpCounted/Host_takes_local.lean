@@ -5,8 +5,7 @@ import all FictionetLayerIp.Groups.Host_takes_local
 public import FictionetLayerIpCounted.Host_holds4_loop
 public import FictionetLayerIpCounted.Host_holds6_loop
 public import FictionetLayerIpCounted.Host_on_prefix6_loop
-public import FictionetLayerIpCounted.v4_Host_any_ip_ours4
-public import FictionetLayerIpCounted.v4_on_arrival_net_loop
+public import FictionetLayerIpCounted.Host_routed_here4
 public import FictionetLayerIpCounted.v6_Host_any_ip_ours6
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -43,27 +42,25 @@ def Host.takes_local
     if b
     then _root_.Counted.C.pure true
     else
-      let b1 ← v4.on_arrival_net memoryMemoryInst self dst
-      if b1
-      then _root_.Counted.C.pure false
-      else
-        let i ← _root_.Counted.lift (dst >>> 16#i32)
-        if i != 43518#u32
-        then v4.Host.any_ip_ours4 memoryMemoryInst self dst
-        else _root_.Counted.C.pure false
+      if self.config.any_ip
+      then Host.routed_here4 memoryMemoryInst self dst
+      else _root_.Counted.C.pure false
   | fictionet_core.addresses.Address.V6 o =>
     let dst ← _root_.Counted.lift (lift (core.num.U128.from_be_bytes o))
     let b ← Host.holds6 memoryMemoryInst self dst
     if b
     then _root_.Counted.C.pure true
     else
-      let i ← _root_.Counted.lift (dst >>> 118#i32)
-      if i != 1018#u128
+      if self.config.any_ip
       then
-        let b1 ← Host.on_prefix6 memoryMemoryInst self dst
-        if b1
-        then _root_.Counted.C.pure false
-        else v6.Host.any_ip_ours6 memoryMemoryInst self dst
+        let i ← _root_.Counted.lift (dst >>> 118#i32)
+        if i != 1018#u128
+        then
+          let b1 ← Host.on_prefix6 memoryMemoryInst self dst
+          if b1
+          then _root_.Counted.C.pure false
+          else v6.Host.any_ip_ours6 memoryMemoryInst self dst
+        else _root_.Counted.C.pure false
       else _root_.Counted.C.pure false
 
 theorem Host.takes_local.up
@@ -81,8 +78,7 @@ theorem Host.takes_local.up
   (address : fictionet_core.addresses.Address)  :
     Up (fictionet_layer_ip.Host.takes_local memoryMemoryInst self address) (Host.takes_local memoryMemoryInst self address) := by
   have := @fictionet_layer_ip.Counted.Host.holds4.up
-  have := @fictionet_layer_ip.Counted.v4.on_arrival_net.up
-  have := @fictionet_layer_ip.Counted.v4.Host.any_ip_ours4.up
+  have := @fictionet_layer_ip.Counted.Host.routed_here4.up
   have := @fictionet_layer_ip.Counted.Host.holds6.up
   have := @fictionet_layer_ip.Counted.Host.on_prefix6.up
   have := @fictionet_layer_ip.Counted.v6.Host.any_ip_ours6.up
@@ -104,8 +100,7 @@ theorem Host.takes_local.down
   (address : fictionet_core.addresses.Address)  :
     Down (fictionet_layer_ip.Host.takes_local memoryMemoryInst self address) (Host.takes_local memoryMemoryInst self address) := by
   have := @fictionet_layer_ip.Counted.Host.holds4.down
-  have := @fictionet_layer_ip.Counted.v4.on_arrival_net.down
-  have := @fictionet_layer_ip.Counted.v4.Host.any_ip_ours4.down
+  have := @fictionet_layer_ip.Counted.Host.routed_here4.down
   have := @fictionet_layer_ip.Counted.Host.holds6.down
   have := @fictionet_layer_ip.Counted.Host.on_prefix6.down
   have := @fictionet_layer_ip.Counted.v6.Host.any_ip_ours6.down

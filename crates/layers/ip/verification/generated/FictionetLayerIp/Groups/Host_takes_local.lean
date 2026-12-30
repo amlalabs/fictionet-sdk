@@ -6,9 +6,8 @@ public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.v6_Host_any_ip_ours6
 public import FictionetLayerIp.Groups.Host_holds6_loop
-public import FictionetLayerIp.Groups.v4_on_arrival_net_loop
 public import FictionetLayerIp.Groups.Host_holds4_loop
-public import FictionetLayerIp.Groups.v4_Host_any_ip_ours4
+public import FictionetLayerIp.Groups.Host_routed_here4
 public import FictionetLayerIp.Groups.Host_on_prefix6_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -52,27 +51,25 @@ def Host.takes_local
     if b
     then ok true
     else
-      let b1 ← v4.on_arrival_net memoryMemoryInst self dst
-      if b1
-      then ok false
-      else
-        let i ← dst >>> 16#i32
-        if i != 43518#u32
-        then v4.Host.any_ip_ours4 memoryMemoryInst self dst
-        else ok false
+      if self.config.any_ip
+      then Host.routed_here4 memoryMemoryInst self dst
+      else ok false
   | fictionet_core.addresses.Address.V6 o =>
     let dst ← lift (core.num.U128.from_be_bytes o)
     let b ← Host.holds6 memoryMemoryInst self dst
     if b
     then ok true
     else
-      let i ← dst >>> 118#i32
-      if i != 1018#u128
+      if self.config.any_ip
       then
-        let b1 ← Host.on_prefix6 memoryMemoryInst self dst
-        if b1
-        then ok false
-        else v6.Host.any_ip_ours6 memoryMemoryInst self dst
+        let i ← dst >>> 118#i32
+        if i != 1018#u128
+        then
+          let b1 ← Host.on_prefix6 memoryMemoryInst self dst
+          if b1
+          then ok false
+          else v6.Host.any_ip_ours6 memoryMemoryInst self dst
+        else ok false
       else ok false
 
 end fictionet_layer_ip

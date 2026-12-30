@@ -2196,23 +2196,38 @@ impl<M: Memory> Host<M> {
         hit
     }
 
+    /// Whether `any_ip` takes in the off-link address `destination`: a route
+    /// to one of the host's own addresses.
+    #[cold]
+    #[inline(never)]
+    fn routed_here4(&self, destination: u32) -> bool {
+        !v4::on_arrival_net(self, destination)
+            && (destination >> 16) != 0xa9fe
+            && self.any_ip_ours4(destination)
+    }
+
     /// Whether `address` is this host's, so that a datagram to it stays inside
     /// the host: one of its assigned addresses, or an off-link address it takes
     /// in under `any_ip` through a route to one of its own addresses.
     #[must_use]
+    #[allow(
+        clippy::inline_always,
+        reason = "asked for every unit sent: a few compares when the address is not the host's"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn takes_local(&self, address: &Address) -> bool {
         match *address {
             Address::V4(o) => {
                 let dst = u32::from_be_bytes(o);
-                self.holds4(dst)
-                    || (!v4::on_arrival_net(self, dst)
-                        && (dst >> 16) != 0xa9fe
-                        && self.any_ip_ours4(dst))
+                self.holds4(dst) || (self.config.any_ip && self.routed_here4(dst))
             }
             Address::V6(o) => {
                 let dst = u128::from_be_bytes(o);
                 self.holds6(dst)
-                    || ((dst >> 118) != 0x3fa && !self.on_prefix6(dst) && self.any_ip_ours6(dst))
+                    || (self.config.any_ip
+                        && (dst >> 118) != 0x3fa
+                        && !self.on_prefix6(dst)
+                        && self.any_ip_ours6(dst))
             }
         }
     }
