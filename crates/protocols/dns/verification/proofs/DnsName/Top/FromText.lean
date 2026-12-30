@@ -21,7 +21,7 @@ def wire (nm : names.Name) : Dns.Bytes :=
 /-- The reader returns on every input. Each success gives exactly the labels
 the text spells, in order and with their original case. Every spelling within
 the label and name limits must succeed, so refusal requires a malformed
-spelling or a length violation. -/
+spelling or a length violation. Which error a refusal carries is unspecified. -/
 def Reads (read : Reader) : Prop :=
   ∀ text, ∃ reply, read text = ok reply ∧
     (∀ nm, reply = .Ok nm → ∃ n : Dns.Name,

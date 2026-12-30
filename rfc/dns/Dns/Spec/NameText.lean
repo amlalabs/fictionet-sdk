@@ -4,6 +4,8 @@ import Dns.Spec.ProtoSpec
 
 One name is given on its own, outside a master file. There is no surrounding
 record syntax, comment or directive. In particular `@` stands for itself.
+Space, tab, newline, NUL and other control octets, `"`, `(`, `)` and `;` are
+ordinary label octets here even when they have a special role in a zone file.
 The definitions below start with the octets and give their possible spellings.
 -/
 
