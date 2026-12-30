@@ -1,5 +1,5 @@
 import DnsEngine.Effect.Names.Copied
-import DnsEngine.Effect.Names.FromAscii
+import DnsEngine.Effect.Names.FromText
 import DnsEngine.Effect.Names.FromWire
 import DnsEngine.Lemmas.Names.WithCase
 import DnsEngine.Lemmas.Responder.Store.Inv
@@ -10,9 +10,8 @@ import DnsEngine.Lemmas.Responder.Store.Inv
 program gets a `Name` as `Name::ROOT`, from `Name::from_text` or
 `Name::from_wire`, from `Name::with_case`, and from the server as
 `Outcome::Missing` or `Stop::Missing`, for which `MeetsRfc` says it. The
-theorems here say it of the others. `Name::from_text` is `ROOT` for `"."` and
-`Name::from_ascii` of the text's octets otherwise; that step is not
-translated. -/
+theorems here say it of the others, and that `Name::from_text` returns for
+every text. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Names DnsResponderRun
 
@@ -42,23 +41,15 @@ theorem root_ok : NameOk names.Name.ROOT := by
   · rw [name_root_wire_val]; rfl
   · rw [name_root_len]; rfl
 
-/-- What `from_ascii` has written: the labels `done` before `start`, the open
-label's length octet there and its octets up to `stop`, then zeros. -/
-private structure Written (wire : Array U8 255#usize) (start stop : Nat) (done : Dns.Name) : Prop where
+/-- The labels `done` are what `wire` has before `start`. -/
+private structure Closed (wire : Array U8 255#usize) (start : Nat) (done : Dns.Name) : Prop where
   labels : ∀ l ∈ done, Dns.Label.Valid l
   flat : wireOf (wire.val.take start) = (done.map (fun l => l.length.toUInt8 :: l)).flatten
-  open_ : start < stop
-  inside : stop ≤ 255
-  room : start + 1 < stop → stop ≤ 254
-  short : stop - start ≤ 64
-  tag : ∃ tag : U8, wire.val[start]? = some tag ∧ tag.val = stop - start - 1
-  zeros : ∀ j, stop ≤ j → j < 255 → wire.val[j]? = some 0#u8
 
 /-- With the open label, when it has octets, the labels before `stop`. -/
-private theorem Written.close {wire : Array U8 255#usize} {start stop : Nat} {done : Dns.Name}
-    (w : Written wire start stop done) (some_ : start + 1 < stop) :
-    ∃ more : Dns.Name, (∀ l ∈ more, Dns.Label.Valid l) ∧
-      wireOf (wire.val.take stop) = (more.map (fun l => l.length.toUInt8 :: l)).flatten := by
+private theorem Closed.dot {wire : Array U8 255#usize} {start stop : Nat} {done : Dns.Name}
+    (before : Closed wire start done) (w : Open wire start stop) (some_ : start + 1 < stop) :
+    ∃ more : Dns.Name, Closed wire stop more := by
   obtain ⟨tag, read, count⟩ := w.tag
   have size : wire.val.length = 255 := wire.property
   have := w.inside; have := w.short
@@ -68,7 +59,7 @@ private theorem Written.close {wire : Array U8 255#usize} {start stop : Nat} {do
   refine ⟨done ++ [label], ?_, ?_⟩
   · intro l hl
     rcases List.mem_append.mp hl with h | h
-    · exact w.labels l h
+    · exact before.labels l h
     · rw [List.mem_singleton.mp h]; exact ⟨by omega, by omega⟩
   · have split : wire.val.take stop =
         wire.val.take start ++ tag :: (wire.val.drop (start + 1)).take (stop - start - 1) := by
@@ -79,62 +70,40 @@ private theorem Written.close {wire : Array U8 255#usize} {start stop : Nat} {do
       rw [length, ← count]
       apply UInt8.toNat_inj.mp
       simp [Nat.toUInt8]
-    rw [split, DnsResponderLift.wireOf_append, w.flat]
+    rw [split, DnsResponderLift.wireOf_append, before.flat]
     simp only [List.map_append, List.flatten_append, List.map_cons, List.map_nil, List.flatten_cons,
       List.flatten_nil, List.append_nil]
     rw [← octet]; rfl
 
-private theorem reads_ok {wire : Array U8 255#usize} {start stop : Usize} {nm : names.Name}
-    (walk : Reads wire start stop nm) : ∀ done, Written wire start.val stop.val done → NameOk nm := by
+private theorem reads_ok {wire : Array U8 255#usize} {start stop : Nat} {nm : names.Name}
+    (walk : Reads wire start stop nm) : ∀ done, Closed wire start done → NameOk nm := by
   induction walk with
-  | @dot wire start stop next nm some_ step _ ih =>
-    intro done w
-    have := w.open_
-    have := w.room (by omega)
-    obtain ⟨more, labels, flat⟩ := w.close (by omega)
-    refine ih more {
-      labels, flat, open_ := by omega, inside := by omega, room := by omega, short := by omega,
-      tag := ⟨0#u8, w.zeros _ (le_refl _) (by omega), ?_⟩, zeros := fun j h => w.zeros j (by omega) }
-    rw [step]; simp
-  | @octet wire grown start stop next nm octet tag tag1 short room read count write step _ ih =>
-    intro done w
-    have := w.open_
-    have size : wire.val.length = 255 := wire.property
-    obtain ⟨tag0, read0, count0⟩ := w.tag
-    rw [List.getElem?_set_ne (by omega), read0, Option.some.injEq] at read
-    subst read
-    refine ih done {
-      labels := w.labels, flat := ?_, open_ := by omega, inside := by omega,
-      room := by omega, short := by omega, tag := ⟨tag1, ?_, by omega⟩, zeros := fun j h k => ?_ }
-    · rw [write, List.take_set_of_le (le_refl _), List.take_set_of_le (by omega), w.flat]
-    · rw [write, List.getElem?_set_self (by simp; omega)]
-    · rw [write, List.getElem?_set_ne (by omega), List.getElem?_set_ne (by omega)]
-      exact w.zeros j (by omega) k
-  | @label wire start stop len some_ root =>
-    intro done w
-    obtain ⟨more, labels, flat⟩ := w.close some_
-    have := w.room some_
-    refine nameOk_of_labels labels flat (w.zeros _ (le_refl _) (by omega)) ?_
-    rw [root, UScalar.cast_val_eq, Nat.mod_eq_of_lt (by simp only [UScalarTy.numBits]; omega)]
-  | @root wire start stop none_ =>
-    intro done w
-    have := w.open_; have := w.inside
-    obtain ⟨tag, read, count⟩ := w.tag
-    have zero : tag = 0#u8 := UScalar.eq_of_val_eq (by rw [count]; simp; omega)
-    refine nameOk_of_labels w.labels w.flat (zero ▸ read) ?_
-    rw [UScalar.cast_val_eq, Nat.mod_eq_of_lt (by simp only [UScalarTy.numBits]; omega)]
-    omega
+  | oneDot => exact fun _ _ => root_ok
+  | dot opened some_ _ ih =>
+    intro done before
+    obtain ⟨more, closed⟩ := before.dot opened some_
+    exact ih more closed
+  | octet opened write _ ih =>
+    intro done before
+    refine ih done { labels := before.labels, flat := ?_ }
+    rw [write, List.take_set_of_le (le_refl _), List.take_set_of_le opened.after.le, before.flat]
+  | label opened some_ root =>
+    intro done before
+    obtain ⟨more, closed⟩ := before.dot opened some_
+    have := opened.room some_
+    exact nameOk_of_labels closed.labels closed.flat (opened.zeros _ (le_refl _) (by omega)) root
+  | root opened root =>
+    intro done before
+    obtain ⟨tag, read, count⟩ := opened.tag
+    have zero : tag = 0#u8 := UScalar.eq_of_val_eq (by rw [count]; simp)
+    exact nameOk_of_labels before.labels before.flat (zero ▸ read) root
 
-/-- A name that a text's octets spell. -/
-theorem from_ascii_ok {text : Slice U8} {nm : names.Name}
-    (run : names.Name.from_ascii text = ok (.Ok nm)) : NameOk nm := by
-  have zeros : ∀ j, j < 255 → (Array.repeat 255#usize 0#u8).val[j]? = some 0#u8 := by
-    intro j h
-    rw [Array.repeat_val]
-    exact List.getElem?_replicate_of_lt h
-  exact reads_ok (from_ascii_reads run) [] {
-    labels := by simp, flat := by simp [wireOf], open_ := by simp, inside := by simp, room := by simp,
-    short := by simp, tag := ⟨0#u8, zeros 0 (by omega), by simp⟩, zeros := fun j _ h => zeros j h }
+/-- `from_text` returns for every text, and a name it answers with is valid. -/
+theorem from_text_ok (text : Str) :
+    ∃ r, names.Name.from_text text = ok r ∧ ∀ nm, r = .Ok nm → NameOk nm := by
+  obtain ⟨r, run, reads⟩ := DnsEffect.Lib.ok_of_spec (from_text_spec text)
+  exact ⟨r, run, fun nm answer =>
+    reads_ok (reads nm answer) [] { labels := by simp, flat := by simp [wireOf] }⟩
 
 open DnsResponderStore in
 /-- A name made from its wire form, which is all of the octets given. -/
