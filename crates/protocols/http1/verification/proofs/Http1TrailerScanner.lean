@@ -255,6 +255,34 @@ theorem trailer_flaw_eq (check : http1.decoder.TrailerCheck) (scanner : http1.li
               else
                 ok (tail.pending && (¬ b5), { rows := i, line := i15, name_at := i17, named := b5 })) := rfl
 
+def rowVerdict (ls : List Bytes) (i : Nat) : Bool :=
+  if h : i < ls.length then trailerLineOk (i ≠ 0) ls[i] else true
+
+theorem trailer_rows {L : Usize} (st : http1.lines.Scanner)
+    (rows : Std.Array http1.lines.Row L) (s : MS)
+    (hrel : Rel st rows s) (bytes : Slice U8) (h32 : s.pos < 4294967296)
+    (hpos : s.pos ≤ bytes.val.length) (ls : List Bytes) (t : Bytes)
+    (hsplit : split ((sb bytes).take s.pos) = some (ls, t))
+    (hls : LsOk (trLB server mt ml) ls s) :
+    st.count.val = ls.length ∧ ∀ i : Usize, i.val < st.count.val →
+      http1.decoder.trailer_line_ok bytes (Array.to_slice rows) i = ok (rowVerdict ls i.val) := by
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hcnt, -⟩ := id hrel
+  have hrows := hls.2.2.2.2.2
+  have hsp := split_shape _ _ _ hsplit
+  have hlenq : ((sb bytes).take s.pos).length = s.pos := by rw [List.length_take, sb_length]; omega
+  have hcntls : st.count.val = ls.length := by
+    rw [hcnt, hrows, tr_placed, List.length_map, Http1Rfc.Lines.fieldsFrom_length]; simp
+  refine ⟨hcntls, ?_⟩
+  intro i hi
+  rw [hcntls] at hi
+  obtain ⟨row, hr, h1, h2, h3, h4, h5⟩ :=
+    row_line st rows s hrel bytes h32 ls t hsp.1 hpos hls.2.2.2.2.2 i.val hi
+  have hle := (Http1Rfc.Lines.line_at ls t i.val hi).1
+  rw [← hsp.1, hlenq] at hle
+  rw [trailer_line_ok_spec bytes _ i row hr (by omega) (by omega) (by rw [h3]; exact h4)
+    (by rw [h3]; exact h5), h3]
+  simp [rowVerdict, hi]
+
 /-- `trailer_flaw`: whether the octets read so far rule out every trailer
 section (the reference's `trailerLinesOk` and `trailerTailOk` of the
 unfinished line), or the unfinished line holds a bare CR. When they do not,
@@ -272,26 +300,11 @@ theorem trailer_flaw_spec {L : Usize} (check : http1.decoder.TrailerCheck)
       (flaw = false → CheckOk (sb bytes) ls s.line s.pos check' ∧ check'.rows.val = ls.length) := by
   have hrel' := hrel
   obtain ⟨hat, hlin, hphs, hdirty, hbare, hfcr, -, -, -, -, -, -, -, -, -, hcnt, -⟩ := hrel'
-  have hrows := hls.2.2.2.2.2
   have hsp := split_shape _ _ _ hsplit
   have hlenq : ((sb bytes).take s.pos).length = s.pos := by rw [List.length_take, sb_length]; omega
-  have hcntls : st.count.val = ls.length := by
-    rw [hcnt, hrows, tr_placed, List.length_map, Http1Rfc.Lines.fieldsFrom_length]; simp
-  -- the rows
-  let okLine : Nat → Bool := fun i => if h : i < ls.length then trailerLineOk (i ≠ 0) ls[i] else true
-  have hlineok : ∀ i : Usize, i.val < st.count.val →
-      http1.decoder.trailer_line_ok bytes (Array.to_slice rows) i = ok (okLine i.val) := by
-    intro i hi
-    rw [hcntls] at hi
-    obtain ⟨row, hr, h1, h2, h3, h4, h5⟩ :=
-      row_line st rows s hrel bytes h32 ls t hsp.1 hpos hls.2.2.2.2.2 i.val hi
-    have hle := (Http1Rfc.Lines.line_at ls t i.val hi).1
-    rw [← hsp.1, hlenq] at hle
-    rw [trailer_line_ok_spec bytes _ i row hr (by omega) (by omega) (by rw [h3]; exact h4)
-      (by rw [h3]; exact h5), h3]
-    simp [okLine, hi]
+  obtain ⟨hcntls, hlineok⟩ := trailer_rows st rows s hrel bytes h32 hpos ls t hsplit hls
   obtain ⟨r, f, hloop, hr1, hr2, hf, hfr⟩ :=
-    flaw_loop st (Array.to_slice rows) bytes okLine hlineok _ check le_rfl
+    flaw_loop st (Array.to_slice rows) bytes (rowVerdict ls) hlineok _ check le_rfl
       (by rw [hcntls]; exact hck.1)
   have hlinesOk : f = false ↔ trailerLinesOk false ls = true := by
     rw [hf, linesOk_iff]
@@ -300,10 +313,10 @@ theorem trailer_flaw_spec {L : Usize} (check : http1.decoder.TrailerCheck)
       by_cases hc : i < check.rows.val
       · simpa using hck.2.1 i hi hc
       · have := h i (by omega) (by rw [hcntls]; exact hi)
-        simpa [okLine, hi] using this
+        simpa [rowVerdict, hi] using this
     · intro h i _ hi
       rw [hcntls] at hi
-      simpa [okLine, hi] using h i hi
+      simpa [rowVerdict, hi] using h i hi
   unfold http1.decoder.trailer_flaw
   rw [hloop]
   simp only [bind_ok]

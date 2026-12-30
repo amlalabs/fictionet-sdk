@@ -297,7 +297,7 @@ theorem resp_lines (B0 : List U8) (R0 : List http1.lines.Row) (count : Nat) (st 
       bytes[r.end.val]? = some 13#u8 ∧ seg bytes r.start.val r.end.val = fls[k])
     (hnn : nn = st.length + 2 + (joinLines fls).length + 2) (hnb : nn ≤ bytes.length)
     (hB0 : ∀ j, j < nn → B0[j]? = bytes[j]?) (hB0l : nn ≤ B0.length)
-    (hbig : B0.length + 2 ≤ Usize.max) :
+    (hbig : nn ≤ Usize.max) :
     Http1Bridge.Unfold.Lines B0 R0 count fls ∧ (0 < count → Http1Bridge.Unfold.lastEnd R0 count < nn) ∧
       (0 < count → Http1Bridge.Unfold.firstStart R0 = st.length + 2) := by
   have hend : ∀ k (hk : k < fls.length) r, R0[k]? = some r →
@@ -306,7 +306,13 @@ theorem resp_lines (B0 : List U8) (R0 : List http1.lines.Row) (count : Nat) (st 
     intro k hk r _ h1 h2
     have := off_line_le fls k hk
     omega
-  refine ⟨⟨hR, hcnt, fun k hk => ?_, fun k hk => ?_, hbig⟩, ?_, fun h0 => ?_⟩
+  have room : ∀ k, k < count → ∀ r, R0[k]? = some r → r.end.val + 2 ≤ Usize.max := by
+    intro k hk r atRow
+    obtain ⟨row, hr, hs, he, _⟩ := hrow k (by omega)
+    rw [atRow] at hr
+    cases hr
+    exact (hend k (by omega) _ atRow hs he).le.trans hbig
+  refine ⟨⟨hR, hcnt, fun k hk => ?_, fun k hk => ?_, room⟩, ?_, fun h0 => ?_⟩
   · obtain ⟨r, hr, h1, h2, h3, h4, h5, h6⟩ := hrow k (by omega)
     have he := hend k (by omega) r hr h1 h2
     have hsegB : seg B0 r.start.val r.end.val = seg bytes r.start.val r.end.val :=
@@ -433,7 +439,6 @@ theorem resp_prep {HEAD LINES : Usize} (lim : Limits)
     (hnb : nn.val ≤ bytes.val.length)
     (hse : d.scanner.start.end.val = st.length)
     (hroom : respMax lim ≤ HEAD.val) (h32 : respMax lim < 4294967296)
-    (hHU : HEAD.val + 2 ≤ Usize.max)
     (hbr : respFold d rest nn b = ok (b1, i, a, a1, count'))
     (hbytes' : (if b1 then http1.class.part (Array.to_slice a1) 0#usize i else ok rest) =
       ok bytes') :
@@ -552,7 +557,7 @@ theorem resp_prep {HEAD LINES : Usize} (lim : Limits)
           have := (List.getElem?_eq_some_iff.mp hr).1
           omega)
       hrow hnn hnb (fun j hj => by rw [Array.val_to_slice]; exact hag j hj)
-      (by rw [hA2]; omega) (by rw [hA2]; omega)
+      (by rw [hA2]; omega) (usize_le nn)
     obtain ⟨kept, bytes3, rows3, hunf, hbl3, hkept, hdone, htop, hbot, hrl3⟩ :=
       Http1Bridge.Unfold.unfold_spec (Array.to_slice a2) (Array.to_slice d.rows) d.scanner.count
         fls hL
@@ -630,7 +635,6 @@ theorem response_done_step {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
       (d.buffered = true → d.filled.val = nn.val))
     (hask : http1.head.asked m = ok d.asked)
     (hroom : respMax lim ≤ HEAD.val) (h32 : respMax lim < 4294967296)
-    (hHU : HEAD.val + 2 ≤ Usize.max)
     {d' : http1.decoder.Decoder HEAD LINES} {o : http1.decoder.Step}
     (h : http1.decoder.Decoder.response_done d rest found out = ok (d', o)) :
     (o.event = some .ResponseHead ∨ ∃ e, o.event = some (.RejectedResponse e)) ∧
@@ -723,7 +727,7 @@ theorem response_done_step {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
     have hUL := unfoldLines_fit fls
     -- what `response_head` is handed, whether the head was unfolded or not
     have prep := resp_prep lim d rest bytes bytes' nn b b1 i count' a a1 st fls hbytes hfill
-      hbv hrest hst hcnt hrow hnn hnm hnb hse hroom h32 hHU
+      hbv hrest hst hcnt hrow hnn hnm hnb hse hroom h32
       (by unfold respFold; simp only [lift, bind_ok]; exact hbr) hbytes'
     obtain ⟨hp1, hp2, hp3, hp4, hp5, hp6, hp7⟩ := prep
     have hUs : nn.val ≤ Usize.max := by omega

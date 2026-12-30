@@ -168,9 +168,15 @@ theorem no_lf_of_viable {S : Bytes} (hv : Http1ChunkFrame.Viable S)
 
 /-! ## One move -/
 
+/-- Offsets returned to the caller refer to this segment, including at a stop. -/
+def Within (x : Slice U8) (o : Step) : Prop :=
+  o.consumed.val ≤ x.length ∧ ∀ span, o.event = some (.Content span) →
+    span.start.val ≤ x.length ∧ span.end.val ≤ x.length
+
 /-- What a move that ends the call gives, from the chunks. -/
 def FrameEnd (server : Bool) (Done : List U8 → List U8 → List U8 → Step → Decoder HEAD LINES → Prop)
     (P C : List U8) (x : Slice U8) (o : Step) (d1 : Decoder HEAD LINES) : Prop :=
+  Within x o ∧
   (stopped o = true → StopOk b server Done P C x.val o d1) ∧
   (stopped o = false → took o ≤ x.length ∧
     (∃ C0 R, (∀ y, fr (some b) [] (specBytes (P ++ x.val.take (took o)) ++ y) =
@@ -214,7 +220,7 @@ theorem end_past (server : Bool) (Done : List U8 → List U8 → List U8 → Ste
       fr (some b) (specBytes C0) (specBytes R ++ y))
     (hF : FrameAt b d R C0 C) : FrameEnd b server Done P C x out d := by
   have hc : contentOf x.val out = [] := by simp [contentOf, hev]
-  refine ⟨fun h => by simp [stopped, hstop] at h, fun _ => ⟨by simp [took, hk], ⟨C0, R, hfr, ?_⟩,
+  refine ⟨⟨hk.le, by simp [hev]⟩, fun h => by simp [stopped, hstop] at h, fun _ => ⟨by simp [took, hk], ⟨C0, R, hfr, ?_⟩,
     fun h => by simp [again, hev] at h, fun _ => hk⟩⟩
   rw [hc, List.append_nil]
   exact hF
@@ -356,7 +362,8 @@ theorem adv_size (server : Bool) (Done : List U8 → List U8 → List U8 → Ste
         rw [List.append_assoc, sb_append, ← List.append_nil (specBytes (u' ++ [z])), hfr,
           List.append_nil, sb_append]
         exact hbr
-      refine ⟨⟨rfl, rfl, rfl, rfl⟩, nofun, fun _ => ⟨fun _ => ⟨rfl, Or.inl ⟨.BadChunked, rfl,
+      refine ⟨⟨rfl, rfl, rfl, rfl⟩, nofun, fun _ =>
+        ⟨⟨hle', by simp⟩, fun _ => ⟨rfl, Or.inl ⟨.BadChunked, rfl,
         settles_of_fr b server (split_last x.val out.consumed.val k i hi hu) h1 h2⟩⟩,
         fun h => by simp [stopped] at h⟩⟩
     | done v =>
@@ -427,13 +434,15 @@ theorem adv_size (server : Bool) (Done : List U8 → List U8 → List U8 → Ste
             have hr := hsrv hsd
             simp only [Prod.mk.injEq] at hr
             obtain ⟨rfl, rfl, rfl⟩ := hr
-            exact ⟨⟨rfl, rfl, rfl, rfl⟩, nofun, fun _ => ⟨fun _ => ⟨rfl, Or.inl ⟨.ContentTooLarge, rfl, hbr⟩⟩,
+            exact ⟨⟨rfl, rfl, rfl, rfl⟩, nofun, fun _ =>
+              ⟨⟨hle', by simp⟩, fun _ => ⟨rfl, Or.inl ⟨.ContentTooLarge, rfl, hbr⟩⟩,
               fun h => by simp [stopped] at h⟩⟩
           | false =>
             have hr := hcli hsd
             simp only [Prod.mk.injEq] at hr
             obtain ⟨rfl, rfl, rfl⟩ := hr
-            exact ⟨⟨rfl, rfl, rfl, rfl⟩, nofun, fun _ => ⟨fun _ => ⟨rfl, Or.inr (Or.inl ⟨by rw [← hsv, hsd],
+            exact ⟨⟨rfl, rfl, rfl, rfl⟩, nofun, fun _ =>
+              ⟨⟨hle', by simp [hev]⟩, fun _ => ⟨rfl, Or.inr (Or.inl ⟨by rw [← hsv, hsd],
               hev, .contentTooLarge, Or.inl rfl, hbr⟩)⟩, fun h => by simp [stopped] at h⟩⟩
   · have hke : out.consumed.val = x.length := by omega
     rw [hpast hke.symm]
@@ -491,7 +500,13 @@ theorem adv_data (server : Bool) (Done : List U8 → List U8 → List U8 → Ste
       simp only [List.length_take, List.length_drop]
       simp only [Slice.length] at ht_def
       omega
-    refine ⟨fun h => by simp [stopped, hstop'] at h, fun _ => ⟨?_, ⟨C0, _, hfr', ?_⟩,
+    have inside : out'.consumed.val ≤ x.length := by omega
+    have within : Within x out' := by
+      refine ⟨inside, fun span event => ?_⟩
+      rw [hev'] at event
+      cases event
+      exact ⟨hk, inside⟩
+    refine ⟨within, fun h => by simp [stopped, hstop'] at h, fun _ => ⟨?_, ⟨C0, _, hfr', ?_⟩,
       fun _ => by simp only [took, hc]; omega, fun h => by simp [again, hev'] at h⟩⟩
     · simp only [took, hc]; omega
     · rw [hcont]
@@ -550,7 +565,8 @@ theorem adv_cr (server : Bool) (Done : List U8 → List U8 → List U8 → Step 
           (by simp [hD]) (specByte (x.val[out.consumed.val]'hin))
         rw [ite_eq_right (by simpa using hcr)] at this
         simpa using this
-      refine ⟨false, _, _, rfl, ⟨rfl, rfl, rfl, rfl⟩, nofun, fun _ => ⟨fun _ => ⟨rfl, Or.inl ⟨.BadChunked, rfl,
+      refine ⟨false, _, _, rfl, ⟨rfl, rfl, rfl, rfl⟩, nofun, fun _ =>
+        ⟨⟨hk, by simp⟩, fun _ => ⟨rfl, Or.inl ⟨.BadChunked, rfl,
         settles_of_fr b server (split_at_get x.val out.consumed.val hin)
           (by rw [← List.append_nil (specBytes _), hfr, List.append_nil]; exact frame_more b hFA)
           h2⟩⟩, fun h => by simp [stopped] at h⟩⟩
@@ -612,7 +628,8 @@ theorem adv_lf (server : Bool) (Done : List U8 → List U8 → List U8 → Step 
           simp [hlf]
         exact fr_bad_end (some b) (specBytes C0) hA.hm hA.hp hA.hz (hA.over_false b)
           (d := specBytes D) (by simp [hD]) hxy []
-      refine ⟨false, _, _, rfl, ⟨rfl, rfl, rfl, rfl⟩, nofun, fun _ => ⟨fun _ => ⟨rfl, Or.inl ⟨.BadChunked, rfl,
+      refine ⟨false, _, _, rfl, ⟨rfl, rfl, rfl, rfl⟩, nofun, fun _ =>
+        ⟨⟨hk, by simp⟩, fun _ => ⟨rfl, Or.inl ⟨.BadChunked, rfl,
         settles_of_fr b server (split_at_get x.val out.consumed.val hin)
           (by rw [← List.append_nil (specBytes _), hfr, List.append_nil]; exact frame_more b hFA)
           h2⟩⟩, fun h => by simp [stopped] at h⟩⟩

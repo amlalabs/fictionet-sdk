@@ -414,7 +414,7 @@ theorem head_shape (lim : Limits) (ch : Choices) (hS : StrictServer ch)
       · exact h
       · rw [hown] at h; cases h
     obtain ⟨hmo, hset⟩ := step_head lim ch hS hinv hka S hHEAD hfit32 s q hd hsrv hT hM hmc x
-      (by rw [hx]; exact hheld) (by rw [hx]; exact hl0) hHu hc
+      (by rw [hx]; exact hheld) hc
     have hnq : ¬ Quiet o := fun hq => by simp [Http1DecoderRun.stopped, hq.2] at hst
     refine Or.inr ⟨[], held, o, s1, [], rfl, by simp, hnq, fun hev => ?_, fun _ => hst,
       step_request_enter s x hd.state hsrv hc⟩
@@ -434,7 +434,7 @@ theorem head_shape (lim : Limits) (ch : Choices) (hS : StrictServer ch)
       · exact h
       · rw [hown] at h; cases h
     obtain ⟨hmo, hset⟩ := step_head lim ch hS hinv hka S hHEAD hfit32 s q hd hsrv hT hM hmc x
-      (by rw [hx]; exact hheld) (by rw [hx]; exact hl0) hHu hc
+      (by rw [hx]; exact hheld) hc
     by_cases hq : Quiet o
     · have hm : (ref (srvLB lim) (q ++ sb x)).out = .more := by
         apply Classical.byContradiction

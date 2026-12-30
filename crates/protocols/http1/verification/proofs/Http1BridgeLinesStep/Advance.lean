@@ -386,8 +386,10 @@ theorem advance_spec {L : Usize} (st : http1.lines.Scanner) (rows : Array http1.
     have hi1 : (core.num.Usize.wrapping_add st.at i).val = s.pos + i.val := by
       rw [wadd _ _ (by rw [hat]; have := usize_le e; omega), hat]
     generalize core.num.Usize.wrapping_add st.at i = A at hi1 ⊢
-    have hlf : (core.num.Usize.wrapping_add A 1#usize).val = s.pos + i.val + 1 := by
-      rw [wadd _ _ (by rw [hi1]; have := usize_le e; simp; omega), hi1]; simp
+    have hlf : s.pos + i.val < bytes.val.length →
+        (core.num.Usize.wrapping_add A 1#usize).val = s.pos + i.val + 1 := by
+      intro inside
+      rw [wadd _ _ (by rw [hi1]; simp; omega), hi1]; simp
     generalize core.num.Usize.wrapping_add A 1#usize = LF at hlf ⊢
     have hcond : (decide (LF < e) &&
         decide (Http1Bridge.at16 bytes.val A.val = UScalar.cast .U16 13#u8)
@@ -395,7 +397,11 @@ theorem advance_spec {L : Usize} (st : http1.lines.Scanner) (rows : Array http1.
         (s.pos + i.val + 1 < e.val ∧ octet (sb bytes) (s.pos + i.val) = 13 ∧
           octet (sb bytes) (s.pos + i.val + 1) = 10) := by
       simp only [Bool.and_eq_true, decide_eq_true_eq, UScalar.lt_equiv, eq16, lit13, lit10,
-        octet_sb, ← at16_val, hi1, hlf, and_assoc]
+        octet_sb, ← at16_val, hi1, and_assoc]
+      by_cases inside : s.pos + i.val < bytes.val.length
+      · rw [hlf inside]
+      · rw [Http1Bridge.at16_ge _ _ (by omega)]
+        simp
     have hrelA : Rel { st with «at» := A, phase := .Plain } rows
         { s with pos := s.pos + i.val, phase := .plain } :=
       ⟨hi1, hline, rfl, hdirty, hbare, hfcr, hemp, hstd, hsect, hprop, hwa', hsp, hfsp, hssp,
@@ -408,6 +414,7 @@ theorem advance_spec {L : Usize} (st : http1.lines.Scanner) (rows : Array http1.
     by_cases hc : s.pos + i.val + 1 < e.val ∧ octet (sb bytes) (s.pos + i.val) = 13 ∧
         octet (sb bytes) (s.pos + i.val + 1) = 10
     · rw [if_t (hcond.mpr hc), if_t hc]
+      have hlf := hlf (by omega)
       have := close_spec _ rows bd startLine bytes _ hrelA hwfA LF (by rw [hlf]; dsimp only; omega)
         (by rw [hlf]; omega) (by rw [hlf]; simpa using hc.2.1)
         (by
@@ -654,7 +661,8 @@ theorem stop_wf (w : Bytes) (L : Nat) (s : MS) (hwf : WF w L s)
       WF w L (Http1BridgeLinesModel.stop w s e).2 ∧
         mu w (Http1BridgeLinesModel.stop w s e).2 + (if s.pos < e then 1 else 0) ≤ mu w s) ∧
     ((Http1BridgeLinesModel.stop w s e).1 = .bareLF →
-      WF w L (Http1BridgeLinesModel.stop w s e).2) := by
+      WF w L (Http1BridgeLinesModel.stop w s e).2 ∧
+        (Http1BridgeLinesModel.stop w s e).2.pos < w.length) := by
   have hwf0 := hwf
   obtain ⟨hlen, hpos, hlp, hsl, hcr, hbr, hpc, hsp2, hns, hrl⟩ := hwf
   have hbf := hpc hph
@@ -687,7 +695,7 @@ theorem stop_wf (w : Bytes) (L : Nat) (s : MS) (hwf : WF w L s)
     · simp only [h13, ↓reduceIte]
       by_cases h10 : octet w s.pos = 10
       · simp only [h10, ↓reduceIte]
-        exact ⟨fun h => by simp at h, fun _ => hwf0⟩
+        exact ⟨fun h => by simp at h, fun _ => ⟨hwf0, by omega⟩⟩
       · simp only [h10, ↓reduceIte]
         refine ⟨fun _ => ⟨?_, ?_⟩, fun h => by simp at h⟩
         · refine ⟨hlen, ?_, ?_, hsl, ?_, ?_, ?_, hsp2, ?_, hrl⟩ <;> dsimp only
@@ -729,7 +737,8 @@ theorem advance_wf (B : LB) (w : Bytes) (L : Nat) (s : MS) (hwf : WF w L s) (e :
     (he : e ≤ w.length) (hpe : s.pos < e) :
     ((advance B w L s e).1 = .more →
       WF w L (advance B w L s e).2 ∧ mu w (advance B w L s e).2 < mu w s) ∧
-    ((advance B w L s e).1 = .bareLF → WF w L (advance B w L s e).2) := by
+    ((advance B w L s e).1 = .bareLF →
+      WF w L (advance B w L s e).2 ∧ (advance B w L s e).2.pos < w.length) := by
   have hwf0 := hwf
   obtain ⟨hlen, hpos, hlp, hsl, hcr, hbr, hpc, hsp2, hns, hrl⟩ := hwf
   unfold advance
@@ -877,7 +886,7 @@ theorem advance_wf (B : LB) (w : Bytes) (L : Nat) (s : MS) (hwf : WF w L s) (e :
         refine ⟨h1, ?_⟩
         simp only [mu, h2, h3]; simp; omega
       · rw [if_f h13]
-        exact ⟨fun h => by simp at h, fun _ => hwfA⟩
+        exact ⟨fun h => by simp at h, fun _ => ⟨hwfA, by dsimp only; omega⟩⟩
 
 
 end Http1BridgeLines

@@ -1,4 +1,4 @@
-import Http1TrailerPart.BreakAt
+import Http1TrailerPart.Returns
 
 open Aeneas Aeneas.Std Result
 open fictionet_proto_http1
@@ -17,14 +17,13 @@ set_option autoImplicit false
 variable {HEAD LINES : Usize} {b : BodyLimits} {d0 : Decoder HEAD LINES}
 
 /-- A call in the trailer section: what `TrailerPart.move` asks. -/
-theorem move (hc : Ctx b d0) (d : Decoder HEAD LINES) (T P C : List U8) (x : Slice U8)
+theorem move (hc : Layout b d0) (d : Decoder HEAD LINES) (T P C : List U8) (x : Slice U8)
     (out : Step) (hS : Same d0 d) (hs : d.state = .Trailers) (hT : TAt b d0 d T)
-    (hx : x.val.length < Usize.max)
     (hk : out.consumed.val ≤ x.length) (hev : out.event = none) (hstop : out.stop = none)
     (hfr : ∀ y, fr (some b) [] (specBytes (P ++ x.val.take out.consumed.val) ++ y) =
       .trailer (specBytes C) (specBytes T ++ y)) :
-    ∃ d1 o1, http1.decoder.Decoder.advance d x out = ok (false, d1, o1) ∧ Same d d1 ∧
-      (stopped o1 = true → StopOk b d0.server (TDone b d0) P C x.val o1 d1) ∧
+    ∃ d1 o1, http1.decoder.Decoder.advance d x out = ok (false, d1, o1) ∧ Same d d1 ∧ Within x o1 ∧
+      (stopped o1 = true → StopOk b d0.server (Report b d0) P C x.val o1 d1) ∧
       (stopped o1 = false → o1.event = none ∧ took o1 = x.length ∧ d1.state = .Trailers ∧
         ∃ T', TAt b d0 d1 T' ∧ ∀ y, fr (some b) [] (specBytes (P ++ x.val) ++ y) =
           .trailer (specBytes C) (specBytes T' ++ y)) := by
@@ -43,15 +42,15 @@ theorem move (hc : Ctx b d0) (d : Decoder HEAD LINES) (T P C : List U8) (x : Sli
       rw [hemp] at this
       simp at this
       simp only [Slice.length] at hk ⊢; omega
-    refine ⟨d, out, rfl, Same.refl d, fun h => by simp [stopped, hstop] at h, fun _ =>
+    refine ⟨d, out, rfl, Same.refl d, ⟨hk, by simp [hev]⟩, fun h => by simp [stopped, hstop] at h, fun _ =>
       ⟨hev, hkx, hs, T, hT, fun y => ?_⟩⟩
     rw [← hfr y, hkx, List.take_of_length_le (by simp [Slice.length])]
   · have he : core.slice.Slice.is_empty rest = ok false := by
       simp [core.slice.Slice.is_empty, hemp]
     rw [he, bind_ok]
     simp only [Bool.false_eq_true, ↓reduceIte]
-    obtain ⟨found, taken, d1, hscan, d2, hd2, ⟨sc, rows, buffer, filled, buffered, origin, hd2e⟩,
-      bytes, hbytes, hoct, hmore, hset⟩ := scan_tr hc d T hS hT x out.consumed rest hrv hx
+    obtain ⟨found, taken, d1, hscan, small, d2, hd2, ⟨sc, rows, buffer, filled, buffered, origin, hd2e⟩,
+      bytes, hbytes, hoct, hmore, hset⟩ := scan_tr hc d T hS hT x out.consumed rest hrv
     have h2 : (if d.buffered then ok d1 else ok { d1 with origin := out.consumed } :
         Result (Decoder HEAD LINES)) = ok d2 := by
       rw [hd2]; split <;> rfl
@@ -77,7 +76,12 @@ theorem move (hc : Ctx b d0) (d : Decoder HEAD LINES) (T P C : List U8) (x : Sli
       rw [hrv, List.length_drop]; simp only [Slice.length] at hk; omega
     have hHD : HEAD.val ≤ 4294967295 := hc.fits.2.2.2.1
     have hmx : 4294967295 ≤ Usize.max := Http1BridgeLines.max_ge
-    have hHm := hc.head
+    have hHm := usize_le HEAD
+    have hx := Http1BridgeLines.len_le x
+    have within : (core.num.Usize.wrapping_add out.consumed taken).val ≤ x.length := by
+      rw [Http1Bridge.wadd_val _ _ (by omega)]
+      simp only [Slice.length]
+      omega
     by_cases hm : (ref (TB d0) (specBytes T ++ sb rest)).out = .more
     · -- the section goes on past the segment
       obtain ⟨rfl, htk, hbuf2, hfill2, hbuf2v, hsbW, htr⟩ := hmore hm
@@ -137,7 +141,7 @@ theorem move (hc : Ctx b d0) (d : Decoder HEAD LINES) (T P C : List U8) (x : Sli
         rw [hf1]
         simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, Http1DecoderBody.stop_eq,
           Std.uncurry_apply_pair]
-        refine ⟨_, _, rfl, hS2.trans ⟨rfl, rfl, rfl, rfl⟩, fun _ => ⟨rfl, Or.inl ⟨_, rfl, ?_⟩⟩,
+        refine ⟨_, _, rfl, hS2.trans ⟨rfl, rfl, rfl, rfl⟩, ⟨within, by simp⟩, fun _ => ⟨rfl, Or.inl ⟨_, rfl, ?_⟩⟩,
           fun h => by simp [stopped] at h⟩
         obtain ⟨r, p, hr, -⟩ := thresholds b _ _ hopen
         have hp : ∀ j, j ≤ (specBytes T ++ sb rest).length →
@@ -159,7 +163,7 @@ theorem move (hc : Ctx b d0) (d : Decoder HEAD LINES) (T P C : List U8) (x : Sli
         have hf0 : flaw = false := by rw [hflaw, hok]; rfl
         rw [hf0]
         simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
-        refine ⟨_, _, rfl, hS2.trans ⟨rfl, rfl, rfl, rfl⟩, fun h => by simp [stopped, hstop] at h,
+        refine ⟨_, _, rfl, hS2.trans ⟨rfl, rfl, rfl, rfl⟩, ⟨within, by simp [hev]⟩, fun h => by simp [stopped, hstop] at h,
           fun _ => ⟨hev, ?_, by rw [hst2]; exact hs, T ++ rest.val, ⟨fun c => ?_, Or.inr ⟨?_, hbuf2,
             ?_, ?_, s, ls, t, hrel, ?_, ?_, ?_, ?_⟩⟩, fun y => ?_⟩⟩
         · simp only [took]; rw [hi]
@@ -211,6 +215,37 @@ theorem move (hc : Ctx b d0) (d : Decoder HEAD LINES) (T P C : List U8) (x : Sli
         rw [← hW'W _ (by omega)] at h3
         rw [← hW'W _ h2] at h4
         exact settles_tr hfr hrv m h1 (by omega) h3 h4
+      by_cases space : (found = .TooLarge ∨ found = .BareLf ∨ found = .BareLfOver) →
+          HEAD.val + 4 ≤ Usize.max
+      case neg =>
+        obtain ⟨bad, full⟩ := Classical.not_imp.mp space
+        have small : Usize.max = 4294967295 := by
+          rcases Usize.bounds_eq with h | h
+          · rw [h, U32.max_eq]
+          · rw [h, U64.max_eq] at full
+            omega
+        have hsb : sb bytes = W' := hnonEnd (by
+          rcases bad with rfl | rfl | rfl <;> exact fun _ => ⟨nofun, nofun⟩)
+        have inv := (hhalt.2 hst' (by rcases bad with rfl | rfl | rfl <;> simp [outOf])).1
+        obtain ⟨ls, t, sp, _, _, _, hls, _⟩ := (abs_iff _ _ _).mp inv.2.1
+        have pos : s.pos ≤ bytes.val.length := by
+          rw [← Http1BridgeLines.sb_length, hsb]; exact hposW
+        have maxBytes := Http1BridgeLines.len_le bytes
+        obtain ⟨_, over⟩ := over_returns d2.scanner bytes d.trailer_bounds
+        obtain ⟨_, _, flaw⟩ := flaw_returns d2.check d2.scanner d2.rows s hrel bytes
+          (by omega) pos ls t (by rw [hsb]; exact sp) hls
+        obtain ⟨_, ruled⟩ := ruled_returns d2.scanner (Array.to_slice d2.rows) bytes
+        rcases bad with rfl | rfl | rfl
+        all_goals
+          simp only [over, bind_ok, flaw, ruled, Std.uncurry_apply_pair,
+            Bool.true_or, Bool.false_or, Bool.and_true, Bool.or_false]
+          repeat' first
+            | exact ⟨_, _, rfl, hS2.trans ⟨rfl, rfl, rfl, rfl⟩, ⟨within, by simp [hev]⟩,
+                fun stop => ⟨stop, Or.inr (Or.inr fun room => absurd room full)⟩,
+                fun no => by simp [stopped] at no⟩
+            | simp only [↓reduceIte, bind_ok, Std.uncurry_apply_pair,
+                Http1DecoderBody.give_up_eq, Http1DecoderBody.stop_eq]
+            | split
       cases found with
       | More => exact absurd (by rw [← hout]; rfl) hm
       | Start f => exact absurd hout' (fun h => ref_not_start _ _ _ W' (flawOf f) h)
@@ -282,8 +317,7 @@ theorem move (hc : Ctx b d0) (d : Decoder HEAD LINES) (T P C : List U8) (x : Sli
         obtain ⟨flaw, check', hfl, hflv⟩ := trailer_flaw_end d0.server _ _ d2.check d2.scanner
           d2.rows s hrel bytes (by omega) (by omega) ls (by rw [hpn, hbn, hjn]) hrowsS
           (by omega) hph1 hd1 hb1 hc1 hc2
-        obtain ⟨v, hv, -⟩ := over_at_spec d2.scanner d2.rows s hrel bytes d.trailer_bounds false
-          (by omega) (by omega) (fun h => by rw [hph1] at h; simp at h)
+        obtain ⟨_, hv⟩ := over_returns d2.scanner bytes d.trailer_bounds
         simp only [hv, hfl, Bool.or_true, ↓reduceIte, bind_ok, Std.uncurry_apply_pair,
           Bool.false_or]
         cases hlo : trailerLinesOk false ls
@@ -307,7 +341,7 @@ theorem move (hc : Ctx b d0) (d : Decoder HEAD LINES) (T P C : List U8) (x : Sli
             · rw [errOf_client, decide_eq_true (by omega)]; rfl
             · rw [errOf_server, decide_eq_true (by omega)]; rfl
           rw [he] at hm4
-          exact ⟨_, _, rfl, hS2.trans ⟨rfl, rfl, rfl, rfl⟩,
+          exact ⟨_, _, rfl, hS2.trans ⟨rfl, rfl, rfl, rfl⟩, ⟨within, by simp⟩,
             fun _ => stop_broken .BadChunked rfl rfl (hset' m _ hm1 (by omega) hm3 hm4),
             fun h => by simp [stopped] at h⟩
         · -- the section ends: its fields
@@ -317,7 +351,7 @@ theorem move (hc : Ctx b d0) (d : Decoder HEAD LINES) (T P C : List U8) (x : Sli
           have hfill : d2.buffered = true → d2.filled = n := fun h =>
             UScalar.eq_of_val_eq (hbufn h).1
           obtain ⟨b4, i2, a, a1, count, a2, sect, he1, he2, hb4, hcont, hread⟩ :=
-            Http1TrailerEnd.end_branch d2 rest bytes n ls hbytes hfill hbl hnH (by omega) (by omega)
+            Http1TrailerEnd.end_branch d2 rest bytes n ls hbytes hfill hbl hnH (by omega)
               (by rw [hbn]; exact hspn) hne hlo hcount hrows
           simp only [lift, bind_ok] at he1 he2
           rw [hbytes', bind_ok] at he1
@@ -365,7 +399,7 @@ theorem move (hc : Ctx b d0) (d : Decoder HEAD LINES) (T P C : List U8) (x : Sli
               rw [Http1BridgeLines.wadd _ _ (by omega)]
             simp only [↓reduceIte, Http1DecoderBody.stop_eq, bind_ok, Std.uncurry_apply_pair,
               Bool.false_eq_true]
-            refine ⟨_, _, rfl, hS2.trans ⟨rfl, rfl, rfl, rfl⟩, fun _ => ⟨rfl, Or.inr (Or.inr
+            refine ⟨_, _, rfl, hS2.trans ⟨rfl, rfl, rfl, rfl⟩, ⟨within, by simp⟩, fun _ => ⟨rfl, Or.inr (Or.inr fun _ =>
               ⟨rfl, by rw [hS2a], tr, ⟨hcnt, fun xs hxs k hk => ?_⟩, ?_⟩)⟩,
               fun h => by simp [stopped] at h⟩
             · rw [Http1DecoderBody.octets_eq]
@@ -404,12 +438,13 @@ theorem move (hc : Ctx b d0) (d : Decoder HEAD LINES) (T P C : List U8) (x : Sli
                 .broken (specBytes C) .obsFold := by
               rw [hrn, hfo'.1, hfo'.2]; rfl
             simp only [↓reduceIte, Http1DecoderBody.stop_eq, bind_ok, Std.uncurry_apply_pair]
-            exact ⟨_, _, rfl, hS2.trans ⟨rfl, rfl, rfl, rfl⟩,
+            exact ⟨_, _, rfl, hS2.trans ⟨rfl, rfl, rfl, rfl⟩, ⟨within, by simp⟩,
               fun _ => stop_broken .ObsFold rfl rfl
                 (hset' n.val _ hTn hnW (by rw [show n.val - 1 = n.val - 1 from rfl]; exact hm1) hbr),
               fun h => by simp [stopped] at h⟩
 
       | TooLarge =>
+        have margin := space (Or.inl rfl)
         have hsb : sb bytes = W' := hnonEnd (fun n => ⟨nofun, nofun⟩)
         obtain ⟨K, hK, hKW, hopenK, htlK, hndp, hendok, hcrlt⟩ :=
           Http1TrailerStop.stop_tooLarge b hc.trailer hc.line W' s hout' hhalt hst' hposW
@@ -473,10 +508,10 @@ theorem move (hc : Ctx b d0) (d : Decoder HEAD LINES) (T P C : List U8) (x : Sli
           · have hsv : d0.server = false := hsrv.symm.trans hsv2
             simp only [Bool.false_eq_true, ↓reduceIte, Http1DecoderBody.give_up_eq, bind_ok,
               Std.uncurry_apply_pair]
-            exact ⟨_, _, rfl, hS2.trans ⟨rfl, by simp [hsv2], rfl, rfl⟩,
+            exact ⟨_, _, rfl, hS2.trans ⟨rfl, by simp [hsv2], rfl, rfl⟩, ⟨within, by simp [hev]⟩,
               fun _ => stop_give_up hsv hev rfl hS', fun h => by simp [stopped] at h⟩
           · simp only [↓reduceIte, Http1DecoderBody.stop_eq, bind_ok, Std.uncurry_apply_pair]
-            exact ⟨_, _, rfl, hS2.trans ⟨rfl, by simp [hsv2], rfl, rfl⟩,
+            exact ⟨_, _, rfl, hS2.trans ⟨rfl, by simp [hsv2], rfl, rfl⟩, ⟨within, by simp⟩,
               fun _ => stop_broken .TrailerTooLarge rfl rfl hS', fun h => by simp [stopped] at h⟩
         · -- the lines are ruled out too: which came first decides
           have hKx : K = s.pos ∨ (K = s.pos + 1 ∧ s.phase = .bare ∧
@@ -501,12 +536,12 @@ theorem move (hc : Ctx b d0) (d : Decoder HEAD LINES) (T P C : List U8) (x : Sli
             cases hdv : decide (r'.val ≤ v.val)
             · simp only [hdv, Bool.false_eq_true, ↓reduceIte, Http1DecoderBody.give_up_eq,
                 bind_ok, Std.uncurry_apply_pair] at hS' ⊢
-              exact ⟨_, _, rfl, hS2.trans ⟨rfl, by simp [hsv2], rfl, rfl⟩,
+              exact ⟨_, _, rfl, hS2.trans ⟨rfl, by simp [hsv2], rfl, rfl⟩, ⟨within, by simp [hev]⟩,
                 fun _ => stop_give_up hsv hev rfl (by rw [hsv]; exact hS'),
                 fun h => by simp [stopped] at h⟩
             · simp only [hdv, Bool.false_eq_true, ↓reduceIte, Http1DecoderBody.stop_eq, bind_ok,
                 Std.uncurry_apply_pair] at hS' ⊢
-              exact ⟨_, _, rfl, hS2.trans ⟨rfl, by simp [hsv2], rfl, rfl⟩,
+              exact ⟨_, _, rfl, hS2.trans ⟨rfl, by simp [hsv2], rfl, rfl⟩, ⟨within, by simp⟩,
                 fun _ => stop_broken .BadChunked rfl rfl (by rw [hsv]; exact hS'),
                 fun h => by simp [stopped] at h⟩
           · have hsv : d0.server = true := hsrv.symm.trans hsv2
@@ -516,15 +551,16 @@ theorem move (hc : Ctx b d0) (d : Decoder HEAD LINES) (T P C : List U8) (x : Sli
             cases hdv : decide (r'.val < v.val)
             · simp only [hdv, Bool.false_eq_true, ↓reduceIte, Http1DecoderBody.stop_eq, bind_ok,
                 Std.uncurry_apply_pair] at hS' ⊢
-              exact ⟨_, _, rfl, hS2.trans ⟨rfl, by simp [hsv2], rfl, rfl⟩,
+              exact ⟨_, _, rfl, hS2.trans ⟨rfl, by simp [hsv2], rfl, rfl⟩, ⟨within, by simp⟩,
                 fun _ => stop_broken .TrailerTooLarge rfl rfl (by rw [hsv]; exact hS'),
                 fun h => by simp [stopped] at h⟩
             · simp only [hdv, ↓reduceIte, Http1DecoderBody.stop_eq, bind_ok,
                 Std.uncurry_apply_pair] at hS' ⊢
-              exact ⟨_, _, rfl, hS2.trans ⟨rfl, by simp [hsv2], rfl, rfl⟩,
+              exact ⟨_, _, rfl, hS2.trans ⟨rfl, by simp [hsv2], rfl, rfl⟩, ⟨within, by simp⟩,
                 fun _ => stop_broken .BadChunked rfl rfl (by rw [hsv]; exact hS'),
                 fun h => by simp [stopped] at h⟩
       | BareLf =>
+        have margin := space (Or.inr (Or.inl rfl))
         have hob : (ref (TB d0) W').out = .bareLF := hout'
         have hsb : sb bytes = W' := hnonEnd (fun n => ⟨nofun, nofun⟩)
         obtain ⟨hlf, hopen, hndp, hendok, ⟨ls0, t0, hsp0, hcrl⟩, hcrlt, hsrvb, hclib⟩ :=
@@ -607,7 +643,7 @@ theorem move (hc : Ctx b d0) (d : Decoder HEAD LINES) (T P C : List U8) (x : Sli
               rw [errOf_client, decide_eq_true hle]; rfl
             · rw [errOf_server, htl1 hsv]; simp
           rw [he] at hm4
-          exact ⟨_, _, rfl, hS2.trans ⟨rfl, rfl, rfl, rfl⟩,
+          exact ⟨_, _, rfl, hS2.trans ⟨rfl, rfl, rfl, rfl⟩, ⟨within, by simp⟩,
             fun _ => stop_broken .BadChunked rfl rfl (hset' mm _ hm1 (by omega) hm3 hm4),
             fun h => by simp [stopped] at h⟩
         · have hvm' : v.val ≠ Usize.max := fun h => hvm (hvmx.mpr h)
@@ -643,10 +679,10 @@ theorem move (hc : Ctx b d0) (d : Decoder HEAD LINES) (T P C : List U8) (x : Sli
             · have hsv : d0.server = false := hsrv.symm.trans hsv2
               simp only [Bool.false_eq_true, ↓reduceIte, Http1DecoderBody.give_up_eq, bind_ok,
                 Std.uncurry_apply_pair]
-              exact ⟨_, _, rfl, hS2.trans ⟨rfl, by simp [hsv2], rfl, rfl⟩,
+              exact ⟨_, _, rfl, hS2.trans ⟨rfl, by simp [hsv2], rfl, rfl⟩, ⟨within, by simp [hev]⟩,
                 fun _ => stop_give_up hsv hev rfl hS', fun h => by simp [stopped] at h⟩
             · simp only [↓reduceIte, Http1DecoderBody.stop_eq, bind_ok, Std.uncurry_apply_pair]
-              exact ⟨_, _, rfl, hS2.trans ⟨rfl, by simp [hsv2], rfl, rfl⟩,
+              exact ⟨_, _, rfl, hS2.trans ⟨rfl, by simp [hsv2], rfl, rfl⟩, ⟨within, by simp⟩,
                 fun _ => stop_broken .TrailerTooLarge rfl rfl hS', fun h => by simp [stopped] at h⟩
           · -- both: which came first decides
             obtain ⟨r', hr', hrr'⟩ := Http1TrailerRuled.ruled_out_at_spec d2.scanner d2.rows s hrel
@@ -667,12 +703,12 @@ theorem move (hc : Ctx b d0) (d : Decoder HEAD LINES) (T P C : List U8) (x : Sli
               cases hdv : decide (min r'.val (s.pos + 1) ≤ v.val)
               · simp only [hdv, Bool.false_eq_true, ↓reduceIte, Http1DecoderBody.give_up_eq,
                   bind_ok, Std.uncurry_apply_pair] at hS' ⊢
-                exact ⟨_, _, rfl, hS2.trans ⟨rfl, by simp [hsv2], rfl, rfl⟩,
+                exact ⟨_, _, rfl, hS2.trans ⟨rfl, by simp [hsv2], rfl, rfl⟩, ⟨within, by simp [hev]⟩,
                   fun _ => stop_give_up hsv hev rfl (by rw [hsv]; exact hS'),
                   fun h => by simp [stopped] at h⟩
               · simp only [hdv, Bool.false_eq_true, ↓reduceIte, Http1DecoderBody.stop_eq, bind_ok,
                   Std.uncurry_apply_pair] at hS' ⊢
-                exact ⟨_, _, rfl, hS2.trans ⟨rfl, by simp [hsv2], rfl, rfl⟩,
+                exact ⟨_, _, rfl, hS2.trans ⟨rfl, by simp [hsv2], rfl, rfl⟩, ⟨within, by simp⟩,
                   fun _ => stop_broken .BadChunked rfl rfl (by rw [hsv]; exact hS'),
                   fun h => by simp [stopped] at h⟩
             · have hsv : d0.server = true := hsrv.symm.trans hsv2
@@ -683,15 +719,16 @@ theorem move (hc : Ctx b d0) (d : Decoder HEAD LINES) (T P C : List U8) (x : Sli
               cases hdv : decide (min r'.val (s.pos + 1) < v.val)
               · simp only [hdv, Bool.false_eq_true, ↓reduceIte, Http1DecoderBody.stop_eq, bind_ok,
                   Std.uncurry_apply_pair] at hS' ⊢
-                exact ⟨_, _, rfl, hS2.trans ⟨rfl, by simp [hsv2], rfl, rfl⟩,
+                exact ⟨_, _, rfl, hS2.trans ⟨rfl, by simp [hsv2], rfl, rfl⟩, ⟨within, by simp⟩,
                   fun _ => stop_broken .TrailerTooLarge rfl rfl (by rw [hsv]; exact hS'),
                   fun h => by simp [stopped] at h⟩
               · simp only [hdv, ↓reduceIte, Http1DecoderBody.stop_eq, bind_ok,
                   Std.uncurry_apply_pair] at hS' ⊢
-                exact ⟨_, _, rfl, hS2.trans ⟨rfl, by simp [hsv2], rfl, rfl⟩,
+                exact ⟨_, _, rfl, hS2.trans ⟨rfl, by simp [hsv2], rfl, rfl⟩, ⟨within, by simp⟩,
                   fun _ => stop_broken .BadChunked rfl rfl (by rw [hsv]; exact hS'),
                   fun h => by simp [stopped] at h⟩
       | BareLfOver =>
+        have margin := space (Or.inr (Or.inr rfl))
         have hob : (ref (TB d0) W').out = .bareLFOver := hout'
         have hsb : sb bytes = W' := hnonEnd (fun n => ⟨nofun, nofun⟩)
         obtain ⟨hlf, hopen, hndp, hendok, ⟨ls0, t0, hsp0, hcrl⟩, hcrlt, hsrvb, hclib⟩ :=
@@ -785,7 +822,7 @@ theorem move (hc : Ctx b d0) (d : Decoder HEAD LINES) (T P C : List U8) (x : Sli
           have hS' := hset' mm _ hm1 (by omega) hm3 hm4
           simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, Http1DecoderBody.stop_eq,
             Std.uncurry_apply_pair]
-          exact ⟨_, _, rfl, hS2.trans ⟨rfl, by simp [hsv2], rfl, rfl⟩,
+          exact ⟨_, _, rfl, hS2.trans ⟨rfl, by simp [hsv2], rfl, rfl⟩, ⟨within, by simp⟩,
             fun _ => stop_broken .TrailerTooLarge rfl rfl hS', fun h => by simp [stopped] at h⟩
         · -- both: which came first decides
           have hno := hruled _ hflv.symm hfw
@@ -815,7 +852,7 @@ theorem move (hc : Ctx b d0) (d : Decoder HEAD LINES) (T P C : List U8) (x : Sli
             rw [he] at hm4
             simp only [hrv, ↓reduceIte, Http1DecoderBody.stop_eq, bind_ok,
               Std.uncurry_apply_pair]
-            exact ⟨_, _, rfl, hS2.trans ⟨rfl, by simp [hsv2], rfl, rfl⟩,
+            exact ⟨_, _, rfl, hS2.trans ⟨rfl, by simp [hsv2], rfl, rfl⟩, ⟨within, by simp⟩,
               fun _ => stop_broken .BadChunked rfl rfl (hset' mm _ hm1 (by omega) hm3 hm4),
               fun h => by simp [stopped] at h⟩
           · have hrv : decide (r' < v) = false := by
@@ -829,7 +866,7 @@ theorem move (hc : Ctx b d0) (d : Decoder HEAD LINES) (T P C : List U8) (x : Sli
             rw [he] at hm4
             simp only [hrv, Bool.false_eq_true, ↓reduceIte, Http1DecoderBody.stop_eq, bind_ok,
               Std.uncurry_apply_pair]
-            exact ⟨_, _, rfl, hS2.trans ⟨rfl, by simp [hsv2], rfl, rfl⟩,
+            exact ⟨_, _, rfl, hS2.trans ⟨rfl, by simp [hsv2], rfl, rfl⟩, ⟨within, by simp⟩,
               fun _ => stop_broken .TrailerTooLarge rfl rfl (hset' mm _ hm1 (by omega) hm3 hm4),
               fun h => by simp [stopped] at h⟩
 
@@ -839,13 +876,25 @@ theorem move (hc : Ctx b d0) (d : Decoder HEAD LINES) (T P C : List U8) (x : Sli
 /-- The account `TrailerPart` the decoder has of a chunked body's trailer
 section (`decoder.rs` `Decoder::trailers`), for the decoder `d0` that read the
 chunked head with these limits. -/
+def readerPart (hc : Layout b d0) : TrailerPart b d0 where
+  At := TAt b d0
+  Done := Report b d0
+  start := fun d _ h => tat_start b d0 d h
+  more := fun d T _ h c => tat_more b d0 d T h c
+  move := fun d T P C x out hS hs hT hk hev hstop hfr =>
+    move hc d T P C x out hS hs hT hk hev hstop hfr
+
 def trailerPart (hc : Ctx b d0) : TrailerPart b d0 where
   At := TAt b d0
   Done := TDone b d0
-  start := fun d _ h => tat_start b d0 d h
-  more := fun d T _ h c => tat_more b d0 d T h c
-  move := fun d T P C x out hS hs hT hx hk hev hstop hfr =>
-    move hc d T P C x out hS hs hT hx hk hev hstop hfr
+  start := (readerPart hc.layout).start
+  more := (readerPart hc.layout).more
+  move := by
+    intro d T P C x out hS hs hT hk hev hstop hfr
+    obtain ⟨d1, o1, run, same, bound, stop, more⟩ := move hc.layout d T P C x out hS hs hT hk hev hstop hfr
+    refine ⟨d1, o1, run, same, bound, fun h => ?_, more⟩
+    obtain ⟨st, result⟩ := stop h
+    exact ⟨st, result.imp_right (Or.imp_right fun report => report hc.head)⟩
 
 /-- A server's call that ends the body ends it as the request reading asks
 (`Http1DecoderRequest.ChunkDone`). -/

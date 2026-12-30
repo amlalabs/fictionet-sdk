@@ -525,7 +525,7 @@ theorem request_head_whole_only (bytes : Slice U8) (lines : http1.lines.Scanner)
 theorem request_head_nonwhole_total (bytes : Slice U8) (lines : http1.lines.Scanner)
     (rows : Slice http1.lines.Row) (config : http1.head.Config) (extent : http1.head.Extent)
     (read : http1.head.RequestHead)
-    (hext : extent = .Unsplittable ∨ extent = .UnsplittableOver ∨ extent = .Over)
+    (hext : extent = .Unsplittable ∨ extent = .UnsplittableOver ∨ extent = .Over ∨ extent = .Cut)
     (first : Slice U8)
     (hfirst : http1.class.part bytes (UScalar.cast .Usize lines.start.start)
       (UScalar.cast .Usize lines.start.end) = ok first)
@@ -545,16 +545,15 @@ theorem request_head_nonwhole_total (bytes : Slice U8) (lines : http1.lines.Scan
   obtain ⟨read1, hr1⟩ := hread
   unfold http1.head.request_head
   simp only [Http1BridgeLines.started_eq, lift, Std.bind_ok, hfirst, hline, hr1]
-  rcases hext with rfl | rfl | rfl
+  rcases hext with rfl | rfl | h
   · simp only [Std.bind_ok, ↓reduceIte]
     exact ⟨_, rfl⟩
   · simp only [Std.bind_ok, ↓reduceIte, Bool.false_eq_true]
     exact ⟨_, rfl⟩
-  · simp only [Std.bind_ok, hsec, uncurry_eq', Bool.false_eq_true, ↓reduceIte]
-    obtain ⟨o, ho⟩ := settled_total line sec.1 config.limits
+  · obtain ⟨o, ho⟩ := settled_total line sec.1 config.limits
       (lines.started && (lines.start.end != lines.start.start)) false
-    rw [ho]
-    simp only [Std.bind_ok]
-    cases o <;> exact ⟨_, rfl⟩
+    rcases h with rfl | rfl <;>
+      simp only [Std.bind_ok, hsec, uncurry_eq', Bool.false_eq_true, ↓reduceIte, ho] <;>
+      cases o <;> exact ⟨_, rfl⟩
 
 end Http1Bridge.Head

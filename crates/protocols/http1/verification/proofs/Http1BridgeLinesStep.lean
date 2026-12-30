@@ -105,7 +105,7 @@ theorem judge_spec {L : Usize} (st : http1.lines.Scanner) (rows : Array http1.li
     · exact ⟨_, _, rfl, rfl, hrel1⟩
     · exact ⟨_, _, rfl, rfl, hrel1⟩
   · rw [if_f hc, if_f hc]
-    have hsec := section_over_spec st rows bd startLine s hrel0 e he hsl (by omega)
+    have hsec := section_over_spec st rows bd startLine s hrel0 e he hsl (fun h => by have := hcr h; omega)
     by_cases hs : s.started = true
     · rw [if_t (hstd ▸ hs : st.started = true), if_f (by simp [hs] : ¬ (!s.started) = true)]
       rw [hsec, bind_ok]
@@ -155,6 +155,18 @@ theorem judge_wf (B : LB) (w : Bytes) (L : Nat) (s : MS) (hwf : WF w L s) (e : N
   · rw [if_f hc]
     split <;> (try split) <;> (try split) <;> exact hwf0
 
+private theorem judge_ne_bareLF (B : LB) (w : Bytes) (s : MS) (e : Nat) :
+    (judge B w s e).1 ≠ .bareLF := by
+  unfold judge
+  split
+  · dsimp only
+    split <;> simp
+  · split
+    · split <;> simp
+    · split
+      · simp
+      · split <;> simp
+
 /-! ## The loop -/
 
 theorem lines_loop_stop {L : Usize} (st : http1.lines.Scanner) (bytes : Slice U8)
@@ -177,7 +189,9 @@ theorem loop_spec {L : Usize} (bd : http1.lines.Bounds) (startLine : Bool) (byte
             (Http1BridgeLinesModel.loop (lbOf startLine bd) (sb bytes) L.val n s).2) ∧
         ((Http1BridgeLinesModel.loop (lbOf startLine bd) (sb bytes) L.val n s).1 = .bareLF →
           WF (sb bytes) L.val
-            (Http1BridgeLinesModel.loop (lbOf startLine bd) (sb bytes) L.val n s).2) := by
+            (Http1BridgeLinesModel.loop (lbOf startLine bd) (sb bytes) L.val n s).2 ∧
+          (Http1BridgeLinesModel.loop (lbOf startLine bd) (sb bytes) L.val n s).2.pos <
+            (sb bytes).length) := by
   intro n
   induction n with
   | zero => intro _ _ _ _ _ h; omega
@@ -197,7 +211,8 @@ theorem loop_spec {L : Usize} (bd : http1.lines.Bounds) (startLine : Bool) (byte
       obtain ⟨f, st', hj, h1, h2⟩ := judge_spec st rows bd startLine bytes s hrel hwf E hws
       simp only [hj, bind_ok, uncurry_apply_pair, lines_loop_stop]
       have := judge_wf (lbOf startLine bd) (sb bytes) L.val s hwf E.val
-      exact ⟨_, _, _, rfl, h1, h2, fun _ => this, fun _ => this⟩
+      exact ⟨_, _, _, rfl, h1, h2, fun _ => this,
+        fun h => absurd h (judge_ne_bareLF _ _ _ _)⟩
     · simp only [hge, decide_false, Bool.false_eq_true, ↓reduceIte]
       obtain ⟨f, st', rows', ha, h1, h2⟩ := advance_spec st rows bd startLine bytes s hrel hwf E
         hwl (by omega)
@@ -258,7 +273,8 @@ theorem lines_spec {L : Usize} (st : http1.lines.Scanner) (rows : Array http1.li
   | TooLarge => exact ⟨_, _, _, rfl, rfl, h2, fun h => by simp [outOf] at h⟩
   | BareLfOver => exact ⟨_, _, _, rfl, rfl, h2, fun h => by simp [outOf] at h⟩
   | BareLf =>
-    have hw := hw2 rfl
+    obtain ⟨hw, hinside⟩ := hw2 rfl
+    rw [sb_length] at hinside
     have hw0 := hw
     have hrel1 := h2
     simp only [outOf]

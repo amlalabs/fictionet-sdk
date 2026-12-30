@@ -228,7 +228,7 @@ structure Lines (B0 : List U8) (R0 : List http1.lines.Row) (count : Nat) (fls : 
     r.clean = (seg B0 r.start.val r.end.val).all valueOctet
   apart : ∀ k, k + 1 < count → ∃ r r', R0[k]? = some r ∧ R0[k + 1]? = some r' ∧
     r.end.val + 2 ≤ r'.start.val
-  big : B0.length + 2 ≤ Usize.max
+  next_fits : ∀ k, k < count → ∀ r, R0[k]? = some r → r.end.val + 2 ≤ Usize.max
 
 /-- Before the first line. -/
 def Start (B0 : List U8) (R0 : List http1.lines.Row) (count : Nat) (bytes : List U8)
@@ -647,7 +647,7 @@ theorem unfold_loop_spec {B0 : List U8} {R0 : List http1.lines.Row} {fls : List 
     have hi : i.val < count.val := by omega
     obtain ⟨r, hr, hse, hrel, hcr, hrn, hrfl, hrc⟩ := hL.row i.val hi
     obtain ⟨hrow, hnx, hagr, hbl, hrl, hkle, hk0⟩ := state_common hL hi hst hr
-    have hmax : B0.length + 2 ≤ Usize.max := hL.big
+    have hmax := hL.next_fits i.val hi r hr
     have hcm := usize_le_max count
     have hsv : (UScalar.cast .Usize r.start : Usize).val = r.start.val := cast_usize_u32 _
     have hev : (UScalar.cast .Usize r.end : Usize).val = r.end.val := cast_usize_u32 _

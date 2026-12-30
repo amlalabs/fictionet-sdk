@@ -29,10 +29,9 @@ theorem step_response_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
     (h0 : ch.emptyLinesBeforeResponse = 0) {bd : http1.lines.Bounds}
     (S : ScanSpec LINES (cltB lim) bd)
     (hroom : respMax lim ≤ HEAD.val) (h32 : respMax lim < 4294967296)
-    (hHU : HEAD.val + 2 ≤ Usize.max)
     (d : http1.decoder.Decoder HEAD LINES) (q : Bytes) (hd : HeadAt S d q)
     (hsrv : d.server = false) (m : Slice U8) (hask : http1.head.asked m = ok d.asked)
-    (seg : Slice U8) (hseg : seg.val ≠ []) (hmaxlen : seg.val.length < Usize.max)
+    (seg : Slice U8) (hseg : seg.val ≠ [])
     {o : http1.decoder.Step} {d' : http1.decoder.Decoder HEAD LINES}
     (h : http1.decoder.Decoder.step d seg = ok (o, d')) :
     ((ref (cltB lim) (q ++ sb seg)).out = .more →
@@ -48,7 +47,6 @@ theorem step_response_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
           ∃ bytes, http1.decoder.Decoder.octets d' seg = ok bytes ∧
             ResponseHeadReads ch bytes d'.response (Array.to_slice d'.rows) sl fs kind ∧
             d'.fields.val = fs.length)) := by
-  have hHu : HEAD.val < Usize.max := by omega
   have hHEAD : ∀ w n, n ≤ w.length → NoDec (cltB lim) w n → n < HEAD.val := by
     intro w n hn hd
     have := clt_unsettled_le (respLim lim) Usize.max w n hn hd
@@ -67,8 +65,8 @@ theorem step_response_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
   simp only [Bool.false_eq_true, ↓reduceIte] at hh
   rcases hd.store with ⟨hbuf, rfl, hsi⟩ | ⟨hbuf, hfill, hq, hsi, hqH⟩
   · -- nothing kept: the scanner reads the segment where it is
-    obtain ⟨found, taken, d1, hscan, ⟨sc, rows, buffer, filled, buffered, rfl⟩, hmore, hset⟩ :=
-      scan_in_place S d rest hbuf hsi hHEAD hmaxlen
+    obtain ⟨found, taken, d1, hscan, _, ⟨sc, rows, buffer, filled, buffered, rfl⟩, hmore, hset⟩ :=
+      scan_in_place S d rest hbuf hsi hHEAD
     rw [bind_ok_iff] at hh
     obtain ⟨⟨⟨found', taken'⟩, d1'⟩, hscan', hh⟩ := hh
     rw [hscan] at hscan'
@@ -109,13 +107,13 @@ theorem step_response_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
             by rw [List.take_of_length_le (Nat.le_refl _)],
             by rw [List.take_of_length_le (Nat.le_refl _)], hhs, fun hb => by rw [hb1] at hb; cases hb⟩
         have hstep := response_done_step (h := hdone) lim ch hC hka h0 _ rest _ _ (sb rest) m hout
-          (hend' _) (by exact hask) hroom h32 hHU
+          (hend' _) (by exact hask) hroom h32
         obtain ⟨hev, hcons, hor, hbuf3, hiff, hreads⟩ := hstep
         refine ⟨fun h => absurd h hm, fun _ => ⟨hev, hiff, fun he => ⟨?_, ?_⟩⟩⟩
         · rw [hcons]
           simp only [List.length_nil, Nat.add_zero]
           obtain ⟨sl, fs, kind, ah, hch⟩ := hiff.mp he
-          have hdn := clientHead_done h0 (by omega) hch
+          have hdn := clientHead_done h0 (hroom.trans (usize_le HEAD)) hch
           have hdn' := hdn
           rw [← hout] at hdn'
           rw [htk _ (Or.inl hdn')]
@@ -133,8 +131,8 @@ theorem step_response_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
             simp only [lift, Std.bind_ok]
             exact hb'
   · -- the head's first octets are kept: the scanner goes on in the buffer
-    obtain ⟨found, taken, d1, hscan, ⟨sc, rows, buffer, filled, rfl⟩, hmore, hset⟩ :=
-      scan_buffered S d rest q hbuf hfill hq hsi hd.nodec hHEAD hqH hHu
+    obtain ⟨found, taken, d1, hscan, _, ⟨sc, rows, buffer, filled, rfl⟩, hmore, hset⟩ :=
+      scan_buffered S d rest q hbuf hfill hq hsi hd.nodec hHEAD hqH
     rw [bind_ok_iff] at hh
     obtain ⟨⟨⟨found', taken'⟩, d1'⟩, hscan', hh⟩ := hh
     rw [hscan] at hscan'
@@ -195,11 +193,11 @@ theorem step_response_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
             unfold cltB at hks
             rw [← hks]
             exact this.2.1)
-          (by exact hask) hroom h32 hHU
+          (by exact hask) hroom h32
         obtain ⟨hev, hcons, hor, hbuf3, hiff, hreads⟩ := hstep
         refine ⟨hev, hiff, fun he => ⟨?_, ?_⟩⟩
         · obtain ⟨sl, fs, kind, ah, hch⟩ := hiff.mp he
-          have hdn := clientHead_done h0 (by omega) hch
+          have hdn := clientHead_done h0 (hroom.trans (usize_le HEAD)) hch
           rw [← hout] at hdn
           obtain ⟨nn, hfe, -⟩ := outOf_done hdn
           rw [hcons]

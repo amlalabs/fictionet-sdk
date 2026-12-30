@@ -55,13 +55,15 @@ theorem step_in_head {HEAD LINES : Usize} (d : http1.decoder.Decoder HEAD LINES)
   obtain ⟨rfl, rfl⟩ := h1
   exact ha
 
-theorem request_done_consumed {HEAD LINES : Usize} (d : http1.decoder.Decoder HEAD LINES)
+theorem head_done_consumed {HEAD LINES : Usize} (d : http1.decoder.Decoder HEAD LINES)
     (rest : Slice U8) (found : http1.lines.Found) (out : http1.decoder.Step)
     {d1 : http1.decoder.Decoder HEAD LINES} {o1 : http1.decoder.Step}
-    (h : http1.decoder.Decoder.request_done d rest found out = ok (d1, o1)) :
+    (h : http1.decoder.Decoder.request_done d rest found out = ok (d1, o1) ∨
+      http1.decoder.Decoder.response_done d rest found out = ok (d1, o1)) :
     o1.consumed = out.consumed := by
-  rw [Http1DecoderBody.request_done_eq] at h
-  repeat' (first
+  rw [Http1DecoderBody.request_done_eq, Http1DecoderBody.response_done_eq] at h
+  rcases h with h | h
+  all_goals repeat' (first
     | (rw [bind_ok_iff] at h; obtain ⟨_, _, h⟩ := h)
     | (split at h)
     | (simp only [uncurry_eq, Http1DecoderBody.enter_eq, Http1DecoderBody.stop_eq,
@@ -222,8 +224,7 @@ theorem step_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices) (hS : Stric
     (hT : d.config.limits.max_target.val = lim.maxTarget)
     (hM : d.config.limits.max_method.val = lim.maxMethod)
     (hmc : d.config.max_content.val = ch.maxContent)
-    (seg : Slice U8) (hseg : seg.val ≠ []) (hmaxlen : seg.val.length < Usize.max)
-    (hHu : HEAD.val < Usize.max)
+    (seg : Slice U8) (hseg : seg.val ≠ [])
     {o : http1.decoder.Step} {d' : http1.decoder.Decoder HEAD LINES}
     (h : http1.decoder.Decoder.step d seg = ok (o, d')) :
     ((ref (srvLB lim) (q ++ sb seg)).out = .more →
@@ -254,8 +255,8 @@ theorem step_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices) (hS : Stric
     fun _ => rfl
   rcases hd.store with ⟨hbuf, rfl, hsi⟩ | ⟨hbuf, hfill, hq, hsi, hqH⟩
   · -- nothing kept: the scanner reads the segment where it is
-    obtain ⟨found, taken, d1, hscan, ⟨sc, rows, buffer, filled, buffered, rfl⟩, hmore, hset⟩ :=
-      scan_in_place S d rest hbuf hsi hHEAD hmaxlen
+    obtain ⟨found, taken, d1, hscan, _, ⟨sc, rows, buffer, filled, buffered, rfl⟩, hmore, hset⟩ :=
+      scan_in_place S d rest hbuf hsi hHEAD
     rw [bind_ok_iff] at hh
     obtain ⟨⟨⟨found', taken'⟩, d1'⟩, hscan', hh⟩ := hh
     rw [hscan] at hscan'
@@ -290,7 +291,7 @@ theorem step_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices) (hS : Stric
           (by rw [List.take_of_length_le (Nat.le_refl _)]) hne hout (by exact hhs) hfit32 (by exact hT)
           (by exact hM) (by exact hmc) rfl rfl hdone
         refine ⟨fun h => absurd h hm, fun _ => ⟨hstep.1, hstep.2.1, fun he => ⟨?_, ?_⟩⟩⟩
-        · rw [request_done_consumed _ _ _ _ hdone]
+        · rw [head_done_consumed _ _ _ _ (.inl hdone)]
           simp only [List.length_nil, Nat.add_zero]
           first
           | (rw [htk _ (Or.inl rfl)]
@@ -305,8 +306,8 @@ theorem step_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices) (hS : Stric
           simp only [Bool.false_eq_true, ↓reduceIte]
           exact hrest
   · -- the head's first octets are kept: the scanner goes on in the buffer
-    obtain ⟨found, taken, d1, hscan, ⟨sc, rows, buffer, filled, rfl⟩, hmore, hset⟩ :=
-      scan_buffered S d rest q hbuf hfill hq hsi hd.nodec hHEAD hqH hHu
+    obtain ⟨found, taken, d1, hscan, _, ⟨sc, rows, buffer, filled, rfl⟩, hmore, hset⟩ :=
+      scan_buffered S d rest q hbuf hfill hq hsi hd.nodec hHEAD hqH
     rw [bind_ok_iff] at hh
     obtain ⟨⟨⟨found', taken'⟩, d1'⟩, hscan', hh⟩ := hh
     rw [hscan] at hscan'
@@ -364,7 +365,7 @@ theorem step_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices) (hS : Stric
           k (by simpa using hbytes) hW href hne hout (by rw [hW, ← hks]; exact hhs) hfit32
           (by exact hT) (by exact hM) (by exact hmc) rfl rfl hdone
         refine ⟨hstep.1, hstep.2.1, fun he => ⟨?_, ?_⟩⟩
-        · rw [request_done_consumed _ _ _ _ hdone]
+        · rw [head_done_consumed _ _ _ _ (.inl hdone)]
           exact htk
         · obtain ⟨hr, hb, hfi, hbu, -⟩ := hstep.2.2 he
           intro start fls ah rl fs kind ha

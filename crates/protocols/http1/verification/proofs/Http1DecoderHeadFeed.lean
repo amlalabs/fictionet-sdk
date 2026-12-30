@@ -34,7 +34,6 @@ structure ScanSpec (LINES : Usize) (B : LB) (bd : http1.lines.Bounds) where
     Std.Array http1.lines.Row LINES → Prop
   fresh : ∀ st rows, http1.lines.Scanner.new B.startLine = ok st → Inv [] st rows
   scan : ∀ q st rows (bytes : Slice U8), Inv q st rows → q <+: sb bytes →
-    (sb bytes).length < Usize.max →
     ∃ found st' rows', http1.lines.Scanner.scan st bytes rows bd = ok (found, st', rows') ∧
       ((ref B (sb bytes)).out = .more → found = .More ∧ Inv (sb bytes) st' rows') ∧
       ((ref B (sb bytes)).out ≠ .more → outOf found = (ref B (sb bytes)).out ∧
@@ -113,9 +112,9 @@ the scanner goes on there; otherwise the scan's verdict and lines stand. -/
 theorem scan_in_place {HEAD LINES : Usize} {B : LB} {bd : http1.lines.Bounds}
     (S : ScanSpec LINES B bd) (d : http1.decoder.Decoder HEAD LINES) (rest : Slice U8)
     (hbuf : d.buffered = false) (hinv : S.Inv [] d.scanner d.rows)
-    (hHEAD : ∀ w n, n ≤ w.length → NoDec B w n → n < HEAD.val)
-    (hmaxlen : rest.val.length < Usize.max) :
+    (hHEAD : ∀ w n, n ≤ w.length → NoDec B w n → n < HEAD.val) :
     ∃ found taken d', http1.decoder.Decoder.scan d rest bd = ok ((found, taken), d') ∧
+      (taken.val ≤ rest.val.length ∨ taken = d'.scanner.at) ∧
       (∃ sc rows buffer filled buffered, d' =
         { d with scanner := sc, rows := rows, buffer := buffer, filled := filled,
                  buffered := buffered }) ∧
@@ -127,7 +126,7 @@ theorem scan_in_place {HEAD LINES : Usize} {B : LB} {bd : http1.lines.Bounds}
         (∀ m, (outOf found = .done m ∨ outOf found = .doneOver m) → taken.val = m) ∧
         S.Stop [] (sb rest) found d'.scanner d'.rows) := by
   obtain ⟨found, st, rows, hscan, hmore, hset⟩ :=
-    S.scan [] d.scanner d.rows rest hinv (List.nil_prefix) (by rw [sb_length]; exact hmaxlen)
+    S.scan [] d.scanner d.rows rest hinv (List.nil_prefix)
   rw [Http1DecoderBody.scan_eq]
   simp only [hbuf, Bool.false_eq_true, ↓reduceIte, hscan, Std.bind_ok, uncurry_eq]
   by_cases hm : (ref B (sb rest)).out = .more
@@ -164,11 +163,11 @@ theorem scan_in_place {HEAD LINES : Usize} {B : LB} {bd : http1.lines.Bounds}
       simp [Http1Bridge.range]
     have hsb : sb s5 = sb rest := sb_eq hs5v'
     obtain ⟨found1, s6, a2, hscan2, hmore2, -⟩ :=
-      S.scan (sb rest) st rows s5 hinv' (by rw [hsb]) (by rw [hsb, sb_length]; exact hmaxlen)
+      S.scan (sb rest) st rows s5 hinv' (by rw [hsb])
     rw [hsb] at hmore2
     obtain ⟨rfl, hinv2⟩ := hmore2 hm
     simp only [hr1, hs3, hs5, hscan2, Std.bind_ok, uncurry_eq, taken_eq]
-    refine ⟨_, _, _, rfl, ⟨_, _, _, _, _, rfl⟩, fun _ => ⟨rfl, by rw [Slice.len_val], rfl,
+    refine ⟨_, _, _, rfl, .inl (by rw [Slice.len_val]), ⟨_, _, _, _, _, rfl⟩, fun _ => ⟨rfl, by rw [Slice.len_val], rfl,
       by rw [Slice.len_val], ?_, hinv2⟩, fun h => absurd hm h⟩
     show (Array.from_slice d.buffer s3).val.take rest.val.length = rest.val
     rw [ha1, hs3v']
@@ -177,7 +176,7 @@ theorem scan_in_place {HEAD LINES : Usize} {B : LB} {bd : http1.lines.Bounds}
     have hne : found ≠ .More := by
       rintro rfl
       exact hm (by rw [← hout]; rfl)
-    refine ⟨found, st.at, { d with scanner := st, rows := rows }, ?_, ⟨_, _, _, _, _, rfl⟩,
+    refine ⟨found, st.at, { d with scanner := st, rows := rows }, ?_, .inr rfl, ⟨_, _, _, _, _, rfl⟩,
       fun h => absurd h hm, fun _ => ⟨hout, hhs, hbuf, hat, hstop⟩⟩
     cases found <;> first | exact absurd rfl hne | simp [taken_eq, hbuf]
 
@@ -239,9 +238,9 @@ theorem scan_buffered {HEAD LINES : Usize} {B : LB} {bd : http1.lines.Bounds}
     (q : Bytes) (hbuf : d.buffered = true) (hfill : d.filled.val = q.length)
     (hq : Http1ChunkLine.specBytes (d.buffer.val.take q.length) = q)
     (hinv : S.Inv q d.scanner d.rows) (hqd : NoDec B q q.length)
-    (hHEAD : ∀ w n, n ≤ w.length → NoDec B w n → n < HEAD.val) (hqH : q.length ≤ HEAD.val)
-    (hHu : HEAD.val < Usize.max) :
+    (hHEAD : ∀ w n, n ≤ w.length → NoDec B w n → n < HEAD.val) (hqH : q.length ≤ HEAD.val) :
     ∃ found taken d', http1.decoder.Decoder.scan d rest bd = ok ((found, taken), d') ∧
+      taken.val ≤ rest.val.length ∧
       (∃ sc rows buffer filled, d' =
         { d with scanner := sc, rows := rows, buffer := buffer, filled := filled }) ∧
       ((ref B (q ++ sb rest)).out = .more → found = .More ∧ taken.val = rest.val.length ∧
@@ -327,7 +326,6 @@ theorem scan_buffered {HEAD LINES : Usize} {B : LB} {bd : http1.lines.Bounds}
     rw [hsb4, ← hP, List.take_append, List.take_of_length_le (Nat.le_add_right _ _)]
     exact List.prefix_append _ _
   obtain ⟨found, s5, a1, hscan, hmore, hset⟩ := S.scan q d.scanner d.rows s4 hinv hpre
-    (by rw [sb_length, hs4v']; simp; omega)
   rw [hsb4, hrefm] at hmore
   rw [Http1DecoderBody.scan_eq]
   simp only [hbuf, ↓reduceIte, lift, Std.bind_ok, hcount, Array.to_slice_mut, hr1, hs2, hs4,
@@ -338,7 +336,7 @@ theorem scan_buffered {HEAD LINES : Usize} {B : LB} {bd : http1.lines.Bounds}
     have hcr : count.val = rest.val.length := by omega
     have hfull : P.take (q.length + count.val) = P := List.take_of_length_le (by omega)
     rw [hfull] at hinv'
-    refine ⟨_, _, _, rfl, ⟨_, _, _, _, rfl⟩, fun _ => ⟨rfl, hcr, by rw [hend, hcr], ?_, hinv'⟩,
+    refine ⟨_, _, _, rfl, hcr.le, ⟨_, _, _, _, rfl⟩, fun _ => ⟨rfl, hcr, by rw [hend, hcr], ?_, hinv'⟩,
       fun h => absurd hmo h⟩
     show Http1ChunkLine.specBytes ((Array.from_slice d.buffer s2).val.take
       (q.length + rest.val.length)) = P
@@ -437,20 +435,25 @@ theorem scan_buffered {HEAD LINES : Usize} {B : LB} {bd : http1.lines.Bounds}
         · exact Or.inr hout.symm
       obtain ⟨k, v, hf⟩ := first_of_done B P n.val hr
       rw [settledAt_some hf, (ref_take_ge B P k k v hf (Nat.le_refl _)).1]
+    have within (n : Usize) (hn : found = .End n ∨ found = .EndOver n) :
+        (core.num.Usize.wrapping_sub s5.at d.filled).val ≤ rest.val.length := by
+      have eq := (hdone n hn).1
+      have limit := Http1Rfc.Lines.srv_settledAt_le B P
+      omega
     cases found with
     | More => exact absurd rfl hne
     | End n =>
-      exact ⟨_, _, _, rfl, ⟨_, _, _, _, rfl⟩, fun h => absurd h hmo,
+      exact ⟨_, _, _, rfl, within n (Or.inl rfl), ⟨_, _, _, _, rfl⟩, fun h => absurd h hmo,
         fun _ => ⟨hout, hwhole n (Or.inl rfl), fun _ => hdone n (Or.inl rfl), hstop,
           fun h => absurd rfl (h n).1⟩⟩
     | EndOver n =>
-      exact ⟨_, _, _, rfl, ⟨_, _, _, _, rfl⟩, fun h => absurd h hmo,
+      exact ⟨_, _, _, rfl, within n (Or.inr rfl), ⟨_, _, _, _, rfl⟩, fun h => absurd h hmo,
         fun _ => ⟨hout, hwhole n (Or.inr rfl), fun _ => hdone n (Or.inr rfl), hstop,
           fun h => absurd rfl (h n).2⟩⟩
     | _ =>
       by_cases hc : core.num.Usize.wrapping_sub s5.at d.filled < count <;>
         simp only [hc, ↓reduceIte] <;>
-        exact ⟨_, _, _, rfl, ⟨_, _, _, _, rfl⟩, fun h => absurd h hmo,
+        exact ⟨_, _, _, rfl, (by scalar_tac), ⟨_, _, _, _, rfl⟩, fun h => absurd h hmo,
           fun _ => ⟨hout, ⟨s4, hs4, hout0, hhs⟩,
             (fun ⟨n, h⟩ => by rcases h with h | h <;> cases h), hstop,
             fun _ => ⟨by rw [hend, hcv], by rw [hend, hbuf', hP']⟩⟩⟩

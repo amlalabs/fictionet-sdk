@@ -99,8 +99,8 @@ theorem resp_head_shape (lim : Limits) (ch : Choices) (hC : StrictClient ch)
       rcases hn with h | h
       · exact h
       · rw [hown] at h; cases h
-    obtain ⟨hmo, hset⟩ := step_response_head lim ch hC hka h0 S hroom h32 hHU s q hd hsrv m hask
-      x (by rw [hx]; exact hheld) (by rw [hx]; exact hl0) hc
+    obtain ⟨hmo, hset⟩ := step_response_head lim ch hC hka h0 S hroom h32 s q hd hsrv m hask
+      x (by rw [hx]; exact hheld) hc
     have hnq : ¬ Quiet o := fun hq => by simp [Http1DecoderRun.stopped, hq.2] at hst
     refine Or.inr ⟨[], held, o, s1, [], rfl, by simp, hnq, fun hev => ?_, fun _ => hst,
       step_response_enter s x hd.state hsrv hc⟩
@@ -115,8 +115,8 @@ theorem resp_head_shape (lim : Limits) (ch : Choices) (hC : StrictClient ch)
       rcases hn with h | h
       · exact h
       · rw [hown] at h; cases h
-    obtain ⟨hmo, hset⟩ := step_response_head lim ch hC hka h0 S hroom h32 hHU s q hd hsrv m hask
-      x (by rw [hx]; exact hheld) (by rw [hx]; exact hl0) hc
+    obtain ⟨hmo, hset⟩ := step_response_head lim ch hC hka h0 S hroom h32 s q hd hsrv m hask
+      x (by rw [hx]; exact hheld) hc
     by_cases hq : Quiet o
     · have hm : (ref (cltB lim) (q ++ sb x)).out = .more := by
         apply Classical.byContradiction

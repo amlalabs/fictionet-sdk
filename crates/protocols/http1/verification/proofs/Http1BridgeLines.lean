@@ -66,10 +66,10 @@ def Rel {L : Usize} (st : http1.lines.Scanner) (rows : Array http1.lines.Row L) 
 /-- The model's positions as a scan keeps them between its steps: inside the
 octets, the line after the field section's start, a CR where the phase says,
 the start-line's SP before where they were searched to, and no more rows
-than the table holds. With them no subtraction wraps and no sum passes
+than the table holds. They also cover a slice whose length is
 `usize::MAX`. -/
 def WF (w : Bytes) (L : Nat) (s : MS) : Prop :=
-  w.length < Usize.max ∧ s.pos ≤ w.length ∧ s.line ≤ s.pos ∧ s.sect ≤ s.line ∧
+  w.length ≤ Usize.max ∧ s.pos ≤ w.length ∧ s.line ≤ s.pos ∧ s.sect ≤ s.line ∧
     (s.phase = .cr → s.line + s.firstCr < s.pos ∧ octet w (s.pos - 1) = 13) ∧
     (s.phase = .bare → s.line + s.firstCr < s.pos) ∧
     ((s.phase = .plain ∨ s.phase = .control) → s.bare = false) ∧
@@ -129,7 +129,7 @@ theorem new_rel {L : Usize} (rows : Array http1.lines.Row L) (startLine : Bool) 
   simp [http1.lines.Scanner.new, http1.lines.Row.EMPTY, Rel, RowIs, MS.new,
     MRow.empty, phOf]
 
-theorem new_wf (w : Bytes) (L : Nat) (startLine : Bool) (hw : w.length < Usize.max) :
+theorem new_wf (w : Bytes) (L : Nat) (startLine : Bool) (hw : w.length ≤ Usize.max) :
     WF w L (MS.new startLine) := by
   simp [WF, MS.new, startLength, hw]
 

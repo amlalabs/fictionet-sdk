@@ -173,7 +173,7 @@ theorem run_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices) (hS : Strict
       · exact h
       · rw [hown] at h; cases h
     obtain ⟨hmo, hset⟩ := step_head lim ch hS hinv hka S hHEAD hfit32 s q hd hsrv hT hM hmc x
-      (by rw [hx]; exact hheld) (by rw [hx]; exact hl0) hHu hc
+      (by rw [hx]; exact hheld) hc
     have hsb : sb x = Http1ChunkLine.specBytes held := by rw [sb_val, hx]
     have hnm : (ref (srvLB lim) (q ++ sb x)).out ≠ .more := fun hm => by
       have := (hmo hm).2.1; simp [Http1DecoderRun.stopped, this] at hst
@@ -206,7 +206,7 @@ theorem run_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices) (hS : Strict
       · exact h
       · rw [hown] at h; cases h
     obtain ⟨hmo, hset⟩ := step_head lim ch hS hinv hka S hHEAD hfit32 s q hd hsrv hT hM hmc x
-      (by rw [hx]; exact hheld) (by rw [hx]; exact hl0) hHu hc
+      (by rw [hx]; exact hheld) hc
     have hsb : sb x = Http1ChunkLine.specBytes held := by rw [sb_val, hx]
     simp only
     rw [← hsb]

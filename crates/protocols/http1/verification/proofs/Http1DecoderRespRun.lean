@@ -124,8 +124,8 @@ theorem run_resp_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices) (hC : S
       rcases hn with h | h
       · exact h
       · rw [hown] at h; cases h
-    obtain ⟨hmo, hset⟩ := step_response_head lim ch hC hka h0 S hroom h32 hHU s q hd hsrv m hask x
-      (by rw [hx]; exact hheld) (by rw [hx]; exact hl0) hc
+    obtain ⟨hmo, hset⟩ := step_response_head lim ch hC hka h0 S hroom h32 s q hd hsrv m hask x
+      (by rw [hx]; exact hheld) hc
     have hsb : sb x = Http1ChunkLine.specBytes held := by rw [sb_val, hx]
     have hnm : (ref (cltB lim) (q ++ sb x)).out ≠ .more := fun hm => by
       have := (hmo hm).2.1; simp [Http1DecoderRun.stopped, this] at hst
@@ -165,8 +165,8 @@ theorem run_resp_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices) (hC : S
       rcases hn with h | h
       · exact h
       · rw [hown] at h; cases h
-    obtain ⟨hmo, hset⟩ := step_response_head lim ch hC hka h0 S hroom h32 hHU s q hd hsrv m hask x
-      (by rw [hx]; exact hheld) (by rw [hx]; exact hl0) hc
+    obtain ⟨hmo, hset⟩ := step_response_head lim ch hC hka h0 S hroom h32 s q hd hsrv m hask x
+      (by rw [hx]; exact hheld) hc
     have hsb : sb x = Http1ChunkLine.specBytes held := by rw [sb_val, hx]
     simp only
     rw [← hsb]

@@ -74,6 +74,22 @@ structure Ctx : Prop where
   trailer : b.maxTrailer = d0.config.limits.max_trailer.val
   line : b.maxFieldLine = d0.config.limits.max_field_line.val
 
+/-- Reading the section needs the configured storage but no additional
+space for positions beyond it. -/
+structure Layout : Prop where
+  bounds : http1.decoder.bounds d0.config.limits d0.server false = ok d0.trailer_bounds
+  fits : Http1BridgeDecoder.Fits d0.config.limits d0.server HEAD.val LINES.val
+  trailer : b.maxTrailer = d0.config.limits.max_trailer.val
+  line : b.maxFieldLine = d0.config.limits.max_field_line.val
+
+theorem Ctx.layout {b d0} (hc : Ctx (HEAD := HEAD) (LINES := LINES) b d0) : Layout b d0 :=
+  ⟨hc.bounds, hc.fits, hc.trailer, hc.line⟩
+
+/-- Only the report of which error came first needs positions past the
+last byte. A stop always ends the read. -/
+def Report (P C x : List U8) (o : Step) (d1 : Decoder HEAD LINES) : Prop :=
+  HEAD.val + 4 ≤ Usize.max → TDone b d0 P C x o d1
+
 theorem run_nil (server : Bool) (c : Bytes) : trailerRun server b c [] = .more c := by
   unfold trailerRun
   simp [scanFieldLines, readLine, trailerPart, fieldLineTooLongB, fieldLineTooLongGo,
@@ -90,12 +106,12 @@ theorem tat_more (d : Decoder HEAD LINES) (T : List U8) (h : TAt b d0 d T) (c : 
 
 variable {b d0}
 
-theorem tr_lb (hc : Ctx b d0) : lbOf false d0.trailer_bounds = TB d0 :=
+theorem tr_lb (hc : Layout b d0) : lbOf false d0.trailer_bounds = TB d0 :=
   lbOf_trailer d0.config.limits d0.server d0.trailer_bounds hc.bounds
 
 /-- The decoder's buffer holds every trailer section's octets no prefix of
 which settles it. -/
-theorem tr_room (hc : Ctx b d0) (w : Bytes) (n : Nat) (hn : n ≤ w.length)
+theorem tr_room (hc : Layout b d0) (w : Bytes) (n : Nat) (hn : n ≤ w.length)
     (hnd : NoDec (TB d0) w n) : n < HEAD.val := by
   have h1 : NoDec (TB d0) (w.take n) (w.take n).length := by
     rw [List.length_take, Nat.min_eq_left hn]
@@ -106,7 +122,7 @@ theorem tr_room (hc : Ctx b d0) (w : Bytes) (n : Nat) (hn : n ≤ w.length)
   omega
 
 /-- The lines scanner meets `ScanSpec` with the trailer bounds. -/
-def trScan (hc : Ctx b d0) : Http1Rfc.ScanSpec LINES (TB d0) d0.trailer_bounds where
+def trScan (hc : Layout b d0) : Http1Rfc.ScanSpec LINES (TB d0) d0.trailer_bounds where
   Inv := fun q st rows => Tracks (TB d0) q st rows
   Stop := Http1Rfc.StopAt (TB d0)
   fresh := fun st rows h => by
@@ -117,14 +133,14 @@ def trScan (hc : Ctx b d0) : Http1Rfc.ScanSpec LINES (TB d0) d0.trailer_bounds w
     simp only [Http1Rfc.scanSpec_tracks] at h'
     rw [tr_lb hc] at h'
     exact h' h
-  scan := fun q st rows bytes h hq hw => by
+  scan := fun q st rows bytes h hq => by
     have hB := bounds_shape d0.config.limits d0.server false d0.trailer_bounds hc.bounds
     have hL := bounds_capacity d0.config.limits d0.server false d0.trailer_bounds HEAD.val
       LINES.val hc.fits hc.bounds
     have h' := (Http1Rfc.scanSpec_tracks false _ hB hL).scan q st rows bytes
     simp only [Http1Rfc.scanSpec_tracks] at h'
     rw [tr_lb hc] at h'
-    exact h' h hq hw
+    exact h' h hq
 
 theorem advance_trailers (d : Decoder HEAD LINES) (seg : Slice U8) (out : Step)
     (hs : d.state = .Trailers) :
@@ -153,11 +169,11 @@ the decoder holds them all, scanner tracking; otherwise the verdict is
 `ref`'s on `W`, the scanner stopped as `StopAt` says on the octets `W'` it
 scanned, and the decoder reads (`bytes`, `octets`) those octets, or for a
 section that ended, at least the section. -/
-theorem scan_tr (hc : Ctx b d0) (d : Decoder HEAD LINES) (T : List U8) (hS : Same d0 d)
+theorem scan_tr (hc : Layout b d0) (d : Decoder HEAD LINES) (T : List U8) (hS : Same d0 d)
     (hT : TAt b d0 d T) (x : Slice U8) (k : Usize) (rest : Slice U8)
-    (hrv : rest.val = x.val.drop k.val) (hx : x.val.length < Usize.max) :
+    (hrv : rest.val = x.val.drop k.val) :
     ∃ found taken d1, http1.decoder.Decoder.scan d rest d.trailer_bounds =
-        ok ((found, taken), d1) ∧
+        ok ((found, taken), d1) ∧ taken.val ≤ rest.val.length ∧
       ∃ d2 : Decoder HEAD LINES, d2 = (if d.buffered then d1 else { d1 with origin := k }) ∧
       (∃ sc rows buffer filled buffered origin,
         d2 = { d with scanner := sc, rows := rows, buffer := buffer, filled := filled,
@@ -184,15 +200,17 @@ theorem scan_tr (hc : Ctx b d0) (d : Decoder HEAD LINES) (T : List U8) (hS : Sam
             (d2.buffered = true → d2.filled.val = n.val ∧ (sb bytes).length = n.val))) := by
   have hTB : d.trailer_bounds = d0.trailer_bounds := hS.2.2.2
   let S := trScan hc
-  have hrl : rest.val.length < Usize.max := by
-    rw [hrv, List.length_drop]; omega
   rcases hT.2 with ⟨rfl, hbuf, hsc, -⟩ | ⟨hTne, hbuf, hfill, hbufT, s0, ls0, t0, hrel0, hwf0,
     hready0, hsplit0, -⟩
   · -- nothing held: the scanner reads the octets where they are
     have hinv : S.Inv [] d.scanner d.rows := S.fresh d.scanner d.rows hsc
-    obtain ⟨found, taken, d', hscan, ⟨sc, rows, buffer, filled, buffered, rfl⟩, hmore, hset⟩ :=
-      Http1Rfc.scan_in_place S d rest hbuf hinv (tr_room hc) hrl
-    refine ⟨found, taken, _, by rw [hTB]; exact hscan, _, rfl, ?_⟩
+    obtain ⟨found, taken, d', hscan, count, ⟨sc, rows, buffer, filled, buffered, rfl⟩, hmore, hset⟩ :=
+      Http1Rfc.scan_in_place S d rest hbuf hinv (tr_room hc)
+    have small : taken.val ≤ rest.val.length := by
+      by_cases hm : (ref (TB d0) (sb rest)).out = .more
+      · exact (hmore hm).2.1.le
+      · exact Http1Rfc.StopAt.within (hset hm).2.2.2.2 count
+    refine ⟨found, taken, _, by rw [hTB]; exact hscan, small, _, rfl, ?_⟩
     simp only [hbuf, Bool.false_eq_true, ↓reduceIte]
     refine ⟨⟨sc, rows, buffer, filled, buffered, k, rfl⟩, ?_⟩
     simp only [List.nil_append, List.length_nil, Nat.zero_add, specBytes] at hmore hset ⊢
@@ -237,11 +255,11 @@ theorem scan_tr (hc : Ctx b d0) (d : Decoder HEAD LINES) (T : List U8) (hS : Sam
     have hqH' : T.length ≤ HEAD.val := by rw [← Http1DecoderChunks.sb_length]; exact hqH
     have hq : specBytes (d.buffer.val.take (specBytes T).length) = specBytes T := by
       rw [Http1DecoderChunks.sb_length, hbufT]
-    obtain ⟨found, taken, d', hscan, ⟨sc, rows, buffer, filled, rfl⟩, hmore, hset⟩ :=
+    obtain ⟨found, taken, d', hscan, count, ⟨sc, rows, buffer, filled, rfl⟩, hmore, hset⟩ :=
       Http1Rfc.scan_buffered S d rest (specBytes T) hbuf 
         (by rw [Http1DecoderChunks.sb_length, hfill]) hq hinv
-        hqd (tr_room hc) hqH (by have := hc.head; omega)
-    refine ⟨found, taken, _, by rw [hTB]; exact hscan, _, rfl, ?_⟩
+        hqd (tr_room hc) hqH
+    refine ⟨found, taken, _, by rw [hTB]; exact hscan, count, _, rfl, ?_⟩
     simp only [hbuf, ↓reduceIte]
     refine ⟨⟨sc, rows, buffer, filled, true, d.origin, by simp [← hbuf]⟩, ?_⟩
     simp only [Http1DecoderChunks.sb_length] at hmore hset ⊢
@@ -816,14 +834,14 @@ theorem stop_broken {d1 : Decoder HEAD LINES} {P C : List U8} {x : Slice U8} {o 
     (e : http1.head.RequestError) (hev : o.event = some (.BrokenBody e))
     (hst : o.stop = some .Close)
     (hS : Settles b d0.server P x.val C (Http1Bridge.Head.requestErr e)) :
-    StopOk b d0.server (TDone b d0) P C x.val o d1 :=
+    StopOk b d0.server (Report b d0) P C x.val o d1 :=
   ⟨by rw [hst]; rfl, Or.inl ⟨e, hev, hS⟩⟩
 
 /-- A client's call that gives up on a trailer section over its limits. -/
 theorem stop_give_up {d1 : Decoder HEAD LINES} {P C : List U8} {x : Slice U8} {o : Step}
     (hsv : d0.server = false) (hev : o.event = none) (hst : o.stop = some .Close)
     (hS : Settles b d0.server P x.val C .trailerTooLarge) :
-    StopOk b d0.server (TDone b d0) P C x.val o d1 :=
+    StopOk b d0.server (Report b d0) P C x.val o d1 :=
   ⟨by rw [hst]; rfl, Or.inr (Or.inl ⟨hsv, hev, _, Or.inr rfl, hS⟩)⟩
 
 /-- Where the reference first breaks the section, the decoder's error: the

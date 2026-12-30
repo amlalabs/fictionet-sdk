@@ -57,6 +57,16 @@ def StopAt {L : Usize} (B : LB) (q w : Bytes) (f : http1.lines.Found) (st : http
     s.pos ≤ w.length ∧ Halt B w (outOf f, s) ∧ (B.startLine = false → s.started = true) ∧
     (∀ m, (outOf f = .done m ∨ outOf f = .doneOver m) → s.pos = m)
 
+theorem StopAt.within {L : Usize} {B : LB} {q : Bytes} {rest : Slice U8}
+    {found : http1.lines.Found} {st : http1.lines.Scanner} {rows : Std.Array http1.lines.Row L}
+    {taken : Usize} (stop : StopAt B q (sb rest) found st rows)
+    (count : taken.val ≤ rest.val.length ∨ taken = st.at) : taken.val ≤ rest.val.length := by
+  rcases count with small | rfl
+  · exact small
+  obtain ⟨s, rel, _, _, limit, _⟩ := stop
+  rw [rel.1]
+  simpa only [Http1Rfc.sb_length] using limit
+
 /-- The translated scanner, tracked as the model's (`Tracks`), meets `ScanSpec`,
 for a section with a start-line or without one. -/
 def scanSpec_tracks {L : Usize} (startLine : Bool) (bd : http1.lines.Bounds)
@@ -71,9 +81,9 @@ def scanSpec_tracks {L : Usize} (startLine : Bool) (bd : http1.lines.Bounds)
     simp only [Result.ok.injEq] at hst'
     subst hst'
     exact ht
-  scan := fun q st rows bytes ht hq hw => by
+  scan := fun q st rows bytes ht hq => by
     obtain ⟨f, st', rows', s', hscan, hrel, hfound, hq1, hle, hat, hmore, hhalt, hsd⟩ :=
-      scan_step bd startLine hB hL q st rows ht bytes hq hw
+      scan_step bd startLine hB hL q st rows ht bytes hq
     have hout : outOf f = (ref (lbOf startLine bd) (sb bytes)).out := by
       have := congrArg Prod.fst hfound
       simpa [foundOf, refRows] using this

@@ -328,7 +328,14 @@ theorem field_section_fold_recv (sec : Slice U8) (rows : Slice http1.lines.Row) 
             f.value = ((sec'.val.take row.value_end.val).drop row.value_start.val).map
               (fun b : U8 => UInt8.ofNat b.val) := by
   have hL : Http1Bridge.Unfold.Lines sec.val rows.val count.val fls := by
-    refine ⟨hlen, hn, ?_, hapart, hbig⟩
+    have room : ∀ k, k < count.val → ∀ row, rows.val[k]? = some row →
+        row.end.val + 2 ≤ Usize.max := by
+      intro k hk row atRow
+      obtain ⟨r, hr, _, inside, _⟩ := hrows k hk
+      rw [atRow] at hr
+      cases hr
+      omega
+    refine ⟨hlen, hn, ?_, hapart, room⟩
     intro k hk
     obtain ⟨r, hr, h1, h2, h3, h4, h5, h6⟩ := hrows k hk
     refine ⟨r, hr, h1, h2, h3, h4, ?_, ?_⟩

@@ -72,7 +72,7 @@ theorem octet_prefix (q w : Bytes) (h : q <+: w) (i : Nat) (hi : i < q.length) :
 
 /-- `WF` stays when the octets grow. -/
 theorem wf_extend (q w : Bytes) (L : Nat) (s : MS) (hwf : WF q L s) (hq : q <+: w)
-    (hw : w.length < Usize.max) : WF w L s := by
+    (hw : w.length ≤ Usize.max) : WF w L s := by
   obtain ⟨_, hpos, hlp, hsl, hcr, hbr, hpc, hsp, hns, hrl⟩ := hwf
   have hql := hq.length_le
   have hsl' : startLength s ≤ s.pos - s.line := startLength_le s
@@ -102,7 +102,7 @@ theorem new_tracks {L : Usize} (rows : Array http1.lines.Row L) (startLine : Boo
     (bd : http1.lines.Bounds) :
     ∃ st, http1.lines.Scanner.new startLine = ok st ∧ Tracks (lbOf startLine bd) [] st rows := by
   obtain ⟨st, hst, hrel⟩ := new_rel rows startLine
-  refine ⟨st, hst, MS.new startLine, hrel, new_wf [] L.val startLine (by have := max_ge; simp; omega), ?_⟩
+  refine ⟨st, hst, MS.new startLine, hrel, new_wf [] L.val startLine (by simp), ?_⟩
   exact ready_new (lbOf startLine bd)
 
 /-! ## Once started, the model stays started -/
@@ -190,8 +190,7 @@ settles the section and the scanner is ready after it. -/
 theorem scan_step {L : Usize} (bd : http1.lines.Bounds) (startLine : Bool)
     (hB : Shape (lbOf startLine bd)) (hL : (lbOf startLine bd).maxSection < 3 * L.val)
     (q : Bytes) (st : http1.lines.Scanner) (rows : Array http1.lines.Row L)
-    (ht : Tracks (lbOf startLine bd) q st rows) (bytes : Slice U8) (hq : q <+: sb bytes)
-    (hw : (sb bytes).length < Usize.max) :
+    (ht : Tracks (lbOf startLine bd) q st rows) (bytes : Slice U8) (hq : q <+: sb bytes) :
     ∃ f st' rows' s', http1.lines.Scanner.scan st bytes rows bd = ok (f, st', rows') ∧
       Rel st' rows' s' ∧
       foundOf (lbOf startLine bd) (outOf f, s') = refRows (lbOf startLine bd) (sb bytes) ∧
@@ -206,7 +205,7 @@ theorem scan_step {L : Usize} (bd : http1.lines.Bounds) (startLine : Bool)
     intro h0
     obtain ⟨ls0, t0, -, -, -, -, -, hst0, -⟩ := hr.1
     rw [hst0]; simp [started, lbOf, h0]
-  have hwf' := wf_extend q (sb bytes) L.val s hwf hq hw
+  have hwf' := wf_extend q (sb bytes) L.val s hwf hq (by rw [sb_length]; exact len_le bytes)
   obtain ⟨f, st', rows', hscan, hout, hrel', hwf''⟩ :=
     scan_spec st rows bd startLine bytes s hrel hwf'
   have hok := scan_ref (lbOf startLine bd) hB L.val hL q (sb bytes) s hq hr (fuel (sb bytes))
@@ -266,7 +265,6 @@ theorem scans_from {L : Usize} (bd : http1.lines.Bounds) (startLine : Bool)
     (hB : Shape (lbOf startLine bd)) (hL : (lbOf startLine bd).maxSection < 3 * L.val) :
     ∀ (bs : List (Slice U8)) (q : Bytes) (st : http1.lines.Scanner) (rows : Array http1.lines.Row L),
       Tracks (lbOf startLine bd) q st rows → Grows q (bs.map sb) →
-      (∀ b ∈ bs, (sb b).length < Usize.max) →
       ∃ fs st' rows', scans bd st rows bs = ok (fs, st', rows') ∧
         fs.map outOf = refRun (lbOf startLine bd) (bs.map sb) ∧
         (∀ i (hi : i < bs.length), (ref (lbOf startLine bd) (sb bs[i])).out ≠ .more →
@@ -282,20 +280,20 @@ theorem scans_from {L : Usize} (bd : http1.lines.Bounds) (startLine : Bool)
   intro bs
   induction bs with
   | nil =>
-    intro q st rows ht _ _
+    intro q st rows ht _
     exact ⟨[], st, rows, rfl, rfl, fun i hi => by simp at hi, fun _ => ht⟩
   | cons b bs ih =>
-    intro q st rows ht hg hlen
+    intro q st rows ht hg
     obtain ⟨hqb, hg'⟩ := hg
     obtain ⟨f, st1, rows1, s1, hscan, hrel1, hfound, hq1, hl1, hdone, hmore, -⟩ :=
-      scan_step bd startLine hB hL q st rows ht b hqb (hlen b (by simp))
+      scan_step bd startLine hB hL q st rows ht b hqb
     have hout : outOf f = (ref (lbOf startLine bd) (sb b)).out := by
       rw [← refRows_out, ← hfound]; rfl
     by_cases hf : f = .More
     · subst hf
       obtain ⟨_, ht1⟩ := hmore rfl
       obtain ⟨fs, st', rows', hscans, hmap, hset, hall⟩ :=
-        ih (sb b) st1 rows1 ht1 hg' (fun b' hb' => hlen b' (by simp [hb']))
+        ih (sb b) st1 rows1 ht1 hg'
       have hbm : (ref (lbOf startLine bd) (sb b)).out = .more := by rw [← hout]; rfl
       refine ⟨.More :: fs, st', rows', ?_, ?_, ?_, ?_⟩
       · simp [scans, hscan, hscans]
@@ -333,7 +331,7 @@ of a section within its limit. -/
 theorem scans_ref {L : Usize} (bd : http1.lines.Bounds) (startLine : Bool)
     (hB : Shape (lbOf startLine bd)) (hL : (lbOf startLine bd).maxSection < 3 * L.val)
     (rows : Array http1.lines.Row L) (bs : List (Slice U8))
-    (hg : Grows [] (bs.map sb)) (hlen : ∀ b ∈ bs, (sb b).length < Usize.max) :
+    (hg : Grows [] (bs.map sb)) :
     ∃ st, http1.lines.Scanner.new startLine = ok st ∧
       ∃ fs st' rows', scans bd st rows bs = ok (fs, st', rows') ∧
         fs.map outOf = refRun (lbOf startLine bd) (bs.map sb) ∧
@@ -346,7 +344,7 @@ theorem scans_ref {L : Usize} (bd : http1.lines.Bounds) (startLine : Bool)
             (∀ m, ((ref (lbOf startLine bd) (sb bs[i])).out = .done m ∨
               (ref (lbOf startLine bd) (sb bs[i])).out = .doneOver m) → st'.at.val = m)) := by
   obtain ⟨st, hst, ht⟩ := new_tracks rows startLine bd
-  obtain ⟨fs, st', rows', h1, h2, h3, _⟩ := scans_from bd startLine hB hL bs [] st rows ht hg hlen
+  obtain ⟨fs, st', rows', h1, h2, h3, _⟩ := scans_from bd startLine hB hL bs [] st rows ht hg
   exact ⟨st, hst, fs, st', rows', h1, h2, h3⟩
 
 end Http1BridgeLines

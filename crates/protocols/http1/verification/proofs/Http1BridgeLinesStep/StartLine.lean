@@ -117,7 +117,7 @@ theorem settled_spec (st : http1.lines.Scanner) (e : Usize) (s : MS) (hat : st.a
 
 theorem may_end_fields (st : http1.lines.Scanner) (bd : http1.lines.Bounds) (startLine : Bool)
     (s : MS) (hat : st.at.val = s.pos) (hline : st.line.val = s.line) (hb : st.bare = s.bare)
-    (hst : st.started = s.started) (hl : s.line < Usize.max) :
+    (hst : st.started = s.started) (hl : s.line ≤ s.pos) :
     http1.lines.Scanner.may_end st bd = ok (mayEnd (lbOf startLine bd) s) := by
   unfold http1.lines.Scanner.may_end mayEnd
   rw [← hst, ← hb]
@@ -126,8 +126,18 @@ theorem may_end_fields (st : http1.lines.Scanner) (bd : http1.lines.Bounds) (sta
   · simp
   · by_cases hc : bd.counts_end = true
     · simp [hc]
-    · have := wadd st.line 1#usize (by simp; omega)
-      simp [hc, lift, usize_eq, this, hat, hline, dec_beq]
+    · have hpos := usize_le st.at
+      by_cases h : s.line < Usize.max
+      · have := wadd st.line 1#usize (by simp; omega)
+        simp [hc, lift, usize_eq, this, hat, hline, dec_beq]
+      · have wrap : (core.num.Usize.wrapping_add st.line 1#usize).val = 0 := by
+          rw [core.num.Usize.wrapping_add_val_eq, UScalar.size_UScalarTyUsize,
+            Http1Bridge.usize_size, show st.line.val = Usize.max by omega]
+          simp
+        have := max_ge
+        have hn : 0 ≠ s.pos := by omega
+        have hs : s.line + 1 ≠ s.pos := by omega
+        simp [hc, lift, usize_eq, wrap, hat, hn, hs]
 
 /-- `Scanner::may_end`. -/
 theorem may_end_spec {L : Usize} (st : http1.lines.Scanner) (rows : Array http1.lines.Row L)
@@ -169,23 +179,24 @@ theorem line_over_spec (st : http1.lines.Scanner) (bd : http1.lines.Bounds) (sta
 section's start. -/
 theorem section_over_spec {L : Usize} (st : http1.lines.Scanner) (rows : Array http1.lines.Row L)
     (bd : http1.lines.Bounds) (startLine : Bool) (s : MS) (hrel : Rel st rows s) (e : Usize)
-    (he : s.sect ≤ e.val) (hsl : s.sect ≤ s.line) (hl : s.line < Usize.max) :
+    (he : s.sect ≤ e.val) (hsl : s.sect ≤ s.line) (hl : s.phase = .cr → s.line < Usize.max) :
     http1.lines.Scanner.section_over st bd e = ok (sectionOver (lbOf startLine bd) s e.val) := by
   obtain ⟨hat, hline, hph, -, hbare, -, -, -, hsect, -⟩ := hrel
   unfold http1.lines.Scanner.section_over sectionOver
   have hsize := wsub e st.section (by omega)
-  have hw : (core.num.Usize.wrapping_add st.line 1#usize).val = st.line.val + 1 := by
-    rw [wadd _ _ (by simp; omega)]; simp
   simp only [lift, bind_ok, lbOf]
   rw [← hph, ← hbare, ← hline, ← hsect]
   rw [← hline, ← hsect] at hsl
   rw [← hsect] at he
   by_cases hc : bd.counts_end = true
   · simp [hc, hsize]
-  · cases st.phase
+  · cases hp : st.phase
     · simp [hc, hsize, phOf]
     · simp [hc, hsize, phOf]
-    · by_cases h1 : st.line.val + 1 = e.val
+    · have := hl (by rw [← hph, hp]; rfl)
+      have hw : (core.num.Usize.wrapping_add st.line 1#usize).val = st.line.val + 1 := by
+        rw [wadd _ _ (by simp; omega)]; simp
+      by_cases h1 : st.line.val + 1 = e.val
       · by_cases hb : st.bare = true
         · simp [hc, hsize, phOf, hb, usize_eq, hw, h1]
         · have h2 := wsub (core.num.Usize.wrapping_sub e st.section) 1#usize
@@ -287,7 +298,7 @@ theorem slice_len (bytes : Slice U8) : (Slice.len bytes).val = bytes.val.length 
 
 /-- The last step of `window`: the end cut at the slice's length. -/
 theorem cut_spec (bytes : Slice U8) (E : Usize) (X : Nat) (hE : E.val = min X Usize.max)
-    (hlen : bytes.val.length < Usize.max) :
+    (hlen : bytes.val.length ≤ Usize.max) :
     ∃ e, (if E.val < bytes.val.length then ok E else ok (Slice.len bytes)) = ok e ∧
       e.val = min X bytes.val.length := by
   by_cases h : E.val < bytes.val.length
@@ -298,7 +309,7 @@ theorem cut_spec (bytes : Slice U8) (E : Usize) (X : Nat) (hE : E.val = min X Us
 read and the CR may end the section. -/
 theorem cut_cr_spec (bytes : Slice U8) (E A : Usize) (X pos : Nat) (m : Bool)
     (hE : E.val = min X Usize.max) (hA : A.val = pos) (hpos : pos ≤ bytes.val.length)
-    (hlen : bytes.val.length < Usize.max) :
+    (hlen : bytes.val.length ≤ Usize.max) :
     ∃ e, (do
         let end1 ← if E = A ∧ m = true then ok (core.num.Usize.saturating_add E 1#usize) else ok E
         if end1.val < bytes.val.length then ok end1 else ok (Slice.len bytes)) = ok e ∧
@@ -307,10 +318,14 @@ theorem cut_cr_spec (bytes : Slice U8) (E A : Usize) (X pos : Nat) (m : Bool)
   · have hc' : E = A ∧ m = true := ⟨by rw [usize_eq, hE, hA]; omega, hx.2⟩
     rw [if_t hc', if_t hx, bind_ok]
     exact cut_spec bytes _ (X + 1) (by rw [sat_val, hE]; simp; omega) hlen
-  · have hc' : ¬ (E = A ∧ m = true) := fun ⟨h1, h2⟩ =>
-      hx ⟨by have := congrArg UScalar.val h1; omega, h2⟩
-    rw [if_f hc', if_f hx, bind_ok]
-    exact cut_spec bytes E X hE hlen
+  · rw [if_f hx]
+    by_cases hc : E = A ∧ m = true
+    · have eq := congrArg UScalar.val hc.1
+      have ne : X ≠ pos := fun h => hx ⟨h, hc.2⟩
+      rw [if_t hc, bind_ok]
+      exact cut_spec bytes _ X (by rw [sat_val, hE]; simp; omega) hlen
+    · rw [if_f hc, bind_ok]
+      exact cut_spec bytes E X hE hlen
 
 /-- `Scanner::window`. -/
 theorem window_spec {L : Usize} (st : http1.lines.Scanner) (rows : Array http1.lines.Row L)
@@ -559,7 +574,7 @@ theorem start_flaw_spec {L : Usize} (st : http1.lines.Scanner) (rows : Array htt
     (bd : http1.lines.Bounds) (startLine : Bool) (bytes : Slice U8) (s : MS)
     (hrel : Rel st rows s) (frm upto cr : Usize) (c : Option Nat) (hcr : cr.val = optMax c)
     (hfu : frm.val ≤ upto.val) (hu : upto.val ≤ bytes.val.length)
-    (hlen : bytes.val.length < Usize.max)
+    (hlen : bytes.val.length ≤ Usize.max)
     (h1 : 1 ≤ s.spaces → frm.val ≤ s.firstSp ∧ s.firstSp < upto.val)
     (h2 : 2 ≤ s.spaces → s.firstSp < s.secondSp ∧ s.secondSp < upto.val) :
     ∃ o, http1.lines.Scanner.start_flaw st bytes bd frm upto cr = ok o ∧

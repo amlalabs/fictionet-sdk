@@ -34,7 +34,7 @@ theorem respFold_exists {HEAD LINES : Usize} (lim : Limits)
       bytes.val[r.end.val]? = some 13#u8 ∧ seg bytes.val r.start.val r.end.val = fls[k])
     (hnn : nn.val = st.length + 2 + (joinLines fls).length + 2) (hnm : nn.val ≤ respMax lim)
     (hnb : nn.val ≤ bytes.val.length)
-    (hroom : respMax lim ≤ HEAD.val) (hHU : HEAD.val + 2 ≤ Usize.max) :
+    (hroom : respMax lim ≤ HEAD.val) :
     ∃ t, respFold d rest nn b = ok t := by
   unfold respFold
   simp only [lift, bind_ok]
@@ -55,7 +55,7 @@ theorem respFold_exists {HEAD LINES : Usize} (lim : Limits)
     obtain ⟨hL, -, -⟩ := resp_lines (Array.to_slice a2).val (Array.to_slice d.rows).val
       d.scanner.count.val st fls nn.val bytes.val hcnt.symm hR hrow hnn hnb
       (fun j hj => by rw [Array.val_to_slice]; exact hag j hj)
-      (by rw [hA2]; omega) (by rw [hA2]; omega)
+      (by rw [hA2]; omega) (usize_le nn)
     obtain ⟨kept, bytes3, rows3, h, -⟩ :=
       Http1Bridge.Unfold.unfold_spec (Array.to_slice a2) (Array.to_slice d.rows) d.scanner.count
         fls hL
@@ -104,8 +104,7 @@ theorem response_done_exists {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
       HeadScanned (cltB lim) (sb bytes) d.scanner (Array.to_slice d.rows) ∧
       (d.buffered = true → d.filled.val = nn.val))
     (hask : http1.head.asked m = ok d.asked)
-    (hroom : respMax lim ≤ HEAD.val) (h32 : respMax lim < 4294967296)
-    (hHU : HEAD.val + 2 ≤ Usize.max) :
+    (hroom : respMax lim ≤ HEAD.val) (h32 : respMax lim < 4294967296) :
     ∃ d' o, http1.decoder.Decoder.response_done d rest found out = ok (d', o) := by
   rw [Http1DecoderBody.response_done_eq]
   cases found with
@@ -138,7 +137,7 @@ theorem response_done_exists {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
       simp only [List.drop_zero]
       exact this
     obtain ⟨⟨b1, i, a, a1, count'⟩, ht⟩ := respFold_exists lim d rest bytes nn _ st fls hbytes
-      hfill hrest hcnt hrow hnn hnm hnb hroom hHU
+      hfill hrest hcnt hrow hnn hnm hnb hroom
     obtain ⟨bytes', hbytes'⟩ : ∃ bytes', (if b1 then http1.class.part (Array.to_slice a1) 0#usize i
         else ok rest) = ok bytes' := by
       cases b1
@@ -146,9 +145,10 @@ theorem response_done_exists {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
       · obtain ⟨x, hx, -⟩ := Http1Bridge.part_spec (Array.to_slice a1) 0#usize i
         exact ⟨x, by simpa using hx⟩
     obtain ⟨hp1, hp2, hp3, hp4, hp5, hp6, -⟩ := resp_prep lim d rest bytes bytes' nn _ b1 i
-      count' a a1 st fls hbytes hfill rfl hrest hst hcnt hrow hnn hnm hnb hse hroom h32 hHU ht
+      count' a a1 st fls hbytes hfill rfl hrest hst hcnt hrow hnn hnm hnb hse hroom h32 ht
       hbytes'
     have hUL := unfoldLines_fit fls
+    have := usize_le HEAD
     have hfitF : (fls.map List.length).sum + fls.length ≤ nn.val := by
       have := fields_fit fls
       omega
@@ -205,12 +205,10 @@ theorem step_client_ok {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
     (h0 : ch.emptyLinesBeforeResponse = 0) {bd : http1.lines.Bounds}
     (S : ScanSpec LINES (cltB lim) bd)
     (hroom : respMax lim ≤ HEAD.val) (h32 : respMax lim < 4294967296)
-    (hHU : HEAD.val + 2 ≤ Usize.max)
     (d : http1.decoder.Decoder HEAD LINES) (q : Bytes) (hd : HeadAt S d q)
     (hsrv : d.server = false) (m : Slice U8) (hask : http1.head.asked m = ok d.asked)
-    (seg : Slice U8) (hmaxlen : seg.val.length < Usize.max) :
+    (seg : Slice U8) :
     ∃ o d', http1.decoder.Decoder.step d seg = ok (o, d') := by
-  have hHu : HEAD.val < Usize.max := by omega
   have hHEAD : ∀ w n, n ≤ w.length → NoDec (cltB lim) w n → n < HEAD.val := by
     intro w n hn hd
     have := clt_unsettled_le (respLim lim) Usize.max w n hn hd
@@ -235,8 +233,8 @@ theorem step_client_ok {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
   rw [hne, Std.bind_ok, hd.bounds]
   simp only [Bool.false_eq_true, ↓reduceIte]
   rcases hd.store with ⟨hbuf, rfl, hsi⟩ | ⟨hbuf, hfill, hq, hsi, hqH⟩
-  · obtain ⟨found, taken, d1, hscan, ⟨sc, rows, buffer, filled, buffered, rfl⟩, hmore, hset⟩ :=
-      scan_in_place S d rest hbuf hsi hHEAD hmaxlen
+  · obtain ⟨found, taken, d1, hscan, _, ⟨sc, rows, buffer, filled, buffered, rfl⟩, hmore, hset⟩ :=
+      scan_in_place S d rest hbuf hsi hHEAD
     rw [hscan]
     simp only [uncurry_eq, hbuf, Bool.false_eq_true, ↓reduceIte, Std.bind_ok, lift]
     by_cases hm : (ref (cltB lim) (sb rest)).out = .more
@@ -254,9 +252,9 @@ theorem step_client_ok {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
             by rw [List.take_of_length_le (Nat.le_refl _)],
             by rw [List.take_of_length_le (Nat.le_refl _)], hhs,
             fun hb => by simp only at hb1 hb; rw [hb1] at hb; cases hb⟩)
-          (by exact hask) hroom h32 hHU
-  · obtain ⟨found, taken, d1, hscan, ⟨sc, rows, buffer, filled, rfl⟩, hmore, hset⟩ :=
-      scan_buffered S d rest q hbuf hfill hq hsi hd.nodec hHEAD hqH hHu
+          (by exact hask) hroom h32
+  · obtain ⟨found, taken, d1, hscan, _, ⟨sc, rows, buffer, filled, rfl⟩, hmore, hset⟩ :=
+      scan_buffered S d rest q hbuf hfill hq hsi hd.nodec hHEAD hqH
     rw [hscan]
     simp only [uncurry_eq, hbuf, ↓reduceIte, Std.bind_ok, lift]
     by_cases hm : (ref (cltB lim) (q ++ sb rest)).out = .more
@@ -299,7 +297,7 @@ theorem step_client_ok {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
             unfold cltB at hks
             rw [← hks]
             exact this.2.1)
-          (by exact hask) hroom h32 hHU
+          (by exact hask) hroom h32
 
 open Http1DecoderRequest in
 /-- `response_done` that reports `ResponseHead`: the body starts as `enter`
@@ -470,10 +468,10 @@ theorem response_head_exists {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
         exact ⟨outs, d', Feed.Feeds.arrive hf⟩
     · have hle : held.length ≤ Usize.max := by omega
       have hv : (Slice.from held hle).val = held := Slice.from_val held hle
-      obtain ⟨o, d1, hc⟩ := step_client_ok lim ch hC hka h0 S hroom h32 hHU d q hd hsrv m hask
-        (Slice.from held hle) (by rw [hv]; exact hl0)
-      obtain ⟨hmo, hset⟩ := step_response_head lim ch hC hka h0 S hroom h32 hHU d q hd hsrv m hask
-        _ (by rw [hv]; exact hh) (by rw [hv]; exact hl0) hc
+      obtain ⟨o, d1, hc⟩ := step_client_ok lim ch hC hka h0 S hroom h32 d q hd hsrv m hask
+        (Slice.from held hle)
+      obtain ⟨hmo, hset⟩ := step_response_head lim ch hC hka h0 S hroom h32 d q hd hsrv m hask
+        _ (by rw [hv]; exact hh) hc
       cases hso : stopped o with
       | true => exact ⟨_, _, Feed.Feeds.stop (Or.inl hh) hv hc hso⟩
       | false =>

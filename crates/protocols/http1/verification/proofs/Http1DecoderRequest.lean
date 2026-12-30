@@ -714,12 +714,12 @@ theorem head_exists (lim : Limits) (ch : Choices) (hS : StrictServer ch)
         exact ⟨outs, d', Feed.Feeds.arrive hf⟩
     · have hle : held.length ≤ Usize.max := by omega
       have hv : (Slice.from held hle).val = held := Slice.from_val held hle
-      obtain ⟨o, d1, hc⟩ := Http1Rfc.step_head_total lim ch hS hinv hka S hHEAD hfit32 hHu d q hd
+      obtain ⟨o, d1, hc⟩ := Http1Rfc.step_head_total lim ch hS hinv hka S hHEAD hfit32 d q hd
         hsrv (by rw [hcfg]; exact hT) (by rw [hcfg]; exact hM) (by rw [hcfg]; exact hmcB)
-        (Slice.from held hle) (by rw [hv]; exact hh) (by rw [hv]; exact hl0)
+        (Slice.from held hle) (by rw [hv]; exact hh)
       obtain ⟨hmo, hset⟩ := Http1Rfc.step_head lim ch hS hinv hka S hHEAD hfit32 d q hd hsrv
         (by rw [hcfg]; exact hT) (by rw [hcfg]; exact hM) (by rw [hcfg]; exact hmcB) _
-        (by rw [hv]; exact hh) (by rw [hv]; exact hl0) hHu hc
+        (by rw [hv]; exact hh) hc
       cases hso : Http1DecoderRun.stopped o with
       | true => exact ⟨_, _, Feed.Feeds.stop (Or.inl hh) hv hc hso⟩
       | false =>

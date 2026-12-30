@@ -113,12 +113,12 @@ theorem settled_total (line : http1.start.RequestLine) («section» : http1.head
   Http1Bridge.Head.settled_total line «section» limits started whole
 
 /-- `request_head` returns on a head the scanner could not split
-(`Unsplittable`, `UnsplittableOver`) and on one over the limits (`Over`), when
+(`Unsplittable`, `UnsplittableOver`), on one over the limits (`Over`), or at EOF (`Cut`), when
 the rows are ranges of the octets. -/
 theorem request_head_total (bytes : Slice U8) (lines : http1.lines.Scanner)
     (rows : Slice http1.lines.Row) (config : http1.head.Config) (extent : http1.head.Extent)
     (read : http1.head.RequestHead)
-    (hext : extent = .Unsplittable ∨ extent = .UnsplittableOver ∨ extent = .Over)
+    (hext : extent = .Unsplittable ∨ extent = .UnsplittableOver ∨ extent = .Over ∨ extent = .Cut)
     (hlen : lines.count.val ≤ rows.val.length) (hsmall : lines.count.val < 2 ^ 32)
     (hb : ∀ k, k < lines.count.val → ∃ row, rows.val[k]? = some row ∧
       row.start.val ≤ row.end.val ∧ row.end.val ≤ bytes.val.length) :
@@ -202,7 +202,7 @@ theorem request_done_total {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
         hsmall hb)
   | TooLarge =>
     exact request_done_of_head d rest bytes _ out .Over rfl (fun _ h => by cases h) hbytes
-      (request_head_total bytes d.scanner _ d.config _ d.request (Or.inr (Or.inr rfl)) hlen
+      (request_head_total bytes d.scanner _ d.config _ d.request (Or.inr (Or.inr (Or.inl rfl))) hlen
         hsmall hb)
 
 /-- In a head, a call is one move of `head`, which ends the call. -/
@@ -261,13 +261,12 @@ theorem step_head_total {HEAD LINES : Usize} (lim : Limits) (ch : Choices) (hS :
     (S : ScanSpec LINES (srvLB lim) bd)
     (hHEAD : ∀ w n, n ≤ w.length → NoDec (srvLB lim) w n → n < HEAD.val)
     (hfit32 : lim.maxMethod + lim.maxTarget + lim.maxHeader + 15 < 4294967296)
-    (hHu : HEAD.val < Usize.max)
     (d : http1.decoder.Decoder HEAD LINES) (q : Bytes) (hd : HeadAt S d q)
     (hsrv : d.server = true)
     (hT : d.config.limits.max_target.val = lim.maxTarget)
     (hM : d.config.limits.max_method.val = lim.maxMethod)
     (hmc : d.config.max_content.val = ch.maxContent)
-    (seg : Slice U8) (hseg : seg.val ≠ []) (hmaxlen : seg.val.length < Usize.max) :
+    (seg : Slice U8) (hseg : seg.val ≠ []) :
     ∃ o d', http1.decoder.Decoder.step d seg = ok (o, d') := by
   obtain ⟨rest, hrest, hrv⟩ := Http1Bridge.tail_spec seg 0#usize
   have hrs : rest = seg := slice_eq (by rw [hrv]; rfl)
@@ -279,8 +278,8 @@ theorem step_head_total {HEAD LINES : Usize} (lim : Limits) (ch : Choices) (hS :
     obtain ⟨⟨g, d1, o1⟩, h⟩ := h
     exact ⟨o1, d1, step_of_head d rest hd.state h⟩
   rcases hd.store with ⟨hbuf, rfl, hsi⟩ | ⟨hbuf, hfill, hq, hsi, hqH⟩
-  · obtain ⟨found, taken, d1, hscan, ⟨sc, rows, buffer, filled, buffered, rfl⟩, hmore, hset⟩ :=
-      scan_in_place S d rest hbuf hsi hHEAD hmaxlen
+  · obtain ⟨found, taken, d1, hscan, _, ⟨sc, rows, buffer, filled, buffered, rfl⟩, hmore, hset⟩ :=
+      scan_in_place S d rest hbuf hsi hHEAD
     refine head_after_scan d rest rest found taken
       { d with scanner := sc, rows := rows, buffer := buffer, filled := filled, buffered := buffered }
       hrest hne (by rw [← hd.bounds] at hscan; exact hscan)
@@ -291,8 +290,8 @@ theorem step_head_total {HEAD LINES : Usize} (lim : Limits) (ch : Choices) (hS :
     subst hd2
     exact request_done_total lim ch hS hinv hka _ rest rest found _ hm
       (by simp only at hb1 ⊢; simp [hb1]) hout hhs hfit32 hT hM hmc
-  · obtain ⟨found, taken, d1, hscan, ⟨sc, rows, buffer, filled, rfl⟩, hmore, hset⟩ :=
-      scan_buffered S d rest q hbuf hfill hq hsi hd.nodec hHEAD hqH hHu
+  · obtain ⟨found, taken, d1, hscan, _, ⟨sc, rows, buffer, filled, rfl⟩, hmore, hset⟩ :=
+      scan_buffered S d rest q hbuf hfill hq hsi hd.nodec hHEAD hqH
     refine head_after_scan d rest rest found taken
       { d with scanner := sc, rows := rows, buffer := buffer, filled := filled }
       hrest hne (by rw [← hd.bounds] at hscan; exact hscan)

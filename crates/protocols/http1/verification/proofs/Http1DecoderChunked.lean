@@ -41,11 +41,11 @@ structure TrailerPart where
   start : ∀ d, Same d0 d → TrailerStart d → At d []
   more : ∀ d T, Same d0 d → At d T → ∀ c, trailerRun d0.server b c (specBytes T) = .more c
   move : ∀ d T P C (x : Slice U8) (out : Step), Same d0 d → d.state = .Trailers → At d T →
-    x.val.length < Usize.max → out.consumed.val ≤ x.length → out.event = none →
+    out.consumed.val ≤ x.length → out.event = none →
     out.stop = none →
     (∀ y, fr (some b) [] (specBytes (P ++ x.val.take out.consumed.val) ++ y) =
       .trailer (specBytes C) (specBytes T ++ y)) →
-    ∃ d1 o1, http1.decoder.Decoder.advance d x out = ok (false, d1, o1) ∧ Same d d1 ∧
+    ∃ d1 o1, http1.decoder.Decoder.advance d x out = ok (false, d1, o1) ∧ Same d d1 ∧ Within x o1 ∧
       (stopped o1 = true → StopOk b d0.server Done P C x.val o1 d1) ∧
       (stopped o1 = false → o1.event = none ∧ took o1 = x.length ∧ d1.state = .Trailers ∧
         ∃ T', At d1 T' ∧ ∀ y, fr (some b) [] (specBytes (P ++ x.val) ++ y) =
@@ -67,12 +67,12 @@ def Mid (P C : List U8) (x : Slice U8) (d : Decoder HEAD LINES) (out : Step) : P
   out.consumed.val ≤ x.length ∧ out.event = none ∧ out.stop = none ∧
     ChInv b d0 TP d true (P ++ x.val.take out.consumed.val) C
 
-theorem chunked_call (d : Decoder HEAD LINES) (owed : Bool) (P C : List U8) (x : Slice U8)
-    (hI : ChInv b d0 TP d owed P C) (hx : x.val.length < Usize.max) :
+theorem chunked_bounded (d : Decoder HEAD LINES) (owed : Bool) (P C : List U8) (x : Slice U8)
+    (hI : ChInv b d0 TP d owed P C) :
     ∃ o d1, http1.decoder.Decoder.step d x = ok (o, d1) ∧
-      Post (ChInv b d0 TP) (StopOk b d0.server TP.Done) P C x o d1 := by
+      Within x o ∧ Post (ChInv b d0 TP) (StopOk b d0.server TP.Done) P C x o d1 := by
   refine step_ok x (Mid b d0 TP P C x)
-    (fun d1 o => Post (ChInv b d0 TP) (StopOk b d0.server TP.Done) P C x o d1) ?_
+    (fun d1 o => Within x o ∧ Post (ChInv b d0 TP) (StopOk b d0.server TP.Done) P C x o d1) ?_
     (fun _ _ h => h.1) d ⟨by simp, rfl, rfl, ?_⟩
   · rintro d out ⟨hk, hev, hstop, hS, hI⟩
     rcases hI with ⟨C0, R, hfr, hF⟩ | ⟨hs, T, hfr, hT⟩
@@ -84,13 +84,13 @@ theorem chunked_call (d : Decoder HEAD LINES) (owed : Bool) (P C : List U8) (x :
         rcases hnext with ⟨C0', R', hfr', hF'⟩ | ⟨hstart, hfr'⟩
         · exact Or.inl ⟨C0', R', by simpa using hfr', hF'⟩
         · exact Or.inr ⟨hstart.1, [], by simpa using hfr', TP.start d1 (hS.trans hS1) hstart⟩
-      · obtain ⟨hst, hns⟩ := hg2 hg
-        refine ⟨hst, fun h => ?_⟩
+      · obtain ⟨bound, hst, hns⟩ := hg2 hg
+        refine ⟨bound, hst, fun h => ?_⟩
         obtain ⟨hle, ⟨C0', R', hfr', hF'⟩, ha1, ha2⟩ := hns h
         exact ⟨hle, ⟨hS.trans hS1, Or.inl ⟨C0', R', by simpa using hfr', hF'⟩⟩, ha1, ha2⟩
-    · obtain ⟨d1, o1, ha, hS1, hst, hns⟩ := TP.move d T P C x out hS hs hT hx hk hev hstop
+    · obtain ⟨d1, o1, ha, hS1, bound, hst, hns⟩ := TP.move d T P C x out hS hs hT hk hev hstop
         (by simpa using hfr)
-      refine ⟨false, d1, o1, ha, nofun, fun _ => ⟨hst, fun h => ?_⟩⟩
+      refine ⟨false, d1, o1, ha, nofun, fun _ => ⟨bound, hst, fun h => ?_⟩⟩
       obtain ⟨hev1, htook, hs1, T', hT', hfr'⟩ := hns h
       have hc : contentOf x.val o1 = [] := by simp [contentOf, hev1]
       have hx : x.val.take (took o1) = x.val := by
@@ -101,11 +101,28 @@ theorem chunked_call (d : Decoder HEAD LINES) (owed : Bool) (P C : List U8) (x :
       · simp [again, hev1] at ha
   · simpa [ChInv] using hI
 
+theorem chunked_call (d : Decoder HEAD LINES) (owed : Bool) (P C : List U8) (x : Slice U8)
+    (hI : ChInv b d0 TP d owed P C) :
+    ∃ o d1, http1.decoder.Decoder.step d x = ok (o, d1) ∧
+      Post (ChInv b d0 TP) (StopOk b d0.server TP.Done) P C x o d1 := by
+  obtain ⟨o, d1, run, _, post⟩ := chunked_bounded b d0 TP d owed P C x hI
+  exact ⟨o, d1, run, post⟩
+
 /-- `Settles` against the whole stream. -/
 theorem settles_whole {server : Bool} {P x y C : List U8} {e : RequestError}
     (h : Settles b server P x C e) : Settles b server [] (P ++ x ++ y) C e := by
   obtain ⟨q, z, y', hx, h1, h2⟩ := h
   exact ⟨q, z, y' ++ y, by rw [List.nil_append, hx]; simp, h1, h2⟩
+
+theorem start_chunked (d : Decoder HEAD LINES) (TP : TrailerPart b d) (hs : d.state = .ChunkSize)
+    (hline : http1.chunk_line.ChunkLine.new d.budget false = ok d.line)
+    (hb : b.maxContent = d.budget.val) (owed : Bool) : ChInv b d TP d owed [] [] := by
+  obtain ⟨st, hst, hrel⟩ := Http1ChunkLine.new_spec strictChoices d.budget false rfl
+  rw [hline] at hst
+  have hl : d.line = st := by simpa using hst
+  exact ⟨Same.refl d, Or.inl ⟨[], [], fun y => rfl,
+    Or.inl ⟨hs, rfl, by simp [hb], _, _, _, by rw [hl]; exact hrel,
+      Http1ChunkLineFacts.inv_init strictChoices⟩⟩⟩
 
 /-- The runs of a chunked body, from the state `enter` leaves after a chunked
 head (a fresh chunk-size line reader against the budget, the content limit
@@ -126,18 +143,13 @@ theorem chunked_runs (d : Decoder HEAD LINES) (TP : TrailerPart b d) (hs : d.sta
           (d.server = false ∧ o.event = none ∧ ∃ e, (e = .contentTooLarge ∨ e = .trailerTooLarge) ∧
             Settles b d.server [] (held ++ segs.flatten) (Feed.gathered contentOf outs) e) ∨
           TP.Done (Feed.taken took pre) (Feed.gathered contentOf pre) x o d')) := by
-  obtain ⟨st, hst, hrel⟩ := Http1ChunkLine.new_spec strictChoices d.budget false rfl
-  rw [hline] at hst
-  have hl : d.line = st := by simpa using hst
-  have hI : ChInv b d TP d owed [] [] := ⟨Same.refl d, Or.inl ⟨[], [], fun y => rfl,
-    Or.inl ⟨hs, rfl, by simp [hb], _, _, _, by rw [hl]; exact hrel,
-      Http1ChunkLineFacts.inv_init strictChoices⟩⟩⟩
+  have hI := start_chunked b d TP hs hline hb owed
   have hmx : 4294967295 ≤ Usize.max := by
     rcases Usize.bounds_eq with h | h <;> rw [h] <;> simp [U32.max_eq, U64.max_eq]
-  obtain ⟨hex, hall⟩ := runs_of (ChInv b d TP) (StopOk b d.server TP.Done) (Usize.max - 1)
+  obtain ⟨hex, hall⟩ := runs_of (ChInv b d TP) (StopOk b d.server TP.Done) Usize.max
     (by omega)
-    (fun d' owed P C x hI hx _ => chunked_call b d TP d' owed P C x hI (by omega))
-    (fun d' owed P C x hI hx => chunked_call b d TP d' owed P C x hI (by omega)) d owed held segs
+    (fun d' owed P C x hI _ _ => chunked_call b d TP d' owed P C x hI)
+    (fun d' owed P C x hI _ => chunked_call b d TP d' owed P C x hI) d owed held segs
     [] [] hI (by omega) (fun g hg => by have := hsg g hg; omega)
   refine ⟨hex, fun outs d' h => ?_⟩
   rcases hall outs d' h with ⟨pre, x, o, y, rfl, _, hQ, ht⟩ | ⟨hns, ⟨hS, hI'⟩, ht⟩

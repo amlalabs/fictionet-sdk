@@ -505,7 +505,7 @@ theorem fold_read {HEAD LINES : Usize} (d2 : Decoder HEAD LINES) (B : Std.Array 
     (bytes : Slice U8) (length : Usize) (ls : List Bytes)
     (hB : B.val.take length.val = bytes.val.take length.val)
     (hlen : length.val ≤ bytes.val.length) (hH : length.val ≤ HEAD.val)
-    (hbig : HEAD.val + 3 ≤ Usize.max) (hsmall : length.val < 4294967296)
+    (hsmall : length.val < 4294967296)
     (htake : (sb bytes).take length.val = joinLines ls ++ CRLF)
     (hok : trailerLinesOk false ls = true)
     (hcount : d2.scanner.count.val = ls.length)
@@ -533,7 +533,7 @@ theorem fold_read {HEAD LINES : Usize} (d2 : Decoder HEAD LINES) (B : Std.Array 
   have hBL : length.val ≤ (Array.to_slice B).val.length := by simp; omega
   have hL : Http1Bridge.Unfold.Lines (Array.to_slice B).val (Array.to_slice d2.rows).val
       d2.scanner.count.val ls := by
-    refine ⟨by simp; omega, hcount.symm, ?_, ?_, by simp; omega⟩
+    refine ⟨by simp; omega, hcount.symm, ?_, ?_, ?_⟩
     · intro k hk
       obtain ⟨row, hr, hs, he, hle, h13, hseg, hcl, -, hnext⟩ :=
         row_at htakeB hBL hsmall hrows k (by omega)
@@ -546,6 +546,10 @@ theorem fold_read {HEAD LINES : Usize} (d2 : Decoder HEAD LINES) (B : Std.Array 
       obtain ⟨row', hr', hs', -⟩ := row_at htakeB hBL hsmall hrows (k + 1) (by omega)
       obtain ⟨-, -, hoff⟩ := Http1Rfc.Lines.line_at ls CRLF k (by omega)
       exact ⟨row, row', by simpa using hr, by simpa using hr', by omega⟩
+    · intro k hk r atRow
+      obtain ⟨row, hr, _, _, room, _⟩ := row_at htakeB hBL hsmall hrows k (by omega)
+      have eq : r = row := Option.some.inj (atRow.symm.trans (by simpa using hr))
+      exact eq.symm ▸ room.trans (Http1BridgeLines.usize_le length)
   obtain ⟨kept, bytes', rows', hres, hbl, hkept, hdone, htop, -, hrl⟩ :=
     Http1Bridge.Unfold.unfold_spec _ _ _ ls hL
   have hbl' : bytes'.val.length = HEAD.val := by rw [hbl]; simp [hBl]
@@ -605,7 +609,6 @@ theorem end_branch {HEAD LINES : Usize} (d2 : Decoder HEAD LINES) (rest bytes : 
       else ok rest) = ok bytes)
     (hfill : d2.buffered = true → d2.filled = length)
     (hlen : length.val ≤ bytes.val.length) (hH : length.val ≤ HEAD.val)
-    (hbig : HEAD.val + 3 ≤ Usize.max)
     (hsmall : length.val < 4294967296)
     (hsplit : split ((sb bytes).take length.val) = some (ls ++ [[]], []))
     (hne : ∀ l ∈ ls, l ≠ []) (hok : trailerLinesOk false ls = true)
@@ -751,7 +754,7 @@ theorem end_branch {HEAD LINES : Usize} (d2 : Decoder HEAD LINES) (rest bytes : 
         have hB : d2.buffer.val.take length.val = bytes.val.take length.val := by
           rw [hbv, List.take_take, Nat.min_self]
         obtain ⟨kept, bytes', rows2, hres, sec, hsec, out2, rows'', hfs2, hl2, hc2, tr, hfold, hk,
-          hread2⟩ := fold_read d2 d2.buffer bytes length ls hB hlen hH hbig hsmall htake hok hcount
+          hread2⟩ := fold_read d2 d2.buffer bytes length ls hB hlen hH hsmall htake hok hcount
             hrows
         have hfR2 : (Array.from_slice (Array.from_slice d2.rows rows2) rows'').val = rows''.val :=
           Array.from_slice_val _ _ (by rw [hl2])
@@ -798,7 +801,7 @@ theorem end_branch {HEAD LINES : Usize} (d2 : Decoder HEAD LINES) (rest bytes : 
           rw [hBv, hKv', hPv', List.take_append_of_le_length (by simp; omega)]
           simp
         obtain ⟨kept, bytes', rows2, hres, sec, hsec, out2, rows'', hfs2, hl2, hc2, tr, hfold, hk,
-          hread2⟩ := fold_read d2 (Array.from_slice d2.buffer K) bytes length ls hB hlen hH hbig
+          hread2⟩ := fold_read d2 (Array.from_slice d2.buffer K) bytes length ls hB hlen hH
             hsmall htake hok hcount hrows
         have hfR2 : (Array.from_slice (Array.from_slice d2.rows rows2) rows'').val = rows''.val :=
           Array.from_slice_val _ _ (by rw [hl2])
