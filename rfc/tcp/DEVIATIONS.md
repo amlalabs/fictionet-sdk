@@ -866,6 +866,21 @@ Kinds:
 - **Why:** follows Linux `tcp_rcv_synsent_state_process` and prevents an unsent
   echo from opening the connection or seeding the RTT estimate.
 
+## SYN-RECEIVED accepts an acknowledgment whatever timestamp it echoes
+
+- **Does:** in SYN-RECEIVED, an ACK that is acceptable by its numbers opens the
+  connection, also when it echoes a timestamp that no SYN,ACK of this end
+  carried. Its text is taken too, except when a SYN cookie opens the
+  connection: that SYN,ACK offered a window of 0.
+- **RFC 9293 3.10.7.4:** "If SND.UNA < SEG.ACK =< SND.NXT, then enter
+  ESTABLISHED state".
+- **Kind:** Chooses (matches the RFC text literally; noted because Linux
+  differs).
+- **Why:** no RFC asks for the check. Linux 7.3.9 and 6.18.68 answer such an
+  ACK with an ACK and drop it (`tcp_check_req`, `tsecr_reject`). Linux 6.12.122
+  takes it, and so does Linux 7.3.9 for a connection that a SYN cookie opens.
+- **Goes away:** no.
+
 ## Keep-alive probe count, repeat interval, active reset, and user-timeout precedence
 
 - **Does:**
