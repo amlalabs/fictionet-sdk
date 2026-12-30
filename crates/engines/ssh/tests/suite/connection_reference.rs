@@ -90,40 +90,31 @@ fn authenticated_connection_outlives_the_timeout() {
 }
 
 /// RFC 4252 section 4: "the implementation SHOULD limit the number of failed
-/// authentication attempts ... If the threshold is exceeded, the server
-/// SHOULD disconnect." OpenSSH MaxAuthTries. Failures below the limit are
-/// answered with USERAUTH_FAILURE and the connection stays; once a failure
-/// passes the limit the connection ends with a DISCONNECT, never a success.
+/// authentication attempts". OpenSSH MaxAuthTries. The request "none" is one
+/// of them. The last is answered with USERAUTH_FAILURE and a DISCONNECT.
 #[test]
-fn failed_attempts_past_the_limit_disconnect() {
+fn as_many_attempts_fail_as_the_limit_says() {
     let limit = 3;
     let mut s = server();
     s.settings.max_failures = limit;
     let mut e = s.auth_started();
-    let wrong = || AuthMethod::Password {
-        password: b(b"wrong"),
-    };
-    let mut answers = Vec::new();
-    for _ in 0..limit - 1 {
-        let out = auth(&mut e, b"alice", b"ssh-connection", wrong());
+    failure(
+        &auth(&mut e, b"alice", b"ssh-connection", AuthMethod::None),
+        false,
+    );
+    for failed in 2..=limit {
+        assert!(!e.is_closed());
+        let wrong = AuthMethod::Password {
+            password: b(b"wrong"),
+        };
+        let out = auth(&mut e, b"alice", b"ssh-connection", wrong);
         failure(&out, false);
-        answers.extend(out);
-        assert!(
-            !e.is_closed(),
-            "a failure below the limit keeps the connection"
+        assert_eq!(
+            out.iter().any(|m| matches!(m, Msg::Disconnect { .. })),
+            failed == limit
         );
     }
-    for _ in 0..2 {
-        if !e.is_closed() {
-            answers.extend(auth(&mut e, b"alice", b"ssh-connection", wrong()));
-        }
-    }
-    assert!(
-        e.is_closed(),
-        "the connection ends once the limit is passed"
-    );
-    assert!(!answers.iter().any(|m| matches!(m, Msg::UserauthSuccess)));
-    assert!(answers.iter().any(|m| matches!(m, Msg::Disconnect { .. })));
+    assert!(e.is_closed());
 }
 
 // RFC 4253 section 11.3: DEBUG display.
