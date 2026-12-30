@@ -2,6 +2,9 @@
 //! RFC 2131 text that decides it: raw BOOTREQUEST octets into
 //! `Server::receive`, and the reply read back with the codec.
 
+use std::cell::Cell;
+use std::rc::Rc;
+
 use fictionet_engine_dhcp::server::{
     Arenas, Authority, Binding, Config, Declined, KeyKind, LeaseRequests, LeaseState, Limits, Link,
     Memory, Offer, Outcome, Place, Pool, REPLY_BYTES_MAX, Restored, Server, Unicast, VendorItems,
@@ -211,7 +214,7 @@ impl Reply {
     }
 }
 
-fn send_on(s: &mut Server<'_, Mem>, m: &Msg, interface: u32) -> Reply {
+fn send_on(s: &mut Server<'_, impl Memory>, m: &Msg, interface: u32) -> Reply {
     let mut out = vec![0u8; REPLY_BYTES_MAX];
     let o = s.receive(&m.bytes(), interface, &mut out);
     let (length, dest) = match o {
@@ -890,6 +893,36 @@ fn varying_hlen_and_htype_on_same_chaddr_share_one_quota_bucket() {
     assert_eq!(leases, HARDWARE_CLIENTS);
 }
 
+/// Count requests for the table slice. A check of a candidate address
+/// against all bindings reads the bindings table once.
+struct Counted<T> {
+    rows: Vec<T>,
+    reads: Rc<Cell<usize>>,
+}
+
+impl<T> AsRef<[T]> for Counted<T> {
+    fn as_ref(&self) -> &[T] {
+        self.reads.set(self.reads.get() + 1);
+        &self.rows
+    }
+}
+
+impl<T> AsMut<[T]> for Counted<T> {
+    fn as_mut(&mut self) -> &mut [T] {
+        &mut self.rows
+    }
+}
+
+struct CountedTables;
+
+impl Memory for CountedTables {
+    type Bindings = Counted<Binding>;
+    type Offers = Vec<Offer>;
+    type Declined = Vec<Declined>;
+    type Places = Counted<Place>;
+    type Joined = Vec<u8>;
+}
+
 /// A DHCPDISCOVER from client `n` of up to 2^16, with no client
 /// identifier.
 fn wide_discover(n: u16, xid: u32) -> Msg {
@@ -900,10 +933,8 @@ fn wide_discover(n: u16, xid: u32) -> Msg {
 
 #[test]
 fn a_discover_does_not_walk_the_pool() {
-    // Free-list lookup takes O(1) time (not a scan over the pool's address
-    // range), while table and quota checks remain bounded by the arenas: a
-    // full front of the pool does not make a DHCPDISCOVER test each of its
-    // addresses against every binding.
+    // A long run of live leases at the front of the pool must not
+    // make the server check each address against the binding table.
     const LEASED: u16 = 20_000;
     const NEW: u16 = 20;
     let first = ip(10, 0, 0, 10);
@@ -930,8 +961,13 @@ fn a_discover_does_not_walk_the_pool() {
         b.key.octets[4..6].copy_from_slice(&n.to_be_bytes());
         bindings[usize::from(n)] = b;
     }
-    let arenas = Arenas {
-        bindings,
+    let binding_reads = Rc::new(Cell::new(0));
+    let place_reads = Rc::new(Cell::new(0));
+    let arenas = Arenas::<CountedTables> {
+        bindings: Counted {
+            rows: bindings,
+            reads: Rc::clone(&binding_reads),
+        },
         offers: vec![Offer::EMPTY; l.offers],
         declined: vec![
             Declined {
@@ -940,7 +976,10 @@ fn a_discover_does_not_walk_the_pool() {
             };
             l.declined
         ],
-        places: vec![Place::EMPTY; l.places],
+        places: Counted {
+            rows: vec![Place::EMPTY; l.places],
+            reads: Rc::clone(&place_reads),
+        },
         joined: vec![0; l.joined],
     };
     let restored = Restored {
@@ -948,8 +987,9 @@ fn a_discover_does_not_walk_the_pool() {
         declined: 0,
     };
     let mut s = Server::new(cfg, arenas, 0, restored).expect("a sound configuration");
-    let begun = std::time::Instant::now();
     for n in 0..NEW {
+        binding_reads.set(0);
+        place_reads.set(0);
         let got = send_on(
             &mut s,
             &wide_discover(LEASED + n, u32::from(n)),
@@ -957,12 +997,13 @@ fn a_discover_does_not_walk_the_pool() {
         )
         .got;
         assert!(matches!(got, Got::Offer(a) if a >= first + u32::from(LEASED)));
+
+        // One free-list lookup. The server reads the bindings for the
+        // client lookup, the spare slot and the final address check.
+        assert_eq!(place_reads.get(), 1, "free-list reads for discover {n}");
+        let reads = binding_reads.get();
+        assert!(reads <= 3, "{reads} binding table reads for discover {n}");
     }
-    let spent = begun.elapsed();
-    assert!(
-        spent.as_millis() < 1000,
-        "{spent:?} for {NEW} DHCPDISCOVERs"
-    );
 }
 
 #[test]
