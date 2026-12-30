@@ -297,3 +297,24 @@ fn out_of_sequence_input_is_distinct_from_backpressure() {
     ));
     assert!(ssh.give_below().is_none());
 }
+
+/// The first report makes the engine start a key exchange, whose KEXINIT is
+/// reported under the same keys.
+#[test]
+fn reported_sizes_add_up_to_the_largest_count() {
+    let mut ssh = connected();
+    let now = ssh.now();
+    accepted(&mut ssh, Command::SendGeneric(Msg::Ignore { data: b(b"") }));
+    for _ in 0..2 {
+        ssh.step(now);
+        let Some(TransportOutput::Packet(sent)) = ssh.give_below() else {
+            panic!("missing packet");
+        };
+        let report = Below::Transmitted {
+            epoch: sent.epoch,
+            bytes: u64::MAX,
+        };
+        assert!(ssh.take_below(now, report).is_ok());
+        assert_eq!(ssh.transmitted_bytes(), u64::MAX);
+    }
+}
