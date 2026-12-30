@@ -32,7 +32,7 @@ theorem built_ok {A : Type} (lawful : MemoryLawful mem) {b : builder.Builder A}
       t.lookups.len = b.limits.lookups ∧ t.addresses = b.addresses ∧ t.ports = b.excluded_ports ∧
       (∀ conn ∈ t.connections.val, conn.link = .Free) ∧
       ∀ slot x, t.held r.settings slot = some x → x.row.state = .Free := by
-  obtain ⟨-, ⟨⟨_, brought, many⟩, -⟩, new⟩ := build_in_ok run
+  obtain ⟨_, -, sized, -, ⟨⟨_, brought, many⟩, -⟩, new⟩ := build_in_ok run
   obtain ⟨⟨_, back⟩, takes, new⟩ := bind_ok_inv new
   obtain ⟨rows, fills, new⟩ := bind_ok_inv new
   obtain ⟨⟨_, back₁⟩, takes₁, new⟩ := bind_ok_inv new
@@ -59,7 +59,7 @@ theorem built_ok {A : Type} (lawful : MemoryLawful mem) {b : builder.Builder A}
     addresses := stored lawful.addresses takes₃ same₃
     ports := stored lawful.ports takes₄ same₄ }, ?_, rfl, rfl, ?_, ?_⟩
   · obtain ⟨rfl, -⟩ := viewed lawful.lookups brought takes
-    exact many ▸ UScalar.eq_of_val_eq (by simp [rows_])
+    exact sized.lookups ▸ many ▸ UScalar.eq_of_val_eq (by simp [rows_])
   · intro conn member
     obtain ⟨_, -, rfl⟩ := List.mem_map.1 (conns_ ▸ member)
     simp [connections.ConnectionRow.EMPTY]

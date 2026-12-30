@@ -30,8 +30,8 @@ theorem resolver_rfc (mem : resolver.Memory M L S T C R D P) (lawful : MemoryLaw
     obtain ⟨run, _, shows_, -, -, agrees⟩ := this
     exact ⟨run, shows_, agrees.sends, agrees.book.lookups⟩
   induction ran with
-  | built now arenas r short call =>
-    obtain ⟨t, tables, shape⟩ := build_in_shaped lawful b now arenas short call
+  | built now arenas r call =>
+    obtain ⟨t, tables, shape⟩ := build_in_shaped lawful b now arenas call
     exact ⟨_, t, .built now, tables, shape, agrees_new lawful call tables⟩
   | call before did r r' _ call ih =>
     obtain ⟨run, t, shows_, tables, shape, agrees⟩ := ih fun asked answer mem =>

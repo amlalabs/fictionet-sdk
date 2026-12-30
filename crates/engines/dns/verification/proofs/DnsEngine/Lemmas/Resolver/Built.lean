@@ -75,33 +75,23 @@ private theorem new_shape (lawful : MemoryLawful mem)
   obtain ⟨_, -, rfl⟩ := List.getElem?_map .. ▸ rows_ ▸ at_ |> Option.map_eq_some_iff.1
   exact empty_fits ..
 
-/-- A resolver that `build_in` gives has its shape. A slice of rows has fewer than
-`usize::MAX`, since Rust has no slice of more than `isize::MAX` octets. -/
+/-- A resolver that `build_in` gives has its shape. -/
 theorem built_shape (lawful : MemoryLawful mem)
     {b : builder.Builder A}
-    (short : ∀ rows, mem.coreconvertAsRefSelf_ServersSliceServerRowInst.as_ref arenas.servers =
-      ok rows → rows.length < Usize.max)
     (run : builder.Builder.build_in mem b now arenas = ok (.Ok r)) : Shaped mem r := by
-  obtain ⟨checked, ⟨⟨lookups, lookups_, many⟩, ⟨servers, servers_, each⟩,
+  obtain ⟨n, fits, sized, checked, ⟨⟨lookups, lookups_, many⟩, ⟨servers, servers_, each⟩,
     ⟨attempts, attempts_, each'⟩, trips, trips_, all⟩, new⟩ := build_in_ok run
   obtain ⟨⟨-, some_, works, -, few, -, -, sends, ⟨least, most⟩, ⟨first, first'⟩, waits⟩, long⟩ :=
-    checked_ok b checked
-  obtain ⟨_, run, product⟩ := of_each_ok b.limits.lookups b.limits.servers
-  obtain rfl := ok_inj (each.symm.trans run)
-  obtain ⟨_, run', product'⟩ := of_each_ok b.limits.lookups b.limits.work
-  obtain rfl := ok_inj (each'.symm.trans run')
-  have := short _ servers_
-  have most_ : 64512 ≤ Usize.max := by scalar_tac
+    checked_ok fits sized checked
   simp only [TimersSpec.TickRate.s, TimersSpec.TickRate.millisecond] at least most first first'
-  simp only [Slice.len_val, Slice.length] at product product' this
-  have many : lookups.val.length = b.limits.lookups.val := by simp [← many]
+  have many : lookups.val.length = b.limits.lookups.val := by simp [← sized.lookups, ← many]
   have all : trips.val.length = 1024 := by
-    simpa [round_trips.ROUND_TRIPS] using congrArg UScalar.val all
+    simpa [round_trips.ROUND_TRIPS] using congrArg UScalar.val (all.trans sized.roundTrips)
   refine new_shape lawful ?_ lookups_ servers_ attempts_ trips_ ?_ ?_ (by omega) new
   · exact {
       servers := some_, work := works, sends, retry := ⟨by simp only; omega, by simp only; omega⟩
       first := ⟨by simp only; omega, by simp only; omega⟩, tcpWait := ⟨waits, long⟩ }
-  · rw [many]; simp only; omega
-  · rw [many]; simp only; omega
+  · rw [many, ← sized.servers, ← each]; simp
+  · rw [many, ← sized.attempts, ← each']; simp
 
 end DnsResolver

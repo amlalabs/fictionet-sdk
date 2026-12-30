@@ -67,7 +67,27 @@ private theorem fill (copy : ∃ x, cl.clone value = ok x) (n : Usize) :
   exact ⟨_, rfl⟩
 
 /-- One table in a sequence. On refusal the builder stops. On success
-the remaining requests determine the answer. -/
+the remaining requests, which get a table of the length asked for, determine
+the answer. -/
+theorem request_length {n : Usize} {a : A} {good : R → Prop}
+    {next : core.result.Result (Block T A) core.alloc.AllocError →
+      Result (core.result.Result R core.alloc.AllocError)}
+    {rest : Bool} (copy : ∃ x, cl.clone value = ok x)
+    (more : ∀ b, b.len = n → ∃ r, next (.Ok b) = ok r ∧ (r = .Err () ↔ rest = true) ∧
+      ∀ v, r = .Ok v → good v)
+    (stop : next (.Err ()) = ok (.Err ()) := by
+      simp [Library.result_branch_err, Library.result_residual_same]) :
+    ∃ r, (do let b ← Block.repeat cl value n a; next b) = ok r ∧
+      (r = .Err () ↔ (room.refused T a n || rest) = true) ∧ ∀ v, r = .Ok v → good v := by
+  unfold Block.repeat Filling.new room.Room.new
+  cases declined : room.refused T a n
+  · obtain ⟨b, filled⟩ := fill (A := A) copy n
+    simpa only [Bool.false_eq_true, ite_false, bind_ok, Library.result_branch_ok, filled,
+      Bool.false_or] using more b (filling_repeat_len filled)
+  · exact ⟨.Err (), by simp [Library.result_branch_err, Library.result_residual_same, stop],
+      by simp, by simp⟩
+
+/-- `request_length` when the lengths don't matter. -/
 theorem request {n : Usize} {a : A}
     {next : core.result.Result (Block T A) core.alloc.AllocError →
       Result (core.result.Result R core.alloc.AllocError)}
@@ -76,12 +96,9 @@ theorem request {n : Usize} {a : A}
     (stop : next (.Err ()) = ok (.Err ()) := by
       simp [Library.result_branch_err, Library.result_residual_same]) :
     ∃ r, (do let b ← Block.repeat cl value n a; next b) = ok r ∧
-      (r = .Err () ↔ (room.refused T a n || rest) = true) := by
-  unfold Block.repeat Filling.new room.Room.new
-  cases declined : room.refused T a n
-  · obtain ⟨b, filled⟩ := fill (A := A) copy n
-    simpa only [Bool.false_eq_true, ite_false, bind_ok, Library.result_branch_ok, filled,
-      Bool.false_or] using more b
-  · exact ⟨.Err (), by simp [Library.result_branch_err, Library.result_residual_same, stop], by simp⟩
+      (r = .Err () ↔ (room.refused T a n || rest) = true) :=
+  (request_length (good := fun _ => True) copy
+    (fun b _ => (more b).imp fun _ is_ => ⟨is_.1, is_.2, fun _ _ => trivial⟩) stop).imp
+      fun _ is_ => ⟨is_.1, is_.2.1⟩
 
 end BlockProofs

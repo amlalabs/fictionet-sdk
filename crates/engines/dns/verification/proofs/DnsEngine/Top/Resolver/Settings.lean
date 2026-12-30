@@ -100,20 +100,12 @@ private theorem span_ok {which : builder.Span} {time : U64} {bounds : U64 × U64
   · next within => exact .inl ⟨(ok_injective run).symm, by simpa using within⟩
   · exact .inr ⟨_, (ok_injective run).symm⟩
 
-theorem checked_ok {A : Type} (b : builder.Builder A)
-    (run : builder.Builder.checked b = ok (.Ok ())) :
+theorem checked_ok {A : Type} {b : builder.Builder A} (fits : LimitsFit b) {n : builder.Layout}
+    (sized : Sized b n) (run : builder.Builder.checked b = ok (.Ok ())) :
     SettingsOk b ∧ b.tcp_wait_ms.val ≤ 2 ^ 61 := by
   obtain ⟨shared, answer, iff⟩ := shared_ok b.addresses
-  obtain ⟨queries, each, count⟩ := of_each_ok b.limits.lookups b.limits.work
   unfold builder.Builder.checked at run
-  simp only [answer, each, lift, bind_ok] at run
-  split at run
-  · simp at run
-  next some_ =>
-  split at run
-  · obtain ⟨_, _, run⟩ := Library.bind_eq_ok.mp run
-    simp at run
-  next room =>
+  simp only [answer, bind_ok] at run
   cases shared with
   | some a => simp at run
   | none =>
@@ -136,18 +128,10 @@ theorem checked_ok {A : Type} (b : builder.Builder A)
     obtain ⟨-, tcp⟩ | ⟨e, wrong⟩ := span_ok run
     swap
     · cases wrong
-    have ports := Library.usize_sat_add_val queries (Slice.len b.excluded_ports)
-    simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at some_
-    simp only [builder.HIGH_PORTS, builder.REPLY_LEAST, builder.RETRY_LEAST, builder.FIRST_ROUND_TRIP] at room bytes least first
-    refine ⟨⟨by scalar_tac, by scalar_tac, by scalar_tac, by scalar_tac, ?_, iff.mp rfl,
+    simp only [builder.REPLY_LEAST, builder.RETRY_LEAST, builder.FIRST_ROUND_TRIP] at bytes least first
+    refine ⟨⟨fits.1, fits.2.1, fits.2.2.1, fits.2.2.2.1, sized.room, iff.mp rfl,
       by scalar_tac, by scalar_tac, ?_, ?_, by scalar_tac⟩,
       limit_ok most ▸ tcp.2⟩
-    · generalize b.limits.lookups.val * b.limits.work.val = places at count
-      have room : (core.num.Usize.saturating_add queries (Slice.len b.excluded_ports)).val < 64512 := by
-        scalar_tac
-      have most : 64512 ≤ Usize.max := by scalar_tac
-      simp only [Slice.len_val, Slice.length] at ports
-      omega
     · simp only [Dns.Resolver.MinIntervalOk, TimersSpec.TickRate.s, TimersSpec.TickRate.millisecond]
       exact ⟨by scalar_tac, by scalar_tac⟩
     · simp only [Dns.Resolver.NoHistoryRttOk, TimersSpec.TickRate.s, TimersSpec.TickRate.millisecond]
@@ -156,7 +140,6 @@ theorem checked_ok {A : Type} (b : builder.Builder A)
 theorem checked_returns {A : Type} (b : builder.Builder A) :
     ∃ answer, builder.Builder.checked b = ok answer := by
   obtain ⟨shared, answer, -⟩ := shared_ok b.addresses
-  obtain ⟨_, each, -⟩ := of_each_ok b.limits.lookups b.limits.work
   have span (which) (time least most : U64) :
       ∃ r, builder.span which time (least, most) = ok r := by
     by_cases within : (decide (time ≥ least) && decide (time ≤ most)) = true
@@ -165,45 +148,27 @@ theorem checked_returns {A : Type} (b : builder.Builder A) :
   obtain ⟨least, one⟩ := span .RetryLeast b.retry_least_ms 2000#u64 5000#u64
   obtain ⟨first, two⟩ := span .FirstRoundTrip b.first_round_trip_ms 5000#u64 10000#u64
   obtain ⟨last, three⟩ := span .TcpWait b.tcp_wait_ms 1#u64 2305843009213693952#u64
-  have ports : ∃ most, builder.HIGH_PORTS - 1#usize = ok most :=
-    (Library.ok_of_spec (Usize.sub_spec (by simp [builder.HIGH_PORTS]))).imp fun _ => And.left
-  obtain ⟨_, ports⟩ := ports
   unfold builder.Builder.checked
   cases shared <;> cases least <;> cases first <;>
-    simp only [answer, each, lift, bind_ok, limit_eq, builder.RETRY_LEAST, builder.FIRST_ROUND_TRIP,
-      one, two, three, ports,
-      Library.result_branch_ok, Library.result_branch_err, Library.result_residual_same] <;>
+    simp only [answer, bind_ok, limit_eq, builder.RETRY_LEAST, builder.FIRST_ROUND_TRIP,
+      one, two, three, Library.result_branch_ok, Library.result_branch_err, Library.result_residual_same] <;>
     repeat' split
   all_goals exact ⟨_, rfl⟩
 
-/-- A builder that keeps `SettingsOk` passes, with a first guess of at least 5 seconds (RFC 1035
+/-- A builder that keeps `SettingsOk` passes the checks beside its limits, with a first guess of at least 5 seconds (RFC 1035
 7.2) and a wait over TCP of at most 2^61 milliseconds, the longest time that a resolver counts. -/
 theorem checked_passes {A : Type} {b : builder.Builder A} (sound : SettingsOk b)
     (guess : 5000 ≤ b.first_round_trip_ms.val) (long : b.tcp_wait_ms.val ≤ 2 ^ 61) : builder.Builder.checked b = ok (.Ok ()) := by
-  obtain ⟨lookups, servers, work, conns, ports, own, bytes, sends, ⟨least, most⟩, ⟨first, first'⟩,
-    waits⟩ := sound
+  obtain ⟨-, -, -, -, -, own, bytes, sends, ⟨least, most⟩, ⟨first, first'⟩, waits⟩ := sound
   obtain ⟨shared, run, none_⟩ := shared_ok b.addresses
   obtain rfl := none_.2 own
-  obtain ⟨queries, each, product⟩ := of_each_ok b.limits.lookups b.limits.work
-  have sum := Library.usize_sat_add_val queries (Slice.len b.excluded_ports)
-  have most_ : 64512 ≤ Usize.max := by scalar_tac
   simp only [TimersSpec.TickRate.s, TimersSpec.TickRate.millisecond] at least most first first'
-  simp only [Slice.len_val, Slice.length] at sum
-  have room : (core.num.Usize.saturating_add queries (Slice.len b.excluded_ports)).val < 64512 := by
-    generalize b.limits.lookups.val * b.limits.work.val = places at product ports
-    omega
   have span (which) (time least most : U64) (low : least.val ≤ time.val)
       (high : time.val ≤ most.val) : builder.span which time (least, most) = ok (.Ok ()) :=
     ite_eq_left (by simpa using ⟨low, high⟩)
-  have limits : ¬ (decide (b.limits.lookups = 0#usize) || decide (b.limits.servers = 0#usize) ||
-      decide (b.limits.work = 0#usize) || decide (b.limits.connections = 0#usize)) = true := by
-    simp only [Bool.or_eq_true, decide_eq_true_eq, not_or]
-    refine ⟨⟨⟨?_, ?_⟩, ?_⟩, ?_⟩ <;> rintro is_ <;> simp [is_] at *
   unfold builder.Builder.checked
-  rw [ite_eq_right limits]
-  simp only [each, lift, bind_ok, run, builder.RETRY_LEAST, builder.FIRST_ROUND_TRIP, limit_eq]
-  rw [ite_eq_right (by simp only [builder.HIGH_PORTS]; scalar_tac),
-    ite_eq_right (by simp only [builder.REPLY_LEAST]; scalar_tac),
+  simp only [bind_ok, run, builder.RETRY_LEAST, builder.FIRST_ROUND_TRIP, limit_eq]
+  rw [ite_eq_right (by simp only [builder.REPLY_LEAST]; scalar_tac),
     ite_eq_right (by rintro is_; simp [is_] at sends),
     span _ _ _ _ (by scalar_tac) (by scalar_tac), bind_ok, Library.result_branch_ok, bind_ok]
   simp only
@@ -226,7 +191,7 @@ def Builds (build : builder.Builder A → fictionet_core.Time →
 
 theorem built_rfc : Builds (A := A) (builder.Builder.build_in mem) := by
   intro b now arenas r run
-  obtain ⟨checked, -, new⟩ := build_in_ok run
-  exact ⟨(checked_ok b checked).1, new_settings new⟩
+  obtain ⟨_, fits, sized, checked, -, new⟩ := build_in_ok run
+  exact ⟨(checked_ok fits sized checked).1, new_settings new⟩
 
 end DnsResolver

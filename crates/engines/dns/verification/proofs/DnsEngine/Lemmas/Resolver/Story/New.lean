@@ -21,7 +21,7 @@ theorem agrees_new (lawful : MemoryLawful mem) {now : fictionet_core.Time}
   have first : ∀ (i : Nat) e, [Event.clock r.opened.val][i]? = some e → e = .clock r.opened.val :=
     fun i e at_ => by simpa using List.mem_of_getElem? at_
   constructor
-  · exact ⟨new_settings (build_in_ok call).2.2, addresses, ports⟩
+  · exact ⟨(built_rfc _ _ _ _ _ call).2, addresses, ports⟩
   · rw [now_]; rfl
   · constructor
     · refine ⟨fun a h request at_ => (nomatch first a _ at_), fun i h event => ?_⟩

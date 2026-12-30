@@ -51,14 +51,20 @@ def tables : resolver.Arenas Unit (Slice lookup.LookupRow) (Slice lookup.ServerR
   addresses := table (address 1#u8) 1#usize
   ports := table 53#u16 1#usize
 
+/-- Its limits have a layout. -/
+theorem laid : ∃ n, builder.layout = ok (.Ok n) ∧ Sized builder n := by
+  obtain ⟨unfit, -⟩ | ⟨-, few, -⟩ | ⟨-, laid⟩ := layout_answers builder
+  · exact absurd (by simp [LimitsFit, builder, table]; scalar_tac) unfit
+  · simp [builder, table] at few
+  · exact laid
+
 theorem made : ∃ r, builder.Builder.build_in sliceMemory builder 0#u64 tables = ok (.Ok r) := by
-  obtain ⟨answer, run, takes⟩ := build_in_returns sliceMemory_lawful builder 0#u64 tables
-  obtain ⟨n, each, product⟩ := of_each_ok 1#usize 1#usize
-  obtain rfl : n = 1#usize := UScalar.eq_of_val_eq (by rw [product]; scalar_tac)
-  obtain ⟨r, rfl⟩ := takes sound (by simp [builder]) (by simp [builder]) ⟨_, by
-    simp only [builder.Builder.layout, builder, each, bind_ok]; rfl, by
-      constructor <;> intro _ is_ <;> cases ok_inj is_ <;>
-        exact table_len ..⟩
+  obtain ⟨answer, run, -, takes⟩ := build_in_returns sliceMemory_lawful builder 0#u64 tables
+  obtain ⟨n, layout, sized⟩ := laid
+  obtain ⟨r, rfl⟩ := takes sound (by simp [builder]) (by simp [builder]) ⟨n, layout, by
+    obtain ⟨lookups, servers, attempts, connections, trips, own, ports, -⟩ := sized
+    constructor <;> intro _ is_ <;> cases ok_inj is_ <;>
+      exact (table_len ..).trans (UScalar.eq_of_val_eq (by simp_all [builder, table]))⟩
   exact ⟨r, run⟩
 
 /-- The program asks the server 192.0.2.53 for the addresses of `a.`. -/
@@ -70,19 +76,15 @@ def asked : fictionet_engine_dns.Lookup where
   edns := .Optional
   tcp_first := false
 
-private theorem short : ∀ rows, sliceMemory.coreconvertAsRefSelf_ServersSliceServerRowInst.as_ref
-    tables.servers = ok rows → rows.length < Usize.max := fun rows is_ => by
-  cases ok_inj is_; simp [tables, table]; scalar_tac
-
 /-- A new resolver takes the lookup in. -/
 theorem taken {r} (run : builder.Builder.build_in sliceMemory builder 0#u64 tables = ok (.Ok r)) :
     ∃ r', resolver.Resolver.take_above sliceMemory r (.Lookup asked) = ok (.Consumed, r') := by
-  have shaped := build_in_shaped sliceMemory_lawful _ _ _ short run
+  have shaped := build_in_shaped sliceMemory_lawful _ _ _ run
   obtain ⟨-, -, -, t, tables, many, -, -, -, free⟩ := built_ok sliceMemory_lawful run
   obtain ⟨answer, r', call, t', tables', -⟩ := take_above_returns sliceMemory_lawful shaped
     (.Lookup asked) fun _ is_ => by cases is_; exact DnsLoaded.Example.origin_ok
   obtain ⟨refused, busy, -⟩ := lookup_rfc _ sliceMemory_lawful r r' t t' tables tables' asked answer call
-  have settings := new_settings (build_in_ok run).2.2
+  have settings := (built_rfc _ _ _ _ _ run).2
   have askable : Askable r.settings asked := by
     rw [settings]
     refine ⟨fun _ _ _ _ transfer => ?_, by simp [asked], by simp [asked, table],
@@ -109,7 +111,7 @@ theorem taken {r} (run : builder.Builder.build_in sliceMemory builder 0#u64 tabl
 theorem ran : ∃ r, Ran sliceMemory builder [.built 0#u64, .above (.Lookup asked) .Consumed] r := by
   obtain ⟨r, run⟩ := made
   obtain ⟨r', call⟩ := taken run
-  exact ⟨r', .call _ _ _ _ (.built _ _ _ short run) (.above _ _ call)⟩
+  exact ⟨r', .call _ _ _ _ (.built _ _ _ run) (.above _ _ call)⟩
 
 /-- Its run is one of `resolver_rfc`, and holds the lookup. -/
 theorem kept : ∃ r run, Ran sliceMemory builder [.built 0#u64, .above (.Lookup asked) .Consumed] r ∧
