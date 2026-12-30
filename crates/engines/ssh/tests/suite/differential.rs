@@ -1604,6 +1604,10 @@ fn sequence_numbers_continue_across_rekey() {
 }
 
 fn signed_key(e: &Engine, key: &[u8]) -> AuthMethod<Buf> {
+    signed_key_with(e, b"ssh-rsa", key)
+}
+
+fn signed_key_with(e: &Engine, alg: &[u8], key: &[u8]) -> AuthMethod<Buf> {
     let fields = [
         Field::Str(e.session_id().cloned().unwrap()),
         Field::Byte(50),
@@ -1611,12 +1615,12 @@ fn signed_key(e: &Engine, key: &[u8]) -> AuthMethod<Buf> {
         Field::Str(b(b"ssh-connection")),
         Field::Name(Method::Publickey),
         Field::Byte(1),
-        Field::Str(b(b"ssh-rsa")),
+        Field::Str(b(alg)),
         Field::Str(b(key)),
         Field::Str(b(key)),
     ];
     AuthMethod::PublickeySigned {
-        alg: b(b"ssh-rsa"),
+        alg: b(alg),
         key: b(key),
         sig: digest(&fields),
     }
@@ -1632,6 +1636,59 @@ fn signed_public_key_can_authenticate_without_probe() {
             .iter()
             .any(|m| matches!(m, Msg::UserauthSuccess))
     );
+}
+
+fn two_factors(plan: [Method; 2]) -> Server {
+    let mut s = public_keys();
+    s.world.plans = vec![plan.to_vec()];
+    s
+}
+
+/// RFC 4252 section 5.1: the same key again, under any signature algorithm,
+/// is no second factor. Another key is.
+#[test]
+fn a_plan_of_two_keys_takes_two_different_keys() {
+    let mut e = two_factors([Method::Publickey; 2]).auth_started();
+    let first = signed_key(&e, b"key");
+    failure(&auth(&mut e, b"alice", b"ssh-connection", first), true);
+    let again = AuthMethod::PublickeyQuery {
+        alg: b(b"ssh-rsa"),
+        blob: b(b"key"),
+    };
+    failure(&auth(&mut e, b"alice", b"ssh-connection", again), false);
+    for alg in [&b"ssh-rsa"[..], b"rsa-sha2-256"] {
+        let again = signed_key_with(&e, alg, b"key");
+        failure(&auth(&mut e, b"alice", b"ssh-connection", again), false);
+    }
+    let second = signed_key(&e, b"second key");
+    let out = auth(&mut e, b"alice", b"ssh-connection", second);
+    assert!(out.iter().any(|m| matches!(m, Msg::UserauthSuccess)));
+}
+
+/// RFC 4252 sections 7, 9: one key is one factor, also when it is the user's
+/// and the host's.
+#[test]
+fn a_key_is_not_both_a_users_and_a_hosts_factor() {
+    let mut e = two_factors([Method::Publickey, Method::Hostbased]).auth_started();
+    let users = signed_key(&e, b"host-key");
+    failure(&auth(&mut e, b"alice", b"ssh-connection", users), true);
+    let hosts = hostbased(&e, true);
+    failure(&auth(&mut e, b"alice", b"ssh-connection", hosts), false);
+}
+
+/// RFC 4252 section 5: what one user has shown is forgotten when the request
+/// names another, the keys too.
+#[test]
+fn a_used_key_is_forgotten_with_the_factors() {
+    let mut e = two_factors([Method::Publickey; 2]).auth_started();
+    for _ in 0..2 {
+        let first = signed_key(&e, b"key");
+        failure(&auth(&mut e, b"alice", b"ssh-connection", first), true);
+        failure(
+            &auth(&mut e, b"bob", b"ssh-connection", AuthMethod::None),
+            false,
+        );
+    }
 }
 
 /// russh src/server/encrypted.rs:tests::signed_publickey_request_cannot_reuse_pk_ok_for_a_different_key; RFC 4252 section 7.

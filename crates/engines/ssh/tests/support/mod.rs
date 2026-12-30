@@ -260,7 +260,7 @@ impl World<Buf> for TestWorld {
         false
     }
     fn auth_algorithm(&self, alg: &Buf) -> bool {
-        alg.as_ref() == b"ssh-rsa"
+        matches!(alg.as_ref(), b"ssh-rsa" | b"rsa-sha2-256")
     }
     fn change_prompt(&self) -> Buf {
         b(b"change it")
@@ -384,7 +384,7 @@ impl Accounts<Buf> for Store {
         }
     }
     fn key_authorized(&self, _: &Buf, _: &Buf, key: &Buf) -> bool {
-        self.keys && key.as_ref() == b"key"
+        self.keys && matches!(key.as_ref(), b"key" | b"second key" | b"host-key")
     }
     fn set_password(&mut self, user: &Buf, password: Buf) {
         self.expired = false;
