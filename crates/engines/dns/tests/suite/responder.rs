@@ -72,6 +72,7 @@ const SOA: u16 = 6;
 const MX: u16 = 15;
 const TXT: u16 = 16;
 const AAAA: u16 = 28;
+const SRV: u16 = 33;
 const DNAME: u16 = 39;
 const DS: u16 = 43;
 
@@ -505,6 +506,32 @@ fn mx_gets_addresses() {
     let extra: Vec<_> = r.additional.iter().filter(|a| a.1 == A).collect();
     assert_eq!(extra.len(), 1);
     assert_eq!(extra[0].0, "mx.example.");
+}
+
+/// SRV records are of the class IN (RFC 2782). In another class the type 33
+/// has no meaning, so its data has no name in it (RFC 3597 section 3).
+#[test]
+fn srv_gets_addresses_in_the_class_in_only() {
+    for (class, addresses) in [(Class::IN, 1), (Class::CH, 0)] {
+        let mut s = server();
+        let (origin, host) = (name("example."), name("host.example."));
+        let z = s
+            .add_zone(&Zone {
+                class,
+                ..zone(&origin, &origin, 600, 300)
+            })
+            .unwrap();
+        let mut data = vec![0, 0, 0, 0, 0, 53];
+        data.extend_from_slice(host.wire());
+        s.add_record(z, &rec(&origin, SRV, 600, &data)).unwrap();
+        s.add_record(z, &rec(&host, A, 600, &[192, 0, 2, 7]))
+            .unwrap();
+        let mut q = query(1, "example.", SRV, None);
+        *q.last_mut().unwrap() = class.0.to_be_bytes()[1];
+        let r = ask(&mut s, Transport::Udp, &q);
+        assert_eq!(r.answer.len(), 1);
+        assert_eq!(r.additional.len(), addresses, "{class:?}");
+    }
 }
 
 #[test]
