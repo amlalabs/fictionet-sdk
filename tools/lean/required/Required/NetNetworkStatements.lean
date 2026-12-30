@@ -1,14 +1,9 @@
-import NetProofs.Top.Network.Lists
-import NetProofs.Top.Network.Neighbour
-import NetProofs.Top.Network.Polls
-import NetProofs.Top.Network.Reads
-import NetProofs.Top.Network.Settings
+import NetProofs.Top.NetworkCalls
 import StatementPin
 
-/-! The statement pins of the five parts of `NetAccept.NetworkCallsMeet` that are proved for the calls that run: for each
-statement, and for each file that has a part of its text, the hash of the definitions it rests on there, outside the
-translation of the Rust. A change to one of them fails this file, and the new pin goes in with the commit that changes the
-text. -/
+/-! The statement pins of `NetAccept.NetworkCallsAreTheStacks` and of its six parts: for each statement, and for each file
+that has a part of its text, the hash of the definitions it rests on there, outside the translation of the Rust. A change
+to one of them fails this file, and the new pin goes in with the commit that changes the text. -/
 
 /--
 info: NetProofs.Acceptance.NetworkCalls 5234996269788563148
@@ -129,3 +124,79 @@ UdpLayer.Top.UnboundRow 6615629708180424332
 -/
 #guard_msgs in
 #statement_pin NetAccept.neighbour_meets_its_use
+
+/--
+info: Ip.Spec.HostRules 16649026240300489284
+Ip.Spec.WireSpec 2727625130771223438
+IpLayer.Top.AddressesTaken 9637663282087480882
+IpLayer.Top.Given.Split 12656264812634786174
+NetProofs.Acceptance.NetworkCalls 7552089168136018625
+NetProofs.Acceptance.OpenCalls 15886377596242256921
+NetProofs.Acceptance.Reached 7678753095385914990
+NetProofs.Lemmas.Calls.Base 15489351911921443602
+NetProofs.Top.Network.Addresses 10683138835188028437
+RfcFormIpCalls.Memory 2163122802196651065
+RfcFormIpReading 15874048461143278591
+RfcFormLinkCalls.Memory 8784612730153465676
+RfcFormLinkReading 603344019658529579
+StackProofs.Acceptance.PublicCall 12633901865520753231
+StackProofs.Acceptance.PublicNetStart 9709367001373574445
+StackProofs.Acceptance.PublicProfile 8918165243460653284
+StackProofs.Top.Glue.PollNetTraceReplay 6007906954164661194
+StackProofs.Top.Glue.PollReturnsSyncSockets 106279342037775984
+StorageLaws 3095842273577075836
+TcpLayer.Lemmas.Start.KeyedStart 2046341432426154876
+TcpLayer.Top.CookieTags 10362953974727193032
+TcpLayer.Top.StorageLaws 17267563014620136784
+UdpLayer.Effect.QueueClear 14801564396232962753
+UdpLayer.Effect.SocketClose 7739048547200408638
+UdpLayer.Top.AddressList 16667402201526275333
+UdpLayer.Top.QueuesFit 4254697381034557465
+UdpLayer.Top.RowsGrown 7328117802245379085
+UdpLayer.Top.UnboundRow 6615629708180424332
+-/
+#guard_msgs in
+#statement_pin NetAccept.addresses_meet_their_use
+
+/--
+info: Ip.Spec.HostRules 16649026240300489284
+Ip.Spec.WireSpec 2727625130771223438
+IpLayer.Top.AddressesTaken 9637663282087480882
+IpLayer.Top.Form.Groups 9901156842022879865
+IpLayer.Top.Given.Split 12656264812634786174
+LinkLayer.Lemmas.Places 7739930019840351896
+NetProofs.Acceptance.NetworkCalls 13004048571848801335
+NetProofs.Acceptance.OpenCalls 15886377596242256921
+NetProofs.Acceptance.Reached 7678753095385914990
+NetProofs.Acceptance.RoutesPut 2134919566853542963
+NetProofs.Lemmas.Calls.Base 15489351911921443602
+NetProofs.Lemmas.Calls.GivenList 18415059541785708095
+NetProofs.Lemmas.Calls.ShownList 15460975827623448812
+NetProofs.Top.NetworkCalls 11772402665300009073
+RfcFormIpCalls.Memory 2163122802196651065
+RfcFormIpReading 15874048461143278591
+RfcFormLinkCalls.Memory 8784612730153465676
+RfcFormLinkReading 603344019658529579
+StackProofs.Acceptance.ProgramCall 3485926724783216369
+StackProofs.Acceptance.PublicCall 12633901865520753231
+StackProofs.Acceptance.PublicNetStart 9709367001373574445
+StackProofs.Acceptance.PublicProfile 8918165243460653284
+StackProofs.Acceptance.Wire 11769802194253384197
+StackProofs.Top.Glue.PollNetTraceReplay 6007906954164661194
+StackProofs.Top.Glue.PollReturnsSyncSockets 106279342037775984
+StorageLaws 3095842273577075836
+TcpLayer.Lemmas.Start.KeyedStart 2046341432426154876
+TcpLayer.Top.CookieTags 10362953974727193032
+TcpLayer.Top.StorageLaws 17267563014620136784
+UdpLayer.Effect.QueueClear 14801564396232962753
+UdpLayer.Effect.SocketClose 7739048547200408638
+UdpLayer.Lemmas.QueueChecked 11492030744355981076
+UdpLayer.Lemmas.QueueEntries 12213298872090662736
+UdpLayer.Lemmas.Ring 1445248724190481302
+UdpLayer.Top.AddressList 16667402201526275333
+UdpLayer.Top.QueuesFit 4254697381034557465
+UdpLayer.Top.RowsGrown 7328117802245379085
+UdpLayer.Top.UnboundRow 6615629708180424332
+-/
+#guard_msgs in
+#statement_pin NetAccept.network_calls_are_the_stacks
