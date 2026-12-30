@@ -13084,14 +13084,30 @@ theorem SendBody.mono {line line' : Bytes → Field → Prop}
    to forward this field.
 -/
 
-/-- Fields that supply control information for or about the current connection
-(RFC 9110 7.6.1). Known to this spec: TE (RFC 9110 10.1.4, 7.6.1), Upgrade
-(7.8), Keep-Alive (7.6.1, the HTTP/1.0 mechanism of RFC 9112 9.3). Other fields:
-the caller says. -/
-def connectionSpecificKnown (other : Bytes → Bool) (n : Bytes) : Bool :=
-  ciEq n (str "TE") || ciEq n (str "Upgrade") || ciEq n (str "Keep-Alive") || other n
-
 /- RFC 9110 §7.6.1, verbatim:
+
+   Hence, the Connection header field provides a declarative way of
+   distinguishing fields that are only intended for the immediate
+   recipient ("hop-by-hop") from those fields that are intended for all
+   recipients on the chain ("end-to-end"), enabling the message to be
+   self-descriptive and allowing future connection-specific extensions
+   to be deployed without fear that they will be blindly forwarded by
+   older intermediaries.
+
+   Furthermore, intermediaries SHOULD remove or replace fields that are
+   known to require removal before forwarding, whether or not they
+   appear as a connection-option, after applying those fields'
+   semantics.  This includes but is not limited to:
+
+   *  Proxy-Connection (Appendix C.2.2 of [HTTP/1.1])
+
+   *  Keep-Alive (Section 19.7.1 of [RFC2068])
+
+   *  TE (Section 10.1.4)
+
+   *  Transfer-Encoding (Section 6.1 of [HTTP/1.1])
+
+   *  Upgrade (Section 7.8)
 
    A sender MUST NOT send a connection option corresponding to a field
    that is intended for all recipients of the content.  For example,
@@ -13099,14 +13115,72 @@ def connectionSpecificKnown (other : Bytes → Bool) (n : Bytes) : Bool :=
    (Section 5.2 of [CACHING]).
 -/
 
-/-- Fields intended for all recipients of the content (RFC 9110 7.6.1). Known to
-this spec: Cache-Control, the RFC's example. Other fields: the caller says. -/
-def endToEndKnown (other : Bytes → Bool) (n : Bytes) : Bool :=
+/- RFC 9110 §6.6.1, verbatim:
+
+   The "Date" header field represents the date and time at which the
+   message was originated, having the same semantics as the Origination
+   Date Field (orig-date) defined in Section 3.6.1 of [RFC5322].
+-/
+
+/- RFC 9110 §7.2, verbatim:
+
+   The "Host" header field in a request provides the host and port
+   information from the target URI, enabling the origin server to
+   distinguish among resources while servicing requests for multiple
+   host names.
+-/
+
+/- RFC 9110 §8.6, verbatim:
+
+   The "Content-Length" header field indicates the associated
+   representation's data length as a decimal non-negative integer number
+   of octets.
+-/
+
+/-- Fields this spec knows to be intended for all recipients of a message
+(RFC 9110 7.6.1): Cache-Control, the RFC's example, and those that describe the
+message, its content or its target. -/
+def forAllRecipients (n : Bytes) : Bool :=
   ciEq n (str "Cache-Control") || ciEq n (str "Content-Type") ||
     ciEq n (str "Content-Length") || ciEq n (str "Content-Encoding") ||
     ciEq n (str "Content-Language") || ciEq n (str "Content-Location") ||
     ciEq n (str "Date") || ciEq n (str "Trailer") || ciEq n (str "Expect") ||
-    ciEq n (str "Host") || other n
+    ciEq n (str "Host")
+
+/-- Fields RFC 9110 7.6.1 lists as only for the next recipient. -/
+def forNextRecipient (n : Bytes) : Bool :=
+  ciEq n (str "Proxy-Connection") || ciEq n (str "Keep-Alive") || ciEq n (str "TE") ||
+    ciEq n (str "Transfer-Encoding") || ciEq n (str "Upgrade")
+
+/- RFC 9112 §6.1, verbatim:
+
+   Unlike Content-Encoding (Section 8.4.1 of [HTTP]), Transfer-Encoding
+   is a property of the message, not of the representation.
+-/
+
+/-- Fields that supply control information for or about the current connection
+(RFC 9110 7.6.1). Known to this spec: TE (RFC 9110 10.1.4, 7.6.1), Upgrade
+(7.8), Keep-Alive (7.6.1, the HTTP/1.0 mechanism of RFC 9112 9.3). Fields for
+all recipients are not such, nor is Transfer-Encoding, which is about the
+message (RFC 9112 6.1). Other fields: the caller says. -/
+def connectionSpecificKnown (other : Bytes → Bool) (n : Bytes) : Bool :=
+  ciEq n (str "TE") || ciEq n (str "Upgrade") || ciEq n (str "Keep-Alive") ||
+    (other n && !(forAllRecipients n || ciEq n (str "Transfer-Encoding")))
+
+/- RFC 9112 §9.6, verbatim:
+
+   The "close" connection option is defined as a signal that the sender
+   will close this connection after completion of the response.
+
+   Note that the field name "Close" is reserved, since using that name
+   as a header field might conflict with the "close" connection option.
+-/
+
+/-- Fields intended for all recipients of the content (RFC 9110 7.6.1). Fields
+only for the next recipient are not such, and `close` is a connection option
+that names no field (RFC 9112 9.6). Other fields: the caller says. -/
+def endToEndKnown (other : Bytes → Bool) (n : Bytes) : Bool :=
+  forAllRecipients n || (other n && !(forNextRecipient n || ciEq n (str "close")))
 
 /- RFC 9110 §7.6.1, verbatim:
 
