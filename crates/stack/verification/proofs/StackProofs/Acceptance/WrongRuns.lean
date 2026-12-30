@@ -155,7 +155,7 @@ theorem asked_here : askedOf hereCidrs.val false = [(3221225985, 24)] := by
 theorem takes_from_there {addressing : iface.Addressing} {d : Dial} (held : heldBy addressing false = [(3221225985, 24)])
     (remote : d.remote = there) (source4 : isV6 d.source = false) (source : valueOf d.source = 3221225985) :
     TakesFrom addressing d := by
-  refine ⟨⟨_, by rw [source4, held]; exact List.mem_singleton.mpr rfl, source.symm⟩, ?_, ?_⟩
+  refine ⟨⟨_, by rw [source4, held]; exact List.mem_singleton.mpr rfl, source.symm⟩, ?_, ?_, ?_⟩
   · rintro ⟨x, mem, eq⟩
     rw [remote, show isV6 there.address = false from rfl, held, List.mem_singleton] at mem
     rw [mem, remote, value_there] at eq
@@ -164,6 +164,9 @@ theorem takes_from_there {addressing : iface.Addressing} {d : Dial} (held : held
     rw [held, List.mem_singleton] at mem
     rw [mem, remote, value_there] at last
     revert last; decide
+  · rintro ⟨-, same⟩
+    rw [remote, value_there] at same
+    revert same; decide
 
 /-! ## A socket that dials -/
 

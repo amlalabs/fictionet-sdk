@@ -103,7 +103,7 @@ theorem Replies.each {refused : Nat → Prop} {asked sent : List (List U8)} (rep
 /-- The answer to a packet from a neighbour to the one address of the interface goes straight to the neighbour. -/
 theorem PlainPacket.straight {c : Nat × Nat} {most : Nat} {p : List U8} (plain : PlainPacket [c] most p) :
     Straight [c] (long p 16) (long p 12) := by
-  obtain ⟨-, -, -, -, -, -, -, -, ours, -, -, -, -, ⟨b, mem, shares⟩, -⟩ := plain
+  obtain ⟨-, -, -, -, -, -, -, -, ours, -, -, -, -, -, ⟨b, mem, shares⟩, -⟩ := plain
   obtain rfl := List.mem_singleton.mp mem
   exact .inr (.inr ⟨b, mem, (List.mem_singleton.mp ours).symm, shares⟩)
 
