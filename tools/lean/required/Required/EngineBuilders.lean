@@ -66,3 +66,33 @@ DnsEngine.Top.Responder.Allocation 16329531589946050845
 -/
 #guard_msgs in
 #statement_pin DnsServerAllocation.build_answers
+
+/--
+info: DnsEngine.Effect.Resolver.Allocate 18179801379504716054
+DnsEngine.Top.Resolver.Build 16309687089290185879
+DnsEngine.Top.Resolver.BuildReturns 13141177339687467537
+-/
+#guard_msgs in
+#statement_pin DnsResolver.build_cases
+
+/--
+info: Dns.Spec.ProtoSpec 2779734669862813898
+Dns.Spec.Resolver 13679836343501250104
+DnsEngine.Effect.Resolver.Allocate 18179801379504716054
+DnsEngine.Record.Resolver.Tables 11470483744219307020
+DnsEngine.Top.Resolver.Build 13902168574565161871
+DnsEngine.Top.Resolver.Program 415423547432560163
+DnsEngine.Top.Resolver.Settings 770446134786340125
+TimersSpec.TickRate 7261729120127640339
+-/
+#guard_msgs in
+#statement_pin DnsResolver.build_starts
+
+/--
+info: BlockModels.Room 4130213061723544966
+DnsEngine.Effect.Resolver.BuildAnswers 11105292051208332680
+DnsEngine.Effect.Resolver.Layout 5327796429529566351
+DnsEngine.Top.Resolver.Allocation 13099276610921157096
+-/
+#guard_msgs in
+#statement_pin DnsResolverAllocation.build_answers

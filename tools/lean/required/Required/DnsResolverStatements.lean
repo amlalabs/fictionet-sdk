@@ -30,7 +30,7 @@ DnsEngine.Record.Responder.Arena 5291432709762058162
 DnsEngine.Top.Resolver.Calls 17559690880406646408
 DnsEngine.Top.Resolver.LookupShows 8798927068142651227
 DnsEngine.Top.Resolver.Over 4098928474625913059
-DnsEngine.Top.Resolver.Program 7843973430325581988
+DnsEngine.Top.Resolver.Program 12215823488470472934
 DnsEngine.Top.Resolver.Run 2563773163097045149
 DnsEngine.Top.Resolver.Sends 6026325088931950340
 DnsEngine.Top.Resolver.Settings 770446134786340125
@@ -44,7 +44,7 @@ info: Dns.Spec.ProtoSpec 17228933440740599973
 Dns.Spec.Resolver 13679836343501250104
 DnsEngine.Record.Resolver.Memory 15133688867640934719
 DnsEngine.Record.Responder.Arena 5291432709762058162
-DnsEngine.Top.Resolver.BuildReturns 1852742555025531739
+DnsEngine.Top.Resolver.BuildReturns 1527815020861426219
 DnsEngine.Top.Resolver.Settings 770446134786340125
 TimersSpec.TickRate 7261729120127640339
 -/
@@ -59,7 +59,7 @@ DnsEngine.Record.Resolver.Shape 17607896620663423513
 DnsEngine.Record.Resolver.Tables 13728135523030846748
 DnsEngine.Record.Responder.Arena 5291432709762058162
 DnsEngine.Top.Resolver.Choice 18231271488682654557
-DnsEngine.Top.Resolver.Returns 7659895155950459807
+DnsEngine.Top.Resolver.Returns 12659631476574321642
 -/
 #guard_msgs in
 #statement_pin DnsResolver.build_in_shaped
