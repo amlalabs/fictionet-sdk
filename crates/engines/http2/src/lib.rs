@@ -87,9 +87,8 @@ pub const MAX_RECORDS: usize = 1_048_576;
 
 /// The largest octet budgets a configuration may give (2^28): queued
 /// output, receive buffer and field block. Every buffer is allocated at
-/// setup; with these two bounds the largest, the content arena (the
-/// receive buffer plus two 256-octet chunks per stored stream), stays below
-/// 2^31 octets, addressable on a 32-bit target.
+/// setup. With these bounds both the content arena and the scratch buffer
+/// for origin keys stay below 2^31 octets, addressable on a 32-bit target.
 pub const MAX_OCTETS: u64 = 268_435_456;
 
 /// RFC 9113 section 2.2.
@@ -663,8 +662,7 @@ pub struct Http2<B> {
     wire_fields: WireFields,
     events: Ring<Event>,
     notices: Notices,
-    /// Room for the origin keys `classify` writes for a field list of at
-    /// most `queued_output_byte_limit` octets: three per octet, plus 128.
+    /// Room for the origin keys of a field list from either direction.
     scratch: Vec<u8>,
     /// `processFields`: the payload octets of each completed field block.
     blocks: Ring<u64>,
@@ -709,6 +707,14 @@ impl<B> Http2<B> {
         let streams = config.stored_stream_limit;
         let queues = queue_capacity(config.queued_output_limit, streams);
         let output_bytes = config.queued_output_byte_limit as usize;
+        let block_bytes = config.field_block_limit as usize;
+        // Each octet takes one place in the normalized authority and at
+        // most two in its UTF-8 key. Allow for two expanded IPv6 literals.
+        let field_bytes = if output_bytes < block_bytes {
+            block_bytes
+        } else {
+            output_bytes
+        };
         let mut unacked = Ring::with_capacity(config.outstanding_settings_limit);
         let _ = unacked.push(config.ours);
         let mut wire = Ring::with_capacity(queues);
@@ -765,10 +771,10 @@ impl<B> Http2<B> {
                 fields: Ring::with_capacity(output_bytes / 32),
                 ids: Ring::with_capacity(streams),
             },
-            scratch: vec![0; 3 * output_bytes + 128],
+            scratch: vec![0; 3 * field_bytes + 128],
             blocks: Ring::with_capacity(queues),
             fragments: Fragments {
-                bytes: vec![0; config.field_block_limit as usize],
+                bytes: vec![0; block_bytes],
                 len: 0,
                 frames: 0,
                 payload: 0,

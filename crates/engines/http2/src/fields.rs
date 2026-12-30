@@ -1002,7 +1002,8 @@ fn content_length(octets: &[u8], lengths: &[FieldLengths]) -> Option<Declared> {
 }
 
 /// RFC 9113 section 8.3.1: some Host value names another origin than
-/// ":authority" (`originKey` of each, RFC 3986 section 6.2).
+/// ":authority" (`originKey` of each, RFC 3986 section 6.2), or there
+/// is too little room to compare the two keys.
 fn authority_differs(
     octets: &[u8],
     lengths: &[FieldLengths],
@@ -1013,21 +1014,24 @@ fn authority_differs(
         Found::One(a0, a1) => (a0, a1),
         _ => return false,
     };
-    let key = origin_key(octets, scheme, (a0, a1), scratch, 0);
+    let Some(key) = origin_key(octets, scheme, (a0, a1), scratch, 0) else {
+        return true;
+    };
     let mut start = 0;
     let mut i = 0;
-    while i < lengths.len() {
+    let mut differs = false;
+    while (i < lengths.len()) & !differs {
         let f = bounds(octets, lengths, start, i);
         if is(octets, f.start, f.name_end, Word::Host) {
-            let other = origin_key(octets, scheme, (f.name_end, f.value_end), scratch, key.1);
-            if !same_key(scratch, key, other) {
-                return true;
-            }
+            differs = match origin_key(octets, scheme, (f.name_end, f.value_end), scratch, key.1) {
+                Some(other) => !same_key(scratch, key, other),
+                None => true,
+            };
         }
         start = f.value_end;
         i += 1;
     }
-    false
+    differs
 }
 
 /// Every octet of `octets[start..end]` is a tchar and not uppercase.
@@ -1073,6 +1077,9 @@ fn same_octets(octets: &[u8], a0: usize, a1: usize, b0: usize, b1: usize) -> boo
 
 /// Two origin keys in `scratch` are equal.
 fn same_key(scratch: &[u8], a: (usize, usize), b: (usize, usize)) -> bool {
+    if (a.0 > a.1) | (a.1 > scratch.len()) | (b.0 > b.1) | (b.1 > scratch.len()) {
+        return false;
+    }
     same_octets(scratch, a.0, a.1, b.0, b.1)
 }
 
@@ -1214,33 +1221,43 @@ fn declared(octets: &[u8], start: usize, end: usize) -> Declared {
     Declared::Exactly(value)
 }
 
-/// Writes `b` at `scratch[at]`, returns `at + 1`.
-fn put(scratch: &mut [u8], at: usize, b: u8) -> usize {
-    if at < scratch.len() {
-        scratch[at] = b;
+/// A write position of `None` means a previous octet did not fit. Only
+/// advance the position after writing the octet.
+fn put(scratch: &mut [u8], at: Option<usize>, b: u8) -> Option<usize> {
+    if let Some(i) = at {
+        if i < scratch.len() {
+            scratch[i] = b;
+            return Some(i + 1);
+        }
     }
-    at + 1
+    None
 }
 
-/// Writes the character `b` (a code point below 256, `uriString`) as
-/// UTF-8 (`ascii` of a string), returns where it ends.
-fn put_char(scratch: &mut [u8], at: usize, b: u8) -> usize {
-    if b < 128 {
-        put(scratch, at, b)
-    } else {
-        let next = put(scratch, at, 0xc0 | (b >> 6));
-        put(scratch, next, 0x80 | (b & 0x3f))
+/// Copy the normalized octets to the key. For a host, encode each
+/// character as UTF-8 (`ascii` of the `uriString`).
+fn put_copy(
+    scratch: &mut [u8],
+    from: usize,
+    to: usize,
+    at: Option<usize>,
+    utf8: bool,
+) -> Option<usize> {
+    let Some(start) = at else {
+        return None;
+    };
+    if (from > to) | (to > start) | (start > scratch.len()) {
+        return None;
     }
-}
-
-/// Writes the characters of `scratch[from..to]` as UTF-8 from `at`, which
-/// is at or after `to`; returns where they end.
-fn put_chars(scratch: &mut [u8], from: usize, to: usize, at: usize) -> usize {
     let mut out = at;
     let mut k = from;
-    while k < to {
+    while (k < to) & out.is_some() {
         let b = scratch[k];
-        out = put_char(scratch, out, b);
+        if utf8 & (b >= 128) {
+            out = put(scratch, out, 0xc0 | (b >> 6));
+            out = put(scratch, out, 0x80 | (b & 0x3f));
+        } else {
+            out = put(scratch, out, b);
+        }
         k += 1;
     }
     out
@@ -1253,7 +1270,7 @@ fn hex_char(d: u8) -> u8 {
 
 /// RFC 4291 section 2.2 (`hexText`): writes `value` in lowercase
 /// hexadecimal, no leading zero.
-fn put_hex(scratch: &mut [u8], at: usize, value: u32) -> usize {
+fn put_hex(scratch: &mut [u8], at: Option<usize>, value: u32) -> Option<usize> {
     let value = value as u64;
     let mut place: u64 = 1;
     while place * 16 <= value {
@@ -1280,30 +1297,36 @@ fn hex_value(b: u8) -> u32 {
 
 /// RFC 3986 section 6.2.2 (`percentNormalize`, then `lower`): writes
 /// `octets[start..end]` to `scratch` from `at`, a pct-encoded unreserved
-/// octet decoded, the rest folded to lower case. Returns where it ends.
-fn normalize(octets: &[u8], start: usize, end: usize, scratch: &mut [u8], at: usize) -> usize {
-    let mut out = at;
+/// octet decoded, the rest folded to lower case. Returns where it ends
+/// or `None` if it does not fit.
+fn normalize(
+    octets: &[u8],
+    start: usize,
+    end: usize,
+    scratch: &mut [u8],
+    at: usize,
+) -> Option<usize> {
+    if at > scratch.len() {
+        return None;
+    }
+    let mut out = Some(at);
     let mut k = start;
-    while k < end {
+    while (k < end) & out.is_some() {
         let b = octets[k];
         if (b == 37) & (end - k >= 3) {
             let x = octets[k + 1];
             let y = octets[k + 2];
+            k += 3;
             if hexdig(x) & hexdig(y) {
                 let decoded = (hex_value(x) * 16 + hex_value(y)) as u8;
                 if unreserved(decoded) {
                     out = put(scratch, out, lower(decoded));
-                } else {
-                    out = put(scratch, out, 37);
-                    out = put(scratch, out, lower(x));
-                    out = put(scratch, out, lower(y));
+                    continue;
                 }
-            } else {
-                out = put(scratch, out, 37);
-                out = put(scratch, out, lower(x));
-                out = put(scratch, out, lower(y));
             }
-            k += 3;
+            out = put(scratch, out, 37);
+            out = put(scratch, out, lower(x));
+            out = put(scratch, out, lower(y));
         } else {
             out = put(scratch, out, lower(b));
             k += 1;
@@ -1498,7 +1521,16 @@ fn ipv6_words(scratch: &[u8], start: usize, end: usize) -> Option<[u32; 8]> {
 
 /// `canonicalHost` of the host `scratch[start..end]`, followed by "]" when
 /// `bracket`, written as UTF-8 from `at`; returns where it ends.
-fn put_host(scratch: &mut [u8], start: usize, end: usize, bracket: bool, at: usize) -> usize {
+fn put_host(
+    scratch: &mut [u8],
+    start: usize,
+    end: usize,
+    bracket: bool,
+    at: usize,
+) -> Option<usize> {
+    if (start > end) | (end > at) | (at > scratch.len()) {
+        return None;
+    }
     let (opened, closed) = if start < end {
         (scratch[start] == 91, bracket | (scratch[end - 1] == 93))
     } else {
@@ -1508,7 +1540,7 @@ fn put_host(scratch: &mut [u8], start: usize, end: usize, bracket: bool, at: usi
         let inner_end = if bracket { end } else { end - 1 };
         match ipv6_words(scratch, start + 1, inner_end) {
             Some(words) => {
-                let mut out = put(scratch, at, 91);
+                let mut out = put(scratch, Some(at), 91);
                 let mut k = 0;
                 while k < 8 {
                     if k > 0 {
@@ -1522,7 +1554,7 @@ fn put_host(scratch: &mut [u8], start: usize, end: usize, bracket: bool, at: usi
             None => {}
         }
     }
-    let out = put_chars(scratch, start, end, at);
+    let out = put_copy(scratch, start, end, Some(at), true);
     if bracket { put(scratch, out, 93) } else { out }
 }
 
@@ -1560,41 +1592,43 @@ fn separator_at(scratch: &[u8], at: usize, bracket: bool) -> bool {
     scratch[at] == 58
 }
 
-/// RFC 3986 sections 3.2 and 6.2.3 (`originKey`, its second half; the
-/// scheme half is the same for both keys compared): writes the key of the
-/// authority `octets[value]` under `octets[scheme]` to `scratch` from
-/// `at`, and returns where the key starts and ends. The normalized
-/// authority goes first, then the key.
+/// RFC 3986 sections 3.2 and 6.2.3. Write the normalized authority,
+/// then its origin key. Only return a range for a complete key. The
+/// scheme is the same for both keys compared.
 fn origin_key(
     octets: &[u8],
     scheme: (usize, usize),
     value: (usize, usize),
     scratch: &mut [u8],
     at: usize,
-) -> (usize, usize) {
-    let end = normalize(octets, value.0, value.1, scratch, at);
+) -> Option<(usize, usize)> {
+    let Some(end) = normalize(octets, value.0, value.1, scratch, at) else {
+        return None;
+    };
     let bracket = if at < end { scratch[at] == 91 } else { false };
     let split = split_at(scratch, at, end, bracket);
-    if split >= end {
-        let key = end;
-        let key_end = put_host(scratch, at, end, false, key);
-        return (key, key_end);
-    }
-    let port = if bracket { split + 2 } else { split + 1 };
-    let http = same(octets, scheme.0, scheme.1, Word::Http);
-    let https = same(octets, scheme.0, scheme.1, Word::Https);
-    let key = end;
-    match port_kind(scratch, port, end, http, https) {
-        Port::Default => (key, put_host(scratch, at, split, bracket, key)),
-        Port::Number(from) => {
-            let host_end = put_host(scratch, at, split, bracket, key);
-            let mut out = put(scratch, host_end, 58);
-            if from == end {
-                out = put(scratch, out, 48);
+    let key_end = if split >= end {
+        put_host(scratch, at, end, false, end)
+    } else {
+        let port = if bracket { split + 2 } else { split + 1 };
+        let http = same(octets, scheme.0, scheme.1, Word::Http);
+        let https = same(octets, scheme.0, scheme.1, Word::Https);
+        match port_kind(scratch, port, end, http, https) {
+            Port::Default => put_host(scratch, at, split, bracket, end),
+            Port::Number(from) => {
+                let host_end = put_host(scratch, at, split, bracket, end);
+                let mut out = put(scratch, host_end, 58);
+                if from == end {
+                    out = put(scratch, out, 48);
+                }
+                put_copy(scratch, from, end, out, false)
             }
-            (key, put_copy(scratch, from, end, out))
+            Port::Other => put_copy(scratch, at, end, Some(end), false),
         }
-        Port::Other => (key, put_copy(scratch, at, end, key)),
+    };
+    match key_end {
+        Some(stop) => Some((end, stop)),
+        None => None,
     }
 }
 
@@ -1632,19 +1666,6 @@ fn port_kind(scratch: &[u8], port: usize, end: usize, http: bool, https: bool) -
         }
     }
     Port::Number(from)
-}
-
-/// Copies `scratch[from..to]` to `at`, which is at or after `to`; returns
-/// where the copy ends.
-fn put_copy(scratch: &mut [u8], from: usize, to: usize, at: usize) -> usize {
-    let mut out = at;
-    let mut k = from;
-    while k < to {
-        let b = scratch[k];
-        out = put(scratch, out, b);
-        k += 1;
-    }
-    out
 }
 
 /// The spec's `classify` of the field list `octets`, `lengths` as `site` (`sectionSite`).
