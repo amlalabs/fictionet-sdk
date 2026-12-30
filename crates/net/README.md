@@ -79,8 +79,8 @@ builds for targets such as `thumbv7em-none-eabihf`. It has no `unsafe` code.
 ## Size and speed
 
 Measured on 2026-12-29 and 2026-12-30 beside smoltcp 0.14.0 and lwIP 2.1.3, with
-Rust 1.101.0 and the network code of commit `2f493bedf5a` for the size and
-`72d5cbb1bee` for the speed.
+Rust 1.101.0 and the network code of commit `2f493bedf5a` for the size,
+`72d5cbb1bee` for the instructions and `7a21a65cf73` for the goodput.
 
 **Size.** One small program: a TCP echo and a UDP echo on Ethernet, IPv4 and
 IPv6, 2 KiB TCP buffers, no heap, and tables of about the same size. Bytes on a
@@ -109,7 +109,7 @@ each of these takes was not measured.
 **Speed.** One connection or one UDP socket at each end, on an AMD Ryzen 9 9900X.
 Instructions count both ends, from the write to the read and, for TCP, the
 acknowledgment. Goodput is that of one 16 MiB transfer over a simulated link, so
-the machine does not change it.
+the machine does not change it: the median of 101 transfers with different seeds.
 
 | | Fictionet | smoltcp | lwIP |
 |---|---|---|---|
@@ -117,21 +117,24 @@ the machine does not change it.
 | Instructions, 64 bytes over TCP on Ethernet | 4,740 | 5,630 | 4,638 |
 | Instructions, 1,460 bytes over TCP | 5,933 | 7,137 | 6,123 |
 | Instructions, 64 bytes over UDP | 2,126 | 2,230 | 1,770 |
-| Mbit/s, link of 1,000 Mbit/s and 1 ms | 833.6 | 114.6 | 36.8 |
-| Mbit/s, 100 Mbit/s and 50 ms | 67.0 | 63.5 | 70.5 |
-| Mbit/s, the same with 1% loss | 2.43 | 1.44 | 2.14 |
-| Mbit/s, the same with 1% out of order | 3.98 | 4.76 | 4.13 |
-| Mbit/s, 10 Mbit/s and 200 ms | 7.78 | 6.78 | 6.45 |
-| Mbit/s, the same with 1% loss | 0.62 | 0.44 | 0.60 |
+| Mbit/s, link of 1,000 Mbit/s and 1 ms | 833.6 | 114.6 | 54.9 |
+| Mbit/s, 100 Mbit/s and 50 ms | 67.0 | 63.5 | 72.7 |
+| Mbit/s, the same with 1% loss | 2.67 | 1.69 | 2.45 |
+| Mbit/s, the same with 1% out of order | 4.49 | 4.76 | 4.30 |
+| Mbit/s, 10 Mbit/s and 200 ms | 7.78 | 6.78 | 6.37 |
+| Mbit/s, the same with 1% loss | 0.68 | 0.48 | 0.66 |
 
 The time after a link is a round trip. All three use their Reno here, which
 smoltcp leaves off unless you ask for it, and 1 MiB buffers. The first link has a
 short queue: it overflows early, and smoltcp and lwIP then wait for their
-retransmission timers for most of the transfer. The lost and late packets come
-from one fixed seed, so a small difference in those rows says little. With 1% loss
-at 100 Mbit/s, Fictionet's sender was silent for more than a round trip once,
-smoltcp's 14 times and lwIP's 6 times. UDP has no goodput row, since no stack
-sends a lost datagram again.
+retransmission timers for most of the transfer. The seed chooses which packets are
+lost or late, and where lwIP's 250 ms timer stands when the connection opens. That
+timer alone takes lwIP from 50.6 to 80.9 Mbit/s on the first link and from 64.2 to
+74.0 on the second, where the other two always give the same. With 1% loss at
+100 Mbit/s the ranges overlap: 2.33 to 3.18 for Fictionet, 1.39 to 2.11 for smoltcp
+and 1.84 to 3.00 for lwIP. There Fictionet's sender was silent for more than a round
+trip once, smoltcp's 9 times and lwIP's 4 times (medians too). UDP has no goodput
+row, since no stack sends a lost datagram again.
 
 What else differs: in the speed programs smoltcp and lwIP are built for IPv4
 only, and Fictionet has both. lwIP acknowledges every second segment in the
@@ -158,7 +161,7 @@ speed, with the repository's own release profile and compiler flags
 
 ```sh
 cargo bench -p fictionet-net-bench --features bench-lwip --bench against
-cargo bench -p fictionet-net-bench --features bench-lwip,bench-smoltcp-cc --bench goodput
+cargo bench -p fictionet-net-bench --features bench-lwip,bench-smoltcp-cc --bench goodput -- --seeds=101
 ```
 
 ## More

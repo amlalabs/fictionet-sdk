@@ -57,13 +57,19 @@
 //! (`benches/lwip/bench.c`): one lwIP with the two ends as two interfaces,
 //! its raw API, 1 MiB buffers and window scaling, and otherwise its default
 //! TCP options: its own Reno, no SACK blocks sent, an ACK for every second
-//! segment or after 250 ms. Its clock counts milliseconds. Its work counts
+//! segment or after 250 ms. Its clock counts milliseconds. The seed chooses
+//! where its timer stands when a run begins. Its work counts
 //! one copy of each packet more in each direction: its driver moves packets
 //! between the link and lwIP's own buffers.
 //!
 //! Run: `cargo bench -p fictionet-net-bench --features bench-smoltcp-cc --bench
 //! goodput`, optionally followed by `--` and words that select scenarios
 //! by name. Under `cargo test --benches` it runs a short transfer per row.
+//!
+//! These rows are one run each, with one seed. What a loss or lwIP's timer hits
+//! differs from seed to seed, so stacks are compared by `--seeds=101`: per
+//! scenario and stack the median goodput of 101 seeds, the lowest and the
+//! highest, and the median count of stalls.
 
 use std::cell::RefCell;
 use std::cmp::Reverse;
@@ -73,6 +79,8 @@ use std::rc::Rc;
 use fictionet_bench_support::{Counter, Counts};
 
 const MIB: u64 = 1 << 20;
+/// Octets each flow transfers.
+const BYTES: usize = 16 * MIB as usize;
 /// Each socket's send and receive buffer.
 const BUFFER: usize = 1 << 20;
 const MTU: usize = 1500;
@@ -630,9 +638,9 @@ struct Link {
 }
 
 impl Link {
-    fn new(s: &Scenario) -> Self {
+    fn new(s: &Scenario, seed: u64) -> Self {
         Self {
-            dirs: [Direction::new(s, SEED), Direction::new(s, SEED ^ 0xa5a5)],
+            dirs: [Direction::new(s, seed), Direction::new(s, seed ^ 0xa5a5)],
             wire: vec![Wire::default(); s.flows],
             stall_after: s.rtt_ms * 1_000_000 + 25_000_000,
         }
@@ -937,10 +945,11 @@ mod smol {
         scenario: &Scenario,
         bytes: usize,
         setup: Setup,
+        seed: u64,
         counter: Option<&Counter>,
     ) -> Outcome {
         let shared = ports();
-        let mut link = Link::new(scenario);
+        let mut link = Link::new(scenario, seed);
         let mut da = dev(shared.clone(), 0);
         let mut db = dev(shared.clone(), 1);
         let mut a = iface(&mut da, 1);
@@ -1103,10 +1112,11 @@ mod ours {
         scenario: &Scenario,
         bytes: usize,
         options: tcp::TcpOptions,
+        seed: u64,
         counter: Option<&Counter>,
     ) -> Outcome {
         let shared = ports();
-        let mut link = Link::new(scenario);
+        let mut link = Link::new(scenario, seed);
         let mut da = dev(shared.clone(), 0);
         let mut db = dev(shared.clone(), 1);
         let n = scenario.flows;
@@ -1240,7 +1250,8 @@ mod ours {
 )]
 mod lwip {
     use super::{
-        FlowOutcome, Link, Outcome, SIM_LIMIT_NS, Scenario, Shared, pattern, ports, start, stop,
+        FlowOutcome, Link, Outcome, Rng, SIM_LIMIT_NS, Scenario, Shared, pattern, ports, start,
+        stop,
     };
     use fictionet_bench_support::Counter;
 
@@ -1249,7 +1260,7 @@ mod lwip {
 
     #[link(name = "lwip_goodput", kind = "static")]
     unsafe extern "C" {
-        fn lwip_goodput_new() -> i32;
+        fn lwip_goodput_new(phase: u32) -> i32;
         fn lwip_goodput_flow(data: *const u8, got: *mut u8, len: usize);
         fn lwip_goodput_input(side: i32, packet: *const u8, len: usize);
         fn lwip_goodput_poll(ms: u32) -> u32;
@@ -1297,10 +1308,12 @@ mod lwip {
         (ms + u64::from(sleep)) * 1_000_000
     }
 
-    /// Transfers `bytes` octets on each of the scenario's flows.
-    pub fn run(scenario: &Scenario, bytes: usize, counter: Option<&Counter>) -> Outcome {
+    /// Transfers `bytes` octets on each of the scenario's flows. `seed` also
+    /// chooses where lwIP's timer stands when the run begins: a device does
+    /// not start one then.
+    pub fn run(scenario: &Scenario, bytes: usize, seed: u64, counter: Option<&Counter>) -> Outcome {
         let shared = ports();
-        let mut link = Link::new(scenario);
+        let mut link = Link::new(scenario, seed);
         let n = scenario.flows;
         let data: Vec<Vec<u8>> = (0..n).map(|f| pattern(f, bytes)).collect();
         let mut got: Vec<Vec<u8>> = (0..n).map(|_| vec![0; bytes]).collect();
@@ -1310,10 +1323,11 @@ mod lwip {
         if let Some(c) = counter {
             c.reset();
         }
+        let phase = (Rng(seed ^ 0x5a5a).next() % 500) as u32;
         // SAFETY: lwIP is driven from this thread only. `data` and `got` hold
         // `bytes` octets each and outlive every call below.
         unsafe {
-            assert_eq!(lwip_goodput_new(), 0, "lwIP: both ends up");
+            assert_eq!(lwip_goodput_new(phase), 0, "lwIP: both ends up");
             for f in 0..n {
                 lwip_goodput_flow(data[f].as_ptr(), got[f].as_mut_ptr(), bytes);
             }
@@ -1402,6 +1416,25 @@ enum Row {
     Lwip(&'static str),
 }
 
+impl Row {
+    const fn name(&self) -> &'static str {
+        match self {
+            Self::Smol(name, _) | Self::Ours(name, _) => name,
+            #[cfg(feature = "bench-lwip")]
+            Self::Lwip(name) => name,
+        }
+    }
+
+    fn run(&self, s: &Scenario, bytes: usize, seed: u64, counter: Option<&Counter>) -> Outcome {
+        match self {
+            Self::Smol(_, setup) => smol::run(s, bytes, *setup, seed, counter),
+            Self::Ours(_, options) => ours::run(s, bytes, *options, seed, counter),
+            #[cfg(feature = "bench-lwip")]
+            Self::Lwip(_) => lwip::run(s, bytes, seed, counter),
+        }
+    }
+}
+
 /// The scenarios the recovery check runs: a slow-start overshoot into a
 /// full queue drops many segments of one window, and Reno once waited for
 /// its retransmission timer to repair the last of them.
@@ -1442,7 +1475,7 @@ pub fn check_recovery() {
             .iter()
             .find(|s| s.name == *name)
             .expect("a scenario of the table");
-        let o = ours::run(s, RECOVERY_BYTES, OURS_RENO, None);
+        let o = ours::run(s, RECOVERY_BYTES, OURS_RENO, SEED, None);
         let delivered: u64 = o.flows.iter().map(|f| f.delivered).sum();
         assert_eq!(
             delivered,
@@ -1462,7 +1495,7 @@ pub fn check_recovery() {
         #[cfg(feature = "bench-smoltcp-cc")]
         let smol = {
             let _ = i;
-            goodput_of(&smol::run(s, RECOVERY_BYTES, smol_reno, None))
+            goodput_of(&smol::run(s, RECOVERY_BYTES, smol_reno, SEED, None))
         };
         #[cfg(not(feature = "bench-smoltcp-cc"))]
         let smol = SMOLTCP_RENO[i];
@@ -1471,6 +1504,52 @@ pub fn check_recovery() {
         assert!(
             ours >= smol,
             "{name}: ours Reno {ours:.2} Mbit/s, below smoltcp Reno's {smol:.2}"
+        );
+    }
+}
+
+/// A run gives the same whatever ran before it: lwIP keeps its state.
+///
+/// # Panics
+///
+/// When a run after another one differs from the first.
+fn check_repeats() {
+    let [short, long, ..] = &SCENARIOS;
+    for row in rows() {
+        let run = |s| goodput_of(&row.run(s, RECOVERY_BYTES, SEED, None));
+        let first = run(long);
+        run(short);
+        assert!(
+            run(long).total_cmp(&first).is_eq(),
+            "{} on {}: the order of the runs changes the goodput",
+            row.name(),
+            long.name
+        );
+    }
+}
+
+/// Each stack's median goodput over `seeds` runs with other losses, late
+/// packets and lwIP timers, the lowest and the highest, and its median stalls.
+fn print_medians(s: &Scenario, seeds: u64) {
+    for row in rows() {
+        let (mut goodput, mut stalls): (Vec<f64>, Vec<u64>) = (0..seeds)
+            .map(|i| {
+                let o = row.run(s, BYTES, SEED + i, None);
+                let stalls = o.link.wire.iter().map(|w| w.stalls).sum::<u64>();
+                (goodput_of(&o), stalls)
+            })
+            .unzip();
+        goodput.sort_by(f64::total_cmp);
+        stalls.sort_unstable();
+        let middle = goodput.len() / 2;
+        println!(
+            "MEDIAN\t{}\t{}\t{:.2}\t{:.2}\t{:.2}\t{}",
+            s.name,
+            row.name(),
+            goodput[middle],
+            goodput[0],
+            goodput[goodput.len() - 1],
+            stalls[middle]
         );
     }
 }
@@ -1629,12 +1708,23 @@ pub fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let bench = args.iter().any(|a| a == "--bench");
     let filters: Vec<&String> = args.iter().filter(|a| !a.starts_with('-')).collect();
+    let chosen =
+        |s: &&Scenario| filters.is_empty() || filters.iter().any(|f| s.name.contains(f.as_str()));
+    if let Some(seeds) = args.iter().find_map(|a| a.strip_prefix("--seeds=")) {
+        let seeds = seeds.parse().expect("--seeds= and a count");
+        SCENARIOS
+            .iter()
+            .filter(chosen)
+            .for_each(|s| print_medians(s, seeds));
+        return;
+    }
     // Under `cargo test --benches`, a short transfer per row, and the
     // recovery check.
     if !bench {
         check_recovery();
+        check_repeats();
     }
-    let bytes = if bench { 16 * MIB as usize } else { 256 * 1024 };
+    let bytes = if bench { BYTES } else { 256 * 1024 };
     let counter = if bench { Counter::open() } else { None };
     if bench {
         match &counter {
@@ -1643,26 +1733,14 @@ pub fn main() {
         }
     }
     let mut summary = Vec::new();
-    for s in &SCENARIOS {
-        if !filters.is_empty() && !filters.iter().any(|f| s.name.contains(f.as_str())) {
-            continue;
-        }
+    for s in SCENARIOS.iter().filter(chosen) {
         let mut results = Vec::new();
         for row in rows() {
+            let name = row.name();
             if tracing() {
-                let name = match row {
-                    Row::Smol(name, _) | Row::Ours(name, _) => name,
-                    #[cfg(feature = "bench-lwip")]
-                    Row::Lwip(name) => name,
-                };
                 println!("  -- trace of {} on {name}", s.name);
             }
-            let (name, outcome) = match row {
-                Row::Smol(name, setup) => (name, smol::run(s, bytes, setup, counter.as_ref())),
-                Row::Ours(name, setup) => (name, ours::run(s, bytes, setup, counter.as_ref())),
-                #[cfg(feature = "bench-lwip")]
-                Row::Lwip(name) => (name, lwip::run(s, bytes, counter.as_ref())),
-            };
+            let outcome = row.run(s, bytes, SEED, counter.as_ref());
             if !bench {
                 let total = bytes as u64 * s.flows as u64;
                 let delivered: u64 = outcome.flows.iter().map(|f| f.delivered).sum();

@@ -9,7 +9,7 @@ A computer-checked proof shows that the stack follows its RFCs.
 On one TCP connection, a message of 1,460 bytes costs 5,933 processor instructions,
 both ends counted; it costs 7,137 with smoltcp and 6,123 with lwIP. When a 100 Mbit/s
 link with a round trip of 50 ms loses 1% of the packets, one transfer of 16 MiB runs
-at 2.43 Mbit/s, against 1.44 with smoltcp and 2.14 with lwIP. The price is size:
+at 2.67 Mbit/s, against 1.69 with smoltcp and 2.45 with lwIP. The price is size:
 Fictionet takes about four to seven times their flash.
 [Size and speed](crates/net/README.md#size-and-speed) has all the figures, and where
 the others are ahead.

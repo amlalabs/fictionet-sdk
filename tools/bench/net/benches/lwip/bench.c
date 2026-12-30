@@ -287,12 +287,27 @@ static err_t on_flow_accept(void *arg, struct tcp_pcb *pcb, err_t err) {
   return ERR_OK;
 }
 
-/* The two ends, with no connection yet. */
-int lwip_goodput_new(void) {
+/* The two ends, with no connection yet. lwIP does its TCP work every 250 ms
+ * and retransmits at every second of those. `phase`, below 500, is how many
+ * milliseconds of that have gone by when the run begins. */
+int lwip_goodput_new(u32_t phase) {
+  u32_t ticks;
   int r = lwip_bench_new(0, 0);
   tcp_close((struct tcp_pcb *)tcp_listen_pcbs.listen_pcbs);
   nflows = 0;
-  begin_ms = now_ms;
+  /* A second later TCP's timer has seen that no connection is left and has
+   * stopped, so every run begins alike. */
+  now_ms += 1000;
+  sys_check_timeouts();
+  /* Up to the last retransmission tick, so the next one is two calls away.
+   * The tick is then not 0, which lwIP takes for a segment it does not time. */
+  do {
+    ticks = tcp_ticks;
+    tcp_tmr();
+  } while (tcp_ticks == ticks);
+  if (phase >= 250) tcp_tmr();
+  /* The first connection starts the timer again. */
+  begin_ms = now_ms + phase % 250;
   return r;
 }
 
