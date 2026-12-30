@@ -37,7 +37,7 @@ theorem standard_done (hlaw : DnsResponderArena.MemoryLawful MI) {s s1 : respond
     (noOpt : rp1.opt = false) (follow : responder.resolve.Server.follow MI s rp ask = ok (.Ok .Done, s1, rp1))
     (finish : responder.write.Server.finish MI s1 Q rp1 on .AsNeeded out = ok res) : responder.resolve.Server.standard MI s Q rp on .AsNeeded out ask = ok res := by
   obtain ⟨_, view⟩ := ref_ok hlaw.stage s1.arenas.stage
-  exact (DnsEffect.Responder.Resolve.standard_effect ..).mpr (.ended (by rw [DnsEffect.Responder.Resolve.badClassB, inet]; decide) follow
+  exact (DnsEffect.Responder.Resolve.standard_effect ..).mpr (.ended (by rw [inet]; decide) follow
     trivial view (by rw [DnsEffect.Responder.Resolve.noRoomB, noOpt, Bool.false_and]) finish)
 
 /-- The addresses that were loaded are records of the zones. -/
@@ -110,7 +110,7 @@ theorem engine_answers (hlaw : DnsResponderArena.MemoryLawful MI) : AnswersWhatW
     good, decode := decoded, qr_false := asks.query, opcode_zero := asks.opcode, question_eq := asks.question
     opt_version_zero := by simp [noOpt]
     not_xfr := notTransfer
-    class_ok := show ¬ ((Dns.bits 16 Dns.RRClass.inet).val = 0 ∨ 254 ≤ (Dns.bits 16 Dns.RRClass.inet).val) by decide
+    class_ok := show DnsEffect.Responder.Store.DataClass (Dns.bits 16 Dns.RRClass.inet).val by decide
     read_ok := route.read_ok, id_eq := route.id_val, flags_eq := route.flags_val, kind_eq := route.kind_eq, class_eq := route.class_eq
     opt_none := route.opt_none, opt_some := route.opt_some, stage_ref := viewed, qname_len := isLength, stage_len_eq := sameStage
     qname_at := atFront, follow_ok := follow, built := answered.built, all_from := fromZones }

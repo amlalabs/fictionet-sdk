@@ -45,7 +45,7 @@ theorem long_data (owner : names.Name) (octet : UInt8) : wireOf (dataOctets (lon
   (wireOf_octets _).trans (List.take_of_length_le (List.length_replicate ..).le)
 
 def loaded : Loads :=
-  ⟨[(0#usize, zone)], [(zone, long origin 1), (zone, long origin 2), (zone, long origin 3), (zone, long star 0)]⟩
+  ⟨[(0#usize, zone)], [(zone, long origin 1), (zone, long origin 2), (zone, long origin 3), (zone, long star 0)], []⟩
 
 /-- The query for the records of `b.a.` The client takes replies of 4,096 octets. -/
 def query : Dns.Message := { question with
@@ -225,9 +225,9 @@ theorem fits {served : Dns.Run.ServedData} (serves : Serves loaded served) {full
 theorem cut_refuted {told : Option records.Record → Dns.Message} (cuts : told (some (long star 0)) = cut) :
     ¬ AnswersFromWhatWasLoaded (server id true told) := by
   intro answers
-  have begun : Given (server id true told) 1700 ⟨[(0#usize, zone)], []⟩ none :=
-    .zone (loads := ⟨[], []⟩) (.made (most := 0) rfl) origin_ok rfl
-  have given : Given (server id true told) 1700 loaded (some (long star 0)) :=
+  have begun : Given (server id true told) room 1700 ⟨[(0#usize, zone)], [], []⟩ none :=
+    .zone (loads := ⟨[], [], []⟩) (.made rfl) origin_ok rfl
+  have given : Given (server id true told) room 1700 loaded (some (long star 0)) :=
     .record (.record (.record (.record begun (List.mem_singleton_self _) origin_ok rfl) (List.mem_singleton_self _) origin_ok rfl)
       (List.mem_singleton_self _) origin_ok rfl) (List.mem_singleton_self _) star_ok rfl
   obtain ⟨_, full, reply, serves, _, tells, ⟨_, truncation⟩, uncut⟩ :=

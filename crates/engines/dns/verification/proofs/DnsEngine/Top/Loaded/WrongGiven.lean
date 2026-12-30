@@ -48,12 +48,12 @@ def otherZone : responder.store.Zone := { zone with origin := other }
 def asks (n : Dns.Name) : Dns.Message := { question with question := [{ qname := n, qtype := 1, qclass := 1 }] }
 
 /-- Both zones were loaded, and an address for `a.`. -/
-def both : Loads := ⟨[(0#usize, zone), (0#usize, otherZone)], [(zone, host 60#u32 1#u8)]⟩
+def both : Loads := ⟨[(0#usize, zone), (0#usize, otherZone)], [(zone, host 60#u32 1#u8)], []⟩
 
 theorem both_given {onZone : Option records.Record → Option records.Record} {told : Option records.Record → Dns.Message} :
-    Given (server onZone true told) 512 both (onZone (some (host 60#u32 1#u8))) :=
+    Given (server onZone true told) room 512 both (onZone (some (host 60#u32 1#u8))) :=
   .zone (.record
-    (.zone (loads := ⟨[], []⟩) (zone := zone) (.made (most := 0) rfl) origin_ok rfl) (List.mem_singleton_self _) origin_ok rfl) other_ok rfl
+    (.zone (loads := ⟨[], [], []⟩) (zone := zone) (.made rfl) origin_ok rfl) (List.mem_singleton_self _) origin_ok rfl) other_ok rfl
 
 /-- `r` is an address of the name `n`. -/
 structure AddressOf (n : Dns.Name) (r : Dns.RR) : Prop where
@@ -90,8 +90,8 @@ theorem same_answer {limit : Nat} {n : Dns.Name} {answer : List Dns.RR} {full se
 
 /-- The reply is judged by the zone at the name that the query has, which was loaded. The reply has an address if one was loaded for the name,
 and only then. -/
-theorem judged {S : Type} {server : Calls S} (answers : AnswersFromWhatWasLoaded server) {udp : Nat} {loads : Loads} {s s' : S}
-    (given : Given server udp loads s)
+theorem judged {S : Type} {server : Calls S} (answers : AnswersFromWhatWasLoaded server) {limits : responder.Limits} {udp : Nat}
+    {loads : Loads} {s s' : S} (given : Given server limits udp loads s)
     {n : Dns.Name} (isZone : (n, 1) ∈ loads.zones.map fun z => (nameOf z.2.origin, fin16 z.2.class)) {answer : List Dns.RR}
     (call : ∀ query out, server.answer s .Udp query out .Never = ok (.Reply (octets (Dns.Encode.message (replyTo (asks n) answer))).len, s',
       octets (Dns.Encode.message (replyTo (asks n) answer))))
@@ -172,9 +172,9 @@ theorem mixed_refuted : ¬ AnswersFromWhatWasLoaded (server id true fun kept =>
 theorem half_refused_refuted : ¬ AnswersFromWhatWasLoaded (server id false fun kept =>
     replyTo (asks [[97]]) (kept.bind addressRecord).toList) := by
   intro answers
-  have given : Given (server id false fun kept => replyTo (asks [[97]]) (kept.bind addressRecord).toList) 512
-      ⟨[(0#usize, zone)], []⟩ (some (host 60#u32 1#u8)) :=
-    .recordRefused (handle := 0#usize) (.zone (loads := ⟨[], []⟩) (.made (most := 0) rfl) origin_ok rfl) origin_ok rfl
+  have given : Given (server id false fun kept => replyTo (asks [[97]]) (kept.bind addressRecord).toList) room 512
+      ⟨[(0#usize, zone)], [], []⟩ (some (host 60#u32 1#u8)) :=
+    .recordRefused (handle := 0#usize) (.zone (loads := ⟨[], [], []⟩) (.made rfl) origin_ok rfl) origin_ok rfl
   obtain ⟨_, gives, is⟩ := (judged (n := [[97]]) answers given (by decide +kernel) (fun _ _ => rfl) (by decide +kernel) (by decide +kernel)
     fun _ mem => by obtain rfl := List.mem_singleton.mp mem; exact ⟨rfl, rfl, by decide +kernel⟩).mpr (by decide +kernel)
   obtain ⟨_, mem, -⟩ := gives_address gives is

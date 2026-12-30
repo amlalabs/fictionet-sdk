@@ -18,7 +18,7 @@ variable {M Z R B O S X : Type} {MI : responder.Memory M Z R B O S X}
 
 /-- Whatever a program loaded, each reply comes from it, says nothing else, and is whole if it fits. -/
 theorem engine_answers_from_loaded (hlaw : DnsResponderArena.MemoryLawful MI) : AnswersFromWhatWasLoaded (engine MI) := by
-  intro _ loads s given on query out out' ask length s' q isQuery isOut run read
+  intro _ _ loads s given on query out out' ask length s' q isQuery isOut run read
   have held := tables hlaw given
   obtain ⟨config, good, rfl⟩ := held.good
   obtain ⟨long, longer, enough, isLong⟩ := DnsResponderFinish.longer_buffer (Library.room_after_isize isOut)

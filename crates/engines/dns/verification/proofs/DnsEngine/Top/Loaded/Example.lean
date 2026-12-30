@@ -54,6 +54,14 @@ def host (ttl_s : U32) (last : U8) : records.Record where
   ttl_s := ttl_s
   data := .A ⟨Array.make 4#usize [192#u8, 0#u8, 2#u8, last]⟩
 
+/-- Room for this program. -/
+def room : responder.Limits where
+  zones := 1#usize
+  records := 4#usize
+  blocked := 1#usize
+  octets := 100#usize
+  reply_records := 1#usize
+
 /-- The query for the addresses of `a.`, with the ID 7. -/
 def question : Dns.Message where
   header := { id := 7, qr := false, opcode := 0, aa := false, tc := false, rd := false, ra := false, z := 0, rcode := 0 }

@@ -56,11 +56,12 @@ theorem Holds.frame (held : Holds MI most zone handle given s) (frame : Frame MI
     room := by rw [listOf_ok _ _ _ view']; exact same.trans room }
 
 /-- A new server and its first zone. -/
-theorem Holds.of_zone (hlaw : DnsResponderArena.MemoryLawful MI) {udp : Nat} (made : (engine MI).New most udp s)
+theorem Holds.of_zone (hlaw : DnsResponderArena.MemoryLawful MI) {limits : responder.Limits} {udp : Nat} (made : (engine MI).New limits udp s)
+    (inReply : limits.reply_records.val = most)
     (named : NameOk zone.origin) (added : responder.store.Server.add_zone MI s zone = ok (.Ok handle, s')) : Holds MI most zone handle [] s' := by
-  obtain ⟨A, builder, arenas, run, most_eq, -⟩ := made
+  obtain ⟨A, builder, arenas, run, rfl, -⟩ := made
   have good := built_good MI builder arenas s run
-  obtain ⟨_, laid, _, _, viewSections, _, _, sectionsLength, fields⟩ := DnsEffect.Responder.built MI builder arenas s run
+  obtain ⟨_, laid, _, _, viewSections, _, _, sectionsLength, -, -, -, fields⟩ := DnsEffect.Responder.built MI builder arenas s run
   obtain ⟨on, named⟩ := named
   have out := add_zone_out MI hlaw good named added
   obtain ⟨rfl, zoneAdded⟩ := out.added _ rfl
@@ -72,7 +73,7 @@ theorem Holds.of_zone (hlaw : DnsResponderArena.MemoryLawful MI) {udp : Nat} (ma
     one := alone.one
     origin := alone.origin.trans on_eq.symm
     cls := alone.cls
-    unblocked := by rw [zoneAdded.blocked_len, fields.blocked_len]; rfl
+    unblocked := by rw [zoneAdded.room.blocked_len, fields.blocked_len]; rfl
     room := by
       rw [zoneAdded.sections, fields.arenas, listOf_ok _ _ _ viewSections]
       have := laid.sections
@@ -120,7 +121,7 @@ theorem Holds.add_record (hlaw : DnsResponderArena.MemoryLawful MI) {record : re
     one := rows ▸ held.one
     origin := origin.trans held.origin
     cls := by rw [← held.cls]; simp only [clOf, rows]
-    unblocked := by rw [grows.blocked_len]; exact held.unblocked
+    unblocked := by rw [grows.room.blocked_len]; exact held.unblocked
     room := by rw [grows.sections]; exact held.room
     addresses := fun inet m => by
       have cls : fin16 zone.class = Dns.bits 16 Dns.RRClass.inet := by rw [inet]; rfl
@@ -166,7 +167,7 @@ theorem Holds.rowsShort (hlaw : DnsResponderArena.MemoryLawful MI) (held : Holds
 theorem holds_loaded (hlaw : DnsResponderArena.MemoryLawful MI) (loaded : Loaded (engine MI) most zone handle given s) :
     Holds MI most zone handle given s := by
   induction loaded with
-  | zone made origin added => exact .of_zone hlaw made origin added
+  | zone made inReply origin added => exact .of_zone hlaw made inReply origin added
   | record _ owner added before => exact before.add_record hlaw owner added
   | answered _ _ _ call before => exact before.frame (DnsResponderWrites.answer_writes hlaw (before.rowsShort hlaw) call).frame
   | truncated _ _ _ call before => exact before.frame (DnsResponderWrites.answer_writes hlaw (before.rowsShort hlaw) call).frame

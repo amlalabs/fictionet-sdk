@@ -37,7 +37,7 @@ theorem refusing_returns : ReturnsFromEveryLoad (server (ok ()) (ok ()) fun _ =>
   block _ _ _ := by simp [server]
 
 private theorem made {zone block : Result Unit} {record : records.Record → Result Unit} : Reached (server zone block record) () :=
-  .made (most := 0) (udp := 0) trivial
+  .made (limits := room) (udp := 0) trivial
 
 /-- The octets of an NS record's data that are a pointer to the first of them. -/
 def loop : records.Data := .Other 2#u16 (octets [0xC0, 0])

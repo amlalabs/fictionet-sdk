@@ -61,6 +61,10 @@ theorem gives_record {record : records.Record} : ({ loads with records := loads.
     · exact .record (List.mem_append_left _ mem) is
     · exact .record (by simp) is
 
+theorem gives_blocked {blocked : List names.Name} : ({ loads with blocked } : Loads).Gives r ↔ loads.Gives r := by
+  constructor <;> rintro (⟨mem, is⟩ | ⟨mem, is⟩ | ⟨mem, is⟩)
+  all_goals first | exact .soa mem is | exact .nameServer mem is | exact .record mem is
+
 theorem kind_typeOf (data : records.Data) : data.kind = ok (typeOf data) := by
   cases data <;> simp [records.Data.kind, typeOf, records.RecordType.A, records.RecordType.AAAA, records.RecordType.NS, records.RecordType.CNAME,
     records.RecordType.PTR, records.RecordType.MX, records.RecordType.SRV, records.RecordType.TXT]
@@ -84,6 +88,16 @@ theorem data_apexes : (dataOf MI s).zones.map (fun z => (z.1.origin, z.2.1)) = a
 theorem Tables.count (tables : Tables MI udp loads s) : (zoneRows MI s).length = loads.zones.length := by
   simpa [dataOf] using congrArg List.length tables.zones
 
+/-- The zone that was loaded with a handle has the number of the handle. -/
+theorem Tables.loaded_at (tables : Tables MI udp loads s) {zone : responder.store.Zone} (isZone : (handle, zone) ∈ loads.zones) :
+    handle.val < (zoneRows MI s).length ∧ nameOf zone.origin = orgOf MI s handle.val ∧ fin16 zone.class = clOf MI s handle.val := by
+  obtain ⟨i, at_⟩ := List.getElem?_of_mem isZone
+  obtain ⟨inUse, isAt⟩ := List.getElem?_eq_some_iff.mp at_
+  rw [tables.handles at_, tables.count]
+  have apex := List.getElem_of_eq (data_apexes.symm.trans tables.zones) (i := i) (by simpa [apexes, tables.count] using inUse)
+  simp only [apexes, List.getElem_map, List.getElem_range, isAt, apexOf, Prod.mk.injEq] at apex
+  exact ⟨inUse, apex.1.symm, apex.2.symm⟩
+
 /-- A call that keeps the data keeps the tables. -/
 theorem Tables.same (tables : Tables MI udp loads s) (good : ∀ {config}, StoreGood MI config s → StoreGood MI config s')
     (data : dataOf MI s' = dataOf MI s) : Tables MI udp loads s' where
@@ -93,9 +107,9 @@ theorem Tables.same (tables : Tables MI udp loads s) (good : ∀ {config}, Store
   given := data ▸ tables.given
   kept := data ▸ tables.kept
 
-theorem Tables.of_made {most : Nat} (made : (engine MI).New most udp s) : Tables MI udp ⟨[], []⟩ s := by
+theorem Tables.of_made {limits : responder.Limits} (made : (engine MI).New limits udp s) : Tables MI udp ⟨[], [], []⟩ s := by
   obtain ⟨_, builder, arenas, run, -, isUdp⟩ := made
-  obtain ⟨_, _, _, _, _, _, _, _, fields⟩ := DnsEffect.Responder.built MI builder arenas s run
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, fields⟩ := DnsEffect.Responder.built MI builder arenas s run
   have empty : dataOf MI s = ⟨[], []⟩ := by simp [dataOf, zoneRows, recordRows, fields.zones_len, fields.records_len]
   exact { good := ⟨_, built_good MI builder arenas s run, isUdp⟩, zones := by rw [empty]; rfl, handles := nofun,
           given := by rw [empty]; nofun, kept := by rintro r (⟨mem, _⟩ | ⟨mem, _⟩ | ⟨mem, _⟩) <;> cases mem }
@@ -148,14 +162,8 @@ theorem Tables.add_record (hlaw : DnsResponderArena.MemoryLawful MI) (tables : T
   have grows := out.grows
   have rows : zoneRows MI s' = zoneRows MI s := by simp only [zoneRows, grows.zones, grows.zones_len]
   have same := org_extend MI (good.toW MI none) [] (rows.trans (List.append_nil _).symm) grows.octets
-  obtain ⟨i, at_⟩ := List.getElem?_of_mem isZone
-  have cls : clOf MI s handle.val = fin16 zone.class := by
-    obtain ⟨inUse, isAt⟩ := List.getElem?_eq_some_iff.mp at_
-    have apex := List.getElem_of_eq (data_apexes.symm.trans tables.zones) (i := i) (by simpa [apexes, tables.count] using inUse)
-    simp only [apexes, List.getElem_map, List.getElem_range, isAt, apexOf, Prod.mk.injEq] at apex
-    rw [tables.handles at_, apex.2]
   obtain ⟨x, is, took⟩ := out.took rfl
-  rw [cls, ← nameOf_eq named] at is
+  rw [← (tables.loaded_at isZone).2.2, ← nameOf_eq named] at is
   exact {
     good := ⟨config, add_record_good MI hlaw good handle record owner _ added, isUdp⟩
     zones := by
@@ -171,8 +179,17 @@ theorem Tables.add_record (hlaw : DnsResponderArena.MemoryLawful MI) (tables : T
       · exact took.keeps (tables.kept r old)
       · exact new.unique is ▸ took.copy }
 
+/-- `block` keeps the data. -/
+theorem Tables.block (hlaw : DnsResponderArena.MemoryLawful MI) (tables : Tables MI udp loads s) {blocked : names.Name} (isName : NameOk blocked)
+    {result : core.result.Result Unit responder.Refusal} (call : responder.store.Server.block MI s blocked = ok (result, s')) :
+    Tables MI udp loads s' := by
+  obtain ⟨_, good, _⟩ := tables.good
+  have out := block_out MI hlaw (good.toW MI none) isName.choose_spec call
+  exact tables.same (block_good MI hlaw · _ isName _ call) (SameView.of_frame MI (good.toW MI none) out.zones out.records out.octets).data
+
 /-- What a program loaded into the server that runs is what its tables hold. -/
-theorem tables (hlaw : DnsResponderArena.MemoryLawful MI) (given : Given (engine MI) udp loads s) : Tables MI udp loads s := by
+theorem tables (hlaw : DnsResponderArena.MemoryLawful MI) {limits : responder.Limits} (given : Given (engine MI) limits udp loads s) :
+    Tables MI udp loads s := by
   have frame {loads : Loads} {s s' : responder.Server M Z R B O S X} (before : Tables MI udp loads s)
       (frame : DnsResponderLookupFrame.RowsShort MI s → DnsResponderBare.Frame MI s s') : Tables MI udp loads s' :=
     have ⟨_, good, _⟩ := before.good
@@ -191,9 +208,9 @@ theorem tables (hlaw : DnsResponderArena.MemoryLawful MI) (given : Given (engine
     have ⟨_, out, _⟩ := add_record_goodW MI hlaw (good.toW MI none) handle record owner.choose_spec (kind_typeOf _) _ call
     exact before.same (add_record_good MI hlaw · handle record owner _ call) (SameView.of_kept MI (good.toW MI none) (out.kept _ rfl)).data
   | blocked _ isName call before =>
-    have ⟨_, good, _⟩ := before.good
-    have ⟨_, zones, records, octets⟩ := block_goodW MI hlaw (good.toW MI none) _ isName _ call
-    exact before.same (block_good MI hlaw · _ isName _ call) (SameView.of_frame MI (good.toW MI none) zones records octets).data
+    have tables := before.block hlaw isName call
+    exact { tables with given := fun r mem => gives_blocked.mpr (tables.given r mem), kept := fun r gives => tables.kept r (gives_blocked.mp gives) }
+  | blockRefused _ isName call before => exact before.block hlaw isName call
   | answered _ call before => exact frame before fun short => (DnsResponderWrites.answer_writes hlaw short call).frame
   | truncated _ call before => exact frame before fun short => (DnsResponderWrites.answer_writes hlaw short call).frame
   | served _ call before => exact frame before fun short => DnsResponderWrites.serve_frame hlaw short call

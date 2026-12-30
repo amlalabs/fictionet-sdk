@@ -46,7 +46,7 @@ theorem for_octets {bytes : Dns.Bytes} (short : bytes.length ≤ 512) (ends : Re
 theorem answer_refuted {ends : Result Unit} (never : ends ≠ ok ()) : ¬ ReturnsFromEveryQuery (server (forOctets loop ends) fun _ => ok ()) := by
   intro returns
   obtain ⟨_, isOut, _⟩ := a_buffer
-  obtain ⟨_, call⟩ := returns.answer (.made (most := 0) (udp := 0) (s := ()) trivial) .Udp .Never (rustSlice_octets loop) isOut
+  obtain ⟨_, call⟩ := returns.answer (.made (limits := room) (udp := 0) (s := ()) trivial) .Udp .Never (rustSlice_octets loop) isOut
   simp only [server, for_octets (show loop.length ≤ 512 by decide)] at call
   exact never (Library.bind_eq_ok.mp call).choose_spec.1
 
@@ -54,7 +54,7 @@ theorem serve_refuted {ends : Result Unit} (never : ends ≠ ok ()) :
     ¬ ReturnsFromEveryQuery (server (fun _ => ok ()) (forOctets (Dns.tcpFrame loop) ends)) := by
   intro returns
   obtain ⟨_, isOut, _⟩ := a_buffer
-  obtain ⟨_, call⟩ := returns.serve (.made (most := 0) (udp := 0) (s := ()) trivial) .Never (rustSlice_octets (Dns.tcpFrame loop)) isOut isOut
+  obtain ⟨_, call⟩ := returns.serve (.made (limits := room) (udp := 0) (s := ()) trivial) .Never (rustSlice_octets (Dns.tcpFrame loop)) isOut isOut
   simp only [server, for_octets (show (Dns.tcpFrame loop).length ≤ 512 by decide)] at call
   exact never (Library.bind_eq_ok.mp call).choose_spec.1
 

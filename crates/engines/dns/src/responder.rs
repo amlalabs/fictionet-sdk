@@ -119,13 +119,20 @@ pub trait Memory: Sized {
     type Sections: AsRef<[Record]> + AsMut<[Record]>;
 }
 
-/// How much the server holds.
+/// How much the server holds. While these limits have room for all that was
+/// loaded, no load is refused with [`Refusal::NoRoom`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {
     pub zones: usize,
+    /// Rows of records: 3 for each zone (its SOA record, and its NS record on
+    /// both sides of the cut), 1 for each record, and 1 more for each NS
+    /// record, which may stand on both sides of a cut.
     pub records: usize,
     pub blocked: usize,
-    /// Octets of names and RDATA, over all zones and blocked names.
+    /// Octets of names and RDATA: for each zone twice its origin and the data
+    /// of its SOA and NS records, for each record its owner and its data, and
+    /// for each blocked name the name. A name takes the octets that it has in
+    /// a message where it is not compressed.
     pub octets: usize,
     /// Records one reply may carry, with the addresses it must add for the
     /// targets of its records (RFC 3596 section 3). A reply that would need

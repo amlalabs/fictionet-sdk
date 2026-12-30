@@ -46,7 +46,7 @@ theorem ending_kept {full : Dns.Message} {ends : Result (responder.Outcome × Un
     ∃ short out', ends = ok (.Reply short, (), out') ∧ wireOf (out'.val.take short.val) = Dns.Encode.message (cutShort full) := by
   obtain ⟨large, isLarge, enough⟩ := a_large_buffer
   obtain ⟨_, _, _, _, _, _, answer, truncated, shortened⟩ :=
-    truncates (.made (most := 0) (udp := 0) (s := ()) trivial) .Never isLarge isLarge enough isLarge
+    truncates (.made (limits := room) (udp := 0) (s := ()) trivial) .Never isLarge isLarge enough isLarge
   simp only [ending, ok.injEq, Prod.mk.injEq] at answer truncated
   obtain ⟨rfl, -, rfl⟩ := answer
   have same {other : Dns.Message} (isFull : Dns.decode (wireOf ((octets (Dns.Encode.message full)).val.take (octets (Dns.Encode.message full)).len.val)) = .ok other) :

@@ -44,7 +44,7 @@ theorem said_of {consumed : Usize} {stop : responder.stream.Stop} {written : Dns
     Left zone [host 60#u32 1#u8] (wireOf (stream.val.drop consumed.val)) (512 - (octets written).length) 512 ask stop := by
   obtain ⟨room, isRoom, long⟩ := a_buffer
   have loaded : Loaded (server consumed stop written) 1 zone 0#usize [host 60#u32 1#u8] () :=
-    .record (.zone (udp := 0) (new := ()) trivial origin_ok rfl) origin_ok rfl
+    .record (.zone (limits := Example.room) (udp := 0) (new := ()) trivial rfl origin_ok rfl) origin_ok rfl
   obtain ⟨_, _, _, _, call, said⟩ := keeps loaded (rustSlice_octets (Dns.tcpFrame query)) isRoom isRoom (ask := ask)
   simp only [server, ok.injEq, Prod.mk.injEq] at call
   obtain ⟨rfl, _, rfl, _⟩ := call
@@ -112,7 +112,7 @@ theorem ending_refuted {ends : Result (responder.stream.Served × Unit × Slice 
     ¬ KeepsEveryQuery (ending ends) := by
   intro keeps
   obtain ⟨_, isRoom, _⟩ := a_buffer
-  have loaded : Loaded (ending ends) 1 zone 0#usize [] () := .zone (udp := 0) (new := ()) trivial origin_ok rfl
+  have loaded : Loaded (ending ends) 1 zone 0#usize [] () := .zone (limits := room) (udp := 0) (new := ()) trivial rfl origin_ok rfl
   obtain ⟨_, _, _, _, call, _⟩ := keeps loaded (rustSlice_octets (Dns.tcpFrame query)) isRoom isRoom (ask := .Never)
   exact never _ call
 

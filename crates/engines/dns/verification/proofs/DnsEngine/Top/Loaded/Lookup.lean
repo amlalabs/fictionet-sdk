@@ -79,7 +79,7 @@ theorem Asking.no_cut (hlaw : DnsResponderArena.MemoryLawful MI) (asking : Askin
   obtain ⟨cut, isCut⟩ := DnsResponderLookupReturns.cut_of_returns hlaw (good.toW MI none) inUse asking.valid at_name
   refine isCut.trans (congrArg ok (Option.eq_none_iff_forall_ne_some.mpr fun c found => ?_))
   obtain ⟨⟨_, y, cand⟩, _⟩ := cut_of_spec MI hlaw (good.toW MI none) _ inUse _ at_ n rest asking.valid at_name _ (by rw [first]; exact within)
-    (DnsResponderLookupNegative.origin_at MI good _ _) _ isCut c found
+    (DnsResponderLookupNegative.origin_at MI (good.toW MI none) _ _) _ isCut c found
   have mem : y ∈ zoneRRs MI s 0 := (DnsResponderStore.mem_zoneRRs MI s 0 y).mpr ⟨_, _, by rw [cand.zone_eq, first], cand.rr⟩
   have isNs : y.type.val = Dns.RRType.ns := by rw [(rrOf_fields cand.rr).1, fin16_val, cand.kind_ns, NS_val]; rfl
   have notOrigin := cand.ne_origin
