@@ -188,17 +188,14 @@ theorem served_header_only (p : Dns.Run.Responder) (hopq : p.opq = true)
     rw [List.length_take, ← hlen] at hl
     have : (wireOf out'.val).length = out'.length := by simp [wireOf, Slice.length]
     omega
-  · intro src dst rs rd haddr htcp
-    rw [hwt, htake]
-    refine DnsResponderServed.servedOk_bare p on src dst rs rd (wireOf query.val) _ m _ hdw hqr
-      haddr htcp (Dns.Spelling.encodes_message hfits hsend)
+  · rw [hwt, htake]
+    refine DnsResponderServed.replies_bare p on (wireOf query.val) m _ hdw hqr hfits
       (le_trans (headerOnly_length _ _ oo hopts) (by norm_num)) hra
-      eqr ?_ ?_ ?_ ?_ ead eaa etc era rfl rfl ?_ hrc ?_ hover ?_ ?_ hsend hni hzone
+      eqr ?_ ?_ ?_ ?_ ead eaa etc era rfl rfl rfl hopts hrc ?_ hover ?_ ?_ hsend hni hzone
     · rw [hhdr]; exact eid
     · rw [hhdr]; exact eop
     · rw [hhdr]; exact erd
     · rw [hhdr]; exact ecd
-    · cases oo <;> simp [headerOnly, addsOf, Dns.Message.additionalRRs]
     · exact hques
     · intro h; rw [headerOnly_opt]; exact hnone h
     · intro o ho

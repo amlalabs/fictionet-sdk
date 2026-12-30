@@ -23,7 +23,7 @@ namespace DnsLoaded.WrongAnswer
 open Example
 
 def server (kept : records.Record → records.Record) (told : records.Record → Option Dns.Message) : Calls (Option records.Record) where
-  New _ s := s = none
+  New _ _ s := s = none
   addZone s _ := ok (.Ok 0#usize, s)
   addRecord _ _ record := ok (.Ok (), some (kept record))
   block s _ := ok (.Ok (), s)
@@ -41,7 +41,7 @@ theorem refuted {kept : records.Record → records.Record} {told : records.Recor
     ¬ AnswersWhatWasLoaded (server kept told) := by
   intro meets
   have loaded : Loaded (server kept told) 1 zone 0#usize [host 60#u32 1#u8] (some (kept (host 60#u32 1#u8))) :=
-    .record (.zone rfl origin_ok rfl) origin_ok rfl
+    .record (.zone (udp := 0) rfl origin_ok rfl) origin_ok rfl
   obtain ⟨_, isOut, room⟩ := a_buffer
   obtain ⟨_, _, _, call, isRight⟩ := right_asked meets loaded isOut room
   cases said : told (kept (host 60#u32 1#u8)) with
@@ -85,7 +85,7 @@ theorem ending_refuted {ends : Result (responder.Outcome × Option records.Recor
     ¬ AnswersWhatWasLoaded (ending ends) := by
   intro meets
   have loaded : Loaded (ending ends) 1 zone 0#usize [host 60#u32 1#u8] (some (host 60#u32 1#u8)) :=
-    .record (.zone rfl origin_ok rfl) origin_ok rfl
+    .record (.zone (udp := 0) rfl origin_ok rfl) origin_ok rfl
   obtain ⟨_, isOut, room⟩ := a_buffer
   obtain ⟨_, _, _, call, _⟩ := right_asked meets loaded isOut room
   exact never _ call

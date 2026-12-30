@@ -50,15 +50,12 @@ theorem answers_of_encoded {query reply : Dns.Bytes} {message : Dns.Message} (en
   exact answers_of_decoded decoded (header ▸ qr) (header ▸ id)
 
 /-- A reply over TCP that the RFCs allow is a reply to the query, and fits a TCP message. -/
-theorem answers_of_served {p : Dns.Run.Responder} {connection : Nat} {src dst rs rd : Dns.Endpoint} {query reply : Dns.Bytes}
-    (served : Dns.Run.ServedOk p { on := .tcp connection, src, dst, query, reply := some (rs, rd, reply), sessionUnavailable := false }) :
-    Answers query reply ∧ reply.length ≤ longestMessage := by
-  obtain ⟨-, -, -, allowed⟩ := served
-  obtain ⟨-, -, -, undecoded, decoded⟩ := allowed rs rd reply rfl
+theorem answers_of_replies {p : Dns.Run.Responder} {connection : Nat} {query reply : Dns.Bytes}
+    (serves : Replies p (.tcp connection) query reply) : Answers query reply ∧ reply.length ≤ longestMessage := by
   cases read : Dns.decodeWith p.opq query with
   | error err =>
-    obtain ⟨_, encodes, answer, -, -, limit, -⟩ := undecoded err read
-    refine ⟨?_, limit⟩
+    obtain ⟨_, encodes, answer, -, -, limit⟩ := serves.undecoded err read
+    refine ⟨?_, limit.trans (by decide)⟩
     cases opcode : p.supportedOpcode (Dns.Run.receivedOpcode query) with
     | true =>
       obtain ⟨-, -, -, qr, id, -⟩ := answer.1 opcode
@@ -67,8 +64,8 @@ theorem answers_of_served {p : Dns.Run.Responder} {connection : Nat} {src dst rs
       obtain ⟨-, -, -, qr, id, -⟩ := answer.2 opcode
       exact answers_of_encoded encodes qr id
   | ok q =>
-    obtain ⟨_, _, _, truncation, -⟩ := decoded q read
-    obtain ⟨-, -, -, response, encodes, limit, -⟩ := truncation
+    obtain ⟨_, _, allowed, -⟩ := serves.decoded q read
+    obtain ⟨_, -, -, -, response, encodes, limit, -⟩ := allowed.cut
     obtain ⟨-, qr, id, -⟩ := response
     refine ⟨answers_of_encoded encodes qr ((congrArg Fin.val id).trans ?_), limit⟩
     rw [(DnsResponderQuery.decoded_header _ _ _ read).2]
@@ -97,7 +94,7 @@ theorem turn (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Conf
       cases replied
     | Reply length =>
       obtain ⟨inLong, serves⟩ := serves
-      obtain ⟨answers, few⟩ := answers_of_served (serves client client client client nofun fun _ _ => ⟨rfl, rfl⟩)
+      obtain ⟨answers, few⟩ := answers_of_replies serves
       have same : wireOf (long'.val.take length.val) = wireOf (out'.val.take length.val) := by
         rw [wireOf_take, wireOf_take]; exact sent length rfl
       have writes := (DnsResponderWrites.answer_writes hlaw rowsShort answer).length

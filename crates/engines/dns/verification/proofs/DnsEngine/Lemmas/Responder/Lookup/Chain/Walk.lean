@@ -1,4 +1,4 @@
-import DnsEngine.Lemmas.Responder.Lookup.Chain.Store
+import DnsEngine.Lemmas.Responder.Lookup.Chain.Told
 import DnsEngine.Lemmas.Responder.MessageFields
 import DnsEngine.Effect.Responder.Write.Rcodes
 
@@ -381,7 +381,7 @@ structure WalkInv (config : responder.Config) (held : List Dns.RR) (Zs : List (D
   fst : first = true → V = [] ∧ Dns.Name.Equiv m qn.qname
   later : first = false → rp.aa = true ∧ ∃ v ∈ V, Dns.Name.Equiv v qn.qname
   settled : ∀ v ∈ V, Settled Zs q qn A v
-  prov : ∀ x ∈ A, ProvE Zs q x
+  told : ∀ x ∈ A, Told Zs q qn A x
   owners : ∀ x ∈ A, x.type.val = Dns.RRType.cname → ∃ v ∈ V, Dns.Name.Equiv x.name v
   targets : qn.qtype.val ≠ Dns.RRType.cname → qn.qtype.val ≠ Dns.RRType.any → ∀ x ∈ A,
     x.rclass = qn.qclass → x.type.val = Dns.RRType.cname → ∀ t, x.rdata = .cname t →
@@ -405,7 +405,7 @@ theorem WalkInv.start {config : responder.Config} {held : List Dns.RR} {q : Dns.
   fst := fun _ => ⟨rfl, eqv_refl _⟩
   later := nofun
   settled := nofun
-  prov := nofun
+  told := nofun
   owners := nofun
   targets := nofun
   reach := fun _ _ => .question qn.qname (eqv_refl _)
@@ -422,7 +422,7 @@ def WalkOut (Zs : List (Dns.Zone × Fin (2 ^ 16) × List Dns.RR)) (q : Dns.Messa
   ∃ L, Built MI s' rp' L ∧ (∀ full : Dns.Message, full.answer = L.an → full.rcode = rp'.rcode.val →
     full.header.aa = rp'.aa →
     (∀ v ∈ V ++ W, ∀ zd, InZ Zs q qn zd v → NameRules zd.1 zd.2.1 zd.2.2 qn full v minimalAny) ∧
-    (∀ x ∈ full.answer, ProvE Zs q x) ∧
+    (∀ x ∈ full.answer, Told Zs q qn full.answer x) ∧
     (qn.qtype.val ≠ Dns.RRType.cname → qn.qtype.val ≠ Dns.RRType.any → ∀ x ∈ full.answer,
       x.rclass = qn.qclass → x.type.val = Dns.RRType.cname → ∀ t, x.rdata = .cname t →
         ∃ v ∈ V ++ W, Dns.Name.Equiv v t) ∧
@@ -462,7 +462,7 @@ theorem walk_close {config : responder.Config} {held : List Dns.RR} {Zs : List (
     (hA : ∀ x ∈ A, x ∈ L.an)
     (hm : ∀ full : Dns.Message, full.answer = L.an → full.rcode = rp'.rcode.val → full.header.aa = rp'.aa →
       ∀ zd, InZ Zs q qn zd m → NameRules zd.1 zd.2.1 zd.2.2 qn full m minimalAny)
-    (hprov : ∀ x ∈ L.an, ProvE Zs q x)
+    (htold : ∀ x ∈ L.an, Told Zs q qn L.an x)
     (htar : qn.qtype.val ≠ Dns.RRType.cname → qn.qtype.val ≠ Dns.RRType.any → ∀ x ∈ L.an,
       x.rclass = qn.qclass → x.type.val = Dns.RRType.cname → ∀ t, x.rdata = .cname t →
         ∃ v ∈ V ++ [m], Dns.Name.Equiv v t)
@@ -479,8 +479,8 @@ theorem walk_close {config : responder.Config} {held : List Dns.RR} {Zs : List (
     intro zd hzd
     rw [← hW.zones] at hzd
     exact (hg.zones zd hzd).in_zone
-  refine ⟨L, hB, fun full hfa hfr hfaa => ⟨?_, by rw [hfa]; exact hprov, by rw [hfa]; exact htar, ⟨?_, haa, fun hf ⟨zd, hzd, hzc, hc⟩ => haa1 hf ⟨zd, hzd, hzc,
-      DnsResponderLookupNegative.contains_congr (eqv_symm (hW.fst hf).2) hc⟩⟩⟩, ⟨fun full hfa hfn hfr hfaa v hv => ?_, hloop⟩⟩
+  refine ⟨L, hB, fun full hfa hfr hfaa => ⟨?_, by rw [hfa]; exact htold, by rw [hfa]; exact htar,
+    ⟨?_, haa, fun hf ⟨zd, hzd, hzc, hc⟩ => haa1 hf ⟨zd, hzd, hzc, DnsResponderLookupNegative.contains_congr (eqv_symm (hW.fst hf).2) hc⟩⟩⟩, ⟨fun full hfa hfn hfr hfaa v hv => ?_, hloop⟩⟩
   · intro v hv zd hin
     rcases List.mem_append.mp hv with hv | hv
     · cases hf : first with

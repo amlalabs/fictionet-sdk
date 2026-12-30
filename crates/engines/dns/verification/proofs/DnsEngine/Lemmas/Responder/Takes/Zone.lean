@@ -155,8 +155,9 @@ theorem add_zone_takes (hlaw : DnsResponderArena.MemoryLawful MI) (good : StoreG
     rw [← empty.zones]
     exact (add_zone_effect ..).mpr (.added placed roomy (.mk written (usize_add (by rw [empty.zones]; rfl)) (usize_add (by rw [empty.records]; rfl)) mirror rfl)
       (by rw [empty.zones]; exact add))
-  have after := (add_zone_added MI hlaw good zone origin added).2
-  exact ⟨s2, added, { good := ⟨none, config, (add_zone_good MI hlaw good zone ⟨n, origin⟩ _ added).toW MI none⟩,
-                      one := after.first (by simp [empty.zones]), unblocked := by rw [after.blocked_len, empty.blocked]; rfl }, room2⟩
+  have out := add_zone_out MI hlaw good origin added
+  have after := (out.added _ rfl).2
+  exact ⟨s2, added, { good := ⟨none, config, out.good.toW MI none⟩, one := after.only good (by simp [empty.zones])
+                      unblocked := by rw [after.blocked_len, empty.blocked]; rfl }, room2⟩
 
 end DnsResponderTakes

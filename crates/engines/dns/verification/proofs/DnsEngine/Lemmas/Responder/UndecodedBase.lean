@@ -17,7 +17,6 @@ carry one (RFC 6891 6.1.1, 7) with the recovered OPT's DO bit (RFC 3225 3),
 and, for FORMERR, the one question of the query echoed when the question
 section decodes (RFC 1034 6.2.1).
 
-* `servedOk_undecoded`: a reply that is an `UndecodedReply` serves the octets.
 * `answer_notimp_undecoded`, `answer_formerr_undecoded`: the two branches.
 * `undecoded_serves`: `DnsResponderAnswerAll.UndecodedServes` for any
   invariant that gives `Ready` and survives the frame.
@@ -54,44 +53,6 @@ theorem recovered_count (opq : Bool) (b : Dns.Bytes) (o : Dns.Opt)
   by_cases hc : (Dns.optScan opq b).count = 1
   · exact hc
   · simp [hc] at h
-
-/-- RFC 1035 4.1.1, RFC 8906 3.1.4, RFC 6891 6.1.1 and 7: a reply to octets that
-do not decode serves them when it is an `UndecodedReply` meeting the RRSet
-rules with AD clear, at most 512 octets (so within every channel's limit), and
-addressed as the transport asks. -/
-theorem servedOk_undecoded (p : Dns.Run.Responder) (on : Dns.Transport)
-    (src dst rs rd : Dns.Endpoint) (b rb : Dns.Bytes) (err : Dns.DecodeError)
-    (hq : Dns.decodeWith p.opq b = .error err)
-    (haddr : on = .udp → Dns.UdpReplyAddressing p.permitted p.addresses src dst rs rd)
-    (htcp : ∀ c, on = .tcp c → rs = dst ∧ rd = src)
-    (r : Dns.Message) (henc : Dns.Encodes r rb) (hund : Dns.Run.UndecodedReply p b r)
-    (hrules : Dns.ResponseRRSetRules r) (had : r.header.ad = false) (hlen : rb.length ≤ 512) :
-    Dns.Run.ServedOk p {
-      on := on,
-      src := src,
-      dst := dst,
-      query := b,
-      reply := some (rs, rd, rb),
-      sessionUnavailable := false } := by
-  refine ⟨fun _ _ => rfl, fun _ _ _ _ _ => rfl, fun _ _ _ _ _ => rfl, ?_⟩
-  intro rs' rd' rb' hr
-  simp only [Option.some.injEq, Prod.mk.injEq] at hr
-  obtain ⟨rfl, rfl, rfl⟩ := hr
-  refine ⟨⟨rfl, fun _ _ => rfl⟩, haddr, htcp, ⟨?_, ?_⟩⟩
-  · intro err' _
-    refine ⟨r, henc, hund, ⟨hrules, (fun _ h => by rw [had] at h; cases h), ?_, ?_⟩⟩
-    · cases on with
-      | udp =>
-        dsimp only
-        cases Dns.recoveredOpt p.opq b with
-        | none => exact hlen
-        | some o => exact le_trans hlen (le_max_left _ _)
-      | tcp c =>
-        dsimp only
-        have : Dns.tcpMessageLimit = 65535 := by unfold Dns.tcpMessageLimit; norm_num
-        omega
-    · intro _; exact le_trans hlen (le_max_left _ _)
-  · intro q' hq'; rw [hq] at hq'; cases hq'
 
 /-- The header a reply's ID and flag word stand for, read against the octets
 `x` it answers: QR set, the octets' ID, OPCODE and RD (RFC 1035 4.1.1), AD,

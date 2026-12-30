@@ -1,4 +1,4 @@
-import DnsEngine.Inv.Responder.Run
+import DnsEngine.Inv.Responder.Replies
 import DnsEngine.Effect.Responder.Resolve.AnswerOrFail
 import DnsEngine.Effect.Responder.Names.Copy
 import DnsEngine.Effect.Responder.Store.Append
@@ -17,8 +17,8 @@ datagram and `udp::udp_reply` addresses the reply; a TCP call
 `StreamMessage::parse`, answers each, and frames each reply with
 `StreamMessage::write_to_prefix`.
 
-* `AnswerServes`: what one answer must show: with any endpoints its reply
-  is addressed between as the transport asks, the served query is
+* `AnswerServes`: what one answer must show: its reply is one of `Replies`,
+  so between any endpoints that the transport allows the served query is
   `Dns.Run.ServedOk`.
 * `Serves`: `answer` returns, and what it answers serves the query.
 * `AnswerContracts`: the constructor, the store calls and one answer.
@@ -47,25 +47,14 @@ def tOf (on : responder.Transport) (conn : Nat) : Dns.Transport :=
 shows, for the responder `p`: a query handed back as `Missing` is not
 served, and the name is valid; `NoRoom` does not happen with the room
 `AnswerContracts` gives; a dropped query is served with no reply; a reply of
-`len` octets at the front of `out'`, sent between any endpoints the transport allows
-(`UdpReplyAddressing` over UDP; back between the same endpoints over TCP),
-is `ServedOk`. -/
+`len` octets at the front of `out'` is one of `Replies`. -/
 def AnswerServes (p : Dns.Run.Responder) (on : Dns.Transport) (q : Dns.Bytes)
     (o : responder.Outcome) (out' : Slice U8) : Prop :=
   match o with
   | .Missing nm => NameOk nm
   | .NoRoom _ => False
   | .Dropped => ∀ src dst, Dns.Run.ServedOk p { on := on, src := src, dst := dst, query := q, reply := none, sessionUnavailable := false }
-  | .Reply len => len.val ≤ out'.length ∧
-      ∀ src dst rs rd, (on = .udp → Dns.UdpReplyAddressing p.permitted p.addresses src dst rs rd) →
-        (∀ c, on = .tcp c → rs = dst ∧ rd = src) →
-        Dns.Run.ServedOk p {
-          on := on,
-          src := src,
-          dst := dst,
-          query := q,
-          reply := some (rs, rd, wireOf (out'.val.take len.val)),
-          sessionUnavailable := false }
+  | .Reply len => len.val ≤ out'.length ∧ Replies p on q (wireOf (out'.val.take len.val))
 
 /-- `answer` returns. It keeps the invariant `Good`, the data and the length of `out`, and serves its query as `AnswerServes` asks, on any TCP
 connection and with any interface addresses. -/
@@ -207,8 +196,7 @@ theorem udp_of_answer {MI : responder.Memory M Z R B O S X}
         exact ⟨fun hd => absurd hd hnotdir, fun hd => absurd hd hnotdir,
           fun hd => absurd hd hnotdir, fun _ _ _ h => by cases h⟩
       | some u =>
-        exact hs.2 (epOf r) (epOf l) (epOf u.local) (epOf u.remote)
-          (fun _ => haddr u hrs) (fun c hc => by cases hc)
+        exact hs.2.served (fun _ => haddr u hrs) (fun c hc => by cases hc)
   | tcp _ _ _ | zone _ | added _ => exact absurd hc (by simp [Called])
 
 /-! ## TCP -/
@@ -556,7 +544,7 @@ theorem serves_ok {MI : responder.Memory M Z R B O S X}
           simp only [List.mem_cons] at hx
           rcases hx with rfl | hx
           · rw [hsl']
-            exact hrok _ _ _ _ (fun hu => by cases hu) (fun c hc => by cases hc; exact ⟨rfl, rfl⟩)
+            exact hrok.served (fun hu => by cases hu) (fun c hc => by cases hc; exact ⟨rfl, rfl⟩)
           · rw [← hd1]; exact hss.served_ok x hx
       }⟩ }
   | @unwritten st turn taken len needed sm reply server1 buffer1 s1o s2 back flaw _ framed answered sliced

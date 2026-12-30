@@ -1,4 +1,5 @@
 import DnsEngine.Lemmas.Responder.Store.AddRecord1
+import DnsEngine.Lemmas.Responder.Store.HeldTtl
 import DnsEngine.Lemmas.Responder.Store.Stage
 import DnsEngine.Effect.Responder.Store.AddRecord
 
@@ -204,9 +205,6 @@ theorem add_record_added (hlaw : DnsResponderArena.MemoryLawful MI)
     have : (DnsResponderRun.zoneRows MI s3)[zone.val]'hz' = zr := by simp only [hzs3]; rfl
     rw [this, hzo3 _ _ (List.getElem_mem hzl), hzorig _ _ _ hon]
     exact hf.inZone hzl on hon
-  -- one TTL per RRSet
-  obtain ⟨cover, hcov, httlf⟩ := hf.ttls hzl
-  obtain ⟨oc, hoc, hov⟩ := octets_ok MI hlaw s
   have hdata : wireOf rec.data.val = Dns.flatRData rd := by
     have h2 := hsl2; simp only [Slice.length] at h2; rw [← h2]; simpa using hfl1
   have hfits1 : Dns.Wire.RData.Fits (Dns.rdataFormat rec.kind.val zr.class.val) rd :=
@@ -217,40 +215,10 @@ theorem add_record_added (hlaw : DnsResponderArena.MemoryLawful MI)
     obtain ⟨j, hj, hjz, hjr⟩ := (mem_zoneRRs MI s zone.val y).mp hy
     exact held_false MI hlaw hg zone rec.owner rec.kind rec.data n hf.valid hf.flat x1 (eqv_refl _) rfl
       zr.class hfits1 hdata (fun _ => rfl) hb j hj y hjr (UScalar.eq_of_val_eq hjz)
-  have httl1 : ∀ a ∈ (dataOf MI s).held, Dns.SameRRSet a x1 → a.ttlRaw = x1.ttlRaw := by
-    intro a ha hab
-    obtain ⟨j, a', hm⟩ := (held_iff MI s (fun y => y = a)).mp ⟨a, ha, rfl⟩
-    have hj := hm.lt; have ha' := hm.rr
-    obtain rfl : a' = a := hm.hit
-    obtain ⟨-, hrw⟩ := hg.rows _ (List.getElem_mem hj)
-    have hrw' := hg.rows _ (List.getElem_mem hj)
-    obtain ⟨y, hy⟩ := hrw'
-    rw [hy.rr, Option.some.injEq] at ha'
-    subst ha'
-    obtain ⟨hyt, hyc, hyttl⟩ := rrOf_fields hy.rr
-    have hsf := sameRRSet_iff.mp hab
-    have hn' := hsf.owner; have hc' := hsf.rclass; have ht' := hsf.type; have hcv' := hsf.covered
-    have hk : ((recordRows MI s)[j]'hj).kind = rec.kind := fin16_inj (by rw [← hyt]; exact ht')
-    have hc : ((recordRows MI s)[j]'hj).class = zr.class := fin16_inj (by rw [← hyc]; exact hc')
-    rw [hyttl]
-    refine congrArg fin32 (httlf j hj y hy.rr hc hk hn' (fun oc' hoc' => ?_))
-    rw [hoc, ok.injEq] at hoc'
-    subst hoc'
-    have hfy : Dns.Wire.RData.Fits (Dns.rdataFormat rec.kind.val zr.class.val) y.rdata := by
-      have hrr := hy.rr
-      unfold rrOf at hrr
-      split at hrr
-      · rename_i nn dd tt hnn hdd
-        simp only [Option.some.injEq] at hrr
-        rw [← hrr]
-        rw [hk, hc] at hdd
-        have hdl' := hy.data
-        exact DnsEncFlat.decodeRData_fits _ false _ hdd (by omega) (by have := hg.sizes.octets; omega)
-      · cases hrr
-    have hat : Dns.Wire.At (wireOf oc.val) ((recordRows MI s)[j]'hj).data.val (Dns.flatRData y.rdata) := by
-      rw [← hov]; exact at_of_slice hy.flat
-    rw [covered_eq rec.kind zr.class oc rec.data _ y x1 (by rw [hyt, hk]) rfl hfy hfits1 hat hdata hcv']
-    exact hcov
+  have hrec : RecordRR (clOf MI s zone.val) n rec.kind rec.ttl (wireOf rec.data.val) x1 :=
+    { owner := rfl, type := rfl, rclass := (clOf_eq MI s hzl).symm, ttlRaw := rfl,
+      fits := by rw [clOf_eq MI s hzl, fin16_val]; exact hfits1, flat := hdata }
+  have httl1 := held_ttl MI hlaw hg hzl hf hrec
   have hblk1 : ∀ br ∈ blockedRows MI s3, ∀ m,
       NameAt (octetsOf MI s3) s3.octets_len.val br.name.val br.len.val m → ¬ Dns.Name.AtOrBelow x1.name m := by
     intro br hbr m hm
@@ -273,6 +241,7 @@ theorem add_record_added (hlaw : DnsResponderArena.MemoryLawful MI)
   have hg4 := good_push_row MI hlaw hg3 row1 x1 hrowok hroom3 hnew1 hb1
     (by rw [hd3]; exact httl1) hblk1 hds1 hp4
   have hzrr4' := (push_view MI hlaw s3 s4 row1 x1 hrowok.rr hroom3 hp4).zone_rrs
+  have hheld4 := hd3 ▸ (push_view MI hlaw s3 s4 row1 x1 hrowok.rr hroom3 hp4).held
   obtain ⟨t4, i4', hs4, -⟩ := push_row_spec MI hlaw s3 s4 row1 hroom3 hp4
   have hgr4 : Grows MI s s4 := by
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -285,9 +254,6 @@ theorem add_record_added (hlaw : DnsResponderArena.MemoryLawful MI)
   have hx4 : x1 ∈ zoneRRs MI s4 zone.val := by
     rw [hzrr4' zone.val, ite_t (by rw [fields.zone_])]
     exact List.mem_append_right _ (List.mem_singleton_self _)
-  have hrec : RecordRR (clOf MI s zone.val) n rec.kind rec.ttl (wireOf rec.data.val) x1 :=
-    { owner := rfl, type := rfl, rclass := (clOf_eq MI s hzl).symm, ttlRaw := rfl,
-      fits := by rw [clOf_eq MI s hzl, fin16_val]; exact hfits1, flat := hdata }
   cases val with
   | none =>
     have e := last rfl
@@ -342,6 +308,7 @@ theorem add_record_added (hlaw : DnsResponderArena.MemoryLawful MI)
           fun a ha b hb => by rw [List.mem_singleton] at hb; subst hb; exact hnew a ha⟩
       · rw [ite_f hzk, List.append_nil]; exact hc.nodup k hk
     exact ⟨hg4, { added := fun _ => .added hrec hnew (by rw [hzrr4', hzrr3, ite_t (by rw [fields.zone_])]),
+                  took := fun _ => ⟨x1, hrec, by simp [hheld4], by simp [hheld4], x1, by simp [hheld4], sameRR_refl _, rfl⟩,
                   kept := fun e he => (by cases he), grows := hgr4 }, hcuts⟩
   | some other =>
   have hp5 := tail other rfl
@@ -459,7 +426,9 @@ theorem add_record_added (hlaw : DnsResponderArena.MemoryLawful MI)
     · rw [hs5]; exact hgr4.mark
     · rw [hs5]; exact hgr4.sections
     · rw [hs5]; exact hgr4.blocked_len
+  have hheld5 := (push_view MI hlaw s4 s5 row2 x1 hrowok2.rr hroom4 hp5).held
   refine ⟨hg5, { added := fun _ => .added hrec hnew ?_,
+                 took := fun _ => ⟨x1, hrec, by simp [hheld5, hheld4, hd3], by simp [hheld5, hheld4, hd3], x1, by simp [hheld5], sameRR_refl _, rfl⟩,
                  kept := fun e he => (by cases he), grows := hgr5 }, ?_⟩
   · rw [hzrr5, hzrr4', hzrr3, ite_t (by rw [fields.zone_]), ite_f (fun he => hne (UScalar.eq_of_val_eq he)), List.append_nil]
   · intro hc
@@ -538,8 +507,7 @@ theorem add_staged_goodW (hlaw : DnsResponderArena.MemoryLawful MI)
   have hmark := hg.sizes.octets
   have hkeep : ∀ e, StoreGoodW MI w config s ∧ AddOut MI s s zone n rec.kind rec.ttl (wireOf rec.data.val) (.Err e) ∧
       (Cuts MI s → Cuts MI s) :=
-    fun _ => ⟨hg, { added := fun hr => (by cases hr), kept := fun _ _ => Kept.refl MI hmark,
-                    grows := (Kept.refl MI hmark).grows }, id⟩
+    fun _ => ⟨hg, (Kept.refl MI hmark).refused, id⟩
   match h with
   | .noZone .. => exact hkeep _
   | .refused .. => exact hkeep _
@@ -548,8 +516,13 @@ theorem add_staged_goodW (hlaw : DnsResponderArena.MemoryLawful MI)
   | .noRoom .. => exact hkeep _
   | .already (checked := checked) (held := hb) .. =>
     match checked with
-    | .mk (checks := checks) .. =>
-    exact ⟨hg, { added := fun _ => held_accepted MI hlaw hg zone rec.owner rec.kind rec.ttl rec.data n hv hx (record_ok_not_soa MI checks) hb,
+    | .mk (held := inUse) (checks := checks) .. =>
+    have inUse := by simpa using inUse
+    have facts := record_ok_spec MI hlaw hg zone inUse rec.owner rec.kind rec.ttl rec.data hv hx checks
+    obtain ⟨x, read, y, mem, same⟩ := held_copy MI hlaw hg zone rec.owner rec.kind rec.ttl rec.data n hv hx (record_ok_not_soa MI checks) hb
+    exact ⟨hg, { added := fun _ => .held read mem same rfl,
+                 took := fun _ => ⟨x, read, List.Subset.refl _, fun _ => .inl, y, mem_held MI mem, same,
+                   held_ttl MI hlaw hg (zone_view MI hlaw hg zone inUse).1 facts read y (mem_held MI mem) same.1⟩,
                  kept := fun e he => (by cases he), grows := (Kept.refl MI hmark).grows }, id⟩
   | .ownerFails (owner_ := ha1) .. =>
     obtain ⟨t1, n1, rfl, hao⟩ := append_spec MI hlaw.octets s _ rec.owner _ ha1
@@ -570,15 +543,15 @@ theorem add_staged_goodW (hlaw : DnsResponderArena.MemoryLawful MI)
         octets_length := hl1,
         stage := (fun st hst => ⟨st, hst, rfl⟩) }
     exact ⟨good_of_octets MI hg t1 s.octets_len ⟨hmark, by rw [ho1]; exact hmark, by rw [ho1]⟩
-      (le_refl _) hl1 hmark, { added := fun hr => (by cases hr), kept := fun _ _ => hk, grows := hk.grows },
+      (le_refl _) hl1 hmark, hk.refused,
       Cuts.of_kept MI hg hk⟩
   | .dataFails (owner := at1) (e := why) (owner_ := ha1) (data_ := ha2) .. =>
     have hk := append_then_err_kept MI hlaw hg rec.owner rec.data at1 why ha1 ha2
     exact ⟨append_then_err MI hlaw hg rec.owner rec.data at1 why ha1 ha2,
-      { added := fun hr => (by cases hr), kept := fun _ _ => hk, grows := hk.grows }, Cuts.of_kept MI hg hk⟩
+      hk.refused, Cuts.of_kept MI hg hk⟩
   | .notEncodable (appended := appended) (encode := he) .. =>
     obtain ⟨hgB, hk⟩ := add_record_not_encodable MI hlaw hg rec appended he
-    exact ⟨hgB, { added := fun hr => (by cases hr), kept := fun _ _ => hk, grows := hk.grows },
+    exact ⟨hgB, hk.refused,
       Cuts.of_kept MI hg hk⟩
   | .added (checked := checked) (fits := fits) (appended := appended) (encode := he) (fields := fields)
       (push := hp4) .. =>
@@ -602,7 +575,7 @@ theorem add_record_goodW (hlaw : DnsResponderArena.MemoryLawful MI)
   | .refused wrote =>
     have hk := wrote_kept MI hlaw hg (write_data_fills rec.data) wrote
     exact ⟨good_of_kept MI hg hk,
-      { added := fun hr => (by cases hr), kept := fun _ _ => hk, grows := hk.grows }, Cuts.of_kept MI hg hk⟩
+      hk.refused, Cuts.of_kept MI hg hk⟩
   | .staged wrote kind_ add =>
     rw [hkind, ok.injEq] at kind_
     subst kind_
@@ -611,8 +584,10 @@ theorem add_record_goodW (hlaw : DnsResponderArena.MemoryLawful MI)
     obtain ⟨hg', out, cuts⟩ := add_staged_goodW MI hlaw (good_of_kept MI hg hk) zone _ named.1 named.2 res
       ((DnsEffect.Responder.Store.add_staged_effect MI front ..).mp add)
     rw [isData] at out
-    have ⟨_, cls, _, rrs⟩ := (SameView.of_kept MI hg hk).funs
-    exact ⟨hg', { added := fun he => by rw [← cls, ← rrs]; exact out.added he, kept := fun e he => hk.trans MI (out.kept e he),
+    have view := SameView.of_kept MI hg hk
+    have ⟨_, cls, _, rrs⟩ := view.funs
+    exact ⟨hg', { added := fun he => by rw [← cls, ← rrs]; exact out.added he,
+                  took := fun he => by rw [← cls, ← view.data]; exact out.took he, kept := fun e he => hk.trans MI (out.kept e he),
                   grows := hk.grows.trans MI out.grows }, cuts ∘ Cuts.of_kept MI hg hk⟩
 
 /-- `add_record` keeps the invariant. -/

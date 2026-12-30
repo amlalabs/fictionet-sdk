@@ -407,8 +407,17 @@ structure AddOut (s s' : responder.Server M Z R B O S X) (zone : Usize) (n : Dns
     (ttl : U32) (data : Dns.Bytes) (res : core.result.Result Unit responder.Refusal) : Prop where
   added : res = .Ok () →
     Accepted (clOf MI s zone.val) n kind ttl data (zoneRRs MI s zone.val) (zoneRRs MI s' zone.val)
+  took : res = .Ok () → ∃ x, RecordRR (clOf MI s zone.val) n kind ttl data x ∧ Took x (dataOf MI s).held (dataOf MI s').held
   kept : ∀ e, res = .Err e → Kept MI s s'
   grows : Grows MI s s'
+
+/-- A refusal that kept what is read. -/
+theorem Kept.refused {s s' : responder.Server M Z R B O S X} (kept : Kept MI s s') {zone : Usize} {n : Dns.Name} {kind : U16} {ttl : U32}
+    {data : Dns.Bytes} {why : responder.Refusal} : AddOut MI s s' zone n kind ttl data (.Err why) where
+  added := nofun
+  took := nofun
+  kept _ _ := kept
+  grows := kept.grows
 
 theorem residual_err {T : Type} (e : responder.Refusal) (r1 : core.result.Result T responder.Refusal)
     (h : core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual T

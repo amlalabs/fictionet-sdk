@@ -124,10 +124,8 @@ theorem served_undecoded (p : Dns.Run.Responder) (hopq : p.opq = true) (t : Dns.
     have : (out'.val.map (fun x : U8 => UInt8.ofBitVec x.bv)).length = out'.length := by
       simp [Slice.length]
     omega
-  · intro src dst rs rd haddr htcp
-    rw [hwt, htake]
-    exact servedOk_undecoded p t src dst rs rd _ _ err hdw haddr htcp r
-      (Dns.Spelling.encodes_message hfits hsend) hund hrules had hle
+  · rw [hwt, htake]
+    exact ⟨fun _ _ => ⟨r, Dns.Spelling.encodes_message hfits hsend, hund, hrules, had, hle⟩, fun _ read => (nomatch hdw.symm.trans read)⟩
 
 /-- The responder of a run reads as `Dns.decodeLenient` does and implements
 QUERY only. -/

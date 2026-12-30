@@ -18,9 +18,9 @@ namespace DnsResponderLookupReturns
 variable {M Z R B O S X : Type} {MI : responder.Memory M Z R B O S X} {config : responder.Config} {held : List Dns.RR}
 
 /-- `target` returns for any octets. -/
-private theorem target_returns (kind : U16) (x : Slice U8) {data : Usize} (room : data.val + 6 ≤ Usize.max) :
-    ∃ found, responder.resolve.target kind x data = ok found := by
-  suffices ∃ found, Target kind x data found from this.imp fun _ => (target_effect ..).mpr
+private theorem target_returns (kind cls : U16) (x : Slice U8) {data : Usize} (room : data.val + 6 ≤ Usize.max) :
+    ∃ found, responder.resolve.target kind cls x data = ok found := by
+  suffices ∃ found, Target kind cls x data found from this.imp fun _ => (target_effect ..).mpr
   by_cases ns : kind = responder.store.NS
   · exact ⟨_, .ns ns⟩
   by_cases mail : mailKind kind
@@ -28,8 +28,8 @@ private theorem target_returns (kind : U16) (x : Slice U8) {data : Usize} (room 
   by_cases mx : kind = responder.store.MX
   · exact ⟨_, .mx ns mail mx (usize_at (data.val + 2) (by omega)).choose_spec⟩
   obtain ⟨t, isT⟩ := usize_at (data.val + 6) room
-  by_cases srv : kind = responder.store.SRV ∧ octetAt x t.val ≠ 0
-  · exact ⟨_, .srv ns mail mx srv.1 isT srv.2⟩
+  by_cases srv : kind = responder.store.SRV ∧ cls = responder.resolve.IN ∧ octetAt x t.val ≠ 0
+  · exact ⟨_, .srv ns mail mx srv.1 srv.2.1 isT srv.2.2⟩
   · exact ⟨_, .none ns mail mx isT srv⟩
 
 /-- Every row of the answer and authority sections points at something or at nothing. -/
@@ -47,7 +47,7 @@ theorem row_at {phase : responder.resolve.Part} {s : responder.Server M Z R B O 
   have ends := flat.data_end
   have inside := flat.data_le
   simp only [List.length_take] at inside
-  obtain ⟨found, target⟩ := target_returns record.kind st (data := record.data.start) (by scalar_tac)
+  obtain ⟨found, target⟩ := target_returns record.kind record.class st (data := record.data.start) (by scalar_tac)
   cases found with
   | none => exact ⟨_, _, .none lt read at_.stage_ref target⟩
   | some found =>

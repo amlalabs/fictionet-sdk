@@ -340,14 +340,16 @@ theorem echo_served (p : Dns.Run.Responder) (hopq : p.opq = true)
     have : (out'.val.map (fun x : U8 => UInt8.ofBitVec x.bv)).length = out'.length := by
       simp [Slice.length]
     omega
-  · intro src dst rs rd haddr htcp
-    rw [hwt, htake]
-    refine DnsResponderServed.servedOk_bare p on src dst rs rd (wireOf query.val) _ m _ hdw hqr
-      haddr htcp (Dns.Spelling.encodes_message hfits hsend) hle hra
+  · rw [hwt, htake]
+    refine DnsResponderServed.replies_bare p on (wireOf query.val) m _ hdw hqr hfits hle hra
       (by rw [hH]; exact eqr) (by rw [hH, hhdr]; exact eid) (by rw [hH, hhdr]; exact eop)
       (by rw [hH, hhdr]; exact erd) (by rw [hH, hhdr]; exact ecd) (by rw [hH]; exact ead)
       (by rw [hH]; exact eaa) (by rw [hH]; exact etc) (by rw [hH]; exact era) rfl rfl
-      (by unfold echoMsg; rw [DnsResponderTrunc.reply_additionalRRs]) hrc ?_ ?_ ?_ ?_ hsend hni hzone
+      (List.append_nil _) ?_ hrc ?_ ?_ ?_ ?_ hsend hni hzone
+    · intro o ho
+      split at ho
+      · obtain rfl := Option.some.inj ho; rfl
+      · cases ho
     · rw [hq]; exact Or.inl rfl
     · intro h; have h2 := h.2; rw [hq] at h2; exact absurd h2 (by simp)
     · intro h; rw [hopt, hnone h]; rfl

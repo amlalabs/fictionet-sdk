@@ -1,3 +1,4 @@
+import DnsEngine.Inv.Responder.RecordRR
 import DnsEngine.Lemmas.Responder.Store.Shared
 import DnsEngine.Lemmas.Responder.Store.SameDataReads
 import DnsEngine.Effect.Responder.Store.Held
@@ -5,27 +6,42 @@ import DnsEngine.Effect.Responder.Store.Held
 /-! # The RRs of a zone after a record is accepted
 
 `add_record` puts the RR of the record after the RRs of the zone, unless the zone holds a copy of it (RFC 2181 5). `Accepted` says so;
-`held_accepted` is the second case. -/
+`held_copy` finds the copy. `Took` is the same of all zones together, where the RR may be there twice, in the zones above and below a cut. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun
 
 namespace DnsResponderStore
 
-/-- `x` is the RR of the CLASS `cls` with the owner `n`, the TYPE `kind`, the TTL `ttl` and the RDATA octets `data`. -/
-structure RecordRR (cls : Fin (2 ^ 16)) (n : Dns.Name) (kind : U16) (ttl : U32) (data : Dns.Bytes) (x : Dns.RR) : Prop where
-  owner : x.name = n
-  type : x.type = fin16 kind
-  rclass : x.rclass = cls
-  ttlRaw : x.ttlRaw = fin32 ttl
-  fits : Dns.Wire.RData.Fits (Dns.rdataFormat kind.val cls.val) x.rdata
-  flat : data = Dns.flatRData x.rdata
-
 /-- A zone took a record: its RRs were `before` and are `after`. The record's RR `x` is new and the last of them, or the zone held a copy
 `y` of it already. -/
 inductive Accepted (cls : Fin (2 ^ 16)) (n : Dns.Name) (kind : U16) (ttl : U32) (data : Dns.Bytes) (before after : List Dns.RR) : Prop
   | added {x : Dns.RR} (record : RecordRR cls n kind ttl data x) (new : ∀ y ∈ before, ¬ Dns.SameRR y x) (rows : after = before ++ [x])
   | held {x y : Dns.RR} (record : RecordRR cls n kind ttl data x) (mem : y ∈ before) (same : Dns.SameRR y x) (rows : after = before)
+
+/-- The server took the RR `x`: it holds what it held, `before`, and a copy of `x` with its TTL, and nothing else. -/
+structure Took (x : Dns.RR) (before after : List Dns.RR) : Prop where
+  old : before ⊆ after
+  new : ∀ r ∈ after, r ∈ before ∨ r = x
+  copy : ∃ y ∈ after, Dns.SameRR y x ∧ y.ttlRaw = x.ttlRaw
+
+/-- A copy that was held is held still. -/
+theorem Took.keeps {x r : Dns.RR} {before after : List Dns.RR} (took : Took x before after)
+    (copy : ∃ y ∈ before, Dns.SameRR y r ∧ y.ttlRaw = r.ttlRaw) : ∃ y ∈ after, Dns.SameRR y r ∧ y.ttlRaw = r.ttlRaw :=
+  copy.imp fun _ => .imp_left (took.old ·)
+
+/-- A record gives one RR: its octets are read in one way. -/
+theorem RecordRR.unique {cls : Fin (2 ^ 16)} {n : Dns.Name} {kind : U16} {ttl : U32} {data : Dns.Bytes} {x y : Dns.RR}
+    (isX : RecordRR cls n kind ttl data x) (isY : RecordRR cls n kind ttl data y) : x = y := by
+  have reads {x : Dns.RR} (is : RecordRR cls n kind ttl data x) :
+      ∃ tbl, Dns.decodeRData data false [] (Dns.rdataFormat kind.val cls.val) 0 (0 + data.length) = .ok (x.rdata, tbl) := by
+    rw [is.flat]; exact Dns.Wire.decodeRData_enc _ _ _ _ _ is.fits (Dns.Wire.at_whole _)
+  obtain ⟨_, readX⟩ := reads isX
+  obtain ⟨_, readY⟩ := reads isY
+  rw [readX, Except.ok.injEq, Prod.mk.injEq] at readY
+  cases x; cases y
+  simp only [Dns.RR.mk.injEq]
+  exact ⟨isX.owner.trans isY.owner.symm, isX.type.trans isY.type.symm, isX.rclass.trans isY.rclass.symm, isX.ttlRaw.trans isY.ttlRaw.symm, readY.1⟩
 
 /-- After it, the zone has an RR of that owner and TYPE. -/
 theorem Accepted.holds {cls : Fin (2 ^ 16)} {n : Dns.Name} {kind : U16} {ttl : U32} {data : Dns.Bytes} {before after : List Dns.RR}
@@ -53,12 +69,12 @@ theorem rowOk_fits {o : Dns.Bytes} {lim : Nat} {zs : List responder.ZoneRow}
   · cases hrr
 
 /-- `held` saying yes: the zone holds the record. -/
-theorem held_accepted (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
+theorem held_copy (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
     {s : responder.Server M Z R B O S X} {w : Option Nat} (hg : StoreGoodW MI w config s) (zone : Usize)
     (owner : Slice U8) (kind : U16) (ttl : U32) (data : Slice U8) (n : Dns.Name) (hv : Dns.Name.Valid n)
     (hx : wireOf owner.val = n.flat) (notSoa : kind ≠ responder.store.SOA)
     (h : responder.store.Server.held MI s zone owner kind data = ok true) :
-    Accepted (clOf MI s zone.val) n kind ttl (wireOf data.val) (zoneRRs MI s zone.val) (zoneRRs MI s zone.val) := by
+    ∃ x, RecordRR (clOf MI s zone.val) n kind ttl (wireOf data.val) x ∧ ∃ y ∈ zoneRRs MI s zone.val, Dns.SameRR y x := by
   have hy0 : (owner.val.drop (0#usize).val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) =
       n.flat ++ [] := by simpa [wireOf] using hx
   rcases DnsEffect.Responder.Store.Scan.firstHit
@@ -97,10 +113,9 @@ theorem held_accepted (hlaw : DnsResponderArena.MemoryLawful MI) {config : respo
     have whole : Dns.Wire.At (wireOf data.val) (0#usize : Usize).val (wireOf data.val) := Dns.Wire.at_whole _
     have octets : (Slice.len data).val = (wireOf data.val).length := by simp [wireOf]
     obtain ⟨rdata, fitsX, flat⟩ := DnsResponderLookupExact.same_data_reads notSoa _ fits at_ (by omega) whole octets same
-    refine .held (x := { y with «name» := n, ttlRaw := fin32 ttl, rdata })
-      { owner := rfl, type := type.trans (by rw [isKind]), rclass := cls, ttlRaw := rfl, fits := fitsX, flat }
-      ((mem_zoneRRs MI s _ y).mpr ⟨k.val, hil, by rw [inZone], hy.rr⟩)
-      (DnsResponderLookupExact.sameRR_of_data (ho.equiv.mp rfl) rfl rfl ?_) rfl
+    refine ⟨{ y with «name» := n, ttlRaw := fin32 ttl, rdata },
+      { owner := rfl, type := type.trans (by rw [isKind]), rclass := cls, ttlRaw := rfl, fits := fitsX, flat },
+      y, (mem_zoneRRs MI s _ y).mpr ⟨k.val, hil, by rw [inZone], hy.rr⟩, DnsResponderLookupExact.sameRR_of_data (ho.equiv.mp rfl) rfl rfl ?_⟩
     rw [type, fin16_val, isKind]
     exact DnsResponderLookupExact.same_data_true kind _ oc data _ _ 0#usize (Slice.len data) y.rdata rdata fits fitsX at_ (by omega)
       (by rw [← flat]; exact whole) (octets.trans (congrArg _ flat)) (by omega) (by scalar_tac) same

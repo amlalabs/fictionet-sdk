@@ -64,7 +64,7 @@ theorem loaded : ∃ s, Loaded (engine DnsBuild.sliceMemory) 1 zone 0#usize [hos
       · rw [ns]; decide) (by decide) (by decide) (DnsEffect.Responder.Store.write_a_takes _) (by decide +kernel) (by decide +kernel)
     (by rw [DnsEffect.Responder.Store.A_eq]; trivial)
     (by rwa [show (DnsEffect.Names.nameBytes (host 60#u32 1#u8).owner).length = 3 from origin_length])
-  have isNew : (engine DnsBuild.sliceMemory).New 1 new := ⟨Unit, builder, tables need, made, rfl⟩
+  have isNew : (engine DnsBuild.sliceMemory).New 1 _ new := ⟨Unit, builder, tables need, made, rfl, rfl⟩
   exact ⟨s2, .record (.zone isNew origin_ok zoneAdded) origin_ok recordAdded⟩
 
 /-- What it then answers to the query is the right reply. -/

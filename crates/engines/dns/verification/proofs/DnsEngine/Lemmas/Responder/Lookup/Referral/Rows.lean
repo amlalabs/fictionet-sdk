@@ -319,7 +319,7 @@ theorem addresses_walk_ref (MI : responder.Memory M Z R B O S X) (hlaw : DnsResp
     subst e
     have hkind := kind_of_flat hfx (hNS x hxN)
     have htg := at_.target hb.stage_ref
-    rw [(DnsEffect.Responder.Resolve.target_effect _ _ _ _).mpr (.ns hkind)] at htg
+    rw [(DnsEffect.Responder.Resolve.target_effect _ _ _ _ _).mpr (.ns hkind)] at htg
     simp at htg
   | notTaken at_ notTaken step rest ih =>
     intro L hA0 hS ho hLA hLN
@@ -334,7 +334,7 @@ theorem addresses_walk_ref (MI : responder.Memory M Z R B O S X) (hlaw : DnsResp
     have hx2 := hNS x hxN
     have hkind := kind_of_flat hfx hx2
     have htg := at_.target hb.stage_ref
-    rw [(DnsEffect.Responder.Resolve.target_effect _ _ _ _).mpr (.ns hkind)] at htg
+    rw [(DnsEffect.Responder.Resolve.target_effect _ _ _ _ _).mpr (.ns hkind)] at htg
     simp only [Option.map, ok.injEq, Option.some.injEq, Prod.mk.injEq] at htg
     obtain ⟨rfl, rfl⟩ := htg
     obtain ⟨tn, hxr, htv⟩ := ns_rdata hx2 hfx.rdata_fits
@@ -378,7 +378,7 @@ theorem addresses_walk_ref (MI : responder.Memory M Z R B O S X) (hlaw : DnsResp
     have hx2 := hNS x hxN
     have hkind := kind_of_flat hfx hx2
     have htg := at_.target hb.stage_ref
-    rw [(DnsEffect.Responder.Resolve.target_effect _ _ _ _).mpr (.ns hkind)] at htg
+    rw [(DnsEffect.Responder.Resolve.target_effect _ _ _ _ _).mpr (.ns hkind)] at htg
     simp only [Option.map, ok.injEq, Option.some.injEq, Prod.mk.injEq] at htg
     obtain ⟨rfl, rfl⟩ := htg
     obtain ⟨tn, hxr, htv⟩ := ns_rdata hx2 hfx.rdata_fits

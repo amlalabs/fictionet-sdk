@@ -1,3 +1,4 @@
+import DnsEngine.Lemmas.Responder.Error.Message
 import DnsEngine.Lemmas.Responder.Lift
 import Dns.Facts.Spelling
 import DnsEngine.Lemmas.Responder.MessageFields
@@ -5,20 +6,14 @@ import DnsEngine.Lemmas.Responder.RunFields
 
 /-! # What a reply must show to serve its query, against `rfc/dns`
 
-`Dns.Run.ServedOk` asks a reply to a query that decodes for a `Truncation`
-of a full response, `AdResponseRule` and `ResponderFullOk`. These lemmas
-take what the responder's replies show and give `ServedOk`.
-
 * `truncation_whole`: a response sent whole (it fits the channel) is its
   own full response: `Truncation` with TC clear and nothing left out.
-* `servedOk_decoded`: a reply to a query that decodes meets `ServedOk` when
-  it is a `Truncation` of a full response that meets `ResponderFullOk`, and
-  it is addressed as the transport asks.
-* `servedOk_bare`: a reply with no answer, authority or additional RR
-  (OPT aside), sent whole, with the query's header fields copied (RFC 1035
-  4.1.1, RFC 4035 3.2.2), AA, TC, RA and AD clear and an error RCODE, meets
-  `ServedOk` when it meets the rules on its question, OPT and RCODE
-  (`ResponseTo`), and the zone rules where they apply. -/
+* `replies_bare`: a reply with no answer, authority or additional RR
+  (OPT aside, which has no options), sent whole, with the query's header
+  fields copied (RFC 1035 4.1.1, RFC 4035 3.2.2), AA, TC, RA and AD clear and
+  an error RCODE, is one of `Replies` when it meets the rules on its
+  question, OPT and RCODE (`ResponseTo`), and the zone rules where they
+  apply. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun DnsResponderLift
@@ -61,38 +56,6 @@ theorem rules_no_records (r : Dns.Message) (han : r.answer = []) (hns : r.author
   · intro a ha; rw [hns] at ha; cases ha
   · intro a ha; rw [har] at ha; cases ha
 
-/-- `ServedOk` of a query that decodes and gets a reply: the reply is a
-`Truncation` of a full response meeting `ResponderFullOk` and
-`AdResponseRule`, and is addressed as the transport asks (RFC 2181 4.1,
-4.2 over UDP; the same connection back over TCP, RFC 7766 5). The
-must-reply rules hold since there is a reply. -/
-theorem servedOk_decoded (p : Dns.Run.Responder) (on : Dns.Transport)
-    (src dst rs rd : Dns.Endpoint) (b rb : Dns.Bytes) (q : Dns.Message)
-    (hq : Dns.decodeWith p.opq b = .ok q)
-    (haddr : on = .udp → Dns.UdpReplyAddressing p.permitted p.addresses src dst rs rd)
-    (htcp : ∀ c, on = .tcp c → rs = dst ∧ rd = src)
-    (hok : ∃ full fb r, Dns.Truncation (Dns.Run.responderLimit p on q) q full fb r rb ∧
-      Dns.AdResponseRule p.authentic r ∧ Dns.Run.ResponderFullOk p q full on) :
-    Dns.Run.ServedOk p {
-      on := on,
-      src := src,
-      dst := dst,
-      query := b,
-      reply := some (rs, rd, rb),
-      sessionUnavailable := false } := by
-  refine ⟨fun _ _ => rfl, fun _ _ _ _ _ => rfl, fun _ _ _ _ _ => rfl, ?_⟩
-  intro rs' rd' rb' hr
-  simp only [Option.some.injEq, Prod.mk.injEq] at hr
-  obtain ⟨rfl, rfl, rfl⟩ := hr
-  refine ⟨⟨rfl, fun _ _ => rfl⟩, haddr, htcp, ⟨?_, ?_⟩⟩
-  · intro err he
-    rw [hq] at he
-    cases he
-  · intro q' hq'
-    rw [hq, Except.ok.injEq] at hq'
-    subst hq'
-    exact hok
-
 /-- RFC 1035 4.2.1, RFC 6891 6.2.3: every channel takes at least 512 octets. -/
 theorem responderLimit_ge (p : Dns.Run.Responder) (on : Dns.Transport) (q : Dns.Message) :
     512 ≤ Dns.Run.responderLimit p on q := by
@@ -109,23 +72,22 @@ theorem responderLimit_ge (p : Dns.Run.Responder) (on : Dns.Transport) (q : Dns.
       omega
   | tcp c => simp [htcp]
 
-/-- A reply with no RR outside OPT, sent whole: `ServedOk` from its header,
+/-- A reply with no RR outside OPT, sent whole: `Replies` from its header,
 its question and OPT rules (`ResponseTo`), its RCODE (an error: no zone
 data, so no AXFR start, RFC 1034 4.3.5), the NOTIMP rule for an OPCODE the
 responder does not implement (RFC 8906 3.1.4), and the zone rules where
 `ResponderFullOk` applies them. -/
-theorem servedOk_bare (p : Dns.Run.Responder) (on : Dns.Transport)
-    (src dst rs rd : Dns.Endpoint) (b rb : Dns.Bytes) (q r : Dns.Message)
+theorem replies_bare (p : Dns.Run.Responder) (on : Dns.Transport)
+    (b : Dns.Bytes) (q r : Dns.Message)
     (hq : Dns.decodeWith p.opq b = .ok q) (hqr : q.header.qr = false)
-    (haddr : on = .udp → Dns.UdpReplyAddressing p.permitted p.addresses src dst rs rd)
-    (htcp : ∀ c, on = .tcp c → rs = dst ∧ rd = src)
-    (henc : Dns.Encodes r rb) (hlen : rb.length ≤ 512)
+    (hfits : Dns.Wire.MessageFits r) (hlen : (Dns.Encode.message r).length ≤ 512)
     (hra_p : p.recursionAvailable = false)
     (hqr' : r.header.qr = true) (hid : r.header.id = q.header.id)
     (hop : r.header.opcode = q.header.opcode) (hrd : r.header.rd = q.header.rd)
     (hcd : r.header.cd = q.header.cd) (had : r.header.ad = false) (haa : r.header.aa = false)
     (htc : r.header.tc = false) (hra : r.header.ra = false)
-    (han : r.answer = []) (hns : r.authority = []) (har : r.additionalRRs = [])
+    (han : r.answer = []) (hns : r.authority = [])
+    {oo : Option Dns.Opt} (hadds : r.additional = DnsResponderError.addsOf oo) (hopts : ∀ o, oo = some o → o.options = [])
     (hrc : r.rcode ≠ Dns.Rcode.noError)
     (hques : Dns.ResponseQuestions q.header.opcode r.rcode q.question r.question)
     (hover : Dns.StandardQuestionOverflow q → r.rcode = Dns.Rcode.formErr)
@@ -141,23 +103,18 @@ theorem servedOk_bare (p : Dns.Run.Responder) (on : Dns.Transport)
       (∀ o, q.opt? = some o → o.version.val = 0) →
       ¬ Dns.Run.TransferRefusal q r → ¬ Dns.Run.ServerFailure r →
       ∀ z ∈ p.zones, Dns.Run.ServedZoneRules p.zones q r z) :
-    Dns.Run.ServedOk p {
-      on := on,
-      src := src,
-      dst := dst,
-      query := b,
-      reply := some (rs, rd, rb),
-      sessionUnavailable := false } := by
+    Replies p on b (Dns.Encode.message r) := by
+  have har : r.additionalRRs = [] := by unfold Dns.Message.additionalRRs; rw [hadds]; cases oo <;> rfl
   have hrules : Dns.ResponseRRSetRules r := rules_no_records r han hns har
   have hresp : Dns.ResponseTo q r := DnsResponderSpec.responseTo_iff.mpr
     { query := hqr, response := hqr', id := hid, opcode := hop, rd := hrd, questions := hques,
       overflow := hover, no_opt := hnone,
       opt := fun o ho => (DnsResponderSpec.optReply_iff _ _ _).mpr (hsome o ho), rrsets := hrules,
       sender := hsend }
-  refine servedOk_decoded p on src dst rs rd b rb q hq haddr htcp
-    ⟨r, some rb, r, ⟨truncation_whole hresp htc henc
-      (le_trans hlen (responderLimit_ge p on q)), ?_, ?_⟩⟩
-  · intro _ h; rw [had] at h; cases h
+  have limit := hlen.trans (responderLimit_ge p on q)
+  refine ⟨fun _ read => (nomatch hq.symm.trans read), fun q' read => ?_⟩
+  obtain rfl := Except.ok.inj (hq.symm.trans read)
+  refine ⟨r, r, ⟨?_, ?_, ⟨_, truncation_whole hresp htc (Dns.Spelling.encodes_message hfits hsend) limit⟩, fun _ => rfl⟩, had⟩
   · refine DnsResponderSpec.responderFullOk_iff.mpr
       { cd := hcd, recursion := ⟨false, hra.trans hra_p.symm, ?_⟩, aa := ?_, answers := ⟨?_, ?_⟩,
         addresses := ?_, notimp := ?_,
@@ -175,5 +132,17 @@ theorem servedOk_bare (p : Dns.Run.Responder) (on : Dns.Transport)
     · intro hsup hov
       obtain ⟨h1, h2⟩ := hni hsup hov
       exact ⟨hresp, h1, h2⟩
+  · refine { answer := ?_, authority := ?_, additional := ?_, options := ?_, one := hfits.2.2.2.2.1 }
+    · rw [han]; nofun
+    · rw [hns]; nofun
+    · rw [har]; nofun
+    · intro o mem
+      rw [hadds] at mem
+      cases oo with
+      | none => cases mem
+      | some given =>
+        cases mem with
+        | head => rw [hopts o rfl]; exact List.nil_sublist _
+        | tail _ no => cases no
 
 end DnsResponderServed

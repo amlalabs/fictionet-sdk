@@ -135,13 +135,14 @@ structure SameView (s s' : responder.Server M Z R B O S X) : Prop where
   rows : zoneRows MI s' = zoneRows MI s
   rrs : ∀ z, zoneRRs MI s' z = zoneRRs MI s z
   zones : ∀ z zr, zr ∈ zoneRows MI s → zoneOf MI s' z zr = zoneOf MI s z zr
+  data : dataOf MI s' = dataOf MI s
 
 theorem SameView.of_frame {config : responder.Config} {s s' : responder.Server M Z R B O S X}
     {w : Option Nat} (hg : StoreGoodW MI w config s)
     (hz : zoneRows MI s' = zoneRows MI s) (hr : recordRows MI s' = recordRows MI s)
     (hf : Frame (octetsOf MI s) (octetsOf MI s') s.octets_len.val) : SameView MI s s' := by
-  obtain ⟨-, h2, h3, -⟩ := dataOf_frame MI hg hz hr hf
-  exact ⟨hz, h2, h3⟩
+  obtain ⟨-, h2, h3, h4⟩ := dataOf_frame MI hg hz hr hf
+  exact ⟨hz, h2, h3, h4⟩
 
 theorem SameView.funs {s s' : responder.Server M Z R B O S X} (hv : SameView MI s s') :
     orgOf MI s' = orgOf MI s ∧ clOf MI s' = clOf MI s ∧ cutsAt MI s' = cutsAt MI s ∧

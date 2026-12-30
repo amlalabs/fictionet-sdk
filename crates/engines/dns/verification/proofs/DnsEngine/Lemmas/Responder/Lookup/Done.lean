@@ -139,6 +139,11 @@ theorem full_opt (payload : Std.U16) (Q : responder.read.Query) (rp : responder.
 theorem full_header (payload : Std.U16) (Q : responder.read.Query) (rp : responder.write.Reply)
     (q : Dns.Question) (L : Secs) : (fullOf payload Q rp q L).header = hdrOf Q rp := rfl
 
+theorem full_aa (payload : Std.U16) (Q : responder.read.Query) (rp : responder.write.Reply) (q : Dns.Question) (L : Secs) :
+    (fullOf payload Q rp q L).header.aa = rp.aa := by
+  have header := DnsResponderError.header_of Q.id.val (flagsAT Q.flags.val rp.rcode.val rp.aa false) (by scalar_tac) (flagsAT_lt _ _ _ _)
+  exact header.aa.trans (by rw [fa_aa]; cases rp.aa <;> rfl)
+
 /-- The full reply's RCODE is the reply's. -/
 theorem full_rcode (payload : Std.U16) (Q : responder.read.Query) (rp : responder.write.Reply)
     (q : Dns.Question) (L : Secs) (h12 : Q.id.val < 2 ^ 16) (hrc : rp.rcode.val ≤ 6) :
@@ -221,6 +226,7 @@ structure ContentOk (p : Dns.Run.Responder) (m M : Dns.Message) (L : Secs) (mini
   auth : ∀ r ∈ L.ns, Dns.AuthorityRequired m M r
   glue : ∀ r ∈ L.gl, Dns.InDomainGlue m M r
   loop : Dns.CnameLoopSignalledRecommended m M
+  tells : OnlyTells p m M
 
 /-- An address of a name server is there for its NS record. -/
 theorem ContentOk.referral {p : Dns.Run.Responder} {m : Dns.Message} {payload : Std.U16} {Q : responder.read.Query} {rp : responder.write.Reply}
@@ -461,7 +467,7 @@ theorem doneServes_of_content (MI : responder.Memory M Z R B O S X) (hlaw : DnsR
   cases said with | whole wrote =>
   have writes := DnsResponderWrites.finish_writes hlaw hfin'
   refine ⟨_, _, _, hfin', DnsResponderBare.Frame.trans after.frame writes.frame, writes.length,
-    fun addresses conn => ⟨wrote.length_le, fun src dst rs rd haddr htcp => ?_⟩⟩
+    fun addresses conn => ⟨wrote.length_le, ?_⟩⟩
   have hcf : ContentOk ((respOf config addresses).withData (dataOf MI s)) m
       (fullOf self1.config.udp_payload Q rp1 q L) L (DnsResponderEchoed.isUdp on) := by rw [hcfg]; exact hcont addresses
   obtain ⟨hopq, hra, hsup⟩ := DnsResponderAnswerAll.resp_facts config addresses (dataOf MI s)
@@ -477,8 +483,12 @@ theorem doneServes_of_content (MI : responder.Memory M Z R B O S X) (hlaw : DnsR
     self1.config.udp_payload rp1 after.opt_eq hrc6 L hcf.rules hcf.send
   obtain ⟨fb, htr, had⟩ := truncation_of_chosen _ m self1.config.udp_payload Q rp1 q L hresp hcf enough chosen
   rw [hlv, ← wrote.octets] at htr
-  refine DnsResponderServed.servedOk_decoded _ (tOf on conn) src dst rs rd (wireOf query.val) _ m
-    (by rw [hopq]; exact hd) haddr htcp ⟨_, fb, sent, ⟨htr, (fun _ h => by rw [had] at h; cases h), ?_⟩⟩
+  have uncut := chosen.eq_whole
+  rw [hlv] at uncut
+  have hdw : Dns.decodeWith ((respOf config addresses).withData (dataOf MI s)).opq (wireOf query.val) = .ok m := by rw [hopq]; exact hd
+  refine ⟨fun _ read => (nomatch hdw.symm.trans read), fun m' read => ?_⟩
+  obtain rfl := Except.ok.inj (hdw.symm.trans read)
+  refine ⟨_, sent, { rules := ?_, tells := hcf.tells, cut := ⟨fb, htr⟩, uncut }, had⟩
   have hminEq : ((tOf on conn == .udp) && ((respOf config addresses).withData (dataOf MI s)).minimalAnyOnUdp) =
       (DnsResponderEchoed.isUdp on) := by cases on <;> rfl
   exact fullOk_of_content _ hra rfl query m hd Q hid hfl hop q hq1 hxfr self1.config.udp_payload rp1 L (tOf on conn)

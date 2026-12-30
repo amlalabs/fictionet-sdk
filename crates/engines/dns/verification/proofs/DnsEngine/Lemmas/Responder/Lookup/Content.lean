@@ -29,7 +29,7 @@ fields:
 * `ttls`, `noDup`, `answerSep`, `authoritySep`: the first four conjuncts of
   `Dns.ResponseRRSetRules` (RFC 2181 5.2, 5, 5.5).
 * `aa`, `rrsets`, `addrs`, `zones`, `extraNotGlue`, `extraSep`, `auth`,
-  `glue`: the `ContentOk` fields of those names. -/
+  `glue`, `loop`, `tells`: the `ContentOk` fields of those names. -/
 structure DoneGroups (MI : responder.Memory M Z R B O S X) : Prop where
   rcode : ∀ {config s on query ask m q Q asked t len1 s1 self1 rp1 L},
     DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L → rp1.rcode.val ≤ 6
@@ -85,6 +85,9 @@ structure DoneGroups (MI : responder.Memory M Z R B O S X) : Prop where
   loop : ∀ {config s on query ask m q Q asked t len1 s1 self1 rp1 L},
     DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L →
       Dns.CnameLoopSignalledRecommended m (fullOf config.udp_payload Q rp1 q L)
+  tells : ∀ {config s on query ask m q Q asked t len1 s1 self1 rp1 L},
+    DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L → ∀ addresses,
+      OnlyTells ((respOf config addresses).withData (dataOf MI s)) m (fullOf config.udp_payload Q rp1 q L)
 
 /-- `DoneContent` from its groups: the sender rules from `AllFrom` and the
 RCODE bound (`DnsResponderLookupSend.senderRules_built`), no SOA in the
@@ -111,7 +114,8 @@ theorem doneContent_of_groups (MI : responder.Memory M Z R B O S X) (G : DoneGro
     extraSep := G.extraSep hc,
     auth := G.auth hc,
     glue := G.glue hc,
-    loop := G.loop hc }⟩
+    loop := G.loop hc,
+    tells := G.tells hc addresses }⟩
   · exact DnsResponderLookupSend.senderRules_built MI hc.good query h12 Q hc.id_eq hc.flags_eq config.udp_payload rp1 hrc q L hc.all_from
   · exact DnsResponderLookupSend.noSoaAdditional_built config.udp_payload Q rp1 q L hc.all_from
 

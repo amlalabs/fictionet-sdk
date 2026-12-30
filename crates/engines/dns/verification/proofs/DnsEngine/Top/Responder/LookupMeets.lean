@@ -4,6 +4,7 @@ import DnsEngine.Lemmas.Responder.MessageFields
 import DnsEngine.Step.Responder.Lookup.AbsentDone
 import DnsEngine.Step.Responder.Lookup.AnswerNoDup
 import DnsEngine.Step.Responder.Lookup.AuthWalk
+import DnsEngine.Step.Responder.Lookup.Tells
 import DnsEngine.Record.Responder.Owned
 
 /-! # The DNS responder meets the RFCs
@@ -155,6 +156,7 @@ theorem doneGroups (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
   auth := DnsResponderLookupAuthWalk.done_auth MI hlaw
   glue := fun hc => done_glue_of_auth MI hlaw hc (DnsResponderLookupAuthWalk.done_auth MI hlaw hc)
   loop := done_loopSignalled MI hlaw
+  tells := DnsResponderLookupTells.done_tells MI hlaw
 
 /-- Every complete answer of the zone lookup says what it must. -/
 theorem doneContent (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI) : DoneContent MI :=

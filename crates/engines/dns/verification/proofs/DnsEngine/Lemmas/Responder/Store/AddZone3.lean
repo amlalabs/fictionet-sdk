@@ -1,9 +1,10 @@
-import DnsEngine.Lemmas.Responder.Store.NewZoneCuts
+import DnsEngine.Lemmas.Responder.Store.NewZoneHeld
 import DnsEngine.Lemmas.Responder.Store.AddZone1
 import DnsEngine.Effect.Responder.Store.AddZone
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun
+open DnsEffect.Responder.Store (soaOctets dataOctets)
 
 namespace DnsResponderStore
 
@@ -45,15 +46,37 @@ structure OnlyZone (s : responder.Server M Z R B O S X) (on : Dns.Name) (cls : U
   cls : clOf MI s 0 = fin16 cls
   rrs : ∀ r ∈ zoneRRs MI s 0, r.type.val = Dns.RRType.soa ∨ r.type.val = Dns.RRType.ns ∧ r.name = on
 
-/-- What `add_zone` leaves besides the invariant, when it adds a zone at `on` of the CLASS `cls` to `s`. -/
-structure ZoneAdded (s s' : responder.Server M Z R B O S X) (on : Dns.Name) (cls : U16) : Prop where
+/-- What `add_zone` leaves besides the invariant, when it adds to `s` a zone at `on` of the CLASS `cls`, with `soa` and the NS record `ns`. -/
+structure ZoneAdded (s s' : responder.Server M Z R B O S X) (on : Dns.Name) (cls : U16) (soaTtl : U32) (soa : records.Soa) (ns : records.Record) :
+    Prop where
   sections : s'.arenas.sections = s.arenas.sections
   blocked_len : s'.blocked_len = s.blocked_len
-  first : s.zones_len.val = 0 → OnlyZone MI s' on cls
+  one : (zoneRows MI s').length = (zoneRows MI s).length + 1
+  old : ∀ k < (zoneRows MI s).length, orgOf MI s' k = orgOf MI s k ∧ clOf MI s' k = clOf MI s k
+  origin : orgOf MI s' (zoneRows MI s).length = on
+  rclass : clOf MI s' (zoneRows MI s).length = fin16 cls
+  held : ∃ x y between, RecordRR (fin16 cls) on responder.store.SOA soaTtl (wireOf (soaOctets soa)) x ∧ Took x (dataOf MI s).held between ∧
+    RecordRR (fin16 cls) on responder.store.NS ns.ttl_s (wireOf (dataOctets ns.data)) y ∧ Took y between (dataOf MI s').held
+
+variable {MI} in
+theorem ZoneAdded.only {config : responder.Config} {s s' : responder.Server M Z R B O S X} (good : StoreGood MI config s) {on : Dns.Name} {cls : U16}
+    {soaTtl : U32} {soa : records.Soa} {ns : records.Record} (added : ZoneAdded MI s s' on cls soaTtl soa ns) (none : s.zones_len.val = 0) :
+    OnlyZone MI s' on cls := by
+  have noZone := (zoneRows_length MI (good.toW MI .none)).trans none
+  refine ⟨by rw [added.one, noZone], noZone ▸ added.origin, noZone ▸ added.rclass, fun r mem => ?_⟩
+  obtain ⟨x, y, between, isSoa, tookSoa, isNs, tookNs⟩ := added.held
+  rcases tookNs.new r (mem_held MI mem) with old | rfl
+  · rcases tookSoa.new r old with old | rfl
+    · obtain ⟨row, mem, -⟩ := (held_row MI).mp old
+      obtain ⟨j, inUse, -⟩ := List.getElem_of_mem mem
+      have := (zone_of_row MI (good.toW MI .none) inUse).1
+      omega
+    · exact .inl (by rw [isSoa.type, fin16_val, SOA_val]; rfl)
+  · exact .inr ⟨by rw [isNs.type, fin16_val, NS_val]; rfl, isNs.owner⟩
 
 /-- `add_zone` past its checks: the zone and SOA rows refused leave the
-invariant; written, `mirror_cut`, `move_below` and `add_record` of `ns` keep it,
-and so does what `add_zone` puts back when `add_record` refuses. -/
+invariant and the data; written, `mirror_cut`, `move_below` and `add_record` of `ns` keep it,
+and what `add_zone` puts back when `add_record` refuses keeps the data too. -/
 theorem add_zone_after (hlaw : DnsResponderArena.MemoryLawful MI)
     {config : responder.Config} {s : responder.Server M Z R B O S X} (hg : StoreGood MI config s)
     (origin : Slice U8) (cls : U16) (soa_ttl : U32) (soa : records.Soa) (ns : records.Record)
@@ -63,14 +86,14 @@ theorem add_zone_after (hlaw : DnsResponderArena.MemoryLawful MI)
     (room : DnsEffect.Responder.Store.AddZone.Room MI s origin cls outer false) :
     (∀ why (s1 : responder.Server M Z R B O S X),
       responder.store.Server.zone_rows MI s s.zones_len origin cls soa_ttl soa = ok (.Err why, s1) →
-      StoreGood MI config { s1 with octets_len := s.octets_len }) ∧
+      StoreGood MI config { s1 with octets_len := s.octets_len } ∧ dataOf MI { s1 with octets_len := s.octets_len } = dataOf MI s) ∧
     (∀ (s2 : responder.Server M Z R B O S X) r1 (s3 : responder.Server M Z R B O S X),
       DnsEffect.Responder.Store.AddZone.Made MI s origin cls soa_ttl soa outer s2 →
       responder.store.Server.add_record MI s2 s.zones_len ns = ok (r1, s3) →
-      (∀ u, r1 = .Ok u → StoreGood MI config s3 ∧ ZoneAdded MI s s3 on cls) ∧
+      (∀ u, r1 = .Ok u → StoreGood MI config s3 ∧ ZoneAdded MI s s3 on cls soa_ttl soa ns) ∧
       (∀ why, r1 = .Err why → ∀ s4, DnsEffect.Responder.Store.AddZone.GaveBack MI origin s.zones_len outer
         { s3 with zones_len := s.zones_len, records_len := s.records_len, octets_len := s.octets_len } s4 →
-        StoreGood MI config s4)) := by
+        StoreGood MI config s4 ∧ dataOf MI s4 = dataOf MI s)) := by
   have hgw := hg.toW MI none
   have hmark := hg.sizes.octets
   match placed with
@@ -128,17 +151,17 @@ theorem add_zone_after (hlaw : DnsResponderArena.MemoryLawful MI)
   refine ⟨fun why s1 hzr => ?_, fun s2 r1 s3 made har => ?_⟩
   · obtain ⟨hzerr, -⟩ := zone_rows_spec MI hlaw hgw s.zones_len origin cls soa_ttl soa _ hzroom
       hrroom on hv hx hzr
-    exact StoreGood.ofCuts MI (good_of_kept MI hgw (hzerr why rfl)) (fun _ _ h => by cases h)
-      (Cuts.of_kept MI hgw (hzerr why rfl) (Cuts.of_good MI hg))
+    exact ⟨StoreGood.ofCuts MI (good_of_kept MI hgw (hzerr why rfl)) (fun _ _ h => by cases h)
+      (Cuts.of_kept MI hgw (hzerr why rfl) (Cuts.of_good MI hg)), (SameView.of_kept MI hgw (hzerr why rfl)).data⟩
   match made with
   | .mk (u := u2) (s1 := s1) (s2 := sm) (z1 := i4) (n1 := i5) (rows := hzr) (zones := hi4) (records := hi5)
       (mirror := hm) (took := took) =>
   obtain ⟨-, hzok⟩ := zone_rows_spec MI hlaw hgw s.zones_len origin cls soa_ttl soa _ hzroom
     hrroom on hv hx hzr
-  obtain ⟨soa, dat, -, hout⟩ := hzok (by cases u2; rfl)
+  obtain ⟨rdata, dat, isSoa, hout⟩ := hzok (by cases u2; rfl)
   have hi4v : i4.val = s.zones_len.val + 1 := by have := add_val hi4; simpa using this
   have hi5v : i5.val = s.records_len.val + 1 := by have := add_val hi5; simpa using this
-  have hg1 := new_zone_good MI hg origin cls soa_ttl soa on hv hx hcls httl hblk0 hP hzroom hrroom dat
+  have hg1 := new_zone_good MI hg origin cls soa_ttl rdata on hv hx hcls httl hblk0 hP hzroom hrroom dat
     hout i4 i5 hi4v hi5v
   set s1' : responder.Server M Z R B O S X := { s1 with zones_len := i4, records_len := i5 } with hs1'
   -- the rows of `s1'`: those of `s`, then the new zone and its SOA row
@@ -152,7 +175,7 @@ theorem add_zone_after (hlaw : DnsResponderArena.MemoryLawful MI)
     { responder.RecordRow.EMPTY with
       zone := s.zones_len, owner := s.octets_len, owner_len := Slice.len origin,
       kind := responder.store.SOA, «class» := cls, ttl := soa_ttl, data := dat,
-      data_len := Slice.len soa } with hsrow
+      data_len := Slice.len rdata } with hsrow
   have hzrows1 : DnsResponderRun.zoneRows MI s1' = DnsResponderRun.zoneRows MI s ++ [zrow] := by
     show (listOf _ s1.arenas.zones).take i4.val = _
     rw [hout.zones, hi4v, take_set_succ _ _ _ hzroom]; rfl
@@ -273,40 +296,33 @@ theorem add_zone_after (hlaw : DnsResponderArena.MemoryLawful MI)
   have hon2 : NameAt (octetsOf MI s2) s2.octets_len.val s.octets_len.val (Slice.len origin).val on := by
     rw [hoct2, hoctl2]; exact honA
   have hon3 := nameAt_frame hon2 hout3.grows.octets hout3.grows.mark
+  have eF : Frame (octetsOf MI s) (octetsOf MI s3) s.octets_len.val :=
+    frame_trans hout.octets (hoct2 ▸ hoctl2 ▸ hout3.grows.octets) (by rw [hout.octets_len]; omega)
   refine ⟨fun u3 hu3 => ?_, fun why hwhy => ?_⟩
   · subst hu3
     have took3 := hout3.added (by cases u3; rfl)
-    refine ⟨StoreGood.ofCuts MI hg3 (fun p hp hw => ?_) (hcut3 hc2), {
-      sections := by rw [hout3.grows.sections, hs2]; exact hout.sections
-      blocked_len := by rw [hout3.grows.blocked_len, hs2]; exact hout.blocked_len
-      first := fun none => ?_ }⟩
+    refine ⟨StoreGood.ofCuts MI hg3 (fun p hp hw => ?_) (hcut3 hc2), ?_⟩
     swap
-    · -- no zone was there, so nothing is copied or moved
-      have noRow : recordRows MI s = [] := List.eq_nil_iff_length_eq_zero.mpr <| by
-        by_contra some
-        have := (zone_of_row MI hgw (Nat.pos_of_ne_zero some)).1
-        omega
-      have noCut : cutsTo MI s cls outer on s.records_len.val = [] := by rw [← hrl0, noRow]; rfl
-      cases outer with
-      | some p => exact absurd (hP.around p.val rfl).lt (by omega)
-      | none =>
-      obtain rfl : sm = s2 := took
-      have rows3 : zoneRows MI s3 = [zrow] := by
-        rw [show zoneRows MI s3 = zoneRows MI sm by simp only [DnsResponderRun.zoneRows, hout3.grows.zones, hout3.grows.zones_len],
-          hnzm.zones, List.eq_nil_iff_length_eq_zero.mpr (hzl0.trans none), List.nil_append]
-      have rrs2 : zoneRRs MI sm s.zones_len.val = zoneRRs MI s1' s.zones_len.val := by
-        simp only [zoneRRs, hrowsm, hrows1, noCut, hOm]; rfl
-      refine { one := by rw [rows3]; rfl, origin := orgOf_nameAt MI s3 (by rw [rows3]; simp) (by simp only [rows3]; exact hon3),
-               cls := by rw [clOf_eq MI s3 (by rw [rows3]; simp)]; simp [rows3, hzrow], rrs := fun r hr => ?_ }
-      rw [← none] at hr
-      have soa := rrs2 ▸ hsoa1
-      cases took3 with
-      | held _ _ _ rows => exact .inl (soa r (rows ▸ hr))
-      | added record _ rows =>
-        rcases List.mem_append.mp (rows ▸ hr) with old | new
-        · exact .inl (soa r old)
-        · obtain rfl := List.mem_singleton.mp new
-          exact .inr ⟨by rw [record.type, fin16_val, NS_val]; rfl, record.owner⟩
+    · have rows3 : zoneRows MI s3 = zoneRows MI s ++ [zrow] := by
+        rw [← hnzm.zones, hsm]; simp only [DnsResponderRun.zoneRows, hzs3, hzl3]; rfl
+      have hlast : (zoneRows MI s).length < (zoneRows MI s3).length := by rw [rows3]; simp
+      obtain ⟨x, hx1⟩ := hgm.rows srow (by rw [hrowsm]; simp)
+      obtain ⟨type, rclass, ttlRaw⟩ := rrOf_fields hx1.rr
+      have fits := rowOk_fits hx1 hgm.sizes.octets
+      have flat := hout.soa_at
+      rw [← hOm, show rdata.length = srow.data_len.val by simp [hsrow, Slice.length]] at flat
+      obtain ⟨y, isNs, tookNs⟩ := hout3.took (by cases u3; rfl)
+      have cls2 : clOf MI s2 s.zones_len.val = fin16 cls := by rw [← hnzm.cls, hs2, hsm]; rfl
+      exact {
+        sections := by rw [hout3.grows.sections, hs2]; exact hout.sections
+        blocked_len := by rw [hout3.grows.blocked_len, hs2]; exact hout.blocked_len
+        one := by rw [rows3]; simp
+        old := org_extend MI hgw [zrow] rows3 eF
+        origin := orgOf_nameAt MI s3 hlast (by simpa [rows3, hzrow] using hon3)
+        rclass := by rw [clOf_eq MI s3 hlast]; simp [rows3, hzrow]
+        held := ⟨x, y, _, {
+          owner := hnzm.soa_name x hx1.rr, type, rclass, ttlRaw, fits
+          flat := by rw [← isSoa, ← flat]; exact hx1.flat }, hmv.held ▸ hnzm.took MI hg hx1.rr, cls2 ▸ isNs, tookNs⟩ }
     rw [Option.some.injEq] at hw
     subst hw
     obtain ⟨y, hy, hyt, hye⟩ := took3.holds
@@ -346,10 +362,6 @@ theorem add_zone_after (hlaw : DnsResponderArena.MemoryLawful MI)
       have := congrArg (List.take s.records_len.val) hmv.rows
       rw [hrowsm, List.map_append, List.take_left' (by rw [List.length_map]; exact hrl0)] at this
       rw [hk3.records, ← this, recordRows, List.take_take, Nat.min_eq_left hle]
-    have eF : Frame (octetsOf MI s) (octetsOf MI s3) s.octets_len.val := by
-      have h13 := hk3.octets
-      rw [hoct2, hoctl2] at h13
-      exact frame_trans hout.octets h13 (by rw [hout.octets_len]; omega)
     have hread : ∀ {r}, r ∈ recordRows MI s → ∃ y, rrOf (octetsOf MI sm) r = some y ∧ rrOf (octetsOf MI s3) r = some y ∧
         NameAt (octetsOf MI s3) s.octets_len.val r.owner.val r.owner_len.val y.name := fun hr =>
       have ⟨y, hy⟩ := hgw.rows _ hr
@@ -376,9 +388,10 @@ theorem add_zone_after (hlaw : DnsResponderArena.MemoryLawful MI)
       rw [h] at this
       omega
     have eF4 : Frame (octetsOf MI s) (octetsOf MI s4) s.octets_len.val := by rw [hs4]; exact eF
-    refine StoreGood.ofCuts MI (good_of_view MI hgw ?_ eZ eR ?_ (by rw [hs4]) (by rw [hs4]) ?_ (by rw [hs4]) ?_
+    have view := SameView.of_frame MI hgw eZ eR eF4
+    refine ⟨StoreGood.ofCuts MI (good_of_view MI hgw ?_ eZ eR ?_ (by rw [hs4]) (by rw [hs4]) ?_ (by rw [hs4]) ?_
       (hback.cap.trans hcap3) ?_ eF4 ?_ ?_ ?_) (fun _ _ h => by cases h)
-      (Cuts.of_view MI (SameView.of_frame MI hgw eZ eR eF4) (Cuts.of_good MI hg))
+      (Cuts.of_view MI view (Cuts.of_good MI hg)), view.data⟩
     all_goals rw [hs4]
     · show s3.config = s.config
       rw [hk3.config, hs2]; exact hout.config
@@ -405,37 +418,31 @@ theorem add_zone_after (hlaw : DnsResponderArena.MemoryLawful MI)
     · show s3.arenas.sections = s.arenas.sections
       rw [hk3.sections, hs2]; exact hout.sections
 
-/-- `add_zone` accepting: the zone added is the next one. -/
-theorem add_zone_added (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config : responder.Config} {s s' : responder.Server M Z R B O S X} (hg : StoreGood MI config s)
-    (zone : responder.store.Zone) {on : Dns.Name} (named : IsName zone.origin on) {z : Usize}
-    (h : responder.store.Server.add_zone MI s zone = ok (.Ok z, s')) :
-    z = s.zones_len ∧ ZoneAdded MI s s' on zone.class := by
-  match (DnsEffect.Responder.Store.add_zone_effect MI s zone _ s').mp h with
-  | .added (placed := placed) (room := room) (made := made) (add := add) .. =>
-    exact ⟨rfl, (((add_zone_after MI hlaw hg _ _ _ _ (DnsEffect.Responder.Store.AddZone.ns zone) ⟨_, rfl⟩ named named.2 _
-      placed room).2 _ _ _ made add).1 _ rfl).2⟩
+/-- What a call of `add_zone` leaves: the invariant, the data too when it refuses, and the zone after the others when it accepts. -/
+structure AddZoneOut (config : responder.Config) (s s' : responder.Server M Z R B O S X) (zone : responder.store.Zone) (on : Dns.Name)
+    (result : core.result.Result Usize responder.Refusal) : Prop where
+  good : StoreGood MI config s'
+  refused : ∀ why, result = .Err why → dataOf MI s' = dataOf MI s
+  added : ∀ z, result = .Ok z →
+    z = s.zones_len ∧ ZoneAdded MI s s' on zone.class zone.soa_ttl_s zone.soa (DnsEffect.Responder.Store.AddZone.ns zone)
 
-/-- `add_zone` keeps the invariant. -/
-theorem add_zone_good (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config : responder.Config} {s s' : responder.Server M Z R B O S X} (hg : StoreGood MI config s)
-    (zone : responder.store.Zone) (named : NameOk zone.origin)
-    (res : core.result.Result Usize responder.Refusal)
-    (h : responder.store.Server.add_zone MI s zone = ok (res, s')) :
-    StoreGood MI config s' := by
-  obtain ⟨on, named⟩ := named
+theorem add_zone_out (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config} {s s' : responder.Server M Z R B O S X}
+    (hg : StoreGood MI config s) {zone : responder.store.Zone} {on : Dns.Name} (named : IsName zone.origin on)
+    {result : core.result.Result Usize responder.Refusal} (h : responder.store.Server.add_zone MI s zone = ok (result, s')) :
+    AddZoneOut MI config s s' zone on result := by
   have after := fun outer => add_zone_after MI hlaw hg (DnsEffect.Names.nameBytes zone.origin) zone.class
     zone.soa_ttl_s zone.soa (DnsEffect.Responder.Store.AddZone.ns zone) ⟨_, rfl⟩ named named.2 outer
-  match (DnsEffect.Responder.Store.add_zone_effect MI s zone res s').mp h with
-  | .data .. => exact hg
-  | .blocked .. => exact hg
-  | .misplaced .. => exact hg
-  | .noRoom .. => exact hg
-  | .rowsFail (placed := placed) (room := room) (rows := rows) .. => exact (after _ placed room).1 _ _ rows
+  match (DnsEffect.Responder.Store.add_zone_effect MI s zone result s').mp h with
+  | .data .. | .blocked .. | .misplaced .. | .noRoom .. => exact ⟨hg, fun _ _ => rfl, nofun⟩
+  | .rowsFail (placed := placed) (room := room) (rows := rows) .. =>
+    have ⟨good, same⟩ := (after _ placed room).1 _ _ rows
+    exact ⟨good, fun _ _ => same, nofun⟩
   | .nsFails (placed := placed) (room := room) (made := made) (add := add) (back := back) =>
-    exact ((after _ placed room).2 _ _ _ made add).2 _ rfl _ back
+    have ⟨good, same⟩ := ((after _ placed room).2 _ _ _ made add).2 _ rfl _ back
+    exact ⟨good, fun _ _ => same, nofun⟩
   | .added (placed := placed) (room := room) (made := made) (add := add) .. =>
-    exact (((after _ placed room).2 _ _ _ made add).1 _ rfl).1
+    have ⟨good, added⟩ := ((after _ placed room).2 _ _ _ made add).1 _ rfl
+    exact ⟨good, nofun, by rintro _ ⟨⟩; exact ⟨rfl, added⟩⟩
 
 end AddZone
 

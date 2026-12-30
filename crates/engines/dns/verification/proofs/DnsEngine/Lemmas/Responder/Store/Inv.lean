@@ -40,7 +40,7 @@ import DnsEngine.Lemmas.Responder.Store.SpecFields
   NS and DS RRs at it (`DnsResponderStoreShare.OwnedV`, the store's policy
   the two fields above are kept by).
 
-`built_good`, `add_zone_good`, `add_record_good` and `block_good` prove that
+`built_good`, `add_zone_out`, `add_record_good` and `block_good` prove that
 `build_in` establishes it and every store call keeps it (`store_good` is
 `AnswerContracts.store`), with `encodableSound` for `Server::encodable`. `add_zone` runs `add_record`
 on a zone that has its SOA RR but not yet its apex NS RRs; `StoreGoodW` is the

@@ -26,7 +26,7 @@ theorem called_good {MI : responder.Memory M Z R B O S X}
   | .tcp .. => exact absurd rfl (ht _ _ _ _ _)
   | .addZone zone =>
     cases a <;> simp only [Called] at hc
-    exact add_zone_good MI hlaw hg zone hf _ hc
+    exact have ⟨_, named⟩ := hf; (add_zone_out MI hlaw hg named hc).good
   | .addRecord zone rec =>
     cases a <;> simp only [Called] at hc
     exact add_record_good MI hlaw hg zone rec hf _ hc

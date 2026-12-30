@@ -21,7 +21,7 @@ theorem reached_good (hlaw : DnsResponderArena.MemoryLawful MI) {s : responder.S
   have short {config} {s : responder.Server M Z R B O S X} := DnsResponderLookup.storeGood_rowsShort MI hlaw (config := config) (s := s)
   induction reached with
   | made made => obtain ⟨_, _, _, run, -⟩ := made; exact ⟨_, built_good MI _ _ _ run⟩
-  | zone _ origin call before => exact before.imp fun _ good => add_zone_good MI hlaw good _ origin _ call
+  | zone _ origin call before => exact before.imp fun _ good => (add_zone_out MI hlaw good origin.choose_spec call).good
   | record _ owner call before => exact before.imp fun _ good => add_record_good MI hlaw good _ _ owner _ call
   | blocked _ isName call before => exact before.imp fun _ good => block_good MI hlaw good _ isName _ call
   | answered _ call before => exact before.imp fun _ good => (DnsResponderWrites.answer_writes hlaw (short good) call).frame.good good

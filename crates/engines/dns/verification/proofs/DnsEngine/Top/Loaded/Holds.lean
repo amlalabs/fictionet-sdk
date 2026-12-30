@@ -56,17 +56,18 @@ theorem Holds.frame (held : Holds MI most zone handle given s) (frame : Frame MI
     room := by rw [listOf_ok _ _ _ view']; exact same.trans room }
 
 /-- A new server and its first zone. -/
-theorem Holds.of_zone (hlaw : DnsResponderArena.MemoryLawful MI) (made : (engine MI).New most s) (named : NameOk zone.origin)
-    (added : responder.store.Server.add_zone MI s zone = ok (.Ok handle, s')) : Holds MI most zone handle [] s' := by
-  obtain ⟨A, builder, arenas, run, most_eq⟩ := made
+theorem Holds.of_zone (hlaw : DnsResponderArena.MemoryLawful MI) {udp : Nat} (made : (engine MI).New most udp s)
+    (named : NameOk zone.origin) (added : responder.store.Server.add_zone MI s zone = ok (.Ok handle, s')) : Holds MI most zone handle [] s' := by
+  obtain ⟨A, builder, arenas, run, most_eq, -⟩ := made
   have good := built_good MI builder arenas s run
   obtain ⟨_, laid, _, _, viewSections, _, _, sectionsLength, fields⟩ := DnsEffect.Responder.built MI builder arenas s run
   obtain ⟨on, named⟩ := named
-  obtain ⟨rfl, zoneAdded⟩ := add_zone_added MI hlaw good zone named added
-  have alone := zoneAdded.first (by rw [fields.zones_len]; rfl)
+  have out := add_zone_out MI hlaw good named added
+  obtain ⟨rfl, zoneAdded⟩ := out.added _ rfl
+  have alone := zoneAdded.only good (by rw [fields.zones_len]; rfl)
   have on_eq := nameOf_eq named
   exact {
-    good := ⟨_, add_zone_good MI hlaw good zone ⟨on, named⟩ _ added⟩
+    good := ⟨_, out.good⟩
     handle_eq := by rw [fields.zones_len]; rfl
     one := alone.one
     origin := alone.origin.trans on_eq.symm
