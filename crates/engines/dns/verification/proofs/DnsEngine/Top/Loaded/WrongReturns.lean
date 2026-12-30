@@ -24,6 +24,7 @@ def server (answering serving : Slice U8 → Result Unit) : Calls Unit where
   answer _ _ query out _ := do
     answering query
     ok (.Dropped, (), out)
+  answerTruncated _ _ out _ := ok (.Dropped, (), out)
   serve _ stream out buffer _ := do
     serving stream
     ok ({ consumed := 0#usize, written := 0#usize, stop := .Incomplete }, (), out, buffer)

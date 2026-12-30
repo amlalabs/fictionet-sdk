@@ -28,6 +28,7 @@ def server (zone block : Result Unit) (record : records.Record → Result Unit) 
     block
     ok (.Err .Blocked, ())
   answer _ _ _ out _ := ok (.Dropped, (), out)
+  answerTruncated _ _ out _ := ok (.Dropped, (), out)
   serve _ _ out buffer _ := ok ({ consumed := 0#usize, written := 0#usize, stop := .Incomplete }, (), out, buffer)
 
 theorem refusing_returns : ReturnsFromEveryLoad (server (ok ()) (ok ()) fun _ => ok ()) where

@@ -25,6 +25,7 @@ theorem reached_good (hlaw : DnsResponderArena.MemoryLawful MI) {s : responder.S
   | record _ owner call before => exact before.imp fun _ good => add_record_good MI hlaw good _ _ owner _ call
   | blocked _ isName call before => exact before.imp fun _ good => block_good MI hlaw good _ isName _ call
   | answered _ call before => exact before.imp fun _ good => (DnsResponderWrites.answer_writes hlaw (short good) call).frame.good good
+  | truncated _ call before => exact before.imp fun _ good => (DnsResponderWrites.answer_writes hlaw (short good) call).frame.good good
   | served _ call before => exact before.imp fun _ good => (DnsResponderWrites.serve_frame hlaw (short good) call).good good
 
 /-- The server that runs returns from every query, whatever its octets are and whatever a program did with the server before. -/

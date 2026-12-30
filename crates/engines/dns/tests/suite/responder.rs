@@ -757,9 +757,9 @@ fn the_longest_server_failure_fits() {
 }
 
 /// A truncated reply is the header, the question and an OPT record with no
-/// options, so it is no longer than its query. TC is set when something was
-/// left out, an extended error included (RFC 8914 section 3), and only then
-/// (RFC 2181 section 9).
+/// options, so it is no longer than a query that can be read whole. TC is set
+/// when something was left out, an extended error included (RFC 8914 section 3),
+/// and only then (RFC 2181 section 9).
 #[test]
 fn a_truncated_reply_is_no_longer_than_its_query() {
     let mut s = server();

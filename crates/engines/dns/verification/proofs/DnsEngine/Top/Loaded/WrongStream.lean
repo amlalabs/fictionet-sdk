@@ -29,6 +29,7 @@ def server (consumed : Usize) (stop : responder.stream.Stop) (written : Dns.Byte
   addRecord _ _ _ := ok (.Ok (), ())
   block _ _ := ok (.Ok (), ())
   answer _ _ _ out _ := ok (.Dropped, (), out)
+  answerTruncated _ _ out _ := ok (.Dropped, (), out)
   serve _ _ _ buffer _ := ok ({ consumed, written := (octets written).len, stop }, (), octets written, buffer)
 
 def query : Dns.Bytes := Dns.Encode.message question

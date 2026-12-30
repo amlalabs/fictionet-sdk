@@ -30,6 +30,7 @@ def server (kept : records.Record → records.Record) (told : records.Record →
   answer s _ _ out _ := ok (match s.bind told with
     | some reply => (.Reply (octets (Dns.Encode.message reply)).len, s, octets (Dns.Encode.message reply))
     | none => (.Dropped, s, out))
+  answerTruncated s _ out _ := ok (.Dropped, s, out)
   serve s _ out buffer _ := ok ({ consumed := 0#usize, written := 0#usize, stop := .Incomplete }, s, out, buffer)
 
 /-- The reply that has the record for its answer. -/
