@@ -3,7 +3,7 @@ statement 1663343798
 spec DhcpBehavior Dhcp.BackoffShould 138387402264052435
 
 theorem DhcpEngineRfc.client_command_inform_rfc
-statement 2749745114
+statement 3353448
 spec DhcpProtoSpec Dhcp.Bytes 12941251537485941222
 spec DhcpProtoSpec Dhcp.ClientDestOk 5470973422082654260
 spec DhcpBehavior Dhcp.ClientEvent 6505375889028189730
@@ -331,7 +331,7 @@ spec DhcpProtoSpec Dhcp.Req.mustHold._sparseCasesOn_1 12338526510315420358
 spec DhcpProtoSpec Dhcp.Req.mustHold.match_1 1290841300674846681
 
 theorem DhcpEngineRfc.client_command_release_rfc
-statement 811377428
+statement 1090527004
 spec DhcpProtoSpec Dhcp.Bytes 12941251537485941222
 spec DhcpProtoSpec Dhcp.ClientDestOk 5470973422082654260
 spec DhcpBehavior Dhcp.ClientEvent 6505375889028189730
@@ -1910,17 +1910,21 @@ spec DhcpProtoSpec Dhcp.Overload.usesFile.match_1 16625801889371394211
 spec DhcpProtoSpec Dhcp.Overload.usesSname.match_1 6994268721592401799
 
 theorem DhcpEngineRfc.client_meets_rfc_rfc
-statement 1683959541
+statement 2274640088
 spec DhcpProtoSpec Dhcp.Area 6401561821210811508
 spec DhcpProtoSpec Dhcp.AreaScan 18162624097804321529
 spec DhcpBehavior Dhcp.Backoff 7460476991838215034
 spec DhcpBehavior Dhcp.BackoffMust 568051331544229353
 spec DhcpProtoSpec Dhcp.Bytes 12941251537485941222
+spec DhcpBehavior.Ports Dhcp.ClientAction 2722356488214695525
+spec DhcpBehavior.Ports Dhcp.ClientCut 11848097225161835092
 spec DhcpBehavior Dhcp.ClientDeadlineMust 9503265998746912093
 spec DhcpProtoSpec Dhcp.ClientDestOk 5470973422082654260
 spec DhcpBehavior Dhcp.ClientEvent 6505375889028189730
 spec DhcpBehavior Dhcp.ClientExpiryMust 9619201230255469441
+spec DhcpBehavior.Ports Dhcp.ClientObservation 14223629981006988459
 spec DhcpBehavior Dhcp.ClientPhase 3928500100486479281
+spec DhcpBehavior.Ports Dhcp.ClientPort 10429881598611142223
 spec DhcpBehavior Dhcp.ClientRandomMust 5197683045709422501
 spec DhcpBehavior Dhcp.ClientRetryDeadlineMust 15991457612054014321
 spec DhcpBehavior Dhcp.ClientRunOk 7919615976086228752
@@ -2021,6 +2025,21 @@ spec DhcpProtoSpec Dhcp.Area.sname 17899891396789599302
 spec DhcpProtoSpec Dhcp.AreaScan.devs 1726841259012605983
 spec DhcpProtoSpec Dhcp.AreaScan.insts 12278474332173776742
 spec DhcpProtoSpec Dhcp.AreaScan.mk 15064676028908536423
+spec DhcpBehavior.Ports Dhcp.ClientAction.Command 6760053562375956618
+spec DhcpBehavior.Ports Dhcp.ClientAction.Drain 2167634228136395622
+spec DhcpBehavior.Ports Dhcp.ClientAction.Probe 3789512861982178325
+spec DhcpBehavior.Ports Dhcp.ClientAction.Receive 5180476404588851670
+spec DhcpBehavior.Ports Dhcp.ClientAction.Tick 2726510154509061388
+spec DhcpBehavior.Ports Dhcp.ClientAction.casesOn 11920055724419031704
+spec DhcpBehavior.Ports Dhcp.ClientAction.rec 14172629798371326223
+spec DhcpBehavior.Ports Dhcp.ClientCut.command 4511474172508590501
+spec DhcpBehavior.Ports Dhcp.ClientCut.give 2554001625109365289
+spec DhcpBehavior.Ports Dhcp.ClientCut.probe 16886420279216953520
+spec DhcpBehavior.Ports Dhcp.ClientCut.receive 12893958186151130708
+spec DhcpBehavior.Ports Dhcp.ClientCut.refused 1384847870887762380
+spec DhcpBehavior.Ports Dhcp.ClientCut.returned 17521274379650830189
+spec DhcpBehavior.Ports Dhcp.ClientCut.step 3029556393341166012
+spec DhcpBehavior.Ports Dhcp.ClientCut.timed 7059292753145146004
 spec DhcpProtoSpec Dhcp.ClientDestOk.match_1 9532354370874876024
 spec DhcpBehavior Dhcp.ClientEvent.begin 13934907148669561529
 spec DhcpBehavior Dhcp.ClientEvent.boot 13934907148669561529
@@ -2040,6 +2059,11 @@ spec DhcpBehavior Dhcp.ClientEvent.startInform 11959054905920172602
 spec DhcpBehavior Dhcp.ClientEvent.time 5040194130176652122
 spec DhcpBehavior Dhcp.ClientEvent.timeT1 5482088032340487264
 spec DhcpBehavior Dhcp.ClientEvent.timeT2 5482088032340487264
+spec DhcpBehavior.Ports Dhcp.ClientObservation.Blocked 17638745648824391037
+spec DhcpBehavior.Ports Dhcp.ClientObservation.Busy 4385518611353607698
+spec DhcpBehavior.Ports Dhcp.ClientObservation.Consumed 4385518611353607698
+spec DhcpBehavior.Ports Dhcp.ClientObservation.Output 901968571526966509
+spec DhcpBehavior.Ports Dhcp.ClientObservation.Refused 4385518611353607698
 spec DhcpBehavior Dhcp.ClientPhase.bound 9949660070285614381
 spec DhcpBehavior Dhcp.ClientPhase.casesOn 9899862368309385455
 spec DhcpBehavior Dhcp.ClientPhase.ctorIdx 1515133946419146621
@@ -2053,6 +2077,14 @@ spec DhcpBehavior Dhcp.ClientPhase.rec 10831466048392496292
 spec DhcpBehavior Dhcp.ClientPhase.renewing 9949660070285614381
 spec DhcpBehavior Dhcp.ClientPhase.requesting 9949660070285614381
 spec DhcpBehavior Dhcp.ClientPhase.selecting 9949660070285614381
+spec DhcpBehavior.Ports Dhcp.ClientPort.Command 14054273954428536854
+spec DhcpBehavior.Ports Dhcp.ClientPort.Give 15060843530173276255
+spec DhcpBehavior.Ports Dhcp.ClientPort.Probe 10862627063563795014
+spec DhcpBehavior.Ports Dhcp.ClientPort.Receive 14296089238735273585
+spec DhcpBehavior.Ports Dhcp.ClientPort.Step 5891796155489228339
+spec DhcpBehavior.Ports Dhcp.ClientPort.casesOn 8419770387814502639
+spec DhcpBehavior.Ports Dhcp.ClientPort.ctorIdx 8565468617236193282
+spec DhcpBehavior.Ports Dhcp.ClientPort.rec 13600637742411976366
 spec DhcpBehavior Dhcp.ClientRetryDeadlineMust.match_1 16665614750587668023
 spec DhcpBehavior Dhcp.ClientRunOk._proof_2 7006481339894400702
 spec DhcpBehavior Dhcp.ClientRunStep.e 2602759343634934369
@@ -2337,13 +2369,12 @@ spec DhcpProtoSpec Dhcp.sortedNondecreasing._f 6184517409397285075
 spec DhcpProtoSpec Dhcp.sortedNondecreasing.match_1 8107151688031446965
 spec DhcpProtoSpec Dhcp.u16sOf._f 16997253934713575155
 spec DhcpProtoSpec Dhcp.u16sOf.match_1 8035485405481251124
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.client_meets_rfc_rfc._sparseCasesOn_1 13032496456191846215
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.client_meets_rfc_rfc._sparseCasesOn_6 794709869368544300
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.client_meets_rfc_rfc.match_1 6605909912038041146
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.client_meets_rfc_rfc.match_11 1469385439607557209
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.client_meets_rfc_rfc.match_4 7028002577146997455
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.client_meets_rfc_rfc.match_6 2386156126369948622
-own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.client_meets_rfc_rfc.match_9 2151498462431926978
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.client_meets_rfc_rfc._sparseCasesOn_7 12567255540520931235
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.client_meets_rfc_rfc.match_1 16163891015901933959
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.client_meets_rfc_rfc.match_10 12075837949612543059
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.client_meets_rfc_rfc.match_3 3692211187514818199
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.client_meets_rfc_rfc.match_5 14699292410391916687
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.client_meets_rfc_rfc.match_7 6611241103900492686
 framework StorageLaws Machines.Storage.SliceLawful 13626883316247844845
 spec DhcpBehavior Dhcp.ClientEvent.isRetransmit._sparseCasesOn_1 3523819479987925271
 spec DhcpBehavior Dhcp.ClientEvent.isRetransmit.match_1 5487619220585324602
@@ -2408,6 +2439,10 @@ own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.outs_eq.match_18 1620795
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.outs_eq.match_3 917608071316163306
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.outs_eq.match_6 17543749929052235683
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.outs_eq.match_8 3258241793710392012
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.part_eq._sparseCasesOn_3 794709869368544300
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.part_eq.match_3 3324344419724264335
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.part_eq.match_6 2151498462431926978
+own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.part_eq.match_8 1469385439607557209
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.src_eq.match_1 9872143231743330248
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.src_eq.match_3 9755373741995268526
 own DhcpEngine.Top.Client.Rfc DhcpEngineRfc.ClientViews.src_eq.match_5 7315963239346019145
@@ -2732,7 +2767,7 @@ spec DhcpProtoSpec Dhcp.Req.shouldHold._sparseCasesOn_1 7207905560086394065
 spec DhcpProtoSpec Dhcp.Req.shouldHold.match_1 14773607329289245253
 
 theorem DhcpEngineRfc.client_probe_clear_rfc
-statement 983433659
+statement 4034480309
 spec DhcpProtoSpec Dhcp.Bytes 12941251537485941222
 spec DhcpBehavior Dhcp.ClientAnnounceShould 17973158923766847551
 spec DhcpBehavior Dhcp.ClientEvent 6505375889028189730
@@ -3005,7 +3040,7 @@ spec DhcpProtoSpec Dhcp.Message.value.match_1 2025608856169652752
 spec DhcpProtoSpec Dhcp.MessageType.ofCode.match_1 10406794647135424627
 
 theorem DhcpEngineRfc.client_probe_in_use_rfc
-statement 2409842492
+statement 584017706
 spec DhcpProtoSpec Dhcp.Bytes 12941251537485941222
 spec DhcpProtoSpec Dhcp.ClientDestOk 5470973422082654260
 spec DhcpBehavior Dhcp.ClientEvent 6505375889028189730
@@ -3352,8 +3387,8 @@ spec DhcpBehavior Dhcp.DeclineRestartShould 4392482214830298571
 spec DhcpBehavior Dhcp.StartDelayShould 16503501830844174241
 framework StorageLaws Machines.Storage.SliceLawful 13626883316247844845
 
-theorem DhcpEngineRfc.client_tick_expire_rfc
-statement 1673431546
+theorem DhcpEngineRfc.client_step_expire_rfc
+statement 3924927932
 spec DhcpProtoSpec Dhcp.Bytes 12941251537485941222
 spec DhcpBehavior Dhcp.ClientEvent 6505375889028189730
 spec DhcpBehavior Dhcp.ClientPhase 3928500100486479281
