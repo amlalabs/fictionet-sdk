@@ -1,15 +1,15 @@
-import FictionetEngineDhcp.Groups.Client_receive
+import FictionetEngineDhcp.Groups.Client_accept
 import DhcpEngine.Effect.Result
 
-/-! # `Client::receive`, the one place proofs read it
+/-! # `Client::accept`, the one place proofs read it
 
 Form: Run + iff (`ReceiveRun`, `receive_effect`).
 
-`receive` takes a message for a client within its limits (`Client.within`)
+`accept` takes a message for a client within its limits (`Client.within`)
 with room to queue its answers (`Client.room`): it reads it
 (`Client.input`) and runs the pump. Otherwise it hands the message back
 and changes nothing. `receive_effect` states a run as `ReceiveRun`. It is
-the only proof that unfolds `Client.receive`. -/
+the only proof that unfolds `Client.accept`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
@@ -22,26 +22,26 @@ variable {B M O Q V W S E : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
   (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
-/-- A run of `Client::receive`: one constructor per outcome. -/
+/-- A run of `Client::accept`: one constructor per outcome. -/
 inductive ReceiveRun (c : Client B M O Q V W S) (entropy : E) (m : Received B) :
-    Option (Received B) × Client B M O Q V W S → Prop
+    core.result.Result Unit (Received B) × Client B M O Q V W S → Prop
   | outside (within : Client.within asRef cl inst c = ok false) :
-      ReceiveRun c entropy m (some m, c)
+      ReceiveRun c entropy m (.Err m, c)
   | full (within : Client.within asRef cl inst c = ok true)
-      (room : Client.room asRef cl inst c = ok false) : ReceiveRun c entropy m (some m, c)
+      (room : Client.room asRef cl inst c = ok false) : ReceiveRun c entropy m (.Err m, c)
   | taken {c₁ c₂ : Client B M O Q V W S}
       (within : Client.within asRef cl inst c = ok true)
       (room : Client.room asRef cl inst c = ok true)
       (input : Client.input asRef cl inst EInst c entropy m = ok c₁)
       (pump : Client.pump asRef cl inst EInst c₁ entropy = ok c₂) :
-      ReceiveRun c entropy m (none, c₂)
+      ReceiveRun c entropy m (.Ok (), c₂)
 
-/-- The effect lemma of `Client::receive`. -/
+/-- The effect lemma of `Client::accept`. -/
 theorem receive_effect (c : Client B M O Q V W S) (entropy : E) (m : Received B)
-    (r : Option (Received B) × Client B M O Q V W S) :
-    Client.receive asRef cl inst EInst c entropy m = ok r ↔
+    (r : core.result.Result Unit (Received B) × Client B M O Q V W S) :
+    Client.accept asRef cl inst EInst c entropy m = ok r ↔
       ReceiveRun asRef cl inst EInst c entropy m r := by
-  unfold Client.receive
+  unfold Client.accept
   constructor
   · intro h
     obtain ⟨w, hw, h⟩ := bind_eq_ok.mp h

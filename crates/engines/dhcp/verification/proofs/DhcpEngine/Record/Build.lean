@@ -47,7 +47,7 @@ def hostContext (ethernet : Bool := false) (tcp_keepalive : Bool := false)
     (new_identifier_on_retry : Bool := false)
     (lease_seconds_min : U32 := 0#u32) (nak_backoff_milliseconds_max : U64 := 0#u64) :
     ClientConfig :=
-  { htype, hlen, chaddr, client_id, prl, vendor_class, requested_ip, requested_lease,
+  { opened := 0#u64, htype, hlen, chaddr, client_id, prl, vendor_class, requested_ip, requested_lease,
     known_server, maximum_size, can_receive_unconfigured_unicast, host, acceptable_servers,
     required_offer_parameters, defaults, minimum_offer_lease, collect_milliseconds, request_attempts,
     reboot_fallback, sequential_identifiers, new_identifier_on_retry, lease_seconds_min,

@@ -104,7 +104,7 @@ theorem layout_ok (octet : U8) :
 /-- The settings of `sampleBuilder` hold no list, so the copy writes nothing. -/
 theorem store_ok (octet : U8) (waits : setup.Waits) (values : Slice U8)
     (vendors : Slice server.config.Span) :
-    ∃ config, setup.Settings.store (sampleBuilder octet).settings waits values vendors =
+    ∃ config, setup.Settings.store (sampleBuilder octet).settings 0#u64 waits values vendors =
         ok (config, values, vendors) ∧
       config.defaults = { start := 0#usize, length := 0#usize } := by
   obtain ⟨address, addressed⟩ : ∃ r,
@@ -151,7 +151,7 @@ theorem client_ok {B M O Q V W S : Type} {inst : Memory M B O Q V W S}
     {slots : Slice (Option (Output B))}
     (slots_ : inst.coreconvertAsRefSelf_OutputsSliceOptionOutputInst.as_ref arenas.outputs =
       ok slots) :
-    ∃ c, builder.client inst (sampleBuilder octet).settings waits arenas = ok c ∧
+    ∃ c, builder.client inst 0#u64 (sampleBuilder octet).settings waits arenas = ok c ∧
       Queued inst slots.val.length c.outputs [] := by
   obtain ⟨v, vback, -, vals, back⟩ := values arenas.values
   obtain ⟨w, wback, -, vends, -⟩ := vendors arenas.vendors
@@ -172,7 +172,7 @@ theorem client_ok {B M O Q V W S : Type} {inst : Memory M B O Q V W S}
 
 /-- `Builder::build_in` makes the client, with 8 places for outputs. -/
 theorem build_ok (octet : U8) :
-    ∃ c, builder.Builder.build_in sampleMemory (sampleBuilder octet) builderArenas = ok (.Ok c) ∧
+    ∃ c, builder.Builder.build_in sampleMemory (sampleBuilder octet) 0#u64 builderArenas = ok (.Ok c) ∧
       Queued sampleMemory 8 c.outputs [] := by
   obtain ⟨waits, checked⟩ := checked_ok octet
   obtain ⟨c, made, queue⟩ := client_ok (inst := sampleMemory) (block_lawful _) (block_lawful _)

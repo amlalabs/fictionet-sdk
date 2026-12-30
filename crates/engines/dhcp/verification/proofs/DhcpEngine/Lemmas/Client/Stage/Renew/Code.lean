@@ -108,10 +108,10 @@ theorem begin_renew_inv (entropy : E) (c c₁ : Client B M O Q V W S) (l : Lease
     simp [DhcpEffect.renewKind, hl]
   have ht : DhcpEffect.renewTarget c false = l.t2 := by simp [DhcpEffect.renewTarget, hl]
   rw [DhcpEffect.begin_renewal_eq, hs, hk, ht] at h
-  obtain ⟨c1, h5, h⟩ := bind_eq_ok _ _ _ h
+  obtain ⟨c1, h5, h⟩ := DhcpEffect.bind_eq_ok.mp h
   obtain ⟨x, ei', rfl, ⟨hei, hx⟩⟩ := new_transaction_inv asRef cl inst EInst entropy
     { c with phase := .Renewing, started_at := c.now } c1 he h5
-  obtain ⟨c2, h6, h7⟩ := bind_eq_ok _ _ _ h
+  obtain ⟨c2, h6, h7⟩ := DhcpEffect.bind_eq_ok.mp h
   obtain ⟨send, q', hm, ⟨rfl, hq'⟩⟩ := emit_inv asRef cl inst
     { c with
       phase := .Renewing, started_at := c.now, xid := x,
@@ -157,10 +157,10 @@ theorem begin_rebind_inv (entropy : E) (c c₁ : Client B M O Q V W S) (l : Leas
     simp [DhcpEffect.renewKind, hl]
   have ht : DhcpEffect.renewTarget c true = l.expires := by simp [DhcpEffect.renewTarget, hl]
   rw [DhcpEffect.begin_renewal_eq, hs, hk, ht] at h
-  obtain ⟨c1, h5, h⟩ := bind_eq_ok _ _ _ h
+  obtain ⟨c1, h5, h⟩ := DhcpEffect.bind_eq_ok.mp h
   obtain ⟨x, ei', rfl, ⟨hei, hx⟩⟩ := new_transaction_inv asRef cl inst EInst entropy
     { c with phase := .Rebinding } c1 he h5
-  obtain ⟨c2, h6, h7⟩ := bind_eq_ok _ _ _ h
+  obtain ⟨c2, h6, h7⟩ := DhcpEffect.bind_eq_ok.mp h
   obtain ⟨send, q', hm, ⟨rfl, hq'⟩⟩ := emit_inv asRef cl inst
     { c with
       phase := .Rebinding, xid := x,

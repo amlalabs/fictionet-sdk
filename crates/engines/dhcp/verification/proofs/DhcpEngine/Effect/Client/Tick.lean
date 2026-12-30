@@ -1,14 +1,14 @@
-import FictionetEngineDhcp.Groups.Client_tick
+import FictionetEngineDhcp.Groups.Client_advance
 import DhcpEngine.Effect.Result
 
-/-! # `Client::tick`, the one place proofs read it
+/-! # `Client::advance`, the one place proofs read it
 
 Form: Run + iff (`TickRun`, `tick_effect`).
 
-`tick` moves the clock by `ms` and runs the pump, for a client within its
+`advance` moves the clock by `ms` and runs the pump, for a client within its
 limits (`Client.within`) whose clock stays below `LIMIT`; otherwise it
 answers `false` and changes nothing. `tick_effect` states a run as
-`TickRun`. It is the only proof that unfolds `Client.tick`. -/
+`TickRun`. It is the only proof that unfolds `Client.advance`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
@@ -21,7 +21,13 @@ variable {B M O Q V W S E : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
   (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
-/-- A run of `Client::tick`: one constructor per outcome. -/
+/-- The elapsed interval fits between the current reading and the limit. -/
+structure Fits (current ms limit left : U64) : Prop where
+  bound : LIMIT = ok limit
+  room : limit.val = left.val + current.val
+  near : ¬ ms > left
+
+/-- A run of `Client::advance`: one constructor per outcome. -/
 inductive TickRun (c : Client B M O Q V W S) (entropy : E) (ms : U64) :
     Bool × Client B M O Q V W S → Prop
   | outside (within : Client.within asRef cl inst c = ok false) : TickRun c entropy ms (false, c)
@@ -30,17 +36,17 @@ inductive TickRun (c : Client B M O Q V W S) (entropy : E) (ms : U64) :
       TickRun c entropy ms (false, c)
   | ticked {i left now : U64} {c₁ : Client B M O Q V W S}
       (within : Client.within asRef cl inst c = ok true)
-      (limit : LIMIT = ok i) (room : i.val = left.val + c.now.val) (near : ¬ ms > left)
+      (fits : Fits c.now ms i left)
       (now_val : now.val = c.now.val + ms.val)
       (pump : Client.pump asRef cl inst EInst { c with now := now } entropy = ok c₁) :
       TickRun c entropy ms (true, c₁)
 
-/-- The effect lemma of `Client::tick`. -/
+/-- The effect lemma of `Client::advance`. -/
 theorem tick_effect (c : Client B M O Q V W S) (entropy : E) (ms : U64)
     (r : Bool × Client B M O Q V W S) :
-    Client.tick asRef cl inst EInst c entropy ms = ok r ↔
+    Client.advance asRef cl inst EInst c entropy ms = ok r ↔
       TickRun asRef cl inst EInst c entropy ms r := by
-  unfold Client.tick
+  unfold Client.advance
   constructor
   · intro h
     obtain ⟨w, hw, h⟩ := bind_eq_ok.mp h
@@ -60,7 +66,7 @@ theorem tick_effect (c : Client B M O Q V W S) (entropy : E) (ms : U64)
         obtain ⟨n, hn, h⟩ := bind_eq_ok.mp h
         obtain ⟨c₁, hp, h⟩ := bind_eq_ok.mp h
         rw [← ok_inj h]
-        exact .ticked hw hi v hf (add_val hn) hp
+        exact .ticked hw ⟨hi, v, hf⟩ (add_val hn) hp
   · intro run
     cases run with
     | outside hw => simp only [hw, bind_ok, Bool.false_eq_true, ↓reduceIte]
@@ -68,10 +74,10 @@ theorem tick_effect (c : Client B M O Q V W S) (entropy : E) (ms : U64)
       simp only [hw, bind_ok, ↓reduceIte]
       rw [hi, bind_ok, (u64_sub_iff i c.now left).mpr hroom, bind_ok]
       simp only [hf, ↓reduceIte]
-    | @ticked i left n c₁ hw hi hroom hf hn hp =>
+    | @ticked i left n c₁ hw fits hn hp =>
       simp only [hw, bind_ok, ↓reduceIte]
-      rw [hi, bind_ok, (u64_sub_iff i c.now left).mpr hroom, bind_ok]
-      simp only [hf, ↓reduceIte]
+      rw [fits.bound, bind_ok, (u64_sub_iff i c.now left).mpr fits.room, bind_ok]
+      simp only [fits.near, ↓reduceIte]
       rw [(u64_add_iff c.now ms n).mpr hn, bind_ok, hp, bind_ok]
 
 end DhcpEffect

@@ -1,16 +1,16 @@
-import FictionetEngineDhcp.Groups.Client_probe
+import FictionetEngineDhcp.Groups.Client_checked_address
 import DhcpEngine.Effect.Result
 
-/-! # `Client::probe`, the one place proofs read it
+/-! # `Client::checked_address`, the one place proofs read it
 
 Form: Run + iff (`ProbeRun`, `probe_effect`).
 
-`probe` takes the result of the address check of the candidate lease
+`checked_address` takes the result of the address check of the candidate lease
 (RFC 2131 §4.4.1): for a client within its limits whose candidate is the
 address checked (`probeChecks`) and with room to queue, a clear address is
 bound (`Client.bind`) and one in use declined (`Client.decline`), then the
 pump runs. `probe_effect` states a run as `ProbeRun`. It is the only proof
-that unfolds `Client.probe`. -/
+that unfolds `Client.checked_address`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
@@ -35,7 +35,7 @@ theorem probeChecks_iff (c : Client B M O Q V W S) (address : U32) :
   unfold probeChecks
   cases c.candidate <;> simp
 
-/-- A run of `Client::probe`: one constructor per outcome. -/
+/-- A run of `Client::checked_address`: one constructor per outcome. -/
 inductive ProbeRun (c : Client B M O Q V W S) (entropy : E) (address : U32) :
     ProbeResult → Answer × Client B M O Q V W S → Prop
   | refused {result : ProbeResult} (within : Client.within asRef cl inst c = ok false) :
@@ -62,12 +62,12 @@ inductive ProbeRun (c : Client B M O Q V W S) (entropy : E) (address : U32) :
       (pump : Client.pump asRef cl inst EInst c₁ entropy = ok c₂) :
       ProbeRun c entropy address .InUse (.Consumed, c₂)
 
-/-- The effect lemma of `Client::probe`. -/
+/-- The effect lemma of `Client::checked_address`. -/
 theorem probe_effect (c : Client B M O Q V W S) (entropy : E) (address : U32)
     (result : ProbeResult) (r : Answer × Client B M O Q V W S) :
-    Client.probe asRef cl inst EInst c entropy address result = ok r ↔
+    Client.checked_address asRef cl inst EInst c entropy address result = ok r ↔
       ProbeRun asRef cl inst EInst c entropy address result r := by
-  unfold Client.probe
+  unfold Client.checked_address
   constructor
   · intro h
     obtain ⟨w, hw, h⟩ := bind_eq_ok.mp h

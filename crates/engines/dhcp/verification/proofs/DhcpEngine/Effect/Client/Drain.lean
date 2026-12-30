@@ -1,16 +1,16 @@
-import FictionetEngineDhcp.Groups.Client_drain
+import FictionetEngineDhcp.Groups.Client_give
 import DhcpEngine.Effect.Result
 
-/-! # `Client::drain`, the one place proofs read it
+/-! # `Client::give`, the one place proofs read it
 
 Form: Run + iff (`DrainRun`, `drain_effect`).
 
-`drain` takes the oldest output (`Queue.pop`) from a client within its
+`give` takes the oldest output (`Queue.pop`) from a client within its
 limits (`Client.within`). An output taken lowers the release count ahead of
 the queue by one when it is above zero (`aheadAfter`) and runs the pump; an
 empty queue gives nothing. A client outside its limits gives nothing and
 changes nothing. `drain_effect` states a run as `DrainRun`. It is the only
-proof that unfolds `Client.drain`. -/
+proof that unfolds `Client.give`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
@@ -27,7 +27,7 @@ variable {B M O Q V W S E : Type _} {OUT : Nat}
 def aheadAfter (c : Client B M O Q V W S) : Result Usize :=
   if c.release_ahead > 0#usize then c.release_ahead - 1#usize else ok c.release_ahead
 
-/-- A run of `Client::drain`: one constructor per outcome. -/
+/-- A run of `Client::give`: one constructor per outcome. -/
 inductive DrainRun (c : Client B M O Q V W S) (entropy : E) :
     Option (Output B) × Client B M O Q V W S → Prop
   | outside (within : Client.within asRef cl inst c = ok false) : DrainRun c entropy (none, c)
@@ -46,11 +46,11 @@ inductive DrainRun (c : Client B M O Q V W S) (entropy : E) :
         = ok c₁) :
       DrainRun c entropy (some x, c₁)
 
-/-- The effect lemma of `Client::drain`. -/
+/-- The effect lemma of `Client::give`. -/
 theorem drain_effect (c : Client B M O Q V W S) (entropy : E)
     (r : Option (Output B) × Client B M O Q V W S) :
-    Client.drain asRef cl inst EInst c entropy = ok r ↔ DrainRun asRef cl inst EInst c entropy r := by
-  unfold Client.drain
+    Client.give asRef cl inst EInst c entropy = ok r ↔ DrainRun asRef cl inst EInst c entropy r := by
+  unfold Client.give
   constructor
   · intro h
     obtain ⟨w, hw, h⟩ := bind_eq_ok.mp h

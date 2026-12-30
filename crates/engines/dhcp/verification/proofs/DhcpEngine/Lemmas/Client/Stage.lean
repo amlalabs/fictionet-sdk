@@ -220,7 +220,7 @@ structure Inv (config : ClientConfig) (vals : Slice U8) (entropy : E)
   /-- A waiting client has an outstanding exchange. -/
   ctx_some : (stateOf asRef inst c g).retryWaiting = true →
     (Dhcp.clientRetryContext (T.map (·.1))).isSome = true
-  /-- The clock never passes `LIMIT` (`Client.tick` refuses to). -/
+  /-- The clock never passes `LIMIT` (`Client.advance` refuses to). -/
   now_le : c.now.val ≤ 2 ^ 62
 
 variable {OUT}
@@ -238,7 +238,7 @@ end Inv
 
 /-! # What each stage of a DHCP client call must do
 
-A call of `Client.step` is cut into stages (`DhcpClientView.StagesOf`): the
+Each local operation is cut into stages (`DhcpClientView.CallSpec`): the
 call's own stage, then the pump's rounds. Each kind of stage has one
 contract here, a named `Prop`:
 
@@ -327,7 +327,7 @@ def StageConcl (config : ClientConfig) (vals : Slice U8) (entropy : E) (g : Ghos
     ∀ i (hi : i < (T ++ (stepsOf asRef inst g [st]).1).length), T.length ≤ i →
       StepOk EInst config vals entropy (T ++ (stepsOf asRef inst g [st]).1) i hi
 
-/-- The clock moves by `ms` (`Client.tick` after `Client.within`): no step;
+/-- The clock moves by `ms` (`Client.advance` after `Client.within`): no step;
 the run is timely, so the pump that follows settles. -/
 def TickOk : Prop :=
   Lawful inst →
@@ -336,7 +336,7 @@ def TickOk : Prop :=
     (ms n : U64),
     Inv asRef inst OUT EInst config vals entropy c g T → Fresh c →
     n.val = c.now.val + ms.val → n.val ≤ 2 ^ 62 →
-    Timely asRef cl inst c (.Tick ms) →
+    Timely c (.Tick ms) →
     Inv asRef inst OUT EInst config vals entropy { c with now := n } g T ∧
       Settles asRef cl inst EInst entropy 3 { c with now := n }
 
@@ -391,7 +391,7 @@ def CommandOk : Prop :=
       ⟨c, some (commandEvent cmd c c₁), c₁⟩ ∧
       Grow c c₁ ∧ Settles asRef cl inst EInst entropy 3 c₁
 
-/-- An output taken (`Client.drain` after `Client.within`): no step. -/
+/-- An output taken (`Client.give` after `Client.within`): no step. -/
 def DrainOk : Prop :=
   Lawful inst →
   ∀ (config : ClientConfig) (vals : Slice U8) (entropy : E) (c : Client B M O Q V W S)

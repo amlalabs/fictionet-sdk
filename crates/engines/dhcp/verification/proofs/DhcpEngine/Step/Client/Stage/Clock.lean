@@ -78,9 +78,9 @@ theorem idle_ok : IdleOk (OUT := OUT) asRef cl inst EInst := by
 
 /-- The wake moment bounds the clock a timely tick moves to. -/
 theorem tick_le (c : Client B M O Q V W S) (ms n : U64) (hn : n.val = c.now.val + ms.val)
-    (hti : Timely asRef cl inst c (.Tick ms)) (t : Nat) (hb : Below (wakeOf c) t) : n.val ≤ t := by
+    (hti : Timely c (.Tick ms)) (t : Nat) (hb : Below (wakeOf c) t) : n.val ≤ t := by
   obtain ⟨w, hw, hwt⟩ := hb
-  have := hti w (by rw [wake_eq asRef cl inst c, hw])
+  have := hti w hw
   omega
 
 /-- The clock moves: no step, and nothing the spec requires by then is
@@ -98,24 +98,24 @@ theorem tick_ok : TickOk (OUT := OUT) asRef cl inst EInst := by
       obtain ⟨L, hL, rfl⟩ := state_lease asRef inst c g l hl
       refine ⟨fun hp t ht => ?_, fun hp t ht => ?_, fun _ t ht => ?_⟩
       · obtain ⟨x, hx, rfl⟩ := map_val_some _ _ ht
-        exact le_max_of_le_right (tick_le asRef cl inst c ms n hn hti _
+        exact le_max_of_le_right (tick_le c ms n hn hti _
           (wake_le_t1 c L x hL (phaseOf_bound _ hp) hx))
       · obtain ⟨x, hx, rfl⟩ := map_val_some _ _ ht
-        exact le_max_of_le_right (tick_le asRef cl inst c ms n hn hti _
+        exact le_max_of_le_right (tick_le c ms n hn hti _
           (wake_le_t2 c L x hL (phaseOf_renewing _ hp) hx))
       · obtain ⟨x, hx, rfl⟩ := map_val_some _ _ ht
-        exact le_max_of_le_right (tick_le asRef cl inst c ms n hn hti _ (wake_le_expiry c L x hL hx))
+        exact le_max_of_le_right (tick_le c ms n hn hti _ (wake_le_expiry c L x hL hx))
     · intro l t hl ht
       rw [hs'] at hl
       obtain ⟨L, hL, rfl⟩ := state_checking asRef inst c g l hl
       obtain ⟨x, hx, rfl⟩ := map_val_some _ _ ht
-      exact le_max_of_le_right (tick_le asRef cl inst c ms n hn hti _ (wake_le_candidate c L x hL hx))
+      exact le_max_of_le_right (tick_le c ms n hn hti _ (wake_le_candidate c L x hL hx))
     · intro hw start count sent hctx
       rw [hs'] at hw
       obtain ⟨hcn, hp⟩ := state_waiting asRef inst c g hw
       obtain ⟨-, -, t, ⟨ht, htv⟩⟩ := hinv.retry start count sent hctx
       rw [← htv]
-      exact tick_le asRef cl inst c ms n hn hti _ (wake_le_next c t hcn ht hp)
+      exact tick_le c ms n hn hti _ (wake_le_next c t hcn ht hp)
   have hinv' : Inv asRef inst OUT EInst config vals entropy { c with now := n } g T :=
     DhcpClientInvFrame.inv_frame asRef inst EInst hinv [.now]
       (by intro p hp; cases p <;> first | exact absurd (by decide) hp | rfl)

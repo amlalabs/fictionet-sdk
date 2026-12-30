@@ -22,7 +22,7 @@ namespace DhcpEngineClient
 
 variable {B E M O Q V W S : Type}
 
-/-! ## Receive state-machine steps (`Client.input`, `Client.receive`) -/
+/-! ## Receive state-machine steps (`Client.input`, `Client.accept`) -/
 
 /-- `Client.input` on a matching `DHCPNAK` in `Requesting`, `Rebooting`, `Renewing`, or `Rebinding`
 transitions to `Init`, clears `lease`/`chosen`/`remembered`/`offers`, sets `reboot_rejected`
@@ -194,9 +194,9 @@ theorem input_nak_spec {OUT : Nat}
       step := hstep
     }⟩
 
-/-! ## Probe transitions (`Client.probe`: Clear → `ackBound`, InUse → `ackDecline`) -/
+/-! ## Probe transitions (`Client.checked_address`: Clear → `ackBound`, InUse → `ackDecline`) -/
 
-/-- `Client.probe` with `ProbeResult.Clear` on a matching candidate address binds the lease,
+/-- `Client.checked_address` with `ProbeResult.Clear` on a matching candidate address binds the lease,
 transitions to `Phase.Bound`, queues `Notice.Initialized` and `Output.AnnounceAddress`
 (`ClientAnnounceShould`), preserves `ClientRefines`, and witnesses `Dhcp.ClientStep.ackBound`
 (RFC 2131 §3.1, §4.4.1). -/
@@ -265,7 +265,7 @@ theorem probe_clear_spec {OUT : Nat}
       (.some hcand hcfgClone hclr hn1 hp2 hann)
   have hprobe : ∀ q : fictionet_core.queue.Ring (Output B) Q,
       Client.bind asRef cl inst self = ok { selfB2 with previous_address := none, outputs := q } →
-      Client.probe asRef cl inst EInst self entropy cand.configuration.address ProbeResult.Clear =
+      Client.checked_address asRef cl inst EInst self entropy cand.configuration.address ProbeResult.Clear =
         ok (Answer.Consumed, { selfB2 with previous_address := none, outputs := q }) := fun q hb =>
     (DhcpEffect.probe_effect asRef cl inst EInst self entropy _ _ _).mpr
       (.clear hw hchk hroom hb (pump_idle asRef cl inst EInst _ entropy (htimer q)))
@@ -338,7 +338,7 @@ theorem probe_clear_spec {OUT : Nat}
         announce_should := hann
       }⟩
 
-/-- `Client.probe` with `ProbeResult.InUse` on a matching candidate address sends `DHCPDECLINE`,
+/-- `Client.checked_address` with `ProbeResult.InUse` on a matching candidate address sends `DHCPDECLINE`,
 restarts in `Phase.Init` after at least 10 seconds (`DeclineRestartShould`), preserves
 `ClientRefines`, and satisfies `Dhcp.ClientStep.ackDecline`, `Dhcp.ClientSendMust`, and
 `Dhcp.ClientDestOk` on the engine's actual emitted `send` (RFC 2131 §3.1 step 5, §3.2 step 3, §4.4.1). -/
@@ -453,9 +453,9 @@ theorem probe_in_use_spec {OUT : Nat}
     xid_rule := hxid
   }⟩
 
-/-! ## Command transitions (`Client.command`: Release, Inform, RenewEarly) -/
+/-! ## Command transitions (`Client.instruct`: Release, Inform, RenewEarly) -/
 
-/-- `Client.command` with `Command.Release` on a bound lease sends `DHCPRELEASE` to `l.server`,
+/-- `Client.instruct` with `Command.Release` on a bound lease sends `DHCPRELEASE` to `l.server`,
 drops `lease`, moves to `Stopped`, emits `StopAddress`, preserves `ClientRefines`, and satisfies
 `Dhcp.ClientStep.release`, `Dhcp.ClientSendMust`, and `Dhcp.ClientDestOk` on the engine's actual
 emitted `send` (RFC 2131 §3.1 step 6, §4.4.6). -/
@@ -550,7 +550,7 @@ theorem command_release_spec {OUT : Nat}
     xid_rule := hxid
   }⟩
 
-/-- `Client.command` with `Command.Inform addr` (for valid `Dhcp.hostAddress addr`) from `Stopped`
+/-- `Client.instruct` with `Command.Inform addr` (for valid `Dhcp.hostAddress addr`) from `Stopped`
 transitions to `Informing`, sends `DHCPINFORM`, schedules retry, preserves `ClientRefines`, and
 satisfies `Dhcp.ClientStep.inform`, `Dhcp.ClientSendMust`, and `Dhcp.ClientDestOk` on the engine's
 actual emitted `send` (RFC 2131 §4.4.3). -/

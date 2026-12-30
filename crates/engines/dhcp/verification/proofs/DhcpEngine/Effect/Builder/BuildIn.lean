@@ -50,14 +50,14 @@ theorem table_ok {t : builder.Table} {n m : Usize} (run : builder.table t n m = 
   · simp at run
 
 /-- `builder.Builder.build_in`, when it makes a client. -/
-theorem build_in_ok {inst : Memory M B O Q V W S}
+theorem build_in_ok {opened : U64} {inst : Memory M B O Q V W S}
     (outputs : Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_OutputsSliceOptionOutputInst
       inst.coreconvertAsMutSelf_OutputsSliceOptionOutputInst)
     (values : Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_ValuesSliceU8Inst
       inst.coreconvertAsMutSelf_ValuesSliceU8Inst)
     {b : builder.Builder A} {arenas : Arenas B M O Q V W S} {c : Client B M O Q V W S}
-    (run : builder.Builder.build_in inst b arenas = ok (.Ok c)) :
-    ∃ N vals, Made inst b.settings N vals c := by
+    (run : builder.Builder.build_in inst b opened arenas = ok (.Ok c)) :
+    ∃ N vals, Made inst b.settings N vals c ∧ c.config.opened = opened := by
   unfold builder.Builder.build_in at run
   obtain ⟨waits, checked, run⟩ := try_ok run
   obtain ⟨needed, layout, run⟩ := bind_eq_ok.mp run
@@ -86,7 +86,7 @@ theorem build_in_ok {inst : Memory M B O Q V W S}
   rw [uncurry_apply_pair] at client
   obtain ⟨⟨cfg, vals, rows'⟩, store, client⟩ := bind_eq_ok.mp client
   simp only [uncurry_apply_pair] at client
-  obtain ⟨copied, same⟩ := store_ok store
+  obtain ⟨origin, copied, same⟩ := store_ok store
   obtain ⟨_, -, client⟩ := bind_eq_ok.mp client
   obtain ⟨_, -, client⟩ := bind_eq_ok.mp client
   obtain ⟨_, -, client⟩ := bind_eq_ok.mp client
@@ -106,6 +106,6 @@ theorem build_in_ok {inst : Memory M B O Q V W S}
     now := rfl, next_at := rfl, phase := rfl, last_xid := rfl, entropy_index := rfl
     tries := rfl, started_at := rfl
     request_at := rfl, known_tried := rfl, reboot_rejected := rfl, inform_address := rfl
-    offer_count := rfl, lease := rfl, candidate := rfl, chosen := rfl, remembered := rfl }⟩
+    offer_count := rfl, lease := rfl, candidate := rfl, chosen := rfl, remembered := rfl }, origin⟩
 
 end DhcpEffect

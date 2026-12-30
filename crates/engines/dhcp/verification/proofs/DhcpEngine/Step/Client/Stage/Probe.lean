@@ -6,7 +6,7 @@ import DhcpEngine.Inv.Client.Frame
 
 /-! # The probe stages
 
-The result of the check of the address under check (`Client.probe` after
+The result of the check of the address under check (`Client.checked_address` after
 its guards): clear binds the lease (`Client.bind`, `Dhcp.ClientStep.checkClear`),
 in use sends a DHCPDECLINE and restarts (`Client.decline`,
 `Dhcp.ClientStep.checkInUse`). Each is one step of the run; this module

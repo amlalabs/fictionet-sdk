@@ -35,7 +35,7 @@ structure FireExpireResult {OUT : Nat}
   timer_none : Client.timer asRef cloneB inst client' = ok none
   step : Dhcp.ClientStep s (.expire c.now.val) state' []
 
-/-- Result of `Client.tick` on an expiring lease: fires `Expire`, drops the
+/-- Result of `Client.advance` on an expiring lease: fires `Expire`, drops the
 lease, emits `Notice.StopAddress`, preserves `ClientRefines`, and witnesses
 `Dhcp.ClientStep.expire`. -/
 structure TickExpireResult {OUT : Nat}
@@ -46,7 +46,7 @@ structure TickExpireResult {OUT : Nat}
   client' : Client B M O Q V W S
   outputs : fictionet_core.queue.Ring (Output B) Q
   state' : Dhcp.ClientState
-  result : Client.tick asRef cloneB inst EInst c entropy elapsed = ok (true, client')
+  result : Client.advance asRef cloneB inst EInst c entropy elapsed = ok (true, client')
   refines : ClientRefines inst client' state'
   phase : client'.phase = Phase.Init
   lease : client'.lease = none
@@ -173,7 +173,7 @@ structure InputNakResult
   reboot_rejected : c.phase = Phase.Rebooting → client'.reboot_rejected = true
   step : Dhcp.ClientStep s (.recv decoded.msg false c.now.val) state' []
 
-/-- Result of `Client.probe` with `ProbeResult.Clear`: binds the candidate
+/-- Result of `Client.checked_address` with `ProbeResult.Clear`: binds the candidate
 lease, queues `Initialized` and `AnnounceAddress`, preserves `ClientRefines`,
 and witnesses `Dhcp.ClientStep.ackBound` and `Dhcp.ClientAnnounceShould`. -/
 structure ProbeClearResult {OUT : Nat}
@@ -185,7 +185,7 @@ structure ProbeClearResult {OUT : Nat}
   client' : Client B M O Q V W S
   outputs : fictionet_core.queue.Ring (Output B) Q
   state' : Dhcp.ClientState
-  result : Client.probe asRef cloneB inst EInst c entropy cand.configuration.address
+  result : Client.checked_address asRef cloneB inst EInst c entropy cand.configuration.address
     ProbeResult.Clear = ok (Answer.Consumed, client')
   refines : ClientRefines inst client' state'
   phase : client'.phase = Phase.Bound
@@ -202,7 +202,7 @@ structure ProbeClearResult {OUT : Nat}
   announce_should : Dhcp.ClientAnnounceShould (fun a => a = ofU32 cand.configuration.address) s
     (.recv ack false c.now.val) state'
 
-/-- Result of `Client.probe` with `ProbeResult.InUse`: sends `DHCPDECLINE`,
+/-- Result of `Client.checked_address` with `ProbeResult.InUse`: sends `DHCPDECLINE`,
 restarts in `Init` after at least 10 s, preserves `ClientRefines`, and
 satisfies `ackDecline`, `ClientSendMust`, and `ClientDestOk`. -/
 structure ProbeInUseResult {OUT : Nat}
@@ -216,7 +216,7 @@ structure ProbeInUseResult {OUT : Nat}
   outputs : fictionet_core.queue.Ring (Output B) Q
   next_at : U64
   state' : Dhcp.ClientState
-  result : Client.probe asRef cloneB inst EInst c entropy cand.configuration.address
+  result : Client.checked_address asRef cloneB inst EInst c entropy cand.configuration.address
     ProbeResult.InUse = ok (Answer.Consumed, client')
   refines : ClientRefines inst client' state'
   phase : client'.phase = Phase.Init
@@ -241,7 +241,7 @@ structure ProbeInUseResult {OUT : Nat}
     (c.config.sequential_identifiers = true ∧
       ∃ prev, c.last_xid = some prev ∧ send.xid = U32.wrapping_add prev 1#u32)
 
-/-- Result of `Client.command` with `Command.Release`: sends `DHCPRELEASE`,
+/-- Result of `Client.instruct` with `Command.Release`: sends `DHCPRELEASE`,
 drops the lease, emits `StopAddress`, preserves `ClientRefines`, and satisfies
 `release`, `ClientSendMust`, and `ClientDestOk`. -/
 structure CommandReleaseResult {OUT : Nat}
@@ -254,7 +254,7 @@ structure CommandReleaseResult {OUT : Nat}
   send : Send
   outputs : fictionet_core.queue.Ring (Output B) Q
   state' : Dhcp.ClientState
-  result : Client.command asRef cloneB inst EInst c entropy Command.Release =
+  result : Client.instruct asRef cloneB inst EInst c entropy Command.Release =
     ok (Answer.Consumed, client')
   refines : ClientRefines inst client' state'
   phase : client'.phase = Phase.Stopped
@@ -278,7 +278,7 @@ structure CommandReleaseResult {OUT : Nat}
     (c.config.sequential_identifiers = true ∧
       ∃ prev, c.last_xid = some prev ∧ send.xid = U32.wrapping_add prev 1#u32)
 
-/-- Result of `Client.command` with `Command.Inform`: moves to `Informing`,
+/-- Result of `Client.instruct` with `Command.Inform`: moves to `Informing`,
 sends `DHCPINFORM`, schedules retry, preserves `ClientRefines`, and satisfies
 `inform`, `ClientSendMust`, and `ClientDestOk`. -/
 structure CommandInformResult {OUT : Nat}
@@ -292,7 +292,7 @@ structure CommandInformResult {OUT : Nat}
   outputs : fictionet_core.queue.Ring (Output B) Q
   next_at : U64
   state' : Dhcp.ClientState
-  result : Client.command asRef cloneB inst EInst c entropy (Command.Inform addr) =
+  result : Client.instruct asRef cloneB inst EInst c entropy (Command.Inform addr) =
     ok (Answer.Consumed, client')
   refines : ClientRefines inst client' state'
   phase : client'.phase = Phase.Informing

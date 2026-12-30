@@ -120,10 +120,10 @@ theorem identifier_ok {id : ClientId} {v w : Slice U8} {next : Usize} {out : Ide
     exact ⟨(write_ok write).keeps, fun z later => ⟨s, rfl, (write_ok write).held z later⟩⟩
 
 /-- `setup.Settings.store`. -/
-theorem store_ok {s : setup.Settings} {waits : setup.Waits} {v w : Slice U8}
+theorem store_ok {opened : U64} {s : setup.Settings} {waits : setup.Waits} {v w : Slice U8}
     {rows out : Slice server.config.Span} {cfg : ClientConfig}
-    (run : setup.Settings.store s waits v rows = ok (cfg, w, out)) :
-    Copied s waits cfg w.val ∧ w.val.length = v.val.length := by
+    (run : setup.Settings.store s opened waits v rows = ok (cfg, w, out)) :
+    cfg.opened = opened ∧ Copied s waits cfg w.val ∧ w.val.length = v.val.length := by
   unfold setup.Settings.store at run
   obtain ⟨⟨htype, hlen, chaddr⟩, address, run⟩ := bind_eq_ok.mp run
   simp only [uncurry_apply_pair] at run
@@ -152,7 +152,7 @@ theorem store_ok {s : setup.Settings} {waits : setup.Waits} {v w : Slice U8}
   have from3 := k4.trans (k5.keeps.trans (k6.trans (write_each_ok _ rfl w7) n6) k5.after) n4
   have from2 := k3.trans from3 n3
   have from1 := k2.trans from2 n2
-  exact ⟨{
+  exact ⟨rfl, {
     htype := kind
     hlen := size
     hardware := octets

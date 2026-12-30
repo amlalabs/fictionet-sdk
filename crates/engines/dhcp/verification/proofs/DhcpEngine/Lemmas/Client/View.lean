@@ -1,3 +1,5 @@
+import DhcpEngine.Effect.Client.Wake
+import DhcpBehavior.Ports
 import DhcpEngine.Effect.Client.Base
 import DhcpEngine.Effect.Send.Message
 import DhcpEngine.Effect.Queue.Queued
@@ -6,7 +8,7 @@ import DhcpEngine.Record.Client.Pol
 /-! # The DHCP client's runs, as the RFC spec reads them
 
 A run of the translated client (`crates/engines/dhcp/src/lib.rs`) is a sequence of
-`Client.step` calls from `Builder::build_in`. Each call is cut into stages the way
+public calls from `Builder::build_in`. Each call is cut into stages the way
 the code is written: the call's own work (a received message, a probe
 result, a command, the clock moving, an output taken), then the timers the
 pump runs (`Client.pump`, at most three rounds). A stage the RFC sees is one
@@ -41,6 +43,11 @@ open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpEngineClient (phaseOf leaseOf ofU32 ofU8 ofU16 ofBytes)
 
 namespace DhcpClientView
+
+abbrev Action (B : Type) := Dhcp.ClientAction U64 (Received B) U32 ProbeResult (Command B)
+abbrev Port (B : Type) := Dhcp.ClientPort U64 (Received B) U32 ProbeResult (Command B)
+abbrev Observation (B : Type) := Dhcp.ClientObservation (Received B) (Output B)
+
 
 variable {B M O Q V W S E : Type}
 
@@ -330,47 +337,10 @@ or refused command, an empty or refused drain. -/
 def Untaken (c : Client B M O Q V W S) (a : Action B) (o : Observation B) : Prop :=
   match a with
   | .Tick _ => o = .Refused
-  | .Receive _ => o ≠ .Consumed
+  | .Receive m => o = .Blocked m
   | .Probe _ _ => o ≠ .Consumed ∨ ¬ ChecksAddress c a
   | .Command _ => o ≠ .Consumed
   | .Drain => o = .Output none ∨ o = .Refused
-
-/-- The stages of the call `a` from `c`, observed `o`, ending at `c'`: the
-call's own stage, then the pump's; none for a call that did nothing. -/
-def StagesOf (entropy : E) (c : Client B M O Q V W S) (a : Action B)
-    (o : Observation B) (c' : Client B M O Q V W S)
-    (ss : List (Stage (Client B M O Q V W S))) : Prop :=
-  (Untaken c a o ∧ ss = [] ∧ c' = c) ∨
-  match a with
-  | .Tick ms =>
-    o = .Consumed ∧ ∃ n rest, n.val = c.now.val + ms.val ∧
-      Pumped asRef cl inst EInst entropy 3 { c with now := n } c' rest ∧
-      ss = ⟨c, none, { c with now := n }⟩ :: rest
-  | .Receive m =>
-    o = .Consumed ∧ ∃ c₁ rest, Client.input asRef cl inst EInst c entropy m = ok c₁ ∧
-      Pumped asRef cl inst EInst entropy 3 c₁ c' rest ∧
-      ss = ⟨c, (match c.phase with
-        | .Stopped => none
-        | _ => some (.recv (msgOf asRef m) false c.now.val)), c₁⟩ :: rest
-  | .Probe addr r =>
-    o = .Consumed ∧ (∃ l, c.candidate = some l ∧ l.configuration.address = addr) ∧
-      ∃ c₁ rest,
-        (match r with
-          | .Clear => Client.bind asRef cl inst c = ok c₁
-          | .InUse => Client.decline asRef cl inst EInst c entropy = ok c₁) ∧
-        Pumped asRef cl inst EInst entropy 3 c₁ c' rest ∧
-        ss = ⟨c, some (.checked (match r with | .Clear => false | .InUse => true) c.now.val), c₁⟩ ::
-          rest
-  | .Command cmd =>
-    o = .Consumed ∧ ∃ c₁ rest, Client.apply asRef cl inst EInst c entropy cmd = ok (.Consumed, c₁) ∧
-      Pumped asRef cl inst EInst entropy 3 c₁ c' rest ∧
-      ss = ⟨c, some (commandEvent cmd c c₁), c₁⟩ :: rest
-  | .Drain =>
-    (∃ x, o = .Output (some x)) ∧ ∃ q x ra rest,
-      fictionet_core.queue.Ring.pop inst.coreconvertAsRefSelf_OutputsSliceOptionOutputInst
-        inst.coreconvertAsMutSelf_OutputsSliceOptionOutputInst c.outputs = ok (some x, q) ∧
-      Pumped asRef cl inst EInst entropy 3 { c with outputs := q, release_ahead := ra } c' rest ∧
-      ss = ⟨c, none, { c with outputs := q, release_ahead := ra }⟩ :: rest
 
 /-- The steps of `ss` from ghost `g`, each with the stage it came from, and
 the ghost after. -/
@@ -437,10 +407,10 @@ def srcOf (entropy : E) (tr : List (Dhcp.ClientRunStep × Stage (Client B M O Q 
     | none => 0
 
 /-- The run's clock never passes the moment the client asked to be woken
-at: a tick moves it at most to `Client.wake`. -/
+at. A local move reaches at most the earliest pending deadline. -/
 def Timely (c : Client B M O Q V W S) (a : Action B) : Prop :=
   match a with
-  | .Tick ms => ∀ w, Client.wake asRef cl inst c = ok (some w) → c.now.val + ms.val ≤ w.val
+  | .Tick ms => ∀ w, DhcpClientTimers.wakeOf c = some w → c.now.val + ms.val ≤ w.val
   | _ => True
 
 /-- No deadline of the spec is overdue at the clock `now`, after the trace

@@ -1,105 +1,44 @@
-import FictionetEngineDhcp.Groups.Client_drain
-import DhcpEngine.Effect.Result
-import FictionetEngineDhcp.Groups.Client_drain_step
-import FictionetEngineDhcp.Groups.Client_step
+import DhcpEngine.Effect.Client.ElapsedTo
+import DhcpEngine.Effect.Client.Tick
 
-/-! # `Client::step`, the one place proofs read it
-
-Form: Run + iff (`StepRun`, `step_effect`).
-
-`step` runs one action: a tick (`Client.tick`), a received message
-(`Client.receive_step`), a probe result (`Client.probe`), a command
-(`Client.command`) or a drain (`Client.drain_step`), and turns the answer
-into an observation. `step_effect` states a run as `StepRun`, one
-constructor per action and answer. It is the only proof that unfolds
-`Client.step`. -/
+/-! # A public step makes a local clock move or leaves the client alone. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
 
-set_option autoImplicit false
-
 namespace DhcpEffect
 
-variable {B M O Q V W S E : Type _}
+variable {B M O Q V W S E : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
   (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
-/-- A run of `Client::step`: one constructor per action and answer. -/
-inductive StepRun (c : Client B M O Q V W S) (entropy : E) :
-    Action B → Observation B × Client B M O Q V W S → Prop
-  | ticked {ms : U64} {c₁ : Client B M O Q V W S}
-      (tick : Client.tick asRef cl inst EInst c entropy ms = ok (true, c₁)) :
-      StepRun c entropy (.Tick ms) (.Consumed, c₁)
-  | tick_refused {ms : U64} {c₁ : Client B M O Q V W S}
-      (tick : Client.tick asRef cl inst EInst c entropy ms = ok (false, c₁)) :
-      StepRun c entropy (.Tick ms) (.Refused, c₁)
-  | received {m : Received B} {r : Observation B × Client B M O Q V W S}
-      (receive : Client.receive_step asRef cl inst EInst c entropy m = ok r) :
-      StepRun c entropy (.Receive m) r
-  | probed {addr : U32} {pr : ProbeResult} {c₁ : Client B M O Q V W S}
-      (probe : Client.probe asRef cl inst EInst c entropy addr pr = ok (.Consumed, c₁)) :
-      StepRun c entropy (.Probe addr pr) (.Consumed, c₁)
-  | probe_busy {addr : U32} {pr : ProbeResult} {c₁ : Client B M O Q V W S}
-      (probe : Client.probe asRef cl inst EInst c entropy addr pr = ok (.Busy, c₁)) :
-      StepRun c entropy (.Probe addr pr) (.Blocked none, c₁)
-  | probe_refused {addr : U32} {pr : ProbeResult} {c₁ : Client B M O Q V W S}
-      (probe : Client.probe asRef cl inst EInst c entropy addr pr = ok (.Refused, c₁)) :
-      StepRun c entropy (.Probe addr pr) (.Refused, c₁)
-  | commanded {cmd : Command B} {c₁ : Client B M O Q V W S}
-      (command : Client.command asRef cl inst EInst c entropy cmd = ok (.Consumed, c₁)) :
-      StepRun c entropy (.Command cmd) (.Consumed, c₁)
-  | command_busy {cmd : Command B} {c₁ : Client B M O Q V W S}
-      (command : Client.command asRef cl inst EInst c entropy cmd = ok (.Busy, c₁)) :
-      StepRun c entropy (.Command cmd) (.Busy, c₁)
-  | command_refused {cmd : Command B} {c₁ : Client B M O Q V W S}
-      (command : Client.command asRef cl inst EInst c entropy cmd = ok (.Refused, c₁)) :
-      StepRun c entropy (.Command cmd) (.Refused, c₁)
-  | drained {r : Observation B × Client B M O Q V W S}
-      (drain : Client.drain_step asRef cl inst EInst c entropy = ok r) :
-      StepRun c entropy .Drain r
+inductive StepRun (c : Client B M O Q V W S) (t : U64) (entropy : E) :
+    Bool → Client B M O Q V W S → Prop where
+  | refused : StepRun c t entropy false c
+  | advanced {ms : U64} {last} (time : t.val = c.config.opened.val + c.now.val + ms.val)
+      (advance : Client.advance asRef cl inst EInst c entropy ms = ok (true, last)) :
+      StepRun c t entropy true last
 
-/-- The effect lemma of `Client::step`. -/
-theorem step_effect (c : Client B M O Q V W S) (entropy : E) (a : Action B)
-    (r : Observation B × Client B M O Q V W S) :
-    Client.step asRef cl inst EInst c entropy a = ok r ↔
-      StepRun asRef cl inst EInst c entropy a r := by
-  unfold Client.step
-  constructor
-  · intro h
-    cases a with
-    | Tick ms =>
-      obtain ⟨⟨b, c₁⟩, ht, h⟩ := bind_eq_ok.mp h
-      cases b
-      · rw [← ok_inj h]
-        exact .tick_refused ht
-      · rw [← ok_inj h]
-        exact .ticked ht
-    | Receive m => exact .received h
-    | Probe addr pr =>
-      obtain ⟨⟨ans, c₁⟩, hp, h⟩ := bind_eq_ok.mp h
-      cases ans with
-      | Consumed => rw [← ok_inj h]; exact .probed hp
-      | Busy => rw [← ok_inj h]; exact .probe_busy hp
-      | Refused => rw [← ok_inj h]; exact .probe_refused hp
-    | Command cmd =>
-      obtain ⟨⟨ans, c₁⟩, hc, h⟩ := bind_eq_ok.mp h
-      cases ans with
-      | Consumed => rw [← ok_inj h]; exact .commanded hc
-      | Busy => rw [← ok_inj h]; exact .command_busy hc
-      | Refused => rw [← ok_inj h]; exact .command_refused hc
-    | Drain => exact .drained h
-  · intro run
-    cases run with
-    | ticked ht => exact bind_eq_ok.mpr ⟨_, ht, rfl⟩
-    | tick_refused ht => exact bind_eq_ok.mpr ⟨_, ht, rfl⟩
-    | received hr => exact hr
-    | probed hp => exact bind_eq_ok.mpr ⟨_, hp, rfl⟩
-    | probe_busy hp => exact bind_eq_ok.mpr ⟨_, hp, rfl⟩
-    | probe_refused hp => exact bind_eq_ok.mpr ⟨_, hp, rfl⟩
-    | commanded hc => exact bind_eq_ok.mpr ⟨_, hc, rfl⟩
-    | command_busy hc => exact bind_eq_ok.mpr ⟨_, hc, rfl⟩
-    | command_refused hc => exact bind_eq_ok.mpr ⟨_, hc, rfl⟩
-    | drained hd => exact hd
+theorem step_effect (c c' : Client B M O Q V W S) (t : U64) (entropy : E) (taken : Bool)
+    (step : Client.step asRef cl inst EInst c t entropy = ok (taken, c')) :
+    StepRun asRef cl inst EInst c t entropy taken c' := by
+  unfold Client.step at step
+  obtain ⟨reading, hr, run⟩ := bind_eq_ok.mp step
+  cases reading with
+  | none =>
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj run)
+    exact .refused
+  | some ms =>
+    cases taken
+    · cases (tick_effect asRef cl inst EInst c entropy ms (false, c')).mp run <;>
+        exact .refused
+    · exact .advanced (elapsed_to_eq asRef cl inst c t ms hr) run
+
+theorem step_of_advance (c c' : Client B M O Q V W S) (t ms : U64) (entropy : E)
+    (read : Client.elapsed_to asRef cl inst c t = ok (some ms))
+    (advance : Client.advance asRef cl inst EInst c entropy ms = ok (true, c')) :
+    Client.step asRef cl inst EInst c t entropy = ok (true, c') := by
+  rw [Client.step, read, bind_ok]
+  exact advance
 
 end DhcpEffect

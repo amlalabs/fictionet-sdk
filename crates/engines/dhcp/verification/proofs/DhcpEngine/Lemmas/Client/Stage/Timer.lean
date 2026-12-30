@@ -15,7 +15,6 @@ a lease under check. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
-open DhcpClientView (bind_eq_ok)
 
 namespace DhcpClientStart
 

@@ -1,17 +1,17 @@
 import FictionetEngineDhcp.Groups.Client_renewable
 import DhcpEngine.Effect.Result
 import FictionetEngineDhcp.Groups.Client_apply
-import FictionetEngineDhcp.Groups.Client_command
+import FictionetEngineDhcp.Groups.Client_instruct
 
-/-! # `Client::command`, the one place proofs read it
+/-! # `Client::instruct`, the one place proofs read it
 
 Form: Run + iff (`CommandRun`, `command_effect`).
 
-`command` applies a command (`Client.apply`) for a client within its
+`instruct` applies a command (`Client.apply`) for a client within its
 limits (`Client.within`) with room to queue (`Client.output_room`), then
 runs the pump when the command was taken. Otherwise it answers refused or
 busy and changes nothing. `command_effect` states a run as `CommandRun`. It
-is the only proof that unfolds `Client.command`. -/
+is the only proof that unfolds `Client.instruct`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
@@ -24,7 +24,7 @@ variable {B M O Q V W S E : Type _}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
   (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
-/-- A run of `Client::command`: one constructor per outcome. -/
+/-- A run of `Client::instruct`: one constructor per outcome. -/
 inductive CommandRun (c : Client B M O Q V W S) (entropy : E) (cmd : Command B) :
     Answer × Client B M O Q V W S → Prop
   | outside (within : Client.within asRef cl inst c = ok false) :
@@ -48,12 +48,12 @@ inductive CommandRun (c : Client B M O Q V W S) (entropy : E) (cmd : Command B) 
       (pump : Client.pump asRef cl inst EInst c₁ entropy = ok c₂) :
       CommandRun c entropy cmd (.Consumed, c₂)
 
-/-- The effect lemma of `Client::command`. -/
+/-- The effect lemma of `Client::instruct`. -/
 theorem command_effect (c : Client B M O Q V W S) (entropy : E) (cmd : Command B)
     (r : Answer × Client B M O Q V W S) :
-    Client.command asRef cl inst EInst c entropy cmd = ok r ↔
+    Client.instruct asRef cl inst EInst c entropy cmd = ok r ↔
       CommandRun asRef cl inst EInst c entropy cmd r := by
-  unfold Client.command
+  unfold Client.instruct
   constructor
   · intro h
     obtain ⟨w, hw, h⟩ := bind_eq_ok.mp h

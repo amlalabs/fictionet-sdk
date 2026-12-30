@@ -1,5 +1,5 @@
 import DhcpEngine.Lemmas.Client.Steps.Fire
-import DhcpEngine.Lemmas.Client.Run.Step
+import DhcpEngine.Lemmas.Client.Run.Ports
 import DhcpEngine.Lemmas.Client.Random
 import DhcpEngine.Effect.Builder.BuildIn
 
@@ -17,6 +17,8 @@ and a run whose every step meets `StepOk` is one `Dhcp.ClientRunOk` allows
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpEngineClient (phaseOf leaseOf ofU32 ofU8 ofU16 ofBytes)
+
+open DhcpEngineRfc
 
 namespace DhcpClientView
 
@@ -208,12 +210,12 @@ end Src
 
 /-! # The DHCP client's top theorem from its stage contracts
 
-`run_meets` proves it from `StageContracts`: a run of `Client.step` from the
+`run_meets` proves it from `StageContracts`: a run of the public calls from the
 client the builder makes keeps `Inv` at every stage boundary, every step of its
 trace meets `StepOk`, so the trace is one `Dhcp.ClientRunOk` allows
 (`runOk_of_stepOk`); after every call the pump has nothing left to fire, so no
-deadline is overdue (`IdleOk`). The pieces: `step_spec` (every call has a
-`CallSpec` cut), `made_ok` (`Inv` before the first step), `pumped_ok` (the
+deadline is overdue (`IdleOk`). The pieces: `port_spec` (every public call has a
+`PortSpec` cut), `made_ok` (`Inv` before the first step), `pumped_ok` (the
 pump's rounds),
 `call_ok` (one call) and `run_ok` (the first `m` calls). -/
 
@@ -413,8 +415,7 @@ theorem stepsOf_cons_none (g : Ghost) (st : Stage (Client B M O Q V W S))
     stepsOf asRef inst g (st :: rest) = stepsOf asRef inst g rest := by
   simp [stepsOf, h]
 
-/-- One call keeps `Inv` and `StepOk`; it did nothing, or it ends with no
-timer to fire. -/
+/-- One operation keeps `Inv` and `StepOk` and ends with no timer to fire. -/
 theorem call_ok (hc : StageContracts (OUT := OUT) asRef cl inst EInst)
     (hclone : CloneLaw asRef cl) (hlaw : Lawful inst)
     (config : ClientConfig) (vals : Slice U8) (entropy : E)
@@ -423,78 +424,123 @@ theorem call_ok (hc : StageContracts (OUT := OUT) asRef cl inst EInst)
     (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S)))
     (hinv : Inv asRef inst OUT EInst config vals entropy c g T)
     (hT : StepsOk inst EInst config vals entropy T)
-    (htime : Timely asRef cl inst c a)
+    (htime : Timely c a)
     (hquiet : Quiet asRef cl inst EInst entropy c)
     (hbuilt : ∀ m, a = .Receive m → Built asRef m)
     (hcall : CallSpec asRef cl inst EInst entropy c a o c' ss) :
     Inv asRef inst OUT EInst config vals entropy c' (stepsOf asRef inst g ss).2
         (T ++ (stepsOf asRef inst g ss).1) ∧
       StepsOk inst EInst config vals entropy (T ++ (stepsOf asRef inst g ss).1) ∧
-      ((ss = [] ∧ c' = c) ∨ Quiet asRef cl inst EInst entropy c') := by
-  rcases hcall with ⟨-, hss, hc'⟩ | hcall
-  · subst ss
-    subst c'
-    refine ⟨?_, ?_, Or.inl ⟨rfl, rfl⟩⟩
+      Quiet asRef cl inst EInst entropy c' := by
+  cases hcall with
+  | idle _ =>
+    refine ⟨?_, ?_, hquiet⟩
     · simpa only [stepsOf, List.append_nil] using hinv
     · simpa only [stepsOf, List.append_nil] using hT
-  cases a with
-  | Tick ms =>
-    obtain ⟨-, hw, n, ⟨rest, hn, hle, ⟨hp, rfl⟩⟩⟩ := hcall
+  | @tick ms n rest last hw hn hle hp =>
     obtain ⟨hn0, he0, ht0⟩ := within_fresh asRef cl inst c hw
     obtain ⟨hinv₁, hs⟩ := hc.tick hlaw config vals entropy c g T ms n hinv
       ⟨hn0, by omega, by omega⟩ hn hle htime
-    have := pumped_ok asRef cl inst EInst hc hclone hlaw config vals entropy 3 _ c' rest hp g T hinv₁ hT
+    have := pumped_ok asRef cl inst EInst hc hclone hlaw config vals entropy 3 _ _ rest hp g T hinv₁ hT
       hs hle (by show c.entropy_index.val + 4 * 3 ≤ 2 ^ 62 + 16; omega)
       (by show c.tries.val + 4 * 3 ≤ 2 ^ 62 + 16; omega)
     rw [stepsOf_cons_none asRef inst g _ rest rfl]
-    exact ⟨this.1, this.2.1, Or.inr this.2.2⟩
-  | Receive m =>
-    obtain ⟨-, hw, hroom, ⟨c₁, rest, hi, ⟨hp, rfl⟩⟩⟩ := hcall
+    exact this
+  | @receive m c₁ rest last hw hroom hi hp =>
     obtain ⟨hn0, he0, ht0⟩ := within_fresh asRef cl inst c hw
     obtain ⟨hconcl, ⟨hn1, he1, ht1⟩, hs⟩ := hc.receive hlaw config vals entropy c c₁ g T m
       hinv ⟨hn0, by omega, by omega⟩ hw hroom hquiet (hbuilt m rfl) hi
-    have := pumped_ok asRef cl inst EInst hc hclone hlaw config vals entropy 3 c₁ c' rest hp _ _ hconcl.1
+    have := pumped_ok asRef cl inst EInst hc hclone hlaw config vals entropy 3 c₁ _ rest hp _ _ hconcl.1
       (hT.stage asRef inst EInst hinv hconcl) hs (by rw [hn1]; exact hn0)
       (by omega) (by omega)
     rw [stepsOf_cons asRef inst g, ← List.append_assoc]
-    exact ⟨this.1, this.2.1, Or.inr this.2.2⟩
-  | Probe addr r =>
-    obtain ⟨-, hw, hroom, ⟨⟨l, hl, -⟩, c₁, rest, ⟨hr, hp, rfl⟩⟩⟩ := hcall
+    exact this
+  | @probe addr r c₁ rest last hw hroom checks hr hp =>
+    obtain ⟨l, hl, -⟩ := checks
     obtain ⟨hn0, he0, ht0⟩ := within_fresh asRef cl inst c hw
     obtain ⟨hconcl, ⟨hn1, he1, ht1⟩, hs⟩ := hc.probe hlaw config vals entropy c c₁ g T l r
       hinv ⟨hn0, by omega, by omega⟩ hw hroom hquiet hl hr
-    have := pumped_ok asRef cl inst EInst hc hclone hlaw config vals entropy 3 c₁ c' rest hp _ _ hconcl.1
+    have := pumped_ok asRef cl inst EInst hc hclone hlaw config vals entropy 3 c₁ _ rest hp _ _ hconcl.1
       (hT.stage asRef inst EInst hinv hconcl) hs (by rw [hn1]; exact hn0)
       (by omega) (by omega)
     rw [stepsOf_cons asRef inst g, ← List.append_assoc]
-    exact ⟨this.1, this.2.1, Or.inr this.2.2⟩
-  | Command cmd =>
-    obtain ⟨-, hw, hroom, ⟨c₁, rest, happ, ⟨hp, rfl⟩⟩⟩ := hcall
+    cases r <;> exact this
+  | @command cmd c₁ rest last hw hroom happ hp =>
     obtain ⟨hn0, he0, ht0⟩ := within_fresh asRef cl inst c hw
     obtain ⟨hconcl, ⟨hn1, he1, ht1⟩, hs⟩ := hc.command hlaw config vals entropy c c₁ g T cmd
       hinv ⟨hn0, by omega, by omega⟩ hw hroom hquiet happ
-    have := pumped_ok asRef cl inst EInst hc hclone hlaw config vals entropy 3 c₁ c' rest hp _ _ hconcl.1
+    have := pumped_ok asRef cl inst EInst hc hclone hlaw config vals entropy 3 c₁ _ rest hp _ _ hconcl.1
       (hT.stage asRef inst EInst hinv hconcl) hs (by rw [hn1]; exact hn0)
       (by omega) (by omega)
     rw [stepsOf_cons asRef inst g, ← List.append_assoc]
-    exact ⟨this.1, this.2.1, Or.inr this.2.2⟩
-  | Drain =>
-    obtain ⟨-, hw, q, ⟨x, ra, rest, ⟨hpop, hra, hp, rfl⟩⟩⟩ := hcall
+    exact this
+  | @give x q ra rest last hw hpop hra hp =>
     obtain ⟨hn0, he0, ht0⟩ := within_fresh asRef cl inst c hw
     obtain ⟨hinv₁, hs⟩ := hc.drain hlaw config vals entropy c g T x q ra hinv
       ⟨hn0, by omega, by omega⟩ hw hpop hra
-    have := pumped_ok asRef cl inst EInst hc hclone hlaw config vals entropy 3 _ c' rest hp g T hinv₁ hT
+    have := pumped_ok asRef cl inst EInst hc hclone hlaw config vals entropy 3 _ _ rest hp g T hinv₁ hT
       hs hn0 (by show c.entropy_index.val + 4 * 3 ≤ 2 ^ 62 + 16; omega)
       (by show c.tries.val + 4 * 3 ≤ 2 ^ 62 + 16; omega)
     rw [stepsOf_cons_none asRef inst g _ rest rfl]
-    exact ⟨this.1, this.2.1, Or.inr this.2.2⟩
+    exact this
+
+
+/-- The second list starts with the ghost fields left by the first. -/
+theorem stepsOf_append (g : Ghost) (xs ys : List (Stage (Client B M O Q V W S))) :
+    stepsOf asRef inst g (xs ++ ys) =
+      ((stepsOf asRef inst g xs).1 ++ (stepsOf asRef inst (stepsOf asRef inst g xs).2 ys).1,
+        (stepsOf asRef inst (stepsOf asRef inst g xs).2 ys).2) := by
+  induction xs generalizing g with
+  | nil => simp [stepsOf]
+  | cons x xs ih =>
+    rw [List.cons_append, stepsOf_cons asRef inst g x (xs ++ ys), ih,
+      stepsOf_cons asRef inst g x xs, List.append_assoc]
+
+/-- A timed receipt joins the timer stages to the receipt stages. -/
+theorem port_ok (hc : StageContracts (OUT := OUT) asRef cl inst EInst)
+    (hclone : CloneLaw asRef cl) (hlaw : Lawful inst)
+    (config : ClientConfig) (vals : Slice U8) (entropy : E)
+    (c c' : Client B M O Q V W S) (a : Port B) (o : Observation B)
+    (ss : List (Stage (Client B M O Q V W S))) (g : Ghost)
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S)))
+    (hinv : Inv asRef inst OUT EInst config vals entropy c g T)
+    (hT : StepsOk inst EInst config vals entropy T)
+    (htime : clTimely asRef cl inst c a)
+    (hquiet : Quiet asRef cl inst EInst entropy c)
+    (hbuilt : ∀ t m, a = .Receive t m → Built asRef m)
+    (hcall : PortSpec asRef cl inst EInst entropy c a o c' ss) :
+    Inv asRef inst OUT EInst config vals entropy c' (stepsOf asRef inst g ss).2
+        (T ++ (stepsOf asRef inst g ss).1) ∧
+      StepsOk inst EInst config vals entropy (T ++ (stepsOf asRef inst g ss).1) ∧
+      Quiet asRef cl inst EInst entropy c' := by
+  have one := call_ok asRef cl inst EInst hc hclone hlaw config vals entropy
+  cases hcall with
+  | refused | returned =>
+    exact ⟨by simpa only [stepsOf, List.append_nil] using hinv,
+      by simpa only [stepsOf, List.append_nil] using hT, hquiet⟩
+  | step ht run =>
+    exact one _ _ _ _ _ _ _ hinv hT (timely_of_wake asRef cl inst _ _ _ ht htime)
+      hquiet (by intro m h; cases h) run
+  | receive ht run =>
+    exact one _ _ _ _ _ _ _ hinv hT (by trivial) hquiet
+      (by intro m h; cases h; exact hbuilt _ _ rfl) run
+  | timed ht _ advance run =>
+    obtain ⟨inv, steps, quiet⟩ := one _ _ _ _ _ _ _ hinv hT
+      (timely_of_wake asRef cl inst _ _ _ ht htime) hquiet (by intro m h; cases h) advance
+    have both := one _ _ _ _ _ _ _ inv steps (by trivial) quiet
+      (by intro m h; cases h; exact hbuilt _ _ rfl) run
+    rw [stepsOf_append]
+    simp only [List.append_assoc] at both
+    exact both
+  | probe run | command run | give run =>
+    exact one _ _ _ _ _ _ _ hinv hT (by trivial) hquiet (by intro m h; cases h) run
 
 open Classical in
-/-- The stages of call `i`: a `CallSpec` cut of it when there is one. -/
+/-- The stages of call `i`: a `PortSpec` cut of it when there is one. -/
 noncomputable def chosenStages (entropy : E) (st : Nat → Client B M O Q V W S)
-    (act : Nat → Action B) (obs : Nat → Observation B) (i : Nat) :
+    (act : Nat → Port B) (obs : Nat → Observation B) (i : Nat) :
     List (Stage (Client B M O Q V W S)) :=
-  if h : ∃ ss, CallSpec asRef cl inst EInst entropy (st i) (act i) (obs i) (st (i + 1)) ss then
+  if h : ∃ ss, PortSpec asRef cl inst EInst entropy (st i) (act i) (obs i) (st (i + 1)) ss then
     Classical.choose h
   else []
 
@@ -525,9 +571,9 @@ theorem traceOf_prefix (stages : Nat → List (Stage (Client B M O Q V W S))) (k
 
 /-- Prefix invariant over the first `m` calls of a client run. -/
 structure RunOk (config : ClientConfig) (vals : Slice U8) (entropy : E)
-    (st : Nat → Client B M O Q V W S) (act : Nat → Action B) (obs : Nat → Observation B)
+    (st : Nat → Client B M O Q V W S) (act : Nat → Port B) (obs : Nat → Observation B)
     (m : Nat) : Prop where
-  call_spec : ∀ i < m, CallSpec asRef cl inst EInst entropy (st i) (act i) (obs i) (st (i + 1))
+  call_spec : ∀ i < m, PortSpec asRef cl inst EInst entropy (st i) (act i) (obs i) (st (i + 1))
     (chosenStages asRef cl inst EInst entropy st act obs i)
   inv : Inv asRef inst OUT EInst config vals entropy (st m)
     (traceOf asRef inst (chosenStages asRef cl inst EInst entropy st act obs) m).2
@@ -540,18 +586,18 @@ structure RunOk (config : ClientConfig) (vals : Slice U8) (entropy : E)
     ((traceOf asRef inst (chosenStages asRef cl inst EInst entropy st act obs) k).1.map (·.1))
     (st k).now.val
 
-/-- The first `m` calls of a run: each has its chosen `CallSpec` cut, `Inv`
+/-- The first `m` calls of a run: each has its chosen `PortSpec` cut, `Inv`
 holds after them, every step meets `StepOk`, and no deadline was overdue
 after any of them. -/
 theorem run_ok (hc : StageContracts (OUT := OUT) asRef cl inst EInst)
     (hclone : CloneLaw asRef cl) (hlaw : Lawful inst)
     (config : ClientConfig) (vals : Slice U8) (entropy : E) (n : Nat)
-    (st : Nat → Client B M O Q V W S) (act : Nat → Action B) (obs : Nat → Observation B)
+    (st : Nat → Client B M O Q V W S) (act : Nat → Port B) (obs : Nat → Observation B)
     (hinv0 : Inv asRef inst OUT EInst config vals entropy (st 0) ghost0 [])
     (hquiet0 : Quiet asRef cl inst EInst entropy (st 0))
-    (hstep : ∀ i < n, Client.step asRef cl inst EInst (st i) entropy (act i) = ok (obs i, st (i + 1)))
-    (htime : ∀ i < n, Timely asRef cl inst (st i) (act i))
-    (hbuilt : ∀ i < n, ∀ m, act i = .Receive m → Built asRef m) :
+    (hstep : ∀ i < n, clPublic asRef cl inst EInst (st i) entropy (act i) = ok (obs i, st (i + 1)))
+    (htime : ∀ i < n, clTimely asRef cl inst (st i) (act i))
+    (hbuilt : ∀ i < n, ∀ t m, act i = .Receive t m → Built asRef m) :
     ∀ m ≤ n, RunOk (OUT := OUT) asRef cl inst EInst config vals entropy st act obs m := by
   intro m
   induction m with
@@ -571,14 +617,14 @@ theorem run_ok (hc : StageContracts (OUT := OUT) asRef cl inst EInst)
   | succ m ih =>
     intro hm
     have hr := ih (by omega)
-    have hex := step_spec asRef cl inst EInst entropy (st m) (st (m + 1)) (act m) (obs m)
+    have hex := port_spec asRef cl inst EInst entropy (st m) (st (m + 1)) (act m) (obs m)
       hr.inv.queue (hstep m (by omega))
-    have hcm : CallSpec asRef cl inst EInst entropy (st m) (act m) (obs m) (st (m + 1))
+    have hcm : PortSpec asRef cl inst EInst entropy (st m) (act m) (obs m) (st (m + 1))
         (chosenStages asRef cl inst EInst entropy st act obs m) := by
       unfold chosenStages
       rw [dite_eq_left_of_eq_true (eq_true hex)]
       exact Classical.choose_spec hex
-    obtain ⟨hinv', hT', hq⟩ := call_ok asRef cl inst EInst hc hclone hlaw config vals entropy
+    obtain ⟨hinv', hT', hq⟩ := port_ok asRef cl inst EInst hc hclone hlaw config vals entropy
       (st m) (st (m + 1)) (act m) (obs m) _ _ _ hr.inv hr.steps_ok (htime m (by omega)) hr.quiet
       (hbuilt m (by omega)) hcm
     exact {
@@ -589,10 +635,7 @@ theorem run_ok (hc : StageContracts (OUT := OUT) asRef cl inst EInst)
           subst this
           exact hcm
       inv := by rw [traceOf_succ asRef inst _ m]; exact hinv'
-      quiet := by
-        rcases hq with ⟨-, hc'⟩ | hq
-        · rw [hc']; exact hr.quiet
-        · exact hq
+      quiet := hq
       steps_ok := by rw [traceOf_succ asRef inst _ m]; exact hT'
       due_by := fun k hk => by
         rw [traceOf_succ asRef inst _ m]
@@ -603,12 +646,23 @@ theorem run_ok (hc : StageContracts (OUT := OUT) asRef cl inst EInst)
           rw [hU] at h' ⊢
           exact dueBy_prefix EInst entropy _ U _ _ h'
         · rw [traceOf_succ asRef inst _ m]
-          rcases hq with ⟨hss, hc'⟩ | hquiet
-          · rw [hss, hc']
-            simp only [stepsOf, List.append_nil]
-            exact hr.due_by m le_rfl
-          · exact hc.idle hlaw config vals entropy _ _ _ hinv' hquiet
+          exact hc.idle hlaw config vals entropy _ _ _ hinv' hq
     }
+
+/-- The protocol trace, the cut of each public call, and the original
+configuration at the stage boundaries. -/
+structure RunTrace (config : ClientConfig) (vals : Slice U8) (entropy : E) (n : Nat)
+    (st : Nat → Client B M O Q V W S) (act : Nat → Port B) (obs : Nat → Observation B) where
+  stages : Nat → List (Stage (Client B M O Q V W S))
+  cuts : ∀ i < n, (st i).config = config ∧
+    PortSpec asRef cl inst EInst entropy (st i) (act i) (obs i) (st (i + 1)) (stages i)
+  allowed : Dhcp.ClientRunOk (ofU8 config.htype) (ofBytes (DhcpEngineSend.hwOf config))
+    (config.known_server.map ofU32) (srcOf EInst entropy (traceOf asRef inst stages n).1) pol id
+    ((traceOf asRef inst stages n).1.map (·.1))
+  due : ∀ k ≤ n, DueBy (srcOf EInst entropy (traceOf asRef inst stages n).1)
+    ((traceOf asRef inst stages k).1.map (·.1)) (st k).now.val
+  reads : ∀ p ∈ (traceOf asRef inst stages n).1,
+    Reads inst config vals p.2.before ∧ Reads inst config vals p.2.after
 
 /-- A run from a client that meets `Inv` cuts into stages whose trace
 `Dhcp.ClientRunOk` allows, no deadline is overdue after a call, and the
@@ -616,28 +670,22 @@ settings never change. -/
 theorem run_meets (hc : StageContracts (OUT := OUT) asRef cl inst EInst)
     (hclone : CloneLaw asRef cl) (hlaw : Lawful inst)
     (config : ClientConfig) (vals : Slice U8) (entropy : E) (n : Nat)
-    (st : Nat → Client B M O Q V W S) (act : Nat → Action B) (obs : Nat → Observation B)
+    (st : Nat → Client B M O Q V W S) (act : Nat → Port B) (obs : Nat → Observation B)
     (hinv0 : Inv asRef inst OUT EInst config vals entropy (st 0) ghost0 [])
     (hquiet0 : Quiet asRef cl inst EInst entropy (st 0))
-    (hstep : ∀ i < n, Client.step asRef cl inst EInst (st i) entropy (act i) = ok (obs i, st (i + 1)))
-    (htime : ∀ i < n, Timely asRef cl inst (st i) (act i))
-    (hbuilt : ∀ i < n, ∀ m, act i = .Receive m → Built asRef m) :
-    ∃ stages : Nat → List (Stage (Client B M O Q V W S)),
-      (∀ i < n, StagesOf asRef cl inst EInst entropy (st i) (act i) (obs i) (st (i + 1))
-        (stages i)) ∧
-      Dhcp.ClientRunOk (ofU8 config.htype) (ofBytes (DhcpEngineSend.hwOf config))
-        (config.known_server.map ofU32) (srcOf EInst entropy (traceOf asRef inst stages n).1) pol id
-        ((traceOf asRef inst stages n).1.map (·.1)) ∧
-      (∀ k ≤ n, DueBy (srcOf EInst entropy (traceOf asRef inst stages n).1)
-        ((traceOf asRef inst stages k).1.map (·.1)) (st k).now.val) ∧
-      ∀ p ∈ (traceOf asRef inst stages n).1,
-        Reads inst config vals p.2.before ∧ Reads inst config vals p.2.after := by
+    (hstep : ∀ i < n, clPublic asRef cl inst EInst (st i) entropy (act i) = ok (obs i, st (i + 1)))
+    (htime : ∀ i < n, clTimely asRef cl inst (st i) (act i))
+    (hbuilt : ∀ i < n, ∀ t m, act i = .Receive t m → Built asRef m) :
+    Nonempty (RunTrace asRef cl inst EInst config vals entropy n st act obs) := by
   have hrun := run_ok asRef cl inst EInst hc hclone hlaw config vals entropy n st act obs hinv0
     hquiet0 hstep htime hbuilt n le_rfl
-  exact ⟨chosenStages asRef cl inst EInst entropy st act obs,
-    fun i hi => callSpec_stagesOf asRef cl inst EInst entropy _ _ _ _ _ (hrun.call_spec i hi),
-    runOk_of_stepOk EInst config vals entropy _ hrun.steps_ok.step, hrun.due_by,
-    hrun.steps_ok.reads⟩
+  exact ⟨{
+    stages := chosenStages asRef cl inst EInst entropy st act obs
+    cuts := fun i hi => ⟨(run_ok asRef cl inst EInst hc hclone hlaw config vals entropy n st act obs
+      hinv0 hquiet0 hstep htime hbuilt i hi.le).inv.config_eq, hrun.call_spec i hi⟩
+    allowed := runOk_of_stepOk EInst config vals entropy _ hrun.steps_ok.step
+    due := hrun.due_by
+    reads := hrun.steps_ok.reads }⟩
 
 end Top
 

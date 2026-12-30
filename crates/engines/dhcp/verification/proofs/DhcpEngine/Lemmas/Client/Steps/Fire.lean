@@ -164,7 +164,7 @@ theorem timer_none_after_init
   rw [DhcpClientTimers.timer_after_expiry_step]
   simp [DhcpClientTimers.afterR, DhcpClientTimers.idleR, hp, DhcpClientTimers.rch, hnext, hnle]
 
-/-! ## Concrete state-machine step refinements (`Client.fire`, `Client.tick`) -/
+/-! ## Concrete state-machine step refinements (`Client.fire`, `Client.advance`) -/
 
 /-- `Client.fire` on an expired lease transitions to `Init`, clears `lease`/`candidate`/`chosen`,
 emits `Notice.StopAddress`, preserves `ClientRefines`, and witnesses `Dhcp.ClientStep.expire`. -/
@@ -252,7 +252,7 @@ theorem fire_expire_spec {OUT : Nat}
     step := hstep
   }⟩
 
-/-- `Client.tick` on an expiring lease immediately fires `Expire`, drops the lease,
+/-- `Client.advance` on an expiring lease immediately fires `Expire`, drops the lease,
 moves to `Phase.Init`, emits `Notice.StopAddress`, preserves `ClientRefines`, and
 witnesses `Dhcp.ClientStep.expire` (RFC 2131 §3.7, §4.4.5). -/
 theorem tick_expire_spec {OUT : Nat}
@@ -290,8 +290,8 @@ theorem tick_expire_spec {OUT : Nat}
     outputs := rf.outputs
     state' := rf.state'
     result := (DhcpEffect.tick_effect asRef cl inst EInst self entropy elapsed _).mpr
-      (.ticked (within_true asRef cl inst self (by omega) he htries) limit_eq
-        (DhcpEffect.sub_val hrem) hngt (DhcpEffect.add_val hnow1) hpump)
+      (.ticked (within_true asRef cl inst self (by omega) he htries)
+        ⟨limit_eq, DhcpEffect.sub_val hrem, hngt⟩ (DhcpEffect.add_val hnow1) hpump)
     refines := rf.refines
     phase := rf.phase
     lease := rf.lease
