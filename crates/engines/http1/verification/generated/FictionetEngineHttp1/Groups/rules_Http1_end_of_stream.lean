@@ -53,8 +53,15 @@ def rules.Http1.end_of_stream
     if self.reading.settled
     then ok (false, self)
     else
+      let (r, b) ←
+        match self.read with
+        | Read.Head => ok (Read.Head, false)
+        | Read.Body _ => ok (self.read, false)
+        | Read.Paused => ok (Read.Paused, false)
+        | Read.Discard => ok (Read.Discard, true)
+        | Read.Ended => ok (Read.Ended, false)
       let self1 ←
-        if self.reading.started
+        if self.reading.started && (¬ b)
         then
           do
           let (step, d) ←
@@ -66,6 +73,7 @@ def rules.Http1.end_of_stream
                 self
                   with
                   decoder := d,
+                  read := r,
                   reading :=
                     { self.reading with started := false, settled := true }
               }
@@ -77,10 +85,17 @@ def rules.Http1.end_of_stream
                 self
                   with
                   decoder := d,
+                  read := r,
                   reading :=
                     { self.reading with started := false, settled := true }
               } event 0#usize
-        else ok { self with reading := { self.reading with settled := true } }
+        else
+          ok
+            {
+              self
+                with
+                read := r, reading := { self.reading with settled := true }
+            }
       let clean ←
         match ending with
         | fictionet_interface_byte_stream.ReceiveEnd.Normal => ok true

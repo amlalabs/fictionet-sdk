@@ -426,7 +426,7 @@ theorem client_end_of_stream_step {ch : Choices} {config : Config}
   | ran ending s1 hdec htail =>
     have hmid : ∃ evs1, ClientEosMidInv ctx s s1 log evs1 := by
       cases hdec with
-      | notStarted _ eq =>
+      | skipped _ eq =>
         subst eq
         exact ⟨[], {
           no_send := by simp, is_client := hI.is_client, cfg := hI.cfg

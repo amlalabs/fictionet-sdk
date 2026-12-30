@@ -184,7 +184,7 @@ theorem endStream {done} (run : rules.Http1.end_of_stream aR aM cB hH kK cC s = 
     intro h
     apply eofTail aR aM cB hH kK cC tail
     cases decodedStep with
-    | notStarted _ eq => rw [eq]; exact h
+    | skipped _ eq => rw [eq]; exact h
     | decNone _ _ _ ended _ eq =>
       rw [eq]
       exact h.decoder (h.ready.eof ended)

@@ -88,7 +88,7 @@ theorem eos_reads (s : Http1 B H K C HEAD LINES PENDING USER WIRE) {m : U64} {n 
   | noop eq => rw [eq]; exact ⟨[], Pushed.refl _, stay_out hR⟩
   | ran _ _ _ self1 hdec htail =>
     cases hdec with
-    | notStarted hsf _ => rw [hst] at hsf; cases hsf
+    | skipped hsf _ => simp [hst, hrd] at hsf
     | decNone _ step d' hend hev eq =>
       rcases hleft with ⟨l, hl, rfl⟩ | ⟨hf, rfl⟩
       · subst eq

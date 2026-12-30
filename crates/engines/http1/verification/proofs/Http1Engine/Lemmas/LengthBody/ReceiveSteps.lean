@@ -510,7 +510,7 @@ theorem eos_go (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (g : Good s) :
   | ran _ _ _ self1 hdec htail =>
     have k1 : ∃ es1, EosPre s self1 es1 := by
       cases hdec with
-      | notStarted _ eq =>
+      | skipped _ eq =>
         subst eq
         exact ⟨[], { carry := rfl, segment := rfl, user := Pushed.refl _, no_head := by simp [NoHead] }⟩
       | decNone _ _ _ _ _ eq =>

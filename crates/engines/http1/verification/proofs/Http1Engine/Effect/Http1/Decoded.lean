@@ -226,12 +226,12 @@ theorem decoded_broken_body_client_effect (s s' : Http1 B H K C HEAD LINES PENDI
   | .contentOther _ hc .. | .endBody hc .. | .endOther hc .. => cases hc
 
 theorem decoded_nonbody_end_effect (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
-    (hnd : s.read = .Discard ∨ s.read = .Ended) (at0 : Usize)
+    (hnd : s.read = .Ended) (at0 : Usize)
     (h : rules.Http1.decoded aR aM cB hH kK cC s .EndBody at0 = ok s') :
     s' = { s with head_at := at0, visible_fields := none } := by
   match decoded_effect aR aM cB hH kK cC s s' .EndBody at0 h with
   | .endOther _ _ eq => exact eq
-  | .endBody _ rd hrd _ => rcases hnd with h1 | h1 <;> (rw [h1] at hrd; cases hrd)
+  | .endBody _ rd hrd _ => rw [hnd] at hrd; cases hrd
   | .reqHead hc _ | .rejHead _ hc _ | .respHead hc _ | .rejResp _ hc _ | .contentBody _ hc ..
   | .contentOther _ hc .. | .brokenBody _ hc .. | .brokenOther _ hc .. => cases hc
 

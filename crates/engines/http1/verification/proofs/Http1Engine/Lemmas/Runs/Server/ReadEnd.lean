@@ -52,7 +52,6 @@ structure EosMidInv {ch : Choices} {config : Config} (ctx : ServerCtx ch config 
   no_handoff : s1.pending_handoff = none
   seg_bound : ∀ held, s1.segment = some held → olen held.bytes ≤ config.stream_segment.val
   live : s1.connection.live = true
-  not_started : s1.reading.started = false
   not_again : s1.reading.again = false
   stop_shape : s1.rules.stop_processing = true →
     (s1.write = .Ended ∨ ∃ w, s1.write = .Body w ∧ w.close.closing = true) ∧
@@ -69,7 +68,7 @@ private theorem eos_mid_of_serverInv {ch : Choices} {config : Config}
     {s s1 : Http1 B H K C HEAD LINES PENDING USER WIRE} {log evs1 : List ServerEvent}
     {answer : Answer}
     (hI1 : ServerInv ctx s1 (log ++ evs1)) (hlive1 : s1.connection.live = true)
-    (hst : s1.reading.started = false) (hag : s1.reading.again = false)
+    (hag : s1.reading.again = false)
     (hpush : ∃ es1, Pushed s.user s1.user es1 ∧ ∀ e ∈ es1, NoReqHead e) (report : Reports s s1 answer) :
     EosMidInv ctx s s1 log evs1 answer where
   report := report
@@ -84,7 +83,6 @@ private theorem eos_mid_of_serverInv {ch : Choices} {config : Config}
   no_handoff := hI1.no_handoff hlive1
   seg_bound := hI1.seg_bound
   live := hlive1
-  not_started := hst
   not_again := hag
   stop_shape := hI1.stop_shape hlive1
   write_closed := fun hw => hI1.closed_log (Or.inr hw)
@@ -152,14 +150,14 @@ theorem server_end_of_stream_step {ch : Choices} {config : Config}
   | ran ending ended fresh s1 hdec htail =>
     have hmid : ∃ evs1, EosMidInv ctx s s1 log evs1 (reading aR s) := by
       cases hdec with
-      | notStarted hsf eq =>
+      | skipped hsf eq =>
         subst eq
         exact ⟨[], {
           is_server := hI.is_server, cfg := hI.cfg, dec_server := hI.dec_server
           dec_config := hI.dec_config, dec_hb := hI.dec_hb
           rules_inv := by simpa using hI.rules_inv, trace_ok := by simpa using hI.trace_ok
           exch := hI.exch hlive, no_handoff := hI.no_handoff hlive, seg_bound := hI.seg_bound
-          live := hlive, not_started := hsf, not_again := hag_f
+          live := hlive, not_again := hag_f
           stop_shape := hI.stop_shape hlive, write_closed := fun hw => by simpa using hI.closed_log (Or.inr hw)
           body_mid := fun rd hbd =>
             let hb := hI.body_ok rd hlive hbd
@@ -171,7 +169,7 @@ theorem server_end_of_stream_step {ch : Choices} {config : Config}
             suffices reading aR s = ok none by rw [this]; exact .same rfl
             unfold reading
             cases hr : s.read <;> try rfl
-            simp [atHead, inspect, seg hr, ended, fresh, hsf]
+            simp_all [atHead, inspect]
           user_push := ⟨[], Pushed.refl _, by simp⟩
         }⟩
       | decNone hst step d' hend hev eq =>
@@ -184,7 +182,7 @@ theorem server_end_of_stream_step {ch : Choices} {config : Config}
           dec_hb := hem.dmeta.head_bounds.trans hI.dec_hb
           rules_inv := by simpa using hI.rules_inv, trace_ok := by simpa using hI.trace_ok
           exch := hI.exch hlive, no_handoff := hI.no_handoff hlive, seg_bound := hI.seg_bound
-          live := hlive, not_started := rfl, not_again := hag_f
+          live := hlive, not_again := hag_f
           stop_shape := hI.stop_shape hlive, write_closed := fun hw => by simpa using hI.closed_log (Or.inr hw)
           body_mid := fun rd hbd =>
             let hb := hI.body_ok rd hlive hbd
@@ -196,19 +194,18 @@ theorem server_end_of_stream_step {ch : Choices} {config : Config}
             suffices reading aR s = ok none by rw [this]; exact .same rfl
             unfold reading
             cases hr : s.read <;> try rfl
-            simp [atHead, inspect, seg hr, ended, fresh, hst, hend, bind_ok, uncurry_apply_pair, hev, rejected]
+            simp [atHead, inspect, seg hr, ended, fresh, hst.1, hend, bind_ok, uncurry_apply_pair, hev, rejected]
           user_push := ⟨[], Pushed.refl _, by simp⟩
         }⟩
       | decEvent hst_t step d' hend ev hev hdec =>
         have hem := decoder_end_meta s.decoder hend
         let ra : ReadActivity := { s.reading with started := false, settled := true }
         let s_e : Http1 B H K C HEAD LINES PENDING USER WIRE := { s with decoder := d', reading := ra }
-        have hra_st : ra.started = false := rfl
         have hag_ra : ra.again = false := hag_f
         cases hread : s.read with
         | Head =>
           have hhd_ok := hI.head_ok hlive hread
-          obtain ⟨hpend_lt, q, hHat⟩ := hhd_ok.started_head hst_t
+          obtain ⟨hpend_lt, q, hHat⟩ := hhd_ok.started_head hst_t.1
           have hsp0 := processing_at_head hI hlive hread
           have hwe : s.write ≠ .Ended :=
             fun hw => (hI.rules_inv.opened hsp0).1 (hI.closed_log (Or.inr hw))
@@ -232,9 +229,9 @@ theorem server_end_of_stream_step {ch : Choices} {config : Config}
             }
             obtain ⟨evs1, hsr_p⟩ := server_rejected_step aR aM cB hH kK cC hpre err hsr
             exact ⟨evs1, eos_mid_of_serverInv hsr_p.inv (hsr_p.connection ▸ hlive)
-              (by rw [hsr_p.reading]) (by rw [hsr_p.reading]; exact hag_ra)
+              (by rw [hsr_p.reading]; exact hag_ra)
               hsr_p.user_push (by
-                simp [reading, hread, atHead, inspect, seg hread, ended, fresh, hst_t, hend,
+                simp [reading, hread, atHead, inspect, seg hread, ended, fresh, hst_t.1, hend,
                   bind_ok, uncurry_apply_pair, hev, rejected]
                 exact (hsr_p.report (free hread)).change_source rfl rfl)⟩
         | Body rd =>
@@ -268,7 +265,6 @@ theorem server_end_of_stream_step {ch : Choices} {config : Config}
             obtain ⟨es1, hp1, hno1⟩ := hfr_p.user_push
             exact ⟨[.recvContent (Http1EngineRules.recvCount log - 1)],
               eos_mid_of_serverInv hfr_p.inv (by rw [hfr_p.connection, sc_act.connection]; exact hlive)
-                (by rw [hfr_p.reading, sc_act.reading])
                 (by rw [hfr_p.reading, sc_act.reading]; exact hag_ra)
                 ⟨es1, hu_act ▸ hp1, fun e he => by
                   have event := hno1 e he
@@ -276,59 +272,8 @@ theorem server_end_of_stream_step {ch : Choices} {config : Config}
                 (by rw [reading, hread]; exact .quiet (hu_act ▸ hp1) (ordinary hno1))⟩
         | Paused =>
           have hns := (hI.paused_ok hlive hread).not_started
-          rw [hns] at hst_t; cases hst_t
-        | Discard =>
-          have hsr1 := hI.discard_ok hlive (Or.inl hread)
-          by_cases hhd_st : s.decoder.state = .Head
-          · rcases hem.head_event hhd_st with h0 | ⟨err, h0⟩
-            · rw [hev] at h0; cases h0
-            · rw [hev] at h0; simp only [Option.some.injEq] at h0; subst h0
-              have hsr := decoded_rej_head_effect aR aM cB hH kK cC s_e s1 err 0#usize hdec
-              obtain ⟨sc, hu1⟩ := server_rejected_stopped aR aM cB hH kK cC
-                (s := { s_e with head_at := 0#usize, visible_fields := none }) hsr1 err hsr
-              exact ⟨[], {
-                is_server := sc.server.trans hI.is_server, cfg := sc.config.trans hI.cfg
-                dec_server := by rw [sc.decoder]; exact hem.dmeta.server.trans hI.dec_server
-                dec_config := by rw [sc.decoder]; exact hem.dmeta.config.trans hI.dec_config
-                dec_hb := by rw [sc.decoder]; exact hem.dmeta.head_bounds.trans hI.dec_hb
-                rules_inv := by rw [sc.rules]; simpa using hI.rules_inv
-                trace_ok := by simpa using hI.trace_ok
-                exch := by rw [sc.exchanges, sc.oldest, sc.rules]; exact hI.exch hlive
-                no_handoff := sc.handoff.trans (hI.no_handoff hlive)
-                seg_bound := by rw [sc.segment]; exact hI.seg_bound
-                live := by rw [sc.connection]; exact hlive
-                not_started := by rw [sc.reading]
-                not_again := by rw [sc.reading]; exact hag_ra
-                stop_shape := fun hsp => ⟨by rw [sc.write]; exact (hI.stop_shape hlive (sc.rules ▸ hsp)).1, Or.inl sc.read⟩
-                write_closed := fun hw => by simpa using hI.closed_log (Or.inr (sc.write ▸ hw))
-                body_mid := fun _ hr => by rw [sc.read] at hr; cases hr
-                discard_ok := fun _ => by rw [sc.rules]; exact hsr1
-                order := by rw [sc.rules]; exact fun hp => (hI.order hlive hp).waiting (by simp)
-                errors_final := by rw [sc.rules]; exact hI.errors_final
-                report := by rw [reading, hread]; exact .same hu1
-                user_push := ⟨[], hu1 ▸ Pushed.refl _, by simp⟩
-              }⟩
-          · rcases hem.non_head_event hhd_st with h0 | h0
-            · rw [hev] at h0; cases h0
-            · rw [hev] at h0; simp only [Option.some.injEq] at h0; subst h0
-              have heq := decoded_nonbody_end_effect aR aM cB hH kK cC s_e s1 (Or.inl hread) 0#usize hdec
-              subst heq
-              exact ⟨[], {
-                is_server := hI.is_server, cfg := hI.cfg
-                dec_server := hem.dmeta.server.trans hI.dec_server
-                dec_config := hem.dmeta.config.trans hI.dec_config
-                dec_hb := hem.dmeta.head_bounds.trans hI.dec_hb
-                rules_inv := by simpa using hI.rules_inv, trace_ok := by simpa using hI.trace_ok
-                exch := hI.exch hlive, no_handoff := hI.no_handoff hlive, seg_bound := hI.seg_bound
-                live := hlive, not_started := hra_st, not_again := hag_ra
-                stop_shape := fun hsp => ⟨(hI.stop_shape hlive hsp).1, Or.inl hread⟩
-                write_closed := fun hw => by simpa using hI.closed_log (Or.inr hw)
-                body_mid := fun _ hr => by rw [hread] at hr; cases hr
-                order := fun hp => (hI.order hlive hp).waiting (by simp)
-                discard_ok := fun _ => hsr1, errors_final := hI.errors_final
-                report := by rw [reading, hread]; exact .same rfl
-                user_push := ⟨[], Pushed.refl _, by simp⟩
-              }⟩
+          rw [hns] at hst_t; cases hst_t.1
+        | Discard => exact absurd hread hst_t.2
         | Ended =>
           have hsr1 := hI.discard_ok hlive (Or.inr hread)
           by_cases hhd_st : s.decoder.state = .Head
@@ -349,7 +294,6 @@ theorem server_end_of_stream_step {ch : Choices} {config : Config}
                 no_handoff := sc.handoff.trans (hI.no_handoff hlive)
                 seg_bound := by rw [sc.segment]; exact hI.seg_bound
                 live := by rw [sc.connection]; exact hlive
-                not_started := by rw [sc.reading]
                 not_again := by rw [sc.reading]; exact hag_ra
                 stop_shape := fun hsp => ⟨by rw [sc.write]; exact (hI.stop_shape hlive (sc.rules ▸ hsp)).1, Or.inl sc.read⟩
                 write_closed := fun hw => by simpa using hI.closed_log (Or.inr (sc.write ▸ hw))
@@ -363,7 +307,7 @@ theorem server_end_of_stream_step {ch : Choices} {config : Config}
           · rcases hem.non_head_event hhd_st with h0 | h0
             · rw [hev] at h0; cases h0
             · rw [hev] at h0; simp only [Option.some.injEq] at h0; subst h0
-              have heq := decoded_nonbody_end_effect aR aM cB hH kK cC s_e s1 (Or.inr hread) 0#usize hdec
+              have heq := decoded_nonbody_end_effect aR aM cB hH kK cC s_e s1 hread 0#usize hdec
               subst heq
               exact ⟨[], {
                 is_server := hI.is_server, cfg := hI.cfg
@@ -372,7 +316,7 @@ theorem server_end_of_stream_step {ch : Choices} {config : Config}
                 dec_hb := hem.dmeta.head_bounds.trans hI.dec_hb
                 rules_inv := by simpa using hI.rules_inv, trace_ok := by simpa using hI.trace_ok
                 exch := hI.exch hlive, no_handoff := hI.no_handoff hlive, seg_bound := hI.seg_bound
-                live := hlive, not_started := hra_st, not_again := hag_ra
+                live := hlive, not_again := hag_ra
                 stop_shape := fun hsp => ⟨(hI.stop_shape hlive hsp).1, Or.inr hread⟩
                 write_closed := fun hw => by simpa using hI.closed_log (Or.inr hw)
                 body_mid := fun _ hr => by rw [hread] at hr; cases hr

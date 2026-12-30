@@ -1130,7 +1130,7 @@ impl<
     }
 
     /// The stream ended and every octet before the end was read
-    /// (`EofInput`): the decoder settles the message it was in, then the
+    /// (`EofInput`): the decoder settles the message being read, then the
     /// rule for the end in the state that leaves.
     fn end_of_stream(&mut self) -> bool {
         let Below::Ended(ending) = self.below else {
@@ -1140,7 +1140,8 @@ impl<
             return false;
         }
         self.reading.settled = true;
-        if self.reading.started {
+        // A message cut off by the close is dropped unread (RFC 9112 9.6).
+        if self.reading.started & !matches!(self.read, Read::Discard) {
             self.reading.started = false;
             let step = self.decoder.end();
             if let Some(event) = step.event {

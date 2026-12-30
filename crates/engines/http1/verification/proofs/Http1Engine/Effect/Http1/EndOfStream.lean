@@ -25,17 +25,29 @@ variable (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slic
   (cB : core.clone.Clone B) (hH : fields.Head H)
   (kK : fictionet_proto_http1.http1.send.Knowledge K) (cC : Clock C)
 
-/-- Phase 1 of `end_of_stream`: running `Decoder.end` + `decoded` when `started = true`. -/
+/-- Whether what the peer still sends is only dropped. -/
+private def discards : Read → Bool
+  | .Discard => true
+  | _ => false
+
+private theorem discards_iff (r : Read) : discards r = true ↔ r = .Discard := by
+  cases r <;> simp [discards]
+
+private theorem bind_known {α β : Type} {m : Result α} {a : α} (known : m = ok a)
+    (f : α → Result β) : (m >>= f) = f a := by
+  rw [known, bind_tc_ok]
+
+/-- Phase 1 of `end_of_stream`: `Decoder.end` and `decoded`, for a message being read. -/
 inductive EosDecOutcome (s s1 : Http1 B H K C HEAD LINES PENDING USER WIRE) : Prop where
-  | notStarted (hsf : s.reading.started = false)
+  | skipped (hsf : s.reading.started = false ∨ s.read = .Discard)
       (eq : s1 = { s with reading := { s.reading with settled := true } })
-  | decNone (hst : s.reading.started = true)
+  | decNone (hst : s.reading.started = true ∧ s.read ≠ .Discard)
       (step : fictionet_proto_http1.http1.decoder.Step)
       (d' : fictionet_proto_http1.http1.decoder.Decoder HEAD LINES)
       (hend : fictionet_proto_http1.http1.decoder.Decoder.end s.decoder = ok (step, d'))
       (hev : step.event = none)
       (eq : s1 = { s with decoder := d', reading := { s.reading with started := false, settled := true } })
-  | decEvent (hst : s.reading.started = true)
+  | decEvent (hst : s.reading.started = true ∧ s.read ≠ .Discard)
       (step : fictionet_proto_http1.http1.decoder.Step)
       (d' : fictionet_proto_http1.http1.decoder.Decoder HEAD LINES)
       (hend : fictionet_proto_http1.http1.decoder.Decoder.end s.decoder = ok (step, d'))
@@ -102,15 +114,18 @@ theorem end_of_stream_iff (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
         exact .alreadySettled ending hbel hset h.symm
       | false =>
         rw [hset] at h; simp only [Bool.false_eq_true, ↓reduceIte] at h; ok_simp h
+        obtain ⟨r, b, picked, h⟩ := h
+        obtain ⟨rfl, rfl⟩ : r = s.read ∧ b = discards s.read := by
+          cases hr : s.read <;> simp_all [discards]
         obtain ⟨s1, hs1, h⟩ := h
         obtain ⟨clean, hclean, h⟩ := h
         have hdec : EosDecOutcome aR aM cB hH kK cC s s1 := by
-          cases hst : s.reading.started with
-          | false =>
-            rw [hst] at hs1; simp only [Bool.false_eq_true, ↓reduceIte, ok_eq_ok] at hs1
-            exact .notStarted hst (by rw [← hbel, ← hst] at hs1; exact hs1.symm)
-          | true =>
-            rw [hst] at hs1; simp only [↓reduceIte] at hs1; ok_simp hs1
+          by_cases hst : s.reading.started = true ∧ s.read ≠ .Discard
+          case neg =>
+            rw [ite_eq_right (by simpa [discards_iff] using hst), ← hbel] at hs1
+            exact .skipped (by grind only) (ok_eq_ok.mp hs1).symm
+          case pos =>
+            rw [ite_eq_left (by simpa [← discards_iff] using hst)] at hs1; ok_simp hs1
             obtain ⟨step, hs1⟩ := hs1
             obtain ⟨d', hend, hs1⟩ := hs1
             cases hev : step.event with
@@ -176,19 +191,14 @@ theorem end_of_stream_iff (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
     | ran ending hbel hnset s1 s' hdec htail hres =>
       rw [hbel]; dsimp only; simp only [hnset, Bool.false_eq_true, ↓reduceIte]
       rw [← hbel]
-      cases hdec <;> (
-        first
-        | (rename_i hsf eq
-           have hite : ∀ {α : Type} (a b : α), (if s.reading.started = true then a else b) = b := fun _ _ => by simp [hsf]
-           rw [hite, ← eq]; simp only [bind_ok])
-        | (rename_i hst step d' hend hev eq
-           simp only [hst, ↓reduceIte]; rw [hend]; simp only [bind_ok]
-           conv_lhs => arg 1; simp [hev, ← eq]
-           simp only [bind_ok])
-        | (rename_i hst step d' hend ev hev hdec'
-           simp only [hst, ↓reduceIte]; rw [hend]; simp only [bind_ok]
-           conv_lhs => arg 1; simp [hev, hdec']
-           simp only [bind_ok]))
+      refine (bind_known (a := (s.read, discards s.read)) (by cases s.read <;> rfl) _).trans ?_
+      refine (bind_known (a := s1) (by
+        cases hdec with
+        | skipped hsf eq => rw [ite_eq_right (by grind only [discards_iff]), eq]
+        | decNone hst step d' hend hev eq =>
+          rw [ite_eq_left (by grind only [discards_iff]), hend]; simp [hev, eq]
+        | decEvent hst step d' hend ev hev hdec' =>
+          rw [ite_eq_left (by grind only [discards_iff]), hend]; simp [hev, hdec']) _).trans ?_
       all_goals
         cases htail with
         | serverHead hsrv hr hse =>

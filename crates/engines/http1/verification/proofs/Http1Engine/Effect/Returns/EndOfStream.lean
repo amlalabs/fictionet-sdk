@@ -62,8 +62,8 @@ private theorem eof_decode {did} (path : Underway aR aM cB hH kK cC s did)
   have queue := path.safe.left
   have fit := path.safe.right.left.left
   obtain ⟨request, room⟩ := Underway.counts aR aM cB hH kK cC path live
-  cases started : s.reading.started
-  · exact ⟨_, .notStarted started rfl, queue, room⟩
+  by_cases started : s.reading.started = true ∧ s.read ≠ .Discard
+  case neg => exact ⟨_, .skipped (by grind only) rfl, queue, room⟩
   obtain ⟨⟨out, d⟩, ended⟩ := path.end_returns
   let mid := { s with decoder := d, reading := { s.reading with started := false, settled := true } }
   have held : RetryQueues mid := queue

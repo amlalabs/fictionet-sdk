@@ -30,32 +30,14 @@ theorem Writer.ended (h : Writer s next) (w : s.write = .Ended) : next.write = .
   | release _ body _ _ => rw [w] at body; contradiction
 
 private theorem end_discard {b} (read : s.read = .Discard) (write : s.write = .Ended)
-    (free : s.user.len.val + 6 ≤ USER.val) (live : next.connection.live = true)
+    (live : next.connection.live = true)
     (run : rules.Http1.end_of_stream aR aM cB hH kK cC s = ok (b, next)) : next = s := by
   cases (end_of_stream_iff ..).mp run
   case ran =>
     rename_i mid _ first tail eq
     rw [(Prod.mk.inj eq).2] at live
     have same : mid.read = .Discard ∧ mid.write = .Ended := by
-      cases first
-      case decEvent =>
-        rename_i step _ ended ev he call
-        have facts := decoder_end_meta s.decoder ended
-        have kind : ev = .EndBody ∨ ∃ err, ev = .RejectedHead err := by
-          by_cases head : s.decoder.state = .Head
-          · have := facts.head_event head
-            grind only
-          · have := facts.non_head_event head
-            grind only
-        rcases kind with rfl | ⟨err,rfl⟩
-        · cases (decoded_iff ..).mp call <;> grind only
-        · cases (decoded_iff ..).mp call
-          case rejHead =>
-            rename_i reject
-            have h := rejected_receipt aR aM cB hH kK cC (by exact free) reject
-            exact ⟨h.2.1, h.1.1.ended write⟩
-          all_goals contradiction
-      all_goals rename_i eq; rw [eq]; exact ⟨read,write⟩
+      cases first <;> grind only
     cases tail
     case discardEof =>
       rename_i call
@@ -82,8 +64,8 @@ private theorem read_barrier {b} (read : s.read = .Discard) (write : s.write = .
     rename_i release
     cases http1_release_segment_effect aR aM cB hH kK cC _ _ _ _ release <;>
       subst next <;> exact ⟨read,rfl,rfl⟩
-  case discardEos ready _ _ eos =>
-    rw [end_discard aR aM cB hH kK cC read write (readable_room aR aM cB hH kK cC _ ready) live eos]
+  case discardEos _ _ _ eos =>
+    rw [end_discard aR aM cB hH kK cC read write live eos]
     exact ⟨read,rfl,rfl⟩
   all_goals grind only [Barrier]
 

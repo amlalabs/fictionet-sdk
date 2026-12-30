@@ -39,7 +39,7 @@ private theorem ended_input (h : WriterSafe s)
       next.carry = s.carry ∧ next.reading.settled = true := by
   have path := (WriterSafe.watch (request := false) h).ready
   cases eos with
-  | notStarted _ eq => rw [eq]; exact ⟨h, rfl, rfl, rfl⟩
+  | skipped _ eq => rw [eq]; exact ⟨h, rfl, rfl, rfl⟩
   | decNone _ _ _ ended _ eq =>
     rw [eq]
     exact ⟨((WriterSafe.watch (request := false) h).decoder (path.eof ended)).1, rfl, rfl, rfl⟩
