@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_Located
+public import FictionetProtoDhcp.Groups.dhcp_MIN_MESSAGE
 public import FictionetProtoDhcp.Groups.dhcp_chaddr
 public import FictionetEngineDhcp.Groups.Received
 public import FictionetEngineDhcp.Groups.Offer
@@ -11,6 +12,7 @@ public import FictionetEngineDhcp.Groups.same_loop
 public import FictionetEngineDhcp.Groups.hardware
 public import FictionetEngineDhcp.Groups.identifier_is
 public import FictionetEngineDhcp.Groups.Client_locate
+public import FictionetEngineDhcp.Groups.option_bytes
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -53,45 +55,57 @@ def Client.identified
     then ok (false, self1)
     else
       let bytes ← coreconvertAsRefBSliceU8Inst.as_ref message.payload
-      let hw ← fictionet_proto_dhcp.dhcp.chaddr bytes
-      let i ← lift (UScalar.cast .Usize message.reading.header.hlen)
-      let s ←
-        core.slice.index.Slice.index
-          (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) hw
-          { «end» := i }
-      let s1 ← hardware self1.config
-      let b ← same U8.Insts.Fictionet_engine_dhcpSame s s1
-      ok (b, self1)
+      let i := Slice.len bytes
+      if i < fictionet_proto_dhcp.dhcp.MIN_MESSAGE
+      then ok (false, self1)
+      else
+        if message.reading.header.hlen > 16#u8
+        then ok (false, self1)
+        else
+          let hw ← fictionet_proto_dhcp.dhcp.chaddr bytes
+          let i1 ← lift (UScalar.cast .Usize message.reading.header.hlen)
+          let s ←
+            core.slice.index.Slice.index
+              (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) hw
+              { «end» := i1 }
+          let s1 ← hardware self1.config
+          let b ← same U8.Insts.Fictionet_engine_dhcpSame s s1
+          ok (b, self1)
   | fictionet_proto_dhcp.dhcp.Located.At «at» n =>
     let s ← coreconvertAsRefBSliceU8Inst.as_ref message.payload
-    let i ← «at» + n
-    let s1 ←
-      core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
-        Std.U8) s { start := «at», «end» := i }
-    let b ← identifier_is self1.config values s1
-    ok (b, self1)
+    let o ← option_bytes s «at» n
+    match o with
+    | none => ok (false, self1)
+    | some x => let b ← identifier_is self1.config values x
+                ok (b, self1)
   | fictionet_proto_dhcp.dhcp.Located.Held n =>
     let s ←
       MemoryInst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref self1.scratch
-    let s1 ←
-      core.slice.index.Slice.index
-        (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) s
-        { «end» := n }
-    let b ← identifier_is self1.config values s1
-    ok (b, self1)
+    let o ← option_bytes s 0#usize n
+    match o with
+    | none => ok (false, self1)
+    | some x => let b ← identifier_is self1.config values x
+                ok (b, self1)
   | fictionet_proto_dhcp.dhcp.Located.NoRoom =>
     if message.reading.header.htype != self1.config.htype
     then ok (false, self1)
     else
       let bytes ← coreconvertAsRefBSliceU8Inst.as_ref message.payload
-      let hw ← fictionet_proto_dhcp.dhcp.chaddr bytes
-      let i ← lift (UScalar.cast .Usize message.reading.header.hlen)
-      let s ←
-        core.slice.index.Slice.index
-          (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) hw
-          { «end» := i }
-      let s1 ← hardware self1.config
-      let b ← same U8.Insts.Fictionet_engine_dhcpSame s s1
-      ok (b, self1)
+      let i := Slice.len bytes
+      if i < fictionet_proto_dhcp.dhcp.MIN_MESSAGE
+      then ok (false, self1)
+      else
+        if message.reading.header.hlen > 16#u8
+        then ok (false, self1)
+        else
+          let hw ← fictionet_proto_dhcp.dhcp.chaddr bytes
+          let i1 ← lift (UScalar.cast .Usize message.reading.header.hlen)
+          let s ←
+            core.slice.index.Slice.index
+              (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) hw
+              { «end» := i1 }
+          let s1 ← hardware self1.config
+          let b ← same U8.Insts.Fictionet_engine_dhcpSame s s1
+          ok (b, self1)
 
 end fictionet_engine_dhcp

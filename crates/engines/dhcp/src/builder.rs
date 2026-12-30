@@ -394,7 +394,7 @@ impl<'a, A> Builder<'a, A> {
             arenas.scratch.as_ref().len(),
             needed.scratch,
         )?;
-        Ok(client(now, &self.settings, &waits, arenas))
+        client(now, &self.settings, &waits, arenas, &needed)
     }
 
     /// Whether a client can have these settings, and its spans of time.
@@ -465,17 +465,30 @@ fn client<B, M: Memory<B>>(
     settings: &Settings<'_>,
     waits: &Waits,
     arenas: Arenas<B, M>,
-) -> Client<B, M> {
+    needed: &Layout,
+) -> Result<Client<B, M>, BuildError> {
     let mut values = arenas.values;
     let mut vendors = arenas.vendors;
-    let config = settings.store(now, waits, values.as_mut(), vendors.as_mut());
+    // AsRef and AsMut can expose different lengths. Check the slices
+    // used for the copy, including the sentinel for a saturated total.
+    let bytes = values.as_mut();
+    let rows = vendors.as_mut();
+    if bytes.len() != needed.values || needed.values == usize::MAX {
+        return Err(BuildError::TableLength {
+            table: Table::Values,
+            length: bytes.len(),
+            needed: needed.values,
+        });
+    }
+    table(Table::Vendors, rows.len(), needed.vendors)?;
+    let config = settings.store(now, waits, bytes, rows);
     let codes = span_octets(values.as_ref(), config.defaults);
     // Codes 28 and 1 are not in the catalog: only an explicit default has
     // them.
     let fallback_broadcast = fallback_row(codes, 28) < codes.len();
     let fallback_mask = address_at(settings.defaults, fallback_row(codes, 1));
     let host_rows = catalog_rows(codes, &config.host);
-    Client {
+    Ok(Client {
         now: 0,
         next_at: None,
         choose_at: None,
@@ -511,7 +524,7 @@ fn client<B, M: Memory<B>>(
         values,
         vendors,
         scratch: arenas.scratch,
-    }
+    })
 }
 
 /// The hardware address and client identifier (RFC 2131 sections 2 and 4.2,

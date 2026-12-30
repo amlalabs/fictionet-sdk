@@ -8,6 +8,7 @@ public import FictionetEngineDhcp.Groups.Lease
 public import FictionetEngineDhcp.Groups.span_octets
 public import FictionetEngineDhcp.Groups.listed_loop
 public import FictionetEngineDhcp.Groups.Client_locate
+public import FictionetEngineDhcp.Groups.option_bytes
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -56,21 +57,19 @@ def Client.vendor_recognized
       ok (b, self1)
   | fictionet_proto_dhcp.dhcp.Located.At «at» n =>
     let s ← coreconvertAsRefBSliceU8Inst.as_ref message.payload
-    let i ← «at» + n
-    let s1 ←
-      core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
-        Std.U8) s { start := «at», «end» := i }
-    let b ← listed values vendors s1
-    ok (b, self1)
+    let o ← option_bytes s «at» n
+    match o with
+    | none => ok (false, self1)
+    | some x => let b ← listed values vendors x
+                ok (b, self1)
   | fictionet_proto_dhcp.dhcp.Located.Held n =>
     let s ←
       MemoryInst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref self1.scratch
-    let s1 ←
-      core.slice.index.Slice.index
-        (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) s
-        { «end» := n }
-    let b ← listed values vendors s1
-    ok (b, self1)
+    let o ← option_bytes s 0#usize n
+    match o with
+    | none => ok (false, self1)
+    | some x => let b ← listed values vendors x
+                ok (b, self1)
   | fictionet_proto_dhcp.dhcp.Located.NoRoom =>
     match self1.config.vendor_class with
     | none => ok (false, self1)

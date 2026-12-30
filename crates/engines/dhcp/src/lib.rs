@@ -900,7 +900,7 @@ fn span_octets(values: &[u8], span: Span) -> &[u8] {
 /// at the first match.
 fn contains(list: &[u8], x: u32) -> bool {
     let mut at = 0;
-    while at + 4 <= list.len() {
+    while list.len() - at >= 4 {
         if values::be32(list, at) == x {
             return true;
         }
@@ -1514,7 +1514,16 @@ impl<B: AsRef<[u8]> + Clone, M: Memory<B>> Client<B, M> {
     /// message and the duration of the lease"), so its moment is the new
     /// `request_at`, not the DHCPDISCOVER's.
     fn choose<E: Entropy>(&mut self, entropy: &E) {
-        let offer = match &self.offers.as_ref()[0] {
+        let offers = self.offers.as_ref();
+        if offers.is_empty() {
+            // The program can expose fewer rows after the offer was stored.
+            self.phase = Phase::Selecting;
+            self.offer_count = 0;
+            self.choose_at = None;
+            self.schedule_retry(entropy);
+            return;
+        }
+        let offer = match &offers[0] {
             Some(o) => Some(o.clone()),
             None => None,
         };
@@ -1938,8 +1947,8 @@ impl<B: AsRef<[u8]> + Clone, M: Memory<B>> Client<B, M> {
     /// A four-octet option as a number (`Message.addrOpt`).
     fn word(&mut self, message: &Received<B>, code: u8) -> Option<u32> {
         match self.locate(message, code) {
-            dhcp::Located::At(at, 4) => Some(values::be32(message.payload.as_ref(), at)),
-            dhcp::Located::Held(4) => Some(values::be32(self.scratch.as_ref(), 0)),
+            dhcp::Located::At(at, 4) => word_at(message.payload.as_ref(), at),
+            dhcp::Located::Held(4) => word_at(self.scratch.as_ref(), 0),
             _ => None,
         }
     }
@@ -1965,10 +1974,14 @@ impl<B: AsRef<[u8]> + Clone, M: Memory<B>> Client<B, M> {
         let values = self.values.as_ref();
         let vendors = self.vendors.as_ref();
         match located {
-            dhcp::Located::At(at, n) => {
-                listed(values, vendors, &message.payload.as_ref()[at..at + n])
-            }
-            dhcp::Located::Held(n) => listed(values, vendors, &self.scratch.as_ref()[..n]),
+            dhcp::Located::At(at, n) => match option_bytes(message.payload.as_ref(), at, n) {
+                Some(x) => listed(values, vendors, x),
+                None => false,
+            },
+            dhcp::Located::Held(n) => match option_bytes(self.scratch.as_ref(), 0, n) {
+                Some(x) => listed(values, vendors, x),
+                None => false,
+            },
             _ => match self.config.vendor_class {
                 Some(v) => listed(values, vendors, span_octets(values, v)),
                 None => false,
@@ -1983,18 +1996,23 @@ impl<B: AsRef<[u8]> + Clone, M: Memory<B>> Client<B, M> {
         let located = self.locate(message, 61);
         let values = self.values.as_ref();
         match located {
-            dhcp::Located::At(at, n) => {
-                identifier_is(&self.config, values, &message.payload.as_ref()[at..at + n])
-            }
-            dhcp::Located::Held(n) => {
-                identifier_is(&self.config, values, &self.scratch.as_ref()[..n])
-            }
+            dhcp::Located::At(at, n) => match option_bytes(message.payload.as_ref(), at, n) {
+                Some(x) => identifier_is(&self.config, values, x),
+                None => false,
+            },
+            dhcp::Located::Held(n) => match option_bytes(self.scratch.as_ref(), 0, n) {
+                Some(x) => identifier_is(&self.config, values, x),
+                None => false,
+            },
             _ => {
                 let header = message.reading.header;
                 if header.htype != self.config.htype {
                     return false;
                 }
                 let bytes = message.payload.as_ref();
+                if bytes.len() < dhcp::MIN_MESSAGE || header.hlen > 16 {
+                    return false;
+                }
                 let hw = dhcp::chaddr(bytes);
                 same(&hw[..header.hlen as usize], hardware(&self.config))
             }
@@ -2031,7 +2049,11 @@ impl<B: AsRef<[u8]> + Clone, M: Memory<B>> Client<B, M> {
         let mut all = true;
         let mut i = 0;
         while i < count {
-            let code = span_octets(self.values.as_ref(), required)[i];
+            let codes = span_octets(self.values.as_ref(), required);
+            if i >= codes.len() {
+                return false;
+            }
+            let code = codes[i];
             if self.parameter(message, code) {
                 i += 1;
             } else {
@@ -2761,6 +2783,24 @@ impl<B: AsRef<[u8]> + Clone, M: Memory<B>> Client<B, M> {
     }
 }
 
+/// A later borrow of the packet or scratch space can be shorter than the
+/// one used to locate the option. Check the slice we are about to read.
+fn option_bytes(bytes: &[u8], start: usize, length: usize) -> Option<&[u8]> {
+    if inside(bytes, Span { start, length }) {
+        Some(&bytes[start..start + length])
+    } else {
+        None
+    }
+}
+
+fn word_at(bytes: &[u8], start: usize) -> Option<u32> {
+    if inside(bytes, Span { start, length: 4 }) {
+        Some(values::be32(bytes, start))
+    } else {
+        None
+    }
+}
+
 /// Whether `code` is one of `message`'s configuration parameters: a
 /// configuration code with a valid value (`parametersOfWire`). `index` is
 /// the message's; a split value is joined into `scratch`.
@@ -2778,7 +2818,10 @@ fn parameter_in<B: AsRef<[u8]>>(
     }
     let bytes = message.payload.as_ref();
     match dhcp::locate(bytes, message.reading.overload, index, code, scratch) {
-        dhcp::Located::At(at, n) => values::valid(code, &bytes[at..at + n]),
+        dhcp::Located::At(at, n) => match option_bytes(bytes, at, n) {
+            Some(x) => values::valid(code, x),
+            None => false,
+        },
         dhcp::Located::Held(n) => values::valid(code, &scratch[..n]),
         _ => false,
     }

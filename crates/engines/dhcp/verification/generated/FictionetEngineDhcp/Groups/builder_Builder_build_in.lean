@@ -7,8 +7,8 @@ public import FictionetEngineDhcp.Groups.Offer
 public import FictionetEngineDhcp.Groups.Arenas
 public import FictionetEngineDhcp.Groups.Lease
 public import FictionetEngineDhcp.Groups.builder_Table
-public import FictionetEngineDhcp.Groups.BROADCAST
 public import FictionetEngineDhcp.Groups.builder_table
+public import FictionetEngineDhcp.Groups.builder_client
 public import FictionetEngineDhcp.Groups.builder_Builder_checked
 public import FictionetEngineDhcp.Groups.builder_Builder_layout
 public section
@@ -87,8 +87,7 @@ def builder.Builder.build_in
             let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r5
             match cf5 with
             | core.ops.control_flow.ControlFlow.Continue _ =>
-              let c ← builder.client MemoryInst now self.settings val arenas
-              ok (core.result.Result.Ok c)
+              builder.client MemoryInst now self.settings val arenas needed
             | core.ops.control_flow.ControlFlow.Break residual =>
               core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                 (Client B M Clause0_Offers Clause0_Outputs Clause0_Values

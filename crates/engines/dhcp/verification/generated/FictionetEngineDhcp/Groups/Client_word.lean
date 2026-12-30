@@ -5,8 +5,8 @@ public import FictionetProtoDhcp.Groups.dhcp_Located
 public import FictionetEngineDhcp.Groups.Received
 public import FictionetEngineDhcp.Groups.Offer
 public import FictionetEngineDhcp.Groups.Lease
-public import FictionetEngineDhcp.Groups.values_be32
 public import FictionetEngineDhcp.Groups.Client_locate
+public import FictionetEngineDhcp.Groups.word_at
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -47,16 +47,16 @@ def Client.word
     match i.val with
     | 4 =>
       let s ← coreconvertAsRefBSliceU8Inst.as_ref message.payload
-      let i1 ← values.be32 s «at»
-      ok (some i1, self1)
+      let o ← word_at s «at»
+      ok (o, self1)
     | _ => ok (none, self1)
   | fictionet_proto_dhcp.dhcp.Located.Held i =>
     match i.val with
     | 4 =>
       let s ←
         MemoryInst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref self1.scratch
-      let i1 ← values.be32 s 0#usize
-      ok (some i1, self1)
+      let o ← word_at s 0#usize
+      ok (o, self1)
     | _ => ok (none, self1)
   | fictionet_proto_dhcp.dhcp.Located.NoRoom => ok (none, self1)
 

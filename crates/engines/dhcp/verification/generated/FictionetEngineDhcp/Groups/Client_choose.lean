@@ -40,36 +40,47 @@ def Client.choose
   Result (Client B M Clause2_Offers Clause2_Outputs Clause2_Values
     Clause2_Vendors Clause2_Scratch)
   := do
-  let s ←
+  let offers ←
     MemoryInst.coreconvertAsRefSelf_OffersSliceOptionOfferInst.as_ref
       self.offers
-  let o ← Slice.index_usize s 0#usize
-  let offer ←
-    match o with
-    | none => ok none
-    | some o1 =>
-      do
-      let o2 ← Offer.Insts.CoreCloneClone.clone corecloneCloneInst o1
-      ok (some o2)
-  let (offer1, xid, server, address) ←
-    match offer with
-    | none => ok (none, self.xid, 0#u32, 0#u32)
-    | some o1 =>
-      ok (offer, o1.message.reading.header.xid, o1.server,
-        o1.message.reading.header.yiaddr)
-  let self1 ←
-    Client.emit coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
+  let b ← core.slice.Slice.is_empty offers
+  if b
+  then
+    Client.schedule_retry coreconvertAsRefBSliceU8Inst corecloneCloneInst
+      MemoryInst EntropyInst
       {
         self
           with
-          choose_at := none,
-          phase := Phase.Requesting,
-          xid,
-          tries := 1#u64,
-          request_at := self.now,
-          chosen := offer1
-      } (Kind.Select xid server address)
-  Client.schedule_retry coreconvertAsRefBSliceU8Inst corecloneCloneInst
-    MemoryInst EntropyInst self1 entropy
+          choose_at := none, phase := Phase.Selecting, offer_count := 0#usize
+      } entropy
+  else
+    let o ← Slice.index_usize offers 0#usize
+    let offer ←
+      match o with
+      | none => ok none
+      | some o1 =>
+        do
+        let o2 ← Offer.Insts.CoreCloneClone.clone corecloneCloneInst o1
+        ok (some o2)
+    let (offer1, xid, server, address) ←
+      match offer with
+      | none => ok (none, self.xid, 0#u32, 0#u32)
+      | some o1 =>
+        ok (offer, o1.message.reading.header.xid, o1.server,
+          o1.message.reading.header.yiaddr)
+    let self1 ←
+      Client.emit coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
+        {
+          self
+            with
+            choose_at := none,
+            phase := Phase.Requesting,
+            xid,
+            tries := 1#u64,
+            request_at := self.now,
+            chosen := offer1
+        } (Kind.Select xid server address)
+    Client.schedule_retry coreconvertAsRefBSliceU8Inst corecloneCloneInst
+      MemoryInst EntropyInst self1 entropy
 
 end fictionet_engine_dhcp

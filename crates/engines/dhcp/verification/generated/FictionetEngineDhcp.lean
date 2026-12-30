@@ -87,6 +87,7 @@ public import FictionetEngineDhcp.Groups.inside
 public import FictionetEngineDhcp.Groups.span_octets
 public import FictionetEngineDhcp.Groups.BROADCAST
 public import FictionetEngineDhcp.Groups.builder_table
+public import FictionetEngineDhcp.Groups.builder_client
 public import FictionetEngineDhcp.Groups.setup_Settings_hardware_octets
 public import FictionetEngineDhcp.Groups.MAX_SEND
 public import FictionetEngineDhcp.Groups.builder_lease_octets
@@ -255,6 +256,7 @@ public import FictionetEngineDhcp.Groups.Client_fire_ordinary
 public import FictionetEngineDhcp.Groups.Client_fire
 public import FictionetEngineDhcp.Groups.Client_pump_loop
 public import FictionetEngineDhcp.Groups.Client_locate
+public import FictionetEngineDhcp.Groups.word_at
 public import FictionetEngineDhcp.Groups.Client_word
 public import FictionetEngineDhcp.Groups.Client_duration_option
 public import FictionetEngineDhcp.Groups.values_plateau_loop
@@ -266,6 +268,7 @@ public import FictionetEngineDhcp.Groups.values_ascii_loop
 public import FictionetEngineDhcp.Groups.values_stripped_loop
 public import FictionetEngineDhcp.Groups.values_Kind
 public import FictionetEngineDhcp.Groups.values_valid
+public import FictionetEngineDhcp.Groups.option_bytes
 public import FictionetEngineDhcp.Groups.parameter_in
 public import FictionetEngineDhcp.Groups.Client_parameter
 public import FictionetEngineDhcp.Groups.Client_vendor_recognized

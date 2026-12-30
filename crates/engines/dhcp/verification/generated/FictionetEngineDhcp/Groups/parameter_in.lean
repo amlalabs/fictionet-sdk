@@ -8,6 +8,7 @@ public import FictionetProtoDhcp.Groups.dhcp_locate
 public import FictionetEngineDhcp.Groups.Received
 public import FictionetEngineDhcp.Groups.values_configuration_code
 public import FictionetEngineDhcp.Groups.values_valid
+public import FictionetEngineDhcp.Groups.option_bytes
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -46,13 +47,11 @@ def parameter_in
       match l with
       | fictionet_proto_dhcp.dhcp.Located.Absent => ok (false, scratch1)
       | fictionet_proto_dhcp.dhcp.Located.At «at» n =>
-        let i ← «at» + n
-        let s ←
-          core.slice.index.Slice.index
-            (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) bytes
-            { start := «at», «end» := i }
-        let b2 ← values.valid code s
-        ok (b2, scratch1)
+        let o ← option_bytes bytes «at» n
+        match o with
+        | none => ok (false, scratch1)
+        | some x => let b2 ← values.valid code x
+                    ok (b2, scratch1)
       | fictionet_proto_dhcp.dhcp.Located.Held n =>
         let s ←
           core.slice.index.Slice.index

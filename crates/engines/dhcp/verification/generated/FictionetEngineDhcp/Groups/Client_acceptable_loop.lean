@@ -48,19 +48,23 @@ def Client.acceptable_loop
   then
     let s ←
       MemoryInst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref self.values
-    let s1 ← span_octets s required
-    let code ← Slice.index_usize s1 i
-    let (b, self1) ←
-      Client.parameter coreconvertAsRefBSliceU8Inst corecloneCloneInst
-        MemoryInst self message code
-    if b
-    then
-      let i1 ← i + 1#usize
-      Client.acceptable_loop coreconvertAsRefBSliceU8Inst corecloneCloneInst
-        MemoryInst self1 message required count all i1
+    let codes ← span_octets s required
+    let i1 := Slice.len codes
+    if i >= i1
+    then ok (false, self)
     else
-      Client.acceptable_loop coreconvertAsRefBSliceU8Inst corecloneCloneInst
-        MemoryInst self1 message required count false count
+      let code ← Slice.index_usize codes i
+      let (b, self1) ←
+        Client.parameter coreconvertAsRefBSliceU8Inst corecloneCloneInst
+          MemoryInst self message code
+      if b
+      then
+        let i2 ← i + 1#usize
+        Client.acceptable_loop coreconvertAsRefBSliceU8Inst corecloneCloneInst
+          MemoryInst self1 message required count all i2
+      else
+        Client.acceptable_loop coreconvertAsRefBSliceU8Inst corecloneCloneInst
+          MemoryInst self1 message required count false count
   else ok (all, self)
 partial_fixpoint
 

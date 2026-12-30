@@ -24,14 +24,15 @@ namespace fictionet_engine_dhcp
 @[rust_loop]
 def contains_loop
   (list : Slice Std.U8) (x : Std.U32) («at» : Std.Usize) : Result Bool := do
-  let i ← «at» + 4#usize
-  let i1 := Slice.len list
-  if i <= i1
+  let i := Slice.len list
+  let i1 ← i - «at»
+  if i1 >= 4#usize
   then
     let i2 ← values.be32 list «at»
     if i2 = x
     then ok true
-    else contains_loop list x i
+    else let at1 ← «at» + 4#usize
+         contains_loop list x at1
   else ok false
 partial_fixpoint
 
