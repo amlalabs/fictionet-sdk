@@ -34,8 +34,8 @@ The code keeps whether slot `p` holds a byte in bit `p % 64` of word `p / 64`
 of `held` (`heldAt`). A buffer `b` is seen through `view`: slot `j` of the
 spec's buffer is the byte in ring slot `pos N b.head j` when that slot is held.
 `Valid b` is what every buffer the code makes satisfies: `N = 64 * WORDS`, a
-head inside the ring, the right edge `N` past the base, and `readable_len` the
-length of the leading run. Spec-only facts are in `ReceiveBufferFacts`. -/
+head inside the ring and `readable_len` equal to the length of the leading run.
+The right edge stops at the largest offset. Slots beyond it stay empty. Spec-only facts are in `ReceiveBufferFacts`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core
@@ -84,11 +84,22 @@ theorem cell_eq (b : byte_stream.ReceiveBuffer N W) (j : Nat) :
 def view (b : byte_stream.ReceiveBuffer N W) : ByteStream.ReceiveBuffer UInt8 :=
   ⟨b.base.val, (List.range N.val).map (cell b)⟩
 
+/-- The slots whose exclusive end still fits in a stream offset. -/
+def span (b : byte_stream.ReceiveBuffer N W) : Nat :=
+  min N.val (U64.max - b.base.val)
+
+theorem span_le (b : byte_stream.ReceiveBuffer N W) : span b ≤ N.val := Nat.min_le_left _ _
+
+/-- The part of the ring to which a segment can contribute bytes. -/
+def usable (b : byte_stream.ReceiveBuffer N W) : ByteStream.ReceiveBuffer UInt8 :=
+  { view b with slots := (view b).slots.take (span b) }
+
 /-- What every buffer the code makes satisfies. -/
 structure Valid (b : byte_stream.ReceiveBuffer N W) : Prop where
   words : N.val = 64 * W.val
   head : HeadOk N.val b.head.val
-  edge : b.right_edge.val = b.base.val + N.val
+  edge : b.right_edge.val = b.base.val + span b
+  unused : ∀ j, j < N.val → span b ≤ j → cell b j = none
   ready : b.readable_len.val = (view b).readableLength
 
 theorem view_base (b : byte_stream.ReceiveBuffer N W) : (view b).base = b.base.val := rfl
@@ -102,6 +113,27 @@ theorem view_slot (b : byte_stream.ReceiveBuffer N W) (j : Nat) :
   by_cases hj : j < N.val
   · rw [List.getElem?_range hj, ite_eq_left hj]; rfl
   · rw [List.getElem?_eq_none (by simp; omega), ite_eq_right hj]; rfl
+
+theorem usable_base (b : byte_stream.ReceiveBuffer N W) : (usable b).base = b.base.val := rfl
+
+theorem usable_capacity (b : byte_stream.ReceiveBuffer N W) : (usable b).capacity = span b := by
+  simp only [usable, ByteStream.ReceiveBuffer.capacity, List.length_take]
+  rw [← ByteStream.ReceiveBuffer.capacity, view_capacity, Nat.min_eq_left (span_le b)]
+
+theorem usable_slot (b : byte_stream.ReceiveBuffer N W) (j : Nat) :
+    (usable b).slots[j]? = if j < span b then some (cell b j) else none := by
+  simp only [usable, List.getElem?_take, view_slot]
+  split
+  · rename_i hj
+    rw [ite_eq_left (lt_of_lt_of_le hj (span_le b))]
+  · rfl
+
+theorem usable_eq_view (b : byte_stream.ReceiveBuffer N W) (h : b.base.val + N.val ≤ U64.max) :
+    usable b = view b := by
+  have hn : span b = N.val := Nat.min_eq_left (by omega)
+  have hl : (view b).slots.length = N.val := view_capacity b
+  unfold usable
+  rw [hn, List.take_of_length_le hl.le]
 
 theorem ready_le (b : byte_stream.ReceiveBuffer N W) (hv : Valid b) : b.readable_len.val ≤ N.val := by
   rw [hv.ready, ← view_capacity b]
@@ -119,6 +151,18 @@ theorem cell_of_lt_ready (b : byte_stream.ReceiveBuffer N W) (hv : Valid b) (j :
   rw [view_slot, ite_eq_left (by have := ready_le b hv; omega)] at h
   exact ⟨_, Option.some.inj h⟩
 
+theorem ready_le_span (b : byte_stream.ReceiveBuffer N W) (hv : Valid b) :
+    b.readable_len.val ≤ span b := by
+  by_contra h
+  obtain ⟨x, hx⟩ := cell_of_lt_ready b hv (span b) (by omega)
+  rw [hv.unused _ (by have := ready_le b hv; omega) le_rfl] at hx
+  cases hx
+
+theorem frontier_le_edge (b : byte_stream.ReceiveBuffer N W) (hv : Valid b) :
+    (view b).frontier ≤ b.right_edge.val := by
+  rw [ByteStream.ReceiveBuffer.frontier, view_base, ← hv.ready, hv.edge]
+  exact Nat.add_le_add_left (ready_le_span b hv) _
+
 /-! ## Scalars, arrays and results -/
 
 theorem wide (x : Usize) : (UScalar.cast .U64 x).val = x.val := by
@@ -129,10 +173,6 @@ theorem wide (x : Usize) : (UScalar.cast .U64 x).val = x.val := by
 theorem narrow (x : U64) (h : x.val ≤ Usize.max) : (UScalar.cast .Usize x).val = x.val := by
   have hs := UScalar.cast_inBounds_spec .Usize x (by rw [UScalar.max_USize_eq]; exact h)
   simpa [lift] using hs
-
-theorem usize_le (x : Usize) : x.val ≤ U64.max := by
-  have := x.hBounds
-  rcases Usize.bounds_eq with h | h <;> scalar_tac
 
 theorem getD_eq {α : Type} (l : List α) (i : Nat) (d : α) (h : i < l.length) : l.getD i d = l[i] := by
   simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h]
@@ -173,11 +213,10 @@ theorem bind_ok_inv {α β : Type} {x : Result α} {f : α → Result β} {r : �
   | vis i k => simp at h
   | div => simp at h
 
-theorem add_ok_bound {x y z : U64} (h : x + y = ok z) : x.val + y.val ≤ U64.max := by
-  have := UScalar.add_equiv x y
-  rw [h] at this
-  simp only [Result.match.ok] at this
-  scalar_tac
+theorem edge_add (x : U64) (n : Usize) :
+    (core.num.U64.saturating_add x (UScalar.cast .U64 n)).val = min U64.max (x.val + n.val) := by
+  rw [core.num.U64.saturating_add_val_eq, wide]
+  rw [show UScalar.max .U64 = U64.max by simp only [UScalar.max, UScalarTy.numBits, U64.max_eq]; decide]
 
 theorem one_val : (1#usize).val = 1 := rfl
 
@@ -477,26 +516,29 @@ theorem heldAt_zeros (h : Array U64 W) (hz : h.val = List.replicate W.val 0#u64)
 
 /-- The empty buffer at `base`, whatever its bytes. -/
 theorem empty_valid (b : byte_stream.ReceiveBuffer N W) (hw : N.val = 64 * W.val)
-    (hz : b.held.val = List.replicate W.val 0#u64) (hh : b.head.val = 0) (he : b.right_edge.val = b.base.val + N.val)
-    (hr : b.readable_len.val = 0) :
+    (hz : b.held.val = List.replicate W.val 0#u64) (hh : b.head.val = 0)
+    (he : b.right_edge.val = min U64.max (b.base.val + N.val)) (hr : b.readable_len.val = 0) :
     Valid b ∧ view b = ByteStream.ReceiveBuffer.empty N.val b.base.val := by
   have hview := view_of_unheld b (heldAt_zeros b.held hz)
-  refine ⟨⟨hw, Or.inr hh, he, ?_⟩, hview⟩
+  refine ⟨{ words := hw, head := Or.inr hh, edge := ?_, unused := ?_, ready := ?_ }, hview⟩
+  · have hb : b.base.val ≤ U64.max := by scalar_tac
+    rw [he, span]
+    omega
+  · intro j _ _
+    simp [cell, heldAt_zeros b.held hz]
   rw [hview, hr]
   simp [ByteStream.ReceiveBuffer.readableLength, ByteStream.ReceiveBuffer.readable,
     ByteStream.ReceiveBuffer.empty, ByteStream.ReceiveBuffer.leadingRun_replicate_none]
 
-/-- `new` returns exactly when `N = 64 * W` and the right edge fits in a
-`u64`, and what it returns is an empty `Valid` buffer. -/
+/-- `new` returns an empty buffer at every offset, exactly when the bitmap fits. -/
 theorem new_spec (N W : Usize) (base : U64) :
-    ((∃ b, byte_stream.ReceiveBuffer.new N W base = ok b) ↔
-      (N.val = 64 * W.val ∧ base.val + N.val ≤ U64.max)) ∧
+    ((∃ b, byte_stream.ReceiveBuffer.new N W base = ok b) ↔ N.val = 64 * W.val) ∧
     ∀ b, byte_stream.ReceiveBuffer.new N W base = ok b →
       Valid b ∧ view b = ByteStream.ReceiveBuffer.empty N.val base.val := by
-  have made : N.val = 64 * W.val → base.val + N.val ≤ U64.max →
+  have made : N.val = 64 * W.val →
       ∃ b, byte_stream.ReceiveBuffer.new N W base = ok b ∧ Valid b ∧
         view b = ByteStream.ReceiveBuffer.empty N.val base.val := by
-    intro hw h
+    intro hw
     unfold byte_stream.ReceiveBuffer.new
     obtain ⟨m, hm, hmv⟩ := ok_of_spec (Usize.mul_spec (x := W) (y := byte_stream.WORD_BITS)
       (by rw [word_bits_val]; have : N.val ≤ Usize.max := by scalar_tac
@@ -504,17 +546,16 @@ theorem new_spec (N W : Usize) (base : U64) :
     rw [word_bits_val] at hmv
     have hNm : N = m := UScalar.eq_of_val_eq (by rw [hmv]; omega)
     have hma : massert (N = m) = ok () := by simp [massert, hNm]
-    obtain ⟨e, he, hev⟩ := ok_of_spec (U64.add_spec (x := base) (y := UScalar.cast .U64 N) (by rw [wide]; exact h))
-    simp only [hm, bind_ok, lift, wrapping_mul_of_mul hm, hma, he]
+    simp only [hm, bind_ok, lift, wrapping_mul_of_mul hm, hma]
     refine ⟨_, rfl, ?_⟩
-    exact empty_valid _ hw (by simp) rfl (by rw [hev, wide]) rfl
+    exact empty_valid _ hw (by simp) rfl (edge_add base N) rfl
   have bounds : ∀ b, byte_stream.ReceiveBuffer.new N W base = ok b →
-      N.val = 64 * W.val ∧ base.val + N.val ≤ U64.max := by
+      N.val = 64 * W.val := by
     intro b h
     unfold byte_stream.ReceiveBuffer.new at h
     obtain ⟨i, hi, h1⟩ := bind_ok_inv h
     simp only [lift, bind_ok, wrapping_mul_of_mul hi] at h1
-    obtain ⟨u, hu, h2⟩ := bind_ok_inv h1
+    obtain ⟨u, hu, _⟩ := bind_ok_inv h1
     have hNi : N = i := by
       unfold massert at hu
       split at hu
@@ -523,44 +564,40 @@ theorem new_spec (N W : Usize) (base : U64) :
     have hm := UScalar.mul_equiv W byte_stream.WORD_BITS
     rw [show UScalar.mul W byte_stream.WORD_BITS = W * byte_stream.WORD_BITS from rfl, hi] at hm
     simp only [Result.match.ok] at hm
-    obtain ⟨e, he, _⟩ := bind_ok_inv h2
-    have hb := add_ok_bound he
-    rw [wide] at hb
-    refine ⟨?_, hb⟩
     rw [hNi, hm.2.1, word_bits_val]
     omega
-  refine ⟨⟨fun ⟨b, hb⟩ => bounds b hb, fun ⟨hw, h⟩ => ?_⟩, fun b hb => ?_⟩
-  · obtain ⟨b, hb, _⟩ := made hw h
+  refine ⟨⟨fun ⟨b, hb⟩ => bounds b hb, fun hw => ?_⟩, fun b hb => ?_⟩
+  · obtain ⟨b, hb, _⟩ := made hw
     exact ⟨b, hb⟩
-  · obtain ⟨hw, h⟩ := bounds b hb
-    obtain ⟨b', hb', hv, hview⟩ := made hw h
+  · have hw := bounds b hb
+    obtain ⟨b', hb', hv, hview⟩ := made hw
     rw [hb] at hb'
     simp only [Result.ok.injEq] at hb'
     subst hb'
     exact ⟨hv, hview⟩
 
-theorem reset_spec (b : byte_stream.ReceiveBuffer N W) (hw : N.val = 64 * W.val) (base : U64)
-    (h : base.val + N.val ≤ U64.max) :
+theorem reset_spec (b : byte_stream.ReceiveBuffer N W) (hw : N.val = 64 * W.val) (base : U64) :
     ∃ b', byte_stream.ReceiveBuffer.reset b base = ok b' ∧ b'.base = base ∧ Valid b' ∧
       view b' = ByteStream.ReceiveBuffer.empty N.val base.val := by
   unfold byte_stream.ReceiveBuffer.reset
   obtain ⟨s1, hs1, hs1l, hs1v⟩ := ok_of_spec (core.slice.Slice.fill.spec core.clone.CloneU64
     (Array.to_slice b.held) 0#u64 (by simp))
-  obtain ⟨e, he, hev⟩ := ok_of_spec (U64.add_spec (x := base) (y := UScalar.cast .U64 N) (by rw [wide]; exact h))
   simp only [lift, Array.to_slice_mut, bind_ok]
   simp only [uncurry_apply_pair]
   rw [hs1]
-  simp only [bind_ok, he]
+  simp only [bind_ok]
   refine ⟨_, rfl, rfl, ?_⟩
   have hl : s1.val.length = W.val := by rw [hs1v]; simp [Array.to_slice]
-  apply empty_valid _ hw ?_ rfl (by rw [hev, wide]) rfl
+  apply empty_valid _ hw ?_ rfl (edge_add base N) rfl
   rw [Array.from_slice_val _ _ hl, hs1v]
   simp [Array.to_slice]
 
-theorem frontier_spec (b : byte_stream.ReceiveBuffer N W) (hv : Valid b) (h : b.base.val + N.val ≤ U64.max) :
+theorem frontier_spec (b : byte_stream.ReceiveBuffer N W) (hv : Valid b) :
     ∃ f, byte_stream.ReceiveBuffer.frontier b = ok f ∧ f.val = (view b).frontier := by
   unfold byte_stream.ReceiveBuffer.frontier
-  have := ready_le b hv
+  have h := frontier_le_edge b hv
+  rw [ByteStream.ReceiveBuffer.frontier, view_base, ← hv.ready] at h
+  have he : b.right_edge.val ≤ U64.max := by scalar_tac
   obtain ⟨f, hf, hfv⟩ := ok_of_spec (U64.add_spec (x := b.base) (y := UScalar.cast .U64 b.readable_len)
     (by rw [wide]; omega))
   refine ⟨f, by simp only [lift, bind_ok, hf], ?_⟩
@@ -568,26 +605,22 @@ theorem frontier_spec (b : byte_stream.ReceiveBuffer N W) (hv : Valid b) (h : b.
   rfl
 
 theorem right_edge_spec (b : byte_stream.ReceiveBuffer N W) (hv : Valid b) :
-    byte_stream.ReceiveBuffer.impl.right_edge b = ok b.right_edge ∧ b.right_edge.val = (view b).rightEdge := by
+    byte_stream.ReceiveBuffer.impl.right_edge b = ok b.right_edge ∧ b.right_edge.val = (usable b).rightEdge := by
   refine ⟨rfl, ?_⟩
-  rw [hv.edge]
-  simp only [ByteStream.ReceiveBuffer.rightEdge, view_capacity, view_base]
+  rw [hv.edge, ByteStream.ReceiveBuffer.rightEdge, usable_capacity, usable_base]
 
 theorem window_spec (b : byte_stream.ReceiveBuffer N W) (hv : Valid b) :
-    ∃ w, byte_stream.ReceiveBuffer.window b = ok w ∧ w.val = (view b).window := by
-  unfold byte_stream.ReceiveBuffer.window
-  have := ready_le b hv
-  obtain ⟨d, hd, hdv, _⟩ := ok_of_spec (Usize.sub_spec (x := N) (y := b.readable_len) this)
-  refine ⟨UScalar.cast .U64 d, by simp only [hd, bind_ok], ?_⟩
-  rw [wide, hdv]
-  simp only [ByteStream.ReceiveBuffer.window, ByteStream.ReceiveBuffer.rightEdge, ByteStream.ReceiveBuffer.frontier,
-    view_capacity, view_base, ← hv.ready]
-  omega
+    ∃ w, byte_stream.ReceiveBuffer.window b = ok w ∧ w.val = (usable b).rightEdge - (view b).frontier := by
+  obtain ⟨f, hf, hfv⟩ := frontier_spec b hv
+  obtain ⟨w, hw, hwv, _⟩ := ok_of_spec (U64.sub_spec (x := b.right_edge) (y := f)
+    (by rw [hfv]; exact frontier_le_edge b hv))
+  refine ⟨w, by simp only [byte_stream.ReceiveBuffer.window, hf, bind_ok, hw], ?_⟩
+  rw [hwv, hfv, (right_edge_spec b hv).2]
 
 theorem get_spec (b : byte_stream.ReceiveBuffer N W) (hv : Valid b) (p : U64) :
-    ∃ o, byte_stream.ReceiveBuffer.get b p = ok o ∧ o.map conv = (view b).get p.val := by
+    ∃ o, byte_stream.ReceiveBuffer.get b p = ok o ∧ o.map conv = (usable b).get p.val := by
   unfold byte_stream.ReceiveBuffer.get
-  rw [ReceiveBufferFacts.get_eq, view_base]
+  rw [ReceiveBufferFacts.get_eq, usable_base]
   split
   · rename_i h
     have : ¬ b.base.val ≤ p.val := by scalar_tac
@@ -597,20 +630,22 @@ theorem get_spec (b : byte_stream.ReceiveBuffer N W) (hv : Valid b) (p : U64) :
     rw [ite_eq_left hlo]
     split
     · rename_i h2
-      have : N.val ≤ p.val - b.base.val := by have := hv.edge; scalar_tac
+      have he : b.right_edge.val ≤ p.val := by scalar_tac
+      rw [hv.edge] at he
       refine ⟨none, rfl, ?_⟩
-      rw [view_slot, ite_eq_right (by omega)]
+      rw [usable_slot, ite_eq_right (by omega)]
       rfl
     · rename_i h2
-      have hj : p.val - b.base.val < N.val := by have := hv.edge; scalar_tac
+      have hj : p.val - b.base.val < span b := by have := hv.edge; scalar_tac
+      have hn := lt_of_lt_of_le hj (span_le b)
       obtain ⟨i, hi, hiv, _⟩ := ok_of_spec (U64.sub_spec (x := p) (y := b.base) hlo)
       have hiu : (UScalar.cast .Usize i).val = p.val - b.base.val := by
         rw [narrow i (by rw [hiv]; have := N.hBounds; scalar_tac), hiv]
       obtain ⟨place, hp, hpv⟩ := slot_spec b (head_le b hv) (UScalar.cast .Usize i)
       have hplace : place.val = pos N.val b.head.val (p.val - b.base.val) := by rw [hpv, hiu]
-      have hpl : place.val < N.val := by rw [hplace]; exact ReceiveBufferFacts.pos_lt hj
+      have hpl : place.val < N.val := by rw [hplace]; exact ReceiveBufferFacts.pos_lt hn
       simp only [hi, lift, bind_ok, hp, holds_spec b hv.words place hpl, hplace]
-      rw [view_slot, ite_eq_left hj, Option.getD_some]
+      rw [usable_slot, ite_eq_left hj, Option.getD_some]
       unfold cell
       by_cases hh : heldAt b.held (pos N.val b.head.val (p.val - b.base.val)) = true
       · rw [← hplace] at hh ⊢
@@ -622,7 +657,7 @@ theorem get_spec (b : byte_stream.ReceiveBuffer N W) (hv : Valid b) (p : U64) :
 
 theorem overflows_spec (b : byte_stream.ReceiveBuffer N W) (hv : Valid b) (offset length : U64) :
     byte_stream.ReceiveBuffer.overflows b offset length =
-      ok (decide (length.val ≠ 0 ∧ b.base.val + N.val < offset.val + length.val)) := by
+      ok (decide (length.val ≠ 0 ∧ b.base.val + span b < offset.val + length.val)) := by
   unfold byte_stream.ReceiveBuffer.overflows
   have he := hv.edge
   split
@@ -633,7 +668,7 @@ theorem overflows_spec (b : byte_stream.ReceiveBuffer N W) (hv : Valid b) (offse
     have hn : length.val ≠ 0 := fun h0 => h (UScalar.eq_of_val_eq (by rw [h0]; rfl))
     split
     · rename_i h2
-      have : b.base.val + N.val ≤ offset.val := by scalar_tac
+      have : b.base.val + span b ≤ offset.val := by scalar_tac
       simp only [Result.ok.injEq]
       symm; rw [decide_eq_true_iff]; omega
     · rename_i h2
@@ -644,21 +679,29 @@ theorem overflows_spec (b : byte_stream.ReceiveBuffer N W) (hv : Valid b) (offse
       apply decide_eq_decide.mpr
       rw [this, hdv]
       omega
+
 theorem overlap_spec (b : byte_stream.ReceiveBuffer N W) (hv : Valid b) (offset length : U64)
     (hlen : length.val ≤ Usize.max) :
     ∃ s f c : Usize, byte_stream.ReceiveBuffer.overlap b offset length = ok (s, f, c) ∧
-      (s.val, f.val, c.val) = overlapOf b.base.val N.val offset.val length.val := by
+      (s.val, f.val, c.val) = overlapOf b.base.val (span b) offset.val length.val := by
   unfold byte_stream.ReceiveBuffer.overlap overlapOf
   have he := hv.edge
-  have hN := usize_le N
+  have hN := span_le b
   have h0 : (0#usize).val = 0 := rfl
   split
   · rename_i h
-    have : b.base.val + N.val ≤ offset.val := by scalar_tac
+    have : b.base.val + span b ≤ offset.val := by scalar_tac
     exact ⟨_, _, _, rfl, by rw [ite_eq_left this]; rfl⟩
   · rename_i h
-    have h1 : ¬ b.base.val + N.val ≤ offset.val := by scalar_tac
+    have h1 : ¬ b.base.val + span b ≤ offset.val := by scalar_tac
     rw [ite_eq_right h1]
+    obtain ⟨cap, hcap, hcv, _⟩ := ok_of_spec (U64.sub_spec (x := b.right_edge) (y := b.base) (by omega))
+    let width := UScalar.cast .Usize cap
+    have hw : width.val = span b := by
+      unfold width
+      rw [narrow cap (by have := N.hBounds; scalar_tac)]
+      omega
+    simp only [hcap, lift, bind_ok]
     split
     · rename_i h2
       have hb : b.base.val ≤ offset.val := by scalar_tac
@@ -666,8 +709,10 @@ theorem overlap_spec (b : byte_stream.ReceiveBuffer N W) (hv : Valid b) (offset 
       obtain ⟨i, hi, hiv, _⟩ := ok_of_spec (U64.sub_spec (x := offset) (y := b.base) hb)
       have hf : (UScalar.cast .Usize i).val = offset.val - b.base.val := by
         rw [narrow i (by rw [hiv]; have := N.hBounds; scalar_tac), hiv]
-      obtain ⟨room, hr, hrv, _⟩ := ok_of_spec (Usize.sub_spec (x := N) (y := UScalar.cast .Usize i) (by omega))
-      simp only [hi, lift, bind_ok, hr]
+      obtain ⟨room, hr, hrv, _⟩ := ok_of_spec (Usize.sub_spec (x := width) (y := UScalar.cast .Usize i) (by omega))
+      simp only [hi, bind_ok]
+      rw [hr]
+      simp only [bind_ok]
       split
       · rename_i h3
         have hl : length.val < room.val := by have := (UScalar.lt_equiv _ _).mp h3; rw [wide] at this; exact this
@@ -700,21 +745,21 @@ theorem overlap_spec (b : byte_stream.ReceiveBuffer N W) (hv : Valid b) (offset 
         obtain ⟨rest, hrs, hrsv, _⟩ := ok_of_spec (U64.sub_spec (x := length) (y := gap) (by omega))
         have hgap : (UScalar.cast .Usize gap).val = b.base.val - offset.val := by
           rw [narrow gap (by omega), hgv]
-        simp only [hrs, lift, bind_ok]
+        simp only [hrs, bind_ok]
         split
         · rename_i h4
-          have hr : rest.val < N.val := by have := (UScalar.lt_equiv _ _).mp h4; rw [wide] at this; exact this
+          have hr : rest.val < width.val := by have := (UScalar.lt_equiv _ _).mp h4; rw [wide] at this; exact this
           refine ⟨_, _, _, rfl, ?_⟩
           rw [hgap, narrow rest (by omega)]
           simp only [Prod.mk.injEq, h0, true_and]
           rw [hrsv, hgv] at hr ⊢
           omega
         · rename_i h4
-          have hr : N.val ≤ rest.val := by
-            have : ¬ rest.val < (UScalar.cast .U64 N).val := fun h5 => h4 ((UScalar.lt_equiv _ _).mpr h5)
+          have hr : width.val ≤ rest.val := by
+            have : ¬ rest.val < (UScalar.cast .U64 width).val := fun h5 => h4 ((UScalar.lt_equiv _ _).mpr h5)
             rw [wide] at this; omega
           refine ⟨_, _, _, rfl, ?_⟩
-          rw [hgap]
+          rw [hgap, hw]
           simp only [Prod.mk.injEq, h0, true_and]
           rw [hrsv, hgv] at hr
           omega

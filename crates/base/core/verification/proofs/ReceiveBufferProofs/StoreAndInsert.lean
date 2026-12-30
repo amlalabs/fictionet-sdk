@@ -726,15 +726,15 @@ theorem segment_length (offset : U64) (data : Slice U8) : (segment offset data).
 /-- Slot `j` after the store is the spec's: held bytes stay, empty slots take
 the segment's byte. -/
 theorem stored_eq (b : byte_stream.ReceiveBuffer N W) (offset : U64) (data : Slice U8) (s f k : Usize)
-    (ho : (s.val, f.val, k.val) = overlapOf b.base.val N.val offset.val data.length) (j : Nat) (hj : j < N.val) :
+    (ho : (s.val, f.val, k.val) = overlapOf b.base.val (span b) offset.val data.length) (j : Nat) (hj : j < span b) :
     stored b data.val s.val f.val k.val j =
       match cell b j with
       | some x => some x
       | none => (segment offset data).get (b.base.val + j) := by
-  have hbd := ReceiveBufferFacts.overlapOf_bounds b.base.val N.val offset.val data.length
+  have hbd := ReceiveBufferFacts.overlapOf_bounds b.base.val (span b) offset.val data.length
   rw [← ho] at hbd
   simp only at hbd
-  have hg := ReceiveBufferFacts.get_overlapOf (segment offset data) b.base.val N.val j hj
+  have hg := ReceiveBufferFacts.get_overlapOf (segment offset data) b.base.val (span b) j hj
   rw [segment_length, show (segment offset data).offset = offset.val from rfl, ← ho] at hg
   simp only at hg
   unfold stored
@@ -750,20 +750,23 @@ theorem stored_eq (b : byte_stream.ReceiveBuffer N W) (offset : U64) (data : Sli
 
 /-- Storing and moving the frontier is the spec's `store`. -/
 theorem commit_spec (b : byte_stream.ReceiveBuffer N W) (hv : Valid b) (offset : U64) (data : Slice U8) (s f k : Usize)
-    (ho : (s.val, f.val, k.val) = overlapOf b.base.val N.val offset.val data.length) :
+    (ho : (s.val, f.val, k.val) = overlapOf b.base.val (span b) offset.val data.length) :
     ∃ b1 b2, byte_stream.ReceiveBuffer.store b data s f k = ok b1 ∧ byte_stream.ReceiveBuffer.advance b1 = ok b2 ∧
-      Valid b2 ∧ view b2 = (view b).store (segment offset data) := by
-  have hbd := ReceiveBufferFacts.overlapOf_bounds b.base.val N.val offset.val data.length
+      Valid b2 ∧ b2.base = b.base ∧ usable b2 = (usable b).store (segment offset data) := by
+  have hbd := ReceiveBufferFacts.overlapOf_bounds b.base.val (span b) offset.val data.length
   rw [← ho] at hbd
   simp only at hbd
-  obtain ⟨b1, hst, hhead, hbase, hedge, hready, hcells⟩ := store_spec b hv data s f k hbd.1 hbd.2
-  have hview1 : view b1 = (view b).store (segment offset data) := by
-    apply rb_ext (by simp only [view_base, hbase]; rfl)
+  have hn := span_le b
+  obtain ⟨b1, hst, hhead, hbase, hedge, hready, hcells⟩ := store_spec b hv data s f k
+    (le_trans hbd.1 hn) hbd.2
+  have hspan : span b1 = span b := by rw [span, hbase, span]
+  have hview1 : usable b1 = (usable b).store (segment offset data) := by
+    apply rb_ext (by simp only [usable_base, hbase]; rfl)
     apply List.ext_getElem?
     intro j
-    rw [view_slot, ByteStream.ReceiveBuffer.slots_store, view_slot]
-    by_cases hj : j < N.val
-    · rw [ite_eq_left hj, ite_eq_left hj, Option.map_some, hcells j hj, stored_eq b offset data s f k ho j hj]
+    rw [usable_slot, ByteStream.ReceiveBuffer.slots_store, usable_slot, hspan]
+    by_cases hj : j < span b
+    · rw [ite_eq_left hj, ite_eq_left hj, Option.map_some, hcells j (by omega), stored_eq b offset data s f k ho j hj]
       cases cell b j <;> rfl
     · rw [ite_eq_right hj, ite_eq_right hj]
       rfl
@@ -780,30 +783,37 @@ theorem commit_spec (b : byte_stream.ReceiveBuffer N W) (hv : Valid b) (offset :
     · exact hx
   obtain ⟨e, had, hev⟩ := advance_spec b1 hv.words (by rw [hhead]; exact head_le b hv)
     (by rw [hready]; exact ready_le b hv) hsome
-  refine ⟨b1, _, hst, had, ⟨hv.words, ?_, ?_, ?_⟩, by rw [view_ready, hview1]⟩
+  refine ⟨b1, _, hst, had,
+    { words := hv.words, head := ?_, edge := ?_, unused := ?_, ready := ?_ }, hbase, hview1⟩
   · show HeadOk N.val b1.head.val
     rw [hhead]; exact hv.head
-  · show b1.right_edge.val = b1.base.val + N.val
-    rw [hedge, hbase]; exact hv.edge
+  · show b1.right_edge.val = b1.base.val + span b1
+    rw [hedge, hbase, hspan]; exact hv.edge
+  · intro j hj hj'
+    change span b1 ≤ j at hj'
+    rw [hspan] at hj'
+    show cell b1 j = none
+    rw [hcells j hj, stored, ite_eq_right (by omega)]
+    exact hv.unused j hj hj'
   · show e.val = (view { b1 with readable_len := e }).readableLength
     rw [view_ready]; exact hev
 
 open Classical in
 /-- The code's conflict question is the spec's `Conflicts`. -/
 theorem conflicts_iff_differs (b : byte_stream.ReceiveBuffer N W) (offset : U64) (data : Slice U8) (s f k : Usize)
-    (ho : (s.val, f.val, k.val) = overlapOf b.base.val N.val offset.val data.length) :
-    (view b).Conflicts (segment offset data) ↔ ∃ i, i < k.val ∧ Differs b data.val s.val f.val i := by
-  have hbd := ReceiveBufferFacts.overlapOf_bounds b.base.val N.val offset.val data.length
+    (ho : (s.val, f.val, k.val) = overlapOf b.base.val (span b) offset.val data.length) :
+    (usable b).Conflicts (segment offset data) ↔ ∃ i, i < k.val ∧ Differs b data.val s.val f.val i := by
+  have hbd := ReceiveBufferFacts.overlapOf_bounds b.base.val (span b) offset.val data.length
   rw [← ho] at hbd
   simp only at hbd
-  rw [ReceiveBufferFacts.conflicts_iff_slots, view_base]
+  rw [ReceiveBufferFacts.conflicts_iff_slots, usable_base]
   constructor
   · rintro ⟨j, x, y, hjs, hjg, hne⟩
-    rw [view_slot] at hjs
+    rw [usable_slot] at hjs
     split at hjs
     · rename_i hj
       simp only [Option.some.injEq] at hjs
-      have hg := ReceiveBufferFacts.get_overlapOf (segment offset data) b.base.val N.val j hj
+      have hg := ReceiveBufferFacts.get_overlapOf (segment offset data) b.base.val (span b) j hj
       rw [segment_length, show (segment offset data).offset = offset.val from rfl, ← ho] at hg
       simp only at hg
       rw [hg] at hjg
@@ -818,37 +828,45 @@ theorem conflicts_iff_differs (b : byte_stream.ReceiveBuffer N W) (offset : U64)
       · cases hjg
     · cases hjs
   · rintro ⟨i, hi, x, hx, hne⟩
-    have hj : f.val + i < N.val := by omega
+    have hj : f.val + i < span b := by omega
     have hlt : s.val + i < data.length := by omega
     refine ⟨f.val + i, x, conv (data.val.getD (s.val + i) 0#u8), ?_, ?_, hne⟩
-    · rw [view_slot, ite_eq_left hj, hx]
-    · have hg := ReceiveBufferFacts.get_overlapOf (segment offset data) b.base.val N.val (f.val + i) hj
+    · rw [usable_slot, ite_eq_left hj, hx]
+    · have hg := ReceiveBufferFacts.get_overlapOf (segment offset data) b.base.val (span b) (f.val + i) hj
       rw [segment_length, show (segment offset data).offset = offset.val from rfl, ← ho] at hg
       simp only at hg
       rw [hg, ite_eq_left (by omega), show f.val + i - f.val = i by omega]
       simp only [segment, List.getElem?_map, List.getElem?_eq_getElem hlt, Option.map_some, getD_eq _ _ _ hlt]
 
 theorem overflows_iff_view (b : byte_stream.ReceiveBuffer N W) (offset : U64) (data : Slice U8) :
-    (view b).Overflows (segment offset data) ↔
-      data.length ≠ 0 ∧ b.base.val + N.val < offset.val + data.length := by
-  rw [ReceiveBufferFacts.overflows_iff_length, segment_length, view_capacity, view_base]
+    (usable b).Overflows (segment offset data) ↔
+      data.length ≠ 0 ∧ b.base.val + span b < offset.val + data.length := by
+  rw [ReceiveBufferFacts.overflows_iff_length, segment_length, usable_capacity, usable_base]
   rfl
+
+/-- The reader stays in place. A refusal leaves the entire ring unchanged,
+and a successful insertion agrees with the spec on every usable slot. -/
+structure InsertResult (b b' : byte_stream.ReceiveBuffer N W) (r : core.result.Result Unit byte_stream.Refusal)
+    (expected : Except ByteStream.ReceiveBuffer.Refusal (ByteStream.ReceiveBuffer UInt8)) : Prop where
+  valid : Valid b'
+  base : b'.base = b.base
+  agrees : match expected with
+    | .ok v => outcome r = none ∧ usable b' = v
+    | .error e => (outcome r).map refusal = some e ∧ b' = b
 
 theorem insert_spec (b : byte_stream.ReceiveBuffer N W) (hv : Valid b) (c : byte_stream.Choice) (offset : U64)
     (data : Slice U8) :
-    ∃ r b', byte_stream.ReceiveBuffer.insert b c offset data = ok (r, b') ∧ Valid b' ∧
-      match (view b).insert (choice c) (segment offset data) with
-      | .ok v => outcome r = none ∧ view b' = v
-      | .error e => (outcome r).map refusal = some e ∧ view b' = view b := by
+    ∃ r b', byte_stream.ReceiveBuffer.insert b c offset data = ok (r, b') ∧
+      InsertResult b b' r ((usable b).insert (choice c) (segment offset data)) := by
   have hlenv : (UScalar.cast .U64 (Slice.len data)).val = data.length := by rw [wide, Slice.len_val]
   obtain ⟨s, f, k, ho, hov⟩ := overlap_spec b hv offset (UScalar.cast .U64 (Slice.len data))
     (by rw [hlenv]; exact data.property)
   rw [hlenv] at hov
-  have hbd := ReceiveBufferFacts.overlapOf_bounds b.base.val N.val offset.val data.length
+  have hbd := ReceiveBufferFacts.overlapOf_bounds b.base.val (span b) offset.val data.length
   rw [← hov] at hbd
   simp only at hbd
-  obtain ⟨b1, b2, hst, had, hv2, hview2⟩ := commit_spec b hv offset data s f k hov
-  have hconf := conflicts_spec b hv data s f k hbd.1 hbd.2
+  obtain ⟨b1, b2, hst, had, hv2, hbase, hview2⟩ := commit_spec b hv offset data s f k hov
+  have hconf := conflicts_spec b hv data s f k (le_trans hbd.1 (span_le b)) hbd.2
   have hover := overflows_spec b hv offset (UScalar.cast .U64 (Slice.len data))
   rw [hlenv] at hover
   have hciff := conflicts_iff_differs b offset data s f k hov
@@ -861,7 +879,7 @@ theorem insert_spec (b : byte_stream.ReceiveBuffer N W) (hv : Valid b) (c : byte
     simp only [ho, bind_ok, choice]
     simp only [uncurry_apply_pair]
     simp only [hst, had, bind_ok]
-    refine ⟨_, _, rfl, hv2, ?_⟩
+    refine ⟨_, _, rfl, { valid := hv2, base := hbase, agrees := ?_ }⟩
     simp only [reduceCtorEq, false_and, ↓reduceIte]
     exact ⟨rfl, hview2⟩
   · -- trim, refuse
@@ -870,47 +888,47 @@ theorem insert_spec (b : byte_stream.ReceiveBuffer N W) (hv : Valid b) (c : byte
     simp only [hconf, bind_ok]
     by_cases hC : ∃ i, i < k.val ∧ Differs b data.val s.val f.val i
     · simp only [hC, decide_true, ↓reduceIte]
-      refine ⟨_, _, rfl, hv, ?_⟩
+      refine ⟨_, _, rfl, { valid := hv, base := rfl, agrees := ?_ }⟩
       simp only [reduceCtorEq, false_and, ↓reduceIte, true_and, hciff.mpr hC]
       simp [outcome, refusal]
     · simp only [hC, decide_false, Bool.false_eq_true, ↓reduceIte, hst, had, bind_ok]
-      refine ⟨_, _, rfl, hv2, ?_⟩
-      simp only [reduceCtorEq, false_and, ↓reduceIte, true_and, show ¬ (view b).Conflicts (segment offset data)
+      refine ⟨_, _, rfl, { valid := hv2, base := hbase, agrees := ?_ }⟩
+      simp only [reduceCtorEq, false_and, ↓reduceIte, true_and, show ¬ (usable b).Conflicts (segment offset data)
         from fun h => hC (hciff.mp h)]
       exact ⟨rfl, hview2⟩
   · -- refuse, keepFirst
     simp only [hover, bind_ok, choice]
-    by_cases hO : data.length ≠ 0 ∧ b.base.val + N.val < offset.val + data.length
+    by_cases hO : data.length ≠ 0 ∧ b.base.val + span b < offset.val + data.length
     · simp only [decide_eq_true hO, ↓reduceIte]
-      refine ⟨_, _, rfl, hv, ?_⟩
+      refine ⟨_, _, rfl, { valid := hv, base := rfl, agrees := ?_ }⟩
       simp only [true_and, hoiff.mpr hO, ↓reduceIte]
       simp [outcome, refusal]
     · simp only [decide_eq_false hO, Bool.false_eq_true, ↓reduceIte, ho, bind_ok]
       simp only [uncurry_apply_pair]
       simp only [hst, had, bind_ok]
-      refine ⟨_, _, rfl, hv2, ?_⟩
-      simp only [true_and, show ¬ (view b).Overflows (segment offset data) from fun h => hO (hoiff.mp h),
+      refine ⟨_, _, rfl, { valid := hv2, base := hbase, agrees := ?_ }⟩
+      simp only [true_and, show ¬ (usable b).Overflows (segment offset data) from fun h => hO (hoiff.mp h),
         ↓reduceIte, reduceCtorEq, false_and]
       exact ⟨rfl, hview2⟩
   · -- refuse, refuse
     simp only [hover, bind_ok, choice]
-    by_cases hO : data.length ≠ 0 ∧ b.base.val + N.val < offset.val + data.length
+    by_cases hO : data.length ≠ 0 ∧ b.base.val + span b < offset.val + data.length
     · simp only [decide_eq_true hO, ↓reduceIte]
-      refine ⟨_, _, rfl, hv, ?_⟩
+      refine ⟨_, _, rfl, { valid := hv, base := rfl, agrees := ?_ }⟩
       simp only [true_and, hoiff.mpr hO, ↓reduceIte]
       simp [outcome, refusal]
     · simp only [decide_eq_false hO, Bool.false_eq_true, ↓reduceIte, ho, bind_ok]
       simp only [uncurry_apply_pair]
       simp only [hconf, bind_ok]
-      have hnO : ¬ (view b).Overflows (segment offset data) := fun h => hO (hoiff.mp h)
+      have hnO : ¬ (usable b).Overflows (segment offset data) := fun h => hO (hoiff.mp h)
       by_cases hC : ∃ i, i < k.val ∧ Differs b data.val s.val f.val i
       · simp only [hC, decide_true, ↓reduceIte]
-        refine ⟨_, _, rfl, hv, ?_⟩
+        refine ⟨_, _, rfl, { valid := hv, base := rfl, agrees := ?_ }⟩
         simp only [true_and, hnO, hciff.mpr hC, ↓reduceIte]
         simp [outcome, refusal]
       · simp only [hC, decide_false, Bool.false_eq_true, ↓reduceIte, hst, had, bind_ok]
-        refine ⟨_, _, rfl, hv2, ?_⟩
-        simp only [true_and, hnO, show ¬ (view b).Conflicts (segment offset data) from fun h => hC (hciff.mp h),
+        refine ⟨_, _, rfl, { valid := hv2, base := hbase, agrees := ?_ }⟩
+        simp only [true_and, hnO, show ¬ (usable b).Conflicts (segment offset data) from fun h => hC (hciff.mp h),
           ↓reduceIte]
         exact ⟨rfl, hview2⟩
 
