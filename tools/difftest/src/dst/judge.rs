@@ -2861,7 +2861,8 @@ impl UnaTimer {
 /// An octet that went before the window closed waits for its retransmission
 /// timer, window or not (RFC 6298 5: "a segment is never retransmitted too
 /// early, i.e., less than one RTO after the previous transmission of that
-/// segment"), and no longer than that ([`UnaTimer::due`]).
+/// segment"), and no longer than that ([`UnaTimer::due`]). The text after it
+/// may go meanwhile.
 #[allow(clippy::too_many_lines, reason = "three findings of one walk")]
 fn refused_probe(
     segs: &[Segment],
@@ -3012,7 +3013,8 @@ fn refused_probe(
                 continue;
             };
             if !t.payload.is_empty() {
-                if open.is_some() && t.seq == seq.wrapping_add(1) {
+                let waits = due.is_some_and(|due| *at <= due);
+                if open.is_some() && t.seq == seq.wrapping_add(1) && !waits {
                     found.push(finding(
                         "hole-after-refused-probe",
                         "RFC 9293 3.8.6.1 (the peer kept no octet of the probe: its ACK is still of that octet)",
@@ -3023,7 +3025,7 @@ fn refused_probe(
                     ));
                 } else if let Some(open) = open.map(|o| written(t.seq).map_or(o, |w| o.max(w)))
                     && *at - open > OVERRIDE_US
-                    && due.is_none_or(|due| *at > due)
+                    && !waits
                     && !unused
                 {
                     unused = true;
