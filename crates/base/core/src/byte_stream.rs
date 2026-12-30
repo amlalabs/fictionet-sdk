@@ -791,6 +791,61 @@ mod tests {
     }
 
     #[test]
+    fn a_receive_buffer_near_the_end_of_u64_holds_its_bytes() {
+        let base = u64::MAX - 4;
+        let mut buffer: ReceiveBuffer<64, 1> = ReceiveBuffer::new(base);
+        assert_eq!(buffer.insert(KEEP, base + 2, b"cd"), Ok(()));
+        assert_eq!(buffer.get(base + 3), Some(b'd'));
+        assert_eq!(buffer.frontier(), base);
+        assert_eq!(buffer.right_edge(), u64::MAX);
+        assert_eq!(buffer.window(), 4);
+        assert_eq!(buffer.insert(STRICT, base, b"ab"), Ok(()));
+        assert_eq!(buffer.frontier(), u64::MAX);
+        assert_eq!(take(&mut buffer, 2), b"ab");
+        assert_eq!(buffer.window(), 0);
+        assert_eq!(take(&mut buffer, u64::MAX), b"cd");
+        assert_eq!(buffer.frontier(), u64::MAX);
+        assert_eq!(
+            buffer.insert(STRICT, u64::MAX, b"x"),
+            Err(Refusal::Overflow)
+        );
+        assert_eq!(buffer.insert(KEEP, u64::MAX, b"x"), Ok(()));
+        assert_eq!(take(&mut buffer, 1), b"");
+    }
+
+    #[test]
+    fn reset_near_the_end_trims_both_ends_of_a_segment() {
+        let mut buffer: ReceiveBuffer<64, 1> = ReceiveBuffer::new(0);
+        assert_eq!(buffer.insert(KEEP, 0, b"old"), Ok(()));
+        let base = u64::MAX - 3;
+        buffer.reset(base);
+        assert_eq!(
+            buffer.insert(STRICT, base - 1, b"abcd!"),
+            Err(Refusal::Overflow)
+        );
+        assert_eq!(buffer.get(base), None);
+        assert_eq!(buffer.insert(KEEP, base - 1, b"abcd!"), Ok(()));
+        assert_eq!(take(&mut buffer, 5), b"bcd");
+        assert_eq!(buffer.window(), 0);
+        buffer.reset(7);
+        assert_eq!(buffer.window(), 64);
+    }
+
+    #[test]
+    fn skipping_near_the_end_opens_only_the_remaining_offsets() {
+        let base = u64::MAX - 65;
+        let mut buffer: ReceiveBuffer<64, 1> = ReceiveBuffer::new(base);
+        assert_eq!(buffer.insert(STRICT, base, &[0; 64]), Ok(()));
+        buffer.skip(63);
+        assert_eq!(buffer.right_edge(), u64::MAX);
+        assert_eq!(buffer.window(), 1);
+        assert_eq!(buffer.insert(KEEP, base + 64, b"ab"), Ok(()));
+        assert_eq!(buffer.frontier(), u64::MAX);
+        assert_eq!(take(&mut buffer, 3), [0, b'a']);
+        assert_eq!(buffer.window(), 0);
+    }
+
+    #[test]
     fn out_of_order_segments_come_out_in_order_across_the_wrap() {
         let mut buffer: ReceiveBuffer<64, 1> = ReceiveBuffer::new(100);
         assert_eq!(buffer.insert(KEEP, 160, b"cdef"), Ok(()));
