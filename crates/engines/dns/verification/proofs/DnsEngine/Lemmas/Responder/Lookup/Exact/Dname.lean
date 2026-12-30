@@ -612,7 +612,7 @@ theorem dname_ainv (hlaw : DnsResponderArena.MemoryLawful MI) {config : responde
   have hyh := held_of_row MI s _ hil hrow.rr
   have hfx : FromZones held x := by
     rw [hI.data] at hyh
-    refine Or.inr (Or.inr ⟨y, hyh, hy39, ?_, ?_, ?_, m', rfl, hm'v⟩)
+    refine Or.inr (Or.inr ⟨y, hyh, hy39, ?_, ?_, ?_, m', t, rfl, hm'v, hyt, _, List.map_append.symm⟩)
     · show (fin16 responder.store.CNAME).val = 5
       rw [fin16_val, CNAME_val]
     · show fin16 _ = y.rclass; rw [hycl]

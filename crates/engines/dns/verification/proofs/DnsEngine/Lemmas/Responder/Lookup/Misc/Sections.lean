@@ -222,9 +222,7 @@ theorem done_start (MI : responder.Memory M Z R B O S X) {config : responder.Con
   have hfl1 : q.qname.flat.length ≤ 255 := by rw [Dns.Wire.length_flat]; exact hv.2
   obtain ⟨hg0, hb0, -⟩ :=
     lookup_start MI hg hv ht hlen1 hl1 hat1 Q.opt.isSome asked (DnsResponderEchoed.anyOf on)
-  have hf0 : AllFrom (dataOf MI (staged0 s t)).held Secs.empty :=
-    ⟨fun x hx => by simp [Secs.all, Secs.empty] at hx, fun x hx => by simp [Secs.empty] at hx⟩
-  refine ⟨AInv.ofRows hg0 rfl { built := hb0, allFrom := hf0, isOpen := ⟨rfl, rfl, rfl⟩, an := rfl }, rfl, ⟨hv, hlen1, fun st h => by rw [ht, ok.injEq] at h; subst h; exact hat1⟩,
+  refine ⟨.start hg0 hb0, rfl, ⟨hv, hlen1, fun st h => by rw [ht, ok.injEq] at h; subst h; exact hat1⟩,
     follow_follows MI _ _ ask hfol⟩
 
 /-- `DoneGroups.rcode`: the RCODE of a complete answer is at most 6. -/
@@ -272,7 +270,7 @@ theorem rrFits_of_row {held : List Dns.RR} (hh : ∀ a ∈ held, Dns.Wire.RRFits
   · rw [hxa]; obtain ⟨-, -, -, h4⟩ := hh a ha; exact h4
   · rw [hs.2]; obtain ⟨-, -, -, h4⟩ := hh a ha; exact h4
   · obtain ⟨-, -, -, hn'⟩ := hc
-    obtain ⟨n, hn, hnv⟩ := hn'
+    obtain ⟨n, _, hn, hnv, -⟩ := hn'
     rw [hn]
     have h1 : (Dns.flatRData (.cname n)).length = n.flat.length := rfl
     have h2 := hnv.2

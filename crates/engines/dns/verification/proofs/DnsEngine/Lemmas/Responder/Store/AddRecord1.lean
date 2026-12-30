@@ -1,6 +1,4 @@
-import DnsEngine.Lemmas.Responder.Store.Shared
-import DnsEngine.Lemmas.Responder.Store.SameData
-import DnsEngine.Effect.Responder.Store.Held
+import DnsEngine.Lemmas.Responder.Store.Accepted
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun
@@ -99,9 +97,12 @@ structure Grows (s s' : responder.Server M Z R B O S X) : Prop where
   zones_len : s'.zones_len = s.zones_len
   octets : Frame (octetsOf MI s) (octetsOf MI s') s.octets_len.val
   mark : s.octets_len.val ≤ s'.octets_len.val
+  sections : s'.arenas.sections = s.arenas.sections
+  blocked_len : s'.blocked_len = s.blocked_len
 
 theorem Kept.grows {s s' : responder.Server M Z R B O S X} (h : Kept MI s s') : Grows MI s s' :=
-  ⟨h.zones, h.zones_len, h.octets, by rw [h.octets_len]⟩
+  { zones := h.zones, zones_len := h.zones_len, octets := h.octets, mark := by rw [h.octets_len]
+    sections := h.sections, blocked_len := h.blocked_len }
 
 theorem frame_trans {o o1 o2 : Dns.Bytes} {m m1 : Nat} (h1 : Frame o o1 m) (h2 : Frame o1 o2 m1)
     (hm : m ≤ m1) : Frame o o2 m := by
@@ -313,45 +314,6 @@ theorem new_rowOk {o : Dns.Bytes} {lim : Nat} {zs : List responder.ZoneRow}
   unfold rrOf
   rw [nameAt_of hna, hdec]
 
-/-- `held` saying yes: zone `zone` has a row of TYPE `kind` owned by the name. -/
-theorem held_true (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
-    {s : responder.Server M Z R B O S X} {w : Option Nat} (hg : StoreGoodW MI w config s) (zone : Usize)
-    (owner : Slice U8) (kind : U16) (data : Slice U8) (n : Dns.Name) (hv : Dns.Name.Valid n)
-    (hx : wireOf owner.val = n.flat)
-    (h : responder.store.Server.held MI s zone owner kind data = ok true) :
-    ∃ j y, RowHit MI s (fun r y => r.zone = zone ∧ r.kind = kind ∧ Dns.Name.Equiv y.name n) j y := by
-  have hy0 : (owner.val.drop (0#usize).val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) =
-      n.flat ++ [] := by simpa [wireOf] using hx
-  rcases DnsEffect.Responder.Store.Scan.firstHit
-      ((DnsEffect.Responder.Store.held_effect MI s zone owner kind data true).mp h) with
-    ⟨k, hk⟩ | ⟨hm, -⟩
-  · obtain ⟨-, hhit⟩ := hk.answer
-    match hhit with
-    | .mk (read := read) (cond := cond) (owned := owned) .. =>
-      obtain ⟨hil, y, b, ho⟩ := owned_by_row MI hlaw hg k hk.lt owner 0#usize n [] hv hy0
-      have hrec := ho.record; have hy := ho.row; have hown := ho.owned; have hbv := ho.equiv
-      rw [hrec, ok.injEq] at read
-      subst read
-      rw [hown, ok.injEq] at owned
-      subst owned
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at cond
-      exact ⟨k.val, y, { lt := hil, rr := hy.rr, hit := ⟨cond.1, cond.2, hbv.mp rfl⟩ }⟩
-  · cases hm
-
-/-- A row's RR's RDATA fits the format of the row's TYPE and CLASS. -/
-theorem rowOk_fits {o : Dns.Bytes} {lim : Nat} {zs : List responder.ZoneRow}
-    {r : responder.RecordRow} {x : Dns.RR} (h : RowOk o lim zs r x) (hlim : lim ≤ o.length) :
-    Dns.Wire.RData.Fits (Dns.rdataFormat r.kind.val r.class.val) x.rdata := by
-  have hrr := h.rr
-  unfold rrOf at hrr
-  split at hrr
-  · rename_i nn dd tt hnn hdd
-    simp only [Option.some.injEq] at hrr
-    rw [← hrr]
-    have hdl := h.data
-    exact DnsEncFlat.decodeRData_fits _ false _ hdd (by omega) (by omega)
-  · cases hrr
-
 /-- `held` saying no: no row of zone `zone` holds a copy of the RR `x` (owner
 `n`, the TYPE `kind`, RDATA `data`) as RFC 2181 5 compares RRs. -/
 theorem held_false (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
@@ -443,11 +405,12 @@ theorem held_false (hlaw : DnsResponderArena.MemoryLawful MI) {config : responde
     · scalar_tac
 
 /-- What `add_record` leaves besides the invariant: accepted, the zone holds
-an RR of the record's TYPE owned by its owner `n`; refused, nothing read
-changed (`Kept`). -/
+the record (`Accepted`), its owner being `n` and `data` the octets of its
+RDATA; refused, nothing read changed (`Kept`). -/
 structure AddOut (s s' : responder.Server M Z R B O S X) (zone : Usize) (n : Dns.Name) (kind : U16)
-    (res : core.result.Result Unit responder.Refusal) : Prop where
-  added : res = .Ok () → ∃ y ∈ zoneRRs MI s' zone.val, y.type = fin16 kind ∧ Dns.Name.Equiv y.name n
+    (ttl : U32) (data : Dns.Bytes) (res : core.result.Result Unit responder.Refusal) : Prop where
+  added : res = .Ok () →
+    Accepted (clOf MI s zone.val) n kind ttl data (zoneRRs MI s zone.val) (zoneRRs MI s' zone.val)
   kept : ∀ e, res = .Err e → Kept MI s s'
   grows : Grows MI s s'
 
@@ -458,13 +421,17 @@ theorem residual_err {T : Type} (e : responder.Refusal) (r1 : core.result.Result
     ] at h
   exact h.symm
 
+/-- A refused call leaves the same view. -/
+theorem SameView.of_kept {config : responder.Config} {s s' : responder.Server M Z R B O S X}
+    {w : Option Nat} (hg : StoreGoodW MI w config s) (hk : Kept MI s s') : SameView MI s s' :=
+  .of_frame MI hg (by simp only [DnsResponderRun.zoneRows, hk.zones, hk.zones_len])
+    (by simp only [recordRows, hk.records, hk.records_len]) hk.octets
+
 /-- A refused call keeps the policy. -/
 theorem Cuts.of_kept {config : responder.Config} {s s' : responder.Server M Z R B O S X}
     {w : Option Nat} (hg : StoreGoodW MI w config s) (hk : Kept MI s s') (hc : Cuts MI s) :
     Cuts MI s' :=
-  Cuts.of_view MI (SameView.of_frame MI hg
-    (by simp only [DnsResponderRun.zoneRows, hk.zones, hk.zones_len])
-    (by simp only [recordRows, hk.records, hk.records_len]) hk.octets) hc
+  Cuts.of_view MI (.of_kept MI hg hk) hc
 
 /-- A state with the zone rows and origins of `s`: the view reads the same
 origins and CLASSes. -/

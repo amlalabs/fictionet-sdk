@@ -38,6 +38,19 @@ theorem gave_back_spec (hlaw : DnsResponderArena.MemoryLawful MI) {s t : respond
   | none => obtain rfl : s = t := h; exact Moved.none MI s on z
   | some p => exact move_below_spec MI hlaw hcap hread z p origin on hv hx h
 
+/-- The store `s` has one zone, at `on` and of the CLASS `cls`, with its SOA RR and NS RRs at its origin alone. -/
+structure OnlyZone (s : responder.Server M Z R B O S X) (on : Dns.Name) (cls : U16) : Prop where
+  one : (zoneRows MI s).length = 1
+  origin : orgOf MI s 0 = on
+  cls : clOf MI s 0 = fin16 cls
+  rrs : ∀ r ∈ zoneRRs MI s 0, r.type.val = Dns.RRType.soa ∨ r.type.val = Dns.RRType.ns ∧ r.name = on
+
+/-- What `add_zone` leaves besides the invariant, when it adds a zone at `on` of the CLASS `cls` to `s`. -/
+structure ZoneAdded (s s' : responder.Server M Z R B O S X) (on : Dns.Name) (cls : U16) : Prop where
+  sections : s'.arenas.sections = s.arenas.sections
+  blocked_len : s'.blocked_len = s.blocked_len
+  first : s.zones_len.val = 0 → OnlyZone MI s' on cls
+
 /-- `add_zone` past its checks: the zone and SOA rows refused leave the
 invariant; written, `mirror_cut`, `move_below` and `add_record` of `ns` keep it,
 and so does what `add_zone` puts back when `add_record` refuses. -/
@@ -54,7 +67,7 @@ theorem add_zone_after (hlaw : DnsResponderArena.MemoryLawful MI)
     (∀ (s2 : responder.Server M Z R B O S X) r1 (s3 : responder.Server M Z R B O S X),
       DnsEffect.Responder.Store.AddZone.Made MI s origin cls soa_ttl soa outer s2 →
       responder.store.Server.add_record MI s2 s.zones_len ns = ok (r1, s3) →
-      (∀ u, r1 = .Ok u → StoreGood MI config s3) ∧
+      (∀ u, r1 = .Ok u → StoreGood MI config s3 ∧ ZoneAdded MI s s3 on cls) ∧
       (∀ why, r1 = .Err why → ∀ s4, DnsEffect.Responder.Store.AddZone.GaveBack MI origin s.zones_len outer
         { s3 with zones_len := s.zones_len, records_len := s.records_len, octets_len := s.octets_len } s4 →
         StoreGood MI config s4)) := by
@@ -122,7 +135,7 @@ theorem add_zone_after (hlaw : DnsResponderArena.MemoryLawful MI)
       (mirror := hm) (took := took) =>
   obtain ⟨-, hzok⟩ := zone_rows_spec MI hlaw hgw s.zones_len origin cls soa_ttl soa _ hzroom
     hrroom on hv hx hzr
-  obtain ⟨soa, dat, hout⟩ := hzok (by cases u2; rfl)
+  obtain ⟨soa, dat, -, hout⟩ := hzok (by cases u2; rfl)
   have hi4v : i4.val = s.zones_len.val + 1 := by have := add_val hi4; simpa using this
   have hi5v : i5.val = s.records_len.val + 1 := by have := add_val hi5; simpa using this
   have hg1 := new_zone_good MI hg origin cls soa_ttl soa on hv hx hcls httl hblk0 hP hzroom hrroom dat
@@ -262,10 +275,41 @@ theorem add_zone_after (hlaw : DnsResponderArena.MemoryLawful MI)
   have hon3 := nameAt_frame hon2 hout3.grows.octets hout3.grows.mark
   refine ⟨fun u3 hu3 => ?_, fun why hwhy => ?_⟩
   · subst hu3
-    refine StoreGood.ofCuts MI hg3 (fun p hp hw => ?_) (hcut3 hc2)
+    have took3 := hout3.added (by cases u3; rfl)
+    refine ⟨StoreGood.ofCuts MI hg3 (fun p hp hw => ?_) (hcut3 hc2), {
+      sections := by rw [hout3.grows.sections, hs2]; exact hout.sections
+      blocked_len := by rw [hout3.grows.blocked_len, hs2]; exact hout.blocked_len
+      first := fun none => ?_ }⟩
+    swap
+    · -- no zone was there, so nothing is copied or moved
+      have noRow : recordRows MI s = [] := List.eq_nil_iff_length_eq_zero.mpr <| by
+        by_contra some
+        have := (zone_of_row MI hgw (Nat.pos_of_ne_zero some)).1
+        omega
+      have noCut : cutsTo MI s cls outer on s.records_len.val = [] := by rw [← hrl0, noRow]; rfl
+      cases outer with
+      | some p => exact absurd (hP.around p.val rfl).lt (by omega)
+      | none =>
+      obtain rfl : sm = s2 := took
+      have rows3 : zoneRows MI s3 = [zrow] := by
+        rw [show zoneRows MI s3 = zoneRows MI sm by simp only [DnsResponderRun.zoneRows, hout3.grows.zones, hout3.grows.zones_len],
+          hnzm.zones, List.eq_nil_iff_length_eq_zero.mpr (hzl0.trans none), List.nil_append]
+      have rrs2 : zoneRRs MI sm s.zones_len.val = zoneRRs MI s1' s.zones_len.val := by
+        simp only [zoneRRs, hrowsm, hrows1, noCut, hOm]; rfl
+      refine { one := by rw [rows3]; rfl, origin := orgOf_nameAt MI s3 (by rw [rows3]; simp) (by simp only [rows3]; exact hon3),
+               cls := by rw [clOf_eq MI s3 (by rw [rows3]; simp)]; simp [rows3, hzrow], rrs := fun r hr => ?_ }
+      rw [← none] at hr
+      have soa := rrs2 ▸ hsoa1
+      cases took3 with
+      | held _ _ _ _ _ rows => exact .inl (soa r (rows ▸ hr))
+      | added record _ rows =>
+        rcases List.mem_append.mp (rows ▸ hr) with old | new
+        · exact .inl (soa r old)
+        · obtain rfl := List.mem_singleton.mp new
+          exact .inr ⟨by rw [record.type, fin16_val, NS_val]; rfl, record.owner⟩
     rw [Option.some.injEq] at hw
     subst hw
-    obtain ⟨y, hy, hyt, hye⟩ := hout3.added (by cases u3; rfl)
+    obtain ⟨y, hy, hyt, hye⟩ := took3.holds
     have hzr3 : (DnsResponderRun.zoneRows MI s3)[s.zones_len.val]'hp =
         { responder.ZoneRow.EMPTY with
           origin := s.octets_len, origin_len := Slice.len origin, «class» := cls,
@@ -363,6 +407,17 @@ theorem add_zone_after (hlaw : DnsResponderArena.MemoryLawful MI)
     · show s3.arenas.sections = s.arenas.sections
       rw [hk3.sections, hs2]; exact hout.sections
 
+/-- `add_zone` accepting: the zone added is the next one. -/
+theorem add_zone_added (hlaw : DnsResponderArena.MemoryLawful MI)
+    {config : responder.Config} {s s' : responder.Server M Z R B O S X} (hg : StoreGood MI config s)
+    (zone : responder.store.Zone) {on : Dns.Name} (named : IsName zone.origin on) {z : Usize}
+    (h : responder.store.Server.add_zone MI s zone = ok (.Ok z, s')) :
+    z = s.zones_len ∧ ZoneAdded MI s s' on zone.class := by
+  match (DnsEffect.Responder.Store.add_zone_effect MI s zone _ s').mp h with
+  | .added (placed := placed) (room := room) (made := made) (add := add) .. =>
+    exact ⟨rfl, (((add_zone_after MI hlaw hg _ _ _ _ (DnsEffect.Responder.Store.AddZone.ns zone) ⟨_, rfl⟩ named named.2 _
+      placed room).2 _ _ _ made add).1 _ rfl).2⟩
+
 /-- `add_zone` keeps the invariant. -/
 theorem add_zone_good (hlaw : DnsResponderArena.MemoryLawful MI)
     {config : responder.Config} {s s' : responder.Server M Z R B O S X} (hg : StoreGood MI config s)
@@ -382,7 +437,7 @@ theorem add_zone_good (hlaw : DnsResponderArena.MemoryLawful MI)
   | .nsFails (placed := placed) (room := room) (made := made) (add := add) (back := back) =>
     exact ((after _ placed room).2 _ _ _ made add).2 _ rfl _ back
   | .added (placed := placed) (room := room) (made := made) (add := add) .. =>
-    exact ((after _ placed room).2 _ _ _ made add).1 _ rfl
+    exact (((after _ placed room).2 _ _ _ made add).1 _ rfl).1
 
 end AddZone
 

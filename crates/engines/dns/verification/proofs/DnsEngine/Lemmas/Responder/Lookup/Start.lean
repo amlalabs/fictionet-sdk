@@ -43,22 +43,25 @@ theorem lookup_start (MI : responder.Memory M Z R B O S X) {config : responder.C
       (hrd.rows_pos rows hrows) rfl rfl rfl rfl,
     ⟨n, hv, hlen, fun st h => by rw [ht, ok.injEq] at h; subst h; exact hat⟩⟩
 
+/-- What `Name::copied` takes out of the stage is the name that lies there. -/
+theorem copied_isName {st : Slice U8} {a l : Usize} {k : Nat} {n : Dns.Name} {nm : names.Name} (valid : n.Valid) (length : l.val = n.flat.length)
+    (staged : Dns.Wire.At (wireOf (st.val.take k)) a.val n.flat) (copied : names.Name.copied st a l = ok nm) : IsName nm n := by
+  obtain ⟨post, hpost⟩ := at_prefix (List.take_prefix _ _) staged
+  have hlen255 : n.flat.length ≤ 255 := by rw [Dns.Wire.length_flat]; exact valid.2
+  have hin : a.val + l.val ≤ st.length := by
+    have := congrArg List.length hpost
+    simp only [wireOf, List.length_drop, List.length_map, List.length_append] at *
+    have : 1 ≤ n.flat.length := by simp [Dns.Name.flat]
+    simp only [Slice.length]; omega
+  obtain ⟨nm', hrun, hbytes⟩ := DnsEffect.Names.copied_eq st a l hin (by omega)
+  rw [copied, ok.injEq] at hrun; subst hrun
+  exact ⟨valid, by rw [hbytes, DnsResponderLift.wireOf_take, DnsResponderLift.wireOf_drop, hpost, length, List.take_left]⟩
+
 theorem missing_named (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI) :
     DnsResponderLookup.MissingNamed MI (DnsResponderStore.StoreGood MI) := by
   intro config s ask t len1 s1 n opt asked any self1 rp1 a l st nm hg hv ht hlen hl hat hfol hst hcp
   obtain ⟨hg0, hb0, hn0⟩ := lookup_start MI hg hv ht hlen hl hat opt asked any
   obtain ⟨m, hmv, hml, hmat⟩ := (follow_inv MI hlaw hg0 _ ask hb0 hn0 hfol).missing a l rfl
-  obtain ⟨post, hpost⟩ := at_prefix (List.take_prefix _ _) (hmat st hst)
-  have hlen255 : m.flat.length ≤ 255 := by rw [Dns.Wire.length_flat]; exact hmv.2
-  have hin : a.val + l.val ≤ st.length := by
-    have := congrArg List.length hpost
-    have := hmv.1
-    simp only [wireOf, List.length_drop, List.length_map, List.length_append] at *
-    have : 1 ≤ m.flat.length := by simp [Dns.Name.flat]
-    simp only [Slice.length]; omega
-  obtain ⟨nm', hrun, hbytes⟩ := DnsEffect.Names.copied_eq st a l hin (by omega)
-  rw [hcp, ok.injEq] at hrun; subst hrun
-  refine ⟨m, hmv, ?_⟩
-  rw [hbytes, DnsResponderLift.wireOf_take, DnsResponderLift.wireOf_drop, hpost, hml, List.take_left]
+  exact ⟨m, copied_isName hmv hml (hmat st hst) hcp⟩
 
 end DnsResponderLookupDone

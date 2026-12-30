@@ -116,12 +116,12 @@ another name (the query name a wildcard answers, RFC 4592 3.3.1, "set the
 owner of the RR to be QNAME"); a held SOA whose TTL may be another (the
 negative answer's, RFC 2308 3); or a CNAME with the class and TTL of a held
 DNAME (RFC 6672 3.1, "A CNAME RR with Time to Live (TTL) equal to the
-corresponding DNAME RR is synthesized"). -/
+corresponding DNAME RR is synthesized"), to a name below the DNAME's target. -/
 def FromZones (held : List Dns.RR) (x : Dns.RR) : Prop :=
   (∃ a ∈ held, x = { a with «name» := x.name }) ∨
   (∃ a ∈ held, a.type.val = Dns.RRType.soa ∧ x.ttlRaw.val ≤ a.ttlRaw.val ∧ x = { a with ttlRaw := x.ttlRaw }) ∨
   (∃ d ∈ held, d.type.val = 39 ∧ x.type.val = Dns.RRType.cname ∧ x.rclass = d.rclass ∧
-    x.ttlRaw = d.ttlRaw ∧ ∃ n, x.rdata = .cname n ∧ n.Valid)
+    x.ttlRaw = d.ttlRaw ∧ ∃ n t, x.rdata = .cname n ∧ n.Valid ∧ d.rdata = .fields [] [t] [] ∧ Dns.Name.AtOrBelow n t)
 
 /-! ## Lists -/
 

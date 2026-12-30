@@ -347,6 +347,39 @@ structure QStaged (MI : responder.Memory M Z R B O S X) (s : responder.Server M 
   echo : rp.echo = true
   staged : ∀ st, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st → QAt st rp q
 
+/-- A complete answer with no OPT is staged for `finish`. -/
+theorem staged_of_built {MI : responder.Memory M Z R B O S X} {self : responder.Server M Z R B O S X}
+    {rp : responder.write.Reply} {q : Dns.Question} {L : Secs} (hb : Built MI self rp L)
+    (hqs : QStaged MI self rp q) (hopt : rp.opt = false)
+    (hmax : ∀ st, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref self.arenas.stage = ok st →
+      st.length + 65600 ≤ Usize.max) :
+    Staged MI self rp [q] L.an L.ns none (L.gl ++ L.ex) := by
+  obtain ⟨st, rows, _hba⟩ := hb
+  have hst := _hba.stage_ref; have hrows := _hba.sections_ref; have hstg := _hba.staged_le; have hA := _hba.answers_len
+  have hN := _hba.authorities_len; have hG := _hba.glue_len; have hE := _hba.extra_len; have hcnt := _hba.sections_fit
+  have fA := _hba.answers_flat; have fN := _hba.authorities_flat; have fG := _hba.glue_flat; have fE := _hba.extra_flat
+  have hecho := hqs.echo
+  have hqa := hqs.staged st hst
+  have hat := hqa.name_at; have hql := hqa.name_len; have hqv := hqa.valid
+  have hqt := hqa.qtype; have hqc := hqa.qclass
+  obtain ⟨hq, hqlen⟩ := question_parts (bytesOf st rp.staged.val) rp [q]
+    (fun _ => ⟨q.qname, q.qtype, q.qclass, ⟨rfl, by simpa using hat, hql, ⟨hqv, hqt, hqc⟩⟩⟩)
+    (fun h => by rw [hecho] at h; cases h)
+  have hopt0 : optN rp = 0 := by simp [optN, hopt]
+  have hR : List.Forall₂ (RowFlat (st.val.take rp.staged.val))
+      (rows.val.slice (rp.answers.val + rp.authorities.val + (if rp.opt then 1 else 0))
+        (rp.answers.val + rp.authorities.val + (if rp.opt then 1 else 0) + rp.glue.val + rp.extra.val))
+      (L.gl ++ L.ex) := by
+    have e : (if rp.opt then 1 else 0) = optN rp := rfl
+    rw [e, slice_append _ _ (rp.answers.val + rp.authorities.val + optN rp + rp.glue.val) _ (by omega) (by omega)]
+    exact forall₂_append' fG fE
+  exact ⟨st, rows, {
+    stage_ref := hst, sections_ref := hrows, staged_le := hstg, stage_max := hmax st hst,
+    answers_len := hA, authorities_len := hN, additional_len := by simp [hG, hE], opt_eq := by simp [hopt],
+    sections_fit := by have e : (if rp.opt then 1 else 0) = optN rp := rfl; rw [e]; exact hcnt,
+    question_mean := hq, question_len := hqlen, answers_flat := fA, authorities_flat := fN,
+    opt_row := (fun o h => by cases h), additional_flat := hR }⟩
+
 /-- `finish` on a complete answer with no OPT: one of the three replies. -/
 theorem finish_noopt (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
     (self : responder.Server M Z R B O S X) (htr : self.truncate = .AsNeeded)
@@ -371,32 +404,10 @@ theorem finish_noopt (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
             (optFor self.config.udp_payload Q rp) []) := by
   have hls := hlaw.stage; have hlx := hlaw.sections
   have hoo : optFor self.config.udp_payload Q rp = none := by simp [optFor, hopt]
+  have hs := staged_of_built hb hqs hopt hmax
   obtain ⟨st, rows, _hba⟩ := hb
-  have hst := _hba.stage_ref; have hrows := _hba.sections_ref; have hstg := _hba.staged_le; have hA := _hba.answers_len
-  have hN := _hba.authorities_len; have hG := _hba.glue_len; have hE := _hba.extra_len; have hcnt := _hba.sections_fit
-  have fA := _hba.answers_flat; have fN := _hba.authorities_flat; have fG := _hba.glue_flat; have fE := _hba.extra_flat
-  have hecho := hqs.echo
-  have hqa := hqs.staged st hst
-  have hat := hqa.name_at; have hql := hqa.name_len; have hqv := hqa.valid
-  have hqt := hqa.qtype; have hqc := hqa.qclass
-  obtain ⟨hq, hqlen⟩ := question_parts (bytesOf st rp.staged.val) rp [q]
-    (fun _ => ⟨q.qname, q.qtype, q.qclass, ⟨rfl, by simpa using hat, hql, ⟨hqv, hqt, hqc⟩⟩⟩)
-    (fun h => by rw [hecho] at h; cases h)
-  have hopt0 : optN rp = 0 := by simp [optN, hopt]
-  have hR : List.Forall₂ (RowFlat (st.val.take rp.staged.val))
-      (rows.val.slice (rp.answers.val + rp.authorities.val + (if rp.opt then 1 else 0))
-        (rp.answers.val + rp.authorities.val + (if rp.opt then 1 else 0) + rp.glue.val + rp.extra.val))
-      (L.gl ++ L.ex) := by
-    have e : (if rp.opt then 1 else 0) = optN rp := rfl
-    rw [e, slice_append _ _ (rp.answers.val + rp.authorities.val + optN rp + rp.glue.val) _ (by omega) (by omega)]
-    exact forall₂_append' fG fE
-  have hs : Staged MI self rp [q] L.an L.ns none (L.gl ++ L.ex) :=
-    ⟨st, rows, {
-      stage_ref := hst, sections_ref := hrows, staged_le := hstg, stage_max := hmax st hst,
-      answers_len := hA, authorities_len := hN, additional_len := by simp [hG, hE], opt_eq := by simp [hopt],
-      sections_fit := by have e : (if rp.opt then 1 else 0) = optN rp := rfl; rw [e]; exact hcnt,
-      question_mean := hq, question_len := hqlen, answers_flat := fA, authorities_flat := fN,
-      opt_row := (fun o h => by cases h), additional_flat := hR }⟩
+  have hG := _hba.glue_len; have hE := _hba.extra_len
+  have hqv := (hqs.staged st _hba.stage_ref).valid
   have hmini : (Dns.Encode.message (DnsResponderTrunc.reply (Dns.decodeHeader (Dns.beBytes 2 Q.id.val ++
       Dns.beBytes 2 (flagsAT Q.flags.val rp.rcode.val rp.aa true))) [q] [] [] none [])).length ≤ 512 := by
     rw [message_length]
@@ -500,38 +511,42 @@ def DoneContent (MI : responder.Memory M Z R B O S X) : Prop :=
     rp1.rcode.val ≤ 6 ∧ ∀ addresses, ContentOk ((respOf config addresses).withData (dataOf MI s)) m
       (fullOf config.udp_payload Q rp1 q L) L (DnsResponderEchoed.isUdp on)
 
+/-- What `follow` leaves of the server `s` and of the question `q` that it was asked: all that `finish` needs beside the records.
+`opt` says whether the query had an OPT record. -/
+structure Followed (MI : responder.Memory M Z R B O S X) (config : responder.Config) (s : responder.Server M Z R B O S X)
+    (q : Dns.Question) (opt : Bool) (self1 : responder.Server M Z R B O S X) (rp1 : responder.write.Reply) : Prop where
+  frame : DnsResponderBare.Frame MI s self1
+  config_eq : self1.config = config
+  truncate : self1.truncate = .AsNeeded
+  opt_eq : rp1.opt = opt
+  question : QStaged MI self1 rp1 q
+  stage_max : ∀ st, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref self1.arenas.stage = ok st → st.length + 65600 ≤ Usize.max
+  rows_pos : ∀ rows, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref self1.arenas.sections = ok rows → 1 ≤ rows.length
+
 open DnsResponderLookup in
-/-- `DoneServes` from what every complete answer meets (`DoneContent`). -/
-theorem doneServes_of_content (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    (hc : DoneContent MI) : DoneServes MI (DnsResponderStore.StoreGood MI) := by
-  intro config s on query out ask o s' out' m q Q asked t len1 s1 self1 rp1 hg hout hout' hql hd hqr hop hq1
-    hver0 hxfr hcls hread hid hfl hkind hclass hn hs ht hlen1 hl1 hat1 hfol hroom hfin
+/-- `follow` from the reply that echoes the question. -/
+theorem followed (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
+    {config : responder.Config} {s self1 : responder.Server M Z R B O S X} {q : Dns.Question} {opt : Bool}
+    {asked : responder.read.Asked} {any : responder.write.AnyAnswer} {ask : responder.Ask} {t : S} {len1 : Usize}
+    {s1 : Slice U8} {rp1 : responder.write.Reply} {r} (hg : DnsResponderStore.StoreGood MI config s) (hv : q.qname.Valid)
+    (hkind : asked.kind.val = q.qtype.val) (hclass : asked.class.val = q.qclass.val)
+    (ht : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref t = ok s1) (hlen1 : len1.val = q.qname.flat.length)
+    (hl1 : ∀ st0, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st0 → s1.length = st0.length)
+    (hat1 : Dns.Wire.At (wireOf (s1.val.take len1.val)) 0 q.qname.flat)
+    (hfol : responder.resolve.Server.follow MI (staged0 s t) (echoReply opt responder.write.NOERROR len1 asked any) ask =
+      ok (r, self1, rp1)) : Followed MI config s q opt self1 rp1 := by
   have hrd := DnsResponderUndecoded.store_ready MI config s hg
   obtain ⟨st0, hst0, hstl, hmax0⟩ := hrd.stage
   obtain ⟨rows, hrows⟩ := hrd.sections
   have hrows1 := hrd.rows_pos
   have hl1' := hl1 st0 hst0
-  have hfr0 := frame_staged MI s st0 s1 t hst0 ht hl1'
   have hL0 : StageLen MI (staged0 s t) st0.length := by
     intro x hx; rw [ht, ok.injEq] at hx; subst hx; exact hl1'
-  have hmax : query.val.length + 65600 ≤ Usize.max := by simpa [Slice.length] using hql
-  have hv : q.qname.Valid := by
-    obtain ⟨Q', evs, _hdr⟩ := DnsResponderBare.decoded_reads query hmax m hd hqr
-    have hread' := _hdr.ok_eq; have hk := _hdr.kept; have hev := _hdr.events
-    obtain ⟨_, _hfa⟩ := DnsResponderEcho.first_asked query m hd Q' evs hk hev q [] hq1
-    have hv := _hfa.name_valid
-    exact hv
   have hfl1 : q.qname.flat.length ≤ 255 := by rw [Dns.Wire.length_flat]; exact hv.2
   obtain ⟨hmv, -, -⟩ := follow_moves MI hlaw len1.val st0.length (staged0 s t)
-    (echoReply Q.opt.isSome responder.write.NOERROR len1 asked (DnsResponderEchoed.anyOf on))
+    (echoReply opt responder.write.NOERROR len1 asked any)
     ask (by simp [echoReply, DnsBuild.reply]) hL0
     (rowsShort_staged MI s _ (storeGood_rowsShort MI hlaw hg)) (by simp only [echoReply, DnsBuild.reply]; omega) hfol
-  obtain ⟨hg0, hb0, hn0⟩ :=
-    lookup_start MI hg hv ht hlen1 hl1 hat1 Q.opt.isSome asked (DnsResponderEchoed.anyOf on)
-  obtain ⟨g1, d1, L, _hr8⟩ := follow_from_zones MI hlaw hg0 _ ask hb0 hn0 hfol; obtain ⟨hb1, hf1⟩ := _hr8
-  obtain ⟨hrc6, hcont⟩ := hc config s on query ask m q Q asked t len1 s1 self1 rp1 L hg hd hqr hop hq1 hver0 hxfr hcls
-    hread hid hfl hkind hclass hn hs ht hlen1 hl1 hat1 hfol hb1 hf1
-  -- the reply after the lookup
   have hcfg : self1.config = config := by
     obtain ⟨t', t2, hkeep7⟩ := hmv.keeps; have he := hkeep7.eq; rw [he]; exact hg.sizes.sameConfig
   have hqs : QStaged MI self1 rp1 q := by
@@ -558,14 +573,38 @@ theorem doneServes_of_content (MI : responder.Memory M Z R B O S X) (hlaw : DnsR
     rw [hl']; exact hrows1 rows hrows
   have htr1 : self1.truncate = .AsNeeded := by
     obtain ⟨t', t2, hkeep7⟩ := hmv.keeps; have he := hkeep7.eq; rw [he]; exact hg.sizes.truncate_as_needed
+  exact {
+    frame := DnsResponderBare.Frame.trans (frame_staged MI s st0 s1 t hst0 ht hl1') hmv.keeps.frame, config_eq := hcfg
+    truncate := htr1, opt_eq := hmv.opt, question := hqs, stage_max := hmax1, rows_pos := hrows1' }
+
+open DnsResponderLookup in
+/-- `DoneServes` from what every complete answer meets (`DoneContent`). -/
+theorem doneServes_of_content (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
+    (hc : DoneContent MI) : DoneServes MI (DnsResponderStore.StoreGood MI) := by
+  intro config s on query out ask o s' out' m q Q asked t len1 s1 self1 rp1 hg hout hout' hql hd hqr hop hq1
+    hver0 hxfr hcls hread hid hfl hkind hclass hn hs ht hlen1 hl1 hat1 hfol hroom hfin
+  have hmax : query.val.length + 65600 ≤ Usize.max := by simpa [Slice.length] using hql
+  have hv : q.qname.Valid := by
+    obtain ⟨Q', evs, _hdr⟩ := DnsResponderBare.decoded_reads query hmax m hd hqr
+    have hread' := _hdr.ok_eq; have hk := _hdr.kept; have hev := _hdr.events
+    obtain ⟨_, _hfa⟩ := DnsResponderEcho.first_asked query m hd Q' evs hk hev q [] hq1
+    have hv := _hfa.name_valid
+    exact hv
+  obtain ⟨hg0, hb0, hn0⟩ :=
+    lookup_start MI hg hv ht hlen1 hl1 hat1 Q.opt.isSome asked (DnsResponderEchoed.anyOf on)
+  obtain ⟨g1, d1, L, _hr8⟩ := follow_from_zones MI hlaw hg0 _ ask hb0 hn0 hfol; obtain ⟨hb1, hf1⟩ := _hr8
+  obtain ⟨hrc6, hcont⟩ := hc config s on query ask m q Q asked t len1 s1 self1 rp1 L hg hd hqr hop hq1 hver0 hxfr hcls
+    hread hid hfl hkind hclass hn hs ht hlen1 hl1 hat1 hfol hb1 hf1
+  have after := followed MI hlaw hg hv hkind hclass ht hlen1 hl1 hat1 hfol
+  have hcfg := after.config_eq
   have hcf0 := hcont (Slice.from ([] : List Address) (by simp))
   rw [← hcfg] at hcf0
-  obtain ⟨room, hlim, len, _hr4⟩ := finish_of_built MI hlaw self1 htr1 Q rp1 on q L hb1
-    hqs hroom hmax1 hrows1' (by omega) hcf0.fits hcf0.send hcf0.rules out hout hout'
+  obtain ⟨room, hlim, len, _hr4⟩ := finish_of_built MI hlaw self1 after.truncate Q rp1 on q L hb1
+    after.question hroom after.stage_max after.rows_pos (by omega) hcf0.fits hcf0.send hcf0.rules out hout hout'
   obtain ⟨self', out'', hfin', _hr5⟩ := _hr4; obtain ⟨hfr, hol, hsent⟩ := _hr5
   rw [hfin', ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at hfin
   obtain ⟨rfl, rfl, rfl⟩ := hfin
-  refine ⟨DnsResponderFinish.Frame.trans (DnsResponderFinish.Frame.trans hfr0 hmv.keeps.frame) hfr, hol,
+  refine ⟨DnsResponderBare.Frame.trans after.frame hfr, hol,
     fun addresses conn => ?_⟩
   have hcf : ContentOk ((respOf config addresses).withData (dataOf MI s)) m
       (fullOf self1.config.udp_payload Q rp1 q L) L (DnsResponderEchoed.isUdp on) := by rw [hcfg]; exact hcont addresses
@@ -577,10 +616,9 @@ theorem doneServes_of_content (MI : responder.Memory M Z R B O S X) (hlaw : DnsR
     (fun h => (hn h).2)
     (fun o h => by obtain ⟨_, op, hQo, _hr3⟩ := hs o h; obtain ⟨hpl, -⟩ := _hr3; exact ⟨op, hQo, hpl⟩)
   rw [hlim, ok.injEq] at hl; subst hl
-  have hopt1 : rp1.opt = Q.opt.isSome := by rw [hmv.opt]; rfl
   have hresp := responseTo_full query m hd hqr Q hid hfl q hq1 hver0 (fun h => (hn h).2)
     (fun o h => by obtain ⟨_, op, hQo, _hr2⟩ := hs o h; obtain ⟨-, -, hdo⟩ := _hr2; exact ⟨op, hQo, hdo⟩)
-    self1.config.udp_payload rp1 hopt1 hrc6 L hcf.rules hcf.send
+    self1.config.udp_payload rp1 after.opt_eq hrc6 L hcf.rules hcf.send
   obtain ⟨fb, r, htr, had⟩ := truncation_of_sent _ room.val len out'' m self1.config.udp_payload Q rp1 q L hresp hcf hsent
   rw [hlv] at htr
   have hlen : len.val ≤ out''.length := by
@@ -609,18 +647,16 @@ theorem doneServes_of_content (MI : responder.Memory M Z R B O S X) (hlaw : DnsR
 
 /-! ## The responder's runs -/
 
-/-- The DNS responder's whole runs meet the RFCs (`MeetsRfc`: every query
-of every run `ServedOk`, the TCP streams handled), given that every complete
-answer of the zone lookup meets `ContentOk` (`DoneContent`). -/
-theorem responder_meets_rfc_of_content (MI : responder.Memory M Z R B O S X)
-    (hc : DoneContent MI) : MeetsRfc MI := fun hlaw =>
-  meets_rfc_of_answer (DnsResponderUndecoded.contracts_of_lookup MI
+/-- The contracts of the responder's calls, given that every complete answer of the zone lookup meets `ContentOk` (`DoneContent`). -/
+def contracts_of_content (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI) (hc : DoneContent MI) :
+    AnswerContracts MI :=
+  DnsResponderUndecoded.contracts_of_lookup MI
     (DnsResponderLookup.lookupServes_of_done MI _ hlaw (DnsResponderUndecoded.store_ready MI)
       (fun config s s' good frame => by
         obtain ⟨stage, sections, scratch, F⟩ := frame
         rw [F.eq]; exact good.frame MI stage sections scratch F.stage F.sections)
       (fun config s hg => DnsResponderLookup.storeGood_rowsShort MI hlaw hg)
-      (missing_named MI hlaw) (doneServes_of_content MI hlaw hc))) hlaw
+      (missing_named MI hlaw) (doneServes_of_content MI hlaw hc))
 
 end DnsResponderLookupDone
 

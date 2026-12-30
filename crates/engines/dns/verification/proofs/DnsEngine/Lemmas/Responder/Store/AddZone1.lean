@@ -269,7 +269,7 @@ theorem zone_rows_spec (hlaw : DnsResponderArena.MemoryLawful MI)
     (on : Dns.Name) (hv : on.Valid) (hx : wireOf origin.val = on.flat)
     (h : responder.store.Server.zone_rows MI s z origin cls soa_ttl soa = ok (res, s1)) :
     (∀ e, res = .Err e → Kept MI s { s1 with octets_len := s.octets_len }) ∧
-    (res = .Ok () → ∃ rdata dat, ZoneRowsOut MI s s1 z origin cls soa_ttl rdata dat) := by
+    (res = .Ok () → ∃ rdata dat, rdata.val = soaOctets soa ∧ ZoneRowsOut MI s s1 z origin cls soa_ttl rdata dat) := by
   obtain ⟨w, s0, wrote⟩ := DnsEffect.Responder.Store.zone_rows_wrote MI h
   have hk := wrote_kept MI hlaw hg (write_soa_fills soa) wrote
   cases w with
@@ -279,14 +279,14 @@ theorem zone_rows_spec (hlaw : DnsResponderArena.MemoryLawful MI)
     refine ⟨fun _ _ => ?_, fun he => by cases he⟩
     rw [← hk.octets_len]; exact hk
   | Ok len =>
-    obtain ⟨rdata, front⟩ := wrote_front MI hlaw (write_soa_fills soa) wrote
+    obtain ⟨rdata, isSoa, front⟩ := wrote_front MI hlaw (write_soa_fills soa) wrote
     obtain ⟨failed, written⟩ := zone_rows_staged MI hlaw (good_of_kept MI hg hk) z origin cls soa_ttl
       rdata res (by rw [hk.zones]; exact hz) (by rw [hk.records, hk.records_len]; exact hr) on hv hx
       ((DnsEffect.Responder.Store.zone_rows_effect MI wrote front ..).mp h)
     rw [hk.octets_len] at failed
     exact ⟨fun e he => hk.trans MI (failed e he), fun he =>
       have ⟨dat, out⟩ := written he
-      ⟨rdata, dat, out.from_kept MI hk⟩⟩
+      ⟨rdata, dat, isSoa, out.from_kept MI hk⟩⟩
 
 
 /-- The rules but the apex NS RRs of a zone holding its SOA RR only. -/

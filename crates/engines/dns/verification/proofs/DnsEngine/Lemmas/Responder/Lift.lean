@@ -4,6 +4,7 @@ import DnsEngine.Effect.Responder.Names.Copy
 import DnsEngine.Effect.Responder.Store.Append
 import DnsEngine.Effect.Responder.Stream.Serve
 import DnsEngine.Lemmas.Responder.Udp
+import DnsEngine.Lemmas.Responder.Writes.Framed
 import Library
 import DnsFraming
 
@@ -196,13 +197,6 @@ theorem udp_of_answer {MI : responder.Memory M Z R B O S X}
   | tcp _ _ _ | zone _ | added _ => exact absurd hc (by simp [Called])
 
 /-! ## TCP -/
-
-/-- `setSlice!` of a list as long as the rest is the front and that list. -/
-theorem setSlice_full {α : Type} (s s' : List α) (i : Nat) (hi : i ≤ s.length)
-    (hl : s'.length = s.length - i) : s.setSlice! i s' = s.take i ++ s' := by
-  simp only [List.setSlice!]
-  rw [Nat.min_eq_left (le_of_eq hl), List.take_of_length_le (le_refl _),
-    List.drop_eq_nil_of_le (by omega), List.append_nil]
 
 /-- The whole frames `Dns.deframe` reads off the front of a stream that
 `Dns.readFrame` splits. -/
@@ -455,56 +449,18 @@ theorem serves_ok {MI : responder.Memory M Z R B O S X}
     try simp only at hslv
     simp only [Slice.index_SliceIndexRangeToUsizeSliceInst] at sliced
     rw [hsl, ok.injEq] at sliced
-    obtain ⟨⟨s1m, backm⟩, hmut, hmutv⟩ := Library.ok_of_spec
-      (core.slice.index.SliceIndexRangeFromUsizeSlice.index_mut.step_spec (α := U8)
-        { start := st.written } st.out hi1)
-    try simp only at hmutv
-    simp only [Slice.index_mut_SliceIndexRangeFromUsizeSliceInst] at view
-    rw [hmut, ok.injEq, Prod.mk.injEq] at view
-    have h1 := view.1.symm
-    have h2 := view.2.symm
-    subst h1 h2
-    obtain ⟨wr, s2', hw, _hr3⟩ := DnsFraming.write_tcpFrame reply s1o
-    rw [← sliced] at _hr3
-    obtain ⟨hwok, hwsz, hwcut⟩ := _hr3
-    rw [wrote, ok.injEq, Prod.mk.injEq] at hw
-    obtain ⟨rfl, rfl⟩ := hw
-    have hsml : sl.length < 2 ^ 16 ∧ sl.length + 2 ≤ s1o.length := by
-      by_cases hbig : 2 ^ 16 ≤ sl.length
-      · cases (hwsz hbig).1
-      · by_cases hcut : s1o.length < sl.length + 2
-        · cases (hwcut (Nat.lt_of_not_le hbig) hcut).1
-        · exact ⟨Nat.lt_of_not_le hbig, Nat.le_of_not_lt hcut⟩
-    obtain ⟨n', hn', hnv, _hr2⟩ := hwok hsml.1 hsml.2; obtain ⟨hntake, hndrop⟩ := _hr2
-    cases hn'
-    have hfl : (Dns.tcpFrame (wireOf sl.val)).length = sl.val.length + 2 := by
-      simp [Dns.tcpFrame, wireOf]; omega
-    have hntake' : wireOf (s2.val.take n.val) = Dns.tcpFrame (wireOf sl.val) := hntake
-    have hnv' : n.val = sl.val.length + 2 := by rw [← hfl]; exact hnv
-    have hsll : sl.length = sl.val.length := rfl
-    have hs1oll : s1o.length = s1o.val.length := rfl
-    have hs2l : s2.length = s1o.length := by
-      have e1 := congrArg List.length hndrop
-      have e2 := congrArg List.length hntake'
-      simp only [List.length_drop, wireOf_length, List.length_take, hfl] at e1 e2
-      simp only [Slice.length]
-      have := hsml.2
-      omega
-    have hs1ol : s1o.length = st.out.length - st.written.val := by
-      rw [hmutv.2.1]
-    have hout1 : (back s2).val = st.out.val.take st.written.val ++ s2.val := by
-      rw [hmutv.2.2]
-      exact setSlice_full _ _ _ hi1 (by simp only [Slice.length] at hs2l hs1ol ⊢; omega)
-    have houtl : st.out.length = st.out.val.length := rfl
+    have framed_ := frame_written hi1 view wrote
+    rw [← sliced] at framed_
+    obtain ⟨hnv', hroom, hs2l, hntake', hout1⟩ := framed_
     have hnl : n.val = sl.length + 2 := hnv'
     have hi14 : st.written.val ≤ written1.val := by rw [advanced]; omega
     have hol1 : (back s2).length = st.out.length := by
-      simp only [Slice.length] at hs2l hs1ol ⊢
+      simp only [Slice.length] at hs2l hi1 ⊢
       rw [hout1, List.length_append, List.length_take]
       omega
     have hrec := ih hg1 (by dsimp only; omega) (by dsimp only; omega)
       (by dsimp only; rw [hol1]; exact ho') (by dsimp only; omega)
-      (by dsimp only; rw [hol1]; simp only [Slice.length] at hs1ol hsml ⊢; omega)
+      (by dsimp only; rw [hol1]; omega)
       (by dsimp only; omega)
     generalize fin.tuple stop = r at hrec ⊢
     obtain ⟨ss, hss⟩ := hrec.served
@@ -602,33 +558,7 @@ theorem serves_ok {MI : responder.Memory M Z R B O S X}
         { «end» := len } buffer1 hlen)
     simp only [Slice.index_SliceIndexRangeToUsizeSliceInst] at sliced
     rw [hsl, ok.injEq] at sliced
-    obtain ⟨⟨s1m, backm⟩, hmut, hmutv⟩ := Library.ok_of_spec
-      (core.slice.index.SliceIndexRangeFromUsizeSlice.index_mut.step_spec (α := U8)
-        { start := st.written } st.out hi1)
-    try simp only at hmutv
-    simp only [Slice.index_mut_SliceIndexRangeFromUsizeSliceInst] at view
-    rw [hmut, ok.injEq, Prod.mk.injEq] at view
-    have h1 := view.1.symm
-    have h2 := view.2.symm
-    subst h1 h2
-    obtain ⟨wr, s2', hw, _hr3⟩ := DnsFraming.write_tcpFrame reply s1o
-    rw [← sliced] at _hr3
-    obtain ⟨hwok, hwsz, hwcut⟩ := _hr3
-    rw [wrote, ok.injEq, Prod.mk.injEq] at hw
-    obtain ⟨rfl, rfl⟩ := hw
-    have hs2 : s2 = s1o := by
-      by_cases hbig : 2 ^ 16 ≤ sl.length
-      · exact (hwsz hbig).2
-      · by_cases hcut : s1o.length < sl.length + 2
-        · exact (hwcut (Nat.lt_of_not_le hbig) hcut).2
-        · obtain ⟨n, hn, -⟩ := hwok (Nat.lt_of_not_le hbig) (Nat.le_of_not_lt hcut)
-          cases hn
-    have hback : back s2 = st.out := by
-      rw [hs2]
-      apply Slice.ext
-      rw [hmutv.2.2, hmutv.1]
-      rw [setSlice_full _ _ _ hi1 (by simp [])]
-      exact List.take_append_drop _ _
+    have hback := (frame_refused hi1 view wrote).1
     show LoopOk MI A.Good config addresses conn conns st.server stream st.out st.buffer
       st.consumed.val st.written.val (st.consumed, st.written, .OutFull needed, server1, back s2, buffer1)
     rw [hback]

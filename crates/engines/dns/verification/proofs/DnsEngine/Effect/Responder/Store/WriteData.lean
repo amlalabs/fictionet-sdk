@@ -108,8 +108,39 @@ theorem write_soa_fills (soa : records.Soa) : Fills (responder.data.write_soa so
       put_try run four fun _ _ five run => put_try run five fun _ _ six run => put_written six run
   simpa [soaOctets] using all
 
+/-- `write` writes `octets` when there is room. -/
+def Takes (write : Slice U8 → Result (core.result.Result Usize responder.Refusal × Slice U8)) (octets : List U8) : Prop :=
+  ∀ out : Slice U8, octets.length ≤ out.length → ∃ n out', write out = ok (.Ok n, out')
+
+theorem write_a_takes (address : core.net.ip_addr.Ipv4Addr) :
+    Takes (responder.data.write_data (.A address)) (dataOctets (.A address)) := fun out room => by
+  unfold responder.data.write_data
+  simp only [core.net.ip_addr.Ipv4Addr.impl.octets, lift, bind_ok]
+  exact (put_takes (.start out) (by simpa [dataOctets] using room)).imp fun _ => Exists.imp fun _ => And.left
+
+theorem write_ns_takes (nm : names.Name) : Takes (responder.data.write_data (.Ns nm)) (dataOctets (.Ns nm)) := fun out room => by
+  unfold responder.data.write_data
+  simp only [name_bytes_eq, bind_ok]
+  exact (put_takes (.start out) (by simpa [dataOctets] using room)).imp fun _ => Exists.imp fun _ => And.left
+
+theorem write_soa_takes (soa : records.Soa) : Takes (responder.data.write_soa soa) (soaOctets soa) := fun out room => by
+  simp [soaOctets, Slice.length] at room
+  obtain ⟨_, _, run1, one⟩ := put_takes (x := nameBytes soa.primary) (.start out) (by simp [Slice.length]; omega)
+  obtain ⟨_, _, run2, two⟩ := put_takes (x := nameBytes soa.mailbox) one (by simp [Slice.length]; omega)
+  obtain ⟨_, _, run3, three⟩ := put_takes (x := (core.num.U32.to_be_bytes soa.serial).to_slice) two (by simp [Slice.length]; omega)
+  obtain ⟨_, _, run4, four⟩ := put_takes (x := (core.num.U32.to_be_bytes soa.refresh_s).to_slice) three (by simp [Slice.length]; omega)
+  obtain ⟨_, _, run5, five⟩ := put_takes (x := (core.num.U32.to_be_bytes soa.retry_s).to_slice) four (by simp [Slice.length]; omega)
+  obtain ⟨_, _, run6, six⟩ := put_takes (x := (core.num.U32.to_be_bytes soa.expire_s).to_slice) five (by simp [Slice.length]; omega)
+  obtain ⟨n, out', run7, _⟩ := put_takes (x := (core.num.U32.to_be_bytes soa.minimum_s).to_slice) six (by simp [Slice.length]; omega)
+  refine ⟨n, out', ?_⟩
+  unfold responder.data.write_soa
+  simp only [name_bytes_eq, lift, bind_ok, uncurry_apply_pair, branch_ok, run1, run2, run3, run4, run5, run6, run7]
+
 theorem data_kind_ok (d : records.Data) : ∃ kind, d.kind = ok kind := by
   cases d <;> exact ⟨_, rfl⟩
+
+theorem a_kind (address : core.net.ip_addr.Ipv4Addr) : (records.Data.A address).kind = ok responder.store.A := by
+  unfold records.Data.kind records.RecordType.A responder.store.A; rfl
 
 theorem ns_kind (nm : names.Name) : (records.Data.Ns nm).kind = ok responder.store.NS := by
   unfold records.Data.kind records.RecordType.NS responder.store.NS; rfl

@@ -490,23 +490,7 @@ theorem reached_visited (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespond
       m q [] [] q.qname true (staged0 s t)
       (echoReply Q.opt.isSome responder.write.NOERROR len1 asked (DnsResponderEchoed.anyOf on)) 0#usize
       (echoReply Q.opt.isSome responder.write.NOERROR len1 asked (DnsResponderEchoed.anyOf on)).qname_len :=
-    {
-      ainv := I0,
-      zones := rfl,
-      rcode := hrc0,
-      named := hn0,
-      qtype := hqt,
-      qclass := hqc,
-      fst := (fun _ => ⟨rfl, DnsResponderStore.eqv_refl _⟩),
-      later := (fun h => (by cases h)),
-      settled := (fun v hv => (by cases hv)),
-      prov := (fun x hx => (by cases hx)),
-      owners := (fun x hx => (by cases hx)),
-      targets := (fun _ _ x hx => (by cases hx)),
-      reach := (fun _ _ => Dns.AnswerName.question q.qname (DnsResponderStore.eqv_refl _)),
-      nocut := (fun v hv => (by cases hv)),
-      later_qtype := (fun h => by cases h),
-      chain := DnsResponderLookupChain.followedChain_nil q }
+    .start I0 hrc0 hn0 hqt hqc
   obtain ⟨W, ⟨L', hB', hout, -⟩, hWv⟩ := walk_visits MI hlaw hq1 ask hfw [] [] q.qname hW
   have e := built_unique hb hB'
   subst e

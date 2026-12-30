@@ -185,21 +185,21 @@ theorem echo_route (MI : responder.Memory M Z R B O S X) (self : responder.Serve
 
 /-! ## The echoing reply's message -/
 
-/-- A reply with the question, no RR and OPT with no option is within the field
+/-- A reply with one question or none, no RR and OPT with no option is within the field
 limits, meets the sender rules (given its RCODE is a response's, or BADVERS with
 OPT) and the RRSet rules. -/
-theorem echo_rules (H : Dns.Header) (q : Dns.Question) (hv : q.qname.Valid) (oo : Option Dns.Opt)
+theorem echo_rules (H : Dns.Header) (qs : List Dns.Question) (one : qs.length ≤ 1) (valid : ∀ q ∈ qs, q.qname.Valid) (oo : Option Dns.Opt)
     (hoo : ∀ o, oo = some o → o.options = [] ∧ o.z.val = 0) (hz : H.z.val < 4) (hqr : H.qr = true)
-    (hrc : (DnsResponderTrunc.reply H [q] [] [] oo []).rcode ≤ Dns.Rcode.yxDomain ∨
-      ((DnsResponderTrunc.reply H [q] [] [] oo []).rcode = Dns.Rcode.badVers ∧ oo.isSome = true)) :
-    Dns.Wire.MessageFits (DnsResponderTrunc.reply H [q] [] [] oo []) ∧
-    Dns.SenderRules (DnsResponderTrunc.reply H [q] [] [] oo []) ∧
-    Dns.ResponseRRSetRules (DnsResponderTrunc.reply H [q] [] [] oo []) := by
-  have hrecs : (DnsResponderTrunc.reply H [q] [] [] oo []).records = [] := by
+    (hrc : (DnsResponderTrunc.reply H qs [] [] oo []).rcode ≤ Dns.Rcode.yxDomain ∨
+      ((DnsResponderTrunc.reply H qs [] [] oo []).rcode = Dns.Rcode.badVers ∧ oo.isSome = true)) :
+    Dns.Wire.MessageFits (DnsResponderTrunc.reply H qs [] [] oo []) ∧
+    Dns.SenderRules (DnsResponderTrunc.reply H qs [] [] oo []) ∧
+    Dns.ResponseRRSetRules (DnsResponderTrunc.reply H qs [] [] oo []) := by
+  have hrecs : (DnsResponderTrunc.reply H qs [] [] oo []).records = [] := by
     rw [DnsResponderTrunc.reply_records]; rfl
-  have hadd : (DnsResponderTrunc.reply H [q] [] [] oo []).additionalRRs = [] := by
+  have hadd : (DnsResponderTrunc.reply H qs [] [] oo []).additionalRRs = [] := by
     rw [DnsResponderTrunc.reply_additionalRRs]
-  have hopt := DnsResponderTrunc.reply_opt H [q] [] [] oo []
+  have hopt := DnsResponderTrunc.reply_opt H qs [] [] oo []
   refine ⟨DnsEncoderFields.messageFits_iff.mpr
       { questions := ?_, answers := ?_, authorities := ?_, additionals := ?_, opt_count := ?_, counts := ?_ },
     DnsResponderSpec.senderRules_iff.mpr
@@ -208,7 +208,7 @@ theorem echo_rules (H : Dns.Header) (q : Dns.Question) (hv : q.qname.Valid) (oo 
         one_question := ?_ },
     DnsResponderSpec.responseRRSetRules_iff.mpr
       { ttls := ?_, no_dup := ?_, answer_sep := ?_, authority_sep := ?_, no_soa := ?_ }⟩
-  · intro x hx; simp [DnsResponderTrunc.reply] at hx; subst hx; exact hv
+  · exact valid
   · intro r hr; simp [DnsResponderTrunc.reply] at hr
   · intro r hr; simp [DnsResponderTrunc.reply] at hr
   · intro a ha
@@ -219,7 +219,7 @@ theorem echo_rules (H : Dns.Header) (q : Dns.Question) (hv : q.qname.Valid) (oo 
       subst ha
       simp [Dns.Wire.AddFits, Dns.Wire.OptFits, (hoo o rfl).1]
   · cases oo <;> simp [DnsResponderTrunc.reply, addsOf, Dns.optCount]
-  · cases oo <;> simp [DnsResponderTrunc.reply, addsOf, Dns.CountsFit]
+  · cases oo <;> simp [DnsResponderTrunc.reply, addsOf, Dns.CountsFit] <;> omega
   · exact hz
   · rcases hrc with h | ⟨h1, h2⟩
     · left; simp only [DnsResponderTrunc.reply, hqr, Dns.Rcode.baseLimit, ↓reduceIte] at h ⊢; exact h
@@ -251,7 +251,7 @@ theorem echo_rules (H : Dns.Header) (q : Dns.Question) (hv : q.qname.Valid) (oo 
         obtain ⟨rfl, rfl⟩ := h
         rfl
       | cons p ps => simp at h
-  · intro _; simp [DnsResponderTrunc.reply]
+  · exact fun _ => one
   · intro a ha; rw [hrecs] at ha; cases ha
   · rw [hrecs]; exact List.Pairwise.nil
   · intro a ha; simp [DnsResponderTrunc.reply] at ha
@@ -390,7 +390,7 @@ theorem echo_finish (MI : responder.Memory M Z R B O S X) (self : responder.Serv
       · have hyx : Dns.Rcode.yxDomain = 6 := rfl
         omega
       · rw [hq] at h; cases h
-  obtain ⟨hfits, hsend, hrules⟩ := echo_rules (hdrOf Q rcode) q hv
+  obtain ⟨hfits, hsend, hrules⟩ := echo_rules (hdrOf Q rcode) [q] (by simp) (by simpa using hv)
     (if Q.opt.isSome then some (optOf self.config.udp_payload rcode.val (doOf Q) false) else none)
     (fun o ho => by
       cases hq : Q.opt.isSome
@@ -435,7 +435,7 @@ theorem echo_finish (MI : responder.Memory M Z R B O S X) (self : responder.Serv
     obtain ⟨l, hl, hlv⟩ :=
       DnsResponderError.limit_ge on Q self.config.udp_payload self.config.udp_reply_bytes
     rw [hroom, ok.injEq] at hl; subst hl; exact ⟨room, hlv⟩
-  refine ⟨len, self'', out', ⟨hfin, DnsResponderFinish.Frame.trans ⟨back cur', self.arenas.sections, self.scratch, { eq := rfl, stage := fun x hx => by rw [hst0, ok.injEq] at hx; subst hx; exact ⟨cur', hst', hcl⟩, sections := fun x hx => ⟨x, hx, rfl⟩ }⟩ hfr, hol, ?_⟩⟩
+  refine ⟨len, self'', out', ⟨hfin, DnsResponderBare.Frame.trans ⟨back cur', self.arenas.sections, self.scratch, { eq := rfl, stage := fun x hx => by rw [hst0, ok.injEq] at hx; subst hx; exact ⟨cur', hst', hcl⟩, sections := fun x hx => ⟨x, hx, rfl⟩ }⟩ hfr, hol, ?_⟩⟩
   have hlenE' := hlenE
   rw [hoptfor] at hsent
   have hE : DnsResponderTrunc.reply (Dns.decodeHeader (Dns.beBytes 2 Q.id.val ++

@@ -51,6 +51,22 @@ theorem put_written {L : Nat} {octets : List U8} {at_ : Usize} {out out' x : Sli
       rw [written, DnsEffect.Responder.Names.copied]
       exact (List.take_left' (by simp; omega)).trans (by simp [held])
 
+/-- `put` writes what there is room for. -/
+theorem put_takes {L : Nat} {octets : List U8} {at_ : Usize} {out x : Slice U8} (before : Written L octets (.Ok at_) out)
+    (room : octets.length + x.length ≤ L) :
+    ∃ n out', responder.data.put out at_ x = ok (.Ok n, out') ∧ Written L (octets ++ x.val) (.Ok n) out' := by
+  obtain ⟨at_eq, -, -⟩ := before.front at_ rfl
+  have long := before.length_eq
+  obtain ⟨n, sum, -⟩ := Library.usize_add_ok at_ (Slice.len x) (by scalar_tac)
+  have fits : at_.val + (Slice.len x).val ≤ out.length := by simp only [Slice.len_val]; omega
+  let out' : Slice U8 := Slice.from (DnsEffect.Responder.Names.copied x.val out.val (0#usize).val at_.val (Slice.len x).val) (by
+    rw [DnsEffect.Responder.Names.copied_length _ _ _ _ _ (by simp) (by simpa [Slice.length] using fits)]; exact out.property)
+  have copy := (DnsEffect.Responder.Names.copy_effect x 0#usize (Slice.len x) out at_ true out').mpr (.copied (by simp) fits (Slice.from_val _ _))
+  have run : responder.data.put out at_ x = ok (.Ok n, out') := by
+    unfold responder.data.put
+    simp only [copy, bind_ok, uncurry_apply_pair, sum, ↓reduceIte]
+  exact ⟨n, out', run, put_written before run⟩
+
 /-- One `put(out, at, x)?` of a writer: what comes after it is reached only
 once `x` is written. -/
 theorem put_try {L : Nat} {octets all : List U8} {at_ : Usize} {out out' x : Slice U8}

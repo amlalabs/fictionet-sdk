@@ -392,6 +392,27 @@ structure WalkInv (config : responder.Config) (held : List Dns.RR) (Zs : List (D
   later_qtype : first = false → qn.qtype.val ≠ Dns.RRType.cname ∧ qn.qtype.val ≠ Dns.RRType.any
   chain : FollowedChain qn V A m
 
+variable {MI} in
+/-- The walk starts at the question's name, with no answer yet. -/
+theorem WalkInv.start {config : responder.Config} {held : List Dns.RR} {q : Dns.Message} {qn : Dns.Question}
+    {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} {at_ len : Usize}
+    (ainv : DnsResponderLookupNegative.AInv MI config held .Answer [] s rp) (rcode : rp.rcode = responder.write.NOERROR)
+    (named : DnsResponderLookupNegative.NameIs MI s rp at_ len qn.qname) (qtype : rp.qtype.val = qn.qtype.val)
+    (qclass : rp.qclass.val = qn.qclass.val) :
+    WalkInv MI config held (dataOf MI s).zones q qn [] [] qn.qname true s rp at_ len := {
+  ainv, rcode, named, qtype, qclass
+  zones := rfl
+  fst := fun _ => ⟨rfl, eqv_refl _⟩
+  later := nofun
+  settled := nofun
+  prov := nofun
+  owners := nofun
+  targets := nofun
+  reach := fun _ _ => .question qn.qname (eqv_refl _)
+  nocut := nofun
+  later_qtype := nofun
+  chain := followedChain_nil qn }
+
 /-- What the walk from the names `V` gives once the answer completes, the
 names `W` visited from there on. -/
 def WalkOut (Zs : List (Dns.Zone × Fin (2 ^ 16) × List Dns.RR)) (q : Dns.Message) (qn : Dns.Question)

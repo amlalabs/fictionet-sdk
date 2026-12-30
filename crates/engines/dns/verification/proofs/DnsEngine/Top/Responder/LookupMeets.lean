@@ -16,6 +16,7 @@ it `MeetsRfc` for the responder.
   within-section facts and `done_answerSep`.
 * `responder_meets_rfc`: `MeetsRfc` for the responder, with `DoneGroups.auth`
   from `DnsResponderLookupAuthWalk.done_auth` and `glue` from it.
+* `contracts`: what each call does, which `responder_meets_rfc` rests on.
 * `owned_responder_meets_rfc`: the same for tables from an allocator. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
@@ -154,9 +155,13 @@ theorem doneGroups (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
   glue := fun hc => done_glue_of_auth MI hlaw hc (DnsResponderLookupAuthWalk.done_auth MI hlaw hc)
   loop := done_loopSignalled MI hlaw
 
+/-- The contracts of the responder's calls. -/
+def contracts (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI) : AnswerContracts MI :=
+  DnsResponderLookupDone.contracts_of_content MI hlaw (doneContent_of_groups MI (doneGroups MI hlaw))
+
 /-- The DNS responder meets the RFCs (`MeetsRfc`). -/
 theorem responder_meets_rfc (MI : responder.Memory M Z R B O S X) : MeetsRfc MI := fun hlaw =>
-  responder_meets_rfc_of_groups MI (doneGroups MI hlaw) hlaw
+  meets_rfc_of_answer (contracts MI hlaw) hlaw
 
 /-- So does the responder with tables from an allocator, as `build` makes it:
 these tables are lawful arenas. -/

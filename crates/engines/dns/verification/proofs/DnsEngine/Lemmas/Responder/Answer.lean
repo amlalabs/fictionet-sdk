@@ -62,6 +62,19 @@ theorem head_of_read (query : Slice U8) (Q : responder.read.Query) (hlen : 12 �
   refine { octet := names_octet_two query, kept := ?_, read := hread }
   simp [DnsEffect.Responder.Resolve.shortB, h2, hs, Nat.not_le.mpr hbyte]
 
+/-- Octets that pass the header test of `Server::answer` are a header's, with QR clear. -/
+theorem query_of_head {query : Slice U8} {flags : U8} {Q : responder.read.Query}
+    (head : DnsEffect.Responder.Resolve.Answer.Head query flags Q) :
+    12 ≤ (wireOf query.val).length ∧ Dns.octet (wireOf query.val) 2 < 128 := by
+  have isOctet := head.octet
+  rw [names_octet_two, ok.injEq] at isOctet
+  have kept := head.kept
+  simp only [DnsEffect.Responder.Resolve.shortB, Bool.or_eq_false_iff, decide_eq_false_iff_not] at kept
+  have long : 12 ≤ query.val.length := by have := kept.1; scalar_tac
+  have two : 2 < query.val.length := by omega
+  rw [← isOctet, dite_eq_left two] at kept
+  exact ⟨by simpa [wireOf] using long, by rw [octet_two, dite_eq_left two]; have := kept.2; scalar_tac⟩
+
 /-- The OPT a `Version` names is the query's own, so setting it keeps the query. -/
 theorem with_opt_of_version {Q : responder.read.Query} {o : Option responder.read.Opt} {vok : Bool}
     (ver : DnsEffect.Responder.Resolve.Version Q o vok) : { Q with opt := o } = Q := by

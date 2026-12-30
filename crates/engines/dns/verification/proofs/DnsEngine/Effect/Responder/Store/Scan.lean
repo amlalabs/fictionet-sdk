@@ -233,6 +233,16 @@ inductive Fold {σ α : Type} (n : Nat) (step : Usize → σ → σ → Prop) (o
       (succ : i1.val = i.val + 1) (rest : Fold n step out i1 acc' r) : Fold n step out i acc r
   | done {i : Usize} {acc : σ} (ge : n ≤ i.val) : Fold n step out i acc (out acc)
 
+/-- A walk whose every step keeps `acc` ends with it. -/
+theorem Fold.of_all {σ α : Type} {n : Nat} {step : Usize → σ → σ → Prop} {out : σ → α} {acc : σ} (hn : n ≤ Usize.max)
+    (hall : ∀ j : Usize, j.val < n → step j acc acc) : ∀ k (i : Usize), n - i.val ≤ k → Fold n step out i acc (out acc)
+  | 0, _, left => .done (by omega)
+  | k + 1, i, left => by
+    by_cases lt : i.val < n
+    · obtain ⟨next, -, succ⟩ := usize_succ i (by omega)
+      exact .next lt (hall i lt) succ (Fold.of_all hn hall k next (by omega))
+    · exact .done (by omega)
+
 /-- One index a fold goes past: `move` takes the accumulator from `acc` to
 `acc'` at `i`, the next index is `i1`, and the rest of the fold (`after`)
 runs from `i1`. -/

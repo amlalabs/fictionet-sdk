@@ -701,6 +701,12 @@ theorem AInv.ofRows {MI : responder.Memory M Z R B O S X} {config : responder.Co
     AInv MI config held ph A s rp :=
   { good := g, data := d, rows := ⟨L, r⟩ }
 
+/-- A reply with no record yet. -/
+theorem AInv.start {MI : responder.Memory M Z R B O S X} {config : responder.Config} {s : responder.Server M Z R B O S X}
+    {rp : responder.write.Reply} (good : DnsResponderStore.StoreGood MI config s) (empty : Built MI s rp Secs.empty) :
+    AInv MI config (dataOf MI s).held .Answer [] s rp :=
+  .ofRows good rfl { built := empty, allFrom := by simp [AllFrom, Secs.all, Secs.empty], isOpen := ⟨rfl, rfl, rfl⟩, an := rfl }
+
 theorem AInv.mono {MI : responder.Memory M Z R B O S X} {config : responder.Config} {held : List Dns.RR}
     {p q : responder.resolve.Part} {A : List Dns.RR} {s : responder.Server M Z R B O S X}
     {rp : responder.write.Reply} (h : AInv MI config held p A s rp) (hpq : rank p ≤ rank q) :

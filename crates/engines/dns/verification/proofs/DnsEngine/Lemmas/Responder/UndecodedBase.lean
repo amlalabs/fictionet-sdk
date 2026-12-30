@@ -429,7 +429,7 @@ theorem echo_finish_b (MI : responder.Memory M Z R B O S X) (self : responder.Se
       · have hyx : Dns.Rcode.yxDomain = 6 := rfl
         omega
       · rw [hq] at h; cases h
-  obtain ⟨hfits, hsend, hrules⟩ := echo_rules (hdrOf Q rcode) q hv
+  obtain ⟨hfits, hsend, hrules⟩ := echo_rules (hdrOf Q rcode) [q] (by simp) (by simpa using hv)
     (if b then some (optOf self.config.udp_payload rcode.val (doOf Q) false) else none)
     (fun o ho => by
       cases hq : b
@@ -473,7 +473,7 @@ theorem echo_finish_b (MI : responder.Memory M Z R B O S X) (self : responder.Se
     obtain ⟨l, hl, hlv⟩ :=
       DnsResponderError.limit_ge on Q self.config.udp_payload self.config.udp_reply_bytes
     rw [hroom, ok.injEq] at hl; subst hl; exact ⟨room, hlv⟩
-  refine ⟨len, self'', out', ⟨hfin, DnsResponderFinish.Frame.trans ⟨back cur', self.arenas.sections, self.scratch, { eq := rfl, stage := fun x hx => by rw [hst0, ok.injEq] at hx; subst hx; exact ⟨cur', hst', hcl⟩, sections := fun x hx => ⟨x, hx, rfl⟩ }⟩ hfr, hol, ?_⟩⟩
+  refine ⟨len, self'', out', ⟨hfin, DnsResponderBare.Frame.trans ⟨back cur', self.arenas.sections, self.scratch, { eq := rfl, stage := fun x hx => by rw [hst0, ok.injEq] at hx; subst hx; exact ⟨cur', hst', hcl⟩, sections := fun x hx => ⟨x, hx, rfl⟩ }⟩ hfr, hol, ?_⟩⟩
   have hlenE' := hlenE
   rw [hoptfor] at hsent
   have hE : DnsResponderTrunc.reply (Dns.decodeHeader (Dns.beBytes 2 Q.id.val ++

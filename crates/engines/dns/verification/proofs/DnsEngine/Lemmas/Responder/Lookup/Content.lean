@@ -10,8 +10,7 @@ import DnsEngine.Lemmas.Responder.MessageFields
 RFC 1035 3.2.3, RFC 6891 6.1.1) and "no SOA in the additional section" (RFC
 2181 7.1) are proved here from `AllFrom`; every other group is a field.
 
-* `doneContent_of_groups`: `DoneGroups MI → DoneContent MI`.
-* `responder_meets_rfc_of_groups`: `DoneGroups MI → MeetsRfc MI`. -/
+* `doneContent_of_groups`: `DoneGroups MI → DoneContent MI`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun DnsResponderLift DnsResponderLookupFrame DnsResponderFinish DnsResponderLookupBuilt DnsResponderLookupDone
@@ -158,12 +157,6 @@ theorem doneContent_of_groups (MI : responder.Memory M Z R B O S X) (G : DoneGro
     loop := G.loop hc }⟩
   · exact DnsResponderLookupSend.senderRules_built MI hg query h12 Q hid hfl config.udp_payload rp1 hrc q L hf
   · exact DnsResponderLookupSend.noSoaAdditional_built config.udp_payload Q rp1 q L hf
-
-/-- The DNS responder's whole runs meet the RFCs (`MeetsRfc`) given the
-groups of `ContentOk` (`DoneGroups`). -/
-theorem responder_meets_rfc_of_groups (MI : responder.Memory M Z R B O S X) (G : DoneGroups MI) :
-    MeetsRfc MI :=
-  responder_meets_rfc_of_content MI (doneContent_of_groups MI G)
 
 end DnsResponderLookupContent
 

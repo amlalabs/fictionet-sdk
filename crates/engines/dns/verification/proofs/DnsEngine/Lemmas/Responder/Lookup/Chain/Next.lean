@@ -586,23 +586,7 @@ theorem exact_group (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAr
         (zd.1.Contains n ∧ ¬ (Dns.Run.ParentDsAt (dataOf MI s).zones q zd ∧ Dns.Name.Equiv n zd.1.origin)) →
         DnamePart zd.1 zd.2.1 zd.2.2 full qn n ∧ ExistsPart zd.1 zd.2.1 zd.2.2 full qn n) := by
   have hW : WalkInv MI config held (dataOf MI s).zones q qn [] [] qn.qname true s rp 0#usize rp.qname_len :=
-    {
-      ainv := hI,
-      zones := rfl,
-      rcode := hrc,
-      named := hm,
-      qtype := hqt,
-      qclass := hqc,
-      fst := (fun _ => ⟨rfl, eqv_refl _⟩),
-      later := (fun h => (by cases h)),
-      settled := (fun v hv => (by cases hv)),
-      prov := (fun x hx => (by cases hx)),
-      owners := (fun x hx => (by cases hx)),
-      targets := (fun _ _ x hx => (by cases hx)),
-      reach := (fun _ _ => Dns.AnswerName.question qn.qname (eqv_refl _)),
-      nocut := (fun v hv => (by cases hv)),
-      later_qtype := (fun h => by cases h),
-      chain := followedChain_nil qn }
+    .start hI hrc hm hqt hqc
   obtain ⟨W, L', hB', hout, -⟩ := walk MI hlaw hq ask hf [] [] qn.qname hW
   have e := DnsResponderLookupNegative.built_unique hB hB'
   subst e
@@ -647,23 +631,7 @@ theorem exact_visits (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
     (hfaa : full.header.aa = rp'.aa) :
     ∃ W : List Dns.Name, ∀ n, Dns.AnswerName qn full.answer qn.qclass n → ∃ v ∈ W, Dns.Name.Equiv v n := by
   have hW : WalkInv MI config held (dataOf MI s).zones q qn [] [] qn.qname true s rp 0#usize rp.qname_len :=
-    {
-      ainv := hI,
-      zones := rfl,
-      rcode := hrc,
-      named := hm,
-      qtype := hqt,
-      qclass := hqc,
-      fst := (fun _ => ⟨rfl, eqv_refl _⟩),
-      later := (fun h => (by cases h)),
-      settled := (fun v hv => (by cases hv)),
-      prov := (fun x hx => (by cases hx)),
-      owners := (fun x hx => (by cases hx)),
-      targets := (fun _ _ x hx => (by cases hx)),
-      reach := (fun _ _ => Dns.AnswerName.question qn.qname (eqv_refl _)),
-      nocut := (fun v hv => (by cases hv)),
-      later_qtype := (fun h => by cases h),
-      chain := followedChain_nil qn }
+    .start hI hrc hm hqt hqc
   obtain ⟨W, L', hB', hout, -⟩ := walk MI hlaw hq ask hf [] [] qn.qname hW
   have e := DnsResponderLookupNegative.built_unique hB hB'
   subst e
@@ -691,23 +659,7 @@ theorem ds_group (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena
     (hfr : full.rcode = rp'.rcode.val) (hfaa : full.header.aa = rp'.aa) :
     ∀ zd ∈ (dataOf MI s).zones, Dns.Run.DsAtCutRules zd.1 zd.2.1 zd.2.2 q full := by
   have hW : WalkInv MI config held (dataOf MI s).zones q qn [] [] qn.qname true s rp 0#usize rp.qname_len :=
-    {
-      ainv := hI,
-      zones := rfl,
-      rcode := hrc,
-      named := hm,
-      qtype := hqt,
-      qclass := hqc,
-      fst := (fun _ => ⟨rfl, eqv_refl _⟩),
-      later := (fun h => (by cases h)),
-      settled := (fun v hv => (by cases hv)),
-      prov := (fun x hx => (by cases hx)),
-      owners := (fun x hx => (by cases hx)),
-      targets := (fun _ _ x hx => (by cases hx)),
-      reach := (fun _ _ => Dns.AnswerName.question qn.qname (eqv_refl _)),
-      nocut := (fun v hv => (by cases hv)),
-      later_qtype := (fun h => by cases h),
-      chain := followedChain_nil qn }
+    .start hI hrc hm hqt hqc
   obtain ⟨W, L', hB', hout, hds⟩ := walk MI hlaw hq ask hf [] [] qn.qname hW
   have e := DnsResponderLookupNegative.built_unique hB hB'
   subst e
@@ -742,23 +694,7 @@ theorem loop_group (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
     qn.qtype.val ≠ Dns.RRType.cname → qn.qtype.val ≠ Dns.RRType.any → Dns.CnameLoopIn qn L.an →
       rp'.rcode ≠ responder.write.NOERROR := by
   have hW : WalkInv MI config held (dataOf MI s).zones q qn [] [] qn.qname true s rp 0#usize rp.qname_len :=
-    {
-      ainv := hI,
-      zones := rfl,
-      rcode := hrc,
-      named := hm,
-      qtype := hqt,
-      qclass := hqc,
-      fst := (fun _ => ⟨rfl, eqv_refl _⟩),
-      later := (fun h => (by cases h)),
-      settled := (fun v hv => (by cases hv)),
-      prov := (fun x hx => (by cases hx)),
-      owners := (fun x hx => (by cases hx)),
-      targets := (fun _ _ x hx => (by cases hx)),
-      reach := (fun _ _ => Dns.AnswerName.question qn.qname (eqv_refl _)),
-      nocut := (fun v hv => (by cases hv)),
-      later_qtype := (fun h => by cases h),
-      chain := followedChain_nil qn }
+    .start hI hrc hm hqt hqc
   obtain ⟨W, L', hB', -, -, hlp⟩ := walk MI hlaw hq ask hf [] [] qn.qname hW
   have e := DnsResponderLookupNegative.built_unique hB hB'
   subst e

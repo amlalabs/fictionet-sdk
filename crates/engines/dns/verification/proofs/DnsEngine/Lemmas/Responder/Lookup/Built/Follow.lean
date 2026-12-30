@@ -385,7 +385,7 @@ theorem dname_answer_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespon
   obtain ⟨g4, d4⟩ := keeps_good MI hm4.keeps g3
   have hfx : FromZones held x := by
     obtain ⟨-, hcl, htt⟩ := DnsResponderStore.rrOf_fields hrow.rr
-    refine Or.inr (Or.inr ⟨y, hyh, hy39, ⟨?_, ?_, ?_, ⟨m', rfl, hm'v⟩⟩⟩)
+    refine Or.inr (Or.inr ⟨y, hyh, hy39, ⟨?_, ?_, ?_, ⟨m', t, rfl, hm'v, hyt, _, List.map_append.symm⟩⟩⟩)
     · show (fin16 responder.store.CNAME).val = 5
       rw [DnsResponderStore.fin16_val, DnsResponderStore.CNAME_val]
     · show fin16 _ = y.rclass; rw [hcl]

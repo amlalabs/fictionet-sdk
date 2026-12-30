@@ -114,6 +114,8 @@ theorem Grows.trans {s s1 s2 : responder.Server M Z R B O S X} (h1 : Grows MI s 
   zones_len := h2.zones_len.trans h1.zones_len
   octets := frame_trans h1.octets h2.octets h1.mark
   mark := h1.mark.trans h2.mark
+  sections := h2.sections.trans h1.sections
+  blocked_len := h2.blocked_len.trans h1.blocked_len
 
 theorem Kept.trans {s s1 s2 : responder.Server M Z R B O S X} (h1 : Kept MI s s1)
     (h2 : Kept MI s1 s2) : Kept MI s s2 where
@@ -155,16 +157,16 @@ theorem wrote_kept (hlaw : DnsResponderArena.MemoryLawful MI) {config : responde
 theorem wrote_front (hlaw : DnsResponderArena.MemoryLawful MI) {s s1 : responder.Server M Z R B O S X}
     {write : Slice U8 → Result (core.result.Result Usize responder.Refusal × Slice U8)}
     {octets : List U8} (fills : Fills write octets) {len : Usize}
-    (wrote : Wrote MI write s (.Ok len) s1) : ∃ x, Front MI s1 len x := by
+    (wrote : Wrote MI write s (.Ok len) s1) : ∃ x : Slice U8, x.val = octets ∧ Front MI s1 len x := by
   cases wrote with
   | @mk st st1 back open_ run =>
     obtain ⟨-, view'⟩ := mut_ok hlaw.stage open_
     have held := fills run
-    obtain ⟨-, room, -⟩ := held.front len rfl
+    obtain ⟨-, room, front⟩ := held.front len rfl
     have small : (st1.val.take len.val).length ≤ Usize.max := by
       have := st1.property
       simp only [List.length_take]; omega
-    exact ⟨Slice.from _ small, .mk (view' st1 held.length_eq) (by rw [held.length_eq]; exact room)
+    exact ⟨Slice.from _ small, (Slice.from_val _ _).trans front, .mk (view' st1 held.length_eq) (by rw [held.length_eq]; exact room)
       (Slice.from_val _ _)⟩
 
 end DnsResponderStore

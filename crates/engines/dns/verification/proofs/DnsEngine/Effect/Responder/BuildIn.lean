@@ -1,3 +1,4 @@
+import DnsEngine.Effect.DnsMessage.ScratchNew
 import DnsEngine.Effect.Lib.Bind
 import DnsEngine.Effect.Responder.Layout
 import Library
@@ -105,6 +106,44 @@ theorem built (mem : responder.Memory M Z R B O S X) (b : responder.builder.Buil
       (congrArg UScalar.val (same 3 (by simp) (by simp)))
       (congrArg UScalar.val (same 4 (by simp) (by simp)))
       (congrArg UScalar.val (same 5 (by simp) (by simp))) fields
+
+private theorem loop_takes (b : responder.builder.Builder A) (arenas : responder.Arenas M Z R B O S X)
+    (tables : Array (responder.builder.Table × Usize × Usize) 6#usize) (same : ∀ t ∈ tables.val, t.2.1 = t.2.2) (n : Nat) :
+    ∀ at_ : Usize, 6 - at_.val = n → ∃ s, responder.builder.Builder.build_in_loop M b arenas.zones arenas.records arenas.blocked arenas.octets
+      arenas.stage arenas.sections tables at_ = ok (.Ok s) := by
+  induction n with
+  | zero =>
+    intro at_ left
+    unfold responder.builder.Builder.build_in_loop
+    simp [lift, Array.to_slice, show ¬ at_.val < 6 by omega, DnsEffect.DnsMessage.scratch_new_eq]
+  | succ n ih =>
+    intro at_ left
+    obtain ⟨⟨table, length, needed⟩, read, eq⟩ := Library.ok_of_spec (Array.index_usize_spec tables at_ (by scalar_tac))
+    obtain rfl : length = needed := same _ (eq ▸ List.getElem_mem _)
+    obtain ⟨next, moved, next_eq⟩ := Library.usize_add_ok at_ 1#usize (by scalar_tac)
+    obtain ⟨s, rest⟩ := ih next (by scalar_tac)
+    refine ⟨s, ?_⟩
+    unfold responder.builder.Builder.build_in_loop
+    simp [lift, Array.to_slice, show at_.val < 6 by omega, read, moved, rest]
+
+/-- `build_in` makes a server for limits that fit and tables of the lengths that `layout` gives. -/
+theorem build_in_takes (mem : responder.Memory M Z R B O S X) (b : responder.builder.Builder A) (arenas : responder.Arenas M Z R B O S X)
+    {need : responder.Layout} (laid : responder.builder.Builder.layout b = ok (.Ok need)) {zones : Slice responder.ZoneRow}
+    {records : Slice responder.RecordRow} {blocked : Slice responder.BlockedRow} {octets stage : Slice U8}
+    {sections : Slice fictionet_proto_dns.dns_message.Record}
+    (viewZones : mem.coreconvertAsRefSelf_ZonesSliceZoneRowInst.as_ref arenas.zones = ok zones)
+    (viewRecords : mem.coreconvertAsRefSelf_RecordsSliceRecordRowInst.as_ref arenas.records = ok records)
+    (viewBlocked : mem.coreconvertAsRefSelf_BlockedSliceBlockedRowInst.as_ref arenas.blocked = ok blocked)
+    (viewOctets : mem.coreconvertAsRefSelf_OctetsSliceU8Inst.as_ref arenas.octets = ok octets)
+    (viewStage : mem.coreconvertAsRefSelf_StageSliceU8Inst.as_ref arenas.stage = ok stage)
+    (viewSections : mem.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref arenas.sections = ok sections)
+    (lengths : (zones.len, records.len, blocked.len, octets.len, stage.len, sections.len) =
+      (need.zones, need.records, need.blocked, need.octets, need.stage, need.sections)) :
+    ∃ s, responder.builder.Builder.build_in mem b arenas = ok (.Ok s) := by
+  simp only [Prod.mk.injEq] at lengths
+  unfold responder.builder.Builder.build_in
+  simp only [laid, viewZones, viewRecords, viewBlocked, viewOctets, viewStage, viewSections, bind_ok]
+  exact loop_takes b arenas _ (by simp [Array.make, lengths]) 6 0#usize rfl
 
 end
 

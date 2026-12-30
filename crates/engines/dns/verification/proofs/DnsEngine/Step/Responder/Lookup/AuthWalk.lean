@@ -769,23 +769,7 @@ theorem done_auth (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
   have hW : WalkInv MI config (dataOf MI (staged0 s t)).held (dataOf MI (staged0 s t)).zones m q [] [] q.qname true
       (staged0 s t) (echoReply Q.opt.isSome responder.write.NOERROR len1 asked (DnsResponderEchoed.anyOf on)) 0#usize
       (echoReply Q.opt.isSome responder.write.NOERROR len1 asked (DnsResponderEchoed.anyOf on)).qname_len :=
-    {
-      ainv := I0,
-      zones := rfl,
-      rcode := hrc0,
-      named := hn0,
-      qtype := hkind,
-      qclass := hclass,
-      fst := (fun _ => ⟨rfl, eqv_refl _⟩),
-      later := (fun h => (by cases h)),
-      settled := (fun v hv => (by cases hv)),
-      prov := (fun x hx => (by cases hx)),
-      owners := (fun x hx => (by cases hx)),
-      targets := (fun _ _ x hx => (by cases hx)),
-      reach := (fun _ _ => Dns.AnswerName.question q.qname (eqv_refl _)),
-      nocut := (fun v hv => (by cases hv)),
-      later_qtype := (fun h => by cases h),
-      chain := DnsResponderLookupChain.followedChain_nil q }
+    .start I0 hrc0 hn0 hkind hclass
   obtain ⟨_haw⟩ :=
     auth_walk MI hlaw hq1 ask hF [] [] q.qname hW (fun x hx => by cases hx) (fun _ => rfl) L hb hne
   let V' := _haw.visited; let A' := _haw.answers; let m' := _haw.cur_name; let first' := _haw.first
