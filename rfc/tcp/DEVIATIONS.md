@@ -407,6 +407,26 @@ Kinds:
   epoch carries over.
 - **Goes away:** no.
 
+## Text the layer below puts off begins transmission when it is first given
+
+- **Does:** new text after an idle time longer than the RTO lowers cwnd to the
+  initial window when it is first given to the layer below
+  (`restart_after_idle`). If that layer answers `Sending::Later`, cwnd is not
+  lowered again when the same text is given again, even when it goes
+  more than an RTO after the last text on the wire.
+- **RFC 5681 4.1:** "a TCP SHOULD set cwnd to no more than RW before beginning
+  transmission if the TCP has not sent data in an interval exceeding the
+  retransmission timeout."
+- **Kind:** Departs (from a SHOULD). `IdleRestartOk`, a part of
+  `EndpointRecommended`, reads the rule at the moment text goes on the wire;
+  `EndpointRecommended` is not proved.
+- **Why:** a device that is full for longer than the RTO says nothing about
+  the path. Linux checks when the program writes
+  (`tcp_slow_start_after_idle_check`), not when a full queue takes the text.
+  Shown by `a_poll_of_a_full_device_does_not_lower_the_congestion_window`
+  (`crates/net/tests/suite/tcp_full_polls.rs`).
+- **Goes away:** no.
+
 ## ECN hold: a FIN waits too
 
 - **Does:** after an ECN-Echo with a congestion window of one, new data and
