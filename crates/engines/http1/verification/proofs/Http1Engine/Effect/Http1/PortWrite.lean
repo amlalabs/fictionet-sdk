@@ -4,9 +4,8 @@ import Http1BridgeEncoderField
 
 open Aeneas Aeneas.Std Result fictionet_engine_http1 fictionet_proto_http1
 open Http1EngineLengthBody (bind_eq_ok ok_eq_ok uadd_ok)
-open Http1EnginePortRoom (fields_room_length FieldWidth)
-open Http1EngineRuns (request_line_filled status_line_filled last_chunk_filled head_length
-  finish_trailers_length)
+open Http1EnginePortRoom (fields_room_length)
+open Http1EngineRuns (request_line_filled head_length)
 
 set_option autoImplicit false
 
@@ -137,18 +136,6 @@ theorem write_fields_counted {H K : Type} {LINES : Usize}
   change after.filled.val = before.filled.val + lengths.sum at writtenWidth
   omega
 
-/-- The optional connection field contributes nineteen encoded octets. -/
-theorem close_line_length {K : Type} {LINES : Usize} (inst : http1.send.Knowledge K)
-    {before after : http1.encoder.Encoder K LINES} {out written : Slice U8}
-    (read : http1.encoder.Encoder.field inst before out
-      (Array.to_slice (Array.make 10#usize [67#u8, 111#u8, 110#u8, 110#u8, 101#u8,
-        99#u8, 116#u8, 105#u8, 111#u8, 110#u8]))
-      (Array.to_slice (Array.make 5#usize [99#u8, 108#u8, 111#u8, 115#u8, 101#u8])) =
-      ok (.Ok (), after, written)) :
-    after.filled.val = before.filled.val + 19 :=
-  field_length inst read
-
-section
 variable {H K : Type} {LINES : Usize}
   (api : fields.Head H) (inst : http1.send.Knowledge K) (head : H)
   {before started filled after : http1.encoder.Encoder K LINES}
@@ -167,36 +154,5 @@ theorem request_length {method target : Slice U8}
   have middle := write_fields_counted api inst head counted fields
   have last := head_length inst finish
   omega
-
-/-- A response uses the status-line width, the counted section and the
-additional field width, which is zero or is given by close_line_length. -/
-theorem response_length {reason readyBytes : Slice U8} {status : U16}
-    {ready : http1.encoder.Encoder K LINES} {extra : Nat}
-    (counted : rules.fields_room api head lines = ok (some used))
-    (start : http1.encoder.Encoder.status_line inst before out version status reason =
-      ok (.Ok (), started, startBytes))
-    (fields : rules.write_fields api inst started startBytes head = ok (true, filled, fieldBytes))
-    (close : ready.filled.val = filled.filled.val + extra)
-    (finish : http1.encoder.Encoder.head inst ready readyBytes context kind = ok (.Ok length, after, written)) :
-    length.val = 15 + reason.length + used.val + extra := by
-  have first := status_line_filled inst start
-  have middle := write_fields_counted api inst head counted fields
-  have last := head_length inst finish
-  omega
-
-/-- The final trailers use the zero chunk and the counted field section. -/
-theorem trailer_length
-    (counted : rules.fields_room api head lines = ok (some used))
-    (start : http1.encoder.Encoder.last_chunk inst before out = ok (.Ok (), started, startBytes))
-    (fields : rules.write_fields api inst started startBytes head = ok (true, filled, fieldBytes))
-    (state : filled.state = .Trailers)
-    (finish : http1.encoder.Encoder.finish inst filled fieldBytes = ok (.Ok length, after, written)) :
-    length.val = 3 + used.val := by
-  have first := last_chunk_filled inst start
-  have middle := write_fields_counted api inst head counted fields
-  have last := finish_trailers_length inst state finish
-  omega
-
-end
 
 end Http1EnginePortWrite
