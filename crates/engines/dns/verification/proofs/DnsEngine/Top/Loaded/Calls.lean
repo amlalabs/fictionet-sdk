@@ -17,8 +17,8 @@ namespace DnsLoaded
 
 /-- The calls of a DNS server, on servers of the type `S`. A call returns what it answers, the server after it, and the buffers it wrote. -/
 structure Calls (S : Type) where
-  /-- `s` was just made, and a reply of it has room for `most` records. -/
-  New (most : Nat) (s : S) : Prop
+  /-- `s` was just made. A reply of it has room for `most` records and, over UDP, for `udp` octets. -/
+  New (most udp : Nat) (s : S) : Prop
   addZone : S → responder.store.Zone → Result (core.result.Result responder.ZoneId responder.Refusal × S)
   addRecord : S → responder.ZoneId → records.Record → Result (core.result.Result Unit responder.Refusal × S)
   block : S → names.Name → Result (core.result.Result Unit responder.Refusal × S)
@@ -26,10 +26,12 @@ structure Calls (S : Type) where
   answerTruncated : S → Slice U8 → Slice U8 → responder.Ask → Result (responder.Outcome × S × Slice U8)
   serve : S → Slice U8 → Slice U8 → Slice U8 → responder.Ask → Result (responder.stream.Served × S × Slice U8 × Slice U8)
 
-/-- The server that runs, on tables of any kind. A new one comes from the builder. -/
+/-- The server that runs, on tables of any kind. A new one comes from the builder. Two settings of it bound a reply over UDP, `udp_payload_bytes`
+and `udp_reply_bytes`. Each is 1,232 octets unless the program gives another number, and the smaller one counts. -/
 def engine {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X) : Calls (responder.Server M Z R B O S X) where
-  New most s := ∃ (A : Type) (builder : responder.builder.Builder A) (arenas : responder.Arenas M Z R B O S X),
-    responder.builder.Builder.build_in MI builder arenas = ok (.Ok s) ∧ builder.limits.reply_records.val = most
+  New most udp s := ∃ (A : Type) (builder : responder.builder.Builder A) (arenas : responder.Arenas M Z R B O S X),
+    responder.builder.Builder.build_in MI builder arenas = ok (.Ok s) ∧ builder.limits.reply_records.val = most ∧
+      min builder.config.udp_payload.val builder.config.udp_reply_bytes.val = udp
   addZone := responder.store.Server.add_zone MI
   addRecord := responder.store.Server.add_record MI
   block := responder.store.Server.block MI
@@ -47,7 +49,8 @@ def RustSlice (octets : Slice U8) : Prop := (octets.length : Int) ≤ Isize.max
 it was given. Queries may have come at any time, into buffers of any length. -/
 inductive Loaded {S : Type} (server : Calls S) (most : Nat) (zone : responder.store.Zone) (handle : responder.ZoneId) :
     List records.Record → S → Prop
-  | zone {new s : S} (made : server.New most new) (origin : NameOk zone.origin) (added : server.addZone new zone = ok (.Ok handle, s)) :
+  | zone {udp : Nat} {new s : S} (made : server.New most udp new) (origin : NameOk zone.origin)
+      (added : server.addZone new zone = ok (.Ok handle, s)) :
       Loaded server most zone handle [] s
   | record {record : records.Record} {records : List records.Record} {s s' : S} (before : Loaded server most zone handle records s)
       (owner : NameOk record.owner) (added : server.addRecord s handle record = ok (.Ok (), s')) :

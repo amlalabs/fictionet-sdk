@@ -25,7 +25,7 @@ namespace DnsLoaded
 
 /-- A program made a server, and any calls that returned, in any order, left it as `s`. Every name it gave is one that a `Name` can hold. -/
 inductive Reached {S : Type} (server : Calls S) : S → Prop
-  | made {most : Nat} {s : S} (made : server.New most s) : Reached server s
+  | made {most udp : Nat} {s : S} (made : server.New most udp s) : Reached server s
   | zone {s s' : S} {zone : responder.store.Zone} {result : core.result.Result responder.ZoneId responder.Refusal} (before : Reached server s)
       (origin : NameOk zone.origin) (call : server.addZone s zone = ok (result, s')) : Reached server s'
   | record {s s' : S} {handle : responder.ZoneId} {record : records.Record} {result : core.result.Result Unit responder.Refusal}
