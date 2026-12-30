@@ -72,6 +72,13 @@ theorem iface_set_routes_made {s next : ifaceOn! lm im}
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
       exact .inr ⟨rfl, list, v4, n4, v6, n6, routing, true, made, split, routed, by simp [← same], rfl⟩
 
+/-- A list of routes that `GivenRoutes::of` does not take is refused, with the interface as it was. -/
+theorem iface_set_routes_none {s : ifaceOn! lm im} {routes : Slice fictionet_layer_ip.given.GivenRoute}
+    (none : fictionet_layer_ip.given.GivenRoutes.of routes = ok none) :
+    iface.InterfaceOf.set_routes lm.mem im.mem s routes = ok (false, s) := by
+  unfold iface.InterfaceOf.set_routes
+  rw [none, Std.bind_ok]
+
 /-- `draw_port` moves the ports alone. -/
 theorem draw_port_moves_ports {cx next : iface.context.Context} {port : U16}
     (ran : iface.context.Context.draw_port cx = ok (port, next)) : next = { cx with ports := next.ports } := by

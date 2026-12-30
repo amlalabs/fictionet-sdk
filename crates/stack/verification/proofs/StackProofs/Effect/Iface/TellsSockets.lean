@@ -34,6 +34,14 @@ theorem set_ip_addrs_ran {cidrs : Slice fictionet_core.addresses.Cidr} {answer :
     cases Library.ok_inj ran
     exact ⟨_, gives, .inr ⟨rfl, tells⟩⟩
 
+/-- And a list the interface refuses is the whole call. -/
+theorem set_ip_addrs_not_given {cidrs : Slice fictionet_core.addresses.Cidr} {given : ifaceOn! lm im}
+    (gives : iface.InterfaceOf.give_ip_addrs lm.mem im.mem s cidrs = ok (false, given)) :
+    iface.InterfaceOf.set_ip_addrs lm.mem im.mem tcp udp s cidrs ss = ok (false, given, ss) := by
+  unfold iface.InterfaceOf.set_ip_addrs
+  rw [gives, Std.bind_ok]
+  rfl
+
 theorem set_ip_addrs_taken {cidrs : Slice fictionet_core.addresses.Cidr}
     (ran : iface.InterfaceOf.set_ip_addrs lm.mem im.mem tcp udp s cidrs ss = ok (true, next, told)) :
     ∃ given, iface.InterfaceOf.give_ip_addrs lm.mem im.mem s cidrs = ok (true, given) ∧

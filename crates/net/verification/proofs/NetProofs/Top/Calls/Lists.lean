@@ -1,4 +1,5 @@
 import NetProofs.Lemmas.Calls.ShownList
+import StackProofs.Effect.GivenReads
 import StackProofs.Effect.InterfaceLists
 
 /-! # The addresses and the routes a user reads are the stack's -/
@@ -39,23 +40,18 @@ private theorem routes_pushed (list : fictionet_net.iface.types.RouteList) (entr
     simp [lift]
   · simp only [routes_held, next_len, holds]
 
-/-- `Net::routes` is one `routes` of the stack. Read as a slice, as a user
-reads it, the list holds every one of the stack's routes, in order. -/
-theorem routes {list : fictionet_net.iface.types.RouteList} (ran : fictionet_net.net.Net.routes p.tcp p.udp p.link.mem p.ip.mem n = ok list) :
-    ∃ given shown below, Leaves (before := stateOf n dev) (one (.readRoutes given below)) (stateOf n dev) ∧
+/-- `Net::routes` returns on any network. Read as a slice, as a user reads it, its list holds every one of the stack's
+routes, in order. -/
+theorem routes_read (n : NetOf p) :
+    ∃ given list shown, iface.InterfaceOf.routes p.link.mem p.ip.mem n.iface.core = ok given ∧
+      fictionet_net.net.Net.routes p.tcp p.udp p.link.mem p.ip.mem n = ok list ∧
       fictionet_net.iface.types.RouteList.Insts.CoreOpsDerefDerefSliceRoute.deref list = ok shown ∧
       shown.val = given.val.map shownRoute := by
-  simp only [fictionet_net.net.Net.routes, fictionet_net.iface.InterfaceOf.routes] at ran
-  obtain ⟨empty, made, ran⟩ := Counted.bind_ok_inv ran
-  obtain ⟨given, asked, ran⟩ := Counted.bind_ok_inv ran
-  obtain ⟨iter, started, ran⟩ := Counted.bind_ok_inv ran
-  have none_yet : routes_held empty = [] := by
-    simp only [fictionet_net.iface.types.RouteList.new] at made
-    obtain ⟨_, _, made⟩ := Counted.bind_ok_inv made
-    obtain ⟨_, _, made⟩ := Counted.bind_ok_inv made
-    obtain rfl := Library.ok_inj made
-    simp [routes_held]
-  obtain rfl := Library.ok_inj started
+  obtain ⟨given, asked, -⟩ := StackEffect.interface_routes_reads n.iface.core
+  obtain ⟨empty, made, none_yet⟩ : ∃ empty, fictionet_net.iface.types.RouteList.new = ok empty ∧ routes_held empty = [] := by
+    simp [fictionet_net.iface.types.RouteList.new, fictionet_net.core.net.ip_addr.Ipv4Addr.UNSPECIFIED,
+      fictionet_net.core.net.ip_addr.Ipv4Addr.new, fictionet_net.core.net.ip_addr.Ipv4Addr.impl.octets,
+      fictionet_net.iface.types.Route.new_ipv4_gateway, routes_held]
   obtain ⟨full, looped, holds⟩ := push_loop routes_held shownRoute 8 fictionet_net.iface.InterfaceOf.routes_loop
     fictionet_net.iface.types.RouteList.push
     (fun iter rest list stop => by rw [fictionet_net.iface.InterfaceOf.routes_loop, stop]; simp)
@@ -64,10 +60,11 @@ theorem routes {list : fictionet_net.iface.types.RouteList} (ran : fictionet_net
       simp [route_of_eq, run])
     routes_pushed ⟨given, 0⟩ empty (by
       simpa [none_yet] using StackEffect.interface_routes_within asked)
-  obtain rfl := Library.ok_inj (looped.symm.trans ran)
   obtain ⟨shown, read, places⟩ := read_places full.view (core.cmp.impls.OrdUsize.min full.len 8#usize)
     (by simp only [core.cmp.impls.OrdUsize.min]; split <;> scalar_tac)
-  refine ⟨given, shown, asked, rfl, ?_, ?_⟩
+  refine ⟨given, full, shown, asked, ?_, ?_, ?_⟩
+  · simpa [fictionet_net.net.Net.routes, fictionet_net.iface.InterfaceOf.routes, made, asked,
+      SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter] using looped
   · simp only [fictionet_net.iface.types.RouteList.Insts.CoreOpsDerefDerefSliceRoute.deref, lift, Std.bind_ok]
     rw [show Slice.len (Array.to_slice full.view) = 8#usize from by apply UScalar.eq_of_val_eq; simp, read]
     simp only [Std.bind_ok, core.option.Option.unwrap_or]
@@ -75,5 +72,14 @@ theorem routes {list : fictionet_net.iface.types.RouteList} (ran : fictionet_net
     rw [places, ← holds, routes_held, List.take_eq_take_iff]
     simp [core.cmp.impls.OrdUsize.min]
     split <;> scalar_tac
+
+/-- So it is one `routes` of the stack. -/
+theorem routes {list : fictionet_net.iface.types.RouteList} (ran : fictionet_net.net.Net.routes p.tcp p.udp p.link.mem p.ip.mem n = ok list) :
+    ∃ given shown below, Leaves (before := stateOf n dev) (one (.readRoutes given below)) (stateOf n dev) ∧
+      fictionet_net.iface.types.RouteList.Insts.CoreOpsDerefDerefSliceRoute.deref list = ok shown ∧
+      shown.val = given.val.map shownRoute := by
+  obtain ⟨given, _, shown, asked, answered, read, same⟩ := routes_read n
+  obtain rfl := Library.ok_inj (answered.symm.trans ran)
+  exact ⟨given, shown, asked, rfl, read, same⟩
 
 end NetCalls
