@@ -52,14 +52,14 @@ macro "auth_frame " h:ident : tactic =>
       | have kept := frame_auth_result $h
         exact kept)
 
-theorem frame_password {who pass}
-    (h : auth.Ssh.password buf w a s who pass = ok next) : Frame s next := by
+theorem frame_password {pass}
+    (h : auth.Ssh.password buf w a s pass = ok next) : Frame s next := by
   rw [auth.Ssh.password.eq_def] at h
   local_frame h
   all_goals auth_frame h
 
-theorem frame_password_change {who old newPass}
-    (h : auth.Ssh.password_change buf w a s who old newPass = ok next) : Frame s next := by
+theorem frame_password_change {old newPass}
+    (h : auth.Ssh.password_change buf w a s old newPass = ok next) : Frame s next := by
   rw [auth.Ssh.password_change.eq_def] at h
   local_frame h
   all_goals auth_frame h
@@ -71,8 +71,8 @@ theorem frame_key_result {method key good}
   have kept : Frame s mid := by local_frame record
   exact kept.then_keep (frame_auth_result call)
 
-theorem frame_authenticate_method {who user service method}
-    (h : auth.Ssh.authenticate_method buf w a s who user service method = ok next) : Frame s next := by
+theorem frame_authenticate_method {user service method}
+    (h : auth.Ssh.authenticate_method buf w a s user service method = ok next) : Frame s next := by
   rw [auth.Ssh.authenticate_method.eq_def] at h
   local_frame h
 

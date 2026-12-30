@@ -162,6 +162,7 @@ def engine.Ssh.new
                             auth :=
                               {
                                 user := t,
+                                account := t,
                                 service := t,
                                 completed := (alloc.vec.Vec.new types.Method),
                                 keys := (alloc.vec.Vec.new B),

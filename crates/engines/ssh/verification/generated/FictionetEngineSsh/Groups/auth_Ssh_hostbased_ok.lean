@@ -46,7 +46,8 @@ def auth.Ssh.hostbased_ok
       if b2
       then
         let b3 ←
-          worldWorldInst.host_login_allowed self.world user host client_user
+          worldWorldInst.host_login_allowed self.world self.auth.account host
+            client_user
         if b3
         then
           let b4 ← worldWorldInst.host_address_check_possible self.world

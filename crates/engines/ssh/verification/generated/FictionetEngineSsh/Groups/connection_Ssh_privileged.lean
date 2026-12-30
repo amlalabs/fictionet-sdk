@@ -33,10 +33,9 @@ def connection.Ssh.privileged
   := do
   if self.auth.accepted
   then
-    let who ← worldWorldInst.normalize_user self.world self.auth.user
-    let b ← worldAccountsInst.known self.accounts who
+    let b ← worldAccountsInst.known self.accounts self.auth.account
     if b
-    then worldAccountsInst.privileged self.accounts who
+    then worldAccountsInst.privileged self.accounts self.auth.account
     else ok false
   else ok false
 

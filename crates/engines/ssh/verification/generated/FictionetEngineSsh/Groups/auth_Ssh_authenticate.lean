@@ -42,12 +42,11 @@ def auth.Ssh.authenticate
   let b ← worldWorldInst.service_available self1.world request.service
   if b
   then
-    let who ← worldWorldInst.normalize_user self1.world request.user
-    let b1 ← worldAccountsInst.known self1.accounts who
+    let b1 ← worldAccountsInst.known self1.accounts self1.auth.account
     if b1
     then
       auth.Ssh.authenticate_method worldBytesInst worldWorldInst
-        worldAccountsInst self1 who request.user request.service request.method
+        worldAccountsInst self1 request.user request.service request.method
     else
       auth.Ssh.auth_result worldBytesInst worldWorldInst worldAccountsInst
         self1 none false

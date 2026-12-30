@@ -186,7 +186,10 @@ pub struct Exchange<B, N, M> {
 /// RFC 4252 section 5: the authentication of one user and service.
 #[derive(Clone)]
 pub struct Authentication<B> {
+    /// The user name as the client wrote it.
     pub user: B,
+    /// The account it names (`World::normalize_user`).
+    pub account: B,
     pub service: B,
     pub completed: Vec<Method>,
     /// The key blobs of the completed methods. None of them counts again.
@@ -805,6 +808,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             service: None,
             auth: Authentication {
                 user: B::empty(),
+                account: B::empty(),
                 service: B::empty(),
                 completed: Vec::new(),
                 keys: Vec::new(),
@@ -1481,7 +1485,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
                 self.auth.accepted = true;
                 self.auth.continuation = false;
                 let _ = self.notices.push(Notice::Authenticated {
-                    user: self.auth.user.clone(),
+                    user: self.auth.account.clone(),
                     service: self.auth.service.clone(),
                 });
             }

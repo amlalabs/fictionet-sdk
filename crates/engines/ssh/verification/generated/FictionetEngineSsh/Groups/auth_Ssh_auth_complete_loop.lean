@@ -56,7 +56,7 @@ def auth.Ssh.auth_complete
   Result Bool
   := do
   let plans ←
-    worldWorldInst.plans self.world self.auth.user self.auth.service
+    worldWorldInst.plans self.world self.auth.account self.auth.service
   auth.Ssh.auth_complete_loop self.auth.completed plans 0#usize
 
 end fictionet_engine_ssh

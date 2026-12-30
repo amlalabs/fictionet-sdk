@@ -164,7 +164,11 @@ pub trait World<B> {
     /// `[Password, Password]` asks for the same one twice and is no stronger
     /// than `[Password]`.
     fn plans(&self, user: &B, service: &B) -> &[alloc::vec::Vec<Method>];
-    /// `Config.normalizeUser`.
+    /// `Config.normalizeUser`: the name of the account that a client means by
+    /// `user`. Every other question about a user, here and in [`Accounts`],
+    /// is asked with this name, and [`Notice::Authenticated`] gives it.
+    ///
+    /// [`Notice::Authenticated`]: crate::Notice::Authenticated
     fn normalize_user(&self, user: &B) -> B;
     /// `Config.normalizePassword`.
     fn normalize_password(&self, password: &B) -> B;

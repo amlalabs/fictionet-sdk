@@ -62,7 +62,8 @@ def step.Ssh.on_answer_open
             if accepted
             then
               let b1 ←
-                worldWorldInst.authorize_open self.world self.auth.user o2.kind
+                worldWorldInst.authorize_open self.world self.auth.account
+                  o2.kind
               if b1
               then
                 let (ch, self1) ←

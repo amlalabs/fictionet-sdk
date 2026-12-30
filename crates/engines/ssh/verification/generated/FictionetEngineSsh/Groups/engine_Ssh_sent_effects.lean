@@ -69,7 +69,7 @@ def engine.Ssh.sent_effects
     engine.Ssh.sent_newkeys worldBytesInst worldWorldInst worldAccountsInst
       self
   | engine.Sent.UserauthSuccess =>
-    let t ← worldBytesInst.corecloneCloneInst.clone self.auth.user
+    let t ← worldBytesInst.corecloneCloneInst.clone self.auth.account
     let t1 ← worldBytesInst.corecloneCloneInst.clone self.auth.service
     let (_, r) ←
       ring.Ring.push self.notices (types.Notice.Authenticated t t1)

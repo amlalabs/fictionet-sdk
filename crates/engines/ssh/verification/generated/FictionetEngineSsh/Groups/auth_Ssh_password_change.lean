@@ -34,7 +34,7 @@ def auth.Ssh.password_change
   {Clause1_Material : Type _} (worldBytesInst : world.Bytes B) (worldWorldInst
   : world.World W B Clause1_Num Clause1_Material) (worldAccountsInst :
   world.Accounts A B) (self : engine.Ssh B W A Clause1_Num Clause1_Material)
-  (who : B) (old : B) (new : B) :
+  (old : B) (new : B) :
   Result (engine.Ssh B W A Clause1_Num Clause1_Material)
   := do
   let old1 ← worldWorldInst.normalize_password self.world old
@@ -46,14 +46,16 @@ def auth.Ssh.password_change
         worldAccountsInst self true
     if b1
     then
-      let b2 ← worldAccountsInst.password_is self.accounts who old1
+      let b2 ←
+        worldAccountsInst.password_is self.accounts self.auth.account old1
       if b2
       then
         let new1 ← worldWorldInst.normalize_password self.world new
         let b3 ← worldWorldInst.password_acceptable self.world new1
         if b3
         then
-          let t ← worldAccountsInst.set_password self.accounts who new1
+          let t ←
+            worldAccountsInst.set_password self.accounts self.auth.account new1
           auth.Ssh.auth_result worldBytesInst worldWorldInst worldAccountsInst
             { self with accounts := t } (some types.Method.Password) true
         else

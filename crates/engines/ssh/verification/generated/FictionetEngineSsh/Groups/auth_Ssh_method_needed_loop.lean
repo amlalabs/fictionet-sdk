@@ -57,7 +57,7 @@ def auth.Ssh.method_needed
   Result Bool
   := do
   let plans ←
-    worldWorldInst.plans self.world self.auth.user self.auth.service
+    worldWorldInst.plans self.world self.auth.account self.auth.service
   let s := alloc.vec.Vec.deref self.auth.completed
   let done1 ← auth.count s m
   auth.Ssh.method_needed_loop m plans done1 0#usize

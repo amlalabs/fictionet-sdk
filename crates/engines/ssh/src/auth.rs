@@ -79,7 +79,7 @@ impl Methods {
 impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     /// RFC 4252 sections 4, 5.2 (`SshSpec.authComplete`).
     pub(crate) fn auth_complete(&self) -> bool {
-        let plans = self.world.plans(&self.auth.user, &self.auth.service);
+        let plans = self.world.plans(&self.auth.account, &self.auth.service);
         let mut pos = 0;
         while pos < plans.len() {
             if plan_done(&plans[pos], &self.auth.completed) {
@@ -93,7 +93,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     /// RFC 4252 section 5.1 (`SshSpec.methodNeeded`): some plan still
     /// requires another `m`.
     pub(crate) fn method_needed(&self, m: Method) -> bool {
-        let plans = self.world.plans(&self.auth.user, &self.auth.service);
+        let plans = self.world.plans(&self.auth.account, &self.auth.service);
         let done = count(&self.auth.completed, m);
         let mut pos = 0;
         while pos < plans.len() {
@@ -110,7 +110,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     /// occurrence of a method remains when at least `k` + 1 more than were
     /// completed occur.
     pub(crate) fn can_continue(&self) -> Methods {
-        let plans = self.world.plans(&self.auth.user, &self.auth.service);
+        let plans = self.world.plans(&self.auth.account, &self.auth.service);
         let done = [
             count(&self.auth.completed, Method::Publickey),
             count(&self.auth.completed, Method::Password),
@@ -213,12 +213,11 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             self.auth_result(None, false);
             return;
         }
-        let who = self.world.normalize_user(&user);
-        if !self.accounts.known(&who) {
+        if !self.accounts.known(&self.auth.account) {
             self.auth_result(None, false);
             return;
         }
-        self.authenticate_method(&who, user, service, method);
+        self.authenticate_method(user, service, method);
     }
 
     /// RFC 4252 section 5: a request for another user or service starts
@@ -232,12 +231,13 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             self.auth.completed = Vec::new();
             self.auth.keys = Vec::new();
         }
+        self.auth.account = self.world.normalize_user(user);
         self.auth.continuation = false;
     }
 
     /// RFC 4252 sections 5, 7-9: the method of a request for the known
-    /// account of `who`, once the service is available.
-    fn authenticate_method(&mut self, who: &B, user: B, service: B, method: AuthMethod<B>) {
+    /// account, once the service is available.
+    fn authenticate_method(&mut self, user: B, service: B, method: AuthMethod<B>) {
         match method {
             AuthMethod::None => {
                 if self.auth_complete() {
@@ -248,7 +248,9 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             }
             AuthMethod::PublickeyQuery { alg, blob } => {
                 if self.world.auth_algorithm(&alg)
-                    && self.accounts.key_authorized(who, &alg, &blob)
+                    && self
+                        .accounts
+                        .key_authorized(&self.auth.account, &alg, &blob)
                     && !self.key_used(&blob)
                 {
                     self.auth_reply(Msg::UserauthPkOk { alg, blob }, true);
@@ -257,12 +259,12 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
                 }
             }
             AuthMethod::PublickeySigned { alg, key, sig } => {
-                let ok = !self.key_used(&key)
-                    && self.publickey_ok(who, user, service, alg, key.clone(), sig);
+                let ok =
+                    !self.key_used(&key) && self.publickey_ok(user, service, alg, key.clone(), sig);
                 self.key_result(Method::Publickey, key, ok);
             }
-            AuthMethod::Password { password } => self.password(who, password),
-            AuthMethod::PasswordChange { old, new } => self.password_change(who, old, new),
+            AuthMethod::Password { password } => self.password(password),
+            AuthMethod::PasswordChange { old, new } => self.password_change(old, new),
             AuthMethod::Hostbased {
                 alg,
                 key,
@@ -300,11 +302,11 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
 
     /// RFC 4252 section 7: the key is authorized and the signature over the
     /// session's request verifies.
-    fn publickey_ok(&self, who: &B, user: B, service: B, alg: B, key: B, sig: B) -> bool {
+    fn publickey_ok(&self, user: B, service: B, alg: B, key: B, sig: B) -> bool {
         if !self.world.auth_algorithm(&alg) {
             return false;
         }
-        if !self.accounts.key_authorized(who, &alg, &key) {
+        if !self.accounts.key_authorized(&self.auth.account, &alg, &key) {
             return false;
         }
         let signed = [
@@ -342,7 +344,10 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         if !self.world.host_key_belongs(&alg, &key, &host) {
             return false;
         }
-        if !self.world.host_login_allowed(&user, &host, &client_user) {
+        if !self
+            .world
+            .host_login_allowed(&self.auth.account, &host, &client_user)
+        {
             return false;
         }
         if self.world.host_address_check_possible() {
@@ -365,11 +370,13 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     }
 
     /// RFC 4252 section 8: a password request.
-    fn password(&mut self, who: &B, password: B) {
+    fn password(&mut self, password: B) {
         let normalized = self.world.normalize_password(&password);
-        if !self.password_protected(false) || !self.accounts.password_is(who, &normalized) {
+        if !self.password_protected(false)
+            || !self.accounts.password_is(&self.auth.account, &normalized)
+        {
             self.auth_result(Some(Method::Password), false);
-        } else if self.accounts.expired(who) {
+        } else if self.accounts.expired(&self.auth.account) {
             let prompt = self.world.change_prompt();
             self.auth_reply(
                 Msg::UserauthPasswdChangereq {
@@ -384,11 +391,11 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     }
 
     /// RFC 4252 section 8: a password change request.
-    fn password_change(&mut self, who: &B, old: B, new: B) {
+    fn password_change(&mut self, old: B, new: B) {
         let old = self.world.normalize_password(&old);
         if !self.world.password_change_supported()
             || !self.password_protected(true)
-            || !self.accounts.password_is(who, &old)
+            || !self.accounts.password_is(&self.auth.account, &old)
         {
             self.auth_result(Some(Method::Password), false);
             return;
@@ -404,7 +411,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
                 true,
             );
         } else {
-            self.accounts.set_password(who, new);
+            self.accounts.set_password(&self.auth.account, new);
             self.auth_result(Some(Method::Password), true);
         }
     }

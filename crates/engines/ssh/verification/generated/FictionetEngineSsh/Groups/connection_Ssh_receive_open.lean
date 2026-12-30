@@ -63,7 +63,8 @@ def connection.Ssh.receive_open
           worldAccountsInst self kind
       if b2
       then
-        let b3 ← worldWorldInst.authorize_open self.world self.auth.user kind
+        let b3 ←
+          worldWorldInst.authorize_open self.world self.auth.account kind
         if b3
         then
           let b4 ←

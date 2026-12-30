@@ -32,13 +32,14 @@ def auth.Ssh.publickey_ok
   {Clause1_Material : Type _} (worldBytesInst : world.Bytes B) (worldWorldInst
   : world.World W B Clause1_Num Clause1_Material) (worldAccountsInst :
   world.Accounts A B) (self : engine.Ssh B W A Clause1_Num Clause1_Material)
-  (who : B) (user : B) (service : B) (alg : B) (key : B) (sig : B) :
+  (user : B) (service : B) (alg : B) (key : B) (sig : B) :
   Result Bool
   := do
   let b ← worldWorldInst.auth_algorithm self.world alg
   if b
   then
-    let b1 ← worldAccountsInst.key_authorized self.accounts who alg key
+    let b1 ←
+      worldAccountsInst.key_authorized self.accounts self.auth.account alg key
     if b1
     then
       let t ←

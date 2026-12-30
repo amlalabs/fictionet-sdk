@@ -64,7 +64,7 @@ def step.Ssh.on_open_local
         if b1
         then
           let b2 ←
-            worldWorldInst.authorize_open self.world self.auth.user kind
+            worldWorldInst.authorize_open self.world self.auth.account kind
           if b2
           then
             let b3 ←

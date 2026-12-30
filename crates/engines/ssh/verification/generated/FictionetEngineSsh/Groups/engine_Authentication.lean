@@ -24,6 +24,7 @@ namespace fictionet_engine_ssh
     Visibility: public -/
 structure engine.Authentication (B : Type _) where
   user : B
+  account : B
   service : B
   completed : alloc.vec.Vec types.Method
   keys : alloc.vec.Vec B

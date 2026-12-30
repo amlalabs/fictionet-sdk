@@ -34,7 +34,7 @@ def auth.Ssh.password
   {Clause1_Material : Type _} (worldBytesInst : world.Bytes B) (worldWorldInst
   : world.World W B Clause1_Num Clause1_Material) (worldAccountsInst :
   world.Accounts A B) (self : engine.Ssh B W A Clause1_Num Clause1_Material)
-  (who : B) (password : B) :
+  (password : B) :
   Result (engine.Ssh B W A Clause1_Num Clause1_Material)
   := do
   let normalized ← worldWorldInst.normalize_password self.world password
@@ -43,10 +43,11 @@ def auth.Ssh.password
       self false
   if b
   then
-    let b1 ← worldAccountsInst.password_is self.accounts who normalized
+    let b1 ←
+      worldAccountsInst.password_is self.accounts self.auth.account normalized
     if b1
     then
-      let b2 ← worldAccountsInst.expired self.accounts who
+      let b2 ← worldAccountsInst.expired self.accounts self.auth.account
       if b2
       then
         let prompt ← worldWorldInst.change_prompt self.world

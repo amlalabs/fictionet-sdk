@@ -29,7 +29,8 @@ def engine.Authentication.Insts.CoreCloneClone.clone
   Result (engine.Authentication B)
   := do
   let t ← corecloneCloneInst.clone self.user
-  let t1 ← corecloneCloneInst.clone self.service
+  let t1 ← corecloneCloneInst.clone self.account
+  let t2 ← corecloneCloneInst.clone self.service
   let v ←
     alloc.vec.CloneVec.clone types.Method.Insts.CoreCloneClone self.completed
   let v1 ← alloc.vec.CloneVec.clone corecloneCloneInst self.keys
@@ -40,7 +41,8 @@ def engine.Authentication.Insts.CoreCloneClone.clone
   ok
     {
       user := t,
-      service := t1,
+      account := t1,
+      service := t2,
       completed := v,
       keys := v1,
       busy := b,

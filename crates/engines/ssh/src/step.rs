@@ -907,7 +907,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         let Some(peer) = o.peer else {
             return Decision::Refused;
         };
-        if accepted && self.world.authorize_open(&self.auth.user, &o.kind) {
+        if accepted && self.world.authorize_open(&self.auth.account, &o.kind) {
             let window = o.window;
             let max_packet = o.max_packet;
             let ch = self.new_channel(o, peer, window, max_packet);
@@ -978,7 +978,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             return Decision::Refused;
         };
         let allowed = self.request_allowed_at(pos, &q.request);
-        let ok = accepted && allowed && self.world.authorize_request(&self.auth.user, &q.request);
+        let ok =
+            accepted && allowed && self.world.authorize_request(&self.auth.account, &q.request);
         if ok {
             self.apply_request(pos, &q.request);
         }
@@ -1029,7 +1030,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         let Some(id) = self.allocate() else {
             return Decision::Refused;
         };
-        if !self.outgoing_open_allowed(&kind) || !self.world.authorize_open(&self.auth.user, &kind)
+        if !self.outgoing_open_allowed(&kind)
+            || !self.world.authorize_open(&self.auth.account, &kind)
         {
             return Decision::Refused;
         }

@@ -78,7 +78,7 @@ def step.Ssh.on_answer_request
             then
               do
               let ok2 ←
-                worldWorldInst.authorize_request self.world self.auth.user
+                worldWorldInst.authorize_request self.world self.auth.account
                   q.request
               ok (self.auth, ok2)
             else ok (self.auth, false)

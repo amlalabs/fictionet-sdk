@@ -42,45 +42,39 @@ def auth.Ssh.begin_request
     worldBytesInst.coreconvertAsRefSelfSliceU8Inst.as_ref self.auth.service
   let s3 ← worldBytesInst.coreconvertAsRefSelfSliceU8Inst.as_ref service
   let same_service ← names.same s2 s3
-  if same_user
-  then
-    if same_service
-    then ok { self with auth := { self.auth with continuation := false } }
+  let (t, t1, v, v1) ←
+    if same_user
+    then
+      if same_service
+      then
+        ok (self.auth.user, self.auth.service, self.auth.completed,
+          self.auth.keys)
+      else
+        do
+        let t2 ← worldBytesInst.corecloneCloneInst.clone user
+        let t3 ← worldBytesInst.corecloneCloneInst.clone service
+        ok (t2, t3, alloc.vec.Vec.new types.Method, alloc.vec.Vec.new B)
     else
-      let t ← worldBytesInst.corecloneCloneInst.clone user
-      let t1 ← worldBytesInst.corecloneCloneInst.clone service
-      ok
-        {
-          self
-            with
-            auth :=
-              {
-                self.auth
-                  with
-                  user := t,
-                  service := t1,
-                  completed := (alloc.vec.Vec.new types.Method),
-                  keys := (alloc.vec.Vec.new B),
-                  continuation := false
-              }
-        }
-  else
-    let t ← worldBytesInst.corecloneCloneInst.clone user
-    let t1 ← worldBytesInst.corecloneCloneInst.clone service
-    ok
-      {
-        self
-          with
-          auth :=
-            {
-              self.auth
-                with
-                user := t,
-                service := t1,
-                completed := (alloc.vec.Vec.new types.Method),
-                keys := (alloc.vec.Vec.new B),
-                continuation := false
-            }
-      }
+      do
+      let t2 ← worldBytesInst.corecloneCloneInst.clone user
+      let t3 ← worldBytesInst.corecloneCloneInst.clone service
+      ok (t2, t3, alloc.vec.Vec.new types.Method, alloc.vec.Vec.new B)
+  let t2 ← worldWorldInst.normalize_user self.world user
+  ok
+    {
+      self
+        with
+        auth :=
+          {
+            self.auth
+              with
+              user := t,
+              account := t2,
+              service := t1,
+              completed := v,
+              keys := v1,
+              continuation := false
+          }
+    }
 
 end fictionet_engine_ssh

@@ -374,7 +374,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         } else if !self.world.supported_channel(&kind) {
             self.open_failure(peer, UNKNOWN_CHANNEL_TYPE);
         } else if !self.incoming_open_allowed(&kind)
-            || !self.world.authorize_open(&self.auth.user, &kind)
+            || !self.world.authorize_open(&self.auth.account, &kind)
         {
             self.open_failure(peer, ADMINISTRATIVELY_PROHIBITED);
         } else if !self.channel_room() {
@@ -649,8 +649,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         if !self.auth.accepted {
             return false;
         }
-        let who = self.world.normalize_user(&self.auth.user);
-        self.accounts.known(&who) && self.accounts.privileged(&who)
+        let who = &self.auth.account;
+        self.accounts.known(who) && self.accounts.privileged(who)
     }
 
     /// The place of a granted listener equal to `address` and `port`.
@@ -702,7 +702,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
                 // once and the refusal is one branch.
                 let may_bind = (port == 0) | (port >= 1024) | privileged;
                 let authorized =
-                    may_bind & self.world.authorize_forward(&self.auth.user, addr, port);
+                    may_bind & self.world.authorize_forward(&self.auth.account, addr, port);
                 // `actual` is a u32 port; 65536 and above are refused.
                 let refused = !authorized
                     | (actual == 0)

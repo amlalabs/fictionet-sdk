@@ -52,7 +52,7 @@ def connection.Ssh.forward_result
         connection.Ssh.privileged worldBytesInst worldWorldInst
           worldAccountsInst self
       let b ←
-        worldWorldInst.authorize_forward self.world self.auth.user addr port
+        worldWorldInst.authorize_forward self.world self.auth.account addr port
       if ((((¬ ((((port = 0#u32) || (port >= 1024#u32)) || privileged) && b))
         || (actual = 0#u32)) || (actual >= 65536#u32)) || ((actual < 1024#u32)
         && (¬ privileged))) || (((port = 0#u32) && q.want_reply) && (actual <

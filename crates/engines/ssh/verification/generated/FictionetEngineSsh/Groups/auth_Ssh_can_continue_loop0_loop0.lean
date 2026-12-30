@@ -85,7 +85,7 @@ def auth.Ssh.can_continue
   Result types.Methods
   := do
   let plans ←
-    worldWorldInst.plans self.world self.auth.user self.auth.service
+    worldWorldInst.plans self.world self.auth.account self.auth.service
   let s := alloc.vec.Vec.deref self.auth.completed
   let i ← auth.count s types.Method.Publickey
   let s1 := alloc.vec.Vec.deref self.auth.completed

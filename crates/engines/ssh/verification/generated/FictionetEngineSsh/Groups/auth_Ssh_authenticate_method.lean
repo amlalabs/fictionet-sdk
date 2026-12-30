@@ -41,7 +41,7 @@ def auth.Ssh.authenticate_method
   {Clause1_Material : Type _} (worldBytesInst : world.Bytes B) (worldWorldInst
   : world.World W B Clause1_Num Clause1_Material) (worldAccountsInst :
   world.Accounts A B) (self : engine.Ssh B W A Clause1_Num Clause1_Material)
-  (who : B) (user : B) (service : B) (method : types.AuthMethod B) :
+  (user : B) (service : B) (method : types.AuthMethod B) :
   Result (engine.Ssh B W A Clause1_Num Clause1_Material)
   := do
   match method with
@@ -60,7 +60,9 @@ def auth.Ssh.authenticate_method
     let b ← worldWorldInst.auth_algorithm self.world alg
     if b
     then
-      let b1 ← worldAccountsInst.key_authorized self.accounts who alg blob
+      let b1 ←
+        worldAccountsInst.key_authorized self.accounts self.auth.account alg
+          blob
       if b1
       then
         let b2 ←
@@ -90,15 +92,15 @@ def auth.Ssh.authenticate_method
         do
         let t ← worldBytesInst.corecloneCloneInst.clone key
         auth.Ssh.publickey_ok worldBytesInst worldWorldInst worldAccountsInst
-          self who user service alg t sig
+          self user service alg t sig
     auth.Ssh.key_result worldBytesInst worldWorldInst worldAccountsInst self
       types.Method.Publickey key ok1
   | types.AuthMethod.Password password =>
-    auth.Ssh.password worldBytesInst worldWorldInst worldAccountsInst self who
+    auth.Ssh.password worldBytesInst worldWorldInst worldAccountsInst self
       password
   | types.AuthMethod.PasswordChange old new =>
     auth.Ssh.password_change worldBytesInst worldWorldInst worldAccountsInst
-      self who old new
+      self old new
   | types.AuthMethod.Hostbased alg key host client_user sig =>
     let b ←
       auth.Ssh.key_used worldBytesInst worldWorldInst worldAccountsInst self
