@@ -2,6 +2,7 @@ import EngineHttp1Acceptance.Refusals
 import Http1Engine.Effect.Refusal.Run
 import EngineHttp1Acceptance.Timeouts
 import EngineHttp1Acceptance.FirstInput
+import EngineHttp1Acceptance.Overrun
 import RestsOnFoundations
 import Http1Engine.Top.Timeouts
 import Http1Engine.Effect.Timeout.Stop
@@ -34,6 +35,7 @@ import Http1Engine.Top.Returns
   Http1ClockExample.missed_step_refuted
   Http1ClockExample.forgotten_wait_refuted
   Http1ClockExample.ignored_receipt_refuted
+  Http1OverrunExample.late_refuted
 
 #rests_on_foundations
   Http1EngineReturns.new_returns
