@@ -98,7 +98,7 @@ open DhcpEngineCheck
     have hmt : Dhcp.Message.msgType _ = some Dhcp.MessageType.discover := hmt
     revert hmt
     decide +kernel)
-  (pin := 10399222143578256426)
+  (pin := 18018801490646791506)
 
 #rfc_acceptance DhcpEngineRfc.client_message_dest_rfc
   (witness := by
@@ -118,7 +118,7 @@ open DhcpEngineCheck
     obtain ⟨_, _, _, hsrc⟩ := hv
     revert hsrc
     decide)
-  (pin := 11741358171240347369)
+  (pin := 11296120659778482477)
 
 #rfc_acceptance DhcpEngineRfc.client_message_should_rfc
   (witness := by
@@ -137,7 +137,7 @@ open DhcpEngineCheck
     have h57 := hv.2.2.1 (Or.inl rfl)
     revert h57
     decide)
-  (pin := 3536108272232983949)
+  (pin := 13619509607698686024)
 
 /-! ## 3. Lease timing, fuzzing, backoff, and restart delays -/
 
@@ -156,7 +156,7 @@ open DhcpEngineCheck
     rw [Result.ok.injEq] at hr
     subst hr
     exact hv ⟨sampleSpecLease, (Dhcp.leaseFromWithMin_zero_iff _ _ _).mpr sampleAck_leaseFrom⟩)
-  (pin := 17876565283330172952)
+  (pin := 5993515941074616117)
 
 #rfc_acceptance DhcpEngineRfc.client_fuzz_rfc
   (witness := ⟨Slice U8, Unit, Own, ⟨Offers, Outputs, Values, ⟨Vendors, Values, ⟨sliceAsRef, sliceClone, sampleMemory, ⟨zeroEntropy,
@@ -181,7 +181,7 @@ open DhcpEngineCheck
     unfold Dhcp.LeaseTimesOk at hok
     revert hok
     decide)
-  (pin := 10987562797231012816)
+  (pin := 11509656207470930555)
 
 #rfc_acceptance DhcpEngineRfc.client_backoff_rfc
   (witness := ⟨Slice U8, Unit, Own, ⟨Offers, Outputs, Values, ⟨Vendors, Values, ⟨sliceAsRef, sliceClone, sampleMemory, ⟨zeroEntropy,
@@ -282,7 +282,7 @@ open DhcpEngineCheck
       ⟨rfl, rfl, rfl, ⟨fun _ _ => rfl, rfl, rfl, fun hc => by cases hc⟩⟩ rfl
     have hcontra := hexp sampleSpecLease 3601000 rfl rfl rfl (by decide)
     cases hcontra)
-  (pin := 12764224561941852935)
+  (pin := 11992754892601123863)
 
 #rfc_acceptance DhcpEngineRfc.client_step_expire_rfc
   (witness := ⟨Slice U8, Unit, Own, ⟨Offers, Outputs, Values, ⟨Vendors, Values, ⟨8, sliceAsRef, sliceClone, sampleMemory, block_lawful _, block_lawful _, ⟨zeroEntropy,
@@ -303,7 +303,7 @@ open DhcpEngineCheck
     rw [Result.ok.injEq, Prod.mk.injEq] at htick
     obtain ⟨-, rfl⟩ := htick
     cases hp')
-  (pin := 6303337520608397884)
+  (pin := 14095525741601760294)
 
 #rfc_acceptance DhcpEngineRfc.client_fire_renew_rfc
   (witness := ⟨Slice U8, Unit, Own, ⟨Offers, Outputs, Values, ⟨Vendors, Values, ⟨8, sliceAsRef, sliceClone, sampleMemory, block_lawful _, ⟨zeroEntropy,
@@ -329,7 +329,7 @@ open DhcpEngineCheck
     rw [Result.ok.injEq, Prod.mk.injEq] at hfire
     obtain ⟨-, rfl⟩ := hfire
     exact htimers.1 sampleSpecLease 1801000 rfl rfl (by decide) rfl (by decide) href'.1)
-  (pin := 15857175060656424003)
+  (pin := 17455518010660613344)
 
 #rfc_acceptance DhcpEngineRfc.client_fire_rebind_rfc
   (witness := ⟨Slice U8, Unit, Own, ⟨Offers, Outputs, Values, ⟨Vendors, Values, ⟨8, sliceAsRef, sliceClone, sampleMemory, block_lawful _, ⟨zeroEntropy,
@@ -355,7 +355,7 @@ open DhcpEngineCheck
     rw [Result.ok.injEq, Prod.mk.injEq] at hfire
     obtain ⟨-, rfl⟩ := hfire
     exact htimers.2 sampleSpecLease 3151000 rfl rfl (by decide) rfl (by decide) href'.1)
-  (pin := 7040664629974275668)
+  (pin := 6585245276362276378)
 
 #rfc_acceptance DhcpEngineRfc.client_input_nak_rfc
   (witness := by
@@ -390,7 +390,7 @@ open DhcpEngineCheck
     rw [Result.ok.injEq] at hin
     subst hin
     cases hp')
-  (pin := 14676714717720436117)
+  (pin := 4574775261903146480)
 
 #rfc_acceptance DhcpEngineRfc.client_probe_clear_rfc
   (witness := ⟨Slice U8, Unit, Own, ⟨Offers, Outputs, Values, ⟨Vendors, Values, ⟨8, sliceAsRef, sliceClone, sampleMemory, block_lawful _, block_lawful _, ⟨zeroEntropy,
@@ -414,7 +414,7 @@ open DhcpEngineCheck
     rw [Result.ok.injEq, Prod.mk.injEq] at hpr
     obtain ⟨-, rfl⟩ := hpr
     cases hp')
-  (pin := 10068610843490328602)
+  (pin := 2830730562950733808)
 
 #rfc_acceptance DhcpEngineRfc.client_probe_in_use_rfc
   (witness := ⟨Slice U8, Unit, Own, ⟨Offers, Outputs, Values, ⟨Vendors, Values, ⟨8, sliceAsRef, sliceClone, sampleMemory, block_lawful _, block_lawful _, ⟨zeroEntropy,
@@ -438,7 +438,7 @@ open DhcpEngineCheck
     rw [Result.ok.injEq, Prod.mk.injEq] at hpr
     obtain ⟨-, rfl⟩ := hpr
     cases hp')
-  (pin := 9956373402362269827)
+  (pin := 2049168371156291897)
 
 #rfc_acceptance DhcpEngineRfc.client_command_release_rfc
   (witness := ⟨Slice U8, Unit, Own, ⟨Offers, Outputs, Values, ⟨Vendors, Values, ⟨8, sliceAsRef, sliceClone, sampleMemory, block_lawful _, ⟨zeroEntropy,
@@ -459,7 +459,7 @@ open DhcpEngineCheck
     rw [Result.ok.injEq, Prod.mk.injEq] at hcmd
     obtain ⟨-, rfl⟩ := hcmd
     cases hp')
-  (pin := 7999586709608794603)
+  (pin := 4279771144094818190)
 
 #rfc_acceptance DhcpEngineRfc.client_command_inform_rfc
   (witness := ⟨Slice U8, Unit, Own, ⟨Offers, Outputs, Values, ⟨Vendors, Values, ⟨8, sliceAsRef, sliceClone, sampleMemory, block_lawful _, ⟨zeroEntropy,
@@ -480,7 +480,7 @@ open DhcpEngineCheck
     rw [Result.ok.injEq, Prod.mk.injEq] at hcmd
     obtain ⟨-, rfl⟩ := hcmd
     cases hp')
-  (pin := 6512069569116526903)
+  (pin := 5802498353096496371)
 
 /-! ## 5. The server (`Server::new`, `receive`, `tick`)
 
@@ -505,7 +505,7 @@ binding breaks the statement (RFC 2131: a tick keeps every active binding,
   (witness := DhcpServerCheck.witness)
   (mutant server.Server.tick := @DhcpServerCheck.mutTick)
   (refutes := DhcpServerCheck.refutes_forget)
-  (pin := 12419165232084173129)
+  (pin := 16636628055605495122)
 
 /-! ## 5b. Panic freedom of the server
 
@@ -521,7 +521,7 @@ returns, which breaks the statement. -/
   (witness := DhcpServerCheck.witness)
   (mutant server.Server.tick := @DhcpServerTotalCheck.mutTick)
   (refutes := DhcpServerTotalCheck.refutes_overflow)
-  (pin := 12300120396341459555)
+  (pin := 12734154527499262875)
 
 /-! `DhcpEngineRfc.server_shoulds_rfc` states, for every run of the same
 kind, that every `tick` reporting `true` lets go of each offer whose hold
@@ -538,7 +538,7 @@ shows that a `tick` keeping an offer row whose hold has ended (an arena row
   (witness := DhcpServerShouldCheck.witness)
   (mutant server.Server.tick := @DhcpServerShouldCheck.keepTick)
   (refutes := DhcpServerShouldCheck.refutes_keep)
-  (pin := 396732109952767255)
+  (pin := 4630121378783351680)
 
 /-! `DhcpEngineRfc.server_send_should_rfc` states, for every run of the same
 kind, that every reply meets RFC 2131's SHOULDs on a reply
@@ -559,7 +559,7 @@ statement on the one-call run from the server `Server::new` makes. -/
   (witness := DhcpServerCheck.witness)
   (mutant server.Server.receive := @DhcpServerSendCheck.mutReceive)
   (refutes := DhcpServerSendCheck.refutes_nomsg)
-  (pin := 10760665904958602688)
+  (pin := 3697605964996519327)
 
 /-! `DhcpEngineRfc.server_send_both_rfc` states, for every run of the same
 kind, RFC 2131 section 4.4.5 "The server SHOULD return T1 and T2" as first
@@ -577,7 +577,7 @@ one-call run from the server `Server::new` makes. -/
   (witness := DhcpServerCheck.witness)
   (mutant server.Server.receive := @DhcpServerBothCheck.mutReceive)
   (refutes := DhcpServerBothCheck.refutes_timers)
-  (pin := 12188916120405315047)
+  (pin := 9872387664676414056)
 
 /-! ## 6. The vendor SHOULDs on the server's replies
 
@@ -595,7 +595,7 @@ length octet) breaks the statement. -/
   (witness := DhcpServerCheck.witness)
   (mutant server.Server.receive := @DhcpServerVendorCheck.mutReceive)
   (refutes := DhcpServerVendorCheck.refutes_raw)
-  (pin := 14464739132769922659)
+  (pin := 16879245763928897116)
 
 /-! ## 4b. Every run of the client
 
@@ -638,7 +638,7 @@ a client that refuses every step, even at the opening instant with an empty queu
         (DhcpEngineCheck.block_lawful _) DhcpClientCheck.clone_law
         (b' := DhcpClientCheck.sampleBuilder 1#u8) (st := fun i => Nat.casesOn i c fun _ => c') made run
         given allowed))
-  (pin := 2098623704871438267)
+  (pin := 13442364536648780783)
 
 /-! ## Client construction and public calls
 
@@ -661,7 +661,7 @@ DhcpEngine.PublicReturns 779053027821010391
 #statement_pin DhcpReturns.client_builder_returns
 
 /--
-info: DhcpEngine.Effect.Returns.Layout 7840518817124962123
+info: DhcpEngine.Effect.Returns.Layout 9973296399400422007
 DhcpEngine.Effect.Returns.VendorSize 14230328806760749277
 -/
 #guard_msgs in
@@ -692,7 +692,7 @@ DhcpEngine.PublicReturns 779053027821010391
 
 /--
 info: DhcpEngine.ClientCalls 4930830090720451443
-DhcpEngine.PublicReturns 702396198380133920
+DhcpEngine.PublicReturns 17172491314577679232
 DhcpEngine.Top.Client.Returns 1416390918963133128
 -/
 #guard_msgs in

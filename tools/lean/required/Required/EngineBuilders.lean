@@ -43,6 +43,15 @@ info: DhcpEngine.Top.Client.Build 1688939283227784995
 #statement_pin DhcpEngineRfc.build_starts
 
 /--
+info: DhcpEngine.Effect.Builder.Checks 3724768202206315632
+DhcpEngine.Effect.Builder.RequestedLease 12832077206223550914
+DhcpModels.Duration 13490578334098809821
+StorageLaws 2801115541096138724
+-/
+#guard_msgs in
+#statement_pin DhcpEffect.requested_lease_ok
+
+/--
 info: DnsEngine.Effect.Responder.Build 9634070078087104967
 -/
 #guard_msgs in
