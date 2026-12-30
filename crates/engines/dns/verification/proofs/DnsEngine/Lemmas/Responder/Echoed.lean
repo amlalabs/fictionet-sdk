@@ -43,7 +43,7 @@ variable {M Z R B O S X : Type}
 over TCP. -/
 def anyOf (on : responder.Transport) : responder.write.AnyAnswer :=
   match on with
-  | .Udp => .First
+  | .Udp => .One none
   | .Tcp => .All
 
 /-- Whether transport `on` is UDP. -/

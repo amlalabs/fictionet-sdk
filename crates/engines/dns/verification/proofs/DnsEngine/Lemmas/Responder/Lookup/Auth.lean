@@ -131,15 +131,10 @@ theorem node_sel (hlaw : DnsResponderArena.MemoryLawful MI) {s : responder.Serve
   have hselW : ∀ {w}, responder.resolve.Server.answered_type MI s rp z at_ = ok w →
       SelFrom MI s z w m 0 := by
     intro w answered
-    match (DnsEffect.Responder.Resolve.answered_type_effect MI s rp z at_ w).mp answered with
-    | .keep .. => exact hsel
-    | .empty .. => exact hsel
-    | .first (st := st) (i := i) (row := row) (view := view) (scan := scan) (read := read) .. =>
-      obtain ⟨rest, hrest⟩ := drop_of_at (hm st view)
-      obtain ⟨hil, y, hfas⟩ := first_at_some MI hlaw hI.good z st at_ none m rest hmv hrest i scan
-      obtain ⟨_, -, hrec, -⟩ := row_view MI hlaw (hI.good.toW MI none) i hfas.in_records
-      rw [hrec, ok.injEq] at read; subst read
-      exact ⟨i.val, hil, Nat.zero_le _, y, hfas.rr_eq, hfas.zone_eq, Or.inl rfl, hfas.name_equiv⟩
+    rcases DnsResponderLookupExact.answered_type_spec MI hlaw hI.good z at_ m hmv hm answered with rfl | ⟨-, -, r, hr, y, hy, hz, hn, rfl⟩
+    · exact hsel
+    · obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hr
+      exact ⟨j, hj, Nat.zero_le _, y, hy, hz, Or.inl rfl, hn⟩
   match (DnsEffect.Responder.Resolve.node_effect MI s rp z at_ len _ s' rp').mp h with
   | .noCname (w := w) (answered := answered) (walk := walk) .. =>
     exact node_walk_sel MI hlaw z at_ w m hmv _ walk hI hm DnsResponderLookupSets.i32_zero_pos

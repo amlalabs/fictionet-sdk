@@ -54,16 +54,17 @@ theorem answer_missed (hlaw : DnsResponderArena.MemoryLawful MI) {config : respo
   | standard whole version expanded _ standard =>
     cases (standard_effect MI _ _ _ on truncate out ask _).mp standard with
     | refused _ finish | ended _ _ _ _ _ finish | noRoom _ _ _ _ _ finish | full _ _ finish => exact absurd finish finish_never_missing
-    | missing _ follow view' copied =>
+    | missing _ lookup view' copied =>
       obtain ⟨message, question, taken⟩ := question_taken hlaw good short whole version expanded
-      rw [DnsResponderEchoed.echoReply_noerror_of_empty expanded.empty] at follow
-      obtain ⟨good, empty, -⟩ := DnsResponderLookupDone.lookup_start MI good taken.name_valid taken.stage_ref taken.qname_len
+      rw [DnsResponderEchoed.echoReply_noerror_of_empty expanded.empty] at lookup
+      obtain ⟨_, _, _, kept, -, taken, follow⟩ := taken.last_run hlaw lookup
+      obtain ⟨good, empty, -⟩ := DnsResponderLookupDone.lookup_start MI taken.good taken.name_valid taken.stage_ref taken.qname_len
         taken.stage_len_eq taken.qname_at _ _ _
       obtain ⟨answer, n, ⟨valid, isLength, staged⟩, missed⟩ := DnsResponderLookupMissing.follow_missed hlaw taken.question_eq
         (.start (.start good empty) rfl ⟨taken.name_valid, taken.qname_len, fun _ isView => by
           rw [taken.stage_ref, ok.injEq] at isView; exact isView ▸ taken.qname_at⟩ taken.kind_eq taken.class_eq) follow
       have frame := (expanded_frame hlaw expanded.view expanded.expand).1
-      rw [frame.data] at missed
+      rw [kept.data, frame.data] at missed
       obtain ⟨_, same, isName⟩ := DnsResponderLookupDone.copied_isName valid isLength (staged _ view')
       rw [copied, ok.injEq] at same
       exact ⟨message, question, answer, n, taken.decode, taken.question_eq, same ▸ isName, missed⟩

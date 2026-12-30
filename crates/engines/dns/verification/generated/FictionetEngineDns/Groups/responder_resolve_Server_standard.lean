@@ -16,7 +16,7 @@ public import FictionetEngineDns.Groups.responder_Transport
 public import FictionetEngineDns.Groups.responder_write_Server_finish
 public import FictionetEngineDns.Groups.responder_write_REFUSED
 public import FictionetEngineDns.Groups.responder_store_data_class
-public import FictionetEngineDns.Groups.responder_resolve_Server_follow_loop
+public import FictionetEngineDns.Groups.responder_resolve_Server_lookup_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -54,7 +54,7 @@ def responder.resolve.Server.standard
   if b
   then
     let (r, self1, reply1) ←
-      responder.resolve.Server.follow MemoryInst self reply ask
+      responder.resolve.Server.lookup MemoryInst self reply ask
     match r with
     | core.result.Result.Ok s =>
       match s with

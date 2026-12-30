@@ -439,16 +439,16 @@ end RWalk
 there whole, and for a SIG or ANY query every held SIG at the owner of a
 SIG there. -/
 theorem done_rrsets (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI) :
-    ∀ {config s on query ask m q Q asked t len1 s1 self1 rp1 L},
-      DnsResponderLookupDone.DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L →
+    ∀ {config s any query ask m q Q asked t len1 s1 self1 rp1 L},
+      DnsResponderLookupDone.DoneGiven MI config s any query ask m q Q asked t len1 s1 self1 rp1 L →
       ∀ addresses, Dns.AnswerRRSetsComplete ((respOf config addresses).withData (dataOf MI s)).held m
         (DnsResponderLookupDone.fullOf config.udp_payload Q rp1 q L) := by
-  intro config s on query ask m q Q asked t len1 s1 self1 rp1 L hc addresses
+  intro config s any query ask m q Q asked t len1 s1 self1 rp1 L hc addresses
   obtain ⟨I0, hrc0, hn0, hF⟩ := DnsResponderLookupMisc.done_start MI hc
   have hq1 := hc.question_eq; have hkind := hc.kind_eq; have hclass := hc.class_eq; have hB := hc.built
   have hR : RInv MI config (dataOf MI (DnsResponderLookup.staged0 s t)).held q [] q.qname (DnsResponderLookup.staged0 s t)
-      (DnsResponderEchoed.echoReply Q.opt.isSome responder.write.NOERROR len1 asked (DnsResponderEchoed.anyOf on)) 0#usize
-      (DnsResponderEchoed.echoReply Q.opt.isSome responder.write.NOERROR len1 asked (DnsResponderEchoed.anyOf on)).qname_len :=
+      (DnsResponderEchoed.echoReply Q.opt.isSome responder.write.NOERROR len1 asked any) 0#usize
+      (DnsResponderEchoed.echoReply Q.opt.isSome responder.write.NOERROR len1 asked any).qname_len :=
     { ainv := I0, named := hn0, rcode := hrc0, qtype := hkind, qclass := hclass, rc := rc_nil _ _ }
   obtain ⟨L', hB', hrc⟩ := rwalk MI hlaw m hq1 ask hF [] q.qname hR
   have e := DnsResponderLookupNegative.built_unique hB hB'

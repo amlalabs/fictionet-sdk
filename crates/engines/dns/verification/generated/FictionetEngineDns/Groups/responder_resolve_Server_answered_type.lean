@@ -37,20 +37,20 @@ def responder.resolve.Server.answered_type
   (reply : responder.write.Reply) (z : Std.Usize) («at» : Std.Usize) :
   Result Std.U16
   := do
-  let b ←
-    match reply.any with
-    | responder.write.AnyAnswer.All => ok true
-    | responder.write.AnyAnswer.First => ok false
-  if (reply.qtype != responder.resolve.ANY) || b
-  then ok reply.qtype
-  else
-    let s ←
-      MemoryInst.coreconvertAsRefSelf_StageSliceU8Inst.as_ref self.arenas.stage
-    let o ← responder.store.Server.first_at MemoryInst self z s «at» none
-    match o with
-    | none => ok reply.qtype
-    | some i =>
-      let rr ← responder.store.Server.record MemoryInst self i
-      ok rr.kind
+  match reply.any with
+  | responder.write.AnyAnswer.All => ok reply.qtype
+  | responder.write.AnyAnswer.One kind =>
+    if reply.qtype != responder.resolve.ANY
+    then ok reply.qtype
+    else
+      let s ←
+        MemoryInst.coreconvertAsRefSelf_StageSliceU8Inst.as_ref
+          self.arenas.stage
+      let o ← responder.store.Server.first_at MemoryInst self z s «at» kind
+      match o with
+      | none => ok reply.qtype
+      | some i =>
+        let rr ← responder.store.Server.record MemoryInst self i
+        ok rr.kind
 
 end fictionet_engine_dns

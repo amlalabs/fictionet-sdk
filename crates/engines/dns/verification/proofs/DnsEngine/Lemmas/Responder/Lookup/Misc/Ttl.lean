@@ -419,11 +419,11 @@ by the walk (`follows_ttl`); the authority and additional RRs are held RRs
 or the one negative SOA (`DnsResponderLookupTail.Tl`); across sections no
 two RRs share an RRSet (`done_answerSep`, `done_authoritySep`). -/
 theorem done_ttls (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI) :
-    ∀ {config s on query ask m q Q asked t len1 s1 self1 rp1 L},
-      DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L →
+    ∀ {config s any query ask m q Q asked t len1 s1 self1 rp1 L},
+      DoneGiven MI config s any query ask m q Q asked t len1 s1 self1 rp1 L →
         ∀ a ∈ (fullOf config.udp_payload Q rp1 q L).records, ∀ b ∈ (fullOf config.udp_payload Q rp1 q L).records,
           Dns.SameRRSet a b → a.ttlRaw = b.ttlRaw := by
-  intro config s on query ask m q Q asked t len1 s1 self1 rp1 L hc a ha b hb hab
+  intro config s any query ask m q Q asked t len1 s1 self1 rp1 L hc a ha b hb hab
   have hsepA := done_answerSep MI hlaw hc
   have hsepN := done_authoritySep MI hlaw hc
   obtain ⟨-, -, hTl1, hTl2⟩ := done_ok MI hlaw hc

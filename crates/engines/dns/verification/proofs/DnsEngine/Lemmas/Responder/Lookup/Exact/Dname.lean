@@ -76,58 +76,39 @@ structure NodeNext (MI : responder.Memory M Z R B O S X) (config : responder.Con
   head : SameHead rp rp'
   cname : ∃ c y t, NodeCname MI config held A s z m s' rp' a l c y t
 
-/-- What `answered_type` chose for `rp` at the name `m` of zone `z`: `rp.qtype`
-unless `rp.qtype = ANY` and `rp.any = First`, in which case either no row of `z`
-is owned by `m` (and `w = rp.qtype`) or `w` is the TYPE of a row of `z` owned by
-`m`. -/
+/-- What `answered_type` chooses at the name `m` of zone `z`: the QTYPE, or the TYPE of a record of the name when one RRset answers ANY. -/
 def AnsweredSpec (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X)
-    (rp : responder.write.Reply) (z : Usize) (m : Dns.Name) (w : U16) : Prop :=
-  (rp.any = .All ∨ rp.qtype ≠ responder.resolve.ANY → w = rp.qtype) ∧
-  (rp.any = .First → rp.qtype = responder.resolve.ANY →
-    (w = rp.qtype ∧ ∀ r ∈ recordRows MI s, ∀ y, rrOf (octetsOf MI s) r = some y →
-      r.zone = z → ¬ Dns.Name.Equiv y.name m) ∨
-    (∃ r ∈ recordRows MI s, ∃ y, rrOf (octetsOf MI s) r = some y ∧ r.zone = z ∧
-      Dns.Name.Equiv y.name m ∧ r.kind = w))
+    (qtype : U16) (any : responder.write.AnyAnswer) (z : Usize) (m : Dns.Name) (w : U16) : Prop :=
+  w = qtype ∨ DnsEffect.Responder.Resolve.isOne any = true ∧ qtype = responder.resolve.ANY ∧
+    ∃ r ∈ recordRows MI s, ∃ y, rrOf (octetsOf MI s) r = some y ∧ r.zone = z ∧ Dns.Name.Equiv y.name m ∧ r.kind = w
 
 theorem answered_type_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
     {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} (hg : StoreGood MI config s)
     (z at_ : Usize) (m : Dns.Name) (hmv : m.Valid) (hm : StagedName MI s rp at_ m)
     {w : U16} (h : responder.resolve.Server.answered_type MI s rp z at_ = ok w) :
-    AnsweredSpec MI s rp z m w := by
-  match (DnsEffect.Responder.Resolve.answered_type_effect MI s rp z at_ w).mp h with
-  | .keep (keep := keep) .. =>
-    refine ⟨fun _ => rfl, fun hf ha => ?_⟩
-    rcases keep with hne | hall
-    · exact absurd ha hne
-    · rw [hf] at hall; cases hall
-  | .empty (isAny := isAny) (isFirst := isFirst) (st := st) (view := view) (scan := scan) .. =>
-    refine ⟨fun _ => rfl, fun _ _ => Or.inl ⟨rfl, ?_⟩⟩
-    obtain ⟨rest, hrest⟩ := drop_of_at (hm st view)
-    obtain ⟨o, ho, hiff⟩ := first_at_spec MI hlaw (hg.toW MI none) z st at_ none m rest hmv hrest
-    rw [scan, ok.injEq] at ho; subst ho
-    intro r hr y hy hrz he
-    obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hr
-    exact (hiff.mp rfl) j hj y hy hrz (fun _ h => by cases h) he
-  | .first (isAny := isAny) (isFirst := isFirst) (st := st) (i := i) (row := row) (view := view)
-      (scan := scan) (read := read) .. =>
-    refine ⟨fun hkeep => ?_, fun _ _ => Or.inr ?_⟩
-    · rcases hkeep with hall | hne
-      · rw [isFirst] at hall; cases hall
-      · exact absurd isAny hne
-    · obtain ⟨rest, hrest⟩ := drop_of_at (hm st view)
-      obtain ⟨hil, y, hfas⟩ := first_at_some MI hlaw hg z st at_ none m rest hmv hrest i scan
-      obtain ⟨_, -, hrec, -⟩ := row_view MI hlaw (hg.toW MI none) i hfas.in_records
-      rw [hrec, ok.injEq] at read; subst read
-      exact ⟨_, List.getElem_mem hil, y, hfas.rr_eq, hfas.zone_eq, hfas.name_equiv, rfl⟩
+    AnsweredSpec MI s rp.qtype rp.any z m w := by
+  cases (DnsEffect.Responder.Resolve.answered_type_effect MI s rp z at_ w).mp h with
+  | keep | unheld => exact .inl rfl
+  | held isAny one view scan read =>
+    obtain ⟨rest, hrest⟩ := drop_of_at (hm _ view)
+    obtain ⟨hil, y, hfas⟩ := first_at_some MI hlaw hg z _ at_ _ m rest hmv hrest _ scan
+    obtain ⟨_, -, hrec, -⟩ := row_view MI hlaw (hg.toW MI none) _ hfas.in_records
+    rw [hrec, ok.injEq] at read; subst read
+    exact .inr ⟨by rw [one]; rfl, isAny, _, List.getElem_mem hil, y, hfas.rr_eq, hfas.zone_eq, hfas.name_equiv, rfl⟩
+
+theorem AnsweredSpec.qtype_of_not_any {MI : responder.Memory M Z R B O S X} {s : responder.Server M Z R B O S X}
+    {qtype : U16} {any : responder.write.AnyAnswer} {z : Usize} {m : Dns.Name} {w : U16} (ha : AnsweredSpec MI s qtype any z m w)
+    (notAny : qtype ≠ responder.resolve.ANY) : w = qtype :=
+  ha.resolve_right fun one => notAny one.2.1
 
 theorem AnsweredSpec.sel_imp {MI : responder.Memory M Z R B O S X} {s : responder.Server M Z R B O S X}
-    {rp : responder.write.Reply} {z : Usize} {m : Dns.Name} {w : U16}
-    (ha : AnsweredSpec MI s rp z m w) {t : Nat} (ht : Dns.QuestionSelectsType w.val t) :
-    Dns.QuestionSelectsType rp.qtype.val t := by
-  by_cases hq : rp.qtype = responder.resolve.ANY
-  · rw [hq, DnsResponderLookupNegative.ANY_val]
+    {qtype : U16} {any : responder.write.AnyAnswer} {z : Usize} {m : Dns.Name} {w : U16}
+    (ha : AnsweredSpec MI s qtype any z m w) {t : Nat} (ht : Dns.QuestionSelectsType w.val t) :
+    Dns.QuestionSelectsType qtype.val t := by
+  rcases ha with rfl | ⟨-, isAny, -⟩
+  · exact ht
+  · rw [isAny, DnsResponderLookupNegative.ANY_val]
     exact Or.inr (Or.inl rfl)
-  · rw [← ha.1 (Or.inr hq)]; exact ht
 
 /-- `node` completing the answer: why no CNAME was followed, the TYPE
 `answered_type` picked, and the rows it selects added (`NodeSel`). -/
@@ -137,7 +118,7 @@ structure NodeDone (MI : responder.Memory M Z R B O S X) (config : responder.Con
   why : rp.qtype = responder.store.CNAME ∨ rp.qtype = responder.resolve.ANY ∨
     ¬ CnameAt (recordRows MI s) (octetsOf MI s) z m ∨
     BesideAt (recordRows MI s) (octetsOf MI s) z rp.qtype m
-  sel : ∃ wanted Bs ph, AnsweredSpec MI s rp z m wanted ∧
+  sel : ∃ wanted Bs ph, AnsweredSpec MI s rp.qtype rp.any z m wanted ∧
     NodeSel MI config held A Bs ph (recordRows MI s) (octetsOf MI s) z wanted m rp s' rp'
 
 /-- `node` at the name `m` of zone `z` (RFC 1034 4.3.2 step 3a). With QTYPE

@@ -1,4 +1,5 @@
 import DnsEngine.Effect.Names.Copied
+import DnsEngine.Effect.Responder.Resolve.Selects
 import DnsEngine.Lemmas.Responder.Lookup
 import DnsEngine.Lemmas.Responder.Lookup.Built.Follow
 import DnsEngine.Lemmas.Responder.Undecoded
@@ -7,7 +8,8 @@ import DnsEngine.Lemmas.Responder.Undecoded
 
 `lookup_start`: the state and the reply `answer` hands `Server::follow`, with
 the question's name at the stage's front. `missing_named`: a name that
-`follow` hands back as missing is valid. -/
+`follow` hands back as missing is valid. `any_tries_every_type`: how a lookup for
+QTYPE ANY runs out of room. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun DnsResponderLookupFrame DnsResponderFinish DnsResponderLookupBuilt
@@ -72,6 +74,50 @@ theorem lookup_start (MI : responder.Memory M Z R B O S X) {config : responder.C
     built_empty MI _ _ s1 ht rows hrows (by simp only [echoReply, DnsBuild.reply]; omega)
       (hrd.rows_pos rows hrows) rfl rfl rfl rfl,
     ⟨n, hv, hlen, fun st h => by rw [ht, ok.injEq] at h; subst h; exact hat⟩⟩
+
+/-- The result of `lookup` is that of one run of `follow` for the same question. -/
+theorem QuestionTaken.last_run {MI : responder.Memory M Z R B O S X} (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
+    {s s' : responder.Server M Z R B O S X} {query : Slice U8} {m : Dns.Message} {q : Dns.Question} {Q : responder.read.Query}
+    {asked : responder.read.Asked} {t : S} {len1 : Usize} {s1 : Slice U8} {opt : Bool} {any : responder.write.AnyAnswer} {ask : responder.Ask}
+    {res} {rp' : responder.write.Reply} (taken : QuestionTaken MI config s query m q Q asked t len1 s1)
+    (run : responder.resolve.Server.lookup MI (staged0 s t) (echoReply opt responder.write.NOERROR len1 asked any) ask = ok (res, s', rp')) :
+    ∃ s0 any0 st0, DnsResponderBare.Frame MI (staged0 s t) s0 ∧ DnsEffect.Responder.Resolve.isOne any0 = DnsEffect.Responder.Resolve.isOne any ∧
+      QuestionTaken MI config s0 query m q Q asked s0.arenas.stage len1 st0 ∧
+      responder.resolve.Server.follow MI s0 (echoReply opt responder.write.NOERROR len1 asked any0) ask = ok (res, s', rp') := by
+  have staged := (lookup_start MI taken.good taken.name_valid taken.stage_ref taken.qname_len taken.stage_len_eq taken.qname_at opt asked any).1
+  obtain ⟨_, same, long, -⟩ := (DnsResponderUndecoded.store_ready MI config _ staged).stage
+  obtain rfl := DnsEffect.Lib.ok_inj (taken.stage_ref.symm.trans same)
+  obtain ⟨s0, any0, st0, frame, isOne, view, -, atFront, follow⟩ := DnsResponderLookup.last_run hlaw
+    (DnsResponderLookup.storeGood_rowsShort MI hlaw staged) taken.stage_ref (by omega) taken.name_valid taken.qname_len taken.qname_at run
+  exact ⟨s0, any0, st0, frame, isOne, { taken with
+    good := frame.good staged, stage_ref := view, qname_at := atFront
+    stage_len_eq := fun _ same => by rw [view, ok.injEq] at same; rw [same] }, follow⟩
+
+/-- When `lookup` has no room for the answer to QTYPE ANY by one RRset, it has tried each TYPE that a record of the server has: `follow` ran for that
+TYPE and the same question, and had no room. -/
+theorem QuestionTaken.any_tries_every_type {MI : responder.Memory M Z R B O S X} (hlaw : DnsResponderArena.MemoryLawful MI)
+    {config : responder.Config} {s s' : responder.Server M Z R B O S X} {query : Slice U8} {m : Dns.Message} {q : Dns.Question}
+    {Q : responder.read.Query} {asked : responder.read.Asked} {t : S} {len1 : Usize} {s1 : Slice U8} {opt : Bool} {any : responder.write.AnyAnswer}
+    {ask : responder.Ask} {rp' : responder.write.Reply} (taken : QuestionTaken MI config s query m q Q asked t len1 s1)
+    (isAny : q.qtype.val = Dns.RRType.any) (one : DnsEffect.Responder.Resolve.isOne any = true)
+    (run : responder.resolve.Server.lookup MI (staged0 s t) (echoReply opt responder.write.NOERROR len1 asked any) ask = ok (.Err (), s', rp')) :
+    ∀ row ∈ recordRows MI s, ∃ s0 s2 rp2, Keeps MI len1.val (staged0 s t) s0 ∧
+      responder.resolve.Server.follow MI s0 (echoReply opt responder.write.NOERROR len1 asked (.One (some row.kind))) ask =
+        ok (.Err (), s2, rp2) := by
+  intro row held
+  have staged := (lookup_start MI taken.good taken.name_valid taken.stage_ref taken.qname_len taken.stage_len_eq taken.qname_at opt asked any).1
+  obtain ⟨_, same, long, -⟩ := (DnsResponderUndecoded.store_ready MI config _ staged).stage
+  obtain rfl := DnsEffect.Lib.ok_inj (taken.stage_ref.symm.trans same)
+  have few := taken.name_valid.2
+  rw [← Dns.Wire.length_flat, ← taken.qname_len] at few
+  obtain ⟨j, inUse, rfl⟩ := List.getElem_of_mem held
+  have lt : j < s.records_len.val := DnsResponderStore.recordRows_length MI (taken.good.toW MI none) ▸ inUse
+  obtain ⟨i, rfl⟩ := DnsEffect.Lib.usize_of_le lt.le
+  obtain ⟨_, _, read, isRow⟩ := DnsResponderStore.row_view MI hlaw (staged.toW MI none) i lt
+  exact lookup_tries (L := s1.length) hlaw le_rfl (fun _ same => by rw [taken.stage_ref, ok.injEq] at same; rw [same])
+    (DnsResponderLookup.storeGood_rowsShort MI hlaw staged) ⟨few.trans (by omega), few.trans (by decide)⟩
+    (UScalar.eq_of_val_eq (taken.kind_eq.trans (isAny.trans DnsEffect.Responder.Resolve.ANY_val.symm))) one run lt read
+    (Nat.pos_of_ne_zero isRow.kind.ne_zero)
 
 /-- What `Name::copied` takes out of the stage is the name that lies there. -/
 theorem copied_isName {st : Slice U8} {a l : Usize} {k : Nat} {n : Dns.Name} (valid : n.Valid) (length : l.val = n.flat.length)

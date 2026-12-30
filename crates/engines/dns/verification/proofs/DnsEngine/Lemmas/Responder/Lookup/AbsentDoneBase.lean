@@ -85,17 +85,17 @@ every name reached from the question that a served zone of the question's
 class contains, given that the reached names are the visited ones
 (`ReachedVisited`). -/
 theorem zones_absent (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config s on query ask m q Q asked t len1 s1 self1 rp1 L}
-    (hc : DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L)
+    {config s any query ask m q Q asked t len1 s1 self1 rp1 L}
+    (hc : DoneGiven MI config s any query ask m q Q asked t len1 s1 self1 rp1 L)
     (hreach : ReachedVisited MI ask (staged0 s t)
-      (echoReply Q.opt.isSome responder.write.NOERROR len1 asked (DnsResponderEchoed.anyOf on))
-      0#usize (echoReply Q.opt.isSome responder.write.NOERROR len1 asked (DnsResponderEchoed.anyOf on)).qname_len
+      (echoReply Q.opt.isSome responder.write.NOERROR len1 asked any)
+      0#usize (echoReply Q.opt.isSome responder.write.NOERROR len1 asked any).qname_len
       true self1 rp1 L.an q q.qclass) :
     ∀ addresses, ∀ z ∈ ((respOf config addresses).withData (dataOf MI s)).zones,
       ∀ qn ∈ m.question, qn.qclass = z.2.1 →
         ∀ n, Dns.AnswerName qn (fullOf config.udp_payload Q rp1 q L).answer z.2.1 n → z.1.Contains n →
           DnsResponderLookupExact.AbsentPart z.1 z.2.1 z.2.2 (fullOf config.udp_payload Q rp1 q L) qn n
-            (DnsResponderEchoed.isUdp on) := by
+            (DnsEffect.Responder.Resolve.isOne any) := by
   intro addresses z hz qn hqn hcl n han hcn
   have hrc6 := DnsResponderLookupMisc.done_rcode MI hlaw hc
   obtain ⟨I0, hrc0, hn0, -⟩ := DnsResponderLookupMisc.done_start MI hc
@@ -110,7 +110,7 @@ theorem zones_absent (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
   have han' : Dns.AnswerName qn L.an qn.qclass n := by rw [hcl]; exact han
   obtain ⟨v, hv, hvn⟩ := hreach n han'
   have hcls' : ((zoneRows MI (staged0 s t))[p]'hp).class =
-      (echoReply Q.opt.isSome responder.write.NOERROR len1 asked (DnsResponderEchoed.anyOf on)).qclass := by
+      (echoReply Q.opt.isSome responder.write.NOERROR len1 asked any).qclass := by
     apply UScalar.eq_of_val_eq
     have e := congrArg Fin.val hcl
     simp only [zoneOf, DnsResponderStore.fin16_val] at e
@@ -133,12 +133,9 @@ theorem zones_absent (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
   have hfr := full_rcode config.udp_payload Q rp1 qn L hid16 hrc6
   have haa := (hdr_facts query.val h12 Q.id.val Q.flags.val rp1.rcode.val rp1.aa hid hfl _ rfl).aa_eq
   have hfa : (fullOf config.udp_payload Q rp1 qn L).header.aa = rp1.aa := haa
-  have hqt : (echoReply Q.opt.isSome responder.write.NOERROR len1 asked (DnsResponderEchoed.anyOf on)).qtype.val =
+  have hqt : (echoReply Q.opt.isSome responder.write.NOERROR len1 asked any).qtype.val =
       qn.qtype.val := by
     simp only [echoReply, DnsBuild.reply]; exact hkind
-  have hany : DnsResponderLookupAbsent.isFirst (echoReply Q.opt.isSome responder.write.NOERROR len1 asked (DnsResponderEchoed.anyOf on)).any =
-      (DnsResponderEchoed.isUdp on) := by cases on <;> rfl
-  rw [hany] at hrows
   exact absentRules_congr hvn (absentRules_of_rows hrows hqt hfr hfa rfl)
 
 /-! ## `Dns.NegativeSoaTtl` from the walk's names -/
@@ -193,15 +190,15 @@ are the visited ones (`ReachedVisited`) and what the reply ends with at each
 visited name (`NegEnd`, with the zone's `Dns.Run.ParentDsAt` as the
 exemption). -/
 theorem zones_negative (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config s on query ask m q Q asked t len1 s1 self1 rp1 L}
-    (hc : DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L)
+    {config s any query ask m q Q asked t len1 s1 self1 rp1 L}
+    (hc : DoneGiven MI config s any query ask m q Q asked t len1 s1 self1 rp1 L)
     (hreach : ReachedVisited MI ask (staged0 s t)
-      (echoReply Q.opt.isSome responder.write.NOERROR len1 asked (DnsResponderEchoed.anyOf on))
-      0#usize (echoReply Q.opt.isSome responder.write.NOERROR len1 asked (DnsResponderEchoed.anyOf on)).qname_len
+      (echoReply Q.opt.isSome responder.write.NOERROR len1 asked any)
+      0#usize (echoReply Q.opt.isSome responder.write.NOERROR len1 asked any).qname_len
       true self1 rp1 L.an q q.qclass)
     (hend : ∀ v, Visits MI ask (staged0 s t)
-      (echoReply Q.opt.isSome responder.write.NOERROR len1 asked (DnsResponderEchoed.anyOf on))
-      0#usize (echoReply Q.opt.isSome responder.write.NOERROR len1 asked (DnsResponderEchoed.anyOf on)).qname_len
+      (echoReply Q.opt.isSome responder.write.NOERROR len1 asked any)
+      0#usize (echoReply Q.opt.isSome responder.write.NOERROR len1 asked any).qname_len
       true self1 rp1 v →
       NegEnd MI (staged0 s t) asked.class asked.kind rp1 L (Dns.Run.ParentDsAt (dataOf MI s).zones m) v) :
     ∀ addresses, ∀ z ∈ ((respOf config addresses).withData (dataOf MI s)).zones,

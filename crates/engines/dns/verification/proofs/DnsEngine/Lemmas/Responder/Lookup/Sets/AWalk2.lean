@@ -295,15 +295,15 @@ end AWalk
 
 /-- The additional section of every complete answer of the zone lookup. -/
 theorem done_additional (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI) :
-    ∀ {config s on query ask m q Q asked t len1 s1 self1 rp1 L},
-      DnsResponderLookupDone.DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L →
+    ∀ {config s any query ask m q Q asked t len1 s1 self1 rp1 L},
+      DnsResponderLookupDone.DoneGiven MI config s any query ask m q Q asked t len1 s1 self1 rp1 L →
       Addrs (UsableNow MI s) (dataOf MI s).held L := by
-  intro config s on query ask m q Q asked t len1 s1 self1 rp1 L hc
+  intro config s any query ask m q Q asked t len1 s1 self1 rp1 L hc
   obtain ⟨I0, hrc0, hn0, hF⟩ := DnsResponderLookupMisc.done_start MI hc
   have hq1 := hc.question_eq; have hkind := hc.kind_eq; have hclass := hc.class_eq; have hB := hc.built
   have hR : RInv MI config (dataOf MI (DnsResponderLookup.staged0 s t)).held q [] q.qname (DnsResponderLookup.staged0 s t)
-      (DnsResponderEchoed.echoReply Q.opt.isSome responder.write.NOERROR len1 asked (DnsResponderEchoed.anyOf on)) 0#usize
-      (DnsResponderEchoed.echoReply Q.opt.isSome responder.write.NOERROR len1 asked (DnsResponderEchoed.anyOf on)).qname_len :=
+      (DnsResponderEchoed.echoReply Q.opt.isSome responder.write.NOERROR len1 asked any) 0#usize
+      (DnsResponderEchoed.echoReply Q.opt.isSome responder.write.NOERROR len1 asked any).qname_len :=
     { ainv := I0, named := hn0, rcode := hrc0, qtype := hkind, qclass := hclass, rc := rc_nil _ _ }
   have H := awalk MI hlaw m hq1 ask hF [] q.qname hR (fun x hx => by cases hx)
   have H := H L hB
@@ -322,11 +322,11 @@ the server may use for its target in its CLASS is in the answer or additional
 section, and the additional section has no other RR (RFC 2181 6.1, RFC 1034
 4.3.2 step 6). -/
 theorem done_addrs (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI) :
-    ∀ {config s on query ask m q Q asked t len1 s1 self1 rp1 L},
-      DnsResponderLookupDone.DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L →
+    ∀ {config s any query ask m q Q asked t len1 s1 self1 rp1 L},
+      DnsResponderLookupDone.DoneGiven MI config s any query ask m q Q asked t len1 s1 self1 rp1 L →
       Dns.AdditionalAddresses (UsableNow MI s) (DnsResponderLookupDone.fullOf config.udp_payload Q rp1 q L) ∧
         Dns.AdditionalLocal (UsableNow MI s) (DnsResponderLookupDone.fullOf config.udp_payload Q rp1 q L) := by
-  intro config s on query ask m q Q asked t len1 s1 self1 rp1 L hc
+  intro config s any query ask m q Q asked t len1 s1 self1 rp1 L hc
   obtain ⟨targets, added⟩ := done_additional MI hlaw hc
   have hadd : (DnsResponderLookupDone.fullOf config.udp_payload Q rp1 q L).additionalRRs = L.gl ++ L.ex :=
     DnsResponderTrunc.reply_additionalRRs _ _ _ _ _ _
@@ -359,11 +359,11 @@ and no answer RR of an authority RR's RRSet (the premise of
 `DnsResponderLookupMisc.done_answerSep_of`); the other sections are apart by
 `done_answerSep_of`, `done_authoritySep` and `done_extraSep`. -/
 theorem done_noDup_of (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config : responder.Config} {s : responder.Server M Z R B O S X} {on : responder.Transport}
+    {config : responder.Config} {s : responder.Server M Z R B O S X} {any : responder.write.AnyAnswer}
     {query : Slice U8} {ask : responder.Ask}
     {m : Dns.Message} {q : Dns.Question} {Q : responder.read.Query} {asked : responder.read.Asked} {t : S}
     {len1 : Usize} {s1 : Slice U8} {self1 : responder.Server M Z R B O S X} {rp1 : responder.write.Reply}
-    {L : Secs} (hc : DnsResponderLookupDone.DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L)
+    {L : Secs} (hc : DnsResponderLookupDone.DoneGiven MI config s any query ask m q Q asked t len1 s1 self1 rp1 L)
     (han : L.an.Pairwise (fun a b => ¬ Dns.SameRR a b)) (hns : L.ns.Pairwise (fun a b => ¬ Dns.SameRR a b))
     (hgl : L.gl.Pairwise (fun a b => ¬ Dns.SameRR a b)) (hex : L.ex.Pairwise (fun a b => ¬ Dns.SameRR a b))
     (hans : ∀ a ∈ L.an, ∀ b ∈ L.ns, ¬ Dns.SameRRSet a b) :

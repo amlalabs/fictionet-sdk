@@ -1,5 +1,5 @@
 import DnsEngine.Lemmas.Responder.Lookup.Done
-import DnsEngine.Lemmas.Responder.Lookup.Returns.Follow
+import DnsEngine.Lemmas.Responder.Lookup.Returns.Lookup
 import DnsEngine.Lemmas.Responder.Writes.Sends
 import DnsEngine.Lemmas.Responder.Writes.Taken
 
@@ -10,7 +10,7 @@ buffer, nor on whether the reply is to be truncated (`reply_ends`). It drops eve
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun DnsResponderStore DnsResponderFinish DnsResponderEchoed DnsResponderLookupDone DnsEffect.Responder.Resolve
-open DnsResponderLookup (staged0 failedOf_eq after_follow)
+open DnsResponderLookup (staged0 failedOf_eq after_lookup storeGood_rowsShort)
 
 set_option autoImplicit false
 
@@ -48,32 +48,31 @@ theorem standard_ends (hlaw : DnsResponderArena.MemoryLawful MI) (content : Done
       (echoReply Q.opt.isSome responder.write.NOERROR len asked (anyOf on)) on truncate out ask) := by
   have good := taken.good
   have valid := taken.name_valid
-  obtain ⟨staged, empty, named⟩ :=
-    lookup_start MI good valid taken.stage_ref taken.qname_len taken.stage_len_eq taken.qname_at Q.opt.isSome asked (anyOf on)
+  have staged := (lookup_start MI good valid taken.stage_ref taken.qname_len taken.stage_len_eq taken.qname_at Q.opt.isSome asked (anyOf on)).1
   by_cases data : DataClass q.qclass.val
   case neg =>
     refine .replies ⟨sendable_echoed (rcode := responder.write.REFUSED) hlaw staged taken.stage_ref valid taken.qname_len taken.qname_at
       taken.kind_eq.symm taken.class_eq.symm (.inl (by rw [echoReply, DnsBuild.reply, DnsEffect.Responder.Write.REFUSED_val]; decide)),
       fun finish => (standard_effect ..).mpr (.refused (taken.class_eq ▸ data) finish)⟩
-  obtain ⟨r, s1, rp1, follow⟩ := DnsResponderLookupReturns.follows hlaw config s ask t len st q.qname Q.opt.isSome asked (anyOf on) good valid
+  obtain ⟨r, s1, rp1, lookup⟩ := DnsResponderLookupReturns.lookups hlaw config s ask t len st q.qname Q.opt.isSome asked (anyOf on) good valid
     taken.stage_ref taken.qname_len taken.stage_len_eq taken.qname_at
-  have few := valid.2
-  rw [← Dns.Wire.length_flat, ← taken.qname_len] at few
-  obtain ⟨_, same, long, -⟩ := (DnsResponderUndecoded.store_ready MI config _ staged).stage
-  rw [taken.stage_ref, ok.injEq] at same
-  subst same
-  obtain ⟨moved, -, last⟩ := DnsResponderLookupFrame.follow_moves MI hlaw len.val st.length _ _ ask (by simp [echoReply, DnsBuild.reply])
-    (fun x isView => by rw [taken.stage_ref, ok.injEq] at isView; exact isView ▸ rfl) (DnsResponderLookup.storeGood_rowsShort MI hlaw staged)
-    (by simp only [echoReply, DnsBuild.reply]; omega) follow
+  obtain ⟨s0, any, _, -, isOne, taken, follow⟩ := taken.last_run hlaw lookup
+  have good := taken.good
+  obtain ⟨-, empty, named⟩ :=
+    lookup_start MI good valid taken.stage_ref taken.qname_len taken.stage_len_eq taken.qname_at Q.opt.isSome asked any
+  obtain ⟨_, same, long, -⟩ := (DnsResponderUndecoded.store_ready MI config _ good).stage
+  obtain rfl := DnsEffect.Lib.ok_inj (taken.stage_ref.symm.trans same)
+  obtain ⟨moved, -, last⟩ :=
+    DnsResponderLookup.echoed_moves hlaw (storeGood_rowsShort MI hlaw good) taken.stage_ref (by omega) valid taken.qname_len follow
   obtain ⟨st1, view, -, front⟩ := moved.keeps.stage taken.stage_ref
-  cases after_follow Q on (by simpa only [echoReply, DnsBuild.reply, taken.class_eq] using data) follow view with
+  cases after_lookup Q on (by simpa only [echoReply, DnsBuild.reply, taken.class_eq] using data) lookup view with
   | failed sends =>
-    have sendable := sendable_echoed (q := Q) (rcode := responder.write.SERVFAIL) (opt := Q.opt.isSome) (any := anyOf on) hlaw
-      (moved.keeps.frame.good staged) view valid taken.qname_len (front ▸ taken.qname_at) taken.kind_eq.symm taken.class_eq.symm
+    have sendable := sendable_echoed (q := Q) (rcode := responder.write.SERVFAIL) (opt := Q.opt.isSome) (any := any) hlaw
+      (moved.keeps.frame.good good) view valid taken.qname_len (front ▸ taken.qname_at) taken.kind_eq.symm taken.class_eq.symm
       (.inl (by rw [echoReply, DnsBuild.reply, DnsEffect.Responder.Write.SERVFAIL_val]; decide))
     exact .replies ⟨sendable, fun finish => sends _ (by rw [failedOf_eq moved]; exact finish)⟩
   | missing hands =>
-    obtain ⟨_, copied, -⟩ := missing_named MI hlaw config s ask t len st q.qname _ asked _ s1 rp1 _ _ st1 good valid taken.stage_ref
+    obtain ⟨_, copied, -⟩ := missing_named MI hlaw config s0 ask _ len _ q.qname _ asked _ s1 rp1 _ _ st1 good valid taken.stage_ref
       taken.qname_len taken.stage_len_eq taken.qname_at follow view
     exact .missing (hands _ copied)
   | @built step ends room sends =>
@@ -81,7 +80,7 @@ theorem standard_ends (hlaw : DnsResponderArena.MemoryLawful MI) (content : Done
     | Missing => exact ends.elim
     | Next a l => exact absurd rfl (last a l)
     | Done =>
-      obtain ⟨-, -, L, built, all⟩ := DnsResponderLookupBuilt.follow_from_zones MI hlaw staged _ ask empty named follow
+      obtain ⟨-, -, L, built, all⟩ := DnsResponderLookupBuilt.follow_from_zones MI hlaw good _ ask empty named follow
       obtain ⟨rcode, isContent⟩ := content { taken with not_xfr := notTransfer, class_ok := data, follow_ok := follow, built, all_from := all }
       have after := followed MI hlaw good valid taken.kind_eq taken.class_eq taken.stage_ref taken.qname_len taken.stage_len_eq taken.qname_at follow
       have is := isContent (Slice.new _)

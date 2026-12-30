@@ -193,20 +193,20 @@ theorem follows_rcode (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponder
 invariant, no record yet, NOERROR, and the question's name staged at the
 front. -/
 theorem done_start (MI : responder.Memory M Z R B O S X) {config : responder.Config}
-    {s : responder.Server M Z R B O S X} {on : responder.Transport} {query : Slice U8} {ask : responder.Ask}
+    {s : responder.Server M Z R B O S X} {any : responder.write.AnyAnswer} {query : Slice U8} {ask : responder.Ask}
     {m : Dns.Message} {q : Dns.Question} {Q : responder.read.Query} {asked : responder.read.Asked} {t : S}
     {len1 : Usize} {s1 : Slice U8} {self1 : responder.Server M Z R B O S X} {rp1 : responder.write.Reply}
-    {L : Secs} (hc : DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L) :
+    {L : Secs} (hc : DoneGiven MI config s any query ask m q Q asked t len1 s1 self1 rp1 L) :
     AInv MI config (dataOf MI (staged0 s t)).held .Answer [] (staged0 s t)
-        (echoReply Q.opt.isSome responder.write.NOERROR len1 asked (DnsResponderEchoed.anyOf on)) ∧
-      (echoReply Q.opt.isSome responder.write.NOERROR len1 asked (DnsResponderEchoed.anyOf on)).rcode =
+        (echoReply Q.opt.isSome responder.write.NOERROR len1 asked any) ∧
+      (echoReply Q.opt.isSome responder.write.NOERROR len1 asked any).rcode =
         responder.write.NOERROR ∧
       NameIs MI (staged0 s t)
-        (echoReply Q.opt.isSome responder.write.NOERROR len1 asked (DnsResponderEchoed.anyOf on)) 0#usize
-        (echoReply Q.opt.isSome responder.write.NOERROR len1 asked (DnsResponderEchoed.anyOf on)).qname_len q.qname ∧
+        (echoReply Q.opt.isSome responder.write.NOERROR len1 asked any) 0#usize
+        (echoReply Q.opt.isSome responder.write.NOERROR len1 asked any).qname_len q.qname ∧
       Follows MI ask (staged0 s t)
-        (echoReply Q.opt.isSome responder.write.NOERROR len1 asked (DnsResponderEchoed.anyOf on)) 0#usize
-        (echoReply Q.opt.isSome responder.write.NOERROR len1 asked (DnsResponderEchoed.anyOf on)).qname_len
+        (echoReply Q.opt.isSome responder.write.NOERROR len1 asked any) 0#usize
+        (echoReply Q.opt.isSome responder.write.NOERROR len1 asked any).qname_len
         true self1 rp1 := by
   have hg := hc.good; have hd := hc.decode; have hq1 := hc.question_eq; have hcls := hc.class_ok
   have hid := hc.id_eq; have hfl := hc.flags_eq; have hkind := hc.kind_eq; have hclass := hc.class_eq
@@ -221,15 +221,15 @@ theorem done_start (MI : responder.Memory M Z R B O S X) {config : responder.Con
   have hv : q.qname.Valid := Dns.Wire.decode_question_names hdw q (by rw [hq1]; exact List.mem_singleton_self q)
   have hfl1 : q.qname.flat.length ≤ 255 := by rw [Dns.Wire.length_flat]; exact hv.2
   obtain ⟨hg0, hb0, -⟩ :=
-    lookup_start MI hg hv ht hlen1 hl1 hat1 Q.opt.isSome asked (DnsResponderEchoed.anyOf on)
+    lookup_start MI hg hv ht hlen1 hl1 hat1 Q.opt.isSome asked any
   refine ⟨.start hg0 hb0, rfl, ⟨hv, hlen1, fun st h => by rw [ht, ok.injEq] at h; subst h; exact hat1⟩,
     follow_follows MI _ _ ask hfol⟩
 
 /-- `DoneGroups.rcode`: the RCODE of a complete answer is at most 6. -/
 theorem done_rcode (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI) :
-    ∀ {config s on query ask m q Q asked t len1 s1 self1 rp1 L},
-      DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L → rp1.rcode.val ≤ 6 := by
-  intro config s on query ask m q Q asked t len1 s1 self1 rp1 L hc
+    ∀ {config s any query ask m q Q asked t len1 s1 self1 rp1 L},
+      DoneGiven MI config s any query ask m q Q asked t len1 s1 self1 rp1 L → rp1.rcode.val ≤ 6 := by
+  intro config s any query ask m q Q asked t len1 s1 self1 rp1 L hc
   obtain ⟨I0, hrc0, hn0, hF⟩ := done_start MI hc
   exact follows_rcode MI hlaw hF [] q.qname I0 hrc0 hn0
 
@@ -281,11 +281,11 @@ theorem rrFits_of_row {held : List Dns.RR} (hh : ∀ a ∈ held, Dns.Wire.RRFits
 a reply with glue or other addresses has an answer or an authority RR (the
 addresses are those of their targets). -/
 theorem done_fits_of (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config : responder.Config} {s : responder.Server M Z R B O S X} {on : responder.Transport}
+    {config : responder.Config} {s : responder.Server M Z R B O S X} {any : responder.write.AnyAnswer}
     {query : Slice U8} {ask : responder.Ask}
     {m : Dns.Message} {q : Dns.Question} {Q : responder.read.Query} {asked : responder.read.Asked} {t : S}
     {len1 : Usize} {s1 : Slice U8} {self1 : responder.Server M Z R B O S X} {rp1 : responder.write.Reply}
-    {L : Secs} (hc : DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L)
+    {L : Secs} (hc : DoneGiven MI config s any query ask m q Q asked t len1 s1 self1 rp1 L)
     (hadd : L.gl ++ L.ex ≠ [] → L.an ++ L.ns ≠ []) :
     Dns.Wire.MessageFits (fullOf config.udp_payload Q rp1 q L) := by
   have hg := hc.good; have hd := hc.decode; have hq1 := hc.question_eq; have hcls := hc.class_ok
@@ -300,15 +300,10 @@ theorem done_fits_of (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
   have hdw : Dns.decodeWith true (wireOf query.val) = .ok m := hd
   have hv : q.qname.Valid := Dns.Wire.decode_question_names hdw q (by rw [hq1]; exact List.mem_singleton_self q)
   have hfl1 : q.qname.flat.length ≤ 255 := by rw [Dns.Wire.length_flat]; exact hv.2
-  have hL0 : StageLen MI (staged0 s t) st0.length := by
-    intro x hx; rw [ht, ok.injEq] at hx; subst hx; exact hl1'
-  obtain ⟨hmv, -, -⟩ := follow_moves MI hlaw len1.val st0.length (staged0 s t)
-    (echoReply Q.opt.isSome responder.write.NOERROR len1 asked (DnsResponderEchoed.anyOf on)) ask
-    (by simp [echoReply, DnsBuild.reply]) hL0
-    (DnsResponderLookup.rowsShort_staged MI s _ (DnsResponderLookup.storeGood_rowsShort MI hlaw hg))
-    (by simp only [echoReply, DnsBuild.reply]; omega) hfol
+  obtain ⟨hmv, -, -⟩ := DnsResponderLookup.echoed_moves hlaw
+    (DnsResponderLookup.rowsShort_staged MI s _ (DnsResponderLookup.storeGood_rowsShort MI hlaw hg)) ht (by omega) hv hlen1 hfol
   have hR0 : Room MI (staged0 s t)
-      (echoReply Q.opt.isSome responder.write.NOERROR len1 asked (DnsResponderEchoed.anyOf on)) :=
+      (echoReply Q.opt.isSome responder.write.NOERROR len1 asked any) :=
     ⟨rows, hrows, by
       have := hrows1 rows hrows; have h0 : (0#usize : Usize).val = 0 := rfl; simp only [echoReply, DnsBuild.reply]; omega⟩
   obtain ⟨rr, hrr, hroom⟩ := hmv.room hR0
@@ -540,11 +535,11 @@ theorem follows_ok (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
 /-- A complete answer's sections have a `Shape`, and with an authority RR
 an answer with no NS or SOA RR. -/
 theorem done_ok (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config : responder.Config} {s : responder.Server M Z R B O S X} {on : responder.Transport}
+    {config : responder.Config} {s : responder.Server M Z R B O S X} {any : responder.write.AnyAnswer}
     {query : Slice U8} {ask : responder.Ask}
     {m : Dns.Message} {q : Dns.Question} {Q : responder.read.Query} {asked : responder.read.Asked} {t : S}
     {len1 : Usize} {s1 : Slice U8} {self1 : responder.Server M Z R B O S X} {rp1 : responder.write.Reply}
-    {L : Secs} (hc : DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L) :
+    {L : Secs} (hc : DoneGiven MI config s any query ask m q Q asked t len1 s1 self1 rp1 L) :
     DnsResponderLookupTail.Shape L ∧ (L.ns ≠ [] → NoNsSoa L.an) ∧ DnsResponderLookupTail.Tl (dataOf MI s).held L := by
   obtain ⟨I0, hrc0, hn0, hF⟩ := done_start MI hc
   have hg := hc.good; have hd := hc.decode; have hq1 := hc.question_eq; have hcls := hc.class_ok
@@ -556,11 +551,11 @@ theorem done_ok (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.
 /-- A complete answer's sections have a `Shape` (DnsResponderLookupTail):
 answer only, the negative SOA, or a referral. -/
 theorem done_shape (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config : responder.Config} {s : responder.Server M Z R B O S X} {on : responder.Transport}
+    {config : responder.Config} {s : responder.Server M Z R B O S X} {any : responder.write.AnyAnswer}
     {query : Slice U8} {ask : responder.Ask}
     {m : Dns.Message} {q : Dns.Question} {Q : responder.read.Query} {asked : responder.read.Asked} {t : S}
     {len1 : Usize} {s1 : Slice U8} {self1 : responder.Server M Z R B O S X} {rp1 : responder.write.Reply}
-    {L : Secs} (hc : DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L) :
+    {L : Secs} (hc : DoneGiven MI config s any query ask m q Q asked t len1 s1 self1 rp1 L) :
     DnsResponderLookupTail.Shape L ∧ AllFrom (dataOf MI s).held L := by
   refine ⟨(done_ok MI hlaw hc).1, ?_⟩
   have hg := hc.good; have hd := hc.decode; have hq1 := hc.question_eq; have hcls := hc.class_ok
@@ -579,10 +574,10 @@ theorem ns_ne_nil {L : Secs} (h : L.an ++ L.ns = []) : L.an = [] ∧ L.ns = [] :
 the answer's or the referral's targets, so a reply with any has an answer
 or an authority RR. -/
 theorem done_fits (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI) :
-    ∀ {config s on query ask m q Q asked t len1 s1 self1 rp1 L},
-      DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L →
+    ∀ {config s any query ask m q Q asked t len1 s1 self1 rp1 L},
+      DoneGiven MI config s any query ask m q Q asked t len1 s1 self1 rp1 L →
         Dns.Wire.MessageFits (fullOf config.udp_payload Q rp1 q L) := by
-  intro config s on query ask m q Q asked t len1 s1 self1 rp1 L hc
+  intro config s any query ask m q Q asked t len1 s1 self1 rp1 L hc
   refine done_fits_of MI hlaw hc fun hne h0 => ?_
   obtain ⟨ha0, hn0⟩ := ns_ne_nil h0
   rcases (done_shape MI hlaw hc).1 with ⟨hn, hg, -, he⟩ | ⟨hg, he, -⟩ | ⟨on, hN, hG, hEx⟩
@@ -621,11 +616,11 @@ theorem full_additionalRRs (payload : Std.U16) (Q : responder.read.Query) (rp : 
 with an additional RR: the authority section holds NS or SOA RRs, the
 additional section A or AAAA RRs. -/
 theorem done_authoritySep (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI) :
-    ∀ {config s on query ask m q Q asked t len1 s1 self1 rp1 L},
-      DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L →
+    ∀ {config s any query ask m q Q asked t len1 s1 self1 rp1 L},
+      DoneGiven MI config s any query ask m q Q asked t len1 s1 self1 rp1 L →
         ∀ a ∈ (fullOf config.udp_payload Q rp1 q L).authority,
           ∀ b ∈ (fullOf config.udp_payload Q rp1 q L).additionalRRs, ¬ Dns.SameRRSet a b := by
-  intro config s on query ask m q Q asked t len1 s1 self1 rp1 L hc a ha b hb
+  intro config s any query ask m q Q asked t len1 s1 self1 rp1 L hc a ha b hb
   obtain ⟨hS, hf⟩ := done_shape MI hlaw hc
   rw [full_authority] at ha
   rw [full_additionalRRs] at hb
@@ -636,10 +631,10 @@ answer is in-domain glue: outside a referral the authority section has no
 NS RR; in a referral every NS RR has the cut's owner, so an address
 `RefAddr .NotGlue` took is below none of them. -/
 theorem done_extraNotGlue (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI) :
-    ∀ {config s on query ask m q Q asked t len1 s1 self1 rp1 L},
-      DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L →
+    ∀ {config s any query ask m q Q asked t len1 s1 self1 rp1 L},
+      DoneGiven MI config s any query ask m q Q asked t len1 s1 self1 rp1 L →
         ∀ r ∈ L.ex, ¬ Dns.InDomainGlue m (fullOf config.udp_payload Q rp1 q L) r := by
-  intro config s on query ask m q Q asked t len1 s1 self1 rp1 L hc y hy hgl
+  intro config s any query ask m q Q asked t len1 s1 self1 rp1 L hc y hy hgl
   obtain ⟨ns', hgn⟩ := (DnsResponderSpec.inDomainGlue_iff.mp hgl).ns
   have hns' := hgn.mem; have hnt' := hgn.ns_type
   obtain ⟨t', -, he', hb'⟩ := hgn.target
@@ -661,10 +656,10 @@ pass adds no RR of an answer RR's RRSet (`AnSep`); authority: NS or SOA
 against A or AAAA; glue: in a referral the glue's targets are below the
 cut's owner and the other addresses' are not. -/
 theorem done_extraSep (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI) :
-    ∀ {config s on query ask m q Q asked t len1 s1 self1 rp1 L},
-      DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L →
+    ∀ {config s any query ask m q Q asked t len1 s1 self1 rp1 L},
+      DoneGiven MI config s any query ask m q Q asked t len1 s1 self1 rp1 L →
         ∀ r ∈ L.ex, ∀ x ∈ L.an ++ L.ns ++ L.gl, ¬ Dns.SameRRSet x r := by
-  intro config s on query ask m q Q asked t len1 s1 self1 rp1 L hc r hr x hx hxr
+  intro config s any query ask m q Q asked t len1 s1 self1 rp1 L hc r hr x hx hxr
   obtain ⟨hS, hf⟩ := done_shape MI hlaw hc
   have hrt := hf.2 r (List.mem_append_right _ hr)
   have hsep : DnsResponderLookupRRSets.AnSep L → x ∈ L.an → False := fun h hxa =>
@@ -695,11 +690,11 @@ theorem done_extraSep (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponder
 additional RR of a complete answer shares an RRSet with an answer RR
 (`AnSep`). -/
 theorem done_answerSep_of (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config : responder.Config} {s : responder.Server M Z R B O S X} {on : responder.Transport}
+    {config : responder.Config} {s : responder.Server M Z R B O S X} {any : responder.write.AnyAnswer}
     {query : Slice U8} {ask : responder.Ask}
     {m : Dns.Message} {q : Dns.Question} {Q : responder.read.Query} {asked : responder.read.Asked} {t : S}
     {len1 : Usize} {s1 : Slice U8} {self1 : responder.Server M Z R B O S X} {rp1 : responder.write.Reply}
-    {L : Secs} (hc : DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L)
+    {L : Secs} (hc : DoneGiven MI config s any query ask m q Q asked t len1 s1 self1 rp1 L)
     (hns : ∀ a ∈ L.an, ∀ b ∈ L.ns, ¬ Dns.SameRRSet a b) :
     ∀ a ∈ (fullOf config.udp_payload Q rp1 q L).answer,
       ∀ b ∈ (fullOf config.udp_payload Q rp1 q L).authority ++
@@ -721,12 +716,12 @@ a complete answer shares an RRSet with an answer RR. Additional: `AnSep`;
 authority: the authority section holds NS or SOA RRs only when the answer
 holds neither (`done_ok`). -/
 theorem done_answerSep (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI) :
-    ∀ {config s on query ask m q Q asked t len1 s1 self1 rp1 L},
-      DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L →
+    ∀ {config s any query ask m q Q asked t len1 s1 self1 rp1 L},
+      DoneGiven MI config s any query ask m q Q asked t len1 s1 self1 rp1 L →
         ∀ a ∈ (fullOf config.udp_payload Q rp1 q L).answer,
           ∀ b ∈ (fullOf config.udp_payload Q rp1 q L).authority ++
             (fullOf config.udp_payload Q rp1 q L).additionalRRs, ¬ Dns.SameRRSet a b := by
-  intro config s on query ask m q Q asked t len1 s1 self1 rp1 L hc
+  intro config s any query ask m q Q asked t len1 s1 self1 rp1 L hc
   refine done_answerSep_of MI hlaw hc fun a ha b hb hab => ?_
   obtain ⟨hS, hnn, -⟩ := done_ok MI hlaw hc
   obtain ⟨h2, h6⟩ := hnn (List.ne_nil_of_mem hb) a ha

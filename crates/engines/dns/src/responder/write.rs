@@ -66,20 +66,20 @@ pub(crate) struct Reply {
 }
 
 /// How much a positive answer to QTYPE ANY holds (RFC 8482 section 4.1).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) enum AnyAnswer {
     /// Every RRset of the name: over TCP (RFC 8482 section 4.4).
     All,
-    /// One RRset of the name, the first held: over UDP, as BIND's
-    /// `minimal-any` answers.
-    First,
+    /// One RRset of the name: over UDP, as BIND's `minimal-any` answers. It
+    /// is the first held, or the one of this TYPE.
+    One(Option<u16>),
 }
 
 impl AnyAnswer {
     /// The answer to ANY a query on `on` gets.
     pub(crate) const fn on(on: Transport) -> Self {
         match on {
-            Transport::Udp => Self::First,
+            Transport::Udp => Self::One(None),
             Transport::Tcp => Self::All,
         }
     }

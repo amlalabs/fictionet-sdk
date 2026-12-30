@@ -6,7 +6,7 @@ import DnsEngine.Effect.Responder.Store.DataClass
 /-! # `Server::standard`, the one place proofs read it
 
 A standard query with one question and EDNS version 0 or none: REFUSED for
-a QCLASS that is no CLASS of data; otherwise the answer `follow` builds,
+a QCLASS that is no CLASS of data; otherwise the answer `lookup` builds,
 finished (`write::Server::finish`), or SERVFAIL with the question alone
 (`failed`) when the lookup ran out of room or left OPT less than
 `OPT_ROOM` octets of the stage; a name the caller is asked about is handed back as
@@ -48,7 +48,7 @@ inductive Run (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R 
       {reply1 : responder.write.Reply} {st : Slice U8}
       {res : responder.Outcome × responder.Server M Z R B O S X × Slice U8}
       (good : DataClass reply.qclass.val)
-      (follow : responder.resolve.Server.follow MI s reply ask = ok (.Ok step, s1, reply1))
+      (lookup : responder.resolve.Server.lookup MI s reply ask = ok (.Ok step, s1, reply1))
       (ends : Ends step)
       (view : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s1.arenas.stage = ok st)
       (room : noRoomB reply1 st = false)
@@ -58,7 +58,7 @@ inductive Run (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R 
       {reply1 : responder.write.Reply} {st : Slice U8}
       {res : responder.Outcome × responder.Server M Z R B O S X × Slice U8}
       (good : DataClass reply.qclass.val)
-      (follow : responder.resolve.Server.follow MI s reply ask = ok (.Ok step, s1, reply1))
+      (lookup : responder.resolve.Server.lookup MI s reply ask = ok (.Ok step, s1, reply1))
       (ends : Ends step)
       (view : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s1.arenas.stage = ok st)
       (noRoom : noRoomB reply1 st = true)
@@ -67,14 +67,14 @@ inductive Run (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R 
   | missing {a l : Usize} {s1 : responder.Server M Z R B O S X} {reply1 : responder.write.Reply}
       {st : Slice U8} {nm : names.Name}
       (good : DataClass reply.qclass.val)
-      (follow : responder.resolve.Server.follow MI s reply ask = ok (.Ok (.Missing a l), s1, reply1))
+      (lookup : responder.resolve.Server.lookup MI s reply ask = ok (.Ok (.Missing a l), s1, reply1))
       (view : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s1.arenas.stage = ok st)
       (copied : names.Name.copied st a l = ok nm) :
       Run MI s q reply on truncate out ask (.Missing nm, s1, out)
   | full {s1 : responder.Server M Z R B O S X} {reply1 : responder.write.Reply}
       {res : responder.Outcome × responder.Server M Z R B O S X × Slice U8}
       (good : DataClass reply.qclass.val)
-      (follow : responder.resolve.Server.follow MI s reply ask = ok (.Err (), s1, reply1))
+      (lookup : responder.resolve.Server.lookup MI s reply ask = ok (.Err (), s1, reply1))
       (fin : responder.write.Server.finish MI s1 q (failedOf reply1) on truncate out = ok res) :
       Run MI s q reply on truncate out ask res
 
@@ -93,8 +93,8 @@ theorem of_run {s : responder.Server M Z R B O S X} {q : responder.read.Query}
   simp only [Store.data_class_eq, bind_ok, decide_eq_true_eq]
   cases run with
   | refused bad fin => simp only [bad, ↓reduceIte, fin]
-  | @ended step s1 reply1 st res good follow ends view room fin =>
-    simp only [good, ↓reduceIte, follow, bind_ok, uncurry_apply_pair]
+  | @ended step s1 reply1 st res good lookup ends view room fin =>
+    simp only [good, ↓reduceIte, lookup, bind_ok, uncurry_apply_pair]
     cases step with
     | Missing a l => exact ends.elim
     | Next a l =>
@@ -105,8 +105,8 @@ theorem of_run {s : responder.Server M Z R B O S X} {q : responder.read.Query}
       simp only [view, bind_ok, lift]
       rw [room_eq, room]
       simp only [Bool.false_eq_true, ↓reduceIte, fin]
-  | @noRoom step s1 reply1 st res good follow ends view noRoom fin =>
-    simp only [good, ↓reduceIte, follow, bind_ok, uncurry_apply_pair]
+  | @noRoom step s1 reply1 st res good lookup ends view noRoom fin =>
+    simp only [good, ↓reduceIte, lookup, bind_ok, uncurry_apply_pair]
     cases step with
     | Missing a l => exact ends.elim
     | Next a l =>
@@ -117,10 +117,10 @@ theorem of_run {s : responder.Server M Z R B O S X} {q : responder.read.Query}
       simp only [view, bind_ok, lift]
       rw [room_eq, noRoom]
       simp only [↓reduceIte, failed_eq, bind_ok, fin]
-  | missing good follow view copied =>
-    simp only [good, ↓reduceIte, follow, bind_ok, uncurry_apply_pair, view, copied]
-  | full good follow fin =>
-    simp only [good, ↓reduceIte, follow, bind_ok, uncurry_apply_pair, failed_eq,
+  | missing good lookup view copied =>
+    simp only [good, ↓reduceIte, lookup, bind_ok, uncurry_apply_pair, view, copied]
+  | full good lookup fin =>
+    simp only [good, ↓reduceIte, lookup, bind_ok, uncurry_apply_pair, failed_eq,
       fin]
 
 theorem to_run {s : responder.Server M Z R B O S X} {q : responder.read.Query}
@@ -133,13 +133,13 @@ theorem to_run {s : responder.Server M Z R B O S X} {q : responder.read.Query}
   by_cases hb : DataClass reply.qclass.val
   · simp only [hb, ↓reduceIte] at h
     obtain ⟨r, s1, reply1, hbind⟩ := bind_inv3 h
-    have follow := hbind.run; have h := hbind.rest
+    have lookup := hbind.run; have h := hbind.rest
     simp only [uncurry_apply_pair] at h
     cases r with
     | Err u =>
       cases u
       simp only [failed_eq, bind_ok] at h
-      exact .full hb follow h
+      exact .full hb lookup h
     | Ok step =>
       cases step with
       | Missing a l =>
@@ -147,7 +147,7 @@ theorem to_run {s : responder.Server M Z R B O S X} {q : responder.read.Query}
         obtain ⟨st, view, h⟩ := bind_inv h
         obtain ⟨nm, copied, h⟩ := bind_inv h
         rw [← DnsEffect.Lib.ok_inj h]
-        exact .missing hb follow view copied
+        exact .missing hb lookup view copied
       | Next a l =>
         try simp only [lift, bind_ok] at h
         obtain ⟨st, view, h⟩ := bind_inv h
@@ -155,9 +155,9 @@ theorem to_run {s : responder.Server M Z R B O S X} {q : responder.read.Query}
         rw [room_eq] at h
         cases hr : noRoomB reply1 st
         · simp only [hr, Bool.false_eq_true, ↓reduceIte] at h
-          exact .ended hb follow trivial view hr h
+          exact .ended hb lookup trivial view hr h
         · simp only [hr, ↓reduceIte, failed_eq, bind_ok] at h
-          exact .noRoom hb follow trivial view hr h
+          exact .noRoom hb lookup trivial view hr h
       | Done =>
         try simp only [lift, bind_ok] at h
         obtain ⟨st, view, h⟩ := bind_inv h
@@ -165,9 +165,9 @@ theorem to_run {s : responder.Server M Z R B O S X} {q : responder.read.Query}
         rw [room_eq] at h
         cases hr : noRoomB reply1 st
         · simp only [hr, Bool.false_eq_true, ↓reduceIte] at h
-          exact .ended hb follow trivial view hr h
+          exact .ended hb lookup trivial view hr h
         · simp only [hr, ↓reduceIte, failed_eq, bind_ok] at h
-          exact .noRoom hb follow trivial view hr h
+          exact .noRoom hb lookup trivial view hr h
   · simp only [hb, ↓reduceIte] at h
     exact .refused hb h
 

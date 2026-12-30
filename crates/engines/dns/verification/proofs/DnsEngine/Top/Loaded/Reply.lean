@@ -34,10 +34,10 @@ theorem header_eq {query : List U8} {written : Dns.Header} (facts : HdrFacts que
 /-- `standard` writes the reply that the lookup built, if the query had no OPT record. -/
 theorem standard_done (hlaw : DnsResponderArena.MemoryLawful MI) {s s1 : responder.Server M Z R B O S X} {Q : responder.read.Query}
     {rp rp1 : responder.write.Reply} {on : responder.Transport} {out : Slice U8} {ask : responder.Ask} {res} (inet : rp.qclass = 1#u16)
-    (noOpt : rp1.opt = false) (follow : responder.resolve.Server.follow MI s rp ask = ok (.Ok .Done, s1, rp1))
+    (noOpt : rp1.opt = false) (lookup : responder.resolve.Server.lookup MI s rp ask = ok (.Ok .Done, s1, rp1))
     (finish : responder.write.Server.finish MI s1 Q rp1 on .AsNeeded out = ok res) : responder.resolve.Server.standard MI s Q rp on .AsNeeded out ask = ok res := by
   obtain ⟨_, view⟩ := ref_ok hlaw.stage s1.arenas.stage
-  exact (DnsEffect.Responder.Resolve.standard_effect ..).mpr (.ended (by rw [inet]; decide) follow
+  exact (DnsEffect.Responder.Resolve.standard_effect ..).mpr (.ended (by rw [inet]; decide) lookup
     trivial view (by rw [DnsEffect.Responder.Resolve.noRoomB, noOpt, Bool.false_and]) finish)
 
 /-- The addresses that were loaded are records of the zones. -/
@@ -83,10 +83,10 @@ theorem engine_answers (hlaw : DnsResponderArena.MemoryLawful MI) : AnswersWhatW
     rw [view, ok.injEq] at isView
     exact isView ▸ sameLength
   -- The lookup finds the addresses.
-  obtain ⟨-, empty, -⟩ := lookup_start MI good route.name_valid viewed isLength sameStage atFront Q.opt.isSome asked .First
+  obtain ⟨-, empty, -⟩ := lookup_start MI good route.name_valid viewed isLength sameStage atFront Q.opt.isSome asked (.One none)
   have isInet : asked.class = 1#u16 := UScalar.eq_of_val_eq route.class_eq
   have asking : Asking MI most zone handle loads n 0#usize (staged0 s (back staged))
-      (echoReply Q.opt.isSome responder.write.NOERROR len asked .First) := {
+      (echoReply Q.opt.isSome responder.write.NOERROR len asked (.One none)) := {
     held := held.frame (DnsResponderLookup.frame_staged MI s stage staged _ view viewed sameLength)
     inet, valid := route.name_valid, known, room := few, undelegated, empty
     named := fun x isView => by
@@ -106,7 +106,7 @@ theorem engine_answers (hlaw : DnsResponderArena.MemoryLawful MI) : AnswersWhatW
   have noError : rp1.rcode.val = 0 := (congrArg UScalar.val rcode).trans DnsEffect.Responder.Write.NOERROR_val
   have fromZones : AllFrom (dataOf MI s).held (onlyAnswer (addressesAt n loads)) :=
     ⟨fun x mem => .inl ⟨x, held.from_zones inet n x (by simpa [onlyAnswer, Secs.all, Secs.empty] using mem), rfl⟩, by simp [onlyAnswer, Secs.empty]⟩
-  obtain ⟨few', isContent⟩ := DnsResponderLookupMeets.doneContent MI hlaw (on := .Udp) {
+  obtain ⟨few', isContent⟩ := DnsResponderLookupMeets.doneContent MI hlaw (any := .One none) {
     good, decode := decoded, qr_false := asks.query, opcode_zero := asks.opcode, question_eq := asks.question
     opt_version_zero := by simp [noOpt]
     not_xfr := notTransfer
@@ -123,7 +123,7 @@ theorem engine_answers (hlaw : DnsResponderArena.MemoryLawful MI) : AnswersWhatW
   have sameLength := congrArg (fun reply => (Dns.Encode.message reply).length) isReply
   obtain rfl := chosen.eq_whole ((sameLength.trans_le inUdp).trans enough)
   obtain ⟨_, _, _, finish, sent, -⟩ := sends isOut.short
-  have finish := routed.trans (standard_done hlaw isInet after.opt_eq follow finish)
+  have finish := routed.trans (standard_done hlaw isInet after.opt_eq ((DnsEffect.Responder.Resolve.lookup_effect ..).mpr (.found follow)) finish)
   cases sent with
   | whole wrote => exact ⟨_, _, _, finish, wrote.octets.trans (congrArg Dns.Encode.message isReply)⟩
   | noRoom isLength over => exact absurd inOut (not_le.mpr (isLength.trans sameLength ▸ over))

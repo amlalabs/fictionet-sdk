@@ -533,12 +533,10 @@ theorem node_nodata (hlaw : DnsResponderArena.MemoryLawful MI) {config : respond
   match (DnsEffect.Responder.Resolve.node_effect MI s rp z at_ len _ s' rp').mp h with
   | .noCname (w := w) (answered := answered) (walk := walk) .. =>
     have hw : w = rp.qtype := by
-      match (DnsEffect.Responder.Resolve.answered_type_effect MI s rp z at_ w).mp answered with
-      | .keep .. => rfl
-      | .empty .. => rfl
-      | .first (isAny := hq) .. =>
-        rw [hqd] at hq
-        have := congrArg UScalar.val hq
+      cases (DnsEffect.Responder.Resolve.answered_type_effect MI s rp z at_ w).mp answered with
+      | keep | unheld => rfl
+      | held isAny =>
+        have := congrArg UScalar.val (hqd.symm.trans isAny)
         rw [DS_val, DnsResponderLookupNegative.ANY_val] at this; omega
     subst hw
     refine node_walk_skip MI hlaw z at_ rp.qtype m hmv _ walk rfl hg hm ?_ _ rfl

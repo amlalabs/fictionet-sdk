@@ -354,7 +354,7 @@ open DnsResponderLookup in
 /-- A complete answer of the zone lookup: `Server::follow` completes an answer to a standard query from the reply that echoes its question, and the
 rows of the reply stand for RRs `L` of the zones held. -/
 structure DoneGiven (MI : responder.Memory M Z R B O S X) (config : responder.Config)
-    (s : responder.Server M Z R B O S X) (on : responder.Transport) (query : Slice U8)
+    (s : responder.Server M Z R B O S X) (any : responder.write.AnyAnswer) (query : Slice U8)
     (ask : responder.Ask) (m : Dns.Message)
     (q : Dns.Question) (Q : responder.read.Query) (asked : responder.read.Asked) (t : S) (len1 : Usize)
     (s1 : Slice U8) (self1 : responder.Server M Z R B O S X) (rp1 : responder.write.Reply) (L : Secs) :
@@ -362,7 +362,7 @@ structure DoneGiven (MI : responder.Memory M Z R B O S X) (config : responder.Co
   not_xfr : ¬ (q.qtype.val = 251 ∨ q.qtype.val = 252)
   class_ok : DataClass q.qclass.val
   follow_ok : responder.resolve.Server.follow MI (staged0 s t)
-    (echoReply Q.opt.isSome responder.write.NOERROR len1 asked (DnsResponderEchoed.anyOf on))
+    (echoReply Q.opt.isSome responder.write.NOERROR len1 asked any)
     ask = ok (.Ok .Done, self1, rp1)
   built : Built MI self1 rp1 L
   all_from : AllFrom (dataOf MI s).held L
@@ -370,9 +370,9 @@ structure DoneGiven (MI : responder.Memory M Z R B O S X) (config : responder.Co
 /-- What every complete answer of the zone lookup must meet: its RCODE is one the lookup gives (at most YXDOMAIN) and its full reply meets
 `ContentOk`. -/
 def DoneContent (MI : responder.Memory M Z R B O S X) : Prop :=
-  ∀ {config s on query ask m q Q asked t len1 s1 self1 rp1 L}, DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L →
+  ∀ {config s any query ask m q Q asked t len1 s1 self1 rp1 L}, DoneGiven MI config s any query ask m q Q asked t len1 s1 self1 rp1 L →
     rp1.rcode.val ≤ 6 ∧ ∀ addresses, ContentOk ((respOf config addresses).withData (dataOf MI s)) m
-      (fullOf config.udp_payload Q rp1 q L) L (DnsResponderEchoed.isUdp on)
+      (fullOf config.udp_payload Q rp1 q L) L (DnsEffect.Responder.Resolve.isOne any)
 
 /-- What `follow` leaves of the server `s` and of the question `q` that it was asked: all that `finish` needs beside the records.
 `opt` says whether the query had an OPT record. -/
@@ -402,13 +402,7 @@ theorem followed (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena
   obtain ⟨rows, hrows⟩ := hrd.sections
   have hrows1 := hrd.rows_pos
   have hl1' := hl1 st0 hst0
-  have hL0 : StageLen MI (staged0 s t) st0.length := by
-    intro x hx; rw [ht, ok.injEq] at hx; subst hx; exact hl1'
-  have hfl1 : q.qname.flat.length ≤ 255 := by rw [Dns.Wire.length_flat]; exact hv.2
-  obtain ⟨hmv, -, -⟩ := follow_moves MI hlaw len1.val st0.length (staged0 s t)
-    (echoReply opt responder.write.NOERROR len1 asked any)
-    ask (by simp [echoReply, DnsBuild.reply]) hL0
-    (rowsShort_staged MI s _ (storeGood_rowsShort MI hlaw hg)) (by simp only [echoReply, DnsBuild.reply]; omega) hfol
+  obtain ⟨hmv, -, -⟩ := echoed_moves hlaw (rowsShort_staged MI s _ (storeGood_rowsShort MI hlaw hg)) ht (by omega) hv hlen1 hfol
   have hcfg : self1.config = config := by
     obtain ⟨t', t2, hkeep7⟩ := hmv.keeps; have he := hkeep7.eq; rw [he]; exact hg.sizes.sameConfig
   have hqs : QStaged MI self1 rp1 q := by
@@ -441,8 +435,8 @@ open DnsResponderLookup in
 /-- `DoneServes` from what every complete answer meets (`DoneContent`). -/
 theorem doneServes_of_content (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
     (hc : DoneContent MI) : DoneServes MI (DnsResponderStore.StoreGood MI) := by
-  intro config s on query out ask m q Q asked t len1 s1 self1 rp1 hg hout hout' hql hd hqr hop hq1
-    hver0 hxfr hcls hread hid hfl hkind hclass hn hs ht hlen1 hl1 hat1 hfol hroom
+  intro config s on query out ask m q Q asked any t len1 s1 self1 rp1 hg hout hout' hql hd hqr hop hq1
+    hver0 hxfr hcls hread hid hfl hkind hclass hn hs ht hlen1 hl1 hat1 hany hfol hroom
   have hmax : query.val.length + 65600 ≤ Usize.max := by simpa [Slice.length] using hql
   have hv : q.qname.Valid := by
     obtain ⟨Q', evs, _hdr⟩ := DnsResponderBare.decoded_reads query hmax m hd hqr
@@ -451,7 +445,7 @@ theorem doneServes_of_content (MI : responder.Memory M Z R B O S X) (hlaw : DnsR
     have hv := _hfa.name_valid
     exact hv
   obtain ⟨hg0, hb0, hn0⟩ :=
-    lookup_start MI hg hv ht hlen1 hl1 hat1 Q.opt.isSome asked (DnsResponderEchoed.anyOf on)
+    lookup_start MI hg hv ht hlen1 hl1 hat1 Q.opt.isSome asked any
   obtain ⟨g1, d1, L, _hr8⟩ := follow_from_zones MI hlaw hg0 _ ask hb0 hn0 hfol; obtain ⟨hb1, hf1⟩ := _hr8
   obtain ⟨hrc6, hcont⟩ := hc {
     good := hg, decode := hd, qr_false := hqr, opcode_zero := hop, question_eq := hq1, opt_version_zero := hver0, not_xfr := hxfr
@@ -470,7 +464,7 @@ theorem doneServes_of_content (MI : responder.Memory M Z R B O S X) (hlaw : DnsR
   refine ⟨_, _, _, hfin', DnsResponderBare.Frame.trans after.frame writes.frame, writes.length,
     fun addresses conn => ⟨wrote.length_le, ?_⟩⟩
   have hcf : ContentOk ((respOf config addresses).withData (dataOf MI s)) m
-      (fullOf self1.config.udp_payload Q rp1 q L) L (DnsResponderEchoed.isUdp on) := by rw [hcfg]; exact hcont addresses
+      (fullOf self1.config.udp_payload Q rp1 q L) L (DnsResponderEchoed.isUdp on) := by rw [hcfg, ← hany]; exact hcont addresses
   obtain ⟨hopq, hra, hsup⟩ := DnsResponderAnswerAll.resp_facts config addresses (dataOf MI s)
   have hp : ((respOf config addresses).withData (dataOf MI s)).udpPayload =
       min self1.config.udp_payload.val self1.config.udp_reply_bytes.val := by
@@ -497,10 +491,10 @@ theorem doneServes_of_content (MI : responder.Memory M Z R B O S X) (hlaw : DnsR
 
 /-! ## The responder's runs -/
 
-/-- The contracts of the responder's calls, given that the zone lookup returns (`FollowReturns`) and that every complete answer of it meets
+/-- The contracts of the responder's calls, given that the zone lookup returns (`LookupReturns`) and that every complete answer of it meets
 `ContentOk` (`DoneContent`). -/
 def contracts_of_content (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    (follows : DnsResponderLookup.FollowReturns MI (DnsResponderStore.StoreGood MI)) (hc : DoneContent MI) :
+    (follows : DnsResponderLookup.LookupReturns MI (DnsResponderStore.StoreGood MI)) (hc : DoneContent MI) :
     AnswerContracts MI :=
   DnsResponderUndecoded.contracts_of_lookup MI
     (DnsResponderLookup.lookupServes_of_done MI _ hlaw (DnsResponderUndecoded.store_ready MI)

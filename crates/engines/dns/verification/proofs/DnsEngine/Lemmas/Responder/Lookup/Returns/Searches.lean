@@ -116,13 +116,13 @@ theorem answered_type_returns (hlaw : DnsResponderArena.MemoryLawful MI) (good :
   · exact ⟨_, (DnsEffect.Responder.Resolve.answered_type_effect ..).mpr (.keep (.inl any))⟩
   cases first : rp.any with
   | All => exact ⟨_, (DnsEffect.Responder.Resolve.answered_type_effect ..).mpr (.keep (.inr first))⟩
-  | First =>
-  obtain ⟨found, scan⟩ := first_at_returns hlaw good z none here
+  | One kind =>
+  obtain ⟨found, scan⟩ := first_at_returns hlaw good z kind here
   cases found with
-  | none => exact ⟨_, (DnsEffect.Responder.Resolve.answered_type_effect ..).mpr (.empty any first view scan)⟩
+  | none => exact ⟨_, (DnsEffect.Responder.Resolve.answered_type_effect ..).mpr (.unheld any first view scan)⟩
   | some i =>
-    obtain ⟨_, _, read, -⟩ := row_view MI hlaw (good.toW MI none) i (DnsResponderLookupFrame.first_at_lt MI s z x a none scan)
-    exact ⟨_, (DnsEffect.Responder.Resolve.answered_type_effect ..).mpr (.first any first view scan read)⟩
+    obtain ⟨_, _, read, -⟩ := row_view MI hlaw (good.toW MI none) i (DnsResponderLookupFrame.first_at_lt MI s z x a kind scan)
+    exact ⟨_, (DnsEffect.Responder.Resolve.answered_type_effect ..).mpr (.held any first view scan read)⟩
 
 /-- `outside` returns, whether the name is blocked or not. -/
 theorem outside_returns (hlaw : DnsResponderArena.MemoryLawful MI) (good : StoreGood MI config s) (rp : responder.write.Reply)

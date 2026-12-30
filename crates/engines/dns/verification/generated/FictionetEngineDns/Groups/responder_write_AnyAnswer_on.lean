@@ -25,7 +25,7 @@ namespace fictionet_engine_dns
 def responder.write.AnyAnswer.on
   (on : responder.Transport) : Result responder.write.AnyAnswer := do
   match on with
-  | responder.Transport.Udp => ok responder.write.AnyAnswer.First
+  | responder.Transport.Udp => ok (responder.write.AnyAnswer.One none)
   | responder.Transport.Tcp => ok responder.write.AnyAnswer.All
 
 end fictionet_engine_dns

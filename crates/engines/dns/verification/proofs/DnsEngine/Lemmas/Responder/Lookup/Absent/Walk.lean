@@ -14,12 +14,6 @@ variable {M Z R B O S X : Type}
 
 /-! ## The absent-name rules at every name the walk visits -/
 
-/-- Whether the reply uses minimal QTYPE ANY (one RRset rather than all). -/
-def isFirst (a : responder.write.AnyAnswer) : Bool :=
-  match a with
-  | .All => false
-  | .First => true
-
 /-- The second conjunct of `Dns.ZoneWildcardRules` (`AbsentPart`) for the
 name `n` of the zone `P`, read on the reply: its RCODE `rcode`, AA flag `aa`
 and answer section `an`, for QTYPE `qtype`. -/
@@ -208,7 +202,7 @@ theorem step_rows (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
     (L' : Secs) (hb' : Built MI s' rp' L')
     (p : Nat) (hp : p < (zoneRows MI s).length) (hcls : ((zoneRows MI s)[p]'hp).class = rp.qclass)
     (hc : (zoneOf MI s p ((zoneRows MI s)[p]'hp)).1.Contains v) :
-    AbsentRows (zoneOf MI s p ((zoneRows MI s)[p]'hp)) rp.qtype rp'.rcode rp'.aa L'.an v (isFirst rp.any) := by
+    AbsentRows (zoneOf MI s p ((zoneRows MI s)[p]'hp)) rp.qtype rp'.rcode rp'.aa L'.an v (DnsEffect.Responder.Resolve.isOne rp.any) := by
   intro hnx hdm
   have hg := ag_good hI
   have hgw := hg.toW MI none
@@ -344,34 +338,22 @@ theorem step_rows (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
           split
           · rename_i hmin
             simp only [Bool.and_eq_true, beq_iff_eq] at hmin
-            obtain ⟨hfirst0, hanyv⟩ := hmin
-            have hfirst : rp.any = .First := by cases ha : rp.any <;> simp [isFirst, ha] at hfirst0 ⊢
-            have hany : rp.qtype = responder.resolve.ANY :=
-              UScalar.eq_of_val_eq (by rw [hanyv, DnsResponderLookupNegative.ANY_val]; rfl)
-            rintro ⟨a, ha, -, han, -, -⟩
-            rcases hans.2 hfirst hany with ⟨-, hnone'⟩ | ⟨r0, hr0, y0, hy0, hr0z, hy0n, hr0k⟩
-            · exfalso
-              obtain ⟨j, hj, hjz, hjr⟩ := (DnsResponderStore.mem_zoneRRs MI s z.val a).mp ha
-              exact hnone' _ (List.getElem_mem hj) a hjr (UScalar.eq_of_val_eq hjz) han
+            rintro ⟨a, ha, hac, han, -, -⟩
+            rcases hans with rfl | ⟨-, -, r0, hr0, y0, hy0, hr0z, hy0n, rfl⟩
+            · refine ⟨_, ⟨a, ha, hac, han, rfl⟩, fun a1 ha1 _ ha1n _ => ?_⟩
+              obtain ⟨j1, hj1⟩ := hat rp.qtype cn src a1 ha1 ha1n (Or.inl (Or.inr (Or.inl hmin.2)))
+              exact hcopy j1 a1 hj1
             · obtain ⟨j0, hj0, rfl⟩ := List.getElem_of_mem hr0
               have hy0m : y0 ∈ (zoneOf MI s z.val ((zoneRows MI s)[z.val]'hp)).2.2 :=
                 (DnsResponderStore.mem_zoneRRs MI s z.val y0).mpr ⟨j0, hj0, by rw [hr0z], hy0⟩
               obtain ⟨hty0, -, -⟩ := DnsResponderStore.rrOf_fields hy0
-              have hy0t : y0.type.val = wanted.val := by rw [hty0, DnsResponderStore.fin16_val, hr0k]
-              refine ⟨wanted.val, ⟨y0, hy0m, (zone_rr_facts MI hg z.val hp y0 hy0m).1, hy0n, hy0t⟩,
+              refine ⟨_, ⟨y0, hy0m, (zone_rr_facts MI hg z.val hp y0 hy0m).1, hy0n, by rw [hty0, DnsResponderStore.fin16_val]⟩,
                 fun a1 ha1 _ ha1n ha1t => ?_⟩
-              obtain ⟨j1, hj1⟩ := hat wanted cn src a1 ha1 ha1n (Or.inl (Or.inl ha1t.symm))
+              obtain ⟨j1, hj1⟩ := hat _ cn src a1 ha1 ha1n (Or.inl (Or.inl ha1t.symm))
               exact hcopy j1 a1 hj1
           · rename_i hnot
-            have hwq : wanted = rp.qtype := by
-              apply hans.1
-              cases ha : rp.any
-              · exact Or.inl rfl
-              · right
-                intro hq
-                apply hnot
-                rw [ha, hq, DnsResponderLookupNegative.ANY_val]; rfl
-            subst hwq
+            obtain rfl := hans.resolve_right fun one => hnot (by
+              rw [one.1, one.2.1, DnsResponderLookupNegative.ANY_val]; rfl)
             intro a ha hac han hsel hnb
             obtain ⟨j, hj⟩ := hat rp.qtype cn src a ha han (by
               rcases hsel with hs | hs
@@ -381,7 +363,7 @@ theorem step_rows (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
         · rw [wildcardSource_unique hws' hws] at hB
           have hne255 : rp.qtype ≠ responder.resolve.ANY := fun h =>
             (DnsResponderLookupNegative.beside_ne hB.1).2 (by rw [h, DnsResponderLookupNegative.ANY_val]; rfl)
-          have hwq : wanted = rp.qtype := hans.1 (Or.inr hne255)
+          have hwq : wanted = rp.qtype := hans.qtype_of_not_any hne255
           subst hwq
           have hf := hcf hB
           obtain ⟨N, hN, hNs⟩ := hwa
@@ -401,7 +383,7 @@ theorem step_rows (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
         have hcopy := w1.covered; have hq5 := w1.ne_cname; have hq255 := w1.ne_any
         have hne255 : rp.qtype ≠ responder.resolve.ANY := fun h =>
           hq255 (by rw [h, DnsResponderLookupNegative.ANY_val])
-        have hwq : wanted = rp.qtype := hans.1 (Or.inr hne255)
+        have hwq : wanted = rp.qtype := hans.qtype_of_not_any hne255
         subst hwq
         obtain ⟨j0, y0, hcr⟩ := w1.row
         have hat0 := hcr.atSrc; have hy05 := hcr.isCname
@@ -421,7 +403,7 @@ theorem step_rows (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
             rw [e] at h5'
             exact (DnsResponderLookupNegative.beside_ne hB.1).1 h5'
           · rw [hf] at hc; cases hc
-        have hcond : (isFirst rp.any && (rp.qtype.val == Dns.RRType.any)) = false := by
+        have hcond : (DnsEffect.Responder.Resolve.isOne rp.any && (rp.qtype.val == Dns.RRType.any)) = false := by
           have hbn : (rp.qtype.val == Dns.RRType.any) = false := beq_false_of_ne hq255
           simp only [hbn, Bool.and_false]
         refine ⟨fun ⟨src', hws', hor⟩ => ?_, fun src' hws' _ => ?_, fun src' hws' _ hB => ?_, And.intro (fun src' hws' _ _ _ c hcm hcc hcn hct => ?_) (fun hno => absurd ⟨src, hws⟩ hno)⟩
@@ -465,7 +447,7 @@ theorem visit_rows (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
       ∀ L', Built MI s' rp' L' →
       ∀ p (hp : p < (zoneRows MI s).length), ((zoneRows MI s)[p]'hp).class = rp.qclass →
         (zoneOf MI s p ((zoneRows MI s)[p]'hp)).1.Contains v →
-        AbsentRows (zoneOf MI s p ((zoneRows MI s)[p]'hp)) rp.qtype rp'.rcode rp'.aa L'.an v (isFirst rp.any) := by
+        AbsentRows (zoneOf MI s p ((zoneRows MI s)[p]'hp)) rp.qtype rp'.rcode rp'.aa L'.an v (DnsEffect.Responder.Resolve.isOne rp.any) := by
   induction hv with
   | here hf hm hnl =>
     intro A0 hI hn hrc haa hnc L' hb' p hp hcls hc

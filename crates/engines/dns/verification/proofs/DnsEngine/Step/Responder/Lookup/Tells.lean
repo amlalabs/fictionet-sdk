@@ -12,10 +12,10 @@ variable {M Z R B O S X : Type}
 /-- `DoneGroups.tells`: the walk over the names says where the answer comes from (`walk`), its last name where the authority section comes from
 (`done_walk`), and the passes over these two sections where the addresses come from (`done_additional`). -/
 theorem done_tells (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI) :
-    ∀ {config s on query ask m q Q asked t len1 s1 self1 rp1 L},
-      DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L → ∀ addresses,
+    ∀ {config s any query ask m q Q asked t len1 s1 self1 rp1 L},
+      DoneGiven MI config s any query ask m q Q asked t len1 s1 self1 rp1 L → ∀ addresses,
         OnlyTells ((respOf config addresses).withData (dataOf MI s)) m (fullOf config.udp_payload Q rp1 q L) := by
-  intro config s on query ask m q Q asked t len1 s1 self1 rp1 L hc addresses
+  intro config s any query ask m q Q asked t len1 s1 self1 rp1 L hc addresses
   have isQuestion : q ∈ m.question := by rw [hc.question_eq]; exact List.mem_singleton_self q
   have ofZone : ∀ z ∈ (dataOf MI s).zones, ∀ y ∈ z.2.2, y.rclass = z.2.1 := fun z held y mem => ((hc.good.zones z held).in_zone y mem).1
   have additional : (fullOf config.udp_payload Q rp1 q L).additionalRRs = L.gl ++ L.ex := DnsResponderTrunc.reply_additionalRRs ..

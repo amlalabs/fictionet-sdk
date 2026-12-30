@@ -56,12 +56,7 @@ def WildC (MI : responder.Memory M Z R B O S X) (config : responder.Config) (hel
     (r : core.result.Result responder.resolve.Step responder.resolve.Full)
     (s' : responder.Server M Z R B O S X) (rp' : responder.write.Reply) : Prop :=
   ∃ wanted cname,
-    ((any = .All ∨ qtype ≠ responder.resolve.ANY → wanted = qtype) ∧
-     (any = .First → qtype = responder.resolve.ANY →
-       (wanted = qtype ∧ ∀ r ∈ recordRows MI s, ∀ y, rrOf (octetsOf MI s) r = some y →
-         r.zone = z → ¬ Dns.Name.Equiv y.name src) ∨
-       (∃ r ∈ recordRows MI s, ∃ y, rrOf (octetsOf MI s) r = some y ∧ r.zone = z ∧
-         Dns.Name.Equiv y.name src ∧ r.kind = wanted))) ∧
+    DnsResponderLookupExact.AnsweredSpec MI s qtype any z src wanted ∧
     (cname = true ↔ ¬ DnsResponderLookupExact.BesideAt (recordRows MI s) (octetsOf MI s) z wanted src) ∧
     WildOut MI config held z qtype wanted cname src m A0 aa0 r s' rp'
 
@@ -98,18 +93,8 @@ theorem wildC_err (MI : responder.Memory M Z R B O S X) (config : responder.Conf
     (aa0 : Bool) (e : responder.resolve.Full) (s' : responder.Server M Z R B O S X) (rp' : responder.write.Reply) :
     WildC MI config held s z qtype any src m A0 aa0 (.Err e) s' rp' := by
   classical
-  by_cases h : any = .First ∧ qtype = responder.resolve.ANY ∧
-      ∃ r ∈ recordRows MI s, ∃ y, rrOf (octetsOf MI s) r = some y ∧ r.zone = z ∧ Dns.Name.Equiv y.name src
-  · obtain ⟨h1, h2, r, hr, y, hy, hrz, hne⟩ := h
-    refine ⟨r.kind, decide (¬ DnsResponderLookupExact.BesideAt (recordRows MI s) (octetsOf MI s) z r.kind src),
-      ⟨fun hk => ?_, fun _ _ => Or.inr ⟨r, hr, y, hy, hrz, hne, rfl⟩⟩,
-      decide_eq_true_iff, ⟨fun h => (by cases h), fun _ _ h => (by cases h)⟩⟩
-    rcases hk with hall | hne'
-    · rw [h1] at hall; cases hall
-    · exact absurd h2 hne'
-  · refine ⟨qtype, decide (¬ DnsResponderLookupExact.BesideAt (recordRows MI s) (octetsOf MI s) z qtype src),
-      ⟨fun _ => rfl, fun h1 h2 => Or.inl ⟨rfl, fun r hr y hy hrz hne => h ⟨h1, h2, r, hr, y, hy, hrz, hne⟩⟩⟩,
-      decide_eq_true_iff, ⟨fun h => (by cases h), fun _ _ h => (by cases h)⟩⟩
+  exact ⟨qtype, decide (¬ DnsResponderLookupExact.BesideAt (recordRows MI s) (octetsOf MI s) z qtype src), .inl rfl,
+    decide_eq_true_iff, ⟨nofun, nofun⟩⟩
 
 /-- What `nxdomain` gives when it completes the answer (the conclusion of
 `nxdomain_spec`): the answer section `A` kept, NXDOMAIN, AA kept; it never

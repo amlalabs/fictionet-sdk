@@ -376,7 +376,7 @@ there twice (`DnsResponderLookupMeets.AnswerNoDup`, the premise of
 `DnsResponderLookupMeets.done_noDup`). -/
 theorem done_answerNoDup (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI) :
     DnsResponderLookupMeets.AnswerNoDup MI := by
-  intro config s on query ask m q Q asked t len1 s1 self1 rp1 L hc
+  intro config s any query ask m q Q asked t len1 s1 self1 rp1 L hc
   obtain ⟨I0, hrc0, hn0, hF⟩ := DnsResponderLookupMisc.done_start MI hc
   have hg := hc.good; have hd := hc.decode; have hq1 := hc.question_eq; have hcls := hc.class_ok
   have hid := hc.id_eq; have hfl := hc.flags_eq; have hkind := hc.kind_eq; have hclass := hc.class_eq

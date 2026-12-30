@@ -111,10 +111,4 @@ theorem follow_returns (hlaw : DnsResponderArena.MemoryLawful MI) {s : responder
         exact ⟨_, _, _, .next lt one succ walk⟩) 0#usize (first := true) inv named
   exact ⟨_, _, _, (follow_effect ..).mpr (.mk ready.sections_ref isTurns walk)⟩
 
-/-- `follow` returns from the reply that echoes the question. -/
-theorem follows (hlaw : DnsResponderArena.MemoryLawful MI) : DnsResponderLookup.FollowReturns MI (DnsResponderStore.StoreGood MI) := by
-  intro _ _ ask _ _ _ _ opt asked any good valid written length sameLength atFront
-  obtain ⟨good, empty, named⟩ := DnsResponderLookupDone.lookup_start MI good valid written length sameLength atFront opt asked any
-  exact follow_returns hlaw (DnsResponderLookupNegative.AInv.start good empty).toInv named ask
-
 end DnsResponderLookupReturns

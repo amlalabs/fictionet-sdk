@@ -23,7 +23,7 @@ namespace fictionet_engine_dns
 @[discriminant isize]
 inductive responder.write.AnyAnswer where
 | All : responder.write.AnyAnswer
-| First : responder.write.AnyAnswer
+| One : Option Std.U16 → responder.write.AnyAnswer
 
 /-- [fictionet_engine_dns::responder::write::Reply]
     Source: 'crates/engines/dns/src/responder/write.rs' -/

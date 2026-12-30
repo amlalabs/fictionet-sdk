@@ -406,7 +406,7 @@ theorem next_absent (hlaw : DnsResponderArena.MemoryLawful MI) (hq : q.question 
     · obtain ⟨j', y', hat', rfl⟩ := hNs x hx
       have hat' := DnsResponderLookupNegative.AtSrc.keeps' hmv.keeps hat'
       exact hW.toldHere MI hq hzl hzc hcont hncut (fun _ => List.mem_append_left _) (.wildcard hat'.mem_zone hcov hat'.owner (eqv_refl _) rfl
-        (hat'.sel.imp (fun h => hW.qtype ▸ AnsweredSpec.sel_imp (rp := { rp with aa := first || rp.aa }) hans h) And.left))
+        (hat'.sel.imp (fun h => hW.qtype ▸ AnsweredSpec.sel_imp hans h) And.left))
   · rw [hN]
     intro x hx h5'
     rcases List.mem_append.mp hx with hx | hx
@@ -496,7 +496,7 @@ theorem walk_done (hlaw : DnsResponderArena.MemoryLawful MI) (hq : q.question = 
     {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} {at_ len : Usize}
     (hW : WalkInv MI config held Zs q qn V A m first s rp at_ len) {s' rp'}
     (h : responder.resolve.Server.one_name MI s rp at_ len first ask = ok (.Ok .Done, s', rp')) :
-    WalkOut MI Zs q qn V [m] first s' rp' (DnsResponderLookupAbsent.isFirst rp.any) := by
+    WalkOut MI Zs q qn V [m] first s' rp' (DnsEffect.Responder.Resolve.isOne rp.any) := by
   have hon := DnsResponderLookupNegative.one_name_cases MI s rp at_ len first ask h .Done rfl
   cases hon with
   | loop hf hfol => exact walkOut_minimalAny MI _ (done_loop MI hlaw hW hf hfol)
@@ -520,7 +520,7 @@ theorem walk (hlaw : DnsResponderArena.MemoryLawful MI) (hq : q.question = [qn])
     {s' : responder.Server M Z R B O S X} {rp' : responder.write.Reply}
     (hf : DnsResponderLookupNegative.Follows MI ask s rp at_ len first s' rp') :
     ∀ V A m, WalkInv MI config held Zs q qn V A m first s rp at_ len →
-      ∃ W, WalkOut MI Zs q qn V W first s' rp' (DnsResponderLookupAbsent.isFirst rp.any) := by
+      ∃ W, WalkOut MI Zs q qn V W first s' rp' (DnsEffect.Responder.Resolve.isOne rp.any) := by
   induction hf with
   | done h => intro V A m hW; exact ⟨[m], walk_done MI hlaw hq ask hW h⟩
   | next h1 _ ih =>
@@ -559,7 +559,7 @@ theorem exact_group (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAr
     (hfaa : full.header.aa = rp'.aa) :
     ∀ zd ∈ (dataOf MI s).zones,
       Dns.ZoneAnswerComplete zd.1 zd.2.1 zd.2.2 q full (Dns.Run.ParentDsAt (dataOf MI s).zones q zd)
-        (DnsResponderLookupAbsent.isFirst rp.any) ∧
+        (DnsEffect.Responder.Resolve.isOne rp.any) ∧
       (∀ qn ∈ q.question, qn.qclass = zd.2.1 → ∀ n, Dns.AnswerName qn full.answer zd.2.1 n →
         (zd.1.Contains n ∧ ¬ (Dns.Run.ParentDsAt (dataOf MI s).zones q zd ∧ Dns.Name.Equiv n zd.1.origin)) →
         DnamePart zd.1 zd.2.1 zd.2.2 full qn n ∧ ExistsPart zd.1 zd.2.1 zd.2.2 full qn n) := by
@@ -571,7 +571,7 @@ theorem exact_group (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAr
   obtain ⟨hrules, htold, htar, hqn, -, haa⟩ := hout full hfa hfr hfaa
   intro zd hzd
   have hg := hI.good
-  exact rules_of_visits (dataOf MI s).zones q full qn hq hqcl ([] ++ W) (DnsResponderLookupAbsent.isFirst rp.any) hqn htar hrules
+  exact rules_of_visits (dataOf MI s).zones q full qn hq hqcl ([] ++ W) (DnsEffect.Responder.Resolve.isOne rp.any) hqn htar hrules
     (fun x hx => (htold x hx).prov) zd hzd (hg.zones zd hzd).zone_structure (fun _ ⟨qn', hqn', hc, hcl⟩ => by
       rw [hq, List.mem_singleton] at hqn'; subst hqn'
       rw [hfaa]; exact haa rfl ⟨zd, hzd, hcl.symm, hc⟩)

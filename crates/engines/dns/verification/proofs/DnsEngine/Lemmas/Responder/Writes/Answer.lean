@@ -77,13 +77,15 @@ theorem standard_writes (hlaw : DnsResponderArena.MemoryLawful MI) {q : responde
     (stage : StageLen MI s length) (short : RowsShort MI s) (name_ : reply.qname_len.val ≤ length ∧ reply.qname_len.val ≤ 65535)
     (run : responder.resolve.Server.standard MI s q reply on truncate out ask = ok (outcome, s', out')) : Writes MI s out s' out' := by
   have looked {step : core.result.Result responder.resolve.Step responder.resolve.Full} {s1 : responder.Server M Z R B O S X}
-      {reply1 : responder.write.Reply} (follow : responder.resolve.Server.follow MI s reply ask = ok (step, s1, reply1)) : Frame MI s s1 :=
-    (follow_moves MI hlaw 0 length s reply ask (Nat.zero_le _) stage short name_ follow).1.keeps.frame
+      {reply1 : responder.write.Reply} (lookup : responder.resolve.Server.lookup MI s reply ask = ok (step, s1, reply1)) : Frame MI s s1 := by
+    obtain ⟨s0, _, kept, -, follow⟩ := lookup_follow hlaw (Nat.zero_le _) stage short name_ lookup
+    exact kept.frame.trans
+      (follow_moves MI hlaw 0 length s0 _ ask (Nat.zero_le _) (kept.stageLen stage hlaw) (kept.rowsShort short) (by exact name_) follow).1.keeps.frame
   cases (standard_effect MI s q reply on truncate out ask _).mp run with
   | refused _ finish => exact finish_writes hlaw finish
-  | ended _ follow _ _ _ finish | noRoom _ follow _ _ _ finish | full _ follow finish =>
-    exact .after (looked follow) (finish_writes hlaw finish)
-  | missing _ follow => exact ⟨looked follow, rfl⟩
+  | ended _ lookup _ _ _ finish | noRoom _ lookup _ _ _ finish | full _ lookup finish =>
+    exact .after (looked lookup) (finish_writes hlaw finish)
+  | missing _ lookup => exact ⟨looked lookup, rfl⟩
 
 theorem answer_writes (hlaw : DnsResponderArena.MemoryLawful MI) (short : RowsShort MI s) {query : Slice U8}
     (run : responder.resolve.Server.reply_to MI s on truncate query out ask = ok (outcome, s', out')) : Writes MI s out s' out' := by

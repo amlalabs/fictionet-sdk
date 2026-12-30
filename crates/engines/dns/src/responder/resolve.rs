@@ -308,7 +308,7 @@ impl<M: Memory> Server<M> {
             reply.rcode = REFUSED;
             return self.finish(q, reply, on, truncate, out);
         }
-        match self.follow(&mut reply, ask) {
+        match self.lookup(&mut reply, ask) {
             Ok(Step::Missing { at, len }) => {
                 Outcome::Missing(Name::copied(self.arenas.stage.as_ref(), at, len))
             }
@@ -328,6 +328,30 @@ impl<M: Memory> Server<M> {
                 self.finish(q, reply, on, truncate, out)
             }
             Err(Full) => self.finish(q, failed(reply), on, truncate, out),
+        }
+    }
+
+    /// Looks up the answer. When one RRset answers QTYPE ANY and the first
+    /// has no room, with the records that the reply needs beside it, the
+    /// name's RRsets are tried by TYPE until one has (RFC 8482 section 4.1:
+    /// any single RRset of the name may answer).
+    fn lookup(&mut self, reply: &mut Reply, ask: Ask) -> Result<Step, Full> {
+        let empty = *reply;
+        let one = (empty.qtype == ANY) & matches!(empty.any, AnyAnswer::One(_));
+        let mut tried = 0;
+        loop {
+            if let Ok(step) = self.follow(reply, ask) {
+                return Ok(step);
+            }
+            if !one {
+                return Err(Full);
+            }
+            let Some(kind) = self.next_type(tried) else {
+                return Err(Full);
+            };
+            tried = kind;
+            *reply = empty;
+            reply.any = AnyAnswer::One(Some(kind));
         }
     }
 
@@ -589,14 +613,18 @@ impl<M: Memory> Server<M> {
     /// QTYPE, or for QTYPE ANY on UDP the TYPE of the first record the name
     /// owns, so that one RRset answers (RFC 8482 section 4.1: a responder
     /// may answer ANY with one RRset of the name; BIND's `minimal-any`
-    /// returns the first one it finds).
+    /// returns the first one it finds). In place of the first, `lookup` may
+    /// ask for the RRset of another TYPE. A name without it selects by the
+    /// QTYPE.
     fn answered_type(&self, reply: &Reply, z: usize, at: usize) -> u16 {
         let qtype = reply.qtype;
-        let any = reply.any;
-        if (qtype != ANY) | matches!(any, AnyAnswer::All) {
+        let AnyAnswer::One(kind) = reply.any else {
+            return qtype;
+        };
+        if qtype != ANY {
             return qtype;
         }
-        match self.first_at(z, self.arenas.stage.as_ref(), at, None) {
+        match self.first_at(z, self.arenas.stage.as_ref(), at, kind) {
             Some(i) => self.record(i).kind,
             None => qtype,
         }

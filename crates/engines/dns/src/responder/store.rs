@@ -304,6 +304,24 @@ impl<M: Memory> Server<M> {
         None
     }
 
+    /// The lowest TYPE above `kind` that a record held has.
+    pub(crate) fn next_type(&self, kind: u16) -> Option<u16> {
+        let mut next = None;
+        let mut i = 0;
+        while i < self.records_len {
+            let held = self.record(i).kind;
+            let closer = match next {
+                None => true,
+                Some(found) => held < found,
+            };
+            if (held > kind) & closer {
+                next = Some(held);
+            }
+            i += 1;
+        }
+        next
+    }
+
     /// `Zone.NameExists`: zone `z` holds a record owned by the name or by a
     /// name below it (an empty non-terminal exists, RFC 4592 section 2.2.2).
     pub(crate) fn name_exists(&self, z: usize, x: &[u8], a: usize) -> bool {
