@@ -1114,6 +1114,15 @@ fn a_body_that_runs_to_the_close_ends_with_the_stream() {
     assert!(!pair.client.engine.live() & !pair.server.engine.live());
 }
 
+#[test]
+fn a_list_cursor_at_the_largest_offset_stays_at_the_end() {
+    let last = crate::fields::member(b"", usize::MAX);
+    assert_eq!(
+        (last.start, last.end, last.next),
+        (usize::MAX, usize::MAX, usize::MAX)
+    );
+}
+
 /// RFC 9110 5.6.1.2: a recipient accepts and ignores empty list members,
 /// the first included. An empty member at the very start of a value is
 /// trimmed to nothing, and the member after it is still found.
@@ -3007,4 +3016,87 @@ fn the_first_octets_of_a_response_restart_the_idle_clock() {
         client.give_below(),
         Some(StreamCommand::FinishWrite)
     ));
+}
+
+#[test]
+fn an_unreadable_range_does_not_keep_the_server_reading() {
+    use std::cell::Cell;
+
+    #[derive(Clone)]
+    struct View(Rc<Cell<bool>>);
+
+    impl AsRef<[u8]> for View {
+        fn as_ref(&self) -> &[u8] {
+            if self.0.get() { b"G" } else { b"" }
+        }
+    }
+
+    impl AsMut<[u8]> for View {
+        fn as_mut(&mut self) -> &mut [u8] {
+            &mut []
+        }
+    }
+
+    type Server = Http1<View, Parts, HEAD, LINES, PENDING, USER, WIRE, AppKnowledge, NoClock>;
+    let mut server = Server::new(Time(0), config(), true, AppKnowledge, NoClock).unwrap();
+    let visible = Rc::new(Cell::new(true));
+    let span = Octets::new(View(visible.clone()));
+    visible.set(false);
+    assert_eq!(span.len(), 1);
+    assert_eq!(span.bytes(), []);
+    assert!(
+        server
+            .take_below(Time(1), StreamEvent::Data { span })
+            .is_ok()
+    );
+    assert!(server.overrun());
+    assert!(!server.live());
+}
+
+#[test]
+fn an_unwritable_error_response_does_not_keep_the_server_running() {
+    // This application classifies even Content-Length as connection-specific.
+    // The encoder must refuse the automatic response to a missing Host.
+    #[derive(Clone)]
+    struct Conflicting;
+    impl proto::Knowledge for Conflicting {
+        fn connection_specific(&self, name: &[u8]) -> bool {
+            name.eq_ignore_ascii_case(b"Content-Length")
+        }
+        fn list_based(&self, _: &[u8]) -> bool {
+            false
+        }
+        fn end_to_end(&self, _: &[u8]) -> bool {
+            false
+        }
+        fn trailer_allowed(&self, _: &[u8]) -> bool {
+            false
+        }
+        fn sensitive_field(&self, _: &[u8], _: &[u8]) -> bool {
+            false
+        }
+        fn other_default_port(&self, _: &[u8]) -> Option<&[u8]> {
+            None
+        }
+        fn layer_below(&self, _: &[u8], _: &[u8]) -> bool {
+            false
+        }
+        fn prefers(&self, _: &[u8], _: &[u8]) -> bool {
+            false
+        }
+        fn honors_request(&self, _: &[u8]) -> bool {
+            false
+        }
+    }
+    type Server = Http1<Buf, Parts, HEAD, LINES, PENDING, USER, WIRE, Conflicting, NoClock>;
+    let mut server = Server::new(Time(0), config(), true, Conflicting, NoClock).unwrap();
+    let span = Octets::new(Buf::of(b"GET / HTTP/1.1\r\n\r\n"));
+    assert!(
+        server
+            .take_below(Time(1), StreamEvent::Data { span })
+            .is_ok()
+    );
+    assert!(server.overrun());
+    assert!(!server.live());
+    assert!(matches!(server.give_below(), Some(StreamCommand::Close)));
 }
