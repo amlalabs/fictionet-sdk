@@ -138,11 +138,13 @@ checks the logs we wrote from that run, not the run itself.
 any device whose functions return. They do not say that yours are right.
 
 **The calls of `fictionet::net`.** The theorem is about the calls of the `stack`
-crate, which these pass on. Three things are not proved of them:
+crate, which these pass on. For `poll`, and the calls on addresses, routes and
+groups, what they must do is
+[stated](../crates/net/verification/proofs/NetProofs/Acceptance/NetworkCalls.lean),
+with what the statement leaves out, and
+[proved](../crates/net/verification/proofs/NetProofs/Top/NetworkCalls.lean).
+Two things are not proved of the other calls:
 
-- `poll`, and the calls on addresses, routes and groups. What they must do is
-  [stated](../crates/net/verification/proofs/NetProofs/Acceptance/NetworkCalls.lean),
-  and there is no proof of the whole statement yet.
 - That the free socket which a refused `listen` or `connect` took is clean again.
 - `phy::Loopback`, and the calls that take a closure to write, such as `send_with`.
   They are not translated.
