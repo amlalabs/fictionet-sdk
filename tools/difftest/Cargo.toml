@@ -25,7 +25,10 @@ path = "src/bin/packetdrill.rs"
 required-features = ["packetdrill"]
 
 [features]
+default = ["hyper"]
 packetdrill = []
+# hyper, the HTTP/1.1 server that the part `http` compares with in this process.
+hyper = ["dep:hyper"]
 # lwIP (upstream master a33328d0ee) as a third stack in-process (`LWIP_SRC`
 # names its source tree; see README.md). Off by default.
 lwip = ["dep:cc", "dep:libc"]
@@ -68,13 +71,17 @@ fictionet-core = { path = "../../crates/base/core" }
 fictionet-codec = { path = "../../crates/base/codec" }
 fictionet-engine-dhcp = { path = "../../crates/engines/dhcp" }
 fictionet-engine-dns = { path = "../../crates/engines/dns" }
+fictionet-engine-http1 = { path = "../../crates/engines/http1" }
+fictionet-interface-byte-stream = { path = "../../crates/interfaces/byte-stream" }
 fictionet-proto-dhcp = { path = "../../crates/protocols/dhcp" }
 fictionet-proto-dns = { path = "../../crates/protocols/dns" }
+fictionet-proto-http1 = { path = "../../crates/protocols/http1" }
 fictionet-net = { path = "../../crates/net" }
 fictionet-router = { path = "../../crates/router" }
 fictionet-layer-ip = { path = "../../crates/layers/ip" }
 fictionet-layer-udp = { path = "../../crates/layers/udp" }
 fictionet-stack = { path = "../../crates/stack", default-features = false }
+hyper = { version = "1.13", optional = true, default-features = false, features = ["http1", "server"] }
 # The same smoltcp the benches use, with IPv6, fragments and its DHCP and DNS
 # sockets for the scenarios that need them. No congestion-control features:
 # those change smoltcp's default controller in every build that shares it.

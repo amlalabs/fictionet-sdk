@@ -2,11 +2,13 @@
 //!
 //! ```text
 //! difftest [--guest PATH] [--kernel PATH] [--sim-only | --linux-only]
-//!          [--part tcp|probes|send|configs|net|router|dst|long]... [--only NAME] [--seed N] [--seeds N]
+//!          [--part tcp|probes|send|configs|net|router|dst|long|http]...
+//!          [--only NAME] [--seed N] [--seeds N]
 //!          [--shrink] [--path I,J,..] [--linux-every N] [--linux-jobs N]
 //!          [--linux-fresh] [--linux-setup WORDS] [--every-setting] [--ours]
 //!          [--plans late-reader|two-falls] [--seed-list N,N,..] [--threads N]
 //!          [--tick-us N] [--one-frame-per-poll] [--out DIR] [--verbose]
+//!          [--http-peer go|node|nginx=PATH]... [--http-client curl|go=PATH]...
 //! ```
 //!
 //! `--kernel` takes a kernel image, a kernel package unpacked in a folder,
@@ -21,11 +23,12 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Instant;
 
+use fictionet_difftest::http::{outside, tools};
 use fictionet_difftest::linux_setup::LinuxSetup;
 use fictionet_difftest::router;
 use fictionet_difftest::suite::{self, Options, Turns};
 use fictionet_difftest::vm::{Second, VmConfig, kernels};
-use fictionet_difftest::{configs, dst, long, netcases, probe, sendcases};
+use fictionet_difftest::{configs, dst, http, long, netcases, probe, sendcases};
 
 #[allow(
     clippy::struct_excessive_bools,
@@ -55,11 +58,13 @@ struct Args {
     plans: Option<dst::changes::Plans>,
     threads: usize,
     path: Vec<usize>,
+    http_peers: Vec<(outside::Kind, PathBuf)>,
+    http_clients: Vec<(tools::Kind, PathBuf)>,
 }
 
 /// What `--part` takes.
-const PARTS: [&str; 8] = [
-    "tcp", "probes", "send", "configs", "net", "router", "dst", "long",
+const PARTS: [&str; 9] = [
+    "tcp", "probes", "send", "configs", "net", "router", "dst", "long", "http",
 ];
 
 fn number<T: std::str::FromStr>(flag: &str, value: &str) -> Result<T, String> {
@@ -97,6 +102,8 @@ fn parse() -> Result<Args, String> {
         plans: None,
         threads: std::thread::available_parallelism().map_or(4, |n| n.get()),
         path: Vec::new(),
+        http_peers: Vec::new(),
+        http_clients: Vec::new(),
     };
     let mut it = std::env::args().skip(1);
     while let Some(a) = it.next() {
@@ -134,6 +141,14 @@ fn parse() -> Result<Args, String> {
             "--plans" => args.plans = Some(value()?.parse()?),
             "--seed-list" => args.seed_list = numbers(&a, &value()?)?,
             "--threads" => args.threads = number(&a, &value()?)?,
+            "--http-peer" => {
+                let peer = http::named(&value()?, &outside::Kind::ALL, outside::Kind::name)?;
+                args.http_peers.push(peer);
+            }
+            "--http-client" => {
+                let client = http::named(&value()?, &tools::Kind::ALL, tools::Kind::name)?;
+                args.http_clients.push(client);
+            }
             "--path" => {
                 args.path = numbers(&a, &value()?)?;
             }
@@ -225,6 +240,21 @@ fn run_long(args: &Args) -> bool {
     ok
 }
 
+/// `--part http`: prints its report; gives whether Fictionet passed.
+fn run_http(args: &Args) -> bool {
+    let (text, ok) = http::run_all(&http::HttpOptions {
+        seed: args.seed,
+        seeds: args.seeds,
+        shrink: args.shrink,
+        verbose: args.verbose,
+        threads: args.threads,
+        programs: args.http_peers.clone(),
+        tools: args.http_clients.clone(),
+    });
+    print!("{text}");
+    ok
+}
+
 #[allow(clippy::too_many_lines, reason = "one part after another")]
 fn main() -> ExitCode {
     let all: Vec<String> = std::env::args().collect();
@@ -307,14 +337,15 @@ fn main() -> ExitCode {
     let router_vm = vm("vm-router", Second::Card, None);
     let router_ok = !part("router") || run_router(&args, router_vm);
     let long_ok = !part("long") || run_long(&args);
+    let http_ok = !part("http") || run_http(&args);
     if options
         .parts
         .iter()
-        .any(|p| !["dst", "long", "router"].contains(&p.as_str()))
+        .any(|p| !["dst", "long", "router", "http"].contains(&p.as_str()))
     {
         print!("{}", suite::render(&cells, started, args.verbose));
     }
-    if !(dst_ok && long_ok && router_ok)
+    if !(dst_ok && long_ok && router_ok && http_ok)
         || cells
             .iter()
             .any(|c| c.pairing.subject_is_ours() && !c.passed())

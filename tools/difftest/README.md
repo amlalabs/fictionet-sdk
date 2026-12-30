@@ -33,6 +33,7 @@ only when a row with Fictionet under test does.
 | `router` | The router beside Linux as a router, on the same packets |
 | `dst` | Random scenarios from a seed, not run by default |
 | `long` | Two hosts for 3 to 30 simulated minutes, not run by default |
+| `http` | HTTP/1.1 on whole connections, beside other servers and clients, not run by default |
 
 A failed run prints its frames and leaves a capture in `target/difftest/pcap/`.
 `src/monitor.rs` has the rules checked on each frame, and `src/dst/judge.rs`
@@ -49,6 +50,53 @@ A seed gives the same run each time. `--shrink` makes the first failing scenario
 of each kind as small as it can. Against Linux, `--linux-jobs N` runs N
 virtual machines at once, `--linux-fresh` starts one for every seed, and
 `--linux-setup "cc=bbr sack=0"` sets Linux up by hand.
+
+## HTTP/1.1
+
+```sh
+cargo xtask difftest --sim-only --part http --seeds 100000
+cargo xtask difftest --sim-only --part http --seeds 2000 \
+    --http-peer go=/path/to/go --http-peer node=/path/to/node \
+    --http-peer nginx=/path/to/nginx \
+    --http-client curl=/path/to/curl --http-client go=/path/to/go
+```
+
+The first command compares Fictionet with hyper, in this process. The second adds
+programs of yours. They get no environment and talk over Unix sockets, so they can
+run without a network.
+
+A seed draws up to four requests on one connection and cuts their octets
+anywhere: bodies with a length or in chunks, trailers, `Expect: 100-continue`, HEAD,
+HTTP/1.0, `keep-alive` and `close`, and a stream that ends early. In 70% of the runs one
+request then gets one of the changes in `src/http/odd.rs`, most of which break a
+rule. Each server gets the same octets, and its application says in the response
+what it understood.
+
+`src/http/reading.rs` has every way in which RFC 9110 and RFC 9112 let a server read
+the octets. `src/http/judge.rs` holds each server to these. Where two servers differ
+and both may, the report names the passage that lets them. A difference without a passage
+fails the command, and so does a rule that Fictionet broke. A test looks up each
+quoted passage in the RFC's text.
+
+Then each seed draws up to five requests for the clients: Fictionet's client sends them to
+every server, and curl and Go's client send them to Fictionet's server. The same judge reads
+what went over the connections, and it must be what the client was asked for and what
+it says it got.
+
+`--shrink` makes the first run of each finding small. With outside programs this
+takes long, since a server that says nothing costs a second each time.
+
+Not covered: CONNECT, Upgrade, TRACE, timeouts, interim responses other than 100,
+trailers in responses, broken responses to a client, HTTP/1.0 clients, HTTP/2 and
+HTTP/3.
+
+| Program | Version | Runs so far |
+|---|---|---|
+| hyper | 1.13.1 | 23 million |
+| Go's net/http | 1.27.5 | 25,000 as a server, 25,000 as a client |
+| Node's http | 26.15.1 | 25,000 |
+| nginx | 1.30.9 | 25,000 |
+| curl | 8.24.0 | 25,000 |
 
 ## Other stacks
 

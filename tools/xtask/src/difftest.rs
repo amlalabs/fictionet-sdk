@@ -16,7 +16,7 @@ pub const USAGE: &str = "cargo xtask difftest [difftest arguments...]\n\
         (through fictionet-net) against the Linux kernel in a QEMU guest and against smoltcp,\n\
         on the same scenarios. Builds the guest program for x86_64-unknown-linux-musl, then\n\
         runs `difftest --guest <it>` with the arguments given (--sim-only, --linux-only,\n\
-        --part tcp|probes|configs|net|router, --only <name>, --seeds <n>, --verbose, ...).\n\
+        --part tcp|probes|configs|net|router|http, --only <name>, --seeds <n>, --verbose, ...).\n\
         --smoltcp-main runs smoltcp's main branch (the smoltcp-main feature) in place of 0.14.0.\n\
         Needs qemu-system-x86_64, /dev/kvm and the host kernel's modules; see difftest/README.md.\n";
 
