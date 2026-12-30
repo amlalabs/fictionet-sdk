@@ -43,3 +43,19 @@ info: DnsEngine.Top.Responder.Build 3616870945114781437
 -/
 #guard_msgs in
 #statement_pin DnsResponderRun.build_starts
+
+/--
+info: BlockModels.Room 4130213061723544966
+DhcpEngine.Effect.Builder.BuildAnswers 4651049196831561213
+DhcpEngine.Top.Client.Allocation 5968597766513479783
+-/
+#guard_msgs in
+#statement_pin DhcpAllocation.build_answers
+
+/--
+info: BlockModels.Room 4130213061723544966
+DnsEngine.Effect.Responder.BuildAnswers 14452727822700429815
+DnsEngine.Top.Responder.Allocation 16329531589946050845
+-/
+#guard_msgs in
+#statement_pin DnsServerAllocation.build_answers
