@@ -11,9 +11,12 @@ and writer, each stated in the terms of the TCP spec (`rfc/tcp`,
 * `decode_rfc`: `decode` agrees with `decode` on every octet string and
   network: the same first error, or every header field, the data, and the
   options a connection reads.
-* `decode_received_rfc`: what `decode` does is an outcome `Received`
-  allows: accept with a segment it may accept, or drop for an error the
-  segment has (`HasError`).
+* `decode_as_received_rfc`: the strict reader accepts with the header,
+  data and option summary of a segment `Received` allows, or drops for
+  an error the segment has.
+* `decode_received_rfc`: the reader used on arrival returns an outcome
+  allowed by `Received`. Its header, payload and option summary describe
+  one accepted segment. A drop names an error the segment has.
 * `encode_with_rfc`, `encode_rfc`, `write_rfc`: the octets written are
   `WireRoundTrip.encode` of the segment given, a correct encoding of it
   (`Encodes`), and the encoder refuses only a segment whose options or
@@ -269,7 +272,7 @@ theorem decode_rfc (net : segment.Network) (bytes : Slice U8) :
       dsimp only
       rw [errOf_eq]; exact hp
 
-theorem decode_received_rfc (net : segment.Network) (bytes : Slice U8) :
+theorem decode_as_received_rfc (net : segment.Network) (bytes : Slice U8) :
     ∃ r, segment.decode net bytes = ok r ∧
       match r with
       | .Ok d => ∃ seg, TcpProtoSpec.Received net⟦net⟧ ⟪bytes.val⟫ (.accept seg) ∧
@@ -322,6 +325,48 @@ theorem decode_received_rfc (net : segment.Network) (bytes : Slice U8) :
       dsimp only
       rw [errOf_eq, hp']
       exact hasError_of_decode _ _ _ hdc
+
+theorem decode_received_rfc (net : segment.Network) (bytes : Slice U8) :
+    ∃ r, segment.decode_received net bytes = ok r ∧
+      match r with
+      | .Ok d => ∃ seg, TcpProtoSpec.Received net⟦net⟧ ⟪bytes.val⟫ (.accept seg) ∧
+          seg.header =
+            { srcPort := UInt16.ofNat d.fields.source_port.val
+              dstPort := UInt16.ofNat d.fields.destination_port.val
+              seq := UInt32.ofNat d.fields.sequence.val
+              ack := UInt32.ofNat d.fields.acknowledgment.val
+              dataOffset := d.fields.data_offset.val
+              reserved := d.fields.reserved.val
+              flags := TcpProtoSpec.Flags.ofNat d.fields.flags.val
+              window := UInt16.ofNat d.fields.window.val
+              checksum := UInt16.ofNat d.fields.checksum.val
+              urgent := UInt16.ofNat d.fields.urgent.val } ∧
+          seg.data = List.map (fun b : U8 => UInt8.ofNat b.val) (bytes.val.drop (4 * d.fields.data_offset.val)) ∧
+          d.options.mss.map (fun v => v.val) = seg.mssValues.head? ∧
+          TcpProtoSpec.OptionChoice seg.mssValues (d.options.mss.map (fun v => v.val)) ∧
+          d.options.window_scale.map (fun v => v.val) = seg.wsValues.head? ∧
+          TcpProtoSpec.OptionChoice seg.wsValues (d.options.window_scale.map (fun v => v.val)) ∧
+          d.options.timestamps.map (fun t => (UInt32.ofNat t.value.val, UInt32.ofNat t.echo.val)) =
+            seg.tsValues.head? ∧
+          TcpProtoSpec.OptionChoice seg.tsValues
+            (d.options.timestamps.map (fun t => (UInt32.ofNat t.value.val, UInt32.ofNat t.echo.val))) ∧
+          (match d.options.sack_permitted with | .Yes => true | .No => false) = seg.hasSackPermitted ∧
+          d.options.sack_len.val ≤ 4 ∧
+          (d.options.sack.val.take d.options.sack_len.val).map (fun b =>
+            ({ left := UInt32.ofNat b.left.val, right := UInt32.ofNat b.right.val } : TcpProtoSpec.SackBlock)) =
+            seg.sackValues.flatten
+      | .Err e => TcpProtoSpec.Received net⟦net⟧ ⟪bytes.val⟫ (.drop err⟦e⟧) := by
+  obtain ⟨r, hr, hp⟩ := ok_of_spec (decode_received_spec net bytes)
+  refine ⟨r, hr, ?_⟩
+  rw [netOf_eq]
+  cases r with
+  | Ok d =>
+    obtain ⟨seg, received, header, data, rep⟩ := hp
+    exact ⟨seg, received, header, data, summary_of_rep _ _ rep⟩
+  | Err e =>
+    dsimp only
+    rw [errOf_eq]
+    exact hp
 
 theorem optsOf_encodable (s : segment.Summary) (hs : s.sack_len.val ≤ 4) :
     ∀ x ∈ optsOf s, TcpProtoSpec.WireRoundTrip.OptionEncodable x := by

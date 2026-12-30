@@ -10,8 +10,8 @@ the option emitter of `crates/protocols/tcp/src/tcp.rs` (`TcpOptionRfc`), each
 checked against the TCP spec (`rfc/tcp`, `TcpProtoSpec`). Each mutant
 gives a wrong answer that the spec rules out on one concrete input: twenty
 zero octets, whose Data Offset of zero the spec refuses (RFC 9293 section
-3.1), an empty option area, or a header with no options and no payload,
-which the spec can send. -/
+3.1), a valid SYN with no MSS option, an empty option area, or a header
+with no options and no payload, which the spec can send. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_proto_tcp TcpSegmentCheck
@@ -41,7 +41,7 @@ open fictionet_proto_tcp TcpSegmentCheck
       TcpProtoSpec.maxSegmentLen])
   (pin := 6449713436035100581)
 
-#rfc_acceptance TcpSegmentRfc.decode_received_rfc
+#rfc_acceptance TcpSegmentRfc.decode_as_received_rfc
   (witness := ⟨v4, sl [], trivial⟩)
   (mutant segment.decode := fun _ _ => ok (.Err .TooShort))
   (refutes := by
@@ -51,6 +51,32 @@ open fictionet_proto_tcp TcpSegmentCheck
     subst hr
     revert hv
     simp [TcpProtoSpec.Received, TcpProtoSpec.HasError, TcpProtoSpec.fixedHeaderLen])
+  (pin := 0)
+
+-- Prove the refutation for both readers against the same statement.
+#rfc_acceptance TcpSegmentRfc.decode_received_rfc
+  (witness := ⟨synNet, synBytes, trivial⟩)
+  (mutant segment.decode_received := WrongReader.read .tooShort)
+  (refutes := by
+    generalize WrongReader.tooShort = reader
+    cases reader with
+    | tooShort =>
+      intro h
+      obtain ⟨r, hr, hv⟩ := h v4 (sl (List.replicate 20 0#u8))
+      rw [WrongReader.read, Result.ok.injEq] at hr
+      subst hr
+      revert hv
+      simp [TcpProtoSpec.Received, TcpProtoSpec.HasError, TcpProtoSpec.fixedHeaderLen]
+    | inventsMss =>
+      intro h
+      obtain ⟨r, hr, hv⟩ := h synNet synBytes
+      rw [WrongReader.read, Result.ok.injEq] at hr
+      subst hr
+      obtain ⟨seg, received, -, -, mss, -⟩ := hv
+      have eq := (TcpProtoSpec.Wire.received_accept_iff_decode _ _ _ seg syn_decodes).mp received
+      subst seg
+      change some (1460 : Nat) = none at mss
+      cases mss)
   (pin := 10203213366756180763)
 
 #rfc_acceptance TcpSegmentRfc.encode_with_rfc
