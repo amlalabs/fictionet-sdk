@@ -15,12 +15,10 @@ A reply also says nothing that was not loaded or that the query does not lead to
 query allows, or 512 octets without one (RFC 6891, section 6.2.3).
 
 `Given` says what the program did. A zone or a record that was refused leaves the list of loads as it was, so no part of it may show in a
-later reply. A record that was loaded twice is one record (`Serves.once`), and names that differ in the case of their letters are one name
-(RFC 4343, section 3).
+later reply. `RefusedForAReason` says when a load is refused, and that a handle which names no zone gets no record. A record that was loaded
+twice is one record (`Serves.once`), and names that differ in the case of their letters are one name (RFC 4343, section 3).
 
 Not said, and so open:
-* when a zone or a record is refused;
-* what follows after a record was accepted under a handle that no zone of this server has;
 * which queries get a reply, and which of them SERVFAIL or REFUSED;
 * the replies of `serve` and `answer_truncated`, but for what other statements say of them. -/
 
@@ -33,37 +31,41 @@ namespace DnsLoaded
 
 /-! ## What the program loaded -/
 
-/-- The zones that were accepted, each with its handle, and the records, each with the zone whose handle it came with. -/
+/-- The zones that were accepted, each with its handle, the records, each with the zone whose handle it came with, and the names to block. -/
 structure Loads where
   zones : List (responder.ZoneId × responder.store.Zone)
   records : List (responder.store.Zone × records.Record)
+  blocked : List names.Name
 
-/-- The program made the server `s` and called it in any way. A reply over UDP has room for `udp` octets, as the program chose. `loads` are the
-zones and records that were accepted. -/
-inductive Given {S : Type} (server : Calls S) (udp : Nat) : Loads → S → Prop
-  | made {most : Nat} {s : S} (made : server.New most udp s) : Given server udp ⟨[], []⟩ s
-  | zone {loads : Loads} {s s' : S} {zone : responder.store.Zone} {handle : responder.ZoneId} (before : Given server udp loads s)
+/-- The program made the server `s` and called it in any way. It chose the `limits` of the tables and that a reply over UDP has room for `udp`
+octets. `loads` is what was accepted. -/
+inductive Given {S : Type} (server : Calls S) (limits : responder.Limits) (udp : Nat) : Loads → S → Prop
+  | made {s : S} (made : server.New limits udp s) : Given server limits udp ⟨[], [], []⟩ s
+  | zone {loads : Loads} {s s' : S} {zone : responder.store.Zone} {handle : responder.ZoneId} (before : Given server limits udp loads s)
       (origin : NameOk zone.origin) (call : server.addZone s zone = ok (.Ok handle, s')) :
-      Given server udp { loads with zones := loads.zones ++ [(handle, zone)] } s'
+      Given server limits udp { loads with zones := loads.zones ++ [(handle, zone)] } s'
   | record {loads : Loads} {s s' : S} {zone : responder.store.Zone} {handle : responder.ZoneId} {record : records.Record}
-      (before : Given server udp loads s) (isZone : (handle, zone) ∈ loads.zones) (owner : NameOk record.owner)
+      (before : Given server limits udp loads s) (isZone : (handle, zone) ∈ loads.zones) (owner : NameOk record.owner)
       (call : server.addRecord s handle record = ok (.Ok (), s')) :
-      Given server udp { loads with records := loads.records ++ [(zone, record)] } s'
-  | zoneRefused {loads : Loads} {s s' : S} {zone : responder.store.Zone} {why : responder.Refusal} (before : Given server udp loads s)
-      (origin : NameOk zone.origin) (call : server.addZone s zone = ok (.Err why, s')) : Given server udp loads s'
+      Given server limits udp { loads with records := loads.records ++ [(zone, record)] } s'
+  | zoneRefused {loads : Loads} {s s' : S} {zone : responder.store.Zone} {why : responder.Refusal} (before : Given server limits udp loads s)
+      (origin : NameOk zone.origin) (call : server.addZone s zone = ok (.Err why, s')) : Given server limits udp loads s'
   | recordRefused {loads : Loads} {s s' : S} {handle : responder.ZoneId} {record : records.Record} {why : responder.Refusal}
-      (before : Given server udp loads s) (owner : NameOk record.owner) (call : server.addRecord s handle record = ok (.Err why, s')) :
-      Given server udp loads s'
-  | blocked {loads : Loads} {s s' : S} {blocked : names.Name} {result : core.result.Result Unit responder.Refusal}
-      (before : Given server udp loads s) (isName : NameOk blocked) (call : server.block s blocked = ok (result, s')) : Given server udp loads s'
+      (before : Given server limits udp loads s) (owner : NameOk record.owner) (call : server.addRecord s handle record = ok (.Err why, s')) :
+      Given server limits udp loads s'
+  | blocked {loads : Loads} {s s' : S} {blocked : names.Name} (before : Given server limits udp loads s) (isName : NameOk blocked)
+      (call : server.block s blocked = ok (.Ok (), s')) : Given server limits udp { loads with blocked := loads.blocked ++ [blocked] } s'
+  | blockRefused {loads : Loads} {s s' : S} {blocked : names.Name} {why : responder.Refusal} (before : Given server limits udp loads s)
+      (isName : NameOk blocked) (call : server.block s blocked = ok (.Err why, s')) : Given server limits udp loads s'
   | answered {loads : Loads} {s s' : S} {on : responder.Transport} {query out out' : Slice U8} {ask : responder.Ask}
-      {outcome : responder.Outcome} (before : Given server udp loads s) (call : server.answer s on query out ask = ok (outcome, s', out')) :
-      Given server udp loads s'
+      {outcome : responder.Outcome} (before : Given server limits udp loads s) (call : server.answer s on query out ask = ok (outcome, s', out')) :
+      Given server limits udp loads s'
   | truncated {loads : Loads} {s s' : S} {query out out' : Slice U8} {ask : responder.Ask} {outcome : responder.Outcome}
-      (before : Given server udp loads s) (call : server.answerTruncated s query out ask = ok (outcome, s', out')) : Given server udp loads s'
+      (before : Given server limits udp loads s) (call : server.answerTruncated s query out ask = ok (outcome, s', out')) :
+      Given server limits udp loads s'
   | served {loads : Loads} {s s' : S} {stream out buffer out' buffer' : Slice U8} {ask : responder.Ask} {served : responder.stream.Served}
-      (before : Given server udp loads s) (call : server.serve s stream out buffer ask = ok (served, s', out', buffer')) :
-      Given server udp loads s'
+      (before : Given server limits udp loads s) (call : server.serve s stream out buffer ask = ok (served, s', out', buffer')) :
+      Given server limits udp loads s'
 
 /-- The TYPE of a record with this data. -/
 def typeOf : records.Data → U16
@@ -144,7 +146,7 @@ def transportOf : responder.Transport → Dns.Transport
 /-- Whatever was loaded, each reply to a query that decodes is one that the RFCs allow a server with these zones: some reply `full` meets their
 rules, and `reply` is all of it or, when it does not fit, what RFC 2181, section 9 leaves of it. -/
 def AnswersFromWhatWasLoaded {S : Type} (server : Calls S) : Prop :=
-  ∀ {udp : Nat} {loads : Loads} {s : S}, Given server udp loads s →
+  ∀ {limits : responder.Limits} {udp : Nat} {loads : Loads} {s : S}, Given server limits udp loads s →
   ∀ {on : responder.Transport} {query out out' : Slice U8} {ask : responder.Ask} {length : Usize} {s' : S} {q : Dns.Message},
     RustSlice query → RustSlice out → server.answer s on query out ask = ok (.Reply length, s', out') →
     Dns.decodeLenient (wireOf query.val) = .ok q →

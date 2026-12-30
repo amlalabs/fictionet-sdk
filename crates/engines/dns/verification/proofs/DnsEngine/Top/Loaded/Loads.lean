@@ -32,7 +32,7 @@ structure ReturnsFromEveryLoad {S : Type} (server : Calls S) : Prop where
 takes more than two. -/
 def engineInRust {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X) : Calls (responder.Server M Z R B O S X) :=
   { engine MI with
-    New := fun most udp s => (engine MI).New most udp s ∧
+    New := fun limits udp s => (engine MI).New limits udp s ∧
       ∀ rows, MI.coreconvertAsRefSelf_RecordsSliceRecordRowInst.as_ref s.arenas.records = ok rows → 2 * (rows.length : Int) ≤ Isize.max }
 
 end DnsLoaded
