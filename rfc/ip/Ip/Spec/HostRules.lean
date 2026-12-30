@@ -3190,9 +3190,13 @@ the packet goes "directly to the destination on the same physical link"
 link as a broadcast. RFC 1122 3.3.1.1 also sends connected networks
 (`connected4`, including their directed broadcasts) directly, and "For a
 limited broadcast or a multicast address, simply pass the datagram to the link
-layer". -/
+layer". An address the host holds is reached directly from any source: RFC 1122
+3.3.1 has no word for a datagram to the host itself, and Linux finds the address
+in its `local` table before any route through a gateway
+(`ip_route_output_key_hash_rcu`). An IPv6 address of the host is on a network of
+the host already. -/
 def direct4 (cfg : HostConfig) (source destination : List UInt8) : Bool :=
-  linkLocal4 source || linkLocal4 destination ||
+  linkLocal4 source || linkLocal4 destination || cfg.local4 destination ||
     limited4 destination || multicast4 destination || connected4 cfg source destination
 
 /- RFC text (verbatim):

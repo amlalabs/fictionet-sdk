@@ -276,6 +276,27 @@
   follow it here.
 - **Goes away** No.
 
+## An IPv4 address of the host is reached directly from any source
+
+- **Does** An IPv4 address the host holds is its own first hop, whichever of
+  the host's addresses is the source and whatever routers there are. So a
+  message from 10.0.0.1/24 to 10.1.0.1/24, both the host's own, does not go to
+  a router. A Redirect about such a path changes nothing.
+- **RFC 1122 section 3.3.1.1** "To decide if the destination is on a
+  connected network, the following algorithm MUST be used: ... (b) If the IP
+  destination address bits extracted by the address mask match the IP
+  source address bits extracted by the same mask, then the destination is
+  on the corresponding connected network ... (c) If not, then the
+  destination is accessible only through a gateway." The section does not say
+  what a host does with a datagram to itself; by the letter of (c) one between
+  two of its networks goes to a gateway.
+- **Kind** Departs.
+- **Why** Follow Linux: it finds an address of the host as a local route
+  (`RTN_LOCAL`), which has no gateway (`ip_route_output_key_hash_rcu`). A
+  datagram to the host itself needs no router, and is delivered when there is
+  none.
+- **Goes away** No.
+
 ## An IPv4 Redirect ends with its route
 
 - **Does** The host follows a Redirect only while the path's own route still
