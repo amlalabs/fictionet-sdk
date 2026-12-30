@@ -1,10 +1,9 @@
-import DhcpEngine.Effect.Client.ElapsedTo
-import DhcpEngine.Effect.Client.Tick
+import DhcpEngine.Effect.Client.Reasons
 
 /-! # A public step makes a local clock move or leaves the client alone. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_engine_dhcp
+open fictionet_engine_dhcp DhcpEngineRfc
 
 namespace DhcpEffect
 
@@ -14,7 +13,7 @@ variable {B M O Q V W S E : Type}
 
 inductive StepRun (c : Client B M O Q V W S) (t : U64) (entropy : E) :
     Bool → Client B M O Q V W S → Prop where
-  | refused : StepRun c t entropy false c
+  | refused (reason : clBadTime c.config.opened c t) : StepRun c t entropy false c
   | advanced {ms : U64} {last} (time : t.val = c.config.opened.val + c.now.val + ms.val)
       (advance : Client.advance asRef cl inst EInst c entropy ms = ok (true, last)) :
       StepRun c t entropy true last
@@ -27,11 +26,12 @@ theorem step_effect (c c' : Client B M O Q V W S) (t : U64) (entropy : E) (taken
   cases reading with
   | none =>
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj run)
-    exact .refused
+    exact .refused (backwards asRef cl inst hr)
   | some ms =>
     cases taken
-    · cases (tick_effect asRef cl inst EInst c entropy ms (false, c')).mp run <;>
-        exact .refused
+    · have time := elapsed_to_eq asRef cl inst c t ms hr
+      obtain ⟨rfl, reason⟩ := advance_refused asRef cl inst EInst time run
+      exact .refused reason
     · exact .advanced (elapsed_to_eq asRef cl inst c t ms hr) run
 
 theorem step_of_advance (c c' : Client B M O Q V W S) (t ms : U64) (entropy : E)

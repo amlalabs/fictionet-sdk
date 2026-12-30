@@ -97,7 +97,7 @@ theorem inform_said {A B M O Q V W S E : Type} {asRef : core.convert.AsRef B (Sl
     ∃ c₁ s, Client.apply asRef cl inst EInst c entropy (.Inform address) = ok (.Consumed, c₁) ∧
       clSends B inst c c₁ = [s] ∧ Dhcp.Conforms (clBytes inst c s) (clMsgOf b s) := by
   rcases cut with ⟨untaken, -⟩ | ⟨c₁, e, rest, ⟨⟨-, run, rfl⟩, -, parts⟩⟩
-  · exact absurd rfl untaken
+  · rcases untaken with ⟨eq, -⟩ | ⟨eq, -⟩ <;> contradiction
   · obtain ⟨step, -, -, -, said⟩ := allowed.2.2.1 _ (by
       simp only [List.range_one, List.foldl_cons, List.foldl_nil, parts, List.foldr_cons,
         List.nil_append, List.map_cons]

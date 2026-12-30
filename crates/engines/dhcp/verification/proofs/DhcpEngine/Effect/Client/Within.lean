@@ -42,3 +42,24 @@ theorem within_true
   simp [h1, h2, h3]
 
 end DhcpEngineClient
+
+namespace DhcpClientView
+
+variable {B M O Q V W S : Type}
+  (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
+  (inst : Memory M B O Q V W S)
+
+/-- `Client.within` passed: every counter is at most `LIMIT`. -/
+theorem within_fresh (c : Client B M O Q V W S)
+    (h : Client.within asRef cl inst c = ok true) :
+    c.now.val ≤ 2 ^ 62 ∧ c.entropy_index.val ≤ 2 ^ 62 ∧ c.tries.val ≤ 2 ^ 62 := by
+  rw [DhcpEngineClient.within_eq] at h
+  simp only [Result.ok.injEq, Bool.and_eq_true, decide_eq_true_eq] at h
+  obtain ⟨⟨h1, h2⟩, h3⟩ := h
+  have e1 := (UScalar.le_equiv _ _).1 h1
+  have e2 := (UScalar.le_equiv _ _).1 h2
+  have e3 := (UScalar.le_equiv _ _).1 h3
+  rw [DhcpEngineClient.limit_val] at e1 e2 e3
+  exact ⟨e1, e2, e3⟩
+
+end DhcpClientView

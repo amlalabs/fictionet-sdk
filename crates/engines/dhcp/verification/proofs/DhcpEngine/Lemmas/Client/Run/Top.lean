@@ -226,19 +226,6 @@ variable {B M O Q V W S E : Type} {OUT : Nat}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
   (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
-/-- `Client.within` passed: every counter is at most `LIMIT`. -/
-theorem within_fresh (c : Client B M O Q V W S)
-    (h : Client.within asRef cl inst c = ok true) :
-    c.now.val ≤ 2 ^ 62 ∧ c.entropy_index.val ≤ 2 ^ 62 ∧ c.tries.val ≤ 2 ^ 62 := by
-  rw [DhcpEngineClient.within_eq] at h
-  simp only [Result.ok.injEq, Bool.and_eq_true, decide_eq_true_eq] at h
-  obtain ⟨⟨h1, h2⟩, h3⟩ := h
-  have e1 := (UScalar.le_equiv _ _).1 h1
-  have e2 := (UScalar.le_equiv _ _).1 h2
-  have e3 := (UScalar.le_equiv _ _).1 h3
-  rw [DhcpEngineClient.limit_val] at e1 e2 e3
-  exact ⟨e1, e2, e3⟩
-
 /-- The steps of a stage list are the steps of its first stage, then the
 steps of the rest from the ghost after it. -/
 theorem stepsOf_cons (g : Ghost) (st : Stage (Client B M O Q V W S))
@@ -515,7 +502,7 @@ theorem port_ok (hc : StageContracts (OUT := OUT) asRef cl inst EInst)
       Quiet asRef cl inst EInst entropy c' := by
   have one := call_ok asRef cl inst EInst hc hclone hlaw config vals entropy
   cases hcall with
-  | refused | returned =>
+  | refused _ | returned _ =>
     exact ⟨by simpa only [stepsOf, List.append_nil] using hinv,
       by simpa only [stepsOf, List.append_nil] using hT, hquiet⟩
   | step ht run =>

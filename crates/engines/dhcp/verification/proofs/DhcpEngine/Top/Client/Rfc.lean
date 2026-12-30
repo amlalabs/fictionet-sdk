@@ -222,13 +222,14 @@ private theorem cut_head {C : Type} (own : C → Option Dhcp.ClientEvent → Pro
 /-- Each local operation gives the same cut when stages are triples. -/
 theorem part_eq (entropy : E) {c c' : Client B M O Q V W S} {a : Action B}
     {o : Observation B} {ss : List (Stage (Client B M O Q V W S))}
-    (hp : CallSpec asRef cl inst EInst entropy c a o c' ss) :
+    : CallSpec asRef cl inst EInst entropy c a o c' ss →
     clStagesOf (Client B M O Q V W S) asRef cl inst EInst entropy c a o c' (ss.map sT) := by
+  intro hp
   cases hp
   case idle hu =>
     left
     refine ⟨?_, rfl, rfl⟩
-    cases a <;> exact hu
+    exact hu
   all_goals
     rename_i pump
     right
@@ -276,8 +277,8 @@ theorem client_meets_rfc_rfc : clRunsRfc clPublic := by
     unfold stages
     generalize act i = a, obs i = o, st (i + 1) = last, run.stages i = ss at spec ⊢
     cases spec with
-    | refused => exact .refused
-    | returned => exact .returned
+    | refused reason => exact .refused (by rw [← origin]; exact reason)
+    | returned reason => exact .returned (by rw [← origin]; exact reason)
     | step time run => exact .step (by rw [← origin]; exact time) (part_eq asRef cl inst EInst entropy run)
     | receive time run => exact .receive (by rw [← origin]; exact time) (part_eq asRef cl inst EInst entropy run)
     | timed time later advance run =>

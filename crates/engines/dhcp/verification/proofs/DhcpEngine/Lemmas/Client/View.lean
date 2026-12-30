@@ -325,23 +325,6 @@ def commandEvent (cmd : Command B) (c c₁ : Client B M O Q V W S) : Dhcp.Client
   | .RenewEarly => .timeT1 now
   | .Release => .release now
 
-/-- Whether `a` is a probe result for the address under check. -/
-def ChecksAddress (c : Client B M O Q V W S) (a : Action B) : Prop :=
-  match a with
-  | .Probe addr _ => ∃ l, c.candidate = some l ∧ l.configuration.address = addr
-  | _ => True
-
-/-- The call did nothing: a refused tick, a message refused or handed back,
-a probe that was busy, refused or not for the address under check, a busy
-or refused command, an empty or refused drain. -/
-def Untaken (c : Client B M O Q V W S) (a : Action B) (o : Observation B) : Prop :=
-  match a with
-  | .Tick _ => o = .Refused
-  | .Receive m => o = .Blocked m
-  | .Probe _ _ => o ≠ .Consumed ∨ ¬ ChecksAddress c a
-  | .Command _ => o ≠ .Consumed
-  | .Drain => o = .Output none ∨ o = .Refused
-
 /-- The steps of `ss` from ghost `g`, each with the stage it came from, and
 the ghost after. -/
 noncomputable def stepsOf (g : Ghost) :

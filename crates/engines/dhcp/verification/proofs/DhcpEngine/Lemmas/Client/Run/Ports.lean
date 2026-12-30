@@ -7,7 +7,7 @@ import DhcpEngine.Effect.Client.Ports
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp DhcpEngineRfc
-open DhcpEffect (ok_inj)
+open DhcpEffect (ok_inj exceeded inside output_full output_free no_room)
 
 namespace DhcpClientView
 
@@ -37,6 +37,8 @@ theorem timely_of_wake (c : Client B M O Q V W S) (t d : U64)
 abbrev PortSpec (entropy : E) :=
   Dhcp.ClientCut (fun t : U64 => t.val)
     (fun c : Client B M O Q V W S => c.config.opened.val + c.now.val)
+    (fun c t => clBadTime c.config.opened c t)
+    (fun c t => clReturn asRef cl inst c.config.opened c t)
     (CallSpec asRef cl inst EInst entropy)
 
 theorem receipt_spec (entropy : E) (c c' : Client B M O Q V W S) (m : Received B)
@@ -45,7 +47,8 @@ theorem receipt_spec (entropy : E) (c c' : Client B M O Q V W S) (m : Received B
     ∃ ss, CallSpec asRef cl inst EInst entropy c (.Receive m)
       (match out with | .Ok () => .Consumed | .Err back => .Blocked back) c' ss := by
   cases (DhcpEffect.receive_effect asRef cl inst EInst c entropy m (out, c')).mp h with
-  | outside _ | full _ _ => exact ⟨_, .idle rfl⟩
+  | outside hw => exact ⟨_, .idle ⟨rfl, Or.inl (exceeded asRef cl inst hw)⟩⟩
+  | full _ hr => exact ⟨_, .idle ⟨rfl, Or.inr (no_room asRef cl inst hr)⟩⟩
   | taken hw room input hp =>
     obtain ⟨rest, pump⟩ := pump_spec asRef cl inst EInst entropy _ _ hp
     exact ⟨_, .receive hw room input pump⟩
@@ -59,16 +62,16 @@ theorem port_spec (entropy : E) (c c' : Client B M O Q V W S) (a : Port B)
     obtain ⟨⟨taken, state⟩, step, answer⟩ := DhcpEffect.bind_eq_ok.mp h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj answer)
     cases DhcpEffect.step_effect asRef cl inst EInst c state t entropy taken step with
-    | refused => exact ⟨_, .refused⟩
+    | refused reason => exact ⟨_, .refused reason⟩
     | advanced ht advance =>
       obtain ⟨ss, hs⟩ := advance_spec asRef cl inst EInst entropy c state _ advance
       exact ⟨_, .step ht hs⟩
   | Receive t m =>
     obtain ⟨⟨out, state⟩, below, response⟩ := DhcpEffect.bind_eq_ok.mp h
     cases DhcpEffect.below_effect asRef cl inst EInst c state t entropy m out below with
-    | returned =>
+    | returned reason =>
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj response)
-      exact ⟨_, .returned⟩
+      exact ⟨_, .returned reason⟩
     | present ht run =>
       obtain ⟨ss, hs⟩ := receipt_spec asRef cl inst EInst entropy c state m out run
       cases out <;> obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj response) <;> exact ⟨_, .receive ht hs⟩
@@ -80,9 +83,13 @@ theorem port_spec (entropy : E) (c c' : Client B M O Q V W S) (a : Port B)
     obtain ⟨⟨ans, state⟩, run, answer⟩ := DhcpEffect.bind_eq_ok.mp h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj answer)
     cases (DhcpEffect.probe_effect asRef cl inst EInst c entropy addr result (ans, state)).mp run with
-    | refused _ | busy _ _ _ => exact ⟨_, .probe (.idle (Or.inl (by simp)))⟩
-    | other _ hk =>
-      refine ⟨_, .probe (.idle (Or.inr ?_))⟩
+    | refused hw => exact ⟨_, .probe (.idle (Or.inl ⟨rfl, exceeded asRef cl inst hw⟩))⟩
+    | busy hw hk hr =>
+      refine ⟨_, .probe (.idle (Or.inr (Or.inl ?_)))⟩
+      exact ⟨rfl, inside asRef cl inst hw, (DhcpEffect.probeChecks_iff c addr).mp hk,
+        output_full asRef cl inst hr⟩
+    | other hw hk =>
+      refine ⟨_, .probe (.idle (Or.inr (Or.inr ⟨rfl, inside asRef cl inst hw, ?_⟩)))⟩
       intro checks
       rw [(DhcpEffect.probeChecks_iff c addr).mpr checks] at hk
       cases hk
@@ -93,11 +100,17 @@ theorem port_spec (entropy : E) (c c' : Client B M O Q V W S) (a : Port B)
     obtain ⟨⟨ans, state⟩, run, answer⟩ := DhcpEffect.bind_eq_ok.mp h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj answer)
     cases (DhcpEffect.command_effect asRef cl inst EInst c entropy cmd (ans, state)).mp run with
-    | outside _ | full _ _ => exact ⟨_, .command (.idle (by simp [Untaken]))⟩
-    | busy _ _ ha | refused _ _ ha =>
-      have same := apply_untaken_spec asRef cl inst EInst entropy c _ cmd _ ha (by simp)
-      subst same
-      exact ⟨_, .command (.idle (by simp [Untaken]))⟩
+    | outside hw =>
+      exact ⟨_, .command (.idle (Or.inl ⟨rfl, Or.inl (exceeded asRef cl inst hw)⟩))⟩
+    | full hw hr =>
+      exact ⟨_, .command (.idle (Or.inr ⟨rfl, inside asRef cl inst hw, output_full asRef cl inst hr⟩))⟩
+    | busy _ _ ha =>
+      obtain ⟨_, eq, -⟩ := apply_untaken_spec asRef cl inst EInst entropy c _ cmd _ ha (by simp)
+      contradiction
+    | refused _ hr ha =>
+      obtain ⟨rfl, -, invalid⟩ := apply_untaken_spec asRef cl inst EInst entropy c _ cmd _ ha (by simp)
+      refine ⟨_, .command (.idle (Or.inl ⟨rfl, Or.inr ?_⟩))⟩
+      exact ⟨output_free asRef cl inst hr, by cases cmd <;> exact invalid⟩
     | consumed hw hr apply hp =>
       obtain ⟨rest, pump⟩ := pump_spec asRef cl inst EInst entropy _ _ hp
       exact ⟨_, .command (.command hw hr apply pump)⟩
@@ -105,11 +118,10 @@ theorem port_spec (entropy : E) (c c' : Client B M O Q V W S) (a : Port B)
     obtain ⟨⟨out, state⟩, run, answer⟩ := DhcpEffect.bind_eq_ok.mp h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj answer)
     cases (DhcpEffect.drain_effect asRef cl inst EInst c entropy (out, state)).mp run with
-    | outside _ => exact ⟨_, .give (.idle (Or.inl rfl))⟩
+    | outside hw => exact ⟨_, .give (.idle ⟨rfl, Or.inl (exceeded asRef cl inst hw)⟩)⟩
     | empty _ pop =>
-      have same := pop_none_spec inst hq pop
-      subst same
-      exact ⟨_, .give (.idle (Or.inl rfl))⟩
+      obtain ⟨rfl, empty⟩ := pop_none_spec inst hq pop
+      exact ⟨_, .give (.idle ⟨rfl, Or.inr empty⟩)⟩
     | taken hw pop ahead hp =>
       obtain ⟨rest, pump⟩ := pump_spec asRef cl inst EInst entropy _ _ hp
       exact ⟨_, .give (.give hw pop ahead pump)⟩

@@ -6,12 +6,14 @@ import DhcpEngine.Effect.Client.PumpLoop
 import DhcpEngine.Effect.Client.Step
 import DhcpEngine.Effect.Client.Drain
 import DhcpEngine.Effect.Client.Apply
+import DhcpEngine.Effect.Client.Renewable
+import DhcpEngine.Effect.Values.Address
 import DhcpEngine.Lemmas.Client.Stage
 import DhcpEngine.Effect.Client.FireTimer
 
 /-! # Local operations and the timers they enable -/
 
-open Aeneas Aeneas.Std Result
+open Aeneas Aeneas.Std Result DhcpEngineRfc
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpEngineClient (phaseOf leaseOf ofU32 ofU8 ofU16 ofBytes)
 
@@ -67,7 +69,7 @@ theorem pump_spec (entropy : E) (c c' : Client B M O Q V W S)
 inductive CallSpec (entropy : E) (c : Client B M O Q V W S) :
     Action B → Observation B → Client B M O Q V W S →
       List (Stage (Client B M O Q V W S)) → Prop where
-  | idle {a o} (untaken : Untaken c a o) : CallSpec entropy c a o c []
+  | idle {a o} (untaken : clUntaken inst c a o) : CallSpec entropy c a o c []
   | tick {ms n : U64} {rest last}
       (within : Client.within asRef cl inst c = ok true)
       (time : n.val = c.now.val + ms.val) (bound : n.val ≤ 2 ^ 62)
@@ -127,20 +129,30 @@ unchanged. -/
 theorem apply_untaken_spec (entropy : E) (c c₁ : Client B M O Q V W S)
     (cmd : Command B) (a : Answer)
     (h : Client.apply asRef cl inst EInst c entropy cmd = ok (a, c₁)) (ha : a ≠ .Consumed) :
-    c₁ = c := by
-  cases (DhcpEffect.apply_effect asRef cl inst EInst c entropy cmd (a, c₁)).mp h <;>
-    first
-    | rfl
-    | exact absurd rfl ha
+    c₁ = c ∧ a = .Refused ∧ clInvalid c cmd := by
+  cases (DhcpEffect.apply_effect asRef cl inst EInst c entropy cmd (a, c₁)).mp h with
+  | boot_refused phase => exact ⟨rfl, rfl, phase⟩
+  | inform_refused phase => exact ⟨rfl, rfl, Or.inl phase⟩
+  | inform_not_host _ host =>
+    rw [DhcpEngineValues.host_address_spec] at host
+    exact ⟨rfl, rfl, Or.inr (DhcpEffect.ok_inj host)⟩
+  | renew_refused r =>
+    have renew := (DhcpEffect.renewable_effect asRef cl inst c false).mp r
+    exact ⟨rfl, rfl, fun valid => Bool.false_ne_true (renew.mpr valid)⟩
+  | release_refused lease => exact ⟨rfl, rfl, lease⟩
+  | _ => exact absurd rfl ha
 
 /-- `Ring.pop` finds nothing only in a queue that holds nothing, which it
 leaves as it was. -/
 theorem pop_none_spec {q q' : fictionet_core.queue.Ring (Output B) Q} {xs : List (Output B)}
     (hq : Queued inst OUT q xs)
     (h : fictionet_core.queue.Ring.pop inst.coreconvertAsRefSelf_OutputsSliceOptionOutputInst
-        inst.coreconvertAsMutSelf_OutputsSliceOptionOutputInst q = ok (none, q')) : q' = q := by
+        inst.coreconvertAsMutSelf_OutputsSliceOptionOutputInst q = ok (none, q')) : q' = q ∧ q.len.val = 0 := by
   cases xs with
-  | nil => exact (Prod.mk.inj (DhcpEffect.ok_inj (h.symm.trans (RingProofs.pop_nil hq.2)))).2
+  | nil =>
+    refine ⟨(Prod.mk.inj (DhcpEffect.ok_inj (h.symm.trans (RingProofs.pop_nil hq.2)))).2, ?_⟩
+    obtain ⟨-, _, -, -, count, -⟩ := hq
+    exact count
   | cons x _ =>
     obtain ⟨q'', hp, -⟩ := RingProofs.pop_spec hq.1 hq.2
     simp [h] at hp
