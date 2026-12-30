@@ -101,8 +101,9 @@ pub struct Config {
     pub decoder: proto::Config,
     /// Close after this long without transport activity, in clock ticks
     /// (RFC 9112 9.5; `idleTimeout`). A server pauses this deadline while
-    /// it waits for the application to produce a response and has no
-    /// queued output. The peer gets as long again to close its side.
+    /// it waits for the application to answer a complete request or to
+    /// finish a response and has no queued output. The peer gets as long
+    /// again to close its side.
     pub idle_timeout: Option<u64>,
     /// How long a client that asked to wait for 100 waits before the body
     /// may proceed anyway (RFC 9110 10.1.1; `continueWait`).
@@ -659,11 +660,14 @@ impl<
 > Http1<B, H, HEAD, LINES, PENDING, USER, WIRE, K, C>
 {
     /// A connection established at `now` on the same clock as `step` and
-    /// `wake`. The first idle interval starts here. There is none unless the
-    /// decoder fits its limits, the queues have room for one exchange,
-    /// `PENDING + 5` events, one command's writes plus the input response
-    /// reservation, and one content piece, and a server's limits take the
-    /// response to a request it can't read.
+    /// `wake`. The first idle interval starts here. The smallest queues
+    /// have one pending exchange, six application events and six queued
+    /// writes. In general `PENDING >= 1`, `USER >= PENDING + 5` and
+    /// `WIRE >= 6`. While HTTP is live, three to five free places in either
+    /// queue still mean `Busy`. A six-place queue must be empty.
+    ///
+    /// Returns `None` if the queues or decoder do not fit, a content piece
+    /// cannot fit, or a server cannot send an error for an unreadable request.
     pub fn new(now: Time, config: Config, server: bool, knowledge: K, clock: C) -> Option<Self> {
         if !Self::fits(config, server) {
             return None;
@@ -857,6 +861,9 @@ impl<
     /// next `step`.
     ///
     /// # Errors
+    /// While HTTP is live, fewer than six free event places or six free
+    /// queued write places means `Busy`, even with three to five places left.
+    /// A six-place queue must be empty. This reserves room for timeouts.
     /// Returns the command untouched if the upper port has no room or its
     /// output buffer is too small. The buffer's readable slice is used to
     /// measure its capacity. The encoder writes into the mutable slice of

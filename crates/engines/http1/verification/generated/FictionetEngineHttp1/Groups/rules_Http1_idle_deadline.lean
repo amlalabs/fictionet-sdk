@@ -9,8 +9,8 @@ public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.Write
 public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_Http1_room
-public import FictionetEngineHttp1.Groups.rules_RULE_EVENTS
 public import FictionetEngineHttp1.Groups.rules_Http1_stop_writes
+public import FictionetEngineHttp1.Groups.rules_RULE_EVENTS
 public import FictionetEngineHttp1.Groups.rules_later
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -46,14 +46,17 @@ def rules.Http1.idle_deadline
   | none => ok none
   | some duration =>
     let i ←
+      rules.Http1.stop_events coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+        fictionet_proto_http1http1sendKnowledgeInst ClockInst self
+    let i1 ←
       rules.Http1.stop_writes coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
         fictionet_proto_http1http1sendKnowledgeInst ClockInst self
     let b ←
       rules.Http1.room coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-        fictionet_proto_http1http1sendKnowledgeInst ClockInst self
-        rules.RULE_EVENTS i
+        fictionet_proto_http1http1sendKnowledgeInst ClockInst self i i1
     if b
     then
       if self.server

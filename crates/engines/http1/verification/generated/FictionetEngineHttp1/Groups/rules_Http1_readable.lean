@@ -10,7 +10,7 @@ public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_Http1_releasable
 public import FictionetEngineHttp1.Groups.rules_Http1_end_ready
 public import FictionetEngineHttp1.Groups.rules_Http1_message_ready
-public import FictionetEngineHttp1.Groups.rules_HEAD_EVENTS
+public import FictionetEngineHttp1.Groups.rules_Http1_read_room
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

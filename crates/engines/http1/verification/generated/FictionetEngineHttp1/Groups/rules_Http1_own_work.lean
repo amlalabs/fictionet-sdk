@@ -11,8 +11,8 @@ public import FictionetEngineHttp1.Groups.Write
 public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_RULE_WRITES
 public import FictionetEngineHttp1.Groups.rules_Http1_room
-public import FictionetEngineHttp1.Groups.rules_RULE_EVENTS
 public import FictionetEngineHttp1.Groups.rules_Own
+public import FictionetEngineHttp1.Groups.rules_RULE_EVENTS
 public import FictionetEngineHttp1.Groups.rules_Http1_timed_out
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

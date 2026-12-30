@@ -113,7 +113,7 @@ public import FictionetEngineHttp1.Groups.Http1_fields
 public import FictionetEngineHttp1.Groups.Http1_field
 public import FictionetEngineHttp1.Groups.Http1_octets
 public import FictionetEngineHttp1.Groups.rules_Http1_room
-public import FictionetEngineHttp1.Groups.rules_RULE_EVENTS
+public import FictionetEngineHttp1.Groups.rules_HEAD_EVENTS
 public import FictionetEngineHttp1.Groups.Http1_admits
 public import FictionetEngineHttp1.Groups.Http1_live
 public import FictionetEngineHttp1.Groups.Http1_impl_overrun
@@ -144,6 +144,7 @@ public import FictionetEngineHttp1.Groups.rules_Http1_send_error
 public import FictionetEngineHttp1.Groups.rules_Http1_continue_now
 public import FictionetEngineHttp1.Groups.rules_Http1_tick
 public import FictionetEngineHttp1.Groups.rules_Http1_stop_writes
+public import FictionetEngineHttp1.Groups.rules_RULE_EVENTS
 public import FictionetEngineHttp1.Groups.rules_later
 public import FictionetEngineHttp1.Groups.rules_Http1_idle_deadline
 public import FictionetEngineHttp1.Groups.rules_Http1_timed_out
@@ -196,7 +197,7 @@ public import FictionetEngineHttp1.Groups.rules_Http1_release_segment
 public import FictionetEngineHttp1.Groups.rules_Http1_read_message
 public import FictionetEngineHttp1.Groups.rules_Http1_end_ready
 public import FictionetEngineHttp1.Groups.rules_Http1_message_ready
-public import FictionetEngineHttp1.Groups.rules_HEAD_EVENTS
+public import FictionetEngineHttp1.Groups.rules_Http1_read_room
 public import FictionetEngineHttp1.Groups.rules_Http1_readable
 public import FictionetEngineHttp1.Groups.rules_Http1_unread
 public import FictionetEngineHttp1.Groups.rules_Http1_receive

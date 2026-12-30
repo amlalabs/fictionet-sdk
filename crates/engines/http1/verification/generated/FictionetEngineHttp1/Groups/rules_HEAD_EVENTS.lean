@@ -2,11 +2,13 @@
 module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
-public import FictionetEngineHttp1.Groups.connection_Rules_impl_pending
+public import FictionetEngineHttp1.Groups.connection_Rules_full
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
+public import FictionetEngineHttp1.Groups.Write
 public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_READ_WRITES
+public import FictionetEngineHttp1.Groups.rules_RULE_WRITES
 public import FictionetEngineHttp1.Groups.rules_Http1_room
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -29,9 +31,9 @@ namespace fictionet_engine_http1
     Source: 'crates/engines/http1/src/rules.rs' -/
 @[global_simps, irreducible] def rules.HEAD_EVENTS : Std.Usize := 6#usize
 
-/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::read_room]:
+/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::command_room]:
     Source: 'crates/engines/http1/src/rules.rs' -/
-def rules.Http1.read_room
+def rules.Http1.command_room
   {B : Type _} {H : Type _} {K : Type _} {C : Type _} {HEAD : Std.Usize} {LINES
   : Std.Usize} {PENDING : Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
@@ -42,18 +44,34 @@ def rules.Http1.read_room
   (self : Http1 B H K C HEAD LINES PENDING USER WIRE) :
   Result Bool
   := do
-  if self.parked != 0#usize
-  then ok false
-  else
-    let i ← connection.Rules.impl.pending self.rules
-    let ends ← i + 2#usize
-    let events ←
-      if ends > rules.HEAD_EVENTS
-      then ok ends
-      else ok rules.HEAD_EVENTS
+  let i ← rules.RULE_WRITES + rules.READ_WRITES
+  let b ←
     rules.Http1.room coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       corecloneCloneInst fieldsHeadInst
-      fictionet_proto_http1http1sendKnowledgeInst ClockInst self events
-      rules.READ_WRITES
+      fictionet_proto_http1http1sendKnowledgeInst ClockInst self
+      rules.HEAD_EVENTS i
+  if b
+  then
+    if self.wire_octets > self.config.transport_octets
+    then ok false
+    else
+      let i1 ← self.config.transport_octets - self.wire_octets
+      if i1 < self.config.piece
+      then ok false
+      else
+        let full ← connection.Rules.full self.rules
+        let b1 ←
+          if full
+          then
+            if self.server
+            then ok false
+            else
+              match self.write with
+              | Write.Ready => ok true
+              | Write.Body _ => ok false
+              | Write.Ended => ok false
+          else ok false
+        ok (¬ b1)
+  else ok false
 
 end fictionet_engine_http1

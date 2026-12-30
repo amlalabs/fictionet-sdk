@@ -417,7 +417,9 @@ impl<
     /// writes of any rule, one content piece of octets, and on a client
     /// that could start a request a free exchange.
     pub(crate) const fn command_room(&self) -> bool {
-        if !self.room(RULE_EVENTS, RULE_WRITES + READ_WRITES) {
+        // Leave room after a refusal for a Continue notice, an abandoned
+        // response and the three places needed to close without a pull.
+        if !self.room(HEAD_EVENTS, RULE_WRITES + READ_WRITES) {
             return false;
         }
         let octets = self.config.transport_octets;
@@ -2592,6 +2594,16 @@ impl<
         self.finish_closure(false);
     }
 
+    /// Recovery and Closed need two places. Only an unfinished
+    /// message can add an abandonment notice before them.
+    const fn stop_events(&self) -> usize {
+        if matches!(self.read, Read::Body(_)) {
+            RULE_EVENTS
+        } else {
+            2
+        }
+    }
+
     /// A stop queues one control, or two when both halves can close now.
     const fn stop_writes(&self) -> usize {
         if self.connection.peer_ended && !matches!(self.write, Write::Ended) {
@@ -2607,7 +2619,7 @@ impl<
         let Some(duration) = self.config.idle_timeout else {
             return None;
         };
-        if !self.room(RULE_EVENTS, self.stop_writes()) {
+        if !self.room(self.stop_events(), self.stop_writes()) {
             return None;
         }
         // A ready error goes first in own_work. An error behind a stalled
@@ -2683,7 +2695,11 @@ impl<
         !self.handed & self.segment.is_none()
     }
 
-    /// Whether `take_above` may be called now.
+    /// Whether `take_above` has room. Live HTTP needs six free places in
+    /// each queue. With three to five free it returns `Busy`. A six-place
+    /// queue must be empty. A content piece must also fit and a client
+    /// ready to start a request needs a free exchange. After HTTP ends,
+    /// one event place suffices to report the refusal.
     pub const fn room_above(&self) -> bool {
         self.takes_command()
     }
