@@ -31,6 +31,7 @@ import LinkLayer.Record.Clause.Calls
 import LinkLayer.Step.Nd.Bridge.Arrived
 import LinkLayer.Lemmas.WakeProgress.Burst
 import LinkLayer.Effect.Constants
+import LinkLayer.Effect.Discovery.Host
 
 /-! # ND Bridge: Instantiating `LinkLayerNdRecv.NdRecvDeps` and `LinkLayerTop.TopDeps`
 
@@ -375,6 +376,10 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
               have htim_ok' : (if s1.now ≥ s1.due then discovery.Link.timers lm.mem s1 s1.now else ok s1) = ok st := htim_ok
               dsimp only at hE
               rw [htim_ok', Std.bind_ok] at hE
+              rw [host_bind] at hE
+              simp only [Bool.false_eq_true, ↓reduceIte] at hE
+              rw [Library.bind_ok_pair] at hE
+              simp only [Bool.or_false, Std.bind_ok, ignores_router_solicitation] at hE
               by_cases hst_lt8 : st.owed_len.val < 8
               · obtain ⟨s_out, es_d, q_out, disp_post⟩ :=
                   LinkLayerNdRecv.discovery_read_dispatch_spec (ndRecvDeps c) inv_t b f sub env

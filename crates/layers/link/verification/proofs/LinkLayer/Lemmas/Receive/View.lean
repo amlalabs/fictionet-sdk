@@ -155,7 +155,7 @@ theorem view_receiver_calls {c : _root_.Link.Calls.Config} {s : lm.State}
     (ownSl : Slice nd.Own) (hownSl : ownSl.val = s.nd.own.val.take s.nd.own_len.val)
     (hlive : ∀ r ∈ s.nd.routers.val, r.address ≠ 0#u128 → s.now.val < r.since.val + r.lifetime_ms.val) :
     let v : ndwire.View :=
-      { max_mtu := s.device_mtu, own := ownSl, dests := s.nd.dests.to_slice,
+      { role := .Host, max_mtu := s.device_mtu, own := ownSl, dests := s.nd.dests.to_slice,
         cache := s.nd.cache.to_slice, routers := s.nd.routers.to_slice }
     LinkNdHeader.ReceiverCalls ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView v (q.nd.rx c s.now.val) ∧
     ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView.configured_mtu v = ok (some s.device_mtu) ∧
@@ -164,7 +164,7 @@ theorem view_receiver_calls {c : _root_.Link.Calls.Config} {s : lm.State}
   have hip : ∀ x : U128, LinkWire.ip6 x.val = ip6Of x := fun x => by
     rw [← LinkRfc.ip6At_beBytes]; rfl
   let v : ndwire.View :=
-    { max_mtu := s.device_mtu, own := ownSl, dests := s.nd.dests.to_slice,
+    { role := .Host, max_mtu := s.device_mtu, own := ownSl, dests := s.nd.dests.to_slice,
       cache := s.nd.cache.to_slice, routers := s.nd.routers.to_slice }
   have hvalid_eq : ∀ a : U128,
       ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView.valid v a =
@@ -546,7 +546,7 @@ theorem view_receiver_calls {c : _root_.Link.Calls.Config} {s : lm.State}
         simp only at hx_eq
         split at hx_eq <;> cases hx_eq
 
-/-! ## Connecting `ndwire.read_loop` to `LinkNdDrive.received` -/
+/-! ## Connecting `ndwire.read_as_loop` to `LinkNdDrive.received` -/
 
 /-- Pure fold of `ndwire.gather` over a list of `ndp.Event`s. -/
 def gatherOne (got : ndwire.Gathered) (ev : fictionet_proto_link.ndp.Event) : ndwire.Gathered :=

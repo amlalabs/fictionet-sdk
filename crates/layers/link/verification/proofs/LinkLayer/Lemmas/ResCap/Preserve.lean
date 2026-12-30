@@ -19,6 +19,7 @@ import LinkLayer.Effect.Constants
 import LinkLayer.Effect.Nd.NudStep
 import LinkLayer.Effect.Discovery.RouterAdvertised
 import LinkLayer.Effect.Nd.SampleFrom
+import LinkLayer.Effect.Discovery.Host
 
 /-! # Pure `ResolutionCapacity` Preservation Across Native `Link` Operations
 
@@ -153,6 +154,10 @@ private theorem discovery_preserves_resCapInv {s s' : lm.State} {now : U64}
     | some env =>
       dsimp only at h
       obtain ⟨s1, hs1, h⟩ := result_bind_eq_ok h
+      rw [host_bind] at h
+      simp only [Bool.false_eq_true, ↓reduceIte] at h
+      rw [Library.bind_ok_pair] at h
+      simp only [Bool.or_false, Std.bind_ok, ignores_router_solicitation] at h
       have hr1 : ResCapInv s1 := by
         split_ifs at hs1
         · exact timers_preserves_resCapInv hr hs1

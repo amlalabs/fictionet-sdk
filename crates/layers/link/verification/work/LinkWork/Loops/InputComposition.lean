@@ -1,6 +1,6 @@
 import FictionetLayerLinkCounted.ndwire_envelope_loop
 import CodecMeaning.CountedDriverWork
-import FictionetLayerLinkCounted.ndwire_read_loop
+import FictionetLayerLinkCounted.ndwire_read_as_loop
 import CoreProofs.Lemmas.CountedBound
 
 /-! # Composition of finite input traversals
@@ -64,13 +64,13 @@ theorem ndwire.read_loop_work (parser : Parser) (input : Input)
       (valid && !b) = true → (emptyInput input).run = ok (b, c) →
       (ndwire.parse_step parser input got).run = ok ((valid', parser', input', got'), d) →
       rank parser' input' valid' < rank parser input valid) :
-    Bounded (ndwire.read_loop parser input got valid)
+    Bounded (ndwire.read_as_loop parser input got valid)
       ((rank parser input valid + 1) * (2 + S)) := by
   generalize hk : rank parser input valid = k
   induction k using Nat.strong_induction_on generalizing parser input got valid with
   | _ k ih =>
     subst hk
-    rw [ndwire.read_loop]
+    rw [ndwire.read_as_loop]
     have budget : (rank parser input valid + 1) * (2 + S) =
         1 + (1 + (S + rank parser input valid * (2 + S))) := by
       rw [Nat.add_mul, Nat.one_mul]

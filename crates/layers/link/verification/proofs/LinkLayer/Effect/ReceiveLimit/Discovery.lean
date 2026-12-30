@@ -1,6 +1,7 @@
 import LinkLayer.Effect.ReceiveLimit.Arp
 import LinkLayer.Effect.ReceiveLimit.RouterAdvertised
 import LinkLayer.Effect.ReceiveLimit.Solicited
+import LinkLayer.Effect.Discovery.Host
 
 /-! The receive-policy projection through IPv6 discovery. -/
 
@@ -190,6 +191,10 @@ theorem unbounded_receive_discovery
           exact ⟨rfl, rfl⟩
       simp only [Bool.false_eq_true, ↓reduceIte]
       rw [timeFrame.1, Std.bind_ok, sameNd, mtu, owedLen]
+      rw [host_bind] at run ⊢
+      simp only [Bool.false_eq_true, ↓reduceIte] at run ⊢
+      rw [Library.bind_ok_pair] at run ⊢
+      simp only [Bool.or_false, Std.bind_ok, ignores_router_solicitation] at run ⊢
       iterate 2
         obtain ⟨_, read, run⟩ := Library.bind_ok_inv run
         rw [read, Std.bind_ok]

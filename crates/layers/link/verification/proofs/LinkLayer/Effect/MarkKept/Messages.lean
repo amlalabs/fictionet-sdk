@@ -75,11 +75,17 @@ theorem router_advertised_mark {now} {envelope} {read} {r}
       | keep => rfl
     exact (((timed.trans settled).trans told).trans listed).trans learned
 
+theorem router_solicited_mark {now source address r}
+    (run : discovery.Link.router_solicited mem s now source address = ok r) : r.deferred = s.deferred := by
+  revert run
+  unfold discovery.Link.router_solicited
+  mark_walk s.deferred [apply6_mark mem]
+
 theorem discovery_mark {now} {from_} {p} {r}
     (run : discovery.Link.discovery mem s now from_ p = ok r) : r.2.deferred = s.deferred := by
   revert run
   unfold discovery.Link.discovery
   mark_walk s.deferred [timers_mark mem, expire_anycast_owed_mark mem, solicited_mark mem, advertised_mark mem,
-    redirected_mark mem, router_advertised_mark mem]
+    redirected_mark mem, router_advertised_mark mem, router_solicited_mark mem]
 
 end LinkMarkKept

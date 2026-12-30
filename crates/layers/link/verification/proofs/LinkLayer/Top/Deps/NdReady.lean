@@ -17,6 +17,7 @@ import Library
 import LinkLayer.Lemmas.U64
 import LinkLayer.Effect.Discovery.AdmitSolicited
 import LinkLayer.Effect.Constants
+import LinkLayer.Effect.Discovery.Host
 
 /-! # Top-level RFC refinement proof for a host's link
 
@@ -365,6 +366,10 @@ theorem arrive_preserves_solicitAtInv {s s' : lm.State} {now : U64}
       | some env =>
         dsimp only at hd
         obtain ⟨after, timed, hd⟩ := bind_ok_elim hd
+        rw [host_bind] at hd
+        simp only [Bool.false_eq_true, ↓reduceIte] at hd
+        rw [Library.bind_ok_pair] at hd
+        simp only [Bool.or_false, Std.bind_ok, ignores_router_solicitation] at hd
         have solicit : SolicitAtInv after := by
           split at timed
           · exact (timers_now_solicit timed).2 hso

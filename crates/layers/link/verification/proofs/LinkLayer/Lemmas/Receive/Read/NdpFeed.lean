@@ -270,7 +270,7 @@ theorem ndp_feed_loop_drive {R : Type} (inst : fictionet_proto_link.ndp.Receiver
             · rw [LinkNdRun.feed_append, hfeed3, bind_ok, hfeed4]
             · simp only [List.length_append] at htot3 ⊢; omega
 
-/-- `ndwire.read_loop` produces the exact same outcome as `LinkNdDrive.step` folded over
+/-- `ndwire.read_as_loop` produces the exact same outcome as `LinkNdDrive.step` folded over
 the remaining bytes, with `got` equal to `gatherOne` folded over the emitted events. -/
 theorem read_loop_eq_drive (rx : _root_.Link.Nd.Receiver) (v : ndwire.View)
     (hcalls : LinkNdHeader.ReceiverCalls ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView v rx)
@@ -291,7 +291,7 @@ theorem read_loop_eq_drive (rx : _root_.Link.Nd.Receiver) (v : ndwire.View)
       (CodecMeaning.pieceHeld id input).foldl
         (LinkNdDrive.step ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView)
         (ok (.ok (evs, parser))) = ok final →
-      ∃ res, ndwire.read_loop parser input got true = ok res ∧
+      ∃ res, ndwire.read_as_loop parser input got true = ok res ∧
         let (e, o, i1, i2, h, f, b, no, i3, i4, i5, f1, o1, b1, b2, b3, got', valid') := res
         let p' : fictionet_proto_link.ndp.Message ndwire.View :=
           ⟨e, o, i1, i2, h, f, b, no, i3, i4, i5, f1, o1, b1, b2, b3⟩
@@ -321,7 +321,7 @@ theorem read_loop_eq_drive (rx : _root_.Link.Nd.Receiver) (v : ndwire.View)
     · have he : input.start.val = input.end.val := by omega
       have hge : input.start ≥ input.end := (UScalar.le_equiv _ _).mpr (by omega)
       simp [hge, List.slice, he]
-  rw [ndwire.read_loop, his_empty, Std.bind_ok]
+  rw [ndwire.read_as_loop, his_empty, Std.bind_ok]
   by_cases hemp : CodecMeaning.pieceHeld id input = []
   · simp only [hemp, decide_true]
     rw [hemp] at hfold
@@ -433,7 +433,7 @@ theorem read_loop_eq_drive (rx : _root_.Link.Nd.Receiver) (v : ndwire.View)
         s1.option, s1.option_have, s1.option_size, s1.option_start, s1.option_fields, none,
         s1.done, s1.ended, s1.sending, got, false), ?_, rfl⟩
       simp
-      rw [ndwire.read_loop, hb]
+      rw [ndwire.read_as_loop, hb]
       simp
 
 /-- `ndwire.read` refines the configured MTU and Nonce delivery profiles
@@ -468,7 +468,7 @@ theorem read_spec {c : _root_.Link.Calls.Config} {s : lm.State}
   intro ip icmp
   obtain ⟨hcalls, hmtu_v, hmtu_rx, hwf⟩ := view_receiver_calls inv ownSl hownSl hlive
   let v : ndwire.View :=
-    { max_mtu := s.device_mtu, own := ownSl, dests := s.nd.dests.to_slice,
+    { role := .Host, max_mtu := s.device_mtu, own := ownSl, dests := s.nd.dests.to_slice,
       cache := s.nd.cache.to_slice, routers := s.nd.routers.to_slice }
   obtain ⟨ext_len, hext_ok, hext_v⟩ := LinkStationSend.ok_of_spec
     (Usize.sub_spec (x := env.start) (y := 40#usize) (by scalar_tac))
@@ -505,7 +505,7 @@ theorem read_spec {c : _root_.Link.Calls.Config} {s : lm.State}
     intro v' hv'; cases hv'; exact ⟨⟨_, hcalls.role⟩, ⟨_, hmtu_v⟩⟩
   unfold LinkNdDrive.received at hr_drive
   obtain ⟨r0, hr0, hr_after⟩ := bind_eq_ok_iff hr_drive
-  unfold ndwire.read
+  unfold ndwire.read ndwire.read_as
   simp only [LinkEffect.ipv6_header_eq, hext_ok, Std.bind_ok]
   change ∃ res, (do
     let r' ← fictionet_proto_link.ndp.Message.receiving

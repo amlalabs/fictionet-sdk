@@ -32,10 +32,13 @@ private theorem discovery_passes {now : U64} {source : Std.Array U8 6#usize} {pa
       exfalso
       obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
       obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
+      obtain ⟨⟨_, _⟩, -, ran⟩ := Library.bind_ok_inv ran
+      obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
       obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
       split at ran
       · exact nomatch (Library.ok_pair_inj ran).1
       · obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
+        obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
         obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
         obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
         obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
@@ -45,7 +48,6 @@ private theorem discovery_passes {now : U64} {source : Std.Array U8 6#usize} {pa
         | some read =>
           obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
           cases is : read.header <;> rw [is] at ran
-          case RouterSolicitation => exact nomatch (Library.ok_pair_inj ran).1
           all_goals
             obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
             exact nomatch (Library.ok_pair_inj ran).1

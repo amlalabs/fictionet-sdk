@@ -12,6 +12,7 @@ import LinkLayer.Effect.Discovery.AdmitSolicited
 import LinkLayer.Effect.Discovery.Apply6
 import LinkLayer.Effect.Discovery.RouterAdvertised
 import LinkLayer.Lemmas.Nd.Core.NextDue.Maintenance
+import LinkLayer.Effect.Discovery.Host
 
 /-! # Neighbor Discovery's messages keep the ARP table and a ready link
 
@@ -328,6 +329,10 @@ theorem discovery_step_kept {s s' : lm.State} {now : U64} {from_ : Std.Array U8 
     | none => rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact .kept rfl
     | some env =>
       obtain ⟨s1, hs1, h⟩ := bind_ok_elim h
+      rw [host_bind] at h
+      simp only [Bool.false_eq_true, ↓reduceIte] at h
+      rw [Library.bind_ok_pair] at h
+      simp only [Bool.or_false, Std.bind_ok, ignores_router_solicitation] at h
       have h1 : StepKept s s1 := by
         split at hs1
         · exact timers_step_kept hs1
