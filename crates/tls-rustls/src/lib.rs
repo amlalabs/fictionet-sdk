@@ -3,6 +3,18 @@
 //! [`TlsClient`] and [`TlsServer`] exchange TLS records with the lower
 //! stream and plaintext with the upper stream. Each call takes or gives
 //! one command, control or event.
+//!
+//! # Repeating a run
+//!
+//! You can repeat a run of the underlying network by giving it the same
+//! calls, packets, times and secrets. Those inputs cannot reproduce a TLS
+//! connection byte for byte with the `ring` provider used in this crate's tests.
+//!
+//! The rustls configuration you supply chooses the provider. In rustls
+//! 0.23.48, `ring` draws directly from the system for ephemeral key exchange,
+//! RSA and ECDSA signing, and session ticket keys and nonces. These operations
+//! create their own `SystemRandom`, so replacing `CryptoProvider.secure_random`
+//! alone still leaves the connection dependent on system randomness.
 
 use std::collections::VecDeque;
 use std::io::{self, Cursor, Read, Write};
