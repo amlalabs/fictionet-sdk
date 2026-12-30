@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
+public import FictionetEngineDhcp.Groups.Offer
 public import FictionetEngineDhcp.Groups.Lease
-public import FictionetEngineDhcp.Groups.Memory
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

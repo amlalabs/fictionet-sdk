@@ -3,9 +3,9 @@ module
 public import Aeneas
 public import FictionetCore.Groups.queue_Ring_impl_len
 public import FictionetEngineDhcp.Groups.Codes
+public import FictionetEngineDhcp.Groups.Offer
 public import FictionetEngineDhcp.Groups.Phase
 public import FictionetEngineDhcp.Groups.Lease
-public import FictionetEngineDhcp.Groups.Memory
 public import FictionetEngineDhcp.Groups.Entropy
 public import FictionetEngineDhcp.Groups.Kind
 public import FictionetEngineDhcp.Groups.Client_notice

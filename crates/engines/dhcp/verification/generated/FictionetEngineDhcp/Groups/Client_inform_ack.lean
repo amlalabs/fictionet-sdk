@@ -3,9 +3,9 @@ module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.Received
 public import FictionetEngineDhcp.Groups.Codes
+public import FictionetEngineDhcp.Groups.Offer
 public import FictionetEngineDhcp.Groups.Phase
 public import FictionetEngineDhcp.Groups.Lease
-public import FictionetEngineDhcp.Groups.Memory
 public import FictionetEngineDhcp.Groups.Client_notice
 public import FictionetEngineDhcp.Groups.Client_configure
 public import FictionetEngineDhcp.Groups.Client_vendor_notices

@@ -1,5 +1,5 @@
 module
-public import Aeneas
+public import FictionetBlock.Groups.core_alloc_AllocError
 
 /-! # What `room.rs` does
 
@@ -8,7 +8,12 @@ these definitions in its place (`MODELED` in `tools/xtask/src/main.rs`), so a pr
 they say. The Kani proofs in `src/room/proofs.rs` check that it does, up to the lengths they name.
 
 A room is the values written in it, in their order, and its number of places. A closed room is its values, and opens as
-a room that is full. How a room is made, grows and is dropped is not here: that is between it and its allocator. -/
+a room that is full. How a room grows and is dropped is not here: that is between it and its allocator.
+
+What an allocator answers is no part of a program. `refused` has no value a proof can see, so a theorem holds when the
+allocator gives the memory and when it refuses it, and none says that memory is there. A translated function answers
+equal requests alike, which an allocator does not: it may give one table and refuse the next of the same type and
+length. -/
 
 public section
 open Aeneas Aeneas.Std Result
@@ -30,6 +35,14 @@ variable {T A : Type}
 structure Room (T : Type) (A : Type) where
   written : Values T A
   size : Usize
+
+/-- Whether `allocator` refuses `places` places for values of `T`, or no memory is that large. -/
+opaque refused (T : Type) {A : Type} (allocator : A) (places : Usize) : Bool
+
+/-- `Room::new`: a room with no value written, or a refusal. -/
+@[expose] def Room.new (T : Type) {A : Type} (places : Usize) (allocator : A) :
+    Result (core.result.Result (Room T A) core.alloc.AllocError) :=
+  if refused T allocator places then ok (.Err ()) else ok (.Ok ⟨alloc.vec.Vec.new T, places⟩)
 
 /-- `Room::places`. -/
 @[expose] def Room.places (r : Room T A) : Result Usize := ok r.size

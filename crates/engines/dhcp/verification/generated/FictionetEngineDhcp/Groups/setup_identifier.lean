@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.ClientId
-public import FictionetEngineDhcp.Groups.server_config_Span
+public import FictionetEngineDhcp.Groups.Identifier
 public import FictionetEngineDhcp.Groups.setup_write_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

@@ -3,11 +3,11 @@ module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.Received
 public import FictionetEngineDhcp.Groups.Codes
+public import FictionetEngineDhcp.Groups.Offer
+public import FictionetEngineDhcp.Groups.Received_Insts_CoreCloneClone_clone
 public import FictionetEngineDhcp.Groups.Lease
-public import FictionetEngineDhcp.Groups.Memory
 public import FictionetEngineDhcp.Groups.span_octets
 public import FictionetEngineDhcp.Groups.broadcast_address
-public import FictionetEngineDhcp.Groups.Received_Insts_CoreCloneClone_clone
 public import FictionetEngineDhcp.Groups.Client_parameter
 public import FictionetEngineDhcp.Groups.Client_vendor_recognized
 public import FictionetEngineDhcp.Groups.covered_codes_loop0

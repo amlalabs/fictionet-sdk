@@ -5,9 +5,9 @@ public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.Time_due
 public import FictionetCore.Groups.queue_Ring_capacity
 public import FictionetCore.Groups.queue_Ring_impl_len
+public import FictionetEngineDhcp.Groups.Offer
 public import FictionetEngineDhcp.Groups.Phase
 public import FictionetEngineDhcp.Groups.Lease
-public import FictionetEngineDhcp.Groups.Memory
 public import FictionetEngineDhcp.Groups.LIMIT
 public import FictionetEngineDhcp.Groups.Client_wake
 public section

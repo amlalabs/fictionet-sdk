@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.Codes
+public import FictionetEngineDhcp.Groups.Offer
 public import FictionetEngineDhcp.Groups.Phase
 public import FictionetEngineDhcp.Groups.Lease
-public import FictionetEngineDhcp.Groups.Memory
 public import FictionetEngineDhcp.Groups.host_address
 public import FictionetEngineDhcp.Groups.Command
 public import FictionetEngineDhcp.Groups.Answer

@@ -4,11 +4,22 @@ public import Aeneas
 public import FictionetBlock.Groups.block_Block
 public import FictionetBlock.Groups.block_Block_Insts_CoreConvertAsMutSlice
 public import FictionetBlock.Groups.block_Block_Insts_CoreConvertAsRefSlice
+public import FictionetBlock.Groups.block_Block_repeat
 public import FictionetProtoDns.Groups.dns_message_Record
+public import FictionetProtoDns.Groups.dns_message_Record_EMPTY
+public import FictionetEngineDns.Groups.core_alloc_AllocError
 public import FictionetEngineDns.Groups.core_marker_PhantomData
+public import FictionetEngineDns.Groups.responder_Layout
+public import FictionetEngineDns.Groups.responder_Arenas
 public import FictionetEngineDns.Groups.responder_BlockedRow
 public import FictionetEngineDns.Groups.responder_RecordRow
 public import FictionetEngineDns.Groups.responder_ZoneRow
+public import FictionetEngineDns.Groups.responder_BlockedRow_EMPTY
+public import FictionetEngineDns.Groups.responder_BlockedRow_Insts_CoreCloneClone_clone
+public import FictionetEngineDns.Groups.responder_RecordRow_EMPTY
+public import FictionetEngineDns.Groups.responder_RecordRow_Insts_CoreCloneClone_clone
+public import FictionetEngineDns.Groups.responder_ZoneRow_EMPTY
+public import FictionetEngineDns.Groups.responder_ZoneRow_Insts_CoreCloneClone_clone
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -74,5 +85,129 @@ def
     fictionet_block.block.Block.Insts.CoreConvertAsMutSlice
     fictionet_proto_dns.dns_message.Record A
 }
+
+/-- [fictionet_engine_dns::responder::owned::tables]:
+    Source: 'crates/engines/dns/src/responder/owned.rs' -/
+def responder.owned.tables
+  {A : Type _} (corecloneCloneInst : core.clone.Clone A)
+  (need : responder.Layout) (allocator : A) :
+  Result (core.result.Result (responder.Arenas (responder.owned.Owned A)
+    (fictionet_block.block.Block responder.ZoneRow A)
+    (fictionet_block.block.Block responder.RecordRow A)
+    (fictionet_block.block.Block responder.BlockedRow A)
+    (fictionet_block.block.Block Std.U8 A) (fictionet_block.block.Block Std.U8
+    A) (fictionet_block.block.Block fictionet_proto_dns.dns_message.Record A))
+    core.alloc.AllocError)
+  := do
+  let t ← corecloneCloneInst.clone allocator
+  let r ←
+    fictionet_block.block.Block.repeat responder.ZoneRow.Insts.CoreCloneClone
+      responder.ZoneRow.EMPTY need.zones t
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let r1 ←
+      fictionet_block.block.Block.repeat
+        responder.RecordRow.Insts.CoreCloneClone responder.RecordRow.EMPTY
+        need.records t
+    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue val1 =>
+      let r2 ←
+        fictionet_block.block.Block.repeat
+          responder.BlockedRow.Insts.CoreCloneClone responder.BlockedRow.EMPTY
+          need.blocked t
+      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+      match cf2 with
+      | core.ops.control_flow.ControlFlow.Continue val2 =>
+        let r3 ←
+          fictionet_block.block.Block.repeat core.clone.CloneU8 0#u8
+            need.octets t
+        let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
+        match cf3 with
+        | core.ops.control_flow.ControlFlow.Continue val3 =>
+          let r4 ←
+            fictionet_block.block.Block.repeat core.clone.CloneU8 0#u8
+              need.stage t
+          let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
+          match cf4 with
+          | core.ops.control_flow.ControlFlow.Continue val4 =>
+            let r5 ←
+              fictionet_block.block.Block.repeat
+                fictionet_proto_dns.dns_message.Record.Insts.CoreCloneClone
+                fictionet_proto_dns.dns_message.Record.EMPTY need.sections t
+            let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r5
+            match cf5 with
+            | core.ops.control_flow.ControlFlow.Continue val5 =>
+              ok (core.result.Result.Ok
+                {
+                  zones := val,
+                  records := val1,
+                  blocked := val2,
+                  octets := val3,
+                  stage := val4,
+                  sections := val5
+                })
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                (responder.Arenas (responder.owned.Owned A)
+                (fictionet_block.block.Block responder.ZoneRow A)
+                (fictionet_block.block.Block responder.RecordRow A)
+                (fictionet_block.block.Block responder.BlockedRow A)
+                (fictionet_block.block.Block Std.U8 A)
+                (fictionet_block.block.Block Std.U8 A)
+                (fictionet_block.block.Block
+                fictionet_proto_dns.dns_message.Record A))
+                (core.convert.FromSame core.alloc.AllocError) residual
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              (responder.Arenas (responder.owned.Owned A)
+              (fictionet_block.block.Block responder.ZoneRow A)
+              (fictionet_block.block.Block responder.RecordRow A)
+              (fictionet_block.block.Block responder.BlockedRow A)
+              (fictionet_block.block.Block Std.U8 A)
+              (fictionet_block.block.Block Std.U8 A)
+              (fictionet_block.block.Block
+              fictionet_proto_dns.dns_message.Record A)) (core.convert.FromSame
+              core.alloc.AllocError) residual
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            (responder.Arenas (responder.owned.Owned A)
+            (fictionet_block.block.Block responder.ZoneRow A)
+            (fictionet_block.block.Block responder.RecordRow A)
+            (fictionet_block.block.Block responder.BlockedRow A)
+            (fictionet_block.block.Block Std.U8 A) (fictionet_block.block.Block
+            Std.U8 A) (fictionet_block.block.Block
+            fictionet_proto_dns.dns_message.Record A)) (core.convert.FromSame
+            core.alloc.AllocError) residual
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          (responder.Arenas (responder.owned.Owned A)
+          (fictionet_block.block.Block responder.ZoneRow A)
+          (fictionet_block.block.Block responder.RecordRow A)
+          (fictionet_block.block.Block responder.BlockedRow A)
+          (fictionet_block.block.Block Std.U8 A) (fictionet_block.block.Block
+          Std.U8 A) (fictionet_block.block.Block
+          fictionet_proto_dns.dns_message.Record A)) (core.convert.FromSame
+          core.alloc.AllocError) residual
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        (responder.Arenas (responder.owned.Owned A)
+        (fictionet_block.block.Block responder.ZoneRow A)
+        (fictionet_block.block.Block responder.RecordRow A)
+        (fictionet_block.block.Block responder.BlockedRow A)
+        (fictionet_block.block.Block Std.U8 A) (fictionet_block.block.Block
+        Std.U8 A) (fictionet_block.block.Block
+        fictionet_proto_dns.dns_message.Record A)) (core.convert.FromSame
+        core.alloc.AllocError) residual
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      (responder.Arenas (responder.owned.Owned A) (fictionet_block.block.Block
+      responder.ZoneRow A) (fictionet_block.block.Block responder.RecordRow A)
+      (fictionet_block.block.Block responder.BlockedRow A)
+      (fictionet_block.block.Block Std.U8 A) (fictionet_block.block.Block
+      Std.U8 A) (fictionet_block.block.Block
+      fictionet_proto_dns.dns_message.Record A)) (core.convert.FromSame
+      core.alloc.AllocError) residual
 
 end fictionet_engine_dns

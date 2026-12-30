@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetCore.Groups.queue_Ring_capacity
 public import FictionetCore.Groups.queue_Ring_impl_len
+public import FictionetEngineDhcp.Groups.Offer
 public import FictionetEngineDhcp.Groups.Lease
-public import FictionetEngineDhcp.Groups.Memory
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

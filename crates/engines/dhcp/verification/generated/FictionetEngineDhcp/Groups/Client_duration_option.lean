@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.Duration
 public import FictionetEngineDhcp.Groups.Received
+public import FictionetEngineDhcp.Groups.Offer
 public import FictionetEngineDhcp.Groups.Lease
-public import FictionetEngineDhcp.Groups.Memory
 public import FictionetEngineDhcp.Groups.duration_of
 public import FictionetEngineDhcp.Groups.Client_word
 public section

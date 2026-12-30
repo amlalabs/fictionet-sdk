@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.HostContext
 public import FictionetEngineDhcp.Groups.Codes
+public import FictionetEngineDhcp.Groups.Offer
 public import FictionetEngineDhcp.Groups.Lease
-public import FictionetEngineDhcp.Groups.Memory
 public import FictionetEngineDhcp.Groups.CATALOG
 public import FictionetEngineDhcp.Groups.client_default
 public import FictionetEngineDhcp.Groups.Codes_has

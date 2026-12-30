@@ -46,12 +46,4 @@ def Notice.Insts.CoreCloneClone.clone
     ok (Notice.AddressChanged i i1)
   | Notice.VendorUnavailable => ok Notice.VendorUnavailable
 
-/-- Trait implementation: [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::Notice<B>}]
-    Source: 'crates/engines/dhcp/src/lib.rs' -/
-@[expose, reducible]
-def Notice.Insts.CoreCloneClone {B : Type _} (corecloneCloneInst :
-  core.clone.Clone B) : core.clone.Clone (Notice B) := {
-  clone := Notice.Insts.CoreCloneClone.clone corecloneCloneInst
-}
-
 end fictionet_engine_dhcp

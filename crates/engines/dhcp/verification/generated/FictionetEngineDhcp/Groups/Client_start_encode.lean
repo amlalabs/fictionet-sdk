@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_Writer
 public import FictionetProtoDhcp.Groups.dhcp_Writer_start
 public import FictionetEngineDhcp.Groups.SendType
+public import FictionetEngineDhcp.Groups.Offer
 public import FictionetEngineDhcp.Groups.Lease
-public import FictionetEngineDhcp.Groups.Memory
 public import FictionetEngineDhcp.Groups.put
 public import FictionetEngineDhcp.Groups.write_client_id
 public import FictionetEngineDhcp.Groups.write_address

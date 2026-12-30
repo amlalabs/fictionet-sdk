@@ -63,8 +63,10 @@ impl<T, A: Allocator> Filling<T, A> {
     where
         T: Clone,
     {
-        for _ in self.len() + 1..self.0.places() {
+        let mut left = self.0.places() - self.len();
+        while left > 1 {
             _ = self.push(value.clone());
+            left -= 1;
         }
         // The last place takes `value` itself. Without a place it is dropped.
         _ = self.push(value);

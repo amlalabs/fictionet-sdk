@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.Time_earliest
+public import FictionetEngineDhcp.Groups.Offer
 public import FictionetEngineDhcp.Groups.Lease
-public import FictionetEngineDhcp.Groups.Memory
 public import FictionetEngineDhcp.Groups.moment
 public import FictionetEngineDhcp.Groups.Client_idle_wake
 public import FictionetEngineDhcp.Groups.Client_lease_wake

@@ -5,8 +5,8 @@ public import FictionetProtoDhcp.Groups.dhcp_Index_has
 public import FictionetProtoDhcp.Groups.dhcp_Located
 public import FictionetProtoDhcp.Groups.dhcp_locate
 public import FictionetEngineDhcp.Groups.Received
+public import FictionetEngineDhcp.Groups.Offer
 public import FictionetEngineDhcp.Groups.Lease
-public import FictionetEngineDhcp.Groups.Memory
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

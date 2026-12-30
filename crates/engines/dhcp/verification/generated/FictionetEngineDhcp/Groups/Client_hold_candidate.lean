@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.SendType
+public import FictionetEngineDhcp.Groups.Offer
 public import FictionetEngineDhcp.Groups.Lease
-public import FictionetEngineDhcp.Groups.Memory
 public import FictionetEngineDhcp.Groups.Client_push
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

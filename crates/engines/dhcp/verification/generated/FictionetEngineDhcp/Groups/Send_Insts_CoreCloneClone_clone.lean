@@ -25,18 +25,4 @@ namespace fictionet_engine_dhcp
 def Send.Insts.CoreCloneClone.clone (self : Send) : Result Send := do
   ok self
 
-/-- Trait implementation: [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::Send}]
-    Source: 'crates/engines/dhcp/src/lib.rs' -/
-@[expose, reducible]
-def Send.Insts.CoreCloneClone : core.clone.Clone Send := {
-  clone := Send.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_engine_dhcp::{impl core::marker::Copy for fictionet_engine_dhcp::Send}]
-    Source: 'crates/engines/dhcp/src/lib.rs' -/
-@[expose, reducible]
-def Send.Insts.CoreMarkerCopy : core.marker.Copy Send := {
-  cloneInst := Send.Insts.CoreCloneClone
-}
-
 end fictionet_engine_dhcp

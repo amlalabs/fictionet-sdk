@@ -19,21 +19,6 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::server::config::{impl core::clone::Clone for fictionet_engine_dhcp::server::config::Span}::clone]:
-    Source: 'crates/engines/dhcp/src/server/config.rs'
-    Visibility: public -/
-def server.config.Span.Insts.CoreCloneClone.clone
-  (self : server.config.Span) : Result server.config.Span := do
-  ok self
-
-/-- Trait implementation: [fictionet_engine_dhcp::server::config::{impl core::clone::Clone for fictionet_engine_dhcp::server::config::Span}]
-    Source: 'crates/engines/dhcp/src/server/config.rs' -/
-@[expose, reducible]
-def server.config.Span.Insts.CoreCloneClone : core.clone.Clone
-  server.config.Span := {
-  clone := server.config.Span.Insts.CoreCloneClone.clone
-}
-
 /-- Trait implementation: [fictionet_engine_dhcp::server::config::{impl core::marker::Copy for fictionet_engine_dhcp::server::config::Span}]
     Source: 'crates/engines/dhcp/src/server/config.rs' -/
 @[expose, reducible]

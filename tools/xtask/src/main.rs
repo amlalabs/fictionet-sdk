@@ -875,12 +875,7 @@ fn used_files(
 /// `rules::function`, a function as a rule, which gives back what it was given
 /// to change.
 ///
-/// `engine-dns` leaves out the server's `Builder::build`, which asks an
-/// allocator for tables and hands them to `build_in`. That one is translated and
-/// checks their lengths.
-///
-/// `engine-dhcp` leaves out the client's `Builder::build`, which asks an
-/// allocator for memory, and the settings that take a `core::time::Duration`:
+/// `engine-dhcp` leaves out the settings that take a `core::time::Duration`:
 /// Aeneas has no form for its count of nanoseconds. Its seconds and nanoseconds
 /// are kept as the builder's own, and `build_in` counts from there.
 fn left_out(name: &str) -> Vec<String> {
@@ -899,27 +894,19 @@ fn left_out(name: &str) -> Vec<String> {
         items.push(format!("{krate}::rules::function"));
     }
     if name == "block" {
-        // They ask an allocator or cut lent octets: no translation has either.
-        items.push(format!("{krate}::room::_::new"));
-        items.push(format!("{krate}::block::_::new"));
+        // They ask an allocator for more or cut lent octets: no translation
+        // has either.
         items.push(format!("{krate}::region::Region"));
         items.push(format!("{krate}::region::_::_"));
         items.push(format!("{krate}::block::_::cut"));
-        items.push(format!("{krate}::block::_::repeat"));
         items.push(format!("{krate}::table::_::grow"));
         items.push(format!("{{impl core::clone::Clone for {krate}}}"));
     }
     if name == "engine-dhcp" {
-        items.push(format!("{krate}::owned::arenas"));
         items.push(format!("{krate}::setup::_::of"));
-        items.push(format!("{krate}::builder::_::build"));
         items.push(format!("{krate}::builder::_::collect_offers"));
         items.push(format!("{krate}::builder::_::nak_backoff_most"));
         items.push(format!("{krate}::builder::_::bound_lease_least"));
-    }
-    if name == "engine-dns" {
-        items.push(format!("{krate}::responder::builder::_::build"));
-        items.push(format!("{krate}::responder::owned::tables"));
     }
     let compared = match name {
         "core" => "fictionet_core::addresses",
@@ -1108,8 +1095,9 @@ const TRANSLATED_AS_CORE: [&str; 6] = [
 /// The items a translation takes from a model written by hand, since Aeneas
 /// does not take their code: the crate, the item, and the Lean module with
 /// the model, in the crate's `verification` folder.
-const MODELED: [(&str, &str, &str); 14] = [
+const MODELED: [(&str, &str, &str); 16] = [
     ("block", "room.Room", "BlockModels.Room"),
+    ("block", "room.Room.new", "BlockModels.Room"),
     ("block", "room.Room.places", "BlockModels.Room"),
     ("block", "room.Room.len", "BlockModels.Room"),
     ("block", "room.Room.push", "BlockModels.Room"),
@@ -1131,6 +1119,11 @@ const MODELED: [(&str, &str, &str); 14] = [
         "BlockModels.DefaultAllocator",
     ),
     ("engine-dns", "core.str.Str.as_bytes", "DnsModels.AsBytes"),
+    (
+        "engine-dhcp",
+        "core.option.Option.Insts.CoreCloneClone.clone",
+        "DhcpModels.OptionClone",
+    ),
 ];
 
 /// The modules of a crate's hand-written models, by item.

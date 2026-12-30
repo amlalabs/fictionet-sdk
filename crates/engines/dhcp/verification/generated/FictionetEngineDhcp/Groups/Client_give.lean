@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetCore.Groups.queue_Ring_pop
 public import FictionetEngineDhcp.Groups.SendType
+public import FictionetEngineDhcp.Groups.Offer
 public import FictionetEngineDhcp.Groups.Lease
-public import FictionetEngineDhcp.Groups.Memory
 public import FictionetEngineDhcp.Groups.Entropy
 public import FictionetEngineDhcp.Groups.Client_within
 public import FictionetEngineDhcp.Groups.Client_pump_loop

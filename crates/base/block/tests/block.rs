@@ -70,6 +70,27 @@ fn a_block_holds_what_was_put_in() {
 }
 
 #[test]
+fn repeat_fills_every_place_or_leaves_nothing() {
+    for places in [0, 1, 2, 5] {
+        let ledger = Ledger::default();
+        let value = Rc::new(7);
+        let block = Block::repeat(Rc::clone(&value), places, &ledger).unwrap();
+        assert_eq!(*block, vec![Rc::clone(&value); places]);
+        // One value for each place, and `value` itself.
+        assert_eq!(Rc::strong_count(&value), places + 1);
+        drop(block);
+        assert_eq!((Rc::strong_count(&value), ledger.live()), (1, 0));
+    }
+    for places in [1, 2, 5] {
+        let ledger = Ledger::default();
+        ledger.refuse.set(Some(0));
+        let value = Rc::new(7);
+        assert!(Block::repeat(Rc::clone(&value), places, &ledger).is_err());
+        assert_eq!((Rc::strong_count(&value), ledger.live()), (1, 0));
+    }
+}
+
+#[test]
 fn no_octets_ask_the_allocator_nothing() {
     let ledger = Ledger::default();
     assert!(Block::repeat(0u8, 0, &ledger).unwrap().is_empty());

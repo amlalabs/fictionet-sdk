@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.SendType
-public import FictionetEngineDhcp.Groups.Send_Insts_CoreCloneClone_clone
 public import FictionetEngineDhcp.Groups.Notice_Insts_CoreCloneClone_clone
+public import FictionetEngineDhcp.Groups.Send_Insts_CoreCloneClone_clone
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

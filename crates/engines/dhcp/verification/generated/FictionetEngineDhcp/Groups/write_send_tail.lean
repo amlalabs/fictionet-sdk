@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_Writer
-public import FictionetEngineDhcp.Groups.server_config_Span
 public import FictionetEngineDhcp.Groups.SendType
+public import FictionetEngineDhcp.Groups.Identifier
 public import FictionetEngineDhcp.Groups.write_request_list
 public import FictionetEngineDhcp.Groups.write_extras
 public import FictionetEngineDhcp.Groups.write_diagnostic

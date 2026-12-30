@@ -34,12 +34,4 @@ def responder.ZoneRow.Insts.CoreCloneClone : core.clone.Clone responder.ZoneRow
   clone := responder.ZoneRow.Insts.CoreCloneClone.clone
 }
 
-/-- Trait implementation: [fictionet_engine_dns::responder::{impl core::marker::Copy for fictionet_engine_dns::responder::ZoneRow}]
-    Source: 'crates/engines/dns/src/responder.rs' -/
-@[expose, reducible]
-def responder.ZoneRow.Insts.CoreMarkerCopy : core.marker.Copy responder.ZoneRow
-  := {
-  cloneInst := responder.ZoneRow.Insts.CoreCloneClone
-}
-
 end fictionet_engine_dns

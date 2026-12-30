@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.Duration
-public import FictionetEngineDhcp.Groups.setup_Waits
 public import FictionetEngineDhcp.Groups.builder_Table
+public import FictionetEngineDhcp.Groups.setup_Waits
 public import FictionetEngineDhcp.Groups.setup_TimeSpan_whole_seconds
 public import FictionetEngineDhcp.Groups.LIMIT
 public section

@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_Located
 public import FictionetEngineDhcp.Groups.Received
+public import FictionetEngineDhcp.Groups.Offer
 public import FictionetEngineDhcp.Groups.Lease
-public import FictionetEngineDhcp.Groups.Memory
 public import FictionetEngineDhcp.Groups.values_be32
 public import FictionetEngineDhcp.Groups.Client_locate
 public section

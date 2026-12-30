@@ -285,6 +285,13 @@ input_file coreAcceptancePins where
 
 /-! ## `crates/engines/` -/
 
+-- What the translation of `engine-dhcp` takes from a model written by hand.
+@[default_target] lean_lib engineDhcpModels where
+  srcDir := "crates/engines/dhcp/verification/proofs"
+  roots := #[`DhcpModels]
+  globs := #[.submodules `DhcpModels]
+  plugins := #[`@fictionet/lintPlugin]
+
 @[default_target] lean_lib FictionetEngineDhcp where
   srcDir := "crates/engines/dhcp/verification/generated"
 

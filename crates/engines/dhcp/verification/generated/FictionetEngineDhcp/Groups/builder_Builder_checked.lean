@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetEngineDhcp.Groups.builder_OFFERS_LEAST
 public import FictionetEngineDhcp.Groups.builder_OUTPUTS_LEAST
 public import FictionetEngineDhcp.Groups.Duration
-public import FictionetEngineDhcp.Groups.setup_Waits
 public import FictionetEngineDhcp.Groups.builder_Table
+public import FictionetEngineDhcp.Groups.setup_Waits
 public import FictionetEngineDhcp.Groups.builder_sends_fit
 public import FictionetEngineDhcp.Groups.builder_fallback
 public import FictionetEngineDhcp.Groups.builder_requests

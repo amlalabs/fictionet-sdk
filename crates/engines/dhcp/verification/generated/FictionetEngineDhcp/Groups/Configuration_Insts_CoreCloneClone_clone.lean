@@ -34,12 +34,4 @@ def Configuration.Insts.CoreCloneClone.clone
     let r ← Received.Insts.CoreCloneClone.clone corecloneCloneInst m
     ok { self with source := (some r) }
 
-/-- Trait implementation: [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::Configuration<B>}]
-    Source: 'crates/engines/dhcp/src/lib.rs' -/
-@[expose, reducible]
-def Configuration.Insts.CoreCloneClone {B : Type _} (corecloneCloneInst :
-  core.clone.Clone B) : core.clone.Clone (Configuration B) := {
-  clone := Configuration.Insts.CoreCloneClone.clone corecloneCloneInst
-}
-
 end fictionet_engine_dhcp

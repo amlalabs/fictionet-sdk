@@ -1,4 +1,4 @@
-import FictionetEngineDhcp.Groups.Memory
+import FictionetEngineDhcp.Groups.Offer
 import FictionetEngineDhcp.Groups.SendType
 import CoreProofs.Effect.Ring
 

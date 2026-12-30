@@ -32,12 +32,4 @@ def Received.Insts.CoreCloneClone.clone
     fictionet_proto_dhcp.dhcp.Message.Insts.CoreCloneClone.clone self.reading
   ok { payload := t, reading := m }
 
-/-- Trait implementation: [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::Received<B>}]
-    Source: 'crates/engines/dhcp/src/lib.rs' -/
-@[expose, reducible]
-def Received.Insts.CoreCloneClone {B : Type _} (corecloneCloneInst :
-  core.clone.Clone B) : core.clone.Clone (Received B) := {
-  clone := Received.Insts.CoreCloneClone.clone corecloneCloneInst
-}
-
 end fictionet_engine_dhcp

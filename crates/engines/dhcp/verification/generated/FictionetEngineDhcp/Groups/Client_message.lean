@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetEngineDhcp.Groups.Diagnostic
 public import FictionetEngineDhcp.Groups.Prl
 public import FictionetEngineDhcp.Groups.SendType
+public import FictionetEngineDhcp.Groups.Offer
 public import FictionetEngineDhcp.Groups.Lease
-public import FictionetEngineDhcp.Groups.Memory
 public import FictionetEngineDhcp.Groups.BROADCAST
 public import FictionetEngineDhcp.Groups.Kind
 public import FictionetEngineDhcp.Groups.Client_elapsed

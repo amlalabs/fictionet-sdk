@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_Writer
-public import FictionetEngineDhcp.Groups.server_config_Span
 public import FictionetEngineDhcp.Groups.Prl
 public import FictionetEngineDhcp.Groups.SendType
+public import FictionetEngineDhcp.Groups.Identifier
 public import FictionetEngineDhcp.Groups.span_octets
 public import FictionetEngineDhcp.Groups.put
 public import FictionetEngineDhcp.Groups.write_filtered_prl_loop
