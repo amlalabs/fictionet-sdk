@@ -6,6 +6,8 @@ import DnsEngine.Top.Loaded.Explains
 import DnsEngine.Top.Loaded.FromLoads
 import DnsEngine.Top.Loaded.Keeps
 import DnsEngine.Top.Loaded.LoadsReturn
+import DnsEngine.Top.Loaded.LoopWays
+import DnsEngine.Top.Loaded.NothingOwed
 import DnsEngine.Top.Loaded.Truncates
 import DnsEngine.Top.Loaded.Witness
 import DnsEngine.Top.Loaded.WrongAnswer
@@ -29,7 +31,10 @@ the seven statements refuse. Each rests on Lean's foundations alone (`RestsOnFou
 is one that Rust can hold (`engineInRust`).
 
 `any_tries_every_type` is about the lookup within `answer`: when one RRset is to answer QTYPE ANY and none that it tried has room, it has
-tried every TYPE that the server holds. -/
+tried every TYPE that the server holds.
+
+`nothing_owed` is about the rules for a reply, and `well_kept` about every server that a program has loaded: no answer is owed to a query that leads
+into a loop. -/
 
 #rests_on_foundations
   DnsLoaded.engine_answers
@@ -41,10 +46,14 @@ tried every TYPE that the server holds. -/
   DnsLoaded.engine_loads
   DnsLoaded.engine_truncates
   DnsLoaded.build_in_returns
+  DnsLoaded.nothing_owed
+  DnsLoaded.well_kept
   DnsLoaded.Witness.answered
   DnsResponderLookupDone.QuestionTaken.any_tries_every_type
 
 #rests_on_foundations
+  DnsLoaded.LoopWays.two_aliases
+  DnsLoaded.LoopWays.not_in_an_empty_answer
   DnsLoaded.WrongAnswer.other_address_refuted
   DnsLoaded.WrongAnswer.other_address_kept_refuted
   DnsLoaded.WrongAnswer.other_ttl_kept_refuted
