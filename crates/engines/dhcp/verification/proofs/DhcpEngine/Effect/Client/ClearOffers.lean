@@ -35,7 +35,7 @@ def OffersLawful (inst : Memory M B O Q V W S) : Prop :=
   Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_OffersSliceOptionOfferInst
     inst.coreconvertAsMutSelf_OffersSliceOptionOfferInst
 
-private theorem clear_offers_loop_answers (n : Nat) : ∀ (rows : Slice (Option (Offer B)))
+theorem clear_offers_loop_answers (n : Nat) : ∀ (rows : Slice (Option (Offer B)))
     (i : Usize), rows.val.length - i.val = n → ∃ out, Client.clear_offers_loop rows i = ok out := by
   induction n with
   | zero =>

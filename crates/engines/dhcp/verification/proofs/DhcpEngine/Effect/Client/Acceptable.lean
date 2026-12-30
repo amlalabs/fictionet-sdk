@@ -28,6 +28,11 @@ inductive AcceptableLoopRun (m : Received B) (required : server.config.Span) (co
     Client B M O Q V W S → Bool → Usize → Bool × Client B M O Q V W S → Prop
   | done {c : Client B M O Q V W S} {all : Bool} {i : Usize} (stop : ¬ i < count) :
       AcceptableLoopRun m required count c all i (all, c)
+  | short {c : Client B M O Q V W S} {all : Bool} {i : Usize} {s s₁ : Slice U8}
+      (more : i < count)
+      (values : inst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref c.values = ok s)
+      (span : span_octets s required = ok s₁) (lost : i ≥ s₁.len) :
+      AcceptableLoopRun m required count c all i (false, c)
   | held {c c₁ : Client B M O Q V W S} {all : Bool} {i i₁ : Usize} {s s₁ : Slice U8}
       {code : U8} {r : Bool × Client B M O Q V W S}
       (more : i < count)
@@ -60,6 +65,9 @@ private theorem loop_to_run (m : Received B) (required : server.config.Span) (co
       simp only [hlt, ↓reduceIte] at h
       obtain ⟨s, hs, h⟩ := bind_eq_ok.mp h
       obtain ⟨s₁, hs₁, h⟩ := bind_eq_ok.mp h
+      split at h
+      · rw [← ok_inj h]
+        exact .short hlt hs hs₁ (by assumption)
       obtain ⟨code, hcode, h⟩ := bind_eq_ok.mp h
       obtain ⟨⟨b, c₁⟩, hp, h⟩ := bind_eq_ok.mp h
       cases b with
@@ -74,6 +82,11 @@ private theorem loop_to_run (m : Received B) (required : server.config.Span) (co
       rw [← ok_inj h]
       exact .done hlt
 
+private theorem index_inside {s : Slice U8} {i : Usize} {x : U8}
+    (run : Slice.index_usize s i = ok x) : ¬ i ≥ s.len := by
+  obtain ⟨lt, -⟩ := List.getElem?_eq_some_iff.mp (index_ok run)
+  exact Nat.not_le.mpr lt
+
 private theorem loop_of_run {m : Received B} {required : server.config.Span} {count : Usize}
     {c : Client B M O Q V W S} {all : Bool} {i : Usize}
     {r : Bool × Client B M O Q V W S}
@@ -83,16 +96,19 @@ private theorem loop_of_run {m : Received B} {required : server.config.Span} {co
   | done hs =>
     rw [Client.acceptable_loop]
     simp only [hs, ↓reduceIte]
+  | short hm hs hs₁ lost =>
+    rw [Client.acceptable_loop]
+    simp only [hm, hs, hs₁, lost, bind_ok, ↓reduceIte]
   | held hm hs hs₁ hcode hp hi _ ih =>
     rw [Client.acceptable_loop]
-    simp only [hm, ↓reduceIte]
-    exact bind_eq_ok.mpr ⟨_, hs, bind_eq_ok.mpr ⟨_, hs₁, bind_eq_ok.mpr ⟨_, hcode,
-      bind_eq_ok.mpr ⟨_, hp, bind_eq_ok.mpr ⟨_, hi, ih⟩⟩⟩⟩⟩
+    simp only [hm, hs, hs₁, bind_ok, index_inside hcode,
+      hcode, hp, uncurry_apply_pair, hi, ↓reduceIte]
+    exact ih
   | missing hm hs hs₁ hcode hp _ ih =>
     rw [Client.acceptable_loop]
-    simp only [hm, ↓reduceIte]
-    exact bind_eq_ok.mpr ⟨_, hs, bind_eq_ok.mpr ⟨_, hs₁, bind_eq_ok.mpr ⟨_, hcode,
-      bind_eq_ok.mpr ⟨_, hp, ih⟩⟩⟩⟩
+    simp only [hm, hs, hs₁, bind_ok, index_inside hcode,
+      hcode, hp, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+    exact ih
 
 /-- The effect lemma of the loop over the required parameters. -/
 theorem acceptable_loop_effect (c : Client B M O Q V W S) (m : Received B)

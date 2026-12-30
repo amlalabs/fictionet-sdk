@@ -10,7 +10,8 @@ of it (`OfferCopy`), REQUESTING with its 'xid', one try, the request timed
 from now, the collection window closed; then the DHCPREQUEST selecting it
 queued (`Client.emit`) and the first retransmission timed
 (`Client.schedule_retry`). `choose_effect` states a run as `ChooseRun`. It is
-the only proof that unfolds `Client.choose`. -/
+the only proof that unfolds `Client.choose`. With no readable rows, the client
+stays in selection and schedules a retry. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
@@ -50,6 +51,12 @@ def chooseAddress (offer : Option (Offer B)) : U32 :=
 /-- A run of `Client::choose`. -/
 inductive ChooseRun (c : Client B M O Q V W S) (entropy : E) :
     Client B M O Q V W S → Prop
+  | empty {rows : Slice (Option (Offer B))} {next : Client B M O Q V W S}
+      (view : inst.coreconvertAsRefSelf_OffersSliceOptionOfferInst.as_ref c.offers = ok rows)
+      (zero : rows.val.length = 0)
+      (retry : Client.schedule_retry asRef cl inst EInst
+        { c with choose_at := none, phase := .Selecting, offer_count := 0#usize } entropy = ok next) :
+      ChooseRun c entropy next
   | run {rows : Slice (Option (Offer B))} {o offer : Option (Offer B)}
       {c₁ c₂ : Client B M O Q V W S}
       (view : inst.coreconvertAsRefSelf_OffersSliceOptionOfferInst.as_ref c.offers = ok rows)
@@ -71,6 +78,9 @@ theorem choose_effect (c : Client B M O Q V W S) (entropy : E)
   constructor
   · intro h
     obtain ⟨rows, view, h⟩ := bind_eq_ok.mp h
+    simp only [core.slice.Slice.is_empty, Slice.length, bind_ok, decide_eq_true_eq] at h
+    split at h
+    · exact .empty view (by assumption) h
     obtain ⟨o, ho, h⟩ := bind_eq_ok.mp h
     obtain ⟨offer, hoff, h⟩ := bind_eq_ok.mp h
     have hc : OfferCopy cl o offer := by
@@ -88,10 +98,18 @@ theorem choose_effect (c : Client B M O Q V W S) (entropy : E)
     exact .run view ho hc he h
   · intro run
     cases run with
+    | empty view zero retry =>
+      simpa only [view, bind_ok, core.slice.Slice.is_empty, Slice.length, zero,
+        decide_true, ↓reduceIte] using retry
     | @run rows o offer c₁ c₂ view ho hc he h =>
-      refine bind_eq_ok.mpr ⟨rows, view, bind_eq_ok.mpr ⟨o, ho, bind_eq_ok.mpr ⟨offer, ?_, bind_eq_ok.mpr
+      have nonempty : rows.val.length ≠ 0 := by
+        intro empty
+        simp [Slice.index_usize, List.eq_nil_of_length_eq_zero empty] at ho
+      simp only [view, bind_ok, core.slice.Slice.is_empty, Slice.length, decide_eq_true_eq,
+        nonempty, ↓reduceIte]
+      refine bind_eq_ok.mpr ⟨o, ho, bind_eq_ok.mpr ⟨offer, ?_, bind_eq_ok.mpr
         ⟨(offer, chooseXid c offer, chooseServer offer, chooseAddress offer), ?_,
-          bind_eq_ok.mpr ⟨c₁, he, h⟩⟩⟩⟩⟩
+          bind_eq_ok.mpr ⟨c₁, he, h⟩⟩⟩⟩
       · cases hc with
         | none => rfl
         | some h2 => exact bind_eq_ok.mpr ⟨_, h2, rfl⟩

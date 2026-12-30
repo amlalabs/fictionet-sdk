@@ -194,7 +194,7 @@ private theorem given_present (sentAt : Nat) (ack : Dhcp.Message) (code : UInt8)
 
 /-- Every moment `relative_timer` computes for T1 (1/2) or T2 (7/8) is at most
 1000 * 4294967295 milliseconds. -/
-private theorem rel_timer_le (d : fictionet_engine_dhcp.Duration)
+theorem rel_timer_le (d : fictionet_engine_dhcp.Duration)
     (ren : Option fictionet_engine_dhcp.Duration) (num den : U64)
     (hnd : (num.val = 1 ∧ den.val = 2) ∨ (num.val = 7 ∧ den.val = 8)) (o : Option U64)
     (hov : o.map UScalar.val =
@@ -222,6 +222,25 @@ private theorem rel_timer_le (d : fictionet_engine_dhcp.Duration)
       have := u32_lt n
       simp only [Option.map_some, Option.some.injEq] at hov
       omega
+
+theorem relative_end_le (d' : fictionet_engine_dhcp.Duration) (rel_end : Option U64)
+    (hrel_endv : rel_end.map UScalar.val =
+      match specDuration d' with
+      | .seconds n => some ((0#u64).val + 1000 * n)
+      | .infinity => none) :
+    ∀ t, rel_end = some t → t.val ≤ 1000 * 4294967295 := by
+  intro t ht
+  rw [ht] at hrel_endv
+  cases hd'c : d' with
+  | Infinity =>
+    rw [hd'c] at hrel_endv
+    simp [specDuration] at hrel_endv
+  | Seconds n =>
+    rw [hd'c] at hrel_endv
+    have := u32_lt n
+    simp only [specDuration, Option.map_some, Option.some.injEq] at hrel_endv
+    have h0 : (0#u64).val = 0 := rfl
+    omega
 
 private theorem map_shift (base : Nat) (o : Option U64) :
     o.map (fun t => base + t.val) = (o.map UScalar.val).map (base + ·) := by
@@ -342,19 +361,7 @@ theorem times_spec
               let o6 ← after self.request_at rel_end
               ok (some (_ : Times))) = ok r ∧ _
           -- Every relative moment is at most 1000 * 4294967295.
-          have hrel_end_le : ∀ t, rel_end = some t → t.val ≤ 1000 * 4294967295 := by
-            intro t ht
-            rw [ht] at hrel_endv
-            cases hd'c : d' with
-            | Infinity =>
-              rw [hd'c] at hrel_endv
-              simp [specDuration] at hrel_endv
-            | Seconds n =>
-              rw [hd'c] at hrel_endv
-              have := u32_lt n
-              simp only [specDuration, Option.map_some, Option.some.injEq] at hrel_endv
-              have h0 : (0#u64).val = 0 := rfl
-              omega
+          have hrel_end_le := relative_end_le d' rel_end hrel_endv
           have hg1_le := rel_timer_le d' facts.renewal 1#u64 2#u64 (Or.inl ⟨rfl, rfl⟩) g1 hg1v
           have hg2_le := rel_timer_le d' facts.rebinding 7#u64 8#u64 (Or.inr ⟨rfl, rfl⟩) g2 hg2v
           have hd1_le := rel_timer_le d' none 1#u64 2#u64 (Or.inl ⟨rfl, rfl⟩) d1 hd1v

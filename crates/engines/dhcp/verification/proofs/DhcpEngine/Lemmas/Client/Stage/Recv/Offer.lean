@@ -48,6 +48,7 @@ theorem acceptableLoopRun_frame (hlaw : ScratchLawful inst) {m : Received B} {sl
     ∃ scr, r.2 = withScratch c scr ∧ Indexed asRef inst (withScratch c scr) m sl := by
   revert hix
   induction run with
+  | @short c _ _ _ _ _ _ _ _ => intro hix; exact ⟨c.scratch, rfl, hix⟩
   | @done c _ _ _ => intro hix; exact ⟨c.scratch, rfl, hix⟩
   | held _ _ _ _ hp _ _ ih =>
     intro hix

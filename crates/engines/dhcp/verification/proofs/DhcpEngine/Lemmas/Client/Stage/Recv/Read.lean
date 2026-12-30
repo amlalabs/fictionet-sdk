@@ -187,7 +187,7 @@ theorem word_spec (hlaw : ScratchLawful inst) {c : Client B M O Q V W S}
     by_cases hn : n.val = 4
     · have hp : pos.val + 3 < sl.val.length := by omega
       obtain ⟨w, hw, hwv⟩ := DhcpEngineValues.values_be32_spec sl pos hp
-      refine ⟨some w, scr, (hrun _).mpr (.at_word hloc hn h.as_ref hw), ⟨hix, ?_⟩⟩
+      refine ⟨some w, scr, (hrun _).mpr (.at_word hloc hn h.as_ref (DhcpEffect.word_at_inside hp hw)), ⟨hix, ?_⟩⟩
       · rw [hopt, hn]
         have hlen : (sl.val.slice pos.val (pos.val + 4)).length = 4 :=
           by rw [DhcpValues.slice_length _ _ _ (by omega)]; omega
@@ -205,7 +205,7 @@ theorem word_spec (hlaw : ScratchLawful inst) {c : Client B M O Q V W S}
     by_cases hn : n.val = 4
     · have hp : (0#usize).val + 3 < sc.val.length := by simp; omega
       obtain ⟨w, hw, hwv⟩ := DhcpEngineValues.values_be32_spec sc 0#usize hp
-      refine ⟨some w, scr, (hrun _).mpr (.held_word hloc hn hsc hw), ⟨hix, ?_⟩⟩
+      refine ⟨some w, scr, (hrun _).mpr (.held_word hloc hn hsc (DhcpEffect.word_at_inside hp hw)), ⟨hix, ?_⟩⟩
       · rw [hopt, hn]
         have hlen : (sc.val.take 4).length = 4 := by simp; omega
         have hmax : (sc.val.take 4).length ≤ Usize.max := by rw [hlen]; scalar_tac
@@ -337,19 +337,13 @@ theorem parameter_spec (hlaw : ScratchLawful inst) {c : Client B M O Q V W S}
       | At pos n =>
         obtain ⟨hle, hv⟩ := hmatch
         rw [Option.some.injEq] at hv
-        obtain ⟨e, he, hev⟩ := Library.ok_of_spec (Usize.add_spec (x := pos) (y := n) (by scalar_tac))
-        obtain ⟨s, hs, hsv, -⟩ := Library.ok_of_spec
-          (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec { start := pos, «end» := e } sl
-            (by change pos.val ≤ e.val; omega) (by change e.val ≤ sl.val.length; omega))
+        obtain ⟨s, hs, hsv⟩ := DhcpEffect.option_bytes_inside sl pos n hle
         have hslen : s.val.length ≤ 65507 := by
           rw [hsv]
           simp only [List.slice, List.length_take, List.length_drop]
           omega
-        refine ⟨_, back out', hrun ((hin _).mpr (.at_ hcode hhas h.as_ref hlo he
-          (by simp only [Slice.index_SliceIndexRangeUsizeSliceInst]; exact hs)
+        refine ⟨_, back out', hrun ((hin _).mpr (.at_ hcode hhas h.as_ref hlo hs
           (DhcpEngineValues.values_valid_spec_dhcp code _ hslen))), ⟨hix, ?_⟩⟩
-        have hee : e.val = pos.val + n.val := hev
-        rw [hee] at hsv
         rw [hv, hsv]
         rfl
       | Held n =>

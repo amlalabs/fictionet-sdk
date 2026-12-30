@@ -150,11 +150,17 @@ theorem client_ok {B M O Q V W S : Type} {inst : Memory M B O Q V W S}
     (octet : U8) (waits : setup.Waits) (arenas : Arenas B M O Q V W S)
     {slots : Slice (Option (Output B))}
     (slots_ : inst.coreconvertAsRefSelf_OutputsSliceOptionOutputInst.as_ref arenas.outputs =
-      ok slots) :
-    ∃ c, builder.client inst 0#u64 (sampleBuilder octet).settings waits arenas = ok c ∧
+      ok slots)
+    {bytes : Slice U8} {rows : Slice server.config.Span}
+    (readV : inst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref arenas.values = ok bytes)
+    (readW : inst.coreconvertAsRefSelf_VendorsSliceSpanInst.as_ref arenas.vendors = ok rows)
+    (emptyV : bytes.len = 0#usize) (emptyW : rows.len = 0#usize) :
+    ∃ c, builder.client inst 0#u64 (sampleBuilder octet).settings waits arenas
+      { offers := 4#usize, outputs := 8#usize, values := 0#usize, vendors := 0#usize,
+        scratch := dhcp.MAX_MESSAGE } = ok (.Ok c) ∧
       Queued inst slots.val.length c.outputs [] := by
-  obtain ⟨v, vback, -, vals, back⟩ := values arenas.values
-  obtain ⟨w, wback, -, vends, -⟩ := vendors arenas.vendors
+  obtain ⟨v, vback, hv, vals, back⟩ := values arenas.values
+  obtain ⟨w, wback, hw, vends, -⟩ := vendors arenas.vendors
   obtain ⟨q, new, holds⟩ := RingProofs.new_spec outputs slots_
   obtain ⟨index, indexed⟩ := DhcpEffect.index_new_ok
   obtain ⟨config, stored, codes⟩ := store_ok octet waits v w
@@ -162,11 +168,16 @@ theorem client_ok {B M O Q V W S : Type} {inst : Memory M B O Q V W S}
   have empty : Slice.len o = 0#usize :=
     UScalar.eq_of_val_eq (by simp [octets, codes, DhcpEngineSend.spanOctets])
   obtain ⟨rows, catalog⟩ :=
-    DhcpEffect.catalog_rows_loop_ok o empty config.host 8 Codes.NONE 0#usize rfl
+    DhcpEffect.catalog_rows_loop_ok o config.host 8 Codes.NONE 0#usize rfl
   have mask : setup.address_at (sampleBuilder octet).settings.defaults 0#usize = ok none := by
     simp [setup.address_at, sampleBuilder]
+  obtain rfl := DhcpEffect.ok_inj (hv.symm.trans readV)
+  obtain rfl := DhcpEffect.ok_inj (hw.symm.trans readW)
+  have small : 0#usize ≠ core.num.Usize.MAX := by scalar_tac
   unfold builder.client
-  simp only [vals, vends, bind_ok, uncurry_apply_pair, stored, back v rfl, view,
+  simp only [vals, vends, bind_ok, uncurry_apply_pair, emptyV, emptyW, bne_self_eq_false,
+    Bool.false_eq_true, small, ↓reduceIte, builder.table, Library.result_branch_ok,
+    stored, back v rfl, view,
     DhcpEffect.fallback_row_of_empty o empty, mask, catalog_rows, catalog, new, indexed]
   exact ⟨_, rfl, outputs, holds⟩
 
@@ -175,10 +186,6 @@ theorem build_ok (octet : U8) :
     ∃ c, builder.Builder.build_in sampleMemory (sampleBuilder octet) 0#u64 builderArenas = ok (.Ok c) ∧
       Queued sampleMemory 8 c.outputs [] := by
   obtain ⟨waits, checked⟩ := checked_ok octet
-  obtain ⟨c, made, queue⟩ := client_ok (inst := sampleMemory) (block_lawful _) (block_lawful _)
-    (block_lawful _) octet waits builderArenas rfl
-  rw [show builderArenas.outputs.slice.val.length = 8 from block_length 8 none (by decide)] at queue
-  refine ⟨c, ?_, queue⟩
   have long {T : Type} (n : Nat) (x : T) (h : n ≤ 4294967295) {m : Usize} (same : m.val = n) :
       Slice.len (block n x h).slice = m := UScalar.eq_of_val_eq (by simp [block, same])
   have read {T : Type} (b : fictionet_block.block.Block T Unit) :
@@ -189,6 +196,10 @@ theorem build_ok (octet : U8) :
   have vendors : Slice.len builderArenas.vendors.slice = 0#usize := long 0 _ (by decide) rfl
   have scratch : Slice.len builderArenas.scratch.slice = dhcp.MAX_MESSAGE :=
     long 65507 _ (by decide) DhcpEffect.max_message_val
+  obtain ⟨c, made, queue⟩ := client_ok (inst := sampleMemory) (block_lawful _) (block_lawful _)
+    (block_lawful _) octet waits builderArenas rfl rfl rfl values vendors
+  rw [show builderArenas.outputs.slice.val.length = 8 from block_length 8 none (by decide)] at queue
+  refine ⟨c, ?_, queue⟩
   unfold builder.Builder.build_in
   simp only [checked, layout_ok, Library.result_branch_ok, builder.table, bind_ok, read, offers,
     outputs, values, vendors, scratch, ↓reduceIte, made]

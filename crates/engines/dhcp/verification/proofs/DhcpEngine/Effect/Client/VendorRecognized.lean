@@ -53,27 +53,22 @@ inductive VendorRecognizedRun (c : Client B M O Q V W S) (m : Received B) :
         ok vendors)
       (own : OwnVendor c₁ vals vendors b) :
       VendorRecognizedRun c m (b, c₁)
-  | at_ {c₁ : Client B M O Q V W S} {vals sl s : Slice U8}
-      {vendors : Slice server.config.Span} {pos n e : Usize} {b : Bool}
+  | at_ {c₁ : Client B M O Q V W S} {vals sl : Slice U8}
+      {vendors : Slice server.config.Span} {pos n : Usize} {o : Option (Slice U8)} {b : Bool}
       (locate : Client.locate asRef cl inst c m 60#u8 = ok (.At pos n, c₁))
       (values : inst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref c₁.values = ok vals)
-      (vendorList : inst.coreconvertAsRefSelf_VendorsSliceSpanInst.as_ref c₁.vendors =
-        ok vendors)
-      (bytes : asRef.as_ref m.payload = ok sl) (stop : pos + n = ok e)
-      (value : core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8) sl
-        { start := pos, «end» := e } = ok s)
-      (listed : listed vals vendors s = ok b) :
+      (vendorList : inst.coreconvertAsRefSelf_VendorsSliceSpanInst.as_ref c₁.vendors = ok vendors)
+      (bytes : asRef.as_ref m.payload = ok sl) (value : option_bytes sl pos n = ok o)
+      (check : match o with | none => b = false | some s => listed vals vendors s = ok b) :
       VendorRecognizedRun c m (b, c₁)
-  | held {c₁ : Client B M O Q V W S} {vals sc s : Slice U8}
-      {vendors : Slice server.config.Span} {n : Usize} {b : Bool}
+  | held {c₁ : Client B M O Q V W S} {vals sc : Slice U8}
+      {vendors : Slice server.config.Span} {n : Usize} {o : Option (Slice U8)} {b : Bool}
       (locate : Client.locate asRef cl inst c m 60#u8 = ok (.Held n, c₁))
       (values : inst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref c₁.values = ok vals)
-      (vendorList : inst.coreconvertAsRefSelf_VendorsSliceSpanInst.as_ref c₁.vendors =
-        ok vendors)
+      (vendorList : inst.coreconvertAsRefSelf_VendorsSliceSpanInst.as_ref c₁.vendors = ok vendors)
       (scratch : inst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref c₁.scratch = ok sc)
-      (value : core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice U8) sc
-        { «end» := n } = ok s)
-      (listed : listed vals vendors s = ok b) :
+      (value : option_bytes sc 0#usize n = ok o)
+      (check : match o with | none => b = false | some s => listed vals vendors s = ok b) :
       VendorRecognizedRun c m (b, c₁)
 
 /-- The effect lemma of `Client::vendor_recognized`. -/
@@ -114,17 +109,26 @@ theorem vendor_recognized_effect (c : Client B M O Q V W S) (m : Received B)
         exact .no_room hl hvals hvs (.some hv hs hb)
     | At pos n =>
       obtain ⟨sl, hsl, h⟩ := bind_eq_ok.mp h
-      obtain ⟨e, he, h⟩ := bind_eq_ok.mp h
-      obtain ⟨s, hs, h⟩ := bind_eq_ok.mp h
-      obtain ⟨b, hb, h⟩ := bind_eq_ok.mp h
-      rw [← ok_inj h]
-      exact .at_ hl hvals hvs hsl he hs hb
+      obtain ⟨o, hs, h⟩ := bind_eq_ok.mp h
+      cases o with
+      | none =>
+        rw [← ok_inj h]
+        exact .at_ hl hvals hvs hsl hs rfl
+      | some s =>
+        obtain ⟨b, hb, h⟩ := bind_eq_ok.mp h
+        rw [← ok_inj h]
+        exact .at_ hl hvals hvs hsl hs hb
     | Held n =>
-      obtain ⟨sc, hsc, h⟩ := bind_eq_ok.mp h
-      obtain ⟨s, hs, h⟩ := bind_eq_ok.mp h
-      obtain ⟨b, hb, h⟩ := bind_eq_ok.mp h
-      rw [← ok_inj h]
-      exact .held hl hvals hvs hsc hs hb
+      obtain ⟨sl, hsl, h⟩ := bind_eq_ok.mp h
+      obtain ⟨o, hs, h⟩ := bind_eq_ok.mp h
+      cases o with
+      | none =>
+        rw [← ok_inj h]
+        exact .held hl hvals hvs hsl hs rfl
+      | some s =>
+        obtain ⟨b, hb, h⟩ := bind_eq_ok.mp h
+        rw [← ok_inj h]
+        exact .held hl hvals hvs hsl hs hb
   · intro run
     cases run with
     | absent hl hvals hvs own =>
@@ -141,12 +145,9 @@ theorem vendor_recognized_effect (c : Client B M O Q V W S) (m : Received B)
       | some hv hs hb =>
         simp only [hv]
         exact bind_eq_ok.mpr ⟨_, hs, bind_eq_ok.mpr ⟨_, hb, rfl⟩⟩
-    | at_ hl hvals hvs hsl he hs hb =>
-      exact bind_eq_ok.mpr ⟨_, hl, bind_eq_ok.mpr ⟨_, hvals, bind_eq_ok.mpr ⟨_, hvs,
-        bind_eq_ok.mpr ⟨_, hsl, bind_eq_ok.mpr ⟨_, he, bind_eq_ok.mpr ⟨_, hs,
-          bind_eq_ok.mpr ⟨_, hb, rfl⟩⟩⟩⟩⟩⟩⟩
-    | held hl hvals hvs hsc hs hb =>
-      exact bind_eq_ok.mpr ⟨_, hl, bind_eq_ok.mpr ⟨_, hvals, bind_eq_ok.mpr ⟨_, hvs,
-        bind_eq_ok.mpr ⟨_, hsc, bind_eq_ok.mpr ⟨_, hs, bind_eq_ok.mpr ⟨_, hb, rfl⟩⟩⟩⟩⟩⟩
+    | @at_ _ _ _ _ _ _ o _ hl hvals hvs hsl hs hb
+    | @held _ _ _ _ _ o _ hl hvals hvs hsl hs hb =>
+      cases o <;> simp only at hb <;>
+        simp only [hl, hvals, hvs, hsl, hs, hb, bind_ok, uncurry_apply_pair]
 
 end DhcpEffect

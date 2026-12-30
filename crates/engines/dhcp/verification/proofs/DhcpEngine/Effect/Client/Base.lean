@@ -1,3 +1,4 @@
+import DhcpEngine.Effect.Client.OptionBytes
 import FictionetEngineDhcp
 import DhcpEngine.Inv.Client.Refines
 import DhcpEngine.Effect.Client.Within
@@ -259,7 +260,6 @@ theorem identified_spec
     · have hne : (message.reading.header.htype != self.config.htype) = false := by simp [hht]
       simp only [hne, Bool.false_eq_true, ↓reduceIte, hasRef, bind_ok]
       obtain ⟨ch, hch, hchv⟩ := DhcpValues.chaddr_spec sl (by omega)
-      rw [hch, bind_ok]
       have hhlen16 : message.reading.header.hlen.val ≤ 16 := by
         unfold dhcp.decode at hdec
         obtain ⟨r1, hr1, hv1⟩ := DhcpDecode.fixed_spec sl
@@ -303,6 +303,9 @@ theorem identified_spec
         have hl := congrArg List.length hchv
         simp only [List.length_map, Dhcp.slice, List.length_take, List.length_drop] at hl
         omega
+      have enough : ¬ sl.len < dhcp.MIN_MESSAGE := by simp [dhcp.MIN_MESSAGE]; omega
+      have short : ¬ message.reading.header.hlen > 16#u8 := by scalar_tac
+      simp only [enough, short, ↓reduceIte, hch, bind_ok]
       have hcast : lift (UScalar.cast .Usize message.reading.header.hlen) =
           ok (UScalar.cast .Usize message.reading.header.hlen) := rfl
       rw [hcast, bind_ok]
@@ -344,17 +347,13 @@ theorem identified_spec
     obtain ⟨hbound, h61⟩ := hmatch
     have h61' : rl.decoded.msg.opts 61 = some (ofBytes (sl.val.slice pos.val (pos.val + n.val))) := h61
     simp only [hasRef, bind_ok]
-    obtain ⟨endPos, hend, hendv⟩ := DhcpEffect.ok_of_spec (Usize.add_spec (x := pos) (y := n) (by scalar_tac))
-    rw [hend, bind_ok]
-    obtain ⟨sub, hsub, hsubv⟩ := DhcpEffect.ok_of_spec
-      (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec
-        { start := pos, «end» := endPos } sl (by scalar_tac) (by scalar_tac))
-    simp only [core.slice.index.Slice.index, hsub, bind_ok]
+    obtain ⟨sub, hsub, hsubv⟩ := DhcpEffect.option_bytes_inside sl pos n hbound
+    simp only [hsub, bind_ok]
     rw [identifier_is_eq, bind_ok]
     refine ⟨rl.decoded, _, rl.scratch', ⟨hrd, rfl, hkeep, ?_⟩⟩
     rw [h61']
     simp only [decide_eq_true_eq]
-    rw [hsubv.1, hendv]
+    rw [hsubv]
     cases DhcpEngineSend.clientIdOf self.config vals.val with
     | none => simp
     | some id =>
@@ -368,16 +367,15 @@ theorem identified_spec
         ({ self with scratch := rl.scratch' } :
           Client B M O Q V W S).scratch = ok rl.scratch_slice := hsc'
     simp only [hsc'', bind_ok]
-    obtain ⟨sub, hsub, hsubv⟩ := DhcpEffect.ok_of_spec
-      (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec
-        { «end» := n } rl.scratch_slice hbound)
-    simp only [core.slice.index.Slice.index, hsub, bind_ok]
+    obtain ⟨sub, hsub, hsubv⟩ := DhcpEffect.option_bytes_inside rl.scratch_slice 0#usize n
+      (by simpa using hbound)
+    simp only [hsub, bind_ok]
     rw [identifier_is_eq, bind_ok]
     refine ⟨rl.decoded, _, rl.scratch', ⟨hrd, rfl, hkeep, ?_⟩⟩
     rw [h61']
     simp only [decide_eq_true_eq]
     have hsubtake : sub.val = rl.scratch_slice.val.take n.val := by
-      rw [hsubv.1]; simp [List.slice]
+      rw [hsubv]; simp [List.slice]
     rw [hsubtake]
     cases DhcpEngineSend.clientIdOf self.config vals.val with
     | none => simp

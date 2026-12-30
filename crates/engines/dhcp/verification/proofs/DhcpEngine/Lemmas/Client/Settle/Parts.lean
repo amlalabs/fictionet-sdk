@@ -193,7 +193,7 @@ theorem begin_renewal_post (c c₁ : Client B M O Q V W S) (entropy : E) (rb : B
 
 /-- Timer-relevant fields after `Client.choose`. -/
 structure ChoosePost (c c₁ : Client B M O Q V W S) : Prop where
-  phase : c₁.phase = .Requesting
+  phase : c₁.phase = .Requesting ∨ c₁.phase = .Selecting ∧ c₁.offer_count.val = 0
   lease : c₁.lease = c.lease
   candidate : c₁.candidate = c.candidate
   now : c₁.now = c.now
@@ -205,11 +205,21 @@ theorem choose_post (c c₁ : Client B M O Q V W S) (entropy : E)
     (h : Client.choose asRef cl inst EInst c entropy = ok c₁) :
     ChoosePost c c₁ := by
   cases (DhcpEffect.choose_effect asRef cl inst EInst c entropy c₁).mp h with
+  | empty _ _ retry =>
+    obtain ⟨t, ei, rfl, ht⟩ := schedule_retry_post asRef cl inst EInst _ _ entropy retry
+    exact {
+      phase := .inr ⟨rfl, rfl⟩
+      lease := rfl
+      candidate := rfl
+      now := rfl
+      started_at := rfl
+      next_at_unreached := rch_some_false _ _ ht
+    }
   | run view ho hc hc₂ h =>
   obtain ⟨ds, q, rfl⟩ := emit_post asRef cl inst _ _ _ hc₂
   obtain ⟨t, ei, rfl, ht⟩ := schedule_retry_post asRef cl inst EInst _ _ entropy h
   exact {
-    phase := rfl
+    phase := .inl rfl
     lease := rfl
     candidate := rfl
     now := rfl

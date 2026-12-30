@@ -14,8 +14,7 @@ The codes of the catalog the client has a value for: for each catalog code
 no default row holds (`fallback_row`), the client's own default
 (`client_default`); a code with one is added (`Codes::add`).
 `catalog_rows_loop_effect` states the loop's run and is the only proof that
-unfolds `catalog_rows_loop`; `catalog_rows_loop_ok` (with no default rows the
-loop answers from every start) is read from it. -/
+unfolds `catalog_rows_loop`; `catalog_rows_loop_ok` (the loop answers from every start) is read from it. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
@@ -117,9 +116,8 @@ theorem catalog_rows_loop_effect (defaults : Slice U8) (host : HostContext)
     catalog_rows_loop defaults host rows i = ok r ↔ CatalogRowsRun defaults host rows i r :=
   ⟨loop_to_run defaults host _ rows i r rfl, loop_of_run⟩
 
-/-- With no default rows, the loop of `catalog_rows` answers. -/
-theorem catalog_rows_loop_ok (defaults : Slice U8) (hlen : Slice.len defaults = 0#usize)
-    (h : HostContext) :
+/-- The catalog scan returns whether a default is supplied or computed. -/
+theorem catalog_rows_loop_ok (defaults : Slice U8) (h : HostContext) :
     ∀ k (rows : Codes) (i : Usize), 8 - i.val = k →
       ∃ r, catalog_rows_loop defaults h rows i = ok r := by
   intro k
@@ -136,13 +134,17 @@ theorem catalog_rows_loop_ok (defaults : Slice U8) (hlen : Slice.len defaults = 
     have hidx : Array.index_usize CATALOG i ⦃ fun _ => True ⦄ := by
       step*
     obtain ⟨code, hcode, -⟩ := ok_of_spec hidx
-    have hge : (0#usize : Usize) ≥ Slice.len defaults := by rw [hlen]
-    have hrow := fallback_row_of_empty defaults hlen code
+    obtain ⟨row, hrow⟩ := fallback_row_returns defaults code
     obtain ⟨o, ho⟩ := client_default_ok h code
     have hi1 : (i + 1#usize : Result Usize) ⦃ fun j => j.val = i.val + 1 ⦄ := by
       step*
     obtain ⟨j, hj, hjv⟩ := ok_of_spec hi1
     have hk' : 8 - j.val = k := by have := catalog_slice_len; scalar_tac
+    by_cases hge : row ≥ Slice.len defaults
+    case neg =>
+      obtain ⟨r, hr⟩ := ih rows j hk'
+      exact ⟨r, (catalog_rows_loop_effect defaults h rows i r).mpr
+        (.configured hc hcode hrow hge hj ((catalog_rows_loop_effect defaults h rows j r).mp hr))⟩
     cases o with
     | none =>
       obtain ⟨r, hr⟩ := ih rows j hk'

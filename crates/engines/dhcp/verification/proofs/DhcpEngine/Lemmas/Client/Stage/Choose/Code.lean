@@ -104,6 +104,9 @@ theorem choose_ok (entropy : E) (c c₁ : Client B M O Q V W S) (o : Offer B)
     (hn : c.now.val ≤ 2 ^ 62) (he : c.entropy_index.val ≤ 2 ^ 62 + 12) :
     Nonempty (ChooseResult (OUT := OUT) asRef cl inst EInst entropy c c₁ o xs) := by
   cases (DhcpEffect.choose_effect asRef cl inst EInst c entropy c₁).mp h with
+  | @empty rows next view zero retry =>
+    have nil := List.eq_nil_of_length_eq_zero zero
+    simp [rowsOf, view, nil] at hrow
   | @run rows o0 offer c3 c4 view ho0 hc hem h =>
   simp only [rowsOf, view, Result.match.ok] at hrow
   obtain rfl := Option.some.inj ((DhcpEffect.index_ok ho0).symm.trans hrow)

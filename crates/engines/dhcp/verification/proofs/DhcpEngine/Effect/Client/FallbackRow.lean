@@ -95,4 +95,23 @@ theorem fallback_row_of_empty (fb : Slice U8) (hlen : Slice.len fb = 0#usize) (c
   rw [fallback_row_effect, hlen]
   exact .done (by simp)
 
+private theorem fallback_run (fb : Slice U8) (code : U8) (i : Usize) :
+    ∃ r, FallbackRowRun fb code fb.len fb.len i r := by
+  by_cases more : i < fb.len
+  · obtain ⟨own, row, -⟩ := ok_of_spec (Slice.index_usize_spec fb i (by scalar_tac))
+    by_cases hit : own = code
+    · exact ⟨i, .hit more row hit (.done (by simp))⟩
+    obtain ⟨j, next, jv⟩ := ok_of_spec
+      (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
+    obtain ⟨r, rest⟩ := fallback_run fb code j
+    exact ⟨r, .miss more row hit next rest⟩
+  · exact ⟨_, .done more⟩
+termination_by fb.val.length - i.val
+decreasing_by scalar_tac
+
+theorem fallback_row_returns (fb : Slice U8) (code : U8) :
+    ∃ r, fallback_row fb code = ok r := by
+  obtain ⟨r, run⟩ := fallback_run fb code 0#usize
+  exact ⟨r, (fallback_row_effect fb code r).mpr run⟩
+
 end DhcpEffect

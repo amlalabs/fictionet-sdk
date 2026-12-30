@@ -400,10 +400,14 @@ theorem settles3 (entropy : E) (c : Client B M O Q V W S) (hcalm : Calm c) :
       exact (post_quiet asRef cl inst EInst entropy 2 c c₁ hcalm hp.now (Or.inl hp.started_at)
         (fun l hl => by
           rw [hp.lease] at hl
-          exact ⟨(hlf l hl).1, fun hph => (by rw [hp.phase] at hph; cases hph),
-            fun hph => (by rw [hp.phase] at hph; cases hph)⟩)
+          exact ⟨(hlf l hl).1, fun hph => (by rcases hp.phase with h | ⟨h, -⟩ <;> rw [h] at hph <;> cases hph),
+            fun hph => (by rcases hp.phase with h | ⟨h, -⟩ <;> rw [h] at hph <;> cases hph)⟩)
         (fun l hl => by rw [hp.candidate, hcn] at hl; cases hl) hp.next_at_unreached
-        (fun hph => by rw [hp.phase] at hph; cases hph)).2
+        (fun hph => by
+          rcases hp.phase with h | ⟨-, zero⟩
+          · rw [h] at hph
+            cases hph
+          · exact .inl zero)).2
     · have hp := start_post asRef cl inst EInst c c₁ entropy hs
       exact (post_quiet asRef cl inst EInst entropy 2 c c₁ hcalm hp.now (Or.inr hp.started_at)
         (fun l hl => by

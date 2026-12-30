@@ -40,13 +40,17 @@ inductive ParameterInRun (idx : dhcp.Index) (sc : Slice U8) (m : Received B) (co
       (has : dhcp.Index.has idx code = ok true) (bytes : asRef.as_ref m.payload = ok sl)
       (locate : dhcp.locate sl m.reading.overload idx code sc = ok (.NoRoom, sc₁)) :
       ParameterInRun idx sc m code (false, sc₁)
-  | at_ {sl sc₁ s : Slice U8} {pos n e : Usize} {b : Bool}
+  | short {sl sc₁ : Slice U8} {pos n : Usize}
       (config : values.configuration_code code = ok true)
       (has : dhcp.Index.has idx code = ok true) (bytes : asRef.as_ref m.payload = ok sl)
       (locate : dhcp.locate sl m.reading.overload idx code sc = ok (.At pos n, sc₁))
-      (stop : pos + n = ok e)
-      (value : core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8) sl
-        { start := pos, «end» := e } = ok s)
+      (gone : option_bytes sl pos n = ok none) :
+      ParameterInRun idx sc m code (false, sc₁)
+  | at_ {sl sc₁ s : Slice U8} {pos n : Usize} {b : Bool}
+      (config : values.configuration_code code = ok true)
+      (has : dhcp.Index.has idx code = ok true) (bytes : asRef.as_ref m.payload = ok sl)
+      (locate : dhcp.locate sl m.reading.overload idx code sc = ok (.At pos n, sc₁))
+      (value : option_bytes sl pos n = ok (some s))
       (valid : values.valid code s = ok b) :
       ParameterInRun idx sc m code (b, sc₁)
   | held {sl sc₁ s : Slice U8} {n : Usize} {b : Bool}
@@ -79,11 +83,13 @@ theorem parameter_in_effect (idx : dhcp.Index) (sc : Slice U8) (m : Received B) 
         | Absent => rw [← ok_inj h]; exact .absent hc hh hs hl
         | NoRoom => rw [← ok_inj h]; exact .no_room hc hh hs hl
         | At pos n =>
-          obtain ⟨e, he, h⟩ := bind_eq_ok.mp h
-          obtain ⟨s, hv, h⟩ := bind_eq_ok.mp h
-          obtain ⟨b2, hb, h⟩ := bind_eq_ok.mp h
-          rw [← ok_inj h]
-          exact .at_ hc hh hs hl he hv hb
+          obtain ⟨o, hv, h⟩ := bind_eq_ok.mp h
+          cases o with
+          | none => rw [← ok_inj h]; exact .short hc hh hs hl hv
+          | some s =>
+            obtain ⟨b2, hb, h⟩ := bind_eq_ok.mp h
+            rw [← ok_inj h]
+            exact .at_ hc hh hs hl hv hb
         | Held n =>
           obtain ⟨s, hv, h⟩ := bind_eq_ok.mp h
           obtain ⟨b2, hb, h⟩ := bind_eq_ok.mp h
@@ -99,10 +105,10 @@ theorem parameter_in_effect (idx : dhcp.Index) (sc : Slice U8) (m : Received B) 
     | no_room hc hh hs hl =>
       exact bind_eq_ok.mpr ⟨_, hc, bind_eq_ok.mpr ⟨_, hh, bind_eq_ok.mpr ⟨_, hs,
         bind_eq_ok.mpr ⟨_, hl, rfl⟩⟩⟩⟩
-    | at_ hc hh hs hl he hv hb =>
-      exact bind_eq_ok.mpr ⟨_, hc, bind_eq_ok.mpr ⟨_, hh, bind_eq_ok.mpr ⟨_, hs,
-        bind_eq_ok.mpr ⟨_, hl, bind_eq_ok.mpr ⟨_, he, bind_eq_ok.mpr ⟨_, hv,
-          bind_eq_ok.mpr ⟨_, hb, rfl⟩⟩⟩⟩⟩⟩⟩
+    | short hc hh hs hl hv =>
+      simp only [hc, hh, hs, hl, hv, bind_ok, uncurry_apply_pair, ↓reduceIte]
+    | at_ hc hh hs hl hv hb =>
+      simp only [hc, hh, hs, hl, hv, hb, bind_ok, uncurry_apply_pair, ↓reduceIte]
     | held hc hh hs hl hv hb =>
       exact bind_eq_ok.mpr ⟨_, hc, bind_eq_ok.mpr ⟨_, hh, bind_eq_ok.mpr ⟨_, hs,
         bind_eq_ok.mpr ⟨_, hl, bind_eq_ok.mpr ⟨_, hv, bind_eq_ok.mpr ⟨_, hb, rfl⟩⟩⟩⟩⟩⟩

@@ -32,18 +32,18 @@ inductive WordRun (c : Client B M O Q V W S) (m : Received B) (code : U8) :
   | no_room {c₁ : Client B M O Q V W S}
       (locate : Client.locate asRef cl inst c m code = ok (.NoRoom, c₁)) :
       WordRun c m code (none, c₁)
-  | at_word {pos n : Usize} {s : Slice U8} {w : U32} {c₁ : Client B M O Q V W S}
+  | at_word {pos n : Usize} {s : Slice U8} {w : Option U32} {c₁ : Client B M O Q V W S}
       (locate : Client.locate asRef cl inst c m code = ok (.At pos n, c₁)) (four : n.val = 4)
-      (bytes : asRef.as_ref m.payload = ok s) (be : values.be32 s pos = ok w) :
-      WordRun c m code (some w, c₁)
+      (bytes : asRef.as_ref m.payload = ok s) (be : word_at s pos = ok w) :
+      WordRun c m code (w, c₁)
   | at_other {pos n : Usize} {c₁ : Client B M O Q V W S}
       (locate : Client.locate asRef cl inst c m code = ok (.At pos n, c₁)) (other : n.val ≠ 4) :
       WordRun c m code (none, c₁)
-  | held_word {n : Usize} {s : Slice U8} {w : U32} {c₁ : Client B M O Q V W S}
+  | held_word {n : Usize} {s : Slice U8} {w : Option U32} {c₁ : Client B M O Q V W S}
       (locate : Client.locate asRef cl inst c m code = ok (.Held n, c₁)) (four : n.val = 4)
       (scratch : inst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref c₁.scratch = ok s)
-      (be : values.be32 s 0#usize = ok w) :
-      WordRun c m code (some w, c₁)
+      (be : word_at s 0#usize = ok w) :
+      WordRun c m code (w, c₁)
   | held_other {n : Usize} {c₁ : Client B M O Q V W S}
       (locate : Client.locate asRef cl inst c m code = ok (.Held n, c₁)) (other : n.val ≠ 4) :
       WordRun c m code (none, c₁)

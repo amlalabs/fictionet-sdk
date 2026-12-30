@@ -76,7 +76,7 @@ theorem parameter_in_len {m : Received B} {sl : Slice U8} {idx : dhcp.Index} {sc
     rw [h.as_ref, Result.ok.injEq] at hs
     subst hs
     exact locate_len asRef h code hl
-  | at_ _ _ hs hl _ _ _ =>
+  | short _ _ hs hl _ | at_ _ _ hs hl _ _ =>
     rw [h.as_ref, Result.ok.injEq] at hs
     subst hs
     exact locate_len asRef h code hl
@@ -166,7 +166,7 @@ theorem vendor_recognized_frame (hlaw : ScratchLawful inst) {c c' : Client B M O
   cases (DhcpEffect.vendor_recognized_effect asRef cl inst c m _).mp hv with
   | absent hl _ _ _ => exact locate_frame asRef cl inst hlaw h hl
   | no_room hl _ _ _ => exact locate_frame asRef cl inst hlaw h hl
-  | at_ hl _ _ _ _ _ _ => exact locate_frame asRef cl inst hlaw h hl
+  | at_ hl _ _ _ _ _ => exact locate_frame asRef cl inst hlaw h hl
   | held hl _ _ _ _ _ => exact locate_frame asRef cl inst hlaw h hl
 
 /-- `Client.mask` changes only the scratch arena. -/

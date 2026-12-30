@@ -70,9 +70,7 @@ theorem build_in_ok {opened : U64} {inst : Memory M B O Q V W S}
   obtain ⟨_, -, run⟩ := bind_eq_ok.mp run
   obtain ⟨_, -, run⟩ := try_ok run
   obtain ⟨scratch, scratch_, run⟩ := bind_eq_ok.mp run
-  obtain ⟨_, room, run⟩ := try_ok run
-  obtain ⟨c', client, run⟩ := bind_eq_ok.mp run
-  obtain rfl := core.result.Result.Ok.inj (ok_inj run)
+  obtain ⟨_, room, client⟩ := try_ok run
   have room : scratch.val.length = 65507 := by
     unfold builder.Builder.layout at layout
     obtain ⟨_, -, layout⟩ := bind_eq_ok.mp layout
@@ -84,6 +82,12 @@ theorem build_in_ok {opened : U64} {inst : Memory M B O Q V W S}
   rw [write, bind_ok, uncurry_apply_pair] at client
   obtain ⟨⟨rows, rows_back⟩, -, client⟩ := bind_eq_ok.mp client
   rw [uncurry_apply_pair] at client
+  dsimp only at client
+  split at client
+  · simp at client
+  split at client
+  · simp at client
+  obtain ⟨_, -, client⟩ := try_ok client
   obtain ⟨⟨cfg, vals, rows'⟩, store, client⟩ := bind_eq_ok.mp client
   simp only [uncurry_apply_pair] at client
   obtain ⟨origin, copied, same⟩ := store_ok store
@@ -97,7 +101,7 @@ theorem build_in_ok {opened : U64} {inst : Memory M B O Q V W S}
   obtain ⟨q', new', holds⟩ := RingProofs.new_spec outputs slots_
   obtain rfl := ok_inj (new.symm.trans new')
   obtain ⟨_, -, client⟩ := bind_eq_ok.mp client
-  obtain rfl := ok_inj client
+  obtain rfl := core.result.Result.Ok.inj (ok_inj client)
   exact ⟨slots.val.length, vals, {
     settings := ⟨waits, copied, checked_ok checked⟩
     values := kept vals same
