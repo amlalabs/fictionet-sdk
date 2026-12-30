@@ -601,12 +601,7 @@ theorem wildcard_walk_spec (MI : responder.Memory M Z R B O S X) (hlaw : DnsResp
           · intro he; apply hq255; apply UScalar.eq_of_val_eq; rw [he]; exact ANY_val.symm
           · -- the name the CNAME row's RDATA holds is its target
             refine ⟨htv, ?_, fun st h => ?_⟩
-            · have hdlen : (Dns.flatRData y.rdata).length = ((recordRows MI s)[i.val]'hil).data_len.val := by
-                have := congrArg List.length hy.flat
-                have hd := hy.data
-                have := hI.good.sizes.octets
-                simp only [Dns.slice, List.length_take, List.length_drop] at *
-                omega
+            · have hdlen : (Dns.flatRData y.rdata).length = ((recordRows MI s)[i.val]'hil).data_len.val := (DnsResponderStore.rowOk_dataLength hy hI.good.sizes.octets).symm
               rw [← hdlen, htn]; rfl
             · have := hat1 st h; rw [htn] at this; exact this
         · have hn := hnext a l hal

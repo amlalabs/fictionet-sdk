@@ -20,6 +20,7 @@ datagram and `udp::udp_reply` addresses the reply; a TCP call
 * `AnswerServes`: what one answer must show: with any endpoints its reply
   is addressed between as the transport asks, the served query is
   `Dns.Run.ServedOk`.
+* `Serves`: `answer` returns, and what it answers serves the query.
 * `AnswerContracts`: the constructor, the store calls and one answer.
 * `udp_of_answer`, `tcp_of_answer`: the UDP and TCP contracts from the
   answer contract, through `DnsResponderUdp.udp_reply_rfc` and
@@ -66,6 +67,26 @@ def AnswerServes (p : Dns.Run.Responder) (on : Dns.Transport) (q : Dns.Bytes)
           reply := some (rs, rd, wireOf (out'.val.take len.val)),
           sessionUnavailable := false }
 
+/-- `answer` returns. It keeps the invariant `Good`, the data and the length of `out`, and serves its query as `AnswerServes` asks, on any TCP
+connection and with any interface addresses. -/
+def Serves (MI : responder.Memory M Z R B O S X) (Good : responder.Config → responder.Server M Z R B O S X → Prop)
+    (config : responder.Config) (s : responder.Server M Z R B O S X) (on : responder.Transport) (query out : Slice U8)
+    (ask : responder.Ask) : Prop :=
+  ∃ o s' out', responder.resolve.Server.answer MI s on query out ask = ok (o, s', out') ∧
+    Good config s' ∧ dataOf MI s' = dataOf MI s ∧ out'.length = out.length ∧
+    ∀ addresses conn, AnswerServes ((respOf config addresses).withData (dataOf MI s)) (tOf on conn) (wireOf query.val) o out'
+
+theorem Serves.of_run {MI : responder.Memory M Z R B O S X} {Good : responder.Config → responder.Server M Z R B O S X → Prop}
+    {config : responder.Config} {s s' : responder.Server M Z R B O S X} {on : responder.Transport} {query out out' : Slice U8}
+    {ask : responder.Ask} {o : responder.Outcome} (serves : Serves MI Good config s on query out ask)
+    (run : responder.resolve.Server.answer MI s on query out ask = ok (o, s', out')) :
+    Good config s' ∧ dataOf MI s' = dataOf MI s ∧ out'.length = out.length ∧
+      ∀ addresses conn, AnswerServes ((respOf config addresses).withData (dataOf MI s)) (tOf on conn) (wireOf query.val) o out' := by
+  obtain ⟨_, _, _, same, serves⟩ := serves
+  rw [run, ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at same
+  obtain ⟨rfl, rfl, rfl⟩ := same
+  exact serves
+
 /-- The contracts with the UDP and TCP calls replaced by one answer. -/
 structure AnswerContracts (MI : responder.Memory M Z R B O S X) where
   /-- The invariant, for the configuration the server was made with. -/
@@ -78,16 +99,10 @@ structure AnswerContracts (MI : responder.Memory M Z R B O S X) where
     CallFits addresses c →
     (∀ l r addrs q o k, c ≠ .udp l r addrs q o k) → (∀ k st o b a', c ≠ .tcp k st o b a') →
     Called MI s c a s' → Good config s'
-  /-- One answer keeps it, the data and the length of `out`, and serves its
-  query as `AnswerServes` asks, on any TCP connection and with any
-  interface addresses. -/
-  answer : DnsResponderArena.MemoryLawful MI → ∀ config s on query out ask o s' out',
+  /-- One answer returns, keeps it and serves its query. -/
+  answer : DnsResponderArena.MemoryLawful MI → ∀ config s on query out ask,
     Good config s → 65535 ≤ out.length → out.length + 65600 ≤ Usize.max →
-    query.length + 65600 ≤ Usize.max →
-    responder.resolve.Server.answer MI s on query out ask = ok (o, s', out') →
-    Good config s' ∧ dataOf MI s' = dataOf MI s ∧ out'.length = out.length ∧
-    ∀ addresses conn, AnswerServes ((respOf config addresses).withData (dataOf MI s))
-      (tOf on conn) (wireOf query.val) o out'
+    query.length + 65600 ≤ Usize.max → Serves MI Good config s on query out ask
 
 /-- With room for any reply, `answer_or_fail` is `answer` over TCP. -/
 theorem AnswerContracts.answer_or_fail {MI : responder.Memory M Z R B O S X} (A : AnswerContracts MI)
@@ -100,9 +115,9 @@ theorem AnswerContracts.answer_or_fail {MI : responder.Memory M Z R B O S X} (A 
     ∀ addresses conn, AnswerServes ((respOf config addresses).withData (dataOf MI s))
       (.tcp conn) (wireOf query.val) o out' := by
   cases (DnsEffect.Responder.Resolve.answer_or_fail_effect MI s query out ask _).mp run with
-  | answered answer _ => exact A.answer hlaw config s .Tcp query out ask o s' out' hg hout hout' hq answer
+  | answered answer _ => exact (A.answer hlaw config s .Tcp query out ask hg hout hout' hq).of_run answer
   | failed answer _ _ =>
-    exact ((A.answer hlaw config s .Tcp query out ask _ _ _ hg hout hout' hq answer).2.2.2
+    exact (((A.answer hlaw config s .Tcp query out ask hg hout hout' hq).of_run answer).2.2.2
       (Slice.new _) 0).elim
 
 /-- A range copy preserves all octets strictly before its destination and
@@ -159,7 +174,7 @@ theorem udp_of_answer {MI : responder.Memory M Z R B O S X}
   cases a with
   | udp o out' rep =>
     obtain ⟨hans, hrep⟩ := hc
-    obtain ⟨hg', hd, -, hserve⟩ := A.answer hlaw config s .Udp q out ask o s' out' hg hout hout' hq hans
+    obtain ⟨hg', hd, -, hserve⟩ := (A.answer hlaw config s .Udp q out ask hg hout hout' hq).of_run hans
     refine ⟨hg', hd, ?_⟩
     have hs := hserve addresses 0
     obtain ⟨res, hres, haddr, hnone⟩ := DnsResponderUdp.udp_reply_rfc l r addresses

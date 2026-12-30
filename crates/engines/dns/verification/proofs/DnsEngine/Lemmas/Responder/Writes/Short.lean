@@ -1,10 +1,10 @@
 import DnsEngine.Lemmas.Responder.Finish.Emit
-import DnsEngine.Lemmas.Responder.Writes.Longer
+import DnsEngine.Lemmas.Responder.Writes.Elsewhere
 
 /-! # A short reply in any buffer
 
-A reply without records that has 512 octets at most is never cut. It is written whole, or it does not fit the buffer and `finish` says how
-long it is (`finish_short`). -/
+A reply without records that has 512 octets at most is never cut. `finish` returns, and the reply is written whole, or it does not fit the
+buffer and `finish` says how long it is (`finish_short`). -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun DnsResponderFinish DnsEffect.Responder.Write
@@ -45,8 +45,8 @@ theorem finish_short (hlaw : DnsResponderArena.MemoryLawful MI) (asNeeded : s.tr
     (isFull : full = DnsResponderTrunc.reply (Dns.decodeHeader (Dns.beBytes 2 q.id.val ++
       Dns.beBytes 2 (flagsAT q.flags.val reply.rcode.val reply.aa false))) qs [] [] (optFor s.config.udp_payload q reply) [])
     (fits : Dns.Wire.MessageFits full) (rules : Dns.SenderRules full) (few : (Dns.Encode.message full).length ≤ 512)
-    (short : out.length + 65600 ≤ Usize.max) (run : responder.write.Server.finish MI s q reply on out = ok (outcome, s', out')) :
-    WholeOrNoRoom full out out' outcome := by
+    (short : out.length + 65600 ≤ Usize.max) :
+    ∃ outcome s' out', responder.write.Server.finish MI s q reply on out = ok (outcome, s', out') ∧ WholeOrNoRoom full out out' outcome := by
   have none_ : 0 = reply.glue.val ∧ 0 = reply.extra.val := by
     obtain ⟨_, _, at_⟩ := staged
     have := at_.additional_len
@@ -60,6 +60,10 @@ theorem finish_short (hlaw : DnsResponderArena.MemoryLawful MI) (asNeeded : s.tr
     fits rules (few.trans enough)
   have finishes {outcome s' out out'} := ready.finish (outcome := outcome) (s' := s') (out := out) (out' := out')
     ((room_effect ..).mpr (.asNeeded asNeeded limit))
+  obtain ⟨long, longer, most, short'⟩ := longer_buffer short
+  obtain ⟨length, _, _, sized, -, isLength, octets⟩ := whole (buffer := long) (by omega) short'
+  obtain ⟨outcome, s', out', run, -⟩ := finish_elsewhere (other := out) (fun _ is => by cases is) (finishes.mpr sized)
+  refine ⟨_, _, _, run, ?_⟩
   by_cases noRoom : ∃ length, outcome = .NoRoom length
   · obtain ⟨length, rfl⟩ := noRoom
     -- The reply fits the transport, so its whole length is what `finish` measured.
@@ -85,12 +89,11 @@ theorem finish_short (hlaw : DnsResponderArena.MemoryLawful MI) (asNeeded : s.tr
     obtain ⟨_, _, _, sized, -⟩ := whole inOut short
     have finished := finishes.mpr sized
     simp [run] at finished
-  · obtain ⟨long, longer, most, short'⟩ := longer_buffer short
-    obtain ⟨_, again, same⟩ := finish_repeats longer (fun length is => noRoom ⟨length, is⟩) run
-    obtain ⟨length, _, _, sized, -, isLength, octets⟩ := whole (buffer := long) (by omega) short'
+  · obtain ⟨_, _, _, again, same⟩ := finish_elsewhere (other := long) (fun length is => noRoom ⟨length, is⟩) run
+    obtain ⟨rfl, rfl, sent⟩ := same longer
     have finished := finishes.mpr sized
     rw [again, ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at finished
     obtain ⟨rfl, -, rfl⟩ := finished
-    exact .whole ⟨isLength, (same length rfl).symm.trans octets⟩
+    exact .whole ⟨isLength, (sent length rfl).symm.trans octets⟩
 
 end DnsResponderWrites

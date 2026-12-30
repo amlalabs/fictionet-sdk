@@ -18,13 +18,13 @@ lookup built.
 
 * `lookup_route`: `answer` reaches `standard` with the reply echoing the
   question, its name staged at the stage's front.
-* `standard_cases`: what `standard` does after `follow`.
+* `after_follow`: what `standard` does after `follow`.
 * `echo_finish_at`: `finish` on a reply that echoes the question and holds
   nothing else, for any state whose stage holds the question's name at its
   front.
-* `DoneServes`, `MissingNamed`: the cases of a finished reply and of a name
-  handed back as missing.
-* `lookupServes_of_done`: the lookup serves the query, given those two. -/
+* `FollowReturns`, `DoneServes`, `MissingNamed`: the lookup returns, and the
+  cases of a finished reply and of a name handed back as missing.
+* `lookupServes_of_done`: the lookup serves the query, given those three. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun DnsResponderLift DnsResponderError DnsResponderFinish DnsResponderEchoed
@@ -157,62 +157,46 @@ def failedOf (rp : responder.write.Reply) : responder.write.Reply :=
     blocked := false
     staged := rp.qname_len }
 
-/-- What `standard` does with a QCLASS 1 to 253: the lookup `follow`, then
-SERVFAIL when it ran out of room (in the sections, or in the stage for the
-OPT record), the name handed back when it is missing, and `finish` on the
-reply built otherwise, which leaves the OPT record its 7 octets. -/
-theorem standard_cases (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X)
-    (Q : responder.read.Query) (rp : responder.write.Reply) (on : responder.Transport) (out : Slice U8)
-    (ask : responder.Ask) (hcls : ¬ (rp.qclass.val = 0 ∨ 254 ≤ rp.qclass.val))
-    {o s' out'} (h : responder.resolve.Server.standard MI s Q rp on out ask = ok (o, s', out')) :
-    ∃ r s1 rp1, responder.resolve.Server.follow MI s rp ask = ok (r, s1, rp1) ∧
-      ((∀ a l, r ≠ .Ok (.Missing a l)) ∧
-          responder.write.Server.finish MI s1 Q (failedOf rp1) on out = ok (o, s', out') ∨
-       (∃ a l, r = .Ok (.Missing a l) ∧ ∃ st nm,
-          MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s1.arenas.stage = ok st ∧
-          names.Name.copied st a l = ok nm ∧ s' = s1 ∧ out' = out ∧ o = .Missing nm) ∨
-       ((r = .Ok .Done ∨ ∃ a l, r = .Ok (.Next a l)) ∧
-          (∀ st, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s1.arenas.stage = ok st →
-            rp1.opt = true → rp1.staged.val + 7 ≤ st.length) ∧
-          responder.write.Server.finish MI s1 Q rp1 on out = ok (o, s', out'))) := by
-  have hgood : DnsEffect.Responder.Resolve.badClassB rp = false := by
-    cases hb : DnsEffect.Responder.Resolve.badClassB rp
-    · rfl
-    · exfalso
-      simp only [DnsEffect.Responder.Resolve.badClassB, Bool.or_eq_true, decide_eq_true_eq] at hb
-      rcases hb with h0 | h0
-      · exact hcls (Or.inl (by rw [h0]; rfl))
-      · exact hcls (Or.inr (by scalar_tac))
-  cases (DnsEffect.Responder.Resolve.standard_effect MI s Q rp on out ask _).mp h with
-  | refused bad fin =>
-    rw [hgood] at bad; cases bad
-  | @ended step s1 reply1 st _ good follow ends view room fin =>
-    refine ⟨.Ok step, s1, reply1, ?_⟩
-    refine ⟨follow, Or.inr (Or.inr ⟨?_, ?_, fin⟩)⟩
-    · cases step with
-      | Missing a l => exact ends.elim
-      | Done => exact Or.inl rfl
-      | Next a l => exact Or.inr ⟨a, l, rfl⟩
-    · intro st' hst' hopt
-      rw [view, ok.injEq] at hst'; subst hst'
-      have hv := DnsEncWalk.usize_sat_val (Slice.len st) reply1.staged
-      simp only [DnsEffect.Responder.Resolve.noRoomB, hopt, Bool.true_and, decide_eq_false_iff_not,
-        not_lt] at room
+/-- What `standard` does with a QCLASS 1 to 253 after the lookup `follow`: it hands the name back when it is missing, sends SERVFAIL when the
+lookup ran out of room (in the sections, or in the stage for the OPT record), and otherwise finishes the reply built, which leaves the OPT
+record its 7 octets. -/
+inductive AfterFollow (MI : responder.Memory M Z R B O S X) (s s1 : responder.Server M Z R B O S X) (Q : responder.read.Query)
+    (rp rp1 : responder.write.Reply) (on : responder.Transport) (out st : Slice U8) (ask : responder.Ask) :
+    core.result.Result responder.resolve.Step responder.resolve.Full → Prop
+  | missing {a l : Usize} (hands : ∀ nm, names.Name.copied st a l = ok nm →
+      responder.resolve.Server.standard MI s Q rp on out ask = ok (.Missing nm, s1, out)) :
+      AfterFollow MI s s1 Q rp rp1 on out st ask (.Ok (.Missing a l))
+  | failed {r} (sends : ∀ res, responder.write.Server.finish MI s1 Q (failedOf rp1) on out = ok res →
+      responder.resolve.Server.standard MI s Q rp on out ask = ok res) : AfterFollow MI s s1 Q rp rp1 on out st ask r
+  | built {step : responder.resolve.Step} (ends : DnsEffect.Responder.Resolve.Ends step)
+      (room : rp1.opt = true → rp1.staged.val + 7 ≤ st.length)
+      (sends : ∀ res, responder.write.Server.finish MI s1 Q rp1 on out = ok res →
+        responder.resolve.Server.standard MI s Q rp on out ask = ok res) : AfterFollow MI s s1 Q rp rp1 on out st ask (.Ok step)
+
+theorem after_follow {MI : responder.Memory M Z R B O S X} {s s1 : responder.Server M Z R B O S X} (Q : responder.read.Query)
+    {rp rp1 : responder.write.Reply} (on : responder.Transport) (out : Slice U8) {st : Slice U8} {ask : responder.Ask} {r}
+    (hcls : ¬ (rp.qclass.val = 0 ∨ 254 ≤ rp.qclass.val)) (follow : responder.resolve.Server.follow MI s rp ask = ok (r, s1, rp1))
+    (view : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s1.arenas.stage = ok st) :
+    AfterFollow MI s s1 Q rp rp1 on out st ask r := by
+  have good : DnsEffect.Responder.Resolve.badClassB rp = false := by
+    simp only [DnsEffect.Responder.Resolve.badClassB, Bool.or_eq_false_iff, decide_eq_false_iff_not]
+    exact ⟨fun h => hcls (.inl (by rw [h]; rfl)), fun h => hcls (.inr (by scalar_tac))⟩
+  have run {res} := (DnsEffect.Responder.Resolve.standard_effect MI s Q rp on out ask res).mpr
+  have ended {step : responder.resolve.Step} (ends : DnsEffect.Responder.Resolve.Ends step)
+      (follow : responder.resolve.Server.follow MI s rp ask = ok (.Ok step, s1, rp1)) : AfterFollow MI s s1 Q rp rp1 on out st ask (.Ok step) := by
+    cases room : DnsEffect.Responder.Resolve.noRoomB rp1 st with
+    | true => exact .failed fun _ finish => run (.noRoom good follow ends view room finish)
+    | false =>
+      refine .built ends (fun opt => ?_) fun _ finish => run (.ended good follow ends view room finish)
+      simp only [DnsEffect.Responder.Resolve.noRoomB, opt, Bool.true_and, decide_eq_false_iff_not, not_lt] at room
       have := (UScalar.le_equiv _ _).mp room
-      rw [hv, DnsEffect.Responder.Resolve.OPT_ROOM_val] at this
-      simp only [Slice.len_val] at this
+      rw [DnsEncWalk.usize_sat_val, DnsEffect.Responder.Resolve.OPT_ROOM_val, Slice.len_val] at this
       omega
-  | @noRoom step s1 reply1 st _ good follow ends view noRoom fin =>
-    refine ⟨.Ok step, s1, reply1, ?_⟩
-    refine ⟨follow, Or.inl ⟨fun a l hh => ?_, fin⟩⟩
-    cases hh
-    exact ends.elim
-  | @missing a l s1 reply1 st nm good follow view copied =>
-    exact ⟨.Ok (.Missing a l), _, reply1, follow,
-      Or.inr (Or.inl ⟨a, l, rfl, st, nm, view, copied, rfl, rfl, rfl⟩)⟩
-  | @full s1 reply1 _ good follow fin =>
-    refine ⟨.Err (), s1, reply1, ?_⟩
-    exact ⟨follow, Or.inl ⟨(fun _ _ hh => by cases hh), fin⟩⟩
+  match r, follow with
+  | .Err (), follow => exact .failed fun _ finish => run (.full good follow finish)
+  | .Ok (.Missing a l), follow => exact .missing fun _ copied => run (.missing good follow view copied)
+  | .Ok .Done, follow => exact ended trivial follow
+  | .Ok (.Next a l), follow => exact ended trivial follow
 
 /-- `finish` on the reply that echoes the question and holds nothing else,
 for a state whose stage holds the question's name in full at its front: the
@@ -381,7 +365,7 @@ theorem storeGood_rowsShort (MI : responder.Memory M Z R B O S X) (hlaw : DnsRes
 reply. -/
 def DoneServes (MI : responder.Memory M Z R B O S X)
     (Good : responder.Config → responder.Server M Z R B O S X → Prop) : Prop :=
-  ∀ config s on query out ask o s' out' (m : Dns.Message) (q : Dns.Question) (Q : responder.read.Query)
+  ∀ config s on query out ask (m : Dns.Message) (q : Dns.Question) (Q : responder.read.Query)
     (asked : responder.read.Asked) (t : S) (len1 : Usize) (s1 : Slice U8)
     (self1 : responder.Server M Z R B O S X) (rp1 : responder.write.Reply),
     Good config s → 65535 ≤ out.length → out.length + 65600 ≤ Usize.max →
@@ -405,19 +389,32 @@ def DoneServes (MI : responder.Memory M Z R B O S X)
       ok (.Ok .Done, self1, rp1) →
     (∀ st, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref self1.arenas.stage = ok st →
       rp1.opt = true → rp1.staged.val + 7 ≤ st.length) →
-    responder.write.Server.finish MI self1 Q rp1 on out = ok (o, s', out') →
-    DnsResponderBare.Frame MI s s' ∧ out'.length = out.length ∧
+    ∃ o s' out', responder.write.Server.finish MI self1 Q rp1 on out = ok (o, s', out') ∧
+      DnsResponderBare.Frame MI s s' ∧ out'.length = out.length ∧
       ∀ addresses conn, AnswerServes ((respOf config addresses).withData (dataOf MI s))
         (tOf on conn) (wireOf query.val) o out'
 
+/-- `follow` returns, from a stage with a valid question's name at its front. -/
+def FollowReturns (MI : responder.Memory M Z R B O S X)
+    (Good : responder.Config → responder.Server M Z R B O S X → Prop) : Prop :=
+  ∀ config s ask (t : S) (len1 : Usize) (s1 : Slice U8) (n : Dns.Name) (opt : Bool)
+    (asked : responder.read.Asked) (any : responder.write.AnyAnswer),
+    Good config s → n.Valid → MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref t = ok s1 →
+    len1.val = n.flat.length →
+    (∀ st0, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st0 →
+      s1.length = st0.length) →
+    Dns.Wire.At (wireOf (s1.val.take len1.val)) 0 n.flat →
+    ∃ r self1 rp1, responder.resolve.Server.follow MI (staged0 s t)
+      (echoReply opt responder.write.NOERROR len1 asked any) ask = ok (r, self1, rp1)
+
 /-- A name that `follow` hands back as missing, from a stage with a valid
-question's name at its front, is a valid name. -/
+question's name at its front, can be copied out of the stage and is a valid
+name. -/
 def MissingNamed (MI : responder.Memory M Z R B O S X)
     (Good : responder.Config → responder.Server M Z R B O S X → Prop) : Prop :=
   ∀ config s ask (t : S) (len1 : Usize) (s1 : Slice U8) (n : Dns.Name) (opt : Bool)
     (asked : responder.read.Asked) (any : responder.write.AnyAnswer)
-    (self1 : responder.Server M Z R B O S X) (rp1 : responder.write.Reply) (a l : Usize) (st : Slice U8)
-    (nm : names.Name),
+    (self1 : responder.Server M Z R B O S X) (rp1 : responder.write.Reply) (a l : Usize) (st : Slice U8),
     Good config s → n.Valid → MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref t = ok s1 →
     len1.val = n.flat.length →
     (∀ st0, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st0 →
@@ -426,7 +423,7 @@ def MissingNamed (MI : responder.Memory M Z R B O S X)
     responder.resolve.Server.follow MI (staged0 s t)
       (echoReply opt responder.write.NOERROR len1 asked any) ask = ok (.Ok (.Missing a l), self1, rp1) →
     MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref self1.arenas.stage = ok st →
-    names.Name.copied st a l = ok nm → NameOk nm
+    ∃ nm, names.Name.copied st a l = ok nm ∧ NameOk nm
 
 /-- `LookupServes` from the case where `follow` built a reply (`DoneServes`)
 and the one where a name is missing (`MissingNamed`). When the lookup ran out
@@ -437,8 +434,8 @@ theorem lookupServes_of_done (MI : responder.Memory M Z R B O S X)
     (hready : ∀ config s, Good config s → DnsResponderAnswerAll.Ready MI s)
     (hframe : ∀ config s s1, Good config s → DnsResponderBare.Frame MI s s1 → Good config s1)
     (hshort : ∀ config s, Good config s → RowsShort MI s)
-    (hN : MissingNamed MI Good) (hD : DoneServes MI Good) : DnsResponderAnswerAll.LookupServes MI Good := by
-  intro config s on query out ask o s' out' m q hg hout hout' hq hd hqr hop hq1 hver0 hxfr hcls hrun
+    (hF : FollowReturns MI Good) (hN : MissingNamed MI Good) (hD : DoneServes MI Good) : DnsResponderAnswerAll.LookupServes MI Good := by
+  intro config s on query out ask m q hg hout hout' hq hd hqr hop hq1 hver0 hxfr hcls
   have hrd := hready config s hg
   obtain ⟨st0, hst0, hstl, hmax0⟩ := hrd.stage
   obtain ⟨rows, hrows⟩ := hrd.sections
@@ -453,12 +450,14 @@ theorem lookupServes_of_done (MI : responder.Memory M Z R B O S X)
   obtain ⟨back, len1, s1, _hst⟩ := _hlr.staged
   obtain ⟨hm, hb, hlen1, _hst2⟩ := _hst
   obtain ⟨hl1, hat1, hroute⟩ := _hst2
-  rw [hroute] at hrun
+  unfold Serves
+  rw [hroute]
   have hcls' : ¬ ((echoReply Q.opt.isSome responder.write.NOERROR len1 asked (anyOf on)).qclass.val = 0 ∨
       254 ≤ (echoReply Q.opt.isSome responder.write.NOERROR len1 asked (anyOf on)).qclass.val) := by
     simp only [echoReply, DnsBuild.reply]; rw [hclass]; exact hcls
-  obtain ⟨r, self1, rp1, _hr6⟩ := standard_cases MI _ Q _ on out ask hcls' hrun
-  obtain ⟨hfol, hcase⟩ := _hr6
+  have hl1' : ∀ x, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok x → s1.length = x.length :=
+    fun x hx => by rw [hst0, ok.injEq] at hx; exact hx ▸ hl1
+  obtain ⟨r, self1, rp1, hfol⟩ := hF config s ask (back s1) len1 s1 q.qname Q.opt.isSome asked (anyOf on) hg hv hb hlen1 hl1' hat1
   have hfr0 := frame_staged MI s st0 s1 (back s1) hst0 hb hl1
   have hL0 : StageLen MI (staged0 s (back s1)) st0.length := by
     intro x hx; rw [hb, ok.injEq] at hx; subst hx; exact hl1
@@ -467,17 +466,17 @@ theorem lookupServes_of_done (MI : responder.Memory M Z R B O S X)
     (echoReply Q.opt.isSome responder.write.NOERROR len1 asked (anyOf on)) ask
     (by simp [echoReply, DnsBuild.reply]) hL0
     (rowsShort_staged MI s _ (hshort config s hg)) (by simp only [echoReply, DnsBuild.reply]; omega) hfol
+  obtain ⟨cur, hcur, hcl, hctk⟩ := hmv.keeps.stage hb
   have hfr1 := DnsResponderBare.Frame.trans hfr0 hmv.keeps.frame
   have hgood : ∀ s2, DnsResponderBare.Frame MI s s2 → Good config s2 := fun s2 h => hframe config s s2 hg h
-  rcases hcase with ⟨-, hfin⟩ | ⟨a, l, rfl, hmiss⟩ | ⟨hdn, hroom, hfin⟩
-  · -- SERVFAIL
+  cases after_follow Q on out hcls' hfol hcur with
+  | failed sends =>
+    -- SERVFAIL
     have hrp : failedOf rp1 = echoReply Q.opt.isSome responder.write.SERVFAIL len1 asked (anyOf on) := by
       have _hs5 := hmv; have hq' := _hs5.qname_len; have he' := _hs5.echo; have ht' := _hs5.qtype
       have hc' := _hs5.qclass; have ho' := _hs5.opt; have ha' := _hs5.any
       cases rp1; simp only [echoReply, DnsBuild.reply] at hq' he' ht' hc' ho' ha'
       simp [failedOf, echoReply, DnsBuild.reply, hq', he', ht', hc', ho', ha']
-    rw [hrp] at hfin
-    obtain ⟨cur, hcur, hcl, hctk⟩ := hmv.keeps.stage hb
     obtain ⟨rows1, hrows1', hrl⟩ : ∃ rows1, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref
         self1.arenas.sections = ok rows1 ∧ rows1.length = rows.length := by
       obtain ⟨t, t2, hkeep4⟩ := hmv.keeps; have he := hkeep4.eq; have hsec := hkeep4.kept.sections
@@ -496,10 +495,8 @@ theorem lookupServes_of_done (MI : responder.Memory M Z R B O S X)
         omega)) hout hout'
     have hfin' := _hef.finish_ok; have hfr2 := _hef.frame; have hol := _hef.out_len; have hw := _hef.wrote
     have hfits := _hef.fits; have hsend := _hef.sender_rules; have hrcv := _hef.rcode_val; have hlenE := _hef.len_le
-    rw [hfin', ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at hfin
-    obtain ⟨rfl, rfl, rfl⟩ := hfin
     have hfr3 := DnsResponderBare.Frame.trans hfr1 hfr2
-    refine ⟨hgood _ hfr3, hfr3.data, hol, fun addresses conn => ?_⟩
+    refine ⟨_, _, _, sends _ (hrp ▸ hfin'), hgood _ hfr3, hfr3.data, hol, fun addresses conn => ?_⟩
     have hsf : responder.write.SERVFAIL.val = Dns.Rcode.servFail := by
       rw [DnsEffect.Responder.Write.SERVFAIL_val]; rfl
     rw [hcfg] at hw hfits hsend hrcv hlenE
@@ -523,16 +520,17 @@ theorem lookupServes_of_done (MI : responder.Memory M Z R B O S X)
     · intro _ _ _ _ hSF
       exact absurd ⟨by rw [hrcv, hsf], haa, by simp [echoMsg, DnsResponderTrunc.reply],
         by simp [echoMsg, DnsResponderTrunc.reply]⟩ hSF
-  · -- Missing
-    obtain ⟨st, nm, hst, hcp, rfl, rfl, rfl⟩ := hmiss
-    exact ⟨hgood _ hfr1, hfr1.data, rfl, fun _ _ =>
-      hN config s ask (back s1) len1 s1 q.qname _ asked _ s' rp1 a l st nm hg hv hb hlen1
-        (fun x hx => by rw [hst0, ok.injEq] at hx; subst hx; exact hl1) hat1 hfol hst hcp⟩
-  · rcases hdn with rfl | ⟨a, l, rfl⟩
-    · obtain ⟨hfr', hol, hserve⟩ := hD config s on query out ask o s' out' m q Q asked (back s1) len1 s1
-        self1 rp1 hg hout hout' hq hd hqr hop hq1 hver0 hxfr hcls hread hid hfl hkind hclass hn hs hb hlen1
-        (fun x hx => by rw [hst0, ok.injEq] at hx; subst hx; exact hl1) hat1 hfol hroom hfin
-      exact ⟨hgood _ hfr', hfr'.data, hol, hserve⟩
-    · exact absurd rfl (hnext a l)
+  | missing hands =>
+    obtain ⟨nm, hcp, hnm⟩ := hN config s ask (back s1) len1 s1 q.qname _ asked _ self1 rp1 _ _ cur hg hv hb hlen1 hl1' hat1 hfol hcur
+    exact ⟨_, _, _, hands nm hcp, hgood _ hfr1, hfr1.data, rfl, fun _ _ => hnm⟩
+  | @built step ends hroom sends =>
+    cases step with
+    | Missing => exact ends.elim
+    | Next a l => exact absurd rfl (hnext a l)
+    | Done =>
+      obtain ⟨o, s', out', hfin, hfr', hol, hserve⟩ := hD config s on query out ask m q Q asked (back s1) len1 s1
+        self1 rp1 hg hout hout' hq hd hqr hop hq1 hver0 hxfr hcls hread hid hfl hkind hclass hn hs hb hlen1 hl1' hat1 hfol
+        (fun x hx => by rw [hcur, ok.injEq] at hx; exact hx ▸ hroom)
+      exact ⟨_, _, _, sends _ hfin, hgood _ hfr', hfr'.data, hol, hserve⟩
 
 end DnsResponderLookup

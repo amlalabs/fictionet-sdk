@@ -1,5 +1,6 @@
 import DnsEngine.Top.Loaded.Alias
 import DnsEngine.Lemmas.Responder.Store.Good
+import DnsEngine.Lemmas.Responder.Undecoded
 import DnsEngine.Lemmas.Responder.Writes.Answer
 
 /-! # What the tables of a loaded server hold
@@ -44,6 +45,7 @@ variable {MI} {most : Nat} {zone : responder.store.Zone} {handle : Usize} {given
 /-- A call that changes the frame alone keeps the tables. -/
 theorem Holds.frame (held : Holds MI most zone handle given s) (frame : Frame MI s s') : Holds MI most zone handle given s' := by
   obtain ⟨config, good⟩ := held.good
+  have good' := frame.good good
   obtain ⟨sec, _, ready⟩ := good.sizes.arenas
   obtain ⟨stage, sections, scratch, by_⟩ := frame
   obtain ⟨sec', view', same⟩ := by_.sections sec ready.sections_ref
@@ -51,7 +53,7 @@ theorem Holds.frame (held : Holds MI most zone handle given s) (frame : Frame MI
   rw [listOf_ok _ _ _ ready.sections_ref] at room
   obtain rfl := by_.eq
   exact { held with
-    good := ⟨config, good.frame MI stage sections scratch by_.stage by_.sections⟩
+    good := ⟨config, good'⟩
     room := by rw [listOf_ok _ _ _ view']; exact same.trans room }
 
 /-- A new server and its first zone. -/

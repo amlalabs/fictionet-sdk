@@ -3,14 +3,15 @@ import DnsEngine.Top.Loaded.Example
 
 /-! # What `KeepsEveryQuery` refuses
 
-The address of `a.` is loaded, one whole query for it is in the stream, and `out` and `buffer` have 512 octets each. Each server below does with it what `served` says and writes
-nothing but what `written` has.
+The address of `a.` is loaded, one whole query for it is in the stream, and `out` and `buffer` have 512 octets each. Each server below does
+with it what `served` says and writes nothing but what `written` has.
 
 * It takes the query and says nothing: the query is lost (`lost_refuted`).
 * It takes the query and answers one with another ID (`other_id_refuted`).
 * It takes a part of the query (`part_taken_refuted`).
 * It leaves the query and says that it waits for more octets (`waits_refuted`), or for more room where there is enough of it, in `out` or
   in `buffer` (`out_full_refuted`, `buffer_full_refuted`): the program would call it for ever.
+* It never returns, or stops with a panic (`endless_refuted`, `panic_refuted`).
 * It leaves the query and says that `a.` is missing (`missing_refuted`), or a name that was not asked for (`not_asked_refuted`). -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
@@ -26,6 +27,7 @@ def server (consumed : Usize) (stop : responder.stream.Stop) (written : Dns.Byte
   New _ _ := True
   addZone _ _ := ok (.Ok 0#usize, ())
   addRecord _ _ _ := ok (.Ok (), ())
+  block _ _ := ok (.Ok (), ())
   answer _ _ _ out _ := ok (.Dropped, (), out)
   serve _ _ _ buffer _ := ok ({ consumed, written := (octets written).len, stop }, (), octets written, buffer)
 
@@ -42,7 +44,9 @@ theorem said_of {consumed : Usize} {stop : responder.stream.Stop} {written : Dns
   obtain ⟨room, isRoom, long⟩ := a_buffer
   have loaded : Loaded (server consumed stop written) 1 zone 0#usize [host 60#u32 1#u8] () :=
     .record (.zone (new := ()) trivial origin_ok rfl) origin_ok rfl
-  have said := keeps loaded (rustSlice_octets (Dns.tcpFrame query)) isRoom isRoom (ask := ask) rfl
+  obtain ⟨_, _, _, _, call, said⟩ := keeps loaded (rustSlice_octets (Dns.tcpFrame query)) isRoom isRoom (ask := ask)
+  simp only [server, ok.injEq, Prod.mk.injEq] at call
+  obtain ⟨rfl, _, rfl, _⟩ := call
   have wrote : wireOf ((octets written).val.take (octets written).len.val) = written.take 512 := by
     rw [Slice.len_val, List.take_of_length_le le_rfl, wireOf_octets]
   rw [long, wrote] at said
@@ -98,6 +102,24 @@ theorem missing_refuted : ¬ KeepsEveryQuery (server 0#usize (.Missing origin) [
   intro keeps
   obtain ⟨_, _, _, _, _, lacks⟩ := said_of (ask := .Missing) keeps
   exact lacks.notLoaded _ (List.mem_singleton_self _) (List.suffix_refl _)
+
+/-- A server whose `serve` ends as `ends`. -/
+def ending (ends : Result (responder.stream.Served × Unit × Slice U8 × Slice U8)) : Calls Unit :=
+  { server 21#usize .Incomplete [] with serve := fun _ _ _ _ _ => ends }
+
+theorem ending_refuted {ends : Result (responder.stream.Served × Unit × Slice U8 × Slice U8)} (never : ∀ r, ends ≠ ok r) :
+    ¬ KeepsEveryQuery (ending ends) := by
+  intro keeps
+  obtain ⟨_, isRoom, _⟩ := a_buffer
+  have loaded : Loaded (ending ends) 1 zone 0#usize [] () := .zone (new := ()) trivial origin_ok rfl
+  obtain ⟨_, _, _, _, call, _⟩ := keeps loaded (rustSlice_octets (Dns.tcpFrame query)) isRoom isRoom (ask := .Never)
+  exact never _ call
+
+theorem endless_refuted : ¬ KeepsEveryQuery (ending div) :=
+  ending_refuted (by simp)
+
+theorem panic_refuted : ¬ KeepsEveryQuery (ending (fail .panic)) :=
+  ending_refuted (by simp)
 
 /-- `b.a.` -/
 def below : names.Name where

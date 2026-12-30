@@ -202,7 +202,7 @@ theorem walk_answers (hlaw : DnsResponderArena.MemoryLawful MI) {most zone handl
     intro s rp added i answer left filling some
     obtain ⟨_, good⟩ := id filling.held.good
     obtain ⟨next, step⟩ := DnsNameWire.usize_at (i.val + 1) (by scalar_tac)
-    obtain ⟨row, taken, read⟩ := cell_returns hlaw good z qtype valid filling.named (i := i) (by omega)
+    obtain ⟨row, taken, read⟩ := cell_returns hlaw good z qtype at_ (i := i) (by omega)
     obtain ⟨_, y, cell⟩ := node_cell MI hlaw good valid filling.named read
     cases taken with
     | false =>
@@ -214,7 +214,7 @@ theorem walk_answers (hlaw : DnsResponderArena.MemoryLawful MI) {most zone handl
     | true =>
       have selected := (selects_address isA).mp (cell.taken_iff.mp rfl).2.1
       have octets := address_octets filling.held inet cell first selected
-      obtain ⟨_, s1, _, add⟩ := add_returns hlaw good filling.built .Answer cell.lt
+      obtain ⟨_, s1, _, add⟩ := add_returns hlaw good filling.built .Answer .Own (fun _ _ h => nomatch h) cell.lt
       obtain ⟨⟨_, rfl⟩, staged⟩ := add_fits hlaw good filling.built cell.read cell.row_ok (filling.room_for inet cell first isA selected) add
       obtain ⟨length, isLength⟩ := stageLen_of MI hlaw s
       obtain ⟨moves, -⟩ := add_moves MI hlaw s rp .Answer i .Own rp.staged.val le_rfl length isLength add

@@ -216,12 +216,7 @@ theorem cname_next (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
   obtain ⟨hil', y', hrec, hrow⟩ := DnsResponderStore.row_view MI hlaw (hg.toW MI none) c hc
   rw [hrow.rr, Option.some.injEq] at hy; subst hy
   obtain ⟨t, ht, htv, -⟩ := cname_target hrow hg.sizes.octets hk
-  have hdlen : (Dns.flatRData y'.rdata).length = ((recordRows MI s)[c.val]'hil).data_len.val := by
-    have := congrArg List.length hrow.flat
-    have hd := hrow.data
-    have := hg.sizes.octets
-    simp only [Dns.slice, List.length_take, List.length_drop] at *
-    omega
+  have hdlen : (Dns.flatRData y'.rdata).length = ((recordRows MI s)[c.val]'hil).data_len.val := (DnsResponderStore.rowOk_dataLength hrow hg.sizes.octets).symm
   refine ⟨t, htv, ?_, fun st h => ?_⟩
   · rw [← hdlen, ht]; rfl
   · have := hat st h; rw [ht] at this; exact this

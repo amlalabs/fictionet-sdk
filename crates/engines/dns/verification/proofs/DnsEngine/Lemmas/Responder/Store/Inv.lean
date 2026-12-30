@@ -482,6 +482,14 @@ theorem nameAt_frame {o o' : Dns.Bytes} {lim lim' a l : Nat} {n : Dns.Name}
   obtain ⟨hv, hl, hal, hs⟩ := h
   exact ⟨hv, hl, by omega, by rw [← slice_frame hf hal]; exact hs⟩
 
+/-- The data of a row is as long as the row says. -/
+theorem rowOk_dataLength {o : Dns.Bytes} {lim : Nat} {zs : List responder.ZoneRow} {r : responder.RecordRow} {x : Dns.RR}
+    (h : RowOk o lim zs r x) (hle : lim ≤ o.length) : r.data_len.val = (Dns.flatRData x.rdata).length := by
+  have := congrArg List.length h.flat
+  have hd := h.data
+  simp only [Dns.slice, List.length_take, List.length_drop] at this
+  omega
+
 theorem rowOk_frame {o o' : Dns.Bytes} {lim lim' : Nat} {zs : List responder.ZoneRow}
     {r : responder.RecordRow} {x : Dns.RR} (h : RowOk o lim zs r x) (hf : Frame o o' lim)
     (hle : lim ≤ lim') : RowOk o' lim' zs r x := by
@@ -496,10 +504,7 @@ theorem rowOk_frame {o o' : Dns.Bytes} {lim lim' : Nat} {zs : List responder.Zon
   have hrr := h.rr
   unfold rrOf at hrr
   rw [nameAt_of h.owner] at hrr
-  have hlen : r.data_len.val = (Dns.flatRData x.rdata).length := by
-    have := congrArg List.length h.flat
-    simp only [Dns.slice, List.length_take, List.length_drop] at this
-    omega
+  have hlen : r.data_len.val = (Dns.flatRData x.rdata).length := rowOk_dataLength h hlo
   cases hdec : Dns.decodeRData o false [] (Dns.rdataFormat r.kind.val r.class.val) r.data.val
       (r.data.val + r.data_len.val) with
   | error _ => rw [hdec] at hrr; simp at hrr
@@ -701,10 +706,7 @@ theorem rowOk_rrFits {o : Dns.Bytes} {lim : Nat} {zs : List responder.ZoneRow}
   subst hrr
   have hd := h.data
   have hfits := DnsEncFlat.decodeRData_fits o false _ hdd (by omega) (by omega)
-  have hlen : (Dns.flatRData dd).length = r.data_len.val := by
-    have := congrArg List.length h.flat
-    simp only [Dns.slice, List.length_take, List.length_drop] at this
-    omega
+  have hlen : (Dns.flatRData dd).length = r.data_len.val := (rowOk_dataLength h hlim).symm
   refine ⟨rrFits_iff.mpr
     { name_valid := h.owner.1, not_opt := ?_, fits := hfits, rdlen := by rw [hlen]; exact h.rdlen }, ?_⟩
   · show (fin16 r.kind).val ≠ 41; rw [fin16_val]; exact h.kind.ne_opt

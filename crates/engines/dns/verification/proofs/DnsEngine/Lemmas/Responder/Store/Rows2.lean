@@ -175,7 +175,7 @@ theorem record_ok_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : resp
       (drop_of_nameAt oc hov hon)
     rw [hbb, ok.injEq] at below
     subst below
-    obtain ⟨bl, hbl, hblv⟩ := is_blocked_spec MI hlaw hg owner n hv hx
+    obtain ⟨bl, hbl, hblv⟩ := is_blocked_spec MI hlaw hg owner 0#usize n _ hv hy0
     rw [hbl, ok.injEq] at notBlocked
     subst notBlocked
     have hrules := rules_ok_spec MI hlaw hg zone owner kind n hv hx rules

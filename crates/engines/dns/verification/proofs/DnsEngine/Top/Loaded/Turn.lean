@@ -1,14 +1,14 @@
 import DnsEngine.Lemmas.Responder.Writes.Failure
-import DnsEngine.Top.Loaded.Missing
+import DnsEngine.Top.Loaded.Stream
 import DnsEngine.Top.Responder.LookupMeets
 
 /-! # What `serve` does with one message
 
 `serve` gives each message to `answer_or_fail`, with a buffer of any length. `turn` says what comes of it. If the buffer had room, the answer is
-the one for a buffer that takes every message (`answer_repeats`), which meets the RFCs. If it had none, a server failure takes its place. -/
+the one for a buffer that takes every message (`answer_elsewhere`), which meets the RFCs. If it had none, a server failure takes its place. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
-open DnsResponderRun DnsResponderLift DnsEffect.Responder.Resolve
+open DnsResponderRun DnsResponderLift DnsResponderStore DnsEffect.Responder.Resolve
 
 set_option autoImplicit false
 
@@ -17,16 +17,14 @@ namespace DnsLoaded
 variable {M Z R B O S X : Type} {MI : responder.Memory M Z R B O S X} {s s' : responder.Server M Z R B O S X}
   {on : responder.Transport} {query out out' : Slice U8} {ask : responder.Ask} {outcome : responder.Outcome}
 
-/-- What comes of `message`, with a buffer of `room` octets that is `out` afterwards. -/
-inductive Turn (zone : responder.store.Zone) (loads : List records.Record) (message : Dns.Bytes) (room : Nat) (ask : responder.Ask)
-    (out : Slice U8) : responder.Outcome → Prop
-  | dropped (noQuery : ¬ IsQuery message) : Turn zone loads message room ask out .Dropped
+/-- What comes of `message`, with a buffer of `room` octets that is `out` afterwards. `lacks` holds for a name that is reported missing. -/
+inductive Turn (lacks : names.Name → Prop) (message : Dns.Bytes) (room : Nat) (out : Slice U8) : responder.Outcome → Prop
+  | dropped (noQuery : ¬ IsQuery message) : Turn lacks message room out .Dropped
   | reply {length : Usize} (isQuery : IsQuery message) (answers : Answers message (wireOf (out.val.take length.val)))
-      (inBuffer : length.val ≤ room) (most : length.val ≤ longestMessage) : Turn zone loads message room ask out (.Reply length)
+      (inBuffer : length.val ≤ room) (most : length.val ≤ longestMessage) : Turn lacks message room out (.Reply length)
   | noRoom {length : Usize} (over : room < length.val) (most : length.val ≤ longestFailure) :
-      Turn zone loads message room ask out (.NoRoom length)
-  | missing {missing : names.Name} (asks : ask = .Missing) (lacks : Lacks zone loads message (nameOf missing)) :
-      Turn zone loads message room ask out (.Missing missing)
+      Turn lacks message room out (.NoRoom length)
+  | missing {missing : names.Name} (is : lacks missing) : Turn lacks message room out (.Missing missing)
 
 /-- Only a query gets more than nothing. -/
 theorem answered_query (run : responder.resolve.Server.answer MI s on query out ask = ok (outcome, s', out')) (kept : outcome ≠ .Dropped) :
@@ -77,17 +75,19 @@ theorem answers_of_served {p : Dns.Run.Responder} {connection : Nat} {src dst rs
     exact Nat.mod_eq_of_lt (DnsMessage.be16_lt _ _)
 
 /-- What comes of a message, whatever its octets and the buffer are. -/
-theorem turn (hlaw : DnsResponderArena.MemoryLawful MI) {most : Nat} {zone : responder.store.Zone} {handle : Usize} {loads : List records.Record}
-    (held : Holds MI most zone handle loads s) (isQuery : query.length + 65600 ≤ Usize.max) (isOut : out.length + 65600 ≤ Usize.max)
+theorem turn (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config} (good : StoreGood MI config s) {lacks : names.Name → Prop}
+    (reported : ∀ {missing s' out'}, responder.resolve.Server.answer MI s .Tcp query out ask = ok (.Missing missing, s', out') → lacks missing)
+    (isQuery : query.length + 65600 ≤ Usize.max) (isOut : out.length + 65600 ≤ Usize.max)
     (run : responder.resolve.Server.answer_or_fail MI s query out ask = ok (outcome, s', out')) :
-    Turn zone loads (wireOf query.val) out.length ask out' outcome := by
-  obtain ⟨config, good⟩ := held.good
+    Turn lacks (wireOf query.val) out.length out' outcome := by
+  have rowsShort := DnsResponderLookup.storeGood_rowsShort MI hlaw good
   cases (answer_or_fail_effect MI s query out ask _).mp run with
   | answered answer room =>
     obtain ⟨long, longer, enough, isLong⟩ := DnsResponderWrites.longer_buffer isOut
-    obtain ⟨long', again, same⟩ := DnsResponderWrites.answer_repeats longer room answer
+    obtain ⟨outcome, _, long', again, same⟩ := DnsResponderWrites.answer_elsewhere (other := long) room answer
+    obtain ⟨rfl, rfl, sent⟩ := same longer
     obtain ⟨-, -, -, serves⟩ :=
-      (DnsResponderLookupMeets.contracts MI hlaw).answer hlaw config s .Tcp query long ask _ _ _ good enough isLong isQuery again
+      ((DnsResponderLookupMeets.contracts MI hlaw).answer hlaw config s .Tcp query long ask good enough isLong isQuery).of_run again
     have serves := serves (Slice.new _) 0
     let client : Dns.Endpoint := ⟨[], 0⟩
     cases outcome with
@@ -99,21 +99,20 @@ theorem turn (hlaw : DnsResponderArena.MemoryLawful MI) {most : Nat} {zone : res
       obtain ⟨inLong, serves⟩ := serves
       obtain ⟨answers, few⟩ := answers_of_served (serves client client client client nofun fun _ _ => ⟨rfl, rfl⟩)
       have same : wireOf (long'.val.take length.val) = wireOf (out'.val.take length.val) := by
-        rw [wireOf_take, wireOf_take]; exact same length rfl
-      have writes := (DnsResponderWrites.answer_writes hlaw (held.rowsShort hlaw) answer).length
+        rw [wireOf_take, wireOf_take]; exact sent length rfl
+      have writes := (DnsResponderWrites.answer_writes hlaw rowsShort answer).length
       have sizes := congrArg List.length same
       rw [same] at answers few
       simp only [wireOf_length, List.length_take, Slice.length] at sizes few inLong writes
       exact .reply (answered_query answer nofun) answers (by simp only [Slice.length]; omega) (by omega)
     | NoRoom length => exact absurd rfl (room length)
-    | Missing =>
-      obtain ⟨asks, lacks⟩ := missing_lacks hlaw held isQuery answer
-      exact .missing asks lacks
-  | failed answer read error =>
-    have writes := DnsResponderWrites.answer_writes hlaw (held.rowsShort hlaw) answer
-    obtain ⟨_, good'⟩ := (held.frame writes.frame).good
-    obtain ⟨full, failure⟩ := DnsResponderWrites.error_short hlaw (DnsResponderUndecoded.store_ready MI _ _ good')
-      (by rw [DnsEffect.Responder.Write.SERVFAIL_val]; decide) (writes.length ▸ isOut) error
+    | Missing => exact .missing (reported answer)
+  | @failed _ _ _ q _ answer read error =>
+    have writes := DnsResponderWrites.answer_writes hlaw rowsShort answer
+    obtain ⟨_, _, _, full, again, failure⟩ := DnsResponderWrites.error_short hlaw (DnsResponderUndecoded.store_ready MI _ _ (writes.frame.good good)) q .Tcp
+      (query := query) (by omega) (rcode := responder.write.SERVFAIL) (by rw [DnsEffect.Responder.Write.SERVFAIL_val]; decide) (writes.length ▸ isOut)
+    rw [error, ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at again
+    obtain ⟨rfl, rfl, rfl⟩ := again
     have wanted := answered_query answer nofun
     obtain ⟨_, _, reads⟩ := DnsResponderRead.read_events query isQuery (by simpa [wireOf] using wanted.1)
     have same := reads.ok_eq

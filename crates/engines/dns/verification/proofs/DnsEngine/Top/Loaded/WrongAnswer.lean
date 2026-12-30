@@ -26,6 +26,7 @@ def server (kept : records.Record → records.Record) (told : records.Record →
   New _ s := s = none
   addZone s _ := ok (.Ok 0#usize, s)
   addRecord _ _ record := ok (.Ok (), some (kept record))
+  block s _ := ok (.Ok (), s)
   answer s _ _ out _ := ok (match s.bind told with
     | some reply => (.Reply (octets (Dns.Encode.message reply)).len, s, octets (Dns.Encode.message reply))
     | none => (.Dropped, s, out))

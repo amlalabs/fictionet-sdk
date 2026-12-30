@@ -37,55 +37,39 @@ structure Ready (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z 
   zones : ∀ z ∈ (dataOf MI s).zones, Dns.ZoneStructure z.1 z.2.1 z.2.2 ∧ 1 ≤ z.2.1.val ∧ z.2.1.val ≤ 253
   truncate_as_needed : s.truncate = .AsNeeded
 
-/-- What one answer must show, for the invariant `Good`. -/
-def Serves (MI : responder.Memory M Z R B O S X)
-    (Good : responder.Config → responder.Server M Z R B O S X → Prop) (config : responder.Config)
-    (s : responder.Server M Z R B O S X) (on : responder.Transport) (query out : Slice U8)
-    (o : responder.Outcome) (s' : responder.Server M Z R B O S X) (out' : Slice U8) : Prop :=
-  Good config s' ∧ dataOf MI s' = dataOf MI s ∧ out'.length = out.length ∧
-    ∀ addresses conn, AnswerServes ((respOf config addresses).withData (dataOf MI s))
-      (tOf on conn) (wireOf query.val) o out'
-
 /-- The open lookup branch. -/
 def LookupServes (MI : responder.Memory M Z R B O S X)
     (Good : responder.Config → responder.Server M Z R B O S X → Prop) : Prop :=
-  ∀ config s on query out ask o s' out' (m : Dns.Message) (q : Dns.Question),
+  ∀ config s on query out ask (m : Dns.Message) (q : Dns.Question),
     Good config s → 65535 ≤ out.length → out.length + 65600 ≤ Usize.max →
     query.length + 65600 ≤ Usize.max →
     Dns.decodeLenient (wireOf query.val) = .ok m → m.header.qr = false → m.header.opcode.val = 0 →
     m.question = [q] → (∀ o, m.opt? = some o → o.version.val = 0) →
     ¬ (q.qtype.val = 251 ∨ q.qtype.val = 252) → ¬ (q.qclass.val = 0 ∨ 254 ≤ q.qclass.val) →
-    responder.resolve.Server.answer MI s on query out ask = ok (o, s', out') →
-    Serves MI Good config s on query out o s' out'
+    Serves MI Good config s on query out ask
 
 /-- The open branch of queries that do not decode. -/
 def UndecodedServes (MI : responder.Memory M Z R B O S X)
     (Good : responder.Config → responder.Server M Z R B O S X → Prop) : Prop :=
-  ∀ config s on query out ask o s' out' (err : Dns.DecodeError),
+  ∀ config s on query out ask (err : Dns.DecodeError),
     Good config s → 65535 ≤ out.length → out.length + 65600 ≤ Usize.max →
     query.length + 65600 ≤ Usize.max →
     12 ≤ query.val.length → Dns.octet (wireOf query.val) 2 < 128 →
     Dns.decodeLenient (wireOf query.val) = .error err →
-    responder.resolve.Server.answer MI s on query out ask = ok (o, s', out') →
-    Serves MI Good config s on query out o s' out'
+    Serves MI Good config s on query out ask
 
-/-- A branch theorem's result, read against a given run of `answer`. -/
+/-- A branch theorem's result. The frame keeps `Good`. -/
 theorem of_branch (MI : responder.Memory M Z R B O S X)
     (Good : responder.Config → responder.Server M Z R B O S X → Prop) (config : responder.Config)
     (s : responder.Server M Z R B O S X) (on : responder.Transport) (query out : Slice U8)
-    (ask : responder.Ask) (o : responder.Outcome) (s' : responder.Server M Z R B O S X) (out' : Slice U8)
+    (ask : responder.Ask)
     (hframe : ∀ s1, DnsResponderBare.Frame MI s s1 → Good config s1)
-    (hrun : responder.resolve.Server.answer MI s on query out ask = ok (o, s', out'))
     (hb : Nonempty (DnsResponderBare.Answered MI s on query out ask fun o1 out1 =>
       ∀ addresses conn, AnswerServes ((respOf config addresses).withData (dataOf MI s))
         (tOf on conn) (wireOf query.val) o1 out1)) :
-    Serves MI Good config s on query out o s' out' := by
-  obtain ⟨w⟩ := hb
-  have e := w.run.symm.trans hrun
-  simp only [ok.injEq, Prod.mk.injEq] at e
-  obtain ⟨ho, hs, hout⟩ := e
-  subst ho hs hout
-  exact ⟨hframe _ w.frame, w.frame.data, w.out_len, w.serves⟩
+    Serves MI Good config s on query out ask :=
+  let ⟨w⟩ := hb
+  ⟨_, _, _, w.run, hframe _ w.frame, w.frame.data, w.out_len, w.serves⟩
 
 /-- `respOf` reads as `Dns.decodeLenient` does, offers no recursion and
 implements QUERY. -/
@@ -103,14 +87,10 @@ theorem answer_of_branches (MI : responder.Memory M Z R B O S X)
     (hready : ∀ config s, Good config s → Ready MI s)
     (hframe : ∀ config s s1, Good config s → DnsResponderBare.Frame MI s s1 → Good config s1)
     (hL : LookupServes MI Good) (hU : UndecodedServes MI Good) :
-    DnsResponderArena.MemoryLawful MI → ∀ config s on query out ask o s' out',
+    DnsResponderArena.MemoryLawful MI → ∀ config s on query out ask,
       Good config s → 65535 ≤ out.length → out.length + 65600 ≤ Usize.max →
-      query.length + 65600 ≤ Usize.max →
-      responder.resolve.Server.answer MI s on query out ask = ok (o, s', out') →
-      Good config s' ∧ dataOf MI s' = dataOf MI s ∧ out'.length = out.length ∧
-      ∀ addresses conn, AnswerServes ((respOf config addresses).withData (dataOf MI s))
-        (tOf on conn) (wireOf query.val) o out' := by
-  intro hlaw config s on query out ask o s' out' hg hout hout' hq hrun
+      query.length + 65600 ≤ Usize.max → Serves MI Good config s on query out ask := by
+  intro hlaw config s on query out ask hg hout hout' hq
   have hrd := hready config s hg
   obtain ⟨st0, hst0, hstl, hmax0⟩ := hrd.stage
   have hsec := hrd.sections
@@ -127,13 +107,11 @@ theorem answer_of_branches (MI : responder.Memory M Z R B O S X)
   -- short octets, or a response
   by_cases hsh : query.val.length < 12 ∨ 128 ≤ Dns.octet (wireOf query.val) 2
   · obtain ⟨hans, hserve⟩ := DnsResponderAnswer.answer_short_or_response MI s on query out ask hsh
-    rw [hrun, ok.injEq] at hans
-    obtain ⟨rfl, rfl, rfl⟩ := hans
-    refine ⟨hg, rfl, rfl, fun addresses conn => fun src dst => hserve _ _ _ _⟩
+    refine ⟨_, _, _, hans, hg, rfl, rfl, fun addresses conn => fun src dst => hserve _ _ _ _⟩
   have h12 : 12 ≤ query.val.length := by omega
   have h128 : Dns.octet (wireOf query.val) 2 < 128 := by omega
   cases hd : Dns.decodeLenient (wireOf query.val) with
-  | error err => exact hU config s on query out ask o s' out' err hg hout hout' hq h12 h128 hd hrun
+  | error err => exact hU config s on query out ask err hg hout hout' hq h12 h128 hd
   | ok m =>
     have hqr : m.header.qr = false := by
       obtain ⟨-, hhdr, -⟩ := DnsResponderAnswer.decodeWith_header true _ m hd
@@ -143,7 +121,7 @@ theorem answer_of_branches (MI : responder.Memory M Z R B O S X)
       simp [this]
     by_cases hop : m.header.opcode.val = 0
     swap
-    · exact of_branch MI Good config s on query out ask o s' out' hfr hrun (by
+    · exact of_branch MI Good config s on query out ask hfr (by
         obtain ⟨w⟩ := DnsResponderBare.answer_unsupported_whole MI s on query
           out ask hlaw hstage hsect hout512 hout' hmax m hd hqr hop
         exact ⟨{ w with
@@ -151,7 +129,7 @@ theorem answer_of_branches (MI : responder.Memory M Z R B O S X)
             w.serves _ _ (resp_facts config addresses _).1 (resp_facts config addresses _).2.1 }⟩)
     by_cases hqd : m.question.length = 1
     swap
-    · exact of_branch MI Good config s on query out ask o s' out' hfr hrun (by
+    · exact of_branch MI Good config s on query out ask hfr (by
         obtain ⟨w⟩ := DnsResponderBare.answer_count_whole MI s on query
           out ask hlaw hstage hsect hout512 hout' hmax m hd hqr hop hqd
         exact ⟨{ w with
@@ -167,7 +145,7 @@ theorem answer_of_branches (MI : responder.Memory M Z R B O S X)
         | nil => exact ⟨q, rfl⟩
         | cons _ _ => rw [hm] at hqd; simp at hqd
     by_cases hver : ∃ o, m.opt? = some o ∧ o.version.val ≠ 0
-    · exact of_branch MI Good config s on query out ask o s' out' hfr hrun (by
+    · exact of_branch MI Good config s on query out ask hfr (by
         obtain ⟨w⟩ := DnsResponderEchoed.answer_badvers_echo MI s on query
           out ask hlaw hrd.truncate_as_needed st0 hst0 hstl hmax0 hrows1 hsec hout hout' hmax m hd hqr hop q hq1 hver
         exact ⟨{ w with
@@ -177,7 +155,7 @@ theorem answer_of_branches (MI : responder.Memory M Z R B O S X)
     have hver0 : ∀ o, m.opt? = some o → o.version.val = 0 := by
       intro o ho; by_contra h; exact hver ⟨o, ho, h⟩
     by_cases hxfr : q.qtype.val = 251 ∨ q.qtype.val = 252
-    · exact of_branch MI Good config s on query out ask o s' out' hfr hrun (by
+    · exact of_branch MI Good config s on query out ask hfr (by
         obtain ⟨w⟩ := DnsResponderEchoed.answer_refused_transfer MI s on query
           out ask hlaw hrd.truncate_as_needed st0 hst0 hstl hmax0 hrows1 hsec hout hout' hmax m hd hqr hop q hq1 hver0 hxfr
         exact ⟨{ w with
@@ -185,13 +163,13 @@ theorem answer_of_branches (MI : responder.Memory M Z R B O S X)
             w.serves _ _ (resp_facts config addresses _).1 (resp_facts config addresses _).2.1
               ((resp_facts config addresses _).2.2 _ hop) }⟩)
     by_cases hcls : q.qclass.val = 0 ∨ 254 ≤ q.qclass.val
-    · exact of_branch MI Good config s on query out ask o s' out' hfr hrun (by
+    · exact of_branch MI Good config s on query out ask hfr (by
         obtain ⟨w⟩ := DnsResponderEchoed.answer_refused_class MI s on query
           out ask hlaw hrd.truncate_as_needed st0 hst0 hstl hmax0 hrows1 hsec hout hout' hmax m hd hqr hop q hq1 hver0 hxfr hcls
         exact ⟨{ w with
           serves := fun addresses conn =>
             w.serves _ _ (resp_facts config addresses _).1 (resp_facts config addresses _).2.1
               ((resp_facts config addresses _).2.2 _ hop) hzones }⟩)
-    exact hL config s on query out ask o s' out' m q hg hout hout' hq hd hqr hop hq1 hver0 hxfr hcls hrun
+    exact hL config s on query out ask m q hg hout hout' hq hd hqr hop hq1 hver0 hxfr hcls
 
 end DnsResponderAnswerAll

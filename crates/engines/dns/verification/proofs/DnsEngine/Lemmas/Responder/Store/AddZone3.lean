@@ -90,7 +90,7 @@ theorem add_zone_after (hlaw : DnsResponderArena.MemoryLawful MI)
   have hnsk : ns.data.kind = ok responder.store.NS := by
     obtain ⟨nameServer, h⟩ := hns
     rw [h]; exact DnsEffect.Responder.Store.ns_kind nameServer
-  obtain ⟨b2, hb2, hb2v⟩ := is_blocked_spec MI hlaw hgw origin on hv hx
+  obtain ⟨b2, hb2, hb2v⟩ := is_blocked_spec MI hlaw hgw origin 0#usize on [] hv (by simpa [wireOf] using hx)
   rw [hb2, ok.injEq] at hb2'
   subst hb2'
   have hblk0 := hb2v rfl

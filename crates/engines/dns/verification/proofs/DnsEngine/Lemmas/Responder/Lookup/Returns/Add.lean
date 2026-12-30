@@ -44,40 +44,59 @@ theorem push_returns (hlaw : DnsResponderArena.MemoryLawful MI) {s : responder.S
     exact ⟨_, _, _, (DnsEffect.Responder.Resolve.push_effect ..).mpr (.pushed view.as_ref room at_ put grown)⟩
   · exact ⟨_, _, _, (DnsEffect.Responder.Resolve.push_effect ..).mpr (.full view.as_ref counted (by omega))⟩
 
-/-- `add` returns for a row in use and its own owner. -/
+/-- The rows of a reply can be counted, with one more. -/
+theorem rows_counted {config : responder.Config} {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} {L : Secs}
+    (good : StoreGood MI config s) (built : Built MI s rp L) : needed rp ≤ Usize.max := by
+  obtain ⟨_, _, at_⟩ := built
+  obtain ⟨_, _, ready⟩ := good.sizes.arenas
+  have most := ready.stage_max
+  have few := ready.sections_le
+  have fit := at_.sections_fit
+  have sections := ready.sections_ref
+  rw [at_.sections_ref, ok.injEq] at sections; subst sections
+  simp only [needed, DnsEffect.Responder.Resolve.optRow, optN] at fit ⊢
+  omega
+
+/-- `add` returns once it has the owner. -/
+private theorem add_named_returns (hlaw : DnsResponderArena.MemoryLawful MI) {s s1 : responder.Server M Z R B O S X}
+    {rp rp1 : responder.write.Reply} (part : responder.resolve.Part) {i at_ end_ : Usize} {owner : responder.resolve.Owner}
+    {row : responder.RecordRow} {st oc : Slice U8} (read : responder.store.Server.record MI s i = ok row)
+    (named : DnsEffect.Responder.Resolve.Add.Named MI s rp row owner (some (at_, end_)) s1 rp1)
+    (octets : MI.coreconvertAsRefSelf_OctetsSliceU8Inst.as_ref s1.arenas.octets = ok oc)
+    (view : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s1.arenas.stage = ok st) (staged : rp1.staged.val ≤ st.length)
+    (counted : needed rp1 ≤ Usize.max) : ∃ r s' rp', responder.resolve.Server.add MI s rp part i owner = ok (r, s', rp') := by
+  obtain ⟨dataAt, _, _, data⟩ := stage_octets_returns hlaw s1 rp1 row.data row.data_len octets
+  cases dataAt with
+  | none => exact ⟨_, _, _, (DnsEffect.Responder.Resolve.add_effect ..).mpr (.noData read named data)⟩
+  | some dataAt =>
+  cases stage_octets_staged MI hlaw _ _ _ _ _ view staged oc octets data with
+  | @copied stage _ staged' _ _ _ _ grown _ =>
+  obtain ⟨_, _, _, push⟩ := push_returns hlaw (s := { s1 with arenas := { s1.arenas with stage } }) (rp := { rp1 with staged := staged' })
+    part ⟨⟨⟨_, _⟩⟩, _, _, _, ⟨_, _⟩⟩ counted
+  exact ⟨_, _, _, (DnsEffect.Responder.Resolve.add_effect ..).mpr
+    (.pushed read named data grown ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ push)⟩
+
+/-- `add` returns for a row in use, with the row's own owner or an owner whose end can be counted. -/
 theorem add_returns (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config} {s : responder.Server M Z R B O S X}
     {rp : responder.write.Reply} {L : Secs} (good : StoreGood MI config s) (built : Built MI s rp L) (part : responder.resolve.Part)
-    {i : Usize} (inUse : i.val < s.records_len.val) :
-    ∃ r s' rp', responder.resolve.Server.add MI s rp part i .Own = ok (r, s', rp') := by
+    {i : Usize} (owner : responder.resolve.Owner) (ends : ∀ at_ length, owner = .Staged at_ length → at_.val + length.val ≤ Usize.max)
+    (inUse : i.val < s.records_len.val) : ∃ r s' rp', responder.resolve.Server.add MI s rp part i owner = ok (r, s', rp') := by
   obtain ⟨_, _, read, _⟩ := row_view MI hlaw (good.toW MI none) i inUse
   obtain ⟨oc, octets, _⟩ := octets_ok MI hlaw s
   rw [DnsEffect.Responder.Store.octets_eq] at octets
+  have counted := rows_counted good built
   obtain ⟨st, rows, at_⟩ := built
-  obtain ⟨_, _, ready⟩ := good.sizes.arenas
-  have counted : needed rp ≤ Usize.max := by
-    have most := ready.stage_max
-    have few := ready.sections_le
-    have fit := at_.sections_fit
-    have sections := ready.sections_ref
-    rw [at_.sections_ref, ok.injEq] at sections; subst sections
-    simp only [needed, DnsEffect.Responder.Resolve.optRow, optN] at fit ⊢
-    omega
-  obtain ⟨nameAt, _, _, owner⟩ := stage_octets_returns hlaw s rp ((recordRows MI s)[i.val]).owner ((recordRows MI s)[i.val]).owner_len octets
+  cases owner with
+  | Staged nameAt length =>
+    obtain ⟨_, isEnd⟩ := DnsNameWire.usize_at (nameAt.val + length.val) (ends _ _ rfl)
+    exact add_named_returns hlaw part read (.staged isEnd) octets at_.stage_ref at_.staged_le counted
+  | Own =>
+  obtain ⟨nameAt, _, _, staged⟩ := stage_octets_returns hlaw s rp ((recordRows MI s)[i.val]).owner ((recordRows MI s)[i.val]).owner_len octets
   cases nameAt with
-  | none => exact ⟨_, _, _, (DnsEffect.Responder.Resolve.add_effect ..).mpr (.noOwner read (.ownFull owner))⟩
+  | none => exact ⟨_, _, _, (DnsEffect.Responder.Resolve.add_effect ..).mpr (.noOwner read (.ownFull staged))⟩
   | some nameAt =>
-  cases stage_octets_staged MI hlaw s rp _ _ st at_.stage_ref at_.staged_le oc octets owner with
-  | @copied stage _ staged view length _ ownerFits grown _ =>
-  obtain ⟨dataAt, _, _, data⟩ := stage_octets_returns hlaw { s with arenas := { s.arenas with stage } } { rp with staged }
-    ((recordRows MI s)[i.val]).data ((recordRows MI s)[i.val]).data_len octets
-  cases dataAt with
-  | none => exact ⟨_, _, _, (DnsEffect.Responder.Resolve.add_effect ..).mpr (.noData read (.own owner grown) data)⟩
-  | some dataAt =>
-  cases stage_octets_staged MI hlaw _ _ _ _ _ (by exact view) (by dsimp only; omega) oc (by exact octets) data with
-  | @copied stage' _ staged' _ _ _ _ grown' _ =>
-  obtain ⟨_, _, _, push⟩ := push_returns hlaw (s := { s with arenas := { s.arenas with stage := stage' } }) (rp := { rp with staged := staged' })
-    part ⟨⟨⟨_, _⟩⟩, _, _, _, ⟨_, _⟩⟩ counted
-  exact ⟨_, _, _, (DnsEffect.Responder.Resolve.add_effect ..).mpr
-    (.pushed read (.own owner grown) data grown' ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ push)⟩
+  cases stage_octets_staged MI hlaw s rp _ _ st at_.stage_ref at_.staged_le oc octets staged with
+  | copied view length _ fits grown _ =>
+    exact add_named_returns hlaw part read (.own staged grown) octets view (by dsimp only; omega) counted
 
 end DnsResponderLookupReturns

@@ -1,3 +1,4 @@
+import DnsEngine.Lemmas.Responder.Lookup.Returns.Follow
 import DnsEngine.Step.Responder.Lookup.Aa
 import DnsEngine.Lemmas.Responder.MessageFields
 import DnsEngine.Step.Responder.Lookup.AbsentDone
@@ -157,7 +158,7 @@ theorem doneGroups (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
 
 /-- The contracts of the responder's calls. -/
 def contracts (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI) : AnswerContracts MI :=
-  DnsResponderLookupDone.contracts_of_content MI hlaw (doneContent_of_groups MI (doneGroups MI hlaw))
+  DnsResponderLookupDone.contracts_of_content MI hlaw (DnsResponderLookupReturns.follows hlaw) (doneContent_of_groups MI (doneGroups MI hlaw))
 
 /-- The DNS responder meets the RFCs (`MeetsRfc`). -/
 theorem responder_meets_rfc (MI : responder.Memory M Z R B O S X) : MeetsRfc MI := fun hlaw =>

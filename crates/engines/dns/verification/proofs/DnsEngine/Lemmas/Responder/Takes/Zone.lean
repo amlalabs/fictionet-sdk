@@ -126,7 +126,7 @@ theorem add_zone_takes (hlaw : DnsResponderArena.MemoryLawful MI) (good : StoreG
   obtain ⟨s1, written⟩ := zone_rows_takes hlaw good (z := s.zones_len) (cls := zone.class) zone.soa_ttl_s origin.valid origin.flat
     (by simp [Dns.RRClass.any]; omega) flat short fits zones' ⟨by omega, by omega⟩
   obtain ⟨soa, dat, isSoa, out⟩ := (zone_rows_spec MI hlaw goodW _ _ _ _ _ _ zones' records' n origin.valid origin.flat written).2 rfl
-  obtain ⟨b, isBlocked, clear⟩ := is_blocked_spec MI hlaw goodW _ n origin.valid (by simpa [wireOf] using origin.flat)
+  obtain ⟨b, isBlocked, clear⟩ := is_blocked_spec MI hlaw goodW _ 0#usize n [] origin.valid (by simpa [wireOf] using origin.flat)
   have good1 := new_zone_good MI good _ _ _ soa n origin.valid origin.flat cls_ok soa_ttl
     (clear (ok.injEq .. |>.mp (isBlocked.symm.trans notBlocked)))
     (zone_place_ok_spec MI hlaw goodW (Cuts.of_good MI good) _ _ n origin.valid origin.flat _ place) zones' records' dat out 1#usize 1#usize

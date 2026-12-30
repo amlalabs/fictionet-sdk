@@ -640,11 +640,7 @@ theorem rowFlat_staged {o : Dns.Bytes} {lim : Nat} {zs : List responder.ZoneRow}
     RowFlat (P ++ D) rec { y with «name» := m } := by
   obtain ⟨hty, hcl, htt⟩ := DnsResponderStore.rrOf_fields hrow.rr
   have hfits := (DnsResponderStore.rowOk_rrFits hrow hlim).1
-  have hdl : (Dns.flatRData y.rdata).length = row.data_len.val := by
-    have := congrArg List.length hrow.flat
-    have hd := hrow.data
-    simp only [Dns.slice, List.length_take, List.length_drop] at this
-    omega
+  have hdl : (Dns.flatRData y.rdata).length = row.data_len.val := (DnsResponderStore.rowOk_dataLength hrow hlim).symm
   have hDl : D.length = row.data_len.val := by
     have := congrArg List.length hD
     rw [wireOf_length] at this

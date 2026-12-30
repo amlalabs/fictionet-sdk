@@ -478,7 +478,7 @@ theorem undecoded_serves (MI : responder.Memory M Z R B O S X)
     (hready : ∀ config s, Good config s → DnsResponderAnswerAll.Ready MI s)
     (hframe : ∀ config s s1, Good config s → DnsResponderBare.Frame MI s s1 → Good config s1) :
     DnsResponderAnswerAll.UndecodedServes MI Good := by
-  intro config s on query out ask o s' out' err hg hout hout' hq h12 h128 hd hrun
+  intro config s on query out ask err hg hout hout' hq h12 h128 hd
   have hrd := hready config s hg
   obtain ⟨st0, hst0, hstl, hmax0⟩ := hrd.stage
   have hsec := hrd.sections
@@ -491,14 +491,14 @@ theorem undecoded_serves (MI : responder.Memory M Z R B O S X)
       1 ≤ rows.length := by
     obtain ⟨rows, h⟩ := hsec; exact ⟨rows, h, hrows1 rows h⟩
   by_cases hop : Dns.octet (wireOf query.val) 2 / 8 % 16 = 0
-  · exact DnsResponderAnswerAll.of_branch MI Good config s on query out ask o s' out' hfr hrun (by
+  · exact DnsResponderAnswerAll.of_branch MI Good config s on query out ask hfr (by
       obtain ⟨w⟩ := answer_formerr_undecoded MI s on query out ask hlaw hrd.truncate_as_needed
         st0 hst0 hstl hmax0 hrows1 hsec hout hout' hmax h12 h128 err hd hop
       exact ⟨{ w with
         serves := fun addresses conn =>
           w.serves _ _ (DnsResponderAnswerAll.resp_facts config addresses _).1
             (resp_supported config addresses _) }⟩)
-  · exact DnsResponderAnswerAll.of_branch MI Good config s on query out ask o s' out' hfr hrun (by
+  · exact DnsResponderAnswerAll.of_branch MI Good config s on query out ask hfr (by
       obtain ⟨w⟩ := answer_notimp_undecoded MI s on query out ask hlaw
         hstage hsect (by omega) hout' hmax h12 h128 err hd hop
       exact ⟨{ w with
@@ -514,13 +514,9 @@ theorem answer_of_lookup (MI : responder.Memory M Z R B O S X)
     (hready : ∀ config s, Good config s → DnsResponderAnswerAll.Ready MI s)
     (hframe : ∀ config s s1, Good config s → DnsResponderBare.Frame MI s s1 → Good config s1)
     (hL : DnsResponderAnswerAll.LookupServes MI Good) :
-    DnsResponderArena.MemoryLawful MI → ∀ config s on query out ask o s' out',
+    DnsResponderArena.MemoryLawful MI → ∀ config s on query out ask,
       Good config s → 65535 ≤ out.length → out.length + 65600 ≤ Usize.max →
-      query.length + 65600 ≤ Usize.max →
-      responder.resolve.Server.answer MI s on query out ask = ok (o, s', out') →
-      Good config s' ∧ dataOf MI s' = dataOf MI s ∧ out'.length = out.length ∧
-      ∀ addresses conn, AnswerServes ((respOf config addresses).withData (dataOf MI s))
-        (tOf on conn) (wireOf query.val) o out' := fun hlaw =>
+      query.length + 65600 ≤ Usize.max → Serves MI Good config s on query out ask := fun hlaw =>
   DnsResponderAnswerAll.answer_of_branches MI Good hready hframe hL
     (undecoded_serves MI Good hlaw hready hframe) hlaw
 
@@ -551,6 +547,14 @@ theorem store_ready (MI : responder.Memory M Z R B O S X)
     rw [equal]
     omega
 
+/-- A call that changes the frame alone keeps the store invariant. -/
+theorem _root_.DnsResponderBare.Frame.good {MI : responder.Memory M Z R B O S X} {config : responder.Config}
+    {s s' : responder.Server M Z R B O S X} (frame : DnsResponderBare.Frame MI s s') (good : DnsResponderStore.StoreGood MI config s) :
+    DnsResponderStore.StoreGood MI config s' := by
+  obtain ⟨stage, sections, scratch, same⟩ := frame
+  rw [same.eq]
+  exact good.frame MI stage sections scratch same.stage same.sections
+
 /-- The responder call contracts from the store and answer proofs, once
 the ordinary lookup branch is available. -/
 def contracts_of_lookup (MI : responder.Memory M Z R B O S X)
@@ -559,9 +563,6 @@ def contracts_of_lookup (MI : responder.Memory M Z R B O S X)
   Good := DnsResponderStore.StoreGood MI
   built := DnsResponderStore.built_good MI
   store := DnsResponderStore.store_good
-  answer := answer_of_lookup MI _ (store_ready MI) (by
-    intro config s s' good frame
-    obtain ⟨stage, sections, scratch, _hr1⟩ := frame; obtain ⟨rfl, stageLength, sectionsLength⟩ := _hr1
-    exact good.frame MI stage sections scratch stageLength sectionsLength) lookup
+  answer := answer_of_lookup MI _ (store_ready MI) (fun _ _ _ good frame => frame.good good) lookup
 
 end DnsResponderUndecoded

@@ -187,12 +187,7 @@ theorem node_ainv (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder
     simp only [core.result.Result.Ok.injEq, responder.resolve.Step.Next.injEq] at hal
     obtain ⟨rfl, rfl⟩ := hal
     obtain ⟨t, ht, htv, -⟩ := DnsResponderLookupBuilt.cname_target hrowok hg.sizes.octets (hfas.kind_eq _ rfl)
-    have hdlen : (Dns.flatRData y2.rdata).length = ((recordRows MI s)[c.val]'hil).data_len.val := by
-      have := congrArg List.length hrowok.flat
-      have hd := hrowok.data
-      have := hg.sizes.octets
-      simp only [Dns.slice, List.length_take, List.length_drop] at *
-      omega
+    have hdlen : (Dns.flatRData y2.rdata).length = ((recordRows MI s)[c.val]'hil).data_len.val := (DnsResponderStore.rowOk_dataLength hrowok hg.sizes.octets).symm
     exact { not_cname := hq1, not_any := hq2, not_beside := hnb, head := hsh,
             cname := ⟨_, y2, t,
               { mem := List.getElem_mem hil, rr := hrowok.rr, zone := hfas.zone_eq, kind := hfas.kind_eq _ rfl,

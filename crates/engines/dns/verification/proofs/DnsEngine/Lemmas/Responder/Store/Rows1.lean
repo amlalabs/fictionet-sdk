@@ -412,13 +412,12 @@ theorem nameAt_unique {o : Dns.Bytes} {lim lim' a l : Nat} {m m' : Dns.Name}
 name. -/
 theorem is_blocked_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
     {s : responder.Server M Z R B O S X} {w : Option Nat} (hg : StoreGoodW MI w config s) (x : Slice U8)
-    (n : Dns.Name) (hv : Dns.Name.Valid n) (hx : wireOf x.val = n.flat) :
-    ∃ b, responder.store.Server.is_blocked MI s x 0#usize = ok b ∧
+    (a : Usize) (n : Dns.Name) (rest : Dns.Bytes) (hv : Dns.Name.Valid n)
+    (hx : (x.val.drop a.val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) = n.flat ++ rest) :
+    ∃ b, responder.store.Server.is_blocked MI s x a = ok b ∧
       (b = false → ∀ br ∈ blockedRows MI s, ∀ m,
         NameAt (octetsOf MI s) s.octets_len.val br.name.val br.len.val m →
         ¬ Dns.Name.AtOrBelow n m) := by
-  have hy0 : (x.val.drop (0#usize).val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) = n.flat ++ [] := by
-    simpa [wireOf] using hx
   obtain ⟨rows, hrows⟩ := ref_ok hlaw.blocked s.arenas.blocked
   have hl := listOf_ok _ _ _ hrows
   obtain ⟨oc, hoc, hov⟩ := octets_ok MI hlaw s
@@ -428,8 +427,8 @@ theorem is_blocked_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : res
     simp only [blockedRows, hl]
     exact List.mem_iff_getElem.mpr ⟨j, by simp only [List.length_take]; simp only [Slice.length] at hjr; omega, by simp⟩
   obtain ⟨o, hs, hiff⟩ := DnsEffect.Responder.Store.Scan.build
-    (go := DnsEffect.Responder.Store.IsBlocked.Pass MI s x 0#usize rows)
-    (hit := fun i v => v = true ∧ DnsEffect.Responder.Store.IsBlocked.Hit MI s x 0#usize rows i)
+    (go := DnsEffect.Responder.Store.IsBlocked.Pass MI s x a rows)
+    (hit := fun i v => v = true ∧ DnsEffect.Responder.Store.IsBlocked.Hit MI s x a rows i)
     (miss := false)
     (fun j => ∃ hj : j < rows.length, ∃ m,
       NameAt (octetsOf MI s) s.octets_len.val (rows.val[j]'hj).name.val (rows.val[j]'hj).len.val m ∧
@@ -440,7 +439,7 @@ theorem is_blocked_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : res
       by_cases hc : i < Slice.len rows
       · have hil : i.val < rows.length := by simpa using hc
         obtain ⟨m, hm, -⟩ := hg.blocked _ (hbr i.val hi hil)
-        obtain ⟨b, hb, hbv⟩ := DnsEngineNames.zones_below_rfc x oc 0#usize _ n m _ _ hv hm.1 hy0
+        obtain ⟨b, hb, hbv⟩ := DnsEngineNames.zones_below_rfc x oc a _ n m _ _ hv hm.1 hx
           (drop_of_nameAt oc hov hm)
         cases b
         · refine .next (goes := .miss hc (index_ok rows i hil) hoc hb) (fails := ?_)
@@ -453,7 +452,7 @@ theorem is_blocked_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : res
         rintro ⟨h, -⟩
         exact hc (by simpa using h))
     s.blocked_len.val 0#usize (by simp)
-  refine ⟨o, (DnsEffect.Responder.Store.is_blocked_effect MI s x 0#usize o).mpr ⟨rows, hrows, hs⟩, ?_⟩
+  refine ⟨o, (DnsEffect.Responder.Store.is_blocked_effect MI s x a o).mpr ⟨rows, hrows, hs⟩, ?_⟩
   intro hn br hbm m hm he
   simp only [blockedRows, hl] at hbm
   obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hbm

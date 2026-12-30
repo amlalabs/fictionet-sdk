@@ -49,11 +49,7 @@ theorem same_as_row_true (hlaw : DnsResponderArena.MemoryLawful MI) {config : re
   rw [hyt, hyc, fin16_val, fin16_val] at hfy
   have hfx : Dns.Wire.RData.Fits (Dns.rdataFormat row.kind.val row.class.val) x.rdata := by
     rw [← hck, ← hcc, ← htype, ← hcls]; exact hfits
-  have hylen : row.data_len.val = (Dns.flatRData y.rdata).length := by
-    have := congrArg List.length hy.flat
-    have hd := hy.data
-    simp only [Dns.slice, List.length_take, List.length_drop] at this
-    omega
+  have hylen : row.data_len.val = (Dns.flatRData y.rdata).length := DnsResponderStore.rowOk_dataLength hy hlim
   have hPl : (st.val.take k).length ≤ st.length := by simp [Slice.length]
   have hax : Dns.Wire.At (wireOf st.val) r.data.start.val (Dns.flatRData x.rdata) :=
     at_prefix (List.take_prefix _ _) hdat

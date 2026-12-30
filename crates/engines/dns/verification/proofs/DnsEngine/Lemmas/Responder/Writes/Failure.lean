@@ -1,13 +1,15 @@
+import DnsEngine.Effect.Responder.Read.Opcode
 import DnsEngine.Effect.Responder.Write.Empty
 import DnsEngine.Lemmas.Responder.AnswerAll
 import DnsEngine.Lemmas.Responder.Read.ExpandName
+import DnsEngine.Lemmas.Responder.Read.ExpandReturns
 import DnsEngine.Lemmas.Responder.Writes.Answer
 import DnsEngine.Lemmas.Responder.Writes.Short
 
 /-! # An error reply in any buffer
 
-An error reply has a header, the question if it was read, and an OPT record if the query has one. That is 282 octets at most, and no more is
-asked of the buffer (`error_short`). -/
+An error reply has a header, the question if it was read, and an OPT record if the query has one. That is 282 octets at most. `error`
+returns with any buffer, and asks no more of it (`error_short`). -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun DnsResponderStore DnsResponderFinish DnsResponderEchoed DnsEffect.Responder.Resolve
@@ -30,9 +32,9 @@ structure ShortReply (q : responder.read.Query) (rcode : U16) (out out' : Slice 
 /-- A reply without records and with one question or none. -/
 theorem finish_error (hlaw : DnsResponderArena.MemoryLawful MI) (asNeeded : s.truncate = .AsNeeded) {qs : List Dns.Question}
     (staged : PreStaged MI s reply qs [] [] []) (rcode : reply.rcode.val ≤ Dns.Rcode.yxDomain) (aa : reply.aa = false)
-    (unblocked : reply.blocked = false) (short : out.length + 65600 ≤ Usize.max)
-    (run : responder.write.Server.finish MI s q reply on out = ok (outcome, s', out')) :
-    ∃ full, ShortReply q reply.rcode out out' outcome full := by
+    (unblocked : reply.blocked = false) (short : out.length + 65600 ≤ Usize.max) :
+    ∃ outcome s' out' full, responder.write.Server.finish MI s q reply on out = ok (outcome, s', out') ∧
+      ShortReply q reply.rcode out out' outcome full := by
   have small : reply.rcode.val ≤ 6 := rcode
   have questions : qs.length ≤ 1 ∧ (∀ x ∈ qs, x.qname.Valid) ∧ (qs.flatMap Dns.Encode.question).length ≤ 259 := by
     obtain ⟨_, _, at_⟩ := staged
@@ -71,26 +73,27 @@ theorem finish_error (hlaw : DnsResponderArena.MemoryLawful MI) (asNeeded : s.tr
       simp only [DnsResponderError.addsOf, List.flatMap_cons, List.flatMap_nil, List.length_nil, List.append_nil, Dns.Encode.additional, Dns.Encode.opt,
         (optOk o some_).1, List.length_append, Dns.Wire.length_beBytes, List.length_singleton]
       omega
-  exact ⟨_, finish_short hlaw asNeeded staged (by omega) (by rw [hdrOf, aa]) fits rules (few.trans (by omega)) short run, fits, rfl, few⟩
+  obtain ⟨_, _, _, run, sent⟩ := finish_short (on := on) hlaw asNeeded staged (by omega) (by rw [hdrOf, aa]) fits rules (few.trans (by omega)) short
+  exact ⟨_, _, _, _, run, sent, fits, rfl, few⟩
 
-/-- `error` writes such a reply, or says how long it is. -/
-theorem error_short (hlaw : DnsResponderArena.MemoryLawful MI) (ready : DnsResponderAnswerAll.Ready MI s) {query : Slice U8} {rcode : U16}
-    (small : rcode.val ≤ Dns.Rcode.yxDomain) (short : out.length + 65600 ≤ Usize.max)
-    (run : responder.resolve.Server.error MI s q query rcode on out = ok (outcome, s', out')) :
-    ∃ full, ShortReply q rcode out out' outcome full := by
+/-- `error` returns. It writes such a reply, or says how long it is. -/
+theorem error_short (hlaw : DnsResponderArena.MemoryLawful MI) (ready : DnsResponderAnswerAll.Ready MI s) (q : responder.read.Query) (on : responder.Transport)
+    {query : Slice U8} (isQuery : query.length < Usize.max) {rcode : U16} (small : rcode.val ≤ Dns.Rcode.yxDomain) (short : out.length + 65600 ≤ Usize.max) :
+    ∃ outcome s' out' full, responder.resolve.Server.error MI s q query rcode on out = ok (outcome, s', out') ∧
+      ShortReply q rcode out out' outcome full := by
   obtain ⟨stage, stageView, long, stageShort⟩ := ready.stage
   obtain ⟨rows, rowsView⟩ := ready.sections
   have pos := ready.rows_pos rows rowsView
   -- The reply has no record. It is staged, with its question or without, and written.
-  have sent {s1 : responder.Server M Z R B O S X} {q1 : responder.read.Query} {reply r : responder.write.Reply} {qs : List Dns.Question}
-      {st : Slice U8} (finish : responder.write.Server.finish MI s1 q1 reply on out = ok (outcome, s', out'))
-      (empty : responder.write.Reply.empty q.opt_present = ok r) (asNeeded : s1.truncate = .AsNeeded)
+  have sent {s1 : responder.Server M Z R B O S X} (q1 : responder.read.Query) (reply : responder.write.Reply) {r : responder.write.Reply}
+      {qs : List Dns.Question} {st : Slice U8} (empty : responder.write.Reply.empty q.opt_present = ok r) (asNeeded : s1.truncate = .AsNeeded)
       (same : s1.arenas.sections = s.arenas.sections) (view : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s1.arenas.stage = ok st)
       (length : st.length = stage.length) (isReply : reply = { r with
         rcode, echo := reply.echo, qname_len := reply.qname_len, qtype := reply.qtype, qclass := reply.qclass, staged := reply.staged })
       (room : reply.staged.val ≤ 255) (echoed : reply.echo = true → ∃ n : Dns.Name, qs = [⟨n, fin16 reply.qtype, fin16 reply.qclass⟩] ∧
         wireOf (st.val.take reply.staged.val) = n.flat ∧ reply.qname_len.val = n.flat.length ∧ n.Valid) (silent : reply.echo = false → qs = []) :
-      ∃ full, ShortReply q1 rcode out out' outcome full := by
+      ∃ outcome s' out' full, responder.write.Server.finish MI s1 q1 reply on out = ok (outcome, s', out') ∧
+        ShortReply q1 rcode out out' outcome full := by
     have fields := (DnsEffect.Responder.Write.empty_effect _ r).mp empty
     have isRcode : reply.rcode = rcode := by rw [isReply]
     have answers : reply.answers = 0#usize := by rw [isReply]; exact fields.answers
@@ -107,39 +110,46 @@ theorem error_short (hlaw : DnsResponderArena.MemoryLawful MI) (ready : DnsRespo
         exact ⟨n, _, _, rfl, octets ▸ ⟨[], by simp⟩, isLength, valid, rfl, rfl⟩
       echo_false := silent
       answers_flat := by simp [answers, List.slice], authorities_flat := by simp [answers, authorities, List.slice]
-      additional_flat := by simp [answers, authorities, glue, extra, List.slice] }⟩ small ?_ ?_ short finish
+      additional_flat := by simp [answers, authorities, glue, extra, List.slice] }⟩ small ?_ ?_ short
     · rw [isReply]; exact fields.aa
     · rw [isReply]; exact fields.blocked
-  have bare {r : responder.write.Reply} (empty : responder.write.Reply.empty q.opt_present = ok r) : r.echo = false ∧ r.staged = 0#usize :=
-    have fields := (DnsEffect.Responder.Write.empty_effect _ r).mp empty
-    ⟨fields.echo, fields.staged⟩
+  have run {res} := (error_effect MI s q query rcode on out res).mpr
+  obtain ⟨r, empty⟩ := DnsEffect.Responder.Write.empty_ok q.opt_present
+  obtain ⟨op, opcode, -⟩ := DnsEffect.Responder.Read.opcode_answers q
+  have fields := (DnsEffect.Responder.Write.empty_effect _ r).mp empty
+  have bare : r.echo = false ∧ r.staged = 0#usize := ⟨fields.echo, fields.staged⟩
+  cases echo : echoB q op with
+  | false =>
+    obtain ⟨_, _, _, full, finish, is⟩ := sent (qs := []) q { r with rcode } empty ready.truncate_as_needed rfl stageView rfl rfl
+      (by simp [bare]) (by simp [bare]) fun _ => rfl
+    exact ⟨_, _, _, full, run (.plain empty opcode echo finish), is⟩
+  | true =>
+  cases first : q.first with
+  | none =>
+    obtain ⟨_, _, _, full, finish, is⟩ := sent (qs := []) { q with first := none } { r with rcode } empty ready.truncate_as_needed rfl stageView
+      rfl rfl (by simp [bare]) (by simp [bare]) fun _ => rfl
+    exact ⟨_, _, _, full, run (.noQuestion empty opcode echo first finish), is.sent, is.fits, is.header, is.few⟩
+  | some asked =>
   -- `expand` writes the name of the question into the stage.
-  have viewed {st st1 : Slice U8} {back : Slice U8 → S} {start : Usize} {len : Option Usize}
-      (view : MI.coreconvertAsMutSelf_StageSliceU8Inst.as_mut s.arenas.stage = ok (st, back))
-      (expand : responder.read.expand query start st 0#usize = ok (len, st1)) :
-      MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref (back st1) = ok st1 ∧ st1.length = stage.length := by
-    obtain ⟨_, _, lawful⟩ := hlaw.stage s.arenas.stage
-    rw [lawful.as_mut, ok.injEq, Prod.mk.injEq] at view
-    obtain ⟨rfl, rfl⟩ := view
-    have same := (expand_keeps ((DnsEffect.Responder.Read.expand_effect _ _ _ _ _).mp expand).2).1
-    have isStage := lawful.as_ref
-    rw [stageView, ok.injEq] at isStage
-    exact ⟨lawful.write_back st1 same, isStage ▸ same⟩
-  cases (error_effect MI s q query rcode on out _).mp run with
-  | plain empty _ _ finish =>
-    exact sent (qs := []) finish empty ready.truncate_as_needed rfl stageView rfl rfl (by simp [bare empty]) (by simp [bare empty]) fun _ => rfl
-  | noQuestion empty _ _ _ finish =>
-    obtain ⟨full, is⟩ :=
-      sent (qs := []) finish empty ready.truncate_as_needed rfl stageView rfl rfl (by simp [bare empty]) (by simp [bare empty]) fun _ => rfl
-    exact ⟨full, is.sent, is.fits, is.header, is.few⟩
-  | unread empty _ _ _ view expand finish =>
-    obtain ⟨view, length⟩ := viewed view expand
-    exact sent (qs := []) finish empty ready.truncate_as_needed rfl view length rfl (by simp [bare empty]) (by simp [bare empty]) fun _ => rfl
-  | echoed empty _ _ _ view expand finish =>
-    obtain ⟨view, length⟩ := viewed view expand
+  obtain ⟨st, back, lawful⟩ := hlaw.stage s.arenas.stage
+  have same := lawful.as_ref
+  rw [stageView, ok.injEq] at same
+  subst same
+  obtain ⟨len, st1, expand⟩ := DnsResponderEcho.expand_returns isQuery asked.name.start stage
+  have length : st1.length = stage.length := (expand_keeps ((DnsEffect.Responder.Read.expand_effect _ _ _ _ _).mp expand).2).1
+  have view := lawful.write_back st1 length
+  cases len with
+  | none =>
+    obtain ⟨_, _, _, full, finish, is⟩ := sent (s1 := { s with arenas := { s.arenas with stage := back st1 } }) (qs := []) q { r with rcode }
+      empty ready.truncate_as_needed rfl view length rfl (by simp [bare]) (by simp [bare]) fun _ => rfl
+    exact ⟨_, _, _, full, run (.unread empty opcode echo first lawful.as_mut expand finish), is⟩
+  | some len =>
     obtain ⟨n, valid, isLength, octets⟩ := DnsResponderEcho.expand_name expand
     have most := valid.2
     rw [← Dns.Wire.length_flat, ← isLength] at most
-    exact sent finish empty ready.truncate_as_needed rfl view length rfl most (fun _ => ⟨n, rfl, octets, isLength, valid⟩) nofun
+    obtain ⟨_, _, _, full, finish, is⟩ := sent (s1 := { s with arenas := { s.arenas with stage := back st1 } }) q
+      { r with rcode, echo := true, qname_len := len, qtype := asked.kind, qclass := asked.class, staged := len }
+      empty ready.truncate_as_needed rfl view length rfl most (fun _ => ⟨n, rfl, octets, isLength, valid⟩) nofun
+    exact ⟨_, _, _, full, run (.echoed empty opcode echo first lawful.as_mut expand finish), is⟩
 
 end DnsResponderWrites

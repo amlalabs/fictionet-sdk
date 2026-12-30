@@ -1,4 +1,5 @@
-import DnsEngine.Top.Loaded.Turn
+import DnsEngine.Top.Loaded.Missing
+import DnsEngine.Top.Loaded.ServeReturns
 
 /-! # The server that runs keeps every query
 
@@ -68,11 +69,13 @@ theorem serves_keep (hlaw : DnsResponderArena.MemoryLawful MI) {most : Nat} {zon
       (isBuffer : st.buffer.length + 65600 ≤ Usize.max) (inStream : st.consumed.val ≤ stream.length)
       (framed : Framed stream st.consumed message taken)
       (run : responder.resolve.Server.answer_or_fail MI st.server message.message st.buffer ask = ok (outcome, s1, buffer1)) :
-      Turn zone loads (wireOf message.message.val) st.buffer.length ask buffer1 outcome ∧ Holds MI most zone handle loads s1 ∧
+      Turn (fun nm => ask = .Missing ∧ Lacks zone loads (wireOf message.message.val) (nameOf nm)) (wireOf message.message.val) st.buffer.length
+        buffer1 outcome ∧ Holds MI most zone handle loads s1 ∧
         buffer1.length = st.buffer.length ∧ 2 ≤ taken.val ∧ st.consumed.val + taken.val ≤ stream.length := by
     obtain ⟨size, inside, -⟩ := framed_deframe framed inStream
     have writes := DnsResponderWrites.answer_or_fail_writes hlaw (held.rowsShort hlaw) run
-    exact ⟨turn hlaw held (by simp only [Slice.length] at isStream inside ⊢; omega) isBuffer run, held.frame writes.frame, writes.length,
+    have isQuery : message.message.length + 65600 ≤ Usize.max := by simp only [Slice.length] at isStream inside ⊢; omega
+    exact ⟨turn hlaw held.good.choose_spec (missing_lacks hlaw held isQuery) isQuery isBuffer run, held.frame writes.frame, writes.length,
       by omega, inside⟩
   induction walk with
   | spent over =>
@@ -145,14 +148,18 @@ theorem serves_keep (hlaw : DnsResponderArena.MemoryLawful MI) {most : Nat} {zon
     obtain ⟨came, -⟩ := answered held isBuffer kept.inStream framed run
     obtain ⟨_, first⟩ := framed_first framed kept.inStream
     cases came with
-    | missing asks lacks => exact ⟨messages, replies, { kept with }, asks, _, by simp [first], lacks⟩
+    | missing is => exact ⟨messages, replies, { kept with }, is.1, _, by simp [first], is.2⟩
 
 /-- The server that runs answers or keeps every query on a TCP connection, however short the buffers are. -/
 theorem engine_keeps (hlaw : DnsResponderArena.MemoryLawful MI) : KeepsEveryQuery (engine MI) := by
-  intro most zone handle loads s loaded stream out buffer ask isStream isOut isBuffer served s' out' buffer' run
+  intro most zone handle loads s loaded stream out buffer ask isStream isOut isBuffer
+  have held := holds_loaded hlaw loaded
+  obtain ⟨served, s', out', buffer', run⟩ :=
+    serve_returns hlaw held.good.choose_spec ask (RustSlice.short isStream) (RustSlice.short isBuffer) (out := out)
+  refine ⟨served, s', out', buffer', run, ?_⟩
   cases (serve_effect MI s stream out buffer ask _).mp run with
   | run walk consumed written stopped =>
-    obtain ⟨messages, replies, kept, left⟩ := serves_keep hlaw (RustSlice.short isStream) walk (messages := []) (replies := []) (holds_loaded hlaw loaded)
+    obtain ⟨messages, replies, kept, left⟩ := serves_keep hlaw (RustSlice.short isStream) walk (messages := []) (replies := []) held
       (RustSlice.short isBuffer) (Nat.le_refl _) ⟨Nat.zero_le _, Nat.zero_le _, by simp [start, wireOf, empty_deframe], .nil, by simp [start, wireOf]⟩
     rw [consumed, written, stopped]
     exact ⟨by rw [kept.taken], ⟨replies, by rw [kept.taken]; exact kept.settled, kept.written⟩, left⟩
