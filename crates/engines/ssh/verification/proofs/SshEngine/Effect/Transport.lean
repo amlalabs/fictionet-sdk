@@ -42,10 +42,14 @@ def aborts : step.Flush B N → Prop
 def frontNumber (n : U8) : Prop :=
   ∃ m, ring.Ring.front s.transport_ready = ok (some m) ∧ types.Msg.number m = ok n
 
+structure Selection (room : Bool) (plan : step.Flush B N) : Prop where
+  transport : plan = .Transport
+  space : room = true
+  allowed : ∃ n, frontNumber s n ∧ engine.Ssh.transport_send_allowed buf w a s n = ok true
+
 theorem selected (room : Bool) (plan : step.Flush B N) (live : ¬ aborts plan)
     (h : step.Ssh.transport_plan buf w a s room = ok (some plan)) :
-    plan = .Transport ∧ ∃ n, frontNumber s n ∧
-      engine.Ssh.transport_send_allowed buf w a s n = ok true := by
+    Selection buf w a s room plan := by
   rw [step.Ssh.transport_plan] at h
   split at h
   · simp at h
@@ -67,27 +71,38 @@ theorem selected (room : Bool) (plan : step.Flush B N) (live : ¬ aborts plan)
       · simp at h
       simp at h
       have front : frontNumber s n := ⟨m, ho, hn⟩
-      exact ⟨h.symm, n, front, hp⟩
+      have permit : ∃ k, frontNumber s k ∧ engine.Ssh.transport_send_allowed buf w a s k = ok true :=
+        ⟨n, front, hp⟩
+      exact { transport := h.symm, space := rfl, allowed := permit }
     · simp at h
       subst plan
       exact (live trivial).elim
 
 theorem transport_only (hm : s.send_material = none) (plan : step.Flush B N)
     (live : ¬ aborts plan) (h : step.Ssh.flush_plan buf w a s = ok (some plan)) :
-    ∃ room, step.Ssh.transport_plan buf w a s room = ok (some plan) := by
+    step.Ssh.transport_plan buf w a s true = ok (some plan) ∧
+      s.output.len.val < s.settings.output_limit.val := by
   have service : engine.Ssh.may_send_service buf w a s = ok false := by
     rw [engine.Ssh.may_send_service, hm]
     rfl
   rw [step.Ssh.flush_plan] at h
   split at h
   · simp at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨room, _, h⟩ := bind_ok_inv h
+  obtain ⟨free, output, h⟩ := bind_ok_inv h
+  obtain ⟨room, available, h⟩ := bind_ok_inv h
   obtain ⟨o, ho, h⟩ := bind_ok_inv h
   cases o with
   | some p =>
     simp at h
-    exact ⟨room, h ▸ ho⟩
+    subst p
+    have yes := (selected buf w a s room plan live ho).space
+    subst room
+    refine ⟨ho, ?_⟩
+    cases free with
+    | false => simp at available
+    | true =>
+      simp only [step.Ssh.output_room, ring.Ring.impl.len, bind_ok, Result.ok.injEq, decide_eq_true_eq] at output
+      exact (UScalar.lt_equiv _ _).mp output
   | none =>
     obtain ⟨r, _, h⟩ := bind_ok_inv h
     cases r with

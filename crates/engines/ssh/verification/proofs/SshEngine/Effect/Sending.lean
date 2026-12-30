@@ -20,11 +20,16 @@ def algorithms (read : B → Slice U8) (offer : types.KexInit B) : List Ssh.Byte
 
 open ReceiveBufferProofs (bind_ok_inv)
 
+structure Identification (next : engine.Ssh B W A N M) (offer : types.KexInit B) : Prop where
+  chosen : w.offer s.world s.send_epoch = ok offer
+  pushed : ∃ v added, ring.Ring.push s.output (.Identification v) = ok (added, next.output)
+  state : next = {s with identification_sent := true, first_offer := some offer, output := next.output}
+
 /-- Once our identification is accepted the offer is fixed, even if
 the world would choose differently when we begin the exchange. -/
 theorem identified (next : engine.Ssh B W A N M)
     (h : step.Ssh.on_identify buf w a s = ok (.Accepted, next)) :
-    ∃ offer, w.offer s.world s.send_epoch = ok offer ∧ next.first_offer = some offer := by
+    ∃ offer, Identification w s next offer := by
   rw [step.Ssh.on_identify] at h
   split at h
   · simp at h
@@ -32,15 +37,15 @@ theorem identified (next : engine.Ssh B W A N M)
   · simp at h
   obtain ⟨offer, ho, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+  obtain ⟨⟨_, _⟩, push, h⟩ := bind_ok_inv h
   simp at h
   subst next
-  exact ⟨offer, ho, rfl⟩
+  exact ⟨offer, {chosen := ho, pushed := ⟨_, _, push⟩, state := rfl}⟩
 
 theorem first_lists (offer sent : types.KexInit B) (next : engine.Ssh B W A N M)
     (ho : s.first_offer = some offer)
     (h : engine.Ssh.fresh_offer buf w a s = ok (sent, next)) :
-    sent.kex = offer.kex ∧ next.first_offer = none := by
+    sent.kex = offer.kex ∧ next = {s with first_offer := none} := by
   rw [engine.Ssh.fresh_offer, ho] at h
   obtain ⟨o, hfirst, h⟩ := bind_ok_inv h
   have same : ok offer = ok o := hfirst
@@ -66,9 +71,10 @@ variable (read : B → Slice U8)
 include hr in
 theorem negotiated (x : engine.Exchange B N M) (hx : s.exchange = some x) (peer : types.KexInit B) :
     ∃ next, engine.Ssh.first_kexinit buf w a s peer = ok next ∧
-      next.strict = mode (Ssh.strictOf (algorithms read peer) (algorithms read x.own)) := by
+      next.strict = mode (Ssh.strictOf (algorithms read peer) (algorithms read x.own)) ∧
+      next = { s with strict := next.strict, ext_info := next.ext_info } := by
   simp only [engine.Ssh.first_kexinit, hx, strict_of _ read hr, full, bind_ok, contains _ read hr]
-  split <;> exact ⟨_, rfl, rfl⟩
+  split <;> exact ⟨_, rfl, rfl, rfl⟩
 
 /-- Our first offer, before we know the peer's lists. -/
 def pending (own : types.KexInit B) : Prop :=

@@ -37,8 +37,10 @@ theorem strict_send (read : B → Slice U8)
     | agreed x hx hp hon => rw [after_peer buf w a s hm x hx hp, hon]
   refine ⟨generic buf w a s guard, defer buf w a s guard, ?_⟩
   intro plan h live
-  obtain ⟨room, ht⟩ := transport_only buf w a s hm plan live h
-  obtain ⟨hp, n, front, permit⟩ := selected buf w a s room plan live ht
+  obtain ⟨ht, -⟩ := transport_only buf w a s hm plan live h
+  have selection := selected buf w a s true plan live ht
+  have hp := selection.transport
+  obtain ⟨n, front, permit⟩ := selection.allowed
   rw [sending buf w a s guard, Result.ok.injEq] at permit
   exact ⟨hp, n, front, permit⟩
 

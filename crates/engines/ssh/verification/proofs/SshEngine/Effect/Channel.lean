@@ -1,0 +1,102 @@
+import SshEngine.Effect.Forwards
+
+/-! # The SSH connection service can terminate the transport -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_engine_ssh
+
+set_option autoImplicit false
+
+namespace SshEngine.StrictRun
+
+variable {B W A N M : Type}
+variable {read : B → Slice U8} {peer own msg : types.KexInit B}
+  {chosen first : Option (types.KexInit B)} {sent outs xs : List (types.Msg B N)}
+  {s next : engine.Ssh B W A N M} {buf : world.Bytes B} {w : world.World W B N M}
+  {a : world.Accounts A B}
+
+
+open ReceiveBufferProofs (bind_ok_inv)
+
+def Service (s next : engine.Ssh B W A N M) : Prop :=
+  ∀ ⦃read : B → Slice U8⦄ ⦃peer chosen first outs⦄, s.closed = false →
+    Seen read peer chosen first s outs → Seen read peer chosen first next outs
+
+theorem Frame.service (same : Frame s next) : Service s next :=
+  by intro read peer chosen first outs live h; exact same.keep h
+
+theorem Service.before {t : engine.Ssh B W A N M} (act : Service t next)
+    (same : Frame s t) : Service s next := by
+  intro read peer chosen first outs live h
+  exact act ((congrArg View.closed same.1).trans live) (same.keep h)
+
+theorem Service.close {reason}
+    (run : engine.Ssh.disconnect buf w a s reason = ok next) : Service s next :=
+  by intro read peer chosen first outs live h; exact h.disconnect live run
+
+macro "service_cases " h:ident : tactic =>
+  `(tactic|
+    (local_frame $h
+     all_goals try exact Frame.service ⟨rfl, rfl, rfl⟩
+     all_goals try exact (Service.close $h).before ⟨rfl, rfl, rfl⟩))
+
+theorem service_receive_data {pos code bytes}
+    (h : connection.Ssh.receive_data buf w a s pos code bytes = ok next) : Service s next := by
+  rw [connection.Ssh.receive_data.eq_def] at h
+  service_cases h
+
+theorem service_channel_notice {pos reply req}
+    (h : connection.Ssh.channel_notice buf w a s pos reply req = ok next) : Service s next := by
+  rw [connection.Ssh.channel_notice.eq_def] at h
+  service_cases h
+  have kept := frame_apply_request h
+  apply Frame.service; exact kept
+
+theorem service_receive_request_reply {pos accepted}
+    (h : connection.Ssh.receive_request_reply buf w a s pos accepted = ok next) : Service s next := by
+  rw [connection.Ssh.receive_request_reply.eq_def] at h
+  service_cases h
+  have kept := frame_apply_request h
+  apply Frame.service; exact kept
+
+theorem service_receive_open_failure {id reason}
+    (h : connection.Ssh.receive_open_failure buf w a s id reason = ok next) : Service s next := by
+  rw [connection.Ssh.receive_open_failure.eq_def] at h
+  service_cases h
+
+  have kept := frame_drop_openings (by assumption)
+  apply Frame.service; exact kept
+
+theorem service_receive_confirmation {id who win maxPacket data}
+    (h : connection.Ssh.receive_confirmation buf w a s id who win maxPacket data = ok next) : Service s next := by
+  rw [connection.Ssh.receive_confirmation.eq_def] at h
+  service_cases h
+
+  have kept := frame_new_channel (by assumption)
+  apply Frame.service; exact kept
+
+theorem service_receive_open {who win maxPacket kind}
+    (h : connection.Ssh.receive_open buf w a s who win maxPacket kind = ok next) : Service s next := by
+  rw [connection.Ssh.receive_open.eq_def] at h
+  service_cases h
+
+  all_goals first
+    | have kept := frame_open_failure h
+      apply Frame.service; exact kept
+    | have kept := frame_spend_x11 (by assumption)
+      apply Frame.service; exact kept
+
+theorem service_receive_global_reply {success data}
+    (h : connection.Ssh.receive_global_reply buf w a s success data = ok next) : Service s next := by
+  rw [connection.Ssh.receive_global_reply.eq_def] at h
+  service_cases h
+
+  all_goals first
+    | have kept := frame_drop_newest_remote_forward h
+      apply Frame.service; exact kept
+    | have kept := frame_remote h
+      apply Frame.service; exact kept
+    | have kept := frame_drop_newest_remote_forward (by assumption)
+      apply Frame.service; exact kept
+
+end SshEngine.StrictRun

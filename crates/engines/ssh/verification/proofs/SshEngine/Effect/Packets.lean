@@ -64,4 +64,20 @@ theorem sending (hs : engine.Ssh.strict_sending buf w a s = ok true) (n : U8) :
       simp only [allowed, bne_iff_ne, ne_eq, byte_eq]
       split <;> simp_all
 
+@[simp] theorem offer_number (k : types.KexInit B) :
+    types.Msg.number (N := N) (.Kexinit k) = ok 20#u8 := by
+  rw [types.Msg.number, types.number.KEXINIT]
+
+@[simp] theorem reply_number (key sig : B) (f : N) :
+    types.Msg.number (.KexdhReply key f sig) = ok 31#u8 := by
+  rw [types.Msg.number, types.number.KEXDH_REPLY]
+
+@[simp] theorem switch_number :
+    types.Msg.number (B := B) (N := N) .Newkeys = ok 21#u8 := by
+  rw [types.Msg.number, types.number.NEWKEYS]
+
+@[simp] theorem disconnect_number (n : U32) (text lang : B) :
+    types.Msg.number (N := N) (.Disconnect n text lang) = ok 1#u8 := by
+  rw [types.Msg.number, types.number.DISCONNECT]
+
 end SshEngine
