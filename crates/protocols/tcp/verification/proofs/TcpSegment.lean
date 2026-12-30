@@ -745,4 +745,73 @@ theorem begin_seal_rfc (net : segment.Network) (o : segment.Outgoing) (extra hea
         data := ⟪payload.val⟫ } := by
   exact begin_seal_seg net o extra header payload xs hx hxs
 
+/-! ## Consequences used when taking a segment
+
+Keep the fields visible so a caller can rewrite a single field of the
+decoded header. -/
+
+set_option quotPrecheck false in
+local notation "header⟦" f "⟧" =>
+  ({ srcPort := UInt16.ofNat (f : segment.Fields).source_port.val
+     dstPort := UInt16.ofNat (f : segment.Fields).destination_port.val
+     seq := UInt32.ofNat (f : segment.Fields).sequence.val
+     ack := UInt32.ofNat (f : segment.Fields).acknowledgment.val
+     dataOffset := (f : segment.Fields).data_offset.val
+     reserved := (f : segment.Fields).reserved.val
+     flags := TcpProtoSpec.Flags.ofNat (f : segment.Fields).flags.val
+     window := UInt16.ofNat (f : segment.Fields).window.val
+     checksum := UInt16.ofNat (f : segment.Fields).checksum.val
+     urgent := UInt16.ofNat (f : segment.Fields).urgent.val } : TcpProtoSpec.Header)
+
+theorem decode_received_rfc_detailed (network : segment.Network) (bytes : Slice U8)
+    (r : core.result.Result segment.Decoded segment.DecodeError)
+    (hdec : segment.decode_received network bytes = ok r) :
+    match r with
+    | .Err e => TcpProtoSpec.Received (netOf network) ⟪bytes.val⟫ (.drop (errOf e))
+    | .Ok d => ∃ seg, TcpProtoSpec.Received (netOf network) ⟪bytes.val⟫ (.accept seg) ∧
+        seg.header = header⟦d.fields⟧ ∧ Rep d.options seg.options := by
+  obtain ⟨answer, run, result⟩ := decode_received_rfc network bytes
+  rw [hdec, Result.ok.injEq] at run
+  subst answer
+  cases r with
+  | Err e =>
+    dsimp only at result
+    rw [errOf_eq] at result
+    exact result
+  | Ok d =>
+    obtain ⟨seg, received, header, -, mss, -, ws, -, ts, -, sp, len, sack⟩ := result
+    rw [mssValues_eq] at mss
+    rw [wsValues_eq] at ws
+    rw [tsValues_eq] at ts
+    rw [sackValues_eq] at sack
+    refine ⟨seg, received, header, ⟨mss, ws, ts, ?_, len, sack⟩⟩
+    cases h : d.options.sack_permitted <;> rw [h] at sp <;> exact sp
+
+theorem decode_received_rfc_with_options (network : segment.Network) (bytes : Slice U8)
+    (r : core.result.Result segment.Decoded segment.DecodeError)
+    (hdec : segment.decode_received network bytes = ok r) :
+    match r with
+    | .Err _ => ∃ e, TcpProtoSpec.Received (netOf network) ⟪bytes.val⟫ (.drop e)
+    | .Ok d => ∃ seg, TcpProtoSpec.Received (netOf network) ⟪bytes.val⟫ (.accept seg) ∧
+        seg.header = header⟦d.fields⟧ ∧ Rep d.options seg.options := by
+  cases r with
+  | Ok d => exact decode_received_rfc_detailed network bytes (.Ok d) hdec
+  | Err e => exact ⟨errOf e, decode_received_rfc_detailed network bytes (.Err e) hdec⟩
+
+theorem decode_received_total_rfc (network : segment.Network) (bytes : Slice U8) :
+    ∃ r, segment.decode_received network bytes = ok r ∧
+      match r with
+      | .Err _ => ∃ e, TcpProtoSpec.Received (netOf network) ⟪bytes.val⟫ (.drop e)
+      | .Ok d => ∃ seg, TcpProtoSpec.Received (netOf network) ⟪bytes.val⟫ (.accept seg) ∧
+          seg.header = header⟦d.fields⟧ ∧ seg.data = ⟪bytes.val.drop (4 * d.fields.data_offset.val)⟫ := by
+  obtain ⟨r, run, result⟩ := decode_received_rfc network bytes
+  refine ⟨r, run, ?_⟩
+  cases r with
+  | Err e =>
+    dsimp only at result
+    exact ⟨_, result⟩
+  | Ok d =>
+    obtain ⟨seg, received, header, data, -⟩ := result
+    exact ⟨seg, received, header, data⟩
+
 end TcpSegmentRfc
