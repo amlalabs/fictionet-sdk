@@ -1,11 +1,13 @@
 import DhcpEngine.Top.Client.Build
+import DnsEngine.Top.Resolver.Build
 import DnsEngine.Top.Responder.Build
 import DhcpEngine.Effect.Builder.BuildAnswers
+import DnsEngine.Effect.Resolver.BuildAnswers
 import DnsEngine.Effect.Responder.BuildAnswers
 import RestsOnFoundations
 import StatementPin
 
-/-! The DHCP client and DNS server builders return and report refused allocations. Each theorem rests
+/-! The builders of the DHCP client, the DNS server and the DNS resolver return and report refused allocations. Each theorem rests
 on Lean's foundations alone (`RestsOnFoundations`). Its pin has, for each file with a part of the statement, the hash of the definitions
 it rests on there, outside the translation of the Rust. A change to one of them fails this file, and the new pin goes in with the commit
 that changes the text. -/
@@ -19,6 +21,11 @@ that changes the text. -/
   DhcpAllocation.reversed_refuted
   DnsServerAllocation.build_answers
   DnsServerAllocation.blame_refuted
+  DnsResolver.build_cases
+  DnsResolver.build_starts
+  DnsResolverAllocation.build_answers
+  DnsResolverAllocation.blame_refuted
+  DnsResolverAllocation.reversed_refuted
 
 /--
 info: DhcpEngine.Effect.Builder.Build 8040336170290556358
