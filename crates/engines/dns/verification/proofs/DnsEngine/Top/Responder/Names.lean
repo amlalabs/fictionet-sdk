@@ -6,10 +6,12 @@ import DnsEngine.Lemmas.Responder.Store.Inv
 
 /-! # Every name a program can have is valid
 
-`DnsResponderRun.CallFits` asks a program for valid names (`NameOk`). A
-program gets a `Name` as `Name::ROOT`, from `Name::from_text` or
-`Name::from_wire`, from `Name::with_case`, and from the server as
-`Outcome::Missing` or `Stop::Missing`, for which `MeetsRfc` says it. The
+`DnsResponderRun.CallFits` and `DnsResolver.resolver_rfc` ask a program for
+valid names (`NameOk`). A program gets a `Name` as `Name::ROOT`, from
+`Name::from_text`, `Name::from_wire`, `Name::with_case` or `Name::clone`,
+from the server as `Outcome::Missing` or `Stop::Missing`, for which
+`MeetsRfc` says it, and from the resolver in `Taken::Answer`
+(`DnsResolver.ShowsBelow`) and `Output::Query` (`DnsResolver.SentOk`). The
 theorems here say it of the others, and that `Name::from_text` returns for
 every text. -/
 
@@ -139,5 +141,9 @@ theorem with_case_ok {nm cased : names.Name} {case : Array U8 32#usize} (valid :
   obtain ⟨m, hm, flat⟩ := DnsEngineNames.with_case_preserves_valid nm cased case run
     ⟨n, hn.valid, by have := hn.flat; rwa [nameBytes_val] at this⟩
   exact ⟨m, hm, by rw [nameBytes_val]; exact flat⟩
+
+theorem clone_ok {nm copy : names.Name} (valid : NameOk nm)
+    (run : names.Name.Insts.CoreCloneClone.clone nm = ok copy) : NameOk copy :=
+  DnsEffect.Lib.ok_inj run ▸ valid
 
 end DnsResponderNames
