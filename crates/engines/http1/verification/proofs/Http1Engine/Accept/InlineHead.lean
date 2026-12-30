@@ -70,11 +70,12 @@ theorem take_head {H K C : Type} {HEAD LINES PENDING USER WIRE : Usize}
     (cB : core.clone.Clone Unit) (hH : fields.Head H)
     (kK : fictionet_proto_http1.http1.send.Knowledge K) (cC : Clock C)
     (s : Http1 Unit H K C HEAD LINES PENDING USER WIRE)
+    (initial : s.now = s.last_activity) (off : s.config.idle_timeout = none)
     (empty : s.segment = none) (room : 48#usize ≤ s.config.stream_segment) :
     ∃ held, rules.Http1.receive_stream aR aM cB hH kK cC s (.Data headOctets) =
       ok { s with segment := some held } ∧ held.bytes = headOctets ∧ held.«at» = 0#usize := by
   refine Http1EngineRuns.take_below_data aR aM cB hH kK cC s headOctets 48#usize 0#usize
-    (headOctets_len aR) (headOctets_backing_len aR) ?_
+    (headOctets_len aR) (headOctets_backing_len aR) initial off ?_
   have nonnegative : 0#usize ≤ s.config.stream_backing := by scalar_tac
   simp [empty, core.option.Option.is_some, not_lt_of_ge room, not_lt_of_ge nonnegative]
 

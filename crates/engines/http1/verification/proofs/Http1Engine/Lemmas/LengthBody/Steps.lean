@@ -52,7 +52,7 @@ theorem take_below_step (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
   | sameCore sc hu =>
     exact Keeps.of_same g sc.carry sc.segment sc.decoder sc.reading sc.read
       (by rw [sc.connection]) hu
-  | loaded held _ eq =>
+  | loaded held _ _ eq =>
     subst eq
     refine ⟨⟨fun _ => by simp, fun _ => hca⟩, Pushed.refl _, ?_⟩
     intro m n e hr'

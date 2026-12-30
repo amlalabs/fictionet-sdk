@@ -226,7 +226,7 @@ theorem client_take_below_step {ch : Choices} {config : Config}
     ClientInvFull ctx s' log := by
   cases http1_take_below_effect aR aM cB hH kK cC s s' ev h with
   | sameCore sc _ => exact hI.of_sameCore_below sc
-  | loaded held hle eq =>
+  | loaded held _ hle eq =>
     subst eq
     exact {
       is_client := hI.is_client, cfg := hI.cfg, dec_server := hI.dec_server

@@ -9,6 +9,8 @@ public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.Below
 public import FictionetEngineHttp1.Groups.ConnectionStatus
+public import FictionetEngineHttp1.Groups.rules_Http1_active
+public import FictionetEngineHttp1.Groups.rules_Http1_timed_out
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -42,18 +44,38 @@ def rules.Http1.receive_stream
   := do
   match event with
   | fictionet_interface_byte_stream.Event.Data span =>
-    let b := core.option.Option.is_some self.segment
-    let i ←
+    let length ←
       fictionet_core.byte_stream.octets.Octets.len coreconvertAsRefBSliceU8Inst
         span
-    let i1 ←
+    let b := core.option.Option.is_some self.segment
+    let i ←
       fictionet_core.byte_stream.octets.Octets.backing_len
         coreconvertAsRefBSliceU8Inst span
-    if (b || (i > self.config.stream_segment)) || (i1 >
+    if (b || (length > self.config.stream_segment)) || (i >
       self.config.stream_backing)
     then ok { self with below := Below.Failed, overrun := true }
     else
-      ok { self with segment := (some { bytes := span, «at» := 0#usize }) }
+      if length != 0#usize
+      then
+        let b1 ←
+          rules.Http1.timed_out coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+            fictionet_proto_http1http1sendKnowledgeInst ClockInst self
+        if b1
+        then
+          ok
+            { self with segment := (some { bytes := span, «at» := 0#usize })
+            }
+        else
+          let self1 ←
+            rules.Http1.active coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+              fictionet_proto_http1http1sendKnowledgeInst ClockInst self
+          ok
+            { self1 with segment := (some { bytes := span, «at» := 0#usize })
+            }
+      else
+        ok { self with segment := (some { bytes := span, «at» := 0#usize }) }
   | fictionet_interface_byte_stream.Event.Ended ending =>
     let (b, b1) ←
       match self.below with

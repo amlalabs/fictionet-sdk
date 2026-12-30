@@ -810,13 +810,19 @@ impl<
     pub(crate) fn receive_stream(&mut self, event: StreamEvent<B>) {
         match event {
             StreamEvent::Data { span } => {
+                let length = span.len();
                 if self.segment.is_some()
-                    | (span.len() > self.config.stream_segment)
+                    | (length > self.config.stream_segment)
                     | (span.backing_len() > self.config.stream_backing)
                 {
                     self.overrun = true;
                     self.below = Below::Failed;
                 } else {
+                    // A fragment counts even before it completes a head.
+                    // Leave an expired clock for the timeout to run first.
+                    if length != 0 && !self.timed_out() {
+                        self.active();
+                    }
                     self.segment = Some(Held { bytes: span, at: 0 });
                 }
             }
