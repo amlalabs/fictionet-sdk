@@ -1,0 +1,82 @@
+import DnsEngine.Record.Resolver.OwnMemory
+import DnsEngine.Top.Resolver.Answered
+import DnsEngine.Top.Resolver.BuildReturns
+import DnsEngine.Top.Resolver.Calls
+import DnsEngine.Top.Resolver.Choice
+import DnsEngine.Top.Resolver.Found
+import DnsEngine.Top.Resolver.Idle
+import DnsEngine.Top.Resolver.Lookup
+import DnsEngine.Top.Resolver.Over
+import DnsEngine.Top.Resolver.QueryWire
+import DnsEngine.Top.Resolver.ReadMessage
+import DnsEngine.Top.Resolver.Reply
+import DnsEngine.Top.Resolver.RoundTrip
+import DnsEngine.Top.Resolver.SendUdp
+import DnsEngine.Top.Resolver.Witness
+import DnsEngine.Top.Resolver.WrongRuns
+import DnsEngine.Top.Responder.Names
+import RestsOnFoundations
+
+/-! The release theorems about a DNS resolver, with a resolver that a program makes and runs, and the wrong runs that `resolver_rfc`
+refuses. Each rests on Lean's foundations alone (`RestsOnFoundations`).
+
+`resolver_rfc` asks three things of a program: its memory is lawful (`MemoryLawful`), as slices, arrays and the memory of `Builder::build`
+are; the names it asks for are valid (`NameOk`), as every `Name` it can have is; and its table of servers is one that Rust can hold. -/
+
+#rests_on_foundations
+  DnsResolver.resolver_rfc
+  DnsResolver.build_in_returns
+  DnsResolver.build_in_shaped
+  DnsResolver.step_returns
+  DnsResolver.take_below_returns
+  DnsResolver.take_above_returns
+  DnsResolver.give_returns
+  DnsResolver.wake_returns
+  DnsResolver.now_returns
+  DnsResolver.sliceMemory_lawful
+  DnsResolver.arrayMemory_lawful
+  DnsResolver.owned_lawful
+  DnsResponderNames.root_ok
+  DnsResponderNames.from_text_ok
+  DnsResponderNames.from_wire_ok
+  DnsResponderNames.with_case_ok
+  DnsResponderNames.clone_ok
+
+/-! What single functions do, against the rules for them. -/
+
+#rests_on_foundations
+  DnsResolver.answered_rfc
+  DnsResolver.built_rfc
+  DnsResolver.close_rfc
+  DnsResolver.found_rfc
+  DnsResolver.lookup_rfc
+  DnsResolver.mean_rfc
+  DnsResolver.next_rfc
+  DnsResolver.out_of_use_rfc
+  DnsResolver.over_rfc
+  DnsResolver.read_rfc
+  DnsResolver.reply_rfc
+  DnsResolver.udp_rfc
+  DnsQueryWire.query_wire_rfc
+
+#rests_on_foundations
+  DnsResolver.Witness.kept
+  DnsResolver.Witness.followed_ok
+  DnsResolver.Witness.alias_as_result_refuted
+  DnsResolver.Witness.early_failure_refuted
+  DnsResolver.Witness.one_try_refuted
+  DnsResolver.Witness.failed_server_again_refuted
+  DnsResolver.Witness.past_deadline_refuted
+  DnsResolver.Witness.others_first_refuted
+  DnsResolver.Witness.endless_refuted
+  DnsResolver.Witness.data_from_nowhere_refuted
+  DnsResolver.Witness.second_result_refuted
+  DnsResolver.Witness.sends_ok
+  DnsResolver.Witness.no_draw_refuted
+  DnsResolver.Witness.low_port_refuted
+  DnsResolver.Witness.other_address_refuted
+  DnsResolver.Witness.other_port_refuted
+  DnsResolver.Witness.other_host_port_refuted
+  DnsResolver.Witness.other_id_refuted
+  DnsResolver.Witness.other_question_refuted
+  DnsResolver.Witness.loop_refuted
