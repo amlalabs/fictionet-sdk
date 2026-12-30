@@ -9739,7 +9739,9 @@ RFC 3596 2.3: when answering from this authoritative zone:
 * an existing terminal name (including an empty non-terminal) reached along the
   answer chain MUST NOT receive NXDOMAIN, whereas an in-zone CNAME chain ending
   at a non-existent name MAY (and MUST, under `ZoneWildcardRules`) receive
-  NXDOMAIN (RFC 2308 2.1 Type 2, RFC 6604 3);
+  NXDOMAIN (RFC 2308 2.1 Type 2, RFC 6604 3). Nor does it receive YXDOMAIN,
+  which says that a DNAME made the name too long (RFC 6672 2.2): the RCODE is
+  that of the last name of the chain (RFC 6604 3);
 * whenever QTYPE is neither CNAME nor ANY and a reached in-zone name owns a
   CNAME in `configured`, that CNAME MUST be copied into `full.answer`
   (RFC 1034 4.3.2 step 3a), unless the name's data is not only a CNAME for
@@ -9769,7 +9771,7 @@ def ZoneAnswerComplete (z : Zone) (cls : Fin (2 ^ 16)) (configured : List RR)
     (∃ qn ∈ q.question, z.Contains qn.qname ∧ qn.qclass = cls) → full.header.aa = true) ∧
   -- RFC 1034 4.3.2 step 3a, RFC 4592 2.2.2, RFC 8020 3.1, RFC 2308 2.1,
   -- RFC 6604 3: existing terminal names (including ENTs) reached in this zone
-  -- MUST NOT receive NXDOMAIN; an alias node being followed to a target is not
+  -- MUST NOT receive NXDOMAIN, nor YXDOMAIN; an alias node being followed to a target is not
   -- terminal, so an in-zone CNAME chain ending at an absent target may get NXDOMAIN.
   (∀ qn ∈ q.question, qn.qclass = cls →
     ∀ n, AnswerName qn full.answer cls n → (z.Contains n ∧ ¬ (parentDs ∧ Name.Equiv n z.origin)) →
@@ -9779,7 +9781,7 @@ def ZoneAnswerComplete (z : Zone) (cls : Fin (2 ^ 16)) (configured : List RR)
         (¬ ∃ c ∈ configured, c.rclass = cls ∧ Name.Equiv c.name n ∧
           c.type.val = RRType.cname) ∨
         BesideCnameAnswers cls configured qn.qtype.val n) →
-      full.rcode ≠ Rcode.nxDomain) ∧
+      full.rcode ≠ Rcode.nxDomain ∧ full.rcode ≠ Rcode.yxDomain) ∧
   -- RFC 1034 4.3.2 step 3a: if a reached in-zone node owns a CNAME and QTYPE
   -- is neither CNAME nor ANY, copy that CNAME RR into the answer section,
   -- unless the node's data is not only a CNAME for QTYPE ("Otherwise").
@@ -10147,15 +10149,15 @@ answer's CNAME chain (`AnswerName qn full.answer cls n`):
   3.6.2);
 * when `n` does not exist and no DNAME matches:
   - if `WildcardSource` matches `src`, non-CNAME wildcard matches forbid
-    `NXDOMAIN`, NOERROR answers synthesize every matching RR (and wildcard CNAMEs)
+    `NXDOMAIN` and `YXDOMAIN`, NOERROR answers synthesize every matching RR (and wildcard CNAMEs)
     at `n`, and even an `NXDOMAIN` after a wildcard CNAME must include the
     synthesized CNAME; when the QTYPE's RRset is beside the wildcard's CNAME
     (`BesideCnameAnswers`, RFC 4592 3.3.3), the CNAME is neither synthesized
     nor followed;
   - if no wildcard matches, `full.rcode = Rcode.nxDomain ∧ full.header.aa = true`
     (RFC 1034 4.3.2 step 3c, RFC 2308 2.1 Type 2, RFC 6604 3);
-* when `n` exists: if `n` is terminal (not a followed CNAME), `full.rcode ≠ Rcode.nxDomain`,
-  and every answer RR owned by `n` comes from `configured` or DNAME synthesis.
+* when `n` exists: if `n` is terminal (not a followed CNAME), the RCODE is neither
+  `NXDOMAIN` nor `YXDOMAIN`, and every answer RR owned by `n` comes from `configured` or DNAME synthesis.
 
 The zone's origin is skipped when `parentDs` holds (RFC 4035 3.1.4.1, as in
 `ZoneAnswerComplete`).
@@ -10198,7 +10200,7 @@ def ZoneWildcardRules (z : Zone) (cls : Fin (2 ^ 16)) (configured : List RR)
               (¬ ∃ c ∈ configured, c.rclass = cls ∧ Name.Equiv c.name src ∧
                 c.type.val = RRType.cname) ∨
               BesideCnameAnswers cls configured qn.qtype.val src)) →
-          full.rcode ≠ Rcode.nxDomain) ∧
+          full.rcode ≠ Rcode.nxDomain ∧ full.rcode ≠ Rcode.yxDomain) ∧
         -- RFC 4592 3.3.3: the wildcard's CNAME is copied unless the data at
         -- the source of synthesis is not only a CNAME for QTYPE.
         (∀ src, WildcardSource z cls configured n src → full.rcode = Rcode.noError →
@@ -10231,7 +10233,7 @@ def ZoneWildcardRules (z : Zone) (cls : Fin (2 ^ 16)) (configured : List RR)
             (¬ ∃ c ∈ configured, c.rclass = cls ∧ Name.Equiv c.name n ∧
               c.type.val = RRType.cname) ∨
             BesideCnameAnswers cls configured qn.qtype.val n) →
-          full.rcode ≠ Rcode.nxDomain) ∧
+          full.rcode ≠ Rcode.nxDomain ∧ full.rcode ≠ Rcode.yxDomain) ∧
         ∀ x ∈ full.answer, Name.Equiv x.name n → x.rclass = cls →
           (∃ a ∈ configured, SameRR a x) ∨ (∃ d ∈ configured, CnameSynthesizable d x))
 
