@@ -22,16 +22,15 @@ local notation "driver" => native (HEAD := HEAD) (LINES := LINES) (PENDING := PE
 
 variable {s next : Http1 B H K C HEAD LINES PENDING USER WIRE}
 
-private theorem open_safe {opened cfg server knowledge clock}
+theorem opening_room {opened cfg server knowledge clock}
     (made : Http1.new HEAD LINES PENDING USER WIRE aR aM cB hH kK cC opened cfg server knowledge clock =
-      ok (some s)) : Safe s := by
+      ok (some s)) : ReadSpace s ∧ 6 ≤ WIRE.val := by
   cases (http1_new_iff aR aM cB hH kK cC _ _ _ _ _ _).mp made with
   | unfit _ eq | noDecoder _ _ eq => cases eq
   | created fits _ _ _ _ _ _ _ _ _ wire _ user _ eq fields =>
     cases Option.some.inj eq
     obtain ⟨_, userNew, userHeld⟩ := QueueProofs.new_spec (Event B) USER
     obtain ⟨_, wireNew, wireHeld⟩ := QueueProofs.new_spec (Wire B) WIRE
-    apply ReadSpace.safe
     rw [ReadSpace, fields.user_eq, fields.wire_eq,
       Result.ok_injective (user.symm.trans userNew), Result.ok_injective (wire.symm.trans wireNew),
       userHeld.1, wireHeld.1]
@@ -40,7 +39,7 @@ private theorem open_safe {opened cfg server knowledge clock}
       rw [rules.RULE_WRITES, rules.READ_WRITES] at add
       have := Http1EngineLengthBody.uadd_ok add
       simp only [List.length_nil]
-      constructor <;> scalar_tac
+      refine ⟨⟨?_, ?_⟩, ?_⟩ <;> scalar_tac
     | _ => contradiction
 
 private theorem above_pull_safe {ev} (safe : Safe s)
@@ -69,7 +68,7 @@ open Http1EnginePortIntake Http1EnginePorts
 
 theorem public_safe {cfg opened turns} (run : Run driver cfg opened turns s) : Safe s := by
   induction run with
-  | start made => exact open_safe aR aM cB hH kK cC made
+  | start made => exact (opening_room aR aM cB hH kK cC made).1.safe
   | more prior ran ih =>
     rename_i action _
     cases action with
