@@ -1,4 +1,4 @@
-import DhcpEngine.Effect.Client.Ports
+import DhcpEngine.Effect.Client.Admission
 import FictionetEngineDhcp
 import DhcpBehavior
 import CoreProofs.Effect.Ring
@@ -339,14 +339,6 @@ scoped notation "clPumped " C:max asRef:max cl:max inst:max EInst:max entropy:ma
         Client.fire asRef cl inst EInst x entropy = ok (true, x₁) ∧ ih x₁ x' r' ∧
         r = (x, clEventOf asRef inst x t, x₁) :: r')
     fuel c c' rest)
-scoped notation "clUntaken " c:max a:max o:max =>
-  (match a with
-    | Dhcp.ClientAction.Tick _ => o = Dhcp.ClientObservation.Refused
-    | Dhcp.ClientAction.Receive m => o = Dhcp.ClientObservation.Blocked m
-    | Dhcp.ClientAction.Probe addr _ => o ≠ Dhcp.ClientObservation.Consumed ∨
-        ¬ (∃ l, (c).candidate = some l ∧ l.configuration.address = addr)
-    | Dhcp.ClientAction.Command _ => o ≠ Dhcp.ClientObservation.Consumed
-    | Dhcp.ClientAction.Drain => o = Dhcp.ClientObservation.Output none ∨ o = Dhcp.ClientObservation.Refused)
 scoped notation "clOwn " asRef:max cl:max inst:max EInst:max entropy:max c:max a:max o:max
     c₁:max e:max =>
   (match a with
@@ -377,7 +369,7 @@ scoped notation "clOwn " asRef:max cl:max inst:max EInst:max entropy:max c:max a
         c₁ = { c with outputs := (c₁).outputs, release_ahead := (c₁).release_ahead })
 scoped notation "clStagesOf " C:max asRef:max cl:max inst:max EInst:max entropy:max c:max a:max o:max
     c':max ss:max =>
-  ((clUntaken c a o ∧ ss = [] ∧ c' = c) ∨
+  ((clUntaken inst c a o ∧ ss = [] ∧ c' = c) ∨
     ∃ (c₁ : C), ∃ (e : Option Dhcp.ClientEvent), ∃ rest,
       clOwn asRef cl inst EInst entropy c a o c₁ e ∧
       clPumped C asRef cl inst EInst entropy 3 c₁ c' rest ∧ ss = (c, e, c₁) :: rest)
@@ -493,6 +485,8 @@ scoped notation "clRunsRfc " step:max =>
             Client B M O Q V W S),
           (∀ i < n, Dhcp.ClientCut (fun t : U64 => t.val)
             (fun c : Client B M O Q V W S => opened.val + c.now.val)
+            (fun c t => clBadTime opened c t)
+            (fun c t => clReturn asRef cl inst opened c t)
             (fun c a o c' ss =>
               clStagesOf (Client B M O Q V W S) asRef cl inst EInst entropy c a o c' ss)
             (st i) (act i) (obs i) (st (i + 1)) (stages i)) ∧

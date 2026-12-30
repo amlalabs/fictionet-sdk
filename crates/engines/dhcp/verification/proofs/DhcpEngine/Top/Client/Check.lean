@@ -1,5 +1,5 @@
 import DhcpEngine.Lemmas.Client.Steps.Input
-import DhcpEngine.Top.Client.Built
+import DhcpEngine.Top.Client.RefusalCheck
 import DhcpEngine.Top.Client.Rfc
 import DhcpWireProofs
 
@@ -15,12 +15,6 @@ open DhcpEngineCheck DhcpEngineRfc
 open Machines.Storage (SliceLawful)
 
 namespace DhcpClientCheck
-
-/-- Clones of `sliceClone` hold the same octets. -/
-theorem clone_law : ∀ b b', core.clone.Clone.clone sliceClone b = ok b' →
-    core.convert.AsRef.as_ref sliceAsRef b' = core.convert.AsRef.as_ref sliceAsRef b := by
-  intro b b' h
-  rw [← Library.ok_inj h]
 
 /-! ## A client that hands out what it does not have -/
 

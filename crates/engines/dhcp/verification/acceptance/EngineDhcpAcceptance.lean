@@ -611,7 +611,8 @@ no calls from the client `Builder::build_in` makes on the memory `Builder::build
 takes. `DhcpClientCheck.one_address` shows that a builder that copies another
 hardware address into the client breaks the statement on a run of one
 DHCPINFORM. `DhcpClientCheck.refutes_drain` rules out a client that answers
-`Consumed` to `Give` with no output. -/
+`Consumed` to `Give` with no output. `DhcpClientCheck.refutes_refusal` rules out
+a client that refuses every step, even at the opening instant with an empty queue. -/
 
 #rfc_acceptance DhcpEngineRfc.client_meets_rfc_rfc
   (witness := DhcpClientCheck.witness)
