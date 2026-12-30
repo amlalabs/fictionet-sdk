@@ -8,12 +8,13 @@ public import FictionetLayerLinkCounted.discovery_Link_advertised
 public import FictionetLayerLinkCounted.discovery_Link_expire_anycast_owed_loop
 public import FictionetLayerLinkCounted.discovery_Link_redirected
 public import FictionetLayerLinkCounted.discovery_Link_router_advertised
+public import FictionetLayerLinkCounted.discovery_Link_router_solicited
 public import FictionetLayerLinkCounted.discovery_Link_solicited
 public import FictionetLayerLinkCounted.discovery_Link_timers_loop0
 public import FictionetLayerLinkCounted.nd_Nd_listens_loop
 public import FictionetLayerLinkCounted.nd_is_multicast
 public import FictionetLayerLinkCounted.ndwire_envelope_loop
-public import FictionetLayerLinkCounted.ndwire_read_loop
+public import FictionetLayerLinkCounted.ndwire_read_as_loop
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -54,11 +55,29 @@ def discovery.Link.discovery
         if now >= self.due
         then discovery.Link.timers memoryMemoryInst self now
         else _root_.Counted.C.pure self
-      let b1 ← nd.Nd.listens memoryMemoryInst self1.nd envelope.destination
-      let b2 ← nd.is_multicast envelope.source
-      if ((¬ b1) || (envelope.source = 1#u128)) || b2
+      let b1 ← _root_.Counted.storage (memoryMemoryInst.IS_ROUTER)
+      let (envelope1, to_routers) ←
+        if b1
+        then
+          counted_do
+          let b2 ←
+            if envelope.destination = nd.ALL_ROUTERS
+            then
+              counted_do
+              let i ← _root_.Counted.lift (Slice.index_usize p envelope.start)
+              _root_.Counted.C.pure (decide (i = fictionet_proto_link.ndp.kind.ROUTER_SOLICITATION))
+            else _root_.Counted.C.pure false
+          _root_.Counted.C.pure (envelope, b2)
+        else _root_.Counted.C.pure (envelope, false)
+      let b2 ← nd.Nd.listens memoryMemoryInst self1.nd envelope1.destination
+      let b3 ← nd.is_multicast envelope1.source
+      if ((¬ (b2 || to_routers)) || (envelope1.source = 1#u128)) || b3
       then _root_.Counted.C.pure (true, self1)
       else
+        let r ←
+          if b1
+          then _root_.Counted.C.pure fictionet_proto_link.ndp.Role.Router
+          else _root_.Counted.C.pure fictionet_proto_link.ndp.Role.Host
         let s ← nd.Nd.owned memoryMemoryInst self1.nd
         let s1 ←
           _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_Destinations6SliceDest6Inst.as_ref
@@ -69,7 +88,16 @@ def discovery.Link.discovery
         let s3 ←
           _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_Routers6SliceRouter6Inst.as_ref
             self1.nd.routers)
-        let o1 ← ndwire.read p envelope s s1 s2 s3 self1.device_mtu
+        let o1 ←
+          ndwire.read_as p envelope1
+            {
+              role := r,
+              max_mtu := self1.device_mtu,
+              own := s,
+              dests := s1,
+              cache := s2,
+              routers := s3
+            }
         match o1 with
         | none => _root_.Counted.C.pure (true, self1)
         | some read =>
@@ -79,15 +107,18 @@ def discovery.Link.discovery
             else _root_.Counted.C.pure self1
           match read.header with
           | fictionet_proto_link.ndp.Header.RouterSolicitation =>
-            _root_.Counted.C.pure (true, self2)
+            let self3 ←
+              discovery.Link.router_solicited memoryMemoryInst self2 now
+                envelope1.source read.slla
+            _root_.Counted.C.pure (true, self3)
           | fictionet_proto_link.ndp.Header.RouterAdvertisement _ _ _ _ _ _ =>
             let self3 ←
               discovery.Link.router_advertised memoryMemoryInst self2 now
-                envelope read
+                envelope1 read
             _root_.Counted.C.pure (true, self3)
           | fictionet_proto_link.ndp.Header.NeighborSolicitation target =>
             let self3 ←
-              discovery.Link.solicited memoryMemoryInst self2 now envelope
+              discovery.Link.solicited memoryMemoryInst self2 now envelope1
                 target read
             _root_.Counted.C.pure (true, self3)
           | fictionet_proto_link.ndp.Header.NeighborAdvertisement router
@@ -120,8 +151,9 @@ theorem discovery.Link.discovery.up
   have := @fictionet_layer_link.Counted.nd.Nd.listens.up
   have := @fictionet_layer_link.Counted.nd.is_multicast.up
   have := @fictionet_layer_link.Counted.nd.Nd.owned.up
-  have := @fictionet_layer_link.Counted.ndwire.read.up
+  have := @fictionet_layer_link.Counted.ndwire.read_as.up
   have := @fictionet_layer_link.Counted.discovery.Link.expire_anycast_owed.up
+  have := @fictionet_layer_link.Counted.discovery.Link.router_solicited.up
   have := @fictionet_layer_link.Counted.discovery.Link.router_advertised.up
   have := @fictionet_layer_link.Counted.discovery.Link.solicited.up
   have := @fictionet_layer_link.Counted.discovery.Link.advertised.up
@@ -147,8 +179,9 @@ theorem discovery.Link.discovery.down
   have := @fictionet_layer_link.Counted.nd.Nd.listens.down
   have := @fictionet_layer_link.Counted.nd.is_multicast.down
   have := @fictionet_layer_link.Counted.nd.Nd.owned.down
-  have := @fictionet_layer_link.Counted.ndwire.read.down
+  have := @fictionet_layer_link.Counted.ndwire.read_as.down
   have := @fictionet_layer_link.Counted.discovery.Link.expire_anycast_owed.down
+  have := @fictionet_layer_link.Counted.discovery.Link.router_solicited.down
   have := @fictionet_layer_link.Counted.discovery.Link.router_advertised.down
   have := @fictionet_layer_link.Counted.discovery.Link.solicited.down
   have := @fictionet_layer_link.Counted.discovery.Link.advertised.down

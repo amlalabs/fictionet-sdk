@@ -161,12 +161,13 @@ pub const fn envelope(p: &[u8]) -> Option<Envelope> {
 
 /// The interface as the codec's checks ask about it (RFC 4861 section 8.1).
 ///
-/// Reports a host with its assigned and tentative addresses, no proxied ones,
+/// Reports the role, assigned and tentative addresses, no proxied ones,
 /// first-hop routers verified against the Default Router List and Neighbor
 /// Cache, and the configured MTU `max_mtu`.
 pub struct View<'a> {
+    pub(crate) role: ndp::Role,
     /// The configured MTU (RFC 2464 section 2).
-    max_mtu: u32,
+    pub(crate) max_mtu: u32,
     /// The interface's addresses held.
     pub own: &'a [Own],
     /// The Destination Cache.
@@ -179,7 +180,7 @@ pub struct View<'a> {
 
 impl ndp::ReceiverView for View<'_> {
     fn role(&self) -> ndp::Role {
-        ndp::Role::Host
+        self.role
     }
     fn valid(&self, target: u128) -> bool {
         own_in(self.own, target, OwnState::Assigned)
@@ -294,6 +295,22 @@ pub fn read(
     routers: &[Router6],
     max_mtu: u32,
 ) -> Option<Read> {
+    read_as(
+        p,
+        envelope,
+        View {
+            role: ndp::Role::Host,
+            max_mtu,
+            own,
+            dests,
+            cache,
+            routers,
+        },
+    )
+}
+
+/// Check the message for the receiving interface's role.
+pub(crate) fn read_as(p: &[u8], envelope: &Envelope, view: View<'_>) -> Option<Read> {
     let codec = ndp::Envelope {
         source: envelope.source,
         destination: envelope.destination,
@@ -302,16 +319,7 @@ pub fn read(
         security_overhead: 0,
         checksum_destination: None,
     };
-    let Ok(mut parser) = ndp::Message::receiving(
-        codec,
-        View {
-            max_mtu,
-            own,
-            dests,
-            cache,
-            routers,
-        },
-    ) else {
+    let Ok(mut parser) = ndp::Message::receiving(codec, view) else {
         return None;
     };
     let icmp = &p[envelope.start..envelope.end];

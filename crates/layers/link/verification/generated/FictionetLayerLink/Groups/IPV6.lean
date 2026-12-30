@@ -6,6 +6,7 @@ public import FictionetLayerLink.Groups.ndwire_LinkOption
 public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.nd_group_link
 public import FictionetLayerLink.Groups.Kept
+public import FictionetLayerLink.Groups.nd_ALL_ROUTERS
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.nd_Nd_assigned_source_loop
 public import FictionetLayerLink.Groups.discovery_active_at
@@ -14,7 +15,6 @@ public import FictionetLayerLink.Groups.nd_MAX_RTR_SOLICITATIONS
 public import FictionetLayerLink.Groups.nd_RTR_SOLICITATION_INTERVAL_MS
 public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.ndwire_write
-public import FictionetLayerLink.Groups.nd_ALL_ROUTERS
 public import FictionetLayerLink.Groups.write_header
 public import FictionetLayerLink.Groups.when_is
 public section

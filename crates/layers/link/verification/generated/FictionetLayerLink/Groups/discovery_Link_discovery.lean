@@ -2,11 +2,14 @@
 module
 public import Aeneas
 public import FictionetProtoLink.Groups.ndp_Header
-public import FictionetLayerLink.Groups.ndwire_read_loop
+public import FictionetProtoLink.Groups.ndp_Role
+public import FictionetProtoLink.Groups.ndp_kind_ROUTER_SOLICITATION
+public import FictionetLayerLink.Groups.ndwire_read_as_loop
 public import FictionetLayerLink.Groups.ndwire_envelope_loop
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.nd_Nd_listens_loop
 public import FictionetLayerLink.Groups.nd_is_multicast
+public import FictionetLayerLink.Groups.nd_ALL_ROUTERS
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.discovery_Link_expire_anycast_owed_loop
 public import FictionetLayerLink.Groups.discovery_Link_timers_loop0
@@ -14,6 +17,7 @@ public import FictionetLayerLink.Groups.discovery_Link_redirected
 public import FictionetLayerLink.Groups.discovery_Link_router_advertised
 public import FictionetLayerLink.Groups.discovery_Link_advertised
 public import FictionetLayerLink.Groups.discovery_Link_solicited
+public import FictionetLayerLink.Groups.discovery_Link_router_solicited
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -61,11 +65,29 @@ def discovery.Link.discovery
         if now >= self.due
         then discovery.Link.timers memoryMemoryInst self now
         else ok self
-      let b1 ← nd.Nd.listens memoryMemoryInst self1.nd envelope.destination
-      let b2 ← nd.is_multicast envelope.source
-      if ((¬ b1) || (envelope.source = 1#u128)) || b2
+      let b1 ← memoryMemoryInst.IS_ROUTER
+      let (envelope1, to_routers) ←
+        if b1
+        then
+          do
+          let b2 ←
+            if envelope.destination = nd.ALL_ROUTERS
+            then
+              do
+              let i ← Slice.index_usize p envelope.start
+              ok (i = fictionet_proto_link.ndp.kind.ROUTER_SOLICITATION)
+            else ok false
+          ok (envelope, b2)
+        else ok (envelope, false)
+      let b2 ← nd.Nd.listens memoryMemoryInst self1.nd envelope1.destination
+      let b3 ← nd.is_multicast envelope1.source
+      if ((¬ (b2 || to_routers)) || (envelope1.source = 1#u128)) || b3
       then ok (true, self1)
       else
+        let r ←
+          if b1
+          then ok fictionet_proto_link.ndp.Role.Router
+          else ok fictionet_proto_link.ndp.Role.Host
         let s ← nd.Nd.owned memoryMemoryInst self1.nd
         let s1 ←
           memoryMemoryInst.coreconvertAsRefSelf_Destinations6SliceDest6Inst.as_ref
@@ -76,7 +98,16 @@ def discovery.Link.discovery
         let s3 ←
           memoryMemoryInst.coreconvertAsRefSelf_Routers6SliceRouter6Inst.as_ref
             self1.nd.routers
-        let o1 ← ndwire.read p envelope s s1 s2 s3 self1.device_mtu
+        let o1 ←
+          ndwire.read_as p envelope1
+            {
+              role := r,
+              max_mtu := self1.device_mtu,
+              own := s,
+              dests := s1,
+              cache := s2,
+              routers := s3
+            }
         match o1 with
         | none => ok (true, self1)
         | some read =>
@@ -86,15 +117,18 @@ def discovery.Link.discovery
             else ok self1
           match read.header with
           | fictionet_proto_link.ndp.Header.RouterSolicitation =>
-            ok (true, self2)
+            let self3 ←
+              discovery.Link.router_solicited memoryMemoryInst self2 now
+                envelope1.source read.slla
+            ok (true, self3)
           | fictionet_proto_link.ndp.Header.RouterAdvertisement _ _ _ _ _ _ =>
             let self3 ←
               discovery.Link.router_advertised memoryMemoryInst self2 now
-                envelope read
+                envelope1 read
             ok (true, self3)
           | fictionet_proto_link.ndp.Header.NeighborSolicitation target =>
             let self3 ←
-              discovery.Link.solicited memoryMemoryInst self2 now envelope
+              discovery.Link.solicited memoryMemoryInst self2 now envelope1
                 target read
             ok (true, self3)
           | fictionet_proto_link.ndp.Header.NeighborAdvertisement router

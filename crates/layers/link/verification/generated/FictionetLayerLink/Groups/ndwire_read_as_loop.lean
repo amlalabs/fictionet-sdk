@@ -18,11 +18,8 @@ public import FictionetProtoLink.Groups.ndp_Message_receiving
 public import FictionetProtoLink.Groups.ndp_PrefixInformation
 public import FictionetProtoLink.Groups.ndp_fixed_Fixed
 public import FictionetProtoLink.Groups.ndp_option_fixed_Fields
-public import FictionetLayerLink.Groups.nd_Dad
 public import FictionetLayerLink.Groups.ndwire_nonce_at
 public import FictionetLayerLink.Groups.ndwire_Gathered
-public import FictionetLayerLink.Groups.nd_Dest6
-public import FictionetLayerLink.Groups.nd_Router6
 public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.ndwire_View_Insts_Fictionet_proto_linkNdpReceiverView_role
 public import FictionetLayerLink.Groups.ndwire_parse_step
@@ -46,11 +43,10 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::ndwire::read]: loop 0:
-    Source: 'crates/layers/link/src/ndwire.rs'
-    Visibility: public -/
+/-- [fictionet_layer_link::ndwire::read_as]: loop 0:
+    Source: 'crates/layers/link/src/ndwire.rs' -/
 @[rust_loop]
-def ndwire.read_loop
+def ndwire.read_as_loop
   (parser : fictionet_proto_link.ndp.Message ndwire.View)
   (input : fictionet_core.piece.Piece fictionet_codec.parse.Borrowed)
   (got : ndwire.Gathered) (valid : Bool) :
@@ -69,7 +65,7 @@ def ndwire.read_loop
   if valid && (¬ b)
   then
     let (valid1, parser1, input1, got1) ← ndwire.parse_step parser input got
-    ndwire.read_loop parser1 input1 got1 valid1
+    ndwire.read_as_loop parser1 input1 got1 valid1
   else
     ok (parser.envelope, parser.receiver, parser.sum, parser.total,
       parser.header, parser.fixed, parser.header_done, parser.option,
@@ -78,13 +74,10 @@ def ndwire.read_loop
       parser.sending, got, valid)
 partial_fixpoint
 
-/-- [fictionet_layer_link::ndwire::read]:
-    Source: 'crates/layers/link/src/ndwire.rs'
-    Visibility: public -/
-def ndwire.read
-  (p : Slice Std.U8) (envelope : ndwire.Envelope) (own : Slice nd.Own)
-  (dests : Slice nd.Dest6) (cache : Slice nd.Neighbour6)
-  (routers : Slice nd.Router6) (max_mtu : Std.U32) :
+/-- [fictionet_layer_link::ndwire::read_as]:
+    Source: 'crates/layers/link/src/ndwire.rs' -/
+def ndwire.read_as
+  (p : Slice Std.U8) (envelope : ndwire.Envelope) (view : ndwire.View) :
   Result (Option ndwire.Read)
   := do
   let i ← envelope.start - ndwire.IPV6_HEADER
@@ -98,7 +91,7 @@ def ndwire.read
         extension_length := i,
         security_overhead := 0#usize,
         checksum_destination := none
-      } { max_mtu, own, dests, cache, routers }
+      } view
   match r with
   | core.result.Result.Ok m =>
     let icmp ←
@@ -109,7 +102,7 @@ def ndwire.read
         fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8 icmp
     let (e, o, i1, i2, h, f, b, no, i3, i4, i5, f1, o1, b1, b2, b3, got, valid)
       ←
-      ndwire.read_loop m input
+      ndwire.read_as_loop m input
         {
           header := none,
           slla := none,

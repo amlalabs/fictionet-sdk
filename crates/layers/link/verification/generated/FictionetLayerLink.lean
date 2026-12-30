@@ -34,7 +34,7 @@ public import FictionetLayerLink.Groups.ndwire_parse_step
 public import FictionetLayerLink.Groups.ndwire_Read
 public import FictionetLayerLink.Groups.ndwire_Envelope
 public import FictionetLayerLink.Groups.ndwire_IPV6_HEADER
-public import FictionetLayerLink.Groups.ndwire_read_loop
+public import FictionetLayerLink.Groups.ndwire_read_as_loop
 public import FictionetLayerLink.Groups.ndwire_options_skip_loop
 public import FictionetLayerLink.Groups.ndwire_NO_NEXT
 public import FictionetLayerLink.Groups.ndwire_ROUTING
@@ -55,6 +55,7 @@ public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.nd_ALL_NODES
 public import FictionetLayerLink.Groups.nd_Nd_listens_loop
 public import FictionetLayerLink.Groups.nd_is_multicast
+public import FictionetLayerLink.Groups.nd_ALL_ROUTERS
 public import FictionetLayerLink.Groups.nd_MIN_LINK_MTU
 public import FictionetLayerLink.Groups.NeighbourHint
 public import FictionetLayerLink.Groups.Medium
@@ -172,6 +173,7 @@ public import FictionetLayerLink.Groups.discovery_Link_prune_owed
 public import FictionetLayerLink.Groups.discovery_Link_admit_solicited
 public import FictionetLayerLink.Groups.discovery_Link_reply_link
 public import FictionetLayerLink.Groups.discovery_Link_solicited
+public import FictionetLayerLink.Groups.discovery_Link_router_solicited
 public import FictionetLayerLink.Groups.discovery_Link_discovery
 public import FictionetLayerLink.Groups.discovery_Link_takes_known6
 public import FictionetLayerLink.Groups.pending
@@ -203,7 +205,6 @@ public import FictionetLayerLink.Groups.ndwire_fixed_len
 public import FictionetLayerLink.Groups.ndwire_packet_len
 public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.ndwire_write
-public import FictionetLayerLink.Groups.nd_ALL_ROUTERS
 public import FictionetLayerLink.Groups.write_header
 public import FictionetLayerLink.Groups.when_is
 public import FictionetLayerLink.Groups.IPV6
@@ -485,6 +486,7 @@ public import FictionetLayerLink.Groups.ndwire_Envelope_Insts_CoreMarkerStructur
 public import FictionetLayerLink.Groups.ndwire_Envelope_Insts_CoreCmpPartialEqEnvelope_eq
 public import FictionetLayerLink.Groups.ndwire_Envelope_Insts_CoreCmpEq_assert_fields_are_eq
 public import FictionetLayerLink.Groups.ndwire_Read_Insts_CoreCloneClone_clone
+public import FictionetLayerLink.Groups.ndwire_read
 public import FictionetLayerLink.Groups.ndwire_LinkOption_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.ndwire_LinkOption_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerLink.Groups.ndwire_LinkOption_Insts_CoreCmpPartialEqLinkOption_eq

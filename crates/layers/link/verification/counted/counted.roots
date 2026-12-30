@@ -79,5 +79,5 @@ fictionet_layer_link.nd.router_in_loop
 fictionet_layer_link.ndwire.be128_loop
 fictionet_layer_link.ndwire.envelope_loop
 fictionet_layer_link.ndwire.options_skip_loop
-fictionet_layer_link.ndwire.read_loop
+fictionet_layer_link.ndwire.read_as_loop
 fictionet_layer_link.shift_owed_loop

@@ -1,5 +1,5 @@
 //! The link's Neighbor Discovery: messages received (RFC 4861 sections
-//! 6.3.4, 7.2.3 and 7.2.5; RFC 4862 sections 5.4.3 and 5.4.4), messages
+//! 6.2.6, 6.3.4, 7.2.3 and 7.2.5; RFC 4862 sections 5.4.3 and 5.4.4), messages
 //! sent (sections 6.3.7, 7.2.2, 7.2.4 and 7.3.3; RFC 4862 section 5.4.2),
 //! and the timers of the Neighbor Cache, the tests of tentative addresses,
 //! the Default Router List and Router Solicitation.
@@ -62,21 +62,29 @@ impl<M: Memory> Link<M> {
         if now >= self.due {
             self.timers(now);
         }
-        if !self.nd.listens(envelope.destination)
+        // Router Solicitations normally go to all routers (RFC 4861 section 4.1).
+        let to_routers = M::IS_ROUTER
+            && envelope.destination == ALL_ROUTERS
+            && p[envelope.start] == ndp::kind::ROUTER_SOLICITATION;
+        if !(self.nd.listens(envelope.destination) | to_routers)
             | (envelope.source == 1)
             | nd::is_multicast(envelope.source)
         {
             return true;
         }
-        let Some(read) = ndwire::read(
-            p,
-            &envelope,
-            self.nd.owned(),
-            self.nd.dests.as_ref(),
-            self.nd.cache.as_ref(),
-            self.nd.routers.as_ref(),
-            self.device_mtu,
-        ) else {
+        let view = ndwire::View {
+            role: if M::IS_ROUTER {
+                ndp::Role::Router
+            } else {
+                ndp::Role::Host
+            },
+            own: self.nd.owned(),
+            dests: self.nd.dests.as_ref(),
+            cache: self.nd.cache.as_ref(),
+            routers: self.nd.routers.as_ref(),
+            max_mtu: self.device_mtu,
+        };
+        let Some(read) = ndwire::read_as(p, &envelope, view) else {
             return true;
         };
         if self.owed_len > 0 {
@@ -103,9 +111,24 @@ impl<M: Memory> Link<M> {
             } => {
                 self.redirected(now, target, destination, read.tlla);
             }
-            ndp::Header::RouterSolicitation => {}
+            ndp::Header::RouterSolicitation => {
+                self.router_solicited(now, envelope.source, read.slla);
+            }
         }
         true
+    }
+
+    /// RFC 4861 section 6.2.6. The codec accepts this message only on a
+    /// router. Learn the sender as for a Neighbor Solicitation, but clear
+    /// its router flag even when it supplied no link address.
+    fn router_solicited(&mut self, now: u64, source: u128, slla: Option<[u8; 6]>) {
+        if !M::IS_ROUTER | (source == 0) {
+            return;
+        }
+        if let Some(mut entry) = nd::ns_learn(source, slla, self.nd.entry(source)) {
+            entry.router = IsRouter::No;
+            self.apply6(now, source, Some(entry), nd::NO_ACTIONS, Confirmed::No);
+        }
     }
 
     /// A valid Neighbor Solicitation for `target` (RFC 4861 sections 7.2.3

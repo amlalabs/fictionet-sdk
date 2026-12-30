@@ -30,7 +30,7 @@ namespace fictionet_layer_link
     Visibility: public -/
 def ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView.role
   (self : ndwire.View) : Result fictionet_proto_link.ndp.Role := do
-  ok fictionet_proto_link.ndp.Role.Host
+  ok self.role
 
 /-- Trait implementation: [fictionet_layer_link::ndwire::{impl fictionet_proto_link::ndp::ReceiverView for fictionet_layer_link::ndwire::View<'_0>}]
     Source: 'crates/layers/link/src/ndwire.rs' -/
