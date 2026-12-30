@@ -1,7 +1,7 @@
 import DhcpEngine.Top.Rfc
 import DhcpRfcCheck
 import DhcpEngine.Record.Build
-import BlockProofs.Storage
+import DhcpEngine.Top.Client.Build
 
 /-! # Concrete witnesses and inputs for `crates/engines/dhcp/verification/acceptance/EngineDhcpAcceptance.lean`
 
@@ -73,9 +73,8 @@ abbrev sampleMemory : Memory Own (Slice U8) Offers Outputs Values Vendors Values
 /-- Each of its five parts is lawful. -/
 theorem block_lawful (T : Type) :
     Machines.Storage.SliceLawful (fictionet_block.block.Block.Insts.CoreConvertAsRefSlice T Unit)
-      (fictionet_block.block.Block.Insts.CoreConvertAsMutSlice T Unit) := by
-  rw [BlockProofs.block_as_mut]
-  exact fun x => ⟨x.slice, alloc.vec.Vec.mk, rfl, ⟨rfl, fun _ _ => rfl⟩⟩
+      (fictionet_block.block.Block.Insts.CoreConvertAsMutSlice T Unit) :=
+  DhcpEngineRfc.allocated_lawful T Unit
 
 /-- An empty slice. -/
 def emptySlice (T : Type) : Slice T := Slice.from [] (by simp)
