@@ -441,10 +441,23 @@ pub fn run_linux(
         out.syn_cookies = vm.setup.syn_cookies();
         out.peer_locked_mtu = vm.setup.number("route_mtu_lock", &out.unknown);
         out.peer_frag_memory = frag_memory(vm.run("frags", Duration::from_secs(5)).as_deref());
-        let judged = judge(scenario, &out);
+        let mut judged = judge(scenario, &out);
+        if let Some(report) = vm.report() {
+            judged.findings.push(judge::finding(
+                KERNEL_REPORT,
+                "",
+                Level::Must,
+                Who::Peer,
+                "run".into(),
+                report,
+            ));
+        }
         (out, judged)
     })
 }
+
+/// The rule of a fault that the guest's kernel reported of itself.
+const KERNEL_REPORT: &str = "kernel-report";
 
 /// What one run was: that it was made, and what it reached.
 ///
@@ -1723,10 +1736,16 @@ fn linux_seed(
         let (out, mut judged) = run_linux(scenario, subject, guest, shared);
         take_set_by_setup(&mut judged, &guest.setup);
         let ran = Ran::new(seed, pairing, started.elapsed(), &out, &judged).on(guest);
+        let reported = judged.findings.iter().any(|f| f.rule == KERNEL_REPORT);
         // Real time does not come twice: what may be a finding on the stack
-        // under test keeps its frames.
-        if judged.findings.iter().any(|f| f.who != Who::Peer) {
+        // under test keeps its frames, and so does a fault of the kernel.
+        if reported || judged.findings.iter().any(|f| f.who != Who::Peer) {
             keep_frames(&o.out, &ran, &out, &judged);
+        }
+        // A checker in the kernel may report its first fault only.
+        if reported {
+            seat.vm = None;
+            return (Some(judged), ran);
         }
         if ran.not_made.is_none() {
             return (Some(judged), ran);

@@ -51,6 +51,7 @@ in the [README](README.md#smoltcp-issues).
 | A SYN inside the window of an open connection gets no answer. | RFC 9293 3.10.7.4: a challenge ACK, or for a stack without RFC 5961 a reset | `probes`, `syn-in-established` | Not reported |
 | After a report that a packet is too big for the path, ping replies stay as long as before, in IPv4 (with Don't Fragment set) and in IPv6. | RFC 1191 3: the host "MUST reduce its estimate of the PMTU"; RFC 8201 4 | `net`, `icmp-echo-over-path` | Not reported |
 | An ICMP error does not quote the header of the packet it is about, but one made anew: the Identification is 0 and Don't Fragment is set. | RFC 1122 3.2.2: "this header and data MUST be unchanged from the received datagram" | `net`, `icmp-quote-whole` | Not reported |
+| A listening socket answers a SYN from an IPv4-mapped address (`::ffff:10.0.0.9`). No host has that address to answer from, and until the socket gives up it takes no other connection. | RFC 6890 table 20: ::ffff:0:0/96 is not a source address of any packet. Linux drops the SYN. | seed `301200000424`, `DST_PEER=ours` | Not reported |
 
 ## lwIP
 

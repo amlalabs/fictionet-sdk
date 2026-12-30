@@ -28,6 +28,13 @@ pub struct VmConfig {
     /// The kernel: an image (bzImage) with its modules in the host's
     /// `/lib/modules`, or a folder a distribution's kernel package was
     /// unpacked in (`boot/vmlinuz*` and `lib/modules/<release>`).
+    ///
+    /// A kernel built with KASAN reports its own memory faults, which
+    /// [`Vm::report`] reads. It is an image with the drivers of `MODULES`
+    /// built in. Linux finds a connection by a hash of its addresses and
+    /// ports under a secret key, so a fault that needs two connections of one
+    /// hash is out of reach of random packets. It shows where `inet_ehashfn`
+    /// and `inet6_ehashfn` of that kernel return `lport` alone.
     pub kernel: PathBuf,
     /// The guest program, built for x86_64-unknown-linux-musl.
     pub guest: PathBuf,
@@ -64,6 +71,8 @@ pub struct Vm {
     kernel: PathBuf,
     release: String,
     traffic: Cell<Traffic>,
+    /// The octets of the console log that [`Vm::report`] read.
+    console_read: usize,
     /// How the next runs' sockets and kernel are set up.
     pub setup: LinuxSetup,
     /// Each of the setups' kernel settings, as the kernel started and as
@@ -367,7 +376,8 @@ fn qemu_args(config: &VmConfig, image: &Path, dir: &Path) -> Vec<String> {
         "-initrd".into(),
         p("initramfs"),
         "-append".into(),
-        "console=ttyS0 quiet panic=-1 rdinit=/init".into(),
+        // Level 5 shows warnings, which `reports` looks for.
+        "console=ttyS0 loglevel=5 panic=-1 rdinit=/init".into(),
         "-serial".into(),
         format!("file:{}", p("console.log")),
         "-netdev".into(),
@@ -410,6 +420,24 @@ fn qemu_args(config: &VmConfig, image: &Path, dir: &Path) -> Vec<String> {
         ]),
     }
     args
+}
+
+/// The first fault that a kernel's console text reports, of the kernel or of
+/// a checker built into it (KASAN, UBSAN), with the line after it.
+fn kernel_fault(console: &str) -> Option<String> {
+    const MARKS: [&str; 6] = [
+        "BUG: ",
+        "WARNING: ",
+        "UBSAN: ",
+        "Oops: ",
+        "general protection fault",
+        "Kernel panic",
+    ];
+    let mut lines = console
+        .lines()
+        .skip_while(|line| !MARKS.iter().any(|mark| line.contains(mark)));
+    let first = lines.next()?.trim();
+    Some(format!("{first} {}", lines.next().unwrap_or("").trim()))
 }
 
 fn connect_retry(path: &Path, limit: Duration) -> io::Result<UnixStream> {
@@ -515,6 +543,7 @@ impl Vm {
             kernel: config.kernel.clone(),
             release,
             traffic: Cell::default(),
+            console_read: 0,
             setup: config.setup.clone().unwrap_or_default(),
             sysctls: Vec::new(),
             iface: String::new(),
@@ -639,6 +668,15 @@ impl Vm {
         receive(socket, wait)
     }
 
+    /// The first fault of its own that the guest's kernel reported on its
+    /// console since the last call, if any.
+    pub fn report(&mut self) -> Option<String> {
+        let console = fs::read(self.dir.join("console.log")).ok()?;
+        let new = String::from_utf8_lossy(console.get(self.console_read..)?).into_owned();
+        self.console_read = console.len();
+        kernel_fault(&new)
+    }
+
     /// Drops every frame the guest sent that nobody read.
     pub fn flush_frames(&self) {
         while self.recv_frame(Duration::from_micros(1)).is_some() {}
@@ -656,7 +694,22 @@ impl Drop for Vm {
 
 #[cfg(test)]
 mod tests {
-    use super::version;
+    use super::{kernel_fault, version};
+
+    #[test]
+    fn a_kernels_report_is_found_among_its_other_lines() {
+        let console = "[    0.1] virtio_net: up\r\n\
+            [    1.2] BUG: KASAN: slab-out-of-bounds in f+0x1/0x2\r\n\
+            [    1.2] Read of size 4 at addr ff by task init/1\r\n";
+        assert_eq!(
+            kernel_fault(console).as_deref(),
+            Some(
+                "[    1.2] BUG: KASAN: slab-out-of-bounds in f+0x1/0x2 \
+                 [    1.2] Read of size 4 at addr ff by task init/1"
+            )
+        );
+        assert_eq!(kernel_fault("[    0.1] virtio_net: up\r\n"), None);
+    }
 
     #[test]
     fn releases_order_by_number_not_by_text() {
