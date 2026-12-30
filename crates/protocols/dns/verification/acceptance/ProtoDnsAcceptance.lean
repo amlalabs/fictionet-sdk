@@ -408,37 +408,37 @@ within the limits and meets the rules, is refused. -/
   -- Engine rules covered in the engine's package, crates/engines/dns/verification/acceptance/EngineDnsAcceptance.lean
   -- (they need the engine's state across messages; no codec function decides them).
   Dns.AxfrQueryTransportOk => not covered
-    -- crates/engines/dns/verification/acceptance/EngineDnsAcceptance.lean: DnsEngineRetry.lookup_valid_rfc
+    -- tools/lean/required/Required/DnsResolver.lean: DnsResolver.lookup_rfc
   Dns.ClientSessionIdle => not covered
-    -- crates/engines/dns/verification/acceptance/EngineDnsAcceptance.lean: DnsEngineIdle.close_if_idle_rfc
+    -- tools/lean/required/Required/DnsResolver.lean: DnsResolver.close_rfc
   Dns.EdnsFallbackRecommended => not covered
-    -- crates/engines/dns/verification/acceptance/EngineDnsAcceptance.lean: DnsEngineTakeReply.take_reply_rfc
+    -- tools/lean/required/Required/DnsResolver.lean: DnsResolver.reply_rfc
   Dns.Pairwise₂ => not covered
-    -- crates/engines/dns/verification/acceptance/EngineDnsAcceptance.lean: DnsEngineReply.question_fits_one_rfc
+    -- tools/lean/required/Required/DnsResolver.lean: DnsResolver.answered_rfc
   Dns.PortExclusionsUnavailable => not covered
-    -- crates/engines/dns/verification/acceptance/EngineDnsAcceptance.lean: DnsEngineConfig.usable_port_rfc
+    -- tools/lean/required/Required/DnsResolver.lean: DnsResolver.udp_rfc
   Dns.QueryPortRange => not covered
-    -- crates/engines/dns/verification/acceptance/EngineDnsAcceptance.lean: DnsEngineConfig.usable_port_rfc
+    -- tools/lean/required/Required/DnsResolver.lean: DnsResolver.udp_rfc
   Dns.QuestionMatches => not covered
-    -- crates/engines/dns/verification/acceptance/EngineDnsAcceptance.lean: DnsEngineReply.question_fits_one_rfc
+    -- tools/lean/required/Required/DnsResolver.lean: DnsResolver.answered_rfc
   Dns.ResolverResponseMatches => not covered
-    -- crates/engines/dns/verification/acceptance/EngineDnsAcceptance.lean: DnsEngineReplyLookup.reply_lookup_udp_rfc
+    -- tools/lean/required/Required/DnsResolver.lean: DnsResolver.answered_rfc
   Dns.ResponseMatches => not covered
-    -- crates/engines/dns/verification/acceptance/EngineDnsAcceptance.lean: DnsEngineReplyLookup.reply_lookup_udp_rfc
+    -- tools/lean/required/Required/DnsResolver.lean: DnsResolver.answered_rfc
   Dns.StandardQuestionError => not covered
     -- crates/engines/dns/verification/acceptance/EngineDnsAcceptance.lean: DnsResponderOverflow.answer_overflow_rfc
   Dns.StandardQuestionOverflow => not covered
     -- crates/engines/dns/verification/acceptance/EngineDnsAcceptance.lean: DnsResponderOverflow.answer_overflow_rfc
   Dns.TcReplyHandling => not covered
-    -- crates/engines/dns/verification/acceptance/EngineDnsAcceptance.lean: DnsEngineTakeReply.take_reply_rfc
+    -- tools/lean/required/Required/DnsResolver.lean: DnsResolver.reply_rfc
   Dns.UdpReplyAddressing => not covered
     -- crates/engines/dns/verification/acceptance/EngineDnsAcceptance.lean: DnsResponderUdp.udp_reply_rfc
   Dns.UdpRequestFits => not covered
     -- crates/engines/dns/verification/acceptance/EngineDnsAcceptance.lean: DnsQueryWire.query_wire_fits_rfc
   Dns.Endpoint.SameFamily => not covered
-    -- crates/engines/dns/verification/acceptance/EngineDnsAcceptance.lean: DnsEngineConfig.endpoint_same_addr_rfc
+    -- crates/engines/dns/verification/acceptance/EngineDnsAcceptance.lean: DnsResolver.local_rfc
   Dns.Endpoint.Valid => not covered
-    -- crates/engines/dns/verification/acceptance/EngineDnsAcceptance.lean: DnsEngineConfig.endpoint_valid_rfc
+    -- crates/engines/dns/verification/acceptance/EngineDnsAcceptance.lean: DnsResolver.servers_rfc
   Dns.Name.AtOrBelow => not covered
     -- crates/engines/dns/verification/acceptance/EngineDnsAcceptance.lean: DnsEngineNames.zones_below_rfc
   Dns.Name.Equiv => not covered

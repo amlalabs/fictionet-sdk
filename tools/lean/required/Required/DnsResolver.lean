@@ -13,12 +13,19 @@ import DnsEngine.Top.Resolver.Reply
 import DnsEngine.Top.Resolver.RoundTrip
 import DnsEngine.Top.Resolver.SendUdp
 import DnsEngine.Top.Resolver.Witness
+import DnsEngine.Top.Resolver.Wrong.Answers
+import DnsEngine.Top.Resolver.Wrong.Asks
+import DnsEngine.Top.Resolver.Wrong.Closes
+import DnsEngine.Top.Resolver.Wrong.Limits
+import DnsEngine.Top.Resolver.Wrong.Replies
+import DnsEngine.Top.Resolver.Wrong.Rounds
+import DnsEngine.Top.Resolver.Wrong.Sends
 import DnsEngine.Top.Resolver.WrongRuns
 import DnsEngine.Top.Responder.Names
 import RestsOnFoundations
 
-/-! The release theorems about a DNS resolver, with a resolver that a program makes and runs, and the wrong runs that `resolver_rfc`
-refuses. Each rests on Lean's foundations alone (`RestsOnFoundations`).
+/-! The release theorems about a DNS resolver, with a resolver that a program makes and runs, the wrong runs that `resolver_rfc`
+refuses, and the wrong resolvers that the statements about single functions refuse. Each rests on Lean's foundations alone (`RestsOnFoundations`).
 
 `resolver_rfc` asks three things of a program: its memory is lawful (`MemoryLawful`), as slices, arrays and the memory of `Builder::build`
 are; the names it asks for are valid (`NameOk`), as every `Name` it can have is; and its table of servers is one that Rust can hold. -/
@@ -80,3 +87,23 @@ are; the names it asks for are valid (`NameOk`), as every `Name` it can have is;
   DnsResolver.Witness.other_id_refuted
   DnsResolver.Witness.other_question_refuted
   DnsResolver.Witness.loop_refuted
+
+/-! Each wrong resolver runs the translated function and changes one thing of what it does. -/
+
+#rests_on_foundations
+  DnsResolver.Wrong.any_id_refuted
+  DnsResolver.Wrong.other_type_refuted
+  DnsResolver.Wrong.transfer_refuted
+  DnsResolver.Wrong.any_least_refuted
+  DnsResolver.Wrong.any_first_refuted
+  DnsResolver.Wrong.in_use_refuted
+  DnsResolver.Wrong.uncounted_refuted
+  DnsResolver.Wrong.absent_refuted
+  DnsResolver.Wrong.over_udp_refuted
+  DnsResolver.Wrong.without_edns_refuted
+  DnsResolver.Wrong.kept_server_refuted
+  DnsResolver.Wrong.from_opening_refuted
+  DnsResolver.Wrong.anew_refuted
+  DnsResolver.Wrong.any_port_refuted
+  DnsResolver.Wrong.excluded_port_refuted
+  DnsResolver.Wrong.no_wait_refuted
