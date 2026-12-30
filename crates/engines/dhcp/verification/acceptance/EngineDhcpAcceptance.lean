@@ -649,6 +649,51 @@ The only premises on caller operations are that they return. -/
   DhcpReturns.received_queries
   DhcpReturns.public_returns
 
+/--
+info: DhcpEngine.Effect.Returns.Default 4719145751938500019
+DhcpEngine.PublicReturns 779053027821010391
+-/
+#guard_msgs in
+#statement_pin DhcpReturns.client_builder_returns
+
+/--
+info: DhcpEngine.Effect.Returns.Layout 7840518817124962123
+DhcpEngine.Effect.Returns.VendorSize 14230328806760749277
+-/
+#guard_msgs in
+#statement_pin DhcpReturns.layout_returns
+
+/--
+info: DhcpEngine.ClientCalls 14779947551937540363
+DhcpEngine.PublicReturns 11583066292634515908
+DhcpEngine.Top.Client.Returns 11141710545762650290
+-/
+#guard_msgs in
+#statement_pin DhcpReturns.construction_returns
+
+/--
+info: DhcpEngine.ClientCalls 10226747415479342158
+DhcpEngine.PublicReturns 779053027821010391
+DhcpEngine.Top.Client.Returns 2759865542320130172
+-/
+#guard_msgs in
+#statement_pin DhcpReturns.received_returns
+
+/--
+info: DhcpEngine.Effect.Returns.Default 8692244132494428059
+DhcpEngine.PublicReturns 779053027821010391
+-/
+#guard_msgs in
+#statement_pin DhcpReturns.received_queries
+
+/--
+info: DhcpEngine.ClientCalls 4930830090720451443
+DhcpEngine.PublicReturns 702396198380133920
+DhcpEngine.Top.Client.Returns 1416390918963133128
+-/
+#guard_msgs in
+#statement_pin DhcpReturns.public_returns
+
 /-! ## RFC coverage across `DhcpProtoSpec` and `DhcpBehavior`
 
 Every covered entry below points to an `#rfc_acceptance`-verified theorem that
