@@ -557,7 +557,7 @@ statement on the one-call run from the server `Server::new` makes. -/
   (witness := DhcpServerCheck.witness)
   (mutant server.Server.receive := @DhcpServerSendCheck.mutReceive)
   (refutes := DhcpServerSendCheck.refutes_nomsg)
-  (pin := 5410683597903870199)
+  (pin := 7686521987850982219)
 
 /-! `DhcpEngineRfc.server_send_both_rfc` states, for every run of the same
 kind, RFC 2131 section 4.4.5 "The server SHOULD return T1 and T2" as first
@@ -575,7 +575,7 @@ one-call run from the server `Server::new` makes. -/
   (witness := DhcpServerCheck.witness)
   (mutant server.Server.receive := @DhcpServerBothCheck.mutReceive)
   (refutes := DhcpServerBothCheck.refutes_timers)
-  (pin := 12958577027344649450)
+  (pin := 12188916120405315047)
 
 /-! ## 6. The vendor SHOULDs on the server's replies
 
@@ -762,6 +762,7 @@ runs are explicitly marked `not covered`. -/
   Dhcp.ServerAddressMust => DhcpEngineRfc.server_meets_rfc_rfc
   Dhcp.ServerSendShould => DhcpEngineRfc.server_send_should_rfc
   Dhcp.TimersReturned => DhcpEngineRfc.server_send_should_rfc
+  Dhcp.BindingRetry => DhcpEngineRfc.server_send_should_rfc
   Dhcp.ServerRunSendShould => DhcpEngineRfc.server_send_should_rfc
   Dhcp.TimersBoth => DhcpEngineRfc.server_send_both_rfc
   Dhcp.TimersBothPossible => DhcpEngineRfc.server_send_both_rfc
