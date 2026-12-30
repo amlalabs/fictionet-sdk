@@ -34,4 +34,12 @@ theorem set_hardware_addr_taken {before after : stackOn! lm im} {address : Std.A
     · cases (Library.ok_pair_inj ran).2; exact ⟨rfl, rfl⟩
   · cases (Library.ok_pair_inj ran).1
 
+/-- A hardware address the setter refused changes nothing. -/
+theorem set_hardware_addr_refused {before after : stackOn! lm im} {address : Option (Std.Array U8 6#usize)}
+    (ran : Stack.set_hardware_addr lm.mem im.mem before address = ok (false, after)) : after = before := by
+  unfold Stack.set_hardware_addr at ran
+  rw [LinkHardware.set_hardware_addr_spec, Std.bind_ok] at ran
+  split at ran <;> (try split at ran) <;>
+    first | exact (Library.ok_pair_inj ran).2.symm | cases (Library.ok_pair_inj ran).1
+
 end StackEffect
