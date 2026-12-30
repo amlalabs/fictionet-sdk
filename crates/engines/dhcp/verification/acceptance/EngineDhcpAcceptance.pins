@@ -5442,6 +5442,7 @@ spec DhcpProtoSpec Dhcp.AreaScan 18162624097804321529
 spec DhcpBinding Dhcp.Binding 11450947279746149900
 spec DhcpBehavior Dhcp.BindingRetry 2562441194147146536
 spec DhcpProtoSpec Dhcp.Bytes 12941251537485941222
+spec DhcpBehavior Dhcp.ClassRetry 14444678240227004667
 spec DhcpBehavior Dhcp.ClientKey 17125076053617557103
 spec DhcpProtoSpec Dhcp.Conforms 12158673217737404582
 spec DhcpProtoSpec Dhcp.Dest 6169883741334003127
@@ -5468,7 +5469,7 @@ spec DhcpBehavior Dhcp.ServerDb 3449406013370428825
 spec DhcpProtoSpec Dhcp.ServerOrderMust 13613608633510313866
 spec DhcpProtoSpec Dhcp.ServerParamsMust 5593006122243039651
 spec DhcpBehavior Dhcp.ServerRunEvent 12496751123646860362
-spec DhcpBehavior Dhcp.ServerRunSendShould 8034109497497147449
+spec DhcpBehavior Dhcp.ServerRunSendShould 10537342970014967986
 spec DhcpBehavior Dhcp.ServerRunStep 15894733382229290740
 spec DhcpProtoSpec Dhcp.ServerSend 12180780980817414153
 spec DhcpProtoSpec Dhcp.ServerSendMust 15843917780900515402
