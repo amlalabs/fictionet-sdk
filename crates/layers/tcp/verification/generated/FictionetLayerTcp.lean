@@ -870,7 +870,7 @@ public import FictionetLayerTcp.Groups.memory_BufferSizes
 public import FictionetLayerTcp.Groups.Tcp_memory
 public import FictionetLayerTcp.Groups.Tcp_memory_mut
 public import FictionetLayerTcp.Groups.Tcp_prepared_is_row
-public import FictionetLayerTcp.Groups.Tcp_single_row_idle_wake
+public import FictionetLayerTcp.Groups.Tcp_idle_wake_loop
 public import FictionetLayerTcp.Groups.Tcp_settle
 public import FictionetLayerTcp.Groups.Tcp_refit
 public import FictionetLayerTcp.Groups.tcp_report_of

@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerLink.Groups.Kept
-public import FictionetLayerTcp.Groups.Tcp_single_row_idle_wake
+public import FictionetLayerTcp.Groups.Tcp_idle_wake_loop
 public import FictionetStack.Groups.time_Instant
 public import FictionetStack.Groups.iface_Went
 public import FictionetStack.Groups.sockets_udp_UdpSockets
@@ -86,39 +86,28 @@ def iface.egress.InterfaceOf.tcp_turn_loop
       device socket_set
   match w with
   | iface.Went.Sent =>
-    let wake ←
-      fictionet_layer_tcp.Tcp.single_row_idle_wake
+    let i ←
+      fictionet_layer_tcp.Tcp.idle_wake
         socketsTcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst
         socket_set1.tcp.host
-    if wake != 0#u64
+    if i > socket_set1.tcp.now
     then
-      if wake > socket_set1.tcp.now
-      then
-        ok (self1, device1,
-          { socket_set1 with tcp := { socket_set1.tcp with due_at := wake } },
-          true, iface.Went.Nothing)
-      else
-        if udp_may
-        then
-          ok (self1, device1,
-            { socket_set1 with tcp := { socket_set1.tcp with due_at := wake } },
-            true, iface.Went.Sent)
-        else
-          iface.egress.InterfaceOf.tcp_turn_loop IS_IP
-            fictionet_layer_linkmemoryMemoryInst
-            fictionet_layer_ipmemoryMemoryInst deviceDeviceInst
-            socketsTcpMemoryInst socketsUdpMemoryInst
-            { socket_set1 with tcp := { socket_set1.tcp with due_at := wake } }
-            self1 timestamp device1 udp_may true
+      ok (self1, device1,
+        { socket_set1 with tcp := { socket_set1.tcp with due_at := i } }, true,
+        iface.Went.Nothing)
     else
       if udp_may
-      then ok (self1, device1, socket_set1, true, iface.Went.Sent)
+      then
+        ok (self1, device1,
+          { socket_set1 with tcp := { socket_set1.tcp with due_at := i } },
+          true, iface.Went.Sent)
       else
         iface.egress.InterfaceOf.tcp_turn_loop IS_IP
           fictionet_layer_linkmemoryMemoryInst
           fictionet_layer_ipmemoryMemoryInst deviceDeviceInst
-          socketsTcpMemoryInst socketsUdpMemoryInst socket_set1 self1 timestamp
-          device1 udp_may true
+          socketsTcpMemoryInst socketsUdpMemoryInst
+          { socket_set1 with tcp := { socket_set1.tcp with due_at := i } }
+          self1 timestamp device1 udp_may true
   | iface.Went.Retry =>
     ok (self1, device1, socket_set1, sent, iface.Went.Retry)
   | iface.Went.Nothing =>

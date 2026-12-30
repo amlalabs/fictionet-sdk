@@ -113,32 +113,24 @@ private theorem tcp_run_sent {udpMay sent finalSent : Bool} {s s' : p.Iface} {de
   | @stop s s' dev dev' set set' _ _ unsent step =>
     obtain ⟨_, made, ran⟩ := tcp_one laws (a := ⟨s, dev, set⟩) (b := ⟨s', dev', set'⟩) step at_ turn
     exact ran.map fun _ h => h ▸ .last (after := ⟨s', dev', set'⟩) step made (.inl unsent)
-  | @sentIdle s s' dev dev' set set' _ wake step idle some_ later =>
+  | @sentIdle s s' dev dev' set set' _ wake step idle later =>
     obtain ⟨_, made, ran⟩ := tcp_one laws (a := ⟨s, dev, set⟩) (b := ⟨s', dev', set'⟩) step at_ turn
     have listed : PublicSent p now ⟨s, dev, set⟩ ⟨s', dev', set'⟩ m (TcpTurnSteps p isIp now udpMay ⟨s, dev, set⟩)
         (PublicAtTurn p isIp ⟨s', dev', set'⟩) := ran.map fun _ h => h ▸ .last (after := ⟨s', dev', set'⟩) step made
-          (.inr (.inr ⟨_, idle, some_, later⟩))
+          (.inr (.inr ⟨_, idle, later⟩))
     exact listed.thenNone fun _ _ at_ turn => facade_turn (a := ⟨s', dev', set'⟩) (next := { set'.tcp with due_at := wake }) rfl at_ turn
-  | @sentYieldWake s s' dev dev' set set' _ wake step _ _ _ yield =>
+  | @sentYield s s' dev dev' set set' _ wake step _ _ yield =>
     obtain ⟨_, made, ran⟩ := tcp_one laws (a := ⟨s, dev, set⟩) (b := ⟨s', dev', set'⟩) step at_ turn
     have listed : PublicSent p now ⟨s, dev, set⟩ ⟨s', dev', set'⟩ m (TcpTurnSteps p isIp now udpMay ⟨s, dev, set⟩)
         (PublicAtTurn p isIp ⟨s', dev', set'⟩) := ran.map fun _ h => h ▸ .last (after := ⟨s', dev', set'⟩) step made
           (.inr (.inl yield))
     exact listed.thenNone fun _ _ at_ turn => facade_turn (a := ⟨s', dev', set'⟩) (next := { set'.tcp with due_at := wake }) rfl at_ turn
-  | @sentYield s s' dev dev' set set' _ step _ yield =>
-    obtain ⟨_, made, ran⟩ := tcp_one laws (a := ⟨s, dev, set⟩) (b := ⟨s', dev', set'⟩) step at_ turn
-    exact ran.map fun _ h => h ▸ .last (after := ⟨s', dev', set'⟩) step made (.inr (.inl yield))
-  | @sentMoreWake s mid _ dev midDev _ set midSet _ _ _ wake _ step idle some_ due alone _ ih =>
+  | @sentMore s mid _ dev midDev _ set midSet _ _ _ wake _ step idle due alone _ ih =>
     obtain ⟨calls, made, ran⟩ := tcp_one laws (a := ⟨s, dev, set⟩) (b := ⟨mid, midDev, midSet⟩) step at_ turn
     refine (ran.thenNone fun _ _ at_ turn => facade_turn (a := ⟨mid, midDev, midSet⟩)
       (next := { midSet.tcp with due_at := wake }) rfl at_ turn).then (fun _ _ at_ turn => ih at_ turn) ?_
     rintro _ _ rfl then_
-    exact .sent (after := ⟨mid, midDev, midSet⟩) step made idle (.inr due) alone (by rw [ite_eq_right some_]; exact then_)
-  | @sentMore s mid _ dev midDev _ set midSet _ _ _ _ step idle alone _ ih =>
-    obtain ⟨calls, made, ran⟩ := tcp_one laws (a := ⟨s, dev, set⟩) (b := ⟨mid, midDev, midSet⟩) step at_ turn
-    refine ran.then (fun _ _ at_ turn => ih at_ turn) ?_
-    rintro _ _ rfl then_
-    exact .sent (after := ⟨mid, midDev, midSet⟩) step made idle (.inl rfl) alone (by rw [ite_eq_left rfl]; exact then_)
+    exact .sent (after := ⟨mid, midDev, midSet⟩) step made idle due alone then_
 
 private theorem udp_run_sent {tcpDue sent finalSent : Bool} {s s' : p.Iface} {dev dev' : p.D} {set set' : p.Sockets}
     {went : iface.Went} (run : UdpTurnRun isIp p.driver p.tcp p.udp now tcpDue s dev set sent s' dev' set' finalSent went)

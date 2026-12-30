@@ -7,7 +7,6 @@ import StackProofs.Top.Glue.PollEntryIpAdmittedClockSpec
 import StackProofs.Top.Glue.PollPublicClockContextObservationsWake
 import StackProofs.Top.Glue.PollPublicReachedSettingsFrame
 import StackProofs.Top.Glue.PollReturnsUnitCarried
-import StackProofs.Effect.TcpQuietWake
 import TcpLayer.Top.Wake.IdleUntil
 import TcpLayer.Top.Wake.RestsError
 
@@ -111,12 +110,15 @@ variable (laws : PublicPollStepLaws p)
 include laws
 
 omit laws in
-private theorem PublicTurnState.quick_wake {a : p.State} (here : PublicTurnState p isIp a) {wake : U64}
-    (run : fictionet_layer_tcp.Tcp.single_row_idle_wake p.tcp.fictionet_layer_tcpmemoryMemoryInst a.sockets.tcp.host =
-      ok wake) (nonzero : wake ≠ 0#u64) :
-    TcpTop.IdleUntil p.tcp.fictionet_layer_tcpmemoryMemoryInst a.sockets.tcp.host wake :=
-  let ⟨_, at_, turn⟩ := here
-  TcpTop.quick_wake_idle (at_.tcp_rel turn.synced) run nonzero
+/-- The answer of `Tcp::idle_wake` is a deadline that covers TCP. -/
+private theorem idle_wake_covers {table : p.TcpTable} {m : PublicModel p} {wake clock : U64}
+    (rel : TcpTop.TcpRel p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer m.base.tcpCfg m.base.tcpKey
+      m.base.cookieKey m.base.mtu table.host m.tcpLog m.tcpEvents)
+    (run : fictionet_layer_tcp.Tcp.idle_wake p.tcp.fictionet_layer_tcpmemoryMemoryInst table.host = ok wake) :
+    TcpDueCovers p { table with due_at := wake } clock := by
+  by_cases zero : wake = 0#u64
+  · exact .inl (by subst zero; exact Nat.zero_le _)
+  · exact .inr (TcpTop.idle_wake_idle rel run zero)
 
 omit laws in
 /-- A deadline that is over stays over when it is kept or set to 0. -/
@@ -148,58 +150,41 @@ private theorem tcp_run_rests {udpMay sent finalSent : Bool} {s s' : p.Iface} {d
     have early : s.stack.last_now.val < _ := at_.clock_early
     rw [last]
     exact TcpTop.prepare_none_rests (at_.tcp_rel turn.synced) quiet (by omega)
-  | @sentIdle s s' dev dev' set set' _ wake step idle nonzero future =>
+  | @sentIdle s s' dev dev' set set' _ wake step idle future =>
     obtain ⟨last, table, _⟩ := tcp_step_schedule_frame step
     have time : set'.tcp.now = s'.stack.last_now := by rw [table, last]; exact clock
     have there := here.tcp_step laws (after := ⟨s', dev', set'⟩) step
-    have idle := there.quick_wake idle nonzero
-    refine ⟨there.table (next := { set'.tcp with due_at := wake }) rfl, time, .inr idle,
-      fun _ => ⟨_, le_rfl, idle.rests ?_⟩⟩
-    rw [← time]; exact future
-  | @sentYieldWake s s' dev dev' set set' _ wake step idle nonzero _ _ =>
+    obtain ⟨m, at_, turn⟩ := id there
+    have covers := idle_wake_covers (clock := s'.stack.last_now) (at_.tcp_rel turn.synced) idle
+    refine ⟨there.table (next := { set'.tcp with due_at := wake }) rfl, time, covers, fun _ => ?_⟩
+    exact (covers.at_rest time (by rw [← time]; exact future)).2
+  | @sentYield s s' dev dev' set set' _ wake step idle _ _ =>
     obtain ⟨last, table, _⟩ := tcp_step_schedule_frame step
     have there := here.tcp_step laws (after := ⟨s', dev', set'⟩) step
+    obtain ⟨m, at_, turn⟩ := id there
     exact ⟨there.table (next := { set'.tcp with due_at := wake }) rfl,
-      by show set'.tcp.now = _; rw [table, last]; exact clock, .inr (there.quick_wake idle nonzero), nofun⟩
-  | @sentMoreWake s mid _ dev midDev _ set midSet _ _ _ wake _ step _ _ over _ _ ih =>
+      by show set'.tcp.now = _; rw [table, last]; exact clock, idle_wake_covers (at_.tcp_rel turn.synced) idle, nofun⟩
+  | @sentMore s mid _ dev midDev _ set midSet _ _ _ wake _ step _ over _ _ ih =>
     obtain ⟨last, table, _⟩ := tcp_step_schedule_frame step
     refine ih ((here.tcp_step laws (after := ⟨mid, midDev, midSet⟩) step).table
       (next := { midSet.tcp with due_at := wake }) rfl) (by show midSet.tcp.now = _; rw [last, ← clock]; exact table) ?_
     show wake.val ≤ _
     rw [last, ← clock, ← table]
     exact Nat.le_of_not_lt over
-  | @sentYield s s' dev dev' set set' _ step _ _ =>
-    obtain ⟨last, table, dueAt⟩ := tcp_step_schedule_frame step
-    exact ⟨here.tcp_step laws (after := ⟨s', dev', set'⟩) step,
-      by rw [table, last]; exact clock, .inl (still_due dueAt last due), nofun⟩
-  | @sentMore s mid _ dev midDev _ set midSet _ _ _ _ step _ _ _ ih =>
-    obtain ⟨last, table, dueAt⟩ := tcp_step_schedule_frame step
-    exact ih (here.tcp_step laws (after := ⟨mid, midDev, midSet⟩) step)
-      (by rw [last, ← clock]; exact table) (still_due dueAt last due)
 
 omit laws in
-/-- The end of TCP's turn saves TCP's wake, or 0, or leaves the deadline. The wake is read only of a host at rest. -/
+/-- The end of TCP's turn saves the answer of `Tcp::idle_wake`, or leaves the deadline. -/
 private theorem egress_done_covers {before after : p.TcpTable} {active : Bool} {clock : U64} {m : PublicModel p}
     (done : sockets.tcp.TcpSockets.egress_done p.tcp before active = ok after) (covers : TcpDueCovers p before clock)
     (rel : TcpTop.TcpRel p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer m.base.tcpCfg m.base.tcpKey
-      m.base.cookieKey m.base.mtu before.host m.tcpLog m.tcpEvents)
-    (rests : active = false → ∃ t, TcpTop.RestsAt p.tcp.fictionet_layer_tcpmemoryMemoryInst before.host t) :
+      m.base.cookieKey m.base.mtu before.host m.tcpLog m.tcpEvents) :
     TcpDueCovers p after clock ∧ after.now = before.now := by
   unfold sockets.tcp.TcpSockets.egress_done at done
   split at done
   · cases Library.ok_inj done; exact ⟨covers, rfl⟩
-  · rename_i idle
-    obtain ⟨wake, quiet, done⟩ := Library.bind_ok_inv done
+  · obtain ⟨wake, idle, done⟩ := Library.bind_ok_inv done
     cases Library.ok_inj done
-    refine ⟨?_, rfl⟩
-    rw [StackEffect.tcp_quiet_wake_eq] at quiet
-    obtain ⟨_, _, quiet⟩ := Library.bind_ok_inv quiet
-    split at quiet
-    · rename_i free
-      obtain ⟨_, rests⟩ := rests (by cases active <;> simp_all)
-      exact .inr (rests.idle_until rel free.2 quiet)
-    · cases Library.ok_inj quiet
-      exact .inl (Nat.zero_le _)
+    exact ⟨idle_wake_covers rel idle, rfl⟩
 
 private theorem tcp_turn_rests {udpMay changed changed' : Bool} {s s' : p.State} {went : iface.Went}
     (run : iface.egress.InterfaceOf.tcp_turn isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets udpMay changed =
@@ -212,8 +197,7 @@ private theorem tcp_turn_rests {udpMay changed changed' : Bool} {s s' : p.State}
   obtain ⟨there, time, covers, rests⟩ := tcp_run_rests laws run here clock due
   have ⟨m, at_, turn⟩ := there
   have host := (public_egress_done done).1
-  obtain ⟨covers, sameTime⟩ := egress_done_covers done covers (at_.tcp_rel turn.synced) fun idle =>
-    (rests (by cases went <;> simp_all [wentActive])).imp fun _ => And.right
+  obtain ⟨covers, sameTime⟩ := egress_done_covers done covers (at_.tcp_rel turn.synced)
   cases s'
   cases out
   refine ⟨there.table host, covers, fun nothing => ⟨sameTime.trans time, ?_⟩⟩

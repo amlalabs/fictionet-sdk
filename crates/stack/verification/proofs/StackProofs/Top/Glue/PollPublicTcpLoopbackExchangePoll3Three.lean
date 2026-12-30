@@ -57,7 +57,6 @@ structure BareIpLoopbackThreePoll3Outcome
   ss3NativeTurn : ss3.tcp.host.turn = 2#usize
   ss3TcpRows : ss3.tcp.host.rows =
     loopbackThreeTcpRows p2.synAckTx.serverAfter ackTx.clientQuiet f.closedRow
-  ss3TcpDueAt : ss3.tcp.due_at = 0#u64
   ss3TcpInput : ss3.tcp.input = false
   ss3TcpTouched : ss3.tcp.touched = false
   ss3TcpCalled : ss3.tcp.called = false
@@ -149,22 +148,14 @@ theorem bare_ip_loopback_three_tcp_poll3_with_fields
   obtain ⟨ackTx⟩ := bare_ip_loopback_three_tcp_ack_tx p2 clientEstab srvEdge64 adv
     closedWake hSrvEdgeVal hEstabFields
   let ssEgress : AppVecSockets := { ssRx with udp_quiet := true }
-  let ssSent : AppVecSockets :=
+  let ssSent (due : U64) : AppVecSockets :=
     { ssEgress with
-      tcp := { ssEgress.tcp with host := ackTx.hostAfter, now := 0#u64, input := false, touched := true } }
-  let ss3 : AppVecSockets :=
-    { ssSent with
-      tcp := { ssSent.tcp with touched := false, called := false, reported := false }
+      tcp := { ssEgress.tcp with
+        host := ackTx.hostAfter, now := 0#u64, due_at := due, input := false, touched := true } }
+  let ss3At (due : U64) : AppVecSockets :=
+    { ssSent due with
+      tcp := { (ssSent due).tcp with touched := false, called := false, reported := false }
       arrived_changed := false }
-  have finish : sockets.upper.SocketSet.finish_egress_poll vecTcpSocketsMemory udpSockMem ssSent =
-      ok (true, ss3) := by
-    rw [StackEffect.socketSet_finish_egress_poll_unswept (ss := ssSent) p2.ss2NoUdp.leaving]
-    unfold sockets.upper.SocketSet.finish_tcp_poll
-    rw [show ssSent.tcp.touched = true from rfl, ite_eq_left rfl]
-    apply thenOk2 (a := ssSent.tcp.entries) (b := (ssSent.tcp.epoch, false))
-      (by rw [show ssSent.tcp.room_given = false from p2.ss2TcpRoomGiven,
-        ite_eq_right (by decide : ¬ false = true)])
-    simp [ss3, ssSent, ssEgress, ssRx, p2.ss2TcpCalled, p2.ss2TcpReported, p2.ss2TcpRoomGiven, p2.ss2TcpPending]
   have egressHost : ssEgress.tcp.host =
       { p2.synAckTx.hostAfter with
         rows := loopbackThreeTcpRows p2.synAckTx.serverAfter clientEstab f.closedRow
@@ -172,22 +163,22 @@ theorem bare_ip_loopback_three_tcp_poll3_with_fields
     change hostRx = _
     unfold hostRx
     rw [p2.ss2TcpHost]
-  have hEgress := bare_ip_loopback_egress_one_tcp_frame_multi p2.iface2 ssEgress ss3
-    ackTx.hostPrep ackTx.hostAfter p2.synAckTx.serverAfter ackTx.clientQuiet (some f.closedRow)
+  have hEgress := bare_ip_loopback_egress_one_tcp_frame p2.iface2 ssEgress ss3At
+    ackTx.hostPrep ackTx.hostAfter
     loopbackAckIpSend 20#usize 40#usize
     (TcpProtoSpec.WireRoundTrip.encode
       (TcpSegmentRfc.netOf (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address))
-      (loopbackAckSpec serverPort clientPort p2.synAckTx.cliAck32 ackTx.srvAck32)) true true p2.quiet2 rfl
+      (loopbackAckSpec serverPort clientPort p2.synAckTx.cliAck32 ackTx.srvAck32)) true p2.quiet2 rfl
     rfl rfl (by unfold loopbackAckIpSend loopbackSynIpSend PROTOCOL; rfl)
     rfl rfl (by decide) (by decide)
     (StackDifftest.usize_add_eq 20#usize 20#usize 40#usize rfl) (by decide)
     (by rw [egressHost]; exact ackTx.prepareAck) ackTx.emitAck
-    (by rw [ackTx.hostAfterEq]; rfl)
-    (by rw [ackTx.hostAfterEq]; exact hostOwed)
     (by rw [ackTx.hostAfterEq]; exact hostDef)
-    (by rw [ackTx.hostAfterEq]; exact hostReports) ackTx.prepareQuiet finish
-  obtain ⟨ip3, ackFrame, d3, hFin, hQuiet3, hFLen, hEnc3, hIhl3, hTot3, hTos3, hId3, hDf3,
+    (by rw [ackTx.hostAfterEq]; exact hostReports) ackTx.prepareQuiet
+    fun due => ⟨_, finish_egress_poll_no_pending (ssSent due) rfl p2.ss2TcpRoomGiven p2.ss2TcpPending p2.ss2NoUdp.leaving⟩
+  obtain ⟨due, ip3, ackFrame, d3, hFin, hQuiet3, hFLen, hEnc3, hIhl3, hTot3, hTos3, hId3, hDf3,
       hMf3, hOff3, hTtl3, hPr3, hSrc3, hDst3, hOpts3, hPay3⟩ := hEgress
+  let ss3 := ss3At due
   let iface3 : ifaceOn! lm im :=
     { p2.iface2 with local_turns := 0#u8, stack := { p2.iface2.stack with ip := ip3, turn := .Second } }
   have hPoll3 :=
@@ -208,7 +199,6 @@ theorem bare_ip_loopback_three_tcp_poll3_with_fields
     ss3TcpHost := rfl,
     ss3NativeTurn := by change ackTx.hostAfter.turn = _; rw [ackTx.hostAfterEq],
     ss3TcpRows := by change ackTx.hostAfter.rows = _; rw [ackTx.hostAfterEq],
-    ss3TcpDueAt := rfl,
     ss3TcpInput := rfl, ss3TcpTouched := rfl, ss3TcpCalled := rfl, ss3TcpReported := rfl,
     ss3TcpPending := p2.ss2TcpPending, ss3TcpRoomGiven := p2.ss2TcpRoomGiven,
     ss3TcpCount := p2.ss2TcpCount, ss3NoUdp := p2.ss2NoUdp,

@@ -30,11 +30,11 @@ theorem tcp_turn_keeps_udp {Kept : sockets.udp.UdpSockets UM UE U P Rows Addr �
   clear turn
   generalize false = sent at run
   induction run with
-  | stop _ step | sentIdle step | sentYieldWake step | sentYield step =>
+  | stop _ step | sentIdle step | sentYield step =>
     obtain ⟨_, heard⟩ := tcp_step_sockets step
     have kept := hears heard held
     exact kept
-  | sentMoreWake step _ _ _ _ _ ih | sentMore step _ _ _ ih =>
+  | sentMore step _ _ _ _ ih =>
     obtain ⟨_, heard⟩ := tcp_step_sockets step
     have kept := hears heard held
     exact ih kept

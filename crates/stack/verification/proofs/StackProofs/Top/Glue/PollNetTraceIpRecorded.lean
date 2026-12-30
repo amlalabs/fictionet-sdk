@@ -140,13 +140,10 @@ theorem TcpTurnSteps.recorded {may : Bool} {s : p.State} {steps : List (IpStepMa
   | @last s after _ _ ran made ends =>
     obtain ⟨_, _, _, -, all⟩ := tcp_step_recorded ran
     exact .last (after := PublicProfile.withEntries after _) (all l) (tcpStepCalls_recorded made l) ends
-  | @sent s after wake _ _ ran made idle due alone _ ih =>
+  | @sent s after _ _ _ ran made idle due alone _ ih =>
     obtain ⟨entries, _, _, -, all⟩ := tcp_step_recorded ran
-    refine .sent (after := PublicProfile.withEntries after (l ++ entries)) (all l) (tcpStepCalls_recorded made l) idle due alone ?_
-    have next := ih (l ++ entries)
-    by_cases none_ : wake = 0#u64
-    · rw [ite_eq_left none_] at next ⊢; exact next
-    · rw [ite_eq_right none_] at next ⊢; exact next
+    exact .sent (after := PublicProfile.withEntries after (l ++ entries)) (all l) (tcpStepCalls_recorded made l) idle due alone
+      (ih (l ++ entries))
 
 theorem UdpTurnSteps.recorded {due : Bool} {s : p.State} {steps : List (IpStepMade p.ip p.TransportTurn)}
     (made : UdpTurnSteps p isIp now due s steps) (l : Entries) :

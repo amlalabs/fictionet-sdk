@@ -29,7 +29,7 @@ It does not cover, and says nothing of:
 * the reads of a row: `stream::status`, `row_state`, `row_unread`, `row_ready`, `row_may_send`,
   `row_may_recv`, `row_can_send`, `row_syn_acknowledged`, `read_refusal`; and `stream::readable` and `stream::send_room`
   when no RECEIVE or SEND follows them in the same step;
-* `Layer::failed_v6`, `Layer::waiting_for_v6`, `Learns::learned`, `Tcp::single_row_idle_wake`,
+* `Layer::failed_v6`, `Layer::waiting_for_v6`, `Learns::learned`, `Tcp::idle_wake`,
   `Tcp::waits_below`, `Tcp::in_use`, `Tcp::memory` and `user::ephemeral_port`.
 
 `tcp_meets_rfc_named` is the same statement in the names the proofs use. -/

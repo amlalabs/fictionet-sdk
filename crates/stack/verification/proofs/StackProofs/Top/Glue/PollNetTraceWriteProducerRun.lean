@@ -137,62 +137,38 @@ private theorem tcp_turn_run_walked {state state' : p.Iface} {dev dev' : p.D} {s
       have one := tcp_step_walked medium step made
       exact ⟨one.1.imp fun _ _ => .stop notSent, one.2⟩
     | sent ran => exact (notSent (Library.ok_pair_inj (step.symm.trans ran)).1).elim
-  | sentIdle step idle nz future =>
+  | sentIdle step idle future =>
     cases made with
     | last ran made _ =>
       cases Library.ok_inj (step.symm.trans ran)
       have one := tcp_step_walked medium step made
-      exact ⟨one.1.imp fun _ _ h => .sentIdle h idle nz future, one.2⟩
+      exact ⟨one.1.imp fun _ _ h => .sentIdle h idle future, one.2⟩
     | sent ran _ idle' due =>
       cases Library.ok_inj (step.symm.trans ran)
       obtain rfl := Library.ok_inj (idle.symm.trans idle')
-      exact (due.elim nz (· future)).elim
-  | sentYieldWake step idle nz due yield =>
+      exact (due future).elim
+  | sentYield step idle due yield =>
     cases made with
     | last ran made _ =>
       cases Library.ok_inj (step.symm.trans ran)
       have one := tcp_step_walked medium step made
-      exact ⟨one.1.imp fun _ _ h => .sentYieldWake h idle nz due yield, one.2⟩
+      exact ⟨one.1.imp fun _ _ h => .sentYield h idle due yield, one.2⟩
     | sent _ _ _ _ alone => rw [yield] at alone; cases alone
-  | sentYield step idle yield =>
-    cases made with
-    | last ran made _ =>
-      cases Library.ok_inj (step.symm.trans ran)
-      have one := tcp_step_walked medium step made
-      exact ⟨one.1.imp fun _ _ h => .sentYield h idle yield, one.2⟩
-    | sent _ _ _ _ alone => rw [yield] at alone; cases alone
-  | sentMoreWake step idle nz due noYield _ ih =>
+  | sentMore step idle due noYield _ ih =>
     cases made with
     | last ran _ ends =>
       obtain ⟨rfl, same⟩ := Library.ok_pair_inj (step.symm.trans ran)
       cases same
-      rcases ends with no | yield | ⟨wake, idle', nz', future⟩
+      rcases ends with no | yield | ⟨wake, idle', future⟩
       · exact (no rfl).elim
       · rw [noYield] at yield; cases yield
       · obtain rfl := Library.ok_inj (idle.symm.trans idle'); exact (due future).elim
     | sent ran made idle' _ _ then_ =>
       cases Library.ok_inj (step.symm.trans ran)
       obtain rfl := Library.ok_inj (idle.symm.trans idle')
-      rw [ite_eq_right nz] at then_
       have one := tcp_step_walked medium step made
       have rest := ih one.2.medium then_
-      exact ⟨one.1.then rest.1 fun _ _ _ h more => .sentMoreWake h idle nz due noYield more, one.2.then rest.2⟩
-  | sentMore step idle noYield _ ih =>
-    cases made with
-    | last ran _ ends =>
-      obtain ⟨rfl, same⟩ := Library.ok_pair_inj (step.symm.trans ran)
-      cases same
-      rcases ends with no | yield | ⟨wake, idle', nz', _⟩
-      · exact (no rfl).elim
-      · rw [noYield] at yield; cases yield
-      · exact (nz' (Library.ok_inj (idle'.symm.trans idle))).elim
-    | sent ran made idle' _ _ then_ =>
-      cases Library.ok_inj (step.symm.trans ran)
-      obtain rfl := Library.ok_inj (idle.symm.trans idle')
-      rw [ite_eq_left rfl] at then_
-      have one := tcp_step_walked medium step made
-      have rest := ih one.2.medium then_
-      exact ⟨one.1.then rest.1 fun _ _ _ h more => .sentMore h idle noYield more, one.2.then rest.2⟩
+      exact ⟨one.1.then rest.1 fun _ _ _ h more => .sentMore h idle due noYield more, one.2.then rest.2⟩
 
 private theorem udp_turn_run_walked {state state' : p.Iface} {dev dev' : p.D} {set set' : p.Sockets}
     {tcpDue before after : Bool} {went : iface.Went} {steps : Steps}

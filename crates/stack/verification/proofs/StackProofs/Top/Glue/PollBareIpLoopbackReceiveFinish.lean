@@ -77,18 +77,18 @@ theorem bare_ip_loopback_pull_after_receive {im : IpMemory} (s : ifaceOn! lm im)
   rfl
 
 /-- With UDP send queues empty, the second poll runs the idle TCP turn,
-installs its distant wake and returns the receive change. -/
+sets its deadline and returns the receive change. -/
 theorem bare_ip_loopback_finish_after_receive {im : IpMemory} (start : ifaceOn! lm im)
     (ss : AppVecSockets) (stamp : time.Instant) (lower : BareIpLoopbackLowerIdle start.stack)
     (first : start.stack.turn = .First) (idle : OwnedTcpIdle ss.tcp.host)
     (due : ss.tcp.due_at = 0#u64) (input : ss.tcp.input = false)
     (pending : ss.tcp.pending = false) (room : ss.tcp.room_given = false)
     (noReports : ss.tcp.host.reports_owed = false) (unswept : ss.udp.leaving = 0#usize) :
-    iface.InterfaceOf.finish_frame_cycle true lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
+    ∃ due, iface.InterfaceOf.finish_frame_cycle true lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
       start stamp ⟨[], none⟩ ss true true = ok (.SocketStateChanged, { start with local_turns := 0#u8 }, ⟨[], none⟩,
         { ss with tcp := { ss.tcp with
           now := start.stack.last_now
-          due_at := fictionet_layer_tcp.seq.FAR
+          due_at := due
           input := false
           touched := false
           called := false
@@ -97,21 +97,21 @@ theorem bare_ip_loopback_finish_after_receive {im : IpMemory} (start : ifaceOn! 
   have same : s.stack = start.stack := by rw [← begun]
   rw [← same] at lower first ⊢
   let clocked : AppVecSockets := { ss with tcp := { ss.tcp with now := s.stack.last_now } }
-  let tcpAfter := { clocked.tcp with due_at := fictionet_layer_tcp.seq.FAR, input := false, touched := true }
+  obtain ⟨wake, tcpDone⟩ := OwnedTcpIdle.egress_done (ss := clocked) idle input
+  refine ⟨wake, ?_⟩
+  let tcpAfter := { clocked.tcp with due_at := wake, input := false, touched := true }
   have dueAtClock : sockets.tcp.TcpSockets.egress_due vecTcpSocketsMemory clocked.tcp s.stack.last_now = ok true := by
     simp [sockets.tcp.TcpSockets.egress_due, clocked, due]
   have idleStep : iface.egress.InterfaceOf.tcp_step true lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
       s stamp ⟨[], none⟩ clocked = ok (.Nothing, s, ⟨[], none⟩, clocked) :=
     tcp_step_nothing_eq (driver := bareIpLoopbackDevice) (tcpMem := vecTcpSocketsMemory) (udpMem := udpMemory)
       true s clocked stamp ⟨[], none⟩ clocked.tcp.host (idle.prepare s.stack.last_now)
-  have tcpDone : sockets.tcp.TcpSockets.egress_done vecTcpSocketsMemory clocked.tcp false =
-      ok tcpAfter := OwnedTcpIdle.egress_done (ss := clocked) idle input
   have tcpTurn : iface.egress.InterfaceOf.tcp_turn true lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
       s stamp ⟨[], none⟩ clocked false true =
       ok (.Nothing, s, ⟨[], none⟩, { clocked with tcp := tcpAfter }, true) := by
     unfold iface.egress.InterfaceOf.tcp_turn
     rw [iface.egress.InterfaceOf.tcp_turn_loop.eq_def]
-    simp [idleStep, tcpDone]
+    simp [idleStep, tcpDone, tcpAfter]
   have chooseTcp : tx.Stack.tcp_first lm.mem im.mem s.stack = ok true := by simp [StackEffect.Tx.tcp_first_eq, first]
   have turnRun : iface.egress.InterfaceOf.turn true lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
       s stamp ⟨[], none⟩ clocked (true, false) true =

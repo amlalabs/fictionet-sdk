@@ -73,10 +73,9 @@ private theorem tcp_run {udpMay : Bool}
       At Rest Held isIp .Sent ⟨s, dev, { set with tcp := { set.tcp with due_at := wake } }⟩ :=
     kept.around (next := { set.tcp with due_at := wake }) at_ rfl
   induction run with
-  | stop _ step | sentYield step => exact fun at_ => kept.tcp_one (after := ⟨_, _, _⟩) at_ step
-  | sentIdle step | sentYieldWake step => exact fun at_ => (due (kept.tcp_one (after := ⟨_, _, _⟩) at_ step)).sent
-  | sentMoreWake step _ _ _ _ _ ih => exact fun at_ => ih (due (kept.tcp_one (after := ⟨_, _, _⟩) at_ step)).sent
-  | sentMore step _ _ _ ih => exact fun at_ => ih (kept.tcp_one (after := ⟨_, _, _⟩) at_ step).sent
+  | stop _ step => exact fun at_ => kept.tcp_one (after := ⟨_, _, _⟩) at_ step
+  | sentIdle step | sentYield step => exact fun at_ => (due (kept.tcp_one (after := ⟨_, _, _⟩) at_ step)).sent
+  | sentMore step _ _ _ _ ih => exact fun at_ => ih (due (kept.tcp_one (after := ⟨_, _, _⟩) at_ step)).sent
 
 private theorem udp_run {tcpDue : Bool}
     (run : UdpTurnRun isIp p.driver p.tcp p.udp now tcpDue s dev set before s' dev' set' marked went) :

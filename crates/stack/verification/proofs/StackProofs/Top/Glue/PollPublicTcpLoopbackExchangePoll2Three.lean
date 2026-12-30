@@ -62,7 +62,6 @@ structure BareIpLoopbackThreePoll2Outcome
   ss2NativeTurn : ss2.tcp.host.turn = 1#usize
   ss2TcpRows : ss2.tcp.host.rows =
     loopbackThreeTcpRows synAckTx.serverAfter p1.synTx.rowAfter f.closedRow
-  ss2TcpDueAt : ss2.tcp.due_at = 0#u64
   ss2TcpInput : ss2.tcp.input = false
   ss2TcpTouched : ss2.tcp.touched = false
   ss2TcpCalled : ss2.tcp.called = false
@@ -159,38 +158,30 @@ theorem bare_ip_loopback_three_tcp_poll2
       p1.synTx.afterWake p1.synTx.afterOwes spareQuiet serverSynRcvd cliIss64 cliNext64 cliEdge64
       hCliIss hCliNext hCliEdge hReady
   let ssEgress : AppVecSockets := { ssRx with udp_quiet := true }
-  let ssSent : AppVecSockets :=
+  let ssSent (due : U64) : AppVecSockets :=
     { ssEgress with
-      tcp := { ssEgress.tcp with host := synAckTx.hostAfter, now := 0#u64, input := false, touched := true } }
-  let ss2 : AppVecSockets :=
-    { ssSent with
-      tcp := { ssSent.tcp with touched := false, called := false, reported := false }
+      tcp := { ssEgress.tcp with
+        host := synAckTx.hostAfter, now := 0#u64, due_at := due, input := false, touched := true } }
+  let ss2At (due : U64) : AppVecSockets :=
+    { ssSent due with
+      tcp := { (ssSent due).tcp with touched := false, called := false, reported := false }
       arrived_changed := false }
-  have finish : sockets.upper.SocketSet.finish_egress_poll vecTcpSocketsMemory udpSockMem ssSent =
-      ok (true, ss2) := by
-    rw [StackEffect.socketSet_finish_egress_poll_unswept (ss := ssSent) p1.ss1NoUdp.leaving]
-    unfold sockets.upper.SocketSet.finish_tcp_poll
-    rw [show ssSent.tcp.touched = true from rfl, ite_eq_left rfl]
-    apply thenOk2 (a := ssSent.tcp.entries) (b := (ssSent.tcp.epoch, false))
-      (by rw [show ssSent.tcp.room_given = false from p1.ss1TcpRoomGiven,
-        ite_eq_right (by decide : ¬ false = true)])
-    simp [ss2, ssSent, ssEgress, ssRx, p1.ss1TcpCalled, p1.ss1TcpReported, p1.ss1TcpRoomGiven, p1.ss1TcpPending]
-  have hEgress := bare_ip_loopback_egress_one_tcp_frame_multi p1.iface1 ssEgress ss2
-    synAckTx.hostPrep synAckTx.hostAfter synAckTx.serverAfter p1.synTx.rowAfter (some f.closedRow)
+  have hEgress := bare_ip_loopback_egress_one_tcp_frame p1.iface1 ssEgress ss2At
+    synAckTx.hostPrep synAckTx.hostAfter
     loopbackSynIpSend 32#usize 52#usize
     (TcpProtoSpec.WireRoundTrip.encode
       (TcpSegmentRfc.netOf (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address))
-      (loopbackSynAckSpec serverPort clientPort synAckTx.srvIss32 synAckTx.cliAck32)) true true p1.quiet1 rfl
+      (loopbackSynAckSpec serverPort clientPort synAckTx.srvIss32 synAckTx.cliAck32)) true p1.quiet1 rfl
     rfl rfl (by unfold loopbackSynIpSend PROTOCOL; rfl) rfl rfl (by decide) (by decide)
     (StackDifftest.usize_add_eq 20#usize 32#usize 52#usize rfl) (by decide)
     synAckTx.prepareSynAck synAckTx.emitSynAck
-    (by rw [synAckTx.hostAfterEq]; rfl)
-    (by rw [synAckTx.hostAfterEq]; exact hostOwed)
     (by rw [synAckTx.hostAfterEq]; exact hostDef)
     (by rw [synAckTx.hostAfterEq]; exact hostReports)
-    synAckTx.prepareQuiet finish
-  obtain ⟨ip2, synAckFrame, d2, hFin, hQuiet2, hFLen, hEnc2, hIhl2, hTot2, hTos2, hId2, hDf2,
+    synAckTx.prepareQuiet
+    fun due => ⟨_, finish_egress_poll_no_pending (ssSent due) rfl p1.ss1TcpRoomGiven p1.ss1TcpPending p1.ss1NoUdp.leaving⟩
+  obtain ⟨due, ip2, synAckFrame, d2, hFin, hQuiet2, hFLen, hEnc2, hIhl2, hTot2, hTos2, hId2, hDf2,
       hMf2, hOff2, hTtl2, hPr2, hSrc2, hDst2, hOpts2, hPay2⟩ := hEgress
+  let ss2 := ss2At due
   let iface2 : ifaceOn! lm im :=
     { p1.iface1 with local_turns := 0#u8, stack := { p1.iface1.stack with ip := ip2, turn := .Second } }
   have hPoll2 :=
@@ -210,7 +201,6 @@ theorem bare_ip_loopback_three_tcp_poll2
     ss2TcpHost := rfl,
     ss2NativeTurn := by change synAckTx.hostAfter.turn = _; rw [synAckTx.hostAfterEq],
     ss2TcpRows := by change synAckTx.hostAfter.rows = _; rw [synAckTx.hostAfterEq]; rfl,
-    ss2TcpDueAt := rfl,
     ss2TcpInput := rfl, ss2TcpTouched := rfl, ss2TcpCalled := rfl, ss2TcpReported := rfl,
     ss2TcpPending := p1.ss1TcpPending, ss2TcpRoomGiven := p1.ss1TcpRoomGiven,
     ss2TcpCount := p1.ss1TcpCount, ss2NoUdp := p1.ss1NoUdp,

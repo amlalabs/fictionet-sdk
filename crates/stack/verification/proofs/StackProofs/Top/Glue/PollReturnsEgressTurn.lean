@@ -1,4 +1,3 @@
-import StackProofs.Effect.TcpQuietWake
 import StackProofs.Effect.Time.MaxInstantMs
 import StackProofs.Effect.Tx.TcpFirst
 import StackProofs.Top.Glue.PollPublicPollJoinSent
@@ -179,25 +178,10 @@ private theorem WorkAfter.after_sent {went : iface.Went} {s mid next : p.State} 
   ⟨less.le, fun _ => less, fun _ => .inr less, fun _ => .inr less⟩
 
 theorem AtTurn.wake_returns {s : p.State} (at_ : AtTurn b Holds tick s) : ∃ wake,
-    fictionet_layer_tcp.Tcp.single_row_idle_wake p.tcp.fictionet_layer_tcpmemoryMemoryInst s.sockets.tcp.host = ok wake := by
+    fictionet_layer_tcp.Tcp.idle_wake p.tcp.fictionet_layer_tcpmemoryMemoryInst s.sockets.tcp.host = ok wake := by
   obtain ⟨m, stands, _⟩ := at_
   obtain ⟨n, count⟩ := stands.reached.pollTables.tcp.count
-  obtain ⟨row, _, read, _⟩ := p.storage.tcpLayer.rows.1 s.sockets.tcp.host.rows 0#usize
-  unfold fictionet_layer_tcp.Tcp.single_row_idle_wake
-  simp only [Std.lift, Std.bind_ok]
-  split
-  · rw [show layer.Rows.count _ s.sockets.tcp.host.rows = ok n from count, Std.bind_ok]
-    split
-    · obtain ⟨half, halved, _⟩ := Library.ok_of_spec (U64.div_spec fictionet_layer_tcp.seq.FAR (y := 2#u64) (by simp))
-      rw [halved, Std.bind_ok]
-      split
-      · rw [read, Std.bind_ok]
-        cases row with
-        | none => exact ⟨_, rfl⟩
-        | some row => dsimp only; split <;> exact ⟨_, rfl⟩
-      · exact ⟨_, rfl⟩
-    · exact ⟨_, rfl⟩
-  · exact ⟨_, rfl⟩
+  exact (TcpTop.idle_wake_eq_wake p.storage.tcpLayer.rows count).imp fun _ => And.left
 
 /-- The loop of TCP's steps. -/
 private theorem AtTurn.tcp_run (steps : TransportSteps p) (sends : DeviceSends p.driver Holds b.frameMost) (now : time.Instant)
@@ -217,21 +201,15 @@ private theorem AtTurn.tcp_run (steps : TransportSteps p) (sends : DeviceSends p
   obtain ⟨wake, idle⟩ := live.wake_returns
   have fewer := work.2.1 (.inl rfl)
   have marked := live.facade (next := { next.sockets.tcp with due_at := wake }) rfl
-  by_cases none_ : wake = 0#u64
-  · subst none_
-    cases may with
-    | true => exact ⟨next, true, .Sent, .sentYield step idle rfl, live, work⟩
+  by_cases later : wake > next.sockets.tcp.now
+  · exact ⟨next.withTcp { next.sockets.tcp with due_at := wake }, true, .Nothing, .sentIdle step idle later, marked,
+      work.1, nofun, fun _ => .inr fewer, nofun⟩
+  · cases may with
+    | true => exact ⟨next.withTcp { next.sockets.tcp with due_at := wake }, true, .Sent,
+        .sentYield step idle later rfl, marked, work⟩
     | false =>
-      obtain ⟨last, final, went, run, live', work'⟩ := again _ fewer live true rfl
-      exact ⟨last, final, went, .sentMore step idle rfl run, live', work.after_sent work'⟩
-  · by_cases later : wake > next.sockets.tcp.now
-    · exact ⟨next.withTcp { next.sockets.tcp with due_at := wake }, true, .Nothing, .sentIdle step idle none_ later, marked,
-        work.1, nofun, fun _ => .inr fewer, nofun⟩
-    · cases may with
-      | true => exact ⟨next.withTcp { next.sockets.tcp with due_at := wake }, true, .Sent, .sentYieldWake step idle none_ later rfl, marked, work⟩
-      | false =>
-        obtain ⟨last, final, went, run, live', work'⟩ := again _ fewer marked true rfl
-        exact ⟨last, final, went, .sentMoreWake step idle none_ later rfl run, live', work.after_sent work'⟩
+      obtain ⟨last, final, went, run, live', work'⟩ := again _ fewer marked true rfl
+      exact ⟨last, final, went, .sentMore step idle later rfl run, live', work.after_sent work'⟩
 
 /-- **A turn of TCP.** -/
 theorem AtTurn.tcp_turn (steps : TransportSteps p) (sends : DeviceSends p.driver Holds b.frameMost) (now : time.Instant)
@@ -246,11 +224,9 @@ theorem AtTurn.tcp_turn (steps : TransportSteps p) (sends : DeviceSends p.driver
     unfold sockets.tcp.TcpSockets.egress_done
     split
     · exact ⟨_, rfl⟩
-    · obtain ⟨_, stands, _⟩ := live
-      obtain ⟨wake, quiet⟩ := stands.reached.pollTables.tcp.wake_returns
-      obtain ⟨n, count⟩ := stands.reached.pollTables.tcp.count
-      rw [StackEffect.tcp_quiet_wake_eq, count, Std.bind_ok, quiet]
-      split <;> (rw [Std.bind_ok]; exact ⟨_, rfl⟩)
+    · obtain ⟨wake, idle⟩ := live.wake_returns
+      rw [idle, Std.bind_ok]
+      exact ⟨_, rfl⟩
   have host := (public_egress_done done).1
   refine ⟨went, next.withTcp table, _, tcp_turn_of_run run done, live.facade host, ?_⟩
   have same : egressLeft tick (next.withTcp table) = egressLeft tick next := by unfold egressLeft tcpLeft; rw [host]

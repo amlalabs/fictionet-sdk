@@ -45,9 +45,9 @@ theorem egress_loop_keeps_installed_routes {isIp udpEmpty : Bool}
         SameSettled s0.stack.ip s1.stack.ip ∧ s1.cx = s0.cx ∧ s1.changed = s0.changed := by
       intro _ _ _ _ _ _ _ _ _ _ hr
       induction hr with
-      | stop _ step | sentIdle step _ _ _ | sentYield step _ _ | sentYieldWake step _ _ _ _ =>
+      | stop _ step | sentIdle step _ _ | sentYield step _ _ _ =>
         exact tcp_step_keeps_installed_routes isIp driver tcp udp step
-      | sentMore step _ _ _ ih | sentMoreWake step _ _ _ _ _ ih =>
+      | sentMore step _ _ _ _ ih =>
         obtain ⟨hr1, hcx1, hch1⟩ := tcp_step_keeps_installed_routes isIp driver tcp udp step
         exact ⟨hr1.trans ih.1, ih.2.1.trans hcx1, ih.2.2.trans hch1⟩
     have hUdpRun : ∀ {tcpDue' : Bool} {s0 s1 : ifaceOn! lm im} {dev0 dev1 : D}

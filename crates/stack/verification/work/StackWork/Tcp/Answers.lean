@@ -5,15 +5,15 @@ import FictionetLayerTcpCounted.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU3
 import FictionetLayerTcpCounted.Tcp_Insts_Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASlic_0a5c66b231e1e6e8
 import FictionetLayerTcpCounted.Tcp_Insts_Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASlic_d96a66bc64f86d93
 import FictionetLayerTcpCounted.Tcp_Insts_Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASlic_fc8f0cf608e4307d
-import FictionetLayerTcpCounted.Tcp_single_row_idle_wake
 import StackWork.Tcp.Bounds
 import TcpWork.Calls.TcpDeferred
+import TcpWork.Loops.TcpIdleWakeLoop
 
 /-! # The work of TCP's calls that only answer, or take few steps
 
 `header`, `want`, `wrap`, `release`, `held`, `held_refused` and `refused`
-answer in one step; `Tcp.single_row_idle_wake` takes a fixed
-number of steps, and `deferred` at most `deferredBound`; for any state. -/
+answer in one step; `Tcp.idle_wake` takes at most `idleWakeBound` steps,
+and `deferred` at most `deferredBound`; for any state. -/
 
 open Aeneas Aeneas.Std Result Counted fictionet_layer_tcp
 
@@ -65,9 +65,12 @@ theorem tcp_deferred_work (mem : memory.Memory M Bf Rn Rw Ow) (self : fictionet_
     Bounded (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred mem self now) (deferredBound O) :=
   fictionet_layer_tcp.Counted.Tcp.deferred.work mem self places now
 
-/-- `Tcp.single_row_idle_wake` reads the count and the one row. -/
-theorem tcp_single_row_idle_wake_work (mem : memory.Memory M Bf Rn Rw Ow) (self : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow) :
-    Bounded (fictionet_layer_tcp.Counted.Tcp.single_row_idle_wake mem self) singleRowIdleWakeBound :=
-  (fictionet_layer_tcp.Counted.Tcp.single_row_idle_wake.bounded mem self).mono (by unfold singleRowIdleWakeBound; bound_le)
+/-- `Tcp.idle_wake` reads the count, and each of the `n` rows at most once. -/
+theorem tcp_idle_wake_work (mem : memory.Memory M Bf Rn Rw Ow) (self : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow) {n : Usize}
+    (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count self.rows = ok n) :
+    Bounded (fictionet_layer_tcp.Counted.Tcp.idle_wake mem self) (idleWakeBound n.val) := by
+  have walk := fictionet_layer_tcp.Counted.Tcp.idle_wake_loop_rounds_le mem self.rows n
+  unfold fictionet_layer_tcp.Counted.Tcp.idle_wake idleWakeBound
+  bound_done
 
 end StackWork.Tcp

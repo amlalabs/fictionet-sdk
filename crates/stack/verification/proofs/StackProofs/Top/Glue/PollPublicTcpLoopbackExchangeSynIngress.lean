@@ -199,7 +199,6 @@ structure BareIpLoopbackPoll2SynAckOutcome
   iface2ConfigGen : iface2.stack.config_gen = p1.iface1.stack.config_gen
   ss2ConfigGen : ss2.config_gen = iface2.stack.config_gen
   ss2TcpHost : ss2.tcp.host = synAckTx.hostAfter
-  ss2TcpDueAt : ss2.tcp.due_at = 0#u64
   ss2TcpInput : ss2.tcp.input = false
   ss2TcpTouched : ss2.tcp.touched = false
   ss2TcpCalled : ss2.tcp.called = false
@@ -315,21 +314,17 @@ theorem bare_ip_loopback_tcp_poll2_syn_ack_with_final_ack_storage
   obtain ⟨synAckTx, hServer, hAfterStorage⟩ := bare_ip_loopback_tcp_syn_ack_tx_with_storage opened p1.synTx
     serverSynRcvd cliIss64 cliNext64 cliEdge64 hCliIss hCliNext hCliEdge hReady
   have hEgress := bare_ip_loopback_egress_one_tcp_frame p1.iface1
-    { ssRx with udp_quiet := true } synAckTx.hostPrep synAckTx.hostAfter
-    synAckTx.serverAfter p1.synTx.rowAfter loopbackSynIpSend 32#usize 52#usize
+    { ssRx with udp_quiet := true } _ synAckTx.hostPrep synAckTx.hostAfter loopbackSynIpSend 32#usize 52#usize
     (TcpProtoSpec.WireRoundTrip.encode
       (TcpSegmentRfc.netOf (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address))
       (loopbackSynAckSpec serverPort clientPort synAckTx.srvIss32 synAckTx.cliAck32)) true p1.quiet1
-    rfl p1.ss1TcpPending p1.ss1TcpRoomGiven p1.ss1NoUdp.leaving
-    rfl rfl (by unfold loopbackSynIpSend PROTOCOL; rfl) rfl rfl (by decide) (by decide)
+    rfl rfl rfl (by unfold loopbackSynIpSend PROTOCOL; rfl) rfl rfl (by decide) (by decide)
     (StackDifftest.usize_add_eq 20#usize 32#usize 52#usize rfl) (by decide)
     synAckTx.prepareSynAck synAckTx.emitSynAck
-    (by rw [synAckTx.hostAfterEq])
-    (by rw [synAckTx.hostAfterEq, p1.synTx.hostAfterEq]; exact opened.hostOwedLen)
     (by rw [synAckTx.hostAfterEq, p1.synTx.hostAfterEq]; exact opened.hostDeferredMask)
-        (by rw [synAckTx.hostAfterEq]; exact hHostRxRep)
-    synAckTx.prepareQuiet
-  obtain ⟨ip2, synAckFrame, d2, hFin, hQuiet2, hFLen, hEnc2, hIhl2, hTot2, hTos2, hId2, hDf2,
+    (by rw [synAckTx.hostAfterEq]; exact hHostRxRep) synAckTx.prepareQuiet
+    fun _ => ⟨_, finish_egress_poll_no_pending _ rfl p1.ss1TcpRoomGiven p1.ss1TcpPending p1.ss1NoUdp.leaving⟩
+  obtain ⟨due, ip2, synAckFrame, d2, hFin, hQuiet2, hFLen, hEnc2, hIhl2, hTot2, hTos2, hId2, hDf2,
       hMf2, hOff2, hTtl2, hPr2, hSrc2, hDst2, hOpts2, hPay2⟩ := hEgress
   let iface2 : ifaceOn! lm im :=
     { p1.iface1 with local_turns := 0#u8, stack := { p1.iface1.stack with ip := ip2, turn := .Second } }
@@ -338,7 +333,7 @@ theorem bare_ip_loopback_tcp_poll2_syn_ack_with_final_ack_storage
       udp_quiet := true
       arrived_changed := false
       tcp := { ssRx.tcp with
-        host := synAckTx.hostAfter, now := 0#u64, input := false,
+        host := synAckTx.hostAfter, now := 0#u64, due_at := due, input := false,
         touched := false, called := false, reported := false } }
   have hPoll2 : iface.InterfaceOf.poll lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
       p1.iface1 loopbackZeroInstant ⟨[p1.synFrame], none⟩ p1.ss1 =
@@ -370,7 +365,7 @@ theorem bare_ip_loopback_tcp_poll2_syn_ack_with_final_ack_storage
     poll2 := hPoll2, quiet2 := hQuiet2,
     iface2Now := p1.iface1Now, iface2Changed := p1.iface1Changed,
     iface2ConfigGen := rfl, ss2ConfigGen := p1.ss1ConfigGen,
-    ss2TcpHost := rfl, ss2TcpDueAt := rfl,
+    ss2TcpHost := rfl,
     ss2TcpInput := rfl, ss2TcpTouched := rfl, ss2TcpCalled := rfl, ss2TcpReported := rfl,
     ss2TcpPending := p1.ss1TcpPending, ss2TcpRoomGiven := p1.ss1TcpRoomGiven,
     ss2TcpCount := p1.ss1TcpCount, ss2NoUdp := p1.ss1NoUdp,

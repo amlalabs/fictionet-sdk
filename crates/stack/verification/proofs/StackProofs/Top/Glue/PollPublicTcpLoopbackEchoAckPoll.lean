@@ -206,11 +206,11 @@ theorem bare_ip_loopback_tcp_echo_ack_poll {window : U16}
     tcp := { ss.tcp with host := hostRx, now := 0#u64, due_at := 0#u64, input := true, touched := true }
     arrived_changed := true }
   let pulled : AppVecSockets := { received with udp_quiet := true }
-  let beforeFinish : AppVecSockets :=
-    { pulled with tcp := { pulled.tcp with host := hostAfter, now := 0#u64, input := false, touched := true } }
-  let socketsAfter : AppVecSockets :=
-    { beforeFinish with
-      tcp := { beforeFinish.tcp with touched := false, called := false, reported := false }
+  let beforeFinish (due : U64) : AppVecSockets :=
+    { pulled with tcp := { pulled.tcp with host := hostAfter, now := 0#u64, due_at := due, input := false, touched := true } }
+  let socketsAfter (due : U64) : AppVecSockets :=
+    { beforeFinish due with
+      tcp := { (beforeFinish due).tcp with touched := false, called := false, reported := false }
       arrived_changed := false }
   have prePull := bare_ip_loopback_pull_phase_quiet ifc (tableClocked ss 0#u64) quiet reportsBefore udpErr noUdp
   have receive := bare_ip_loopback_receive_one_tcp_frame ifc { tableClocked ss 0#u64 with udp_quiet := true } pkt datagram (.Row slot) hostRx quiet tcpCount
@@ -218,20 +218,21 @@ theorem bare_ip_loopback_tcp_echo_ack_poll {window : U16}
     (by rw [incoming.total, incoming.length]) incoming.tos incoming.mf incoming.offset incoming.protocol
     incoming.source incoming.destination (ack_frame_answers_at_once incoming.encoding incoming.ihl incoming.ack) take
   have pull := bare_ip_loopback_pull_phase_quiet ifc { received with udp_quiet := true } quiet reports udpErr noUdp
-  have finish := finish_egress_poll_no_pending beforeFinish rfl room pending noUdp.leaving
-  obtain ⟨ip, frame, ackIp, egress, afterQuiet, frameLen, ipEncoding, ihl, total, tos, id, df, mf,
+  have finish (due : U64) := finish_egress_poll_no_pending (beforeFinish due) rfl room pending noUdp.leaving
+  obtain ⟨due, ip, frame, ackIp, egress, afterQuiet, frameLen, ipEncoding, ihl, total, tos, id, df, mf,
       offset, ttl, proto, source, dest, options, payload⟩ :=
-    bare_ip_loopback_egress_one_tcp_frame_multi ifc pulled socketsAfter hostPrep hostAfter serverAfter clientAfter extra
-      loopbackHdr20IpSend 20#usize 40#usize segBytes true (beforeFinish.arrived_changed || (beforeFinish.tcp.called || beforeFinish.tcp.reported))
+    bare_ip_loopback_egress_one_tcp_frame ifc pulled socketsAfter hostPrep hostAfter
+      loopbackHdr20IpSend 20#usize 40#usize segBytes true
       quiet rfl rfl rfl (by simp [loopbackHdr20IpSend]) rfl rfl (by decide) (by decide)
-      (StackDifftest.usize_add_eq 20#usize 20#usize 40#usize rfl) (by decide) prep emit rfl owed deferred reports postQuiet finish
+      (StackDifftest.usize_add_eq 20#usize 20#usize 40#usize rfl) (by decide) prep emit deferred reports postQuiet
+      fun due => ⟨_, finish due⟩
   let ifcAfter : ifaceOn! lm im := { ifc with local_turns := 0#u8, stack := { ifc.stack with ip := ip, turn := .Second } }
   have poll := bare_ip_loopback_poll_synced ifc ifc ifc ifcAfter ⟨[pkt], none⟩ ⟨[], none⟩ ⟨[frame], none⟩
-    ss { tableClocked ss 0#u64 with udp_quiet := true } { received with udp_quiet := true } pulled socketsAfter true true
+    ss { tableClocked ss 0#u64 with udp_quiet := true } { received with udp_quiet := true } pulled (socketsAfter due) true true
     .SocketStateChanged quiet now unchanged synced fine prePull receive pull egress
   exact ⟨{
     ifcAfter := ifcAfter
-    socketsAfter := socketsAfter
+    socketsAfter := socketsAfter due
     frame := frame
     datagram := ackIp
     sequence := sequence
@@ -241,7 +242,7 @@ theorem bare_ip_loopback_tcp_echo_ack_poll {window : U16}
     turns := rfl
     receivedHost := hostRx
     received := take
-    readback := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, room, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    readback := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, room, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         fineRx⟩
     rows := afterLayout
     owed := owed

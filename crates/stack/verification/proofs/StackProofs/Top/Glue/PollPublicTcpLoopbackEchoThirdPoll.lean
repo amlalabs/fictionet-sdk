@@ -195,11 +195,11 @@ theorem bare_ip_loopback_tcp_echo_third_poll_from_take
     tcp := { apps.consumed.tcp with host := hostRx, now := 0#u64, due_at := 0#u64, input := true, touched := true }
     arrived_changed := true }
   let pulled : AppVecSockets := { received with udp_quiet := true }
-  let beforeFinish : AppVecSockets :=
-    { pulled with tcp := { pulled.tcp with host := hostAfter, now := 0#u64, input := false, touched := true } }
-  let socketsAfter : AppVecSockets :=
-    { beforeFinish with
-      tcp := { beforeFinish.tcp with touched := false, called := false, reported := false }
+  let beforeFinish (due : U64) : AppVecSockets :=
+    { pulled with tcp := { pulled.tcp with host := hostAfter, now := 0#u64, due_at := due, input := false, touched := true } }
+  let socketsAfter (due : U64) : AppVecSockets :=
+    { beforeFinish due with
+      tcp := { (beforeFinish due).tcp with touched := false, called := false, reported := false }
       arrived_changed := false }
   have count : apps.consumed.tcp.count ≠ 0#usize := by
     rw [apps.consumedState]
@@ -214,15 +214,19 @@ theorem bare_ip_loopback_tcp_echo_third_poll_from_take
     prev.source prev.destination (ack_frame_answers_at_once prev.ipv4 prev.ihl (encoded_ack prev.payload)) take
   have pull := bare_ip_loopback_pull_phase_quiet prev.ifcAfter { received with udp_quiet := true } prev.quiet reports
     (by show apps.consumed.udp.udp.send_error = none; rw [apps.consumedState]; rw [prev.readback.udp]; exact udpErr) noUdp
-  have noRoom : beforeFinish.tcp.room_given = false := by show apps.consumed.tcp.room_given = false; rw [apps.consumedState]
-  have noPend : beforeFinish.tcp.pending = false := by show apps.consumed.tcp.pending = false; rw [apps.consumedState]; exact prev.readback.pending.trans pending
-  have finish := finish_egress_poll_no_pending beforeFinish rfl noRoom noPend noUdp.leaving
-  obtain ⟨ip, frame, datagram, egress, afterQuiet, frameLen, ipEncoding, ihl, total, tos, _, _, mf,
+  have noRoom : pulled.tcp.room_given = false := by show apps.consumed.tcp.room_given = false; rw [apps.consumedState]
+  have noPend : pulled.tcp.pending = false := by
+    show apps.consumed.tcp.pending = false
+    rw [apps.consumedState]
+    exact prev.readback.pending.trans pending
+  have finish (due : U64) := finish_egress_poll_no_pending (beforeFinish due) rfl noRoom noPend noUdp.leaving
+  obtain ⟨due, ip, frame, datagram, egress, afterQuiet, frameLen, ipEncoding, ihl, total, tos, _, _, mf,
       offset, _, proto, source, dest, _, payload⟩ :=
-    bare_ip_loopback_egress_one_tcp_frame_multi prev.ifcAfter pulled socketsAfter hostPrep hostAfter sent clientAcked extra
-      loopbackData26IpSend 26#usize 46#usize segBytes true (beforeFinish.arrived_changed || (beforeFinish.tcp.called || beforeFinish.tcp.reported))
+    bare_ip_loopback_egress_one_tcp_frame prev.ifcAfter pulled socketsAfter hostPrep hostAfter
+      loopbackData26IpSend 26#usize 46#usize segBytes true
       prev.quiet rfl rfl rfl (by simp [loopbackData26IpSend]) rfl rfl (by decide) (by decide)
-      (StackDifftest.usize_add_eq 20#usize 26#usize 46#usize rfl) (by decide) prep emit rfl owed deferred reports postQuiet finish
+      (StackDifftest.usize_add_eq 20#usize 26#usize 46#usize rfl) (by decide) prep emit deferred reports postQuiet
+      fun due => ⟨_, finish due⟩
   let ifcAfter : ifaceOn! lm im := { prev.ifcAfter with local_turns := 0#u8, stack :=
       { prev.ifcAfter.stack with ip := ip, turn := .Second } }
   have config : apps.consumed.config_gen = prev.ifcAfter.stack.config_gen := by
@@ -230,12 +234,12 @@ theorem bare_ip_loopback_tcp_echo_third_poll_from_take
     exact prev.readback.socketConfig.trans (synced.trans prev.readback.stackConfig.symm)
   have poll := bare_ip_loopback_poll_synced prev.ifcAfter prev.ifcAfter prev.ifcAfter ifcAfter
     ⟨[prev.frame], none⟩ ⟨[], none⟩ ⟨[frame], none⟩ apps.consumed { tableClocked apps.consumed 0#u64 with udp_quiet := true }
-    { received with udp_quiet := true } pulled socketsAfter true true
+    { received with udp_quiet := true } pulled (socketsAfter due) true true
     .SocketStateChanged prev.quiet (prev.readback.now.trans now) (prev.readback.changed.trans unchanged) config
     (by rw [apps.consumedState]; exact prev.readback.hostMicros) prePull receive pull egress
   exact ⟨{
     ifcAfter := ifcAfter
-    socketsAfter := socketsAfter
+    socketsAfter := socketsAfter due
     frame := frame
     datagram := datagram
     pos := pos
@@ -245,7 +249,7 @@ theorem bare_ip_loopback_tcp_echo_third_poll_from_take
     endSeq := endSeq
     poll := poll
     quiet := afterQuiet
-    readback := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, noRoom, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    readback := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, noRoom, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         fine⟩
     rows := rfl
     turn := rfl

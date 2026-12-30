@@ -96,7 +96,7 @@ theorem bare_ip_loopback_tcp_echo_quiet_poll
     .SocketStateChanged ack.quiet now unchanged
     synced fine prePull receive pull egress
   exact ⟨⟨socketsAfter, poll, ack.quiet,
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, room, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, prepared, rfl, fineRx⟩,
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, room, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, prepared, rfl, fineRx⟩,
     rfl, rows⟩⟩
 
 /-- After the client receives the echoed bytes, take the exact final client

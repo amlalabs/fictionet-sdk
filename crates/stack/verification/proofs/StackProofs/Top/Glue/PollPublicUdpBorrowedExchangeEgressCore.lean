@@ -80,15 +80,6 @@ theorem borrow_tcp_prepare_empty (h : AppBorrowTcpHost) (now : U64)
   unfold fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
   rw [hChoose, Std.bind_ok]; rfl
 
-/-- `Tcp.wake` on the empty borrowed TCP host returns `U64.MAX`. -/
-theorem borrow_tcp_wake_empty (h : AppBorrowTcpHost)
-    (hRows : h.rows = Slice.new _) (hOwed : h.owed_len = 0#usize)
-    (hDef : h.deferred_mask = 0#u8) :
-    fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
-      borrowTcpMemory h = ok core.num.U64.MAX :=
-  tcp_wake_max_of_all_closed borrowTcpMemory borrowTcpStorageLaws.rows (hRows ▸ borrow_tcp_count0) hOwed hDef
-    fun _ _ inside => absurd inside (Nat.not_lt_zero _)
-
 /-- Idle lower drain on the configured bare-IP loopback stack. Only `link.now`
 may advance via `Link.advance`; every other link and IP field is untouched. -/
 theorem borrow_lower_drain_idle {im : IpMemory} (st : stackOn! lm im) (now : time.Instant)
@@ -445,7 +436,6 @@ theorem borrow_emit_udp_ip_loopback
 
 #print axioms borrow_advance_time_same
 #print axioms borrow_tcp_prepare_empty
-#print axioms borrow_tcp_wake_empty
 #print axioms borrow_lower_drain_idle
 #print axioms borrow_tx_ip_header_loopback
 #print axioms borrow_emit_udp_ip_loopback

@@ -3160,22 +3160,37 @@ impl<M: Memory> Tcp<M> {
         matches!(self.prepared, Prepared::Row(_))
     }
 
-    /// Whether the host currently owes no more segments for at most one row,
-    /// returning its next nonzero timer deadline when known without a full wake
-    /// scan, or `0` when it may still owe or has work now.
+    /// When the host next has work with no new input, as `Layer::wake` says it,
+    /// in one walk over the rows that plans no segment. `0` when a segment may
+    /// be owed or waits for the layer below, or near the end of the clock.
     #[inline]
     #[must_use]
-    pub fn single_row_idle_wake(&self) -> u64 {
-        if (self.owed_len | (self.deferred_mask as usize)) == 0
-            && self.rows.count() <= 1
-            && self.clock < FAR / 2
-            && let Some(row) = self.rows.row(0)
-            && !row.owes
-        {
-            row.incarnation.timers.wake
-        } else {
-            0
+    pub fn idle_wake(&self) -> u64 {
+        if ((self.owed_len | (self.deferred_mask as usize)) != 0) | (self.clock >= FAR / 2) {
+            return 0;
         }
+        let count = self.rows.count();
+        let mut wake = FAR;
+        // From the row that sent last, the one before `turn`: it owes the next
+        // segment most often.
+        let mut at = if self.turn > 0 { self.turn } else { count }.saturating_sub(1);
+        let mut left = count;
+        while left > 0 {
+            if at >= count {
+                at = 0;
+            }
+            if let Some(row) = self.rows.row(at) {
+                if row.owes {
+                    return 0;
+                }
+                if row.incarnation.timers.wake < wake {
+                    wake = row.incarnation.timers.wake;
+                }
+            }
+            at += 1;
+            left -= 1;
+        }
+        wake
     }
 
     /// Whether the row at `at` is CLOSED and owes nothing more, for a place

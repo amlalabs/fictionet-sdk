@@ -29,13 +29,11 @@ theorem TcpTurnSteps.clocked {may : Bool} {s : p.State} {steps : Steps} (made : 
     (ready : LowerStackReady s.ifaceState.stack) : IpCallsAt s.ifaceState.stack.last_now (ipCallsOf steps) := by
   induction made with
   | last _ made _ => exact .step (.of_asks (tcpStepCalls_asks made)) .noSteps
-  | @sent s after wake _ _ ran made _ _ _ _ ih =>
+  | @sent _ after _ _ _ ran made _ _ _ _ ih =>
     obtain ⟨ready', _, same⟩ := tcp_step_keeps_ready isIp p.driver p.tcp p.udp ran ready
-    have kept : (if wake = 0#u64 then after
-        else after.withTcp { after.sockets.tcp with due_at := wake }).ifaceState = after.ifaceState := by
-      split <;> rfl
-    have next := ih (by rw [kept]; exact ready')
-    rw [kept, same] at next
+    have next := ih ready'
+    change IpCallsAt after.ifaceState.stack.last_now _ at next
+    rw [same] at next
     exact .step (.of_asks (tcpStepCalls_asks made)) next
 
 theorem UdpTurnSteps.clocked {due : Bool} {s : p.State} {steps : Steps} (made : UdpTurnSteps p isIp now due s steps)

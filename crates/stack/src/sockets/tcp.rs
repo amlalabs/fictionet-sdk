@@ -568,9 +568,8 @@ pub struct TcpSockets<TM: TcpMemory> {
     /// The moment of the set's last poll, in milliseconds.
     pub(crate) now: u64,
     /// The moment the layer's egress is next asked: zero after an input
-    /// (a segment, a host call, the link resolved); after an egress that
-    /// sent, a moment already reached; after one that sent nothing, the
-    /// moment the layer next has work with no new input (`Layer::wake`).
+    /// (a segment, a host call, the link resolved); after an egress, the
+    /// moment the layer next has work with no new input (`Tcp::idle_wake`).
     pub(crate) due_at: u64,
     /// The layer had an input since its last egress.
     pub(crate) input: bool,
@@ -704,7 +703,7 @@ impl<TM: TcpMemory> TcpSockets<TM> {
     }
 
     /// After the layer's egress: when it had no input and sent nothing,
-    /// the layer is quiet until `Layer::wake` says it has work.
+    /// the layer is quiet until `Tcp::idle_wake` says it has work.
     #[allow(
         clippy::inline_always,
         reason = "keeps the poll fused in each medium's body"
@@ -712,23 +711,10 @@ impl<TM: TcpMemory> TcpSockets<TM> {
     #[cfg_attr(not(feature = "small"), inline(always))]
     pub(crate) fn egress_done(&mut self, sent: bool) {
         if !(sent | self.input) {
-            self.due_at = self.quiet_wake();
+            self.due_at = self.host.idle_wake();
         }
         self.input = false;
         self.touched = true;
-    }
-
-    /// A layer of more than one row skips the wake scan here, so an idle
-    /// poll pays no pass over every row. What the layers below put off is
-    /// asked again at every poll, since only they know when it can go.
-    #[cold]
-    #[inline(never)]
-    fn quiet_wake(&self) -> u64 {
-        if (self.rows() <= 1) & !self.host.waits_below() {
-            Layer::wake(&self.host)
-        } else {
-            0
-        }
     }
 
     /// Pulls every report the layer holds (one compare when it holds

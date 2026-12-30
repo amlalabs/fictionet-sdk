@@ -161,33 +161,32 @@ theorem bare_ip_loopback_tcp_third_released_poll_with_readback
     rfl owed deferred rfl rfl quiet0 quiet2 quiet1
   let received := loopbackPeerFinReceivedSockets release.released receivedHost
   let pulled : AppVecSockets := { received with udp_quiet := true }
-  let beforeFinish : AppVecSockets := { pulled with tcp := { pulled.tcp with
-    host := hostAfter, now := 0#u64, input := false, touched := true } }
-  let socketsAfter : AppVecSockets :=
-    { beforeFinish with
-      tcp := { beforeFinish.tcp with touched := false, called := false, reported := false, pending := true }
+  let beforeFinish (due : U64) : AppVecSockets := { pulled with tcp := { pulled.tcp with
+    host := hostAfter, now := 0#u64, due_at := due, input := false, touched := true } }
+  let socketsAfter (due : U64) : AppVecSockets :=
+    { beforeFinish due with
+      tcp := { (beforeFinish due).tcp with touched := false, called := false, reported := false, pending := true }
       arrived_changed := false }
-  have rowCount : tcpRows.count beforeFinish.tcp.host.rows = ok (loopbackEntriesCount extraEntry) := by
+  have rowCount : tcpRows.count hostAfter.rows = ok (loopbackEntriesCount extraEntry) := by
     change tcpRows.count (loopbackTcpRowsOf sent clientAfter extra) = _
     rw [loopbackTcpRowsOf_count]
     cases extra <;> cases extraEntry <;> first | rfl | cases shape
-  have settle : Tcp.settle vecTcpMemory beforeFinish.tcp.host 0#usize = ok (false, beforeFinish.tcp.host) :=
+  have settle : Tcp.settle vecTcpMemory hostAfter 0#usize = ok (false, hostAfter) :=
     tcp_settle_not_closed (loopbackTcpRowsOf_row0 sent clientAfter extra) (by rw [sentState]; intro closed; cases closed)
-  have finish := finish_egress_poll_leaving_slot0_open beforeFinish (loopbackServerLeavingEntry entry)
+  have finish (due : U64) := finish_egress_poll_leaving_slot0_open (beforeFinish due) (loopbackServerLeavingEntry entry)
     clientEntry extraEntry rfl release.room release.pending planningReports rfl rowCount entries rfl
     clientEntryLive spareEntryLive settle noUdp.leaving
-  have called : beforeFinish.tcp.called = true := release.called
-  rw [called, Bool.true_or] at finish
   have pull := bare_ip_loopback_pull_phase_quiet second.ifcAfter received second.quiet reports udpErr noUdp
   let bytes := TcpProtoSpec.WireRoundTrip.encode (TcpSegmentRfc.netOf queued.incarnation.ends.network)
     (TcpSegmentRfc.segOf (loopbackFinOutgoingWindow queued sequence acknowledgment 8185#u16) [] [])
-  obtain ⟨ip, frame, d, egress, quiet, length, encoded, ihl, total, tos, _, _, mf, off, _, proto,
+  obtain ⟨due, ip, frame, d, egress, quiet, length, encoded, ihl, total, tos, _, _, mf, off, _, proto,
     src, dst, _, payload⟩ :=
-    bare_ip_loopback_egress_one_tcp_frame_multi second.ifcAfter pulled socketsAfter chosen hostAfter
-      sent clientAfter extra loopbackHdr20IpSend 20#usize 40#usize bytes true _
+    bare_ip_loopback_egress_one_tcp_frame second.ifcAfter pulled socketsAfter chosen hostAfter
+      loopbackHdr20IpSend 20#usize 40#usize bytes true
       second.quiet rfl rfl rfl rfl rfl rfl (by decide) (by decide)
       (StackDifftest.usize_add_eq 20#usize 20#usize 40#usize rfl) (by decide)
-      (prepareEq.trans prepare) emit rfl owed deferred planningReports quietAfter finish
+      (prepareEq.trans prepare) emit deferred planningReports quietAfter
+      fun due => ⟨_, finish due⟩
   let after : ifaceOn! lm im :=
     { second.ifcAfter with local_turns := 0#u8, stack := { second.ifcAfter.stack with ip, turn := .Second } }
   have prePull : iface.InterfaceOf.pull_phase lm.mem im.mem vecTcpSocketsMemory udpSockMem second.ifcAfter
@@ -201,11 +200,11 @@ theorem bare_ip_loopback_tcp_third_released_poll_with_readback
       (by rw [release.host]; exact second.reports) udpErr noUdp
     rwa [hEq] at h
   have poll := bare_ip_loopback_poll_synced second.ifcAfter second.ifcAfter second.ifcAfter after
-    ⟨[second.frame], none⟩ ⟨[], none⟩ ⟨[frame], none⟩ release.released _ received pulled socketsAfter
+    ⟨[second.frame], none⟩ ⟨[], none⟩ ⟨[frame], none⟩ release.released _ received pulled (socketsAfter due)
     true true .SocketStateChanged second.quiet second.now second.changed
       (release.config.trans second.config) (by rw [release.host]; exact second.hostMicros) prePull receive pull egress
   exact ⟨{
-    ifcAfter := after, socketsAfter, sent, frame, datagram := d, sequence, acknowledgment
+    ifcAfter := after, socketsAfter := socketsAfter due, sent, frame, datagram := d, sequence, acknowledgment
     poll, quiet, rows := rfl, entries := rfl, tcpSet := rfl, count := rfl, turn := rfl
     clock := planningClock, tcpNow := rfl, cookie, hostMicros := micros, mtu, owed, deferred, prepared := rfl
     reports := planningReports, pending := rfl, room := release.room

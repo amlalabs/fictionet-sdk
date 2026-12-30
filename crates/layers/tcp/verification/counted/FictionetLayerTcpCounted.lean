@@ -55,6 +55,7 @@ public import FictionetLayerTcpCounted.Tcp_host_release
 public import FictionetLayerTcpCounted.Tcp_host_send
 public import FictionetLayerTcpCounted.Tcp_host_set
 public import FictionetLayerTcpCounted.Tcp_host_status
+public import FictionetLayerTcpCounted.Tcp_idle_wake_loop
 public import FictionetLayerTcpCounted.Tcp_maybe_clear_deferred
 public import FictionetLayerTcpCounted.Tcp_next_owed_loop
 public import FictionetLayerTcpCounted.Tcp_offer
@@ -73,7 +74,6 @@ public import FictionetLayerTcpCounted.Tcp_resets_first_loop
 public import FictionetLayerTcpCounted.Tcp_row_reusable
 public import FictionetLayerTcpCounted.Tcp_row_would_owe_reset
 public import FictionetLayerTcpCounted.Tcp_set_cookie_key
-public import FictionetLayerTcpCounted.Tcp_single_row_idle_wake
 public import FictionetLayerTcpCounted.Tcp_step_clock
 public import FictionetLayerTcpCounted.Tcp_syn_would_owe_reset
 public import FictionetLayerTcpCounted.Tcp_take

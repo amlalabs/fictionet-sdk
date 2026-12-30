@@ -62,8 +62,8 @@ theorem tcpTurn (keep : TurnStepsKeep Q isIp driver now tcp udp) {s s' : ifaceOn
   generalize false = sent at run
   clear ran
   induction run with
-  | stop _ step | sentIdle step | sentYield step | sentYieldWake step => exact keep.tcp_step step holds
-  | sentMore step _ _ _ ih | sentMoreWake step _ _ _ _ _ ih => exact ih (keep.tcp_step step holds)
+  | stop _ step | sentIdle step | sentYield step => exact keep.tcp_step step holds
+  | sentMore step _ _ _ _ ih => exact ih (keep.tcp_step step holds)
 
 theorem udpTurn (keep : TurnStepsKeep Q isIp driver now tcp udp) {s s' : ifaceOn! lm im}
     {dev dev' : D} {set set' : Socks} {tcpDue before changed : Bool} {went : iface.Went}

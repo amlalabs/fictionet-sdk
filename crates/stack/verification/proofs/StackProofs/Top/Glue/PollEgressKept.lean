@@ -77,13 +77,11 @@ private theorem tcp_turn {s out : State} {may before after : Bool} {went : iface
   have turns {i j : ifaceOn! lm im} {x y : D} {m n : Socks} {sent fin : Bool} {w : iface.Went}
       (run : TcpTurnRun isIp driver tcp udp now may i x m sent j y n fin w) : Turn ⟨i, x, m⟩ → Turn ⟨j, y, n⟩ := by
     induction run with
-    | @stop _ s' _ d' _ set' _ _ _ step | @sentYield _ s' _ d' _ set' _ step =>
+    | @stop _ s' _ d' _ set' _ _ _ step =>
       exact fun at_ => kept.tcpStep (out := ⟨s', d', set'⟩) at_ step
-    | @sentIdle _ s' _ d' _ set' _ _ step | @sentYieldWake _ s' _ d' _ set' _ _ step =>
+    | @sentIdle _ s' _ d' _ set' _ _ step | @sentYield _ s' _ d' _ set' _ _ step =>
       exact fun at_ => kept.facade (kept.tcpStep (out := ⟨s', d', set'⟩) at_ step) rfl rfl
-    | @sentMore _ mid _ _ d _ _ set _ _ _ _ step _ _ _ ih =>
-      exact fun at_ => ih (kept.tcpStep (out := ⟨mid, d, set⟩) at_ step)
-    | @sentMoreWake _ mid _ _ d _ _ set _ _ _ _ _ step _ _ _ _ _ ih =>
+    | @sentMore _ mid _ _ d _ _ set _ _ _ _ _ step _ _ _ _ ih =>
       exact fun at_ => ih (kept.facade (kept.tcpStep (out := ⟨mid, d, set⟩) at_ step) rfl rfl)
   obtain ⟨i, d, _⟩ := out
   obtain ⟨_, _, _, ran, done, rfl, _⟩ := tcp_turn_to_run run

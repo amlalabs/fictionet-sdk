@@ -33,21 +33,6 @@ private theorem thenOk2 {α β γ : Type} {run : Result (α × β)} {a : α} {b 
 
 /-! ### Concrete `finish_egress_poll` helpers (no-pending, still-leaving, settling) -/
 
-theorem finish_egress_poll_no_pending (ss : AppVecSockets)
-    (hTouched : ss.tcp.touched = true) (hRoom : ss.tcp.room_given = false)
-    (hPend : ss.tcp.pending = false) (unswept : ss.udp.leaving = 0#usize) :
-    sockets.upper.SocketSet.finish_egress_poll vecTcpSocketsMemory udpSockMem ss =
-      ok (ss.arrived_changed || (ss.tcp.called || ss.tcp.reported),
-        { ss with
-          tcp := { ss.tcp with touched := false, called := false, reported := false }
-          arrived_changed := false }) := by
-  rw [StackEffect.socketSet_finish_egress_poll_unswept unswept]
-  unfold sockets.upper.SocketSet.finish_tcp_poll
-  rw [hTouched, ite_eq_left rfl]
-  apply thenOk2 (a := ss.tcp.entries) (b := (ss.tcp.epoch, false))
-    (by rw [hRoom, ite_eq_right (by decide : ¬ false = true)])
-  simp [hRoom, hPend]
-
 private theorem vec_tcp_leaving_eq
     (ts : sockets.tcp.TcpSockets Unit (alloc.vec.Vec sockets.TcpEntry) (alloc.vec.Vec U8)
       (alloc.vec.Vec fictionet_layer_tcp.assemble.Run) (alloc.vec.Vec LoopbackTcpRow)

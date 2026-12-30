@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.TcpPullQuiet
 import IpLayer.Top.RouteEnds
 import StackProofs.Effect.Iface.Quiet
-import StackProofs.Effect.TcpQuietWake
+import TcpLayer.Top.Calls.IdleWake
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangeIngressIp
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangeIngressUdp
 import StackProofs.Top.Glue.BareIngress
@@ -91,8 +91,10 @@ private theorem borrow_poll2_finish_cycle
     ⟨[], none⟩ true hLinkOwed hLinkDue hLastLe hIcmp hR4 hR6 hReasm hWant hPmtu4 hPmtu6
   let iface3 : ifaceOn! lm im := { iface2 with local_turns := 0#u8, stack := { iface2.stack with link := link' } }
   let sReady : AppBorrowSockets := { sPull with tcp := { sPull.tcp with now := iface2.stack.last_now } }
+  obtain ⟨due, idle, -⟩ := TcpTop.idle_wake_eq_wake borrowTcpStorageLaws.rows (s := sPull.tcp.host)
+    (hTcpRows ▸ borrow_tcp_count0)
   let sAfterTcp : AppBorrowSockets :=
-    { sReady with tcp := { sReady.tcp with due_at := core.num.U64.MAX, touched := true } }
+    { sReady with tcp := { sReady.tcp with due_at := due, touched := true } }
   have hDueReady : sockets.tcp.TcpSockets.egress_due borrowTcpSocketsMemory sReady.tcp
       iface2.stack.last_now = ok true := by
     unfold sockets.tcp.TcpSockets.egress_due
@@ -119,27 +121,12 @@ private theorem borrow_poll2_finish_cycle
         ok (iface3, ⟨[], none⟩, sReady, false, .Nothing) := by
       rw [iface.egress.InterfaceOf.tcp_turn_loop]
       exact thenOk hTcpStep rfl
-    have hQW : sockets.tcp.TcpSockets.quiet_wake borrowTcpSocketsMemory sReady.tcp =
-        ok core.num.U64.MAX := by
-      have hRows0 : borrowTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count sReady.tcp.host.rows =
-          ok 0#usize := by
-        change borrowTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count sPull.tcp.host.rows = ok 0#usize
-        rw [hTcpRows]
-        simp only [borrowTcpMemory, layer.Places.Blanket, layer.Rows.Blanket, layer.Rows.Blanket.count,
-          core.convert.AsRefMut, core.convert.AsRefMut.as_ref,
-          Slice.Insts.CoreConvertAsRefSlice, Slice.Insts.CoreConvertAsRefSlice.as_ref,
-          Std.bind_ok]
-        exact congrArg ok (UScalar.eq_of_val_eq (by simp [Slice.len, Slice.new]; rfl))
-      rw [StackEffect.tcp_quiet_wake_eq]
-      apply thenOk hRows0
-      rw [ite_eq_left ⟨(by decide : (0#usize : Usize) ≤ 1#usize), hTcpDef⟩]
-      exact borrow_tcp_wake_empty sReady.tcp.host hTcpRows hTcpOwed hTcpDef
     have hDone : sockets.tcp.TcpSockets.egress_done borrowTcpSocketsMemory sReady.tcp false =
-        ok { sReady.tcp with due_at := core.num.U64.MAX, touched := true } := by
+        ok { sReady.tcp with due_at := due, touched := true } := by
       unfold sockets.tcp.TcpSockets.egress_done
       have hInF : sReady.tcp.input = false := hTcpIn
       rw [hInF, ite_eq_right (by decide)]
-      apply thenOk hQW
+      apply thenOk idle
       exact congrArg ok (by simp [hInF])
     unfold iface.egress.InterfaceOf.tcp_turn
     apply thenOk hLoop

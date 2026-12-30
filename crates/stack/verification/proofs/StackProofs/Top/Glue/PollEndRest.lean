@@ -66,8 +66,8 @@ private theorem tcp_turn_rests {may x y : Bool} (rests : Rest a.stack)
   generalize false = sent at steps
   induction steps with
   | stop _ step => exact tcp_step_rests kept rests step on
-  | sentIdle step | sentYieldWake step | sentYield step => exact tcp_step_rests kept rests step nofun
-  | sentMoreWake step _ _ _ _ _ ih | sentMore step _ _ _ ih => exact ih (tcp_step_rests kept rests step nofun) on
+  | sentIdle step | sentYield step => exact tcp_step_rests kept rests step nofun
+  | sentMore step _ _ _ _ ih => exact ih (tcp_step_rests kept rests step nofun) on
 
 private theorem udp_turn_rests {due x y : Bool} (rests : Rest a.stack)
     (run : iface.egress.InterfaceOf.udp_turn isIp p.link.mem p.ip.mem p.driver p.tcp p.udp a now dev set due x =

@@ -44,23 +44,17 @@ theorem tcp_turn_run_steps {udpMay sent finalSent : Bool} {s s' : p.Iface} {dev 
   | @stop s s' dev dev' set set' _ _ unsent step =>
     obtain ⟨_, made, ran⟩ := tcpStepCalls_ran step
     exact ⟨_, .last (s := ⟨s, dev, set⟩) (after := ⟨s', dev', set'⟩) step made (.inl unsent), ran.step⟩
-  | @sentIdle s s' dev dev' set set' _ _ step idle some_ later =>
+  | @sentIdle s s' dev dev' set set' _ _ step idle later =>
     obtain ⟨_, made, ran⟩ := tcpStepCalls_ran step
-    exact ⟨_, .last (s := ⟨s, dev, set⟩) (after := ⟨s', dev', set'⟩) step made (.inr (.inr ⟨_, idle, some_, later⟩)), ran.step⟩
-  | @sentYieldWake s s' dev dev' set set' _ _ step _ _ _ yield
-  | @sentYield s s' dev dev' set set' _ step _ yield =>
+    exact ⟨_, .last (s := ⟨s, dev, set⟩) (after := ⟨s', dev', set'⟩) step made (.inr (.inr ⟨_, idle, later⟩)), ran.step⟩
+  | @sentYield s s' dev dev' set set' _ _ step _ _ yield =>
     obtain ⟨_, made, ran⟩ := tcpStepCalls_ran step
     exact ⟨_, .last (s := ⟨s, dev, set⟩) (after := ⟨s', dev', set'⟩) step made (.inr (.inl yield)), ran.step⟩
-  | @sentMoreWake s mid _ dev midDev _ set midSet _ _ _ wake _ step idle some_ due alone _ ih =>
+  | @sentMore s mid _ dev midDev _ set midSet _ _ _ _ _ step idle due alone _ ih =>
     obtain ⟨_, made, ran⟩ := tcpStepCalls_ran step
     obtain ⟨_, then_, after⟩ := ih
-    exact ⟨_, .sent (s := ⟨s, dev, set⟩) (after := ⟨mid, midDev, midSet⟩) step made idle (.inr due) alone
-      (by rw [ite_eq_right some_]; exact then_), (ran.step (kind := .tcp _)).steps after⟩
-  | @sentMore s mid _ dev midDev _ set midSet _ _ _ _ step idle alone _ ih =>
-    obtain ⟨_, made, ran⟩ := tcpStepCalls_ran step
-    obtain ⟨_, then_, after⟩ := ih
-    exact ⟨_, .sent (s := ⟨s, dev, set⟩) (after := ⟨mid, midDev, midSet⟩) step made idle (.inl rfl) alone
-      (by rw [ite_eq_left rfl]; exact then_), (ran.step (kind := .tcp _)).steps after⟩
+    exact ⟨_, .sent (s := ⟨s, dev, set⟩) (after := ⟨mid, midDev, midSet⟩) step made idle due alone then_,
+      (ran.step (kind := .tcp _)).steps after⟩
 
 theorem udp_turn_run_steps {tcpDue sent finalSent : Bool} {s s' : p.Iface} {dev dev' : p.D} {set set' : p.Sockets}
     {went : iface.Went} (run : UdpTurnRun isIp p.driver p.tcp p.udp now tcpDue s dev set sent s' dev' set' finalSent went) :

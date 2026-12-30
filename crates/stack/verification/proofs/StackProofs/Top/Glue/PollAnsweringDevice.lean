@@ -162,11 +162,9 @@ theorem tcp_turn_run_answering {state state' : ifaceOn! lm im} {dev dev' : D} {s
     TcpTurnRun isIp (answering driver) tcp udp now udpMay state dev set before state' dev' set' after went := by
   induction run with
   | stop notSent step => exact .stop notSent (tcp_step_answering step)
-  | sentIdle step idle nz future => exact .sentIdle (tcp_step_answering step) idle nz future
-  | sentYieldWake step idle nz due yield => exact .sentYieldWake (tcp_step_answering step) idle nz due yield
-  | sentYield step idle yield => exact .sentYield (tcp_step_answering step) idle yield
-  | sentMoreWake step idle nz due noYield _ ih => exact .sentMoreWake (tcp_step_answering step) idle nz due noYield ih
-  | sentMore step idle noYield _ ih => exact .sentMore (tcp_step_answering step) idle noYield ih
+  | sentIdle step idle future => exact .sentIdle (tcp_step_answering step) idle future
+  | sentYield step idle due yield => exact .sentYield (tcp_step_answering step) idle due yield
+  | sentMore step idle due noYield _ ih => exact .sentMore (tcp_step_answering step) idle due noYield ih
 
 theorem udp_turn_run_answering {state state' : ifaceOn! lm im} {dev dev' : D} {set set' : Sockets}
     {tcpDue before after : Bool} {went : iface.Went}

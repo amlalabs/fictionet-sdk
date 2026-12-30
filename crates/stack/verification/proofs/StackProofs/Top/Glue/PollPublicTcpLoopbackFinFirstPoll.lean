@@ -165,30 +165,32 @@ theorem bare_ip_loopback_tcp_client_close_poll
   have quietAfter := loopback_echo_prepare_after_client hostAfter server sent extra
     rfl owed deferred rfl rfl quiet0 quiet2 quiet1
   let pulled : AppVecSockets := { tableClocked closed 0#u64 with udp_quiet := true }
-  let beforeFinish : AppVecSockets := { pulled with tcp := { pulled.tcp with
-    host := hostAfter, now := 0#u64, input := false, touched := true } }
-  let socketsAfter : AppVecSockets :=
-    { beforeFinish with
-      tcp := { beforeFinish.tcp with touched := false, called := false, reported := false }
+  let beforeFinish (due : U64) : AppVecSockets := { pulled with tcp := { pulled.tcp with
+    host := hostAfter, now := 0#u64, due_at := due, input := false, touched := true } }
+  let socketsAfter (due : U64) : AppVecSockets :=
+    { beforeFinish due with
+      tcp := { (beforeFinish due).tcp with touched := false, called := false, reported := false }
       arrived_changed := false }
-  have room : beforeFinish.tcp.room_given = false := noRoom
-  have finish := finish_egress_poll_no_pending beforeFinish rfl room pending noUdp.leaving
+  have room : pulled.tcp.room_given = false := noRoom
+  have finish (due : U64) := finish_egress_poll_no_pending (beforeFinish due) rfl room pending noUdp.leaving
   have pull := bare_ip_loopback_pull_phase_quiet ifc (tableClocked closed 0#u64) stackQuiet reports udpErr noUdp
   have pull2 := bare_ip_loopback_pull_phase_quiet ifc pulled stackQuiet reports udpErr noUdp
   let bytes := TcpProtoSpec.WireRoundTrip.encode (TcpSegmentRfc.netOf client.incarnation.ends.network)
     (TcpSegmentRfc.segOf (loopbackFinOutgoing queued sequence acknowledgment) [] [])
-  obtain ⟨ip, frame, d, egress, quiet, length, encoded, ihl, total, tos, _, _, mf, off, _, proto,
+  obtain ⟨due, ip, frame, d, egress, quiet, length, encoded, ihl, total, tos, _, _, mf, off, _, proto,
     src, dst, _, payload⟩ :=
-    bare_ip_loopback_egress_one_tcp_frame_multi ifc pulled socketsAfter chosen hostAfter server sent extra
-      loopbackHdr20IpSend 20#usize 40#usize bytes false _ stackQuiet rfl rfl rfl rfl rfl rfl
+    bare_ip_loopback_egress_one_tcp_frame ifc pulled socketsAfter chosen hostAfter
+      loopbackHdr20IpSend 20#usize 40#usize bytes false
+      stackQuiet rfl rfl rfl rfl rfl rfl
       (by decide) (by decide) (StackDifftest.usize_add_eq 20#usize 20#usize 40#usize rfl)
-      (by decide) prepare emit rfl owed deferred reports quietAfter finish
+      (by decide) prepare emit deferred reports quietAfter
+      fun due => ⟨_, finish due⟩
   let after : ifaceOn! lm im := { ifc with local_turns := 0#u8, stack := { ifc.stack with ip, turn := .Second } }
   have poll := bare_ip_loopback_poll_synced ifc ifc ifc after ⟨[], none⟩ ⟨[], none⟩ ⟨[frame], none⟩
-    closed pulled pulled pulled socketsAfter false true .SocketStateChanged stackQuiet now unchanged synced fine
+    closed pulled pulled pulled (socketsAfter due) false true .SocketStateChanged stackQuiet now unchanged synced fine
     pull (bare_ip_loopback_receive_empty ifc pulled) pull2 egress
   exact ⟨{
-    closed, ifcAfter := after, socketsAfter, sent, frame, datagram := d, sequence, acknowledgment
+    closed, ifcAfter := after, socketsAfter := socketsAfter due, sent, frame, datagram := d, sequence, acknowledgment
     close, closedSockets := rfl, poll, rows := rfl, entries := rfl
     clientEntry := entry, clientEntryAt := entryAt
     clientEntryAfter := slice_set_opt_some_getElem?_self ss.tcp.entries.slice 1#usize

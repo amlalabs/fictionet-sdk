@@ -194,8 +194,8 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
         }
     }
 
-    /// TCP's turn: its segments until it has none (`Nothing`, which a
-    /// single idle row tells without another prepare), one passes its turn
+    /// TCP's turn: its segments until it has none (`Nothing`, which an
+    /// idle table tells without another prepare), one passes its turn
     /// (`Retry`), the device takes no frame, or UDP may have output, whose
     /// turn follows TCP's (`Sent`). A segment sent sets `changed`.
     #[allow(
@@ -218,12 +218,9 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
                 other => break other,
             }
             sent = true;
-            let wake = socket_set.tcp.host.single_row_idle_wake();
-            if wake != 0 {
-                socket_set.tcp.due_at = wake;
-                if wake > socket_set.tcp.now {
-                    break Went::Nothing;
-                }
+            socket_set.tcp.due_at = socket_set.tcp.host.idle_wake();
+            if socket_set.tcp.due_at > socket_set.tcp.now {
+                break Went::Nothing;
             }
             if udp_may {
                 break Went::Sent;

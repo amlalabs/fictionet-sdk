@@ -71,7 +71,7 @@ theorem bare_ip_loopback_told_receive {im : IpMemory} {s next : ifaceOn! lm im} 
     ready.now ready.unchanged ready.medium (went.generation.trans same_.symm)
     (by rw [clockedSockets_self emitted (by rw [went.tcp, clock])
       (by rw [went.tcp]; simp only [iface.InterfaceOf.clockMicros, read])]; exact before) deliver
-  have finish := bare_ip_loopback_finish_after_receive next
+  obtain ⟨_, finish⟩ := bare_ip_loopback_finish_after_receive next
     { emitted with udp := { emitted.udp with udp := after }, udp_quiet := true } stamp ready.lower ready.turn host
     (by change emitted.tcp.due_at = _; rw [went.tcp, sent.tcp]) (by change emitted.tcp.input = _; rw [went.tcp])
     (by change emitted.tcp.pending = _; rw [went.tcp, sent.tcp]; exact sent.idle.tcpFacade.1)

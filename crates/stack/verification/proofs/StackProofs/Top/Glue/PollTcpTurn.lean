@@ -78,7 +78,7 @@ variable {D : Type} {im : IpMemory}
 variable {TM UM TE UE B Runs Rows Owed Meta Payload UdpRows Addresses : Type}
 
 /-- Finite run of `InterfaceOf.tcp_turn_loop`, recording each `tcp_step`,
-`single_row_idle_wake` fast exit, `udp_may` peer yield, and `sent` flag. -/
+the exit where `idle_wake` is ahead, `udp_may` peer yield, and `sent` flag. -/
 inductive TcpTurnRun (IS_IP : Bool) (driver : device.Device D)
     (tcpMem : sockets.TcpMemory TM TE B Runs Rows Owed)
     (udpMem : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
@@ -100,51 +100,31 @@ inductive TcpTurnRun (IS_IP : Bool) (driver : device.Device D)
       {sent : Bool} {wake : U64}
       (step : iface.egress.InterfaceOf.tcp_step IS_IP lm.mem im.mem driver tcpMem udpMem s ts dev set =
         ok (.Sent, s', dev', set'))
-      (idle : fictionet_layer_tcp.Tcp.single_row_idle_wake
+      (idle : fictionet_layer_tcp.Tcp.idle_wake
         tcpMem.fictionet_layer_tcpmemoryMemoryInst set'.tcp.host = ok wake)
-      (nz : wake ≠ 0#u64) (future : wake > set'.tcp.now) :
+      (future : wake > set'.tcp.now) :
       TcpTurnRun IS_IP driver tcpMem udpMem ts udpMay s dev set sent s' dev'
         { set' with tcp := { set'.tcp with due_at := wake } } true .Nothing
-  | sentYieldWake {s s' : ifaceOn! lm im} {dev dev' : D}
+  | sentYield {s s' : ifaceOn! lm im} {dev dev' : D}
       {set set' : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
       {sent : Bool} {wake : U64}
       (step : iface.egress.InterfaceOf.tcp_step IS_IP lm.mem im.mem driver tcpMem udpMem s ts dev set =
         ok (.Sent, s', dev', set'))
-      (idle : fictionet_layer_tcp.Tcp.single_row_idle_wake
+      (idle : fictionet_layer_tcp.Tcp.idle_wake
         tcpMem.fictionet_layer_tcpmemoryMemoryInst set'.tcp.host = ok wake)
-      (nz : wake ≠ 0#u64) (due : ¬ wake > set'.tcp.now) (yield : udpMay = true) :
+      (due : ¬ wake > set'.tcp.now) (yield : udpMay = true) :
       TcpTurnRun IS_IP driver tcpMem udpMem ts udpMay s dev set sent s' dev'
         { set' with tcp := { set'.tcp with due_at := wake } } true .Sent
-  | sentMoreWake {s mid s' : ifaceOn! lm im} {dev midDev dev' : D}
+  | sentMore {s mid s' : ifaceOn! lm im} {dev midDev dev' : D}
       {set midSet set' : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
       {sent finalSent : Bool} {wake : U64} {went : iface.Went}
       (step : iface.egress.InterfaceOf.tcp_step IS_IP lm.mem im.mem driver tcpMem udpMem s ts dev set =
         ok (.Sent, mid, midDev, midSet))
-      (idle : fictionet_layer_tcp.Tcp.single_row_idle_wake
+      (idle : fictionet_layer_tcp.Tcp.idle_wake
         tcpMem.fictionet_layer_tcpmemoryMemoryInst midSet.tcp.host = ok wake)
-      (nz : wake ≠ 0#u64) (due : ¬ wake > midSet.tcp.now) (noYield : udpMay = false)
+      (due : ¬ wake > midSet.tcp.now) (noYield : udpMay = false)
       (rest : TcpTurnRun IS_IP driver tcpMem udpMem ts udpMay mid midDev
         { midSet with tcp := { midSet.tcp with due_at := wake } } true
-        s' dev' set' finalSent went) :
-      TcpTurnRun IS_IP driver tcpMem udpMem ts udpMay s dev set sent s' dev' set' finalSent went
-  | sentYield {s s' : ifaceOn! lm im} {dev dev' : D}
-      {set set' : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
-      {sent : Bool}
-      (step : iface.egress.InterfaceOf.tcp_step IS_IP lm.mem im.mem driver tcpMem udpMem s ts dev set =
-        ok (.Sent, s', dev', set'))
-      (idle : fictionet_layer_tcp.Tcp.single_row_idle_wake
-        tcpMem.fictionet_layer_tcpmemoryMemoryInst set'.tcp.host = ok 0#u64)
-      (yield : udpMay = true) :
-      TcpTurnRun IS_IP driver tcpMem udpMem ts udpMay s dev set sent s' dev' set' true .Sent
-  | sentMore {s mid s' : ifaceOn! lm im} {dev midDev dev' : D}
-      {set midSet set' : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
-      {sent finalSent : Bool} {went : iface.Went}
-      (step : iface.egress.InterfaceOf.tcp_step IS_IP lm.mem im.mem driver tcpMem udpMem s ts dev set =
-        ok (.Sent, mid, midDev, midSet))
-      (idle : fictionet_layer_tcp.Tcp.single_row_idle_wake
-        tcpMem.fictionet_layer_tcpmemoryMemoryInst midSet.tcp.host = ok 0#u64)
-      (noYield : udpMay = false)
-      (rest : TcpTurnRun IS_IP driver tcpMem udpMem ts udpMay mid midDev midSet true
         s' dev' set' finalSent went) :
       TcpTurnRun IS_IP driver tcpMem udpMem ts udpMay s dev set sent s' dev' set' finalSent went
 
@@ -165,29 +145,16 @@ theorem tcp_turn_loop_of_run {IS_IP : Bool} {driver : device.Device D}
     cases ‹iface.Went› with
     | Sent => exact (notSent rfl).elim
     | Retry | Nothing | Full => simp only [step, bind_ok, uncurry_apply_pair]
-  | sentIdle step idle nz future =>
+  | sentIdle step idle future =>
     rw [iface.egress.InterfaceOf.tcp_turn_loop.eq_def]
-    have hNe : (‹U64› != 0#u64) = true := bne_iff_ne.mpr nz
-    simp only [step, idle, hNe, future, bind_ok, uncurry_apply_pair, ↓reduceIte]
-  | sentYieldWake step idle nz due yield =>
+    simp only [step, idle, future, bind_ok, uncurry_apply_pair, ↓reduceIte]
+  | sentYield step idle due yield =>
     rw [iface.egress.InterfaceOf.tcp_turn_loop.eq_def]
-    have hNe : (‹U64› != 0#u64) = true := bne_iff_ne.mpr nz
-    simp only [step, idle, hNe, due, yield, bind_ok, uncurry_apply_pair, ↓reduceIte]
-  | sentMoreWake step idle nz due noYield _ ih =>
+    simp only [step, idle, due, yield, bind_ok, uncurry_apply_pair, ↓reduceIte]
+  | sentMore step idle due noYield _ ih =>
     subst noYield
     rw [iface.egress.InterfaceOf.tcp_turn_loop.eq_def]
-    have hNe : (‹U64› != 0#u64) = true := bne_iff_ne.mpr nz
-    simp only [step, idle, hNe, due, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-    exact ih
-  | sentYield step idle yield =>
-    rw [iface.egress.InterfaceOf.tcp_turn_loop.eq_def]
-    simp only [step, idle, bne_self_eq_false, yield, bind_ok, uncurry_apply_pair,
-      Bool.false_eq_true, ↓reduceIte]
-  | sentMore step idle noYield _ ih =>
-    subst noYield
-    rw [iface.egress.InterfaceOf.tcp_turn_loop.eq_def]
-    simp only [step, idle, bne_self_eq_false, bind_ok, uncurry_apply_pair,
-      Bool.false_eq_true, ↓reduceIte]
+    simp only [step, idle, due, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
     exact ih
 
 /-- Every returned `tcp_turn_loop` follows a finite `TcpTurnRun`. -/
@@ -220,33 +187,19 @@ theorem tcp_turn_loop_to_run (IS_IP : Bool) (driver : device.Device D)
       exact .stop (by intro h; cases h) step
     | Sent =>
       obtain ⟨wake, idle, rest⟩ := Library.bind_ok_inv rest
-      by_cases nz : wake ≠ 0#u64
-      · have hNe : (wake != 0#u64) = true := bne_iff_ne.mpr nz
-        simp only [hNe, ↓reduceIte] at rest
-        by_cases future : wake > set1.tcp.now
-        · simp only [future, ↓reduceIte] at rest
-          obtain rfl := Library.ok_inj rest
-          exact .sentIdle step idle nz future
-        · simp only [future, ↓reduceIte] at rest
-          cases udpMay with
-          | true =>
-            simp only [↓reduceIte] at rest
-            obtain rfl := Library.ok_inj rest
-            exact .sentYieldWake step idle nz future rfl
-          | false =>
-            simp only [Bool.false_eq_true, ↓reduceIte] at rest
-            exact .sentMoreWake step idle nz future rfl (ih _ s1 dev1 true out rest)
-      · have hZero : wake = 0#u64 := Classical.not_not.mp nz
-        subst hZero
-        simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at rest
+      by_cases future : wake > set1.tcp.now
+      · simp only [future, ↓reduceIte] at rest
+        obtain rfl := Library.ok_inj rest
+        exact .sentIdle step idle future
+      · simp only [future, ↓reduceIte] at rest
         cases udpMay with
         | true =>
           simp only [↓reduceIte] at rest
           obtain rfl := Library.ok_inj rest
-          exact .sentYield step idle rfl
+          exact .sentYield step idle future rfl
         | false =>
           simp only [Bool.false_eq_true, ↓reduceIte] at rest
-          exact .sentMore step idle rfl (ih set1 s1 dev1 true out rest)
+          exact .sentMore step idle future rfl (ih _ s1 dev1 true out rest)
 
 /-- Whether a `Went` outcome reports activity (anything other than `Nothing`). -/
 def wentActive : iface.Went → Bool

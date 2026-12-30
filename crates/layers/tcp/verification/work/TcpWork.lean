@@ -46,6 +46,7 @@ import TcpWork.Loops.TcpConnectionLoop
 import TcpWork.Loops.TcpEarliestDeferredLoop
 import TcpWork.Loops.TcpEarliestLoop
 import TcpWork.Loops.TcpEarliestNearMaxLoop
+import TcpWork.Loops.TcpIdleWakeLoop
 import TcpWork.Loops.TcpFileLoop
 import TcpWork.Loops.TcpFindForWithLoop
 import TcpWork.Loops.TcpFindInFlowsLoop

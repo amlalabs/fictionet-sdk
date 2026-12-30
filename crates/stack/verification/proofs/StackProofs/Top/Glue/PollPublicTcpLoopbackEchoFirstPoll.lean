@@ -34,7 +34,6 @@ structure LoopbackTcpEchoPollReadback
   tcpEntries : socketsAfter.tcp.entries = ss.tcp.entries
   tcpCount : socketsAfter.tcp.count = ss.tcp.count
   tcpNow : socketsAfter.tcp.now = 0#u64
-  tcpDue : socketsAfter.tcp.due_at = 0#u64
   pending : socketsAfter.tcp.pending = ss.tcp.pending
   room : socketsAfter.tcp.room_given = false
   input : socketsAfter.tcp.input = false
@@ -264,25 +263,25 @@ theorem bare_ip_loopback_tcp_echo_send_poll
     · apply quiet_row hostAfter sent 1#usize ?_ clock awake clears
       cases extra <;> rfl
   let pulled : AppVecSockets := { tableClocked queued 0#u64 with udp_quiet := true }
-  let beforeFinish : AppVecSockets :=
-    { pulled with tcp := { pulled.tcp with host := hostAfter, now := 0#u64, input := false, touched := true } }
-  let socketsAfter : AppVecSockets :=
-    { beforeFinish with
-      tcp := { beforeFinish.tcp with touched := false, called := false, reported := false }
+  let beforeFinish (due : U64) : AppVecSockets :=
+    { pulled with tcp := { pulled.tcp with host := hostAfter, now := 0#u64, due_at := due, input := false, touched := true } }
+  let socketsAfter (due : U64) : AppVecSockets :=
+    { beforeFinish due with
+      tcp := { (beforeFinish due).tcp with touched := false, called := false, reported := false }
       arrived_changed := false }
   have pull := bare_ip_loopback_pull_phase_quiet ifc (tableClocked queued 0#u64) quiet reports udpErr noUdp
   have pull2 := bare_ip_loopback_pull_phase_quiet ifc pulled quiet reports udpErr noUdp
-  have finish := finish_egress_poll_no_pending beforeFinish rfl rfl pending noUdp.leaving
-  obtain ⟨ip, frame, datagram, egress, afterQuiet, frameLen, ipEncoding, ihl, total, tos, id, df, mf,
+  have finish (due : U64) := finish_egress_poll_no_pending (beforeFinish due) rfl rfl pending noUdp.leaving
+  obtain ⟨due, ip, frame, datagram, egress, afterQuiet, frameLen, ipEncoding, ihl, total, tos, id, df, mf,
       offset, ttl, proto, source, dest, options, payload⟩ :=
-    bare_ip_loopback_egress_one_tcp_frame_multi ifc pulled socketsAfter hostPrep hostAfter server sent extra
+    bare_ip_loopback_egress_one_tcp_frame ifc pulled socketsAfter hostPrep hostAfter
       loopbackData26IpSend 26#usize 46#usize segBytes false
-      (beforeFinish.arrived_changed || (beforeFinish.tcp.called || beforeFinish.tcp.reported))
       quiet rfl rfl rfl (by simp [loopbackData26IpSend]) rfl rfl (by decide) (by decide)
-      (StackDifftest.usize_add_eq 20#usize 26#usize 46#usize rfl) (by decide) prep emit rfl owed deferred reports postQuiet finish
+      (StackDifftest.usize_add_eq 20#usize 26#usize 46#usize rfl) (by decide) prep emit deferred reports postQuiet
+      fun due => ⟨_, finish due⟩
   let ifcAfter : ifaceOn! lm im := { ifc with local_turns := 0#u8, stack := { ifc.stack with ip := ip, turn := .Second } }
   have poll := bare_ip_loopback_poll_synced ifc ifc ifc ifcAfter ⟨[], none⟩ ⟨[], none⟩ ⟨[frame], none⟩
-    queued pulled pulled pulled socketsAfter false true .SocketStateChanged quiet now unchanged synced fine
+    queued pulled pulled pulled (socketsAfter due) false true .SocketStateChanged quiet now unchanged synced fine
     pull (bare_ip_loopback_receive_empty ifc pulled) pull2 egress
   exact ⟨{
     clientLookup := lookup
@@ -293,7 +292,7 @@ theorem bare_ip_loopback_tcp_echo_send_poll
     queuedRows := rfl
     queuedBytes := txBytes
     ifcAfter := ifcAfter
-    socketsAfter := socketsAfter
+    socketsAfter := socketsAfter due
     frame := frame
     datagram := datagram
     pos := pos
@@ -302,7 +301,7 @@ theorem bare_ip_loopback_tcp_echo_send_poll
     sent := sent
     poll := poll
     quiet := afterQuiet
-    readback := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fine⟩
+    readback := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fine⟩
     rows := rfl
     hostOwed := owed
     hostDeferred := deferred

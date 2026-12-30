@@ -114,10 +114,10 @@ the machine does not change it: the median of 1,001 transfers with different see
 
 | | Fictionet | smoltcp | lwIP |
 |---|---|---|---|
-| Instructions, 64 bytes over TCP | 4,889 | 5,284 | 4,196 |
-| Instructions, 64 bytes over TCP on Ethernet | 5,216 | 5,630 | 4,638 |
-| Instructions, 1,460 bytes over TCP | 6,373 | 7,137 | 6,123 |
-| Instructions, 64 bytes over UDP | 2,418 | 2,230 | 1,770 |
+| Instructions, 64 bytes over TCP | 4,755 | 5,284 | 4,196 |
+| Instructions, 64 bytes over TCP on Ethernet | 5,095 | 5,630 | 4,638 |
+| Instructions, 1,460 bytes over TCP | 6,239 | 7,137 | 6,123 |
+| Instructions, 64 bytes over UDP | 2,314 | 2,230 | 1,770 |
 | Mbit/s, link of 1,000 Mbit/s and 1 ms | 833.6 | 114.6 | 70.5 |
 | Mbit/s, 100 Mbit/s and 50 ms | 67.0 | 63.5 | 72.9 |
 | Mbit/s, the same with 1% loss | 2.65 | 1.67 | 2.44 |

@@ -70,11 +70,10 @@ private theorem tcp_turn_run_entries {isIp udpMay : Bool} {s s' : ifaceOn! lm im
     (run : TcpTurnRun isIp driver tcp udp now udpMay s dev set sent s' dev' set' finalSent went) :
     set'.tcp.entries = set.tcp.entries := by
   induction run with
-  | stop _ step | sentYield step _ _ => exact tcp_step_entries step
-  | sentIdle step _ _ _ | sentYieldWake step _ _ _ _ =>
+  | stop _ step => exact tcp_step_entries step
+  | sentIdle step _ _ | sentYield step _ _ _ =>
     have kept := tcp_step_entries step; exact kept
-  | sentMore step _ _ _ ih => exact ih.trans (tcp_step_entries step)
-  | sentMoreWake step _ _ _ _ _ ih =>
+  | sentMore step _ _ _ _ ih =>
     have kept := tcp_step_entries step; exact ih.trans kept
 
 private theorem udp_turn_entries {isIp : Bool} {s s' : ifaceOn! lm im} {dev dev' : D} {start set set' : Socks}

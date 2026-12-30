@@ -37,9 +37,9 @@ theorem tcp_turn_run_keeps_ready {isIp udpMay : Bool}
     (hr : LowerStackReady s.stack) :
     LowerStackReady s'.stack ∧ s'.now = s.now ∧ s'.stack.last_now = s.stack.last_now := by
   induction run with
-  | stop _ step | sentIdle step _ _ _ | sentYieldWake step _ _ _ _ | sentYield step _ _ =>
+  | stop _ step | sentIdle step _ _ | sentYield step _ _ _ =>
     exact tcp_step_keeps_ready isIp driver tcp udp step hr
-  | sentMoreWake step _ _ _ _ _ ih | sentMore step _ _ _ ih =>
+  | sentMore step _ _ _ _ ih =>
     obtain ⟨hr1, hn1, hl1⟩ := tcp_step_keeps_ready isIp driver tcp udp step hr
     obtain ⟨hr2, hn2, hl2⟩ := ih hr1
     exact ⟨hr2, hn2.trans hn1, hl2.trans hl1⟩

@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollEntryFailedV6
-import StackProofs.Top.Glue.PollEntryTcpReports
+import StackProofs.Top.Glue.PollEntryPrefixPullRuns
 import StackProofs.Top.Glue.PollEgressUdpLive
 import TcpLayer.Top.Calls.SetDeviceMtu
 import StackProofs.Top.Glue.SocketSync

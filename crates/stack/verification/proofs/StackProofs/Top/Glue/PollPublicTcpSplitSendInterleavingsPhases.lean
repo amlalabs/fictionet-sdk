@@ -316,10 +316,9 @@ theorem turn_marks {isIp : Bool} {s s' : ifaceOn! lm im} {ts : time.Instant} {de
       TcpRoomMarksSame set0.tcp set1.tcp := by
     intro _ _ _ _ _ _ _ _ _ _ walk
     induction walk with
-    | stop _ step | sentYield step _ _ => exact tcp_step_marks step
-    | sentIdle step _ _ _ | sentYieldWake step _ _ _ _ => exact (tcp_step_marks step).trans ⟨rfl, rfl, rfl, id⟩
-    | sentMore step _ _ _ ih => exact (tcp_step_marks step).trans ih
-    | sentMoreWake step _ _ _ _ _ ih =>
+    | stop _ step => exact tcp_step_marks step
+    | sentIdle step _ _ | sentYield step _ _ _ => exact (tcp_step_marks step).trans ⟨rfl, rfl, rfl, id⟩
+    | sentMore step _ _ _ _ ih =>
       refine (tcp_step_marks step).trans (TcpRoomMarksSame.trans ?_ ih)
       exact ⟨rfl, rfl, rfl, id⟩
   have tcpTurn : ∀ {udpMay' changed0 changed1 : Bool} {s0 s1 : ifaceOn! lm im} {dev0 dev1 : D}

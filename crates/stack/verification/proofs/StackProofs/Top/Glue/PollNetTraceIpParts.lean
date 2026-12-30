@@ -154,18 +154,17 @@ inductive TcpTurnSteps (now : time.Instant) (udpMay : Bool) : p.State → Steps 
       (ran : iface.egress.InterfaceOf.tcp_step isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
         ok (went, after.toTuple))
       (made : tcpStepCalls p.driver p.tcp p.udp isIp now s.ifaceState s.dev s.sockets = ok calls)
-      (ends : went ≠ .Sent ∨ udpMay = true ∨ ∃ wake, fictionet_layer_tcp.Tcp.single_row_idle_wake
-        p.tcp.fictionet_layer_tcpmemoryMemoryInst after.sockets.tcp.host = ok wake ∧ wake ≠ 0#u64 ∧
-          wake > after.sockets.tcp.now) : TcpTurnSteps now udpMay s [⟨.tcp ⟨s.ifaceState, s.sockets, after.ifaceState, after.sockets⟩, calls⟩]
+      (ends : went ≠ .Sent ∨ udpMay = true ∨ ∃ wake, fictionet_layer_tcp.Tcp.idle_wake
+        p.tcp.fictionet_layer_tcpmemoryMemoryInst after.sockets.tcp.host = ok wake ∧ wake > after.sockets.tcp.now) :
+      TcpTurnSteps now udpMay s [⟨.tcp ⟨s.ifaceState, s.sockets, after.ifaceState, after.sockets⟩, calls⟩]
   | sent {s after : p.State} {wake : U64} {calls : List (IpCallAt p.ip)} {rest : Steps}
       (ran : iface.egress.InterfaceOf.tcp_step isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
         ok (.Sent, after.toTuple))
       (made : tcpStepCalls p.driver p.tcp p.udp isIp now s.ifaceState s.dev s.sockets = ok calls)
-      (idle : fictionet_layer_tcp.Tcp.single_row_idle_wake p.tcp.fictionet_layer_tcpmemoryMemoryInst
+      (idle : fictionet_layer_tcp.Tcp.idle_wake p.tcp.fictionet_layer_tcpmemoryMemoryInst
         after.sockets.tcp.host = ok wake)
-      (due : wake = 0#u64 ∨ ¬ wake > after.sockets.tcp.now) (alone : udpMay = false)
-      (then_ : TcpTurnSteps now udpMay (if wake = 0#u64 then after
-        else after.withTcp { after.sockets.tcp with due_at := wake }) rest) :
+      (due : ¬ wake > after.sockets.tcp.now) (alone : udpMay = false)
+      (then_ : TcpTurnSteps now udpMay (after.withTcp { after.sockets.tcp with due_at := wake }) rest) :
       TcpTurnSteps now udpMay s (⟨.tcp ⟨s.ifaceState, s.sockets, after.ifaceState, after.sockets⟩, calls⟩ :: rest)
 
 /-- UDP's part of a turn: steps for as long as each sent and TCP does not wait for the turn. -/

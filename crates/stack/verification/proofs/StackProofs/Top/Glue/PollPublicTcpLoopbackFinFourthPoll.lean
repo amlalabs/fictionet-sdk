@@ -212,32 +212,34 @@ theorem bare_ip_loopback_tcp_fourth_close_poll_of_sockets
     owed deferred rfl rfl quiet0 afterSpare quiet1
   let received := loopbackPeerFinReceivedSockets ss hostRx
   let pulled : AppVecSockets := { received with udp_quiet := true }
-  let beforeFinish : AppVecSockets := { pulled with tcp := { pulled.tcp with
-    host := hostAfter, now := 0#u64, input := false, touched := true } }
-  let socketsAfter : AppVecSockets :=
-    { beforeFinish with
-      tcp := { beforeFinish.tcp with touched := false, called := false, reported := false }
+  let beforeFinish (due : U64) : AppVecSockets := { pulled with tcp := { pulled.tcp with
+    host := hostAfter, now := 0#u64, due_at := due, input := false, touched := true } }
+  let socketsAfter (due : U64) : AppVecSockets :=
+    { beforeFinish due with
+      tcp := { (beforeFinish due).tcp with touched := false, called := false, reported := false }
       arrived_changed := false }
   have reports : hostRx.reports_owed = false := by
     unfold hostRx loopbackReverseFinHost
     rw [reportsBefore, clientReports, receivedReports]
     rfl
   have pulling := bare_ip_loopback_pull_phase_quiet ifc received quietBefore reports udpErr noUdp
-  have finishFields : beforeFinish.tcp.pending = false ∨ Nonempty (LoopbackFinStillLeaving beforeFinish extra) := by
+  have finishFields (due : U64) :
+      (beforeFinish due).tcp.pending = false ∨ Nonempty (LoopbackFinStillLeaving (beforeFinish due) extra) := by
     rcases pending with clear | hasLeaving
     · exact Or.inl clear
     · obtain ⟨leaving⟩ := hasLeaving
       exact Or.inr ⟨⟨leaving.serverEntry, leaving.clientEntry, leaving.spareEntry, leaving.shape,
         leaving.entries, leaving.serverLeaving, leaving.clientNamed, leaving.spareNamed⟩⟩
-  have finish := finish_time_wait_ack beforeFinish sentServer sent extra rfl serverState
-    rfl room reports rfl finishFields noUdp.leaving
-  obtain ⟨ip, frame, d, egress, afterQuiet, frameLen, encoding, ihl, total, tos, _, _, mf, off, _, proto,
+  have finish (due : U64) := finish_time_wait_ack (beforeFinish due) sentServer sent extra rfl serverState
+    rfl room reports rfl (finishFields due) noUdp.leaving
+  obtain ⟨due, ip, frame, d, egress, afterQuiet, frameLen, encoding, ihl, total, tos, _, _, mf, off, _, proto,
     source, dest, _, payload⟩ :=
-    bare_ip_loopback_egress_one_tcp_frame_multi ifc pulled socketsAfter chosen hostAfter
-      sentServer sent extra loopbackHdr20IpSend 20#usize 40#usize bytes true _
+    bare_ip_loopback_egress_one_tcp_frame ifc pulled socketsAfter chosen hostAfter
+      loopbackHdr20IpSend 20#usize 40#usize bytes true
       quietBefore rfl rfl rfl rfl rfl rfl (by decide) (by decide)
       (StackDifftest.usize_add_eq 20#usize 20#usize 40#usize rfl) (by decide)
-      prepare emit rfl owed deferred reports quiet finish
+      prepare emit deferred reports quiet
+      fun due => ⟨_, finish due⟩
   let ifcAfter : ifaceOn! lm im := { ifc with local_turns := 0#u8, stack := { ifc.stack with ip, turn := .Second } }
   have prePull : iface.InterfaceOf.pull_phase lm.mem im.mem vecTcpSocketsMemory udpSockMem ifc
       (tableClocked ss 0#u64) =
@@ -249,10 +251,10 @@ theorem bare_ip_loopback_tcp_fourth_close_poll_of_sockets
     have h := bare_ip_loopback_pull_phase_quiet ifc (tableClocked ss 0#u64) quietBefore reportsBefore udpErr noUdp
     rwa [hEq] at h
   have poll := bare_ip_loopback_poll_synced ifc ifc ifc ifcAfter
-    ⟨[packet], none⟩ ⟨[], none⟩ ⟨[frame], none⟩ ss _ received pulled socketsAfter
+    ⟨[packet], none⟩ ⟨[], none⟩ ⟨[frame], none⟩ ss _ received pulled (socketsAfter due)
     true true .SocketStateChanged quietBefore now unchanged synced fine prePull receive pulling egress
   exact ⟨{
-    ifcAfter, socketsAfter, frame, datagram := d, sequence, acknowledgment, poll, quiet := afterQuiet
+    ifcAfter, socketsAfter := socketsAfter due, frame, datagram := d, sequence, acknowledgment, poll, quiet := afterQuiet
     rows := rfl, hostTurn := rfl, entries := rfl, count := rfl, pending := rfl
     tcpSet := rfl, room, now, changed := unchanged, config := synced
     hostClock := clock, hostMicros := fine, cookie := rfl, mtu := rfl, owed, deferred, prepared := rfl, reports,

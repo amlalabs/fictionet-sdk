@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
 public import FictionetStack.Groups.sockets_layout_TcpPlaces
-public import FictionetStack.Groups.sockets_tcp_TcpSockets_rows
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_leaving
+public import FictionetStack.Groups.sockets_tcp_TcpSockets_rows
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

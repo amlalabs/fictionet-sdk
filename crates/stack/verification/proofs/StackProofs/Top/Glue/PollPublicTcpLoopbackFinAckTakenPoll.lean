@@ -87,7 +87,7 @@ theorem bare_ip_loopback_tcp_fin_ack_taken_poll
   have poll := bare_ip_loopback_poll_synced ifc ifc ifc _ ⟨[pkt], none⟩ ⟨[], none⟩ ⟨[], none⟩
     ss _ received pulled socketsAfter true true .SocketStateChanged quiet now unchanged synced fine prePull receive pull egress
   exact ⟨⟨socketsAfter, poll, quiet,
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, room, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, prepared, rfl, micros⟩,
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, room, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, prepared, rfl, micros⟩,
     rfl, rfl⟩⟩
 
 #print axioms bare_ip_loopback_tcp_fin_ack_taken_poll

@@ -176,11 +176,10 @@ private theorem tcp_turn_run_polled {isIp udpMay : Bool} {s s' : ifaceOn! lm im}
     (run : TcpTurnRun isIp driver tcp udp now udpMay s dev set sent s' dev' set' finalSent went) :
     EgressTcpPolled tcp s set s' (touched set') := by
   induction run with
-  | stop _ step | sentYield step _ _ => exact tcp_step_polled tcpRows step
-  | sentIdle step _ _ _ | sentYieldWake step _ _ _ _ =>
+  | stop _ step => exact tcp_step_polled tcpRows step
+  | sentIdle step _ _ | sentYield step _ _ _ =>
     exact (tcp_step_polled tcpRows step).trans (.marks rfl rfl rfl rfl id id)
-  | sentMore step _ _ _ ih => exact (tcp_step_polled tcpRows step).trans_touched ih
-  | sentMoreWake step _ _ _ _ _ ih =>
+  | sentMore step _ _ _ _ ih =>
     exact (tcp_step_polled tcpRows step).trans_touched
       (EgressTcpPolled.trans (by exact .marks rfl rfl rfl rfl id id) ih)
 

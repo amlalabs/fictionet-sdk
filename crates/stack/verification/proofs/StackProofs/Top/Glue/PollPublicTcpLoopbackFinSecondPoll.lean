@@ -149,25 +149,26 @@ theorem bare_ip_loopback_tcp_second_close_poll
     first.owed first.deferred rfl rfl quiet0 afterSpare quiet1
   let received := loopbackPeerFinReceivedSockets first.socketsAfter hostRx
   let pulled : AppVecSockets := { received with udp_quiet := true }
-  let beforeFinish : AppVecSockets := { pulled with tcp := { pulled.tcp with
-    host := hostAfter, now := 0#u64, input := false, touched := true } }
-  let socketsAfter : AppVecSockets :=
-    { beforeFinish with
-      tcp := { beforeFinish.tcp with touched := false, called := false, reported := false }
+  let beforeFinish (due : U64) : AppVecSockets := { pulled with tcp := { pulled.tcp with
+    host := hostAfter, now := 0#u64, due_at := due, input := false, touched := true } }
+  let socketsAfter (due : U64) : AppVecSockets :=
+    { beforeFinish due with
+      tcp := { (beforeFinish due).tcp with touched := false, called := false, reported := false }
       arrived_changed := false }
   have reports : hostRx.reports_owed = false := by
     unfold hostRx loopbackPeerFinHost
     rw [reportsBefore, serverReports, receivedReports]
     rfl
   have pull := bare_ip_loopback_pull_phase_quiet first.ifcAfter received first.quiet reports udpErr noUdp
-  have finish := finish_egress_poll_no_pending beforeFinish rfl first.room first.pending noUdp.leaving
-  obtain ⟨ip, frame, arp, egress, afterQuiet, frameLen, encoding, ihl, total, tos, _, _, mf, off, _, proto,
+  have finish (due : U64) := finish_egress_poll_no_pending (beforeFinish due) rfl first.room first.pending noUdp.leaving
+  obtain ⟨due, ip, frame, arp, egress, afterQuiet, frameLen, encoding, ihl, total, tos, _, _, mf, off, _, proto,
     source, dest, _, payload⟩ :=
-    bare_ip_loopback_egress_one_tcp_frame_multi first.ifcAfter pulled socketsAfter chosen hostAfter
-      sent first.sent extra loopbackHdr20IpSend 20#usize 40#usize bytes true _
+    bare_ip_loopback_egress_one_tcp_frame first.ifcAfter pulled socketsAfter chosen hostAfter
+      loopbackHdr20IpSend 20#usize 40#usize bytes true
       first.quiet rfl rfl rfl rfl rfl rfl (by decide) (by decide)
       (StackDifftest.usize_add_eq 20#usize 20#usize 40#usize rfl) (by decide)
-      prepare emit rfl first.owed first.deferred reports quiet finish
+      prepare emit first.deferred reports quiet
+      fun due => ⟨_, finish due⟩
   let ifcAfter : ifaceOn! lm im := { first.ifcAfter with local_turns := 0#u8, stack :=
       { first.ifcAfter.stack with ip, turn := .Second } }
   have prePull : iface.InterfaceOf.pull_phase lm.mem im.mem vecTcpSocketsMemory udpSockMem first.ifcAfter
@@ -181,10 +182,10 @@ theorem bare_ip_loopback_tcp_second_close_poll
       reportsBefore udpErr noUdp
     rwa [hEq] at h
   have poll := bare_ip_loopback_poll_synced first.ifcAfter first.ifcAfter first.ifcAfter ifcAfter
-    ⟨[first.frame], none⟩ ⟨[], none⟩ ⟨[frame], none⟩ first.socketsAfter _ received pulled socketsAfter
+    ⟨[first.frame], none⟩ ⟨[], none⟩ ⟨[frame], none⟩ first.socketsAfter _ received pulled (socketsAfter due)
     true true .SocketStateChanged first.quiet now unchanged synced first.hostMicros prePull receive pull egress
   exact ⟨{
-    ifcAfter, socketsAfter, frame, datagram := arp, sequence, acknowledgment, poll, quiet := afterQuiet
+    ifcAfter, socketsAfter := socketsAfter due, frame, datagram := arp, sequence, acknowledgment, poll, quiet := afterQuiet
     rows := rfl, hostTurn := rfl, entries := rfl, tcpSet := rfl, count := rfl
     clock, tcpNow := rfl, cookie := rfl, hostMicros := first.hostMicros, mtu := rfl
     owed := first.owed, deferred := first.deferred, prepared := rfl, reports

@@ -130,10 +130,7 @@ private theorem TcpTurnSteps.along {may : Bool} {s : p.State} (made : TcpTurnSte
   | sent ran _ _ _ _ _ ih =>
     refine List.forall_mem_cons.mpr
       ⟨⟨fun _ _ => by simp, fun turn is => by cases is; exact walk.still _, fun turn is => by cases is; exact walk.tcp_step ran⟩,
-        walk.after ih (walk.trans (walk.tcp_step ran) ?_)⟩
-    split
-    · exact walk.still _
-    · exact walk.moved rfl rfl
+        walk.after ih (walk.trans (walk.tcp_step ran) (walk.moved rfl rfl))⟩
 
 private theorem UdpTurnSteps.along {due : Bool} {s : p.State} (made : UdpTurnSteps p isIp now due s steps) :
     TurnsAlong Rel s.held steps := by

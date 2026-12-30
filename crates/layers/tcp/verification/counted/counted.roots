@@ -17,7 +17,7 @@ fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8E
 fictionet_layer_tcp.Tcp.host_call
 fictionet_layer_tcp.Tcp.new
 fictionet_layer_tcp.Tcp.set_cookie_key
-fictionet_layer_tcp.Tcp.single_row_idle_wake
+fictionet_layer_tcp.Tcp.idle_wake
 fictionet_layer_tcp.Tcp.too_large_chosen
 fictionet_layer_tcp.stream.Tcp.abort_at
 fictionet_layer_tcp.stream.Tcp.close_at

@@ -1,13 +1,13 @@
 import TcpLayer.Top.Calls.FailedV6
-import TcpLayer.Top.Calls.SingleRowIdleWake
+import TcpLayer.Top.Calls.IdleWake
 import TcpLayer.Top.Join.InPlace.HeldTextWaits
 import TcpLayer.Top.Wake.Rests
 
 /-! # A host with nothing to do before a saved wake
 
-`IdleUntil mem s wake`: the host owes nothing, puts nothing off, and no timer is over before `wake`. The wake
-read from a host at rest is such a time (`RestsAt.idle_until`, `quick_wake_idle`). A step that gives no work
-keeps it, and the host is at rest at every time before `wake` (`IdleUntil.rests`). -/
+`IdleUntil mem s wake`: the host owes nothing, puts nothing off, and no timer is over before `wake`. An answer
+of `Tcp::idle_wake` that is not 0 is such a time (`idle_wake_idle`). A step that gives no work keeps it, and the
+host is at rest at every time before `wake` (`IdleUntil.rests`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostCalls TcpLayerTopInv TcpLayerTopJoin
@@ -85,39 +85,6 @@ theorem TcpRel.idle_until (rel : TcpRel mem laws config key cookieKey deviceMtu 
   obtain ⟨idle, later⟩ := rows i row slot
   exact ⟨idle, by_contra fun some_ => (nomatch idle.symm.trans (rel.owes_reset slot some_)), later⟩
 
-/-- A host at rest, with nothing put off, is idle until the wake it answers. -/
-theorem RestsAt.idle_until {t : Nat} (rests : RestsAt mem s t)
-    (rel : TcpRel mem laws config key cookieKey deviceMtu s log h) (free : s.deferred_mask = 0#u8)
-    (read : (tcpTakes mem).LayerInst.wake s = ok wake) : IdleUntil mem s wake := by
-  have farVal := seq.FAR_val
-  have most : wake.val ≤ seq.FAR.val := by rw [farVal]; scalar_tac
-  have noMark : (s.deferred_mask &&& DEFERRED_OWED) = 0#u8 := by rw [free]; simp
-  have owed : s.owed_len = 0#usize := TcpEffect.owed_none_of_free free rests.owed
-  obtain ⟨_, _, base⟩ := id rel
-  obtain ⟨_, _, rows, _, _⟩ := base.1.toRel.witness
-  obtain ⟨count, counted, _⟩ := rows.count_ok
-  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s = _ at read
-  rw [TcpEffect.Tcp.layer_wake_eq, TcpLayerTopTimersChosen.earliest_spec mem s count owed free counted] at read
-  have plans : ∀ (j : Usize) (row : conn.Conn Bf Rn), (0#usize).val ≤ j.val → j.val < count.val →
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some row) →
-      row.owes = true → ∃ p, TcpLayerTopTimersWake.planOf mem row = ok p := fun j row _ inside found _ =>
-    TcpLayerTopTimersPlan.planOf_total mem laws _ key rows ⟨count, counted, inside, found⟩
-  refine rel.idle_until owed free fun i row slot => ⟨(rests.rows i row slot).1.resolve_right fun put => put.2.1 noMark, ?_⟩
-  rcases TcpLayerTopTimersWake.earliest_loop_spec mem laws.rows s count.val count 0#usize seq.FAR (by simp) plans with
-    ⟨-, zero⟩ | ⟨-, least, below, ends⟩
-  · obtain rfl := Library.ok_inj (read.symm.trans zero)
-    exact Nat.zero_le _
-  · have upTo : wake.val ≤ least.val := by
-      rw [ends] at read
-      unfold TcpLayerTopTimersWake.walkEnd at read
-      split at read
-      · rename_i far
-        rw [far.1]; exact most
-      · rw [Library.ok_inj read]
-    obtain ⟨n, counted', inside, found⟩ := slot
-    obtain rfl := Library.ok_inj (counted.symm.trans counted')
-    exact upTo.trans (below.2.1 i row (Nat.zero_le _) inside found)
-
 /-- A host with nothing to do at any time never asks to be woken, but near the end of time. -/
 theorem IdleUntil.wake_far (idle : IdleUntil mem s seq.FAR)
     (rel : TcpRel mem laws config key cookieKey deviceMtu s log h) (early : s.clock.val < seq.FAR.val / 2) :
@@ -140,15 +107,15 @@ theorem IdleUntil.wake_far (idle : IdleUntil mem s seq.FAR)
     rw [ends]
     exact ite_eq_right fun late => by omega
 
-/-- The host is idle until a quick wake that is not 0. -/
-theorem quick_wake_idle (rel : TcpRel mem laws config key cookieKey deviceMtu s log h)
-    (run : Tcp.single_row_idle_wake mem s = ok wake) (nonzero : wake ≠ 0#u64) : IdleUntil mem s wake := by
-  obtain ⟨owed, free, -, ⟨count, counted, one⟩, single, present, idle, rfl⟩ := single_row_idle_wake_timer run nonzero
+/-- The host is idle until an answer of `Tcp::idle_wake` that is not 0. -/
+theorem idle_wake_idle (rel : TcpRel mem laws config key cookieKey deviceMtu s log h)
+    (run : Tcp.idle_wake mem s = ok wake) (nonzero : wake ≠ 0#u64) : IdleUntil mem s wake := by
+  obtain ⟨w, count, run', counted, says_, -⟩ := idleWake rel
+  obtain rfl := Library.ok_inj (run.symm.trans run')
+  obtain ⟨⟨owed, free, -, rows⟩, -⟩ := says_ nonzero
   refine rel.idle_until owed free fun i row ⟨n, counted', inside, found⟩ => ?_
   obtain rfl := Library.ok_inj (counted.symm.trans counted')
-  obtain rfl : i = 0#usize := UScalar.eq_of_val_eq (by simp; omega)
-  obtain rfl := Option.some.inj (Library.ok_inj (present.symm.trans found))
-  exact ⟨idle, le_rfl⟩
+  exact rows i row inside found
 
 /-- Clearing a place keeps the host idle. -/
 theorem IdleUntil.settle (laws : TcpStorageLaws mem) (idle : IdleUntil mem s wake) {at_ : Usize} {did : Bool}
@@ -194,9 +161,8 @@ theorem IdleUntil.held_text_waits (laws : TcpStorageLaws mem) (idle : IdleUntil 
       | still => exact rests
       | waits owes | opens owes => exact nomatch rests.1.symm.trans owes
 
-#print axioms RestsAt.idle_until
 #print axioms IdleUntil.wake_far
-#print axioms quick_wake_idle
+#print axioms idle_wake_idle
 #print axioms IdleUntil.settle
 #print axioms IdleUntil.pull
 #print axioms IdleUntil.failed_v6

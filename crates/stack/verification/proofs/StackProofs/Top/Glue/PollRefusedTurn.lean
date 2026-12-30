@@ -109,17 +109,12 @@ theorem tcp_turn_run_answered {state state' : ifaceOn! lm im} {dev dev' : D} {se
         went := by
   induction run with
   | stop notSent step => exact (tcp_step_answered step).imp fun _ _ => .stop notSent
-  | sentIdle step idle nz future =>
-    exact (((tcp_step_answered step).unrefused nofun).imp Iff.rfl fun _ _ h => .sentIdle h idle nz future).turn nofun
-  | sentYieldWake step idle nz due yield =>
-    exact (tcp_step_answered step).imp fun _ _ h => .sentYieldWake h idle nz due yield
-  | sentYield step idle yield => exact (tcp_step_answered step).imp fun _ _ h => .sentYield h idle yield
-  | sentMoreWake step idle nz due noYield _ ih =>
+  | sentIdle step idle future =>
+    exact (((tcp_step_answered step).unrefused nofun).imp Iff.rfl fun _ _ h => .sentIdle h idle future).turn nofun
+  | sentYield step idle due yield => exact (tcp_step_answered step).imp fun _ _ h => .sentYield h idle due yield
+  | sentMore step idle due noYield _ ih =>
     exact (tcp_step_answered step).then nofun ih
-      fun _ _ _ h rest => .sentMoreWake h idle nz due noYield rest
-  | sentMore step idle noYield _ ih =>
-    exact (tcp_step_answered step).then nofun ih
-      fun _ _ _ h rest => .sentMore h idle noYield rest
+      fun _ _ _ h rest => .sentMore h idle due noYield rest
 
 theorem udp_turn_run_answered {state state' : ifaceOn! lm im} {dev dev' : D} {set set' : Sockets}
     {tcpDue before after : Bool} {went : iface.Went}

@@ -122,19 +122,18 @@ private theorem tcp_turn_ends {now : time.Instant} {may : Bool} {s after after' 
       ok (went, after.toTuple))
     (ran' : iface.egress.InterfaceOf.tcp_step isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
       ok (.Sent, after'.toTuple))
-    (ends : went ≠ .Sent ∨ may = true ∨ ∃ wake, fictionet_layer_tcp.Tcp.single_row_idle_wake
-      p.tcp.fictionet_layer_tcpmemoryMemoryInst after.sockets.tcp.host = ok wake ∧ wake ≠ 0#u64 ∧
-        wake > after.sockets.tcp.now)
-    (idle : fictionet_layer_tcp.Tcp.single_row_idle_wake p.tcp.fictionet_layer_tcpmemoryMemoryInst
+    (ends : went ≠ .Sent ∨ may = true ∨ ∃ wake, fictionet_layer_tcp.Tcp.idle_wake
+      p.tcp.fictionet_layer_tcpmemoryMemoryInst after.sockets.tcp.host = ok wake ∧ wake > after.sockets.tcp.now)
+    (idle : fictionet_layer_tcp.Tcp.idle_wake p.tcp.fictionet_layer_tcpmemoryMemoryInst
       after'.sockets.tcp.host = ok wake)
-    (due : wake = 0#u64 ∨ ¬ wake > after'.sockets.tcp.now) (alone : may = false) : False := by
+    (due : ¬ wake > after'.sockets.tcp.now) (alone : may = false) : False := by
   obtain ⟨rfl, same⟩ := Library.ok_pair_inj (ran.symm.trans ran')
   obtain rfl := EgressState.toTuple_inj same
-  rcases ends with ends | ends | ⟨_, idle', some_, later⟩
+  rcases ends with ends | ends | ⟨_, idle', later⟩
   · exact ends rfl
   · rw [alone] at ends; cases ends
   · obtain rfl := Library.ok_inj (idle.symm.trans idle')
-    exact due.elim some_ (· later)
+    exact due later
 
 theorem TcpTurnSteps.one {now : time.Instant} {may : Bool} {s : p.State} {a b : List (IpStepMade p.ip p.TransportTurn)}
     (x : TcpTurnSteps p isIp now may s a) (y : TcpTurnSteps p isIp now may s b) : a = b := by

@@ -2,7 +2,6 @@ import LayerRfc.Calls
 import LayerJoin.Pair.Merge
 import LayerJoin.ChainIdle
 import StackProofs.Top.Glue.PollLowerRun
-import TcpLayer.Top.Calls.QuietPrepare
 import StackProofs.Top.Glue.PollTxTrace
 import StackProofs.Top.Glue.PollWake
 import StackProofs.Top.Glue.PollPublicRun
