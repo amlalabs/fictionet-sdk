@@ -74,7 +74,7 @@ theorem receive_safe {b} (safe : Safe s)
   case discardUnread =>
     rename_i discard eq
     rw [(Prod.mk.inj eq).2]
-    cases (discard_iff ..).mp discard <;> grind only [active_eq, ok.injEq, Safe, Reserve]
+    cases (discard_iff ..).mp discard <;> grind only [active_eq, ok.injEq, Safe, Margin]
   all_goals rename_i call; exact release_safe aR aM cB hH kK cC safe call
 
 end Http1Timeout

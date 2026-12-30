@@ -34,7 +34,7 @@ private theorem missing_end (reserve : Reserve s)
 theorem stop_safe (safe : Safe s) (up : s.connection.live = true)
     (run : rules.Http1.stop aR aM cB hH kK cC s = ok next) : Safe next := by
   intro live
-  have reserve := safe up
+  have reserve := (safe up).reserve
   have free : s.wire.len.val < WIRE.val := by
     have bound := reserve.2
     cases w : s.write <;> simp only [w] at bound <;> omega
@@ -48,7 +48,7 @@ theorem stop_safe (safe : Safe s) (up : s.connection.live = true)
     | keep no _ => exact fun w => no ⟨by simp [w, writeEnded], half.1⟩
   have writes := (stop_cost aR aM cB hH kK cC run live).2.2
   have eq := finish_live aR aM cB hH kK cC h.finish_closure live
-  simp only [Reserve, stop.1, (stop.2 live).1, Nat.add_zero]
+  simp only [Margin, stop.1, (stop.2 live).1, Nat.add_zero]
   refine ⟨by rw [eq, half.2.2.1]; exact missing, ?_⟩
   have bound := reserve.2
   cases w : s.write <;> grind only
@@ -68,7 +68,7 @@ theorem tick_safe (safe : Safe s) (up : s.connection.live = true)
     cases alarm : w.waiting with
     | none => simp [writeTickDue, body, alarm] at due
     | some due =>
-      simp only [Reserve, body, alarm, frame.write, frame.wire, frame.read, Option.isSome_some,
+      simp only [Margin, body, alarm, frame.write, frame.wire, frame.read, Option.isSome_some,
         Option.isSome_none, Bool.toNat_true, Bool.toNat_false] at room ⊢
       dsimp only at length
       constructor <;> omega

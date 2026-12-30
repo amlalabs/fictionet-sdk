@@ -70,16 +70,16 @@ theorem final_space {ex status kind modern closes explicit}
     subst next
     rcases before_body aR aM cB hH kK cC p with ordinary | stopped
     · apply plenty <;> dsimp only <;> omega
-    · simp only [Reserve, stopped.1]; constructor <;> omega
+    · simp only [Margin, stopped.1]; constructor <;> omega
   | empty mid p _ _ _ finish =>
     have result := finish_receive_cost aR aM cB hH kK cC finish
     have cost := result.1 live
     obtain ⟨write, done⟩ := result.2 live
     rcases before_body aR aM cB hH kK cC p with ordinary | stopped
-    · rw [Reserve, write]
+    · rw [Margin, write]
       cases r : next.read <;> cases w : mid.write <;> simp only <;>
         first | omega | grind only | rename_i body; cases body.waiting <;> simp <;> omega
-    · rw [Reserve, write, stopped.1]
+    · rw [Margin, write, stopped.1]
       cases r : next.read <;> grind only
 
 end Http1Timeout

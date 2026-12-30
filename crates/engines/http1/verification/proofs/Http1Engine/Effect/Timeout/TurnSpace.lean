@@ -34,7 +34,7 @@ private theorem drive_safe (safe : Safe s) (up : s.connection.live = true)
     exact error_safe aR aM cB hH kK cC room.1 safe call
   case continueNow _ _ own _ call =>
     have room := duty aR aM cB hH kK cC own (by simp) (by simp)
-    exact continue_safe aR aM cB hH kK cC room.1 room.2 call
+    exact continue_safe aR aM cB hH kK cC room.1 safe call
   case finishServer _ own call =>
     have room := duty aR aM cB hH kK cC own (by simp) (by simp)
     exact finished_safe aR aM cB hH kK cC room.1 call

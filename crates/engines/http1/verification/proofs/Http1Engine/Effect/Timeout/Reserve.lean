@@ -29,13 +29,23 @@ def Cost (s next : Engine) (events writes : Nat) : Prop :=
   next.connection.live = true → s.connection.live = true ∧
     next.user.len.val ≤ s.user.len.val + events ∧ next.wire.len.val ≤ s.wire.len.val + writes
 
-def Safe (s : Engine) := s.connection.live = true → Reserve s
+/-- While ready to answer, leave a third place for an automatic
+response, even if an incomplete body must be reported first. -/
+def Margin (s : Engine) : Prop :=
+  s.user.len.val + (match s.read with | .Body _ => 3 | _ => 2) +
+    (match s.write with | .Body w => w.waiting.isSome.toNat | .Ready => 1 | .Ended => 0) ≤ USER.val ∧
+  s.wire.len.val + (match s.write with | .Ended => 1 | _ => 2) ≤ WIRE.val
+
+theorem Margin.reserve (h : Margin s) : Reserve s := by
+  cases r : s.read <;> cases w : s.write <;> simp only [Margin, Reserve, w, r] at h ⊢ <;> omega
+
+def Safe (s : Engine) := s.connection.live = true → Margin s
 
 def ReadSpace (s : Engine) := s.user.len.val + 6 ≤ USER.val ∧ s.wire.len.val + 2 ≤ WIRE.val
 
 theorem plenty (users : s.user.len.val + 4 ≤ USER.val) (writes : s.wire.len.val + 2 ≤ WIRE.val) :
-    Reserve s := by
-  cases r : s.read <;> cases w : s.write <;> simp only [Reserve, r, w] <;>
+    Margin s := by
+  cases r : s.read <;> cases w : s.write <;> simp only [Margin, r, w] <;>
     first | omega | rename_i body; cases body.waiting <;> simp <;> omega
 
 theorem Cost.safe (h : Cost s next 2 0) (room : ReadSpace s) : Safe next := by

@@ -31,7 +31,7 @@ private theorem broken_safe {rd reason status} (safe : Safe s) (read : s.read = 
   obtain ⟨up, events, writes⟩ := post.1 live
   obtain ⟨done, write⟩ := post.2 live
   have room := safe up
-  simp only [Reserve, done, read, write] at room ⊢
+  simp only [Margin, done, read, write] at room ⊢
   constructor <;> omega
 
 private theorem eof_safe {ending} (safe : Safe s)
@@ -40,10 +40,10 @@ private theorem eof_safe {ending} (safe : Safe s)
   cases tail with
   | serverHead _ read call =>
     obtain ⟨_, _, rfl⟩ := server_eof_effect aR aM cB hH kK cC _ _ call
-    simpa only [Reserve, read] using safe live
+    simpa only [Margin, read] using safe live
   | pausedEof read call =>
     obtain ⟨_, _, rfl⟩ := paused_eof_effect aR aM cB hH kK cC _ _ call
-    simpa only [Reserve, read] using safe live
+    simpa only [Margin, read] using safe live
   | clientHead _ _ call =>
     obtain ⟨post⟩ := (client_eof_iff ..).mp call
     cases (closed aR aM cB hH kK cC post.hcl).1.symm.trans live
@@ -56,12 +56,12 @@ private theorem eof_safe {ending} (safe : Safe s)
   | bodyEof rd read _ call =>
     obtain ⟨_, failed, rfl⟩ := body_eof_effect aR aM cB hH kK cC _ _ rd call
     have stop := ((failed_space aR aM cB hH kK cC failed).2 live).1
-    simpa only [Reserve, stop] using broken_safe aR aM cB hH kK cC safe read failed live
+    simpa only [Margin, stop] using broken_safe aR aM cB hH kK cC safe read failed live
   | discardEof read call =>
     have eq := finish_live aR aM cB hH kK cC (discard_eof_effect aR aM cB hH kK cC _ _ call) live
     rw [eq] at live
     rw [eq]
-    simpa only [Reserve, read] using safe live
+    simpa only [Margin, read] using safe live
   | endedEof _ eq => subst next; exact safe live
 
 theorem stream_safe {b} (room : ReadSpace s)

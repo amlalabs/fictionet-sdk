@@ -50,7 +50,7 @@ private theorem above_pull_safe {ev} (safe : Safe s)
   rw [frame]
   intro live
   have prior := safe live
-  simp only [Reserve] at prior ⊢
+  simp only [Margin] at prior ⊢
   constructor <;> omega
 
 private theorem below_pull_safe {out} (safe : Safe s)
@@ -62,13 +62,12 @@ private theorem below_pull_safe {out} (safe : Safe s)
     have wire := (pop_cost pop).1
     intro live
     have prior := safe live
-    simp only [Reserve] at prior ⊢
+    simp only [Margin] at prior ⊢
     constructor <;> omega
 
 open Http1EnginePortIntake Http1EnginePorts
 
-theorem http1_delivery_space : DeliverySpace driver := by
-  intro cfg opened turns s run
+theorem public_safe {cfg opened turns} (run : Run driver cfg opened turns s) : Safe s := by
   induction run with
   | start made => exact open_safe aR aM cB hH kK cC made
   | more prior ran ih =>
@@ -90,5 +89,8 @@ theorem http1_delivery_space : DeliverySpace driver := by
       exact ih
     | giveAbove => exact above_pull_safe aR aM cB hH kK cC ih ran
     | giveBelow => exact below_pull_safe aR aM cB hH kK cC ih ran
+
+theorem http1_delivery_space : DeliverySpace driver :=
+  fun _ _ _ _ run live => (public_safe aR aM cB hH kK cC run live).reserve
 
 end Http1Timeout

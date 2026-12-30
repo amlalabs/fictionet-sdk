@@ -38,8 +38,8 @@ theorem http1_idle_without_pull (ops : Supplied aR aM cB hH kK cC) :
   have safe := history_of_run aR aM cB hH kK cC run
   obtain ⟨m, history, saved⟩ := safe.trace
   refine ⟨m, history, fun live pause due interval => ?_⟩
-  have room := http1_delivery_space aR aM cB hH kK cC _ _ _ _ run
-  have enabled := reserved_stop (room live) pause
+  have room := public_safe aR aM cB hH kK cC run
+  have enabled := reserved_stop (room live).reserve pause
   obtain ⟨_, setting, sum⟩ := interval
   obtain ⟨duration, set, rfl⟩ := Option.map_eq_some_iff.mp setting
   rw [← saved.settings] at set
@@ -61,7 +61,7 @@ theorem http1_idle_without_pull (ops : Supplied aR aM cB hH kK cC) :
       (s := {s with now := max s.now now}) room move (by rw [tick.live]; exact live)
     apply False.elim
     apply blocked
-    apply reserved_stop reserve
+    apply reserved_stop reserve.reserve
     intro server empty
     rw [tick.client] at server
     rw [tick.front] at empty

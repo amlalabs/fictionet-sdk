@@ -45,7 +45,7 @@ private theorem after_duty (space : Space s 4) (cost : Cost s next 0 3)
   intro live
   have h := cost live
   unfold Space at space
-  cases mode : next.read <;> simp only [Reserve, mode, ended] <;> constructor <;> omega
+  cases mode : next.read <;> simp only [Margin, mode, ended] <;> constructor <;> omega
 
 theorem error_safe {row} (space : Space s 4) (safe : Safe s)
     (run : rules.Http1.send_error aR aM cB hH kK cC s row = ok next) : Safe next := by
@@ -54,14 +54,16 @@ theorem error_safe {row} (space : Space s 4) (safe : Safe s)
   · subst next; exact safe live
   · exact after_duty space cost ended live
 
-theorem continue_safe {row} (space : Space s 4) (ready : s.write = .Ready)
+theorem continue_safe {row} (space : Space s 4) (safe : Safe s)
     (run : rules.Http1.continue_now aR aM cB hH kK cC s row = ok next) : Safe next := by
   intro live
   have h := continue_cost aR aM cB hH kK cC run live
-  have w : next.write = .Ready := by
-    cases (continue_now_iff ..).mp run <;> grind only [active_eq, ok.injEq, → send_cost]
-  unfold Space at space
-  cases mode : next.read <;> simp only [Reserve, mode, w] <;> constructor <;> omega
+  obtain ⟨_, _, frame, user⟩ := continue_now_effect aR aM cB hH kK cC _ _ _ run
+  have prior := (safe h.1).1
+  have wires := space.2
+  refine ⟨?_, ?_⟩
+  · rw [frame.read, frame.write, user]; exact prior
+  · cases next.write <;> dsimp only <;> omega
 
 theorem finished_safe (space : Space s 4)
     (run : rules.Http1.finish_server aR aM cB hH kK cC s = ok next) : Safe next := by
