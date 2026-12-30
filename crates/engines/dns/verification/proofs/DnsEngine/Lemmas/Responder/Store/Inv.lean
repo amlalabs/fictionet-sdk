@@ -189,11 +189,6 @@ section Inv
 
 variable {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
 
-/-- The blocked rows in use. -/
-noncomputable def blockedRows (s : responder.Server M Z R B O S X) : List responder.BlockedRow :=
-  (listOf MI.coreconvertAsRefSelf_BlockedSliceBlockedRowInst s.arenas.blocked).take
-    s.blocked_len.val
-
 /-- The configuration, the arena sizes `build_in` checked, and every count
 within its arena. -/
 structure ArenasReadyAt (s : responder.Server M Z R B O S X)

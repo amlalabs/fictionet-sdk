@@ -115,6 +115,15 @@ noncomputable def recordRows (s : responder.Server M Z R B O S X) : List respond
 noncomputable def octetsOf (s : responder.Server M Z R B O S X) : Dns.Bytes :=
   wireOf (listOf MI.coreconvertAsRefSelf_OctetsSliceU8Inst s.arenas.octets)
 
+/-- The blocked rows in use. -/
+noncomputable def blockedRows (s : responder.Server M Z R B O S X) : List responder.BlockedRow :=
+  (listOf MI.coreconvertAsRefSelf_BlockedSliceBlockedRowInst s.arenas.blocked).take
+    s.blocked_len.val
+
+/-- The names to block. -/
+noncomputable def blockedNames (s : responder.Server M Z R B O S X) : List Dns.Name :=
+  (blockedRows MI s).map fun row => (nameAt (octetsOf MI s) row.name.val row.len.val).getD []
+
 /-- The RRs of zone `z`: its record rows. -/
 noncomputable def zoneRRs (s : responder.Server M Z R B O S X) (z : Nat) : List Dns.RR :=
   ((recordRows MI s).filter (fun r => r.zone.val = z)).filterMap (rrOf (octetsOf MI s))
@@ -135,10 +144,10 @@ noncomputable def zoneOf (s : responder.Server M Z R B O S X) (z : Nat) (row : r
   let origin := (nameAt (octetsOf MI s) row.origin.val row.origin_len.val).getD []
   (⟨origin, cutsOf origin (zoneRRs MI s z)⟩, fin16 row.class, zoneRRs MI s z)
 
-/-- The data a server state serves: every zone it holds, and every RR. -/
+/-- The data a server state serves: every zone it holds, every RR, and the names to block. -/
 noncomputable def dataOf (s : responder.Server M Z R B O S X) : Dns.Run.ServedData :=
   ⟨(zoneRows MI s).zipIdx.map (fun p => zoneOf MI s p.2 p.1),
-    (recordRows MI s).filterMap (rrOf (octetsOf MI s))⟩
+    (recordRows MI s).filterMap (rrOf (octetsOf MI s)), blockedNames MI s⟩
 
 end View
 

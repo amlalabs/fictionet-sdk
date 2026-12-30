@@ -82,9 +82,10 @@ structure DoneGroups (MI : responder.Memory M Z R B O S X) : Prop where
   glue : ∀ {config s any query ask m q Q asked t len1 s1 self1 rp1 L},
     DoneGiven MI config s any query ask m q Q asked t len1 s1 self1 rp1 L →
       ∀ r ∈ L.gl, Dns.InDomainGlue m (fullOf config.udp_payload Q rp1 q L) r
-  loop : ∀ {config s any query ask m q Q asked t len1 s1 self1 rp1 L},
+  rcodeFits : ∀ {config s any query ask m q Q asked t len1 s1 self1 rp1 L},
     DoneGiven MI config s any query ask m q Q asked t len1 s1 self1 rp1 L →
-      Dns.CnameLoopSignalledRecommended m (fullOf config.udp_payload Q rp1 q L)
+      Dns.CnameLoopSignalledRecommended m (fullOf config.udp_payload Q rp1 q L) ∧
+        Dns.Run.RcodeOfLastName (dataOf MI s).zones (dataOf MI s).blocked m (fullOf config.udp_payload Q rp1 q L)
   tells : ∀ {config s any query ask m q Q asked t len1 s1 self1 rp1 L},
     DoneGiven MI config s any query ask m q Q asked t len1 s1 self1 rp1 L → ∀ addresses,
       OnlyTells ((respOf config addresses).withData (dataOf MI s)) m (fullOf config.udp_payload Q rp1 q L)
@@ -114,7 +115,8 @@ theorem doneContent_of_groups (MI : responder.Memory M Z R B O S X) (G : DoneGro
     extraSep := G.extraSep hc,
     auth := G.auth hc,
     glue := G.glue hc,
-    loop := G.loop hc,
+    loop := (G.rcodeFits hc).1,
+    lastName := (G.rcodeFits hc).2,
     tells := G.tells hc addresses }⟩
   · exact DnsResponderLookupSend.senderRules_built MI hc.good query h12 Q hc.id_eq hc.flags_eq config.udp_payload rp1 hrc q L hc.all_from
   · exact DnsResponderLookupSend.noSoaAdditional_built config.udp_payload Q rp1 q L hc.all_from

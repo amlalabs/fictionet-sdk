@@ -39,10 +39,6 @@ theorem SameRoom.trans {s s1 s2 : responder.Server M Z R B O S X} (h1 : SameRoom
 theorem SameRoom.sizes {s s' : responder.Server M Z R B O S X} (same : SameRoom MI s s') : SameSizes MI s s' :=
   ⟨same.zones, same.records, by rw [same.blocked], same.octets⟩
 
-/-- The names to block. -/
-noncomputable def blockedNames (s : responder.Server M Z R B O S X) : List Dns.Name :=
-  (blockedRows MI s).map fun row => (nameAt (octetsOf MI s) row.name.val row.len.val).getD []
-
 theorem mem_blockedNames {w : Option Nat} {config : responder.Config} {s : responder.Server M Z R B O S X} (good : StoreGoodW MI w config s)
     {n : Dns.Name} : n ∈ blockedNames MI s ↔ ∃ row ∈ blockedRows MI s, NameAt (octetsOf MI s) s.octets_len.val row.name.val row.len.val n := by
   refine List.mem_map.trans (exists_congr fun row => and_congr_right fun mem => ?_)

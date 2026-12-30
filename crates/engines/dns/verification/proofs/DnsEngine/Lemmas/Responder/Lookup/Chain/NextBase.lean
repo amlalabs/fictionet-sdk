@@ -60,7 +60,8 @@ theorem done_dname (hlaw : DnsResponderArena.MemoryLawful MI) (hq : q.question =
     (ho : responder.store.Server.cut_of MI s z st at_ = ok none)
     (hb3 : responder.store.Server.name_exists MI s z st at_ = ok false)
     (hda : responder.store.Server.dname_above MI s z st at_ = ok (some d)) {s' rp'}
-    (hdn : responder.resolve.Server.dname MI s { rp with aa := first || rp.aa } d at_ len = ok (.Ok .Done, s', rp')) :
+    (hdn : responder.resolve.Server.dname MI s { rp with aa := first || rp.aa } d at_ len = ok (.Ok .Done, s', rp'))
+    (hnl : first = true ∨ responder.resolve.Server.followed MI s rp at_ = ok false) :
     WalkOut MI Zs q qn V [m] first s' rp' := by
   have hncut := nc_cutnone MI hlaw hW hst hzone hz ho
   have hg := hW.ainv.good
@@ -101,6 +102,11 @@ theorem done_dname (hlaw : DnsResponderArena.MemoryLawful MI) (hq : q.question =
     rcases hA1 with ⟨rfl, -⟩ | rfl
     · exact fun _ => id
     · exact fun _ => List.mem_append_left _
+  have last : NoAlias A1 m := by
+    intro x hx type
+    rcases hsub x hx with hx | rfl
+    · exact hW.fresh MI hlaw hnl x hx type
+    · rw [hy39] at type; cases type
   have htold : ∀ x ∈ A1, Told Zs q qn A1 x := by
     intro x hx
     rcases hsub x hx with hx | rfl
@@ -119,9 +125,11 @@ theorem done_dname (hlaw : DnsResponderArena.MemoryLawful MI) (hq : q.question =
     have w1 := _hyx.type_dname; have w2 := _hyx.rclass_eq; have w3 := _hyx.at_or_below
     have w4 := _hyx.ne_name; have w5 := _hyx.rdata_eq; have w6 := _hyx.sub_yxdomain
     refine walk_close MI hW L hB (by rw [hLA]; exact hAA1) ?_ (by rw [hLA]; exact htold) ?_
-      (Or.inr (Or.inr (Or.inr (Or.inl ⟨hrc1, x2, by rw [hLA]; exact hx2, ⟨w1, w2.trans hycl, w3, ⟨w4, t, w5, w6⟩⟩⟩))))
+      (.tooLong hrc1 (by rw [hLA]; exact last)
+        ⟨_, hW.zones ▸ zoneOf_mem MI s z.val hzl, Fin.ext (by rw [hzc, hW.qclass]), y0, hym, hy39, hmy0, hne0, t, hyt, hsubyx⟩
+        ⟨x2, by rw [hLA]; exact hx2, w1, w2.trans hycl, w3, w4, t, w5, w6⟩)
       (fun hf => by rw [haa1]; exact hW.aaT MI) (fun _ _ => by rw [haa1]; exact hW.aaT MI)
-      (fun _ _ _ _ _ => hncut.rules) (fun _ _ _ => ne_noerror (by rw [hrc1, yxdomain_val]; decide))
+      (fun _ _ _ _ _ => hncut.rules)
     · intro full hfa hfr hfaa zd hin
       have e := inz_eq MI hg hW.zones z.val hzl (by rw [hzc, hW.qclass]) hcont hin
       subst e
@@ -174,10 +182,10 @@ theorem done_dname (hlaw : DnsResponderArena.MemoryLawful MI) (hq : q.question =
       dname := hy39, cname := cnameType, rclass := rfl,
       target := ⟨t, _, { dname_rdata := hyt, cname_rdata := rfl, redirect := ⟨_, hsubstitute, eqv_refl _⟩ }⟩ }
     refine walk_close MI hW L hB (by rw [hLA]; exact fun x hx => List.mem_append_left _ (hAA1 x hx)) ?_ ?_ ?_
-      (Or.inr (Or.inl hrc1))
+      (.noError hrc1 fun h5 h255 => (hstop h5 h255).elim)
       (fun _ => by rw [headSame.2.1]; exact hW.aaT MI)
       (fun _ _ => by rw [headSame.2.1]; exact hW.aaT MI)
-      (fun _ _ _ _ _ => hncut.rules) (fun h5 h255 _ => (hstop h5 h255).elim)
+      (fun _ _ _ _ _ => hncut.rules)
     · intro full hfa hfr hfaa zd hin
       have e := inz_eq MI hg hW.zones z.val hzl (by rw [hzc, hW.qclass]) hcont hin
       subst e
@@ -269,9 +277,10 @@ theorem done_absent (hlaw : DnsResponderArena.MemoryLawful MI) (hq : q.question 
     obtain ⟨hI1, hrc1, haa1⟩ := hnx.1 rfl
     obtain ⟨L, hR16⟩ := (hI1).rows; have hB := hR16.built; have hLA := hR16.an
     refine walk_close MI hW L hB (fun x hx => by rw [hLA]; exact hx) ?_ (by rw [hLA]; exact hW.told)
-      (by rw [hLA]; exact hW.targets) (Or.inr (Or.inr (Or.inl hrc1))) (fun hf => by rw [haa1]; exact hW.aaT MI)
+      (by rw [hLA]; exact hW.targets)
+        (.missing hrc1 (by rw [hLA]; exact hW.fresh MI hlaw hnl) (.inl ⟨_, hW.zones ▸ zoneOf_mem MI s z.val hzl, hcl, hcont, hnex⟩))
+        (fun hf => by rw [haa1]; exact hW.aaT MI)
       (fun _ _ => by rw [haa1]; exact hW.aaT MI) (fun _ _ _ _ _ => hncut.rules)
-      (fun _ _ _ => ne_noerror (by rw [hrc1, nxdomain_val]; decide))
     intro full _ _ _ zd hin
     have e := inz_eq MI hg hW.zones z.val hzl (by rw [hzc, hW.qclass]) hcont hin
     subst e
@@ -287,8 +296,8 @@ theorem done_absent (hlaw : DnsResponderArena.MemoryLawful MI) (hq : q.question 
       · obtain ⟨j, y, hat, rfl⟩ := hNs x hx
         exact absurd hx5 (hno5 (by rw [hW.qtype]; exact h5) (by rw [hW.qtype]; exact h255) j y hat)
     refine walk_close MI hW L hB (fun x hx => by rw [hN]; exact List.mem_append_left _ hx) ?_ ?_ ?_
-      (Or.inr (Or.inl hrc1)) (fun hf => by rw [haa1]; exact hW.aaT MI) (fun _ _ => by rw [haa1]; exact hW.aaT MI)
-      (fun _ _ _ _ _ => hncut.rules) (hW.loopOut MI hlaw hnl hkeep)
+      (.noError hrc1 (hW.noLoop MI hlaw hnl hkeep)) (fun hf => by rw [haa1]; exact hW.aaT MI) (fun _ _ => by rw [haa1]; exact hW.aaT MI)
+      (fun _ _ _ _ _ => hncut.rules)
     · intro full _ _ _ zd hin
       have e := inz_eq MI hg hW.zones z.val hzl (by rw [hzc, hW.qclass]) hcont hin
       subst e

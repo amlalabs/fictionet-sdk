@@ -79,7 +79,7 @@ theorem capped_served : ServedOk capped f2 := by
         (wildcard_of rfl (by decide) (by decide) (by decide) (by decide))
         (negSoa_of_not (by decide)
           (fun c => Or.inl (terminal_of rfl (List.mem_cons_self ..) rfl rfl rfl (by decide) (by decide) c)))
-        (by decide)⟩
+        (by decide) (rcodeOfLastName_of_not (by decide) (by decide))⟩
 
 /-- RFC 8906 3.1.4: NOTIMP is the reply the world's server (which implements
 only QUERY) owes octets with OPCODE 15 that do not decode. -/
@@ -160,7 +160,7 @@ theorem ds_present_ok : ResponderFullOk (respTwo configuredPDs) qDs rDsYes := by
   refine full_of _ rfl rfl rfl rfl (by unfold RecursionResponseRules; decide)
     (aa_of (by decide) (by decide)) (by unfold AnswerRRSetsComplete respTwo; decide)
     (axfrAnswerOk_of_not (by decide)) (additional_none (by decide) rfl) ?_
-    (cnameLoopSignalled_of_no_cname (by decide))
+    (cnameLoopSignalled_of_no_cname (by decide)) (rcodeOfLastName_of_not (by decide) (by decide))
   have hr := reach_sub (q := qDs) (r := rDsYes) rfl (by decide)
   intro z hz
   simp only [respTwo, List.mem_cons, List.not_mem_nil, or_false] at hz
@@ -195,7 +195,7 @@ theorem ds_absent_parent_soa_ok : ResponderFullOk (respTwo configuredP) qDs rDsP
   refine full_of _ rfl rfl rfl rfl (by unfold RecursionResponseRules; decide)
     (aa_of (by decide) (by decide)) (by unfold AnswerRRSetsComplete respTwo; decide)
     (axfrAnswerOk_of_not (by decide)) (additional_none (by decide) rfl) ?_
-    (cnameLoopSignalled_of_no_cname (by decide))
+    (cnameLoopSignalled_of_no_cname (by decide)) (rcodeOfLastName_of_not (by decide) (by decide))
   have hr := reach_sub (q := qDs) (r := rDsParentNo) rfl (by decide)
   intro z hz
   simp only [respTwo, List.mem_cons, List.not_mem_nil, or_false] at hz
@@ -241,7 +241,7 @@ theorem ds_child_only_ok : ResponderFullOk respChild qDs rDsChildNo := by
   refine full_of _ rfl rfl rfl rfl (by unfold RecursionResponseRules; decide)
     (aa_of (by decide) (by decide)) (by unfold AnswerRRSetsComplete respChild; decide)
     (axfrAnswerOk_of_not (by decide)) (additional_none (by decide) rfl) ?_
-    (cnameLoopSignalled_of_no_cname (by decide))
+    (cnameLoopSignalled_of_no_cname (by decide)) (rcodeOfLastName_of_not (by decide) (by decide))
   intro z hz
   simp only [respChild, List.mem_singleton] at hz
   subst hz
@@ -285,7 +285,7 @@ theorem child_apex_ok : ResponderFullOk (respTwo configuredPDs) qSoaC rSoaC := b
   refine full_of _ rfl rfl rfl rfl (by unfold RecursionResponseRules; decide)
     (aa_of (by decide) (by decide)) (by unfold AnswerRRSetsComplete respTwo; decide)
     (axfrAnswerOk_of_not (by decide)) (additional_none (by decide) rfl) ?_
-    (cnameLoopSignalled_of_no_cname (by decide))
+    (cnameLoopSignalled_of_no_cname (by decide)) (rcodeOfLastName_of_not (by decide) (by decide))
   have hr := reach_sub (q := qSoaC) (r := rSoaC) rfl (by decide)
   intro z hz
   simp only [respTwo, List.mem_cons, List.not_mem_nil, or_false] at hz
@@ -320,6 +320,7 @@ theorem alias_ds_present_ok : ResponderFullOk (respTwoX configuredPDs) qX rXDs :
     (aa_of (by decide) (by decide)) (by unfold AnswerRRSetsComplete respTwoX; decide)
     (axfrAnswerOk_of_not (by decide)) (additional_none (by decide) rfl) ?_
     (cnameLoopSignalled_of_one (c := cnX) (by decide) rfl (by unfold Name.Equiv; decide))
+    (rcodeOfLastName_of_not (by decide) (by decide))
   have hans : ∀ r ∈ rXDs.answer, r.type.val = RRType.cname → r = cnX := by decide
   intro z hz
   simp only [respTwoX, List.mem_cons, List.not_mem_nil, or_false] at hz
@@ -345,6 +346,7 @@ theorem alias_ds_absent_parent_soa_ok : ResponderFullOk (respTwoX configuredP) q
     (aa_of (by decide) (by decide)) (by unfold AnswerRRSetsComplete respTwoX; decide)
     (axfrAnswerOk_of_not (by decide)) (additional_none (by decide) rfl) ?_
     (cnameLoopSignalled_of_one (c := cnX) (by decide) rfl (by unfold Name.Equiv; decide))
+    (rcodeOfLastName_of_not (by decide) (by decide))
   have hans : ∀ r ∈ rXNo.answer, r.type.val = RRType.cname → r = cnX := by decide
   intro z hz
   simp only [respTwoX, List.mem_cons, List.not_mem_nil, or_false] at hz
@@ -540,7 +542,7 @@ theorem mx_with_child_address_rejected : ¬ AdditionalLocal usableMx (rMx [.rr s
 theorem mx_alone_full_ok : ResponderFullOk respMx qMx (rMx []) := by
   refine full_of _ rfl rfl rfl rfl (by unfold RecursionResponseRules; decide)
     (aa_of (by decide) (by decide)) (by unfold AnswerRRSetsComplete; decide)
-    (axfrAnswerOk_of_not (by decide)) mx_alone_ok ?_ (cnameLoopSignalled_of_no_cname (by decide))
+    (axfrAnswerOk_of_not (by decide)) mx_alone_ok ?_ (cnameLoopSignalled_of_no_cname (by decide)) (rcodeOfLastName_of_not (by decide) (by decide))
   intro z hz
   obtain rfl := List.mem_singleton.mp hz
   refine servedZoneRules_of (triple_inside (zoneStructure_append zoneStructureP (by decide)) rfl

@@ -27,6 +27,7 @@ structure FullOkFields (p : Responder) (q full : Message) (on : Transport := .tc
     ¬ TransferRefusal q full → ¬ ServerFailure full →
     ∀ z ∈ p.zones, ServedZoneRules p.zones q full z ((on == .udp) && p.minimalAnyOnUdp)
   cname_loop : CnameLoopSignalledRecommended q full
+  last_name : RcodeOfLastName p.zones p.blocked q full
 
 theorem responderFullOk_iff {p : Responder} {q full : Message} {on : Transport} :
     ResponderFullOk p q full on ↔ FullOkFields p q full on :=

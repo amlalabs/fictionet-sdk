@@ -120,13 +120,13 @@ the zone does not hold that name: the per-zone answer rules do not apply to a
 refused transfer. -/
 theorem transfer_refused_ok : ResponderFullOk Satisfiable.responder qXfrGone rXfrGone :=
   full_of_bare rfl rfl rfl rfl rfl rfl (by decide) rfl
-    (fun _ _ _ hT _ => absurd ⟨⟨_, List.mem_singleton_self _, Or.inl rfl⟩, by decide, rfl⟩ hT)
+    (fun _ _ _ hT _ => absurd ⟨⟨_, List.mem_singleton_self _, Or.inl rfl⟩, by decide, rfl⟩ hT) (rcodeOfLastName_of_not (by decide) (by decide))
 
 /-- RFC 1035 4.1.1, RCODE 2: SERVFAIL with AA clear and no record to the A
 query for `gone.ex.` meets `ResponderFullOk`. -/
 theorem server_failure_ok : ResponderFullOk Satisfiable.responder qAGone rFailGone :=
   full_of_bare rfl rfl rfl rfl rfl rfl (by decide) rfl
-    (fun _ _ _ _ hF => absurd ⟨by decide, rfl, rfl, rfl⟩ hF)
+    (fun _ _ _ _ hF => absurd ⟨by decide, rfl, rfl, rfl⟩ hF) (rcodeOfLastName_of_not (by decide) (by decide))
 
 /-! ## A TYPE beside a CNAME answers the query
 

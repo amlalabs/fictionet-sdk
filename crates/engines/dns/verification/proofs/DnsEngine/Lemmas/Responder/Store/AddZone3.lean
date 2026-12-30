@@ -157,7 +157,7 @@ theorem MadeZone.refused (hlaw : DnsResponderArena.MemoryLawful MI) {config : re
   have room4 : SameRoom MI s s4 := room3.trans MI ⟨by rw [hs4], hback.cap, by rw [hs4]; rfl, by rw [hs4], by rw [hs4]⟩
   refine ⟨StoreGood.ofCuts MI (good_of_view MI hgw ?_ eZ eR (by simp only [blockedRows, room4.blocked, room4.blocked_len]) (by rw [hs4]) (by rw [hs4])
     room4.blocked_len (by rw [hs4]) room4.zones room4.records (by rw [room4.blocked]) eF4 room4.octets ?_ ?_) (fun _ _ h => by cases h)
-    (Cuts.of_view MI view (Cuts.of_good MI hg)), view.data, room4, eF4, by rw [hs4]⟩
+    (Cuts.of_view MI view (Cuts.of_good MI hg)), view.same MI (room4.names MI hgw eF4), room4, eF4, by rw [hs4]⟩
   all_goals rw [hs4]
   · exact kept.config.trans made.config_eq
   · intro st hst
@@ -191,7 +191,7 @@ theorem add_zone_out (hlaw : DnsResponderArena.MemoryLawful MI) {config : respon
     have ⟨zones, records⟩ := fits.mp rfl
     have kept := (zone_rows_spec MI hlaw (hg.toW MI none) s.zones_len _ _ _ _ _ zones (by omega) on named.1 named.2 rows).1 _ rfl
     exact ⟨StoreGood.ofCuts MI (good_of_kept MI (hg.toW MI none) kept) (fun _ _ h => by cases h) (.of_kept MI (hg.toW MI none) kept (.of_good MI hg)),
-      kept.room, kept.octets, fun _ _ => (SameView.of_kept MI (hg.toW MI none) kept).data, fun _ _ => rfl, nofun⟩
+      kept.room, kept.octets, fun _ _ => kept.data MI (hg.toW MI none), fun _ _ => rfl, nofun⟩
   | .nsFails (placed := placed) (room := room) (made := made) (add := add) (back := back) =>
     have ⟨good, same, room, octets, mark⟩ := (made_zone MI hlaw hg named.1 named.2 placed room made).refused MI hlaw hg named.2 named isNs add back
     exact ⟨good, room, octets, fun _ _ => same, fun _ _ => mark, nofun⟩

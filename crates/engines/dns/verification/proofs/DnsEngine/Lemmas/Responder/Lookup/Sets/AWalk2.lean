@@ -293,6 +293,18 @@ theorem awalk (hlaw : DnsResponderArena.MemoryLawful MI) (q : Dns.Message) (hq :
 
 end AWalk
 
+/-- A complete answer of the zone lookup changes only the stage and the sections. -/
+theorem done_keeps (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
+    {config s any query ask m q Q asked t len1 s1 self1 rp1 L}
+    (hc : DnsResponderLookupDone.DoneGiven MI config s any query ask m q Q asked t len1 s1 self1 rp1 L) :
+    Keeps MI 0 (DnsResponderLookup.staged0 s t) self1 := by
+  obtain ⟨I0, -, hn0, -⟩ := DnsResponderLookupMisc.done_start MI hc
+  obtain ⟨Ls, hLs⟩ := stageLen_of MI hlaw (DnsResponderLookup.staged0 s t)
+  have inStage := DnsResponderLookupChain.name_in MI hlaw hn0 hLs
+  exact (follow_moves MI hlaw 0 Ls _ _ ask (Nat.zero_le _) hLs
+    (DnsResponderLookup.storeGood_rowsShort MI hlaw I0.good) ⟨(Nat.le_add_left _ _).trans inStage.1, inStage.2⟩
+    hc.follow_ok).1.keeps
+
 /-- The additional section of every complete answer of the zone lookup. -/
 theorem done_additional (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI) :
     ∀ {config s any query ask m q Q asked t len1 s1 self1 rp1 L},
@@ -307,12 +319,7 @@ theorem done_additional (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespond
     { ainv := I0, named := hn0, rcode := hrc0, qtype := hkind, qclass := hclass, rc := rc_nil _ _ }
   have H := awalk MI hlaw m hq1 ask hF [] q.qname hR (fun x hx => by cases hx)
   have H := H L hB
-  obtain ⟨Ls, hLs⟩ := stageLen_of MI hlaw (DnsResponderLookup.staged0 s t)
-  have inStage := DnsResponderLookupChain.name_in MI hlaw hn0 hLs
-  have keeps := (follow_moves MI hlaw 0 Ls _ _ ask (Nat.zero_le _) hLs
-    (DnsResponderLookup.storeGood_rowsShort MI hlaw I0.good) ⟨(Nat.le_add_left _ _).trans inStage.1, inStage.2⟩
-    hc.follow_ok).1.keeps
-  rw [usableNow_keeps keeps] at H
+  rw [usableNow_keeps (done_keeps MI hlaw hc)] at H
   exact H
 
 /-- RFC 1035 3.3 and RFC 3596 3 for every complete answer of the zone lookup

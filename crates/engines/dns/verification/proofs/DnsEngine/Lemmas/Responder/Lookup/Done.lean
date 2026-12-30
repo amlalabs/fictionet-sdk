@@ -227,6 +227,7 @@ structure ContentOk (p : Dns.Run.Responder) (m M : Dns.Message) (L : Secs) (mini
   auth : ∀ r ∈ L.ns, Dns.AuthorityRequired m M r
   glue : ∀ r ∈ L.gl, Dns.InDomainGlue m M r
   loop : Dns.CnameLoopSignalledRecommended m M
+  lastName : Dns.Run.RcodeOfLastName p.zones p.blocked m M
   tells : OnlyTells p m M
 
 /-- An address of a name server is there for its NS record. -/
@@ -256,7 +257,7 @@ theorem fullOk_of_content (p : Dns.Run.Responder) (hra : p.recursionAvailable = 
   have ecd := _hhf.cd_eq; have era := _hhf.ra
   refine DnsResponderSpec.responderFullOk_iff.mpr
     { cd := ?_, recursion := ⟨false, ?_, ?_⟩, aa := hc.aa, answers := ⟨hc.rrsets, ?_⟩,
-      addresses := hc.addrs, notimp := ?_, zones := fun _ _ _ _ _ => hc.zones, cname_loop := hc.loop }
+      addresses := hc.addrs, notimp := ?_, zones := fun _ _ _ _ _ => hc.zones, cname_loop := hc.loop, last_name := hc.lastName }
   · show (hdrOf Q rp).cd = m.header.cd
     rw [hhdr]; exact ecd
   · show (hdrOf Q rp).ra = p.recursionAvailable

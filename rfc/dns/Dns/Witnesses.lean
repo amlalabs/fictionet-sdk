@@ -1,9 +1,11 @@
 import Dns.Witnesses.AuditWitnesses
 import Dns.Witnesses.Backoff
+import Dns.Witnesses.Blocked
 import Dns.Witnesses.Core
 import Dns.Witnesses.Denied
 import Dns.Witnesses.DoNothing
 import Dns.Witnesses.Encode
+import Dns.Witnesses.LastName
 import Dns.Witnesses.Liveness
 import Dns.Witnesses.Port
 import Dns.Witnesses.ProtoSpec

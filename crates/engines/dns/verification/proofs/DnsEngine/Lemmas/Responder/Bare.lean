@@ -153,7 +153,9 @@ theorem served_header_only (p : Dns.Run.Responder) (hopq : p.opq = true)
     (hlen : len.val = (Dns.Encode.message (headerOnly Q.id.val (flagWord Q.flags.val rcode) (addsOf oo))).length)
     (htake : (wireOf out'.val).take len.val =
       Dns.Encode.message (headerOnly Q.id.val (flagWord Q.flags.val rcode) (addsOf oo)))
-    (hrc : (headerOnly Q.id.val (flagWord Q.flags.val rcode) (addsOf oo)).rcode ≠ Dns.Rcode.noError)
+    (hrc : (headerOnly Q.id.val (flagWord Q.flags.val rcode) (addsOf oo)).rcode ≠ Dns.Rcode.noError ∧
+      (headerOnly Q.id.val (flagWord Q.flags.val rcode) (addsOf oo)).rcode ≠ Dns.Rcode.nxDomain ∧
+      (headerOnly Q.id.val (flagWord Q.flags.val rcode) (addsOf oo)).rcode ≠ Dns.Rcode.yxDomain)
     (hques : Dns.ResponseQuestions m.header.opcode
       (headerOnly Q.id.val (flagWord Q.flags.val rcode) (addsOf oo)).rcode m.question [])
     (hover : Dns.StandardQuestionOverflow m →
@@ -590,7 +592,7 @@ theorem answer_count_whole (MI : responder.Memory M Z R B O S X)
     · rw [formErrVal]; decide
     · rw [badVersVal]; decide
   refine served_header_only p hopq hra t query m hd hqr Q hid hfl rcode.val oo hfits sender
-    (fun o h => (hoo o h).options) length out' hlen htake (by rw [value]; exact hrc0.1) ?_ ?_ ?_ ?_ ?_ ?_
+    (fun o h => (hoo o h).options) length out' hlen htake (by rw [value]; exact hrc0) ?_ ?_ ?_ ?_ ?_ ?_
   · rw [value]
     by_cases h2 : 1 < m.question.length
     · exact DnsResponderSpec.responseQuestions_iff.mpr (.sublist hop h2 (List.nil_sublist _))

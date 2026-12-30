@@ -1,6 +1,6 @@
 import DnsEngine.Lemmas.Responder.Store.AddRecord1
 import DnsEngine.Lemmas.Responder.Store.CoveredType
-import DnsEngine.Lemmas.Responder.Store.SameRoom
+import DnsEngine.Lemmas.Responder.Store.IsBlocked
 import DnsEngine.Top.Loaded.Clashes
 import DnsEngine.Top.Loaded.Outside
 
@@ -150,12 +150,8 @@ theorem record_ok_refused (hlaw : DnsResponderArena.MemoryLawful MI) (good : Sto
     have below := there.elim (·.2.1) (·.2.1.1)
     exact absurd ((placed place).2.mpr (stands.owner ▸ below)) (by simp)
   | blocked _ _ isBlocked =>
-    obtain ⟨_, run, clear⟩ := is_blocked_spec MI hlaw good x 0#usize n [] valid here
-    obtain rfl := DnsEffect.Lib.ok_inj (run.symm.trans isBlocked)
-    have found := mt clear.mpr (by simp)
-    simp only [not_forall, not_not] at found
-    obtain ⟨row, mem, m, named, below⟩ := found
-    exact .inr ⟨r, stands, .blocked ((mem_blockedNames MI good).mpr ⟨row, mem, named⟩) (stands.owner ▸ below)⟩
+    obtain ⟨_, mem, below⟩ := blocked_below MI hlaw good (rest := []) valid here isBlocked
+    exact .inr ⟨r, stands, .blocked mem (stands.owner ▸ below)⟩
   | rules _ _ _ rules =>
     cases rules with
     | new new rules =>

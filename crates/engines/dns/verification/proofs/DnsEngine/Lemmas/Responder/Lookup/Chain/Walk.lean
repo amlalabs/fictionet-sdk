@@ -1,7 +1,7 @@
 import DnsEngine.Lemmas.Responder.Lookup.Chain.Told
 import DnsEngine.Lemmas.Responder.Lookup.Chain.Cuts
+import DnsEngine.Lemmas.Responder.Lookup.Chain.LastName
 import DnsEngine.Lemmas.Responder.MessageFields
-import DnsEngine.Effect.Responder.Write.Rcodes
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun DnsResponderStore DnsResponderLookupFrame DnsResponderLookupBuilt DnsResponderFinish
@@ -15,10 +15,6 @@ variable {M Z R B O S X : Type}
 section Walk
 
 variable (MI : responder.Memory M Z R B O S X)
-
-theorem noerror_val : responder.write.NOERROR.val = 0 := DnsEffect.Responder.Write.NOERROR_val
-theorem nxdomain_val : responder.write.NXDOMAIN.val = 3 := DnsEffect.Responder.Write.NXDOMAIN_val
-theorem yxdomain_val : responder.write.YXDOMAIN.val = 6 := DnsEffect.Responder.Write.YXDOMAIN_val
 
 theorem inz_congr {Zs : List (Dns.Zone × Fin (2 ^ 16) × List Dns.RR)} {q : Dns.Message} {qn : Dns.Question}
     {zd : Dns.Zone × Fin (2 ^ 16) × List Dns.RR} {v w : Dns.Name} (h : InZ Zs q qn zd v)
@@ -377,6 +373,15 @@ theorem WalkInv.start {config : responder.Config} {held : List Dns.RR} {q : Dns.
   later_qtype := nofun
   chain := followedChain_nil qn }
 
+/-- The answer so far leads to the name of the walk. -/
+theorem WalkInv.here {config : responder.Config} {held : List Dns.RR} {Zs : List (Dns.Zone × Fin (2 ^ 16) × List Dns.RR)} {q : Dns.Message}
+    {qn : Dns.Question} {V : List Dns.Name} {A : List Dns.RR} {m : Dns.Name} {first : Bool} {s : responder.Server M Z R B O S X}
+    {rp : responder.write.Reply} {at_ len : Usize} (hW : WalkInv MI config held Zs q qn V A m first s rp at_ len) :
+    Dns.AnswerName qn A qn.qclass m := by
+  cases hf : first
+  · exact hW.reach (hW.later_qtype hf).1 (hW.later_qtype hf).2
+  · exact .question m (hW.fst hf).2
+
 /-- What the walk from the names `V` gives once the answer completes, the
 names `W` visited from there on. -/
 def WalkOut (Zs : List (Dns.Zone × Fin (2 ^ 16) × List Dns.RR)) (q : Dns.Message) (qn : Dns.Question)
@@ -395,8 +400,7 @@ def WalkOut (Zs : List (Dns.Zone × Fin (2 ^ 16) × List Dns.RR)) (q : Dns.Messa
     (first = true → (∃ zd ∈ Zs, zd.2.1 = qn.qclass ∧ zd.1.Contains qn.qname) → rp'.aa = true)) ∧
   (∀ full : Dns.Message, full.answer = L.an → full.authority = L.ns → full.rcode = rp'.rcode.val →
     full.header.aa = rp'.aa → ∀ v ∈ V ++ W, CutRules Zs qn full v) ∧
-  (qn.qtype.val ≠ Dns.RRType.cname → qn.qtype.val ≠ Dns.RRType.any → Dns.CnameLoopIn qn L.an →
-    rp'.rcode ≠ responder.write.NOERROR)
+  ∀ full : Dns.Message, full.answer = L.an → full.rcode = rp'.rcode.val → RcodeFits Zs (blockedNames MI s') qn full
 
 theorem walkOut_minimalAny {Zs : List (Dns.Zone × Fin (2 ^ 16) × List Dns.RR)} {q : Dns.Message}
     {qn : Dns.Question} {V W : List Dns.Name} {first : Bool}
@@ -407,14 +411,6 @@ theorem walkOut_minimalAny {Zs : List (Dns.Zone × Fin (2 ^ 16) × List Dns.RR)}
   refine ⟨L, hB, fun full hfa hfr hfaa => ?_, hds, hlp⟩
   obtain ⟨hr, hrest⟩ := hout full hfa hfr hfaa
   exact ⟨fun v hv zd hin => (hr v hv zd hin).of_full minimalAny, hrest⟩
-
-/-- The RCODE the last name leaves, for the names redirected before it. -/
-def LastRc (qn : Dns.Question) (m : Dns.Name) (L : Secs) (first : Bool) (rp' : responder.write.Reply) : Prop :=
-  first = true ∨ rp'.rcode = responder.write.NOERROR ∨ rp'.rcode = responder.write.NXDOMAIN ∨
-    (rp'.rcode = responder.write.YXDOMAIN ∧ ∃ d2 ∈ L.an, d2.type.val = 39 ∧ d2.rclass = qn.qclass ∧
-      Dns.Name.AtOrBelow m d2.name ∧ ¬ Dns.Name.Equiv m d2.name ∧ ∃ t2, d2.rdata = .fields [] [t2] [] ∧
-        m.dnameSubstitute d2.name t2 = .yxdomain) ∨
-    (rp'.rcode = responder.write.SERVFAIL ∧ Dns.CnameLoopIn qn L.an)
 
 /-- Closing the walk at its last name `m`. -/
 theorem walk_close {config : responder.Config} {held : List Dns.RR} {Zs : List (Dns.Zone × Fin (2 ^ 16) × List Dns.RR)}
@@ -430,36 +426,30 @@ theorem walk_close {config : responder.Config} {held : List Dns.RR} {Zs : List (
     (htar : qn.qtype.val ≠ Dns.RRType.cname → qn.qtype.val ≠ Dns.RRType.any → ∀ x ∈ L.an,
       x.rclass = qn.qclass → x.type.val = Dns.RRType.cname → ∀ t, x.rdata = .cname t →
         ∃ v ∈ V ++ [m], Dns.Name.Equiv v t)
-    (hrc : LastRc qn m L first rp')
+    (hrc : LastRc Zs (blockedNames MI s') qn m L.an first rp'.rcode)
     (haa : first = false → rp'.aa = true)
     (haa1 : first = true → (∃ zd ∈ Zs, zd.2.1 = qn.qclass ∧ zd.1.Contains m) → rp'.aa = true)
     (hds : ∀ full : Dns.Message, full.answer = L.an → full.authority = L.ns → full.rcode = rp'.rcode.val →
-      full.header.aa = rp'.aa → CutRules Zs qn full m)
-    (hloop : qn.qtype.val ≠ Dns.RRType.cname → qn.qtype.val ≠ Dns.RRType.any → Dns.CnameLoopIn qn L.an →
-      rp'.rcode ≠ responder.write.NOERROR) :
+      full.header.aa = rp'.aa → CutRules Zs qn full m) :
     WalkOut MI Zs q qn V [m] first s' rp' minimalAny := by
   have hg := hW.ainv.good
   have hZ : ∀ zd ∈ Zs, ∀ r ∈ zd.2.2, r.rclass = zd.2.1 ∧ Dns.Name.AtOrBelow r.name zd.1.origin := by
     intro zd hzd
     rw [← hW.zones] at hzd
     exact (hg.zones zd hzd).in_zone
+  have led {full : Dns.Message} (hfa : full.answer = L.an) : Dns.AnswerName qn full.answer qn.qclass m :=
+    answerName_mono (hW.here MI) fun x hx => hfa ▸ hA x hx
   refine ⟨L, hB, fun full hfa hfr hfaa => ⟨?_, by rw [hfa]; exact htold, by rw [hfa]; exact htar,
-    ⟨?_, haa, fun hf ⟨zd, hzd, hzc, hc⟩ => haa1 hf ⟨zd, hzd, hzc, DnsResponderLookupNegative.contains_congr (eqv_symm (hW.fst hf).2) hc⟩⟩⟩, ⟨fun full hfa hfn hfr hfaa v hv => ?_, hloop⟩⟩
+    ⟨?_, haa,
+      fun hf ⟨zd, hzd, hzc, hc⟩ =>
+        haa1 hf ⟨zd, hzd, hzc, DnsResponderLookupNegative.contains_congr (eqv_symm (hW.fst hf).2) hc⟩⟩⟩, ⟨fun full hfa hfn hfr hfaa v hv => ?_,
+      fun full hfa hfr => LastRc.fits (hfa ▸ hrc) (led hfa) hfr⟩⟩
   · intro v hv zd hin
     rcases List.mem_append.mp hv with hv | hv
     · cases hf : first with
       | true => rw [(hW.fst hf).1] at hv; cases hv
       | false =>
-        have hrc' : RCok qn full := by
-          rcases hrc with h | h | h | ⟨h, d2, hd2, ⟨h39, hcl, hb, ⟨hne, t2, ht2, hsub⟩⟩⟩ | ⟨h, cycle⟩
-          · rw [hf] at h; cases h
-          · left; rw [hfr, h, noerror_val]; rfl
-          · right; left; rw [hfr, h, nxdomain_val]; rfl
-          · obtain ⟨notCname, notAny⟩ := hW.later_qtype hf
-            exact Or.inr (Or.inr (Or.inl ⟨by rw [hfr, h, yxdomain_val]; rfl, d2, by rw [hfa]; exact hd2, ⟨h39, hcl, m, ⟨answerName_mono (hW.reach notCname notAny) (fun x hx => by rw [hfa]; exact hA x hx), hb, hne, ⟨t2, ht2, hsub⟩⟩⟩⟩))
-          · exact Or.inr (Or.inr (Or.inr ⟨by rw [hfr, h, DnsEffect.Responder.Write.SERVFAIL_val]; rfl,
-              by rw [hfa]; exact cycle⟩))
-        exact (settled_rules hZ (hW.settled v hv) zd hin (fun x hx => by rw [hfa]; exact hA x hx) hrc'
+        exact (settled_rules hZ (hW.settled v hv) zd hin (fun x hx => by rw [hfa]; exact hA x hx) (LastRc.ok (hfa ▸ hrc) (led hfa) hfr hf)
           (by rw [hfaa]; exact haa hf)).of_full minimalAny
     · rw [List.mem_singleton] at hv; subst hv
       exact hm full hfa hfr hfaa zd hin
@@ -472,19 +462,19 @@ theorem walk_close {config : responder.Config} {held : List Dns.RR} {Zs : List (
     · exact (hW.uncut v hv).rules
     · rw [List.mem_singleton] at hv; subst hv; exact hds full hfa hfn hfr hfaa
 
-/-- A name no zone of the class is at or above is in no zone of the class. -/
-theorem not_contained_none (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
+/-- A name no zone of the class is at or above is outside every zone of the class. -/
+theorem outside_none (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
     {s : responder.Server M Z R B O S X} (hg : DnsResponderStore.StoreGood MI config s) (x : Slice U8) (a : Usize)
     (cls : U16) (n : Dns.Name) (rest : Dns.Bytes) (hv : Dns.Name.Valid n)
     (hx : (x.val.drop a.val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) = n.flat ++ rest)
     (h : responder.store.Server.best_zone MI s x a cls = ok none) :
-    ∀ zd ∈ (dataOf MI s).zones, zd.2.1.val = cls.val → ¬ zd.1.Contains n := by
+    ∀ zd ∈ (dataOf MI s).zones, zd.2.1.val = cls.val → ¬ Dns.Name.AtOrBelow n zd.1.origin := by
   intro zd hzd hcl hc
   obtain ⟨p, hp, rfl⟩ := mem_zones MI s hzd
   have hclp : ((zoneRows MI s)[p]'hp).class = cls := by
     apply UScalar.eq_of_val_eq
     simp only [zoneOf, fin16_val] at hcl; exact hcl
-  exact DnsResponderLookupReferral.none_of_best_zone MI hlaw hg x a cls n rest hv hx h p hp hp hclp hc.1
+  exact DnsResponderLookupReferral.none_of_best_zone MI hlaw hg x a cls n rest hv hx h p hp hp hclp hc
 
 /-- A name below a cut of the closest zone is in no zone of the class. -/
 theorem not_contained_cut (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}

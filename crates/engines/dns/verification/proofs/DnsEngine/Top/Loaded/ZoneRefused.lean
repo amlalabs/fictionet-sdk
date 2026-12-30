@@ -1,4 +1,5 @@
 import DnsEngine.Lemmas.Responder.Store.AddZone3
+import DnsEngine.Lemmas.Responder.Store.IsBlocked
 import DnsEngine.Top.Loaded.PlaceRefused
 import DnsEngine.Top.Loaded.StagedRefused
 import DnsEngine.Top.Loaded.Tables
@@ -142,12 +143,8 @@ theorem add_zone_refused (hlaw : DnsResponderArena.MemoryLawful MI) (good : Stor
   cases (DnsEffect.Responder.Store.add_zone_effect MI s zone _ s').mp run with
   | data bad => exact .noZone fun is => bad ⟨is.rclass, is.soaTtl⟩
   | blocked _ isBlocked =>
-    obtain ⟨_, run, clear⟩ := is_blocked_spec MI hlaw goodW (nameBytes zone.origin) 0#usize on [] named.1 (by simpa [wireOf] using named.2)
-    obtain rfl := DnsEffect.Lib.ok_inj (run.symm.trans isBlocked)
-    have found := mt clear.mpr (by simp)
-    simp only [not_forall, not_not] at found
-    obtain ⟨row, mem, m, isName, below⟩ := found
-    exact .blocked ((mem_blockedNames MI goodW).mpr ⟨row, mem, isName⟩) below
+    obtain ⟨_, mem, below⟩ := blocked_below MI hlaw goodW (rest := []) named.1 (by simpa [wireOf] using named.2) isBlocked
+    exact .blocked mem below
   | misplaced _ _ place => exact .place (zone_place_refused hlaw goodW named.1 named.2 place)
   | noRoom placed room =>
     obtain ⟨_, cut, fits⟩ := zone_room MI room

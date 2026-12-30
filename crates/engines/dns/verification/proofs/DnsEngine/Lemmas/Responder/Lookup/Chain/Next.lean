@@ -510,8 +510,8 @@ theorem walk_done (hlaw : DnsResponderArena.MemoryLawful MI) (hq : q.question = 
   | node hnl hst hzone hz ho hb2 hn => exact done_node MI hlaw hq hW hst hzone hz ho hb2 hn hnl
   | ent hnl hst hzone hz ho hb2 hb3 hneg =>
     exact walkOut_minimalAny MI _ (done_ent MI hlaw hW hst hzone hz ho hb2 hb3 hneg hnl)
-  | dname _ hst hzone hz ho _ hb3 hda hn =>
-    exact walkOut_minimalAny MI _ (done_dname MI hlaw hq hW hst hzone hz ho hb3 hda hn)
+  | dname hnl hst hzone hz ho _ hb3 hda hn =>
+    exact walkOut_minimalAny MI _ (done_dname MI hlaw hq hW hst hzone hz ho hb3 hda hn hnl)
   | absent hnl hst hzone hz ho _ hb3 hda hn =>
     exact walkOut_minimalAny MI _ (done_absent MI hlaw hq hW hst hzone hz ho hb3 hda ask hn hnl)
 
@@ -650,17 +650,10 @@ theorem cut_group (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
   · exact rule.ds h43 zd hzd hcl.symm c hc (eqv_trans' hvn hnc)
   · exact rule.referral zd c (LeftAt.congr ⟨hzd, hcl.symm, hc, below, notDs, noZone⟩ hvn) r mem rclass type owner
 
-/-! ## A CNAME loop is not answered NOERROR -/
+/-! ## The RCODE -/
 
-/-- RFC 1034 3.6.2 ("CNAME chains should be followed and CNAME loops
-signalled as an error", `Dns.CnameLoopSignalledRecommended`): for a
-completed walk from the question's name (`Follows` from `follow_follows`),
-when the QTYPE is neither CNAME nor ANY and the answer holds a CNAME loop
-from the question, the RCODE is not NOERROR. The walk answers SERVFAIL at
-a name a CNAME of the answer owns; every other completing branch adds no
-CNAME, and the followed CNAMEs then lead from the question's name through
-names DNS tells apart. -/
-theorem loop_group (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
+/-- The RCODE of a completed walk from the question's name (`Follows` from `follow_follows`) says what the rules let it say. -/
+theorem rcode_group (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
     {config : responder.Config} {held : List Dns.RR} (q : Dns.Message) (qn : Dns.Question) (hq : q.question = [qn])
     (ask : responder.Ask) {s : responder.Server M Z R B O S X} {rp : responder.write.Reply}
     {s' : responder.Server M Z R B O S X} {rp' : responder.write.Reply} {L : Secs}
@@ -669,15 +662,16 @@ theorem loop_group (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
     (hrc : rp.rcode = responder.write.NOERROR)
     (hm : DnsResponderLookupNegative.NameIs MI s rp 0#usize rp.qname_len qn.qname)
     (hqt : rp.qtype.val = qn.qtype.val) (hqc : rp.qclass.val = qn.qclass.val)
-    (hB : Built MI s' rp' L) :
-    qn.qtype.val ≠ Dns.RRType.cname → qn.qtype.val ≠ Dns.RRType.any → Dns.CnameLoopIn qn L.an →
-      rp'.rcode ≠ responder.write.NOERROR := by
+    (hB : Built MI s' rp' L) (full : Dns.Message) (hfa : full.answer = L.an) (hfr : full.rcode = rp'.rcode.val) :
+    Dns.CnameLoopSignalledRecommended q full ∧ Dns.Run.RcodeOfLastName (dataOf MI s).zones (blockedNames MI s') q full := by
   have hW : WalkInv MI config held (dataOf MI s).zones q qn [] [] qn.qname true s rp 0#usize rp.qname_len :=
     .start hI hrc hm hqt hqc
-  obtain ⟨W, L', hB', -, -, hlp⟩ := walk MI hlaw hq ask hf [] [] qn.qname hW
-  have e := DnsResponderLookupNegative.built_unique hB hB'
-  subst e
-  exact hlp
+  obtain ⟨W, L', hB', -, -, fits⟩ := walk MI hlaw hq ask hf [] [] qn.qname hW
+  obtain rfl := DnsResponderLookupNegative.built_unique hB hB'
+  have fits := fits full hfa hfr
+  have isQuestion : qn ∈ q.question := by rw [hq]; exact List.mem_singleton_self _
+  refine ⟨fun qn' mem => ?_, fun nx => ⟨qn, isQuestion, fits.missing nx⟩, fun yx => ⟨qn, isQuestion, fits.tooLong yx⟩⟩
+  rw [hq, List.mem_singleton] at mem
+  exact mem ▸ fits.loop
 
 end DnsResponderLookupChain
-

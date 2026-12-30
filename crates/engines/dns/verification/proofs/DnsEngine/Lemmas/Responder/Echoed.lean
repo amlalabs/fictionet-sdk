@@ -306,7 +306,8 @@ theorem echo_served (p : Dns.Run.Responder) (hopq : p.opq = true)
     (hsend : Dns.SenderRules (echoMsg payload Q rcode q))
     (len : Std.Usize) (out' : Slice U8) (hw : Wrote len out' (echoMsg payload Q rcode q))
     (hle : (Dns.Encode.message (echoMsg payload Q rcode q)).length ≤ 512)
-    (hrc : (echoMsg payload Q rcode q).rcode ≠ Dns.Rcode.noError)
+    (hrc : (echoMsg payload Q rcode q).rcode ≠ Dns.Rcode.noError ∧ (echoMsg payload Q rcode q).rcode ≠ Dns.Rcode.nxDomain ∧
+      (echoMsg payload Q rcode q).rcode ≠ Dns.Rcode.yxDomain)
     (hnone : m.opt? = none → Q.opt.isSome = false)
     (hsome : ∀ o, m.opt? = some o → Q.opt.isSome = true ∧ doOf Q = o.dnssecOk ∧
       (o.version.val ≠ 0 ↔ (echoMsg payload Q rcode q).rcode = Dns.Rcode.badVers))

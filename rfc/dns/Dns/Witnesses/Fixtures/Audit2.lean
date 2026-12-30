@@ -368,7 +368,7 @@ theorem n6_pos_nonEdns_overflow : NonEdnsServedOk Roles.plainResponder sMultiNon
     ⟨by unfold AnswerRRSetsComplete; decide, axfrAnswerOk_of_not (by decide)⟩,
     Satisfiable.additional_none (by decide) rfl,
     (fun h => by simp [Roles.plainResponder] at h),
-    (fun _ hov => absurd (by decide) hov), cnameLoopSignalled_of_no_cname (by decide)⟩
+    (fun _ hov => absurd (by decide) hov), cnameLoopSignalled_of_no_cname (by decide), rcodeOfLastName_of_not (by decide) (by decide)⟩
 
 /-- Negative: staying silent on `QDCOUNT = 2` fails
 `NonEdnsServedOk`. -/

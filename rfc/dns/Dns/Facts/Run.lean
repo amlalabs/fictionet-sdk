@@ -27,6 +27,11 @@ theorem axfrAnswerOk_of_not {q full : Message}
     (h : ∀ qn ∈ q.question, qn.qtype.val ≠ RRType.axfr) : AxfrAnswerOk q full :=
   fun ⟨qn, hm, hq⟩ => absurd hq (h qn hm)
 
+/-- `RcodeOfLastName` binds only NXDOMAIN and YXDOMAIN. -/
+theorem rcodeOfLastName_of_not {zones : List (Zone × Fin (2 ^ 16) × List RR)} {blocked : List Name} {q full : Message}
+    (nx : full.rcode ≠ Rcode.nxDomain) (yx : full.rcode ≠ Rcode.yxDomain) : RcodeOfLastName zones blocked q full :=
+  ⟨(absurd · nx), (absurd · yx)⟩
+
 /-- `DsAtCutRules` binds only a DS query in the zone's class. -/
 theorem dsAtCutRules_of_class {z : Zone} {cls : Fin (2 ^ 16)} {configured : List RR} {q full : Message}
     (h : ∀ qn ∈ q.question, qn.qtype.val = 43 → qn.qclass ≠ cls) :

@@ -188,9 +188,11 @@ theorem two_appends (hlaw : DnsResponderArena.MemoryLawful MI) {config : respond
   have hn1v : s1.octets_len.val = s.octets_len.val + x.length := hn1
   have hg2 := good_of_octets MI hg1 t2 n2 hf2 (by omega) hl2 (by rw [hl1]; omega)
   have hf12 := frame_trans hf1 hf2 (by omega)
-  obtain ⟨-, hzr1, hzo1, hd1⟩ := dataOf_frame MI (s := s) (s' := s1) hg rfl rfl hf1
-  obtain ⟨-, hzr2, hzo2, hd2⟩ := dataOf_frame MI (s := s1)
-    (s' := { s1 with octets_len := n2, arenas := { s1.arenas with octets := t2 } }) hg1 rfl rfl hf2
+  have view1 : SameView MI s s1 := .of_frame MI hg rfl rfl hf1
+  have view2 : SameView MI s1 { s1 with octets_len := n2, arenas := { s1.arenas with octets := t2 } } := .of_frame MI hg1 rfl rfl hf2
+  have names1 : blockedNames MI s1 = blockedNames MI s := blockedNames_frame MI hg rfl hf1
+  have names2 : blockedNames MI { s1 with octets_len := n2, arenas := { s1.arenas with octets := t2 } } = blockedNames MI s1 :=
+    blockedNames_frame MI hg1 rfl hf2
   have hat2v : at2.val = s.octets_len.val + x.length := by rw [hat2]; exact hn1v
   refine {
     good := hg2, at1_eq := rfl, at2_val := hat2v, octets_len_val := by rw [hn2, hn1v],
@@ -198,7 +200,8 @@ theorem two_appends (hlaw : DnsResponderArena.MemoryLawful MI) {config : respond
     zones_len := rfl, records_len := rfl, config_eq := rfl,
     arena_zones := rfl, arena_records := rfl, arena_blocked := rfl, blocked_len := rfl,
     arena_stage := rfl, arena_sections := rfl,
-    zone_rrs := fun z => (hzr2 z).trans (hzr1 z), data_eq := hd2.trans hd1,
+    zone_rrs := fun z => (view2.rrs z).trans (view1.rrs z),
+    data_eq := (view2.same MI names2).trans (view1.same MI names1),
     zone_rows := rfl, record_rows := rfl, blocked_rows := rfl,
     zone_of := fun z zr => ?_, server_eq := rfl, octets_cap := by rw [hl2, hl1] }
   · rw [← slice_frame hf2 (by omega)]
@@ -208,7 +211,7 @@ theorem two_appends (hlaw : DnsResponderArena.MemoryLawful MI) {config : respond
     rw [hat2]
     exact hsl2
   · intro hm
-    rw [hzo2 z zr hm, hzo1 z zr hm]
+    rw [view2.zones z zr hm, view1.zones z zr hm]
 
 /-- The first append of `add_record` done and the second refused: the mark
 goes back, the invariant holds. -/
@@ -441,6 +444,11 @@ theorem SameView.of_kept {config : responder.Config} {s s' : responder.Server M 
     {w : Option Nat} (hg : StoreGoodW MI w config s) (hk : Kept MI s s') : SameView MI s s' :=
   .of_frame MI hg (by simp only [DnsResponderRun.zoneRows, hk.zones, hk.zones_len])
     (by simp only [recordRows, hk.records, hk.records_len]) hk.octets
+
+/-- A refused call leaves the same data. -/
+theorem Kept.data {config : responder.Config} {s s' : responder.Server M Z R B O S X} {w : Option Nat} (hg : StoreGoodW MI w config s)
+    (hk : Kept MI s s') : dataOf MI s' = dataOf MI s :=
+  (SameView.of_kept MI hg hk).same MI (hk.room.names MI hg hk.octets)
 
 /-- A refused call keeps the policy. -/
 theorem Cuts.of_kept {config : responder.Config} {s s' : responder.Server M Z R B O S X}

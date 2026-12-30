@@ -88,7 +88,7 @@ theorem replies_bare (p : Dns.Run.Responder) (on : Dns.Transport)
     (htc : r.header.tc = false) (hra : r.header.ra = false)
     (han : r.answer = []) (hns : r.authority = [])
     {oo : Option Dns.Opt} (hadds : r.additional = DnsResponderError.addsOf oo) (hopts : ∀ o, oo = some o → o.options = [])
-    (hrc : r.rcode ≠ Dns.Rcode.noError)
+    (hrc : r.rcode ≠ Dns.Rcode.noError ∧ r.rcode ≠ Dns.Rcode.nxDomain ∧ r.rcode ≠ Dns.Rcode.yxDomain)
     (hques : Dns.ResponseQuestions q.header.opcode r.rcode q.question r.question)
     (hover : Dns.StandardQuestionOverflow q → r.rcode = Dns.Rcode.formErr)
     (hnone : q.opt? = none → r.opt? = none)
@@ -120,14 +120,15 @@ theorem replies_bare (p : Dns.Run.Responder) (on : Dns.Transport)
         addresses := ?_, notimp := ?_,
         zones := fun h1 h2 h3 h4 h5 z hz =>
           Dns.Run.servedZoneRules_minimalAny _ (hzone h1 h2 h3 h4 h5 z hz),
-        cname_loop := Dns.Run.cnameLoopSignalled_of_no_cname fun x hx => by rw [han] at hx; cases hx }
+        cname_loop := Dns.Run.cnameLoopSignalled_of_no_cname (fun x hx => by rw [han] at hx; cases hx),
+        last_name := Dns.Run.rcodeOfLastName_of_not hrc.2.1 hrc.2.2 }
     · intro _ _ h; rw [hra_p] at h; cases h
     · intro h; rw [haa] at h; cases h
     · refine ⟨?_, ?_⟩
       · intro a ha; rw [han] at ha; cases ha
       · intro _ _ _ a ha; rw [han] at ha; cases ha
     · intro _
-      exact Or.inl hrc
+      exact Or.inl hrc.1
     · exact ⟨fun x hx => (by rw [han, hns] at hx; cases hx), fun x hx => by rw [har] at hx; cases hx⟩
     · intro hsup hov
       obtain ⟨h1, h2⟩ := hni hsup hov

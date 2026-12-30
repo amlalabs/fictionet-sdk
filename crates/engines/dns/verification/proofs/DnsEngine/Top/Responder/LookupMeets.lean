@@ -106,32 +106,21 @@ theorem done_glue_of_auth (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespo
           { mem := hrn.mem, required := hauth ns hrn.mem, ns_type := hrn.nsType, rclass := hrn.sameClass,
             target := ⟨t, hrn.target, hrn.owned, hrn.glue rfl⟩ }⟩ }
 
-/-- `DoneGroups.loop` (RFC 1034 3.6.2, `Dns.CnameLoopSignalledRecommended`):
-a complete answer whose answer section holds a CNAME loop from a question
-of QTYPE neither CNAME nor ANY is not NOERROR
-(`DnsResponderLookupChain.loop_group`). -/
-theorem done_loopSignalled (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI) :
+/-- `DoneGroups.rcodeFits`: a complete answer that shows a CNAME loop is not NOERROR (RFC 1034 3.6.2), and NXDOMAIN and YXDOMAIN speak of the last
+name (RFC 6604 3), by `DnsResponderLookupChain.rcode_group`. -/
+theorem done_rcodeFits (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI) :
     ∀ {config s any query ask m q Q asked t len1 s1 self1 rp1 L},
       DoneGiven MI config s any query ask m q Q asked t len1 s1 self1 rp1 L →
-        Dns.CnameLoopSignalledRecommended m (fullOf config.udp_payload Q rp1 q L) := by
+        Dns.CnameLoopSignalledRecommended m (fullOf config.udp_payload Q rp1 q L) ∧
+          Dns.Run.RcodeOfLastName (dataOf MI s).zones (dataOf MI s).blocked m (fullOf config.udp_payload Q rp1 q L) := by
   intro config s any query ask m q Q asked t len1 s1 self1 rp1 L hc
-  have hrc6 := DnsResponderLookupMisc.done_rcode MI hlaw hc
   obtain ⟨I0, hrc0, hn0, hF⟩ := DnsResponderLookupMisc.done_start MI hc
-  have hg := hc.good; have hd := hc.decode; have hq1 := hc.question_eq; have hcls := hc.class_ok
-  have hid := hc.id_eq; have hfl := hc.flags_eq; have hkind := hc.kind_eq; have hclass := hc.class_eq
-  have ht := hc.stage_ref; have hlen1 := hc.qname_len; have hl1 := hc.stage_len_eq; have hat1 := hc.qname_at
-  have hfol := hc.follow_ok; have hb := hc.built; have hf := hc.all_from
   have hid16 : Q.id.val < 2 ^ 16 := by scalar_tac
-  have hfr := full_rcode config.udp_payload Q rp1 q L hid16 hrc6
-  intro qn hqn h5 h255 hloop
-  rw [hq1, List.mem_singleton] at hqn
-  subst hqn
-  have hne := DnsResponderLookupChain.loop_group MI hlaw m qn hq1 ask hF I0 hrc0 hn0 hkind hclass hb h5 h255 hloop
-  intro he
-  apply hne
-  apply UScalar.eq_of_val_eq
-  rw [DnsResponderLookupChain.noerror_val, ← hfr, he]
-  rfl
+  have names : blockedNames MI self1 = (dataOf MI s).blocked :=
+    congrArg Dns.Run.ServedData.blocked (DnsResponderLookupBuilt.keeps_good MI (DnsResponderLookupSets.done_keeps MI hlaw hc) I0.good).2
+  rw [← names]
+  exact DnsResponderLookupChain.rcode_group MI hlaw m q hc.question_eq ask hF I0 hrc0 hn0 hc.kind_eq hc.class_eq hc.built _ rfl
+    (full_rcode config.udp_payload Q rp1 q L hid16 (DnsResponderLookupMisc.done_rcode MI hlaw hc))
 
 /-- `DoneGroups` from its proved fields. -/
 theorem doneGroups (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI) :
@@ -150,7 +139,7 @@ theorem doneGroups (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
   extraSep := DnsResponderLookupMisc.done_extraSep MI hlaw
   auth := DnsResponderLookupAuthWalk.done_auth MI hlaw
   glue := fun hc => done_glue_of_auth MI hlaw hc (DnsResponderLookupAuthWalk.done_auth MI hlaw hc)
-  loop := done_loopSignalled MI hlaw
+  rcodeFits := done_rcodeFits MI hlaw
   tells := DnsResponderLookupTells.done_tells MI hlaw
 
 /-- Every complete answer of the zone lookup says what it must. -/

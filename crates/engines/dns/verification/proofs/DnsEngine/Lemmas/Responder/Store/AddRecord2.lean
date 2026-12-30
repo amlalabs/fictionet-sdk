@@ -594,7 +594,7 @@ theorem add_record_goodW (hlaw : DnsResponderArena.MemoryLawful MI)
     have view := SameView.of_kept MI hg hk
     have ⟨_, cls, _, rrs⟩ := view.funs
     exact ⟨hg', { added := fun he => by rw [← cls, ← rrs]; exact out.added he,
-                  took := fun he => by rw [← cls, ← view.data]; exact out.took he, kept := fun e he => hk.trans MI (out.kept e he),
+                  took := fun he => by rw [← cls, ← hk.data MI hg]; exact out.took he, kept := fun e he => hk.trans MI (out.kept e he),
                   grows := hk.grows.trans MI out.grows, octets_len := hk.octets_len ▸ out.octets_len }, cuts ∘ Cuts.of_kept MI hg hk⟩
 
 /-- `add_record` keeps the invariant. -/

@@ -80,10 +80,11 @@ theorem full_of_bare {q r : Message} (hcd : CdCopied q r) (hra : r.header.ra = f
     (had : r.additional = []) (hrc : r.rcode ≠ Rcode.noError) (hop : q.header.opcode.val = 0)
     (hzone : q.header.opcode.val = Opcode.query → ¬ StandardQuestionOverflow q →
       (∀ o, q.opt? = some o → o.version.val = 0) → ¬ TransferRefusal q r → ¬ ServerFailure r →
-      ∀ z ∈ Satisfiable.responder.zones, ServedZoneRules Satisfiable.responder.zones q r z) :
+      ∀ z ∈ Satisfiable.responder.zones, ServedZoneRules Satisfiable.responder.zones q r z)
+    (hlast : RcodeOfLastName Satisfiable.responder.zones [] q r) :
     ResponderFullOk Satisfiable.responder q r := by
   refine ⟨hcd, ⟨false, hra, fun _ _ h => by simp [Satisfiable.responder] at h⟩, ?_, ⟨?_, ?_⟩, ?_, ?_, hzone,
-    cnameLoopSignalled_of_no_cname fun x hx => by rw [han] at hx; cases hx⟩
+    cnameLoopSignalled_of_no_cname (fun x hx => by rw [han] at hx; cases hx), hlast⟩
   · intro h; rw [haa] at h; cases h
   · refine ⟨(fun a ha => by rw [han] at ha; cases ha), (fun _ _ _ a ha => by rw [han] at ha; cases ha)⟩
   · exact fun _ => Or.inl hrc
@@ -250,10 +251,10 @@ theorem full_of (p : Responder) {q full : Message} (hra : p.recursionAvailable =
     (haa : AaOnlyForServedZones (p.zones.map fun z => (z.1, z.2.1)) full)
     (hcomp : AnswerRRSetsComplete p.held q full) (haxfr : AxfrAnswerOk q full)
     (hadd : AdditionalAddresses (UsableData p.zones p.held) full ∧ AdditionalLocal (UsableData p.zones p.held) full) (hz : ∀ z ∈ p.zones, ServedZoneRules p.zones q full z)
-    (hloop : CnameLoopSignalledRecommended q full) :
+    (hloop : CnameLoopSignalledRecommended q full) (hlast : RcodeOfLastName p.zones p.blocked q full) :
     ResponderFullOk p q full :=
   ⟨hcd, ⟨false, by rw [hra]; exact hrr⟩, haa, ⟨hcomp, haxfr⟩, hadd,
-    fun h => by rw [hsup] at h; simp [hop, Opcode.query] at h, fun _ _ _ _ _ => hz, hloop⟩
+    fun h => by rw [hsup] at h; simp [hop, Opcode.query] at h, fun _ _ _ _ _ => hz, hloop, hlast⟩
 
 theorem aa_of {served : List (Zone × Fin (2 ^ 16))} {r : Message}
     (hq : ∀ q ∈ r.question, ∃ z ∈ served,

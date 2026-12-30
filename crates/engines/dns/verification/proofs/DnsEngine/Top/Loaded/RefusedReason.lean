@@ -69,7 +69,7 @@ theorem record_reason (hlaw : DnsResponderArena.MemoryLawful MI) (given : Given 
       exact ⟨is.owner, is.type, is.rclass, is.ttlRaw, is.read⟩
     cases fault with
     | blocked mem below =>
-      rw [room.names] at mem
+      rw [tables.blocked] at mem
       obtain ⟨blocked, isBlocked, rfl⟩ := List.mem_map.mp mem
       exact .inr ⟨nofun, .blocked isBlocked (is.owner ▸ below)⟩
     | outside noPlace =>
@@ -96,7 +96,7 @@ theorem zone_reason (hlaw : DnsResponderArena.MemoryLawful MI) (given : Given (e
   cases refused with
   | noZone wrong => exact .inr ⟨nofun, .noZone wrong⟩
   | blocked mem below =>
-    rw [room.names] at mem
+    rw [tables.blocked] at mem
     obtain ⟨blocked, isBlocked, rfl⟩ := List.mem_map.mp mem
     exact .inr ⟨nofun, .blocked isBlocked (nameOf_eq named ▸ below)⟩
   | place fault =>
@@ -138,15 +138,16 @@ theorem block_reason (hlaw : DnsResponderArena.MemoryLawful MI) (given : Given (
     (isName : NameOk blocked) (call : responder.store.Server.block MI s blocked = ok (.Err why, s')) :
     why = .NoRoom ∧ ¬ Fits limits (loads.zones.map Prod.snd) (loads.records.map Prod.snd) (loads.blocked ++ [blocked]) ∨
       why ≠ .NoRoom ∧ BlockFault (dataOf MI s) blocked why := by
+  have tables := tables hlaw given
   have room := room_left hlaw given
-  obtain ⟨_, good, _⟩ := (tables hlaw given).good
+  obtain ⟨_, good, _⟩ := tables.good
   obtain ⟨n, named⟩ := isName
   cases (block_out MI hlaw (good.toW MI none) named call).answer with
   | hasData mem below => exact .inr ⟨nofun, .hasData mem (nameOf_eq named ▸ below)⟩
   | noRow full =>
     refine .inl ⟨rfl, fun fits => ?_⟩
     have := fits.forBlocked
-    rw [room.blocked, room.names] at full
+    rw [room.blocked, tables.blocked] at full
     simp at full this
     omega
   | noOctets full =>

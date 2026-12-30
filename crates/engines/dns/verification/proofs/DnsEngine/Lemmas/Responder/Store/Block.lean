@@ -128,7 +128,7 @@ theorem block_out (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder
         · refine ⟨nn, hrow, fun y hy hab => hno ⟨y, ?_, hab⟩⟩
           obtain ⟨-, -, -, hd⟩ := dataOf_frame MI (s := s)
             (s' := { s with octets_len := mk, arenas := { s.arenas with octets := t } }) hg rfl rfl hfr
-          rw [← hd]; exact hy
+          exact (congrArg (fun data => y ∈ data.held) hd).mp hy
     · show (listOf _ (back arena')).length = _
       rw [hlist, hlist0]; exact hl2
     · have old := blockedNames_frame MI (s' := { s with octets_len := mk, arenas := { s.arenas with octets := t } }) hg rfl hfr

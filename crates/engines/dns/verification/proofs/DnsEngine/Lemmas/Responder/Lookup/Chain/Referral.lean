@@ -120,11 +120,11 @@ theorem done_referral (hlaw : DnsResponderArena.MemoryLawful MI)
   obtain ⟨rest, hx⟩ := drop_of_at (hW.named.2.2 st hst)
   have hnc := not_contained_cut MI hlaw hW.ainv.good st at_ rp.qclass m rest hW.named.1 hx hzone ho
   refine walk_close MI hW L hB (fun x hx => by rw [hLA]; exact hx) ?_ (by rw [hLA]; exact hW.told)
-    (by rw [hLA]; exact hW.targets) (Or.inr (Or.inl hrc)) (fun hf => by rw [haa]; exact (hW.later hf).1) ?_
+    (by rw [hLA]; exact hW.targets)
+    (.noError hrc (hW.noLoop MI hlaw hnl fun _ _ x hx _ => by rw [hLA] at hx; exact hx)) (fun hf => by rw [haa]; exact (hW.later hf).1) ?_
     (fun full _ hfn _ _ => ⟨fun h43 zd hzd hzc c hc hmc =>
         absurd ⟨h43, zd, hzd, hzc, c, hc, hmc⟩ (nc_referral MI hlaw hW hst hzone hz ho hb hnds),
       fun zd' c' left r mem _ type owner => ⟨r, ?_, sameRR_refl r⟩⟩)
-    (hW.loopOut MI hlaw hnl fun _ _ x hx _ => by rw [hLA] at hx; exact hx)
   · intro full _ _ _ zd hin
     exact absurd hin.2.2.1 (hnc zd (by rw [hW.zones]; exact hin.1) (by rw [hin.2.1, hW.qclass]))
   · intro _ ⟨zd, hzd, hzc, hc⟩

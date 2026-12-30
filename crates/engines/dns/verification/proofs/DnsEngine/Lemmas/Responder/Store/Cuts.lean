@@ -598,8 +598,8 @@ theorem rrOf_frame {o o' : Dns.Bytes} {lim : Nat} {zs : List responder.ZoneRow}
     rrOf o' r = rrOf o r := by
   rw [(rowOk_frame h hf (le_refl _)).rr, h.rr]
 
-/-- The data read from `s'` is the data read from `s` when `s'` has the rows
-of `s` and keeps the octets below the mark of `s`. -/
+/-- The zones and RRs read from `s'` are those read from `s` when `s'` has the
+rows of `s` and keeps the octets below the mark of `s`. -/
 theorem dataOf_frame {config : responder.Config} {s s' : responder.Server M Z R B O S X}
     {w : Option Nat} (hg : StoreGoodW MI w config s) (hz : DnsResponderRun.zoneRows MI s' = DnsResponderRun.zoneRows MI s)
     (hr : recordRows MI s' = recordRows MI s)
@@ -607,7 +607,7 @@ theorem dataOf_frame {config : responder.Config} {s s' : responder.Server M Z R 
     (∀ r ∈ recordRows MI s, rrOf (octetsOf MI s') r = rrOf (octetsOf MI s) r) ∧
     (∀ z, zoneRRs MI s' z = zoneRRs MI s z) ∧
     (∀ z row, row ∈ DnsResponderRun.zoneRows MI s → zoneOf MI s' z row = zoneOf MI s z row) ∧
-    dataOf MI s' = dataOf MI s := by
+    dataOf MI s' = { dataOf MI s with blocked := blockedNames MI s' } := by
   have hrr : ∀ r ∈ recordRows MI s, rrOf (octetsOf MI s') r = rrOf (octetsOf MI s) r := by
     intro r hm
     obtain ⟨x, hx⟩ := hg.rows r hm

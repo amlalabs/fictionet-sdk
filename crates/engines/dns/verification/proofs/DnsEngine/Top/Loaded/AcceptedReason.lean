@@ -83,7 +83,7 @@ theorem record_accepted (hlaw : DnsResponderArena.MemoryLawful MI) (given : Give
   have org := org'.symm.trans org
   have cls := cls'.symm.trans cls
   have apexes := after.zones.trans before.zones.symm
-  have names : blockedNames MI s' = loads.blocked.map nameOf := (room_left hlaw (.record given isZone owner call)).names
+  have names := after.blocked
   rw [← nameOf_eq named] at is passed
   have stands {z : Dns.Zone × Fin (2 ^ 16) × List Dns.RR} {r : Dns.RR} (at_ : Named loads (dataOf MI s) handle z)
       (is' : StandsFor z.2.1 record r) : ZoneAt MI s handle.val z ∧ r = x := by
@@ -172,7 +172,7 @@ theorem zone_accepted (hlaw : DnsResponderArena.MemoryLawful MI) (given : Given 
   obtain ⟨x, y, _, isSoa, tookSoa, isNs, tookNs⟩ := (out.added _ rfl).2.held
   obtain ⟨y', mem', copy, ttl⟩ := tookNs.copy
   have set_ := sameRRSet_iff.mp copy.1
-  have names : blockedNames MI s' = loads.blocked.map nameOf := (room_left hlaw (.zone given origin call)).names
+  have names : blockedNames MI s' = loads.blocked.map nameOf := (tables hlaw (.zone given origin call)).blocked
   rw [← nameOf_eq named] at isSoa isNs placed
   have type : y.type.val = Dns.RRType.ns := by rw [isNs.type, fin16_val, NS_val]; rfl
   intro fault
