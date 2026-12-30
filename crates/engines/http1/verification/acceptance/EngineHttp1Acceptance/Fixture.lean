@@ -94,6 +94,19 @@ def sliceClone : core.clone.Clone (Slice U8) := { clone := ok }
 
 abbrev fixtureClock := NoClock.Insts.Fictionet_engine_http1Clock
 
+theorem server_ok :
+    ∃ d, fictionet_proto_http1.http1.decoder.Decoder.impl.server 1024#usize 270#usize cfg.decoder
+      = ok (some d) := by
+  unfold fictionet_proto_http1.http1.decoder.Decoder.impl.server
+    fictionet_proto_http1.http1.decoder.Decoder.new
+  rw [Http1BridgeDecoder.fits_spec]
+  have : Http1BridgeDecoder.Fits cfg.decoder.limits true 1024 270 := by
+    simp [Http1BridgeDecoder.Fits, Http1BridgeDecoder.headLimit, Http1BridgeDecoder.respNeed, cfg]
+    scalar_tac
+  simp [this, fictionet_proto_http1.http1.lines.Scanner.new,
+    fictionet_proto_http1.http1.chunk_line.ChunkLine.new,
+    fictionet_proto_http1.http1.numeral.Numeral.new, fictionet_proto_http1.http1.decoder.bounds]
+
 end Http1EngineAcceptance
 
 namespace Http1OverPipeAcceptance

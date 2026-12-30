@@ -2,6 +2,7 @@ import EngineHttp1Acceptance.RequestValidation
 import Http1Engine.Effect.Http1.ClientRequest
 import Http1Engine.Effect.Http1.Insert
 import Http1Engine.Effect.Http1.New
+import Http1Engine.Effect.Http1.PortWrite
 import Http1Engine.Effect.Http1.Send
 import Http1Engine.Effect.Rules.New
 import Table
@@ -291,13 +292,13 @@ private theorem read_wire :
   · decide +kernel
 
 theorem fixture_encoded {client : E} {encoded started fieldsWritten : http1.encoder.Encoder Unit 270#usize}
-    (clientConfig : client.config = cfg)
+    {length : Usize} (clientConfig : client.config = cfg)
     (line : http1.encoder.Encoder.request_line kKU client.encoder room methodView targetView
       http1.start.Version.HTTP_11 = ok (.Ok (), started, padded (firstLine ++ crlf.val)))
     (field : http1.encoder.Encoder.field kKU started (padded (firstLine ++ crlf.val)) nameView valueView =
       ok (.Ok (), fieldsWritten, padded headWithoutEmptyLine))
     (head : http1.encoder.Encoder.head kKU fieldsWritten (padded headWithoutEmptyLine)
-      (.Request clientSendContext) .None = ok (.Ok 26#usize, encoded, wireBuffer)) :
+      (.Request clientSendContext) .None = ok (.Ok length, encoded, wireBuffer)) :
     ∃ piece view,
       rules.Http1.encode_request sliceRef sliceMut sliceClone headApi kKU fixtureClock
         client () requestLine room .None false requestContext =
@@ -308,6 +309,9 @@ theorem fixture_encoded {client : E} {encoded started fieldsWritten : http1.enco
   obtain ⟨view, read, count, long, starts⟩ := read_wire
   refine ⟨writtenPiece, view, ?_, read, count, long, starts⟩
   have fields := fixture_write_fields field
+  have width : length = 26#usize := UScalar.eq_of_val_eq
+    (Http1EnginePortWrite.request_length headApi kKU () count_head_fields line fields head)
+  subst length
   have headCall : http1.encoder.Encoder.head kKU fieldsWritten (padded headWithoutEmptyLine)
       (.Request {
         target_uri := uriView
