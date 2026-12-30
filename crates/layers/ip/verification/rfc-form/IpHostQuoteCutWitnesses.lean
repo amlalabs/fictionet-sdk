@@ -237,8 +237,8 @@ theorem error_response (mtu : Nat) (first : Bool) (supports : Nat → Bool) (udp
   refine ⟨.inl ?_, fun h => (by cases h), ?_, ?_, ?_, ?_, ?_,
     ⟨_, error_encodes first 68 (.inl rfl)⟩, ?_, ?_, ?_, ?_, ?_⟩
   · unfold V4HeaderTrusted ChecksumVerifies; cases first <;> decide +kernel
-  · show ¬ Icmp4ErrorSuppressed false (fun a => testCfg.broadcast4 (natBytes 4 a.toNat) = true) _
-    unfold Icmp4ErrorSuppressed Icmp4ErrorForbidden
+  · show ¬ Icmp4ErrorSuppressed false (errorContext4 testCfg supports).srcIsBroadcast _
+    unfold errorContext4 Icmp4ErrorSuppressed Icmp4ErrorForbidden
     simp only [v4IsMulticast, v4IsLimitedBroadcast, v4IsThisNetwork, v4IsLoopback, v4IsClassE,
       Bool.false_eq_true]
     cases first <;> decide +kernel

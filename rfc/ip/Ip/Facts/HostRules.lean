@@ -199,6 +199,16 @@ theorem member4_iff (cfg : HostConfig) (a : List UInt8) (h : a.length = 4) :
   show cfg.groups4 (natBytes 4 (addr4 a).toNat) = true ↔ _
   rw [natBytes_addr4 a h]
 
+theorem linkLocalBroadcast4_iff (a : List UInt8) (h : a.length = 4) :
+    addr4 a = 0xA9FEFFFF#32 ↔ linkLocalBroadcast4 a = true := by
+  constructor
+  · intro same
+    have bytes : a = [169, 254, 255, 255] := by rw [← natBytes_addr4 a h, same]; decide
+    subst bytes; decide
+  · intro same
+    have bytes : a = [169, 254, 255, 255] := by simpa [linkLocalBroadcast4] using same
+    subst bytes; decide
+
 theorem limited4_iff (a : List UInt8) (h : a.length = 4) :
     v4IsLimitedBroadcast (addr4 a) ↔ limited4 a = true := by
   simp only [v4IsLimitedBroadcast]
@@ -262,12 +272,12 @@ theorem addressed4_iff (cfg : HostConfig) (p : List UInt8) (b : LinkCast) (long 
   simp only [destined4, broadcastTo4, validSource4InProfile, validSource4, Ipv4DestinedForHost,
     Ipv4SourceInvalid, own4_iff cfg d dl, directed4_iff cfg d dl, member4_iff cfg d dl,
     limited4_iff d dl, zero4_iff d dl, multicast4_iff d dl, loopback4_iff d dl,
-    directed4_iff cfg src sl, limited4_iff src sl, multicast4_iff src sl, loopback4_iff src sl,
+    directed4_iff cfg src sl, limited4_iff src sl, linkLocalBroadcast4_iff src sl, multicast4_iff src sl, loopback4_iff src sl,
     own4_iff cfg src sl, show (hostAddresses cfg).rejectOwnSource = cfg.rejectOwnSource4 from rfl, true_and]
   refine and_congr ?_ (and_congr ?_ ?_)
   · cases cfg.local4 d <;> cases limited4 d <;> cases zero4 d <;> cases cfg.broadcast4 d <;>
       cases multicast4 d <;> cases cfg.groups4 d <;> cases loopback4 d <;> simp
-  · cases limited4 src <;> cases cfg.broadcast4 src <;> cases multicast4 src <;>
+  · cases limited4 src <;> cases linkLocalBroadcast4 src <;> cases cfg.broadcast4 src <;> cases multicast4 src <;>
       cases loopback4 src <;> cases cfg.rejectOwnSource4 <;> cases cfg.local4 src <;> simp
   · cases b <;> cases limited4 d <;> cases zero4 d <;> cases cfg.broadcast4 d <;>
       cases multicast4 d <;> simp
@@ -339,6 +349,16 @@ theorem hostDelivery4_accept (cfg : HostConfig) (p : List UInt8) (b : LinkCast)
   refine ⟨destined, valid, fun open' => ?_⟩
   have := (routeOpen4_iff p ok clean.1 d meaning).mpr open'
   rw [clean.2] at this; cases this
+
+/-- No datagram from the broadcast address of the Link-Local prefix is taken, and no ICMP error goes to it (RFC 1122 3.2.1.3, 3.2.2),
+on whatever networks the host is. -/
+theorem link_local_broadcast_source_refused (cfg : HostConfig) (p : List UInt8) (link : LinkCast)
+    (from_ : source4 p = [169, 254, 255, 255]) : ¬ Addressed4 cfg p link ∧ mayReport4 cfg p link = false := by
+  constructor
+  · rintro ⟨-, valid, -⟩
+    rw [from_] at valid
+    simp [validSource4InProfile, validSource4, linkLocalBroadcast4] at valid
+  · simp [mayReport4, singleHost4, linkLocalBroadcast4, from_]
 
 /-- The other direction: every well-formed datagram the octet rules discard
 for its addresses (not `Addressed4`) or for an incomplete source route

@@ -161,8 +161,8 @@ theorem linkBroadcastHop_hostOf (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
   have hm : ([255, 255, 255, 255] : List UInt8) = natBytes 4 4294967295 := by decide
   have hl : ([169, 254, 255, 255] : List UInt8) = natBytes 4 2852061183 := by decide
   rw [Bool.eq_iff_iff]
-  simp only [Bool.not_false, Bool.true_and, Bool.or_eq_true, FictionetSpec.Ip.Host.limited4, hm, hl,
-    or_assoc, beq_iff_eq, decide_eq_true_eq, List.any_eq_true, Bool.and_eq_true]
+  simp only [Bool.not_false, Bool.true_and, Bool.or_eq_true, FictionetSpec.Ip.Host.limited4,
+    linkLocalBroadcast4, hm, hl, or_assoc, beq_iff_eq, decide_eq_true_eq, List.any_eq_true, Bool.and_eq_true]
   constructor
   · rintro (h | h | ⟨e, he, hp, hb⟩)
     · exact .inr (.inl (natBytes4_inj g.val 4294967295 (u32_lt g) (by omega) h))
@@ -199,7 +199,7 @@ theorem illegal_of_bcastHop4 (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
   suffices natBytes 4 g.val ≠ k.destination by simpa using this
   intro is
   rw [is] at hop
-  have other : (k.destination == [169, 254, 255, 255]) = false := by
+  have other : linkLocalBroadcast4 k.destination = false := by
     refine beq_eq_false_iff_ne.mpr fun is => ?_
     rw [is] at linkLocal
     exact absurd linkLocal (by decide)

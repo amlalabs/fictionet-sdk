@@ -75,21 +75,22 @@ theorem cidrMask6_iff_contains (net dst : BitVec 128) (k : Nat) (hk : k ≤ 128)
 
 /-- `validUnicast4` agrees with `AddressesRoutes.thisNetwork4` and
 `AddressesRoutes.classify`: excludes `0/8` (`thisNetwork4`), `127/8`
-(`.loopback`), `224/4` (`.multicast`, `dst.toNat / 2^28 = 14`), and Class E /
-limited broadcast `240/4` (`dst.toNat ≥ 15 * 2^28`, i.e. `dst.toNat / 2^28 ≥ 15`). -/
+(`.loopback`), `224/4` (`.multicast`, `dst.toNat / 2^28 = 14`), Class E /
+limited broadcast `240/4` (`dst.toNat ≥ 15 * 2^28`, i.e. `dst.toNat / 2^28 ≥ 15`), and
+169.254.255.255, which `classify` calls link-local. -/
 theorem validUnicast4_iff_classify (dst : BitVec 32) :
     validUnicast4 dst ↔
       AddressesRoutes.thisNetwork4 dst = false ∧
       AddressesRoutes.classify (.v4 dst) ≠ .loopback ∧
       AddressesRoutes.classify (.v4 dst) ≠ .multicast ∧
-      dst.toNat / 2 ^ 28 < 14 := by
+      dst.toNat / 2 ^ 28 < 14 ∧ dst ≠ 0xA9FEFFFF#32 := by
   unfold validUnicast4 AddressesRoutes.thisNetwork4 AddressesRoutes.classify
   simp only [beq_eq_false_iff_ne]
   constructor
-  · rintro ⟨h0, h127, h14⟩
+  · rintro ⟨h0, h127, h14, single⟩
     have hnz : dst.toNat ≠ 0 := by omega
     have hne14 : dst.toNat / 2 ^ 28 ≠ 14 := by omega
-    refine ⟨h0, ?_, ?_, h14⟩
+    refine ⟨h0, ?_, ?_, h14, single⟩
     · simp only [hnz, h127, hne14, ↓reduceIte]
       split <;> [decide; (split <;> decide)]
     · simp only [hnz, h127, hne14, ↓reduceIte]
@@ -431,6 +432,10 @@ theorem validUnicast4_neg_multicast : ¬ validUnicast4 0xe0000001#32 := by
 
 /-- Negative witness: `255.255.255.255` (limited broadcast / `240/4`) is not valid IPv4 unicast. -/
 theorem validUnicast4_neg_limited_broadcast : ¬ validUnicast4 0xffffffff#32 := by
+  unfold validUnicast4; decide
+
+/-- Negative witness: 169.254.255.255, the broadcast address of the Link-Local prefix, is not valid IPv4 unicast. -/
+theorem validUnicast4_neg_link_local_broadcast : ¬ validUnicast4 0xa9feffff#32 := by
   unfold validUnicast4; decide
 
 /-! ### 6. `validUnicast6` witnesses -/
