@@ -57,34 +57,15 @@ inductive HeaderFound (s : stackOn! lm im) (request : fictionet_interface_datagr
   | leaves {answer} (header : outside = ok answer) (away : tx.Stack.turns_back lm.mem im.mem s request.destination = ok false) :
       HeaderFound s request outside false answer
   | stays {answer}
-      (header : fictionet_layer_ip.Host.header_local
-        im.mem
-        s.ip.host request = ok answer)
+      (header : fictionet_layer_ip.Host.header_local im.mem s.ip.host request = ok answer)
       (home : tx.Stack.turns_back lm.mem im.mem s request.destination = ok true) : HeaderFound s request outside true answer
-
-theorem header_found_iff {s : stackOn! lm im} {request : fictionet_interface_datagrams.IpSend U32 Unit}
-    {outside : Result HeaderAnswer} {home : Bool} {answer : HeaderAnswer} :
-    tx.Stack.turns_back lm.mem im.mem s request.destination = ok home ∧
-      (if home = true then fictionet_layer_ip.Host.header_local
-        im.mem
-        s.ip.host request else outside) = ok answer ↔ HeaderFound s request outside home answer := by
-  constructor
-  · rintro ⟨turned, header⟩
-    cases home with
-    | false => exact .leaves header turned
-    | true => exact .stays header turned
-  · rintro (⟨header, away⟩ | ⟨header, home⟩)
-    · exact ⟨away, header⟩
-    · exact ⟨home, header⟩
 
 /-- The header a datagram is given: IP's own for one that stays inside the host, `outside` for one that leaves. -/
 def headerWithin (s : stackOn! lm im) (request : fictionet_interface_datagrams.IpSend U32 Unit)
     (outside : Result HeaderAnswer) : Result HeaderAnswer := do
   let home ← tx.Stack.turns_back lm.mem im.mem s request.destination
   if home = true then
-    fictionet_layer_ip.Host.header_local
-      im.mem
-      s.ip.host request
+    fictionet_layer_ip.Host.header_local im.mem s.ip.host request
   else outside
 
 theorem HeaderFound.within {s : stackOn! lm im} {request : fictionet_interface_datagrams.IpSend U32 Unit}
@@ -94,12 +75,5 @@ theorem HeaderFound.within {s : stackOn! lm im} {request : fictionet_interface_d
   cases found with
   | leaves header away => rw [away, bind_ok]; exact header
   | stays header home => rw [home, bind_ok]; exact header
-
-/-- Either header leaves IP as it is. -/
-theorem header_choice {Ip A B : Type} (home : Bool) (inside outside : Result A) (ip : Ip) (rest : Ip × A → Result B) :
-    Std.bind (if home = true then Std.bind inside fun header => ok (ip, header)
-      else Std.bind outside fun header => ok (ip, header)) rest =
-      Std.bind (if home = true then inside else outside) fun header => rest (ip, header) := by
-  cases home <;> simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_assoc, bind_ok]
 
 end StackEffect.Tx

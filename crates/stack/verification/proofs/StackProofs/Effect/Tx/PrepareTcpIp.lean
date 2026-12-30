@@ -2,6 +2,7 @@ import FictionetStack.Groups.tx_TcpIpStep
 import FictionetStack.Groups.tx_plan_ip
 import Library
 import StackProofs.Acceptance.OnMemory
+import StackProofs.Effect.Tx.PrepareInside
 import StackProofs.Effect.Tx.TxIpHeader
 
 /-! # `prepare_tcp_ip`: the next TCP datagram over bare IP -/
@@ -63,8 +64,7 @@ variable {mem : fictionet_layer_tcp.memory.Memory M Buffer Runs Rows Owed} {s s'
 theorem prepare_tcp_ip_iff :
     tx.Stack.prepare_tcp_ip lm.mem im.mem mem s host = ok (step, s', host') ↔ PrepareTcpIp mem s host step s' host' := by
   unfold tx.Stack.prepare_tcp_ip tx.plan_ip
-  simp only [tx_ip_header_turn, turns_back_turn, request_options, header_choice, uncurry_apply_pair,
-    Std.bind_assoc, bind_ok]
+  simp only [tx_ip_header_turn, turns_back_turn, request_options, Std.bind_assoc, bind_ok]
   constructor
   · intro run
     obtain ⟨⟨offer, next⟩, offered, run⟩ := Library.bind_ok_inv run
@@ -73,31 +73,47 @@ theorem prepare_tcp_ip_iff :
     | none => cases Library.ok_inj run; exact .idle offered
     | some unit =>
       obtain ⟨home, turned, run⟩ := Library.bind_ok_inv run
-      obtain ⟨answer, header, run⟩ := Library.bind_ok_inv run
-      have found := header_found_iff.mp ⟨turned, header⟩
-      cases answer with
-      | Now =>
-        obtain ⟨_, size, run⟩ := Library.bind_ok_inv run
-        cases found with
-        | leaves header away => cases Library.ok_inj run; exact .emit offered header size away
-        | stays header home => cases Library.ok_inj run; exact .inside offered (.stays header home) size
-      | Later =>
-        obtain ⟨_, asked, run⟩ := Library.bind_ok_inv run
-        obtain ⟨_, deferred, run⟩ := Library.bind_ok_inv run
-        cases Library.ok_inj run; exact .later offered found asked deferred
-      | Never =>
-        obtain ⟨_, unsent, run⟩ := Library.bind_ok_inv run
-        cases Library.ok_inj run; exact .never offered found unsent
+      cases home with
+      | true =>
+        obtain ⟨⟨_, _, _⟩, inside, run⟩ := Library.bind_ok_inv run
+        rcases prepare_inside_tcp_iff.mp inside with ⟨header, size⟩ | ⟨header, asked, deferred⟩ | ⟨header, unsent⟩ <;>
+          cases Library.ok_inj run
+        · exact .inside offered (.stays header turned) size
+        · exact .later offered (.stays header turned) asked deferred
+        · exact .never offered (.stays header turned) unsent
+      | false =>
+        obtain ⟨answer, header, run⟩ := Library.bind_ok_inv run
+        cases answer with
+        | Now =>
+          obtain ⟨_, size, run⟩ := Library.bind_ok_inv run
+          cases Library.ok_inj run; exact .emit offered header size turned
+        | Later =>
+          obtain ⟨_, asked, run⟩ := Library.bind_ok_inv run
+          obtain ⟨_, deferred, run⟩ := Library.bind_ok_inv run
+          cases Library.ok_inj run; exact .later offered (.leaves header turned) asked deferred
+        | Never =>
+          obtain ⟨_, unsent, run⟩ := Library.bind_ok_inv run
+          cases Library.ok_inj run; exact .never offered (.leaves header turned) unsent
   · rintro (offered | ⟨offered, now, size, away⟩ | ⟨offered, found, size⟩ | ⟨offered, wait, asked, deferred⟩ |
       ⟨offered, refused, unsent⟩)
     · simp only [offered, bind_ok, uncurry_apply_pair]
     · simp only [offered, away, now, size, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair]
     · cases found with
-      | stays header home => simp only [offered, home, header, size, ↓reduceIte, bind_ok, uncurry_apply_pair]
-    · obtain ⟨turned, header⟩ := header_found_iff.mpr wait
-      simp only [offered, turned, header, asked, deferred, bind_ok, uncurry_apply_pair]
-    · obtain ⟨turned, header⟩ := header_found_iff.mpr refused
-      simp only [offered, turned, header, unsent, bind_ok, uncurry_apply_pair]
+      | stays header home =>
+        simp only [offered, home, ↓reduceIte, bind_ok, uncurry_apply_pair]
+        rw [(prepare_inside_tcp_iff (s := { s with turn := .First })).mpr (.now header size)]; simp only [bind_ok, uncurry_apply_pair]
+    · cases wait with
+      | leaves header away =>
+        simp only [offered, away, header, asked, deferred, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair]
+      | stays header home =>
+        simp only [offered, home, ↓reduceIte, bind_ok, uncurry_apply_pair]
+        rw [(prepare_inside_tcp_iff (s := { s with turn := .First })).mpr (.later header asked deferred)]; simp only [bind_ok, uncurry_apply_pair]
+    · cases refused with
+      | leaves header away =>
+        simp only [offered, away, header, unsent, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair]
+      | stays header home =>
+        simp only [offered, home, ↓reduceIte, bind_ok, uncurry_apply_pair]
+        rw [(prepare_inside_tcp_iff (s := { s with turn := .First })).mpr (.never header unsent)]; simp only [bind_ok, uncurry_apply_pair]
 
 /-- The case that ran. -/
 theorem PrepareTcpIp.of_run (run : tx.Stack.prepare_tcp_ip lm.mem im.mem mem s host = ok (step, s', host')) :
@@ -128,15 +144,23 @@ theorem prepare_tcp_ip_link (change : _ → _) (gen) (medium : (change s.link).m
   have turned := turns_back_reads (s := s)
     (t := { s with link := change s.link, config_gen := gen, turn := .First }) rfl medium
   unfold tx.Stack.prepare_tcp_ip tx.plan_ip
-  simp only [tx_ip_header_turn, turns_back_turn, request_options, bind_tc_eq, header_choice, uncurry_apply_pair,
-    Std.bind_assoc, bind_ok]
+  simp only [tx_ip_header_turn, turns_back_turn, request_options, bind_tc_eq, Std.bind_assoc, bind_ok]
   simp only [header, turned]
   refine congrArg (Std.bind _) (funext fun ⟨offer, next⟩ => ?_)
   cases offer with
   | none => simp only [uncurry_apply_pair, bind_ok]
   | some unit =>
     simp only [uncurry_apply_pair, Std.bind_assoc]
-    refine congrArg (Std.bind _) (funext fun home => congrArg (Std.bind _) (funext fun answer => ?_))
-    cases answer <;> cases home <;> simp only [Std.bind_assoc, bind_ok, Bool.false_eq_true, ↓reduceIte]
+    refine congrArg (Std.bind _) (funext fun home => ?_)
+    cases home with
+    | true =>
+      refine (congrArg (Std.bind · _) (prepare_inside_tcp_link (s := { s with turn := .First }) change gen)).trans ?_
+      simp only [↓reduceIte, bind_tc_eq, Std.bind_assoc]
+      refine congrArg (Std.bind _) (funext fun ⟨plan, _, _⟩ => ?_)
+      cases plan <;> simp only [uncurry_apply_pair, bind_ok]
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_assoc]
+      refine congrArg (Std.bind _) (funext fun answer => ?_)
+      cases answer <;> simp only [Std.bind_assoc, bind_ok]
 
 end StackEffect.Tx

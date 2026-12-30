@@ -75,10 +75,11 @@ public import FictionetStack.Groups.iface_egress_InterfaceOf_send_udp_ip
 public import FictionetStack.Groups.tx_Stack_emit_udp_eth
 public import FictionetStack.Groups.iface_egress_InterfaceOf_send_udp_eth
 public import FictionetStack.Groups.tx_Stack_defer_tcp_eth
+public import FictionetStack.Groups.tx_plan_ip
+public import FictionetStack.Groups.tx_Stack_prepare_inside_tcp
 public import FictionetStack.Groups.tx_Stack_tx_ip_header
 public import FictionetStack.Groups.Stack_is_ip_medium
 public import FictionetStack.Groups.tx_Stack_turns_back
-public import FictionetStack.Groups.tx_plan_ip
 public import FictionetStack.Groups.tx_TcpEthStep
 public import FictionetStack.Groups.tx_transport_refusal
 public import FictionetStack.Groups.tx_Stack_prepare_tcp_eth
@@ -130,6 +131,7 @@ public import FictionetStack.Groups.iface_egress_InterfaceOf_tcp_step
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_egress_done
 public import FictionetStack.Groups.iface_egress_InterfaceOf_tcp_turn_loop
 public import FictionetStack.Groups.tx_Stack_prepare_udp_unresolved_eth
+public import FictionetStack.Groups.tx_Stack_prepare_inside_udp
 public import FictionetStack.Groups.tx_UdpEthStep
 public import FictionetStack.Groups.tx_Stack_prepare_udp_eth
 public import FictionetStack.Groups.tx_UdpIpStep

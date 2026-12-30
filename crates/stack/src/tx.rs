@@ -693,6 +693,50 @@ impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
         }
     }
 
+    /// Plans the packet of TCP's `unit` for the host itself, or tells TCP why it
+    /// does not go now.
+    #[cold]
+    #[inline(never)]
+    fn prepare_inside_tcp<M: TcpMemory>(
+        &mut self,
+        tcp: &mut Tcp<M>,
+        now: u64,
+        unit: &Header<ToIp>,
+    ) -> Option<IpPlan> {
+        match self.ip.host.header_local(&unit.requested) {
+            Sending::Now(ip_hdr) => return Some(plan_ip(unit, ip_hdr.len)),
+            Sending::Later => {
+                self.ip.want(now, &unit.requested);
+                tcp.deferred(now);
+            }
+            Sending::Never(why) => tcp.unsent(now, why),
+        }
+        self.turn = Turn::Second;
+        None
+    }
+
+    /// Plans the packet of UDP's `unit` for the host itself, or tells UDP why it
+    /// does not go now.
+    #[cold]
+    #[inline(never)]
+    fn prepare_inside_udp<M: UdpMemory>(
+        &mut self,
+        udp: &mut Udp<M>,
+        now: u64,
+        unit: &Header<ToIp>,
+    ) -> Option<IpPlan> {
+        match self.ip.host.header_local(&unit.requested) {
+            Sending::Now(ip_hdr) => return Some(plan_ip(unit, ip_hdr.len)),
+            Sending::Later => {
+                self.ip.want(now, &unit.requested);
+                udp.deferred(now);
+            }
+            Sending::Never(why) => udp.unsent(now, why),
+        }
+        self.turn = Turn::First;
+        None
+    }
+
     /// Prepares one TCP segment on a bare IP medium (single straight-line step).
     #[allow(
         clippy::inline_always,
@@ -705,21 +749,14 @@ impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
             return TcpIpStep::None;
         };
         self.turn = Turn::First;
-        let local = self.turns_back(&unit.requested.destination);
-        let header = if local {
-            self.ip.host.header_local(&unit.requested)
-        } else {
-            self.tx_ip_header(&unit.requested)
-        };
-        match header {
-            Sending::Now(ip_hdr) => {
-                let plan = plan_ip(&unit, ip_hdr.len);
-                if local {
-                    TcpIpStep::Local(plan)
-                } else {
-                    TcpIpStep::Emit(plan)
-                }
-            }
+        if self.turns_back(&unit.requested.destination) {
+            return match self.prepare_inside_tcp(tcp, now, &unit) {
+                Some(plan) => TcpIpStep::Local(plan),
+                None => TcpIpStep::Retry,
+            };
+        }
+        match self.tx_ip_header(&unit.requested) {
+            Sending::Now(ip_hdr) => TcpIpStep::Emit(plan_ip(&unit, ip_hdr.len)),
             Sending::Later => {
                 self.ip.want(now, &unit.requested);
                 tcp.deferred(now);
@@ -764,13 +801,13 @@ impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
             return TcpEthStep::None;
         };
         self.turn = Turn::First;
-        let local = self.turns_back(&unit.requested.destination);
-        let header = if local {
-            self.ip.host.header_local(&unit.requested)
-        } else {
-            self.tx_ip_header(&unit.requested)
-        };
-        let ip_hdr = match header {
+        if self.turns_back(&unit.requested.destination) {
+            return match self.prepare_inside_tcp(tcp, now, &unit) {
+                Some(plan) => TcpEthStep::Local(plan),
+                None => TcpEthStep::Retry,
+            };
+        }
+        let ip_hdr = match self.tx_ip_header(&unit.requested) {
             Sending::Now(hdr) => hdr,
             Sending::Later => {
                 self.ip.want(now, &unit.requested);
@@ -784,9 +821,6 @@ impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
                 return TcpEthStep::Retry;
             }
         };
-        if local {
-            return TcpEthStep::Local(plan_ip(&unit, ip_hdr.len));
-        }
         match self.link.send_to(&ip_hdr.requested) {
             // An Ethernet frame: the link's `HEADER` octets, padded to
             // `MIN_FRAME`, as the emit step writes it.
@@ -887,21 +921,14 @@ impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
             return UdpIpStep::None;
         };
         self.turn = Turn::Second;
-        let local = self.turns_back(&unit.requested.destination);
-        let header = if local {
-            self.ip.host.header_local(&unit.requested)
-        } else {
-            self.tx_ip_header(&unit.requested)
-        };
-        match header {
-            Sending::Now(ip_hdr) => {
-                let plan = plan_ip(&unit, ip_hdr.len);
-                if local {
-                    UdpIpStep::Local(plan)
-                } else {
-                    UdpIpStep::Emit(plan)
-                }
-            }
+        if self.turns_back(&unit.requested.destination) {
+            return match self.prepare_inside_udp(udp, now, &unit) {
+                Some(plan) => UdpIpStep::Local(plan),
+                None => UdpIpStep::Retry,
+            };
+        }
+        match self.tx_ip_header(&unit.requested) {
+            Sending::Now(ip_hdr) => UdpIpStep::Emit(plan_ip(&unit, ip_hdr.len)),
             Sending::Later => {
                 self.ip.want(now, &unit.requested);
                 udp.deferred(now);
@@ -962,13 +989,13 @@ impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
     ) -> UdpEthStep {
         // IP's header, then the link's decision (`send_to`, which refuses a
         // family the link cannot carry).
-        let local = self.turns_back(&unit.requested.destination);
-        let header = if local {
-            self.ip.host.header_local(&unit.requested)
-        } else {
-            self.ip.header(&unit.requested)
-        };
-        let ip_hdr = match header {
+        if self.turns_back(&unit.requested.destination) {
+            return match self.prepare_inside_udp(udp, now, unit) {
+                Some(plan) => UdpEthStep::Local(plan),
+                None => UdpEthStep::Retry,
+            };
+        }
+        let ip_hdr = match self.ip.header(&unit.requested) {
             Sending::Now(hdr) => hdr,
             Sending::Later => {
                 self.ip.want(now, &unit.requested);
@@ -982,9 +1009,6 @@ impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
                 return UdpEthStep::Retry;
             }
         };
-        if local {
-            return UdpEthStep::Local(plan_ip(unit, ip_hdr.len));
-        }
         match self.link.send_to(&ip_hdr.requested) {
             // An Ethernet frame: the link's `HEADER` octets, padded to
             // `MIN_FRAME`, as the emit step writes it.

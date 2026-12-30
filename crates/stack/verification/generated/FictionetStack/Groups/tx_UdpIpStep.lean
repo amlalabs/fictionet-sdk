@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetCore.Groups.layer_Header
 public import FictionetCore.Groups.layer_Turn
 public import FictionetLayerIp.Groups.Df
-public import FictionetLayerIp.Groups.Host_header_local
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_want
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerUdp.Groups.Udp
@@ -14,9 +13,10 @@ public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitI
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetStack.Groups.Lookups
 public import FictionetStack.Groups.tx_IpPlan
+public import FictionetStack.Groups.tx_plan_ip
 public import FictionetStack.Groups.tx_Stack_tx_ip_header
 public import FictionetStack.Groups.tx_Stack_turns_back
-public import FictionetStack.Groups.tx_plan_ip
+public import FictionetStack.Groups.tx_Stack_prepare_inside_udp
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -87,58 +87,52 @@ def tx.Stack.prepare_udp_ip
   match o with
   | none => ok (tx.UdpIpStep.None, self, udp1)
   | some unit =>
-    let «local» ←
+    let b ←
       tx.Stack.turns_back fictionet_layer_linkmemoryMemoryInst
         fictionet_layer_ipmemoryMemoryInst
         { self with turn := fictionet_core.layer.Turn.Second }
         unit.requested.destination
-    let (i, header) ←
-      if «local»
-      then
-        do
-        let header1 ←
-          fictionet_layer_ip.Host.header_local
-            fictionet_layer_ipmemoryMemoryInst self.ip.host
-            { unit.requested with options := () }
-        ok (self.ip, header1)
-      else
-        do
-        let header1 ←
-          tx.Stack.tx_ip_header fictionet_layer_linkmemoryMemoryInst
-            fictionet_layer_ipmemoryMemoryInst
-            { self with turn := fictionet_core.layer.Turn.Second }
-            { unit.requested with options := () }
-        ok (self.ip, header1)
-    match header with
-    | fictionet_core.layer.Sending.Now ip_hdr =>
-      let plan ←
-        tx.plan_ip
+    if b
+    then
+      let (o1, self1, udp2) ←
+        tx.Stack.prepare_inside_udp fictionet_layer_linkmemoryMemoryInst
+          fictionet_layer_ipmemoryMemoryInst
+          fictionet_layer_udpmemoryMemoryInst
+          { self with turn := fictionet_core.layer.Turn.Second } udp1
+          self.last_now
           { unit with requested := { unit.requested with options := () } }
-          ip_hdr.len
-      if «local»
-      then
-        ok (tx.UdpIpStep.Local plan,
-          { self with ip := i, turn := fictionet_core.layer.Turn.Second },
-          udp1)
-      else
-        ok (tx.UdpIpStep.Emit plan,
-          { self with ip := i, turn := fictionet_core.layer.Turn.Second },
-          udp1)
-    | fictionet_core.layer.Sending.Later =>
-      let i1 ←
-        fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
-          fictionet_layer_ipmemoryMemoryInst i self.last_now
+      match o1 with
+      | none => ok (tx.UdpIpStep.Retry, self1, udp2)
+      | some plan => ok (tx.UdpIpStep.Local plan, self1, udp2)
+    else
+      let s ←
+        tx.Stack.tx_ip_header fictionet_layer_linkmemoryMemoryInst
+          fictionet_layer_ipmemoryMemoryInst
+          { self with turn := fictionet_core.layer.Turn.Second }
           { unit.requested with options := () }
-      let udp2 ←
-        fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
-          fictionet_layer_udpmemoryMemoryInst udp1 self.last_now
-      ok (tx.UdpIpStep.Retry,
-        { self with ip := i1, turn := fictionet_core.layer.Turn.First }, udp2)
-    | fictionet_core.layer.Sending.Never why =>
-      let udp2 ←
-        fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
-          fictionet_layer_udpmemoryMemoryInst udp1 self.last_now why
-      ok (tx.UdpIpStep.Retry,
-        { self with ip := i, turn := fictionet_core.layer.Turn.First }, udp2)
+      match s with
+      | fictionet_core.layer.Sending.Now ip_hdr =>
+        let ip ←
+          tx.plan_ip
+            { unit with requested := { unit.requested with options := () } }
+            ip_hdr.len
+        ok (tx.UdpIpStep.Emit ip,
+          { self with turn := fictionet_core.layer.Turn.Second }, udp1)
+      | fictionet_core.layer.Sending.Later =>
+        let i ←
+          fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
+            fictionet_layer_ipmemoryMemoryInst self.ip self.last_now
+            { unit.requested with options := () }
+        let udp2 ←
+          fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
+            fictionet_layer_udpmemoryMemoryInst udp1 self.last_now
+        ok (tx.UdpIpStep.Retry,
+          { self with ip := i, turn := fictionet_core.layer.Turn.First }, udp2)
+      | fictionet_core.layer.Sending.Never why =>
+        let udp2 ←
+          fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
+            fictionet_layer_udpmemoryMemoryInst udp1 self.last_now why
+        ok (tx.UdpIpStep.Retry,
+          { self with turn := fictionet_core.layer.Turn.First }, udp2)
 
 end fictionet_stack
