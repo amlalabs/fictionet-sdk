@@ -134,6 +134,17 @@ fn option_values_no_message_may_carry_are_refused() {
             most: u32::MAX - 1
         }
     );
+    // A part of a second makes the longest lease one that would mean infinity.
+    let most = u32::MAX - 1;
+    for (span, seconds) in [
+        (time::Duration::new(most.into(), 1), u64::from(u32::MAX)),
+        (time::Duration::MAX, u64::MAX),
+    ] {
+        assert_eq!(
+            refused(config().requested_lease(LeaseTime::Ends(span))),
+            BuildError::RequestedLease { seconds, most }
+        );
+    }
     assert!(
         config()
             .requested_lease(LeaseTime::NoEnd)
@@ -151,6 +162,24 @@ fn option_values_no_message_may_carry_are_refused() {
         refused(config().request_attempts(0)),
         BuildError::RequestAttempts
     );
+}
+
+/// A message counts a lease in seconds (RFC 2132 section 9.2), so a part of
+/// one asks for the whole.
+#[test]
+fn a_lease_asked_for_is_never_cut_short() {
+    let e = Mix(5);
+    let mut c: C = config()
+        .requested_lease(LeaseTime::Ends(time::Duration::from_millis(1500)))
+        .build(Time(0))
+        .unwrap();
+    assert_eq!(
+        c.take_above(&e, Application::Command(Command::Boot(None))),
+        Answer::Consumed
+    );
+    assert!(c.step(c.wake().unwrap(), &e));
+    let discover = sends(&drain_all(&mut c, &e));
+    assert_eq!(discover[0].lease_time, Some(Duration::Seconds(2)));
 }
 
 /// RFC 2131 section 4.4.4: the client may send to "the address of a DHCP
