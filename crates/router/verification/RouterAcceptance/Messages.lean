@@ -1,5 +1,6 @@
 import RouterAcceptance.Neighbors
 import Ip.Spec
+import Link.Spec.Wire.NoVlan
 
 /-! # The router's own messages about a packet
 
@@ -59,6 +60,17 @@ def Kept.Asked (k : Kept) (a : Nat × Octets) : Prop :=
 2.3.2.1, RFC 4861 section 7.2.2). -/
 def View.Unanswered (k : Kept) : Prop := ∃ l ∈ v.lookups, k.Asked l.hop ∧ l.left = 0 ∧ l.last + 1000 ≤ v.ms
 
+/-- The IPv6 lookup that `k` waits for cannot send a solicitation because its port has no usable IPv6 address:
+either no IPv6 address is set on the port or every IPv6 address set on it failed Duplicate Address Detection while
+under test (ending the lookup at once), or every remaining non-failed IPv6 address on the port is still under test
+(`v.underTest`) and three `RetransTimer`s (3000 ms) have passed since the last solicitation or the start of the
+lookup. -/
+def View.NoSource6 (k : Kept) : Prop :=
+  ∃ l ∈ v.lookups, k.Asked l.hop ∧ l.hop.2.length = 16 ∧
+    ((∀ own ∈ v.own l.hop.1, own.length = 16 → (l.hop.1, own) ∈ v.failed) ∨
+     (l.last + 3000 ≤ v.ms ∧
+      ∀ own ∈ v.own l.hop.1, own.length = 16 → (l.hop.1, own) ∈ v.failed ∨ v.underTest l.hop.1 own = true))
+
 /-- The type, the code and the four octets after the checksum of an ICMP error about `k`, with the fact that
 lets the router send it (RFC 792, RFC 1191 section 4, RFC 1812 section 5.2.7). -/
 inductive View.Error4 (k : Kept) : Nat → Nat → Octets → Prop where
@@ -90,6 +102,7 @@ inductive View.Error6 (k : Kept) : Nat → Nat → Octets → Prop where
   | staysOnLink {p mtu : Nat} (goes : v.GoesBy k p mtu) (link : LinkLocal (source k.octets)) :
       View.Error6 k 1 2 (Wire.beBytes 4 0)
   | noAnswer (asked : v.Unanswered k) : View.Error6 k 1 3 (Wire.beBytes 4 0)
+  | noSource (asked : v.NoSource6 k) : View.Error6 k 1 3 (Wire.beBytes 4 0)
   | tooBig {p mtu : Nat} (goes : v.GoesBy k p mtu) (big : mtu < k.octets.length) :
       View.Error6 k 2 0 (Wire.beBytes 4 mtu)
   | outOfHops {p mtu : Nat} (goes : v.GoesBy k p mtu) (last : byte k.octets 7 ≤ 1) :
@@ -109,6 +122,88 @@ def header6 (tos size hops : Nat) (me dest : Octets) : Octets :=
 
 /-- What the checksum of an ICMPv6 message covers before the message (RFC 8200 section 8.1). -/
 def pseudo (size : Nat) (me dest : Octets) : Octets := me ++ dest ++ Wire.beBytes 4 size ++ Wire.beBytes 4 58
+
+/-- Scans Neighbor Discovery options after the 24-octet NS/NA header (RFC 4861 sections 7.1.1 and 7.1.2): returns
+`none` if any option has length 0 or is cut short, and otherwise `some (nonce, hasSlla)` where `nonce` is the
+six-octet nonzero body of the first Nonce option (type 14, length 1; RFC 7527 section 4.1) and `hasSlla` records
+whether a Source Link-Layer Address option (type 1) appeared. -/
+def ndOptions (opts : Octets) (seenNonce : Bool := false) (found : Option Octets := none)
+    (hasSlla : Bool := false) : Option (Option Octets × Bool) :=
+  match opts with
+  | [] => some (found, hasSlla)
+  | [_] => none
+  | kind :: len :: rest =>
+    if h0 : len.val == 0 then none
+    else
+      let total := len.val * 8
+      if total ≤ rest.length + 2 then
+        let optBody := rest.take (total - 2)
+        let next := rest.drop (total - 2)
+        let slla := hasSlla || kind.val == 1
+        if !seenNonce && kind.val == 14 then
+          let nonce := if len.val == 1 && optBody != List.replicate 6 0#u8 then some optBody else none
+          ndOptions next true nonce slla
+        else
+          ndOptions next seenNonce found slla
+      else none
+termination_by opts.length
+decreasing_by
+  all_goals
+    simp only [List.length_drop, List.length_cons]
+    have : len.val ≠ 0 := by simpa using h0
+    omega
+
+/-- Decodes the ICMPv6 Neighbor Discovery message in Ethernet frame `f` when its IPv6 header, Hop Limit 255,
+payload length, extension header chain, ICMPv6 code 0, ICMPv6 checksum (RFC 4861 sections 7.1.1 and 7.1.2), and
+option framing are all valid. Returns `(type, flags, src, dst, target, nonce, hasSlla)`. -/
+def ndMessage (f : Octets) : Option (Nat × Nat × Octets × Octets × Octets × Option Octets × Bool) :=
+  match Link.Eth.carried (spec f) with
+  | some (0x86dd, raw) =>
+    if 40 ≤ raw.length && (raw.getD 0 0).toNat / 16 == 6 && raw.getD 7 0 == 255 then
+      let size := (raw.getD 4 0).toNat * 256 + (raw.getD 5 0).toNat
+      if 40 + size ≤ raw.length then
+        let pktSpec := raw.take (40 + size)
+        match FictionetSpec.Ip.chainUpperBy true (pktSpec.getD 6 0).toNat 40 (pktSpec.drop 40) with
+        | some (58, start) =>
+          let pkt := pktSpec.map fun b => Wire.byte b.toNat
+          let icmp := pkt.drop start
+          let src := part pkt 8 16
+          let dst := part pkt 24 16
+          if 24 ≤ icmp.length && byte icmp 1 == 0 &&
+              Wire.onesSum (pseudo icmp.length src dst ++ icmp) == 65535 then
+            match ndOptions (icmp.drop 24) with
+            | some (nonce, hasSlla) => some (byte icmp 0, byte icmp 4, src, dst, part icmp 8 16, nonce, hasSlla)
+            | none => none
+          else none
+        | _ => none
+      else none
+    else none
+  | _ => none
+
+/-- The six-octet nonzero Nonce option carried by a valid Neighbor Discovery frame, if any (RFC 7527 section 4.1). -/
+def probeNonce (f : Octets) : Option Octets :=
+  match ndMessage f with
+  | some (_, _, _, _, _, nonce, _) => nonce
+  | none => none
+
+/-- Whether the Ethernet frame `f` received on port `p` carries a valid Duplicate Address Detection conflict for
+the IPv6 address `a`: either a valid Neighbor Solicitation from the unspecified address to a solicited-node
+multicast address without a Source Link-Layer Address option (RFC 4861 section 7.1.1, RFC 4862 section 5.4.3)
+that does not echo a nonzero nonce sent by this port's own probe for `a` (RFC 7527 section 4.2), or a valid
+Neighbor Advertisement targeting `a` with the Solicited flag clear if sent to a multicast destination (RFC 4861
+section 7.1.2, RFC 4862 section 5.4.4). -/
+def View.conflicts (p : Nat) (f a : Octets) : Bool :=
+  if a.length != 16 then false else
+  match ndMessage f with
+  | some (kind, flags, src, dst, target, nonce, hasSlla) =>
+    target == a &&
+      ((kind == 135 && src == Wire.beBytes 16 0 && !hasSlla &&
+         part dst 0 13 == [0xff#u8, 2#u8] ++ List.replicate 9 0#u8 ++ [1#u8, 0xff#u8] &&
+         !(match nonce with
+           | some n => v.tested.any fun t => t.1 == p && t.2.1 == a && t.2.2.2 == some n
+           | none => false)) ||
+       (kind == 136 && (byte dst 0 != 0xff || flags / 64 % 2 == 0)))
+  | none => false
 
 /-- The ICMP message of these fields, with its checksum. -/
 def Icmp (six : Bool) (type code : Nat) (rest data me dest message : Octets) : Prop :=

@@ -68,6 +68,11 @@ structure View (R : Type) where
   asked : List (Nat × Octets × Nat)
   /-- The own addresses that each port's link has not tested. -/
   untested : List (Nat × Octets)
+  /-- The own addresses whose Duplicate Address Detection probe went, with the time in milliseconds and optional
+  six-octet nonce (RFC 7527 section 4.1). -/
+  tested : List (Nat × Octets × Nat × Option Octets)
+  /-- The own addresses found duplicate while under test. -/
+  failed : List (Nat × Octets)
   /-- Whose packets the router wrote errors and Redirects about, with the times in milliseconds. -/
   told : List (Origin × Nat)
   /-- How many messages the router wrote about packets: the last one's Identification, if it was IPv4. -/
@@ -89,6 +94,12 @@ def View.own (p : Nat) : List Octets :=
 
 /-- The time in milliseconds. -/
 def View.ms : Nat := msOf v.now
+
+/-- The own address `a` on port `p` is under Duplicate Address Detection: either its probe has not gone yet, or its
+probe went less than a second ago (RFC 4862 section 5.4.2) and it has not failed. -/
+def View.underTest (p : Nat) (a : Octets) : Bool :=
+  !v.failed.contains (p, a) &&
+    (v.untested.contains (p, a) || v.tested.any fun t => t.1 == p && t.2.1 == a && v.ms < t.2.2.1 + 1000)
 
 /-- The port `p` has the address `a`, with a prefix of `n` bits. -/
 def View.Has (p : Nat) (a : Octets) (n : Nat) : Prop :=

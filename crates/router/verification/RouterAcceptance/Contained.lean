@@ -60,12 +60,18 @@ def View.without (v : View R) (p : Usize) : View R :=
     wanted := v.wanted.filter (·.1 ≠ p.val)
     asked := v.asked.filter (·.1 ≠ p.val)
     untested := v.untested.filter (·.1 ≠ p.val)
+    tested := v.tested.filter (·.1 ≠ p.val)
+    failed := v.failed.filter (·.1 ≠ p.val)
     told := v.told.filter (!isPort p ·.1) }
 
 /-- The port `p` is set so, and its link has to test the addresses that are new there. -/
 def View.set (v : View R) (p : Usize) (set : Option PortSet) : View R :=
   let after := { v with ports := v.ports.set p.val set }
-  { after with untested := v.untested ++ ((after.own p.val).filter (· ∉ v.own p.val)).map (p.val, ·) }
+  { after with
+    untested := v.untested.filter (fun x => x.1 != p.val || (after.own p.val).contains x.2) ++
+      ((after.own p.val).filter (· ∉ v.own p.val)).map (p.val, ·)
+    tested := v.tested.filter (fun x => x.1 != p.val || (after.own p.val).contains x.2.1)
+    failed := v.failed.filter (fun x => x.1 != p.val || (after.own p.val).contains x.2) }
 
 /-- What the call changes for the caller, by what was seen of it. -/
 def View.begin (v : View R) (seen : Seen) : Call D R → View R
@@ -186,6 +192,11 @@ inductive Move : View R → List Sent → View R → Prop where
         coming := Function.update v.coming port.val more
         heard := v.heard ++ [(port.val, f)]
         owed := v.owed ++ [(port.val, f)]
+        failed := v.failed ++
+          match set.device.medium with
+          | .Ethernet =>
+            ((v.own port.val).filter fun a => v.underTest port.val a && v.conflicts port.val f a).map (port.val, ·)
+          | .Ip => []
         held := v.held ++ packet.toList.map fun p => ⟨.Port port, false, v.now, p, .came, False⟩ }
   | packet {v after : View R} {before others new : List Kept} {k : Kept} {out : List Sent}
       (held : v.held = before ++ k :: others) (step : Step rule v k out new after) :
@@ -199,7 +210,7 @@ inductive Move : View R → List Sent → View R → Prop where
       (alone : ∀ k ∈ v.held, ¬ k.Asked l.hop) : Move v [] { v with lookups := before ++ others }
   | tests {v : View R} {p : Nat} {me a f : Octets} {before others : List (Nat × Octets)} (link : v.Station p me)
       (untested : v.untested = before ++ (p, a) :: others) (test : v.Test p me a f) :
-      Move v [.frame p f] { v with untested := before ++ others }
+      Move v [.frame p f] { v with untested := before ++ others, tested := v.tested ++ [(p, a, v.ms, probeNonce f)] }
   | answers {v : View R} {p : Nat} {me q f : Octets} {before others : List (Nat × Octets)} (link : v.Station p me)
       (owed : v.owed = before ++ (p, q) :: others) (answer : v.Answer p me q f) :
       Move v [.frame p f] { v with owed := before ++ others }
@@ -257,6 +268,8 @@ def View.start (ports : List (NewPort D)) (routes : List RouteBy) (rule : R) : V
   untested := ports.zipIdx.flatMap fun port => match port.1 with
     | some (_, set) => set.addrs.map (port.2, octetsOf ·.address)
     | none => []
+  tested := []
+  failed := []
   routes
   rule
   now := ⟨0#i64⟩
