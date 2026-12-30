@@ -29,7 +29,7 @@ theorem rejected_by_zoneAnswerComplete :
     ZoneAnswerComplete zone 1 zdataGone qAn rAnNx ∧
     ¬ ZoneAnswerComplete zone 1 zdataGone qAn { rAnNx with answer := [] } := by
   refine ⟨n1_pos_cname_nxdomain.1, fun h => ?_⟩
-  obtain ⟨x, hx, -⟩ := h.2.2.2.1 (Or.inr rfl) anQ (by simp) (Or.inl rfl) (by decide) (by decide)
+  obtain ⟨x, hx, -⟩ := h.2.2.2.1 (Or.inr (Or.inl rfl)) anQ (by simp) (Or.inl rfl) (by decide) (by decide)
     anN (.question _ rfl) (by decide) anCnameGone (by simp) rfl rfl rfl (fun hb => absurd hb.1 (by decide))
   cases hx
 

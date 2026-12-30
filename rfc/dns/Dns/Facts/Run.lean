@@ -45,6 +45,21 @@ theorem dsAtCutRules_of_no_cuts {z : Zone} {cls : Fin (2 ^ 16)} {configured : Li
   rw [h] at hc
   cases hc
 
+/-- `ReferralRules` binds only below a cut: a zone without cuts meets it. -/
+theorem referralRules_of_no_cuts {zones : List (Zone × Fin (2 ^ 16) × List RR)} {q full : Message}
+    {z : Zone × Fin (2 ^ 16) × List RR} (h : z.1.cuts = []) : ReferralRules zones q full z := by
+  intro _ _ _ _ _ _ c hc
+  rw [h] at hc
+  cases hc
+
+/-- `ReferralRules` binds only below a cut that no other served zone takes over at: a zone whose cuts are origins of served zones meets it. -/
+theorem referralRules_of_served {zones : List (Zone × Fin (2 ^ 16) × List RR)} {q full : Message}
+    {z : Zone × Fin (2 ^ 16) × List RR} (h : ∀ c ∈ z.1.cuts, ∃ p ∈ zones, p.2.1 = z.2.1 ∧ p.1.origin = c) :
+    ReferralRules zones q full z := by
+  intro _ _ _ _ _ _ c hc below _ noZone
+  obtain ⟨p, held, rclass, rfl⟩ := h c hc
+  exact absurd ⟨p, held, rclass, below, List.suffix_refl _⟩ noZone
+
 /-- No DS question, no `ParentDsAt`. -/
 theorem not_parentDsAt_of_type {zones : List (Zone × Fin (2 ^ 16) × List RR)} {q : Message}
     {z : Zone × Fin (2 ^ 16) × List RR} (h : ∀ qn ∈ q.question, qn.qtype.val ≠ 43) :
@@ -71,14 +86,14 @@ theorem negativeSoaTtl_skip {z : Zone} {configured : List RR} {q full : Message}
   fun s hs ht he hn ⟨qn, hqn, hc, n, han, hz, hcn⟩ =>
     h s hs ht he hn ⟨qn, hqn, hc, n, han, ⟨hz.1, fun h => h.1⟩, hcn⟩
 
-/-- `ServedZoneRules` from the zone's three answer rules (without the skip)
-and `DsAtCutRules`. -/
+/-- `ServedZoneRules` from the zone's three answer rules (without the skip),
+`DsAtCutRules` and `ReferralRules`. -/
 theorem servedZoneRules_of {zones : List (Zone × Fin (2 ^ 16) × List RR)} {q full : Message}
     {z : Zone × Fin (2 ^ 16) × List RR}
     (h : ZoneAnswerComplete z.1 z.2.1 z.2.2 q full ∧ ZoneWildcardRules z.1 z.2.1 z.2.2 q full ∧
       NegativeSoaTtl z.1 z.2.2 q full)
-    (hds : DsAtCutRules z.1 z.2.1 z.2.2 q full) : ServedZoneRules zones q full z :=
-  ⟨zoneAnswerComplete_skip _ h.1, zoneWildcardRules_skip _ h.2.1, negativeSoaTtl_skip _ h.2.2, hds⟩
+    (hds : DsAtCutRules z.1 z.2.1 z.2.2 q full) (href : ReferralRules zones q full z) : ServedZoneRules zones q full z :=
+  ⟨zoneAnswerComplete_skip _ h.1, zoneWildcardRules_skip _ h.2.1, negativeSoaTtl_skip _ h.2.2, hds, href⟩
 
 /-- Full `ZoneAnswerComplete` (`minimalAny := false`) implies `minimalAny` for
 any choice of `minimalAny`. -/

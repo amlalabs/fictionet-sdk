@@ -194,7 +194,7 @@ structure ZoneAnswerFields (z : Zone) (cls : Fin (2 ^ 16)) (configured : List RR
   structure_ : ZoneStructure z cls configured
   aa : (full.rcode = Rcode.noError ∨ full.rcode = Rcode.nxDomain ∨ full.rcode = Rcode.yxDomain) →
     (∃ qn ∈ q.question, z.Contains qn.qname ∧ qn.qclass = cls) → full.header.aa = true
-  not_nx : ∀ qn ∈ q.question, qn.qclass = cls →
+  not_denied : ∀ qn ∈ q.question, qn.qclass = cls →
     ∀ n, AnswerName qn full.answer cls n → (z.Contains n ∧ ¬ (parentDs ∧ Name.Equiv n z.origin)) →
       (∃ r ∈ configured, r.rclass = cls ∧ Name.AtOrBelow r.name z.origin ∧
         Name.AtOrBelow r.name n) →
@@ -202,8 +202,8 @@ structure ZoneAnswerFields (z : Zone) (cls : Fin (2 ^ 16)) (configured : List RR
         (¬ ∃ c ∈ configured, c.rclass = cls ∧ Name.Equiv c.name n ∧
           c.type.val = RRType.cname) ∨
         BesideCnameAnswers cls configured qn.qtype.val n) →
-      full.rcode ≠ Rcode.nxDomain
-  cname : (full.rcode = Rcode.noError ∨ full.rcode = Rcode.nxDomain) →
+      full.rcode ≠ Rcode.nxDomain ∧ full.rcode ≠ Rcode.yxDomain
+  cname : (full.rcode = Rcode.noError ∨ full.rcode = Rcode.nxDomain ∨ full.rcode = Rcode.yxDomain) →
     ∀ qn ∈ q.question, (qn.qclass = cls ∨ qn.qclass.val = RRClass.any) →
       qn.qtype.val ≠ RRType.cname → qn.qtype.val ≠ RRType.any →
       ∀ n, AnswerName qn full.answer cls n → (z.Contains n ∧ ¬ (parentDs ∧ Name.Equiv n z.origin)) →

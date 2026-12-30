@@ -167,14 +167,14 @@ theorem ds_present_ok : ResponderFullOk (respTwo configuredPDs) qDs rDsYes := by
   rcases hz with rfl | rfl
   · obtain ⟨h1, h2, h3⟩ := parent_unreached (P := ParentDsAt _ qDs _) ds_at_cut
       (fun qn hqn c n han => below_of_eqv' (hr qn hqn c n han))
-    refine ⟨h1, h2, h3, ?_⟩
+    refine ⟨h1, h2, h3, ?_, referralRules_of_served (by decide)⟩
     intro qn hqn _ _ n han c hc _
     simp at hqn hc
     subst hqn hc
     exact ⟨by decide, fun _ => rfl, by decide, fun hn => absurd ⟨dsAt subExN, by simp, rfl, rfl, rfl⟩ hn⟩
   · obtain ⟨h1, h2, h3⟩ := triple_at_apex (P := ParentDsAt _ qDs _) zoneStructureC
       (parentDs_two _ _ ⟨dsQ, by simp, rfl, rfl⟩) rfl hr
-    exact ⟨h1, h2, h3, dsAtCutRules_of_no_cuts rfl⟩
+    exact ⟨h1, h2, h3, dsAtCutRules_of_no_cuts rfl, referralRules_of_no_cuts rfl⟩
 
 /-- The child's NODATA instead (its own SOA, no DS) from the server that also
 holds the parent's DS RRset fails `ResponderFullOk`: the parent's rules ask
@@ -184,7 +184,7 @@ theorem ds_present_child_rejected : ¬ ResponderFullOk (respTwo configuredPDs) q
   have hz := h.2.2.2.2.2.2.1 rfl (by decide) (fun o ho => by simp [Message.opt?] at ho)
     (fun ⟨⟨qn, hqn, ht⟩, _⟩ => by simp at hqn; subst hqn; revert ht; decide)
     (fun ⟨hr, _⟩ => absurd hr (by decide)) (zoneP, 1, configuredPDs) (by simp [respTwo])
-  obtain ⟨x, hx, -⟩ := (hz.2.2.2 dsQ (by simp) rfl rfl subExN (.question _ rfl) subExN (by simp)
+  obtain ⟨x, hx, -⟩ := (hz.2.2.2.1 dsQ (by simp) rfl rfl subExN (.question _ rfl) subExN (by simp)
     rfl).2.2.1 (dsAt subExN) (by simp) rfl rfl rfl
   simp at hx
 
@@ -202,7 +202,7 @@ theorem ds_absent_parent_soa_ok : ResponderFullOk (respTwo configuredP) qDs rDsP
   rcases hz with rfl | rfl
   · obtain ⟨h1, h2, h3⟩ := parent_unreached (P := ParentDsAt _ qDs _) zoneStructureP
       (fun qn hqn c n han => below_of_eqv' (hr qn hqn c n han))
-    refine ⟨h1, h2, h3, ?_⟩
+    refine ⟨h1, h2, h3, ?_, referralRules_of_served (by decide)⟩
     intro qn hqn _ _ n han c hc _
     simp at hqn hc
     subst hqn hc
@@ -214,7 +214,7 @@ theorem ds_absent_parent_soa_ok : ResponderFullOk (respTwo configuredP) qDs rDsP
       exact ⟨_, _, _, _, _, _, _, rfl, soaSent, by simp, by decide, by decide⟩
   · obtain ⟨h1, h2, h3⟩ := triple_at_apex (P := ParentDsAt _ qDs _) zoneStructureC
       (parentDs_two _ _ ⟨dsQ, by simp, rfl, rfl⟩) rfl hr
-    exact ⟨h1, h2, h3, dsAtCutRules_of_no_cuts rfl⟩
+    exact ⟨h1, h2, h3, dsAtCutRules_of_no_cuts rfl, referralRules_of_no_cuts rfl⟩
 
 /-- The child's NODATA (its own SOA) from a server that also holds the parent
 fails `ResponderFullOk`: the parent's zone governs the negative SOA at its
@@ -227,7 +227,7 @@ theorem ds_absent_child_soa_rejected : ¬ ResponderFullOk (respTwo configuredP) 
   have hnone : ¬ ∃ a ∈ configuredP, a.rclass = 1 ∧ a.type.val = 43 ∧ Name.Equiv a.name subExN := by
     decide
   obtain ⟨_, _, _, _, _, _, _, -, sent, hsent, hsame, -⟩ :=
-    (hz.2.2.2 dsQ (by simp) rfl rfl subExN (.question _ rfl) subExN (by simp) rfl).2.2.2 hnone soaRR
+    (hz.2.2.2.1 dsQ (by simp) rfl rfl subExN (.question _ rfl) subExN (by simp) rfl).2.2.2 hnone soaRR
       (by simp) rfl rfl rfl
   simp at hsent
   subst hsent
@@ -246,7 +246,7 @@ theorem ds_child_only_ok : ResponderFullOk respChild qDs rDsChildNo := by
   simp only [respChild, List.mem_singleton] at hz
   subst hz
   refine servedZoneRules_of (triple_inside zoneStructureC rfl (by decide) configuredC_no_cname
-    (by decide) rfl (by decide) (by decide) (by decide) ?_) (dsAtCutRules_of_no_cuts rfl)
+    (by decide) rfl (by decide) (by decide) (by decide) ?_) (dsAtCutRules_of_no_cuts rfl) (referralRules_of_no_cuts rfl)
   intro source hs ht _ _ _
   simp [configuredC] at hs
   rcases hs with rfl | rfl | rfl <;> simp [RRType.soa] at ht
@@ -292,9 +292,9 @@ theorem child_apex_ok : ResponderFullOk (respTwo configuredPDs) qSoaC rSoaC := b
   rcases hz with rfl | rfl
   · obtain ⟨h1, h2, h3⟩ := parent_unreached (P := ParentDsAt _ qSoaC _) ds_at_cut
       (fun qn hqn c n han => below_of_eqv' (hr qn hqn c n han))
-    exact ⟨h1, h2, h3, dsAtCutRules_of_type (by decide)⟩
+    exact ⟨h1, h2, h3, dsAtCutRules_of_type (by decide), referralRules_of_served (by decide)⟩
   · refine servedZoneRules_of (triple_inside zoneStructureC rfl (by decide) configuredC_no_cname
-      (by decide) rfl (by decide) (by decide) (by decide) ?_) (dsAtCutRules_of_no_cuts rfl)
+      (by decide) rfl (by decide) (by decide) (by decide) ?_) (dsAtCutRules_of_no_cuts rfl) (referralRules_of_no_cuts rfl)
     intro source _ _ _ hneg
     rcases hneg with h | ⟨-, hnt⟩
     · exact absurd h (by decide)
@@ -329,14 +329,14 @@ theorem alias_ds_present_ok : ResponderFullOk (respTwoX configuredPDs) qX rXDs :
       rcases reach_x hans han with h | h
       · exact below_trans' (below_of_eqv' h) (by decide)
       · exact below_of_eqv' h
-    refine ⟨h1, h2, h3, ?_⟩
+    refine ⟨h1, h2, h3, ?_, referralRules_of_served (by decide)⟩
     intro qn hqn _ _ n han c hc _
     simp at hqn hc
     subst hqn hc
     exact ⟨by decide, fun _ => rfl, by decide, fun hn => absurd ⟨dsAt subExN, by simp, rfl, rfl, rfl⟩ hn⟩
   · obtain ⟨h1, h2, h3⟩ := child_alias (q := qX) (r := rXDs) (P := ParentDsAt _ qX _) rfl
       (parentDs_twoX _ ⟨xQ, by simp, rfl, rfl⟩) (by simp) hans (by decide) rfl (by decide)
-    exact ⟨h1, h2, h3, dsAtCutRules_of_no_cuts rfl⟩
+    exact ⟨h1, h2, h3, dsAtCutRules_of_no_cuts rfl, referralRules_of_no_cuts rfl⟩
 
 /-- Along the same CNAME, DS absent: the CNAME, then NODATA with the
 parent's SOA: `ResponderFullOk` holds. -/
@@ -354,7 +354,7 @@ theorem alias_ds_absent_parent_soa_ok : ResponderFullOk (respTwoX configuredP) q
       rcases reach_x hans han with h | h
       · exact below_trans' (below_of_eqv' h) (by decide)
       · exact below_of_eqv' h
-    refine ⟨h1, h2, h3, ?_⟩
+    refine ⟨h1, h2, h3, ?_, referralRules_of_served (by decide)⟩
     intro qn hqn _ _ n han c hc _
     simp at hqn hc
     subst hqn hc
@@ -366,7 +366,7 @@ theorem alias_ds_absent_parent_soa_ok : ResponderFullOk (respTwoX configuredP) q
       exact ⟨_, _, _, _, _, _, _, rfl, soaSent, by simp, by decide, by decide⟩
   · obtain ⟨h1, h2, h3⟩ := child_alias (q := qX) (r := rXNo) (P := ParentDsAt _ qX _) rfl
       (parentDs_twoX _ ⟨xQ, by simp, rfl, rfl⟩) (by simp) hans (by decide) rfl (by decide)
-    exact ⟨h1, h2, h3, dsAtCutRules_of_no_cuts rfl⟩
+    exact ⟨h1, h2, h3, dsAtCutRules_of_no_cuts rfl, referralRules_of_no_cuts rfl⟩
 
 /-- The parent's DS RRset without the child's CNAME fails `ResponderFullOk`:
 the child keeps its rules at `x.sub.ex.`, whose CNAME must be copied
@@ -545,7 +545,12 @@ theorem mx_alone_full_ok : ResponderFullOk respMx qMx (rMx []) := by
   obtain rfl := List.mem_singleton.mp hz
   refine servedZoneRules_of (triple_inside (zoneStructure_append zoneStructureP (by decide)) rfl
     (by decide) (by decide) (by decide) rfl (by decide) (by decide) (by decide) ?_)
-    (dsAtCutRules_of_type (by decide))
+    (dsAtCutRules_of_type (by decide)) ?_
+  rotate_left
+  · intro _ qn hqn _ n led c hc below
+    obtain rfl := List.mem_singleton.mp hqn
+    obtain rfl := List.mem_singleton.mp hc
+    exact absurd (below_trans' (below_of_eqv' (answerName_no_cname (by decide) led).symm) below) (by decide)
   rintro _ _ _ _ (nx | ⟨-, open_⟩)
   · exact absurd nx (by decide)
   · exact absurd (terminal_of rfl (List.mem_cons_self ..) rfl rfl rfl (by decide) (by decide) _) open_

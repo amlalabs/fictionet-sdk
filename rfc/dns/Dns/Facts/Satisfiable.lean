@@ -443,7 +443,7 @@ theorem zoneAnswer_of_no_cname {q r : Message} {qn : Question} (hq : q.question 
     (haa : (r.rcode = Rcode.noError ∨ r.rcode = Rcode.nxDomain ∨ r.rcode = Rcode.yxDomain) →
       zone.Contains qn.qname → qn.qclass = 1 → r.header.aa = true)
     (hnx : qn.qclass = 1 → zone.Contains qn.qname → zone.NameExists 1 configured qn.qname →
-      r.rcode ≠ Rcode.nxDomain)
+      r.rcode ≠ Rcode.nxDomain ∧ r.rcode ≠ Rcode.yxDomain)
     (hdir : r.rcode = Rcode.noError → zone.Contains qn.qname →
       (qn.qclass = 1 ∨ qn.qclass.val = RRClass.any) →
       ∀ a ∈ configured, a.rclass = 1 → Name.Equiv a.name qn.qname →
@@ -474,7 +474,7 @@ theorem zoneAnswer_of_no_cname {q r : Message} {qn : Question} (hq : q.question 
 theorem wildcard_of {q r : Message} {qn : Question} (hq : q.question = [qn])
     (hno : ∀ x ∈ r.answer, x.type.val ≠ RRType.cname)
     (habsent : ¬ zone.NameExists 1 configured qn.qname → r.rcode = Rcode.nxDomain ∧ r.header.aa = true)
-    (hexist : zone.NameExists 1 configured qn.qname → r.rcode ≠ Rcode.nxDomain)
+    (hexist : zone.NameExists 1 configured qn.qname → r.rcode ≠ Rcode.nxDomain ∧ r.rcode ≠ Rcode.yxDomain)
     (hfrom : ∀ x ∈ r.answer, Name.Equiv x.name qn.qname → x.rclass = 1 → ∃ a ∈ configured, SameRR a x) :
     ZoneWildcardRules zone 1 configured q r := by
   have hnd : ∀ d ∈ configured, d.type.val ≠ 39 := by decide
@@ -661,7 +661,7 @@ theorem responderFull_of {q full : Message}
   ⟨hcd, ⟨false, hrec⟩, haa, ⟨hcomp, haxfr⟩, hadd, hnotimp,
     fun _ _ _ _ _ z hz => by
       simp [responder] at hz; subst hz
-      exact servedZoneRules_of ⟨hza, hwc, hns⟩ (dsAtCutRules_of_no_cuts rfl),
+      exact servedZoneRules_of ⟨hza, hwc, hns⟩ (dsAtCutRules_of_no_cuts rfl) (referralRules_of_no_cuts rfl),
     cnameLoopSignalled_of_no_cname hnc⟩
 
 theorem served_s1 : ServedOk responder s1 := by

@@ -54,7 +54,9 @@ theorem absentRules_of_rows {P : Dns.Zone × Fin (2 ^ 16) × List Dns.RR} {qtype
     UScalar.eq_of_val_eq (by rw [DnsResponderLookupMisc.NXDOMAIN_val, ← hr]; exact e)
   have hno0 : full.rcode = Dns.Rcode.noError → rcode = responder.write.NOERROR := fun e =>
     UScalar.eq_of_val_eq (by rw [DnsResponderLookupMisc.NOERROR_val, ← hr]; exact e)
-  refine ⟨fun hw e => h1 hw (hnx3 e), fun src hws e => ?_, fun src hws e hB x hx => ?_,
+  have hyx6 : full.rcode = Dns.Rcode.yxDomain → rcode = responder.write.YXDOMAIN := fun e =>
+    UScalar.eq_of_val_eq (by rw [DnsResponderLookupMisc.YXDOMAIN_val, ← hr]; exact e)
+  refine ⟨fun hw => ⟨fun e => (h1 hw).1 (hnx3 e), fun e => (h1 hw).2 (hyx6 e)⟩, fun src hws e => ?_, fun src hws e hB x hx => ?_,
     And.intro (fun src hws e hq5 hq255 c hc hcc hcn hct => ?_) (fun hno => ?_)⟩
   · have h2' := h2 src hws (hno0 e)
     split
@@ -65,7 +67,7 @@ theorem absentRules_of_rows {P : Dns.Zone × Fin (2 ^ 16) × List Dns.RR} {qtype
       simp only [hm] at h2'
       intro a ha' hac han' hsel hnb; rw [han]; exact h2' a ha' hac han' hsel hnb
   · rw [han] at hx; exact hb3 src hws (hno0 e) hB x hx
-  · rw [han]; exact h3 src hws (hnx3 e) hq5 hq255 c hc hcc hcn hct
+  · rw [han]; exact h3 src hws (e.imp hnx3 hyx6) hq5 hq255 c hc hcc hcn hct
   · obtain ⟨e1, e2⟩ := h4 hno
     refine ⟨?_, by rw [ha]; exact e2⟩
     rw [hr, e1, DnsResponderLookupMisc.NXDOMAIN_val]; rfl

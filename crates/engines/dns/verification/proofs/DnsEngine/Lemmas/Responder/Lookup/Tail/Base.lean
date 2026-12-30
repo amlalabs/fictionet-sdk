@@ -102,17 +102,17 @@ theorem refSecs_mk {MI : responder.Memory M Z R B O S X} {config : responder.Con
     {rows : List responder.RecordRow} {o : Dns.Bytes} {s : responder.Server M Z R B O S X}
     {rp : responder.write.Reply} {A : List Dns.RR} {z : Usize} {on : Dns.Name} {N G E : List Dns.RR}
     (h : DnsResponderLookupReferral.RState MI config held rows o s rp ⟨A, N, G, E⟩ ∧
-      (∀ x ∈ N, DnsResponderLookupReferral.NsRow rows o z on x) ∧
+      (∀ x, x ∈ N ↔ DnsResponderLookupReferral.NsRow rows o z on x) ∧
       (∀ y ∈ G, RefAddr .Glue N y) ∧ (∀ y ∈ E, RefAddr .NotGlue N y)) :
     RefSecs MI config held rows o s rp A z on N G E := by
   obtain ⟨hS, hN, hG, hE⟩ := h
-  exact { state := hS, ns := hN, glue := hG, extra := hE }
+  exact { state := hS, ns := fun x => (hN x).mp, glue := hG, extra := hE }
 
 theorem ref_secs {MI : responder.Memory M Z R B O S X} {config : responder.Config} {held : List Dns.RR}
     {rows : List responder.RecordRow} {o : Dns.Bytes} {s : responder.Server M Z R B O S X}
     {rp : responder.write.Reply} {A : List Dns.RR} {z : Usize} {on : Dns.Name}
     (h : ∃ N G E, DnsResponderLookupReferral.RState MI config held rows o s rp ⟨A, N, G, E⟩ ∧
-      (∀ x ∈ N, DnsResponderLookupReferral.NsRow rows o z on x) ∧
+      (∀ x, x ∈ N ↔ DnsResponderLookupReferral.NsRow rows o z on x) ∧
       (∀ y ∈ G, RefAddr .Glue N y) ∧ (∀ y ∈ E, RefAddr .NotGlue N y)) :
     ∃ N G E, RefSecs MI config held rows o s rp A z on N G E := by
   obtain ⟨N, G, E, h4⟩ := h

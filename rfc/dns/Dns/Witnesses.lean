@@ -1,6 +1,7 @@
 import Dns.Witnesses.AuditWitnesses
 import Dns.Witnesses.Backoff
 import Dns.Witnesses.Core
+import Dns.Witnesses.Denied
 import Dns.Witnesses.DoNothing
 import Dns.Witnesses.Encode
 import Dns.Witnesses.Liveness

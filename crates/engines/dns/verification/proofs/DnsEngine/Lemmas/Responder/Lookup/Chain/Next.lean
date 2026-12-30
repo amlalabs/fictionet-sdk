@@ -1,4 +1,5 @@
 import DnsEngine.Lemmas.Responder.Lookup.Chain.NextBase
+import DnsEngine.Lemmas.Responder.Lookup.Chain.Referral
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun DnsResponderStore DnsResponderLookupFrame DnsResponderLookupBuilt DnsResponderFinish
@@ -113,7 +114,7 @@ theorem next_node (hlaw : DnsResponderArena.MemoryLawful MI) (hq : q.question = 
     owners := ?_,
     targets := ?_,
     reach := ?_,
-    nocut := nocut_snoc hW.nocut hncut,
+    uncut := uncut_snoc hW.uncut hncut,
     later_qtype := (fun _ => ⟨h5, h255⟩),
     chain := ?_ }⟩
   · refine hW.settled' MI (fun x hx => List.mem_append_left _ hx) fun zd hin => ?_
@@ -274,7 +275,7 @@ theorem next_dname (hlaw : DnsResponderArena.MemoryLawful MI) (hq : q.question =
     owners := ?_,
     targets := ?_,
     reach := ?_,
-    nocut := nocut_snoc hW.nocut hncut,
+    uncut := uncut_snoc hW.uncut hncut,
     later_qtype := (fun _ => ⟨h5, h255⟩),
     chain := ?_ }⟩
   · refine hW.settled' MI hAA fun zd hin => ?_
@@ -392,7 +393,7 @@ theorem next_absent (hlaw : DnsResponderArena.MemoryLawful MI) (hq : q.question 
     owners := ?_,
     targets := ?_,
     reach := ?_,
-    nocut := nocut_snoc hW.nocut hncut,
+    uncut := uncut_snoc hW.uncut hncut,
     later_qtype := (fun _ => ⟨h5, h255⟩),
     chain := ?_ }⟩
   · refine hW.settled' MI hAA fun zd hin => ?_
@@ -616,15 +617,13 @@ theorem exact_visits (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
   obtain ⟨_, _, htar, hqn, -⟩ := hout full hfa hfr hfaa
   exact ⟨[] ++ W, fun n han => answerName_visited hqn htar han⟩
 
-/-! ## A DS query at a cut -/
+/-! ## The rules at the cuts of a zone -/
 
-/-- RFC 4035 3.1.4.1 (`Dns.Run.DsAtCutRules`, part of `Dns.Run.ServedZoneRules`
-for `DnsResponderLookupContent`'s zones field): for a completed walk from the
-question's name (`Follows` from `follow_follows`), in the reply `full` the
-rows stand for, every served zone answers a DS query reaching one of its cuts:
-NOERROR, AA, every DS RR it holds at the cut in the answer, and without one
-its SOA in the authority section with the negative TTL. -/
-theorem ds_group (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
+/-- `Dns.Run.DsAtCutRules` and `Dns.Run.ReferralRules`, parts of `Dns.Run.ServedZoneRules`
+for `DnsResponderLookupContent`'s zones field: for a completed walk from the
+question's name (`Follows` from `follow_follows`), the reply `full` the
+rows stand for has them at every name the answer reaches (`CutRules`). -/
+theorem cut_group (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
     {config : responder.Config} {held : List Dns.RR} (q : Dns.Message) (qn : Dns.Question) (hq : q.question = [qn])
     (ask : responder.Ask) {s : responder.Server M Z R B O S X} {rp : responder.write.Reply}
     {s' : responder.Server M Z R B O S X} {rp' : responder.write.Reply} {L : Secs}
@@ -635,19 +634,21 @@ theorem ds_group (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena
     (hqt : rp.qtype.val = qn.qtype.val) (hqc : rp.qclass.val = qn.qclass.val)
     (hB : Built MI s' rp' L) (full : Dns.Message) (hfa : full.answer = L.an) (hfn : full.authority = L.ns)
     (hfr : full.rcode = rp'.rcode.val) (hfaa : full.header.aa = rp'.aa) :
-    ∀ zd ∈ (dataOf MI s).zones, Dns.Run.DsAtCutRules zd.1 zd.2.1 zd.2.2 q full := by
+    ∀ zd ∈ (dataOf MI s).zones, Dns.Run.DsAtCutRules zd.1 zd.2.1 zd.2.2 q full ∧
+      Dns.Run.ReferralRules (dataOf MI s).zones q full zd := by
   have hW : WalkInv MI config held (dataOf MI s).zones q qn [] [] qn.qname true s rp 0#usize rp.qname_len :=
     .start hI hrc hm hqt hqc
-  obtain ⟨W, L', hB', hout, hds⟩ := walk MI hlaw hq ask hf [] [] qn.qname hW
-  have e := DnsResponderLookupNegative.built_unique hB hB'
-  subst e
-  intro zd hzd qn' hqn' h43 hcl n han c hc hnc
-  rw [hq, List.mem_singleton] at hqn'
-  rw [hqn'] at h43 hcl han ⊢
+  obtain ⟨W, L', hB', hout, hcut, -⟩ := walk MI hlaw hq ask hf [] [] qn.qname hW
+  obtain rfl := DnsResponderLookupNegative.built_unique hB hB'
   obtain ⟨_, _, htar, hqn, -⟩ := hout full hfa hfr hfaa
-  rw [← hcl] at han
-  obtain ⟨v, hv, hvn⟩ := answerName_visited hqn htar han
-  exact hds.1 full hfa hfn hfr hfaa v hv h43 zd hzd hcl.symm c hc (eqv_trans' hvn hnc)
+  have rules {n : Dns.Name} (led : Dns.AnswerName qn full.answer qn.qclass n) :
+      ∃ v, Dns.Name.Equiv v n ∧ CutRules (dataOf MI s).zones qn full v := by
+    obtain ⟨v, hv, hvn⟩ := answerName_visited hqn htar led
+    exact ⟨v, hvn, hcut full hfa hfn hfr hfaa v hv⟩
+  refine fun zd hzd => ⟨fun qn' hqn' h43 hcl n han c hc hnc => ?_, fun _ qn' hqn' hcl n han c hc below notDs noZone r mem rclass type owner => ?_⟩ <;>
+    obtain rfl := List.mem_singleton.mp (hq ▸ hqn') <;> rw [← hcl] at han <;> obtain ⟨v, hvn, rule⟩ := rules han
+  · exact rule.ds h43 zd hzd hcl.symm c hc (eqv_trans' hvn hnc)
+  · exact rule.referral zd c (LeftAt.congr ⟨hzd, hcl.symm, hc, below, notDs, noZone⟩ hvn) r mem rclass type owner
 
 /-! ## A CNAME loop is not answered NOERROR -/
 

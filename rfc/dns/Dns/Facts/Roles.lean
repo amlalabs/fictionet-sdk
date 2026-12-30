@@ -94,7 +94,10 @@ theorem served_t3 : NonEdnsServedOk plainResponder t3 := by
     rfl, ⟨false, recursion_r2⟩, aaOnly_r2, ⟨complete_r2, axfrAnswerOk_of_not (by decide)⟩,
     additional_none (by decide) rfl,
     (fun h => by simp [plainResponder] at h),
-    (fun _ _ _ _ _ z hz => by simp [plainResponder] at hz; subst hz; exact servedZoneRules_of ⟨zoneAnswer_r2, wildcard_r2, negSoa_r2⟩ (dsAtCutRules_of_no_cuts rfl)),
+    (fun _ _ _ _ _ z hz => by
+      simp [plainResponder] at hz; subst hz
+      exact servedZoneRules_of ⟨zoneAnswer_r2, wildcard_r2, negSoa_r2⟩ (dsAtCutRules_of_no_cuts rfl)
+        (referralRules_of_no_cuts rfl)),
     cnameLoopSignalled_of_no_cname (by decide)⟩
 
 /-- The responder without EDNS meets RFC 6891 7 over its whole run. -/
@@ -240,6 +243,18 @@ theorem not_contains_wwwSub {n : Name} (h : Name.Equiv n wwwSubN) : ¬ zoneP.Con
   rw [h']
   decide
 
+/-- The referral has the NS records of the cut (RFC 1034 4.3.2 step 3b). -/
+theorem referral_rR {zones : List (Zone × Fin (2 ^ 16) × List RR)} : ReferralRules zones qR rR (zoneP, 1, configuredP) := by
+  intro _ _ _ _ _ _ c hc _ _ _ r hr _ ns atCut
+  obtain rfl := List.mem_singleton.mp hc
+  simp [configuredP] at hr
+  rcases hr with rfl | rfl | rfl | rfl | rfl
+  · cases ns
+  · exact absurd atCut (by decide)
+  · cases ns
+  · exact ⟨nsSubRR, by simp, sameRR_refl _⟩
+  · cases ns
+
 theorem zoneAnswer_rR : ZoneAnswerComplete zoneP 1 configuredP qR rR := by
   refine ⟨zoneStructureP, ?_, ?_, ?_, ?_, ?_⟩
   · rintro _ ⟨qn, hqn, hz, -⟩
@@ -330,7 +345,9 @@ theorem served_sR : ServedOk referralResponder sR := by
       rfl, ⟨false, by unfold RecursionResponseRules; decide⟩, (fun h => by cases h),
       ⟨by unfold AnswerRRSetsComplete; decide, axfrAnswerOk_of_not (by decide)⟩, additional_rR,
       (fun h => by simp [referralResponder] at h),
-      (fun _ _ _ _ _ z hz => by simp [referralResponder] at hz; subst hz; exact servedZoneRules_of ⟨zoneAnswer_rR, wildcard_rR, negSoa_rR⟩ (dsAtCutRules_of_type (by decide))),
+      (fun _ _ _ _ _ z hz => by
+        simp [referralResponder] at hz; subst hz
+        exact servedZoneRules_of ⟨zoneAnswer_rR, wildcard_rR, negSoa_rR⟩ (dsAtCutRules_of_type (by decide)) referral_rR),
       cnameLoopSignalled_of_no_cname (by decide)⟩
 
 /-- Every rule the first world states for the answers of its server holds

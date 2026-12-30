@@ -408,30 +408,35 @@ theorem nsRow_type {rows : List responder.RecordRow} {o : Dns.Bytes} {z : Usize}
   obtain ⟨hty, -, -⟩ := rrOf_fields hrow.2.2.1
   rw [hty, fin16_val, hrow.2.1, DnsEffect.Responder.Store.NS_val]; rfl
 
-/-- RFC 1034 4.3.2 step 3b: a zone row the walk of `referral` puts in the
-authority section is an NS RR of zone `z` owned by the cut's owner `on`. -/
-theorem nsRow_of_cut (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
+/-- RFC 1034 4.3.2 step 3b: the walk of `referral` puts in the authority
+section the zone rows that are NS RRs of zone `z` owned by the cut's owner `on`. -/
+theorem cut_iff (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
     {config : responder.Config} {s : responder.Server M Z R B O S X} (hg : StoreGood MI config s)
     {z owner : Usize} {on : Dns.Name} {lim l : Nat} (hon : NameAt (octetsOf MI s) lim owner.val l on)
-    {i : Usize} {row : responder.RecordRow}
-    (cut : DnsEffect.Responder.Resolve.Referral.Cut MI s z owner i row true)
+    {i : Usize} {row : responder.RecordRow} {b : Bool}
+    (cut : DnsEffect.Responder.Resolve.Referral.Cut MI s z owner i row b)
     (hil : i.val < (recordRows MI s).length) {y : Dns.RR}
     (hy : rrOf (octetsOf MI s) ((recordRows MI s)[i.val]'hil) = some y) :
-    NsRow (recordRows MI s) (octetsOf MI s) z on y := by
-  obtain ⟨hil0, y0, hrec, hrow⟩ := row_view MI hlaw (hg.toW MI none) i cut.lt
-  have e : row = (recordRows MI s)[i.val]'hil0 := DnsEffect.Lib.ok_inj (cut.read.symm.trans hrec)
-  subst e
-  have hyy : y = y0 := Option.some.inj (hy.symm.trans hrow.rr)
-  subst hyy
-  have hc := cut.isNs
-  simp only [DnsEffect.Responder.Resolve.nsOfZone, Bool.and_eq_true, decide_eq_true_eq] at hc
-  obtain ⟨oc, hoc, hov⟩ := octets_ok MI hlaw s
-  obtain ⟨c, hcb, hcv⟩ := DnsEngineNames.zones_same_name_rfc oc oc _ owner y.name on _ _ hrow.owner.1
-    hon.1 (drop_of_nameAt oc hov hrow.owner) (drop_of_nameAt oc hov hon)
-  have hct : c = true := DnsEffect.Lib.ok_inj (hcb.symm.trans (cut.owner cut.isNs hoc))
-  exact nsRow_of hil hc.1 hc.2 hy (hcv.mp hct)
+    b = true ↔ ((recordRows MI s)[i.val]'hil).zone = z ∧
+      ((recordRows MI s)[i.val]'hil).kind = responder.store.NS ∧ Dns.Name.Equiv y.name on := by
+  obtain ⟨_, y0, hrec, hrow⟩ := row_view MI hlaw (hg.toW MI none) i cut.lt
+  obtain rfl := DnsEffect.Lib.ok_inj (cut.read.symm.trans hrec)
+  obtain rfl : y = y0 := Option.some.inj (hy.symm.trans hrow.rr)
+  have isNs : DnsEffect.Responder.Resolve.nsOfZone ((recordRows MI s)[i.val]'hil) z = true ↔
+      ((recordRows MI s)[i.val]'hil).zone = z ∧ ((recordRows MI s)[i.val]'hil).kind = responder.store.NS := by
+    simp only [DnsEffect.Responder.Resolve.nsOfZone, Bool.and_eq_true, decide_eq_true_eq]
+  rw [← and_assoc, ← isNs]
+  cases cut with
+  | other _ _ notNs => simp only [notNs, Bool.false_eq_true, false_and]
+  | ns _ _ ns octets owned =>
+    obtain ⟨oc, hoc, hov⟩ := octets_ok MI hlaw s
+    obtain rfl := DnsEffect.Lib.ok_inj (octets.symm.trans hoc)
+    obtain ⟨c, hcb, hcv⟩ := DnsEngineNames.zones_same_name_rfc _ _ _ owner y.name on _ _ hrow.owner.1
+      hon.1 (drop_of_nameAt _ hov hrow.owner) (drop_of_nameAt _ hov hon)
+    obtain rfl := DnsEffect.Lib.ok_inj (owned.symm.trans hcb)
+    simp only [ns, true_and, hcv]
 
-/-- What the walk of `referral` leaves: authority RRs `N` from NS rows of
+/-- What the walk of `referral` leaves: authority RRs `N`, which are the NS rows of
 zone `z` owned by `on`, glue `G` and other addresses `E` of their targets,
 after the answer RRs `A`. -/
 structure RefRows (MI : responder.Memory M Z R B O S X) (config : responder.Config) (held : List Dns.RR)
@@ -439,7 +444,7 @@ structure RefRows (MI : responder.Memory M Z R B O S X) (config : responder.Conf
     (rp : responder.write.Reply) (A : List Dns.RR) (z : Usize) (on : Dns.Name) (N G E : List Dns.RR) :
     Prop where
   state : RState MI config held rows o s rp ⟨A, N, G, E⟩
-  ns : ∀ x ∈ N, NsRow rows o z on x
+  ns : ∀ x, x ∈ N ↔ NsRow rows o z on x
   glue : ∀ y ∈ G, RefAddr .Glue N y
   extra : ∀ y ∈ E, RefAddr .NotGlue N y
 
@@ -481,8 +486,8 @@ theorem referral_tail_ref (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespo
 
 /-- The walk of `referral` (RFC 1034 4.3.2 step 3b, "Copy the NS RRs for
 the subzone into the authority section of the reply"): it puts NS RRs of
-zone `z` owned by the cut's owner `on` into the authority section, then runs
-the two address passes. -/
+zone `z` owned by the cut's owner `on` into the authority section, all of
+them, then runs the two address passes. -/
 theorem referral_walk_ref (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
     {config : responder.Config} {held : List Dns.RR} {rows : List responder.RecordRow} {o : Dns.Bytes}
     (A : List Dns.RR) {z owner : Usize} {on : Dns.Name} {lim l : Nat} (hon : NameAt o lim owner.val l on)
@@ -491,33 +496,47 @@ theorem referral_walk_ref (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespo
     {rp' : responder.write.Reply}
     (w : DnsEffect.Responder.Resolve.Referral.Walk MI z owner s rp i r s' rp') :
     ∀ N, RState MI config held rows o s rp ⟨A, N, [], []⟩ → (∀ x ∈ N, NsRow rows o z on x) →
+      (∀ j (hj : j < rows.length), j < i.val → (rows[j]'hj).zone = z → (rows[j]'hj).kind = responder.store.NS →
+        ∀ x, rrOf o (rows[j]'hj) = some x → Dns.Name.Equiv x.name on → x ∈ N) →
       SameHead rp rp' ∧ (r = .Ok () → ∃ N' G E, RefRows MI config held rows o s' rp' A z on N' G E) := by
   induction w with
-  | pass cut step rest ih => exact ih
+  | pass cut step rest ih =>
+    intro N hS hN hAll
+    refine ih N hS hN fun j hj lt zone kind x hx owned => ?_
+    have hr := hS.rows; have ho := hS.oct
+    subst hr ho
+    rcases Nat.lt_succ_iff_lt_or_eq.mp (step ▸ lt) with lt | rfl
+    · exact hAll j hj lt zone kind x hx owned
+    · cases (cut_iff MI hlaw hS.good hon cut hj hx).mpr ⟨zone, kind, owned⟩
   | added cut add step rest ih =>
-    intro N hS hN
+    intro N hS hN hAll
     obtain ⟨hm1, e1, hadd⟩ := add_ref MI hlaw hS .Authority (by simp [Secs.Open]) _ cut.lt
       (addrRow_low _ (by simp [rank])) add
     obtain ⟨hil, y, hy, S1⟩ := hadd _ rfl
     have hr := hS.rows; have ho := hS.oct
     subst hr ho
-    have hy' := nsRow_of_cut MI hlaw hS.good hon cut hil hy
+    obtain ⟨zone, kind, owned⟩ := (cut_iff MI hlaw hS.good hon cut hil hy).mp rfl
     obtain ⟨hs, hres⟩ := ih (N ++ [y]) S1 (fun x hx => by
       rcases List.mem_append.mp hx with hx | hx
       · exact hN x hx
-      · rw [List.mem_singleton] at hx; subst hx; exact hy')
+      · rw [List.mem_singleton] at hx; subst hx; exact nsRow_of hil zone kind hy owned)
+      fun j hj lt zone kind x hx owned => by
+        rcases Nat.lt_succ_iff_lt_or_eq.mp (step ▸ lt) with lt | rfl
+        · exact List.mem_append_left _ (hAll j hj lt zone kind x hx owned)
+        · obtain rfl := Option.some.inj (hy.symm.trans hx)
+          exact List.mem_append_right _ (List.mem_singleton_self _)
     exact ⟨e1.trans hs, hres⟩
   | full cut add =>
-    intro N hS hN
+    intro N hS hN _
     obtain ⟨-, e1, -⟩ := add_ref MI hlaw hS .Authority (by simp [Secs.Open]) _ cut.lt
       (addrRow_low _ (by simp [rank])) add
     exact ⟨e1, fun h => by cases h⟩
   | glueFull past stop_ glue =>
-    intro N hS hN
+    intro N hS hN _
     obtain ⟨hs1, -⟩ := referral_tail_ref MI hlaw hS (fun x hx => nsRow_type (hN x hx)) stop_ glue
     exact ⟨hs1, fun h => by cases h⟩
   | tail past stop_ glue others =>
-    intro N hS hN
+    intro N hS hN hAll
     have hNS := fun x hx => nsRow_type (hN x hx)
     obtain ⟨hs1, hI1⟩ := referral_tail_ref MI hlaw hS hNS stop_ glue
     obtain ⟨G, S1, hG⟩ := hI1 rfl
@@ -535,7 +554,13 @@ theorem referral_walk_ref (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespo
       simp only at ha hn ⊢
       rw [ha, hn]
     rw [hL2] at S2
-    refine ⟨N, L2.gl, L2.ex, { state := S2, ns := hN, glue := fun y hy => ?_, extra := fun y hy => ?_ }⟩
+    have all : ∀ x, NsRow rows o z on x → x ∈ N := by
+      rintro x ⟨j, hj, zone, kind, hx, owned⟩
+      refine hAll j hj (Nat.lt_of_lt_of_le ?_ past) zone kind x hx owned
+      have hr := hS.rows
+      subst hr
+      rwa [recordRows_length MI (hS.good.toW MI none)] at hj
+    refine ⟨N, L2.gl, L2.ex, { state := S2, ns := fun x => ⟨hN x, all x⟩, glue := fun y hy => ?_, extra := fun y hy => ?_ }⟩
     · rcases g2.gl y hy with hy | ⟨hp, -⟩
       · exact hG y hy
       · cases hp
@@ -545,7 +570,7 @@ theorem referral_walk_ref (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespo
 
 /-- RFC 1034 4.3.2 step 3b: `referral` for the cut owned by NS record `cut`
 of zone `z`, on a reply with answer RRs `A` and nothing after them, sets
-NOERROR and, unless it runs out of room, leaves RRs `⟨A, N, G, E⟩`: `N` NS
+NOERROR and, unless it runs out of room, leaves RRs `⟨A, N, G, E⟩`: `N` the NS
 RRs of zone `z` owned by the cut record's owner, `G` in-domain glue for them
 (RFC 9471 3.1), `E` other addresses of their targets. -/
 theorem referral_ref (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
@@ -555,7 +580,7 @@ theorem referral_ref (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
     {r s' rp'} (h : responder.resolve.Server.referral MI s rp z cut = ok (r, s', rp')) :
     rp'.rcode = responder.write.NOERROR ∧ rp'.aa = rp.aa ∧ rp'.blocked = rp.blocked ∧
       (r = .Ok () → ∃ (hc : cut.val < rows.length) (yc : Dns.RR), rrOf o (rows[cut.val]'hc) = some yc ∧
-        ∃ N G E, RState MI config held rows o s' rp' ⟨A, N, G, E⟩ ∧ (∀ x ∈ N, NsRow rows o z yc.name x) ∧
+        ∃ N G E, RState MI config held rows o s' rp' ⟨A, N, G, E⟩ ∧ (∀ x, x ∈ N ↔ NsRow rows o z yc.name x) ∧
           (∀ y ∈ G, RefAddr .Glue N y) ∧ (∀ y ∈ E, RefAddr .NotGlue N y)) := by
   cases (DnsEffect.Responder.Resolve.referral_effect MI s rp z cut r s' rp').mp h with
   | mk read walk =>
@@ -565,7 +590,7 @@ theorem referral_ref (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
     have e := DnsEffect.Lib.ok_inj (read.symm.trans hrec)
     subst e
     obtain ⟨hsh, hres⟩ := referral_walk_ref MI hlaw A hrow.owner walk []
-      (hS.head responder.write.NOERROR rp.aa rp.blocked) (fun x hx => by cases hx)
+      (hS.head responder.write.NOERROR rp.aa rp.blocked) (fun x hx => by cases hx) (fun _ _ lt => absurd lt (by simp))
     refine ⟨hsh.1, hsh.2.1, hsh.2.2, fun hok => ?_⟩
     obtain ⟨N, G, E, hR⟩ := hres hok
     exact ⟨hil, yc, hrow.rr, N, G, E, hR.state, hR.ns, hR.glue, hR.extra⟩

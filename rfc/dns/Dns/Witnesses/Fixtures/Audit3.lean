@@ -114,7 +114,7 @@ theorem q1_neg_cname_nx_any_nodata :
     ¬ ZoneAnswerComplete zone 1 zdataAlias qAnAny rWwwAnyNoData := by
   constructor
   · intro h
-    exact h.2.2.1 anQCname (by simp) rfl anN (.question _ rfl) (by decide) (by decide) (Or.inl rfl) (by decide)
+    exact (h.2.2.1 anQCname (by simp) rfl anN (.question _ rfl) (by decide) (by decide) (Or.inl rfl)).1 (by decide)
   · intro h
     obtain ⟨x, hx, -⟩ := h.2.2.2.2.1 rfl anQAny (by simp) (Or.inl rfl) anN (.question _ rfl) (by decide)
       (Or.inr (Or.inl rfl)) anCnameWww (by simp) rfl rfl (Or.inr (Or.inl rfl))
@@ -210,7 +210,8 @@ theorem wc_stop {conf : List RR} {wc : RR} {qt : Fin (2 ^ 16)}
   have hrc : (⟨hdr 220 true 0 true false 0, [⟨wcQueryN, qt, 1⟩], [{ wc with name := wcQueryN }], [], []⟩ :
       Message).rcode = Rcode.noError := rfl
   have hnx : (⟨hdr 220 true 0 true false 0, [⟨wcQueryN, qt, 1⟩], [{ wc with name := wcQueryN }], [], []⟩ :
-      Message).rcode ≠ Rcode.nxDomain := by rw [hrc]; decide
+      Message).rcode ≠ Rcode.nxDomain ∧ (⟨hdr 220 true 0 true false 0, [⟨wcQueryN, qt, 1⟩],
+        [{ wc with name := wcQueryN }], [], []⟩ : Message).rcode ≠ Rcode.yxDomain := by rw [hrc]; decide
   constructor
   · refine ⟨hzs, fun _ _ => rfl, fun _ _ _ _ _ _ _ _ => hnx, ?_, ?_,
       fun _ qn hqn _ _ _ _ hb => by simp at hqn; subst hqn; exact absurd hb.1 (not_beside_of hqt)⟩
@@ -226,7 +227,7 @@ theorem wc_stop {conf : List RR} {wc : RR} {qt : Fin (2 ^ 16)}
     simp at hqn; subst hqn
     have heq := answerName_noFollow hqt han
     refine ⟨fun _ d hd _ hdt => absurd hdt (hnd d hd), fun _ _ => ⟨fun _ => hnx,
-      ?_, fun _ _ _ hb => absurd hb.1 (not_beside_of hqt), fun _ _ h => absurd h hnx,
+      ?_, fun _ _ _ hb => absurd hb.1 (not_beside_of hqt), fun _ _ h => absurd h (not_or.mpr hnx),
       fun hno => absurd ⟨_, wc_src_of heq hne hpar hwcx⟩ hno⟩,
       fun hex => absurd ((nameExists_congr heq).mp hex) hne⟩
     intro src hsrc _ a ha _ hanm _ _
@@ -333,8 +334,8 @@ theorem q1_neg_wildcard_cname_nx_any_nodata :
       rintro ⟨d, hd, -, ht, -⟩
       simp [wcGoneData] at hd
       rcases hd with rfl | rfl | rfl | rfl <;> simp at ht
-    exact ((h wcQCname (by simp) rfl wcQueryN (.question _ rfl) (by decide)).2.1 (by decide) hnd).1
-      ⟨_, wc_src_of rfl (by decide) (by decide) (by decide), Or.inl rfl⟩ (by decide)
+    exact (((h wcQCname (by simp) rfl wcQueryN (.question _ rfl) (by decide)).2.1 (by decide) hnd).1
+      ⟨_, wc_src_of rfl (by decide) (by decide) (by decide), Or.inl rfl⟩).1 (by decide)
   · intro h
     have hnd : ¬ zone.DnameMatch 1 auditZoneData wcQueryN := by
       rintro ⟨d, hd, -, ht, -⟩

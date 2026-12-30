@@ -121,14 +121,15 @@ theorem done_dname (hlaw : DnsResponderArena.MemoryLawful MI) (hq : q.question =
     refine walk_close MI hW L hB (by rw [hLA]; exact hAA1) ?_ (by rw [hLA]; exact htold) ?_
       (Or.inr (Or.inr (Or.inr (Or.inl ⟨hrc1, x2, by rw [hLA]; exact hx2, ⟨w1, w2.trans hycl, w3, ⟨w4, t, w5, w6⟩⟩⟩))))
       (fun hf => by rw [haa1]; exact hW.aaT MI) (fun _ _ => by rw [haa1]; exact hW.aaT MI)
-      (fun _ _ _ _ _ => dsAt_of_not hncut) (fun _ _ _ => ne_noerror (by rw [hrc1, yxdomain_val]; decide))
+      (fun _ _ _ _ _ => hncut.rules) (fun _ _ _ => ne_noerror (by rw [hrc1, yxdomain_val]; decide))
     · intro full hfa hfr hfaa zd hin
       have e := inz_eq MI hg hW.zones z.val hzl (by rw [hzc, hW.qclass]) hcont hin
       subst e
       obtain ⟨hn0, hn1⟩ := yx_not full rp'.rcode hfr hrc1
       refine {
-        exists_ne_nxdomain := fun he => absurd he hnex
-        cname_copied := fun h => by rcases h with h | h <;> contradiction
+        exists_not_denied := fun he => absurd he hnex
+        cname_copied := fun _ _ _ r mem rclass owner _ _ =>
+          absurd ⟨r, mem, rclass, (DnsResponderLookupNegative.zone_rr_facts MI hg z.val hzl r mem).2, below_of_eqv owner⟩ hnex
         noerror_selected := fun h => absurd h hn0
         beside_no_cname := fun h => by rcases h with h | h <;> contradiction
         dname_part := ?_
@@ -176,7 +177,7 @@ theorem done_dname (hlaw : DnsResponderArena.MemoryLawful MI) (hq : q.question =
       (Or.inr (Or.inl hrc1))
       (fun _ => by rw [headSame.2.1]; exact hW.aaT MI)
       (fun _ _ => by rw [headSame.2.1]; exact hW.aaT MI)
-      (fun _ _ _ _ _ => dsAt_of_not hncut) (fun h5 h255 _ => (hstop h5 h255).elim)
+      (fun _ _ _ _ _ => hncut.rules) (fun h5 h255 _ => (hstop h5 h255).elim)
     · intro full hfa hfr hfaa zd hin
       have e := inz_eq MI hg hW.zones z.val hzl (by rw [hzc, hW.qclass]) hcont hin
       subst e
@@ -187,7 +188,7 @@ theorem done_dname (hlaw : DnsResponderArena.MemoryLawful MI) (hq : q.question =
         exact hnex (DnsResponderSpec.nameExists_iff.mpr ⟨r,
           { mem := member, rclass := facts.1, in_zone := facts.2, below := below_of_eqv eqName }⟩)
       refine {
-        exists_ne_nxdomain := fun he => absurd he hnex
+        exists_not_denied := fun he => absurd he hnex
         cname_copied := fun _ _ _ r member _ eqName _ _ => absurd eqName (noRecord r member)
         noerror_selected := fun _ _ r member _ eqName _ => absurd eqName (noRecord r member)
         beside_no_cname := fun _ ⟨_, r, member, ⟨_, eqName, _⟩⟩ => absurd eqName (noRecord r member)
@@ -269,7 +270,7 @@ theorem done_absent (hlaw : DnsResponderArena.MemoryLawful MI) (hq : q.question 
     obtain ⟨L, hR16⟩ := (hI1).rows; have hB := hR16.built; have hLA := hR16.an
     refine walk_close MI hW L hB (fun x hx => by rw [hLA]; exact hx) ?_ (by rw [hLA]; exact hW.told)
       (by rw [hLA]; exact hW.targets) (Or.inr (Or.inr (Or.inl hrc1))) (fun hf => by rw [haa1]; exact hW.aaT MI)
-      (fun _ _ => by rw [haa1]; exact hW.aaT MI) (fun _ _ _ _ _ => dsAt_of_not hncut)
+      (fun _ _ => by rw [haa1]; exact hW.aaT MI) (fun _ _ _ _ _ => hncut.rules)
       (fun _ _ _ => ne_noerror (by rw [hrc1, nxdomain_val]; decide))
     intro full _ _ _ zd hin
     have e := inz_eq MI hg hW.zones z.val hzl (by rw [hzc, hW.qclass]) hcont hin
@@ -287,7 +288,7 @@ theorem done_absent (hlaw : DnsResponderArena.MemoryLawful MI) (hq : q.question 
         exact absurd hx5 (hno5 (by rw [hW.qtype]; exact h5) (by rw [hW.qtype]; exact h255) j y hat)
     refine walk_close MI hW L hB (fun x hx => by rw [hN]; exact List.mem_append_left _ hx) ?_ ?_ ?_
       (Or.inr (Or.inl hrc1)) (fun hf => by rw [haa1]; exact hW.aaT MI) (fun _ _ => by rw [haa1]; exact hW.aaT MI)
-      (fun _ _ _ _ _ => dsAt_of_not hncut) (hW.loopOut MI hlaw hnl hkeep)
+      (fun _ _ _ _ _ => hncut.rules) (hW.loopOut MI hlaw hnl hkeep)
     · intro full _ _ _ zd hin
       have e := inz_eq MI hg hW.zones z.val hzl (by rw [hzc, hW.qclass]) hcont hin
       subst e

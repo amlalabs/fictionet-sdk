@@ -1,4 +1,5 @@
 import DnsEngine.Lemmas.Responder.Lookup.Chain.Told
+import DnsEngine.Lemmas.Responder.Lookup.Chain.Cuts
 import DnsEngine.Lemmas.Responder.MessageFields
 import DnsEngine.Effect.Responder.Write.Rcodes
 
@@ -32,43 +33,6 @@ theorem not_selects_cname {qt t : Nat} (h5 : qt ≠ Dns.RRType.cname) (h255 : qt
   simp only [Dns.QuestionSelectsType, Dns.RRType.any, Dns.RRType.cname, Dns.RRType.mailb, Dns.RRType.mb,
     Dns.RRType.mg, Dns.RRType.mr, Dns.RRType.maila, Dns.RRType.md, Dns.RRType.mf] at *
   omega
-
-/-- RFC 4035 3.1.4.1: for a DS question `qn`, the name `v` is ≡ a cut of a
-served zone of the question's class. -/
-def AtCut (Zs : List (Dns.Zone × Fin (2 ^ 16) × List Dns.RR)) (qn : Dns.Question) (v : Dns.Name) : Prop :=
-  qn.qtype.val = 43 ∧ ∃ zd ∈ Zs, zd.2.1 = qn.qclass ∧ ∃ c ∈ zd.1.cuts, Dns.Name.Equiv v c
-
-/-- What `Dns.Run.DsAtCutRules` asks of the reply `full` at the name `v`: for
-a DS question and every served zone `zd` of its class with a cut `c` ≡ `v`,
-NOERROR, AA when `c` is the question's name, every DS RR of `zd` at `c` in
-the answer, and without one `zd`'s SOA in the authority section with the
-negative TTL. -/
-def DsAt (Zs : List (Dns.Zone × Fin (2 ^ 16) × List Dns.RR)) (qn : Dns.Question) (full : Dns.Message)
-    (v : Dns.Name) : Prop :=
-  qn.qtype.val = 43 → ∀ zd ∈ Zs, zd.2.1 = qn.qclass → ∀ c ∈ zd.1.cuts, Dns.Name.Equiv v c →
-    full.rcode = Dns.Rcode.noError ∧ (Dns.Name.Equiv qn.qname c → full.header.aa = true) ∧
-    (∀ a ∈ zd.2.2, a.rclass = zd.2.1 → a.type.val = 43 → Dns.Name.Equiv a.name c →
-      ∃ x ∈ full.answer, Dns.SameRR x a) ∧
-    ((¬ ∃ a ∈ zd.2.2, a.rclass = zd.2.1 ∧ a.type.val = 43 ∧ Dns.Name.Equiv a.name c) →
-      ∀ s ∈ zd.2.2, s.type.val = Dns.RRType.soa → s.rclass = zd.2.1 → Dns.Name.Equiv s.name zd.1.origin →
-        ∃ mn rn ser rf rt ex mi, s.rdata = .soa mn rn ser rf rt ex mi ∧
-          ∃ sent ∈ full.authority, Dns.SameRR s sent ∧ sent.ttlRaw.val = min s.ttl (Dns.ttlClamp mi.val))
-
-theorem dsAt_of_not {Zs : List (Dns.Zone × Fin (2 ^ 16) × List Dns.RR)} {qn : Dns.Question}
-    {full : Dns.Message} {v : Dns.Name} (h : ¬ AtCut Zs qn v) : DsAt Zs qn full v :=
-  fun h43 zd hzd hzc c hc he => absurd ⟨h43, zd, hzd, ⟨hzc, c, hc, he⟩⟩ h
-
-theorem atCut_congr {Zs : List (Dns.Zone × Fin (2 ^ 16) × List Dns.RR)} {qn : Dns.Question} {v w : Dns.Name}
-    (h : AtCut Zs qn w) (he : Dns.Name.Equiv v w) : AtCut Zs qn v := by
-  obtain ⟨h43, zd, hzd, hzc, c, hc, hwc⟩ := h
-  exact ⟨h43, zd, hzd, ⟨hzc, c, hc, eqv_trans' he hwc⟩⟩
-
-theorem nocut_snoc {Zs : List (Dns.Zone × Fin (2 ^ 16) × List Dns.RR)} {qn : Dns.Question} {V : List Dns.Name}
-    {m : Dns.Name} (h : ∀ v ∈ V, ¬ AtCut Zs qn v) (hm : ¬ AtCut Zs qn m) : ∀ v ∈ V ++ [m], ¬ AtCut Zs qn v := by
-  intro v hv
-  rcases List.mem_append.mp hv with hv | hv
-  · exact h v hv
-  · rw [List.mem_singleton] at hv; subst hv; exact hm
 
 /-- `x` stands for the followed CNAME `g`: the same owner and the same
 target, as DNS compares names. -/
@@ -388,7 +352,7 @@ structure WalkInv (config : responder.Config) (held : List Dns.RR) (Zs : List (D
       ∃ v ∈ V ++ [m], Dns.Name.Equiv v t
   reach : qn.qtype.val ≠ Dns.RRType.cname → qn.qtype.val ≠ Dns.RRType.any →
     Dns.AnswerName qn A qn.qclass m
-  nocut : ∀ v ∈ V, ¬ AtCut Zs qn v
+  uncut : ∀ v ∈ V, Uncut Zs qn v
   later_qtype : first = false → qn.qtype.val ≠ Dns.RRType.cname ∧ qn.qtype.val ≠ Dns.RRType.any
   chain : FollowedChain qn V A m
 
@@ -409,7 +373,7 @@ theorem WalkInv.start {config : responder.Config} {held : List Dns.RR} {q : Dns.
   owners := nofun
   targets := nofun
   reach := fun _ _ => .question qn.qname (eqv_refl _)
-  nocut := nofun
+  uncut := nofun
   later_qtype := nofun
   chain := followedChain_nil qn }
 
@@ -430,7 +394,7 @@ def WalkOut (Zs : List (Dns.Zone × Fin (2 ^ 16) × List Dns.RR)) (q : Dns.Messa
     (first = false → rp'.aa = true) ∧
     (first = true → (∃ zd ∈ Zs, zd.2.1 = qn.qclass ∧ zd.1.Contains qn.qname) → rp'.aa = true)) ∧
   (∀ full : Dns.Message, full.answer = L.an → full.authority = L.ns → full.rcode = rp'.rcode.val →
-    full.header.aa = rp'.aa → ∀ v ∈ V ++ W, DsAt Zs qn full v) ∧
+    full.header.aa = rp'.aa → ∀ v ∈ V ++ W, CutRules Zs qn full v) ∧
   (qn.qtype.val ≠ Dns.RRType.cname → qn.qtype.val ≠ Dns.RRType.any → Dns.CnameLoopIn qn L.an →
     rp'.rcode ≠ responder.write.NOERROR)
 
@@ -470,7 +434,7 @@ theorem walk_close {config : responder.Config} {held : List Dns.RR} {Zs : List (
     (haa : first = false → rp'.aa = true)
     (haa1 : first = true → (∃ zd ∈ Zs, zd.2.1 = qn.qclass ∧ zd.1.Contains m) → rp'.aa = true)
     (hds : ∀ full : Dns.Message, full.answer = L.an → full.authority = L.ns → full.rcode = rp'.rcode.val →
-      full.header.aa = rp'.aa → DsAt Zs qn full m)
+      full.header.aa = rp'.aa → CutRules Zs qn full m)
     (hloop : qn.qtype.val ≠ Dns.RRType.cname → qn.qtype.val ≠ Dns.RRType.any → Dns.CnameLoopIn qn L.an →
       rp'.rcode ≠ responder.write.NOERROR) :
     WalkOut MI Zs q qn V [m] first s' rp' minimalAny := by
@@ -505,7 +469,7 @@ theorem walk_close {config : responder.Config} {held : List Dns.RR} {Zs : List (
       obtain ⟨v, hv, hvq⟩ := (hW.later hf).2
       exact ⟨v, List.mem_append_left _ hv, hvq⟩
   · rcases List.mem_append.mp hv with hv | hv
-    · exact dsAt_of_not (hW.nocut v hv)
+    · exact (hW.uncut v hv).rules
     · rw [List.mem_singleton] at hv; subst hv; exact hds full hfa hfn hfr hfaa
 
 /-- A name no zone of the class is at or above is in no zone of the class. -/

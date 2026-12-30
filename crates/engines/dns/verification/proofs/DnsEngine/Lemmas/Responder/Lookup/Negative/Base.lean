@@ -195,7 +195,7 @@ def AbsentRules (z : Dns.Zone) (cls : Fin (2 ^ 16)) (configured : List Dns.RR) (
           (¬ ∃ c ∈ configured, c.rclass = cls ∧ Dns.Name.Equiv c.name src ∧
             c.type.val = Dns.RRType.cname) ∨
           Dns.BesideCnameAnswers cls configured qn.qtype.val src)) →
-      full.rcode ≠ Dns.Rcode.nxDomain) ∧
+      full.rcode ≠ Dns.Rcode.nxDomain ∧ full.rcode ≠ Dns.Rcode.yxDomain) ∧
     (∀ src, Dns.WildcardSource z cls configured n src → full.rcode = Dns.Rcode.noError →
       if minimalAny && qn.qtype.val == Dns.RRType.any then
         (∃ a ∈ configured, a.rclass = cls ∧ Dns.Name.Equiv a.name src ∧
@@ -212,7 +212,8 @@ def AbsentRules (z : Dns.Zone) (cls : Fin (2 ^ 16)) (configured : List Dns.RR) (
     (∀ src, Dns.WildcardSource z cls configured n src → full.rcode = Dns.Rcode.noError →
       Dns.BesideCnameAnswers cls configured qn.qtype.val src →
       ∀ x ∈ full.answer, x.rclass = cls → Dns.Name.Equiv x.name n → x.type.val ≠ Dns.RRType.cname) ∧
-    (∀ src, Dns.WildcardSource z cls configured n src → full.rcode = Dns.Rcode.nxDomain →
+    (∀ src, Dns.WildcardSource z cls configured n src →
+      full.rcode = Dns.Rcode.nxDomain ∨ full.rcode = Dns.Rcode.yxDomain →
       qn.qtype.val ≠ Dns.RRType.cname → qn.qtype.val ≠ Dns.RRType.any →
       ∀ c ∈ configured, c.rclass = cls → Dns.Name.Equiv c.name src →
         c.type.val = Dns.RRType.cname →
@@ -229,7 +230,7 @@ structure AbsentParts (z : Dns.Zone) (cls : Fin (2 ^ 16)) (configured : List Dns
         (¬ ∃ c ∈ configured, c.rclass = cls ∧ Dns.Name.Equiv c.name src ∧
           c.type.val = Dns.RRType.cname) ∨
         Dns.BesideCnameAnswers cls configured qn.qtype.val src)) →
-    full.rcode ≠ Dns.Rcode.nxDomain
+    full.rcode ≠ Dns.Rcode.nxDomain ∧ full.rcode ≠ Dns.Rcode.yxDomain
   answers : ∀ src, Dns.WildcardSource z cls configured n src → full.rcode = Dns.Rcode.noError →
     if minimalAny && qn.qtype.val == Dns.RRType.any then
       (∃ a ∈ configured, a.rclass = cls ∧ Dns.Name.Equiv a.name src ∧
@@ -246,7 +247,8 @@ structure AbsentParts (z : Dns.Zone) (cls : Fin (2 ^ 16)) (configured : List Dns
   noCname : ∀ src, Dns.WildcardSource z cls configured n src → full.rcode = Dns.Rcode.noError →
     Dns.BesideCnameAnswers cls configured qn.qtype.val src →
     ∀ x ∈ full.answer, x.rclass = cls → Dns.Name.Equiv x.name n → x.type.val ≠ Dns.RRType.cname
-  synth : ∀ src, Dns.WildcardSource z cls configured n src → full.rcode = Dns.Rcode.nxDomain →
+  synth : ∀ src, Dns.WildcardSource z cls configured n src →
+    full.rcode = Dns.Rcode.nxDomain ∨ full.rcode = Dns.Rcode.yxDomain →
     qn.qtype.val ≠ Dns.RRType.cname → qn.qtype.val ≠ Dns.RRType.any →
     ∀ c ∈ configured, c.rclass = cls → Dns.Name.Equiv c.name src →
       c.type.val = Dns.RRType.cname →

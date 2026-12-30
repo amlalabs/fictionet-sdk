@@ -24,7 +24,7 @@ def AbsentRows (P : Dns.Zone × Fin (2 ^ 16) × List Dns.RR) (qtype rcode : U16)
         (qtype.val = Dns.RRType.cname ∨ qtype.val = Dns.RRType.any ∨
           (¬ ∃ c ∈ P.2.2, c.rclass = P.2.1 ∧ Dns.Name.Equiv c.name src ∧ c.type.val = Dns.RRType.cname) ∨
           Dns.BesideCnameAnswers P.2.1 P.2.2 qtype.val src)) →
-      rcode ≠ responder.write.NXDOMAIN) ∧
+      rcode ≠ responder.write.NXDOMAIN ∧ rcode ≠ responder.write.YXDOMAIN) ∧
     (∀ src, Dns.WildcardSource P.1 P.2.1 P.2.2 n src → rcode = responder.write.NOERROR →
       if minimalAny && qtype.val == Dns.RRType.any then
         (∃ a ∈ P.2.2, a.rclass = P.2.1 ∧ Dns.Name.Equiv a.name src ∧
@@ -41,14 +41,18 @@ def AbsentRows (P : Dns.Zone × Fin (2 ^ 16) × List Dns.RR) (qtype rcode : U16)
     (∀ src, Dns.WildcardSource P.1 P.2.1 P.2.2 n src → rcode = responder.write.NOERROR →
       Dns.BesideCnameAnswers P.2.1 P.2.2 qtype.val src →
       ∀ x ∈ an, x.rclass = P.2.1 → Dns.Name.Equiv x.name n → x.type.val ≠ Dns.RRType.cname) ∧
-    (∀ src, Dns.WildcardSource P.1 P.2.1 P.2.2 n src → rcode = responder.write.NXDOMAIN →
+    (∀ src, Dns.WildcardSource P.1 P.2.1 P.2.2 n src →
+      rcode = responder.write.NXDOMAIN ∨ rcode = responder.write.YXDOMAIN →
       qtype.val ≠ Dns.RRType.cname → qtype.val ≠ Dns.RRType.any →
       ∀ c ∈ P.2.2, c.rclass = P.2.1 → Dns.Name.Equiv c.name src → c.type.val = Dns.RRType.cname →
         ∃ x ∈ an, Dns.SameRR x { c with «name» := n }) ∧
     ((¬ ∃ src, Dns.WildcardSource P.1 P.2.1 P.2.2 n src) → rcode = responder.write.NXDOMAIN ∧ aa = true)
 
-theorem noerror_ne_nxdomain : responder.write.NOERROR ≠ responder.write.NXDOMAIN := by
-  rw [DnsEffect.Responder.Write.NOERROR_eq, DnsEffect.Responder.Write.NXDOMAIN_eq]; decide
+theorem noerror_not_denied :
+    responder.write.NOERROR ≠ responder.write.NXDOMAIN ∧ responder.write.NOERROR ≠ responder.write.YXDOMAIN := by
+  rw [DnsEffect.Responder.Write.NOERROR_eq, DnsEffect.Responder.Write.NXDOMAIN_eq,
+    DnsEffect.Responder.Write.YXDOMAIN_eq]
+  decide
 
 /-- A held zone holds its origin: its SOA is there (`ZoneStructure`). -/
 theorem nameExists_origin (MI : responder.Memory M Z R B O S X) {config : responder.Config}
@@ -333,7 +337,7 @@ theorem step_rows (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
         have hb1 := w1.built; have hrc1 := w1.rcode; have hwa := w1.wildAn; have hcopy := w1.covered
         have e := built_unique hb1 hb'
         subst e
-        refine ⟨fun _ => by rw [hrc1]; exact noerror_ne_nxdomain, fun src' hws' _ => ?_, fun src' hws' _ hB x hx hxc hxn => ?_, And.intro (fun src' hws' hnx' => absurd (hrc1 ▸ hnx') noerror_ne_nxdomain) (fun hno => absurd ⟨src, hws⟩ hno)⟩
+        refine ⟨fun _ => hrc1 ▸ noerror_not_denied, fun src' hws' _ => ?_, fun src' hws' _ hB x hx hxc hxn => ?_, And.intro (fun _ _ denied => absurd (hrc1 ▸ denied) (not_or.mpr noerror_not_denied)) (fun hno => absurd ⟨src, hws⟩ hno)⟩
         · rw [wildcardSource_unique hws' hws]
           split
           · rename_i hmin

@@ -12,7 +12,7 @@ import DnsEngine.Record.Responder.Owned
 `DoneGroups` (DnsResponderLookupContent) from its proved fields, and with
 it `MeetsRfc` for the responder.
 
-* `done_zones`: `DoneGroups.zones` from `exact_group`, `ds_group`,
+* `done_zones`: `DoneGroups.zones` from `exact_group`, `cut_group`,
   `wildcard_group` and `negative_group`.
 * `done_noDup`: `DoneGroups.noDup` (RFC 2181 5) from `done_noDup_of`, the
   within-section facts and `done_answerSep`.
@@ -61,12 +61,12 @@ theorem done_zones (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
   have hz' : z ∈ (dataOf MI (staged0 s t)).zones := hz
   have E := DnsResponderLookupChain.exact_group MI hlaw m q hq1 hcls.ne_any ask hF I0 hrc0 hn0 hkind hclass hb
     (fullOf config.udp_payload Q rp1 q L) rfl hfr hfa z hz'
-  have D := DnsResponderLookupChain.ds_group MI hlaw m q hq1 ask hF I0 hrc0 hn0 hkind hclass hb
+  have D := DnsResponderLookupChain.cut_group MI hlaw m q hq1 ask hF I0 hrc0 hn0 hkind hclass hb
     (fullOf config.udp_payload Q rp1 q L) rfl hfn hfr hfa z hz'
   refine ⟨E.1, DnsResponderLookupChain.zoneWildcardRules_of_parts' _ _ _ _ _ _ (DnsEffect.Responder.Resolve.isOne any)
     (fun qn hqn hcl n han hzc => (E.2 qn hqn hcl n han hzc).1)
     (fun qn hqn hcl n han hzc => hW qn hqn hcl n han hzc.1)
-    (fun qn hqn hcl n han hzc => (E.2 qn hqn hcl n han hzc).2), hN, D⟩
+    (fun qn hqn hcl n han hzc => (E.2 qn hqn hcl n han hzc).2), hN, D.1, D.2⟩
 
 /-- `DoneGroups.noDup` (RFC 2181 5) given no two copies within the answer
 section: the authority, glue and other address sections from

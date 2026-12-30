@@ -341,50 +341,14 @@ theorem auth_referral (hlaw : DnsResponderArena.MemoryLawful MI)
     (hb : responder.resolve.Server.at_cut MI s cut at_ = ok b) (hnds : ¬ (rp.qtype = responder.store.DS ∧ b = true))
     {s1 rp1} (href : responder.resolve.Server.referral MI s rp z cut = ok (.Ok (), s1, rp1)) :
     ∀ L, Built MI s1 rp1 L → L.ns ≠ [] → AuthEnd Zs q qn m rp1 L := by
-  have hg := hW.ainv.good
-  obtain ⟨rest, hx⟩ := drop_of_at (hW.named.2.2 st hst)
-  have hzb : z = best := by
-    rcases DnsResponderLookupChain.ds_zone_cases MI s best rp.qtype at_ z hz with h | ⟨hqd, st', cut', ⟨hst', hc', ha'⟩⟩
-    · exact h
-    · rw [hst, ok.injEq] at hst'; subst hst'
-      rw [ho, ok.injEq, Option.some.injEq] at hc'; subst hc'
-      rw [hb, ok.injEq] at ha'; subst ha'
-      exact absurd ⟨hqd, rfl⟩ hnds
-  subst hzb
-  obtain ⟨bl, hbs, -⟩ := DnsResponderLookupExact.best_zone_full MI hlaw (hg.toW MI none) st at_ rp.qclass m rest
-    hW.named.1 hx hzone
-  obtain ⟨hzl, hzcls, _, _hr24⟩ := hbs z rfl; obtain ⟨-, -⟩ := _hr24
-  have hzc : (zoneOf MI s z.val ((zoneRows MI s)[z.val]'hzl)).2.1 = qn.qclass := by
-    apply Fin.ext
-    show (fin16 _).val = _
-    rw [DnsResponderStore.fin16_val, hzcls, hW.qclass]
-  have hnc := DnsResponderLookupChain.not_contained_cut MI hlaw hg st at_ rp.qclass m rest hW.named.1 hx hzone ho
-  have _hs22 := hW.ainv; have hgs := _hs22.good; have hds := _hs22.data
-  obtain ⟨L0, hR24⟩ := _hs22.rows; have hb0 := hR24.built; have hf0 := hR24.allFrom; have ho0 := hR24.isOpen
-  obtain ⟨hn0, hg0, he0⟩ := ho0
-  have hL : L0 = ⟨L0.an, [], [], []⟩ := by
-    rcases L0 with ⟨a0, b0, c0, d0⟩
-    simp only at hn0 hg0 he0
-    subst hn0 hg0 he0
-    rfl
-  rw [hL] at hb0 hf0
-  have hS : DnsResponderLookupReferral.RState MI config held (recordRows MI s) (octetsOf MI s) s rp
-      ⟨L0.an, [], [], []⟩ := { good := hgs, data := hds, rows := rfl, oct := rfl, built := hb0, allFrom := hf0 }
-  obtain ⟨hrc, -, -, hres⟩ := DnsResponderLookupReferral.referral_ref MI hlaw hS z cut
-    (DnsResponderLookupTail.cut_lt MI ho) href
-  obtain ⟨hc, yc, hyc, N, G, E, hS', hN, -, -⟩ := hres rfl
-  obtain ⟨_, y, row, c, isCut, atCut⟩ := cut_row MI hlaw (hg.toW MI none) z (by rw [← zoneRows_length MI (hg.toW MI none)]; exact hzl) st at_ m
-    rest hW.named.1 hx _ hzl (DnsResponderLookupNegative.origin_at MI (hg.toW MI none) z.val hzl) ho
-  obtain rfl : y = yc := Option.some.inj (row.rr.symm.trans hyc)
   intro L hbL _
-  have e := DnsResponderLookupNegative.built_unique hS'.built hbL
-  subst e
-  refine ⟨fun x hx => ?_, Or.inr ⟨hrc, fun _ zd hzd hzdc hcm => ?_⟩⟩
-  · obtain ⟨j, hj, hjz, kind, hjr, owner⟩ := hN x hx
-    exact .referral (by rw [← hW.zones]; exact zoneOf_mem MI s z.val hzl) hzc (row_zone MI z hzl hj hjz hjr)
-      (by rw [DnsResponderLookupChain.type_val hjr, kind, NS_val]; rfl) isCut (eqv_trans owner atCut)
-      (DnsResponderStore.below_congr rfl atCut row.above_name)
-  · exact absurd hcm (hnc zd (by rw [hW.zones]; exact hzd) (by rw [hzdc, hW.qclass]))
+  obtain ⟨rfl, hrc, -, L', hB, -, zd, c, rows⟩ := DnsResponderLookupChain.referral_rows MI hlaw hW hst hzone hz ho hb hnds href
+  obtain rfl := DnsResponderLookupNegative.built_unique hB hbL
+  obtain ⟨rest, hx⟩ := drop_of_at (hW.named.2.2 st hst)
+  have hnc := DnsResponderLookupChain.not_contained_cut MI hlaw hW.ainv.good st at_ rp.qclass m rest hW.named.1 hx hzone ho
+  refine ⟨fun x hx => ?_, Or.inr ⟨hrc, fun _ zd hzd hzdc hcm => absurd hcm (hnc zd (by rw [hW.zones]; exact hzd) (by rw [hzdc, hW.qclass]))⟩⟩
+  obtain ⟨mem, type, owner⟩ := (rows.ns x).mp hx
+  exact .referral rows.isZone rows.rclass mem type rows.isCut owner rows.below
 
 theorem auth_dname (hlaw : DnsResponderArena.MemoryLawful MI)
     (hW : WalkInv MI config held Zs q qn V A m first s rp at_ len) {st : Slice U8} {z d : Usize}

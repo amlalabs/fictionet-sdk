@@ -490,11 +490,11 @@ theorem zone_rules_error {zones : List (Dns.Zone × Fin (2 ^ 16) × List Dns.RR)
     Dns.Run.ServedZoneRules zones q r (z, cls, conf) := by
   refine Dns.Run.servedZoneRules_of
     ⟨DnsResponderSpec.zoneAnswerComplete_iff.mpr
-      { structure_ := hzs, aa := ?_, not_nx := ?_, cname := ?_, complete := ?_, beside := ?_ }, ?_, ?_⟩
-    (Dns.Run.dsAtCutRules_of_class fun qn hqn _ => hcls qn hqn)
+      { structure_ := hzs, aa := ?_, not_denied := ?_, cname := ?_, complete := ?_, beside := ?_ }, ?_, ?_⟩
+    (Dns.Run.dsAtCutRules_of_class fun qn hqn _ => hcls qn hqn) fun _ qn hqn hc => absurd hc (hcls qn hqn)
   · rintro (h | h | h) <;> contradiction
   · intro qn hqn hc; exact absurd hc (hcls qn hqn)
-  · rintro (h | h) <;> contradiction
+  · rintro (h | h | h) <;> contradiction
   · intro h; contradiction
   · rintro (h | h) <;> contradiction
   · intro qn hqn hc; exact absurd hc (hcls qn hqn)

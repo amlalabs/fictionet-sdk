@@ -113,14 +113,14 @@ theorem crit01_neg_existing_and_ent :
     ¬ ZoneWildcardRules zone 1 auditZoneData qEnt rEntNx := by
   refine ⟨?_, ?_, ?_⟩
   · intro h
-    exact h.2.2.1 wwwQ (by simp) rfl wwwN (.question _ rfl) (by decide) (by decide)
-      (Or.inr (Or.inr (by decide))) rfl
+    exact (h.2.2.1 wwwQ (by simp) rfl wwwN (.question _ rfl) (by decide) (by decide)
+      (Or.inr (Or.inr (by decide)))).1 rfl
   · intro h
-    exact h.2.2.1 entQ (by simp) rfl entMidN (.question _ rfl) (by decide) (by decide)
-      (Or.inr (Or.inr (by decide))) rfl
+    exact (h.2.2.1 entQ (by simp) rfl entMidN (.question _ rfl) (by decide) (by decide)
+      (Or.inr (Or.inr (by decide)))).1 rfl
   · intro h
-    exact ((h entQ (by simp) rfl entMidN (.question _ rfl) (by decide)).2.2 (by decide)).1
-      (Or.inr (Or.inr (by decide))) rfl
+    exact (((h entQ (by simp) rfl entMidN (.question _ rfl) (by decide)).2.2 (by decide)).1
+      (Or.inr (Or.inr (by decide)))).1 rfl
 
 /-- CRIT-01 positive: wildcard CNAME `*.w.ex.` queried with `foo.w.ex. IN A`
 synthesizing `foo.w.ex. CNAME t.ex.` (and returning `targetA` for `t.ex.`)
@@ -226,30 +226,34 @@ theorem crit01_pos_wildcard_cname :
     · exact absurd (hxn.trans heq) (by decide)
     · exact Or.inl ⟨targetA, by simp, sameRR_refl _⟩
 
+/-- The wildcard `*.w.ex.` covers `foo.w.ex.`. -/
+theorem wcCname_covers : WildcardSource zone 1 auditZoneData wcQueryN wcCnameOwnerN := by
+  refine ⟨by decide, by decide, 1, by decide, by decide, by decide, ?_, rfl,
+    ⟨wcCnameRR, by simp, rfl, by decide, by decide⟩⟩
+  intro j hj1 hj2
+  have : j = 0 := by omega
+  subst this; decide
+
+/-- No DNAME is above `foo.w.ex.`. -/
+theorem wcCname_no_dname : ¬ zone.DnameMatch 1 auditZoneData wcQueryN := by
+  rintro ⟨d, hd, -, ht, -⟩
+  simp [auditZoneData] at hd
+  rcases hd with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp at ht
+
 /-- CRIT-01 negative: NXDOMAIN for a wildcard-matched name or omitting wildcard
 CNAME synthesis on `QTYPE = A` both fail `ZoneWildcardRules`. -/
 theorem crit01_neg_wildcard :
     ¬ ZoneWildcardRules zone 1 auditZoneData qWc rWcNx ∧
     ¬ ZoneWildcardRules zone 1 auditZoneData qWc rWcMissingCname := by
-  have hwc : WildcardSource zone 1 auditZoneData wcQueryN wcCnameOwnerN := by
-    refine ⟨by decide, by decide, 1, by decide, by decide, by decide, ?_, rfl,
-      ⟨wcCnameRR, by simp, rfl, by decide, by decide⟩⟩
-    intro j hj1 hj2
-    have : j = 0 := by omega
-    subst this; decide
-  have hnd : ¬ zone.DnameMatch 1 auditZoneData wcQueryN := by
-    rintro ⟨d, hd, -, ht, -⟩
-    simp [auditZoneData] at hd
-    rcases hd with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp at ht
   constructor
   · intro h
     obtain ⟨x, hx, -⟩ := ((h wcQ (by simp) rfl wcQueryN (.question _ rfl) (by decide)).2.1
-      (by decide) hnd).2.2.2.1 wcCnameOwnerN hwc rfl (by decide) (by decide)
+      (by decide) wcCname_no_dname).2.2.2.1 wcCnameOwnerN wcCname_covers (.inl rfl) (by decide) (by decide)
       wcCnameRR (by simp) rfl rfl rfl
     cases hx
   · intro h
     obtain ⟨x, hx, -⟩ := ((h wcQ (by simp) rfl wcQueryN (.question _ rfl) (by decide)).2.1
-      (by decide) hnd).2.1 wcCnameOwnerN hwc rfl wcCnameRR (by simp) rfl rfl (Or.inr rfl)
+      (by decide) wcCname_no_dname).2.1 wcCnameOwnerN wcCname_covers rfl wcCnameRR (by simp) rfl rfl (Or.inr rfl)
       (fun _ hb => absurd hb.1 (by decide))
     cases hx
 
@@ -433,8 +437,8 @@ theorem crit03_neg_ent_wildcard_nx : ¬ ZoneWildcardRules zone 1 entWcZoneData q
     rintro ⟨d, hd, -, ht, -⟩
     simp [entWcZoneData] at hd
     rcases hd with rfl | rfl | rfl | rfl <;> simp at ht
-  exact ((h entWcQ (by simp) rfl entWcQueryN (.question _ rfl) (by decide)).2.1
-    (by decide) hnd).1 ⟨entWcSrcN, entWc_source, Or.inr (Or.inr (by decide))⟩ rfl
+  exact (((h entWcQ (by simp) rfl entWcQueryN (.question _ rfl) (by decide)).2.1
+    (by decide) hnd).1 ⟨entWcSrcN, entWc_source, Or.inr (Or.inr (by decide))⟩).1 rfl
 
 /-! ## CRIT-04: `ResolverResponseMatches` requires `QR=0` query and `QR=1` response -/
 
