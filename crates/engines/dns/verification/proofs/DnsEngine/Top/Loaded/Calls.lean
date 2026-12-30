@@ -23,6 +23,7 @@ structure Calls (S : Type) where
   addRecord : S → responder.ZoneId → records.Record → Result (core.result.Result Unit responder.Refusal × S)
   block : S → names.Name → Result (core.result.Result Unit responder.Refusal × S)
   answer : S → responder.Transport → Slice U8 → Slice U8 → responder.Ask → Result (responder.Outcome × S × Slice U8)
+  answerTruncated : S → Slice U8 → Slice U8 → responder.Ask → Result (responder.Outcome × S × Slice U8)
   serve : S → Slice U8 → Slice U8 → Slice U8 → responder.Ask → Result (responder.stream.Served × S × Slice U8 × Slice U8)
 
 /-- The server that runs, on tables of any kind. A new one comes from the builder. -/
@@ -33,6 +34,7 @@ def engine {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X) : Calls 
   addRecord := responder.store.Server.add_record MI
   block := responder.store.Server.block MI
   answer := responder.resolve.Server.answer MI
+  answerTruncated := responder.resolve.Server.answer_truncated MI
   serve := responder.stream.serve MI
 
 /-- The domain name that a `Name` holds. -/
@@ -53,6 +55,10 @@ inductive Loaded {S : Type} (server : Calls S) (most : Nat) (zone : responder.st
   | answered {records : List records.Record} {s s' : S} {on : responder.Transport} {query out out' : Slice U8} {ask : responder.Ask}
       {outcome : responder.Outcome} (before : Loaded server most zone handle records s) (isQuery : RustSlice query) (isOut : RustSlice out)
       (call : server.answer s on query out ask = ok (outcome, s', out')) :
+      Loaded server most zone handle records s'
+  | truncated {records : List records.Record} {s s' : S} {query out out' : Slice U8} {ask : responder.Ask} {outcome : responder.Outcome}
+      (before : Loaded server most zone handle records s) (isQuery : RustSlice query) (isOut : RustSlice out)
+      (call : server.answerTruncated s query out ask = ok (outcome, s', out')) :
       Loaded server most zone handle records s'
   | served {records : List records.Record} {s s' : S} {stream out buffer out' buffer' : Slice U8} {ask : responder.Ask}
       {served : responder.stream.Served} (before : Loaded server most zone handle records s) (isStream : RustSlice stream)
