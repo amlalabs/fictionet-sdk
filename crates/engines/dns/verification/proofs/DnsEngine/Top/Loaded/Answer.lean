@@ -11,8 +11,9 @@ the program loaded for the name, with the TTL it gave them (`AnswersWhatWasLoade
 What RFC 1034 leaves open and the statement fixes: the records are in the order in which they were loaded, an owner has the letters it was
 loaded with, and no name is compressed.
 
+That a call which loads a zone or a record returns is a statement of its own, `ReturnsFromEveryLoad`.
+
 Not said, and so open:
-* that a call which loads a zone or a record returns;
 * a server that accepts no zone or record, and a program that goes on after a zone or a record was refused;
 * a query with an OPT record, for another TYPE, over TCP, or of a class other than IN;
 * a reply of more than 512 octets, or of more records than the server was made for;

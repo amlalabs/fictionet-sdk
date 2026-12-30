@@ -10,8 +10,9 @@ Here the two buffers may have any length, none too. That is what the statement i
 stream, and `serve` says how long it must be. A server failure needs 282 octets at most. So with 282 octets of `buffer` and 65,537 of `out`
 no whole message is left, unless the program asked to be told of missing names.
 
+That the calls which load the zone return is a statement of its own, `ReturnsFromEveryLoad`.
+
 Not said, and so open:
-* that the calls which load the zone return;
 * what the replies say, beyond that they are replies and have the ID of their query, and when a server failure stands in the place of an
   answer;
 * that no wildcard stands for a name reported missing;

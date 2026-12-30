@@ -8,8 +8,10 @@ for every client, and whoever can send a message chooses its octets. So both cal
 
 The server may hold anything that a program can give it (`Reached`): many zones, none, blocked names. Calls that it refused may lie between.
 
+That the calls which load a server return is a statement of its own, `ReturnsFromEveryLoad`.
+
 Not said, and so open:
-* that a new server is made, and that the calls which load a zone, a record or a blocked name return;
+* that a new server is made;
 * that `answer_truncated`, the rate limit and the way through the sockets return;
 * how long a call takes. -/
 
