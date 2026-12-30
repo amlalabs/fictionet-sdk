@@ -61,8 +61,9 @@ private theorem step_told {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Cal
       fun here => (tells.owed _ here).elim (kept ∘ told.owed) notice_assigned⟩, kept⟩
 
 /-- Link hands up only a report that waited. -/
-private theorem up_owed {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.State} {e : _root_.Link.Calls.Ev}
-    (step : Step c q e q') (up : toldAssigned a ∈ (_root_.Link.Calls.rfc c₀).up e) : toldAssigned a ∈ q.nd.owedUp := by
+theorem up_owed {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.State} {e : _root_.Link.Calls.Ev}
+    {report : StackBoundary.AddressReport} (step : Step c q e q') (up : .report report ∈ (_root_.Link.Calls.rfc c₀).up e) :
+    .report report ∈ q.nd.owedUp := by
   cases e with
   | station se => cases se <;> simp_all [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps]
   | up u selected =>

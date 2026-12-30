@@ -27,6 +27,10 @@ theorem LinkCalled.notices (called : LinkCalled .DEFAULT defers s) : 0 < s.upwar
 theorem LinkCalled.notices_val (called : LinkCalled .DEFAULT defers s) : s.upward_notices.val = 16 := by
   rw [called.ready.2.2.2.2.2.2]; exact LinkConstants.default_notices_val
 
+/-- A link on Ethernet sends one probe for an address (RFC 4862 5.1, DupAddrDetectTransmits). -/
+theorem LinkCalled.probes (called : LinkCalled config defers s) : s.nd.dad_transmits = 1#u8 :=
+  called.ready.1.dad_transmits
+
 /-- The table of IPv6 addresses has four rows. -/
 theorem LinkCalled.own_len (called : LinkCalled config defers s) : s.nd.own_len.val ≤ 4 :=
   called.ready.1.own_len
