@@ -144,7 +144,7 @@ DnsEngine.Top.Resolver.Returns 6883381879784935947
 info: Dns.Spec.ProtoSpec 13323657695085932319
 DnsEngine.Lemmas.Resolver.QueryMessage 11020428216700589722
 DnsEngine.Record.Resolver.Tables 14278633995413175177
-DnsEngine.Top.Resolver.Answered 8944702463001524597
+DnsEngine.Top.Resolver.Answered 12943288067212359881
 DnsEngine.Top.Resolver.LookupShows 10061578219428276129
 DnsEngine.Top.Resolver.Run 17874880330253206024
 -/
@@ -154,7 +154,7 @@ DnsEngine.Top.Resolver.Run 17874880330253206024
 /--
 info: Dns.Spec.ProtoSpec 17228933440740599973
 Dns.Spec.Resolver 13679836343501250104
-DnsEngine.Top.Resolver.Settings 14002166998358839412
+DnsEngine.Top.Resolver.Settings 10984664060523140124
 TimersSpec.TickRate 7261729120127640339
 -/
 #guard_msgs in
@@ -164,7 +164,7 @@ TimersSpec.TickRate 7261729120127640339
 info: Dns.Spec.ProtoSpec 7516877100940356762
 DnsEngine.Lemmas.Resolver.QueryMessage 11020428216700589722
 DnsEngine.Record.Resolver.Tables 13337973984414072727
-DnsEngine.Top.Resolver.Idle 5563441155942471303
+DnsEngine.Top.Resolver.Idle 506098739207313743
 DnsEngine.Top.Resolver.Run 14943997002013316171
 -/
 #guard_msgs in
@@ -188,7 +188,7 @@ DnsEngine.Lemmas.Resolver.QueryMessage 16374435031481201943
 DnsEngine.Record.Resolver.Memory 15133688867640934719
 DnsEngine.Record.Resolver.Tables 11889247168223532172
 DnsEngine.Record.Responder.Arena 5291432709762058162
-DnsEngine.Top.Resolver.Lookup 18376916283073964233
+DnsEngine.Top.Resolver.Lookup 18365094471339935454
 -/
 #guard_msgs in
 #statement_pin DnsResolver.lookup_rfc
@@ -203,7 +203,7 @@ DnsEngine.Top.Resolver.RoundTrip 1788807966695518927
 /--
 info: Dns.Spec.ProtoSpec 10285159076710692239
 Dns.Spec.Resolver 16324587106526649294
-DnsEngine.Top.Resolver.Choice 17472246654657866638
+DnsEngine.Top.Resolver.Choice 884413534375377312
 -/
 #guard_msgs in
 #statement_pin DnsResolver.next_rfc
@@ -221,7 +221,7 @@ DnsEngine.Top.Resolver.Idle 15766574514770304411
 /--
 info: Dns.Spec.ProtoSpec 5145579953002259653
 Dns.Spec.Resolver 4870859033471313977
-DnsEngine.Top.Resolver.Over 12962356306148304713
+DnsEngine.Top.Resolver.Over 11758338170731653649
 -/
 #guard_msgs in
 #statement_pin DnsResolver.over_rfc
@@ -241,7 +241,7 @@ DnsEngine.Record.Resolver.Memory 15133688867640934719
 DnsEngine.Record.Resolver.Tables 5653342921088181008
 DnsEngine.Record.Responder.Arena 5291432709762058162
 DnsEngine.Top.Resolver.Choice 18231271488682654557
-DnsEngine.Top.Resolver.Reply 5109267430153294871
+DnsEngine.Top.Resolver.Reply 15563486576430892093
 -/
 #guard_msgs in
 #statement_pin DnsResolver.reply_rfc
@@ -255,7 +255,7 @@ DnsEngine.Record.Resolver.Memory 15133688867640934719
 DnsEngine.Record.Resolver.Tables 16171829031368289475
 DnsEngine.Record.Responder.Arena 5291432709762058162
 DnsEngine.Top.Resolver.Choice 5822482265971697405
-DnsEngine.Top.Resolver.SendUdp 5892039237489635905
+DnsEngine.Top.Resolver.SendUdp 7306765447634039318
 -/
 #guard_msgs in
 #statement_pin DnsResolver.udp_rfc
