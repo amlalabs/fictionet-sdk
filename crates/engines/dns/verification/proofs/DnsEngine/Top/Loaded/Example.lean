@@ -75,13 +75,12 @@ def right : Dns.Bytes := Dns.Encode.message (replyTo question (addressRecord (ho
 
 /-- A server that answers what was loaded gives that reply. -/
 theorem right_asked {S : Type} {server : Calls S} (meets : AnswersWhatWasLoaded server) {handle : responder.ZoneId} {s : S}
-    (loaded : Loaded server 1 zone handle [host 60#u32 1#u8] s) {out : Slice U8} (isOut : RustSlice out) (room : out.length = 512)
-    {outcome : responder.Outcome} {s' : S} {out' : Slice U8}
-    (call : server.answer s .Udp (octets (Dns.Encode.message question)) out .Never = ok (outcome, s', out')) :
-    ∃ length, outcome = .Reply length ∧ wireOf (out'.val.take length.val) = right := by
+    (loaded : Loaded server 1 zone handle [host 60#u32 1#u8] s) {out : Slice U8} (isOut : RustSlice out) (room : out.length = 512) :
+    ∃ length s' out', server.answer s .Udp (octets (Dns.Encode.message question)) out .Never = ok (.Reply length, s', out') ∧
+      wireOf (out'.val.take length.val) = right := by
   have short : right.length ≤ 512 := by decide +kernel
   have meets := meets loaded rfl (rustSlice_octets _) isOut (ask := .Never) question_read ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   rw [addresses_loaded] at meets
-  exact meets (by decide +kernel) (by decide +kernel) (by simp [Delegated, IsNs, host]) short (room ▸ short) call
+  exact meets (by decide +kernel) (by decide +kernel) (by simp [Delegated, IsNs, host]) short (room ▸ short)
 
 end DnsLoaded.Example

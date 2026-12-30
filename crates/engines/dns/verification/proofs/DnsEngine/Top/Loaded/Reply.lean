@@ -33,21 +33,14 @@ theorem header_eq {query : List U8} {written : Dns.Header} (facts : HdrFacts que
   rw [facts.id_eq, facts.qr, facts.opcode_eq, facts.aa_eq, facts.tc, facts.rd_eq, facts.ra, flags, Fin.ext (b := Dns.bits 4 Dns.Rcode.noError) facts.rcode_val]
   rfl
 
-/-- `standard` writes the reply that the lookup built, if the lookup ends and the query had no OPT record. -/
-theorem standard_done {s s' : responder.Server M Z R B O S X} {Q : responder.read.Query} {rp : responder.write.Reply}
-    {on : responder.Transport} {out out' : Slice U8} {ask : responder.Ask} {outcome : responder.Outcome}
-    (inet : rp.qclass = 1#u16)
-    (ends : ∀ {res s1 rp1}, responder.resolve.Server.follow MI s rp ask = ok (res, s1, rp1) → res = .Ok .Done ∧ rp1.opt = false)
-    (run : responder.resolve.Server.standard MI s Q rp on out ask = ok (outcome, s', out')) :
-    ∃ s1 rp1, responder.resolve.Server.follow MI s rp ask = ok (.Ok .Done, s1, rp1) ∧
-      responder.write.Server.finish MI s1 Q rp1 on out = ok (outcome, s', out') := by
-  cases (DnsEffect.Responder.Resolve.standard_effect MI s Q rp on out ask _).mp run with
-  | refused bad => simp [DnsEffect.Responder.Resolve.badClassB, inet] at bad
-  | ended _ follow _ _ _ fin =>
-    obtain ⟨⟨⟩, _⟩ := ends follow
-    exact ⟨_, _, follow, fin⟩
-  | noRoom _ follow _ _ noRoom => simp [DnsEffect.Responder.Resolve.noRoomB, (ends follow).2] at noRoom
-  | missing _ follow | full _ follow => cases (ends follow).1
+/-- `standard` writes the reply that the lookup built, if the query had no OPT record. -/
+theorem standard_done (hlaw : DnsResponderArena.MemoryLawful MI) {s s1 : responder.Server M Z R B O S X} {Q : responder.read.Query}
+    {rp rp1 : responder.write.Reply} {on : responder.Transport} {out : Slice U8} {ask : responder.Ask} {res} (inet : rp.qclass = 1#u16)
+    (noOpt : rp1.opt = false) (follow : responder.resolve.Server.follow MI s rp ask = ok (.Ok .Done, s1, rp1))
+    (finish : responder.write.Server.finish MI s1 Q rp1 on out = ok res) : responder.resolve.Server.standard MI s Q rp on out ask = ok res := by
+  obtain ⟨_, view⟩ := ref_ok hlaw.stage s1.arenas.stage
+  exact (DnsEffect.Responder.Resolve.standard_effect ..).mpr (.ended (by rw [DnsEffect.Responder.Resolve.badClassB, inet]; decide) follow
+    trivial view (by rw [DnsEffect.Responder.Resolve.noRoomB, noOpt, Bool.false_and]) finish)
 
 /-- The addresses that were loaded are records of the zones. -/
 theorem Holds.from_zones {most : Nat} {zone : responder.store.Zone} {handle : Usize} {loads : List records.Record}
@@ -93,7 +86,6 @@ theorem finish_writes {s : responder.Server M Z R B O S X} {Q : responder.read.Q
 /-- The server that runs answers what was loaded. -/
 theorem engine_answers (hlaw : DnsResponderArena.MemoryLawful MI) : AnswersWhatWasLoaded (engine MI) := by
   intro most zone handle loads s loaded inet query out ask q n isQuery isOut decoded asks known few undelegated reply inUdp inOut
-    outcome s' out' run
   have held := holds_loaded hlaw loaded
   obtain ⟨config, good⟩ := held.good
   -- The query is read, and its name staged.
@@ -125,21 +117,15 @@ theorem engine_answers (hlaw : DnsResponderArena.MemoryLawful MI) : AnswersWhatW
       have short := route.name_valid.2
       rw [← Dns.Wire.length_flat] at short
       exact isLength.trans_le short }
-  have lookup {res s1 rp1} (follow : responder.resolve.Server.follow MI _ _ ask = ok (res, s1, rp1)) :=
-    And.intro (follow_answers hlaw asking follow)
-      (followed MI hlaw good route.name_valid route.kind_eq route.class_eq viewed isLength sameStage atFront follow)
-  rw [noOptQ] at lookup
-  change responder.resolve.Server.answer MI s .Udp query out ask = _ at run
-  rw [routed] at run
-  obtain ⟨s1, rp1, follow, fin⟩ := standard_done isInet
-    (fun follow => ⟨(lookup (noOptQ ▸ follow)).1.done, (lookup (noOptQ ▸ follow)).2.opt_eq⟩) run
-  obtain ⟨answered, after⟩ := lookup (noOptQ ▸ follow)
+  obtain ⟨s1, rp1, follow, answered⟩ := follow_answers hlaw asking ask
+  have after := followed MI hlaw good route.name_valid route.kind_eq route.class_eq viewed isLength sameStage atFront follow
+  rw [noOptQ] at after
   -- The reply is written.
   obtain ⟨rcode, aa, -⟩ := answered.head
   have noError : rp1.rcode.val = 0 := (congrArg UScalar.val rcode).trans DnsEffect.Responder.Write.NOERROR_val
   have fromZones : AllFrom (dataOf MI s).held (onlyAnswer (addressesAt n loads)) :=
     ⟨fun x mem => .inl ⟨x, held.from_zones inet n x (by simpa [onlyAnswer, Secs.all, Secs.empty] using mem), rfl⟩, by simp [onlyAnswer, Secs.empty]⟩
-  have fits := DnsResponderLookupMisc.done_fits MI hlaw {
+  have fits := DnsResponderLookupMisc.done_fits MI hlaw (on := .Udp) {
     good, decode := decoded, qr_false := asks.query, opcode_zero := asks.opcode, question_eq := asks.question
     opt_version_zero := by simp [noOpt]
     not_xfr := notTransfer
@@ -152,9 +138,8 @@ theorem engine_answers (hlaw : DnsResponderArena.MemoryLawful MI) : AnswersWhatW
     (by omega) (addressQuestion n) _ fromZones
   have isReply : fullOf config.udp_payload Q rp1 (addressQuestion n) (onlyAnswer (addressesAt n loads)) = replyTo q (addressesAt n loads) :=
     fullOf_eq decoded asks route.id_val route.flags_val noError aa after.opt_eq
-  obtain ⟨length, _, _, finished, wrote⟩ := finish_writes after answered.built noOptQ fits rules (isReply ▸ inUdp) (isReply ▸ inOut) isOut.short
-  rw [finished, ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at fin
-  obtain ⟨rfl, rfl, rfl⟩ := fin
-  exact ⟨length, rfl, (wrote_eq wrote).trans (congrArg Dns.Encode.message isReply)⟩
+  obtain ⟨length, _, _, finish, wrote⟩ := finish_writes after answered.built noOptQ fits rules (isReply ▸ inUdp) (isReply ▸ inOut) isOut.short
+  exact ⟨length, _, _, routed.trans (standard_done hlaw isInet after.opt_eq follow finish),
+    (wrote_eq wrote).trans (congrArg Dns.Encode.message isReply)⟩
 
 end DnsLoaded

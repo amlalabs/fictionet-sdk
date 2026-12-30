@@ -69,9 +69,9 @@ theorem loaded : ∃ s, Loaded (engine DnsBuild.sliceMemory) 1 zone 0#usize [hos
 
 /-- What it then answers to the query is the right reply. -/
 theorem answered : ∃ s, Loaded (engine DnsBuild.sliceMemory) 1 zone 0#usize [host 60#u32 1#u8] s ∧
-    ∀ {out : Slice U8}, RustSlice out → out.length = 512 → ∀ {outcome s' out'},
-      (engine DnsBuild.sliceMemory).answer s .Udp (octets (Dns.Encode.message question)) out .Never = ok (outcome, s', out') →
-      ∃ length, outcome = .Reply length ∧ wireOf (out'.val.take length.val) = right :=
+    ∀ {out : Slice U8}, RustSlice out → out.length = 512 →
+      ∃ length s' out', (engine DnsBuild.sliceMemory).answer s .Udp (octets (Dns.Encode.message question)) out .Never =
+        ok (.Reply length, s', out') ∧ wireOf (out'.val.take length.val) = right :=
   loaded.imp fun _ loaded => ⟨loaded, right_asked (engine_answers DnsResponderArena.sliceMemory_lawful) loaded⟩
 
 end DnsLoaded.Witness

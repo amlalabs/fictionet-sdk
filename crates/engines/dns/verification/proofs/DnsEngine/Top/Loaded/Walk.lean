@@ -1,16 +1,18 @@
 import DnsEngine.Top.Loaded.Holds
-import DnsEngine.Lemmas.Responder.Lookup.Exact.Cell
 import DnsEngine.Lemmas.Responder.Lookup.Built.Fits
+import DnsEngine.Lemmas.Responder.Lookup.Returns.Add
+import DnsEngine.Lemmas.Responder.Lookup.Returns.Cell
 import DnsEngine.Lemmas.Responder.Lookup.Sets.Passes
 
 /-! # The walk over the records puts the addresses in the answer
 
 `node` walks over the record rows and puts those that answer the question in the reply. For the TYPE A they are the addresses that the zone
-holds for the name, in the order of the rows, and there is room for them all (`walk_answers`). -/
+holds for the name, in the order of the rows, and there is room for them all. The walk ends, since each turn leaves one row less
+(`walk_answers`). -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun DnsResponderStore DnsResponderLookupBuilt DnsResponderLookupExact DnsResponderLookupFrame
-open DnsEffect.Responder.Resolve (doneOr)
+open DnsResponderLookupReturns
 
 set_option autoImplicit false
 
@@ -20,6 +22,12 @@ variable {M Z R B O S X : Type} {MI : responder.Memory M Z R B O S X}
 
 /-- A reply with an answer section and nothing else. -/
 def onlyAnswer (answer : List Dns.RR) : Secs := { Secs.empty with an := answer }
+
+/-- What the lookup leaves: `answer` in the reply, and the head of the reply as in `head`. -/
+structure Answered (MI : responder.Memory M Z R B O S X) (answer : List Dns.RR) (head : responder.write.Reply)
+    (s : responder.Server M Z R B O S X) (rp : responder.write.Reply) : Prop where
+  built : Built MI s rp (onlyAnswer answer)
+  head : SameHead head rp
 
 /-! ## The addresses in the rows still to come -/
 
@@ -60,33 +68,38 @@ theorem addressesFrom_cell {s : responder.Server M Z R B O S X} {n : Dns.Name} {
 /-! ## After the walk -/
 
 /-- An address names no other host, so `additional` adds nothing to an answer of addresses. -/
-theorem additional_idle {s s' : responder.Server M Z R B O S X} {rp rp' : responder.write.Reply} {answer : List Dns.RR} {r}
-    (built : Built MI s rp (onlyAnswer answer)) (addresses : ∀ x ∈ answer, x.type.val = Dns.RRType.a)
-    (run : responder.resolve.Server.additional MI s rp = ok (r, s', rp')) : r = .Ok () ∧ s' = s ∧ rp' = rp := by
-  have length : answer.length = rp.answers.val := by obtain ⟨_, _, at_⟩ := built; exact at_.answers_len
-  have none_ : ∀ {n rec target}, DnsEffect.Responder.Resolve.Addresses.At MI s rp.answers n rec (some target) → False := by
-    intro n rec target cell
-    cases cell with
-    | some lt read view targeted =>
-      obtain ⟨_, rows, at_⟩ := id built
-      obtain ⟨inRows, inAnswer, flat⟩ := DnsResponderLookupSets.row_of_secs view at_.sections_ref built n.val
-        (by simp only [onlyAnswer, Secs.empty, List.length_nil]; omega)
-      rw [DnsResponderFinish.row_spec MI s rows at_.sections_ref n inRows, ok.injEq] at read
-      subst read
-      have isA := flat.type_eq
-      rw [addresses _ (by simp [onlyAnswer, Secs.empty])] at isA
-      cases (DnsEffect.Responder.Resolve.target_effect _ _ _ _).mp targeted <;>
-        simp_all [DnsEffect.Responder.Resolve.mailKind, NS_val, DnsEffect.Responder.Store.MX_val,
-          DnsEffect.Responder.Store.SRV_val, Dns.RRType.a]
-  rw [DnsEffect.Responder.Resolve.additional_eq] at run
-  have walk := (DnsEffect.Responder.Resolve.addresses_effect MI s rp _ _ _ r s' rp').mp run
-  clear run built length
-  generalize 0#usize = start at walk
-  generalize rp.answers = stop at walk none_
-  induction walk with
-  | done => exact ⟨rfl, rfl, rfl⟩
-  | noTarget _ _ _ ih => exact ih none_
-  | notTaken cell | taken cell | full cell => exact (none_ cell).elim
+theorem additional_idle {config : responder.Config} {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} {answer : List Dns.RR}
+    (good : StoreGood MI config s) (built : Built MI s rp (onlyAnswer answer)) (addresses : ∀ x ∈ answer, x.type.val = Dns.RRType.a) :
+    responder.resolve.Server.additional MI s rp = ok (.Ok (), s, rp) := by
+  obtain ⟨_, rows, at_⟩ := id built
+  obtain ⟨_, st, ready⟩ := good.sizes.arenas
+  have most := ready.stage_max
+  have cell : ∀ n : Usize, n.val < rp.answers.val → ∃ row, DnsEffect.Responder.Resolve.Addresses.At MI s rp.answers n row none := by
+    intro n lt
+    obtain ⟨inRows, inAnswer, flat⟩ := DnsResponderLookupSets.row_of_secs ready.stage_ref at_.sections_ref built n.val
+      (by have := at_.answers_len; simp only [onlyAnswer, Secs.empty, List.length_nil] at this ⊢; omega)
+    have isA := flat.type_eq
+    rw [addresses _ (by simp [onlyAnswer, Secs.empty])] at isA
+    have within := flat.data_le
+    have dataEnd := flat.data_end
+    obtain ⟨past, isPast⟩ := DnsNameWire.usize_at ((rows.val[n.val]).data.start.val + 6) (by simp only [List.length_take, Slice.length] at within most; omega)
+    refine ⟨_, .none lt (DnsResponderFinish.row_spec MI s rows at_.sections_ref n inRows) ready.stage_ref
+      ((DnsEffect.Responder.Resolve.target_effect ..).mpr (.none ?_ ?_ ?_ isPast ?_))⟩ <;>
+      simp_all [DnsEffect.Responder.Resolve.mailKind, NS_val, DnsEffect.Responder.Store.MX_val,
+        DnsEffect.Responder.Store.SRV_val, Dns.RRType.a]
+  have walk : ∀ k (n : Usize), rp.answers.val - n.val ≤ k →
+      DnsEffect.Responder.Resolve.Addresses.Walk MI rp.answers .All s rp n (.Ok ()) s rp := by
+    intro k
+    induction k with
+    | zero => exact fun n left => .done (by omega)
+    | succ k ih =>
+      intro n left
+      by_cases lt : n.val < rp.answers.val
+      · obtain ⟨next, step⟩ := DnsNameWire.usize_at (n.val + 1) (by scalar_tac)
+        exact .noTarget (cell n lt).choose_spec step (ih next (by omega))
+      · exact .done (by omega)
+  rw [DnsEffect.Responder.Resolve.additional_eq]
+  exact (DnsEffect.Responder.Resolve.addresses_effect ..).mpr (walk _ 0#usize le_rfl)
 
 /-! ## The walk -/
 
@@ -126,6 +139,18 @@ theorem address_octets {s : responder.Server M Z R B O S X} {zone : responder.st
   rw [Dns.Wire.length_flat] at owner
   omega
 
+/-- A reply never has more records than an `i32` can count. -/
+theorem Filling.few {most zone handle loads n at_ added i answer} {s : responder.Server M Z R B O S X} {rp : responder.write.Reply}
+    (filling : Filling MI most zone handle loads n at_ s rp added i answer) : answer.length ≤ 65536 := by
+  obtain ⟨_, good⟩ := filling.held.good
+  obtain ⟨_, _, ready⟩ := good.sizes.arenas
+  have few := ready.sections_le
+  have sections := filling.held.room
+  have room := filling.room
+  rw [listOf_ok _ _ _ ready.sections_ref] at sections
+  simp only [Slice.length, List.length_append] at few room
+  omega
+
 /-- There is room for one more address. -/
 theorem Filling.room_for {most zone handle loads n at_ added answer} {s : responder.Server M Z R B O S X} {rp : responder.write.Reply}
     {z qtype i row hil y} (filling : Filling MI most zone handle loads n at_ s rp added i.val answer) (inet : zone.class = 1#u16)
@@ -156,41 +181,53 @@ theorem Filling.room_for {most zone handle loads n at_ added answer} {s : respon
 
 /-- `node`'s walk ends with the addresses of all rows in the answer. -/
 theorem walk_answers (hlaw : DnsResponderArena.MemoryLawful MI) {most zone handle loads} {n : Dns.Name} {z at_ : Usize} {qtype : U16}
-    {s s' : responder.Server M Z R B O S X} {rp rp' : responder.write.Reply} {added : I32} {i : Usize} {res} (valid : n.Valid)
-    (inet : zone.class = 1#u16) (first : z.val = 0) (isA : qtype.val = Dns.RRType.a)
-    (walk : DnsEffect.Responder.Resolve.Node.Walk MI z at_ qtype true s rp added i res s' rp') :
-    ∀ answer, Filling MI most zone handle loads n at_ s rp added i.val answer → answer ++ addressesFrom MI s n i.val ≠ [] →
-      res = .Ok .Done ∧ Built MI s' rp' (onlyAnswer (answer ++ addressesFrom MI s n i.val)) ∧ SameHead rp rp' := by
-  induction walk with
-  | @pass s _ _ _ _ i i1 _ _ cell step _ ih =>
-    intro answer filling some
+    (valid : n.Valid) (inet : zone.class = 1#u16) (first : z.val = 0) (isA : qtype.val = Dns.RRType.a) :
+    ∀ k {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} {added : I32} {i : Usize} {answer},
+      s.records_len.val - i.val = k → Filling MI most zone handle loads n at_ s rp added i.val answer →
+      answer ++ addressesFrom MI s n i.val ≠ [] →
+      ∃ s' rp', DnsEffect.Responder.Resolve.Node.Walk MI z at_ qtype true s rp added i (.Ok .Done) s' rp' ∧
+        Answered MI (answer ++ addressesFrom MI s n i.val) rp s' rp' := by
+  intro k
+  induction k with
+  | zero =>
+    intro s rp added i answer left filling some
     obtain ⟨_, good⟩ := filling.held.good
-    obtain ⟨_, _, cell⟩ := node_cell MI hlaw good valid filling.named cell
-    have same : addressesFrom MI s n i.val = addressesFrom MI s n i1.val := by
-      rw [addressesFrom_cell cell first isA, step]; rfl
-    rw [same] at some ⊢
-    exact ih answer { filling with room := same ▸ filling.room } some
-  | @put s s1 s' rp rp1 rp' added added1 i i1 row res cell put count step rest ih =>
-    intro answer filling some
+    rw [addressesFrom_past (by rw [recordRows_length MI (good.toW MI none)]; omega), List.append_nil] at some ⊢
+    have more : added ≠ 0#i32 := by
+      rintro rfl
+      have := filling.counted
+      exact some (List.eq_nil_of_length_eq_zero (by simpa using this.symm))
+    exact ⟨_, _, .answered (by omega) more (additional_idle good filling.built filling.addresses), filling.built, .refl _⟩
+  | succ k ih =>
+    intro s rp added i answer left filling some
     obtain ⟨_, good⟩ := id filling.held.good
-    obtain ⟨_, y, cell⟩ := node_cell MI hlaw good valid filling.named cell
-    have selected := (selects_address isA).mp (cell.taken_iff.mp rfl).2.1
-    cases put with
-    | once isOld => cases isOld
-    | add _ add =>
+    obtain ⟨next, step⟩ := DnsNameWire.usize_at (i.val + 1) (by scalar_tac)
+    obtain ⟨row, taken, read⟩ := cell_returns hlaw good z qtype valid filling.named (i := i) (by omega)
+    obtain ⟨_, y, cell⟩ := node_cell MI hlaw good valid filling.named read
+    cases taken with
+    | false =>
+      have same : addressesFrom MI s n i.val = addressesFrom MI s n next.val := by
+        rw [addressesFrom_cell cell first isA, step]; rfl
+      rw [same] at some ⊢
+      obtain ⟨_, _, walk, answered⟩ := ih (by omega) { filling with room := same ▸ filling.room } some
+      exact ⟨_, _, .pass read step walk, answered⟩
+    | true =>
+      have selected := (selects_address isA).mp (cell.taken_iff.mp rfl).2.1
       have octets := address_octets filling.held inet cell first selected
-      obtain ⟨-, staged⟩ := add_fits hlaw good filling.built cell.read cell.row_ok (filling.room_for inet cell first isA selected) add
+      obtain ⟨_, s1, _, add⟩ := add_returns hlaw good filling.built .Answer cell.lt
+      obtain ⟨⟨_, rfl⟩, staged⟩ := add_fits hlaw good filling.built cell.read cell.row_ok (filling.room_for inet cell first isA selected) add
       obtain ⟨length, isLength⟩ := stageLen_of MI hlaw s
       obtain ⟨moves, -⟩ := add_moves MI hlaw s rp .Answer i .Own rp.staged.val le_rfl length isLength add
-      have added := add_built MI hlaw good rp _ .Answer i .Own [] cell.lt filling.built ⟨rfl, rfl, rfl⟩ (fun _ _ h => nomatch h) add
-      obtain ⟨_, y', at_⟩ := added.on_ok _ rfl
+      have added' := add_built MI hlaw good rp _ .Answer i .Own [] cell.lt filling.built ⟨rfl, rfl, rfl⟩ (fun _ _ h => nomatch h) add
+      obtain ⟨_, y', at_⟩ := added'.on_ok _ rfl
       obtain rfl : y' = y := Option.some.inj (at_.rr.symm.trans (cell.is_row ▸ cell.row_ok.rr))
-      obtain ⟨rows, octets', -, -⟩ := keeps_rows MI moves.keeps
-      have next : addressesFrom MI s n i.val = y' :: addressesFrom MI s1 n i1.val := by
-        rw [addressesFrom_cell cell first isA, step]; simp only [addressesFrom, rows, octets']; rfl
-      have all : answer ++ addressesFrom MI s n i.val = (answer ++ [y']) ++ addressesFrom MI s1 n i1.val := by rw [next]; simp
+      obtain ⟨rows, octets', records, -⟩ := keeps_rows MI moves.keeps
+      have all : answer ++ addressesFrom MI s n i.val = (answer ++ [y']) ++ addressesFrom MI s1 n next.val := by
+        rw [addressesFrom_cell cell first isA, step]; simp [addressesFrom, rows, octets']
+      obtain ⟨more, -, count⟩ := Library.ok_of_spec (IScalar.add_spec (x := added) (y := 1#i32) (by scalar_tac)
+        (by have := filling.few; have := filling.counted; scalar_tac))
       rw [all] at some ⊢
-      obtain ⟨isOk, built, head⟩ := ih (answer ++ [y']) {
+      obtain ⟨_, _, walk, answered⟩ := ih (added := more) (answer := answer ++ [y']) (by rw [records]; omega) {
         held := filling.held.frame moves.keeps.frame
         named := filling.named.moves MI hlaw moves
         built := at_.built
@@ -201,29 +238,6 @@ theorem walk_answers (hlaw : DnsResponderArena.MemoryLawful MI) {most zone handl
         counted := by rw [count, filling.counted]; simp
         staged := by have := filling.staged; simp only [List.length_append, List.length_singleton]; omega
         room := all ▸ filling.room } some
-      exact ⟨isOk, built, .trans ⟨added.rcode, added.aa, added.blocked⟩ head⟩
-  | full cell put =>
-    intro answer filling
-    obtain ⟨_, good⟩ := id filling.held.good
-    obtain ⟨_, _, cell⟩ := node_cell MI hlaw good valid filling.named cell
-    have selected := (selects_address isA).mp (cell.taken_iff.mp rfl).2.1
-    cases put with
-    | addFull _ add =>
-      obtain ⟨⟨_, isOk⟩, _⟩ := add_fits hlaw good filling.built cell.read cell.row_ok
-        (filling.room_for inet cell first isA selected) add
-      cases isOk
-    | once isOld => cases isOld
-  | @nodata s _ _ _ i _ past =>
-    intro answer filling some
-    obtain ⟨_, good⟩ := filling.held.good
-    have empty := filling.counted
-    rw [addressesFrom_past (by rw [recordRows_length MI (good.toW MI none)]; exact past), List.append_nil] at some
-    exact absurd (List.eq_nil_of_length_eq_zero (by simpa using empty.symm)) some
-  | @answered s _ _ _ _ i _ past _ addl =>
-    intro answer filling _
-    obtain ⟨_, good⟩ := filling.held.good
-    obtain ⟨rfl, rfl, rfl⟩ := additional_idle filling.built filling.addresses addl
-    rw [addressesFrom_past (by rw [recordRows_length MI (good.toW MI none)]; exact past), List.append_nil]
-    exact ⟨rfl, filling.built, .refl _⟩
+      exact ⟨_, _, .put read (.add rfl add) count step walk, answered.built, .trans ⟨added'.rcode, added'.aa, added'.blocked⟩ answered.head⟩
 
 end DnsLoaded
