@@ -555,7 +555,7 @@ theorem pipe_data_intake (head : fields.Head Unit) :
 theorem pipe_retried_refusal
     (head : fields.Head Unit) (request : Command (Slice U8) Unit)
     {client sending sent : RetryEngine} {out : EngineHttp1PipeExample.Octets} {bytes : Slice U8}
-    (clientNew : Http1.new 1024#usize 270#usize 1#usize 6#usize 6#usize sliceRef sliceMut sliceClone
+    (_clientNew : Http1.new 1024#usize 270#usize 1#usize 6#usize 6#usize sliceRef sliceMut sliceClone
       head kKU fixtureClock 0#u64 cfg false () () = ok (some client))
     (accepted : Http1.take_above sliceRef sliceMut sliceClone head kKU fixtureClock
       client 0#u64 request = ok (.Ok (), sending))
@@ -565,7 +565,7 @@ theorem pipe_retried_refusal
     (long : 3 ≤ bytes.length) (prefixBytes : bytes.val.take 2 = [71#u8, 71#u8]) :
     ∃ ix : pipe.End → Nat → Nat, ix .B 0 = 0 ∧
       0 < ix .B 5 ∧ ix .B 6 = ix .B 5 ∧ ix .B 7 = ix .B 6 := by
-  obtain ⟨server, primed, blocked, serverNew, prime, intake, refused, empty, occupied⟩ :=
+  obtain ⟨server, primed, blocked, _, prime, intake, refused, empty, occupied⟩ :=
     pipe_data_intake head
   let cmd : core.ops.function.FnMut RetryEngine Unit
       (Option (fictionet_interface_byte_stream.Command (Slice U8))) :=
@@ -597,17 +597,12 @@ theorem pipe_retried_refusal
     have turn : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 := by omega
     rcases turn with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
       cases other <;> first | contradiction | exact ⟨rfl, rfl, rfl⟩
-  have joint := Http1EngineOverPipe.http1_over_pipe sliceRef sliceMut sliceClone head kKU fixtureClock
-    (fun _ => 0#u64) (fun _ => cfg) Http1OverPipeAcceptance.isServer (fun _ => ()) (fun _ => ()) (fun _ => 4#usize)
-    Streams.Over.Example.world Streams.Over.Example.makeLaw 7 pp ov eng (fun _ => ())
+  obtain ⟨r, joint⟩ := Http1EngineOverPipe.over_pipe sliceRef sliceMut sliceClone head kKU fixtureClock
+    Streams.Over.Example.world pp ov eng (fun _ => ())
     who act (fun _ => 0#u64) fed command (fun _ => false) (fun _ => none) retry pending
-    EngineHttp1PipeExample.initial_new
-    (fun e => by cases e <;> rfl)
-    (fun e => by
-      cases e
-      · exact clientNew
-      · exact serverNew)
-    (fun e => by cases e <;> rfl)
+    EngineHttp1PipeExample.initial_new Streams.Over.Example.makeLaw
+    (fun e => by cases e <;> exact ⟨rfl,rfl⟩)
+    (fun e => by cases e <;> rfl) (T := 7)
     (fun i hi => by
       match i, hi with
       | 0, h => exact ⟨untouched 0 h, Or.inl accepted, rfl, rfl, rfl, rfl⟩
@@ -617,19 +612,19 @@ theorem pipe_retried_refusal
       | 4, h => exact ⟨untouched 4 h, downNext, rfl, rfl⟩
       | 5, h => exact ⟨untouched 5 h, rfl, Streams.Over.Example.up₀, Or.inr ⟨refused, rfl, rfl⟩⟩
       | 6, h => exact ⟨untouched 6 h, ⟨event, rfl, rfl, Or.inr ⟨refused, rfl, rfl⟩⟩, rfl, rfl, rfl⟩)
-  obtain ⟨_, ix, st, _, _, _, _, _, _, _, aligned, _⟩ := joint.2
-  obtain ⟨initial, start, _, _, reads, keeps, _⟩ := aligned .B
-  have progress : 0 < ix .B 5 := by
+  have aligned := joint.invB.aligned
+  have progress : 0 < r.ixB 5 := by
     apply Nat.pos_of_ne_zero
     intro stopped
-    have final : st .B 0 = blocked := stopped ▸ reads 5 (by decide)
-    have sameSegment := congrArg (·.segment) (initial.symm.trans final)
+    have final := aligned.pass 5 (by decide)
+    rw [stopped, Http1EngineOverPipe.stOf_zero] at final
+    have sameSegment := congrArg (·.segment) final
     change server.segment = blocked.segment at sameSegment
     rw [empty, occupied] at sameSegment
     cases sameSegment
-  exact ⟨ix, start, progress,
-    keeps 5 (by decide) rfl (Or.inl ⟨Or.inr rfl, event, rfl, refused⟩),
-    keeps 6 (by decide) rfl (Or.inl ⟨Or.inl rfl, event, rfl, refused⟩)⟩
+  exact ⟨(fun e => match e with | .A => r.ixA | .B => r.ixB), aligned.at0, progress,
+    aligned.stays 5 (by decide) ⟨rfl, Or.inl ⟨Or.inr rfl, event, rfl, refused⟩⟩,
+    aligned.stays 6 (by decide) ⟨rfl, Or.inl ⟨Or.inl rfl, event, rfl, refused⟩⟩⟩
 
 
 /-- A freshly constructed client and server run the refusal and retry on a real one-octet pipe. -/

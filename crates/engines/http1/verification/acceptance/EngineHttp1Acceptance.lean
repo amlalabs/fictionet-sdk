@@ -612,36 +612,29 @@ open Http1EngineAcceptance
 /-! ## HTTP/1 over the in-memory pipe
 
 `Http1EngineOverPipe.http1_over_pipe` checked the same way. The witness is a
-joint run from `Pipe::new` (four octets), two `Over::new` and two engines
+schedule from `Pipe::new` (four octets), two `Over::new` and two engines
 from `Http1::new` with the configuration of the engine's own tests (a client
 at end `A`, a server at end `B`), over a world whose `Make` makes no buffer:
 `Over::up` and `Over::down` at each end, then the server's application
-reads its event queue. Each call succeeds and leaves the fresh states unchanged. The mutant is the `advance`
+reads its event queue. The theorem supplies the resulting run. The mutant is the `advance`
 above, refuted on the server engine. -/
 
 open Http1OverPipeAcceptance
 
 #rfc_acceptance Http1EngineOverPipe.http1_over_pipe
   (witness :=
-    let ⟨sA, hA, fA⟩ := client_fresh
-    let ⟨sB, hB, fB⟩ := server_fresh
+    let ⟨sA, hA, _⟩ := client_fresh
+    let ⟨sB, hB, _⟩ := server_fresh
     ⟨Unit, Unit, Unit, NoClock, Unit, 1024#usize, 270#usize, 1#usize, 6#usize, 6#usize, 4#usize,
       aRU, aMU, cBU, hHU, kKU, NoClock.Insts.Fictionet_engine_http1Clock,
       fun _ => 0#u64, fun _ => cfg, isServer, fun _ => (), fun _ => (), fun _ => 64#usize, mkU, mkU_law,
-      5, fun _ => pipeE, fun _ e => overAt e,
-      fun _ e => match e with | .A => sA | .B => sB,
-      fun _ => (), fun i => if i < 2 then .A else .B,
+      fixtureOps.read, fixtureOps.write, fixtureOps.clone, fixtureOps.head, fixtureOps.date,
+      fixtureOps.knowledge, (fun _ _ _ => ⟨_, rfl⟩),
+      5, fun i => if i < 2 then .A else .B,
       fun i => if i = 4 then 4 else if i = 1 ∨ i = 3 then 1 else 0,
-      fun _ => 0#u64, fun _ => none, fun _ => .Close, fun _ => false, fun _ => none,
-      fun _ => false, fun _ _ => none, pipeE_new, fun e => over_new e,
-      (fun e => match e with | .A => hA | .B => hB), fun _ => rfl,
-      fun i hi => by
-        match i, hi with
-        | 0, _ => exact ⟨fun _ _ => ⟨rfl, rfl, rfl⟩, rfl, upE .A, rfl, rfl⟩
-        | 1, _ => exact ⟨fun _ _ => ⟨rfl, rfl, rfl⟩, downE fA .A, rfl, rfl⟩
-        | 2, _ => exact ⟨fun _ _ => ⟨rfl, rfl, rfl⟩, rfl, upE .B, rfl, rfl⟩
-        | 3, _ => exact ⟨fun _ _ => ⟨rfl, rfl, rfl⟩, downE fB .B, rfl, rfl⟩
-        | 4, _ => exact ⟨fun _ _ => ⟨rfl, rfl, rfl⟩, pull_fresh fB, rfl, rfl, rfl, rfl⟩,
+      fun _ => 0#u64, fun _ => .Close, pipeE, overAt,
+      (fun e => match e with | .A => sA | .B => sB), (), pipeE_new, over_new,
+      (fun e => match e with | .A => hA | .B => hB),
       trivial⟩)
   (mutant rules.Http1.advance := @mutAdvance)
   (refutes := fun claim => by
@@ -655,12 +648,12 @@ open Http1OverPipeAcceptance
     -- mutant, the head of message 0 declaring 3 octets, then the end of message 0
     -- with none of them.
     have hrun := (claim aRU aMU cBU hHU kKU NoClock.Insts.Fictionet_engine_http1Clock
-      (fun _ => 0#u64) (fun _ => cfg) isServer (fun _ => ()) (fun _ => ()) (fun _ => 64#usize) mkU mkU_law 0
-      (fun _ => pipeE) (fun _ e => overAt e) (fun _ e => match e with | .A => sA | .B => s0)
-      (fun _ => ()) (fun _ => .A) (fun _ => 0) (fun _ => 0#u64) (fun _ => none)
-      (fun _ => .Close) (fun _ => false) (fun _ => none) (fun _ => false) (fun _ _ => none) pipeE_new (fun e => over_new e)
-      (fun e => match e with | .A => hA | .B => hnew) (fun _ => rfl)
-      (fun i hi => absurd hi (Nat.not_lt_zero i))).1 .B 2
+      (fun _ => 0#u64) (fun _ => cfg) isServer (fun _ => ()) (fun _ => ()) (fun _ => 64#usize) mkU mkU_law
+      fixtureOps.read fixtureOps.write fixtureOps.clone fixtureOps.head fixtureOps.date
+      fixtureOps.knowledge (fun _ _ _ => ⟨_, rfl⟩)
+      0 (fun _ => .A) (fun _ => 0) (fun _ => 0#u64) (fun _ => .Close)
+      pipeE overAt (fun e => match e with | .A => sA | .B => s0) () pipeE_new over_new
+      (fun e => match e with | .A => hA | .B => hnew)).1 .B 2
       (fun i => if i = 0 then s0 else if i = 1 then (mutStep s0).2 else (mutStep (mutStep s0).2).2)
       (fun _ => 2) (fun _ => 0#u64) (fun _ => .Closed) (fun _ => .Close) (fun _ => true)
       (fun _ => none) (fun _ => none) rfl
