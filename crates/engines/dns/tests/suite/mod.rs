@@ -6,6 +6,7 @@ mod query;
 mod rate;
 mod real_clients;
 mod received;
+mod resolver;
 mod responder;
 mod responder_answers;
 mod work;

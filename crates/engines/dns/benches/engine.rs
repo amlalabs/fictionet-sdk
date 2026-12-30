@@ -6,147 +6,95 @@ use divan::Bencher;
 use fictionet_bench_support::Bench;
 use rand::{RngExt, SeedableRng, rngs::StdRng};
 
-use fictionet_core::{Address, Endpoint};
+use fictionet_core::{Address, Endpoint, Time};
 use fictionet_engine_dns::{
-    Config, Connection, Dns, EdnsMode, Failure, Input, Lookup, Name, Output, Question,
+    Answer, Application, Draw, EdnsMode, Failure, Limits, Lookup, Name, Output, Owned, Question,
+    Resolver, Server,
 };
 
-const SERVERS: usize = 4;
+const HERE: Address = Address::V4([192, 0, 2, 1]);
+const SERVERS: [Server; 1] = [Server {
+    remote: Endpoint {
+        address: Address::V4([192, 0, 2, 53]),
+        port: 53,
+    },
+    local: None,
+}];
 
-type Engine = Dns<64, SERVERS, 8, 64, 64, 1, 1>;
-
-fn endpoint(last: u8, port: u16) -> Endpoint {
-    Endpoint::new(Address::V4([192, 0, 2, last]), port)
-}
-
-fn name() -> Name {
-    let wire = b"\x03www\x07example\x03com\x00";
-    match Name::from_wire(wire) {
-        Ok(name) => name,
-        Err(_) => Name::ROOT,
-    }
-}
-
-fn lookup(handle: u64, servers: usize) -> Lookup<SERVERS> {
-    Lookup {
+fn lookup(handle: u64, servers: &[Server], deadline: u64) -> Application<'_> {
+    let name = Name::from_text("www.example.com.").expect("a name");
+    Application::Lookup(Lookup {
         handle,
         question: Question {
-            name: name(),
+            name,
             qtype: 1,
             qclass: 1,
         },
-        servers: [
-            endpoint(53, 53),
-            endpoint(54, 53),
-            endpoint(55, 53),
-            endpoint(56, 53),
-        ],
-        server_count: servers,
-        sources: [Address::V4([0; 4]); SERVERS],
-        deadline: u64::MAX,
+        servers,
+        deadline: Time(deadline),
         tcp_first: false,
         edns: EdnsMode::Optional,
-    }
+    })
 }
 
-fn engine(work_limit: u32) -> Box<Engine> {
-    let config = Config {
-        work_limit,
-        max_retained: 64,
-        max_lookups: 64,
-        udp_receive: 1232,
-        udp_minimum: 2000,
-        no_history: 5000,
-        retry_limit: 4,
-        tcp_wait: 10000,
-        server_idle: 5000,
-        sources: [endpoint(1, 53000)],
-        source_count: 1,
-        excluded: [0],
-        excluded_count: 0,
-        unicast: [endpoint(1, 53).address],
-        unicast_count: 1,
+fn resolver() -> Resolver<Owned> {
+    let limits = Limits {
+        lookups: 7,
+        servers: 4,
+        work: 4,
+        connections: 7,
     };
-    match Engine::new(config) {
-        Some(engine) => Box::new(engine),
-        None => panic!("the bench configuration fits the tables"),
+    Resolver::builder(limits, &[HERE])
+        .build(Time(0))
+        .expect("a resolver")
+}
+
+/// `resolver` with a lookup in each place.
+fn full() -> Resolver<Owned> {
+    let mut resolver = resolver();
+    for handle in 0..7 {
+        let answer = resolver.take_above(lookup(handle, &SERVERS, u64::MAX));
+        assert_eq!(answer, Answer::Consumed);
     }
+    resolver
 }
 
 #[divan::bench]
 fn reject(bencher: Bencher) {
-    let mut engine = engine(4);
-    let mut drained = 0;
-    let calls = Bench::new(bencher).run(|| {
-        black_box(engine.step(Input::Lookup(black_box(lookup(0, 0)))));
-        if let Some(Output::Failed { .. }) = engine.step(Input::Drain) {
-            drained += 1;
-        }
-        drained
-    });
-    assert_eq!(drained, calls);
-}
-
-#[divan::bench]
-fn busy(bencher: Bencher) {
-    // Seven lookups of 9 credits each leave 1 of 64: every further lookup
-    // is refused.
-    let mut engine = engine(4);
-    for handle in 0..7 {
-        engine.step(Input::Lookup(lookup(handle, SERVERS)));
-    }
+    let mut resolver = resolver();
     let mut refused = 0;
     let calls = Bench::new(bencher).run(|| {
-        if let Some(Output::Failed { .. }) =
-            engine.step(Input::Lookup(black_box(lookup(7, SERVERS))))
-        {
-            refused += 1;
-        }
+        let answer = resolver.take_above(black_box(lookup(0, &[], 1)));
+        refused += u64::from(answer == Answer::Refused);
         refused
     });
     assert_eq!(refused, calls);
 }
 
 #[divan::bench]
-fn churn(bencher: Bencher) {
-    // Seven outstanding lookups are scanned on every loss.
-    let mut engine = engine(4);
-    for handle in 0..7 {
-        engine.step(Input::Lookup(lookup(handle, SERVERS)));
-    }
-    let local = endpoint(1, 53);
-    Bench::new(bencher).run(|| {
-        let connection = Connection {
-            key: 0,
-            local,
-            remote: endpoint(200, 40000),
-            client: false,
-            activity: 0,
-        };
-        black_box(engine.step(Input::Established(black_box(connection))));
-        black_box(engine.step(Input::Closed { key: 0 }));
-        engine.connections()
+fn busy(bencher: Bencher) {
+    let mut resolver = full();
+    let mut busy = 0;
+    let calls = Bench::new(bencher).run(|| {
+        let answer = resolver.take_above(black_box(lookup(7, &SERVERS, 1)));
+        busy += u64::from(answer == Answer::Busy);
+        busy
     });
-    assert_eq!(engine.connections(), 0);
+    assert_eq!(busy, calls);
 }
 
-fn cycle(engine: &mut Engine, handle: u64, id: u16) -> bool {
-    let mut request = lookup(handle, 1);
-    request.deadline = engine.now() + 100;
-    black_box(engine.step(Input::Lookup(black_box(request))));
-    black_box(engine.step(Input::Entropy {
+fn cycle(resolver: &mut Resolver<Owned>, handle: u64, id: u16) -> bool {
+    let end = resolver.now().0 + 100;
+    black_box(resolver.take_above(black_box(lookup(handle, &SERVERS, end))));
+    black_box(resolver.take_above(Application::Entropy(Draw {
         id,
         port: 41000,
         case: [0; 32],
-    }));
-    black_box(engine.step(Input::Tick { elapsed_ms: 0 }));
-    let sent = matches!(
-        black_box(engine.step(Input::Drain)),
-        Some(Output::Query { .. })
-    );
-    black_box(engine.step(Input::Tick { elapsed_ms: 100 }));
+    })));
+    let sent = matches!(black_box(resolver.give()), Some(Output::Query { .. }));
+    black_box(resolver.step(Time(end)));
     let finished = matches!(
-        black_box(engine.step(Input::Drain)),
+        black_box(resolver.give()),
         Some(Output::Failed {
             why: Failure::Timeout,
             ..
@@ -157,51 +105,20 @@ fn cycle(engine: &mut Engine, handle: u64, id: u16) -> bool {
 
 #[divan::bench]
 fn query_cycle(bencher: Bencher) {
-    let mut engine = engine(4);
-    assert!(cycle(&mut engine, 0, 42));
+    let mut resolver = resolver();
+    assert!(cycle(&mut resolver, 0, 42));
     let mut rng = StdRng::seed_from_u64(12345);
     let ids: [u16; 1024] = std::array::from_fn(|_| rng.random());
     let mut completed = 0;
     let mut handle = 1;
     let calls = Bench::new(bencher).run(|| {
         let id = ids[handle as usize % ids.len()];
-        completed += u64::from(cycle(&mut engine, handle, id));
+        completed += u64::from(cycle(&mut resolver, handle, id));
         handle += 1;
         completed
     });
     assert_eq!(completed, calls);
-    assert_eq!(engine.lookups(), 0);
-    assert_eq!(engine.retained(), 0);
-    assert_eq!(engine.queued(), 0);
-}
-
-/// A lookup that never sent (no entropy draw, so no transmission) times
-/// out behind `queued` failures waiting in the output queue: its
-/// `clearQueries` has nothing to drop, so the queue is not walked. Each
-/// call adds one failure and drains one, so the queue stays at `queued`.
-#[divan::bench(args = [0, 1, 48])]
-fn expire_unsent(bencher: Bencher, queued: usize) {
-    let mut engine = engine(4);
-    for handle in 0..queued {
-        engine.step(Input::Lookup(lookup(handle as u64, 0)));
-    }
-    assert_eq!(engine.queued(), queued);
-    let mut handle = queued as u64;
-    let mut timed_out = 0;
-    let calls = Bench::new(bencher).run(|| {
-        let mut request = lookup(handle, 1);
-        request.deadline = engine.now() + 1;
-        handle += 1;
-        black_box(engine.step(Input::Lookup(black_box(request))));
-        black_box(engine.step(Input::Tick { elapsed_ms: 1 }));
-        if let Some(Output::Failed { .. }) = engine.step(Input::Drain) {
-            timed_out += 1;
-        }
-        timed_out
-    });
-    assert_eq!(timed_out, calls);
-    assert_eq!(engine.lookups(), 0);
-    assert_eq!(engine.queued(), queued);
+    assert!(resolver.give().is_none());
 }
 
 fn main() {

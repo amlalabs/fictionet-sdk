@@ -1,238 +1,119 @@
-//! The engine's reading of received messages against hickory-proto 0.26.3.
-//!
-//! hickory-proto builds each message; the SDK's codec decodes it, and the
-//! records it finds fill the engine's `message::Message`, as a driver will.
-//! The checks are the RFC's: names compared without ASCII case (RFC 1035
-//! section 2.3.3, RFC 4343 section 3), a referral told from a negative
-//! answer by its authority section (RFC 1034 section 4.3.1, RFC 2308
-//! section 2), and the 12-bit RCODE (RFC 6891 section 6.1.3).
+//! Reading a received message, against hickory-proto 0.26.3, which builds each
+//! one.
 
-use fictionet_codec::parse::Feed;
-use fictionet_codec::parse::Parse;
-use fictionet_core::Piece;
 use fictionet_engine_dns::Name;
-use fictionet_engine_dns::message::{Message, Octets, Record};
-use fictionet_proto_dns::dns_message::{Event, Message as Wire};
-use hickory_proto::op::{Edns, Message as OtherMessage, MessageType, OpCode, Query, ResponseCode};
-use hickory_proto::rr::rdata::{A, NS, SOA};
+use fictionet_engine_dns::message::{Message, RECORDS_MOST, ReadError, RecordAt};
+use hickory_proto::op::{Message as OtherMessage, MessageType, OpCode, Query};
+use hickory_proto::rr::rdata::A;
 use hickory_proto::rr::{Name as OtherName, RData, Record as OtherRecord, RecordType};
-
-struct Received(Vec<u8>);
-
-impl Octets for Received {
-    fn octets(&self) -> &[u8] {
-        &self.0
-    }
-}
-
-const ROWS: usize = 64;
-
-/// The engine's view of `wire`, filled from what our codec decoded.
-fn decoded(wire: Vec<u8>) -> Message<Received, ROWS> {
-    let mut message = Message {
-        octets: Received(Vec::new()),
-        question_at: 12,
-        question_end: 12,
-        records: [Record::ZERO; ROWS],
-        answers: 0,
-        authorities: 0,
-        additionals: 0,
-    };
-    let mut parser = Wire::parser();
-    let mut piece = Piece::new(&wire);
-    let mut rows = 0;
-    let mut first_question = true;
-    loop {
-        parser.feed(&mut piece);
-        let Some(out) = parser.next() else {
-            assert!(!piece.is_empty(), "the codec ended before the message");
-            continue;
-        };
-        let fed = out.expect("the codec decodes the message");
-        let last = fed.is_last();
-        match fed.found() {
-            Event::Header(header) => {
-                message.answers = header.answers.get();
-                message.authorities = header.authorities.get();
-                message.additionals = header.additionals.get();
-            }
-            Event::Question(question) => {
-                if first_question {
-                    message.question_at = question.name.wire.start as u16;
-                    first_question = false;
-                }
-                message.question_end = question.name.wire.end as u16 + 4;
-            }
-            Event::Record(_, record) => {
-                message.records[rows] = Record {
-                    name_at: record.name.wire.start as u16,
-                    kind: record.kind,
-                    class: record.class,
-                    ttl: record.ttl,
-                    data_start: record.data.start as u16,
-                    data_end: record.data.end as u16,
-                };
-                rows += 1;
-            }
-        }
-        if last {
-            break;
-        }
-    }
-    parser.end().expect("the message ends");
-    assert!(piece.is_empty(), "one message per datagram");
-    message.octets = Received(wire);
-    message
-}
 
 fn other(text: &str) -> OtherName {
     OtherName::from_ascii(text).expect("a valid name")
 }
 
-fn ours(wire: &[u8]) -> Name {
-    Name::from_wire(wire).expect("a name that fits")
+/// A reply with an address for each owner.
+fn addresses(owners: &[OtherName]) -> Vec<u8> {
+    let mut message = OtherMessage::new(0x3344, MessageType::Response, OpCode::Query);
+    message.add_query(Query::query(owners[0].clone(), RecordType::A));
+    for (owner, last) in owners.iter().zip(1..) {
+        let address = RData::A(A::new(192, 0, 2, last));
+        message.add_answer(OtherRecord::from_rdata(owner.clone(), 300, address));
+    }
+    message.to_vec().unwrap()
 }
 
-fn response(query: &str, kind: RecordType) -> OtherMessage {
-    let mut message = OtherMessage::new(0x3344, MessageType::Response, OpCode::Query);
-    message.add_query(Query::query(other(query), kind));
-    message
+/// Whether the first owner in `octets` is the name with this wire form.
+fn owner_is(octets: &[u8], wire: &[u8]) -> bool {
+    let mut records = [RecordAt::EMPTY; 4];
+    let message = Message::read(octets, &mut records).expect("a message");
+    let name = Name::from_wire(wire).expect("a name");
+    message.is_at(&message.answers()[0], &name)
 }
 
 #[test]
-fn questions_match_without_ascii_case() {
+fn owners_match_without_ascii_case() {
     // RFC 1035 section 2.3.3 and RFC 4343 section 3: A to Z match a to z,
     // and no other octets fold. hickory-proto name.rs test_cmp_ignore_case.
-    let message = decoded(
-        response("WwW.ExAmPlE.CoM.", RecordType::A)
-            .to_vec()
-            .unwrap(),
-    );
-    let name = ours(b"\x03www\x07example\x03com\x00");
-    assert_eq!(other("WwW.ExAmPlE.CoM."), other("www.example.com."));
-    assert!(message.question_is(&name, 1, 1));
-    assert!(!message.question_is(&name, 28, 1), "QTYPE is exact");
-    assert!(!message.question_is(&name, 1, 3), "QCLASS is exact");
-    assert!(!message.question_is(&ours(b"\x03www\x07example\x03org\x00"), 1, 1));
-    assert!(!message.question_is(&ours(b"\x03www\x07example\x00"), 1, 1));
-    assert!(!message.question_is(&ours(b"\x07example\x03com\x00"), 1, 1));
+    let octets = addresses(&[other("WwW.ExAmPlE.CoM.")]);
+    assert!(owner_is(&octets, b"\x03www\x07example\x03com\x00"));
+    assert!(!owner_is(&octets, b"\x03www\x07example\x03org\x00"));
+    assert!(!owner_is(&octets, b"\x03www\x07example\x00"));
+    assert!(!owner_is(&octets, b"\x07example\x03com\x00"));
 
     // '[' (0x5b) and '{' (0x7b) differ by the case bit but are not letters.
     let bracket = OtherName::from_labels([b"a[b".as_slice(), b"example"]).unwrap();
-    let brace = OtherName::from_labels([b"a{b".as_slice(), b"example"]).unwrap();
-    assert_ne!(bracket, brace);
-    let mut query = OtherMessage::new(1, MessageType::Response, OpCode::Query);
-    query.add_query(Query::query(bracket, RecordType::A));
-    let message = decoded(query.to_vec().unwrap());
-    assert!(message.question_is(&ours(b"\x03a[b\x07example\x00"), 1, 1));
-    assert!(message.question_is(&ours(b"\x03A[B\x07EXAMPLE\x00"), 1, 1));
-    assert!(!message.question_is(&ours(b"\x03a{b\x07example\x00"), 1, 1));
+    let octets = addresses(&[bracket]);
+    assert!(owner_is(&octets, b"\x03a[b\x07example\x00"));
+    assert!(owner_is(&octets, b"\x03A[B\x07EXAMPLE\x00"));
+    assert!(!owner_is(&octets, b"\x03a{b\x07example\x00"));
 }
 
 #[test]
 fn compressed_owners_match_their_names() {
     // RFC 1035 section 4.1.4: an owner that is a pointer, or labels then a
     // pointer, names the name it points to.
-    let mut message = response("www.example.com.", RecordType::A);
-    message.add_answer(OtherRecord::from_rdata(
-        other("www.example.com."),
-        300,
-        RData::A(A::new(192, 0, 2, 1)),
-    ));
-    message.add_answer(OtherRecord::from_rdata(
-        other("mail.example.com."),
-        300,
-        RData::A(A::new(192, 0, 2, 2)),
-    ));
-    let wire = message.to_vec().unwrap();
+    let octets = addresses(&[other("www.example.com."), other("mail.example.com.")]);
     assert!(
-        wire.len() < 12 + 21 + 2 * (17 + 14),
+        octets.len() < 12 + 21 + 2 * (17 + 14),
         "hickory compressed the owners"
     );
-    let message = decoded(wire);
-    let www = ours(b"\x03WWW\x07Example\x03com\x00");
-    let mail = ours(b"\x04MAIL\x07example\x03COM\x00");
-    assert!(message.name_is(message.records[0].name_at as usize, &www));
-    assert!(message.name_is(message.records[1].name_at as usize, &mail));
-    assert!(!message.name_is(message.records[1].name_at as usize, &www));
-}
-
-fn delegation(authoritative: bool, soa: bool) -> OtherMessage {
-    let mut message = response("www.example.com.", RecordType::A);
-    message.metadata.authoritative = authoritative;
-    message.add_authority(OtherRecord::from_rdata(
-        other("example.com."),
-        86400,
-        RData::NS(NS(other("ns1.example.com."))),
-    ));
-    if soa {
-        message.add_authority(OtherRecord::from_rdata(
-            other("example.com."),
-            300,
-            RData::SOA(SOA::new(
-                other("ns1.example.com."),
-                other("hostmaster.example.com."),
-                1,
-                7200,
-                3600,
-                1209600,
-                300,
-            )),
-        ));
-    }
-    message.add_additional(OtherRecord::from_rdata(
-        other("ns1.example.com."),
-        86400,
-        RData::A(A::new(192, 0, 2, 53)),
-    ));
-    message
+    let mut records = [RecordAt::EMPTY; 4];
+    let message = Message::read(&octets, &mut records).expect("a message");
+    let www = Name::from_text("WWW.Example.com.").unwrap();
+    let mail = Name::from_text("MAIL.example.COM.").unwrap();
+    let [first, second] = message.answers() else {
+        panic!("two answers");
+    };
+    assert!(message.is_at(first, &www) && !message.is_at(first, &mail));
+    assert!(message.is_at(second, &mail) && !message.is_at(second, &www));
+    assert_eq!(message.data(second), [192, 0, 2, 2]);
+    assert_eq!(second.ttl_s, 300);
 }
 
 #[test]
-fn referrals_are_told_from_negative_answers() {
-    // RFC 1034 section 4.3.1 and RFC 2308 section 2.2: a referral has NS in
-    // the authority section, no SOA there, and AA clear; NODATA and
-    // NXDOMAIN carry the SOA instead.
-    assert!(decoded(delegation(false, false).to_vec().unwrap()).referral());
-    assert!(!decoded(delegation(false, true).to_vec().unwrap()).referral());
-    assert!(!decoded(delegation(true, false).to_vec().unwrap()).referral());
-    let mut nxdomain = delegation(true, true);
-    nxdomain.metadata.response_code = ResponseCode::NXDomain;
-    let nxdomain = decoded(nxdomain.to_vec().unwrap());
-    assert!(!nxdomain.referral());
-    assert_eq!(nxdomain.full_rcode(), 3);
-    // An answer with no authority section is no referral.
-    let mut answer = response("www.example.com.", RecordType::A);
-    answer.add_answer(OtherRecord::from_rdata(
-        other("www.example.com."),
-        300,
-        RData::A(A::new(192, 0, 2, 1)),
-    ));
-    assert!(!decoded(answer.to_vec().unwrap()).referral());
+fn only_one_whole_message_is_read() {
+    let octets = addresses(&[other("www.example.com.")]);
+    let mut records = [RecordAt::EMPTY; 4];
+    for length in 0..octets.len() {
+        let read = Message::read(&octets[..length], &mut records);
+        assert_eq!(read.err(), Some(ReadError::Malformed), "{length} octets");
+    }
+    let longer = [&octets[..], &[0]].concat();
+    let read = Message::read(&longer, &mut records);
+    assert_eq!(read.err(), Some(ReadError::Malformed));
 }
 
 #[test]
-fn extended_rcodes_join_the_opt_octet() {
-    // RFC 6891 section 6.1.3: EXTENDED-RCODE is the upper eight bits of the
-    // 12-bit RCODE; hickory-proto message.rs splits it the same way.
-    for code in [
-        ResponseCode::NoError,
-        ResponseCode::NXDomain,
-        ResponseCode::BADVERS,
-        ResponseCode::BADCOOKIE,
-        ResponseCode::Unknown(4095),
-    ] {
-        let mut message = response("www.example.com.", RecordType::A);
-        message.metadata.response_code = code;
-        message.set_edns(Edns::new());
-        let wire = message.to_vec().unwrap();
-        let theirs = OtherMessage::from_vec(&wire)
-            .unwrap()
-            .metadata
-            .response_code;
-        let mine = decoded(wire);
-        assert!(mine.has_opt());
-        assert_eq!(mine.full_rcode(), u16::from(theirs), "{code:?}");
-        assert_eq!(mine.full_rcode(), u16::from(code));
+fn no_message_is_longer_than_65535_octets() {
+    // RFC 1035 section 4.2.2: the length of a message is a number of 16 bits.
+    for (data, wrong) in [(65_501, None), (65_502, Some(ReadError::Malformed))] {
+        let mut message = vec![0; 12];
+        message[7] = 2; // ANCOUNT
+        message.extend([0, 0xff, 0, 0, 1, 0, 0, 0, 0]);
+        message.extend(u16::to_be_bytes(data));
+        message.resize(message.len() + data as usize, 0);
+        message.extend([0; 11]);
+        assert_eq!(message.len() > 65_535, wrong.is_some());
+        let mut records = [RecordAt::EMPTY; 2];
+        let read = Message::read(&message, &mut records);
+        assert_eq!(read.err(), wrong);
     }
+}
+
+#[test]
+fn a_table_too_short_for_the_records_is_refused() {
+    let octets = addresses(&[other("a.example."), other("b.example.")]);
+    let read = Message::read(&octets, &mut [RecordAt::EMPTY; 1]).err();
+    assert_eq!(read, Some(ReadError::Records { places: 1 }));
+    // The most records that 65,535 octets hold: the root as each name, and no
+    // data.
+    let mut octets = vec![0; 12 + 11 * RECORDS_MOST];
+    octets[6..8].copy_from_slice(&(RECORDS_MOST as u16).to_be_bytes());
+    for record in octets[12..].chunks_mut(11) {
+        record[2] = 99;
+    }
+    assert!(octets.len() <= 65_535 && octets.len() + 11 > 65_535);
+    let mut records = vec![RecordAt::EMPTY; RECORDS_MOST];
+    let message = Message::read(&octets, &mut records).expect("a message");
+    assert_eq!(message.answers().len(), RECORDS_MOST);
 }
