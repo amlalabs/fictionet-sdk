@@ -7,6 +7,7 @@ import Http1Engine.Top.RetryReturns
 import Http1Engine.Top.Returns
 import Http1Engine.Top.Timeouts
 import Http1Engine.Effect.Timeout.Stop
+import Http1Engine.Effect.Timeout.ErrorSpace
 import Http1Engine.Effect.Timeout.Origins
 import Http1Engine.Effect.Timeout.Limit
 import Http1Engine.Accept.InlineHead
@@ -941,3 +942,13 @@ Queue 15578908260622339479
 -/
 #guard_msgs in
 #statement_pin Http1Timeout.http1_idle_without_pull
+
+/--
+info: Http1Engine.Effect.Timeout.ErrorSpace 62851555406835204
+Http1Engine.ErrorSpace 335923722047680559
+Http1Engine.PublicReturns 9584947041905397658
+Http1Engine.TimeoutCalls 6197364357338236038
+Http1Engine.TimeoutSpec 8882679736638798878
+-/
+#guard_msgs in
+#statement_pin Http1Timeout.http1_error_space
