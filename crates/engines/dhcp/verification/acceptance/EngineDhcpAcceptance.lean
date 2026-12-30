@@ -638,7 +638,7 @@ a client that refuses every step, even at the opening instant with an empty queu
         (DhcpEngineCheck.block_lawful _) DhcpClientCheck.clone_law
         (b' := DhcpClientCheck.sampleBuilder 1#u8) (st := fun i => Nat.casesOn i c fun _ => c') made run
         given allowed))
-  (pin := 3206814924176619728)
+  (pin := 2098623704871438267)
 
 /-! ## Client construction and public calls
 
