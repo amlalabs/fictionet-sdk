@@ -191,7 +191,7 @@ const REPLY_RECORDS_MOST: usize = 65_535;
 /// With this many octets of zone data the stage of any reply still ends
 /// [`STAGE_HEADROOM`] octets before the largest `usize`.
 const OCTETS_MOST: usize =
-    usize::MAX - STAGE_HEADROOM - STAGE_FIXED - REPLY_RECORDS_MOST * 2 * names::NAME_MAX;
+    (usize::MAX - STAGE_HEADROOM - STAGE_FIXED - REPLY_RECORDS_MOST * 2 * names::NAME_MAX) / 2;
 
 /// What `limits` need.
 ///
@@ -212,17 +212,19 @@ pub const fn layout(limits: &Limits) -> Result<Layout, LayoutError> {
             most: OCTETS_MOST,
         });
     }
-    // A reply's records are copies of zone records, each at most once, and of
-    // records it makes: a CNAME from a DNAME (RFC 6672 section 3.2, two names)
-    // or a record whose owner a wildcard gives (RFC 4592 section 2.1, one
-    // name). Each of those takes at most two names of `NAME_MAX` octets beside
-    // its zone record's octets.
+    // A reply's records are copies of zone records and records it makes: a
+    // CNAME from a DNAME (RFC 6672 section 3.2, two names) or a record whose
+    // owner a wildcard gives (RFC 4592 section 2.1, one name). Each of those
+    // takes at most two names of `NAME_MAX` octets beside its zone record's
+    // octets. A zone record comes at most twice: at the name asked for, and as
+    // an address that another record asks for. A wildcard's record is a
+    // different record in each of the two places.
     Ok(Layout {
         zones: limits.zones,
         records: limits.records,
         blocked: limits.blocked,
         octets: limits.octets,
-        stage: limits.octets + limits.reply_records * 2 * names::NAME_MAX + STAGE_FIXED,
+        stage: limits.octets * 2 + limits.reply_records * 2 * names::NAME_MAX + STAGE_FIXED,
         sections: limits.reply_records + 1,
     })
 }

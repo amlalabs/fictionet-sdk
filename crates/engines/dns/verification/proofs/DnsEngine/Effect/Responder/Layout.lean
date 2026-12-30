@@ -13,7 +13,7 @@ set_option autoImplicit false
 
 namespace DnsEffect.Responder
 
-/-- `need` is what `limits` ask for: a stage for the octets, two names of 255
+/-- `need` is what `limits` ask for: a stage for twice the octets, two names of 255
 octets per reply record, the question's name and the OPT record. -/
 structure LaidOut (limits : responder.Limits) (need : responder.Layout) : Prop where
   records_least : 1 ≤ limits.reply_records.val
@@ -22,7 +22,7 @@ structure LaidOut (limits : responder.Limits) (need : responder.Layout) : Prop w
   records : need.records = limits.records
   blocked : need.blocked = limits.blocked
   octets : need.octets = limits.octets
-  stage : need.stage.val = limits.octets.val + limits.reply_records.val * 2 * 255 + 271
+  stage : need.stage.val = limits.octets.val * 2 + limits.reply_records.val * 2 * 255 + 271
   sections : need.sections.val = limits.reply_records.val + 1
   headroom : need.stage.val + 65600 ≤ Usize.max
 
@@ -31,10 +31,12 @@ structure LaidOut (limits : responder.Limits) (need : responder.Layout) : Prop w
   step*
 
 @[step] theorem OCTETS_MOST_spec :
-    responder.OCTETS_MOST ⦃ n => n.val + 65535 * 2 * 255 + 271 + 65600 = Usize.max ⦄ := by
+    responder.OCTETS_MOST ⦃ n => n.val * 2 + 65535 * 2 * 255 + 271 + 65600 ≤ Usize.max ∧
+      Usize.max ≤ n.val * 2 + 65535 * 2 * 255 + 271 + 65601 ⦄ := by
   unfold responder.OCTETS_MOST responder.STAGE_HEADROOM responder.REPLY_RECORDS_MOST
     responder.names.NAME_MAX
   step*
+  omega
 
 @[step] theorem layout_spec (limits : responder.Limits) :
     responder.layout limits ⦃ r => ∀ need, r = .Ok need → LaidOut limits need ⦄ := by
@@ -54,7 +56,7 @@ structure LaidOut (limits : responder.Limits) (need : responder.Layout) : Prop w
 structure Fits (limits : responder.Limits) : Prop where
   records_least : 1 ≤ limits.reply_records.val
   records_most : limits.reply_records.val ≤ 65535
-  octets : limits.octets.val + 65535 * 2 * 255 + 271 + 65600 ≤ Usize.max
+  octets : limits.octets.val * 2 + 65535 * 2 * 255 + 271 + 65600 ≤ Usize.max
 
 theorem layout_takes (limits : responder.Limits) (fits : Fits limits) : responder.layout limits ⦃ r => ∃ need, r = .Ok need ⦄ := by
   obtain ⟨least, most, octets⟩ := fits

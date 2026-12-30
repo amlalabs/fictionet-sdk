@@ -197,7 +197,7 @@ structure ArenasReadyAt (s : responder.Server M Z R B O S X)
   stage_ref : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st
   sections_ge : 2 ≤ sec.length
   sections_le : sec.length ≤ 65536
-  stage_room : (octetsOf MI s).length + (sec.length - 1) * 2 * 255 + 271 ≤ st.length
+  stage_room : (octetsOf MI s).length * 2 + (sec.length - 1) * 2 * 255 + 271 ≤ st.length
   stage_max : st.length + 65600 ≤ Usize.max
 
 /-- `ArenasReadyAt` reads only the sections, the stage and the octets: a

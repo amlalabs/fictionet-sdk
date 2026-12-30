@@ -54,20 +54,21 @@ def responder.layout
       ok (core.result.Result.Err (responder.LayoutError.Octets limits.octets
         i))
     else
-      let i1 ← limits.reply_records * 2#usize
-      let i2 ← i1 * responder.names.NAME_MAX
-      let i3 ← limits.octets + i2
-      let i4 ← responder.STAGE_FIXED
-      let i5 ← i3 + i4
-      let i6 ← limits.reply_records + 1#usize
+      let i1 ← limits.octets * 2#usize
+      let i2 ← limits.reply_records * 2#usize
+      let i3 ← i2 * responder.names.NAME_MAX
+      let i4 ← i1 + i3
+      let i5 ← responder.STAGE_FIXED
+      let i6 ← i4 + i5
+      let i7 ← limits.reply_records + 1#usize
       ok (core.result.Result.Ok
         {
           zones := limits.zones,
           records := limits.records,
           blocked := limits.blocked,
           octets := limits.octets,
-          stage := i5,
-          sections := i6
+          stage := i6,
+          sections := i7
         })
 
 end fictionet_engine_dns

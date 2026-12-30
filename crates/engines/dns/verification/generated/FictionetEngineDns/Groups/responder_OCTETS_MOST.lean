@@ -31,6 +31,7 @@ def responder.OCTETS_MOST : Result Std.Usize := do
   let i2 ← i - i1
   let i3 ← responder.REPLY_RECORDS_MOST * 2#usize
   let i4 ← i3 * responder.names.NAME_MAX
-  i2 - i4
+  let i5 ← i2 - i4
+  i5 / 2#usize
 
 end fictionet_engine_dns
