@@ -149,7 +149,8 @@ private theorem load_request_head :
       rw [fields.config_eq]
       decide
     obtain ⟨held, load, bytesEq, cursor⟩ := Http1AcceptanceInlineHead.take_head
-      aRU aMU cBU hHU kKU fixtureClock s fields.segment_eq enough
+      aRU aMU cBU hHU kKU fixtureClock s (fields.now_eq.trans fields.last_activity_eq.symm)
+        (congrArg Config.idle_timeout fields.config_eq) fields.segment_eq enough
     have preparedExists : ∃ prepared,
         fictionet_proto_http1.http1.decoder.Decoder.impl.request initial = ok prepared := by
       obtain ⟨_, _, begins⟩ := Http1BridgeDecoder.begin_spec initial
@@ -865,7 +866,7 @@ Http1Engine.Top.RetryReturns 16314666326059702192
 #statement_pin Http1EnginePorts.intake_room_retry_returns
 
 /--
-info: Http1Engine.TimeoutSpec 15940518133532054638
+info: Http1Engine.TimeoutSpec 11415368288258030157
 Http1Engine.Top.Timeouts 12601708279802120195
 Http1Properties.Timeouts 8872038110783369733
 Queue 15578908260622339479

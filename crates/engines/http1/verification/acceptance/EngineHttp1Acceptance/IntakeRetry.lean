@@ -499,8 +499,17 @@ private theorem paused_receiver_data (head : fields.Head Unit) {s primed : Retry
     have configRead : primed.config = cfg := by rw [same, fields.config_eq]
     have received : rules.Http1.receive_stream sliceRef sliceMut sliceClone head kKU fixtureClock primed
         (.Data data) = ok blocked := by
-      simpa [rules.Http1.receive_stream, primedSlot, configRead, dataLen, dataBacking, blocked]
-        using And.intro segmentFits backingFits
+      have initial : primed.now = primed.last_activity := by
+        rw [same, fields.now_eq, fields.last_activity_eq]
+      obtain ⟨held, loaded, bytes, cursor⟩ :=
+        Http1EngineRuns.take_below_data sliceRef sliceMut sliceClone head kKU fixtureClock primed
+          data len backing dataLen dataBacking initial (congrArg Config.idle_timeout configRead)
+          (by simp [primedSlot, configRead, core.option.Option.is_some, not_lt_of_ge segmentFits,
+            not_lt_of_ge backingFits])
+      cases held
+      simp only at bytes cursor
+      subst_vars
+      exact loaded
     refine ⟨blocked, rfl, ?_, ?_⟩
     · simp [Http1.take_below, Http1EngineRuns.room_below_eq, primedSlot, notHanded,
         clocked, received, settle]
