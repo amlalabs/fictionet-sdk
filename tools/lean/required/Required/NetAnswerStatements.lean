@@ -105,7 +105,7 @@ NetProofs.Acceptance.Builder 3779228361675084092
 NetProofs.Acceptance.Heap 5426725129439101800
 NetProofs.Acceptance.HeapProfile 13758477077605992481
 NetProofs.Acceptance.LentMemory 12699312692223625770
-NetProofs.Acceptance.NewMemory 18103539012260338521
+NetProofs.Acceptance.NewMemory 2708144362862099996
 NetProofs.Acceptance.NewNetwork 2419637376756781891
 NetProofs.Lemmas.Calls.OwnedMemory 318329240741231629
 NetProofs.Top.NewNetwork 9235179224611108504
@@ -291,7 +291,7 @@ UdpLayer.Top.UnboundRow 6615629708180424332
 /--
 info: NetProofs.Acceptance.OpenCalls 6852683181289090223
 NetProofs.Acceptance.Options 17794283469858854461
-NetProofs.Acceptance.RefusedConnect 14010628994520663138
+NetProofs.Acceptance.RefusedConnect 15319512771959568266
 NetProofs.Acceptance.RoutesPut 8894031060979847887
 NetProofs.Acceptance.SocketCalls 8169342091406257207
 NetProofs.Lemmas.Calls.Base 15489351911921443602
@@ -901,7 +901,7 @@ UdpLayer.Top.UnboundRow 6615629708180424332
 /--
 info: NetProofs.Acceptance.NetworkCalls 11910105255514069928
 NetProofs.Acceptance.OpenCalls 9532791145606177493
-NetProofs.Acceptance.RoutesPut 2134919566853542963
+NetProofs.Acceptance.RoutesPut 12926509269306645987
 NetProofs.Lemmas.Calls.Base 15489351911921443602
 NetProofs.Lemmas.Calls.GivenList 18415059541785708095
 NetProofs.Top.RoutesPut 11472762801035069853
