@@ -26,6 +26,7 @@ structure engine.Authentication (B : Type _) where
   user : B
   service : B
   completed : alloc.vec.Vec types.Method
+  keys : alloc.vec.Vec B
   busy : Bool
   continuation : Bool
   accepted : Bool

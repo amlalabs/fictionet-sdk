@@ -15,6 +15,8 @@ public import FictionetEngineSsh.Groups.auth_Ssh_password_change
 public import FictionetEngineSsh.Groups.auth_Ssh_password
 public import FictionetEngineSsh.Groups.auth_Ssh_hostbased_ok
 public import FictionetEngineSsh.Groups.auth_Ssh_publickey_ok
+public import FictionetEngineSsh.Groups.auth_Ssh_key_result
+public import FictionetEngineSsh.Groups.auth_Ssh_key_used_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -61,8 +63,16 @@ def auth.Ssh.authenticate_method
       let b1 ← worldAccountsInst.key_authorized self.accounts who alg blob
       if b1
       then
-        auth.Ssh.auth_reply worldBytesInst worldWorldInst worldAccountsInst
-          self (types.Msg.UserauthPkOk alg blob) true
+        let b2 ←
+          auth.Ssh.key_used worldBytesInst worldWorldInst worldAccountsInst
+            self blob
+        if b2
+        then
+          auth.Ssh.auth_result worldBytesInst worldWorldInst worldAccountsInst
+            self (some types.Method.Publickey) false
+        else
+          auth.Ssh.auth_reply worldBytesInst worldWorldInst worldAccountsInst
+            self (types.Msg.UserauthPkOk alg blob) true
       else
         auth.Ssh.auth_result worldBytesInst worldWorldInst worldAccountsInst
           self (some types.Method.Publickey) false
@@ -70,11 +80,19 @@ def auth.Ssh.authenticate_method
       auth.Ssh.auth_result worldBytesInst worldWorldInst worldAccountsInst self
         (some types.Method.Publickey) false
   | types.AuthMethod.PublickeySigned alg key sig =>
+    let b ←
+      auth.Ssh.key_used worldBytesInst worldWorldInst worldAccountsInst self
+        key
     let ok1 ←
-      auth.Ssh.publickey_ok worldBytesInst worldWorldInst worldAccountsInst
-        self who user service alg key sig
-    auth.Ssh.auth_result worldBytesInst worldWorldInst worldAccountsInst self
-      (some types.Method.Publickey) ok1
+      if b
+      then ok false
+      else
+        do
+        let t ← worldBytesInst.corecloneCloneInst.clone key
+        auth.Ssh.publickey_ok worldBytesInst worldWorldInst worldAccountsInst
+          self who user service alg t sig
+    auth.Ssh.key_result worldBytesInst worldWorldInst worldAccountsInst self
+      types.Method.Publickey key ok1
   | types.AuthMethod.Password password =>
     auth.Ssh.password worldBytesInst worldWorldInst worldAccountsInst self who
       password
@@ -82,11 +100,19 @@ def auth.Ssh.authenticate_method
     auth.Ssh.password_change worldBytesInst worldWorldInst worldAccountsInst
       self who old new
   | types.AuthMethod.Hostbased alg key host client_user sig =>
+    let b ←
+      auth.Ssh.key_used worldBytesInst worldWorldInst worldAccountsInst self
+        key
     let ok1 ←
-      auth.Ssh.hostbased_ok worldBytesInst worldWorldInst worldAccountsInst
-        self user service alg key host client_user sig
-    auth.Ssh.auth_result worldBytesInst worldWorldInst worldAccountsInst self
-      (some types.Method.Hostbased) ok1
+      if b
+      then ok false
+      else
+        do
+        let t ← worldBytesInst.corecloneCloneInst.clone key
+        auth.Ssh.hostbased_ok worldBytesInst worldWorldInst worldAccountsInst
+          self user service alg t host client_user sig
+    auth.Ssh.key_result worldBytesInst worldWorldInst worldAccountsInst self
+      types.Method.Hostbased key ok1
   | types.AuthMethod.Other _ _ =>
     auth.Ssh.auth_result worldBytesInst worldWorldInst worldAccountsInst self
       none false

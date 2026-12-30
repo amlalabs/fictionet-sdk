@@ -32,6 +32,7 @@ def engine.Authentication.Insts.CoreCloneClone.clone
   let t1 ← corecloneCloneInst.clone self.service
   let v ←
     alloc.vec.CloneVec.clone types.Method.Insts.CoreCloneClone self.completed
+  let v1 ← alloc.vec.CloneVec.clone corecloneCloneInst self.keys
   let b ← lift (core.clone.impls.CloneBool.clone self.busy)
   let b1 ← lift (core.clone.impls.CloneBool.clone self.continuation)
   let b2 ← lift (core.clone.impls.CloneBool.clone self.accepted)
@@ -41,6 +42,7 @@ def engine.Authentication.Insts.CoreCloneClone.clone
       user := t,
       service := t1,
       completed := v,
+      keys := v1,
       busy := b,
       continuation := b1,
       accepted := b2,

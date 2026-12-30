@@ -57,8 +57,10 @@ public import FictionetEngineSsh.Groups.auth_Ssh_password_change
 public import FictionetEngineSsh.Groups.auth_Ssh_password
 public import FictionetEngineSsh.Groups.auth_Ssh_hostbased_ok
 public import FictionetEngineSsh.Groups.auth_Ssh_publickey_ok
-public import FictionetEngineSsh.Groups.auth_Ssh_authenticate_method
+public import FictionetEngineSsh.Groups.auth_Ssh_key_result
 public import FictionetEngineSsh.Groups.names_same
+public import FictionetEngineSsh.Groups.auth_Ssh_key_used_loop
+public import FictionetEngineSsh.Groups.auth_Ssh_authenticate_method
 public import FictionetEngineSsh.Groups.auth_Ssh_begin_request
 public import FictionetEngineSsh.Groups.auth_Ssh_authenticate
 public import FictionetEngineSsh.Groups.names_SSH_USERAUTH

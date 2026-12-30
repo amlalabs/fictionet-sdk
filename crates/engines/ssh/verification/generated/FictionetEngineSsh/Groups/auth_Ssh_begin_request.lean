@@ -60,6 +60,7 @@ def auth.Ssh.begin_request
                   user := t,
                   service := t1,
                   completed := (alloc.vec.Vec.new types.Method),
+                  keys := (alloc.vec.Vec.new B),
                   continuation := false
               }
         }
@@ -77,6 +78,7 @@ def auth.Ssh.begin_request
                 user := t,
                 service := t1,
                 completed := (alloc.vec.Vec.new types.Method),
+                keys := (alloc.vec.Vec.new B),
                 continuation := false
             }
       }

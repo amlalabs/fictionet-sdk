@@ -230,6 +230,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             self.auth.user = user.clone();
             self.auth.service = service.clone();
             self.auth.completed = Vec::new();
+            self.auth.keys = Vec::new();
         }
         self.auth.continuation = false;
     }
@@ -246,7 +247,9 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
                 }
             }
             AuthMethod::PublickeyQuery { alg, blob } => {
-                if self.world.auth_algorithm(&alg) && self.accounts.key_authorized(who, &alg, &blob)
+                if self.world.auth_algorithm(&alg)
+                    && self.accounts.key_authorized(who, &alg, &blob)
+                    && !self.key_used(&blob)
                 {
                     self.auth_reply(Msg::UserauthPkOk { alg, blob }, true);
                 } else {
@@ -254,8 +257,9 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
                 }
             }
             AuthMethod::PublickeySigned { alg, key, sig } => {
-                let ok = self.publickey_ok(who, user, service, alg, key, sig);
-                self.auth_result(Some(Method::Publickey), ok);
+                let ok = !self.key_used(&key)
+                    && self.publickey_ok(who, user, service, alg, key.clone(), sig);
+                self.key_result(Method::Publickey, key, ok);
             }
             AuthMethod::Password { password } => self.password(who, password),
             AuthMethod::PasswordChange { old, new } => self.password_change(who, old, new),
@@ -266,11 +270,32 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
                 client_user,
                 sig,
             } => {
-                let ok = self.hostbased_ok(user, service, alg, key, host, client_user, sig);
-                self.auth_result(Some(Method::Hostbased), ok);
+                let ok = !self.key_used(&key)
+                    && self.hostbased_ok(user, service, alg, key.clone(), host, client_user, sig);
+                self.key_result(Method::Hostbased, key, ok);
             }
             AuthMethod::Other { .. } => self.auth_result(None, false),
         }
+    }
+
+    /// Whether `key` completed a method of this login already.
+    fn key_used(&self, key: &B) -> bool {
+        let mut pos = 0;
+        while pos < self.auth.keys.len() {
+            if names::same(self.auth.keys[pos].as_ref(), key.as_ref()) {
+                return true;
+            }
+            pos += 1;
+        }
+        false
+    }
+
+    /// `auth_result` of a method that `key` signs for.
+    fn key_result(&mut self, method: Method, key: B, ok: bool) {
+        if ok {
+            self.auth.keys.push(key);
+        }
+        self.auth_result(Some(method), ok);
     }
 
     /// RFC 4252 section 7: the key is authorized and the signature over the

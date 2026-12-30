@@ -155,7 +155,14 @@ pub trait World<B> {
     fn verify(&self, alg: &B, key: &B, fields: &[Field<B, Self::Num>], sig: &B) -> bool;
     /// `Config.serviceAvailable`.
     fn service_available(&self, service: &B) -> bool;
-    /// `Config.plans user service`.
+    /// `Config.plans user service`: the user logs in when every method of
+    /// one plan is completed, one that is listed twice, twice.
+    ///
+    /// Each public key and host key counts once, whatever the signature
+    /// algorithm, so `[Publickey, Publickey]` asks for two different keys.
+    /// Keys are compared by their blob. An account has one password, so
+    /// `[Password, Password]` asks for the same one twice and is no stronger
+    /// than `[Password]`.
     fn plans(&self, user: &B, service: &B) -> &[alloc::vec::Vec<Method>];
     /// `Config.normalizeUser`.
     fn normalize_user(&self, user: &B) -> B;

@@ -189,6 +189,8 @@ pub struct Authentication<B> {
     pub user: B,
     pub service: B,
     pub completed: Vec<Method>,
+    /// The key blobs of the completed methods. None of them counts again.
+    pub keys: Vec<B>,
     pub busy: bool,
     pub continuation: bool,
     pub accepted: bool,
@@ -805,6 +807,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
                 user: B::empty(),
                 service: B::empty(),
                 completed: Vec::new(),
+                keys: Vec::new(),
                 busy: false,
                 continuation: false,
                 accepted: false,

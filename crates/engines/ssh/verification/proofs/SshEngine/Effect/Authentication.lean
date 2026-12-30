@@ -64,12 +64,21 @@ theorem frame_password_change {who old newPass}
   local_frame h
   all_goals auth_frame h
 
+theorem frame_key_result {method key good}
+    (h : auth.Ssh.key_result buf w a s method key good = ok next) : Frame s next := by
+  rw [auth.Ssh.key_result.eq_def] at h
+  obtain ⟨mid, record, call⟩ := bind_ok_inv h
+  have kept : Frame s mid := by local_frame record
+  exact kept.then_keep (frame_auth_result call)
+
 theorem frame_authenticate_method {who user service method}
     (h : auth.Ssh.authenticate_method buf w a s who user service method = ok next) : Frame s next := by
   rw [auth.Ssh.authenticate_method.eq_def] at h
   local_frame h
 
-  all_goals first | auth_frame h | exact frame_password h | exact frame_password_change h
+  all_goals first
+    | auth_frame h | exact frame_password h | exact frame_password_change h
+    | exact frame_key_result h
 
 theorem frame_authenticate {request}
     (h : auth.Ssh.authenticate buf w a s request = ok next) : Frame s next := by

@@ -164,6 +164,7 @@ def engine.Ssh.new
                                 user := t,
                                 service := t,
                                 completed := (alloc.vec.Vec.new types.Method),
+                                keys := (alloc.vec.Vec.new B),
                                 busy := false,
                                 continuation := false,
                                 accepted := false,
