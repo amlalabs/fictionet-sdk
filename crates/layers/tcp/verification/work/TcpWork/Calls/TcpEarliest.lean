@@ -26,8 +26,9 @@ theorem Tcp.earliest.work
         memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
         memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
         memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst { row with reset := r }) P) :
-    Bounded (Tcp.earliest memoryMemoryInst self) (12 + n.val * (2 + P) + n.val * 3) := by
+    Bounded (Tcp.earliest memoryMemoryInst self) (12 + n.val * (9 + P) + n.val * 3) := by
   have hz : (n.val - (0#usize).val) * (2 + P) = n.val * (2 + P) := by simp
+  have fewer : n.val * (2 + P) ≤ n.val * (9 + P) := Nat.mul_le_mul_left _ (by omega)
   unfold Tcp.earliest
   bound_done
 

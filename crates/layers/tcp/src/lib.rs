@@ -2740,18 +2740,8 @@ impl<M: Memory> Tcp<M> {
                     if time_advanced || row.incarnation.user_timeout_at <= self.clock {
                         return 0;
                     }
-                    let w = if row.incarnation.timers.wake < FAR {
-                        if row.incarnation.timers.wake < floor {
-                            floor
-                        } else {
-                            row.incarnation.timers.wake
-                        }
-                    } else {
-                        FAR - 1
-                    };
-                    if w < wake {
-                        wake = w;
-                    }
+                    let due = row.incarnation.timers.after_put_off(self.deferred_at);
+                    wake = seq::min64(wake, seq::min64(seq::max64(due, floor), FAR - 1));
                 } else {
                     // A reset the row owes goes only into a free place of the
                     // owed ring (`offer_reset`); with the ring full of deferred

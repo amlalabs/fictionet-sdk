@@ -340,6 +340,18 @@ impl Timers {
         let second = min64(self.time_wait, self.ack);
         self.wake = min64(min64(first, second), self.idle);
     }
+
+    /// The earliest deadline of a connection whose segment the layer below put
+    /// off at `now`. A persist timer that is over has done its work: what
+    /// waited for it waits for that layer, and the retransmission timer runs
+    /// for it.
+    pub(crate) const fn after_put_off(&self, now: u64) -> u64 {
+        if self.persist > now {
+            return self.wake;
+        }
+        let others = min64(self.time_wait, self.ack);
+        min64(min64(self.retransmit, others), self.idle)
+    }
 }
 
 /// Whether SACK was negotiated in the handshake (RFC 2018 section 2).

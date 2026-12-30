@@ -6,7 +6,8 @@ import FictionetLayerTcpCounted.Tcp_earliest_deferred_loop0
 
 /-! # Rounds of `Tcp.earliest_deferred_loop`
 
-One row a round below `count`: one step, the row read, and at most one
+One row a round below `count`: at most nine steps (the row read and its
+deadline, `conn.Timers.after_put_off`), and at most one
 `output.Conn.plan`, whose work enters as a bound `P` for every row of the
 table (the walk reads the rows and changes none). At the
 end, `Tcp.earliest_near_max` walks the same table again
@@ -41,7 +42,7 @@ theorem Tcp.earliest_deferred_loop0_rounds_le
       ok count) :
     Bounded (Tcp.earliest_deferred_loop0 memoryMemoryInst i t t1 i1 i2 behind a o o1 cm i3 i4 p b b1 b2 o2 mtu micros i5
         i6 text_untimed i7 a1 bs time_advanced has_deferred_rows floor ring_free count wake «at»)
-      ((count.val - «at».val) * (2 + P) + (2 + count.val * (2 + alive.Conn.idle_on.cost))) := by
+      ((count.val - «at».val) * (9 + P) + (2 + count.val * (2 + alive.Conn.idle_on.cost))) := by
   generalize hk : count.val - «at».val = k
   induction k using Nat.strong_induction_on generalizing wake «at» with
   | _ k ih =>
@@ -50,11 +51,11 @@ theorem Tcp.earliest_deferred_loop0_rounds_le
   bound_ite
   · rename_i h
     obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next «at» count (by scalar_tac)
-    have hstep : (count.val - «at».val) * (2 + P) = (count.val - nxt.val) * (2 + P) + (2 + P) :=
-      Counted.mul_step (2 + P) hnxtv (by scalar_tac)
+    have hstep : (count.val - «at».val) * (9 + P) = (count.val - nxt.val) * (9 + P) + (9 + P) :=
+      Counted.mul_step (9 + P) hnxtv (by scalar_tac)
     have IH : ∀ wake, Bounded (Tcp.earliest_deferred_loop0 memoryMemoryInst i t t1 i1 i2 behind a o o1 cm i3
         i4 p b b1 b2 o2 mtu micros i5 i6 text_untimed i7 a1 bs time_advanced has_deferred_rows floor ring_free count wake nxt)
-        ((count.val - nxt.val) * (2 + P) + (2 + count.val * (2 + alive.Conn.idle_on.cost))) :=
+        ((count.val - nxt.val) * (9 + P) + (2 + count.val * (2 + alive.Conn.idle_on.cost))) :=
       fun wake => ih _ (by scalar_tac) wake nxt rfl
     clear ih
     bound_walk_split
@@ -84,7 +85,7 @@ theorem Tcp.earliest_deferred_loop1_rounds_le
       ok count) :
     Bounded (Tcp.earliest_deferred_loop1 memoryMemoryInst i t t1 i1 i2 behind a o o1 cm i3 i4 p b b1 b2 o2 mtu micros i5
         i6 text_untimed i7 a1 bs time_advanced has_deferred_rows floor ring_free count wake «at»)
-      ((count.val - «at».val) * (2 + P) + (2 + count.val * (2 + alive.Conn.idle_on.cost))) := by
+      ((count.val - «at».val) * (9 + P) + (2 + count.val * (2 + alive.Conn.idle_on.cost))) := by
   generalize hk : count.val - «at».val = k
   induction k using Nat.strong_induction_on generalizing wake «at» with
   | _ k ih =>
@@ -93,11 +94,11 @@ theorem Tcp.earliest_deferred_loop1_rounds_le
   bound_ite
   · rename_i h
     obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next «at» count (by scalar_tac)
-    have hstep : (count.val - «at».val) * (2 + P) = (count.val - nxt.val) * (2 + P) + (2 + P) :=
-      Counted.mul_step (2 + P) hnxtv (by scalar_tac)
+    have hstep : (count.val - «at».val) * (9 + P) = (count.val - nxt.val) * (9 + P) + (9 + P) :=
+      Counted.mul_step (9 + P) hnxtv (by scalar_tac)
     have IH : ∀ wake, Bounded (Tcp.earliest_deferred_loop1 memoryMemoryInst i t t1 i1 i2 behind a o o1 cm i3
         i4 p b b1 b2 o2 mtu micros i5 i6 text_untimed i7 a1 bs time_advanced has_deferred_rows floor ring_free count wake nxt)
-        ((count.val - nxt.val) * (2 + P) + (2 + count.val * (2 + alive.Conn.idle_on.cost))) :=
+        ((count.val - nxt.val) * (9 + P) + (2 + count.val * (2 + alive.Conn.idle_on.cost))) :=
       fun wake => ih _ (by scalar_tac) wake nxt rfl
     clear ih
     bound_walk_split

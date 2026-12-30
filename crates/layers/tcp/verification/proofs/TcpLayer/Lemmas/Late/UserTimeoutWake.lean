@@ -52,6 +52,7 @@ theorem wake_before_user_timeout_over (rel : TcpTopInvPlus mem laws config key c
     by_cases putOff : RowPutOff s row
     · obtain ⟨timers, now⟩ := row_.2 putOff
       rw [← putOff.2] at timers
+      have := TcpEffect.dueAfter_le s.clock wakes
       by_contra reached
       have ahead : ¬ row.user_timeout_at.val ≤ s.clock.val := fun over => by have := now over; omega
       omega
@@ -86,6 +87,7 @@ theorem wake_set_by_unacknowledged (rel : TcpTopInvPlus mem laws config key cook
   by_cases putOff : RowPutOff s row
   · have := (row_.2 putOff).1
     rw [← putOff.2] at this
+    have := TcpEffect.dueAfter_le s.clock wakes
     omega
   · have := (row_.1 putOff).1
     omega

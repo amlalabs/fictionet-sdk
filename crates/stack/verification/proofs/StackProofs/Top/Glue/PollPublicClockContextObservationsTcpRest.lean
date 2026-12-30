@@ -3,6 +3,7 @@ import CoreProofs.Lemmas.RowsAgree
 import FictionetStack
 import StackProofs.Top.Glue.PollCachedGuardsCore
 import TcpLayer.Effect.Alive.IdleOn
+import TcpLayer.Effect.Conn.AfterPutOff
 import TcpLayer.Effect.Tcp.Earliest
 import TcpLayer.Effect.Tcp.EarliestDeferred
 import TcpLayer.Effect.Tcp.EarliestDeferredLoop
@@ -360,7 +361,7 @@ theorem tcp_walk_iff (law : RowsLawful rowOps) (host : Tcp TM B G C O) (count : 
 /-- The walk at an unchanged clock with something deferred. -/
 theorem tcp_dwalk_iff (law : RowsLawful rowOps) (host : Tcp TM B G C O) (count : Usize)
     (countRead : (rowOps).count host.rows = ok count) (owed : host.owed_len = 0#usize)
-    {far1 : U64} (far1Val : far1.val = seq.FAR.val - 1) (hasDef : Bool) (floor : U64) (floorLt : floor.val < seq.FAR.val)
+    {far1 : U64} (far1Val : far1.val = seq.FAR.val - 1) (hasDef : Bool) (floor : U64)
     (wake : U64) (index : Usize) :
     dwalk mem host far1 hasDef floor true count wake index = ok seq.FAR ↔
       (∀ (i : Usize) row, index ≤ i → i < count → (rowOps).row host.rows i = ok (some row) →
@@ -408,20 +409,12 @@ theorem tcp_dwalk_iff (law : RowsLawful rowOps) (host : Tcp TM B G C O) (count :
           by_cases late : row.incarnation.user_timeout_at ≤ host.clock
           · rw [ite_eq_left late]; exact zero_ne_far
           rw [ite_eq_right late]
-          obtain ⟨v, vRun, vLt⟩ : ∃ v, (if row.incarnation.timers.wake < seq.FAR then
-              if row.incarnation.timers.wake < floor then ok floor else ok row.incarnation.timers.wake
-              else ok far1 : Result U64) = ok v ∧ v.val < seq.FAR.val := by
-            have := far_pos
-            split
-            · rename_i lt
-              split
-              · exact ⟨_, rfl, floorLt⟩
-              · exact ⟨_, rfl, lt⟩
-            · exact ⟨_, rfl, by omega⟩
-          obtain ⟨x, xRun, xVal⟩ := wake_step v wake
-          rw [vRun, Std.bind_ok, xRun, Std.bind_ok, added, Std.bind_ok, step]
+          rw [TcpEffect.after_put_off_eq, Std.bind_ok, TcpEffect.max64_eq, Std.bind_ok, TcpEffect.min64_eq, Std.bind_ok,
+            TcpEffect.min64_eq, Std.bind_ok, added, Std.bind_ok, step]
           rintro ⟨_, eq, _⟩
-          rw [eq] at xVal
+          have never := congrArg UScalar.val eq
+          simp only [TcpEffect.lesser_val] at never
+          have := far_pos
           omega
       · rw [ite_eq_right marked]
         by_cases owes : row.owes = true
@@ -601,6 +594,8 @@ private theorem dwalk_owed (law : RowsLawful rowOps) (host : Tcp TM B G C O) (co
           · exact (zero_ne_far run).elim
           obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
           obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+          obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+          obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
           rw [added, Std.bind_ok] at run
           exact step _ run
         · exact plain run
@@ -735,21 +730,20 @@ theorem tcp_wake_max_iff (law : RowsLawful rowOps) {host : Tcp TM B G C O} (soun
       have free : (decide (host.owed_len < Slice.len ring)) = true := by
         rw [owed]
         simpa using ringPos
-      obtain ⟨floor, floorRun, floorLt⟩ : ∃ floor, (if host.deferred_at < far1 then host.deferred_at + 1#u64
-          else ok far1 : Result U64) = ok floor ∧ floor.val < seq.FAR.val := by
-        have := far_pos
+      obtain ⟨floor, floorRun⟩ : ∃ floor, (if host.deferred_at < far1 then host.deferred_at + 1#u64
+          else ok far1 : Result U64) = ok floor := by
         split
         · rename_i lt
           have lt : host.deferred_at.val < far1.val := lt
-          obtain ⟨z, run, value⟩ := Library.ok_of_spec
+          obtain ⟨z, run, -⟩ := Library.ok_of_spec
             (U64.add_spec (x := host.deferred_at) (y := 1#u64) (by scalar_tac))
-          exact ⟨z, run, by have : (1#u64 : U64).val = 1 := rfl; omega⟩
-        · exact ⟨far1, rfl, by omega⟩
+          exact ⟨z, run⟩
+        · exact ⟨far1, rfl⟩
       rw [ite_eq_left (by simp [mask]), TcpEffect.Tcp.earliest_deferred_eq, ite_eq_right (by simp [owed])]
       simp only [lift, Std.bind_ok, farRun, floorRun, ringRead, countRead, free]
       split
       · exact tcp_dwalk_advanced_iff mem law host count countRead owed (tcpRowsDeferred host) floor seq.FAR 0#usize
-      · exact tcp_dwalk_iff mem law host count countRead owed farVal (tcpRowsDeferred host) floor floorLt seq.FAR 0#usize
+      · exact tcp_dwalk_iff mem law host count countRead owed farVal (tcpRowsDeferred host) floor seq.FAR 0#usize
   · refine iff_of_false (fun run => ?_) (fun h => owed h.1)
     split at run
     · exact zero_ne_far run

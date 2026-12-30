@@ -45,16 +45,10 @@ theorem Tcp.earliest_deferred_loop_eq
               if row.incarnation.user_timeout_at <= i8
               then ok 0#u64
               else
-                let w ←
-                  if row.incarnation.timers.wake < seq.FAR
-                  then
-                    if row.incarnation.timers.wake < floor
-                    then ok floor
-                    else ok row.incarnation.timers.wake
-                  else ok i
-                let wake1 ← if w < wake
-                              then ok w
-                              else ok wake
+                let due ← conn.Timers.after_put_off row.incarnation.timers i7
+                let i10 ← seq.max64 due floor
+                let i11 ← seq.min64 i10 i
+                let wake1 ← seq.min64 wake i11
                 let at1 ← «at» + 1#usize
                 Tcp.earliest_deferred_loop1 memoryMemoryInst i t t1 i1 i2 behind a o o1 i3 i4
                   i5 p b b1 b2 o2 mtu micros i6 i7 untimed i8 a1 bs false has_deferred_rows floor ring_free count

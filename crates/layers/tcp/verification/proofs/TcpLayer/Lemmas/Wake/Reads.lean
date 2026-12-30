@@ -93,7 +93,8 @@ private theorem walk_reads {host other : Tcp M B G C O} (same : RowsAgree rowOps
       TcpEffect.Tcp.earliest_near_max_eq, same.1, near_max_loop_rows same]
 
 private theorem dwalk_reads {host other : Tcp M B G C O} (same : RowsAgree rowOps host.rows other.rows)
-    (fields : SameWakeFields host other) (clock : other.clock = host.clock)
+    (fields : SameWakeFields host other) (since : other.deferred_at = host.deferred_at)
+    (clock : other.clock = host.clock)
     (far1 : U64) (hasDef : Bool) (floor : U64) (ringFree : Bool)
     (count : Usize) (wake : U64) (index : Usize) :
     dwalk tcp host far1 hasDef floor ringFree count wake index =
@@ -112,8 +113,8 @@ private theorem dwalk_reads {host other : Tcp M B G C O} (same : RowsAgree rowOp
       omega
     have step (w : U64) := ih _ less w next rfl
     unfold dwalk at step
-    rw [clock] at step
-    simp only [inRange, ↓reduceIte, same.2 index, added, Std.bind_ok, clock, step]
+    rw [since, clock] at step
+    simp only [inRange, ↓reduceIte, same.2 index, added, Std.bind_ok, since, clock, step]
   · obtain ⟨half, halved, clocks⟩ := late_same fields.late
     simp only [inRange, ↓reduceIte, halved, Std.bind_ok, clocks, fields.owed_len,
       TcpEffect.Tcp.earliest_near_max_eq, same.1, near_max_loop_rows same]
@@ -148,7 +149,7 @@ private theorem earliest_deferred_reads {host other : Tcp M B G C O}
     (some_ : host.deferred_mask ≠ 0#u8) :
     Tcp.earliest_deferred tcp host = Tcp.earliest_deferred tcp other := by
   obtain ⟨since, clock⟩ := same.put_off some_
-  have walked := dwalk_reads rows same clock
+  have walked := dwalk_reads rows same since clock
   have advanced := dwalk_advanced_reads rows same
   unfold dwalk at walked
   unfold dwalkAdvanced at advanced

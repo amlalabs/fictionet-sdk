@@ -58,7 +58,7 @@ theorem wake_row (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (queue : HostQueueInv mem laws s l) (slot : SlotSome mem s i row) (live : row.state ≠ .Closed)
     (run : (tcpTakes mem).LayerInst.wake s = ok w) :
     (¬ RowPutOff s row → w.val ≤ row.timers.wake.val ∧ (OwesNow mem row → w.val = 0)) ∧
-      (RowPutOff s row → w.val ≤ max (s.deferred_at.val + 1) row.timers.wake.val ∧
+      (RowPutOff s row → w.val ≤ max (s.deferred_at.val + 1) (TcpEffect.dueAfter row.timers s.deferred_at).val ∧
         (row.user_timeout_at.val ≤ s.clock.val → w.val = 0)) := by
   change Tcp.earliest mem s = ok w at run
   obtain ⟨count, counted, _⟩ := rows.count_ok
@@ -71,7 +71,7 @@ theorem wake_row (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
   obtain rfl := ok_inj countedAgain
   have atZero : w = 0#u64 →
       (¬ RowPutOff s row → w.val ≤ row.timers.wake.val ∧ (OwesNow mem row → w.val = 0)) ∧
-        (RowPutOff s row → w.val ≤ max (s.deferred_at.val + 1) row.timers.wake.val ∧
+        (RowPutOff s row → w.val ≤ max (s.deferred_at.val + 1) (TcpEffect.dueAfter row.timers s.deferred_at).val ∧
           (row.user_timeout_at.val ≤ s.clock.val → w.val = 0)) := by
     rintro rfl
     exact ⟨fun _ => ⟨Nat.zero_le _, fun _ => rfl⟩, fun _ => ⟨Nat.zero_le _, fun _ => rfl⟩⟩

@@ -4,7 +4,10 @@ public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.TooBig
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.conn_Reset
+public import FictionetLayerTcp.Groups.seq_max64
+public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
+public import FictionetLayerTcp.Groups.conn_Timers_after_put_off
 public import FictionetLayerTcp.Groups.cookie_CookieCodec
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.output_Built
@@ -73,16 +76,10 @@ def Tcp.earliest_deferred_loop0
             if row.incarnation.user_timeout_at <= i11
             then ok 0#u64
             else
-              let w ←
-                if row.incarnation.timers.wake < seq.FAR
-                then
-                  if row.incarnation.timers.wake < floor
-                  then ok floor
-                  else ok row.incarnation.timers.wake
-                else ok i
-              let wake1 ← if w < wake
-                            then ok w
-                            else ok wake
+              let due ← conn.Timers.after_put_off row.incarnation.timers i10
+              let i13 ← seq.max64 due floor
+              let i14 ← seq.min64 i13 i
+              let wake1 ← seq.min64 wake i14
               let at1 ← «at» + 1#usize
               Tcp.earliest_deferred_loop0 memoryMemoryInst i t t1 i1 i2 i3 a o
                 o1 i4 i5 i6 p b b1 b2 o2 i7 i8 i9 i10 b3 i11 a1 bs
@@ -250,16 +247,10 @@ def Tcp.earliest_deferred_loop1
             if row.incarnation.user_timeout_at <= i11
             then ok 0#u64
             else
-              let w ←
-                if row.incarnation.timers.wake < seq.FAR
-                then
-                  if row.incarnation.timers.wake < floor
-                  then ok floor
-                  else ok row.incarnation.timers.wake
-                else ok i
-              let wake1 ← if w < wake
-                            then ok w
-                            else ok wake
+              let due ← conn.Timers.after_put_off row.incarnation.timers i10
+              let i13 ← seq.max64 due floor
+              let i14 ← seq.min64 i13 i
+              let wake1 ← seq.min64 wake i14
               let at1 ← «at» + 1#usize
               Tcp.earliest_deferred_loop1 memoryMemoryInst i t t1 i1 i2 i3 a o
                 o1 i4 i5 i6 p b b1 b2 o2 i7 i8 i9 i10 b3 i11 a1 bs

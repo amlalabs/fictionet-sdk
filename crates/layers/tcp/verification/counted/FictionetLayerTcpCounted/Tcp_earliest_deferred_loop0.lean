@@ -3,7 +3,10 @@ module
 public import FictionetLayerTcp.Groups.Tcp_earliest_deferred_loop0
 import all FictionetLayerTcp.Groups.Tcp_earliest_deferred_loop0
 public import FictionetLayerTcpCounted.Tcp_earliest_near_max_loop
+public import FictionetLayerTcpCounted.conn_Timers_after_put_off
 public import FictionetLayerTcpCounted.output_Conn_plan
+public import FictionetLayerTcpCounted.seq_max64
+public import FictionetLayerTcpCounted.seq_min64
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -56,16 +59,10 @@ def Tcp.earliest_deferred_loop0
             if row.incarnation.user_timeout_at <= i11
             then _root_.Counted.C.pure 0#u64
             else
-              let w ←
-                if row.incarnation.timers.wake < seq.FAR
-                then
-                  if row.incarnation.timers.wake < floor
-                  then _root_.Counted.C.pure floor
-                  else _root_.Counted.C.pure row.incarnation.timers.wake
-                else _root_.Counted.C.pure i
-              let wake1 ← if w < wake
-                            then _root_.Counted.C.pure w
-                            else _root_.Counted.C.pure wake
+              let due ← conn.Timers.after_put_off row.incarnation.timers i10
+              let i13 ← seq.max64 due floor
+              let i14 ← seq.min64 i13 i
+              let wake1 ← seq.min64 wake i14
               let at1 ← _root_.Counted.lift («at» + 1#usize)
               Tcp.earliest_deferred_loop0 memoryMemoryInst i t t1 i1 i2 i3 a o
                 o1 i4 i5 i6 p b b1 b2 o2 i7 i8 i9 i10 b3 i11 a1 bs
@@ -231,16 +228,10 @@ def Tcp.earliest_deferred_loop1
             if row.incarnation.user_timeout_at <= i11
             then _root_.Counted.C.pure 0#u64
             else
-              let w ←
-                if row.incarnation.timers.wake < seq.FAR
-                then
-                  if row.incarnation.timers.wake < floor
-                  then _root_.Counted.C.pure floor
-                  else _root_.Counted.C.pure row.incarnation.timers.wake
-                else _root_.Counted.C.pure i
-              let wake1 ← if w < wake
-                            then _root_.Counted.C.pure w
-                            else _root_.Counted.C.pure wake
+              let due ← conn.Timers.after_put_off row.incarnation.timers i10
+              let i13 ← seq.max64 due floor
+              let i14 ← seq.min64 i13 i
+              let wake1 ← seq.min64 wake i14
               let at1 ← _root_.Counted.lift («at» + 1#usize)
               Tcp.earliest_deferred_loop1 memoryMemoryInst i t t1 i1 i2 i3 a o
                 o1 i4 i5 i6 p b b1 b2 o2 i7 i8 i9 i10 b3 i11 a1 bs
@@ -437,6 +428,9 @@ theorem Tcp.earliest_deferred_loop0.up
   (ring_free : Bool) (count : Std.Usize) (wake : Std.U64) («at» : Std.Usize)
    :
     Up (fictionet_layer_tcp.Tcp.earliest_deferred_loop0 memoryMemoryInst i t t1 i1 i2 i3 a o o1 i4 i5 i6 p b b1 b2 o2 i7 i8 i9 i10 b3 i11 a1 bs time_advanced has_deferred_rows floor ring_free count wake «at») (Tcp.earliest_deferred_loop0 memoryMemoryInst i t t1 i1 i2 i3 a o o1 i4 i5 i6 p b b1 b2 o2 i7 i8 i9 i10 b3 i11 a1 bs time_advanced has_deferred_rows floor ring_free count wake «at») := by
+  have := @fictionet_layer_tcp.Counted.conn.Timers.after_put_off.up
+  have := @fictionet_layer_tcp.Counted.seq.max64.up
+  have := @fictionet_layer_tcp.Counted.seq.min64.up
   have := @fictionet_layer_tcp.Counted.output.Conn.plan.up
   have := @fictionet_layer_tcp.Counted.Tcp.earliest_near_max.up
   apply (up_iff_okThen _ _).mpr
@@ -468,6 +462,9 @@ theorem Tcp.earliest_deferred_loop0.down
   (ring_free : Bool) (count : Std.Usize) (wake : Std.U64) («at» : Std.Usize)
    :
     Down (fictionet_layer_tcp.Tcp.earliest_deferred_loop0 memoryMemoryInst i t t1 i1 i2 i3 a o o1 i4 i5 i6 p b b1 b2 o2 i7 i8 i9 i10 b3 i11 a1 bs time_advanced has_deferred_rows floor ring_free count wake «at») (Tcp.earliest_deferred_loop0 memoryMemoryInst i t t1 i1 i2 i3 a o o1 i4 i5 i6 p b b1 b2 o2 i7 i8 i9 i10 b3 i11 a1 bs time_advanced has_deferred_rows floor ring_free count wake «at») := by
+  have := @fictionet_layer_tcp.Counted.conn.Timers.after_put_off.down
+  have := @fictionet_layer_tcp.Counted.seq.max64.down
+  have := @fictionet_layer_tcp.Counted.seq.min64.down
   have := @fictionet_layer_tcp.Counted.output.Conn.plan.down
   have := @fictionet_layer_tcp.Counted.Tcp.earliest_near_max.down
   apply (down_iff_okThen _ _).mpr
@@ -516,6 +513,9 @@ theorem Tcp.earliest_deferred_loop1.up
   (ring_free : Bool) (count : Std.Usize) (wake : Std.U64) («at» : Std.Usize)
    :
     Up (fictionet_layer_tcp.Tcp.earliest_deferred_loop1 memoryMemoryInst i t t1 i1 i2 i3 a o o1 i4 i5 i6 p b b1 b2 o2 i7 i8 i9 i10 b3 i11 a1 bs time_advanced has_deferred_rows floor ring_free count wake «at») (Tcp.earliest_deferred_loop1 memoryMemoryInst i t t1 i1 i2 i3 a o o1 i4 i5 i6 p b b1 b2 o2 i7 i8 i9 i10 b3 i11 a1 bs time_advanced has_deferred_rows floor ring_free count wake «at») := by
+  have := @fictionet_layer_tcp.Counted.conn.Timers.after_put_off.up
+  have := @fictionet_layer_tcp.Counted.seq.max64.up
+  have := @fictionet_layer_tcp.Counted.seq.min64.up
   have := @fictionet_layer_tcp.Counted.output.Conn.plan.up
   have := @fictionet_layer_tcp.Counted.Tcp.earliest_near_max.up
   apply (up_iff_okThen _ _).mpr
@@ -547,6 +547,9 @@ theorem Tcp.earliest_deferred_loop1.down
   (ring_free : Bool) (count : Std.Usize) (wake : Std.U64) («at» : Std.Usize)
    :
     Down (fictionet_layer_tcp.Tcp.earliest_deferred_loop1 memoryMemoryInst i t t1 i1 i2 i3 a o o1 i4 i5 i6 p b b1 b2 o2 i7 i8 i9 i10 b3 i11 a1 bs time_advanced has_deferred_rows floor ring_free count wake «at») (Tcp.earliest_deferred_loop1 memoryMemoryInst i t t1 i1 i2 i3 a o o1 i4 i5 i6 p b b1 b2 o2 i7 i8 i9 i10 b3 i11 a1 bs time_advanced has_deferred_rows floor ring_free count wake «at») := by
+  have := @fictionet_layer_tcp.Counted.conn.Timers.after_put_off.down
+  have := @fictionet_layer_tcp.Counted.seq.max64.down
+  have := @fictionet_layer_tcp.Counted.seq.min64.down
   have := @fictionet_layer_tcp.Counted.output.Conn.plan.down
   have := @fictionet_layer_tcp.Counted.Tcp.earliest_near_max.down
   apply (down_iff_okThen _ _).mpr

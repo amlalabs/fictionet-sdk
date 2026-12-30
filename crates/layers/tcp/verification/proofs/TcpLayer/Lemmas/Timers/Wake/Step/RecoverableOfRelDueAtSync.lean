@@ -23,7 +23,9 @@ import TcpLayer.Lemmas.Recoverable.Recoverable
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Plan.PlanOfTotal
 import TcpLayer.Lemmas.Timers.Wake
+import TcpLayer.Effect.Conn.AfterPutOff
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Tcp.Earliest
 import TcpLayer.Effect.Tcp.EarliestDeferred
 import TcpLayer.Effect.Tcp.EarliestDeferredLoop
@@ -36,6 +38,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopRecoverable
+open TcpEffect (dueAfter after_put_off_eq greater greater_val max64_eq lesser lesser_val min64_eq)
 open TcpLayerHostWalks (walk dwalk dwalkAdvanced)
 open TcpLayerTopTimersWake (Hot planOf lessWake HotIn MinIn walkEnd earliest_loop_spec near_max_loop_spec)
 open TcpLayerTopTimersPlan (planOf_total ack_owed_plan_not_nothing)
@@ -168,15 +171,15 @@ private theorem dwalkEnd_total
     exact ⟨m, by simp [ho, hm], fun _ => rfl⟩
 
 /-- The exact wake contributed by a deferred row. -/
-def defWake {Bf Rn : Type} (far1 floor : U64) (row : conn.Conn Bf Rn) : Nat :=
-  if row.incarnation.timers.wake.val < seq.FAR.val then max floor.val row.incarnation.timers.wake.val else far1.val
+def defWake {Bf Rn : Type} (far1 floor since : U64) (row : conn.Conn Bf Rn) : Nat :=
+  min (max (dueAfter row.incarnation.timers since).val floor.val) far1.val
 
 /-- Every deferred occupied slot bounds the accumulated wake from above. -/
 def DefLeIn (s : Tcp M Bf Rn Rw Ow) (far1 : U64) (hasDef : Bool) (floor : U64)
     (count at_ : Usize) (m : U64) : Prop :=
   ∀ j row, at_.val ≤ j.val → j.val < count.val →
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some row) →
-    isDefRow hasDef row → m.val ≤ defWake far1 floor row
+    isDefRow hasDef row → m.val ≤ defWake far1 floor s.deferred_at row
 
 /-- Complete walk specification for `Tcp.earliest_deferred_loop`:
 * Either some row in `at_..count` is due now and the loop answers `ok 0`,
@@ -232,7 +235,7 @@ theorem earliest_deferred_loop_with_bounds
             dwalk mem s far1 hasDef floor ringFree count w' at1 →
           w'.val ≤ wake.val →
           (∀ row, o0 = some row → ¬ isDefRow hasDef row → w'.val ≤ row.incarnation.timers.wake.val) →
-          (∀ row, o0 = some row → isDefRow hasDef row → w'.val ≤ defWake far1 floor row) →
+          (∀ row, o0 = some row → isDefRow hasDef row → w'.val ≤ defWake far1 floor s.deferred_at row) →
           (floor.val ≤ wake.val → floor.val ≤ far1.val →
             (∀ row, o0 = some row → ¬ isDefRow hasDef row → floor.val ≤ row.incarnation.timers.wake.val) →
             floor.val ≤ w'.val) →
@@ -440,58 +443,15 @@ theorem earliest_deferred_loop_with_bounds
             · refine Or.inl ⟨⟨at_, row, le_refl _, hlt, hrow0, .inr ⟨hisdef, late⟩⟩, ?_⟩
               unfold dwalk; rw [TcpEffect.Tcp.earliest_deferred_loop_eq]
               simp only [hlt', ↓reduceIte, hrow0, lift, bind_ok, hbitb, late]
-            have hstep : ∃ w' : U64,
-                dwalk mem s far1 true floor ringFree count wake at_ = dwalk mem s far1 true floor ringFree count w' at1 ∧
-                w'.val ≤ wake.val ∧
-                w'.val ≤ defWake far1 floor row ∧
-                (floor.val ≤ wake.val → floor.val ≤ far1.val → floor.val ≤ w'.val) := by
-              by_cases hwf : row.incarnation.timers.wake.val < seq.FAR.val
-              · have hwf' : row.incarnation.timers.wake < seq.FAR := hwf
-                let w0 : U64 := if row.incarnation.timers.wake < floor then floor else row.incarnation.timers.wake
-                let w' : U64 := if w0 < wake then w0 else wake
-                have hw0_ge : floor.val ≤ w0.val := by
-                  dsimp [w0]; split
-                  · exact le_refl _
-                  · rename_i h; have : ¬ row.incarnation.timers.wake.val < floor.val := h; omega
-                refine ⟨w', ?_, ?_, ?_, ?_⟩
-                · unfold dwalk; rw [TcpEffect.Tcp.earliest_deferred_loop_eq]
-                  simp only [hlt', ↓reduceIte, hrow0, lift, bind_ok, hbitb, late, hwf']
-                  have hw0_eq : (if row.incarnation.timers.wake < floor then ok floor else ok row.incarnation.timers.wake) = ok w0 := by
-                    dsimp [w0]; split <;> rfl
-                  have hw'_eq : (if w0 < wake then ok w0 else ok wake) = ok w' := by
-                    dsimp [w']; split <;> rfl
-                  rw [hw0_eq, bind_ok, hw'_eq, bind_ok, hat1, bind_ok]
-                · dsimp [w']; split
-                  · rename_i h; have : w0.val < wake.val := h; omega
-                  · exact le_refl _
-                · dsimp [defWake]; rw [ite_eq_left hwf]
-                  dsimp [w', w0]; split <;> split <;> scalar_tac
-                · intro hfw _; dsimp [w']; split
-                  · exact hw0_ge
-                  · exact hfw
-              · have hwf' : ¬ (row.incarnation.timers.wake < seq.FAR) := hwf
-                let wfar : U64 := if far1 < wake then far1 else wake
-                have hwfar_eq : (if far1 < wake then ok far1 else ok wake) = ok wfar := by
-                  dsimp [wfar]; split <;> rfl
-                have hwfar_le : wfar.val ≤ wake.val := by
-                  dsimp [wfar]; split
-                  · rename_i h; have : far1.val < wake.val := h; omega
-                  · exact le_refl _
-                have hwfar_fl : floor.val ≤ wake.val → floor.val ≤ far1.val → floor.val ≤ wfar.val := by
-                  intro hfw hff; dsimp [wfar]; split
-                  · exact hff
-                  · exact hfw
-                refine ⟨wfar, ?_, hwfar_le, ?_, hwfar_fl⟩
-                · unfold dwalk; rw [TcpEffect.Tcp.earliest_deferred_loop_eq]
-                  simp only [hlt', ↓reduceIte, hrow0, lift, bind_ok, hbitb, late, hwf', hwfar_eq, hat1]
-                · simp only [defWake, hwf, ↓reduceIte]
-                  dsimp [wfar]; split <;> scalar_tac
-            obtain ⟨w', heq, hle, hdefle, hfl⟩ := hstep
-            exact hcont w' heq hle
-              (fun r h hnd => by cases h; exact absurd hisdef hnd)
-              (fun r h _ => by cases h; exact hdefle)
-              (fun hw hf _ => hfl hw hf)
+            refine hcont (lesser wake (lesser (greater (dueAfter row.incarnation.timers s.deferred_at) floor) far1))
+              ?_ ?_ (fun r h hnd => by cases h; exact absurd hisdef hnd) (fun r h _ => ?_) (fun hw hf _ => ?_)
               (fun r h due => by cases h; exact due.elim (fun hot => hot.1 hisdef) fun over => late over.2)
+            · unfold dwalk; rw [TcpEffect.Tcp.earliest_deferred_loop_eq]
+              simp only [hlt', ↓reduceIte, hrow0, lift, bind_ok, hbitb, late, after_put_off_eq, max64_eq, min64_eq, hat1]
+            · rw [lesser_val]; omega
+            · cases h
+              simp only [defWake, lesser_val, greater_val]; omega
+            · simp only [lesser_val, greater_val]; omega
           · -- Non-deferred row with `hasDef = true`
             have hbitb : ((row.incarnation.cold_mask &&& conn.COLD_DEFERRED) != 0#u8) = false := by
               rw [← Bool.not_eq_true]; intro hb; exact hbit ((u8_and_ne_zero_iff _ _).1 hb)
@@ -747,7 +707,7 @@ theorem earliest_deferred_with_bounds
       (∀ j row, j.val < count.val →
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some row) →
         isDefRow hasDef row → w.val < seq.FAR.val ∧
-          w.val ≤ max (s.deferred_at.val + 1) row.incarnation.timers.wake.val) := by
+          w.val ≤ max (s.deferred_at.val + 1) (dueAfter row.incarnation.timers s.deferred_at).val) := by
   intro hasDef ringFree
   simp only [TcpEffect.Tcp.earliest_deferred_eq]
   by_cases hreset : ((s.clock != s.deferred_at) && (s.owed_len != 0#usize)) = true
@@ -798,16 +758,17 @@ theorem earliest_deferred_with_bounds
       have finite : ∀ j row, j.val < count.val →
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some row) →
           isDefRow hasDef row → w.val < seq.FAR.val ∧
-            w.val ≤ max (s.deferred_at.val + 1) row.incarnation.timers.wake.val := by
+            w.val ≤ max (s.deferred_at.val + 1) (dueAfter row.incarnation.timers s.deferred_at).val := by
         intro j row hj hr hd
         have hm := hdef j row (Nat.zero_le _) hj hr hd
-        have hb : defWake far1 floor row < seq.FAR.val := by
+        have hb : defWake far1 floor s.deferred_at row < seq.FAR.val := by
           unfold defWake
-          split <;> rw [hfar1v', seq.FAR_val] at * <;> omega
-        have late : defWake far1 floor row ≤
-            max (s.deferred_at.val + 1) row.incarnation.timers.wake.val := by
+          rw [hfar1v', seq.FAR_val] at *
+          omega
+        have late : defWake far1 floor s.deferred_at row ≤
+            max (s.deferred_at.val + 1) (dueAfter row.incarnation.timers s.deferred_at).val := by
           unfold defWake
-          split <;> omega
+          omega
         have hmne : m ≠ seq.FAR := fun he => by rw [he] at hm; omega
         rw [hwm hmne]
         exact ⟨lt_of_le_of_lt hm hb, le_trans hm late⟩

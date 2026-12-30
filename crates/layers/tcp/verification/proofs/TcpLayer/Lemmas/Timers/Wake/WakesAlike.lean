@@ -26,7 +26,7 @@ structure WakesAlike (row row' : conn.Conn Bf Rn) : Prop where
   owes : row'.owes = row.owes
   reset : row'.reset = row.reset
   plan : row.owes = true → ∀ reset, planOf mem { row' with reset } = planOf mem { row with reset }
-  wake : row'.incarnation.timers.wake = row.incarnation.timers.wake
+  timers : row'.incarnation.timers = row.incarnation.timers
   deferred : row'.incarnation.cold_mask &&& conn.COLD_DEFERRED = row.incarnation.cold_mask &&& conn.COLD_DEFERRED
   timeout : row'.incarnation.user_timeout_at = row.incarnation.user_timeout_at
   near : nearB row' = nearB row
@@ -126,7 +126,7 @@ private theorem turn_same {row row' : conn.Conn Bf Rn} (same : WakesAlike mem ro
         let wake1 ← if row.incarnation.timers.wake < wake then ok row.incarnation.timers.wake else ok wake
         g wake1) := by
   obtain rfl : f = g := funext rest
-  rw [same.wake, same.reset]
+  rw [same.timers, same.reset]
   by_cases owes : row.owes = true
   · rw [ite_eq_left (same.owes.trans owes), ite_eq_left owes]
     have plan := same.plan owes
@@ -192,7 +192,7 @@ theorem deferred_loop_alike (alike : TablesAlike mem rows rows') (s : Tcp M Bf R
         | true =>
           simp only [↓reduceIte, lift, bind_ok]
           split
-          · simp only [same.timeout, same.wake, later]
+          · simp only [same.timeout, same.timers, later]
           · exact turn
       · rw [here, here', bind_ok, bind_ok]
         exact next_same left inside fun at1 less => rest at1 wake less
