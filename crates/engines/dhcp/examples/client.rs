@@ -178,7 +178,7 @@ fn drive_client(
     net: &mut AcquiringOwnedNet,
     socket: &BootstrapSocket,
 ) -> Result<(), Box<dyn Error>> {
-    while let Some(output) = client.drain(&Draw) {
+    while let Some(output) = client.give(&Draw) {
         match output {
             dhcp::Output::Send(send) => {
                 // Every message of a first lease is a broadcast.
@@ -196,7 +196,10 @@ fn drive_client(
             // A real program first looks for another host using the
             // address. This one does not look and reports it free.
             dhcp::Output::CheckAddress(address) => {
-                client.probe(&Draw, address, dhcp::ProbeResult::Clear);
+                client.take_above(
+                    &Draw,
+                    dhcp::Application::Probe(address, dhcp::ProbeResult::Clear),
+                );
             }
             dhcp::Output::Notice(dhcp::Notice::Initialized(lease)) => {
                 // Option 1 is the subnet mask.
@@ -278,13 +281,14 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut client = dhcp::Client::builder(dhcp::Hardware::Ethernet(CLIENT_MAC.0), limits)
         .hears_unicast_unconfigured(true)
         .request_list(&[1]) // the subnet mask
-        .build()?;
-    client.command(&Draw, dhcp::Command::Boot(None));
+        .build(fictionet_core::Time(0))?;
+    client.take_above(&Draw, dhcp::Application::Command(dhcp::Command::Boot(None)));
 
     // Each turn is 100 ms of the program's clock, 10 s in all.
-    for turn in 0..100 {
-        let now = Instant::from_millis(turn * 100);
-        client.tick(&Draw, 100);
+    for turn in 1..=100 {
+        let time = fictionet_core::Time(turn * 100);
+        let now = Instant::from_millis(time.0 as i64);
+        assert!(client.step(time, &Draw));
         server.tick(100);
         drive_client(&mut client, &mut client_net, &client_socket)?;
         client_net.poll(now, &mut client_cable);
@@ -297,7 +301,9 @@ fn main() -> Result<(), Box<dyn Error>> {
             .recv_from_with(|data, _from| data.to_vec());
         if let Ok(data) = answer {
             let message = dhcp::Received::new(data).ok_or("not a DHCP message")?;
-            client.receive(&Draw, message);
+            client
+                .take_below(time, &Draw, message)
+                .map_err(|_| "server reply not taken")?;
         }
         drive_client(&mut client, &mut client_net, &client_socket)?;
         if client.address().is_some() {

@@ -215,7 +215,6 @@ impl DhcpSocket {
 struct DhcpClient {
     /// Always `Some` between calls.
     socket: Option<DhcpSocket>,
-    start: u64,
     draws: DhcpDraw,
     engine: dhcp_engine::Client<Vec<u8>, dhcp_engine::Owned>,
     lease: Option<Lease>,
@@ -233,13 +232,15 @@ impl DhcpClient {
             .request_list(&[1, 3, 6])
             .hears_unicast_unconfigured(true)
             .lease_least(Duration::Seconds(1))
-            .build()
+            .build(fictionet_core::Time(start))
             .expect("the DHCP client's settings are good");
         let draws = DhcpDraw(seed);
-        let _ = engine.command(&draws, Command::Boot(None));
+        let _ = engine.take_above(
+            &draws,
+            dhcp_engine::Application::Command(Command::Boot(None)),
+        );
         Self {
             socket: Some(socket),
-            start,
             draws,
             engine,
             lease: None,
@@ -247,9 +248,7 @@ impl DhcpClient {
     }
 
     fn wake(&self) -> Option<u64> {
-        self.engine
-            .wake()
-            .map(|wake| self.start.saturating_add(wake))
+        self.engine.wake().map(|wake| wake.0)
     }
 
     /// Makes the socket acquiring or not; whether it is now as asked.
@@ -263,10 +262,9 @@ impl DhcpClient {
 
     fn poll(&mut self, net: &mut HostNet, now: Instant) -> bool {
         use dhcp_engine::{Notice, Output, ProbeResult};
-        let elapsed = service_ms(now)
-            .saturating_sub(self.start)
-            .saturating_sub(self.engine.now());
-        let _ = self.engine.tick(&self.draws, elapsed);
+        let _ = self
+            .engine
+            .step(fictionet_core::Time(service_ms(now)), &self.draws);
         loop {
             let read = |payload: &[u8], from: UdpMetadata| {
                 (from.endpoint().port == 67).then(|| payload.to_vec())
@@ -277,12 +275,14 @@ impl DhcpClient {
             };
             let Ok(payload) = taken else { break };
             if let Some(received) = payload.and_then(dhcp_engine::Received::new) {
-                let _ = self.engine.receive(&self.draws, received);
+                let _ = self
+                    .engine
+                    .take_below(self.engine.now(), &self.draws, received);
             }
         }
 
         let mut sent = false;
-        while let Some(output) = self.engine.drain(&self.draws) {
+        while let Some(output) = self.engine.give(&self.draws) {
             match output {
                 Output::Send(packet) => {
                     let acquiring = packet.source == 0;
@@ -307,7 +307,10 @@ impl DhcpClient {
                     .is_ok();
                 }
                 Output::CheckAddress(address) => {
-                    let _ = self.engine.probe(&self.draws, address, ProbeResult::Clear);
+                    let _ = self.engine.take_above(
+                        &self.draws,
+                        dhcp_engine::Application::Probe(address, ProbeResult::Clear),
+                    );
                 }
                 Output::Notice(Notice::Initialized(config)) => {
                     self.lease = Some(lease_of(&config));

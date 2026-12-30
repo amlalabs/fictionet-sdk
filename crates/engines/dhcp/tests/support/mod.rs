@@ -1,10 +1,10 @@
 //! What the scenario suites share: a client driven only through its public
-//! step API, entropy at a chosen point of every range, and server replies
+//! calls, entropy at a chosen point of every range, and server replies
 //! encoded through `fictionet_proto_dhcp::dhcp::Writer`.
 
 use fictionet_engine_dhcp::{
-    Action, Builder, Client, Command, Configuration, Entropy, Hardware, Limits, MAX_SEND, Notice,
-    Observation, Output, Owned, Phase, ProbeResult, Received, Send, SendType,
+    Answer, Application, Builder, Client, Command, Configuration, Entropy, Hardware, Limits,
+    MAX_SEND, Notice, Output, Owned, Phase, ProbeResult, Received, Send, SendType,
 };
 use fictionet_proto_dhcp::dhcp;
 use std::rc::Rc;
@@ -62,29 +62,22 @@ pub const fn config(hw: [u8; 6]) -> Builder<'static> {
 impl Run {
     pub fn new(config: Builder<'static>, draw: Draw) -> Self {
         Run {
-            c: config.build().expect("good settings"),
+            c: config
+                .build(fictionet_core::Time(0))
+                .expect("good settings"),
             draw,
         }
     }
 
     pub fn now(&self) -> u64 {
-        self.c.now()
-    }
-
-    pub fn step(&mut self, action: Action<Buf>) -> Observation<Buf> {
-        self.c.step(&self.draw, action)
-    }
-
-    pub fn consumed(&mut self, action: Action<Buf>) {
-        let observation = self.step(action);
-        assert!(
-            matches!(observation, Observation::Consumed),
-            "{observation:?}"
-        );
+        self.c.now().0
     }
 
     pub fn command(&mut self, command: Command<Buf>) {
-        self.consumed(Action::Command(command));
+        assert_eq!(
+            self.c.take_above(&self.draw, Application::Command(command)),
+            Answer::Consumed
+        );
     }
 
     /// The octets of `send`.
@@ -97,20 +90,16 @@ impl Run {
 
     pub fn drain(&mut self) -> Vec<Output<Buf>> {
         let mut outputs = Vec::new();
-        loop {
-            match self.step(Action::Drain) {
-                Observation::Output(Some(output)) => outputs.push(output),
-                Observation::Output(None) => return outputs,
-                other => panic!("drain refused: {other:?}"),
-            }
+        while let Some(output) = self.c.give(&self.draw) {
+            outputs.push(output);
         }
+        outputs
     }
 
     /// Advance the clock to `moment` (milliseconds on the client's clock).
     pub fn to(&mut self, moment: u64) {
         assert!(moment >= self.now());
-        let elapsed = moment - self.now();
-        self.consumed(Action::Tick(elapsed));
+        assert!(self.c.step(fictionet_core::Time(moment), &self.draw));
     }
 
     /// Advance to `moment` and take what is queued.
@@ -121,11 +110,15 @@ impl Run {
 
     pub fn receive(&mut self, bytes: Vec<u8>) {
         let message = Received::new(Rc::from(bytes)).expect("a deliverable server message");
-        self.consumed(Action::Receive(message));
+        assert!(self.c.take_below(self.c.now(), &self.draw, message).is_ok());
     }
 
     pub fn probe(&mut self, address: u32, result: ProbeResult) {
-        self.consumed(Action::Probe(address, result));
+        assert_eq!(
+            self.c
+                .take_above(&self.draw, Application::Probe(address, result)),
+            Answer::Consumed
+        );
     }
 
     /// Boot with nothing remembered and wait out the initial delay; the
@@ -133,7 +126,7 @@ impl Run {
     pub fn discover(&mut self) -> Send {
         self.command(Command::Boot(None));
         let begun = self.now();
-        let wake = self.c.wake().expect("the initial delay");
+        let wake = self.c.wake().map(|t| t.0).expect("the initial delay");
         // RFC 2131 section 4.4.1: SHOULD wait between one and ten seconds.
         assert!((begun + 1000..=begun + 10_000).contains(&wake), "{wake}");
         assert!(sends(&self.at(wake - 1)).is_empty());
@@ -344,7 +337,7 @@ impl Run {
         stop: impl Fn(&[Output<Buf>]) -> bool,
     ) -> Vec<(u64, Vec<Output<Buf>>)> {
         let mut events = Vec::new();
-        while let Some(wake) = self.c.wake() {
+        while let Some(wake) = self.c.wake().map(|t| t.0) {
             if wake > end {
                 break;
             }

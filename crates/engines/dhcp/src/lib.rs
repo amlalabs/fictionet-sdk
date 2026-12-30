@@ -24,10 +24,9 @@
     clippy::mem_replace_with_default
 )]
 //! The DHCP client of one interface (RFC 2131 sections 3 and 4, RFC 2132,
-//! RFC 6842 section 3), written from `ClientOperation`, `ClientPump` and
-//! `ClientTransition` in `crates/engines/dhcp/verification/DhcpEngineSpec.lean`.
-//! No I/O: the caller hands in elapsed time, received messages, address
-//! probe results and commands, and drains outputs one at a time.
+//! RFC 6842 section 3). The caller supplies absolute milliseconds on one
+//! clock, server replies, address probe results and commands. It takes
+//! sends, probes and notices in order with [`Client::give`].
 //!
 //! [`Client::builder`] makes a client. It takes all its memory then, and none
 //! later: places for the offers it collects and for the outputs that wait,
@@ -38,9 +37,9 @@
 //! that buffer and its codec reading, and read option values from it when they
 //! are needed.
 //!
-//! Each public call first runs the timers that are due (expiry first),
-//! then handles its input, then runs the timers its input made due, as
-//! `ClientTransition` does. Ordinary work stops when the output queue has
+//! A new time runs due timers (expiry first) before a packet at that
+//! instant. Each input runs any timers it makes due. Application inputs
+//! use the last accepted time. Ordinary work stops when the output queue has
 //! no room for one more action and its three reserved deadline outputs;
 //! lease expiry, T1 and T2 never wait for room.
 //!
@@ -82,7 +81,7 @@ const fn broadcast_address(address: u32, mask: u32) -> u32 {
     }
 }
 
-/// The largest clock reading, entropy index and try count the client
+/// The largest time since opening, entropy index and try count the client
 /// takes. Every deadline is a reading plus at most `2^42` milliseconds, so
 /// no sum overflows. A call that would pass it is refused.
 pub const LIMIT: u64 = 1 << 62;
@@ -344,7 +343,7 @@ impl<B: Clone> Clone for Configuration<B> {
 }
 
 /// RFC 2131 sections 3.3 and 4.4.5: a lease, with absolute deadlines in
-/// milliseconds on the client's clock.
+/// milliseconds relative to the opening time of the client.
 #[derive(Debug)]
 pub struct Lease<B> {
     pub configuration: Configuration<B>,
@@ -495,33 +494,12 @@ pub enum Answer {
     Refused,
 }
 
-/// One input to the client (`ClientAction`).
+/// Application inputs at the current client time. A probe names the
+/// address that the application checked.
 #[derive(Debug)]
-pub enum Action<B> {
-    /// Milliseconds that have passed.
-    Tick(u64),
-    /// A server message.
-    Receive(Received<B>),
-    /// The outcome of the check of an address.
+pub enum Application<B> {
     Probe(u32, ProbeResult),
     Command(Command<B>),
-    /// Take the oldest output.
-    Drain,
-}
-
-/// What [`Client::step`] did (`ClientObservation`).
-#[derive(Debug)]
-pub enum Observation<B> {
-    Consumed,
-    /// No room: a received message comes back to the caller, a probe
-    /// result waits. Try again after a drain.
-    Blocked(Option<Received<B>>),
-    /// No room for a command's output.
-    Busy,
-    /// Not allowed in this state, or past [`LIMIT`]. Nothing changed.
-    Refused,
-    /// The oldest output, if any.
-    Output(Option<Output<B>>),
 }
 
 /// Entropy by index (`Entropy` in the spec): independent uniform words,
@@ -597,6 +575,7 @@ pub enum ClientId<'a> {
 /// either way (RFC 2131 section 4.1).
 #[derive(Clone, Copy, Debug)]
 struct ClientConfig {
+    opened: Time,
     htype: u8,
     /// The length of the hardware address, at most 16 (RFC 2131 section
     /// 2, 'hlen').
@@ -727,7 +706,7 @@ struct Times {
 pub trait Memory<B>: Sized {
     /// The offers collected while selecting.
     type Offers: AsRef<[Option<Offer<B>>]> + AsMut<[Option<Offer<B>>]>;
-    /// The outputs that wait for [`Client::drain`].
+    /// The outputs that wait for [`Client::give`].
     type Outputs: AsRef<[Option<Output<B>>]> + AsMut<[Option<Output<B>>]>;
     /// The octets of the settings' lists.
     type Values: AsRef<[u8]> + AsMut<[u8]>;
@@ -1104,9 +1083,9 @@ impl<B: AsRef<[u8]> + Clone, M: Memory<B>> Client<B, M> {
         self.phase
     }
 
-    /// The client's clock, in milliseconds since it was made.
-    pub fn now(&self) -> u64 {
-        self.now
+    /// The last reading accepted on the caller's millisecond clock.
+    pub fn now(&self) -> Time {
+        Time(self.config.opened.0 + self.now)
     }
 
     /// The address of the lease in use, if any.
@@ -1143,20 +1122,23 @@ impl<B: AsRef<[u8]> + Clone, M: Memory<B>> Client<B, M> {
         self.outputs.len()
     }
 
-    /// The earliest moment, on the client's clock, at which a timer is due
+    /// The earliest moment, on the caller's clock, at which a timer is due
     /// with no new input (`timerKind` has a value). `None` when no timer
-    /// can become due. Each deadline counts only under the guard `timerKind`
-    /// puts on it: T1 only while BOUND, T2 only while BOUND or RENEWING
+    /// can become due on that clock. The guards are those of `timerKind`.
+    /// T1 counts only while BOUND, T2 only while BOUND or RENEWING
     /// (RFC 2131 section 4.4.5), the retransmission and choice moments only
     /// with no candidate lease being checked.
-    pub fn wake(&self) -> Option<u64> {
+    pub fn wake(&self) -> Option<Time> {
         let w = self.lease_wake();
         let at = match &self.candidate {
             Some(l) => Time::earliest(w, moment(l.expires)),
             None => Time::earliest(w, self.idle_wake()),
         };
         match at {
-            Some(Time(t)) => Some(t),
+            Some(Time(t)) => match self.config.opened.0.checked_add(t) {
+                Some(when) => Some(Time(when)),
+                None => None,
+            },
             None => None,
         }
     }
@@ -2537,51 +2519,83 @@ impl<B: AsRef<[u8]> + Clone, M: Memory<B>> Client<B, M> {
         self.notice(Notice::StopAddress(address));
     }
 
-    /// One input (`ClientTransition`): the call the action names.
-    pub fn step<E: Entropy>(&mut self, entropy: &E, action: Action<B>) -> Observation<B> {
-        match action {
-            Action::Tick(elapsed) => {
-                if self.tick(entropy, elapsed) {
-                    Observation::Consumed
-                } else {
-                    Observation::Refused
-                }
+    /// Elapsed milliseconds from the last accepted reading. Checking the
+    /// origin first also handles readings from before the client was made.
+    fn elapsed_to(&self, now: Time) -> Option<u64> {
+        if now.0 < self.config.opened.0 {
+            return None;
+        }
+        let at = now.0 - self.config.opened.0;
+        if at < self.now {
+            return None;
+        }
+        Some(at - self.now)
+    }
+
+    /// Run the timers due at `now`, in milliseconds. A repeated reading
+    /// is valid. A backwards reading or a move past [`LIMIT`] returns
+    /// false and leaves the client untouched.
+    pub fn step<E: Entropy>(&mut self, now: Time, entropy: &E) -> bool {
+        match self.elapsed_to(now) {
+            Some(ms) => self.advance(entropy, ms),
+            None => false,
+        }
+    }
+
+    /// Reserve space for the timers before taking ownership of a packet.
+    /// One timer sends or reports at most once. From Bound both T1 and T2
+    /// can fire. A reboot can first bind a remembered lease, then run both.
+    /// Each of the three rounds uses at most four draws and four tries.
+    /// Timers never add offers.
+    fn timer_room(&self, now: Time) -> bool {
+        if !Time::due(self.wake(), now) {
+            return true;
+        }
+        let needed = match self.phase {
+            Phase::Rebooting => 9,
+            Phase::Bound => 8,
+            _ => 7,
+        };
+        let places = self.outputs.capacity();
+        places >= needed
+            && self.outputs.len() <= places - needed
+            && self.entropy_index <= LIMIT - 12
+            && self.tries <= LIMIT - 12
+    }
+
+    /// Take a server message after the timers due at its arrival time.
+    ///
+    /// # Errors
+    ///
+    /// Returns the original message on an invalid reading, past [`LIMIT`],
+    /// or when the input and due timers lack room together. In the last
+    /// case call [`Self::step`], take outputs with [`Self::give`] and retry.
+    pub fn take_below<E: Entropy>(
+        &mut self,
+        now: Time,
+        entropy: &E,
+        message: Received<B>,
+    ) -> Result<(), Received<B>> {
+        let elapsed = match self.elapsed_to(now) {
+            Some(ms) => ms,
+            None => return Err(message),
+        };
+        if elapsed != 0 {
+            if !self.room() || !self.timer_room(now) {
+                return Err(message);
             }
-            Action::Receive(message) => self.receive_step(entropy, message),
-            Action::Probe(address, result) => match self.probe(entropy, address, result) {
-                Answer::Consumed => Observation::Consumed,
-                Answer::Busy => Observation::Blocked(None),
-                Answer::Refused => Observation::Refused,
-            },
-            Action::Command(command) => match self.command(entropy, command) {
-                Answer::Consumed => Observation::Consumed,
-                Answer::Busy => Observation::Busy,
-                Answer::Refused => Observation::Refused,
-            },
-            Action::Drain => self.drain_step(entropy),
+            if !self.advance(entropy, elapsed) {
+                return Err(message);
+            }
         }
+        self.accept(entropy, message)
     }
 
-    /// [`Action::Drain`]: past [`LIMIT`] the drain is `Refused`, not an
-    /// empty `Output`, so an observation of no output means an empty
-    /// queue.
-    fn drain_step<E: Entropy>(&mut self, entropy: &E) -> Observation<B> {
-        if !self.within() {
-            return Observation::Refused;
-        }
-        Observation::Output(self.drain(entropy))
-    }
-
-    /// [`Action::Receive`]: past [`LIMIT`] the receive is `Refused` (the
-    /// message is dropped), not `Blocked`, so a blocked observation means
-    /// no room for the message.
-    fn receive_step<E: Entropy>(&mut self, entropy: &E, message: Received<B>) -> Observation<B> {
-        if !self.within() {
-            return Observation::Refused;
-        }
-        match self.receive(entropy, message) {
-            None => Observation::Consumed,
-            Some(back) => Observation::Blocked(Some(back)),
+    /// Handle a command or probe result at the last accepted time.
+    pub fn take_above<E: Entropy>(&mut self, entropy: &E, input: Application<B>) -> Answer {
+        match input {
+            Application::Command(command) => self.instruct(entropy, command),
+            Application::Probe(address, result) => self.checked_address(entropy, address, result),
         }
     }
 
@@ -2592,7 +2606,7 @@ impl<B: AsRef<[u8]> + Clone, M: Memory<B>> Client<B, M> {
 
     /// `ClientAdvance` then `ClientPump`: `elapsed` milliseconds pass.
     /// Refused (`false`) only when the clock would pass [`LIMIT`].
-    pub fn tick<E: Entropy>(&mut self, entropy: &E, elapsed: u64) -> bool {
+    fn advance<E: Entropy>(&mut self, entropy: &E, elapsed: u64) -> bool {
         if !self.within() {
             return false;
         }
@@ -2604,29 +2618,28 @@ impl<B: AsRef<[u8]> + Clone, M: Memory<B>> Client<B, M> {
         true
     }
 
-    /// A received server message (`ClientOperation.receive`). `None` when
-    /// it was taken; the message back when there is no room for it
-    /// (`fullReceive`), or past [`LIMIT`].
-    pub fn receive<E: Entropy>(
-        &mut self,
-        entropy: &E,
-        message: Received<B>,
-    ) -> Option<Received<B>> {
+    /// The receive stage at a settled instant.
+    fn accept<E: Entropy>(&mut self, entropy: &E, message: Received<B>) -> Result<(), Received<B>> {
         if !self.within() {
-            return Some(message);
+            return Err(message);
         }
         if !self.room() {
-            return Some(message);
+            return Err(message);
         }
         self.input(entropy, message);
         self.pump(entropy);
-        None
+        Ok(())
     }
 
     /// The result of the address check of `address`
     /// (`ClientOperation.clear`, `conflict`, `staleProbe`). Busy when there
     /// is no room for its output (`fullProbe`); refused past [`LIMIT`].
-    pub fn probe<E: Entropy>(&mut self, entropy: &E, address: u32, result: ProbeResult) -> Answer {
+    fn checked_address<E: Entropy>(
+        &mut self,
+        entropy: &E,
+        address: u32,
+        result: ProbeResult,
+    ) -> Answer {
         if !self.within() {
             return Answer::Refused;
         }
@@ -2650,7 +2663,7 @@ impl<B: AsRef<[u8]> + Clone, M: Memory<B>> Client<B, M> {
 
     /// An upper-layer command. Busy when there is no room for its output;
     /// refused when the spec has no transition for it, or past [`LIMIT`].
-    pub fn command<E: Entropy>(&mut self, entropy: &E, command: Command<B>) -> Answer {
+    fn instruct<E: Entropy>(&mut self, entropy: &E, command: Command<B>) -> Answer {
         if !self.within() {
             return Answer::Refused;
         }
@@ -2730,7 +2743,7 @@ impl<B: AsRef<[u8]> + Clone, M: Memory<B>> Client<B, M> {
     /// (`ClientOperation.drain` then `ClientPump`). `None` when the queue is
     /// empty, or past [`LIMIT`], where nothing changes: taking an output
     /// there could enable a timer the pump may not run.
-    pub fn drain<E: Entropy>(&mut self, entropy: &E) -> Option<Output<B>> {
+    pub fn give<E: Entropy>(&mut self, entropy: &E) -> Option<Output<B>> {
         if !self.within() {
             return None;
         }

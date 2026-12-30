@@ -1,4 +1,4 @@
-//! Client scenarios from dhcproto and RFC 2131/2132, through the public step API.
+//! Client scenarios from dhcproto and RFC 2131/2132, through the public calls.
 //! Kea-style competing servers and dnsmasq-style authoritative NAK, reboot,
 //! INFORM and conflict handling are scenarios from protocol knowledge only;
 //! no Kea or dnsmasq source or implementation policy is copied or asserted.
@@ -7,7 +7,7 @@
 /// Shared with the benchmark so both exercise exactly the same payloads.
 pub mod fixtures {
     use fictionet_engine_dhcp::{
-        Action, Builder, Client, Entropy, Hardware, Limits, Observation, Output, Owned, Phase,
+        Answer, Application, Builder, Client, Entropy, Hardware, Limits, Output, Owned, Phase,
         Received, Send, SendType,
     };
     use std::rc::Rc;
@@ -137,19 +137,16 @@ pub mod fixtures {
         Received::new(Rc::from(bytes)).expect("valid server payload")
     }
 
-    pub fn consumed(c: &mut C, action: Action<Buf>) {
-        assert!(matches!(c.step(&Fixed, action), Observation::Consumed));
+    pub fn consumed(c: &mut C, action: Application<Buf>) {
+        assert!(matches!(c.take_above(&Fixed, action), Answer::Consumed));
     }
 
     pub fn drain(c: &mut C) -> Vec<Output<Buf>> {
         let mut outputs = Vec::new();
-        loop {
-            match c.step(&Fixed, Action::Drain) {
-                Observation::Output(Some(output)) => outputs.push(output),
-                Observation::Output(None) => return outputs,
-                other => panic!("drain refused: {other:?}"),
-            }
+        while let Some(output) = c.give(&Fixed) {
+            outputs.push(output);
         }
+        outputs
     }
 
     pub fn one_send(outputs: &[Output<Buf>], kind: SendType) -> Send {
@@ -168,19 +165,23 @@ pub mod fixtures {
     pub fn start(c: &mut C) -> Send {
         consumed(
             c,
-            Action::Command(fictionet_engine_dhcp::Command::Boot(None)),
+            Application::Command(fictionet_engine_dhcp::Command::Boot(None)),
         );
         let wake = c.wake().expect("initial randomized delay");
-        consumed(c, Action::Tick(wake - c.now()));
+        assert!(c.step(wake, &Fixed));
         assert_eq!(c.phase(), Phase::Selecting);
         one_send(&drain(c), SendType::Discover)
     }
 
     pub fn requesting(c: &mut C) -> Send {
         let discover = start(c);
-        consumed(
-            c,
-            Action::Receive(received(captured_offer(discover.xid, false))),
+        assert!(
+            c.take_below(
+                c.now(),
+                &Fixed,
+                received(captured_offer(discover.xid, false))
+            )
+            .is_ok()
         );
         assert_eq!(c.phase(), Phase::Requesting);
         one_send(&drain(c), SendType::Request)
@@ -191,21 +192,23 @@ pub mod fixtures {
 pub mod tests {
     use super::fixtures::*;
     use fictionet_engine_dhcp::{
-        Action, Command, Lease, Notice, Output, Phase, ProbeResult, SendType,
+        Application, Command, Lease, Notice, Output, Phase, ProbeResult, SendType,
     };
 
     pub fn client() -> C {
-        config().build().expect("good settings")
+        config()
+            .build(fictionet_core::Time(0))
+            .expect("good settings")
     }
 
     pub fn receive(c: &mut C, bytes: Vec<u8>) {
-        consumed(c, Action::Receive(received(bytes)));
+        assert!(c.take_below(c.now(), &Fixed, received(bytes)).is_ok());
     }
 
     pub fn finish(c: &mut C, address: u32) -> Vec<Output<Buf>> {
         // RFC 2131 sections 3.1 and 4.4.1: verify the address before use.
         assert!(matches!(drain(c).as_slice(), [Output::CheckAddress(a)] if *a == address));
-        consumed(c, Action::Probe(address, ProbeResult::Clear));
+        consumed(c, Application::Probe(address, ProbeResult::Clear));
         assert_eq!(c.phase(), Phase::Bound);
         assert_eq!(c.address(), Some(address));
         let outputs = drain(c);
@@ -216,7 +219,7 @@ pub mod tests {
 
     pub fn bound(c: &mut C) -> Lease<Buf> {
         let request = requesting(c);
-        let origin = c.now();
+        let origin = c.now().0;
         receive(c, ack(request.xid, ADDRESS));
         let outputs = finish(c, ADDRESS);
         let configuration = outputs
@@ -271,7 +274,7 @@ pub mod tests {
         // Which acceptable offer wins is explicitly client policy.
         let mut c: C = config()
             .collect_offers(std::time::Duration::from_secs(1))
-            .build()
+            .build(fictionet_core::Time(0))
             .unwrap();
         let discover = start(&mut c);
         receive(&mut c, captured_offer(discover.xid, false));
@@ -288,7 +291,7 @@ pub mod tests {
         );
         other[245..249].copy_from_slice(&other_server.to_be_bytes());
         receive(&mut c, other);
-        consumed(&mut c, Action::Tick(1000));
+        assert!(c.step(fictionet_core::Time(c.now().0 + 1000), &Fixed));
         let request = one_send(&drain(&mut c), SendType::Request);
         let address = request.requested_ip.unwrap();
         let selected = request.server_id.unwrap();
@@ -341,8 +344,8 @@ pub mod tests {
         assert_eq!(c.phase(), Phase::Init);
         assert_eq!(c.address(), None);
         drain(&mut c);
-        let elapsed = c.wake().unwrap() - c.now();
-        consumed(&mut c, Action::Tick(elapsed));
+        let wake = c.wake().unwrap();
+        assert!(c.step(wake, &Fixed));
         one_send(&drain(&mut c), SendType::Discover);
     }
 
@@ -352,9 +355,9 @@ pub mod tests {
         let mut c = client();
         let lease = bound(&mut c);
         let (t1, t2, end) = (lease.t1.unwrap(), lease.t2.unwrap(), lease.expires.unwrap());
-        assert!(c.now() < t1 && t1 < t2 && t2 < end);
-        assert_eq!(c.wake(), Some(t1));
-        consumed(&mut c, Action::Tick(t1 - lease.origin));
+        assert!(c.now().0 < t1 && t1 < t2 && t2 < end);
+        assert_eq!(c.wake(), Some(fictionet_core::Time(t1)));
+        assert!(c.step(fictionet_core::Time(t1), &Fixed));
         assert_eq!(c.phase(), Phase::Renewing);
         let renewal = one_send(&drain(&mut c), SendType::Request);
         assert_eq!(renewal.destination, SERVER);
@@ -362,7 +365,7 @@ pub mod tests {
         assert_eq!(renewal.ciaddr, ADDRESS);
         assert_eq!(renewal.server_id, None);
         assert_eq!(renewal.requested_ip, None);
-        consumed(&mut c, Action::Tick(t2 - t1));
+        assert!(c.step(fictionet_core::Time(t2), &Fixed));
         assert_eq!(c.phase(), Phase::Rebinding);
         let rebind = one_send(&drain(&mut c), SendType::Request);
         assert_eq!(rebind.destination, u32::MAX);
@@ -370,7 +373,7 @@ pub mod tests {
         assert_eq!(rebind.ciaddr, ADDRESS);
         assert_eq!(rebind.server_id, None);
         assert_eq!(rebind.requested_ip, None);
-        consumed(&mut c, Action::Tick(end - t2));
+        assert!(c.step(fictionet_core::Time(end), &Fixed));
         assert_eq!(c.phase(), Phase::Init);
         assert_eq!(c.address(), None);
         assert!(
@@ -385,13 +388,13 @@ pub mod tests {
         // RFC 2131 section 4.4.5.
         let mut c = client();
         let lease = bound(&mut c);
-        consumed(&mut c, Action::Tick(lease.t1.unwrap() - lease.origin));
+        assert!(c.step(fictionet_core::Time(lease.t1.unwrap()), &Fixed));
         let request = one_send(&drain(&mut c), SendType::Request);
-        let origin = c.now();
+        let origin = c.now().0;
         receive(&mut c, ack(request.xid, ADDRESS));
         assert_eq!(c.phase(), Phase::Bound);
         assert_eq!(c.address(), Some(ADDRESS));
-        assert!(c.wake().unwrap() > origin);
+        assert!(c.wake().unwrap().0 > origin);
         assert!(drain(&mut c).iter().any(
             |o| matches!(o, Output::Notice(Notice::Initialized(cfg)) if cfg.address == ADDRESS)
         ));
@@ -404,7 +407,7 @@ pub mod tests {
         let request = requesting(&mut c);
         receive(&mut c, ack(request.xid, ADDRESS));
         assert!(matches!(drain(&mut c).as_slice(), [Output::CheckAddress(a)] if *a == ADDRESS));
-        consumed(&mut c, Action::Probe(ADDRESS, ProbeResult::InUse));
+        consumed(&mut c, Application::Probe(ADDRESS, ProbeResult::InUse));
         let decline = one_send(&drain(&mut c), SendType::Decline);
         assert_eq!(decline.destination, u32::MAX);
         assert_eq!(decline.server_id, Some(SERVER));
@@ -412,11 +415,11 @@ pub mod tests {
         assert_eq!(decline.ciaddr, 0);
         assert_eq!(c.address(), None);
         assert_eq!(c.phase(), Phase::Init);
-        assert!(c.wake().unwrap() >= c.now() + 10_000);
+        assert!(c.wake().unwrap().0 >= c.now().0 + 10_000);
     }
 
     pub fn reboot(c: &mut C, saved: Lease<Buf>) -> fictionet_engine_dhcp::Send {
-        consumed(c, Action::Command(Command::Boot(Some(saved))));
+        consumed(c, Application::Command(Command::Boot(Some(saved))));
         // INIT-REBOOT is transient: Boot pumps the immediate REQUEST in
         // this API. RFC 2131 section 4.4.2 requires no discovery delay.
         assert_eq!(c.phase(), Phase::Rebooting);
@@ -447,8 +450,8 @@ pub mod tests {
         assert_eq!(c.phase(), Phase::Init);
         assert_eq!(c.address(), None);
         drain(&mut c);
-        let elapsed = c.wake().unwrap() - c.now();
-        consumed(&mut c, Action::Tick(elapsed));
+        let wake = c.wake().unwrap();
+        assert!(c.step(wake, &Fixed));
         one_send(&drain(&mut c), SendType::Discover);
     }
 
@@ -456,7 +459,7 @@ pub mod tests {
     fn inform_ack_configures_without_allocating_a_lease() {
         // Kea/dnsmasq-style static host, RFC 2131 sections 3.4 and 4.4.3.
         let mut c = client();
-        consumed(&mut c, Action::Command(Command::Inform(ADDRESS)));
+        consumed(&mut c, Application::Command(Command::Inform(ADDRESS)));
         let inform = one_send(&drain(&mut c), SendType::Inform);
         assert_eq!(inform.ciaddr, ADDRESS);
         assert_eq!(inform.requested_ip, None);
@@ -478,7 +481,7 @@ pub mod tests {
         // RFC 2131 sections 4.4.4 and 4.4.6, Table 5.
         let mut c = client();
         bound(&mut c);
-        consumed(&mut c, Action::Command(Command::Release));
+        consumed(&mut c, Application::Command(Command::Release));
         let outputs = drain(&mut c);
         let release = one_send(&outputs, SendType::Release);
         assert_eq!(release.destination, SERVER);
@@ -511,7 +514,7 @@ pub mod tests {
                     value: Value::Addrs(&[0xc0a8_0002]),
                 },
             ])
-            .build()
+            .build(fictionet_core::Time(0))
             .unwrap();
         let discover = start(&mut c);
         for kind in [2, 5] {
@@ -534,7 +537,7 @@ pub mod tests {
         let id = [1, 2, 0, 0, 0, 0, 1];
         let mut c: C = config()
             .client_id(fictionet_engine_dhcp::ClientId::Hardware)
-            .build()
+            .build(fictionet_core::Time(0))
             .unwrap();
         let discover = start(&mut c);
         receive(
@@ -566,7 +569,7 @@ pub mod tests {
             .client_id(fictionet_engine_dhcp::ClientId::Octets(&[
                 1, 2, 0, 0, 0, 0, 1,
             ]))
-            .build()
+            .build(fictionet_core::Time(0))
             .unwrap();
         let discover = start(&mut c);
         receive(
@@ -584,7 +587,7 @@ pub mod tests {
 
     #[test]
     fn bootrequest_op_is_refused_at_receive_boundary() {
-        use fictionet_engine_dhcp::{Observation, Received};
+        use fictionet_engine_dhcp::Received;
         use std::rc::Rc;
 
         // RFC 2131 Table 1 and section 3: server responses are BOOTREPLY.
@@ -594,10 +597,7 @@ pub mod tests {
         wrong[0] = 1;
         assert!(Received::new(Rc::<[u8]>::from(wrong)).is_none());
         assert_eq!(c.phase(), Phase::Selecting);
-        assert!(matches!(
-            c.step(&Fixed, Action::Drain),
-            Observation::Output(None)
-        ));
+        assert!(c.give(&Fixed).is_none());
     }
 
     #[test]
@@ -610,7 +610,10 @@ pub mod tests {
             server(5, request.xid, ADDRESS, &[(51, &u32::MAX.to_be_bytes())]),
         );
         finish(&mut c, ADDRESS);
-        consumed(&mut c, Action::Tick(u64::from(u32::MAX) * 1000 + 1));
+        assert!(c.step(
+            fictionet_core::Time(c.now().0 + u64::from(u32::MAX) * 1000 + 1),
+            &Fixed
+        ));
         assert_eq!(c.phase(), Phase::Bound);
         assert_eq!(c.address(), Some(ADDRESS));
         assert!(

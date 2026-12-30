@@ -90,7 +90,7 @@ fn an_ack_resets_the_backoff() {
         let (request_xid, _) = request(&mut run, xid);
         run.receive(reply(ACK, request_xid, 3600));
         run.clear(MY_IP);
-        let t1 = run.c.wake().unwrap();
+        let t1 = run.c.wake().unwrap().0;
         let events = run.timeline(t1);
         let renewal = only(&events[0].1, SendType::Request);
         run.receive(nak(renewal.xid));

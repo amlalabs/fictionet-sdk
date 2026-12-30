@@ -2,6 +2,7 @@
 //! memory of the client.
 
 use core::time;
+use fictionet_core::Time;
 
 use crate::server::Span;
 use crate::{
@@ -122,7 +123,13 @@ impl Settings<'_> {
     /// Writes every list to `values`, one after the other, and where each of
     /// `recognized_vendors` is to `vendors`. They are as long as the
     /// builder's layout says.
-    pub fn store(&self, waits: &Waits, values: &mut [u8], vendors: &mut [Span]) -> ClientConfig {
+    pub fn store(
+        &self,
+        opened: Time,
+        waits: &Waits,
+        values: &mut [u8],
+        vendors: &mut [Span],
+    ) -> ClientConfig {
         let (htype, hlen, chaddr) = address(self.hardware);
         let (client_id, at) = identifier(self.client_id, values);
         let (prl, at) = write_maybe(self.request_list, values, at);
@@ -132,6 +139,7 @@ impl Settings<'_> {
         let (defaults, at) = write_codes(self.defaults, values, at);
         write_each(self.recognized_vendors, vendors, values, at);
         ClientConfig {
+            opened,
             htype,
             hlen,
             chaddr,

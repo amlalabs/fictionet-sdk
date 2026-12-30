@@ -6,7 +6,7 @@ use core::fmt;
 use core::time;
 
 use fictionet_block::{Borrowed, DEFAULT_ALLOCATOR, DefaultAllocator};
-use fictionet_core::Ring;
+use fictionet_core::{Ring, Time};
 use fictionet_proto_dhcp::dhcp;
 
 use crate::setup::{Coded, Settings, TimeSpan, Waits, address_at};
@@ -36,7 +36,7 @@ const OUTPUTS_LEAST: usize = 6;
 pub struct Limits {
     /// The offers it collects before it chooses one: at least 1.
     pub offers: usize,
-    /// The outputs that wait for [`Client::drain`]: at least 6.
+    /// The outputs that wait for [`Client::give`]: at least 6.
     pub outputs: usize,
 }
 
@@ -64,7 +64,7 @@ pub struct Layout {
 /// let limits = Limits { offers: 2, outputs: 8 };
 /// let client: Client<Vec<u8>, Owned> = Client::builder(hardware, limits)
 ///     .request_list(&[1, 3, 6]) // subnet mask, routers, DNS servers
-///     .build()?;
+///     .build(fictionet_core::Time(0))?;
 /// # Ok(())
 /// # }
 /// ```
@@ -84,7 +84,7 @@ impl Client<&[u8], Owned<Borrowed<'_>>> {
     /// default of every optional setting.
     ///
     /// The buffer of a received message is of the type you give to
-    /// [`receive`](Client::receive).
+    /// [`take_below`](Client::take_below).
     pub const fn builder(hardware: Hardware<'_>, limits: Limits) -> Builder<'_> {
         Builder {
             limits,
@@ -296,19 +296,20 @@ impl<'a, A> Builder<'a, A> {
     }
 
     /// Makes the client, stopped until [`Command::Boot`](crate::Command::Boot).
-    /// It takes all its memory here, and none later.
+    /// Give the opening time in milliseconds on the clock used for steps
+    /// and packet arrivals. The client takes all its memory here, and none later.
     ///
     /// # Errors
     ///
     /// - [`BuildError::Allocation`]: there is not enough memory. What the
     ///   allocator had granted has gone back to it.
     /// - The others name the setting that is wrong.
-    pub fn build<B: Clone>(self) -> Result<Client<B, Owned<A>>, BuildError>
+    pub fn build<B: Clone>(self, now: Time) -> Result<Client<B, Owned<A>>, BuildError>
     where
         A: Allocator + Clone,
     {
         match owned::arenas(&self.layout(), &self.allocator) {
-            Ok(arenas) => self.build_in(arenas),
+            Ok(arenas) => self.build_in(now, arenas),
             Err(_) => Err(BuildError::Allocation),
         }
     }
@@ -354,7 +355,7 @@ impl<'a, A> Builder<'a, A> {
     /// }
     ///
     /// # fn main() -> Result<(), fictionet_engine_dhcp::BuildError> {
-    /// let client = CLIENT.build_in(Arenas::<&[u8], Arrays> {
+    /// let client = CLIENT.build_in(fictionet_core::Time(0), Arenas::<&[u8], Arrays> {
     ///     offers: [const { None }; SIZE.offers],
     ///     outputs: [const { None }; SIZE.outputs],
     ///     values: [0; SIZE.values],
@@ -371,6 +372,7 @@ impl<'a, A> Builder<'a, A> {
     /// [`Allocation`](BuildError::Allocation).
     pub fn build_in<B, M: Memory<B>>(
         self,
+        now: Time,
         arenas: Arenas<B, M>,
     ) -> Result<Client<B, M>, BuildError> {
         let waits = self.checked()?;
@@ -392,7 +394,7 @@ impl<'a, A> Builder<'a, A> {
             arenas.scratch.as_ref().len(),
             needed.scratch,
         )?;
-        Ok(client(&self.settings, &waits, arenas))
+        Ok(client(now, &self.settings, &waits, arenas))
     }
 
     /// Whether a client can have these settings, and its spans of time.
@@ -459,13 +461,14 @@ const fn table(table: Table, length: usize, needed: usize) -> Result<(), BuildEr
 
 /// A stopped client with these settings, in `arenas` of the right lengths.
 fn client<B, M: Memory<B>>(
+    now: Time,
     settings: &Settings<'_>,
     waits: &Waits,
     arenas: Arenas<B, M>,
 ) -> Client<B, M> {
     let mut values = arenas.values;
     let mut vendors = arenas.vendors;
-    let config = settings.store(waits, values.as_mut(), vendors.as_mut());
+    let config = settings.store(now, waits, values.as_mut(), vendors.as_mut());
     let codes = span_octets(values.as_ref(), config.defaults);
     // Codes 28 and 1 are not in the catalog: only an explicit default has
     // them.

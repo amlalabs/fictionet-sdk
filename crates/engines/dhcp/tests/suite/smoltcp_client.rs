@@ -282,7 +282,7 @@ fn test_renew() {
     for draw in ALL_DRAWS {
         let mut run = Run::new(smoltcp_config(), draw);
         let sent = bound(&mut run);
-        let t1 = run.c.wake().unwrap();
+        let t1 = run.c.wake().unwrap().0;
         assert!(sent < t1 && t1 < sent + LEASE);
         let events = run.timeline(t1);
         assert_eq!(events.len(), 1);
@@ -368,7 +368,7 @@ fn test_renew_nak() {
     for draw in ALL_DRAWS {
         let mut run = Run::new(smoltcp_config(), draw);
         bound(&mut run);
-        let t1 = run.c.wake().unwrap();
+        let t1 = run.c.wake().unwrap().0;
         let events = run.timeline(t1);
         let renewal = only(&events[0].1, SendType::Request);
         run.receive(nak(renewal.xid));

@@ -33,7 +33,7 @@ use std::rc::Rc;
 use divan::Bencher;
 use fictionet_bench_support::{Bench, Counter};
 use fictionet_engine_dhcp::{
-    Action, Client, ClientId, Command, Entropy, Hardware, Limits, MAX_SEND, Notice, Observation,
+    Answer, Application, Client, ClientId, Command, Entropy, Hardware, Limits, MAX_SEND, Notice,
     Output, Owned, Phase, ProbeResult, Received,
 };
 use smoltcp::iface::{Config as InterfaceConfig, Interface, SocketHandle, SocketSet};
@@ -55,7 +55,7 @@ fn main() {
 }
 
 /// Where our side's instructions go, per received frame of the `offer`
-/// and `ack` cases and the tick of `renew`: each part counted alone over
+/// and `ack` cases and the step of `renew`: each part counted alone over
 /// fresh clients, so the parts add up to about the whole call.
 fn parts() {
     const N: u64 = 2000;
@@ -94,13 +94,13 @@ fn parts() {
             let mut taken = Some(message);
             total[2] += count(&counter, &mut || {
                 let m = taken.take().unwrap();
-                black_box(o.c.step(&Fixed, Action::Receive(m)));
+                let _ = black_box(o.c.take_below(o.c.now(), &Fixed, m));
             });
             total[3] += count(&counter, &mut || o.drain());
             black_box(o);
         }
         println!(
-            "  {case:<6} unframe {:>6}  Received::new {:>6}  step(Receive) {:>6}  drain (probe, encode, frame) {:>6}",
+            "  {case:<6} unframe {:>6}  Received::new {:>6}  take_below {:>6}  drain (probe, encode, frame) {:>6}",
             total[0] / N,
             total[1] / N,
             total[2] / N,
@@ -113,13 +113,13 @@ fn parts() {
     for _ in 0..N {
         let (mut o, _) = our_setup(Case::Renew);
         let at = o.c.wake().unwrap();
-        let elapsed = at - o.c.now();
+
         tick += count(&counter, &mut || {
-            black_box(o.c.step(&Fixed, Action::Tick(elapsed)));
+            black_box(o.c.step(at, &Fixed));
         });
         let mut send = None;
         drain += count(&counter, &mut || {
-            if let Observation::Output(Some(Output::Send(s))) = o.c.step(&Fixed, Action::Drain) {
+            if let Some(Output::Send(s)) = o.c.give(&Fixed) {
                 send = Some(s);
             }
         });
@@ -131,7 +131,7 @@ fn parts() {
         black_box(out);
     }
     println!(
-        "  Renew  step(Tick) to T1 {:>6}  step(Drain) of the send {:>6}  encode {:>6}",
+        "  Renew  step to T1 {:>6}  give of the send {:>6}  encode {:>6}",
         tick / N,
         drain / N,
         encode_only / N
@@ -526,11 +526,11 @@ impl Ours {
             .client_id(ClientId::Hardware)
             .request_list(&[1, 3, 6])
             .message_bytes(1432)
-            .build();
+            .build(fictionet_core::Time(0));
         let mut c = Box::new(client.unwrap());
         assert!(matches!(
-            c.step(&Fixed, Action::Command(Command::Boot(None))),
-            Observation::Consumed
+            c.take_above(&Fixed, Application::Command(Command::Boot(None))),
+            Answer::Consumed
         ));
         Ours {
             c,
@@ -543,8 +543,8 @@ impl Ours {
     /// clear, note a configuration.
     fn drain(&mut self) {
         loop {
-            match self.c.step(&Fixed, Action::Drain) {
-                Observation::Output(Some(Output::Send(s))) => {
+            match self.c.give(&Fixed) {
+                Some(Output::Send(s)) => {
                     let mut message = [0; MAX_SEND];
                     let len = self.c.encode(&s, &mut message).unwrap();
                     let to = if s.link_broadcast {
@@ -558,16 +558,17 @@ impl Ours {
                         &message[..len],
                     ));
                 }
-                Observation::Output(Some(Output::CheckAddress(a))) => {
-                    let o = self.c.step(&Fixed, Action::Probe(a, ProbeResult::Clear));
-                    assert!(matches!(o, Observation::Consumed));
+                Some(Output::CheckAddress(a)) => {
+                    let o = self
+                        .c
+                        .take_above(&Fixed, Application::Probe(a, ProbeResult::Clear));
+                    assert!(matches!(o, Answer::Consumed));
                 }
-                Observation::Output(Some(Output::Notice(Notice::Initialized(cfg)))) => {
+                Some(Output::Notice(Notice::Initialized(cfg))) => {
                     self.configured = Some(cfg.address);
                 }
-                Observation::Output(Some(_)) => {}
-                Observation::Output(None) => return,
-                other => panic!("{other:?}"),
+                Some(_) => {}
+                None => return,
             }
         }
     }
@@ -580,16 +581,16 @@ impl Ours {
         let Some(message) = Received::new(Payload { frame, start, end }) else {
             return;
         };
-        let o = self.c.step(&Fixed, Action::Receive(message));
-        assert!(matches!(o, Observation::Consumed));
+        let o = self.c.take_below(self.c.now(), &Fixed, message);
+        assert!(o.is_ok());
         self.drain();
     }
 
     /// Run to the client's next deadline.
     fn wait(&mut self) {
         let at = self.c.wake().expect("a deadline");
-        let o = self.c.step(&Fixed, Action::Tick(at - self.c.now()));
-        assert!(matches!(o, Observation::Consumed));
+        let o = self.c.step(at, &Fixed);
+        assert!(o);
         self.drain();
     }
 

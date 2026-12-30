@@ -66,7 +66,7 @@ fn dhcp_client() -> dhcp::Client<Vec<u8>, dhcp::Owned> {
     dhcp::Client::builder(dhcp::Hardware::Ethernet(CLIENT_MAC.0), limits)
         .message_bytes(1432)
         .hears_unicast_unconfigured(true)
-        .build()
+        .build(fictionet_core::Time(0))
         .unwrap()
 }
 
@@ -94,7 +94,10 @@ fn dhcp_engines_exchange_a_lease_over_udp_before_ipv4_is_configured() {
     let mut server = dhcp_fixture::server_engine(dhcp_fixture::server_config(&pools, &[], &[]));
     let mut client = dhcp_client();
     assert_eq!(
-        client.command(&DhcpDraw, dhcp::Command::Boot(None)),
+        client.take_above(
+            &DhcpDraw,
+            dhcp::Application::Command(dhcp::Command::Boot(None))
+        ),
         dhcp::Answer::Consumed
     );
     let mut outgoing = [0; 1432];
@@ -104,9 +107,10 @@ fn dhcp_engines_exchange_a_lease_over_udp_before_ipv4_is_configured() {
         .into_iter()
         .enumerate()
     {
-        let now = Instant::from_millis((step * 1000) as i64);
-        assert!(client.tick(&DhcpDraw, 1000));
-        let Some(dhcp::Output::Send(send)) = client.drain(&DhcpDraw) else {
+        let time = fictionet_core::Time((step as u64 + 1) * 1000);
+        let now = Instant::from_millis(time.0 as i64);
+        assert!(client.step(time, &DhcpDraw));
+        let Some(dhcp::Output::Send(send)) = client.give(&DhcpDraw) else {
             panic!("expected a DHCP message");
         };
         assert_eq!(send.kind, kind);
@@ -151,13 +155,16 @@ fn dhcp_engines_exchange_a_lease_over_udp_before_ipv4_is_configured() {
         assert_eq!(from.endpoint(), endpoint(SERVER_IP, 67));
         assert_eq!(from.local_address(), Some(Address::from(OFFERED_IP)));
         let parsed = dhcp::Received::new(payload).unwrap();
-        assert!(client.receive(&DhcpDraw, parsed).is_none());
+        assert!(client.take_below(time, &DhcpDraw, parsed).is_ok());
     }
 
-    if let Some(dhcp::Output::CheckAddress(address)) = client.drain(&DhcpDraw) {
+    if let Some(dhcp::Output::CheckAddress(address)) = client.give(&DhcpDraw) {
         assert_eq!(address, OFFERED_IP.to_bits());
         assert_eq!(
-            client.probe(&DhcpDraw, address, dhcp::ProbeResult::Clear),
+            client.take_above(
+                &DhcpDraw,
+                dhcp::Application::Probe(address, dhcp::ProbeResult::Clear)
+            ),
             dhcp::Answer::Consumed
         );
     }

@@ -1,7 +1,7 @@
 //! What the DHCP client costs per operation, on divan and bench-support:
 //! `cargo bench -p fictionet-engine-dhcp --bench client`. One call is one
 //! operation:
-//! - `renew`: one renewal of a bound client: the tick to T1 that queues the
+//! - `renew`: one renewal of a bound client: the step to T1 that queues the
 //!   DHCPREQUEST, its drain, the DHCPACK received, and the drain of the
 //!   notice it gives (four calls, one received message).
 //! - `renew_large`: the same with a 1,400-octet DHCPACK of 31 options and a
@@ -110,7 +110,7 @@ type C = Client<Buf, Owned>;
 
 fn drain(c: &mut C, e: &Fixed) -> usize {
     let mut n = 0;
-    while let Some(output) = c.drain(e) {
+    while let Some(output) = c.give(e) {
         std::hint::black_box(&output);
         n += 1;
     }
@@ -119,14 +119,26 @@ fn drain(c: &mut C, e: &Fixed) -> usize {
 
 /// Boot, then take one lease: the client ends bound.
 fn exchange(c: &mut C, e: &Fixed, offer: &Received<Buf>, ack: &Received<Buf>) {
-    assert_eq!(c.command(e, Command::Boot(None)), Answer::Consumed);
-    assert!(c.tick(e, 10_000));
+    assert_eq!(
+        c.take_above(
+            e,
+            fictionet_engine_dhcp::Application::Command(Command::Boot(None))
+        ),
+        Answer::Consumed
+    );
+    assert!(c.step(fictionet_core::Time(c.now().0 + 10_000), e));
     drain(c, e);
-    assert!(c.receive(e, offer.clone()).is_none());
+    assert!(c.take_below(c.now(), e, offer.clone()).is_ok());
     drain(c, e);
-    assert!(c.receive(e, ack.clone()).is_none());
+    assert!(c.take_below(c.now(), e, ack.clone()).is_ok());
     drain(c, e);
-    assert_eq!(c.probe(e, ADDRESS, ProbeResult::Clear), Answer::Consumed);
+    assert_eq!(
+        c.take_above(
+            e,
+            fictionet_engine_dhcp::Application::Probe(ADDRESS, ProbeResult::Clear)
+        ),
+        Answer::Consumed
+    );
     drain(c, e);
 }
 
@@ -172,10 +184,10 @@ fn large_ack(xid: u32, length: usize) -> Received<Buf> {
 fn renew(c: &mut C, e: &Fixed, ack: &Received<Buf>) -> usize {
     // T1 is the client's next deadline.
     let t1 = c.wake().expect("a bound client has T1");
-    assert!(c.tick(e, t1 - c.now()));
+    assert!(c.step(t1, e));
     assert_eq!(c.phase(), Phase::Renewing);
     let mut n = drain(c, e);
-    assert!(c.receive(e, ack.clone()).is_none());
+    assert!(c.take_below(c.now(), e, ack.clone()).is_ok());
     assert_eq!(c.phase(), Phase::Bound);
     n += drain(c, e);
     n
@@ -199,7 +211,9 @@ fn renew_typical(bencher: Bencher) {
     let e = Fixed;
     let offer = server_message(2, XID);
     let ack = server_message(5, XID);
-    let mut c = config().build().expect("the settings are good");
+    let mut c = config()
+        .build(fictionet_core::Time(0))
+        .expect("the settings are good");
     exchange(&mut c, &e, &offer, &ack);
     let calls = Bench::new(bencher)
         .case("typical")
@@ -213,7 +227,9 @@ fn renew_large(bencher: Bencher) {
     let offer = server_message(2, XID);
     let ack = large_ack(XID, 1400);
     assert_eq!(ack.payload().0.len(), 1400);
-    let mut c = config_with(30).build().expect("the settings are good");
+    let mut c = config_with(30)
+        .build(fictionet_core::Time(0))
+        .expect("the settings are good");
     exchange(&mut c, &e, &offer, &ack);
     let calls = Bench::new(bencher)
         .case("1400 octets, 38 fallback rows")
@@ -227,10 +243,18 @@ fn exchange_and_release(bencher: Bencher) {
     let e = Fixed;
     let offer = server_message(2, XID);
     let ack = server_message(5, XID);
-    let mut c = config().build().expect("the settings are good");
+    let mut c = config()
+        .build(fictionet_core::Time(0))
+        .expect("the settings are good");
     Bench::new(bencher).case("typical").run(|| {
         exchange(&mut c, &e, &offer, &ack);
-        assert_eq!(c.command(&e, Command::Release), Answer::Consumed);
+        assert_eq!(
+            c.take_above(
+                &e,
+                fictionet_engine_dhcp::Application::Command(Command::Release)
+            ),
+            Answer::Consumed
+        );
         drain(&mut c, &e)
     });
 }
@@ -241,9 +265,11 @@ fn discard(bencher: Bencher) {
     let offer = server_message(2, XID);
     let ack = server_message(5, XID);
     let other = server_message(5, XID ^ 1);
-    let mut c = config().build().expect("the settings are good");
+    let mut c = config()
+        .build(fictionet_core::Time(0))
+        .expect("the settings are good");
     exchange(&mut c, &e, &offer, &ack);
     Bench::new(bencher)
         .case("other transaction")
-        .run(|| c.receive(&e, other.clone()).is_none());
+        .run(|| c.take_below(c.now(), &e, other.clone()).is_ok());
 }

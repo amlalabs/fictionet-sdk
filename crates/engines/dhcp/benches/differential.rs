@@ -2,7 +2,7 @@
 //! The OFFER is captured; dhcproto has no captured ACK, so the ACK is built
 //! from RFC 2131 Table 3 with the capture's lease parameters. Input creation,
 //! client setup and teardown are outside timing. A receive transition
-//! includes Received::new, step, and its queued outputs, without draining.
+//! includes Received::new, take_below, and its queued outputs, without draining.
 //! Decoder results are returned so their destruction is outside timing too.
 //! Bench support instruction counts include result destruction and loop
 //! overhead; unlike time, those counts include client and decoder teardown.
@@ -13,7 +13,7 @@ pub mod scenarios;
 use dhcproto::{Decodable, Decoder, v4};
 use divan::Bencher;
 use fictionet_bench_support::Bench;
-use fictionet_engine_dhcp::{Action, Observation, Phase, Received};
+use fictionet_engine_dhcp::{Phase, Received};
 use scenarios::fixtures::*;
 
 fn main() {
@@ -53,7 +53,7 @@ fn dhcproto_decode(bencher: Bencher, is_ack: bool) {
 }
 
 fn payload(is_ack: bool) -> Vec<u8> {
-    let mut c = config().build().unwrap();
+    let mut c = config().build(fictionet_core::Time(0)).unwrap();
     let request = if is_ack {
         requesting(&mut c)
     } else {
@@ -67,7 +67,7 @@ fn payload(is_ack: bool) -> Vec<u8> {
 }
 
 fn prepared(is_ack: bool) -> Box<C> {
-    let mut c = config().build().unwrap();
+    let mut c = config().build(fictionet_core::Time(0)).unwrap();
     if is_ack {
         requesting(&mut c);
     } else {
@@ -76,9 +76,9 @@ fn prepared(is_ack: bool) -> Box<C> {
     Box::new(c)
 }
 
-fn receive(mut c: Box<C>, bytes: Buf) -> (Box<C>, Observation<Buf>) {
+fn receive(mut c: Box<C>, bytes: Buf) -> (Box<C>, Result<(), Received<Buf>>) {
     let message = Received::new(divan::black_box(bytes)).unwrap();
-    let observation = c.step(&Fixed, Action::Receive(message));
+    let observation = c.take_below(c.now(), &Fixed, message);
     (c, observation)
 }
 
@@ -86,7 +86,7 @@ fn receive(mut c: Box<C>, bytes: Buf) -> (Box<C>, Observation<Buf>) {
 fn client_receive(bencher: Bencher, is_ack: bool) {
     let bytes: Buf = payload(is_ack).into();
     let (mut check, observation) = receive(prepared(is_ack), bytes.clone());
-    assert!(matches!(observation, Observation::Consumed));
+    assert!(observation.is_ok());
     assert_eq!(check.phase(), Phase::Requesting);
     let outputs = drain(&mut check);
     if is_ack {
