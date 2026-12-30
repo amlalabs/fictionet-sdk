@@ -26,10 +26,9 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Offers, Clause2_Outputs, Clause2_Values, Clause2_Vendors, Clause2_Scratch>}::receive]:
-    Source: 'crates/engines/dhcp/src/lib.rs'
-    Visibility: public -/
-def Client.receive
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Offers, Clause2_Outputs, Clause2_Values, Clause2_Vendors, Clause2_Scratch>}::accept]:
+    Source: 'crates/engines/dhcp/src/lib.rs' -/
+def Client.accept
   {B : Type _} {M : Type _} {E : Type _} {Clause2_Offers : Type _}
   {Clause2_Outputs : Type _} {Clause2_Values : Type _} {Clause2_Vendors :
   Type _} {Clause2_Scratch : Type _} (coreconvertAsRefBSliceU8Inst :
@@ -38,8 +37,8 @@ def Client.receive
   Clause2_Vendors Clause2_Scratch) (EntropyInst : Entropy E)
   (self : Client B M Clause2_Offers Clause2_Outputs Clause2_Values
   Clause2_Vendors Clause2_Scratch) (entropy : E) (message : Received B) :
-  Result ((Option (Received B)) × (Client B M Clause2_Offers Clause2_Outputs
-    Clause2_Values Clause2_Vendors Clause2_Scratch))
+  Result ((core.result.Result Unit (Received B)) × (Client B M Clause2_Offers
+    Clause2_Outputs Clause2_Values Clause2_Vendors Clause2_Scratch))
   := do
   let b ←
     Client.within coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
@@ -57,8 +56,8 @@ def Client.receive
       let self2 ←
         Client.pump coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
           EntropyInst self1 entropy
-      ok (none, self2)
-    else ok (some message, self)
-  else ok (some message, self)
+      ok (core.result.Result.Ok (), self2)
+    else ok (core.result.Result.Err message, self)
+  else ok (core.result.Result.Err message, self)
 
 end fictionet_engine_dhcp

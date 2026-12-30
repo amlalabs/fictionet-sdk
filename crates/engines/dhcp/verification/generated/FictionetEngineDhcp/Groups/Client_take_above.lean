@@ -3,10 +3,11 @@ module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.Lease
 public import FictionetEngineDhcp.Groups.Memory
-public import FictionetEngineDhcp.Groups.LIMIT
+public import FictionetEngineDhcp.Groups.Answer
+public import FictionetEngineDhcp.Groups.Application
 public import FictionetEngineDhcp.Groups.Entropy
-public import FictionetEngineDhcp.Groups.Client_within
-public import FictionetEngineDhcp.Groups.Client_pump_loop
+public import FictionetEngineDhcp.Groups.Client_instruct
+public import FictionetEngineDhcp.Groups.Client_checked_address
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -24,10 +25,10 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Offers, Clause2_Outputs, Clause2_Values, Clause2_Vendors, Clause2_Scratch>}::tick]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Offers, Clause2_Outputs, Clause2_Values, Clause2_Vendors, Clause2_Scratch>}::take_above]:
     Source: 'crates/engines/dhcp/src/lib.rs'
     Visibility: public -/
-def Client.tick
+def Client.take_above
   {B : Type _} {M : Type _} {E : Type _} {Clause2_Offers : Type _}
   {Clause2_Outputs : Type _} {Clause2_Values : Type _} {Clause2_Vendors :
   Type _} {Clause2_Scratch : Type _} (coreconvertAsRefBSliceU8Inst :
@@ -35,25 +36,16 @@ def Client.tick
   B) (MemoryInst : Memory M B Clause2_Offers Clause2_Outputs Clause2_Values
   Clause2_Vendors Clause2_Scratch) (EntropyInst : Entropy E)
   (self : Client B M Clause2_Offers Clause2_Outputs Clause2_Values
-  Clause2_Vendors Clause2_Scratch) (entropy : E) (elapsed : Std.U64) :
-  Result (Bool × (Client B M Clause2_Offers Clause2_Outputs Clause2_Values
+  Clause2_Vendors Clause2_Scratch) (entropy : E) (input : Application B) :
+  Result (Answer × (Client B M Clause2_Offers Clause2_Outputs Clause2_Values
     Clause2_Vendors Clause2_Scratch))
   := do
-  let b ←
-    Client.within coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
-      self
-  if b
-  then
-    let i ← LIMIT
-    let i1 ← i - self.now
-    if elapsed > i1
-    then ok (false, self)
-    else
-      let i2 ← self.now + elapsed
-      let self1 ←
-        Client.pump coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
-          EntropyInst { self with now := i2 } entropy
-      ok (true, self1)
-  else ok (false, self)
+  match input with
+  | Application.Probe address result =>
+    Client.checked_address coreconvertAsRefBSliceU8Inst corecloneCloneInst
+      MemoryInst EntropyInst self entropy address result
+  | Application.Command command =>
+    Client.instruct coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
+      EntropyInst self entropy command
 
 end fictionet_engine_dhcp

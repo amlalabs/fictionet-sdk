@@ -3,10 +3,10 @@ module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.Lease
 public import FictionetEngineDhcp.Groups.Memory
-public import FictionetEngineDhcp.Groups.Observation
+public import FictionetEngineDhcp.Groups.LIMIT
 public import FictionetEngineDhcp.Groups.Entropy
 public import FictionetEngineDhcp.Groups.Client_within
-public import FictionetEngineDhcp.Groups.Client_drain
+public import FictionetEngineDhcp.Groups.Client_pump_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -24,9 +24,9 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Offers, Clause2_Outputs, Clause2_Values, Clause2_Vendors, Clause2_Scratch>}::drain_step]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Offers, Clause2_Outputs, Clause2_Values, Clause2_Vendors, Clause2_Scratch>}::advance]:
     Source: 'crates/engines/dhcp/src/lib.rs' -/
-def Client.drain_step
+def Client.advance
   {B : Type _} {M : Type _} {E : Type _} {Clause2_Offers : Type _}
   {Clause2_Outputs : Type _} {Clause2_Values : Type _} {Clause2_Vendors :
   Type _} {Clause2_Scratch : Type _} (coreconvertAsRefBSliceU8Inst :
@@ -34,19 +34,25 @@ def Client.drain_step
   B) (MemoryInst : Memory M B Clause2_Offers Clause2_Outputs Clause2_Values
   Clause2_Vendors Clause2_Scratch) (EntropyInst : Entropy E)
   (self : Client B M Clause2_Offers Clause2_Outputs Clause2_Values
-  Clause2_Vendors Clause2_Scratch) (entropy : E) :
-  Result ((Observation B) × (Client B M Clause2_Offers Clause2_Outputs
-    Clause2_Values Clause2_Vendors Clause2_Scratch))
+  Clause2_Vendors Clause2_Scratch) (entropy : E) (elapsed : Std.U64) :
+  Result (Bool × (Client B M Clause2_Offers Clause2_Outputs Clause2_Values
+    Clause2_Vendors Clause2_Scratch))
   := do
   let b ←
     Client.within coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
       self
   if b
   then
-    let (o, self1) ←
-      Client.drain coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
-        EntropyInst self entropy
-    ok (Observation.Output o, self1)
-  else ok (Observation.Refused, self)
+    let i ← LIMIT
+    let i1 ← i - self.now
+    if elapsed > i1
+    then ok (false, self)
+    else
+      let i2 ← self.now + elapsed
+      let self1 ←
+        Client.pump coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
+          EntropyInst { self with now := i2 } entropy
+      ok (true, self1)
+  else ok (false, self)
 
 end fictionet_engine_dhcp
