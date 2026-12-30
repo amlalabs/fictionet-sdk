@@ -1016,7 +1016,7 @@ framework RfcFormTcpHost TcpProtoSpec.HostForm.Above 7012195814175951454
 framework RfcFormTcpHost TcpProtoSpec.HostForm.Address 15007495460450788131
 framework RfcFormTcpHost TcpProtoSpec.HostForm.Arriving 7401766216621850762
 framework RfcFormTcpHost TcpProtoSpec.HostForm.Below 11193483924554710090
-framework RfcFormTcpHost TcpProtoSpec.HostForm.CookieOpensOk 12703632666613561171
+framework RfcFormTcpHost TcpProtoSpec.HostForm.CookieOpensOk 374125737873907687
 framework RfcFormTcpHost TcpProtoSpec.HostForm.Down 16632677896294515436
 framework RfcFormTcpHost TcpProtoSpec.HostForm.DropCause 515202408883476354
 framework RfcFormTcpHost TcpProtoSpec.HostForm.EvOk 13354084629160448391
