@@ -304,6 +304,13 @@ input_file engineDhcpAcceptancePins where
   needs := #[libraries, engineDhcpAcceptancePins]
   plugins := #[`@fictionet/lintPlugin]
 
+-- What the translation of `engine-dns` takes from a model written by hand.
+@[default_target] lean_lib engineDnsModels where
+  srcDir := "crates/engines/dns/verification/proofs"
+  roots := #[`DnsModels]
+  globs := #[.submodules `DnsModels]
+  plugins := #[`@fictionet/lintPlugin]
+
 @[default_target] lean_lib FictionetEngineDns where
   srcDir := "crates/engines/dns/verification/generated"
 

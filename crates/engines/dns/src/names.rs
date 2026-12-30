@@ -80,14 +80,7 @@ impl Name {
     ///
     /// The [`NameError`] of what is wrong with the text.
     pub const fn from_text(text: &str) -> Result<Self, NameError> {
-        match text.as_bytes() {
-            b"." => Ok(Self::ROOT),
-            octets => Self::from_ascii(octets),
-        }
-    }
-
-    /// [`Name::from_text`] on the octets of any text but `"."`.
-    const fn from_ascii(text: &[u8]) -> Result<Self, NameError> {
+        let text = text.as_bytes();
         let mut wire = [0; NAME_MAX];
         // The label being read has its length octet at `start`; its next
         // octet goes to `end`.
@@ -97,6 +90,10 @@ impl Name {
         while at < text.len() {
             if text[at] == b'.' {
                 if end == start + 1 {
+                    // "." alone is the root.
+                    if text.len() == 1 {
+                        return Ok(Self::ROOT);
+                    }
                     return Err(NameError::EmptyLabel);
                 }
                 start = end;
@@ -261,7 +258,8 @@ const fn read_octet(text: &[u8], at: usize) -> Result<(u8, usize), NameError> {
     if first != b'\\' {
         return Ok((first, at + 1));
     }
-    if at + 1 >= text.len() {
+    let left = text.len() - at;
+    if left < 2 {
         return Err(NameError::Escape);
     }
     let second = text[at + 1];
@@ -271,7 +269,7 @@ const fn read_octet(text: &[u8], at: usize) -> Result<(u8, usize), NameError> {
         }
         return Ok((second, at + 2));
     }
-    if at + 3 >= text.len() {
+    if left < 4 {
         return Err(NameError::Escape);
     }
     let (third, fourth) = (text[at + 2], text[at + 3]);

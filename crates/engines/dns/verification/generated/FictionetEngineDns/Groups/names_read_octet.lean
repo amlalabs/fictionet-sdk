@@ -34,43 +34,43 @@ def names.read_octet
     then let i ← «at» + 1#usize
          ok (core.result.Result.Ok (first, i))
     else
-      let i ← «at» + 1#usize
-      let i1 := Slice.len text
-      if i >= i1
+      let i := Slice.len text
+      let left ← i - «at»
+      if left < 2#usize
       then ok (core.result.Result.Err names.NameError.Escape)
       else
-        let second ← Slice.index_usize text i
+        let i1 ← «at» + 1#usize
+        let second ← Slice.index_usize text i1
         let b ← names.is_digit second
         if b
         then
-          let i2 ← «at» + 3#usize
-          let i3 := Slice.len text
-          if i2 >= i3
+          if left < 4#usize
           then ok (core.result.Result.Err names.NameError.Escape)
           else
-            let i4 ← «at» + 2#usize
-            let third ← Slice.index_usize text i4
-            let fourth ← Slice.index_usize text i2
+            let i2 ← «at» + 2#usize
+            let third ← Slice.index_usize text i2
+            let i3 ← «at» + 3#usize
+            let fourth ← Slice.index_usize text i3
             let b1 ← names.is_digit third
             let b2 ← names.is_digit fourth
             if b1 && b2
             then
-              let i5 ← second - 48#u8
-              let i6 ← lift (UScalar.cast .U16 i5)
-              let i7 ← i6 * 100#u16
-              let i8 ← third - 48#u8
-              let i9 ← lift (UScalar.cast .U16 i8)
-              let i10 ← i9 * 10#u16
-              let i11 ← i7 + i10
-              let i12 ← fourth - 48#u8
-              let i13 ← lift (UScalar.cast .U16 i12)
-              let number ← i11 + i13
+              let i4 ← second - 48#u8
+              let i5 ← lift (UScalar.cast .U16 i4)
+              let i6 ← i5 * 100#u16
+              let i7 ← third - 48#u8
+              let i8 ← lift (UScalar.cast .U16 i7)
+              let i9 ← i8 * 10#u16
+              let i10 ← i6 + i9
+              let i11 ← fourth - 48#u8
+              let i12 ← lift (UScalar.cast .U16 i11)
+              let number ← i10 + i12
               if number > 255#u16
               then ok (core.result.Result.Err names.NameError.Escape)
               else
-                let i14 ← lift (UScalar.cast .U8 number)
-                let i15 ← «at» + 4#usize
-                ok (core.result.Result.Ok (i14, i15))
+                let i13 ← lift (UScalar.cast .U8 number)
+                let i14 ← «at» + 4#usize
+                ok (core.result.Result.Ok (i13, i14))
             else ok (core.result.Result.Err names.NameError.Escape)
         else
           if second >= 128#u8

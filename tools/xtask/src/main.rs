@@ -877,9 +877,7 @@ fn used_files(
 ///
 /// `engine-dns` leaves out the server's `Builder::build`, which asks an
 /// allocator for tables and hands them to `build_in`. That one is translated and
-/// checks their lengths. Of `Name::from_text` the step from the text to its
-/// octets is left out, with the root's `"."`: `from_ascii` reads every other
-/// name and is translated.
+/// checks their lengths.
 ///
 /// `engine-dhcp` leaves out the client's `Builder::build`, which asks an
 /// allocator for memory, and the settings that take a `core::time::Duration`:
@@ -922,7 +920,6 @@ fn left_out(name: &str) -> Vec<String> {
     if name == "engine-dns" {
         items.push(format!("{krate}::responder::builder::_::build"));
         items.push(format!("{krate}::responder::owned::tables"));
-        items.push(format!("{krate}::names::_::from_text"));
     }
     let compared = match name {
         "core" => "fictionet_core::addresses",
@@ -1111,7 +1108,7 @@ const TRANSLATED_AS_CORE: [&str; 6] = [
 /// The items a translation takes from a model written by hand, since Aeneas
 /// does not take their code: the crate, the item, and the Lean module with
 /// the model, in the crate's `verification` folder.
-const MODELED: [(&str, &str, &str); 13] = [
+const MODELED: [(&str, &str, &str); 14] = [
     ("block", "room.Room", "BlockModels.Room"),
     ("block", "room.Room.places", "BlockModels.Room"),
     ("block", "room.Room.len", "BlockModels.Room"),
@@ -1133,6 +1130,7 @@ const MODELED: [(&str, &str, &str); 13] = [
         "allocator.DEFAULT_ALLOCATOR",
         "BlockModels.DefaultAllocator",
     ),
+    ("engine-dns", "core.str.Str.as_bytes", "DnsModels.AsBytes"),
 ];
 
 /// The modules of a crate's hand-written models, by item.

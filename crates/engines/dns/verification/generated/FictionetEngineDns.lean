@@ -219,7 +219,7 @@ public import FictionetEngineDns.Groups.names_NameError
 public import FictionetEngineDns.Groups.names_NameError_Insts_CoreCmpPartialEqNameError_eq
 public import FictionetEngineDns.Groups.names_is_digit
 public import FictionetEngineDns.Groups.names_read_octet
-public import FictionetEngineDns.Groups.names_Name_from_ascii_loop
+public import FictionetEngineDns.Groups.names_Name_from_text_loop
 public import FictionetEngineDns.Groups.zones_name_end_loop
 public import FictionetEngineDns.Groups.zones_valid_name_loop
 public import FictionetEngineDns.Groups.names_Name_copied_loop
