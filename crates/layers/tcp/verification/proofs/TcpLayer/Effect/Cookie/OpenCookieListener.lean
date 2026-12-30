@@ -4,6 +4,7 @@ import TcpLayer.Effect.Conn.DeviceMss
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Effect.Conn.SetRetransmit
 import TcpLayer.Effect.Conn.TimersSettle
+import TcpLayer.Effect.Tcp.MappedSource
 
 /-! # The cookie confirmation step of `take_general`, the one place proofs read it
 
@@ -16,9 +17,10 @@ step: the test, then the call.
 
 `open_cookie_listener` does nothing unless the row is in LISTEN, the segment
 confirms a cookie this host sent (`cookie_of`), the route leaves room for a
-segment (`device_mss`), and TCP would not ignore the SYN the cookie stood for
+segment (`device_mss`), TCP would not ignore the SYN the cookie stood for
 (`syn_ignored_at` with IP's verdicts `syns`: RFC 9293 §3.9.2.3, MUST-57 and
-MUST-63; the SYN arrives as the ACK did). Otherwise it seats the connection
+MUST-63; the SYN arrives as the ACK did), and the source is not an IPv4-mapped
+IPv6 address (`mapped_source`). Otherwise it seats the connection
 the cookie stood for on that row: the row accepts the SYN the cookie answered
 (`accept_syn_with_mtu` on `rebuiltSynSeg`, with the MSS the cookie carried and
 no other option), its window edge is put at RCV.NXT (the cookie SYN,ACK
@@ -141,7 +143,8 @@ inductive OpenCookieListenerRun (s : Tcp M Bf Rn Rw Ow) (at_ : Usize)
       (route : deviceMss ends.network (confirmMtu s mtu) = 0#u64) :
       OpenCookieListenerRun s at_ network decoded sg syns now mtu s
   /-- The SYN the cookie stood for is one TCP ignores (`syn_ignored_at`: IP's
-  verdicts `syns`, the addresses of `network`). -/
+  verdicts `syns`, the addresses of `network`), or its source is an
+  IPv4-mapped address. -/
   | synIgnored {codec : cookie.CookieCodec} {row : conn.Conn Bf Rn} {ends : conn.Ends}
       {peerMss : U16} {peerIsn : U32}
       (key : s.cookies = some codec)
@@ -152,7 +155,8 @@ inductive OpenCookieListenerRun (s : Tcp M Bf Rn Rw Ow) (at_ : Usize)
         decoded.fields.destination_port = ok ends)
       (cookie : cookie.Tcp.cookie_of mem s ends sg now = ok (some (peerMss, peerIsn)))
       (route : deviceMss ends.network (confirmMtu s mtu) ≠ 0#u64)
-      (ignored : syn_ignored_at syns network = ok true) :
+      (ignored : syn_ignored_at syns network = ok true ∨
+        syn_ignored_at syns network = ok false ∧ mappedOf network = true) :
       OpenCookieListenerRun s at_ network decoded sg syns now mtu s
   /-- The slot is empty when taken for writing: written back empty. -/
   | vacant {codec : cookie.CookieCodec} {row : conn.Conn Bf Rn} {ends : conn.Ends} {peerMss : U16} {peerIsn : U32}
@@ -165,7 +169,7 @@ inductive OpenCookieListenerRun (s : Tcp M Bf Rn Rw Ow) (at_ : Usize)
         decoded.fields.destination_port = ok ends)
       (cookie : cookie.Tcp.cookie_of mem s ends sg now = ok (some (peerMss, peerIsn)))
       (route : deviceMss ends.network (confirmMtu s mtu) ≠ 0#u64)
-      (admitted : syn_ignored_at syns network = ok false)
+      (admitted : syn_ignored_at syns network = ok false ∧ mappedOf network = false)
       (slotMut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ =
         ok (none, back)) :
       OpenCookieListenerRun s at_ network decoded sg syns now mtu { s with rows := back none }
@@ -182,7 +186,7 @@ inductive OpenCookieListenerRun (s : Tcp M Bf Rn Rw Ow) (at_ : Usize)
         decoded.fields.destination_port = ok ends)
       (cookie : cookie.Tcp.cookie_of mem s ends sg now = ok (some (peerMss, peerIsn)))
       (route : deviceMss ends.network (confirmMtu s mtu) ≠ 0#u64)
-      (admitted : syn_ignored_at syns network = ok false)
+      (admitted : syn_ignored_at syns network = ok false ∧ mappedOf network = false)
       (slotMut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ =
         ok (some listener, back))
       (acceptSyn : user.Conn.accept_syn_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -256,14 +260,20 @@ theorem open_cookie_listener_to_run {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize}
               | true =>
                 simp only [↓reduceIte] at h
                 cases Library.ok_inj h
-                exact .synIgnored key bits slot state readEnds cookie route readIgn
+                exact .synIgnored key bits slot state readEnds cookie route (.inl readIgn)
               | false =>
-                simp only [Bool.false_eq_true, ↓reduceIte] at h
+                simp only [Bool.false_eq_true, ↓reduceIte, mapped_source_eq, bind_ok] at h
+                by_cases mapped : mappedOf network = true
+                · simp only [mapped, ↓reduceIte] at h
+                  cases Library.ok_inj h
+                  exact .synIgnored key bits slot state readEnds cookie route (.inr ⟨readIgn, mapped⟩)
+                simp only [mapped] at h
+                have admitted := And.intro readIgn (Bool.eq_false_of_not_eq_true mapped)
                 obtain ⟨⟨o2, back⟩, slotMut, h⟩ := Library.bind_ok_inv h
                 cases o2 with
                 | none =>
                   cases Library.ok_inj h
-                  exact .vacant key bits slot state readEnds cookie route readIgn slotMut
+                  exact .vacant key bits slot state readEnds cookie route admitted slotMut
                 | some listener =>
                   obtain ⟨accepted, acceptSyn, h⟩ := Library.bind_ok_inv h
                   obtain ⟨free, room, h⟩ := Library.bind_ok_inv h
@@ -276,7 +286,7 @@ theorem open_cookie_listener_to_run {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize}
                   obtain ⟨sent, synAckEnd, h⟩ := Library.bind_ok_inv h
                   simp only [rto_ms_eq, bind_ok, lift, conn.Conn.set_retransmit_eq] at h
                   cases Library.ok_inj h
-                  exact .seated key bits slot state readEnds cookie route readIgn slotMut acceptSyn room
+                  exact .seated key bits slot state readEnds cookie route admitted slotMut acceptSyn room
                     seatIss synAckEnd
         · have quiet : listening = false := by
             revert readState state
@@ -353,8 +363,11 @@ theorem open_cookie_listener_of_run {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize}
     refine Library.bind_eq_ok.mpr ⟨_, cookie, ?_⟩
     dsimp only
     simp only [device_mss_eq, bind_ok, eq_false route, ↓reduceIte]
-    refine Library.bind_eq_ok.mpr ⟨_, ignored, ?_⟩
-    simp only [↓reduceIte]
+    rcases ignored with ignored | ⟨admitted, mapped⟩
+    · refine Library.bind_eq_ok.mpr ⟨_, ignored, ?_⟩
+      simp only [↓reduceIte]
+    · refine Library.bind_eq_ok.mpr ⟨_, admitted, ?_⟩
+      simp only [Bool.false_eq_true, ↓reduceIte, mapped_source_eq, bind_ok, mapped]
   | vacant key bits slot state readEnds cookie route admitted slotMut =>
     simp only [keyed key, ↓reduceIte, lift, bind_ok, isAck bits, hm]
     unfold fictionet_layer_tcp.cookie.Tcp.open_cookie_listener
@@ -364,8 +377,8 @@ theorem open_cookie_listener_of_run {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize}
     refine Library.bind_eq_ok.mpr ⟨_, cookie, ?_⟩
     dsimp only
     simp only [device_mss_eq, bind_ok, eq_false route, ↓reduceIte]
-    refine Library.bind_eq_ok.mpr ⟨_, admitted, ?_⟩
-    simp only [Bool.false_eq_true, ↓reduceIte]
+    refine Library.bind_eq_ok.mpr ⟨_, admitted.1, ?_⟩
+    simp only [Bool.false_eq_true, ↓reduceIte, mapped_source_eq, bind_ok, admitted.2]
     exact Library.bind_eq_ok.mpr ⟨_, slotMut, rfl⟩
   | seated key bits slot state readEnds cookie route admitted slotMut acceptSyn room seatIss
       synAckEnd =>
@@ -377,8 +390,8 @@ theorem open_cookie_listener_of_run {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize}
     refine Library.bind_eq_ok.mpr ⟨_, cookie, ?_⟩
     dsimp only
     simp only [device_mss_eq, bind_ok, eq_false route, ↓reduceIte]
-    refine Library.bind_eq_ok.mpr ⟨_, admitted, ?_⟩
-    simp only [Bool.false_eq_true, ↓reduceIte]
+    refine Library.bind_eq_ok.mpr ⟨_, admitted.1, ?_⟩
+    simp only [Bool.false_eq_true, ↓reduceIte, mapped_source_eq, bind_ok, admitted.2]
     refine Library.bind_eq_ok.mpr ⟨_, slotMut, ?_⟩
     refine Library.bind_eq_ok.mpr ⟨_, acceptSyn, ?_⟩
     refine Library.bind_eq_ok.mpr ⟨_, room, ?_⟩

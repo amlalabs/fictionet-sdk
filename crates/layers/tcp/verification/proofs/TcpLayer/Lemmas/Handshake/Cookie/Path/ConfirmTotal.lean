@@ -134,7 +134,10 @@ theorem open_cookie_listener_total (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn 
         cases ignored
         case true =>
           exact ⟨s, open_cookie_listener_of_run mem
-            (.synIgnored key bits read state readEnds cookie route readIgnored)⟩
+            (.synIgnored key bits read state readEnds cookie route (.inl readIgnored))⟩
+        by_cases mapped : mappedOf network = true
+        · exact ⟨s, open_cookie_listener_of_run mem
+            (.synIgnored key bits read state readEnds cookie route (.inr ⟨readIgnored, mapped⟩))⟩
         obtain ⟨accepted, ⟨acc, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
             -, -, -, rbl, -⟩, -, cold, -⟩ :=
           TcpLayerTopHandshakeConnOps.accept_syn_with_mtu_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -172,7 +175,7 @@ theorem open_cookie_listener_total (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn 
             (cookieAckOwed accepted (UScalar.cast .U64 held))) start).incarnation.send.iss)
             (y := 1#u64) (by show start.val + 1 ≤ _; scalar_tac))
         exact ⟨_, open_cookie_listener_of_run mem
-          (.seated key bits read state readEnds cookie route readIgnored write acc room seatIss
-            synAckEnd)⟩
+          (.seated key bits read state readEnds cookie route
+            ⟨readIgnored, Bool.eq_false_of_not_eq_true mapped⟩ write acc room seatIss synAckEnd)⟩
 
 end TcpLayerCookieConfirmTotal

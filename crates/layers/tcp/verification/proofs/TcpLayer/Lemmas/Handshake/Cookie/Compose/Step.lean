@@ -230,7 +230,7 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey} {deviceMtu :
   have sh := op.shape
   -- The rebuilt <SYN> arrives as the <ACK> did, from a source the seat admitted.
   obtain ⟨srcValid, srcSpec⟩ := admitted_source r.seg (by rw [sh.r_flags]; rfl) F.net_of F.syns_eq
-    admitted F.srcv_eq unspec
+    admitted.1 F.srcv_eq unspec
   -- The open's protocol log meets the event rules.
   have hvalid : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 a
       [.received r, .sent s, .received y] :=
@@ -364,7 +364,7 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey} {deviceMtu :
         by rw [show r.arrival.segment = r.seg from rfl, sh.r_flags]; rfl,
         by rw [show r.arrival.segment = r.seg from rfl, sh.r_flags]; rfl,
         by rw [show r.arrival.segment = r.seg from rfl, sh.r_flags]; rfl, Or.inl rfl⟩
-      rfl rfl
+      admitted.2 rfl rfl
       (by
         show (discardsBroadcast y.arrival || discardsSyn y.arrival) = false
         have hnosyn : x.header.flags.syn = false := sh.y_syn

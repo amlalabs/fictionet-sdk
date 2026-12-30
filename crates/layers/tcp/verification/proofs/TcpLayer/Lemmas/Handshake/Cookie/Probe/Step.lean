@@ -72,7 +72,7 @@ theorem probe_seatOut {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.
     (readEnds : ends_of net0 decoded.fields.source_port decoded.fields.destination_port = ok ends)
     (cookieOk : cookie.Tcp.cookie_of mem after ends sg clock = ok (some (peerMss, peerIsn)))
     (route : TcpEffect.deviceMss ends.network (TcpEffect.confirmMtu after deviceMtu) ≠ 0#u64)
-    (admitted : syn_ignored_at syns net0 = ok false)
+    (admitted : syn_ignored_at syns net0 = ok false ∧ TcpEffect.mappedOf net0 = false)
     (slotMut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut after.rows at_ =
       ok (some listener, back))
     (acceptSyn : user.Conn.accept_syn_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -236,7 +236,7 @@ theorem probe_seatOut {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.
     ⟨run, op, rfl, localPort, ack, clockFar⟩
   -- The rebuilt <SYN> arrives as the probe did, from a source the seat admitted.
   obtain ⟨srcValid, srcSpec⟩ := admitted_source r.seg (by rw [op.synSeg]; rfl) F.net_of F.syns_eq
-    admitted F.srcv_eq unspec
+    admitted.1 F.srcv_eq unspec
   -- The open's protocol log meets the event rules.
   have hvalid : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 a
       [.received r, .sent s, .received y] :=
@@ -342,7 +342,7 @@ theorem probe_seatOut {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.
         by rw [show r.arrival.segment = r.seg from rfl, op.synSeg]; rfl,
         by rw [show r.arrival.segment = r.seg from rfl, op.synSeg]; rfl,
         by rw [show r.arrival.segment = r.seg from rfl, op.synSeg]; rfl, Or.inl rfl⟩
-      rfl rfl
+      admitted.2 rfl rfl
       (by
         show (discardsBroadcast y.arrival || discardsSyn y.arrival) = false
         have hnosyn : x.header.flags.syn = false := by

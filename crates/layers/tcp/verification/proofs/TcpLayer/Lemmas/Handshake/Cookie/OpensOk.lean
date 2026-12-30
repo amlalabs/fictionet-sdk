@@ -65,6 +65,7 @@ theorem cookieOpensOk_append_open {tag : Cookie.Tag} {pre rest : List (HostEv Me
     (opens : ListenOpens r.arrival)
     (synAckSeg : s.seg = Cookie.rebuiltSynAck net y.seg irs localMss)
     (arrivalEq : r.arrival = { y.arrival with segment := r.seg }) (moreEq : rm = ym)
+    (unmapped : mappedSource p.remoteSocket.address = false)
     (fresh : ∀ e ∈ rest, ∀ nm x en, e = .conn nm x → x.ev ≠ .rebuilt en) :
     CookieOpensOk (some tag) (pre ++ openEvents nm p r rm s sm y ym ++ rest) cs' := by
   obtain ⟨oldOpens, oldElsewhere⟩ := old
@@ -113,7 +114,7 @@ theorem cookieOpensOk_append_open {tag : Cookie.Tag} {pre rest : List (HostEv Me
       obtain ⟨rfl, rfl⟩ := rebuilt
       refine ⟨p, tag, net, s, sm, y, ym, peerMss, irs, localMss, l, rfl, pairNet, rfl, ?_, ?_,
         synAt, synAckAt, confirms, ?_, ?_, takes, synSeg, synTaken, opens, synAckSeg, arrivalEq,
-        moreEq⟩
+        moreEq, unmapped⟩
       · rw [atOpen 1 (by omega)]; rfl
       · rw [atOpen 2 (by omega)]; rfl
       · rw [takePre pre.length le_rfl, List.take_length]; exact noTcb

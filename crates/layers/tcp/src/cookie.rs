@@ -262,7 +262,7 @@ impl<M: Memory> Tcp<M> {
     /// is left untaken by the zero-window allowance; the row then owes an
     /// ACK with its real window and the peer resends. A confirmation whose
     /// rebuilt SYN TCP would ignore (`syn_ignored_at` with IP's verdicts
-    /// `syns`) opens nothing.
+    /// `syns`), or one from an IPv4-mapped source, opens nothing.
     #[cold]
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn open_cookie_listener(
@@ -294,8 +294,9 @@ impl<M: Memory> Tcp<M> {
         }
         // The SYN the cookie stood for is rebuilt from this ACK and arrives
         // as the ACK did. One TCP ignores (RFC 9293 section 3.9.2.3, MUST-57
-        // and MUST-63) opens nothing.
-        if syn_ignored_at(syns, network) {
+        // and MUST-63) opens nothing, and neither does one a listener drops
+        // for its IPv4-mapped source.
+        if syn_ignored_at(syns, network) || mapped_source(network) {
             return;
         }
         let Some(row) = self.rows.row_mut(at) else {

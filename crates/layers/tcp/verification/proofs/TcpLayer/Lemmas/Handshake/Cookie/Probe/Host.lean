@@ -75,6 +75,7 @@ theorem probe_seat_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
       net.localAddress = address)
     (synTaken : r.d.action = .process) (answered : y.d.action = .replyAck)
     (opens : ListenOpens r.arrival)
+    (unmapped : TcpEffect.mappedOf net0 = false)
     -- The rebuilt <SYN> arrives as the probe did, with its RecvMore.
     (arrivalEq : r.arrival = { y.arrival with segment := r.seg }) (moreEq : rm = ym)
     (ackKept : discardsIngress y.arrival = false)
@@ -165,7 +166,7 @@ theorem probe_seat_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
     rfl
   have hR := hostReads_seat_open (es := []) (rest := []) hreads hrows keyed hostTimes hslot hlis hcs
     hclean htakes hnet_of hp pairNet fits confirms synSeg synAckSeg synAt synAckAt synTaken opens
-    arrivalEq moreEq ackKept synAddr synAckAddr ackAddr (fun e he => by cases he) rfl notEnded incOk
+    unmapped arrivalEq moreEq ackKept synAddr synAckAddr ackAddr (fun e he => by cases he) rfl notEnded incOk
   have core := seat_host_and_ontime_of_reads (es := []) (rest := []) hRel hreads hrows hslot hlis hcs
     hclean hp synAt synAckAt hxt (by simpa only [List.append_assoc] using hR) hproto'
     (fun e he => by cases he) hb

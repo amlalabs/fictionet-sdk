@@ -1,5 +1,6 @@
 import TcpLayer.Step.Data.Arrive.Cookie.HeldRel
 import TcpLayer.Lemmas.Arrive.Over
+import TcpLayer.Lemmas.Handshake.Arrive.Base.MappedSource
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.ObserveListenerIgnoredSegmentWith
 
 /-! # A held cookie confirmation, over the relation, at a named witness
@@ -227,16 +228,7 @@ theorem arrive_cookie_held_rel_with {mem : memory.Memory M Bf Rn Rw Ow}
         rw [hev]
         have hmapped : mappedSource arr.source = true := by
           rw [TcpEffect.mapped_source_eq] at isMapped
-          have hm := TcpLayerScoreboard.ok_inj isMapped
-          dsimp only [arr]
-          rw [← netOf_source_of_network hnet_of]
-          cases net with
-          | V4 _ _ => simp [TcpEffect.mappedOf] at hm
-          | V6 source destination =>
-            simp only [TcpEffect.mappedOf, decide_eq_true_eq] at hm
-            simp only [netOf, Network.localAddress, mappedSource, decide_eq_true_eq]
-            rw [← hm, Nat.shiftRight_eq_div_pow]
-            rfl
+          exact (mappedSource_of_network hnet_of).trans (TcpLayerScoreboard.ok_inj isMapped)
         have okEv := cookieMapped_evOk hreads hrows net decoded.fields.source_port
           decoded.fields.destination_port ends sg codec hends slotB syn arr t hpair
           (by dsimp only [arr]; rw [hseg_hdr, gfl]) hmapped hloc_eq hacc hdisc hnt hnl true

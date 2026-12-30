@@ -63,6 +63,7 @@ theorem cookie_seat_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
       net.localAddress = address)
     (synTaken : r.d.action = .process) (ackTaken : y.d.action = .process)
     (opens : ListenOpens r.arrival)
+    (unmapped : TcpEffect.mappedOf net0 = false)
     (arrivalEq : r.arrival = { y.arrival with segment := r.seg }) (moreEq : rm = ym)
     (ackKept : discardsIngress y.arrival = false)
     (synPassive : r.d.activeOpen = false) (synFresh : r.d.reopen = false)
@@ -109,7 +110,7 @@ theorem cookie_seat_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
     (hRel.clock_inv.host_time_le e he te hte).trans (hxt ▸ hclk_le_t)
   have hR' := hostReads_cookie_seat hreads hrows keyed hostTimes hslot hlis hcs hclean htakes hnet_of
     hp awaiting pairNet fits before confirms synSeg synAckSeg synAt synAckAt valid localBound
-    synTaken ackTaken opens arrivalEq moreEq ackKept synPassive synFresh synRoute ackRoute synAddr
+    synTaken ackTaken opens unmapped arrivalEq moreEq ackKept synPassive synFresh synRoute ackRoute synAddr
     synAckAddr ackAddr ttl synThrottle ackThrottle urgent record hrest_host
   exact seat_host_and_ontime_of_reads hRel hreads hrows hslot hlis hcs hclean hp synAt synAckAt hxt
     (by simpa only [List.append_assoc] using hR') (openInc_proto hclean.1) hrest hb hclk' hq'

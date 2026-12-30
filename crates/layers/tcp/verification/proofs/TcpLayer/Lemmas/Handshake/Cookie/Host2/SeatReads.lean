@@ -3,7 +3,7 @@ import TcpLayer.Lemmas.Handshake.Cookie.Host2.Congr
 import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
 import TcpLayer.Lemmas.Handshake.Specs.ListenerTakes
 import TcpLayer.Lemmas.Handshake.SynRecv.ListenRules
-import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
+import TcpLayer.Lemmas.Handshake.Arrive.Base.MappedSource
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Handshake.OnTime.HostReadsClean
 
@@ -85,6 +85,7 @@ theorem hostReads_seat_open {mem : memory.Memory M Bf Rn Rw Ow}
     (synAt : r.t = y.t) (synAckAt : sx.t = y.t)
     (synTaken : r.d.action = .process)
     (opens : ListenOpens r.arrival)
+    (unmapped : TcpEffect.mappedOf net0 = false)
     -- The rebuilt <SYN> arrives as the segment did, with its RecvMore.
     (arrivalEq : r.arrival = { y.arrival with segment := r.seg }) (moreEq : rm = ym)
     (ackKept : discardsIngress y.arrival = false)
@@ -149,7 +150,8 @@ theorem hostReads_seat_open {mem : memory.Memory M Bf Rn Rw Ow}
   rw [← hupd]
   exact hostReads_cookie_open (es := es) hreads0 keyed hrm_old.in_names hcs0_nm hclean
     hrows.handOffs_complete hlisten hwtk pairNet huniq fits hostTimes confirms synSeg
-    synAckSeg synAt synAckAt synTaken opens arrivalEq moreEq ackKept
+    synAckSeg synAt synAckAt synTaken opens
+    ((mappedSource_of_network hnet_of).trans unmapped) arrivalEq moreEq ackKept
     synAddr synAckAddr ackAddr hes hrest notEnded incOk
 
 #print axioms hostReads_seat_open

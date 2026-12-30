@@ -96,6 +96,7 @@ theorem hostReads_cookie_seat {mem : memory.Memory M Bf Rn Rw Ow}
       net.localAddress = address)
     (synTaken : r.d.action = .process) (ackTaken : y.d.action = .process)
     (opens : ListenOpens r.arrival)
+    (unmapped : TcpEffect.mappedOf net0 = false)
     (arrivalEq : r.arrival = { y.arrival with segment := r.seg }) (moreEq : rm = ym)
     (ackKept : discardsIngress y.arrival = false)
     (synPassive : r.d.activeOpen = false) (synFresh : r.d.reopen = false)
@@ -134,8 +135,8 @@ theorem hostReads_cookie_seat {mem : memory.Memory M Bf Rn Rw Ow}
     · exact ⟨Or.inl rfl, rfl⟩
     · exact ⟨Or.inr (hes e he).1, (hes e he).2⟩
   exact hostReads_seat_open hreads hrows keyed hostTimes hslot hlis hcs hclean htakes hnet_of
-    hp pairNet fits confirms synSeg synAckSeg synAt synAckAt synTaken opens arrivalEq moreEq ackKept
-    synAddr synAckAddr ackAddr hes hrest
+    hp pairNet fits confirms synSeg synAckSeg synAt synAckAt synTaken opens unmapped
+    arrivalEq moreEq ackKept synAddr synAckAddr ackAddr hes hrest
     (ended_append_burst ackTaken hend2 (fun e he => (mem_proj_burst hburst e he).1))
     (fun offer handed => openInc_ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key tcpEndpointConfig
       (reads.incOk inc (List.mem_append_right _ (List.mem_singleton_self _)))

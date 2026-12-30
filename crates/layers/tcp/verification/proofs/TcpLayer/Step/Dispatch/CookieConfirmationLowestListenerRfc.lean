@@ -159,7 +159,7 @@ theorem cookie_confirmation_lowest_listener_rfc {mem : memory.Memory M Bf Rn Rw 
   refine ⟨find_for_lowest_listener_rfc s rs net sp dp ends hends arr count hcnt hlen hrow i r hi
     listens dispatch first, ?_⟩
   intro decoded sg syns now mtu codec peerMss peerIsn route s' lawful hsp hdp keyed bits cookie hroute nonzero
-    admitted seat
+    admitted unmapped seat
   subst hsp hdp
   have iLen : i.val < rs.length := (List.getElem?_eq_some_iff.mp hi).1
   have rowAt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some r) := by
@@ -187,8 +187,8 @@ theorem cookie_confirmation_lowest_listener_rfc {mem : memory.Memory M Bf Rn Rw 
     cases Library.ok_inj hroute
     exact absurd route' nonzero
   | synIgnored _ _ _ _ _ _ _ ignored =>
-    rw [admitted] at ignored
-    cases Library.ok_inj ignored
+    rw [TcpEffect.mapped_source_eq] at unmapped
+    simp [admitted, Library.ok_inj unmapped] at ignored
   | vacant _ _ _ _ _ _ _ _ slotMut =>
     rw [write] at slotMut
     cases Library.ok_inj slotMut

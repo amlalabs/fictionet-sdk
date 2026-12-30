@@ -1,5 +1,5 @@
 import TcpLayer.Lemmas.Handshake.Arrive.Dispatch.ObserveListenerIgnoredSegment
-import TcpLayer.Effect.Tcp.MappedSource
+import TcpLayer.Lemmas.Handshake.Arrive.Base.MappedSource
 
 /-! # A listener drops a SYN from an IPv4-mapped IPv6 source
 
@@ -24,19 +24,6 @@ namespace TcpLayerTopHandshakeArriveDispatch
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
-
-/-- The native mapped check reads the IP source as the host form's `mappedSource`. -/
-theorem mappedSource_of_network {src dst : fictionet_core.addresses.Address}
-    {net : fictionet_proto_tcp.segment.Network} (network : network_of src dst = ok (some net))
-    (mapped : TcpEffect.mappedOf net = true) : mappedSource (tcpToAddr src) = true := by
-  rw [← netOf_source_of_network network]
-  cases net with
-  | V4 _ _ => simp [TcpEffect.mappedOf] at mapped
-  | V6 source destination =>
-    simp only [TcpEffect.mappedOf, decide_eq_true_eq] at mapped
-    simp only [netOf, Network.localAddress, mappedSource, decide_eq_true_eq]
-    rw [← mapped, Nat.shiftRight_eq_div_pow]
-    rfl
 
 /-- A listener that takes the pair drops a lone SYN from a mapped peer
 (`HostEv.dropped t a .mappedSyn`). The only changes are the host clock `eff`
@@ -111,7 +98,7 @@ theorem observe_listener_mapped_syn {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
       have listed : awaits ∈ (held cs (toHostLog l)).listening :=
         (mem_held_listening_iff reads rows awaits).mpr ⟨index, row, selected, listens, rfl⟩
       exact ⟨localAddress, accepted, lone.1, lone.2.1, lone.2.2.1, lone.2.2.2,
-        by rw [source]; exact mappedSource_of_network networkEq mapped,
+        by rw [source]; exact (mappedSource_of_network networkEq).trans mapped,
         .inl ⟨awaits, eligible, free, listed, taken⟩⟩
   obtain ⟨after, instant, timing⟩ := step_host_non_conn_with_rec
     (xs := [.below (.Upward (.Transport proto dg))])

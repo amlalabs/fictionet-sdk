@@ -141,7 +141,7 @@ inductive SeatedRun (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) 
       (readEnds : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
       (cookie : cookie.Tcp.cookie_of mem s ends sg eff = ok (some (peerMss, peerIsn)))
       (route : TcpEffect.deviceMss ends.network (TcpEffect.confirmMtu s mtu) ≠ 0#u64)
-      (admitted : syn_ignored_at syns net = ok false)
+      (admitted : syn_ignored_at syns net = ok false ∧ TcpEffect.mappedOf net = false)
       (slotMut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ =
         ok (some listener, back))
       (acceptSyn : user.Conn.accept_syn_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst

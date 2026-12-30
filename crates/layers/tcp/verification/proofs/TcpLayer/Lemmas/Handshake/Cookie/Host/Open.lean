@@ -123,6 +123,7 @@ theorem hostReads_cookie_open {rb : Usize} {key : Std.Array U8 32#usize}
     -- What the record decided, and what IP passed with the segments.
     (synTaken : r.d.action = .process)
     (opens : ListenOpens r.arrival)
+    (unmapped : mappedSource p.remoteSocket.address = false)
     -- The rebuilt <SYN> arrives as the segment did, with its RecvMore.
     (arrivalEq : r.arrival = { y.arrival with segment := r.seg }) (moreEq : rm = ym)
     (ackKept : discardsIngress y.arrival = false)
@@ -294,7 +295,8 @@ theorem hostReads_cookie_open {rb : Usize} {key : Std.Array U8 32#usize}
     rw [hmap] at old
     refine TcpLayerCookieOpens.cookieOpensOk_append_open old
       (fun i hi n => recordAt_opened_pre hcs hcs' hother hproto hent htot i n) pairNet synAt synAckAt
-      confirms ?_ ?_ takes synSeg synTaken opens synAckSeg arrivalEq moreEq ?_
+      confirms ?_ ?_ takes synSeg synTaken opens synAckSeg arrivalEq moreEq
+      unmapped ?_
     · intro member
       unfold held at member
       obtain ⟨n, _, hn⟩ := List.mem_flatMap.mp member
