@@ -641,9 +641,9 @@ private theorem tcDnsMsg_rows :
     cases hans.1)
   (pin := 11492059107197208566)
 
-/-! ## Coverage (`Dns.Spec.ProtoSpec` and `Dns.Spec.Resolver`) -/
+/-! ## Coverage (`Dns.Spec.ProtoSpec`, `Dns.Spec.ZoneCutData` and `Dns.Spec.Resolver`) -/
 
-#rfc_coverage (spec := Dns.Spec.ProtoSpec, Dns.Spec.Resolver)
+#rfc_coverage (spec := Dns.Spec.ProtoSpec, Dns.Spec.ZoneCutData, Dns.Spec.Resolver)
   -- Covered by `crates/engines/dns/verification`:
   Dns.Endpoint.Valid => DnsEngineConfig.endpoint_valid_rfc
   Dns.Endpoint.SameFamily => DnsEngineRetry.fits_rfc
@@ -681,7 +681,7 @@ private theorem tcDnsMsg_rows :
   Dns.Resolver.QuestionMatchesRR => not covered
   Dns.Resolver.SpawnedCounterRecommended => not covered
   Dns.Resolver.UpperBoundOk => not covered
-  -- Remaining `Dns.Spec.ProtoSpec` rules (wire codec covered in `crates/protocols/dns/verification/acceptance/ProtoDnsAcceptance.lean`):
+  -- Remaining `Dns.Spec.ProtoSpec` and `Dns.Spec.ZoneCutData` rules (wire codec covered in `crates/protocols/dns/verification/acceptance/ProtoDnsAcceptance.lean`):
   Dns.A6PadsOnLoad => not covered
   Dns.AaCovers => not covered
   Dns.AaOnlyForServedZones => not covered

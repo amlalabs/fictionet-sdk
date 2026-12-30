@@ -1,3 +1,4 @@
+import Dns.Spec.ZoneCutData
 import ProtoDnsAcceptanceFields
 
 open Aeneas Aeneas.Std Result fictionet_proto_dns
@@ -322,7 +323,7 @@ within the limits and meets the rules, is refused. -/
 
 /-! ## Coverage -/
 
-#rfc_coverage (spec := Dns.Spec.ProtoSpec)
+#rfc_coverage (spec := Dns.Spec.ProtoSpec, Dns.Spec.ZoneCutData)
   -- The codec: framing, the header, EDNS options.
   Dns.deframe => DnsFraming.parse_deframe
   Dns.readFrame => DnsFraming.parse_deframe
