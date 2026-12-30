@@ -797,7 +797,7 @@ theorem addresses_of_walk_ainv (MI : responder.Memory M Z R B O S X) (hlaw : Dns
   | @added s s1 s' rp rp1 rp' i i1 d row res at_ rrset record add step rest ih =>
     intro hI hph
     cases at_ with
-    | wanted lt read wanted octets view owner =>
+    | wanted lt read wanted octets view owner usable =>
       have _hadd := add_ainv MI hlaw hI part hph hpart i .Own [] lt (fun a l h => by cases h)
         (addrRow_of_test MI hlaw hI.good part i lt read wanted) add
       obtain ⟨I1, -⟩ := _hadd.on_ok _ rfl
@@ -806,7 +806,7 @@ theorem addresses_of_walk_ainv (MI : responder.Memory M Z R B O S X) (hlaw : Dns
   | @full s s1 rp rp1 i row at_ rrset record add =>
     intro hI hph
     cases at_ with
-    | wanted lt read wanted octets view owner =>
+    | wanted lt read wanted octets view owner usable =>
       have _hadd := add_ainv MI hlaw hI part hph hpart i .Own [] lt (fun a l h => by cases h)
         (addrRow_of_test MI hlaw hI.good part i lt read wanted) add
       exact ⟨⟨_hadd.rcode, _hadd.aa, _hadd.blocked⟩, fun h => by cases h⟩

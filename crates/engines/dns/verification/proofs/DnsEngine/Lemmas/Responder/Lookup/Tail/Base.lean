@@ -301,7 +301,7 @@ theorem addresses_of_walk_q (MI : responder.Memory M Z R B O S X) (hlaw : DnsRes
   | present at_ rrset record inReply step rest ih => exact ih ph hI hph hS
   | @added s s1 s' rp rp1 rp' i i1 d row res at_ rrset record add step rest ih =>
     cases at_ with
-    | wanted lt read wanted octets view owner =>
+    | wanted lt read wanted octets view owner usable =>
       have _hadd := add_inv MI hlaw hI part hph i .Own [] lt (fun a l h => by cases h)
         (addrRow_of_test MI hlaw hI.good part i lt read wanted) add
       have hm1 := _hadd.moves

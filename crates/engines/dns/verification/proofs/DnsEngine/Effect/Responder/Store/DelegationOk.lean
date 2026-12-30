@@ -33,21 +33,21 @@ inductive DelegationOk.Run (s : responder.Server M Z R B O S X) (zone : Usize) (
   | dnameConflict (both : responder.store.Server.dname_at_cut MI s zone x kind = ok true) :
       DelegationOk.Run s zone x kind (core.result.Result.Err responder.Refusal.Conflict)
   | dsOutside {b : Bool} (alone : responder.store.Server.dname_at_cut MI s zone x kind = ok false)
-      (cut : responder.store.Server.is_cut MI s zone x = ok b)
+      (cut : responder.store.Server.is_cut MI s zone x 0#usize = ok b)
       (refused : ((kind = responder.store.DS) && (¬ b)) = true) :
       DelegationOk.Run s zone x kind (core.result.Result.Err responder.Refusal.Outside)
   | nsConflict {b strict ds : Bool} (alone : responder.store.Server.dname_at_cut MI s zone x kind = ok false)
-      (cut : responder.store.Server.is_cut MI s zone x = ok b)
+      (cut : responder.store.Server.is_cut MI s zone x 0#usize = ok b)
       (dsOk : ((kind = responder.store.DS) && (¬ b)) ≠ true) (isNs : kind = responder.store.NS)
       (ns : DelegationOk.Ns MI s zone x strict ds) (conflict : (strict && ds) = true) :
       DelegationOk.Run s zone x kind (core.result.Result.Err responder.Refusal.Conflict)
   | nsOk {b strict ds : Bool} (alone : responder.store.Server.dname_at_cut MI s zone x kind = ok false)
-      (cut : responder.store.Server.is_cut MI s zone x = ok b)
+      (cut : responder.store.Server.is_cut MI s zone x 0#usize = ok b)
       (dsOk : ((kind = responder.store.DS) && (¬ b)) ≠ true) (isNs : kind = responder.store.NS)
       (ns : DelegationOk.Ns MI s zone x strict ds) (clear : (strict && ds) ≠ true) :
       DelegationOk.Run s zone x kind (core.result.Result.Ok ())
   | other {b : Bool} (alone : responder.store.Server.dname_at_cut MI s zone x kind = ok false)
-      (cut : responder.store.Server.is_cut MI s zone x = ok b)
+      (cut : responder.store.Server.is_cut MI s zone x 0#usize = ok b)
       (dsOk : ((kind = responder.store.DS) && (¬ b)) ≠ true) (notNs : ¬ kind = responder.store.NS) :
       DelegationOk.Run s zone x kind (core.result.Result.Ok ())
 

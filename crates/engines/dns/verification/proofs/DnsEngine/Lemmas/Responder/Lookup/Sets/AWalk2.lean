@@ -21,29 +21,35 @@ theorem noTarget_of {x : Dns.RR} {k : Nat} (h : x.type.val = k)
     ne_mx := fun he => hk (by simp [← h, he]),
     ne_srv := fun he => hk (by simp [← h, he]) }
 
-/-- Every answer and authority RR with an additional section target has the
-target's addresses in the reply (`Dns.AdditionalAddresses` of `L`). -/
-def Addrs (held : List Dns.RR) (L : Secs) : Prop :=
-  ∀ x ∈ L.an ++ L.ns, ∀ nm six, Dns.additionalTarget x = some (nm, six) → AddrAt held L x nm six
+/-- The additional section of `L`, for data that the server may use: every
+answer and authority RR with an additional section target has the target's
+addresses in the reply (`Dns.AdditionalAddresses`), and the server may use
+every address there (`Dns.AdditionalLocal`). -/
+structure Addrs (use : Dns.RR → Prop) (L : Secs) : Prop where
+  targets : ∀ x ∈ L.an ++ L.ns, ∀ nm six, Dns.additionalTarget x = some (nm, six) → AddrAt use L x nm six
+  added : ∀ y ∈ L.gl ++ L.ex, use y
 
 /-- `Addrs` of whatever RRs the rows of `rp'` stand for. -/
-def AOut (MI : responder.Memory M Z R B O S X) (held : List Dns.RR) (s' : responder.Server M Z R B O S X)
+def AOut (MI : responder.Memory M Z R B O S X) (s' : responder.Server M Z R B O S X)
     (rp' : responder.write.Reply) : Prop :=
-  ∀ L, Built MI s' rp' L → Addrs held L
+  ∀ L, Built MI s' rp' L → Addrs (UsableNow MI s') L
+
+/-- Nothing in the additional section, and no RR with a target. -/
+theorem addrs_none {MI : responder.Memory M Z R B O S X} {s : responder.Server M Z R B O S X}
+    {rp : responder.write.Reply} {use : Dns.RR → Prop} {L : Secs} (hb : Built MI s rp L)
+    (hn : ∀ x ∈ L.an ++ L.ns, NoTarget x) (hg : L.gl = []) (he : L.ex = []) : Addrs use L where
+  targets := fun x hx nm six hat => by rw [built_target hb hx (hn x hx)] at hat; cases hat
+  added := by simp [hg, he]
 
 variable (MI : responder.Memory M Z R B O S X) {config : responder.Config} {held : List Dns.RR}
   {qn : Dns.Question}
 
 /-- A reply with nothing past an answer section of `NoTarget` RRs. -/
 theorem aout_ainv {A : List Dns.RR} {s : responder.Server M Z R B O S X} {rp : responder.write.Reply}
-    (hI : DnsResponderLookupNegative.AInv MI config held .Answer A s rp) (hA : NT A) : AOut MI held s rp := by
-  intro L hb x hx nm six hat
-  have ho0 := hI.toInv.open_ hb
-  obtain ⟨hn0, -, -⟩ := ho0
-  have hx' := hx
-  rw [hn0, List.append_nil, hI.an_eq hb] at hx'
-  rw [built_target hb hx (hA x hx')] at hat
-  cases hat
+    (hI : DnsResponderLookupNegative.AInv MI config held .Answer A s rp) (hA : NT A) : AOut MI s rp := by
+  intro L hb
+  obtain ⟨hn0, hg0, he0⟩ := hI.toInv.open_ hb
+  exact addrs_none hb (by rw [hn0, List.append_nil, hI.an_eq hb]; exact hA) hg0 he0
 
 /-- The end of a name's scan (`ADone`) with the answer RRSets whole (`ROut`)
 gives `Addrs`: after `additional`, the answer's targets have their addresses
@@ -51,7 +57,7 @@ gives `Addrs`: after `additional`, the answer's targets have their addresses
 target. -/
 theorem aout_of_adone (hlaw : DnsResponderArena.MemoryLawful MI) {A0 : List Dns.RR}
     {s' : responder.Server M Z R B O S X} {rp' : responder.write.Reply} (hA0 : NT A0)
-    (hD : ADone MI config held A0 s' rp') (hR : ROut MI held qn s' rp') : AOut MI held s' rp' := by
+    (hD : ADone MI config held A0 s' rp') (hR : ROut MI held qn s' rp') : AOut MI s' rp' := by
   match hD with
   | .additional (s1 := s1) (rp1 := rp1) (inv := hI1) (addl := hadd) =>
     have hI1' := hI1
@@ -63,20 +69,17 @@ theorem aout_of_adone (hlaw : DnsResponderArena.MemoryLawful MI) {A0 : List Dns.
     obtain ⟨Lf, hbf, hrcf⟩ := hR
     have hkf := additional_keeps MI hlaw hI1' hadd rfl L1 hb1 Lf hbf
     have hRC : RC held (SigQ qn) L1.an := by rw [← hkf.1]; exact hrcf
-    have H := additional_addrs MI hlaw hA1 hRC hadd rfl
-    intro L hb x hx nm six hat
+    intro L hb
+    obtain ⟨targets, added⟩ := additional_addrs MI hlaw hA1 hRC hadd L hb
     have hk := additional_keeps MI hlaw hI1' hadd rfl L1 hb1 L hb
-    rw [hk.2, hn1, List.append_nil, hk.1] at hx
-    exact H L hb x hx nm six hat
+    exact ⟨by rw [hk.2, hn1, List.append_nil, hk.1]; exact targets, added⟩
   | .negative (neg := hneg) =>
-    intro L hb x hx nm six hat
+    intro L hb
     have hrows := hneg L hb
-    have hn : NoTarget x := by
-      rcases List.mem_append.mp hx with hx' | hx'
-      · rw [hrows.an] at hx'; exact hA0 x hx'
-      · exact noTarget_of (hrows.ns_soa x hx') (by decide)
-    rw [built_target hb hx hn] at hat
-    cases hat
+    refine addrs_none hb (fun x hx => ?_) hrows.gl hrows.ex
+    rcases List.mem_append.mp hx with hx | hx
+    · rw [hrows.an] at hx; exact hA0 x hx
+    · exact noTarget_of (hrows.ns_soa x hx) (by decide)
 
 theorem nt_node (hlaw : DnsResponderArena.MemoryLawful MI) {A : List Dns.RR} {m : Dns.Name} {first : Bool}
     {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} {at_ len : Usize}
@@ -108,7 +111,7 @@ theorem nt_dname (hlaw : DnsResponderArena.MemoryLawful MI) {A : List Dns.RR} {m
     (hda : responder.store.Server.dname_above MI s z st at_ = ok (some d)) {r s1 rp1}
     (hdn : responder.resolve.Server.dname MI s { rp with aa := first || rp.aa } d at_ len = ok (r, s1, rp1)) :
     (∀ a l, r = .Ok (.Next a l) → ∃ A1, DnsResponderLookupNegative.AInv MI config held .Answer A1 s1 rp1 ∧ NT A1) ∧
-    (r = .Ok .Done → AOut MI held s1 rp1) := by
+    (r = .Ok .Done → AOut MI s1 rp1) := by
   have hg := hR.ainv.good
   have hZ := rzone MI hlaw hR hst hzone hz ho
   obtain ⟨rest, hx⟩ := hZ.rest
@@ -225,7 +228,7 @@ theorem awalk_done (hlaw : DnsResponderArena.MemoryLawful MI) (q : Dns.Message) 
     {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} {at_ len : Usize}
     (hR : RInv MI config held qn A m s rp at_ len) (hA : NT A) {s' rp'}
     (h : responder.resolve.Server.one_name MI s rp at_ len first ask = ok (.Ok .Done, s', rp')) :
-    AOut MI held s' rp' := by
+    AOut MI s' rp' := by
   have hO := rwalk_done MI hlaw q hq ask hR h
   have hg := hR.ainv.good
   have hnI : NameIn MI s { rp with aa := first || rp.aa } at_ len :=
@@ -244,12 +247,13 @@ theorem awalk_done (hlaw : DnsResponderArena.MemoryLawful MI) (q : Dns.Message) 
     obtain ⟨-, -, -, hI'⟩ := DnsResponderLookupNegative.referral_ainv MI hlaw hR.ainv (by simp [rank]) _ _ href
     have hI' := hI' rfl
     have hN := referral_addrs MI hlaw hR.ainv hR.rc (by simp [rank]) _ _ href rfl
-    intro L hbL x hx nm six hat
+    intro L hbL
+    refine ⟨fun x hx nm six hat => ?_, (hN L hbL).2⟩
     rcases List.mem_append.mp hx with hx' | hx'
     · rw [hI'.an_eq hbL] at hx'
       rw [built_target hbL hx (hA x hx')] at hat
       cases hat
-    · exact hN L hbL x hx' nm six hat
+    · exact (hN L hbL).1 x hx' nm six hat
   | dsNode hfr hst hzone hz ho hb hqd hn =>
     rename_i st best z cut
     obtain ⟨rest, hx⟩ := drop_of_at (hR.named.2.2 _ hst)
@@ -278,7 +282,7 @@ theorem awalk (hlaw : DnsResponderArena.MemoryLawful MI) (q : Dns.Message) (hq :
     (ask : responder.Ask) {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} {at_ len : Usize}
     {first : Bool} {s' : responder.Server M Z R B O S X} {rp' : responder.write.Reply}
     (hf : DnsResponderLookupNegative.Follows MI ask s rp at_ len first s' rp') :
-    ∀ A m, RInv MI config held qn A m s rp at_ len → NT A → AOut MI held s' rp' := by
+    ∀ A m, RInv MI config held qn A m s rp at_ len → NT A → AOut MI s' rp' := by
   induction hf with
   | done h => intro A m hR hA; exact awalk_done MI hlaw q hq ask hR hA h
   | next h1 _ ih =>
@@ -291,14 +295,16 @@ end AWalk
 
 /-- RFC 1035 3.3 and RFC 3596 3 for every complete answer of the zone lookup
 (`DoneGroups.addrs`): for each NS, MD, MF, MB, MX and SRV RR in the answer
-or authority section, every A RR (and for NS, MX and SRV every AAAA RR) held
-for its target in its CLASS is in the answer or additional section. -/
+or authority section, every A RR (and for NS, MX and SRV every AAAA RR) that
+the server may use for its target in its CLASS is in the answer or additional
+section, and the additional section has no other RR (RFC 2181 6.1, RFC 1034
+4.3.2 step 6). -/
 theorem done_addrs (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI) :
     ∀ {config s on query ask m q Q asked t len1 s1 self1 rp1 L},
       DnsResponderLookupContent.DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L →
-      ∀ addresses, Dns.AdditionalAddresses ((respOf config addresses).withData (dataOf MI s)).held
-        (DnsResponderLookupDone.fullOf config.udp_payload Q rp1 q L) := by
-  intro config s on query ask m q Q asked t len1 s1 self1 rp1 L hc addresses
+      Dns.AdditionalAddresses (UsableNow MI s) (DnsResponderLookupDone.fullOf config.udp_payload Q rp1 q L) ∧
+        Dns.AdditionalLocal (UsableNow MI s) (DnsResponderLookupDone.fullOf config.udp_payload Q rp1 q L) := by
+  intro config s on query ask m q Q asked t len1 s1 self1 rp1 L hc
   obtain ⟨I0, hrc0, hn0, hF⟩ := DnsResponderLookupMisc.done_start MI hc
   have hq1 := hc.question_eq; have hkind := hc.kind_eq; have hclass := hc.class_eq; have hB := hc.built
   have hR : RInv MI config (dataOf MI (DnsResponderLookup.staged0 s t)).held q [] q.qname (DnsResponderLookup.staged0 s t)
@@ -306,18 +312,18 @@ theorem done_addrs (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
       (DnsResponderEchoed.echoReply Q.opt.isSome responder.write.NOERROR len1 asked (DnsResponderEchoed.anyOf on)).qname_len :=
     { ainv := I0, named := hn0, rcode := hrc0, qtype := hkind, qclass := hclass, rc := rc_nil _ _ }
   have H := awalk MI hlaw m hq1 ask hF [] q.qname hR (fun x hx => by cases hx)
-  have hheld : ((respOf config addresses).withData (dataOf MI s)).held =
-      (dataOf MI (DnsResponderLookup.staged0 s t)).held := rfl
-  rw [hheld]
-  intro r hr n six ht a ha hn hcl hty
-  obtain ⟨y, hy, hya⟩ := H L hB r hr n six ht a ha hn hcl hty
-  refine ⟨y, ?_, hya⟩
+  obtain ⟨targets, added⟩ := H L hB
+  obtain ⟨Ls, hLs⟩ := stageLen_of MI hlaw (DnsResponderLookup.staged0 s t)
+  have inStage := DnsResponderLookupChain.name_in MI hlaw hn0 hLs
+  have keeps := (follow_moves MI hlaw 0 Ls _ _ ask (Nat.zero_le _) hLs
+    (DnsResponderLookup.storeGood_rowsShort MI hlaw I0.good) ⟨(Nat.le_add_left _ _).trans inStage.1, inStage.2⟩
+    hc.follow_ok).1.keeps
+  rw [usableNow_keeps keeps] at targets added
   have hadd : (DnsResponderLookupDone.fullOf config.udp_payload Q rp1 q L).additionalRRs = L.gl ++ L.ex :=
     DnsResponderTrunc.reply_additionalRRs _ _ _ _ _ _
-  rw [hadd]
-  show y ∈ L.an ++ (L.gl ++ L.ex)
-  rw [← List.append_assoc]
-  exact hy
+  refine ⟨fun r hr n six ht a ha hn hcl hty => ?_, fun r hr _ => ⟨r, added r (hadd ▸ hr), sameRR_refl r⟩⟩
+  obtain ⟨y, hy, hya⟩ := targets r hr n six ht a ha hn hcl hty
+  exact ⟨y, by rw [hadd]; show y ∈ L.an ++ (L.gl ++ L.ex); rw [← List.append_assoc]; exact hy, hya⟩
 
 /-! ## No two copies of one RR in the reply (RFC 2181 5): from its sections -/
 

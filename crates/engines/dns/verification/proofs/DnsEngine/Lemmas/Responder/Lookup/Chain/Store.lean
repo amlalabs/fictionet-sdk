@@ -156,30 +156,6 @@ theorem ds_zone_outer (hlaw : DnsResponderArena.MemoryLawful MI) {config : respo
     · exact absurd hb hne
     · exact ⟨hzl, hcl, hiff.mp origin⟩
 
-/-- `at_cut` true: the name is the owner of the cut's NS row. -/
-theorem at_cut_true (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
-    {s : responder.Server M Z R B O S X} (hg : DnsResponderStore.StoreGood MI config s) {st : Slice U8}
-    (hst : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st) (cut a : Usize)
-    (hc : cut.val < s.records_len.val) (n : Dns.Name) (rest : Dns.Bytes) (hv : Dns.Name.Valid n)
-    (hx : (st.val.drop a.val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) = n.flat ++ rest)
-    (h : responder.resolve.Server.at_cut MI s cut a = ok true) :
-    ∃ (hil : cut.val < (recordRows MI s).length) (y : Dns.RR),
-      rrOf (octetsOf MI s) ((recordRows MI s)[cut.val]'hil) = some y ∧ Dns.Name.Equiv y.name n := by
-  obtain ⟨hil, y, hrec, hy⟩ := row_view MI hlaw (hg.toW MI none) cut hc
-  obtain ⟨oc, hoc, hov⟩ := octets_ok MI hlaw s
-  match (DnsEffect.Responder.Resolve.at_cut_effect MI s cut a true).mp h with
-  | .mk (read := read) (octets := octets) (view := view) (same := same) =>
-    rw [hrec, ok.injEq] at read
-    subst read
-    rw [hoc, ok.injEq] at octets
-    subst octets
-    rw [hst, ok.injEq] at view
-    subst view
-    obtain ⟨res, hres, hiff⟩ := DnsEngineNames.zones_same_name_rfc oc st _ a y.name n _ rest hy.owner.1 hv
-      (drop_of_nameAt oc hov hy.owner) hx
-    rw [hres, ok.injEq] at same
-    exact ⟨hil, y, hy.rr, hiff.mp same⟩
-
 /-! ## A DS query at a cut (RFC 4035 3.1.4.1) -/
 
 theorem below_antisymm {a b : Dns.Name} (h1 : Dns.Name.AtOrBelow a b) (h2 : Dns.Name.AtOrBelow b a) :
@@ -233,50 +209,13 @@ theorem cut_at_name (hlaw : DnsResponderArena.MemoryLawful MI) {config : respond
     (hc : c ∈ (zoneOf MI s z.val ((zoneRows MI s)[z.val]'hzl)).1.cuts) (hnc : Dns.Name.Equiv n c)
     {o : Option Usize} (h : responder.store.Server.cut_of MI s z st a = ok o) :
     ∃ cut, o = some cut ∧ ∀ b, responder.resolve.Server.at_cut MI s cut a = ok b → b = true := by
-  have hgw := hg.toW MI none
   cases o with
   | none => exact absurd (below_of_eqv hnc) (cut_of_none MI hlaw hg z hz st a n rest hv hx hzl h c hc)
   | some cut =>
     refine ⟨cut, rfl, fun b hb => ?_⟩
-    obtain ⟨hzl'', -⟩ := DnsResponderStore.zone_view MI hlaw hgw z hz
-    obtain ⟨hcand, -⟩ := DnsResponderStore.cut_of_spec MI hlaw hgw z hz st a n rest hv hx _ hzl''
-      (DnsResponderLookupNegative.origin_at MI hg z.val hzl'') _ h cut rfl
-    obtain ⟨hj, y, hcc⟩ := hcand
-    have hy := hcc.rr; have hyz := hcc.zone_eq; have hyk := hcc.kind_ns
-    have hyb := hcc.below_origin; have hyne := hcc.ne_origin; have hny := hcc.above_name
-    have hcr : cut.val < s.records_len.val := by rw [← recordRows_length MI hgw]; exact hj
-    obtain ⟨hil, y', hrec, hy'⟩ := row_view MI hlaw hgw cut hcr
-    obtain ⟨oc, hoc, hov⟩ := octets_ok MI hlaw s
-    match (DnsEffect.Responder.Resolve.at_cut_effect MI s cut a b).mp hb with
-    | .mk (read := read) (octets := octets) (view := view) (same := same) =>
-      rw [hrec, ok.injEq] at read
-      subst read
-      rw [hoc, ok.injEq] at octets
-      subst octets
-      rw [hst, ok.injEq] at view
-      subst view
-      obtain ⟨res, hres, hiff⟩ := DnsEngineNames.zones_same_name_rfc oc st _ a y'.name n _ rest hy'.owner.1 hv
-        (drop_of_nameAt oc hov hy'.owner) hx
-      rw [hres, ok.injEq] at same
-      subst same
-      apply hiff.mpr
-      have e' : y' = y := by
-        have h1 := hy'.rr
-        have : ((recordRows MI s)[cut.val]'hil) = ((recordRows MI s)[cut.val]'hj) := rfl
-        rw [this, hy, Option.some.injEq] at h1
-        exact h1.symm
-      subst e'
-      have hym : y' ∈ (zoneOf MI s z.val ((zoneRows MI s)[z.val]'hzl'')).2.2 :=
-        (DnsResponderStore.mem_zoneRRs MI s z.val y').mpr ⟨cut.val, hj, by rw [hyz], hy⟩
-      have hns : y'.type.val = Dns.RRType.ns := by rw [type_val hy, hyk, NS_val]; rfl
-      have hCF := DnsResponderStore.cutsOf_source
-        (zoneOf MI s z.val ((zoneRows MI s)[z.val]'hzl'')).1.origin (zoneRRs MI s z.val)
-      have hpw := hCF.pairwise; have hcov := hCF.cover
-      obtain ⟨c1, hc1, hyc1⟩ := hcov y' hym hns hyb hyne
-      have hcn : Dns.Name.AtOrBelow c n := below_of_eqv (eqv_symm hnc)
-      have e := pairwise_eq_of_below hpw hc hc1 (below_trans (below_trans hcn hny) hyc1)
-      subst e
-      exact below_antisymm (below_trans hyc1 hcn) hny
+    rw [DnsEffect.Responder.Resolve.at_cut_eq MI s cut a hst] at hb
+    exact (cut_owned_iff MI hlaw (hg.toW MI none) z hz st a n rest hv hx _ hzl
+      (DnsResponderLookupNegative.origin_at MI hg z.val hzl) h hb).mpr ⟨c, hc, hnc⟩
 
 /-- `cut_of` found a cut row whose owner is the name: a cut of the zone ≡ the
 name. -/
@@ -291,44 +230,11 @@ theorem found_cut (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder
     ∃ hzl : z.val < (zoneRows MI s).length,
       ∃ c ∈ (zoneOf MI s z.val ((zoneRows MI s)[z.val]'hzl)).1.cuts, Dns.Name.Equiv c n := by
   have hgw := hg.toW MI none
-  obtain ⟨hzl'', -⟩ := DnsResponderStore.zone_view MI hlaw hgw z hz
-  obtain ⟨hcand, lb, hlb, hmin⟩ := DnsResponderStore.cut_of_spec MI hlaw hgw z hz st a n rest hv hx _ hzl''
-    (DnsResponderLookupNegative.origin_at MI hg z.val hzl'') _ ho cut rfl
-  obtain ⟨hj, y, hcc⟩ := hcand
-  have hy := hcc.rr; have hyz := hcc.zone_eq; have hyk := hcc.kind_ns
-  have hyb := hcc.below_origin; have hyne := hcc.ne_origin; have hny := hcc.above_name
-  have hcr : cut.val < s.records_len.val := by rw [← recordRows_length MI hgw]; exact hj
-  obtain ⟨hil, y', hy', hyn⟩ := at_cut_true MI hlaw hg hst cut a hcr n rest hv hx hb
-  have e' : y' = y := by
-    have : ((recordRows MI s)[cut.val]'hil) = ((recordRows MI s)[cut.val]'hj) := rfl
-    rw [this, hy, Option.some.injEq] at hy'; exact hy'.symm
-  subst e'
-  have hym : y' ∈ (zoneOf MI s z.val ((zoneRows MI s)[z.val]'hzl'')).2.2 :=
-    (DnsResponderStore.mem_zoneRRs MI s z.val y').mpr ⟨cut.val, hj, by rw [hyz], hy⟩
-  have hns : y'.type.val = Dns.RRType.ns := by rw [type_val hy, hyk, NS_val]; rfl
-  have hcov := (DnsResponderStore.cutsOf_source
-    (zoneOf MI s z.val ((zoneRows MI s)[z.val]'hzl'')).1.origin (zoneRRs MI s z.val)).cover
-  obtain ⟨c, hcm, hyc⟩ := hcov y' hym hns hyb hyne
-  obtain ⟨r, hR⟩ := (DnsResponderStore.cutsOf_source _ _).source c hcm
-  have hr := hR.mem; have hrns := hR.ns; have hro := hR.below; have hrne := hR.ne_origin; have hrc := hR.name_eq
-  obtain ⟨j', hj', hjz', hjr'⟩ := (DnsResponderStore.mem_zoneRRs MI s z.val r).mp hr
-  have hcand : CutCand MI s z (zoneOf MI s z.val ((zoneRows MI s)[z.val]'hzl'')).1.origin n j' :=
-    ⟨hj', r, {
-      rr := hjr', zone_eq := UScalar.eq_of_val_eq hjz',
-      kind_ns := kind_of_type hjr' (by rw [hrns, NS_val]; rfl),
-      below_origin := hro, ne_origin := hrne, above_name := hrc ▸ below_trans hny hyc }⟩
-  have hrl : RowLabels MI s j' r.name.length := by
-    intro hj2 y2 hy2
-    have : ((recordRows MI s)[j']'hj2) = ((recordRows MI s)[j']'hj') := rfl
-    rw [this, hjr', Option.some.injEq] at hy2; rw [hy2]
-  have h1 := hmin j' hcand r.name.length hrl
-  have h2 : lb = y'.name.length := (hlb hj y' hy).symm
-  have hyc' : Dns.Name.AtOrBelow y'.name r.name := hrc ▸ hyc
-  have hl := hyc'.length_le
-  simp only [Dns.Name.canon, List.length_map] at hl
-  have hcy : Dns.Name.Equiv r.name y'.name :=
-    hyc'.eq_of_length (by simp only [Dns.Name.canon, List.length_map]; omega)
-  exact ⟨hzl'', c, hcm, by rw [← hrc]; exact eqv_trans' hcy hyn⟩
+  obtain ⟨hzl, -⟩ := DnsResponderStore.zone_view MI hlaw hgw z hz
+  rw [DnsEffect.Responder.Resolve.at_cut_eq MI s cut a hst] at hb
+  obtain ⟨c, hc, hnc⟩ := (cut_owned_iff MI hlaw hgw z hz st a n rest hv hx _ hzl
+    (DnsResponderLookupNegative.origin_at MI hg z.val hzl) ho hb).mp rfl
+  exact ⟨hzl, c, hc, eqv_symm hnc⟩
 
 /-- The DS query `node` answers at a cut (RFC 4035 3.1.4.1): every served
 zone of the class containing the name is the child zone with the name as its

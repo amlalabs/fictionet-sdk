@@ -2,7 +2,7 @@ import DnsEngine.Effect.Responder.Store.Scan
 
 /-! # `Server::is_cut`, the one place proofs read it
 
-`is_cut` is whether the name `x` is a cut of zone `zone`: the cut `cut_of`
+`is_cut` is whether the name at `a` in `x` is a cut of zone `zone`: the cut `cut_of`
 answers for it is owned by `x` (`owned_by`). `is_cut_effect` states it as
 `IsCut.Run`. -/
 
@@ -13,15 +13,16 @@ namespace DnsEffect.Responder.Store
 variable {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
 
 /-- What `is_cut` answers. -/
-inductive IsCut.Run (s : responder.Server M Z R B O S X) (zone : Usize) (x : Slice U8) : Bool → Prop
-  | noCut (cut : responder.store.Server.cut_of MI s zone x 0#usize = ok none) :
-      IsCut.Run s zone x false
-  | cut {i : Usize} {b : Bool} (cut : responder.store.Server.cut_of MI s zone x 0#usize = ok (some i))
-      (owned : responder.store.Server.owned_by MI s i x 0#usize = ok b) : IsCut.Run s zone x b
+inductive IsCut.Run (s : responder.Server M Z R B O S X) (zone : Usize) (x : Slice U8) (a : Usize) :
+    Bool → Prop
+  | noCut (cut : responder.store.Server.cut_of MI s zone x a = ok none) :
+      IsCut.Run s zone x a false
+  | cut {i : Usize} {b : Bool} (cut : responder.store.Server.cut_of MI s zone x a = ok (some i))
+      (owned : responder.store.Server.owned_by MI s i x a = ok b) : IsCut.Run s zone x a b
 
 /-- The effect of `Server::is_cut`. -/
-theorem is_cut_effect (s : responder.Server M Z R B O S X) (zone : Usize) (x : Slice U8) (b : Bool) :
-    responder.store.Server.is_cut MI s zone x = ok b ↔ IsCut.Run MI s zone x b := by
+theorem is_cut_effect (s : responder.Server M Z R B O S X) (zone : Usize) (x : Slice U8) (a : Usize) (b : Bool) :
+    responder.store.Server.is_cut MI s zone x a = ok b ↔ IsCut.Run MI s zone x a b := by
   unfold responder.store.Server.is_cut
   constructor
   · intro h

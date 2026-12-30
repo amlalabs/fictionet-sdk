@@ -154,7 +154,7 @@ theorem addresses_of_walk_sep (MI : responder.Memory M Z R B O S X) (hlaw : DnsR
   | @added s s1 s' rp rp1 rp' i i1 d row res at_ rrset record add step rest ih =>
     intro hI hph hS
     cases at_ with
-    | wanted hi hrow hcond octets view owner =>
+    | wanted hi hrow hcond octets view owner usable =>
       have _hadd := add_inv MI hlaw hI part hph i .Own [] hi (fun a l h => by cases h)
         (addrRow_of_test MI hlaw hI.good part i hi hrow hcond) add
       have hadd := _hadd.on_ok

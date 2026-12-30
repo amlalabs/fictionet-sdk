@@ -97,9 +97,9 @@ structure DoneGroups (MI : responder.Memory M Z R B O S X) : Prop where
       Dns.AnswerRRSetsComplete ((respOf config addresses).withData (dataOf MI s)).held m
         (fullOf config.udp_payload Q rp1 q L)
   addrs : ∀ {config s on query ask m q Q asked t len1 s1 self1 rp1 L},
-    DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L → ∀ addresses,
-      Dns.AdditionalAddresses ((respOf config addresses).withData (dataOf MI s)).held
-        (fullOf config.udp_payload Q rp1 q L)
+    DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L →
+      Dns.AdditionalAddresses (Dns.UsableData (dataOf MI s).zones (dataOf MI s).held) (fullOf config.udp_payload Q rp1 q L) ∧
+        Dns.AdditionalLocal (Dns.UsableData (dataOf MI s).zones (dataOf MI s).held) (fullOf config.udp_payload Q rp1 q L)
   zones : ∀ {config s on query ask m q Q asked t len1 s1 self1 rp1 L},
     DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L → ∀ addresses,
       ∀ z ∈ ((respOf config addresses).withData (dataOf MI s)).zones,
@@ -148,7 +148,7 @@ theorem doneContent_of_groups (MI : responder.Memory M Z R B O S X) (G : DoneGro
         authority_sep := G.authoritySep hc, no_soa := ?_ },
     aa := G.aa hc addresses,
     rrsets := G.rrsets hc addresses,
-    addrs := G.addrs hc addresses,
+    addrs := G.addrs hc,
     zones := G.zones hc addresses,
     extraNotGlue := G.extraNotGlue hc,
     extraSep := G.extraSep hc,

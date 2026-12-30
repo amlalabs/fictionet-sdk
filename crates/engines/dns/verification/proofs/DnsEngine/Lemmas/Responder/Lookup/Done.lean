@@ -212,7 +212,8 @@ structure ContentOk (p : Dns.Run.Responder) (m M : Dns.Message) (L : Secs) (mini
   rules : Dns.ResponseRRSetRules M
   aa : Dns.AaOnlyForServedZones (p.zones.map fun z => (z.1, z.2.1)) M
   rrsets : Dns.AnswerRRSetsComplete p.held m M
-  addrs : Dns.AdditionalAddresses p.held M
+  addrs : Dns.AdditionalAddresses (Dns.UsableData p.zones p.held) M ∧
+    Dns.AdditionalLocal (Dns.UsableData p.zones p.held) M
   zones : ∀ z ∈ p.zones, Dns.Run.ServedZoneRules p.zones m M z minimalAny
   extraNotGlue : ∀ r ∈ L.ex, ¬ Dns.InDomainGlue m M r
   extraSep : ∀ r ∈ L.ex, ∀ x ∈ L.an ++ L.ns ++ L.gl, ¬ Dns.SameRRSet x r

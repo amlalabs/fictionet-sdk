@@ -171,7 +171,7 @@ theorem servedOk_bare (p : Dns.Run.Responder) (on : Dns.Transport)
       · intro _ _ _ a ha; rw [han] at ha; cases ha
     · intro _
       exact Or.inl hrc
-    · intro x hx; rw [han, hns] at hx; cases hx
+    · exact ⟨fun x hx => (by rw [han, hns] at hx; cases hx), fun x hx => by rw [har] at hx; cases hx⟩
     · intro hsup hov
       obtain ⟨h1, h2⟩ := hni hsup hov
       exact ⟨hresp, h1, h2⟩

@@ -461,6 +461,45 @@ theorem push_view (hlaw : DnsResponderArena.MemoryLawful MI) (s s' : responder.S
   · intro z zr; simp only [zoneOf, ho']
 
 
+/-- The cut `cut_of` answers for a name is owned by the name (`owned_by`)
+exactly when the name is a cut of the zone (`cutsOf`). -/
+theorem cut_owned_iff (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
+    {s : responder.Server M Z R B O S X} {w : Option Nat} (hg : StoreGoodW MI w config s) (z : Usize)
+    (hz : z.val < s.zones_len.val) (x : Slice U8) (a : Usize) (n : Dns.Name) (rest : Dns.Bytes)
+    (hv : Dns.Name.Valid n)
+    (hx : (x.val.drop a.val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) = n.flat ++ rest)
+    (on : Dns.Name) (hzl : z.val < (DnsResponderRun.zoneRows MI s).length)
+    (hon : NameAt (octetsOf MI s) s.octets_len.val
+      ((DnsResponderRun.zoneRows MI s)[z.val]'hzl).origin.val
+      ((DnsResponderRun.zoneRows MI s)[z.val]'hzl).origin_len.val on) {cut : Usize} {b : Bool}
+    (hcut : responder.store.Server.cut_of MI s z x a = ok (some cut))
+    (hown : responder.store.Server.owned_by MI s cut x a = ok b) :
+    b = true ↔ ∃ c ∈ cutsOf on (zoneRRs MI s z.val), Dns.Name.Equiv n c := by
+  obtain ⟨⟨hil, y, hcc⟩, lb, hlb, hmin⟩ := cut_of_spec MI hlaw hg z hz x a n rest hv hx on hzl hon _ hcut cut rfl
+  obtain ⟨_, y', b', hob⟩ := owned_by_row MI hlaw hg cut (lt_records MI hg hil) x a n rest hv hx
+  obtain rfl : y' = y := Option.some.inj (hob.row.rr.symm.trans hcc.rr)
+  obtain rfl : b' = b := DnsEffect.Lib.ok_inj (hob.owned.symm.trans hown)
+  have mem : y' ∈ zoneRRs MI s z.val := (mem_zoneRRs MI s _ y').mpr ⟨cut.val, hil, by rw [hcc.zone_eq], hcc.rr⟩
+  have ns : y'.type.val = Dns.RRType.ns := by rw [(rrOf_fields hcc.rr).1, fin16_val, hcc.kind_ns, NS_val]; rfl
+  rw [hob.equiv, mem_cutsOf_iff]
+  constructor
+  · intro heq
+    refine ⟨⟨y', { mem, ns, below := hcc.below_origin, ne_origin := hcc.ne_origin, equiv := heq }⟩,
+      fun r hr hrk hrb hrn hnr => ?_⟩
+    obtain ⟨j, hj, hjz, hrj⟩ := (mem_zoneRRs MI s _ r).mp hr
+    have hjk : ((recordRows MI s)[j]'hj).kind = responder.store.NS := by
+      rw [UScalar.eq_equiv, NS_val]; rw [(rrOf_fields hrj).1, fin16_val] at hrk; exact hrk
+    have h1 := hmin j ⟨hj, r, {
+      rr := hrj, zone_eq := UScalar.eq_of_val_eq hjz, kind_ns := hjk,
+      below_origin := hrb, ne_origin := hrn, above_name := hnr }⟩ r.name.length
+      (fun _ _ hy => by rw [hrj, Option.some.injEq] at hy; rw [hy])
+    have h2 := hlb hil y' hcc.rr
+    have h3 := DnsResponderNames.atOrBelow_length hnr
+    have h4 := DnsResponderNames.equiv_length heq
+    exact DnsResponderNames.atOrBelow_equiv_of_length hnr (by omega)
+  · rintro ⟨-, least⟩
+    exact eqv_symm (least y' mem ns hcc.below_origin hcc.ne_origin hcc.above_name)
+
 /-- `delegation_ok` accepting: RFC 4034 5 holds of the record against zone
 `zone` (`NewDS`). -/
 theorem delegation_ok_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
@@ -481,8 +520,7 @@ theorem delegation_ok_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : 
       n.flat ++ [] := by simpa [wireOf] using hx
   obtain ⟨hzl', hzr⟩ := zone_view MI hlaw hg zone hz
   obtain ⟨oc, hoc, hov⟩ := octets_ok MI hlaw s
-  have hcut := cut_of_spec MI hlaw hg zone hz owner 0#usize n [] hv hy0 on hzl hon
-  obtain ⟨b, hcutb, hrun⟩ : ∃ b, responder.store.Server.is_cut MI s zone owner = ok b ∧
+  obtain ⟨b, hcutb, hrun⟩ : ∃ b, responder.store.Server.is_cut MI s zone owner 0#usize = ok b ∧
       ((kind = responder.store.DS) && (¬ b)) ≠ true ∧
       (kind = responder.store.NS → ∃ strict ds,
         DnsEffect.Responder.Store.DelegationOk.Ns MI s zone owner strict ds ∧ (strict && ds) ≠ true) := by
@@ -499,43 +537,9 @@ theorem delegation_ok_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : 
       by_contra hbf
       exact hrun.1 (by simp [hkd, hbf])
     subst hbt
-    match (DnsEffect.Responder.Store.is_cut_effect MI s zone owner true).mp hcutb with
-    | .cut (i := i) (cut := ho) (owned := hown) .. =>
-      have hco := hcut _ ho i rfl
-      obtain ⟨hil, y, hcc⟩ := hco.cand
-      obtain ⟨lb, hlb, hmin⟩ := hco.least
-      have hy := hcc.rr; have hyz := hcc.zone_eq; have hyk := hcc.kind_ns
-      have hyb := hcc.below_origin; have hyn := hcc.ne_origin; have hny := hcc.above_name
-      have hi : i.val < s.records_len.val := lt_records MI hg hil
-      obtain ⟨hil2, y2, b2, hob⟩ := owned_by_row MI hlaw hg i hi owner 0#usize n [] hv hy0
-      have hy2 := hob.row; have hown2 := hob.owned; have hbv := hob.equiv
-      rw [hown, ok.injEq] at hown2
-      subst hown2
-      have hy2y : y2 = y := by
-        have := hy2.rr; rw [hy, Option.some.injEq] at this; exact this.symm
-      subst hy2y
-      have heq : Dns.Name.Equiv y2.name n := hbv.mp rfl
-      have hyns : y2.type.val = Dns.RRType.ns := by
-        rw [(rrOf_fields hy).1, fin16_val]; rw [hyk, NS_val]; rfl
-      have hcown : CutOwner on (zoneRRs MI s zone.val) n y2 :=
-        { mem := (mem_zoneRRs MI s _ y2).mpr ⟨i.val, hil, by rw [hyz], hy⟩, ns := hyns, below := hyb,
-          ne_origin := hyn, equiv := heq }
-      refine (mem_cutsOf_iff on _ n).mpr ⟨⟨y2, hcown⟩, fun r hr hrk hrb hrn hnr => ?_⟩
-      · obtain ⟨j, hj, hjz, hrj⟩ := (mem_zoneRRs MI s _ r).mp hr
-        have hjk : ((recordRows MI s)[j]'hj).kind = responder.store.NS := by
-          rw [UScalar.eq_equiv, NS_val]; rw [(rrOf_fields hrj).1, fin16_val] at hrk; exact hrk
-        have hcj : CutCand MI s zone on n j :=
-          ⟨hj, r, {
-            rr := hrj, zone_eq := hzv j hj hjz, kind_ns := hjk,
-            below_origin := hrb, ne_origin := hrn, above_name := hnr }⟩
-        have hlj : RowLabels MI s j r.name.length := by
-          intro hj' y' hy'
-          rw [hrj, Option.some.injEq] at hy'; rw [hy']
-        have h1 := hmin j hcj _ hlj
-        have h2 : lb = y2.name.length := (hlb hil y2 hy).symm
-        have h3 := DnsResponderNames.atOrBelow_length hnr
-        have h4 := DnsResponderNames.equiv_length heq
-        exact DnsResponderNames.atOrBelow_equiv_of_length hnr (by omega)
+    match (DnsEffect.Responder.Store.is_cut_effect MI s zone owner 0#usize true).mp hcutb with
+    | .cut (cut := ho) (owned := hown) .. =>
+      exact (cut_owned_iff MI hlaw hg zone hz owner 0#usize n [] hv hy0 on hzl hon ho hown).mp rfl
   · -- an NS record strictly below the origin: no DS of the zone below it
     have hkn : kind = responder.store.NS := by rw [UScalar.eq_equiv, NS_val]; exact hk
     obtain ⟨strict, ds, hns, hclear⟩ := hrun.2 hkn

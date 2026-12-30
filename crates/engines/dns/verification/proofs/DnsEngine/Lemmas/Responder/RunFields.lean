@@ -18,7 +18,8 @@ structure FullOkFields (p : Responder) (q full : Message) (on : Transport := .tc
   recursion : ∃ pursued, RecursionResponseRules p.recursionAvailable pursued q full
   aa : AaOnlyForServedZones (p.zones.map fun z => (z.1, z.2.1)) full
   answers : AnswerRRSetsComplete p.held q full ∧ AxfrAnswerOk q full
-  addresses : AdditionalAddresses p.held full
+  addresses : AdditionalAddresses (UsableData p.zones p.held) full ∧
+    AdditionalLocal (UsableData p.zones p.held) full
   notimp : p.supportedOpcode q.header.opcode = false → ¬ StandardQuestionOverflow q →
     NotImpResponse q full
   zones : q.header.opcode.val = Opcode.query → ¬ StandardQuestionOverflow q →

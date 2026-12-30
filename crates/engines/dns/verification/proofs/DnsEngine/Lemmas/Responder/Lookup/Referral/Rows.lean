@@ -151,7 +151,7 @@ theorem addrOf_of_at (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
   obtain ⟨rest, hrest⟩ := drop_of_at (hm st hst)
   obtain ⟨c, hcb, hcv⟩ := DnsEngineNames.zones_same_name_rfc oc st _ t y.name tn _ _ hrow.owner.1 htv
     (drop_of_nameAt oc hov hrow.owner) hrest
-  have hct : c = true := DnsEffect.Lib.ok_inj (hcb.symm.trans (at_.owner at_.isWanted hoc hst))
+  have hct : c = true := DnsEffect.Lib.ok_inj (hcb.symm.trans (at_.owner hoc hst))
   have hc := at_.isWanted
   simp only [DnsEffect.Responder.Resolve.wantedB, Bool.and_eq_true, Bool.or_eq_true,
     decide_eq_true_eq] at hc
