@@ -15,6 +15,7 @@ use crate::link::Direction;
 use crate::monitor::FirstWindow;
 use crate::stack::{AckDelay, TcpSetting, TcpState};
 use crate::wire::{self, Packet, Tcp, Transport, flag};
+use std::borrow::Cow;
 
 /// Who a finding is about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -2844,8 +2845,8 @@ impl UnaTimer {
 /// before it) changes nothing (RFC 9293 3.10.7.4: such an ACK is dropped).
 /// Nor does a segment wholly before RCV.NXT (3.10.7.4 first check), or one
 /// with a `TSval` before `TS.Recent` (RFC 7323 5.3 R1): the sender drops it.
-/// RCV.NXT and `TS.Recent` are the ACK and the `TSecr` it last sent, `TS.Recent`
-/// moved on by the segments that came since (RFC 7323 4.3).
+/// RCV.NXT and `TS.Recent` are the ACK and the `TSecr` it last sent, each
+/// moved on by the segments that came since (for `TS.Recent` RFC 7323 4.3).
 ///
 /// An ACK sent from the octet after it is past the closed window, and the
 /// peer may take nothing from it (Linux `tcp_sequence`). When the window
@@ -2881,8 +2882,11 @@ fn refused_probe(
     let mut closed: Option<u32> = None;
     let mut timer = UnaTimer::default();
     let mut due: Option<i64> = None;
-    // The sender's RCV.NXT and TS.Recent.
+    // The sender's Last.ACK.sent, its RCV.NXT with the text that came ahead
+    // of it, and TS.Recent.
+    let mut last_ack: Option<u32> = None;
     let mut rcv_nxt: Option<u32> = None;
+    let mut ahead: Vec<(u32, u32)> = Vec::new();
     let mut ts_recent: Option<u32> = None;
     let (mut unused, mut past) = (false, false);
     // SND.UNA of the last probe that came to the peer, and the peer's
@@ -2918,8 +2922,16 @@ fn refused_probe(
             if below || older {
                 continue;
             }
-            if rcv_nxt.is_some_and(|n| (t.seq.wrapping_sub(n) as i32) <= 0) {
+            if last_ack.is_some_and(|n| (t.seq.wrapping_sub(n) as i32) <= 0) {
                 ts_recent = ts_recent.map(|r| t.options.timestamps.map_or(r, |(val, _)| val));
+            }
+            ahead.push((t.seq, t.seq.wrapping_add(t.len())));
+            while let Some(n) = rcv_nxt
+                && let Some((_, end)) = ahead.iter().find(|(start, end)| {
+                    (start.wrapping_sub(n) as i32) <= 0 && (end.wrapping_sub(n) as i32) > 0
+                })
+            {
+                rcv_nxt = Some(*end);
             }
             let beyond = |m: u32| (t.ack.wrapping_sub(m) as i32) > 0;
             if snd_max.is_some_and(beyond) && last.is_none_or(|(a, _)| beyond(a)) {
@@ -2974,7 +2986,9 @@ fn refused_probe(
             if t.has(flag::SYN) || t.has(flag::RST) {
                 continue;
             }
-            rcv_nxt = Some(t.ack);
+            last_ack = Some(t.ack);
+            rcv_nxt = last_ack;
+            ahead.retain(|(start, _)| (start.wrapping_sub(t.ack) as i32) > 0);
             ts_recent = t.options.timestamps.map(|(_, echo)| echo);
             let una = t.seq.wrapping_add(u32::from(t.is_empty()));
             if t.payload.len() <= 1 && last == Some((una, 0)) {
@@ -3464,6 +3478,17 @@ fn round11_rules(s: &Scenario, out: &Outcome, j: &mut Judged) -> Vec<Direction> 
                 j.notes.push("listener-refused-peer");
             }
         }
+        // What the stack under test heard: it discards a datagram of
+        // overlapping fragments (RFC 5722 4; IPv4: rfc/ip/DEVIATIONS.md).
+        let mut heard = Cow::Borrowed(&segs);
+        for (at, seq, _) in log.overlap4.iter().chain(&log.overlap6) {
+            if let Some(k) = heard.iter().position(|(came, d, sent, _, t)| {
+                (came, *d, *sent, t.seq) == (at, Direction::In, false, *seq)
+                    && (t.sport, t.dport) == ports(c, Direction::In)
+            }) {
+                heard.to_mut().remove(k);
+            }
+        }
         for sender in [Direction::Out, Direction::In] {
             let isn = segs
                 .iter()
@@ -3481,7 +3506,7 @@ fn round11_rules(s: &Scenario, out: &Outcome, j: &mut Judged) -> Vec<Direction> 
                     .flatten()
             };
             j.findings.extend(refused_probe(
-                &segs,
+                &heard,
                 ports(c, sender),
                 sender,
                 &item,

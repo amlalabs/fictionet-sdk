@@ -2363,8 +2363,10 @@ impl Monitor {
             // `tcp_validate_incoming` before `tcp_ack`, which alone moves
             // `max_window`). DST 1432500002969 (ours>gvisor): the ACK of
             // the SYN,ACK, 29184 << 7, came after the first 1128 octets.
+            // So is one that begins past every window offered.
             let reaches = t.seq.wrapping_add(t.len().saturating_sub(1));
-            let read = rcv_nxt.is_none_or(|n| !seq_lt(reaches, n));
+            let read = rcv_nxt.is_none_or(|n| !seq_lt(reaches, n))
+                && side.own_right_edge.is_none_or(|e| seq_le(t.seq, e));
             if read {
                 side.max_heard_window = side.max_heard_window.max(edge.wrapping_sub(t.ack));
             }
@@ -2400,7 +2402,8 @@ impl Monitor {
             // acknowledged before is new to it if that one was dropped: its
             // SND.UNA moves now, and the timer restarts (RFC 6298 5.3; DST
             // seed 1420500000886). A segment whose ACK it does not read is
-            // dropped too (300018247613: a FIN sent again).
+            // dropped too (300018247613: a FIN sent again; 300019720891:
+            // past the window).
             let surely_advanced =
                 read && !may_drop && side.sure_una.is_none_or(|u| seq_lt(u, t.ack));
             if surely_advanced {
