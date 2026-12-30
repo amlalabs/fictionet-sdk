@@ -4721,8 +4721,8 @@ mod tests {
         };
         // Octets 6 to `end` go, all below 105 are acknowledged by a window
         // of zero at 1 s, the octet at 105 goes at `probes`, the window
-        // opens at `opens`, and text from 105 goes at `text`.
-        let late = |end: u32, probes: &[i64], opens: i64, text: i64| {
+        // opens at `opens`, and text from `seq` goes at `text`.
+        let found = |rule, end: u32, probes: &[i64], opens: i64, text: i64, seq: u32| {
             let answer = |at, sent| ev(&s, at, back, sent, 901, 105, a, 0, &[]);
             let mut events = vec![
                 ev(&s, 0, out, true, 5, 0, flag::SYN, 0, &[]),
@@ -4737,9 +4737,11 @@ mod tests {
                 events.push(shut(answer(at + 3, false)));
             }
             events.push(answer(opens, false));
-            events.push(ev(&s, text, out, true, 105, 901, a, 200, &[]));
-            rules(&s, &outcome(&s, events, EdgeLog::default()))
-                .contains(&"window-unused-after-probe")
+            events.push(ev(&s, text, out, true, seq, 901, a, 200, &[]));
+            rules(&s, &outcome(&s, events, EdgeLog::default())).contains(&rule)
+        };
+        let late = |end, probes: &[i64], opens, text| {
+            found("window-unused-after-probe", end, probes, opens, text, 105)
         };
         let sec = |n: i64| n * 1_000_000;
         // Sent at 2 s by a timer of 1 s: due again at 4 s.
@@ -4756,6 +4758,12 @@ mod tests {
         let long = [2, 4, 8, 16, 32, 64, 124].map(sec);
         assert!(!late(106, &long, sec(130), sec(184)));
         assert!(late(106, &long, sec(130), sec(185)));
+        // 300019730499 (ours>smol): the text after it went before as well,
+        // and goes again when the window opens. The octet waits for its timer.
+        let hole = |end, text| found("hole-after-refused-probe", end, &once, 2_500_000, text, 106);
+        assert!(!hole(306, 2_500_010), "before its timer");
+        assert!(hole(306, 4_020_000), "past its timer");
+        assert!(hole(105, 2_500_010), "never sent before");
     }
 
     /// A TCP frame going `d` (sent, or delivered) on conn 0's 4-tuple
