@@ -41,8 +41,9 @@ structure Request where
 /-- What the run shows, in order: what each call took and what it gave.
 `clock` is the time a call was given. `asked` is a lookup taken in, not one
 refused. `drained` is a call for an output that had none to give, and `held` a
-draw refused because the resolver holds one. `connect` is a connection the
+draw refused because the resolver holds one. `connect` is a connection to a server the
 resolver asked for to serve that lookup, `connected` one that opened to a server,
+`aborted` one that the program gives up, `close` one that the resolver asks to close, and
 `closed` one that is no more.
 `received` has the length of the reply in octets. `ended` names the reply the
 result comes from, if one does. -/
@@ -54,9 +55,11 @@ inductive Event where
   | cancelled (handle : Nat)
   | received (route : Route) (r : Message) (octets : Nat)
   | connected (key : Nat) (server : Endpoint)
+  | aborted (key : Nat)
+  | close (key : Nat)
   | closed (key : Nat)
   | sent (handle : Nat) (route : Route) (s : Sent)
-  | connect (handle : Nat)
+  | connect (handle : Nat) (server : Endpoint)
   | drained
   | held
   | ended (handle : Nat) (used : Option Message) (result : Result)

@@ -37,7 +37,8 @@ def Asks (addresses : Slice fictionet_core.addresses.Address)
 
 /-- A call of the program and what it gave. `reply` has the octets of a reply that
 `Message::read` took, and the message they are. A `now` that the resolver refused has
-`none`. `now()` and `wake()` change nothing and are left out. -/
+`none`. `now()` and `wake()` change nothing and are left out: `now_rfc` and `wake_rfc` say what
+they answer. -/
 inductive Did where
   | built (now : fictionet_core.Time)
   | step (now : fictionet_core.Time) (taken : Bool)
@@ -84,7 +85,7 @@ def ShowsAbove (addresses : Slice fictionet_core.addresses.Address) :
   | .Entropy _, .Busy, seen => seen = [.held]
   | .Connected key _ remote, .Consumed, seen => seen = [.connected key.val epOf(remote)]
   | .Closed key, .Consumed, seen => seen = [.closed key.val]
-  | .Abort key, .Consumed, seen => seen = [.closed key.val]
+  | .Abort key, .Consumed, seen => seen = [.aborted key.val, .closed key.val]
   | _, _, seen => seen = []
 
 /-- What `take_below` shows of a reply `m`. With `Taken::Answer` the program has the
@@ -107,8 +108,8 @@ def ShowsGive (run : List Event) : Option Output → List Event → Prop
   | some (.Query handle route id question opt), seen =>
       seen = [.sent handle.val (wayOf route)
         ⟨id, DnsQueryWire.nameOf question, question.qtype, question.qclass, opt⟩]
-  | some (.Connect handle _ _), seen => seen = [.connect handle.val]
-  | some (.Close key), seen => seen = [.closed key.val]
+  | some (.Connect handle _ remote), seen => seen = [.connect handle.val epOf(remote)]
+  | some (.Close key), seen => seen = [.close key.val, .closed key.val]
   | some (.Failed handle why), seen =>
       match why with
       | .NameError | .NoData | .AliasLoop => ∃ route m octets, .received route m octets ∈ run ∧

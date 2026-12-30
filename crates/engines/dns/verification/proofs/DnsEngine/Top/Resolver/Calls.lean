@@ -15,16 +15,16 @@ namespace DnsResolver
 variable {M L S T C R D P A : Type}
 
 /-- Whatever a program calls, and whatever comes from the network, each query of the
-resolver keeps `SentOk`, and each lookup `LookupOk`. The one thing asked of the program is
-that the names it asks for are valid, as every `Name` a program can have is
-(`Top/Responder/Names.lean`). -/
+resolver keeps `SentOk`, each lookup `LookupOk`, and the closes keep `ClosesOk`. The one thing
+asked of the program is that the names it asks for are valid, as every `Name` a program can have
+is (`Top/Responder/Names.lean`). -/
 theorem resolver_rfc (mem : resolver.Memory M L S T C R D P) (lawful : MemoryLawful mem)
     (b : builder.Builder A) (sound : SettingsOk b) (did : List Did)
     (r : resolver.Resolver M L S T C R D P) (ran : Ran mem b did r)
     (named : ∀ asked answer, Did.above (.Lookup asked) answer ∈ did →
       DnsResponderRun.NameOk asked.question.name) :
     ∃ run, Shows b.addresses did run ∧ SendsOk (hostOf b) run ∧
-      LookupsOk (settingsOf b sound) run := by
+      LookupsOk (settingsOf b sound) run ∧ ClosesOk (settingsOf b sound) run := by
   suffices ∃ run t, Shows b.addresses did run ∧ TablesOf mem r t ∧ Shape r t ∧
       Agrees b sound r t run none by
     obtain ⟨run, _, shows_, -, -, agrees⟩ := this

@@ -205,8 +205,8 @@ structure Usable (set : Settings) (run : List Event) (h a : Nat) (request : Requ
 /-- Place `k` is a query of this lookup, a connection asked for to serve it, or a
 smaller offer. Each costs a unit of its work. -/
 def Spends (run : List Event) (h a k : Nat) : Prop :=
-  a < k ∧ ((∃ route s, run[k]? = some (.sent h route s)) ∨ run[k]? = some (.connect h) ∨
-    run[k]? = some (.reduced h))
+  a < k ∧ ((∃ route s, run[k]? = some (.sent h route s)) ∨
+    (∃ server, run[k]? = some (.connect h server)) ∨ run[k]? = some (.reduced h))
 
 /-- Place `k` is something that can cost this lookup a unit of its work: what it
 `Spends`, and the first reply to one of its queries, which can make it ask again. A connection serves every lookup
@@ -264,14 +264,15 @@ def MayFail (set : Settings) (run : List Event) (h a : Nat) (request : Request) 
 /-- At place `i` the resolver gives a query or asks for a connection, for any
 lookup, or it has nothing to give. -/
 def GoesOn (run : List Event) (i : Nat) : Prop :=
-  (∃ h route s, run[i]? = some (.sent h route s)) ∨ (∃ h, run[i]? = some (.connect h)) ∨
+  (∃ h route s, run[i]? = some (.sent h route s)) ∨ (∃ h server, run[i]? = some (.connect h server)) ∨
     run[i]? = some .drained
 
 /-- A lookup that is over ends before the resolver goes on, and one that has no
 work left neither sends nor asks for a connection. -/
 def Ends (set : Settings) (run : List Event) (h a : Nat) (request : Request) (i : Nat) : Prop :=
   (GoesOn run i → ¬ TimeOver set run a request i) ∧
-  ((∃ route s, run[i]? = some (.sent h route s)) ∨ run[i]? = some (.connect h) →
+  ((∃ route s, run[i]? = some (.sent h route s)) ∨
+      (∃ server, run[i]? = some (.connect h server)) →
     ¬ Many set.work i (Spends run h a))
 
 /-! ## The statement -/
