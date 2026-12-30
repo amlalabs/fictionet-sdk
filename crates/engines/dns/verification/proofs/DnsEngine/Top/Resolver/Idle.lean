@@ -26,9 +26,11 @@ def Wants (t : Tables) (set : resolver.Settings) (slot : Usize) (row : lookup.Lo
 /-- RFC 7766 6.2.3: a resolver closes a connection that the program did not abort only
 when the session on it is idle (`ClientSessionIdle`): no lookup over TCP has a query in
 flight on it, or can still ask its server. It closes every idle one. -/
-theorem close_rfc (r r' : resolver.Resolver M L S T C R D P) (t : Tables)
-    (tables : TablesOf mem r t) (out : Option Output)
-    (run : resolver.Resolver.next_close mem r = ok (out, r')) :
+def ClosesIdle (mem : resolver.Memory M L S T C R D P)
+    (close : resolver.Resolver M L S T C R D P →
+      Result (Option Output × resolver.Resolver M L S T C R D P)) : Prop :=
+  ∀ (r r' : resolver.Resolver M L S T C R D P) (t : Tables), TablesOf mem r t →
+    ∀ out : Option Output, close r = ok (out, r') →
     let flies := fun key slot row a => t.Going slot row ∧ row.tcp = true ∧
       a ∈ t.attemptsOf r.settings slot row ∧ a.route = .Tcp key
     match out with
@@ -41,8 +43,10 @@ theorem close_rfc (r r' : resolver.Resolver M L S T C R D P) (t : Tables)
     | some _ => False
     | none => ∀ conn ∈ t.connections.val, (∀ key, conn.link ≠ .Closing key) ∧
         ∀ key, conn.link = .Open key → ∃ slot row, Wants t r.settings slot row conn.remote ∨
-          ∃ a, flies key slot row a := by
-  intro flies
+          ∃ a, flies key slot row a
+
+theorem close_rfc : ClosesIdle mem (resolver.Resolver.next_close mem) := by
+  intro r r' t tables out run flies
   -- A connection serves a lookup when one wants it or has a query on it.
   have serves : ∀ {key remote b}, resolver.Resolver.serves mem r key remote = ok b →
       (b = true ↔ ∃ slot row, Wants t r.settings slot row remote ∨ ∃ a, flies key slot row a) := by

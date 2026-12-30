@@ -22,11 +22,13 @@ variable {M L S T C R D P : Type} (mem : resolver.Memory M L S T C R D P)
   of the round trips between the two addresses, or above the first guess when there is
   none (`TimeoutOk`). RFC 1123 6.1.3.3 asks for an upper bound: five minutes, which is
   below that wait when the mean is above 200 seconds. -/
-theorem udp_rfc (lawful : MemoryLawful mem) (r r' : resolver.Resolver M L S T C R D P)
-    (t t' : Tables) (tables : TablesOf mem r t) (tables' : TablesOf mem r' t') (slot : Usize)
-    (row : lookup.LookupRow) (going : t.Going slot row) (udp : row.tcp = false)
-    (apart : (endpoints (t.serversOf r.settings slot row)).Nodup) (out : Option Output)
-    (run : resolver.Resolver.act mem r slot = ok (out, r')) :
+def SendsOnlyWhatItMay (mem : resolver.Memory M L S T C R D P)
+    (act : resolver.Resolver M L S T C R D P → Usize →
+      Result (Option Output × resolver.Resolver M L S T C R D P)) : Prop :=
+  ∀ (r r' : resolver.Resolver M L S T C R D P) (t t' : Tables), TablesOf mem r t →
+    TablesOf mem r' t' → ∀ (slot : Usize) (row : lookup.LookupRow), t.Going slot row →
+    row.tcp = false → (endpoints (t.serversOf r.settings slot row)).Nodup →
+    ∀ out : Option Output, act r slot = ok (out, r') →
     let next := Next row (t.serversOf r.settings slot row) r.settings.sends_per_server
     let fits := fun port : U16 => Dns.QueryPortRange (DnsQueryWire.u16Fin port) ∧
       Dns.PortExclusionsUnavailable (t.ports.val.map DnsQueryWire.u16Fin)
@@ -49,8 +51,11 @@ theorem udp_rfc (lawful : MemoryLawful mem) (r r' : resolver.Resolver M L S T C 
     | some _ => False
     | none => (∀ k s, next k s → r.now.val < s.next.val) ∨
         (∃ k s, next k s ∧ s.next.val ≤ r.now.val) ∧
-          (r.draw = none ∨ ∃ draw, r.draw = some draw ∧ ¬ fits draw.port ∧ r'.draw = none) := by
-  intro next fits
+          (r.draw = none ∨ ∃ draw, r.draw = some draw ∧ ¬ fits draw.port ∧ r'.draw = none)
+
+theorem udp_rfc (lawful : MemoryLawful mem) :
+    SendsOnlyWhatItMay mem (resolver.Resolver.act mem) := by
+  intro r r' t t' tables tables' slot row going udp apart out run next fits
   have fits_ : ∀ {port}, fits port ↔ PortFits t r.settings port := by
     intro port
     refine and_congr_right fun _ => and_congr_left fun _ => ?_

@@ -74,15 +74,17 @@ private theorem use_ok (lawful : MemoryLawful mem) {r r' : resolver.Resolver M L
   it (`PruneRecommended`), and nothing else removes one;
 * RFC 1035 7.3: a round trip is measured from the query that the reply answers
   (`RttSampleOk`), and remembered for its two addresses. -/
-theorem reply_rfc (lawful : MemoryLawful mem) (r r' : resolver.Resolver M L S T C R D P)
-    (t t' : Tables) (tables : TablesOf mem r t) (tables' : TablesOf mem r' t') (octets : Slice U8)
-    (msg : message.Message) (m : Dns.Message) (read : ReadFrom octets msg m)
-    (slot place : Usize) (row : lookup.LookupRow) (going : t.Going slot row)
-    (a : lookup.Attempt) (asked : (t.attemptsOf r.settings slot row)[place.val]? = some a)
-    (server : lookup.ServerRow)
-    (from_ : (t.serversOf r.settings slot row)[a.server.val]? = some server)
-    (apart : (endpoints (t.serversOf r.settings slot row)).Nodup) (taken : Taken)
-    (run : resolver.Resolver.reply mem r slot place msg = ok (taken, r')) :
+def UsesReply (mem : resolver.Memory M L S T C R D P)
+    (reply : resolver.Resolver M L S T C R D P → Usize → Usize → message.Message →
+      Result (Taken × resolver.Resolver M L S T C R D P)) : Prop :=
+  ∀ (r r' : resolver.Resolver M L S T C R D P) (t t' : Tables), TablesOf mem r t →
+    TablesOf mem r' t' →
+    ∀ (octets : Slice U8) (msg : message.Message) (m : Dns.Message), ReadFrom octets msg m →
+    ∀ (slot place : Usize) (row : lookup.LookupRow), t.Going slot row →
+    ∀ a : lookup.Attempt, (t.attemptsOf r.settings slot row)[place.val]? = some a →
+    ∀ server : lookup.ServerRow, (t.serversOf r.settings slot row)[a.server.val]? = some server →
+    (endpoints (t.serversOf r.settings slot row)).Nodup →
+    ∀ taken : Taken, reply r slot place msg = ok (taken, r') →
     ∃ after, t'.lookups.val[slot.val]? = some after ∧
       (∃ again, Dns.TcReplyHandling m (replyLimit a) (usedReply taken after) again ∧
         ∀ limit, again = some limit → taken = .Again ∧ after.tcp = true ∧ limit = 65535) ∧
@@ -104,7 +106,11 @@ theorem reply_rfc (lawful : MemoryLawful mem) (r r' : resolver.Resolver M L S T 
         | none => t'.roundTrips = t.roundTrips
         | some time => ∃ host remote, a.route = .Udp host remote ∧
             round_trips.remember t.roundTrips r.oldest host.address remote time =
-              ok (r'.oldest, t'.roundTrips) := by
+              ok (r'.oldest, t'.roundTrips)
+
+theorem reply_rfc (lawful : MemoryLawful mem) : UsesReply mem (resolver.Resolver.reply mem) := by
+  intro r r' t t' tables tables' octets msg m read slot place row going a asked server from_ apart
+    taken run
   have here := going.1
   have limit : replyLimit a ≤ 65535 := by
     simp only [replyLimit]

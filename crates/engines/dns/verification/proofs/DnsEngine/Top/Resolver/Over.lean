@@ -18,9 +18,10 @@ def resultOf : Failure → Dns.Resolver.Result
 /-- RFC 1035 7.1 and RFC 1123 6.1.3.3: a lookup is over at its deadline, and when its
 work is spent and the wait for its last query is over, and not before. It ends then with
 a temporary failure, never as absent data (RFC 1034 5.2.3). -/
-theorem over_rfc (row : lookup.LookupRow) (now : U64) (live : row.state = .Live) :
+def EndsInTime (over : lookup.LookupRow → U64 → Result (Option Failure)) : Prop :=
+  ∀ (row : lookup.LookupRow) (now : U64), row.state = .Live →
     let spent := row.remaining.val = 0 ∧ row.next.val ≤ now.val
-    ∃ r, lookup.over row now = ok r ∧
+    ∃ r, over row now = ok r ∧
       (r = some .Timeout ↔ row.deadline.val ≤ now.val) ∧
       (r = some .Exhausted ↔ now.val < row.deadline.val ∧ spent) ∧
       (r = none ↔ now.val < row.deadline.val ∧ ¬ spent) ∧
@@ -28,7 +29,10 @@ theorem over_rfc (row : lookup.LookupRow) (now : U64) (live : row.state = .Live)
         Dns.Resolver.TemporaryFailureNotAbsence none (resultOf why)) ∧
       ∀ (limits : Dns.Resolver.RequestLimits) (retries : Nat), retries ≤ limits.retries → spent →
         Dns.Resolver.RetryExhaustionOk limits (limits.work - row.remaining.val) retries false
-          r.isNone (r.any fun why => resultOf why = .temporaryFailure) := by
+          r.isNone (r.any fun why => resultOf why = .temporaryFailure)
+
+theorem over_rfc : EndsInTime lookup.over := by
+  intro row now live
   by_cases late : row.deadline.val ≤ now.val
   · refine ⟨some .Timeout, by simp [lookup.over, live, late], ?_⟩
     simp [late, resultOf, Dns.Resolver.TemporaryFailureNotAbsence, Nat.not_lt.mpr late]

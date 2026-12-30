@@ -79,21 +79,25 @@ termination_by t.lookups.val.length - slot.val
 /-- RFC 5452 9.1 and RFC 7766 7: a reply is given to a lookup that goes on, for a query
 of it that the reply answers on the way it was sent (`Answers`), and is turned down only
 when there is no such query. -/
-theorem answered_rfc (r : resolver.Resolver M L S T C R D P) (t : Tables)
-    (tables : TablesOf mem r t) (route : fictionet_engine_dns.Route) (octets : Slice U8)
-    (msg : message.Message) (m : Dns.Message) (read : ReadFrom octets msg m)
-    (named : ∀ slot row, t.Going slot row → ∃ n, Dns.Name.Valid n ∧
-      DnsQueryWire.nameOf row.question = Dns.Name.flat n)
-    (found : Option (Usize × Usize))
-    (run : resolver.Resolver.answered mem r route msg = ok found) :
+def FindsQuery (mem : resolver.Memory M L S T C R D P)
+    (answered : resolver.Resolver M L S T C R D P → fictionet_engine_dns.Route →
+      message.Message → Result (Option (Usize × Usize))) : Prop :=
+  ∀ (r : resolver.Resolver M L S T C R D P) (t : Tables), TablesOf mem r t →
+    ∀ (route : fictionet_engine_dns.Route) (octets : Slice U8) (msg : message.Message)
+      (m : Dns.Message), ReadFrom octets msg m →
+    (∀ slot row, t.Going slot row → ∃ n, Dns.Name.Valid n ∧
+      DnsQueryWire.nameOf row.question = Dns.Name.flat n) →
+    ∀ found : Option (Usize × Usize), answered r route msg = ok found →
     let answers := fun slot row a => t.Going slot row ∧ a ∈ t.attemptsOf r.settings slot row ∧
       wayOf a.route = wayOf route ∧
       ∃ s, SentBy row.question a s ∧ Answers s (wayOf route) m octets.val.length
     match found with
     | some (slot, place) => ∃ row a, answers slot row a ∧
         (t.attemptsOf r.settings slot row)[place.val]? = some a
-    | none => ∀ slot row a, ¬ answers slot row a := by
-  intro answers
+    | none => ∀ slot row a, ¬ answers slot row a
+
+theorem answered_rfc : FindsQuery mem (resolver.Resolver.answered mem) := by
+  intro r t tables route octets msg m read named found run answers
   obtain ⟨code, isOpcode, opcodeVal⟩ := opcode_ok read
   simp only [resolver.Resolver.answered, response_ok read, isOpcode, tables.lookups, bind_ok] at run
   split at run

@@ -213,13 +213,19 @@ theorem checked_passes {A : Type} {b : builder.Builder A} (sound : SettingsOk b)
 variable {A M L S T C R D P : Type} (mem : resolver.Memory M L S T C R D P)
 
 /-- A resolver has the settings of its builder, and `SettingsOk` holds of them. -/
-theorem built_rfc (b : builder.Builder A) (now : fictionet_core.Time)
-    (arenas : resolver.Arenas M L S T C R D P) (r : resolver.Resolver M L S T C R D P)
-    (run : builder.Builder.build_in mem b now arenas = ok (.Ok r)) :
+def Builds (build : builder.Builder A → fictionet_core.Time →
+    resolver.Arenas M L S T C R D P →
+    Result (core.result.Result (resolver.Resolver M L S T C R D P) builder.BuildError)) : Prop :=
+  ∀ (b : builder.Builder A) (now : fictionet_core.Time)
+    (arenas : resolver.Arenas M L S T C R D P) (r : resolver.Resolver M L S T C R D P),
+    build b now arenas = ok (.Ok r) →
     SettingsOk b ∧ r.settings =
       { servers := b.limits.servers, work := b.limits.work, udp_reply_bytes := b.udp_reply_bytes,
         retry_least_ms := b.retry_least_ms, first_round_trip_ms := b.first_round_trip_ms,
-        sends_per_server := b.sends_per_server, tcp_wait_ms := b.tcp_wait_ms } := by
+        sends_per_server := b.sends_per_server, tcp_wait_ms := b.tcp_wait_ms }
+
+theorem built_rfc : Builds (A := A) (builder.Builder.build_in mem) := by
+  intro b now arenas r run
   obtain ⟨checked, -, new⟩ := build_in_ok run
   exact ⟨(checked_ok b checked).1, new_settings new⟩
 

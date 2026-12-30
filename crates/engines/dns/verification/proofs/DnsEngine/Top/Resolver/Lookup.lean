@@ -31,10 +31,12 @@ Then it has the work and the size of a reply that the resolver was built with, a
 time the program gave it, or that of its work with the longest wait each when that is
 shorter. One not taken in changes nothing, and only a missing place makes the resolver
 busy. -/
-theorem lookup_rfc (lawful : MemoryLawful mem) (r r' : resolver.Resolver M L S T C R D P)
-    (t t' : Tables) (tables : TablesOf mem r t) (tables' : TablesOf mem r' t')
-    (asked : fictionet_engine_dns.Lookup) (answer : Answer)
-    (run : resolver.Resolver.take_above mem r (.Lookup asked) = ok (answer, r')) :
+def TakesIn (mem : resolver.Memory M L S T C R D P)
+    (take : resolver.Resolver M L S T C R D P → Application →
+      Result (Answer × resolver.Resolver M L S T C R D P)) : Prop :=
+  ∀ (r r' : resolver.Resolver M L S T C R D P) (t t' : Tables), TablesOf mem r t →
+    TablesOf mem r' t' → ∀ (asked : fictionet_engine_dns.Lookup) (answer : Answer),
+    take r (.Lookup asked) = ok (answer, r') →
     let held := ∃ row ∈ t.lookups.val, row.state ≠ .Free ∧ row.handle = asked.handle
     let full := ∀ row ∈ t.lookups.val, row.state ≠ .Free
     (answer = .Refused ↔ ¬ Askable r.settings asked ∨ held) ∧
@@ -47,8 +49,10 @@ theorem lookup_rfc (lawful : MemoryLawful mem) (r r' : resolver.Resolver M L S T
         (r.now.val + r.settings.work.val * max 300000 r.settings.tcp_wait_ms.val) ∧
       row.remaining = r.settings.work ∧ row.udp_bytes = r.settings.udp_reply_bytes ∧
       row.attempts.val = 0 ∧ row.next = r.now ∧
-      (t'.serversOf r.settings slot row).map (·.remote) = asked.servers.val.map (·.remote)) := by
-  intro held full
+      (t'.serversOf r.settings slot row).map (·.remote) = asked.servers.val.map (·.remote))
+
+theorem lookup_rfc (lawful : MemoryLawful mem) : TakesIn mem (resolver.Resolver.take_above mem) := by
+  intro r r' t t' tables tables' asked answer run held full
   obtain ⟨sound, answers, iff⟩ := servers_rfc asked.servers r.settings.servers
   have askable : Askable r.settings asked ↔
       asked.question.qtype ≠ 252#u16 ∧ asked.question.qtype ≠ 251#u16 ∧ sound = true := by

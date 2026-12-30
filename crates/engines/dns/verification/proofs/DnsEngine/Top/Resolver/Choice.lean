@@ -189,8 +189,10 @@ decreasing_by all_goals omega
 /-- A lookup asks a server that `Next` allows, for as long as there is one: over UDP the
 first whose own wait is over (`first_ready`), over TCP the first (`first_next`). When
 each has to wait, `first_ready` gives the time the first wait is over. -/
-theorem next_rfc (now : U64) (apart : (endpoints servers.val).Nodup) :
-    ∃ over first ready, lookup.round_over servers row.tcp sends = ok over ∧
+def ChoosesNext (round_over : Slice lookup.ServerRow → Bool → U32 → Result Bool) : Prop :=
+  ∀ (row : lookup.LookupRow) (servers : Slice lookup.ServerRow) (sends : U32) (now : U64),
+    (endpoints servers.val).Nodup →
+    ∃ over first ready, round_over servers row.tcp sends = ok over ∧
       lookup.first_next row servers sends over = ok first ∧
       lookup.first_ready row servers sends over now = ok ready ∧
       (match first with
@@ -200,7 +202,10 @@ theorem next_rfc (now : U64) (apart : (endpoints servers.val).Nodup) :
       | .Ok k => ∃ s, Next row servers.val sends k s ∧ s.next.val ≤ now.val
       | .Err wait => (∀ k s, Next row servers.val sends k s → now.val < s.next.val ∧
           wait.val ≤ s.next.val) ∧
-          (wait = core.num.U64.MAX ∨ ∃ k s, Next row servers.val sends k s ∧ wait = s.next) := by
+          (wait = core.num.U64.MAX ∨ ∃ k s, Next row servers.val sends k s ∧ wait = s.next)
+
+theorem next_rfc : ChoosesNext lookup.round_over := by
+  intro row servers sends now apart
   obtain ⟨over, round, iff⟩ := round_ok servers row.tcp sends
   have next := is_next_ok row servers sends apart iff
   obtain ⟨first, answer, found⟩ := search (n := Slice.len servers)
