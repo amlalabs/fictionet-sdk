@@ -48,7 +48,7 @@ private theorem takes_eq (a : lookup.Attempt) (octets : Usize) {s : Sent} (opt :
 variable {octets : Slice U8} {msg : message.Message} {m : Dns.Message}
 
 /-- The ID and the number of questions of a read message. -/
-private theorem counts_ok (read : ReadFrom octets msg m) :
+theorem counts_ok (read : ReadFrom octets msg m) :
     (∃ id, message.Message.id msg = ok id ∧ m.header.id = DnsQueryWire.u16Fin id) ∧
       ∃ count, message.Message.question_count msg = ok count ∧ count.val = m.question.length := by
   have least : 12 ≤ msg.octets.val.length := read.holds.same ▸ read.holds.least

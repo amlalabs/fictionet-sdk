@@ -77,7 +77,7 @@ private theorem next_end_loop_shape {r : resolver.Resolver M L S T C R D P} {t :
 termination_by t.lookups.length - i.val
 decreasing_by all_goals scalar_decr_tac
 
-private theorem next_close_loop_shape (lawful : MemoryLawful mem) (tables : TablesOf mem r t)
+theorem next_close_loop_shape (lawful : MemoryLawful mem) (tables : TablesOf mem r t)
     (shape : Shape r t) (i : Usize) :
     resolver.Resolver.next_close_loop mem r i
       ⦃ _ opened now draw oldest settings l s a c m d p => Shaped mem

@@ -70,11 +70,13 @@ def asked : fictionet_engine_dns.Lookup where
   edns := .Optional
   tcp_first := false
 
-theorem ran : ∃ r, Ran sliceMemory builder [.built 0#u64, .above (.Lookup asked) .Consumed] r := by
-  obtain ⟨r, run⟩ := made
-  have short : ∀ rows, sliceMemory.coreconvertAsRefSelf_ServersSliceServerRowInst.as_ref
-      tables.servers = ok rows → rows.length < Usize.max := fun rows is_ => by
-    cases ok_inj is_; simp [tables, table]; scalar_tac
+private theorem short : ∀ rows, sliceMemory.coreconvertAsRefSelf_ServersSliceServerRowInst.as_ref
+    tables.servers = ok rows → rows.length < Usize.max := fun rows is_ => by
+  cases ok_inj is_; simp [tables, table]; scalar_tac
+
+/-- A new resolver takes the lookup in. -/
+theorem taken {r} (run : builder.Builder.build_in sliceMemory builder 0#u64 tables = ok (.Ok r)) :
+    ∃ r', resolver.Resolver.take_above sliceMemory r (.Lookup asked) = ok (.Consumed, r') := by
   have shaped := build_in_shaped sliceMemory_lawful _ _ _ short run
   obtain ⟨-, -, -, t, tables, many, -, -, -, free⟩ := built_ok sliceMemory_lawful run
   obtain ⟨answer, r', call, t', tables', -⟩ := take_above_returns sliceMemory_lawful shaped
@@ -93,7 +95,7 @@ theorem ran : ∃ r, Ran sliceMemory builder [.built 0#u64, .above (.Lookup aske
     obtain ⟨slot, rfl⟩ := usize_of_le (m := t.lookups.len) (by simpa using below.le)
     exact free slot _ (by simp only [Tables.held, at_]; rfl)
   cases answer with
-  | Consumed => exact ⟨r', .call _ _ _ _ (.built _ _ _ short run) (.above _ _ call)⟩
+  | Consumed => exact ⟨r', call⟩
   | Refused =>
     exact ((refused.1 rfl).elim (· askable) fun ⟨row, mem, used, _⟩ => used (empty row mem)).elim
   | Busy =>
@@ -103,6 +105,11 @@ theorem ran : ∃ r, Ran sliceMemory builder [.built 0#u64, .above (.Lookup aske
       simp [none_, builder] at this
     obtain ⟨row, mem⟩ := List.exists_mem_of_ne_nil _ some_
     exact absurd (empty row mem) (full row mem)
+
+theorem ran : ∃ r, Ran sliceMemory builder [.built 0#u64, .above (.Lookup asked) .Consumed] r := by
+  obtain ⟨r, run⟩ := made
+  obtain ⟨r', call⟩ := taken run
+  exact ⟨r', .call _ _ _ _ (.built _ _ _ short run) (.above _ _ call)⟩
 
 /-- Its run is one of `resolver_rfc`, and holds the lookup. -/
 theorem kept : ∃ r run, Ran sliceMemory builder [.built 0#u64, .above (.Lookup asked) .Consumed] r ∧
