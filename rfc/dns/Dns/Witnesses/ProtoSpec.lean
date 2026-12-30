@@ -486,13 +486,25 @@ end BesideCname
 @[simp] def mxSub : RR := ⟨exN, 15, 1, 3600, .mx 10 subExN⟩
 @[simp] def subA : RR := ⟨subExN, 1, 1, 3600, .a 0xC000023C⟩
 
-/-- The answer to `ex. MX`, with the additional records `extra`. -/
+/-- The query `ex. MX`. -/
+@[simp] def qMx : Message := ⟨hdr 63 false 0 false false 0, [⟨exN, 15, 1⟩], [], [], []⟩
+
+/-- The answer to it, with the additional records `extra`. -/
 @[simp] def rMx (extra : List AdditionalRecord) : Message :=
   ⟨hdr 63 true 0 true false 0, [⟨exN, 15, 1⟩], [mxSub], [], extra⟩
 
-/-- What the zone `ex.` may use of its data and those two records. -/
-abbrev usableMx : RR → Prop :=
-  UsableData [(zoneP, 1, configuredP ++ [mxSub, subA])] (configuredP ++ [mxSub, subA])
+/-- A server for the zone `ex.` with those two records. -/
+@[simp] def respMx : Responder :=
+  { opq := true
+    authentic := fun _ => False
+    permitted := fun _ => True
+    addresses := [server.addr]
+    zones := [(zoneP, 1, configuredP ++ [mxSub, subA])]
+    held := configuredP ++ [mxSub, subA]
+    recursionAvailable := false }
+
+/-- What that server may use of its data. -/
+abbrev usableMx : RR → Prop := UsableData respMx.zones respMx.held
 
 /-- The address at the cut is the child's, and no name server of the cut has it. -/
 theorem subA_ignored : ¬ usableMx subA := by
@@ -523,6 +535,24 @@ theorem mx_with_child_address_rejected : ¬ AdditionalLocal usableMx (rMx [.rr s
   simp [configuredP] at held
   rcases held with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
     first | exact subA_ignored available | exact absurd same.1.1 (by decide) | exact absurd same.1.2.2.1 (by decide)
+
+/-- The answer of the MX record alone meets every rule: `ResponderFullOk` holds. -/
+theorem mx_alone_full_ok : ResponderFullOk respMx qMx (rMx []) := by
+  refine full_of _ rfl rfl rfl rfl (by unfold RecursionResponseRules; decide)
+    (aa_of (by decide) (by decide)) (by unfold AnswerRRSetsComplete; decide)
+    (axfrAnswerOk_of_not (by decide)) mx_alone_ok ?_ (cnameLoopSignalled_of_no_cname (by decide))
+  intro z hz
+  obtain rfl := List.mem_singleton.mp hz
+  refine servedZoneRules_of (triple_inside (zoneStructure_append zoneStructureP (by decide)) rfl
+    (by decide) (by decide) (by decide) rfl (by decide) (by decide) (by decide) ?_)
+    (dsAtCutRules_of_type (by decide))
+  rintro _ _ _ _ (nx | ⟨-, open_⟩)
+  · exact absurd nx (by decide)
+  · exact absurd (terminal_of rfl (List.mem_cons_self ..) rfl rfl rfl (by decide) (by decide) _) open_
+
+/-- The answer with the child's address fails `ResponderFullOk`. -/
+theorem mx_with_child_address_full_rejected : ¬ ResponderFullOk respMx qMx (rMx [.rr subA]) :=
+  fun h => mx_with_child_address_rejected h.2.2.2.2.1.2
 
 end Dns.ResponderWitnesses
 

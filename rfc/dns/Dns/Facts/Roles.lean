@@ -177,6 +177,22 @@ theorem zoneStructureP : ZoneStructure zoneP 1 configuredP := by
     simp [configuredP] at ha
     rcases ha with rfl | rfl | rfl | rfl | rfl <;> simp at ht
 
+/-- A zone keeps its structure with more data that is no NS, SOA, NXT (30) or DS (43) RR. -/
+theorem zoneStructure_append {z : Zone} {cls : Fin (2 ^ 16)} {conf extra : List RR}
+    (h : ZoneStructure z cls conf) (plain : ∀ r ∈ extra, r.type.val ∉ [2, 6, 30, 43]) :
+    ZoneStructure z cls (conf ++ extra) := by
+  have old : ∀ r ∈ conf ++ extra, r.type.val ∈ [2, 6, 30, 43] → r ∈ conf := fun r hr ht =>
+    (List.mem_append.mp hr).resolve_right fun hx => plain r hx ht
+  have more : ∀ r ∈ conf, r ∈ conf ++ extra := fun _ => List.mem_append_left _
+  obtain ⟨valid, ⟨n, hn, isNs⟩, ⟨s, hs, so, sc, st, one⟩, cuts, apart, below, nxt, ds⟩ := h
+  exact ⟨valid, ⟨n, more n hn, isNs⟩,
+    ⟨s, more s hs, so, sc, st, fun r hr hz hc ht => one r (old r hr (by simp [ht, RRType.soa])) hz hc ht⟩,
+    fun c hc => have ⟨v, b, ne, r, hr, isCut⟩ := cuts c hc; ⟨v, b, ne, r, more r hr, isCut⟩, apart,
+    fun r hr hc ht => below r (old r hr (by simp [ht, RRType.ns])) hc ht,
+    fun a ha ht b hb hab => nxt a (old a ha (by simp [ht])) ht b
+      (old b hb (by simp [← show a.type = b.type from hab.2.2, ht])) hab,
+    fun r hr hc ht => ds r (old r hr (by simp [ht])) hc ht⟩
+
 theorem cnameExclusiveP : CnameExclusive configuredP := by
   intro a ha ht
   simp [configuredP] at ha
