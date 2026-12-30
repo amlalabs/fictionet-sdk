@@ -58,12 +58,17 @@ theorem command_update (record : Recorded cfg old s) (safe : WriterSafe s)
   simp only [Update]
   cases start : Committed s next cmd with
   | none =>
-    apply progressed record
-    refine ⟨settings, clock, stamp, ?_⟩
-    intro body due written alarm
-    have same := keep body due written alarm
-    rw [WriterSafe.originOf, no_start start written] at same
-    exact same
+    have tracking : Tracks (WriterSafe.originOf { s with now := max s.now t } false) next := by
+      refine ⟨settings, clock, stamp, ?_⟩
+      intro body due written alarm
+      have same := keep body due written alarm
+      rw [WriterSafe.originOf, no_start start written] at same
+      exact same
+    obtain ⟨m, progress, stored⟩ := progressed record tracking
+    refine ⟨m, ⟨progress, ?_⟩, stored⟩
+    cases cmd <;> simp only [RequestActivity]
+    have stamped := (request_clock aR aM cB hH kK cC run).1
+    simpa only [stored.stamp, record.stamp, record.clock, progress.1] using stamped
   | some pair =>
     obtain ⟨wait, n⟩ := pair
     unfold Committed at start
@@ -71,7 +76,7 @@ theorem command_update (record : Recorded cfg old s) (safe : WriterSafe s)
     all_goals try contradiction
     rename_i w ready body
     cases Option.some.inj start
-    obtain ⟨_, sent, alarm⟩ := request_clock aR aM cB hH kK cC ready run body
+    obtain ⟨_, sent, alarm⟩ := (request_clock aR aM cB hH kK cC run).2 ready w body
     simp only [WriterSafe.originOf, record.settings, record.clock] at settings clock sent alarm
     refine ⟨_, rfl, { settings, clock, stamp := sent, alarm := ?_ }⟩
     cases wait

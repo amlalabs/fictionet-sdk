@@ -18,28 +18,45 @@ local notation "Engine" => Http1 B H K C HEAD LINES PENDING USER WIRE
 
 variable {s next : Http1 B H K C HEAD LINES PENDING USER WIRE}
 
+private def NoOutput (s next : Engine) : Prop :=
+  next.front.isSome = s.front.isSome ∧ next.wire.len = s.wire.len
+
 private theorem encoded {head line room kind wait ctx out}
     (run : rules.Http1.encode_request aR aM cB hH kK cC s head line room kind wait ctx =
       ok (out, next)) :
-    next.now = s.now ∧ next.config = s.config ∧ next.write = s.write := by
-  cases (encode_request_iff aR aM cB hH kK cC _ _ _ _ _ _ _ _).mp run <;> grind only
+    next.now = s.now ∧ Unchanged s next ∧ NoOutput s next := by
+  cases (encode_request_iff aR aM cB hH kK cC _ _ _ _ _ _ _ _).mp run <;> grind only [NoOutput, Unchanged]
 
 private theorem inserted {n h answer}
     (run : rules.Http1.insert aR aM cB hH kK cC s n h = ok (answer, next)) :
-    next.now = s.now ∧ next.config = s.config ∧ next.write = s.write := by
-  cases (http1_insert_iff aR aM cB hH kK cC _ _ _ _ _).mp run <;> subst next <;> exact ⟨rfl, rfl, rfl⟩
+    next.now = s.now ∧ Unchanged s next ∧ NoOutput s next := by
+  cases (http1_insert_iff aR aM cB hH kK cC _ _ _ _ _).mp run <;> subst next <;> simp [Unchanged, NoOutput]
 
-theorem sent_frame {w} (run : rules.Http1.send aR aM cB hH kK cC s w = ok next) :
-    Unchanged s next := by
-  cases (send_iff aR aM cB hH kK cC _ _ _).mp run <;> subst next <;> exact ⟨rfl, rfl, rfl⟩
+private theorem sent_frame {w} (run : rules.Http1.send aR aM cB hH kK cC s w = ok next) :
+    Unchanged s next ∧ (next.overrun = false → ¬ NoOutput s next) := by
+  cases (send_iff aR aM cB hH kK cC _ _ _).mp run <;> subst next
+  case front empty _ => simp [Unchanged, NoOutput, empty]
+  case overrun => simp [Unchanged]
+  case queued =>
+    rename_i q pushed
+    have more := Http1EngineLengthBody.push_ok s.wire w _ pushed
+    rcases more with ⟨_, eq, _⟩ | ⟨_, _, added⟩
+    · cases eq
+    have changed : q.len ≠ s.wire.len := by
+      intro eq
+      have grows := added.len
+      rw [eq] at grows
+      simp at grows
+    simp [Unchanged, NoOutput, changed]
 
-theorem emit_frame {ev} (run : rules.Http1.emit aR aM cB hH kK cC s ev = ok next) :
-    Unchanged s next := by
-  cases (emit_iff aR aM cB hH kK cC _ _ _).mp run <;> subst next <;> exact ⟨rfl, rfl, rfl⟩
+private theorem emit_frame {ev} (run : rules.Http1.emit aR aM cB hH kK cC s ev = ok next) :
+    Unchanged s next ∧ NoOutput s next ∧ (next.overrun = false → s.overrun = false) := by
+  cases (emit_iff aR aM cB hH kK cC _ _ _).mp run <;> subst next <;> simp [Unchanged, NoOutput]
 
 structure BodyStarted (s next : Engine) (number : U64) (wait : Bool) : Prop where
   config : next.config = s.config
   stamp : next.last_activity = s.last_activity
+  output : NoOutput s next
   body : ∃ w, next.write = .Body w ∧ w.number = number ∧
     (w.waiting = if wait then U64.checked_add s.now s.config.continue_wait else none)
 
@@ -49,19 +66,21 @@ theorem begin_wait {number kind wait expects}
   cases (start_request_body_iff aR aM cB hH kK cC _ _ _ _ _ _).mp run with
   | wait yes _ later w fields eq =>
     subst next
-    refine { config := rfl, stamp := rfl, body := ?_ }
+    refine { config := rfl, stamp := rfl, output := ⟨rfl, rfl⟩, body := ?_ }
     exact ⟨w, rfl, fields.number_eq, by
       rw [yes]
       exact fields.waiting_eq.trans (Result.ok_injective later).symm⟩
   | noWait off w fields eq =>
     subst next
-    refine { config := rfl, stamp := rfl, body := ?_ }
+    refine { config := rfl, stamp := rfl, output := ⟨rfl, rfl⟩, body := ?_ }
     exact ⟨w, rfl, fields.number_eq, by rw [off]; exact fields.waiting_eq⟩
 
 private def Sent (s next : Engine) (wait : Bool) : Prop :=
-  s.write = .Ready → ∀ w, next.write = .Body w →
+  (next.overrun = false → next.last_activity = if next.front.isSome = s.front.isSome ∧
+    next.wire.len = s.wire.len then s.last_activity else s.now) ∧
+  (s.write = .Ready → ∀ w, next.write = .Body w →
     next.config = s.config ∧ next.last_activity = s.now ∧
-    (w.waiting = if wait then U64.checked_add s.now s.config.continue_wait else none)
+    (w.waiting = if wait then U64.checked_add s.now s.config.continue_wait else none))
 
 private theorem request_sent {head line room kind wait ctx done}
     (run : rules.Http1.client_request aR aM cB hH kK cC s head line room kind wait ctx =
@@ -71,8 +90,8 @@ private theorem request_sent {head line room kind wait ctx done}
     rename_i active start send eq
     rw [active_eq, ok.injEq] at active
     split at start <;>
-      grind only [Sent, → encoded, → inserted, → sent_frame, → begin_wait, cases BodyStarted, Unchanged, ok.injEq]
-  all_goals grind only [Sent, → encoded, → inserted]
+      grind only [Sent, NoOutput, Unchanged, → encoded, → inserted, → sent_frame, → begin_wait, cases BodyStarted, ok.injEq]
+  all_goals grind only [Sent, NoOutput, Unchanged, → encoded, → inserted]
 
 private theorem dispatch_sent {head context method target version room kind wait done}
     (run : CommandStepRun aR aM cB hH kK cC s next
@@ -85,15 +104,12 @@ private theorem command_sent {head context method target version room kind wait}
       (.Request head context method target version room kind wait) = ok next) :
     Sent s next wait := by
   cases (command_iff aR aM cB hH kK cC _ _ _).mp run <;>
-    grind only [Sent, → dispatch_sent, → emit_frame, Unchanged]
+    grind only [Sent, NoOutput, Unchanged, → dispatch_sent, → emit_frame]
 
-theorem request_clock {head context method target version room kind wait now w}
-    (ready : s.write = .Ready)
+theorem request_clock {head context method target version room kind wait now}
     (run : Http1.take_above aR aM cB hH kK cC s now
-      (.Request head context method target version room kind wait) = ok (.Ok (), next))
-    (body : next.write = .Body w) :
-    next.config = s.config ∧ next.last_activity = max s.now now ∧
-      (w.waiting = if wait then U64.checked_add (max s.now now) s.config.continue_wait else none) := by
+      (.Request head context method target version room kind wait) = ok (.Ok (), next)) :
+    Sent { s with now := max s.now now } next wait := by
   unfold Http1.take_above at run
   obtain ⟨space, _, run⟩ := bind_eq_ok.mp run
   cases space
@@ -109,9 +125,9 @@ theorem request_clock {head context method target version room kind wait now w}
   split at commanded
   · rename_i later
     rw [max_eq_right (le_of_lt later)]
-    exact command_sent aR aM cB hH kK cC commanded ready w body
+    exact command_sent aR aM cB hH kK cC commanded
   · rename_i early
     rw [max_eq_left (le_of_not_gt early)]
-    exact command_sent aR aM cB hH kK cC commanded ready w body
+    exact command_sent aR aM cB hH kK cC commanded
 
 end Http1Timeout
