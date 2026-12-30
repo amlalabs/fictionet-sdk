@@ -531,6 +531,7 @@ structure AppendOut (s s' : responder.Server M Z R B O S X) (x : Slice U8)
         octetsOf MI s' = (octetsOf MI s).take s.octets_len.val ++ wireOf x.val ++
           (octetsOf MI s).drop (s.octets_len.val + x.length)
     | .Err e => e = .NoRoom ∧ n = s.octets_len ∧ octetsOf MI s' = octetsOf MI s
+  full : ∀ e, res = .Err e → (octetsOf MI s).length < s.octets_len.val + x.length
 
 /-- `append` of `x`: it writes `x` at `octets_len` and moves the mark past
 it, or refuses with `NoRoom` and keeps the octets read; nothing else
@@ -563,7 +564,7 @@ theorem append_spec
     have hview' : octetsOf MI { s with octets_len := n, arenas := { s.arenas with octets := back out' } } =
         wireOf out'.val := by
       simp only [octetsOf]; rw [listOf_ok _ _ _ (hm'.2 out' hl)]
-    refine ⟨back out', n, rfl, { length_eq := ?_, result := ?_ }⟩
+    refine ⟨back out', n, rfl, { length_eq := ?_, result := ?_, full := nofun }⟩
     · rw [hview', hsl]; simp [wireOf, Slice.length] at hl ⊢; exact hl
     · refine ⟨rfl, by simpa using hnv, ?_⟩
       rw [hview', hv, hview]
@@ -578,8 +579,11 @@ theorem append_spec
     have hview' : octetsOf MI { s with arenas := { s.arenas with octets := back out' } } =
         octetsOf MI s := by
       simp only [octetsOf]; rw [listOf_ok _ _ _ (hm'.2 out' rfl), listOf_ok _ _ _ hm'.1]
-    exact ⟨back out', s.octets_len, rfl,
-      { length_eq := congrArg List.length hview', result := ⟨rfl, rfl, hview'⟩ }⟩
+    refine ⟨back out', s.octets_len, rfl, { length_eq := congrArg List.length hview', result := ⟨rfl, rfl, hview'⟩, full := fun _ _ => ?_ }⟩
+    have full := mt hrest.fits.mpr Bool.false_ne_true
+    simp only [octetsOf, listOf_ok _ _ _ hm'.1, wireOf, List.length_map]
+    simp only [Slice.length] at full ⊢
+    omega
 
 end Append
 

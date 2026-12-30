@@ -28,6 +28,7 @@ open Aeneas Aeneas.Std Result fictionet_engine_dns
 open fictionet_core.addresses
 open DnsResponderRun DnsResponderLift DnsResponderLookupFrame DnsResponderFinish DnsResponderLookupBuilt
 open DnsResponderEchoed (echoReply)
+open DnsEffect.Responder.Store (DataClass)
 
 namespace DnsResponderLookupDone
 
@@ -359,7 +360,7 @@ structure DoneGiven (MI : responder.Memory M Z R B O S X) (config : responder.Co
     (s1 : Slice U8) (self1 : responder.Server M Z R B O S X) (rp1 : responder.write.Reply) (L : Secs) :
     Prop extends QuestionTaken MI config s query m q Q asked t len1 s1 where
   not_xfr : ¬ (q.qtype.val = 251 ∨ q.qtype.val = 252)
-  class_ok : ¬ (q.qclass.val = 0 ∨ 254 ≤ q.qclass.val)
+  class_ok : DataClass q.qclass.val
   follow_ok : responder.resolve.Server.follow MI (staged0 s t)
     (echoReply Q.opt.isSome responder.write.NOERROR len1 asked (DnsResponderEchoed.anyOf on))
     ask = ok (.Ok .Done, self1, rp1)

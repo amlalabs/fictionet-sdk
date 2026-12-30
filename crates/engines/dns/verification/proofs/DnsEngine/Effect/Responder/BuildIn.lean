@@ -41,6 +41,11 @@ inductive Built (mem : responder.Memory M Z R B O S X) (b : responder.builder.Bu
       (octetsLength : octets.length = need.octets.val)
       (stageLength : stage.length = need.stage.val)
       (sectionsLength : sections.length = need.sections.val)
+      (zones : ∃ rows, mem.coreconvertAsRefSelf_ZonesSliceZoneRowInst.as_ref arenas.zones = ok rows ∧ rows.length = b.limits.zones.val)
+      (records : ∃ rows, mem.coreconvertAsRefSelf_RecordsSliceRecordRowInst.as_ref arenas.records = ok rows ∧
+        rows.length = b.limits.records.val)
+      (blocked : ∃ rows, mem.coreconvertAsRefSelf_BlockedSliceBlockedRowInst.as_ref arenas.blocked = ok rows ∧
+        rows.length = b.limits.blocked.val)
       (fields : Made b.config arenas s) : Built mem b arenas s
 
 /-- A server comes out of the loop only when every table it had left to compare
@@ -93,9 +98,9 @@ theorem built (mem : responder.Memory M Z R B O S X) (b : responder.builder.Buil
   | Err => simp at run
   | Ok need =>
     obtain ⟨payload, laid⟩ := fits need rfl
-    obtain ⟨_, _, run⟩ := Library.bind_eq_ok.mp run
-    obtain ⟨_, _, run⟩ := Library.bind_eq_ok.mp run
-    obtain ⟨_, _, run⟩ := Library.bind_eq_ok.mp run
+    obtain ⟨_, viewZones, run⟩ := Library.bind_eq_ok.mp run
+    obtain ⟨_, viewRecords, run⟩ := Library.bind_eq_ok.mp run
+    obtain ⟨_, viewBlocked, run⟩ := Library.bind_eq_ok.mp run
     obtain ⟨octets, viewOctets, run⟩ := Library.bind_eq_ok.mp run
     obtain ⟨stage, viewStage, run⟩ := Library.bind_eq_ok.mp run
     obtain ⟨sections, viewSections, run⟩ := Library.bind_eq_ok.mp run
@@ -103,7 +108,10 @@ theorem built (mem : responder.Memory M Z R B O S X) (b : responder.builder.Buil
     exact .mk payload laid viewOctets viewStage viewSections
       (congrArg UScalar.val (same 3 (by simp) (by simp)))
       (congrArg UScalar.val (same 4 (by simp) (by simp)))
-      (congrArg UScalar.val (same 5 (by simp) (by simp))) fields
+      (congrArg UScalar.val (same 5 (by simp) (by simp)))
+      ⟨_, viewZones, laid.zones ▸ congrArg UScalar.val (same 0 (by simp) (by simp))⟩
+      ⟨_, viewRecords, laid.records ▸ congrArg UScalar.val (same 1 (by simp) (by simp))⟩
+      ⟨_, viewBlocked, laid.blocked ▸ congrArg UScalar.val (same 2 (by simp) (by simp))⟩ fields
 
 private theorem loop_takes (b : responder.builder.Builder A) (arenas : responder.Arenas M Z R B O S X)
     (tables : Array (responder.builder.Table × Usize × Usize) 6#usize) (same : ∀ t ∈ tables.val, t.2.1 = t.2.2) (n : Nat) :

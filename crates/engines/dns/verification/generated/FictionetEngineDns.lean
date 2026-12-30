@@ -431,6 +431,7 @@ public import FictionetEngineDns.Groups.responder_write_AnyAnswer_on
 public import FictionetEngineDns.Groups.responder_write_BADVERS
 public import FictionetEngineDns.Groups.responder_write_REFUSED
 public import FictionetEngineDns.Groups.responder_write_FORMERR
+public import FictionetEngineDns.Groups.responder_store_data_class
 public import FictionetEngineDns.Groups.responder_store_Server_record
 public import FictionetEngineDns.Groups.responder_store_Server_octets
 public import FictionetEngineDns.Groups.responder_store_DNAME

@@ -1,4 +1,5 @@
 import DnsEngine.Lemmas.Responder.Store.AddRecord1
+import DnsEngine.Lemmas.Responder.Store.CutPartner
 import DnsEngine.Lemmas.Responder.Store.HeldTtl
 import DnsEngine.Lemmas.Responder.Store.Stage
 import DnsEngine.Effect.Responder.Store.AddRecord
@@ -191,7 +192,7 @@ theorem add_record_added (hlaw : DnsResponderArena.MemoryLawful MI)
     rw [hrl3, hra3]; omega
   have hnew1 : NewRR (zoneRRs MI s3 row1.zone.val) x1 := by
     rw [hzrr3, fields.zone_]
-    exact newRR_of_rules MI zone n rec.kind hf.rules hf.kindOk.2 x1 rfl rfl
+    exact newRR_of_rules MI zone n rec.kind (hf.rules hb) hf.kindOk.2 x1 rfl rfl
   obtain ⟨on, hon⟩ := (hg.zoneRowsOk zone.val hzl).origin
   have hzorig : ∀ (z : Nat) (q : responder.ZoneRow) (m : Dns.Name),
       NameAt (octetsOf MI s) s.octets_len.val q.origin.val q.origin_len.val m →
@@ -242,7 +243,7 @@ theorem add_record_added (hlaw : DnsResponderArena.MemoryLawful MI)
     (by rw [hd3]; exact httl1) hblk1 hds1 hp4
   have hzrr4' := (push_view MI hlaw s3 s4 row1 x1 hrowok.rr hroom3 hp4).zone_rrs
   have hheld4 := hd3 ▸ (push_view MI hlaw s3 s4 row1 x1 hrowok.rr hroom3 hp4).held
-  obtain ⟨t4, i4', hs4, -⟩ := push_row_spec MI hlaw s3 s4 row1 hroom3 hp4
+  obtain ⟨t4, i4', hs4, pushed4⟩ := push_row_spec MI hlaw s3 s4 row1 hroom3 hp4
   have hgr4 : Grows MI s s4 := by
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
     · rw [hs4]; show s3.arenas.zones = _; rw [hs3]; exact hza2
@@ -250,7 +251,13 @@ theorem add_record_added (hlaw : DnsResponderArena.MemoryLawful MI)
     · rw [show octetsOf MI s4 = octetsOf MI s2 by rw [hs4, hs3]; rfl]; exact hf12
     · rw [hs4]; show s.octets_len.val ≤ s3.octets_len.val; rw [hs3, hn2]; omega
     · rw [hs4]; show s3.arenas.sections = _; rw [hs3]; exact hsec2
-    · rw [hs4]; show s3.blocked_len = _; rw [hs3]; exact hbl2
+    · have room3 : SameRoom MI s s3 := by rw [hs3]; exact _hta.room.trans MI ⟨rfl, rfl, rfl, rfl, rfl⟩
+      rw [hs4]; exact room3.trans MI ⟨rfl, pushed4.length_eq, rfl, rfl, rfl⟩
+  have octets4 : s4.octets_len.val ≤ s.octets_len.val + n.flat.length + (wireOf rec.data.val).length := by
+    rw [hs4]
+    show s3.octets_len.val ≤ _
+    rw [hs3, hn2, hownl]
+    simp [wireOf]
   have hx4 : x1 ∈ zoneRRs MI s4 zone.val := by
     rw [hzrr4' zone.val, ite_t (by rw [fields.zone_])]
     exact List.mem_append_right _ (List.mem_singleton_self _)
@@ -309,7 +316,7 @@ theorem add_record_added (hlaw : DnsResponderArena.MemoryLawful MI)
       · rw [ite_f hzk, List.append_nil]; exact hc.nodup k hk
     exact ⟨hg4, { added := fun _ => .added hrec hnew (by rw [hzrr4', hzrr3, ite_t (by rw [fields.zone_])]),
                   took := fun _ => ⟨x1, hrec, by simp [hheld4], by simp [hheld4], x1, by simp [hheld4], sameRR_refl _, rfl⟩,
-                  kept := fun e he => (by cases he), grows := hgr4 }, hcuts⟩
+                  kept := fun e he => (by cases he), grows := hgr4, octets_len := octets4 }, hcuts⟩
   | some other =>
   have hp5 := tail other rfl
   generalize s' = s5 at hp5 ⊢
@@ -417,7 +424,7 @@ theorem add_record_added (hlaw : DnsResponderArena.MemoryLawful MI)
     exact newDS_ns ono _ _ hrules_o x1 hx1t hcase'
   have hg5 := good_push_row MI hlaw hg4 row2 x1 hrowok2 hroom4 hnew2 hb2 httl2 hblk2 hds2 hp5
   have hzrr5 := (push_view MI hlaw s4 s5 row2 x1 hrowok2.rr hroom4 hp5).zone_rrs
-  obtain ⟨t5, i5', hs5, -⟩ := push_row_spec MI hlaw s4 s5 row2 hroom4 hp5
+  obtain ⟨t5, i5', hs5, pushed5⟩ := push_row_spec MI hlaw s4 s5 row2 hroom4 hp5
   have hgr5 : Grows MI s s5 := by
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
     · rw [hs5]; exact hgr4.zones
@@ -425,11 +432,11 @@ theorem add_record_added (hlaw : DnsResponderArena.MemoryLawful MI)
     · rw [show octetsOf MI s5 = octetsOf MI s4 by rw [hs5]; rfl]; exact hgr4.octets
     · rw [hs5]; exact hgr4.mark
     · rw [hs5]; exact hgr4.sections
-    · rw [hs5]; exact hgr4.blocked_len
+    · rw [hs5]; exact hgr4.room.trans MI ⟨rfl, pushed5.length_eq, rfl, rfl, rfl⟩
   have hheld5 := (push_view MI hlaw s4 s5 row2 x1 hrowok2.rr hroom4 hp5).held
   refine ⟨hg5, { added := fun _ => .added hrec hnew ?_,
                  took := fun _ => ⟨x1, hrec, by simp [hheld5, hheld4, hd3], by simp [hheld5, hheld4, hd3], x1, by simp [hheld5], sameRR_refl _, rfl⟩,
-                 kept := fun e he => (by cases he), grows := hgr5 }, ?_⟩
+                 kept := fun e he => (by cases he), grows := hgr5, octets_len := by rw [hs5]; exact octets4 }, ?_⟩
   · rw [hzrr5, hzrr4', hzrr3, ite_t (by rw [fields.zone_]), ite_f (fun he => hne (UScalar.eq_of_val_eq he)), List.append_nil]
   · intro hc
     have _hpv5 := push_view MI hlaw s4 s5 row2 x1 hrowok2.rr hroom4 hp5
@@ -523,7 +530,7 @@ theorem add_staged_goodW (hlaw : DnsResponderArena.MemoryLawful MI)
     exact ⟨hg, { added := fun _ => .held read mem same rfl,
                  took := fun _ => ⟨x, read, List.Subset.refl _, fun _ => .inl, y, mem_held MI mem, same,
                    held_ttl MI hlaw hg (zone_view MI hlaw hg zone inUse).1 facts read y (mem_held MI mem) same.1⟩,
-                 kept := fun e he => (by cases he), grows := (Kept.refl MI hmark).grows }, id⟩
+                 kept := fun e he => (by cases he), grows := (Kept.refl MI hmark).grows, octets_len := by omega }, id⟩
   | .ownerFails (owner_ := ha1) .. =>
     obtain ⟨t1, n1, rfl, hao⟩ := append_spec MI hlaw.octets s _ rec.owner _ ha1
     have hl1 := hao.length_eq
@@ -588,7 +595,7 @@ theorem add_record_goodW (hlaw : DnsResponderArena.MemoryLawful MI)
     have ⟨_, cls, _, rrs⟩ := view.funs
     exact ⟨hg', { added := fun he => by rw [← cls, ← rrs]; exact out.added he,
                   took := fun he => by rw [← cls, ← view.data]; exact out.took he, kept := fun e he => hk.trans MI (out.kept e he),
-                  grows := hk.grows.trans MI out.grows }, cuts ∘ Cuts.of_kept MI hg hk⟩
+                  grows := hk.grows.trans MI out.grows, octets_len := hk.octets_len ▸ out.octets_len }, cuts ∘ Cuts.of_kept MI hg hk⟩
 
 /-- `add_record` keeps the invariant. -/
 theorem add_record_good (hlaw : DnsResponderArena.MemoryLawful MI)

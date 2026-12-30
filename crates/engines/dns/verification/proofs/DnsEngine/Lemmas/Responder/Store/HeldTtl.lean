@@ -1,4 +1,5 @@
 import DnsEngine.Lemmas.Responder.Store.Accepted
+import DnsEngine.Lemmas.Responder.Store.CoveredType
 import DnsEngine.Lemmas.Responder.Store.Push
 
 /-! # The TTL of a record that is accepted
@@ -36,8 +37,9 @@ theorem held_ttl (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.
   refine congrArg fin32 (sameTtl j inside y row.rr isClass isKind (read.owner ▸ set_.owner) fun oc' octets' => ?_)
   obtain rfl : oc = oc' := by simpa [octets] using octets'
   rw [isKind, isClass] at fits
-  rw [covered_eq kind ((zoneRows MI s)[zone.val]).class oc data _ y x (by rw [type, isKind]) read.type fits
-    (by have := read.fits; rwa [clOf_eq MI s inUse, fin16_val] at this) (view ▸ at_of_slice row.flat) read.flat set_.covered]
+  rw [(covered_iff (cls := ((zoneRows MI s)[zone.val]).class) (by rw [type, isKind]) read.type fits
+    (by have := read.fits; rwa [clOf_eq MI s inUse, fin16_val] at this) (view ▸ at_of_slice row.flat)
+    (atY := 0#usize) (by rw [read.flat]; exact Dns.Wire.at_whole _)).mpr set_.covered]
   exact isCover
 
 end DnsResponderStore

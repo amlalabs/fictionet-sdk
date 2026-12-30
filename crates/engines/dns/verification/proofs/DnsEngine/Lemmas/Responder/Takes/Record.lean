@@ -44,7 +44,7 @@ inductive Staged (MI : responder.Memory M Z R B O S X) (write : Slice U8 → Res
       (isOctets : data.val = octets) (front : Front MI s1 len data) (kept : Kept MI s s1) : Staged MI write octets s
 
 theorem stage_takes (hlaw : DnsResponderArena.MemoryLawful MI) (good : StoreGoodW MI w config s)
-    {write : Slice U8 → Result (core.result.Result Usize responder.Refusal × Slice U8)} {octets : List U8} (fills : Fills write octets)
+    {write : Slice U8 → Result (core.result.Result Usize responder.Refusal × Slice U8)} {octets : List U8} {wrong : Prop} (fills : Fills write octets wrong)
     (takes : Takes write octets) (room : octets.length ≤ (octetsOf MI s).length) : Staged MI write octets s := by
   obtain ⟨_, st, ready⟩ := good.sizes.arenas
   obtain ⟨st0, back, arena⟩ := hlaw.stage s.arenas.stage
@@ -64,7 +64,7 @@ inductive Encoded (MI : responder.Memory M Z R B O S X) (w : Option Nat) (config
       (both : TwoAppends MI w config s s2 x data at1 at2) : Encoded MI w config s x data kind cls
 
 theorem encoded_takes (hlaw : DnsResponderArena.MemoryLawful MI) (good : StoreGoodW MI w config s) {x data : Slice U8} {kind : U16}
-    {rd : Dns.RData} (valid : n.Valid) (wire : wireOf x.val = n.flat) (basic : Basic kind) (class_ne : cls.val ≠ Dns.RRClass.any)
+    {rd : Dns.RData} (valid : n.Valid) (wire : wireOf x.val = n.flat) (type : ZoneType kind.val) (class_ne : cls.val ≠ Dns.RRClass.any)
     (flat : wireOf data.val = Dns.flatRData rd) (short : data.length < 2 ^ 16) (fits : Dns.Wire.RData.Fits (Dns.rdataFormat kind.val cls.val) rd)
     (room : s.octets_len.val + (x.length + data.length) ≤ (octetsOf MI s).length) : Encoded MI w config s x data kind cls := by
   obtain ⟨at1, s1, first⟩ := append_takes hlaw (s := s) (x := x) (by omega)
@@ -76,7 +76,7 @@ theorem encoded_takes (hlaw : DnsResponderArena.MemoryLawful MI) (good : StoreGo
   have cap := both.octets_cap
   have at_eq := both.at2_val
   obtain ⟨s3, encode⟩ := encodable_takes MI hlaw both.good (owner := at1) (owner_len := Slice.len x) (data := at2) (data_len := Slice.len data)
-    basic class_ne (owner_named both valid wire) (by rw [cap, at_eq, Slice.len_val]; omega) (by rw [Slice.len_val]; omega)
+    type class_ne (owner_named both valid wire) (by rw [cap, at_eq, Slice.len_val]; omega) (by rw [Slice.len_val]; omega)
     (by rw [Slice.len_val, both.slice_y, flat]) fits
   obtain ⟨stage, scratch, rfl, -⟩ := (encodableSound MI hlaw _ _ _ _ _ _ _ _ _ encode).writes
   exact .mk first second encode both
@@ -122,7 +122,7 @@ theorem Bare.add_record (bare : Bare MI n cls s) (hlaw : DnsResponderArena.Memor
   obtain ⟨zr, _, apex⟩ := bare1.apex hlaw
   have passes := bare1.passes hlaw named.1 named.2 type (by rw [(SameView.of_kept MI good kept).funs.2.2.2]; exact new) ttl data
   match encoded_takes hlaw good1 (x := nameBytes rec.owner) (data := data)
-    named.1 named.2 (by rcases type with rfl | rfl <;> simp [Basic, A_eq, NS_eq, Dns.RRType.a, Dns.RRType.ns]) (apex.cls ▸ class_ne)
+    named.1 named.2 (by rcases type with rfl | rfl <;> [rw [A_eq]; rw [NS_eq]] <;> constructor <;> decide) (apex.cls ▸ class_ne)
     (isData ▸ flat) (by omega) (apex.cls ▸ fits) (by omega) with
   | .mk (at1 := owner) (at2 := at_) (s2 := s2) (stage := stage) (scratch := scratch) first second encode both =>
   have cap := both.octets_cap
@@ -137,7 +137,7 @@ theorem Bare.add_record (bare : Bare MI n cls s) (hlaw : DnsResponderArena.Memor
                                      ttl := rec.ttl_s, data := at_, data_len := Slice.len data }
     (s := { s2 with arenas := { s2.arenas with stage }, scratch }) row_room
   refine ⟨s4, (add_record_effect ..).mpr (.staged wrote isKind ((add_staged_effect MI front ..).mpr (.added
-    (.mk (by simp [← zoneRows_length MI good1, bare1.one.one]) apex.read passes.record passes.partner passes.cuts)
+    (.mk (by simp [← zoneRows_length MI good1, bare1.one.one]) apex.read passes.partner passes.record passes.cuts)
     (.mk passes.held sum isRows (by simp at more_rows ⊢; scalar_tac)) (.mk first second) encode (by constructor <;> rfl) push))), ?_⟩
   obtain ⟨t, count, rfl, pushed⟩ := push_row_spec MI hlaw { s2 with arenas := { s2.arenas with stage }, scratch } s4 _ row_room push
   have records := both.records_len

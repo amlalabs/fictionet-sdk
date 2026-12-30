@@ -35,15 +35,13 @@ theorem ttl_ok_returns (class_ : U16) (owner : Slice U8) (kind : U16) (ttl : U32
   step*
 
 @[step]
-theorem storable_returns (kind : U16) : responder.store.storable kind ⦃ fun allowed => allowed = true → kind ≠ responder.store.SOA ⦄ := by
-  unfold responder.store.storable
+theorem data_class_returns (class_ : U16) : responder.store.data_class class_ ⦃ fun _ => True ⦄ := by
+  unfold responder.store.data_class
   step*
 
 @[step]
-theorem record_ok_returns (zone : Usize) (owner : Slice U8) (kind : U16) (ttl : U32) (data : Slice U8)
-    (loadable : Loadable MI capacity s) (room : Roomy owner) :
-    responder.store.Server.record_ok MI s zone owner kind ttl data ⦃ fun checked => checked = .Ok () → kind ≠ responder.store.SOA ⦄ := by
-  unfold responder.store.Server.record_ok
+theorem storable_returns (kind : U16) : responder.store.storable kind ⦃ fun allowed => allowed = true → kind ≠ responder.store.SOA ⦄ := by
+  unfold responder.store.storable
   step*
 
 @[step]
@@ -55,5 +53,13 @@ theorem held_loop_returns (zone : Usize) (owner : Slice U8) (kind : U16) (data :
   step*
 termination_by s.records_len.val - i.val
 decreasing_by all_goals scalar_decr_tac
+
+@[step]
+theorem record_ok_returns (zone : Usize) (owner : Slice U8) (kind : U16) (ttl : U32) (data : Slice U8)
+    (loadable : Loadable MI capacity s) (ownerRoom : Roomy owner)
+    (dataRoom : Roomy data) :
+    responder.store.Server.record_ok MI s zone owner kind ttl data ⦃ fun checked => checked = .Ok () → kind ≠ responder.store.SOA ⦄ := by
+  unfold responder.store.Server.record_ok
+  step*
 
 end DnsStoreReturns

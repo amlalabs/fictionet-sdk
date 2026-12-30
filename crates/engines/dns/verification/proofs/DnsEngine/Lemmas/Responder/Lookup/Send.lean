@@ -22,6 +22,7 @@ the reply's RRs carry:
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun DnsResponderFinish DnsResponderLookupBuilt DnsResponderLookupDone
+open DnsEffect.Responder.Store (DataClass)
 
 namespace DnsResponderLookupSend
 
@@ -30,12 +31,12 @@ variable {M Z R B O S X : Type}
 
 /-- What an RR of the zones carries for the sender rules: a TTL with the sign
 bit clear (RFC 2181 8), a TYPE a zone may hold (`ZoneType`: not 0, OPT, TKEY,
-TSIG or a QTYPE), a zone's CLASS (1 to 253) and, for SRV in class IN, the SRV
+TSIG or a QTYPE), a zone's CLASS (`DataClass`) and, for SRV in class IN, the SRV
 form with one target (RFC 2782). -/
 structure HeldSend (a : Dns.RR) : Prop where
   ttl : a.ttlRaw.val < 2 ^ 31
   kind : DnsResponderStore.ZoneType a.type.val
-  cls : 1 ≤ a.rclass.val ∧ a.rclass.val < 254
+  cls : DataClass a.rclass.val
   srv : a.type.val = 33 → a.rclass.val = Dns.RRClass.inet →
     ∃ fixed n, a.rdata = .fields fixed [n] [] ∧ fixed.length = 6 ∧ n.Valid
 
@@ -53,7 +54,7 @@ theorem held_send (MI : responder.Memory M Z R B O S X) {config : responder.Conf
   subst hxa
   obtain ⟨hty, hcl, htt⟩ := DnsResponderStore.rrOf_fields hx.rr
   have hlim : s.octets_len.val ≤ (octetsOf MI s).length := hg.sizes.octets
-  have hcls : 1 ≤ r.class.val ∧ r.class.val < 254 := by
+  have hcls : DataClass r.class.val := by
     have hz := hx.zone
     cases hzr : (zoneRows MI s)[r.zone.val]? with
     | none => rw [hzr] at hz; cases hz
@@ -208,13 +209,9 @@ theorem senderRules_full (query : Slice U8) (h12 : 12 ≤ query.val.length) (Q :
   · intro r hr x hrx hcl
     subst hrx
     have hx := (full_additional_rr payload Q rp q L x).mp hr
-    have := (hsend x (haddAll x hx)).cls
-    simp only [Dns.RRClass.any] at hcl
-    omega
+    exact absurd hcl (hsend x (haddAll x hx)).cls.ne_any
   · intro r hr
-    have := (hsend r (hall r (by simpa [fullOf, DnsResponderTrunc.reply] using hr))).cls
-    simp only [Dns.RRClass.any]
-    omega
+    exact (hsend r (hall r (by simpa [fullOf, DnsResponderTrunc.reply] using hr))).cls.ne_any
   · intro r hr
     have hk := (hsend r (hall r (by simpa [fullOf, DnsResponderTrunc.reply] using hr))).kind
     exact hk.ne_tsig

@@ -10,7 +10,7 @@ import DnsEngine.Lemmas.Responder.Names.Limit
 /-! # The zone lookup's replies, against `AnswerServes`
 
 A standard query that decodes with one question, EDNS VERSION 0 or no OPT,
-a QTYPE other than AXFR and IXFR and a QCLASS 1 to 253 reaches
+a QTYPE other than AXFR and IXFR and a QCLASS of data reaches
 `Server::standard`, which runs the zone lookup `Server::follow` and then:
 SERVFAIL when the lookup ran out of room (RFC 1035 4.1.1), the name handed
 back as `Missing` when the caller asked first, or `finish` on the reply the
@@ -26,6 +26,7 @@ lookup built.
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun DnsResponderLift DnsResponderError DnsResponderFinish DnsResponderEchoed
 open DnsResponderLookupFrame
+open DnsEffect.Responder.Store (DataClass)
 
 namespace DnsResponderLookup
 
@@ -163,7 +164,7 @@ theorem failedOf_eq {MI : responder.Memory M Z R B O S X} {k : Nat} {s s' : resp
   cases rp1
   simp_all [failedOf, echoReply, DnsBuild.reply]
 
-/-- What `standard` does with a QCLASS 1 to 253 after the lookup `follow`: it hands the name back when it is missing, sends SERVFAIL when the
+/-- What `standard` does with a QCLASS of data after the lookup `follow`: it hands the name back when it is missing, sends SERVFAIL when the
 lookup ran out of room (in the sections, or in the stage for the OPT record), and otherwise finishes the reply built, which leaves the OPT
 record its 7 octets. -/
 inductive AfterFollow (MI : responder.Memory M Z R B O S X) (s s1 : responder.Server M Z R B O S X) (Q : responder.read.Query)
@@ -181,12 +182,9 @@ inductive AfterFollow (MI : responder.Memory M Z R B O S X) (s s1 : responder.Se
 
 theorem after_follow {MI : responder.Memory M Z R B O S X} {s s1 : responder.Server M Z R B O S X} (Q : responder.read.Query)
     {rp rp1 : responder.write.Reply} (on : responder.Transport) {st : Slice U8} {ask : responder.Ask} {r}
-    (hcls : ¬ (rp.qclass.val = 0 ∨ 254 ≤ rp.qclass.val)) (follow : responder.resolve.Server.follow MI s rp ask = ok (r, s1, rp1))
+    (good : DataClass rp.qclass.val) (follow : responder.resolve.Server.follow MI s rp ask = ok (r, s1, rp1))
     (view : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s1.arenas.stage = ok st) :
     AfterFollow MI s s1 Q rp rp1 on st ask r := by
-  have good : DnsEffect.Responder.Resolve.badClassB rp = false := by
-    simp only [DnsEffect.Responder.Resolve.badClassB, Bool.or_eq_false_iff, decide_eq_false_iff_not]
-    exact ⟨fun h => hcls (.inl (by rw [h]; rfl)), fun h => hcls (.inr (by scalar_tac))⟩
   have run {truncate out res} := (DnsEffect.Responder.Resolve.standard_effect MI s Q rp on truncate out ask res).mpr
   have ended {step : responder.resolve.Step} (ends : DnsEffect.Responder.Resolve.Ends step)
       (follow : responder.resolve.Server.follow MI s rp ask = ok (.Ok step, s1, rp1)) : AfterFollow MI s s1 Q rp rp1 on st ask (.Ok step) := by
@@ -239,7 +237,7 @@ def DoneServes (MI : responder.Memory M Z R B O S X)
     query.length + 65600 ≤ Usize.max →
     Dns.decodeLenient (wireOf query.val) = .ok m → m.header.qr = false → m.header.opcode.val = 0 →
     m.question = [q] → (∀ o, m.opt? = some o → o.version.val = 0) →
-    ¬ (q.qtype.val = 251 ∨ q.qtype.val = 252) → ¬ (q.qclass.val = 0 ∨ 254 ≤ q.qclass.val) →
+    ¬ (q.qtype.val = 251 ∨ q.qtype.val = 252) → DataClass q.qclass.val →
     responder.read.read query = ok Q →
     Q.id.val = Dns.be16 (wireOf query.val) 0 → Q.flags.val = Dns.be16 (wireOf query.val) 2 →
     asked.kind.val = q.qtype.val → asked.class.val = q.qclass.val →
@@ -319,8 +317,7 @@ theorem lookupServes_of_done (MI : responder.Memory M Z R B O S X)
   obtain ⟨hl1, hat1, hroute⟩ := _hst2
   unfold Serves
   rw [hroute]
-  have hcls' : ¬ ((echoReply Q.opt.isSome responder.write.NOERROR len1 asked (anyOf on)).qclass.val = 0 ∨
-      254 ≤ (echoReply Q.opt.isSome responder.write.NOERROR len1 asked (anyOf on)).qclass.val) := by
+  have hcls' : DataClass (echoReply Q.opt.isSome responder.write.NOERROR len1 asked (anyOf on)).qclass.val := by
     simp only [echoReply, DnsBuild.reply]; rw [hclass]; exact hcls
   have hl1' : ∀ x, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok x → s1.length = x.length :=
     fun x hx => by rw [hst0, ok.injEq] at hx; exact hx ▸ hl1

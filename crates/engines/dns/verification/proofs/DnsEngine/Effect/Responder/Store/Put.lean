@@ -7,7 +7,7 @@ import DnsEngine.Effect.Responder.Store.Try
 
 `put out at x` writes `x` to `out[at..]` and answers where it ends, or
 refuses. The writers of RDATA are chains of it; `Written` is what such a chain
-has done so far, `put_try` one link of it and `put_last` the last. -/
+has done so far, `put_written` the last link of it and `put_try` any other. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns DnsEffect.Lib
 
@@ -16,34 +16,42 @@ set_option autoImplicit false
 namespace DnsEffect.Responder.Store
 
 /-- `out`, `L` octets long, after a writer answered `w`: on success it
-wrote `octets` to the front and answered how many. -/
-structure Written (L : Nat) (octets : List U8) (w : core.result.Result Usize responder.Refusal)
+wrote `octets` to the front and answered how many. It refuses if they do not
+fit or if they are `wrong`. -/
+structure Written (wrong : Prop) (L : Nat) (octets : List U8) (w : core.result.Result Usize responder.Refusal)
     (out : Slice U8) : Prop where
   length_eq : out.length = L
   front : ∀ n, w = .Ok n → n.val = octets.length ∧ n.val ≤ L ∧ out.val.take n.val = octets
+  refused : ∀ why, w = .Err why → why = .NoRoom ∧ L < octets.length ∨ why = .Data ∧ wrong
 
-theorem Written.start (out : Slice U8) : Written out.length [] (.Ok 0#usize) out where
+variable {wrong : Prop}
+
+theorem Written.start (out : Slice U8) : Written wrong out.length [] (.Ok 0#usize) out where
   length_eq := rfl
   front := by rintro _ ⟨⟩; simp
+  refused := nofun
 
 /-- `put` after `octets`. -/
 theorem put_written {L : Nat} {octets : List U8} {at_ : Usize} {out out' x : Slice U8}
-    {w : core.result.Result Usize responder.Refusal} (before : Written L octets (.Ok at_) out)
-    (run : responder.data.put out at_ x = ok (w, out')) : Written L (octets ++ x.val) w out' := by
+    {w : core.result.Result Usize responder.Refusal} (before : Written wrong L octets (.Ok at_) out)
+    (run : responder.data.put out at_ x = ok (w, out')) : Written wrong L (octets ++ x.val) w out' := by
   obtain ⟨at_eq, -, held⟩ := before.front at_ rfl
   have long := before.length_eq
   unfold responder.data.put at run
   obtain ⟨⟨b, out1⟩, copy, run⟩ := bind_ok_iff.mp run
   cases (DnsEffect.Responder.Names.copy_effect ..).mp copy with
-  | refused =>
+  | refused misfit =>
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj run)
-    exact ⟨long, by simp⟩
+    refine ⟨long, nofun, ?_⟩
+    rintro _ ⟨⟩
+    simp only [Slice.len_val, Slice.length] at misfit long
+    exact .inl ⟨rfl, by simp only [List.length_append]; scalar_tac⟩
   | copied fitsX fitsOut written =>
     obtain ⟨n, sum, n_eq⟩ := Library.usize_add_ok at_ (Slice.len x) (by scalar_tac)
     simp only [sum, bind_ok] at run
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj run)
     simp only [Slice.len_val, Slice.length] at fitsOut n_eq long
-    refine ⟨?_, ?_⟩
+    refine ⟨?_, ?_, nofun⟩
     · simp only [Slice.length, written]
       rw [DnsEffect.Responder.Names.copied_length _ _ _ _ _ (by simp) (by simpa using fitsOut), long]
     · rintro _ ⟨⟩
@@ -52,9 +60,9 @@ theorem put_written {L : Nat} {octets : List U8} {at_ : Usize} {out out' x : Sli
       exact (List.take_left' (by simp; omega)).trans (by simp [held])
 
 /-- `put` writes what there is room for. -/
-theorem put_takes {L : Nat} {octets : List U8} {at_ : Usize} {out x : Slice U8} (before : Written L octets (.Ok at_) out)
+theorem put_takes {L : Nat} {octets : List U8} {at_ : Usize} {out x : Slice U8} (before : Written wrong L octets (.Ok at_) out)
     (room : octets.length + x.length ≤ L) :
-    ∃ n out', responder.data.put out at_ x = ok (.Ok n, out') ∧ Written L (octets ++ x.val) (.Ok n) out' := by
+    ∃ n out', responder.data.put out at_ x = ok (.Ok n, out') ∧ Written wrong L (octets ++ x.val) (.Ok n) out' := by
   obtain ⟨at_eq, -, -⟩ := before.front at_ rfl
   have long := before.length_eq
   obtain ⟨n, sum, -⟩ := Library.usize_add_ok at_ (Slice.len x) (by scalar_tac)
@@ -81,9 +89,10 @@ theorem put_try {L : Nat} {octets all : List U8} {at_ : Usize} {out out' x : Sli
         let r1 ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual Usize
           (core.convert.FromSame responder.Refusal) e
         ok (r1, out1)) = ok (w, out'))
-    (before : Written L octets (.Ok at_) out)
-    (after : ∀ v out1, Written L (octets ++ x.val) (.Ok v) out1 → next v out1 = ok (w, out') →
-      Written L all w out') : Written L all w out' := by
+    (before : Written wrong L octets (.Ok at_) out)
+    (after : ∀ v out1, Written wrong L (octets ++ x.val) (.Ok v) out1 → next v out1 = ok (w, out') →
+      Written wrong L all w out')
+    (within : (octets ++ x.val).length ≤ all.length := by simp only [List.length_append]; omega) : Written wrong L all w out' := by
   obtain ⟨⟨r, out1⟩, put, run⟩ := bind_ok_iff.mp run
   have written := put_written before put
   cases r with
@@ -93,6 +102,6 @@ theorem put_try {L : Nat} {octets all : List U8} {at_ : Usize} {out out' x : Sli
   | Err e =>
     simp only [uncurry_apply_pair, branch_err, bind_ok, from_residual_err] at run
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj run)
-    exact ⟨written.length_eq, by simp⟩
+    exact ⟨written.length_eq, nofun, fun why refused => (written.refused why refused).imp_left fun short => ⟨short.1, by omega⟩⟩
 
 end DnsEffect.Responder.Store

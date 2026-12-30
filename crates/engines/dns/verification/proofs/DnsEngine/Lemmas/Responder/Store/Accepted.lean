@@ -43,14 +43,20 @@ theorem RecordRR.unique {cls : Fin (2 ^ 16)} {n : Dns.Name} {kind : U16} {ttl : 
   simp only [Dns.RR.mk.injEq]
   exact ⟨isX.owner.trans isY.owner.symm, isX.type.trans isY.type.symm, isX.rclass.trans isY.rclass.symm, isX.ttlRaw.trans isY.ttlRaw.symm, readY.1⟩
 
+/-- After it, the zone has the RRs that it had and a copy of the RR of the record. -/
+theorem Accepted.copy {cls : Fin (2 ^ 16)} {n : Dns.Name} {kind : U16} {ttl : U32} {data : Dns.Bytes} {before after : List Dns.RR}
+    (accepted : Accepted cls n kind ttl data before after) :
+    before ⊆ after ∧ ∃ x y, RecordRR cls n kind ttl data x ∧ y ∈ after ∧ Dns.SameRR y x := by
+  cases accepted with
+  | @added x record _ rows => exact ⟨by simp [rows], x, x, record, by simp [rows], sameRR_refl x⟩
+  | held record mem same rows => exact ⟨by simp [rows], _, _, record, rows ▸ mem, same⟩
+
 /-- After it, the zone has an RR of that owner and TYPE. -/
 theorem Accepted.holds {cls : Fin (2 ^ 16)} {n : Dns.Name} {kind : U16} {ttl : U32} {data : Dns.Bytes} {before after : List Dns.RR}
     (accepted : Accepted cls n kind ttl data before after) : ∃ y ∈ after, y.type = fin16 kind ∧ Dns.Name.Equiv y.name n := by
-  cases accepted with
-  | @added x record _ rows => exact ⟨x, by simp [rows], record.type, by rw [record.owner]; exact eqv_refl _⟩
-  | held record mem same rows =>
-    have set_ := sameRRSet_iff.mp same.1
-    exact ⟨_, rows ▸ mem, set_.type.trans record.type, record.owner ▸ set_.owner⟩
+  obtain ⟨-, x, y, record, mem, same⟩ := accepted.copy
+  have set_ := sameRRSet_iff.mp same.1
+  exact ⟨y, mem, set_.type.trans record.type, record.owner ▸ set_.owner⟩
 
 variable {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
 

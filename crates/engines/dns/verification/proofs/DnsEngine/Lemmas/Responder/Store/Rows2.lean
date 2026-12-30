@@ -44,14 +44,14 @@ theorem not_atIn_of_first (hlaw : DnsResponderArena.MemoryLawful MI) {config : r
     {s : responder.Server M Z R B O S X} {w : Option Nat} (hg : StoreGoodW MI w config s) (z : Usize) (x : Slice U8)
     (kk : U16) (n : Dns.Name) (hv : Dns.Name.Valid n) (hx : wireOf x.val = n.flat) :
     ∃ o, responder.store.Server.first_at MI s z x 0#usize (some kk) = ok o ∧
-      (o = none → ¬ AtIn MI s z n (· = kk)) := by
+      (o = none ↔ ¬ AtIn MI s z n (· = kk)) := by
   have hy0 : (x.val.drop (0#usize).val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) = n.flat ++ [] := by
     simpa [wireOf] using hx
   obtain ⟨o, ho, hiff⟩ := first_at_spec MI hlaw hg z x 0#usize (some kk) n [] hv hy0
-  refine ⟨o, ho, fun hn => ?_⟩
-  rintro ⟨j, y, hm⟩
+  refine ⟨o, ho, hiff.trans ⟨?_, fun none j hj y hy hz hk he => none ⟨j, y, hj, hy, hz, hk kk rfl, he⟩⟩⟩
+  rintro all ⟨j, y, hm⟩
   obtain ⟨hz, hk, he⟩ := hm.hit
-  exact (hiff.mp hn) j hm.lt y hm.rr hz (fun k' hk' => by cases hk'; exact hk) he
+  exact all j hm.lt y hm.rr hz (fun k' hk' => by cases hk'; exact hk) he
 
 theorem rules_ok_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
     {s : responder.Server M Z R B O S X} {w : Option Nat} (hg : StoreGoodW MI w config s) (z : Usize) (x : Slice U8)
@@ -68,24 +68,24 @@ theorem rules_ok_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : respo
   have hother : b3 = false → ¬ AtIn MI s z n (fun k => ¬ Beside k.val ∧ k ≠ responder.store.CNAME) := by
     rintro hb ⟨j, y, hm⟩
     obtain ⟨hz, hk12, he⟩ := hm.hit
-    exact hnb3 hb j hm.lt y hm.rr hz hk12.1 hk12.2 he
+    exact hnb3.mp hb j hm.lt y hm.rr hz hk12.1 hk12.2 he
   match (DnsEffect.Responder.Store.rules_ok_effect MI s z x kind _).mp h with
   | .pass (above := habove) (dname := hdn) (cname := hcn) (nxt := hnxt) =>
     rw [ho1, ok.injEq] at habove
-    refine { dnameAbove := hn1 habove, dname := ?_, cname := ?_, other := ?_, nxt := ?_ }
+    refine { dnameAbove := hn1.mp habove, dname := ?_, cname := ?_, other := ?_, nxt := ?_ }
     · intro hk
       match hdn with
       | .notDname (notDname := hnot) => exact absurd hk hnot
       | .clear (first := first) (below := below) .. =>
         rw [hod, ok.injEq] at first
         rw [hb2, ok.injEq] at below
-        exact ⟨hnd first, hnb2 below⟩
+        exact ⟨hnd.mp first, hnb2.mp below⟩
     · intro hk
       match hcn with
       | .alone (others := others) (first := first) .. =>
         rw [hb3, ok.injEq] at others
         rw [hoc, ok.injEq] at first
-        exact ⟨hother others, hnc first⟩
+        exact ⟨hother others, hnc.mp first⟩
       | .beside (notCname := hnot) .. => exact absurd hk hnot
       | .free (notCname := hnot) .. => exact absurd hk hnot
     · intro hk hb
@@ -96,13 +96,13 @@ theorem rules_ok_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : respo
         exact absurd (of_decide_eq_true hbes) hb
       | .free (first := first) .. =>
         rw [hoc, ok.injEq] at first
-        exact hnc first
+        exact hnc.mp first
     · intro hk
       match hnxt with
       | .notNxt (notNxt := hnot) => exact absurd hk hnot
       | .clear (first := first) .. =>
         rw [hox, ok.injEq] at first
-        exact hnx first
+        exact hnx.mp first
 
 theorem storable_true (k : U16) (h : responder.store.storable k = ok true) :
     ZoneType k.val ∧ k.val ≠ 6 := by
@@ -132,7 +132,8 @@ structure RecordOkFacts (s : responder.Server M Z R B O S X) (zone : Usize)
     Dns.Name.AtOrBelow n on
   notBlocked : ∀ br ∈ blockedRows MI s, ∀ m,
     NameAt (octetsOf MI s) s.octets_len.val br.name.val br.len.val m → ¬ Dns.Name.AtOrBelow n m
-  rules : RulesOk MI s zone n kind
+  /-- A record that is held is not judged again. -/
+  rules : responder.store.Server.held MI s zone owner kind data = ok false → RulesOk MI s zone n kind
   ttls : ∀ (hz : zone.val < (DnsResponderRun.zoneRows MI s).length),
     ∃ cover, responder.store.covered kind data 0#usize = ok cover ∧
       ∀ j (hj : j < (recordRows MI s).length) y,
@@ -178,15 +179,17 @@ theorem record_ok_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : resp
     obtain ⟨bl, hbl, hblv⟩ := is_blocked_spec MI hlaw hg owner 0#usize n _ hv hy0
     rw [hbl, ok.injEq] at notBlocked
     subst notBlocked
-    have hrules := rules_ok_spec MI hlaw hg zone owner kind n hv hx rules
     refine {
         valid := hv,
         flat := hx,
         kindOk := hst,
         ttlOk := httl,
         inZone := ?_,
-        notBlocked := hblv rfl,
-        rules := hrules,
+        notBlocked := hblv.mp rfl,
+        rules := fun new => by
+          cases rules with
+          | held held => simp [new] at held
+          | new _ rules => exact rules_ok_spec MI hlaw hg zone owner kind n hv hx rules,
         ttls := ?_ }
     · intro hz' on' hon'
       rw [← nameAt_unique hon hon']
@@ -306,7 +309,7 @@ theorem ds_below_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : respo
     {s : responder.Server M Z R B O S X} {w : Option Nat} (hg : StoreGoodW MI w config s) (z : Usize)
     (x : Slice U8) (n : Dns.Name) (hv : Dns.Name.Valid n) (hx : wireOf x.val = n.flat) :
     ∃ b, responder.store.Server.ds_below MI s z x = ok b ∧
-      (b = false → ∀ j (hj : j < (recordRows MI s).length) y,
+      (b = false ↔ ∀ j (hj : j < (recordRows MI s).length) y,
         rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) = some y →
         ((recordRows MI s)[j]'hj).zone = z → ((recordRows MI s)[j]'hj).kind = responder.store.DS →
         ¬ (Dns.Name.AtOrBelow y.name n ∧ ¬ Dns.Name.Equiv y.name n)) := by
@@ -346,8 +349,8 @@ theorem ds_below_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : respo
         exact hc' hz hk)
     s.records_len.val 0#usize (by simp)
   refine ⟨o, (DnsEffect.Responder.Store.ds_below_effect MI s z x o).mpr hs,
-    fun hn j hj y hy hz hk he => ?_⟩
-  exact (hiff.mp hn) j (by simp) (lt_records MI hg hj) ⟨y, { lt := hj, rr := hy, hit := ⟨hz, hk, he⟩ }⟩
+    ⟨fun hn j hj y hy hz hk he => (hiff.mp hn) j (by simp) (lt_records MI hg hj) ⟨y, { lt := hj, rr := hy, hit := ⟨hz, hk, he⟩ }⟩,
+      fun all => hiff.mpr fun j _ _ ⟨y, hm⟩ => have ⟨hz, hk, he⟩ := hm.hit; all j hm.lt y hm.rr hz hk he⟩⟩
 
 /-- A row of zone `z` that `cut_of` may stop at for the name `n`: an NS row
 owned strictly below the origin `on`, with `n` at or below its owner. -/

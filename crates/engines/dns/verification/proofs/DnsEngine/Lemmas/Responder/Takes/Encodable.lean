@@ -4,7 +4,7 @@ import DnsEngine.Record.Clause.Encoder.Emitted
 /-! # `Server::encodable` takes a record that is well formed
 
 The owner and the RDATA are in the octets as the encoder writes them. Then the encoder writes the record into the stage, and what it wrote is
-the same. `kind` is one of the three TYPEs that a zone and an address need. -/
+the same. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun DnsResponderStore DnsEffect.Responder.Store
@@ -12,9 +12,6 @@ open DnsResponderRun DnsResponderStore DnsEffect.Responder.Store
 set_option autoImplicit false
 
 namespace DnsResponderTakes
-
-/-- The TYPEs of an address, of a server's name and of the start of a zone. -/
-def Basic (kind : U16) : Prop := kind.val = Dns.RRType.a ∨ kind.val = Dns.RRType.ns ∨ kind.val = Dns.RRType.soa
 
 /-- Two stretches that read the same are the same. -/
 theorem same_octets_eq {x y : Slice U8} {a b n : Usize} (inX : a.val + n.val ≤ x.length) (inY : b.val + n.val ≤ y.length)
@@ -42,21 +39,21 @@ def alone (r : Dns.RR) : Dns.Message where
   authority := []
   additional := []
 
-theorem alone_sent (r : Dns.RR) (valid : r.name.Valid) (basic : r.type.val = Dns.RRType.a ∨ r.type.val = Dns.RRType.ns ∨ r.type.val = Dns.RRType.soa)
+theorem alone_sent (r : Dns.RR) (valid : r.name.Valid) (type : ZoneType r.type.val)
     (class_ne : r.rclass.val ≠ Dns.RRClass.any) (ttl : r.ttlRaw = 0)
     (fits : Dns.Wire.RData.Fits (Dns.rdataFormat r.type.val r.rclass.val) r.rdata) (short : (Dns.flatRData r.rdata).length < 2 ^ 16) :
     Dns.Wire.MessageFits (alone r) ∧ Dns.SenderRules (alone r) := by
-  simp only [Dns.RRType.a, Dns.RRType.ns, Dns.RRType.soa] at basic
+  obtain ⟨_, ne_opt, _, ne_tsig, not_qtype⟩ := type
   refine ⟨⟨nofun, ?_, nofun, nofun, by simp [Dns.optCount, alone], by simp [Dns.CountsFit, alone]⟩, ?_⟩
   · rintro _ (_ | ⟨_, ⟨⟩⟩)
-    exact ⟨valid, by simp only [Dns.RRType.opt]; omega, fits, short⟩
-  · simp [Dns.SenderRules, alone, Dns.Message.records, Dns.Message.opt?, Dns.RRType.isQueryOnly, Dns.Message.additionalRRs, Dns.Message.rcode, class_ne, ttl]
-    refine ⟨by decide, .inl (by decide), ?_⟩
-    omega
+    exact ⟨valid, ne_opt, fits, short⟩
+  · simp [Dns.SenderRules, alone, Dns.Message.records, Dns.Message.opt?, Dns.RRType.isQueryOnly, Dns.Message.additionalRRs, Dns.Message.rcode,
+      class_ne, ttl]
+    exact ⟨by decide, .inl (by decide), by omega, fun srv inet => srv_target (inet ▸ srv ▸ fits), ne_tsig⟩
 
 theorem encodable_takes (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config} {w : Option Nat}
     {s : responder.Server M Z R B O S X} (good : StoreGoodW MI w config s) {owner owner_len data data_len : Usize} {kind cls : U16}
-    {n : Dns.Name} {rd : Dns.RData} (basic : Basic kind) (class_ne : cls.val ≠ Dns.RRClass.any)
+    {n : Dns.Name} {rd : Dns.RData} (type : ZoneType kind.val) (class_ne : cls.val ≠ Dns.RRClass.any)
     (named : NameAt (octetsOf MI s) (octetsOf MI s).length owner.val owner_len.val n)
     (room : data.val + data_len.val ≤ (octetsOf MI s).length) (short : data_len.val < 2 ^ 16)
     (flat : Dns.slice (octetsOf MI s) data.val data_len.val = Dns.flatRData rd)
@@ -105,7 +102,7 @@ theorem encodable_takes (hlaw : DnsResponderArena.MemoryLawful MI) {config : res
       by show Dns.slice _ data.val (dend.val - data.val) = _; rw [dend_eq, Nat.add_sub_cancel_left]; exact flat⟩ .nil) .nil .nil
   cases DnsEncoderFields.emitted_of answer with
   | refused no =>
-    exact absurd (alone_sent r valid basic class_ne rfl fits (rd_length ▸ short)) no
+    exact absurd (alone_sent r valid type class_ne rfl fits (rd_length ▸ short)) no
   | wrote _ _ writes =>
     obtain ⟨len, wm', out1, emitted⟩ := writes st0 (by rw [encoded]; omega) (by omega)
     obtain rfl : fin = len := UScalar.eq_of_val_eq (encoded.symm.trans emitted.len.symm)

@@ -537,19 +537,18 @@ theorem cut_of_walk_none (hlaw : DnsResponderArena.MemoryLawful MI) {config : re
 
 /-- `cut_of` finds no cut: the name is at or below no cut of the zone. -/
 theorem cut_of_none (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
-    {s : responder.Server M Z R B O S X} (hg : DnsResponderStore.StoreGood MI config s) (z : Usize)
+    {s : responder.Server M Z R B O S X} {w : Option Nat} (hg : DnsResponderStore.StoreGoodW MI w config s) (z : Usize)
     (hz : z.val < s.zones_len.val) (x : Slice U8) (a : Usize) (n : Dns.Name) (rest : Dns.Bytes)
     (hv : Dns.Name.Valid n)
     (hx : (x.val.drop a.val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) = n.flat ++ rest)
     (hzl : z.val < (zoneRows MI s).length)
     (h : responder.store.Server.cut_of MI s z x a = ok none) :
     ∀ c ∈ (zoneOf MI s z.val ((zoneRows MI s)[z.val]'hzl)).1.cuts, ¬ Dns.Name.AtOrBelow n c := by
-  have hgw := hg.toW MI none
-  obtain ⟨hzl', hzr⟩ := DnsResponderStore.zone_view MI hlaw hgw z hz
+  obtain ⟨hzl', hzr⟩ := DnsResponderStore.zone_view MI hlaw hg z hz
   obtain ⟨zr, hzr', hw⟩ := (DnsEffect.Responder.Store.cut_of_effect MI s z x a none).mp h
   rw [hzr, ok.injEq] at hzr'
   subst hzr'
-  obtain ⟨-, hno⟩ := cut_of_walk_none MI hlaw hgw z x a n rest hv hx _ _ _
+  obtain ⟨-, hno⟩ := cut_of_walk_none MI hlaw hg z x a n rest hv hx _ _ _
     (DnsResponderLookupNegative.origin_at MI hg z.val hzl') hw rfl
   intro c hc hnc
   obtain ⟨r, hR⟩ := (DnsResponderStore.cutsOf_source _ _).source c hc
@@ -597,7 +596,7 @@ theorem visit_zone (hlaw : DnsResponderArena.MemoryLawful MI) {config : responde
   obtain ⟨hbl, hcls, hbelow, -⟩ := hbs best rfl
   have hz : best.val < s.zones_len.val := by
     rw [← DnsResponderStore.zoneRows_length MI (hg.toW MI none)]; exact hbl
-  refine ⟨hbl, ?_, hbelow, cut_of_none MI hlaw hg best hz x a n rest hv hx hbl hcut⟩
+  refine ⟨hbl, ?_, hbelow, cut_of_none MI hlaw (hg.toW MI none) best hz x a n rest hv hx hbl hcut⟩
   show (fin16 _).val = _
   rw [DnsResponderStore.fin16_val, hcls]
 

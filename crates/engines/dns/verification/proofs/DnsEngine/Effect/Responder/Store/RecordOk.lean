@@ -7,7 +7,7 @@ import DnsEngine.Effect.Responder.Store.Storable
 `record_ok` checks one record of zone `zone` against what needs no other
 zone, in order: a TYPE a zone holds and a TTL below 2^31 (`storable`, else `Data`); an owner at or below
 the zone's origin (`zones::below`, else `Outside`); an owner not blocked
-(`is_blocked`, else `Blocked`); the zone's data rules (`rules_ok`); and the
+(`is_blocked`, else `Blocked`); the zone's data rules (`rules_ok`), for a record that is not held yet; and the
 TTL of the RRSet it joins (`ttl_ok`). `record_ok_effect` states it as
 `RecordOk.Run`. -/
 
@@ -31,6 +31,13 @@ inductive RecordOk.Place (s : responder.Server M Z R B O S X) (zone : Usize) (ow
       (octets : responder.store.Server.octets MI s = ok o)
       (below : zones.below owner 0#usize o z.origin = ok b) : RecordOk.Place s zone owner z b
 
+/-- The zone's data rules, which a record that is held has met. -/
+inductive RecordOk.Rules (s : responder.Server M Z R B O S X) (zone : Usize) (owner : Slice U8) (kind : U16) (data : Slice U8) :
+    core.result.Result Unit responder.Refusal → Prop
+  | held (held : responder.store.Server.held MI s zone owner kind data = ok true) : RecordOk.Rules s zone owner kind data (.Ok ())
+  | new {r : core.result.Result Unit responder.Refusal} (new : responder.store.Server.held MI s zone owner kind data = ok false)
+      (rules : responder.store.Server.rules_ok MI s zone owner kind = ok r) : RecordOk.Rules s zone owner kind data r
+
 /-- What `record_ok` answers: the first check that fails, or `ttl_ok`'s answer. -/
 inductive RecordOk.Run (s : responder.Server M Z R B O S X) (zone : Usize) (owner : Slice U8)
     (kind : U16) (ttl : U32) (data : Slice U8) : core.result.Result Unit responder.Refusal → Prop
@@ -48,12 +55,12 @@ inductive RecordOk.Run (s : responder.Server M Z R B O S X) (zone : Usize) (owne
   | rules {z : responder.ZoneRow} {e : responder.Refusal} (shape : RecordOk.Shape kind ttl)
       (place : RecordOk.Place MI s zone owner z true)
       (notBlocked : responder.store.Server.is_blocked MI s owner 0#usize = ok false)
-      (rules : responder.store.Server.rules_ok MI s zone owner kind = ok (core.result.Result.Err e)) :
+      (rules : RecordOk.Rules MI s zone owner kind data (.Err e)) :
       RecordOk.Run s zone owner kind ttl data (core.result.Result.Err e)
   | ttl {z : responder.ZoneRow} {v : core.result.Result Unit responder.Refusal}
       (shape : RecordOk.Shape kind ttl) (place : RecordOk.Place MI s zone owner z true)
       (notBlocked : responder.store.Server.is_blocked MI s owner 0#usize = ok false)
-      (rules : responder.store.Server.rules_ok MI s zone owner kind = ok (core.result.Result.Ok ()))
+      (rules : RecordOk.Rules MI s zone owner kind data (.Ok ()))
       (ttlOk : responder.store.Server.ttl_ok MI s z.class owner kind ttl data = ok v) :
       RecordOk.Run s zone owner kind ttl data v
 
@@ -84,24 +91,29 @@ theorem record_ok_effect (s : responder.Server M Z R B O S X) (zone : Usize) (ow
         obtain ⟨b3, hb3, h⟩ := bind_ok_iff.mp h
         cases b3
         · rw [ite_no Bool.false_ne_true] at h
-          obtain ⟨r1, hr1, h⟩ := bind_ok_iff.mp h
-          obtain ⟨cf, hcf, h⟩ := bind_ok_iff.mp h
-          cases r1 with
-          | Ok u =>
-            cases u
-            rw [branch_ok] at hcf
-            have e := DnsEffect.Lib.ok_inj hcf
-            subst e
-            exact RecordOk.Run.ttl shape place hb3 hr1 h
-          | Err e =>
-            rw [branch_err] at hcf
-            have e' := DnsEffect.Lib.ok_inj hcf
-            subst e'
-            have h' : core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual Unit
-                (core.convert.FromSame responder.Refusal) (core.result.Result.Err e) = ok r := h
-            rw [from_residual_err] at h'
-            rw [← DnsEffect.Lib.ok_inj h']
-            exact RecordOk.Run.rules shape place hb3 hr1
+          obtain ⟨b4, held, h⟩ := bind_ok_iff.mp h
+          cases b4
+          · rw [ite_no Bool.false_ne_true] at h
+            obtain ⟨r1, hr1, h⟩ := bind_ok_iff.mp h
+            obtain ⟨cf, hcf, h⟩ := bind_ok_iff.mp h
+            cases r1 with
+            | Ok u =>
+              cases u
+              rw [branch_ok] at hcf
+              have e := DnsEffect.Lib.ok_inj hcf
+              subst e
+              exact RecordOk.Run.ttl shape place hb3 (.new held hr1) h
+            | Err e =>
+              rw [branch_err] at hcf
+              have e' := DnsEffect.Lib.ok_inj hcf
+              subst e'
+              have h' : core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual Unit
+                  (core.convert.FromSame responder.Refusal) (core.result.Result.Err e) = ok r := h
+              rw [from_residual_err] at h'
+              rw [← DnsEffect.Lib.ok_inj h']
+              exact RecordOk.Run.rules shape place hb3 (.new held hr1)
+          · rw [ite_yes rfl] at h
+            exact RecordOk.Run.ttl shape place hb3 (.held held) h
         · rw [ite_yes rfl] at h
           rw [← DnsEffect.Lib.ok_inj h]
           exact RecordOk.Run.blocked shape place hb3
@@ -124,15 +136,19 @@ theorem record_ok_effect (s : responder.Server M Z R B O S X) (zone : Usize) (ow
       | mk hb1 hd =>
         cases place with
         | mk hz ho hb2 =>
-          simp only [hb1, bind_ok, ↓reduceIte, ite_no hd, hz, ho, hb2, hb3, Bool.false_eq_true,
-            hr1, branch_err, from_residual_err]
+          cases hr1 with
+          | new held rules =>
+            simp only [hb1, bind_ok, ↓reduceIte, ite_no hd, hz, ho, hb2, hb3, Bool.false_eq_true,
+              held, rules, branch_err, from_residual_err]
     | ttl shape place hb3 hr1 hv =>
       cases shape with
       | mk hb1 hd =>
         cases place with
         | mk hz ho hb2 =>
-          simp only [hb1, bind_ok, ↓reduceIte, ite_no hd, hz, ho, hb2, hb3, Bool.false_eq_true,
-            hr1, branch_ok, hv]
+          cases hr1 with
+          | held held => simp only [hb1, bind_ok, ↓reduceIte, ite_no hd, hz, ho, hb2, hb3, Bool.false_eq_true, held, hv]
+          | new held rules =>
+            simp only [hb1, bind_ok, ↓reduceIte, ite_no hd, hz, ho, hb2, hb3, Bool.false_eq_true, held, rules, branch_ok, hv]
 
 /-- A record that `record_ok` lets in is no SOA: an SOA comes only with its zone. -/
 theorem record_ok_not_soa {s : responder.Server M Z R B O S X} {zone : Usize} {owner : Slice U8} {kind : U16} {ttl : U32}

@@ -537,9 +537,7 @@ theorem store_ready (MI : responder.Memory M Z R B O S X)
     obtain ⟨⟨row, i⟩, present, rfl⟩ := member
     obtain ⟨bound, equal⟩ := List.mem_zipIdx' present
     have cls := (good.zoneRowsOk i bound).cls
-    change 1 ≤ row.class.val ∧ row.class.val ≤ 253
-    rw [equal]
-    omega
+    exact equal ▸ cls
 
 /-- A call that changes the frame alone keeps the store invariant. -/
 theorem _root_.DnsResponderBare.Frame.good {MI : responder.Memory M Z R B O S X} {config : responder.Config}

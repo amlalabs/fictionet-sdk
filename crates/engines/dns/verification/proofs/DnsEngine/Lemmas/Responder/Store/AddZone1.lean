@@ -4,6 +4,7 @@ import DnsEngine.Effect.Responder.Store.ZoneRows
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun DnsEffect.Responder.Store
+open DnsEffect.Responder.Store (DataClass)
 
 namespace DnsResponderStore
 
@@ -45,6 +46,10 @@ structure ZoneRowsOut (s s1 : responder.Server M Z R B O S X) (z : Usize) (origi
         zone := z, owner := s.octets_len, owner_len := Slice.len origin,
         kind := responder.store.SOA, «class» := cls, ttl := soa_ttl, data := dat,
         data_len := Slice.len soa }
+
+theorem ZoneRowsOut.room {s s1 : responder.Server M Z R B O S X} {z : Usize} {origin : Slice U8} {cls : U16} {soa_ttl : U32} {soa : Slice U8}
+    {dat : Usize} (out : ZoneRowsOut MI s s1 z origin cls soa_ttl soa dat) : SameRoom MI s s1 :=
+  ⟨by rw [out.zones, List.length_set], by rw [out.records, List.length_set], out.octets_length, out.blocked, out.blocked_len⟩
 
 theorem ZoneRowsOut.from_kept {s s0 s1 : responder.Server M Z R B O S X} {z : Usize}
     {origin : Slice U8} {cls : U16} {soa_ttl : U32} {soa : Slice U8} {dat : Usize}
@@ -370,7 +375,7 @@ theorem new_zone_good {config : responder.Config}
     {s s1 : responder.Server M Z R B O S X} (hg : StoreGood MI config s)
     (origin : Slice U8) (cls : U16) (soa_ttl : U32) (soa : Slice U8) (on : Dns.Name)
     (hv : Dns.Name.Valid on) (hx : wireOf origin.val = on.flat)
-    (hcls : 1 ≤ cls.val ∧ cls.val < 254) (httl : soa_ttl.val < 2 ^ 31)
+    (hcls : DataClass cls.val) (httl : soa_ttl.val < 2 ^ 31)
     (hblk0 : ∀ br ∈ blockedRows MI s, ∀ m,
       NameAt (octetsOf MI s) s.octets_len.val br.name.val br.len.val m → ¬ Dns.Name.AtOrBelow on m)
     {up : Option Nat} (hP : DnsResponderStoreShare.Place (DnsResponderRun.zoneRows MI s).length (orgOf MI s)

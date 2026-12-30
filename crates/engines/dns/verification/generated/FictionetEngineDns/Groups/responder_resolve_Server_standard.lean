@@ -15,6 +15,7 @@ public import FictionetEngineDns.Groups.responder_Ask
 public import FictionetEngineDns.Groups.responder_Transport
 public import FictionetEngineDns.Groups.responder_write_Server_finish
 public import FictionetEngineDns.Groups.responder_write_REFUSED
+public import FictionetEngineDns.Groups.responder_store_data_class
 public import FictionetEngineDns.Groups.responder_resolve_Server_follow_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -49,11 +50,9 @@ def responder.resolve.Server.standard
     Clause0_Records Clause0_Blocked Clause0_Octets Clause0_Stage
     Clause0_Sections) × (Slice Std.U8))
   := do
-  if (reply.qclass = 0#u16) || (reply.qclass >= 254#u16)
+  let b ← responder.store.data_class reply.qclass
+  if b
   then
-    responder.write.Server.finish MemoryInst self q
-      { reply with rcode := responder.write.REFUSED } on truncate out
-  else
     let (r, self1, reply1) ←
       responder.resolve.Server.follow MemoryInst self reply ask
     match r with
@@ -94,5 +93,8 @@ def responder.resolve.Server.standard
     | core.result.Result.Err _ =>
       let r1 ← responder.resolve.failed reply1
       responder.write.Server.finish MemoryInst self1 q r1 on truncate out
+  else
+    responder.write.Server.finish MemoryInst self q
+      { reply with rcode := responder.write.REFUSED } on truncate out
 
 end fictionet_engine_dns

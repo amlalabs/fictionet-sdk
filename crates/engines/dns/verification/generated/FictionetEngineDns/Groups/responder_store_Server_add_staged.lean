@@ -57,16 +57,16 @@ def responder.store.Server.add_staged
         (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) s
         { «end» := len }
     let r ←
-      responder.store.Server.record_ok MemoryInst self zone «name» kind ttl
-        rdata
+      responder.store.Server.cut_partner MemoryInst self zone «name» kind
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
+    | core.ops.control_flow.ControlFlow.Continue val =>
       let r1 ←
-        responder.store.Server.cut_partner MemoryInst self zone «name» kind
+        responder.store.Server.record_ok MemoryInst self zone «name» kind ttl
+          rdata
       let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
       match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue val =>
+      | core.ops.control_flow.ControlFlow.Continue _ =>
         let r2 ←
           responder.store.Server.delegation_ok MemoryInst self zone «name»
             kind

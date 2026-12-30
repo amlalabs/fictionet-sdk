@@ -52,7 +52,7 @@ theorem built_good (MI : responder.Memory M Z R B O S X) {A : Type}
     (run : responder.builder.Builder.build_in MI builder arenas = ok (.Ok s)) :
     StoreGood MI builder.config s := by
   obtain ⟨payload, laid, viewOctets, viewStage, viewSections, octetsLength, stageLength,
-    sectionsLength, fields⟩ := DnsEffect.Responder.built MI builder arenas s run
+    sectionsLength, -, -, -, fields⟩ := DnsEffect.Responder.built MI builder arenas s run
   have hz0 := fields.zones_len; have hr0 := fields.records_len; have hb0 := fields.blocked_len
   have ho := fields.octets_len; have ha := fields.arenas
   have := laid.records_least; have := laid.records_most; have := laid.octets

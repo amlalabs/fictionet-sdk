@@ -28,6 +28,7 @@ each with the question and nothing else (OPT when the query had one).
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun DnsResponderLift DnsResponderError DnsResponderFinish
+open DnsEffect.Responder.Store (DataClass)
 
 namespace DnsResponderEchoed
 
@@ -557,31 +558,22 @@ theorem answer_refused_transfer (MI : responder.Memory M Z R B O S X) (self : re
       omega
     exact absurd ⟨⟨q, by rw [hq]; simp, hx⟩, by rw [hrcv, hrf], haa⟩ hT
 
-/-- `standard` refuses QCLASS 0, NONE and ANY at once. -/
+/-- `standard` refuses a QCLASS that is no CLASS of data at once. -/
 theorem standard_refused_class (MI : responder.Memory M Z R B O S X) (self : responder.Server M Z R B O S X)
     (Q : responder.read.Query) (b : Bool) (len : Std.Usize) (asked : responder.read.Asked)
     (on : responder.Transport) (out : Slice U8) (ask : responder.Ask)
     (any : responder.write.AnyAnswer := .All)
-    (hcls : asked.class.val = 0 ∨ 254 ≤ asked.class.val) :
+    (hcls : ¬ DataClass asked.class.val) :
     responder.resolve.Server.standard MI self Q (echoReply b responder.write.NOERROR len asked any) on .AsNeeded out ask =
       responder.write.Server.finish MI self Q (echoReply b responder.write.REFUSED len asked any) on .AsNeeded out := by
-  have hc : DnsEffect.Responder.Resolve.badClassB (echoReply b responder.write.NOERROR len asked any) =
-      true := by
-    simp only [DnsEffect.Responder.Resolve.badClassB, Bool.or_eq_true, decide_eq_true_eq]
-    rcases hcls with h | h
-    · have h0 : asked.class = 0#u16 := UScalar.eq_of_val_eq (by rw [h]; rfl)
-      simp [echoReply, DnsBuild.reply, h0]
-    · have h0 : 254#u16 ≤ asked.class := by scalar_tac
-      simp [echoReply, DnsBuild.reply, h0]
-  rw [DnsEffect.Responder.Resolve.Standard.eq_refused hc]
-  rfl
+  exact DnsEffect.Responder.Resolve.Standard.eq_refused hcls
 
 /-- RFC 1034 3.7.1, RFC 1035 3.2.5: to a standard query that decodes with QR
-clear and one question of QCLASS 0, NONE or ANY, of a QTYPE other than AXFR and
+clear and one question of a QCLASS that is no CLASS of data, of a QTYPE other than AXFR and
 IXFR, with EDNS VERSION 0 or no OPT, `Server::answer` replies REFUSED with the
 question, changing only the frame; the reply serves the query for every
 responder reading as `Dns.decodeLenient` does, offering no recursion,
-implementing QUERY, whose zones are structured and of a class 1 to 253. -/
+implementing QUERY, whose zones are structured and of a class of data. -/
 theorem answer_refused_class (MI : responder.Memory M Z R B O S X) (self : responder.Server M Z R B O S X)
     (on : responder.Transport) (query out : Slice U8) (ask : responder.Ask)
     (hlaw : DnsResponderArena.MemoryLawful MI)
@@ -596,11 +588,11 @@ theorem answer_refused_class (MI : responder.Memory M Z R B O S X) (self : respo
     (hqr : m.header.qr = false) (hop : m.header.opcode.val = 0) (q : Dns.Question) (hq : m.question = [q])
     (hver0 : ∀ o, m.opt? = some o → o.version.val = 0)
     (hxfr : ¬ (q.qtype.val = 251 ∨ q.qtype.val = 252))
-    (hcls : q.qclass.val = 0 ∨ 254 ≤ q.qclass.val) :
+    (hcls : ¬ DataClass q.qclass.val) :
     Nonempty (DnsResponderBare.Answered MI self on query out ask fun o out' =>
       ∀ (p : Dns.Run.Responder) (t : Dns.Transport), p.opq = true → p.recursionAvailable = false →
         p.supportedOpcode m.header.opcode = true →
-        (∀ z ∈ p.zones, Dns.ZoneStructure z.1 z.2.1 z.2.2 ∧ 1 ≤ z.2.1.val ∧ z.2.1.val ≤ 253) →
+        (∀ z ∈ p.zones, Dns.ZoneStructure z.1 z.2.1 z.2.2 ∧ DataClass z.2.1.val) →
         AnswerServes p t (wireOf query.val) o out') := by
   have hrf : responder.write.REFUSED.val = Dns.Rcode.refused := by
     rw [DnsEffect.Responder.Write.REFUSED_val]; rfl
@@ -644,13 +636,12 @@ theorem answer_refused_class (MI : responder.Memory M Z R B O S X) (self : respo
     rw [hrcv, hrf] at h; exact absurd h (by decide)
   · intro h; rw [hsup] at h; cases h
   · intro _ _ _ _ _ z hz
-    obtain ⟨hzs1, hc1, hc2⟩ := hzs z hz
+    obtain ⟨hzs1, hc1⟩ := hzs z hz
     refine DnsResponderBare.zone_rules_error z.1 z.2.1 z.2.2 m _ hzs1 (by rw [hrcv, hrf]; decide)
       (by rw [hrcv, hrf]; decide) (by rw [hrcv, hrf]; decide) ?_
     intro qn hqn heq
     rw [hq, List.mem_singleton] at hqn
     subst hqn
-    have := congrArg Fin.val heq
-    omega
+    exact hcls (heq ▸ hc1)
 
 end DnsResponderEchoed

@@ -58,10 +58,8 @@ theorem done_zones (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
   have hfa : (fullOf config.udp_payload Q rp1 q L).header.aa = rp1.aa := haa
   have hfn : (fullOf config.udp_payload Q rp1 q L).authority = L.ns :=
     DnsResponderLookupMisc.full_authority config.udp_payload Q rp1 q L
-  have hqcl : q.qclass.val ≠ Dns.RRClass.any := by
-    intro h; apply hcls; right; rw [h]; decide
   have hz' : z ∈ (dataOf MI (staged0 s t)).zones := hz
-  have E := DnsResponderLookupChain.exact_group MI hlaw m q hq1 hqcl ask hF I0 hrc0 hn0 hkind hclass hb
+  have E := DnsResponderLookupChain.exact_group MI hlaw m q hq1 hcls.ne_any ask hF I0 hrc0 hn0 hkind hclass hb
     (fullOf config.udp_payload Q rp1 q L) rfl hfr hfa z hz'
   have D := DnsResponderLookupChain.ds_group MI hlaw m q hq1 ask hF I0 hrc0 hn0 hkind hclass hb
     (fullOf config.udp_payload Q rp1 q L) rfl hfn hfr hfa z hz'

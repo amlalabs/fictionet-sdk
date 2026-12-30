@@ -229,7 +229,7 @@ theorem zones_negative (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponde
   have hcl : qn.qclass = source.rclass := by
     rcases hqc with h | h
     · exact h
-    · exact (hcls (Or.inr (by rw [h]; decide))).elim
+    · exact (hcls.ne_any (by rw [h]; decide)).elim
   have hcl2 : qn.qclass = (zoneOf MI s p ((zoneRows MI s)[p]'hp)).2.1 := hcl.trans hsc
   have han' : Dns.AnswerName qn L.an qn.qclass n := by rw [hcl]; exact han
   obtain ⟨v, hv, hvn⟩ := hreach n han'

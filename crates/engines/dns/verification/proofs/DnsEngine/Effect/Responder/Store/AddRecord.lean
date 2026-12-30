@@ -10,9 +10,9 @@ import DnsEngine.Effect.Names.NameBytes
 `add_staged`; `add_record_effect` states it as `AddRecord.Call`.
 
 `add_staged` adds one record `rec` to zone `zone`. In order: a zone index
-past the zones held is refused (`Zone`); the record's checks
-(`record_ok`), where it goes (`cut_partner`: this zone only, or also the
-other side of a cut) and the DS/NS rule at cuts (`delegation_ok`) pass on
+past the zones held is refused (`Zone`); where the record goes (`cut_partner`:
+this zone only, or also the other side of a cut), its checks (`record_ok`)
+and the DS/NS rule at cuts (`delegation_ok`) pass on
 their refusals; a record already held (`held`) is not added again; the
 records arena must have room for one row, or two at a cut (`NoRoom`); the
 owner and RDATA are appended to the octets arena (`append`), the record
@@ -57,15 +57,15 @@ structure AddRecord.RowFields (row : responder.RecordRow) (zone owner ownerLen :
   data_len : row.data_len = dataLen
 
 /-- The zone index is held, zone row `zr` read, and the record passes
-`record_ok`, `cut_partner` (answering `pair`) and `delegation_ok`. -/
+`cut_partner` (answering `pair`), `record_ok` and `delegation_ok`. -/
 inductive AddRecord.Checked (s : responder.Server M Z R B O S X) (zone : Usize)
     (rec : StagedRecord) : responder.ZoneRow → Option Usize → Prop
   | mk {zr : responder.ZoneRow} {pair : Option Usize} (held : ¬ zone >= s.zones_len)
       (read : responder.store.Server.zone MI s zone = ok zr)
-      (checks : responder.store.Server.record_ok MI s zone rec.owner rec.kind rec.ttl rec.data =
-        ok (core.result.Result.Ok ()))
       (partner : responder.store.Server.cut_partner MI s zone rec.owner rec.kind =
         ok (core.result.Result.Ok pair))
+      (checks : responder.store.Server.record_ok MI s zone rec.owner rec.kind rec.ttl rec.data =
+        ok (core.result.Result.Ok ()))
       (cuts : responder.store.Server.delegation_ok MI s zone rec.owner rec.kind =
         ok (core.result.Result.Ok ())) :
       AddRecord.Checked s zone rec zr pair
@@ -92,24 +92,24 @@ inductive AddRecord.Run (s : responder.Server M Z R B O S X) (zone : Usize) (rec
     core.result.Result Unit responder.Refusal → responder.Server M Z R B O S X → Prop
   | noZone (past : zone >= s.zones_len) :
       AddRecord.Run s zone rec (core.result.Result.Err responder.Refusal.Zone) s
-  | refused {zr : responder.ZoneRow} {e : responder.Refusal} (held : ¬ zone >= s.zones_len)
-      (read : responder.store.Server.zone MI s zone = ok zr)
-      (checks : responder.store.Server.record_ok MI s zone rec.owner rec.kind rec.ttl rec.data =
-        ok (core.result.Result.Err e)) :
-      AddRecord.Run s zone rec (core.result.Result.Err e) s
   | noPartner {zr : responder.ZoneRow} {e : responder.Refusal} (held : ¬ zone >= s.zones_len)
       (read : responder.store.Server.zone MI s zone = ok zr)
-      (checks : responder.store.Server.record_ok MI s zone rec.owner rec.kind rec.ttl rec.data =
-        ok (core.result.Result.Ok ()))
       (partner : responder.store.Server.cut_partner MI s zone rec.owner rec.kind =
+        ok (core.result.Result.Err e)) :
+      AddRecord.Run s zone rec (core.result.Result.Err e) s
+  | refused {zr : responder.ZoneRow} {pair : Option Usize} {e : responder.Refusal} (held : ¬ zone >= s.zones_len)
+      (read : responder.store.Server.zone MI s zone = ok zr)
+      (partner : responder.store.Server.cut_partner MI s zone rec.owner rec.kind =
+        ok (core.result.Result.Ok pair))
+      (checks : responder.store.Server.record_ok MI s zone rec.owner rec.kind rec.ttl rec.data =
         ok (core.result.Result.Err e)) :
       AddRecord.Run s zone rec (core.result.Result.Err e) s
   | atCut {zr : responder.ZoneRow} {pair : Option Usize} {e : responder.Refusal}
       (held : ¬ zone >= s.zones_len) (read : responder.store.Server.zone MI s zone = ok zr)
-      (checks : responder.store.Server.record_ok MI s zone rec.owner rec.kind rec.ttl rec.data =
-        ok (core.result.Result.Ok ()))
       (partner : responder.store.Server.cut_partner MI s zone rec.owner rec.kind =
         ok (core.result.Result.Ok pair))
+      (checks : responder.store.Server.record_ok MI s zone rec.owner rec.kind rec.ttl rec.data =
+        ok (core.result.Result.Ok ()))
       (cuts : responder.store.Server.delegation_ok MI s zone rec.owner rec.kind =
         ok (core.result.Result.Err e)) :
       AddRecord.Run s zone rec (core.result.Result.Err e) s
@@ -208,9 +208,8 @@ theorem add_staged_effect {s : responder.Server M Z R B O S X} {len : Usize} {da
       subst ecf
       obtain ⟨e1, e2⟩ := residual_ok h
       subst e1 e2
-      exact AddRecord.Run.refused hz hzr hr0
-    rename_i u
-    cases u
+      exact AddRecord.Run.noPartner hz hzr hr0
+    rename_i pair
     rw [branch_ok] at hcf
     have ecf := DnsEffect.Lib.ok_inj hcf
     subst ecf
@@ -223,8 +222,9 @@ theorem add_staged_effect {s : responder.Server M Z R B O S X} {len : Usize} {da
       subst ecf
       obtain ⟨e1, e2⟩ := residual_ok h
       subst e1 e2
-      exact AddRecord.Run.noPartner hz hzr hr0 hr1
-    rename_i pair
+      exact AddRecord.Run.refused hz hzr hr0 hr1
+    rename_i u
+    cases u
     rw [branch_ok] at hcf1
     have ecf := DnsEffect.Lib.ok_inj hcf1
     subst ecf
@@ -325,9 +325,9 @@ theorem add_staged_effect {s : responder.Server M Z R B O S X} {len : Usize} {da
   · intro hr
     cases hr with
     | noZone hz => simp only [ite_yes hz]
-    | refused hz hzr hr0 =>
+    | noPartner hz hzr hr0 =>
       simp only [ite_no hz, hzr, bind_ok, view, hindex, hr0, branch_err, from_residual_err]
-    | noPartner hz hzr hr0 hr1 =>
+    | refused hz hzr hr0 hr1 =>
       simp only [ite_no hz, hzr, bind_ok, view, hindex, hr0, branch_ok, hr1, branch_err, from_residual_err]
     | atCut hz hzr hr0 hr1 hr2 =>
       simp only [ite_no hz, hzr, bind_ok, view, hindex, hr0, branch_ok, hr1, hr2, branch_err, from_residual_err]

@@ -1,3 +1,4 @@
+import DnsEngine.Effect.Responder.Store.DataClass
 import DnsEngine.Effect.Responder.Store.Scan
 import DnsEngine.Effect.Responder.Store.Try
 import DnsEngine.Effect.Names.NameBytes
@@ -5,8 +6,8 @@ import DnsEngine.Effect.Names.NameBytes
 /-! # `Server::add_zone`, the one place proofs read it
 
 `add_zone` adds a zone with its origin, CLASS, SOA record and first name
-server (`AddZone.ns`). In order: a CLASS of 0 or 254 and up or a TTL of 2^31
-and up (`Data`); a blocked origin (`Blocked`); the place checks
+server (`AddZone.ns`). In order: a CLASS that is not one of data or a TTL
+of 2^31 and up (`Data`); a blocked origin (`Blocked`); the place checks
 (`zone_place_ok`) pass on their refusal; the arenas must have
 room for the zone and its 3 rows plus the cuts it shares (`cut_rows`,
 `NoRoom`). Then the zone and SOA rows are written (`zone_rows`; on a
@@ -26,12 +27,15 @@ variable {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
 abbrev AddZone.ns (zone : responder.store.Zone) : records.Record :=
   { owner := zone.origin, ttl_s := zone.name_server_ttl_s, data := .Ns zone.name_server }
 
+/-- A zone may have the CLASS and its SOA record the TTL (RFC 2181 8). -/
+abbrev AddZone.Good (cls : U16) (ttl : U32) : Prop := DataClass cls.val ∧ ttl.val < 2 ^ 31
+
 /-- The CLASS and TTL may be held, the origin is not blocked, and
 `zone_place_ok` accepts it inside `outer`. -/
 inductive AddZone.Placed (s : responder.Server M Z R B O S X) (origin : Slice U8) («class» : U16)
     (soa_ttl : U32) (outer : Option Usize) : Prop
   | mk
-      (good : (((«class» = 0#u16) || («class» >= 254#u16)) || (soa_ttl >= 2147483648#u32)) ≠ true)
+      (good : AddZone.Good «class» soa_ttl)
       (notBlocked : responder.store.Server.is_blocked MI s origin 0#usize = ok false)
       (place : responder.store.Server.zone_place_ok MI s origin «class» =
         ok (core.result.Result.Ok outer))
@@ -78,15 +82,12 @@ being `origin`. -/
 inductive AddZone.Run (s : responder.Server M Z R B O S X) (zone : responder.store.Zone)
     (origin : Slice U8) :
     core.result.Result Usize responder.Refusal → responder.Server M Z R B O S X → Prop
-  | data (bad : (((zone.class = 0#u16) || (zone.class >= 254#u16)) ||
-        (zone.soa_ttl_s >= 2147483648#u32)) = true) :
+  | data (bad : ¬ AddZone.Good zone.class zone.soa_ttl_s) :
       AddZone.Run s zone origin (core.result.Result.Err responder.Refusal.Data) s
-  | blocked (good : (((zone.class = 0#u16) || (zone.class >= 254#u16)) ||
-        (zone.soa_ttl_s >= 2147483648#u32)) ≠ true)
+  | blocked (good : AddZone.Good zone.class zone.soa_ttl_s)
       (blocked : responder.store.Server.is_blocked MI s origin 0#usize = ok true) :
       AddZone.Run s zone origin (core.result.Result.Err responder.Refusal.Blocked) s
-  | misplaced {e : responder.Refusal} (good : (((zone.class = 0#u16) || (zone.class >= 254#u16)) ||
-        (zone.soa_ttl_s >= 2147483648#u32)) ≠ true)
+  | misplaced {e : responder.Refusal} (good : AddZone.Good zone.class zone.soa_ttl_s)
       (notBlocked : responder.store.Server.is_blocked MI s origin 0#usize = ok false)
       (place : responder.store.Server.zone_place_ok MI s origin zone.class =
         ok (core.result.Result.Err e)) :
@@ -124,18 +125,22 @@ theorem add_zone_effect (s : responder.Server M Z R B O S X) (zone : responder.s
     responder.store.Server.add_zone MI s zone = ok (r, s') ↔
       AddZone.Run MI s zone (nameBytes zone.origin) r s' := by
   unfold responder.store.Server.add_zone
-  simp only [name_bytes_eq, bind_ok]
+  have test : (decide (¬ decide (DataClass zone.class.val) = true) || decide (zone.soa_ttl_s >= 2147483648#u32)) = true ↔
+      ¬ AddZone.Good zone.class zone.soa_ttl_s := by
+    simp only [AddZone.Good, Bool.or_eq_true, decide_eq_true_eq, not_and_or, not_lt]
+    exact or_congr_right (UScalar.le_equiv ..)
+  simp only [name_bytes_eq, bind_ok, data_class_eq, test, ite_not]
   constructor
   · intro h
-    by_cases hd : (((zone.class = 0#u16) || (zone.class >= 254#u16)) ||
-        (zone.soa_ttl_s >= 2147483648#u32)) = true
-    · rw [ite_yes hd] at h
+    by_cases hd : AddZone.Good zone.class zone.soa_ttl_s
+    case neg =>
+      rw [ite_no hd] at h
       have e := DnsEffect.Lib.ok_inj h
       simp only [Prod.mk.injEq] at e
       obtain ⟨e1, e2⟩ := e
       subst e1 e2
       exact AddZone.Run.data hd
-    rw [ite_no hd] at h
+    rw [ite_yes hd] at h
     obtain ⟨b2, hb2, h⟩ := bind_ok_iff.mp h
     cases b2
     case true =>
@@ -225,25 +230,25 @@ theorem add_zone_effect (s : responder.Server M Z R B O S X) (zone : responder.s
         exact AddZone.Run.added placed room made hq
   · intro hr
     cases hr with
-    | data hd => simp only [ite_yes hd]
+    | data hd => simp only [ite_no hd]
     | blocked hd hb2 =>
-      simp only [ite_no hd, hb2, bind_ok, ↓reduceIte]
+      simp only [ite_yes hd, hb2, bind_ok, ↓reduceIte]
     | misplaced hd hb2 hr0 =>
-      simp only [ite_no hd, hb2, bind_ok, ↓reduceIte, Bool.false_eq_true, hr0,
+      simp only [ite_yes hd, hb2, bind_ok, ↓reduceIte, Bool.false_eq_true, hr0,
         branch_err, from_residual_err]
     | noRoom placed room =>
       cases placed with
       | mk hd hb2 hr0 =>
         cases room with
         | mk hc hn3 hzs hm hrs hf =>
-          simp only [ite_no hd, hb2, bind_ok, ↓reduceIte, Bool.false_eq_true, hr0,
+          simp only [ite_yes hd, hb2, bind_ok, ↓reduceIte, Bool.false_eq_true, hr0,
             branch_ok, hc, hn3, hzs, hm, hrs, hf]
     | rowsFail placed room hp =>
       cases placed with
       | mk hd hb2 hr0 =>
         cases room with
         | mk hc hn3 hzs hm hrs hf =>
-          simp only [ite_no hd, hb2, bind_ok, ↓reduceIte, Bool.false_eq_true, hr0,
+          simp only [ite_yes hd, hb2, bind_ok, ↓reduceIte, Bool.false_eq_true, hr0,
             branch_ok, hc, hn3, hzs, hm, hrs, hf, hp, uncurry_apply_pair]
     | @nsFails outer _ _ _ _ placed room made hq back =>
       cases placed with
@@ -256,12 +261,12 @@ theorem add_zone_effect (s : responder.Server M Z R B O S X) (zone : responder.s
             | none =>
               obtain rfl : _ = _ := took
               obtain rfl : _ = _ := back
-              simp only [ite_no hd, hb2, bind_ok, ↓reduceIte, Bool.false_eq_true,
+              simp only [ite_yes hd, hb2, bind_ok, ↓reduceIte, Bool.false_eq_true,
                 hr0, branch_ok, hc, hn3, hzs, hm, hrs, hf, hp, uncurry_apply_pair, hz1, hn1, hs2, hq]
             | some p =>
               have hs3 : responder.store.Server.move_below MI _ _ _ _ = ok _ := took
               have hs5 : responder.store.Server.move_below MI _ _ _ _ = ok _ := back
-              simp only [ite_no hd, hb2, bind_ok, ↓reduceIte, Bool.false_eq_true,
+              simp only [ite_yes hd, hb2, bind_ok, ↓reduceIte, Bool.false_eq_true,
                 hr0, branch_ok, hc, hn3, hzs, hm, hrs, hf, hp, uncurry_apply_pair, hz1, hn1, hs2, hq, hs3, hs5]
     | @added outer _ _ _ placed room made hq =>
       cases placed with
@@ -273,11 +278,11 @@ theorem add_zone_effect (s : responder.Server M Z R B O S X) (zone : responder.s
             cases outer with
             | none =>
               obtain rfl : _ = _ := took
-              simp only [ite_no hd, hb2, bind_ok, ↓reduceIte, Bool.false_eq_true,
+              simp only [ite_yes hd, hb2, bind_ok, ↓reduceIte, Bool.false_eq_true,
                 hr0, branch_ok, hc, hn3, hzs, hm, hrs, hf, hp, uncurry_apply_pair, hz1, hn1, hs2, hq]
             | some p =>
               have hs3 : responder.store.Server.move_below MI _ _ _ _ = ok _ := took
-              simp only [ite_no hd, hb2, bind_ok, ↓reduceIte, Bool.false_eq_true,
+              simp only [ite_yes hd, hb2, bind_ok, ↓reduceIte, Bool.false_eq_true,
                 hr0, branch_ok, hc, hn3, hzs, hm, hrs, hf, hp, uncurry_apply_pair, hz1, hn1, hs2, hq, hs3]
 
 end DnsEffect.Responder.Store

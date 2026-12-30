@@ -114,7 +114,7 @@ theorem Grows.trans {s s1 s2 : responder.Server M Z R B O S X} (h1 : Grows MI s 
   octets := frame_trans h1.octets h2.octets h1.mark
   mark := h1.mark.trans h2.mark
   sections := h2.sections.trans h1.sections
-  blocked_len := h2.blocked_len.trans h1.blocked_len
+  room := h1.room.trans MI h2.room
 
 theorem Kept.trans {s s1 s2 : responder.Server M Z R B O S X} (h1 : Kept MI s s1)
     (h2 : Kept MI s1 s2) : Kept MI s s2 where
@@ -138,7 +138,7 @@ theorem Kept.trans {s s1 s2 : responder.Server M Z R B O S X} (h1 : Kept MI s s1
 theorem wrote_kept (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
     {s s1 : responder.Server M Z R B O S X} {w : Option Nat} (hg : StoreGoodW MI w config s)
     {write : Slice U8 → Result (core.result.Result Usize responder.Refusal × Slice U8)}
-    {octets : List U8} (fills : Fills write octets)
+    {octets : List U8} {wrong : Prop} (fills : Fills write octets wrong)
     {res : core.result.Result Usize responder.Refusal} (wrote : Wrote MI write s res s1) :
     Kept MI s s1 := by
   cases wrote with
@@ -151,10 +151,21 @@ theorem wrote_kept (hlaw : DnsResponderArena.MemoryLawful MI) {config : responde
         subst view0
         exact ⟨st1, view' st1 len, len⟩ }
 
+/-- `write` did not write to the stage of `s`: the octets are longer than the table for octets, or `wrong`. -/
+theorem wrote_refused (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config} {s s1 : responder.Server M Z R B O S X}
+    {w : Option Nat} (hg : StoreGoodW MI w config s) {write : Slice U8 → Result (core.result.Result Usize responder.Refusal × Slice U8)}
+    {octets : List U8} {wrong : Prop} (fills : Fills write octets wrong) {why : responder.Refusal} (wrote : Wrote MI write s (.Err why) s1) :
+    why = .NoRoom ∧ (octetsOf MI s).length < octets.length ∨ why = .Data ∧ wrong := by
+  cases wrote with
+  | mk open_ run =>
+    obtain ⟨_, _, ready⟩ := hg.sizes.arenas
+    obtain rfl := DnsEffect.Lib.ok_inj (ready.stage_ref.symm.trans (mut_ok hlaw.stage open_).1)
+    exact ((fills run).refused why rfl).imp_left fun ⟨is, short⟩ => ⟨is, by have := ready.stage_room; omega⟩
+
 /-- The octets written are at the front of the stage. -/
 theorem wrote_front (hlaw : DnsResponderArena.MemoryLawful MI) {s s1 : responder.Server M Z R B O S X}
     {write : Slice U8 → Result (core.result.Result Usize responder.Refusal × Slice U8)}
-    {octets : List U8} (fills : Fills write octets) {len : Usize}
+    {octets : List U8} {wrong : Prop} (fills : Fills write octets wrong) {len : Usize}
     (wrote : Wrote MI write s (.Ok len) s1) : ∃ x : Slice U8, x.val = octets ∧ Front MI s1 len x := by
   cases wrote with
   | @mk st st1 back open_ run =>

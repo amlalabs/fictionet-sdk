@@ -1,3 +1,4 @@
+import DnsEngine.Effect.Responder.Store.DataClass
 import DnsEngine.Lemmas.Responder.Lift
 import DnsEncFlat
 import DnsEngine.Lemmas.Responder.Encodable
@@ -20,7 +21,7 @@ import DnsEngine.Lemmas.Responder.Store.SpecFields
   that zone's, its TTL below 2^31 (RFC 2181 8) and its TYPE one a zone holds
   (RFC 6895 3.1, RFC 1035 3.2.3).
 * `ZoneRowOk`: every zone row in use has a valid origin in line, a CLASS
-  from 1 to 253, and its SOA row (RFC 1035 4.2.1).
+  of data, and its SOA row (RFC 1035 4.2.1).
 * `ZoneRules`: each zone's configured data meets `ZoneStructure` (RFC 2181 6,
   6.1, 5.3.2; RFC 4034 5: DS RRs only at the zone's cuts), `CnameExclusive`
   (RFC 1034 3.6.2, RFC 2181 10.1),
@@ -49,6 +50,7 @@ made for it. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun
+open DnsEffect.Responder.Store (DataClass)
 
 namespace DnsResponderStore
 
@@ -98,7 +100,7 @@ structure ZoneSoaAt (rs : List responder.RecordRow) (z : Nat) (row : responder.Z
 structure ZoneRowOk (o : Dns.Bytes) (lim : Nat) (rs : List responder.RecordRow) (z : Nat)
     (row : responder.ZoneRow) : Prop where
   origin : ∃ n, NameAt o lim row.origin.val row.origin_len.val n
-  cls : 1 ≤ row.class.val ∧ row.class.val < 254
+  cls : DataClass row.class.val
   soa : ∃ r, ZoneSoaAt rs z row r
 
 /-- RFC 6672 2.4: "Resource records MUST NOT exist at any subdomain of the
@@ -688,6 +690,19 @@ structure SrvShape (rd : Dns.RData) (fixed : Dns.Bytes) (n : Dns.Name) : Prop wh
   fixed_len : fixed.length = 6
   name_valid : n.Valid
 
+/-- The data of an SRV record in the class IN has one target (RFC 2782). -/
+theorem srv_target {rd : Dns.RData} (fits : Dns.Wire.RData.Fits (Dns.rdataFormat 33 Dns.RRClass.inet) rd) :
+    ∃ fixed n, rd = .fields fixed [n] [] ∧ fixed.length = 6 ∧ n.Valid := by
+  rw [show Dns.rdataFormat 33 Dns.RRClass.inet = .srv by decide] at fits
+  cases rd <;> simp only [Dns.Wire.RData.Fits] at fits
+  rename_i f ns t
+  obtain ⟨hv, ⟨hf6, hk⟩, htl⟩ := fits
+  simp only [Dns.Wire.ExtTail] at htl
+  match ns, hk, hv with
+  | [n], _, hv =>
+    exact ⟨f, n, (srvShape_iff _ f n).mp
+      { rdata_eq := by rw [htl], fixed_len := hf6, name_valid := hv n (List.mem_singleton_self _) }⟩
+
 /-- Every row in use is an RR the encoder writes (`Dns.Wire.RRFits`: valid
 owner, not OPT, RDATA of its TYPE's form, RDLENGTH below 2^16), and an SRV row
 in class IN has the SRV form (RFC 2782). -/
@@ -712,17 +727,8 @@ theorem rowOk_rrFits {o : Dns.Bytes} {lim : Nat} {zs : List responder.ZoneRow}
   · intro ht hc
     have ht' : r.kind.val = 33 := ht
     have hc' : r.class.val = 1 := hc
-    have hfmt : Dns.rdataFormat r.kind.val r.class.val = .srv := by
-      rw [ht', hc']; decide
-    rw [hfmt] at hfits
-    cases dd <;> simp only [Dns.Wire.RData.Fits] at hfits
-    rename_i f ns t
-    obtain ⟨hv, ⟨hf6, hk⟩, htl⟩ := hfits
-    simp only [Dns.Wire.ExtTail] at htl
-    match ns, hk, hv with
-    | [n], _, hv =>
-      exact ⟨f, n, (srvShape_iff _ f n).mp
-        { rdata_eq := by rw [htl], fixed_len := hf6, name_valid := hv n (List.mem_singleton_self _) }⟩
+    rw [ht', hc'] at hfits
+    exact srv_target hfits
 
 end DnsResponderStore
 

@@ -257,7 +257,7 @@ theorem dname_above_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : re
     (a : Usize) (n : Dns.Name) (rest : Dns.Bytes) (hv : Dns.Name.Valid n)
     (hx : (x.val.drop a.val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) = n.flat ++ rest) :
     ∃ o, responder.store.Server.dname_above MI s z x a = ok o ∧
-      (o = none → ∀ j (hj : j < (recordRows MI s).length) y,
+      (o = none ↔ ∀ j (hj : j < (recordRows MI s).length) y,
         rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) = some y →
         ((recordRows MI s)[j]'hj).zone = z → ((recordRows MI s)[j]'hj).kind = responder.store.DNAME →
         ¬ (Dns.Name.AtOrBelow n y.name ∧ ¬ Dns.Name.Equiv n y.name)) := by
@@ -295,8 +295,8 @@ theorem dname_above_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : re
         exact hc' hz hk)
     s.records_len.val 0#usize (by simp)
   refine ⟨o, (DnsEffect.Responder.Store.dname_above_effect MI s z x a o).mpr hs,
-    fun hn j hj y hy hz hk he => ?_⟩
-  exact (hiff.mp hn) j (by simp) (lt_records MI hg hj) ⟨y, { lt := hj, rr := hy, hit := ⟨hz, hk, he⟩ }⟩
+    ⟨fun hn j hj y hy hz hk he => (hiff.mp hn) j (by simp) (lt_records MI hg hj) ⟨y, { lt := hj, rr := hy, hit := ⟨hz, hk, he⟩ }⟩,
+      fun all => hiff.mpr fun j _ _ ⟨y, hm⟩ => have ⟨hz, hk, he⟩ := hm.hit; all j hm.lt y hm.rr hz hk he⟩⟩
 
 /-- `below_owner`: false exactly when no row of zone `z` is strictly below the
 name. -/
@@ -304,7 +304,7 @@ theorem below_owner_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : re
     {s : responder.Server M Z R B O S X} {w : Option Nat} (hg : StoreGoodW MI w config s) (z : Usize) (x : Slice U8)
     (n : Dns.Name) (hv : Dns.Name.Valid n) (hx : wireOf x.val = n.flat) :
     ∃ b, responder.store.Server.below_owner MI s z x = ok b ∧
-      (b = false → ∀ j (hj : j < (recordRows MI s).length) y,
+      (b = false ↔ ∀ j (hj : j < (recordRows MI s).length) y,
         rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) = some y →
         ((recordRows MI s)[j]'hj).zone = z →
         ¬ (Dns.Name.AtOrBelow y.name n ∧ ¬ Dns.Name.Equiv y.name n)) := by
@@ -338,8 +338,8 @@ theorem below_owner_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : re
         exact hc hm.hit.1)
     s.records_len.val 0#usize (by simp)
   refine ⟨o, (DnsEffect.Responder.Store.below_owner_effect MI s z x o).mpr hs,
-    fun hn j hj y hy hz he => ?_⟩
-  exact (hiff.mp hn) j (by simp) (lt_records MI hg hj) ⟨y, { lt := hj, rr := hy, hit := ⟨hz, he⟩ }⟩
+    ⟨fun hn j hj y hy hz he => (hiff.mp hn) j (by simp) (lt_records MI hg hj) ⟨y, { lt := hj, rr := hy, hit := ⟨hz, he⟩ }⟩,
+      fun all => hiff.mpr fun j _ _ ⟨y, hm⟩ => have ⟨hz, he⟩ := hm.hit; all j hm.lt y hm.rr hz he⟩⟩
 
 theorem beside_cname_eq (k : U16) :
     responder.store.beside_cname k = ok (decide (Beside k.val)) := by
@@ -357,7 +357,7 @@ theorem other_than_cname_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config
     {s : responder.Server M Z R B O S X} {w : Option Nat} (hg : StoreGoodW MI w config s) (z : Usize) (x : Slice U8)
     (n : Dns.Name) (hv : Dns.Name.Valid n) (hx : wireOf x.val = n.flat) :
     ∃ b, responder.store.Server.other_than_cname MI s z x = ok b ∧
-      (b = false → ∀ j (hj : j < (recordRows MI s).length) y,
+      (b = false ↔ ∀ j (hj : j < (recordRows MI s).length) y,
         rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) = some y →
         ((recordRows MI s)[j]'hj).zone = z → ¬ Beside ((recordRows MI s)[j]'hj).kind.val →
         ((recordRows MI s)[j]'hj).kind ≠ responder.store.CNAME → ¬ Dns.Name.Equiv y.name n) := by
@@ -399,8 +399,8 @@ theorem other_than_cname_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config
         exact hc5 (hc' ⟨hz, hk⟩))
     s.records_len.val 0#usize (by simp)
   refine ⟨o, (DnsEffect.Responder.Store.other_than_cname_effect MI s z x o).mpr hs,
-    fun hn j hj y hy hz hk hc he => ?_⟩
-  exact (hiff.mp hn) j (by simp) (lt_records MI hg hj) ⟨y, { lt := hj, rr := hy, hit := ⟨hz, hk, hc, he⟩ }⟩
+    ⟨fun hn j hj y hy hz hk hc he => (hiff.mp hn) j (by simp) (lt_records MI hg hj) ⟨y, { lt := hj, rr := hy, hit := ⟨hz, hk, hc, he⟩ }⟩,
+      fun all => hiff.mpr fun j _ _ ⟨y, hm⟩ => have ⟨hz, hk, hc, he⟩ := hm.hit; all j hm.lt y hm.rr hz hk hc he⟩⟩
 
 theorem nameAt_unique {o : Dns.Bytes} {lim lim' a l : Nat} {m m' : Dns.Name}
     (h : NameAt o lim a l m) (h' : NameAt o lim' a l m') : m = m' := by
@@ -415,7 +415,7 @@ theorem is_blocked_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : res
     (a : Usize) (n : Dns.Name) (rest : Dns.Bytes) (hv : Dns.Name.Valid n)
     (hx : (x.val.drop a.val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) = n.flat ++ rest) :
     ∃ b, responder.store.Server.is_blocked MI s x a = ok b ∧
-      (b = false → ∀ br ∈ blockedRows MI s, ∀ m,
+      (b = false ↔ ∀ br ∈ blockedRows MI s, ∀ m,
         NameAt (octetsOf MI s) s.octets_len.val br.name.val br.len.val m →
         ¬ Dns.Name.AtOrBelow n m) := by
   obtain ⟨rows, hrows⟩ := ref_ok hlaw.blocked s.arenas.blocked
@@ -453,7 +453,7 @@ theorem is_blocked_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : res
         exact hc (by simpa using h))
     s.blocked_len.val 0#usize (by simp)
   refine ⟨o, (DnsEffect.Responder.Store.is_blocked_effect MI s x a o).mpr ⟨rows, hrows, hs⟩, ?_⟩
-  intro hn br hbm m hm he
+  refine ⟨fun hn br hbm m hm he => ?_, fun all => hiff.mpr fun j _ hj ⟨inside, m, named, below⟩ => all _ (hbr j hj inside) m named below⟩
   simp only [blockedRows, hl] at hbm
   obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hbm
   simp only [List.length_take] at hj
@@ -471,24 +471,6 @@ theorem octet_spec (x : Slice U8) (a : Usize) :
     simp [Dns.octet, wireOf, List.getD_eq_getElem?_getD]
     rw [List.getElem?_eq_none (by omega)]
     rfl
-
-theorem octet_congr (x x' : Slice U8) (a a' : Usize)
-    (h : Dns.octet (wireOf x.val) a.val = Dns.octet (wireOf x'.val) a'.val) :
-    responder.names.octet x a = responder.names.octet x' a' := by
-  obtain ⟨c, hc, hcv⟩ := octet_spec x a
-  obtain ⟨c', hc', hcv'⟩ := octet_spec x' a'
-  rw [hc, hc']
-  congr 1
-  apply UScalar.eq_of_val_eq; rw [hcv, hcv', h]
-
-/-- `covered` reads only the TYPE and the first two RDATA octets. -/
-theorem covered_congr (k : U16) (x x' : Slice U8) (d d' : Usize)
-    (hd : d.val + 1 ≤ Usize.max) (hd' : d'.val + 1 ≤ Usize.max)
-    (h1 : Dns.octet (wireOf x.val) d.val = Dns.octet (wireOf x'.val) d'.val)
-    (h2 : Dns.octet (wireOf x.val) (d.val + 1) = Dns.octet (wireOf x'.val) (d'.val + 1)) :
-    responder.store.covered k x d = responder.store.covered k x' d' :=
-  DnsEffect.Responder.Store.covered_congr_octets k x x' d d' hd hd' (octet_congr x x' d d' h1)
-    (fun e e' he he' => octet_congr x x' e e' (by rw [he, he']; exact h2))
 
 /-- `ttl_ok` accepts: no record of the class, TYPE and owner whose
 `covered` is the new one's has another TTL. -/

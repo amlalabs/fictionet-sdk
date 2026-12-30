@@ -119,9 +119,13 @@ theorem Bare.passes (bare : Bare MI n cls s) (hlaw : DnsResponderArena.MemoryLaw
     refine (delegating_effect MI s 0#usize none).mpr ⟨zr, apex.read, Scan.of_all count (fun i lt => ?_) _ _ le_rfl⟩
     obtain ⟨row, y, at_⟩ := rows i lt
     exact .other at_.read (by simp [at_.zone])
-  refine { record := ?_, partner := ?_, cuts := ?_, held := ?_ }
+  have held : responder.store.Server.held MI s 0#usize x kind data = ok false := by
+    refine (held_effect ..).mpr (Scan.of_all count (fun i lt => ?_) _ _ le_rfl)
+    obtain ⟨row, y, at_⟩ := rows i lt
+    exact .other at_.read (by simp [at_.kind_ne new])
+  refine { record := ?_, partner := ?_, cuts := ?_, held }
   · refine (record_ok_effect MI s 0#usize x kind ttl data _).mpr
-      (.ttl (.mk (storable_eq kind) ?_) (.mk apex.read apex.octets below_run) ?_ rules ((ttl_ok_effect ..).mpr
+      (.ttl (.mk (storable_eq kind) ?_) (.mk apex.read apex.octets below_run) ?_ (.new held rules) ((ttl_ok_effect ..).mpr
         ⟨0#u16, (covered_effect ..).mpr (.other ?_), Scan.of_all count (fun i lt => ?_) _ _ le_rfl⟩))
     · have : ¬ ttl ≥ 2147483648#u32 := by scalar_tac
       rcases type with rfl | rfl <;> simp [storableB, A_eq, NS_eq, SOA_eq, this]
@@ -159,11 +163,9 @@ theorem Bare.passes (bare : Bare MI n cls s) (hlaw : DnsResponderArena.MemoryLaw
       exact .other at_.read (by simp [none_of responder.store.DS (by simp [DS_eq, SOA_eq]) (by simp [DS_eq, NS_eq]) at_])
     refine (delegation_ok_effect ..).mpr ?_
     by_cases ns : kind = responder.store.NS
-    · exact .nsOk (dname_at_cut_runs MI notDname (.ns ns apex.read apex.octets strict_run (first responder.store.DNAME (by simp [DNAME_eq, SOA_eq]) (by simp [DNAME_eq, NS_eq]))))
+    · exact .nsOk ((dname_at_cut_effect ..).mpr (.asked (.inl ⟨ns, rfl⟩) apex.read apex.octets strict_run
+        (first responder.store.DNAME (by simp [DNAME_eq, SOA_eq]) (by simp [DNAME_eq, NS_eq]))))
         is_cut (by simp [notDs]) ns (.mk apex.read apex.octets strict_run ds) (by simp)
-    · exact .other (dname_at_cut_runs MI notDname (.other ns)) is_cut (by simp [notDs]) ns
-  · refine (held_effect ..).mpr (Scan.of_all count (fun i lt => ?_) _ _ le_rfl)
-    obtain ⟨row, y, at_⟩ := rows i lt
-    exact .other at_.read (by simp [at_.kind_ne new])
+    · exact .other ((dname_at_cut_effect ..).mpr (.free ns notDname)) is_cut (by simp [notDs]) ns
 
 end DnsResponderTakes

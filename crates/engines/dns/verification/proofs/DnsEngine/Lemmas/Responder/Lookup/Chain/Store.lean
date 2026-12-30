@@ -148,7 +148,7 @@ theorem ds_zone_outer (hlaw : DnsResponderArena.MemoryLawful MI) {config : respo
     obtain ⟨oc', hoc', hov⟩ := octets_ok MI hlaw s
     rw [hoc', ok.injEq] at octets
     subst octets
-    have hon := DnsResponderLookupNegative.origin_at MI hg best.val hbl'
+    have hon := DnsResponderLookupNegative.origin_at MI (hg.toW MI none) best.val hbl'
     obtain ⟨res, hres, hiff⟩ := DnsEngineNames.zones_same_name_rfc oc' st _ a _ n _ rest hon.1 hv
       (drop_of_nameAt oc' hov hon) hx
     rw [hres, ok.injEq] at origin
@@ -210,12 +210,12 @@ theorem cut_at_name (hlaw : DnsResponderArena.MemoryLawful MI) {config : respond
     {o : Option Usize} (h : responder.store.Server.cut_of MI s z st a = ok o) :
     ∃ cut, o = some cut ∧ ∀ b, responder.resolve.Server.at_cut MI s cut a = ok b → b = true := by
   cases o with
-  | none => exact absurd (below_of_eqv hnc) (cut_of_none MI hlaw hg z hz st a n rest hv hx hzl h c hc)
+  | none => exact absurd (below_of_eqv hnc) (cut_of_none MI hlaw (hg.toW MI none) z hz st a n rest hv hx hzl h c hc)
   | some cut =>
     refine ⟨cut, rfl, fun b hb => ?_⟩
     rw [DnsEffect.Responder.Resolve.at_cut_eq MI s cut a hst] at hb
     exact (cut_owned_iff MI hlaw (hg.toW MI none) z hz st a n rest hv hx _ hzl
-      (DnsResponderLookupNegative.origin_at MI hg z.val hzl) h hb).mpr ⟨c, hc, hnc⟩
+      (DnsResponderLookupNegative.origin_at MI (hg.toW MI none) z.val hzl) h hb).mpr ⟨c, hc, hnc⟩
 
 /-- `cut_of` found a cut row whose owner is the name: a cut of the zone ≡ the
 name. -/
@@ -233,7 +233,7 @@ theorem found_cut (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder
   obtain ⟨hzl, -⟩ := DnsResponderStore.zone_view MI hlaw hgw z hz
   rw [DnsEffect.Responder.Resolve.at_cut_eq MI s cut a hst] at hb
   obtain ⟨c, hc, hnc⟩ := (cut_owned_iff MI hlaw hgw z hz st a n rest hv hx _ hzl
-    (DnsResponderLookupNegative.origin_at MI hg z.val hzl) ho hb).mp rfl
+    (DnsResponderLookupNegative.origin_at MI (hg.toW MI none) z.val hzl) ho hb).mp rfl
   exact ⟨hzl, c, hc, eqv_symm hnc⟩
 
 /-- The DS query `node` answers at a cut (RFC 4035 3.1.4.1): every served
@@ -354,7 +354,7 @@ theorem ds_zone_skips (hlaw : DnsResponderArena.MemoryLawful MI) {config : respo
     rw [← DnsResponderStore.zoneRows_length MI hgw]; exact hbl
   obtain ⟨hbl', hzv⟩ := DnsResponderStore.zone_view MI hlaw hgw best hbz
   obtain ⟨oc', hoc', hov⟩ := octets_ok MI hlaw s
-  have hon := DnsResponderLookupNegative.origin_at MI hg best.val hbl'
+  have hon := DnsResponderLookupNegative.origin_at MI (hg.toW MI none) best.val hbl'
   obtain ⟨res, hres, hiff⟩ := DnsEngineNames.zones_same_name_rfc oc' st _ a _ n _ rest hon.1 hv
     (drop_of_nameAt oc' hov hon) hx
   have hsame : res = true := hiff.mpr hbo

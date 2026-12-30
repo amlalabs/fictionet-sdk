@@ -374,7 +374,7 @@ theorem auth_referral (hlaw : DnsResponderArena.MemoryLawful MI)
     (DnsResponderLookupTail.cut_lt MI ho) href
   obtain ⟨hc, yc, hyc, N, G, E, hS', hN, -, -⟩ := hres rfl
   obtain ⟨_, y, row, c, isCut, atCut⟩ := cut_row MI hlaw (hg.toW MI none) z (by rw [← zoneRows_length MI (hg.toW MI none)]; exact hzl) st at_ m
-    rest hW.named.1 hx _ hzl (DnsResponderLookupNegative.origin_at MI hg z.val hzl) ho
+    rest hW.named.1 hx _ hzl (DnsResponderLookupNegative.origin_at MI (hg.toW MI none) z.val hzl) ho
   obtain rfl : y = yc := Option.some.inj (row.rr.symm.trans hyc)
   intro L hbL _
   have e := DnsResponderLookupNegative.built_unique hS'.built hbL

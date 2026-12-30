@@ -1,26 +1,24 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Responder.Resolve.Basic
 import DnsEngine.Effect.Responder.Resolve.Failed
+import DnsEngine.Effect.Responder.Store.DataClass
 
 /-! # `Server::standard`, the one place proofs read it
 
 A standard query with one question and EDNS version 0 or none: REFUSED for
-a QCLASS of 0 or of 254 and above; otherwise the answer `follow` builds,
+a QCLASS that is no CLASS of data; otherwise the answer `follow` builds,
 finished (`write::Server::finish`), or SERVFAIL with the question alone
 (`failed`) when the lookup ran out of room or left OPT less than
 `OPT_ROOM` octets of the stage; a name the caller is asked about is handed back as
 `Outcome::Missing`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
+open DnsEffect.Responder.Store (DataClass)
 
 namespace DnsEffect.Responder.Resolve
 
 set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
-
-/-- A QCLASS `standard` refuses: 0, or 254 and above. -/
-def badClassB (reply : responder.write.Reply) : Bool :=
-  (reply.qclass = 0#u16) || (reply.qclass >= 254#u16)
 
 /-- The reply carries OPT and the stage `st` left it less than `OPT_ROOM`
 octets. -/
@@ -42,14 +40,14 @@ inductive Run (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R 
     (out : Slice U8) (ask : responder.Ask) :
     responder.Outcome × responder.Server M Z R B O S X × Slice U8 → Prop
   | refused {res : responder.Outcome × responder.Server M Z R B O S X × Slice U8}
-      (bad : badClassB reply = true)
+      (bad : ¬ DataClass reply.qclass.val)
       (fin : responder.write.Server.finish MI s q { reply with rcode := responder.write.REFUSED } on
         truncate out = ok res) :
       Run MI s q reply on truncate out ask res
   | ended {step : responder.resolve.Step} {s1 : responder.Server M Z R B O S X}
       {reply1 : responder.write.Reply} {st : Slice U8}
       {res : responder.Outcome × responder.Server M Z R B O S X × Slice U8}
-      (good : badClassB reply = false)
+      (good : DataClass reply.qclass.val)
       (follow : responder.resolve.Server.follow MI s reply ask = ok (.Ok step, s1, reply1))
       (ends : Ends step)
       (view : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s1.arenas.stage = ok st)
@@ -59,7 +57,7 @@ inductive Run (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R 
   | noRoom {step : responder.resolve.Step} {s1 : responder.Server M Z R B O S X}
       {reply1 : responder.write.Reply} {st : Slice U8}
       {res : responder.Outcome × responder.Server M Z R B O S X × Slice U8}
-      (good : badClassB reply = false)
+      (good : DataClass reply.qclass.val)
       (follow : responder.resolve.Server.follow MI s reply ask = ok (.Ok step, s1, reply1))
       (ends : Ends step)
       (view : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s1.arenas.stage = ok st)
@@ -68,22 +66,19 @@ inductive Run (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R 
       Run MI s q reply on truncate out ask res
   | missing {a l : Usize} {s1 : responder.Server M Z R B O S X} {reply1 : responder.write.Reply}
       {st : Slice U8} {nm : names.Name}
-      (good : badClassB reply = false)
+      (good : DataClass reply.qclass.val)
       (follow : responder.resolve.Server.follow MI s reply ask = ok (.Ok (.Missing a l), s1, reply1))
       (view : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s1.arenas.stage = ok st)
       (copied : names.Name.copied st a l = ok nm) :
       Run MI s q reply on truncate out ask (.Missing nm, s1, out)
   | full {s1 : responder.Server M Z R B O S X} {reply1 : responder.write.Reply}
       {res : responder.Outcome × responder.Server M Z R B O S X × Slice U8}
-      (good : badClassB reply = false)
+      (good : DataClass reply.qclass.val)
       (follow : responder.resolve.Server.follow MI s reply ask = ok (.Err (), s1, reply1))
       (fin : responder.write.Server.finish MI s1 q (failedOf reply1) on truncate out = ok res) :
       Run MI s q reply on truncate out ask res
 
 variable {MI : responder.Memory M Z R B O S X}
-
-private theorem bad_eq (reply : responder.write.Reply) :
-    ((reply.qclass = 0#u16) || (reply.qclass >= 254#u16)) = badClassB reply := rfl
 
 private theorem room_eq (reply : responder.write.Reply) (st : Slice U8) :
     (reply.opt && (core.num.Usize.saturating_sub (Slice.len st) reply.staged <
@@ -95,11 +90,11 @@ theorem of_run {s : responder.Server M Z R B O S X} {q : responder.read.Query}
     (run : Run MI s q reply on truncate out ask res) :
     responder.resolve.Server.standard MI s q reply on truncate out ask = ok res := by
   unfold responder.resolve.Server.standard
-  rw [bad_eq]
+  simp only [Store.data_class_eq, bind_ok, decide_eq_true_eq]
   cases run with
   | refused bad fin => simp only [bad, ↓reduceIte, fin]
   | @ended step s1 reply1 st res good follow ends view room fin =>
-    simp only [good, Bool.false_eq_true, ↓reduceIte, follow, bind_ok, uncurry_apply_pair]
+    simp only [good, ↓reduceIte, follow, bind_ok, uncurry_apply_pair]
     cases step with
     | Missing a l => exact ends.elim
     | Next a l =>
@@ -111,7 +106,7 @@ theorem of_run {s : responder.Server M Z R B O S X} {q : responder.read.Query}
       rw [room_eq, room]
       simp only [Bool.false_eq_true, ↓reduceIte, fin]
   | @noRoom step s1 reply1 st res good follow ends view noRoom fin =>
-    simp only [good, Bool.false_eq_true, ↓reduceIte, follow, bind_ok, uncurry_apply_pair]
+    simp only [good, ↓reduceIte, follow, bind_ok, uncurry_apply_pair]
     cases step with
     | Missing a l => exact ends.elim
     | Next a l =>
@@ -123,9 +118,9 @@ theorem of_run {s : responder.Server M Z R B O S X} {q : responder.read.Query}
       rw [room_eq, noRoom]
       simp only [↓reduceIte, failed_eq, bind_ok, fin]
   | missing good follow view copied =>
-    simp only [good, Bool.false_eq_true, ↓reduceIte, follow, bind_ok, uncurry_apply_pair, view, copied]
+    simp only [good, ↓reduceIte, follow, bind_ok, uncurry_apply_pair, view, copied]
   | full good follow fin =>
-    simp only [good, Bool.false_eq_true, ↓reduceIte, follow, bind_ok, uncurry_apply_pair, failed_eq,
+    simp only [good, ↓reduceIte, follow, bind_ok, uncurry_apply_pair, failed_eq,
       fin]
 
 theorem to_run {s : responder.Server M Z R B O S X} {q : responder.read.Query}
@@ -134,9 +129,9 @@ theorem to_run {s : responder.Server M Z R B O S X} {q : responder.read.Query}
     (h : responder.resolve.Server.standard MI s q reply on truncate out ask = ok res) :
     Run MI s q reply on truncate out ask res := by
   unfold responder.resolve.Server.standard at h
-  rw [bad_eq] at h
-  cases hb : badClassB reply
-  · simp only [hb, Bool.false_eq_true, ↓reduceIte] at h
+  simp only [Store.data_class_eq, bind_ok, decide_eq_true_eq] at h
+  by_cases hb : DataClass reply.qclass.val
+  · simp only [hb, ↓reduceIte] at h
     obtain ⟨r, s1, reply1, hbind⟩ := bind_inv3 h
     have follow := hbind.run; have h := hbind.rest
     simp only [uncurry_apply_pair] at h
@@ -195,12 +190,11 @@ variable {MI : responder.Memory M Z R B O S X}
 over whole `Result`s, which the effect lemma over `ok` results cannot give. -/
 theorem eq_refused {s : responder.Server M Z R B O S X} {q : responder.read.Query}
     {reply : responder.write.Reply} {on : responder.Transport} {truncate : responder.Truncate} {out : Slice U8}
-    {ask : responder.Ask} (bad : badClassB reply = true) :
+    {ask : responder.Ask} (bad : ¬ DataClass reply.qclass.val) :
     responder.resolve.Server.standard MI s q reply on truncate out ask =
       responder.write.Server.finish MI s q { reply with rcode := responder.write.REFUSED } on truncate out := by
   unfold responder.resolve.Server.standard
-  rw [bad_eq]
-  simp only [bad, ↓reduceIte]
+  simp only [Store.data_class_eq, bind_ok, decide_eq_true_eq, bad, ↓reduceIte]
 
 end Standard
 

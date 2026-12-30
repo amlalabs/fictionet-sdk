@@ -53,6 +53,12 @@ fn storable(kind: u16) -> bool {
     (kind < 251) | (kind > 255)
 }
 
+/// Whether a zone may have the CLASS: 0 and 65535 are reserved, and 254 and
+/// 255 are the QCLASSes NONE and ANY (RFC 6895 section 3.2).
+pub(crate) fn data_class(class: u16) -> bool {
+    !((class == 0) | (class == 254) | (class == 255) | (class == 65535))
+}
+
 /// A record of TYPE `kind` at the origin of zone `inner`, which the zone
 /// it is added to delegates: its NS records go in both zones (the cut's
 /// RRSet), its DS records in the delegating zone only, which they are
@@ -484,7 +490,7 @@ impl<M: Memory> Server<M> {
     pub fn add_zone(&mut self, zone: &Zone<'_>) -> Result<ZoneId, Refusal> {
         let origin = zone.origin.wire();
         let class = zone.class.0;
-        if (class == 0) | (class >= 254) | (zone.soa_ttl_s >= 0x8000_0000) {
+        if !data_class(class) | (zone.soa_ttl_s >= 0x8000_0000) {
             return Err(Refusal::Data);
         }
         if self.is_blocked(origin, 0) {
@@ -690,7 +696,7 @@ impl<M: Memory> Server<M> {
 
     /// Adds one record to zone `zone`, in the zone's class. A record that is
     /// already held (the same owner, TYPE and data, RFC 2181 section 5) is
-    /// not added again. An NS record at the origin of an inner zone held
+    /// taken and not added again. An NS record at the origin of an inner zone held
     /// here, or at the origin of a zone an outer zone held here delegates,
     /// is added to both zones. A DS record is held only at a cut of the
     /// zone (RFC 4034 section 5).
@@ -714,8 +720,8 @@ impl<M: Memory> Server<M> {
         }
         let z = self.zone(zone);
         let rdata = &self.arenas.stage.as_ref()[..len];
-        self.record_ok(zone, name, kind, ttl, rdata)?;
         let pair = self.cut_partner(zone, name, kind)?;
+        self.record_ok(zone, name, kind, ttl, rdata)?;
         self.delegation_ok(zone, name, kind)?;
         if self.held(zone, name, kind, rdata) {
             return Ok(());
@@ -770,7 +776,8 @@ impl<M: Memory> Server<M> {
 
     /// The checks of one record that need no other zone: an owner at
     /// or below the origin and not blocked, a TYPE a zone holds, a TTL
-    /// below 2^31 (RFC 2181 section 8), and the rules of the zone's data.
+    /// below 2^31 (RFC 2181 section 8), and the rules of the zone's data. A
+    /// record that is held already met the rules on other data at its name.
     fn record_ok(
         &self,
         zone: usize,
@@ -789,7 +796,9 @@ impl<M: Memory> Server<M> {
         if self.is_blocked(owner, 0) {
             return Err(Refusal::Blocked);
         }
-        self.rules_ok(zone, owner, kind)?;
+        if !self.held(zone, owner, kind, data) {
+            self.rules_ok(zone, owner, kind)?;
+        }
         self.ttl_ok(z.class, owner, kind, ttl, data)
     }
 

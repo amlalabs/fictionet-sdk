@@ -22,7 +22,7 @@ theorem built_loadable (lawful : DnsResponderArena.MemoryLawful MI) {builder : r
     (run : responder.builder.Builder.build_in MI builder arenas = ok (.Ok s))
     (inRust : ∀ rows, MI.coreconvertAsRefSelf_RecordsSliceRecordRowInst.as_ref s.arenas.records = ok rows → 2 * (rows.length : Int) ≤ Isize.max) :
     ∃ capacity, Loadable MI capacity s := by
-  obtain @⟨need, _, _, _, -, laid, octets, stage, -, octetsLength, stageLength, -, made⟩ := DnsEffect.Responder.built MI builder arenas s run
+  obtain @⟨need, _, _, _, -, laid, octets, stage, -, octetsLength, stageLength, -, -, -, -, made⟩ := DnsEffect.Responder.built MI builder arenas s run
   obtain ⟨_, zones⟩ := holds lawful.zones s.arenas.zones
   obtain ⟨_, records, viewRecords, rfl⟩ := holds lawful.records s.arenas.records
   obtain ⟨_, blocked⟩ := holds lawful.blocked s.arenas.blocked

@@ -6,6 +6,7 @@ public import FictionetEngineDns.Groups.records_Data
 public import FictionetEngineDns.Groups.responder_Arenas
 public import FictionetEngineDns.Groups.responder_ZoneRow
 public import FictionetEngineDns.Groups.responder_Refusal
+public import FictionetEngineDns.Groups.responder_store_data_class
 public import FictionetEngineDns.Groups.responder_store_Server_is_blocked_loop
 public import FictionetEngineDns.Groups.responder_store_Zone
 public import FictionetEngineDns.Groups.responder_ZoneId
@@ -50,12 +51,12 @@ def responder.store.Server.add_zone
   := do
   let origin ← names.Name.impl.wire zone.origin
   let «class» := zone.class
-  if ((«class» = 0#u16) || («class» >= 254#u16)) || (zone.soa_ttl_s >=
-    2147483648#u32)
+  let b ← responder.store.data_class «class»
+  if (¬ b) || (zone.soa_ttl_s >= 2147483648#u32)
   then ok (core.result.Result.Err responder.Refusal.Data, self)
   else
-    let b ← responder.store.Server.is_blocked MemoryInst self origin 0#usize
-    if b
+    let b1 ← responder.store.Server.is_blocked MemoryInst self origin 0#usize
+    if b1
     then ok (core.result.Result.Err responder.Refusal.Blocked, self)
     else
       let r ←

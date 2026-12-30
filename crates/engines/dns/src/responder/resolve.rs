@@ -12,7 +12,7 @@
 
 use super::names::{self, octet};
 use super::read::{self, Query};
-use super::store::{A, AAAA, CNAME, DS, MX, NS, SRV, beside_cname};
+use super::store::{A, AAAA, CNAME, DS, MX, NS, SRV, beside_cname, data_class};
 use super::write::{
     AnyAnswer, BADVERS, FORMERR, NOERROR, NOTIMP, NXDOMAIN, REFUSED, Reply, SERVFAIL, YXDOMAIN,
 };
@@ -304,7 +304,7 @@ impl<M: Memory> Server<M> {
         out: &mut [u8],
         ask: Ask,
     ) -> Outcome {
-        if (reply.qclass == 0) | (reply.qclass >= 254) {
+        if !data_class(reply.qclass) {
             reply.rcode = REFUSED;
             return self.finish(q, reply, on, truncate, out);
         }

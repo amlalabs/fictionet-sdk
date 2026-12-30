@@ -218,7 +218,7 @@ theorem dnamePart_none (hlaw : DnsResponderArena.MemoryLawful MI) {s : responder
   rw [h, ok.injEq] at ho; subst ho
   intro _ d hd _ hdt _ hmb hmne
   obtain ⟨j, hj, hjz, hjr⟩ := (DnsResponderStore.mem_zoneRRs MI s z.val d).mp hd
-  exact absurd ⟨hmb, hmne⟩ (hnone rfl j hj d hjr (UScalar.eq_of_val_eq hjz)
+  exact absurd ⟨hmb, hmne⟩ (hnone.mp rfl j hj d hjr (UScalar.eq_of_val_eq hjz)
     (kind_of_type hjr (by rw [hdt, DNAME_val])))
 
 /-- At a name the zone does not hold, with no DNAME above it, `NameRules`

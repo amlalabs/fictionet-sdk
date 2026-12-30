@@ -20,7 +20,8 @@ private theorem usize_add_val {a b r : Std.Usize} (e : a + b = ok r) : r.val = a
   simp at h
   exact h.2.1
 
-private theorem hi_lo (a b : Std.U8) :
+/-- Two octets, the high one first, are a 16-bit number. -/
+theorem hi_lo (a b : Std.U8) :
     (a.val <<< 8 % U16.size ||| b.val) = a.val * 256 + b.val := by
   have ha := a.hBounds
   have hb := b.hBounds

@@ -38,7 +38,7 @@ theorem zone_rows_takes (hlaw : DnsResponderArena.MemoryLawful MI) (good : Store
   have more_octets := room.octets
   have data_length : data.length = (soaOctets soa).length := congrArg List.length isData
   match encoded_takes hlaw (good_of_kept MI good kept) (x := origin)
-    (data := data) (kind := responder.store.SOA) valid wire (.inr (.inr kind)) class_ne (isData ▸ flat) (by omega) (kind ▸ fits) (by omega) with
+    (data := data) (kind := responder.store.SOA) valid wire (by rw [kind]; constructor <;> decide) class_ne (isData ▸ flat) (by omega) (kind ▸ fits) (by omega) with
   | .mk (at1 := at_) (at2 := dat) (s2 := s2) first second encode both =>
   obtain ⟨zs, zback, openZones⟩ := hlaw.zones s2.arenas.zones
   obtain ⟨rs, rback, openRecords⟩ := hlaw.records s2.arenas.records
@@ -87,7 +87,7 @@ private theorem usize_add {x y z : Usize} (sum : x.val + y.val = z.val) : x + y 
 /-- `add_zone` takes the zone, and there is still room for `rows` records with `octets` octets. -/
 theorem add_zone_takes (hlaw : DnsResponderArena.MemoryLawful MI) (good : StoreGood MI config s) (empty : Empty s)
     {zone : responder.store.Zone} {server : Dns.Name} {rd : Dns.RData} {rows octets : Nat} (origin : IsName zone.origin n)
-    (name_server : IsName zone.name_server server) (cls_ok : 1 ≤ zone.class.val ∧ zone.class.val < 254) (soa_ttl : zone.soa_ttl_s.val < 2 ^ 31)
+    (name_server : IsName zone.name_server server) (cls_ok : DataClass zone.class.val) (soa_ttl : zone.soa_ttl_s.val < 2 ^ 31)
     (ns_ttl : zone.name_server_ttl_s.val < 2 ^ 31) (flat : wireOf (soaOctets zone.soa) = Dns.flatRData rd)
     (fits : Dns.Wire.RData.Fits (Dns.rdataFormat Dns.RRType.soa zone.class.val) rd) (short : (soaOctets zone.soa).length < 2 ^ 16)
     (zones : 0 < (listOf MI.coreconvertAsRefSelf_ZonesSliceZoneRowInst s.arenas.zones).length)
@@ -105,9 +105,7 @@ theorem add_zone_takes (hlaw : DnsResponderArena.MemoryLawful MI) (good : StoreG
     (zone_place_ok_effect ..).mpr (.topClear ((best_zone_effect ..).mpr (.done (by simp [empty.zones])))
       ((data_below_effect ..).mpr (.done (by simp [empty.records]))))
   have placed : AddZone.Placed MI s (nameBytes zone.origin) zone.class zone.soa_ttl_s none := by
-    refine .mk ?_ notBlocked place
-    simp only [ne_eq, Bool.or_eq_true, decide_eq_true_eq, not_or]
-    exact ⟨⟨by rintro h; simp [h] at cls_ok, by scalar_tac⟩, by scalar_tac⟩
+    exact .mk ⟨cls_ok, soa_ttl⟩ notBlocked place
   obtain ⟨zs, isZones⟩ := ref_ok hlaw.zones s.arenas.zones
   obtain ⟨rs, isRecords⟩ := ref_ok hlaw.records s.arenas.records
   have roomy : AddZone.Room MI s (nameBytes zone.origin) zone.class none false := by
@@ -124,11 +122,11 @@ theorem add_zone_takes (hlaw : DnsResponderArena.MemoryLawful MI) (good : StoreG
   have zones' : s.zones_len.val < (listOf MI.coreconvertAsRefSelf_ZonesSliceZoneRowInst s.arenas.zones).length := by rw [empty.zones]; exact zones
   have records' : s.records_len.val < (listOf MI.coreconvertAsRefSelf_RecordsSliceRecordRowInst s.arenas.records).length := by omega
   obtain ⟨s1, written⟩ := zone_rows_takes hlaw good (z := s.zones_len) (cls := zone.class) zone.soa_ttl_s origin.valid origin.flat
-    (by simp [Dns.RRClass.any]; omega) flat short fits zones' ⟨by omega, by omega⟩
+    cls_ok.ne_any flat short fits zones' ⟨by omega, by omega⟩
   obtain ⟨soa, dat, isSoa, out⟩ := (zone_rows_spec MI hlaw goodW _ _ _ _ _ _ zones' records' n origin.valid origin.flat written).2 rfl
   obtain ⟨b, isBlocked, clear⟩ := is_blocked_spec MI hlaw goodW _ 0#usize n [] origin.valid (by simpa [wireOf] using origin.flat)
   have good1 := new_zone_good MI good _ _ _ soa n origin.valid origin.flat cls_ok soa_ttl
-    (clear (ok.injEq .. |>.mp (isBlocked.symm.trans notBlocked)))
+    (clear.mp (ok.injEq .. |>.mp (isBlocked.symm.trans notBlocked)))
     (zone_place_ok_spec MI hlaw goodW (Cuts.of_good MI good) _ _ n origin.valid origin.flat _ place) zones' records' dat out 1#usize 1#usize
     (by simp [empty.zones]) (by simp [empty.records])
   obtain ⟨only_, soa_⟩ := first_zone empty origin.valid origin.flat zones (by omega) out
@@ -144,7 +142,7 @@ theorem add_zone_takes (hlaw : DnsResponderArena.MemoryLawful MI) (good : StoreG
   -- its NS record
   obtain ⟨s2, add, room2⟩ := bare.add_record hlaw (rec := AddZone.ns zone) (kind := responder.store.NS) (rd := .ns server) (rows := rows + 1)
     (octets := octets) origin (ns_kind _) (.inr rfl) (fun r mem => by rw [soa_ r mem]; simp [NS_eq, Dns.RRType.soa]) ns_ttl
-    (by simp [Dns.RRClass.any]; omega) (write_ns_takes _) (by simpa [dataOctets, Dns.flatRData] using name_server.flat)
+    cls_ok.ne_any (write_ns_takes _) (by simpa [dataOctets, Dns.flatRData] using name_server.flat)
     (by simp [dataOctets, nameBytes, Slice.from_val]) (by simpa [NS_eq, Dns.rdataFormat, Dns.RRType.a, Dns.RRType.ns, Dns.Wire.RData.Fits] using name_server.valid)
     { rows := by show 1 + _ ≤ (listOf _ s1.arenas.records).length; rw [out.records, List.length_set]; omega
       octets := by
@@ -158,6 +156,6 @@ theorem add_zone_takes (hlaw : DnsResponderArena.MemoryLawful MI) (good : StoreG
   have out := add_zone_out MI hlaw good origin added
   have after := (out.added _ rfl).2
   exact ⟨s2, added, { good := ⟨none, config, out.good.toW MI none⟩, one := after.only good (by simp [empty.zones])
-                      unblocked := by rw [after.blocked_len, empty.blocked]; rfl }, room2⟩
+                      unblocked := by rw [after.room.blocked_len, empty.blocked]; rfl }, room2⟩
 
 end DnsResponderTakes

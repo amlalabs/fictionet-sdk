@@ -1,4 +1,5 @@
 import DnsEngine.Lemmas.Responder.Store.Accepted
+import DnsEngine.Lemmas.Responder.Store.SameRoom
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun
@@ -96,11 +97,14 @@ structure Grows (s s' : responder.Server M Z R B O S X) : Prop where
   octets : Frame (octetsOf MI s) (octetsOf MI s') s.octets_len.val
   mark : s.octets_len.val ≤ s'.octets_len.val
   sections : s'.arenas.sections = s.arenas.sections
-  blocked_len : s'.blocked_len = s.blocked_len
+  room : SameRoom MI s s'
+
+theorem Kept.room {s s' : responder.Server M Z R B O S X} (h : Kept MI s s') : SameRoom MI s s' :=
+  ⟨by rw [h.zones], by rw [h.records], h.octets_length, h.blocked, h.blocked_len⟩
 
 theorem Kept.grows {s s' : responder.Server M Z R B O S X} (h : Kept MI s s') : Grows MI s s' :=
   { zones := h.zones, zones_len := h.zones_len, octets := h.octets, mark := by rw [h.octets_len]
-    sections := h.sections, blocked_len := h.blocked_len }
+    sections := h.sections, room := h.room }
 
 theorem frame_trans {o o1 o2 : Dns.Bytes} {m m1 : Nat} (h1 : Frame o o1 m) (h2 : Frame o1 o2 m1)
     (hm : m ≤ m1) : Frame o o2 m := by
@@ -139,6 +143,10 @@ structure TwoAppends (w : Option Nat) (config : responder.Config)
   zone_of : ∀ z zr, zr ∈ DnsResponderRun.zoneRows MI s → zoneOf MI s2 z zr = zoneOf MI s z zr
   server_eq : s2 = { s with octets_len := s2.octets_len, arenas := { s.arenas with octets := s2.arenas.octets } }
   octets_cap : (octetsOf MI s2).length = (octetsOf MI s).length
+
+theorem TwoAppends.room {w : Option Nat} {config : responder.Config} {s s2 : responder.Server M Z R B O S X} {x y : Slice U8} {at1 at2 : Usize}
+    (both : TwoAppends MI w config s s2 x y at1 at2) : SameRoom MI s s2 :=
+  ⟨by rw [both.arena_zones], by rw [both.arena_records], both.octets_cap, both.arena_blocked, both.blocked_len⟩
 
 theorem two_appends (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
     {s s1 s2 : responder.Server M Z R B O S X} {w : Option Nat} (hg : StoreGoodW MI w config s) (x y : Slice U8)
@@ -410,6 +418,7 @@ structure AddOut (s s' : responder.Server M Z R B O S X) (zone : Usize) (n : Dns
   took : res = .Ok () → ∃ x, RecordRR (clOf MI s zone.val) n kind ttl data x ∧ Took x (dataOf MI s).held (dataOf MI s').held
   kept : ∀ e, res = .Err e → Kept MI s s'
   grows : Grows MI s s'
+  octets_len : s'.octets_len.val ≤ s.octets_len.val + n.flat.length + data.length
 
 /-- A refusal that kept what is read. -/
 theorem Kept.refused {s s' : responder.Server M Z R B O S X} (kept : Kept MI s s') {zone : Usize} {n : Dns.Name} {kind : U16} {ttl : U32}
@@ -418,6 +427,7 @@ theorem Kept.refused {s s' : responder.Server M Z R B O S X} (kept : Kept MI s s
   took := nofun
   kept _ _ := kept
   grows := kept.grows
+  octets_len := by rw [kept.octets_len]; omega
 
 theorem residual_err {T : Type} (e : responder.Refusal) (r1 : core.result.Result T responder.Refusal)
     (h : core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual T

@@ -8,7 +8,7 @@ branch theorems proved so far and, as named premises, the branches still
 open:
 
 * `LookupServes`: a standard query that decodes, with one question, EDNS
-  VERSION 0 or no OPT, a QTYPE other than AXFR and IXFR and a QCLASS 1 to 253
+  VERSION 0 or no OPT, a QTYPE other than AXFR and IXFR and a QCLASS of data
   (the zone lookup of `resolve.rs`);
 * `UndecodedServes`: a query of a header's octets with QR clear that does not
   decode (NOTIMP for an OPCODE other than QUERY, FORMERR otherwise).
@@ -16,11 +16,12 @@ open:
 The server premises are what the store invariant `Good` gives the branches:
 lawful arenas aside, a stage of at least 262 octets far from the end of the
 address space, a sections arena of at least one row, the frame keeping
-`Good`, and the zones served structured and of a class 1 to 253. -/
+`Good`, and the zones served structured and of a class of data. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open fictionet_core.addresses
 open DnsResponderRun DnsResponderLift
+open DnsEffect.Responder.Store (DataClass)
 
 namespace DnsResponderAnswerAll
 
@@ -34,7 +35,7 @@ structure Ready (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z 
   sections : ∃ rows, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref s.arenas.sections = ok rows
   rows_pos : ∀ rows, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref s.arenas.sections = ok rows →
     1 ≤ rows.length
-  zones : ∀ z ∈ (dataOf MI s).zones, Dns.ZoneStructure z.1 z.2.1 z.2.2 ∧ 1 ≤ z.2.1.val ∧ z.2.1.val ≤ 253
+  zones : ∀ z ∈ (dataOf MI s).zones, Dns.ZoneStructure z.1 z.2.1 z.2.2 ∧ DataClass z.2.1.val
 
 /-- The open lookup branch. -/
 def LookupServes (MI : responder.Memory M Z R B O S X)
@@ -44,7 +45,7 @@ def LookupServes (MI : responder.Memory M Z R B O S X)
     query.length + 65600 ≤ Usize.max →
     Dns.decodeLenient (wireOf query.val) = .ok m → m.header.qr = false → m.header.opcode.val = 0 →
     m.question = [q] → (∀ o, m.opt? = some o → o.version.val = 0) →
-    ¬ (q.qtype.val = 251 ∨ q.qtype.val = 252) → ¬ (q.qclass.val = 0 ∨ 254 ≤ q.qclass.val) →
+    ¬ (q.qtype.val = 251 ∨ q.qtype.val = 252) → DataClass q.qclass.val →
     Serves MI Good config s on query out ask
 
 /-- The open branch of queries that do not decode. -/
@@ -161,8 +162,9 @@ theorem answer_of_branches (MI : responder.Memory M Z R B O S X)
           serves := fun addresses conn =>
             w.serves _ _ (resp_facts config addresses _).1 (resp_facts config addresses _).2.1
               ((resp_facts config addresses _).2.2 _ hop) }⟩)
-    by_cases hcls : q.qclass.val = 0 ∨ 254 ≤ q.qclass.val
-    · exact of_branch MI Good config s on query out ask hfr (by
+    by_cases hcls : DataClass q.qclass.val
+    case neg =>
+      exact of_branch MI Good config s on query out ask hfr (by
         obtain ⟨w⟩ := DnsResponderEchoed.answer_refused_class MI s on query
           out ask hlaw st0 hst0 hstl hmax0 hrows1 hsec hout hout' hmax m hd hqr hop q hq1 hver0 hxfr hcls
         exact ⟨{ w with

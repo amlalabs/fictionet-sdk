@@ -454,7 +454,7 @@ theorem usize_succ (i : Usize) (h : i.val + 1 ≤ Usize.max) : ∃ i1 : Usize, i
 /-- The origin of held zone `q`, as the spec reads it, is a name in line in
 the octets. -/
 theorem origin_at (MI : responder.Memory M Z R B O S X) {config : responder.Config}
-    {s : responder.Server M Z R B O S X} (hg : DnsResponderStore.StoreGood MI config s) (q : Nat)
+    {s : responder.Server M Z R B O S X} {w : Option Nat} (hg : DnsResponderStore.StoreGoodW MI w config s) (q : Nat)
     (hq : q < (zoneRows MI s).length) :
     DnsResponderStore.NameAt (octetsOf MI s) s.octets_len.val ((zoneRows MI s)[q]'hq).origin.val
       ((zoneRows MI s)[q]'hq).origin_len.val (zoneOf MI s q ((zoneRows MI s)[q]'hq)).1.origin := by
@@ -496,7 +496,7 @@ theorem best_zone_eq (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
       OriginRead x a oc ((zoneRows MI s)[q]'hq).origin n (zoneOf MI s q ((zoneRows MI s)[q]'hq)).1.origin
         c lab := by
     intro q hq
-    have hm := origin_at MI hg q hq
+    have hm := origin_at MI (hg.toW MI none) q hq
     have hd := DnsResponderStore.drop_of_nameAt oc hov hm
     obtain ⟨c, hc, hcv⟩ := DnsEngineNames.zones_below_rfc x oc a _ n _ rest _ hv hm.1 hx hd
     obtain ⟨lab, hlab, hlabv⟩ := DnsEngineNames.zones_labels_rfc oc _ _ _ hm.1 hd
@@ -658,7 +658,7 @@ theorem cut_none_of_contains (MI : responder.Memory M Z R B O S X) (hlaw : DnsRe
   | some b =>
     exfalso
     obtain ⟨⟨hj, y, _hcc⟩, -⟩ := DnsResponderStore.cut_of_walk MI hlaw hgw z x a n
-      rest hv hx _ _ _ (origin_at MI hg z.val hzl') hcut (by simp) (fun _ j hj => by simp at hj) b rfl
+      rest hv hx _ _ _ (origin_at MI (hg.toW MI none) z.val hzl') hcut (by simp) (fun _ j hj => by simp at hj) b rfl
     have hy := _hcc.rr; have hyz := _hcc.zone_eq; have hyk := _hcc.kind_ns
     have hyb := _hcc.below_origin; have hyne := _hcc.ne_origin; have hny := _hcc.above_name
     have hm : y ∈ zoneRRs MI s z.val :=

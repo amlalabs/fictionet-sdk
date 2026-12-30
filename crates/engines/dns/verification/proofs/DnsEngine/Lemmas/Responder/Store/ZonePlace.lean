@@ -1,5 +1,5 @@
 import DnsEngine.Lemmas.Responder.Store.Push
-import DnsEngine.Lemmas.Responder.Store.Shared
+import DnsEngine.Lemmas.Responder.Store.CutPartner
 import DnsEngine.Effect.Responder.Store.DataBelow
 import DnsEngine.Effect.Responder.Store.ZonePlaceOk
 
@@ -17,29 +17,16 @@ namespace DnsResponderStore
 
 variable {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
 
-/-- Zone row `zr` of zone `i`, with the CLASS and origin the view gives it. -/
-structure ZoneView (s : responder.Server M Z R B O S X) (i : Usize) (zr : responder.ZoneRow) : Prop where
-  read : responder.store.Server.zone MI s i = ok zr
-  cls : clOf MI s i.val = fin16 zr.class
-  origin : NameAt (octetsOf MI s) s.octets_len.val zr.origin.val zr.origin_len.val (orgOf MI s i.val)
-
-theorem zone_origin (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
-    {s : responder.Server M Z R B O S X} {w : Option Nat} (hg : StoreGoodW MI w config s) (i : Usize)
-    (hi : i.val < (zoneRows MI s).length) : ∃ zr, ZoneView MI s i zr := by
-  obtain ⟨hil, hz⟩ := zone_view MI hlaw hg i (by rw [← zoneRows_length MI hg]; exact hi)
-  obtain ⟨on, hon⟩ := (hg.zoneRowsOk i.val hil).origin
-  exact ⟨_, { read := hz, cls := clOf_eq MI s hil, origin := by rw [orgOf_nameAt MI s hil hon]; exact hon }⟩
-
-/-- `data_below` answering false: a zone whose origin is not at or below the
-name holds only NS RRs there, and DS RRs at the name itself. -/
-theorem data_below_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
+/-- `data_below` looks for a row of a zone whose origin is not at or below the
+name, with an owner that is, but for NS rows and DS rows at the name itself. -/
+theorem data_below_rows (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
     {s : responder.Server M Z R B O S X} {w : Option Nat} (hg : StoreGoodW MI w config s) (x : Slice U8)
     (cls : U16) (n : Dns.Name) (hv : Dns.Name.Valid n)
-    (hx : (x.val.drop (0#usize).val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) = n.flat ++ [])
-    (h : responder.store.Server.data_below MI s x cls = ok false) :
-    ∀ j, j < (zoneRows MI s).length → ∀ a ∈ zoneRRs MI s j, a.rclass = fin16 cls →
-      Dns.Name.AtOrBelow a.name n → ¬ Dns.Name.AtOrBelow (orgOf MI s j) n →
-      a.type.val = Dns.RRType.ns ∨ (a.type.val = 43 ∧ Dns.Name.Equiv a.name n) := by
+    (hx : (x.val.drop (0#usize).val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) = n.flat ++ []) :
+    ∃ b, responder.store.Server.data_below MI s x cls = ok b ∧ (b = true ↔ ∃ j < s.records_len.val, ∃ y,
+      RowHit MI s (fun r y => r.class = cls ∧ (Dns.Name.AtOrBelow y.name n ∧
+      ¬ Dns.Name.AtOrBelow (orgOf MI s r.zone.val) n) ∧
+      ¬ (r.kind = responder.store.NS ∨ (r.kind = responder.store.DS ∧ Dns.Name.Equiv y.name n))) j y) := by
   obtain ⟨oc, hoc, hov⟩ := octets_ok MI hlaw s
   obtain ⟨b, hs, hiff⟩ := DnsEffect.Responder.Store.Scan.build_bool
     (go := DnsEffect.Responder.Store.DataBelow.Pass MI s x cls)
@@ -85,9 +72,20 @@ theorem data_below_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : res
           obtain rfl := huniq hm'.rr
           exact hm (hout.mpr hm'.hit.2.1)
       · exact .next (goes := .other ho.record hc) (fails := fun ⟨_, hm'⟩ => hc hm'.hit.1))
-  obtain rfl : b = false := by
-    have := (DnsEffect.Responder.Store.data_below_effect MI s x cls b).mpr hs
-    rw [h, ok.injEq] at this; exact this.symm
+  exact ⟨b, (DnsEffect.Responder.Store.data_below_effect MI s x cls b).mpr hs, hiff⟩
+
+/-- `data_below` answering false: a zone whose origin is not at or below the
+name holds only NS RRs there, and DS RRs at the name itself. -/
+theorem data_below_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
+    {s : responder.Server M Z R B O S X} {w : Option Nat} (hg : StoreGoodW MI w config s) (x : Slice U8)
+    (cls : U16) (n : Dns.Name) (hv : Dns.Name.Valid n)
+    (hx : (x.val.drop (0#usize).val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) = n.flat ++ [])
+    (h : responder.store.Server.data_below MI s x cls = ok false) :
+    ∀ j, j < (zoneRows MI s).length → ∀ a ∈ zoneRRs MI s j, a.rclass = fin16 cls →
+      Dns.Name.AtOrBelow a.name n → ¬ Dns.Name.AtOrBelow (orgOf MI s j) n →
+      a.type.val = Dns.RRType.ns ∨ (a.type.val = 43 ∧ Dns.Name.Equiv a.name n) := by
+  obtain ⟨b, run, hiff⟩ := data_below_rows MI hlaw hg x cls n hv hx
+  obtain rfl : b = false := DnsEffect.Lib.ok_inj (run.symm.trans h)
   intro j _ a ha hc hab hne
   obtain ⟨r, hr, rfl, hra⟩ := (mem_zoneRRs MI s j a).mp ha
   obtain ⟨hat, hac, -⟩ := rrOf_fields hra
@@ -96,6 +94,20 @@ theorem data_below_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : res
     (hac.symm.trans hc), ⟨hab, hne⟩, fun hk => hno ?_⟩ }⟩) Bool.false_ne_true
   rw [hat, fin16_val]
   exact hk.imp (fun h => by rw [h, NS_val]; rfl) fun h => ⟨by rw [h.1, DS_val], h.2⟩
+
+/-- `zone_place_ok` finds whether the closest zone is at the new origin. -/
+theorem place_apex (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config} {s : responder.Server M Z R B O S X} {w : Option Nat}
+    (hg : StoreGoodW MI w config s) {origin : Slice U8} {on : Dns.Name} (hv : on.Valid) (hx : wireOf origin.val = on.flat) {p : Usize}
+    (inUse : p.val < (zoneRows MI s).length) {same : Bool} (outer : DnsEffect.Responder.Store.ZonePlaceOk.Outer MI s origin p same) :
+    same = true ↔ Dns.Name.Equiv (orgOf MI s p.val) on := by
+  obtain ⟨octets, read, apex⟩ := outer
+  obtain ⟨_, octets', isOctets⟩ := octets_ok MI hlaw s
+  obtain rfl := DnsEffect.Lib.ok_inj (octets'.symm.trans octets)
+  obtain ⟨_, zone⟩ := zone_origin MI hlaw hg p inUse
+  obtain rfl := DnsEffect.Lib.ok_inj (zone.read.symm.trans read)
+  obtain ⟨_, run, is⟩ := DnsEngineNames.zones_same_name_rfc _ origin _ 0#usize _ on _ [] zone.origin.1 hv
+    (drop_of_nameAt _ isOctets zone.origin) (by simpa [wireOf] using hx)
+  rwa [DnsEffect.Lib.ok_inj (run.symm.trans apex)] at is
 
 /-- `zone_place_ok` accepting: the origin is a place for a new zone inside the
 zone it answers. -/
@@ -119,18 +131,7 @@ theorem zone_place_ok_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : 
   | .delegatedClear (p := p) (c := q) (best := best) (outer := outer) (cut := cut) (data := data) .. =>
     have hcz := (best_zone_max MI hlaw hg origin 0#usize on [] hv hx0 cls _ best).1 p rfl
     -- the closest zone is not at the origin, so no zone is
-    have hpne : ¬ Dns.Name.Equiv (orgOf MI s p.val) on := by
-      match outer with
-      | .mk (octets := ho) (read := hzr) (apex := hsame) =>
-      obtain ⟨oc, hoc, hov⟩ := octets_ok MI hlaw s
-      obtain ⟨zr, hz⟩ := zone_origin MI hlaw hg p hcz.lt
-      rw [hoc, ok.injEq] at ho
-      rw [hz.read, ok.injEq] at hzr
-      subst ho hzr
-      obtain ⟨b, hb, hbv⟩ := DnsEngineNames.zones_same_name_rfc oc origin _ 0#usize _ on _ _
-        hz.origin.1 hv (drop_of_nameAt oc hov hz.origin) hx0
-      rw [hsame, ok.injEq] at hb
-      exact fun he => absurd (hbv.mpr he) (by rw [← hb]; simp)
+    have hpne : ¬ Dns.Name.Equiv (orgOf MI s p.val) on := mt (place_apex MI hlaw hg hv hx hcz.lt outer).mpr (by simp)
     -- its cut at or above the origin
     have hpcut : ∃ c ∈ cutsAt MI s p.val, Dns.Name.AtOrBelow on c := by
       obtain ⟨onp, honp⟩ := (hg.zoneRowsOk p.val hcz.lt).origin
