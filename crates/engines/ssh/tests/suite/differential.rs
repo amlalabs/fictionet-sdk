@@ -1672,7 +1672,7 @@ fn a_key_is_not_both_a_users_and_a_hosts_factor() {
     let mut e = two_factors([Method::Publickey, Method::Hostbased]).auth_started();
     let users = signed_key(&e, b"host-key");
     failure(&auth(&mut e, b"alice", b"ssh-connection", users), true);
-    let hosts = hostbased(&e, true);
+    let hosts = hostbased(&e, b"alice", true);
     failure(&auth(&mut e, b"alice", b"ssh-connection", hosts), false);
 }
 
@@ -2021,11 +2021,11 @@ fn public_key_authentication_is_independent_of_transport_host_key() {
     );
 }
 
-fn hostbased(e: &Engine, valid_signature: bool) -> AuthMethod<Buf> {
+fn hostbased(e: &Engine, user: &[u8], valid_signature: bool) -> AuthMethod<Buf> {
     let fields = [
         Field::Str(e.session_id().cloned().unwrap()),
         Field::Byte(50),
-        Field::Str(b(b"alice")),
+        Field::Str(b(user)),
         Field::Str(b(b"ssh-connection")),
         Field::Name(Method::Hostbased),
         Field::Str(b(b"ssh-rsa")),
@@ -2060,18 +2060,66 @@ fn hostbased_checks_each_authorization_and_signature() {
         s.world.host_allowed = host_allowed;
         s.world.login_allowed = login_allowed;
         let mut e = s.auth_started();
-        let method = hostbased(&e, signature);
+        let method = hostbased(&e, b"alice", signature);
         failure(&auth(&mut e, b"alice", b"ssh-connection", method), false);
     }
     let mut s = server();
     s.world.plans = vec![vec![Method::Hostbased]];
     let mut e = s.auth_started();
-    let method = hostbased(&e, true);
+    let method = hostbased(&e, b"alice", true);
     assert!(
         auth(&mut e, b"alice", b"ssh-connection", method)
             .iter()
             .any(|m| matches!(m, Msg::UserauthSuccess))
     );
+}
+
+/// RFC 4252 section 5: the program is asked about the account, however the
+/// client writes its name, and is told that name.
+#[test]
+fn every_question_about_a_user_names_the_account() {
+    let mut e = auth_started();
+    let out = auth(&mut e, b"Alice", b"ssh-connection", password());
+    assert!(out.iter().any(|m| matches!(m, Msg::UserauthSuccess)));
+    assert!(
+        notices(&mut e)
+            .iter()
+            .any(|n| matches!(n, Notice::Authenticated { user, .. } if user.as_ref() == b"alice"))
+    );
+    let id = channel(&mut e, 17, 64, 32);
+    request(&mut e, id, true, ChanReq::Shell);
+    accepted(&mut e, Command::AnswerRequest { id, accepted: true });
+    global(
+        &mut e,
+        true,
+        GlobalReq::TcpipForward {
+            addr: b(b"localhost"),
+            port: 2222,
+        },
+    );
+    accepted(
+        &mut e,
+        Command::AnswerGlobal {
+            accepted: true,
+            allocated: 0,
+        },
+    );
+    let out = messages(&mut e);
+    assert!(out.iter().any(|m| matches!(m, Msg::ChannelSuccess { .. })));
+    assert!(out.iter().any(|m| matches!(m, Msg::RequestSuccess { .. })));
+    accepted(&mut e, Command::OpenLocal(ChanType::Session));
+}
+
+/// RFC 4252 section 9: the host may log the account in, and the signature
+/// covers the name as the client wrote it.
+#[test]
+fn a_host_logs_in_an_account_under_another_spelling() {
+    let mut s = server();
+    s.world.plans = vec![vec![Method::Hostbased]];
+    let mut e = s.auth_started();
+    let method = hostbased(&e, b"Alice", true);
+    let out = auth(&mut e, b"Alice", b"ssh-connection", method);
+    assert!(out.iter().any(|m| matches!(m, Msg::UserauthSuccess)));
 }
 
 /// OpenSSH regress/forwarding.sh; RFC 4254 section 7.2: forwarded TCP channels survive session closure.

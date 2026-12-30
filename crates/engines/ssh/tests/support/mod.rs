@@ -112,6 +112,11 @@ pub fn hashed(alg: HashAlg, fields: &[Field<Buf, u64>]) -> Buf {
     }
 }
 
+/// Whether `user` is the name of an account, as the accounts have it.
+fn account(user: &Buf) -> bool {
+    matches!(user.as_ref(), b"alice" | b"bob")
+}
+
 #[derive(Clone)]
 pub struct TestWorld {
     pub plans: Vec<Vec<Method>>,
@@ -226,14 +231,10 @@ impl World<Buf> for TestWorld {
         service.as_ref() == b"ssh-connection" || service.as_ref() == b"other-service"
     }
     fn plans(&self, user: &Buf, _: &Buf) -> &[Vec<Method>] {
-        if user.as_ref() == b"alice" || user.as_ref() == b"bob" {
-            &self.plans
-        } else {
-            &[]
-        }
+        if account(user) { &self.plans } else { &[] }
     }
     fn normalize_user(&self, user: &Buf) -> Buf {
-        user.clone()
+        b(&user.as_ref().to_ascii_lowercase())
     }
     fn normalize_password(&self, password: &Buf) -> Buf {
         password.clone()
@@ -250,8 +251,8 @@ impl World<Buf> for TestWorld {
     fn host_key_belongs(&self, _: &Buf, _: &Buf, _: &Buf) -> bool {
         self.host_allowed
     }
-    fn host_login_allowed(&self, _: &Buf, _: &Buf, _: &Buf) -> bool {
-        self.login_allowed
+    fn host_login_allowed(&self, user: &Buf, _: &Buf, _: &Buf) -> bool {
+        self.login_allowed && account(user)
     }
     fn host_address_matches(&self, _: &Buf) -> bool {
         false
@@ -280,11 +281,11 @@ impl World<Buf> for TestWorld {
                 | ChanType::ForwardedTcpip { .. }
         )
     }
-    fn authorize_open(&self, _: &Buf, _: &ChanType<Buf>) -> bool {
-        true
+    fn authorize_open(&self, user: &Buf, _: &ChanType<Buf>) -> bool {
+        account(user)
     }
-    fn authorize_request(&self, _: &Buf, _: &ChanReq<Buf>) -> bool {
-        true
+    fn authorize_request(&self, user: &Buf, _: &ChanReq<Buf>) -> bool {
+        account(user)
     }
     /// RFC 4254 section 8: opcode-argument pairs up to TTY_OP_END or an
     /// undefined opcode; this world knows the modes of the RFC's table.
@@ -325,8 +326,8 @@ impl World<Buf> for TestWorld {
     fn signals_supported(&self) -> bool {
         true
     }
-    fn authorize_forward(&self, _: &Buf, _: &Buf, _: u32) -> bool {
-        true
+    fn authorize_forward(&self, user: &Buf, _: &Buf, _: u32) -> bool {
+        account(user)
     }
     fn listener_matches(&self, bound: &Buf, address: &Buf) -> bool {
         bound.as_ref() == address.as_ref()
@@ -369,7 +370,7 @@ pub struct Store {
 
 impl Accounts<Buf> for Store {
     fn known(&self, user: &Buf) -> bool {
-        user.as_ref() == b"alice" || user.as_ref() == b"bob"
+        account(user)
     }
     fn expired(&self, _: &Buf) -> bool {
         self.expired
