@@ -102,17 +102,18 @@ theorem idle_deadline {duration due : U64}
     rules.Http1.idle_deadline aR aM cB hH kK cC s = ok (some due) := by
   obtain ⟨writes, count, space⟩ := stop_space aR aM cB hH kK cC enabled
   simp only [rules.Http1.idle_deadline, set, count, space, bind_ok, ↓reduceIte,
-    may_close_locally_eq, rules_may_close_eq, rules.later, sum_eq sum]
+    rules_may_close_eq, rules.later, sum_eq sum]
   cases server : s.server
-  · simp
-  obtain ⟨errors, unpaused⟩ := enabled.2 server
-  simp only [errors, decide_true, ↓reduceIte, bind_ok, core.option.Option.is_none]
+  case false => rfl
   cases front : s.front
   case some => rfl
-  obtain ⟨body, incomplete⟩ := unpaused front
+  cases write : s.write
+  case Ended => simp
+  all_goals
+    obtain ⟨errors, body, incomplete⟩ := enabled.2 server front (by simp [write])
+  case Body => exact (body _ write).elim
   cases oldest s with
-  | empty none _ _ => cases w : s.write <;> first | exact (body _ w).elim | simp [none]
-  | present row oldestRow someRow =>
-    cases w : s.write <;> first | exact (body _ w).elim | simp [someRow, incomplete row oldestRow]
+  | empty none _ _ => simp [errors, none]
+  | present row oldestRow someRow => simp [errors, someRow, incomplete row oldestRow]
 
 end Http1Timeout

@@ -87,14 +87,15 @@ def Oldest (s : Engine) (row : connection.Info) : Prop :=
   s.rules.pending ≠ 0#usize ∧ s.rules.start < PENDING ∧
     s.rules.rows.val[s.rules.start.val]? = some row
 
-/-- No error reply is owed. With no output, a server waiting for its
-application to supply a response or the next part of its body pauses. -/
+/-- Queued output and the wait after a half-close have a deadline even
+when a later request needs an error response. Without queued output a
+server can pause while its application supplies a head or body. -/
 def IdleEnabled (s : Engine) : Prop :=
   Space s (if s.connection.peer_ended && !(match s.write with | .Ended => true | _ => false)
     then 2 else 1) ∧
-  (s.server = true → s.rules.errors = 0#usize ∧
-    (s.front = none → (∀ w, s.write ≠ .Body w) ∧
-      ∀ row, Oldest s row → row.received = false))
+  (s.server = true → s.front = none → s.write ≠ .Ended →
+    s.rules.errors = 0#usize ∧ (∀ w, s.write ≠ .Body w) ∧
+      ∀ row, Oldest s row → row.received = false)
 
 /-- An immediate automatic response or server shutdown takes priority.
 A transport failure supersedes both timers. -/
