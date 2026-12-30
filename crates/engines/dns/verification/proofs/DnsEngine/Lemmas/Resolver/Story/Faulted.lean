@@ -37,7 +37,8 @@ theorem Heard.removes : Serving set (run ++ [e]) h a request x' := by
     exact ⟨_, here, goes.unique goes', rfl⟩
 
 /-- With a server left the lookup goes on, and waits for its other queries. -/
-theorem Heard.remains (count : x.row.attempts.val = x.attempts.length) {now : U64}
+theorem Heard.remains (count : x.row.attempts.val = x.attempts.length)
+    (first_ : x.row.preferred = none) {now : U64}
     {left count' : Usize} (less : left.val = x.row.remaining.val - 1)
     (row : x'.row = { x.row with
       attempts := count', remaining := left, preferred := none
@@ -137,6 +138,24 @@ theorem Heard.remains (count : x.row.attempts.val = x.attempts.length) {now : U6
       exact going.tcp.trans (known.overTcp fun _ p' host server s' r _ first cut => by
         obtain ⟨-, rfl⟩ := heard.same first
         obtain ⟨_, _, whole, _⟩ := fault
-        exact absurd (whole.symm.trans cut) nofun).symm }
+        exact absurd (whole.symm.trans cut) nofun).symm
+    pending := by
+      obtain ⟨-, -, inside, _, at_, goes⟩ := heard.here going
+      cases from_.symm.trans at_
+      refine going.pending.snoc (fun to_ is_ => absurd is_ (heard.other.connect to_))
+        fun to_ ⟨tcp, k, s₁, at₁, to', can, turn⟩ => ?_
+      rw [first_] at turn
+      by_cases here : flight.server.val = k.val
+      · rw [← here, from_] at at₁
+        cases at₁
+        exact .inr fun c before => .inr (.inr ⟨p, _, _, s, m, before, low, first,
+          to' ▸ same.goesTo inside.le goes, fault⟩)
+      · refine .inl ⟨by rw [row]; exact tcp, k, s₁,
+          servers ▸ (List.getElem?_set_ne here).trans at₁, to', can, ?_⟩
+        rw [row, servers]
+        intro tried s' mem ask
+        rcases List.mem_or_eq_of_mem_set mem with old | rfl
+        · exact turn tried s' old ask
+        · exact nomatch ask.1 }
 
 end DnsResolver

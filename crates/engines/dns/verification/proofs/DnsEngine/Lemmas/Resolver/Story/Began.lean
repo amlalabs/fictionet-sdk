@@ -84,7 +84,8 @@ theorem Begun.stands {asked : Lookup} (begun : Begun r t asked x) (fits : Fits s
     serving := ⟨fun server mem => ?_, fun p j r use => ?_⟩
     counted := fun s mem => ?_
     next := fun p route s after sent => by rw [nothing p after] at sent; cases sent
-    tcp := ?_ }⟩⟩
+    tcp := ?_
+    pending := fun c server after connect => by rw [nothing c after] at connect; cases connect }⟩⟩
   · have : places = [] := List.eq_nil_iff_forall_not_mem.2 fun k mem => by
       obtain ⟨after, spends⟩ := all k mem
       simp [nothing k after] at spends

@@ -118,7 +118,7 @@ theorem kept : ∃ r run, Ran sliceMemory builder [.built 0#u64, .above (.Lookup
     SendsOk (hostOf builder) run ∧ LookupsOk (settingsOf builder sound) run ∧
     ∃ request, .asked 1 request ∈ run := by
   obtain ⟨r, ran⟩ := ran
-  obtain ⟨run, shows_, sends, lookups⟩ := resolver_rfc sliceMemory sliceMemory_lawful builder sound _
+  obtain ⟨run, shows_, sends, lookups, -⟩ := resolver_rfc sliceMemory sliceMemory_lawful builder sound _
     r ran fun _ _ mem => by simp at mem; rw [mem.1]; exact DnsLoaded.Example.origin_ok
   refine ⟨r, run, ran, sends, lookups, ?_⟩
   generalize is_ : [Did.built 0#u64, .above (.Lookup asked) .Consumed] = did at shows_

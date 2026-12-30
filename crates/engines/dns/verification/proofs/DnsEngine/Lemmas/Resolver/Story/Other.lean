@@ -17,7 +17,7 @@ variable {set : Settings} {opened : Nat} {run : List Event} {h a : Nat} {request
 /-- The event `e` is not about the lookup with the handle `h`. -/
 structure Other (h : Nat) (e : Event) : Prop where
   sent : ∀ route s, e ≠ .sent h route s
-  connect : e ≠ .connect h
+  connect : ∀ server, e ≠ .connect h server
   reduced : e ≠ .reduced h
   frees : ¬ Frees h e
 
@@ -38,18 +38,18 @@ theorem Other.place (other : Other h e) (inTime : InTime set run a request e)
   · intro route s sent
     exact absurd (Option.some.inj (at_.symm.trans sent)) (other.sent route s)
   · refine ⟨inTime.snoc young, fun spends => ?_⟩
-    rcases spends with ⟨route, s, sent⟩ | connect
+    rcases spends with ⟨route, s, sent⟩ | ⟨server, connect⟩
     · exact absurd (Option.some.inj (at_.symm.trans sent)) (other.sent route s)
-    · exact absurd (Option.some.inj (at_.symm.trans connect)) other.connect
+    · exact absurd (Option.some.inj (at_.symm.trans connect)) (other.connect server)
   · intro result ended
     exact absurd (.inr ⟨_, _, Option.some.inj (at_.symm.trans ended)⟩) other.frees
   · intro r result ended
     exact absurd (.inr ⟨_, _, Option.some.inj (at_.symm.trans ended)⟩) other.frees
 
 theorem Other.spends (other : Other h e) : ¬ Spends (run ++ [e]) h a run.length := by
-  rintro ⟨-, ⟨route, s, at_⟩ | at_ | at_⟩ <;>
+  rintro ⟨-, ⟨route, s, at_⟩ | ⟨server, at_⟩ | at_⟩ <;>
     have is_ := Option.some.inj ((show (run ++ [e])[run.length]? = some e by simp).symm.trans at_)
-  exacts [other.sent route s is_, other.connect is_, other.reduced is_]
+  exacts [other.sent route s is_, other.connect server is_, other.reduced is_]
 
 /-- With no reply to go on from, the path stays. -/
 theorem Kept.stays (kept : Kept set run h a request path) (known : Known run h a request path)
@@ -113,7 +113,8 @@ theorem Going.other (kept : Kept set run h a request path)
     going.flying.snoc known other.sent unheard, going.working.snoc other.spends,
     going.serving.snoc (fun s mem => ⟨s, mem, rfl, id, .inl⟩) fun p r use => (none_ p r use).elim,
     going.counted.snoc known fun s mem => ⟨s, mem, rfl, rfl, rfl⟩,
-    going.next.snoc other.sent le_rfl, going.tcp.trans (known.overTcp ?_).symm⟩
+    going.next.snoc other.sent le_rfl, going.tcp.trans (known.overTcp ?_).symm,
+    going.pending.snoc (fun server is_ => absurd is_ (other.connect server)) fun _ => .inl⟩
   · exact kept.stays known other inTime fun p r _ use => (none_ p r use).elim
   · intro udp p host server s r after first cut
     rcases first.snoc with ⟨low, -⟩ | ⟨-, sent, -, -, ⟨octets, is_, answers⟩, none_⟩

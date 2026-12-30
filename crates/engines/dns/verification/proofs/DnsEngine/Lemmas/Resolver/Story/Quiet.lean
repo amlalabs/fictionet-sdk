@@ -295,4 +295,33 @@ theorem Counted.snoc (known : Known run h a request path) (counted : Counted run
   exact ⟨(known.asked_snoc (counted s mem).1).mono (by simp) le_rfl,
     (known.asked_snoc (counted s mem).2).mono (by simp) le_rfl⟩
 
+theorem askable_iff {sends : U32} (fits : set.sends = sends.val) {s : lookup.ServerRow} :
+    askable true sends s = true ↔ CanAsk set s := by
+  simp [askable, CanAsk, fits]
+
+/-- The servers that the lookup still asks are those that `Next` allows. -/
+theorem stillAsks_iff {sends : U32} (fits : set.sends = sends.val)
+    (apart : (endpoints x.servers).Nodup) {server : Dns.Endpoint} :
+    StillAsks set x server ↔ x.row.tcp = true ∧
+      ∃ k s, Next x.row x.servers sends k s ∧ epOf(s.remote) = server := by
+  refine and_congr_right fun tcp => exists_congr fun k => exists_congr fun s => ?_
+  rw [next_iff apart, tcp]
+  simp only [askable_iff fits]
+  exact ⟨fun ⟨at_, same, can, turn⟩ => ⟨⟨at_, can, turn⟩, same⟩,
+    fun ⟨⟨at_, can, turn⟩, same⟩ => ⟨at_, same, can, turn⟩⟩
+
+/-- A server for which a connection was asked for stays one that the lookup asks, unless the new
+event serves the lookup. -/
+theorem Pending.snoc (pending : Pending set run h a request x)
+    (new : ∀ server, e = .connect h server → StillAsks set x' server)
+    (old : ∀ server, StillAsks set x server → StillAsks set x' server ∨ ∀ c, c < run.length →
+      Served (run ++ [e]) h a request.question server c (run ++ [e]).length) :
+    Pending set (run ++ [e]) h a request x' := by
+  intro c server after connect
+  rcases snoc_at connect with ⟨low, connect⟩ | ⟨-, is_⟩
+  · rcases pending c server after connect with asks | served
+    · exact (old server asks).imp_right (· c low)
+    · exact .inr (((Same.append run [e]).served le_rfl served).mono (by simp))
+  · exact .inl (new server is_)
+
 end DnsResolver

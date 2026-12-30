@@ -1,6 +1,7 @@
 import DnsEngine.Effect.Resolver.Again
 import DnsEngine.Effect.Resolver.Begin
 import DnsEngine.Record.Resolver.Shape
+import DnsEngine.Top.Resolver.Choice
 
 /-! # One lookup in the tables
 
@@ -26,6 +27,11 @@ def Tables.held (t : Tables) (set : resolver.Settings) (slot : Usize) : Option H
   (t.lookups.val[slot.val]?).map fun row =>
     ⟨row, t.serversOf set slot row, t.attemptsOf set slot row⟩
 
+theorem Tables.Going.held {t : Tables} {set : resolver.Settings} {slot : Usize}
+    {row : lookup.LookupRow} (going : t.Going slot row) :
+    t.held set slot = some ⟨row, t.serversOf set slot row, t.attemptsOf set slot row⟩ := by
+  rw [Tables.held, going.1]; rfl
+
 /-- Only the lookup at `slot` is another now: `x`. -/
 def OnlyAt (set : resolver.Settings) (t t' : Tables) (slot : Usize) (x : Held) : Prop :=
   t'.held set slot = some x ∧ ∀ other, other ≠ slot → t'.held set other = t.held set other
@@ -47,9 +53,15 @@ structure Keeps (r r' : resolver.Resolver M L S T C R D P) (t t' : Tables) : Pro
   addresses : t'.addresses = t.addresses
   ports : t'.ports = t.ports
 
-/-- Every open connection was one before. -/
+/-- Every connection was one before. -/
 def NoneOpened (t t' : Tables) : Prop :=
-  ∀ conn ∈ t'.connections.val, ∀ key, conn.link = .Open key → conn ∈ t.connections.val
+  ∀ conn ∈ t'.connections.val, conn ∈ t.connections.val ∨ conn.link = .Free
+
+/-- What the clock at `now` makes of a connection: it is as it was, or it had until then to open
+and its place is free. -/
+def Timed (now : U64) (conn conn' : connections.ConnectionRow) : Prop :=
+  conn' = conn ∧ (∀ deadline, conn.link = .Opening deadline → now.val < deadline.val) ∨
+  conn'.link = .Free ∧ ∃ deadline, conn.link = .Opening deadline ∧ deadline.val ≤ now.val
 
 /-- The query went out on the connection `key`. -/
 def onConnection (key : U64) (a : lookup.Attempt) : Bool :=
@@ -81,12 +93,13 @@ def Forgot (key : U64) : Prop := ∃ count next,
     attempts := x.attempts.filter (!onConnection key ·) } ∧
   next = if x.attempts.getLast?.any (onConnection key) then now else x.row.next
 
-/-- The lookup only waits longer. -/
-def Later : Prop := ∃ next : U64, x.row.next.val ≤ next.val ∧
+/-- The lookup only waits longer. Over TCP it stays as it is. -/
+def Later : Prop := ∃ next : U64, x.row.next.val ≤ next.val ∧ (x.row.tcp = true → next = x.row.next) ∧
   x' = { x with row := { x.row with next } }
 
-/-- It sent the query `a` and waits `wait` for its reply. -/
-def Sent (a : lookup.Attempt) (wait : U64) : Prop :=
+/-- It sent the query `a` and waits `wait` for its reply. When each server that could be asked had
+its turn in the round, a new round starts first. -/
+def Sent (sends : U32) (a : lookup.Attempt) (wait : U64) : Prop :=
   x'.attempts = x.attempts ++ [a] ∧
   (∃ next : U64, next.val = a.sent.val + wait.val ∧
     x'.row = { x.row with
@@ -97,7 +110,9 @@ def Sent (a : lookup.Attempt) (wait : U64) : Prop :=
   ∀ k s, x.servers[k]? = some s → ∃ tried next udp tcp,
     x'.servers[k]? = some { s with tried, next, udp_sends := udp, tcp_sends := tcp } ∧
     udp.val = s.udp_sends.val + (if k = a.server.val ∧ x.row.tcp = false then 1 else 0) ∧
-    tcp.val = s.tcp_sends.val + if k = a.server.val ∧ x.row.tcp = true then 1 else 0
+    (tcp.val = s.tcp_sends.val + if k = a.server.val ∧ x.row.tcp = true then 1 else 0) ∧
+    (k ≠ a.server.val → tried = true → s.tried = true ∧
+      ¬ ∀ s' ∈ x.servers, askable x.row.tcp sends s' = true → s'.tried = true)
 
 /-- What the lookup does with the reply `msg` to its query `a`, at `place` among those in
 flight, and what the call says of it. `found` is what the answer section says, if it was

@@ -147,13 +147,15 @@ theorem take_above_ok (lawful : MemoryLawful mem) (tables : TablesOf mem r t)
       | .Entropy draw => r.draw = none ∧ r'.draw = some draw ∧
           t'.connections = t.connections ∧ t'.held r.settings = t.held r.settings
       | .Connected key _ remote => r'.draw = r.draw ∧ t'.held r.settings = t.held r.settings ∧
-          (∀ conn ∈ t.connections.val, conn.link ≠ .Open key) ∧
-          ∀ conn ∈ t'.connections.val, ∀ own, conn.link = .Open own →
-            conn ∈ t.connections.val ∨ own = key ∧ conn.remote = remote
+          (∀ conn ∈ t.connections.val, ¬ (conn.link = .Open key ∨ conn.link = .Closing key)) ∧
+          ∀ conn ∈ t'.connections.val,
+            conn ∈ t.connections.val ∨ conn.link = .Open key ∧ conn.remote = remote
       | .ConnectFailed _ _ => r'.draw = r.draw ∧ t'.held r.settings = t.held r.settings ∧
           NoneOpened t t'
-      | .Closed key | .Abort key => r'.draw = r.draw ∧
+      | .Closed key => r'.draw = r.draw ∧
           Each r.settings t t' (Held.Forgot r.now · · key) ∧ NoneOpened t t'
+      | .Abort key => r'.draw = r.draw ∧ Each r.settings t t' (Held.Forgot r.now · · key) ∧
+          ∀ conn ∈ t'.connections.val, conn ∈ t.connections.val ∨ conn.link = .Closing key
     | _ => match input with
       | .ReduceUdp _ _ => t' = t ∧ r' = { r with lookups := r'.lookups }
       | _ => r' = r := by
@@ -209,26 +211,24 @@ theorem take_above_ok (lawful : MemoryLawful mem) (tables : TablesOf mem r t)
       ⟨rfl, rfl⟩ | ⟨rfl, _, _, conn, rfl, tables₁, is_, all⟩
     · rfl
     obtain rfl := tables₁.unique tables'
-    refine ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl,
-      fun conn member link => new conn member (.inl link),
-      fun other member own link => (all other member).imp_right ?_⟩
+    refine ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, new,
+      fun other member => (all other member).imp_right ?_⟩
     rintro rfl
-    exact ⟨(connections.Link.Open.inj link).symm, is_⟩
+    exact ⟨rfl, is_⟩
   | ConnectFailed host remote =>
     rcases opened_or_not_ok lawful tables run with
       ⟨rfl, rfl⟩ | ⟨rfl, _, _, conn, rfl, tables₁, is_, all⟩
     · rfl
     obtain rfl := tables₁.unique tables'
-    refine ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, fun other member own link =>
-      (all other member).resolve_right ?_⟩
+    refine ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, fun other member =>
+      (all other member).imp_right ?_⟩
     rintro rfl
-    simp at link
+    rfl
   | Closed key | Abort key =>
     rcases closed_ok lawful tables shape run with
       ⟨rfl, rfl⟩ | ⟨rfl, t₁, tables₁, keeps, now_, draw, forgot, all⟩
     · rfl
     obtain rfl := tables₁.unique tables'
-    exact ⟨keeps, now_, draw, forgot, fun other member own link =>
-      (all other member).resolve_right fun is_ => by simp [is_] at link⟩
+    exact ⟨keeps, now_, draw, forgot, all⟩
 
 end DnsResolver

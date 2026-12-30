@@ -27,6 +27,53 @@ theorem GoesTo.snoc {server : Dns.Endpoint} {route : Route} (goes : GoesTo run r
     · exact last m other after low got
     · exact new key rfl other is_
 
+/-- The program aborts a connection. -/
+theorem Aborted.last {key : Nat} :
+    Aborted (run ++ [Event.aborted key]) (run ++ [Event.aborted key]).length key :=
+  ⟨run.length, by simp, by simp, fun m other after before => by simp at before; omega⟩
+
+theorem Aborted.snoc {key : Nat} (aborted : Aborted run run.length key)
+    (new : ∀ other, e ≠ .connected key other) :
+    Aborted (run ++ [e]) (run ++ [e]).length key := by
+  obtain ⟨j, before, at_, last⟩ := aborted
+  refine ⟨j, by simp; omega, (List.getElem?_append_left before).trans at_,
+    fun m other after _ got => ?_⟩
+  rcases snoc_at got with ⟨low, got⟩ | ⟨-, is_⟩
+  · exact last m other after low got
+  · exact new other is_
+
+theorem LinkOk.free {now : U64} {conn : connections.ConnectionRow} (free : conn.link = .Free) :
+    LinkOk run now conn := by
+  constructor <;> simp [free]
+
+theorem LinkOk.closing {now key : U64} {conn : connections.ConnectionRow}
+    (link : conn.link = .Closing key) (aborted : Aborted run run.length key.val) :
+    LinkOk run now conn := by
+  constructor <;> simp [link, aborted]
+
+theorem LinkOk.snoc {now now' : U64} {conn : connections.ConnectionRow} (ok : LinkOk run now conn)
+    (new : ∀ key, conn.link = .Open key ∨ conn.link = .Closing key →
+      ∀ other, e ≠ .connected key.val other)
+    (late : ∀ deadline, conn.link = .Opening deadline → now'.val < deadline.val) :
+    LinkOk (run ++ [e]) now' conn where
+  opening := late
+  goes key link := (ok.goes key link).snoc fun _ is_ => Route.tcp.inj is_ ▸ new key (.inl link)
+  aborted key link := (ok.aborted key link).snoc (new key (.inr link))
+
+theorem ClosesOk.snoc {set : Settings} (closes : ClosesOk set run)
+    (new : ∀ key, e = .close key → Aborted run run.length key ∨
+      NoneOutstanding set run run.length key ∧ NonePending run run.length key) :
+    ClosesOk set (run ++ [e]) := by
+  have same := Same.append run [e]
+  intro i key at_
+  have carry : i ≤ run.length → (Aborted run i key ∨ NoneOutstanding set run i key ∧
+      NonePending run i key) → Aborted (run ++ [e]) i key ∨
+        NoneOutstanding set (run ++ [e]) i key ∧ NonePending (run ++ [e]) i key := fun low =>
+    Or.imp (same.aborted low) (And.imp (same.noneOutstanding low) (same.nonePending low))
+  rcases snoc_at at_ with ⟨low, at_⟩ | ⟨rfl, is_⟩
+  · exact carry low.le (closes i key at_)
+  · exact carry le_rfl (new key is_)
+
 theorem SendsOk.snoc (sends : SendsOk host run)
     (new : ∀ h route s, e = .sent h route s → SentOk host run route s) :
     SendsOk host (run ++ [e]) := by
@@ -47,11 +94,11 @@ theorem BuiltBy.fits (built : BuiltBy b r t) : Fits (settingsOf b ok_) r.setting
 
 /-- What holds of each lookup before a change of the slots holds after it. -/
 theorem EachSlot.keep {held held' : Usize → Option Held} {Changed : Held → Held → Prop}
-    {Holds : Held → Prop} (each : EachSlot held held' Changed)
+    {Holds Holds' : Held → Prop} (each : EachSlot held held' Changed)
     (old : ∀ slot x, held slot = some x → x.row.state ≠ .Free → Holds x)
     (step : ∀ x x', Changed x x' → x'.row.state ≠ .Free →
-      x.row.state ≠ .Free ∧ (Holds x → Holds x')) :
-    ∀ slot x', held' slot = some x' → x'.row.state ≠ .Free → Holds x' := fun slot x' at_ used =>
+      x.row.state ≠ .Free ∧ (Holds x → Holds' x')) :
+    ∀ slot x', held' slot = some x' → x'.row.state ≠ .Free → Holds' x' := fun slot x' at_ used =>
   let ⟨x, was, changed⟩ := each.back at_
   let ⟨used, holds⟩ := step x x' changed used
   holds (old slot x was used)
@@ -62,54 +109,61 @@ theorem Agrees.same (agrees : Agrees b ok_ r t run out) (keeps : Keeps r r' t t'
     (book : Book (settingsOf b ok_) r.opened.val run (t'.held r.settings) out')
     (connections : NoneOpened t t') (draw : ∀ draw, r'.draw = some draw → r.draw = some draw)
     (sound : ∀ slot x, t'.held r.settings slot = some x → x.row.state ≠ .Free →
-      Sound (hostOf b) r.settings.sends_per_server x) : Agrees b ok_ r' t' run out' where
+      Sound (hostOf b) r.settings r.now x) : Agrees b ok_ r' t' run out' where
   built := agrees.built.keeps keeps
   time := by rw [agrees.time, keeps.opened, now]
   book := by rw [keeps.opened, keeps.settings]; exact book
-  connections conn mem key link := agrees.connections conn (connections conn mem key link) key link
+  connections conn mem := (connections conn mem).elim (now ▸ agrees.connections conn ·) .free
   draw d is_ := agrees.draw d (draw d is_)
-  sound := by rw [keeps.settings]; exact sound
+  sound := by rw [keeps.settings, now]; exact sound
   sends := agrees.sends
+  closes := agrees.closes
 
 /-- The run goes on with the event `e`. -/
 theorem Agrees.next (agrees : Agrees b ok_ r t run out) (keeps : Keeps r r' t t')
     (time : timeAt (run ++ [e]) (run ++ [e]).length = r.opened.val + r'.now.val)
     (book : Book (settingsOf b ok_) r.opened.val (run ++ [e]) (t'.held r.settings) out')
-    (connections : ∀ conn ∈ t'.connections.val, ∀ key, conn.link = .Open key →
-      conn ∈ t.connections.val ∧ (∀ other, e ≠ .connected key.val other) ∨
-        e = .connected key.val epOf(conn.remote))
+    (connections : ∀ conn ∈ t'.connections.val, LinkOk (run ++ [e]) r'.now conn)
     (draw : ∀ draw, r'.draw = some draw → r.draw = some draw ∨ e = .draw draw.id draw.port)
     (sound : ∀ slot x, t'.held r.settings slot = some x → x.row.state ≠ .Free →
-      Sound (hostOf b) r.settings.sends_per_server x)
-    (sends : ∀ h route s, e = .sent h route s → SentOk (hostOf b) run route s) :
+      Sound (hostOf b) r.settings r'.now x)
+    (sends : ∀ h route s, e = .sent h route s → SentOk (hostOf b) run route s)
+    (closes : ∀ key, e = .close key → Aborted run run.length key ∨
+      NoneOutstanding (settingsOf b ok_) run run.length key ∧
+        NonePending run run.length key := by simp) :
     Agrees b ok_ r' t' (run ++ [e]) out' where
   built := agrees.built.keeps keeps
   time := by rw [time, keeps.opened]
   book := by rw [keeps.opened, keeps.settings]; exact book
-  connections conn mem key link := by
-    rcases connections conn mem key link with ⟨old, new⟩ | rfl
-    · refine (agrees.connections conn old key link).snoc fun _ is_ => ?_
-      cases is_
-      exact new
-    · exact ⟨run.length, by simp, by simp, fun m other after before => by simp at before; omega⟩
+  connections := connections
   draw d is_ := by
     rcases draw d is_ with old | rfl
     · exact List.mem_append_left _ (agrees.draw d old)
     · simp
   sound := by rw [keeps.settings]; exact sound
   sends := agrees.sends.snoc sends
+  closes := agrees.closes.snoc closes
 
 /-- An event that leaves the resolver as it is, but for the lookups. -/
 theorem Agrees.alike (agrees : Agrees b ok_ r t run out) (keeps : Keeps r r' t t')
-    (now : r'.now = r.now) (draw : r'.draw = r.draw) (connections : NoneOpened t t')
+    (now : r'.now = r.now) (draw : r'.draw = r.draw)
+    (connections : ∀ conn ∈ t'.connections.val, conn ∈ t.connections.val ∨
+      LinkOk (run ++ [e]) r.now conn)
     (clock : ∀ now, e ≠ .clock now) (opens : ∀ key other, e ≠ .connected key other)
     (book : Book (settingsOf b ok_) r.opened.val (run ++ [e]) (t'.held r.settings) out')
     (sound : ∀ slot x, t'.held r.settings slot = some x → x.row.state ≠ .Free →
-      Sound (hostOf b) r.settings.sends_per_server x)
-    (sends : ∀ h route s, e ≠ .sent h route s) : Agrees b ok_ r' t' (run ++ [e]) out' := by
-  refine agrees.next keeps ?_ book (fun conn mem key link =>
-    .inl ⟨connections conn mem key link, opens key.val⟩) (fun _ is_ => .inl (draw ▸ is_)) sound
-    fun h route s is_ => absurd is_ (sends h route s)
+      Sound (hostOf b) r.settings r.now x)
+    (sends : ∀ h route s, e ≠ .sent h route s)
+    (closes : ∀ key, e = .close key → Aborted run run.length key ∨
+      NoneOutstanding (settingsOf b ok_) run run.length key ∧
+        NonePending run run.length key := by simp) :
+    Agrees b ok_ r' t' (run ++ [e]) out' := by
+  refine agrees.next keeps ?_ book (fun conn mem => ?_) (fun _ is_ => .inl (draw ▸ is_))
+    (by rw [now]; exact sound) (fun h route s is_ => absurd is_ (sends h route s)) closes
+  swap
+  · rw [now]
+    exact (connections conn mem).elim (fun old => (agrees.connections conn old).snoc
+      (fun key _ => opens key.val) (agrees.connections conn old).opening) id
   rw [snoc_length, timeAt_snoc, now, ← agrees.time]
   split
   · exact absurd rfl (clock _)
@@ -122,7 +176,7 @@ theorem Agrees.leaves (agrees : Agrees b ok_ r t run none) (keeps : Keeps r r' t
     (used : x.row.state ≠ .Free) (alone : OnlyAt r.settings t t' slot (x.become .Free)) :
     Agrees b ok_ r' t' run (some x.row.handle.val) :=
   agrees.same keeps now (agrees.book.leaves at_ used alone)
-    (fun conn mem _ _ => connections ▸ mem) (fun _ is_ => draw ▸ is_)
+    (fun conn mem => .inl (connections ▸ mem)) (fun _ is_ => draw ▸ is_)
     (EachSlot.keep (.only at_ alone (Changed := fun x x' => x'.row.state = .Free ∨ x' = x)
       (.inl rfl) fun _ _ _ _ => .inr rfl) agrees.sound fun x x' same used => by
         rcases same with free | rfl
@@ -136,13 +190,26 @@ theorem Agrees.ends {h a : Nat} {request : Request} (agrees : Agrees b ok_ r t r
     (ok : LookupOk (settingsOf b ok_) (run ++ [e]) h a request) :
     Agrees b ok_ r t (run ++ [e]) none := by
   have shape : e = .cancelled h ∨ ∃ used result, e = .ended h used result := frees
-  refine agrees.alike ⟨rfl, rfl, rfl, rfl⟩ rfl rfl (fun _ mem _ _ => mem) ?_ ?_
-    (agrees.book.ends frees agrees.time asked live ok) agrees.sound ?_ <;>
+  refine agrees.alike ⟨rfl, rfl, rfl, rfl⟩ rfl rfl (fun _ => .inl) ?_ ?_
+    (agrees.book.ends frees agrees.time asked live ok) agrees.sound ?_ ?_ <;>
   rcases shape with rfl | ⟨_, _, rfl⟩ <;> simp
+
+/-- The program aborts a connection, or the resolver closes one. -/
+theorem Agrees.tells (agrees : Agrees b ok_ r t run none) {key : Nat}
+    (is_ : e = .aborted key ∨ e = .close key ∧ (Aborted run run.length key ∨
+      NoneOutstanding (settingsOf b ok_) run run.length key ∧ NonePending run run.length key)) :
+    Agrees b ok_ r t (run ++ [e]) none := by
+  refine agrees.alike ⟨rfl, rfl, rfl, rfl⟩ rfl rfl (fun _ => .inl) ?_ ?_
+    (agrees.book.passes (fun _ => ⟨?_, ?_, ?_, ?_⟩) ?_ ⟨fun goes => ?_,
+      fun _ _ _ _ _ _ _ _ _ _ got => ?_, ?_⟩ agrees.time
+      (.refl .refl) agrees.book.ways) agrees.sound ?_ ?_ <;>
+  rcases is_ with rfl | ⟨rfl, may⟩ <;> simp_all [GoesOn, Frees, timeAt_snoc]
 
 /-- A connection is no more, and maybe the queries on it. -/
 theorem Agrees.closed (agrees : Agrees b ok_ r t run none) (keeps : Keeps r r' t t')
-    (now : r'.now = r.now) (draw : r'.draw = r.draw) (connections : NoneOpened t t') {key : U64}
+    (now : r'.now = r.now) (draw : r'.draw = r.draw) {key : U64}
+    (connections : ∀ conn ∈ t'.connections.val, conn ∈ t.connections.val ∨
+      LinkOk (run ++ [.closed key.val]) r.now conn)
     (forgot : t'.held r.settings = t.held r.settings ∨
       Each r.settings t t' (Held.Forgot r.now · · key)) :
     Agrees b ok_ r' t' (run ++ [.closed key.val]) none := by

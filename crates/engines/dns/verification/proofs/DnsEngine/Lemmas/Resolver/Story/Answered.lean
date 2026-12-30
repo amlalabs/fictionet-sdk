@@ -41,7 +41,8 @@ def GivesData (set : Settings) (run : List Event) (h a : Nat) (request : Request
 theorem Heard.replied (kept : Kept set run h a request path)
     (going : Going set opened run h a request path x ps)
     (heard : Heard run e h x ps place p flight s m)
-    (count : x.row.attempts.val = x.attempts.length) {octets : Slice U8} {msg : message.Message}
+    (count : x.row.attempts.val = x.attempts.length)
+    (fresh : x.row.preferred ≠ none → x.attempts = []) {octets : Slice U8} {msg : message.Message}
     (read : ReadFrom octets msg m) {now : U64} {sends : U32} {taken : Taken}
     (did : x.Replied now sends flight place m msg taken x') :
     match taken with
@@ -107,7 +108,8 @@ theorem Heard.replied (kept : Kept set run h a request path)
       · obtain ⟨s₁, mem, -, failed⟩ := serving.servers server mem
         exact failed (all s₁ mem)
     · exact ⟨path, kept, .inl
-        ⟨_, heard.remains going fault from_ servers count less row attempts⟩⟩
+        ⟨_, heard.remains going fault from_ servers count
+          (by_contra fun some_ => by have := heard.asked; simp [fresh some_] at this) less row attempts⟩⟩
   | found _ _ found whole well fine tells goes =>
     have means := found_says read going.asking.valid going.asking.named going.asking.type
       going.asking.class valid asks same (takes rfl well) whole fine tells

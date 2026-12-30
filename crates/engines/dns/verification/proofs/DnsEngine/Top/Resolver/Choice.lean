@@ -72,6 +72,34 @@ private theorem tried_iff {servers : List lookup.ServerRow} (apart : (endpoints 
   obtain ⟨held, tried⟩ := List.mem_filter.mp held
   exact List.inj_on_of_nodup_map apart held mem same ▸ tried
 
+/-- `Next` in the words of the table: the server that is asked first, or one whose turn it is in
+this round, or in the next one when this one is over. -/
+theorem next_iff {row : lookup.LookupRow} {servers : List lookup.ServerRow} {sends : U32}
+    (apart : (endpoints servers).Nodup) {k : Usize} {s : lookup.ServerRow} :
+    Next row servers sends k s ↔ servers[k.val]? = some s ∧ askable row.tcp sends s = true ∧
+      match row.preferred with
+      | some place => k = place
+      | none => s.tried = true →
+          ∀ s' ∈ servers, askable row.tcp sends s' = true → s'.tried = true := by
+  refine and_congr_right fun at_ => ?_
+  have mem := List.mem_of_getElem? at_
+  simp only [List.mem_filter, mem, true_and]
+  refine and_congr_right fun ask => ?_
+  cases row.preferred with
+  | some => rfl
+  | none =>
+    have here : epOf(s.remote) ∈ endpoints (servers.filter (askable row.tcp sends)) :=
+      List.mem_map_of_mem (List.mem_filter.mpr ⟨mem, ask⟩)
+    have every : (∀ e ∈ endpoints (servers.filter (askable row.tcp sends)),
+        e ∈ endpoints (servers.filter (·.tried))) ↔
+        ∀ s' ∈ servers, askable row.tcp sends s' = true → s'.tried = true := by
+      rw [endpoints, List.forall_mem_map]
+      simp only [List.mem_filter, and_imp]
+      exact forall₂_congr fun s held => imp_congr_right fun _ => tried_iff apart held
+    simp only [Dns.Resolver.NextAddressRecommended, here, true_and, tried_iff apart mem, every]
+    exact ⟨fun h tried => h.resolve_left (absurd tried), fun h => or_iff_not_imp_left.2 fun no =>
+      h (not_not.1 no)⟩
+
 variable (row : lookup.LookupRow) (servers : Slice lookup.ServerRow) (sends : U32)
 
 private theorem is_next_ok (apart : (endpoints servers.val).Nodup) {over : Bool}
@@ -80,30 +108,24 @@ private theorem is_next_ok (apart : (endpoints servers.val).Nodup) {over : Bool}
     ∃ r, lookup.is_next row servers k sends over = ok r ∧
       (r = true ↔ ∃ s, Next row servers.val sends k s) := by
   have at_ := List.getElem?_eq_getElem inside
-  have mem := List.getElem_mem inside
   have one : (∃ s, Next row servers.val sends k s) ↔
       Next row servers.val sends k servers.val[k.val] :=
     ⟨fun ⟨s, next⟩ => by
       obtain rfl := Option.some.inj (at_.symm.trans next.1)
       exact next, fun next => ⟨_, next⟩⟩
   rw [one]
-  unfold lookup.is_next Next
-  simp only [index_eq servers k inside, eligible_eq, bind_ok, at_, true_and, List.mem_filter, mem]
+  rw [next_iff apart]
+  unfold lookup.is_next
+  simp only [index_eq servers k inside, eligible_eq, bind_ok, at_, true_and]
   cases ask : askable row.tcp sends servers.val[k.val]
   · exact ⟨false, by simp, by simp⟩
   cases pref : row.preferred with
   | some place => exact ⟨_, by simp only [↓reduceIte]; rfl, by simp [eq_comm]⟩
   | none =>
     refine ⟨_, by simp only [↓reduceIte]; rfl, ?_⟩
-    have here : epOf((servers.val[k.val]).remote) ∈
-        endpoints (servers.val.filter (askable row.tcp sends)) :=
-      List.mem_map_of_mem (List.mem_filter.mpr ⟨mem, ask⟩)
-    have every : (∀ e ∈ endpoints (servers.val.filter (askable row.tcp sends)),
-        e ∈ endpoints (servers.val.filter (·.tried))) ↔ over = true := by
-      rw [round, endpoints, List.forall_mem_map]
-      exact forall₂_congr fun s held => tried_iff apart (List.mem_filter.mp held).1
-    simp only [Dns.Resolver.NextAddressRecommended, true_and, here, tried_iff apart mem, every]
-    simp [or_comm]
+    simp only [List.mem_filter, and_imp] at round
+    simp only [← round, true_and]
+    cases over <;> cases (servers.val[k.val]).tried <;> simp
 
 /-- `is_next` answers whether `Next` allows the server, once `round_over` answered. -/
 theorem next_ok (apart : (endpoints servers.val).Nodup) {over : Bool}

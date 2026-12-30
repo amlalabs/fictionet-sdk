@@ -33,8 +33,9 @@ theorem agrees_new (lawful : MemoryLawful mem) {now : fictionet_core.Time}
     · constructor
       · exact fun slot x at_ live => nomatch (free slot x at_).symm.trans live
       · exact fun slot _ x _ _ at_ _ live => nomatch (free slot x at_).symm.trans live
-  · exact fun conn mem key link => nomatch (conns conn mem).symm.trans link
+  · exact fun conn mem => .free (conns conn mem)
   · exact fun _ is_ => nomatch draw.symm.trans is_
+  · exact fun i key at_ => nomatch first i _ at_
   · exact fun slot x at_ used => absurd (free slot x at_) used
   · exact fun i h route s at_ => nomatch first i _ at_
 

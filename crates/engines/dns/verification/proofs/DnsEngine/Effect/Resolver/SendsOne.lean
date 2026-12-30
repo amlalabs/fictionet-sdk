@@ -1,5 +1,6 @@
 import DnsEngine.Effect.Resolver.Send
 import DnsEngine.Lemmas.Resolver.OnlyAt
+import DnsEngine.Top.Resolver.Choice
 
 /-! # A query that goes out changes only its own lookup -/
 
@@ -16,9 +17,12 @@ private theorem record_sent {row row' : lookup.LookupRow}
     {a : lookup.Attempt} {wait : U64} {sends : U32}
     (run : lookup.record row servers attempts a wait sends = ok (row', servers', attempts')) :
     Held.Sent ⟨row, servers.val, attempts.val.take row.attempts.val⟩
-      ⟨row', servers'.val, attempts'.val.take row'.attempts.val⟩ a wait := by
-  obtain ⟨⟨next, until_, row_, more, less, over, was, udp, tcp, -, at_, set_, udp_, tcp_⟩, inside,
+      ⟨row', servers'.val, attempts'.val.take row'.attempts.val⟩ sends a wait := by
+  obtain ⟨⟨next, until_, row_, more, less, over, was, udp, tcp, round, at_, set_, udp_, tcp_⟩, inside,
     adds⟩ := record_ok run
+  obtain ⟨_, round', all⟩ := round_ok servers row.tcp sends
+  cases ok_inj (round.symm.trans round')
+  simp only [List.mem_filter, and_imp] at all
   refine ⟨?_, ⟨next, until_, row_⟩, less, by rw [set_]; cases over <;> simp,
     fun k s (here : servers.val[k]? = some s) => ?_⟩
   · simp only [adds, more]
@@ -30,11 +34,15 @@ private theorem record_sent {row row' : lookup.LookupRow}
   by_cases same : k = a.server.val
   · obtain rfl := Option.some.inj (at_.symm.trans (same ▸ start))
     subst same
-    refine ⟨_, _, udp, tcp, List.getElem?_set_self (List.getElem?_eq_some_iff.mp at_).1, ?_, ?_⟩
+    refine ⟨_, _, udp, tcp, List.getElem?_set_self (List.getElem?_eq_some_iff.mp at_).1, ?_, ?_,
+      fun other => absurd rfl other⟩
     · rw [udp_]; cases row.tcp <;> simp
     · rw [tcp_]; cases row.tcp <;> simp
-  · exact ⟨_, s.next, s.udp_sends, s.tcp_sends, by rw [List.getElem?_set_ne (Ne.symm same), start],
-      by simp [same], by simp [same]⟩
+  · refine ⟨_, s.next, s.udp_sends, s.tcp_sends, by rw [List.getElem?_set_ne (Ne.symm same), start],
+      by simp [same], by simp [same], fun _ => ?_⟩
+    cases over with
+    | true => nofun
+    | false => exact fun tried => ⟨tried, fun every => nomatch all.2 every⟩
 
 variable {M L S T C R D P : Type} {mem : resolver.Memory M L S T C R D P}
   {r r' : resolver.Resolver M L S T C R D P} {t : Tables}
@@ -53,7 +61,8 @@ theorem sends_one (lawful : MemoryLawful mem) (tables : TablesOf mem r t) (rows 
       names.Name.with_case row.question.name draw.case = ok question.name ∧
       question = { row.question with «name» := question.name } ∧
       TablesOf mem r' t' ∧ Keeps r r' t t' ∧ r'.now = r.now ∧ r'.draw = none ∧
-      t'.connections = t.connections ∧ OnlyAt r.settings t t' slot x' ∧ x.Sent x' a wait := by
+      t'.connections = t.connections ∧ OnlyAt r.settings t t' slot x' ∧ 
+        x.Sent x' r.settings.sends_per_server a wait := by
   obtain ⟨t', row', servers, servers', own, own', cased, tables', r_, t_, rfl, name_, servers_,
     records, lookups, now_, outside, own_, now_', outside'⟩ := send_ok lawful tables at_ run
   have sent := record_sent records

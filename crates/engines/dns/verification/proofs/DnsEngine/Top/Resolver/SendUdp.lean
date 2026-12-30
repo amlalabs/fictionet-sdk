@@ -63,11 +63,11 @@ theorem udp_rfc (lawful : MemoryLawful mem) :
       forall_apply_eq_imp_iff₂]
     exact ⟨fun h held => h _ held rfl, fun h own held same =>
       h (UScalar.eq_of_val_eq (by simpa [DnsQueryWire.u16Fin] using same) ▸ held)⟩
-  obtain ⟨none_, rfl, -⟩ | ⟨servers, over, gives, round, run⟩ :=
+  obtain ⟨none_, rfl, -⟩ | ⟨some_, servers, over, gives, round, run⟩ :=
     act_ways lawful tables going.1 apart run
   · exact ⟨rfl, rfl, none_⟩
   simp only [udp, Bool.false_eq_true, ↓reduceIte] at run
-  cases udp_ways lawful tables going.1 apart gives (udp.symm ▸ round) run with
+  cases udp_ways lawful tables going.1 apart gives round some_ run with
   | waits _ _ none_ => exact .inl none_
   | noDraw k s chosen due none_ => exact .inr ⟨⟨k, s, chosen, due⟩, .inl none_⟩
   | drops k s draw chosen due holds unfit =>

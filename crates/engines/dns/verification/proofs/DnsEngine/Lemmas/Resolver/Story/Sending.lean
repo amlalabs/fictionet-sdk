@@ -24,8 +24,9 @@ variable {flight : lookup.Attempt} {wait : U64} {server : lookup.ServerRow} {s :
 
 /-- The lookup sent the query `s`: `flight`, to `server`, and waits `wait` for the reply. -/
 theorem Going.sends (kept : Kept set run h a request path)
-    (going : Going set opened run h a request path x ps) (sends : x.Sent x' flight wait)
-    (is_ : x.servers[flight.server.val]? = some server) (well : server.removed = false)
+    (going : Going set opened run h a request path x ps) {most : U32}
+    (sends : x.Sent x' most flight wait) (fits : set.sends = most.val)
+    (chosen : Next x.row x.servers most flight.server server) (well : server.removed = false)
     (apart : (endpoints x.servers).Nodup) (by_ : SentBy x.row.question flight s)
     (time : timeAt run run.length = opened + flight.sent.val)
     (goes : GoesTo run run.length epOf(server.remote) (wayOf flight.route))
@@ -35,7 +36,14 @@ theorem Going.sends (kept : Kept set run h a request path)
     Kept set (run ++ [.sent h (wayOf flight.route) s]) h a request path ∧
       Going set opened (run ++ [.sent h (wayOf flight.route) s]) h a request path x'
         (ps ++ [run.length]) := by
-  obtain ⟨attempts, ⟨next, next_, row⟩, less, size, rows⟩ := sends
+  obtain ⟨attempts, ⟨next, next_, row⟩, less, size, turns⟩ := sends
+  have is_ := chosen.1
+  have rows : ∀ (k : Nat) s, x.servers[k]? = some s → ∃ tried next udp tcp,
+      x'.servers[k]? = some { s with tried, next, udp_sends := udp, tcp_sends := tcp } ∧
+      udp.val = s.udp_sends.val + (if k = flight.server.val ∧ x.row.tcp = false then 1 else 0) ∧
+      tcp.val = s.tcp_sends.val + if k = flight.server.val ∧ x.row.tcp = true then 1 else 0 :=
+    fun k s at_ => let ⟨tried, next, udp, tcp, at', isUdp, isTcp, _⟩ := turns k s at_
+      ⟨tried, next, udp, tcp, at', isUdp, isTcp⟩
   have known := going.known
   have e_ : ∀ e, (run ++ [Event.sent h (wayOf flight.route) s])[run.length]? = some e →
       Event.sent h (wayOf flight.route) s = e := by simp
@@ -180,6 +188,24 @@ theorem Going.sends (kept : Kept set run h a request path)
         exact going.tcp.trans (known.overTcp fun _ p host server' s' r _ first => by
           rcases first.snoc with ⟨low, -⟩ | ⟨-, -, -, -, ⟨octets, got, -⟩, -⟩
           · omega
-          · cases got).symm }
+          · cases got).symm
+      pending := going.pending.snoc nofun fun to_ ⟨overTcp, k, s₁, at₁, to', can, turn⟩ => by
+        by_cases here : k.val = flight.server.val
+        · rw [here, is_] at at₁
+          cases at₁
+          obtain ⟨own, route⟩ := tcpWay.2 overTcp
+          exact .inr fun c low => .inl
+            ⟨run.length, own, s, low, by simp, route ▸ at_, to' ▸ route ▸ goes'⟩
+        · obtain ⟨tried, _, _, tcp', at₂, -, isTcp, new⟩ := turns k s₁ at₁
+          refine .inl ⟨tcp.trans overTcp, k, _, at₂, to',
+            ⟨can.1, by simpa [isTcp, here] using can.2⟩, ?_⟩
+          rw [row]
+          intro again
+          obtain ⟨before, open_⟩ := new here again
+          refine (open_ fun s' mem ask => ?_).elim
+          have first := ((next_iff apart).1 chosen).2.2
+          split at turn <;> rename_i first_ <;> rw [first_] at first
+          · exact absurd (congrArg _ (turn.trans first.symm)) here
+          · exact turn before s' mem ((askable_iff fits).1 (overTcp ▸ ask)) }
 
 end DnsResolver

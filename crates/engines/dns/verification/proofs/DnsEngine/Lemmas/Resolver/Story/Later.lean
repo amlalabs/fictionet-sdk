@@ -28,6 +28,12 @@ theorem Failed.mono {server : Endpoint} (low : i ≤ i') (failed : Failed run h 
   obtain ⟨p, j, route, s, r, before, rest⟩ := failed
   exact ⟨p, j, route, s, r, by omega, rest⟩
 
+theorem Served.mono {server : Endpoint} {c : Nat} (low : i ≤ i')
+    (served : Served run h a q server c i) : Served run h a q server c i' := by
+  refine served.imp ?_ (.imp (.mono low) ?_)
+  · exact fun ⟨k, own, s, after, before, rest⟩ => ⟨k, own, s, after, by omega, rest⟩
+  · exact fun ⟨p, j, route, s, r, after, before, rest⟩ => ⟨p, j, route, s, r, after, by omega, rest⟩
+
 theorem Many.mono {count count' : Nat} {at_ : Nat → Prop} (low : i ≤ i') (few : count' ≤ count)
     (many : Many count i at_) : Many count' i' at_ := by
   obtain ⟨places, apart, enough, all⟩ := many

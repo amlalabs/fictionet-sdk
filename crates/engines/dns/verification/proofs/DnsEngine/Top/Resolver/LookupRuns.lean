@@ -433,12 +433,12 @@ theorem followed_ends (i : Nat) : Ends settings followed 1 0 request i := by
   refine ⟨fun goes => in_time (lt_of_le_of_lt (b := 20) ?_ (by decide)), fun gives => ?_⟩
   · match i with
     | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 => decide
-    | _ + 10 => rcases goes with ⟨_, _, _, h⟩ | ⟨_, h⟩ | h <;> cases h
+    | _ + 10 => rcases goes with ⟨_, _, _, h⟩ | ⟨_, _, h⟩ | h <;> cases h
   · rintro ⟨list, distinct, enough, low⟩
     have upTo : i < 8 := by
       match i with
       | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 => omega
-      | 8 | 9 | _ + 10 => rcases gives with ⟨_, _, h⟩ | h <;> cases h
+      | 8 | 9 | _ + 10 => rcases gives with ⟨_, _, h⟩ | ⟨_, h⟩ <;> cases h
     have few := (distinct.subperm (l₂ := List.range i) fun k m =>
       List.mem_range.2 (low k m).1).length_le
     rw [List.length_range] at few

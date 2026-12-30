@@ -38,7 +38,7 @@ private theorem MaySend.differs (may : MaySend r t x server flight wait) {slot :
 /-- What a query is keeps the rules for the host. -/
 private theorem MaySend.sentOk (may : MaySend r t x server flight wait)
     (agrees : Agrees b ok_ r t run none)
-    (sound : Sound (hostOf b) r.settings.sends_per_server x)
+    (sound : Sound (hostOf b) r.settings r.now x)
     (named : ∃ n : Dns.Name, n.Valid ∧ DnsQueryWire.nameOf x.row.question = Dns.Name.flat n)
     {s : Sent} (by_ : SentBy x.row.question flight s) :
     SentOk (hostOf b) run (wayOf flight.route) s := by
@@ -73,7 +73,8 @@ theorem Agrees.sent (agrees : Agrees b ok_ r t run none) (shape : Shape r t)
     (connections : t'.connections = t.connections) {slot : Usize} {x' : Held}
     (at_ : t.held r.settings slot = some x) (live : x.row.state = .Live)
     (alone : OnlyAt r.settings t t' slot x') (may : MaySend r t x server flight wait)
-    (sent : x.Sent x' flight wait) {s : Sent} (by_ : SentBy x.row.question flight s)
+    (sent : x.Sent x' r.settings.sends_per_server flight wait)
+    (due : x.row.next.val ≤ r.now.val) {s : Sent} (by_ : SentBy x.row.question flight s)
     (inTime : ∀ slot x, t.held r.settings slot = some x → x.row.state ≠ .Free →
       x.row.state = .Live ∧ r.now.val < x.row.deadline.val) :
     Agrees b ok_ r' t' (run ++ [.sent x.row.handle.val (wayOf flight.route) s]) none := by
@@ -102,14 +103,20 @@ theorem Agrees.sent (agrees : Agrees b ok_ r t run none) (shape : Shape r t)
       (fun other y at' used' _ apart a request stands => passes.stands agrees.time at' used'
         ⟨by simp [Ne.symm apart], by simp, by simp, by simp [Frees]⟩ stands)
       (agrees.book.ways.sent at_ live alone attempts differs) nofun)
-    (fun conn mem key link => .inl ⟨connections ▸ mem, by simp⟩)
+    (fun conn mem => by
+      have ok := agrees.connections conn (connections ▸ mem)
+      exact ok.snoc (by simp) (now ▸ ok.opening))
     (fun _ is_ => by rw [draw] at is_; cases is_)
-    (EachSlot.keep (.only at_ alone (Changed := fun y y' => y.row.state ≠ .Free ∧
-        (Sound (hostOf b) r.settings.sends_per_server y →
-          Sound (hostOf b) r.settings.sends_per_server y') ∨ y' = y)
-      (.inl ⟨used, fun sound => sound.sent sent⟩) fun _ _ _ _ => .inr rfl) agrees.sound
+    (now ▸ EachSlot.keep (.only at_ alone (Changed := fun y y' => y.row.state ≠ .Free ∧
+        (Sound (hostOf b) r.settings r.now y →
+          Sound (hostOf b) r.settings r.now y') ∨ y' = y)
+      (.inl ⟨used, fun sound => sound.sent sent live due sent_ fun tcp => ?_⟩) fun _ _ _ _ => .inr rfl) agrees.sound
       fun _ _ same used' => same.elim id fun is_ => by subst is_; exact ⟨used', id⟩)
     fun h route s' is_ => by cases is_; exact sentOk
+  swap
+  · cases route : flight.route <;> rw [route] at way
+    · exact nomatch way.1.symm.trans tcp
+    · exact way.2.1
   obtain ⟨path, kept, ⟨ps, going⟩ | ⟨why, done⟩⟩ := stands
   swap
   · cases live.symm.trans done.state
@@ -121,8 +128,8 @@ theorem Agrees.sent (agrees : Agrees b ok_ r t run none) (shape : Shape r t)
     · obtain ⟨udp, -, rfl, -, long⟩ := way
       exact ⟨by simp [udp], waits.udpWait.le.trans long, rfl⟩
     · obtain ⟨tcp, rfl, ⟨conn, mem, link, remote⟩, -⟩ := way
-      exact ⟨by simp [tcp], waits.tcpWait.le, remote ▸ agrees.connections conn mem _ link⟩
-  obtain ⟨kept, going⟩ := going.sends kept sent next.1 goes apart by_ (sent_ ▸ agrees.time)
+      exact ⟨by simp [tcp], waits.tcpWait.le, remote ▸ (agrees.connections conn mem).goes _ link⟩
+  obtain ⟨kept, going⟩ := going.sends kept sent waits.sends next goes apart by_ (sent_ ▸ agrees.time)
     ways.2.2 ways.1 (by rw [opt]; cases x.row.edns <;> rfl) ways.2.1 fun _ over => by
       have := (going.bounds.over agrees.time).1 over
       have := (inTime slot x at_ used).2

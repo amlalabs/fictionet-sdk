@@ -1,5 +1,6 @@
 import DnsEngine.Lemmas.Resolver.Story.Kept
 import DnsEngine.Record.Resolver.Held
+import DnsEngine.Top.Resolver.Closing
 import DnsEngine.Top.Resolver.Over
 
 /-! # A lookup in the tables and in the run
@@ -108,6 +109,23 @@ def WaitsTo (next : Nat) : Prop :=
     timeAt run p + set.wait route ≤ next ∨
       Moved run h a request.question p run.length ∨ Lost run route p run.length
 
+/-- The lookup can ask the server `s` over TCP. -/
+def CanAsk (s : lookup.ServerRow) : Prop := s.removed = false ∧ s.tcp_sends.val < set.sends
+
+/-- The lookup asks over TCP, and `server` comes first, or it is its turn in this round, or in the
+next one when this one is over. -/
+def StillAsks (server : Dns.Endpoint) : Prop :=
+  x.row.tcp = true ∧ ∃ (k : Usize) (s : lookup.ServerRow), x.servers[k.val]? = some s ∧
+    epOf(s.remote) = server ∧ CanAsk set s ∧
+    match x.row.preferred with
+    | some place => k = place
+    | none => s.tried = true → ∀ s' ∈ x.servers, CanAsk set s' → s'.tried = true
+
+/-- The lookup still asks each server that a connection was asked for, or was served since. -/
+def Pending : Prop :=
+  ∀ c server, a < c → run[c]? = some (.connect h server) →
+    StillAsks set x server ∨ Served run h a request.question server c run.length
+
 /-- The lookup goes on. -/
 structure Going (ps : List Nat) : Prop where
   state : x.row.state = .Live
@@ -120,6 +138,7 @@ structure Going (ps : List Nat) : Prop where
   counted : Counted run h a path x
   next : WaitsTo set run h a request (opened + x.row.next.val)
   tcp : x.row.tcp = true ↔ OverTcp run h a request (path.since a run.length) run.length
+  pending : Pending set run h a request x
 
 /-- The lookup ended without a result: a cause of `MayFail` that later events leave. -/
 def Lapsed : Prop :=

@@ -1,3 +1,4 @@
+import DnsEngine.Lemmas.Resolver.EachSlot
 import DnsEngine.Lemmas.Resolver.Story.Lookups
 import DnsEngine.Lemmas.Resolver.Story.Now
 import DnsEngine.Record.Resolver.Book
@@ -51,7 +52,7 @@ def Stays (set : Settings) (opened : Nat) (run : List Event) (x x' : Held) : Pro
 theorem Stays.refl (x : Held) : Stays set opened run x x := ⟨rfl, .rfl, fun _ _ _ => id⟩
 
 theorem Held.Later.stays (later : x.Later x') : Stays set opened run x x' := by
-  obtain ⟨next, more, rfl⟩ := id later
+  obtain ⟨next, more, -, rfl⟩ := id later
   refine ⟨rfl, .rfl, fun h a request => ?_⟩
   rintro ⟨path, kept, ⟨ps, going⟩ | ⟨why, done⟩⟩
   · exact ⟨path, kept, .inl ⟨ps, going.later later⟩⟩
@@ -99,49 +100,6 @@ inductive Turn (x x' : Held) : Prop
       (out : out = some x.row.handle.val)
       (kept : ∀ a request, Stands set opened run x.row.handle.val a request x →
         ∃ path, Kept set run' x.row.handle.val a request path)
-
-theorem EachSlot.refl {Changed : Held → Held → Prop} (refl : ∀ x, Changed x x) :
-    EachSlot held held Changed := fun slot => by
-  cases held slot with
-  | none => rfl
-  | some x => exact ⟨x, rfl, refl x⟩
-
-theorem EachSlot.back {Changed : Held → Held → Prop} (each : EachSlot held held' Changed)
-    {slot : Usize} (at_ : held' slot = some x') : ∃ x, held slot = some x ∧ Changed x x' := by
-  have here := each slot
-  cases was : held slot with
-  | none => simp only [was, at_] at here; cases here
-  | some x =>
-    simp only [was, at_, Option.some.injEq] at here
-    obtain ⟨_, rfl, changed⟩ := here
-    exact ⟨x, rfl, changed⟩
-
-theorem EachSlot.at {Changed : Held → Held → Prop} (each : EachSlot held held' Changed)
-    {slot : Usize} (at_ : held slot = some x) : ∃ x', held' slot = some x' ∧ Changed x x' := by
-  simpa only [at_] using each slot
-
-theorem EachSlot.imp {One Two : Held → Held → Prop} (each : EachSlot held held' One)
-    (imp : ∀ slot x x', held slot = some x → One x x' → Two x x') : EachSlot held held' Two :=
-  fun slot => by
-    have here := each slot
-    cases was : held slot with
-    | none => simpa only [was] using here
-    | some x =>
-      simp only [was] at here
-      exact here.imp fun x' both => ⟨both.1, imp slot x x' was both.2⟩
-
-/-- Only one slot changes. -/
-theorem EachSlot.only {Changed : Held → Held → Prop} {slot : Usize} (was : held slot = some x)
-    (alone : held' slot = some x' ∧ ∀ other, other ≠ slot → held' other = held other)
-    (here : Changed x x') (others : ∀ other y, other ≠ slot → held other = some y → Changed y y) :
-    EachSlot held held' Changed := fun other => by
-  by_cases same : other = slot
-  · subst same
-    simp only [was]
-    exact ⟨x', alone.1, here⟩
-  · cases at_ : held other with
-    | none => exact (alone.2 other same).trans at_
-    | some y => exact ⟨y, (alone.2 other same).trans at_, others other y same at_⟩
 
 /-- The lookup has no query that it did not have. -/
 def Fewer (x x' : Held) : Prop :=

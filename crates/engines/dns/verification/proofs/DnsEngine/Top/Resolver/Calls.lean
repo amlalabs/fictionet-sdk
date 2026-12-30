@@ -1,3 +1,4 @@
+import DnsEngine.Effect.Resolver.Wakes
 import DnsEngine.Lemmas.Resolver.Story.Below
 import DnsEngine.Lemmas.Resolver.Story.Given
 import DnsEngine.Lemmas.Resolver.Story.New
@@ -14,21 +15,14 @@ namespace DnsResolver
 
 variable {M L S T C R D P A : Type}
 
-/-- Whatever a program calls, and whatever comes from the network, each query of the
-resolver keeps `SentOk`, each lookup `LookupOk`, and the closes keep `ClosesOk`. The one thing
-asked of the program is that the names it asks for are valid, as every `Name` a program can have
-is (`Top/Responder/Names.lean`). -/
-theorem resolver_rfc (mem : resolver.Memory M L S T C R D P) (lawful : MemoryLawful mem)
-    (b : builder.Builder A) (sound : SettingsOk b) (did : List Did)
-    (r : resolver.Resolver M L S T C R D P) (ran : Ran mem b did r)
+/-- Every resolver that a program can have agrees with a run of its calls. -/
+theorem Ran.agrees {mem : resolver.Memory M L S T C R D P} (lawful : MemoryLawful mem)
+    {b : builder.Builder A} (sound : SettingsOk b) {did : List Did}
+    {r : resolver.Resolver M L S T C R D P} (ran : Ran mem b did r)
     (named : ∀ asked answer, Did.above (.Lookup asked) answer ∈ did →
       DnsResponderRun.NameOk asked.question.name) :
-    ∃ run, Shows b.addresses did run ∧ SendsOk (hostOf b) run ∧
-      LookupsOk (settingsOf b sound) run ∧ ClosesOk (settingsOf b sound) run := by
-  suffices ∃ run t, Shows b.addresses did run ∧ TablesOf mem r t ∧ Shape r t ∧
-      Agrees b sound r t run none by
-    obtain ⟨run, _, shows_, -, -, agrees⟩ := this
-    exact ⟨run, shows_, agrees.sends, agrees.book.lookups⟩
+    ∃ run t, Shows b.addresses did run ∧ TablesOf mem r t ∧ Shape r t ∧
+      Agrees b sound r t run none := by
   induction ran with
   | built now arenas r call =>
     obtain ⟨t, tables, shape⟩ := build_in_shaped lawful b now arenas call
@@ -70,5 +64,31 @@ theorem resolver_rfc (mem : resolver.Memory M L S T C R D P) (lawful : MemoryLaw
       cases ok_inj (call.symm.trans call')
       obtain ⟨seen, shown, agrees⟩ := agrees.gives lawful tables tables' shape call
       exact ⟨_, t', shows_.give _ _ output seen shown, tables', shape', agrees⟩
+
+/-- Whatever a program calls, and whatever comes from the network, each query of the
+resolver keeps `SentOk`, each lookup `LookupOk`, and the closes keep `ClosesOk`. The one thing
+asked of the program is that the names it asks for are valid, as every `Name` a program can have
+is (`Top/Responder/Names.lean`). -/
+theorem resolver_rfc (mem : resolver.Memory M L S T C R D P) (lawful : MemoryLawful mem)
+    (b : builder.Builder A) (sound : SettingsOk b) (did : List Did)
+    (r : resolver.Resolver M L S T C R D P) (ran : Ran mem b did r)
+    (named : ∀ asked answer, Did.above (.Lookup asked) answer ∈ did →
+      DnsResponderRun.NameOk asked.question.name) :
+    ∃ run, Shows b.addresses did run ∧ SendsOk (hostOf b) run ∧
+      LookupsOk (settingsOf b sound) run ∧ ClosesOk (settingsOf b sound) run := by
+  obtain ⟨run, _, shows_, -, -, agrees⟩ := ran.agrees lawful sound named
+  exact ⟨run, shows_, agrees.sends, agrees.book.lookups, agrees.closes⟩
+
+/-- `now` gives the last reading of the clock that the resolver took. -/
+theorem now_rfc (mem : resolver.Memory M L S T C R D P) (lawful : MemoryLawful mem)
+    (b : builder.Builder A) (sound : SettingsOk b) (did : List Did)
+    (r : resolver.Resolver M L S T C R D P) (ran : Ran mem b did r)
+    (named : ∀ asked answer, Did.above (.Lookup asked) answer ∈ did →
+      DnsResponderRun.NameOk asked.question.name) :
+    ∃ run now, Shows b.addresses did run ∧ resolver.Resolver.impl.now mem r = ok now ∧
+      now.val = timeAt run run.length := by
+  obtain ⟨run, t, shows_, tables, shape, agrees⟩ := ran.agrees lawful sound named
+  obtain ⟨now, call⟩ := now_returns ⟨t, tables, shape⟩
+  exact ⟨run, now, shows_, call, (now_ok call).trans agrees.time.symm⟩
 
 end DnsResolver

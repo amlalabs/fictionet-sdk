@@ -26,7 +26,7 @@ theorem Agrees.clock (agrees : Agrees b ok_ r t run none) (lawful : MemoryLawful
     {taken : Bool} (call : resolver.Resolver.step mem r now = ok (taken, r')) :
     Agrees b ok_ r' t' (run ++ if taken then [.clock now.val] else []) none := by
   rcases step_ok lawful tables tables' call with
-    ⟨rfl, rfl⟩ | ⟨rfl, keeps, draw, now_, later, aged, opened⟩
+    ⟨rfl, rfl, -⟩ | ⟨rfl, keeps, draw, now_, later, aged, opened⟩
   · cases tables.unique tables'
     simpa using agrees
   have time : timeAt (run ++ [Event.clock now.val]) (run ++ [Event.clock now.val]).length =
@@ -36,12 +36,15 @@ theorem Agrees.clock (agrees : Agrees b ok_ r t run none) (lawful : MemoryLawful
       ⟨fun goes => by simp [GoesOn] at goes, fun _ _ _ _ _ _ _ _ _ _ is_ => (nomatch is_),
         by rw [time, agrees.time]; omega⟩ agrees.time (aged.imp fun _ _ _ _ aged => aged.stays time)
       (agrees.book.ways.fewer (aged.imp fun _ _ _ _ aged live => ?_)))
-    (fun conn mem key link => .inl ⟨opened conn mem key link, by simp⟩)
+    (fun conn there => ?_)
     (fun _ is_ => .inl (draw ▸ is_))
-    (aged.keep agrees.sound fun _ _ aged used => ⟨?_, fun sound => sound.aged aged⟩) (by simp)
+    (aged.keep agrees.sound fun _ _ aged used => ⟨?_, fun sound => sound.aged (by omega) aged⟩) (by simp)
   · obtain ⟨_ | _, -, rfl⟩ := aged
     · exact .inr ⟨live, .refl _⟩
     · cases live
+  · obtain ⟨_, there, ⟨rfl, late⟩ | ⟨free, -⟩⟩ := pairs_mem opened.flip there
+    · exact (agrees.connections _ there).snoc (by simp) late
+    · exact .free free
   · intro free
     obtain ⟨over, is_, rfl⟩ := aged
     simp only [lookup.over, free, bind_ok, Bool.false_eq_true, ↓reduceIte, ok.injEq] at is_
@@ -135,7 +138,7 @@ private theorem Agrees.received (agrees : Agrees b ok_ r t run none) (lawful : M
       (run ++ [Event.received (wayOf route) m octets.val.length]).length := by simp [timeAt_snoc]
   rcases call with ⟨rfl, rfl, rfl⟩ | ⟨slot, place, rfl, call⟩
   · cases tables.unique tables'
-    refine ⟨[], rfl, agrees.alike ⟨rfl, rfl, rfl, rfl⟩ rfl rfl (fun _ mem _ _ => mem) (by simp)
+    refine ⟨[], rfl, agrees.alike ⟨rfl, rfl, rfl, rfl⟩ rfl rfl (fun _ => .inl) (by simp)
       (by simp) (agrees.book.passes other (by simp) ⟨fun goes => by simp [GoesOn] at goes, ?_, time⟩
         agrees.time (.refl .refl)
         agrees.book.ways) agrees.sound (by simp)⟩
@@ -175,7 +178,8 @@ private theorem Agrees.received (agrees : Agrees b ok_ r t run none) (lawful : M
         rcases Nat.lt_or_gt_of_ne apart with low | high
         · exact pairs k place inside' inside low
         · exact fun same => (pairs place k inside inside' high same.symm).symm
-      have := heard.replied kept going (count_ok shape held) read replied
+      have := heard.replied kept going (count_ok shape held)
+        ((agrees.sound slot x held used).fresh live) read replied
       cases taken <;> exact this
     obtain ⟨fewer, which⟩ := replied_keeps replied live
     -- The reply without what the program is given.
@@ -183,7 +187,7 @@ private theorem Agrees.received (agrees : Agrees b ok_ r t run none) (lawful : M
         (run ++ [.received (wayOf flight.route) m octets.val.length]) out x x' →
         (∀ h, out = some h → h = x.row.handle.val ∧ x'.row.state = .Free) →
         Agrees b ok_ r' t' (run ++ [.received (wayOf flight.route) m octets.val.length]) out :=
-      fun out turn left => agrees.alike keeps now draw (fun _ mem _ _ => conns ▸ mem) (by simp)
+      fun out turn left => agrees.alike keeps now draw (fun _ mem => .inl (conns ▸ mem)) (by simp)
         (by simp) (agrees.book.acts held used alone (fun h => (other h).frees) (by simp) (by simp)
           turn (fun other_ y at' used' apart _ a request stands => stands.other (other _)
             agrees.time (fun goes => by simp [GoesOn] at goes) (fun live' flight' mem' =>
@@ -191,9 +195,9 @@ private theorem Agrees.received (agrees : Agrees b ok_ r t run none) (lawful : M
                 flight' mem' flight (List.mem_of_getElem? asked)) answers) time)
           (agrees.book.ways.fewer (.only held alone fewer fun _ y _ _ => .refl y)) left)
         (EachSlot.keep (.only held alone (Changed := fun y y' =>
-            y.row.state ≠ .Free ∧ (Sound (hostOf b) r.settings.sends_per_server y →
-              Sound (hostOf b) r.settings.sends_per_server y') ∨ y' = y)
-          (.inl ⟨used, fun sound => sound.replied replied⟩) fun _ _ _ _ => .inr rfl) agrees.sound
+            y.row.state ≠ .Free ∧ (Sound (hostOf b) r.settings r.now y →
+              Sound (hostOf b) r.settings r.now y') ∨ y' = y)
+          (.inl ⟨used, fun sound => sound.replied live (count_ok shape held) replied⟩) fun _ _ _ _ => .inr rfl) agrees.sound
           fun _ _ same used' => same.elim id fun is_ => by subst is_; exact ⟨used', id⟩) (by simp)
     obtain ⟨a, request, stands⟩ := agrees.book.stories slot x held used
     rcases which with ⟨handle, new, rfl⟩ | ⟨used', handle⟩

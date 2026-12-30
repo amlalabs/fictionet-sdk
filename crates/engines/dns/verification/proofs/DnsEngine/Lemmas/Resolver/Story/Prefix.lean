@@ -1,8 +1,8 @@
-import DnsEngine.Top.Resolver.LookupShows
+import DnsEngine.Top.Resolver.Closing
 
 /-! # What a rule on a run reads
 
-Every rule of `LookupsOk` on the place `i` of a run reads only the places before `i`. So
+Every rule of `LookupsOk` and `ClosesOk` on the place `i` of a run reads only the places before `i`. So
 events that come later leave it as it is: `Same n run run'` says that the two runs have the
 same first `n` events. -/
 
@@ -150,6 +150,35 @@ theorem mayFail (same : Same n run run') {b i : Nat} (low : i ≤ n) (young : a 
     (fun failed server mem => same.failed low (failed server mem))
     (.imp (same.waited low) (.imp (many fun k before => same.costs (by omega)) ?_))))
   exact fun all server mem => (all server mem).imp (same.tried low) (same.failed low)
+
+theorem served (same : Same n run run') {c i : Nat} {server : Endpoint} (low : i ≤ n)
+    (served : Served run h a q server c i) : Served run' h a q server c i := by
+  refine served.imp ?_ (.imp (same.moved low) ?_)
+  · rintro ⟨k, own, s, after, before, sent, goes⟩
+    exact ⟨k, own, s, after, before, (same k (by omega)).trans sent, same.goesTo (by omega) goes⟩
+  · rintro ⟨p, j, route, s, r, after, before, first, goes, fault⟩
+    exact ⟨p, j, route, s, r, after, before, same.firstReply (by omega) first,
+      same.goesTo (by have := first.2.1; omega) goes, fault⟩
+
+theorem aborted (same : Same n run run') {i key : Nat} (low : i ≤ n)
+    (aborted : Aborted run i key) : Aborted run' i key := by
+  obtain ⟨j, before, at_, last⟩ := aborted
+  exact ⟨j, before, (same j (by omega)).trans at_,
+    fun k server after before' => same k (by omega) ▸ last k server after before'⟩
+
+theorem noneOutstanding (same : Same n run run') {i key : Nat} (low : i ≤ n)
+    (none_ : NoneOutstanding set run i key) : NoneOutstanding set run' i key := by
+  intro a h request p s asked live after before sent
+  rw [same.timeAt low, same.timeAt (by omega)]
+  exact (none_ a h request p s ((same a (by omega)).symm.trans asked) (same.symm.live low live)
+    after before ((same p (by omega)).symm.trans sent)).imp_right (.imp (same.moved low)
+      (same.lost low))
+
+theorem nonePending (same : Same n run run') {i key : Nat} (low : i ≤ n)
+    (none_ : NonePending run i key) : NonePending run' i key :=
+  fun a h request c server asked live after before connect goes => same.served low
+    (none_ a h request c server ((same a (by omega)).symm.trans asked) (same.symm.live low live)
+      after before ((same c (by omega)).symm.trans connect) (same.symm.goesTo low goes))
 
 end Same
 

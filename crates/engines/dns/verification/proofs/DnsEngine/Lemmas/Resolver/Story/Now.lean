@@ -60,7 +60,7 @@ theorem Going.aged (going : Going set opened run h a request path x ps)
 /-- A lookup that only waits longer. -/
 theorem Going.later (going : Going set opened run h a request path x ps) (later : x.Later x') :
     Going set opened run h a request path x' ps := by
-  obtain ⟨next, more, rfl⟩ := later
+  obtain ⟨next, more, -, rfl⟩ := later
   exact { going with
     bounds := ⟨going.bounds.start, going.bounds.deadline, going.bounds.tcpFirst,
       going.bounds.needs, going.bounds.edns⟩

@@ -26,6 +26,7 @@ theorem act_ways (lawful : MemoryLawful mem) (tables : TablesOf mem r t)
       out = some (.Failed row.handle .NoServers) ∧
       ∃ t', Changes mem r r' t t' slot row { row with state := .Free } ∧
         t'.servers = t.servers ∧ t'.attempts = t.attempts) ∨
+    (∃ k s, Next row (t.serversOf r.settings slot row) r.settings.sends_per_server k s) ∧
     ∃ servers over, resolver.Resolver.servers_of mem r slot = ok servers ∧
       lookup.round_over servers row.tcp r.settings.sends_per_server = ok over ∧
       (if row.tcp then resolver.Resolver.act_tcp mem r slot over
@@ -45,10 +46,10 @@ theorem act_ways (lawful : MemoryLawful mem) (tables : TablesOf mem r t)
       (at_.symm.trans (row_put lawful.lookups tables.lookups takes place).1)
     cases ok_inj run
     exact .inl ⟨is_ ▸ first_, rfl, _, changes_row lawful tables takes place rfl, rfl, rfl⟩
-  | some _ =>
+  | some k =>
     simp only [core.option.Option.is_none, Option.isNone_some, Bool.false_eq_true,
       ↓reduceIte] at run
-    exact .inr ⟨servers, over, gives, round, run⟩
+    exact .inr ⟨⟨k, is_ ▸ first_⟩, servers, over, gives, round, run⟩
 
 /-- A lookup that goes on has a query in flight from this port. -/
 def PortTaken (t : Tables) (set : resolver.Settings) (port : U16) : Prop :=
@@ -65,7 +66,7 @@ inductive UdpWay (mem : resolver.Memory M L S T C R D P) (r : resolver.Resolver 
     (t : Tables) (slot : Usize) (row : lookup.LookupRow) :
     Option Output → resolver.Resolver M L S T C R D P → Prop
   | waits {r' : resolver.Resolver M L S T C R D P} {t' : Tables} (next : U64)
-      (later : r.now.val ≤ next.val)
+      (later : r.now.val < next.val)
       (none_ : ∀ k s, Next row (t.serversOf r.settings slot row) r.settings.sends_per_server k s →
         r.now.val < s.next.val)
       (changes : Changes mem r r' t t' slot row { row with next })
@@ -120,6 +121,7 @@ theorem udp_ways (lawful : MemoryLawful mem) (tables : TablesOf mem r t)
     {servers : Slice lookup.ServerRow} {over : Bool}
     (gives : resolver.Resolver.servers_of mem r slot = ok servers)
     (round : lookup.round_over servers row.tcp r.settings.sends_per_server = ok over)
+    (some_ : ∃ k s, Next row (t.serversOf r.settings slot row) r.settings.sends_per_server k s)
     {out : Option Output} (run : resolver.Resolver.act_udp mem r slot over = ok (out, r')) :
     UdpWay mem r t slot row out r' := by
   have is_ := servers_of_val tables at_ gives
@@ -139,8 +141,9 @@ theorem udp_ways (lawful : MemoryLawful mem) (tables : TablesOf mem r t)
     refine .waits earliest ?_ (fun k s is_ => (ready_.1 k s is_).1)
       (changes_row lawful tables takes place rfl) rfl rfl
     rcases ready_.2 with rfl | ⟨k, s, chosen, rfl⟩
-    · exact UScalar.hmax r.now |> Nat.le_of_lt_succ
-    · exact (ready_.1 k s chosen).1.le
+    · obtain ⟨k, s, chosen⟩ := some_
+      exact (ready_.1 k s chosen).1.trans_le (Nat.le_of_lt_succ s.next.hmax)
+    · exact (ready_.1 k s chosen).1
   | Ok k =>
   obtain ⟨s, chosen, due⟩ := ready_
   cases drawn : r.draw with

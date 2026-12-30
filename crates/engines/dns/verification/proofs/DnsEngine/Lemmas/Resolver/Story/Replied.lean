@@ -54,6 +54,12 @@ theorem Heard.cleared (well : ¬ Fault request.question s m) (none_ : x'.attempt
       .inr (clear udp p' route s' after (moves p' route s' sent).1), plain⟩,
     fun p' route s' _ sent _ => .inr (.inl (moves p' route s' sent).2)⟩
 
+/-- A reply that is no fault leaves the lookup nothing to send that it had before. -/
+theorem Heard.served (well : ¬ Fault request.question s m) :
+    Pending set (run ++ [e]) h a request x' :=
+  going.pending.snoc (fun server is_ => absurd is_ (heard.other.connect server))
+    fun _ _ => .inr fun _ low => .inr (.inl (heard.moves going well low))
+
 /-- A reply over UDP that is cut short. -/
 theorem Heard.overTcp (kept : Kept set run h a request path) (cut : m.header.tc = true)
     {host remote : fictionet_core.addresses.Endpoint} (route : flight.route = .Udp host remote)
@@ -84,7 +90,8 @@ theorem Heard.overTcp (kept : Kept set run h a request path) (cut : m.header.tc 
     working := going.working.spend (heard.costs going) less
     serving := ⟨serving.servers, serving.removed⟩
     counted := going.counted.snoc known fun s mem => ⟨s, mem, rfl, rfl, rfl⟩
-    tcp := iff_of_true rfl (.inr ?_) }⟩
+    tcp := iff_of_true rfl (.inr ?_)
+    pending := heard.served going well }⟩
   have first := heard.first going
   have udp : x.row.tcp = false := by
     have := going.flying.ways flight (List.mem_of_getElem? heard.asked)
@@ -168,7 +175,8 @@ theorem Heard.withoutEdns (kept : Kept set run h a request path) (refuses : Refu
     counted := going.counted.snoc known back
     tcp := going.tcp.trans (known.overTcp fun _ p' host server s' r _ first cut => by
       obtain ⟨-, rfl⟩ := heard.same first
-      exact absurd (refuses.2.1.symm.trans cut) nofun).symm }⟩
+      exact absurd (refuses.2.1.symm.trans cut) nofun).symm
+    pending := heard.served going well }⟩
 
 /-- A reply that leads to the name `t`. -/
 theorem Heard.leadsTo (kept : Kept set run h a request path) (whole : m.header.tc = false)
@@ -228,7 +236,8 @@ theorem Heard.leadsTo (kept : Kept set run h a request path) (whole : m.header.t
       · exact bounds.tcpFirst.trans first
       · have := first.2.1
         simp at low
-        omega }⟩
+        omega
+    pending := heard.served going well }⟩
 
 end
 
