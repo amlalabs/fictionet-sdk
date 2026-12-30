@@ -4,7 +4,9 @@ use core::fmt;
 
 use fictionet_core::layer::{Layer, Pulled, Takes};
 use fictionet_core::{Address, Cidr, DadSource, NdSource};
-use fictionet_interface_packets::{Address4Request, AddressRequest, LinkCall, ToIp};
+use fictionet_interface_packets::{
+    Address4Request, AddressRequest, LinkCall, ToIp, UnreachableReason,
+};
 use fictionet_layer_ip::{
     Cidr4, Cidr6, GivenAddrs, IFACE_MAX_ADDR_COUNT, Limit, mask4, select_source4, select_source6,
 };
@@ -533,12 +535,32 @@ impl<D> Used<D> {
         }
     }
 
+    /// Whether the port has neither a usable nor a tentative IPv6 source.
+    pub fn no_source6(&self) -> bool {
+        (self.link.nd.assigned_source() == 0) & !self.link.nd.has_tentative()
+    }
+
+    /// The resolved IPv6 neighbor addresses currently in the port's cache.
+    pub fn known6(&self) -> [u128; 8] {
+        let mut out = [0; 8];
+        let cache = self.link.nd.cache.as_ref();
+        let mut i = 0;
+        while (i < cache.len()) & (i < 8) {
+            let n = cache[i];
+            if !n.failed & !matches!(n.entry.reach, fictionet_layer_link::nd::Reach::Incomplete) {
+                out[i] = n.address;
+            }
+            i += 1;
+        }
+        out
+    }
+
     /// Runs the link's timers that are due, and gives the next hop of a lookup
-    /// that got no answer, if there is one more.
-    pub fn unanswered(&mut self, now: u64) -> Option<Address> {
+    /// that ended, with why it ended, if there is one more.
+    pub fn unanswered(&mut self, now: u64) -> Option<(Address, UnreachableReason)> {
         while let Pulled::Up(report) = self.link.pull(now) {
             if let ToIp::Unreachable(lost) = report {
-                return Some(lost.next_hop);
+                return Some((lost.next_hop, lost.reason));
             }
         }
         None

@@ -238,6 +238,17 @@ pub struct LinkParameters {
     pub router: u128,
 }
 
+/// Why address resolution for a next hop ended without a link address.
+#[derive(Clone, Copy, Debug)]
+pub enum UnreachableReason {
+    /// The next hop did not answer the link's solicitations (RFC 4861 7.2.2).
+    NoAnswer,
+    /// No address on the interface could be the source of a solicitation.
+    NoSource,
+    /// The link needed the lookup's place for another neighbor.
+    PlaceNeeded,
+}
+
 /// A packet the link could not send because address resolution for its next
 /// hop ended without an address, `StackBoundary.AddressUnreachable`.
 ///
@@ -248,9 +259,8 @@ pub struct LinkParameters {
 pub struct AddressUnreachable<B> {
     /// `nextHop`: the hop whose resolution ended.
     pub next_hop: Address,
-    /// Whether the hop did not answer. False when the link ended the
-    /// resolution for a reason of its own, as when it needed the place.
-    pub silent: bool,
+    /// Why resolution ended without a link address.
+    pub reason: UnreachableReason,
     /// `packet`: the packet.
     pub packet: B,
 }

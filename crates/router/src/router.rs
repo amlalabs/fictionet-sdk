@@ -3,7 +3,7 @@
 use fictionet_core::layer::{Arrival, Layer, Sending, Takes};
 use fictionet_core::{Address, Cidr};
 use fictionet_interface_frames::Wire;
-use fictionet_interface_packets::{Frame, IpInput, LinkCast, ToIp};
+use fictionet_interface_packets::{Frame, IpInput, LinkCast, ToIp, UnreachableReason};
 use fictionet_layer_ip::Limit;
 use fictionet_net::Route;
 use fictionet_net::phy::Device;
@@ -652,7 +652,7 @@ where
     /// When a new packet for `port` may be sent.
     fn turn(&self, port: usize, at_once: bool) -> Turn {
         match self.table.port(port) {
-            Some(used) if at_once & !used.is_blocked => {
+            Some(used) if at_once & !used.is_blocked & (used.link.owed_up_len == 0) => {
                 if used.wake <= self.table.now_ms() {
                     Turn::AfterOthers
                 } else {
@@ -770,19 +770,30 @@ where
     /// is over.
     fn run_timers(&mut self, port: usize) {
         let ms = self.table.now_ms();
-        if let Some(used) = self.table.port_mut(port)
-            && used.is_blocked
-        {
-            used.is_blocked = false;
-            used.wake = 0;
-        }
-        while let Some(hop) = self.unanswered(port, ms) {
-            self.end_waits(port, hop);
+        let known6 = match self.table.port_mut(port) {
+            Some(used) => {
+                if used.is_blocked {
+                    used.is_blocked = false;
+                    used.wake = 0;
+                }
+                if used.link.owed_up_len != 0 {
+                    used.known6()
+                } else {
+                    [0; 8]
+                }
+            }
+            None => [0; 8],
+        };
+        while let Some((hop, reason)) = self.unanswered(port, ms) {
+            if matches!(reason, UnreachableReason::NoSource) && has6(&known6, hop) {
+                continue;
+            }
+            self.end_waits(port, hop, reason);
         }
     }
 
-    /// The next hop of `port` of one more lookup that got no answer.
-    fn unanswered(&mut self, port: usize, ms: u64) -> Option<Address> {
+    /// The next hop of `port` of one more lookup that ended, with why it ended.
+    fn unanswered(&mut self, port: usize, ms: u64) -> Option<(Address, UnreachableReason)> {
         match self.table.port_mut(port) {
             Some(used) => used.unanswered(ms),
             None => None,
@@ -797,11 +808,24 @@ where
         }
     }
 
+    /// Whether `port` has neither a usable nor a tentative IPv6 source.
+    fn no_source6(&self, port: usize) -> bool {
+        match self.table.port(port) {
+            Some(used) => used.no_source6(),
+            None => false,
+        }
+    }
+
     /// Ends the packets that wait for the lookup of the next hop `lost` of
-    /// `port`, which got no answer. No sender is told so when the port has no
-    /// address left to ask from.
-    fn end_waits(&mut self, port: usize, lost: Address) {
-        let was_asked = self.may_ask(port, lost);
+    /// `port`. A sender is told when solicitations went unanswered or when
+    /// the port has no usable IPv6 source, and not when the link gave up the
+    /// lookup's place for another neighbor.
+    fn end_waits(&mut self, port: usize, lost: Address, reason: UnreachableReason) {
+        let tell = match reason {
+            UnreachableReason::NoAnswer => self.may_ask(port, lost),
+            UnreachableReason::NoSource => self.no_source6(port),
+            UnreachableReason::PlaceNeeded => false,
+        };
         let mut next = self.queue.first();
         let mut steps = 0;
         while let Some(place) = next
@@ -809,7 +833,7 @@ where
         {
             let held = self.queue.slot(place.at).held;
             next = if held.is_asked & leaves_by(held.hop, port) && table::leads_to(held.hop, lost) {
-                self.fail(place, was_asked)
+                self.fail(place, tell)
             } else {
                 self.queue.after(place)
             };
@@ -1010,4 +1034,23 @@ const fn is_same(a: Origin, b: Origin) -> bool {
         (Origin::Port(a), Origin::Port(b)) => a == b,
         _ => false,
     }
+}
+
+/// Whether `hop` is a nonzero IPv6 address present in `known`.
+const fn has6(known: &[u128; 8], hop: Address) -> bool {
+    let Address::V6(a) = hop else {
+        return false;
+    };
+    let addr = u128::from_be_bytes(a);
+    if addr == 0 {
+        return false;
+    }
+    let mut i = 0;
+    while i < 8 {
+        if known[i] == addr {
+            return true;
+        }
+        i += 1;
+    }
+    false
 }

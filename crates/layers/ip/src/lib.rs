@@ -67,7 +67,7 @@ use fictionet_interface_datagrams::{
     Datagram, DfMode, Errored, IpSend, PortUnreachable, SendRefusal, TooBig, Up, Upward, length,
 };
 use fictionet_interface_packets::{
-    AddressReport, Frame, IpInput, LinkCast, LinkParameters, Taken, ToIp,
+    AddressReport, Frame, IpInput, LinkCast, LinkParameters, Taken, ToIp, UnreachableReason,
 };
 use fictionet_proto_ip::{ipv4, ipv6};
 
@@ -3171,7 +3171,7 @@ impl<'a, M: Memory> Takes<'a> for Ip<M> {
             }
             ToIp::Unreachable(u) => {
                 self.unreachable(u.next_hop);
-                if u.silent {
+                if matches!(u.reason, UnreachableReason::NoAnswer) {
                     self.host.set_now(now);
                     self.pass_default(u.next_hop);
                 }

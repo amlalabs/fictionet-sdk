@@ -8,7 +8,7 @@
 use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Holds, Layer, Retry, Sending, Takes};
 use fictionet_interface_datagrams::{DfMode, IpSend, Up, Upward};
-use fictionet_interface_packets::{AddressUnreachable, IpInput, ToIp};
+use fictionet_interface_packets::{AddressUnreachable, IpInput, ToIp, UnreachableReason};
 use fictionet_layer_ip::{
     Arenas, Cidr6, Config, FREE, Ip, Limits, Memory, Message, NO_CIDR4, NO_CIDR6, NO_MESSAGE,
     NO_ROUTE4, NO_ROUTE6, PMTU6_SLOTS, Route4, Route6, Slot, layout, pmtu6_slot,
@@ -606,7 +606,7 @@ fn a_reply_put_off_waits_on_when_another_hop_does_not_resolve() {
 const fn unreachable(next_hop: Address) -> ToIp<&'static [u8]> {
     ToIp::Unreachable(AddressUnreachable {
         next_hop,
-        silent: true,
+        reason: UnreachableReason::NoAnswer,
         packet: &[],
     })
 }

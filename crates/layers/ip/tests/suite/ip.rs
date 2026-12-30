@@ -8,7 +8,9 @@ use fictionet_core::Address;
 use fictionet_core::endpoints::{ipv4_id_bucket, ipv4_id_start};
 use fictionet_core::layer::{Arrival, Header, Holds, Layer, PairRefusal, Retry, Sending, Takes};
 use fictionet_interface_datagrams::{DfMode, IpSend, PortUnreachable, SendRefusal, Up, Upward};
-use fictionet_interface_packets::{AddressUnreachable, Frame, IpInput, LinkCast, ToIp};
+use fictionet_interface_packets::{
+    AddressUnreachable, Frame, IpInput, LinkCast, ToIp, UnreachableReason,
+};
 use fictionet_layer_ip::{
     Above, Arenas, Cidr4, Cidr6, Config, FREE, GroupReport, ID4_BUCKETS, Ip, Limits, Memory,
     Message, NO_CIDR4, NO_CIDR6, NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, Route4, Route6, SLOTS, Slot,
@@ -2326,7 +2328,11 @@ fn unresolved(l: &mut Ip<Heap>, hop: u32, silent: bool) {
 fn unresolved_at(l: &mut Ip<Heap>, now: u64, hop: u32, silent: bool) {
     let notice = AddressUnreachable {
         next_hop: Address::v4(hop),
-        silent,
+        reason: if silent {
+            UnreachableReason::NoAnswer
+        } else {
+            UnreachableReason::PlaceNeeded
+        },
         packet: &[][..],
     };
     assert!(matches!(

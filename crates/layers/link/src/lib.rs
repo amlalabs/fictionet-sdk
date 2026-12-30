@@ -31,7 +31,7 @@ use fictionet_interface_datagrams::SendRefusal;
 use fictionet_interface_frames::{Device, Wire};
 use fictionet_interface_packets::{
     Address4Request, AddressReport, AddressUnreachable, Frame, IpInput, LinkAnswer, LinkCall,
-    LinkCast, LinkParameters, Taken, ToIp,
+    LinkCast, LinkParameters, Taken, ToIp, UnreachableReason,
 };
 
 pub use memory::{Arenas, Config, Layout, Memory, OwnedLink, RouterLink, layout, owed_up_places};
@@ -279,8 +279,11 @@ pub enum OwedUp {
     Parameters(LinkParameters),
     /// An IPv6 next hop whose address resolution failed.
     Unreachable(u128),
-    /// An IPv6 next hop whose address resolution the link gave up before
-    /// it could fail.
+    /// An IPv6 next hop whose address resolution ended because no address on
+    /// the interface could be the source of a solicitation.
+    NoSource(u128),
+    /// An IPv6 next hop whose address resolution the link gave up because it
+    /// needed the place.
     GivenUp(u128),
     /// An IPv4 next hop whose address resolution failed.
     Unreachable4(u32),
@@ -1632,9 +1635,12 @@ impl<M: Memory> Link<M> {
         while k < self.owed_up_len {
             let at = ring_at(self.owed_up_start, k, owed.len());
             let same = match (owed[at], hop) {
-                (OwedUp::Unreachable(failed) | OwedUp::GivenUp(failed), Address::V6(a)) => {
-                    failed == u128::from_be_bytes(a)
-                }
+                (
+                    OwedUp::Unreachable(failed)
+                    | OwedUp::NoSource(failed)
+                    | OwedUp::GivenUp(failed),
+                    Address::V6(a),
+                ) => failed == u128::from_be_bytes(a),
                 (OwedUp::Unreachable4(failed), Address::V4(a)) => failed == u32::from_be_bytes(a),
                 _ => false,
             };
@@ -2068,17 +2074,22 @@ impl<M: Memory> Link<M> {
             OwedUp::Parameters(params) => ToIp::Parameters(params),
             OwedUp::Unreachable(hop) => ToIp::Unreachable(AddressUnreachable {
                 next_hop: Address::V6(hop.to_be_bytes()),
-                silent: true,
+                reason: UnreachableReason::NoAnswer,
+                packet: &EMPTY_PACKET[..],
+            }),
+            OwedUp::NoSource(hop) => ToIp::Unreachable(AddressUnreachable {
+                next_hop: Address::V6(hop.to_be_bytes()),
+                reason: UnreachableReason::NoSource,
                 packet: &EMPTY_PACKET[..],
             }),
             OwedUp::GivenUp(hop) => ToIp::Unreachable(AddressUnreachable {
                 next_hop: Address::V6(hop.to_be_bytes()),
-                silent: false,
+                reason: UnreachableReason::PlaceNeeded,
                 packet: &EMPTY_PACKET[..],
             }),
             OwedUp::Unreachable4(hop) => ToIp::Unreachable(AddressUnreachable {
                 next_hop: Address::V4(hop.to_be_bytes()),
-                silent: true,
+                reason: UnreachableReason::NoAnswer,
                 packet: &EMPTY_PACKET[..],
             }),
         };

@@ -876,7 +876,12 @@ fn a_router_in_a_full_cache_evicts_the_oldest_incomplete_neighbour() {
     assert_eq!(l.nd.entry(ROUTER).map(|e| e.reach), Some(Reach::Incomplete));
     assert!(matches!(
         l.pull(3010),
-        Pulled::Up(ToIp::Unreachable(report)) if report.next_hop == Address::v6(YOU)
+        Pulled::Up(ToIp::Unreachable(report))
+            if report.next_hop == Address::v6(YOU)
+                && matches!(
+                    report.reason,
+                    fictionet_interface_packets::UnreachableReason::PlaceNeeded
+                )
     ));
     assert!(matches!(l.pull(3010), Pulled::Nothing));
     assert!(solicited(drain(&mut l, 3010)).contains(&ROUTER));
@@ -3686,4 +3691,55 @@ fn a_change_of_the_parameters_with_the_notices_full_is_handed_up_later() {
         assert_eq!((now.cur_hop_limit, now.link_mtu), (20, 1400));
         assert_eq!(parameters_pulled(&mut l, 3000).last(), Some(&now));
     }
+}
+
+/// A neighbor learned from a solicitation after its lookup ended for lack of a
+/// source keeps the queued failure's reason as `NoSource` rather than reporting
+/// `PlaceNeeded` when no cache place was needed.
+#[test]
+fn a_solicitation_does_not_rewrite_a_no_source_notice_as_place_needed() {
+    let mut l = assigned();
+
+    // Start a lookup for YOU, send its first solicitation, then withdraw ME
+    // so no usable or tentative IPv6 source remains.
+    l.want(3000, &hop(YOU));
+    assert!(solicited(drain(&mut l, 3000)).contains(&YOU));
+    l.request(3000, AddressRequest::Withdraw(ME));
+
+    // At 4000 timers run unsendable6, queuing OwedUp::NoSource(YOU) without
+    // pulling upward notices yet.
+    let _ = drain(&mut l, 4000);
+
+    // Reinstall ME and emit its duplicate-detection probe without pulling
+    // upward notices.
+    l.request(
+        4000,
+        AddressRequest::Install {
+            address: ME,
+            anycast: false,
+            preferred_lifetime: None,
+            valid_lifetime: None,
+        },
+    );
+    let _ = drain(&mut l, 4000);
+
+    // At 5000 an incoming solicitation from YOU targeting ME finishes DAD on
+    // ME and learns YOU while the queued NoSource notice is still pending.
+    let f = icmp6(OURS, PEER, YOU, ME, 255, &ns(ME, Some(PEER)));
+    l.arrive(5000, Wire { bytes: &f });
+    assert_eq!(l.nd.resolved(YOU), Some(PEER));
+
+    let mut saw_no_source = false;
+    while let Pulled::Up(report) = l.pull(5000) {
+        if let ToIp::Unreachable(lost) = report
+            && lost.next_hop == Address::v6(YOU)
+        {
+            assert!(matches!(
+                lost.reason,
+                fictionet_interface_packets::UnreachableReason::NoSource
+            ));
+            saw_no_source = true;
+        }
+    }
+    assert!(saw_no_source);
 }

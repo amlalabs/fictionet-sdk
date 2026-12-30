@@ -613,6 +613,16 @@ impl<M: Memory> Link<M> {
         self.queue_up(crate::OwedUp::GivenUp(evicted.address), self.up_capacity())
     }
 
+    /// Ends the lookup of `evicted` when no usable IPv6 source exists on the
+    /// interface. False when the notice has no room.
+    fn no_source_place(&mut self, evicted: Neighbour6) -> bool {
+        let resolving = matches!(evicted.entry.reach, Reach::Incomplete) & !evicted.failed;
+        if !resolving {
+            return true;
+        }
+        self.queue_up(crate::OwedUp::NoSource(evicted.address), self.up_capacity())
+    }
+
     /// Ends the lookup of `address` without an answer. The place stays for
     /// this millisecond, so that the packets that waited are refused and
     /// count as lost; the entry is then gone (RFC 4861 section 7.3.3), as in
@@ -1109,7 +1119,7 @@ impl<M: Memory> Link<M> {
             & (self.nd.assigned_source() == 0)
             & !self.nd.has_tentative()
             & self.ns_ready(n.ns_spaced_from, now)
-            && self.give_up_place(n)
+            && self.no_source_place(n)
         {
             self.forget6(place);
         }
