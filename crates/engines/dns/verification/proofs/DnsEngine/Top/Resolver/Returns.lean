@@ -22,14 +22,10 @@ namespace DnsResolver
 variable {A M L S T C R D P : Type} {mem : resolver.Memory M L S T C R D P}
   {r : resolver.Resolver M L S T C R D P}
 
-/-- A slice of server rows is shorter than `usize::MAX`, since Rust has none of more than
-`isize::MAX` octets. -/
 theorem build_in_shaped (lawful : MemoryLawful mem)
     (b : builder.Builder A) (now : fictionet_core.Time) (arenas : resolver.Arenas M L S T C R D P)
-    (short : ∀ rows, mem.coreconvertAsRefSelf_ServersSliceServerRowInst.as_ref arenas.servers =
-      ok rows → rows.length < Usize.max)
     (run : builder.Builder.build_in mem b now arenas = ok (.Ok r)) : Shaped mem r :=
-  built_shape lawful short run
+  built_shape lawful run
 
 theorem step_returns (lawful : MemoryLawful mem) (shaped : Shaped mem r)
     (now : fictionet_core.Time) :

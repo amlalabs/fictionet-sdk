@@ -63,14 +63,11 @@ inductive Call (mem : resolver.Memory M L S T C R D P) (r r' : resolver.Resolver
   | give (output : Option Output) (call : resolver.Resolver.give mem r = ok (output, r')) :
       Call mem r r' (.give output)
 
-/-- A resolver built with `b`, and any calls after that. The program's slice of server rows is
-shorter than `usize::MAX`, as each one in Rust: none has more than `isize::MAX` octets. -/
+/-- A resolver built with `b`, and any calls after that. -/
 inductive Ran (mem : resolver.Memory M L S T C R D P) (b : builder.Builder A) :
     List Did → resolver.Resolver M L S T C R D P → Prop
   | built (now : fictionet_core.Time) (arenas : resolver.Arenas M L S T C R D P)
       (r : resolver.Resolver M L S T C R D P)
-      (short : ∀ rows, mem.coreconvertAsRefSelf_ServersSliceServerRowInst.as_ref arenas.servers =
-        ok rows → rows.length < Usize.max)
       (call : builder.Builder.build_in mem b now arenas = ok (.Ok r)) : Ran mem b [.built now] r
   | call (before : List Did) (did : Did) (r r' : resolver.Resolver M L S T C R D P)
       (ran : Ran mem b before r) (call : Call mem r r' did) : Ran mem b (before ++ [did]) r'
