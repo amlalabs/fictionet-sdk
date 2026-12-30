@@ -8,6 +8,7 @@ import Http1Engine.Top.Returns
 import Http1Engine.Top.Timeouts
 import Http1Engine.Effect.Timeout.Stop
 import Http1Engine.Effect.Timeout.ErrorSpace
+import Http1Engine.Effect.Timeout.ErrorOrder
 import Http1Engine.Effect.Timeout.Origins
 import Http1Engine.Effect.Timeout.Limit
 import Http1Engine.Accept.InlineHead

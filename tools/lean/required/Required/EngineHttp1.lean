@@ -4,6 +4,7 @@ import RestsOnFoundations
 import Http1Engine.Top.Timeouts
 import Http1Engine.Effect.Timeout.Stop
 import Http1Engine.Effect.Timeout.ErrorSpace
+import Http1Engine.Effect.Timeout.ErrorOrder
 import Http1Engine.Effect.Timeout.Origins
 import Http1Engine.Effect.Timeout.Limit
 import Http1Engine.Top.Returns
@@ -22,6 +23,7 @@ import Http1Engine.Top.Returns
   Http1Timeout.http1_delivery_space
   Http1Timeout.http1_idle_without_pull
   Http1Timeout.http1_error_space
+  Http1Timeout.http1_error_order
   Http1EngineRuns.http1_timeouts
   Http1ClockExample.native_wakes
   Http1ClockExample.working_restart_refuted
