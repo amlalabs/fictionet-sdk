@@ -124,6 +124,17 @@ theorem places4_tail {ch : Choices} {a a' : Draws4} {o o' : List StackBoundary.F
   cases inv with
   | cons _ t => exact List.Forall₂.imp (fun _ _ p => placed4_mono pre p) t
 
+/-- A fragment that can't go takes the rest of its datagram with it, and their places go too. -/
+theorem places4_drop {ch : Choices} {a : Draws4} {o o' : List StackBoundary.Frame} {f : StackBoundary.Frame}
+    (h : ∃ rest, o = f :: rest ∧ o' = rest.dropWhile laterFragment) (inv : List.Forall₂ (Placed4 ch a.drawn) o a.waiting) :
+    List.Forall₂ (Placed4 ch a.drawn) o' (a.waiting.drop (o.length - o'.length)) := by
+  obtain ⟨rest, rfl, rfl⟩ := h
+  obtain ⟨gone, is⟩ : ∃ gone, f :: rest = gone ++ rest.dropWhile laterFragment :=
+    ⟨f :: rest.takeWhile laterFragment, by rw [List.cons_append, List.takeWhile_append_dropWhile]⟩
+  rw [is] at inv ⊢
+  have tail := (List.forall₂_drop_append _ _ _ inv.flip).flip
+  rwa [List.length_append, Nat.add_sub_cancel_right]
+
 theorem places4_filter {ch : Choices} {a : Draws4} {o o' : List StackBoundary.Frame}
     (P : StackBoundary.Frame → Bool) (h : o' = o.filter P)
     (inv : List.Forall₂ (Placed4 ch a.drawn) o a.waiting) :
@@ -151,10 +162,22 @@ theorem keptWaiting_cons_neg {P : StackBoundary.Frame → Prop} {f : StackBounda
   unfold keptWaiting
   simp [hp]
 
+/-- What a check does for the places of the messages it goes through, it does for all that are owed. -/
+theorem places4_each {ch : Choices} {drawn : List Ipv4Datagram} {stays : Bool → StackBoundary.Frame → Prop}
+    {check : Bool → List StackBoundary.Frame → List StackBoundary.Frame → Prop} {o o' : List StackBoundary.Frame}
+    (one : ∀ begun o o', check begun o o' → ∀ w, List.Forall₂ (Placed4 ch drawn) o w →
+      List.Forall₂ (Placed4 ch drawn) o' (keptWaiting (stays begun) o w))
+    (h : EachOwed check o o') {w : List (Option Nat)} (inv : List.Forall₂ (Placed4 ch drawn) o w) :
+    List.Forall₂ (Placed4 ch drawn) o' (eachWaiting stays o w) := by
+  obtain ⟨-, rest, others, front, back, rfl⟩ := h
+  rw [← List.takeWhile_append_dropWhile (p := laterFragment) (l := o)] at inv
+  exact List.rel_append (one _ _ _ front _ (List.forall₂_take_append _ _ _ inv.flip).flip)
+    (one _ _ _ back _ (List.forall₂_drop_append _ _ _ inv.flip).flip)
+
 theorem places4_revalidated6 {ch : Choices} {drawn : List Ipv4Datagram} {cfg : HostConfig}
-    {st : HostPaths} {o o' : List StackBoundary.Frame} (h : Revalidated6 cfg st o o') :
+    {st : HostPaths} {begun : Bool} {o o' : List StackBoundary.Frame} (h : Revalidated6 cfg st begun o o') :
     ∀ {w : List (Option Nat)}, List.Forall₂ (Placed4 ch drawn) o w →
-      List.Forall₂ (Placed4 ch drawn) o' (keptWaiting (Stays6 cfg st) o w) := by
+      List.Forall₂ (Placed4 ch drawn) o' (keptWaiting (Stays6 cfg st begun) o w) := by
   induction h with
   | nil => intro w inv; cases inv; exact List.Forall₂.nil
   | keep4 v4 _ ih =>
@@ -173,7 +196,7 @@ theorem places4_revalidated6 {ch : Choices} {drawn : List Ipv4Datagram} {cfg : H
       intro w inv
       cases inv with
       | cons _ t =>
-          have hn : ¬ Stays6 cfg st f := by
+          have hn : ¬ Stays6 cfg st begun f := by
             rintro (h4 | ⟨hp, hh, hf⟩)
             · exact v6 h4
             · rcases gone with g | g | g
@@ -184,9 +207,9 @@ theorem places4_revalidated6 {ch : Choices} {drawn : List Ipv4Datagram} {cfg : H
           exact ih t
 
 theorem places4_revalidated4 {ch : Choices} {drawn : List Ipv4Datagram} {cfg : HostConfig}
-    {st : HostPaths} {o o' : List StackBoundary.Frame} (h : Revalidated4 cfg st o o') :
+    {st : HostPaths} {begun : Bool} {o o' : List StackBoundary.Frame} (h : Revalidated4 cfg st begun o o') :
     ∀ {w : List (Option Nat)}, List.Forall₂ (Placed4 ch drawn) o w →
-      List.Forall₂ (Placed4 ch drawn) o' (keptWaiting (Stays4 cfg st) o w) := by
+      List.Forall₂ (Placed4 ch drawn) o' (keptWaiting (Stays4 cfg st begun) o w) := by
   induction h with
   | nil => intro w inv; cases inv; exact List.Forall₂.nil
   | keep6 v6 _ ih =>
@@ -205,7 +228,7 @@ theorem places4_revalidated4 {ch : Choices} {drawn : List Ipv4Datagram} {cfg : H
       intro w inv
       cases inv with
       | cons _ t =>
-          have hn : ¬ Stays4 cfg st f := by
+          have hn : ¬ Stays4 cfg st begun f := by
             rintro (h6 | ⟨hh, hf⟩)
             · exact h6 v4
             · rcases gone with g | g
@@ -229,9 +252,9 @@ theorem places4_step {keeps : State → Draws4 → Prop} {H : Hosts} {ch : Choic
       exact places4_tail (a := a) (owed_out H ch { q with sent4 := [] } q₁ now f step) (draws4_out_prefix _ _).1
         (draws4_out_waiting _ _) inv
   | outUnsent f why =>
-      exact places4_tail (a := a) (owed_outUnsent H ch { q with sent4 := [] } q₁ f why step) (List.prefix_refl _) rfl inv
+      exact places4_drop (a := a) (owed_outUnsent H ch { q with sent4 := [] } q₁ f why step) inv
   | outTooBig now f =>
-      exact places4_tail (a := a) (owed_outTooBig H ch { q with sent4 := [] } q₁ now f step) (List.prefix_refl _) rfl inv
+      exact places4_drop (a := a) (owed_outTooBig H ch { q with sent4 := [] } q₁ now f step) inv
   | linkUnreachable nextHop silent =>
       exact places4_filter (fun f => decide (f.nextHop ≠ nextHop))
         (owed_linkUnreachable H ch { q with sent4 := [] } q₁ nextHop silent step) inv
@@ -248,7 +271,7 @@ theorem places4_step {keeps : State → Draws4 → Prop} {H : Hosts} {ch : Choic
       · rename_i hc
         rcases owed_linkMtu H ch { q with sent4 := [] } q₁ l step with ⟨he, -⟩ | ⟨-, hr⟩
         · exact absurd he hc
-        · exact places4_revalidated6 hr inv
+        · exact places4_each (check := Revalidated6 _ _) (fun _ _ _ kept _ => places4_revalidated6 kept) hr inv
   | linkAddress r =>
       simp only [Draws4.next]
       split
@@ -262,9 +285,10 @@ theorem places4_step {keeps : State → Draws4 → Prop} {H : Hosts} {ch : Choic
       · rename_i hc
         rcases owed_linkAddress H ch { q with sent4 := [] } q₁ r step with ⟨he, -⟩ | ⟨-, hr⟩
         · exact absurd he hc
-        · exact places4_revalidated6 hr inv
+        · exact places4_each (check := Revalidated6 _ _) (fun _ _ _ kept _ => places4_revalidated6 kept) hr inv
   | setGateway4 gateway learned =>
-      exact places4_revalidated4 (owed_setGateway4 H ch { q with sent4 := [] } q₁ gateway learned step) inv
+      exact places4_each (check := Revalidated4 _ _) (fun _ _ _ kept _ => places4_revalidated4 kept)
+        (owed_setGateway4 H ch { q with sent4 := [] } q₁ gateway learned step) inv
   | icmp4 now p link out act owe =>
       exact places4_reroute (owed_icmp4 H ch { q with sent4 := [] } q₁ now p link out act owe step) inv
   | completeReasmIcmp4 now k full link out act owe =>
@@ -340,7 +364,7 @@ theorem draws4_out_placed {keeps : State → Draws4 → Prop} {H : Hosts} {ch : 
   simp only [List.drop_left]
   simp only [List.drop_left] at left
   simp only [HostStep, Step] at step
-  obtain ⟨rest, paths, ho, -, -, -, -, hif⟩ := step
+  obtain ⟨rest, paths, ho, -, -, -, -, -, hif⟩ := step
   split at hif
   · subst hif
     simp at left

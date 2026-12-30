@@ -157,17 +157,18 @@ def Step (asked : Clauses) (c₀ : Config) (pick : RoutePick) (st : IpHost) : Ev
 draws one as it leaves, a message as it becomes owed, whether it leaves later or not. Each message still owed keeps the place it
 drew at, to whatever hop it goes. The record reads the step alone: no part of it is chosen. -/
 noncomputable def IpHost.draws4 (c₀ : Config) (pick : RoutePick) (st : IpHost) (ev : Event) (st' : IpHost) (a : Draws4) : Draws4 :=
-  let kept (stays : StackBoundary.Frame → Prop) : Draws4 := { a with waiting := keptWaiting stays st.q.owed a.waiting }
+  let kept (stays : Bool → StackBoundary.Frame → Prop) : Draws4 := { a with waiting := eachWaiting stays st.q.owed a.waiting }
   let onTime := st.SourceKept c₀ pick st'.clock
-  let goes := fun f => st'.SourceKept c₀ pick st'.clock f ∧ ∃ hop, st'.FirstHopAt c₀ pick st'.clock (frameKey f) hop
+  let goes := fun begun f => st'.SourceKept c₀ pick st'.clock f ∧ ∃ hop, OwedHop (st'.hostConfig c₀)
+      (st'.FirstHopAt c₀ pick st'.clock (frameKey f)) begun f hop
   match ev with
-  | .clock _ => kept onTime
+  | .clock _ => kept fun _ => onTime
   | .host ev => a.next (st.hosts c₀) ipChoices st.q ev st'.q
   | .left .. => a.out (st'.q.sent4.drop st.q.sent4.length)
-  | .leftUnsent .. => { a with waiting := a.waiting.tail }
+  | .leftUnsent .. => { a with waiting := a.waiting.drop (st.q.owed.length - st'.q.owed.length) }
   | .ends4 _ _ owe => a.owe ipChoices owe
-  | .reported ev => kept fun f => (∃ six, ReportedSix st.q.six ev six) → (frameKey f).ipv6 = true → goes f
-  | .called (.configure ..) | .called (.anyIp ..) => kept fun f => onTime f ∧ goes f
+  | .reported ev => kept fun begun f => (∃ six, ReportedSix st.q.six ev six) → (frameKey f).ipv6 = true → goes begun f
+  | .called (.configure ..) | .called (.anyIp ..) => kept fun begun f => onTime f ∧ goes begun f
   | .called (.group ..) => a.owe ipChoices (st'.q.owed.drop st.q.owed.length)
   | .redirect .. | .sizes6 .. | .called _ => a
 

@@ -147,23 +147,24 @@ theorem reads_as (last : U8) (one : last = 7#u8 ∨ last = 8#u8) : long (datagra
   rcases one with rfl | rfl <;> decide
 
 theorem right_station {g : Program} {step : Step} (k : Set g) (held : heldBy step.addressing false = [(3221225985, 24)]) :
-    RightStation g step (datagramTo 7#u8) := by
+    RightStation g step [] (datagramTo 7#u8) := by
   obtain ⟨src, dst, _, _, station_⟩ := reads_as 7#u8 (.inl rfl)
   obtain ⟨one, two_⟩ := to_one_station held
   rw [← dst] at one two_
   unfold RightStation
-  rw [ite_eq_right one, ite_eq_right two_, src, dst, station_, held, k.routes, k.named]
+  rw [ite_eq_right (by decide), ite_eq_right one, ite_eq_right two_, src, dst, station_, held, k.routes, k.named]
   refine ⟨3221225991, List.mem_append_left _ List.mem_cons_self, .inl (.inr ⟨not_straight, byRouter, List.mem_singleton.mpr rfl,
     route_leads _, value_there.symm, fun other mem _ => ?_⟩)⟩
   rw [List.mem_singleton.mp mem]
 
 theorem wrong_station {g : Program} {step : Step} (k : Set g) (held : heldBy step.addressing false = [(3221225985, 24)])
-    (quiet : step.read = []) : ¬ RightStation g step (datagramTo 8#u8) := by
+    (quiet : step.read = []) : ¬ RightStation g step [] (datagramTo 8#u8) := by
   obtain ⟨src, dst, _, protocol, station_⟩ := reads_as 8#u8 (.inr rfl)
   obtain ⟨one, two_⟩ := to_one_station held
   rw [← dst] at one two_
   unfold RightStation
-  rw [ite_eq_right one, ite_eq_right two_, src, dst, protocol, station_, held, k.routes, k.named, k.got, quiet]
+  rw [ite_eq_right (by decide), ite_eq_right one, ite_eq_right two_, src, dst, protocol, station_, held, k.routes, k.named, k.got,
+      quiet]
   rintro ⟨hop, mem, goes | ⟨no, _⟩⟩
   · have hop_ : hop = 3221225992 := by
       simp only [List.map_nil, List.append_nil, List.filterMap_nil, List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at mem
@@ -257,7 +258,7 @@ theorem wrongHop_refuted (sources : fictionet_layer_link.Sources) (ports : entro
     exact held.trans k.held
   have wrote : (wrongHop z).wrote = [datagramTo 8#u8] := by simp only [wrongHop]; rw [called]
   obtain ⟨src, _, type, _, _⟩ := reads_as 8#u8 (.inr rfl)
-  refine wrong_station k held quiet (shown.stations ethernet_ ?_ _ (by rw [wrote]; exact List.mem_singleton.mpr rfl) type ?_)
+  refine wrong_station k held quiet (shown.stations ethernet_ ?_ [] _ [] wrote type ?_)
   · rw [k.got, quiet]; exact fun _ no => absurd no List.not_mem_nil
   · rw [src, held]; exact List.mem_singleton.mpr rfl
 

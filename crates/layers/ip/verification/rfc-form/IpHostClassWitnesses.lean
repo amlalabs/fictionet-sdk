@@ -913,7 +913,7 @@ theorem owedOldGw_key : frameKey owedOldGw = Witness.k0 := by
 owed message may go to `gw3`, the new first hop of its path. -/
 theorem rerouted_positive_owed_moves_to_new_gateway :
     Rerouted Witness.cfg0 Witness.st5 [owedOldGw] [{ owedOldGw with nextHop := Witness.gw3 }] := by
-  refine .cons ⟨rfl, rfl, Or.inr ?_⟩ .nil
+  refine ⟨[{ owedOldGw with nextHop := Witness.gw3 }], by decide +kernel, .cons ⟨rfl, rfl, Or.inr ?_⟩ .nil⟩
   rw [owedOldGw_key]
   have route : Witness.st5.route Witness.k0 = some ⟨Witness.k0, Witness.gw3, some Witness.gw2⟩ := by decide +kernel
   exact .cached ⟨Witness.k0, Witness.gw3, some Witness.gw2⟩ Witness.far_remote route (by simp [RouteEntry.Stands]; decide +kernel)
@@ -923,7 +923,8 @@ theorem rerouted_positive_owed_moves_to_new_gateway :
 `gw3`) is refused for a message that was owed to another hop. -/
 theorem rerouted_negative_owed_moved_to_non_first_hop :
     ¬ Rerouted Witness.cfg0 Witness.st5 [owedOldGw] [{ owedOldGw with nextHop := Witness.gw1 }] := by
-  intro h
+  rintro ⟨others, is, h⟩
+  obtain rfl : _ = others := is
   obtain ⟨_, _, hop | hop⟩ := (List.forall₂_cons.mp h).1
   · revert hop; decide +kernel
   · rw [owedOldGw_key] at hop

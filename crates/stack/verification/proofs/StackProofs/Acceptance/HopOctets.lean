@@ -129,8 +129,11 @@ theorem step_names {cfg : HostConfig} {ch : Whole.Choices} {q q' : Whole.State} 
         | cons p more => exact six (each (p, f) (by simp)).2.2
   case out now f =>
     simp only [Whole.Step] at step
-    obtain ⟨_, _, -, -, -, goes, cached, is⟩ := step
-    have named := named.sent routers goes cached
+    obtain ⟨_, paths, -, -, -, goes, -, cached, is⟩ := step
+    have named : Names4 paths.routes := by
+      split at cached
+      · exact cached.symm ▸ named
+      · next first => exact named.sent routers (by rwa [Whole.OwedHop, ite_eq_right first] at goes) cached
     split at is
     · rw [is]; exact named
     · obtain ⟨_, -, -, rfl⟩ := is; exact named
@@ -159,7 +162,7 @@ theorem step_names {cfg : HostConfig} {ch : Whole.Choices} {q q' : Whole.State} 
     · exact is.1.symm ▸ named
   case linkUnreachable =>
     simp only [Whole.Step] at step
-    obtain ⟨_, ⟨rfl | ⟨-, is⟩, -⟩, rfl⟩ := step
+    obtain ⟨-, _, ⟨rfl | ⟨-, is⟩, -⟩, rfl⟩ := step
     · exact named.filter _
     · exact is.1.symm ▸ named
   case raise =>
@@ -274,7 +277,7 @@ theorem Four.move {c₀ : fictionet_layer_ip.Config} {st st' : IpEvolvedState} {
       obtain ⟨q', step, rfl⟩ := step
       have step := (Whole.hostStep_iff (e := .setReassemblyTimeout _ _) (fun no => no)).mp step
       exact four.next ⟨step_names routers four.named step, Whole.step_gateway4 step⟩
-  | configuredOut => obtain ⟨_, -, -, -, -, rfl⟩ := step; exact ⟨four.named, four.router⟩
+  | configuredOut => obtain ⟨_, -, -, -, -, -, rfl⟩ := step; exact ⟨four.named, four.router⟩
   | configuredOutUnsent => obtain ⟨_, -, -, -, rfl⟩ := step; exact ⟨four.named, four.router⟩
   | configuredExpire4 => obtain ⟨_, -, -, -, -, -, rfl⟩ := step; exact ⟨four.named, four.router⟩
   | configuredReconfig6 =>
@@ -297,6 +300,12 @@ theorem Four.step {c₀ : fictionet_layer_ip.Config} {st st' : IpEvolvedState} {
     | some k =>
       obtain ⟨_, _, _, _, _, _, _, -, -, -, -, -, -, -, -, -, -, -, -, ⟨-, answer⟩, -, -, rfl⟩ := step
       exact ⟨answer4_names four.named answer, four.router⟩
+  | inHost _ ev taken =>
+    obtain ⟨start, _, move, rfl⟩ := step.inside
+    have routers : Routers4 (owedInside ev (insideHost (hostConfigTaking (st.hostConfig c₀) taken))) := by
+      unfold owedInside; split <;> exact four.routers c₀
+    have moved := taken_step (q := { start.state st.q with sent4 := [] }) routers four.named move.step
+    exact ⟨moved.1, fun g listed => four.router g (moved.2 ▸ listed)⟩
 
 theorem ran_four {s : Settings} {log : List IpNativeRoutedEv} {st : IpEvolvedState}
     (run : ControlRun s.ip (ipStart s) log st) : Four st := by
@@ -315,7 +324,7 @@ theorem ran_four {s : Settings} {log : List IpNativeRoutedEv} {st : IpEvolvedSta
 /-- The first hop of a path to an IPv4 address has four octets. -/
 theorem goes_to_four {s : Settings} {r : Records} {now : Nat} {path : PathKey} {hop : List UInt8}
     (goes : GoesTo s r now path hop) (v4 : path.ipv6 = false) (dst : path.destination.length = 4) : hop.length = 4 := by
-  obtain ⟨st, run, goes⟩ := goes
+  obtain ⟨st, run, -, goes⟩ := goes
   have four := ran_four run
   cases goes with
   | onLink => exact dst

@@ -394,6 +394,43 @@
 - **Goes away** Yes, once a packet put together from fragments drops those
   messages too.
 
+## A fragment that can't go takes the rest of its datagram with it
+
+- **Does** An owed ICMP message in fragments keeps the next hop of its first
+  fragment. When a fragment can't go, because the lookup of that hop failed,
+  because it is now longer than its path carries, or because that hop is a
+  router's address that has become a broadcast address of the host, the host
+  drops it and the fragments behind it. A failed lookup is reported once for the
+  message, not once for each fragment. A fragment that waits, for room in the
+  device or for a lookup that still runs, has not failed: it goes later.
+- **RFC 1122 section 3.3.6** "When a host sends a datagram to a link-layer
+  broadcast address, the IP destination address MUST be a legal IP broadcast or
+  IP multicast address." So the rest may not go to the router's address then,
+  unless the destination has become a broadcast address too. For that case the
+  RFC doesn't ask for the drop. The host drops the rest there as well, because a
+  broadcast address is no router. Linux takes none as the gateway of a route
+  (`fib_check_nh_v4_gw`, net/ipv4/fib_semantics.c).
+- **RFC 8200 section 4.5** "If insufficient fragments are received to complete
+  reassembly of a packet within 60 seconds of the reception of the
+  first-arriving fragment of that packet, reassembly of that packet must be
+  abandoned and all the fragments that have been received for that packet must
+  be discarded." RFC 791 section 3.2 has the same for IPv4. Neither says what a
+  sender does with the rest.
+- **Kind** Departs from Linux. The RFCs leave open what becomes of the rest.
+- **Why** No receiver can put the rest together. When a lookup fails, Linux too
+  drops all the fragments that wait for it, though it reports each one
+  (`neigh_invalidate`, net/core/neighbour.c). It differs in three cases. It cuts
+  a datagram once and does not look at the path again, so a fragment that is
+  too long by then still goes, and the rest with it (`ip6_fragment`,
+  net/ipv6/ip6_output.c). And a fragment that comes to a neighbor whose lookup
+  has already failed is handled alone: it starts another lookup, or is dropped
+  if Linux is set to send no probes (`__neigh_event_send`, net/core/neighbour.c).
+  And Linux gives all fragments their station together (`ip_finish_output2`,
+  net/ipv4/ip_output.c), so once the first has left, the rest still goes to the
+  router's own station when its address becomes a broadcast address. All this is
+  read from the source of Linux v6.12, not seen in a run.
+- **Goes away** No.
+
 ## On a link of fewer than 1280 octets no owed message is dropped to make room
 
 - **Does** When an Echo Request in fragments finds every place for an owed

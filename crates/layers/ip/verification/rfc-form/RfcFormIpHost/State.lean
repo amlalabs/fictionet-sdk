@@ -40,7 +40,7 @@ IP takes or gives is an input or output of an event the RFC allows:
   `FirstHop`, `CacheAfterSend`, within both the link MTU and `sendLimit`, RFC 791 3.2, RFC 8201 1),
   or is dropped if the link below refuses it (`outUnsent`, RFC 1122 3.2.2), or, an ICMPv6 message
   longer than its path allows after a Packet Too Big lowered the path's PMTU, is dropped
-  (`outTooBig`, RFC 8201 4, 5.4);
+  (`outTooBig`, RFC 8201 4, 5.4); a fragment that is dropped takes the rest of its datagram with it;
 * reassembly (`frag4`, `completeReasm4`, `expireReasm4`, `frag6`, `completeReasm6`, `expireReasm6`;
   RFC 1122 3.3.2, RFC 8200 4.5, RFC 5722 4); when every reassembly resource is in use, a new
   datagram takes the place of the oldest one (`State.keep`);

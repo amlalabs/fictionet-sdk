@@ -36,7 +36,7 @@ def LinkReported (c₀ : Config) (pick : RoutePick) (st : IpHost) (ev : Whole.Ev
    ∃ six owed picked, ReportedSix st.q.six ev six ∧
     let paths := { st.q.paths with routes := st.q.paths.routes.filter fun e => !e.key.ipv6 }
     let st₂ : IpHost := { st₁ with q := { st₁.q with six, paths } }
-    Rechecked c₀ pick st₂ id st.q.owed st.picked owed picked ∧
+    RecheckedAll c₀ pick st₂ id st.q.owed st.picked owed picked ∧
     st' = { st₂ with picked, q := { st₂.q with owed } })
 
 /-- A report leaves one table. -/
@@ -85,15 +85,18 @@ def RedirectHeard (c₀ : Config) (pick : RoutePick) (st : IpHost) (p : List UIn
 /-- The host took the Redirect in the datagram `p` naming `gateway` for the path `k`, whole or reassembled, with
 messages owed or not: "A host receiving a Redirect message MUST update its routing information
 accordingly" (RFC 1122 3.2.2.2). Its entry takes the place of the one before, marked with the gateway in
-whose place it stands (`MarkedFor`). One that is not acceptable changes nothing. -/
+whose place it stands (`MarkedFor`). The rest of a datagram that has begun to leave, which stands in front, goes on as
+it did (`Whole.OwedHop`). One that is not acceptable changes nothing. -/
 def RedirectTook (c₀ : Config) (pick : RoutePick) (st : IpHost) (p : List UInt8)
     (link : StackBoundary.LinkCast) (k : PathKey) (gateway : List UInt8) (st' : IpHost) : Prop :=
   (RedirectHeard c₀ pick st p link k gateway ∧
     ∃ own, MarkedFor (st.hostOn c₀ pick st.clock k) st.q.paths (source4 p) k own ∧
     let routes := ⟨k, gateway, some own⟩ :: st.q.paths.routes.filter fun e => e.key.ipv6
     let st₁ : IpHost := { st with q := { st.q with paths := { st.q.paths with routes } } }
-    ∃ moved, List.Forall₂ (RedirectMoves c₀ pick st₁ st.q.paths.routes k gateway) (st.q.owed.zip st.picked) moved ∧
-      st' = { st₁ with picked := moved.map Prod.snd, q := { st₁.q with owed := moved.map Prod.fst } }) ∨
+    let places := st.q.owed.zip st.picked
+    ∃ moved, List.Forall₂ (RedirectMoves c₀ pick st₁ st.q.paths.routes k gateway) (places.dropWhile (laterFragment ·.1)) moved ∧
+      let after := places.takeWhile (laterFragment ·.1) ++ moved
+      st' = { st₁ with picked := after.map Prod.snd, q := { st₁.q with owed := after.map Prod.fst } }) ∨
   (¬ RedirectHeard c₀ pick st p link k gateway ∧ st' = st)
 
 /-- The Redirect `e` of `st` stands under the routes and addresses of `st₁`: `TakenRedirect.Stands`, for the
@@ -202,7 +205,7 @@ def Configured (c₀ : Config) (pick : RoutePick) (st : IpHost) (asked : IpAsked
     (∀ e, e ∈ routes ↔ e ∈ st.q.paths.routes ∧ e.key.ipv6 = false ∧ RedirectStands c₀ pick st st₁ e) ∧
     routes.Sublist st.q.paths.routes ∧
     let st₂ : IpHost := { st₁ with q := { st₁.q with paths := { st.q.paths with routes } } }
-    Rechecked c₀ pick st₂ (fun _ => true) st.q.owed st.picked owed picked ∧
+    RecheckedAll c₀ pick st₂ (fun _ => true) st.q.owed st.picked owed picked ∧
     st' = { st₂ with picked, q := { st₂.q with owed } }
 
 /-- An IGMPv2 message from the host's first address, or 0.0.0.0 with none (RFC 2236 2, 3), or an MLDv2 Report
@@ -240,7 +243,7 @@ def IpCallStep (c₀ : Config) (pick : RoutePick) (st : IpHost) : IpCallEv → I
   | .configureRefused asked, st' => ¬ (MayHold4 asked.addrs4 ∧ MayHold6 asked.addrs6) ∧ st' = st
   | .anyIp now on, st' =>
       ∃ st₁ owed picked, ClockMoved c₀ pick st now st₁ ∧
-        Rechecked c₀ pick { st₁ with anyIp := on } (fun _ => true) st₁.q.owed st₁.picked owed picked ∧
+        RecheckedAll c₀ pick { st₁ with anyIp := on } (fun _ => true) st₁.q.owed st₁.picked owed picked ∧
         st' = { st₁ with anyIp := on, picked, q := { st₁.q with owed } }
   | .loopback on, st' => st' = { st with q := { st.q with loopback := on } }
   | .group call ok, st' =>

@@ -141,47 +141,59 @@ def Owes (c₀ : Config) (pick : RoutePick) (st st' : IpHost) (new : List StackB
   ∀ f ∈ new, st.SourceKept c₀ pick st.clock f ∧ st.FirstHopAt c₀ pick st.clock (frameKey f) f.nextHop
 
 /-- The owed messages checked again under the host `st`, at its clock: of the families `which` names,
-one from an address the host may still send from, with a first hop, goes by it, found now; any
-other goes no more. The rest stay. `Revalidated4` and `Revalidated6`, each message by the static
-route to its own destination and by its own source. -/
-inductive Rechecked (c₀ : Config) (pick : RoutePick) (st : IpHost) (which : Bool → Bool) :
+one from an address the host may still send from, with a first hop, goes by it, found now, and the rest of
+a datagram that has `begun` to leave by the hop it has (`Whole.OwedHop`); any other goes no more. The rest stay. `Revalidated4` and
+`Revalidated6`, each message by the static route to its own destination and by its own source. -/
+inductive Rechecked (c₀ : Config) (pick : RoutePick) (st : IpHost) (which : Bool → Bool) (begun : Bool) :
     List StackBoundary.Frame → List (Option Nat) → List StackBoundary.Frame → List (Option Nat) → Prop where
-  | nil : Rechecked c₀ pick st which [] [] [] []
+  | nil : Rechecked c₀ pick st which begun [] [] [] []
   | other {f c fs cs fs' cs'} (not : which (frameKey f).ipv6 = false)
-      (tail : Rechecked c₀ pick st which fs cs fs' cs') :
-      Rechecked c₀ pick st which (f :: fs) (c :: cs) (f :: fs') (c :: cs')
+      (tail : Rechecked c₀ pick st which begun fs cs fs' cs') :
+      Rechecked c₀ pick st which begun (f :: fs) (c :: cs) (f :: fs') (c :: cs')
   | goes {f c fs cs fs' cs'} {hop : List UInt8} (is : which (frameKey f).ipv6 = true)
-      (source : st.SourceKept c₀ pick st.clock f) (first : st.FirstHopAt c₀ pick st.clock (frameKey f) hop)
-      (tail : Rechecked c₀ pick st which fs cs fs' cs') :
-      Rechecked c₀ pick st which (f :: fs) (c :: cs) ({ f with nextHop := hop } :: fs') (some st.clock :: cs')
+      (source : st.SourceKept c₀ pick st.clock f) (hops : OwedHop (st.hostConfig c₀) (st.FirstHopAt c₀ pick st.clock (frameKey f))
+          begun f hop)
+      (tail : Rechecked c₀ pick st which begun fs cs fs' cs') :
+      Rechecked c₀ pick st which begun (f :: fs) (c :: cs) ({ f with nextHop := hop } :: fs') (some st.clock :: cs')
   | ends {f c fs cs fs' cs'} (is : which (frameKey f).ipv6 = true)
-      (gone : ¬ st.SourceKept c₀ pick st.clock f ∨ ¬ ∃ hop, st.FirstHopAt c₀ pick st.clock (frameKey f) hop)
-      (tail : Rechecked c₀ pick st which fs cs fs' cs') :
-      Rechecked c₀ pick st which (f :: fs) (c :: cs) fs' cs'
+      (gone : ¬ st.SourceKept c₀ pick st.clock f ∨ ¬ ∃ hop, OwedHop (st.hostConfig c₀) (st.FirstHopAt c₀ pick st.clock (frameKey f))
+          begun f hop)
+      (tail : Rechecked c₀ pick st which begun fs cs fs' cs') :
+      Rechecked c₀ pick st which begun (f :: fs) (c :: cs) fs' cs'
+
+/-- `Rechecked` for all the messages owed: with `true` for the rest of a datagram that has begun to leave, which stands in front. -/
+def RecheckedAll (c₀ : Config) (pick : RoutePick) (st : IpHost) (which : Bool → Bool) (owed : List StackBoundary.Frame)
+    (picked : List (Option Nat)) (owed' : List StackBoundary.Frame) (picked' : List (Option Nat)) : Prop :=
+  let rest := owed.takeWhile laterFragment
+  ∃ fs cs fs' cs', Rechecked c₀ pick st which true rest (picked.take rest.length) fs cs ∧
+    Rechecked c₀ pick st which false (owed.dropWhile laterFragment) (picked.drop rest.length) fs' cs' ∧ owed' = fs ++ fs' ∧ picked'
+        = cs ++ cs'
 
 /-- The first message owed leaves (`sent`), or the link refuses it: by the first hop its path had at
-the clock that hop was found (`IpHost.picked`), from an address the host may send from now. An IPv4 datagram that is sent is
-recorded; the rule on its Identification is asked of the draws (`StepDraws4`). No entry is made for its hop. One that may not be
-fragmented is no longer than the path is known to take (RFC 1191 3: "after receiving a Datagram Too Big message, a host MUST
+the clock that hop was found (`IpHost.picked`), from an address the host may send from now. A later fragment goes by the hop of the
+one before it (`Whole.SameWay`), and a fragment that is refused takes the rest of its datagram with it. An IPv4 datagram that is
+sent is recorded; the rule on its Identification is asked of the draws (`StepDraws4`). No entry is made for its hop. One that may
+not be fragmented is no longer than the path is known to take (RFC 1191 3: "after receiving a Datagram Too Big message, a host MUST
 attempt to avoid eliciting more such messages"); `sendLimit` does not say it, since `discover4` is false for this host. -/
 def Leaves (c₀ : Config) (pick : RoutePick) (st : IpHost) (now : Nat) (f : StackBoundary.Frame)
     (sent : Bool) (st' : IpHost) : Prop :=
   let cfg := st.hostConfig c₀
-  now = st.clock ∧ ∃ rest found others, st.q.owed = f :: rest ∧ st.picked = found :: others ∧
+  now = st.clock ∧ ∃ rest found others, st.q.owed = f :: rest ∧ st.picked = found :: others ∧ SameWay st.q.owed ∧
     st.SourceKept c₀ pick st.clock f ∧
-    (∀ t, found = some t → st.FirstHopAt c₀ pick t (frameKey f) f.nextHop) ∧
+    (∀ t, found = some t → OwedHop cfg (st.FirstHopAt c₀ pick t (frameKey f)) (laterFragment f) f f.nextHop) ∧
     f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0 ∧
     (sent = true → f.bytes.length ≤ (if (frameKey f).ipv6 then (st.q.cfg6 cfg).mtu6 else cfg.mtu4) ∧
       f.bytes.length ≤ st.q.paths.sendLimit (st.q.cfg6 cfg) (frameKey f)) ∧
+    let left := if sent then rest else rest.dropWhile laterFragment
     ∃ added : List (Nat × Nat × Ipv4Datagram),
     (if sent && !(frameKey f).ipv6 then ∃ d, ipv4Meaning f.bytes false ipChoices.timestampOption = some d ∧
         added = (if d.header.fragmentOffset.toNat = 0 then [(now, cfg.mdl, d)] else []) ∧
         (d.header.df = true → f.bytes.length ≤ st.q.pmtu4.limit cfg.mtu4 d.header.dst)
       else added = []) ∧
     st' = { st with
-      picked := others
+      picked := others.drop (rest.length - left.length)
       q := { st.q with
-        owed := rest
+        owed := left
         sent4 := st.q.sent4 ++ added
         sent6 := if sent && (frameKey f).ipv6 then st.q.sent6 ++ [(source6 f.bytes, destination6 f.bytes)]
           else st.q.sent6 } }
@@ -221,7 +233,7 @@ def OtherStep (c₀ : Config) (st : IpHost) (ev : Whole.Ev) (st' : IpHost) : Pro
       default6 := st.passed6 st.clock ev
       picked := match ev with
         | .linkUnreachable hop _ => ((st.q.owed.zip st.picked).filter fun e => decide (e.1.nextHop ≠ hop)).map Prod.snd
-        | .outTooBig .. => st.picked.tail
+        | .outTooBig .. => st.picked.drop (st.q.owed.length - q'.owed.length)
         | _ => st.picked }
 
 end IpLayerAcceptance.Runs

@@ -314,7 +314,7 @@ theorem r3_c4_positive_frag_icmp4_echo_reply :
         ⟨source4 icmp4Frag0, destination4 icmp4Frag0, v4Protocol icmp4Frag0,
           v4Identification icmp4Frag0, rfl⟩,
         hfin, hlim, hreasm, hecn, rfl, rfl, hproto, hacc, hrecvIcmp,
-        initPaths, [], hAns, List.Forall₂.nil, ?_⟩
+        initPaths, [], hAns, ⟨[], rfl, .nil⟩, ?_⟩
       have hk : icmpType (payload4 fullIcmp4Echo) ≠ 3 := by decide +kernel
       simp [qIcmp4abHeld, qIcmp4ab, initState, Pmtu4Cache.observeIcmp, hk]
 

@@ -11,6 +11,31 @@ def frameKey (f : StackBoundary.Frame) : PathKey :=
   if decide (f.bytes.length ≥ 40 ∧ FictionetSpec.Ip.byteAt f.bytes 0 / 16 = 6) then key6 f.bytes
   else key4 f.bytes
 
+/-- The frame `f` is a fragment, and not the first of its datagram. Where one stands first among the messages owed, its datagram has
+begun to leave: a fragment that can't go takes the rest of its datagram with it (`outUnsent`, `outTooBig`). -/
+def laterFragment (f : StackBoundary.Frame) : Bool :=
+  if (frameKey f).ipv6 then v6NextHeader f.bytes == 44 && fragOffset f.bytes 40 != 0 else v4FragmentOffset f.bytes != 0
+
+/-- The fragments of one datagram stand one behind the other among the messages `owed`, for one path and by one next hop. -/
+def SameWay (owed : List StackBoundary.Frame) : Prop :=
+  owed.IsChain fun f g => laterFragment g = true → frameKey g = frameKey f ∧ g.nextHop = f.nextHop
+
+/-- `check` takes the messages `owed` to `owed'`: with `true` the rest of a datagram that has begun to leave, which stands in front,
+and with `false` all behind it. -/
+def EachOwed (check : Bool → List StackBoundary.Frame → List StackBoundary.Frame → Prop) (owed owed' : List StackBoundary.Frame) :
+    Prop :=
+  SameWay owed ∧ ∃ rest others, check true (owed.takeWhile laterFragment) rest ∧ check false (owed.dropWhile laterFragment) others ∧
+      owed' = rest ++ others
+
+/-- `hop` is where the owed frame `f` goes, `first` being the first hops of its path now. "The IP layer chooses the correct next hop
+for each datagram it sends" (RFC 1122 3.3.1), and not for each fragment: the rest of a datagram that has `begun` to leave keeps the
+hop it has, that of the fragment before it (`SameWay`), whatever the routes, the gateway or the addresses are now. Linux keeps the
+route of the datagram for its fragments (`ip_do_fragment`, net/ipv4/ip_output.c). It goes nowhere when that hop is a router's
+address, not the destination of `f`, and is a broadcast address of the host `cfg` now: that router is gone (`LinkBroadcastLegal`).
+-/
+def OwedHop (cfg : HostConfig) (first : List UInt8 → Prop) (begun : Bool) (f : StackBoundary.Frame) (hop : List UInt8) : Prop :=
+  if begun then hop = f.nextHop ∧ LinkBroadcastLegal cfg (frameKey f) hop else first hop
+
 /- RFC text (verbatim):
 RFC 1122 3.2.2.2:
   A host receiving a Redirect message MUST update its routing
@@ -18,12 +43,14 @@ RFC 1122 3.2.2.2:
 -/
 /-- The messages owed after the host's routes changed to `st`: the same
 messages in the same order, each going to its old next hop or to a first hop
-of its path in `st`. A Redirect moves the messages already owed on its path to
-the new gateway (RFC 1122 3.2.2.2); `out` checks the hop again when one
-leaves. -/
+of its path in `st`, and the rest of a datagram that has begun to leave, which
+stands in front, to its old one. A Redirect moves the messages already owed on
+its path to the new gateway (RFC 1122 3.2.2.2); `out` checks the hop again when
+one leaves. -/
 def Rerouted (cfg : HostConfig) (st : HostPaths) (owed owed' : List StackBoundary.Frame) : Prop :=
-  List.Forall₂ (fun f f' => f'.bytes = f.bytes ∧ f'.tos = f.tos ∧
-    (f'.nextHop = f.nextHop ∨ FirstHop cfg st (frameKey f) f'.nextHop)) owed owed'
+  ∃ others, owed' = owed.takeWhile laterFragment ++ others ∧
+    List.Forall₂ (fun f f' => f'.bytes = f.bytes ∧ f'.tos = f.tos ∧
+      (f'.nextHop = f.nextHop ∨ FirstHop cfg st (frameKey f) f'.nextHop)) (owed.dropWhile laterFragment) others
 
 /-- The owed messages after one more decided: `owe` at the back. -/
 def State.owe (q : State) (paths : HostPaths) (owe : Option StackBoundary.Frame) : State :=
@@ -366,7 +393,8 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
         let k := if is6 then key6 f.bytes else key4 f.bytes
         f.bytes.length ≤ (if is6 then (q.cfg6 cfg).mtu6 else cfg.mtu4) ∧
         f.bytes.length ≤ q.paths.sendLimit (q.cfg6 cfg) k ∧
-        FirstHop cfg q.paths k f.nextHop ∧ CacheAfterSend cfg q.paths k f.nextHop paths ∧
+        OwedHop cfg (FirstHop cfg q.paths k) (laterFragment f) f f.nextHop ∧ SameWay q.owed ∧
+        (if laterFragment f then paths = q.paths else CacheAfterSend cfg q.paths k f.nextHop paths) ∧
         if is6 then
           q' = { q with owed := rest, paths := paths,
                         sent6 := q.sent6 ++ [(source6 f.bytes, destination6 f.bytes)] }
@@ -380,12 +408,12 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
         ∃ rest, q.owed = f :: rest ∧
           let is6 := decide (f.bytes.length ≥ 40 ∧ FictionetSpec.Ip.byteAt f.bytes 0 / 16 = 6)
           let k := if is6 then key6 f.bytes else key4 f.bytes
-          FirstHop cfg q.paths k f.nextHop ∧ q' = { q with owed := rest }
+          OwedHop cfg (FirstHop cfg q.paths k) (laterFragment f) f f.nextHop ∧ q' = { q with owed := rest.dropWhile laterFragment }
   | .outTooBig _ f, q' =>
         ∃ rest, q.owed = f :: rest ∧
           decide (f.bytes.length ≥ 40 ∧ FictionetSpec.Ip.byteAt f.bytes 0 / 16 = 6) = true ∧
           min (q.cfg6 cfg).mtu6 (q.paths.sendLimit (q.cfg6 cfg) (key6 f.bytes)) < f.bytes.length ∧
-          q' = { q with owed := rest }
+          q' = { q with owed := rest.dropWhile laterFragment }
   | .frag4 now p link, q' =>
       q.held = none ∧
       WellFormed4 p ∧ (Clean4 p ch.timestampOption ∧ SourceRouteAllowed4 ch p) ∧ Addressed4 cfg p link ∧ ¬ Whole4 p ∧
@@ -549,7 +577,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
   | .advice sense k, q' => ∃ paths, AdviceReceived cfg q.paths sense k paths ∧ q' = { q with paths := paths }
   | .linkFailure f, q' => ∃ paths, LinkFailureReceived q.paths f paths ∧ q' = { q with paths := paths }
   | .linkUnreachable nh _, q' =>
-      ∃ paths, (NextHopUnresolved q.paths nh paths ∧ (ch.oneRedirect4 = true → paths.failed = q.paths.failed)) ∧
+      SameWay q.owed ∧ ∃ paths, (NextHopUnresolved q.paths nh paths ∧ (ch.oneRedirect4 = true → paths.failed = q.paths.failed)) ∧
         q' = { q with owed := q.owed.filter (fun f => decide (f.nextHop ≠ nh)), paths := paths }
   | .raise now k pmtu, q' => ∃ paths, PmtuRaised (q.cfg6 cfg) q.paths now k pmtu paths ∧ q' = { q with paths := paths }
   | .forget now k, q' => ∃ paths, PathForgotten cfg q.paths now k paths ∧ q' = { q with paths := paths }
@@ -623,23 +651,23 @@ def SourceHeld6 (cfg : HostConfig) (b : List UInt8) : Prop :=
 /-- The owed messages after the addresses or default router changed, under the
 configuration `cfg` and paths `st` they now have: an IPv4 one stays as it is;
 an IPv6 one from a source IP still holds goes to a first hop of its path
-(`FirstHop`, RFC 4861 5.2), and any other is dropped. -/
-inductive Revalidated6 (cfg : HostConfig) (st : HostPaths) :
+(`FirstHop`, RFC 4861 5.2), as `OwedHop` says, and any other is dropped. -/
+inductive Revalidated6 (cfg : HostConfig) (st : HostPaths) (begun : Bool) :
     List StackBoundary.Frame → List StackBoundary.Frame → Prop where
-  | nil : Revalidated6 cfg st [] []
+  | nil : Revalidated6 cfg st begun [] []
   | keep4 {f : StackBoundary.Frame} {rest rest'} (v4 : f.nextHop.length = 4)
-      (tail : Revalidated6 cfg st rest rest') :
-      Revalidated6 cfg st (f :: rest) (f :: rest')
+      (tail : Revalidated6 cfg st begun rest rest') :
+      Revalidated6 cfg st begun (f :: rest) (f :: rest')
   | keep6 {f : StackBoundary.Frame} {rest rest'} {hop : List UInt8} (v6 : f.nextHop.length ≠ 4)
       (packet : 40 ≤ f.bytes.length ∧ byteAt f.bytes 0 / 16 = 6)
-      (held : SourceHeld6 cfg f.bytes) (first : FirstHop cfg st (key6 f.bytes) hop)
-      (tail : Revalidated6 cfg st rest rest') :
-      Revalidated6 cfg st (f :: rest) ({ f with nextHop := hop } :: rest')
+      (held : SourceHeld6 cfg f.bytes) (first : OwedHop cfg (FirstHop cfg st (key6 f.bytes)) begun f hop)
+      (tail : Revalidated6 cfg st begun rest rest') :
+      Revalidated6 cfg st begun (f :: rest) ({ f with nextHop := hop } :: rest')
   | drop6 {f : StackBoundary.Frame} {rest rest'} (v6 : f.nextHop.length ≠ 4)
       (gone : ¬ (40 ≤ f.bytes.length ∧ byteAt f.bytes 0 / 16 = 6) ∨ ¬ SourceHeld6 cfg f.bytes ∨
-        ¬ ∃ hop, FirstHop cfg st (key6 f.bytes) hop)
-      (tail : Revalidated6 cfg st rest rest') :
-      Revalidated6 cfg st (f :: rest) rest'
+        ¬ ∃ hop, OwedHop cfg (FirstHop cfg st (key6 f.bytes)) begun f hop)
+      (tail : Revalidated6 cfg st begun rest rest') :
+      Revalidated6 cfg st begun (f :: rest) rest'
 
 /-- The host after its IPv6 addresses or default router became those of `v`:
 it holds the configured addresses the link reported unique, its IPv6 route
@@ -651,7 +679,7 @@ and its owed messages are revalidated under the new configuration
 def Reconfigured (H : Hosts) (q : State) (v : Six) (q' : State) : Prop :=
   let v' := { v with held := v.assigned }
   let paths' := { q.paths with routes := q.paths.routes.filter (fun e => !e.key.ipv6) }
-  ∃ owed', Revalidated6 (H.now { q with six := v' }) paths' q.owed owed' ∧
+  ∃ owed', EachOwed (Revalidated6 (H.now { q with six := v' }) paths') q.owed owed' ∧
     q' = { q with six := v', paths := paths', owed := owed' }
 
 /-- An IPv4 frame IP owes, from a source it may still send from: an address it
@@ -664,21 +692,21 @@ def SourceHeld4 (cfg : HostConfig) (b : List UInt8) : Prop :=
 /-- The owed messages after the IPv4 default gateway changed, under the
 configuration `cfg` and paths `st` they now have: an IPv6 one stays as it is; an
 IPv4 one from a source IP still holds goes to a first hop of its path
-(`FirstHop`, RFC 1122 3.3.1.1, 3.3.1.2), and any other is dropped. -/
-inductive Revalidated4 (cfg : HostConfig) (st : HostPaths) :
+(`FirstHop`, RFC 1122 3.3.1.1, 3.3.1.2), as `OwedHop` says, and any other is dropped. -/
+inductive Revalidated4 (cfg : HostConfig) (st : HostPaths) (begun : Bool) :
     List StackBoundary.Frame → List StackBoundary.Frame → Prop where
-  | nil : Revalidated4 cfg st [] []
+  | nil : Revalidated4 cfg st begun [] []
   | keep6 {f : StackBoundary.Frame} {rest rest'} (v6 : f.nextHop.length ≠ 4)
-      (tail : Revalidated4 cfg st rest rest') :
-      Revalidated4 cfg st (f :: rest) (f :: rest')
+      (tail : Revalidated4 cfg st begun rest rest') :
+      Revalidated4 cfg st begun (f :: rest) (f :: rest')
   | keep4 {f : StackBoundary.Frame} {rest rest'} {hop : List UInt8} (v4 : f.nextHop.length = 4)
-      (held : SourceHeld4 cfg f.bytes) (first : FirstHop cfg st (key4 f.bytes) hop)
-      (tail : Revalidated4 cfg st rest rest') :
-      Revalidated4 cfg st (f :: rest) ({ f with nextHop := hop } :: rest')
+      (held : SourceHeld4 cfg f.bytes) (first : OwedHop cfg (FirstHop cfg st (key4 f.bytes)) begun f hop)
+      (tail : Revalidated4 cfg st begun rest rest') :
+      Revalidated4 cfg st begun (f :: rest) ({ f with nextHop := hop } :: rest')
   | drop4 {f : StackBoundary.Frame} {rest rest'} (v4 : f.nextHop.length = 4)
-      (gone : ¬ SourceHeld4 cfg f.bytes ∨ ¬ ∃ hop, FirstHop cfg st (key4 f.bytes) hop)
-      (tail : Revalidated4 cfg st rest rest') :
-      Revalidated4 cfg st (f :: rest) rest'
+      (gone : ¬ SourceHeld4 cfg f.bytes ∨ ¬ ∃ hop, OwedHop cfg (FirstHop cfg st (key4 f.bytes)) begun f hop)
+      (tail : Revalidated4 cfg st begun rest rest') :
+      Revalidated4 cfg st begun (f :: rest) rest'
 
 /-- The route cache entries left when the IPv4 default gateway becomes `gateway`:
 every IPv6 one; and an IPv4 one, a Redirect's among them, when the gateway is the
@@ -725,7 +753,7 @@ def GatewaySet4 (H : Hosts) (q : State) (gateway : Option (List UInt8))
     (learned : Option TakenRedirect) (q' : State) : Prop :=
   let cfg := H.now { q with gateway4 := gateway }
   ∃ routes owed', RoutesSet4 cfg q gateway learned routes ∧
-    Revalidated4 cfg { q.paths with routes := routes } q.owed owed' ∧
+    EachOwed (Revalidated4 cfg { q.paths with routes := routes }) q.owed owed' ∧
     q' = { q with gateway4 := gateway, paths := { q.paths with routes := routes }, owed := owed' }
 
 /-- The host rules of `Step` under the configuration the host has now

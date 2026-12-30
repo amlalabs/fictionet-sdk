@@ -55,17 +55,17 @@ def Draws4.owe (ch : Choices) (a : Draws4) (fs : List StackBoundary.Frame) : Dra
 
 /-- An owed frame stays when the IPv6 addresses or default router change
 under the configuration `cfg` and paths `st` (`Revalidated6`): an IPv4 one,
-and an IPv6 one from a source still held with a first hop. -/
-def Stays6 (cfg : HostConfig) (st : HostPaths) (f : StackBoundary.Frame) : Prop :=
+and an IPv6 one from a source still held with a hop to go to (`OwedHop`). -/
+def Stays6 (cfg : HostConfig) (st : HostPaths) (begun : Bool) (f : StackBoundary.Frame) : Prop :=
   f.nextHop.length = 4 ∨
     ((40 ≤ f.bytes.length ∧ FictionetSpec.Ip.byteAt f.bytes 0 / 16 = 6) ∧ SourceHeld6 cfg f.bytes ∧
-      ∃ hop, FirstHop cfg st (key6 f.bytes) hop)
+      ∃ hop, OwedHop cfg (FirstHop cfg st (key6 f.bytes)) begun f hop)
 
 /-- An owed frame stays when the IPv4 default gateway changes under the
 configuration `cfg` and paths `st` (`Revalidated4`): an IPv6 one, and an IPv4
-one from a source still held with a first hop. -/
-def Stays4 (cfg : HostConfig) (st : HostPaths) (f : StackBoundary.Frame) : Prop :=
-  f.nextHop.length ≠ 4 ∨ (SourceHeld4 cfg f.bytes ∧ ∃ hop, FirstHop cfg st (key4 f.bytes) hop)
+one from a source still held with a hop to go to (`OwedHop`). -/
+def Stays4 (cfg : HostConfig) (st : HostPaths) (begun : Bool) (f : StackBoundary.Frame) : Prop :=
+  f.nextHop.length ≠ 4 ∨ (SourceHeld4 cfg f.bytes ∧ ∃ hop, OwedHop cfg (FirstHop cfg st (key4 f.bytes)) begun f hop)
 
 open Classical in
 /-- The places of the owed frames `owed` that stay (`stays`), each kept at its
@@ -74,6 +74,14 @@ own position: the frames `Revalidated4` and `Revalidated6` keep are those
 noncomputable def keptWaiting (stays : StackBoundary.Frame → Prop) (owed : List StackBoundary.Frame)
     (waiting : List (Option Nat)) : List (Option Nat) :=
   ((owed.zip waiting).filter fun p => decide (stays p.1)).map (·.2)
+
+/-- `keptWaiting` for all the messages owed, as `EachOwed` reads them: `stays true` for the
+rest of a datagram that has begun to leave, which stands in front, and `stays false` behind it. -/
+noncomputable def eachWaiting (stays : Bool → StackBoundary.Frame → Prop) (owed : List StackBoundary.Frame)
+    (waiting : List (Option Nat)) : List (Option Nat) :=
+  let begun := (owed.takeWhile laterFragment).length
+  keptWaiting (stays true) (owed.takeWhile laterFragment) (waiting.take begun) ++
+    keptWaiting (stays false) (owed.dropWhile laterFragment) (waiting.drop begun)
 
 /-- The record after the IPv4 datagrams `added` were sent (`send4`): each
 draws its ID as it leaves, and leaves at its time with its lifetime. -/
@@ -98,22 +106,22 @@ open Classical in
 the list of IPv4 datagrams sent (`State.sent4`), which the step put at its end
 (`Draws4.send`, `Draws4.out`). When the addresses, default router or IPv4
 gateway change, each owed frame that stays keeps its own place
-(`keptWaiting`). -/
+(`eachWaiting`). -/
 noncomputable def Draws4.next (H : Hosts) (ch : Choices) (q : State) (e : Ev) (q' : State) (a : Draws4) :
     Draws4 :=
   match e with
   | .send4 .. => a.send (q'.sent4.drop q.sent4.length)
   | .out .. => a.out (q'.sent4.drop q.sent4.length)
-  | .outUnsent .. | .outTooBig .. => { a with waiting := a.waiting.tail }
+  | .outUnsent .. | .outTooBig .. => { a with waiting := a.waiting.drop (q.owed.length - q'.owed.length) }
   | .linkUnreachable nh _ =>
       { a with waiting := ((q.owed.zip a.waiting).filter fun p => decide (p.1.nextHop ≠ nh)).map (·.2) }
   | .linkMtu l =>
       if l.router = q.six.router then a
-      else { a with waiting := keptWaiting (Stays6 (H.now q') q'.paths) q.owed a.waiting }
+      else { a with waiting := eachWaiting (Stays6 (H.now q') q'.paths) q.owed a.waiting }
   | .linkAddress r =>
       if (q.six.report r).configured = q.six.configured then a
-      else { a with waiting := keptWaiting (Stays6 (H.now q') q'.paths) q.owed a.waiting }
-  | .setGateway4 .. => { a with waiting := keptWaiting (Stays4 (H.now q') q'.paths) q.owed a.waiting }
+      else { a with waiting := eachWaiting (Stays6 (H.now q') q'.paths) q.owed a.waiting }
+  | .setGateway4 .. => { a with waiting := eachWaiting (Stays4 (H.now q') q'.paths) q.owed a.waiting }
   | e => a.owe ch e.owes
 
 /-- A step of the host with its record of draws: a step of `HostStepAnyIds4`,

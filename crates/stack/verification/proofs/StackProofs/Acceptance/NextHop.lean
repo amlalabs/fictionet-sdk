@@ -19,6 +19,10 @@ address of its hop, for a place among the neighbours or for the device, may go t
 since. So its route may be one that led at an earlier time, but not before the call in which the frame that it
 answers came (`RepliesTo`). The packets of UDP and TCP go by the routes of now.
 
+A fragment after the first goes where the one before it went, whatever the routes and the addresses are now: "The IP layer chooses
+the correct next hop for each datagram it sends" (RFC 1122 3.3.1), and Linux chooses it before it cuts the datagram (`GoesAlong`).
+So none goes of a datagram of which no fragment went before.
+
 Not asked: which of two hardware addresses that came for one hop is the one in force (Link's rules judge it); the hop
 of a frame whose source the interface does not hold now; anything after an ICMP Redirect came, which changes the hop of
 a path; and IPv6. -/
@@ -67,25 +71,56 @@ def groupStation (dst : Nat) : List Nat := [1, 0, 0x5e, dst / 2 ^ 16 % 128, dst 
 source network and address from the original datagram's data", and "The address of the source in an echo message will be
 the destination of the echo reply message" (RFC 792). An Echo Reply has the identifier and the sequence number of the
 request, and every error "includes the Internet header" of the packet (RFC 1122 3.2.2), of which the Identification is
-read. A fragment after the first has neither. -/
+read. `frame` has the first fragment of the message, or all of it. -/
 def RepliesTo (came frame : List U8) : Prop :=
   let message := 14 + octet frame 14 % 16 * 4
   ∃ packet, _root_.Link.Eth.carried (came.map _root_.Link.ofWire) = some (_root_.Link.Eth.etherTypeIPv4, packet) ∧
     _root_.Link.be32At packet 12 = long frame 30 ∧
-    (word frame 20 % 2 ^ 13 = 0 →
-      if octet frame message = 0 then
-        _root_.Link.be32At packet (_root_.Link.byteAt packet 0 % 16 * 4 + 4) = long frame (message + 4)
-      else _root_.Link.be16At packet 4 = word frame (message + 12))
+    if octet frame message = 0 then
+      _root_.Link.be32At packet (_root_.Link.byteAt packet 0 % 16 * 4 + 4) = long frame (message + 4)
+    else _root_.Link.be16At packet 4 = word frame (message + 12)
+
+/-- The two frames carry fragments of one datagram, for all that their headers say: "The internet identification field (ID) is used
+together with the source and destination address, and the protocol fields, to identify datagram fragments for reassembly" (RFC 791
+3.2). -/
+def OfOneDatagram (a b : List U8) : Prop :=
+  word a 12 = 0x0800 ∧ word b 12 = 0x0800 ∧ word a 18 = word b 18 ∧ octet a 23 = octet b 23 ∧ long a 26 = long b 26 ∧ long a 30 =
+      long b 30
+
+/-- The frame goes to every station of the link. -/
+def ToEvery (frame : List U8) : Prop := (frame.take 6).map (·.val) = List.replicate 6 255
+
+/-- `frame`, a fragment after the first of its datagram, goes to the hop of the one before it: to the same station, or to one that
+`claimed` has for the same hop. The station is that of the hop now. So where the hop is the destination, and this became a broadcast
+address of the networks `held` between the two frames, or is none any more, one of them goes to every station and the other to the
+one of the destination. And no frame goes to every station for a destination that is no broadcast address: "When a host sends a
+datagram to a link-layer broadcast address, the IP destination address MUST be a legal IP broadcast or IP multicast address" (RFC
+1122 3.3.6). Of the frames `sent` before, `earlier` is the last with a fragment of that datagram, and more were to come after it.
+
+Two things are allowed that the frames cannot tell from the right one. Two hops that have one station are not told apart. And a
+later fragment may follow an older datagram with the same Identification and the same ends, if none of its own went before; how soon
+an Identification comes again is for IP's rules (`rfc/ip/DEVIATIONS.md`). -/
+def GoesAlong (held : List (Nat × Nat)) (claimed : List (Nat × List U8)) (sent : List (List U8)) (frame : List U8) : Prop :=
+  ∃ before earlier after, sent = before ++ earlier :: after ∧ (∀ x ∈ after, ¬ OfOneDatagram x frame) ∧ OfOneDatagram earlier frame ∧
+    word earlier 20 / 2 ^ 13 % 2 = 1 ∧
+    let dst := long frame 30
+    ((frame.take 6 = earlier.take 6 ∧ (ToEvery frame → ToAll held dst)) ∨
+      (∃ hop, (hop, earlier.take 6) ∈ claimed ∧ (hop, frame.take 6) ∈ claimed) ∨
+      (ToEvery earlier ∧ ¬ ToAll held dst ∧ (dst, frame.take 6) ∈ claimed) ∨
+      ((dst, earlier.take 6) ∈ claimed ∧ ToAll held dst ∧ ToEvery frame))
 
 open Classical in
-/-- The frame with an IPv4 packet goes to the right station. `g` is what the program knew before the call. -/
-def RightStation (g : Program) (step : Step) (frame : List U8) : Prop :=
+/-- The frame with an IPv4 packet goes to the right station. `g` is what the program knew before the call, and `before` the frames
+that the call wrote before this one. -/
+def RightStation (g : Program) (step : Step) (before : List (List U8)) (frame : List U8) : Prop :=
   let held := heldBy step.addressing false
   let src := long frame 26
   let dst := long frame 30
-  if ToAll held dst then (frame.take 6).map (·.val) = List.replicate 6 255
+  let claimed := g.named ++ (g.got.map Prod.snd ++ step.read).filterMap claims
+  if word frame 20 % 2 ^ 13 ≠ 0 then GoesAlong held claimed (g.sent.map Prod.snd ++ before) frame
+  else if ToAll held dst then ToEvery frame
   else if dst / 2 ^ 28 = 14 then (frame.take 6).map (·.val) = groupStation dst
-  else ∃ hop, (hop, frame.take 6) ∈ g.named ++ (g.got.map Prod.snd ++ step.read).filterMap claims ∧
+  else ∃ hop, (hop, frame.take 6) ∈ claimed ∧
     (NextHop held g.routes step.now src dst hop ∨
       (octet frame 23 = 1 ∧ ∃ came ∈ g.got ++ step.read.map (step.now, ·), RepliesTo came.2 frame ∧
         ∃ made ≥ came.1, made ≤ step.now ∧ NextHop held g.routes made src dst hop))
@@ -97,7 +132,8 @@ def Redirects (frame : List U8) : Prop :=
 
 /-- Every IPv4 packet from an address of the interface goes to the right station. -/
 def StationsRight (s : Settings) (g : Program) (step : Step) : Prop :=
-  s.medium = .Ethernet → (∀ f ∈ g.got.map Prod.snd ++ step.read, ¬ Redirects f) → ∀ frame ∈ step.wrote, word frame 12 = 0x0800 →
-    long frame 26 ∈ (heldBy step.addressing false).map Prod.fst → RightStation g step frame
+  s.medium = .Ethernet → (∀ f ∈ g.got.map Prod.snd ++ step.read, ¬ Redirects f) →
+    ∀ before frame after, step.wrote = before ++ frame :: after → word frame 12 = 0x0800 →
+      long frame 26 ∈ (heldBy step.addressing false).map Prod.fst → RightStation g step before frame
 
 end StackAccept

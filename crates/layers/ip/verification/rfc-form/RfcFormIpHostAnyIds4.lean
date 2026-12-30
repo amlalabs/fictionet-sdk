@@ -138,21 +138,21 @@ theorem anyIds4_out (H : Hosts) (ch : Choices) (q q' : State) (now : Nat)
   unfold AnyIds4Reads
   simp only [HostStep, Step]
   constructor
-  · rintro ⟨rest, paths, ho, l1, l2, fh, ca, hif⟩
+  · rintro ⟨rest, paths, ho, l1, l2, hop, way, ca, hif⟩
     split at hif
     · subst hif
-      refine ⟨⟨[], ⟨rest, paths, ho, l1, l2, fh, ca, ?_⟩, by simp⟩, fun h => ?_⟩
+      refine ⟨⟨[], ⟨rest, paths, ho, l1, l2, hop, way, ca, ?_⟩, by simp⟩, fun h => ?_⟩
       · split
         · rfl
         · contradiction
       · simp_all [Ev.readsIds4]
     · obtain ⟨d, hd, hU, rfl⟩ := hif
-      refine ⟨⟨_, ⟨rest, paths, ho, l1, l2, fh, ca, ?_⟩, rfl⟩, fun _ => hU⟩
+      refine ⟨⟨_, ⟨rest, paths, ho, l1, l2, hop, way, ca, ?_⟩, rfl⟩, fun _ => hU⟩
       split
       · contradiction
       · exact ⟨d, hd, by simpa [Hosts.now] using uniqueEach_of_append hU, rfl⟩
-  · rintro ⟨⟨s, ⟨rest, paths, ho, l1, l2, fh, ca, hif⟩, eq⟩, hU⟩
-    refine ⟨rest, paths, ho, l1, l2, fh, ca, ?_⟩
+  · rintro ⟨⟨s, ⟨rest, paths, ho, l1, l2, hop, way, ca, hif⟩, eq⟩, hU⟩
+    refine ⟨rest, paths, ho, l1, l2, hop, way, ca, ?_⟩
     split at hif
     · split
       · cases q

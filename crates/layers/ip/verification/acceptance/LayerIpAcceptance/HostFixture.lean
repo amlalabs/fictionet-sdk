@@ -91,7 +91,7 @@ def hostArenas :
     routes4 := slOf (List.replicate 4 routes.NO_ROUTE4) (by simp)
     routes6 := slOf (List.replicate 4 routes.NO_ROUTE6) (by simp)
     slots := slOf [reasm.FREE] (by simp)
-    reassembly := slOf (List.replicate 1775 0#u8) (by simp only [List.length_replicate]; decide)
+    reassembly := slOf (List.replicate 3550 0#u8) (by simp only [List.length_replicate]; decide)
     messages := slOf (List.replicate 2 icmp.NO_MESSAGE) (by simp)
     message_bytes := slOf (List.replicate 3008 0#u8) (by simp only [List.length_replicate]; decide)
     path_mtu4 := slOf (List.replicate 61 NO_PMTU4) (by simp)
@@ -272,7 +272,7 @@ theorem ip_starts_net_default :
     omega
   let need : memory.Layout :=
     { addresses4 := 4#usize, addresses6 := 4#usize, routes4 := 4#usize, routes6 := 4#usize,
-      slots := 1#usize, data_max := 1464#usize, reassembly_bytes := 1775#usize,
+      slots := 1#usize, data_max := 1464#usize, reassembly_bytes := 3550#usize,
       messages := 2#usize, message_bytes := 1504#usize, messages_bytes := 3008#usize,
       path_mtu_entries := (61#usize, 61#usize) }
   have hlay : memory.layout hostLimits = ok need := by
@@ -286,9 +286,11 @@ theorem ip_starts_net_default :
     obtain ⟨sb, hsb, hsbv⟩ := IpLayerReassemble.slot_bytes_spec 1464#usize (by decide)
     have hsb1775 : sb = 1775#usize := UScalar.eq_of_val_eq (by
       rw [hsbv]; simp [IpLayerReassemble.slotBytesNat, IpLayerReassemble.ceilDiv8])
-    have hmul0 : (1#usize : Usize) * 1775#usize = ok 1775#usize := by
-      obtain ⟨x, hx, hxv⟩ := IpLayerWire.ok_of_spec (Usize.mul_spec (x := 1#usize) (y := 1775#usize) (by scalar_tac))
+    have hmul0 : (2#usize : Usize) * 1775#usize = ok 3550#usize := by
+      obtain ⟨x, hx, hxv⟩ := IpLayerWire.ok_of_spec (Usize.mul_spec (x := 2#usize) (y := 1775#usize) (by scalar_tac))
       rw [hx]; congr 1; exact UScalar.eq_of_val_eq (by rw [hxv]; rfl)
+    have hplaces : core.num.Usize.saturating_add hostLimits.slots 1#usize = 2#usize :=
+      UScalar.eq_of_val_eq (by rw [IpEffect.places_val]; show min (1 + 1) Usize.max = 2; scalar_tac)
     have hmulm : (2#usize : Usize) * 1504#usize = ok 3008#usize := by
       obtain ⟨x, hx, hxv⟩ := IpLayerWire.ok_of_spec (Usize.mul_spec (x := 2#usize) (y := 1504#usize) (by scalar_tac))
       rw [hx]; congr 1; exact UScalar.eq_of_val_eq (by rw [hxv]; rfl)
@@ -303,7 +305,7 @@ theorem ip_starts_net_default :
         slotBytesCall := by
           show reasm.slot_bytes 1464#usize = ok 1775#usize
           rw [hsb, hsb1775]
-        reassemblyBytesEq := CoreEffect.satMul_of_ok hmul0
+        reassemblyBytesEq := by rw [hplaces]; exact CoreEffect.satMul_of_ok hmul0
         messagesBytesEq := CoreEffect.satMul_of_ok hmulm
         addresses4Eq := rfl
         addresses6Eq := rfl
@@ -339,7 +341,7 @@ theorem ip_starts_net_default :
       (ip0.host.v4.length = 4 ∧ ip0.host.v4_len = 0#usize) ∧
       (ip0.host.v6.length = 4 ∧ ip0.host.v6_len = 0#usize) ∧
       ip0.host.link_mtu6 = 0#u32 ∧ ip0.host.address_limits = (4#usize, 4#usize) := by
-    have notMax : ∀ size : Usize, size.val ≤ 3008 → size ≠ core.num.Usize.MAX := by
+    have notMax : ∀ size : Usize, size.val ≤ 3550 → size ≠ core.num.Usize.MAX := by
       rintro _ small rfl
       scalar_tac
     have hfit : memory.Arenas.fit testMem hostArenas need = ok true := by

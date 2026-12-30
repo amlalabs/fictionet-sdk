@@ -139,11 +139,15 @@ a connected network (RFC 1122 3.3.6). IPv6 has no broadcast. -/
 def linkBroadcastHop (cfg : HostConfig) (ipv6 : Bool) (hop : List UInt8) : Bool :=
   !ipv6 && (limited4 hop || hop == [169, 254, 255, 255] || cfg.broadcast4 hop)
 
-/-- RFC 1122 3.3.6 for a datagram on path `k` to first hop `hop`: the link does
-not send it to its broadcast address (`linkBroadcastHop`), or its IP
-destination is a legal IP broadcast or IP multicast address. -/
+/-- RFC 1122 3.3.6 for a datagram on path `k` to first hop `hop`: "When a host
+sends a datagram to a link-layer broadcast address, the IP destination address
+MUST be a legal IP broadcast or IP multicast address". A hop that isn't the
+destination is a router, and a broadcast address is no router: Linux takes none
+as the gateway of a route (`fib_check_nh_v4_gw`, net/ipv4/fib_semantics.c). So
+the link sends the datagram to its broadcast address only where the destination
+itself is the hop. -/
 def linkBroadcastLegal (cfg : HostConfig) (k : PathKey) (hop : List UInt8) : Bool :=
-  !linkBroadcastHop cfg k.ipv6 hop || broadcastTo4 cfg k.destination || multicast4 k.destination
+  !linkBroadcastHop cfg k.ipv6 hop || hop == k.destination
 
 /-- `linkBroadcastLegal` as a proposition. -/
 abbrev LinkBroadcastLegal (cfg : HostConfig) (k : PathKey) (hop : List UInt8) : Prop :=

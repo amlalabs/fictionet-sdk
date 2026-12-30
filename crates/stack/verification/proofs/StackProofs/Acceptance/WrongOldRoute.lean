@@ -61,13 +61,13 @@ theorem none_leads {clock : Int} (late : 2000 ≤ clock) {dst hop : Nat}
     omega
 
 theorem old_route_wrong {g : Program} {step : Step} (got : g.got = []) (routes : g.routes = [oldRoute])
-    (held : heldBy step.addressing false = [(3221225985, 24)]) (late : 2000 ≤ step.now) : ¬ RightStation g step repliesFar := by
+    (held : heldBy step.addressing false = [(3221225985, 24)]) (late : 2000 ≤ step.now) : ¬ RightStation g step [] repliesFar := by
   have src : long repliesFar 26 = 3221225985 := by decide
   have dst : long repliesFar 30 = 3325256709 := by decide
   obtain ⟨one, two_⟩ := to_one_station held
   rw [← dst] at one two_
   unfold RightStation
-  rw [ite_eq_right one, ite_eq_right two_, src, dst, held, routes, got]
+  rw [ite_eq_right (by decide), ite_eq_right one, ite_eq_right two_, src, dst, held, routes, got]
   rintro ⟨hop, _, goes | ⟨_, came, mem, _, made, from_, _, goes⟩⟩
   · exact none_leads late not_straight goes
   · rw [List.nil_append] at mem
@@ -134,7 +134,7 @@ theorem byOldRoute_refuted (sources : fictionet_layer_link.Sources) (ports : ent
     exact Int.le_trans (by decide) (Int.le_max_right ..)
   have wrote : (byOldRoute z).wrote = [repliesFar] := by simp only [byOldRoute]; rw [called]
   refine old_route_wrong k.got k.routes held late
-    (shown.stations ethernet_ ?_ _ (by rw [wrote]; exact List.mem_singleton.mpr rfl) (by decide) ?_)
+    (shown.stations ethernet_ ?_ [] _ [] wrote (by decide) ?_)
   · rw [k.got, show (byOldRoute z).read = [asksFromFar] from read]
     refine List.forall_mem_singleton.mpr ?_
     rintro ⟨_, carries, redirect⟩

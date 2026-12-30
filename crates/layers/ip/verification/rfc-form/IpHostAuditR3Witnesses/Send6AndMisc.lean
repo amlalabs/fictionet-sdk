@@ -367,7 +367,7 @@ theorem r3_m4_positive_outUnsent_valid :
   have hk : Whole.key4 validOwedBytes4 = kOutHP := by
     unfold Whole.key4 kOutHP validOwedBytes4 hostIp4 peerIp4; decide +kernel
   refine ⟨[], rfl, ?_, rfl⟩
-  rw [hnot6]
+  rw [show laterFragment validOwedFrame4 = false by unfold validOwedFrame4 validOwedBytes4; decide +kernel, hnot6]
   simp only [Bool.false_eq_true, ↓reduceIte, validOwedFrame4, hk]
   exact FirstHop.onLink (by unfold direct kOutHP testCfg hostIp4 peerIp4; decide +kernel)
 
@@ -376,6 +376,7 @@ theorem r3_m4_negative_outUnsent_bad_hop_rejected :
     ¬ ∃ q', Step testCfg testCh { initState with owed := [bogusHopFrame4] }
       (.outUnsent bogusHopFrame4 .localNetwork) q' := by
   rintro ⟨q', _, _, hfh, _⟩
+  rw [show laterFragment bogusHopFrame4 = false by unfold bogusHopFrame4 validOwedBytes4; decide +kernel] at hfh
   have hnot6 : decide (bogusHopFrame4.bytes.length ≥ 40 ∧
       FictionetSpec.Ip.byteAt bogusHopFrame4.bytes 0 / 16 = 6) = false := by
     unfold bogusHopFrame4 validOwedBytes4; decide +kernel
@@ -385,11 +386,10 @@ theorem r3_m4_negative_outUnsent_bad_hop_rejected :
   simp only [Bool.false_eq_true, ↓reduceIte, bogusHopFrame4, hk] at hfh
   have hdir : direct testCfg kOutHP.ipv6 kOutHP.source kOutHP.destination = true := by
     unfold direct kOutHP testCfg hostIp4 peerIp4; decide +kernel
-  generalize hhop : ([] : List UInt8) = hop at hfh
+  change FirstHop testCfg initPaths kOutHP [] at hfh
+  generalize none_ : ([] : List UInt8) = hop at hfh
   cases hfh with
-  | onLink _ =>
-    have : ([] : List UInt8) = peerIp4 := hhop
-    cases this
+  | onLink _ => exact absurd none_ (by unfold kOutHP peerIp4; decide)
   | cached _ remote _ _ =>
     rw [hdir] at remote; cases remote
   | byDefault _ remote _ _ _ =>

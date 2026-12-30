@@ -258,7 +258,9 @@ theorem r3_c6_positive_mtu68_carries4reply_frag_and_out :
             decide +kernel
           have hdir : direct cfg68 kOutHP.ipv6 kOutHP.source kOutHP.destination = true := by
             unfold direct cfg68 kOutHP testCfg hostIp4 peerIp4; decide +kernel
-          refine ⟨[errFrag1Frame], initPaths, rfl, ?_, ?_, ?_, ?_, ?_⟩
+          have whole : laterFragment errFrag0Frame = false := by
+            unfold errFrag0Frame errFrag0Bytes errFrag0Hdr errPayload76; decide +kernel
+          refine ⟨[errFrag1Frame], initPaths, rfl, ?_, ?_, ?_, List.isChain_pair.mpr fun _ => by decide +kernel, ?_, ?_⟩
           · rw [hnot6]
             simp only [Bool.false_eq_true, ↓reduceIte]
             unfold cfg68 errFrag0Frame errFrag0Bytes errFrag0Hdr errPayload76; decide +kernel
@@ -271,10 +273,10 @@ theorem r3_c6_positive_mtu68_carries4reply_frag_and_out :
             change errFrag0Bytes.length ≤ initPaths.sendLimit cfg68 kOutHP
             rw [hl68]
             unfold errFrag0Bytes errFrag0Hdr errPayload76; decide +kernel
-          · rw [hnot6]
-            simp only [Bool.false_eq_true, ↓reduceIte, errFrag0Frame, hk]
+          · rw [whole, hnot6]
+            simp only [Bool.false_eq_true, ↓reduceIte, errFrag0Frame, hk, OwedHop]
             exact FirstHop.onLink hdir
-          · rw [hnot6]
+          · rw [whole, hnot6]
             simp only [Bool.false_eq_true, ↓reduceIte, errFrag0Frame, hk]
             exact cacheAfterSend_direct cfg68 initPaths kOutHP peerIp4 hdir
           · rw [hnot6]
@@ -289,9 +291,9 @@ theorem r3_c6_positive_mtu68_carries4reply_frag_and_out :
           have hk : Whole.key4 errFrag1Bytes = kOutHP := by
             unfold Whole.key4 kOutHP errFrag1Bytes errFrag1Hdr errPayload76 hostIp4 peerIp4
             decide +kernel
-          have hdir : direct cfg68 kOutHP.ipv6 kOutHP.source kOutHP.destination = true := by
-            unfold direct cfg68 kOutHP testCfg hostIp4 peerIp4; decide +kernel
-          refine ⟨[], initPaths, rfl, ?_, ?_, ?_, ?_, ?_⟩
+          have later : laterFragment errFrag1Frame = true := by
+            unfold errFrag1Frame errFrag1Bytes errFrag1Hdr errPayload76; decide +kernel
+          refine ⟨[], initPaths, rfl, ?_, ?_, by rw [later]; exact ⟨rfl, by decide +kernel⟩, .singleton _, by rw [later]; rfl, ?_⟩
           · rw [hnot6]
             simp only [Bool.false_eq_true, ↓reduceIte]
             unfold cfg68 errFrag1Frame errFrag1Bytes errFrag1Hdr errPayload76; decide +kernel
@@ -304,12 +306,6 @@ theorem r3_c6_positive_mtu68_carries4reply_frag_and_out :
             change errFrag1Bytes.length ≤ initPaths.sendLimit cfg68 kOutHP
             rw [hl68]
             unfold errFrag1Bytes errFrag1Hdr errPayload76; decide +kernel
-          · rw [hnot6]
-            simp only [Bool.false_eq_true, ↓reduceIte, errFrag1Frame, hk]
-            exact FirstHop.onLink hdir
-          · rw [hnot6]
-            simp only [Bool.false_eq_true, ↓reduceIte, errFrag1Frame, hk]
-            exact cacheAfterSend_direct cfg68 initPaths kOutHP peerIp4 hdir
           · rw [hnot6]
             simp only [Bool.false_eq_true, ↓reduceIte]
             refine ⟨f1Dg, h1MeanFalse, ?_, ?_⟩

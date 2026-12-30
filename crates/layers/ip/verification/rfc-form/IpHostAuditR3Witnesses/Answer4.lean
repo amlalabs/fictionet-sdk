@@ -390,7 +390,7 @@ theorem r3_c6_positive_reduced_pmtu_echo_reply_and_out :
       | shortQuote =>
         intro h; simp only [Icmp4HasError, dReq, h0] at h; omega
     refine ⟨hreqProto, ⟨hreqAcc, trivial⟩, hrecvIcmp, pmtu576Paths, [], ⟨fun _ => ?_, fun h => absurd hiacc h⟩,
-      List.Forall₂.nil,
+      ⟨[], rfl, .nil⟩,
       by
         have hk : icmpType (payload4 echoReq600) ≠ 3 := by rw [hreqPayload]; decide +kernel
         simp [pmtu576State, initState, Pmtu4Cache.observeIcmp, hk]⟩
@@ -463,7 +463,9 @@ theorem r3_c6_positive_reduced_pmtu_echo_reply_and_out :
       cases h6
     have hdir : direct testCfg kOutHP.ipv6 kOutHP.source kOutHP.destination = true := by
       unfold direct kOutHP testCfg hostIp4 peerIp4; decide +kernel
-    refine ⟨[], pmtu576Paths, rfl, ?_, ?_, ?_, ?_, ?_⟩
+    have whole : laterFragment echoRepFrame576 = false := by
+      unfold laterFragment frameKey echoRepFrame576 echoRep576; decide +kernel
+    refine ⟨[], pmtu576Paths, rfl, ?_, ?_, ?_, .singleton _, ?_, ?_⟩
     · rw [hnot6]
       simp only [Bool.false_eq_true, ↓reduceIte, echoRepFrame576, hlen576]
       unfold testCfg; decide
@@ -474,7 +476,8 @@ theorem r3_c6_positive_reduced_pmtu_echo_reply_and_out :
       rw [hnot6]
       simp only [Bool.false_eq_true, ↓reduceIte, echoRepFrame576, hkeyRepBytes, hlimOut, hlen576]
       exact Nat.le_refl 576
-    · change FirstHop testCfg pmtu576Paths
+    · rw [whole]
+      change FirstHop testCfg pmtu576Paths
         (if decide (echoRepFrame576.bytes.length ≥ 40 ∧
             FictionetSpec.Ip.byteAt echoRepFrame576.bytes 0 / 16 = 6) then
           key6 echoRepFrame576.bytes else key4 echoRepFrame576.bytes)
@@ -482,7 +485,8 @@ theorem r3_c6_positive_reduced_pmtu_echo_reply_and_out :
       rw [hnot6]
       simp only [Bool.false_eq_true, ↓reduceIte, echoRepFrame576, hkeyRepBytes]
       exact FirstHop.onLink hdir
-    · change CacheAfterSend testCfg pmtu576Paths
+    · rw [whole]
+      change CacheAfterSend testCfg pmtu576Paths
         (if decide (echoRepFrame576.bytes.length ≥ 40 ∧
             FictionetSpec.Ip.byteAt echoRepFrame576.bytes 0 / 16 = 6) then
           key6 echoRepFrame576.bytes else key4 echoRepFrame576.bytes)

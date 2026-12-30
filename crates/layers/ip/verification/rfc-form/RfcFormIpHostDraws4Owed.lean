@@ -2,8 +2,8 @@ import RfcFormIpHostDraws4
 
 /-! What each event of `HostStep` does to the messages owed (`State.owed`), as
 `Draws4.next` reads it: most keep them, an event that makes messages owed puts
-them at the back, `out`, `outUnsent` and `outTooBig` take the first, and the
-link's notices keep some of them in order with the same octets. -/
+them at the back, `out` takes the first, `outUnsent` and `outTooBig` take it with
+the rest of its datagram, and the link's notices keep some of them in order with the same octets. -/
 
 open Machines
 
@@ -19,7 +19,7 @@ theorem owed_send4 (H : Hosts) (ch : Choices) (q q' : State) (now clockMs : Nat)
 theorem owed_out (H : Hosts) (ch : Choices) (q q' : State) (now : Nat) (f : StackBoundary.Frame)
     (h : HostStep H ch q (.out now f) q') : q.owed = f :: q'.owed := by
   simp only [HostStep, Step] at h
-  obtain ⟨rest, paths, ho, -, -, -, -, hif⟩ := h
+  obtain ⟨rest, paths, ho, -, -, -, -, -, hif⟩ := h
   split at hif
   · subst hif
     exact ho
@@ -28,29 +28,29 @@ theorem owed_out (H : Hosts) (ch : Choices) (q q' : State) (now : Nat) (f : Stac
 
 theorem owed_outUnsent (H : Hosts) (ch : Choices) (q q' : State) (f : StackBoundary.Frame)
     (why : StackBoundary.SendRefusal) (h : HostStep H ch q (.outUnsent f why) q') :
-    q.owed = f :: q'.owed := by
+    ∃ rest, q.owed = f :: rest ∧ q'.owed = rest.dropWhile laterFragment := by
   simp only [HostStep, Step] at h
   obtain ⟨rest, ho, -, rfl⟩ := h
-  exact ho
+  exact ⟨rest, ho, rfl⟩
 
 theorem owed_outTooBig (H : Hosts) (ch : Choices) (q q' : State) (now : Nat)
     (f : StackBoundary.Frame) (h : HostStep H ch q (.outTooBig now f) q') :
-    q.owed = f :: q'.owed := by
+    ∃ rest, q.owed = f :: rest ∧ q'.owed = rest.dropWhile laterFragment := by
   simp only [HostStep, Step] at h
   obtain ⟨rest, ho, -, -, rfl⟩ := h
-  exact ho
+  exact ⟨rest, ho, rfl⟩
 
 theorem owed_linkUnreachable (H : Hosts) (ch : Choices) (q q' : State) (nextHop : List UInt8) (silent : Bool)
     (h : HostStep H ch q (.linkUnreachable nextHop silent) q') :
     q'.owed = q.owed.filter (fun f => decide (f.nextHop ≠ nextHop)) := by
   simp only [HostStep, Step] at h
-  obtain ⟨_, -, rfl⟩ := h
+  obtain ⟨-, _, -, rfl⟩ := h
   rfl
 
 theorem owed_linkMtu (H : Hosts) (ch : Choices) (q q' : State) (l : StackBoundary.LinkParameters)
     (h : HostStep H ch q (.linkMtu l) q') :
     (l.router = q.six.router ∧ q'.owed = q.owed) ∨
-      (l.router ≠ q.six.router ∧ Revalidated6 (H.now q') q'.paths q.owed q'.owed) := by
+      (l.router ≠ q.six.router ∧ EachOwed (Revalidated6 (H.now q') q'.paths) q.owed q'.owed) := by
   simp only [HostStep, Reconfigured] at h
   rcases h with ⟨he, rfl⟩ | ⟨hn, owed', hr, rfl⟩
   · exact Or.inl ⟨he, rfl⟩
@@ -60,7 +60,7 @@ theorem owed_linkAddress (H : Hosts) (ch : Choices) (q q' : State) (r : StackBou
     (h : HostStep H ch q (.linkAddress r) q') :
     ((q.six.report r).configured = q.six.configured ∧ q'.owed = q.owed) ∨
       ((q.six.report r).configured ≠ q.six.configured ∧
-        Revalidated6 (H.now q') q'.paths q.owed q'.owed) := by
+        EachOwed (Revalidated6 (H.now q') q'.paths) q.owed q'.owed) := by
   simp only [HostStep, Reconfigured] at h
   rcases h with ⟨he, rfl⟩ | ⟨hn, owed', hr, rfl⟩
   · exact Or.inl ⟨he, rfl⟩
@@ -68,10 +68,19 @@ theorem owed_linkAddress (H : Hosts) (ch : Choices) (q q' : State) (r : StackBou
 
 theorem owed_setGateway4 (H : Hosts) (ch : Choices) (q q' : State) (gateway : Option (List UInt8))
     (learned : Option TakenRedirect) (h : HostStep H ch q (.setGateway4 gateway learned) q') :
-    Revalidated4 (H.now q') q'.paths q.owed q'.owed := by
+    EachOwed (Revalidated4 (H.now q') q'.paths) q.owed q'.owed := by
   simp only [HostStep, GatewaySet4] at h
   obtain ⟨routes, owed', -, hr, rfl⟩ := h
   exact hr
+
+/-- A Redirect moves messages and changes no octet of one. -/
+theorem Rerouted.bytes {cfg : HostConfig} {st : HostPaths} {owed owed' : List StackBoundary.Frame}
+    (moved : Rerouted cfg st owed owed') :
+    List.Forall₂ (fun f g : StackBoundary.Frame => g.bytes = f.bytes) owed owed' := by
+  obtain ⟨others, rfl, moved⟩ := moved
+  conv => arg 2; rw [← List.takeWhile_append_dropWhile (p := laterFragment) (l := owed)]
+  exact List.rel_append (R := fun f g : StackBoundary.Frame => g.bytes = f.bytes) (List.forall₂_same.mpr fun _ _ => rfl)
+    (moved.imp fun _ _ same => same.1)
 
 theorem owed_icmp4 (H : Hosts) (ch : Choices) (q q' : State) (now : Nat) (p : List UInt8)
     (link : StackBoundary.LinkCast) (out : Upward) (act : Icmp4Action) (owe : List StackBoundary.Frame)
@@ -80,7 +89,7 @@ theorem owed_icmp4 (H : Hosts) (ch : Choices) (q q' : State) (now : Nat) (p : Li
       q'.owed = X ++ owe := by
   simp only [HostStep, Step] at h
   obtain ⟨-, -, -, paths, owed', -, hr, rfl⟩ := h
-  exact ⟨owed', List.Forall₂.imp (fun _ _ x => x.1) hr, rfl⟩
+  exact ⟨owed', hr.bytes, rfl⟩
 
 theorem owed_completeReasmIcmp4 (H : Hosts) (ch : Choices) (q q' : State) (now : Nat) (k : Key)
     (full : List UInt8) (link : StackBoundary.LinkCast) (out : Upward) (act : Icmp4Action)
@@ -90,7 +99,7 @@ theorem owed_completeReasmIcmp4 (H : Hosts) (ch : Choices) (q q' : State) (now :
       q'.owed = X ++ owe := by
   simp only [HostStep, Step] at h
   obtain ⟨r, n, z, body, code, -, -, -, -, -, -, -, -, -, -, -, paths, owed', -, hr, rfl⟩ := h
-  exact ⟨owed', List.Forall₂.imp (fun _ _ x => x.1) hr, rfl⟩
+  exact ⟨owed', hr.bytes, rfl⟩
 
 theorem owed_recv4 (H : Hosts) (ch : Choices) (q q' : State) (p : List UInt8) (link : StackBoundary.LinkCast) (out : Upward)
     (h : HostStep H ch q (.recv4 p link out) q') : q'.owed = q.owed := by
