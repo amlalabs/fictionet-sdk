@@ -355,6 +355,7 @@ structure ServerHeadFullPost (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
   safe_eq : d.info.traits.safe = d.safe
   modern_eq : d.info.traits.modern = d.modern
   close_eq : d.info.close = s.decoder.request.close
+  received_eq : d.info.received = d.empty
   error_eq : d.info.error = none
   work_eq : d.info.work = connection.Work.Waiting
   sent100_eq : d.info.expect.sent100 = false
@@ -386,6 +387,7 @@ theorem server_head_full_effect (s s' : Http1 B H K C HEAD LINES PENDING USER WI
       octets := p.hoct, method_part := p.hpart, method_facts := p.hmf, at_least_11 := p.hmod
       empty_body := p.hemp, receive_req := p.hrr
       asked_eq := p.hinfo.asked_eq, safe_eq := p.hinfo.safe_eq, modern_eq := p.hinfo.modern_eq
+      received_eq := p.hinfo.received_eq
       close_eq := p.hinfo.close_eq, error_eq := p.hinfo.error_eq, work_eq := p.hinfo.work_eq
       sent100_eq := p.hinfo.sent100_eq, expects_eq := p.hinfo.expects_eq, upgrade_eq := p.hinfo.upgrade_eq
       due_iff := by
@@ -398,6 +400,7 @@ theorem server_head_full_effect (s s' : Http1 B H K C HEAD LINES PENDING USER WI
       octets := p.hoct, method_part := p.hpart, method_facts := p.hmf, at_least_11 := p.hmod
       empty_body := p.hemp, receive_req := p.hrr
       asked_eq := p.hinfo.asked_eq, safe_eq := p.hinfo.safe_eq, modern_eq := p.hinfo.modern_eq
+      received_eq := p.hinfo.received_eq
       close_eq := p.hinfo.close_eq, error_eq := p.hinfo.error_eq, work_eq := p.hinfo.work_eq
       sent100_eq := p.hinfo.sent100_eq, expects_eq := p.hinfo.expects_eq, upgrade_eq := p.hinfo.upgrade_eq
       due_iff := by
@@ -442,6 +445,7 @@ theorem server_head_full_effect (s s' : Http1 B H K C HEAD LINES PENDING USER WI
       octets := p.hoct, method_part := p.hpart, method_facts := p.hmf, at_least_11 := p.hmod
       empty_body := p.hemp, receive_req := p.hrr
       asked_eq := p.hinfo.asked_eq, safe_eq := p.hinfo.safe_eq, modern_eq := p.hinfo.modern_eq
+      received_eq := p.hinfo.received_eq
       close_eq := p.hinfo.close_eq, error_eq := p.hinfo.error_eq, work_eq := p.hinfo.work_eq
       sent100_eq := p.hinfo.sent100_eq, expects_eq := p.hinfo.expects_eq, upgrade_eq := p.hinfo.upgrade_eq
       due_iff := by

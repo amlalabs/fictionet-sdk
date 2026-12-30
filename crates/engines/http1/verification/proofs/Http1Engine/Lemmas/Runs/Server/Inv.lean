@@ -3,6 +3,7 @@ import Http1Engine.Effect.Http1.EndOfStream
 import Http1Engine.Effect.Http1.ReadMessage
 import Http1Engine.Effect.Http1.Receive
 import Http1Engine.Effect.Proto.Decoder
+import Http1Engine.Lemmas.Runs.Server.ReadOrder
 import Http1Engine.Lemmas.Runs.Common
 import Http1Engine.Lemmas.Runs.HeadReport
 
@@ -172,12 +173,20 @@ theorem rowAt_error_of_content {P : Usize} (r r' : connection.Rules P) (n : U64)
     · rename_i hkeq; cases this; exact ⟨info0, hkeq ▸ hp.row, he⟩
     · exact ⟨info, this.symm, he⟩
 
+theorem ReadOrder.content {P : Usize} {r r' : connection.Rules P} {d : Read} {n : U64}
+    (order : ReadOrder r d) (hs : r.start.val < P.val) (hp : r.pending.val ≤ P.val)
+    (run : connection.Rules.content r n = ok r') : ReadOrder r' d := by
+  rcases Http1EngineRules.content_ok r n r' hs hp run with ⟨rfl, -⟩ | ⟨_, _, h⟩
+  · exact order
+  · exact order.update hp (by rw [h.state]) h.row h.rows_eq rfl
+
 /-- Metadata after `content_failed`. -/
 structure ContentFailedMeta {P : Usize} (r r' : connection.Rules P) : Prop where
   stop_requests : r'.stop_requests = true
   stop_processing : r'.stop_processing = r.stop_processing
   pending : r'.pending = r.pending
   first : r'.first = r.first
+  order : ∀ {d}, ReadOrder r d → ReadOrder r' d
   errors_final : ErrorsFinal r'
 
 theorem rowAt_error_of_content_failed {P : Usize} (r r' : connection.Rules P) (n : U64)
@@ -188,9 +197,11 @@ theorem rowAt_error_of_content_failed {P : Usize} (r r' : connection.Rules P) (n
   rcases Http1EngineRules.content_failed_ok r n reason0 st0 r' hst hpP h with ⟨rfl, -⟩ |
     ⟨info0, rows', e', hp⟩
   · exact { stop_requests := rfl, stop_processing := rfl, pending := rfl, first := rfl,
+            order := fun h => h,
             errors_final := herr }
   · have hst' := hp.state; subst hst'
     refine { stop_requests := rfl, stop_processing := rfl, pending := rfl, first := rfl,
+             order := fun h => h.update hpP rfl hp.row hp.rows_eq rfl,
              errors_final := fun k hk info reason st hrow he => ?_ }
     dsimp only at hk
     have := hp.rows_eq k (by omega)
@@ -212,6 +223,7 @@ structure WorkRuleMeta {P : Usize} (r r' : connection.Rules P) : Prop where
   stop_processing : r'.stop_processing = r.stop_processing
   pending : r'.pending = r.pending
   first : r'.first = r.first
+  order : ∀ {d}, ReadOrder r d → ReadOrder r' d
   errors_final : ErrorsFinal r'
 
 theorem rowAt_error_of_process {P : Usize} (r r' : connection.Rules P) (n : U64) (b : Bool)
@@ -220,9 +232,11 @@ theorem rowAt_error_of_process {P : Usize} (r r' : connection.Rules P) (n : U64)
     WorkRuleMeta r r' := by
   rcases Http1EngineRules.process_ok r n (b, r') hst hpP h with ⟨-, h2⟩ | ⟨-, info0, rows', hp⟩
   · dsimp only at h2; subst h2
-    exact { stop_requests := rfl, stop_processing := rfl, pending := rfl, first := rfl, errors_final := herr }
+    exact { stop_requests := rfl, stop_processing := rfl, pending := rfl, first := rfl,
+            order := fun h => h, errors_final := herr }
   · have hst' := hp.state; dsimp only at hst'; subst hst'
     refine { stop_requests := rfl, stop_processing := rfl, pending := rfl, first := rfl,
+             order := fun h => h.update hpP rfl hp.row hp.rows_eq rfl,
              errors_final := fun k hk info reason st hrow he => ?_ }
     dsimp only at hk
     have := hp.rows_eq k (by omega)
@@ -237,9 +251,11 @@ theorem rowAt_error_of_processed {P : Usize} (r r' : connection.Rules P) (n : U6
     WorkRuleMeta r r' := by
   rcases Http1EngineRules.processed_ok r n (b, r') hst hpP h with ⟨-, h2⟩ | ⟨-, info0, rows', hp⟩
   · dsimp only at h2; subst h2
-    exact { stop_requests := rfl, stop_processing := rfl, pending := rfl, first := rfl, errors_final := herr }
+    exact { stop_requests := rfl, stop_processing := rfl, pending := rfl, first := rfl,
+            order := fun h => h, errors_final := herr }
   · have hst' := hp.state; dsimp only at hst'; subst hst'
     refine { stop_requests := rfl, stop_processing := rfl, pending := rfl, first := rfl,
+             order := fun h => h.update hpP rfl hp.row hp.rows_eq rfl,
              errors_final := fun k hk info reason st hrow he => ?_ }
     dsimp only at hk
     have := hp.rows_eq k (by omega)
@@ -254,6 +270,7 @@ structure FinalSentMeta {P : Usize} (r r' : connection.Rules P) (cl : Bool) : Pr
   first : r'.first.val = (r.first.val + 1) % 2 ^ 64
   close_true : cl = true → r'.stop_processing = true ∧ r'.stop_requests = true
   close_false : cl = false → r'.stop_processing = r.stop_processing ∧ r'.stop_requests = r.stop_requests
+  order : ∀ {d}, ReadOrder r d → ReadOrder r' d
   errors_final : ErrorsFinal r'
 
 theorem rowAt_error_of_final_sent {P : Usize} (r r' : connection.Rules P) (cl : Bool)
@@ -264,20 +281,25 @@ theorem rowAt_error_of_final_sent {P : Usize} (r r' : connection.Rules P) (cl : 
   rcases Http1EngineRules.remove_oldest_ok r r1 hrm with ⟨-, h0 | h0⟩ | ⟨info1, hR⟩
   · omega
   · omega
-  · refine {
-      pending := hR.pending, first := hR.first
-      close_true := fun hc => by subst hc; simp
-      close_false := fun hc => by subst hc; simp [hR.stopProc, hR.stopReq]
-      errors_final := fun k hk info reason st hrow he => ?_
-    }
-    have hrow' : Http1EngineRules.rowAt r (k + 1) = some info := by
+  · have shift (k : Nat) (info : connection.Info) (hrow : Http1EngineRules.rowAt r1 k = some info) :
+        Http1EngineRules.rowAt r (k + 1) = some info := by
       unfold Http1EngineRules.rowAt at hrow ⊢
-      dsimp only at hrow
       rw [hR.rows, hR.start] at hrow
       have hmod : ((r.start.val + 1) % P.val + k) % P.val = (r.start.val + (k + 1)) % P.val := by
         rw [Nat.add_mod, Nat.mod_mod, ← Nat.add_mod]; congr 1; omega
       rwa [hmod] at hrow
-    exact herr (k + 1) (by rw [hR.pending] at hk; omega) info reason st hrow' he
+    refine {
+      pending := hR.pending, first := hR.first
+      close_true := fun hc => by subst hc; simp
+      close_false := fun hc => by subst hc; simp [hR.stopProc, hR.stopReq]
+      order := fun old k hk info atRow inc => by
+        change k < r1.pending.val at hk
+        rw [hR.pending] at hk
+        obtain ⟨last, rest⟩ := old (k+1) (by omega) info (shift k info atRow) inc
+        exact ⟨by change k + 1 = r1.pending.val; rw [hR.pending]; omega, rest⟩
+      errors_final := fun k hk info reason st hrow he => ?_
+    }
+    exact herr (k + 1) (by rw [hR.pending] at hk; omega) info reason st (shift k info hrow) he
 
 theorem rowAt_error_of_receive_request {P : Usize} (r r' : connection.Rules P)
     (info0 : connection.Info) (o : Option U64)
@@ -374,6 +396,7 @@ structure ServerInv {ch : Choices} {config : Config} (ctx : ServerCtx ch config 
   paused_ok : s.connection.live = true → s.read = .Paused → ServerPausedOk ch s log
   body_ok : ∀ rd, s.connection.live = true → s.read = .Body rd → ServerBodyOk s log rd
   discard_ok : s.connection.live = true → (s.read = .Discard ∨ s.read = .Ended) → s.rules.stop_requests = true
+  order : s.connection.live = true → s.rules.stop_processing = false → ReadOrder s.rules s.read
   errors_final : ErrorsFinal s.rules
 
 /-- Frame lemma: `ServerInv` ignores `carry` and `below` changes. -/
@@ -416,6 +439,7 @@ theorem ServerInv.of_sameCore_cb {ch : Choices} {config : Config}
             not_head := by rw [hsc.decoder]; exact h0.not_head,
             not_stopped := by rw [hsc.decoder]; exact h0.not_stopped }
   discard_ok := by rw [hsc.connection, hsc.read, hsc.rules]; exact hI.discard_ok
+  order := by rw [hsc.connection, hsc.rules, hsc.read]; exact hI.order
   errors_final := by rw [hsc.rules]; exact hI.errors_final
 
 /-- Frame lemma: `ServerInv` ignores `below` changes. -/
@@ -469,6 +493,7 @@ theorem ServerInv.of_release_segment {ch : Choices} {config : Config}
         { open_proc := h0.open_proc, recv_pos := h0.recv_pos, number_eq := h0.number_eq,
           not_to_close := h0.not_to_close, close_stops := h0.close_stops,
           started := h0.started, not_head := h0.not_head, not_stopped := h0.not_stopped }
+      order := hI.order
       discard_ok := hI.discard_ok, errors_final := hI.errors_final
     }, rfl⟩
 
@@ -501,6 +526,7 @@ theorem ServerInv.of_dead {ch : Choices} {config : Config} {ctx : ServerCtx ch c
   paused_ok hl _ := by rw [hdead] at hl; cases hl
   body_ok _ hl _ := by rw [hdead] at hl; cases hl
   discard_ok hl _ := by rw [hdead] at hl; cases hl
+  order hl := by rw [hdead] at hl; cases hl
   errors_final := herr
 
 /-- Whether a queued engine event is not `Event.RequestHead`. -/
@@ -577,6 +603,7 @@ theorem server_initial {opened : fictionet_core.Time} (ch : Choices) (config : C
     paused_ok := fun _ h => by rw [hn.read_eq] at h; cases h
     body_ok := fun _ _ h => by rw [hn.read_eq] at h; cases h
     discard_ok := fun _ h => by rcases h with h | h <;> (rw [hn.read_eq] at h; cases h)
+    order := fun _ _ k hk => by rw [hn.rules_eq, hrp] at hk; omega
     errors_final := fun k hk => by rw [hn.rules_eq, hrp] at hk; omega
   }⟩
 

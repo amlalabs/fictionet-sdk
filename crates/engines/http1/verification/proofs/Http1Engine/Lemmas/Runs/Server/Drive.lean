@@ -1,4 +1,4 @@
-import Http1Engine.Lemmas.Runs.Server.ReadDispatch
+import Http1Engine.Lemmas.Runs.Server.Receive
 
 /-! # Top-level server step preservation (`drive`, `advance`, `command`, lifecycle)
 
@@ -90,6 +90,7 @@ theorem server_drive_step {ch : Choices} {config : Config}
         { open_proc := h0.open_proc, recv_pos := h0.recv_pos, number_eq := h0.number_eq,
           not_to_close := h0.not_to_close, close_stops := h0.close_stops,
           started := h0.started, not_head := h0.not_head, not_stopped := h0.not_stopped }
+      order := hI.order
       discard_ok := hI.discard_ok, errors_final := hI.errors_final
     }
     refine ⟨[], { no_req := by simp, inv := by simpa using hI0.of_sameCore sc, user_push := ?_ }⟩
@@ -178,6 +179,7 @@ theorem server_take_below_step {ch : Choices} {config : Config}
         { open_proc := h0.open_proc, recv_pos := h0.recv_pos, number_eq := h0.number_eq,
           not_to_close := h0.not_to_close, close_stops := h0.close_stops,
           started := h0.started, not_head := h0.not_head, not_stopped := h0.not_stopped }
+      order := hI.order
       discard_ok := hI.discard_ok, errors_final := hI.errors_final
     }
 
@@ -308,6 +310,7 @@ private theorem server_work_inv {ch : Choices} {config : Config}
       close_stops := fun hc => wm.stop_requests.trans (h0.close_stops hc)
       started := h0.started, not_head := h0.not_head, not_stopped := h0.not_stopped }
   discard_ok hl hdi := wm.stop_requests.trans (hI.discard_ok hl hdi)
+  order hl hp := wm.order (hI.order hl (wm.stop_processing ▸ hp))
   errors_final := wm.errors_final
 
 theorem server_command_step {ch : Choices} {config : Config}
@@ -441,6 +444,7 @@ theorem server_command_step {ch : Choices} {config : Config}
                     not_head := by rw [hk.base.decoder]; exact h0.not_head,
                     not_stopped := by rw [hk.base.decoder]; exact h0.not_stopped }
           discard_ok := by rw [hk.connection, hk.read, hk.rules]; exact hI.discard_ok
+          order := by rw [hk.connection, hk.read, hk.rules]; exact hI.order
           errors_final := by rw [hk.rules]; exact hI.errors_final
         }
         subst hcmd; exact ⟨[], by simp, by simpa using hI', Or.inr trivial⟩
@@ -487,6 +491,7 @@ theorem server_command_step {ch : Choices} {config : Config}
                     not_head := by rw [hm.decoder]; exact h0.not_head,
                     not_stopped := by rw [hm.decoder]; exact h0.not_stopped }
           discard_ok := by rw [hm.connection, hm.read, hm.rules]; exact hI.discard_ok
+          order := by rw [hm.connection, hm.read, hm.rules]; exact hI.order
           errors_final := by rw [hm.rules]; exact hI.errors_final
         }
         obtain ⟨evs, hfs_p⟩ :=

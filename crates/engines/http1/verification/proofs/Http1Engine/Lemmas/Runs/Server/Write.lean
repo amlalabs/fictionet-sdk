@@ -97,6 +97,7 @@ theorem server_half_close_finish_raw {ch : Choices} {config : Config}
         paused_ok := fun _ hr => by rcases hc.read with h | h <;> (rw [h] at hr; cases hr)
         body_ok := fun _ _ hr => by rcases hc.read with h | h <;> (rw [h] at hr; cases hr)
         discard_ok := fun _ _ => by rw [hhc_eq]
+        order := fun _ hp => by rw [hhc_eq] at hp; cases hp
         errors_final := herr.of_rows (by rw [hhc_eq]) (by rw [hhc_eq]) (by rw [hhc_eq])
       }
       user_benign := ⟨[], hc.user ▸ Pushed.refl _, by simp⟩
@@ -214,6 +215,7 @@ theorem server_finish_sending_step {ch : Choices} {config : Config}
         paused_ok := fun _ hr => by rcases hs.read with h | h <;> (rw [h] at hr; cases hr)
         body_ok := fun _ _ hr => by rcases hs.read with h | h <;> (rw [h] at hr; cases hr)
         discard_ok := fun _ _ => by rw [hhc_eq]
+        order := fun _ hp => by rw [hhc_eq] at hp; cases hp
         errors_final := hI.errors_final.of_rows (by rw [hhc_eq]) (by rw [hhc_eq]) (by rw [hhc_eq])
       }
       user_benign := ⟨[], hs.user ▸ Pushed.refl _, by simp⟩
@@ -278,6 +280,7 @@ theorem server_finish_sending_step {ch : Choices} {config : Config}
                 not_head := by rw [b.decoder]; exact h0.not_head,
                 not_stopped := by rw [b.decoder]; exact h0.not_stopped }
       discard_ok := by rw [hr.connection, hr.read, hr.rules]; exact hI.discard_ok
+      order := by rw [hr.connection, hr.rules, hr.read]; exact hI.order
       errors_final := by rw [hr.rules]; exact hI.errors_final
     }
   | handedOver _ hh => exact absurd (hI.no_handoff hlive) hh.had_handoff
@@ -305,6 +308,7 @@ structure StartResponsePre {ch : Choices} {config : Config} (ctx : ServerCtx ch 
   body_ok : cl = false → ∀ rd, s.connection.live = true → s.read = .Body rd → ServerBodyOk s log rd
   discard_ok : cl = false → s.connection.live = true → (s.read = .Discard ∨ s.read = .Ended) →
     s.rules.stop_requests = true
+  order : ReadOrder s.rules s.read
   errors_final : ErrorsFinal s.rules
   write_not_ended : s.write ≠ .Ended
 
@@ -370,6 +374,12 @@ theorem server_start_response_step {ch : Choices} {config : Config}
         cases hcl : cl with
         | true => rw [m.rules]; exact (pre.cl_true hcl).2
         | false => rw [m.rules]; exact pre.discard_ok hcl (m.connection ▸ hl) (m.read_keep hcl ▸ hr)
+      order := fun _ hp => by
+        dsimp only at hp ⊢
+        rw [m.rules] at hp ⊢
+        cases hc : cl with
+        | false => rw [m.read_keep hc]; exact pre.order
+        | true => rw [(pre.cl_true hc).1] at hp; cases hp
       errors_final := by rw [m.rules]; exact pre.errors_final
     }
   cases start_response_effect aR aM cB hH kK cC s s' number cl kind ca bytes h with
@@ -520,6 +530,12 @@ theorem server_final_commit {ch : Choices} {config : Config}
         rw [(fm.close_false hclf).2, hI.discard_ok hlive (heq ▸ hr)]
       · exact fun discarded => discarded.right
       · intro head; rcases hr with hr | hr <;> (rw [head.left] at hr; cases hr)
+    order := by
+      rw [hs3_r, dp.read]
+      have kept := fm.order (hI.order hlive hsp0)
+      rcases rc.read_cases with same | resumed
+      · rw [same]; exact kept
+      · exact kept.waiting fun _ no => absurd resumed.left no
     errors_final := by rw [hs3_r]; exact fm.errors_final
     write_not_ended := by rw [dp.write, rc.write, hw_ready]; simp
   }
@@ -577,6 +593,9 @@ theorem server_continue_now_step {ch : Choices} {config : Config}
         not_to_close := h0.not_to_close, close_stops := fun hc => im.stop_requests.trans (h0.close_stops hc)
         started := h0.started, not_head := h0.not_head, not_stopped := h0.not_stopped }
     discard_ok := fun hl hdi => im.stop_requests.trans (hI.discard_ok hl hdi)
+    order := fun hl hp => by
+      obtain ⟨_, hold, _⟩ := Http1EngineRules.interim_allowed_ok s.rules false hallow
+      exact (hI.order hl (im.stop_processing ▸ hp)).interim hold.start hI.rules_inv.pend hold.pend hr
     errors_final := fun k hk info reason st hrow he => by
       obtain ⟨info0, h0, he0⟩ := im.errors_from k hk info reason st hrow he
       exact hI.errors_final k (im.pending ▸ hk) info0 reason st h0 he0
@@ -899,6 +918,8 @@ theorem server_respond_step {ch : Choices} {config : Config}
             close_stops := fun hc => hsr_eq.trans (h0.close_stops hc)
             started := h0.started, not_head := h0.not_head, not_stopped := h0.not_stopped }
         discard_ok := fun hl hdi => hsr_eq.trans (hI2.discard_ok hl hdi)
+        order := fun hl hp => (hI2.order hl (hsp_eq ▸ hp)).interim
+          hold2.start hI2.rules_inv.pend hold2.pend hi.interim_sent
         errors_final := herr'
       }
       exact ⟨evs1 ++ [.sendResponse (finalCount (log ++ evs1)) response.status.val closes], {

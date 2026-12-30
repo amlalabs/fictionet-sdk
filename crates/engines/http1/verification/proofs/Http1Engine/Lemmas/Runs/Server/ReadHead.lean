@@ -50,6 +50,7 @@ theorem server_fail_body_step {ch : Choices} {config : Config}
     paused_ok := fun _ hr => by cases hr
     body_ok := fun _ _ hr => by cases hr
     discard_ok := fun _ _ => cm.stop_requests
+    order := fun _ _ => (cm.order (hI.order hlive hbd.open_proc)).waiting (by simp)
     errors_final := cm.errors_final
   }
   refine ⟨hI1.of_sameCore sc, ?_⟩
@@ -78,6 +79,7 @@ structure FinishReceivePre {ch : Choices} {config : Config} (ctx : ServerCtx ch 
   number_eq : rd.number.val = (Http1EngineRules.recvCount log - 1) % 2 ^ 64
   close_stops : rd.close = true → s.rules.stop_requests = true
   write_not_ended : s.write ≠ .Ended
+  order : ReadOrder s.rules s.read
   errors_final : ErrorsFinal s.rules
 
 /-- Postcondition of `server_finish_receive_step`. -/
@@ -132,6 +134,7 @@ theorem server_finish_receive_step {ch : Choices} {config : Config}
       cases hfr.read_cases with
       | discard _ hsr' => exact hsr'
       | head h1 _ | paused h1 => rcases hdi with hdi | hdi <;> (rw [h1] at hdi; cases hdi)
+    order := fun _ _ => pre.order.finish pre.rules_inv pre.open_proc pre.number_eq hfr.content_end
     errors_final := sm.errors_final pre.errors_final
   }
   obtain ⟨es, hp, hes⟩ := hfr.user_push
@@ -162,6 +165,7 @@ structure ServerHeadPre {ch : Choices} {config : Config} (ctx : ServerCtx ch con
   pend_lt : s.rules.pending.val < PENDING.val
   no_due : ∀ k < s.rules.pending.val, ¬ Http1EngineRules.specDue ch log (finalCount log + k)
   write_not_ended : s.write ≠ .Ended
+  order : ReadOrder s.rules .Head
   errors_final : ErrorsFinal s.rules
 
 theorem ServerHeadPre.open_proc {ch : Choices} {config : Config} {ctx : ServerCtx ch config HEAD LINES}
@@ -357,6 +361,12 @@ theorem server_head_step {ch : Choices} {config : Config}
                 rcases hdi with hdi | hdi <;> (rw [hr] at hdi; cases hdi)
             · obtain ⟨hbr⟩ := ha.read_body he_f
               rcases hdi with hdi | hdi <;> (rw [hbr.read_eq] at hdi; cases hdi)
+          order := fun _ _ => by
+            rw [ha.rules]
+            apply pre.order.insert pre.rules_inv.start pre.rules_inv.pend hd.receive_req
+            intro inc
+            obtain ⟨body⟩ := ha.read_body (hd.received_eq.symm.trans inc)
+            simp [body.read_eq]
           errors_final := by rw [ha.rules]; exact herr'
         }
         user_push := ⟨ha.es1 ++ ha.es2, hp_es, fun num hm =>
@@ -463,6 +473,10 @@ theorem server_rejected_step {ch : Choices} {config : Config}
           paused_ok := fun _ hr => by cases hr
           body_ok := fun _ _ hr => by cases hr
           discard_ok := fun _ _ => by rw [hip.rules]; exact hrsr'
+          order := fun _ _ => by
+            rw [hip.rules]
+            exact pre.order.insert pre.rules_inv.start pre.rules_inv.pend hd.receive_req
+              (by simp [hd.received_eq])
           errors_final := by rw [hip.rules]; exact herr'
         }
       exact ⟨[recv], {
@@ -522,6 +536,8 @@ theorem server_receive_data_step {ch : Choices} {config : Config}
                 close_stops := fun hc => sm.stop_requests.trans (hbd.close_stops hc)
                 started := hbd.started, not_head := hbd.not_head, not_stopped := hbd.not_stopped }
       discard_ok := fun _ hr => by rcases hr with hr | hr <;> (rw [hrd] at hr; cases hr)
+      order := fun _ _ => (hI.order hlive hbd.open_proc).content
+        hI.rules_inv.start hI.rules_inv.pend hcont
       errors_final := sm.errors_final hI.errors_final
     }
     obtain ⟨es, hp, hes⟩ := hpush

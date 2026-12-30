@@ -1,6 +1,6 @@
 import Http1Engine.Lemmas.Runs.Server.ReadHead
 
-/-! # Server invariants through decoder dispatch, stream end and reading -/
+/-! # Server invariants through decoder dispatch and stream end -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_http1 Http1Spec Http1Spec.Ref
 open Http1EngineLengthBody (ok_eq_ok Ok Pushed olen Benign octets_bytes tail_len)
@@ -78,6 +78,17 @@ structure ServerEosStepPost {ch : Choices} {config : Config}
   inv : ServerInv ctx s' (log ++ evs)
   user_push : ∃ es, Pushed s.user s'.user es ∧ ∀ e ∈ es, NoReqHead e
 
+private theorem processing_at_head {ch : Choices} {config : Config}
+    {ctx : ServerCtx ch config HEAD LINES}
+    {s : Http1 B H K C HEAD LINES PENDING USER WIRE} {log : List ServerEvent}
+    (inv : ServerInv ctx s log) (live : s.connection.live = true) (head : s.read = .Head) :
+    s.rules.stop_processing = false := by
+  cases eq : s.rules.stop_processing
+  · rfl
+  · have reading := (inv.head_ok live head).open_req
+    rw [inv.rules_inv.procReq eq] at reading
+    cases reading
+
 theorem server_step_dispatch {ch : Choices} {config : Config}
     {ctx : ServerCtx ch config HEAD LINES}
     {s s' : Http1 B H K C HEAD LINES PENDING USER WIRE} {log : List ServerEvent}
@@ -100,12 +111,7 @@ theorem server_step_dispatch {ch : Choices} {config : Config}
     intro hwe
     have hc := hI.closed_log (Or.inr hwe)
     rcases hrb with hhd | ⟨rd, hbd⟩
-    · have hsr0 := (hI.head_ok hlive hhd).open_req
-      have hsp0 : s.rules.stop_processing = false := by
-        cases e : s.rules.stop_processing
-        · rfl
-        · rw [hI.rules_inv.procReq e] at hsr0; cases hsr0
-      exact (hI.rules_inv.opened hsp0).1 hc
+    · exact (hI.rules_inv.opened (processing_at_head hI hlive hhd)).1 hc
     · exact (hI.rules_inv.opened (hI.body_ok rd hlive hbd).open_proc).1 hc
   have hseg_b : olen held.bytes ≤ config.stream_segment.val := hI.seg_bound held hseg_eq
   have hseg' : ∀ held', (some { held with «at» := i } : Option (Held B)) = some held' →
@@ -113,6 +119,9 @@ theorem server_step_dispatch {ch : Choices} {config : Config}
     intro held' h'; cases h'; exact hseg_b
   rcases hrb with hhd | ⟨rd, hbd⟩
   · have hhd_ok := hI.head_ok hlive hhd
+    have headOrder : ReadOrder s.rules .Head := by
+      rw [← hhd]
+      exact hI.order hlive (processing_at_head hI hlive hhd)
     obtain ⟨hpend_lt, q, hHat⟩ := hhd_ok.started_head hstart
     have hd_state : s.decoder.state = .Head := hHat.state
     have hstep_ent := decoder_step_head_enter s.decoder s1 hd_state hstep
@@ -141,6 +150,7 @@ theorem server_step_dispatch {ch : Choices} {config : Config}
             paused_ok := fun _ hr => by rw [hhd] at hr; cases hr
             body_ok := fun _ _ hr => by rw [hhd] at hr; cases hr
             discard_ok := fun _ hr => by rcases hr with hr | hr <;> (rw [hhd] at hr; cases hr)
+            order := hI.order
             errors_final := hI.errors_final
           }
           user_push := ⟨[], Pushed.refl _, by simp⟩
@@ -191,6 +201,7 @@ theorem server_step_dispatch {ch : Choices} {config : Config}
           paused_ok := fun _ hr => by rw [hhd] at hr; cases hr
           body_ok := fun _ _ hr => by rw [hhd] at hr; cases hr
           discard_ok := fun _ hr => by rcases hr with hr | hr <;> (rw [hhd] at hr; cases hr)
+          order := hI.order
           errors_final := hI.errors_final
         }
         cases hdisp with
@@ -235,6 +246,7 @@ theorem server_step_dispatch {ch : Choices} {config : Config}
               rw [hb3_eq, h]; rfl
             again_seg := fun _ => by simp
             live := hlive, open_req := hhd_ok.open_req, pend_lt := hpend_lt
+            order := headOrder
             no_due := hhd_ok.no_due, write_not_ended := hwe, errors_final := hI.errors_final
           }
           obtain ⟨evs, hsh_p⟩ := server_head_step aR aM cB hH kK cC hpre hbytes'
@@ -281,6 +293,7 @@ theorem server_step_dispatch {ch : Choices} {config : Config}
               rw [hb3_eq, h]; rfl
             again_seg := fun _ => by simp
             live := hlive, open_req := hhd_ok.open_req, pend_lt := hpend_lt
+            order := headOrder
             no_due := hhd_ok.no_due, write_not_ended := hwe, errors_final := hI.errors_final
           }
           obtain ⟨evs, hsr_p⟩ := server_rejected_step aR aM cB hH kK cC hpre err hsr
@@ -318,6 +331,7 @@ theorem server_step_dispatch {ch : Choices} {config : Config}
             not_head := hbsp.not_head, not_stopped := hbsp.out.unstopped_live hsp_none
           }
         discard_ok := fun _ hr => by rcases hr with hr | hr <;> (rw [hbd] at hr; cases hr)
+        order := hI.order
         errors_final := hI.errors_final
       }
     refine hbsp.out.body_event.elim ?_ fun other => other.elim ?_ fun last => last.elim ?_ ?_
@@ -380,6 +394,7 @@ theorem server_step_dispatch {ch : Choices} {config : Config}
           recv_pos := hbd_ok.recv_pos, number_eq := hbd_ok.number_eq
           close_stops := fun hc => by rw [sc_act.rules]; exact hbd_ok.close_stops hc
           write_not_ended := by rw [sc_act.write]; exact hwe
+          order := by rw [sc_act.rules, sc_act.read]; exact hI.order hlive hbd_ok.open_proc
           errors_final := by rw [sc_act.rules]; exact hI.errors_final
         }
         have hfr_p := server_finish_receive_step aR aM cB hH kK cC hpre tr hfr
@@ -426,6 +441,7 @@ theorem server_step_dispatch {ch : Choices} {config : Config}
           paused_ok := fun _ hr => by cases hr
           body_ok := fun _ _ hr => by cases hr
           discard_ok := fun _ _ => cm.stop_requests
+          order := fun _ _ => (cm.order (hI.order hlive hbd_ok.open_proc)).waiting (by simp)
           errors_final := cm.errors_final
         }
         refine ⟨[], { inv := by simpa using hI1.of_sameCore sc, user_push := ?_ }⟩
@@ -463,6 +479,7 @@ structure EosMidInv {ch : Choices} {config : Config} (ctx : ServerCtx ch config 
   write_closed : s1.write = .Ended → ServerEvent.close ∈ log ++ evs1
   body_mid : ∀ rd, s1.read = .Body rd → EosBodyMid s1 (log ++ evs1) rd
   discard_ok : (s1.read = .Discard ∨ s1.read = .Ended) → s1.rules.stop_requests = true
+  order : s1.rules.stop_processing = false → ReadOrder s1.rules .Ended
   errors_final : ErrorsFinal s1.rules
   user_push : ∃ es1, Pushed s.user s1.user es1 ∧ ∀ e ∈ es1, NoReqHead e
 
@@ -492,6 +509,7 @@ private theorem eos_mid_of_serverInv {ch : Choices} {config : Config}
     let h := hI1.body_ok rd hlive1 hbd
     { open_proc := h.open_proc, recv_pos := h.recv_pos, number_eq := h.number_eq, not_to_close := h.not_to_close }
   discard_ok := hI1.discard_ok hlive1
+  order := fun hp => (hI1.order hlive1 hp).waiting (by simp)
   errors_final := hI1.errors_final
   user_push := hpush
 
@@ -521,6 +539,7 @@ private theorem eos_mid_of_end_requests {ch : Choices} {config : Config}
     paused_ok := fun _ hr => by cases hr
     body_ok := fun _ _ hr => by cases hr
     discard_ok := fun _ _ => rfl
+    order := fun _ => mid.order
     errors_final := mid.errors_final.of_rows rfl rfl rfl
   }
 
@@ -551,6 +570,7 @@ theorem server_end_of_stream_step {ch : Choices} {config : Config}
             let hb := hI.body_ok rd hlive hbd
             { open_proc := hb.open_proc, recv_pos := by simpa using hb.recv_pos,
               number_eq := by simpa using hb.number_eq, not_to_close := hb.not_to_close }
+          order := fun hp => (hI.order hlive hp).waiting (by simp)
           discard_ok := hI.discard_ok hlive, errors_final := hI.errors_final
           user_push := ⟨[], Pushed.refl _, by simp⟩
         }⟩
@@ -570,6 +590,7 @@ theorem server_end_of_stream_step {ch : Choices} {config : Config}
             let hb := hI.body_ok rd hlive hbd
             { open_proc := hb.open_proc, recv_pos := by simpa using hb.recv_pos,
               number_eq := by simpa using hb.number_eq, not_to_close := hb.not_to_close }
+          order := fun hp => (hI.order hlive hp).waiting (by simp)
           discard_ok := hI.discard_ok hlive, errors_final := hI.errors_final
           user_push := ⟨[], Pushed.refl _, by simp⟩
         }⟩
@@ -583,14 +604,9 @@ theorem server_end_of_stream_step {ch : Choices} {config : Config}
         | Head =>
           have hhd_ok := hI.head_ok hlive hread
           obtain ⟨hpend_lt, q, hHat⟩ := hhd_ok.started_head hst_t
-          have hwe : s.write ≠ .Ended := by
-            intro hwe
-            have hsp0 : s.rules.stop_processing = false := by
-              cases e : s.rules.stop_processing
-              · rfl
-              · have hsr0 := hhd_ok.open_req
-                rw [hI.rules_inv.procReq e] at hsr0; cases hsr0
-            exact (hI.rules_inv.opened hsp0).1 (hI.closed_log (Or.inr hwe))
+          have hsp0 := processing_at_head hI hlive hread
+          have hwe : s.write ≠ .Ended :=
+            fun hw => (hI.rules_inv.opened hsp0).1 (hI.closed_log (Or.inr hw))
           rcases hem.head_event hHat.state with h0 | ⟨err, h0⟩
           · rw [hev] at h0; cases h0
           · rw [hev] at h0; simp only [Option.some.injEq] at h0; subst h0
@@ -606,6 +622,7 @@ theorem server_end_of_stream_step {ch : Choices} {config : Config}
               again_started := fun h => by rw [hag_ra] at h; cases h
               again_seg := fun h => by rw [hag_ra] at h; cases h
               live := hlive, open_req := hhd_ok.open_req, pend_lt := hpend_lt
+              order := by rw [← hread]; exact hI.order hlive hsp0
               no_due := hhd_ok.no_due, write_not_ended := hwe, errors_final := hI.errors_final
             }
             obtain ⟨evs1, hsr_p⟩ := server_rejected_step aR aM cB hH kK cC hpre err hsr
@@ -636,6 +653,7 @@ theorem server_end_of_stream_step {ch : Choices} {config : Config}
               recv_pos := hbd_ok.recv_pos, number_eq := hbd_ok.number_eq
               close_stops := fun hc => by rw [sc_act.rules]; exact hbd_ok.close_stops hc
               write_not_ended := by rw [sc_act.write]; exact hwe
+              order := by rw [sc_act.rules, sc_act.read]; exact hI.order hlive hbd_ok.open_proc
               errors_final := by rw [sc_act.rules]; exact hI.errors_final
             }
             have hfr_p := server_finish_receive_step aR aM cB hH kK cC hpre tr hfr
@@ -674,6 +692,7 @@ theorem server_end_of_stream_step {ch : Choices} {config : Config}
                 write_closed := fun hw => by simpa using hI.closed_log (Or.inr (sc.write ▸ hw))
                 body_mid := fun _ hr => by rw [sc.read] at hr; cases hr
                 discard_ok := fun _ => by rw [sc.rules]; exact hsr1
+                order := by rw [sc.rules]; exact fun hp => (hI.order hlive hp).waiting (by simp)
                 errors_final := by rw [sc.rules]; exact hI.errors_final
                 user_push := ⟨[], hu1 ▸ Pushed.refl _, by simp⟩
               }⟩
@@ -693,6 +712,7 @@ theorem server_end_of_stream_step {ch : Choices} {config : Config}
                 stop_shape := fun hsp => ⟨(hI.stop_shape hlive hsp).1, Or.inl hread⟩
                 write_closed := fun hw => by simpa using hI.closed_log (Or.inr hw)
                 body_mid := fun _ hr => by rw [hread] at hr; cases hr
+                order := fun hp => (hI.order hlive hp).waiting (by simp)
                 discard_ok := fun _ => hsr1, errors_final := hI.errors_final
                 user_push := ⟨[], Pushed.refl _, by simp⟩
               }⟩
@@ -722,6 +742,7 @@ theorem server_end_of_stream_step {ch : Choices} {config : Config}
                 write_closed := fun hw => by simpa using hI.closed_log (Or.inr (sc.write ▸ hw))
                 body_mid := fun _ hr => by rw [sc.read] at hr; cases hr
                 discard_ok := fun _ => by rw [sc.rules]; exact hsr1
+                order := by rw [sc.rules]; exact fun hp => (hI.order hlive hp).waiting (by simp)
                 errors_final := by rw [sc.rules]; exact hI.errors_final
                 user_push := ⟨[], hu1 ▸ Pushed.refl _, by simp⟩
               }⟩
@@ -741,6 +762,7 @@ theorem server_end_of_stream_step {ch : Choices} {config : Config}
                 stop_shape := fun hsp => ⟨(hI.stop_shape hlive hsp).1, Or.inr hread⟩
                 write_closed := fun hw => by simpa using hI.closed_log (Or.inr hw)
                 body_mid := fun _ hr => by rw [hread] at hr; cases hr
+                order := fun hp => (hI.order hlive hp).waiting (by simp)
                 discard_ok := fun _ => hsr1, errors_final := hI.errors_final
                 user_push := ⟨[], Pushed.refl _, by simp⟩
               }⟩
@@ -791,6 +813,7 @@ theorem server_end_of_stream_step {ch : Choices} {config : Config}
         paused_ok := fun _ hr' => by cases hr'
         body_ok := fun _ _ hr' => by cases hr'
         discard_ok := fun _ _ => by rw [sc.rules]; exact cm.stop_requests
+        order := fun _ _ => by rw [sc.rules]; exact cm.order (mid.order hb.open_proc)
         errors_final := by rw [sc.rules]; exact cm.errors_final
       }
       refine ⟨evs1, { inv := hI2, user_push := ?_ }⟩
@@ -823,6 +846,7 @@ theorem server_end_of_stream_step {ch : Choices} {config : Config}
             paused_ok := fun _ hr' => by cases hr'
             body_ok := fun _ _ hr' => by cases hr'
             discard_ok := fun _ _ => mid.discard_ok (Or.inl hr)
+            order := fun _ => mid.order
             errors_final := mid.errors_final
           }
           user_push := ⟨es1, hp1, hno1⟩
@@ -864,128 +888,11 @@ theorem server_end_of_stream_step {ch : Choices} {config : Config}
           paused_ok := fun _ hr' => by rw [hr] at hr'; cases hr'
           body_ok := fun _ _ hr' => by rw [hr] at hr'; cases hr'
           discard_ok := fun _ _ => mid.discard_ok (Or.inr hr)
+          order := fun _ => by rw [hr]; exact mid.order
           errors_final := mid.errors_final
         }
         user_push := ⟨es1, hp1, hno1⟩
       }⟩
-
-theorem server_read_message_step {ch : Choices} {config : Config}
-    {ctx : ServerCtx ch config HEAD LINES}
-    {s s' : Http1 B H K C HEAD LINES PENDING USER WIRE} {log : List ServerEvent}
-    (hI : ServerInv ctx s log) (hlive : s.connection.live = true)
-    (hrb : s.read = .Head ∨ ∃ rd, s.read = .Body rd)
-    (hfull : ∀ held len, s.segment = some held →
-      fictionet_core.byte_stream.octets.Octets.len aR held.bytes = ok len →
-      ¬ (held.at ≥ len) → s.reading.started = false → s.rules.pending.val < PENDING.val)
-    (b : Bool)
-    (h : rules.Http1.read_message aR aM cB hH kK cC s = ok (b, s')) :
-    ∃ evs, ServerReadStepPost ctx s s' log evs := by
-  cases read_message_server_effect aR aM cB hH kK cC s s' hI.is_server (hI.again_started hlive) b h with
-  | eos hseg heos =>
-    have hag_f : s.reading.again = false := by
-      cases e : s.reading.again
-      · rfl
-      · exact absurd hseg (hI.again_seg hlive e)
-    obtain ⟨evs, heos_p⟩ := server_end_of_stream_step aR aM cB hH kK cC hI hlive hag_f b heos
-    obtain ⟨es, hp, hno⟩ := heos_p.user_push
-    exact ⟨evs, { inv := heos_p.inv, user_push := ⟨es, hp, fun num hm => False.elim (hno _ hm)⟩ }⟩
-  | released hrel =>
-    obtain ⟨hI', hu'⟩ := hI.of_release_segment hrel
-    exact ⟨[], { inv := by simpa using hI', user_push := ⟨[], hu' ▸ Pushed.refl _, by simp⟩ }⟩
-  | stepped hst held s0 s1 step d' i b3 hrp =>
-    exact server_step_dispatch aR aM cB hH kK cC hI hlive hrb hst
-      hrp.seg_eq hrp.bytes0 hrp.tail hrp.dec_step hrp.b3_eq hrp.disp
-  | startedStepped hsf held len hlen hlt d0 hd0 s0 s1 step d' i b3 hrp =>
-    have hhd : s.read = .Head := by
-      rcases hrb with h1 | ⟨rd, h1⟩
-      · exact h1
-      · have hst := (hI.body_ok rd hlive h1).started; rw [hsf] at hst; cases hst
-    have hm := decoder_request_meta s.decoder d0 hd0
-    have hHat := (Http1Rfc.request_headAt ctx.scan s.decoder d0 hI.dec_hb hd0).1
-    have hhd_ok := hI.head_ok hlive hhd
-    have hplt := hfull held len hrp.seg_eq hlen hlt hsf
-    have hI0 : ServerInv ctx
-        { s with decoder := d0, reading := { s.reading with started := true } } log := {
-      is_server := hI.is_server, cfg := hI.cfg
-      dec_server := hm.1.server.trans hI.dec_server
-      dec_config := hm.1.config.trans hI.dec_config
-      dec_hb := hm.1.head_bounds.trans hI.dec_hb
-      rules_inv := hI.rules_inv, trace_ok := hI.trace_ok
-      exch := hI.exch, no_handoff := hI.no_handoff, seg_bound := hI.seg_bound
-      again_started := fun _ _ => rfl, again_seg := hI.again_seg
-      stop_shape := hI.stop_shape, closed_log := hI.closed_log
-      head_ok := fun _ _ => {
-        open_req := hhd_ok.open_req, not_again := hhd_ok.not_again
-        no_due := hhd_ok.no_due, started_head := fun _ => ⟨hplt, [], hHat⟩
-      }
-      paused_ok := fun _ hr => by rw [hhd] at hr; cases hr
-      body_ok := fun _ _ hr => by rw [hhd] at hr; cases hr
-      discard_ok := fun _ hr => by rcases hr with hr | hr <;> (rw [hhd] at hr; cases hr)
-      errors_final := hI.errors_final
-    }
-    obtain ⟨evs, hsp⟩ := server_step_dispatch aR aM cB hH kK cC hI0 hlive hrb rfl
-      hrp.seg_eq hrp.bytes0 hrp.tail hrp.dec_step hrp.b3_eq hrp.disp
-    exact ⟨evs, { inv := hsp.inv, user_push := hsp.user_push }⟩
-
-theorem server_receive_step {ch : Choices} {config : Config}
-    {ctx : ServerCtx ch config HEAD LINES}
-    {s s' : Http1 B H K C HEAD LINES PENDING USER WIRE} {log : List ServerEvent}
-    (hI : ServerInv ctx s log) (hlive : s.connection.live = true) (b : Bool)
-    (h : rules.Http1.receive aR aM cB hH kK cC s = ok (b, s')) :
-    ∃ evs, ServerReadStepPost ctx s s' log evs := by
-  cases receive_server_effect aR aM cB hH kK cC s s' hI.is_server b h with
-  | noop eq =>
-    subst eq
-    exact ⟨[], { inv := by simpa using hI, user_push := ⟨[], Pushed.refl _, by simp⟩ }⟩
-  | readHead hr hfull hrm =>
-    exact server_read_message_step aR aM cB hH kK cC hI hlive (Or.inl hr)
-      (fun held len hsg hlen hlt hsf =>
-        rules_full_false_lt s.rules hI.rules_inv.pend (hfull held len hsg hlen hlt hsf))
-      b hrm
-  | readBody rd hr hrm =>
-    exact server_read_message_step aR aM cB hH kK cC hI hlive (Or.inr ⟨rd, hr⟩)
-      (fun _ _ _ _ _ hsf => by
-        have hst := (hI.body_ok rd hlive hr).started; rw [hsf] at hst; cases hst)
-      b hrm
-  | receiveData rd hr hrd =>
-    obtain ⟨evs, hrd_p⟩ := server_receive_data_step aR aM cB hH kK cC hI hlive rd hr b hrd
-    obtain ⟨es, hp, hno⟩ := hrd_p.user_push
-    exact ⟨evs, { inv := hrd_p.inv, user_push := ⟨es, hp, fun num hm => False.elim (hno _ hm)⟩ }⟩
-  | pausedEos hr heos =>
-    have hag_f := (hI.paused_ok hlive hr).not_again
-    obtain ⟨evs, heos_p⟩ := server_end_of_stream_step aR aM cB hH kK cC hI hlive hag_f b heos
-    obtain ⟨es, hp, hno⟩ := heos_p.user_push
-    exact ⟨evs, { inv := heos_p.inv, user_push := ⟨es, hp, fun num hm => False.elim (hno _ hm)⟩ }⟩
-  | discardEos _ hseg heos =>
-    have hag_f : s.reading.again = false := by
-      cases e : s.reading.again
-      · rfl
-      · exact absurd hseg (hI.again_seg hlive e)
-    obtain ⟨evs, heos_p⟩ := server_end_of_stream_step aR aM cB hH kK cC hI hlive hag_f b heos
-    obtain ⟨es, hp, hno⟩ := heos_p.user_push
-    exact ⟨evs, { inv := heos_p.inv, user_push := ⟨es, hp, fun num hm => False.elim (hno _ hm)⟩ }⟩
-  | discardDrop hr seg' hseg_b sc hu =>
-    have hI1 : ServerInv ctx
-        { s with segment := seg', carry := none, reading := { s.reading with again := false } } log := {
-      is_server := hI.is_server, cfg := hI.cfg, dec_server := hI.dec_server
-      dec_config := hI.dec_config, dec_hb := hI.dec_hb, rules_inv := hI.rules_inv
-      trace_ok := hI.trace_ok, exch := hI.exch, no_handoff := hI.no_handoff
-      seg_bound := fun held' h' => by
-        obtain ⟨held, hsg, hbytes⟩ := hseg_b held' h'
-        rw [hbytes]; exact hI.seg_bound held hsg
-      again_started := fun _ h => by cases h
-      again_seg := fun _ h => by cases h
-      stop_shape := hI.stop_shape, closed_log := hI.closed_log
-      head_ok := fun _ hr' => by rw [hr] at hr'; cases hr'
-      paused_ok := fun _ hr' => by rw [hr] at hr'; cases hr'
-      body_ok := fun _ _ hr' => by rw [hr] at hr'; cases hr'
-      discard_ok := hI.discard_ok, errors_final := hI.errors_final
-    }
-    exact ⟨[], { inv := by simpa using hI1.of_sameCore sc,
-                 user_push := ⟨[], hu ▸ Pushed.refl _, by simp⟩ }⟩
-  | released hrel =>
-    obtain ⟨hI', hu'⟩ := hI.of_release_segment hrel
-    exact ⟨[], { inv := by simpa using hI', user_push := ⟨[], hu' ▸ Pushed.refl _, by simp⟩ }⟩
 
 end ServerReadDispatch
 
