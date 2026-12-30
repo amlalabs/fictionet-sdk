@@ -1,3 +1,4 @@
+import Http1Engine.IdleOrigin
 import Http1Engine.Effect.Http1.TimeoutFirst
 import Http1Engine.Effect.Http1.RetryFinishSending
 
@@ -77,7 +78,7 @@ private theorem finish (held : RetryQueues s) (space : s.wire.len.val < WIRE.val
     have placed := sent_finish aR aM cB hH kK cC sent held space
     exact ⟨frame.1.write, frame.1.connection, fun _ => placed⟩
 
-theorem stop_returns (held : RetryQueues s) (enabled : IdleEnabled s) :
+theorem stop_returns (held : RetryQueues s) (enabled : CanStop s) :
     ∃ after, rules.Http1.stop aR aM cB hH kK cC s = ok after ∧ Stopped s after := by
   obtain ⟨mid, ab⟩ := abandon_returns aR aM cB hH kK cC held
   obtain ⟨write, conn, wire⟩ := abandon_frame aR aM cB hH kK cC ab
@@ -85,7 +86,7 @@ theorem stop_returns (held : RetryQueues s) (enabled : IdleEnabled s) :
   obtain ⟨state, half⟩ := half_close_returns aR aM cB hH kK cC valid
   have space : mid.wire.len.val < WIRE.val := by
     rw [wire]
-    have bound := enabled.1.2
+    have bound := enabled.2.1
     split at bound <;> split at bound <;> omega
   obtain ⟨ended, kept, sent⟩ := finish aR aM cB hH kK cC valid space half
   have both : (state.connection.peer_ended || writeEnded s.write) = true ↔

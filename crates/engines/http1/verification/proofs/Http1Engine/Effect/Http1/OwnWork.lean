@@ -191,9 +191,18 @@ theorem own_work_iff (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (o : Optio
           rw [hto]; simp only [bind_ok, hres, ho]
       | Ended => simp [hroom, hto, hres, ho]
 
-private theorem timed_out_room (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
+def stopEvents : Read → Usize
+  | .Body _ => rules.RULE_EVENTS
+  | _ => 2#usize
+
+theorem stop_events_eq (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
+    rules.Http1.stop_events aR aM cB hH kK cC s = ok (stopEvents s.read) := by
+  cases read : s.read <;> simp [rules.Http1.stop_events, read, stopEvents]
+
+theorem timed_out_room (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (h : rules.Http1.timed_out aR aM cB hH kK cC s = ok true) :
-    ∃ writes, rules.Http1.room aR aM cB hH kK cC s rules.RULE_EVENTS writes = ok true := by
+    ∃ writes, rules.Http1.stop_writes aR aM cB hH kK cC s = ok writes ∧
+      rules.Http1.room aR aM cB hH kK cC s (stopEvents s.read) writes = ok true := by
   unfold rules.Http1.timed_out at h
   ok_simp h
   obtain ⟨deadline, hd, h⟩ := h
@@ -204,28 +213,31 @@ private theorem timed_out_room (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
     cases hi : s.config.idle_timeout with
     | none => simp [hi] at hd
     | some duration =>
-      rw [hi] at hd
+      simp only [hi, stop_events_eq, bind_ok] at hd
       ok_simp hd
-      obtain ⟨writes, _, hd⟩ := hd
-      obtain ⟨room, hroom, hd⟩ := hd
+      refine hd.elim fun writes check => ?_
+      obtain ⟨stop, room, hroom, hd⟩ := check
       cases room with
       | false => simp at hd
-      | true => exact ⟨writes, hroom⟩
+      | true => exact ⟨writes, stop, hroom⟩
 
-/-- `own_work` runs only when the application queue has room for `RULE_EVENTS` (3). -/
+/-- Even a stop with no body reserves room for recovery and closure. -/
 theorem own_work_room (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (w : rules.Own)
     (h : rules.Http1.own_work aR aM cB hH kK cC s = ok (some w)) :
-    s.user.len.val + 3 ≤ USER.val := by
+    s.user.len.val + 2 ≤ USER.val := by
   cases (own_work_iff aR aM cB hH kK cC s (some w)).mp h with
   | noRoom _ bt hto ho =>
     cases bt with
     | false => cases ho
     | true =>
-      obtain ⟨writes, hroom⟩ := timed_out_room aR aM cB hH kK cC s hto
-      simpa [rules.RULE_EVENTS] using room_spec aR aM cB hH kK cC s _ writes true hroom rfl
+      obtain ⟨writes, _, hroom⟩ := timed_out_room aR aM cB hH kK cC s hto
+      have space := room_spec aR aM cB hH kK cC s _ writes true hroom rfl
+      cases e : s.read <;> simp [e, stopEvents, rules.RULE_EVENTS] at space <;> omega
   | tick hroom _ _ | sendError hroom _ _ _ _ | continueNow hroom _ _ _ _
   | finishServer hroom _ _ _ _ _ | timeoutChecked hroom _ _ _ _ _ =>
-    simpa [rules.RULE_EVENTS] using room_spec aR aM cB hH kK cC s _ _ true hroom rfl
+    have space := room_spec aR aM cB hH kK cC s _ _ true hroom rfl
+    simp [rules.RULE_EVENTS] at space
+    omega
 
 theorem own_work_server_owed (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (_hsrv : s.server = true) (ow : rules.Own)

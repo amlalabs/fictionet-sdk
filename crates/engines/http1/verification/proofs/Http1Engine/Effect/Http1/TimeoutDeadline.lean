@@ -1,3 +1,4 @@
+import Http1Engine.IdleOrigin
 import Http1Engine.Effect.Http1.TimeoutQuiet
 import Http1Engine.Effect.Http1.WakeReturns
 import Http1Engine.Effect.Rules.Owed
@@ -28,10 +29,10 @@ theorem sum_eq {a b due : U64} (sum : due.val = a.val + b.val) :
   simp only [U64.checked_add, core.num.checked_add_UScalar, run]
   rfl
 
-theorem room_for {writes : Usize} :
-    rules.Http1.room aR aM cB hH kK cC s rules.RULE_EVENTS writes = ok true ↔
-    Space s writes.val := by
-  rw [rules.RULE_EVENTS, room_iff, Space]
+theorem room_count {events writes : Usize} :
+    rules.Http1.room aR aM cB hH kK cC s events writes = ok true ↔
+    s.user.len.val + events.val ≤ USER.val ∧ s.wire.len.val + writes.val ≤ WIRE.val := by
+  rw [room_iff]
   constructor
   · intro run
     cases run with
@@ -49,27 +50,41 @@ theorem room_for {writes : Usize} :
     exact .checked (by scalar_tac) (by scalar_tac) u sub (by scalar_tac) w less
       (decide_eq_true (by scalar_tac)).symm
 
+theorem room_for {writes : Usize} :
+    rules.Http1.room aR aM cB hH kK cC s rules.RULE_EVENTS writes = ok true ↔
+    Space s writes.val := by
+  rw [room_count, rules.RULE_EVENTS]
+  rfl
+
 theorem regular_room :
     rules.Http1.room aR aM cB hH kK cC s rules.RULE_EVENTS rules.RULE_WRITES = ok true ↔
     Space s 4 := by
   rw [room_for, rules.RULE_WRITES]
   rfl
 
-private theorem stop_space (enabled : IdleEnabled s) :
-    ∃ writes, rules.Http1.stop_writes aR aM cB hH kK cC s = ok writes ∧
-      rules.Http1.room aR aM cB hH kK cC s rules.RULE_EVENTS writes = ok true := by
-  have held := enabled.1
-  simp only [room_for]
-  cases w : s.write <;> cases peer : s.connection.peer_ended <;>
-    simp [rules.Http1.stop_writes, w, peer] at held ⊢ <;> exact held
+theorem can_stop (enabled : IdleEnabled s) : CanStop s := by
+  refine ⟨?_, enabled.1.2, enabled.2⟩
+  have free := enabled.1.1
+  cases s.read <;> dsimp <;> omega
 
-private inductive Front (s : Engine) : Prop where
+private theorem stop_space (enabled : CanStop s) :
+    ∃ writes, rules.Http1.stop_writes aR aM cB hH kK cC s = ok writes ∧
+      rules.Http1.room aR aM cB hH kK cC s (stopEvents s.read) writes = ok true := by
+  have held := enabled.2.1
+  simp only [room_count]
+  have free : s.user.len.val + (stopEvents s.read).val ≤ USER.val := by
+    have places := enabled.1
+    cases e : s.read <;> simp [e, stopEvents, rules.RULE_EVENTS] at places ⊢ <;> omega
+  cases w : s.write <;> cases peer : s.connection.peer_ended <;>
+    simp [rules.Http1.stop_writes, w, peer] at held ⊢ <;> exact ⟨free, held⟩
+
+inductive Front (s : Engine) : Prop where
   | empty (read : connection.Rules.oldest s.rules = ok none) (absent : ∀ row, ¬ Oldest s row)
       (idle : connection.Rules.owed s.rules = ok .Idle)
   | present (row : connection.Info) (first : Oldest s row)
       (read : connection.Rules.oldest s.rules = ok (some row))
 
-private theorem oldest (s : Engine) : Front s := by
+theorem oldest (s : Engine) : Front s := by
   by_cases empty : s.rules.pending = 0#usize
   · exact .empty ((oldest_iff ..).2 (.empty empty rfl)) (by simp [Oldest, empty])
       ((owed_iff ..).2 (.idleEmpty empty rfl))
@@ -100,12 +115,12 @@ theorem no_duty (turn : IdleTurn s) (room : Space s 4)
   exact .inl ((owed_iff ..).2 (.nothing atFront.1 (not_le_of_gt atFront.2.1) row
     atFront.2.2 error due rfl))
 
-theorem idle_deadline {duration due : U64}
+theorem can_deadline {duration due : U64}
     (set : s.config.idle_timeout = some duration)
-    (sum : due.val = s.last_activity.val + duration.val) (enabled : IdleEnabled s) :
+    (sum : due.val = s.last_activity.val + duration.val) (enabled : CanStop s) :
     rules.Http1.idle_deadline aR aM cB hH kK cC s = ok (some due) := by
   obtain ⟨writes, count, space⟩ := stop_space aR aM cB hH kK cC enabled
-  simp only [rules.Http1.idle_deadline, set, count, space, bind_ok, ↓reduceIte,
+  simp only [rules.Http1.idle_deadline, set, stop_events_eq, count, space, bind_ok, ↓reduceIte,
     rules_may_close_eq, rules.later, sum_eq sum]
   cases server : s.server
   case false => rfl
@@ -114,10 +129,16 @@ theorem idle_deadline {duration due : U64}
   cases write : s.write
   case Ended => simp
   all_goals
-    obtain ⟨errors, body, incomplete⟩ := enabled.2 server front (by simp [write])
+    obtain ⟨errors, body, incomplete⟩ := enabled.2.2 server front (by simp [write])
   case Body => exact (body _ write).elim
   cases oldest s with
   | empty none _ _ => simp [errors, none]
   | present row oldestRow someRow => simp [errors, someRow, incomplete row oldestRow]
+
+theorem idle_deadline {duration due : U64}
+    (set : s.config.idle_timeout = some duration)
+    (sum : due.val = s.last_activity.val + duration.val) (enabled : IdleEnabled s) :
+    rules.Http1.idle_deadline aR aM cB hH kK cC s = ok (some due) :=
+  can_deadline aR aM cB hH kK cC set sum (can_stop enabled)
 
 end Http1Timeout

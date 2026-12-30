@@ -23,6 +23,13 @@ variable {s : Http1 B H K C HEAD LINES PENDING USER WIRE}
 
 structure TickEffect (s next : Engine) (w : Sending) : Prop where
   released : Released s w.number next
+  sent : Http1EngineLengthBody.Pushed s.user next.user [.BodyMayProceed w.number]
+  wire : next.wire = s.wire
+  front : next.front = s.front
+  client : next.server = s.server
+  read : next.read = s.read
+  segment : next.segment = s.segment
+  pending : next.rules.pending = s.rules.pending
   body : next.write = .Body { w with waiting := none }
   live : next.connection = s.connection
   below : next.below = s.below
@@ -49,6 +56,8 @@ theorem tick_action {w : Sending} (live : s.connection.live = true)
     have enough := room.1
     change s.user.len.val < USER.val
     omega
+  have sent := ((emit_core aR aM cB hH kK cC _ _ _ emitted).2.resolve_right
+    (fun h => (Nat.not_le_of_gt space) h.1)).2
   cases (emit_iff aR aM cB hH kK cC _ _ _).mp emitted with
   | parked _ _ _ push _ _ _ _ _ eq | unparked _ _ _ push _ _ _ eq | overrun _ _ _ _ push eq =>
     subst after
@@ -56,7 +65,8 @@ theorem tick_action {w : Sending} (live : s.connection.live = true)
         Write.Body { w with waiting := none } = .Body { old with waiting := none } :=
       ⟨w, body, rfl, rfl⟩
     exact { released := ⟨cleared, appended valid.1 space push⟩
-            body := rfl, live := rfl, below := rfl, config := rfl, now := rfl, last := rfl
+            sent, wire := rfl, body := rfl, live := rfl, below := rfl, config := rfl, now := rfl, last := rfl
+            front := rfl, client := rfl, read := rfl, segment := rfl, pending := rfl
             queues := queues }
 
 theorem continue_action {w : Sending} {due now : Time} (live : s.connection.live = true)

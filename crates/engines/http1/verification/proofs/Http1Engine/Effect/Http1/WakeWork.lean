@@ -46,9 +46,9 @@ theorem wake_idle_origin :
     cases write : s.write <;> cases peer : s.connection.peer_ended <;>
       simp [rules.Http1.stop_writes, write, peer]
   obtain ⟨n, count⟩ := stops
-  obtain ⟨_, space⟩ := wake_room aR aM cB hH kK cC s rules.RULE_EVENTS n
+  obtain ⟨_, space⟩ := wake_room aR aM cB hH kK cC s (stopEvents s.read) n
   obtain ⟨_, oldest⟩ := (wake_row s.rules).1
-  simp only [rules.Http1.idle_deadline, count, space, rules_may_close_eq,
+  simp only [rules.Http1.idle_deadline, stop_events_eq, count, space, rules_may_close_eq,
     bind_ok, oldest, rules.later]
   have due {duration} (set : s.config.idle_timeout = some duration) :
       ∃ d, s.config.idle_timeout = some d ∧

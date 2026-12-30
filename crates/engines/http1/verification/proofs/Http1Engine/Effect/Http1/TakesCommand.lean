@@ -1,7 +1,7 @@
 module
 public import Http1Engine.Effect.Http1.CommandRoom
 import all FictionetEngineHttp1.Groups.rules_Http1_takes_command
-import all FictionetEngineHttp1.Groups.rules_RULE_EVENTS
+import all FictionetEngineHttp1.Groups.rules_HEAD_EVENTS
 @[expose] public section
 
 /-! # Effect lemma for `rules.Http1.takes_command` -/
@@ -34,7 +34,7 @@ theorem takes_command_room (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
     | noRoom _ _ _ hb | wireOver _ _ _ _ hb | pieceShort _ _ _ _ _ _ _ hb => cases hb
     | checked _ _ hroom _ _ _ _ _ _ _ =>
       have := room_spec aR aM cB hH kK cC s _ _ true hroom rfl
-      simp [rules.RULE_EVENTS] at this
+      simp [rules.HEAD_EVENTS] at this
       omega
   · have := room_spec aR aM cB hH kK cC s 1#usize 0#usize true h rfl
     simp at this

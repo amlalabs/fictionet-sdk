@@ -19,11 +19,6 @@ variable (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slic
   (cB : core.clone.Clone B) (hH : fields.Head H)
   (kK : fictionet_proto_http1.http1.send.Knowledge K) (cC : Clock C)
 
-theorem own_work_room (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (w : rules.Own)
-    (h : rules.Http1.own_work aR aM cB hH kK cC s = ok (some w)) :
-    s.user.len.val + 3 ≤ USER.val :=
-  Http1EngineRuns.own_work_room aR aM cB hH kK cC s w h
-
 theorem tick_quiet (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
     Ok (rules.Http1.tick aR aM cB hH kK cC s) (Quiet s) := fun s' h => by
   rcases tick_effect aR aM cB hH kK cC s s' h with rfl | ⟨w, -, hem⟩

@@ -2,6 +2,7 @@ module
 public import Http1Engine.Effect.Http1.Active
 import all FictionetEngineHttp1.Groups.rules_Http1_timed_out
 import all FictionetEngineHttp1.Groups.rules_Http1_idle_deadline
+import all FictionetEngineHttp1.Groups.rules_RULE_EVENTS
 public import Http1Engine.Effect.Core.Octets
 import all FictionetEngineHttp1.Groups.rules_Http1_receive_stream
 @[expose] public section
@@ -72,8 +73,8 @@ theorem http1_take_below_iff (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
     cases ev with
     | Data span =>
       ok_simp h
-      obtain ⟨len, hlen, h⟩ := h
-      obtain ⟨blen, hblen, h⟩ := h
+      refine h.elim fun len sizes => ?_
+      obtain ⟨hlen, blen, hblen, h⟩ := sizes
       split at h
       · rename_i hbad
         exact .dataOverrun span rfl len blen hlen hblen hbad (ok_eq_ok.mp h).symm

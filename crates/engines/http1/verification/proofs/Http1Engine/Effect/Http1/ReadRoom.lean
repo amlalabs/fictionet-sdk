@@ -3,6 +3,7 @@ public import Http1Engine.Effect.Http1.Room
 public import Http1Engine.Effect.Rules.Pending
 import all FictionetEngineHttp1.Groups.connection_Rules_impl_pending
 import all FictionetEngineHttp1.Groups.rules_HEAD_EVENTS
+import all FictionetEngineHttp1.Groups.rules_Http1_read_room
 @[expose] public section
 
 /-! # Effect lemma for `rules.Http1.read_room` -/
@@ -44,12 +45,9 @@ theorem read_room_iff (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (b : Bool
     · rename_i hp; exact .parked (by simpa using hp) (ok_eq_ok.mp h).symm
     · rename_i hp
       have hp' : s.parked = 0#usize := UScalar.eq_of_val_eq (by simpa using hp)
-      simp only [Http1EngineRules.rules_pending_eq, bind_ok] at h
+      simp only [Http1EngineRules.rules_pending_eq, hev, bind_ok] at h
       ok_simp h
       obtain ⟨ends, hends, h⟩ := h
-      rw [hev] at h
-      obtain ⟨a, ha, h⟩ := h
-      rw [ok_eq_ok] at ha; subst ha
       exact .checked hp' ends hends h
   · intro h
     cases h with

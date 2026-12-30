@@ -18,16 +18,16 @@ local notation "Engine" => Http1 B H K C HEAD LINES PENDING USER WIRE
 
 variable {s next : Http1 B H K C HEAD LINES PENDING USER WIRE}
 
-private def NoOutput (s next : Engine) : Prop :=
+def NoOutput (s next : Engine) : Prop :=
   next.front.isSome = s.front.isSome ∧ next.wire.len = s.wire.len
 
-private theorem encoded {head line room kind wait ctx out}
+theorem encoded {head line room kind wait ctx out}
     (run : rules.Http1.encode_request aR aM cB hH kK cC s head line room kind wait ctx =
       ok (out, next)) :
     next.now = s.now ∧ Unchanged s next ∧ NoOutput s next := by
   cases (encode_request_iff aR aM cB hH kK cC _ _ _ _ _ _ _ _).mp run <;> grind only [NoOutput, Unchanged]
 
-private theorem inserted {n h answer}
+theorem inserted {n h answer}
     (run : rules.Http1.insert aR aM cB hH kK cC s n h = ok (answer, next)) :
     next.now = s.now ∧ Unchanged s next ∧ NoOutput s next := by
   cases (http1_insert_iff aR aM cB hH kK cC _ _ _ _ _).mp run <;> subst next <;> simp [Unchanged, NoOutput]

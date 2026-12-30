@@ -28,19 +28,20 @@ variable {s next : Http1 B H K C HEAD LINES PENDING USER WIRE}
 variable {cfg : Config} {old : Times}
 
 private theorem unpark (run : rules.Http1.unpark aR aM cB hH kK cC s = ok next) :
-    Unchanged s next ∧ next.now = s.now := by
-  cases (unpark_iff aR aM cB hH kK cC _ _).mp run <;> subst next <;> exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
+    next = { s with parked := next.parked } := by
+  cases (unpark_iff ..).mp run <;> subst next <;> rfl
 
-private theorem drain {ev} (run : Http1.give_above aR aM cB hH kK cC s = ok (ev, next)) :
-    Unchanged s next ∧ next.now = s.now := by
+theorem drain {ev} (run : Http1.give_above aR aM cB hH kK cC s = ok (ev, next)) :
+    fictionet_core.queue.Queue.pop s.user = ok (ev, next.user) ∧
+    next = { s with user := next.user, parked := next.parked, user_octets := next.user_octets } := by
   unfold Http1.give_above at run
-  obtain ⟨⟨item, q⟩, _, run⟩ := bind_eq_ok.mp run
+  obtain ⟨⟨item, q⟩, pop, run⟩ := bind_eq_ok.mp run
   cases item with
-  | none => ok_simp run; grind only [Unchanged]
+  | none => ok_simp run; grind only
   | some event =>
     cases event <;> ok_simp run
     case' EndMessage => split at run <;> ok_simp run
-    all_goals grind only [Unchanged, → unpark]
+    all_goals grind only [→ unpark]
 
 private theorem drained {out} (run : Http1.give_below aR aM cB hH kK cC s = ok (out, next)) :
     next.now = s.now ∧ next.config = s.config ∧ next.write = s.write ∧
@@ -52,7 +53,7 @@ private theorem drained {out} (run : Http1.give_below aR aM cB hH kK cC s = ok (
 
 open Http1EnginePortIntake
 
-private theorem update {a : Call B H} (record : Recorded cfg old s) (safe : WriterSafe s)
+theorem update {a : Call B H} (record : Recorded cfg old s) (safe : WriterSafe s)
     (ran : Returned driver s a next) :
     ∃ m, Update aR cfg s next old a m ∧ Recorded cfg m next := by
   cases a with
@@ -60,13 +61,13 @@ private theorem update {a : Call B H} (record : Recorded cfg old s) (safe : Writ
   | below => exact receive_update aR aM cB hH kK cC record safe ran
   | step => exact step_update aR aM cB hH kK cC record safe ran
   | giveAbove =>
-    obtain ⟨frame, clock⟩ := drain aR aM cB hH kK cC ran
-    refine ⟨old, rfl, ?_⟩
-    exact {
-      settings := frame.1.trans record.settings
-      clock := clock.trans record.clock
-      stamp := frame.2.2.trans record.stamp
-      alarm := frame.2.1.symm ▸ record.alarm }
+    obtain ⟨_, frame⟩ := drain aR aM cB hH kK cC ran
+    rw [frame]
+    exact ⟨old, rfl, {
+      settings := record.settings
+      clock := record.clock
+      stamp := record.stamp
+      alarm := record.alarm }⟩
   | giveBelow item =>
     obtain ⟨clock, config, write, stamp⟩ := drained aR aM cB hH kK cC ran
     rw [record.clock, record.stamp] at stamp

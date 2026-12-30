@@ -26,7 +26,7 @@ theorem reserve_writes : rules.RULE_WRITES + rules.READ_WRITES = ok 6#usize := b
 theorem command_room_returns :
     Returns (rules.Http1.command_room aR aM cB hH kK cC s) := by
   have writes := reserve_writes
-  obtain ⟨space, room⟩ := wake_room aR aM cB hH kK cC s rules.RULE_EVENTS 6#usize
+  obtain ⟨space, room⟩ := wake_room aR aM cB hH kK cC s rules.HEAD_EVENTS 6#usize
   simp only [Returns, command_room_iff]
   cases space
   · exact ⟨_, .noRoom _ writes room rfl⟩

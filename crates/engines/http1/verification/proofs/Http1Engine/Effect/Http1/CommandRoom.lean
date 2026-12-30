@@ -1,7 +1,7 @@
 module
 public import Http1Engine.Effect.Http1.Room
 public import Http1Engine.Effect.Rules.Full
-import all FictionetEngineHttp1.Groups.rules_RULE_EVENTS
+import all FictionetEngineHttp1.Groups.rules_HEAD_EVENTS
 @[expose] public section
 
 /-! # Effect lemma for `rules.Http1.command_room` -/
@@ -28,18 +28,18 @@ def commandRoomBlocked (full server : Bool) (w : Write) : Bool :=
 /-- Exact run relation of `rules.Http1.command_room`. -/
 inductive CommandRoomRun (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (b : Bool) : Prop where
   | noRoom (i : Usize) (hi : rules.RULE_WRITES + rules.READ_WRITES = ok i)
-      (hroom : rules.Http1.room aR aM cB hH kK cC s rules.RULE_EVENTS i = ok false)
+      (hroom : rules.Http1.room aR aM cB hH kK cC s rules.HEAD_EVENTS i = ok false)
       (hb : b = false)
   | wireOver (i : Usize) (hi : rules.RULE_WRITES + rules.READ_WRITES = ok i)
-      (hroom : rules.Http1.room aR aM cB hH kK cC s rules.RULE_EVENTS i = ok true)
+      (hroom : rules.Http1.room aR aM cB hH kK cC s rules.HEAD_EVENTS i = ok true)
       (hover : s.wire_octets > s.config.transport_octets) (hb : b = false)
   | pieceShort (i : Usize) (hi : rules.RULE_WRITES + rules.READ_WRITES = ok i)
-      (hroom : rules.Http1.room aR aM cB hH kK cC s rules.RULE_EVENTS i = ok true)
+      (hroom : rules.Http1.room aR aM cB hH kK cC s rules.HEAD_EVENTS i = ok true)
       (hnover : ¬ s.wire_octets > s.config.transport_octets)
       (i1 : Usize) (hi1 : s.config.transport_octets - s.wire_octets = ok i1)
       (hlt : i1 < s.config.piece) (hb : b = false)
   | checked (i : Usize) (hi : rules.RULE_WRITES + rules.READ_WRITES = ok i)
-      (hroom : rules.Http1.room aR aM cB hH kK cC s rules.RULE_EVENTS i = ok true)
+      (hroom : rules.Http1.room aR aM cB hH kK cC s rules.HEAD_EVENTS i = ok true)
       (hnover : ¬ s.wire_octets > s.config.transport_octets)
       (i1 : Usize) (hi1 : s.config.transport_octets - s.wire_octets = ok i1)
       (hge : ¬ i1 < s.config.piece)
@@ -54,8 +54,8 @@ theorem command_room_iff (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (b : B
   constructor
   · intro h
     ok_simp h
-    obtain ⟨i, hi, h⟩ := h
-    obtain ⟨br, hbr, h⟩ := h
+    refine h.elim fun i room => ?_
+    obtain ⟨hi, br, hbr, h⟩ := room
     split at h
     · rename_i hbt; subst hbt
       split at h
@@ -65,8 +65,8 @@ theorem command_room_iff (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (b : B
         split at h
         · exact .pieceShort i hi hbr ‹_› i1 hi1 ‹_› (ok_eq_ok.mp h).symm
         · ok_simp h
-          obtain ⟨full, hfull, h⟩ := h
-          obtain ⟨b1, hb1, hb⟩ := h
+          refine h.elim fun full blocked => ?_
+          obtain ⟨hfull, b1, hb1, hb⟩ := blocked
           have hblk : b1 = commandRoomBlocked full s.server s.write := by
             unfold commandRoomBlocked
             cases full <;> cases hs : s.server <;> cases hw : s.write <;>
