@@ -380,13 +380,13 @@ def BroadcastOf (c : fictionet_core.addresses.Cidr) (a : Nat) : Prop :=
   isV6 c.address = false ∧ c.length.val < 31 ∧ a = valueOf c.address / size * size + (size - 1)
 
 /-- A host may not hold it: a prefix longer than the address; for IPv4 an address of 0/8 or 127/8, a
-group, a reserved one, the broadcast address of a network in the list, or a network that takes in
-255.255.255.255 (RFC 1122 3.2.1.3); for IPv6 the unspecified or the loopback address or a group (RFC 4291 2.5, 2.7). -/
+group, a reserved one, the broadcast address of a network in the list, a network that takes in
+255.255.255.255 (RFC 1122 3.2.1.3), or 169.254.255.255, the broadcast address of the Link-Local prefix (RFC 3927 2.6.2); for IPv6 the unspecified or the loopback address or a group (RFC 4291 2.5, 2.7). -/
 def NotForHosts (all : List fictionet_core.addresses.Cidr) (c : fictionet_core.addresses.Cidr) : Prop :=
   let a := valueOf c.address
   widthOf (isV6 c.address) < c.length.val ∨
     (if isV6 c.address then a ≤ 1 ∨ a / 2 ^ 120 = 255
-      else a / 2 ^ 24 = 0 ∨ a / 2 ^ 24 = 127 ∨ 224 ≤ a / 2 ^ 24 ∨ BroadcastOf c (2 ^ 32 - 1) ∨
+      else a / 2 ^ 24 = 0 ∨ a / 2 ^ 24 = 127 ∨ 224 ≤ a / 2 ^ 24 ∨ BroadcastOf c (2 ^ 32 - 1) ∨ a = 0xA9FEFFFF ∨
         ∃ other ∈ all, BroadcastOf other a)
 
 /-- The addresses of one family that a call asked for, in order. -/

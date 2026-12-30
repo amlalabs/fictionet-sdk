@@ -53,6 +53,25 @@
   that link or beyond it.
 - **Goes away** No.
 
+## 169.254.255.255 is the address of no host, on every network
+
+- **Does** The host discards a datagram from 169.254.255.255, the broadcast
+  address of the IPv4 Link-Local prefix, also when none of its own networks is
+  on that prefix. It sends no ICMP error to that address, and has it neither as
+  an address of its own nor as one that it takes in under `any_ip`. Linux knows
+  that address as a broadcast address only at a host on that prefix: elsewhere
+  it takes the datagram and answers it (v6.12, `__fib_validate_source` in
+  net/ipv4/fib_frontend.c, which asks the routes what kind of address the
+  source is).
+- **RFC 1122 section 3.2.1.3** "A host MUST silently discard an incoming
+  datagram containing an IP source address that is invalid by the rules of this
+  section." **RFC 3927 section 2.6.2** calls 169.254.255.255 "the broadcast
+  address for the Link-Local prefix".
+- **Kind** Follows the RFCs.
+- **Why** The prefix is the same on every link, so its broadcast address is
+  never that of a single host.
+- **Goes away** No.
+
 ## A program does not reach its own host at a loopback address
 
 - **Does** The host holds no address in 127.0.0.0/8 and not `::1`, on any

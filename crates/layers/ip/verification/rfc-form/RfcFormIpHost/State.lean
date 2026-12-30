@@ -455,11 +455,11 @@ def Carries4Reply (limit : Nat) (out : Ipv4Datagram) (fs : List StackBoundary.Fr
       ∀ p ∈ dgs.zip fs, Carries4 p.1 p.2 ∧ p.2.bytes.length ≤ limit)
 
 /-- The context of IPv4 ICMP errors at this host (`Icmp4ErrorContext`): a
-host, the broadcasts of its connected networks, its addresses, and the
+host, the broadcasts of its connected networks and of the Link-Local prefix, its addresses, and the
 transport protocols it supports, `supports`. -/
 def errorContext4 (cfg : HostConfig) (supports : Nat → Bool) : Icmp4ErrorContext where
   isRouter := false
-  srcIsBroadcast a := cfg.broadcast4 (natBytes 4 a.toNat) = true
+  srcIsBroadcast a := (cfg.broadcast4 (natBytes 4 a.toNat) || linkLocalBroadcast4 (natBytes 4 a.toNat)) = true
   host := hostAddresses cfg
   supportsProtocol := supports
   arrivalNetwork a := cfg.onNet4 (natBytes 4 a.toNat) = true

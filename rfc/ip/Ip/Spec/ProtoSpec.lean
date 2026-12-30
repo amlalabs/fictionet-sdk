@@ -76,14 +76,15 @@ RFC 1812 4.2.2.11:
 -/
 /-- Source addresses a host must discard: "A host MUST silently discard an
 incoming datagram containing an IP source address that is invalid by the rules
-of this section": limited broadcast (c), directed broadcast (d)-(f), loopback from
+of this section": limited broadcast (c), directed broadcast (d)-(f), 169.254.255.255, "the
+broadcast address for the Link-Local prefix" (RFC 3927 2.6.2), loopback from
 outside the host (g: "MUST NOT appear outside a host"), and multicast ("not a
 broadcast or multicast address"). A Class E source is taken, as Linux takes
 it (`ip_route_input_slow`): RFC 1122 3.2.1.3 lists no rule for it, and RFC
 1122 3.2.2 only forbids an ICMP error to it, since it does "not define a
 single host" (`Icmp4ErrorForbidden`). -/
 def Ipv4SourceInvalid (cfg : Ipv4HostConfig) (arrivedFromNetwork : Bool) (src : BitVec 32) : Prop :=
-  v4IsLimitedBroadcast src ∨ cfg.directedBroadcast src ∨ v4IsMulticast src ∨
+  v4IsLimitedBroadcast src ∨ cfg.directedBroadcast src ∨ src = 0xA9FEFFFF#32 ∨ v4IsMulticast src ∨
   (arrivedFromNetwork ∧ v4IsLoopback src) ∨
   (arrivedFromNetwork ∧ cfg.rejectOwnSource = true ∧ cfg.ownAddress src)
 

@@ -44,9 +44,11 @@ def IpAdmissionView.holds4 (view : IpAdmissionView) (address : U32) : Bool :=
 def IpAdmissionView.holds6 (view : IpAdmissionView) (address : U128) : Bool :=
   view.addresses6.held.any fun cidr => decide (cidr.address = address)
 
-/-- A unicast IPv4 source: not `0/8`, not `127/8`, below `224/4`. -/
+/-- A unicast IPv4 source: not `0/8`, not `127/8`, below `224/4`, and not 169.254.255.255, the broadcast address of the Link-Local
+prefix (RFC 3927 2.6.2). -/
 def unicastSource4 (address : U32) : Bool :=
-  address.val / 2 ^ 24 != 0 && address.val / 2 ^ 24 != 127 && decide (address.val / 2 ^ 28 < 14)
+  address.val / 2 ^ 24 != 0 && address.val / 2 ^ 24 != 127 && decide (address.val / 2 ^ 28 < 14) &&
+    address.val != 0xA9FEFFFF
 
 /-- A unicast IPv6 source: not `::`, not `::1`, not multicast. -/
 def unicastSource6 (address : U128) : Bool :=

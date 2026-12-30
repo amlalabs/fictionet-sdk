@@ -120,9 +120,10 @@ RFC 1122 3.3.6:
   multicast or broadcast destination address.
 -/
 /-- Whether `dst` is a valid IPv4 unicast address: not 0/8, not 127/8, not
-multicast (224/4), and not class E / limited broadcast (240/4). -/
+multicast (224/4), not class E / limited broadcast (240/4), and not 169.254.255.255, "the broadcast
+address for the Link-Local prefix" (RFC 3927 2.6.2). -/
 def validUnicast4 (dst : BitVec 32) : Prop :=
-  dst.toNat / 2 ^ 24 ≠ 0 ∧ dst.toNat / 2 ^ 24 ≠ 127 ∧ dst.toNat / 2 ^ 28 < 14
+  dst.toNat / 2 ^ 24 ≠ 0 ∧ dst.toNat / 2 ^ 24 ≠ 127 ∧ dst.toNat / 2 ^ 28 < 14 ∧ dst ≠ 0xA9FEFFFF#32
 
 /-- Whether `dst` is a valid IPv6 unicast address: not unspecified (`::`), not
 loopback (`::1`), and not multicast (`ff00::/8`). -/

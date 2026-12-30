@@ -22,11 +22,11 @@ def BroadcastOf4 (c : Cidr4) (a : Nat) : Prop :=
   c.«prefix».val < 31 ∧ a = c.address.val / size * size + (size - 1)
 
 /-- No host may hold the IPv4 address `c` in the list `all`: a prefix over 32, an address of 0/8 or
-127/8, a group or a reserved one, on a network whose broadcast address is 255.255.255.255, or the
-broadcast address of a network in the list (RFC 1122 3.2.1.3). -/
+127/8, a group or a reserved one, on a network whose broadcast address is 255.255.255.255, the
+broadcast address of a network in the list (RFC 1122 3.2.1.3), or that of the Link-Local prefix (RFC 3927 2.6.2). -/
 def NotForHosts4 (all : List Cidr4) (c : Cidr4) : Prop :=
   32 < c.«prefix».val ∨ c.address.val / 2 ^ 24 = 0 ∨ c.address.val / 2 ^ 24 = 127 ∨ 224 ≤ c.address.val / 2 ^ 24 ∨
-    BroadcastOf4 c (2 ^ 32 - 1) ∨ ∃ other ∈ all, BroadcastOf4 other c.address.val
+    BroadcastOf4 c (2 ^ 32 - 1) ∨ c.address.val = 0xA9FEFFFF ∨ ∃ other ∈ all, BroadcastOf4 other c.address.val
 
 /-- No host may hold the IPv6 address `c`: a prefix over 128, `::`, `::1`, or a group (RFC 4291 2.5.2,
 2.5.3, 2.7). -/

@@ -329,6 +329,17 @@ structure HostConfig where
   oldMtu : Nat → Nat → Nat → Nat := legacyMtu
 
 /- RFC text (verbatim):
+RFC 3927 2.6.2:
+   Whichever interface is used, if the destination address is in the
+   169.254/16 prefix (excluding the address 169.254.255.255, which is
+   the broadcast address for the Link-Local prefix), then the sender
+   MUST ARP for the destination address and then send its packet
+   directly to the destination on the same physical link.
+-/
+/-- 169.254.255.255, "the broadcast address for the Link-Local prefix", whether or not the host is on a network of that prefix. -/
+def linkLocalBroadcast4 (a : List UInt8) : Bool := a == [169, 254, 255, 255]
+
+/- RFC text (verbatim):
 RFC 791 3.2:
   Every internet module must be able to forward a datagram of 68
   octets without further fragmentation.  This is because an internet
@@ -514,7 +525,7 @@ structure HostConfig.Valid (cfg : HostConfig) : Prop where
   IPv6 (RFC 4291 2.8; RFC 4443 2.2 and 4.2). Anycast cannot satisfy that
   source obligation. -/
   local4 : ∀ a, cfg.local4 a = true → a.length = 4 ∧
-    byteAt a 0 ≠ 0 ∧ byteAt a 0 ≠ 127 ∧ byteAt a 0 < 224 ∧ cfg.broadcast4 a = false
+    byteAt a 0 ≠ 0 ∧ byteAt a 0 ≠ 127 ∧ byteAt a 0 < 224 ∧ cfg.broadcast4 a = false ∧ linkLocalBroadcast4 a = false
   own6 : ∀ a, cfg.own6 a = true → a.length = 16 ∧ byteAt a 0 ≠ 255 ∧
     a.all (· == 0) = false
   source6 : ∃ a, a.length = 16 ∧ cfg.own6 a = true ∧ byteAt a 0 ≠ 255 ∧
@@ -677,9 +688,11 @@ RFC 1122 3.2.1.3:
 address", loopback addresses "MUST NOT appear outside a host", and a source
 is never multicast. `{0, 0}` stays valid: it is the source used while a host
 learns its address. A Class E source is taken, as Linux takes it
-(`ip_route_input_slow`); no ICMP error goes to it (`singleHost4`). -/
+(`ip_route_input_slow`); no ICMP error goes to it (`singleHost4`). The broadcast
+address of the Link-Local prefix is no source at a host that is not on that
+prefix either (`rfc/ip/DEVIATIONS.md`). -/
 def validSource4 (cfg : HostConfig) (a : List UInt8) : Bool :=
-  !limited4 a && !cfg.broadcast4 a && !multicast4 a && !loopback4 a
+  !limited4 a && !linkLocalBroadcast4 a && !cfg.broadcast4 a && !multicast4 a && !loopback4 a
 
 /-- Source validation for an interface that rejects its own assigned IPv4 sources. -/
 def validSource4InProfile (cfg : HostConfig) (a : List UInt8) (rejectOwnSource : Bool) : Bool :=
@@ -701,7 +714,7 @@ RFC 1122 3.2.2:
 /-- RFC 1122 3.2.2: a source that defines a single host (not zero, loopback,
 broadcast, multicast or Class E). -/
 def singleHost4 (cfg : HostConfig) (a : List UInt8) : Bool :=
-  byteAt a 0 != 0 && !loopback4 a && !limited4 a && !cfg.broadcast4 a &&
+  byteAt a 0 != 0 && !loopback4 a && !limited4 a && !linkLocalBroadcast4 a && !cfg.broadcast4 a &&
     !multicast4 a && !classE4 a
 
 /-! ## IPv4 header (RFC 791 3.1) -/

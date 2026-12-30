@@ -130,11 +130,11 @@ RFC 1122 3.2.1.3:
 -/
 /-- The IPv4 addresses a host may hold together (RFC 1122 3.2.1.3): none of network 0 (a) or 127 (g), of
 class D or E, or that is a directed broadcast address of one of the networks (d), nor a network
-whose directed broadcast is the limited one (c); and none whose network number or host number is 0.
+whose directed broadcast is the limited one (c); not the broadcast address of the Link-Local prefix (RFC 3927 2.6.2); and none whose network number or host number is 0.
 A /31 has no reserved host number (RFC 3021 2.1), and a /32 has no host number. -/
 def MayHold4 (addrs : List Cidr4) : Prop :=
   ∀ c ∈ addrs, c.«prefix».val ≤ 32 ∧ c.address.val / 2 ^ 24 ≠ 0 ∧ c.address.val / 2 ^ 24 ≠ 127 ∧
-    c.address.val / 2 ^ 24 < 224 ∧ (c.«prefix».val < 31 → directedBroadcast4 c ≠ BitVec.allOnes 32) ∧
+    c.address.val / 2 ^ 24 < 224 ∧ c.address.val ≠ 0xA9FEFFFF ∧ (c.«prefix».val < 31 → directedBroadcast4 c ≠ BitVec.allOnes 32) ∧
     c.address.bv &&& cidrMask4 c.«prefix».val ≠ 0 ∧
     (c.«prefix».val < 31 → c.address.bv &&& ~~~(cidrMask4 c.«prefix».val) ≠ 0) ∧
     ∀ net ∈ addrs, net.«prefix».val < 31 → c.address.bv ≠ directedBroadcast4 net
