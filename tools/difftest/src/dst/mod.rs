@@ -11,8 +11,9 @@
 //! exceeded, parameter problem, source quench), and UDP datagrams of every
 //! size and checksum, whole or in fragments (missing, duplicated,
 //! overlapping, out of order, late, of odd length), to open and closed
-//! ports, both ways, and pings, whole or in fragments, with more data than
-//! a packet holds.
+//! ports, both ways, pings, whole or in fragments, with more data than
+//! a packet holds, and packets that are not a connection's but name its
+//! ports: ICMP errors of the other IP family and IPv4-mapped sources.
 //!
 //! The seed runs on every in-process stack as the stack under test against
 //! one peer the seed draws (Fictionet, smoltcp, or lwIP with the `lwip`
@@ -33,6 +34,7 @@ pub mod judge;
 pub(crate) mod peer_faults;
 pub mod pings;
 pub mod plan;
+pub mod strays;
 pub mod world;
 
 use std::collections::BTreeMap;
@@ -249,7 +251,11 @@ pub fn v6_fragments(scenario: &Scenario) -> bool {
         .pings
         .iter()
         .any(|p| p.v6 && (p.pieces.is_some() || p.size + 48 > 1500));
-    udp || pings || (smaller_path && scenario.conns.iter().any(|c| c.v6))
+    let strays = scenario
+        .strays
+        .iter()
+        .any(|x| matches!(x.kind, strays::Kind::OtherFamily(plan::Icmp::TooBig(_), _)));
+    udp || pings || ((smaller_path || strays) && scenario.conns.iter().any(|c| c.v6))
 }
 
 /// Whether the stack cannot run the scenario: lwIP those of
@@ -1281,6 +1287,15 @@ fn smaller(s: &Scenario) -> Vec<Scenario> {
             }
             _ => true,
         });
+        t.strays.retain(|x| x.conn != i);
+        for x in &mut t.strays {
+            x.conn -= usize::from(x.conn > i);
+        }
+        out.push(t);
+    }
+    for i in 0..s.strays.len() {
+        let mut t = s.clone();
+        t.strays.remove(i);
         out.push(t);
     }
     for i in 0..s.udp.len() {

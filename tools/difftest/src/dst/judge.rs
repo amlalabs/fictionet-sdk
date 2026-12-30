@@ -183,6 +183,9 @@ fn spoilers(s: &Scenario, out: &Outcome, i: usize) -> Vec<(&'static str, &'stati
             "RFC 9293 3.10.7.1 (a SYN that finds no socket in LISTEN is reset; the one socket listening was in SYN-RECEIVED with another port's SYN)",
         ));
     }
+    if super::strays::listener_taken(s, out, i).is_some() {
+        v.push(("listener-taken-by-a-mapped-syn", super::strays::MAPPED_SYN));
+    }
     if c.extra.syn_flood.is_some() && reset_peer(out, c) {
         v.push((
             "listener-cookie-reset",
@@ -3960,6 +3963,7 @@ pub fn judge(s: &Scenario, out: &Outcome) -> Judged {
     tcp_checks(s, out, &mut j);
     udp_checks(s, out, &mut j);
     j.findings.extend(super::pings::checks(s, out));
+    j.findings.extend(super::strays::checks(s, out));
     ptb_rule(s, out, &mut j);
     let mut reneged = renege_rule(s, out, &mut j);
     reneged.extend(round11_rules(s, out, &mut j));

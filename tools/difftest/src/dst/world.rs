@@ -20,6 +20,7 @@ use super::plan::{
     Act, Chaos, Conn, Event as NetEvent, Forge, Fragments, Icmp, Net, Open, Rng, Scenario, Strip,
     TimeWaitSyn, To, Udp, When, flood_port,
 };
+use super::strays::Stray;
 use crate::app::{App, Mode, NO_SOURCE, Report, Role, Spec};
 use crate::link::Direction;
 use crate::monitor::{Event, Monitor, Violation};
@@ -961,7 +962,7 @@ fn strip_options(frame: &mut [u8], strip: Strip) -> bool {
     changed
 }
 
-fn tcp_ports(frame: &[u8]) -> Option<(u16, u16, u8)> {
+pub(super) fn tcp_ports(frame: &[u8]) -> Option<(u16, u16, u8)> {
     let v = frames::view(frames::ip_of(frame))?;
     if v.protocol != 6 || v.fragment {
         return None;
@@ -1132,11 +1133,11 @@ impl Link {
 
 /// What the wire showed of one direction of a connection.
 #[derive(Debug, Clone, Default)]
-struct WireSide {
+pub(super) struct WireSide {
     snd_max: Option<u32>,
     last: Option<(u32, u32, u16)>,
     synchronized: bool,
-    frames: Vec<Vec<u8>>,
+    pub(super) frames: Vec<Vec<u8>>,
 }
 
 fn wire_side(events: &[Event], d: Direction, sport: u16, dport: u16) -> WireSide {
@@ -1496,7 +1497,7 @@ fn dad_target(frame: &[u8]) -> Option<Ipv6Addr> {
     Some(Ipv6Addr::from(t))
 }
 
-fn ip_frame_for(to_subject: bool, packet: &[u8]) -> Vec<u8> {
+pub(super) fn ip_frame_for(to_subject: bool, packet: &[u8]) -> Vec<u8> {
     if to_subject {
         frames::ethernet(GUEST_MAC, SUBJECT_MAC, packet)
     } else {
@@ -1755,6 +1756,7 @@ fn run_within(
     let mut pings = super::pings::requests(scenario, !real)
         .into_iter()
         .peekable();
+    let mut strays = scenario.strays.iter().peekable();
     let clock = Instant::now();
     let mut turns: u64 = 0;
     let mut now: i64 = 0;
@@ -1776,6 +1778,9 @@ fn run_within(
             }
             events_done[k] = true;
             inject(scenario, e, now, &mut link, &mut out);
+        }
+        while let Some(stray) = strays.next_if(|x| x.at <= now) {
+            stray_in(scenario, stray, now, &mut link, &mut out);
         }
         // UDP items.
         for (i, item) in scenario.udp.iter().enumerate() {
@@ -1956,6 +1961,7 @@ fn run_within(
             && peer_started.iter().all(|s| *s)
             && pending_udp.is_empty()
             && pings.peek().is_none()
+            && strays.peek().is_none()
             && peer.udp_done();
         for i in 0..scenario.conns.len() {
             let sync = apps.sides[i].synchronized() || apps.sides[i].entered(TcpState::SynReceived);
@@ -2008,6 +2014,7 @@ fn run_within(
             Some(scenario.limit),
             pending_udp.iter().map(|p| p.0).min(),
             pings.peek().map(|p| p.0),
+            strays.peek().map(|x| x.at),
             scenario
                 .events
                 .iter()
@@ -2210,7 +2217,7 @@ fn mark(out: &mut Outcome, lost: bool) {
 }
 
 /// The ICMP type and code of `icmp` for the family.
-const fn icmp_code(icmp: Icmp, v6: bool) -> ((u8, u8), u32) {
+pub(super) const fn icmp_code(icmp: Icmp, v6: bool) -> ((u8, u8), u32) {
     match (icmp, v6) {
         (Icmp::Unreachable(code), false) => ((3, code), 0),
         (Icmp::Unreachable(0), true) => ((1, 0), 0),
@@ -2227,6 +2234,86 @@ const fn icmp_code(icmp: Icmp, v6: bool) -> ((u8, u8), u32) {
         (Icmp::ParameterProblem, true) => ((4, 0), 6),
         (Icmp::SourceQuench, _) => ((4, 0), 0),
     }
+}
+
+/// The segment `forge` makes between `ports` (from, to), and whether it lies
+/// in the receiver's window, as the wire showed what the two sides sent. None
+/// before both spoke, and for what is not made from their numbers.
+pub(super) fn forged(
+    forge: Forge,
+    (sport, dport): (u16, u16),
+    sender: &WireSide,
+    receiver: &WireSide,
+) -> Option<(Seg, bool)> {
+    let rcv_nxt = sender.snd_max?;
+    let (_, _, window) = receiver.last?;
+    let snd_max = receiver.snd_max.unwrap_or(0);
+    let window_octets = u32::from(window).max(1);
+    let mut in_window = false;
+    let mut seg = Seg {
+        sport,
+        dport,
+        ack: snd_max,
+        window: 1024,
+        ..Seg::default()
+    };
+    match forge {
+        Forge::RstExact => {
+            seg.seq = rcv_nxt;
+            seg.flags = flag::RST | flag::ACK;
+            in_window = true;
+        }
+        Forge::RstInWindow(off) => {
+            seg.seq = rcv_nxt.wrapping_add(1 + off % window_octets);
+            seg.flags = flag::RST | flag::ACK;
+            in_window = true;
+        }
+        Forge::RstBelow => {
+            seg.seq = rcv_nxt.wrapping_sub(0x4000_0000);
+            seg.flags = flag::RST | flag::ACK;
+        }
+        Forge::RstAbove => {
+            seg.seq = rcv_nxt.wrapping_add(0x6000_0000);
+            seg.flags = flag::RST | flag::ACK;
+        }
+        Forge::Syn => {
+            seg.seq = rcv_nxt.wrapping_add(1 + window_octets / 2);
+            seg.flags = flag::SYN;
+            seg.ack = 0;
+            in_window = true;
+        }
+        Forge::AckUnsent => {
+            seg.seq = rcv_nxt;
+            seg.ack = snd_max.wrapping_add(100_000);
+            seg.flags = flag::ACK;
+        }
+        Forge::TimeWaitSyn(_) | Forge::FloodSyn(_) | Forge::Replay(_) => return None,
+    }
+    Some((seg, in_window))
+}
+
+/// Sends `stray`, unless the wire has not shown yet what it is made from.
+/// The record of the wire leaves it out, so that no rule takes it for a
+/// packet of its connection.
+fn stray_in(scenario: &Scenario, stray: &Stray, now: i64, link: &mut Link, out: &mut Outcome) {
+    let c = &scenario.conns[stray.conn];
+    let d = stray.toward;
+    let side = |way| {
+        let (from, to) = if way == Direction::In {
+            (c.peer_port, c.subject_port)
+        } else {
+            (c.subject_port, c.peer_port)
+        };
+        wire_side(&out.events, way, from, to)
+    };
+    let Some(frame) = stray.frame(c, &side(other(d)), &side(d)) else {
+        return;
+    };
+    out.injected_lines.push((
+        now,
+        format!("stray at conn {}: {}", stray.conn, summary(&frame)),
+    ));
+    link.enqueue_shown(d, now, frame, Shown::Nothing);
 }
 
 #[allow(
@@ -2295,82 +2382,42 @@ fn inject(scenario: &Scenario, e: &NetEvent, now: i64, link: &mut Link, out: &mu
             };
             let sender = wire_side(&out.events, d, sport, dport);
             let receiver = wire_side(&out.events, other(d), dport, sport);
-            let (Some(rcv_nxt), Some((_, _, window))) = (sender.snd_max, receiver.last) else {
-                return;
-            };
-            let snd_max = receiver.snd_max.unwrap_or(0);
-            let (src, dst) = if d == Direction::In {
-                (peer_ip(c.v6), subject_ip(c.v6))
-            } else {
-                (subject_ip(c.v6), peer_ip(c.v6))
-            };
-            let window_octets = u32::from(window).max(1);
             let mut replay_flags = None;
-            let mut in_window = false;
-            let mut seg = Seg {
-                sport,
-                dport,
-                ack: snd_max,
-                window: 1024,
-                ..Seg::default()
-            };
-            match forge {
-                Forge::RstExact => {
-                    seg.seq = rcv_nxt;
-                    seg.flags = flag::RST | flag::ACK;
-                    in_window = true;
-                }
-                Forge::RstInWindow(off) => {
-                    seg.seq = rcv_nxt.wrapping_add(1 + off % window_octets);
-                    seg.flags = flag::RST | flag::ACK;
-                    in_window = true;
-                }
-                Forge::RstBelow => {
-                    seg.seq = rcv_nxt.wrapping_sub(0x4000_0000);
-                    seg.flags = flag::RST | flag::ACK;
-                }
-                Forge::RstAbove => {
-                    seg.seq = rcv_nxt.wrapping_add(0x6000_0000);
-                    seg.flags = flag::RST | flag::ACK;
-                }
-                Forge::Syn => {
-                    seg.seq = rcv_nxt.wrapping_add(1 + window_octets / 2);
-                    seg.flags = flag::SYN;
-                    seg.ack = 0;
-                    in_window = true;
-                }
-                Forge::AckUnsent => {
-                    seg.seq = rcv_nxt;
-                    seg.ack = snd_max.wrapping_add(100_000);
-                    seg.flags = flag::ACK;
-                }
-                Forge::TimeWaitSyn(_) | Forge::FloodSyn(_) => return,
-                Forge::Replay(back) => {
-                    let n = sender.frames.len();
-                    let k = (back as usize).min(n);
-                    let mut old = sender.frames[n - k].clone();
-                    // A middlebox stripping SYN options strips replayed SYNs too;
-                    // `wire_side` logs frames before `link.send` strips them.
-                    link.strip_syn(d, &mut old);
-                    replay_flags = tcp_ports(&old).map(|p| p.2);
-                    out.injected_lines
-                        .push((now, format!("replay conn {i}: {}", summary(&old))));
-                    out.injected.push(Injected {
-                        at: now,
-                        net: e.net,
-                        receiver_synchronized: receiver.synchronized,
-                        replay_flags,
-                        in_window,
-                    });
-                    link.enqueue(d, now, old);
+            let (frame, in_window) = if let Forge::Replay(back) = forge {
+                if receiver.last.is_none() {
                     return;
                 }
-            }
-            let t = frames::tcp(src, dst, &seg);
-            let packet = frames::ip_packet(src, dst, 6, &t, frames::Ip4::default());
-            let frame = ip_frame_for(d == Direction::In, &packet);
+                let n = sender.frames.len();
+                let Some(old) = sender.frames.get(n - (back as usize).min(n)) else {
+                    return;
+                };
+                let mut old = old.clone();
+                // A middlebox stripping SYN options strips replayed SYNs too;
+                // `wire_side` logs frames before `link.send` strips them.
+                link.strip_syn(d, &mut old);
+                replay_flags = tcp_ports(&old).map(|p| p.2);
+                (old, false)
+            } else {
+                let Some((seg, in_window)) = forged(forge, (sport, dport), &sender, &receiver)
+                else {
+                    return;
+                };
+                let (src, dst) = if d == Direction::In {
+                    (peer_ip(c.v6), subject_ip(c.v6))
+                } else {
+                    (subject_ip(c.v6), peer_ip(c.v6))
+                };
+                let t = frames::tcp(src, dst, &seg);
+                let packet = frames::ip_packet(src, dst, 6, &t, frames::Ip4::default());
+                (ip_frame_for(d == Direction::In, &packet), in_window)
+            };
+            let how = if replay_flags.is_some() {
+                "replay"
+            } else {
+                "forge"
+            };
             out.injected_lines
-                .push((now, format!("forge conn {i}: {}", summary(&frame))));
+                .push((now, format!("{how} conn {i}: {}", summary(&frame))));
             out.injected.push(Injected {
                 at: now,
                 net: e.net,

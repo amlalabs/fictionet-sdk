@@ -495,7 +495,7 @@ pub fn last_copy_unanswered(closed: i64, seen: &[Seen]) -> Option<String> {
 /// retransmission timeout, nor asked the link for our address: "The sending
 /// TCP peer must regularly transmit at least one octet of new data (if
 /// available)" (RFC 9293 3.8.6.1). 2872 (ours>formal): the link lost the ACK
-/// that opened the window.
+/// that opened the window. The window field of a reset is no window.
 pub fn window_never_probed(asked: &[i64], seen: &[Seen], end: i64) -> Option<String> {
     let of = |way, sent| seen.iter().filter(move |x| (x.way, x.sent) == (way, sent));
     if of(Direction::In, true).any(|x| x.tcp.flags & (flag::FIN | flag::RST) != 0) {
@@ -507,6 +507,7 @@ pub fn window_never_probed(asked: &[i64], seen: &[Seen], end: i64) -> Option<Str
         of(Direction::In, true).any(|x| lt(ack, x.tcp.seq.wrapping_add(x.tcp.len())));
     let spoke = of(Direction::In, true).any(|x| x.at > heard.at);
     (heard.tcp.window == 0
+        && !heard.tcp.has(flag::RST)
         && !unacknowledged
         && !spoke
         && end - heard.at > SILENCE_US
@@ -2657,8 +2658,12 @@ mod tests {
         };
         let end = 300_000_000;
         assert!(window_never_probed(&[], &run(0, false), end).is_some());
-        // Controls: a probe, an open window, a run that ends too soon, and a
-        // peer that asks for our address and gets no answer.
+        // Controls: a reset (301000001272), a probe, an open window, a run
+        // that ends too soon, and a peer that asks for our address and gets no
+        // answer.
+        let mut refused = run(0, false);
+        refused[1].tcp.flags |= flag::RST;
+        assert!(window_never_probed(&[], &refused, end).is_none());
         assert!(window_never_probed(&[], &run(0, true), end).is_none());
         assert!(window_never_probed(&[], &run(100, false), end).is_none());
         assert!(window_never_probed(&[], &run(0, false), 60_000_000).is_none());

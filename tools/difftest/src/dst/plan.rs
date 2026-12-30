@@ -645,6 +645,8 @@ pub struct Scenario {
     pub dad_conflict: bool,
     /// Echo Requests.
     pub pings: Vec<super::pings::Ping>,
+    /// Packets aimed at a connection that are not part of it.
+    pub strays: Vec<super::strays::Stray>,
 }
 
 const STATES: [TcpState; 10] = [
@@ -828,7 +830,7 @@ pub(super) fn conn(r: &mut Rng, index: usize, base_port: u16, until: i64, linux:
     }
 }
 
-fn icmp(r: &mut Rng) -> Icmp {
+pub(super) fn icmp(r: &mut Rng) -> Icmp {
     match r.weighted(&[25, 35, 10, 10, 10]) {
         0 => Icmp::Unreachable(r.pick(&[0, 1, 2, 3, 5, 13])),
         1 => Icmp::TooBig(r.pick(&[68, 296, 552, 576, 1000, 1279, 1280, 1400, 1492, 9000])),
@@ -1054,6 +1056,7 @@ fn draw_round9(seed: u64, linux_every: u64, stress: bool) -> Scenario {
         mtu: 1500,
         dad_conflict: false,
         pings: Vec::new(),
+        strays: Vec::new(),
     };
     // Round 8: in-process, three seeds in ten get a device MTU other than
     // 1500: tiny (576, 1000; IPv4 only), IPv6's minimum 1280, or jumbo 9000.
@@ -1098,6 +1101,9 @@ pub struct DrawSettings {
     /// whose streams need not end in time ([`in_time`]). The settings of the
     /// rounds before leave that out too.
     pub round15: bool,
+    /// `DST_ROUND16_DRAW=1`: seeds draw as the round 16 generator did,
+    /// without strays (reruns of round 16 seeds).
+    pub round16: bool,
     /// `DST_NO_V6_SMALLER_PATH=1`: a scenario with a smaller path (an MTU
     /// change or a Packet Too Big) is all IPv4, so lwIP, which sits out
     /// IPv6 with a smaller path (`dst::v6_fragments`), takes part (round 9
@@ -1121,6 +1127,7 @@ impl DrawSettings {
             round13: is("DST_ROUND13_DRAW", "1"),
             round14: is("DST_ROUND14_DRAW", "1"),
             round15: is("DST_ROUND15_DRAW", "1"),
+            round16: is("DST_ROUND16_DRAW", "1"),
             no_v6_smaller_path: is("DST_NO_V6_SMALLER_PATH", "1"),
             stress: is("DST_PROFILE", "stress"),
         }
@@ -1152,8 +1159,10 @@ pub fn generate(seed: u64, linux_every: u64, draw: &DrawSettings) -> Scenario {
         let r14 = round14(&r12, r13);
         if draw.round14 {
             r14
-        } else {
+        } else if draw.round15 || draw.round16 {
             super::pings::draw(r14)
+        } else {
+            super::strays::draw(super::pings::draw(r14))
         }
     };
     let scenario = if draw.no_v6_smaller_path {
@@ -1844,7 +1853,7 @@ fn round13(mut s: Scenario, stress: bool) -> Scenario {
 }
 
 /// When connection `c` is open on both ends at the earliest (µs).
-fn opened_at(c: &Conn) -> i64 {
+pub(super) fn opened_at(c: &Conn) -> i64 {
     c.open_at.max(c.peer_at)
 }
 
@@ -2740,6 +2749,13 @@ impl fmt::Display for Scenario {
         }
         for u in &self.udp {
             writeln!(f, "  at {} us: UDP {:?}", u.at, u.udp)?;
+        }
+        for x in &self.strays {
+            writeln!(
+                f,
+                "  at {} us: toward {:?} at conn {}: {:?}",
+                x.at, x.toward, x.conn, x.kind
+            )?;
         }
         Ok(())
     }
