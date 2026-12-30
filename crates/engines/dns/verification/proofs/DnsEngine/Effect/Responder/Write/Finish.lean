@@ -156,10 +156,10 @@ private theorem of_sized {s : responder.Server M Z R B O S X} {query : responder
       ↓reduceIte, (Library.sub_iff _ _ _).mpr drop.symm, partSize, partOver, emit]
 
 theorem finish_to_run (s : responder.Server M Z R B O S X) (query : responder.read.Query)
-    (rp : responder.write.Reply) (on : responder.Transport) (out : Slice Std.U8)
+    (rp : responder.write.Reply) (on : responder.Transport) (truncate : responder.Truncate) (out : Slice Std.U8)
     (res : responder.Outcome) (s' : responder.Server M Z R B O S X) (out' : Slice Std.U8)
-    (h : responder.write.Server.finish mem s query rp on out = ok (res, s', out')) :
-    ∃ room rp0, responder.write.Server.room mem s query rp on = ok (room, rp0) ∧
+    (h : responder.write.Server.finish mem s query rp on truncate out = ok (res, s', out')) :
+    ∃ room rp0, responder.write.Server.room mem s query rp on truncate = ok (room, rp0) ∧
       FinishRun mem s query rp0 room out res s' out' := by
   unfold responder.write.Server.finish at h
   obtain ⟨room, rp0, isRoom, h⟩ := Library.bind_pair_ok_inv h
@@ -190,11 +190,11 @@ theorem finish_to_run (s : responder.Server M Z R B O S X) (query : responder.re
           (sized_to mem s2 query rp1 room out res s' out' h)
 
 theorem finish_of_run {s : responder.Server M Z R B O S X} {query : responder.read.Query}
-    {rp rp0 : responder.write.Reply} {on : responder.Transport} {room : Std.Usize} {out : Slice Std.U8}
+    {rp rp0 : responder.write.Reply} {on : responder.Transport} {truncate : responder.Truncate} {room : Std.Usize} {out : Slice Std.U8}
     {res : responder.Outcome} {s' : responder.Server M Z R B O S X} {out' : Slice Std.U8}
-    (isRoom : responder.write.Server.room mem s query rp on = ok (room, rp0))
+    (isRoom : responder.write.Server.room mem s query rp on truncate = ok (room, rp0))
     (run : FinishRun mem s query rp0 room out res s' out') :
-    responder.write.Server.finish mem s query rp on out = ok (res, s', out') := by
+    responder.write.Server.finish mem s query rp on truncate out = ok (res, s', out') := by
   unfold responder.write.Server.finish
   rw [isRoom, Library.bind_ok_pair]
   cases run with
@@ -214,11 +214,11 @@ theorem finish_of_run {s : responder.Server M Z R B O S X} {query : responder.re
 
 /-- The effect lemma of `Server::finish`. -/
 theorem finish_effect (s : responder.Server M Z R B O S X) (query : responder.read.Query)
-    (rp : responder.write.Reply) (on : responder.Transport) (out : Slice Std.U8)
+    (rp : responder.write.Reply) (on : responder.Transport) (truncate : responder.Truncate) (out : Slice Std.U8)
     (res : responder.Outcome) (s' : responder.Server M Z R B O S X) (out' : Slice Std.U8) :
-    responder.write.Server.finish mem s query rp on out = ok (res, s', out') ↔
-      ∃ room rp0, responder.write.Server.room mem s query rp on = ok (room, rp0) ∧
+    responder.write.Server.finish mem s query rp on truncate out = ok (res, s', out') ↔
+      ∃ room rp0, responder.write.Server.room mem s query rp on truncate = ok (room, rp0) ∧
         FinishRun mem s query rp0 room out res s' out' :=
-  ⟨finish_to_run mem s query rp on out res s' out', fun ⟨_, _, isRoom, run⟩ => finish_of_run mem isRoom run⟩
+  ⟨finish_to_run mem s query rp on truncate out res s' out', fun ⟨_, _, isRoom, run⟩ => finish_of_run mem isRoom run⟩
 
 end DnsEffect.Responder.Write

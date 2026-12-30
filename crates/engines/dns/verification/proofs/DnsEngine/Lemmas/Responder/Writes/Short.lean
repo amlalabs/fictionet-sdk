@@ -40,13 +40,13 @@ theorem emit_noRoom {tc : Bool} {count size length : Usize}
   | @encoded _ _ _ _ _ _ _ _ _ _ _ done => cases done <;> simp_all
 
 /-- `finish` on a reply without records, staged for the questions `qs`. -/
-theorem finish_short (hlaw : DnsResponderArena.MemoryLawful MI) (asNeeded : s.truncate = .AsNeeded) {qs : List Dns.Question}
+theorem finish_short (hlaw : DnsResponderArena.MemoryLawful MI) {qs : List Dns.Question}
     (staged : PreStaged MI s reply qs [] [] []) (rcode : reply.rcode.val ≤ 16) {full : Dns.Message}
     (isFull : full = DnsResponderTrunc.reply (Dns.decodeHeader (Dns.beBytes 2 q.id.val ++
       Dns.beBytes 2 (flagsAT q.flags.val reply.rcode.val reply.aa false))) qs [] [] (optFor s.config.udp_payload q reply) [])
     (fits : Dns.Wire.MessageFits full) (rules : Dns.SenderRules full) (few : (Dns.Encode.message full).length ≤ 512)
     (short : out.length + 65600 ≤ Usize.max) :
-    ∃ outcome s' out', responder.write.Server.finish MI s q reply on out = ok (outcome, s', out') ∧ WholeOrNoRoom full out out' outcome := by
+    ∃ outcome s' out', responder.write.Server.finish MI s q reply on .AsNeeded out = ok (outcome, s', out') ∧ WholeOrNoRoom full out out' outcome := by
   have none_ : 0 = reply.glue.val ∧ 0 = reply.extra.val := by
     obtain ⟨_, _, at_⟩ := staged
     have := at_.additional_len
@@ -59,7 +59,7 @@ theorem finish_short (hlaw : DnsResponderArena.MemoryLawful MI) (asNeeded : s.tr
   have whole {buffer : Slice U8} := sized_whole MI (s := s1) (rp := reply1) (glue := []) (extra := []) (out := buffer) isFull ready.staged none_.1 none_.2
     fits rules (few.trans enough)
   have finishes {outcome s' out out'} := ready.finish (outcome := outcome) (s' := s') (out := out) (out' := out')
-    ((room_effect ..).mpr (.asNeeded asNeeded limit))
+    ((room_effect ..).mpr (.asNeeded limit))
   obtain ⟨long, longer, most, short'⟩ := longer_buffer short
   obtain ⟨length, _, _, sized, -, isLength, octets⟩ := whole (buffer := long) (by omega) short'
   obtain ⟨outcome, s', out', run, -⟩ := finish_elsewhere (other := out) (fun _ is => by cases is) (finishes.mpr sized)

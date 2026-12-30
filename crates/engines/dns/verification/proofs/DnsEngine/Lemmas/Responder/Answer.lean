@@ -3,7 +3,7 @@ import DnsEngine.Lemmas.Responder.Decode
 import DnsEngine.Lemmas.Responder.Error.Finish
 import DnsEngine.Effect.Responder.Names.Octet
 import DnsEngine.Effect.Responder.Write.Empty
-import DnsEngine.Effect.Responder.Resolve.Answer
+import DnsEngine.Effect.Responder.Resolve.ReplyTo
 import DnsEngine.Effect.Responder.Read.Opcode
 import DnsEngine.Effect.Responder.Read.Version
 
@@ -54,7 +54,7 @@ theorem names_octet_two (query : Slice U8) :
 header test of `Server::answer`. -/
 theorem head_of_read (query : Slice U8) (Q : responder.read.Query) (hlen : 12 ≤ query.val.length)
     (hqr : Dns.octet (wireOf query.val) 2 < 128) (hread : responder.read.read query = ok Q) :
-    DnsEffect.Responder.Resolve.Answer.Head query
+    DnsEffect.Responder.Resolve.ReplyTo.Head query
       (if h : 2 < query.val.length then query.val[2]'h else 0#u8) Q := by
   have h2 : 2 < query.val.length := by omega
   have hbyte : (query.val[2]'h2).val < 128 := by simpa [octet_two, h2] using hqr
@@ -64,7 +64,7 @@ theorem head_of_read (query : Slice U8) (Q : responder.read.Query) (hlen : 12 �
 
 /-- Octets that pass the header test of `Server::answer` are a header's, with QR clear. -/
 theorem query_of_head {query : Slice U8} {flags : U8} {Q : responder.read.Query}
-    (head : DnsEffect.Responder.Resolve.Answer.Head query flags Q) :
+    (head : DnsEffect.Responder.Resolve.ReplyTo.Head query flags Q) :
     12 ≤ (wireOf query.val).length ∧ Dns.octet (wireOf query.val) 2 < 128 := by
   have isOctet := head.octet
   rw [names_octet_two, ok.injEq] at isOctet
@@ -142,7 +142,7 @@ theorem answer_short_or_response (MI : responder.Memory M Z R B O S X)
           sessionUnavailable := false } := by
   have hlenw : (wireOf query.val).length = query.val.length := by simp [wireOf]
   constructor
-  · refine (DnsEffect.Responder.Resolve.answer_effect MI self on query out ask _).mpr
+  · refine (DnsEffect.Responder.Resolve.reply_to_effect MI self on .AsNeeded query out ask _).mpr
       (.dropped (names_octet_two query) ?_)
     · simp only [DnsEffect.Responder.Resolve.shortB, Bool.or_eq_true, decide_eq_true_eq]
       rw [octet_two] at h
@@ -187,15 +187,15 @@ theorem answer_unsupported_finish
     (hread : responder.read.read query = ok Q) (hop : Q.flags.val / 2048 % 16 ≠ 0) :
     ∃ r0, responder.write.Reply.empty Q.opt_present = ok r0 ∧
       ∃ rcode, responder.resolve.Server.answer MI self on query out ask =
-        responder.write.Server.finish MI self Q { r0 with rcode } on out ∧
+        responder.write.Server.finish MI self Q { r0 with rcode } on .AsNeeded out ∧
       (rcode = responder.write.BADVERS ↔ Q.whole = true ∧
         ∃ opt version, Q.opt = some opt ∧ responder.read.Opt.version opt = ok version ∧
           version ≠ 0#u32) ∧
       (rcode = responder.write.NOTIMP ∨ rcode = responder.write.BADVERS) := by
   obtain ⟨opcode, rop, opval⟩ := DnsEffect.Responder.Read.opcode_answers Q
   have route : responder.resolve.Server.answer MI self on query out ask =
-      responder.resolve.Server.unsupported MI self Q on out :=
-    Answer.eq_unsupported (head_of_read query Q hlen hqr hread) rop (opcode_ne opval hop)
+      responder.resolve.Server.unsupported MI self Q on .AsNeeded out :=
+    ReplyTo.eq_unsupported (head_of_read query Q hlen hqr hread) rop (opcode_ne opval hop)
   obtain ⟨r0, empty⟩ := empty_ok Q.opt_present
   have hnb : responder.write.NOTIMP ≠ responder.write.BADVERS := by
     rw [NOTIMP_eq, BADVERS_eq]; decide
@@ -280,7 +280,7 @@ theorem answer_unsupported_rfc
     · obtain ⟨_, opt, _, _hr7⟩ := version.mp bad; obtain ⟨has, _, _⟩ := _hr7
       exact Or.inr (Or.inr ⟨by rw [bad, DnsEffect.Responder.Write.BADVERS_val]; rfl,
         optSeen (by simp [has])⟩)
-  obtain ⟨length, self', out', HO31⟩ := DnsResponderError.finish_header_only_rfc MI self Q Q.opt_present r0 rcode on out
+  obtain ⟨length, self', out', HO31⟩ := DnsResponderError.finish_header_only_rfc MI self Q Q.opt_present r0 rcode on .AsNeeded out
       empty lawful stage sections hrc room limit
   have run := HO31.finish; obtain ⟨r, HR31⟩ := HO31.reply; have decoded := HR31.decode; have value := HR31.rcode_val
   have qr := HR31.qr; have id := HR31.id_val; have opcode := HR31.opcode_val; have question := HR31.question

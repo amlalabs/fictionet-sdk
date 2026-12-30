@@ -79,7 +79,7 @@ theorem answer_overflow_rfc (MI : responder.Memory M Z R B O S X)
   have hform := DnsEffect.Responder.Write.FORMERR_val
   have hml : DnsResponderArena.MemoryLawful MI := (arenas_lawful_iff MI).mp hlaw
   obtain ⟨length, self', out', hfinish⟩ := DnsResponderError.finish_header_only_rfc MI self Q b r0
-    responder.write.FORMERR on out hr0 hml hstage hsect
+    responder.write.FORMERR on .AsNeeded out hr0 hml hstage hsect
     (Or.inl (by rw [hform]; unfold Dns.Rcode.yxDomain; omega)) hout hout'
   obtain ⟨r, hreply⟩ := hfinish.reply
   exact ⟨length, self', out', hans _ hfinish.finish, r, overflowReply_iff.mpr

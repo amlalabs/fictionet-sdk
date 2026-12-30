@@ -376,14 +376,12 @@ theorem add_zone_after (hlaw : DnsResponderArena.MemoryLawful MI)
       rw [h] at this
       omega
     have eF4 : Frame (octetsOf MI s) (octetsOf MI s4) s.octets_len.val := by rw [hs4]; exact eF
-    refine StoreGood.ofCuts MI (good_of_view MI hgw ?_ ?_ eZ eR ?_ (by rw [hs4]) (by rw [hs4]) ?_ (by rw [hs4]) ?_
+    refine StoreGood.ofCuts MI (good_of_view MI hgw ?_ eZ eR ?_ (by rw [hs4]) (by rw [hs4]) ?_ (by rw [hs4]) ?_
       (hback.cap.trans hcap3) ?_ eF4 ?_ ?_ ?_) (fun _ _ h => by cases h)
       (Cuts.of_view MI (SameView.of_frame MI hgw eZ eR eF4) (Cuts.of_good MI hg))
     all_goals rw [hs4]
     · show s3.config = s.config
       rw [hk3.config, hs2]; exact hout.config
-    · show s3.truncate = s.truncate
-      rw [hk3.truncate, hs2]; exact hout.truncate
     · show (listOf _ s3.arenas.blocked).take s3.blocked_len.val = (listOf _ s.arenas.blocked).take s.blocked_len.val
       rw [hk3.blocked, hk3.blocked_len, hs2]
       show (listOf _ s1.arenas.blocked).take s1.blocked_len.val = _

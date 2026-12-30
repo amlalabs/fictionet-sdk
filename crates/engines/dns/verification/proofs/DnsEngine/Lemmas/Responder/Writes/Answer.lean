@@ -1,7 +1,7 @@
 import DnsEngine.Lemmas.Responder.Writes.Finish
 import DnsEngine.Lemmas.Responder.Lookup.Frame.Follow
 import DnsEngine.Lemmas.Responder.Lookup
-import DnsEngine.Effect.Responder.Resolve.Answer
+import DnsEngine.Effect.Responder.Resolve.ReplyTo
 import DnsEngine.Effect.Responder.Resolve.AnswerOrFail
 import DnsEngine.Effect.Responder.Resolve.ErrorReply
 import DnsEngine.Effect.Responder.Stream.Serve
@@ -19,7 +19,7 @@ set_option autoImplicit false
 namespace DnsResponderWrites
 
 variable {M Z R B O S X : Type} {MI : responder.Memory M Z R B O S X} {s s' : responder.Server M Z R B O S X}
-  {out out' : Slice U8} {outcome : responder.Outcome} {on : responder.Transport} {ask : responder.Ask}
+  {out out' : Slice U8} {outcome : responder.Outcome} {on : responder.Transport} {truncate : responder.Truncate} {ask : responder.Ask}
 
 /-- A name that is expanded into a buffer keeps the length of the buffer. The name lies in it, and has 255 octets at most. -/
 theorem expand_keeps {m : Slice U8} {dst here len hops : Usize} {st : Slice U8} {result : Option Usize × Slice U8}
@@ -67,30 +67,30 @@ theorem expanded_frame (hlaw : DnsResponderArena.MemoryLawful MI) {st st1 : Slic
   exact isStage ▸ same
 
 theorem error_writes (hlaw : DnsResponderArena.MemoryLawful MI) {query : Slice U8} {q : responder.read.Query} {rcode : U16}
-    (run : responder.resolve.Server.error MI s q query rcode on out = ok (outcome, s', out')) : Writes MI s out s' out' := by
-  cases (error_effect MI s q query rcode on out _).mp run with
+    (run : responder.resolve.Server.error MI s q query rcode on truncate out = ok (outcome, s', out')) : Writes MI s out s' out' := by
+  cases (error_effect MI s q query rcode on truncate out _).mp run with
   | plain _ _ _ finish | noQuestion _ _ _ _ finish => exact finish_writes hlaw finish
   | unread _ _ _ _ view expand finish | echoed _ _ _ _ view expand finish =>
     exact .after (expanded_frame hlaw view expand).1 (finish_writes hlaw finish)
 
 theorem standard_writes (hlaw : DnsResponderArena.MemoryLawful MI) {q : responder.read.Query} {reply : responder.write.Reply} {length : Nat}
     (stage : StageLen MI s length) (short : RowsShort MI s) (name_ : reply.qname_len.val ≤ length ∧ reply.qname_len.val ≤ 65535)
-    (run : responder.resolve.Server.standard MI s q reply on out ask = ok (outcome, s', out')) : Writes MI s out s' out' := by
+    (run : responder.resolve.Server.standard MI s q reply on truncate out ask = ok (outcome, s', out')) : Writes MI s out s' out' := by
   have looked {step : core.result.Result responder.resolve.Step responder.resolve.Full} {s1 : responder.Server M Z R B O S X}
       {reply1 : responder.write.Reply} (follow : responder.resolve.Server.follow MI s reply ask = ok (step, s1, reply1)) : Frame MI s s1 :=
     (follow_moves MI hlaw 0 length s reply ask (Nat.zero_le _) stage short name_ follow).1.keeps.frame
-  cases (standard_effect MI s q reply on out ask _).mp run with
+  cases (standard_effect MI s q reply on truncate out ask _).mp run with
   | refused _ finish => exact finish_writes hlaw finish
   | ended _ follow _ _ _ finish | noRoom _ follow _ _ _ finish | full _ follow finish =>
     exact .after (looked follow) (finish_writes hlaw finish)
   | missing _ follow => exact ⟨looked follow, rfl⟩
 
 theorem answer_writes (hlaw : DnsResponderArena.MemoryLawful MI) (short : RowsShort MI s) {query : Slice U8}
-    (run : responder.resolve.Server.answer MI s on query out ask = ok (outcome, s', out')) : Writes MI s out s' out' := by
-  cases (answer_effect MI s on query out ask _).mp run with
+    (run : responder.resolve.Server.reply_to MI s on truncate query out ask = ok (outcome, s', out')) : Writes MI s out s' out' := by
+  cases (reply_to_effect MI s on truncate query out ask _).mp run with
   | dropped | noQuestion => exact .refl MI s out
   | unsupported _ _ _ unsupported =>
-    cases (unsupported_effect MI s _ on out _).mp unsupported with
+    cases (unsupported_effect MI s _ on truncate out _).mp unsupported with
     | mk _ _ finish => exact finish_writes hlaw finish
   | malformed _ _ _ _ error => exact error_writes hlaw error
   | count _ _ _ finish => exact finish_writes hlaw finish

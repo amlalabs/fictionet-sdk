@@ -9,6 +9,7 @@ public import FictionetEngineDns.Groups.responder_resolve_OPT_ROOM
 public import FictionetEngineDns.Groups.responder_resolve_Step
 public import FictionetEngineDns.Groups.responder_write_AnyAnswer
 public import FictionetEngineDns.Groups.responder_write_SERVFAIL
+public import FictionetEngineDns.Groups.responder_Truncate
 public import FictionetEngineDns.Groups.responder_Outcome
 public import FictionetEngineDns.Groups.responder_Ask
 public import FictionetEngineDns.Groups.responder_Transport
@@ -43,7 +44,7 @@ def responder.resolve.Server.standard
   (self : responder.Server M Clause0_Zones Clause0_Records Clause0_Blocked
   Clause0_Octets Clause0_Stage Clause0_Sections) (q : responder.read.Query)
   (reply : responder.write.Reply) (on : responder.Transport)
-  (out : Slice Std.U8) (ask : responder.Ask) :
+  (truncate : responder.Truncate) (out : Slice Std.U8) (ask : responder.Ask) :
   Result (responder.Outcome × (responder.Server M Clause0_Zones
     Clause0_Records Clause0_Blocked Clause0_Octets Clause0_Stage
     Clause0_Sections) × (Slice Std.U8))
@@ -51,7 +52,7 @@ def responder.resolve.Server.standard
   if (reply.qclass = 0#u16) || (reply.qclass >= 254#u16)
   then
     responder.write.Server.finish MemoryInst self q
-      { reply with rcode := responder.write.REFUSED } on out
+      { reply with rcode := responder.write.REFUSED } on truncate out
   else
     let (r, self1, reply1) ←
       responder.resolve.Server.follow MemoryInst self reply ask
@@ -67,8 +68,10 @@ def responder.resolve.Server.standard
         if reply1.opt && (left < responder.resolve.OPT_ROOM)
         then
           let r1 ← responder.resolve.failed reply1
-          responder.write.Server.finish MemoryInst self1 q r1 on out
-        else responder.write.Server.finish MemoryInst self1 q reply1 on out
+          responder.write.Server.finish MemoryInst self1 q r1 on truncate out
+        else
+          responder.write.Server.finish MemoryInst self1 q reply1 on truncate
+            out
       | responder.resolve.Step.Done =>
         let s1 ←
           MemoryInst.coreconvertAsRefSelf_StageSliceU8Inst.as_ref
@@ -78,8 +81,10 @@ def responder.resolve.Server.standard
         if reply1.opt && (left < responder.resolve.OPT_ROOM)
         then
           let r1 ← responder.resolve.failed reply1
-          responder.write.Server.finish MemoryInst self1 q r1 on out
-        else responder.write.Server.finish MemoryInst self1 q reply1 on out
+          responder.write.Server.finish MemoryInst self1 q r1 on truncate out
+        else
+          responder.write.Server.finish MemoryInst self1 q reply1 on truncate
+            out
       | responder.resolve.Step.Missing «at» len =>
         let s1 ←
           MemoryInst.coreconvertAsRefSelf_StageSliceU8Inst.as_ref
@@ -88,6 +93,6 @@ def responder.resolve.Server.standard
         ok (responder.Outcome.Missing n, self1, out)
     | core.result.Result.Err _ =>
       let r1 ← responder.resolve.failed reply1
-      responder.write.Server.finish MemoryInst self1 q r1 on out
+      responder.write.Server.finish MemoryInst self1 q r1 on truncate out
 
 end fictionet_engine_dns

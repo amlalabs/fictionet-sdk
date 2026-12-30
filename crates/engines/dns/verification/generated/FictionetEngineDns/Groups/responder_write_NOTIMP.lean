@@ -5,6 +5,7 @@ public import FictionetEngineDns.Groups.responder_Arenas
 public import FictionetEngineDns.Groups.responder_ZoneRow
 public import FictionetEngineDns.Groups.responder_read_Opt_version
 public import FictionetEngineDns.Groups.responder_read_Query
+public import FictionetEngineDns.Groups.responder_Truncate
 public import FictionetEngineDns.Groups.responder_Outcome
 public import FictionetEngineDns.Groups.responder_Transport
 public import FictionetEngineDns.Groups.responder_write_Server_finish
@@ -41,7 +42,8 @@ def responder.resolve.Server.unsupported
   Clause0_Sections)
   (self : responder.Server M Clause0_Zones Clause0_Records Clause0_Blocked
   Clause0_Octets Clause0_Stage Clause0_Sections) (q : responder.read.Query)
-  (on : responder.Transport) (out : Slice Std.U8) :
+  (on : responder.Transport) (truncate : responder.Truncate)
+  (out : Slice Std.U8) :
   Result (responder.Outcome × (responder.Server M Clause0_Zones
     Clause0_Records Clause0_Blocked Clause0_Octets Clause0_Stage
     Clause0_Sections) × (Slice Std.U8))
@@ -59,6 +61,6 @@ def responder.resolve.Server.unsupported
     else ok responder.write.NOTIMP
   let r ← responder.write.Reply.empty q.opt_present
   responder.write.Server.finish MemoryInst self { q with opt := o }
-    { r with rcode } on out
+    { r with rcode } on truncate out
 
 end fictionet_engine_dns

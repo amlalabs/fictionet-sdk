@@ -328,7 +328,7 @@ theorem answer_unsupported_whole (MI : responder.Memory M Z R B O S X)
     · obtain ⟨_, opt, _, _hr28⟩ := version.mp bad; obtain ⟨has, _, _⟩ := _hr28
       exact Or.inr (Or.inr ⟨by rw [bad, DnsEffect.Responder.Write.BADVERS_val]; rfl,
         optSeen (by simp [has])⟩)
-  obtain ⟨length, self', out', HO21⟩ := DnsResponderError.finish_header_only_rfc MI self Q Q.opt_present r0 rcode on out
+  obtain ⟨length, self', out', HO21⟩ := DnsResponderError.finish_header_only_rfc MI self Q Q.opt_present r0 rcode on .AsNeeded out
       empty hlaw hstage hsect hrc hout hout'
   have run := HO21.finish; obtain ⟨r, HR21⟩ := HO21.reply; have value := HR21.rcode_val; have ropt := HR21.opt
   have sender := HR21.sender; have hol := HO21.out_len; obtain ⟨oo, HF21⟩ := HR21.form; have hr := HF21.msg
@@ -426,7 +426,7 @@ theorem answer_count_finish (MI : responder.Memory M Z R B O S X)
     (hW : Q.whole = true) (hqd : Q.qdcount.val ≠ 1) :
     ∃ rcode r0, responder.write.Reply.empty Q.opt.isSome = ok r0 ∧
       responder.resolve.Server.answer MI self on query out ask =
-        responder.write.Server.finish MI self Q { r0 with rcode } on out ∧
+        responder.write.Server.finish MI self Q { r0 with rcode } on .AsNeeded out ∧
       (rcode = responder.write.BADVERS ↔ Q.qdcount.val = 0 ∧
         ∃ opt version, Q.opt = some opt ∧ responder.read.Opt.version opt = ok version ∧
           version ≠ 0#u32) ∧
@@ -438,15 +438,15 @@ theorem answer_count_finish (MI : responder.Memory M Z R B O S X)
   obtain ⟨r0, empty⟩ := DnsEffect.Responder.Write.empty_ok Q.opt.isSome
   have whole (o : Option responder.read.Opt) (vok : Bool)
       (ver : DnsEffect.Responder.Resolve.Version Q o vok) :
-      DnsEffect.Responder.Resolve.Answer.Whole query _ Q opcode o vok :=
+      DnsEffect.Responder.Resolve.ReplyTo.Whole query _ Q opcode o vok :=
     { head := DnsResponderAnswer.head_of_read query Q hlen hqr hread, opcode := rop,
       isQuery := DnsResponderAnswer.opcode_eq opval hop, whole := hW, version := ver }
   have route (o : Option responder.read.Opt) (vok : Bool)
       (ver : DnsEffect.Responder.Resolve.Version Q o vok) :
-      responder.resolve.Server.answer MI self on query out ask =
+      responder.resolve.Server.reply_to MI self on .AsNeeded query out ask =
         responder.write.Server.finish MI self Q
-          { r0 with rcode := DnsEffect.Responder.Resolve.countRcode Q.qdcount vok } on out := by
-    rw [DnsEffect.Responder.Resolve.Answer.eq_count (whole o vok ver) hq1 empty,
+          { r0 with rcode := DnsEffect.Responder.Resolve.countRcode Q.qdcount vok } on .AsNeeded out := by
+    rw [DnsEffect.Responder.Resolve.ReplyTo.eq_count (whole o vok ver) hq1 empty,
       DnsResponderAnswer.with_opt_of_version ver]
   rcases Option.eq_none_or_eq_some Q.opt with opt | ⟨o, opt⟩
   · refine ⟨DnsEffect.Responder.Resolve.countRcode Q.qdcount true, r0, empty, ?_⟩
@@ -541,7 +541,7 @@ theorem answer_count_whole (MI : responder.Memory M Z R B O S X)
       simp [DnsEffect.Responder.Write.FORMERR_val, Dns.Rcode.yxDomain]
     · obtain ⟨_, opt, _, _hr11⟩ := version.mp bad; obtain ⟨has, _, _⟩ := _hr11
       exact Or.inr (Or.inr ⟨by rw [bad, DnsEffect.Responder.Write.BADVERS_val]; rfl, by simp [has]⟩)
-  obtain ⟨length, self', out', HO22⟩ := DnsResponderError.finish_header_only_rfc MI self Q Q.opt.isSome r0 rcode on out
+  obtain ⟨length, self', out', HO22⟩ := DnsResponderError.finish_header_only_rfc MI self Q Q.opt.isSome r0 rcode on .AsNeeded out
       empty hlaw hstage hsect hrc hout hout'
   have run := HO22.finish; obtain ⟨r, HR22⟩ := HO22.reply; have value := HR22.rcode_val; have ropt := HR22.opt
   have sender := HR22.sender; have hol := HO22.out_len; obtain ⟨oo, HF22⟩ := HR22.form; have hr := HF22.msg

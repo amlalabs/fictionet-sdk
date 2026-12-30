@@ -20,7 +20,7 @@ the same arena lengths, counts and configuration, the octets kept below the
 mark, and stage and sections of the same lengths. -/
 theorem good_of_view {config : responder.Config} {s s' : responder.Server M Z R B O S X}
     {w : Option Nat} (hg : StoreGoodW MI w config s)
-    (hcfg : s'.config = s.config) (htr : s'.truncate = s.truncate)
+    (hcfg : s'.config = s.config)
     (hzr : DnsResponderRun.zoneRows MI s' = DnsResponderRun.zoneRows MI s)
     (hrr : recordRows MI s' = recordRows MI s) (hbr : blockedRows MI s' = blockedRows MI s)
     (hzl : s'.zones_len = s.zones_len) (hrl : s'.records_len = s.records_len)
@@ -51,7 +51,6 @@ theorem good_of_view {config : responder.Config} {s s' : responder.Server M Z R 
   refine {
     sizes := {
     sameConfig := (by rw [hcfg]; exact h1),
-    truncate_as_needed := (by rw [htr]; exact _hsz.truncate_as_needed),
     payload := h2,
     zones := (by rw [hzl, hzn]; exact h3),
     records := (by rw [hrl, hrn]; exact h4),
@@ -99,7 +98,7 @@ theorem good_of_view {config : responder.Config} {s s' : responder.Server M Z R 
 /-- A refused call that left everything read as it was keeps the invariant. -/
 theorem good_of_kept {config : responder.Config} {s t : responder.Server M Z R B O S X}
     {w : Option Nat} (hg : StoreGoodW MI w config s) (hk : Kept MI s t) : StoreGoodW MI w config t := by
-  refine good_of_view MI hg hk.config hk.truncate ?_ ?_ ?_ hk.zones_len hk.records_len hk.blocked_len
+  refine good_of_view MI hg hk.config ?_ ?_ ?_ hk.zones_len hk.records_len hk.blocked_len
     hk.octets_len ?_ ?_ ?_ hk.octets hk.octets_length hk.stage hk.sections
   · simp only [DnsResponderRun.zoneRows, hk.zones, hk.zones_len]
   · simp only [recordRows, hk.records, hk.records_len]
@@ -128,7 +127,6 @@ theorem Kept.trans {s s1 s2 : responder.Server M Z R B O S X} (h1 : Kept MI s s1
   blocked_len := h2.blocked_len.trans h1.blocked_len
   octets_len := h2.octets_len.trans h1.octets_len
   config := h2.config.trans h1.config
-  truncate := h2.truncate.trans h1.truncate
   octets := frame_trans h1.octets h2.octets (by rw [h1.octets_len])
   octets_length := h2.octets_length.trans h1.octets_length
   stage := fun st view =>

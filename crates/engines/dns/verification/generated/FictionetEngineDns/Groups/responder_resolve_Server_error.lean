@@ -6,6 +6,7 @@ public import FictionetEngineDns.Groups.responder_ZoneRow
 public import FictionetEngineDns.Groups.responder_read_Query
 public import FictionetEngineDns.Groups.responder_read_Query_opcode
 public import FictionetEngineDns.Groups.responder_read_expand_loop
+public import FictionetEngineDns.Groups.responder_Truncate
 public import FictionetEngineDns.Groups.responder_Outcome
 public import FictionetEngineDns.Groups.responder_Transport
 public import FictionetEngineDns.Groups.responder_write_Server_finish
@@ -38,7 +39,7 @@ def responder.resolve.Server.error
   (self : responder.Server M Clause0_Zones Clause0_Records Clause0_Blocked
   Clause0_Octets Clause0_Stage Clause0_Sections) (q : responder.read.Query)
   (query : Slice Std.U8) (rcode : Std.U16) (on : responder.Transport)
-  (out : Slice Std.U8) :
+  (truncate : responder.Truncate) (out : Slice Std.U8) :
   Result (responder.Outcome × (responder.Server M Clause0_Zones
     Clause0_Records Clause0_Blocked Clause0_Octets Clause0_Stage
     Clause0_Sections) × (Slice Std.U8))
@@ -79,6 +80,6 @@ def responder.resolve.Server.error
         qtype := i3,
         qclass := i4,
         staged := i5
-    } on out
+    } on truncate out
 
 end fictionet_engine_dns

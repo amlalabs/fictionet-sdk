@@ -38,14 +38,14 @@ namespace Standard
 
 /-- What a run of `standard` answered. -/
 inductive Run (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X)
-    (q : responder.read.Query) (reply : responder.write.Reply) (on : responder.Transport)
+    (q : responder.read.Query) (reply : responder.write.Reply) (on : responder.Transport) (truncate : responder.Truncate)
     (out : Slice U8) (ask : responder.Ask) :
     responder.Outcome × responder.Server M Z R B O S X × Slice U8 → Prop
   | refused {res : responder.Outcome × responder.Server M Z R B O S X × Slice U8}
       (bad : badClassB reply = true)
       (fin : responder.write.Server.finish MI s q { reply with rcode := responder.write.REFUSED } on
-        out = ok res) :
-      Run MI s q reply on out ask res
+        truncate out = ok res) :
+      Run MI s q reply on truncate out ask res
   | ended {step : responder.resolve.Step} {s1 : responder.Server M Z R B O S X}
       {reply1 : responder.write.Reply} {st : Slice U8}
       {res : responder.Outcome × responder.Server M Z R B O S X × Slice U8}
@@ -54,8 +54,8 @@ inductive Run (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R 
       (ends : Ends step)
       (view : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s1.arenas.stage = ok st)
       (room : noRoomB reply1 st = false)
-      (fin : responder.write.Server.finish MI s1 q reply1 on out = ok res) :
-      Run MI s q reply on out ask res
+      (fin : responder.write.Server.finish MI s1 q reply1 on truncate out = ok res) :
+      Run MI s q reply on truncate out ask res
   | noRoom {step : responder.resolve.Step} {s1 : responder.Server M Z R B O S X}
       {reply1 : responder.write.Reply} {st : Slice U8}
       {res : responder.Outcome × responder.Server M Z R B O S X × Slice U8}
@@ -64,21 +64,21 @@ inductive Run (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R 
       (ends : Ends step)
       (view : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s1.arenas.stage = ok st)
       (noRoom : noRoomB reply1 st = true)
-      (fin : responder.write.Server.finish MI s1 q (failedOf reply1) on out = ok res) :
-      Run MI s q reply on out ask res
+      (fin : responder.write.Server.finish MI s1 q (failedOf reply1) on truncate out = ok res) :
+      Run MI s q reply on truncate out ask res
   | missing {a l : Usize} {s1 : responder.Server M Z R B O S X} {reply1 : responder.write.Reply}
       {st : Slice U8} {nm : names.Name}
       (good : badClassB reply = false)
       (follow : responder.resolve.Server.follow MI s reply ask = ok (.Ok (.Missing a l), s1, reply1))
       (view : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s1.arenas.stage = ok st)
       (copied : names.Name.copied st a l = ok nm) :
-      Run MI s q reply on out ask (.Missing nm, s1, out)
+      Run MI s q reply on truncate out ask (.Missing nm, s1, out)
   | full {s1 : responder.Server M Z R B O S X} {reply1 : responder.write.Reply}
       {res : responder.Outcome × responder.Server M Z R B O S X × Slice U8}
       (good : badClassB reply = false)
       (follow : responder.resolve.Server.follow MI s reply ask = ok (.Err (), s1, reply1))
-      (fin : responder.write.Server.finish MI s1 q (failedOf reply1) on out = ok res) :
-      Run MI s q reply on out ask res
+      (fin : responder.write.Server.finish MI s1 q (failedOf reply1) on truncate out = ok res) :
+      Run MI s q reply on truncate out ask res
 
 variable {MI : responder.Memory M Z R B O S X}
 
@@ -90,10 +90,10 @@ private theorem room_eq (reply : responder.write.Reply) (st : Slice U8) :
       responder.resolve.OPT_ROOM)) = noRoomB reply st := rfl
 
 theorem of_run {s : responder.Server M Z R B O S X} {q : responder.read.Query}
-    {reply : responder.write.Reply} {on : responder.Transport} {out : Slice U8} {ask : responder.Ask}
+    {reply : responder.write.Reply} {on : responder.Transport} {truncate : responder.Truncate} {out : Slice U8} {ask : responder.Ask}
     {res : responder.Outcome × responder.Server M Z R B O S X × Slice U8}
-    (run : Run MI s q reply on out ask res) :
-    responder.resolve.Server.standard MI s q reply on out ask = ok res := by
+    (run : Run MI s q reply on truncate out ask res) :
+    responder.resolve.Server.standard MI s q reply on truncate out ask = ok res := by
   unfold responder.resolve.Server.standard
   rw [bad_eq]
   cases run with
@@ -129,10 +129,10 @@ theorem of_run {s : responder.Server M Z R B O S X} {q : responder.read.Query}
       fin]
 
 theorem to_run {s : responder.Server M Z R B O S X} {q : responder.read.Query}
-    {reply : responder.write.Reply} {on : responder.Transport} {out : Slice U8} {ask : responder.Ask}
+    {reply : responder.write.Reply} {on : responder.Transport} {truncate : responder.Truncate} {out : Slice U8} {ask : responder.Ask}
     {res : responder.Outcome × responder.Server M Z R B O S X × Slice U8}
-    (h : responder.resolve.Server.standard MI s q reply on out ask = ok res) :
-    Run MI s q reply on out ask res := by
+    (h : responder.resolve.Server.standard MI s q reply on truncate out ask = ok res) :
+    Run MI s q reply on truncate out ask res := by
   unfold responder.resolve.Server.standard at h
   rw [bad_eq] at h
   cases hb : badClassB reply
@@ -180,11 +180,11 @@ end Standard
 
 /-- The effect lemma of `standard`. -/
 theorem standard_effect (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X)
-    (q : responder.read.Query) (reply : responder.write.Reply) (on : responder.Transport)
+    (q : responder.read.Query) (reply : responder.write.Reply) (on : responder.Transport) (truncate : responder.Truncate)
     (out : Slice U8) (ask : responder.Ask)
     (res : responder.Outcome × responder.Server M Z R B O S X × Slice U8) :
-    responder.resolve.Server.standard MI s q reply on out ask = ok res ↔
-      Standard.Run MI s q reply on out ask res :=
+    responder.resolve.Server.standard MI s q reply on truncate out ask = ok res ↔
+      Standard.Run MI s q reply on truncate out ask res :=
   ⟨Standard.to_run, Standard.of_run⟩
 
 namespace Standard
@@ -194,10 +194,10 @@ variable {MI : responder.Memory M Z R B O S X}
 /-- A QCLASS `standard` refuses: `finish` of the REFUSED reply, an equation
 over whole `Result`s, which the effect lemma over `ok` results cannot give. -/
 theorem eq_refused {s : responder.Server M Z R B O S X} {q : responder.read.Query}
-    {reply : responder.write.Reply} {on : responder.Transport} {out : Slice U8}
+    {reply : responder.write.Reply} {on : responder.Transport} {truncate : responder.Truncate} {out : Slice U8}
     {ask : responder.Ask} (bad : badClassB reply = true) :
-    responder.resolve.Server.standard MI s q reply on out ask =
-      responder.write.Server.finish MI s q { reply with rcode := responder.write.REFUSED } on out := by
+    responder.resolve.Server.standard MI s q reply on truncate out ask =
+      responder.write.Server.finish MI s q { reply with rcode := responder.write.REFUSED } on truncate out := by
   unfold responder.resolve.Server.standard
   rw [bad_eq]
   simp only [bad, ↓reduceIte]

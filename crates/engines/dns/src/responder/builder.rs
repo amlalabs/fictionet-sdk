@@ -7,9 +7,7 @@ use core::fmt;
 use fictionet_block::{Borrowed, DEFAULT_ALLOCATOR, DefaultAllocator};
 use fictionet_proto_dns::dns_message::Scratch;
 
-use super::{
-    Arenas, Config, Layout, LayoutError, Limits, Memory, Owned, Server, Truncate, layout, owned,
-};
+use super::{Arenas, Config, Layout, LayoutError, Limits, Memory, Owned, Server, layout, owned};
 
 /// The least of the two sizes a UDP message is limited to (RFC 6891 section
 /// 6.2.3: a smaller one counts as this many octets).
@@ -235,7 +233,6 @@ impl<A> Builder<A> {
             blocked_len: 0,
             octets_len: 0,
             config: self.config,
-            truncate: Truncate::AsNeeded,
             arenas,
             scratch: Scratch::new(),
         })

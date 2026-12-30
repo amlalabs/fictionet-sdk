@@ -383,7 +383,7 @@ theorem staged_of_built {MI : responder.Memory M Z R B O S X} {self : responder.
 
 /-- `finish` on a complete answer with no OPT: one of the three replies. -/
 theorem finish_noopt (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    (self : responder.Server M Z R B O S X) (htr : self.truncate = .AsNeeded)
+    (self : responder.Server M Z R B O S X)
     (Q : responder.read.Query) (rp : responder.write.Reply)
     (on : responder.Transport) (q : Dns.Question) (L : Secs) (hb : Built MI self rp L)
     (hqs : QStaged MI self rp q) (hopt : rp.opt = false)
@@ -396,7 +396,7 @@ theorem finish_noopt (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
     (hrules : Dns.ResponseRRSetRules (fullOf self.config.udp_payload Q rp q L))
     (out : Slice Std.U8) (hout : 65535 ≤ out.length) (hout' : out.length + 65600 ≤ Usize.max) :
     ∃ room : Std.Usize, responder.write.limit on Q self.config.udp_payload self.config.udp_reply_bytes = ok room ∧
-      ∃ len self' out', responder.write.Server.finish MI self Q rp on out = ok (.Reply len, self', out') ∧
+      ∃ len self' out', responder.write.Server.finish MI self Q rp on .AsNeeded out = ok (.Reply len, self', out') ∧
         DnsResponderBare.Frame MI self self' ∧ out'.length = out.length ∧
         SentOneOf room.val len out' (fullOf self.config.udp_payload Q rp q L)
           (DnsResponderTrunc.reply (hdrOf Q rp) [q] L.an L.ns (optFor self.config.udp_payload Q rp) L.gl)
@@ -424,13 +424,13 @@ theorem finish_noopt (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
   obtain ⟨ft⟩ := finish_tail MI self Q rp on [q] L.an L.ns none L.gl L.ex hlx hs hrows1 hG hE hfits hsend
     hrules hmini out hout hout'
   exact ⟨ft.room, ft.limit, ft.len, ⟨ft.server, ft.out',
-    (DnsEffect.Responder.Write.finish_effect MI _ _ _ _ _ _ _ _).mpr
-      ⟨_, _, (DnsEffect.Responder.Write.room_effect ..).mpr (.asNeeded htr ft.limit), .plain hopt ft.sized⟩,
+    (DnsEffect.Responder.Write.finish_effect MI _ _ _ _ _ _ _ _ _).mpr
+      ⟨_, _, (DnsEffect.Responder.Write.room_effect ..).mpr (.asNeeded ft.limit), .plain hopt ft.sized⟩,
     ⟨ft.frame, ft.out_len, ft.sent⟩⟩⟩
 
 /-- `finish` on a complete answer: one of the three replies. -/
 theorem finish_of_built (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    (self : responder.Server M Z R B O S X) (htr : self.truncate = .AsNeeded)
+    (self : responder.Server M Z R B O S X)
     (Q : responder.read.Query) (rp : responder.write.Reply)
     (on : responder.Transport) (q : Dns.Question) (L : Secs) (hb : Built MI self rp L)
     (hqs : QStaged MI self rp q)
@@ -445,7 +445,7 @@ theorem finish_of_built (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespond
     (hrules : Dns.ResponseRRSetRules (fullOf self.config.udp_payload Q rp q L))
     (out : Slice Std.U8) (hout : 65535 ≤ out.length) (hout' : out.length + 65600 ≤ Usize.max) :
     ∃ room : Std.Usize, responder.write.limit on Q self.config.udp_payload self.config.udp_reply_bytes = ok room ∧
-      ∃ len self' out', responder.write.Server.finish MI self Q rp on out = ok (.Reply len, self', out') ∧
+      ∃ len self' out', responder.write.Server.finish MI self Q rp on .AsNeeded out = ok (.Reply len, self', out') ∧
         DnsResponderBare.Frame MI self self' ∧ out'.length = out.length ∧
         SentOneOf room.val len out' (fullOf self.config.udp_payload Q rp q L)
           (DnsResponderTrunc.reply (hdrOf Q rp) [q] L.an L.ns (optFor self.config.udp_payload Q rp) L.gl)
@@ -453,7 +453,7 @@ theorem finish_of_built (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespond
             Dns.beBytes 2 (flagsAT Q.flags.val rp.rcode.val rp.aa true))) [q] [] []
             (optFor self.config.udp_payload Q rp) []) := by
   cases hopt : rp.opt with
-  | false => exact finish_noopt MI hlaw self htr Q rp on q L hb hqs hopt hmax hrows1 hfits hsend hrules out hout hout'
+  | false => exact finish_noopt MI hlaw self Q rp on q L hb hqs hopt hmax hrows1 hfits hsend hrules out hout hout'
   | true =>
     obtain ⟨st, rows, _hba⟩ := hb
     have hst := _hba.stage_ref; have hrows := _hba.sections_ref; have hstg := _hba.staged_le; have hA := _hba.answers_len
@@ -476,7 +476,7 @@ theorem finish_of_built (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespond
       rw [e, slice_append _ _ (rp.answers.val + rp.authorities.val + optN rp + rp.glue.val) _ (by omega)
         (by omega)]
       exact forall₂_append' fG fE
-    exact finish_gen MI self Q rp on [q] L.an L.ns L.gl L.ex hlaw htr hpre hG hE hrc hfits hsend hrules out hout hout'
+    exact finish_gen MI self Q rp on [q] L.an L.ns L.gl L.ex hlaw hpre hG hE hrc hfits hsend hrules out hout hout'
 
 /-! ## `DoneServes` -/
 
@@ -519,7 +519,6 @@ structure Followed (MI : responder.Memory M Z R B O S X) (config : responder.Con
     (q : Dns.Question) (opt : Bool) (self1 : responder.Server M Z R B O S X) (rp1 : responder.write.Reply) : Prop where
   frame : DnsResponderBare.Frame MI s self1
   config_eq : self1.config = config
-  truncate : self1.truncate = .AsNeeded
   opt_eq : rp1.opt = opt
   question : QStaged MI self1 rp1 q
   stage_max : ∀ st, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref self1.arenas.stage = ok st → st.length + 65600 ≤ Usize.max
@@ -573,11 +572,9 @@ theorem followed (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena
     obtain ⟨rs', h', hl'⟩ := hsec rows hrows
     rw [he] at h; simp only at h; rw [h', ok.injEq] at h; subst h
     rw [hl']; exact hrows1 rows hrows
-  have htr1 : self1.truncate = .AsNeeded := by
-    obtain ⟨t', t2, hkeep7⟩ := hmv.keeps; have he := hkeep7.eq; rw [he]; exact hg.sizes.truncate_as_needed
   exact {
     frame := DnsResponderBare.Frame.trans (frame_staged MI s st0 s1 t hst0 ht hl1') hmv.keeps.frame, config_eq := hcfg
-    truncate := htr1, opt_eq := hmv.opt, question := hqs, stage_max := hmax1, rows_pos := hrows1' }
+    opt_eq := hmv.opt, question := hqs, stage_max := hmax1, rows_pos := hrows1' }
 
 open DnsResponderLookup in
 /-- `DoneServes` from what every complete answer meets (`DoneContent`). -/
@@ -601,7 +598,7 @@ theorem doneServes_of_content (MI : responder.Memory M Z R B O S X) (hlaw : DnsR
   have hcfg := after.config_eq
   have hcf0 := hcont (Slice.from ([] : List Address) (by simp))
   rw [← hcfg] at hcf0
-  obtain ⟨room, hlim, len, _hr4⟩ := finish_of_built MI hlaw self1 after.truncate Q rp1 on q L hb1
+  obtain ⟨room, hlim, len, _hr4⟩ := finish_of_built MI hlaw self1 Q rp1 on q L hb1
     after.question hroom after.stage_max after.rows_pos (by omega) hcf0.fits hcf0.send hcf0.rules out hout hout'
   obtain ⟨self', out'', hfin', _hr5⟩ := _hr4; obtain ⟨hfr, hol, hsent⟩ := _hr5
   refine ⟨_, _, _, hfin', DnsResponderBare.Frame.trans after.frame hfr, hol,

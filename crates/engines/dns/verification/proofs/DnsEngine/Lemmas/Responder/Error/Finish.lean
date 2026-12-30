@@ -79,9 +79,9 @@ octets in `out'`, which stand for `HeaderOnlyReply`, `out'` as long as `out`,
 the server changed in its frame only. -/
 structure HeaderOnlyOut (MI : responder.Memory M Z R B O S X) (srv : responder.Server M Z R B O S X)
     (Q : responder.read.Query) (b : Bool) (r0 : responder.write.Reply) (rcode : Std.U16)
-    (on : responder.Transport) (out : Slice Std.U8) (length : Std.Usize)
+    (on : responder.Transport) (truncate : responder.Truncate) (out : Slice Std.U8) (length : Std.Usize)
     (srv' : responder.Server M Z R B O S X) (out' : Slice Std.U8) : Prop where
-  finish : responder.write.Server.finish MI srv Q { r0 with rcode := rcode } on out =
+  finish : responder.write.Server.finish MI srv Q { r0 with rcode := rcode } on truncate out =
     ok (.Reply length, srv', out')
   reply : ∃ r, HeaderOnlyReply srv Q rcode b length out' r
   out_len : out'.length = out.length
@@ -89,18 +89,18 @@ structure HeaderOnlyOut (MI : responder.Memory M Z R B O S X) (srv : responder.S
 
 /-- `room` keeps a reply that echoes no question and has no Blocked error, and gives it its header and OPT record at least. -/
 theorem header_only_room (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X) (Q : responder.read.Query)
-    {rp : responder.write.Reply} (on : responder.Transport) (echo : rp.echo = false) (blocked : rp.blocked = false) :
-    ∃ room, responder.write.Server.room MI s Q rp on = ok (room, rp) ∧ (if rp.opt then 23 else 12) ≤ room.val := by
+    {rp : responder.write.Reply} (on : responder.Transport) (truncate : responder.Truncate) (echo : rp.echo = false) (blocked : rp.blocked = false) :
+    ∃ room, responder.write.Server.room MI s Q rp on truncate = ok (room, rp) ∧ (if rp.opt then 23 else 12) ≤ room.val := by
   have size : DnsEffect.Responder.Write.headSize rp = 12 := by simp [DnsEffect.Responder.Write.headSize, echo]
   simp only [DnsEffect.Responder.Write.room_effect]
-  cases mode : s.truncate with
+  cases truncate with
   | AsNeeded =>
     obtain ⟨room, limit, enough⟩ := limit_ge on Q s.config.udp_payload s.config.udp_reply_bytes
-    exact ⟨room, .asNeeded mode limit, by split <;> omega⟩
+    exact ⟨room, .asNeeded limit, by split <;> omega⟩
   | Always =>
     cases opt : rp.opt with
-    | false => exact ⟨12#usize, .noOpt mode opt size.symm, le_rfl⟩
-    | true => exact ⟨23#usize, .noError mode opt blocked (by simp [size]), le_rfl⟩
+    | false => exact ⟨12#usize, .noOpt opt size.symm, le_rfl⟩
+    | true => exact ⟨23#usize, .noError opt blocked (by simp [size]), le_rfl⟩
 
 /-- RFC 1035 4.1.1, RFC 6891 6.1.3: `finish` on `Reply::empty` (OPT exactly
 when `b`) with an RCODE the sender rules allow on a response (at most
@@ -113,7 +113,7 @@ The arenas are lawful, the stage holds at least the root octet and the
 sections arena at least the OPT record (as `build_in` makes them). -/
 theorem finish_header_only_rfc (MI : responder.Memory M Z R B O S X)
     (self : responder.Server M Z R B O S X) (Q : responder.read.Query) (b : Bool)
-    (r0 : responder.write.Reply) (rcode : Std.U16) (on : responder.Transport) (out : Slice Std.U8)
+    (r0 : responder.write.Reply) (rcode : Std.U16) (on : responder.Transport) (truncate : responder.Truncate) (out : Slice Std.U8)
     (hr0 : responder.write.Reply.empty b = ok r0)
     (hlaw : DnsResponderArena.MemoryLawful MI)
     (hstage : ∃ s, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref self.arenas.stage = ok s ∧
@@ -123,7 +123,7 @@ theorem finish_header_only_rfc (MI : responder.Memory M Z R B O S X)
     (hrc : rcode.val ≤ Dns.Rcode.yxDomain ∨ rcode.val = 9 ∨
       (rcode.val = Dns.Rcode.badVers ∧ b = true))
     (hout : 512 ≤ out.length) (hout' : out.length + 65600 ≤ Usize.max) :
-    ∃ length self' out', HeaderOnlyOut MI self Q b r0 rcode on out length self' out' := by
+    ∃ length self' out', HeaderOnlyOut MI self Q b r0 rcode on truncate out length self' out' := by
   have hls := hlaw.stage; have hlx := hlaw.sections
   obtain ⟨st, hst, hst1, hstm⟩ := hstage
   obtain ⟨rows, hrows, hrows1⟩ := hsect
@@ -137,7 +137,7 @@ theorem finish_header_only_rfc (MI : responder.Memory M Z R B O S X)
   have hr0_extra : r0.extra = 0#usize := hE.extra
   have hr0_blocked : r0.blocked = false := hE.blocked
   have hr0_staged : r0.staged = 0#usize := hE.staged
-  obtain ⟨room, hroom, hroomv⟩ := header_only_room MI self Q (rp := { r0 with rcode := rcode }) on hr0_echo hr0_blocked
+  obtain ⟨room, hroom, hroomv⟩ := header_only_room MI self Q (rp := { r0 with rcode := rcode }) on truncate hr0_echo hr0_blocked
   have hyx : Dns.Rcode.yxDomain = 6 := rfl
   have hbv : Dns.Rcode.badVers = 16 := rfl
   have hrc16 : rcode.val ≤ 16 := by omega
@@ -186,7 +186,7 @@ theorem finish_header_only_rfc (MI : responder.Memory M Z R B O S X)
               (by simp [DnsEffect.Responder.Write.additionalCount, hr0_opt, hr0_glue, hr0_extra]),
               by simp [hr0_ans, hr0_auth]⟩
           size := section_size_zero MI self _ }
-      exact (DnsEffect.Responder.Write.finish_effect MI self Q _ on out _ _ _).mpr
+      exact (DnsEffect.Responder.Write.finish_effect MI self Q _ on truncate out _ _ _).mpr
         ⟨_, _, hroom, .plain (by simp [hr0_opt]) (.whole measured (by rw [h120]; exact hle) he)⟩
     case decOk0 =>
       rw [htake]
@@ -294,7 +294,7 @@ theorem finish_header_only_rfc (MI : responder.Memory M Z R B O S X)
               (by simp [DnsEffect.Responder.Write.additionalCount, hr0_opt, hr0_glue, hr0_extra]),
               by simp [hr0_ans, hr0_auth]⟩
           size := hsec }
-      exact (DnsEffect.Responder.Write.finish_effect MI self Q _ on out _ _ _).mpr
+      exact (DnsEffect.Responder.Write.finish_effect MI self Q _ on truncate out _ _ _).mpr
         ⟨_, _, hroom, .placed (base := 0#usize) (by simp [hr0_opt]) (by simp [hr0_ans, hr0_auth]) hso hput
           (.whole measured (by rw [h1211]; exact hle) he)⟩
     case decOk1 =>

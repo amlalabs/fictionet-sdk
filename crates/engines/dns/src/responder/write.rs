@@ -327,8 +327,8 @@ impl<M: Memory> Server<M> {
     /// no room, so TC is set whatever its size (RFC 8914 section 3:
     /// "Implementations SHOULD set the truncation bit when dropping EDE
     /// options").
-    fn room(&self, query: &Query, reply: &mut Reply, on: Transport) -> usize {
-        match self.truncate {
+    fn room(&self, query: &Query, reply: &mut Reply, on: Transport, truncate: Truncate) -> usize {
+        match truncate {
             Truncate::AsNeeded => limit(
                 on,
                 query,
@@ -355,9 +355,10 @@ impl<M: Memory> Server<M> {
         query: &Query,
         mut reply: Reply,
         on: Transport,
+        truncate: Truncate,
         out: &mut [u8],
     ) -> Outcome {
-        let room = self.room(query, &mut reply, on);
+        let room = self.room(query, &mut reply, on, truncate);
         if reply.opt {
             let base = reply.answers + reply.authorities;
             let Some(opt) = self.stage_opt(query, &mut reply) else {

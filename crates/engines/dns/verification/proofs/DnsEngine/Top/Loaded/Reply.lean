@@ -37,7 +37,7 @@ theorem header_eq {query : List U8} {written : Dns.Header} (facts : HdrFacts que
 theorem standard_done (hlaw : DnsResponderArena.MemoryLawful MI) {s s1 : responder.Server M Z R B O S X} {Q : responder.read.Query}
     {rp rp1 : responder.write.Reply} {on : responder.Transport} {out : Slice U8} {ask : responder.Ask} {res} (inet : rp.qclass = 1#u16)
     (noOpt : rp1.opt = false) (follow : responder.resolve.Server.follow MI s rp ask = ok (.Ok .Done, s1, rp1))
-    (finish : responder.write.Server.finish MI s1 Q rp1 on out = ok res) : responder.resolve.Server.standard MI s Q rp on out ask = ok res := by
+    (finish : responder.write.Server.finish MI s1 Q rp1 on .AsNeeded out = ok res) : responder.resolve.Server.standard MI s Q rp on .AsNeeded out ask = ok res := by
   obtain ⟨_, view⟩ := ref_ok hlaw.stage s1.arenas.stage
   exact (DnsEffect.Responder.Resolve.standard_effect ..).mpr (.ended (by rw [DnsEffect.Responder.Resolve.badClassB, inet]; decide) follow
     trivial view (by rw [DnsEffect.Responder.Resolve.noRoomB, noOpt, Bool.false_and]) finish)
@@ -73,15 +73,15 @@ theorem finish_writes {s : responder.Server M Z R B O S X} {Q : responder.read.Q
     (fits : Dns.Wire.MessageFits (fullOf config.udp_payload Q rp q L)) (rules : Dns.SenderRules (fullOf config.udp_payload Q rp q L))
     (inUdp : (Dns.Encode.message (fullOf config.udp_payload Q rp q L)).length ≤ 512)
     (inOut : (Dns.Encode.message (fullOf config.udp_payload Q rp q L)).length ≤ out.length) (outMax : out.length + 65600 ≤ Usize.max) :
-    ∃ length s' out', responder.write.Server.finish MI s Q rp .Udp out = ok (.Reply length, s', out') ∧
+    ∃ length s' out', responder.write.Server.finish MI s Q rp .Udp .AsNeeded out = ok (.Reply length, s', out') ∧
       Wrote length out' (fullOf config.udp_payload Q rp q L) := by
   obtain ⟨room, isLimit, isRoom⟩ := DnsResponderNames.limit_rfc .Udp Q s.config.udp_payload s.config.udp_reply_bytes
   obtain ⟨_, _, rows⟩ := id built
   obtain ⟨length, scratch, out', sized, -, wrote⟩ := sized_whole MI (by simp only [fullOf, hdrOf, optFor, after.opt_eq]; rfl)
     (staged_of_built built after.question after.opt_eq after.stage_max) rows.glue_len rows.extra_len
     fits rules (by rw [isRoom, noOpt]; dsimp only; omega) inOut outMax
-  exact ⟨length, _, out', (DnsEffect.Responder.Write.finish_effect MI _ _ _ _ _ _ _ _).mpr
-    ⟨_, _, (DnsEffect.Responder.Write.room_effect ..).mpr (.asNeeded after.truncate isLimit), .plain after.opt_eq sized⟩, wrote⟩
+  exact ⟨length, _, out', (DnsEffect.Responder.Write.finish_effect MI _ _ _ _ _ _ _ _ _).mpr
+    ⟨_, _, (DnsEffect.Responder.Write.room_effect ..).mpr (.asNeeded isLimit), .plain after.opt_eq sized⟩, wrote⟩
 
 /-- The server that runs answers what was loaded. -/
 theorem engine_answers (hlaw : DnsResponderArena.MemoryLawful MI) : AnswersWhatWasLoaded (engine MI) := by

@@ -15,10 +15,10 @@ set_option autoImplicit false
 namespace DnsResponderWrites
 
 variable {M Z R B O S X : Type} {MI : responder.Memory M Z R B O S X} {s s' : responder.Server M Z R B O S X}
-  {out out' : Slice U8} {on : responder.Transport} {ask : responder.Ask} {missing : names.Name}
+  {out out' : Slice U8} {on : responder.Transport} {truncate : responder.Truncate} {ask : responder.Ask} {missing : names.Name}
 
 theorem finish_never_missing {query : responder.read.Query} {reply : responder.write.Reply} :
-    responder.write.Server.finish MI s query reply on out ≠ ok (.Missing missing, s', out') := by
+    responder.write.Server.finish MI s query reply on truncate out ≠ ok (.Missing missing, s', out') := by
   intro run
   have emitted {s : responder.Server M Z R B O S X} {reply : responder.write.Reply} {tc : Bool} {count size : Usize}
       (run : responder.write.Server.emit MI s query reply tc count size out = ok (.Missing missing, s', out')) : False := by
@@ -33,13 +33,13 @@ theorem finish_never_missing {query : responder.read.Query} {reply : responder.w
     | truncated _ _ _ _ _ emit =>
       cases (emit_truncated_effect MI s query reply out _ _ _).mp emit with
       | emitted _ _ _ _ _ _ emit => exact emitted emit
-  obtain ⟨_, _, _, run⟩ := (finish_effect MI s query reply on out _ _ _).mp run
+  obtain ⟨_, _, _, run⟩ := (finish_effect MI s query reply on truncate out _ _ _).mp run
   cases run with
   | plain _ run | placed _ _ _ _ run => exact sized run
 
 /-- `answer` looks up no query but one that decodes. -/
 theorem whole_decodes {query : Slice U8} (short : query.val.length + 65600 ≤ Usize.max) {flags : U8} {q : responder.read.Query} {op : U16}
-    {opt : Option responder.read.Opt} {versionOk : Bool} (whole : Answer.Whole query flags q op opt versionOk) :
+    {opt : Option responder.read.Opt} {versionOk : Bool} (whole : ReplyTo.Whole query flags q op opt versionOk) :
     ∃ message, Dns.decodeLenient (wireOf query.val) = .ok message ∧ message.header.qr = false := by
   obtain ⟨long, isQuery⟩ := DnsResponderAnswer.query_of_head whole.head
   obtain ⟨_, _, reads⟩ := DnsResponderRead.read_events query short (by simpa [wireOf] using long)
@@ -56,20 +56,20 @@ theorem whole_decodes {query : Slice U8} (short : query.val.length + 65600 ≤ U
 /-- A name that `answer` reports is the one that the lookup of the query's question found missing. -/
 theorem answer_missed (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config} (good : DnsResponderStore.StoreGood MI config s)
     {query : Slice U8} (short : query.val.length + 65600 ≤ Usize.max)
-    (run : responder.resolve.Server.answer MI s on query out ask = ok (.Missing missing, s', out')) :
+    (run : responder.resolve.Server.reply_to MI s on truncate query out ask = ok (.Missing missing, s', out')) :
     ∃ message question answer n, Dns.decodeLenient (wireOf query.val) = .ok message ∧ message.question = [question] ∧ IsName missing n ∧
       DnsResponderLookupMissing.Missed ask (dataOf MI s).held (dataOf MI s).zones question answer n := by
-  cases (answer_effect MI s on query out ask _).mp run with
+  cases (reply_to_effect MI s on truncate query out ask _).mp run with
   | unsupported _ _ _ unsupported =>
-    cases (unsupported_effect MI s _ on out _).mp unsupported with
+    cases (unsupported_effect MI s _ on truncate out _).mp unsupported with
     | mk _ _ finish => exact absurd finish finish_never_missing
   | malformed _ _ _ _ error =>
-    cases (error_effect MI s _ query _ on out _).mp error with
+    cases (error_effect MI s _ query _ on truncate out _).mp error with
     | plain _ _ _ finish | noQuestion _ _ _ _ finish | unread _ _ _ _ _ _ finish | echoed _ _ _ _ _ _ finish =>
       exact absurd finish finish_never_missing
   | count _ _ _ finish | badVersion _ _ _ finish | transfer _ _ _ _ finish => exact absurd finish finish_never_missing
   | standard whole _ expanded _ standard =>
-    cases (standard_effect MI _ _ _ on out ask _).mp standard with
+    cases (standard_effect MI _ _ _ on truncate out ask _).mp standard with
     | refused _ finish | ended _ _ _ _ _ finish | noRoom _ _ _ _ _ finish | full _ _ finish => exact absurd finish finish_never_missing
     | missing _ follow view' copied =>
       obtain ⟨message, decoded, isQuery⟩ := whole_decodes short whole

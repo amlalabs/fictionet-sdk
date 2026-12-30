@@ -5,6 +5,7 @@ public import FictionetEngineDns.Groups.responder_Arenas
 public import FictionetEngineDns.Groups.responder_ZoneRow
 public import FictionetEngineDns.Groups.responder_read_Turn
 public import FictionetEngineDns.Groups.responder_write_SERVFAIL
+public import FictionetEngineDns.Groups.responder_Truncate
 public import FictionetEngineDns.Groups.responder_Outcome
 public import FictionetEngineDns.Groups.responder_Ask
 public import FictionetEngineDns.Groups.responder_Transport
@@ -50,7 +51,8 @@ def responder.resolve.Server.answer_or_fail
   | responder.Outcome.NoRoom _ =>
     let q ← responder.read.read query
     responder.resolve.Server.error MemoryInst self1 q query
-      responder.write.SERVFAIL responder.Transport.Tcp out1
+      responder.write.SERVFAIL responder.Transport.Tcp
+      responder.Truncate.AsNeeded out1
   | responder.Outcome.Reply _ => ok (outcome, self1, out1)
   | responder.Outcome.Missing _ => ok (outcome, self1, out1)
 

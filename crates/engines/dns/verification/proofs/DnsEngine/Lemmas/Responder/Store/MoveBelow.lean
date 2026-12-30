@@ -272,7 +272,6 @@ theorem good_moved {config : responder.Config} {w : Option Nat} (hg : StoreGoodW
   refine {
     sizes := {
       sameConfig := by rw [ht]; exact hsz.sameConfig
-      truncate_as_needed := by rw [ht]; exact hsz.truncate_as_needed
       payload := hsz.payload
       zones := by rw [ht]; exact hsz.zones
       records := by rw [h.cap, show t.records_len = s.records_len by rw [ht]]; exact hsz.records

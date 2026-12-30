@@ -5,6 +5,7 @@ public import FictionetEngineDns.Groups.responder_Arenas
 public import FictionetEngineDns.Groups.responder_ZoneRow
 public import FictionetEngineDns.Groups.responder_read_Query
 public import FictionetEngineDns.Groups.responder_write_AnyAnswer
+public import FictionetEngineDns.Groups.responder_Truncate
 public import FictionetEngineDns.Groups.responder_Outcome
 public import FictionetEngineDns.Groups.responder_Transport
 public import FictionetEngineDns.Groups.responder_write_Server_emit
@@ -43,13 +44,13 @@ def responder.write.Server.finish
   (self : responder.Server M Clause0_Zones Clause0_Records Clause0_Blocked
   Clause0_Octets Clause0_Stage Clause0_Sections) (query : responder.read.Query)
   (reply : responder.write.Reply) (on : responder.Transport)
-  (out : Slice Std.U8) :
+  (truncate : responder.Truncate) (out : Slice Std.U8) :
   Result (responder.Outcome × (responder.Server M Clause0_Zones
     Clause0_Records Clause0_Blocked Clause0_Octets Clause0_Stage
     Clause0_Sections) × (Slice Std.U8))
   := do
   let (room, reply1) ←
-    responder.write.Server.room MemoryInst self query reply on
+    responder.write.Server.room MemoryInst self query reply on truncate
   if reply1.opt
   then
     let base ← reply1.answers + reply1.authorities

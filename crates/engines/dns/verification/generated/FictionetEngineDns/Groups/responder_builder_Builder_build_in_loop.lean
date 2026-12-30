@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetProtoDns.Groups.dns_message_Scratch_new
 public import FictionetEngineDns.Groups.responder_Limits
 public import FictionetEngineDns.Groups.responder_builder_Table
-public import FictionetEngineDns.Groups.responder_Truncate
 public import FictionetEngineDns.Groups.responder_Arenas
 public import FictionetEngineDns.Groups.responder_ZoneRow
 public section
@@ -65,7 +64,6 @@ def responder.builder.Builder.build_in_loop
         blocked_len := 0#usize,
         octets_len := 0#usize,
         config := self.config,
-        truncate := responder.Truncate.AsNeeded,
         arenas :=
           {
             zones := t,

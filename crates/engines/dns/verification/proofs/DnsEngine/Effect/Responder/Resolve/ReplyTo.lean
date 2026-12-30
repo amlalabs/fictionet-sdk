@@ -2,9 +2,10 @@ import FictionetEngineDns
 import DnsEngine.Effect.Responder.Resolve.Basic
 import DnsEngine.Effect.Responder.Resolve.Unsupported
 
-/-! # `Server::answer`, the one place proofs read it
+/-! # `Server::reply_to`, the one place proofs read it
 
-Answers the query `query` that came on `on`, into `out`. A message shorter
+Answers the query `query` that came on `on`, into `out`, truncated as
+`truncate` says: `answer` and `answer_truncated` are this call. A message shorter
 than a header or with QR set is dropped. A query with an OPCODE other than
 QUERY goes to `unsupported`, one the reader refused to `error` with FORMERR. A whole
 query without exactly one question is FORMERR (BADVERS with no question and
@@ -38,7 +39,7 @@ def transferB (kind : Std.U16) : Bool := (kind = 251#u16) || (kind = 252#u16)
 
 variable {M Z R B O S X : Type}
 
-namespace Answer
+namespace ReplyTo
 
 /-- The header test passed (the third octet `flags`) and the reader read `q`. -/
 structure Head (query : Slice U8) (flags : Std.U8) (q : responder.read.Query) : Prop where
@@ -70,44 +71,44 @@ structure Expanded (MI : responder.Memory M Z R B O S X) (s : responder.Server M
   view : MI.coreconvertAsMutSelf_StageSliceU8Inst.as_mut s.arenas.stage = ok (st, back)
   expand : responder.read.expand query asked.name.start st 0#usize = ok (o1, st1)
 
-/-- What a run of `answer` answered. -/
+/-- What a run of `reply_to` answered. -/
 inductive Run (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X)
-    (on : responder.Transport) (query out : Slice U8) (ask : responder.Ask) :
+    (on : responder.Transport) (truncate : responder.Truncate) (query out : Slice U8) (ask : responder.Ask) :
     responder.Outcome × responder.Server M Z R B O S X × Slice U8 → Prop
   | dropped {flags : Std.U8} (octet : responder.names.octet query 2#usize = ok flags)
       (short : shortB query flags = true) :
-      Run MI s on query out ask (.Dropped, s, out)
+      Run MI s on truncate query out ask (.Dropped, s, out)
   | unsupported {flags : Std.U8} {q : responder.read.Query} {op : Std.U16}
       {res : responder.Outcome × responder.Server M Z R B O S X × Slice U8}
       (head : Head query flags q) (opcode : responder.read.Query.opcode q = ok op)
       (notQuery : op ≠ 0#u16)
-      (unsup : responder.resolve.Server.unsupported MI s q on out = ok res) :
-      Run MI s on query out ask res
+      (unsup : responder.resolve.Server.unsupported MI s q on truncate out = ok res) :
+      Run MI s on truncate query out ask res
   | malformed {flags : Std.U8} {q : responder.read.Query} {op : Std.U16}
       {res : responder.Outcome × responder.Server M Z R B O S X × Slice U8}
       (head : Head query flags q) (opcode : responder.read.Query.opcode q = ok op)
       (isQuery : op = 0#u16) (notWhole : q.whole = false)
-      (mal : responder.resolve.Server.error MI s q query responder.write.FORMERR on out = ok res) :
-      Run MI s on query out ask res
+      (mal : responder.resolve.Server.error MI s q query responder.write.FORMERR on truncate out = ok res) :
+      Run MI s on truncate query out ask res
   | count {flags : Std.U8} {q : responder.read.Query} {op : Std.U16} {o : Option responder.read.Opt}
       {vok : Bool} {r : responder.write.Reply}
       {res : responder.Outcome × responder.Server M Z R B O S X × Slice U8}
       (whole : Whole query flags q op o vok) (notOne : q.qdcount ≠ 1#u16)
       (empty : responder.write.Reply.empty (core.option.Option.is_some q.opt) = ok r)
       (fin : responder.write.Server.finish MI s { q with opt := o }
-        { r with rcode := countRcode q.qdcount vok } on out = ok res) :
-      Run MI s on query out ask res
+        { r with rcode := countRcode q.qdcount vok } on truncate out = ok res) :
+      Run MI s on truncate query out ask res
   | noQuestion {flags : Std.U8} {q : responder.read.Query} {op : Std.U16}
       {o : Option responder.read.Opt} {vok : Bool}
       (whole : Whole query flags q op o vok) (one : q.qdcount = 1#u16) (noFirst : q.first = none) :
-      Run MI s on query out ask (.Dropped, s, out)
+      Run MI s on truncate query out ask (.Dropped, s, out)
   | unexpanded {flags : Std.U8} {q : responder.read.Query} {op : Std.U16}
       {o : Option responder.read.Opt} {vok : Bool} {asked : responder.read.Asked}
       {reply : responder.write.Reply} {aa : responder.write.AnyAnswer} {st st1 : Slice U8}
       {back : Slice U8 → S}
       (whole : Whole query flags q op o vok)
       (expanded : Expanded MI s on query q asked reply aa st back st1 none) :
-      Run MI s on query out ask
+      Run MI s on truncate query out ask
         (.Dropped, { s with arenas := { s.arenas with stage := back st1 } }, out)
   | badVersion {flags : Std.U8} {q : responder.read.Query} {op : Std.U16}
       {o : Option responder.read.Opt} {vok : Bool} {asked : responder.read.Asked}
@@ -125,8 +126,8 @@ inductive Run (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R 
             qtype := asked.kind,
             qclass := asked.class,
             staged := len,
-            any := aa } on out = ok res) :
-      Run MI s on query out ask res
+            any := aa } on truncate out = ok res) :
+      Run MI s on truncate query out ask res
   | transfer {flags : Std.U8} {q : responder.read.Query} {op : Std.U16}
       {o : Option responder.read.Opt} {vok : Bool} {asked : responder.read.Asked}
       {reply : responder.write.Reply} {aa : responder.write.AnyAnswer} {st st1 : Slice U8}
@@ -144,8 +145,8 @@ inductive Run (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R 
             qtype := asked.kind,
             qclass := asked.class,
             staged := len,
-            any := aa } on out = ok res) :
-      Run MI s on query out ask res
+            any := aa } on truncate out = ok res) :
+      Run MI s on truncate query out ask res
   | standard {flags : Std.U8} {q : responder.read.Query} {op : Std.U16}
       {o : Option responder.read.Opt} {vok : Bool} {asked : responder.read.Asked}
       {reply : responder.write.Reply} {aa : responder.write.AnyAnswer} {st st1 : Slice U8}
@@ -162,8 +163,8 @@ inductive Run (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R 
             qtype := asked.kind,
             qclass := asked.class,
             staged := len,
-            any := aa } on out ask = ok res) :
-      Run MI s on query out ask res
+            any := aa } on truncate out ask = ok res) :
+      Run MI s on truncate query out ask res
 
 variable {MI : responder.Memory M Z R B O S X}
 
@@ -179,14 +180,14 @@ private theorem count_ok (qdcount : Std.U16) (vok : Bool) :
   unfold countRcode; split <;> (try split) <;> rfl
 
 set_option hygiene false in
-/-- `answer` up to the OPCODE test, off a `Head` named `head`. -/
+/-- `reply_to` up to the OPCODE test, off a `Head` named `head`. -/
 local macro "head_mpr" : tactic => `(tactic| (
     rw [head.octet, bind_ok, short_eq, head.kept]
     simp only [Bool.false_eq_true, ↓reduceIte]
     rw [head.read, bind_ok]))
 
 set_option hygiene false in
-/-- `answer` past the EDNS version, off a `Whole` named `whole`; `q.opt` is
+/-- `reply_to` past the EDNS version, off a `Whole` named `whole`; `q.opt` is
 rewritten in `empty` and in `fin` too. -/
 local macro "whole_mpr" : tactic => `(tactic| (
     have head := whole.head
@@ -200,11 +201,11 @@ local macro "whole_mpr" : tactic => `(tactic| (
       | simp only [noOpt, bind_ok, uncurry_apply_pair, Bool.true_eq_false] at *
       | simp only [hasOpt, ver, bind_ok, uncurry_apply_pair] at *)))
 
-theorem of_run {s : responder.Server M Z R B O S X} {on : responder.Transport} {query out : Slice U8}
+theorem of_run {s : responder.Server M Z R B O S X} {on : responder.Transport} {truncate : responder.Truncate} {query out : Slice U8}
     {ask : responder.Ask} {res : responder.Outcome × responder.Server M Z R B O S X × Slice U8}
-    (run : Run MI s on query out ask res) :
-    responder.resolve.Server.answer MI s on query out ask = ok res := by
-  unfold responder.resolve.Server.answer
+    (run : Run MI s on truncate query out ask res) :
+    responder.resolve.Server.reply_to MI s on truncate query out ask = ok res := by
+  unfold responder.resolve.Server.reply_to
   match run with
   | .dropped (octet := octet) (short := short) .. =>
     rw [octet, bind_ok, short_eq, short]
@@ -270,11 +271,11 @@ theorem of_run {s : responder.Server M Z R B O S X} {on : responder.Transport} {
       simp only [Bool.false_eq_true, ↓reduceIte]
       rw [← first]; exact std
 
-theorem to_run {s : responder.Server M Z R B O S X} {on : responder.Transport} {query out : Slice U8}
+theorem to_run {s : responder.Server M Z R B O S X} {on : responder.Transport} {truncate : responder.Truncate} {query out : Slice U8}
     {ask : responder.Ask} {res : responder.Outcome × responder.Server M Z R B O S X × Slice U8}
-    (h : responder.resolve.Server.answer MI s on query out ask = ok res) :
-    Run MI s on query out ask res := by
-  unfold responder.resolve.Server.answer at h
+    (h : responder.resolve.Server.reply_to MI s on truncate query out ask = ok res) :
+    Run MI s on truncate query out ask res := by
+  unfold responder.resolve.Server.reply_to at h
   obtain ⟨flags, octet, h⟩ := bind_inv h
   rw [short_eq] at h
   cases hs : shortB query flags
@@ -349,43 +350,43 @@ theorem to_run {s : responder.Server M Z R B O S X} {on : responder.Transport} {
     rw [← DnsEffect.Lib.ok_inj h]
     exact .dropped octet hs
 
-end Answer
+end ReplyTo
 
-/-- The effect lemma of `answer`. -/
-theorem answer_effect (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X)
-    (on : responder.Transport) (query out : Slice U8) (ask : responder.Ask)
+/-- The effect lemma of `reply_to`. -/
+theorem reply_to_effect (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X)
+    (on : responder.Transport) (truncate : responder.Truncate) (query out : Slice U8) (ask : responder.Ask)
     (res : responder.Outcome × responder.Server M Z R B O S X × Slice U8) :
-    responder.resolve.Server.answer MI s on query out ask = ok res ↔
-      Answer.Run MI s on query out ask res :=
-  ⟨Answer.to_run, Answer.of_run⟩
+    responder.resolve.Server.reply_to MI s on truncate query out ask = ok res ↔
+      ReplyTo.Run MI s on truncate query out ask res :=
+  ⟨ReplyTo.to_run, ReplyTo.of_run⟩
 
-namespace Answer
+namespace ReplyTo
 
 variable {MI : responder.Memory M Z R B O S X}
 
 /-! Equations over whole `Result`s for the branches past the header test,
 which the effect lemma over `ok` results cannot give. -/
 
-theorem eq_unsupported {s : responder.Server M Z R B O S X} {on : responder.Transport}
+theorem eq_unsupported {s : responder.Server M Z R B O S X} {on : responder.Transport} {truncate : responder.Truncate}
     {query out : Slice U8} {ask : responder.Ask} {flags : Std.U8} {q : responder.read.Query}
     {op : Std.U16} (head : Head query flags q) (opcode : responder.read.Query.opcode q = ok op)
     (notQuery : op ≠ 0#u16) :
-    responder.resolve.Server.answer MI s on query out ask =
-      responder.resolve.Server.unsupported MI s q on out := by
-  unfold responder.resolve.Server.answer
+    responder.resolve.Server.reply_to MI s on truncate query out ask =
+      responder.resolve.Server.unsupported MI s q on truncate out := by
+  unfold responder.resolve.Server.reply_to
   rw [head.octet, bind_ok, short_eq, head.kept]
   simp only [Bool.false_eq_true, ↓reduceIte]
   rw [head.read, bind_ok]
   have hq : (op != 0#u16) = true := by simp [notQuery]
   simp only [opcode, bind_ok, hq, ↓reduceIte]
 
-theorem eq_malformed {s : responder.Server M Z R B O S X} {on : responder.Transport}
+theorem eq_malformed {s : responder.Server M Z R B O S X} {on : responder.Transport} {truncate : responder.Truncate}
     {query out : Slice U8} {ask : responder.Ask} {flags : Std.U8} {q : responder.read.Query}
     {op : Std.U16} (head : Head query flags q) (opcode : responder.read.Query.opcode q = ok op)
     (isQuery : op = 0#u16) (notWhole : q.whole = false) :
-    responder.resolve.Server.answer MI s on query out ask =
-      responder.resolve.Server.error MI s q query responder.write.FORMERR on out := by
-  unfold responder.resolve.Server.answer
+    responder.resolve.Server.reply_to MI s on truncate query out ask =
+      responder.resolve.Server.error MI s q query responder.write.FORMERR on truncate out := by
+  unfold responder.resolve.Server.reply_to
   rw [head.octet, bind_ok, short_eq, head.kept]
   simp only [Bool.false_eq_true, ↓reduceIte]
   rw [head.read, bind_ok]
@@ -393,9 +394,9 @@ theorem eq_malformed {s : responder.Server M Z R B O S X} {on : responder.Transp
   simp only [opcode, bind_ok, hq, Bool.false_eq_true, ↓reduceIte, notWhole]
 
 set_option hygiene false in
-/-- `answer` past the EDNS version, off a `Whole` named `whole`. -/
+/-- `reply_to` past the EDNS version, off a `Whole` named `whole`. -/
 local macro "whole_eq" : tactic => `(tactic| (
-    unfold responder.resolve.Server.answer
+    unfold responder.resolve.Server.reply_to
     rw [whole.head.octet, bind_ok, short_eq, whole.head.kept]
     simp only [Bool.false_eq_true, ↓reduceIte]
     rw [whole.head.read, bind_ok]
@@ -410,14 +411,14 @@ local macro "whole_eq" : tactic => `(tactic| (
 
 /-- A whole query without exactly one question: `finish` of the empty reply
 with `countRcode`. -/
-theorem eq_count {s : responder.Server M Z R B O S X} {on : responder.Transport}
+theorem eq_count {s : responder.Server M Z R B O S X} {on : responder.Transport} {truncate : responder.Truncate}
     {query out : Slice U8} {ask : responder.Ask} {flags : Std.U8} {q : responder.read.Query}
     {op : Std.U16} {o : Option responder.read.Opt} {vok : Bool} {r : responder.write.Reply}
     (whole : Whole query flags q op o vok) (notOne : q.qdcount ≠ 1#u16)
     (empty : responder.write.Reply.empty (core.option.Option.is_some q.opt) = ok r) :
-    responder.resolve.Server.answer MI s on query out ask =
+    responder.resolve.Server.reply_to MI s on truncate query out ask =
       responder.write.Server.finish MI s { q with opt := o }
-        { r with rcode := countRcode q.qdcount vok } on out := by
+        { r with rcode := countRcode q.qdcount vok } on truncate out := by
   have hc := count_ok q.qdcount vok
   whole_eq
   all_goals
@@ -427,14 +428,14 @@ theorem eq_count {s : responder.Server M Z R B O S X} {on : responder.Transport}
 
 /-- One question staged as `len` octets and a VERSION other than 0: `finish`
 of the BADVERS reply echoing the question. -/
-theorem eq_badVersion {s : responder.Server M Z R B O S X} {on : responder.Transport}
+theorem eq_badVersion {s : responder.Server M Z R B O S X} {on : responder.Transport} {truncate : responder.Truncate}
     {query out : Slice U8} {ask : responder.Ask} {flags : Std.U8} {q : responder.read.Query}
     {op : Std.U16} {o : Option responder.read.Opt} {vok : Bool} {asked : responder.read.Asked}
     {reply : responder.write.Reply} {aa : responder.write.AnyAnswer} {st st1 : Slice U8}
     {back : Slice U8 → S} {len : Usize}
     (whole : Whole query flags q op o vok) (versionBad : vok = false)
     (expanded : Expanded MI s on query q asked reply aa st back st1 (some len)) :
-    responder.resolve.Server.answer MI s on query out ask =
+    responder.resolve.Server.reply_to MI s on truncate query out ask =
       responder.write.Server.finish MI { s with arenas := { s.arenas with stage := back st1 } }
         { q with opt := o }
         { reply with
@@ -444,7 +445,7 @@ theorem eq_badVersion {s : responder.Server M Z R B O S X} {on : responder.Trans
             qtype := asked.kind,
             qclass := asked.class,
             staged := len,
-            any := aa } on out := by
+            any := aa } on truncate out := by
   have one := expanded.one; have first := expanded.first; have empty := expanded.empty
   have any := expanded.any; have view := expanded.view; have expand := expanded.expand
   whole_eq
@@ -455,7 +456,7 @@ theorem eq_badVersion {s : responder.Server M Z R B O S X} {on : responder.Trans
 
 /-- One question staged as `len` octets, VERSION 0, AXFR or IXFR: `finish`
 of the REFUSED reply echoing the question. -/
-theorem eq_transfer {s : responder.Server M Z R B O S X} {on : responder.Transport}
+theorem eq_transfer {s : responder.Server M Z R B O S X} {on : responder.Transport} {truncate : responder.Truncate}
     {query out : Slice U8} {ask : responder.Ask} {flags : Std.U8} {q : responder.read.Query}
     {op : Std.U16} {o : Option responder.read.Opt} {vok : Bool} {asked : responder.read.Asked}
     {reply : responder.write.Reply} {aa : responder.write.AnyAnswer} {st st1 : Slice U8}
@@ -463,7 +464,7 @@ theorem eq_transfer {s : responder.Server M Z R B O S X} {on : responder.Transpo
     (whole : Whole query flags q op o vok) (versionOk : vok = true)
     (expanded : Expanded MI s on query q asked reply aa st back st1 (some len))
     (xfr : transferB asked.kind = true) :
-    responder.resolve.Server.answer MI s on query out ask =
+    responder.resolve.Server.reply_to MI s on truncate query out ask =
       responder.write.Server.finish MI { s with arenas := { s.arenas with stage := back st1 } }
         { q with opt := o }
         { reply with
@@ -473,7 +474,7 @@ theorem eq_transfer {s : responder.Server M Z R B O S X} {on : responder.Transpo
             qtype := asked.kind,
             qclass := asked.class,
             staged := len,
-            any := aa } on out := by
+            any := aa } on truncate out := by
   have one := expanded.one; have first := expanded.first; have empty := expanded.empty
   have any := expanded.any; have view := expanded.view; have expand := expanded.expand
   whole_eq
@@ -486,7 +487,7 @@ theorem eq_transfer {s : responder.Server M Z R B O S X} {on : responder.Transpo
 
 /-- One question staged as `len` octets, VERSION 0, not a transfer: `standard`
 with the reply echoing the question. -/
-theorem eq_standard {s : responder.Server M Z R B O S X} {on : responder.Transport}
+theorem eq_standard {s : responder.Server M Z R B O S X} {on : responder.Transport} {truncate : responder.Truncate}
     {query out : Slice U8} {ask : responder.Ask} {flags : Std.U8} {q : responder.read.Query}
     {op : Std.U16} {o : Option responder.read.Opt} {vok : Bool} {asked : responder.read.Asked}
     {reply : responder.write.Reply} {aa : responder.write.AnyAnswer} {st st1 : Slice U8}
@@ -494,7 +495,7 @@ theorem eq_standard {s : responder.Server M Z R B O S X} {on : responder.Transpo
     (whole : Whole query flags q op o vok) (versionOk : vok = true)
     (expanded : Expanded MI s on query q asked reply aa st back st1 (some len))
     (notXfr : transferB asked.kind = false) :
-    responder.resolve.Server.answer MI s on query out ask =
+    responder.resolve.Server.reply_to MI s on truncate query out ask =
       responder.resolve.Server.standard MI
         { s with arenas := { s.arenas with stage := back st1 } } { q with opt := o }
         { reply with
@@ -503,7 +504,7 @@ theorem eq_standard {s : responder.Server M Z R B O S X} {on : responder.Transpo
             qtype := asked.kind,
             qclass := asked.class,
             staged := len,
-            any := aa } on out ask := by
+            any := aa } on truncate out ask := by
   have one := expanded.one; have first := expanded.first; have empty := expanded.empty
   have any := expanded.any; have view := expanded.view; have expand := expanded.expand
   whole_eq
@@ -521,6 +522,6 @@ theorem _root_.DnsEffect.Responder.Resolve.Version.opt_eq {q : responder.read.Qu
   | none noOpt => exact noOpt.symm
   | some _ _ => rfl
 
-end Answer
+end ReplyTo
 
 end DnsEffect.Responder.Resolve

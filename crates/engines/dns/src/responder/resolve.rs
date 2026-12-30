@@ -134,16 +134,29 @@ const fn failed(reply: Reply) -> Reply {
 impl<M: Memory> Server<M> {
     /// Answers the query `query` that came on `on`, into `out`.
     pub fn answer(&mut self, on: Transport, query: &[u8], out: &mut [u8], ask: Ask) -> Outcome {
+        self.reply_to(on, Truncate::AsNeeded, query, out, ask)
+    }
+
+    /// Answers the query `query` that came on `on`, into `out`, with a reply
+    /// that is truncated as `truncate` says.
+    fn reply_to(
+        &mut self,
+        on: Transport,
+        truncate: Truncate,
+        query: &[u8],
+        out: &mut [u8],
+        ask: Ask,
+    ) -> Outcome {
         if (query.len() < 12) | (octet(query, 2) >= 0x80) {
             return Outcome::Dropped;
         }
         let q = read::read(query);
         if q.opcode() != 0 {
-            return self.unsupported(&q, on, out);
+            return self.unsupported(&q, on, truncate, out);
         }
         if !q.whole {
             // FORMERR (RFC 1035 section 4.1.1).
-            return self.error(&q, query, FORMERR, on, out);
+            return self.error(&q, query, FORMERR, on, truncate, out);
         }
         let opt = q.opt.is_some();
         let version_ok = match q.opt {
@@ -162,7 +175,7 @@ impl<M: Memory> Server<M> {
                 rcode,
                 ..Reply::empty(opt)
             };
-            return self.finish(&q, reply, on, out);
+            return self.finish(&q, reply, on, truncate, out);
         }
         let Some(asked) = q.first else {
             return Outcome::Dropped;
@@ -179,16 +192,16 @@ impl<M: Memory> Server<M> {
         reply.staged = len;
         if !version_ok {
             reply.rcode = BADVERS;
-            return self.finish(&q, reply, on, out);
+            return self.finish(&q, reply, on, truncate, out);
         }
         if (asked.kind == 251) | (asked.kind == 252) {
             // No zone is transferred: IXFR and AXFR are refused on either
             // transport (RFC 1034 section 4.3.5: "The AXFR may cause an
             // error, such as refused").
             reply.rcode = REFUSED;
-            return self.finish(&q, reply, on, out);
+            return self.finish(&q, reply, on, truncate, out);
         }
-        self.standard(&q, reply, on, out, ask)
+        self.standard(&q, reply, on, truncate, out, ask)
     }
 
     /// Answers the UDP query `query` with no more than the header, the
@@ -198,10 +211,7 @@ impl<M: Memory> Server<M> {
     /// (BIND's `slip`), so that a client whose address was spoofed can still
     /// ask again over TCP.
     pub fn answer_truncated(&mut self, query: &[u8], out: &mut [u8], ask: Ask) -> Outcome {
-        self.truncate = Truncate::Always;
-        let outcome = self.answer(Transport::Udp, query, out, ask);
-        self.truncate = Truncate::AsNeeded;
-        outcome
+        self.reply_to(Transport::Udp, Truncate::Always, query, out, ask)
     }
 
     /// A query with an OPCODE other than QUERY: NOTIMP, or BADVERS for a
@@ -209,7 +219,13 @@ impl<M: Memory> Server<M> {
     /// rest of the message holds (RFC 8906 section 3.1.4: "NOTIMP is the
     /// expected rcode to an unknown or unimplemented opcode", "there is no
     /// requirement that anything other than the DNS header match").
-    fn unsupported(&mut self, q: &Query, on: Transport, out: &mut [u8]) -> Outcome {
+    fn unsupported(
+        &mut self,
+        q: &Query,
+        on: Transport,
+        truncate: Truncate,
+        out: &mut [u8],
+    ) -> Outcome {
         let version_ok = match q.opt {
             None => true,
             Some(o) => o.version() == 0,
@@ -223,7 +239,7 @@ impl<M: Memory> Server<M> {
             rcode,
             ..Reply::empty(q.opt_present)
         };
-        self.finish(q, reply, on, out)
+        self.finish(q, reply, on, truncate, out)
     }
 
     /// Answers a query that came over TCP, with a server failure when the
@@ -235,7 +251,7 @@ impl<M: Memory> Server<M> {
         let outcome = self.answer(Transport::Tcp, query, out, ask);
         if let Outcome::NoRoom { .. } = outcome {
             let q = read::read(query);
-            return self.error(&q, query, SERVFAIL, Transport::Tcp, out);
+            return self.error(&q, query, SERVFAIL, Transport::Tcp, Truncate::AsNeeded, out);
         }
         outcome
     }
@@ -250,6 +266,7 @@ impl<M: Memory> Server<M> {
         query: &[u8],
         rcode: u16,
         on: Transport,
+        truncate: Truncate,
         out: &mut [u8],
     ) -> Outcome {
         let mut reply = Reply {
@@ -270,7 +287,7 @@ impl<M: Memory> Server<M> {
                 }
             }
         }
-        self.finish(q, reply, on, out)
+        self.finish(q, reply, on, truncate, out)
     }
 
     /// A standard query with one question and EDNS version 0 or none.
@@ -279,12 +296,13 @@ impl<M: Memory> Server<M> {
         q: &Query,
         mut reply: Reply,
         on: Transport,
+        truncate: Truncate,
         out: &mut [u8],
         ask: Ask,
     ) -> Outcome {
         if (reply.qclass == 0) | (reply.qclass >= 254) {
             reply.rcode = REFUSED;
-            return self.finish(q, reply, on, out);
+            return self.finish(q, reply, on, truncate, out);
         }
         match self.follow(&mut reply, ask) {
             Ok(Step::Missing { at, len }) => {
@@ -301,11 +319,11 @@ impl<M: Memory> Server<M> {
                     .len()
                     .saturating_sub(reply.staged);
                 if reply.opt & (left < OPT_ROOM) {
-                    return self.finish(q, failed(reply), on, out);
+                    return self.finish(q, failed(reply), on, truncate, out);
                 }
-                self.finish(q, reply, on, out)
+                self.finish(q, reply, on, truncate, out)
             }
-            Err(Full) => self.finish(q, failed(reply), on, out),
+            Err(Full) => self.finish(q, failed(reply), on, truncate, out),
         }
     }
 

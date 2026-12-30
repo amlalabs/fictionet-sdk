@@ -165,7 +165,7 @@ theorem shares_cut_returns (i : Usize) (x : Slice U8) (class_ : U16) (outer : Op
 @[step]
 theorem is_blocked_loop_returns (x : Slice U8) (a : Usize) (rows : Slice responder.BlockedRow) (i : Usize)
     (loadable : Loadable MI capacity s) (room : Roomy x) :
-    responder.store.Server.is_blocked_loop MI s.zones_len s.records_len s.blocked_len s.octets_len s.config s.truncate
+    responder.store.Server.is_blocked_loop MI s.zones_len s.records_len s.blocked_len s.octets_len s.config
       s.arenas.zones s.arenas.records s.arenas.blocked s.arenas.octets s.arenas.stage s.arenas.sections s.scratch x a
       rows i ⦃ fun _ => True ⦄ := by
   rw [responder.store.Server.is_blocked_loop]

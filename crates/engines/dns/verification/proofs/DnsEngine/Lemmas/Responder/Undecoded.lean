@@ -27,9 +27,9 @@ theorem malformed_route (MI : responder.Memory M Z R B O S X) (self : responder.
     (hread : responder.read.read query = ok Q) (hop : Q.flags.val / 2048 % 16 = 0)
     (hW : Q.whole = false) :
     responder.resolve.Server.answer MI self on query out ask =
-      responder.resolve.Server.error MI self Q query responder.write.FORMERR on out := by
+      responder.resolve.Server.error MI self Q query responder.write.FORMERR on .AsNeeded out := by
   obtain ⟨opcode, rop, opval⟩ := DnsEffect.Responder.Read.opcode_answers Q
-  exact DnsEffect.Responder.Resolve.Answer.eq_malformed
+  exact DnsEffect.Responder.Resolve.ReplyTo.eq_malformed
     (DnsResponderAnswer.head_of_read query Q hlen hqr hread) rop
     (DnsResponderAnswer.opcode_eq opval hop) hW
 
@@ -40,8 +40,8 @@ theorem malformed_plain (MI : responder.Memory M Z R B O S X) (self : responder.
     (hop : Q.flags.val / 2048 % 16 = 0)
     (hcond : ¬ (Q.qdcount.val = 1 ∧ Q.questions.val = 1)) :
     ∃ r0, responder.write.Reply.empty Q.opt_present = ok r0 ∧
-      responder.resolve.Server.error MI self Q query responder.write.FORMERR on out =
-        responder.write.Server.finish MI self Q { r0 with rcode := responder.write.FORMERR } on out := by
+      responder.resolve.Server.error MI self Q query responder.write.FORMERR on .AsNeeded out =
+        responder.write.Server.finish MI self Q { r0 with rcode := responder.write.FORMERR } on .AsNeeded out := by
   obtain ⟨opcode, rop, opval⟩ := DnsEffect.Responder.Read.opcode_answers Q
   have ho0 := DnsResponderAnswer.opcode_eq opval hop
   subst ho0
@@ -66,9 +66,9 @@ theorem malformed_echo (MI : responder.Memory M Z R B O S X) (self : responder.S
     (hm : MI.coreconvertAsMutSelf_StageSliceU8Inst.as_mut self.arenas.stage = ok (s, back))
     (len : Std.Usize) (s1 : Slice U8)
     (hexp : responder.read.expand query asked.name.start s 0#usize = ok (some len, s1)) :
-    responder.resolve.Server.error MI self Q query responder.write.FORMERR on out =
+    responder.resolve.Server.error MI self Q query responder.write.FORMERR on .AsNeeded out =
       responder.write.Server.finish MI { self with arenas := { self.arenas with stage := back s1 } } Q
-        (echoReply Q.opt_present responder.write.FORMERR len asked) on out := by
+        (echoReply Q.opt_present responder.write.FORMERR len asked) on .AsNeeded out := by
   obtain ⟨opcode, rop, opval⟩ := DnsEffect.Responder.Read.opcode_answers Q
   have ho0 := DnsResponderAnswer.opcode_eq opval hop
   subst ho0
@@ -190,7 +190,7 @@ theorem answer_notimp_undecoded (MI : responder.Memory M Z R B O S X)
     · obtain ⟨hw, -⟩ := version.mp h
       rw [hW] at hw; cases hw
   subst hrcN
-  obtain ⟨length, self', out', HO41⟩ := DnsResponderError.finish_header_only_rfc MI self Q Q.opt_present r0 responder.write.NOTIMP on out
+  obtain ⟨length, self', out', HO41⟩ := DnsResponderError.finish_header_only_rfc MI self Q Q.opt_present r0 responder.write.NOTIMP on .AsNeeded out
       empty hlaw hstage hsect (Or.inl (by simp [DnsEffect.Responder.Write.NOTIMP_val, Dns.Rcode.yxDomain])) hout hout'
   have run := HO41.finish; obtain ⟨r, HR41⟩ := HO41.reply; have value := HR41.rcode_val; have ropt := HR41.opt
   have sender := HR41.sender; have hol := HO41.out_len; obtain ⟨oo, HF41⟩ := HR41.form; have hr := HF41.msg
@@ -269,7 +269,7 @@ theorem formerr_plain (MI : responder.Memory M Z R B O S X)
   obtain ⟨hopv, hrdv⟩ := opcode_octets query h12 Q hfl
   have route := malformed_route MI self on query out ask Q h12 h128 hread (by rw [hopv]; exact hop) hW
   obtain ⟨r0, empty, hmal⟩ := malformed_plain MI self Q query on out (by rw [hopv]; exact hop) hcond
-  obtain ⟨length, self', out', HO42⟩ := DnsResponderError.finish_header_only_rfc MI self Q Q.opt_present r0 responder.write.FORMERR on out
+  obtain ⟨length, self', out', HO42⟩ := DnsResponderError.finish_header_only_rfc MI self Q Q.opt_present r0 responder.write.FORMERR on .AsNeeded out
       empty hlaw hstage hsect (Or.inl (by simp [DnsEffect.Responder.Write.FORMERR_val, Dns.Rcode.yxDomain])) hout hout'
   have run := HO42.finish; obtain ⟨r, HR42⟩ := HO42.reply; have value := HR42.rcode_val; have ropt := HR42.opt
   have sender := HR42.sender; have hol := HO42.out_len; obtain ⟨oo, HF42⟩ := HR42.form; have hr := HF42.msg
@@ -317,7 +317,6 @@ read in full. -/
 theorem formerr_echo (MI : responder.Memory M Z R B O S X)
     (self : responder.Server M Z R B O S X) (on : responder.Transport) (query out : Slice U8)
     (ask : responder.Ask) (hlaw : DnsResponderArena.MemoryLawful MI)
-    (htr : self.truncate = .AsNeeded)
     (st0 : Slice U8) (hst0 : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref self.arenas.stage = ok st0)
     (hstl : 262 ≤ st0.length) (hmax0 : st0.length + 65600 ≤ Usize.max)
     (hrows1 : ∀ rows, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref self.arenas.sections = ok rows →
@@ -354,7 +353,7 @@ theorem formerr_echo (MI : responder.Memory M Z R B O S X)
     first_asked_received query [q0] hrq Q evs hk h evsQ rest hevs hqm hhead q0 [] rfl
   have hfirst := _hfa.first_eq; have hstart := _hfa.start_12; have hkind := _hfa.kind_eq; have hclass := _hfa.class_eq
   have hat := _hfa.name_at; have hle := _hfa.name_fits; have hv := _hfa.name_valid
-  obtain ⟨s, back, hm, _hr5⟩ := echo_finish_b MI self Q Q.opt_present on query out asked q0 responder.write.FORMERR hlaw htr st0 hst0 hstl
+  obtain ⟨s, back, hm, _hr5⟩ := echo_finish_b MI self Q Q.opt_present on query out asked q0 responder.write.FORMERR hlaw st0 hst0 hstl
       hmax0 hrows1 hsec hmax hat hle hv hstart hkind.symm hclass.symm
       (Or.inl (by simp [DnsEffect.Responder.Write.FORMERR_val, Dns.Rcode.yxDomain])) hout hout'
   obtain ⟨len1, s1, hexp, _hr6⟩ := _hr5; obtain ⟨len, self', out', _hr7⟩ := _hr6
@@ -414,7 +413,6 @@ implementing QUERY only, on any transport. -/
 theorem answer_formerr_undecoded (MI : responder.Memory M Z R B O S X)
     (self : responder.Server M Z R B O S X) (on : responder.Transport) (query out : Slice U8)
     (ask : responder.Ask) (hlaw : DnsResponderArena.MemoryLawful MI)
-    (htr : self.truncate = .AsNeeded)
     (st0 : Slice U8) (hst0 : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref self.arenas.stage = ok st0)
     (hstl : 262 ≤ st0.length) (hmax0 : st0.length + 65600 ≤ Usize.max)
     (hrows1 : ∀ rows, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref self.arenas.sections = ok rows →
@@ -459,7 +457,7 @@ theorem answer_formerr_undecoded (MI : responder.Memory M Z R B O S X)
           cases rest0 with
           | nil => exact ⟨q0, rfl⟩
           | cons _ _ => simp at h1
-      exact formerr_echo MI self on query out ask hlaw htr st0 hst0 hstl hmax0 hrows1 hsec hout hout' hmax
+      exact formerr_echo MI self on query out ask hlaw st0 hst0 hstl hmax0 hrows1 hsec hout hout' hmax
         h12 h128 err hd hop Q evs hread hid hfl hqd hopp hW hk hrec q0 hr h evsQ rest hevs hqm hhead hrest
     · refine formerr_plain MI self on query out ask hlaw hstage hsect (by omega) hout' h12 h128 err hd hop
         Q evs hread hid hfl hopp hW hk hrec ?_ (fun qs' h' => by
@@ -492,7 +490,7 @@ theorem undecoded_serves (MI : responder.Memory M Z R B O S X)
     obtain ⟨rows, h⟩ := hsec; exact ⟨rows, h, hrows1 rows h⟩
   by_cases hop : Dns.octet (wireOf query.val) 2 / 8 % 16 = 0
   · exact DnsResponderAnswerAll.of_branch MI Good config s on query out ask hfr (by
-      obtain ⟨w⟩ := answer_formerr_undecoded MI s on query out ask hlaw hrd.truncate_as_needed
+      obtain ⟨w⟩ := answer_formerr_undecoded MI s on query out ask hlaw
         st0 hst0 hstl hmax0 hrows1 hsec hout hout' hmax h12 h128 err hd hop
       exact ⟨{ w with
         serves := fun addresses conn =>
@@ -531,7 +529,7 @@ theorem store_ready (MI : responder.Memory M Z R B O S X)
   have enoughRows := _har.sections_ge; have stageSize := _har.stage_room; have headroom := _har.stage_max
   refine
     { stage := ⟨stage, readStage, (by omega), headroom⟩, sections := ⟨rows, readRows⟩, rows_pos := ?_,
-      zones := ?_, truncate_as_needed := good.sizes.truncate_as_needed }
+      zones := ?_ }
   · intro rs read
     rw [readRows, Result.ok.injEq] at read
     subst rs

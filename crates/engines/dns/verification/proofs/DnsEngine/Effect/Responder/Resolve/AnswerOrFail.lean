@@ -25,7 +25,7 @@ inductive AnswerOrFail (MI : responder.Memory M Z R B O S X) (s : responder.Serv
       (answer : responder.resolve.Server.answer MI s .Tcp query out ask =
         ok (.NoRoom length, s1, out1))
       (read : responder.read.read query = ok q)
-      (error : responder.resolve.Server.error MI s1 q query responder.write.SERVFAIL .Tcp out1 =
+      (error : responder.resolve.Server.error MI s1 q query responder.write.SERVFAIL .Tcp .AsNeeded out1 =
         ok res) : AnswerOrFail MI s query out ask res
 
 /-- The effect lemma of `answer_or_fail`. -/

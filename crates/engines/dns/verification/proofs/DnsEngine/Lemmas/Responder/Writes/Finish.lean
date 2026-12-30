@@ -15,7 +15,7 @@ namespace DnsResponderWrites
 
 variable {M Z R B O S X : Type} {MI : responder.Memory M Z R B O S X} {s s1 s2 s' : responder.Server M Z R B O S X}
   {out out1 out' : Slice U8} {outcome : responder.Outcome} {query : responder.read.Query} {reply : responder.write.Reply}
-  {on : responder.Transport}
+  {on : responder.Transport} {truncate : responder.Truncate}
 
 /-- A call on `s` and the buffer `out` left the server `s'` and the buffer `out'`. -/
 structure Writes (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X) (out : Slice U8)
@@ -68,8 +68,8 @@ theorem sized_writes (hlaw : DnsResponderArena.MemoryLawful MI) {room : Usize}
   | truncated _ _ _ _ _ emit => exact emit_truncated_writes hlaw emit
 
 theorem finish_writes (hlaw : DnsResponderArena.MemoryLawful MI)
-    (run : responder.write.Server.finish MI s query reply on out = ok (outcome, s', out')) : Writes MI s out s' out' := by
-  obtain ⟨_, _, _, run⟩ := (finish_effect MI s query reply on out _ _ _).mp run
+    (run : responder.write.Server.finish MI s query reply on truncate out = ok (outcome, s', out')) : Writes MI s out s' out' := by
+  obtain ⟨_, _, _, run⟩ := (finish_effect MI s query reply on truncate out _ _ _).mp run
   cases run with
   | plain _ sized => exact sized_writes hlaw sized
   | unstaged _ _ stage => exact ⟨stage_opt_frame hlaw stage, rfl⟩

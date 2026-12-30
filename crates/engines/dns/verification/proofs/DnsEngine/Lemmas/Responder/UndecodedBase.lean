@@ -316,7 +316,6 @@ theorem echo_finish_b (MI : responder.Memory M Z R B O S X) (self : responder.Se
     (Q : responder.read.Query) (b : Bool) (on : responder.Transport) (query out : Slice U8)
     (asked : responder.read.Asked) (q : Dns.Question) (rcode : Std.U16)
     (hlaw : DnsResponderArena.MemoryLawful MI)
-    (htr : self.truncate = .AsNeeded)
     (st0 : Slice U8) (hst0 : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref self.arenas.stage = ok st0)
     (hstl : 262 ≤ st0.length) (hmax0 : st0.length + 65600 ≤ Usize.max)
     (hrows1 : ∀ rows, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref self.arenas.sections = ok rows →
@@ -332,7 +331,7 @@ theorem echo_finish_b (MI : responder.Memory M Z R B O S X) (self : responder.Se
     ∃ len1 s1, responder.read.expand query asked.name.start s 0#usize = ok (some len1, s1) ∧
       ∃ len self' out', responder.write.Server.finish MI
           { self with arenas := { self.arenas with stage := back s1 } } Q
-          (echoReply b rcode len1 asked) on out = ok (.Reply len, self', out') ∧
+          (echoReply b rcode len1 asked) on .AsNeeded out = ok (.Reply len, self', out') ∧
         DnsResponderBare.Frame MI self self' ∧ out'.length = out.length ∧
         Wrote len out' (echoMsgB self.config.udp_payload Q rcode q b) ∧
         Dns.Wire.MessageFits (echoMsgB self.config.udp_payload Q rcode q b) ∧
@@ -463,7 +462,7 @@ theorem echo_finish_b (MI : responder.Memory M Z R B O S X) (self : responder.Se
       omega
   obtain ⟨room, hroom, len, _hr25⟩ := DnsResponderFinish.finish_gen MI
     { self with arenas := { self.arenas with stage := back cur' } } Q (echoReply b rcode r asked)
-    on [q] [] [] [] [] hlaw htr hpre rfl rfl (by simp [echoReply, DnsBuild.reply]; exact hrc16)
+    on [q] [] [] [] [] hlaw hpre rfl rfl (by simp [echoReply, DnsBuild.reply]; exact hrc16)
     (by rw [hoptfor]; simpa [echoReply, DnsBuild.reply, hdrOf] using hfits)
     (by rw [hoptfor]; simpa [echoReply, DnsBuild.reply, hdrOf] using hsend)
     (by rw [hoptfor]; simpa [echoReply, DnsBuild.reply, hdrOf] using hrules)

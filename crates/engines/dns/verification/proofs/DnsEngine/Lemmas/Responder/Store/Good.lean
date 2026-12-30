@@ -63,7 +63,7 @@ theorem built_good (MI : responder.Memory M Z R B O S X) {A : Type}
     grind
   refine {
     sizes := {
-      sameConfig := fields.config, truncate_as_needed := fields.truncate, payload,
+      sameConfig := fields.config, payload,
       zones := by rw [hz0]; simp, records := by rw [hr0]; simp, blocked := by rw [hb0]; simp,
       octets := by rw [ho]; simp,
       arenas := ⟨_, _, {

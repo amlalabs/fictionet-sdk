@@ -31,15 +31,15 @@ namespace Unsupported
 
 /-- What a run of `unsupported` answered. -/
 inductive Run (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X)
-    (q : responder.read.Query) (on : responder.Transport) (out : Slice U8) :
+    (q : responder.read.Query) (on : responder.Transport) (truncate : responder.Truncate) (out : Slice U8) :
     responder.Outcome × responder.Server M Z R B O S X × Slice U8 → Prop
   | mk {o : Option responder.read.Opt} {vok : Bool} {r : responder.write.Reply}
       {res : responder.Outcome × responder.Server M Z R B O S X × Slice U8}
       (version : Version q o vok)
       (empty : responder.write.Reply.empty q.opt_present = ok r)
       (fin : responder.write.Server.finish MI s { q with opt := o }
-        { r with rcode := unsupportedRcode q.whole vok } on out = ok res) :
-      Run MI s q on out res
+        { r with rcode := unsupportedRcode q.whole vok } on truncate out = ok res) :
+      Run MI s q on truncate out res
 
 variable {MI : responder.Memory M Z R B O S X}
 
@@ -48,9 +48,9 @@ private theorem rcode_ok (whole vok : Bool) :
       Result Std.U16) = ok (unsupportedRcode whole vok) := by
   unfold unsupportedRcode; split <;> rfl
 
-theorem of_run {s : responder.Server M Z R B O S X} {q : responder.read.Query} {on : responder.Transport}
+theorem of_run {s : responder.Server M Z R B O S X} {q : responder.read.Query} {on : responder.Transport} {truncate : responder.Truncate}
     {out : Slice U8} {res : responder.Outcome × responder.Server M Z R B O S X × Slice U8}
-    (run : Run MI s q on out res) : responder.resolve.Server.unsupported MI s q on out = ok res := by
+    (run : Run MI s q on truncate out res) : responder.resolve.Server.unsupported MI s q on truncate out = ok res := by
   cases run with
   | mk version empty fin =>
     unfold responder.resolve.Server.unsupported
@@ -63,9 +63,9 @@ theorem of_run {s : responder.Server M Z R B O S X} {q : responder.read.Query} {
       rw [hasOpt] at fin
       exact fin
 
-theorem to_run {s : responder.Server M Z R B O S X} {q : responder.read.Query} {on : responder.Transport}
+theorem to_run {s : responder.Server M Z R B O S X} {q : responder.read.Query} {on : responder.Transport} {truncate : responder.Truncate}
     {out : Slice U8} {res : responder.Outcome × responder.Server M Z R B O S X × Slice U8}
-    (h : responder.resolve.Server.unsupported MI s q on out = ok res) : Run MI s q on out res := by
+    (h : responder.resolve.Server.unsupported MI s q on truncate out = ok res) : Run MI s q on truncate out res := by
   unfold responder.resolve.Server.unsupported at h
   cases hopt : q.opt with
   | none =>
@@ -87,9 +87,9 @@ end Unsupported
 
 /-- The effect lemma of `unsupported`. -/
 theorem unsupported_effect (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X)
-    (q : responder.read.Query) (on : responder.Transport) (out : Slice U8)
+    (q : responder.read.Query) (on : responder.Transport) (truncate : responder.Truncate) (out : Slice U8)
     (res : responder.Outcome × responder.Server M Z R B O S X × Slice U8) :
-    responder.resolve.Server.unsupported MI s q on out = ok res ↔ Unsupported.Run MI s q on out res :=
+    responder.resolve.Server.unsupported MI s q on truncate out = ok res ↔ Unsupported.Run MI s q on truncate out res :=
   ⟨Unsupported.to_run, Unsupported.of_run⟩
 
 namespace Unsupported
@@ -99,12 +99,12 @@ variable {MI : responder.Memory M Z R B O S X}
 /-- `unsupported` is `finish` of the empty reply with its RCODE: an equation
 over whole `Result`s, which the effect lemma over `ok` results cannot give. -/
 theorem eq_finish {s : responder.Server M Z R B O S X} {q : responder.read.Query}
-    {on : responder.Transport} {out : Slice U8} {o : Option responder.read.Opt} {vok : Bool}
+    {on : responder.Transport} {truncate : responder.Truncate} {out : Slice U8} {o : Option responder.read.Opt} {vok : Bool}
     {r : responder.write.Reply} (version : Version q o vok)
     (empty : responder.write.Reply.empty q.opt_present = ok r) :
-    responder.resolve.Server.unsupported MI s q on out =
+    responder.resolve.Server.unsupported MI s q on truncate out =
       responder.write.Server.finish MI s { q with opt := o }
-        { r with rcode := unsupportedRcode q.whole vok } on out := by
+        { r with rcode := unsupportedRcode q.whole vok } on truncate out := by
   unfold responder.resolve.Server.unsupported
   cases version with
   | none noOpt =>

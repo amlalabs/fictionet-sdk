@@ -1,6 +1,6 @@
 import DnsEncEmitElsewhere
 import DnsEngine.Lemmas.Responder.Lift
-import DnsEngine.Effect.Responder.Resolve.Answer
+import DnsEngine.Effect.Responder.Resolve.ReplyTo
 import DnsEngine.Effect.Responder.Resolve.Standard
 import DnsEngine.Effect.Responder.Resolve.Unsupported
 import DnsEngine.Effect.Responder.Resolve.ErrorReply
@@ -23,7 +23,7 @@ namespace DnsResponderWrites
 
 variable {M Z R B O S X : Type} {MI : responder.Memory M Z R B O S X} {s s' : responder.Server M Z R B O S X}
   {out out' other : Slice U8} {outcome : responder.Outcome} {q : responder.read.Query} {reply : responder.write.Reply}
-  {on : responder.Transport} {ask : responder.Ask} {query : Slice U8}
+  {on : responder.Transport} {truncate : responder.Truncate} {ask : responder.Ask} {query : Slice U8}
 
 /-- `run` had the outcome `outcome`, the server `s'` and the octets `out'` with the buffer `out`. It returns with the buffer `other` too. If that
 is not shorter, it has the same outcome and leaves the same server, and a reply has the same octets. -/
@@ -78,9 +78,9 @@ theorem sized_elsewhere {most : Usize} (room : ∀ length, outcome ≠ .NoRoom l
     exact (emit_truncated_elsewhere room emit).imp (.truncated measured over drop size over')
 
 theorem finish_elsewhere (room : ∀ length, outcome ≠ .NoRoom length)
-    (run : responder.write.Server.finish MI s q reply on out = ok (outcome, s', out')) :
-    Elsewhere (fun out o s' out' => responder.write.Server.finish MI s q reply on out = ok (o, s', out')) out other outcome s' out' := by
-  obtain ⟨_, _, isRoom, run⟩ := (finish_effect MI s q reply on out _ _ _).mp run
+    (run : responder.write.Server.finish MI s q reply on truncate out = ok (outcome, s', out')) :
+    Elsewhere (fun out o s' out' => responder.write.Server.finish MI s q reply on truncate out = ok (o, s', out')) out other outcome s' out' := by
+  obtain ⟨_, _, isRoom, run⟩ := (finish_effect MI s q reply on truncate out _ _ _).mp run
   have again {out outcome s' out'} (run : FinishRun MI s q _ _ out outcome s' out') := (finish_effect ..).mpr ⟨_, _, isRoom, run⟩
   cases run with
   | plain opt sized => exact (sized_elsewhere room sized).imp fun sized' => again (.plain opt sized')
@@ -89,9 +89,9 @@ theorem finish_elsewhere (room : ∀ length, outcome ≠ .NoRoom length)
   | placed opt at_ stage put sized => exact (sized_elsewhere room sized).imp fun sized' => again (.placed opt at_ stage put sized')
 
 theorem error_elsewhere {rcode : U16} (room : ∀ length, outcome ≠ .NoRoom length)
-    (run : responder.resolve.Server.error MI s q query rcode on out = ok (outcome, s', out')) :
-    Elsewhere (fun out o s' out' => responder.resolve.Server.error MI s q query rcode on out = ok (o, s', out')) out other outcome s' out' := by
-  cases (error_effect MI s q query rcode on out _).mp run with
+    (run : responder.resolve.Server.error MI s q query rcode on truncate out = ok (outcome, s', out')) :
+    Elsewhere (fun out o s' out' => responder.resolve.Server.error MI s q query rcode on truncate out = ok (o, s', out')) out other outcome s' out' := by
+  cases (error_effect MI s q query rcode on truncate out _).mp run with
   | plain empty opcode silent finish =>
     exact (finish_elsewhere room finish).imp fun finish' => (error_effect ..).mpr (.plain empty opcode silent finish')
   | noQuestion empty opcode echo none_ finish =>
@@ -104,9 +104,9 @@ theorem error_elsewhere {rcode : U16} (room : ∀ length, outcome ≠ .NoRoom le
       (error_effect ..).mpr (.echoed empty opcode echo first view expand finish')
 
 theorem standard_elsewhere (room : ∀ length, outcome ≠ .NoRoom length)
-    (run : responder.resolve.Server.standard MI s q reply on out ask = ok (outcome, s', out')) :
-    Elsewhere (fun out o s' out' => responder.resolve.Server.standard MI s q reply on out ask = ok (o, s', out')) out other outcome s' out' := by
-  cases (standard_effect MI s q reply on out ask _).mp run with
+    (run : responder.resolve.Server.standard MI s q reply on truncate out ask = ok (outcome, s', out')) :
+    Elsewhere (fun out o s' out' => responder.resolve.Server.standard MI s q reply on truncate out ask = ok (o, s', out')) out other outcome s' out' := by
+  cases (standard_effect MI s q reply on truncate out ask _).mp run with
   | refused bad finish =>
     exact (finish_elsewhere room finish).imp fun finish' => (standard_effect ..).mpr (.refused bad finish')
   | ended good follow ends view fits finish =>
@@ -118,27 +118,27 @@ theorem standard_elsewhere (room : ∀ length, outcome ≠ .NoRoom length)
   | missing good follow view copied => exact .silent ((standard_effect ..).mpr (.missing good follow view copied)) nofun
 
 theorem answer_elsewhere (room : ∀ length, outcome ≠ .NoRoom length)
-    (run : responder.resolve.Server.answer MI s on query out ask = ok (outcome, s', out')) :
-    Elsewhere (fun out o s' out' => responder.resolve.Server.answer MI s on query out ask = ok (o, s', out')) out other outcome s' out' := by
-  cases (answer_effect MI s on query out ask _).mp run with
-  | dropped octet short => exact .silent ((answer_effect ..).mpr (.dropped octet short)) nofun
+    (run : responder.resolve.Server.reply_to MI s on truncate query out ask = ok (outcome, s', out')) :
+    Elsewhere (fun out o s' out' => responder.resolve.Server.reply_to MI s on truncate query out ask = ok (o, s', out')) out other outcome s' out' := by
+  cases (reply_to_effect MI s on truncate query out ask _).mp run with
+  | dropped octet short => exact .silent ((reply_to_effect ..).mpr (.dropped octet short)) nofun
   | unsupported head opcode notQuery unsupported =>
-    cases (unsupported_effect MI s _ on out _).mp unsupported with
+    cases (unsupported_effect MI s _ on truncate out _).mp unsupported with
     | mk version empty finish =>
       exact (finish_elsewhere room finish).imp fun finish' =>
-        (answer_effect ..).mpr (.unsupported head opcode notQuery ((unsupported_effect ..).mpr (.mk version empty finish')))
+        (reply_to_effect ..).mpr (.unsupported head opcode notQuery ((unsupported_effect ..).mpr (.mk version empty finish')))
   | malformed head opcode isQuery notWhole error =>
-    exact (error_elsewhere room error).imp fun error' => (answer_effect ..).mpr (.malformed head opcode isQuery notWhole error')
+    exact (error_elsewhere room error).imp fun error' => (reply_to_effect ..).mpr (.malformed head opcode isQuery notWhole error')
   | count whole notOne empty finish =>
-    exact (finish_elsewhere room finish).imp fun finish' => (answer_effect ..).mpr (.count whole notOne empty finish')
-  | noQuestion whole one none_ => exact .silent ((answer_effect ..).mpr (.noQuestion whole one none_)) nofun
-  | unexpanded whole expanded => exact .silent ((answer_effect ..).mpr (.unexpanded whole expanded)) nofun
+    exact (finish_elsewhere room finish).imp fun finish' => (reply_to_effect ..).mpr (.count whole notOne empty finish')
+  | noQuestion whole one none_ => exact .silent ((reply_to_effect ..).mpr (.noQuestion whole one none_)) nofun
+  | unexpanded whole expanded => exact .silent ((reply_to_effect ..).mpr (.unexpanded whole expanded)) nofun
   | badVersion whole bad expanded finish =>
-    exact (finish_elsewhere room finish).imp fun finish' => (answer_effect ..).mpr (.badVersion whole bad expanded finish')
+    exact (finish_elsewhere room finish).imp fun finish' => (reply_to_effect ..).mpr (.badVersion whole bad expanded finish')
   | transfer whole version expanded xfr finish =>
-    exact (finish_elsewhere room finish).imp fun finish' => (answer_effect ..).mpr (.transfer whole version expanded xfr finish')
+    exact (finish_elsewhere room finish).imp fun finish' => (reply_to_effect ..).mpr (.transfer whole version expanded xfr finish')
   | standard whole version expanded notXfr standard =>
     exact (standard_elsewhere room standard).imp fun standard' =>
-      (answer_effect ..).mpr (.standard whole version expanded notXfr standard')
+      (reply_to_effect ..).mpr (.standard whole version expanded notXfr standard')
 
 end DnsResponderWrites

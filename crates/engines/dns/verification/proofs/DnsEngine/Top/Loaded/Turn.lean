@@ -29,7 +29,7 @@ inductive Turn (lacks : names.Name → Prop) (message : Dns.Bytes) (room : Nat) 
 /-- Only a query gets more than nothing. -/
 theorem answered_query (run : responder.resolve.Server.answer MI s on query out ask = ok (outcome, s', out')) (kept : outcome ≠ .Dropped) :
     IsQuery (wireOf query.val) := by
-  cases (answer_effect MI s on query out ask _).mp run with
+  cases (reply_to_effect MI s on .AsNeeded query out ask _).mp run with
   | dropped | noQuestion | unexpanded => exact absurd rfl kept
   | unsupported head | malformed head => exact DnsResponderAnswer.query_of_head head
   | count whole | badVersion whole | transfer whole | standard whole => exact DnsResponderAnswer.query_of_head whole.head

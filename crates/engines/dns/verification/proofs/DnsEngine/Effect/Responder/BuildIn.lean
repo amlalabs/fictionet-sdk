@@ -26,7 +26,6 @@ structure Made (config : responder.Config) (arenas : responder.Arenas M Z R B O 
   blocked_len : s.blocked_len = 0#usize
   octets_len : s.octets_len = 0#usize
   config : s.config = config
-  truncate : s.truncate = .AsNeeded
   arenas : s.arenas = arenas
 
 /-- What holds of the builder and the arenas when `build_in` made `s`. -/
@@ -63,7 +62,7 @@ private theorem loop_made (b : responder.builder.Builder A)
     obtain ⟨_, _, run⟩ := Library.bind_eq_ok.mp run
     simp only [ok.injEq, core.result.Result.Ok.injEq] at run
     subst run
-    exact ⟨fun j h past => by simp at h; omega, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
+    exact ⟨fun j h past => by simp at h; omega, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
   | succ n ih =>
     intro at_ left run
     unfold responder.builder.Builder.build_in_loop at run

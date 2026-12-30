@@ -98,7 +98,7 @@ structure LookupRouteAt (MI : responder.Memory M Z R B O S X) (s0 : responder.Se
     Dns.Wire.At (wireOf (s1.val.take len1.val)) 0 q.qname.flat ∧
     responder.resolve.Server.answer MI s0 on query out ask =
       responder.resolve.Server.standard MI { s0 with arenas := { s0.arenas with stage := back s1 } } Q
-        (echoReply Q.opt.isSome responder.write.NOERROR len1 asked (anyOf on)) on out ask
+        (echoReply Q.opt.isSome responder.write.NOERROR len1 asked (anyOf on)) on .AsNeeded out ask
 
 theorem lookup_route (MI : responder.Memory M Z R B O S X) (self : responder.Server M Z R B O S X)
     (on : responder.Transport) (query out : Slice U8) (ask : responder.Ask)
@@ -164,14 +164,14 @@ inductive AfterFollow (MI : responder.Memory M Z R B O S X) (s s1 : responder.Se
     (rp rp1 : responder.write.Reply) (on : responder.Transport) (out st : Slice U8) (ask : responder.Ask) :
     core.result.Result responder.resolve.Step responder.resolve.Full → Prop
   | missing {a l : Usize} (hands : ∀ nm, names.Name.copied st a l = ok nm →
-      responder.resolve.Server.standard MI s Q rp on out ask = ok (.Missing nm, s1, out)) :
+      responder.resolve.Server.standard MI s Q rp on .AsNeeded out ask = ok (.Missing nm, s1, out)) :
       AfterFollow MI s s1 Q rp rp1 on out st ask (.Ok (.Missing a l))
-  | failed {r} (sends : ∀ res, responder.write.Server.finish MI s1 Q (failedOf rp1) on out = ok res →
-      responder.resolve.Server.standard MI s Q rp on out ask = ok res) : AfterFollow MI s s1 Q rp rp1 on out st ask r
+  | failed {r} (sends : ∀ res, responder.write.Server.finish MI s1 Q (failedOf rp1) on .AsNeeded out = ok res →
+      responder.resolve.Server.standard MI s Q rp on .AsNeeded out ask = ok res) : AfterFollow MI s s1 Q rp rp1 on out st ask r
   | built {step : responder.resolve.Step} (ends : DnsEffect.Responder.Resolve.Ends step)
       (room : rp1.opt = true → rp1.staged.val + 7 ≤ st.length)
-      (sends : ∀ res, responder.write.Server.finish MI s1 Q rp1 on out = ok res →
-        responder.resolve.Server.standard MI s Q rp on out ask = ok res) : AfterFollow MI s s1 Q rp rp1 on out st ask (.Ok step)
+      (sends : ∀ res, responder.write.Server.finish MI s1 Q rp1 on .AsNeeded out = ok res →
+        responder.resolve.Server.standard MI s Q rp on .AsNeeded out ask = ok res) : AfterFollow MI s s1 Q rp rp1 on out st ask (.Ok step)
 
 theorem after_follow {MI : responder.Memory M Z R B O S X} {s s1 : responder.Server M Z R B O S X} (Q : responder.read.Query)
     {rp rp1 : responder.write.Reply} (on : responder.Transport) (out : Slice U8) {st : Slice U8} {ask : responder.Ask} {r}
@@ -181,7 +181,7 @@ theorem after_follow {MI : responder.Memory M Z R B O S X} {s s1 : responder.Ser
   have good : DnsEffect.Responder.Resolve.badClassB rp = false := by
     simp only [DnsEffect.Responder.Resolve.badClassB, Bool.or_eq_false_iff, decide_eq_false_iff_not]
     exact ⟨fun h => hcls (.inl (by rw [h]; rfl)), fun h => hcls (.inr (by scalar_tac))⟩
-  have run {res} := (DnsEffect.Responder.Resolve.standard_effect MI s Q rp on out ask res).mpr
+  have run {res} := (DnsEffect.Responder.Resolve.standard_effect MI s Q rp on .AsNeeded out ask res).mpr
   have ended {step : responder.resolve.Step} (ends : DnsEffect.Responder.Resolve.Ends step)
       (follow : responder.resolve.Server.follow MI s rp ask = ok (.Ok step, s1, rp1)) : AfterFollow MI s s1 Q rp rp1 on out st ask (.Ok step) := by
     cases room : DnsEffect.Responder.Resolve.noRoomB rp1 st with
@@ -206,7 +206,7 @@ structure EchoFinishAt (MI : responder.Memory M Z R B O S X) (s1 : responder.Ser
     (asked : responder.read.Asked) (q : Dns.Question) (rcode : Std.U16) (r : Std.Usize)
     (len : Std.Usize) (s' : responder.Server M Z R B O S X) (out' : Slice U8) : Prop where
   finish_ok : responder.write.Server.finish MI s1 Q
-    (echoReply Q.opt.isSome rcode r asked (anyOf on)) on out = ok (.Reply len, s', out')
+    (echoReply Q.opt.isSome rcode r asked (anyOf on)) on .AsNeeded out = ok (.Reply len, s', out')
   frame : DnsResponderBare.Frame MI s1 s'
   out_len : out'.length = out.length
   wrote : Wrote len out' (echoMsg s1.config.udp_payload Q rcode q)
@@ -218,7 +218,7 @@ structure EchoFinishAt (MI : responder.Memory M Z R B O S X) (s1 : responder.Ser
 theorem echo_finish_at (MI : responder.Memory M Z R B O S X) (s1 : responder.Server M Z R B O S X)
     (Q : responder.read.Query) (on : responder.Transport) (out : Slice U8)
     (asked : responder.read.Asked) (q : Dns.Question) (rcode : Std.U16) (r : Std.Usize)
-    (hlaw : DnsResponderArena.MemoryLawful MI) (htr : s1.truncate = .AsNeeded) (cur : Slice U8)
+    (hlaw : DnsResponderArena.MemoryLawful MI) (cur : Slice U8)
     (hst : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s1.arenas.stage = ok cur)
     (hstl : 262 ≤ cur.length) (hmax0 : cur.length + 65600 ≤ Usize.max)
     (rows : Slice fictionet_proto_dns.dns_message.Record)
@@ -310,7 +310,7 @@ theorem echo_finish_at (MI : responder.Memory M Z R B O S X) (s1 : responder.Ser
       omega
   obtain ⟨room, hroom, len, _hr7⟩ := DnsResponderFinish.finish_gen MI
     s1 Q (echoReply Q.opt.isSome rcode r asked (anyOf on))
-    on [q] [] [] [] [] hlaw htr hpre rfl rfl (by simp [echoReply, DnsBuild.reply]; exact hrc16)
+    on [q] [] [] [] [] hlaw hpre rfl rfl (by simp [echoReply, DnsBuild.reply]; exact hrc16)
     (by rw [hoptfor]; simpa [echoReply, DnsBuild.reply, hdrOf] using hfits)
     (by rw [hoptfor]; simpa [echoReply, DnsBuild.reply, hdrOf] using hsend)
     (by rw [hoptfor]; simpa [echoReply, DnsBuild.reply, hdrOf] using hrules)
@@ -389,7 +389,7 @@ def DoneServes (MI : responder.Memory M Z R B O S X)
       ok (.Ok .Done, self1, rp1) →
     (∀ st, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref self1.arenas.stage = ok st →
       rp1.opt = true → rp1.staged.val + 7 ≤ st.length) →
-    ∃ o s' out', responder.write.Server.finish MI self1 Q rp1 on out = ok (o, s', out') ∧
+    ∃ o s' out', responder.write.Server.finish MI self1 Q rp1 on .AsNeeded out = ok (o, s', out') ∧
       DnsResponderBare.Frame MI s s' ∧ out'.length = out.length ∧
       ∀ addresses conn, AnswerServes ((respOf config addresses).withData (dataOf MI s))
         (tOf on conn) (wireOf query.val) o out'
@@ -484,10 +484,8 @@ theorem lookupServes_of_done (MI : responder.Memory M Z R B O S X)
       exact ⟨rs', by rw [he]; exact h', hl'⟩
     have hcfg : self1.config = s.config := by obtain ⟨t, t2, hkeep3⟩ := hmv.keeps
                                               have he := hkeep3.eq; rw [he]
-    have htr1 : self1.truncate = .AsNeeded := by
-      obtain ⟨t, t2, hkeep3⟩ := hmv.keeps; have he := hkeep3.eq; rw [he]; exact hrd.truncate_as_needed
     obtain ⟨len, self', out1, _hef⟩ := echo_finish_at MI self1 Q on out
-      asked q responder.write.SERVFAIL len1 hlaw htr1 cur hcur (by omega) (by omega) rows1 hrows1'
+      asked q responder.write.SERVFAIL len1 hlaw cur hcur (by omega) (by omega) rows1 hrows1'
       (by rw [hrl]; exact hrows1 rows hrows) (by rw [hctk]; exact hat1) hlen1 hv hkind.symm hclass.symm
       (Or.inl (by
         have h2 : responder.write.SERVFAIL.val = 2 := DnsEffect.Responder.Write.SERVFAIL_val

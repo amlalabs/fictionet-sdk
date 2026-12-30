@@ -366,8 +366,6 @@ pub struct Server<M: Memory> {
     blocked_len: usize,
     octets_len: usize,
     config: Config,
-    /// [`Truncate::Always`] only while [`Server::answer_truncated`] runs.
-    truncate: Truncate,
     arenas: Arenas<M>,
     scratch: Scratch,
 }
@@ -383,7 +381,6 @@ where
             blocked_len: self.blocked_len,
             octets_len: self.octets_len,
             config: self.config,
-            truncate: self.truncate,
             arenas: self.arenas.clone(),
             scratch: self.scratch.clone(),
         }

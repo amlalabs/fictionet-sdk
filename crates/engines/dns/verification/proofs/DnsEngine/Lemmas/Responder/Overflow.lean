@@ -7,7 +7,7 @@ import DnsEngine.Effect.Responder.Read.Opcode
 import DnsEngine.Effect.Responder.Read.Version
 import DnsEngine.Effect.Responder.Names.Octet
 import DnsEngine.Effect.Responder.Write.Empty
-import DnsEngine.Effect.Responder.Resolve.Answer
+import DnsEngine.Effect.Responder.Resolve.ReplyTo
 import DnsEngine.Effect.Responder.Resolve.ErrorReply
 
 /-! # A standard query with more than one question: what the responder does
@@ -31,7 +31,7 @@ variable {M Z R B O S X : Type}
 `Q`, with OPCODE 0 and QDCOUNT above 1, is answered by `finish` with a FORMERR
 reply that has no question and no records (OPT when the query had one), whether
 the reader took the whole query or refused it, and before the EDNS version or
-the question is looked at (`Resolve.Answer.Run.count`, `Resolve.Answer.Run.malformed`). -/
+the question is looked at (`Resolve.ReplyTo.Run.count`, `Resolve.ReplyTo.Run.malformed`). -/
 theorem answer_overflow_finish (MI : responder.Memory M Z R B O S X)
     (self : responder.Server M Z R B O S X) (on : responder.Transport) (query out : Slice U8)
     (ask : responder.Ask) (Q : responder.read.Query)
@@ -40,7 +40,7 @@ theorem answer_overflow_finish (MI : responder.Memory M Z R B O S X)
     (hqd : 1 < Q.qdcount.val) :
     ∃ b r0, responder.write.Reply.empty b = ok r0 ∧
       ∀ res, responder.write.Server.finish MI self Q
-          { r0 with rcode := responder.write.FORMERR } on out = ok res →
+          { r0 with rcode := responder.write.FORMERR } on .AsNeeded out = ok res →
         responder.resolve.Server.answer MI self on query out ask = ok res := by
   have hlt2 : 2 < query.length := by change 2 < query.val.length; omega
   have hoct : responder.names.octet query 2#usize = ok (query.val[2]'hlt2) :=
@@ -52,7 +52,7 @@ theorem answer_overflow_finish (MI : responder.Memory M Z R B O S X)
     unfold DnsEffect.Responder.Resolve.shortB
     rw [Bool.or_eq_false_iff]
     exact ⟨decide_eq_false h1, decide_eq_false h2⟩
-  have head : DnsEffect.Responder.Resolve.Answer.Head query (query.val[2]'hlt2) Q :=
+  have head : DnsEffect.Responder.Resolve.ReplyTo.Head query (query.val[2]'hlt2) Q :=
     { octet := hoct, kept := hkept, read := hread }
   have hopc : responder.read.Query.opcode Q = ok 0#u16 :=
     (DnsEffect.Responder.Read.opcode_effect Q 0#u16).mpr (by rw [hop]; rfl)
@@ -69,7 +69,7 @@ theorem answer_overflow_finish (MI : responder.Memory M Z R B O S X)
       split
       · contradiction
       · rfl
-    apply DnsEffect.Responder.Resolve.Answer.of_run
+    apply DnsEffect.Responder.Resolve.ReplyTo.of_run
     cases hopt : Q.opt with
     | none =>
       have hQo : { Q with opt := none } = Q := by cases Q; simp_all
@@ -85,7 +85,7 @@ theorem answer_overflow_finish (MI : responder.Memory M Z R B O S X)
     refine ⟨_, r0, hr0, fun res hfin => ?_⟩
     have hecho : DnsEffect.Responder.Resolve.echoB Q 0#u16 = false := by
       unfold DnsEffect.Responder.Resolve.echoB; simp [hq1]
-    exact DnsEffect.Responder.Resolve.Answer.of_run (.malformed head hopc rfl hQ
+    exact DnsEffect.Responder.Resolve.ReplyTo.of_run (.malformed head hopc rfl hQ
       (DnsEffect.Responder.Resolve.ErrorReply.of_run (.plain hr0 hopc hecho hfin)))
 
 /-- What the responder reads of a query that decodes as a standard query (QR

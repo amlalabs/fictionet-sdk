@@ -28,23 +28,23 @@ namespace ErrorReply
 /-- What a run of `error` answered. -/
 inductive Run (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X)
     (q : responder.read.Query) (query : Slice U8) (rcode : Std.U16)
-    (on : responder.Transport) (out : Slice U8) :
+    (on : responder.Transport) (truncate : responder.Truncate) (out : Slice U8) :
     responder.Outcome × responder.Server M Z R B O S X × Slice U8 → Prop
   | plain {r : responder.write.Reply} {op : Std.U16}
       {res : responder.Outcome × responder.Server M Z R B O S X × Slice U8}
       (empty : responder.write.Reply.empty q.opt_present = ok r)
       (opcode : responder.read.Query.opcode q = ok op) (noEcho : echoB q op = false)
-      (fin : responder.write.Server.finish MI s q { r with rcode := rcode } on out =
+      (fin : responder.write.Server.finish MI s q { r with rcode := rcode } on truncate out =
         ok res) :
-      Run MI s q query rcode on out res
+      Run MI s q query rcode on truncate out res
   | noQuestion {r : responder.write.Reply} {op : Std.U16}
       {res : responder.Outcome × responder.Server M Z R B O S X × Slice U8}
       (empty : responder.write.Reply.empty q.opt_present = ok r)
       (opcode : responder.read.Query.opcode q = ok op) (echo : echoB q op = true)
       (noFirst : q.first = none)
       (fin : responder.write.Server.finish MI s { q with first := none }
-        { r with rcode := rcode } on out = ok res) :
-      Run MI s q query rcode on out res
+        { r with rcode := rcode } on truncate out = ok res) :
+      Run MI s q query rcode on truncate out res
   | unread {r : responder.write.Reply} {op : Std.U16} {asked : responder.read.Asked}
       {st st1 : Slice U8} {back : Slice U8 → S}
       {res : responder.Outcome × responder.Server M Z R B O S X × Slice U8}
@@ -54,8 +54,8 @@ inductive Run (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R 
       (view : MI.coreconvertAsMutSelf_StageSliceU8Inst.as_mut s.arenas.stage = ok (st, back))
       (expand : responder.read.expand query asked.name.start st 0#usize = ok (none, st1))
       (fin : responder.write.Server.finish MI { s with arenas := { s.arenas with stage := back st1 } } q
-        { r with rcode := rcode } on out = ok res) :
-      Run MI s q query rcode on out res
+        { r with rcode := rcode } on truncate out = ok res) :
+      Run MI s q query rcode on truncate out res
   | echoed {r : responder.write.Reply} {op : Std.U16} {asked : responder.read.Asked}
       {st st1 : Slice U8} {back : Slice U8 → S} {len : Usize}
       {res : responder.Outcome × responder.Server M Z R B O S X × Slice U8}
@@ -71,8 +71,8 @@ inductive Run (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R 
             qname_len := len,
             qtype := asked.kind,
             qclass := asked.class,
-            staged := len } on out = ok res) :
-      Run MI s q query rcode on out res
+            staged := len } on truncate out = ok res) :
+      Run MI s q query rcode on truncate out res
 
 variable {MI : responder.Memory M Z R B O S X}
 
@@ -81,10 +81,10 @@ private theorem echo_eq (q : responder.read.Query) (op : Std.U16) :
       echoB q op := rfl
 
 theorem of_run {s : responder.Server M Z R B O S X} {q : responder.read.Query} {query : Slice U8}
-    {rcode : Std.U16} {on : responder.Transport} {out : Slice U8}
+    {rcode : Std.U16} {on : responder.Transport} {truncate : responder.Truncate} {out : Slice U8}
     {res : responder.Outcome × responder.Server M Z R B O S X × Slice U8}
-    (run : Run MI s q query rcode on out res) :
-    responder.resolve.Server.error MI s q query rcode on out = ok res := by
+    (run : Run MI s q query rcode on truncate out res) :
+    responder.resolve.Server.error MI s q query rcode on truncate out = ok res := by
   unfold responder.resolve.Server.error
   cases run with
   | plain empty opcode noEcho fin =>
@@ -111,10 +111,10 @@ theorem of_run {s : responder.Server M Z R B O S X} {q : responder.read.Query} {
     exact fin
 
 theorem to_run {s : responder.Server M Z R B O S X} {q : responder.read.Query} {query : Slice U8}
-    {rcode : Std.U16} {on : responder.Transport} {out : Slice U8}
+    {rcode : Std.U16} {on : responder.Transport} {truncate : responder.Truncate} {out : Slice U8}
     {res : responder.Outcome × responder.Server M Z R B O S X × Slice U8}
-    (h : responder.resolve.Server.error MI s q query rcode on out = ok res) :
-    Run MI s q query rcode on out res := by
+    (h : responder.resolve.Server.error MI s q query rcode on truncate out = ok res) :
+    Run MI s q query rcode on truncate out res := by
   unfold responder.resolve.Server.error at h
   obtain ⟨r, empty, h⟩ := bind_inv h
   simp only [lift, bind_ok] at h
@@ -152,10 +152,10 @@ end ErrorReply
 /-- The effect lemma of `error`. -/
 theorem error_effect (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X)
     (q : responder.read.Query) (query : Slice U8) (rcode : Std.U16)
-    (on : responder.Transport) (out : Slice U8)
+    (on : responder.Transport) (truncate : responder.Truncate) (out : Slice U8)
     (res : responder.Outcome × responder.Server M Z R B O S X × Slice U8) :
-    responder.resolve.Server.error MI s q query rcode on out = ok res ↔
-      ErrorReply.Run MI s q query rcode on out res :=
+    responder.resolve.Server.error MI s q query rcode on truncate out = ok res ↔
+      ErrorReply.Run MI s q query rcode on truncate out res :=
   ⟨ErrorReply.to_run, ErrorReply.of_run⟩
 
 namespace ErrorReply
@@ -165,11 +165,11 @@ variable {MI : responder.Memory M Z R B O S X}
 /-- `error` without the echo is `finish` of the empty error reply: an
 equation over whole `Result`s, which the effect lemma cannot give. -/
 theorem eq_plain {s : responder.Server M Z R B O S X} {q : responder.read.Query} {query : Slice U8}
-    {rcode : Std.U16} {on : responder.Transport} {out : Slice U8} {r : responder.write.Reply} {op : Std.U16}
+    {rcode : Std.U16} {on : responder.Transport} {truncate : responder.Truncate} {out : Slice U8} {r : responder.write.Reply} {op : Std.U16}
     (empty : responder.write.Reply.empty q.opt_present = ok r)
     (opcode : responder.read.Query.opcode q = ok op) (noEcho : echoB q op = false) :
-    responder.resolve.Server.error MI s q query rcode on out =
-      responder.write.Server.finish MI s q { r with rcode := rcode } on out := by
+    responder.resolve.Server.error MI s q query rcode on truncate out =
+      responder.write.Server.finish MI s q { r with rcode := rcode } on truncate out := by
   unfold responder.resolve.Server.error
   simp only [empty, lift, opcode, bind_ok]
   rw [echo_eq, noEcho]
@@ -178,14 +178,14 @@ theorem eq_plain {s : responder.Server M Z R B O S X} {q : responder.read.Query}
 /-- `error` with the question echoed, its name staged as `len` octets:
 `finish` of the error reply that echoes it. -/
 theorem eq_echoed {s : responder.Server M Z R B O S X} {q : responder.read.Query} {query : Slice U8}
-    {rcode : Std.U16} {on : responder.Transport} {out : Slice U8} {r : responder.write.Reply} {op : Std.U16}
+    {rcode : Std.U16} {on : responder.Transport} {truncate : responder.Truncate} {out : Slice U8} {r : responder.write.Reply} {op : Std.U16}
     {asked : responder.read.Asked} {st st1 : Slice U8} {back : Slice U8 → S} {len : Usize}
     (empty : responder.write.Reply.empty q.opt_present = ok r)
     (opcode : responder.read.Query.opcode q = ok op) (echo : echoB q op = true)
     (first : q.first = some asked)
     (view : MI.coreconvertAsMutSelf_StageSliceU8Inst.as_mut s.arenas.stage = ok (st, back))
     (expand : responder.read.expand query asked.name.start st 0#usize = ok (some len, st1)) :
-    responder.resolve.Server.error MI s q query rcode on out =
+    responder.resolve.Server.error MI s q query rcode on truncate out =
       responder.write.Server.finish MI { s with arenas := { s.arenas with stage := back st1 } } q
         { r with
             rcode := rcode,
@@ -193,7 +193,7 @@ theorem eq_echoed {s : responder.Server M Z R B O S X} {q : responder.read.Query
             qname_len := len,
             qtype := asked.kind,
             qclass := asked.class,
-            staged := len } on out := by
+            staged := len } on truncate out := by
   unfold responder.resolve.Server.error
   simp only [empty, lift, opcode, bind_ok]
   rw [echo_eq, echo]

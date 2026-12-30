@@ -701,8 +701,8 @@ structure OptStaged (MI : responder.Memory M Z R B O S X) (s : responder.Server 
   frame : DnsResponderBare.Frame MI s s1
   staged : Staged MI s1 rp1 qs an ns (optFor s.config.udp_payload Q rp) ar
   rows_pos : ∀ rows, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref s1.arenas.sections = ok rows → 1 ≤ rows.length
-  finish : ∀ {on room out outcome s' out'}, responder.write.Server.room MI s Q rp on = ok (room, rp) →
-    (responder.write.Server.finish MI s Q rp on out = ok (outcome, s', out') ↔
+  finish : ∀ {on truncate room out outcome s' out'}, responder.write.Server.room MI s Q rp on truncate = ok (room, rp) →
+    (responder.write.Server.finish MI s Q rp on truncate out = ok (outcome, s', out') ↔
       DnsEffect.Responder.Write.Sized MI s1 Q rp1 room out outcome s' out')
 
 theorem opt_staged (MI : responder.Memory M Z R B O S X) (self : responder.Server M Z R B O S X)
@@ -720,12 +720,12 @@ theorem opt_staged (MI : responder.Memory M Z R B O S X) (self : responder.Serve
     · obtain ⟨st, rows', hpa⟩ := hp
       rw [hpa.sections_ref, ok.injEq] at view
       exact view ▸ hpa.sections_pos
-    · obtain ⟨_, _, isRoom', run⟩ := (DnsEffect.Responder.Write.finish_effect MI _ _ _ _ _ _ _ _).mp run
+    · obtain ⟨_, _, isRoom', run⟩ := (DnsEffect.Responder.Write.finish_effect MI _ _ _ _ _ _ _ _ _).mp run
       cases Result.ok_injective (isRoom.symm.trans isRoom')
       cases run with
       | plain _ sized => exact sized
       | unstaged opt | unplaced opt | placed opt => simp [hopt] at opt
-    · exact (DnsEffect.Responder.Write.finish_effect MI _ _ _ _ _ _ _ _).mpr ⟨_, _, isRoom, .plain hopt sized⟩
+    · exact (DnsEffect.Responder.Write.finish_effect MI _ _ _ _ _ _ _ _ _).mpr ⟨_, _, isRoom, .plain hopt sized⟩
   · have hoo : optFor self.config.udp_payload Q rp =
         some (optOf self.config.udp_payload rp.rcode.val (doOf Q) rp.blocked) := by simp [optFor, hopt]
     obtain ⟨st, rows, hpa⟩ := hp
@@ -808,7 +808,7 @@ theorem opt_staged (MI : responder.Memory M Z R B O S X) (self : responder.Serve
     refine ⟨t1, t2, i1, {
       frame := ⟨t1, t2, self.scratch, { eq := rfl, stage := fun x hx => by rw [hst, ok.injEq] at hx; subst hx; exact ⟨st1, hst1, hl1⟩, sections := fun x hx => by rw [hrows, ok.injEq] at hx; subst hx; exact ⟨_, ht2, hlen1⟩ }⟩
       staged := hoo ▸ hs, rows_pos := hrows1, finish := fun isRoom => ⟨fun run => ?_, fun sized => ?_⟩ }⟩
-    · obtain ⟨_, _, isRoom', run⟩ := (DnsEffect.Responder.Write.finish_effect MI _ _ _ _ _ _ _ _).mp run
+    · obtain ⟨_, _, isRoom', run⟩ := (DnsEffect.Responder.Write.finish_effect MI _ _ _ _ _ _ _ _ _).mp run
       cases Result.ok_injective (isRoom.symm.trans isRoom')
       cases run with
       | plain opt => simp [hopt] at opt
@@ -819,7 +819,7 @@ theorem opt_staged (MI : responder.Memory M Z R B O S X) (self : responder.Serve
         rw [UScalar.eq_of_val_eq (at_.trans hbasev'.symm), hput, ok.injEq, Prod.mk.injEq] at put
         obtain ⟨placed, rfl⟩ := put
         first | exact sized | cases placed
-    · exact (DnsEffect.Responder.Write.finish_effect MI _ _ _ _ _ _ _ _).mpr ⟨_, _, isRoom, .placed hopt hbasev' hso hput sized⟩
+    · exact (DnsEffect.Responder.Write.finish_effect MI _ _ _ _ _ _ _ _ _).mpr ⟨_, _, isRoom, .placed hopt hbasev' hso hput sized⟩
 
 /-- RFC 1035 4.2.1, RFC 2181 9, RFC 6891 7: `finish` on a reply staged for
 the spec reply `full` (header from the query's ID and flag word and the
@@ -831,7 +831,6 @@ theorem finish_gen (MI : responder.Memory M Z R B O S X) (self : responder.Serve
     (Q : responder.read.Query) (rp : responder.write.Reply) (on : responder.Transport)
     (qs : List Dns.Question) (an ns glue extra : List Dns.RR)
     (hlaw : DnsResponderArena.MemoryLawful MI)
-    (htr : self.truncate = .AsNeeded)
     (hp : PreStaged MI self rp qs an ns (glue ++ extra))
     (hgl : glue.length = rp.glue.val) (hex : extra.length = rp.extra.val)
     (hrc : rp.rcode.val ≤ 16)
@@ -846,7 +845,7 @@ theorem finish_gen (MI : responder.Memory M Z R B O S X) (self : responder.Serve
       (optFor self.config.udp_payload Q rp) (glue ++ extra)))
     (out : Slice Std.U8) (hout : 65535 ≤ out.length) (hout' : out.length + 65600 ≤ Usize.max) :
     ∃ room : Std.Usize, responder.write.limit on Q self.config.udp_payload self.config.udp_reply_bytes = ok room ∧
-      ∃ len self' out', responder.write.Server.finish MI self Q rp on out = ok (.Reply len, self', out') ∧
+      ∃ len self' out', responder.write.Server.finish MI self Q rp on .AsNeeded out = ok (.Reply len, self', out') ∧
         DnsResponderBare.Frame MI self self' ∧ out'.length = out.length ∧
         SentOneOf room.val len out'
           (DnsResponderTrunc.reply (Dns.decodeHeader (Dns.beBytes 2 Q.id.val ++
@@ -905,6 +904,6 @@ theorem finish_gen (MI : responder.Memory M Z R B O S X) (self : responder.Serve
   obtain ⟨stage, sections, staged, ready⟩ := opt_staged MI self Q rp qs an ns (glue ++ extra) hlaw hp hrc
   obtain ⟨ft⟩ := finish_tail MI { self with arenas := { self.arenas with stage, sections } } Q { rp with staged } on qs an ns _ glue extra hlaw.sections ready.staged ready.rows_pos hgl hex hfits hsend hrules
     (hmini _ hoptok) out hout hout'
-  exact ⟨ft.room, ft.limit, ft.len, ft.server, ft.out', (ready.finish ((DnsEffect.Responder.Write.room_effect ..).mpr (.asNeeded htr ft.limit))).mpr ft.sized, ready.frame.trans ft.frame, ft.out_len, ft.sent⟩
+  exact ⟨ft.room, ft.limit, ft.len, ft.server, ft.out', (ready.finish ((DnsEffect.Responder.Write.room_effect ..).mpr (.asNeeded ft.limit))).mpr ft.sized, ready.frame.trans ft.frame, ft.out_len, ft.sent⟩
 
 end DnsResponderFinish
