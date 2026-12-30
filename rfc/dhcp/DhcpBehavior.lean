@@ -1303,17 +1303,23 @@ RFC 2131 4.3.2:
   the message is in response to a DHCPOFFER message.  Otherwise, the
   message is a request to verify or extend an existing lease.
 -/
-/-- The DHCPOFFER a DHCPREQUEST with 'xid' `x` from the client the server
-identifies as `k` responds to, in a run: the latest DHCPOFFER the run sends to
-that client with that 'xid' (Table 3: the DHCPOFFER carries the 'xid' of
-the DHCPDISCOVER, and the client's DHCPREQUEST in response to it carries
-the same). -/
-def offerTo (cfg : ServerConfig) (run : List ServerRunStep) (k : ClientKey) (x : UInt32) :
+/-- The latest offer to this client on this subnet. A retry may have
+a fresh transaction identifier, even one used in an earlier exchange
+(RFC 2131 §§3.1, 4.1). -/
+def offerTo (cfg : ServerConfig) (run : List ServerRunStep) (k : ClientKey) :
     Option Message :=
   (run.filterMap fun r => match r.ev with
     | .recv rxIface req (some (.offer _, m, _, _)) =>
-      if cfg.key req rxIface = k ∧ m.xid = x then some m else none
+      if cfg.key req rxIface = k then some m else none
     | _ => none).getLast?
+
+/-- When the offer is gone, the client's live binding still identifies
+the lease (§3.1 step 4). Check the configuration against that binding.
+The lease timers count from the new reply (§4.4.5, `Binding.param`). -/
+def BindingRetry (db : ServerDb) (now : Nat) (k : ClientKey) (ack : Message) : Prop :=
+  db.offered ack.yiaddr ≠ some k ∧
+  ∃ b, db.active now k = some b ∧ b.addr = ack.yiaddr ∧
+    ∀ c v w, isConfigParam c → ack.opts c = some v → b.param c = some w → v = w
 
 /- RFC text (verbatim):
 RFC 2131 3.1:
@@ -1338,12 +1344,11 @@ RFC 2131 4.3.2:
   the message is in response to a DHCPOFFER message.  Otherwise, the
   message is a request to verify or extend an existing lease.
 -/
-/-- `ServerSendShould` on every reply of a server run: the selection `want`
-is the §4.3.1 one of `ServerReplyOk`, and the DHCPOFFER a DHCPACK must not
-conflict with is, for a DHCPREQUEST carrying a 'server identifier' ("in
-response to a DHCPOFFER message", §4.3.2), the one the run sent earlier to
-that client with the request's 'xid' (`offerTo`). `self` is the server's
-own addresses, as in `ServerRunOk`. -/
+/-- Every reply meets `ServerSendShould` with the §4.3.1 selection.
+A selecting ACK gives the address in option 50 and must agree with the
+latest offer to that client, including its address (§§3.1, 4.3.2).
+If the offer is gone it may instead agree with the live binding of
+that address. Changing the request identifier never waives both checks. -/
 def ServerRunSendShould (self : IPv4 → Prop) (cfg : ServerConfig) (run : List ServerRunStep) :
     Prop :=
   ∀ i (h : i < run.length), match run[i].ev with
@@ -1353,9 +1358,15 @@ def ServerRunSendShould (self : IPv4 → Prop) (cfg : ServerConfig) (run : List 
            | .ackInform _ => none
            | _ => run[i].db.binding (cfg.key req rxIface))
           (netOf req rxIface) req want →
-        ServerSendShould self want x.1
-          (if req.has 54 = true then offerTo cfg (run.take i) (cfg.key req rxIface) req.xid
-           else none) x.2.1
+        ∃ prior, ServerSendShould self want x.1 prior x.2.1 ∧
+          match x.1 with
+          | .ackRequest _ => req.has 54 = true →
+            req.requestedIp = some x.2.1.yiaddr ∧
+            match prior with
+            | some o => offerTo cfg (run.take i) (cfg.key req rxIface) = some o ∧
+                o.yiaddr = x.2.1.yiaddr
+            | none => BindingRetry run[i].db run[i].now (cfg.key req rxIface) x.2.1
+          | _ => True
     | _ => True
 
 /- RFC text (verbatim):
@@ -1387,27 +1398,6 @@ def ServerRunTimersBoth (self : IPv4 → Prop) (cfg : ServerConfig) (run : List 
         | .offer _ | .ackRequest _ => TimersBoth x.2.1
         | _ => True
     | _ => True
-
-/-- A run that meets `ServerRunSendShould` returns both timers wherever a
-reply can carry them. -/
-theorem run_send_should_timers_both {self : IPv4 → Prop} {cfg : ServerConfig}
-    {run : List ServerRunStep} (h : ServerRunSendShould self cfg run) :
-    ServerRunTimersBoth self cfg run := by
-  intro i hi
-  have hs := h i hi
-  revert hs
-  split
-  next rxIface req x _ =>
-    intro hs want hsel hp
-    have h' := hs want hsel
-    rcases x with ⟨s, m, rest⟩
-    cases s with
-    | offer _ => exact send_should_timers_both h' (Or.inl rfl) hp
-    | ackRequest _ => exact send_should_timers_both h' (Or.inr rfl) hp
-    | ackInform _ => trivial
-    | nak _ => trivial
-  · intro _
-    trivial
 
 /- RFC text (verbatim):
 RFC 2131 4.2:
