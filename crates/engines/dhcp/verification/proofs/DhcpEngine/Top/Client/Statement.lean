@@ -1,3 +1,4 @@
+import DhcpEngine.Effect.Client.Ports
 import FictionetEngineDhcp
 import DhcpBehavior
 import CoreProofs.Effect.Ring
@@ -8,7 +9,7 @@ import CoreProofs.Effect.Ring
 `fictionet_core`'s ring), the RFC spec (`rfc/dhcp`: `DhcpBehavior`,
 `DhcpProtoSpec`), Aeneas, Lean core and `core/verification`
 (`Machines.Storage.SliceLawful`, `QueueProofs.pos`). `Top/Client/Rfc.lean`
-proves it of `Client.step`.
+proves it of the public client calls.
 
 What the program set is read from its `Builder` (`b`), never from the copy the
 client keeps, so the statement also says that the copy is right. The client's
@@ -340,36 +341,36 @@ scoped notation "clPumped " C:max asRef:max cl:max inst:max EInst:max entropy:ma
     fuel c c' rest)
 scoped notation "clUntaken " c:max a:max o:max =>
   (match a with
-    | Action.Tick _ => o = Observation.Refused
-    | Action.Receive _ => o ≠ Observation.Consumed
-    | Action.Probe addr _ => o ≠ Observation.Consumed ∨
+    | Dhcp.ClientAction.Tick _ => o = Dhcp.ClientObservation.Refused
+    | Dhcp.ClientAction.Receive m => o = Dhcp.ClientObservation.Blocked m
+    | Dhcp.ClientAction.Probe addr _ => o ≠ Dhcp.ClientObservation.Consumed ∨
         ¬ (∃ l, (c).candidate = some l ∧ l.configuration.address = addr)
-    | Action.Command _ => o ≠ Observation.Consumed
-    | Action.Drain => o = Observation.Output none ∨ o = Observation.Refused)
+    | Dhcp.ClientAction.Command _ => o ≠ Dhcp.ClientObservation.Consumed
+    | Dhcp.ClientAction.Drain => o = Dhcp.ClientObservation.Output none ∨ o = Dhcp.ClientObservation.Refused)
 scoped notation "clOwn " asRef:max cl:max inst:max EInst:max entropy:max c:max a:max o:max
     c₁:max e:max =>
   (match a with
-    | Action.Tick ms =>
-      o = Observation.Consumed ∧ e = none ∧ (c₁).now.val = (c).now.val + ms.val ∧
+    | Dhcp.ClientAction.Tick ms =>
+      o = Dhcp.ClientObservation.Consumed ∧ e = none ∧ (c₁).now.val = (c).now.val + ms.val ∧
         c₁ = { c with now := (c₁).now }
-    | Action.Receive m =>
-      o = Observation.Consumed ∧ Client.input asRef cl inst EInst c entropy m = ok c₁ ∧
+    | Dhcp.ClientAction.Receive m =>
+      o = Dhcp.ClientObservation.Consumed ∧ Client.input asRef cl inst EInst c entropy m = ok c₁ ∧
         e = (match (c).phase with
           | Phase.Stopped => none
           | _ => some (Dhcp.ClientEvent.recv (clMsg asRef m) false (c).now.val))
-    | Action.Probe addr r =>
-      o = Observation.Consumed ∧ (∃ l, (c).candidate = some l ∧ l.configuration.address = addr) ∧
+    | Dhcp.ClientAction.Probe addr r =>
+      o = Dhcp.ClientObservation.Consumed ∧ (∃ l, (c).candidate = some l ∧ l.configuration.address = addr) ∧
         (match r with
           | ProbeResult.Clear => Client.bind asRef cl inst c = ok c₁
           | ProbeResult.InUse => Client.decline asRef cl inst EInst c entropy = ok c₁) ∧
         e = some (Dhcp.ClientEvent.checked
           (match r with | ProbeResult.Clear => false | ProbeResult.InUse => true) (c).now.val)
-    | Action.Command cmd =>
-      o = Observation.Consumed ∧
+    | Dhcp.ClientAction.Command cmd =>
+      o = Dhcp.ClientObservation.Consumed ∧
         Client.apply asRef cl inst EInst c entropy cmd = ok (Answer.Consumed, c₁) ∧
         e = some (clCommandEvent cmd c c₁)
-    | Action.Drain =>
-      (∃ x, o = Observation.Output (some x)) ∧ e = none ∧ ∃ x,
+    | Dhcp.ClientAction.Drain =>
+      (∃ x, o = Dhcp.ClientObservation.Output (some x)) ∧ e = none ∧ ∃ x,
         fictionet_core.queue.Ring.pop (inst).coreconvertAsRefSelf_OutputsSliceOptionOutputInst
             (inst).coreconvertAsMutSelf_OutputsSliceOptionOutputInst (c).outputs =
           ok (some x, (c₁).outputs) ∧
@@ -438,10 +439,6 @@ scoped notation "clPol" => ((fun k w => min (4000 * 2 ^ k) 64000 - 1000 + w.toNa
 /-! ## What the run may assume, and what is due (`Timely`, `Built`,
 `CloneLaw`, `DueBy`) -/
 
-scoped notation "clTimely " asRef:max cl:max inst:max c:max a:max =>
-  (match a with
-    | Action.Tick ms => ∀ w, Client.wake asRef cl inst c = ok (some w) → (c).now.val + ms.val ≤ w.val
-    | _ => True)
 scoped notation "clBuilt " asRef:max m:max => (∃ p, Received.new asRef p = ok (some m))
 scoped notation "clCloneLaw " asRef:max cl:max =>
   (∀ b b', core.clone.Clone.clone cl b = ok b' →
@@ -459,7 +456,7 @@ scoped notation "clDueBy " src:max tr:max now:max =>
 
 /-! ## The statement -/
 
-/-- Every run of the client whose `step` is `step`, from
+/-- Every run of the public calls from
 `Builder::build_in`, for every builder whose settings it accepts, every
 lawful memory, every payload type whose clones hold the same octets and every
 entropy source, whose received messages `Received::new` built and whose clock
@@ -483,19 +480,22 @@ scoped notation "clRunsRfc " step:max =>
     Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_ScratchSliceU8Inst
         inst.coreconvertAsMutSelf_ScratchSliceU8Inst →
     clCloneLaw asRef cl →
-    ∀ (b : builder.Builder A) (arenas : Arenas B M O Q V W S) (c0 : Client B M O Q V W S),
-      builder.Builder.build_in inst b arenas = ok (.Ok c0) →
+    ∀ (b : builder.Builder A) (opened : fictionet_core.Time) (arenas : Arenas B M O Q V W S) (c0 : Client B M O Q V W S),
+      builder.Builder.build_in inst b opened arenas = ok (.Ok c0) →
       ∀ (entropy : E) (n : Nat) (st : Nat → Client B M O Q V W S)
-        (act : Nat → Action B) (obs : Nat → Observation B),
+        (act : Nat → clPort B) (obs : Nat → clObs B),
         st 0 = c0 →
         (∀ i < n, (step) asRef cl inst EInst (st i) entropy (act i) = ok (obs i, st (i + 1))) →
         (∀ i < n, clTimely asRef cl inst (st i) (act i)) →
-        (∀ i < n, ∀ m, act i = Action.Receive m → clBuilt asRef m) →
+        (∀ i < n, ∀ t m, act i = Dhcp.ClientPort.Receive t m → clBuilt asRef m) →
         Dhcp.ClientRandomMust clPol id ∧
         ∃ stages : Nat → List (Client B M O Q V W S × Option Dhcp.ClientEvent ×
             Client B M O Q V W S),
-          (∀ i < n, clStagesOf (Client B M O Q V W S) asRef cl inst EInst entropy (st i) (act i)
-            (obs i) (st (i + 1)) (stages i)) ∧
+          (∀ i < n, Dhcp.ClientCut (fun t : U64 => t.val)
+            (fun c : Client B M O Q V W S => opened.val + c.now.val)
+            (fun c a o c' ss =>
+              clStagesOf (Client B M O Q V W S) asRef cl inst EInst entropy c a o c' ss)
+            (st i) (act i) (obs i) (st (i + 1)) (stages i)) ∧
           let tr := fun k => (clTrace B (Client B M O Q V W S) asRef inst b stages k).1
           Dhcp.ClientRunOk (clHtype b) (clHw b)
             (b.settings.known_server.map fun x : U32 => clIp x)

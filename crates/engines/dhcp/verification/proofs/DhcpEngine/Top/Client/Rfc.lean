@@ -204,7 +204,46 @@ theorem pumped_eq (entropy : E) {fuel : Nat} {c c' : Client B M O Q V W S}
   | spent c => exact ⟨rfl, rfl⟩
   | idle fuel c hf => exact Or.inl ⟨hf, rfl, rfl⟩
   | fired fuel c c₁ c' rest t ht hf _ ih =>
-    exact Or.inr ⟨t, c₁, rest.map sT, ⟨ht, hf, ih, by rw [← event_eq]; rfl⟩⟩
+    right
+    rw [ht, hf]
+    simp only [Result.ok.injEq, Option.some.injEq, Prod.mk.injEq, true_and, exists_eq_left', exists_and_left] at ih ⊢
+    exact ⟨rest.map sT, ih, by rw [← event_eq]; rfl⟩
+
+/-- The head of a nonempty cut determines all three witnesses. -/
+private theorem cut_head {C : Type} (own : C → Option Dhcp.ClientEvent → Prop)
+    (pump : C → List (C × Option Dhcp.ClientEvent × C) → Prop)
+    (c mid : C) (event : Option Dhcp.ClientEvent) (tail : List (C × Option Dhcp.ClientEvent × C))
+    (run : pump mid tail) (first : own mid event) :
+    ∃ x e rest, own x e ∧ pump x rest ∧ (c, event, mid) :: tail = (c, e, x) :: rest := by
+  simp only [List.cons.injEq, Prod.mk.injEq, true_and, ← and_assoc, exists_eq_right']
+  rw [exists_comm]
+  simp only [exists_eq_right', first, run, and_self]
+
+/-- Each local operation gives the same cut when stages are triples. -/
+theorem part_eq (entropy : E) {c c' : Client B M O Q V W S} {a : Action B}
+    {o : Observation B} {ss : List (Stage (Client B M O Q V W S))}
+    (hp : CallSpec asRef cl inst EInst entropy c a o c' ss) :
+    clStagesOf (Client B M O Q V W S) asRef cl inst EInst entropy c a o c' (ss.map sT) := by
+  cases hp
+  case idle hu =>
+    left
+    refine ⟨?_, rfl, rfl⟩
+    cases a <;> exact hu
+  all_goals
+    rename_i pump
+    right
+    rw [List.map_cons]
+    refine cut_head _ _ _ _ _ _ (pumped_eq asRef cl inst EInst entropy pump) ?_
+  case tick =>
+    exact ⟨rfl, rfl, by assumption, rfl⟩
+  case receive => exact ⟨rfl, by assumption, rfl⟩
+  case probe =>
+    rename_i addr r mid rest within room checks result
+    exact ⟨rfl, checks, result, by cases r <;> rfl⟩
+  case command => exact ⟨rfl, by assumption, rfl⟩
+  case give =>
+    rename_i x q ra rest within pop ahead
+    simp [pop]
 
 end Views
 
@@ -217,46 +256,36 @@ of the translated client from `Builder::build_in`, for every builder it
 accepts, every lawful memory and every entropy source, is cut into stages
 whose trace `Dhcp.ClientRunOk` allows, and after every call no deadline of
 the spec is overdue. -/
-theorem client_meets_rfc_rfc : clRunsRfc Client.step := by
-  intro A B M O Q V W S E asRef cl inst EInst offers outputs values _ scratch hcl b arenas c0 hnew
+theorem client_meets_rfc_rfc : clRunsRfc clPublic := by
+  intro A B M O Q V W S E asRef cl inst EInst offers outputs values _ scratch hcl b opened arenas c0 hnew
     entropy n st act obs h0 hstep htime hbuilt
   subst h0
-  obtain ⟨N, vals, made⟩ := DhcpEffect.build_in_ok outputs values hnew
+  obtain ⟨N, vals, made, opened_eq⟩ := DhcpEffect.build_in_ok outputs values hnew
   obtain ⟨hinv, hquiet⟩ := made_ok asRef cl inst EInst made entropy
-  obtain ⟨stages, hst, hok, hdue, reads⟩ := run_meets asRef cl inst EInst
+  obtain ⟨run⟩ := run_meets asRef cl inst EInst
     (DhcpClientTop.stage_contracts asRef cl inst EInst) hcl ⟨offers, scratch, values⟩
     (st 0).config vals entropy n st act obs hinv hquiet hstep htime hbuilt
+  let stages := run.stages
+  have hok := run.allowed
+  have hdue := run.due
   have same := same_of_made inst made
   refine ⟨pol_random_must, fun i => (stages i).map sT, fun i hi => ?_, ?_⟩
-  · have h := hst i hi
+  · obtain ⟨cfg, spec⟩ := run.cuts i hi
+    have origin : (st i).config.opened = opened := by rw [cfg, opened_eq]
     dsimp only
-    generalize act i = a at h ⊢
-    rcases h with ⟨hu, h1, h2⟩ | h
-    · left
-      refine ⟨?_, by rw [h1]; rfl, h2⟩
-      cases a <;> exact hu
-    · right
-      cases a with
-      | Tick ms =>
-        obtain ⟨ho, n, rest, ⟨hn, hp, h3⟩⟩ := h
-        exact ⟨{ st i with now := n }, none, rest.map sT, ⟨⟨ho, rfl, hn, rfl⟩,
-          pumped_eq asRef cl inst EInst entropy hp, by rw [h3]; rfl⟩⟩
-      | Receive m =>
-        obtain ⟨ho, c₁, rest, ⟨hi', hp, h3⟩⟩ := h
-        exact ⟨c₁, _, rest.map sT, ⟨⟨ho, hi', rfl⟩, pumped_eq asRef cl inst EInst entropy hp,
-          by rw [h3]; rfl⟩⟩
-      | Probe addr r =>
-        obtain ⟨ho, hl, c₁, ⟨rest, hb, hp, h3⟩⟩ := h
-        exact ⟨c₁, _, rest.map sT, ⟨⟨ho, hl, hb, rfl⟩, pumped_eq asRef cl inst EInst entropy hp,
-          by rw [h3]; rfl⟩⟩
-      | Command cmd =>
-        obtain ⟨ho, c₁, rest, ⟨hc, hp, h3⟩⟩ := h
-        exact ⟨c₁, _, rest.map sT, ⟨⟨ho, hc, rfl⟩, pumped_eq asRef cl inst EInst entropy hp,
-          by rw [h3]; rfl⟩⟩
-      | Drain =>
-        obtain ⟨ho, q, x, ⟨ra, rest, hq, ⟨hp, h3⟩⟩⟩ := h
-        exact ⟨{ st i with outputs := q, release_ahead := ra }, none, rest.map sT,
-          ⟨⟨ho, rfl, x, ⟨hq, rfl⟩⟩, pumped_eq asRef cl inst EInst entropy hp, by rw [h3]; rfl⟩⟩
+    unfold stages
+    generalize act i = a, obs i = o, st (i + 1) = last, run.stages i = ss at spec ⊢
+    cases spec with
+    | refused => exact .refused
+    | returned => exact .returned
+    | step time run => exact .step (by rw [← origin]; exact time) (part_eq asRef cl inst EInst entropy run)
+    | receive time run => exact .receive (by rw [← origin]; exact time) (part_eq asRef cl inst EInst entropy run)
+    | timed time later advance run =>
+      rw [List.map_append]
+      exact .timed (by rw [← origin]; exact time) later (part_eq asRef cl inst EInst entropy advance) (part_eq asRef cl inst EInst entropy run)
+    | probe run => exact .probe (part_eq asRef cl inst EInst entropy run)
+    | command run => exact .command (part_eq asRef cl inst EInst entropy run)
+    | give run => exact .give (part_eq asRef cl inst EInst entropy run)
   · dsimp only
     have hmap : ∀ k, ((traceOf asRef inst stages k).1.map pT).map (·.1) =
         (traceOf asRef inst stages k).1.map (·.1) := fun k => by rw [List.map_map]; rfl
@@ -264,7 +293,7 @@ theorem client_meets_rfc_rfc : clRunsRfc Client.step := by
         (fun i => (stages i).map sT) k).1 = (traceOf asRef inst stages k).1.map pT := fun k hk => by
       obtain ⟨U, longer⟩ := traceOf_prefix asRef inst stages k n hk
       rw [← trace_eq asRef inst same stages k fun p hp =>
-        reads p (longer ▸ List.mem_append_left _ hp)]
+        run.reads p (longer ▸ List.mem_append_left _ hp)]
     rw [src_eq, same.htype, same.hw, same.known_server, ← hmap] at hok
     rw [src_eq] at hdue
     rw [trace n le_rfl]

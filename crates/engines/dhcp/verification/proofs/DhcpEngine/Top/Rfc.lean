@@ -1,3 +1,4 @@
+import DhcpEngine.Effect.Client.Step
 import DhcpEngine.Effect.Values.Decode
 import DhcpEngine.Effect.Values.Valid
 import DhcpEngine.Effect.Values.Address
@@ -557,7 +558,7 @@ theorem client_restart_delay_rfc
       Dhcp.DeclineRestartShould self.now.val t10.val) :=
   DhcpEngineSend.restart_delay_should asRef cl inst hofferslaw entInst self entropy hnow hent hdraw
 
-/-! ## 4. Client state-machine transitions (`Client.timer`, `Client.tick`, `Client.fire`, `Client.input`, `Client.probe`, `Client.command`) -/
+/-! ## 4. Client state-machine transitions (`Client.timer`, `Client.step`, `Client.fire`, `Client.input`, `Client.take_above`) -/
 
 /-- RFC 2131 §3.7, §4.4.5 (`Dhcp.ClientExpiryMust`) directly on `Client.timer`:
 for ANY client state refining `s`, whatever timer `t` `Client.timer` chooses,
@@ -581,35 +582,39 @@ theorem client_expiry_must_rfc
         | Timer.GiveUp => .giveUp self.now.val) t) :=
   DhcpEngineClient.timer_expiry_must_spec asRef cl inst self s offer t (clientRefines_of href) ht
 
-/-- `Client.tick` on an expiring lease transitions to `Init`, clears `lease`, emits
+/-- `Client.step` on an expiring lease transitions to `Init`, clears `lease`, emits
 `StopAddress`, preserves `clientRefines`, and witnesses `Dhcp.ClientStep` (`.expire`). -/
-theorem client_tick_expire_rfc (N : Nat)
+theorem client_step_expire_rfc (N : Nat)
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M B O Q V W S)
     (hofferslaw : offersLawful inst) (houtslaw : outputsLawful inst)
-    (EInst : Entropy E) (self : Client B M O Q V W S) (entropy : E) (elapsed : U64)
+    (EInst : Entropy E) (self : Client B M O Q V W S) (entropy : E) (now : fictionet_core.Time)
     (l : Lease B) (exp : U64) (xs : List (Output B))
     (hq : outputsHold inst N self.outputs xs) (hroom : xs.length < N)
     (hl : self.lease = some l) (hexp : l.expires = some exp)
-    (hn : self.now.val + elapsed.val ≤ 2 ^ 62) (he : self.entropy_index.val ≤ 2 ^ 62)
+    (hstart : self.config.opened.val + self.now.val ≤ now.val)
+    (hn : now.val - self.config.opened.val ≤ 2 ^ 62) (he : self.entropy_index.val ≤ 2 ^ 62)
     (htries : self.tries.val ≤ 2 ^ 62)
-    (hdue : exp.val ≤ self.now.val + elapsed.val)
+    (hdue : exp.val ≤ now.val - self.config.opened.val)
     (x : U64) (hb : EInst.bounded entropy self.entropy_index 9000#u64 = ok x)
     (s : Dhcp.ClientState)
     (href : clientRefines inst self s)
     (huse : s.phase = .bound ∨ s.phase = .renewing ∨ s.phase = .rebinding) :
     ∃ self' q' s',
-      Client.tick asRef cl inst EInst self entropy elapsed = ok (true, self') ∧
+      Client.step asRef cl inst EInst self now entropy = ok (true, self') ∧
       clientRefines inst self' s' ∧
       self'.phase = Phase.Init ∧
       self'.lease = none ∧
-      self'.now.val = self.now.val + elapsed.val ∧
+      self'.now.val = now.val - self.config.opened.val ∧
       self'.outputs = q' ∧
       outputsHold inst N q' (xs ++ [.Notice (.StopAddress l.configuration.address)]) ∧
       Dhcp.ClientStep s (.expire self'.now.val) s' [] :=
   by
+    obtain ⟨elapsed, read, clock⟩ := DhcpEffect.elapsed_of_le asRef cl inst self now hstart
+    rw [← clock] at hn hdue ⊢
     obtain ⟨r⟩ := DhcpEngineClient.tick_expire_spec asRef cl inst hofferslaw EInst self entropy elapsed l exp xs
       ⟨houtslaw, hq⟩ hroom hl hexp hn he htries hdue x hb s (clientRefines_of href) huse
-    exact ⟨r.client', r.outputs, r.state', ⟨r.result, clientRefines_to r.refines, r.phase,
+    have step := DhcpEffect.step_of_advance asRef cl inst EInst self r.client' now elapsed entropy read r.result
+    exact ⟨r.client', r.outputs, r.state', ⟨step, clientRefines_to r.refines, r.phase,
         ⟨r.lease, r.now, r.outputs_eq, ⟨r.queue_holds.2, r.step⟩⟩⟩⟩
 
 /-- `Client.fire` in `Bound` at T1 transitions to `Renewing`, unicasts a renewal
@@ -758,7 +763,7 @@ theorem client_input_nak_rfc (N : Nat)
       ⟨clientRefines_to r.refines, r.phase, r.lease,
         ⟨r.chosen, r.remembered, r.next_at_eq, ⟨r.delay_lo, r.step⟩⟩⟩⟩⟩
 
-/-- `Client.probe` with `ProbeResult.Clear` binds the candidate lease to `Bound`,
+/-- `Client.take_above` with `ProbeResult.Clear` binds the candidate lease to `Bound`,
 queues `Initialized` + `AnnounceAddress`, preserves `clientRefines`, and witnesses
 `Dhcp.ClientStep` (`.recv` ACK) and `Dhcp.ClientAnnounceShould`. -/
 theorem client_probe_clear_rfc (N : Nat)
@@ -782,7 +787,7 @@ theorem client_probe_clear_rfc (N : Nat)
     (hlo : s.LeaseOf ack (specLease cand))
     (hnoReuse : s.phase = .rebooting → (specLease cand).addr ∉ s.noReuse) :
     ∃ self' q' s',
-      Client.probe asRef cl inst EInst self entropy cand.configuration.address ProbeResult.Clear =
+      Client.take_above asRef cl inst EInst self entropy (.Probe cand.configuration.address .Clear) =
         ok (Answer.Consumed, self') ∧
       clientRefines inst self' s' ∧
       self'.phase = Phase.Bound ∧
@@ -807,7 +812,7 @@ theorem client_probe_clear_rfc (N : Nat)
           ⟨r.queue_holds.imp And.right fun ⟨old, was, new, holds⟩ => ⟨old, was, new, holds.2⟩, r.step,
             r.announce_should⟩⟩⟩⟩
 
-/-- `Client.probe` with `ProbeResult.InUse` sends `DHCPDECLINE`, restarts after at least
+/-- `Client.take_above` with `ProbeResult.InUse` sends `DHCPDECLINE`, restarts after at least
 10 s (`Dhcp.DeclineRestartShould`), preserves `clientRefines`, and satisfies
 `Dhcp.ClientStep` (`ackDecline`), `Dhcp.ClientSendMust`, and `Dhcp.ClientDestOk` on
 the engine's actual emitted `send`. -/
@@ -833,7 +838,7 @@ theorem client_probe_in_use_rfc (N : Nat)
     (hleaseOf : s.LeaseOf ack (specLease cand))
     (hsrv : ack.serverId = some (u32Of cand.server)) :
     ∃ self' send q' t s',
-      Client.probe asRef cl inst EInst self entropy cand.configuration.address ProbeResult.InUse =
+      Client.take_above asRef cl inst EInst self entropy (.Probe cand.configuration.address .InUse) =
         ok (Answer.Consumed, self') ∧
       clientRefines inst self' s' ∧
       self'.phase = Phase.Init ∧
@@ -870,7 +875,7 @@ theorem client_probe_in_use_rfc (N : Nat)
               ⟨r.send_requested_ip, r.send_server_id, r.step,
                 ⟨r.send_must, r.dest_ok, r.xid_rule⟩⟩⟩⟩⟩⟩⟩
 
-/-- `Client.command` with `Command.Release` sends `DHCPRELEASE` to the server, drops the
+/-- `Client.take_above` with `Command.Release` sends `DHCPRELEASE` to the server, drops the
 lease, emits `StopAddress`, preserves `clientRefines`, and satisfies `Dhcp.ClientStep`
 (`.release`), `Dhcp.ClientSendMust`, and `Dhcp.ClientDestOk` on the engine's actual
 emitted `send`. -/
@@ -891,7 +896,7 @@ theorem client_command_release_rfc (N : Nat)
     (s : Dhcp.ClientState) (href : clientRefines inst self s)
     (hsp : s.phase = .bound ∨ s.phase = .renewing ∨ s.phase = .rebinding) :
     ∃ self' send q' s',
-      Client.command asRef cl inst EInst self entropy Command.Release = ok (Answer.Consumed, self') ∧
+      Client.take_above asRef cl inst EInst self entropy (.Command .Release) = ok (Answer.Consumed, self') ∧
       clientRefines inst self' s' ∧
       self'.phase = Phase.Stopped ∧
       self'.lease = none ∧
@@ -923,7 +928,7 @@ theorem client_command_release_rfc (N : Nat)
             ⟨r.send_server_id, r.send_destination, r.step,
               ⟨r.send_must, r.dest_ok, r.xid_rule⟩⟩⟩⟩⟩⟩
 
-/-- `Client.command` with `Command.Inform addr` on a valid `Dhcp.hostAddress` transitions
+/-- `Client.take_above` with `Command.Inform addr` on a valid `Dhcp.hostAddress` transitions
 `Stopped` to `Informing`, sends `DHCPINFORM`, preserves `clientRefines`, and satisfies
 `Dhcp.ClientStep` (`.startInform`), `Dhcp.ClientSendMust`, and `Dhcp.ClientDestOk` on
 the engine's actual emitted `send`. -/
@@ -945,7 +950,7 @@ theorem client_command_inform_rfc (N : Nat)
       ∃ xj, EInst.bounded entropy ei 2000#u64 = ok xj)
     (s : Dhcp.ClientState) (href : clientRefines inst self s) :
     ∃ self' send q' t s',
-      Client.command asRef cl inst EInst self entropy (Command.Inform addr) = ok (Answer.Consumed, self') ∧
+      Client.take_above asRef cl inst EInst self entropy (.Command (.Inform addr)) = ok (Answer.Consumed, self') ∧
       clientRefines inst self' s' ∧
       self'.phase = Phase.Informing ∧
       self'.inform_address = some addr ∧
