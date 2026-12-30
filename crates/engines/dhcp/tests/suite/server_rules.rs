@@ -893,22 +893,25 @@ fn varying_hlen_and_htype_on_same_chaddr_share_one_quota_bucket() {
     assert_eq!(leases, HARDWARE_CLIENTS);
 }
 
-/// Count requests for the table slice. A check of a candidate address
+/// Count shared and mutable borrows of the table slice. A check of a candidate address
 /// against all bindings reads the bindings table once.
 struct Counted<T> {
     rows: Vec<T>,
-    reads: Rc<Cell<usize>>,
+    borrows: Rc<Cell<(usize, usize)>>,
 }
 
 impl<T> AsRef<[T]> for Counted<T> {
     fn as_ref(&self) -> &[T] {
-        self.reads.set(self.reads.get() + 1);
+        let (shared, mutable) = self.borrows.get();
+        self.borrows.set((shared + 1, mutable));
         &self.rows
     }
 }
 
 impl<T> AsMut<[T]> for Counted<T> {
     fn as_mut(&mut self) -> &mut [T] {
+        let (shared, mutable) = self.borrows.get();
+        self.borrows.set((shared, mutable + 1));
         &mut self.rows
     }
 }
@@ -961,12 +964,12 @@ fn a_discover_does_not_walk_the_pool() {
         b.key.octets[4..6].copy_from_slice(&n.to_be_bytes());
         bindings[usize::from(n)] = b;
     }
-    let binding_reads = Rc::new(Cell::new(0));
-    let place_reads = Rc::new(Cell::new(0));
+    let binding_borrows = Rc::new(Cell::new((0, 0)));
+    let place_borrows = Rc::new(Cell::new((0, 0)));
     let arenas = Arenas::<CountedTables> {
         bindings: Counted {
             rows: bindings,
-            reads: Rc::clone(&binding_reads),
+            borrows: Rc::clone(&binding_borrows),
         },
         offers: vec![Offer::EMPTY; l.offers],
         declined: vec![
@@ -978,7 +981,7 @@ fn a_discover_does_not_walk_the_pool() {
         ],
         places: Counted {
             rows: vec![Place::EMPTY; l.places],
-            reads: Rc::clone(&place_reads),
+            borrows: Rc::clone(&place_borrows),
         },
         joined: vec![0; l.joined],
     };
@@ -988,8 +991,8 @@ fn a_discover_does_not_walk_the_pool() {
     };
     let mut s = Server::new(cfg, arenas, 0, restored).expect("a sound configuration");
     for n in 0..NEW {
-        binding_reads.set(0);
-        place_reads.set(0);
+        binding_borrows.set((0, 0));
+        place_borrows.set((0, 0));
         let got = send_on(
             &mut s,
             &wide_discover(LEASED + n, u32::from(n)),
@@ -998,11 +1001,13 @@ fn a_discover_does_not_walk_the_pool() {
         .got;
         assert!(matches!(got, Got::Offer(a) if a >= first + u32::from(LEASED)));
 
-        // One free-list lookup. The server reads the bindings for the
-        // client lookup, the spare slot and the final address check.
-        assert_eq!(place_reads.get(), 1, "free-list reads for discover {n}");
-        let reads = binding_reads.get();
+        // Read the free list once, then mark the offered address once.
+        assert_eq!(place_borrows.get(), (1, 1), "places for discover {n}");
+        // Check the client, the spare slot and the address. Only a
+        // subsequent request can commit a binding.
+        let (reads, writes) = binding_borrows.get();
         assert!(reads <= 3, "{reads} binding table reads for discover {n}");
+        assert_eq!(writes, 0, "mutable binding borrows for discover {n}");
     }
 }
 
