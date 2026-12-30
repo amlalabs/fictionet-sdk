@@ -87,7 +87,7 @@ theorem ipHas_four (reached : PublicReached p state m) (a : Std.Array U8 4#usize
   simp [valueOf, UScalar.eq_equiv, -List.map_take]
 
 /-- IP has the IPv6 addresses that the host of the rules holds after the record. -/
-private theorem ipHas_six (reached : PublicReached p state m) (ip : s.ip = m.base.ipCfg) {st : IpLayerTop.IpEvolvedState}
+theorem ipHas_six (reached : PublicReached p state m) (ip : s.ip = m.base.ipCfg) {st : IpLayerTop.IpEvolvedState}
     (run : ControlRun s.ip (ipStart s) m.ipLog st) (a : Std.Array U8 16#usize) :
     IpHas state.ifaceState.stack.ip (.V6 a) ↔ (st.hostConfig s.ip).own6 (RfcFormIpReading.ipAddrOf (.V6 a)) = true := by
   obtain ⟨_, _, _, _, _, _, at_⟩ := reached_ip reached

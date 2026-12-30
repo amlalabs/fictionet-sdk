@@ -45,15 +45,19 @@ theorem mem_tookAbove {done h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} {w : W} (took
     · refine (ih later).imp_left fun ⟨x, there, is⟩ => ⟨x, ?_, is⟩
       exact List.filterMap_subset _ (List.subset_cons_self e es) there
 
-/-- The error of a SEND is an input. -/
-theorem never_mem_tookBelow {done h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} {f : N} (here : .unsent f ∈ h) :
-    ∃ before, rd.below before (.never f) ∈ tookBelow rd done h := by
+/-- What came, a layer took, or it is a record that the layer left. -/
+theorem mem_tookBelow_of_came {done h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} {x : Took Bl N} (here : x ∈ came h) :
+    (∃ before, rd.below before x ∈ tookBelow rd done h) ∨ ∃ b, x = .record b ∧ .offered b ∈ h := by
   induction h generalizing done with
   | nil => cases here
   | cons e es ih =>
-    rcases List.mem_cons.mp here with rfl | later
-    · exact ⟨_, List.mem_cons_self⟩
-    · exact (ih later).imp fun _ there => List.mem_append_right _ there
+    obtain ⟨e', there, is⟩ := List.mem_filterMap.mp here
+    rcases List.mem_cons.mp there with rfl | later
+    · cases e' <;> cases is <;> first
+        | exact .inl ⟨_, List.mem_cons_self⟩
+        | exact .inr ⟨_, rfl, List.mem_cons_self⟩
+    · exact (ih (List.mem_filterMap.mpr ⟨e', later, is⟩)).imp (.imp fun _ there => List.mem_append_right _ there)
+        (.imp fun _ => .imp_right (List.mem_cons_of_mem _))
 
 /-- The inputs from below of one kind, in order, where only what came gives them. -/
 theorem tookBelow_filterMap {C : Type} {f : B → Option C} {g : Took Bl N → Option C}
@@ -87,6 +91,11 @@ theorem mem_aboves {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} {w : Asked Rq Ur Q} :
 theorem mem_came_never {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} {f : N} : .never f ∈ came h ↔ .unsent f ∈ h := by
   simp only [came, List.mem_filterMap]
   exact ⟨fun ⟨e, there, is⟩ => by cases e <;> cases is; exact there, fun there => ⟨_, there, rfl⟩⟩
+
+/-- The error of a SEND is an input. -/
+theorem never_mem_tookBelow {done h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} {f : N} (here : .unsent f ∈ h) :
+    ∃ before, rd.below before (.never f) ∈ tookBelow rd done h :=
+  (mem_tookBelow_of_came (mem_came_never.mpr here)).resolve_right nofun
 
 end Took
 

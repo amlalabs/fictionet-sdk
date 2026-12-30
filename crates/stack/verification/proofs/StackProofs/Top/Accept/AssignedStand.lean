@@ -74,7 +74,7 @@ private theorem spares_marked (stand : AssignedStand before m) (reached : Public
   | normal own => exact nomatch (request6_of_normal there follows here ⟨own, rfl⟩).symm.trans is
   | directRequest6 =>
     cases is
-    obtain ⟨_, _, _, logged, adds, -⟩ := gave.adds gives here
+    obtain ⟨_, _, adds, -⟩ := gave.adds gives here
     have there_ : a ∈ (requested6 given.cx.addressing).map (·.address) := by
       have now := (reached_ip there).in_force (by rw [follows.base]; exact runs)
       obtain ⟨entry, inside, named, -⟩ := marked
@@ -87,7 +87,7 @@ private theorem spares_marked (stand : AssignedStand before m) (reached : Public
       obtain ⟨_, was, more⟩ := LinkLayerProgress.runs_split_append runs
       obtain ⟨own, inside, same, -⟩ := stand.assigned _ was a (marked_before gave gives more marked)
       exact List.mem_map.mpr ⟨own, inside, same⟩
-    obtain ⟨b, ⟨rfl, -, absent⟩ | ⟨rfl, left, -⟩⟩ := adds.requests6 reached.lower.called logged
+    obtain ⟨b, ⟨rfl, -, absent⟩ | ⟨rfl, left, -⟩⟩ := adds.requests6 reached.lower.called here
     · exact ⟨fun same => absent (bytes16_inj (same.trans (ip6Of_toList a)) ▸ held_), rfl⟩
     · exact fun same => left (bytes16_inj (same.trans (ip6Of_toList a)) ▸ there_)
   | _ => cases is

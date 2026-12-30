@@ -63,6 +63,29 @@ private theorem given_addrs_of_taken {cidrs : Slice fictionet_core.addresses.Cid
     obtain rfl : a = list := Option.some.inj (Library.ok_inj (made'.symm.trans made))
     exact held
 
+/-- The two lists after `set_ip_addrs`: the addresses are those of the list it took. -/
+theorem set_ip_addrs_lists {before next : p.Iface} {sockets told : p.Sockets} {cidrs : Slice fictionet_core.addresses.Cidr}
+    {answer : Bool} (ran : iface.InterfaceOf.set_ip_addrs p.link.mem p.ip.mem p.tcp p.udp before cidrs sockets = ok (answer, next, told)) :
+    next.cx.given_addrs.list = (if answer then cidrs.val else before.cx.given_addrs.list) ∧
+      next.cx.given_routes.list = before.cx.given_routes.list := by
+  obtain ⟨given, gives, context⟩ := set_ip_addrs_context ran
+  rw [context]
+  rcases set_ip_addrs_made gives with ⟨-, rfl, same⟩ | ⟨addrs, _, _, _, _, _, mid, listed, -, -, -, taken, same⟩
+  · exact ⟨congrArg (·.cx.given_addrs.list) same, congrArg (·.cx.given_routes.list) same⟩
+  rcases taken with ⟨-, rfl, rfl⟩ | ⟨-, configured⟩
+  · exact ⟨(congrArg (·.cx.given_addrs.list) same).trans (given_addrs_of_taken listed),
+      congrArg (·.cx.given_routes.list) same⟩
+  obtain ⟨_, -, context⟩ := StackEffect.iface_configure_context configured
+  cases answer with
+  | false =>
+    have same : given.cx = before.cx := (congrArg (·.cx) same).trans context
+    exact ⟨congrArg (·.given_addrs.list) same, congrArg (·.given_routes.list) same⟩
+  | true =>
+    have addresses : given.cx.given_addrs = addrs := congrArg (·.cx.given_addrs) same
+    have routes : given.cx.given_routes = before.cx.given_routes :=
+      (congrArg (·.cx.given_routes) same).trans (congrArg (·.given_routes) context)
+    exact ⟨(congrArg (·.list) addresses).trans (given_addrs_of_taken listed), congrArg (·.list) routes⟩
+
 /-- **The two lists after a public call.** -/
 theorem PublicCall.given_after {before after : p.State} (call : PublicCall p before after) :
     after.ifaceState.cx.given_addrs.list = (match shownBy call with
@@ -74,25 +97,7 @@ theorem PublicCall.given_after {before after : p.State} (call : PublicCall p bef
   have kept := call.context_kept
   cases call with
   | setIpAddrs cidrs answer next _ ran =>
-    obtain ⟨given, gives, context⟩ := set_ip_addrs_context ran
-    change next.cx.given_addrs.list = _ ∧ next.cx.given_routes.list = _
-    rw [context]
-    rcases set_ip_addrs_made gives with ⟨-, rfl, same⟩ | ⟨addrs, _, _, _, _, _, mid, listed, -, -, -, taken, same⟩
-    · exact ⟨congrArg (fun i : p.Iface => i.cx.given_addrs.list) same,
-        congrArg (fun i : p.Iface => i.cx.given_routes.list) same⟩
-    rcases taken with ⟨-, rfl, rfl⟩ | ⟨-, configured⟩
-    · exact ⟨(congrArg (fun i : p.Iface => i.cx.given_addrs.list) same).trans (given_addrs_of_taken listed),
-        (congrArg (fun i : p.Iface => i.cx.given_routes.list) same).trans rfl⟩
-    · obtain ⟨_, -, context⟩ := StackEffect.iface_configure_context configured
-      cases answer with
-      | false =>
-        have same' : given.cx = before.ifaceState.cx := (congrArg (·.cx) same).trans context
-        exact ⟨congrArg (·.given_addrs.list) same', congrArg (·.given_routes.list) same'⟩
-      | true =>
-        have addresses : given.cx.given_addrs = addrs := congrArg (fun i : p.Iface => i.cx.given_addrs) same
-        have routes : given.cx.given_routes = before.ifaceState.cx.given_routes :=
-          (congrArg (fun i : p.Iface => i.cx.given_routes) same).trans (congrArg (·.given_routes) context)
-        exact ⟨(congrArg (·.list) addresses).trans (given_addrs_of_taken listed), congrArg (·.list) routes⟩
+    cases answer <;> exact set_ip_addrs_lists ran
   | setRoutes routes answer next ran =>
     obtain ⟨addresses, refused, taken⟩ := set_routes_given ran
     refine ⟨congrArg (·.list) addresses, ?_⟩

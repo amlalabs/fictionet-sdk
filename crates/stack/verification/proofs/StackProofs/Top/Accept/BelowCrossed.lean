@@ -5,7 +5,7 @@ import StackProofs.Top.Glue.PollNetTraceReached
 
 /-! # What IP takes in a call
 
-What it takes from below, Link handed up in the call, and a request it takes is one a transport made in it. -/
+What it takes from below, Link handed up in the call, and it takes or leaves all that Link handed up. A request it takes is one a transport made in it. -/
 
 open Machines.Calls StackGlue.Poll IpLayerTop LinkLayerForm FictionetSpec.Ip.Host
 
@@ -38,6 +38,32 @@ theorem below_crossed (before_ : PublicReached p before m) (after_ : PublicReach
   rw [(before_.crossed.ip.step ip).1] at took
   obtain ⟨x, came_, sent, is⟩ := (mem_tookBelow took).resolve_right (by rintro ⟨_, no | no | no⟩ <;> cases no)
   exact ⟨x, sent, is, LinkMtu.forall₂_mem_left gave (List.append_cancel_left linked ▸ List.mem_map_of_mem came_)⟩
+
+/-- **Each record that Link's rules hand up in a call**, IP's rules take in it, or IP left it. -/
+theorem up_crossed (before_ : PublicReached p before m) (after_ : PublicReached p after next)
+    (follows : m.Follows seen next) {up : _root_.Link.Calls.Up}
+    (handed : up ∈ (PublicObservation.linkSteps seen).flatMap (linkConfigRfc m.base.linkCfg).up) :
+    ∃ x, _root_.Link.Calls.linkReading.up x.told up ∧
+      ((∃ sent, RfcFormIpReading.ipReading.below sent x ∈
+        (PublicObservation.ipSteps seen).flatMap (ipNativeRoutedBelow m.base.ipCfg)) ∨
+          ∃ b, x = .record b ∧ .offered b ∈ next.ipEvents) := by
+  have ip := after_.crossed.ip
+  have link := after_.crossed.lower.lower
+  have linked := after_.crossed.lower.linked.up
+  rw [follows.base, follows.ipLog, follows.ipEvents] at ip
+  rw [follows.base, follows.linkLog, follows.linkEvents, m.base.linkRfc] at link
+  rw [follows.linkEvents, follows.ipEvents, ups_append, came_append, List.map_append,
+    before_.crossed.lower.linked.up] at linked
+  have was := before_.crossed.lower.lower
+  rw [m.base.linkRfc] at was
+  obtain ⟨-, -, gave, -⟩ := was.step link
+  obtain ⟨_, given, reads⟩ := LinkMtu.forall₂_mem_left gave.flip handed
+  obtain ⟨x, came_, rfl⟩ := List.mem_map.mp (List.append_cancel_left linked ▸ given)
+  refine ⟨x, reads, ?_⟩
+  have took := (before_.crossed.ip.step ip).1
+  change (PublicObservation.ipSteps seen).flatMap (ipNativeRoutedBelow m.base.ipCfg) = _ at took
+  rw [took, follows.ipEvents]
+  exact (mem_tookBelow_of_came came_).imp id (.imp fun _ => .imp_right (List.mem_append_right _))
 
 /-- **Where no transport asked IP to send**, no event of IP's rules is a request to send. -/
 theorem no_request_above (before_ : PublicReached p before m) (after_ : PublicReached p after next)

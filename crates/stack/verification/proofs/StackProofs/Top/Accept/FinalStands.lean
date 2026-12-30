@@ -1,5 +1,6 @@
 import StackProofs.Top.Accept.AnswersKept
 import StackProofs.Top.Accept.AssignedStand
+import StackProofs.Top.Accept.BareStand
 import StackProofs.Top.Accept.CauseStand
 import StackProofs.Top.Accept.DatagramsWaitStand
 import StackProofs.Top.Accept.DatagramSources
@@ -37,9 +38,9 @@ clock and the dials of TCP (`TcpStand`); since when text waits after the polls o
 was asked of Link (`LinkStand`); that the path of every segment TCP put off waits (`PathsWait`); what the answers of a
 poll need (`MessagesStand`); what a long frame can be of (`CauseStand`); that no datagram whose permission was
 withdrawn may go (`StaleHeld`); that IP has only addresses the interface shows (`HeldIn`), and as assigned only those
-assigned at Link (`AssignedStand`), and was told of no IPv6 router `::` or `::1` (`RoutersStand`); that the ledger has
-what the stations of its frames rest on (`StationsStand`); that Link was given only addresses of four octets as IPv4
-addresses (`InstallsFour`).
+assigned at Link (`AssignedStand`), and on bare IP all those of Link (`BareStand`), and was told of no IPv6 router `::`
+or `::1` (`RoutersStand`); that the ledger has what the stations of its frames rest on (`StationsStand`); that Link was
+given only addresses of four octets as IPv4 addresses (`InstallsFour`).
 
 `Stands` is the same with the device and the model under an exists: it has the type `CallReplays` asks,
 since a program trace names no device between two calls.
@@ -77,6 +78,7 @@ structure Stood (o : Offsets) (s : Settings) (n : Nat) (state : p.State) (m : Pu
   stale : StaleHeld state m g.stale
   ipHeld : HeldIn state.ifaceState.stack.ip (heldBy state.ifaceState.cx.addressing)
   assigned : m.base.medium = .Ethernet → AssignedStand state m
+  bare : m.base.medium = .Ip → BareStand state m
   routers : RoutersStand m
   stations : StationsStand state m g
   lost : LostPlaced s r
@@ -137,6 +139,7 @@ theorem Stood.on {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : P
     texts := ⟨stood.texts.timed, stood.texts.polls⟩
     link := { stood.link with }
     assigned := fun ethernet => { stood.assigned ethernet with }
+    bare := fun ip => { stood.bare ip with }
     routers := { stood.routers with }
     paths := { stood.paths with waits := pathsWait_on.mp stood.paths.waits }
     datagramPaths := { stood.datagramPaths with }
@@ -167,6 +170,7 @@ theorem Stood.back {o : Offsets} {s : Settings} {n : Nat} {D : Type} {driver : d
     texts := ⟨stood.texts.timed, stood.texts.polls⟩
     link := { stood.link with }
     assigned := fun ethernet => { stood.assigned ethernet with }
+    bare := fun ip => { stood.bare ip with }
     routers := { stood.routers with }
     paths := { stood.paths with waits := pathsWait_on.mpr stood.paths.waits }
     datagramPaths := { stood.datagramPaths with }

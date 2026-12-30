@@ -76,6 +76,9 @@ theorem CallRan.stoodAfter (c : CallRan codeOffsets s n call m next seen entries
     assigned := fun ethernet =>
       have ethernet := (congrArg (·.medium) c.ordered.valid.follows.base).symm.trans ethernet
       (c.stood.assigned ethernet).step c.stood.with_.reached c.there c.ordered.valid.follows c.saw c.stood.ipHeld ethernet
+    bare := fun ip =>
+      have ip := (congrArg (·.medium) c.ordered.valid.follows.base).symm.trans ip
+      (c.stood.bare ip).step c.stood.with_.reached c.there c.ordered.valid.follows c.saw ip
     routers := c.routersStand
     stations := c.stood.stations.step c.stood.with_.reached (clocked_of_stands c.stood.with_.standsAt call c.ran.shown)
       c.stood.with_.settings.limit c.ordered c.there c.low c.ran c.ipTimes tells

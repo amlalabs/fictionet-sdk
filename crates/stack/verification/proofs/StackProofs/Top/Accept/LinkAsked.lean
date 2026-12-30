@@ -45,16 +45,16 @@ theorem _root_.StackGlue.Poll.AddressesGiven.adds {before given : p.Iface} {cidr
     {m mid : PublicModel p} {taking : List (PublicObservation p)}
     (gave : AddressesGiven before cidrs true given m mid taking)
     (gives : iface.InterfaceOf.give_ip_addrs p.link.mem p.ip.mem before cidrs = ok (true, given)) {e : LinkConfigEv}
-    (here : e ∈ PublicObservation.linkSteps taking) : ∃ time link ip, e ∈ link ∧
-      ConfigurationAdds m.base.linkCfg m.linkLog time before.stack given.stack given.cx.addressing true link ip ∧
+    (here : e ∈ PublicObservation.linkSteps taking) : ∃ time ip,
+      ConfigurationAdds m.base.linkCfg m.linkLog time before.stack given.stack given.cx.addressing true
+        (PublicObservation.linkSteps taking) ip ∧
       FitsTables before.stack.link given.cx.addressing := by
   rcases gave with ⟨-, -, -, rfl⟩ |
     ⟨_, _, _, _, _, _, listed, split, fits, routed, ⟨-, -, -, rfl⟩ | ⟨-, link, ip, adds, -, rfl⟩⟩
   · cases here
   · cases here
-  rw [(configurationSeen_reads link ip).1] at here
-  rw [(set_ip_addrs_shown gives listed split routed).1]
-  exact ⟨_, link, ip, here, adds, ⟨fits.1, fits.2.1, fits.2.2⟩⟩
+  rw [(configurationSeen_reads link ip).1, (set_ip_addrs_shown gives listed split routed).1]
+  exact ⟨_, ip, adds, ⟨fits.1, fits.2.1, fits.2.2⟩⟩
 
 /-- An address event is logged by the configuration of an accepted `set_ip_addrs`, as a direct call of the stack. -/
 theorem address_event_given (there : PublicReached p after next) (follows : m.Follows seen next)
@@ -93,10 +93,10 @@ theorem address_event_given (there : PublicReached p after next) (follows : m.Fo
       obtain ⟨_, gives', context⟩ := set_ip_addrs_context ran
       cases Library.ok_inj (gives.symm.trans gives')
       rw [PublicObservation.linkSteps_append] at here
-      obtain ⟨time, link, ip, logged, adds⟩ := gave.adds gives
-        ((List.mem_append.mp here).resolve_right fun here => direct (told.kept.linkNormal e here))
+      have logged := (List.mem_append.mp here).resolve_right fun here => direct (told.kept.linkNormal e here)
+      obtain ⟨time, ip, adds⟩ := gave.adds gives logged
       rw [← context] at adds
-      exact ⟨⟨_, rfl⟩, direct, time, _, link, ip, logged, adds⟩
+      exact ⟨⟨_, rfl⟩, direct, time, _, _, ip, logged, adds⟩
   all_goals
     rw [low.1] at here
     cases here
