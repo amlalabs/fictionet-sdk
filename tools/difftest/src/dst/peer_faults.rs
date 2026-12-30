@@ -1012,8 +1012,10 @@ fn held_back(all: u64, read: u64, seen: &[Seen], end: i64) -> Option<(bool, Stri
                 let past = edge.is_some_and(|e| {
                     lt(e, t.seq) || e == t.seq && !t.is_empty() && rcv_nxt.is_some_and(|n| lt(n, e))
                 });
+                // A reset is dropped, or ends the connection before its ACK
+                // is looked at (second step).
                 // The same window again, as a keep-alive's, is no news.
-                if t.has(flag::ACK) && synchronized && !past {
+                if t.has(flag::ACK) && !t.has(flag::RST) && synchronized && !past {
                     let shift = if t.has(flag::SYN) { 0 } else { out_shift };
                     let offered = u64::from(t.window) << shift;
                     let newer = wl.is_none_or(|(wl1, wl2)| {
