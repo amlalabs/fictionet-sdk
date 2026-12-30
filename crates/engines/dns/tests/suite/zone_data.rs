@@ -206,6 +206,42 @@ fn octets_with_an_invalid_name_are_refused() {
     }
 }
 
+/// Octets after the end of the data are refused, also when the zone holds the
+/// record that the octets before them spell.
+#[test]
+fn octets_after_the_data_of_a_held_record_are_refused() {
+    let (mut server, zone) = server(4096);
+    let one = &b"\x02ns\0"[..];
+    let two = b"\x02ns\0\x05admin\0";
+    let mut held = server.records();
+    // The types whose names are compared without case (RFC 1035 section 3.3):
+    // NS, MD, MF, MB, MG, MR, PTR, MINFO and MX. SRV and A are compared octet
+    // for octet.
+    for (kind, good) in [
+        (2, one),
+        (3, one),
+        (4, one),
+        (7, one),
+        (8, one),
+        (9, one),
+        (12, one),
+        (14, two),
+        (15, b"\0\x0a\x02ns\0"),
+        (33, b"\0\0\0\0\0\x35\x02ns\0"),
+        (1, &[192, 0, 2, 42]),
+    ] {
+        let kind = RecordType(kind);
+        let bad = &[good, b"\x01"].concat();
+        let mut add = |octets| add(&mut server, zone, Data::Other { kind, octets });
+        assert_eq!(add(bad), Err(Refusal::Data), "{kind:?}, not held");
+        assert_eq!(add(good), Ok(()), "{kind:?}");
+        assert_eq!(add(bad), Err(Refusal::Data), "{kind:?}, held");
+        assert_eq!(add(good), Ok(()), "{kind:?}, again");
+        held += 1;
+        assert_eq!(server.records(), held, "{kind:?}");
+    }
+}
+
 /// A record already held takes no room, so a full server takes it again.
 #[test]
 fn a_full_server_takes_a_record_it_holds() {
