@@ -56,17 +56,19 @@ theorem finish_short (hlaw : DnsResponderArena.MemoryLawful MI) (asNeeded : s.tr
   let s1 : responder.Server M Z R B O S X := { s with arenas := { s.arenas with stage, sections } }
   let reply1 : responder.write.Reply := { reply with staged := placed }
   obtain ⟨room, limit, enough⟩ := DnsResponderError.limit_ge on q s.config.udp_payload s.config.udp_reply_bytes
-  have whole {buffer : Slice U8} := sized_whole MI (s := s1) (rp := reply1) (on := on) (glue := []) (extra := []) (out := buffer) isFull ready.staged none_.1 none_.2
-    (.asNeeded asNeeded limit) fits rules (few.trans enough)
+  have whole {buffer : Slice U8} := sized_whole MI (s := s1) (rp := reply1) (glue := []) (extra := []) (out := buffer) isFull ready.staged none_.1 none_.2
+    fits rules (few.trans enough)
+  have finishes {outcome s' out out'} := ready.finish (outcome := outcome) (s' := s') (out := out) (out' := out')
+    ((room_effect ..).mpr (.asNeeded asNeeded limit))
   by_cases noRoom : ∃ length, outcome = .NoRoom length
   · obtain ⟨length, rfl⟩ := noRoom
     -- The reply fits the transport, so its whole length is what `finish` measured.
     have isLength : length.val = (Dns.Encode.message full).length := by
       obtain ⟨sizes⟩ := tail_sizes MI s1 reply1 (Dns.decodeHeader (Dns.beBytes 2 q.id.val ++
         Dns.beBytes 2 (flagsAT q.flags.val reply.rcode.val reply.aa false))) qs [] [] _ [] [] ready.staged none_.1 none_.2
-      have measured {room' head count size : Usize} (is : Measured MI s1 q reply1 on room' head count size) :
-          (core.num.Usize.saturating_add head size).val = (Dns.Encode.message full).length ∧ core.num.Usize.saturating_add head size ≤ room' := by
-        obtain ⟨roomOf, head_, count_, size_⟩ := is
+      have measured {head count size : Usize} (is : Measured MI s1 reply1 head count size) :
+          (core.num.Usize.saturating_add head size).val = (Dns.Encode.message full).length ∧ core.num.Usize.saturating_add head size ≤ room := by
+        obtain ⟨head_, count_, size_⟩ := is
         rw [sizes.head_ok, ok.injEq] at head_
         rw [sizes.recs_ok, ok.injEq] at count_
         subst head_ count_
@@ -75,21 +77,18 @@ theorem finish_short (hlaw : DnsResponderArena.MemoryLawful MI) (asNeeded : s.tr
         have value : (core.num.Usize.saturating_add sizes.head_len sizes.full_sec).val = (Dns.Encode.message full).length := by
           rw [sat_val, sizes.full_len_eq, isFull]
           exact min_eq_right (by rw [isFull] at few; exact few.trans (by scalar_tac))
-        refine ⟨value, (UScalar.le_equiv _ _).mpr (value ▸ few.trans ?_)⟩
-        cases roomOf with
-        | asNeeded _ limit' => rw [limit, ok.injEq] at limit'; exact limit' ▸ enough
-        | always always => rw [asNeeded] at always; cases always
-      cases ready.finish.mp run with
+        exact ⟨value, (UScalar.le_equiv _ _).mpr (value ▸ few.trans enough)⟩
+      cases finishes.mp run with
       | whole is _ emit => rw [emit_noRoom emit rfl]; exact (measured is).1
       | required is over | truncated is over => exact absurd (measured is).2 over
     refine .noRoom isLength (isLength ▸ not_le.mp fun inOut => ?_)
     obtain ⟨_, _, _, sized, -⟩ := whole inOut short
-    have finished := ready.finish.mpr sized
+    have finished := finishes.mpr sized
     simp [run] at finished
   · obtain ⟨long, longer, most, short'⟩ := longer_buffer short
     obtain ⟨_, again, same⟩ := finish_repeats longer (fun length is => noRoom ⟨length, is⟩) run
     obtain ⟨length, _, _, sized, -, isLength, octets⟩ := whole (buffer := long) (by omega) short'
-    have finished := ready.finish.mpr sized
+    have finished := finishes.mpr sized
     rw [again, ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at finished
     obtain ⟨rfl, -, rfl⟩ := finished
     exact .whole ⟨isLength, (same length rfl).symm.trans octets⟩

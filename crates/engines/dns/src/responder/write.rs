@@ -180,6 +180,9 @@ pub(crate) fn limit(on: Transport, query: &Query, own: u16, nocookie: u16) -> us
     }
 }
 
+/// Octets of an OPT record with no options (RFC 6891 section 6.1.2).
+const EMPTY_OPT: usize = 11;
+
 /// The OPT record's option: Extended DNS Error, INFO-CODE 15, Blocked,
 /// with no EXTRA-TEXT (RFC 8914 sections 2 and 4.16).
 const EDE_BLOCKED: [u8; 6] = [0, 15, 0, 2, 0, 15];
@@ -318,6 +321,33 @@ impl<M: Memory> Server<M> {
         })
     }
 
+    /// The most octets the reply may have: the channel's limit, or for a
+    /// truncated reply its header, question and an OPT record with no
+    /// options. A truncated reply loses its Blocked error here and then has
+    /// no room, so TC is set whatever its size (RFC 8914 section 3:
+    /// "Implementations SHOULD set the truncation bit when dropping EDE
+    /// options").
+    fn room(&self, query: &Query, reply: &mut Reply, on: Transport) -> usize {
+        match self.truncate {
+            Truncate::AsNeeded => limit(
+                on,
+                query,
+                self.config.udp_payload,
+                self.config.udp_reply_bytes,
+            ),
+            Truncate::Always => {
+                if !reply.opt {
+                    self.head_size(reply)
+                } else if reply.blocked {
+                    reply.blocked = false;
+                    0
+                } else {
+                    self.head_size(reply) + EMPTY_OPT
+                }
+            }
+        }
+    }
+
     /// Finishes the reply: the OPT record, the size against the channel, and
     /// the encoding into `out`.
     pub(crate) fn finish(
@@ -327,6 +357,7 @@ impl<M: Memory> Server<M> {
         on: Transport,
         out: &mut [u8],
     ) -> Outcome {
+        let room = self.room(query, &mut reply, on);
         if reply.opt {
             let base = reply.answers + reply.authorities;
             let Some(opt) = self.stage_opt(query, &mut reply) else {
@@ -336,15 +367,6 @@ impl<M: Memory> Server<M> {
                 return Outcome::Dropped;
             }
         }
-        let room = match self.truncate {
-            Truncate::AsNeeded => limit(
-                on,
-                query,
-                self.config.udp_payload,
-                self.config.udp_reply_bytes,
-            ),
-            Truncate::Always => 0,
-        };
         let head = self.head_size(&reply);
         let full = head.saturating_add(self.section_size(&reply, 0, reply.records()));
         if full <= room {

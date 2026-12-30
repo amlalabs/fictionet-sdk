@@ -191,9 +191,9 @@ impl<M: Memory> Server<M> {
         self.standard(&q, reply, on, out, ask)
     }
 
-    /// Answers the UDP query `query` as [`Server::answer`] does, with the
-    /// reply truncated whatever its length: TC set, and only the header, the
-    /// question and the OPT record (RFC 6891 section 7). It is the small
+    /// Answers the UDP query `query` with no more than the header, the
+    /// question and an OPT record with no options (RFC 6891 section 7),
+    /// with TC set when [`Server::answer`] has more to say. It is the small
     /// reply that response rate limiting sends in place of a full one
     /// (BIND's `slip`), so that a client whose address was spoofed can still
     /// ask again over TCP.

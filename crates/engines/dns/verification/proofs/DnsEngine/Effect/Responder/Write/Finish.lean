@@ -1,17 +1,16 @@
-import FictionetEngineDns
-import Library
+import DnsEngine.Effect.Responder.Write.Room
 
 /-! # `Server::finish`, the one place proofs read it
 
-`finish` writes a reply out. With OPT, it first stages the OPT record
+`finish` writes a reply out. It first asks for the reply's room (`room`), which
+may take the Blocked error off the reply. With OPT, it stages the OPT record
 (`stage_opt`) and puts it after the answer and authority sections (row
 `answers + authorities`); a reply whose OPT cannot be staged or placed is
-dropped. Then (`Sized`) it measures the reply against the reply room
-(`FinishRoom`: the transport's limit when `truncate` is `AsNeeded`, or `0`
-when `truncate` is `Always`): the whole reply when it fits, else the reply
-without the extra additional records when that fits, else the truncated reply
-(`emit_truncated`). `finish_effect` states each outcome as `FinishRun`. It is
-the only proof that unfolds `responder.write.Server.finish`. -/
+dropped. Then (`Sized`) it measures the reply against the room: the whole reply
+when it fits, else the reply without the extra additional records when that
+fits, else the truncated reply (`emit_truncated`). `finish_effect` states each
+outcome as `FinishRun`. It is the only proof that unfolds
+`responder.write.Server.finish`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
@@ -21,27 +20,11 @@ namespace DnsEffect.Responder.Write
 
 variable {M Z R B O S X : Type} (mem : responder.Memory M Z R B O S X)
 
-/-- The room `finish` measures the reply against: the transport's limit when
-`s.truncate` is `AsNeeded`, or `0` when `s.truncate` is `Always`. -/
-inductive FinishRoom (s : responder.Server M Z R B O S X) (query : responder.read.Query)
-    (on : responder.Transport) : Std.Usize → Prop
-  /-- Normal replies: limited by the transport's payload limit. -/
-  | asNeeded {room : Std.Usize}
-      (mode : s.truncate = .AsNeeded)
-      (limit : responder.write.limit on query s.config.udp_payload
-        s.config.udp_reply_bytes = ok room) :
-      FinishRoom s query on room
-  /-- Forced truncation (`Server::answer_truncated`): room is `0`. -/
-  | always (mode : s.truncate = .Always) :
-      FinishRoom s query on 0#usize
-
 /-- What `finish` measures of the reply `rp` on server `s` before it picks
-how much to emit: the reply room `room` (`FinishRoom`), the header size `head`,
-the record count `count` and the size `size` of all `count` records. -/
-structure Measured (s : responder.Server M Z R B O S X) (query : responder.read.Query)
-    (rp : responder.write.Reply) (on : responder.Transport) (room head count size : Std.Usize) :
+how much to emit: the header size `head`, the record count `count` and the
+size `size` of all `count` records. -/
+structure Measured (s : responder.Server M Z R B O S X) (rp : responder.write.Reply) (head count size : Std.Usize) :
     Prop where
-  room_of : FinishRoom s query on room
   head : responder.write.Server.head_size mem s rp = ok head
   records : responder.write.Reply.records rp = ok count
   size : responder.write.Server.section_size mem s rp 0#usize count = ok size
@@ -50,139 +33,86 @@ structure Measured (s : responder.Server M Z R B O S X) (query : responder.read.
 `room`; else the reply without its `extra` additional records (`required`
 of them) when that fits; else `emit_truncated`. -/
 inductive Sized (s : responder.Server M Z R B O S X) (query : responder.read.Query)
-    (rp : responder.write.Reply) (on : responder.Transport) (out : Slice Std.U8) :
+    (rp : responder.write.Reply) (room : Std.Usize) (out : Slice Std.U8) :
     responder.Outcome → responder.Server M Z R B O S X → Slice Std.U8 → Prop
-  | whole {room head count size : Std.Usize} {res : responder.Outcome}
+  | whole {head count size : Std.Usize} {res : responder.Outcome}
       {s' : responder.Server M Z R B O S X} {out' : Slice Std.U8}
-      (measured : Measured mem s query rp on room head count size)
+      (measured : Measured mem s rp head count size)
       (fits : core.num.Usize.saturating_add head size ≤ room)
       (emit : responder.write.Server.emit mem s query rp false count
         (core.num.Usize.saturating_add head size) out = ok (res, s', out')) :
-      Sized s query rp on out res s' out'
-  | required {room head count size required part : Std.Usize} {res : responder.Outcome}
+      Sized s query rp room out res s' out'
+  | required {head count size required part : Std.Usize} {res : responder.Outcome}
       {s' : responder.Server M Z R B O S X} {out' : Slice Std.U8}
-      (measured : Measured mem s query rp on room head count size)
+      (measured : Measured mem s rp head count size)
       (over : ¬ core.num.Usize.saturating_add head size ≤ room)
       (drop : required.val + rp.extra.val = count.val)
       (partSize : responder.write.Server.section_size mem s rp 0#usize required = ok part)
       (fits : core.num.Usize.saturating_add head part ≤ room)
       (emit : responder.write.Server.emit mem s query rp false required
         (core.num.Usize.saturating_add head part) out = ok (res, s', out')) :
-      Sized s query rp on out res s' out'
-  | truncated {room head count size required part : Std.Usize} {res : responder.Outcome}
+      Sized s query rp room out res s' out'
+  | truncated {head count size required part : Std.Usize} {res : responder.Outcome}
       {s' : responder.Server M Z R B O S X} {out' : Slice Std.U8}
-      (measured : Measured mem s query rp on room head count size)
+      (measured : Measured mem s rp head count size)
       (over : ¬ core.num.Usize.saturating_add head size ≤ room)
       (drop : required.val + rp.extra.val = count.val)
       (partSize : responder.write.Server.section_size mem s rp 0#usize required = ok part)
       (partOver : ¬ core.num.Usize.saturating_add head part ≤ room)
       (emit : responder.write.Server.emit_truncated mem s query rp out = ok (res, s', out')) :
-      Sized s query rp on out res s' out'
+      Sized s query rp room out res s' out'
 
-/-- A run of `finish`: without OPT, `Sized` on the reply as it is; with OPT,
-dropped when `stage_opt` stages no OPT record or `put` cannot place it at row
-`base` (`answers + authorities`), else `Sized` on the staged reply. -/
+/-- A run of `finish` in the room `room`: without OPT, `Sized` on the reply as
+it is; with OPT, dropped when `stage_opt` stages no OPT record or `put` cannot
+place it at row `base` (`answers + authorities`), else `Sized` on the staged
+reply. -/
 inductive FinishRun (s : responder.Server M Z R B O S X) (query : responder.read.Query)
-    (rp : responder.write.Reply) (on : responder.Transport) (out : Slice Std.U8) :
+    (rp : responder.write.Reply) (room : Std.Usize) (out : Slice Std.U8) :
     responder.Outcome → responder.Server M Z R B O S X → Slice Std.U8 → Prop
   | plain {res : responder.Outcome} {s' : responder.Server M Z R B O S X} {out' : Slice Std.U8}
-      (noOpt : rp.opt = false) (sized : Sized mem s query rp on out res s' out') :
-      FinishRun s query rp on out res s' out'
+      (noOpt : rp.opt = false) (sized : Sized mem s query rp room out res s' out') :
+      FinishRun s query rp room out res s' out'
   | unstaged {base : Std.Usize} {s1 : responder.Server M Z R B O S X} {rp1 : responder.write.Reply}
       (withOpt : rp.opt = true) (optAt : base.val = rp.answers.val + rp.authorities.val)
       (stage : responder.write.Server.stage_opt mem s query rp = ok (none, s1, rp1)) :
-      FinishRun s query rp on out .Dropped s1 out
+      FinishRun s query rp room out .Dropped s1 out
   | unplaced {base : Std.Usize} {row : fictionet_proto_dns.dns_message.Record}
       {s1 s2 : responder.Server M Z R B O S X} {rp1 : responder.write.Reply}
       (withOpt : rp.opt = true) (optAt : base.val = rp.answers.val + rp.authorities.val)
       (stage : responder.write.Server.stage_opt mem s query rp = ok (some row, s1, rp1))
       (put : responder.write.Server.put mem s1 base row = ok (false, s2)) :
-      FinishRun s query rp on out .Dropped s2 out
+      FinishRun s query rp room out .Dropped s2 out
   | placed {base : Std.Usize} {row : fictionet_proto_dns.dns_message.Record}
       {s1 s2 : responder.Server M Z R B O S X} {rp1 : responder.write.Reply}
       {res : responder.Outcome} {s' : responder.Server M Z R B O S X} {out' : Slice Std.U8}
       (withOpt : rp.opt = true) (optAt : base.val = rp.answers.val + rp.authorities.val)
       (stage : responder.write.Server.stage_opt mem s query rp = ok (some row, s1, rp1))
       (put : responder.write.Server.put mem s1 base row = ok (true, s2))
-      (sized : Sized mem s2 query rp1 on out res s' out') :
-      FinishRun s query rp on out res s' out'
-
-private theorem room_match_to {s : responder.Server M Z R B O S X} {query : responder.read.Query}
-    {on : responder.Transport} {c : responder.Config} {t : responder.Truncate} {room : Std.Usize}
-    (h : (match s.truncate with
-      | responder.Truncate.AsNeeded => do
-          let room1 ←
-            responder.write.limit on query s.config.udp_payload s.config.udp_reply_bytes
-          ok (s.config, responder.Truncate.AsNeeded, room1)
-      | responder.Truncate.Always =>
-          ok (s.config, responder.Truncate.Always, 0#usize)) = ok (c, t, room)) :
-    c = s.config ∧ t = s.truncate ∧ FinishRoom s query on room := by
-  have htr : s.truncate = .AsNeeded ∨ s.truncate = .Always := by
-    cases s.truncate <;> simp
-  rcases htr with hmode | hmode
-  · simp only [hmode] at h
-    obtain ⟨r1, hr1, hok⟩ := Library.bind_ok_inv h
-    have hEq := Library.ok_inj hok
-    rcases Prod.mk.inj hEq with ⟨hc, hEq⟩
-    rcases Prod.mk.inj hEq with ⟨ht, hrm⟩
-    rw [hrm] at hr1
-    exact ⟨hc.symm, ht.symm.trans hmode.symm, .asNeeded hmode hr1⟩
-  · simp only [hmode] at h
-    have hEq := Library.ok_inj h
-    rcases Prod.mk.inj hEq with ⟨hc, hEq⟩
-    rcases Prod.mk.inj hEq with ⟨ht, hrm⟩
-    rw [← hrm]
-    exact ⟨hc.symm, ht.symm.trans hmode.symm, .always hmode⟩
-
-private theorem room_match_of {s : responder.Server M Z R B O S X} {query : responder.read.Query}
-    {on : responder.Transport} {room : Std.Usize}
-    (h : FinishRoom s query on room) :
-    (match s.truncate with
-      | responder.Truncate.AsNeeded => do
-          let room1 ←
-            responder.write.limit on query s.config.udp_payload s.config.udp_reply_bytes
-          ok (s.config, responder.Truncate.AsNeeded, room1)
-      | responder.Truncate.Always =>
-          ok (s.config, responder.Truncate.Always, 0#usize)) = ok (s.config, s.truncate, room) := by
-  cases h with
-  | asNeeded mode limit =>
-    simp only [mode, limit, bind_ok]
-  | always mode =>
-    simp only [mode]
+      (sized : Sized mem s2 query rp1 room out res s' out') :
+      FinishRun s query rp room out res s' out'
 
 private theorem sized_to (s : responder.Server M Z R B O S X) (query : responder.read.Query)
-    (rp : responder.write.Reply) (on : responder.Transport) (out : Slice Std.U8)
+    (rp : responder.write.Reply) (room : Std.Usize) (out : Slice Std.U8)
     (res : responder.Outcome) (s' : responder.Server M Z R B O S X) (out' : Slice Std.U8)
     (h : (do
-      let (c, t, room) ←
-        match s.truncate with
-        | responder.Truncate.AsNeeded => do
-            let room1 ←
-              responder.write.limit on query s.config.udp_payload s.config.udp_reply_bytes
-            ok (s.config, responder.Truncate.AsNeeded, room1)
-        | responder.Truncate.Always =>
-            ok (s.config, responder.Truncate.Always, 0#usize)
-      let head ← responder.write.Server.head_size mem { s with config := c, truncate := t } rp
+      let head ← responder.write.Server.head_size mem s rp
       let i ← responder.write.Reply.records rp
-      let i1 ← responder.write.Server.section_size mem { s with config := c, truncate := t } rp 0#usize i
+      let i1 ← responder.write.Server.section_size mem s rp 0#usize i
       let full ← lift (core.num.Usize.saturating_add head i1)
       if full <= room
-      then responder.write.Server.emit mem { s with config := c, truncate := t } query rp false i full out
+      then responder.write.Server.emit mem s query rp false i full out
       else
         let required ← i - rp.extra
-        let i2 ← responder.write.Server.section_size mem { s with config := c, truncate := t } rp 0#usize required
+        let i2 ← responder.write.Server.section_size mem s rp 0#usize required
         let part ← lift (core.num.Usize.saturating_add head i2)
         if part <= room
-        then responder.write.Server.emit mem { s with config := c, truncate := t } query rp false required part out
-        else responder.write.Server.emit_truncated mem { s with config := c, truncate := t } query rp out) = ok (res, s', out')) :
-    Sized mem s query rp on out res s' out' := by
-  obtain ⟨c, t, room, hrm, h⟩ := Library.bind_triple_ok_inv h
-  obtain ⟨hc, ht, hroom⟩ := room_match_to hrm
-  subst hc; subst ht
+        then responder.write.Server.emit mem s query rp false required part out
+        else responder.write.Server.emit_truncated mem s query rp out) = ok (res, s', out')) :
+    Sized mem s query rp room out res s' out' := by
   obtain ⟨head, hhead, h⟩ := Library.bind_eq_ok.mp h
   obtain ⟨count, hcount, h⟩ := Library.bind_eq_ok.mp h
   obtain ⟨size, hsize, h⟩ := Library.bind_eq_ok.mp h
-  have measured : Measured mem s query rp on room head count size := ⟨hroom, hhead, hcount, hsize⟩
+  have measured : Measured mem s rp head count size := ⟨hhead, hcount, hsize⟩
   simp only [lift, bind_ok] at h
   split at h
   · rename_i fits
@@ -197,42 +127,31 @@ private theorem sized_to (s : responder.Server M Z R B O S X) (query : responder
       exact .truncated measured over ((Library.sub_iff _ _ _).mp hreq).symm hpart partOver h
 
 private theorem of_sized {s : responder.Server M Z R B O S X} {query : responder.read.Query}
-    {rp : responder.write.Reply} {on : responder.Transport} {out : Slice Std.U8}
+    {rp : responder.write.Reply} {room : Std.Usize} {out : Slice Std.U8}
     {res : responder.Outcome} {s' : responder.Server M Z R B O S X} {out' : Slice Std.U8}
-    (sized : Sized mem s query rp on out res s' out') :
+    (sized : Sized mem s query rp room out res s' out') :
     (do
-      let (c, t, room) ←
-        match s.truncate with
-        | responder.Truncate.AsNeeded => do
-            let room1 ←
-              responder.write.limit on query s.config.udp_payload s.config.udp_reply_bytes
-            ok (s.config, responder.Truncate.AsNeeded, room1)
-        | responder.Truncate.Always =>
-            ok (s.config, responder.Truncate.Always, 0#usize)
-      let head ← responder.write.Server.head_size mem { s with config := c, truncate := t } rp
+      let head ← responder.write.Server.head_size mem s rp
       let i ← responder.write.Reply.records rp
-      let i1 ← responder.write.Server.section_size mem { s with config := c, truncate := t } rp 0#usize i
+      let i1 ← responder.write.Server.section_size mem s rp 0#usize i
       let full ← lift (core.num.Usize.saturating_add head i1)
       if full <= room
-      then responder.write.Server.emit mem { s with config := c, truncate := t } query rp false i full out
+      then responder.write.Server.emit mem s query rp false i full out
       else
         let required ← i - rp.extra
-        let i2 ← responder.write.Server.section_size mem { s with config := c, truncate := t } rp 0#usize required
+        let i2 ← responder.write.Server.section_size mem s rp 0#usize required
         let part ← lift (core.num.Usize.saturating_add head i2)
         if part <= room
-        then responder.write.Server.emit mem { s with config := c, truncate := t } query rp false required part out
-        else responder.write.Server.emit_truncated mem { s with config := c, truncate := t } query rp out) = ok (res, s', out') := by
+        then responder.write.Server.emit mem s query rp false required part out
+        else responder.write.Server.emit_truncated mem s query rp out) = ok (res, s', out') := by
   cases sized with
   | whole measured fits emit =>
-    rw [room_match_of measured.room_of, Library.bind_ok_triple]
     simp only [measured.head, bind_ok, measured.records, measured.size, lift, fits,
       ↓reduceIte, emit]
   | required measured over drop partSize fits emit =>
-    rw [room_match_of measured.room_of, Library.bind_ok_triple]
     simp only [measured.head, bind_ok, measured.records, measured.size, lift, over,
       ↓reduceIte, (Library.sub_iff _ _ _).mpr drop.symm, partSize, fits, emit]
   | truncated measured over drop partSize partOver emit =>
-    rw [room_match_of measured.room_of, Library.bind_ok_triple]
     simp only [measured.head, bind_ok, measured.records, measured.size, lift, over,
       ↓reduceIte, (Library.sub_iff _ _ _).mpr drop.symm, partSize, partOver, emit]
 
@@ -240,12 +159,15 @@ theorem finish_to_run (s : responder.Server M Z R B O S X) (query : responder.re
     (rp : responder.write.Reply) (on : responder.Transport) (out : Slice Std.U8)
     (res : responder.Outcome) (s' : responder.Server M Z R B O S X) (out' : Slice Std.U8)
     (h : responder.write.Server.finish mem s query rp on out = ok (res, s', out')) :
-    FinishRun mem s query rp on out res s' out' := by
+    ∃ room rp0, responder.write.Server.room mem s query rp on = ok (room, rp0) ∧
+      FinishRun mem s query rp0 room out res s' out' := by
   unfold responder.write.Server.finish at h
-  cases hopt : rp.opt with
+  obtain ⟨room, rp0, isRoom, h⟩ := Library.bind_pair_ok_inv h
+  refine ⟨room, rp0, isRoom, ?_⟩
+  cases hopt : rp0.opt with
   | false =>
     simp only [hopt, Bool.false_eq_true, ↓reduceIte] at h
-    exact .plain hopt (sized_to mem s query rp on out res s' out' h)
+    exact .plain hopt (sized_to mem s query rp0 room out res s' out' h)
   | true =>
     simp only [hopt, ↓reduceIte] at h
     obtain ⟨base, hbase, h⟩ := Library.bind_eq_ok.mp h
@@ -265,14 +187,16 @@ theorem finish_to_run (s : responder.Server M Z R B O S X) (query : responder.re
       | true =>
         simp only [↓reduceIte] at h
         exact .placed hopt ((Library.add_iff _ _ _).mp hbase) hstage hput
-          (sized_to mem s2 query rp1 on out res s' out' h)
+          (sized_to mem s2 query rp1 room out res s' out' h)
 
 theorem finish_of_run {s : responder.Server M Z R B O S X} {query : responder.read.Query}
-    {rp : responder.write.Reply} {on : responder.Transport} {out : Slice Std.U8}
+    {rp rp0 : responder.write.Reply} {on : responder.Transport} {room : Std.Usize} {out : Slice Std.U8}
     {res : responder.Outcome} {s' : responder.Server M Z R B O S X} {out' : Slice Std.U8}
-    (run : FinishRun mem s query rp on out res s' out') :
+    (isRoom : responder.write.Server.room mem s query rp on = ok (room, rp0))
+    (run : FinishRun mem s query rp0 room out res s' out') :
     responder.write.Server.finish mem s query rp on out = ok (res, s', out') := by
   unfold responder.write.Server.finish
+  rw [isRoom, Library.bind_ok_pair]
   cases run with
   | plain noOpt sized =>
     simp only [noOpt, Bool.false_eq_true, ↓reduceIte]
@@ -293,7 +217,8 @@ theorem finish_effect (s : responder.Server M Z R B O S X) (query : responder.re
     (rp : responder.write.Reply) (on : responder.Transport) (out : Slice Std.U8)
     (res : responder.Outcome) (s' : responder.Server M Z R B O S X) (out' : Slice Std.U8) :
     responder.write.Server.finish mem s query rp on out = ok (res, s', out') ↔
-      FinishRun mem s query rp on out res s' out' :=
-  ⟨finish_to_run mem s query rp on out res s' out', finish_of_run mem⟩
+      ∃ room rp0, responder.write.Server.room mem s query rp on = ok (room, rp0) ∧
+        FinishRun mem s query rp0 room out res s' out' :=
+  ⟨finish_to_run mem s query rp on out res s' out', fun ⟨_, _, isRoom, run⟩ => finish_of_run mem isRoom run⟩
 
 end DnsEffect.Responder.Write

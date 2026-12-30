@@ -85,9 +85,10 @@ theorem finish_writes {s : responder.Server M Z R B O S X} {Q : responder.read.Q
   obtain ⟨room, isLimit, isRoom⟩ := DnsResponderNames.limit_rfc .Udp Q s.config.udp_payload s.config.udp_reply_bytes
   obtain ⟨_, _, rows⟩ := id built
   obtain ⟨length, scratch, out', sized, -, wrote⟩ := sized_whole MI (by simp only [fullOf, hdrOf, optFor, after.opt_eq]; rfl)
-    (staged_of_built built after.question after.opt_eq after.stage_max) rows.glue_len rows.extra_len (.asNeeded after.truncate isLimit)
+    (staged_of_built built after.question after.opt_eq after.stage_max) rows.glue_len rows.extra_len
     fits rules (by rw [isRoom, noOpt]; dsimp only; omega) inOut outMax
-  exact ⟨length, _, out', (DnsEffect.Responder.Write.finish_effect MI _ _ _ _ _ _ _ _).mpr (.plain after.opt_eq sized), wrote⟩
+  exact ⟨length, _, out', (DnsEffect.Responder.Write.finish_effect MI _ _ _ _ _ _ _ _).mpr
+    ⟨_, _, (DnsEffect.Responder.Write.room_effect ..).mpr (.asNeeded after.truncate isLimit), .plain after.opt_eq sized⟩, wrote⟩
 
 /-- The server that runs answers what was loaded. -/
 theorem engine_answers (hlaw : DnsResponderArena.MemoryLawful MI) : AnswersWhatWasLoaded (engine MI) := by

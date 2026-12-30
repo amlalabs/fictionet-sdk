@@ -420,10 +420,11 @@ theorem finish_noopt (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
     omega
   unfold fullOf hdrOf at *
   rw [hoo] at hfits hsend hrules ⊢
-  obtain ⟨ft⟩ := finish_tail MI self Q rp on [q] L.an L.ns none L.gl L.ex hlx htr hs hrows1 hG hE hfits hsend
+  obtain ⟨ft⟩ := finish_tail MI self Q rp on [q] L.an L.ns none L.gl L.ex hlx hs hrows1 hG hE hfits hsend
     hrules hmini out hout hout'
   exact ⟨ft.room, ft.limit, ft.len, ⟨ft.server, ft.out',
-    (DnsEffect.Responder.Write.finish_effect MI _ _ _ _ _ _ _ _).mpr (.plain hopt ft.sized),
+    (DnsEffect.Responder.Write.finish_effect MI _ _ _ _ _ _ _ _).mpr
+      ⟨_, _, (DnsEffect.Responder.Write.room_effect ..).mpr (.asNeeded htr ft.limit), .plain hopt ft.sized⟩,
     ⟨ft.frame, ft.out_len, ft.sent⟩⟩⟩
 
 /-- `finish` on a complete answer: one of the three replies. -/

@@ -756,6 +756,40 @@ fn the_longest_server_failure_fits() {
     assert_eq!(decode(&out[2..served.written]).rcode(), 2);
 }
 
+/// A truncated reply is the header, the question and an OPT record with no
+/// options, so it is no longer than its query. TC is set when something was
+/// left out, an extended error included (RFC 8914 section 3), and only then
+/// (RFC 2181 section 9).
+#[test]
+fn a_truncated_reply_is_no_longer_than_its_query() {
+    let mut s = server();
+    example(&mut s);
+    s.block(&name("dns.google.")).expect("block");
+    let mut truncated = |q: &[u8]| {
+        let mut out = [0; 600];
+        let Outcome::Reply { length } = s.answer_truncated(q, &mut out, Ask::Never) else {
+            panic!("no truncated reply");
+        };
+        (length, decode(&out[..length]))
+    };
+    for (qname, rcode, left_out) in [
+        ("www.example.", 0, true),
+        ("none.example.", 3, true),
+        ("dns.google.", 3, true),
+        ("a.test.", 5, false),
+    ] {
+        for payload in [None, Some(1232)] {
+            let q = query(7, qname, A, payload);
+            let (length, r) = truncated(&q);
+            assert_eq!(length, q.len(), "{qname} {payload:?}");
+            assert_eq!(r.rcode(), rcode, "{qname}");
+            // Without OPT there is no extended error to leave out.
+            let left_out = left_out && (qname != "dns.google." || payload.is_some());
+            assert_eq!(r.tc(), left_out, "{qname} {payload:?}");
+        }
+    }
+}
+
 /// A buffer too small says how many octets are enough, and that many are.
 #[test]
 fn a_small_buffer_is_told_the_length_it_needs() {

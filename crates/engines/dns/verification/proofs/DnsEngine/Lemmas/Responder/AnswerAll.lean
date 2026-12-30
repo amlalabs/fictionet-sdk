@@ -145,7 +145,7 @@ theorem answer_of_branches (MI : responder.Memory M Z R B O S X)
     swap
     · exact of_branch MI Good config s on query out ask o s' out' hfr hrun (by
         obtain ⟨w⟩ := DnsResponderBare.answer_unsupported_whole MI s on query
-          out ask hlaw hrd.truncate_as_needed hstage hsect hout512 hout' hmax m hd hqr hop
+          out ask hlaw hstage hsect hout512 hout' hmax m hd hqr hop
         exact ⟨{ w with
           serves := fun addresses conn =>
             w.serves _ _ (resp_facts config addresses _).1 (resp_facts config addresses _).2.1 }⟩)
@@ -153,7 +153,7 @@ theorem answer_of_branches (MI : responder.Memory M Z R B O S X)
     swap
     · exact of_branch MI Good config s on query out ask o s' out' hfr hrun (by
         obtain ⟨w⟩ := DnsResponderBare.answer_count_whole MI s on query
-          out ask hlaw hrd.truncate_as_needed hstage hsect hout512 hout' hmax m hd hqr hop hqd
+          out ask hlaw hstage hsect hout512 hout' hmax m hd hqr hop hqd
         exact ⟨{ w with
           serves := fun addresses conn =>
             w.serves _ _ (resp_facts config addresses _).1 (resp_facts config addresses _).2.1

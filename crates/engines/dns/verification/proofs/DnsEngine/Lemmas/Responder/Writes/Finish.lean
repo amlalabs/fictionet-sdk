@@ -61,15 +61,16 @@ theorem stage_opt_frame (hlaw : DnsResponderArena.MemoryLawful MI) {row : Option
   | noRoot root | plain root => exact stage_frame hlaw root
   | noCode root _ code | coded root _ code => exact (stage_frame hlaw root).trans (stage_frame hlaw code)
 
-theorem sized_writes (hlaw : DnsResponderArena.MemoryLawful MI) (run : Sized MI s query reply on out outcome s' out') :
-    Writes MI s out s' out' := by
+theorem sized_writes (hlaw : DnsResponderArena.MemoryLawful MI) {room : Usize}
+    (run : Sized MI s query reply room out outcome s' out') : Writes MI s out s' out' := by
   cases run with
   | whole _ _ emit | required _ _ _ _ _ emit => exact emit_writes emit
   | truncated _ _ _ _ _ emit => exact emit_truncated_writes hlaw emit
 
 theorem finish_writes (hlaw : DnsResponderArena.MemoryLawful MI)
     (run : responder.write.Server.finish MI s query reply on out = ok (outcome, s', out')) : Writes MI s out s' out' := by
-  cases (finish_effect MI s query reply on out _ _ _).mp run with
+  obtain ⟨_, _, _, run⟩ := (finish_effect MI s query reply on out _ _ _).mp run
+  cases run with
   | plain _ sized => exact sized_writes hlaw sized
   | unstaged _ _ stage => exact ⟨stage_opt_frame hlaw stage, rfl⟩
   | unplaced _ _ stage put => exact ⟨(stage_opt_frame hlaw stage).trans (put_keeps MI hlaw _ _ _ 0 put).frame, rfl⟩

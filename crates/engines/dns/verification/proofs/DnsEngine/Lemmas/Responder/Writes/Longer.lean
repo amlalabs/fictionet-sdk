@@ -61,8 +61,8 @@ theorem emit_truncated_repeats (longer : out.length ≤ long.length) (room : ∀
   | emitted at_ row put records head size emit =>
     exact (emit_repeats longer room emit).imp fun _ emit' => (emit_truncated_effect ..).mpr (.emitted at_ row put records head size emit')
 
-theorem sized_repeats (longer : out.length ≤ long.length) (room : ∀ length, outcome ≠ .NoRoom length)
-    (run : Sized MI s q reply on out outcome s' out') : Repeats (Sized MI s q reply on) long outcome s' out' := by
+theorem sized_repeats {most : Usize} (longer : out.length ≤ long.length) (room : ∀ length, outcome ≠ .NoRoom length)
+    (run : Sized MI s q reply most out outcome s' out') : Repeats (Sized MI s q reply most) long outcome s' out' := by
   cases run with
   | whole measured fits emit => exact (emit_repeats longer room emit).imp fun _ => .whole measured fits
   | required measured over drop size fits emit => exact (emit_repeats longer room emit).imp fun _ => .required measured over drop size fits
@@ -72,12 +72,13 @@ theorem sized_repeats (longer : out.length ≤ long.length) (room : ∀ length, 
 theorem finish_repeats (longer : out.length ≤ long.length) (room : ∀ length, outcome ≠ .NoRoom length)
     (run : responder.write.Server.finish MI s q reply on out = ok (outcome, s', out')) :
     Repeats (fun out o s' out' => responder.write.Server.finish MI s q reply on out = ok (o, s', out')) long outcome s' out' := by
-  cases (finish_effect MI s q reply on out _ _ _).mp run with
-  | plain opt sized => exact (sized_repeats longer room sized).imp fun _ sized' => (finish_effect ..).mpr (.plain opt sized')
-  | unstaged opt at_ stage => exact ⟨long, (finish_effect ..).mpr (.unstaged opt at_ stage), nofun⟩
-  | unplaced opt at_ stage put => exact ⟨long, (finish_effect ..).mpr (.unplaced opt at_ stage put), nofun⟩
-  | placed opt at_ stage put sized =>
-    exact (sized_repeats longer room sized).imp fun _ sized' => (finish_effect ..).mpr (.placed opt at_ stage put sized')
+  obtain ⟨_, _, isRoom, run⟩ := (finish_effect MI s q reply on out _ _ _).mp run
+  have again {out outcome s' out'} (run : FinishRun MI s q _ _ out outcome s' out') := (finish_effect ..).mpr ⟨_, _, isRoom, run⟩
+  cases run with
+  | plain opt sized => exact (sized_repeats longer room sized).imp fun _ sized' => again (.plain opt sized')
+  | unstaged opt at_ stage => exact ⟨long, again (.unstaged opt at_ stage), nofun⟩
+  | unplaced opt at_ stage put => exact ⟨long, again (.unplaced opt at_ stage put), nofun⟩
+  | placed opt at_ stage put sized => exact (sized_repeats longer room sized).imp fun _ sized' => again (.placed opt at_ stage put sized')
 
 theorem error_repeats {rcode : U16} (longer : out.length ≤ long.length) (room : ∀ length, outcome ≠ .NoRoom length)
     (run : responder.resolve.Server.error MI s q query rcode on out = ok (outcome, s', out')) :

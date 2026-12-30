@@ -26,14 +26,15 @@ theorem finish_never_missing {query : responder.read.Query} {reply : responder.w
     cases (emit_effect MI s query reply tc count size out _ _ _).mp run with
     | unfit | refused => cases isMissing
     | encoded => split at isMissing <;> cases isMissing
-  have sized {s : responder.Server M Z R B O S X} {reply : responder.write.Reply}
-      (run : Sized MI s query reply on out (.Missing missing) s' out') : False := by
+  have sized {s : responder.Server M Z R B O S X} {reply : responder.write.Reply} {room : Usize}
+      (run : Sized MI s query reply room out (.Missing missing) s' out') : False := by
     cases run with
     | whole _ _ emit | required _ _ _ _ _ emit => exact emitted emit
     | truncated _ _ _ _ _ emit =>
       cases (emit_truncated_effect MI s query reply out _ _ _).mp emit with
       | emitted _ _ _ _ _ _ emit => exact emitted emit
-  cases (finish_effect MI s query reply on out _ _ _).mp run with
+  obtain ⟨_, _, _, run⟩ := (finish_effect MI s query reply on out _ _ _).mp run
+  cases run with
   | plain _ run | placed _ _ _ _ run => exact sized run
 
 /-- `answer` looks up no query but one that decodes. -/

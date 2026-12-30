@@ -9,12 +9,15 @@
 //! negative", and "the account cannot become more positive than the
 //! per-second limit or more negative than window times the per-second
 //! limit". Of the replies over the limit, every [`Builder::slip`]th is
-//! sent as a small truncated reply (TC set) instead of being dropped, so
-//! that a client whose address was spoofed can still ask over TCP.
+//! sent as a small reply ([`Server::answer_truncated`]) instead of being
+//! dropped, so that a client whose address was spoofed can still ask over
+//! TCP.
 //!
 //! So the replies sent to one prefix in any `t` seconds are at most
 //! `responses_per_second * (t + 1)` full ones, and the slipped ones are no
 //! longer than their queries' header, question and OPT record.
+//!
+//! [`Server::answer_truncated`]: super::Server::answer_truncated
 //!
 //! The accounts live in an arena the caller hands over. A prefix with no
 //! account takes a free one, or else the account used least recently, as
@@ -70,7 +73,8 @@ impl Account {
 pub enum Verdict {
     /// Send it.
     Send,
-    /// Send it truncated: TC set, the header, the question and OPT only.
+    /// Send the header, the question and OPT only
+    /// ([`Server::answer_truncated`](super::Server::answer_truncated)).
     Slip,
     /// Send nothing.
     Drop,
