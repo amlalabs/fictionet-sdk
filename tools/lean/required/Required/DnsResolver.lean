@@ -3,6 +3,7 @@ import DnsEngine.Top.Resolver.Answered
 import DnsEngine.Top.Resolver.BuildReturns
 import DnsEngine.Top.Resolver.Calls
 import DnsEngine.Top.Resolver.Choice
+import DnsEngine.Top.Resolver.ClosingRuns
 import DnsEngine.Top.Resolver.Found
 import DnsEngine.Top.Resolver.Idle
 import DnsEngine.Top.Resolver.Lookup
@@ -12,6 +13,7 @@ import DnsEngine.Top.Resolver.ReadMessage
 import DnsEngine.Top.Resolver.Reply
 import DnsEngine.Top.Resolver.RoundTrip
 import DnsEngine.Top.Resolver.SendUdp
+import DnsEngine.Top.Resolver.Wakes
 import DnsEngine.Top.Resolver.Witness
 import DnsEngine.Top.Resolver.Wrong.Answers
 import DnsEngine.Top.Resolver.Wrong.Asks
@@ -20,18 +22,23 @@ import DnsEngine.Top.Resolver.Wrong.Limits
 import DnsEngine.Top.Resolver.Wrong.Replies
 import DnsEngine.Top.Resolver.Wrong.Rounds
 import DnsEngine.Top.Resolver.Wrong.Sends
+import DnsEngine.Top.Resolver.Wrong.Wakes
 import DnsEngine.Top.Resolver.WrongRuns
 import DnsEngine.Top.Responder.Names
 import RestsOnFoundations
 
 /-! The release theorems about a DNS resolver, with a resolver that a program makes and runs, the wrong runs that `resolver_rfc`
-refuses, and the wrong resolvers that the statements about single functions refuse. Each rests on Lean's foundations alone (`RestsOnFoundations`).
+refuses, the answers of `wake` that `wake_rfc` refuses, and the wrong resolvers that the statements about single functions refuse. Each rests on
+Lean's foundations alone (`RestsOnFoundations`).
 
-`resolver_rfc` asks three things of a program: its memory is lawful (`MemoryLawful`), as slices, arrays and the memory of `Builder::build`
-are; the names it asks for are valid (`NameOk`), as every `Name` it can have is; and its table of servers is one that Rust can hold. -/
+`resolver_rfc`, `now_rfc` and `wake_rfc` ask three things of a program: its memory is lawful (`MemoryLawful`), as slices, arrays and the memory
+of `Builder::build` are; the names it asks for are valid (`NameOk`), as every `Name` it can have is; and its settings are ones that `build_in`
+takes (`SettingsOk`, by `built_rfc`). -/
 
 #rests_on_foundations
   DnsResolver.resolver_rfc
+  DnsResolver.now_rfc
+  DnsResolver.wake_rfc
   DnsResolver.build_in_returns
   DnsResolver.build_in_shaped
   DnsResolver.step_returns
@@ -87,6 +94,12 @@ are; the names it asks for are valid (`NameOk`), as every `Name` it can have is;
   DnsResolver.Witness.other_id_refuted
   DnsResolver.Witness.other_question_refuted
   DnsResolver.Witness.loop_refuted
+  DnsResolver.Witness.aborted_ok
+  DnsResolver.Witness.early_close_refuted
+  DnsResolver.Witness.unsent_close_refuted
+  DnsResolver.Witness.cut_short_close_refuted
+  DnsResolver.Witness.udp_after_close_refuted
+  DnsResolver.Witness.old_abort_refuted
 
 /-! Each wrong resolver runs the translated function and changes one thing of what it does. -/
 
@@ -107,3 +120,5 @@ are; the names it asks for are valid (`NameOk`), as every `Name` it can have is;
   DnsResolver.Wrong.any_port_refuted
   DnsResolver.Wrong.excluded_port_refuted
   DnsResolver.Wrong.no_wait_refuted
+  DnsResolver.Wrong.never_refuted
+  DnsResolver.Wrong.always_now_refuted
